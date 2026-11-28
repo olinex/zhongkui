@@ -23,6 +23,7 @@ declare module 'vue-router/auto-routes' {
     'Admin Group List': RouteRecordInfo<'Admin Group List', '/:language/admin/group', { language: ParamValue<true> }, { language: ParamValue<false> }>,
     'Admin LLM Config': RouteRecordInfo<'Admin LLM Config', '/:language/admin/llm-config', { language: ParamValue<true> }, { language: ParamValue<false> }>,
     'Admin Namespace List': RouteRecordInfo<'Admin Namespace List', '/:language/admin/namespace', { language: ParamValue<true> }, { language: ParamValue<false> }>,
+    'Admin Role List': RouteRecordInfo<'Admin Role List', '/:language/admin/role', { language: ParamValue<true> }, { language: ParamValue<false> }>,
     'Admin System Status': RouteRecordInfo<'Admin System Status', '/:language/admin/system-status', { language: ParamValue<true> }, { language: ParamValue<false> }>,
     'Admin User List': RouteRecordInfo<'Admin User List', '/:language/admin/user', { language: ParamValue<true> }, { language: ParamValue<false> }>,
     'AI Document Detail': RouteRecordInfo<'AI Document Detail', '/:language/ai/document/:id', { language: ParamValue<true>, id: ParamValue<true> }, { language: ParamValue<false>, id: ParamValue<false> }>,

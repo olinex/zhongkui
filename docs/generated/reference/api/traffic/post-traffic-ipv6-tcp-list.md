@@ -45,10 +45,6 @@
       "action": "string",
       "value": "1970-01-01T00:00:00Z"
     },
-    "namespace": {
-      "action": "string",
-      "value": "string"
-    },
     "sessionID": {
       "action": "string",
       "value": ""
@@ -137,28 +133,27 @@
 | timestampTo | views.timestampToIpv6TcpListGetFilterByItem | - | - | - | - |
 | createdAtFrom | views.createdAtFromIpv6TcpListGetFilterByItem | 是 | required | - | - |
 | createdAtTo | views.createdAtToIpv6TcpListGetFilterByItem | 是 | required | - | - |
+| sessionID | views.sessionIDIpv6TcpListGetFilterByItem | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| namespace | views.namespaceIpv6TcpListGetFilterByItem | 是 | required | - | - |
-| sessionID | views.sessionIDIpv6TcpListGetFilterByItem | - | - | - | - |
 | linkType | views.linkTypeIpv6TcpListGetFilterByItem | - | - | - | - |
 | link1 | views.link1Ipv6TcpListGetFilterByItem | - | - | - | - |
 | link2 | views.link2Ipv6TcpListGetFilterByItem | - | - | - | - |
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
 | link3 | views.link3Ipv6TcpListGetFilterByItem | - | - | - | - |
 | link4 | views.link4Ipv6TcpListGetFilterByItem | - | - | - | - |
 | link5 | views.link5Ipv6TcpListGetFilterByItem | - | - | - | - |
-| link6 | views.link6Ipv6TcpListGetFilterByItem | - | - | - | - |
-| tcpStreamID | views.tcpStreamIDIpv6TcpListGetFilterByItem | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| link6 | views.link6Ipv6TcpListGetFilterByItem | - | - | - | - |
+| tcpStreamID | views.tcpStreamIDIpv6TcpListGetFilterByItem | - | - | - | - |
 | ipv6Src | views.ipv6SrcIpv6TcpListGetFilterByItem | - | - | - | - |
 | ipv6Dst | views.ipv6DstIpv6TcpListGetFilterByItem | - | - | - | - |
 | srcPort | views.srcPortIpv6TcpListGetFilterByItem | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | dstPort | views.dstPortIpv6TcpListGetFilterByItem | - | - | - | - |
 
 ### filterBy.timestampFrom（views.timestampFromIpv6TcpListGetFilterByItem）
@@ -188,13 +183,6 @@
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=lte | - | - |
 | value | time.Time | 是 | required | - | - |
-
-### filterBy.namespace（views.namespaceIpv6TcpListGetFilterByItem）
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
-| action | string | 是 | required,oneof=eq | - | - |
-| value | string | 是 | required | - | - |
 
 ### filterBy.sessionID（views.sessionIDIpv6TcpListGetFilterByItem）
 

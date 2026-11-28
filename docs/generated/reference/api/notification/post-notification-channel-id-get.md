@@ -21,7 +21,7 @@
 | createdAt | time.Time | - | - | - | - |
 | updatedAt | time.Time | - | - | - | - |
 | name | string | - | - | - | - |
-| type | string | - | - | - | - |
+| type | string | - | - | channelType：email、webhook | - |
 | enabled | bool | - | - | - | - |
 | config | serializer.Crypto | - | - | - | - |
 | description | string | - | - | - | - |
@@ -31,7 +31,7 @@
 ```json
 {
   "name": "string",
-  "type": "string",
+  "type": "email",
   "enabled": false,
   "config": {},
   "description": "string"

@@ -20,7 +20,7 @@
 | messageID | string | - | - | - | - |
 | title | string | - | - | - | - |
 | content | string | - | - | - | - |
-| language | base.Language | - | - | - | - |
+| language | base.Language | - | - | language：zh-Hans、en | - |
 | channel | notification.NotificationTargetTestSendChannelOut | - | - | - | - |
 | target | notification.NotificationTargetTestSendTargetOut | - | - | - | - |
 
@@ -29,7 +29,7 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | name | string | - | - | - | - |
-| type | string | - | - | - | - |
+| type | string | - | - | channelType：email、webhook | - |
 | enabled | bool | - | - | - | - |
 | config | serializer.Crypto | - | - | - | - |
 
@@ -38,7 +38,7 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | name | string | - | - | - | - |
-| language | base.Language | - | - | - | - |
+| language | base.Language | - | - | language：zh-Hans、en | - |
 | enabled | bool | - | - | - | - |
 | config | serializer.Crypto | - | - | - | - |
 
@@ -49,16 +49,16 @@
   "messageID": "string",
   "title": "string",
   "content": "string",
-  "language": {},
+  "language": "zh-Hans",
   "channel": {
     "name": "string",
-    "type": "string",
+    "type": "email",
     "enabled": false,
     "config": {}
   },
   "target": {
     "name": "string",
-    "language": {},
+    "language": "zh-Hans",
     "enabled": false,
     "config": {}
   }

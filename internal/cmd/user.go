@@ -10,6 +10,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/manager/config"
 	"zhongkuisec.com/zhongkui/internal/manager/views/user"
 	"zhongkuisec.com/zhongkui/internal/models/core"
+	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/cliinput"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -66,17 +67,33 @@ var createUserCmd = &cobra.Command{
 
 		db := provider.MustInvokeCoreDatabase(i)
 		user := &core.User{
-			UnionID:    serializer.NewHexUUIDv4(),
-			Username:   userIn.Username,
-			NickleName: userIn.NickleName,
-			Password:   serializer.NewCrypto(hashedPassword),
-			Email:      userIn.Email,
-			Active:     true,
+			UnionID:        serializer.NewHexUUIDv4(),
+			OwnerNamespace: base.SystemNamespace,
+			Username:       userIn.Username,
+			NickleName:     userIn.NickleName,
+			Password:       serializer.NewCrypto(hashedPassword),
+			Email:          userIn.Email,
+			Active:         true,
 		}
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
 
-		if err := user.Create(db.WithContext(ctx), userIn.Superuser); err != nil {
+		if err := user.Create(db.WithContext(ctx)); err != nil {
+			pterm.Error.Println(err.Error())
+			return
+		}
+
+		// 用户创建后经 Casbin 引擎写入成员关系：超管加入 system/superuser（*），
+		// 其余用户加入 system/default（system），避免绕过内存策略引擎直写策略表。
+		groupKey := core.GroupKey(base.SystemNamespace, base.DefaultGroup)
+		membershipNamespace := base.SystemNamespace
+		if userIn.Superuser {
+			groupKey = core.GroupKey(base.SystemNamespace, base.SuperuserGroup)
+			membershipNamespace = base.WideMatchLabel
+		}
+		if _, err := provider.MustInvokeRbac(i).AddGroupingPolicy(
+			user.UnionID.String(), groupKey, membershipNamespace,
+		); err != nil {
 			pterm.Error.Println(err.Error())
 			return
 		}

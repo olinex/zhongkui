@@ -17,6 +17,7 @@ import (
 
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
+	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
@@ -417,7 +418,9 @@ func TestNotificationChannelBatchDelete(t *testing.T) {
 			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
 			So(resp.Data.Succeeded, ShouldEqual, 0)
 			So(len(resp.Data.Failed), ShouldEqual, 1)
-			So(resp.Data.Failed[0].Reason, ShouldContainSubstring, "placeholder")
+			So(resp.Data.Failed[0].Reason.Code, ShouldEqual, response.CodeProtectedAccount)
+			So(resp.Data.Failed[0].Reason.Summary, ShouldNotBeEmpty)
+			So(resp.Data.Failed[0].Reason.Details, ShouldContainSubstring, "placeholder")
 
 			// 占位渠道未被删除（id1 已删，仅剩占位渠道）
 			var count int64

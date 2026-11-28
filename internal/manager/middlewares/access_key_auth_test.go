@@ -16,6 +16,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	authpkg "zhongkuisec.com/zhongkui/internal/pkg/auth"
+	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto/key"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
@@ -100,12 +101,13 @@ func newAccessKeyTestEnv(t *testing.T) (*database.DB, *accessKeyTestAuth) {
 func createAccessKeyTestUser(t *testing.T, db *database.DB, username string) *core.User {
 	t.Helper()
 	user := &core.User{
-		UnionID:    serializer.NewHexUUIDv4(),
-		NickleName: username,
-		Username:   username,
-		Password:   serializer.NewCrypto([]byte("access-key-test-password")),
-		Email:      username + "@example.com",
-		Active:     true,
+		UnionID:        serializer.NewHexUUIDv4(),
+		OwnerNamespace: base.DefaultNamespace,
+		NickleName:     username,
+		Username:       username,
+		Password:       serializer.NewCrypto([]byte("access-key-test-password")),
+		Email:          username + "@example.com",
+		Active:         true,
 	}
 	if err := db.Create(user).Error; err != nil {
 		t.Fatalf("create test user: %v", err)
@@ -266,6 +268,24 @@ func TestAccessKeyAuthentication(t *testing.T) {
 			So(accessKeyResponseCode(second), ShouldEqual, float64(response.CodeBadAccessKey))
 		})
 
+		Convey("用户被停用后访问密钥应立即失效并返回 401", func() {
+			db, auth := newAccessKeyTestEnv(t)
+			user := createAccessKeyTestUser(t, db, "ak-disabled-user")
+			key := createAccessKeyTestKey(t, db, user, true, nil)
+
+			token, err := authpkg.SignHTTPAccessKey(
+				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", time.Now().UnixMilli(),
+			)
+			So(err, ShouldBeNil)
+
+			// 停用账号后旧访问密钥必须立即失效，无需等待令牌过期
+			So(db.Model(user).Update("active", false).Error, ShouldBeNil)
+
+			w := sendAccessKeyRequest(setupAccessKeyTestRouter(auth, false), token)
+			So(w.Code, ShouldEqual, http.StatusUnauthorized)
+			So(accessKeyResponseCode(w), ShouldEqual, float64(response.CodeBadAccessKey))
+		})
+
 		Convey("密钥所属用户不存在应返回 401", func() {
 			db, auth := newAccessKeyTestEnv(t)
 			user := createAccessKeyTestUser(t, db, "ak-goneuser")
@@ -321,6 +341,37 @@ func TestJwtAuthenticationWithoutAccessKeyHeader(t *testing.T) {
 
 			So(w.Code, ShouldEqual, http.StatusOK)
 			So(w.Body.String(), ShouldEqual, user.UnionID.String())
+		})
+
+		Convey("用户被停用后旧 JWT 应立即失效并返回 401", func() {
+			token, codeErr := auth.jwt.Sign(user)
+			So(codeErr, ShouldBeNil)
+
+			// 停用账号后旧 JWT 必须立即失效
+			So(db.Model(user).Update("active", false).Error, ShouldBeNil)
+
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/test", nil)
+			req.Header.Set(auth.jwt.cfg.HeaderName, token)
+			setupAccessKeyTestRouter(auth, false).ServeHTTP(w, req)
+
+			So(w.Code, ShouldEqual, http.StatusUnauthorized)
+			So(accessKeyResponseCode(w), ShouldEqual, float64(response.CodeBadJwtToken))
+		})
+
+		Convey("用户被停用后 JWT 刷新应返回无效令牌错误", func() {
+			token, codeErr := auth.jwt.Sign(user)
+			So(codeErr, ShouldBeNil)
+
+			So(db.Model(user).Update("active", false).Error, ShouldBeNil)
+
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/user/jwt/refresh", nil)
+			c.Request.Header.Set(auth.jwt.cfg.HeaderName, token)
+
+			newToken, refreshErr := auth.jwt.Refresh(c)
+			So(newToken, ShouldBeEmpty)
+			So(refreshErr, ShouldEqual, response.ErrJwtBadToken)
 		})
 
 		Convey("allowAnonymous 为 true 且无凭据时应注入匿名用户", func() {

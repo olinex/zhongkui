@@ -16,7 +16,6 @@
 
 ```json
 {
-  "namespace": "string",
   "name": "string",
   "version": "string",
   "config": {
@@ -34,7 +33,6 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| namespace | string | 是 | required,min=3,max=32 | - | - |
 | name | string | 是 | required,min=3,max=32 | - | - |
 | version | string | 是 | required,min=3,max=32 | - | - |
 | config | admin.CapturerConfigIn | - | - | - | - |

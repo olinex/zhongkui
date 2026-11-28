@@ -24,6 +24,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
 	"zhongkuisec.com/zhongkui/internal/provider"
+	"zhongkuisec.com/zhongkui/internal/rbac"
 )
 
 // syncCmd 是同步与向量对齐命令组：同步注释生成文档到知识库（RAG），并以当前 embedding 模型
@@ -176,6 +177,36 @@ var syncCapabilitiesCmd = &cobra.Command{
 			"Namespace":    base.SystemNamespace,
 			"Capabilities": len(capDocs),
 		}))
+	},
+}
+
+// syncRbacCmd 按「用户组 → 角色 → 权限模板」重算全部用户组的 p 行。
+//
+// 幂等差量增删，正常元数据下连续执行第二次不产生变更；用于元数据与策略引擎不一致时
+// （如人工删除策略行）收敛，并输出参与重算的用户组数量与 p 行增删汇总。
+var syncRbacCmd = &cobra.Command{
+	Use:   "rbac",
+	Short: "cmd.sync.rbac.short",
+	Long:  "cmd.sync.rbac.long",
+	Run: func(cmd *cobra.Command, args []string) {
+		ctx, i := cmdToolBox(cmd)
+		db := provider.MustInvokeCoreDatabase(i)
+		enforcer := provider.MustInvokeRbac(i)
+		result, err := rbac.ReconcileAllGroups(db, enforcer)
+		if err != nil {
+			pterm.Error.Println(translate.T("cli.sync.rbac.failed", map[string]any{"Err": err}))
+			return
+		}
+		pterm.Success.Println(translate.T("cli.sync.rbac.done", map[string]any{
+			"Groups":  result.Groups,
+			"Added":   result.Added,
+			"Removed": result.Removed,
+		}))
+		// 重建结果已落库：广播通知运行中的 web 副本立即重载策略；
+		// etcd 不可用等失败仅告警，重建本身的收敛结果不受影响。
+		if err := rbac.Broadcast(ctx, provider.MustInvokeEtcdClient(i), "sync-rbac"); err != nil {
+			pterm.Warning.Println(translate.T("cli.sync.rbac.broadcast-failed", map[string]any{"Err": err}))
+		}
 	},
 }
 

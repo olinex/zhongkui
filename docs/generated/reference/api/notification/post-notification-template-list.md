@@ -194,12 +194,15 @@
 | --- | --- | --- | --- | --- | --- |
 | id | uint | - | - | - | - |
 | namespaceName | string | - | - | - | - |
-| event | string | - | - | - | - |
+| event | string | - | - | notificationEvent：tag_event_record | - |
 | channelType | string | - | - | channelType：email、webhook | - |
 | language | base.Language | - | - | - | - |
 | title | string | - | - | - | - |
 | content | string | - | - | - | - |
 | source | string | - | - | notificationSource：default、override | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | description | string | - | - | - | - |
 
 ## 响应示例

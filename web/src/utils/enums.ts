@@ -17,6 +17,7 @@ export const EnumClass = {
   tagRuleModel: "tagRuleModel",
   tagEventDimension: "tagEventDimension",
   policyEffect: "policyEffect",
+  templateScope: "templateScope",
   notificationSource: "notificationSource",
   language: "language",
   httpMethod: "httpMethod",

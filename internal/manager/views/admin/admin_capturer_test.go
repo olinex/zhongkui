@@ -46,22 +46,25 @@ func setupCapturerTestRouter() *gin.Engine {
 	return r
 }
 
-// setupCapturerTestRouterWithDB 创建带有数据库中间件的测试路由引擎
+// setupCapturerTestRouterWithDB 创建带有数据库与固定命名空间的测试路由引擎。
+// 抓包器列表/创建以中间件注入的命名空间为数据范围，测试固定为默认命名空间。
 func setupCapturerTestRouterWithDB(db *database.DB) *gin.Engine {
 	r := setupCapturerTestRouter()
 	r.Use(func(c *gin.Context) {
 		c.Set(middlewares.CoreDatabaseCtxName, db)
+		c.Set(middlewares.NamespaceCtxName, middlewares.DefaultNamespace)
 		c.Next()
 	})
 	return r
 }
 
-// setupCapturerTestRouterWithDBAndEtcd 创建带有数据库和 etcd 中间件的测试路由引擎
+// setupCapturerTestRouterWithDBAndEtcd 创建带有数据库、etcd 与固定命名空间的测试路由引擎
 func setupCapturerTestRouterWithDBAndEtcd(db *database.DB, etcdClient *etcd.EtcdClient) *gin.Engine {
 	r := setupCapturerTestRouter()
 	r.Use(func(c *gin.Context) {
 		c.Set(middlewares.CoreDatabaseCtxName, db)
 		c.Set(middlewares.EtcdCtxName, etcdClient)
+		c.Set(middlewares.NamespaceCtxName, middlewares.DefaultNamespace)
 		c.Next()
 	})
 	return r
@@ -210,9 +213,8 @@ func TestCapturerCreateIn_Struct(t *testing.T) {
 	Convey("测试 CapturerCreateIn 结构体", t, func() {
 		Convey("应正确创建并赋值", func() {
 			in := CapturerCreateIn{
-				Namespace: "default",
-				Name:      "packet-capture",
-				Version:   "v1.0.0",
+				Name:    "packet-capture",
+				Version: "v1.0.0",
 				Config: CapturerConfigIn{
 					Device:  "eth0",
 					SnapLen: 65535,
@@ -222,18 +224,16 @@ func TestCapturerCreateIn_Struct(t *testing.T) {
 					Enabled: true,
 				},
 			}
-			So(in.Namespace, ShouldEqual, "default")
 			So(in.Name, ShouldEqual, "packet-capture")
 			So(in.Version, ShouldEqual, "v1.0.0")
 			So(in.Config.Device, ShouldEqual, "eth0")
 			So(in.Config.SnapLen, ShouldEqual, 65535)
 		})
 
-		Convey("应正确序列化为 JSON", func() {
+		Convey("应正确序列化为 JSON 且不包含命名空间", func() {
 			in := CapturerCreateIn{
-				Namespace: "production",
-				Name:      "sniffer",
-				Version:   "v2.1.0",
+				Name:    "sniffer",
+				Version: "v2.1.0",
 				Config: CapturerConfigIn{
 					Device:  "ens192",
 					SnapLen: 262144,
@@ -250,7 +250,8 @@ func TestCapturerCreateIn_Struct(t *testing.T) {
 			var result map[string]any
 			err = json.Unmarshal(data, &result)
 			So(err, ShouldBeNil)
-			So(result["namespace"], ShouldEqual, "production")
+			_, hasNamespace := result["namespace"]
+			So(hasNamespace, ShouldBeFalse)
 			So(result["name"], ShouldEqual, "sniffer")
 			So(result["version"], ShouldEqual, "v2.1.0")
 
@@ -262,7 +263,6 @@ func TestCapturerCreateIn_Struct(t *testing.T) {
 
 		Convey("应正确从 JSON 反序列化", func() {
 			jsonStr := `{
-				"namespace": "staging",
 				"name": "capture-01",
 				"version": "v3.0.0",
 				"config": {
@@ -277,7 +277,6 @@ func TestCapturerCreateIn_Struct(t *testing.T) {
 			var in CapturerCreateIn
 			err := json.Unmarshal([]byte(jsonStr), &in)
 			So(err, ShouldBeNil)
-			So(in.Namespace, ShouldEqual, "staging")
 			So(in.Name, ShouldEqual, "capture-01")
 			So(in.Version, ShouldEqual, "v3.0.0")
 			So(in.Config.Device, ShouldEqual, "wlan0")
@@ -680,29 +679,20 @@ func TestCapturerConfigIn_Validation(t *testing.T) {
 // TestCapturerCreateIn_Validation 测试 CapturerCreateIn 的绑定验证
 func TestCapturerCreateIn_Validation(t *testing.T) {
 	Convey("测试 CapturerCreateIn 字段验证规则", t, func() {
-		Convey("Namespace 长度应限制在 3~32 字符", func() {
-			shortNs := CapturerCreateIn{Namespace: "ab", Name: "test", Version: "v1"}
-			So(len(shortNs.Namespace), ShouldBeLessThan, 3)
-
-			validNs := CapturerCreateIn{Namespace: "default", Name: "test", Version: "v1"}
-			So(len(validNs.Namespace), ShouldBeGreaterThanOrEqualTo, 3)
-			So(len(validNs.Namespace), ShouldBeLessThanOrEqualTo, 32)
-		})
-
 		Convey("Name 长度应限制在 3~32 字符", func() {
-			shortName := CapturerCreateIn{Namespace: "test", Name: "ab", Version: "v1"}
+			shortName := CapturerCreateIn{Name: "ab", Version: "v1"}
 			So(len(shortName.Name), ShouldBeLessThan, 3)
 
-			validName := CapturerCreateIn{Namespace: "test", Name: "capture-01", Version: "v1"}
+			validName := CapturerCreateIn{Name: "capture-01", Version: "v1"}
 			So(len(validName.Name), ShouldBeGreaterThanOrEqualTo, 3)
 			So(len(validName.Name), ShouldBeLessThanOrEqualTo, 32)
 		})
 
 		Convey("Version 长度应限制在 3~32 字符", func() {
-			shortVer := CapturerCreateIn{Namespace: "test", Name: "test", Version: "v1"}
+			shortVer := CapturerCreateIn{Name: "test", Version: "v1"}
 			So(len(shortVer.Version), ShouldBeLessThan, 3)
 
-			validVer := CapturerCreateIn{Namespace: "test", Name: "test", Version: "v1.0.0"}
+			validVer := CapturerCreateIn{Name: "test", Version: "v1.0.0"}
 			So(len(validVer.Version), ShouldBeGreaterThanOrEqualTo, 3)
 			So(len(validVer.Version), ShouldBeLessThanOrEqualTo, 32)
 		})

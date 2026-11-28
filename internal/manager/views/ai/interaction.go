@@ -6,9 +6,6 @@
 package ai
 
 import (
-	// 标准库
-	"net/http"
-
 	// 第三方
 	"github.com/gin-gonic/gin"
 
@@ -113,7 +110,7 @@ func rejectIfSessionLocked(c *gin.Context, snapshot interaction.InteractionSnaps
 	if !snapshot.Locked {
 		return false
 	}
-	response.CreateCodeError(http.StatusBadRequest, response.CodeAgentSessionLocked, nil).AbortWithGinH(c)
+	response.ErrAgentSessionLocked.AbortWithGinH(c)
 	return true
 }
 
@@ -126,9 +123,9 @@ func rejectGuardError(c *gin.Context, err error) bool {
 	case err == nil:
 		return false
 	case errors.Is(err, interaction.ErrInteractionLocked):
-		response.CreateCodeError(http.StatusBadRequest, response.CodeAgentSessionLocked, nil).AbortWithGinH(c)
+		response.ErrAgentSessionLocked.AbortWithGinH(c)
 	default:
-		response.CreateCodeError(http.StatusConflict, response.CodeAgentInteractionBusy, nil).AbortWithGinH(c)
+		response.ErrAgentInteractionBusy.AbortWithGinH(c)
 	}
 	return true
 }

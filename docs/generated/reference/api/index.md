@@ -16,9 +16,9 @@
 - [`POST /api/v1/admin/deps/list`](./admin/post-admin-deps-list.md) — 返回全部外部依赖（database / redis / etcd / s3 / mail / grpc / llm）的配置与连通状态
 - [`POST /api/v1/admin/enum/get`](./admin/post-admin-enum-get.md) — 前端获取枚举值（key/value）与可读 label 的唯一通道，值来源为 enum 注册表
 - [`POST /api/v1/admin/enum/list`](./admin/post-admin-enum-list.md) — 枚举全量类查询 - 按语言返回全部枚举类条目
-- [`POST /api/v1/admin/group/:name/add-rbac-policy`](./admin/post-admin-group-name-add-rbac-policy.md) — 添加RBAC策略到用户组 - 为用户组分配权限策略
 - [`POST /api/v1/admin/group/:name/get`](./admin/post-admin-group-name-get.md) — 用户组详情查询 - 根据名称获取用户组详细信息
-- [`POST /api/v1/admin/group/:name/remove-rbac-policy`](./admin/post-admin-group-name-remove-rbac-policy.md) — 从用户组移除RBAC策略 - 移除用户组的权限策略
+- [`POST /api/v1/admin/group/:name/role/add`](./admin/post-admin-group-name-role-add.md) — 用户组关联角色 - 关联后由物化服务生成用户组 p 行
+- [`POST /api/v1/admin/group/:name/role/remove`](./admin/post-admin-group-name-role-remove.md) — 用户组取消关联角色 - 取消后按剩余角色重新物化用户组 p 行
 - [`POST /api/v1/admin/group/:name/update`](./admin/post-admin-group-name-update.md) — 用户组信息更新 - 更新用户组基本信息
 - [`POST /api/v1/admin/group/create`](./admin/post-admin-group-create.md) — 创建用户组 - 创建新的用户组
 - [`POST /api/v1/admin/group/delete`](./admin/post-admin-group-delete.md) — 删除用户组 - 批量删除指定的用户组
@@ -51,10 +51,17 @@
 - [`POST /api/v1/admin/namespace/delete`](./admin/post-admin-namespace-delete.md) — 删除命名空间 - 批量删除指定的命名空间
 - [`POST /api/v1/admin/namespace/list`](./admin/post-admin-namespace-list.md) — 命名空间列表查询 - 获取所有命名空间信息
 - [`POST /api/v1/admin/rbac-policy-template/list`](./admin/post-admin-rbac-policy-template-list.md) — RBAC策略模板列表查询 - 获取所有可用的权限策略模板
+- [`POST /api/v1/admin/role/:name/get`](./admin/post-admin-role-name-get.md) — 角色详情查询 - 返回角色基本信息与权限模板
+- [`POST /api/v1/admin/role/:name/permission/add`](./admin/post-admin-role-name-permission-add.md) — 角色添加权限模板 - 写入后重新物化关联用户组
+- [`POST /api/v1/admin/role/:name/permission/remove`](./admin/post-admin-role-name-permission-remove.md) — 角色移除权限模板 - 删除后重新物化关联用户组
+- [`POST /api/v1/admin/role/:name/update`](./admin/post-admin-role-name-update.md) — 角色信息更新 - 仅更新描述，角色名不可修改
+- [`POST /api/v1/admin/role/create`](./admin/post-admin-role-create.md) — 创建角色 - 创建归属请求命名空间的角色
+- [`POST /api/v1/admin/role/delete`](./admin/post-admin-role-delete.md) — 删除角色 - 批量删除指定的角色
+- [`POST /api/v1/admin/role/list`](./admin/post-admin-role-list.md) — 角色列表查询 - 按归属命名空间返回本命名空间与共享角色
 - [`POST /api/v1/admin/service/list`](./admin/post-admin-service-list.md) — 读取 etcd 服务目录，向用户呈现各类服务的整体运行状态
 - [`POST /api/v1/admin/user/:unionID/frontend-config/reset`](./admin/post-admin-user-unionID-frontend-config-reset.md) — 重置用户前端配置 - 清空指定用户保存的前端页面配置
 - [`POST /api/v1/admin/user/:unionID/get`](./admin/post-admin-user-unionID-get.md) — 用户详情查询 - 根据unionID获取用户详细信息
-- [`POST /api/v1/admin/user/:unionID/join-group`](./admin/post-admin-user-unionID-join-group.md) — 用户加入用户组 - 将用户添加到指定用户组
+- [`POST /api/v1/admin/user/:unionID/join-group`](./admin/post-admin-user-unionID-join-group.md) — 用户加入用户组 - 将用户添加到指定用户组（成员关系命名空间为请求命名空间）
 - [`POST /api/v1/admin/user/:unionID/leave-group`](./admin/post-admin-user-unionID-leave-group.md) — 用户离开用户组 - 将用户从指定用户组移除
 - [`POST /api/v1/admin/user/:unionID/password/reset`](./admin/post-admin-user-unionID-password-reset.md) — 管理员重置用户密码 - 强制重置指定用户的登录密码，可指定新密码或随机生成
 - [`POST /api/v1/admin/user/:unionID/update`](./admin/post-admin-user-unionID-update.md) — 用户信息更新 - 更新用户基本信息
@@ -234,12 +241,12 @@
 - [`POST /api/v1/tag-event/tag-rule/validate`](./tag-event/post-tag-event-tag-rule-validate.md) — 标签规则语法校验 - 校验 Rego 源码语法与契约，返回带行列号的错误
 ### 流量
 
-- [`POST /api/v1/traffic/http-transport/detail`](./traffic/post-traffic-http-transport-detail.md) — 行详情查询 - 按 namespace + id 返回单条全字段记录
+- [`POST /api/v1/traffic/http-transport/detail`](./traffic/post-traffic-http-transport-detail.md) — 行详情查询 - 按中间件命名空间 + id 返回单条全字段记录
 - [`POST /api/v1/traffic/http-transport/list`](./traffic/post-traffic-http-transport-list.md) — 流量列表查询 - 分页查询 HTTP 传输全字段
 - [`POST /api/v1/traffic/http-transport/stack/list`](./traffic/post-traffic-http-transport-stack-list.md) — 关联网络堆栈列表查询 - 以 HttpTransport 的 traceId 分页查询组成该 TCP 流的网络堆栈
-- [`POST /api/v1/traffic/ipv4-tcp/detail`](./traffic/post-traffic-ipv4-tcp-detail.md) — 行详情查询 - 按 namespace + id 返回单条全字段记录
+- [`POST /api/v1/traffic/ipv4-tcp/detail`](./traffic/post-traffic-ipv4-tcp-detail.md) — 行详情查询 - 按中间件命名空间 + id 返回单条全字段记录
 - [`POST /api/v1/traffic/ipv4-tcp/list`](./traffic/post-traffic-ipv4-tcp-list.md) — 流量列表查询 - 分页查询 IPv4 TCP 包全字段
-- [`POST /api/v1/traffic/ipv6-tcp/detail`](./traffic/post-traffic-ipv6-tcp-detail.md) — 行详情查询 - 按 namespace + id 返回单条全字段记录
+- [`POST /api/v1/traffic/ipv6-tcp/detail`](./traffic/post-traffic-ipv6-tcp-detail.md) — 行详情查询 - 按中间件命名空间 + id 返回单条全字段记录
 - [`POST /api/v1/traffic/ipv6-tcp/list`](./traffic/post-traffic-ipv6-tcp-list.md) — 流量列表查询 - 分页查询 IPv6 TCP 包全字段
 ### 用户
 

@@ -49,10 +49,6 @@
       "action": "string",
       "value": ""
     },
-    "namespace": {
-      "action": "string",
-      "value": "string"
-    },
     "sessionID": {
       "action": "string",
       "value": ""
@@ -101,7 +97,6 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | traceID | views.traceIDNetworkStackListGetFilterByItem | 是 | required | - | - |
-| namespace | views.namespaceNetworkStackListGetFilterByItem | - | - | - | - |
 | sessionID | views.sessionIDNetworkStackListGetFilterByItem | - | - | - | - |
 | cli2Srv | views.cli2SrvNetworkStackListGetFilterByItem | - | - | - | - |
 
@@ -139,13 +134,6 @@
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq | - | - |
 | value | serializer.HexUUID | 是 | required | - | - |
-
-### filterBy.namespace（views.namespaceNetworkStackListGetFilterByItem）
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
-| action | string | 是 | required,oneof=eq | - | - |
-| value | string | - | - | - | - |
 
 ### filterBy.sessionID（views.sessionIDNetworkStackListGetFilterByItem）
 

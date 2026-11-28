@@ -1,7 +1,30 @@
 import type { SearchIn } from "@/components/@types/table";
+import type { NormalModelOut } from "@/types";
+
+// RolePermission 角色关联的权限模板条目。
+export interface RolePermission extends NormalModelOut {
+  target: string;
+  action: string;
+  scope: string;
+}
+
+// GroupRole 用户组关联的角色条目。
+export interface GroupRole extends NormalModelOut {
+  ownerNamespace: string;
+  name: string;
+  builtin: boolean;
+}
+
+// Role 角色详情：归属、名称、描述、内置标记与权限模板。
+export interface Role extends NormalModelOut {
+  ownerNamespace: string;
+  name: string;
+  description: string;
+  builtin: boolean;
+  permissions: RolePermission[];
+}
 
 export interface UserGroupIn {
-  namespace: string;
   groupName: string;
 }
 
@@ -20,10 +43,8 @@ export interface UserPasswordResetOut {
   password: string;
 }
 
-export interface GroupRbacPolicyIn {
-  target: string;
-  action: string;
-  effect: string;
+export interface GroupRoleIn {
+  roleName: string;
 }
 
 export interface GroupUpdateIn {
@@ -32,6 +53,21 @@ export interface GroupUpdateIn {
 
 export interface GroupCreateIn extends GroupUpdateIn {
   name: string;
+}
+
+export interface RoleUpdateIn {
+  description: string;
+}
+
+export interface RoleCreateIn extends RoleUpdateIn {
+  name: string;
+  /** permissions 创建时直接关联的权限模板；为空表示先建空角色 */
+  permissions?: RolePermissionIn[];
+}
+
+export interface RolePermissionIn {
+  target: string;
+  action: string;
 }
 
 export interface NamespaceUpdateIn {
@@ -178,9 +214,18 @@ export type FlexIDs = number | number[];
 export type FlexUnionIds = string | string[];
 export type FlexNames = string | string[];
 
+export interface BatchFailureReasonOut {
+  /** 业务错误码（与响应体顶层 code 同一套编码） */
+  code: number;
+  /** 业务错误码对应的本地化摘要 */
+  summary: string;
+  /** 失败详情（本地化文案、校验错误映射等），无详情时不出现 */
+  details?: unknown;
+}
+
 export interface BatchFailureOut {
   id: string;
-  reason: string;
+  reason: BatchFailureReasonOut;
 }
 
 export interface BatchResultOut {

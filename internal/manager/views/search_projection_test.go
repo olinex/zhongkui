@@ -152,12 +152,12 @@ func TestResolveSelectColumns(t *testing.T) {
 }
 
 // TestTrafficDetailInBinding 校验三个流量行详情接口的入参绑定契约：
-// namespace 与 id 均为必填，缺失任一字段绑定失败。
+// 仅 id 必填；命名空间由 X-Namespace 中间件注入，请求体中的同名字段被忽略。
 func TestTrafficDetailInBinding(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	convey.Convey("完整请求体应绑定成功", t, func() {
-		body := `{"namespace":"default","id":"0c0a2b3c4d5e6f708192a3b4c5d6e7f8"}`
+	convey.Convey("携带被忽略的 namespace 时应绑定成功", t, func() {
+		body := `{"namespace":"tenant-b","id":"0c0a2b3c4d5e6f708192a3b4c5d6e7f8"}`
 
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		c.Request = httptest.NewRequest(http.MethodPost, "/", bytes.NewBufferString(body))
@@ -165,7 +165,6 @@ func TestTrafficDetailInBinding(t *testing.T) {
 
 		var in traffic.HttpTransportDetailGetIn
 		convey.So(c.ShouldBindBodyWithJSON(&in), convey.ShouldBeNil)
-		convey.So(in.Namespace, convey.ShouldEqual, "default")
 		convey.So(in.ID.String(), convey.ShouldEqual, "0c0a2b3c-4d5e-6f70-8192-a3b4c5d6e7f8")
 	})
 
@@ -180,7 +179,7 @@ func TestTrafficDetailInBinding(t *testing.T) {
 		convey.So(c.ShouldBindBodyWithJSON(&in), convey.ShouldNotBeNil)
 	})
 
-	convey.Convey("缺失 namespace 应绑定失败", t, func() {
+	convey.Convey("仅提供 id 应绑定成功（命名空间来自中间件）", t, func() {
 		body := `{"id":"0c0a2b3c4d5e6f708192a3b4c5d6e7f8"}`
 
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
@@ -188,7 +187,8 @@ func TestTrafficDetailInBinding(t *testing.T) {
 		c.Request.Header.Set("Content-Type", "application/json")
 
 		var in traffic.Ipv6TcpDetailGetIn
-		convey.So(c.ShouldBindBodyWithJSON(&in), convey.ShouldNotBeNil)
+		convey.So(c.ShouldBindBodyWithJSON(&in), convey.ShouldBeNil)
+		convey.So(in.ID.String(), convey.ShouldEqual, "0c0a2b3c-4d5e-6f70-8192-a3b4c5d6e7f8")
 	})
 }
 

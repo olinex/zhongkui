@@ -16,7 +16,7 @@
 
 ```json
 {
-  "model": "string",
+  "model": "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
   "input": {}
 }
 ```
@@ -27,7 +27,7 @@
 | --- | --- | --- | --- | --- | --- |
 | name | string | - | omitempty,min=1,max=128,alphanumspecial=_- | - | draft |
 | rego | string | 是 | required,max=65536 | - | - |
-| model | string | 是 | required | - | - |
+| model | string | 是 | required | tagRuleModel：zhongkuisec.com/zhongkui/internal/models/network.HttpTransport | - |
 | input | map[string]interface {} | 是 | required | - | - |
 
 ## 出参

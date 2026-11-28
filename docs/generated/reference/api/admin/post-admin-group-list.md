@@ -156,11 +156,33 @@
 | id | uint | - | - | - | - |
 | createdAt | time.Time | - | - | - | - |
 | updatedAt | time.Time | - | - | - | - |
+| ownerNamespace | string | - | - | - | - |
 | name | string | - | - | - | - |
 | description | string | - | - | - | - |
+| builtin | bool | - | - | - | - |
+| roles | []admin.GroupRoleDetailOut | - | - | - | - |
+
+### roles[]（[]admin.GroupRoleDetailOut）
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
+| id | uint | - | - | - | - |
+| createdAt | time.Time | - | - | - | - |
+| updatedAt | time.Time | - | - | - | - |
+| ownerNamespace | string | - | - | - | - |
+| name | string | - | - | - | - |
+| builtin | bool | - | - | - | - |
 
 ## 响应示例
 
 ```json
-{}
+{
+  "roles": [
+    {
+      "ownerNamespace": "string",
+      "name": "string",
+      "builtin": false
+    }
+  ]
+}
 ```

@@ -181,8 +181,10 @@ type NamespaceBatchDeleteIn struct {
 }
 
 // NamespaceBatchDelete 批量删除命名空间。
-// 逐条复用原 namespaceDelete 的引用校验与缓存钩子语义：
-//   - 被 RBAC 策略引用（ptype='g' v2=命名空间名）→ 该条记入 Failed；
+// 逐条校验内置命名空间保护与引用关系：
+//   - system / default 为内置命名空间，直接拒绝；
+//   - 被 RBAC 策略引用（g 行 v2=命名空间名，或 p 行 v3=命名空间名）→ 该条记入 Failed；
+//   - 存在归属该命名空间的用户 / 用户组 / 角色（owner_namespace=命名空间名）→ 拒绝；
 //   - 命名空间不存在 → 视为成功跳过（幂等）；
 //   - 其他数据库错误 → 该条记入 Failed。
 //
@@ -211,13 +213,13 @@ func NamespaceBatchDelete(c *gin.Context) {
 	views.BatchExecute(c, names,
 		func(name string) string { return name },
 		func(name string) error {
-			// 内置系统命名空间受保护：其行被删除会经外键 ON DELETE CASCADE 级联清空共享文档，
-			// 故在锁行之前直接拒绝。
-			if name == base.SystemNamespace {
+			// 内置命名空间受保护：system 承载代码声明的共享数据，default 为默认命名空间，
+			// 删除会经外键 ON DELETE CASCADE 级联清空其数据，故在锁行之前直接拒绝。
+			if name == base.SystemNamespace || name == base.DefaultNamespace {
 				return response.ErrSystemNamespaceProtected
 			}
 			return db.Transaction(func(tx *database.DB) error {
-				// 以 FOR UPDATE 行锁锁定命名空间行，与 UserGroupJoin 的命名空间校验串行化，
+				// 以 FOR UPDATE 行锁锁定命名空间行，与成员关系 / 归属对象的写入串行化，
 				// 避免"校验无引用后，并发加入引用再删除命名空间"导致的悬挂引用（SQLite 退化为普通读）
 				var ns core.Namespace
 				if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&ns, "name = ?", name).Error; err != nil {
@@ -228,23 +230,30 @@ func NamespaceBatchDelete(c *gin.Context) {
 					return errors.WithStack(err)
 				}
 
-				// 检查是否存在引用该命名空间的RBAC策略（ptype='g'，v2为命名空间名）
-				var policy core.RbacPolicy
-				if err := tx.First(
-					&policy,
-					"(ptype = ? AND v2 = ?)",
-					base.GroupLabel,
-					name,
-				).Error; err != nil {
-					if errors.Is(err, gorm.ErrRecordNotFound) {
-						// 没有引用关系，可以删除
-						return tx.Delete(&ns).Error
-					}
-					// 其他数据库错误作为失败原因
+				// 检查策略引用：g 行的成员关系命名空间（v2）与 p 行的授权命名空间（v3）
+				var policyRefs int64
+				if err := tx.Model(&core.RbacPolicy{}).
+					Where("(ptype = ? AND v2 = ?) OR (ptype = ? AND v3 = ?)",
+						base.GroupLabel, name, base.PolicyLabel, name).
+					Count(&policyRefs).Error; err != nil {
 					return errors.WithStack(err)
 				}
-				// 找到引用关系，不允许删除
-				return response.ErrCannotDeleteCauseRelateRecord
+				if policyRefs > 0 {
+					return response.ErrCannotDeleteCauseRelateRecord
+				}
+
+				// 检查归属对象：用户 / 用户组 / 角色的 owner_namespace 指向该命名空间时禁止删除。
+				// 用户使用 Unscoped 统计软删除行，与 users.owner_namespace 外键的阻止语义保持一致。
+				for _, model := range []any{&core.User{}, &core.Group{}, &core.Role{}} {
+					var owned int64
+					if err := tx.Unscoped().Model(model).Where("owner_namespace = ?", name).Count(&owned).Error; err != nil {
+						return errors.WithStack(err)
+					}
+					if owned > 0 {
+						return response.ErrCannotDeleteCauseRelateRecord
+					}
+				}
+				return tx.Delete(&ns).Error
 			})
 		},
 	)
@@ -290,6 +299,12 @@ func NamespaceCreate(c *gin.Context) {
 	}
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
+		return
+	}
+	// 保留命名空间禁止创建：* 仅为匹配器通配值，system 为平台内置命名空间（由迁移种子化）。
+	switch in.Name {
+	case base.WideMatchLabel, base.SystemNamespace:
+		response.ErrReservedNamespace.AbortWithGinH(c)
 		return
 	}
 	db := middlewares.GetCoreDatabase(c)

@@ -19,7 +19,7 @@
 {
   "enabled": false,
   "config": "string",
-  "language": {},
+  "language": "zh-Hans",
   "description": "string"
 }
 ```
@@ -30,5 +30,5 @@
 | --- | --- | --- | --- | --- | --- |
 | enabled | bool | - | - | - | - |
 | config | string | 是 | required | - | - |
-| language | base.Language | - | - | - | - |
+| language | base.Language | - | - | language：zh-Hans、en | - |
 | description | string | - | max=256 | - | - |

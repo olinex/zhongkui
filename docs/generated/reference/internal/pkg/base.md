@@ -34,12 +34,18 @@ const (
     // GlobalPrefix 全局资源名称统一前缀。
     GlobalPrefix = "zki"
     // rbac 模型定义（casbin 模型文本）。
+    //
+    // 鉴权链固定为「用户 → 用户组 → p 行」：p.sub 为用户组节点（格式 group:<owner_namespace>/<name>），
+    // 角色只存在于元数据表（roles / role_permissions），绝不写入 p.sub 或 g，故模型中没有角色节点与两级 g。
+    //
+    // r.nsp / p.nsp 恒为命名空间名；system 是平台命名空间（合法取值），"*" 仅是匹配器使用的通配值，
+    // 不是命名空间。系统用户组的 p 行物化在 nsp="*"，成员关系为 g(user, 组节点, "*")，因此在任意命名空间生效。
     RbacModel = `
 [request_definition]
 r = sub, obj, act, nsp
 
 [policy_definition]
-p = sub, obj, act, eft
+p = sub, obj, act, nsp, eft
 
 [role_definition]
 g = _, _, _
@@ -48,9 +54,10 @@ g = _, _, _
 e = some(where (p.eft == allow)) && !some(where (p.eft == deny))
 
 [matchers]
-m = (p.obj == "*" || r.obj == p.obj) && \
-    (p.act == "*" || r.act == p.act) && \
-	(g(r.sub, p.sub, "*") || g(r.sub, p.sub, r.nsp))
+m = (p.nsp == "*" || p.nsp == r.nsp) && \
+    (p.obj == "*" || p.obj == r.obj) && \
+    (p.act == "*" || p.act == r.act) && \
+    (g(r.sub, p.sub, "*") || g(r.sub, p.sub, r.nsp))
 `
     // rbac 标签
     WideMatchLabel = "*"
@@ -63,11 +70,27 @@ m = (p.obj == "*" || r.obj == p.obj) && \
     SuperuserGroup = "superuser"
     AdminGroup     = "admin"
     DefaultGroup   = "default"
+    // TenantAdminGroup 共享租户管理员用户组 / 角色名称，归属 "*"，成员关系按租户命名空间绑定。
+    TenantAdminGroup = "tenant-admin"
+    // PlatformOpsGroup 平台运维用户组 / 角色名称，归属 system：覆盖平台维护、ETL 与只读流量 / AI 能力。
+    PlatformOpsGroup = "platform-ops"
+    // TenantOpsGroup 共享租户运维用户组 / 角色名称，归属 "*"：覆盖非安全类租户能力，权限与租户运营不相交。
+    TenantOpsGroup = "tenant-ops"
+    // TenantOperationGroup 共享租户运营用户组 / 角色名称，归属 "*"：覆盖标签、告警规则、周期报告与 AI 交互。
+    TenantOperationGroup = "tenant-operation"
+    // TenantReportReaderGroup 共享租户报告读者用户组 / 角色名称，归属 "*"：只读报告、流量与系统知识库。
+    TenantReportReaderGroup = "tenant-report-reader"
+
+    // 权限模板适用范围：scope=system 的平台接口权限点只能进入 system 角色；
+    // scope=namespace 的租户 / 业务接口权限点只能进入租户角色或共享角色。
+    ScopeSystem    = "system"
+    ScopeNamespace = "namespace"
 
     // 内置命名空间
     DefaultNamespace = "default"
-    // SystemNamespace 内置系统命名空间：承载由代码声明的公开共享数据（如原生接口目录），
-    // 对所有命名空间的检索可见；不在命名空间列表/选择器中暴露，且禁止删除。
+    // SystemNamespace 内置系统命名空间：既是平台管理命名空间（平台用户组 / 角色归属 system，
+    // 其策略与成员关系使用 "*" 通配），也承载由代码声明的公开共享数据（如原生接口目录）。
+    // 未持有成员关系的用户看不到该命名空间：它不出现在命名空间管理列表与租户用户的切换器中，且禁止删除。
     SystemNamespace = "system"
 
     // 权限点前缀：api 为接口层（object = api:{FullPath}，action = HTTP 方法），
@@ -211,7 +234,7 @@ NamespaceScope 返回一次跨命名空间操作应覆盖的命名空间集合�
 
 命名空间为空时不追加系统作用域，保持既有「空命名空间不命中任何数据」的语义；命名空间本身 为系统命名空间时不重复。结果按「调用方命名空间在前、系统命名空间在后」排列，可直接用于 SQL 的 \`IN\` 条件（如 \`namespace\_name IN ?\`）。
 
-注意与视图层「可见命名空间」的区别：后者（user.go 的 visibleNamespaces）是从展示列表中 剔除系统命名空间，与本函数方向相反。
+注意与视图层「用户可访问命名空间」的区别：后者（user.go 的 UserSelfAuthorizationInfoGet） 按用户 g 行推导，仅持有 "\*" 关系时才返回全部命名空间（含 system），与本函数方向不同。
 
 <a name="GlobalEnv"></a>
 ## type [GlobalEnv](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/base/environments.go#L14-L29>)

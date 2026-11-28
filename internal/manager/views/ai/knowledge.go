@@ -429,7 +429,7 @@ func KnowledgeDocumentBatchDelete(c *gin.Context) {
 			instance := modelsai.KnowledgeDocument{}
 			if err := db.WithContext(c).Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
-					return errors.New(response.LocalizeDetail(response.GetLocalizer(c), "knowledgeDocumentNotFound", id))
+					return response.CreateKnowledgeDocumentNotFoundError(id)
 				}
 				return errors.WithStack(err)
 			}

@@ -80,12 +80,13 @@ func createTestUserInDB(db *database.DB, username, nickleName, email, password s
 		panic("failed to hash password: " + err.Error())
 	}
 	user := &core.User{
-		UnionID:    serializer.NewHexUUIDv4(),
-		NickleName: nickleName,
-		Username:   username,
-		Password:   serializer.NewCrypto(hashedPassword),
-		Email:      email,
-		Active:     active,
+		UnionID:        serializer.NewHexUUIDv4(),
+		OwnerNamespace: base.DefaultNamespace,
+		NickleName:     nickleName,
+		Username:       username,
+		Password:       serializer.NewCrypto(hashedPassword),
+		Email:          email,
+		Active:         active,
 	}
 	if err := db.Create(user).Error; err != nil {
 		panic("failed to create test user: " + err.Error())
@@ -746,6 +747,16 @@ func TestUserSelfAuthorizationInfoGet(t *testing.T) {
 			So(data, ShouldContainKey, "model")
 			So(data, ShouldContainKey, "policies")
 			So(data, ShouldContainKey, "namespaces")
+
+			// 校验 SQL 聚合出的 p / g 行形状与命名空间范围
+			policies, ok := data["policies"].([]any)
+			So(ok, ShouldBeTrue)
+			So(policies, ShouldContain, []any{"p", "testgroup", "user", "read", base.EffectAllow, ""})
+			So(policies, ShouldContain, []any{"g", user.UnionID.String(), "testgroup", base.DefaultNamespace})
+			namespaces, ok := data["namespaces"].([]any)
+			So(ok, ShouldBeTrue)
+			So(namespaces, ShouldContain, base.DefaultNamespace)
+			So(namespaces, ShouldNotContain, base.SystemNamespace)
 		})
 
 		Convey("应返回空策略列表当用户没有用户组时", func() {
@@ -1039,27 +1050,27 @@ func TestUserSelfAccessKeyEnabled(t *testing.T) {
 func TestErrVariables(t *testing.T) {
 	Convey("测试 user.go 中的错误变量", t, func() {
 		Convey("ErrUsernamePasswordCheckFailed 应不为nil", func() {
-			So(ErrUsernamePasswordCheckFailed, ShouldNotBeNil)
+			So(resp.ErrUsernamePasswordCheckFailed, ShouldNotBeNil)
 		})
 
 		Convey("ErrOldPasswordCheckFailed 应不为nil", func() {
-			So(ErrOldPasswordCheckFailed, ShouldNotBeNil)
+			So(resp.ErrOldPasswordCheckFailed, ShouldNotBeNil)
 		})
 
 		Convey("ErrUsernameOrEmailAlreadyExist 应不为nil", func() {
-			So(ErrUsernameOrEmailAlreadyExist, ShouldNotBeNil)
+			So(resp.ErrUsernameOrEmailAlreadyExist, ShouldNotBeNil)
 		})
 
 		Convey("ErrTooManyAccessKey 应不为nil", func() {
-			So(ErrTooManyAccessKey, ShouldNotBeNil)
+			So(resp.ErrTooManyAccessKey, ShouldNotBeNil)
 		})
 
 		Convey("ErrFrontendConfigConflict 应不为nil", func() {
-			So(ErrFrontendConfigConflict, ShouldNotBeNil)
+			So(resp.ErrFrontendConfigConflict, ShouldNotBeNil)
 		})
 
 		Convey("ErrFrontendConfigSyncDisabled 应不为nil", func() {
-			So(ErrFrontendConfigSyncDisabled, ShouldNotBeNil)
+			So(resp.ErrFrontendConfigSyncDisabled, ShouldNotBeNil)
 		})
 	})
 }

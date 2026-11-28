@@ -16,6 +16,22 @@ import (
 	"time"
 )
 
+// 依赖类别与稳定状态取值：作为 dependencyCategory / dependencyStatus 枚举类的唯一取值来源。
+const (
+	// CategoryDatabase 数据库依赖。
+	CategoryDatabase = "database"
+	// CategoryRedis Redis 缓存依赖。
+	CategoryRedis = "redis"
+	// CategoryEtcd etcd 依赖。
+	CategoryEtcd = "etcd"
+	// CategoryS3 对象存储依赖。
+	CategoryS3 = "s3"
+	// CategoryMail 邮件服务依赖。
+	CategoryMail = "mail"
+	// CategoryLLM 大模型服务依赖。
+	CategoryLLM = "llm"
+)
+
 // Status 单个外部依赖的健康状态。
 // 字段名/类型固定；Err 与 Latency 带 omitempty。
 type Status struct {

@@ -54,7 +54,7 @@
 | planID | uint | - | - | - | - |
 | planName | string | - | - | - | - |
 | title | string | - | - | - | - |
-| status | string | - | - | - | - |
+| status | string | - | - | periodicReportRunStatus：running、success、failed | - |
 | triggerAt | time.Time | - | - | - | - |
 | createdAt | time.Time | - | - | - | - |
 
