@@ -1,10 +1,14 @@
 import type { NormalModelOut } from "@/types";
+import type { GroupRole, Role, RolePermission } from "@/apis/@types/admin";
 
-export interface GroupRbacPolicyDetailOut extends NormalModelOut {
-  target: string;
-  action: string;
-  effect: string;
-}
+// RoleDetailOut 角色详情：基础字段与权限模板。
+export type RoleDetailOut = Role;
+
+// RolePermissionDetailOut 角色关联的权限模板条目。
+export type RolePermissionDetailOut = RolePermission;
+
+// GroupRoleDetailOut 用户组关联的角色条目。
+export type GroupRoleDetailOut = GroupRole;
 
 export interface UserRbacPolicyDetailOut extends NormalModelOut {
   namespace: string;
@@ -13,6 +17,7 @@ export interface UserRbacPolicyDetailOut extends NormalModelOut {
 
 export interface UserBaseDetailOut extends NormalModelOut {
   unionID: string;
+  ownerNamespace: string;
   nickleName: string;
   username: string;
   email: string;
@@ -25,12 +30,14 @@ export interface UserDetailOut extends UserBaseDetailOut {
 }
 
 export interface GroupBaseDetailOut extends NormalModelOut {
+  ownerNamespace: string;
   name: string;
   description: string;
+  builtin: boolean;
 }
 
 export interface GroupDetailOut extends GroupBaseDetailOut {
-  policies: GroupRbacPolicyDetailOut[];
+  roles: GroupRoleDetailOut[];
 }
 
 export interface NamespaceDetailOut extends NormalModelOut {

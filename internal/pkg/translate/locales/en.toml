@@ -98,6 +98,9 @@
 1403 = "Invalid Scheduler Task Config"
 1404 = "The slot binding is incompatible with the current system configuration, adjust it as described in the error details and retry"
 1405 = "The builtin system namespace is protected and cannot be deleted"
+1406 = "Privilege escalation denied: the operation would grant permissions beyond your own or modify your own relations"
+1407 = "The account or builtin object is protected and cannot be modified"
+1408 = "The target namespace is reserved and cannot own new objects"
 
 [error]
 emptyUrlParam = "The url param `%s` is nil or empty"
@@ -385,6 +388,21 @@ other = "Sync platform capability knowledge into RAG"
 
 [cmd.sync.capabilities.long]
 other = "Generate one overall capability map plus one detail document per capability from the view-layer capability declarations, then idempotently sync them into the builtin system namespace's RAG (format=capability) via a content-hash diff plan. Unchanged content results in zero writes, the partition is read/written in isolation without touching API, table, narrative or manual documents, and nothing is written to disk."
+
+[cmd.sync.rbac.short]
+other = "Rebuild group policies from roles"
+
+[cmd.sync.rbac.long]
+other = "Walk every group and recompute its p rows from group -> roles -> permission templates, applying an idempotent diff against existing policy rows so a second consecutive run produces no change. Use it to converge metadata and the policy engine when they drift (for example after manual row deletion); it prints the number of reconciled groups plus the added and removed policy rows."
+
+[cli.sync.rbac.failed]
+other = "Failed to rebuild RBAC policies: [[.Err]]"
+
+[cli.sync.rbac.done]
+other = "RBAC policies rebuilt: [[.Groups]] groups, [[.Added]] rows added, [[.Removed]] rows removed"
+
+[cli.sync.rbac.broadcast-failed]
+other = "Failed to broadcast the RBAC policy change (the rebuild is persisted; replicas will converge on the fallback reload): [[.Err]]"
 
 [cmd.sync.embeddings.short]
 other = "Recompute embedding vectors in a namespace with the current model"
@@ -1396,12 +1414,6 @@ other = "Multi-namespace (multi-tenant) identification configuration"
 ["config.api.namespace.headerName"]
 other = "HTTP request header name carrying the namespace identifier"
 
-["config.api.namespace.queryName"]
-other = "URL query parameter name carrying the namespace identifier"
-
-["config.api.namespace.namespace"]
-other = "Cookie name carrying the namespace identifier"
-
 ["config.api.auth"]
 other = "JWT authentication configuration"
 
@@ -2403,6 +2415,13 @@ other = "Allow"
 
 [enum.policyEffect.deny]
 other = "Deny"
+
+# Permission template scope (enum class templateScope, from base.ScopeSystem / ScopeNamespace)
+[enum.templateScope.system]
+other = "Platform"
+
+[enum.templateScope.namespace]
+other = "Namespace"
 
 # MIME media type (enum class mediaType, from base.MediaType* constants)
 [enum.mediaType."application/json"]

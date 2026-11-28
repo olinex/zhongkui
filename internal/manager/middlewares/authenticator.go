@@ -1,9 +1,6 @@
 package middlewares
 
 import (
-	// 标准库
-	"net/http"
-
 	// 第三方
 	"github.com/gin-gonic/gin"
 	"go.opentelemetry.io/otel/attribute"
@@ -35,12 +32,6 @@ const (
 )
 
 var (
-	// ErrNoCredential 表示请求未携带任何受支持的认证凭据。
-	// 业务码沿用 CodeBadJwtToken，保持既有 401 响应契约不变。
-	ErrNoCredential = response.CreateCodeError(http.StatusUnauthorized, response.CodeBadJwtToken, nil)
-	// ErrUserNotExist 表示请求上下文中没有已认证用户。
-	ErrUserNotExist = response.CreateCodeError(http.StatusUnauthorized, response.CodeUserNotExist, nil)
-
 	// anonymous 匿名用户对象，用于处理不需要认证的请求
 	anonymous = &core.User{
 		Username: AnonymousUsername,
@@ -140,7 +131,7 @@ func (a *Authenticator) AuthenticateMiddleware(allowAnonymous bool) gin.HandlerF
 		}
 		span.SetAttributes(attrs...)
 		span.SetStatus(codes.Error, "auth failed")
-		ErrNoCredential.AbortWithGinH(c)
+		response.ErrNoCredential.AbortWithGinH(c)
 	}
 }
 
@@ -155,7 +146,7 @@ func GetUser(c *gin.Context) (*core.User, *response.CodeError) {
 	if user, ok := c.Get(UserCtxName); ok {
 		return user.(*core.User), nil
 	} else {
-		return nil, ErrUserNotExist
+		return nil, response.ErrUserNotExist
 	}
 }
 

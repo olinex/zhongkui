@@ -17,7 +17,6 @@
 
 ```json
 {
-  "namespace": "string",
   "groupName": "string"
 }
 ```
@@ -26,5 +25,4 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| namespace | string | 是 | required,min=1,max=32 | - | - |
 | groupName | string | 是 | required,min=3,max=32 | - | - |

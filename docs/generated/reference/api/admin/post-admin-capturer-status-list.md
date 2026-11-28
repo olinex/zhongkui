@@ -26,7 +26,7 @@
 | name | string | - | - | - | - |
 | version | string | - | - | - | - |
 | sessionID | string | - | - | - | - |
-| status | string | - | - | - | - |
+| status | string | - | - | capturerStatus | - |
 | configVersion | int64 | - | - | - | - |
 | globalVersion | int64 | - | - | - | - |
 | lastSeen | time.Time | - | - | - | - |

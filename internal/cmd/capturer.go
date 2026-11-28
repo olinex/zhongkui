@@ -24,6 +24,8 @@ var createCapturerCmd = &cobra.Command{
 		v := provider.MustInvokeViper(i)
 
 		timeout := v.GetDuration("timeout")
+		// 命名空间不进入 HTTP 入参（改由 X-Namespace 中间件注入），CLI 仍以 --namespace 指定目标资源归属
+		namespace := v.GetString("namespace")
 
 		var in admin.CapturerCreateIn
 		if err := cliinput.Extract(v, validator.Validate, &in, ""); err != nil {
@@ -38,7 +40,7 @@ var createCapturerCmd = &cobra.Command{
 		client := provider.MustInvokeEtcdClient(i)
 
 		instance := core.Capturer{
-			NamespaceName: in.Namespace,
+			NamespaceName: namespace,
 			Name:          in.Name,
 			Version:       in.Version,
 		}
@@ -48,7 +50,7 @@ var createCapturerCmd = &cobra.Command{
 			return
 		}
 
-		pterm.Success.Println(translate.T("cli.capturer.created", map[string]any{"Namespace": in.Namespace, "Name": in.Name, "Version": in.Version}))
+		pterm.Success.Println(translate.T("cli.capturer.created", map[string]any{"Namespace": namespace, "Name": in.Name, "Version": in.Version}))
 	},
 }
 

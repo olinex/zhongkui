@@ -2,7 +2,6 @@ package core
 
 import (
 	"gorm.io/gorm"
-	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -17,6 +16,10 @@ type User struct {
 	// UnionID 是用户的全局唯一标识符
 	// 使用 HexUUID 类型存储，确保在整个系统中的唯一性
 	UnionID serializer.HexUUID `gorm:"type:UUID"`
+
+	// OwnerNamespace 是账号归属命名空间
+	// system 表示平台账号，租户命名空间表示由该租户管理的账号；账号归属与成员关系相互独立
+	OwnerNamespace string `gorm:"type:VARCHAR(64);index:idx_users_owner_namespace"`
 
 	// NickleName 是用户的昵称
 	// 用于显示和个性化标识，长度限制为 64 个字符
@@ -79,45 +82,20 @@ func (u *User) ResetPassword(db *database.DB, password string) error {
 	}
 }
 
-// Create 创建新用户并分配相应的 RBAC 策略
+// Create 创建新用户记录。
 //
 // 参数:
 //   - db: 数据库连接实例，用于执行创建操作
-//   - superuser: 布尔值，指示是否创建超级用户
 //
 // 返回值:
-//   - error: 如果创建用户或分配策略失败，返回错误信息
+//   - error: 如果创建用户失败，返回错误信息
 //
 // 功能说明:
-//  1. 在数据库事务中执行用户创建操作，确保数据一致性
-//  2. 根据 superuser 参数决定用户的权限级别:
-//     - 如果 superuser 为 true: 分配超级用户权限 (SuperuserGroup 和 WideMatchLabel)
-//     - 如果 superuser 为 false: 分配默认用户权限 (DefaultGroup 和 DefaultNamespace)
-//  3. 使用 NewUserPolicy 函数创建相应的 RBAC 策略
-//  4. 将用户和策略一起保存到数据库，确保原子性操作
-//  5. 错误处理使用 errors.WithStack 包装错误信息，便于调试
-func (u *User) Create(db *database.DB, superuser bool) error {
-	return db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(u).Error; err != nil {
-			return errors.WithStack(err)
-		}
-		var policy *RbacPolicy
-		if superuser {
-			policy = NewUserPolicy(
-				u.UnionID,
-				base.SuperuserGroup,
-				base.WideMatchLabel,
-			)
-		} else {
-			policy = NewUserPolicy(
-				u.UnionID,
-				base.DefaultGroup,
-				base.DefaultNamespace,
-			)
-		}
-		if err := tx.Create(policy).Error; err != nil {
-			return errors.WithStack(err)
-		}
-		return nil
-	})
+//  1. 只写入 users 行，不再直写 RBAC 成员关系，避免绕过内存策略引擎；
+//  2. 用户与用户组的成员关系由调用方经 Casbin 引擎分配（AddGroupingPolicy）。
+func (u *User) Create(db *database.DB) error {
+	if err := db.Create(u).Error; err != nil {
+		return errors.WithStack(err)
+	}
+	return nil
 }

@@ -17,7 +17,7 @@
 ```json
 {
   "rego": "string",
-  "model": "string"
+  "model": "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport"
 }
 ```
 
@@ -26,7 +26,7 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | rego | string | 是 | required,max=65536 | - | - |
-| model | string | - | - | - | - |
+| model | string | - | - | tagRuleModel：zhongkuisec.com/zhongkui/internal/models/network.HttpTransport | - |
 
 ## 出参
 

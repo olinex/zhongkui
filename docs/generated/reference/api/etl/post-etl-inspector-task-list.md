@@ -30,7 +30,7 @@
 | page | uint | - | min=1,max=100 | - | 1 |
 | pageSize | uint | - | oneof=10 20 50 100 | - | 10 |
 | queue | string | 是 | required | - | - |
-| state | string | 是 | required,oneof=pending active aggregating scheduled retry archived completed | - | - |
+| state | string | 是 | required,oneof=pending active aggregating scheduled retry archived completed | taskState | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
@@ -50,21 +50,24 @@
 | --- | --- | --- | --- | --- | --- |
 | id | serializer.HexUUID | - | - | - | - |
 | queue | string | - | - | - | - |
-| type | string | - | - | - | - |
+| type | string | - | - | taskType：ai:doc:parse、mail:send、network:pcapimport、notify:send:group、notify:send:target、periodic-report:plan:dispatch、periodic-report:plan:run、periodic-report:run:cleanup、tag:event:cleanup、tag:event:detect、tag:event:suppress | - |
 | payload | string | - | - | - | - |
 | result | string | - | - | - | - |
-| state | string | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
+| state | string | - | - | taskState | - |
 | maxRetry | int | - | - | - | - |
 | retried | int | - | - | - | - |
 | lastErr | string | - | - | - | - |
 | lastFailedAt | time.Time | - | - | - | - |
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
 | nextProcessAt | time.Time | - | - | - | - |
 | completedAt | time.Time | - | - | - | - |
 | deadline | time.Time | - | - | - | - |
 | timeout | serializer.DurationNS | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | retention | serializer.DurationNS | - | - | - | - |
 | group | string | - | - | - | - |
 | isOrphaned | bool | - | - | - | - |
@@ -77,7 +80,7 @@
     {
       "id": "",
       "queue": "string",
-      "type": "string",
+      "type": "ai:doc:parse",
       "payload": "string",
       "result": "string",
       "state": "string",

@@ -9,10 +9,13 @@ import type {
   FlexNames,
   FlexUnionIds,
   GroupCreateIn,
-  GroupRbacPolicyIn,
+  GroupRoleIn,
   GroupUpdateIn,
   NamespaceCreateIn,
   NamespaceUpdateIn,
+  RoleCreateIn,
+  RolePermissionIn,
+  RoleUpdateIn,
   UserCreateIn,
   UserGroupIn,
   UserPasswordResetIn,
@@ -115,14 +118,59 @@ export function groupDelete(names: FlexNames): AxiosPromise {
   );
 }
 
-export function groupRbacPolicyAdd(groupName: string, data: GroupRbacPolicyIn): AxiosPromise {
-  return request.post(`/admin/group/${groupName}/add-rbac-policy`, data, {
+export function groupRoleAdd(groupName: string, data: GroupRoleIn): AxiosPromise {
+  return request.post(`/admin/group/${groupName}/role/add`, data, {
     headers: getJwtHeader(),
   });
 }
 
-export function groupRbacPolicyRemove(groupName: string, data: GroupRbacPolicyIn): AxiosPromise {
-  return request.post(`/admin/group/${groupName}/remove-rbac-policy`, data, {
+export function groupRoleRemove(groupName: string, data: GroupRoleIn): AxiosPromise {
+  return request.post(`/admin/group/${groupName}/role/remove`, data, {
+    headers: getJwtHeader(),
+  });
+}
+
+// 角色
+export function roleListGet(data: SearchIn): AxiosPromise {
+  return request.post("/admin/role/list", data, { headers: getJwtHeader() });
+}
+
+export function roleListOptions(): AxiosPromise {
+  return request.options("/admin/role/list", { headers: getJwtHeader() });
+}
+
+export function roleCreate(data: RoleCreateIn): AxiosPromise {
+  return request.post("/admin/role/create", data, { headers: getJwtHeader() });
+}
+
+export function roleDetailGet(name: string): AxiosPromise {
+  return request.post(`/admin/role/${name}/get`, {}, { headers: getJwtHeader() });
+}
+
+export function roleUpdate(name: string, data: RoleUpdateIn): AxiosPromise {
+  return request.post(`/admin/role/${name}/update`, data, {
+    headers: getJwtHeader(),
+  });
+}
+
+export function roleDelete(names: FlexNames): AxiosPromise {
+  return request.post(
+    "/admin/role/delete",
+    { names },
+    {
+      headers: getJwtHeader(),
+    },
+  );
+}
+
+export function rolePermissionAdd(name: string, data: RolePermissionIn): AxiosPromise {
+  return request.post(`/admin/role/${name}/permission/add`, data, {
+    headers: getJwtHeader(),
+  });
+}
+
+export function rolePermissionRemove(name: string, data: RolePermissionIn): AxiosPromise {
+  return request.post(`/admin/role/${name}/permission/remove`, data, {
     headers: getJwtHeader(),
   });
 }

@@ -151,31 +151,14 @@
                   <template #item-subtitle="{ item }">
                     {{ item.description }}
                   </template>
-                  <template #item-append="{ item, appendItem, close, editable: listEditable }">
-                    <v-select
-                      v-model="item.namespace"
-                      :items="namespaceOpts"
-                      :disabled="!listEditable"
-                      hide-details
-                      single-line
-                      class="join-namespace-select"
-                    />
+                  <template #item-append="{ item, close, editable: listEditable }">
                     <v-btn
-                      v-request="
-                        () =>
-                          joinGroupAction(
-                            proxy.unionID,
-                            item.namespace,
-                            item.name,
-                            appendItem,
-                            close,
-                          )
-                      "
-                      :disabled="!(listEditable && item.namespace)"
+                      :disabled="!listEditable"
                       :text="$t('action.join')"
                       color="primary"
                       variant="tonal"
                       size="small"
+                      @click="joinGroupAction(proxy, item.name, close)"
                     />
                   </template>
                 </inner-edit-table>
@@ -273,11 +256,10 @@ import { getResponse, getSimpleResponse } from "@/apis/base";
 import type { BatchActions, ItemActions, TableHeader } from "@/components/@types/table";
 import TempEditableDialog from "@/components/forms/TempEditableDialog.vue";
 import { useAppStore } from "@/stores/app";
-import type { UserDetailOut, UserRbacPolicyDetailOut } from "./@types";
+import type { UserDetailOut } from "./@types";
 import type { BatchResultOut, UserPasswordResetOut } from "@/apis/@types/admin";
 import i18n from "@/utils/i18n";
 import { BackendDataType, SearchAction } from "@/types";
-import { useUserStore } from "@/stores/user";
 import { useForm } from "vee-validate";
 import { adminResetPasswordSchema, changeProfileSchema, createUserSchema } from "@/schemas/user";
 import { vuetifyCfg } from "@/utils/form";
@@ -303,7 +285,6 @@ const [createNickleName, createNickleNameProps] = createForm.defineField("nickle
 const [createEmail, createEmailProps] = createForm.defineField("email", vuetifyCfg);
 
 const appStore = useAppStore();
-const userStore = useUserStore();
 const searchTableRef = useTemplateRef("searchTableRef");
 const createDialogRef = useTemplateRef("createDialogRef");
 const editDialogRef = useTemplateRef("editDialogRef");
@@ -340,10 +321,6 @@ const userPolicyHeaders: Array<TableHeader> = [
 const userPolicySearchHeaders: Record<string, SearchAction> = {
   name: SearchAction.CONTAIN,
 };
-
-const namespaceOpts = computed(() => {
-  return ["*", ...userStore.namespaces];
-});
 
 // projectFields 字段投影：行操作依赖字段恒定投影（unionID 定位、active 启用态开关），
 // 避免用户隐藏对应列后行操作失效
@@ -605,26 +582,43 @@ const resetPasswordSubmit = resetPasswordForm.handleSubmit(async () => {
   );
 });
 
-const joinGroupAction = async (
-  unionID: string,
-  namespace: string,
-  groupName: string,
+// refreshUserGroups 重新拉取用户详情并回填当前编辑弹窗的成员关系。
+// 加入 / 移出接口只返回操作结果，成员关系的命名空间由后端按用户组归属推导，
+// 故以详情接口的结果为准，避免前端拼装出与后端不一致的成员行。
+const refreshUserGroups = async (
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  appendItem: (item: Record<string, any>) => void,
+  proxy: Record<string, any>,
+): Promise<void> => {
+  await getResponse<UserDetailOut>(
+    userDetailGet(proxy.unionID),
+    async (rsp) => {
+      proxy.groups = rsp.data.groups;
+    },
+    async (rsp) => {
+      appStore.notify({
+        text: rsp.summary,
+        timeout: 3000,
+        color: "error",
+      });
+    },
+  );
+};
+
+const joinGroupAction = async (
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  proxy: Record<string, any>,
+  groupName: string,
   close: () => void,
 ): Promise<void> => {
-  await getResponse<UserRbacPolicyDetailOut>(
-    userGroupJoin(unionID, {
-      namespace,
-      groupName,
-    }),
+  await getSimpleResponse(
+    userGroupJoin(proxy.unionID, { groupName }),
     async (rsp) => {
       appStore.notify({
         text: rsp.summary,
         timeout: 3000,
         color: "success",
       });
-      appendItem(rsp.data);
+      await refreshUserGroups(proxy);
       close();
     },
     async (rsp) => {
@@ -645,10 +639,7 @@ const leaveGroupAction = async (
   callback: () => void,
 ): Promise<void> => {
   await getSimpleResponse(
-    userGroupLeave(unionID, {
-      namespace: item.namespace,
-      groupName: item.name,
-    }),
+    userGroupLeave(unionID, { groupName: item.name }),
     async (rsp) => {
       appStore.notify({
         text: rsp.summary,
@@ -667,10 +658,3 @@ const leaveGroupAction = async (
   );
 };
 </script>
-
-<style scoped>
-/* 命名空间下拉固定宽度，使行内的追加操作按钮保持对齐。 */
-.join-namespace-select {
-  width: 140px;
-}
-</style>

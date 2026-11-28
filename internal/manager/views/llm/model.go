@@ -513,7 +513,7 @@ func LlmModelBatchDelete(c *gin.Context) {
 				return errors.WithStack(err)
 			}
 			if bound > 0 {
-				return errors.New(response.LocalizeDetail(response.GetLocalizer(c), "llmModelBound", instance.Name))
+				return response.CreateLlmModelBoundError(instance.Name)
 			}
 			if err := db.Delete(&aimodel.LlmModel{}, instance.ID).Error; err != nil {
 				return errors.WithStack(err)

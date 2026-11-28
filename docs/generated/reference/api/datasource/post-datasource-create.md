@@ -17,7 +17,7 @@
 ```json
 {
   "name": "string",
-  "type": "string",
+  "type": "clickhouse",
   "enabled": true,
   "config": "string",
   "description": "string"
@@ -29,7 +29,7 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | name | string | 是 | required,min=1,max=128 | - | - |
-| type | string | 是 | required,max=16 | - | - |
+| type | string | 是 | required,max=16 | datasourceType：clickhouse、etcd、mongo、mysql、postgres、redis、sqlite_file | - |
 | enabled | bool | - | - | - | true |
 | config | string | 是 | required | - | - |
 | description | string | - | max=256 | - | - |

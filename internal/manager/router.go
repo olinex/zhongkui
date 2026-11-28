@@ -130,6 +130,9 @@ func RouteRegister(ctx context.Context, i do.Injector) error {
 	pipelineClient := provider.MustInvokePipelineClient(i)
 	apiLogger := provider.MustInvokeApiLogger(i)
 	rbac := provider.MustInvokeRbac(i)
+	// RBAC 策略同步器的后台监听已在依赖注入装配期启动，此处仅取用实例注入中间件，
+	// 关闭阶段由容器统一调用其 Shutdown。
+	rbacSync := provider.MustInvokeRbacSync(i)
 	tagEngine := provider.MustInvokeTagEngine(i)
 	featureRegistry := provider.MustInvokeFeatureRegistry(i)
 	messagePool := provider.MustInvokeMessagePool(i)
@@ -181,6 +184,8 @@ func RouteRegister(ctx context.Context, i do.Injector) error {
 	forceAuthenticateMiddleware := authenticator.AuthenticateMiddleware(false)
 	// Policy - RBAC策略中间件，将策略引擎注入请求上下文
 	policyMiddleware := middlewares.RbacPolicyMiddleware(rbac)
+	// RbacSync - RBAC 策略同步中间件，将模块层策略同步器注入请求上下文供写路径广播
+	rbacSyncMiddleware := middlewares.RbacSyncMiddleware(rbacSync)
 	// Authorize - 权限验证中间件：基于请求路径（api:{FullPath}）+ HTTP 方法
 	// 动态授权，权限点由 rbac_policy_templates 模板校验合法范围、用户组策略生效
 	authorizeMiddleware := middlewares.RbacPolicyAuthorizeMiddleware()
@@ -246,6 +251,7 @@ func RouteRegister(ctx context.Context, i do.Injector) error {
 		Authenticator:        authenticatorMiddleware,
 		ForceAuthenticate:    forceAuthenticateMiddleware,
 		Policy:               policyMiddleware,
+		RbacSync:             rbacSyncMiddleware,
 		Authorize:            authorizeMiddleware,
 		CoreDatabase:         coreDatabaseMiddleware,
 		RawDatabase:          rawDatabaseMiddleware,

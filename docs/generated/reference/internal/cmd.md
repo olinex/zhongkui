@@ -76,6 +76,7 @@ var RootCmd = &cobra.Command{
         provider.InjectPipelineRedis(i)
         provider.InjectAccessKeyPool(i)
         provider.InjectEtcdClient(ctx, i)
+        provider.InjectRbacSync(ctx, i)
         provider.InjectTagEngine(i)
         provider.InjectObjectCache(i)
         provider.InjectSQLiteVTabPools(i)
@@ -142,7 +143,7 @@ var RootCmd = &cobra.Command{
 ```
 
 <a name="Execute"></a>
-## func [Execute](<https://gitee.com/olinex/zhongkui/blob/master/internal/cmd/root.go#L178>)
+## func [Execute](<https://gitee.com/olinex/zhongkui/blob/master/internal/cmd/root.go#L179>)
 
 ```go
 func Execute()

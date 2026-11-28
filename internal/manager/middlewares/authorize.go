@@ -1,8 +1,6 @@
 package middlewares
 
 import (
-	"net/http"
-
 	"github.com/casbin/casbin/v2"
 	"github.com/gin-gonic/gin"
 	"go.opentelemetry.io/otel/attribute"
@@ -15,17 +13,10 @@ import (
 // RbacPolicyCtxName 是 Gin 上下文中存储 RBAC 策略的键名
 const RbacPolicyCtxName = "policy"
 
-var (
-	// ErrAuthorizeBlankFullPath 表示授权时路径为空错误
-	ErrAuthorizeBlankFullPath = response.CreateCodeError(http.StatusForbidden, response.CodeAuthorizeBlankFullPath, nil)
-	// ErrAuthorizeFailed 表示授权失败错误
-	ErrAuthorizeFailed = response.CreateCodeError(http.StatusForbidden, response.CodeAuthorizeFailed, nil)
-)
-
 // RbacPolicyMiddleware 创建一个 Gin 中间件，将 RBAC 策略设置到 Gin 上下文中
 // 参数 policy: RBAC 策略实例
 // 返回: Gin 中间件函数
-func RbacPolicyMiddleware(policy *casbin.Enforcer) gin.HandlerFunc {
+func RbacPolicyMiddleware(policy *casbin.SyncedEnforcer) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Set(RbacPolicyCtxName, policy)
 		c.Next()
@@ -36,21 +27,21 @@ func RbacPolicyMiddleware(policy *casbin.Enforcer) gin.HandlerFunc {
 // 参数 c: Gin 上下文
 // 返回: RBAC 策略实例
 // 注意: 如果上下文不存在 RBAC 策略，会触发 panic
-func GetRbacPolicy(c *gin.Context) *casbin.Enforcer {
+func GetRbacPolicy(c *gin.Context) *casbin.SyncedEnforcer {
 	if policy, ok := c.Get(RbacPolicyCtxName); ok {
-		return policy.(*casbin.Enforcer)
+		return policy.(*casbin.SyncedEnforcer)
 	}
 	panic("rbac policy does not exists")
 }
 
-// Authorize 执行动态授权检查，基于当前请求的路径和方法进行权限验证
+// Authorize 执行动态授权检查，基于当前请求的命名空间、路径和方法进行权限验证。
+//
+// 鉴权主体是用户（经用户组节点映射到 p 行），角色不参与运行时鉴权。
+// 本函数不做任何“仅认证”例外：凡挂载该中间件的路由都必须通过 RBAC 校验；
+// 仅需认证的接口（用户自助、枚举查询、公开接口）应在路由注册时不挂载授权中间件。
+//
 // 参数 c: Gin 上下文
 // 返回: 授权错误码，nil 表示授权成功
-// 流程:
-// 1. 获取当前命名空间
-// 2. 获取当前用户
-// 3. 获取请求的完整路径作为资源对象
-// 4. 使用 RBAC 策略验证用户是否有权访问该资源
 func Authorize(c *gin.Context, span trace.Span) *response.CodeError {
 	policy := GetRbacPolicy(c)
 	attrs := []attribute.KeyValue{attribute.String("action", c.Request.Method)}
@@ -61,6 +52,13 @@ func Authorize(c *gin.Context, span trace.Span) *response.CodeError {
 		return err
 	}
 	attrs = append(attrs, attribute.String("namespace", namespace))
+	// 接口层权限点 object = api:{FullPath}（规范见 internal/pkg/base/consts.go）
+	path := c.FullPath()
+	object := ""
+	if path != "" {
+		object = base.APIPrefix + ":" + path
+		attrs = append(attrs, attribute.String("object", object))
+	}
 	user, err := GetUser(c)
 	if err != nil {
 		span.SetAttributes(attrs...)
@@ -68,15 +66,11 @@ func Authorize(c *gin.Context, span trace.Span) *response.CodeError {
 		return err
 	}
 	attrs = append(attrs, attribute.String("user", user.UnionID.String()))
-	// 接口层权限点 object = api:{FullPath}（规范见 internal/pkg/base/consts.go）
-	path := c.FullPath()
 	if path == "" {
 		span.SetAttributes(attrs...)
 		span.SetStatus(codes.Error, "object is blank")
-		return ErrAuthorizeBlankFullPath
+		return response.ErrAuthorizeBlankFullPath
 	}
-	object := base.APIPrefix + ":" + path
-	attrs = append(attrs, attribute.String("object", object))
 	if ok, err := policy.Enforce(
 		user.UnionID.String(), // 用户标识
 		object,                // 资源路径
@@ -95,7 +89,7 @@ func Authorize(c *gin.Context, span trace.Span) *response.CodeError {
 			namespace,
 			err,
 		)
-		return ErrAuthorizeFailed
+		return response.ErrAuthorizeFailed
 	} else {
 		span.SetAttributes(attrs...)
 		span.SetStatus(codes.Ok, "authorize success")
@@ -130,11 +124,11 @@ func StaticAuthorize(c *gin.Context, span trace.Span, namespace, object, action 
 	); err != nil {
 		span.SetAttributes(attrs...)
 		span.SetStatus(codes.Error, err.Error())
-		return ErrAuthorizeFailed
+		return response.ErrAuthorizeFailed
 	} else if !ok {
 		span.SetAttributes(attrs...)
 		span.SetStatus(codes.Error, "authorize failed")
-		return ErrAuthorizeFailed
+		return response.ErrAuthorizeFailed
 	} else {
 		span.SetAttributes(attrs...)
 		span.SetStatus(codes.Ok, "authorize success")

@@ -45,10 +45,6 @@
       "action": "string",
       "value": "1970-01-01T00:00:00Z"
     },
-    "namespace": {
-      "action": "string",
-      "value": "string"
-    },
     "sessionID": {
       "action": "string",
       "value": ""
@@ -128,22 +124,18 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| namespace | views.namespaceHttpTransportListGetFilterByItem | 是 | required | - | - |
 | sessionID | views.sessionIDHttpTransportListGetFilterByItem | - | - | - | - |
 | clientIp | views.clientIpHttpTransportListGetFilterByItem | - | - | - | - |
 | serverIp | views.serverIpHttpTransportListGetFilterByItem | - | - | - | - |
 | clientPort | views.clientPortHttpTransportListGetFilterByItem | - | - | - | - |
+| serverPort | views.serverPortHttpTransportListGetFilterByItem | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| serverPort | views.serverPortHttpTransportListGetFilterByItem | - | - | - | - |
 | method | views.methodHttpTransportListGetFilterByItem | - | - | - | - |
 | host | views.hostHttpTransportListGetFilterByItem | - | - | - | - |
 | path | views.pathHttpTransportListGetFilterByItem | - | - | - | - |
 | fileExt | views.fileExtHttpTransportListGetFilterByItem | - | - | - | - |
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
 | httpVersion | views.httpVersionHttpTransportListGetFilterByItem | - | - | - | - |
 
 ### filterBy.timestampFrom（views.timestampFromHttpTransportListGetFilterByItem）
@@ -173,13 +165,6 @@
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=lte | - | - |
 | value | time.Time | 是 | required | - | - |
-
-### filterBy.namespace（views.namespaceHttpTransportListGetFilterByItem）
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
-| action | string | 是 | required,oneof=eq | - | - |
-| value | string | 是 | required | - | - |
 
 ### filterBy.sessionID（views.sessionIDHttpTransportListGetFilterByItem）
 

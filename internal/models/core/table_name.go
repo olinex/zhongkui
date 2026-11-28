@@ -22,6 +22,11 @@ func (m *Group) TableName() string {
 	return "groups"
 }
 
+// TableName 返回 GroupRole 对应的数据库表名。
+func (m *GroupRole) TableName() string {
+	return "group_roles"
+}
+
 // TableName 返回 Namespace 对应的数据库表名。
 func (m *Namespace) TableName() string {
 	return "namespaces"
@@ -65,6 +70,16 @@ func (m *RbacPolicy) TableName() string {
 // TableName 返回 RbacPolicyTemplate 对应的数据库表名。
 func (m *RbacPolicyTemplate) TableName() string {
 	return "rbac_policy_templates"
+}
+
+// TableName 返回 Role 对应的数据库表名。
+func (m *Role) TableName() string {
+	return "roles"
+}
+
+// TableName 返回 RolePermission 对应的数据库表名。
+func (m *RolePermission) TableName() string {
+	return "role_permissions"
 }
 
 // TableName 返回 User 对应的数据库表名。

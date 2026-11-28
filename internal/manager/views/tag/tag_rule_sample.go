@@ -177,7 +177,7 @@ func TagRuleSampleCreate(c *gin.Context) {
 				rollback()
 			}
 			if s3.IsNotExists(copyErr) {
-				response.CreateCodeError(http.StatusBadRequest, response.CodeTagRuleSampleInputInvalid, nil).AbortWithGinH(c)
+				response.ErrTagRuleSampleInputInvalid.AbortWithGinH(c)
 			} else {
 				response.CreateAccidentError(copyErr).AbortWithGinH(c)
 			}

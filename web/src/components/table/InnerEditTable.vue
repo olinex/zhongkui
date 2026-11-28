@@ -52,7 +52,7 @@
       </scroll-search-field>
     </template>
     <v-data-table
-      :items="modelValue"
+      :items="rows"
       :items-per-page-options="pageSizeOptions"
       :headers="exactHeaders"
       :search="search"
@@ -128,16 +128,23 @@ const exactHeaders = computed((): Array<TableHeader> => {
   }
 });
 
+// rows 归一已选条目：行载荷来自接口详情（角色权限、用户组角色、用户所属用户组等），
+// 空集合若被下发为 null，直接交给 v-data-table 会因内部 map 调用而崩溃整页，
+// 故统一按数组处理（接口侧亦已保证集合恒为数组，此处只作边界兜底）。
+const rows = computed((): Array<Record<string, unknown>> =>
+  Array.isArray(props.modelValue) ? props.modelValue : [],
+);
+
 const removeItem = (index: number) => {
   emits(
     "update:modelValue",
-    props.modelValue.filter((_, idx) => idx !== index),
+    rows.value.filter((_, idx) => idx !== index),
   );
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const appendItem = (item: Record<string, any>) => {
-  emits("update:modelValue", [...props.modelValue, item]);
+  emits("update:modelValue", [...rows.value, item]);
 };
 
 const props = defineProps({
@@ -189,6 +196,6 @@ const emits = defineEmits(["update:modelValue"]);
 // 行载荷为动态结构。
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const isBound = (item: Record<string, any>): boolean => {
-  return props.modelValue.some((x) => x[props.itemKeyField] === item[props.itemKeyField]);
+  return rows.value.some((x) => x[props.itemKeyField] === item[props.itemKeyField]);
 };
 </script>

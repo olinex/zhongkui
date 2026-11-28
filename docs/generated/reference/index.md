@@ -122,6 +122,7 @@
 - [validator 参考](internal/pkg/validator.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/validator`
 - [version 参考](internal/pkg/version.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/version`
 - [provider 参考](internal/provider.md) — 来源 `zhongkuisec.com/zhongkui/internal/provider`
+- [rbac 参考](internal/rbac.md) — 来源 `zhongkuisec.com/zhongkui/internal/rbac`
 - [reporter 参考](internal/reporter.md) — 来源 `zhongkuisec.com/zhongkui/internal/reporter`
 - [totel 参考](internal/reporter/totel.md) — 来源 `zhongkuisec.com/zhongkui/internal/reporter/totel`
 - [tagengine 参考](internal/tagengine.md) — 来源 `zhongkuisec.com/zhongkui/internal/tagengine`

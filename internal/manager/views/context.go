@@ -26,6 +26,8 @@ type RegisterContext struct {
 	ForceAuthenticate gin.HandlerFunc
 	// Policy RBAC 策略中间件，将策略引擎注入请求上下文。
 	Policy gin.HandlerFunc
+	// RbacSync RBAC 策略同步中间件，将模块层策略同步器注入请求上下文。
+	RbacSync gin.HandlerFunc
 	// Authorize 权限验证中间件：基于请求路径（api:{FullPath}）+ HTTP 方法动态授权。
 	Authorize gin.HandlerFunc
 	// CoreDatabase 数据库中间件，将核心数据库连接注入请求上下文。

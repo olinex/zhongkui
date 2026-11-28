@@ -308,6 +308,10 @@ fieldName = "unionID"
 column = "union_id"
 
 [[UserListGet.selectFields]]
+fieldName = "ownerNamespace"
+column = "owner_namespace"
+
+[[UserListGet.selectFields]]
 fieldName = "nickleName"
 column = "nickle_name"
 
@@ -441,6 +445,9 @@ column = "target"
 [[RbacPolicyTemplateListGet.selectFields]]
 fieldName = "action"
 column = "action"
+[[RbacPolicyTemplateListGet.selectFields]]
+fieldName = "scope"
+column = "scope"
 # GroupListGet
 
 
@@ -531,11 +538,123 @@ column = "created_at"
 fieldName = "updatedAt"
 column = "updated_at"
 [[GroupListGet.selectFields]]
+fieldName = "ownerNamespace"
+column = "owner_namespace"
+[[GroupListGet.selectFields]]
 fieldName = "name"
 column = "name"
 [[GroupListGet.selectFields]]
 fieldName = "description"
 column = "description"
+[[GroupListGet.selectFields]]
+fieldName = "builtin"
+column = "builtin"
+# roles 由处理器第二趟按 group_id 回填，投影列复用 id 作占位
+[[GroupListGet.selectFields]]
+fieldName = "roles"
+column = "id"
+
+# 角色
+[RoleListGet]
+timeModule = true
+
+[[RoleListGet.orderByFields]]
+fieldName = "createdAt"
+column = "created_at"
+
+[[RoleListGet.orderByFields]]
+fieldName = "updatedAt"
+column = "updated_at"
+
+[[RoleListGet.filterByFields]]
+fieldName = "createdAt"
+fieldType = "time.Time"
+column = "created_at"
+binding = "required"
+actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
+
+[[RoleListGet.filterByFields]]
+fieldName = "createdAtTime"
+fieldType = "serializer.TimeOnly"
+column = "Time(created_at)"
+binding = "required"
+actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
+
+[[RoleListGet.filterByFields]]
+fieldName = "createdAtDate"
+fieldType = "serializer.DateOnly"
+column = "Date(created_at)"
+binding = "required"
+actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
+
+[[RoleListGet.filterByFields]]
+fieldName = "updatedAt"
+fieldType = "time.Time"
+column = "updated_at"
+binding = "required"
+actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
+
+[[RoleListGet.filterByFields]]
+fieldName = "updatedAtTime"
+fieldType = "serializer.TimeOnly"
+column = "Time(updated_at)"
+binding = "required"
+actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
+
+[[RoleListGet.filterByFields]]
+fieldName = "updatedAtDate"
+fieldType = "serializer.DateOnly"
+column = "Date(updated_at)"
+binding = "required"
+actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
+
+[[RoleListGet.filterByFields]]
+fieldName = "name"
+fieldType = "string"
+column = "name"
+binding = ""
+actions = [
+    "eq",
+    "neq",
+    "pfx",
+    "npfx",
+    "ipfx",
+    "inpfx",
+    "sfx",
+    "nsfx",
+    "isfx",
+    "insfx",
+    "ctn",
+    "nctn",
+    "ictn",
+    "inctn",
+]
+
+[[RoleListGet.selectFields]]
+fieldName = "id"
+column = "id"
+[[RoleListGet.selectFields]]
+fieldName = "createdAt"
+column = "created_at"
+[[RoleListGet.selectFields]]
+fieldName = "updatedAt"
+column = "updated_at"
+[[RoleListGet.selectFields]]
+fieldName = "ownerNamespace"
+column = "owner_namespace"
+[[RoleListGet.selectFields]]
+fieldName = "name"
+column = "name"
+[[RoleListGet.selectFields]]
+fieldName = "description"
+column = "description"
+[[RoleListGet.selectFields]]
+fieldName = "builtin"
+column = "builtin"
+# permissions 由处理器第二趟按 role_id 回填，投影列复用 id 作占位
+[[RoleListGet.selectFields]]
+fieldName = "permissions"
+column = "id"
 # NamespaceListGet
 
 
@@ -683,28 +802,6 @@ fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
 binding = "required"
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
-
-[[CapturerListGet.filterByFields]]
-fieldName = "namespace"
-fieldType = "string"
-column = "namespace_name"
-binding = ""
-actions = [
-    "eq",
-    "neq",
-    "pfx",
-    "npfx",
-    "ipfx",
-    "inpfx",
-    "sfx",
-    "nsfx",
-    "isfx",
-    "insfx",
-    "ctn",
-    "nctn",
-    "ictn",
-    "inctn",
-]
 
 [[CapturerListGet.filterByFields]]
 fieldName = "name"
@@ -1112,9 +1209,9 @@ column = "enabled"
 
 
 # 原始流量审计 - IPv4 TCP 包
-# 过滤字段：created_at / namespace 必填（required = true；created_at 命中分区键，namespace 由前端全局
-# 命名空间提供）；timestamp 选填（提供时按采集时间精确过滤，不提供则仅按入库时间裁剪）；
-# 可选字段仅精确匹配（eq），配合 bloom_filter 跳过索引在十亿级数据上按数据块剪枝。
+# 过滤字段：created_at 必填（required = true，命中分区键）；命名空间由中间件从 X-Namespace 注入并
+# 作为基础过滤条件，不在搜索类型中暴露；timestamp 选填（提供时按采集时间精确过滤，不提供则仅按入库
+# 时间裁剪）；可选字段仅精确匹配（eq），配合 bloom_filter 跳过索引在十亿级数据上按数据块剪枝。
 [Ipv4TcpListGet]
 [[Ipv4TcpListGet.orderByFields]]
 fieldName = "timestamp"
@@ -1149,14 +1246,6 @@ column = "created_at"
 binding = "required"
 required = true
 actions = ["lte"]
-
-[[Ipv4TcpListGet.filterByFields]]
-fieldName = "namespace"
-fieldType = "string"
-column = "namespace"
-binding = "required"
-required = true
-actions = ["eq"]
 
 [[Ipv4TcpListGet.filterByFields]]
 fieldName = "sessionID"
@@ -1452,7 +1541,8 @@ column = "payload"
 
 
 # 原始流量审计 - IPv6 TCP 包
-# 过滤字段与 IPv4 TCP 包一致（created_at / namespace 必填，timestamp 选填，可选五元组与 session_id）。
+# 过滤字段与 IPv4 TCP 包一致（created_at 必填，timestamp 选填，可选五元组与 session_id）；
+# 命名空间由中间件从 X-Namespace 注入并作为基础过滤条件，不在搜索类型中暴露。
 [Ipv6TcpListGet]
 [[Ipv6TcpListGet.orderByFields]]
 fieldName = "timestamp"
@@ -1487,14 +1577,6 @@ column = "created_at"
 binding = "required"
 required = true
 actions = ["lte"]
-
-[[Ipv6TcpListGet.filterByFields]]
-fieldName = "namespace"
-fieldType = "string"
-column = "namespace"
-binding = "required"
-required = true
-actions = ["eq"]
 
 [[Ipv6TcpListGet.filterByFields]]
 fieldName = "sessionID"
@@ -1774,7 +1856,8 @@ column = "payload"
 
 
 # 原始流量审计 - HTTP 传输
-# 过滤字段：created_at / namespace 必填，timestamp 选填；可选 client/server IP 与端口、请求行/URI 与 HTTP 版本低基数字段。
+# 过滤字段：created_at 必填，timestamp 选填；命名空间由中间件从 X-Namespace 注入并作为基础过滤条件，
+# 不在搜索类型中暴露；可选 client/server IP 与端口、请求行/URI 与 HTTP 版本低基数字段。
 [HttpTransportListGet]
 [[HttpTransportListGet.orderByFields]]
 fieldName = "timestamp"
@@ -1809,14 +1892,6 @@ column = "created_at"
 binding = "required"
 required = true
 actions = ["lte"]
-
-[[HttpTransportListGet.filterByFields]]
-fieldName = "namespace"
-fieldType = "string"
-column = "namespace"
-binding = "required"
-required = true
-actions = ["eq"]
 
 [[HttpTransportListGet.filterByFields]]
 fieldName = "sessionID"
@@ -2534,13 +2609,6 @@ fieldType = "serializer.HexUUID"
 column = "trace_id"
 binding = "required"
 required = true
-actions = ["eq"]
-
-[[NetworkStackListGet.filterByFields]]
-fieldName = "namespace"
-fieldType = "string"
-column = "namespace"
-binding = ""
 actions = ["eq"]
 
 [[NetworkStackListGet.filterByFields]]

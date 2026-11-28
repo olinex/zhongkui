@@ -19,21 +19,24 @@
 | --- | --- | --- | --- | --- | --- |
 | id | uint | - | - | - | - |
 | title | string | - | - | - | - |
-| slot | string | - | - | - | - |
-| status | string | - | - | - | - |
-| agentKind | string | - | - | - | - |
-| reviewValve | string | - | - | - | - |
+| slot | string | - | - | llmSlot：flash、standard、advanced、embedding | - |
+| status | string | - | - | agentSessionStatus | - |
+| agentKind | string | - | - | agentKind：general、knowledge、rego | - |
+| reviewValve | string | - | - | reviewValve：each、auto、none | - |
 | summary | string | - | - | - | - |
 | contextTokens | int | - | - | - | - |
-| contextLimit | int | - | - | - | - |
-| interactionState | string | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| interactionSubstate | string | - | - | - | - |
+| contextLimit | int | - | - | - | - |
+| interactionState | string | - | - | agentInteractionState：waiting、running、paused、locked | - |
+| interactionSubstate | string | - | - | agentInteractionSubstate：approval、answer、generating、thinking、tool_calling、compacting、success、failed、aborted | - |
 | locked | bool | - | - | - | - |
 | userTurns | int | - | - | - | - |
 | maxUserTurns | int | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | createdAt | time.Time | - | - | - | - |
 | updatedAt | time.Time | - | - | - | - |
 
@@ -43,15 +46,15 @@
 {
   "id": 0,
   "title": "string",
-  "slot": "string",
+  "slot": "flash",
   "status": "string",
-  "agentKind": "string",
-  "reviewValve": "string",
+  "agentKind": "general",
+  "reviewValve": "each",
   "summary": "string",
   "contextTokens": 0,
   "contextLimit": 0,
-  "interactionState": "string",
-  "interactionSubstate": "string",
+  "interactionState": "waiting",
+  "interactionSubstate": "approval",
   "locked": false,
   "userTurns": 0,
   "maxUserTurns": 0,

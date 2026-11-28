@@ -330,6 +330,22 @@ func MustInvokeViper(i do.Injector) *viper.Viper { ... }
 - **接口详情查询复用 RAG**：不另建接口快照或专用工具；接口知识已由 `zki sync apis` 进入 `native_api` 分区，模型需要用途、入参或出参字段时，用 `knowledge_search` 并传 `format=native_api`。`format` 仅允许 `generated` / `native_api` / `schema` / `capability` 四类生成分区，空值表示全部分区；检索在向量路与关键词路 SQL 中统一按 `knowledge_documents.format` 过滤。
 - **api_invoke（client，读写）**：模型只能提供能力 ID、`pathParams` 与 `params`；后端在挂起前完成白名单解析（能力必须 `Invokable`（`AccessRead` 或 `AccessWrite`）标记为可调用、路径参数受限字符集、请求体 ≤64 KiB 且必须是 JSON 对象），并把 `method/path/params` 规范入参写入挂起现场；写入能力会真实改变数据，调用文案要求模型仅在用户明确确认后发起，且所有 client 工具（含 api_invoke）一律走人工审批卡片。列表查询的 `filterBy.timestampFrom/To` 在缺省时镜像为 `createdAtFrom/To`（`created_at` 为分区键，缺失会被接口 400 拒绝并退化为全分区扫描）。能力快照本身就是接口白名单（与接口目录同源），其端点存在性由 `internal/manager/catalog_capability_test.go` 守卫，运行期不再另查接口目录。前端只执行该规范入参，不得信任模型给的任意方法或 URL。
 
+### RBAC 模型与租户自治（权限模板 / 角色 / 用户组 / 用户）
+
+- **四层概念**：权限模板 `rbac_policy_templates` 是一个「对象 + 动作」的可授权点；角色 `roles` 是一组权限模板的集合；用户组 `groups` 是一组用户 + 一组关联角色；用户 `users` 是登录身份。鉴权链固定为 `用户 → 用户组 → p 行`。
+- **角色不参与鉴权**：Casbin 的 `p.sub` 恒为用户组节点 `group:<owner_namespace>/<name>`，`g` 只连接用户与用户组；角色不出现在 `p` / `g` 中，只是写入期「快速给用户组加减一组权限」的工具。
+- **物化不变量**：用户组的 `p` 行必须等于其关联角色权限模板的并集；系统组（`owner_namespace=system`）与共享组（`*`）物化在 `nsp="*"`，租户组物化在其归属命名空间。关联 / 取消角色、角色增删模板、角色 / 用户组删除都必须触发重新物化，差量幂等。
+- **单一写入口**：`p` / `g` 行一律经 Casbin 引擎写入；`p` 行只由物化服务（`admin` 包 `reconcile*` / `ReconcileAllGroups`）写入，禁止直接改表。新建用户只写 `users` 行，成员关系由调用方经引擎分配。
+- **创建即赋权**：`role/create` 可同时提交 `permissions`（`target` + `action` 列表），角色行与 `role_permissions` 在同一事务内写入，任一模板不存在或不可授予（同「防提权不变量」）即整体回滚；新角色尚无用户组引用，故创建不需要重新物化、也不需要广播策略变更。前端新建角色弹窗直接内嵌权限模板编辑，不要求「先建空角色再逐个添加」。
+- **仅认证路由不挂载授权**：`Authorize` 内不得按路径开“仅认证”例外；`OPTIONS` 预检由 CORS 在进入业务分组前终止，`/user/self` 与 `/admin/enum` 在注册时使用不含授权中间件的分组。仅认证接口不得注册权限模板。
+- **命名空间来源与优先级**：当前命名空间按 HTTP 请求头（`X-Namespace`）→ 查询参数（默认 `namespace`）→ Cookie（默认 `namespace`）的顺序解析，请求头优先；请求体与列表筛选元信息不得承载当前命名空间。
+- **system 是平台命名空间**：平台用户组 / 角色归属 `system`，其 `p` 行与成员关系使用 `*`；`system` 不出现在命名空间管理列表与租户用户的切换器中，且禁止删除。`*` 只是匹配器通配值，不是命名空间。
+- **owner_namespace 与多命名空间**：`users.owner_namespace` 决定账号级操作归属；`groups` / `roles.owner_namespace` 取 `system`、租户命名空间或 `*`（共享内置）。账号归属与成员关系分离，用户可同时属于多个命名空间的用户组，权限按请求命名空间生效。
+- **防提权不变量**：不得修改自身成员关系；目标用户必须可见、目标用户组必须可操作；用户组只能关联请求命名空间角色或共享角色；关联角色 / 加入用户组 / 添加模板都必须满足权限包含性；租户角色不得包含通配模板或 `scope=system` 模板；内置角色 / 用户组不可改删；最后一名超级管理员不可移除或停用。
+- **租户自治**：共享角色 `*/tenant-admin` 覆盖全部 `scope=namespace` 模板，共享内置用户组 `group:*/tenant-admin` 按租户绑定成员关系（`g(user, group:*/tenant-admin, <租户>)`），使租户管理员能在本租户内管理用户、角色、用户组与业务权限，但触达不到 `system` 对象与平台角色。
+- **内置预设角色 / 用户组**：迁移种子除 `superuser` / `admin` / `default` / `tenant-admin` 外，另内置四个预设，名称常量集中在 `base` 包：`system/platform-ops`（平台运维：除通配外的全部 `scope=system` 模板 + 全部 ETL 接口 + 流量只读 + AI 只读）、`*/tenant-ops`（租户运维：非安全类租户能力——数据源、流量与明文查看、通知、ETL、AI 知识库与检索）、`*/tenant-operation`（租户运营：标签规则与样例、标签事件（告警）规则与记录、周期报告，以及 AI 会话 / Agent / 技能 / 记忆 / 提示词与状态）、`*/tenant-report-reader`（租户报告读者：周期报告、流量与标签事件记录的只读白名单）。`tenant-ops` 与 `tenant-operation` 的权限集合必须**不相交**，账号治理（`admin/user/**`、`admin/group/**`、`admin/role/**`、`admin/rbac-policy-template/list`）只属于 `tenant-admin`；两侧边界由 `internal/manager/views/admin/rbac_coverage_test.go` 的守卫测试锁定，调整种子时必须同步更新该测试。
+- **可恢复性与收敛上界**：`zki sync rbac` 按「用户组 → 角色 → 模板」重建全部 `p` 行，幂等且可修复人工删行等漂移；管理端写路径与重建命令在 DB 提交后经 `internal/rbac` 的 `Sync.Broadcast` / `rbac.Broadcast` 广播（etcd 键 `rbac.ChangeKey`）通知各副本即时 `LoadPolicy`，未收到的场景由每 5 分钟无条件全量重载（`fallbackReloadInterval`）兜底，故撤权在多实例间的收敛上界为 5 分钟、常态为广播时延。策略写入与重载统一经 `rbac.WithWriteLock` 串行化；enforcer 必须是 `casbin.SyncedEnforcer`（后台重载与请求期 Enforce 并发）；新增/调整策略写入路径必须同步接入 `middlewares.BroadcastRbacChange`。
+
 ### 内置系统命名空间（system，代码声明的公开共享数据）
 
 - **定位与单一常量**：`base.SystemNamespace = "system"`（[consts.go](file:///Users/olin/Documents/workspace/golang/zhongkui/internal/pkg/base/consts.go)）承载**由代码声明、对所有租户公开共享**的数据，与 `base.DefaultNamespace` 并列为内置命名空间。占用者为原生接口目录（`native_api`）、数据表（`schema`）、平台能力（`capability`）与注释叙述页（`generated`）。禁止在任何位置写 `"system"` 字面量。
@@ -528,6 +544,8 @@ func MustInvokeViper(i do.Injector) *viper.Viper { ... }
 - **集合化动作路径**：可集合化动作（`delete` / `enable` / `disable` / `activate` / `deactivate`）统一 `POST /{resource}/{action}`、标识符入 body；`join-group` / `leave-group` / `password/reset` / `frontend-config/reset` 等非集合化动作保留路径标识符（见 Key Rules #7）。
 - **入参 `views.FlexList[T]`**：由 `internal/manager/views/batch.go` 反序列化，同时接受标量与数组；`views.ValidFlexLen` 约束长度 1..100，越界返回 400。字段名按资源而定：user 用 `unionIds`（`serializer.HexUUID`），group / namespace 用 `names`，capturer / tag-rule / tag-rule-sample / tag-event-rule 用 `ids`。
 - **出参 `views.BatchResultOut`**：`{Succeeded, Failed []BatchFailureOut}`，经 `views.BatchExecute` 逐条独立执行、失败不中断并汇总；HTTP 200 仅表示请求已处理，不代表全部成功。
+- **失败明细结构化**：`BatchFailureOut.Reason` 为对象 `{Code, Summary, Details}`，与常规错误响应体（`code` / `summary` / `details`）字段一一对应；由 `response.AsCodeError` 规约后经 `CodeError.Code` / `Summary` / `Detail` 渲染，业务拒绝透传其业务码与本地化文案、内部故障统一为 `CodeUnknown`。故 `Code` 与单独调用该动作时的响应 `code` 同源，前端据码判定处置方式，禁止再把 `err.Error()` 自由文本写入明细（曾出现 `reason: "code=1407"`）。
+- **批量拒绝须用业务码错误**：逐条执行返回的错误应为 `*response.CodeError`（如 `response.ErrProtectedAccount`，或 `codes.go` 中已封装「状态码 + 业务码 + 本地化详情」的专用工厂 `CreateXxxError(...)`），不得用 `errors.New(本地化文案)` 规避，也不得在视图层自行传入状态码与业务码，否则明细只能落在 `CodeUnknown`。
 - **幂等语义**：不存在项与已处于目标状态项计入 `succeeded`；引用冲突 / 校验失败 / DB 错误计入 `failed`。命名空间类资源恒按中间件注入的 `namespace_name` 隔离，不随 body 传入。
 - **权限点与自省**：权限点同步为去标识符段路径（`api:{FullPath}` + `POST` / `OPTIONS`，见 `rbac_policy_templates` / `rbac_policies`）；每个动作接口注册 `OPTIONS` 自省（`WithBodyInput` + `WithBodyOutput[BatchResultOut]`）。
 - **前端**：`SearchTable.vue` 传 `batchActions` 时启用勾选列与批量栏（暴露 `clearSelection` / `selectItems`）；单条行操作与批量走同一接口（body 传标量或单元素数组）。

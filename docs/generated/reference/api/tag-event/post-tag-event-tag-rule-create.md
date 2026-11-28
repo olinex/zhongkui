@@ -18,7 +18,7 @@
 {
   "name": "string",
   "description": "string",
-  "model": "string",
+  "model": "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
   "rego": "string",
   "enabled": true
 }
@@ -30,6 +30,6 @@
 | --- | --- | --- | --- | --- | --- |
 | name | string | 是 | required,min=1,max=128,alphanumspecial=_- | - | - |
 | description | string | - | max=512 | - | - |
-| model | string | 是 | required,max=255 | - | - |
+| model | string | 是 | required,max=255 | tagRuleModel：zhongkuisec.com/zhongkui/internal/models/network.HttpTransport | - |
 | rego | string | 是 | required,max=65536 | - | - |
 | enabled | bool | - | - | - | true |

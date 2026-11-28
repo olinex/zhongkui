@@ -41,6 +41,7 @@ func newOfflineRegisterContext() (*gin.Engine, *views.RegisterContext) {
 		Authenticator:        noopMiddleware,
 		ForceAuthenticate:    noopMiddleware,
 		Policy:               noopMiddleware,
+		RbacSync:             noopMiddleware,
 		Authorize:            noopMiddleware,
 		CoreDatabase:         noopMiddleware,
 		RawDatabase:          noopMiddleware,

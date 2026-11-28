@@ -7,10 +7,10 @@
 // 拆分为三组独立路由各自演进；认证 / RBAC / raw 库 / S3 / 命名空间等公共中间件挂在父组上继承。
 // 每组仅提供：
 //   - POST /list      分页查询流量全字段（payload/body 已转存 S3，单条返回字节量可控）
-//   - POST /detail    按 namespace + id 查询单条全字段记录（行详情/收藏样例/堆栈下钻用）
+//   - POST /detail    按中间件命名空间 + id 查询单条全字段记录（行详情/收藏样例/堆栈下钻用）
 //
 // 三种流量数据均带行唯一 ID（uuid），列表投影后仅返回可见列 + id，
-// 行详情、收藏样例、堆栈下钻等消费方经 detail 接口按 namespace + id 补齐全量字段；
+// 行详情、收藏样例、堆栈下钻等消费方经 detail 接口按中间件命名空间 + id 补齐全量字段；
 // 加密字段以 base64 密文、S3 body 以对象键形式返回，
 // 明文查看走全局通用接口 /api/v1/plaintext/crypto 与 /api/v1/plaintext/s3（见 plaintext.go）。
 package traffic
@@ -50,10 +50,10 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 				Invokable: true,
 			}),
 		)
-		// 行详情查询 - 按 namespace + id 返回单条全字段记录
+		// 行详情查询 - 按中间件命名空间 + id 返回单条全字段记录
 		ipv4TcpGroup.POST("/detail", Ipv4TcpDetailGet)
 		// 行详情元信息
-		views.RegisterApi(ipv4TcpGroup, "/detail", "行详情查询 - 按 namespace + id 返回单条全字段记录",
+		views.RegisterApi(ipv4TcpGroup, "/detail", "行详情查询 - 按中间件命名空间 + id 返回单条全字段记录",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[Ipv4TcpDetailGetIn](), views.WithBodyOutput[Ipv4TcpListGetListItemOut]()),
 			views.WithCapability(views.CapabilityMeta{
 				ID:        "traffic.ipv4.detail",
@@ -82,10 +82,10 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 				Invokable: true,
 			}),
 		)
-		// 行详情查询 - 按 namespace + id 返回单条全字段记录
+		// 行详情查询 - 按中间件命名空间 + id 返回单条全字段记录
 		ipv6TcpGroup.POST("/detail", Ipv6TcpDetailGet)
 		// 行详情元信息
-		views.RegisterApi(ipv6TcpGroup, "/detail", "行详情查询 - 按 namespace + id 返回单条全字段记录",
+		views.RegisterApi(ipv6TcpGroup, "/detail", "行详情查询 - 按中间件命名空间 + id 返回单条全字段记录",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[Ipv6TcpDetailGetIn](), views.WithBodyOutput[Ipv6TcpListGetListItemOut]()),
 			views.WithCapability(views.CapabilityMeta{
 				ID:        "traffic.ipv6.detail",
@@ -114,10 +114,10 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 				Invokable: true,
 			}),
 		)
-		// 行详情查询 - 按 namespace + id 返回单条全字段记录
+		// 行详情查询 - 按中间件命名空间 + id 返回单条全字段记录
 		httpTransportGroup.POST("/detail", HttpTransportDetailGet)
 		// 行详情元信息
-		views.RegisterApi(httpTransportGroup, "/detail", "行详情查询 - 按 namespace + id 返回单条全字段记录",
+		views.RegisterApi(httpTransportGroup, "/detail", "行详情查询 - 按中间件命名空间 + id 返回单条全字段记录",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[HttpTransportDetailGetIn](), views.WithBodyOutput[HttpTransportListGetListItemOut]()),
 			views.WithCapability(views.CapabilityMeta{
 				ID:        "traffic.detail",

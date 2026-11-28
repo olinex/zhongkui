@@ -12,7 +12,7 @@
 
 
 <a name="CollectApiCatalog"></a>
-## func [CollectApiCatalog](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/catalog.go#L93>)
+## func [CollectApiCatalog](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/catalog.go#L94>)
 
 ```go
 func CollectApiCatalog() []views.ApiDescriptor
@@ -21,7 +21,7 @@ func CollectApiCatalog() []views.ApiDescriptor
 CollectApiCatalog 离线装配全部视图域并返回原生接口目录快照（无需 DB / Redis / Etcd）。
 
 <a name="CollectApiKnowledgeDocs"></a>
-## func [CollectApiKnowledgeDocs](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/catalog.go#L108>)
+## func [CollectApiKnowledgeDocs](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/catalog.go#L109>)
 
 ```go
 func CollectApiKnowledgeDocs() []views.ApiKnowledgeDoc
@@ -30,7 +30,7 @@ func CollectApiKnowledgeDocs() []views.ApiKnowledgeDoc
 CollectApiKnowledgeDocs 离线装配全部视图域并返回纳入 RAG 的原生接口知识文档。
 
 <a name="CollectCapabilities"></a>
-## func [CollectCapabilities](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/catalog.go#L101>)
+## func [CollectCapabilities](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/catalog.go#L102>)
 
 ```go
 func CollectCapabilities() []capability.Capability

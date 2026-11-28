@@ -24,13 +24,13 @@
 | useCount | int | - | - | - | - |
 | lastUsedAt | time.Time | - | - | - | - |
 | hash | string | - | - | - | - |
-| format | string | - | - | - | - |
-| status | string | - | - | - | - |
-| sizeBytes | int64 | - | - | - | - |
-| originalName | string | - | - | - | - |
+| format | string | - | - | documentFormat：markdown、txt、pdf、docx、generated、native_api、schema、capability | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| status | string | - | - | knowledgeDocStatus：pending、parsing、ready、failed | - |
+| sizeBytes | int64 | - | - | - | - |
+| originalName | string | - | - | - | - |
 | parseError | string | - | - | - | - |
 | createdAt | time.Time | - | - | - | - |
 | updatedAt | time.Time | - | - | - | - |
@@ -46,8 +46,8 @@
   "useCount": 0,
   "lastUsedAt": "1970-01-01T00:00:00Z",
   "hash": "string",
-  "format": "string",
-  "status": "string",
+  "format": "markdown",
+  "status": "pending",
   "sizeBytes": 0,
   "originalName": "string",
   "parseError": "string",

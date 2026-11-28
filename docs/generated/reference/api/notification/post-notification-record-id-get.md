@@ -20,18 +20,18 @@
 | id | uint | - | - | - | - |
 | createdAt | time.Time | - | - | - | - |
 | updatedAt | time.Time | - | - | - | - |
-| eventType | string | - | - | - | - |
+| eventType | string | - | - | notificationEvent：tag_event_record | - |
 | eventID | uint | - | - | - | - |
 | groupID | uint | - | - | - | - |
 | targetID | uint | - | - | - | - |
 | targetName | string | - | - | - | - |
 | channelID | uint | - | - | - | - |
-| channelName | string | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| channelType | string | - | - | - | - |
-| status | string | - | - | - | - |
+| channelName | string | - | - | - | - |
+| channelType | string | - | - | channelType：email、webhook | - |
+| status | string | - | - | notificationRecordStatus：pending、success、failed | - |
 | error | string | - | - | - | - |
 | messageID | string | - | - | - | - |
 | payload | string | - | - | - | - |
@@ -41,15 +41,15 @@
 
 ```json
 {
-  "eventType": "string",
+  "eventType": "tag_event_record",
   "eventID": 0,
   "groupID": 0,
   "targetID": 0,
   "targetName": "string",
   "channelID": 0,
   "channelName": "string",
-  "channelType": "string",
-  "status": "string",
+  "channelType": "email",
+  "status": "pending",
   "error": "string",
   "messageID": "string",
   "payload": "string",

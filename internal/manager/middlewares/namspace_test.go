@@ -126,17 +126,17 @@ func TestNamespaceCtxNameConstant(t *testing.T) {
 	})
 }
 
-// TestErrNampspaceDoesNotExist 测试 ErrNampspaceDoesNotExist 错误变量
+// TestErrNampspaceDoesNotExist 测试 response.ErrNampspaceDoesNotExist 错误变量
 func TestErrNampspaceDoesNotExist(t *testing.T) {
-	Convey("测试 ErrNampspaceDoesNotExist 错误变量", t, func() {
+	Convey("测试 response.ErrNampspaceDoesNotExist 错误变量", t, func() {
 		Convey("错误不应为 nil", func() {
-			So(ErrNampspaceDoesNotExist, ShouldNotBeNil)
+			So(response.ErrNampspaceDoesNotExist, ShouldNotBeNil)
 		})
 
 		Convey("AbortWithGinH 应返回 400 状态码和正确的业务错误码", func() {
 			c, w := setupNamespaceContext()
 
-			ErrNampspaceDoesNotExist.AbortWithGinH(c)
+			response.ErrNampspaceDoesNotExist.AbortWithGinH(c)
 
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
 			So(c.IsAborted(), ShouldBeTrue)
@@ -355,7 +355,7 @@ func TestGetNamespace(t *testing.T) {
 
 			ns, err := GetNamespace(c)
 			So(err, ShouldNotBeNil)
-			So(err, ShouldEqual, ErrNampspaceDoesNotExist)
+			So(err, ShouldEqual, response.ErrNampspaceDoesNotExist)
 			So(ns, ShouldEqual, "")
 		})
 

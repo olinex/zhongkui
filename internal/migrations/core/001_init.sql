@@ -1,10 +1,38 @@
 -- +goose Up
+-- 命名空间基表：users / groups / roles 与各命名空间隔离的业务表都以 name 作为归属标识。
+-- system 在本文件种入；default 与其余租户命名空间由 002_fixtures.sql / 管理接口创建。
+CREATE TABLE IF NOT EXISTS namespaces (
+    id SERIAL PRIMARY KEY,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    name VARCHAR(32) NOT NULL UNIQUE,
+    description VARCHAR(256)
+);
+
+COMMENT ON COLUMN namespaces.id IS 'the primary key of the namespace';
+COMMENT ON COLUMN namespaces.created_at IS 'the creation time of the namespace';
+COMMENT ON COLUMN namespaces.updated_at IS 'the last update time of the namespace';
+COMMENT ON COLUMN namespaces.name IS 'the unique name of the namespace';
+COMMENT ON COLUMN namespaces.description IS 'the optional description of the namespace';
+
+-- 内置系统命名空间（system）：承载由代码声明的公开共享数据（如原生接口目录 native_api 分区），
+-- 检索时在租户命名空间之外并入本作用域即可命中共享文档。作为结构性内置行随建表种子化（值须与
+-- base.SystemNamespace 一致）；其 webhook 占位通知渠道由 002_fixtures.sql 第 7 段「为每个已存在
+-- 命名空间补齐占位渠道」自动覆盖。该命名空间对前端完全隐藏且禁止删除（见 admin_namespace.go）。
+INSERT INTO namespaces (name, description) VALUES
+    ('system', 'builtin system namespace for code-declared shared documents')
+ON CONFLICT (name) DO NOTHING;
+
+-- users.owner_namespace 只取真实命名空间（system 或租户命名空间），内联外键引用 namespaces(name)；
+-- groups / roles 的 owner_namespace 额外允许 "*"（共享内置用户组 / 共享角色），"*" 不是 namespaces 行，
+-- 无法用普通外键表达，由应用层（NamespaceMiddleware 与管理员接口守卫）校验。
 CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
     union_id UUID NOT NULL UNIQUE,
+    owner_namespace VARCHAR(64) NOT NULL DEFAULT 'system' REFERENCES namespaces (name) ON DELETE RESTRICT,
     nickle_name VARCHAR(64) NOT NULL,
     username VARCHAR(64) NOT NULL UNIQUE,
     password BYTEA NOT NULL,
@@ -21,6 +49,7 @@ COMMENT ON COLUMN users.created_at IS 'the creation time of the user';
 COMMENT ON COLUMN users.updated_at IS 'the last update time of the user';
 COMMENT ON COLUMN users.deleted_at IS 'the soft delete time of the user, null means not deleted';
 COMMENT ON COLUMN users.union_id IS 'the unique uuid for the user';
+COMMENT ON COLUMN users.owner_namespace IS 'the owning namespace of the account, system means a platform account';
 COMMENT ON COLUMN users.nickle_name IS 'the nickle name of the user';
 COMMENT ON COLUMN users.username IS 'the username of the user';
 COMMENT ON COLUMN users.password IS 'the encrypted password of the user';
@@ -30,6 +59,8 @@ COMMENT ON COLUMN users.frontend_config IS 'the user frontend page config, JSON 
 COMMENT ON COLUMN users.frontend_config_hash IS 'the sha256 hex digest of the frontend config, used for optimistic lock';
 COMMENT ON COLUMN users.frontend_config_version IS 'the version of the frontend config, incremented on each successful sync';
 COMMENT ON COLUMN users.frontend_config_sync_enabled IS 'whether the frontend config sync is enabled by the user';
+
+CREATE INDEX IF NOT EXISTS idx_users_owner_namespace ON users (owner_namespace);
 
 CREATE TABLE IF NOT EXISTS user_password_resets (
     id SERIAL PRIMARY KEY,
@@ -59,37 +90,25 @@ CREATE TABLE IF NOT EXISTS groups (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    name VARCHAR(32) NOT NULL UNIQUE,
-    description VARCHAR(256)
+    owner_namespace VARCHAR(64) NOT NULL DEFAULT 'system',
+    name VARCHAR(32) NOT NULL,
+    description VARCHAR(256),
+    builtin BOOLEAN NOT NULL DEFAULT false
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_groups_owner_namespace_name
+    ON groups (owner_namespace, name);
+
+CREATE INDEX IF NOT EXISTS idx_groups_owner_namespace
+    ON groups (owner_namespace);
 
 COMMENT ON COLUMN groups.id IS 'the primary key of the group';
 COMMENT ON COLUMN groups.created_at IS 'the creation time of the group';
 COMMENT ON COLUMN groups.updated_at IS 'the last update time of the group';
-COMMENT ON COLUMN groups.name IS 'the unique name of the group';
+COMMENT ON COLUMN groups.owner_namespace IS 'the owning namespace of the group: system, a tenant namespace, or * for shared builtin groups';
+COMMENT ON COLUMN groups.name IS 'the name of the group, unique within its owning namespace';
 COMMENT ON COLUMN groups.description IS 'the optional description of the group';
-
-CREATE TABLE IF NOT EXISTS namespaces (
-    id SERIAL PRIMARY KEY,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    name VARCHAR(32) NOT NULL UNIQUE,
-    description VARCHAR(256)
-);
-
-COMMENT ON COLUMN namespaces.id IS 'the primary key of the namespace';
-COMMENT ON COLUMN namespaces.created_at IS 'the creation time of the namespace';
-COMMENT ON COLUMN namespaces.updated_at IS 'the last update time of the namespace';
-COMMENT ON COLUMN namespaces.name IS 'the unique name of the namespace';
-COMMENT ON COLUMN namespaces.description IS 'the optional description of the namespace';
-
--- 内置系统命名空间（system）：承载由代码声明的公开共享数据（如原生接口目录 native_api 分区），
--- 检索时在租户命名空间之外并入本作用域即可命中共享文档。作为结构性内置行随建表种子化（值须与
--- base.SystemNamespace 一致）；其 webhook 占位通知渠道由 002_fixtures.sql 第 7 段「为每个已存在
--- 命名空间补齐占位渠道」自动覆盖。该命名空间对前端完全隐藏且禁止删除（见 admin_namespace.go）。
-INSERT INTO namespaces (name, description) VALUES
-    ('system', 'builtin system namespace for code-declared shared documents')
-ON CONFLICT (name) DO NOTHING;
+COMMENT ON COLUMN groups.builtin IS 'whether the group is builtin, builtin groups cannot be deleted, renamed or have their roles changed';
 
 CREATE TABLE IF NOT EXISTS capturers (
     id SERIAL PRIMARY KEY,
@@ -139,11 +158,11 @@ CREATE TABLE IF NOT EXISTS rbac_policies (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     ptype CHAR(1) NOT NULL,
-    v0 VARCHAR(36) NOT NULL,
+    v0 VARCHAR(128) NOT NULL,
     v1 VARCHAR(512) NOT NULL,
-    v2 VARCHAR(32) NOT NULL,
+    v2 VARCHAR(64) NOT NULL,
     v3 VARCHAR(64) NOT NULL DEFAULT '',
-    v4 VARCHAR(64) NOT NULL DEFAULT '',
+    v4 VARCHAR(16) NOT NULL DEFAULT '',
     v5 VARCHAR(64) NOT NULL DEFAULT ''
 );
 
@@ -151,22 +170,27 @@ COMMENT ON COLUMN rbac_policies.id IS 'the primary key of the policy';
 COMMENT ON COLUMN rbac_policies.created_at IS 'the creation time of the policy';
 COMMENT ON COLUMN rbac_policies.updated_at IS 'the last update time of the policy';
 COMMENT ON COLUMN rbac_policies.ptype IS 'the type of the policy, only ''p''(policy) and ''g''(group)';
-COMMENT ON COLUMN rbac_policies.v0 IS 'p(group name) OR g(user union id)';
-COMMENT ON COLUMN rbac_policies.v1 IS 'p(target object name) OR g(group name)';
+COMMENT ON COLUMN rbac_policies.v0 IS 'p(group node group:<owner_namespace>/<name>) OR g(user union id)';
+COMMENT ON COLUMN rbac_policies.v1 IS 'p(target object name) OR g(group node)';
 COMMENT ON COLUMN rbac_policies.v2 IS 'p(action name) OR g(namespace)';
-COMMENT ON COLUMN rbac_policies.v3 IS 'p(effective ''allow'' or ''deny'') OR g(blank)';
-COMMENT ON COLUMN rbac_policies.v4 IS 'reserved column for gorm-adapter, blank';
+COMMENT ON COLUMN rbac_policies.v3 IS 'p(namespace) OR g(blank)';
+COMMENT ON COLUMN rbac_policies.v4 IS 'p(effective ''allow'' or ''deny'') OR g(blank)';
 COMMENT ON COLUMN rbac_policies.v5 IS 'reserved column for gorm-adapter, blank';
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_rbac_policies_ptype_v0_v1_v2
-    ON rbac_policies (ptype, v0, v1, v2);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_rbac_policies_ptype_v0_v1_v2_v3
+    ON rbac_policies (ptype, v0, v1, v2, v3);
+
+-- 支撑「某命名空间的成员」查询与用户可见性过滤
+CREATE INDEX IF NOT EXISTS idx_rbac_policies_ptype_v2
+    ON rbac_policies (ptype, v2);
 
 CREATE TABLE IF NOT EXISTS rbac_policy_templates (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     target VARCHAR(512) NOT NULL,
-    action VARCHAR(64) NOT NULL
+    action VARCHAR(64) NOT NULL,
+    scope VARCHAR(16) NOT NULL
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_rbac_policy_templates_target_action
@@ -177,6 +201,65 @@ COMMENT ON COLUMN rbac_policy_templates.created_at IS 'the creation time of the 
 COMMENT ON COLUMN rbac_policy_templates.updated_at IS 'the last update time of the policy template';
 COMMENT ON COLUMN rbac_policy_templates.target IS 'the target object name of the policy template';
 COMMENT ON COLUMN rbac_policy_templates.action IS 'the action name of the policy template';
+COMMENT ON COLUMN rbac_policy_templates.scope IS 'the applicable scope of the policy template: system or namespace';
+
+-- 角色（roles）：一组权限模板的集合，只用于写入期生成用户组的 p 行，不参与运行时鉴权。
+CREATE TABLE IF NOT EXISTS roles (
+    id SERIAL PRIMARY KEY,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    owner_namespace VARCHAR(64) NOT NULL DEFAULT 'system',
+    name VARCHAR(32) NOT NULL,
+    description VARCHAR(256) NOT NULL DEFAULT '',
+    builtin BOOLEAN NOT NULL DEFAULT false
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_roles_owner_namespace_name
+    ON roles (owner_namespace, name);
+
+COMMENT ON COLUMN roles.id IS 'the primary key of the role';
+COMMENT ON COLUMN roles.created_at IS 'the creation time of the role';
+COMMENT ON COLUMN roles.updated_at IS 'the last update time of the role';
+COMMENT ON COLUMN roles.owner_namespace IS 'the owning namespace of the role: system, a tenant namespace, or * for shared roles';
+COMMENT ON COLUMN roles.name IS 'the name of the role, unique within its owning namespace';
+COMMENT ON COLUMN roles.description IS 'the optional description of the role';
+COMMENT ON COLUMN roles.builtin IS 'whether the role is builtin, builtin roles cannot be modified through management APIs';
+
+-- 角色权限（role_permissions）：角色到权限模板的关联，随角色或模板删除级联清理。
+CREATE TABLE IF NOT EXISTS role_permissions (
+    id SERIAL PRIMARY KEY,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    role_id INT NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+    template_id INT NOT NULL REFERENCES rbac_policy_templates(id) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_role_permissions_role_id_template_id
+    ON role_permissions (role_id, template_id);
+
+COMMENT ON COLUMN role_permissions.id IS 'the primary key of the role permission';
+COMMENT ON COLUMN role_permissions.created_at IS 'the creation time of the role permission';
+COMMENT ON COLUMN role_permissions.updated_at IS 'the last update time of the role permission';
+COMMENT ON COLUMN role_permissions.role_id IS 'the role id of the association, cascade delete with the role';
+COMMENT ON COLUMN role_permissions.template_id IS 'the policy template id of the association, cascade delete with the template';
+
+-- 用户组角色（group_roles）：用户组到角色的关联，随用户组或角色删除级联清理。
+CREATE TABLE IF NOT EXISTS group_roles (
+    id SERIAL PRIMARY KEY,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    group_id INT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    role_id INT NOT NULL REFERENCES roles(id) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_group_roles_group_id_role_id
+    ON group_roles (group_id, role_id);
+
+COMMENT ON COLUMN group_roles.id IS 'the primary key of the group role association';
+COMMENT ON COLUMN group_roles.created_at IS 'the creation time of the group role association';
+COMMENT ON COLUMN group_roles.updated_at IS 'the last update time of the group role association';
+COMMENT ON COLUMN group_roles.group_id IS 'the group id of the association, cascade delete with the group';
+COMMENT ON COLUMN group_roles.role_id IS 'the role id of the association, cascade delete with the role';
 
 CREATE TABLE IF NOT EXISTS notification_channels (
     id SERIAL PRIMARY KEY,
@@ -1270,12 +1353,17 @@ DROP TABLE IF EXISTS notification_groups;
 DROP TABLE IF EXISTS notification_records;
 DROP TABLE IF EXISTS notification_templates;
 DROP TABLE IF EXISTS notification_channels;
+-- 角色相关表须先于其引用的 rbac_policy_templates / groups 删除。
+DROP TABLE IF EXISTS role_permissions;
+DROP TABLE IF EXISTS group_roles;
+DROP TABLE IF EXISTS roles;
 DROP TABLE IF EXISTS rbac_policy_templates;
 DROP TABLE IF EXISTS rbac_policies;
 DROP TABLE IF EXISTS access_keys;
 DROP TABLE IF EXISTS user_password_resets;
 DROP TABLE IF EXISTS capturers;
 DROP TABLE IF EXISTS datasources;
+-- users.owner_namespace 内联外键引用 namespaces，须先删 users 再删 namespaces。
+DROP TABLE IF EXISTS users;
 DROP TABLE IF EXISTS namespaces;
 DROP TABLE IF EXISTS groups;
-DROP TABLE IF EXISTS users;

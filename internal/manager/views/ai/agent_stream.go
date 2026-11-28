@@ -425,7 +425,7 @@ func mapAgentTurnError(c *gin.Context, err error) {
 		errors.Is(err, turns.ErrCheckpointMissing),
 		errors.Is(err, turns.ErrRedoUnavailable),
 		errors.Is(err, turns.ErrNoResumeTargets):
-		response.CreateCodeError(http.StatusNotFound, response.CodeAgentRunNotFound, nil).AbortWithGinH(c)
+		response.ErrAgentRunNotFound.AbortWithGinH(c)
 	case errors.Is(err, sessionstore.ErrSessionNotFound):
 		response.ErrDefaultPageNotFound.AbortWithGinH(c)
 	default:

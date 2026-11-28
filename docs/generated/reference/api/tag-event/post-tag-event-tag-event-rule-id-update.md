@@ -25,8 +25,8 @@
   "notificationTargetID": 0,
   "conditions": [
     {
-      "model": "string",
-      "dimension": "string",
+      "model": "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
+      "dimension": "fpTcpClientSig",
       "item": "string",
       "name": "string",
       "window": 0,
@@ -55,15 +55,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| model | string | - | max=255 | - | - |
-| dimension | string | - | max=128 | - | - |
+| model | string | - | max=255 | tagRuleModel：zhongkuisec.com/zhongkui/internal/models/network.HttpTransport | - |
+| dimension | string | - | max=128 | tagEventDimension：fpTcpClientSig、fpTcpServerSig | - |
 | item | string | - | max=255 | - | - |
 | name | string | 是 | required,min=1,max=255 | - | - |
 | window | serializer.DurationNS | - | gt=0,lte=604800000000000 | - | - |
-| threshold | int | - | gt=0,max=1000000 | - | - |
-| expression | string | 是 | required,max=1024 | - | - |
-| enabled | bool | - | - | - | true |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| threshold | int | - | gt=0,max=1000000 | - | - |
+| expression | string | 是 | required,max=1024 | - | - |
+| enabled | bool | - | - | - | true |
 | description | string | - | max=256 | - | - |
