@@ -20,30 +20,32 @@
 | id | uint | - | - | - | - |
 | createdAt | time.Time | - | - | - | - |
 | updatedAt | time.Time | - | - | - | - |
+| ownerNamespace | string | - | - | - | - |
 | name | string | - | - | - | - |
 | description | string | - | - | - | - |
-| policies | []admin.GroupRbacPolicyDetailOut | - | - | - | - |
+| builtin | bool | - | - | - | - |
+| roles | []admin.GroupRoleDetailOut | - | - | - | - |
 
-### policies[]（[]admin.GroupRbacPolicyDetailOut）
+### roles[]（[]admin.GroupRoleDetailOut）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | id | uint | - | - | - | - |
 | createdAt | time.Time | - | - | - | - |
 | updatedAt | time.Time | - | - | - | - |
-| target | string | - | - | - | - |
-| action | string | - | - | - | - |
-| effect | string | - | - | - | - |
+| ownerNamespace | string | - | - | - | - |
+| name | string | - | - | - | - |
+| builtin | bool | - | - | - | - |
 
 ## 响应示例
 
 ```json
 {
-  "policies": [
+  "roles": [
     {
-      "target": "string",
-      "action": "string",
-      "effect": "string"
+      "ownerNamespace": "string",
+      "name": "string",
+      "builtin": false
     }
   ]
 }

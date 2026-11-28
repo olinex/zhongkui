@@ -31,8 +31,11 @@
 | --- | --- | --- | --- | --- | --- |
 | id | serializer.HexUUID | - | - | - | - |
 | queue | string | - | - | - | - |
-| type | string | - | - | - | - |
+| type | string | - | - | taskType：ai:doc:parse、mail:send、network:pcapimport、notify:send:group、notify:send:target、periodic-report:plan:dispatch、periodic-report:plan:run、periodic-report:run:cleanup、tag:event:cleanup、tag:event:detect、tag:event:suppress | - |
 | payload | string | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | started | time.Time | - | - | - | - |
 | deadline | time.Time | - | - | - | - |
 
@@ -51,7 +54,7 @@
     {
       "id": "",
       "queue": "string",
-      "type": "string",
+      "type": "ai:doc:parse",
       "payload": "string",
       "started": "1970-01-01T00:00:00Z",
       "deadline": "1970-01-01T00:00:00Z"

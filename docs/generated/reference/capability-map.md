@@ -69,11 +69,15 @@
 - 查看当前用户的访问密钥 → `POST /api/v1/user/self/access-key/list`（只读；仅参考；实体：access_keys）
 - 查看用户详情 → `POST /api/v1/admin/user/:unionID/get`（只读；可调用：是；实体：users、groups、rbac_policies）
 - 查看当前用户保存的前端页面配置 → `POST /api/v1/user/self/frontend-config/get`（只读；仅参考；实体：）
-- 查看用户组详情及其 RBAC 策略 → `POST /api/v1/admin/group/:name/get`（只读；可调用：是；实体：groups、rbac_policies）
+- 查看用户组详情及其关联角色 → `POST /api/v1/admin/group/:name/get`（只读；可调用：是；实体：groups、roles）
 - 查看用户组列表 → `POST /api/v1/admin/group/list`（只读；可调用：是；实体：groups）
+- 为用户组关联角色 → `POST /api/v1/admin/group/:name/role/add`（写入；仅参考；实体：groups、roles、group_roles）
+- 取消用户组的角色关联 → `POST /api/v1/admin/group/:name/role/remove`（写入；仅参考；实体：groups、roles、group_roles）
 - 查看平台用户列表 → `POST /api/v1/admin/user/list`（只读；可调用：是；实体：users）
 - 查看当前用户的 RBAC 权限与可访问命名空间 → `POST /api/v1/user/self/authorization-info/get`（只读；可调用：是；实体：rbac_policies、namespaces）
 - 查看可用的 RBAC 策略模板 → `POST /api/v1/admin/rbac-policy-template/list`（只读；可调用：是；实体：rbac_policy_templates）
+- 查看角色详情及其权限模板 → `POST /api/v1/admin/role/:name/get`（只读；可调用：是；实体：roles、role_permissions、rbac_policy_templates）
+- 查看角色列表及其权限模板 → `POST /api/v1/admin/role/list`（只读；可调用：是；实体：roles、role_permissions）
 
 ## AI 助手与知识库
 - 查看知识库文档的分块与索引摘要 → `POST /api/v1/ai/doc/:id/chunks`（只读；可调用：是；实体：knowledge_documents、knowledge_chunks）

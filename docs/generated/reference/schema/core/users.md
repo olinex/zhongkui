@@ -21,6 +21,7 @@ User 表示系统用户实体
 | updated_at | time.Time | 是 | - | 更新时间 |
 | deleted_at | *time.Time | 是 | - | 软删除时间 |
 | union_id | UUID | 是 | - | UnionID 是用户的全局唯一标识符 使用 HexUUID 类型存储，确保在整个系统中的唯一性 |
+| owner_namespace | VARCHAR(64) | 是 | - | OwnerNamespace 是账号归属命名空间 system 表示平台账号，租户命名空间表示由该租户管理的账号；账号归属与成员关系相互独立 |
 | nickle_name | VARCHAR(64) | 是 | - | NickleName 是用户的昵称 用于显示和个性化标识，长度限制为 64 个字符 |
 | username | VARCHAR(64) | 是 | - | Username 是用户的登录用户名 必须唯一，用于用户登录认证，长度限制为 64 个字符 |
 | password | BYTEA | 是 | - | Password 是用户的加密密码 使用 bcrypt 算法加密后，再通过 AES-GCM 加密存储 |
@@ -36,6 +37,7 @@ User 表示系统用户实体
 - 主键：`id`
 - 唯一索引：`username`
 - 唯一索引：`email`
+- 普通索引：`owner_namespace`
 
 ## 相关参考
 

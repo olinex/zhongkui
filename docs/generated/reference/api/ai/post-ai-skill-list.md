@@ -179,7 +179,7 @@
 | --- | --- | --- | --- | --- | --- |
 | id | uint | - | - | - | - |
 | name | string | - | - | - | - |
-| source | string | - | - | - | - |
+| source | string | - | - | agentSkillSource：custom、builtin | - |
 | description | string | - | - | - | - |
 | enabled | bool | - | - | - | - |
 | periodicCapable | bool | - | - | - | - |
@@ -196,7 +196,7 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | name | string | - | - | - | - |
-| type | string | - | - | - | - |
+| type | string | - | - | skillInputFieldType | - |
 | required | bool | - | - | - | - |
 | description | string | - | - | - | - |
 

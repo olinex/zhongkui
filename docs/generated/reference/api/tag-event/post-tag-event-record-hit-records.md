@@ -16,7 +16,7 @@
 
 ```json
 {
-  "model": "string",
+  "model": "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
   "ids": [""],
   "createdAtFrom": "1970-01-01T00:00:00Z",
   "createdAtTo": "1970-01-01T00:00:00Z"
@@ -27,7 +27,7 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| model | string | - | - | - | - |
+| model | string | - | - | tagRuleModel：zhongkuisec.com/zhongkui/internal/models/network.HttpTransport | - |
 | ids | serializer.HexUUIDs | - | - | - | - |
 | createdAtFrom | time.Time | - | - | - | - |
 | createdAtTo | time.Time | - | - | - | - |

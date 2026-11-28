@@ -16,9 +16,9 @@
 
 ```json
 {
-  "event": "string",
+  "event": "tag_event_record",
   "channelType": "*",
-  "language": {},
+  "language": "zh-Hans",
   "params": {}
 }
 ```
@@ -27,18 +27,18 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| event | string | 是 | required | - | - |
+| event | string | 是 | required | notificationEvent：tag_event_record | - |
 | channelType | string | - | - | - | * |
-| language | base.Language | - | - | - | - |
+| language | base.Language | - | - | language：zh-Hans、en | - |
 | params | map[string]interface {} | - | - | - | - |
 
 ## 出参
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| event | string | - | - | - | - |
-| channelType | string | - | - | - | - |
-| language | base.Language | - | - | - | - |
+| event | string | - | - | notificationEvent：tag_event_record | - |
+| channelType | string | - | - | channelType：email、webhook | - |
+| language | base.Language | - | - | language：zh-Hans、en | - |
 | title | string | - | - | - | - |
 | content | string | - | - | - | - |
 
@@ -46,9 +46,9 @@
 
 ```json
 {
-  "event": "string",
-  "channelType": "string",
-  "language": {},
+  "event": "tag_event_record",
+  "channelType": "email",
+  "language": "zh-Hans",
   "title": "string",
   "content": "string"
 }

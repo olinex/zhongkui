@@ -25,13 +25,13 @@
 
 
 <a name="HttpTransportDetailGet"></a>
-## func [HttpTransportDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L825>)
+## func [HttpTransportDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L835>)
 
 ```go
 func HttpTransportDetailGet(c *gin.Context)
 ```
 
-HttpTransportDetailGet 处理 HTTP 传输详情查询请求 以 namespace \+ id 精确定位单条记录；列表投影后行详情/收藏样例/堆栈下钻等 消费方经此接口补齐全量字段
+HttpTransportDetailGet 处理 HTTP 传输详情查询请求 以中间件命名空间 \+ id 精确定位单条记录；列表投影后行详情/收藏样例/堆栈下钻等 消费方经此接口补齐全量字段
 
 <a name="HttpTransportListGet"></a>
 ## func [HttpTransportListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L472>)
@@ -43,7 +43,7 @@ func HttpTransportListGet(c *gin.Context)
 HttpTransportListGet 处理 HTTP 传输列表查询请求 通过 HttpTransportListGetSearchIn 应用过滤、排序与分页，查询 raw 库（ClickHouse）中的传输数据， 以局部扫描容器承载 gorm 模型与 total 列，再映射为独立 Out 结构（含全部字段）
 
 <a name="HttpTransportStackListGet"></a>
-## func [HttpTransportStackListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L523>)
+## func [HttpTransportStackListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L529>)
 
 ```go
 func HttpTransportStackListGet(c *gin.Context)
@@ -52,13 +52,13 @@ func HttpTransportStackListGet(c *gin.Context)
 HttpTransportStackListGet 处理 HTTP 传输关联网络堆栈列表查询请求 以 HttpTransport 携带的 traceId（\+ namespace/sessionId/时间范围）为键， 查询 raw 库（ClickHouse）中该 TCP 流的全部 NetworkStack 记录； 前端借助 HttpTransport.AppTailer 的 payload offset 与记录的 payloadStartOffset/payloadEndOffset 相交，定位请求/响应各自的数据包。
 
 <a name="Ipv4TcpDetailGet"></a>
-## func [Ipv4TcpDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_ipv4_tcp.go#L361>)
+## func [Ipv4TcpDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_ipv4_tcp.go#L365>)
 
 ```go
 func Ipv4TcpDetailGet(c *gin.Context)
 ```
 
-Ipv4TcpDetailGet 处理 IPv4 TCP 包详情查询请求 以 namespace \+ id 精确定位单条记录；列表投影后行详情/收藏样例/堆栈下钻等 消费方经此接口补齐全量字段
+Ipv4TcpDetailGet 处理 IPv4 TCP 包详情查询请求 以中间件命名空间 \+ id 精确定位单条记录；列表投影后行详情/收藏样例/堆栈下钻等 消费方经此接口补齐全量字段
 
 <a name="Ipv4TcpListGet"></a>
 ## func [Ipv4TcpListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_ipv4_tcp.go#L193>)
@@ -70,13 +70,13 @@ func Ipv4TcpListGet(c *gin.Context)
 Ipv4TcpListGet 处理 IPv4 TCP 包列表查询请求 通过 Ipv4TcpListGetSearchIn 应用过滤、排序与分页，查询 raw 库（ClickHouse）中的包数据， 以局部扫描容器承载 gorm 模型与 total 列，再映射为独立 Out 结构（含全部字段）
 
 <a name="Ipv6TcpDetailGet"></a>
-## func [Ipv6TcpDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_ipv6_tcp.go#L297>)
+## func [Ipv6TcpDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_ipv6_tcp.go#L301>)
 
 ```go
 func Ipv6TcpDetailGet(c *gin.Context)
 ```
 
-Ipv6TcpDetailGet 处理 IPv6 TCP 包详情查询请求 以 namespace \+ id 精确定位单条记录；列表投影后行详情/收藏样例/堆栈下钻等 消费方经此接口补齐全量字段
+Ipv6TcpDetailGet 处理 IPv6 TCP 包详情查询请求 以中间件命名空间 \+ id 精确定位单条记录；列表投影后行详情/收藏样例/堆栈下钻等 消费方经此接口补齐全量字段
 
 <a name="Ipv6TcpListGet"></a>
 ## func [Ipv6TcpListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_ipv6_tcp.go#L160>)
@@ -97,16 +97,14 @@ func RegisterRoutes(ctx *views.RegisterContext)
 RegisterRoutes 注册 /api/v1/traffic 原始流量审计接口路由到共享注册上下文。
 
 <a name="HttpTransportDetailGetIn"></a>
-## type [HttpTransportDetailGetIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L815-L820>)
+## type [HttpTransportDetailGetIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L827-L830>)
 
-HttpTransportDetailGetIn HTTP 传输详情查询入参 按命名空间 \+ 行唯一 ID 精确查询单条 HTTP 传输记录
+HttpTransportDetailGetIn HTTP 传输详情查询入参 按中间件命名空间 \+ 行唯一 ID 精确查询单条 HTTP 传输记录
 
 ```go
 type HttpTransportDetailGetIn struct {
-    // Namespace 命名空间
-    Namespace string `json:"namespace" binding:"required"`
     // ID 行全局唯一标识
-    ID  serializer.HexUUID `json:"id" binding:"required"`
+    ID serializer.HexUUID `json:"id" binding:"required"`
 }
 ```
 
@@ -521,7 +519,7 @@ type HttpTransportListGetListItemOut struct {
 ```
 
 <a name="NewHttpTransportListGetListItemOut"></a>
-### func [NewHttpTransportListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L571>)
+### func [NewHttpTransportListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L583>)
 
 ```go
 func NewHttpTransportListGetListItemOut(p *network.HttpTransport) *HttpTransportListGetListItemOut
@@ -530,16 +528,14 @@ func NewHttpTransportListGetListItemOut(p *network.HttpTransport) *HttpTransport
 NewHttpTransportListGetListItemOut 将 network.HttpTransport 映射为独立 Out 结构。 模型字段均为共享/第三方类型，逐字段直接复制，无类型转换。
 
 <a name="Ipv4TcpDetailGetIn"></a>
-## type [Ipv4TcpDetailGetIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_ipv4_tcp.go#L351-L356>)
+## type [Ipv4TcpDetailGetIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_ipv4_tcp.go#L357-L360>)
 
-Ipv4TcpDetailGetIn IPv4 TCP 包详情查询入参 按命名空间 \+ 行唯一 ID 精确查询单条 IPv4 TCP 包记录
+Ipv4TcpDetailGetIn IPv4 TCP 包详情查询入参 按中间件命名空间 \+ 行唯一 ID 精确查询单条 IPv4 TCP 包记录
 
 ```go
 type Ipv4TcpDetailGetIn struct {
-    // Namespace 命名空间
-    Namespace string `json:"namespace" binding:"required"`
     // ID 行全局唯一标识
-    ID  serializer.HexUUID `json:"id" binding:"required"`
+    ID serializer.HexUUID `json:"id" binding:"required"`
 }
 ```
 
@@ -695,16 +691,14 @@ type Ipv4TcpListGetListItemOut struct {
 ```
 
 <a name="Ipv6TcpDetailGetIn"></a>
-## type [Ipv6TcpDetailGetIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_ipv6_tcp.go#L287-L292>)
+## type [Ipv6TcpDetailGetIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_ipv6_tcp.go#L293-L296>)
 
-Ipv6TcpDetailGetIn IPv6 TCP 包详情查询入参 按命名空间 \+ 行唯一 ID 精确查询单条 IPv6 TCP 包记录
+Ipv6TcpDetailGetIn IPv6 TCP 包详情查询入参 按中间件命名空间 \+ 行唯一 ID 精确查询单条 IPv6 TCP 包记录
 
 ```go
 type Ipv6TcpDetailGetIn struct {
-    // Namespace 命名空间
-    Namespace string `json:"namespace" binding:"required"`
     // ID 行全局唯一标识
-    ID  serializer.HexUUID `json:"id" binding:"required"`
+    ID serializer.HexUUID `json:"id" binding:"required"`
 }
 ```
 

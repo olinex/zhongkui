@@ -32,16 +32,6 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 )
 
-// 各探测项依赖类别，作为 Spec.Category 的取值。
-const (
-	dependencyCategoryDatabase = "database"
-	dependencyCategoryRedis    = "redis"
-	dependencyCategoryEtcd     = "etcd"
-	dependencyCategoryS3       = "s3"
-	dependencyCategoryMail     = "mail"
-	dependencyCategoryLLM      = "llm"
-)
-
 // NewDependencyRegistry 构造核心基础设施探测注册表。
 // 探测项全部「独立按配置构造客户端并显式探测连通性」，不依赖全局已建连接；
 // CLI（旁路轻量注入器）与 Web（完整注入器）共用同一函数与同一批探测。
@@ -76,15 +66,15 @@ func NewDependencyRegistry(ctx context.Context, i do.Injector) (*status.Registry
 	}
 
 	reg := status.New()
-	reg.Register(status.Spec{Name: "core-database", Category: dependencyCategoryDatabase, Probe: probeDatabase(viper, dbLogger, base.CoreDbName)})
-	reg.Register(status.Spec{Name: "raw-database", Category: dependencyCategoryDatabase, Probe: probeDatabase(viper, dbLogger, base.RawDbName)})
-	reg.Register(status.Spec{Name: "cache-redis", Category: dependencyCategoryRedis, Probe: probeRedis(viper, base.CacheRedisName)})
-	reg.Register(status.Spec{Name: "pipeline-redis", Category: dependencyCategoryRedis, Probe: probeRedis(viper, base.PipelineRedisName)})
-	reg.Register(status.Spec{Name: "etcd", Category: dependencyCategoryEtcd, Probe: probeEtcd(viper, etcdLogger)})
-	reg.Register(status.Spec{Name: "s3", Category: dependencyCategoryS3, Probe: probeS3(viper, kd)})
-	reg.Register(status.Spec{Name: "smtp", Category: dependencyCategoryMail, Probe: probeSMTP(viper)})
-	reg.Register(status.Spec{Name: "llm-chat", Category: dependencyCategoryLLM, Probe: probeModel(viper, dbLogger, aimodel.SlotStandard)})
-	reg.Register(status.Spec{Name: "llm-embedding", Category: dependencyCategoryLLM, Probe: probeModel(viper, dbLogger, aimodel.SlotEmbedding)})
+	reg.Register(status.Spec{Name: "core-database", Category: status.CategoryDatabase, Probe: probeDatabase(viper, dbLogger, base.CoreDbName)})
+	reg.Register(status.Spec{Name: "raw-database", Category: status.CategoryDatabase, Probe: probeDatabase(viper, dbLogger, base.RawDbName)})
+	reg.Register(status.Spec{Name: "cache-redis", Category: status.CategoryRedis, Probe: probeRedis(viper, base.CacheRedisName)})
+	reg.Register(status.Spec{Name: "pipeline-redis", Category: status.CategoryRedis, Probe: probeRedis(viper, base.PipelineRedisName)})
+	reg.Register(status.Spec{Name: "etcd", Category: status.CategoryEtcd, Probe: probeEtcd(viper, etcdLogger)})
+	reg.Register(status.Spec{Name: "s3", Category: status.CategoryS3, Probe: probeS3(viper, kd)})
+	reg.Register(status.Spec{Name: "smtp", Category: status.CategoryMail, Probe: probeSMTP(viper)})
+	reg.Register(status.Spec{Name: "llm-chat", Category: status.CategoryLLM, Probe: probeModel(viper, dbLogger, aimodel.SlotStandard)})
+	reg.Register(status.Spec{Name: "llm-embedding", Category: status.CategoryLLM, Probe: probeModel(viper, dbLogger, aimodel.SlotEmbedding)})
 	return reg, nil
 }
 

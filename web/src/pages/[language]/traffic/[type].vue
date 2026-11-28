@@ -160,7 +160,6 @@ const stackTransport = ref<Record<string, unknown> | null>(null);
 const openStack = async (item: Record<string, unknown>): Promise<void> => {
   await getSimpleResponse(
     trafficDetailGet(type.value, {
-      namespace: String(item.namespace ?? ""),
       id: String(item.id ?? ""),
     }),
     async (rsp) => {
@@ -637,7 +636,8 @@ const currentFrom = (): {
   return null;
 };
 
-// buildFilter 查询载荷过滤器：在高级条件基础上强制注入时间窗口与命名空间；
+// buildFilter 查询载荷过滤器：在高级条件基础上强制注入时间窗口；
+// 命名空间由 X-Namespace 请求头统一确定，不再作为过滤条件下发。
 // 任一时间范围缺失时返回 null，SearchTable 跳过本次查询（如翻页/切换类型时兜底）
 const buildFilter = (base: Record<string, FilterByItem>): Record<string, FilterByItem> | null => {
   const from = currentFrom();
@@ -665,10 +665,6 @@ const buildFilter = (base: Record<string, FilterByItem>): Record<string, FilterB
       action: SearchAction.LESS_EQUAL,
       value: caEnd.toUTC().toISO(),
     },
-    namespace: {
-      action: SearchAction.EQUAL,
-      value: appStore.namespace,
-    },
   };
 };
 
@@ -682,13 +678,12 @@ const submitQuery = async (): Promise<void> => {
   })();
 };
 
-// 排除字段：时间窗口与命名空间由顶部必填时间范围与强制注入处理，不暴露在条件编辑器中
+// 排除字段：时间窗口由顶部必填时间范围与强制注入处理，不暴露在条件编辑器中
 const EXCLUDED_FILTER_FIELDS = new Set([
   "timestampFrom",
   "timestampTo",
   "createdAtFrom",
   "createdAtTo",
-  "namespace",
 ]);
 
 // normalizeFilterType 后端 Go 类型名 → 前端 BackendDataType；
@@ -798,7 +793,6 @@ const openDetail = async (item: Record<string, unknown>): Promise<void> => {
   try {
     await getResponse<Record<string, unknown>>(
       trafficDetailGet(type.value, {
-        namespace: String(item.namespace ?? ""),
         id: String(item.id ?? ""),
       }),
       async (rsp) => {
@@ -828,7 +822,6 @@ const favoriteSampleAction = async (item: Record<string, unknown>): Promise<void
   }
   await getResponse<Record<string, unknown>>(
     trafficDetailGet(type.value, {
-      namespace: String(item.namespace ?? ""),
       id: String(item.id ?? ""),
     }),
     async (rsp) => {

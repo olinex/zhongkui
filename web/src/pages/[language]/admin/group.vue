@@ -10,7 +10,11 @@
         :create="openCreateDialogAction"
         :project-fields="projectFields"
         model-name="group"
-      />
+      >
+        <template #cell-roles="{ item }">
+          {{ roleNames(item) }}
+        </template>
+      </search-table>
       <confirm-dialog
         ref="confirmDialogRef"
         :title="$t(`model.group.name`)"
@@ -95,10 +99,10 @@
             <v-row density="compact">
               <v-col cols="12">
                 <inner-edit-table
-                  v-model="proxy.policies"
-                  :headers="groupPolicyHeaders"
-                  :search-headers="groupPolicySearchHeaders"
-                  :search-request="rbacPolicyTemplateListGet"
+                  v-model="proxy.roles"
+                  :headers="groupRoleHeaders"
+                  :search-headers="groupRoleSearchHeaders"
+                  :search-request="roleListGet"
                   :list-item-action="true"
                   :editable="editable"
                   order-by-field="createdAt"
@@ -111,40 +115,23 @@
                       color="error"
                       :title="$t('action.remove')"
                       :aria-label="$t('action.remove')"
-                      @click="removePolicyAction(proxy.name, item, removeItem)"
+                      @click="removeRoleAction(proxy.name, item, removeItem)"
                     />
                   </template>
                   <template #item-title="{ item }">
-                    <span class="font-weight-medium">{{ item.action }}</span>
-                    &nbsp;{{ item.target }}
+                    <span class="font-weight-medium">{{ item.name }}</span>
+                  </template>
+                  <template #item-subtitle="{ item }">
+                    {{ item.ownerNamespace }}
                   </template>
                   <template #item-append="{ item, appendItem, close, editable: listEditable }">
-                    <v-select
-                      v-model="item.effect"
-                      :items="policyEffectOptions"
-                      :item-title="policyEffectTitle"
-                      :disabled="!listEditable"
-                      hide-details
-                      single-line
-                      class="policy-effect-select"
-                    />
                     <v-btn
-                      v-request="
-                        () =>
-                          addPolicyAction(
-                            proxy.name,
-                            item.target,
-                            item.action,
-                            item.effect,
-                            appendItem,
-                            close,
-                          )
-                      "
-                      :disabled="!(listEditable && item.effect)"
+                      :disabled="!listEditable"
                       :text="$t('action.add')"
                       color="primary"
                       variant="tonal"
                       size="small"
+                      @click="addRoleAction(proxy.name, item.name, item, appendItem, close)"
                     />
                   </template>
                 </inner-edit-table>
@@ -172,14 +159,14 @@ import {
   groupDetailGet,
   groupListGet,
   groupListOptions,
-  groupRbacPolicyAdd,
-  groupRbacPolicyRemove,
+  groupRoleAdd,
+  groupRoleRemove,
   groupUpdate,
-  rbacPolicyTemplateListGet,
+  roleListGet,
 } from "@/apis/admin";
 import { getResponse, getSimpleResponse } from "@/apis/base";
 import type { BatchActions, ItemActions, TableHeader } from "@/components/@types/table";
-import type { GroupDetailOut, GroupRbacPolicyDetailOut } from "./@types";
+import type { GroupDetailOut } from "./@types";
 import type { BatchResultOut } from "@/apis/@types/admin";
 import { useAppStore } from "@/stores/app";
 import { BackendDataType, SearchAction } from "@/types";
@@ -187,15 +174,6 @@ import i18n from "@/utils/i18n";
 import { useForm } from "vee-validate";
 import { updateGroupSchema, createGroupSchema } from "@/schemas/group";
 import { vuetifyCfg } from "@/utils/form";
-import { EnumClass, enumLabelOf, enumOptionsOf } from "@/utils/enums";
-
-// policyEffectOptions 权限 effect 下拉可选项：来自统一枚举注册表 policyEffect，
-// title 为 label、value 为枚举值，语言切换即时刷新
-const policyEffectOptions = computed(() => enumOptionsOf(EnumClass.policyEffect));
-
-// policyEffectTitle 权限 effect 下拉项展示名：value 为枚举值，渲染期经统一枚举注册表 policyEffect 翻译
-const policyEffectTitle = (option: { title: string; value: string }): string =>
-  enumLabelOf(EnumClass.policyEffect, option.value);
 
 // 编辑表单：校验规则为 updateGroupSchema，用于修改用户组描述。
 const updateForm = useForm({
@@ -224,62 +202,52 @@ const searchTableRef = useTemplateRef("searchTableRef");
 const confirmDialogRef = useTemplateRef("confirmDialogRef");
 const createDialogRef = useTemplateRef("createDialogRef");
 const editDialogRef = useTemplateRef("editDialogRef");
-// 用户组内嵌策略表格的列定义。
-const groupPolicyHeaders: Array<TableHeader> = [
+// 用户组内嵌角色表格的列定义。
+const groupRoleHeaders: Array<TableHeader> = [
   {
-    key: "target",
-    title: i18n.global.t("model.policy.field.target"),
+    key: "name",
+    title: i18n.global.t("model.role.field.name"),
     align: "start",
     type: BackendDataType.STRING,
     sortable: false,
   },
   {
-    key: "action",
-    title: i18n.global.t("model.policy.field.action"),
+    key: "ownerNamespace",
+    title: i18n.global.t("model.role.field.ownerNamespace"),
     align: "start",
     type: BackendDataType.STRING,
-    sortable: false,
-  },
-  {
-    key: "effect",
-    title: i18n.global.t("model.policy.field.effect"),
-    align: "start",
-    type: BackendDataType.STRING,
-    sortable: false,
-  },
-  {
-    key: "createdAt",
-    title: i18n.global.t("model.policy.field.createdAt"),
-    align: "start",
-    type: BackendDataType.DATETIME,
-    sortable: false,
-  },
-  {
-    key: "updatedAt",
-    title: i18n.global.t("model.policy.field.updatedAt"),
-    align: "start",
-    type: BackendDataType.DATETIME,
     sortable: false,
   },
 ];
 
-// 用户组内嵌策略表格的搜索列定义。
-const groupPolicySearchHeaders: Record<string, SearchAction> = {
-  target: SearchAction.CONTAIN,
-  action: SearchAction.CONTAIN,
+// 用户组内嵌角色表格的搜索列定义。
+const groupRoleSearchHeaders: Record<string, SearchAction> = {
+  name: SearchAction.CONTAIN,
 };
 
-// projectFields 字段投影：行操作依赖字段恒定投影（name 定位），避免用户隐藏对应列后行操作失效
-const projectFields = (visible: string[]): string[] => ["id", "name", ...visible];
+// roleNames 把列表行的关联角色渲染为名称列表，避免数组对象直接落入单元格。
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const roleNames = (item: Record<string, any>): string => {
+  const roles = (item.roles ?? []) as Array<{ name: string }>;
+  return roles.map((role) => role.name).join(", ");
+};
 
-// 行操作定义：编辑走详情弹窗，删除走确认弹窗。
-const getActions = (): ItemActions => {
+// projectFields 字段投影：行操作依赖字段恒定投影（name 定位、builtin 控制可操作性），
+// 避免用户隐藏对应列后行操作失效
+const projectFields = (visible: string[]): string[] => ["id", "name", "builtin", ...visible];
+
+// 行操作定义：内置用户组只读（无编辑 / 删除），其余行编辑走详情弹窗、删除走确认弹窗。
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const getActions = (item: Record<string, any>): ItemActions => {
+  if (item.builtin) {
+    return {};
+  }
   return {
     edit: detailGetAction,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    delete: function (item: Record<string, any>): void {
+    delete: function (row: Record<string, any>): void {
       batchState.value = null;
-      confirmDialogRef.value?.open(item);
+      confirmDialogRef.value?.open(row);
     },
   };
 };
@@ -356,12 +324,16 @@ const applyBatchResult = (summary: string, result: BatchResultOut): void => {
 type BatchState = { items: Record<string, any>[] };
 const batchState = ref<BatchState | null>(null);
 
-// 批量操作定义：删除需二次确认。
+// 批量操作定义：内置用户组不可删除，仅对可选行提供删除并二次确认。
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const getBatchActions = (items: Record<string, any>[]): BatchActions => {
+  const deletable = items.filter((item) => !item.builtin);
+  if (deletable.length === 0) {
+    return {};
+  }
   return {
     delete: () => {
-      batchState.value = { items };
+      batchState.value = { items: deletable };
       confirmDialogRef.value?.open({});
     },
   };
@@ -447,29 +419,25 @@ const createAction = createForm.handleSubmit(async (values) => {
   );
 });
 
-// 向用户组追加一条 RBAC 策略。
-const addPolicyAction = async (
+// 为用户组关联角色：写入成功后把候选条目并入已关联列表。
+const addRoleAction = async (
   groupName: string,
-  target: string,
-  action: string,
-  effect: string,
+  roleName: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  item: Record<string, any>,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   appendItem: (item: Record<string, any>) => void,
   close: () => void,
 ): Promise<void> => {
-  await getResponse<GroupRbacPolicyDetailOut>(
-    groupRbacPolicyAdd(groupName, {
-      target,
-      action,
-      effect,
-    }),
+  await getSimpleResponse(
+    groupRoleAdd(groupName, { roleName }),
     async (rsp) => {
       appStore.notify({
         text: rsp.summary,
         timeout: 3000,
         color: "success",
       });
-      appendItem(rsp.data);
+      appendItem(item);
       close();
     },
     async (rsp) => {
@@ -483,19 +451,15 @@ const addPolicyAction = async (
   );
 };
 
-// 从用户组移除一条 RBAC 策略。
-const removePolicyAction = async (
+// 取消用户组与角色的关联。
+const removeRoleAction = async (
   groupName: string,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   item: Record<string, any>,
   callback: () => void,
 ): Promise<void> => {
   await getSimpleResponse(
-    groupRbacPolicyRemove(groupName, {
-      target: item.target,
-      action: item.action,
-      effect: item.effect,
-    }),
+    groupRoleRemove(groupName, { roleName: item.name }),
     async (rsp) => {
       appStore.notify({
         text: rsp.summary,
@@ -514,10 +478,3 @@ const removePolicyAction = async (
   );
 };
 </script>
-
-<style scoped>
-/* effect 下拉保持固定宽度，使行内追加操作对齐。 */
-.policy-effect-select {
-  width: 108px;
-}
-</style>

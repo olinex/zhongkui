@@ -12,6 +12,7 @@ import (
 	. "github.com/smartystreets/goconvey/convey"
 	"gorm.io/gorm"
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
+	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
@@ -415,7 +416,8 @@ func TestNamespaceDelete(t *testing.T) {
 			So(resp.Data.Succeeded, ShouldEqual, 0)
 			So(len(resp.Data.Failed), ShouldEqual, 1)
 			So(resp.Data.Failed[0].ID, ShouldEqual, "referenced-namespace")
-			So(resp.Data.Failed[0].Reason, ShouldNotBeEmpty)
+			So(resp.Data.Failed[0].Reason.Code, ShouldEqual, response.CodeCannotDeleteCauseRelateRecord)
+			So(resp.Data.Failed[0].Reason.Summary, ShouldNotBeEmpty)
 		})
 
 		Convey("命名空间不存在时幂等成功", func() {

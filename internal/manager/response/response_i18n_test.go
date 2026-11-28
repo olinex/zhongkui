@@ -32,8 +32,8 @@ var msgIDFactoryArgIndex = map[string]int{
 	"CreateNotificationSendFailedError": 0,
 	"CreateTagRuleSampleInputError":     0,
 	"CreateBadUrlParamError":            0,
-	// LocalizeDetail(localizer, msgID, args...)：msgID 是第二个参数
-	"LocalizeDetail": 1,
+	// createMessageError(statusCode, code, msgID, args...)：msgID 是第三个参数
+	"createMessageError": 2,
 }
 
 // TestUserFacingErrorDetailsHaveBilingualText 守卫「面向用户的错误详情」与「双语 [error] 文案」

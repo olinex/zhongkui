@@ -21,7 +21,7 @@
   "docIDs": [0],
   "businessData": {},
   "thinking": "string",
-  "slot": "string",
+  "slot": "flash",
   "skillID": 0
 }
 ```
@@ -34,5 +34,5 @@
 | docIDs | []uint | - | - | - | - |
 | businessData | map[string]interface {} | - | - | - | - |
 | thinking | string | - | omitempty,oneof=on off | - | - |
-| slot | string | - | - | - | - |
+| slot | string | - | - | llmSlot：flash、standard、advanced、embedding | - |
 | skillID | uint | - | - | - | - |

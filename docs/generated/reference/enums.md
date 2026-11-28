@@ -356,3 +356,10 @@
 | `tag:event:cleanup` | `tag:event:cleanup` | 标签事件无效记录清理 |
 | `tag:event:detect` | `tag:event:detect` | 标签事件检测 |
 | `tag:event:suppress` | `tag:event:suppress` | 标签事件抑制评估 |
+
+## templateScope
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `system` | `system` | 平台 |
+| `namespace` | `namespace` | 命名空间 |

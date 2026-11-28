@@ -48,40 +48,62 @@ func TestRbacPolicy_Struct(t *testing.T) {
 	})
 }
 
+// TestGroupKey 测试用户组节点键构造
+func TestGroupKey(t *testing.T) {
+	convey.Convey("Test GroupKey function", t, func() {
+		convey.Convey("Should build system group node", func() {
+			convey.So(GroupKey(base.SystemNamespace, base.AdminGroup), convey.ShouldEqual, "group:system/admin")
+		})
+
+		convey.Convey("Should build tenant group node", func() {
+			convey.So(GroupKey("tenant-a", "ops"), convey.ShouldEqual, "group:tenant-a/ops")
+		})
+
+		convey.Convey("Should build shared group node", func() {
+			convey.So(GroupKey(base.WideMatchLabel, base.TenantAdminGroup), convey.ShouldEqual, "group:*/tenant-admin")
+		})
+	})
+}
+
 // TestNewGroupPolicy 测试 NewGroupPolicy 函数
 func TestNewGroupPolicy(t *testing.T) {
 	convey.Convey("Test NewGroupPolicy function", t, func() {
 		convey.Convey("Should create group policy with correct Ptype", func() {
-			group := "admin"
+			groupKey := "group:system/admin"
 			target := "/api/users"
 			action := "read"
+			nsp := base.WideMatchLabel
 			effect := base.EffectAllow
 
-			policy := NewGroupPolicy(group, target, action, effect)
+			policy := NewGroupPolicy(groupKey, target, action, nsp, effect)
 
 			convey.So(policy, convey.ShouldNotBeNil)
 			convey.So(policy.Ptype, convey.ShouldEqual, base.PolicyLabel)
-			convey.So(policy.V0, convey.ShouldEqual, group)
+			convey.So(policy.V0, convey.ShouldEqual, groupKey)
 			convey.So(policy.V1, convey.ShouldEqual, target)
 			convey.So(policy.V2, convey.ShouldEqual, action)
-			convey.So(policy.V3, convey.ShouldEqual, effect)
+			convey.So(policy.V3, convey.ShouldEqual, nsp)
+			convey.So(policy.V4, convey.ShouldEqual, effect)
+			convey.So(policy.V5, convey.ShouldEqual, "")
 		})
 
 		convey.Convey("Should create group policy with deny effect", func() {
-			group := "guest"
+			groupKey := "group:tenant-a/guest"
 			target := "/api/admin"
 			action := "write"
+			nsp := "tenant-a"
 			effect := base.EffectDeny
 
-			policy := NewGroupPolicy(group, target, action, effect)
+			policy := NewGroupPolicy(groupKey, target, action, nsp, effect)
 
 			convey.So(policy, convey.ShouldNotBeNil)
 			convey.So(policy.Ptype, convey.ShouldEqual, base.PolicyLabel)
-			convey.So(policy.V3, convey.ShouldEqual, effect)
+			convey.So(policy.V3, convey.ShouldEqual, nsp)
+			convey.So(policy.V4, convey.ShouldEqual, effect)
 		})
 
 		convey.Convey("Should handle empty strings for all parameters", func() {
-			policy := NewGroupPolicy("", "", "", "")
+			policy := NewGroupPolicy("", "", "", "", "")
 
 			convey.So(policy, convey.ShouldNotBeNil)
 			convey.So(policy.Ptype, convey.ShouldEqual, base.PolicyLabel)
@@ -89,12 +111,13 @@ func TestNewGroupPolicy(t *testing.T) {
 			convey.So(policy.V1, convey.ShouldEqual, "")
 			convey.So(policy.V2, convey.ShouldEqual, "")
 			convey.So(policy.V3, convey.ShouldEqual, "")
+			convey.So(policy.V4, convey.ShouldEqual, "")
 		})
 
 		convey.Convey("Should handle long target names within limit", func() {
 			// 创建接近长度限制的目标名
 			longTarget := "/api/" + string(make([]byte, 500)) + "/resource"
-			policy := NewGroupPolicy("test", longTarget, "read", base.EffectAllow)
+			policy := NewGroupPolicy("group:system/test", longTarget, "read", base.WideMatchLabel, base.EffectAllow)
 
 			convey.So(policy, convey.ShouldNotBeNil)
 			convey.So(len(policy.V1), convey.ShouldBeGreaterThan, 500)
@@ -108,25 +131,26 @@ func TestNewUserPolicy(t *testing.T) {
 		convey.Convey("Should create user policy with correct Ptype", func() {
 			unionID := serializer.HexUUID{0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
 				0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10}
-			group := "admin"
-			namespace := "default"
+			groupKey := "group:system/admin"
+			nsp := base.WideMatchLabel
 
-			policy := NewUserPolicy(unionID, group, namespace)
+			policy := NewUserPolicy(unionID, groupKey, nsp)
 
 			convey.So(policy, convey.ShouldNotBeNil)
 			convey.So(policy.Ptype, convey.ShouldEqual, base.GroupLabel)
 			convey.So(policy.V0, convey.ShouldEqual, unionID.String())
-			convey.So(policy.V1, convey.ShouldEqual, group)
-			convey.So(policy.V2, convey.ShouldEqual, namespace)
+			convey.So(policy.V1, convey.ShouldEqual, groupKey)
+			convey.So(policy.V2, convey.ShouldEqual, nsp)
 			convey.So(policy.V3, convey.ShouldEqual, "")
+			convey.So(policy.V4, convey.ShouldEqual, "")
 		})
 
 		convey.Convey("Should handle nil union ID", func() {
 			var unionID serializer.HexUUID
-			group := "user"
-			namespace := "test"
+			groupKey := "group:system/user"
+			nsp := "test"
 
-			policy := NewUserPolicy(unionID, group, namespace)
+			policy := NewUserPolicy(unionID, groupKey, nsp)
 
 			convey.So(policy, convey.ShouldNotBeNil)
 			convey.So(policy.V0, convey.ShouldEqual, "00000000-0000-0000-0000-000000000000")
@@ -143,14 +167,14 @@ func TestNewUserPolicy(t *testing.T) {
 
 		convey.Convey("Should handle built-in namespace", func() {
 			unionID := serializer.NewHexUUIDv4()
-			group := base.DefaultGroup
-			namespace := base.DefaultNamespace
+			groupKey := GroupKey(base.SystemNamespace, base.DefaultGroup)
+			nsp := base.SystemNamespace
 
-			policy := NewUserPolicy(unionID, group, namespace)
+			policy := NewUserPolicy(unionID, groupKey, nsp)
 
 			convey.So(policy, convey.ShouldNotBeNil)
-			convey.So(policy.V1, convey.ShouldEqual, base.DefaultGroup)
-			convey.So(policy.V2, convey.ShouldEqual, base.DefaultNamespace)
+			convey.So(policy.V1, convey.ShouldEqual, "group:system/default")
+			convey.So(policy.V2, convey.ShouldEqual, base.SystemNamespace)
 		})
 	})
 }
@@ -175,6 +199,11 @@ func TestRbacPolicyTemplate_Struct(t *testing.T) {
 			template := &RbacPolicyTemplate{}
 			convey.So(template.Action, convey.ShouldEqual, "")
 		})
+
+		convey.Convey("Should have Scope field", func() {
+			template := &RbacPolicyTemplate{}
+			convey.So(template.Scope, convey.ShouldEqual, "")
+		})
 	})
 }
 
@@ -184,26 +213,29 @@ func TestNewRbacPolicyTemplate(t *testing.T) {
 		convey.Convey("Should create policy template with correct values", func() {
 			target := "/api/users"
 			action := "read"
+			scope := base.ScopeNamespace
 
-			template := NewRbacPolicyTemplate(target, action)
+			template := NewRbacPolicyTemplate(target, action, scope)
 
 			convey.So(template, convey.ShouldNotBeNil)
 			convey.So(template.Target, convey.ShouldEqual, target)
 			convey.So(template.Action, convey.ShouldEqual, action)
+			convey.So(template.Scope, convey.ShouldEqual, scope)
 		})
 
 		convey.Convey("Should handle empty strings for parameters", func() {
-			template := NewRbacPolicyTemplate("", "")
+			template := NewRbacPolicyTemplate("", "", "")
 
 			convey.So(template, convey.ShouldNotBeNil)
 			convey.So(template.Target, convey.ShouldEqual, "")
 			convey.So(template.Action, convey.ShouldEqual, "")
+			convey.So(template.Scope, convey.ShouldEqual, "")
 		})
 
 		convey.Convey("Should handle long target names within limit", func() {
 			// 创建接近长度限制的目标名
 			longTarget := "/api/" + string(make([]byte, 500)) + "/resource"
-			template := NewRbacPolicyTemplate(longTarget, "write")
+			template := NewRbacPolicyTemplate(longTarget, "write", base.ScopeNamespace)
 
 			convey.So(template, convey.ShouldNotBeNil)
 			convey.So(len(template.Target), convey.ShouldBeGreaterThan, 500)
@@ -224,7 +256,7 @@ func TestNewRbacPolicyTemplate(t *testing.T) {
 
 			for _, tc := range testCases {
 				convey.Convey(tc.name, func() {
-					template := NewRbacPolicyTemplate(tc.target, tc.action)
+					template := NewRbacPolicyTemplate(tc.target, tc.action, base.ScopeNamespace)
 
 					convey.So(template, convey.ShouldNotBeNil)
 					convey.So(template.Target, convey.ShouldEqual, tc.target)
@@ -239,26 +271,27 @@ func TestNewRbacPolicyTemplate(t *testing.T) {
 func TestRbacPolicy_FieldMapping(t *testing.T) {
 	convey.Convey("Test RbacPolicy field mapping for policy type", t, func() {
 		convey.Convey("Should correctly map fields for policy type 'p'", func() {
-			policy := NewGroupPolicy("admin", "/api/users", "read", base.EffectAllow)
+			policy := NewGroupPolicy("group:system/admin", "/api/users", "read", base.WideMatchLabel, base.EffectAllow)
 
 			// 验证字段映射
 			convey.So(policy.Ptype, convey.ShouldEqual, "p")
-			convey.So(policy.V0, convey.ShouldEqual, "admin")      // group name
-			convey.So(policy.V1, convey.ShouldEqual, "/api/users") // target object
-			convey.So(policy.V2, convey.ShouldEqual, "read")       // action
-			convey.So(policy.V3, convey.ShouldEqual, "allow")      // effect
+			convey.So(policy.V0, convey.ShouldEqual, "group:system/admin") // group node
+			convey.So(policy.V1, convey.ShouldEqual, "/api/users")         // target object
+			convey.So(policy.V2, convey.ShouldEqual, "read")               // action
+			convey.So(policy.V3, convey.ShouldEqual, "*")                  // namespace
+			convey.So(policy.V4, convey.ShouldEqual, "allow")              // effect
 		})
 
 		convey.Convey("Should correctly map fields for policy type 'g'", func() {
 			unionID := serializer.NewHexUUIDv4()
-			policy := NewUserPolicy(unionID, "admin", "default")
+			policy := NewUserPolicy(unionID, "group:system/admin", base.WideMatchLabel)
 
 			// 验证字段映射
 			convey.So(policy.Ptype, convey.ShouldEqual, "g")
-			convey.So(policy.V0, convey.ShouldEqual, unionID.String()) // user union id
-			convey.So(policy.V1, convey.ShouldEqual, "admin")          // group name
-			convey.So(policy.V2, convey.ShouldEqual, "default")        // namespace
-			convey.So(policy.V3, convey.ShouldEqual, "")               // blank for group type
+			convey.So(policy.V0, convey.ShouldEqual, unionID.String())     // user union id
+			convey.So(policy.V1, convey.ShouldEqual, "group:system/admin") // group node
+			convey.So(policy.V2, convey.ShouldEqual, "*")                  // namespace
+			convey.So(policy.V3, convey.ShouldEqual, "")                   // blank for group type
 		})
 	})
 }
@@ -269,17 +302,17 @@ func TestRbacPolicy_Integration(t *testing.T) {
 		convey.Convey("Should create complete RBAC policy system", func() {
 			// 创建用户策略
 			userID := serializer.NewHexUUIDv4()
-			userPolicy := NewUserPolicy(userID, "admin", "production")
+			userPolicy := NewUserPolicy(userID, "group:tenant-a/admin", "tenant-a")
 
 			// 创建组策略
-			groupPolicy1 := NewGroupPolicy("admin", "/api/users", "read", base.EffectAllow)
-			groupPolicy2 := NewGroupPolicy("admin", "/api/users", "write", base.EffectAllow)
-			groupPolicy3 := NewGroupPolicy("admin", "/api/admin", "*", base.EffectDeny)
+			groupPolicy1 := NewGroupPolicy("group:tenant-a/admin", "/api/users", "read", "tenant-a", base.EffectAllow)
+			groupPolicy2 := NewGroupPolicy("group:tenant-a/admin", "/api/users", "write", "tenant-a", base.EffectAllow)
+			groupPolicy3 := NewGroupPolicy("group:tenant-a/admin", "/api/admin", "*", "tenant-a", base.EffectDeny)
 
 			// 创建策略模板
-			template1 := NewRbacPolicyTemplate("/api/users", "read")
-			template2 := NewRbacPolicyTemplate("/api/users", "write")
-			template3 := NewRbacPolicyTemplate("/api/admin", "admin")
+			template1 := NewRbacPolicyTemplate("/api/users", "read", base.ScopeNamespace)
+			template2 := NewRbacPolicyTemplate("/api/users", "write", base.ScopeNamespace)
+			template3 := NewRbacPolicyTemplate("/api/admin", "admin", base.ScopeNamespace)
 
 			// 验证所有对象都被正确创建
 			convey.So(userPolicy, convey.ShouldNotBeNil)
@@ -297,19 +330,20 @@ func TestRbacPolicy_Integration(t *testing.T) {
 			convey.So(groupPolicy3.Ptype, convey.ShouldEqual, "p")
 
 			// 验证效果字段
-			convey.So(groupPolicy1.V3, convey.ShouldEqual, "allow")
-			convey.So(groupPolicy2.V3, convey.ShouldEqual, "allow")
-			convey.So(groupPolicy3.V3, convey.ShouldEqual, "deny")
+			convey.So(groupPolicy1.V4, convey.ShouldEqual, "allow")
+			convey.So(groupPolicy2.V4, convey.ShouldEqual, "allow")
+			convey.So(groupPolicy3.V4, convey.ShouldEqual, "deny")
 			convey.So(userPolicy.V3, convey.ShouldEqual, "")
 		})
 
 		convey.Convey("Should handle wildcard matching in policies", func() {
 			// 测试通配符策略
-			wildcardPolicy := NewGroupPolicy("superuser", "*", "*", base.EffectAllow)
+			wildcardPolicy := NewGroupPolicy("group:system/superuser", "*", "*", base.WideMatchLabel, base.EffectAllow)
 
 			convey.So(wildcardPolicy, convey.ShouldNotBeNil)
 			convey.So(wildcardPolicy.V1, convey.ShouldEqual, base.WideMatchLabel)
 			convey.So(wildcardPolicy.V2, convey.ShouldEqual, base.WideMatchLabel)
+			convey.So(wildcardPolicy.V3, convey.ShouldEqual, base.WideMatchLabel)
 		})
 	})
 }

@@ -3,8 +3,8 @@ package user
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
-	"net/http"
 	"strings"
 	"time"
 
@@ -25,32 +25,6 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/message"
 	"zhongkuisec.com/zhongkui/internal/pkg/utils"
 	mailhandler "zhongkuisec.com/zhongkui/internal/worker/handlers/mail"
-)
-
-var (
-	// ErrUsernamePasswordCheckFailed 表示用户名或密码校验失败
-	ErrUsernamePasswordCheckFailed = response.CreateCodeError(http.StatusBadRequest, response.CodeUsernamePasswordCheckFailed, nil)
-	// ErrOldPasswordCheckFailed 表示旧密码校验失败
-	ErrOldPasswordCheckFailed = response.CreateCodeError(http.StatusBadRequest, response.CodeOldPasswordCheckFailed, nil)
-	// ErrUsernameOrEmailAlreadyExist 表示用户名或邮箱已存在
-	ErrUsernameOrEmailAlreadyExist = response.CreateCodeError(http.StatusBadRequest, response.CodeUsernameOrEmailAlreadyExist, nil)
-	// ErrTooManyAccessKey 表示用户创建的访问密钥数量已达上限
-	ErrTooManyAccessKey = response.CreateCodeError(http.StatusBadRequest, response.CodeTooManyAccessKey, nil)
-	// ErrFrontendConfigConflict 表示前端配置更新冲突（上传的哈希或版本号与服务端不一致）
-	// 多浏览器端登录时，其他浏览器已抢先更新则触发该错误
-	ErrFrontendConfigConflict = response.CreateCodeError(http.StatusConflict, response.CodeFrontendConfigConflict, nil)
-	// ErrFrontendConfigSyncDisabled 表示前端配置同步未开启
-	// 用户关闭同步开关后，后端拒绝接收配置上传
-	ErrFrontendConfigSyncDisabled = response.CreateCodeError(http.StatusBadRequest, response.CodeFrontendConfigSyncDisabled, nil)
-	// ErrPasswordResetUnavailable 表示密码重置功能不可用
-	// 系统未启用或未配置 SMTP 时自动禁用，避免开放无意义的密码重置功能
-	ErrPasswordResetUnavailable = response.CreateCodeError(http.StatusBadRequest, response.CodePasswordResetUnavailable, nil)
-	// ErrPasswordResetTokenInvalid 表示密码重置令牌无效或已过期
-	// 令牌不存在、已使用或超过有效期时触发
-	ErrPasswordResetTokenInvalid = response.CreateCodeError(http.StatusBadRequest, response.CodePasswordResetTokenInvalid, nil)
-	// ErrTooManyRequests 表示申请过于频繁（命中忘记密码申请的来源地址维度限流）
-	// 同一来源地址在限流窗口内提交次数超出上限时触发
-	ErrTooManyRequests = response.CreateCodeError(http.StatusTooManyRequests, response.CodeTooManyRequests, nil)
 )
 
 // UserProfileChangeIn 定义用户个人资料修改的输入结构体
@@ -111,10 +85,10 @@ type UserAccessKeyCreateIn struct {
 }
 
 // AuthorizationInfoOut 定义用户授权信息的输出结构体
-// 包含RBAC模型、策略列表和命名空间列表
+// 只包含 RBAC 模型、策略行与用户可访问的命名空间：角色不参与鉴权，故不返回角色数据
 type AuthorizationInfoOut struct {
 	Model      string     `json:"model"`      // RBAC模型名称
-	Policies   [][]string `json:"policies"`   // 策略列表，每个策略包含ptype, v0, v1, v2, v3
+	Policies   [][]string `json:"policies"`   // 策略行：g 行 4 列，p 行 6 列
 	Namespaces []string   `json:"namespaces"` // 用户可访问的命名空间列表
 }
 
@@ -178,7 +152,7 @@ func UserPasswordLogin(c *gin.Context) {
 	auth := middlewares.GetJWT(c)
 	// 检查登录是否成功
 	if err != nil || user.ID == 0 || !passwordValid {
-		ErrUsernamePasswordCheckFailed.AbortWithGinH(c)
+		response.ErrUsernamePasswordCheckFailed.AbortWithGinH(c)
 		return
 	} else if token, err := auth.Sign(&user); err != nil {
 		err.AbortWithGinH(c)
@@ -207,7 +181,7 @@ func passwordResetLimitKey(ip string) string {
 //
 // 防枚举与限流：为避免攻击者据响应差异批量验证「账号名↔邮箱」配对（撞库前的标准情报收集），
 // 无论账号是否存在、是否与邮箱匹配，一律返回同一成功响应，差异（未命中 / 落库失败 / 入队失败）
-// 只写入服务端日志；同时对请求来源地址按配置限额做窗口限流（ErrTooManyRequests）。
+// 只写入服务端日志；同时对请求来源地址按配置限额做窗口限流（response.ErrTooManyRequests）。
 func UserPasswordForgot(c *gin.Context) {
 	var in UserPasswordForgotIn
 	// 绑定并验证请求体
@@ -218,7 +192,7 @@ func UserPasswordForgot(c *gin.Context) {
 	logger := middlewares.GetLogger(c)
 	// 通过全局功能开关注册表判断密码重置功能是否可用：系统邮件未启用或配置不完整时自动禁用
 	if !middlewares.GetFeatureRegistry(c).IsEnabled(features.PasswordResetKey) {
-		ErrPasswordResetUnavailable.AbortWithGinH(c)
+		response.ErrPasswordResetUnavailable.AbortWithGinH(c)
 		return
 	}
 	// 按请求来源地址维度限流：账号枚举会不断更换「账号名 + 邮箱」组合（每次都是新键），
@@ -228,7 +202,7 @@ func UserPasswordForgot(c *gin.Context) {
 	if allowed, err := middlewares.GetPasswordResetLimiter(c).Allow(c, passwordResetLimitKey(c.ClientIP())); err != nil {
 		logger.Warnf(c, nil, "password reset rate limiter unavailable, allow the request, cause: %v", err)
 	} else if !allowed {
-		ErrTooManyRequests.AbortWithGinH(c)
+		response.ErrTooManyRequests.AbortWithGinH(c)
 		return
 	}
 	db := middlewares.GetCoreDatabase(c)
@@ -312,7 +286,7 @@ func UserPasswordResetByToken(c *gin.Context) {
 	var reset core.UserPasswordReset
 	err := db.Where("token_hash = ? AND used = ? AND expired_at > ?", hex.EncodeToString(sum[:]), false, time.Now()).First(&reset).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) || reset.ID == 0 {
-		ErrPasswordResetTokenInvalid.AbortWithGinH(c)
+		response.ErrPasswordResetTokenInvalid.AbortWithGinH(c)
 		return
 	} else if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -321,7 +295,7 @@ func UserPasswordResetByToken(c *gin.Context) {
 	// 加载目标用户（用户已在上次申请后删除时视为令牌无效）
 	var user core.User
 	if err := db.Take(&user, "id = ?", reset.UserID).Error; err != nil {
-		ErrPasswordResetTokenInvalid.AbortWithGinH(c)
+		response.ErrPasswordResetTokenInvalid.AbortWithGinH(c)
 		return
 	}
 	// 同一事务内作废该用户全部可用的重置令牌并更新密码，保证单次有效与数据一致。
@@ -364,7 +338,7 @@ func UserSelfPasswordReset(c *gin.Context) {
 	// 验证旧密码
 	passwordValid := user.Password != nil && crypto.CheckPassword(user.Password.Value(), in.OldPassword)
 	if err != nil || user.ID == 0 || !passwordValid {
-		ErrOldPasswordCheckFailed.AbortWithGinH(c)
+		response.ErrOldPasswordCheckFailed.AbortWithGinH(c)
 		return
 	} else if err := user.ResetPassword(db, in.NewPassword); err != nil {
 		// 密码重置失败
@@ -434,22 +408,10 @@ func UserSelfJwtRefresh(c *gin.Context) {
 	response.SimpleOK.AbortWithGinW(c, UserTokenOut{Token: newToken})
 }
 
-// visibleNamespaces 过滤内置系统命名空间：它承载代码声明的共享数据（如原生接口目录），
-// 不作为可切换的租户暴露给前端命名空间选择器。
-func visibleNamespaces(names []string) []string {
-	out := make([]string, 0, len(names))
-	for _, name := range names {
-		if name == base.SystemNamespace {
-			continue
-		}
-		out = append(out, name)
-	}
-	return out
-}
-
 // UserSelfAuthorizationInfoGet 获取用户授权信息
 // 路由：POST /api/v1/user/self/authorization-info/get
-// 功能：获取当前用户的RBAC策略和可访问的命名空间
+// 功能：返回当前用户的成员关系（g 行）、所属用户组的权限策略（p 行）与可访问的命名空间。
+// 前端 can(obj, act) 以当前命名空间对该结果执行 enforce，角色不参与鉴权故不下发。
 func UserSelfAuthorizationInfoGet(c *gin.Context) {
 	// 从上下文中获取当前用户
 	user, codeErr := middlewares.GetUser(c)
@@ -460,44 +422,59 @@ func UserSelfAuthorizationInfoGet(c *gin.Context) {
 	logger := middlewares.GetLogger(c)
 	db := middlewares.GetCoreDatabase(c)
 
-	// 查询用户所属的用户组
-	var groups []*core.RbacPolicy
-	if err := db.Find(&groups, "ptype = ? AND v0 = ?", base.GroupLabel, user.UnionID.String()).Error; err != nil {
-		logger.Errorf(c, nil, "bad groups, cause: %v", err)
+	// 单条 SQL 完成：取用户 g 行、按成员组取 p 行、按是否持有 "*" 关系决定命名空间全集，
+	// 并用 PostgreSQL json_agg 直接产出前端 Casbin StringAdapter 所需的 [][]string 形状。
+	// 视图层不再做去重、排序或逐行结构转换。
+	const query = `
+WITH memberships AS (
+    SELECT v1 AS group_node, v2 AS nsp
+    FROM rbac_policies
+    WHERE ptype = ? AND v0 = ?
+),
+policy_rows AS (
+    SELECT 0 AS ord, ptype, v0, v1, v2,
+           json_build_array(ptype, v0, v1, v2, v3, v4) AS policy_json
+    FROM rbac_policies
+    WHERE ptype = ? AND v0 IN (SELECT group_node FROM memberships)
+    UNION ALL
+    SELECT 1 AS ord, ptype, v0, v1, v2,
+           json_build_array(ptype, v0, v1, v2)
+    FROM rbac_policies
+    WHERE ptype = ? AND v0 = ?
+)
+SELECT
+    (SELECT COALESCE(json_agg(policy_json ORDER BY ord, ptype, v0, v1, v2), '[]'::json)
+       FROM policy_rows) AS policies,
+    (SELECT COALESCE(json_agg(name ORDER BY name), '[]'::json)
+       FROM namespaces
+      WHERE EXISTS (SELECT 1 FROM memberships WHERE nsp = ?)
+         OR name IN (SELECT nsp FROM memberships WHERE nsp <> ?)
+    ) AS namespaces`
+	var row struct {
+		Policies   string
+		Namespaces string
+	}
+	if err := db.Raw(query,
+		base.GroupLabel, user.UnionID.String(), // memberships
+		base.PolicyLabel,                       // 成员组的 p 行
+		base.GroupLabel, user.UnionID.String(), // 用户自身的 g 行
+		base.WideMatchLabel, base.WideMatchLabel, // 持有 "*" 时返回全部命名空间
+	).Scan(&row).Error; err != nil {
+		logger.Errorf(c, nil, "bad authorization info, cause: %v", err)
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
 
-	// 提取用户组名称
-	names := make([]string, 0, len(groups))
-	for _, group := range groups {
-		names = append(names, group.V1)
-	}
-
-	// 查询用户组对应的策略
-	var policies []*core.RbacPolicy
-	if err := db.Find(&policies, "ptype = ? AND v0 IN ?", base.PolicyLabel, names).Error; err != nil {
-		logger.Errorf(c, nil, "bad policies, cause: %v", err)
+	out := AuthorizationInfoOut{Model: base.RbacModel}
+	if err := json.Unmarshal([]byte(row.Policies), &out.Policies); err != nil {
+		logger.Errorf(c, nil, "bad authorization policies, cause: %v", err)
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-
-	// 构建返回结果
-	out := AuthorizationInfoOut{
-		Model:      base.RbacModel,
-		Policies:   make([][]string, 0, len(groups)+len(policies)),
-		Namespaces: visibleNamespaces(core.Cache.All(c)),
-	}
-
-	// 将策略和用户组信息合并
-	for _, p := range append(policies, groups...) {
-		out.Policies = append(out.Policies, []string{
-			p.Ptype,
-			p.V0,
-			p.V1,
-			p.V2,
-			p.V3,
-		})
+	if err := json.Unmarshal([]byte(row.Namespaces), &out.Namespaces); err != nil {
+		logger.Errorf(c, nil, "bad authorization namespaces, cause: %v", err)
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
 	}
 
 	// 返回授权信息
@@ -584,7 +561,7 @@ func UserSelfAccessKeyCreate(c *gin.Context) {
 	// 使用复用方法在事务中创建访问密钥
 	if err := key.CreateWithLimit(db, int(cfg.Auth.AccessKeyCount)); err != nil {
 		if err == core.ErrTooManyAccessKey {
-			ErrTooManyAccessKey.AbortWithGinH(c)
+			response.ErrTooManyAccessKey.AbortWithGinH(c)
 		} else {
 			response.CreateAccidentError(err).AbortWithGinH(c)
 		}
@@ -742,7 +719,7 @@ func UserSelfFrontendConfigSync(c *gin.Context) {
 	}
 	// 校验同步开关，未开启时拒绝接收配置上传
 	if !target.FrontendConfigSyncEnabled {
-		ErrFrontendConfigSyncDisabled.AbortWithGinH(c)
+		response.ErrFrontendConfigSyncDisabled.AbortWithGinH(c)
 		return
 	}
 	// 计算新配置的哈希与版本号
@@ -763,7 +740,7 @@ func UserSelfFrontendConfigSync(c *gin.Context) {
 		return
 	} else if result.RowsAffected == 0 {
 		// 并发竞态：其他浏览器已抢先更新，拒绝本次写入
-		ErrFrontendConfigConflict.AbortWithGinH(c)
+		response.ErrFrontendConfigConflict.AbortWithGinH(c)
 		return
 	}
 	// 返回同步后的最新配置状态

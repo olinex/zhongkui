@@ -3,7 +3,6 @@
 package middlewares
 
 import (
-	"net/http"
 	"net/url"
 
 	"github.com/gin-gonic/gin"
@@ -21,13 +20,6 @@ const DefaultNamespace = "default"
 // NamespaceCtxName 定义命名空间在 Gin 上下文中存储时使用的键名。
 // 通过 c.Set / c.Get 与此键名进行命名空间的存取操作。
 const NamespaceCtxName = "namespace"
-
-var (
-	// ErrNampspaceDoesNotExist 表示请求中指定的命名空间不存在的错误。
-	// 当 NamespaceMiddleware 校验命名空间是否存在时，若不存在则使用此错误中断请求。
-	// HTTP 状态码为 400（Bad Request），业务错误码为 CodeNamespaceNotExist（1009）。
-	ErrNampspaceDoesNotExist = response.CreateCodeError(http.StatusBadRequest, response.CodeNamespaceNotExist, nil)
-)
 
 // decodeNamespace 将命名空间标识从 HTTP 传输编码（URL 百分号编码）还原为原始名称。
 //
@@ -52,7 +44,7 @@ func decodeNamespace(raw string) string {
 //
 // 如果以上三个来源均未提供命名空间标识，则使用 DefaultNamespace（"default"）作为默认值。
 // 提取到命名空间后，会调用 core.NamespaceExist 校验其是否存在于系统缓存中；
-// 若不存在则中断请求并返回 ErrNampspaceDoesNotExist 错误响应；
+// 若不存在则中断请求并返回 response.ErrNampspaceDoesNotExist 错误响应；
 // 若存在则将命名空间名称写入 Gin 上下文（键名为 NamespaceCtxName），并继续执行后续处理函数。
 //
 // 参数：
@@ -78,7 +70,7 @@ func NamespaceMiddleware(cfg *config.NamespaceConfig) gin.HandlerFunc {
 				attribute.Bool("exists", false),
 			)
 			span.SetStatus(codes.Error, "namespace does not exist")
-			ErrNampspaceDoesNotExist.AbortWithGinH(c)
+			response.ErrNampspaceDoesNotExist.AbortWithGinH(c)
 			return
 		}
 		span.SetAttributes(
@@ -100,12 +92,12 @@ func NamespaceMiddleware(cfg *config.NamespaceConfig) gin.HandlerFunc {
 //
 // 返回值：
 //   - string: 当前请求所属的命名空间名称
-//   - *CodeError: 如果上下文中不存在命名空间信息，则返回 ErrNampspaceDoesNotExist
+//   - *CodeError: 如果上下文中不存在命名空间信息，则返回 response.ErrNampspaceDoesNotExist
 func GetNamespace(c *gin.Context) (string, *response.CodeError) {
 	if namespace, ok := c.Get(NamespaceCtxName); ok {
 		return namespace.(string), nil
 	} else {
-		return "", ErrNampspaceDoesNotExist
+		return "", response.ErrNampspaceDoesNotExist
 	}
 }
 

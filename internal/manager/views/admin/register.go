@@ -20,6 +20,14 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		ctx.Namespace,         // 命名空间隔离
 		ctx.Authorize,         // 权限验证（api:{FullPath} + HTTP 方法动态授权）
 		ctx.CoreDatabase,      // 数据库连接
+		ctx.RbacSync,          // RBAC 策略同步器（写路径广播变更）
+	)
+	// 枚举查询接口仅需认证：单独分组，不注入 RBAC 策略、命名空间与授权中间件，
+	// 避免在通用授权逻辑中按路径开“仅认证”例外。
+	enumGroup := ctx.V1Group.Group(
+		"/admin",
+		ctx.Authenticator,
+		ctx.ForceAuthenticate,
 	)
 	{
 		// ========== 服务状态接口 ==========
@@ -93,11 +101,11 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		views.RegisterApi(adminGroup, "/user/:unionID/password/reset", "管理员重置用户密码 - 强制重置指定用户的登录密码，可指定新密码或随机生成",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[AdminUserPasswordResetIn](), views.WithBodyOutput[AdminUserPasswordResetOut]()),
 		)
-		// 用户加入用户组 - 将用户添加到指定用户组
+		// 用户加入用户组 - 将用户添加到指定用户组（成员关系命名空间为请求命名空间）
 		adminGroup.POST("/user/:unionID/join-group", UserGroupJoin)
 		// 用户加入用户组元信息
-		views.RegisterApi(adminGroup, "/user/:unionID/join-group", "用户加入用户组 - 将用户添加到指定用户组",
-			views.WithMethod(http.MethodPost, views.WithBodyInput[UserGroupIn](), views.WithBodyOutput[UserRbacPolicyDetailOut]()),
+		views.RegisterApi(adminGroup, "/user/:unionID/join-group", "用户加入用户组 - 将用户添加到指定用户组（成员关系命名空间为请求命名空间）",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[UserGroupIn]()),
 		)
 		// 用户离开用户组 - 将用户从指定用户组移除
 		adminGroup.POST("/user/:unionID/leave-group", UserGroupLeave)
@@ -135,8 +143,8 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			views.WithCapability(views.CapabilityMeta{
 				ID:        "user.group.detail",
 				Domain:    "user",
-				Intent:    "查看用户组详情及其 RBAC 策略",
-				Entities:  []string{"groups", "rbac_policies"},
+				Intent:    "查看用户组详情及其关联角色",
+				Entities:  []string{"groups", "roles"},
 				Access:    capability.AccessRead,
 				Invokable: true,
 			}),
@@ -151,16 +159,91 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		views.RegisterApi(adminGroup, "/group/delete", "删除用户组 - 批量删除指定的用户组",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[GroupBatchDeleteIn](), views.WithBodyOutput[views.BatchResultOut]()),
 		)
-		// 添加RBAC策略到用户组 - 为用户组分配权限策略
-		adminGroup.POST("/group/:name/add-rbac-policy", GroupRbacPolicyAdd)
-		// 添加RBAC策略到用户组元信息
-		views.RegisterApi(adminGroup, "/group/:name/add-rbac-policy", "添加RBAC策略到用户组 - 为用户组分配权限策略",
-			views.WithMethod(http.MethodPost, views.WithBodyInput[GroupRbacPolicyIn](), views.WithBodyOutput[GroupRbacPolicyDetailOut]()),
+		// 用户组关联角色 - 关联后由物化服务生成用户组 p 行
+		adminGroup.POST("/group/:name/role/add", GroupRoleAdd)
+		// 用户组关联角色元信息
+		views.RegisterApi(adminGroup, "/group/:name/role/add", "用户组关联角色 - 关联后由物化服务生成用户组 p 行",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[GroupRoleIn]()),
+			views.WithCapability(views.CapabilityMeta{
+				ID:        "user.group.role.add",
+				Domain:    "user",
+				Intent:    "为用户组关联角色",
+				Entities:  []string{"groups", "roles", "group_roles"},
+				Access:    capability.AccessWrite,
+				Invokable: false,
+			}),
 		)
-		// 从用户组移除RBAC策略 - 移除用户组的权限策略
-		adminGroup.POST("/group/:name/remove-rbac-policy", GroupRbacPolicyRemove)
-		// 从用户组移除RBAC策略元信息
-		views.RegisterApi(adminGroup, "/group/:name/remove-rbac-policy", "从用户组移除RBAC策略 - 移除用户组的权限策略", views.WithMethod(http.MethodPost, views.WithBodyInput[GroupRbacPolicyIn]()))
+		// 用户组取消关联角色 - 取消后按剩余角色重新物化用户组 p 行
+		adminGroup.POST("/group/:name/role/remove", GroupRoleRemove)
+		// 用户组取消关联角色元信息
+		views.RegisterApi(adminGroup, "/group/:name/role/remove", "用户组取消关联角色 - 取消后按剩余角色重新物化用户组 p 行",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[GroupRoleIn]()),
+			views.WithCapability(views.CapabilityMeta{
+				ID:        "user.group.role.remove",
+				Domain:    "user",
+				Intent:    "取消用户组的角色关联",
+				Entities:  []string{"groups", "roles", "group_roles"},
+				Access:    capability.AccessWrite,
+				Invokable: false,
+			}),
+		)
+
+		// ========== 角色管理接口 ==========
+		// 角色是权限模板的集合，只用于写入期生成用户组 p 行，不参与运行时鉴权
+
+		// 角色列表查询 - 按归属命名空间返回本命名空间与共享角色
+		adminGroup.POST("/role/list", RoleListGet)
+		// 角色列表自省信息
+		views.RegisterListApi[*views.RoleListGetSearchIn, *RoleListOut](adminGroup, "/role/list", "角色列表查询 - 按归属命名空间返回本命名空间与共享角色",
+			views.WithCapability(views.CapabilityMeta{
+				ID:        "user.role.list",
+				Domain:    "user",
+				Intent:    "查看角色列表及其权限模板",
+				Entities:  []string{"roles", "role_permissions"},
+				Access:    capability.AccessRead,
+				Invokable: true,
+			}),
+		)
+		// 创建角色 - 创建归属请求命名空间的角色
+		adminGroup.POST("/role/create", RoleCreate)
+		// 创建角色元信息
+		views.RegisterApi(adminGroup, "/role/create", "创建角色 - 创建归属请求命名空间的角色", views.WithMethod(http.MethodPost, views.WithBodyInput[RoleCreateIn]()))
+		// 角色详情查询 - 返回角色基本信息与权限模板
+		adminGroup.POST("/role/:name/get", RoleDetailGet)
+		// 角色详情元信息
+		views.RegisterApi(adminGroup, "/role/:name/get", "角色详情查询 - 返回角色基本信息与权限模板",
+			views.WithMethod(http.MethodPost, views.WithBodyOutput[RoleDetailOut]()),
+			views.WithCapability(views.CapabilityMeta{
+				ID:        "user.role.detail",
+				Domain:    "user",
+				Intent:    "查看角色详情及其权限模板",
+				Entities:  []string{"roles", "role_permissions", "rbac_policy_templates"},
+				Access:    capability.AccessRead,
+				Invokable: true,
+			}),
+		)
+		// 角色信息更新 - 仅更新描述，角色名不可修改
+		adminGroup.POST("/role/:name/update", RoleUpdate)
+		// 角色信息更新元信息
+		views.RegisterApi(adminGroup, "/role/:name/update", "角色信息更新 - 仅更新描述，角色名不可修改", views.WithMethod(http.MethodPost, views.WithBodyInput[RoleUpdateIn]()))
+		// 删除角色 - 批量删除指定的角色
+		adminGroup.POST("/role/delete", RoleBatchDelete)
+		// 删除角色元信息
+		views.RegisterApi(adminGroup, "/role/delete", "删除角色 - 批量删除指定的角色",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[RoleBatchDeleteIn](), views.WithBodyOutput[views.BatchResultOut]()),
+		)
+		// 角色添加权限模板 - 写入后重新物化关联用户组
+		adminGroup.POST("/role/:name/permission/add", RolePermissionAdd)
+		// 角色添加权限模板元信息
+		views.RegisterApi(adminGroup, "/role/:name/permission/add", "角色添加权限模板 - 写入后重新物化关联用户组",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[RolePermissionIn]()),
+		)
+		// 角色移除权限模板 - 删除后重新物化关联用户组
+		adminGroup.POST("/role/:name/permission/remove", RolePermissionRemove)
+		// 角色移除权限模板元信息
+		views.RegisterApi(adminGroup, "/role/:name/permission/remove", "角色移除权限模板 - 删除后重新物化关联用户组",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[RolePermissionIn]()),
+		)
 		// ========== RBAC策略模板管理接口 ==========
 		// 管理预定义的RBAC权限策略模板
 
@@ -282,11 +365,12 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			}),
 		)
 
-		// ========== 统一枚举获取接口 ==========
-		// 前端获取枚举值（key/value）与可读 label 的唯一通道，值来源为 enum 注册表
-		adminGroup.POST("/enum/get", views.EnumGet)
+		// ========== 统一枚举获取接口（仅认证） ==========
+		// 前端获取枚举值（key/value）与可读 label 的唯一通道，值来源为 enum 注册表；
+		// 该分组不挂载授权中间件，因此不需要权限模板。
+		enumGroup.POST("/enum/get", views.EnumGet)
 		// 枚举类查询元信息
-		views.RegisterApi(adminGroup, "/enum/get", "前端获取枚举值（key/value）与可读 label 的唯一通道，值来源为 enum 注册表",
+		views.RegisterApi(enumGroup, "/enum/get", "前端获取枚举值（key/value）与可读 label 的唯一通道，值来源为 enum 注册表",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[views.EnumGetIn](), views.WithBodyOutput[views.EnumTypeOut]()),
 			views.WithCapability(views.CapabilityMeta{
 				ID:        "platform.enum.get",
@@ -298,9 +382,9 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			}),
 		)
 		// 枚举全量类查询 - 按语言返回全部枚举类条目
-		adminGroup.POST("/enum/list", views.EnumList)
+		enumGroup.POST("/enum/list", views.EnumList)
 		// 枚举全量类查询元信息
-		views.RegisterApi(adminGroup, "/enum/list", "枚举全量类查询 - 按语言返回全部枚举类条目",
+		views.RegisterApi(enumGroup, "/enum/list", "枚举全量类查询 - 按语言返回全部枚举类条目",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[views.EnumListIn](), views.WithBodyOutput[views.EnumListOut]()),
 			views.WithCapability(views.CapabilityMeta{
 				ID:        "platform.enum.list",

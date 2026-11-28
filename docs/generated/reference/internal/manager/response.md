@@ -8,20 +8,25 @@
 - [Variables](<#variables>)
 - [func GetLocalizer\(c \*gin.Context\) \*i18n.Localizer](<#GetLocalizer>)
 - [func GetTranslator\(c \*gin.Context\) ut.Translator](<#GetTranslator>)
-- [func LocalizeDetail\(localizer \*i18n.Localizer, msgID string, args ...any\) string](<#LocalizeDetail>)
 - [type CodeError](<#CodeError>)
+  - [func AsCodeError\(err error\) \*CodeError](<#AsCodeError>)
   - [func CreateAccidentError\(err error\) \*CodeError](<#CreateAccidentError>)
   - [func CreateBadBodyError\(err error\) \*CodeError](<#CreateBadBodyError>)
   - [func CreateBadBodyMessageError\(msgID string, args ...any\) \*CodeError](<#CreateBadBodyMessageError>)
   - [func CreateBadQueryError\(msgID string, args ...any\) \*CodeError](<#CreateBadQueryError>)
   - [func CreateBadUrlParamError\(msgID string, args ...any\) \*CodeError](<#CreateBadUrlParamError>)
   - [func CreateCodeError\(statusCode, code int, details any\) \*CodeError](<#CreateCodeError>)
+  - [func CreateKnowledgeDocumentNotFoundError\(id uint\) \*CodeError](<#CreateKnowledgeDocumentNotFoundError>)
   - [func CreateLlmBindingIncompatibleError\(msgID string, args ...any\) \*CodeError](<#CreateLlmBindingIncompatibleError>)
+  - [func CreateLlmModelBoundError\(name string\) \*CodeError](<#CreateLlmModelBoundError>)
+  - [func CreateNotificationChannelBuiltinError\(name string\) \*CodeError](<#CreateNotificationChannelBuiltinError>)
   - [func CreateNotificationSendFailedError\(msgID string, args ...any\) \*CodeError](<#CreateNotificationSendFailedError>)
   - [func CreateSchedulerTaskError\(msgID string, args ...any\) \*CodeError](<#CreateSchedulerTaskError>)
   - [func CreateTagRuleSampleInputError\(msgID string, args ...any\) \*CodeError](<#CreateTagRuleSampleInputError>)
   - [func \(c \*CodeError\) AbortWithGinH\(ctx \*gin.Context\)](<#CodeError.AbortWithGinH>)
   - [func \(c \*CodeError\) AbortWithGinW\(ctx \*gin.Context, data any\)](<#CodeError.AbortWithGinW>)
+  - [func \(c \*CodeError\) Code\(\) int](<#CodeError.Code>)
+  - [func \(c \*CodeError\) Detail\(localizer \*i18n.Localizer, translator ut.Translator\) any](<#CodeError.Detail>)
   - [func \(c \*CodeError\) Error\(\) string](<#CodeError.Error>)
   - [func \(c \*CodeError\) Summary\(localizer \*i18n.Localizer\) string](<#CodeError.Summary>)
   - [func \(c \*CodeError\) ToGinH\(localizer \*i18n.Localizer, translator ut.Translator\) gin.H](<#CodeError.ToGinH>)
@@ -97,6 +102,9 @@ const (
     CodeSchedulerTaskInvalid       = 1403 // 1403: 定时任务配置非法（cronSpec 与 interval 未满足互斥要求、任务已存在或不存在等）
     CodeLlmBindingIncompatible     = 1404 // 1404: 档位绑定与系统当前配置不兼容（如向量维度与知识库索引维度不符）
     CodeSystemNamespaceProtected   = 1405 // 1405: 内置系统命名空间受保护，禁止删除
+    CodePrivilegeEscalationDenied  = 1406 // 1406: 拒绝越权（不得修改自身关系 / 授予超出自身权限的角色或模板）
+    CodeProtectedAccount           = 1407 // 1407: 账号或内置对象受保护（最后一名超级管理员、内置角色 / 用户组）
+    CodeReservedNamespace          = 1408 // 1408: 目标命名空间为保留命名空间，禁止在该命名空间创建归属对象
 )
 ```
 
@@ -114,7 +122,7 @@ const TranslatorCtxName = "i18n-translator"
 
 ## Variables
 
-<a name="SimpleOK"></a>预定义的常用错误实例 这些实例在包初始化时创建，可在路由处理函数中直接使用， 避免重复创建相同的错误对象。
+<a name="SimpleOK"></a>预定义的常用错误实例 这些实例在包初始化时创建，可在路由处理函数与中间件中直接使用， 避免重复创建相同的错误对象。视图层与中间件不得再各自定义同义错误。
 
 ```go
 var (
@@ -129,6 +137,62 @@ var (
     ErrCannotDeleteCauseRelateRecord = CreateCodeError(http.StatusBadRequest, CodeCannotDeleteCauseRelateRecord, nil)
     // ErrSystemNamespaceProtected 表示内置系统命名空间受保护，禁止删除
     ErrSystemNamespaceProtected = CreateCodeError(http.StatusBadRequest, CodeSystemNamespaceProtected, nil)
+
+    // 认证与授权中间件
+    // ErrNoCredential 表示请求未携带受支持的认证凭据
+    ErrNoCredential = CreateCodeError(http.StatusUnauthorized, CodeBadJwtToken, nil)
+    // ErrUserNotExist 表示认证凭据对应的用户不存在
+    ErrUserNotExist = CreateCodeError(http.StatusUnauthorized, CodeUserNotExist, nil)
+    // ErrJwtBadToken 表示 JWT 令牌无效
+    ErrJwtBadToken = CreateCodeError(http.StatusUnauthorized, CodeBadJwtToken, nil)
+    // ErrJwtTimeoutToken 表示 JWT 令牌已过期
+    ErrJwtTimeoutToken = CreateCodeError(http.StatusUnauthorized, CodeTimeoutJwtToken, nil)
+    // ErrBadAccessKey 表示访问密钥无效或已过期
+    ErrBadAccessKey = CreateCodeError(http.StatusUnauthorized, CodeBadAccessKey, nil)
+    // ErrNampspaceDoesNotExist 表示请求指定的命名空间不存在
+    ErrNampspaceDoesNotExist = CreateCodeError(http.StatusBadRequest, CodeNamespaceNotExist, nil)
+    // ErrAuthorizeBlankFullPath 表示授权时请求路径为空
+    ErrAuthorizeBlankFullPath = CreateCodeError(http.StatusForbidden, CodeAuthorizeBlankFullPath, nil)
+    // ErrAuthorizeFailed 表示授权失败（权限不足）
+    ErrAuthorizeFailed = CreateCodeError(http.StatusForbidden, CodeAuthorizeFailed, nil)
+
+    // 账户与自助接口
+    // ErrUsernamePasswordCheckFailed 表示用户名或密码校验失败
+    ErrUsernamePasswordCheckFailed = CreateCodeError(http.StatusBadRequest, CodeUsernamePasswordCheckFailed, nil)
+    // ErrOldPasswordCheckFailed 表示旧密码校验失败
+    ErrOldPasswordCheckFailed = CreateCodeError(http.StatusBadRequest, CodeOldPasswordCheckFailed, nil)
+    // ErrUsernameOrEmailAlreadyExist 表示用户名或邮箱已存在
+    ErrUsernameOrEmailAlreadyExist = CreateCodeError(http.StatusBadRequest, CodeUsernameOrEmailAlreadyExist, nil)
+    // ErrTooManyAccessKey 表示访问密钥数量超出限制
+    ErrTooManyAccessKey = CreateCodeError(http.StatusBadRequest, CodeTooManyAccessKey, nil)
+    // ErrFrontendConfigConflict 表示前端配置更新冲突
+    ErrFrontendConfigConflict = CreateCodeError(http.StatusConflict, CodeFrontendConfigConflict, nil)
+    // ErrFrontendConfigSyncDisabled 表示前端配置同步未开启
+    ErrFrontendConfigSyncDisabled = CreateCodeError(http.StatusBadRequest, CodeFrontendConfigSyncDisabled, nil)
+    // ErrPasswordResetUnavailable 表示重置密码功能不可用
+    ErrPasswordResetUnavailable = CreateCodeError(http.StatusBadRequest, CodePasswordResetUnavailable, nil)
+    // ErrPasswordResetTokenInvalid 表示重置密码令牌无效或已过期
+    ErrPasswordResetTokenInvalid = CreateCodeError(http.StatusBadRequest, CodePasswordResetTokenInvalid, nil)
+    // ErrTooManyRequests 表示请求过于频繁（命中公共接口限流）
+    ErrTooManyRequests = CreateCodeError(http.StatusTooManyRequests, CodeTooManyRequests, nil)
+    // ErrTagRuleSampleInputInvalid 表示标签规则样例输入无法反序列化为目标模型
+    ErrTagRuleSampleInputInvalid = CreateCodeError(http.StatusBadRequest, CodeTagRuleSampleInputInvalid, nil)
+    // ErrAgentRunNotFound 表示待恢复的运行现场不存在
+    ErrAgentRunNotFound = CreateCodeError(http.StatusNotFound, CodeAgentRunNotFound, nil)
+    // ErrAgentSessionLocked 表示会话已达轮次上限，拒绝新提问
+    ErrAgentSessionLocked = CreateCodeError(http.StatusBadRequest, CodeAgentSessionLocked, nil)
+    // ErrAgentInteractionBusy 表示当前交互状态不允许该操作
+    ErrAgentInteractionBusy = CreateCodeError(http.StatusConflict, CodeAgentInteractionBusy, nil)
+    // ErrUserNotFound 表示管理接口按 unionID 查询用户时目标不存在
+    ErrUserNotFound = CreateCodeError(http.StatusNotFound, CodeUserNotExist, nil)
+
+    // RBAC 管理
+    // ErrPrivilegeEscalationDenied 表示拒绝越权操作
+    ErrPrivilegeEscalationDenied = CreateCodeError(http.StatusForbidden, CodePrivilegeEscalationDenied, nil)
+    // ErrProtectedAccount 表示账号或内置对象受保护
+    ErrProtectedAccount = CreateCodeError(http.StatusBadRequest, CodeProtectedAccount, nil)
+    // ErrReservedNamespace 表示目标命名空间为保留命名空间
+    ErrReservedNamespace = CreateCodeError(http.StatusBadRequest, CodeReservedNamespace, nil)
 )
 ```
 
@@ -198,27 +262,8 @@ errs := err.(validator.ValidationErrors)
 msg := errs[0].Translate(translator)
 ```
 
-<a name="LocalizeDetail"></a>
-## func [LocalizeDetail](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L195>)
-
-```go
-func LocalizeDetail(localizer *i18n.Localizer, msgID string, args ...any) string
-```
-
-LocalizeDetail 按 msgID 与参数在给定语言下渲染错误详情文案。 与 DetailContext.Localize 同源同规则（缺键回退 msgID），用于「详情需要本地化、但不经 CodeError 下发」的场景，典型如批量操作的逐条失败原因（BatchFailureOut.Reason 直接取 err.Error\(\)，只能预先渲染成字符串）。
-
-参数：
-
-- localizer: i18n 本地化器，通常取自 response.GetLocalizer\(c\)
-- msgID: 国际化消息 ID，对应翻译文件中 "error.\{msgID\}" 键
-- args: 消息模板的格式化参数
-
-返回值：
-
-- string: 渲染后的本地化文案
-
 <a name="CodeError"></a>
-## type [CodeError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L134-L146>)
+## type [CodeError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L54-L66>)
 
 CodeError 是 API 统一错误响应的核心结构体 封装了 HTTP 响应所需的全部信息，支持国际化错误摘要和详情。 通过 ToGinH / ToGinW 方法将错误信息序列化为 JSON 格式， 通过 AbortWithGinH / AbortWithGinW 方法直接中断 Gin 请求上下文并返回错误响应。
 
@@ -248,8 +293,17 @@ type CodeError struct {
 }
 ```
 
+<a name="AsCodeError"></a>
+### func [AsCodeError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L354>)
+
+```go
+func AsCodeError(err error) *CodeError
+```
+
+AsCodeError 把任意错误规约为 \*CodeError： 错误链中已是 \*CodeError 的原样返回（保留其业务码与本地化详情）， 其余视为内部意外错误，按 CreateAccidentError 的语义（500 / CodeUnknown）承载。 供「逐条错误的业务码与常规错误响应同源」的场景使用，典型如批量操作的失败原因。
+
 <a name="CreateAccidentError"></a>
-### func [CreateAccidentError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L403>)
+### func [CreateAccidentError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L307>)
 
 ```go
 func CreateAccidentError(err error) *CodeError
@@ -266,7 +320,7 @@ CreateAccidentError 创建一个意外内部错误的 CodeError 用于处理不�
 - \*CodeError: HTTP 状态码为 500，业务码为 CodeUnknown 的错误实例
 
 <a name="CreateBadBodyError"></a>
-### func [CreateBadBodyError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L259>)
+### func [CreateBadBodyError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L163>)
 
 ```go
 func CreateBadBodyError(err error) *CodeError
@@ -288,7 +342,7 @@ CreateBadBodyError 创建一个请求体验证失败的错误 用于处理请求
 - \*CodeError: HTTP 状态码为 400，业务码为 CodeBadBody
 
 <a name="CreateBadBodyMessageError"></a>
-### func [CreateBadBodyMessageError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L282>)
+### func [CreateBadBodyMessageError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L186>)
 
 ```go
 func CreateBadBodyMessageError(msgID string, args ...any) *CodeError
@@ -306,7 +360,7 @@ CreateBadBodyMessageError 创建一个请求体错误、详情为可本地化消
 - \*CodeError: HTTP 状态码为 400，业务码为 CodeBadBody 的错误实例
 
 <a name="CreateBadQueryError"></a>
-### func [CreateBadQueryError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L299>)
+### func [CreateBadQueryError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L203>)
 
 ```go
 func CreateBadQueryError(msgID string, args ...any) *CodeError
@@ -324,7 +378,7 @@ CreateBadQueryError 创建一个查询参数错误的 CodeError 用于处理 URL
 - \*CodeError: HTTP 状态码为 400，业务码为 CodeBadQuery 的错误实例
 
 <a name="CreateBadUrlParamError"></a>
-### func [CreateBadUrlParamError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L387>)
+### func [CreateBadUrlParamError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L291>)
 
 ```go
 func CreateBadUrlParamError(msgID string, args ...any) *CodeError
@@ -342,7 +396,7 @@ CreateBadUrlParamError 创建一个 URL 路径参数错误的 CodeError 用于�
 - \*CodeError: HTTP 状态码为 400，业务码为 CodeBadUrlParam 的错误实例
 
 <a name="CreateCodeError"></a>
-### func [CreateCodeError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L237>)
+### func [CreateCodeError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L141>)
 
 ```go
 func CreateCodeError(statusCode, code int, details any) *CodeError
@@ -360,8 +414,17 @@ CreateCodeError 创建一个新的 CodeError 实例 这是所有错误构造的�
 
 - \*CodeError: 新创建的错误实例
 
+<a name="CreateKnowledgeDocumentNotFoundError"></a>
+### func [CreateKnowledgeDocumentNotFoundError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/codes.go#L167>)
+
+```go
+func CreateKnowledgeDocumentNotFoundError(id uint) *CodeError
+```
+
+CreateKnowledgeDocumentNotFoundError 表示知识库文档不存在；id 为文档主键，按请求语言本地化。
+
 <a name="CreateLlmBindingIncompatibleError"></a>
-### func [CreateLlmBindingIncompatibleError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L332>)
+### func [CreateLlmBindingIncompatibleError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L236>)
 
 ```go
 func CreateLlmBindingIncompatibleError(msgID string, args ...any) *CodeError
@@ -378,8 +441,26 @@ CreateLlmBindingIncompatibleError 创建一个档位绑定与系统配置不兼�
 
 - \*CodeError: HTTP 状态码为 400，业务码为 CodeLlmBindingIncompatible 的错误实例
 
+<a name="CreateLlmModelBoundError"></a>
+### func [CreateLlmModelBoundError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/codes.go#L172>)
+
+```go
+func CreateLlmModelBoundError(name string) *CodeError
+```
+
+CreateLlmModelBoundError 表示 LLM 模型已绑定档位、须先解绑才能删除；name 为模型名。
+
+<a name="CreateNotificationChannelBuiltinError"></a>
+### func [CreateNotificationChannelBuiltinError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/codes.go#L177>)
+
+```go
+func CreateNotificationChannelBuiltinError(name string) *CodeError
+```
+
+CreateNotificationChannelBuiltinError 表示内置占位通知渠道禁止删除；name 为渠道名。
+
 <a name="CreateNotificationSendFailedError"></a>
-### func [CreateNotificationSendFailedError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L351>)
+### func [CreateNotificationSendFailedError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L255>)
 
 ```go
 func CreateNotificationSendFailedError(msgID string, args ...any) *CodeError
@@ -397,7 +478,7 @@ CreateNotificationSendFailedError 创建一个通知发送失败（业务拒绝�
 - \*CodeError: HTTP 状态码为 400，业务码为 CodeNotificationSendFailed 的错误实例
 
 <a name="CreateSchedulerTaskError"></a>
-### func [CreateSchedulerTaskError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L312>)
+### func [CreateSchedulerTaskError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L216>)
 
 ```go
 func CreateSchedulerTaskError(msgID string, args ...any) *CodeError
@@ -408,7 +489,7 @@ CreateSchedulerTaskError 创建一个定时任务配置校验错误的 CodeError
 返回 HTTP 状态码 400、业务码 CodeSchedulerTaskInvalid 的错误实例。
 
 <a name="CreateTagRuleSampleInputError"></a>
-### func [CreateTagRuleSampleInputError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L370>)
+### func [CreateTagRuleSampleInputError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L274>)
 
 ```go
 func CreateTagRuleSampleInputError(msgID string, args ...any) *CodeError
@@ -426,7 +507,7 @@ CreateTagRuleSampleInputError 创建一个标签规则样例输入非法的 Code
 - \*CodeError: HTTP 状态码为 400，业务码为 CodeTagRuleSampleInputInvalid 的错误实例
 
 <a name="CodeError.AbortWithGinH"></a>
-### func \(\*CodeError\) [AbortWithGinH](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L507>)
+### func \(\*CodeError\) [AbortWithGinH](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L425>)
 
 ```go
 func (c *CodeError) AbortWithGinH(ctx *gin.Context)
@@ -448,7 +529,7 @@ if err != nil {
 - ctx: Gin 请求上下文，从中获取 Localizer 和 Translator
 
 <a name="CodeError.AbortWithGinW"></a>
-### func \(\*CodeError\) [AbortWithGinW](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L525>)
+### func \(\*CodeError\) [AbortWithGinW](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L443>)
 
 ```go
 func (c *CodeError) AbortWithGinW(ctx *gin.Context, data any)
@@ -467,8 +548,32 @@ SimpleOK.AbortWithGinW(c, userData)
 - ctx: Gin 请求上下文，从中获取 Localizer 和 Translator
 - data: 需要包含在响应中的业务数据
 
+<a name="CodeError.Code"></a>
+### func \(\*CodeError\) [Code](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L325>)
+
+```go
+func (c *CodeError) Code() int
+```
+
+Code 返回业务错误码（如 CodeUnknown=1000、CodeProtectedAccount=1407 等）。 供批量操作等需要把逐条错误改写成结构化失败原因（而非直接下发整包错误响应）的场景使用。
+
+<a name="CodeError.Detail"></a>
+### func \(\*CodeError\) [Detail](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L335>)
+
+```go
+func (c *CodeError) Detail(localizer *i18n.Localizer, translator ut.Translator) any
+```
+
+Detail 返回错误详情本身，与 ToGinH 输出的 "details" 字段完全同源：
+
+- details 为 nil: 返回 nil（响应体中省略该字段）
+- details 为 validator.ValidationErrors: 返回字段名到翻译后消息的映射
+- details 为 LocalizedError: 返回本地化后的字符串
+- details 为 error: 返回 Error\(\) 文本
+- details 为其他类型: 原样返回
+
 <a name="CodeError.Error"></a>
-### func \(\*CodeError\) [Error](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L535>)
+### func \(\*CodeError\) [Error](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L453>)
 
 ```go
 func (c *CodeError) Error() string
@@ -477,7 +582,7 @@ func (c *CodeError) Error() string
 Error 实现 error 接口，返回可读的错误描述（业务码 \+ 详情）。 供批量操作等将 CodeError 作为失败原因（BatchFailureOut.Reason）使用的场景； 常规错误响应仍通过 AbortWithGinH / AbortWithGinW 输出本地化 JSON。
 
 <a name="CodeError.Summary"></a>
-### func \(\*CodeError\) [Summary](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L415>)
+### func \(\*CodeError\) [Summary](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L319>)
 
 ```go
 func (c *CodeError) Summary(localizer *i18n.Localizer) string
@@ -494,7 +599,7 @@ Summary 返回错误码对应的本地化摘要信息 通过 i18n Localizer 从�
 - string: 翻译后的错误摘要文本
 
 <a name="CodeError.ToGinH"></a>
-### func \(\*CodeError\) [ToGinH](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L432>)
+### func \(\*CodeError\) [ToGinH](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L375>)
 
 ```go
 func (c *CodeError) ToGinH(localizer *i18n.Localizer, translator ut.Translator) gin.H
@@ -517,7 +622,7 @@ ToGinH 将 CodeError 转换为 Gin 响应的 gin.H（即 map\[string\]any）格�
 - gin.H: 可直接作为 JSON 响应的 map
 
 <a name="CodeError.ToGinW"></a>
-### func \(\*CodeError\) [ToGinW](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L487>)
+### func \(\*CodeError\) [ToGinW](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L405>)
 
 ```go
 func (c *CodeError) ToGinW(localizer *i18n.Localizer, translator ut.Translator, data any) gin.H
@@ -546,7 +651,7 @@ ToGinW 将 CodeError 转换为包含数据字段的 Gin 响应格式 在 ToGinH 
 - gin.H: 包含 code、summary 和 data 字段的 map
 
 <a name="DetailContext"></a>
-## type [DetailContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L159-L164>)
+## type [DetailContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L79-L84>)
 
 DetailContext 是 LocalizedError 接口的具体实现 用于描述需要国际化的错误详情，支持消息模板和参数替换。 消息 ID 会在翻译文件中以 "error.\{MsgID\}" 的格式查找对应的翻译模板， 模板中使用 fmt.Sprintf 的占位符语法（如 %s、%d）来替换参数。
 
@@ -568,7 +673,7 @@ type DetailContext struct {
 ```
 
 <a name="DetailContext.Localize"></a>
-### func \(\*DetailContext\) [Localize](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L171>)
+### func \(\*DetailContext\) [Localize](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L91>)
 
 ```go
 func (d *DetailContext) Localize(localizer *i18n.Localizer) string
@@ -577,7 +682,7 @@ func (d *DetailContext) Localize(localizer *i18n.Localizer) string
 Localize 根据 Localizer 将 DetailContext 本地化为翻译后的字符串 先从翻译文件中查找 "error.\{MsgID\}" 对应的消息模板，再使用 args 参数格式化模板。 翻译缺失（键未登记或语言不支持）时不 panic，而是回退返回 MsgID 本身： 错误详情属于「展示给用户」的内容，缺键是登记疏漏而非请求异常，绝不能把 400 放大成 500； 由守卫测试（response\_i18n\_test.go）在构建阶段拦截漏登记的键，此处只作运行时兜底。
 
 <a name="LocalizedError"></a>
-## type [LocalizedError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L109-L112>)
+## type [LocalizedError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/response.go#L29-L32>)
 
 LocalizedError 定义可本地化错误的接口 实现该接口的错误详情能够根据请求的语言环境返回本地化的错误描述。 目前 DetailContext 是该接口的唯一实现，用于支持带参数的国际化消息模板。
 

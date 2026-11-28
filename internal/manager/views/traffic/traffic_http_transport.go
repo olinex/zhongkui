@@ -483,8 +483,14 @@ func HttpTransportListGet(c *gin.Context) {
 		return
 	}
 
-	// 获取 raw 库（ClickHouse）连接并指定查询模型
-	db := middlewares.GetRawDatabase(c).Model(&network.HttpTransport{})
+	// 命名空间是唯一数据隔离依据：只取自 X-Namespace 中间件，请求体中的同名字段不再参与定位
+	namespace, ok := middlewares.RequireNamespace(c)
+	if !ok {
+		return
+	}
+
+	// 获取 raw 库（ClickHouse）连接并指定查询模型，基础查询固定附加命名空间过滤
+	db := middlewares.GetRawDatabase(c).Model(&network.HttpTransport{}).Where("namespace = ?", namespace)
 
 	// 先以轻量 count 统计总数：ClickHouse 只扫过滤列与 granule 标记，
 	// 避免 COUNT(*) OVER() 窗口函数在 LIMIT 前物化全部命中行的所有列（body/headers 等宽列）。
@@ -534,8 +540,14 @@ func HttpTransportStackListGet(c *gin.Context) {
 		return
 	}
 
-	// 获取 raw 库（ClickHouse）连接并指定查询模型
-	db := middlewares.GetRawDatabase(c).Model(&network.NetworkStack{})
+	// 命名空间是唯一数据隔离依据：只取自 X-Namespace 中间件，请求体中的同名字段不再参与定位
+	namespace, ok := middlewares.RequireNamespace(c)
+	if !ok {
+		return
+	}
+
+	// 获取 raw 库（ClickHouse）连接并指定查询模型，基础查询固定附加命名空间过滤
+	db := middlewares.GetRawDatabase(c).Model(&network.NetworkStack{}).Where("namespace = ?", namespace)
 
 	// 先以轻量 count 统计总数：ClickHouse 只扫过滤列与 granule 标记，
 	// 避免 COUNT(*) OVER() 窗口函数在 LIMIT 前物化全部命中行的所有列（payload 等宽列）。
@@ -811,16 +823,14 @@ func newNetworkStackListGetListItemOut(p *network.NetworkStack) *NetworkStackLis
 }
 
 // HttpTransportDetailGetIn HTTP 传输详情查询入参
-// 按命名空间 + 行唯一 ID 精确查询单条 HTTP 传输记录
+// 按中间件命名空间 + 行唯一 ID 精确查询单条 HTTP 传输记录
 type HttpTransportDetailGetIn struct {
-	// Namespace 命名空间
-	Namespace string `json:"namespace" binding:"required"`
 	// ID 行全局唯一标识
 	ID serializer.HexUUID `json:"id" binding:"required"`
 }
 
 // HttpTransportDetailGet 处理 HTTP 传输详情查询请求
-// 以 namespace + id 精确定位单条记录；列表投影后行详情/收藏样例/堆栈下钻等
+// 以中间件命名空间 + id 精确定位单条记录；列表投影后行详情/收藏样例/堆栈下钻等
 // 消费方经此接口补齐全量字段
 func HttpTransportDetailGet(c *gin.Context) {
 	var in HttpTransportDetailGetIn
@@ -828,9 +838,13 @@ func HttpTransportDetailGet(c *gin.Context) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
+	namespace, ok := middlewares.RequireNamespace(c)
+	if !ok {
+		return
+	}
 	db := middlewares.GetRawDatabase(c).Model(&network.HttpTransport{})
 	var row network.HttpTransport
-	if err := db.Where("namespace = ? AND id = ?", in.Namespace, in.ID).Take(&row).Error; err != nil {
+	if err := db.Where("namespace = ? AND id = ?", namespace, in.ID).Take(&row).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return

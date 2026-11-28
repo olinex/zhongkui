@@ -23,15 +23,15 @@
 | name | string | - | - | - | - |
 | channelID | uint | - | - | - | - |
 | channelName | string | - | - | - | - |
-| channelType | string | - | - | - | - |
+| channelType | string | - | - | channelType：email、webhook | - |
 | channelEnabled | bool | - | - | - | - |
-| type | string | - | - | - | - |
-| enabled | bool | - | - | - | - |
+| type | string | - | - | channelType：email、webhook | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| enabled | bool | - | - | - | - |
 | config | serializer.Crypto | - | - | - | - |
-| language | base.Language | - | - | - | - |
+| language | base.Language | - | - | language：zh-Hans、en | - |
 | description | string | - | - | - | - |
 
 ## 响应示例
@@ -41,12 +41,12 @@
   "name": "string",
   "channelID": 0,
   "channelName": "string",
-  "channelType": "string",
+  "channelType": "email",
   "channelEnabled": false,
-  "type": "string",
+  "type": "email",
   "enabled": false,
   "config": {},
-  "language": {},
+  "language": "zh-Hans",
   "description": "string"
 }
 ```

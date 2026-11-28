@@ -22,14 +22,15 @@
 | updatedAt | time.Time | - | - | - | - |
 | deletedAt | time.Time | - | - | - | - |
 | unionID | serializer.HexUUID | - | - | - | - |
+| ownerNamespace | string | - | - | - | - |
 | nickleName | string | - | - | - | - |
 | username | string | - | - | - | - |
 | email | string | - | - | - | - |
 | active | bool | - | - | - | - |
-| frontendConfigSyncEnabled | bool | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| frontendConfigSyncEnabled | bool | - | - | - | - |
 | groups | []admin.UserRbacPolicyDetailOut | - | - | - | - |
 
 ### groups[]（[]admin.UserRbacPolicyDetailOut）

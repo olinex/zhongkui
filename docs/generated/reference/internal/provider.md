@@ -52,6 +52,7 @@
 - [func InjectPipelineServer\(ctx context.Context, i do.Injector\)](<#InjectPipelineServer>)
 - [func InjectRawDatabase\(i do.Injector\)](<#InjectRawDatabase>)
 - [func InjectRbac\(i do.Injector\)](<#InjectRbac>)
+- [func InjectRbacSync\(lifecycleCtx context.Context, i do.Injector\)](<#InjectRbacSync>)
 - [func InjectReporterGrpcClient\(i do.Injector\)](<#InjectReporterGrpcClient>)
 - [func InjectReporterGrpcServer\(i do.Injector\)](<#InjectReporterGrpcServer>)
 - [func InjectS3\(i do.Injector\)](<#InjectS3>)
@@ -91,7 +92,8 @@
 - [func InvokePipelineServer\(i do.Injector\) \(\*pipeline.Server, error\)](<#InvokePipelineServer>)
 - [func InvokePipelineTaskRegistry\(i do.Injector\) \(etl.HandlerFuncs, error\)](<#InvokePipelineTaskRegistry>)
 - [func InvokeRawDatabase\(i do.Injector\) \(\*database.DB, error\)](<#InvokeRawDatabase>)
-- [func InvokeRbac\(i do.Injector\) \(\*casbin.Enforcer, error\)](<#InvokeRbac>)
+- [func InvokeRbac\(i do.Injector\) \(\*casbin.SyncedEnforcer, error\)](<#InvokeRbac>)
+- [func InvokeRbacSync\(i do.Injector\) \(\*rbac.Sync, error\)](<#InvokeRbacSync>)
 - [func InvokeReporterGrpcClient\(i do.Injector\) \(\*grpc.Client, error\)](<#InvokeReporterGrpcClient>)
 - [func InvokeReporterGrpcServer\(i do.Injector\) \(\*grpc.Server, error\)](<#InvokeReporterGrpcServer>)
 - [func InvokeS3\(i do.Injector\) \(\*s3.S3Client, error\)](<#InvokeS3>)
@@ -130,7 +132,8 @@
 - [func MustInvokePipelineServer\(i do.Injector\) \*pipeline.Server](<#MustInvokePipelineServer>)
 - [func MustInvokePipelineTaskRegistry\(i do.Injector\) etl.HandlerFuncs](<#MustInvokePipelineTaskRegistry>)
 - [func MustInvokeRawDatabase\(i do.Injector\) \*database.DB](<#MustInvokeRawDatabase>)
-- [func MustInvokeRbac\(i do.Injector\) \*casbin.Enforcer](<#MustInvokeRbac>)
+- [func MustInvokeRbac\(i do.Injector\) \*casbin.SyncedEnforcer](<#MustInvokeRbac>)
+- [func MustInvokeRbacSync\(i do.Injector\) \*rbac.Sync](<#MustInvokeRbacSync>)
 - [func MustInvokeReporterGrpcClient\(i do.Injector\) \*grpc.Client](<#MustInvokeReporterGrpcClient>)
 - [func MustInvokeReporterGrpcServer\(i do.Injector\) \*grpc.Server](<#MustInvokeReporterGrpcServer>)
 - [func MustInvokeS3\(i do.Injector\) \*s3.S3Client](<#MustInvokeS3>)
@@ -162,7 +165,8 @@
 - [func NewPipelineServer\(ctx context.Context\) do.Provider\[\*pipeline.Server\]](<#NewPipelineServer>)
 - [func NewPipelineTaskRegistry\(\) do.Provider\[etl.HandlerFuncs\]](<#NewPipelineTaskRegistry>)
 - [func NewRawDatabase\(\) do.Provider\[\*database.DB\]](<#NewRawDatabase>)
-- [func NewRbac\(\) do.Provider\[\*casbin.Enforcer\]](<#NewRbac>)
+- [func NewRbac\(\) do.Provider\[\*casbin.SyncedEnforcer\]](<#NewRbac>)
+- [func NewRbacSync\(lifecycleCtx context.Context\) do.Provider\[\*rbac.Sync\]](<#NewRbacSync>)
 - [func NewReporterGrpcClient\(\) do.Provider\[\*grpc.Client\]](<#NewReporterGrpcClient>)
 - [func NewReporterGrpcServer\(\) do.Provider\[\*grpc.Server\]](<#NewReporterGrpcServer>)
 - [func NewS3\(\) do.Provider\[\*s3.S3Client\]](<#NewS3>)
@@ -259,7 +263,7 @@ func DescribeCryptoConfig() config.ConfigDescriptions
 DescribeCryptoConfig 返回加密密钥相关配置项描述。
 
 <a name="DescribeDatabaseConfig"></a>
-## func [DescribeDatabaseConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L185>)
+## func [DescribeDatabaseConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L188>)
 
 ```go
 func DescribeDatabaseConfig() config.ConfigDescriptions
@@ -430,7 +434,7 @@ func InjectCommand(i do.Injector, cmd *cobra.Command)
 InjectCommand 向依赖注入器注册给定的 cobra 命令。
 
 <a name="InjectCoreDatabase"></a>
-## func [InjectCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L131>)
+## func [InjectCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L134>)
 
 ```go
 func InjectCoreDatabase(i do.Injector)
@@ -646,7 +650,7 @@ func InjectPipelineServer(ctx context.Context, i do.Injector)
 InjectPipelineServer 向依赖注入器注册流水线服务端 provider。
 
 <a name="InjectRawDatabase"></a>
-## func [InjectRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L136>)
+## func [InjectRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L139>)
 
 ```go
 func InjectRawDatabase(i do.Injector)
@@ -655,13 +659,22 @@ func InjectRawDatabase(i do.Injector)
 InjectRawDatabase 向依赖注入器注册 raw 数据库 provider。
 
 <a name="InjectRbac"></a>
-## func [InjectRbac](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L42>)
+## func [InjectRbac](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L33>)
 
 ```go
 func InjectRbac(i do.Injector)
 ```
 
 InjectRbac 将 RBAC 执行器 provider 注册到依赖注入容器。
+
+<a name="InjectRbacSync"></a>
+## func [InjectRbacSync](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L77>)
+
+```go
+func InjectRbacSync(lifecycleCtx context.Context, i do.Injector)
+```
+
+InjectRbacSync 将 RBAC 策略同步器 provider 注册到依赖注入容器。
 
 <a name="InjectReporterGrpcClient"></a>
 ## func [InjectReporterGrpcClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L78>)
@@ -790,7 +803,7 @@ func InvokeCommand(i do.Injector) (*cobra.Command, error)
 InvokeCommand 从依赖注入器解析 cobra 命令。
 
 <a name="InvokeCoreDatabase"></a>
-## func [InvokeCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L141>)
+## func [InvokeCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L144>)
 
 ```go
 func InvokeCoreDatabase(i do.Injector) (*database.DB, error)
@@ -799,7 +812,7 @@ func InvokeCoreDatabase(i do.Injector) (*database.DB, error)
 InvokeCoreDatabase 从依赖注入器解析 core 数据库，错误交由调用方处理。
 
 <a name="InvokeDatabase"></a>
-## func [InvokeDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L161>)
+## func [InvokeDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L164>)
 
 ```go
 func InvokeDatabase(i do.Injector, dbName string) (*database.DB, error)
@@ -1006,7 +1019,7 @@ func InvokePipelineTaskRegistry(i do.Injector) (etl.HandlerFuncs, error)
 InvokePipelineTaskRegistry 从依赖注入器解析流水线任务注册表，错误交由调用方处理。
 
 <a name="InvokeRawDatabase"></a>
-## func [InvokeRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L151>)
+## func [InvokeRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L154>)
 
 ```go
 func InvokeRawDatabase(i do.Injector) (*database.DB, error)
@@ -1015,13 +1028,22 @@ func InvokeRawDatabase(i do.Injector) (*database.DB, error)
 InvokeRawDatabase 从依赖注入器解析 raw 数据库，错误交由调用方处理。
 
 <a name="InvokeRbac"></a>
-## func [InvokeRbac](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L47>)
+## func [InvokeRbac](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L38>)
 
 ```go
-func InvokeRbac(i do.Injector) (*casbin.Enforcer, error)
+func InvokeRbac(i do.Injector) (*casbin.SyncedEnforcer, error)
 ```
 
 InvokeRbac 从依赖注入容器获取 RBAC 执行器实例。
+
+<a name="InvokeRbacSync"></a>
+## func [InvokeRbacSync](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L82>)
+
+```go
+func InvokeRbacSync(i do.Injector) (*rbac.Sync, error)
+```
+
+InvokeRbacSync 从依赖注入容器获取 RBAC 策略同步器实例。
 
 <a name="InvokeReporterGrpcClient"></a>
 ## func [InvokeReporterGrpcClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L90>)
@@ -1087,7 +1109,7 @@ func InvokeViper(i do.Injector) (*viper.Viper, error)
 InvokeViper 从依赖注入器解析 Viper 配置实例，错误由调用方处理。
 
 <a name="Models"></a>
-## func [Models](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L119>)
+## func [Models](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L122>)
 
 ```go
 func Models(dbName string) []any
@@ -1150,7 +1172,7 @@ func MustInvokeCaptureLogger(i do.Injector) *logging.Logger
 MustInvokeCaptureLogger 从依赖注入器解析抓包日志器，失败时 panic。
 
 <a name="MustInvokeCoreDatabase"></a>
-## func [MustInvokeCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L146>)
+## func [MustInvokeCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L149>)
 
 ```go
 func MustInvokeCoreDatabase(i do.Injector) *database.DB
@@ -1159,7 +1181,7 @@ func MustInvokeCoreDatabase(i do.Injector) *database.DB
 MustInvokeCoreDatabase 从依赖注入器解析 core 数据库，失败时 panic。
 
 <a name="MustInvokeDatabase"></a>
-## func [MustInvokeDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L173>)
+## func [MustInvokeDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L176>)
 
 ```go
 func MustInvokeDatabase(i do.Injector, dbName string) *database.DB
@@ -1357,7 +1379,7 @@ func MustInvokePipelineTaskRegistry(i do.Injector) etl.HandlerFuncs
 MustInvokePipelineTaskRegistry 从依赖注入器解析流水线任务注册表，失败时 panic。
 
 <a name="MustInvokeRawDatabase"></a>
-## func [MustInvokeRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L156>)
+## func [MustInvokeRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L159>)
 
 ```go
 func MustInvokeRawDatabase(i do.Injector) *database.DB
@@ -1366,13 +1388,22 @@ func MustInvokeRawDatabase(i do.Injector) *database.DB
 MustInvokeRawDatabase 从依赖注入器解析 raw 数据库，失败时 panic。
 
 <a name="MustInvokeRbac"></a>
-## func [MustInvokeRbac](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L52>)
+## func [MustInvokeRbac](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L43>)
 
 ```go
-func MustInvokeRbac(i do.Injector) *casbin.Enforcer
+func MustInvokeRbac(i do.Injector) *casbin.SyncedEnforcer
 ```
 
 MustInvokeRbac 从依赖注入容器获取 RBAC 执行器实例，失败时 panic。
+
+<a name="MustInvokeRbacSync"></a>
+## func [MustInvokeRbacSync](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L87>)
+
+```go
+func MustInvokeRbacSync(i do.Injector) *rbac.Sync
+```
+
+MustInvokeRbacSync 从依赖注入容器获取 RBAC 策略同步器实例，失败时 panic。
 
 <a name="MustInvokeReporterGrpcClient"></a>
 ## func [MustInvokeReporterGrpcClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L100>)
@@ -1474,7 +1505,7 @@ func NewCaptureLogger() do.Provider[*logging.Logger]
 NewCaptureLogger 返回构建抓包日志器的 provider 工厂。
 
 <a name="NewCoreDatabase"></a>
-## func [NewCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L109>)
+## func [NewCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L112>)
 
 ```go
 func NewCoreDatabase() do.Provider[*database.DB]
@@ -1501,7 +1532,7 @@ func NewDefaultLogger() do.Provider[*logging.Logger]
 NewDefaultLogger 返回构建默认日志器的 provider 工厂。
 
 <a name="NewDependencyRegistry"></a>
-## func [NewDependencyRegistry](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/status.go#L60>)
+## func [NewDependencyRegistry](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/status.go#L50>)
 
 ```go
 func NewDependencyRegistry(ctx context.Context, i do.Injector) (*status.Registry, error)
@@ -1659,7 +1690,7 @@ func NewPipelineTaskRegistry() do.Provider[etl.HandlerFuncs]
 NewPipelineTaskRegistry 返回构建流水线任务注册表的 provider 工厂。
 
 <a name="NewRawDatabase"></a>
-## func [NewRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L114>)
+## func [NewRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L117>)
 
 ```go
 func NewRawDatabase() do.Provider[*database.DB]
@@ -1668,13 +1699,22 @@ func NewRawDatabase() do.Provider[*database.DB]
 NewRawDatabase 返回构建 raw 数据库的 provider 工厂。
 
 <a name="NewRbac"></a>
-## func [NewRbac](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L37>)
+## func [NewRbac](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L28>)
 
 ```go
-func NewRbac() do.Provider[*casbin.Enforcer]
+func NewRbac() do.Provider[*casbin.SyncedEnforcer]
 ```
 
 NewRbac 返回基于 casbin 的 RBAC 执行器的依赖注入 provider。
+
+<a name="NewRbacSync"></a>
+## func [NewRbacSync](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L72>)
+
+```go
+func NewRbacSync(lifecycleCtx context.Context) do.Provider[*rbac.Sync]
+```
+
+NewRbacSync 返回 RBAC 策略同步器的依赖注入 provider 工厂。 lifecycleCtx 为进程生命周期上下文，同步器后台协程随其取消而退出。
 
 <a name="NewReporterGrpcClient"></a>
 ## func [NewReporterGrpcClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L68>)
@@ -1704,7 +1744,7 @@ func NewS3() do.Provider[*s3.S3Client]
 NewS3 返回 S3 客户端的依赖注入 provider 工厂。
 
 <a name="RawModels"></a>
-## func [RawModels](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L77>)
+## func [RawModels](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L80>)
 
 ```go
 func RawModels() []any

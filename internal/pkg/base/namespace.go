@@ -7,8 +7,8 @@ package base
 // 为系统命名空间时不重复。结果按「调用方命名空间在前、系统命名空间在后」排列，可直接用于
 // SQL 的 `IN` 条件（如 `namespace_name IN ?`）。
 //
-// 注意与视图层「可见命名空间」的区别：后者（user.go 的 visibleNamespaces）是从展示列表中
-// 剔除系统命名空间，与本函数方向相反。
+// 注意与视图层「用户可访问命名空间」的区别：后者（user.go 的 UserSelfAuthorizationInfoGet）
+// 按用户 g 行推导，仅持有 "*" 关系时才返回全部命名空间（含 system），与本函数方向不同。
 func NamespaceScope(namespaceName string) []string {
 	names := []string{namespaceName}
 	if namespaceName != "" && namespaceName != SystemNamespace {

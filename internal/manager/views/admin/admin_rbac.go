@@ -7,17 +7,9 @@ import (
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/models/core"
+	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/utils"
 )
-
-// GroupRbacPolicyDetailOut 表示组RBAC策略详情输出结构
-// 用于返回组策略的详细信息，继承BaseItemOut基础字段
-type GroupRbacPolicyDetailOut struct {
-	utils.BaseItemOut
-	V1 string `json:"target"` // 目标对象名，表示被访问的资源
-	V2 string `json:"action"` // 操作名，表示对资源的操作类型
-	V3 string `json:"effect"` // 效果，只能是'allow'(允许)或'deny'(拒绝)
-}
 
 // UserRbacPolicyDetailOut 表示用户RBAC策略详情输出结构
 // 用于返回用户策略的详细信息，继承BaseItemOut基础字段
@@ -33,6 +25,7 @@ type RbacPolicyTemplateDetailOut struct {
 	utils.BaseItemOut
 	Target string `json:"target"` // 目标对象名，表示被访问的资源
 	Action string `json:"action"` // 操作名，表示对资源的操作类型
+	Scope  string `json:"scope"`  // 适用范围：system（平台接口权限点）或 namespace（租户 / 业务接口权限点）
 }
 
 // RbacPolicyTemplateListOut 表示RBAC策略模板列表输出结构
@@ -68,8 +61,10 @@ func RbacPolicyTemplateListGet(c *gin.Context) {
 		return
 	}
 	var items []*RbacPolicyTemplateListOut
-	// 获取数据库实例并指定模型
-	db := middlewares.GetCoreDatabase(c).Model(&core.RbacPolicyTemplate{})
+	// 获取数据库实例并指定模型；模板列表只暴露租户 / 业务接口权限点，
+	// 平台接口权限点（scope=system）与通配模板不进入角色可组合范围。
+	db := middlewares.GetCoreDatabase(c).Model(&core.RbacPolicyTemplate{}).
+		Where("scope = ?", base.ScopeNamespace)
 	// 构建搜索查询
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)

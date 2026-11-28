@@ -207,11 +207,22 @@ export const navigationGroups: NavGroup[] = [
         title: "navbar.admin.user",
         icon: "mdi-account",
         routeName: "Admin User List",
+        // 用户按 owner_namespace 归属、并按当前命名空间的成员关系可见（租户自治后随命名空间变化）
+        namespaceScoped: true,
+      },
+      {
+        title: "navbar.admin.role",
+        icon: "mdi-shield-account",
+        routeName: "Admin Role List",
+        // 角色按 owner_namespace 归属裁剪：当前命名空间角色 + 共享内置角色
+        namespaceScoped: true,
       },
       {
         title: "navbar.admin.group",
         icon: "mdi-account-group",
         routeName: "Admin Group List",
+        // 用户组按 owner_namespace 归属裁剪：当前命名空间用户组 + 共享内置用户组
+        namespaceScoped: true,
       },
       {
         title: "navbar.admin.namespace",
@@ -222,6 +233,8 @@ export const navigationGroups: NavGroup[] = [
         title: "navbar.admin.capturer",
         icon: "mdi-lan",
         routeName: "Admin Capturer List",
+        // 采集器列表固定按 X-Namespace 裁剪，属命名空间隔离资源
+        namespaceScoped: true,
       },
       {
         title: "navbar.admin.llmConfig",

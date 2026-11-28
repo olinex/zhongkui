@@ -20,7 +20,7 @@
 | id | uint | - | - | - | - |
 | chunkCount | int | - | - | - | - |
 | hash | string | - | - | - | - |
-| status | string | - | - | - | - |
+| status | string | - | - | knowledgeDocStatus：pending、parsing、ready、failed | - |
 
 ## 响应示例
 
@@ -29,6 +29,6 @@
   "id": 0,
   "chunkCount": 0,
   "hash": "string",
-  "status": "string"
+  "status": "pending"
 }
 ```

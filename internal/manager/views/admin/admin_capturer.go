@@ -75,11 +75,9 @@ func (cc *CapturerConfigIn) ToGRPC() *reporter_v1.Config {
 }
 
 // CapturerCreateIn 定义创建抓包器的请求输入结构。
-// 包含抓包器的标识信息（命名空间、名称、版本）和配置参数。
-// 三个标识字段联合组成唯一索引，确保同一命名空间下不存在重复的抓包器。
+// 包含抓包器的标识信息（名称、版本）和配置参数；所属命名空间由 X-Namespace 中间件注入，
+// 不再由请求体指定。名称与版本联合命名空间组成唯一索引，确保同一命名空间下不存在重复的抓包器。
 type CapturerCreateIn struct {
-	// Namespace 所属命名空间名称，长度限制 3~32 字符。
-	Namespace string `json:"namespace" viper:"namespace" prompt:"请输入命名空间" binding:"required,min=3,max=32"`
 	// Name 抓包器名称，长度限制 3~32 字符。
 	Name string `json:"name" viper:"name" prompt:"请输入抓包器名称" binding:"required,min=3,max=32"`
 	// Version 抓包器版本号，长度限制 3~32 字符。
@@ -149,8 +147,13 @@ func CapturerListGet(c *gin.Context) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
+	// 命名空间是唯一数据隔离依据：只取自 X-Namespace 中间件，列表固定按该命名空间裁剪
+	namespace, ok := middlewares.RequireNamespace(c)
+	if !ok {
+		return
+	}
 	var items []*CapturerListOut
-	db := middlewares.GetCoreDatabase(c).Model(&core.Capturer{})
+	db := middlewares.GetCoreDatabase(c).Model(&core.Capturer{}).Where("namespace_name = ?", namespace)
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -226,11 +229,11 @@ func CapturerDetailGet(c *gin.Context) {
 // CapturerCreate 处理创建抓包器的请求。
 //
 // 请求方式：POST
-// 请求体：CapturerCreateIn（命名空间、名称、版本和配置参数）
+// 请求体：CapturerCreateIn（名称、版本和配置参数；命名空间取自 X-Namespace 中间件）
 //
 // 处理流程：
 //  1. 设置默认值并绑定/验证 JSON 请求体
-//  2. 构造 core.Capturer 实例（含命名空间、名称、版本）
+//  2. 构造 core.Capturer 实例（命名空间取自中间件，含名称、版本）
 //  3. 调用 CreateWithConfig 在数据库事务中同时创建数据库记录和 etcd 配置
 //  4. 成功后返回 200 OK
 //
@@ -252,10 +255,14 @@ func CapturerCreate(c *gin.Context) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
+	namespace, ok := middlewares.RequireNamespace(c)
+	if !ok {
+		return
+	}
 	db := middlewares.GetCoreDatabase(c)
 	client := middlewares.GetEtcdClient(c)
 	instance := core.Capturer{
-		NamespaceName: in.Namespace,
+		NamespaceName: namespace,
 		Name:          in.Name,
 		Version:       in.Version,
 	}

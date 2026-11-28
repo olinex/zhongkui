@@ -2,7 +2,8 @@ navbar:
   admin:
     self: System Admin
     user: User
-    group: Group
+    role: Role
+    group: User Group
     namespace: Namespace
     capturer: Capturer
     systemStatus: System Status
@@ -245,6 +246,25 @@ model:
       specifyPassword: Specify Password
       passwordResetNotice: Please securely inform the target user of the new password
       frontendConfigSyncEnabled: Enable Frontend Config Sync
+      ownerNamespace: Owner Namespace
+  role:
+    name: Role
+    field:
+      id: ID
+      createdAt: Created At
+      createdAtTime: Created At Time
+      createdAtDate: Created At Date
+      updatedAt: Updated At
+      updatedAtTime: Updated At Time
+      updatedAtDate: Updated At Date
+      ownerNamespace: Owner Namespace
+      name: Name
+      description: Description
+      builtin: Builtin Role
+      permissions: Permission Templates
+      target: Target
+      action: Action
+      scope: Scope
   policy:
     name: Policy
     field:
@@ -260,7 +280,7 @@ model:
       updatedAtTime: Updated At Time
       updatedAtDate: Updated Date
   group:
-    name: Group
+    name: User Group
     field:
       id: ID
       createdAt: Created At
@@ -269,8 +289,11 @@ model:
       updatedAt: Updated At
       updatedAtTime: Updated At Time
       updatedAtDate: Updated At Date
+      ownerNamespace: Owner Namespace
       name: Name
       description: Description
+      builtin: Builtin Group
+      roles: Linked Roles
   namespace:
     name: Namespace
     field:
@@ -1565,7 +1588,8 @@ title:
   aiDocumentDetail: Knowledge Document Detail
   passwordReset: Password Reset
   userAdmin: Admin - User
-  groupAdmin: Admin - Group
+  roleAdmin: Admin - Role
+  groupAdmin: Admin - User Group
   namespaceAdmin: Admin - Namespace
   capturerAdmin: Admin - Capturer
   systemStatus: Admin - System Status

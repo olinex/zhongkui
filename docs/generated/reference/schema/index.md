@@ -34,6 +34,7 @@
 - [`access_keys`](./core/access_keys.md) — AccessKey 表示一个访问键实体，用于 API 认证和授权 每个访问键属于一个用户，包含访问 ID 和密钥对
 - [`capturers`](./core/capturers.md) — Capturer 表示一个数据采集器实体 该结构体映射数据库中的 capturer 表，用于存储采集器的元数据信息 采集器通过命名空间、名称和版本唯一标识
 - [`datasources`](./core/datasources.md) — Datasource 表示一个命名空间级的第三方数据源配置，每行对应一张 sqlite vtable。
+- [`group_roles`](./core/group_roles.md) — GroupRole 表示用户组与角色的关联关系。
 - [`groups`](./core/groups.md) — Group 表示系统中的用户组实体。
 - [`namespaces`](./core/namespaces.md) — Namespace 表示命名空间模型，命名空间的名称不可修改
 - [`notification_channels`](./core/notification_channels.md) — NotificationChannel 表示一个告警通知渠道，如邮件（email）、Webhook 等。
@@ -42,8 +43,10 @@
 - [`notification_records`](./core/notification_records.md) — NotificationRecord 表示一条通知发送记录，记录某事件（EventID）对某目标（TargetID） 的发送尝试与结果，包括所属通知组（GroupID）、发送渠道（ChannelID）与渠道类型快照 （ChannelType）、发送状态（Status）、渠道返回的消息 ID（MessageID）、 通知负载快照（Payload）与实际发送成功时间（NotifiedAt）。
 - [`notification_targets`](./core/notification_targets.md) — NotificationTarget 表示一个通知目标，是通知的实际接收者（如某个邮箱地址、 Webhook URL、企业微信群机器人等），归属于某个通知渠道（ChannelID）。
 - [`notification_templates`](./core/notification_templates.md) — NotificationTemplate 表示一条命名空间级的通知消息模板，描述某事件（Event）对某 渠道类型（ChannelType）在某种语言（Language）下的标题（Title）与正文（Content）； Title 与 Content 为 Go text/template 模板，按事件负载渲染。
-- [`rbac_policies`](./core/rbac_policies.md) — RbacPolicy 表示基于角色的访问控制策略 该结构体遵循Casbin RBAC模型，支持策略(policy)和组(group)两种类型 数据库表名默认为"rbac_policies"，通过uniqueIndex:uq_rbac_policies_ptype_v0_v1_v2确保唯一性
+- [`rbac_policies`](./core/rbac_policies.md) — RbacPolicy 表示基于角色的访问控制策略 该结构体遵循 Casbin RBAC 模型，支持策略(policy)和组(group)两种类型； 鉴权链固定为「用户 → 用户组 → p 行」，角色不参与鉴权，绝不写入本表。
 - [`rbac_policy_templates`](./core/rbac_policy_templates.md) — RbacPolicyTemplate 表示RBAC策略模板 用于预定义可用的目标对象和操作组合，确保策略的一致性 数据库表名默认为"rbac_policy_templates"，通过uniqueIndex:uq_rbac_policy_templates_target_action确保唯一性
+- [`role_permissions`](./core/role_permissions.md) — RolePermission 表示角色与权限模板的关联关系。
+- [`roles`](./core/roles.md) — Role 表示角色实体。
 - [`user_password_resets`](./core/user_password_resets.md) — UserPasswordReset 表示用户强制重置密码的记录实体 该结构体映射到数据库中的 user_password_resets 表， 存储用户"忘记密码"申请的令牌摘要、过期时间与使用状态。
 - [`users`](./core/users.md) — User 表示系统用户实体 该结构体映射到数据库中的用户表，包含用户的基本信息和认证凭据
 ### network

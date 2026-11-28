@@ -4,6 +4,7 @@
 
 ## Index
 
+- [Constants](<#constants>)
 - [type Probe](<#Probe>)
 - [type Registry](<#Registry>)
   - [func New\(\) \*Registry](<#New>)
@@ -16,8 +17,29 @@
   - [func \(s Status\) State\(\) string](<#Status.State>)
 
 
+## Constants
+
+<a name="CategoryDatabase"></a>依赖类别与稳定状态取值：作为 dependencyCategory / dependencyStatus 枚举类的唯一取值来源。
+
+```go
+const (
+    // CategoryDatabase 数据库依赖。
+    CategoryDatabase = "database"
+    // CategoryRedis Redis 缓存依赖。
+    CategoryRedis = "redis"
+    // CategoryEtcd etcd 依赖。
+    CategoryEtcd = "etcd"
+    // CategoryS3 对象存储依赖。
+    CategoryS3 = "s3"
+    // CategoryMail 邮件服务依赖。
+    CategoryMail = "mail"
+    // CategoryLLM 大模型服务依赖。
+    CategoryLLM = "llm"
+)
+```
+
 <a name="Probe"></a>
-## type [Probe](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/status/status.go#L45>)
+## type [Probe](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/status/status.go#L61>)
 
 Probe 一次依赖连通性探测。 实现必须自行 recover 内部 panic 并返回 Status（绝不抛出）。
 
@@ -98,7 +120,7 @@ func (r *Registry) SetPerProbeTimeout(d time.Duration)
 SetPerProbeTimeout 设置每个探测项的独立超时。 默认值为 perProbeTimeout 的 default tag 设定（3s）。
 
 <a name="Spec"></a>
-## type [Spec](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/status/status.go#L48-L52>)
+## type [Spec](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/status/status.go#L64-L68>)
 
 Spec 一个待注册的依赖探测项。
 
@@ -111,7 +133,7 @@ type Spec struct {
 ```
 
 <a name="Status"></a>
-## type [Status](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/status/status.go#L21-L28>)
+## type [Status](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/status/status.go#L37-L44>)
 
 Status 单个外部依赖的健康状态。 字段名/类型固定；Err 与 Latency 带 omitempty。
 
@@ -127,7 +149,7 @@ type Status struct {
 ```
 
 <a name="Status.State"></a>
-### func \(Status\) [State](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/status/status.go#L32>)
+### func \(Status\) [State](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/status/status.go#L48>)
 
 ```go
 func (s Status) State() string

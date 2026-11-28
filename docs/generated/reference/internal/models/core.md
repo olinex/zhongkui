@@ -6,6 +6,7 @@
 
 - [Constants](<#constants>)
 - [Variables](<#variables>)
+- [func GroupKey\(owner, name string\) string](<#GroupKey>)
 - [func NamespaceExist\(namespace string\) bool](<#NamespaceExist>)
 - [func ReporterConfigKey\(r \*reporter\_v1.Resource\) string](<#ReporterConfigKey>)
 - [func ReporterConfigMarshalAsBytes\(config \*reporter\_v1.Config\) \(\[\]byte, error\)](<#ReporterConfigMarshalAsBytes>)
@@ -39,6 +40,8 @@
   - [func \(m \*Datasource\) TableName\(\) string](<#Datasource.TableName>)
 - [type Group](<#Group>)
   - [func \(m \*Group\) TableName\(\) string](<#Group.TableName>)
+- [type GroupRole](<#GroupRole>)
+  - [func \(m \*GroupRole\) TableName\(\) string](<#GroupRole.TableName>)
 - [type Namespace](<#Namespace>)
   - [func \(n \*Namespace\) AfterCreate\(\_ \*database.DB\) error](<#Namespace.AfterCreate>)
   - [func \(n \*Namespace\) AfterDelete\(\_ \*database.DB\) error](<#Namespace.AfterDelete>)
@@ -67,14 +70,18 @@
 - [type NotificationTemplate](<#NotificationTemplate>)
   - [func \(m \*NotificationTemplate\) TableName\(\) string](<#NotificationTemplate.TableName>)
 - [type RbacPolicy](<#RbacPolicy>)
-  - [func NewGroupPolicy\(group, target, action, effect string\) \*RbacPolicy](<#NewGroupPolicy>)
-  - [func NewUserPolicy\(unionID serializer.HexUUID, group, namespace string\) \*RbacPolicy](<#NewUserPolicy>)
+  - [func NewGroupPolicy\(groupKey, target, action, nsp, effect string\) \*RbacPolicy](<#NewGroupPolicy>)
+  - [func NewUserPolicy\(unionID serializer.HexUUID, groupKey, nsp string\) \*RbacPolicy](<#NewUserPolicy>)
   - [func \(m \*RbacPolicy\) TableName\(\) string](<#RbacPolicy.TableName>)
 - [type RbacPolicyTemplate](<#RbacPolicyTemplate>)
-  - [func NewRbacPolicyTemplate\(target, action string\) \*RbacPolicyTemplate](<#NewRbacPolicyTemplate>)
+  - [func NewRbacPolicyTemplate\(target, action, scope string\) \*RbacPolicyTemplate](<#NewRbacPolicyTemplate>)
   - [func \(m \*RbacPolicyTemplate\) TableName\(\) string](<#RbacPolicyTemplate.TableName>)
+- [type Role](<#Role>)
+  - [func \(m \*Role\) TableName\(\) string](<#Role.TableName>)
+- [type RolePermission](<#RolePermission>)
+  - [func \(m \*RolePermission\) TableName\(\) string](<#RolePermission.TableName>)
 - [type User](<#User>)
-  - [func \(u \*User\) Create\(db \*database.DB, superuser bool\) error](<#User.Create>)
+  - [func \(u \*User\) Create\(db \*database.DB\) error](<#User.Create>)
   - [func \(u \*User\) ResetPassword\(db \*database.DB, password string\) error](<#User.ResetPassword>)
   - [func \(m \*User\) TableName\(\) string](<#User.TableName>)
 - [type UserPasswordReset](<#UserPasswordReset>)
@@ -140,6 +147,20 @@ var (
     ReporterEtcdPrefix = etcd.WithPrefix("reporter/")
 )
 ```
+
+<a name="GroupKey"></a>
+## func [GroupKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L14>)
+
+```go
+func GroupKey(owner, name string) string
+```
+
+GroupKey 返回用户组节点键，格式为 group:\<owner\_namespace\>/\<name\>。
+
+参数:
+
+- owner: 用户组归属命名空间（system 表示平台系统用户组，\* 表示共享内置用户组）
+- name: 用户组名称
 
 <a name="NamespaceExist"></a>
 ## func [NamespaceExist](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/namespace.go#L199>)
@@ -647,17 +668,22 @@ func (m *Datasource) TableName() string
 TableName 返回 Datasource 对应的数据库表名。
 
 <a name="Group"></a>
-## type [Group](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/group.go#L10-L16>)
+## type [Group](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/group.go#L10-L21>)
 
-Group 表示系统中的用户组实体。 组用于对用户进行逻辑分组，便于权限管理和资源分配。 每个组具有唯一的名称和可选的描述信息。
+Group 表示系统中的用户组实体。 组用于对用户进行逻辑分组，便于权限管理和资源分配； 用户组是 Casbin 的权限主体，其 p 行由关联角色的权限模板物化生成。
 
 ```go
 type Group struct {
     database.BaseModel
-    // Name 是组的唯一名称，最大长度为32个字符，不能为空。
-    Name string `gorm:"type:VARCHAR(32);uniqueIndex"`
-    // Description 是组的可选描述信息，最大长度为256个字符。
+    // OwnerNamespace 是用户组归属命名空间
+    // system 表示平台系统用户组，* 表示共享内置用户组，其余为租户命名空间
+    OwnerNamespace string `gorm:"column:owner_namespace;type:VARCHAR(64);uniqueIndex:uq_groups_owner_namespace_name;index:idx_groups_owner_namespace"`
+    // Name 是组名称，在归属命名空间内唯一，最大长度为32个字符，不能为空
+    Name string `gorm:"type:VARCHAR(32);uniqueIndex:uq_groups_owner_namespace_name"`
+    // Description 是组的可选描述信息，最大长度为256个字符
     Description string `gorm:"type:VARCHAR(256)"`
+    // Builtin 表示是否为内置用户组，内置组不可删除、改名或修改角色关联
+    Builtin bool `gorm:"type:BOOLEAN"`
 }
 ```
 
@@ -669,6 +695,30 @@ func (m *Group) TableName() string
 ```
 
 TableName 返回 Group 对应的数据库表名。
+
+<a name="GroupRole"></a>
+## type [GroupRole](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/group.go#L25-L31>)
+
+GroupRole 表示用户组与角色的关联关系。 角色是一组权限模板的集合，关联后由物化服务生成用户组的 p 行。
+
+```go
+type GroupRole struct {
+    database.BaseModel
+    // GroupID 用户组 ID
+    GroupID uint `gorm:"column:group_id;type:INT;uniqueIndex:uq_group_roles_group_id_role_id"`
+    // RoleID 角色 ID，与 GroupID 组合唯一
+    RoleID uint `gorm:"column:role_id;type:INT;uniqueIndex:uq_group_roles_group_id_role_id"`
+}
+```
+
+<a name="GroupRole.TableName"></a>
+### func \(\*GroupRole\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L26>)
+
+```go
+func (m *GroupRole) TableName() string
+```
+
+TableName 返回 GroupRole 对应的数据库表名。
 
 <a name="Namespace"></a>
 ## type [Namespace](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/namespace.go#L147-L151>)
@@ -729,7 +779,7 @@ AfterUpdate 在更新命名空间后触发的钩子函数，检查命名空间�
 - error: 如果名称被修改则返回错误，否则返回nil
 
 <a name="Namespace.TableName"></a>
-### func \(\*Namespace\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L26>)
+### func \(\*Namespace\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L31>)
 
 ```go
 func (m *Namespace) TableName() string
@@ -875,7 +925,7 @@ func (c *NotificationChannel) ConfigData() []byte
 ConfigData 返回渠道配置的明文字节，nil 安全（Config 为空或 nil 时返回 nil）。
 
 <a name="NotificationChannel.TableName"></a>
-### func \(\*NotificationChannel\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L31>)
+### func \(\*NotificationChannel\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L36>)
 
 ```go
 func (m *NotificationChannel) TableName() string
@@ -906,7 +956,7 @@ type NotificationGroup struct {
 ```
 
 <a name="NotificationGroup.TableName"></a>
-### func \(\*NotificationGroup\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L36>)
+### func \(\*NotificationGroup\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L41>)
 
 ```go
 func (m *NotificationGroup) TableName() string
@@ -931,7 +981,7 @@ type NotificationGroupTarget struct {
 ```
 
 <a name="NotificationGroupTarget.TableName"></a>
-### func \(\*NotificationGroupTarget\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L41>)
+### func \(\*NotificationGroupTarget\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L46>)
 
 ```go
 func (m *NotificationGroupTarget) TableName() string
@@ -979,7 +1029,7 @@ type NotificationRecord struct {
 ```
 
 <a name="NotificationRecord.TableName"></a>
-### func \(\*NotificationRecord\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L46>)
+### func \(\*NotificationRecord\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L51>)
 
 ```go
 func (m *NotificationRecord) TableName() string
@@ -1031,7 +1081,7 @@ func (t *NotificationTarget) ConfigData() []byte
 ConfigData 返回目标配置的明文字节，nil 安全（Config 为空或 nil 时返回 nil）。
 
 <a name="NotificationTarget.TableName"></a>
-### func \(\*NotificationTarget\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L51>)
+### func \(\*NotificationTarget\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L56>)
 
 ```go
 func (m *NotificationTarget) TableName() string
@@ -1070,7 +1120,7 @@ type NotificationTemplate struct {
 ```
 
 <a name="NotificationTemplate.TableName"></a>
-### func \(\*NotificationTemplate\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L56>)
+### func \(\*NotificationTemplate\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L61>)
 
 ```go
 func (m *NotificationTemplate) TableName() string
@@ -1079,41 +1129,42 @@ func (m *NotificationTemplate) TableName() string
 TableName 返回 NotificationTemplate 对应的数据库表名。
 
 <a name="RbacPolicy"></a>
-## type [RbacPolicy](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L12-L46>)
+## type [RbacPolicy](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L22-L57>)
 
-RbacPolicy 表示基于角色的访问控制策略 该结构体遵循Casbin RBAC模型，支持策略\(policy\)和组\(group\)两种类型 数据库表名默认为"rbac\_policies"，通过uniqueIndex:uq\_rbac\_policies\_ptype\_v0\_v1\_v2确保唯一性
+RbacPolicy 表示基于角色的访问控制策略 该结构体遵循 Casbin RBAC 模型，支持策略\(policy\)和组\(group\)两种类型； 鉴权链固定为「用户 → 用户组 → p 行」，角色不参与鉴权，绝不写入本表。 数据库表名默认为"rbac\_policies"，唯一索引为 uq\_rbac\_policies\_ptype\_v0\_v1\_v2\_v3
 
 ```go
 type RbacPolicy struct {
     database.BaseModel
 
     // Ptype 策略类型，只能是'p'(policy)或'g'(group)
-    // 'p'表示权限策略，'g'表示用户组关系
+    // 'p'表示权限策略，'g'表示用户与用户组的成员关系
     Ptype string `gorm:"type:CHAR(1)"`
 
     // V0 策略的第一个参数
-    // 当Ptype='p'时：表示组名(group name)
+    // 当Ptype='p'时：表示用户组节点（group:<owner_namespace>/<name>）
     // 当Ptype='g'时：表示用户联合ID(user union id)
-    V0  string `gorm:"type:VARCHAR(36)"`
+    V0  string `gorm:"type:VARCHAR(128)"`
 
     // V1 策略的第二个参数
     // 当Ptype='p'时：表示目标对象名(target object name)
-    // 当Ptype='g'时：表示组名(group name)
+    // 当Ptype='g'时：表示用户组节点（group:<owner_namespace>/<name>）
     V1  string `gorm:"type:VARCHAR(512)"`
 
     // V2 策略的第三个参数
     // 当Ptype='p'时：表示操作名(action name)
     // 当Ptype='g'时：表示命名空间(namespace)
-    V2  string `gorm:"type:VARCHAR(32)"`
+    V2  string `gorm:"type:VARCHAR(64)"`
 
     // V3 策略的第四个参数
-    // 当Ptype='p'时：表示效果(effect)，只能是'allow'或'deny'
+    // 当Ptype='p'时：表示命名空间(namespace)
     // 当Ptype='g'时：留空
     V3  string `gorm:"type:VARCHAR(64)"`
 
     // V4 策略的第五个参数
-    // 为 gorm-adapter 的 CasbinRule 结构预留（INSERT 会携带 v4 列），当前模型不使用，留空
-    V4  string `gorm:"type:VARCHAR(64)"`
+    // 当Ptype='p'时：表示效果(effect)，只能是'allow'或'deny'
+    // 当Ptype='g'时：留空
+    V4  string `gorm:"type:VARCHAR(16)"`
 
     // V5 策略的第六个参数
     // 为 gorm-adapter 的 CasbinRule 结构预留（INSERT 会携带 v5 列），当前模型不使用，留空
@@ -1122,46 +1173,47 @@ type RbacPolicy struct {
 ```
 
 <a name="NewGroupPolicy"></a>
-### func [NewGroupPolicy](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L59>)
+### func [NewGroupPolicy](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L71>)
 
 ```go
-func NewGroupPolicy(group, target, action, effect string) *RbacPolicy
+func NewGroupPolicy(groupKey, target, action, nsp, effect string) *RbacPolicy
 ```
 
-NewGroupPolicy 创建新的组策略实例 组策略定义了一个组对特定目标对象的操作权限
+NewGroupPolicy 创建新的权限策略实例 策略定义了一个用户组对特定目标对象在指定命名空间下的操作权限
 
 参数:
 
-- group: 组名，表示拥有权限的组
+- groupKey: 用户组节点（group:\<owner\_namespace\>/\<name\>），表示拥有权限的用户组
 - target: 目标对象名，表示被访问的资源
 - action: 操作名，表示对资源的操作类型
+- nsp: 命名空间，"\*" 表示在任意命名空间生效
 - effect: 效果，只能是'allow'\(允许\)或'deny'\(拒绝\)
 
 返回:
 
-- \*RbacPolicy: 新创建的组策略实例
+- \*RbacPolicy: 新创建的权限策略实例
 
 <a name="NewUserPolicy"></a>
-### func [NewUserPolicy](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L79>)
+### func [NewUserPolicy](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L92>)
 
 ```go
-func NewUserPolicy(unionID serializer.HexUUID, group, namespace string) *RbacPolicy
+func NewUserPolicy(unionID serializer.HexUUID, groupKey, nsp string) *RbacPolicy
 ```
 
-NewUserPolicy 创建新的用户策略实例 用户策略定义了用户与组在特定命名空间下的关系
+NewUserPolicy 创建新的用户策略实例 用户策略定义了用户与用户组节点在特定命名空间下的成员关系
 
 参数:
 
 - unionID: 用户联合ID，唯一标识用户
-- group: 组名，表示用户所属的组
-- namespace: 命名空间，用于隔离不同环境或租户的策略
+- groupKey: 用户组节点（group:\<owner\_namespace\>/\<name\>）
+- nsp: 成员关系命名空间，系统用户组使用 "\*"
 
 返回:
 
 - \*RbacPolicy: 新创建的用户策略实例
 
 <a name="RbacPolicy.TableName"></a>
-### func \(\*RbacPolicy\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L61>)
+### func \(\*RbacPolicy\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L66>)
 
 ```go
 func (m *RbacPolicy) TableName() string
@@ -1170,7 +1222,7 @@ func (m *RbacPolicy) TableName() string
 TableName 返回 RbacPolicy 对应的数据库表名。
 
 <a name="RbacPolicyTemplate"></a>
-## type [RbacPolicyTemplate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L91-L101>)
+## type [RbacPolicyTemplate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L104-L117>)
 
 RbacPolicyTemplate 表示RBAC策略模板 用于预定义可用的目标对象和操作组合，确保策略的一致性 数据库表名默认为"rbac\_policy\_templates"，通过uniqueIndex:uq\_rbac\_policy\_templates\_target\_action确保唯一性
 
@@ -1185,14 +1237,17 @@ type RbacPolicyTemplate struct {
     // Action 操作名，表示对资源的操作类型
     // 最大长度64字符，与Target字段共同构成唯一索引
     Action string `gorm:"type:VARCHAR(64)"`
+
+    // Scope 适用范围，取值 system（平台接口权限点）或 namespace（租户 / 业务接口权限点）
+    Scope string `gorm:"type:VARCHAR(16)"`
 }
 ```
 
 <a name="NewRbacPolicyTemplate"></a>
-### func [NewRbacPolicyTemplate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L111>)
+### func [NewRbacPolicyTemplate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L128>)
 
 ```go
-func NewRbacPolicyTemplate(target, action string) *RbacPolicyTemplate
+func NewRbacPolicyTemplate(target, action, scope string) *RbacPolicyTemplate
 ```
 
 NewRbacPolicyTemplate 创建新的RBAC策略模板实例
@@ -1201,13 +1256,14 @@ NewRbacPolicyTemplate 创建新的RBAC策略模板实例
 
 - target: 目标对象名，表示被访问的资源
 - action: 操作名，表示对资源的操作类型
+- scope: 适用范围（system / namespace）
 
 返回:
 
 - \*RbacPolicyTemplate: 新创建的策略模板实例
 
 <a name="RbacPolicyTemplate.TableName"></a>
-### func \(\*RbacPolicyTemplate\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L66>)
+### func \(\*RbacPolicyTemplate\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L71>)
 
 ```go
 func (m *RbacPolicyTemplate) TableName() string
@@ -1215,8 +1271,61 @@ func (m *RbacPolicyTemplate) TableName() string
 
 TableName 返回 RbacPolicyTemplate 对应的数据库表名。
 
+<a name="Role"></a>
+## type [Role](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/role.go#L9-L20>)
+
+Role 表示角色实体。 角色是一组权限模板的集合，只用于写入期生成用户组的 p 行，不参与运行时鉴权。
+
+```go
+type Role struct {
+    database.BaseModel
+    // OwnerNamespace 是角色归属命名空间
+    // system 表示平台角色，* 表示共享角色模板，其余为租户命名空间
+    OwnerNamespace string `gorm:"column:owner_namespace;type:VARCHAR(64);uniqueIndex:uq_roles_owner_namespace_name"`
+    // Name 是角色名称，在归属命名空间内唯一，最大长度为32个字符，不能为空
+    Name string `gorm:"type:VARCHAR(32);uniqueIndex:uq_roles_owner_namespace_name"`
+    // Description 是角色的可选描述信息，最大长度为256个字符
+    Description string `gorm:"type:VARCHAR(256)"`
+    // Builtin 表示是否为内置角色，内置角色不可经管理接口修改
+    Builtin bool `gorm:"type:BOOLEAN"`
+}
+```
+
+<a name="Role.TableName"></a>
+### func \(\*Role\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L76>)
+
+```go
+func (m *Role) TableName() string
+```
+
+TableName 返回 Role 对应的数据库表名。
+
+<a name="RolePermission"></a>
+## type [RolePermission](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/role.go#L23-L29>)
+
+RolePermission 表示角色与权限模板的关联关系。
+
+```go
+type RolePermission struct {
+    database.BaseModel
+    // RoleID 角色 ID
+    RoleID uint `gorm:"column:role_id;type:INT;uniqueIndex:uq_role_permissions_role_id_template_id"`
+    // TemplateID 权限模板 ID，与 RoleID 组合唯一
+    TemplateID uint `gorm:"column:template_id;type:INT;uniqueIndex:uq_role_permissions_role_id_template_id"`
+}
+```
+
+<a name="RolePermission.TableName"></a>
+### func \(\*RolePermission\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L81>)
+
+```go
+func (m *RolePermission) TableName() string
+```
+
+TableName 返回 RolePermission 对应的数据库表名。
+
 <a name="User"></a>
-## type [User](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/user.go#L14-L57>)
+## type [User](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/user.go#L13-L60>)
 
 User 表示系统用户实体 该结构体映射到数据库中的用户表，包含用户的基本信息和认证凭据
 
@@ -1227,6 +1336,10 @@ type User struct {
     // UnionID 是用户的全局唯一标识符
     // 使用 HexUUID 类型存储，确保在整个系统中的唯一性
     UnionID serializer.HexUUID `gorm:"type:UUID"`
+
+    // OwnerNamespace 是账号归属命名空间
+    // system 表示平台账号，租户命名空间表示由该租户管理的账号；账号归属与成员关系相互独立
+    OwnerNamespace string `gorm:"type:VARCHAR(64);index:idx_users_owner_namespace"`
 
     // NickleName 是用户的昵称
     // 用于显示和个性化标识，长度限制为 64 个字符
@@ -1268,33 +1381,29 @@ type User struct {
 ```
 
 <a name="User.Create"></a>
-### func \(\*User\) [Create](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/user.go#L99>)
+### func \(\*User\) [Create](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/user.go#L96>)
 
 ```go
-func (u *User) Create(db *database.DB, superuser bool) error
+func (u *User) Create(db *database.DB) error
 ```
 
-Create 创建新用户并分配相应的 RBAC 策略
+Create 创建新用户记录。
 
 参数:
 
 - db: 数据库连接实例，用于执行创建操作
-- superuser: 布尔值，指示是否创建超级用户
 
 返回值:
 
-- error: 如果创建用户或分配策略失败，返回错误信息
+- error: 如果创建用户失败，返回错误信息
 
 功能说明:
 
-1. 在数据库事务中执行用户创建操作，确保数据一致性
-2. 根据 superuser 参数决定用户的权限级别: \- 如果 superuser 为 true: 分配超级用户权限 \(SuperuserGroup 和 WideMatchLabel\) \- 如果 superuser 为 false: 分配默认用户权限 \(DefaultGroup 和 DefaultNamespace\)
-3. 使用 NewUserPolicy 函数创建相应的 RBAC 策略
-4. 将用户和策略一起保存到数据库，确保原子性操作
-5. 错误处理使用 errors.WithStack 包装错误信息，便于调试
+1. 只写入 users 行，不再直写 RBAC 成员关系，避免绕过内存策略引擎；
+2. 用户与用户组的成员关系由调用方经 Casbin 引擎分配（AddGroupingPolicy）。
 
 <a name="User.ResetPassword"></a>
-### func \(\*User\) [ResetPassword](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/user.go#L73>)
+### func \(\*User\) [ResetPassword](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/user.go#L76>)
 
 ```go
 func (u *User) ResetPassword(db *database.DB, password string) error
@@ -1319,7 +1428,7 @@ ResetPassword 重置用户密码
 4. 错误处理使用 errors.WithStack 包装错误信息，便于调试
 
 <a name="User.TableName"></a>
-### func \(\*User\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L71>)
+### func \(\*User\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L86>)
 
 ```go
 func (m *User) TableName() string
@@ -1350,7 +1459,7 @@ type UserPasswordReset struct {
 ```
 
 <a name="UserPasswordReset.TableName"></a>
-### func \(\*UserPasswordReset\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L76>)
+### func \(\*UserPasswordReset\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L91>)
 
 ```go
 func (m *UserPasswordReset) TableName() string

@@ -1,9 +1,6 @@
 package middlewares
 
 import (
-	// 标准库
-	"net/http"
-
 	// 第三方
 	"github.com/gin-gonic/gin"
 
@@ -14,9 +11,6 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
-
-// ErrBadAccessKey 表示访问密钥令牌无效、密钥不存在/停用/过期或签名校验失败。
-var ErrBadAccessKey = response.CreateCodeError(http.StatusUnauthorized, response.CodeBadAccessKey, nil)
 
 // AccessKeyAuthenticator 使用 X-Access-Key 请求头完成访问密钥签名鉴权。
 // 令牌解析、方法比对、防重放、密钥状态与签名校验统一委托 internal/pkg/auth 的共享实现，
@@ -59,10 +53,10 @@ func (a *AccessKeyAuthenticator) Match(c *gin.Context) bool {
 //
 // 返回:
 //   - *core.User: 认证成功的用户对象
-//   - *response.CodeError: 认证失败时返回 ErrBadAccessKey
+//   - *response.CodeError: 认证失败时返回 response.ErrBadAccessKey
 func (a *AccessKeyAuthenticator) AuthenticateRequest(c *gin.Context) (*core.User, *response.CodeError) {
 	if a.keys == nil || a.db == nil {
-		return nil, ErrBadAccessKey
+		return nil, response.ErrBadAccessKey
 	}
 	ctx := c.Request.Context()
 	// 令牌的方法标识把 HTTP 方法与路径绑定在一起，签发侧复用 auth.SignHTTPAccessKey。
@@ -71,15 +65,16 @@ func (a *AccessKeyAuthenticator) AuthenticateRequest(c *gin.Context) (*core.User
 		ctx, a.keys, c.GetHeader(authpkg.AccessKeyHeaderName), expectedMethod,
 	)
 	if err != nil {
-		return nil, ErrBadAccessKey
+		return nil, response.ErrBadAccessKey
 	}
 	unionID, err := serializer.HexUUIDv4FromString(userID)
 	if err != nil {
-		return nil, ErrBadAccessKey
+		return nil, response.ErrBadAccessKey
 	}
+	// 校验密钥所属用户存在且处于启用状态：停用后旧访问密钥立即失效
 	user := core.User{}
-	if err := a.db.WithContext(ctx).Take(&user, &core.User{UnionID: unionID}).Error; err != nil || user.ID == 0 {
-		return nil, ErrBadAccessKey
+	if err := a.db.WithContext(ctx).Where("active = ?", true).Take(&user, &core.User{UnionID: unionID}).Error; err != nil || user.ID == 0 {
+		return nil, response.ErrBadAccessKey
 	}
 	return &user, nil
 }

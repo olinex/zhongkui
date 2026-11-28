@@ -49,7 +49,7 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | name | string | 是 | required,trimmed,max=64 | - | - |
-| type | ai.SkillInputFieldType | 是 | required,oneof=date number string enum boolean | - | - |
+| type | ai.SkillInputFieldType | 是 | required,oneof=date number string enum boolean | skillInputFieldType | - |
 | required | bool | - | - | - | - |
 | description | string | - | max=256 | - | - |
 
@@ -59,7 +59,7 @@
 | --- | --- | --- | --- | --- | --- |
 | id | uint | - | - | - | - |
 | namespaceName | string | - | - | - | - |
-| source | string | - | - | - | - |
+| source | string | - | - | agentSkillSource：custom、builtin | - |
 | name | string | - | - | - | - |
 | description | string | - | - | - | - |
 | content | string | - | - | - | - |
@@ -78,7 +78,7 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | name | string | - | - | - | - |
-| type | string | - | - | - | - |
+| type | string | - | - | skillInputFieldType | - |
 | required | bool | - | - | - | - |
 | description | string | - | - | - | - |
 
@@ -88,7 +88,7 @@
 {
   "id": 0,
   "namespaceName": "string",
-  "source": "string",
+  "source": "custom",
   "name": "string",
   "description": "string",
   "content": "string",

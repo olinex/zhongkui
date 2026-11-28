@@ -40,7 +40,15 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | id | string | - | - | - | - |
-| reason | string | - | - | - | - |
+| reason | views.BatchFailureReasonOut | - | - | - | - |
+
+### failed[].reason（views.BatchFailureReasonOut）
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
+| code | int | - | - | - | - |
+| summary | string | - | - | - | - |
+| details | interface {} | - | - | - | - |
 
 ## 响应示例
 
@@ -50,7 +58,11 @@
   "failed": [
     {
       "id": "string",
-      "reason": "string"
+      "reason": {
+        "code": 0,
+        "summary": "string",
+        "details": {}
+      }
     }
   ]
 }

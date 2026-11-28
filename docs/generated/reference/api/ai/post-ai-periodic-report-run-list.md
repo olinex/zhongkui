@@ -82,17 +82,17 @@
 | --- | --- | --- | --- | --- | --- |
 | id | uint | - | - | - | - |
 | planID | uint | - | - | - | - |
-| status | string | - | - | - | - |
+| status | string | - | - | periodicReportRunStatus：running、success、failed | - |
 | title | string | - | - | - | - |
 | objectKey | string | - | - | - | - |
 | sizeBytes | int64 | - | - | - | - |
 | error | string | - | - | - | - |
 | triggerAt | time.Time | - | - | - | - |
 | sessionID | uint | - | - | - | - |
-| startedAt | time.Time | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| startedAt | time.Time | - | - | - | - |
 | finishedAt | time.Time | - | - | - | - |
 | createdAt | time.Time | - | - | - | - |
 

@@ -25,14 +25,17 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| slot | string | - | - | - | - |
+| slot | string | - | - | llmSlot：flash、standard、advanced、embedding | - |
 | modelID | uint | - | - | - | - |
 | modelName | string | - | - | - | - |
-| kind | llm.ModelKind | - | - | - | - |
-| requiredKind | llm.ModelKind | - | - | - | - |
+| kind | llm.ModelKind | - | - | llmModelKind：chat、embedding | - |
+| requiredKind | llm.ModelKind | - | - | llmModelKind：chat、embedding | - |
 | providerModel | string | - | - | - | - |
 | enabled | bool | - | - | - | - |
 | dimensions | int | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | bound | bool | - | - | - | - |
 | available | bool | - | - | - | - |
 
@@ -42,11 +45,11 @@
 {
   "slots": [
     {
-      "slot": "string",
+      "slot": "flash",
       "modelID": 0,
       "modelName": "string",
-      "kind": "string",
-      "requiredKind": "string",
+      "kind": "chat",
+      "requiredKind": "chat",
       "providerModel": "string",
       "enabled": false,
       "dimensions": 0,

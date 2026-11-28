@@ -53,10 +53,6 @@
       "action": "string",
       "value": {}
     },
-    "namespace": {
-      "action": "string",
-      "value": "string"
-    },
     "name": {
       "action": "string",
       "value": "string"
@@ -106,7 +102,6 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | updatedAtDate | views.updatedAtDateCapturerListGetFilterByItem | - | - | - | - |
-| namespace | views.namespaceCapturerListGetFilterByItem | - | - | - | - |
 | name | views.nameCapturerListGetFilterByItem | - | - | - | - |
 | version | views.versionCapturerListGetFilterByItem | - | - | - | - |
 
@@ -151,13 +146,6 @@
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
 | value | serializer.DateOnly | 是 | required | - | - |
-
-### filterBy.namespace（views.namespaceCapturerListGetFilterByItem）
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
-| action | string | 是 | required,oneof=eq neq pfx npfx ipfx inpfx sfx nsfx isfx insfx ctn nctn ictn inctn | - | - |
-| value | string | - | - | - | - |
 
 ### filterBy.name（views.nameCapturerListGetFilterByItem）
 

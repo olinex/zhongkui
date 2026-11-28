@@ -53,14 +53,17 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| slot | string | - | - | - | - |
+| slot | string | - | - | llmSlot：flash、standard、advanced、embedding | - |
 | modelName | string | - | - | - | - |
 | providerModel | string | - | - | - | - |
-| kind | llm.ModelKind | - | - | - | - |
-| apiMode | llm.APIMode | - | - | - | - |
+| kind | llm.ModelKind | - | - | llmModelKind：chat、embedding | - |
+| apiMode | llm.APIMode | - | - | llmAPIMode：chat、responses | - |
 | enabled | bool | - | - | - | - |
 | bound | bool | - | - | - | - |
 | available | bool | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | contextTokenLimit | int | - | - | - | - |
 | thinkingToggle | bool | - | - | - | - |
 
@@ -74,8 +77,11 @@
 | pendingInterruptIds | []string | - | - | - | - |
 | userTurns | int | - | - | - | - |
 | lastErr | string | - | - | - | - |
-| interactionState | string | - | - | - | - |
-| interactionSubstate | string | - | - | - | - |
+| interactionState | string | - | - | agentInteractionState：waiting、running、paused、locked | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
+| interactionSubstate | string | - | - | agentInteractionSubstate：approval、answer、generating、thinking、tool_calling、compacting、success、failed、aborted | - |
 | locked | bool | - | - | - | - |
 | maxUserTurns | int | - | - | - | - |
 
@@ -91,11 +97,11 @@
   "dimensionDetail": "string",
   "slots": [
     {
-      "slot": "string",
+      "slot": "flash",
       "modelName": "string",
       "providerModel": "string",
-      "kind": "string",
-      "apiMode": "string",
+      "kind": "chat",
+      "apiMode": "chat",
       "enabled": false,
       "bound": false,
       "available": false,
@@ -127,8 +133,8 @@
     "pendingInterruptIds": ["string"],
     "userTurns": 0,
     "lastErr": "string",
-    "interactionState": "string",
-    "interactionSubstate": "string",
+    "interactionState": "waiting",
+    "interactionSubstate": "approval",
     "locked": false,
     "maxUserTurns": 0
   }

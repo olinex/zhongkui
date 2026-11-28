@@ -116,8 +116,7 @@ export interface PlaintextS3In {
   object_key: string;
 }
 
-// TrafficDetailIn 流量行详情查询入参（按 namespace + id 获取单条全字段记录）
+// TrafficDetailIn 流量行详情查询入参（命名空间由 X-Namespace 请求头确定，按 id 获取单条全字段记录）
 export interface TrafficDetailIn {
-  namespace: string;
   id: string;
 }

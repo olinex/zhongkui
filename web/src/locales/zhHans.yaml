@@ -2,6 +2,7 @@ navbar:
   admin:
     self: 系统管理
     user: 用户
+    role: 角色
     group: 用户组
     namespace: 命名空间
     capturer: 采集器
@@ -244,6 +245,25 @@ model:
       specifyPassword: 指定密码
       passwordResetNotice: 请将新密码安全地告知目标用户
       frontendConfigSyncEnabled: 开启前端配置同步
+      ownerNamespace: 归属命名空间
+  role:
+    name: 角色
+    field:
+      id: ID
+      createdAt: 创建时日
+      createdAtTime: 创建时间
+      createdAtDate: 创建日期
+      updatedAt: 更新时日
+      updatedAtTime: 更新时间
+      updatedAtDate: 更新日期
+      ownerNamespace: 归属命名空间
+      name: 名称
+      description: 描述
+      builtin: 内置角色
+      permissions: 权限模板
+      target: 目标
+      action: 动作
+      scope: 适用范围
   policy:
     name: 规则
     field:
@@ -268,8 +288,11 @@ model:
       updatedAt: 更新时日
       updatedAtTime: 更新时间
       updatedAtDate: 更新日期
+      ownerNamespace: 归属命名空间
       name: 名称
       description: 描述
+      builtin: 内置用户组
+      roles: 关联角色
   namespace:
     name: 命名空间
     field:
@@ -1562,6 +1585,7 @@ title:
   aiDocumentDetail: 知识文档详情
   passwordReset: 重置密码
   userAdmin: 管理 - 用户
+  roleAdmin: 管理 - 角色
   groupAdmin: 管理 - 用户组
   namespaceAdmin: 管理 - 命名空间
   capturerAdmin: 管理 - 采集器

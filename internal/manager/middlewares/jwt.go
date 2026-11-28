@@ -1,7 +1,6 @@
 package middlewares
 
 import (
-	"net/http"
 	"strings"
 	"time"
 
@@ -18,13 +17,6 @@ import (
 
 // 编译期断言：确保 JwtAuthenticator 实现了统一的凭据认证器接口。
 var _ CredentialAuthenticator = (*JwtAuthenticator)(nil)
-
-var (
-	// ErrJwtBadToken JWT 令牌格式错误或无效
-	ErrJwtBadToken = response.CreateCodeError(http.StatusUnauthorized, response.CodeBadJwtToken, nil)
-	// ErrJwtTimeoutToken JWT 令牌已过期且超过刷新时间限制
-	ErrJwtTimeoutToken = response.CreateCodeError(http.StatusUnauthorized, response.CodeTimeoutJwtToken, nil)
-)
 
 // UserClaims 自定义 JWT 声明结构
 // 继承 jwt.RegisteredClaims 标准声明，并添加用户相关字段
@@ -161,13 +153,12 @@ func (j *JwtAuthenticator) Authenticate(c *gin.Context) *core.User {
 		GetLogger(c).Debugf(c, nil, "jwt authenticate failed cause: %v", err)
 		return nil
 	}
+	// 认证时校验账号处于启用状态：停用后旧令牌立即失效，不再放行受保护接口
 	user := core.User{}
-	j.db.Take(&user, &core.User{UnionID: claims.UnionID})
-	if user.ID != 0 {
-		return &user
-	} else {
+	if err := j.db.Where("active = ?", true).Take(&user, &core.User{UnionID: claims.UnionID}).Error; err != nil || user.ID == 0 {
 		return nil
 	}
+	return &user
 }
 
 // Name 返回本认证器的名称，用于日志与可观测性。
@@ -181,12 +172,12 @@ func (j *JwtAuthenticator) Match(c *gin.Context) bool {
 }
 
 // AuthenticateRequest 认证当前请求，满足 CredentialAuthenticator 接口：
-// 令牌缺失或非法时统一返回 ErrJwtBadToken，由聚合器终止请求。
+// 令牌缺失或非法时统一返回 response.ErrJwtBadToken，由聚合器终止请求。
 func (j *JwtAuthenticator) AuthenticateRequest(c *gin.Context) (*core.User, *response.CodeError) {
 	if user := j.Authenticate(c); user != nil {
 		return user, nil
 	}
-	return nil, ErrJwtBadToken
+	return nil, response.ErrJwtBadToken
 }
 
 // Sign 为用户创建 JWT 令牌
@@ -209,7 +200,7 @@ func (j *JwtAuthenticator) Sign(user *core.User) (string, *response.CodeError) {
 		return "", response.CreateAccidentError(err)
 	} else if tokenStr, err := token.SignedString(cryptoKey); err != nil {
 		// TODO: 记录日志
-		return "", ErrJwtBadToken
+		return "", response.ErrJwtBadToken
 	} else {
 		return j.appendPrefix(tokenStr), nil
 	}
@@ -247,11 +238,16 @@ func (j *JwtAuthenticator) Refresh(c *gin.Context) (string, *response.CodeError)
 	if err != nil ||
 		!token.Valid ||
 		!j.managable(claims) {
-		return "", ErrJwtBadToken
+		return "", response.ErrJwtBadToken
 	}
 	now := time.Now()
 	if now.Sub(claims.ExpiresAt.Time) > j.cfg.TokenRefreshTimeout {
-		return "", ErrJwtTimeoutToken
+		return "", response.ErrJwtTimeoutToken
+	}
+	// 刷新同样校验用户存在且启用：停用或删除后不得再签发新令牌
+	user := core.User{}
+	if err := j.db.Where("active = ?", true).Take(&user, &core.User{UnionID: claims.UnionID}).Error; err != nil || user.ID == 0 {
+		return "", response.ErrJwtBadToken
 	}
 	// 在刷新窗口内一律重新签发（滑动过期）。前端在令牌剩余寿命的 90% 处触发刷新，
 	// 若此处对未过期令牌原样返回，exp 不会延后，前端按「剩余寿命 × 0.9」重排的续期

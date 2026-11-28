@@ -170,6 +170,7 @@ RBAC策略模板列表查询 - 获取所有可用的权限策略模板
 | updatedAt | time.Time | - | - | - | - |
 | target | string | - | - | - | - |
 | action | string | - | - | - | - |
+| scope | string | - | - | templateScope：system、namespace | - |
 
 ## 响应示例
 

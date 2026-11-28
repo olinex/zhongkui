@@ -69,14 +69,12 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		// 这些接口需要用户已登录认证，用于管理个人账户和资源
 
 		// 创建个人接口子组：/api/v1/user/self
-		// 统一挂载认证 + RBAC 授权链：authenticator → forceAuthenticate → policy → namespace → authorize → coreDatabase
+		// 个人接口仅需认证（authenticator → forceAuthenticate → coreDatabase），
+		// 不再挂载 RBAC 策略、命名空间与授权中间件。
 		selfGroup := userGroup.Group(
 			"/self",
 			ctx.Authenticator,     // 认证器注入
 			ctx.ForceAuthenticate, // 强制认证，确保用户已登录
-			ctx.Policy,            // RBAC策略引擎
-			ctx.Namespace,         // 命名空间隔离
-			ctx.Authorize,         // 权限验证（api:{FullPath} + HTTP 方法动态授权）
 			ctx.CoreDatabase,      // 数据库连接
 		)
 

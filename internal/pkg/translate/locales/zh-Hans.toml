@@ -98,6 +98,9 @@
 1403 = "定时任务配置非法"
 1404 = "档位绑定与系统当前配置不兼容，请按错误详情调整后重试"
 1405 = "内置系统命名空间受保护，禁止删除"
+1406 = "拒绝越权：该操作会授予超出自身权限的权限，或修改自身关系"
+1407 = "账号或内置对象受保护，禁止修改"
+1408 = "目标命名空间为保留命名空间，禁止创建归属对象"
 
 [error]
 emptyUrlParam = "URL参数`%s`不应为空"
@@ -1604,6 +1607,21 @@ other = "同步平台能力知识到 RAG"
 [cmd.sync.capabilities.long]
 other = "由视图层能力声明生成一篇整体能力地图与每条能力一篇明细，按内容 hash 差异计划幂等同步到内置系统命名空间（system）的 RAG（format=capability）；内容未变则零写入，只读写该分区、不触碰接口、数据表、叙述页与人工文档，只入 RAG 不落盘。"
 
+[cmd.sync.rbac.short]
+other = "按角色重建用户组权限策略"
+
+[cmd.sync.rbac.long]
+other = "遍历全部用户组，按「用户组 → 角色 → 权限模板」重算 p 行：与现有策略行做幂等差量增删，正常元数据下连续执行第二次不产生变更；用于元数据与策略引擎不一致时（如人工删行）收敛，并输出参与重算的用户组数量、新增与删除的策略行数。"
+
+[cli.sync.rbac.failed]
+other = "重建 RBAC 策略失败：[[.Err]]"
+
+[cli.sync.rbac.done]
+other = "RBAC 策略重建完成：用户组 [[.Groups]] 个，新增 [[.Added]] 行，删除 [[.Removed]] 行"
+
+[cli.sync.rbac.broadcast-failed]
+other = "RBAC 策略变更广播失败（重建结果已落库，各副本将在兜底重载时收敛）：[[.Err]]"
+
 [cmd.sync.embeddings.short]
 other = "以当前 embedding 模型重算命名空间下的向量表示"
 
@@ -1884,6 +1902,13 @@ other = "允许"
 
 [enum.policyEffect.deny]
 other = "禁止"
+
+# 权限模板适用范围（枚举类 templateScope，取自 base.ScopeSystem / ScopeNamespace）
+[enum.templateScope.system]
+other = "平台"
+
+[enum.templateScope.namespace]
+other = "命名空间"
 
 # 媒体类型（枚举类 mediaType，取自 base.MediaType* 常量）
 [enum.mediaType."application/json"]

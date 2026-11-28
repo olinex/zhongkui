@@ -210,13 +210,13 @@
 | name | string | - | - | - | - |
 | channelID | uint | - | - | - | - |
 | channelName | string | - | - | - | - |
-| channelType | string | - | - | - | - |
+| channelType | string | - | - | channelType：email、webhook | - |
 | channelEnabled | bool | - | - | - | - |
 | type | string | - | - | channelType：email、webhook | - |
-| enabled | bool | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| enabled | bool | - | - | - | - |
 | config | serializer.Crypto | - | - | - | - |
 | language | base.Language | - | - | language：zh-Hans、en | - |
 | description | string | - | - | - | - |

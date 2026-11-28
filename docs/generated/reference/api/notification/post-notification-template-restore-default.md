@@ -16,8 +16,8 @@
 
 ```json
 {
-  "event": "string",
-  "language": {}
+  "event": "tag_event_record",
+  "language": "zh-Hans"
 }
 ```
 
@@ -25,5 +25,5 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| event | string | 是 | required | - | - |
-| language | base.Language | 是 | required | - | - |
+| event | string | 是 | required | notificationEvent：tag_event_record | - |
+| language | base.Language | 是 | required | language：zh-Hans、en | - |

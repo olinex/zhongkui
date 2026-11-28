@@ -1164,27 +1164,6 @@ func (i *updatedAtDateCapturerListGetFilterByItem) GetValue() any {
 	return i.Value
 }
 
-type namespaceCapturerListGetFilterByItem struct {
-	Action string `mapstructure:"action" binding:"required,oneof=eq neq pfx npfx ipfx inpfx sfx nsfx isfx insfx ctn nctn ictn inctn"`
-	Value  string `mapstructure:"value" binding:""`
-}
-
-func (i *namespaceCapturerListGetFilterByItem) GetName() string {
-	return "namespace"
-}
-
-func (i *namespaceCapturerListGetFilterByItem) GetColumn() string {
-	return "namespace_name"
-}
-
-func (i *namespaceCapturerListGetFilterByItem) GetAction() string {
-	return i.Action
-}
-
-func (i *namespaceCapturerListGetFilterByItem) GetValue() any {
-	return i.Value
-}
-
 type nameCapturerListGetFilterByItem struct {
 	Action string `mapstructure:"action" binding:"required,oneof=eq neq pfx npfx ipfx inpfx sfx nsfx isfx insfx ctn nctn ictn inctn"`
 	Value  string `mapstructure:"value" binding:""`
@@ -1234,7 +1213,6 @@ type CapturerListGetFilterBy struct {
 	UpdatedAt     *updatedAtCapturerListGetFilterByItem     `mapstructure:"updatedAt"`
 	UpdatedAtTime *updatedAtTimeCapturerListGetFilterByItem `mapstructure:"updatedAtTime"`
 	UpdatedAtDate *updatedAtDateCapturerListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Namespace     *namespaceCapturerListGetFilterByItem     `mapstructure:"namespace"`
 	Name          *nameCapturerListGetFilterByItem          `mapstructure:"name"`
 	Version       *versionCapturerListGetFilterByItem       `mapstructure:"version"`
 }
@@ -1291,9 +1269,6 @@ func (s *CapturerListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	}
 	if s.FilterBy.UpdatedAtDate != nil {
 		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
-	if s.FilterBy.Namespace != nil {
-		items["namespace"] = s.FilterBy.Namespace
 	}
 	if s.FilterBy.Name != nil {
 		items["name"] = s.FilterBy.Name
@@ -1423,26 +1398,6 @@ func (s *CapturerListGetSearchIn) GetOptions() *utils.SearchOptions {
 					"lte",
 					"gt",
 					"gte",
-				},
-			},
-			{
-				Name: "namespace",
-				Type: "string",
-				Actions: []string{
-					"eq",
-					"neq",
-					"pfx",
-					"npfx",
-					"ipfx",
-					"inpfx",
-					"sfx",
-					"nsfx",
-					"isfx",
-					"insfx",
-					"ctn",
-					"nctn",
-					"ictn",
-					"inctn",
 				},
 			},
 			{
@@ -2257,10 +2212,16 @@ func (s *GroupListGetSearchIn) ResolveSelectColumns() []string {
 			add("created_at")
 		case "updatedAt":
 			add("updated_at")
+		case "ownerNamespace":
+			add("owner_namespace")
 		case "name":
 			add("name")
 		case "description":
 			add("description")
+		case "builtin":
+			add("builtin")
+		case "roles":
+			add("id")
 		}
 	}
 	return columns
@@ -2376,8 +2337,11 @@ func (s *GroupListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"id",
 			"createdAt",
 			"updatedAt",
+			"ownerNamespace",
 			"name",
 			"description",
+			"builtin",
+			"roles",
 		},
 	}
 }
@@ -2485,27 +2449,6 @@ func (i *createdAtToHttpTransportListGetFilterByItem) GetAction() string {
 }
 
 func (i *createdAtToHttpTransportListGetFilterByItem) GetValue() any {
-	return i.Value
-}
-
-type namespaceHttpTransportListGetFilterByItem struct {
-	Action string `mapstructure:"action" binding:"required,oneof=eq"`
-	Value  string `mapstructure:"value" binding:"required"`
-}
-
-func (i *namespaceHttpTransportListGetFilterByItem) GetName() string {
-	return "namespace"
-}
-
-func (i *namespaceHttpTransportListGetFilterByItem) GetColumn() string {
-	return "namespace"
-}
-
-func (i *namespaceHttpTransportListGetFilterByItem) GetAction() string {
-	return i.Action
-}
-
-func (i *namespaceHttpTransportListGetFilterByItem) GetValue() any {
 	return i.Value
 }
 
@@ -2724,7 +2667,6 @@ type HttpTransportListGetFilterBy struct {
 	TimestampTo   *timestampToHttpTransportListGetFilterByItem   `mapstructure:"timestampTo"`
 	CreatedAtFrom createdAtFromHttpTransportListGetFilterByItem  `mapstructure:"createdAtFrom" binding:"required"`
 	CreatedAtTo   createdAtToHttpTransportListGetFilterByItem    `mapstructure:"createdAtTo" binding:"required"`
-	Namespace     namespaceHttpTransportListGetFilterByItem      `mapstructure:"namespace" binding:"required"`
 	SessionID     *sessionIDHttpTransportListGetFilterByItem     `mapstructure:"sessionID"`
 	ClientIp      *clientIpHttpTransportListGetFilterByItem      `mapstructure:"clientIp"`
 	ServerIp      *serverIpHttpTransportListGetFilterByItem      `mapstructure:"serverIp"`
@@ -2774,7 +2716,6 @@ func (s *HttpTransportListGetSearchIn) GetFilterBy() map[string]utils.FilterByIt
 	}
 	items["createdAtFrom"] = &s.FilterBy.CreatedAtFrom
 	items["createdAtTo"] = &s.FilterBy.CreatedAtTo
-	items["namespace"] = &s.FilterBy.Namespace
 	if s.FilterBy.SessionID != nil {
 		items["sessionID"] = s.FilterBy.SessionID
 	}
@@ -3253,13 +3194,6 @@ func (s *HttpTransportListGetSearchIn) GetOptions() *utils.SearchOptions {
 				},
 			},
 			{
-				Name: "namespace",
-				Type: "string",
-				Actions: []string{
-					"eq",
-				},
-			},
-			{
 				Name: "sessionID",
 				Type: "serializer.HexUUID",
 				Actions: []string{
@@ -3647,27 +3581,6 @@ func (i *createdAtToIpv4TcpListGetFilterByItem) GetValue() any {
 	return i.Value
 }
 
-type namespaceIpv4TcpListGetFilterByItem struct {
-	Action string `mapstructure:"action" binding:"required,oneof=eq"`
-	Value  string `mapstructure:"value" binding:"required"`
-}
-
-func (i *namespaceIpv4TcpListGetFilterByItem) GetName() string {
-	return "namespace"
-}
-
-func (i *namespaceIpv4TcpListGetFilterByItem) GetColumn() string {
-	return "namespace"
-}
-
-func (i *namespaceIpv4TcpListGetFilterByItem) GetAction() string {
-	return i.Action
-}
-
-func (i *namespaceIpv4TcpListGetFilterByItem) GetValue() any {
-	return i.Value
-}
-
 type sessionIDIpv4TcpListGetFilterByItem struct {
 	Action string             `mapstructure:"action" binding:"required,oneof=eq neq"`
 	Value  serializer.HexUUID `mapstructure:"value" binding:""`
@@ -3946,7 +3859,6 @@ type Ipv4TcpListGetFilterBy struct {
 	TimestampTo   *timestampToIpv4TcpListGetFilterByItem   `mapstructure:"timestampTo"`
 	CreatedAtFrom createdAtFromIpv4TcpListGetFilterByItem  `mapstructure:"createdAtFrom" binding:"required"`
 	CreatedAtTo   createdAtToIpv4TcpListGetFilterByItem    `mapstructure:"createdAtTo" binding:"required"`
-	Namespace     namespaceIpv4TcpListGetFilterByItem      `mapstructure:"namespace" binding:"required"`
 	SessionID     *sessionIDIpv4TcpListGetFilterByItem     `mapstructure:"sessionID"`
 	LinkType      *linkTypeIpv4TcpListGetFilterByItem      `mapstructure:"linkType"`
 	Link1         *link1Ipv4TcpListGetFilterByItem         `mapstructure:"link1"`
@@ -3999,7 +3911,6 @@ func (s *Ipv4TcpListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	}
 	items["createdAtFrom"] = &s.FilterBy.CreatedAtFrom
 	items["createdAtTo"] = &s.FilterBy.CreatedAtTo
-	items["namespace"] = &s.FilterBy.Namespace
 	if s.FilterBy.SessionID != nil {
 		items["sessionID"] = s.FilterBy.SessionID
 	}
@@ -4228,13 +4139,6 @@ func (s *Ipv4TcpListGetSearchIn) GetOptions() *utils.SearchOptions {
 				Type: "time.Time",
 				Actions: []string{
 					"lte",
-				},
-			},
-			{
-				Name: "namespace",
-				Type: "string",
-				Actions: []string{
-					"eq",
 				},
 			},
 			{
@@ -4519,27 +4423,6 @@ func (i *createdAtToIpv6TcpListGetFilterByItem) GetValue() any {
 	return i.Value
 }
 
-type namespaceIpv6TcpListGetFilterByItem struct {
-	Action string `mapstructure:"action" binding:"required,oneof=eq"`
-	Value  string `mapstructure:"value" binding:"required"`
-}
-
-func (i *namespaceIpv6TcpListGetFilterByItem) GetName() string {
-	return "namespace"
-}
-
-func (i *namespaceIpv6TcpListGetFilterByItem) GetColumn() string {
-	return "namespace"
-}
-
-func (i *namespaceIpv6TcpListGetFilterByItem) GetAction() string {
-	return i.Action
-}
-
-func (i *namespaceIpv6TcpListGetFilterByItem) GetValue() any {
-	return i.Value
-}
-
 type sessionIDIpv6TcpListGetFilterByItem struct {
 	Action string             `mapstructure:"action" binding:"required,oneof=eq neq"`
 	Value  serializer.HexUUID `mapstructure:"value" binding:""`
@@ -4818,7 +4701,6 @@ type Ipv6TcpListGetFilterBy struct {
 	TimestampTo   *timestampToIpv6TcpListGetFilterByItem   `mapstructure:"timestampTo"`
 	CreatedAtFrom createdAtFromIpv6TcpListGetFilterByItem  `mapstructure:"createdAtFrom" binding:"required"`
 	CreatedAtTo   createdAtToIpv6TcpListGetFilterByItem    `mapstructure:"createdAtTo" binding:"required"`
-	Namespace     namespaceIpv6TcpListGetFilterByItem      `mapstructure:"namespace" binding:"required"`
 	SessionID     *sessionIDIpv6TcpListGetFilterByItem     `mapstructure:"sessionID"`
 	LinkType      *linkTypeIpv6TcpListGetFilterByItem      `mapstructure:"linkType"`
 	Link1         *link1Ipv6TcpListGetFilterByItem         `mapstructure:"link1"`
@@ -4871,7 +4753,6 @@ func (s *Ipv6TcpListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	}
 	items["createdAtFrom"] = &s.FilterBy.CreatedAtFrom
 	items["createdAtTo"] = &s.FilterBy.CreatedAtTo
-	items["namespace"] = &s.FilterBy.Namespace
 	if s.FilterBy.SessionID != nil {
 		items["sessionID"] = s.FilterBy.SessionID
 	}
@@ -5090,13 +4971,6 @@ func (s *Ipv6TcpListGetSearchIn) GetOptions() *utils.SearchOptions {
 				Type: "time.Time",
 				Actions: []string{
 					"lte",
-				},
-			},
-			{
-				Name: "namespace",
-				Type: "string",
-				Actions: []string{
-					"eq",
 				},
 			},
 			{
@@ -7845,27 +7719,6 @@ func (i *traceIDNetworkStackListGetFilterByItem) GetValue() any {
 	return i.Value
 }
 
-type namespaceNetworkStackListGetFilterByItem struct {
-	Action string `mapstructure:"action" binding:"required,oneof=eq"`
-	Value  string `mapstructure:"value" binding:""`
-}
-
-func (i *namespaceNetworkStackListGetFilterByItem) GetName() string {
-	return "namespace"
-}
-
-func (i *namespaceNetworkStackListGetFilterByItem) GetColumn() string {
-	return "namespace"
-}
-
-func (i *namespaceNetworkStackListGetFilterByItem) GetAction() string {
-	return i.Action
-}
-
-func (i *namespaceNetworkStackListGetFilterByItem) GetValue() any {
-	return i.Value
-}
-
 type sessionIDNetworkStackListGetFilterByItem struct {
 	Action string             `mapstructure:"action" binding:"required,oneof=eq neq"`
 	Value  serializer.HexUUID `mapstructure:"value" binding:""`
@@ -7914,7 +7767,6 @@ type NetworkStackListGetFilterBy struct {
 	CreatedAtFrom createdAtFromNetworkStackListGetFilterByItem  `mapstructure:"createdAtFrom" binding:"required"`
 	CreatedAtTo   createdAtToNetworkStackListGetFilterByItem    `mapstructure:"createdAtTo" binding:"required"`
 	TraceID       traceIDNetworkStackListGetFilterByItem        `mapstructure:"traceID" binding:"required"`
-	Namespace     *namespaceNetworkStackListGetFilterByItem     `mapstructure:"namespace"`
 	SessionID     *sessionIDNetworkStackListGetFilterByItem     `mapstructure:"sessionID"`
 	Cli2Srv       *cli2SrvNetworkStackListGetFilterByItem       `mapstructure:"cli2Srv"`
 }
@@ -7969,9 +7821,6 @@ func (s *NetworkStackListGetSearchIn) GetFilterBy() map[string]utils.FilterByIte
 	items["createdAtFrom"] = &s.FilterBy.CreatedAtFrom
 	items["createdAtTo"] = &s.FilterBy.CreatedAtTo
 	items["traceID"] = &s.FilterBy.TraceID
-	if s.FilterBy.Namespace != nil {
-		items["namespace"] = s.FilterBy.Namespace
-	}
 	if s.FilterBy.SessionID != nil {
 		items["sessionID"] = s.FilterBy.SessionID
 	}
@@ -8076,13 +7925,6 @@ func (s *NetworkStackListGetSearchIn) GetOptions() *utils.SearchOptions {
 			{
 				Name: "traceID",
 				Type: "serializer.HexUUID",
-				Actions: []string{
-					"eq",
-				},
-			},
-			{
-				Name: "namespace",
-				Type: "string",
 				Actions: []string{
 					"eq",
 				},
@@ -11943,6 +11785,8 @@ func (s *RbacPolicyTemplateListGetSearchIn) ResolveSelectColumns() []string {
 			add("target")
 		case "action":
 			add("action")
+		case "scope":
+			add("scope")
 		}
 	}
 	return columns
@@ -12080,6 +11924,422 @@ func (s *RbacPolicyTemplateListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"updatedAt",
 			"target",
 			"action",
+			"scope",
+		},
+	}
+}
+
+type createdAtRoleListGetOrderByItem int
+
+func (i *createdAtRoleListGetOrderByItem) GetName() string {
+	return "createdAt"
+}
+
+func (i *createdAtRoleListGetOrderByItem) GetColumn() string {
+	return "created_at"
+}
+
+func (i *createdAtRoleListGetOrderByItem) GetOrder() string {
+	if *i == 1 {
+		return "ASC"
+	} else {
+		return "DESC"
+	}
+}
+
+type updatedAtRoleListGetOrderByItem int
+
+func (i *updatedAtRoleListGetOrderByItem) GetName() string {
+	return "updatedAt"
+}
+
+func (i *updatedAtRoleListGetOrderByItem) GetColumn() string {
+	return "updated_at"
+}
+
+func (i *updatedAtRoleListGetOrderByItem) GetOrder() string {
+	if *i == 1 {
+		return "ASC"
+	} else {
+		return "DESC"
+	}
+}
+
+type RoleListGetOrderBy struct {
+	Name  string `mapstructure:"name" binding:"required,oneof=createdAt updatedAt"`
+	Order int    `mapstructure:"order" binding:"oneof=1 -1"`
+}
+type createdAtRoleListGetFilterByItem struct {
+	Action string    `mapstructure:"action" binding:"required,oneof=eq neq nil lt lte gt gte"`
+	Value  time.Time `mapstructure:"value" binding:"required"`
+}
+
+func (i *createdAtRoleListGetFilterByItem) GetName() string {
+	return "createdAt"
+}
+
+func (i *createdAtRoleListGetFilterByItem) GetColumn() string {
+	return "created_at"
+}
+
+func (i *createdAtRoleListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *createdAtRoleListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type createdAtTimeRoleListGetFilterByItem struct {
+	Action string              `mapstructure:"action" binding:"required,oneof=eq neq nil lt lte gt gte"`
+	Value  serializer.TimeOnly `mapstructure:"value" binding:"required"`
+}
+
+func (i *createdAtTimeRoleListGetFilterByItem) GetName() string {
+	return "createdAtTime"
+}
+
+func (i *createdAtTimeRoleListGetFilterByItem) GetColumn() string {
+	return "Time(created_at)"
+}
+
+func (i *createdAtTimeRoleListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *createdAtTimeRoleListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type createdAtDateRoleListGetFilterByItem struct {
+	Action string              `mapstructure:"action" binding:"required,oneof=eq neq nil lt lte gt gte"`
+	Value  serializer.DateOnly `mapstructure:"value" binding:"required"`
+}
+
+func (i *createdAtDateRoleListGetFilterByItem) GetName() string {
+	return "createdAtDate"
+}
+
+func (i *createdAtDateRoleListGetFilterByItem) GetColumn() string {
+	return "Date(created_at)"
+}
+
+func (i *createdAtDateRoleListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *createdAtDateRoleListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type updatedAtRoleListGetFilterByItem struct {
+	Action string    `mapstructure:"action" binding:"required,oneof=eq neq nil lt lte gt gte"`
+	Value  time.Time `mapstructure:"value" binding:"required"`
+}
+
+func (i *updatedAtRoleListGetFilterByItem) GetName() string {
+	return "updatedAt"
+}
+
+func (i *updatedAtRoleListGetFilterByItem) GetColumn() string {
+	return "updated_at"
+}
+
+func (i *updatedAtRoleListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *updatedAtRoleListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type updatedAtTimeRoleListGetFilterByItem struct {
+	Action string              `mapstructure:"action" binding:"required,oneof=eq neq nil lt lte gt gte"`
+	Value  serializer.TimeOnly `mapstructure:"value" binding:"required"`
+}
+
+func (i *updatedAtTimeRoleListGetFilterByItem) GetName() string {
+	return "updatedAtTime"
+}
+
+func (i *updatedAtTimeRoleListGetFilterByItem) GetColumn() string {
+	return "Time(updated_at)"
+}
+
+func (i *updatedAtTimeRoleListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *updatedAtTimeRoleListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type updatedAtDateRoleListGetFilterByItem struct {
+	Action string              `mapstructure:"action" binding:"required,oneof=eq neq nil lt lte gt gte"`
+	Value  serializer.DateOnly `mapstructure:"value" binding:"required"`
+}
+
+func (i *updatedAtDateRoleListGetFilterByItem) GetName() string {
+	return "updatedAtDate"
+}
+
+func (i *updatedAtDateRoleListGetFilterByItem) GetColumn() string {
+	return "Date(updated_at)"
+}
+
+func (i *updatedAtDateRoleListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *updatedAtDateRoleListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type nameRoleListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq neq pfx npfx ipfx inpfx sfx nsfx isfx insfx ctn nctn ictn inctn"`
+	Value  string `mapstructure:"value" binding:""`
+}
+
+func (i *nameRoleListGetFilterByItem) GetName() string {
+	return "name"
+}
+
+func (i *nameRoleListGetFilterByItem) GetColumn() string {
+	return "name"
+}
+
+func (i *nameRoleListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *nameRoleListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type RoleListGetFilterBy struct {
+	CreatedAt     *createdAtRoleListGetFilterByItem     `mapstructure:"createdAt"`
+	CreatedAtTime *createdAtTimeRoleListGetFilterByItem `mapstructure:"createdAtTime"`
+	CreatedAtDate *createdAtDateRoleListGetFilterByItem `mapstructure:"createdAtDate"`
+	UpdatedAt     *updatedAtRoleListGetFilterByItem     `mapstructure:"updatedAt"`
+	UpdatedAtTime *updatedAtTimeRoleListGetFilterByItem `mapstructure:"updatedAtTime"`
+	UpdatedAtDate *updatedAtDateRoleListGetFilterByItem `mapstructure:"updatedAtDate"`
+	Name          *nameRoleListGetFilterByItem          `mapstructure:"name"`
+}
+
+type RoleListGetSearchIn struct {
+	Pagination
+	Greedy   bool                 `mapstructure:"greedy" default:"false"`
+	OrderBy  []RoleListGetOrderBy `mapstructure:"orderBy"`
+	FilterBy *RoleListGetFilterBy `mapstructure:"filterBy"`
+	Fields   []string             `mapstructure:"fields"`
+}
+
+func (s *RoleListGetSearchIn) GetGreedy() bool {
+	return s.Greedy
+}
+
+func (s *RoleListGetSearchIn) GetOrderBy() []utils.OrderByItem {
+	items := make([]utils.OrderByItem, 0)
+	if s.OrderBy == nil {
+		return items
+	}
+	for _, ord := range s.OrderBy {
+		switch ord.Name {
+		case "createdAt":
+			item := createdAtRoleListGetOrderByItem(ord.Order)
+			items = append(items, &item)
+		case "updatedAt":
+			item := updatedAtRoleListGetOrderByItem(ord.Order)
+			items = append(items, &item)
+		}
+	}
+	return items
+}
+
+func (s *RoleListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
+	items := make(map[string]utils.FilterByItem)
+	if s.FilterBy == nil {
+		return items
+	}
+	if s.FilterBy.CreatedAt != nil {
+		items["createdAt"] = s.FilterBy.CreatedAt
+	}
+	if s.FilterBy.CreatedAtTime != nil {
+		items["createdAtTime"] = s.FilterBy.CreatedAtTime
+	}
+	if s.FilterBy.CreatedAtDate != nil {
+		items["createdAtDate"] = s.FilterBy.CreatedAtDate
+	}
+	if s.FilterBy.UpdatedAt != nil {
+		items["updatedAt"] = s.FilterBy.UpdatedAt
+	}
+	if s.FilterBy.UpdatedAtTime != nil {
+		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
+	}
+	if s.FilterBy.UpdatedAtDate != nil {
+		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
+	}
+	if s.FilterBy.Name != nil {
+		items["name"] = s.FilterBy.Name
+	}
+	return items
+}
+
+func (s *RoleListGetSearchIn) GetFields() []string {
+	return s.Fields
+}
+
+func (s *RoleListGetSearchIn) ResolveSelectColumns() []string {
+	if len(s.Fields) == 0 {
+		return nil
+	}
+	columns := make([]string, 0, len(s.Fields))
+	seen := make(map[string]struct{}, len(s.Fields))
+	add := func(column string) {
+		if _, dup := seen[column]; dup {
+			return
+		}
+		seen[column] = struct{}{}
+		columns = append(columns, column)
+	}
+	for _, name := range s.Fields {
+		switch name {
+		case "id":
+			add("id")
+		case "createdAt":
+			add("created_at")
+		case "updatedAt":
+			add("updated_at")
+		case "ownerNamespace":
+			add("owner_namespace")
+		case "name":
+			add("name")
+		case "description":
+			add("description")
+		case "builtin":
+			add("builtin")
+		case "permissions":
+			add("id")
+		}
+	}
+	return columns
+}
+
+func (s *RoleListGetSearchIn) GetOptions() *utils.SearchOptions {
+	return &utils.SearchOptions{
+		OrderBy: []string{
+			"createdAt",
+			"updatedAt",
+		},
+		FilterBy: []*utils.FilterByOption{
+			{
+				Name: "createdAt",
+				Type: "time.Time",
+				Actions: []string{
+					"eq",
+					"neq",
+					"nil",
+					"lt",
+					"lte",
+					"gt",
+					"gte",
+				},
+			},
+			{
+				Name: "createdAtTime",
+				Type: "serializer.TimeOnly",
+				Actions: []string{
+					"eq",
+					"neq",
+					"nil",
+					"lt",
+					"lte",
+					"gt",
+					"gte",
+				},
+			},
+			{
+				Name: "createdAtDate",
+				Type: "serializer.DateOnly",
+				Actions: []string{
+					"eq",
+					"neq",
+					"nil",
+					"lt",
+					"lte",
+					"gt",
+					"gte",
+				},
+			},
+			{
+				Name: "updatedAt",
+				Type: "time.Time",
+				Actions: []string{
+					"eq",
+					"neq",
+					"nil",
+					"lt",
+					"lte",
+					"gt",
+					"gte",
+				},
+			},
+			{
+				Name: "updatedAtTime",
+				Type: "serializer.TimeOnly",
+				Actions: []string{
+					"eq",
+					"neq",
+					"nil",
+					"lt",
+					"lte",
+					"gt",
+					"gte",
+				},
+			},
+			{
+				Name: "updatedAtDate",
+				Type: "serializer.DateOnly",
+				Actions: []string{
+					"eq",
+					"neq",
+					"nil",
+					"lt",
+					"lte",
+					"gt",
+					"gte",
+				},
+			},
+			{
+				Name: "name",
+				Type: "string",
+				Actions: []string{
+					"eq",
+					"neq",
+					"pfx",
+					"npfx",
+					"ipfx",
+					"inpfx",
+					"sfx",
+					"nsfx",
+					"isfx",
+					"insfx",
+					"ctn",
+					"nctn",
+					"ictn",
+					"inctn",
+				},
+			},
+		},
+		Fields: []string{
+			"id",
+			"createdAt",
+			"updatedAt",
+			"ownerNamespace",
+			"name",
+			"description",
+			"builtin",
+			"permissions",
 		},
 	}
 }
@@ -14445,6 +14705,8 @@ func (s *UserListGetSearchIn) ResolveSelectColumns() []string {
 			add("deleted_at")
 		case "unionID":
 			add("union_id")
+		case "ownerNamespace":
+			add("owner_namespace")
 		case "nickleName":
 			add("nickle_name")
 		case "username":
@@ -14619,6 +14881,7 @@ func (s *UserListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"updatedAt",
 			"deletedAt",
 			"unionID",
+			"ownerNamespace",
 			"nickleName",
 			"username",
 			"email",
