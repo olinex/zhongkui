@@ -22,6 +22,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/manager/metaroute"
 	"zhongkuisec.com/zhongkui/internal/pkg/enum"
 	"zhongkuisec.com/zhongkui/internal/pkg/utils"
 )
@@ -74,6 +75,8 @@ func RegisterApi(group *gin.RouterGroup, path, description string, opts ...Metad
 	fullPath := joinApiPath(group.BasePath(), path)
 	assertApiDescription(fullPath, description)
 	group.OPTIONS(path, structMetaHandler(options))
+	// 登记元信息路由：只有登记过的路径，OPTIONS 才允许仅认证放行（见 metaroute 包说明）。
+	metaroute.Mark(fullPath)
 	recordApi(fullPath, options)
 }
 
@@ -89,6 +92,8 @@ func RegisterListApi[M utils.SearcherIn, N utils.TotalOut](group *gin.RouterGrou
 	fullPath := joinApiPath(group.BasePath(), path)
 	assertApiDescription(fullPath, description)
 	group.OPTIONS(path, listMetaHandler[M, N](options))
+	// 登记元信息路由：只有登记过的路径，OPTIONS 才允许仅认证放行（见 metaroute 包说明）。
+	metaroute.Mark(fullPath)
 	recordApi(fullPath, options)
 }
 

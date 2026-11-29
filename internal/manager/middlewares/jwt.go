@@ -1,6 +1,8 @@
 package middlewares
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 	"time"
 
@@ -28,6 +30,14 @@ type UserClaims struct {
 	NickleName string `json:"nickleName"`
 	// Email 用户邮箱地址
 	Email string `json:"email"`
+	// PwdFP 是签发时刻用户密码列密文的 SHA-256 指纹（取前 16 字节的十六进制），
+	// 用作「凭据版本」把令牌与当时的密码绑定：用户改密或管理员重置密码后该列密文变化
+	// （每次加密都使用新的随机 nonce），携带旧指纹的令牌随即失效，从而在没有任何服务端
+	// 会话表的前提下获得令牌撤销能力。
+	//
+	// 注意：该声明是必需的 BREAKING 变更——升级后历史令牌（不含 pwdFP）一律被拒绝，
+	// 所有用户需要重新登录一次以换取带指纹的新令牌。
+	PwdFP string `json:"pwdFP"`
 }
 
 // JwtAuthenticator JWT 认证器
@@ -88,15 +98,75 @@ func (j *JwtAuthenticator) appendPrefix(token string) string {
 }
 
 // managable 检查声明是否可管理
-// 验证令牌的签发者和主题是否与配置匹配
+// 判定令牌的签发者、主题与受众是否与配置一致。
+//
+// 该判断用于 boundary 场景：parseWithoutTimeValidation 显式跳过 golang-jwt 的声明校验
+// （否则过期令牌无法进入刷新窗口分支），此时 WithIssuer/WithSubject/WithAudience 选项
+// 不会被执行，必须在这里把同一组约束再判一遍，避免刷新路径放宽声明要求。
 // 参数:
 //   - claims: 用户声明
 //
 // 返回:
 //   - bool: 如果声明可管理返回 true，否则返回 false
 func (j *JwtAuthenticator) managable(claims *UserClaims) bool {
-	return (claims.Issuer == j.cfg.Issuer &&
-		claims.Subject == j.cfg.Subject)
+	if claims.Issuer != j.cfg.Issuer || claims.Subject != j.cfg.Subject {
+		return false
+	}
+	if len(j.cfg.Audience) == 0 {
+		return true
+	}
+	for _, expected := range j.cfg.Audience {
+		for _, actual := range claims.Audience {
+			if actual == expected {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// parserOptions 返回解析令牌时统一的声明校验选项。
+// iss / sub 必须与配置完全一致，aud 在配置了受众列表时要求令牌至少命中其一；
+// 受众为空表示未限定接收方，此时不下发 audience 选项，否则 WithAudience 会要求
+// 令牌必须携带 aud 声明而与「未配置即不校验」的语义相反。
+// 参数:
+//   - extra: 调用方追加的解析选项（如跳过时间校验）
+//
+// 返回:
+//   - []jwt.ParserOption: 可直接传给 jwt.ParseWithClaims 的选项列表
+func (j *JwtAuthenticator) parserOptions(extra ...jwt.ParserOption) []jwt.ParserOption {
+	opts := []jwt.ParserOption{
+		jwt.WithIssuer(j.cfg.Issuer),
+		jwt.WithSubject(j.cfg.Subject),
+	}
+	if len(j.cfg.Audience) > 0 {
+		opts = append(opts, jwt.WithAudience(j.cfg.Audience...))
+	}
+	return append(opts, extra...)
+}
+
+// passwordFingerprint 计算用户密码列密文的凭据指纹。
+//
+// 取 sha256(密文) 前 16 字节的十六进制：密文每经历一次改密都会以新的随机 nonce 重新加密，
+// 因此指纹变化即等价于「密码已变更」，无需新增数据库列；而指纹本身不含明文，也不足以
+// 反推口令，可以安全地放进客户端可见的 JWT 声明。摘要截断到 16 字节仍是 128 位，
+// 作为同一口令版本的一致性标识已远超碰撞所需。
+// 参数:
+//   - user: 已从数据库加载的用户（Password 需带密文）
+//
+// 返回:
+//   - string: 十六进制指纹
+//   - bool: 密文不可得时返回 false，调用方据此 fail-closed
+func passwordFingerprint(user *core.User) (string, bool) {
+	if user == nil || user.Password == nil {
+		return "", false
+	}
+	cipher := user.Password.Cipher()
+	if len(cipher) == 0 {
+		return "", false
+	}
+	sum := sha256.Sum256(cipher)
+	return hex.EncodeToString(sum[:16]), true
 }
 
 // getPureToken 从 Gin 上下文中获取纯净的令牌（移除前缀）
@@ -114,7 +184,7 @@ func (j *JwtAuthenticator) getPureToken(c *gin.Context) string {
 }
 
 // Parse 解析 JWT 令牌
-// 使用配置的密钥验证令牌签名，并提取用户声明
+// 使用配置的密钥验证令牌签名，并校验 iss / sub / aud 声明后提取用户声明
 // 参数:
 //   - token: 待解析的 JWT 令牌字符串
 //
@@ -132,7 +202,7 @@ func (j *JwtAuthenticator) Parse(token string) (*jwt.Token, *UserClaims, error) 
 		} else {
 			return cryptoKey, nil
 		}
-	})
+	}, j.parserOptions()...)
 	return jToken, &claims, errors.WithStack(err)
 }
 
@@ -158,6 +228,13 @@ func (j *JwtAuthenticator) Authenticate(c *gin.Context) *core.User {
 	if err := j.db.Where("active = ?", true).Take(&user, &core.User{UnionID: claims.UnionID}).Error; err != nil || user.ID == 0 {
 		return nil
 	}
+	// 凭据指纹比对：改密（含管理员重置）后密码列密文变化，旧令牌的 pwdFP 不再匹配。
+	// 缺失指纹的历史令牌同样在此被拒（有意的 BREAKING）。日志只写结论，不打印指纹本身。
+	fingerprint, ok := passwordFingerprint(&user)
+	if !ok || claims.PwdFP != fingerprint {
+		GetLogger(c).Debugf(c, nil, "jwt authenticate failed cause: credential fingerprint mismatch")
+		return nil
+	}
 	return &user
 }
 
@@ -181,7 +258,11 @@ func (j *JwtAuthenticator) AuthenticateRequest(c *gin.Context) (*core.User, *res
 }
 
 // Sign 为用户创建 JWT 令牌
-// 根据用户信息生成包含声明的 JWT 令牌
+// 根据用户信息生成包含声明的 JWT 令牌。
+//
+// 密码列密文不可得（user 为 nil、Password 为 nil 或 Crypto 未携带密文）时拒绝签发并返回
+// 内部错误：此时算不出凭据指纹，签出的令牌必然在 Authenticate 处被拒，fail-closed 可以让
+// 调用方第一时间看到「取用户时漏了密码列」这类装配错误，而不是发出一个注定无效的令牌。
 // 参数:
 //   - user: 用户对象
 //
@@ -189,11 +270,16 @@ func (j *JwtAuthenticator) AuthenticateRequest(c *gin.Context) (*core.User, *res
 //   - string: 生成的 JWT 令牌字符串（包含前缀）
 //   - *CodeError: 生成过程中出现的错误
 func (j *JwtAuthenticator) Sign(user *core.User) (string, *response.CodeError) {
+	fingerprint, ok := passwordFingerprint(user)
+	if !ok {
+		return "", response.CreateAccidentError(errors.New("jwt sign refused: user password cipher is unavailable"))
+	}
 	claims := UserClaims{
 		RegisteredClaims: j.cfg.ToJwtRegisterClaims(),
 		UnionID:          user.UnionID,
 		NickleName:       user.NickleName,
 		Email:            user.Email,
+		PwdFP:            fingerprint,
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS512, claims)
 	if cryptoKey, err := j.cfg.ExtractCryptoKey(j.kd); err != nil {
@@ -209,6 +295,8 @@ func (j *JwtAuthenticator) Sign(user *core.User) (string, *response.CodeError) {
 // parseWithoutTimeValidation 解析 JWT 令牌但不校验时间类声明（exp/nbf/iat），
 // 仅供 Refresh 使用：过期令牌在刷新窗口内仍可被解析并重新签发，
 // 从而支持"持续访问则令牌持续有效"的滑动过期策略。
+// 由于跳过了 golang-jwt 的声明校验，issuer/subject/audience 选项在此路径不生效，
+// 调用方必须额外经 managable 复核同一组约束。
 func (j *JwtAuthenticator) parseWithoutTimeValidation(token string) (*jwt.Token, *UserClaims, error) {
 	claims := UserClaims{}
 	jToken, err := jwt.ParseWithClaims(token, &claims, func(token *jwt.Token) (any, error) {
@@ -219,7 +307,7 @@ func (j *JwtAuthenticator) parseWithoutTimeValidation(token string) (*jwt.Token,
 		} else {
 			return cryptoKey, nil
 		}
-	}, jwt.WithoutClaimsValidation())
+	}, j.parserOptions(jwt.WithoutClaimsValidation())...)
 	return jToken, &claims, errors.WithStack(err)
 }
 
@@ -249,22 +337,32 @@ func (j *JwtAuthenticator) Refresh(c *gin.Context) (string, *response.CodeError)
 	if err := j.db.Where("active = ?", true).Take(&user, &core.User{UnionID: claims.UnionID}).Error; err != nil || user.ID == 0 {
 		return "", response.ErrJwtBadToken
 	}
+	// 刷新前复核凭据指纹：改密后旧令牌不得再续期，否则「改密即撤销」只对未过期的
+	// access token 生效，攻击者仍可在刷新窗口内把它无限续期，撤销形同虚设
+	fingerprint, ok := passwordFingerprint(&user)
+	if !ok || claims.PwdFP != fingerprint {
+		return "", response.ErrJwtBadToken
+	}
 	// 在刷新窗口内一律重新签发（滑动过期）。前端在令牌剩余寿命的 90% 处触发刷新，
 	// 若此处对未过期令牌原样返回，exp 不会延后，前端按「剩余寿命 × 0.9」重排的续期
 	// 定时会等比收缩至毫秒级，既产生密集的刷新请求，也会在过期瞬间让在途请求拿到
 	// 401 而被强制登出（进而卸载 AI 抽屉、中止在途 SSE 流）。
-	return j.Sign(&core.User{
-		UnionID:    claims.UnionID,
-		NickleName: claims.NickleName,
-		Email:      claims.Email,
-	})
+	// 直接用刚从库里加载的 user 签发：它同时带着最新昵称/邮箱与密码列密文，
+	// 若像以往那样仅用声明里的字段重建 User，就会丢掉凭据指纹而签出必被拒的令牌。
+	return j.Sign(&user)
 }
 
 // TokenCookieInject 将令牌注入到 Cookie 中
+//
+// 下发前按配置设置 SameSite（默认 lax）：跨站子请求（表单、图片、iframe 等）不再自动携带该
+// Cookie，使大多数 CSRF 场景失去凭据，同时保留顶级导航（如从外部链接进入）仍带 Cookie 的
+// 可用性；需要更严格时可配置为 strict。SameSite 无法经 http.SetCookie 设置，只能走 Gin 的
+// SetSameSite，故必须在下发前调用。
 // 参数:
 //   - c: Gin 上下文
 //   - token: JWT 令牌字符串
 func (j *JwtAuthenticator) TokenCookieInject(c *gin.Context, token string) {
+	c.SetSameSite(j.cfg.Cookie.SameSiteMode())
 	c.SetCookie(
 		j.cfg.Cookie.Name,
 		token,

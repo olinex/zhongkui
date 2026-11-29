@@ -1579,6 +1579,7 @@ title:
   featureUnavailable: Feature Unavailable
   userProfile: User Profile
   profileInfo: Profile Info
+  emailChange: Sign-in Email
   frontendConfigSync: Frontend Config Sync
   accessKey: Access Key
   aiKnowledge: Knowledge Base
@@ -1945,7 +1946,8 @@ page:
     builtinReadonly: Builtin tools are maintained by the system and cannot be deleted
 profile:
   pageSubtitle: Manage your account details, access keys and password security
-  infoSubtitle: Update your nickname and email, then click "Update" to save
+  infoSubtitle: Update your nickname, then click "Update" to save
+  emailSubtitle: Your sign-in email is a password-recovery credential; changing it requires your current password
   accessKeySubtitle: Access keys enable programmatic API access; keep them safe after creation
   passwordSubtitle: Change your sign-in password. Prefer a strong password and rotate it regularly
   emptyAccessKeys: No access keys yet
@@ -1969,6 +1971,7 @@ notice:
   resetTokenMissing: "The reset link is invalid or missing a valid token, please request a new password reset"
   goodBye: Good Bye!
   profileUpdated: Profile updated successfully!
+  emailChanged: Sign-in email updated successfully!
   passwordReset: Password reset successfully!
   frontendConfigSyncFailed: Frontend config sync failed, the last synced configuration has been restored
   missingParam: Missing a required parameter, cannot load the detail

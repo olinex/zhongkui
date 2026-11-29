@@ -91,6 +91,11 @@ func createTestUserInDB(db *database.DB, username, nickleName, email, password s
 	if err := db.Create(user).Error; err != nil {
 		panic("failed to create test user: " + err.Error())
 	}
+	// 重新读回用户：password 是 crypto 序列化字段，写库侧构造的 Crypto 只带明文，
+	// 读库后才带密文，而 JWT 的凭据指纹取自密文，不重读会签不出令牌
+	if err := db.Take(user, "id = ?", user.ID).Error; err != nil {
+		panic("failed to reload test user: " + err.Error())
+	}
 	return user
 }
 
@@ -403,6 +408,7 @@ func TestUserPasswordLogin(t *testing.T) {
 		loggingLogger := createTestLoggingLogger()
 		r := setupUserSelfTestRouterWithDB(db)
 		r.Use(injectLoggerMiddleware(loggingLogger))
+		r.Use(newTestRateLimiterFactory(t, 10, 5).Middleware())
 		r.Use(func(c *gin.Context) {
 			c.Set(middlewares.AuthCtxName, middlewares.NewAuthenticator(authenticator))
 			c.Next()
@@ -501,6 +507,67 @@ func TestUserPasswordLogin(t *testing.T) {
 
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
 		})
+
+		Convey("同一来源地址连续登录超过上限时返回 429 CodeTooManyRequests", func() {
+			// 账号名须满足 alphaunicode（仅字母），故不使用数字后缀
+			createTestUserInDB(db, "loginlimitone", "限流用户一", "loginlimitone@example.com", "Str0ngP@ss", true)
+			createTestUserInDB(db, "loginlimittwo", "限流用户二", "loginlimittwo@example.com", "Str0ngP@ss", true)
+
+			// 上限设为 1：同一来源的第二次请求即使换了账号且口令正确，也因来源维度超限被拒
+			r2 := setupUserSelfTestRouterWithDB(db)
+			r2.Use(injectLoggerMiddleware(loggingLogger))
+			r2.Use(newTestRateLimiterFactory(t, 1, 5).Middleware())
+			r2.Use(func(c *gin.Context) {
+				c.Set(middlewares.AuthCtxName, middlewares.NewAuthenticator(authenticator))
+				c.Next()
+			})
+			r2.POST("/api/v1/user/password/login", UserPasswordLogin)
+
+			post := func(remoteAddr, username string) *httptest.ResponseRecorder {
+				body, _ := json.Marshal(map[string]any{"username": username, "password": "Str0ngP@ss"})
+				w := httptest.NewRecorder()
+				req := httptest.NewRequest(http.MethodPost, "/api/v1/user/password/login", bytes.NewReader(body))
+				req.RemoteAddr = remoteAddr
+				req.Header.Set("Content-Type", "application/json")
+				r2.ServeHTTP(w, req)
+				return w
+			}
+
+			So(post("192.0.2.20:1234", "loginlimitone").Code, ShouldEqual, http.StatusOK)
+
+			w := post("192.0.2.20:5678", "loginlimittwo")
+			So(w.Code, ShouldEqual, http.StatusTooManyRequests)
+			var rsp map[string]any
+			So(json.Unmarshal(w.Body.Bytes(), &rsp), ShouldBeNil)
+			So(rsp["code"], ShouldEqual, float64(resp.CodeTooManyRequests))
+		})
+
+		Convey("多来源地址轮换打同一账号超过账号维度上限时返回 429", func() {
+			createTestUserInDB(db, "loginlimitthree", "限流用户三", "loginlimitthree@example.com", "Str0ngP@ss", true)
+
+			// 上限设为 1：来源地址每次都不同，仅账号维度能拦住这次定向爆破
+			r2 := setupUserSelfTestRouterWithDB(db)
+			r2.Use(injectLoggerMiddleware(loggingLogger))
+			r2.Use(newTestRateLimiterFactory(t, 1, 5).Middleware())
+			r2.Use(func(c *gin.Context) {
+				c.Set(middlewares.AuthCtxName, middlewares.NewAuthenticator(authenticator))
+				c.Next()
+			})
+			r2.POST("/api/v1/user/password/login", UserPasswordLogin)
+
+			post := func(remoteAddr, username string) *httptest.ResponseRecorder {
+				body, _ := json.Marshal(map[string]any{"username": username, "password": "Str0ngP@ss"})
+				w := httptest.NewRecorder()
+				req := httptest.NewRequest(http.MethodPost, "/api/v1/user/password/login", bytes.NewReader(body))
+				req.RemoteAddr = remoteAddr
+				req.Header.Set("Content-Type", "application/json")
+				r2.ServeHTTP(w, req)
+				return w
+			}
+
+			So(post("192.0.2.30:1234", "loginlimitthree").Code, ShouldEqual, http.StatusOK)
+			So(post("192.0.2.31:1234", "loginlimitthree").Code, ShouldEqual, http.StatusTooManyRequests)
+		})
 	})
 }
 
@@ -578,10 +645,9 @@ func TestUserSelfProfileChange(t *testing.T) {
 		r := setupUserSelfTestRouterWithFullDeps(db, user)
 		r.POST("/api/v1/user/self/profile/change", UserSelfProfileChange)
 
-		Convey("应成功修改用户资料", func() {
+		Convey("仅修改昵称应成功且不需要口令", func() {
 			reqBody := map[string]any{
 				"nickleName": "更新后的昵称",
-				"email":      "updated@example.com",
 			}
 			body, _ := json.Marshal(reqBody)
 
@@ -595,12 +661,14 @@ func TestUserSelfProfileChange(t *testing.T) {
 			var updatedUser core.User
 			db.First(&updatedUser, "union_id = ?", user.UnionID)
 			So(updatedUser.NickleName, ShouldEqual, "更新后的昵称")
-			So(updatedUser.Email, ShouldEqual, "updated@example.com")
+			So(updatedUser.Email, ShouldEqual, "original@example.com")
 		})
 
-		Convey("应返回错误当请求体缺少必需字段时", func() {
+		Convey("请求体夹带邮箱时应被忽略，邮箱保持不变", func() {
 			reqBody := map[string]any{
-				"nickleName": "只有昵称的测试",
+				"nickleName": "忽略邮箱的昵称",
+				"email":      "smuggled@example.com",
+				"password":   "Str0ngP@ss",
 			}
 			body, _ := json.Marshal(reqBody)
 
@@ -609,7 +677,92 @@ func TestUserSelfProfileChange(t *testing.T) {
 			req.Header.Set("Content-Type", "application/json")
 			r.ServeHTTP(w, req)
 
-			So(w.Code, ShouldEqual, http.StatusInternalServerError)
+			So(w.Code, ShouldEqual, http.StatusOK)
+
+			var updatedUser core.User
+			db.First(&updatedUser, "union_id = ?", user.UnionID)
+			So(updatedUser.NickleName, ShouldEqual, "忽略邮箱的昵称")
+			// 资料接口不再具备改邮箱能力：外层字段被忽略，凭据只能经 /email/change 变更
+			So(updatedUser.Email, ShouldEqual, "original@example.com")
+		})
+
+		Convey("缺少昵称应返回 400", func() {
+			body := []byte(`{}`)
+
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/user/self/profile/change", bytes.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			r.ServeHTTP(w, req)
+
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+		})
+	})
+}
+
+func TestUserSelfEmailChange(t *testing.T) {
+	Convey("测试 UserSelfEmailChange 函数", t, func() {
+		db := createUserSelfTestDB(t)
+		// goconvey 会为每个叶子重新执行外层 Convey 体，导致每次 new 一个未提交事务；
+		// 若不在此处及时回滚，多个叶子事务会在连接池上重叠持有行锁，引发 PostgreSQL 锁等待（单测挂死）。
+		Reset(func() {
+			So(db.Rollback().Error, ShouldBeNil)
+		})
+		user := createTestUserInDB(db, "emailuser", "邮箱用户", "before@example.com", "Str0ngP@ss", true)
+		r := setupUserSelfTestRouterWithFullDeps(db, user)
+		r.POST("/api/v1/user/self/email/change", UserSelfEmailChange)
+
+		post := func(body map[string]any) *httptest.ResponseRecorder {
+			raw, _ := json.Marshal(body)
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/user/self/email/change", bytes.NewReader(raw))
+			req.Header.Set("Content-Type", "application/json")
+			r.ServeHTTP(w, req)
+			return w
+		}
+		loadEmail := func() string {
+			var current core.User
+			db.First(&current, "union_id = ?", user.UnionID)
+			return current.Email
+		}
+
+		Convey("携带正确口令应成功变更邮箱", func() {
+			w := post(map[string]any{"email": "after@example.com", "password": "Str0ngP@ss"})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			So(loadEmail(), ShouldEqual, "after@example.com")
+		})
+
+		Convey("缺少口令时应拒绝并返回 CodeOldPasswordCheckFailed", func() {
+			w := post(map[string]any{"email": "after@example.com"})
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			var rsp map[string]any
+			So(json.Unmarshal(w.Body.Bytes(), &rsp), ShouldBeNil)
+			// 缺字段属请求体校验失败；无论哪种，邮箱都不得被改动
+			So(loadEmail(), ShouldEqual, "before@example.com")
+		})
+
+		Convey("口令错误时应拒绝并返回 CodeOldPasswordCheckFailed", func() {
+			w := post(map[string]any{"email": "after@example.com", "password": "WrongP@ss1"})
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			var rsp map[string]any
+			So(json.Unmarshal(w.Body.Bytes(), &rsp), ShouldBeNil)
+			So(rsp["code"], ShouldEqual, float64(resp.CodeOldPasswordCheckFailed))
+			So(loadEmail(), ShouldEqual, "before@example.com")
+		})
+
+		Convey("新邮箱已被其他账号占用时应返回 CodeUsernameOrEmailAlreadyExist", func() {
+			createTestUserInDB(db, "otheremail", "占用用户", "taken@example.com", "Str0ngP@ss", true)
+			w := post(map[string]any{"email": "taken@example.com", "password": "Str0ngP@ss"})
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			var rsp map[string]any
+			So(json.Unmarshal(w.Body.Bytes(), &rsp), ShouldBeNil)
+			So(rsp["code"], ShouldEqual, float64(resp.CodeUsernameOrEmailAlreadyExist))
+			So(loadEmail(), ShouldEqual, "before@example.com")
+		})
+
+		Convey("邮箱与当前一致时应幂等成功且无需口令", func() {
+			w := post(map[string]any{"email": "before@example.com", "password": "Str0ngP@ss"})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			So(loadEmail(), ShouldEqual, "before@example.com")
 		})
 	})
 }
@@ -1258,9 +1411,10 @@ func TestUserSelfFrontendConfig(t *testing.T) {
 	})
 }
 
-// newTestPasswordResetLimiter 用内存版 Redis（miniredis）构造忘记密码申请限流器，
-// 使限流计数无需真实 Redis 即可在测试中生效；Redis 客户端与内存实例随测试结束自动关闭。
-func newTestPasswordResetLimiter(t *testing.T, limit int) *redis.FixedWindowLimiter {
+// newTestRateLimiterFactory 用内存版 Redis（miniredis）构造具名限流器工厂，
+// 使各场景限流无需真实 Redis 即可在测试中生效；Redis 客户端与内存实例随测试结束自动关闭。
+// 两个场景都给正数上限：工厂把「次数上限或窗口非正」视为装配错误（fail fast）。
+func newTestRateLimiterFactory(t *testing.T, loginLimit, passwordResetLimit int) *middlewares.RateLimiterFactory {
 	t.Helper()
 	mr := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Config{Type: redis.NormalType, Addr: mr.Addr()})
@@ -1268,18 +1422,21 @@ func newTestPasswordResetLimiter(t *testing.T, limit int) *redis.FixedWindowLimi
 		// 此处已脱离 goconvey 断言上下文，直接忽略关闭错误即可
 		_ = client.Shutdown()
 	})
-	return redis.NewFixedWindowLimiter(client, limit, time.Hour)
+	return middlewares.NewRateLimiterFactory(&config.Config{
+		Login:         config.LoginConfig{RateLimit: loginLimit, RateLimitWindow: time.Minute},
+		PasswordReset: config.PasswordResetConfig{RateLimit: passwordResetLimit, RateLimitWindow: time.Hour},
+	}, client)
 }
 
 // setupPasswordResetRouter 创建一个用于密码重置接口（forgot/reset）的测试引擎，
 // 注入核心数据库、日志、功能开关注册表（由 [smtp] 配置派生）、项目级配置、假 pipeline 投递客户端
-// 与「请求来源地址」维度的申请限流器。
-func setupPasswordResetRouter(db *database.DB, enq *fakePipelineEnqueuer, mailCfg *mail.Config, limiter *redis.FixedWindowLimiter) *gin.Engine {
+// 与含「忘记密码申请」场景的限流器工厂。
+func setupPasswordResetRouter(db *database.DB, enq *fakePipelineEnqueuer, mailCfg *mail.Config, rateLimiters *middlewares.RateLimiterFactory) *gin.Engine {
 	r := setupUserSelfTestRouterWithDB(db)
 	r.Use(injectLoggerMiddleware(createTestLoggingLogger()))
 	r.Use(middlewares.PipelineClientMiddleware(newFakePipelineClient(enq)))
 	r.Use(middlewares.FeatureRegistryMiddleware(features.NewRegistry(features.PasswordReset(mail.NewSender(mailCfg, createTestLoggingLogger(), message.NewPool())))))
-	r.Use(middlewares.PasswordResetLimiterMiddleware(limiter))
+	r.Use(rateLimiters.Middleware())
 	r.Use(func(c *gin.Context) {
 		c.Set(config.ConfigCtxName, &config.Config{
 			FrontendBaseURL: "http://127.0.0.1:8000",
@@ -1301,12 +1458,12 @@ func TestUserPasswordForgot(t *testing.T) {
 		user := createTestUserInDB(db, "forgotuser", "忘记密码用户", "forgot@example.com", "OldP@ssw0rd", true)
 		enq := &fakePipelineEnqueuer{}
 		enabledCfg := &mail.Config{Enabled: true, Host: "smtp.example.com", From: "no-reply@example.com"}
-		r := setupPasswordResetRouter(db, enq, enabledCfg, newTestPasswordResetLimiter(t, 5))
+		r := setupPasswordResetRouter(db, enq, enabledCfg, newTestRateLimiterFactory(t, 10, 5))
 		r.POST("/api/v1/user/password/forgot", UserPasswordForgot)
 
 		Convey("SMTP 未启用时返回 400 CodePasswordResetUnavailable", func() {
 			disabledCfg := &mail.Config{Enabled: false}
-			r2 := setupPasswordResetRouter(db, enq, disabledCfg, newTestPasswordResetLimiter(t, 5))
+			r2 := setupPasswordResetRouter(db, enq, disabledCfg, newTestRateLimiterFactory(t, 10, 5))
 			r2.POST("/api/v1/user/password/forgot", UserPasswordForgot)
 
 			body, _ := json.Marshal(map[string]any{"username": user.Username, "email": user.Email})
@@ -1371,7 +1528,7 @@ func TestUserPasswordForgot(t *testing.T) {
 			// 限流维度为请求来源地址：上限设为 2，同一来源（httptest 默认 RemoteAddr 相同）
 			// 连续提交 3 个「互不相同」的账号名 / 邮箱组合，第三次仍应被拒绝。
 			// 若限流维度仍是「账号名 + 邮箱」，三次各为新键皆会放行——本用例即该维度的回归证明。
-			r2 := setupPasswordResetRouter(db, enq, enabledCfg, newTestPasswordResetLimiter(t, 2))
+			r2 := setupPasswordResetRouter(db, enq, enabledCfg, newTestRateLimiterFactory(t, 10, 2))
 			r2.POST("/api/v1/user/password/forgot", UserPasswordForgot)
 
 			post := func(username, email string) int {
@@ -1401,7 +1558,7 @@ func TestUserPasswordForgot(t *testing.T) {
 
 		Convey("不同来源地址各自独立计数，互不影响", func() {
 			// 上限设为 1：同一来源第二次提交即超限，而另一来源仍可正常申请
-			r2 := setupPasswordResetRouter(db, enq, enabledCfg, newTestPasswordResetLimiter(t, 1))
+			r2 := setupPasswordResetRouter(db, enq, enabledCfg, newTestRateLimiterFactory(t, 10, 1))
 			r2.POST("/api/v1/user/password/forgot", UserPasswordForgot)
 
 			post := func(remoteAddr, username, email string) int {
@@ -1432,7 +1589,7 @@ func TestUserPasswordResetByToken(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		user := createTestUserInDB(db, "resettokenuser", "令牌重置用户", "resettoken@example.com", "OldP@ssw0rd", true)
-		r := setupPasswordResetRouter(db, &fakePipelineEnqueuer{}, &mail.Config{Enabled: true, Host: "smtp.example.com", From: "no-reply@example.com"}, newTestPasswordResetLimiter(t, 5))
+		r := setupPasswordResetRouter(db, &fakePipelineEnqueuer{}, &mail.Config{Enabled: true, Host: "smtp.example.com", From: "no-reply@example.com"}, newTestRateLimiterFactory(t, 10, 5))
 		r.POST("/api/v1/user/password/reset", UserPasswordResetByToken)
 
 		// 生成有效令牌并入库；仅哈希入库

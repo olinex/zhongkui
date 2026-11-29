@@ -14,7 +14,13 @@ import (
 const apiInvokeMaxParamsBytes = 64 << 10
 
 // apiInvokePathParamPattern 限定路径参数允许的字符：只接受常见的标识符字符，拒绝斜杠、问号、
-// 井号与空白，避免参数值改变请求路径或注入查询串。
+// 井号与空白，避免参数值改变请求路径或注入查询串。`.` 与 `..` 虽匹配该字符集，却会被浏览器或
+// 服务端按点段折叠路径，故由 apiInvokeResolvePath 单独拒绝，防止绕开能力声明的端点。
+//
+// 这一检查与服务端全局的 CanonicalPathMiddleware 不是重复的一道：本函数产出的是**交给浏览器
+// 执行**的规范路径，而浏览器会在发请求前把 /a/b/../c 折叠成 /a/c——服务端永远看不到原始点段，
+// 其路径守卫无从拦截。因此在「构造待执行路径」这一跳就必须拒绝点段；服务端守卫负责的是
+// 「到达服务端的路径形态」这一跳。两跳各守一端，缺一不可。
 var apiInvokePathParamPattern = regexp.MustCompile(`^[A-Za-z0-9._~-]+$`)
 
 // apiInvokeArgs 是模型给出的 api_invoke 原始入参。
@@ -108,7 +114,7 @@ func apiInvokeParams(raw json.RawMessage) (json.RawMessage, error) {
 }
 
 // apiInvokeResolvePath 用 pathParams 填充路径中的 :param 占位符：占位符必须全部提供、不得
-// 提供未声明的键，取值必须匹配受限字符集。无占位符时 pathParams 必须为空。
+// 提供未声明的键，取值必须匹配受限字符集且不得是点段（`.` / `..`）。无占位符时 pathParams 必须为空。
 func apiInvokeResolvePath(template string, pathParams map[string]string) (string, error) {
 	// gin 还支持 *name catch-all 与 \: 转义，当前能力声明不使用这类模板；显式拒绝，避免把
 	// 通配符原样留在最终 URL 中导致请求打到错误路径。
@@ -137,6 +143,13 @@ func apiInvokeResolvePath(template string, pathParams map[string]string) (string
 		}
 		if !apiInvokePathParamPattern.MatchString(value) {
 			return "", errors.Newf("api_invoke: path parameter %s contains characters that are not allowed", quote(name))
+		}
+		// 点段会被路径规范化折叠（/api/v1/ai/doc/../get → /api/v1/ai/get），使实际请求落到能力
+		// 声明之外的端点；这里显式拒绝，取值的其余合法字符（含 a.b、v1.2）不受影响。
+		// 折叠发生在浏览器发请求之前，服务端的 CanonicalPathMiddleware 看不到原始点段，
+		// 因此这一跳的校验无法下沉到服务端，必须留在规范路径的构造处。
+		if value == "." || value == ".." {
+			return "", errors.Newf("api_invoke: path parameter %s must not be a dot segment", quote(name))
 		}
 	}
 	// 按整段替换而不是全串替换，避免 :id 命中 :idx 之类的前缀重叠。

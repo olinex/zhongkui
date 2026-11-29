@@ -2,6 +2,8 @@
 package signature
 
 import (
+	"crypto/hmac"
+	"encoding/base64"
 	"fmt"
 	"strings"
 
@@ -48,7 +50,12 @@ func (s *Signaturer) Sign(value string) (string, error) {
 //  1. 按 ":" 分割签名字符串，确认格式为 "<prefix>:<签名值>"
 //  2. 校验前缀是否与签名器的前缀一致
 //  3. 使用签名器的密钥和签名函数对原始值重新计算签名
-//  4. 比较计算结果与签名值是否一致
+//  4. 以常量时间比较计算结果与签名值是否一致
+//
+// 第 4 步先把两侧的签名文本解码为原始字节再用 hmac.Equal 比较，而不是直接比较字符串：
+// Go 的字符串比较在首个不同字节处即返回，比较耗时随「前缀匹配长度」变化，攻击者可据此
+// 逐字节爆破签名值（时序侧信道）。任一侧解码失败按「格式错误」处理并返回 false, nil，
+// 与既有语义一致，不 panic。
 //
 // signature: 待校验的签名字符串，格式应为 "<prefix>:<签名值>"
 // raw: 原始值
@@ -65,7 +72,15 @@ func (s *Signaturer) Check(signature, raw string) (bool, error) {
 	if err != nil {
 		return false, errors.WithStack(err)
 	}
-	if check != parts[1] {
+	expected, err := base64.StdEncoding.DecodeString(check)
+	if err != nil {
+		return false, nil
+	}
+	actual, err := base64.StdEncoding.DecodeString(parts[1])
+	if err != nil {
+		return false, nil
+	}
+	if !hmac.Equal(expected, actual) {
 		return false, nil
 	}
 	return true, nil

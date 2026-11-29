@@ -451,7 +451,7 @@ func NewHttpTransport(
 			if err != nil {
 				return errors.WithStack(err)
 			}
-			requestBody, err = n.NewHttpRequestBody(ctx, s3Client, request)
+			requestBody, err = n.NewHttpRequestBody(ctx, s3Client, request, meta.Namespace)
 			if err != nil {
 				return errors.WithStack(err)
 			}
@@ -462,7 +462,7 @@ func NewHttpTransport(
 	})
 	wg.GoNamed("rsp-build", func() error {
 		if response != nil {
-			responseBody, err = n.NewHttpResponseBody(ctx, s3Client, response)
+			responseBody, err = n.NewHttpResponseBody(ctx, s3Client, response, meta.Namespace)
 			if err != nil {
 				return errors.WithStack(err)
 			}

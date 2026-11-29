@@ -18,6 +18,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto/key"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
+	"zhongkuisec.com/zhongkui/internal/pkg/egress"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 	"zhongkuisec.com/zhongkui/internal/pkg/message"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
@@ -142,6 +143,9 @@ func seedWebhookTarget(t *testing.T, db *database.DB, namespace, url string, gro
 // TestService_ResolveGroupTargets 测试 ResolveGroupTargets：将通知组解析为逐目标直投
 // 入参列表，供上层编排器扇出为逐目标直投任务。
 func TestService_ResolveGroupTargets(t *testing.T) {
+	// 测试服务监听在本机环回地址，需放行出网守卫对环回的限制
+	egress.AllowLoopbackForTest()
+
 	convey.Convey("ResolveGroupTargets 通知组扇出解析", t, func() {
 		convey.Convey("显式指定组时返回组内启用目标的直投入参列表", func() {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -244,6 +248,9 @@ func TestService_ResolveGroupTargets(t *testing.T) {
 // TestService_SendToTarget 测试单目标直投：不经通知组加载目标发送并写入 GroupID=0 的
 // 记录，同目标幂等去重，以及目标禁用时静默跳过。
 func TestService_SendToTarget(t *testing.T) {
+	// 测试服务监听在本机环回地址，需放行出网守卫对环回的限制
+	egress.AllowLoopbackForTest()
+
 	convey.Convey("单目标直投", t, func() {
 		convey.Convey("向未分组目标直投写入 GroupID=0 的记录并命中 webhook", func() {
 			var (

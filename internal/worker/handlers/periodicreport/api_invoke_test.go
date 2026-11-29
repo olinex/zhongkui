@@ -49,7 +49,7 @@ func TestAPIInvoker_SignsRequest(t *testing.T) {
 	}))
 	defer server.Close()
 
-	invoker := newAPIInvoker(server.URL, accessKeyID, secret)
+	invoker := newAPIInvoker(server.URL, accessKeyID, secret, "X-Namespace", "default")
 	got, err := invoker.Invoke(context.Background(), http.MethodPost, path, json.RawMessage(`{"region":"cn"}`))
 	if err != nil {
 		t.Fatalf("Invoke error = %v", err)
@@ -65,6 +65,30 @@ func TestAPIInvoker_SignsRequest(t *testing.T) {
 	}
 }
 
+// TestAPIInvoker_SetsNamespaceHeader 验证调用器按「配置的头名 + 传入的命名空间」设置命名空间请求头：
+// 头名不能硬编码，服务端按 api.namespace.headerName 读取；取值必须等于传入的命名空间，否则自动
+// 调用会落到服务端回落的 default。
+func TestAPIInvoker_SetsNamespaceHeader(t *testing.T) {
+	const (
+		headerName = "X-Tenant-Scope"
+		namespace  = "ns-alpha"
+	)
+	var gotHeader string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotHeader = r.Header.Get(headerName)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer server.Close()
+
+	invoker := newAPIInvoker(server.URL, "test-ak", "test-secret", headerName, namespace)
+	if _, err := invoker.Invoke(context.Background(), http.MethodPost, "/api/v1/ns", json.RawMessage(`{}`)); err != nil {
+		t.Fatalf("Invoke error = %v", err)
+	}
+	if gotHeader != namespace {
+		t.Fatalf("request header %q = %q, want %q", headerName, gotHeader, namespace)
+	}
+}
+
 // TestAPIInvoker_EmptyBodyUsesEmptyJSON 验证未提供参数时以空 JSON 对象作为请求体。
 func TestAPIInvoker_EmptyBodyUsesEmptyJSON(t *testing.T) {
 	var gotBody string
@@ -75,7 +99,7 @@ func TestAPIInvoker_EmptyBodyUsesEmptyJSON(t *testing.T) {
 	}))
 	defer server.Close()
 
-	invoker := newAPIInvoker(server.URL, "test-ak", "test-secret")
+	invoker := newAPIInvoker(server.URL, "test-ak", "test-secret", "X-Namespace", "default")
 	got, err := invoker.Invoke(context.Background(), http.MethodGet, "/api/v1/empty", nil)
 	if err != nil {
 		t.Fatalf("Invoke error = %v", err)
@@ -96,7 +120,7 @@ func TestAPIInvoker_Non2xxReturnsStatusAndBody(t *testing.T) {
 	}))
 	defer server.Close()
 
-	invoker := newAPIInvoker(server.URL, "test-ak", "test-secret")
+	invoker := newAPIInvoker(server.URL, "test-ak", "test-secret", "X-Namespace", "default")
 	got, err := invoker.Invoke(context.Background(), http.MethodPost, "/api/v1/bad", json.RawMessage(`{}`))
 	if err == nil {
 		t.Fatalf("Invoke error = nil, want a non-2xx error")
@@ -116,7 +140,7 @@ func TestAPIInvoker_TruncatesOversizedResponse(t *testing.T) {
 	}))
 	defer server.Close()
 
-	invoker := newAPIInvoker(server.URL, "test-ak", "test-secret")
+	invoker := newAPIInvoker(server.URL, "test-ak", "test-secret", "X-Namespace", "default")
 	got, err := invoker.Invoke(context.Background(), http.MethodGet, "/api/v1/large", nil)
 	if err != nil {
 		t.Fatalf("Invoke error = %v", err)
@@ -145,7 +169,7 @@ func TestAPIInvoker_DisablesRedirect(t *testing.T) {
 	}))
 	defer server.Close()
 
-	invoker := newAPIInvoker(server.URL, "test-ak", "test-secret")
+	invoker := newAPIInvoker(server.URL, "test-ak", "test-secret", "X-Namespace", "default")
 	_, err := invoker.Invoke(context.Background(), http.MethodGet, "/api/v1/redirect", nil)
 	if err == nil {
 		t.Fatalf("Invoke error = nil, want a non-2xx error for the redirect response")

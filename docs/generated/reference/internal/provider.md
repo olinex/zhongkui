@@ -8,6 +8,7 @@
 - [func CoreModels\(\) \[\]any](<#CoreModels>)
 - [func DescribeCryptoConfig\(\) config.ConfigDescriptions](<#DescribeCryptoConfig>)
 - [func DescribeDatabaseConfig\(\) config.ConfigDescriptions](<#DescribeDatabaseConfig>)
+- [func DescribeEgressConfig\(\) config.ConfigDescriptions](<#DescribeEgressConfig>)
 - [func DescribeEtcdConfig\(\) config.ConfigDescriptions](<#DescribeEtcdConfig>)
 - [func DescribeGrpcClientConfig\(\) config.ConfigDescriptions](<#DescribeGrpcClientConfig>)
 - [func DescribeGrpcServerConfig\(\) config.ConfigDescriptions](<#DescribeGrpcServerConfig>)
@@ -270,6 +271,15 @@ func DescribeDatabaseConfig() config.ConfigDescriptions
 ```
 
 DescribeDatabaseConfig 返回各数据库的配置项描述。
+
+<a name="DescribeEgressConfig"></a>
+## func [DescribeEgressConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/message_pool.go#L54>)
+
+```go
+func DescribeEgressConfig() config.ConfigDescriptions
+```
+
+DescribeEgressConfig 返回服务端出网守卫（\[egress\]）配置的结构化描述信息（供 describe config 渲染）。
 
 <a name="DescribeEtcdConfig"></a>
 ## func [DescribeEtcdConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/etcd.go#L53>)
@@ -551,7 +561,7 @@ func InjectMailSender(i do.Injector)
 InjectMailSender 注册系统邮件发送器 provider。
 
 <a name="InjectMessagePool"></a>
-## func [InjectMessagePool](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/message_pool.go#L20>)
+## func [InjectMessagePool](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/message_pool.go#L38>)
 
 ```go
 func InjectMessagePool(i do.Injector)
@@ -929,7 +939,7 @@ func InvokeMailSender(i do.Injector) (*mail.Sender, error)
 InvokeMailSender 取得系统邮件发送器（用于启动期解析）。
 
 <a name="InvokeMessagePool"></a>
-## func [InvokeMessagePool](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/message_pool.go#L25>)
+## func [InvokeMessagePool](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/message_pool.go#L43>)
 
 ```go
 func InvokeMessagePool(i do.Injector) (*message.Pool, error)
@@ -1298,7 +1308,7 @@ func MustInvokeMailSender(i do.Injector) *mail.Sender
 MustInvokeMailSender panic 版本取得系统邮件发送器。
 
 <a name="MustInvokeMessagePool"></a>
-## func [MustInvokeMessagePool](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/message_pool.go#L31>)
+## func [MustInvokeMessagePool](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/message_pool.go#L49>)
 
 ```go
 func MustInvokeMessagePool(i do.Injector) *message.Pool

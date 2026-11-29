@@ -8,12 +8,12 @@ import (
 
 const (
 	// TagGreaterThanCurrentTime 是自定义验证标签，用于验证时间字段是否大于当前时间。
-	// 该标签在结构体字段的 validate 标签中使用，例如：`validate:"gtCurrentTime"`
+	// 该标签在结构体字段的 binding 标签中使用（本校验器以 binding 为标签名），例如：`binding:"gtCurrentTime"`
 	// 验证规则：检查时间字段的值是否在当前时间之后（未来时间）
 	TagGreaterThanCurrentTime = "gtCurrentTime"
 
 	// TagLesserThanCurrentTime 是自定义验证标签，用于验证时间字段是否小于当前时间。
-	// 该标签在结构体字段的 validate 标签中使用，例如：`validate:"ltCurrentTime"`
+	// 该标签在结构体字段的 binding 标签中使用（本校验器以 binding 为标签名），例如：`binding:"ltCurrentTime"`
 	// 验证规则：检查时间字段的值是否在当前时间之前（过去时间）
 	TagLesserThanCurrentTime = "ltCurrentTime"
 )
@@ -66,7 +66,7 @@ func compareWithCurrentTime(fl validator.FieldLevel, comparer func(a, b time.Tim
 // 示例：
 //
 //	type Event struct {
-//	    StartTime time.Time `validate:"gtCurrentTime"` // 必须晚于当前时间
+//	    StartTime time.Time `binding:"gtCurrentTime"` // 必须晚于当前时间
 //	}
 func ValidateGtCurrentTime(fl validator.FieldLevel) bool {
 	return compareWithCurrentTime(fl, func(a, b time.Time) bool {
@@ -90,7 +90,7 @@ func ValidateGtCurrentTime(fl validator.FieldLevel) bool {
 // 示例：
 //
 //	type User struct {
-//	    BirthDate time.Time `validate:"ltCurrentTime"` // 必须早于当前时间
+//	    BirthDate time.Time `binding:"ltCurrentTime"` // 必须早于当前时间
 //	}
 func ValidateLtCurrentTime(fl validator.FieldLevel) bool {
 	return compareWithCurrentTime(fl, func(a, b time.Time) bool {

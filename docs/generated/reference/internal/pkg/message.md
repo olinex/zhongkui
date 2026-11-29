@@ -10,6 +10,7 @@
 - [func RegisterChannel\(typ string, factory Factory, channel, target reflect.Type\)](<#RegisterChannel>)
 - [func RenderTemplateString\(text string, params map\[string\]any\) \(string, error\)](<#RenderTemplateString>)
 - [func RenderTemplateWithFuncs\(text string, params map\[string\]any, funcs template.FuncMap\) \(string, error\)](<#RenderTemplateWithFuncs>)
+- [func SetWebhookHTTPClient\(client \*http.Client\)](<#SetWebhookHTTPClient>)
 - [func Types\(\) \[\]string](<#Types>)
 - [type Channel](<#Channel>)
   - [func New\(typ string, config json.RawMessage\) \(Channel, error\)](<#New>)
@@ -87,6 +88,21 @@ func RenderTemplateWithFuncs(text string, params map[string]any, funcs template.
 ```
 
 RenderTemplateWithFuncs 导出以给定参数与自定义函数渲染单条 Go text/template 模板字符串。 与 RenderTemplateString 的区别在于可注入自定义模板函数（如通知 label 渲染的 t）， 适合按目标语言渲染带函数调用的默认/持久化模板。未知/非法模板返回带上下文的错误。
+
+<a name="SetWebhookHTTPClient"></a>
+## func [SetWebhookHTTPClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/webhook.go#L37>)
+
+```go
+func SetWebhookHTTPClient(client *http.Client)
+```
+
+SetWebhookHTTPClient 替换 Webhook 投递使用的出网客户端，供装配期按配置注入超时策略。
+
+传 nil 表示恢复内置默认客户端，避免误配导致「没有客户端可用」。客户端必须带出网守卫 （通常由 egress.NewClient 构造）：本包不做二次地址校验，守卫在客户端内是唯一拦截点。
+
+参数:
+
+- client: 由配置派生的出网客户端；nil 时恢复默认
 
 <a name="Types"></a>
 ## func [Types](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L130>)
@@ -285,7 +301,7 @@ type Target struct {
 ```
 
 <a name="WebhookChannelConfig"></a>
-## type [WebhookChannelConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/webhook.go#L44>)
+## type [WebhookChannelConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/webhook.go#L54>)
 
 WebhookChannelConfig Webhook 渠道级配置：当前为空对象（Webhook 地址在目标级配置中）。 反射产出空字段列表，供前端渲染空渠道级配置表单。
 
@@ -294,7 +310,7 @@ type WebhookChannelConfig struct{}
 ```
 
 <a name="WebhookTarget"></a>
-## type [WebhookTarget](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/webhook.go#L47-L52>)
+## type [WebhookTarget](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/webhook.go#L57-L62>)
 
 WebhookTarget Webhook 目标级配置。
 

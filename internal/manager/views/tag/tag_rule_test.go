@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/casbin/casbin/v2"
+	"github.com/casbin/casbin/v2/model"
 	"github.com/gin-gonic/gin"
 	en2 "github.com/go-playground/locales/en"
 	ut "github.com/go-playground/universal-translator"
@@ -24,8 +26,10 @@ import (
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
+	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/models/network"
 	"zhongkuisec.com/zhongkui/internal/models/tag"
+	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
@@ -188,7 +192,45 @@ func registerTagRuleTestRoutes(r *gin.Engine, engine *tagengine.Engine) {
 // 写路径运行期样例校验（withTagRuleSQLitePool）依赖请求命名空间的数据源池，
 // 未注入会经 GetSQLiteVTabPools panic；测试未注册任何数据源，池保持空，
 // sqlite.query 按未绑池语义处理。
+// 同时注入测试用户与「全部权限点放行」的 RBAC 策略：dry-run 的 crypto.reveal 需按字段
+// 明文查看权限过滤，未注入用户 / 策略时一律拒绝。字段级拒绝语义见 setupTagRuleTestRouterWithAuthz。
 func setupTagRuleTestRouter(db *database.DB, engine *tagengine.Engine) *gin.Engine {
+	user := newTagRuleTestUser()
+	return setupTagRuleTestRouterWithAuthz(db, engine, user, newTagRuleAuthzEnforcer(user, base.WideMatchLabel))
+}
+
+// newTagRuleTestUser 构造注入上下文所需的测试用户（随机 UnionID）。
+func newTagRuleTestUser() *core.User {
+	return &core.User{UnionID: serializer.NewHexUUIDv4()}
+}
+
+// newTagRuleAuthzEnforcer 基于内存策略创建 casbin enforcer（模型与生产一致 base.RbacModel），
+// 授予 user 经组节点访问 objects 各权限点的 READ 权限（命名空间通配）。
+// 通配 object 即全字段放行；未列出的 object 一律不授权（dry-run 侧 fail-closed）。
+func newTagRuleAuthzEnforcer(user *core.User, objects ...string) *casbin.SyncedEnforcer {
+	mdl, err := model.NewModelFromString(base.RbacModel)
+	if err != nil {
+		panic("failed to create rbac model: " + err.Error())
+	}
+	enforcer, err := casbin.NewSyncedEnforcer(mdl)
+	if err != nil {
+		panic("failed to create rbac enforcer: " + err.Error())
+	}
+	group := "group:*/tag-rule-test"
+	if _, err := enforcer.AddGroupingPolicy(user.UnionID.String(), group, base.WideMatchLabel); err != nil {
+		panic("failed to add grouping policy: " + err.Error())
+	}
+	for _, object := range objects {
+		if _, err := enforcer.AddPolicy(group, object, base.ActionRead, base.WideMatchLabel, base.EffectAllow); err != nil {
+			panic("failed to add policy: " + err.Error())
+		}
+	}
+	return enforcer
+}
+
+// setupTagRuleTestRouterWithAuthz 在 setupTagRuleTestRouter 的基础上使用指定用户与策略引擎，
+// 用于验证 dry-run 敏感字段按字段权限过滤（放行 / 拒绝）的差异。
+func setupTagRuleTestRouterWithAuthz(db *database.DB, engine *tagengine.Engine, user *core.User, enforcer *casbin.SyncedEnforcer) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
@@ -202,6 +244,12 @@ func setupTagRuleTestRouter(db *database.DB, engine *tagengine.Engine) *gin.Engi
 	// 模拟生产环境 NamespaceMiddleware：固定使用 default 命名空间
 	r.Use(func(c *gin.Context) {
 		c.Set(middlewares.NamespaceCtxName, middlewares.DefaultNamespace)
+		c.Next()
+	})
+	// 模拟生产环境 Policy / 认证中间件：dry-run 的敏感字段过滤据此判定字段权限
+	r.Use(middlewares.RbacPolicyMiddleware(enforcer))
+	r.Use(func(c *gin.Context) {
+		c.Set(middlewares.UserCtxName, user)
 		c.Next()
 	})
 	registerTagRuleTestRoutes(r, engine)
@@ -851,6 +899,38 @@ tags contains "bearer-auth" if {
 			So(resp.Data.Rules["reveal-auth"].Error, ShouldBeEmpty)
 		})
 
+		Convey("未持有字段明文查看权限时 crypto.reveal 取不到明文", func() {
+			// 仅授权 reqHdrCookie，未授权 reqHdrAuthorization：
+			// dry-run 不得凭规则 dry-run 权限读取请求体密文背后的明文
+			user := newTagRuleTestUser()
+			enforcer := newTagRuleAuthzEnforcer(user, "plaintext:crypto:http-transport:reqHdrCookie")
+			restricted := setupTagRuleTestRouterWithAuthz(db, engine, user, enforcer)
+			m, err := crypto.ModeForField(&network.HttpTransport{}, "reqHdrAuthorization", "json")
+			So(err, ShouldBeNil)
+			ciphertext, err := m.Encrypt([]byte("Bearer demo-token"))
+			So(err, ShouldBeNil)
+			w := doTagRuleRequest(restricted, http.MethodPost, "/tag-event/tag-rule/single/dry-run", map[string]any{
+				"model": httpTransportTypeKey,
+				"name":  "reveal-auth-denied",
+				"rego": `package zki
+
+tags contains "bearer-auth" if {
+	startswith(crypto.reveal("reqHdrAuthorization"), "Bearer ")
+}`,
+				"input": map[string]any{
+					"reqHdrAuthorization": base64.StdEncoding.EncodeToString(ciphertext),
+				},
+			})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var resp struct {
+				Data *TagRuleDryRunOut `json:"data"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			// 被过滤字段在秘密表中缺失，reveal 返回空串：规则体不满足且不报错
+			So(resp.Data.Tags, ShouldBeEmpty)
+			So(resp.Data.Rules["reveal-auth-denied"].Error, ShouldBeEmpty)
+		})
+
 		Convey("缺少规则名时以占位名兜底并正常评估", func() {
 			w := doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule/single/dry-run", map[string]any{
 				"model": tagRuleModel,
@@ -1146,6 +1226,29 @@ func TestTagRuleCreateModelNotRegisteredRejected(t *testing.T) {
 			}
 			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
 			So(resp.Code, ShouldEqual, response.CodeTagRuleModelNotRegistered)
+		})
+	})
+}
+
+// TestSensitiveObjectAuthorizer 验证 dry-run 的对象键授权只放行本命名空间的对象键：
+// 键末段以「{namespace}.」开头，解析出的命名空间必须等于请求命名空间；键形态不合约定
+// （缺命名空间段、非正文前缀）一律拒绝。
+func TestSensitiveObjectAuthorizer(t *testing.T) {
+	Convey("dry-run 对象键授权", t, func() {
+		c := trafficBodyAuthzContext(middlewares.DefaultNamespace)
+		authorize := sensitiveObjectAuthorizer(c)
+
+		Convey("本命名空间的正文与样例对象键放行", func() {
+			So(authorize("body/request/"+middlewares.DefaultNamespace+".aaa.zkc"), ShouldBeNil)
+			So(authorize("body/response/"+middlewares.DefaultNamespace+".bbb.zkc"), ShouldBeNil)
+			So(authorize("sample/http-transport/x/"+middlewares.DefaultNamespace+".reqBody.zkc"), ShouldBeNil)
+		})
+
+		Convey("跨命名空间或不符合约定的对象键被拒", func() {
+			So(authorize("body/request/other.aaa.zkc"), ShouldNotBeNil)
+			// 旧式无命名空间段：解析出的段位不是本命名空间
+			So(authorize("body/request/legacyhash.zkc"), ShouldNotBeNil)
+			So(authorize("pcap/4444.pcap"), ShouldNotBeNil)
 		})
 	})
 }

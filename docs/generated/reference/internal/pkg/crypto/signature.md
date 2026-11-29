@@ -33,7 +33,7 @@ func HMACSHA256Sign(secret, value string) (string, error)
 HMACSHA256Sign 使用 HMAC\-SHA256 算法对值进行签名。 secret: HMAC 密钥 value: 待签名的原始值 返回值: 经 Base64 标准编码的签名字符串，或签名过程中产生的错误
 
 <a name="SignFunc"></a>
-## type [SignFunc](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/signature/signature.go#L13>)
+## type [SignFunc](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/signature/signature.go#L15>)
 
 SignFunc 定义签名函数的类型，接收密钥和待签名的原始值，返回签名结果字符串或错误。 该类型允许通过依赖注入的方式支持不同的签名算法实现。
 
@@ -42,7 +42,7 @@ type SignFunc func(secret, value string) (string, error)
 ```
 
 <a name="Signaturer"></a>
-## type [Signaturer](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/signature/signature.go#L17-L21>)
+## type [Signaturer](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/signature/signature.go#L19-L23>)
 
 Signaturer 是签名器结构体，封装了签名算法的前缀标识、密钥和签名函数， 提供统一的签名生成（Sign）和签名校验（Check）能力。
 
@@ -62,7 +62,7 @@ func NewHMACSHA256Signaturer(secret string) *Signaturer
 NewHMACSHA256Signaturer 创建一个使用 HMAC\-SHA256 算法的签名器实例。 secret: 签名密钥 返回值: 配置好的 Signaturer 指针，可直接调用 Sign/Check 方法进行签名和校验
 
 <a name="Signaturer.Check"></a>
-### func \(\*Signaturer\) [Check](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/signature/signature.go#L56>)
+### func \(\*Signaturer\) [Check](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/signature/signature.go#L63>)
 
 ```go
 func (s *Signaturer) Check(signature, raw string) (bool, error)
@@ -73,12 +73,14 @@ Check 校验给定的签名字符串是否与原始值匹配。 校验流程：
 1. 按 ":" 分割签名字符串，确认格式为 "\<prefix\>:\<签名值\>"
 2. 校验前缀是否与签名器的前缀一致
 3. 使用签名器的密钥和签名函数对原始值重新计算签名
-4. 比较计算结果与签名值是否一致
+4. 以常量时间比较计算结果与签名值是否一致
+
+第 4 步先把两侧的签名文本解码为原始字节再用 hmac.Equal 比较，而不是直接比较字符串： Go 的字符串比较在首个不同字节处即返回，比较耗时随「前缀匹配长度」变化，攻击者可据此 逐字节爆破签名值（时序侧信道）。任一侧解码失败按「格式错误」处理并返回 false, nil， 与既有语义一致，不 panic。
 
 signature: 待校验的签名字符串，格式应为 "\<prefix\>:\<签名值\>" raw: 原始值 返回值: 签名是否有效（bool），以及校验过程中可能产生的错误
 
 <a name="Signaturer.Sign"></a>
-### func \(\*Signaturer\) [Sign](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/signature/signature.go#L38>)
+### func \(\*Signaturer\) [Sign](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/signature/signature.go#L40>)
 
 ```go
 func (s *Signaturer) Sign(value string) (string, error)

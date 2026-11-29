@@ -90,13 +90,13 @@
 
 
 <a name="CapturerBatchDelete"></a>
-## func [CapturerBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_capturer.go#L340>)
+## func [CapturerBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_capturer.go#L363>)
 
 ```go
 func CapturerBatchDelete(c *gin.Context)
 ```
 
-CapturerBatchDelete 批量删除抓包器。 逐条复用原 capturerDelete 的 DeleteWithConfig 语义（数据库事务删除记录 \+ etcd 配置同步）； 抓包器不存在视为成功跳过（幂等）。
+CapturerBatchDelete 批量删除抓包器。 逐条复用原 capturerDelete 的 DeleteWithConfig 语义（数据库事务删除记录 \+ etcd 配置同步）； 抓包器不存在、或不属于当前请求命名空间，均视为成功跳过（幂等）。
 
 请求方式：POST 请求体：CapturerBatchDeleteIn（批量抓包器 ID）
 
@@ -104,10 +104,11 @@ CapturerBatchDelete 批量删除抓包器。 逐条复用原 capturerDelete 的 
 
 - 请求体绑定失败 → 400 请求体错误
 - 批量长度非法 → 400 请求体错误
+- 命名空间缺失 → 命名空间不存在错误（由 RequireNamespace 中断）
 - 单条删除失败（数据库或 etcd 错误）→ 记入失败明细，不中断其他条目
 
 <a name="CapturerCreate"></a>
-## func [CapturerCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_capturer.go#L248>)
+## func [CapturerCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_capturer.go#L259>)
 
 ```go
 func CapturerCreate(c *gin.Context)
@@ -135,7 +136,7 @@ CapturerCreate 处理创建抓包器的请求。
 - 创建失败（如唯一索引冲突） → 500 意外错误
 
 <a name="CapturerDetailGet"></a>
-## func [CapturerDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_capturer.go#L190>)
+## func [CapturerDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_capturer.go#L192>)
 
 ```go
 func CapturerDetailGet(c *gin.Context)
@@ -148,13 +149,15 @@ CapturerDetailGet 处理获取抓包器详情的请求。
 处理流程：
 
 1. 从 URL 路径中解析抓包器 ID
-2. 从数据库中查询抓包器元数据记录
+2. 按「ID \+ 当前请求命名空间」查询抓包器元数据记录
 3. 从 etcd 中获取抓包器的运行配置
 4. 组装 CapturerDetailOut（含元数据 \+ 配置）并返回
 
 错误处理：
 
 - ID 解析失败 → 400 URL 参数错误（由 getUint64Param 处理）
+- 命名空间缺失 → 命名空间不存在错误（由 RequireNamespace 中断）
+- 记录不存在或不属于当前命名空间 → 404 资源不存在
 - 数据库查询失败 → 500 意外错误
 - etcd 配置获取失败 → 500 意外错误
 
@@ -184,7 +187,7 @@ CapturerListGet 处理获取抓包器列表的请求。
 - 查询构建或执行失败 → 500 意外错误
 
 <a name="CapturerStatusListGet"></a>
-## func [CapturerStatusListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_capturer.go#L438>)
+## func [CapturerStatusListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_capturer.go#L466>)
 
 ```go
 func CapturerStatusListGet(i do.Injector) gin.HandlerFunc
@@ -195,7 +198,7 @@ CapturerStatusListGet 处理采集器运行状态列表请求：读取 etcd 中 
 键格式：\{GlobalPrefix\}/reporter/\{namespace\}/\{name\}/\{version\}/sts/\{sessionID\}， 值为 proto 序列化的 reporter\_v1.FeedbackRequest（带租约，离线即过期消失）。 仅保留每个资源（namespace/name/version）中 timestamp 最大的一条会话。
 
 <a name="CapturerUpdate"></a>
-## func [CapturerUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_capturer.go#L298>)
+## func [CapturerUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_capturer.go#L311>)
 
 ```go
 func CapturerUpdate(c *gin.Context)
@@ -209,7 +212,7 @@ CapturerUpdate 处理更新抓包器配置的请求。
 
 1. 从 URL 路径中解析抓包器 ID
 2. 绑定并验证 JSON 请求体到配置结构
-3. 从数据库中查询抓包器记录（确保存在）
+3. 按「ID \+ 当前请求命名空间」查询抓包器记录（确保存在且属于本命名空间）
 4. 调用 UpdateConfig 更新 etcd 中的配置
 5. 成功后返回 200 OK
 
@@ -222,6 +225,8 @@ CapturerUpdate 处理更新抓包器配置的请求。
 
 - ID 解析失败 → 400 URL 参数错误
 - 请求体绑定/验证失败 → 400 请求体错误
+- 命名空间缺失 → 命名空间不存在错误（由 RequireNamespace 中断）
+- 记录不存在或不属于当前命名空间 → 404 资源不存在
 - 数据库查询失败 → 500 意外错误
 - etcd 配置更新失败 → 500 意外错误
 
@@ -834,7 +839,7 @@ type CapturerBaseDetailOut struct {
 ```
 
 <a name="CapturerBatchDeleteIn"></a>
-## type [CapturerBatchDeleteIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_capturer.go#L324-L327>)
+## type [CapturerBatchDeleteIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_capturer.go#L346-L349>)
 
 CapturerBatchDeleteIn 批量删除抓包器的请求输入结构。 Ids 接受标量（单个 ID）或数组（多个 ID）。
 
@@ -924,7 +929,7 @@ type CapturerListOut struct {
 ```
 
 <a name="CapturerStatusItemOut"></a>
-## type [CapturerStatusItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_capturer.go#L382-L399>)
+## type [CapturerStatusItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_capturer.go#L410-L427>)
 
 CapturerStatusItemOut 单个采集器资源运行状态输出项。 字段为基本类型，逐字段映射自 etcd 中解析出的会话状态，不引用模型层结构体。
 
@@ -950,7 +955,7 @@ type CapturerStatusItemOut struct {
 ```
 
 <a name="CapturerStatusListOut"></a>
-## type [CapturerStatusListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_capturer.go#L402-L405>)
+## type [CapturerStatusListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_capturer.go#L430-L433>)
 
 CapturerStatusListOut 采集器运行状态列表输出。
 

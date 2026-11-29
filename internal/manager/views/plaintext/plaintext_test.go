@@ -7,6 +7,7 @@ import (
 
 	"zhongkuisec.com/zhongkui/internal/models/network"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
+	"zhongkuisec.com/zhongkui/internal/tagengine"
 )
 
 // TestCryptoFieldTagPayload 验证 PacketIPv4TCP / PacketIPv6TCP 内嵌的基础包结构
@@ -69,6 +70,40 @@ func TestPlaintextModelsSecureFieldsResolvableByJSONName(t *testing.T) {
 				t.Errorf("%s: json name %q resolved to offset %d, want %d (%s)", name, jsonName, spec.Offset, want.Offset, f.Name)
 			}
 		}
+	}
+}
+
+// TestFieldPermissionObject 校验按 tagengine 类型键 + 字段 json 名反查明文查看权限点：
+// s3 字段（reqBody）与 crypto 字段（reqHdrCookie）落在正确的 subtype 上，
+// 未注册模型 / 不可判定字段返回 ok=false（dry-run 侧据此 fail-closed 拒绝 crypto.reveal）。
+func TestFieldPermissionObject(t *testing.T) {
+	httpTransportKey := tagengine.MustTypeKey(&network.HttpTransport{})
+	cases := []struct {
+		name    string
+		typeKey string
+		field   string
+		want    string
+		wantOK  bool
+	}{
+		{"s3 字段 reqBody", httpTransportKey, "reqBody", "plaintext:s3:http-transport:reqBody", true},
+		{"s3 字段 rspBody", httpTransportKey, "rspBody", "plaintext:s3:http-transport:rspBody", true},
+		{"crypto 字段 reqHdrCookie", httpTransportKey, "reqHdrCookie", "plaintext:crypto:http-transport:reqHdrCookie", true},
+		{"crypto 字段 reqHdrAuthorization", httpTransportKey, "reqHdrAuthorization", "plaintext:crypto:http-transport:reqHdrAuthorization", true},
+		{"未注册模型类型键", "zhongkuisec.com/zhongkui/internal/models/unknown.Foo", "reqBody", "", false},
+		{"注册名不是类型键", "http-transport", "reqBody", "", false},
+		{"普通字段不可判定", httpTransportKey, "method", "", false},
+		{"不存在字段", httpTransportKey, "noSuchField", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			object, ok := FieldPermissionObject(tc.typeKey, tc.field)
+			if ok != tc.wantOK {
+				t.Fatalf("FieldPermissionObject(%q, %q) ok = %v, want %v", tc.typeKey, tc.field, ok, tc.wantOK)
+			}
+			if object != tc.want {
+				t.Fatalf("FieldPermissionObject(%q, %q) = %q, want %q", tc.typeKey, tc.field, object, tc.want)
+			}
+		})
 	}
 }
 

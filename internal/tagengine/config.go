@@ -18,7 +18,7 @@ const Prefix = "tagengine"
 type Config struct {
 	// S3CryptoMaxBytes crypto.reveal 读取 S3Crypto 字段正文的最大字节数，
 	// 超出时内置函数报错（生产识别中该规则体不满足，dry-run 中返回错误）。
-	S3CryptoMaxBytes int64 `mapstructure:"s3cryptoMaxBytes" default:"8388608" validate:"gt=0" comment:"rego 规则解密 S3 加密正文（crypto.reveal 的 s3crypto 字段）的最大字节数，超出时报错"`
+	S3CryptoMaxBytes int64 `mapstructure:"s3cryptoMaxBytes" default:"8388608" binding:"gt=0" comment:"rego 规则解密 S3 加密正文（crypto.reveal 的 s3crypto 字段）的最大字节数，超出时报错"`
 }
 
 // ExtractConfig 从 Viper 配置管理器中提取标签引擎配置。

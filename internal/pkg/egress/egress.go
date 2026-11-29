@@ -1,0 +1,198 @@
+// Package egress 提供「服务端出网守卫」：约束由租户配置驱动的出网请求（当前为通知 Webhook），
+// 避免租户借服务端之手发起 SSRF，访问环回、内网、链路本地（含云元数据 169.254.169.254）
+// 等本不该被外部触达的地址。
+//
+// 守卫有两道：CheckURL 在发起请求前做整体校验；NewClient 返回的客户端在 Dial 阶段对实际要
+// 拨号的地址再校验一次。后者不仅是重复保险——DNS 可以在两次解析之间返回不同结果（DNS
+// 重绑定），只有「校验完直接用校验过的 IP 建连」才能保证连接不会落到内网。
+//
+// 超时等客户端参数由 Config 提供（见 config.go），缺省值内置、可经配置文件 [egress] 覆盖。
+package egress
+
+import (
+	// 标准库
+	"context"
+	"net"
+	"net/http"
+	"net/url"
+	"sync/atomic"
+
+	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/pkg/base"
+	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+)
+
+// ErrAddressNotAllowed 表示目标地址属于禁止出网的类别（环回、私网、链路本地、未指定、组播、广播）。
+// 以哨兵错误暴露，使上层能把「守卫拒绝」与「网络不可达」区分开，也避免调用方按错误字符串匹配。
+var ErrAddressNotAllowed = errors.New("egress: target address is not allowed")
+
+// addressNotAllowedError 具体地址的拒绝错误。
+// 携带触发拒绝的 IP 便于用户修正配置，同时通过 Is 归一到 ErrAddressNotAllowed，
+// 让调用方用 errors.Is 判定即可，不必解析文案。
+type addressNotAllowedError struct {
+	ip net.IP
+}
+
+// Error 实现 error。
+func (e *addressNotAllowedError) Error() string {
+	return "egress: target address " + e.ip.String() + " is not allowed"
+}
+
+// Is 使 errors.Is(err, ErrAddressNotAllowed) 成立。
+func (e *addressNotAllowedError) Is(target error) bool {
+	return target == ErrAddressNotAllowed
+}
+
+// allowLoopback 标记是否放行环回地址；默认关闭，只有测试可通过 AllowLoopbackForTest 打开。
+var allowLoopback atomic.Bool
+
+// AllowLoopbackForTest 放行环回地址，供测试访问本机（httptest）服务。
+// 守卫默认一律拒绝环回地址；仓库内的端到端测试需要真实投递到本机端口，故保留这一进程内
+// 显式开关。它会削弱守卫能力，因此只能出现在 _test.go 中，生产代码不得调用。
+func AllowLoopbackForTest() {
+	allowLoopback.Store(true)
+}
+
+// CheckURL 校验待出网的 URL 是否允许访问。
+// 只允许 http/https 且必须带 host；host 解析出的地址中只要有一个落在禁止范围就拒绝，
+// 防止对端用多条 A/AAAA 记录把内网地址混进公网地址里。
+//
+// 参数:
+//   - ctx: 调用方上下文，用于约束域名解析（请求取消或超时时 DNS 查询随之结束），不能为 nil
+//   - raw: 待校验的 URL
+func CheckURL(ctx context.Context, raw string) error {
+	target, err := url.Parse(raw)
+	if err != nil {
+		// 不回显解析细节：该错误会作为接口详情返回给调用方，无需携带库内部信息
+		return errors.New("egress: invalid url")
+	}
+	// net/url 在解析阶段已把 scheme 统一为小写，此处无需再转换
+	switch target.Scheme {
+	case base.SchemeHTTP, base.SchemeHTTPS:
+	default:
+		return errors.Newf("egress: unsupported url scheme %q", target.Scheme)
+	}
+	host := target.Hostname()
+	if host == "" {
+		return errors.New("egress: url has no host")
+	}
+	ips, err := lookupIPs(ctx, host)
+	if err != nil {
+		return err
+	}
+	return checkIPs(ips)
+}
+
+// NewClient 依据配置返回带出网守卫的 HTTP 客户端。
+// Transport 在拨号前对解析出的地址再做一次类别校验，并只按校验通过的 IP 建连：即使 DNS
+// 在校验与拨号之间改口（DNS 重绑定），连接也无法建立。各超时取自 cfg，非正取值回落到
+// 内置默认值（见 Config.withDefaults），避免误配把超时退化为无限等待。
+//
+// 参数:
+//   - cfg: 出网客户端参数（来自配置文件 [egress] 段或 DefaultConfig）
+//
+// 返回:
+//   - *http.Client: 已挂载守卫拨号器的客户端
+func NewClient(cfg Config) *http.Client {
+	cfg = cfg.withDefaults()
+	dialer := &net.Dialer{
+		Timeout:   cfg.DialTimeout,
+		KeepAlive: cfg.KeepAlive,
+	}
+	return &http.Client{
+		Transport: &http.Transport{
+			DialContext:           guardedDialContext(dialer),
+			MaxIdleConns:          32,
+			MaxIdleConnsPerHost:   8,
+			IdleConnTimeout:       cfg.IdleConnTimeout,
+			TLSHandshakeTimeout:   cfg.TLSHandshakeTimeout,
+			ResponseHeaderTimeout: cfg.ResponseHeaderTimeout,
+		},
+		Timeout: cfg.RequestTimeout,
+	}
+}
+
+// guardedDialContext 返回「先校验解析结果、再按校验过的 IP 建连」的拨号函数。
+func guardedDialContext(dialer *net.Dialer) func(ctx context.Context, network, address string) (net.Conn, error) {
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(address)
+		if err != nil {
+			return nil, errors.Wrapf(err, "egress: invalid dial address %q", address)
+		}
+		ips, err := lookupIPs(ctx, host)
+		if err != nil {
+			return nil, err
+		}
+		if err := checkIPs(ips); err != nil {
+			return nil, err
+		}
+		// 只拨校验过的 IP：若改为把 host 交给 dialer 重新解析，DNS 重绑定就能让连接绕过上面的校验
+		var lastErr error
+		for _, ip := range ips {
+			conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+			if err == nil {
+				return conn, nil
+			}
+			lastErr = err
+		}
+		return nil, errors.Wrapf(lastErr, "egress: dial %s", net.JoinHostPort(host, port))
+	}
+}
+
+// lookupIPs 解析 host 的全部地址；host 本身是 IP 字面量时直接使用，不再走 DNS。
+// ctx 由调用方传入（HTTP 请求或拨号上下文），使 DNS 查询随请求取消/超时一起结束，
+// 而不是在包内自建一个脱离调用链的 Background 上下文。
+func lookupIPs(ctx context.Context, host string) ([]net.IP, error) {
+	if ip := net.ParseIP(host); ip != nil {
+		return []net.IP{ip}, nil
+	}
+	addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return nil, errors.Wrapf(err, "egress: resolve host %q", host)
+	}
+	if len(addrs) == 0 {
+		return nil, errors.Newf("egress: host %q resolved to no address", host)
+	}
+	ips := make([]net.IP, 0, len(addrs))
+	for _, addr := range addrs {
+		ips = append(ips, addr.IP)
+	}
+	return ips, nil
+}
+
+// checkIPs 对一组地址逐一判定，任一命中禁止范围即拒绝。
+func checkIPs(ips []net.IP) error {
+	for _, ip := range ips {
+		if restricted(ip) {
+			return &addressNotAllowedError{ip: ip}
+		}
+	}
+	return nil
+}
+
+// restricted 判定单个 IP 是否属于禁止出网访问的类别。
+// CheckURL 与 NewClient 的拨号守卫共用这一判定，避免两处规则各写一套而漂移出绕过路径。
+func restricted(ip net.IP) bool {
+	switch {
+	case ip == nil:
+		return true
+	case ip.IsLoopback():
+		// 环回只对测试放行（见 AllowLoopbackForTest），生产恒为拒绝
+		return !allowLoopback.Load()
+	case ip.IsPrivate():
+		// 10/8、172.16/12、192.168/16、fc00::/7
+		return true
+	case ip.IsLinkLocalUnicast():
+		// 169.254/16（含云元数据 169.254.169.254）、fe80::/10
+		return true
+	case ip.IsUnspecified():
+		// 0.0.0.0、::——交给内核选地址可能落到本机
+		return true
+	case ip.IsMulticast():
+		return true
+	case ip.Equal(net.IPv4bcast):
+		// 255.255.255.255 是 IPv4 广播地址，不属于上面的任何类别
+		return true
+	}
+	return false
+}
