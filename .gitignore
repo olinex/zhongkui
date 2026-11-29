@@ -46,6 +46,9 @@ coverage.out
 docs/.vitepress/cache/
 docs/.vitepress/.temp/
 
+# 多版本文档清单：由发布流水线按部署环境生成，本地文件不入库
+docs/public/versions.json
+
 # Rust / Huginn Net specific
 third_party/huginn-net/target/
 

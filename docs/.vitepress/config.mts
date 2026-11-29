@@ -3,9 +3,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitepress";
 import type { DefaultTheme } from "vitepress";
+import type { VersionSwitcherConfig } from "./theme/types";
 
 // 文档站点直接以 docs/ 为根：nav.json 与 index.md 均由 zki create docs 生成，
 // 侧边栏只从 nav.json 读取，避免在站点配置里维护第二份导航清单。
+// 多版本文档为可选能力：开关与清单约定见 resolveVersionSwitcher 与 .vitepress/theme/。
 
 // NavItem 对应 nav.json 中的一条文档项。
 interface NavItem {
@@ -100,6 +102,29 @@ const consoleNav: DefaultTheme.NavItem[] = consoleURL
     ]
   : [];
 
+// 多版本文档开关：DOCS_MULTI_VERSION 显式开/关（1/true/on/yes 与 0/false/off/no），
+// 未设置时以 docs/public/versions.json 是否存在自动判定。
+// 关闭时主题不渲染版本下拉框、也不请求清单；开启后由页面在客户端下载清单，
+// 清单不可下载或没有合法版本项时同样隐藏下拉框。
+function resolveVersionSwitcher(): VersionSwitcherConfig {
+  const flag = (process.env.DOCS_MULTI_VERSION || "").trim().toLowerCase();
+  const explicit = ["1", "true", "on", "yes"].includes(flag)
+    ? true
+    : ["0", "false", "off", "no"].includes(flag)
+      ? false
+      : undefined;
+  return {
+    enabled:
+      explicit ??
+      fs.existsSync(path.resolve(configDir, "../public/versions.json")),
+    // 默认取当前构建 base 下的 versions.json；多版本部署时用 DOCS_VERSIONS_URL 指向共享清单，
+    // 让历史版本页面也能看到后续新增的版本。
+    url: (process.env.DOCS_VERSIONS_URL || "").trim() || "versions.json",
+    // DOCS_VERSION 与清单中的 version 匹配即选中；为空时选中 latest 项。
+    current: (process.env.DOCS_VERSION || "").trim() || undefined,
+  };
+}
+
 export default defineConfig({
   lang: "zh-CN",
   title: "zhongkui 文档",
@@ -134,5 +159,7 @@ export default defineConfig({
       message: "Apache-2.0 许可",
       copyright: "Copyright 2026 The zhongkui Authors",
     },
-  },
+    // 版本切换是主题扩展字段（类型见 .vitepress/theme/types.ts），故整体断言为默认主题配置。
+    versionSwitcher: resolveVersionSwitcher(),
+  } as DefaultTheme.Config,
 });

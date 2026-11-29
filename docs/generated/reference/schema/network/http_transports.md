@@ -131,7 +131,7 @@ HttpTransport 表示HTTP传输层信息
 | req_hdr_want_repr_digest | String CODEC(ZSTD(3)) | 否 | - | ReqHdrWantReprDigest 期望表示摘要，表达希望使用 Repr-Digest 标头接收表示形式的校验摘要 |
 | req_hdr_upgrade_insecure_requests | LowCardinality(String) CODEC(ZSTD(3)) | 否 | - | ReqHdrUpgradeInsecureRequests 升级不安全请求，向服务器发送信号表达客户端偏好加密和身份验证的响应 |
 | req_hdr_date | String CODEC(ZSTD(3)) | 否 | - | ReqHdrDate 消息创建日期和时间 |
-| req_hdr_link | String CODEC(ZSTD(3)) | 否 | - | ReqHdrLink 链接关系，提供在 HTTP 标头中序列化一个或多个链接的方法，语义上等同于 HTML <link> 元素 |
+| req_hdr_link | String CODEC(ZSTD(3)) | 否 | - | ReqHdrLink 链接关系，提供在 HTTP 标头中序列化一个或多个链接的方法，语义上等同于 HTML &lt;link> 元素 |
 | req_hdr_upgrade | String CODEC(ZSTD(3)) | 否 | - | ReqHdrUpgrade 协议升级，可用于将已建立的连接升级为不同的协议（如 HTTP/1.1 → HTTP/2 或 WebSocket） |
 | req_hdr_priority | String CODEC(ZSTD(3)) | 否 | - | ReqHdrPriority 资源优先级，提示特定资源请求在连接上的优先级 |
 | req_hdr_alt_used | String CODEC(ZSTD(3)) | 否 | - | ReqHdrAltUsed 使用的替代服务，用于标识当前正在使用的替代服务 |
@@ -202,7 +202,7 @@ HttpTransport 表示HTTP传输层信息
 | rsp_hdr_attribution_reporting_register_source | String CODEC(ZSTD(3)) | 否 | - | RspHdrAttributionReportingRegisterSource 归因报告注册来源，用于注册归因来源 |
 | rsp_hdr_attribution_reporting_register_trigger | String CODEC(ZSTD(3)) | 否 | - | RspHdrAttributionReportingRegisterTrigger 归因报告注册触发器，用于注册归因触发器 |
 | rsp_hdr_date | String CODEC(ZSTD(3)) | 否 | - | RspHdrDate 消息创建日期和时间 |
-| rsp_hdr_link | String CODEC(ZSTD(3)) | 否 | - | RspHdrLink 链接关系，提供在 HTTP 标头中序列化链接的方法，语义上等同于 HTML <link> 元素 |
+| rsp_hdr_link | String CODEC(ZSTD(3)) | 否 | - | RspHdrLink 链接关系，提供在 HTTP 标头中序列化链接的方法，语义上等同于 HTML &lt;link> 元素 |
 | rsp_hdr_retry_after | String CODEC(ZSTD(3)) | 否 | - | RspHdrRetryAfter 重试时间，指示用户代理在进行后续请求前应等待的时间（秒或日期） |
 | rsp_hdr_server_timing | String CODEC(ZSTD(3)) | 否 | - | RspHdrServerTiming 服务器时间，传达请求-响应周期中的一个或多个性能参数或描述 |
 | rsp_hdr_service_worker | String CODEC(ZSTD(3)) | 否 | - | RspHdrServiceWorker Service Worker 标识，包含在 SW 脚本资源的获取请求中 |
