@@ -348,6 +348,32 @@ type Entry struct {
 
 **语言与版本**：中文为唯一文档语言，不维护英文版本。SemVer；文档随 minor 版本打快照。
 
+### 5.7 多版本文档与版本切换
+
+文档正文由当前源码树抽取生成，站点本身只承载一个版本；多版本是**可选能力**，由构建期开关决定是否启用，启用后每页左侧导航栏顶部出现「文档版本」下拉框，可跳转到其他版本的文档。
+
+| 变量 / 文件 | 作用 | 缺省行为 |
+| --- | --- | --- |
+| `DOCS_MULTI_VERSION` | 显式开/关多版本文档（`1/true/on/yes` 与 `0/false/off/no`） | 未设置时以 `docs/public/versions.json` 是否存在自动判定 |
+| `DOCS_VERSION` | 当前构建的版本标识，与清单中 `version` 匹配即选中 | 为空时选中 `latest: true` 项 |
+| `DOCS_VERSIONS_URL` | 运行时下载清单的地址 | `versions.json`（按站点 base 解析） |
+| `docs/public/versions.json` | 版本清单，构建时复制到产物根，即 `{base}versions.json` | 文件不存在则不渲染下拉框 |
+
+清单结构（`href` 必须是站点绝对路径或完整 URL——历史版本页面 base 不同，相对路径会解析错误）：
+
+```json
+{
+  "versions": [
+    { "label": "v1.2.0（最新）", "version": "v1.2.0", "href": "/docs/", "latest": true },
+    { "label": "v1.1.0", "version": "v1.1.0", "href": "/docs/v1.1.0/" }
+  ]
+}
+```
+
+构建命令：最新版 `DOCS_BASE=/docs/ pnpm build`；历史版 `DOCS_BASE=/docs/v1.1.0/ DOCS_VERSION=v1.1.0 DOCS_VERSIONS_URL=/docs/versions.json pnpm build`。多版本产物的目录组装由发布流水线负责，本仓库只负责条件构建与下拉框；nginx 现有 `/docs/` 路由即可直接服务 `versions.json` 与各版本目录。
+
+**降级与边界**：关闭开关时主题不渲染组件、也不发起请求；开启后下拉框在**客户端**挂载后才下载清单，下载失败、JSON 非法或过滤后没有合法版本项时整体隐藏，正文与侧边栏导航不受影响。清单运行期下载而非构建期固化，使历史版本页面无需重建即可看到后续新增版本。
+
 ## 6. 执行规划
 
 ### P0 目录隔离、信息架构与门禁
