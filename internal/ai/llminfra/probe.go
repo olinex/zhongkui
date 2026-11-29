@@ -10,6 +10,7 @@ import (
 	"github.com/creasty/defaults"
 
 	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 )
@@ -39,7 +40,7 @@ func TestModel(ctx context.Context, cfg llm.ModelConfig) error {
 	if err != nil {
 		return errors.WithStack(err)
 	}
-	req.Header.Set("Authorization", "Bearer "+cfg.APIKey)
+	req.Header.Set(base.HdrAuthorization, "Bearer "+cfg.APIKey)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return errors.WithStack(err)

@@ -22,7 +22,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			"/password/login",
 			ctx.Authenticator, // 认证器注入，用于生成JWT令牌
 			ctx.CoreDatabase,  // 数据库连接，用于验证用户凭证
-			UserPasswordLogin, // 密码登录处理函数
+			UserPasswordLogin, // 密码登录处理函数（登录限流经全局 RateLimiterFactory 场景取用）
 		)
 		// 密码登录元信息
 		views.RegisterApi(userGroup, "/password/login", "密码登录 - 使用用户名密码进行登录认证",
@@ -31,11 +31,10 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		// 忘记密码 - 未登录态提交账号名与邮箱，校验一致后发送带重置链接的邮件
 		userGroup.POST(
 			"/password/forgot",
-			ctx.CoreDatabase,         // 数据库连接，校验账号名/邮箱并落重置令牌
-			ctx.FeatureRegistry,      // 功能开关注册表，判断密码重置功能是否可用
-			ctx.PipelineClient,       // 管道投递客户端，入队 mail:send 异步任务
-			ctx.PasswordResetLimiter, // 限流器，按请求来源地址维度限制申请频率，抬升枚举成本
-			UserPasswordForgot,       // 忘记密码处理函数
+			ctx.CoreDatabase,    // 数据库连接，校验账号名/邮箱并落重置令牌
+			ctx.FeatureRegistry, // 功能开关注册表，判断密码重置功能是否可用
+			ctx.PipelineClient,  // 管道投递客户端，入队 mail:send 异步任务
+			UserPasswordForgot,  // 忘记密码处理函数（申请限流经全局 RateLimiterFactory 场景取用）
 		)
 		// 忘记密码元信息
 		views.RegisterApi(userGroup, "/password/forgot", "忘记密码 - 未登录态提交账号名与邮箱，校验一致后发送带重置链接的邮件",
@@ -96,10 +95,16 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 				Invokable: true,
 			}),
 		)
-		// 个人资料修改 - 更新用户的昵称、邮箱等个人信息
+		// 个人资料修改 - 仅更新昵称（邮箱变更走独立接口，需口令再认证）
 		selfGroup.POST("/profile/change", UserSelfProfileChange)
 		// 个人资料修改元信息
-		views.RegisterApi(selfGroup, "/profile/change", "个人资料修改 - 更新用户的昵称、邮箱等个人信息", views.WithMethod(http.MethodPost, views.WithBodyInput[UserProfileChangeIn]()))
+		views.RegisterApi(selfGroup, "/profile/change", "个人资料修改 - 仅更新昵称（邮箱变更走独立接口）", views.WithMethod(http.MethodPost, views.WithBodyInput[UserSelfProfileChangeIn]()))
+		// 登录邮箱变更 - 校验当前口令后改绑邮箱并轮换令牌
+		selfGroup.POST("/email/change", UserSelfEmailChange)
+		// 登录邮箱变更元信息
+		views.RegisterApi(selfGroup, "/email/change", "登录邮箱变更 - 校验当前口令后改绑邮箱并轮换令牌",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[UserSelfEmailChangeIn]()),
+		)
 		// 访问密钥列表获取 - 获取用户的所有访问密钥
 		selfGroup.POST("/access-key/list", UserSelfAccessKeyListGet)
 		// 访问密钥列表元信息

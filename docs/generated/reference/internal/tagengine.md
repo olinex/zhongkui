@@ -8,6 +8,7 @@
 - [Variables](<#variables>)
 - [func AllDimensions\(\) \[\]string](<#AllDimensions>)
 - [func BindSensitiveInput\(ctx context.Context, typeKey string, input map\[string\]any\) \(context.Context, map\[string\]any\)](<#BindSensitiveInput>)
+- [func BindSensitiveInputFiltered\(ctx context.Context, typeKey string, input map\[string\]any, allow func\(field string\) bool\) \(context.Context, map\[string\]any\)](<#BindSensitiveInputFiltered>)
 - [func BuildDetectionQuery\(db \*gorm.DB, conds \[\]DetectionCondition, now time.Time\) \(string, \[\]any, error\)](<#BuildDetectionQuery>)
 - [func BuildInput\(target any\) \(map\[string\]any, error\)](<#BuildInput>)
 - [func DescribeConfig\(\) config.ConfigDescriptions](<#DescribeConfig>)
@@ -25,6 +26,7 @@
 - [func ValidateGroup\(ctx context.Context, rules \[\]\*tag.TagRule\) error](<#ValidateGroup>)
 - [func ValidateRego\(source string\) error](<#ValidateRego>)
 - [func WithDatasourcePool\(ctx context.Context, pool \*sqlitevtab.SQLitePool\) context.Context](<#WithDatasourcePool>)
+- [func WithS3ObjectAuthorizer\(ctx context.Context, authorize S3ObjectAuthorizer\) context.Context](<#WithS3ObjectAuthorizer>)
 - [func WithSensitiveRuntimeContext\(ctx context.Context, loader S3ObjectLoader, maxBytes int64\) context.Context](<#WithSensitiveRuntimeContext>)
 - [func WithSensitiveTarget\(ctx context.Context, typeKey string, target any\) context.Context](<#WithSensitiveTarget>)
 - [func WithoutSensitiveFields\(typeKey string, input map\[string\]any\) map\[string\]any](<#WithoutSensitiveFields>)
@@ -61,6 +63,7 @@
   - [func ValidateRegoRules\(ctx context.Context, rules \[\]\*tag.TagRule\) \(\[\]RegoError, bool\)](<#ValidateRegoRules>)
 - [type RuleChangeEvent](<#RuleChangeEvent>)
 - [type RuleDetailResult](<#RuleDetailResult>)
+- [type S3ObjectAuthorizer](<#S3ObjectAuthorizer>)
 - [type S3ObjectLoader](<#S3ObjectLoader>)
 - [type SampleRuntimeError](<#SampleRuntimeError>)
   - [func ValidateGroupRuntime\(ctx context.Context, db \*database.DB, rules \[\]\*tag.TagRule\) \(\[\]SampleRuntimeError, error\)](<#ValidateGroupRuntime>)
@@ -133,13 +136,24 @@ func AllDimensions() []string
 AllDimensions 返回全部已注册目标模型的合法标签维度取值（snake\_case 列名）的 跨模型去重并集，按取值升序排序。供本包注册 tagEventDimension 枚举类条目 （见 enum.go，Key/Value 均取维度取值，数据库存储语义）与参数校验使用；维度展示 label 不在 此输出，统一经 tagEventDimension 枚举类按 enum.tagEventDimension.\<取值\> 本地化。
 
 <a name="BindSensitiveInput"></a>
-## func [BindSensitiveInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L147>)
+## func [BindSensitiveInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L182>)
 
 ```go
 func BindSensitiveInput(ctx context.Context, typeKey string, input map[string]any) (context.Context, map[string]any)
 ```
 
 BindSensitiveInput 供 dry\-run 使用：输入文档即目标模型 JSON，反序列化为实例后 绑定敏感字段秘密表，并返回剔除敏感字段后的规则输入副本（规则看不到密文 / 对象键）。 未注册模型或输入无法反序列化为目标模型时不绑定秘密表（crypto.reveal 将报未激活）， 仍返回剔除敏感字段后的输入，保证其余字段照常参与评估。
+
+<a name="BindSensitiveInputFiltered"></a>
+## func [BindSensitiveInputFiltered](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L195>)
+
+```go
+func BindSensitiveInputFiltered(ctx context.Context, typeKey string, input map[string]any, allow func(field string) bool) (context.Context, map[string]any)
+```
+
+BindSensitiveInputFiltered 与 BindSensitiveInput 行为一致，但允许按字段过滤秘密表。
+
+动机：明文查看权限点 plaintext:\{crypto|s3\}:\{model\}:\{field\} \+ READ 是读取密文 / 对象键 背后的明文的唯一授权入口。dry\-run 的输入文档来自请求体，其中的密文与对象键由调用方自填， 若无条件绑定为秘密表，仅有规则 dry\-run 权限的用户即可用 crypto.reveal\(field\) 取到明文， 绕过字段权限。故调用方传入 allow（按字段 json 名判定是否持有该字段权限）， 仅 allow 为 true 的字段保留在秘密表中；被过滤掉的字段在秘密表中缺失， crypto.reveal 表现为空串（不 panic）。 allow 为 nil 时不作过滤（与 BindSensitiveInput 等价）。
 
 <a name="BuildDetectionQuery"></a>
 ## func [BuildDetectionQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/event.go#L166>)
@@ -307,8 +321,28 @@ func WithDatasourcePool(ctx context.Context, pool *sqlitevtab.SQLitePool) contex
 
 WithDatasourcePool 返回一个绑定了 sqlite 连接池的 ctx，供求值路径（引擎 Recognize、 视图 dry\-run/样例校验）在调用 sqlite.query 前关联正确的命名空间池。
 
+<a name="WithS3ObjectAuthorizer"></a>
+## func [WithS3ObjectAuthorizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L74>)
+
+```go
+func WithS3ObjectAuthorizer(ctx context.Context, authorize S3ObjectAuthorizer) context.Context
+```
+
+WithS3ObjectAuthorizer 为本次求值绑定 S3 对象键授权器。
+
+为什么不放在敏感字段过滤（BindSensitiveInputFiltered）里：字段过滤只能看到「字段名」， 看不到字段背后的对象键；而越权读取的风险点在对象键上。故在读对象时单独校验一次。 必须在 BindSensitiveInput / BindSensitiveInputFiltered 之前调用（它们会把 ctx 固化进取值上下文）。
+
+参数:
+
+- ctx: 求值上下文
+- authorize: 授权器；nil 表示不校验（生产识别路径由可信数据驱动，无需注入）
+
+返回:
+
+- context.Context: 绑定了授权器的上下文
+
 <a name="WithSensitiveRuntimeContext"></a>
-## func [WithSensitiveRuntimeContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L109>)
+## func [WithSensitiveRuntimeContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L144>)
 
 ```go
 func WithSensitiveRuntimeContext(ctx context.Context, loader S3ObjectLoader, maxBytes int64) context.Context
@@ -317,7 +351,7 @@ func WithSensitiveRuntimeContext(ctx context.Context, loader S3ObjectLoader, max
 WithSensitiveRuntimeContext 返回绑定了 S3 读取器与正文大小上限的 ctx。 引擎在每次识别前绑定；视图 dry\-run / 样例校验复用同一运行时。
 
 <a name="WithSensitiveTarget"></a>
-## func [WithSensitiveTarget](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L124>)
+## func [WithSensitiveTarget](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L159>)
 
 ```go
 func WithSensitiveTarget(ctx context.Context, typeKey string, target any) context.Context
@@ -343,7 +377,7 @@ Config 标签识别引擎（Rego）配置。
 type Config struct {
     // S3CryptoMaxBytes crypto.reveal 读取 S3Crypto 字段正文的最大字节数，
     // 超出时内置函数报错（生产识别中该规则体不满足，dry-run 中返回错误）。
-    S3CryptoMaxBytes int64 `mapstructure:"s3cryptoMaxBytes" default:"8388608" validate:"gt=0" comment:"rego 规则解密 S3 加密正文（crypto.reveal 的 s3crypto 字段）的最大字节数，超出时报错"`
+    S3CryptoMaxBytes int64 `mapstructure:"s3cryptoMaxBytes" default:"8388608" binding:"gt=0" comment:"rego 规则解密 S3 加密正文（crypto.reveal 的 s3crypto 字段）的最大字节数，超出时报错"`
 }
 ```
 
@@ -748,6 +782,15 @@ type RuleDetailResult struct {
     // Error 规则评估错误
     Error error `json:"error"`
 }
+```
+
+<a name="S3ObjectAuthorizer"></a>
+## type [S3ObjectAuthorizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L57>)
+
+S3ObjectAuthorizer 判定某个 S3 对象键是否允许被本次求值读取。 返回错误表示拒绝，该错误会原样上抛给规则求值（dry\-run 下以规则错误浮出，生产识别中令规则体不满足）。 由调用方注入（如「键内命名空间须等于请求命名空间」），tagengine 本身不解释键的语义。
+
+```go
+type S3ObjectAuthorizer func(objectKey string) error
 ```
 
 <a name="S3ObjectLoader"></a>

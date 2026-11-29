@@ -25,9 +25,12 @@ import (
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
+	"zhongkuisec.com/zhongkui/internal/manager/views/plaintext"
 	"zhongkuisec.com/zhongkui/internal/models/tag"
+	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/s3"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 	"zhongkuisec.com/zhongkui/internal/pkg/sqlitevtab"
 	"zhongkuisec.com/zhongkui/internal/pkg/utils"
@@ -786,9 +789,75 @@ func withTagRuleSQLitePool(c *gin.Context) context.Context {
 // withTagRuleEvalContext 构建 dry-run 的规则求值上下文：数据源池 + 敏感字段运行时
 // （S3 读取器与正文上限）+ 由输入文档反序列化出的目标实例秘密表；同时返回剔除
 // 敏感字段后的规则输入副本（规则看不到密文 / 对象键，明文只经 crypto.reveal 获取）。
+// 秘密表按字段权限过滤：仅当前用户在当前命名空间持有 plaintext:{crypto|s3}:{model}:{field}
+// + READ 的字段可经 crypto.reveal 取值。否则 dry-run 的请求体（含密文与对象键）会被无条件
+// 绑定为秘密表，仅有规则 dry-run 权限的用户即可绕过明文字段权限读取明文。
+// 此外还绑定对象键授权器：字段权限只说明「可看该字段」，对象键仍须指向本命名空间的对象
+// （与 BLE 解密接口同一套约定，见 internal/pkg/s3/key.go）。
 func withTagRuleEvalContext(c *gin.Context, model string, input map[string]any) (context.Context, map[string]any) {
 	ctx := middlewares.GetTagRuleEngine(c).RuntimeContext(withTagRuleSQLitePool(c))
-	return tagengine.BindSensitiveInput(ctx, model, input)
+	ctx = tagengine.WithS3ObjectAuthorizer(ctx, sensitiveObjectAuthorizer(c))
+	return tagengine.BindSensitiveInputFiltered(ctx, model, input, sensitiveFieldAllowFunc(c, model))
+}
+
+// sensitiveObjectAuthorizer 构造 dry-run 的 S3 对象键授权判定：
+// 对象键末段以「{namespace}.」开头，其命名空间必须等于当前请求命名空间。
+//
+// 为什么单独校验：dry-run 的对象键来自请求体，字段权限通过只代表「可看该字段」，
+// 若不校验键归属，持有该字段权限的调用方可把键换成他人命名空间的对象（对象键猜不到使得
+// 利用门槛高，但不应依赖这一点）。命名空间取不到时一律拒绝（fail-closed）。
+//
+// 参数:
+//   - c: Gin 上下文
+//
+// 返回:
+//   - tagengine.S3ObjectAuthorizer: 供 tagengine 在读取对象前调用的判定函数
+func sensitiveObjectAuthorizer(c *gin.Context) tagengine.S3ObjectAuthorizer {
+	namespace, err := middlewares.GetNamespace(c)
+	if err != nil {
+		return func(string) error { return errObjectKeyNotAccessible }
+	}
+	return func(objectKey string) error {
+		keyNamespace, ok := s3.ObjectKeyNamespace(objectKey)
+		if !ok || keyNamespace != namespace {
+			return errObjectKeyNotAccessible
+		}
+		return nil
+	}
+}
+
+// errObjectKeyNotAccessible 是对象键越权/不可解析时的拒绝错误。
+// 文案保持中性：不区分「键不属于本命名空间」与「键格式无法解析」，避免向调用方泄露对象是否存在。
+var errObjectKeyNotAccessible = errors.New("crypto.reveal: object key is not accessible")
+
+// sensitiveFieldAllowFunc 构造 dry-run 的敏感字段授权判定：字段可经 crypto.reveal 取值
+// 当且仅当该字段能定位到明文查看权限点 object（plaintext.FieldPermissionObject）且
+// 当前用户在当前命名空间持有该 object 的 READ。
+// 用户 / 命名空间 / 策略引擎任一缺失一律视为不允许（fail-closed），
+// 与「字段无权限」等价，不向调用方区分环境缺失。
+func sensitiveFieldAllowFunc(c *gin.Context, model string) func(field string) bool {
+	deny := func(string) bool { return false }
+	user, err := middlewares.GetUser(c)
+	if err != nil {
+		return deny
+	}
+	namespace, nsErr := middlewares.GetNamespace(c)
+	if nsErr != nil {
+		return deny
+	}
+	// 策略引擎缺失时 GetRbacPolicy 会 panic，此处先探存在性并按 fail-closed 处理
+	if _, ok := c.Get(middlewares.RbacPolicyCtxName); !ok {
+		return deny
+	}
+	policy := middlewares.GetRbacPolicy(c)
+	return func(field string) bool {
+		object, ok := plaintext.FieldPermissionObject(model, field)
+		if !ok {
+			return false
+		}
+		allowed, enforceErr := policy.Enforce(user.UnionID.String(), object, base.ActionRead, namespace)
+		return enforceErr == nil && allowed
+	}
 }
 
 // TagRuleDryRun 处理单规则 dry-run 的请求。

@@ -9,6 +9,7 @@
 - [func Authorize\(c \*gin.Context, span trace.Span\) \*response.CodeError](<#Authorize>)
 - [func BroadcastRbacChange\(c \*gin.Context, reason string\)](<#BroadcastRbacChange>)
 - [func CORSHeadersMiddleware\(cfg \*config.CORSConfig\) gin.HandlerFunc](<#CORSHeadersMiddleware>)
+- [func CanonicalPathMiddleware\(\) gin.HandlerFunc](<#CanonicalPathMiddleware>)
 - [func CoreDatabaseMiddleware\(db \*database.DB\) gin.HandlerFunc](<#CoreDatabaseMiddleware>)
 - [func EtcdClientMiddleware\(client \*etcd.EtcdClient\) gin.HandlerFunc](<#EtcdClientMiddleware>)
 - [func FeatureRegistryMiddleware\(registry \*features.Registry\) gin.HandlerFunc](<#FeatureRegistryMiddleware>)
@@ -21,7 +22,6 @@
 - [func GetMessagePool\(c \*gin.Context\) \*message.Pool](<#GetMessagePool>)
 - [func GetNamespace\(c \*gin.Context\) \(string, \*response.CodeError\)](<#GetNamespace>)
 - [func GetObjectCache\(c \*gin.Context\) \*s3.ObjectCache](<#GetObjectCache>)
-- [func GetPasswordResetLimiter\(c \*gin.Context\) \*redis.FixedWindowLimiter](<#GetPasswordResetLimiter>)
 - [func GetPipelineClient\(c \*gin.Context\) \*pipeline.Client](<#GetPipelineClient>)
 - [func GetPipelineInspector\(c \*gin.Context\) \*pipeline.Inspector](<#GetPipelineInspector>)
 - [func GetRawDatabase\(c \*gin.Context\) \*database.DB](<#GetRawDatabase>)
@@ -35,7 +35,6 @@
 - [func NamespaceMiddleware\(cfg \*config.NamespaceConfig\) gin.HandlerFunc](<#NamespaceMiddleware>)
 - [func ObjectCacheMiddleware\(cache \*s3.ObjectCache\) gin.HandlerFunc](<#ObjectCacheMiddleware>)
 - [func OtelMiddleware\(\) gin.HandlerFunc](<#OtelMiddleware>)
-- [func PasswordResetLimiterMiddleware\(limiter \*redis.FixedWindowLimiter\) gin.HandlerFunc](<#PasswordResetLimiterMiddleware>)
 - [func PipelineClientMiddleware\(client \*pipeline.Client\) gin.HandlerFunc](<#PipelineClientMiddleware>)
 - [func PipelineInspectorMiddleware\(inspector \*pipeline.Inspector\) gin.HandlerFunc](<#PipelineInspectorMiddleware>)
 - [func RawDatabaseMiddleware\(db \*database.DB\) gin.HandlerFunc](<#RawDatabaseMiddleware>)
@@ -83,6 +82,12 @@
   - [func \(j \*JwtAuthenticator\) Refresh\(c \*gin.Context\) \(string, \*response.CodeError\)](<#JwtAuthenticator.Refresh>)
   - [func \(j \*JwtAuthenticator\) Sign\(user \*core.User\) \(string, \*response.CodeError\)](<#JwtAuthenticator.Sign>)
   - [func \(j \*JwtAuthenticator\) TokenCookieInject\(c \*gin.Context, token string\)](<#JwtAuthenticator.TokenCookieInject>)
+- [type RateLimiterFactory](<#RateLimiterFactory>)
+  - [func GetRateLimiterFactory\(c \*gin.Context\) \*RateLimiterFactory](<#GetRateLimiterFactory>)
+  - [func NewRateLimiterFactory\(cfg \*config.Config, client \*redis.Client\) \*RateLimiterFactory](<#NewRateLimiterFactory>)
+  - [func \(f \*RateLimiterFactory\) Allow\(c \*gin.Context, name RateLimiterName, dimension string\) \(bool, error\)](<#RateLimiterFactory.Allow>)
+  - [func \(f \*RateLimiterFactory\) Middleware\(\) gin.HandlerFunc](<#RateLimiterFactory.Middleware>)
+- [type RateLimiterName](<#RateLimiterName>)
 - [type UserClaims](<#UserClaims>)
 
 
@@ -167,10 +172,10 @@ const NamespaceCtxName = "namespace"
 const ObjectCacheCtxName = "objectcache"
 ```
 
-<a name="PasswordResetLimiterCtxName"></a>PasswordResetLimiterCtxName 密码重置申请限流器在 Gin 上下文中存储的键名。 通过此键将 \*redis.FixedWindowLimiter 注入请求上下文，供忘记密码处理器按请求来源 维度判定是否超限。
+<a name="RateLimiterCtxName"></a>RateLimiterCtxName 具名限流器工厂在 Gin 上下文中的键名。 上下文里只存工厂这一份实例（而非每个场景各一个键），处理器按场景名向工厂取用。
 
 ```go
-const PasswordResetLimiterCtxName = "password-reset-limiter"
+const RateLimiterCtxName = "rate-limiter-factory"
 ```
 
 <a name="RawDatabaseCtxName"></a>RawDatabaseCtxName 是 raw 库（ClickHouse）在 Gin 上下文中存储的键名。 通过此键将 \*database.DB 实例注入到请求上下文中，供后续处理函数读取。
@@ -219,7 +224,7 @@ func AiMiddleware(rt *ai.Runtime) gin.HandlerFunc
 AiMiddleware 创建一个 Gin 中间件，将 AI 助手运行时（\*ai.Runtime）注入到请求上下文 中，供 AI 相关处理器读取。运行时按请求实时给出当前组件快照（Current），配置变更 （etcd 广播热重载）后无需重启即可生效；AI 未启用时组件仅携带参数解析器，处理器经 Enabled 统一判断。
 
 <a name="Authorize"></a>
-## func [Authorize](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authorize.go#L45>)
+## func [Authorize](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authorize.go#L53>)
 
 ```go
 func Authorize(c *gin.Context, span trace.Span) *response.CodeError
@@ -227,7 +232,9 @@ func Authorize(c *gin.Context, span trace.Span) *response.CodeError
 
 Authorize 执行动态授权检查，基于当前请求的命名空间、路径和方法进行权限验证。
 
-鉴权主体是用户（经用户组节点映射到 p 行），角色不参与运行时鉴权。 本函数不做任何“仅认证”例外：凡挂载该中间件的路由都必须通过 RBAC 校验； 仅需认证的接口（用户自助、枚举查询、公开接口）应在路由注册时不挂载授权中间件。
+鉴权主体是用户（经用户组节点映射到 p 行），角色不参与运行时鉴权。 除「已登记的 OPTIONS 元信息路由」外，本函数不做任何“仅认证”例外：凡挂载该中间件的 业务路由都必须通过 RBAC 校验；仅需认证的接口（用户自助、枚举查询）应在路由注册时 不挂载授权中间件。
+
+OPTIONS 放行有门禁：只有经 views.RegisterApi / RegisterListApi 登记到 metaroute 的路径 （其 OPTIONS 处理器是接口入参/出参元信息，不读写业务数据）才仅认证放行；未登记的 OPTIONS 请求与普通请求一样走完整鉴权，避免把业务处理器挂到 OPTIONS 上绕过授权。
 
 参数 c: Gin 上下文 返回: 授权错误码，nil 表示授权成功
 
@@ -280,6 +287,21 @@ CORSHeadersMiddleware 创建跨域资源共享（CORS）响应头中间件。
 返回:
 
 - gin.HandlerFunc: Gin 框架中间件处理函数
+
+<a name="CanonicalPathMiddleware"></a>
+## func [CanonicalPathMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/path.go#L31>)
+
+```go
+func CanonicalPathMiddleware() gin.HandlerFunc
+```
+
+CanonicalPathMiddleware 拒绝请求路径中包含 \`.\` 或 \`..\` 段（点段）的请求。
+
+判定对象是 c.Request.URL.Path：net/url 已完成百分号解码，因此 %2e%2e 这类编码形式 同样会被识别为点段。合法的「含点」路径（如 /v1.2/list、a.b）不受影响——只拒绝整段 恰为 "." 或 ".." 的段。
+
+返回:
+
+- gin.HandlerFunc: 可直接注册到全局中间件链的处理器
 
 <a name="CoreDatabaseMiddleware"></a>
 ## func [CoreDatabaseMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/database.go#L32>)
@@ -470,15 +492,6 @@ GetObjectCache 从 Gin 请求上下文中获取通用对象缓存实例。
 
 - \*s3.ObjectCache: 通用对象缓存实例
 
-<a name="GetPasswordResetLimiter"></a>
-## func [GetPasswordResetLimiter](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/ratelimit.go#L25>)
-
-```go
-func GetPasswordResetLimiter(c *gin.Context) *redis.FixedWindowLimiter
-```
-
-GetPasswordResetLimiter 从 Gin 请求上下文中获取密码重置申请限流器。 上下文中不存在时触发 panic，通常意味着未注册 PasswordResetLimiterMiddleware。
-
 <a name="GetPipelineClient"></a>
 ## func [GetPipelineClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/pipeline.go#L32>)
 
@@ -540,7 +553,7 @@ GetRawDatabase 从 Gin 请求上下文中获取 raw 库（ClickHouse）连接实
 - \*database.DB: 绑定了当前请求上下文的 raw 库连接实例
 
 <a name="GetRbacPolicy"></a>
-## func [GetRbacPolicy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authorize.go#L30>)
+## func [GetRbacPolicy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authorize.go#L33>)
 
 ```go
 func GetRbacPolicy(c *gin.Context) *casbin.SyncedEnforcer
@@ -686,15 +699,6 @@ func OtelMiddleware() gin.HandlerFunc
 
 OtelMiddleware 返回为 API 管理层接入 OpenTelemetry 链路追踪的 Gin 中间件。
 
-<a name="PasswordResetLimiterMiddleware"></a>
-## func [PasswordResetLimiterMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/ratelimit.go#L16>)
-
-```go
-func PasswordResetLimiterMiddleware(limiter *redis.FixedWindowLimiter) gin.HandlerFunc
-```
-
-PasswordResetLimiterMiddleware 创建密码重置申请限流中间件：将限流器注入请求上下文， 供处理器按请求来源维度调用其 Allow 判定是否超限。
-
 <a name="PipelineClientMiddleware"></a>
 ## func [PipelineClientMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/pipeline.go#L24>)
 
@@ -747,7 +751,7 @@ RawDatabaseMiddleware 创建一个 Gin 中间件，将 raw 库（ClickHouse）�
 - gin.HandlerFunc: Gin 中间件处理函数
 
 <a name="RbacPolicyAuthorizeMiddleware"></a>
-## func [RbacPolicyAuthorizeMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authorize.go#L142>)
+## func [RbacPolicyAuthorizeMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authorize.go#L160>)
 
 ```go
 func RbacPolicyAuthorizeMiddleware() gin.HandlerFunc
@@ -756,7 +760,7 @@ func RbacPolicyAuthorizeMiddleware() gin.HandlerFunc
 RbacPolicyAuthorizeMiddleware 创建一个动态授权的 Gin 中间件 返回: Gin 中间件函数 功能: 对每个请求自动执行 Authorize 函数进行权限检查
 
 <a name="RbacPolicyMiddleware"></a>
-## func [RbacPolicyMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authorize.go#L19>)
+## func [RbacPolicyMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authorize.go#L22>)
 
 ```go
 func RbacPolicyMiddleware(policy *casbin.SyncedEnforcer) gin.HandlerFunc
@@ -895,7 +899,7 @@ func StartMiddlewareSpan(c *gin.Context, name string) (context.Context, trace.Sp
 StartMiddlewareSpan 在当前请求上下文中创建一个 gin\-middleware 作用域的子 span。
 
 <a name="StaticAuthorize"></a>
-## func [StaticAuthorize](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authorize.go#L108>)
+## func [StaticAuthorize](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authorize.go#L126>)
 
 ```go
 func StaticAuthorize(c *gin.Context, span trace.Span, namespace, object, action string) *response.CodeError
@@ -904,7 +908,7 @@ func StaticAuthorize(c *gin.Context, span trace.Span, namespace, object, action 
 StaticAuthorize 执行静态授权检查，使用指定的命名空间、对象和操作进行权限验证 参数 c: Gin 上下文 参数 namespace: 命名空间 参数 object: 资源对象（权限点 object） 参数 action: 操作类型（语义动作，如 READ / WRITE） 返回: 授权错误码，nil 表示授权成功 注意: 此函数用于固定资源的授权检查，不依赖于请求路径； 与 Casbin 模型 r = sub, obj, act, nsp 对应，Enforce 参数顺序为 \(sub, obj, act, nsp\)
 
 <a name="StaticRbacPolicyAuthorizeMiddleware"></a>
-## func [StaticRbacPolicyAuthorizeMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authorize.go#L161>)
+## func [StaticRbacPolicyAuthorizeMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authorize.go#L179>)
 
 ```go
 func StaticRbacPolicyAuthorizeMiddleware(namespace, object, action string) gin.HandlerFunc
@@ -1248,7 +1252,7 @@ type CredentialAuthenticator interface {
 ```
 
 <a name="JwtAuthenticator"></a>
-## type [JwtAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L35-L42>)
+## type [JwtAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L45-L52>)
 
 JwtAuthenticator JWT 认证器 负责 JWT 令牌的创建、验证、刷新和管理
 
@@ -1274,7 +1278,7 @@ GetJWT 从请求上下文中的统一鉴权聚合器里取回 JWT 认证器，�
 - \*JwtAuthenticator: JWT 认证器实例，聚合器或 JWT 认证器不存在时返回 nil
 
 <a name="NewJwtAuthenticator"></a>
-### func [NewJwtAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L52>)
+### func [NewJwtAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L62>)
 
 ```go
 func NewJwtAuthenticator(cfg *config.AuthConfig, db *database.DB, kd *key.KeyDerivation) *JwtAuthenticator
@@ -1291,7 +1295,7 @@ NewJwtAuthenticator 创建新的 JWT 认证器实例 参数:
 - \*JwtAuthenticator: 新创建的认证器实例
 
 <a name="JwtAuthenticator.Authenticate"></a>
-### func \(\*JwtAuthenticator\) [Authenticate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L146>)
+### func \(\*JwtAuthenticator\) [Authenticate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L216>)
 
 ```go
 func (j *JwtAuthenticator) Authenticate(c *gin.Context) *core.User
@@ -1306,7 +1310,7 @@ Authenticate 认证用户请求 从请求中提取令牌，验证有效性，并
 - \*core.User: 认证成功的用户对象，认证失败返回 nil
 
 <a name="JwtAuthenticator.AuthenticateRequest"></a>
-### func \(\*JwtAuthenticator\) [AuthenticateRequest](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L176>)
+### func \(\*JwtAuthenticator\) [AuthenticateRequest](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L253>)
 
 ```go
 func (j *JwtAuthenticator) AuthenticateRequest(c *gin.Context) (*core.User, *response.CodeError)
@@ -1315,7 +1319,7 @@ func (j *JwtAuthenticator) AuthenticateRequest(c *gin.Context) (*core.User, *res
 AuthenticateRequest 认证当前请求，满足 CredentialAuthenticator 接口： 令牌缺失或非法时统一返回 response.ErrJwtBadToken，由聚合器终止请求。
 
 <a name="JwtAuthenticator.Match"></a>
-### func \(\*JwtAuthenticator\) [Match](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L170>)
+### func \(\*JwtAuthenticator\) [Match](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L247>)
 
 ```go
 func (j *JwtAuthenticator) Match(c *gin.Context) bool
@@ -1324,7 +1328,7 @@ func (j *JwtAuthenticator) Match(c *gin.Context) bool
 Match 报告当前请求是否携带 JWT 令牌。
 
 <a name="JwtAuthenticator.Name"></a>
-### func \(\*JwtAuthenticator\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L165>)
+### func \(\*JwtAuthenticator\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L242>)
 
 ```go
 func (j *JwtAuthenticator) Name() string
@@ -1333,13 +1337,13 @@ func (j *JwtAuthenticator) Name() string
 Name 返回本认证器的名称，用于日志与可观测性。
 
 <a name="JwtAuthenticator.Parse"></a>
-### func \(\*JwtAuthenticator\) [Parse](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L125>)
+### func \(\*JwtAuthenticator\) [Parse](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L195>)
 
 ```go
 func (j *JwtAuthenticator) Parse(token string) (*jwt.Token, *UserClaims, error)
 ```
 
-Parse 解析 JWT 令牌 使用配置的密钥验证令牌签名，并提取用户声明 参数:
+Parse 解析 JWT 令牌 使用配置的密钥验证令牌签名，并校验 iss / sub / aud 声明后提取用户声明 参数:
 
 - token: 待解析的 JWT 令牌字符串
 
@@ -1350,7 +1354,7 @@ Parse 解析 JWT 令牌 使用配置的密钥验证令牌签名，并提取用�
 - error: 解析过程中出现的错误
 
 <a name="JwtAuthenticator.Refresh"></a>
-### func \(\*JwtAuthenticator\) [Refresh](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L234>)
+### func \(\*JwtAuthenticator\) [Refresh](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L322>)
 
 ```go
 func (j *JwtAuthenticator) Refresh(c *gin.Context) (string, *response.CodeError)
@@ -1366,13 +1370,15 @@ Refresh 刷新 JWT 令牌 检查当前令牌是否有效且在可刷新时间范
 - \*CodeError: 刷新过程中出现的错误
 
 <a name="JwtAuthenticator.Sign"></a>
-### func \(\*JwtAuthenticator\) [Sign](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L191>)
+### func \(\*JwtAuthenticator\) [Sign](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L272>)
 
 ```go
 func (j *JwtAuthenticator) Sign(user *core.User) (string, *response.CodeError)
 ```
 
-Sign 为用户创建 JWT 令牌 根据用户信息生成包含声明的 JWT 令牌 参数:
+Sign 为用户创建 JWT 令牌 根据用户信息生成包含声明的 JWT 令牌。
+
+密码列密文不可得（user 为 nil、Password 为 nil 或 Crypto 未携带密文）时拒绝签发并返回 内部错误：此时算不出凭据指纹，签出的令牌必然在 Authenticate 处被拒，fail\-closed 可以让 调用方第一时间看到「取用户时漏了密码列」这类装配错误，而不是发出一个注定无效的令牌。 参数:
 
 - user: 用户对象
 
@@ -1382,19 +1388,116 @@ Sign 为用户创建 JWT 令牌 根据用户信息生成包含声明的 JWT 令�
 - \*CodeError: 生成过程中出现的错误
 
 <a name="JwtAuthenticator.TokenCookieInject"></a>
-### func \(\*JwtAuthenticator\) [TokenCookieInject](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L267>)
+### func \(\*JwtAuthenticator\) [TokenCookieInject](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L364>)
 
 ```go
 func (j *JwtAuthenticator) TokenCookieInject(c *gin.Context, token string)
 ```
 
-TokenCookieInject 将令牌注入到 Cookie 中 参数:
+TokenCookieInject 将令牌注入到 Cookie 中
+
+下发前按配置设置 SameSite（默认 lax）：跨站子请求（表单、图片、iframe 等）不再自动携带该 Cookie，使大多数 CSRF 场景失去凭据，同时保留顶级导航（如从外部链接进入）仍带 Cookie 的 可用性；需要更严格时可配置为 strict。SameSite 无法经 http.SetCookie 设置，只能走 Gin 的 SetSameSite，故必须在下发前调用。 参数:
 
 - c: Gin 上下文
 - token: JWT 令牌字符串
 
+<a name="RateLimiterFactory"></a>
+## type [RateLimiterFactory](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/ratelimit.go#L52-L55>)
+
+RateLimiterFactory 是具名限流器的工厂与容器：装配期按场景清单从配置生成固定窗口限流器， 请求期把工厂本身注入上下文，处理器以场景名调用 Allow。
+
+为什么收敛为工厂而不是「一个场景一个中间件」：限流是横切关注点，场景只会越来越多， 每个场景各写一对 Middleware/Get 会让中间件清单与上下文键随场景线性膨胀，且容易在新增 路由时漏挂。收敛后注入点只有一处，键空间由场景名统一前缀，新增场景只改场景清单。
+
+```go
+type RateLimiterFactory struct {
+    // contains filtered or unexported fields
+}
+```
+
+<a name="GetRateLimiterFactory"></a>
+### func [GetRateLimiterFactory](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/ratelimit.go#L115>)
+
+```go
+func GetRateLimiterFactory(c *gin.Context) *RateLimiterFactory
+```
+
+GetRateLimiterFactory 从 Gin 请求上下文中获取具名限流器工厂。 上下文不存在时触发 panic，通常意味着未注册 RateLimiterFactory.Middleware\(\)。
+
+<a name="NewRateLimiterFactory"></a>
+### func [NewRateLimiterFactory](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/ratelimit.go#L68>)
+
+```go
+func NewRateLimiterFactory(cfg *config.Config, client *redis.Client) *RateLimiterFactory
+```
+
+NewRateLimiterFactory 依据管理端配置与缓存客户端装配全部已登记场景的限流器。
+
+参数:
+
+- cfg: 管理端配置（提供各场景的限流参数）
+- client: Redis 客户端，限流计数落在这里
+
+返回值:
+
+- \*RateLimiterFactory: 可直接注入上下文并供处理器取用的工厂实例
+
+注意: 配置缺失或非法（次数上限或窗口时长不为正）按装配错误直接 panic（fail fast）—— 限流属纵深防御，与其在运行期静默退化为不限流，不如在启动期暴露配置错误。
+
+<a name="RateLimiterFactory.Allow"></a>
+### func \(\*RateLimiterFactory\) [Allow](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/ratelimit.go#L105>)
+
+```go
+func (f *RateLimiterFactory) Allow(c *gin.Context, name RateLimiterName, dimension string) (bool, error)
+```
+
+Allow 以「场景名 \+ 维度键」为计数键判定本次请求是否放行。
+
+键由本函数统一拼成 \{场景\}:\{维度\}，调用方只需给出维度内的区分值（如 "ip:..."、"account:..."）， 因此不同场景的计数空间天然隔离，新增场景不必再自行约定键前缀。
+
+参数:
+
+- c: Gin 上下文
+- name: 场景名
+- dimension: 维度键（同一场景内区分计数主体的字符串）
+
+返回值:
+
+- bool: true 表示未超限可放行
+- error: 场景未登记或 Redis 访问失败；此时是否放行由调用方按业务取舍决定
+
+<a name="RateLimiterFactory.Middleware"></a>
+### func \(\*RateLimiterFactory\) [Middleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/ratelimit.go#L85>)
+
+```go
+func (f *RateLimiterFactory) Middleware() gin.HandlerFunc
+```
+
+Middleware 把工厂注入请求上下文，使任意处理器都能按场景名取用限流器。 注入的是容器而非判定结果：是否限流、以什么维度计数由各处理器按业务语义决定。
+
+<a name="RateLimiterName"></a>
+## type [RateLimiterName](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/ratelimit.go#L16>)
+
+RateLimiterName 标识一个限流场景。场景是限流器的唯一身份：配置来源、Redis 键空间前缀 与调用方取用方式都按场景名索引，因此新增一种需要限流的场景只需在 rateLimiterSpecs 中 登记「场景名 → 配置读数」一行，无需再新增中间件类型、上下文键或 Get 函数。
+
+```go
+type RateLimiterName string
+```
+
+<a name="RateLimiterPasswordReset"></a>
+
+```go
+const (
+    // RateLimiterPasswordReset 忘记密码申请场景：按请求来源维度限制申请频率，
+    // 抬升「账号名 + 邮箱」配对枚举与撞库探测的成本。
+    RateLimiterPasswordReset RateLimiterName = "password-reset"
+    // RateLimiterLogin 密码登录场景：按请求来源与账号名两个维度限制尝试频率，
+    // 抑制在线口令爆破与凭证填充。
+    RateLimiterLogin RateLimiterName = "login"
+)
+```
+
 <a name="UserClaims"></a>
-## type [UserClaims](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L23-L31>)
+## type [UserClaims](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L25-L41>)
 
 UserClaims 自定义 JWT 声明结构 继承 jwt.RegisteredClaims 标准声明，并添加用户相关字段
 
@@ -1407,5 +1510,13 @@ type UserClaims struct {
     NickleName string `json:"nickleName"`
     // Email 用户邮箱地址
     Email string `json:"email"`
+    // PwdFP 是签发时刻用户密码列密文的 SHA-256 指纹（取前 16 字节的十六进制），
+    // 用作「凭据版本」把令牌与当时的密码绑定：用户改密或管理员重置密码后该列密文变化
+    // （每次加密都使用新的随机 nonce），携带旧指纹的令牌随即失效，从而在没有任何服务端
+    // 会话表的前提下获得令牌撤销能力。
+    //
+    // 注意：该声明是必需的 BREAKING 变更——升级后历史令牌（不含 pwdFP）一律被拒绝，
+    // 所有用户需要重新登录一次以换取带指纹的新令牌。
+    PwdFP string `json:"pwdFP"`
 }
 ```

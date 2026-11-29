@@ -23,6 +23,7 @@ import (
 
 	"github.com/dlclark/regexp2"
 	"github.com/go-playground/validator/v10"
+	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/codes"
 	"zhongkuisec.com/zhongkui/internal/pkg/enum"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -629,7 +630,7 @@ func IsValidHTTPURL(value string) bool {
 	if err != nil {
 		return false
 	}
-	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+	if parsed.Scheme != base.SchemeHTTP && parsed.Scheme != base.SchemeHTTPS {
 		return false
 	}
 	return parsed.Host != ""

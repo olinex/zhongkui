@@ -112,6 +112,10 @@ func createAccessKeyTestUser(t *testing.T, db *database.DB, username string) *co
 	if err := db.Create(user).Error; err != nil {
 		t.Fatalf("create test user: %v", err)
 	}
+	// 重新读回：password 是 crypto 序列化字段，读库后才带密文，JWT 签发依赖该密文算指纹
+	if err := db.Take(user, "id = ?", user.ID).Error; err != nil {
+		t.Fatalf("reload test user: %v", err)
+	}
 	return user
 }
 

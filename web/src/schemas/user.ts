@@ -81,10 +81,22 @@ export const resetPasswordSchema = yup.object({
   newPasswordAgain: password.equals([yup.ref("newPassword")]),
 });
 
-// changeProfileSchema 修改个人资料表单校验 schema。
+// changeProfileSchema 修改个人资料表单校验 schema（管理端复用，允许改昵称与邮箱）。
 export const changeProfileSchema = yup.object({
   nickleName,
   email,
+});
+
+// selfProfileSchema 用户自助资料修改校验 schema：自助接口只允许改昵称，
+// 邮箱变更走独立接口并要求口令再认证，故此处不包含邮箱字段。
+export const selfProfileSchema = yup.object({
+  nickleName,
+});
+
+// emailChangeSchema 登录邮箱变更校验 schema：邮箱与当前口令都必须提供。
+export const emailChangeSchema = yup.object({
+  email,
+  password: yup.string().label("password").required().min(8).max(64),
 });
 
 // createUserSchema 创建用户表单校验 schema。

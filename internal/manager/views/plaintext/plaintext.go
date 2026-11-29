@@ -9,12 +9,14 @@ import (
 	"github.com/gin-gonic/gin"
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
+	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/models/network"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
 	"zhongkuisec.com/zhongkui/internal/pkg/s3"
+	"zhongkuisec.com/zhongkui/internal/tagengine"
 )
 
 // 明文查看模型注册表：
@@ -22,6 +24,10 @@ import (
 // 也是明文接口请求体 model 字段的值。新增模型的加密/S3 字段只需注册模型 + 补模板种子，无需新增接口。
 var (
 	plaintextModels = make(map[string]any)
+	// plaintextModelNames 类型键（pkgpath.TypeName）→ 注册名反向索引，
+	// 供持有类型键的调用方（如标签规则 dry-run）按「模型 + 字段」定位权限点 object，
+	// 避免在各调用方重复硬编码注册名。
+	plaintextModelNames = make(map[string]string)
 )
 
 // registerPlaintextModel 注册支持明文查看的模型
@@ -32,6 +38,33 @@ func registerPlaintextModel(name string, model any) {
 		panic(fmt.Sprintf("plaintext: model %q already registered", name))
 	}
 	plaintextModels[name] = model
+	// 类型键与 tagengine 目标模型的类型键同源（pkgpath.TypeName），登记后可按类型键反查注册名
+	if typeKey, err := tagengine.TypeKey(model); err == nil {
+		plaintextModelNames[typeKey] = name
+	}
+}
+
+// FieldPermissionObject 按模型类型键 + 字段 json 名返回明文查看权限点 object。
+//
+// 供标签规则 dry-run 等持有 tagengine 类型键（如
+// zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）与字段 json 名
+// （来自秘密表的键）的调用方定位数据层权限点：crypto 字段返回
+// plaintext:crypto:{注册名}:{字段}，s3 字段返回 plaintext:s3:{注册名}:{字段}。
+// 字段类别判定与 CryptoPlaintextGet / S3PlaintextGet 一致（crypto.ModeForField /
+// crypto.S3CryptoKeyForField）；模型未注册或字段不可判定时返回 ok=false。
+func FieldPermissionObject(typeKey, field string) (object string, ok bool) {
+	name, ok := plaintextModelNames[typeKey]
+	if !ok {
+		return "", false
+	}
+	model := plaintextModels[name]
+	if _, err := crypto.ModeForField(model, field, "json"); err == nil {
+		return plaintextObject(base.PlaintextCrypto, name, field), true
+	}
+	if _, err := crypto.S3CryptoKeyForField(model, field, "json"); err == nil {
+		return plaintextObject(base.PlaintextS3, name, field), true
+	}
+	return "", false
 }
 
 // CryptoPlaintextIn 加密字段明文查看请求输入
@@ -90,13 +123,14 @@ func CryptoPlaintextGet(c *gin.Context) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	c.Data(http.StatusOK, "application/octet-stream", plain)
+	c.Data(http.StatusOK, base.MediaTypeOctetStream, plain)
 }
 
 // S3PlaintextGet 处理 S3 body 明文查看请求（全局通用接口）
 // body 内容以 Zkcn（zstd + AES-GCM）加密存储在 S3，请求体 {object_key} 指定对象键；
-// 先按 model + field 构成权限点 object 做 RBAC 静态授权，再读取并解密解压后以
-// application/octet-stream 返回原始字节流。
+// 先按 model + field 构成权限点 object 做 RBAC 静态授权，再校验对象键（末段以「{namespace}.」
+// 开头，约定见 internal/pkg/s3/key.go）的命名空间与字段均匹配当前请求（见
+// views.AuthorizeTrafficBodyObject），最后读取并解密解压后以 application/octet-stream 返回原始字节流。
 // 新增模型的 S3 字段仅需 RegisterPlaintextModel 注册模型 + 补模板种子，无需新增接口。
 func S3PlaintextGet(c *gin.Context) {
 	var in S3PlaintextIn
@@ -105,6 +139,12 @@ func S3PlaintextGet(c *gin.Context) {
 		return
 	}
 	if err := authorizePlaintext(c, base.PlaintextS3, in.Model, in.Field); err != nil {
+		err.AbortWithGinH(c)
+		return
+	}
+	// 对象级授权：字段权限只说明「可看该字段」，不说明「可看任意对象键」；
+	// 对象键须归属当前命名空间下该模型的对应字段，否则越租户读取他人流量正文
+	if err := views.AuthorizeTrafficBodyObject(c, in.Model, in.Field, in.ObjectKey); err != nil {
 		err.AbortWithGinH(c)
 		return
 	}
@@ -128,7 +168,7 @@ func S3PlaintextGet(c *gin.Context) {
 			response.CreateAccidentError(err).AbortWithGinH(c)
 			return
 		}
-		c.Data(http.StatusOK, "application/octet-stream", data)
+		c.Data(http.StatusOK, base.MediaTypeOctetStream, data)
 	}
 }
 

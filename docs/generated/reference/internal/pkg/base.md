@@ -104,6 +104,13 @@ m = (p.nsp == "*" || p.nsp == r.nsp) && \
     ActionRead  = "READ"
     ActionWrite = "WRITE"
 
+    // HTTP URL scheme。
+    // 标准库 net/http 未导出 scheme 常量，而「是否为 http/https」的判定分散在
+    // 出网守卫与表单独验等处，故集中在此：一处修改即可覆盖全部判定，避免各处字面量漂移。
+    // 注意：net/url 解析时已把 scheme 统一为小写，比较前无需再自行转小写。
+    SchemeHTTP  = "http"
+    SchemeHTTPS = "https"
+
     // HTTP 请求头名
     HdrHost                          = "Host"
     HdrOrigin                        = "Origin"
@@ -116,6 +123,7 @@ m = (p.nsp == "*" || p.nsp == r.nsp) && \
     HdrAuthorization                 = "Authorization"
     HdrContentType                   = "Content-Type"
     HdrContentLength                 = "Content-Length"
+    HdrContentDisposition            = "Content-Disposition"
     HdrServer                        = "Server"
     HdrSetCookie                     = "Set-Cookie"
     HdrLocation                      = "Location"
@@ -133,6 +141,8 @@ m = (p.nsp == "*" || p.nsp == r.nsp) && \
     HdrXContentTypeOptions           = "X-Content-Type-Options"
     HdrXFrameOptions                 = "X-Frame-Options"
     HdrXXssProtection                = "X-XSS-Protection"
+    // HdrXAccelBuffering 关闭 Nginx 对响应流的缓冲（SSE 推送需要）
+    HdrXAccelBuffering = "X-Accel-Buffering"
 )
 ```
 
@@ -156,6 +166,10 @@ const (
     MediaTypeTextXML = "text/xml"
     // MediaTypeTextPlain 纯文本媒体类型。
     MediaTypeTextPlain = "text/plain"
+    // MediaTypeEventStream SSE 事件流媒体类型（服务端推送）。
+    MediaTypeEventStream = "text/event-stream"
+    // MediaTypeOctetStream 二进制流媒体类型（未知格式或原始字节下载的回退）。
+    MediaTypeOctetStream = "application/octet-stream"
 )
 ```
 

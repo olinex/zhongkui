@@ -179,12 +179,14 @@ func CapturerListGet(c *gin.Context) {
 //
 // 处理流程：
 //  1. 从 URL 路径中解析抓包器 ID
-//  2. 从数据库中查询抓包器元数据记录
+//  2. 按「ID + 当前请求命名空间」查询抓包器元数据记录
 //  3. 从 etcd 中获取抓包器的运行配置
 //  4. 组装 CapturerDetailOut（含元数据 + 配置）并返回
 //
 // 错误处理：
 //   - ID 解析失败 → 400 URL 参数错误（由 getUint64Param 处理）
+//   - 命名空间缺失 → 命名空间不存在错误（由 RequireNamespace 中断）
+//   - 记录不存在或不属于当前命名空间 → 404 资源不存在
 //   - 数据库查询失败 → 500 意外错误
 //   - etcd 配置获取失败 → 500 意外错误
 func CapturerDetailGet(c *gin.Context) {
@@ -192,9 +194,18 @@ func CapturerDetailGet(c *gin.Context) {
 	if !ok {
 		return
 	}
+	// 命名空间是唯一数据隔离依据：跨命名空间的 ID 一律按不存在处理，不泄露其存在性
+	namespace, ok := middlewares.RequireNamespace(c)
+	if !ok {
+		return
+	}
 	db := middlewares.GetCoreDatabase(c)
 	instance := core.Capturer{}
-	if err := db.WithContext(c).First(&instance, id).Error; err != nil {
+	if err := db.WithContext(c).First(&instance, "id = ? AND namespace_name = ?", id, namespace).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			response.ErrDefaultPageNotFound.AbortWithGinH(c)
+			return
+		}
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
@@ -282,7 +293,7 @@ func CapturerCreate(c *gin.Context) {
 // 处理流程：
 //  1. 从 URL 路径中解析抓包器 ID
 //  2. 绑定并验证 JSON 请求体到配置结构
-//  3. 从数据库中查询抓包器记录（确保存在）
+//  3. 按「ID + 当前请求命名空间」查询抓包器记录（确保存在且属于本命名空间）
 //  4. 调用 UpdateConfig 更新 etcd 中的配置
 //  5. 成功后返回 200 OK
 //
@@ -293,6 +304,8 @@ func CapturerCreate(c *gin.Context) {
 // 错误处理：
 //   - ID 解析失败 → 400 URL 参数错误
 //   - 请求体绑定/验证失败 → 400 请求体错误
+//   - 命名空间缺失 → 命名空间不存在错误（由 RequireNamespace 中断）
+//   - 记录不存在或不属于当前命名空间 → 404 资源不存在
 //   - 数据库查询失败 → 500 意外错误
 //   - etcd 配置更新失败 → 500 意外错误
 func CapturerUpdate(c *gin.Context) {
@@ -305,9 +318,18 @@ func CapturerUpdate(c *gin.Context) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
+	// 命名空间是唯一数据隔离依据：跨命名空间的 ID 一律按不存在处理，禁止修改其设备/BPF/启停配置
+	namespace, ok := middlewares.RequireNamespace(c)
+	if !ok {
+		return
+	}
 	db := middlewares.GetCoreDatabase(c)
 	instance := core.Capturer{}
-	if err := db.First(&instance, id).Error; err != nil {
+	if err := db.First(&instance, "id = ? AND namespace_name = ?", id, namespace).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			response.ErrDefaultPageNotFound.AbortWithGinH(c)
+			return
+		}
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
@@ -328,7 +350,7 @@ type CapturerBatchDeleteIn struct {
 
 // CapturerBatchDelete 批量删除抓包器。
 // 逐条复用原 capturerDelete 的 DeleteWithConfig 语义（数据库事务删除记录 + etcd 配置同步）；
-// 抓包器不存在视为成功跳过（幂等）。
+// 抓包器不存在、或不属于当前请求命名空间，均视为成功跳过（幂等）。
 //
 // 请求方式：POST
 // 请求体：CapturerBatchDeleteIn（批量抓包器 ID）
@@ -336,6 +358,7 @@ type CapturerBatchDeleteIn struct {
 // 错误处理：
 //   - 请求体绑定失败 → 400 请求体错误
 //   - 批量长度非法 → 400 请求体错误
+//   - 命名空间缺失 → 命名空间不存在错误（由 RequireNamespace 中断）
 //   - 单条删除失败（数据库或 etcd 错误）→ 记入失败明细，不中断其他条目
 func CapturerBatchDelete(c *gin.Context) {
 	var in CapturerBatchDeleteIn
@@ -347,15 +370,20 @@ func CapturerBatchDelete(c *gin.Context) {
 	if !views.ValidFlexLen(c, ids) {
 		return
 	}
+	// 命名空间是唯一数据隔离依据：跨命名空间的 ID 定位不到记录，按「不存在」成功跳过
+	namespace, ok := middlewares.RequireNamespace(c)
+	if !ok {
+		return
+	}
 	db := middlewares.GetCoreDatabase(c)
 	client := middlewares.GetEtcdClient(c)
 	views.BatchExecute(c, ids,
 		func(id uint64) string { return strconv.FormatUint(id, 10) },
 		func(id uint64) error {
 			var instance core.Capturer
-			if err := db.First(&instance, "id = ?", id).Error; err != nil {
+			if err := db.First(&instance, "id = ? AND namespace_name = ?", id, namespace).Error; err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
-					// 不存在视为成功跳过
+					// 不存在或不属于当前命名空间：视为成功跳过
 					return nil
 				}
 				return errors.WithStack(err)

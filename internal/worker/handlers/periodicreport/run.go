@@ -240,6 +240,9 @@ type RunHandler struct {
 	keys accessKeySource
 	// apiBaseURL 是 Web API 的内部基地址，自动调用据此拼接路径。
 	apiBaseURL string
+	// namespaceHeader 是命名空间请求头名（取自 api.namespace.headerName 配置）。无人值守自动调用
+	// 必须携带该头并取计划命名空间，否则服务端回落 default，导致 RBAC 拒绝或跨命名空间读写。
+	namespaceHeader string
 	// now 当前时间来源，测试可替换。
 	now func() time.Time
 }
@@ -269,14 +272,15 @@ func NewRunHandler(i do.Injector) *RunHandler {
 		panic(err)
 	}
 	return &RunHandler{
-		store:      store,
-		runner:     &componentsRunner{comps: comps},
-		objects:    objects,
-		logger:     logger,
-		comps:      comps,
-		keys:       provider.MustInvokeAccessKeyPool(i),
-		apiBaseURL: cfg.InternalBaseURL,
-		now:        time.Now,
+		store:           store,
+		runner:          &componentsRunner{comps: comps},
+		objects:         objects,
+		logger:          logger,
+		comps:           comps,
+		keys:            provider.MustInvokeAccessKeyPool(i),
+		apiBaseURL:      cfg.InternalBaseURL,
+		namespaceHeader: cfg.Namespace.HeaderName,
+		now:             time.Now,
 	}
 }
 
@@ -334,7 +338,8 @@ func (h *RunHandler) Do(ctx context.Context, task etl.Task) error {
 			"no usable access key for the plan owner; create or enable an access key in account settings and retry", nowTime)
 	}
 	// 密钥只在内存中流转，不写日志、不落库；同一运行内所有重试复用同一个签名调用器。
-	invoker := newAPIInvoker(h.apiBaseURL, key.AccessKeyID, key.Secret())
+	// 命名空间取计划所属命名空间，使自动调用落在计划自己的租户内，而不是服务端回落的 default。
+	invoker := newAPIInvoker(h.apiBaseURL, key.AccessKeyID, key.Secret(), h.namespaceHeader, plan.NamespaceName)
 	automation := &agentkit.Automation{InvokeAPI: invoker.Invoke}
 	skill, reason, skip := h.loadSkill(ctx, plan)
 	if skip {

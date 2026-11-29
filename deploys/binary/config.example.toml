@@ -50,7 +50,8 @@ domain = '127.0.0.1'
 path = '/'
 # 仅 HTTPS 时设为 true
 secure = false
-httpOnly = false
+httpOnly = true
+sameSite = 'lax'
 
 [api.secure]
 frameOptions = 'DENY'
@@ -72,7 +73,19 @@ tokenTTL = '30m0s'
 rateLimit = 5
 rateLimitWindow = '1h0m0s'
 
+[api.login]
+rateLimit = 10
+rateLimitWindow = '1m0s'
+
 # 采集端资源标识；仅在 run capture 时使用，需与 create capturer 创建的记录一致
+[egress]
+requestTimeout = '10s'
+dialTimeout = '10s'
+tlsHandshakeTimeout = '10s'
+responseHeaderTimeout = '10s'
+idleConnTimeout = '30s'
+keepAlive = '30s'
+
 [capture.resource]
 namespace = 'default'
 name = 'test'

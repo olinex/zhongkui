@@ -10,6 +10,7 @@ import (
 	"github.com/casbin/casbin/v2/model"
 	"github.com/gin-gonic/gin"
 	. "github.com/smartystreets/goconvey/convey"
+	"zhongkuisec.com/zhongkui/internal/manager/metaroute"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
@@ -64,6 +65,15 @@ func setupAuthorizeTestRouter(enforcer *casbin.SyncedEnforcer, user *core.User, 
 	router.POST("/test/get", func(c *gin.Context) {
 		c.String(http.StatusOK, "ok")
 	})
+	// 元信息路由：模拟 views.RegisterApi 的登记动作后，OPTIONS 应仅认证放行。
+	metaroute.Mark("/test/meta")
+	router.OPTIONS("/test/meta", func(c *gin.Context) {
+		c.String(http.StatusOK, "meta")
+	})
+	// 误把业务处理器挂到 OPTIONS 且未登记：必须与普通请求一样走完整鉴权。
+	router.OPTIONS("/test/business", func(c *gin.Context) {
+		c.String(http.StatusOK, "business")
+	})
 	return router
 }
 
@@ -113,6 +123,25 @@ func TestAuthorize(t *testing.T) {
 			err := Authorize(c, span)
 			So(err, ShouldNotBeNil)
 			So(err, ShouldEqual, response.ErrUserNotExist)
+		})
+		Convey("已登记的 OPTIONS 元信息路由应仅认证放行", func() {
+			router := setupAuthorizeTestRouter(newTestAuthorizeEnforcer(), newTestUser(), base.DefaultNamespace)
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodOptions, "/test/meta", nil)
+			router.ServeHTTP(w, req)
+
+			So(w.Code, ShouldEqual, http.StatusOK)
+			So(w.Body.String(), ShouldEqual, "meta")
+		})
+
+		Convey("未登记的 OPTIONS 路由不得绕过授权", func() {
+			router := setupAuthorizeTestRouter(newTestAuthorizeEnforcer(), newTestUser(), base.DefaultNamespace)
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodOptions, "/test/business", nil)
+			router.ServeHTTP(w, req)
+
+			// 无策略 → 403，证明门禁不是按方法一律放行
+			So(w.Code, ShouldEqual, http.StatusForbidden)
 		})
 	})
 }

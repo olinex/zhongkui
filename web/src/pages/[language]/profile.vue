@@ -135,13 +135,6 @@
                             :label="$t('model.user.field.nickleName')"
                           />
                         </v-col>
-                        <v-col cols="12" sm="6">
-                          <v-text-field
-                            v-model="email"
-                            v-bind="emailProps"
-                            :label="$t('model.user.field.email')"
-                          />
-                        </v-col>
                       </v-row>
                     </v-form>
                     <div class="d-flex justify-end pt-3">
@@ -150,6 +143,47 @@
                         :disabled="!profileForm.meta.value.dirty || !profileForm.meta.value.valid"
                         color="primary"
                         prepend-icon="mdi-content-save-outline"
+                      >
+                        {{ $t("action.update") }}
+                      </v-btn>
+                    </div>
+                  </v-expansion-panel-text>
+                </v-expansion-panel>
+
+                <!-- 登录邮箱（独立接口：变更凭据需口令再认证） -->
+                <v-expansion-panel eager>
+                  <expansion-panel-title
+                    icon="mdi-email-outline"
+                    :title="$t('title.emailChange')"
+                    :subtitle="$t('profile.emailSubtitle')"
+                  />
+                  <v-expansion-panel-text>
+                    <v-form>
+                      <v-row density="compact">
+                        <v-col cols="12" sm="6">
+                          <v-text-field
+                            v-model="email"
+                            v-bind="emailProps"
+                            :label="$t('model.user.field.email')"
+                          />
+                        </v-col>
+                        <v-col cols="12" sm="6">
+                          <v-text-field
+                            v-model="emailPassword"
+                            v-bind="emailPasswordProps"
+                            type="password"
+                            autocomplete="current-password"
+                            :label="$t('model.user.field.oldPassword')"
+                          />
+                        </v-col>
+                      </v-row>
+                    </v-form>
+                    <div class="d-flex justify-end pt-3">
+                      <v-btn
+                        v-request="emailChangeSubmit"
+                        :disabled="!emailForm.meta.value.dirty || !emailForm.meta.value.valid"
+                        color="primary"
+                        prepend-icon="mdi-email-check-outline"
                       >
                         {{ $t("action.update") }}
                       </v-btn>
@@ -339,13 +373,19 @@ meta:
 
 <script setup lang="ts">
 import { useForm } from "vee-validate";
-import { resetPasswordSchema, changeProfileSchema, accessKeySchema } from "@/schemas/user";
+import {
+  resetPasswordSchema,
+  selfProfileSchema,
+  emailChangeSchema,
+  accessKeySchema,
+} from "@/schemas/user";
 import { useUserStore } from "@/stores/user";
 import { useConfigSyncStore } from "@/stores/configSync";
 import { getResponse, getSimpleResponse } from "@/apis/base";
 import {
   passwordReset,
   profileChange,
+  emailChange,
   accessKeyListGet,
   accessKeyCreate,
   accessKeyRemove,
@@ -368,10 +408,17 @@ const createAccessDialogRef = useTemplateRef("createAccessDialogRef");
 const confirmDialogRef = useTemplateRef("confirmDialogRef");
 
 const profileForm = useForm({
-  validationSchema: changeProfileSchema,
+  validationSchema: selfProfileSchema,
   initialValues: {
     nickleName: userStore.nickleName,
+  },
+});
+// emailForm 只负责登录邮箱变更：变更凭据需口令再认证，故与资料表单分开
+const emailForm = useForm({
+  validationSchema: emailChangeSchema,
+  initialValues: {
     email: userStore.email,
+    password: "",
   },
 });
 const pwdResetForm = useForm({
@@ -382,7 +429,9 @@ const accessKeyCreateForm = useForm({
 });
 
 const [nickleName, nickleNameProps] = profileForm.defineField("nickleName", vuetifyCfg);
-const [email, emailProps] = profileForm.defineField("email", vuetifyCfg);
+const [email, emailProps] = emailForm.defineField("email", vuetifyCfg);
+// emailPassword 是变更登录邮箱时用于再认证的当前口令（必填）
+const [emailPassword, emailPasswordProps] = emailForm.defineField("password", vuetifyCfg);
 const [oldPassword, oldPasswordProps] = pwdResetForm.defineField("oldPassword", vuetifyCfg);
 const [newPassword, newPasswordProps] = pwdResetForm.defineField("newPassword", vuetifyCfg);
 const [newPasswordAgain, newPasswordAgainProps] = pwdResetForm.defineField(
@@ -429,7 +478,6 @@ const profileChangeSubmit = profileForm.handleSubmit(async (values) => {
     profileChange({
       // 单行文本提交前去除首尾空白，避免误输入空白导致数据异常
       nickleName: (values.nickleName as string).trim(),
-      email: (values.email as string).trim(),
     }),
     async () => {
       appStore.notify({
@@ -439,7 +487,33 @@ const profileChangeSubmit = profileForm.handleSubmit(async (values) => {
       });
       await userStore.load();
       profileForm.resetField("nickleName", { value: values.nickleName });
-      profileForm.resetField("email", { value: values.email });
+    },
+    async (rsp) => {
+      appStore.notify({
+        text: rsp.summary,
+        timeout: 3000,
+        color: "error",
+      });
+    },
+  );
+});
+
+const emailChangeSubmit = emailForm.handleSubmit(async (values) => {
+  await getSimpleResponse(
+    emailChange({
+      email: (values.email as string).trim(),
+      password: (values.password as string).trim(),
+    }),
+    async () => {
+      appStore.notify({
+        text: i18n.global.t("notice.emailChanged"),
+        timeout: 3000,
+        color: "success",
+      });
+      await userStore.load();
+      emailForm.resetField("email", { value: values.email });
+      // 口令属于一次性再认证材料，成功后立即从表单清除，避免留在页面状态里
+      emailForm.resetField("password", { value: "" });
     },
     async (rsp) => {
       appStore.notify({

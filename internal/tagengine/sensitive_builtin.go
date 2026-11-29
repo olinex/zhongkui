@@ -51,6 +51,41 @@ type sensitiveRuntime struct {
 // sensitiveRuntimeCtxKey 敏感字段运行时在 context 中的私有键。
 type sensitiveRuntimeCtxKey struct{}
 
+// S3ObjectAuthorizer 判定某个 S3 对象键是否允许被本次求值读取。
+// 返回错误表示拒绝，该错误会原样上抛给规则求值（dry-run 下以规则错误浮出，生产识别中令规则体不满足）。
+// 由调用方注入（如「键内命名空间须等于请求命名空间」），tagengine 本身不解释键的语义。
+type S3ObjectAuthorizer func(objectKey string) error
+
+// objectAuthorizerCtxKey 对象键授权器在 context 中的私有键。
+type objectAuthorizerCtxKey struct{}
+
+// WithS3ObjectAuthorizer 为本次求值绑定 S3 对象键授权器。
+//
+// 为什么不放在敏感字段过滤（BindSensitiveInputFiltered）里：字段过滤只能看到「字段名」，
+// 看不到字段背后的对象键；而越权读取的风险点在对象键上。故在读对象时单独校验一次。
+// 必须在 BindSensitiveInput / BindSensitiveInputFiltered 之前调用（它们会把 ctx 固化进取值上下文）。
+//
+// 参数:
+//   - ctx: 求值上下文
+//   - authorize: 授权器；nil 表示不校验（生产识别路径由可信数据驱动，无需注入）
+//
+// 返回:
+//   - context.Context: 绑定了授权器的上下文
+func WithS3ObjectAuthorizer(ctx context.Context, authorize S3ObjectAuthorizer) context.Context {
+	if authorize == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, objectAuthorizerCtxKey{}, authorize)
+}
+
+// objectAuthorizerFromContext 从求值上下文取出对象键授权器；未绑定时返回 nil。
+func objectAuthorizerFromContext(ctx context.Context) S3ObjectAuthorizer {
+	if authorize, ok := ctx.Value(objectAuthorizerCtxKey{}).(S3ObjectAuthorizer); ok {
+		return authorize
+	}
+	return nil
+}
+
 // revealEntry 单字段的单飞结果。
 type revealEntry struct {
 	// once 并发调用只执行一次，其余调用阻塞等待结果
@@ -145,6 +180,19 @@ func sensitiveContextFromContext(ctx context.Context) *sensitiveContext {
 // 未注册模型或输入无法反序列化为目标模型时不绑定秘密表（crypto.reveal 将报未激活），
 // 仍返回剔除敏感字段后的输入，保证其余字段照常参与评估。
 func BindSensitiveInput(ctx context.Context, typeKey string, input map[string]any) (context.Context, map[string]any) {
+	return BindSensitiveInputFiltered(ctx, typeKey, input, nil)
+}
+
+// BindSensitiveInputFiltered 与 BindSensitiveInput 行为一致，但允许按字段过滤秘密表。
+//
+// 动机：明文查看权限点 plaintext:{crypto|s3}:{model}:{field} + READ 是读取密文 / 对象键
+// 背后的明文的唯一授权入口。dry-run 的输入文档来自请求体，其中的密文与对象键由调用方自填，
+// 若无条件绑定为秘密表，仅有规则 dry-run 权限的用户即可用 crypto.reveal(field) 取到明文，
+// 绕过字段权限。故调用方传入 allow（按字段 json 名判定是否持有该字段权限），
+// 仅 allow 为 true 的字段保留在秘密表中；被过滤掉的字段在秘密表中缺失，
+// crypto.reveal 表现为空串（不 panic）。
+// allow 为 nil 时不作过滤（与 BindSensitiveInput 等价）。
+func BindSensitiveInputFiltered(ctx context.Context, typeKey string, input map[string]any, allow func(field string) bool) (context.Context, map[string]any) {
 	sanitized := WithoutSensitiveFields(typeKey, input)
 	instance, err := NewTargetInstance(typeKey)
 	if err != nil {
@@ -157,7 +205,18 @@ func BindSensitiveInput(ctx context.Context, typeKey string, input map[string]an
 	if err := json.Unmarshal(raw, instance); err != nil {
 		return ctx, sanitized
 	}
-	return WithSensitiveTarget(ctx, typeKey, instance), sanitized
+	bound := WithSensitiveTarget(ctx, typeKey, instance)
+	if allow != nil {
+		// 秘密表随 bound 上下文新建，此处剔除非授权字段不会影响其它求值
+		if sensitive := sensitiveContextFromContext(bound); sensitive != nil {
+			for name := range sensitive.secrets {
+				if !allow(name) {
+					delete(sensitive.secrets, name)
+				}
+			}
+		}
+	}
+	return bound, sanitized
 }
 
 // revealDecl 是 crypto.reveal 内置函数的声明：(string) → string。
@@ -230,9 +289,16 @@ func (s *sensitiveContext) reveal(name string, field *sensitiveField) (string, e
 }
 
 // loadObject 下载并解密 S3Crypto 字段对应的对象，按运行时上限截断校验。
+// 读取前先经对象键授权器（若绑定）：字段权限只说明「可看该字段」，不说明「可看任意对象键」，
+// 越权读取的风险点在对象键上，必须在真正发起 S3 读取之前拦下。
 func (s *sensitiveContext) loadObject(name, objectKey string, field *sensitiveField) (string, error) {
 	if objectKey == "" {
 		return "", nil
+	}
+	if authorize := objectAuthorizerFromContext(s.ctx); authorize != nil {
+		if err := authorize(objectKey); err != nil {
+			return "", errors.WithStack(err)
+		}
 	}
 	if s.runtime == nil || s.runtime.loader == nil {
 		return "", ErrRevealRuntimeNotActivated

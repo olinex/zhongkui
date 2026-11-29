@@ -63,7 +63,7 @@ func ReconcileEmbeddingColumn(ctx context.Context, db *gorm.DB, dimensions int) 
 ReconcileEmbeddingColumn 按 vectorColumns 清单遍历，将每列（knowledge\_chunks.embedding 与 agent\_memories.embedding）的维度校准为配置指定的维度，使「配置为唯一事实来源」：更换 embedding 模型（通常伴随维度变化）时，用户只需改 ai.embedding.dimensions，启动后数据库列 会自动跟随，无需手工改迁移或重建索引。返回的 reconciled 表示「任一列被改动过」。
 
 <a name="TestModel"></a>
-## func [TestModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/llminfra/probe.go#L21>)
+## func [TestModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/llminfra/probe.go#L22>)
 
 ```go
 func TestModel(ctx context.Context, cfg llm.ModelConfig) error

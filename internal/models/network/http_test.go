@@ -185,9 +185,9 @@ func TestStoreBodyDedup(t *testing.T) {
 		Convey("相同大 Body 只上传一次，返回相同对象键", func() {
 			// 约 1.75MB 的大 Body，重复两次
 			body := bytes.Repeat([]byte("dedup-payload-"), 128*1024)
-			res1, err := storeBody(ctx, client, bytes.NewReader(body), true, cryptoKey, reqHashKey)
+			res1, err := storeBody(ctx, client, bytes.NewReader(body), true, cryptoKey, reqHashKey, "test-ns")
 			So(err, ShouldBeNil)
-			res2, err := storeBody(ctx, client, bytes.NewReader(body), true, cryptoKey, reqHashKey)
+			res2, err := storeBody(ctx, client, bytes.NewReader(body), true, cryptoKey, reqHashKey, "test-ns")
 			So(err, ShouldBeNil)
 
 			So(res1.Key, ShouldNotBeEmpty)
@@ -213,9 +213,9 @@ func TestStoreBodyDedup(t *testing.T) {
 		})
 
 		Convey("不同内容生成不同对象键", func() {
-			resA, err := storeBody(ctx, client, bytes.NewReader(bytes.Repeat([]byte("A"), 1<<20)), true, cryptoKey, reqHashKey)
+			resA, err := storeBody(ctx, client, bytes.NewReader(bytes.Repeat([]byte("A"), 1<<20)), true, cryptoKey, reqHashKey, "test-ns")
 			So(err, ShouldBeNil)
-			resB, err := storeBody(ctx, client, bytes.NewReader(bytes.Repeat([]byte("B"), 1<<20)), true, cryptoKey, reqHashKey)
+			resB, err := storeBody(ctx, client, bytes.NewReader(bytes.Repeat([]byte("B"), 1<<20)), true, cryptoKey, reqHashKey, "test-ns")
 			So(err, ShouldBeNil)
 			So(resA.Key, ShouldNotEqual, resB.Key)
 			So(resA.Key, ShouldNotBeEmpty)
@@ -229,9 +229,9 @@ func TestStoreBodyDedup(t *testing.T) {
 
 		Convey("请求与响应方向使用不同前缀，不互相去重", func() {
 			body := bytes.Repeat([]byte("X"), 1<<20)
-			resReq, err := storeBody(ctx, client, bytes.NewReader(body), true, cryptoKey, reqHashKey)
+			resReq, err := storeBody(ctx, client, bytes.NewReader(body), true, cryptoKey, reqHashKey, "test-ns")
 			So(err, ShouldBeNil)
-			resRsp, err := storeBody(ctx, client, bytes.NewReader(body), false, cryptoKey, rspHashKey)
+			resRsp, err := storeBody(ctx, client, bytes.NewReader(body), false, cryptoKey, rspHashKey, "test-ns")
 			So(err, ShouldBeNil)
 			So(resReq.Key, ShouldNotEqual, resRsp.Key)
 			So(strings.HasPrefix(resReq.Key, "body/request/"), ShouldBeTrue)
@@ -246,7 +246,7 @@ func TestStoreBodyDedup(t *testing.T) {
 		})
 
 		Convey("空内容不执行上传", func() {
-			res, err := storeBody(ctx, client, strings.NewReader(""), true, cryptoKey, reqHashKey)
+			res, err := storeBody(ctx, client, strings.NewReader(""), true, cryptoKey, reqHashKey, "test-ns")
 			So(err, ShouldBeNil)
 			So(res.Key, ShouldEqual, "")
 			// 空内容记录 0 长度与空内容的摘要

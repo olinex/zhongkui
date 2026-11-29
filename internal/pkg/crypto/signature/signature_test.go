@@ -322,8 +322,10 @@ func TestNewSignaturerWithCustomFunc(t *testing.T) {
 	Convey("Test newSignaturer with custom SignFunc", t, func() {
 		Convey("应支持自定义签名函数", func() {
 			customPrefix := "custom-algo"
+			// Check 在常量时间比较前会把两侧签名值解码为原始字节，签名函数因此必须输出
+			// base64 文本；此处返回「secret-value 的 base64」以满足该契约
 			customFunc := func(secret, value string) (string, error) {
-				return secret + "-" + value, nil
+				return base64.StdEncoding.EncodeToString([]byte(secret + "-" + value)), nil
 			}
 
 			signaturer := newSignaturer(customPrefix, "mysecret", customFunc)
@@ -331,7 +333,7 @@ func TestNewSignaturerWithCustomFunc(t *testing.T) {
 
 			signed, err := signaturer.Sign("testvalue")
 			So(err, ShouldBeNil)
-			So(signed, ShouldEqual, "custom-algo:mysecret-testvalue")
+			So(signed, ShouldEqual, "custom-algo:"+base64.StdEncoding.EncodeToString([]byte("mysecret-testvalue")))
 
 			valid, err := signaturer.Check(signed, "testvalue")
 			So(err, ShouldBeNil)
@@ -514,6 +516,50 @@ func TestSignAndCheckIntegration(t *testing.T) {
 			So(err, ShouldBeNil)
 			So(valid, ShouldBeTrue)
 		}
+	})
+}
+
+// TestCheckConstantTimeComparison 覆盖常量时间校验的关键输入：
+// 正确签名通过、篡改签名值中一个字符失败、非法 base64 不 panic 且按不匹配处理。
+func TestCheckConstantTimeComparison(t *testing.T) {
+	Convey("Check 以常量时间比较签名值", t, func() {
+		signaturer := NewHMACSHA256Signaturer("time-safe-secret")
+
+		signed, err := signaturer.Sign("payload")
+		So(err, ShouldBeNil)
+
+		Convey("正确签名应通过", func() {
+			valid, err := signaturer.Check(signed, "payload")
+			So(err, ShouldBeNil)
+			So(valid, ShouldBeTrue)
+		})
+
+		Convey("篡改签名值中一个字符应失败", func() {
+			parts := splitSignature(signed)
+			So(len(parts), ShouldEqual, 2)
+
+			// 仅翻转首字符，签名长度与 base64 合法性保持不变，
+			// 失败只能来自「比较结果不同」而非解码错误
+			tamperedBytes := []byte(parts[1])
+			if tamperedBytes[0] == 'A' {
+				tamperedBytes[0] = 'B'
+			} else {
+				tamperedBytes[0] = 'A'
+			}
+			So(string(tamperedBytes), ShouldNotEqual, parts[1])
+
+			valid, err := signaturer.Check(parts[0]+":"+string(tamperedBytes), "payload")
+			So(err, ShouldBeNil)
+			So(valid, ShouldBeFalse)
+		})
+
+		Convey("签名值非法 base64 时应返回 false 且不 panic", func() {
+			So(func() {
+				valid, err := signaturer.Check(PrefixHmacsha256+":!!!not-base64!!!", "payload")
+				So(err, ShouldBeNil)
+				So(valid, ShouldBeFalse)
+			}, ShouldNotPanic)
+		})
 	})
 }
 

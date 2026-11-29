@@ -96,7 +96,6 @@ import (
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
-	"zhongkuisec.com/zhongkui/internal/pkg/redis"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 	"zhongkuisec.com/zhongkui/internal/provider"
 )
@@ -174,6 +173,13 @@ func RouteRegister(ctx context.Context, i do.Injector) error {
 	engine.Use(middlewares.ZapLoggerMiddleware(apiLogger))
 	// TranslateMiddleware - 国际化中间件，支持多语言错误消息和界面
 	engine.Use(middlewares.TranslateMiddleware())
+	// CanonicalPathMiddleware - 请求路径形态守卫：拒绝含 `.` / `..` 点段的路径。
+	// 点段会被浏览器或反向代理在发出/转发前折叠，使「申请访问的端点」与「实际执行的端点」
+	// 不一致；API 边界只接受规范路径，故在任何限流与鉴权之前直接以 400 失败。
+	engine.Use(middlewares.CanonicalPathMiddleware())
+	// RateLimiterFactory - 具名限流器工厂：全部限流场景统一在此装配并注入上下文，
+	// 处理器按场景名取用（新增场景只需在工厂的场景清单登记，无需新增中间件与上下文键）
+	engine.Use(middlewares.NewRateLimiterFactory(cfg, cacheRedis).Middleware())
 
 	// ==================== 分组中间件配置 ====================
 	// 以下中间件将根据路由分组选择性应用，提供细粒度的访问控制和功能支持
@@ -209,11 +215,6 @@ func RouteRegister(ctx context.Context, i do.Injector) error {
 	tagRuleEngineMiddleware := middlewares.TagRuleEngineMiddleware(tagEngine)
 	// FeatureRegistry - 全局功能开关注册表中间件
 	featureRegistryMiddleware := middlewares.FeatureRegistryMiddleware(featureRegistry)
-	// PasswordResetLimiter - 忘记密码申请限流中间件：按请求来源地址限制申请频率，
-	// 抬升账号枚举与撞库配对探测的成本
-	passwordResetLimiterMiddleware := middlewares.PasswordResetLimiterMiddleware(
-		redis.NewFixedWindowLimiter(cacheRedis, cfg.PasswordReset.RateLimit, cfg.PasswordReset.RateLimitWindow),
-	)
 	// MessagePool - 消息渠道连接池中间件
 	messagePoolMiddleware := middlewares.MessagePoolMiddleware(messagePool)
 	// SQLiteVTabPools - SQLite vtable 池持有者中间件
@@ -245,28 +246,27 @@ func RouteRegister(ctx context.Context, i do.Injector) error {
 	// 创建API版本根路径组：/api/v1
 	// 所有业务API都挂载在此路径下，便于版本管理和路由组织
 	rc := &views.RegisterContext{
-		Engine:               engine,
-		V1Group:              engine.Group("/api/v1"),
-		Injector:             i,
-		Authenticator:        authenticatorMiddleware,
-		ForceAuthenticate:    forceAuthenticateMiddleware,
-		Policy:               policyMiddleware,
-		RbacSync:             rbacSyncMiddleware,
-		Authorize:            authorizeMiddleware,
-		CoreDatabase:         coreDatabaseMiddleware,
-		RawDatabase:          rawDatabaseMiddleware,
-		S3:                   s3Middleware,
-		ObjectCache:          objectCacheMiddleware,
-		Etcd:                 etcdMiddleware,
-		Namespace:            namespaceMiddleware,
-		PipelineInspector:    pipelineInspectorMiddleware,
-		PipelineClient:       pipelineClientMiddleware,
-		TagRuleEngine:        tagRuleEngineMiddleware,
-		FeatureRegistry:      featureRegistryMiddleware,
-		PasswordResetLimiter: passwordResetLimiterMiddleware,
-		MessagePool:          messagePoolMiddleware,
-		SQLiteVTabPools:      sqliteVTabPoolsMiddleware,
-		Ai:                   aiMiddleware,
+		Engine:            engine,
+		V1Group:           engine.Group("/api/v1"),
+		Injector:          i,
+		Authenticator:     authenticatorMiddleware,
+		ForceAuthenticate: forceAuthenticateMiddleware,
+		Policy:            policyMiddleware,
+		RbacSync:          rbacSyncMiddleware,
+		Authorize:         authorizeMiddleware,
+		CoreDatabase:      coreDatabaseMiddleware,
+		RawDatabase:       rawDatabaseMiddleware,
+		S3:                s3Middleware,
+		ObjectCache:       objectCacheMiddleware,
+		Etcd:              etcdMiddleware,
+		Namespace:         namespaceMiddleware,
+		PipelineInspector: pipelineInspectorMiddleware,
+		PipelineClient:    pipelineClientMiddleware,
+		TagRuleEngine:     tagRuleEngineMiddleware,
+		FeatureRegistry:   featureRegistryMiddleware,
+		MessagePool:       messagePoolMiddleware,
+		SQLiteVTabPools:   sqliteVTabPoolsMiddleware,
+		Ai:                aiMiddleware,
 	}
 
 	// ==================== 全局功能开关端点与业务路由 ====================

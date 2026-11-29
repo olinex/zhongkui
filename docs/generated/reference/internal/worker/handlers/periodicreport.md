@@ -116,7 +116,7 @@ type PeriodicReportRunner interface {
 ```
 
 <a name="RunHandler"></a>
-## type [RunHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/periodicreport/run.go#L228-L245>)
+## type [RunHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/periodicreport/run.go#L228-L248>)
 
 RunHandler 消费 periodic\-report:plan:run 任务：按触发时间点加载计划与技能，调用 Agent 生成报告并 上传对象存储，最终把运行记录收敛为成功或失败。
 
@@ -127,7 +127,7 @@ type RunHandler struct {
 ```
 
 <a name="NewRunHandler"></a>
-### func [NewRunHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/periodicreport/run.go#L252>)
+### func [NewRunHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/periodicreport/run.go#L255>)
 
 ```go
 func NewRunHandler(i do.Injector) *RunHandler
@@ -136,7 +136,7 @@ func NewRunHandler(i do.Injector) *RunHandler
 NewRunHandler 从 do.Injector 解析依赖并创建报告生成处理器。AI 运行时以回调形式惰性持有， 每次任务执行时取当前快照，不固化启动瞬间的组件指针。
 
 <a name="RunHandler.Do"></a>
-### func \(\*RunHandler\) [Do](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/periodicreport/run.go#L287>)
+### func \(\*RunHandler\) [Do](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/periodicreport/run.go#L291>)
 
 ```go
 func (h *RunHandler) Do(ctx context.Context, task etl.Task) error
