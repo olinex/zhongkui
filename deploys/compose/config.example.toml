@@ -40,7 +40,8 @@ name = 'jwtoken'
 domain = 'localhost'
 path = '/'
 secure = false
-httpOnly = false
+httpOnly = true
+sameSite = 'lax'
 
 [api.secure]
 frameOptions = 'DENY'
@@ -61,6 +62,18 @@ allowMethods = ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']
 tokenTTL = '30m0s'
 rateLimit = 5
 rateLimitWindow = '1h0m0s'
+
+[api.login]
+rateLimit = 10
+rateLimitWindow = '1m0s'
+
+[egress]
+requestTimeout = '10s'
+dialTimeout = '10s'
+tlsHandshakeTimeout = '10s'
+responseHeaderTimeout = '10s'
+idleConnTimeout = '30s'
+keepAlive = '30s'
 
 [capture.resource]
 namespace = 'default'

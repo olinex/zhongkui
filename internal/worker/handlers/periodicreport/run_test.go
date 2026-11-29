@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -259,9 +261,10 @@ func newRunHandler(t *testing.T, db *database.DB, runner PeriodicReportRunner, o
 		comps: func() (*ai.Components, error) {
 			return &ai.Components{Skills: skills}, nil
 		},
-		keys:       &fakeAccessKeySource{key: testAccessKey()},
-		apiBaseURL: "http://127.0.0.1:8080",
-		now:        func() time.Time { return now },
+		keys:            &fakeAccessKeySource{key: testAccessKey()},
+		apiBaseURL:      "http://127.0.0.1:8080",
+		namespaceHeader: "X-Namespace",
+		now:             func() time.Time { return now },
 	}
 }
 
@@ -862,6 +865,42 @@ func TestRunHandler_InjectsAutomationOnEveryAttempt(t *testing.T) {
 	}
 	if objects.calls != 1 {
 		t.Fatalf("objects.calls = %d, want 1", objects.calls)
+	}
+}
+
+// TestRunHandler_InvokerCarriesPlanNamespace 验证 RunHandler 组装出的调用器使用「配置的头名」与
+// 「计划所属命名空间」：直接调用生成器收到的无人值守回调，断言测试服务端实际收到的命名空间头取值
+// 等于计划命名空间，避免自动调用落到服务端回落的 default。
+func TestRunHandler_InvokerCarriesPlanNamespace(t *testing.T) {
+	const headerName = "X-Test-Namespace"
+	var gotHeader string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotHeader = r.Header.Get(headerName)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer server.Close()
+
+	db := periodicReportRunTestDB(t)
+	ctx := context.Background()
+	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "namespace-skill", true, true)
+	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "namespace-skill", "命名空间计划", true, nil)
+	triggerAt := time.Date(2026, 10, 30, 15, 0, 0, 0, time.UTC)
+	runner := &fakePeriodicReportRunner{output: RunOutput{Content: "# 不应生成\n"}}
+	handler := newRunHandler(t, db, runner, &fakeReportObjects{}, triggerAt)
+	handler.apiBaseURL = server.URL
+	handler.namespaceHeader = headerName
+
+	if err := handler.Do(ctx, &periodicReportTaskStub{typ: TaskPlanRun, payload: periodicReportRunTaskPayload(t, planID, triggerAt)}); err != nil {
+		t.Fatalf("Do error = %v", err)
+	}
+	if runner.input.Automation == nil || runner.input.Automation.InvokeAPI == nil {
+		t.Fatalf("runner input Automation = %+v, want a configured invoker", runner.input.Automation)
+	}
+	if _, err := runner.input.Automation.InvokeAPI(ctx, http.MethodGet, "/api/v1/probe", nil); err != nil {
+		t.Fatalf("InvokeAPI error = %v", err)
+	}
+	if gotHeader != periodicReportHandlerTestNamespace {
+		t.Fatalf("request header %q = %q, want the plan namespace %q", headerName, gotHeader, periodicReportHandlerTestNamespace)
 	}
 }
 

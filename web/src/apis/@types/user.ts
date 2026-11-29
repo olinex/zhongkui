@@ -29,6 +29,17 @@ export interface profileChangeIn {
   email: string;
 }
 
+/** 自助资料修改入参：只允许改昵称，邮箱变更走 emailChangeIn */
+export interface selfProfileChangeIn {
+  nickleName: string;
+}
+
+/** 登录邮箱变更入参：邮箱是找回密码凭据，变更必须同时提供当前口令再认证 */
+export interface emailChangeIn {
+  email: string;
+  password: string;
+}
+
 export interface accessKeyCreateIn {
   enabled: boolean;
   description: string;

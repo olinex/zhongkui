@@ -2,11 +2,13 @@ package tagengine_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/open-policy-agent/opa/rego"
 	. "github.com/smartystreets/goconvey/convey"
 
 	"zhongkuisec.com/zhongkui/internal/models/tag"
@@ -139,6 +141,89 @@ tags contains "bearer-auth" if {
 			So(loader.count(), ShouldEqual, 0)
 		})
 	})
+}
+
+// TestBindSensitiveInputFiltered 验证 dry-run 的敏感字段按权限过滤：
+// 被过滤字段不出现在秘密表中，crypto.reveal 取值为空串（不 panic）；
+// 保留字段行为与 BindSensitiveInput 一致，正常解密。
+func TestBindSensitiveInputFiltered(t *testing.T) {
+	Convey("Test BindSensitiveInputFiltered", t, func() {
+		input := map[string]any{"method": "GET", "body": "body-key"}
+		loader := &fakeObjectLoader{contents: map[string]string{"body-key": "content"}}
+		ctx := tagengine.WithSensitiveRuntimeContext(context.Background(), loader.load, 1024)
+
+		Convey("被过滤字段 reveal 为空串且不触发对象读取", func() {
+			evalCtx, sanitized := tagengine.BindSensitiveInputFiltered(ctx, revealTestModelKey, input, func(string) bool { return false })
+			So(sanitized, ShouldNotContainKey, "body")
+			So(sanitized["method"], ShouldEqual, "GET")
+			So(revealValue(t, evalCtx, "body"), ShouldEqual, "")
+			So(loader.count(), ShouldEqual, 0)
+		})
+
+		Convey("保留字段正常 reveal", func() {
+			evalCtx, _ := tagengine.BindSensitiveInputFiltered(ctx, revealTestModelKey, input, func(field string) bool { return field == "body" })
+			So(revealValue(t, evalCtx, "body"), ShouldEqual, "content")
+			So(loader.count(), ShouldEqual, 1)
+		})
+
+		Convey("allow 为 nil 时不过滤（与 BindSensitiveInput 一致）", func() {
+			evalCtx, _ := tagengine.BindSensitiveInputFiltered(ctx, revealTestModelKey, input, nil)
+			So(revealValue(t, evalCtx, "body"), ShouldEqual, "content")
+		})
+	})
+}
+
+// TestRevealS3ObjectAuthorizer 验证 dry-run 读对象前的对象键授权：
+// 授权器拒绝时不得发起 S3 读取，且错误上抛；放行时行为与未绑定时一致。
+func TestRevealS3ObjectAuthorizer(t *testing.T) {
+	Convey("crypto.reveal 的对象键授权", t, func() {
+		input := map[string]any{"method": "GET", "body": "acme.body-key"}
+		loader := &fakeObjectLoader{contents: map[string]string{"acme.body-key": "content"}}
+		baseCtx := tagengine.WithSensitiveRuntimeContext(context.Background(), loader.load, 1024)
+
+		Convey("授权器放行时正常读取", func() {
+			ctx := tagengine.WithS3ObjectAuthorizer(baseCtx, func(objectKey string) error {
+				So(objectKey, ShouldEqual, "acme.body-key")
+				return nil
+			})
+			evalCtx, _ := tagengine.BindSensitiveInputFiltered(ctx, revealTestModelKey, input, nil)
+			So(revealValue(t, evalCtx, "body"), ShouldEqual, "content")
+			So(loader.count(), ShouldEqual, 1)
+		})
+
+		Convey("授权器拒绝时不发起 S3 读取并上抛错误", func() {
+			ctx := tagengine.WithS3ObjectAuthorizer(baseCtx, func(string) error {
+				return fmt.Errorf("object key is not accessible")
+			})
+			evalCtx, _ := tagengine.BindSensitiveInputFiltered(ctx, revealTestModelKey, input, nil)
+			_, err := rego.New(
+				rego.Query(`crypto.reveal("body")`),
+				rego.StrictBuiltinErrors(true),
+			).Eval(evalCtx)
+			So(err, ShouldNotBeNil)
+			So(loader.count(), ShouldEqual, 0)
+		})
+	})
+}
+
+// revealValue 在给定求值上下文上执行 crypto.reveal(field) 并返回内置函数结果。
+func revealValue(t *testing.T, ctx context.Context, field string) string {
+	t.Helper()
+	rs, err := rego.New(
+		rego.Query(fmt.Sprintf("crypto.reveal(%q)", field)),
+		rego.StrictBuiltinErrors(true),
+	).Eval(ctx)
+	if err != nil {
+		t.Fatalf("eval crypto.reveal(%q) failed: %v", field, err)
+	}
+	if len(rs) == 0 || len(rs[0].Expressions) == 0 {
+		t.Fatalf("eval crypto.reveal(%q) returned no result", field)
+	}
+	value, ok := rs[0].Expressions[0].Value.(string)
+	if !ok {
+		t.Fatalf("crypto.reveal(%q) result is %T, want string", field, rs[0].Expressions[0].Value)
+	}
+	return value
 }
 
 // TestRevealS3CryptoCache 验证 S3Crypto 解密成功，且同一数据内多条规则只下载一次。

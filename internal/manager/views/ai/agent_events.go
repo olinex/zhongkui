@@ -13,6 +13,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/ai/assistant"
 	"zhongkuisec.com/zhongkui/internal/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/ai/turns"
+	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
@@ -32,10 +33,10 @@ type assistantSSEWriter struct {
 // newAssistantSSEWriter 写出 SSE 响应头并返回写手；调用方须先完成全部校验。
 func newAssistantSSEWriter(c *gin.Context) *assistantSSEWriter {
 	h := c.Writer.Header()
-	h.Set("Content-Type", "text/event-stream")
-	h.Set("Cache-Control", "no-cache")
-	h.Set("Connection", "keep-alive")
-	h.Set("X-Accel-Buffering", "no")
+	h.Set(base.HdrContentType, base.MediaTypeEventStream)
+	h.Set(base.HdrCacheControl, "no-cache")
+	h.Set(base.HdrConnection, "keep-alive")
+	h.Set(base.HdrXAccelBuffering, "no")
 	c.Writer.WriteHeader(http.StatusOK)
 	flusher, _ := c.Writer.(http.Flusher)
 	return &assistantSSEWriter{w: c.Writer, flusher: flusher}

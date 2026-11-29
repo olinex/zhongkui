@@ -153,6 +153,10 @@ var (
     ErrNampspaceDoesNotExist = CreateCodeError(http.StatusBadRequest, CodeNamespaceNotExist, nil)
     // ErrAuthorizeBlankFullPath 表示授权时请求路径为空
     ErrAuthorizeBlankFullPath = CreateCodeError(http.StatusForbidden, CodeAuthorizeBlankFullPath, nil)
+    // ErrBadUrlPath 表示请求路径不是规范形态（含 `.` / `..` 点段）。
+    // 路径点段会被浏览器或反向代理在发出/转发前折叠成另一条路径，使「声明要访问的端点」
+    // 与「实际执行的端点」不一致；API 边界只接受规范路径，故在进入业务处理前直接拒绝。
+    ErrBadUrlPath = CreateCodeError(http.StatusBadRequest, CodeBadUrlParam, nil)
     // ErrAuthorizeFailed 表示授权失败（权限不足）
     ErrAuthorizeFailed = CreateCodeError(http.StatusForbidden, CodeAuthorizeFailed, nil)
 
@@ -415,7 +419,7 @@ CreateCodeError 创建一个新的 CodeError 实例 这是所有错误构造的�
 - \*CodeError: 新创建的错误实例
 
 <a name="CreateKnowledgeDocumentNotFoundError"></a>
-### func [CreateKnowledgeDocumentNotFoundError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/codes.go#L167>)
+### func [CreateKnowledgeDocumentNotFoundError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/codes.go#L171>)
 
 ```go
 func CreateKnowledgeDocumentNotFoundError(id uint) *CodeError
@@ -442,7 +446,7 @@ CreateLlmBindingIncompatibleError 创建一个档位绑定与系统配置不兼�
 - \*CodeError: HTTP 状态码为 400，业务码为 CodeLlmBindingIncompatible 的错误实例
 
 <a name="CreateLlmModelBoundError"></a>
-### func [CreateLlmModelBoundError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/codes.go#L172>)
+### func [CreateLlmModelBoundError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/codes.go#L176>)
 
 ```go
 func CreateLlmModelBoundError(name string) *CodeError
@@ -451,7 +455,7 @@ func CreateLlmModelBoundError(name string) *CodeError
 CreateLlmModelBoundError 表示 LLM 模型已绑定档位、须先解绑才能删除；name 为模型名。
 
 <a name="CreateNotificationChannelBuiltinError"></a>
-### func [CreateNotificationChannelBuiltinError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/codes.go#L177>)
+### func [CreateNotificationChannelBuiltinError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/codes.go#L181>)
 
 ```go
 func CreateNotificationChannelBuiltinError(name string) *CodeError

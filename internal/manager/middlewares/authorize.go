@@ -1,11 +1,14 @@
 package middlewares
 
 import (
+	"net/http"
+
 	"github.com/casbin/casbin/v2"
 	"github.com/gin-gonic/gin"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
+	"zhongkuisec.com/zhongkui/internal/manager/metaroute"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 )
@@ -37,12 +40,27 @@ func GetRbacPolicy(c *gin.Context) *casbin.SyncedEnforcer {
 // Authorize 执行动态授权检查，基于当前请求的命名空间、路径和方法进行权限验证。
 //
 // 鉴权主体是用户（经用户组节点映射到 p 行），角色不参与运行时鉴权。
-// 本函数不做任何“仅认证”例外：凡挂载该中间件的路由都必须通过 RBAC 校验；
-// 仅需认证的接口（用户自助、枚举查询、公开接口）应在路由注册时不挂载授权中间件。
+// 除「已登记的 OPTIONS 元信息路由」外，本函数不做任何“仅认证”例外：凡挂载该中间件的
+// 业务路由都必须通过 RBAC 校验；仅需认证的接口（用户自助、枚举查询）应在路由注册时
+// 不挂载授权中间件。
+//
+// OPTIONS 放行有门禁：只有经 views.RegisterApi / RegisterListApi 登记到 metaroute 的路径
+// （其 OPTIONS 处理器是接口入参/出参元信息，不读写业务数据）才仅认证放行；未登记的
+// OPTIONS 请求与普通请求一样走完整鉴权，避免把业务处理器挂到 OPTIONS 上绕过授权。
 //
 // 参数 c: Gin 上下文
 // 返回: 授权错误码，nil 表示授权成功
 func Authorize(c *gin.Context, span trace.Span) *response.CodeError {
+	// 接口自省元信息请求：仅认证，不查策略（见函数注释与 metaroute 包说明）。
+	if c.Request.Method == http.MethodOptions && metaroute.IsMarked(c.FullPath()) {
+		span.SetAttributes(
+			attribute.String("action", http.MethodOptions),
+			attribute.String("object", base.APIPrefix+":"+c.FullPath()),
+		)
+		span.SetStatus(codes.Ok, "metadata route allowed by authentication")
+		return nil
+	}
+
 	policy := GetRbacPolicy(c)
 	attrs := []attribute.KeyValue{attribute.String("action", c.Request.Method)}
 	namespace, err := GetNamespace(c)

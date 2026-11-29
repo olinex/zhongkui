@@ -176,7 +176,11 @@ func TagRuleSampleCreate(c *gin.Context) {
 			if rollback != nil {
 				rollback()
 			}
-			if s3.IsNotExists(copyErr) {
+			// 对象级授权失败（对象键不归属当前命名空间）等已构造 CodeError 的情形直接透传，
+			// 保留其状态码（404 不泄露对象键存在性）；源对象过期按输入不合法拒绝；其余为意外错误
+			if codeErr, ok := copyErr.(*response.CodeError); ok {
+				codeErr.AbortWithGinH(c)
+			} else if s3.IsNotExists(copyErr) {
 				response.ErrTagRuleSampleInputInvalid.AbortWithGinH(c)
 			} else {
 				response.CreateAccidentError(copyErr).AbortWithGinH(c)

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
@@ -140,10 +141,10 @@ type SSEWriter struct {
 // keep-alive、禁止网关缓冲，保证事件即时送达）。
 func NewSSEWriter(w http.ResponseWriter) *SSEWriter {
 	h := w.Header()
-	h.Set("Content-Type", "text/event-stream")
-	h.Set("Cache-Control", "no-cache")
-	h.Set("Connection", "keep-alive")
-	h.Set("X-Accel-Buffering", "no")
+	h.Set(base.HdrContentType, base.MediaTypeEventStream)
+	h.Set(base.HdrCacheControl, "no-cache")
+	h.Set(base.HdrConnection, "keep-alive")
+	h.Set(base.HdrXAccelBuffering, "no")
 	return &SSEWriter{w: w}
 }
 

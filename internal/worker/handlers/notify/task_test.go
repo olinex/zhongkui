@@ -19,6 +19,7 @@ import (
 	notifybase "zhongkuisec.com/zhongkui/internal/notify"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto/key"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
+	"zhongkuisec.com/zhongkui/internal/pkg/egress"
 	"zhongkuisec.com/zhongkui/internal/pkg/etl"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 	message "zhongkuisec.com/zhongkui/internal/pkg/message"
@@ -326,6 +327,9 @@ func testMessage() message.Message {
 // TestSendGroupHandler_Full 测试 SendGroupHandler 经真实 service 将通知组扇出为逐目标
 // 直投任务的完整链路。
 func TestSendGroupHandler_Full(t *testing.T) {
+	// 测试服务监听在本机环回地址，需放行出网守卫对环回的限制
+	egress.AllowLoopbackForTest()
+
 	convey.Convey("SendGroupHandler 完整扇出链路", t, func() {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
@@ -369,6 +373,9 @@ func TestSendGroupHandler_Full(t *testing.T) {
 // TestSendTargetHandler_Full 测试 SendTargetHandler 经真实 service 的完整直投投递链路：
 // 析取目标发送并写入发送记录。
 func TestSendTargetHandler_Full(t *testing.T) {
+	// 测试服务监听在本机环回地址，需放行出网守卫对环回的限制
+	egress.AllowLoopbackForTest()
+
 	convey.Convey("SendTargetHandler 完整直投链路", t, func() {
 		reqs := 0
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

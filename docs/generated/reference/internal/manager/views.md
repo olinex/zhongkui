@@ -5,6 +5,7 @@
 ## Index
 
 - [func AddEnumBinding\(typeName, field, className string\)](<#AddEnumBinding>)
+- [func AuthorizeTrafficBodyObject\(c \*gin.Context, model, field, objectKey string\) \*response.CodeError](<#AuthorizeTrafficBodyObject>)
 - [func BatchExecute\[T any\]\(c \*gin.Context, items \[\]T, idOf func\(T\) string, act func\(T\) error\)](<#BatchExecute>)
 - [func BuildJSONExample\(t reflect.Type\) string](<#BuildJSONExample>)
 - [func CapabilityItems\(\) \[\]capability.Capability](<#CapabilityItems>)
@@ -341,6 +342,19 @@ func AddEnumBinding(typeName, field, className string)
 
 AddEnumBinding 注册某视图结构体单个枚举字段与枚举类的绑定。 供"类名引用"的运行时字段（如 NotificationTemplateCreateIn.event、 NotificationRecordListOut.channelType 等）在对应模块 init\(\) 时写入 enumBindings； typeName 为结构体 reflect.Type.Name\(\)，与 search.toml \[\[enums\]\] 声明的类型名一致； 同结构体同字段重复注册时覆盖。init\(\) 串行执行、包初始化在单线程完成， 原地修改包级 map 安全。
 
+<a name="AuthorizeTrafficBodyObject"></a>
+## func [AuthorizeTrafficBodyObject](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/s3authz.go#L61>)
+
+```go
+func AuthorizeTrafficBodyObject(c *gin.Context, model, field, objectKey string) *response.CodeError
+```
+
+AuthorizeTrafficBodyObject 校验流量正文对象键指向当前命名空间下目标模型的该字段。
+
+model 接受明文查看注册名或 tagengine 类型键；field 为字段 json 名；objectKey 为待校验对象键。 判定全部在内存中完成（前缀 → 字段绑定，末段 → 命名空间比对），不读数据库； 不匹配统一返回 404（避免向调用方泄露对象键是否存在）。
+
+供明文查看（读取）与标签规则样例创建（服务端复制）共用。
+
 <a name="BatchExecute"></a>
 ## func [BatchExecute](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/batch.go#L81>)
 
@@ -505,7 +519,7 @@ func ReadMultipartFile(c *gin.Context, cb func(name string, body []byte)) (io.Re
 ReadMultipartFile 流式解析 multipart/form\-data 请求：把 file 字段之前出现的普通表单字段经 cb\(name, body\) 回调交给调用方填充，并把 file 部分原样作为读取流返回给调用方直通存储层—— file 内容不预读、不缓冲，内存占用与文件大小无关。约定 file 字段须位于最后一个 part（前端 保证顺序），因此返回的流在回调完成后即可安全读取。未携带 file 时返回 nil。 普通表单字段按 maxFormFieldBytes 有界读取，超出即返回错误；返回的读取流须由调用方关闭。 调用方需要原始文件名时可把返回的 io.Reader 断言为 \*multipart.Part 后调用其 FileName\(\)。
 
 <a name="RegisterApi"></a>
-## func [RegisterApi](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/catalog.go#L68>)
+## func [RegisterApi](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/catalog.go#L69>)
 
 ```go
 func RegisterApi(group *gin.RouterGroup, path, description string, opts ...MetadataOption)
@@ -522,7 +536,7 @@ views.RegisterApi(tagRuleGroup, "/delete", "批量删除标签规则及其全部
 ```
 
 <a name="RegisterListApi"></a>
-## func [RegisterListApi](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/catalog.go#L86>)
+## func [RegisterListApi](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/catalog.go#L89>)
 
 ```go
 func RegisterListApi[M utils.SearcherIn, N utils.TotalOut](group *gin.RouterGroup, path, description string, opts ...MetadataOption)
@@ -764,7 +778,7 @@ func (s *AgentSkillListGetSearchIn) ResolveSelectColumns() []string
 
 
 <a name="ApiDescriptor"></a>
-## type [ApiDescriptor](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/catalog.go#L30-L43>)
+## type [ApiDescriptor](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/catalog.go#L31-L44>)
 
 ApiDescriptor 描述一个原生接口，以 \(HTTP 方法, 完整路径\) 为稳定键。
 
@@ -786,7 +800,7 @@ type ApiDescriptor struct {
 ```
 
 <a name="ApiCatalog"></a>
-### func [ApiCatalog](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/catalog.go#L131>)
+### func [ApiCatalog](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/catalog.go#L136>)
 
 ```go
 func ApiCatalog() []ApiDescriptor
@@ -795,7 +809,7 @@ func ApiCatalog() []ApiDescriptor
 ApiCatalog 返回接口目录的快照，按 \(路径, 方法\) 确定性排序。
 
 <a name="ApiKnowledgeDoc"></a>
-## type [ApiKnowledgeDoc](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/catalog.go#L46-L51>)
+## type [ApiKnowledgeDoc](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/catalog.go#L47-L52>)
 
 ApiKnowledgeDoc 是接口知识文档的渲染结果，可直接映射为知识库生成文档。
 
@@ -809,7 +823,7 @@ type ApiKnowledgeDoc struct {
 ```
 
 <a name="ApiKnowledgeDocs"></a>
-### func [ApiKnowledgeDocs](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/catalog.go#L149>)
+### func [ApiKnowledgeDocs](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/catalog.go#L154>)
 
 ```go
 func ApiKnowledgeDocs() []ApiKnowledgeDoc
@@ -818,7 +832,7 @@ func ApiKnowledgeDocs() []ApiKnowledgeDoc
 ApiKnowledgeDocs 将目录中纳入 RAG 的接口渲染为知识文档（每条 \(method, path\) 一篇， 标题为稳定去重键）。未纳入 RAG 的接口不出现，从而在同步时被幂等删除。
 
 <a name="RenderApiDoc"></a>
-### func [RenderApiDoc](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/catalog.go#L163>)
+### func [RenderApiDoc](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/catalog.go#L168>)
 
 ```go
 func RenderApiDoc(descriptor ApiDescriptor) ApiKnowledgeDoc
@@ -3443,7 +3457,7 @@ func (s *RbacPolicyTemplateListGetSearchIn) ResolveSelectColumns() []string
 
 
 <a name="RegisterContext"></a>
-## type [RegisterContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/context.go#L15-L61>)
+## type [RegisterContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/context.go#L15-L59>)
 
 RegisterContext 路由注册上下文。
 
@@ -3486,8 +3500,6 @@ type RegisterContext struct {
     TagRuleEngine gin.HandlerFunc
     // FeatureRegistry 全局功能开关注册表中间件。
     FeatureRegistry gin.HandlerFunc
-    // PasswordResetLimiter 密码重置申请限流中间件，将限流器注入请求上下文。
-    PasswordResetLimiter gin.HandlerFunc
     // MessagePool 消息渠道连接池中间件。
     MessagePool gin.HandlerFunc
     // SQLiteVTabPools SQLite vtable 池持有者中间件。

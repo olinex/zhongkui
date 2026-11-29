@@ -103,6 +103,10 @@ var (
 	ErrNampspaceDoesNotExist = CreateCodeError(http.StatusBadRequest, CodeNamespaceNotExist, nil)
 	// ErrAuthorizeBlankFullPath 表示授权时请求路径为空
 	ErrAuthorizeBlankFullPath = CreateCodeError(http.StatusForbidden, CodeAuthorizeBlankFullPath, nil)
+	// ErrBadUrlPath 表示请求路径不是规范形态（含 `.` / `..` 点段）。
+	// 路径点段会被浏览器或反向代理在发出/转发前折叠成另一条路径，使「声明要访问的端点」
+	// 与「实际执行的端点」不一致；API 边界只接受规范路径，故在进入业务处理前直接拒绝。
+	ErrBadUrlPath = CreateCodeError(http.StatusBadRequest, CodeBadUrlParam, nil)
 	// ErrAuthorizeFailed 表示授权失败（权限不足）
 	ErrAuthorizeFailed = CreateCodeError(http.StatusForbidden, CodeAuthorizeFailed, nil)
 

@@ -14,6 +14,7 @@ import (
 	pkgconfig "zhongkuisec.com/zhongkui/internal/pkg/config"
 	cryptokey "zhongkuisec.com/zhongkui/internal/pkg/crypto/key"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
+	"zhongkuisec.com/zhongkui/internal/pkg/egress"
 	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
 	"zhongkuisec.com/zhongkui/internal/pkg/grpc"
 	"zhongkuisec.com/zhongkui/internal/pkg/health"
@@ -47,6 +48,7 @@ type defaultConfig struct {
 	Etcd      etcd.Config          `mapstructure:"etcd" comment:"etcd 配置"`
 	Grpc      namedGrpcConfig      `mapstructure:"grpc" comment:"gRPC 服务端与客户端配置"`
 	S3        s3.Config            `mapstructure:"s3" comment:"对象存储配置"`
+	Egress    egress.Config        `mapstructure:"egress" comment:"服务端出网守卫（Webhook 等租户可配置目标）的超时策略"`
 	SMTP      mail.Config          `mapstructure:"smtp" comment:"系统层邮件直发配置"`
 	Health    health.Config        `mapstructure:"health" comment:"健康探针配置"`
 	TagEngine tagengine.Config     `mapstructure:"tagengine" comment:"标签识别引擎（Rego）配置"`

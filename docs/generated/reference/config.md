@@ -14,9 +14,10 @@
 | `api.auth.audience` | `slice` | `["web"]` | JWT 目标受众列表（aud 声明），限定令牌接收方 |
 | `api.auth.cookie` | `struct` | `-` | JWT 令牌的 Cookie 存储配置 |
 | `api.auth.cookie.domain` | `string` | `localhost` | Cookie 作用域名，限制 Cookie 仅在指定域名下发送 |
-| `api.auth.cookie.httpOnly` | `bool` | `false` | 是否禁止 JavaScript 访问 Cookie，防止 XSS 攻击窃取令牌 |
+| `api.auth.cookie.httpOnly` | `bool` | `true` | 是否禁止 JavaScript 访问 Cookie，防止 XSS 攻击窃取令牌 |
 | `api.auth.cookie.name` | `string` | `jwtoken` | Cookie 名称，用于识别 JWT 令牌 Cookie |
 | `api.auth.cookie.path` | `string` | `/` | Cookie 作用路径，限制 Cookie 仅在指定路径下发送 |
+| `api.auth.cookie.sameSite` | `string` | `lax` | 令牌 Cookie 的 SameSite 属性：lax 跨站子请求不携带（默认），strict 任何跨站请求都不携带 |
 | `api.auth.cookie.secure` | `bool` | `false` | 是否仅通过 HTTPS 发送 Cookie，防止令牌在未加密连接中泄露 |
 | `api.auth.headerName` | `string` | `X-Jwtoken` | 携带 JWT 令牌的 HTTP 请求头名称 |
 | `api.auth.issuer` | `string` | `zhongkui` | JWT 签发者标识（iss 声明），用于区分令牌来源 |
@@ -27,6 +28,9 @@
 | `api.frontendBaseURL` | `string` | `http://127.0.0.1:8000` | 前端站点基础地址（含协议与端口），项目级配置 |
 | `api.host` | `string` | `0.0.0.0` | HTTP 服务监听地址，0.0.0.0 表示监听所有网络接口 |
 | `api.internalBaseURL` | `string` | `http://127.0.0.1:8080` | worker 后台任务调用 Web API 的内部基地址（含协议与端口） |
+| `api.login` | `struct` | `-` | 密码登录限流配置 |
+| `api.login.rateLimit` | `int` | `10` | 同一来源地址 / 账号名在窗口内允许提交的登录次数上限 |
+| `api.login.rateLimitWindow` | `int64` | `1m` | 密码登录限流窗口时长 |
 | `api.namespace` | `struct` | `-` | 多命名空间（多租户）识别配置 |
 | `api.namespace.headerName` | `string` | `X-Namespace` | 携带命名空间标识的 HTTP 请求头名称 |
 | `api.namespace.namespace` | `string` | `namespace` | 携带命名空间标识的 Cookie 名称 |

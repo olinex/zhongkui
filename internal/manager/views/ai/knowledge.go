@@ -923,8 +923,8 @@ func KnowledgeDocumentDownload(c *gin.Context) {
 		name = doc.Title
 	}
 	// RFC 5987：文件名可能含中文等非 ASCII 字符，须以 UTF-8'' + 百分号编码置于 filename*
-	c.Header("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(name))
-	c.Header("Content-Type", knowledgeDocumentContentType(doc.Format))
+	c.Header(base.HdrContentDisposition, "attachment; filename*=UTF-8''"+url.PathEscape(name))
+	c.Header(base.HdrContentType, knowledgeDocumentContentType(doc.Format))
 	c.Status(http.StatusOK)
 	if _, err := io.Copy(c.Writer, rc); err != nil {
 		// 响应头已写出，无法再改状态；仅记录告警以便排查传输中断
@@ -943,6 +943,6 @@ func knowledgeDocumentContentType(format string) string {
 	case docconv.FormatDocx:
 		return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 	default:
-		return "application/octet-stream"
+		return base.MediaTypeOctetStream
 	}
 }

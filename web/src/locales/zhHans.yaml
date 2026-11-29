@@ -1576,6 +1576,7 @@ title:
   featureUnavailable: 功能不可用
   userProfile: 用户个人资料
   profileInfo: 个人信息
+  emailChange: 登录邮箱
   frontendConfigSync: 页面配置同步
   accessKey: 访问密钥
   aiKnowledge: 知识库管理
@@ -1942,7 +1943,8 @@ page:
     builtinReadonly: 内置来源工具由系统维护，不可删除
 profile:
   pageSubtitle: 管理你的账号信息、访问密钥与密码安全
-  infoSubtitle: 修改昵称与邮箱后点击「更新」保存
+  infoSubtitle: 修改昵称后点击「更新」保存
+  emailSubtitle: 登录邮箱是找回密码的凭据，变更需先校验当前口令
   accessKeySubtitle: 访问密钥用于以程序化方式调用 API，创建后请妥善保存
   passwordSubtitle: 修改登录密码，建议使用强密码并定期更换
   emptyAccessKeys: 暂无访问密钥
@@ -1966,6 +1968,7 @@ notice:
   resetTokenMissing: "重置链接无效或缺少有效令牌，请重新发起密码重置申请"
   goodBye: 再见！
   profileUpdated: 个人资料更新成功！
+  emailChanged: 登录邮箱变更成功！
   passwordReset: 密码重置成功！
   frontendConfigSyncFailed: 前端配置同步失败，已恢复最近一次同步的配置
   missingParam: 缺少必要参数，无法加载详情

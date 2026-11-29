@@ -5,31 +5,41 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"reflect"
-	"time"
+	"sync/atomic"
 
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
+	"zhongkuisec.com/zhongkui/internal/pkg/egress"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 )
 
-// webhookHTTPClient Webhook 渠道使用的 HTTP 客户端，带整体超时避免拖垮任务执行。
-// 其 Transport 配置了连接池（MaxIdleConns/MaxIdleConnsPerHost/IdleConnTimeout），
-// 使 HTTP 连接由标准库自动复用并在闲置超时后回收——即 webhook 渠道底层外部资源的
+// webhookHTTPClient Webhook 渠道使用的 HTTP 客户端。
+// 默认由出网守卫按内置参数构造：Transport 在拨号阶段再次校验目标地址，使 Webhook 投递
+// 无法被租户借道访问环回/内网/云元数据地址。连接池（MaxIdleConns/MaxIdleConnsPerHost/
+// IdleConnTimeout）由标准库自动复用并在闲置超时后回收——即 webhook 渠道底层外部资源的
 // 生命周期管理，由统一资源池之外的 net/http 运输层负责。webhook 通道自身无长期
 // 服务端连接，因此不实现 resourcepool.Lifespan，按纯对象复用处理。
-var webhookHTTPClient = &http.Client{
-	Transport: &http.Transport{
-		MaxIdleConns:          32,
-		MaxIdleConnsPerHost:   8,
-		IdleConnTimeout:       30 * time.Second,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ResponseHeaderTimeout: 10 * time.Second,
-	},
-	Timeout: 10 * time.Second,
+//
+// 装配期可由 SetWebhookHTTPClient 用配置派生的客户端替换（超时策略随部署环境调整）；
+// 用原子指针保证替换与并发投递之间无数据竞争。
+var webhookHTTPClient atomic.Pointer[http.Client]
+
+// SetWebhookHTTPClient 替换 Webhook 投递使用的出网客户端，供装配期按配置注入超时策略。
+//
+// 传 nil 表示恢复内置默认客户端，避免误配导致「没有客户端可用」。客户端必须带出网守卫
+// （通常由 egress.NewClient 构造）：本包不做二次地址校验，守卫在客户端内是唯一拦截点。
+//
+// 参数:
+//   - client: 由配置派生的出网客户端；nil 时恢复默认
+func SetWebhookHTTPClient(client *http.Client) {
+	if client == nil {
+		webhookHTTPClient.Store(egress.NewClient(egress.DefaultConfig()))
+		return
+	}
+	webhookHTTPClient.Store(client)
 }
 
 // webhookChannel Webhook 渠道实现：以 HTTP POST 将消息 JSON 投递到目标配置的 URL。
@@ -64,6 +74,11 @@ func (c *webhookChannel) Send(ctx context.Context, target *Target, msg *Rendered
 	if err := validator.Check(&cfg); err != nil {
 		return "", errors.WithStack(err)
 	}
+	// 目标 URL 由租户自行配置，必须在建立任何连接前做出网校验，否则本渠道即成为
+	// 服务端 SSRF 入口（可被用来探测内网、读取云元数据）
+	if err := egress.CheckURL(ctx, cfg.URL); err != nil {
+		return "", err
+	}
 	payload, err := json.Marshal(msg)
 	if err != nil {
 		return "", errors.WithStack(err)
@@ -72,18 +87,19 @@ func (c *webhookChannel) Send(ctx context.Context, target *Target, msg *Rendered
 	if err != nil {
 		return "", errors.WithStack(err)
 	}
-	req.Header.Set("Content-Type", base.MediaTypeJSON)
+	req.Header.Set(base.HdrContentType, base.MediaTypeJSON)
 	for key, value := range cfg.Headers {
 		req.Header.Set(key, value)
 	}
-	resp, err := webhookHTTPClient.Do(req)
+	resp, err := webhookHTTPClient.Load().Do(req)
 	if err != nil {
 		return "", errors.WithStack(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return "", errors.Newf("webhook: unexpected status %d: %s", resp.StatusCode, string(body))
+		// 只保留状态码：该错误会作为 test-send 的业务错误详情回显给租户用户，
+		// 拼接对端响应体会把内网服务的内容泄露出去
+		return "", errors.Newf("webhook: unexpected status %d", resp.StatusCode)
 	}
 	// Webhook 渠道不提供消息 ID
 	return "", nil
@@ -92,6 +108,7 @@ func (c *webhookChannel) Send(ctx context.Context, target *Target, msg *Rendered
 // init 注册 Webhook 渠道工厂并注册其配置结构体类型供表单元信息抽取；
 // 渠道级配置暂不解析（空对象）。
 func init() {
+	webhookHTTPClient.Store(egress.NewClient(egress.DefaultConfig()))
 	RegisterChannel(
 		TypeWebhook,
 		func(_ json.RawMessage) (Channel, error) {

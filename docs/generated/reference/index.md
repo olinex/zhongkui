@@ -47,6 +47,7 @@
 - [manager 参考](internal/manager.md) — 来源 `zhongkuisec.com/zhongkui/internal/manager`
 - [config 参考](internal/manager/config.md) — 来源 `zhongkuisec.com/zhongkui/internal/manager/config`
 - [features 参考](internal/manager/features.md) — 来源 `zhongkuisec.com/zhongkui/internal/manager/features`
+- [metaroute 参考](internal/manager/metaroute.md) — 来源 `zhongkuisec.com/zhongkui/internal/manager/metaroute`
 - [middlewares 参考](internal/manager/middlewares.md) — 来源 `zhongkuisec.com/zhongkui/internal/manager/middlewares`
 - [response 参考](internal/manager/response.md) — 来源 `zhongkuisec.com/zhongkui/internal/manager/response`
 - [views 参考](internal/manager/views.md) — 来源 `zhongkuisec.com/zhongkui/internal/manager/views`
@@ -85,6 +86,7 @@
 - [database 参考](internal/pkg/database.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/database`
 - [distributed 参考](internal/pkg/distributed.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/distributed`
 - [docconv 参考](internal/pkg/docconv.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/docconv`
+- [egress 参考](internal/pkg/egress.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/egress`
 - [enum 参考](internal/pkg/enum.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/enum`
 - [errgroupx 参考](internal/pkg/errgroupx.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/errgroupx`
 - [errors 参考](internal/pkg/errors.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/errors`

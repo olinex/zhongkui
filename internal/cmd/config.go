@@ -23,6 +23,7 @@ var describeConfigCmd = &cobra.Command{
 		descs.Join(provider.DescribeGrpcServerConfig())
 		descs.Join(provider.DescribePipelineConfig())
 		descs.Join(provider.DescribeMailConfig())
+		descs.Join(provider.DescribeEgressConfig())
 		descs.Join(provider.DescribeHealthConfig())
 		descs.Join(provider.DescribeTagEngineConfig())
 		// 表头经 translate.T 按 key 本地化（cli.config.col-*）；配置项说明以结构体

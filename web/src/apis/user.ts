@@ -8,7 +8,8 @@ import type {
   PasswordLoginIn,
   PasswordResetByTokenIn,
   PasswordResetIn,
-  profileChangeIn,
+  selfProfileChangeIn,
+  emailChangeIn,
 } from "./@types/user";
 
 export function passwordLogin(data: PasswordLoginIn): AxiosPromise {
@@ -35,8 +36,15 @@ export function jwtRefresh(): AxiosPromise {
   return request.post("/user/jwt/refresh", {}, { headers: getJwtHeader() });
 }
 
-export function profileChange(data: profileChangeIn): AxiosPromise {
+export function profileChange(data: selfProfileChangeIn): AxiosPromise {
   return request.post("/user/self/profile/change", data, {
+    headers: getJwtHeader(),
+  });
+}
+
+/** 变更登录邮箱：需携带当前口令做再认证，后端校验通过后轮换令牌 */
+export function emailChange(data: emailChangeIn): AxiosPromise {
+  return request.post("/user/self/email/change", data, {
     headers: getJwtHeader(),
   });
 }

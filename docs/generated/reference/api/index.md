@@ -260,8 +260,9 @@
 - [`POST /api/v1/user/self/access-key/create`](./user/post-user-self-access-key-create.md) — 创建访问密钥 - 为用户创建新的访问密钥
 - [`POST /api/v1/user/self/access-key/list`](./user/post-user-self-access-key-list.md) — 访问密钥列表获取 - 获取用户的所有访问密钥
 - [`POST /api/v1/user/self/authorization-info/get`](./user/post-user-self-authorization-info-get.md) — 授权信息获取 - 获取用户的RBAC权限和可访问的命名空间
+- [`POST /api/v1/user/self/email/change`](./user/post-user-self-email-change.md) — 登录邮箱变更 - 校验当前口令后改绑邮箱并轮换令牌
 - [`POST /api/v1/user/self/frontend-config/get`](./user/post-user-self-frontend-config-get.md) — 前端配置查询 - 获取当前用户保存的前端页面配置
 - [`POST /api/v1/user/self/frontend-config/sync`](./user/post-user-self-frontend-config-sync.md) — 前端配置同步 - 上传当前用户的前端页面配置（乐观锁并发校验）
 - [`POST /api/v1/user/self/frontend-config/sync-enabled/set`](./user/post-user-self-frontend-config-sync-enabled-set.md) — 前端配置同步开关 - 设置当前用户是否开启前端配置同步
 - [`POST /api/v1/user/self/password/reset`](./user/post-user-self-password-reset.md) — 密码重置 - 用户修改自己的登录密码
-- [`POST /api/v1/user/self/profile/change`](./user/post-user-self-profile-change.md) — 个人资料修改 - 更新用户的昵称、邮箱等个人信息
+- [`POST /api/v1/user/self/profile/change`](./user/post-user-self-profile-change.md) — 个人资料修改 - 仅更新昵称（邮箱变更走独立接口）

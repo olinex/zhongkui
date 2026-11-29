@@ -40,11 +40,11 @@
 - [type HttpBase](<#HttpBase>)
 - [type HttpFingerprint](<#HttpFingerprint>)
 - [type HttpRequestBody](<#HttpRequestBody>)
-  - [func NewHttpRequestBody\(ctx context.Context, client \*s3.S3Client, req \*http.Request\) \(\*HttpRequestBody, error\)](<#NewHttpRequestBody>)
+  - [func NewHttpRequestBody\(ctx context.Context, client \*s3.S3Client, req \*http.Request, namespace string\) \(\*HttpRequestBody, error\)](<#NewHttpRequestBody>)
 - [type HttpRequestHeaders](<#HttpRequestHeaders>)
   - [func NewHttpRequestHeaders\(req \*http.Request\) \*HttpRequestHeaders](<#NewHttpRequestHeaders>)
 - [type HttpResponseBody](<#HttpResponseBody>)
-  - [func NewHttpResponseBody\(ctx context.Context, client \*s3.S3Client, resp \*http.Response\) \(\*HttpResponseBody, error\)](<#NewHttpResponseBody>)
+  - [func NewHttpResponseBody\(ctx context.Context, client \*s3.S3Client, resp \*http.Response, namespace string\) \(\*HttpResponseBody, error\)](<#NewHttpResponseBody>)
 - [type HttpResponseHeaders](<#HttpResponseHeaders>)
   - [func NewHttpResponseHeaders\(resp \*http.Response\) \*HttpResponseHeaders](<#NewHttpResponseHeaders>)
 - [type HttpTLS](<#HttpTLS>)
@@ -824,7 +824,7 @@ const (
 ```
 
 <a name="HttpBase"></a>
-## type [HttpBase](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L105-L124>)
+## type [HttpBase](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L108-L127>)
 
 HttpBase 表示HTTP基本信息 包含HTTP通信的基础网络连接信息，用于标识通信的端点和协议版本
 
@@ -852,7 +852,7 @@ type HttpBase struct {
 ```
 
 <a name="HttpFingerprint"></a>
-## type [HttpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1015-L1028>)
+## type [HttpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1019-L1032>)
 
 HttpFingerprint 表示 HttpTransport 上的 Http 指纹与设备类别猜测。
 
@@ -874,7 +874,7 @@ type HttpFingerprint struct {
 ```
 
 <a name="HttpRequestBody"></a>
-## type [HttpRequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L857-L867>)
+## type [HttpRequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L860-L870>)
 
 HttpRequestBody 表示HTTP请求正文信息 包含HTTP请求的方法、主体内容和时间信息，头部字段已迁移至 HttpRequestHeaders
 
@@ -893,16 +893,16 @@ type HttpRequestBody struct {
 ```
 
 <a name="NewHttpRequestBody"></a>
-### func [NewHttpRequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L927>)
+### func [NewHttpRequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L931>)
 
 ```go
-func NewHttpRequestBody(ctx context.Context, client *s3.S3Client, req *http.Request) (*HttpRequestBody, error)
+func NewHttpRequestBody(ctx context.Context, client *s3.S3Client, req *http.Request, namespace string) (*HttpRequestBody, error)
 ```
 
 NewHttpRequestBody 构建HTTP请求正文信息 将解压后的请求体上传至 S3，并以内容摘要作为对象键实现去重存储。 摘要密钥与 S3 加密密钥均由请求正文字段的标签就地派生，与落库序列化器同源。
 
 <a name="HttpRequestHeaders"></a>
-## type [HttpRequestHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L221-L412>)
+## type [HttpRequestHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L224-L415>)
 
 HttpRequestHeaders 表示HTTP请求头信息 包含所有标准HTTP请求头字段，参考 MDN HTTP Headers 文档标准 \(https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Reference/Headers\) 该结构体以大宽表形式定义，每个字段对应一个标准HTTP请求头
 
@@ -1093,7 +1093,7 @@ type HttpRequestHeaders struct {
 ```
 
 <a name="NewHttpRequestHeaders"></a>
-### func [NewHttpRequestHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L420>)
+### func [NewHttpRequestHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L423>)
 
 ```go
 func NewHttpRequestHeaders(req *http.Request) *HttpRequestHeaders
@@ -1102,7 +1102,7 @@ func NewHttpRequestHeaders(req *http.Request) *HttpRequestHeaders
 NewHttpRequestHeaders 从 HTTP 请求构建请求头宽表模型，涉敏头（凭据、Cookie、WebSocket 握手密钥）以 Crypto 加密存储。
 
 <a name="HttpResponseBody"></a>
-## type [HttpResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L956-L964>)
+## type [HttpResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L960-L968>)
 
 HttpResponseBody 表示HTTP响应正文信息 包含HTTP响应的主体内容和时间信息，头部字段已迁移至 HttpResponseHeaders
 
@@ -1119,16 +1119,16 @@ type HttpResponseBody struct {
 ```
 
 <a name="NewHttpResponseBody"></a>
-### func [NewHttpResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L969>)
+### func [NewHttpResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L973>)
 
 ```go
-func NewHttpResponseBody(ctx context.Context, client *s3.S3Client, resp *http.Response) (*HttpResponseBody, error)
+func NewHttpResponseBody(ctx context.Context, client *s3.S3Client, resp *http.Response, namespace string) (*HttpResponseBody, error)
 ```
 
 NewHttpResponseBody 构建HTTP响应正文信息 将解压后的响应体上传至 S3，并以内容摘要作为对象键实现去重存储。 摘要密钥与 S3 加密密钥均由响应正文字段的标签就地派生，与落库序列化器同源。
 
 <a name="HttpResponseHeaders"></a>
-## type [HttpResponseHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L540-L753>)
+## type [HttpResponseHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L543-L756>)
 
 HttpResponseHeaders 表示HTTP响应头信息 包含所有标准HTTP响应头字段，参考 MDN HTTP Headers 文档标准 \(https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Reference/Headers\) 该结构体以大宽表形式定义，每个字段对应一个标准HTTP响应头
 
@@ -1338,7 +1338,7 @@ type HttpResponseHeaders struct {
 ```
 
 <a name="NewHttpResponseHeaders"></a>
-### func [NewHttpResponseHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L756>)
+### func [NewHttpResponseHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L759>)
 
 ```go
 func NewHttpResponseHeaders(resp *http.Response) *HttpResponseHeaders
@@ -1347,7 +1347,7 @@ func NewHttpResponseHeaders(resp *http.Response) *HttpResponseHeaders
 NewHttpResponseHeaders 从 HTTP 响应构建响应头宽表模型，涉敏头（认证质询、Set\-Cookie、WebSocket 握手接受）以 Crypto 加密存储。
 
 <a name="HttpTLS"></a>
-## type [HttpTLS](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L182-L189>)
+## type [HttpTLS](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L185-L192>)
 
 HttpTLS 表示TLS安全认证信息 包含HTTPS连接的安全传输层协议（TLS）相关信息
 
@@ -1363,7 +1363,7 @@ type HttpTLS struct {
 ```
 
 <a name="HttpTransport"></a>
-## type [HttpTransport](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1051-L1080>)
+## type [HttpTransport](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1055-L1084>)
 
 HttpTransport 表示HTTP传输层信息 完整的HTTP传输数据模型，组合了所有HTTP相关的元数据和内容信息 该结构体对应数据库中的http\_transport表，用于存储完整的HTTP会话数据
 
@@ -1430,7 +1430,7 @@ func (m *HttpTransport) TableName() string
 TableName 返回 HttpTransport 对应的数据库表名。
 
 <a name="HttpURI"></a>
-## type [HttpURI](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L128-L143>)
+## type [HttpURI](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L131-L146>)
 
 HttpURI 表示HTTP URI信息 包含HTTP请求的统一资源标识符（URI）的各个组成部分
 
@@ -1454,7 +1454,7 @@ type HttpURI struct {
 ```
 
 <a name="NewHttpURI"></a>
-### func [NewHttpURI](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L149>)
+### func [NewHttpURI](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L152>)
 
 ```go
 func NewHttpURI(req *http.Request) (*HttpURI, error)
@@ -3675,7 +3675,7 @@ type TagsMeta struct {
 ```
 
 <a name="TcpFingerprint"></a>
-## type [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L997-L1012>)
+## type [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1001-L1016>)
 
 TcpFingerprint 表示 HttpTransport 上的 TCP 指纹（客户端/服务端）， 来源于 pcap 导入阶段写入 tcp 包表的指纹，经组包器 StreamMeta 透传填充。
 

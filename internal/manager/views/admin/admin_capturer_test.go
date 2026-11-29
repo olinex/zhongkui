@@ -2,7 +2,9 @@ package admin
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -13,6 +15,7 @@ import (
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
+	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
 	"zhongkuisec.com/zhongkui/internal/pkg/testdb"
@@ -559,7 +562,7 @@ func TestCapturerDetailGet_Handler(t *testing.T) {
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
 		})
 
-		Convey("不存在的 ID 应返回 500 错误（数据库查询失败）", func() {
+		Convey("不存在的 ID 应返回 404 资源不存在", func() {
 			r := setupCapturerTestRouterWithDBAndEtcd(db, etcdClient)
 			r.GET("/api/v1/admin/capturer/:id/get", CapturerDetailGet)
 
@@ -567,7 +570,7 @@ func TestCapturerDetailGet_Handler(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/capturer/99999/get", nil)
 			r.ServeHTTP(w, req)
 
-			So(w.Code, ShouldEqual, http.StatusInternalServerError)
+			So(w.Code, ShouldEqual, http.StatusNotFound)
 		})
 	})
 }
@@ -625,7 +628,7 @@ func TestCapturerUpdate_Handler(t *testing.T) {
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
 		})
 
-		Convey("不存在的 ID 应返回 500 错误（数据库查询失败）", func() {
+		Convey("不存在的 ID 应返回 404 资源不存在", func() {
 			r := setupCapturerTestRouterWithDBAndEtcd(db, etcdClient)
 			r.POST("/api/v1/admin/capturer/:id/update", CapturerUpdate)
 
@@ -635,7 +638,7 @@ func TestCapturerUpdate_Handler(t *testing.T) {
 			req.Header.Set("Content-Type", "application/json")
 			r.ServeHTTP(w, req)
 
-			So(w.Code, ShouldEqual, http.StatusInternalServerError)
+			So(w.Code, ShouldEqual, http.StatusNotFound)
 		})
 
 		Convey("无请求体时应返回 400 参数错误（JSON 解析失败不是 ValidationErrors）", func() {
@@ -648,6 +651,194 @@ func TestCapturerUpdate_Handler(t *testing.T) {
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
 		})
 	})
+}
+
+// setupCapturerTestRouterWithNamespace 创建带有数据库、etcd 与指定命名空间的测试路由引擎，
+// 用于验证按 ID 定位采集器时的命名空间隔离。
+func setupCapturerTestRouterWithNamespace(db *database.DB, etcdClient *etcd.EtcdClient, namespace string) *gin.Engine {
+	r := setupCapturerTestRouter()
+	// 让 gin.Context 的 Deadline/Done 回退到请求上下文，使带超时的请求能中断下游 etcd 调用。
+	r.ContextWithFallback = true
+	r.Use(func(c *gin.Context) {
+		c.Set(middlewares.CoreDatabaseCtxName, db)
+		c.Set(middlewares.EtcdCtxName, etcdClient)
+		c.Set(middlewares.NamespaceCtxName, namespace)
+		c.Next()
+	})
+	return r
+}
+
+// insertCapturerTestRecord 种入命名空间并插入一条采集器记录，返回其数据库主键 ID。
+func insertCapturerTestRecord(t *testing.T, db *database.DB, namespace, name, version string) uint {
+	t.Helper()
+	if err := db.Exec(
+		`INSERT INTO namespaces (name, description) VALUES (?, ?) ON CONFLICT (name) DO NOTHING`,
+		namespace, "capturer test namespace",
+	).Error; err != nil {
+		t.Fatalf("seed namespace %q: %v", namespace, err)
+	}
+	instance := core.Capturer{NamespaceName: namespace, Name: name, Version: version}
+	if err := db.Create(&instance).Error; err != nil {
+		t.Fatalf("insert capturer %q: %v", name, err)
+	}
+	return instance.ID
+}
+
+// capturerRecordExists 报告指定 ID 的采集器记录是否仍然存在。
+func capturerRecordExists(t *testing.T, db *database.DB, id uint) bool {
+	t.Helper()
+	var count int64
+	if err := db.Model(&core.Capturer{}).Where("id = ?", id).Count(&count).Error; err != nil {
+		t.Fatalf("count capturer %d: %v", id, err)
+	}
+	return count > 0
+}
+
+// capturerTestEtcdCtx 返回带超时的请求上下文。测试 etcd 端点不可达，etcd 客户端在无截止时间的
+// 上下文里会一直等待连接就绪；带上超时使命中记录的同命名空间用例快速收敛为配置读写失败（500 或
+// 失败明细），而不是把整个测试挂死。
+func capturerTestEtcdCtx() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), 2*time.Second)
+}
+
+// TestCapturerDetailGet_NamespaceIsolation 验证详情接口按「ID + 请求命名空间」定位：
+// 跨命名空间的 ID 返回 404，本命名空间的记录能通过定位（测试 etcd 不可达，因此后续配置读取
+// 失败为 500，不是 404）。
+func TestCapturerDetailGet_NamespaceIsolation(t *testing.T) {
+	Convey("测试 CapturerDetailGet 的命名空间隔离", t, func() {
+		db := createCapturerTestDB(t)
+		// goconvey 会为每个叶子重新执行外层 Convey 体，及时回滚避免多个未提交事务互相持锁。
+		Reset(func() {
+			So(db.Rollback().Error, ShouldBeNil)
+		})
+		etcdClient := createCapturerTestEtcdClient()
+		defer func() {
+			etcdClient.Close()
+		}()
+
+		otherID := insertCapturerTestRecord(t, db, "capturer-other", "sniffer", "v1.0.0")
+		sameID := insertCapturerTestRecord(t, db, middlewares.DefaultNamespace, "sniffer", "v1.0.0")
+		r := setupCapturerTestRouterWithNamespace(db, etcdClient, middlewares.DefaultNamespace)
+		r.GET("/api/v1/admin/capturer/:id/get", CapturerDetailGet)
+
+		Convey("跨命名空间的 ID 应返回 404", func() {
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/v1/admin/capturer/%d/get", otherID), nil))
+			So(w.Code, ShouldEqual, http.StatusNotFound)
+			// 记录未被读取，仍归属原命名空间
+			So(capturerRecordExists(t, db, otherID), ShouldBeTrue)
+		})
+
+		Convey("同命名空间的 ID 应通过命名空间定位", func() {
+			ctx, cancel := capturerTestEtcdCtx()
+			defer cancel()
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/v1/admin/capturer/%d/get", sameID), nil).WithContext(ctx)
+			r.ServeHTTP(w, req)
+			So(w.Code, ShouldNotEqual, http.StatusNotFound)
+		})
+	})
+}
+
+// TestCapturerUpdate_NamespaceIsolation 验证更新接口按「ID + 请求命名空间」定位：
+// 跨命名空间的 ID 返回 404 且不会改动其配置入口；同命名空间的记录能通过定位。
+func TestCapturerUpdate_NamespaceIsolation(t *testing.T) {
+	Convey("测试 CapturerUpdate 的命名空间隔离", t, func() {
+		db := createCapturerTestDB(t)
+		// goconvey 会为每个叶子重新执行外层 Convey 体，及时回滚避免多个未提交事务互相持锁。
+		Reset(func() {
+			So(db.Rollback().Error, ShouldBeNil)
+		})
+		etcdClient := createCapturerTestEtcdClient()
+		defer func() {
+			etcdClient.Close()
+		}()
+
+		otherID := insertCapturerTestRecord(t, db, "capturer-other", "sniffer", "v1.0.0")
+		sameID := insertCapturerTestRecord(t, db, middlewares.DefaultNamespace, "sniffer", "v1.0.0")
+		r := setupCapturerTestRouterWithNamespace(db, etcdClient, middlewares.DefaultNamespace)
+		r.POST("/api/v1/admin/capturer/:id/update", CapturerUpdate)
+		body := `{"device":"eth9","snapLen":65535,"timeout":30000,"bpfExpr":"tcp port 8080","enabled":true}`
+
+		Convey("跨命名空间的 ID 应返回 404", func() {
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/api/v1/admin/capturer/%d/update", otherID), bytes.NewBufferString(body))
+			req.Header.Set("Content-Type", "application/json")
+			r.ServeHTTP(w, req)
+			So(w.Code, ShouldEqual, http.StatusNotFound)
+		})
+
+		Convey("同命名空间的 ID 应通过命名空间定位", func() {
+			ctx, cancel := capturerTestEtcdCtx()
+			defer cancel()
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/api/v1/admin/capturer/%d/update", sameID), bytes.NewBufferString(body)).WithContext(ctx)
+			req.Header.Set("Content-Type", "application/json")
+			r.ServeHTTP(w, req)
+			So(w.Code, ShouldNotEqual, http.StatusNotFound)
+		})
+	})
+}
+
+// TestCapturerBatchDelete_NamespaceIsolation 验证批量删除按「ID + 请求命名空间」定位：
+// 跨命名空间的 ID 被视为不存在（幂等跳过、不产生失败明细，记录保留）；同命名空间的记录会被
+// 命中并进入删除流程（测试 etcd 不可达，因此计入失败明细）。
+func TestCapturerBatchDelete_NamespaceIsolation(t *testing.T) {
+	Convey("测试 CapturerBatchDelete 的命名空间隔离", t, func() {
+		db := createCapturerTestDB(t)
+		// goconvey 会为每个叶子重新执行外层 Convey 体，及时回滚避免多个未提交事务互相持锁。
+		Reset(func() {
+			So(db.Rollback().Error, ShouldBeNil)
+		})
+		etcdClient := createCapturerTestEtcdClient()
+		defer func() {
+			etcdClient.Close()
+		}()
+
+		otherID := insertCapturerTestRecord(t, db, "capturer-other", "sniffer", "v1.0.0")
+		sameID := insertCapturerTestRecord(t, db, middlewares.DefaultNamespace, "sniffer", "v1.0.0")
+		r := setupCapturerTestRouterWithNamespace(db, etcdClient, middlewares.DefaultNamespace)
+		r.POST("/api/v1/admin/capturer/delete", CapturerBatchDelete)
+
+		Convey("跨命名空间的 ID 应幂等跳过且记录保留", func() {
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/capturer/delete",
+				bytes.NewBufferString(fmt.Sprintf(`{"ids":[%d]}`, otherID)))
+			req.Header.Set("Content-Type", "application/json")
+			r.ServeHTTP(w, req)
+
+			So(w.Code, ShouldEqual, http.StatusOK)
+			So(capturerRecordExists(t, db, otherID), ShouldBeTrue)
+			out := decodeBatchResult(w.Body.Bytes())
+			So(out.Succeeded, ShouldEqual, 1)
+			So(out.Failed, ShouldBeEmpty)
+		})
+
+		Convey("同命名空间的 ID 应命中并进入删除流程", func() {
+			ctx, cancel := capturerTestEtcdCtx()
+			defer cancel()
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/capturer/delete",
+				bytes.NewBufferString(fmt.Sprintf(`{"ids":[%d]}`, sameID))).WithContext(ctx)
+			req.Header.Set("Content-Type", "application/json")
+			r.ServeHTTP(w, req)
+
+			So(w.Code, ShouldEqual, http.StatusOK)
+			// 命中后才会调用 DeleteWithConfig：etcd 可用时记录被删除，etcd 不可用时计入失败明细；
+			// 两种情况都说明命名空间谓词没有误伤同空间记录（若被当成跳过，则两者皆不成立）。
+			out := decodeBatchResult(w.Body.Bytes())
+			So(len(out.Failed) == 1 || !capturerRecordExists(t, db, sameID), ShouldBeTrue)
+		})
+	})
+}
+
+// decodeBatchResult 从成功响应体中解出批量操作结果。
+func decodeBatchResult(body []byte) views.BatchResultOut {
+	var resp struct {
+		Data views.BatchResultOut `json:"data"`
+	}
+	_ = json.Unmarshal(body, &resp)
+	return resp.Data
 }
 
 // TestCapturerConfigIn_Validation 测试 CapturerConfigIn 的绑定验证

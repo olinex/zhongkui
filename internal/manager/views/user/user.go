@@ -34,6 +34,24 @@ type UserProfileChangeIn struct {
 	Email      string `json:"email" viper:"email" prompt:"请输入用户邮箱" binding:"required,min=10,max=128,email"`              // 用户邮箱，必填，10-128个字符，需符合邮箱格式
 }
 
+// UserSelfProfileChangeIn 定义用户自助修改个人资料的输入结构体。
+// 自助接口只允许改昵称：邮箱是找回密码的配对凭据，其变更走独立的 UserSelfEmailChange
+// 并要求当前口令再认证，故两个接口的入参刻意不共享，避免「资料更新顺手改掉凭据」。
+type UserSelfProfileChangeIn struct {
+	// NickleName 用户昵称，必填，6-32 个字符，支持 Unicode 字母
+	NickleName string `json:"nickleName" binding:"required,min=6,max=32,alphaunicode"`
+}
+
+// UserSelfEmailChangeIn 定义用户自助变更登录邮箱的输入结构体。
+// 邮箱与当前口令必须同时提供：口令用于证明操作者本人，避免仅凭被窃会话改绑凭据后
+// 借找回密码流程永久接管账号。
+type UserSelfEmailChangeIn struct {
+	// Email 新邮箱地址，必填，须符合邮箱格式且未被其他账号占用
+	Email string `json:"email" binding:"required,min=10,max=128,email"`
+	// Password 当前登录口令，必填，用于本次变更的再认证
+	Password string `json:"password" binding:"required,min=8,max=64,ascii"`
+}
+
 // UserTokenOut 定义 JWT 令牌的输出结构体
 // 用于登录、令牌刷新等接口在响应体中返回 JWT 令牌，
 // 供前端在 Cookie 不可跨主机读取的场景（如 localhost 与 127.0.0.1）下持久化使用
@@ -136,13 +154,31 @@ func frontendConfigHash(config string) string {
 
 // UserPasswordLogin 处理用户密码登录请求
 // 路由：POST /api/v1/user/password/login
-// 功能：验证用户名密码并颁发JWT令牌
+// 功能：验证用户名密码并颁发JWT令牌。
+//
+// 在校验口令之前先做双维度限流（来源地址 + 账号名）：登录失败响应本身就会暴露
+// 「账号是否存在」的差异，若不限流，攻击者既能全速在线爆破单个账号，也能以固定口令
+// 对撞库清单做凭证填充。两个维度任一超限即返回 429；Redis 故障时限流不可用，
+// 此处选择放行并记告警——限流属纵深防御，不应因缓存故障让所有人都无法登录。
 func UserPasswordLogin(c *gin.Context) {
 	var in UserPasswordLoginIn
 	// 绑定并验证请求体
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
+	}
+	logger := middlewares.GetLogger(c)
+	limiters := middlewares.GetRateLimiterFactory(c)
+	for _, dimension := range []string{
+		"ip:" + rateLimitDimension(c.ClientIP()),
+		"account:" + rateLimitDimension(strings.ToLower(strings.TrimSpace(in.Username))),
+	} {
+		if allowed, err := limiters.Allow(c, middlewares.RateLimiterLogin, dimension); err != nil {
+			logger.Warnf(c, nil, "login rate limiter unavailable, allow the request, cause: %v", err)
+		} else if !allowed {
+			response.ErrTooManyRequests.AbortWithGinH(c)
+			return
+		}
 	}
 	var user core.User
 	// 从数据库查询用户（必须执行SQL查询以确保安全）
@@ -165,13 +201,13 @@ func UserPasswordLogin(c *gin.Context) {
 	}
 }
 
-// passwordResetLimitKey 计算忘记密码申请的来源维度限流键。
-// 维度取请求来源地址：字典攻击会不断更换「账号名 + 邮箱」组合（每猜一个组合都是新键），
-// 按组合计数永不触发，只有来源地址才是攻击者难以逐个更换的请求侧常量。
-// 以 SHA-256 十六进制摘要收敛键长，并避免来源地址明文落入 Redis 键空间。
-func passwordResetLimitKey(ip string) string {
-	sum := sha256.Sum256([]byte(ip))
-	return "password-reset:" + hex.EncodeToString(sum[:])
+// rateLimitDimension 把限流维度取值收敛为可安全入键的摘要。
+// 维度取值可能来自用户输入（账号名）或网络地址，一律经 SHA-256 十六进制摘要后再拼进
+// 计数键：既收敛键长，也避免明文账号 / 来源地址落入 Redis 键空间与慢查询日志。
+// 场景前缀（login / password-reset）由限流器工厂统一拼接，本函数只负责维度内的区分值。
+func rateLimitDimension(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
 }
 
 // UserPasswordForgot 处理忘记密码申请请求
@@ -199,7 +235,8 @@ func UserPasswordForgot(c *gin.Context) {
 	// 按组合计数永不触发；来源地址才是能对枚举总量形成约束的请求侧常量。
 	// Redis 故障时限流不可用，此处选择放行而非拒绝——限流属纵深防御，不应因缓存故障阻断正常的
 	// 密码找回；即使放行，防枚举的统一响应与日志留痕仍然生效。
-	if allowed, err := middlewares.GetPasswordResetLimiter(c).Allow(c, passwordResetLimitKey(c.ClientIP())); err != nil {
+	if allowed, err := middlewares.GetRateLimiterFactory(c).
+		Allow(c, middlewares.RateLimiterPasswordReset, "ip:"+rateLimitDimension(c.ClientIP())); err != nil {
 		logger.Warnf(c, nil, "password reset rate limiter unavailable, allow the request, cause: %v", err)
 	} else if !allowed {
 		response.ErrTooManyRequests.AbortWithGinH(c)
@@ -355,12 +392,16 @@ func UserSelfPasswordReset(c *gin.Context) {
 
 // UserSelfProfileChange 处理用户个人资料修改请求
 // 路由：POST /api/v1/user/self/profile/change
-// 功能：更新用户昵称和邮箱，并刷新JWT令牌
+// 功能：更新用户昵称并刷新JWT令牌。
+//
+// 本接口不再接受邮箱：邮箱是「账号名 + 邮箱」找回密码流程的配对凭据，变更它必须先以当前
+// 口令再次认证（见 UserSelfEmailChange）。把高危的凭据变更与低危的资料变更拆成两个接口，
+// 各自只需最小校验，也避免「改昵称却顺带改掉登录凭据」这类隐式副作用。
 func UserSelfProfileChange(c *gin.Context) {
-	var in UserProfileChangeIn
+	var in UserSelfProfileChangeIn
 	// 绑定并验证请求体
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
-		response.CreateAccidentError(err).AbortWithGinH(c)
+		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
 	// 从上下文中获取当前用户
@@ -369,19 +410,26 @@ func UserSelfProfileChange(c *gin.Context) {
 		codeErr.AbortWithGinH(c)
 		return
 	}
-	// 更新用户个人资料
+	logger := middlewares.GetLogger(c)
 	db := middlewares.GetCoreDatabase(c)
-	if err := db.Model(&user).Updates(core.User{NickleName: in.NickleName, Email: in.Email}).Error; err != nil {
-		logger := middlewares.GetLogger(c)
+	// 从数据库重新加载用户（必须执行SQL查询以确保安全）：既确认账号仍启用，
+	// 也拿到密码列密文用于随后的令牌签发（令牌绑定凭据指纹）
+	var current core.User
+	if err := db.Take(&current, &core.User{UnionID: user.UnionID, Active: true}).Error; err != nil || current.ID == 0 {
+		logger.Errorf(c, nil, "cannot load user %s for profile change, cause: %v", user.UnionID.String(), err)
+		response.ErrUserNotExist.AbortWithGinH(c)
+		return
+	}
+	// 只更新昵称：邮箱变更走独立接口，此处不接受也不写入该列
+	if err := db.Model(&current).Update("nickle_name", in.NickleName).Error; err != nil {
 		logger.Errorf(c, nil, "cannot change user %s's profile, cause: %v", user.UnionID.String(), err)
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	// 更新用户信息并刷新JWT令牌
+	// 更新内存中的用户信息并刷新JWT令牌（令牌含昵称声明，需保持与库内一致）
+	current.NickleName = in.NickleName
 	auth := middlewares.GetJWT(c)
-	user.NickleName = in.NickleName
-	user.Email = in.Email
-	if token, err := auth.Sign(user); err != nil {
+	if token, err := auth.Sign(&current); err != nil {
 		err.AbortWithGinH(c)
 		return
 	} else {
@@ -390,6 +438,73 @@ func UserSelfProfileChange(c *gin.Context) {
 		response.SimpleOK.AbortWithGinH(c)
 		return
 	}
+}
+
+// UserSelfEmailChange 处理用户自助变更登录邮箱的请求
+// 路由：POST /api/v1/user/self/email/change
+// 功能：校验当前口令后更新邮箱，并重新签发JWT令牌。
+//
+// 与昵称不同，邮箱是「账号名 + 邮箱」找回密码流程的配对凭据：若只凭会话就能改绑，
+// 持有被窃会话（含 XSS 窃取的令牌）的攻击者可以改邮箱后立即走找回流程设置新口令，
+// 把临时入侵升级为永久接管。故本接口独立于资料更新，强制要求当前口令再认证。
+func UserSelfEmailChange(c *gin.Context) {
+	var in UserSelfEmailChangeIn
+	// 绑定并验证请求体
+	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
+		response.CreateBadBodyError(err).AbortWithGinH(c)
+		return
+	}
+	// 从上下文中获取当前用户
+	user, codeErr := middlewares.GetUser(c)
+	if codeErr != nil {
+		codeErr.AbortWithGinH(c)
+		return
+	}
+	logger := middlewares.GetLogger(c)
+	db := middlewares.GetCoreDatabase(c)
+	// 从数据库重新加载用户：取最新邮箱判断是否真的变更，并拿密码列明文用于口令校验
+	var current core.User
+	if err := db.Take(&current, &core.User{UnionID: user.UnionID, Active: true}).Error; err != nil || current.ID == 0 {
+		logger.Errorf(c, nil, "cannot load user %s for email change, cause: %v", user.UnionID.String(), err)
+		response.ErrUserNotExist.AbortWithGinH(c)
+		return
+	}
+	// 与当前邮箱一致时幂等成功：不写库、不轮换令牌，避免无变更的请求打断在途会话
+	if current.Email == in.Email {
+		response.SimpleOK.AbortWithGinH(c)
+		return
+	}
+	// 当前口令复核：口令缺失或错误一律拒绝，避免「不传即跳过」
+	if current.Password == nil || !crypto.CheckPassword(current.Password.Value(), in.Password) {
+		response.ErrOldPasswordCheckFailed.AbortWithGinH(c)
+		return
+	}
+	// 邮箱全局唯一：先查重给出明确业务错误，唯一索引仍是并发下的最终兜底
+	var occupied int64
+	if err := db.Model(&core.User{}).Where("email = ? AND id <> ?", in.Email, current.ID).Count(&occupied).Error; err != nil {
+		logger.Errorf(c, nil, "cannot check email occupation for user %s, cause: %v", user.UnionID.String(), err)
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
+	if occupied > 0 {
+		response.ErrUsernameOrEmailAlreadyExist.AbortWithGinH(c)
+		return
+	}
+	if err := db.Model(&core.User{}).Where("id = ?", current.ID).Update("email", in.Email).Error; err != nil {
+		logger.Errorf(c, nil, "cannot change user %s's email, cause: %v", user.UnionID.String(), err)
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
+	// 邮箱已变更：令牌含 email 声明，需重新签发并注入 Cookie
+	current.Email = in.Email
+	auth := middlewares.GetJWT(c)
+	token, codeErr := auth.Sign(&current)
+	if codeErr != nil {
+		codeErr.AbortWithGinH(c)
+		return
+	}
+	auth.TokenCookieInject(c, token)
+	response.SimpleOK.AbortWithGinH(c)
 }
 
 // UserSelfJwtRefresh 处理JWT令牌刷新请求
