@@ -56,6 +56,9 @@ model:
       field: 字段
       action: 操作
       search: 搜索
+      searchSelected: 搜索已选项
+      searchCandidates: 搜索可选项
+      searchAllFields: 全字段
       value: 值
       encrypted: 已加密
       # 时间范围筛选标签（通用字段，非具体模型字段）
@@ -260,17 +263,18 @@ model:
       name: 名称
       description: 描述
       builtin: 内置角色
-      permissions: 权限模板
+      permissions: 权限模板数
       target: 目标
       action: 动作
       scope: 适用范围
+    permissionsCount: "{count} 个"
+    permissionsHint: 该角色已绑定的权限模板数量，可在行操作中查看明细
   policy:
     name: 规则
     field:
       namespace: 命名空间
       name: 名称
       target: 目标
-      effect: 影响
       action: 动作
       createdAt: 创建时日
       createdAtTime: 创建时间
@@ -305,6 +309,9 @@ model:
       updatedAtDate: 更新日期
       name: 名称
       description: 描述
+      status: 状态
+      invite: 同时生成管理员邀请码
+      invitationCode: 邀请码
   capturer:
     name: 采集器
     field:
@@ -342,6 +349,12 @@ model:
       lastAccessAt: 最后使用时日
       enabled: 启用
       description: 描述
+      accessKeyID: 访问密钥ID
+      accessKeySecret: 访问密钥Secret
+      domains: 可用领域
+    domain:
+      web: 管理端 Web API
+      reporter: 采集端上报
   aiDocument:
     name: 知识文档
     field:
@@ -695,7 +708,7 @@ model:
       collection: 集合名
       endpoints: 端点地址
       schema: 手动表结构
-      schemaHint: 此列为必填；后端不再自动自省
+      schemaHint: 此列为必填；后端不自动自省
       schemaMongoHint: MongoDB 无固定表结构，无法自动自省，必须手动填写列名与类型
       addColumn: 添加列
       columnName: 列名
@@ -1477,7 +1490,6 @@ action:
   previousRecord: 上一条
   nextRecord: 下一条
   currentTime: 当前时间
-  copySecret: 复制密钥
   validate: 校验
   dryRun: 试运行
   version: 版本
@@ -1579,6 +1591,9 @@ title:
   emailChange: 登录邮箱
   frontendConfigSync: 页面配置同步
   accessKey: 访问密钥
+  namespaceInvitation: 加入租户
+  accessKeyDomains: 修改可用领域
+  secretOnce: 访问密钥已创建
   aiKnowledge: 知识库管理
   aiMemory: 长期记忆
   aiSkill: 技能管理
@@ -1946,6 +1961,11 @@ profile:
   infoSubtitle: 修改昵称后点击「更新」保存
   emailSubtitle: 登录邮箱是找回密码的凭据，变更需先校验当前口令
   accessKeySubtitle: 访问密钥用于以程序化方式调用 API，创建后请妥善保存
+  namespaceInvitationSubtitle: 凭邀请码加入其他租户，账号归属不变
+  namespaceInvitationHint: 邀请码由租户管理员签发，兑换后你会加入指定用户组并切换到该租户
+  namespaceInvitationRedeemed: "已加入 {namespace}，用户组 {group}"
+  accessKeyDomainsHint: 可用领域决定密钥能用于哪些对外服务：管理端 Web API 与采集端上报；调整后立即生效
+  secretOnceTip: 密钥仅在创建时显示这一次，关闭后无法再次查看，请立即复制并妥善保存
   passwordSubtitle: 修改登录密码，建议使用强密码并定期更换
   emptyAccessKeys: 暂无访问密钥
   configSyncSubtitle: 将浏览器中的页面配置（主题、语言、侧边栏等）同步到服务端，跨主机登录时保持一致
@@ -1988,6 +2008,8 @@ notice:
   printReady: 已打开打印视图，请在打印对话框中选择「另存为 PDF」
   printBlocked: 打印视图被浏览器拦截，请允许本站打开新窗口后重试
   deleteConfirm: "确认删除 {category} {key} 吗？"
+  namespaceStatusConfirm: "确认变更命名空间 {key} 的状态？暂停后该租户成员无法登录与管理，但采集端上报与数据处理继续进行（保留现场证据），恢复后即可继续使用。"
+  namespaceInvitationHint: "把该邀请码转达给新租户的首个管理员，对方在个人资料页兑换即可加入 tenant-admin 组。邀请码仅在本次展示。"
   archiveConfirm: "确认归档 {category} {key} 吗？"
   cancelConfirm: "确认取消 {category} {key} 吗？"
   runConfirm: "确认运行 {category} {key} 吗？"

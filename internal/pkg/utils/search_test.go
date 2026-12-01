@@ -52,16 +52,20 @@ func (t *testFilterByItem) GetValue() any { return t.value }
 
 // 测试用的 SearcherIn 实现
 type testSearcherIn struct {
-	greedy   bool
-	page     uint
-	pageSize uint
-	orderBy  []OrderByItem
-	filterBy map[string]FilterByItem
-	options  *SearchOptions
+	keyword       *KeywordQuery
+	keywordFields []KeywordField
+	page          uint
+	pageSize      uint
+	orderBy       []OrderByItem
+	filterBy      map[string]FilterByItem
+	options       *SearchOptions
 }
 
-// GetGreedy 返回是否贪婪查询。
-func (t *testSearcherIn) GetGreedy() bool { return t.greedy }
+// GetKeyword 返回关键词检索请求。
+func (t *testSearcherIn) GetKeyword() *KeywordQuery { return t.keyword }
+
+// KeywordFields 返回关键词检索白名单列。
+func (t *testSearcherIn) KeywordFields() []KeywordField { return t.keywordFields }
 
 // GetPage 返回页码。
 func (t *testSearcherIn) GetPage() uint { return t.page }
@@ -579,9 +583,9 @@ func TestInjectMultiModerateFilterClauses(t *testing.T) {
 	})
 }
 
-// TestInjectMultiGreedyFilterClauses 测试 injectMultiGreedyFilterClauses 函数
-func TestInjectMultiGreedyFilterClauses(t *testing.T) {
-	Convey("Test injectMultiGreedyFilterClauses function", t, func() {
+// TestInjectAndFilterClauses 测试 injectAndFilterClauses 函数
+func TestInjectAndFilterClauses(t *testing.T) {
+	Convey("Test injectAndFilterClauses function", t, func() {
 		Convey("Should handle multiple filter items with OR connection", func() {
 			items := map[string]FilterByItem{
 				"name": &testFilterByItem{
@@ -607,6 +611,148 @@ func TestInjectMultiGreedyFilterClauses(t *testing.T) {
 			items := map[string]FilterByItem{}
 
 			So(len(items), ShouldEqual, 0)
+		})
+	})
+}
+
+// TestKeywordGroupSQL 验证关键词条件始终是单个 OR 组，并与 filterBy、调用方固定条件保持 AND。
+// 这是“宽条件挤出窄条件导致越权”的核心回归用例：任何把条件平铺成顶层 OR 的实现都会失败。
+func TestKeywordGroupSQL(t *testing.T) {
+	Convey("Test keyword filter SQL composition", t, func() {
+		gdb, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+			DryRun: true,
+			Logger: logger.Discard,
+		})
+		So(err, ShouldBeNil)
+
+		Convey("filterBy 多项之间恒为 AND，不出现顶层 OR", func() {
+			searcher := &testSearcherIn{
+				page:     1,
+				pageSize: 10,
+				filterBy: map[string]FilterByItem{
+					"name":  &testFilterByItem{column: "name", action: "eq", value: "n"},
+					"email": &testFilterByItem{column: "email", action: "ctn", value: "@a"},
+				},
+			}
+			q, err := BuildSearchCondQuery(gdb.Model(&testSearchTarget{}), searcher)
+			So(err, ShouldBeNil)
+			sql := q.Find(&[]testSearchTarget{}).Statement.SQL.String()
+			So(sql, ShouldContainSubstring, "name = ?")
+			So(sql, ShouldContainSubstring, "email LIKE ?")
+			So(sql, ShouldNotContainSubstring, " OR ")
+		})
+
+		Convey("关键词组 AND 到固定条件，组内为 OR 且逐条件指定动作", func() {
+			base := gdb.Model(&testSearchTarget{}).Where("scope = ?", "namespace")
+			searcher := &testSearcherIn{
+				page:     1,
+				pageSize: 10,
+				filterBy: map[string]FilterByItem{
+					"enabled": &testFilterByItem{column: "enabled", action: "eq", value: true},
+				},
+				// target 不指定动作（缺省 ctn），action 显式前缀匹配
+				keyword: &KeywordQuery{Value: " create ", Fields: []*KeywordFieldQuery{
+					{Name: "target"},
+					{Name: "action", Action: "pfx"},
+				}},
+				keywordFields: []KeywordField{
+					{Name: "target", Column: "target", Actions: []string{"eq", "ctn", "ictn"}},
+					{Name: "action", Column: "action", Actions: []string{"eq", "pfx", "ctn"}},
+				},
+			}
+			q, err := BuildSearchCondQuery(base, searcher)
+			So(err, ShouldBeNil)
+			sql := q.Find(&[]testSearchTarget{}).Statement.SQL.String()
+			// 去掉关键字首尾空白后按白名单列与各自动作生成组，整体为 AND
+			So(sql, ShouldContainSubstring, "scope = ? AND enabled = ? AND (target LIKE ? OR action LIKE ?)")
+			So(q.Statement.Vars, ShouldResemble, []any{"namespace", true, "%create%", "create%"})
+		})
+
+		Convey("显式动作按字段声明生效（ictn 生成 ILIKE）", func() {
+			searcher := &testSearcherIn{
+				page:          1,
+				pageSize:      10,
+				keyword:       &KeywordQuery{Value: "x", Fields: []*KeywordFieldQuery{{Name: "target", Action: "ictn"}}},
+				keywordFields: []KeywordField{{Name: "target", Column: "target", Actions: []string{"ctn", "ictn"}}},
+			}
+			q, err := BuildSearchCondQuery(gdb.Model(&testSearchTarget{}), searcher)
+			So(err, ShouldBeNil)
+			sql := q.Find(&[]testSearchTarget{}).Statement.SQL.String()
+			So(sql, ShouldContainSubstring, "(target ILIKE ?)")
+			So(q.Statement.Vars, ShouldResemble, []any{"%x%"})
+		})
+
+		Convey("字段未声明的动作被忽略", func() {
+			base := gdb.Model(&testSearchTarget{}).Where("scope = ?", "namespace")
+			searcher := &testSearcherIn{
+				page:          1,
+				pageSize:      10,
+				keyword:       &KeywordQuery{Value: "x", Fields: []*KeywordFieldQuery{{Name: "target", Action: "eq"}}},
+				keywordFields: []KeywordField{{Name: "target", Column: "target", Actions: []string{"ctn"}}},
+			}
+			q, err := BuildSearchCondQuery(base, searcher)
+			So(err, ShouldBeNil)
+			sql := q.Find(&[]testSearchTarget{}).Statement.SQL.String()
+			So(sql, ShouldContainSubstring, "scope = ?")
+			So(sql, ShouldNotContainSubstring, "LIKE")
+		})
+
+		Convey("缺省动作在仅声明 ictn 时回退为 ILIKE", func() {
+			searcher := &testSearcherIn{
+				page:          1,
+				pageSize:      10,
+				keyword:       &KeywordQuery{Value: "x"},
+				keywordFields: []KeywordField{{Name: "name", Column: "name", Actions: []string{"ictn"}}},
+			}
+			q, err := BuildSearchCondQuery(gdb.Model(&testSearchTarget{}), searcher)
+			So(err, ShouldBeNil)
+			sql := q.Find(&[]testSearchTarget{}).Statement.SQL.String()
+			So(sql, ShouldContainSubstring, "(name ILIKE ?)")
+		})
+
+		Convey("fields 为空表示全部白名单列", func() {
+			searcher := &testSearcherIn{
+				page:     1,
+				pageSize: 10,
+				keyword:  &KeywordQuery{Value: "x"},
+				keywordFields: []KeywordField{
+					{Name: "name", Column: "name", Actions: []string{"ctn"}},
+					{Name: "description", Column: "description", Actions: []string{"ctn"}},
+				},
+			}
+			q, err := BuildSearchCondQuery(gdb.Model(&testSearchTarget{}), searcher)
+			So(err, ShouldBeNil)
+			sql := q.Find(&[]testSearchTarget{}).Statement.SQL.String()
+			So(sql, ShouldContainSubstring, "(name LIKE ? OR description LIKE ?)")
+		})
+
+		Convey("白名单之外的字段被忽略", func() {
+			base := gdb.Model(&testSearchTarget{}).Where("scope = ?", "namespace")
+			searcher := &testSearcherIn{
+				page:          1,
+				pageSize:      10,
+				keyword:       &KeywordQuery{Value: "x", Fields: []*KeywordFieldQuery{{Name: "password"}}},
+				keywordFields: []KeywordField{{Name: "name", Column: "name", Actions: []string{"ctn"}}},
+			}
+			q, err := BuildSearchCondQuery(base, searcher)
+			So(err, ShouldBeNil)
+			sql := q.Find(&[]testSearchTarget{}).Statement.SQL.String()
+			So(sql, ShouldContainSubstring, "scope = ?")
+			So(sql, ShouldNotContainSubstring, "LIKE")
+		})
+
+		Convey("关键字为空白时不注入条件", func() {
+			base := gdb.Model(&testSearchTarget{}).Where("scope = ?", "namespace")
+			searcher := &testSearcherIn{
+				page:          1,
+				pageSize:      10,
+				keyword:       &KeywordQuery{Value: "   "},
+				keywordFields: []KeywordField{{Name: "name", Column: "name", Actions: []string{"ctn"}}},
+			}
+			q, err := BuildSearchCondQuery(base, searcher)
+			So(err, ShouldBeNil)
+			sql := q.Find(&[]testSearchTarget{}).Statement.SQL.String()
+			So(sql, ShouldNotContainSubstring, "LIKE")
 		})
 	})
 }
@@ -663,7 +809,6 @@ func TestBuildSearchQuery(t *testing.T) {
 
 			// 创建一个简单的 searcher
 			searcher := &testSearcherIn{
-				greedy:   false,
 				page:     1,
 				pageSize: 10,
 				orderBy: []OrderByItem{
@@ -686,7 +831,7 @@ func TestBuildSearchQuery(t *testing.T) {
 			// 实际的数据测试应该在集成测试中进行
 			So(searcher.GetPage(), ShouldEqual, 1)
 			So(searcher.GetPageSize(), ShouldEqual, 10)
-			So(searcher.GetGreedy(), ShouldBeFalse)
+			So(searcher.GetKeyword(), ShouldBeNil)
 			So(len(searcher.GetOrderBy()), ShouldEqual, 1)
 			So(len(searcher.GetFilterBy()), ShouldEqual, 1)
 
@@ -702,9 +847,12 @@ func TestBuildSearchQuery(t *testing.T) {
 			So(orderItem.GetOrder(), ShouldEqual, "DESC")
 		})
 
-		Convey("Should handle greedy mode parameters", func() {
+		Convey("Should handle keyword parameters", func() {
 			searcher := &testSearcherIn{
-				greedy:   true,
+				keyword: &KeywordQuery{Value: "test", Fields: []*KeywordFieldQuery{
+					{Name: "name", Action: "ctn"},
+					{Name: "email", Action: "ictn"},
+				}},
 				page:     2,
 				pageSize: 20,
 				filterBy: map[string]FilterByItem{
@@ -721,7 +869,11 @@ func TestBuildSearchQuery(t *testing.T) {
 				},
 			}
 
-			So(searcher.GetGreedy(), ShouldBeTrue)
+			So(searcher.GetKeyword().Value, ShouldEqual, "test")
+			So(searcher.GetKeyword().Fields, ShouldResemble, []*KeywordFieldQuery{
+				{Name: "name", Action: "ctn"},
+				{Name: "email", Action: "ictn"},
+			})
 			So(searcher.GetPage(), ShouldEqual, 2)
 			So(searcher.GetPageSize(), ShouldEqual, 20)
 			So(len(searcher.GetFilterBy()), ShouldEqual, 2)
@@ -729,7 +881,6 @@ func TestBuildSearchQuery(t *testing.T) {
 
 		Convey("Should handle search without filters", func() {
 			searcher := &testSearcherIn{
-				greedy:   false,
 				page:     1,
 				pageSize: 10,
 				filterBy: map[string]FilterByItem{},
@@ -742,7 +893,6 @@ func TestBuildSearchQuery(t *testing.T) {
 
 		Convey("Should handle search without order by", func() {
 			searcher := &testSearcherIn{
-				greedy:   false,
 				page:     1,
 				pageSize: 10,
 				orderBy:  []OrderByItem{},
@@ -762,7 +912,6 @@ func TestBuildSearchQuery(t *testing.T) {
 
 		Convey("Should handle page calculation parameters", func() {
 			searcher := &testSearcherIn{
-				greedy:   false,
 				page:     3,
 				pageSize: 25,
 				filterBy: map[string]FilterByItem{},
@@ -776,7 +925,6 @@ func TestBuildSearchQuery(t *testing.T) {
 
 		Convey("Should handle page 1 parameters", func() {
 			searcher := &testSearcherIn{
-				greedy:   false,
 				page:     1,
 				pageSize: 10,
 				filterBy: map[string]FilterByItem{},
@@ -789,7 +937,6 @@ func TestBuildSearchQuery(t *testing.T) {
 
 		Convey("Should handle invalid filter action parameters", func() {
 			searcher := &testSearcherIn{
-				greedy:   false,
 				page:     1,
 				pageSize: 10,
 				filterBy: map[string]FilterByItem{
@@ -991,7 +1138,6 @@ func TestBuildSearchSplitQueries(t *testing.T) {
 		So(err, ShouldBeNil)
 
 		searcher := &testSearcherIn{
-			greedy:   false,
 			page:     1,
 			pageSize: 10,
 			orderBy: []OrderByItem{
@@ -1270,7 +1416,6 @@ func TestBuildSearchProjection(t *testing.T) {
 
 		searcher := &testProjectorSearcher{
 			testSearcherIn: testSearcherIn{
-				greedy:   false,
 				page:     1,
 				pageSize: 10,
 				orderBy: []OrderByItem{
@@ -1309,7 +1454,6 @@ func TestBuildSearchProjection(t *testing.T) {
 
 		Convey("未实现 FieldProjector 时 BuildSearchQuery 保持 SELECT *, COUNT(*) OVER() AS total", func() {
 			plain := &testSearcherIn{
-				greedy:   false,
 				page:     1,
 				pageSize: 10,
 				orderBy: []OrderByItem{

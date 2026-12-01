@@ -84,7 +84,7 @@ type KnowledgeDocumentUpdateIn struct {
 	// Title 文档标题，必填
 	Title string `json:"title" binding:"required"`
 	// Content 文档正文内容，可选：手动录入文档可修改（变更后同步重建索引），导入文档为只读
-	// （携带非空内容会被显式拒绝），故不再强制必填
+	// （携带非空内容会被显式拒绝），故非必填
 	Content string `json:"content"`
 }
 

@@ -73,6 +73,9 @@
 - 查看用户组列表 → `POST /api/v1/admin/group/list`（只读；可调用：是；实体：groups）
 - 为用户组关联角色 → `POST /api/v1/admin/group/:name/role/add`（写入；仅参考；实体：groups、roles、group_roles）
 - 取消用户组的角色关联 → `POST /api/v1/admin/group/:name/role/remove`（写入；仅参考；实体：groups、roles、group_roles）
+- 签发邀请码，让已有账号加入本命名空间的指定用户组 → `POST /api/v1/admin/invitation/create`（写入；仅参考；实体：namespace_invitations、groups）
+- 查看当前命名空间的邀请码及其使用情况 → `POST /api/v1/admin/invitation/list`（只读；可调用：是；实体：namespace_invitations）
+- 撤销尚未使用的邀请码 → `POST /api/v1/admin/invitation/:id/revoke`（写入；仅参考；实体：namespace_invitations）
 - 查看平台用户列表 → `POST /api/v1/admin/user/list`（只读；可调用：是；实体：users）
 - 查看当前用户的 RBAC 权限与可访问命名空间 → `POST /api/v1/user/self/authorization-info/get`（只读；可调用：是；实体：rbac_policies、namespaces）
 - 查看可用的 RBAC 策略模板 → `POST /api/v1/admin/rbac-policy-template/list`（只读；可调用：是；实体：rbac_policy_templates）

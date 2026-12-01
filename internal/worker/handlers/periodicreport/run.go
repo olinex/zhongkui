@@ -24,6 +24,7 @@ import (
 	managerconfig "zhongkuisec.com/zhongkui/internal/manager/config"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/models/core"
+	"zhongkuisec.com/zhongkui/internal/pkg/auth"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/etl"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
@@ -219,8 +220,9 @@ type objectStore interface {
 
 // accessKeySource 抽象属主可用访问密钥的查询能力，生产实现为 *core.AccessKeyPool，测试注入假实现。
 type accessKeySource interface {
-	// FirstUsableByUser 返回指定用户第一条启用且未过期的访问密钥，不存在时返回 (nil, nil)。
-	FirstUsableByUser(ctx context.Context, userID uint) (*core.AccessKey, error)
+	// FirstUsableByUser 返回指定用户第一条启用、未过期且可用领域覆盖 domains 全部取值的访问密钥，
+	// 不存在时返回 (nil, nil)。
+	FirstUsableByUser(ctx context.Context, userID uint, domains []string) (*core.AccessKey, error)
 }
 
 // RunHandler 消费 periodic-report:plan:run 任务：按触发时间点加载计划与技能，调用 Agent 生成报告并
@@ -329,7 +331,8 @@ func (h *RunHandler) Do(ctx context.Context, task etl.Task) error {
 		return h.fail(ctx, run.ID, reason, nowTime)
 	}
 	// 无人值守运行以计划属主的访问密钥作为身份自动调用 Web API；密钥每次运行实时查询。
-	key, err := h.keys.FirstUsableByUser(ctx, plan.UserID)
+	// 周期报告经 Web API 调用，必须选 web 领域的密钥，否则会被 Web 端以领域不符拒绝。
+	key, err := h.keys.FirstUsableByUser(ctx, plan.UserID, []string{auth.DomainWeb})
 	if err != nil {
 		return errors.WithStack(err)
 	}

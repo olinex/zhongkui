@@ -122,7 +122,20 @@ func createAccessKeyTestUser(t *testing.T, db *database.DB, username string) *co
 // createAccessKeyTestKey 创建并持久化访问密钥。
 func createAccessKeyTestKey(t *testing.T, db *database.DB, user *core.User, enabled bool, expiredAt *time.Time) *core.AccessKey {
 	t.Helper()
-	key, err := core.NewAccessKey(user, enabled, "access key test", expiredAt)
+	key, err := core.NewAccessKey(user, enabled, "access key test", expiredAt, []string{authpkg.DomainWeb})
+	if err != nil {
+		t.Fatalf("new access key: %v", err)
+	}
+	if err := db.Create(key).Error; err != nil {
+		t.Fatalf("create access key: %v", err)
+	}
+	return key
+}
+
+// createAccessKeyTestKeyWithDomains 创建并持久化带指定可用领域的启用访问密钥。
+func createAccessKeyTestKeyWithDomains(t *testing.T, db *database.DB, user *core.User, domains []string) *core.AccessKey {
+	t.Helper()
+	key, err := core.NewAccessKey(user, true, "access key domain test", nil, domains)
 	if err != nil {
 		t.Fatalf("new access key: %v", err)
 	}
@@ -322,6 +335,59 @@ func TestAccessKeyAuthentication(t *testing.T) {
 			w := sendAccessKeyRequest(setupAccessKeyTestRouter(auth, true), token)
 			So(w.Code, ShouldEqual, http.StatusUnauthorized)
 			So(accessKeyResponseCode(w), ShouldEqual, float64(response.CodeBadAccessKey))
+		})
+
+		Convey("可用领域含 web 时应通过", func() {
+			db, auth := newAccessKeyTestEnv(t)
+			user := createAccessKeyTestUser(t, db, "ak-webdomain")
+			key := createAccessKeyTestKeyWithDomains(t, db, user, []string{authpkg.DomainWeb, authpkg.DomainReporter})
+
+			token, err := authpkg.SignHTTPAccessKey(
+				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", time.Now().UnixMilli(),
+			)
+			So(err, ShouldBeNil)
+
+			w := sendAccessKeyRequest(setupAccessKeyTestRouter(auth, false), token)
+			So(w.Code, ShouldEqual, http.StatusOK)
+			So(w.Body.String(), ShouldEqual, user.UnionID.String())
+		})
+
+		Convey("仅 reporter 领域的密钥访问 Web 应返回 403 与领域禁止错误码", func() {
+			db, auth := newAccessKeyTestEnv(t)
+			user := createAccessKeyTestUser(t, db, "ak-reporteronly")
+			key := createAccessKeyTestKeyWithDomains(t, db, user, []string{authpkg.DomainReporter})
+
+			token, err := authpkg.SignHTTPAccessKey(
+				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", time.Now().UnixMilli(),
+			)
+			So(err, ShouldBeNil)
+
+			// 凭据本身有效，只是不允许用于 Web 服务：与「密钥无效」区分，返回 403 而非 401
+			w := sendAccessKeyRequest(setupAccessKeyTestRouter(auth, false), token)
+			So(w.Code, ShouldEqual, http.StatusForbidden)
+			So(accessKeyResponseCode(w), ShouldEqual, float64(response.CodeAccessKeyDomainForbidden))
+			So(w.Body.String(), ShouldNotContainSubstring, user.UnionID.String())
+		})
+
+		Convey("可用领域为空的密钥访问 Web 应返回 403 与领域禁止错误码", func() {
+			db, auth := newAccessKeyTestEnv(t)
+			user := createAccessKeyTestUser(t, db, "ak-emptydomain")
+			key := createAccessKeyTestKey(t, db, user, true, nil)
+			// 清空领域列，模拟「不覆盖任何服务」的凭据（列 NOT NULL，空数组合法）
+			if err := db.Exec(
+				"UPDATE access_keys SET domains = ?::jsonb WHERE id = ?", "[]", key.ID,
+			).Error; err != nil {
+				t.Fatalf("clear access key domains: %v", err)
+			}
+
+			token, err := authpkg.SignHTTPAccessKey(
+				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", time.Now().UnixMilli(),
+			)
+			So(err, ShouldBeNil)
+
+			w := sendAccessKeyRequest(setupAccessKeyTestRouter(auth, false), token)
+			So(w.Code, ShouldEqual, http.StatusForbidden)
+			So(accessKeyResponseCode(w), ShouldEqual, float64(response.CodeAccessKeyDomainForbidden))
 		})
 	})
 }

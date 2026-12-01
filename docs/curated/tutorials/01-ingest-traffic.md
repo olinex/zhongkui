@@ -31,13 +31,21 @@
 
 ### 2. 创建访问密钥
 
-进入「个人资料 → 访问密钥」，新建一条密钥：
+访问密钥带「可用领域」属性：`web` 对应管理端 Web API，`reporter` 对应采集端 Reporter gRPC；服务端在认证时会先校验领域，领域不匹配直接拒绝。
 
-- 填写描述，例如 `capture client`。
-- 保持「启用」开启。
-- 设置过期时间；生产环境建议按轮换周期设置，不要长期不过期。
+不要把自己的个人账号密钥下发到采集机，建议先建一个采集端专用的低权限账号（例如 `capture-svc`），再用 CLI 为其签发 `reporter` 领域的密钥：
 
-保存后平台只展示一次 `AccessKeySecret`，立即记录 `AccessKeyID` 与 `AccessKeySecret`。
+```bash
+zki create access-key -u capture-svc -d "capture client" --domain reporter --enabled --ttl 8760h
+```
+
+- `--domain reporter`：必须带上，否则 Reporter 会拒绝认证；只含 `web` 领域的密钥无法用于采集端。
+- 该账号需在采集器所属命名空间加入内置用户组「流量采集者」（`traffic-collector`），或持有等价的 Reporter 权限点（`grpc:/reporter.v1.ReporterService/Watch` 与 `grpc:/reporter.v1.ReporterService/Feedback`，动作 `INVOKE`），否则采集端的 Watch / Feedback 会被拒绝；按采集器实际所在命名空间加入即可，不要给平台级权限。
+- `--ttl`：设置过期时间；生产环境建议按轮换周期设置，不要长期不过期。
+
+执行后只展示一次 `AccessKeySecret`，立即记录 `AccessKeyID` 与 `AccessKeySecret`。
+
+也可以在管理端「个人资料 → 访问密钥」自助创建，但自助创建的密钥固定只含 `web` 领域，只能用于 Web API，不能用于采集端。
 
 验证：访问密钥列表中该条记录为启用状态，且未过期。
 
@@ -60,7 +68,7 @@
 验证：采集器列表出现该记录，字段与填写一致。采集器的运行状态不在本页展示；启动采集端后到「系统管理 → 系统状态 → 采集器」查看运行中状态与最后上报时间。
 
 > 也可以在平台侧用 CLI 创建：
-> `zki create access-key -u <用户名> -d "capture client" --enabled --ttl 8760h`
+> `zki create access-key -u capture-svc -d "capture client" --domain reporter --enabled --ttl 8760h`
 > `zki create capturer --namespace default --name capture-1 --version v1.0 --device eth0 --bpf-expr 'tcp port 80 or tcp port 443' --snap-len 1600 --read-timeout 5000 --promisc --enabled`
 
 ### 4. 配置采集机的 Reporter 连接
@@ -82,7 +90,7 @@ certFilePath = '/etc/zhongkui/certs/reporter-cert.pem'
 [grpc.client.reporter.auth]
 enabled = true
 authorize = 'accesskeySecret'
-accessKeyID = '<第 2 步的 AccessKeyID>'
+accessKeyID = '<第 2 步的 AccessKeyID>'          # 必须是带 reporter 领域的密钥
 accessKeySecret = '<第 2 步的 AccessKeySecret>'
 ```
 
@@ -132,4 +140,4 @@ sudo journalctl -u zk-capture -f
 
 - **采集器一直没有「最后上报」**：先确认采集端已启动；再到「系统管理 → 系统状态 → 采集器」查看。检查采集机到 Reporter 的 `8081` 端口、TLS `domain` 与证书 SAN、访问密钥是否启用且未过期。
 - **能启动但抓不到数据**：确认网卡名正确、BPF 表达式没有过滤掉目标流量、混杂模式是否满足场景、进程是否有抓包权限。
-- **鉴权失败**：确认 `accessKeyID` / `accessKeySecret` 与平台创建时一致，且密钥未被停用。
+- **鉴权失败**：确认 `accessKeyID` / `accessKeySecret` 与平台创建时一致，且密钥未被停用；再排查两种常见原因：密钥缺少 `reporter` 领域（Web 端自助创建的密钥只有 `web` 领域，需用 `--domain reporter` 重新签发）；密钥所属账号在采集器所在命名空间未加入「流量采集者」组（`traffic-collector`）且不具备 `grpc:/reporter.v1.ReporterService/{Watch,Feedback}` + `INVOKE` 权限点，此时 Watch / Feedback 会被拒绝。

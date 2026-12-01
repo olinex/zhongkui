@@ -17,13 +17,13 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | id | uint | - | - | - | - |
-| status | string | - | - | knowledgeDocStatus：pending、parsing、ready、failed | - |
+| status | string | - | - | - | - |
 
 ## 响应示例
 
 ```json
 {
   "id": 0,
-  "status": "pending"
+  "status": "string"
 }
 ```

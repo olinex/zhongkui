@@ -55,7 +55,7 @@ func Authorize(c *gin.Context, span trace.Span) *response.CodeError {
 	if c.Request.Method == http.MethodOptions && metaroute.IsMarked(c.FullPath()) {
 		span.SetAttributes(
 			attribute.String("action", http.MethodOptions),
-			attribute.String("object", base.APIPrefix+":"+c.FullPath()),
+			attribute.String("object", base.WebPrefix+":"+c.FullPath()),
 		)
 		span.SetStatus(codes.Ok, "metadata route allowed by authentication")
 		return nil
@@ -70,11 +70,11 @@ func Authorize(c *gin.Context, span trace.Span) *response.CodeError {
 		return err
 	}
 	attrs = append(attrs, attribute.String("namespace", namespace))
-	// 接口层权限点 object = api:{FullPath}（规范见 internal/pkg/base/consts.go）
+	// 接口层权限点 object = web:{FullPath}（规范见 internal/pkg/base/consts.go）
 	path := c.FullPath()
 	object := ""
 	if path != "" {
-		object = base.APIPrefix + ":" + path
+		object = base.WebPrefix + ":" + path
 		attrs = append(attrs, attribute.String("object", object))
 	}
 	user, err := GetUser(c)

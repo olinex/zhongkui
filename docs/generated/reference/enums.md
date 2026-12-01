@@ -268,6 +268,13 @@
 | `active` | `active` | 生效 |
 | `archived` | `archived` | 归档 |
 
+## namespaceStatus
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `active` | `active` | 正常 |
+| `suspended` | `suspended` | 已暂停 |
+
 ## notificationEvent
 
 | Key | 存储值 | 展示名 |
@@ -296,13 +303,6 @@
 | `running` | `running` | 运行中 |
 | `success` | `success` | 成功 |
 | `failed` | `failed` | 失败 |
-
-## policyEffect
-
-| Key | 存储值 | 展示名 |
-| --- | --- | --- |
-| `allow` | `allow` | 允许 |
-| `deny` | `deny` | 禁止 |
 
 ## reviewValve
 

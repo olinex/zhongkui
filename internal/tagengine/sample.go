@@ -91,6 +91,11 @@ func ValidateGroupRuntime(ctx context.Context, db *database.DB, rules []*tag.Tag
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
+	// 与识别路径同一套安全边界：对象键须属于规则组命名空间，
+	// crypto.reveal 仅允许组内规则已声明的字段（写入期已按操作人权限授权）。
+	// 两者都必须在 WithSensitiveTarget 之前绑定（敏感字段上下文会固化当前 ctx）。
+	evalBase := WithS3ObjectAuthorizer(ctx, NamespaceObjectAuthorizer(namespace))
+	evalBase = WithRevealFieldScope(evalBase, group.RevealFields())
 	// 基于注册目标的类型新建目标实例（指针自动解引用，兼容值类型注册）
 	issues := make([]SampleRuntimeError, 0, len(samples))
 	for _, sample := range samples {
@@ -112,7 +117,7 @@ func ValidateGroupRuntime(ctx context.Context, db *database.DB, rules []*tag.Tag
 		}
 		// 为样例绑定敏感字段秘密表（含独立解密缓存），使含 crypto.reveal 的规则
 		// 在样例校验时可解密；运行时（S3 读取器与上限）由调用方 ctx 提供。
-		evalCtx := WithSensitiveTarget(ctx, rules[0].Model, instance)
+		evalCtx := WithSensitiveTarget(evalBase, rules[0].Model, instance)
 		if _, err := group.Recognize(evalCtx, rego.EvalInput(input)); err != nil {
 			issues = append(issues, SampleRuntimeError{
 				SampleName: sample.Name,

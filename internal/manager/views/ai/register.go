@@ -20,7 +20,7 @@ import (
 //
 // 知识库文档导入需 S3 原件存储与解析任务异步投递，故在父组挂 S3（原件读写）、对象缓存
 // （原件加密上传/下载/清理）与管道投递客户端（asynq 解析任务与报告计划任务入队）中间件供
-// 子路由共享。报告计划由分发器按 next_run_at 调度，视图层不再读写 etcd。
+// 子路由共享。报告计划由分发器按 next_run_at 调度，视图层不读写 etcd。
 func RegisterRoutes(ctx *views.RegisterContext) {
 	aiGroup := ctx.V1Group.Group(
 		"/ai",
@@ -28,7 +28,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		ctx.ForceAuthenticate, // 强制JWT认证
 		ctx.Policy,            // RBAC策略引擎
 		ctx.Namespace,         // 命名空间隔离
-		ctx.Authorize,         // 权限验证（api:{FullPath} + HTTP 方法动态授权）
+		ctx.Authorize,         // 权限验证（web:{FullPath} + HTTP 方法动态授权）
 		ctx.CoreDatabase,      // 核心库连接（知识库文档/会话持久化）
 		ctx.FeatureRegistry,   // 功能开关注册表
 		ctx.Ai,                // AI 助手组件（RAG 知识库 + Agent）

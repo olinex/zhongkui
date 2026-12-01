@@ -3,11 +3,23 @@
     <template #body>
       <v-empty-state
         v-show="servers.length === 0"
-        v-request="getServerListAction"
         icon="mdi-magnify"
         :headline="$t('summary.noServerYet', { name: $t('model.server.name') })"
-        :action-text="$t('action.reset')"
-      />
+      >
+        <!-- 主操作按钮走全站统一基线：primary + flat 填充（与其它空状态的 #actions 一致），
+             不使用 v-empty-state 的 action-text 快捷属性——它渲染 elevated + surface-variant，
+             与站内按钮风格不符；加载态由 v-request 直接接管该按钮 -->
+        <template #actions>
+          <v-btn
+            v-request="getServerListAction"
+            color="primary"
+            variant="flat"
+            prepend-icon="mdi-refresh"
+          >
+            {{ $t("action.reset") }}
+          </v-btn>
+        </template>
+      </v-empty-state>
       <!-- 服务器列表：按全站展开面板基线收纳（zk-panel + v-expansion-panels + expansion-panel-title），
            刷新入口随标题行 actions 槽展示在右侧 -->
       <div v-if="servers.length > 0" class="zk-panel pa-4 mb-6">

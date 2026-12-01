@@ -95,7 +95,7 @@ message: <assistantMessageID>
 | 术语 | 一句话定义 | 比喻 | 为什么需要它 |
 | --- | --- | --- | --- |
 | **回合（Turn）** | 一次用户提问（或一次审批 / 问卷动作续跑）驱动的一轮执行 | 一段对话里的一个回合 | 把「一次输入 → 一轮回答」作为调度单位 |
-| **TurnLoop** | eino ADK 的多轮会话驱动器，每个会话一个；它负责取输入、选 Agent、投影事件、映射续跑、读写 checkpoint | 一位固定服务一张桌子的服务员 | 多轮、抢占、中止、挂起续跑都由它原生提供，不再自建运行中心 |
+| **TurnLoop** | eino ADK 的多轮会话驱动器，每个会话一个；它负责取输入、选 Agent、投影事件、映射续跑、读写 checkpoint | 一位固定服务一张桌子的服务员 | 多轮、抢占、中止、挂起续跑都由它原生提供 |
 | **引擎现场（Checkpoint）** | eino 序列化下来的 Agent / TurnLoop 运行现场，存在 `agent_checkpoints`，键为 `session:<id>` | 游戏存档 | 挂起后能从中断处精确续跑，不重复执行已完成工具 |
 | **挂起现场（Agent Run）** | 业务侧保存的挂起元数据：checkpoint ID、档位、待执行调用、引用、锚点消息 | 存档封面上的索引卡 | 让前端知道在等谁批准 / 作答，并据此展示卡片 |
 | **锚点消息（Anchor）** | 挂起时写下的那条助手消息，续跑后把最终答案写回它 | 书里夹的书签 | 保证「一轮对话只对应一条助手消息」 |
@@ -103,8 +103,6 @@ message: <assistantMessageID>
 | **SSE** | 一种「服务器持续往浏览器推消息」的长连接技术 | 广播电台：你打开就一直听 | 让模型生成的每个字都能实时显示，而不是等全部结束 |
 | **抢占（Preempt）** | 上一轮还没结束时用户又发新问题，新回合在工具调用后的安全点接管 | 排队时来了更急的客人 | 不丢新问题，也不把旧回合的脏状态带进新回合 |
 | **中止（Abort）** | 用户主动停止当前回合 | 按洗衣机的停止键 | 立即停止 token 消耗，保留已产出内容 |
-
-> 旧版术语「驻留运行（Live Run）」「退订宽限」「运行事件序号」已随 `RunHub` 删除，不再是当前概念。
 
 ### 2.3 模型与上下文相关的词
 
@@ -281,7 +279,7 @@ agent_runs（1 行，挂起元数据）
 | `agent_checkpoints` | **引擎现场**：eino 序列化的 TurnLoop/Agent 状态，加密存储 | TurnLoop 在挂起 / 中断时写入 | 正常完成、取消、失败或被新提问作废时删除 |
 | `agent_memories` | 长期记忆：类别、标题、正文、向量、关键词索引、去重哈希 | `memory_write` 工具或压缩抽取时 | 用户归档/删除；删会话时硬删 |
 
-> `agent_message_blocks` / `agent_live_runs` / `agent_run_events` 已删除，不属于当前架构；AI 表结构以 `internal/migrations/core/001_init.sql` 为准。
+> AI 表结构以 `internal/migrations/core/001_init.sql` 为准。
 
 另外 7 张表属于知识库和全局配置，见第 4.3 节。
 
@@ -897,7 +895,7 @@ flowchart TD
 | `mcpTransport` | `streamable_http` / `sse` | 连接远程 MCP 的方式 |
 | `ToolExecOwner` | `client` / `backend` | 暂停后谁执行 |
 
-> 另外两个取值空间是**普通常量**、不进 `enum` 注册表：`interactionKind`（`approval` / `questionnaire` / `next_steps`）、`interactionStatus`（`pending` / `answered` / `cancelled`）。消息原生表示（`AgentMessage.MessageKind`）不再单独声明：它与 `llm.APIMode` 同源，复用枚举类 `llmAPIMode`。旧 `agentRunEventType` / `agentMessageBlockKind` 已随运行中心与块时间线删除。
+> 另外两个取值空间是**普通常量**、不进 `enum` 注册表：`interactionKind`（`approval` / `questionnaire` / `next_steps`）、`interactionStatus`（`pending` / `answered` / `cancelled`）。消息原生表示（`AgentMessage.MessageKind`）复用枚举类 `llmAPIMode`，与 `llm.APIMode` 同源。
 
 ### 11.2 行为参数清单（默认值）
 
@@ -915,7 +913,7 @@ flowchart TD
 | `agent.defaultSlot` | `standard` | 三级档位回退的默认值 |
 | `agent.maxToolRounds` | 10 | 工具循环最大轮数 |
 | `agent.maxToolResultBytes` | 32768 | 单次工具结果回灌上限 |
-| `agent.runDetachGraceSeconds` | 90 | 历史遗留参数；TurnLoop 不再按订阅者退订自动取消，当前无运行时消费者 |
+| `agent.runDetachGraceSeconds` | 90 | 保留键，当前无运行时消费者 |
 
 #### retrieval 组
 

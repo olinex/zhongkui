@@ -49,6 +49,9 @@
 - [type JsonDiffEntry](<#JsonDiffEntry>)
 - [type JsonDiffResult](<#JsonDiffResult>)
   - [func DiffJSON\(left, right string\) \(JsonDiffResult, error\)](<#DiffJSON>)
+- [type KeywordField](<#KeywordField>)
+- [type KeywordFieldQuery](<#KeywordFieldQuery>)
+- [type KeywordQuery](<#KeywordQuery>)
 - [type LinearSystemSolution](<#LinearSystemSolution>)
   - [func SolveLinearSystem\(a \[\]\[\]float64, b \[\]float64, tolerance float64\) \(LinearSystemSolution, error\)](<#SolveLinearSystem>)
 - [type MathEvalResult](<#MathEvalResult>)
@@ -177,18 +180,20 @@ var RegexOperations = []string{regexOpTest, regexOpReplace}
 ```
 
 <a name="BuildSearchCondQuery"></a>
-## func [BuildSearchCondQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L255>)
+## func [BuildSearchCondQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L394>)
 
 ```go
 func BuildSearchCondQuery(db *database.DB, searcher SearcherIn) (*database.DB, error)
 ```
 
-BuildSearchCondQuery 构建仅含过滤条件的查询前缀（无排序/分页/总数列）。 作为 BuildSearchQuery（合并流程）与 BuildSearchDataQuery（拆分流程）共用的共享步骤， 供 ClickHouse 等大宽表列表接口使用：先以 count\(\*\) 轻量统计总数， 避免 COUNT\(\*\) OVER\(\) 窗口函数在 LIMIT 前强制物化全部命中行的所有列。
+BuildSearchCondQuery 构建仅含过滤条件的查询前缀（无排序/分页/总数列）。 作为 BuildSearchCountQuery 与 BuildSearchDataQuery 共用的共享步骤， 供 ClickHouse 等大宽表列表接口使用：先以 count\(\*\) 轻量统计总数， 避免 COUNT\(\*\) OVER\(\) 窗口函数在 LIMIT 前强制物化全部命中行的所有列。
+
+条件之间恒为 AND：前端 filterBy、关键词 OR 组、调用方已固定在 builder 上的 命名空间 / 归属等安全条件三者互不覆盖，避免宽条件挤出窄条件造成越权。
 
 以独立 Session 隔离构建链：GORM 的 clone:0 实例上 Where 会原地追加条件， 若调用方复用同一 db 实例先后构建 count 与 data 两条链，条件会被重复注入。
 
 <a name="BuildSearchCountQuery"></a>
-## func [BuildSearchCountQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L275>)
+## func [BuildSearchCountQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L410>)
 
 ```go
 func BuildSearchCountQuery(db *database.DB, searcher SearcherIn) (*database.DB, error)
@@ -197,7 +202,7 @@ func BuildSearchCountQuery(db *database.DB, searcher SearcherIn) (*database.DB, 
 BuildSearchCountQuery 构建合并搜索查询（过滤 \+ 字段投影 \+ 排序 \+ 分页）。 单查询同时返回行数据与总数列（SELECT 恒含 COUNT\(\*\) OVER\(\) AS total）， 供 PostgreSQL 等无窗口函数物化问题的列表接口使用。
 
 <a name="BuildSearchDataQuery"></a>
-## func [BuildSearchDataQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L295>)
+## func [BuildSearchDataQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L430>)
 
 ```go
 func BuildSearchDataQuery(db *database.DB, searcher SearcherIn) (*database.DB, error)
@@ -433,7 +438,7 @@ func ProcessJSON(operation, text, path string, indent int) (any, error)
 ProcessJSON 按 operation（validate / format / minify / query）处理 JSON 文本并返回对应结果 （JSONValidateResult / JSONTextResult / JSONQueryResult）。operation 先去除首尾空白；操作非法、 format 缩进越界、非法 JSON 或非法查询路径时返回英文错误（工具名前缀由适配器补齐）。indent 为 0 时取 DefaultJSONIndent。validate 对非法文本不视为失败，而是返回 Valid=false 与错误文本。
 
 <a name="ProjectItemFields"></a>
-## func [ProjectItemFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L492>)
+## func [ProjectItemFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L627>)
 
 ```go
 func ProjectItemFields(out any, fields []string) map[string]any
@@ -442,7 +447,7 @@ func ProjectItemFields(out any, fields []string) map[string]any
 ProjectItemFields 按 JSON 键从列表输出项结构体中提取字段值，返回投影 map \- 仅提取 fields 命中的 JSON 键；不强制包含 "id" 字段（前端未请求时不输出） \- 跳过 json:"\-" 字段与未知键；支持匿名嵌入结构体字段展开 \- 反射字段索引按 reflect.Type 缓存（sync.Map），避免重复遍历
 
 <a name="ProjectSearchItems"></a>
-## func [ProjectSearchItems](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L528>)
+## func [ProjectSearchItems](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L663>)
 
 ```go
 func ProjectSearchItems[T any](rows []T, searcher ProjectorSearcher, newOut func(*T) any) []map[string]any
@@ -501,7 +506,7 @@ func ConvertBase(value string, fromBase, toBase int) (BaseConvertResult, error)
 ConvertBase 把 value（fromBase 进制下的整数表示，可带前导负号）转换为 toBase 进制并返回 BaseConvertResult。fromBase / toBase 须在 2..36 之间；value 去空白后为空或对源进制非法时 返回英文错误。
 
 <a name="BaseItemOut"></a>
-## type [BaseItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L318-L322>)
+## type [BaseItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L453-L457>)
 
 BaseItemOut 定义了基础输出项结构 包含所有实体共有的字段
 
@@ -514,7 +519,7 @@ type BaseItemOut struct {
 ```
 
 <a name="BaseSoftDeleteItemOut"></a>
-## type [BaseSoftDeleteItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L326-L329>)
+## type [BaseSoftDeleteItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L461-L464>)
 
 BaseSoftDeleteItemOut 定义了软删除基础输出项结构 在 BaseItemOut 基础上添加了删除时间字段
 
@@ -526,7 +531,7 @@ type BaseSoftDeleteItemOut struct {
 ```
 
 <a name="BaseTotalOut"></a>
-## type [BaseTotalOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L333-L335>)
+## type [BaseTotalOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L468-L470>)
 
 BaseTotalOut 定义了基础总数输出结构 用于嵌入到其他输出结构中
 
@@ -537,7 +542,7 @@ type BaseTotalOut struct {
 ```
 
 <a name="BaseTotalOut.GetTotal"></a>
-### func \(\*BaseTotalOut\) [GetTotal](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L339>)
+### func \(\*BaseTotalOut\) [GetTotal](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L474>)
 
 ```go
 func (o *BaseTotalOut) GetTotal() uint
@@ -693,7 +698,7 @@ type EnumOption struct {
 ```
 
 <a name="FieldProjector"></a>
-## type [FieldProjector](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L71-L74>)
+## type [FieldProjector](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L103-L106>)
 
 FieldProjector 可选接口：列表请求支持字段投影 实现此接口的类型可指定查询返回的字段列表
 
@@ -705,7 +710,7 @@ type FieldProjector interface {
 ```
 
 <a name="FilterByItem"></a>
-## type [FilterByItem](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L51-L56>)
+## type [FilterByItem](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L82-L87>)
 
 FilterByItem 定义了过滤项的接口 实现此接口的类型可以提供过滤所需的字段信息
 
@@ -860,6 +865,43 @@ func DiffJSON(left, right string) (JsonDiffResult, error)
 
 DiffJSON 比较两段 JSON 文本的结构化差异：对象按键比较（缺失 / 新增 / 值变），数组按下标比较（长度 差视为新增 / 删除），标量直接比较。任一侧非法 JSON 时返回英文错误（工具名前缀由适配器补齐）。
 
+<a name="KeywordField"></a>
+## type [KeywordField](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L60-L64>)
+
+KeywordField 一个可参与关键词检索的白名单列。 Name 为请求侧字段名（camelCase），Column 为数据库列名，Actions 为该列允许的过滤动作； 由生成器从支持包含匹配的 string 类型过滤字段派生。
+
+```go
+type KeywordField struct {
+    Name    string
+    Column  string
+    Actions []string
+}
+```
+
+<a name="KeywordFieldQuery"></a>
+## type [KeywordFieldQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L52-L55>)
+
+KeywordFieldQuery 关键词 OR 组中的单个条件：Name 为白名单列名，Action 为该列允许的过滤动作 （缺省取字段缺省动作；未在字段 actions 中声明的动作会被忽略）。
+
+```go
+type KeywordFieldQuery struct {
+    Name   string `json:"name" mapstructure:"name" binding:"required,max=64"`
+    Action string `json:"action" mapstructure:"action" binding:"omitempty,max=16"`
+}
+```
+
+<a name="KeywordQuery"></a>
+## type [KeywordQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L45-L48>)
+
+KeywordQuery 一次多列关键词检索的请求：Value 为关键字，Fields 为限定的「列 \+ 动作」列表 （为空表示全部白名单列，动作取字段缺省动作）。组内条件以 OR 连接， 但整体与 filterBy 及调用方固定条件之间恒为 AND。
+
+```go
+type KeywordQuery struct {
+    Value  string               `json:"value" mapstructure:"value" binding:"max=256"`
+    Fields []*KeywordFieldQuery `json:"fields" mapstructure:"fields" binding:"max=32,dive"`
+}
+```
+
 <a name="LinearSystemSolution"></a>
 ## type [LinearSystemSolution](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/equation.go#L413-L424>)
 
@@ -940,7 +982,7 @@ func SolveNonlinearSystem(equations []string, variables []string, initial []floa
 SolveNonlinearSystem 求解非线性方程组 F\(x\)=0（牛顿\-拉夫逊法，雅可比矩阵用中心差分数值近似）。 equations 每项为约定等于 0 的表达式，variables 给出变量名，initial 给出迭代初值；三者长度必须 一致。容差非正、迭代上限小于 1、任一入参为空、长度不一致、变量名为空或重名、表达式非法时返回 英文错误；雅可比奇异返回英文错误；迭代上限内未收敛不报错，仅将 converged 置为 false。
 
 <a name="OrderByItem"></a>
-## type [OrderByItem](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L43-L47>)
+## type [OrderByItem](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L74-L78>)
 
 OrderByItem 定义了排序项的接口 实现此接口的类型可以提供排序所需的字段信息
 
@@ -994,7 +1036,7 @@ func SolvePolynomial(coefficients []float64, tolerance float64, maxIterations in
 SolvePolynomial 求一元多项式 P\(x\)=0 的全部根。coefficients 从最高次到最低次排列；去掉前导零 系数得到真实次数后，若系数可表示为整数则用有理根定理精确提取有理根（含重数）并对约化多项式用 Durand–Kerner 求复根。容差非正、迭代上限小于 1、系数为空 / 全零或次数小于 1 时返回英文错误。
 
 <a name="ProjectorSearcher"></a>
-## type [ProjectorSearcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L79-L82>)
+## type [ProjectorSearcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L111-L114>)
 
 ProjectorSearcher 字段投影搜索入参 组合 SearcherIn 与 FieldProjector，为 ProjectSearchItems 的入参契约： 列表接口入参必须同时具备搜索参数与字段投影能力。
 
@@ -1119,20 +1161,21 @@ const (
 ```
 
 <a name="SearchOptions"></a>
-## type [SearchOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L35-L39>)
+## type [SearchOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L35-L40>)
 
 SearchOptions 定义了搜索选项的配置结构 用于描述前端可以使用的排序和过滤配置
 
 ```go
 type SearchOptions struct {
-    OrderBy  []string          `json:"orderBy"`  // 可排序的字段列表
-    FilterBy []*FilterByOption `json:"filterBy"` // 可过滤的字段配置列表
-    Fields   []string          `json:"fields"`   // 可投影（字段选择）的字段列表
+    OrderBy       []string          `json:"orderBy"`       // 可排序的字段列表
+    FilterBy      []*FilterByOption `json:"filterBy"`      // 可过滤的字段配置列表
+    Fields        []string          `json:"fields"`        // 可投影（字段选择）的字段列表
+    KeywordFields []string          `json:"keywordFields"` // 可参与关键词（多列 OR）检索的字段列表
 }
 ```
 
 <a name="SearchOut"></a>
-## type [SearchOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L348-L351>)
+## type [SearchOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L483-L486>)
 
 SearchOut 定义了搜索输出结构 M: 实现了 TotalOut 接口的类型
 
@@ -1144,7 +1187,7 @@ type SearchOut[M TotalOut] struct {
 ```
 
 <a name="NewSearchOut"></a>
-### func [NewSearchOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L356>)
+### func [NewSearchOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L491>)
 
 ```go
 func NewSearchOut[M TotalOut](items []M) *SearchOut[M]
@@ -1153,7 +1196,7 @@ func NewSearchOut[M TotalOut](items []M) *SearchOut[M]
 NewSearchOut 创建新的搜索输出对象 items: 查询结果列表 返回值：搜索输出对象指针
 
 <a name="SearchProjectedOut"></a>
-## type [SearchProjectedOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L544-L547>)
+## type [SearchProjectedOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L679-L682>)
 
 SearchProjectedOut 定义了投影搜索输出结构（items 为字段投影 map）
 
@@ -1165,7 +1208,7 @@ type SearchProjectedOut struct {
 ```
 
 <a name="NewSearchProjectedOut"></a>
-### func [NewSearchProjectedOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L552>)
+### func [NewSearchProjectedOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L687>)
 
 ```go
 func NewSearchProjectedOut(total uint, items []map[string]any) *SearchProjectedOut
@@ -1174,17 +1217,18 @@ func NewSearchProjectedOut(total uint, items []map[string]any) *SearchProjectedO
 NewSearchProjectedOut 创建投影搜索输出对象 total: 总记录数；items: 字段投影项列表 返回值：投影搜索输出对象指针
 
 <a name="SearcherIn"></a>
-## type [SearcherIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L60-L67>)
+## type [SearcherIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L91-L99>)
 
 SearcherIn 定义了搜索输入参数的接口 实现此接口的类型可以提供搜索所需的所有参数
 
 ```go
 type SearcherIn interface {
-    GetGreedy() bool                      // 获取是否使用贪婪模式（OR 连接过滤条件）
     GetPage() uint                        // 获取页码（从1开始）
     GetPageSize() uint                    // 获取每页大小
     GetOrderBy() []OrderByItem            // 获取排序项列表
     GetFilterBy() map[string]FilterByItem // 获取过滤项映射表
+    GetKeyword() *KeywordQuery            // 获取关键词检索请求（可为 nil）
+    KeywordFields() []KeywordField        // 获取关键词检索白名单列
     GetOptions() *SearchOptions           // 获取搜索选项配置
 }
 ```
@@ -1221,7 +1265,7 @@ func StatsText(text string) (TextStatsResult, error)
 StatsText 统计一段文本的字符数、去空白字符数、UTF\-8 字节数、词数、行数与段落数。字符数按 Unicode 码点（rune）计，行数按 \\n 计，段落按连续空行分隔的非空块计；空文本各项均为 0。
 
 <a name="TotalOut"></a>
-## type [TotalOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L312-L314>)
+## type [TotalOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L447-L449>)
 
 TotalOut 定义了获取总数的接口 实现此接口的类型可以提供查询结果的总数
 

@@ -8,6 +8,10 @@
         :options-request="periodicReportPlanListOptions"
         :actions="getActions"
         :create="openCreateDialogAction"
+        :perms="{
+          create: Perm.ai.periodicReport.planCreate,
+          delete: Perm.ai.periodicReport.planRemove,
+        }"
         :project-fields="projectFields"
         :default-order-by="defaultOrderBy"
         model-name="periodicReportPlan"
@@ -541,6 +545,7 @@ import { useForm } from "vee-validate";
 
 // 插件 / 工具
 import { getResponse, getSimpleResponse } from "@/apis/base";
+import { Perm } from "@/perms";
 import {
   periodicReportEnvelopeContent,
   periodicReportPlanCreate,
@@ -723,7 +728,7 @@ const editFixedText = ref("");
 let editPlanID = 0;
 
 // isRuntimeInjectedField nowTime 由系统在运行时注入：name=nowTime 的输入字段不进入计划表单
-// （该字段类型固定为 date，nowTime 不再是字段类型）
+// （该字段类型固定为 date）
 const isRuntimeInjectedField = (field: PeriodicReportSkillInputField): boolean =>
   field.name === "nowTime";
 
@@ -1163,7 +1168,6 @@ const loadRuns = async (planID: number): Promise<void> => {
   runsLoading.value = true;
   await getResponse<PeriodicReportRunListOut>(
     periodicReportRunListGet({
-      greedy: false,
       page: 1,
       pageSize: RUN_PAGE_SIZE,
       orderBy: [{ name: "createdAt", order: -1 }],

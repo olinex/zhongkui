@@ -58,7 +58,7 @@
 
   <!-- 全屏查看：Teleport 到 body，脱离对话框 / 抽屉的 transform 祖先，position: fixed 才能铺满视口 -->
   <teleport to="body">
-    <div v-if="fullscreen" class="zk-markdown-fullscreen bg-surface">
+    <div v-if="fullscreen" class="zk-markdown-fullscreen bg-surface" :style="fullscreenLayerStyle">
       <div class="zk-markdown-fullscreen-header">
         <span class="zk-section-title text-truncate">
           {{ documentTitle || $t("markdown.fullscreenTitle") }}
@@ -125,6 +125,7 @@ import type { RetrievalResult } from "@/apis/@types/ai";
 import { useAppStore } from "@/stores/app";
 import { DARK_THEME } from "@/stores/local";
 import { knowledgeDocumentHref } from "@/utils/ai";
+import { useFullscreenLayer } from "@/utils/fullscreenLayer";
 import i18n from "@/utils/i18n";
 import {
   decorateMermaidSvg,
@@ -444,6 +445,8 @@ onMounted(() => {
 
 // ---- 全屏查看 ----
 const fullscreen = ref(false);
+// 全屏层加入 Vuetify 全局 overlay 栈：提示条 / 对话框 / 菜单等 overlay 打开时自动高于它
+const fullscreenLayerStyle = useFullscreenLayer(fullscreen);
 // bodyOverflow 全屏前的 body overflow 值：全屏期间锁定页面滚动，退出时原样还原
 let bodyOverflow = "";
 
@@ -865,11 +868,11 @@ const exportImage = async (): Promise<void> => {
   margin: var(--zk-space-1);
 }
 
-/* 全屏查看：铺满视口，标题行固定、正文区独立滚动 */
+/* 全屏查看：铺满视口，标题行固定、正文区独立滚动；
+   层级由 useFullscreenLayer 从 Vuetify overlay 栈取得，不再写死 z-index */
 .zk-markdown-fullscreen {
   position: fixed;
   inset: 0;
-  z-index: var(--zk-z-fullscreen);
   display: flex;
   flex-direction: column;
 }

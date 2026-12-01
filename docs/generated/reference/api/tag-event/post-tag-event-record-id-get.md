@@ -23,13 +23,13 @@
 | ruleID | uint | - | - | - | - |
 | ruleName | string | - | - | - | - |
 | matchAll | bool | - | - | - | - |
-| status | string | - | - | tagAlertStatus：pending、alerting、suppressed、closed | - |
+| status | string | - | - | - | - |
 | dedupKey | string | - | - | - | - |
 | detectedAt | time.Time | - | - | - | - |
+| hits | []tag.TagEventRecordHitOut | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| hits | []tag.TagEventRecordHitOut | - | - | - | - |
 | sends | []tag.TagEventRecordSendOut | - | - | - | - |
 
 ### hits[]（[]tag.TagEventRecordHitOut）
@@ -38,14 +38,11 @@
 | --- | --- | --- | --- | --- | --- |
 | id | uint | - | - | - | - |
 | conditionName | string | - | - | - | - |
-| model | string | - | - | tagRuleModel：zhongkuisec.com/zhongkui/internal/models/network.HttpTransport | - |
-| dimension | string | - | - | tagEventDimension：fpTcpClientSig、fpTcpServerSig | - |
+| model | string | - | - | - | - |
+| dimension | string | - | - | - | - |
 | item | string | - | - | - | - |
 | count | uint64 | - | - | - | - |
 | threshold | int | - | - | - | - |
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
 | window | serializer.DurationNS | - | - | - | - |
 | ids | serializer.HexUUIDs | - | - | - | - |
 
@@ -58,14 +55,14 @@
 | targetName | string | - | - | - | - |
 | channelID | uint | - | - | - | - |
 | channelName | string | - | - | - | - |
-| channelType | string | - | - | channelType：email、webhook | - |
-| status | string | - | - | notificationRecordStatus：pending、success、failed | - |
+| channelType | string | - | - | - | - |
+| status | string | - | - | - | - |
 | messageID | string | - | - | - | - |
 | error | string | - | - | - | - |
+| payload | string | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| payload | string | - | - | - | - |
 | notifiedAt | time.Time | - | - | - | - |
 
 ## 响应示例
@@ -75,15 +72,15 @@
   "ruleID": 0,
   "ruleName": "string",
   "matchAll": false,
-  "status": "pending",
+  "status": "string",
   "dedupKey": "string",
   "detectedAt": "1970-01-01T00:00:00Z",
   "hits": [
     {
       "id": 0,
       "conditionName": "string",
-      "model": "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
-      "dimension": "fpTcpClientSig",
+      "model": "string",
+      "dimension": "string",
       "item": "string",
       "count": 0,
       "threshold": 0,
@@ -103,8 +100,8 @@
       "targetName": "string",
       "channelID": 0,
       "channelName": "string",
-      "channelType": "email",
-      "status": "pending",
+      "channelType": "string",
+      "status": "string",
       "messageID": "string",
       "error": "string",
       "payload": "string",

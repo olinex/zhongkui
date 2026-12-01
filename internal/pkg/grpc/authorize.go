@@ -7,14 +7,34 @@ import (
 
 	g "google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
+	"zhongkuisec.com/zhongkui/internal/pkg/auth"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
 // AccessKeyUserId 是上下文(Context)中存储用户ID的键名
 // 当身份验证成功后，用户ID会被存储到上下文中，后续处理可以通过该键名获取用户身份信息
+//
+// AccessKeyPrincipal 是上下文(Context)中存储凭据主体(*auth.Principal)的键名
+// 除用户ID外还携带访问密钥的可用领域，供业务层做资源级授权
 const (
-	AccessKeyUserId = "access_key_user_id"
+	AccessKeyUserId    = "access_key_user_id"
+	AccessKeyPrincipal = "access_key_principal"
 )
+
+// ExtractPrincipal 从上下文中提取认证通过的凭据主体
+// 参数:
+//   - ctx: 经过身份验证拦截器处理的上下文
+//
+// 返回:
+//   - *auth.Principal: 凭据主体（用户ID 与可用领域）
+//   - error: 上下文中没有凭据主体时返回 ErrMissingPrincipal
+func ExtractPrincipal(ctx context.Context) (*auth.Principal, error) {
+	principal, ok := ctx.Value(AccessKeyPrincipal).(*auth.Principal)
+	if !ok || principal == nil {
+		return nil, ErrMissingPrincipal
+	}
+	return principal, nil
+}
 
 // ExtractUserID 从上下文中提取用户ID
 // 该函数用于在gRPC处理函数中获取经过身份验证的用户ID
@@ -22,11 +42,12 @@ const (
 //   - ctx: 包含用户ID的上下文
 //
 // 返回:
-//   - string: 从上下文中提取的用户ID字符串
-//
-// 注意: 调用此函数前必须确保上下文已通过身份验证并包含用户ID
+//   - string: 从上下文中提取的用户ID字符串；缺少主体或类型不符时返回空串
 func ExtractUserID(ctx context.Context) string {
-	return ctx.Value(AccessKeyUserId).(string)
+	if userID, ok := ctx.Value(AccessKeyUserId).(string); ok {
+		return userID
+	}
+	return ""
 }
 
 // AuthRouter 是gRPC身份验证路由器
@@ -99,25 +120,25 @@ func (a *AuthRouter) Get(name string) Authenticator {
 //   - method: gRPC方法全名，格式为"/package.Service/Method"
 //
 // 返回:
-//   - string: 验证成功后返回的用户ID
+//   - *auth.Principal: 验证成功后返回凭据主体；访问密钥认证被关闭时返回 nil
 //   - error: 验证失败时返回的错误信息
-func (a *AuthRouter) auth(ctx context.Context, method string) (string, error) {
+func (a *AuthRouter) auth(ctx context.Context, method string) (*auth.Principal, error) {
 	if md, ok := metadata.FromIncomingContext(ctx); !ok {
-		return "", ErrMissingMetadata
+		return nil, ErrMissingMetadata
 	} else if authority := md[":authority"]; len(authority) == 0 {
-		return "", ErrBadMetadata
+		return nil, ErrBadMetadata
 	} else if authorizes := md[MetadataKeyAuthorize]; len(authorizes) == 0 {
-		return "", ErrBadMetadata
+		return nil, ErrBadMetadata
 	} else if authorizes[0] == ProtocolAccessKeySecret && !a.config.AccessKeyEnabled {
-		return "", nil
+		return nil, nil
 	} else if authorizations := md[MetadataKeyAuthorization]; len(authorizations) == 0 {
-		return "", ErrBadMetadata
+		return nil, ErrBadMetadata
 	} else if authenticator := a.Get(authorizes[0]); authenticator == nil {
-		return "", ErrInvalidAuthType
-	} else if userID, err := authenticator.Handle(ctx, fmt.Sprintf("https://%s%s", authority[0], method), authorizations[0]); err != nil {
-		return "", errors.WithStack(err)
+		return nil, ErrInvalidAuthType
+	} else if principal, err := authenticator.Handle(ctx, fmt.Sprintf("https://%s%s", authority[0], method), authorizations[0]); err != nil {
+		return nil, errors.WithStack(err)
 	} else {
-		return userID, nil
+		return principal, nil
 	}
 }
 
@@ -125,8 +146,11 @@ func (a *AuthRouter) auth(ctx context.Context, method string) (string, error) {
 // 该方法是gRPC UnaryInterceptor的实现，用于验证单元式RPC调用
 // 验证流程:
 //  1. 调用auth方法验证请求身份
-//  2. 验证成功后，将用户ID注入到上下文中
+//  2. 验证成功后，将凭据主体注入到上下文中
 //  3. 调用原始处理器继续处理请求
+//
+// 拦截器对认证与处理器实现的 panic 做恢复，按内部错误返回，避免单个请求导致进程退出；
+// panic 细节不返回给客户端。
 //
 // 参数:
 //   - ctx: 请求上下文
@@ -137,11 +161,18 @@ func (a *AuthRouter) auth(ctx context.Context, method string) (string, error) {
 // 返回:
 //   - any: 处理结果
 //   - error: 处理过程中发生的错误
-func (a *AuthRouter) authUnary(ctx context.Context, req any, info *g.UnaryServerInfo, handler g.UnaryHandler) (any, error) {
-	if userID, err := a.auth(ctx, info.FullMethod); err != nil {
-		return nil, errors.WithStack(err)
+func (a *AuthRouter) authUnary(ctx context.Context, req any, info *g.UnaryServerInfo, handler g.UnaryHandler) (result any, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			result, err = nil, errors.WithStack(ErrInternal)
+		}
+	}()
+	if principal, authErr := a.auth(ctx, info.FullMethod); authErr != nil {
+		return nil, errors.WithStack(authErr)
+	} else if principal != nil {
+		return handler(context.WithValue(ctx, AccessKeyPrincipal, principal), req)
 	} else {
-		return handler(context.WithValue(ctx, AccessKeyUserId, userID), req)
+		return handler(ctx, req)
 	}
 }
 
@@ -150,8 +181,11 @@ func (a *AuthRouter) authUnary(ctx context.Context, req any, info *g.UnaryServer
 // 验证流程:
 //  1. 从流上下文中调用auth方法验证请求身份
 //  2. 验证成功后，创建包装器流(WrapperServerStream)
-//  3. 包装器流会将用户ID注入到流上下文中
+//  3. 包装器流会将凭据主体注入到流上下文中
 //  4. 调用原始处理器继续处理流
+//
+// 拦截器对认证与处理器实现的 panic 做恢复，按内部错误返回，避免单个请求导致进程退出；
+// panic 细节不返回给客户端。
 //
 // 参数:
 //   - srv: 服务实现
@@ -161,11 +195,15 @@ func (a *AuthRouter) authUnary(ctx context.Context, req any, info *g.UnaryServer
 //
 // 返回:
 //   - error: 处理过程中发生的错误
-func (a *AuthRouter) authStream(srv any, ss g.ServerStream, info *g.StreamServerInfo, handler g.StreamHandler) error {
-	if userID, err := a.auth(ss.Context(), info.FullMethod); err != nil {
-		return errors.WithStack(err)
+func (a *AuthRouter) authStream(srv any, ss g.ServerStream, info *g.StreamServerInfo, handler g.StreamHandler) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = errors.WithStack(ErrInternal)
+		}
+	}()
+	if principal, authErr := a.auth(ss.Context(), info.FullMethod); authErr != nil {
+		return errors.WithStack(authErr)
 	} else {
-		wrapper := NewWrapperServerStream(userID, ss)
-		return handler(srv, wrapper)
+		return handler(srv, NewWrapperServerStream(principal, ss))
 	}
 }

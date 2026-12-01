@@ -80,11 +80,13 @@
 1105 = "重置密码链接无效或已过期，请重新申请"
 1106 = "请求过于频繁，请稍后再试"
 1107 = "访问密钥无效或已过期"
+1108 = "该访问密钥不允许用于当前服务"
 1200 = "标签规则校验失败"
 1201 = "标签事件规则校验失败"
 1202 = "标签规则运行期校验失败"
 1203 = "标签规则目标模型未注册"
 1204 = "标签规则样例输入无法反序列化为目标模型"
+1205 = "标签规则解密字段未授权"
 1300 = "待审批的接口调用已不存在，请重新发起提问"
 1301 = "该接口调用已被处理，请勿重复提交"
 1302 = "该会话没有在途运行"
@@ -97,10 +99,12 @@
 1402 = "通知发送失败"
 1403 = "定时任务配置非法"
 1404 = "档位绑定与系统当前配置不兼容，请按错误详情调整后重试"
-1405 = "内置系统命名空间受保护，禁止删除"
+1405 = "内置命名空间受保护，禁止删除或停用"
 1406 = "拒绝越权：该操作会授予超出自身权限的权限，或修改自身关系"
 1407 = "账号或内置对象受保护，禁止修改"
 1408 = "目标命名空间为保留命名空间，禁止创建归属对象"
+1409 = "命名空间已暂停，数据保留，恢复后可继续使用"
+1410 = "邀请码不可用：不存在、已使用、已撤销、已过期或不属于当前账号"
 
 [error]
 emptyUrlParam = "URL参数`%s`不应为空"
@@ -115,6 +119,7 @@ llmBindingKindMismatch = "模型 %s 是 %s 模型，无法绑定到 %s 档位（
 llmBindingIncompatibleDimension = "embedding 模型 %s 与知识库索引维度 %d 不兼容（该模型实际返回 %d 维）；请先解绑 embedding 档位（若已绑定），执行 `sync embedding-dimensions --dimensions %d` 重建索引后再绑定"
 enumUnknownType = "未知的枚举类 `%s`"
 aiFeatureDisabled = "AI 功能未启用，请先在档位绑定中启用所需模型"
+tagRuleRevealForbidden = "规则通过 crypto.reveal 引用了敏感字段 `%s`，但你在当前命名空间没有该字段的明文查看权限；请移除该字段或申请对应的明文查看权限"
 aiSkillUnavailable = "技能不存在或已停用"
 aiSkillNameExists = "同名技能已存在"
 aiSkillBuiltinReadonly = "内置技能由代码维护，不可编辑或删除"
@@ -224,7 +229,7 @@ other = "请输入 BPF 过滤表达式（如 tcp port 80）"
 ["cli.input.prompt.CapturerConfigIn.Enabled"]
 other = "是否启用该抓包器？"
 
-["cli.input.prompt.CapturerCreateIn.Namespace"]
+["cli.input.prompt.capturerCreateInput.Namespace"]
 other = "请输入命名空间"
 
 ["cli.input.prompt.CapturerCreateIn.Name"]
@@ -256,6 +261,9 @@ other = "是否启用该访问密钥？"
 
 ["cli.input.prompt.createAccessKeyInput.TTL"]
 other = "请输入有效期 TTL（如 8760h，0 表示永不过期）"
+
+["cli.input.prompt.createAccessKeyInput.Domains"]
+other = "请输入可用领域（web 为管理端 API，reporter 为采集端上报）"
 
 ["cli.input.prompt.createUserInput.Superuser"]
 other = "是否为超级管理员？"
@@ -583,6 +591,12 @@ other = "  Description:     [[.Value]]"
 [cli.user.access-key-enabled]
 other = "  Enabled:         [[.Value]]"
 
+[cli.user.access-key-domains]
+other = "  Domains:         [[.Value]]"
+
+[cli.user.access-key-domain-invalid]
+other = "访问密钥的可用领域取值非法：[[.Value]]（可选值：[[.Valid]]）"
+
 [cli.user.access-key-expired-at]
 other = "  ExpiredAt:       [[.Value]]"
 
@@ -883,6 +897,9 @@ other = "警告：正在使用内置默认密码本，这不适用于生产环�
 [cli.capturer.create-failed]
 other = "无法创建抓包器：[[.Err]]"
 
+[cli.capturer.namespace-not-found]
+other = "命名空间不存在：[[.Namespace]]"
+
 [cli.capturer.created]
 other = "抓包器 [[.Namespace]]/[[.Name]]（[[.Version]]）创建成功"
 
@@ -965,10 +982,12 @@ other = "基准测试报告已保存：[[.Path]]"
 
 [tagrule]
 rego-invalid = "规则源码不符合标签识别契约，应为 package zki 且包含 tags 规则"
+tag-not-literal = "标签值必须是字符串字面量：不能由 crypto.reveal、函数调用或 input 引用生成，避免把明文或动态数据当作标签外传"
 lint-field-not-exist = "字段 %s 不存在于该模型的输入文档中，请检查拼写"
 lint-field-hint = "请从输入字段面板或补全列表中选择合法字段"
 lint-sensitive-field = "敏感字段 %s 不会出现在输入文档中，请使用 crypto.reveal(\"%s\") 获取明文"
 lint-sensitive-field-hint = "在规则中调用 crypto.reveal(\"字段名\")；字段名可从输入字段面板补全"
+reveal-field-not-literal = "%s 的字段名必须是字符串字面量，不能使用变量或 input 字段动态拼接"
 
 [tagrule.hint]
 parse-unexpected = "语法错误：出现意外的符号或关键字，请检查拼写与括号/引号是否成对"
@@ -1742,6 +1761,9 @@ other = "访问密钥是否启用"
 [flag.create.access-key.ttl]
 other = "访问密钥自当前时刻起的有效期（0 表示永不过期）"
 
+[flag.create.access-key.domain]
+other = "访问密钥的可用领域（web 为管理端 Web API，reporter 为采集端上报服务，可重复传参；未指定时交互输入）"
+
 [flag.create.access-key.timeout]
 other = "数据库操作超时时间"
 
@@ -1896,13 +1918,6 @@ other = "字符串"
 [enum.datasourceStruct.zset]
 other = "有序集合"
 
-# 策略效果（枚举类 policyEffect）
-[enum.policyEffect.allow]
-other = "允许"
-
-[enum.policyEffect.deny]
-other = "禁止"
-
 # 权限模板适用范围（枚举类 templateScope，取自 base.ScopeSystem / ScopeNamespace）
 [enum.templateScope.system]
 other = "平台"
@@ -1969,6 +1984,13 @@ other = "待发送"
 
 [enum.notificationRecordStatus.success]
 other = "成功"
+
+# 命名空间生命周期状态（枚举类 namespaceStatus）
+[enum.namespaceStatus.active]
+other = "正常"
+
+[enum.namespaceStatus.suspended]
+other = "已暂停"
 
 # 标签事件告警状态（枚举类 tagAlertStatus）
 [enum.tagAlertStatus.alerting]

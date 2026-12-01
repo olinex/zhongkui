@@ -132,7 +132,7 @@ var AllSlots = []Slot{SlotFlash, SlotStandard, SlotAdvanced, SlotEmbedding}
 ```
 
 <a name="ChatSlotValues"></a>
-## func [ChatSlotValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L279>)
+## func [ChatSlotValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L277>)
 
 ```go
 func ChatSlotValues() []string
@@ -150,7 +150,7 @@ func InputFieldAcceptsJSON(fieldType SkillInputFieldType, raw json.RawMessage) b
 InputFieldAcceptsJSON 判断原始 JSON 值是否符合技能输入字段类型：类型不在取值空间或 JSON 非法时返回 false；number / boolean 分别要求 JSON 数字 / 布尔，string / enum / date 均要求 JSON 字符串。
 
 <a name="InvalidChatSlotError"></a>
-## func [InvalidChatSlotError](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L299>)
+## func [InvalidChatSlotError](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L297>)
 
 ```go
 func InvalidChatSlotError(value Slot) error
@@ -213,7 +213,7 @@ func SkillInputFieldsJSON(fields []SkillInputField) (datatypes.JSON, error)
 SkillInputFieldsJSON 把输入字段列表编码为技能行 input\_fields 列的 JSON：nil 或空切片编码为 空 JSON 数组，非法值（如无法序列化的内容）返回英文错误。
 
 <a name="SlotKind"></a>
-## func [SlotKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L322>)
+## func [SlotKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L320>)
 
 ```go
 func SlotKind(slot Slot) llm.ModelKind
@@ -309,7 +309,7 @@ func (m *AgentInteraction) TableName() string
 TableName 返回 AgentInteraction 对应的数据库表名。
 
 <a name="AgentInteractionState"></a>
-## type [AgentInteractionState](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L96>)
+## type [AgentInteractionState](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L94>)
 
 AgentInteractionState 是会话交互状态（四主状态）的标识：等待中（waiting）、运行中（running）、 暂停（paused）与已锁定（locked）。交互状态由既有事实（在途活动、挂起现场、会话消息与轮次上限） 唯一推导，不落库为独立可变列；等待中/运行中/暂停各自携带子状态（见 AgentInteractionSubstate）， 已锁定无子状态。
 
@@ -333,7 +333,7 @@ const (
 ```
 
 <a name="AllAgentInteractionStates"></a>
-### func [AllAgentInteractionStates](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L487>)
+### func [AllAgentInteractionStates](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L485>)
 
 ```go
 func AllAgentInteractionStates() []AgentInteractionState
@@ -342,7 +342,7 @@ func AllAgentInteractionStates() []AgentInteractionState
 AllAgentInteractionStates 返回全部会话交互状态（主状态）的副本，声明顺序即枚举类条目顺序与 前端展示顺序；供交互状态机与视图层复用，调用方修改返回值不影响该取值空间。
 
 <a name="ParseAgentInteractionState"></a>
-### func [ParseAgentInteractionState](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L495>)
+### func [ParseAgentInteractionState](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L493>)
 
 ```go
 func ParseAgentInteractionState(raw AgentInteractionState) (AgentInteractionState, error)
@@ -351,7 +351,7 @@ func ParseAgentInteractionState(raw AgentInteractionState) (AgentInteractionStat
 ParseAgentInteractionState 解析并校验会话交互状态（主状态）：不在取值空间内的取值（含空串） 返回英文错误；合法取值原样返回。主状态没有缺省值（由推导全函数必定落一个），故空串视为非法。
 
 <a name="AgentInteractionSubstate"></a>
-## type [AgentInteractionSubstate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L113>)
+## type [AgentInteractionSubstate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L111>)
 
 AgentInteractionSubstate 是会话交互子状态的标识：等待中（approval/answer）、运行中 （generating/thinking/tool\_calling/compacting）与暂停（success/failed/aborted）三类主状态各自的 细分取值，与 AgentInteractionState 一同由交互状态机推导；已锁定无子状态（其子状态以空串表达）。
 
@@ -385,7 +385,7 @@ const (
 ```
 
 <a name="AllAgentInteractionSubstates"></a>
-### func [AllAgentInteractionSubstates](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L506>)
+### func [AllAgentInteractionSubstates](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L504>)
 
 ```go
 func AllAgentInteractionSubstates() []AgentInteractionSubstate
@@ -394,7 +394,7 @@ func AllAgentInteractionSubstates() []AgentInteractionSubstate
 AllAgentInteractionSubstates 返回全部会话交互子状态的副本，声明顺序即枚举类条目顺序与前端 展示顺序；供交互状态机与视图层复用，调用方修改返回值不影响该取值空间。
 
 <a name="ParseAgentInteractionSubstate"></a>
-### func [ParseAgentInteractionSubstate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L515>)
+### func [ParseAgentInteractionSubstate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L513>)
 
 ```go
 func ParseAgentInteractionSubstate(raw AgentInteractionSubstate) (AgentInteractionSubstate, error)
@@ -403,7 +403,7 @@ func ParseAgentInteractionSubstate(raw AgentInteractionSubstate) (AgentInteracti
 ParseAgentInteractionSubstate 解析并校验会话交互子状态：不在取值空间内的取值（含空串）返回 英文错误；合法取值原样返回。合法子状态由本取值空间穷举，已锁定主状态无子状态（由调用方以空串 单独表达），故空串在此视为非法。
 
 <a name="AgentKind"></a>
-## type [AgentKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L47>)
+## type [AgentKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L45>)
 
 AgentKind 是 Agent 类型的标识：通用对话（general）、知识检索/知识库运营（knowledge）与 Rego 规则生成（rego）。会话与长期记忆均按「命名空间 \+ AgentKind」归属与隔离，取值与 agent\_sessions.agent\_kind、agent\_memories.agent\_kind 列的取值一致。
 
@@ -425,7 +425,7 @@ const (
 ```
 
 <a name="AllAgentKinds"></a>
-### func [AllAgentKinds](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L426>)
+### func [AllAgentKinds](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L424>)
 
 ```go
 func AllAgentKinds() []AgentKind
@@ -434,7 +434,7 @@ func AllAgentKinds() []AgentKind
 AllAgentKinds 返回全部 Agent 类型的副本，声明顺序即枚举类条目顺序与前端展示顺序；供展示与 校验遍历使用，调用方修改返回值不影响该取值空间。
 
 <a name="ParseAgentKind"></a>
-### func [ParseAgentKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L435>)
+### func [ParseAgentKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L433>)
 
 ```go
 func ParseAgentKind(raw AgentKind) (AgentKind, error)
@@ -562,7 +562,7 @@ func (m *AgentMessage) TableName() string
 TableName 返回 AgentMessage 对应的数据库表名。
 
 <a name="AgentParam"></a>
-## type [AgentParam](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L103-L114>)
+## type [AgentParam](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L102-L113>)
 
 AgentParam 表示一条 Agent 行为参数记录：出厂值（DefaultValue）由 migrate fixture 注入、 只读，当前生效值（Value）可由管理接口或直接改库调整。表内每个注册表键恒有且仅有一条 记录，参数键、类型、分组与说明由代码内参数注册表声明（注册表不再持有任何出厂值）。 对应表为 agent\_params。
 
@@ -639,7 +639,7 @@ func (m *AgentRun) TableName() string
 TableName 返回 AgentRun 对应的数据库表名。
 
 <a name="AgentRunPhase"></a>
-## type [AgentRunPhase](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L76>)
+## type [AgentRunPhase](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L74>)
 
 AgentRunPhase 是 Agent 回合生命周期阶段的标识：运行中（running）、已完成（done）、失败 （failed）、已取消（cancelled）与挂起待审批（suspended），取值与 agent\_messages.phase 列的取值一致。与运行现场状态 AgentRunStatus 是不同概念：AgentRunStatus 描述 agent\_runs 中 「待恢复现场」的消费状态，AgentRunPhase 描述一次回合的生命周期阶段。
 
@@ -665,7 +665,7 @@ const (
 ```
 
 <a name="AllAgentRunPhases"></a>
-### func [AllAgentRunPhases](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L468>)
+### func [AllAgentRunPhases](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L466>)
 
 ```go
 func AllAgentRunPhases() []AgentRunPhase
@@ -674,7 +674,7 @@ func AllAgentRunPhases() []AgentRunPhase
 AllAgentRunPhases 返回全部运行生命周期阶段的副本，声明顺序即枚举类条目顺序与前端展示顺序； 供 RunHub 与视图层复用，调用方修改返回值不影响该取值空间。
 
 <a name="ParseAgentRunPhase"></a>
-### func [ParseAgentRunPhase](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L476>)
+### func [ParseAgentRunPhase](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L474>)
 
 ```go
 func ParseAgentRunPhase(raw AgentRunPhase) (AgentRunPhase, error)
@@ -683,7 +683,7 @@ func ParseAgentRunPhase(raw AgentRunPhase) (AgentRunPhase, error)
 ParseAgentRunPhase 解析并校验运行生命周期阶段：不在取值空间内的取值（含空串）返回英文错误； 合法取值原样返回。阶段没有缺省值（写入路径显式使用 running），故空串视为非法。
 
 <a name="AgentRunStatus"></a>
-## type [AgentRunStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L62>)
+## type [AgentRunStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L60>)
 
 AgentRunStatus 是 Agent 运行现场状态的标识：待恢复（pending）与已消费（consumed），取值与 agent\_runs.status 列的取值一致。运行现场在命中客户端工具时挂起并落库，处于 pending 的现场 可被恢复（现场不设过期，只要会话未删除即可恢复）。
 
@@ -703,7 +703,7 @@ const (
 ```
 
 <a name="AllAgentRunStatuses"></a>
-### func [AllAgentRunStatuses](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L449>)
+### func [AllAgentRunStatuses](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L447>)
 
 ```go
 func AllAgentRunStatuses() []AgentRunStatus
@@ -712,7 +712,7 @@ func AllAgentRunStatuses() []AgentRunStatus
 AllAgentRunStatuses 返回全部运行现场状态的副本，声明顺序即枚举类条目顺序与前端展示顺序； 供运行现场服务与视图层复用，调用方修改返回值不影响该取值空间。
 
 <a name="ParseAgentRunStatus"></a>
-### func [ParseAgentRunStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L457>)
+### func [ParseAgentRunStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L455>)
 
 ```go
 func ParseAgentRunStatus(raw AgentRunStatus) (AgentRunStatus, error)
@@ -942,7 +942,7 @@ func (m *KnowledgeChunk) TableName() string
 TableName 返回 KnowledgeChunk 对应的数据库表名。
 
 <a name="KnowledgeDocStatus"></a>
-## type [KnowledgeDocStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L30>)
+## type [KnowledgeDocStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L28>)
 
 KnowledgeDocStatus 是知识文档的处理状态标识：文档从导入到可被检索的流转状态。
 
@@ -1024,7 +1024,7 @@ func (m *KnowledgeDocument) TableName() string
 TableName 返回 KnowledgeDocument 对应的数据库表名。
 
 <a name="LlmBinding"></a>
-## type [LlmBinding](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L88-L97>)
+## type [LlmBinding](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L87-L96>)
 
 LlmBinding 表示一个档位到模型注册表记录的绑定关系，每个槽位至多一条记录 （slot 唯一）。不同槽位允许复用同一条模型记录；被绑定的模型不允许删除 （外键 ON DELETE RESTRICT）。对应表为 llm\_bindings。
 
@@ -1051,7 +1051,7 @@ func (m *LlmBinding) TableName() string
 TableName 返回 LlmBinding 对应的数据库表名。
 
 <a name="LlmModel"></a>
-## type [LlmModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L28-L75>)
+## type [LlmModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L28-L74>)
 
 LlmModel 表示一个注册到平台的 LLM 模型端点（chat 或 embedding），是 LLM 配置的 唯一事实来源（不再来自配置文件）。Name 为全局唯一的本地标识，供档位绑定与运维 识别使用；Kind 区分为对话模型（chat）与向量模型（embedding）。APIKey 以加密形式 落库（crypto serializer，BYTEA 列），明文经 APIKeyData\(\) 获取。对应表为 llm\_models。
 
@@ -1084,10 +1084,9 @@ type LlmModel struct {
     // ContextTokens 上下文窗口容量（token 数），仅 chat 类模型有意义：由用户创建模型时提供，
     // agent 使用该档位模型时据此计算上下文占用比例并判定是否自动压缩；0 表示未配置
     ContextTokens int `gorm:"type:INTEGER"`
-    // Dimensions 向量维度，仅 embedding 类模型有意义，是后端探测后写入的只读缓存：该值
-    // 不再由前端提交（前端的向量维度输入已移除），而是后端在绑定 embedding 槽位（或修改
-    // 已绑定模型的端点）时经真实探测写入，恒等于 knowledge_chunks.embedding 列的 pgvector
-    // 维度，供绑定兼容性校验与状态展示使用
+    // Dimensions 向量维度，仅 embedding 类模型有意义，是后端探测后写入的只读缓存：由后端
+    // 在绑定 embedding 槽位（或修改已绑定模型的端点）时经真实探测写入，恒等于
+    // knowledge_chunks.embedding 列的 pgvector 维度，供绑定兼容性校验与状态展示使用
     Dimensions int `gorm:"type:INTEGER"`
     // Enabled 是否启用，禁用的模型不可绑定到档位，也不参与可用性判定
     Enabled bool `gorm:"type:BOOLEAN;default:true"`
@@ -1107,7 +1106,7 @@ type LlmModel struct {
 ```
 
 <a name="LlmModel.APIKeyData"></a>
-### func \(\*LlmModel\) [APIKeyData](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L78>)
+### func \(\*LlmModel\) [APIKeyData](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L77>)
 
 ```go
 func (l *LlmModel) APIKeyData() []byte
@@ -1125,7 +1124,7 @@ func (m *LlmModel) TableName() string
 TableName 返回 LlmModel 对应的数据库表名。
 
 <a name="LlmTool"></a>
-## type [LlmTool](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L158-L178>)
+## type [LlmTool](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L157-L177>)
 
 LlmTool 表示一条注册到平台的工具记录，是 Agent 可调用的工具的唯一事实来源。Name 为 Agent 面向的工具名，全局唯一（uq\_llm\_tools\_name）。Source 取 builtin / mcp：内置工具的 描述文案来自 i18n（Description 行为空），其入参 schema 由代码内注册表声明；MCP 工具的 入参 schema 实时取自所属服务器的 tools/list，Description 仅作列表展示缓存。一致性约束： source='mcp' 当且仅当 McpServerID IS NOT NULL，由视图层与服务层校验；工具真正的入参 schema 不落库，运行时按来源实时获取。对应表为 llm\_tools，属全局配置，不按命名空间隔离。
 
@@ -1163,7 +1162,7 @@ func (m *LlmTool) TableName() string
 TableName 返回 LlmTool 对应的数据库表名。
 
 <a name="McpServer"></a>
-## type [McpServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L123-L142>)
+## type [McpServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L122-L141>)
 
 McpServer 表示一个注册到平台的远程 MCP（Model Context Protocol）端点，是 Agent 可调用 的 MCP 工具的来源。Name 为全局唯一的本地标识（uq\_mcp\_servers\_name）。Transport 决定远端 连接方式，首版仅支持远程传输 streamable\_http / sse；Headers 承载 Authorization 等请求 头，是一个 JSON 对象字符串，以加密形式落库（crypto serializer，BYTEA 列），明文经 HeadersData\(\) 获取。本表有意不出现 command / args / env 列——首版不支持 stdio 本地 进程，这是从 schema 层杜绝「管理员配置任意本地命令执行」。对应表为 mcp\_servers，属全局 配置，不按命名空间隔离。
 
@@ -1191,7 +1190,7 @@ type McpServer struct {
 ```
 
 <a name="McpServer.HeadersData"></a>
-### func \(\*McpServer\) [HeadersData](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L145>)
+### func \(\*McpServer\) [HeadersData](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L144>)
 
 ```go
 func (m *McpServer) HeadersData() []byte
@@ -1209,7 +1208,7 @@ func (m *McpServer) TableName() string
 TableName 返回 McpServer 对应的数据库表名。
 
 <a name="MemoryKind"></a>
-## type [MemoryKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L182>)
+## type [MemoryKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L180>)
 
 MemoryKind 是长期记忆类别的标识：事实（fact）、偏好（preference）、决策（decision）与产物 （artifact），取值与 agent\_memories.kind 列的取值一致。 类型与取值空间声明在 internal/models/ai，是因为它与 AgentKind 同属「跨层共享的 AI 归属枚举」： 模型层、运行时层、工具层与视图层统一引用这里声明的取值，避免各自就地声明字符串常量。
 
@@ -1233,7 +1232,7 @@ const (
 ```
 
 <a name="AllMemoryKinds"></a>
-### func [AllMemoryKinds](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L526>)
+### func [AllMemoryKinds](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L524>)
 
 ```go
 func AllMemoryKinds() []MemoryKind
@@ -1242,7 +1241,7 @@ func AllMemoryKinds() []MemoryKind
 AllMemoryKinds 返回全部记忆类别的副本，声明顺序即枚举类条目顺序与前端展示顺序；供记忆服务、 工具层与视图层复用，调用方修改返回值不影响该取值空间。
 
 <a name="ParseMemoryKind"></a>
-### func [ParseMemoryKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L542>)
+### func [ParseMemoryKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L540>)
 
 ```go
 func ParseMemoryKind(raw MemoryKind) (MemoryKind, error)
@@ -1251,7 +1250,7 @@ func ParseMemoryKind(raw MemoryKind) (MemoryKind, error)
 ParseMemoryKind 解析并校验记忆类别：空串取缺省值 fact；非空但不在取值空间内的取值返回英文 错误；合法取值原样返回。取值清单只在 internal/models/ai 声明，调用方不再各自校验并拼错误文案。
 
 <a name="MemoryStatus"></a>
-## type [MemoryStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L198>)
+## type [MemoryStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L196>)
 
 MemoryStatus 是长期记忆状态的标识：生效（active）与归档（archived），取值与 agent\_memories.status 列的取值一致（与会话状态 SessionStatus 是不同概念，勿混用）。
 
@@ -1271,7 +1270,7 @@ const (
 ```
 
 <a name="AllMemoryStatuses"></a>
-### func [AllMemoryStatuses](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L534>)
+### func [AllMemoryStatuses](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L532>)
 
 ```go
 func AllMemoryStatuses() []MemoryStatus
@@ -1280,7 +1279,7 @@ func AllMemoryStatuses() []MemoryStatus
 AllMemoryStatuses 返回全部记忆状态的副本，声明顺序即枚举类条目顺序与前端展示顺序；供记忆服务 与视图层复用，调用方修改返回值不影响该取值空间。
 
 <a name="ParseMemoryStatus"></a>
-### func [ParseMemoryStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L556>)
+### func [ParseMemoryStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L554>)
 
 ```go
 func ParseMemoryStatus(raw MemoryStatus) (MemoryStatus, error)
@@ -1289,7 +1288,7 @@ func ParseMemoryStatus(raw MemoryStatus) (MemoryStatus, error)
 ParseMemoryStatus 解析并校验记忆状态：空串或不在取值空间内的取值返回英文错误；合法取值原样 返回。状态没有缺省值（写入路径显式使用 active），故空串视为非法。
 
 <a name="MessageRole"></a>
-## type [MessageRole](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L166>)
+## type [MessageRole](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L164>)
 
 MessageRole 是 Agent 会话消息角色的标识：用户（user）、助手（assistant）与系统（system）， 取值与 agent\_messages.role 列的取值一致。此处只声明类型与取值常量，不注册枚举类：消息角色 原本就不是前端下拉的枚举类。
 
@@ -1480,7 +1479,7 @@ const (
 ```
 
 <a name="SessionOrigin"></a>
-## type [SessionOrigin](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L153>)
+## type [SessionOrigin](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L151>)
 
 SessionOrigin 是 Agent 会话来由的标识：普通助手会话（chat）与内部运行会话（periodic\_report）， 取值与 agent\_sessions.origin 列的取值一致。内部运行会话只在创建它的业务入口（如周期性报告的 历史报告）中查看，不出现在 AI 助手会话列表。此处只声明类型与取值常量，不注册枚举类。
 
@@ -1500,7 +1499,7 @@ const (
 ```
 
 <a name="SessionStatus"></a>
-## type [SessionStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L140>)
+## type [SessionStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L138>)
 
 SessionStatus 是 Agent 会话状态的标识：活跃（active）与归档（archived），取值与 agent\_sessions.status 列的取值一致（与长期记忆状态 MemoryStatus 是不同概念，勿混用）。 此处只声明类型与取值常量，不注册枚举类：会话状态原本就不是前端下拉的枚举类。
 
@@ -1614,7 +1613,7 @@ func ParseSkillPeriodicWindow(raw datatypes.JSON) (SkillPeriodicWindow, error)
 ParseSkillPeriodicWindow 从技能行 fixed\_fields 列的 JSON 解析周期时间窗口：要求存在 timeOffset 与 timeWindow，且两者均可被 serializer.DurationMS 解析，timeWindow 须大于 0；缺失、类型错误 或解析失败返回英文错误。
 
 <a name="SkillSource"></a>
-## type [SkillSource](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L222>)
+## type [SkillSource](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L220>)
 
 SkillSource 是技能来源的取值类型（agent\_skills.source 与视图层 source 字段）。
 
@@ -1634,7 +1633,7 @@ const (
 ```
 
 <a name="Slot"></a>
-## type [Slot](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L234>)
+## type [Slot](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L232>)
 
 Slot 是模型档位槽位标识：flash（轻量）、standard（标准）、advanced（增强）三档对话模型 与 embedding（向量化）一个固定槽位。与 llm\_bindings.slot 列的取值一致。
 
@@ -1658,7 +1657,7 @@ const (
 ```
 
 <a name="ParseChatSlot"></a>
-### func [ParseChatSlot](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L311>)
+### func [ParseChatSlot](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L309>)
 
 ```go
 func ParseChatSlot(value Slot) (Slot, bool)
@@ -1667,7 +1666,7 @@ func ParseChatSlot(value Slot) (Slot, bool)
 ParseChatSlot 解析并校验对话档位取值（忽略首尾空白；不区分大小写）： 仅 flash / standard / advanced 合法，embedding 或未知取值返回 ok=false。
 
 <a name="ParseSlot"></a>
-### func [ParseSlot](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L254>)
+### func [ParseSlot](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L252>)
 
 ```go
 func ParseSlot(value Slot) (Slot, error)
@@ -1676,7 +1675,7 @@ func ParseSlot(value Slot) (Slot, error)
 ParseSlot 解析并校验档位取值（忽略首尾空白；不区分大小写）：四个固定档位均为合法取值， 其余取值返回英文错误。档位清单与取值规范化只在本包声明，调用方不再各自校验并拼错误文案。
 
 <a name="ResolveSlot"></a>
-### func [ResolveSlot](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L333>)
+### func [ResolveSlot](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L331>)
 
 ```go
 func ResolveSlot(requested, declared, fallback Slot) (Slot, error)
@@ -1685,7 +1684,7 @@ func ResolveSlot(requested, declared, fallback Slot) (Slot, error)
 ResolveSlot 按「显式指定 → 调用点声明 → 注册表默认」的优先级解析本次调用使用的对话档位： requested 为调用方显式指定（如请求体字段），declared 为调用点声明的建议档位（如视图层 按业务场景推荐），fallback 为参数注册表 agent.defaultSlot 的默认档位。三者按序取第一个 非空值；任一非空取值不合法（embedding 或未知档位）或全部为空时返回英文错误。
 
 <a name="ToolSource"></a>
-## type [ToolSource](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L209>)
+## type [ToolSource](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L207>)
 
 ToolSource 是工具来源的取值类型（llm\_tools.source 与视图层 source 字段）。
 

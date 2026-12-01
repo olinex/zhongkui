@@ -109,7 +109,7 @@ func Core(t testing.TB) *database.DB {
 // seedDefaultNamespace 首次初始化后在测试库中种入默认命名空间（仅执行一次并提交），
 // 以满足 notification_* 等表上 namespace_name 的外键约束。
 func seedDefaultNamespace(db *database.DB) error {
-	return db.Exec(`INSERT INTO namespaces (name) VALUES ($1) ON CONFLICT (name) DO NOTHING`, base.DefaultNamespace).Error
+	return db.Exec(`INSERT INTO namespaces (name, created_by) VALUES ($1, '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`, base.DefaultNamespace).Error
 }
 
 // Raw 返回已迁移的共享 ClickHouse 测试库（raw_test）。

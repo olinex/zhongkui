@@ -4,7 +4,7 @@
     <template #footer>
       <v-btn :text="$t(`action.close`)" variant="text" @click="close" />
       <v-btn
-        v-show="!forceEditable && !editable"
+        v-show="!forceEditable && !editable && !readonly"
         :text="$t(`action.edit`)"
         variant="tonal"
         @click="editable = true"
@@ -65,6 +65,12 @@ defineProps({
     required: true,
   },
   forceEditable: {
+    type: Boolean,
+    default: false,
+  },
+  // readonly 为只读查看态（如内置资源）：仍以非编辑态展示载荷，但隐藏「修改」按钮，
+  // 避免用户误以为可切换到编辑态后提交
+  readonly: {
     type: Boolean,
     default: false,
   },

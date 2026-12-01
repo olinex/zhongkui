@@ -42,7 +42,7 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| apiMode | llm.APIMode | - | - | llmAPIMode：chat、responses | - |
+| apiMode | llm.APIMode | - | - | - | - |
 
 ## 响应示例
 
@@ -64,6 +64,6 @@
   "thinkingField": "string",
   "thinkingOnValue": "string",
   "thinkingOffValue": "string",
-  "apiMode": "chat"
+  "apiMode": "string"
 }
 ```

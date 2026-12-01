@@ -2,14 +2,18 @@
 // 共享的侧边栏导航配置（侧边栏与首页快速开始选择器的单一事实来源）。
 // 链接标题为 i18n 键（navbar.*）；导航目标为路由名 + 参数。
 
+import { Perm } from "@/perms";
 import { FEATURE_AI } from "@/stores/features";
 
-// NavPerm 单个导航项所需的权限点（object 形如 api:/api/v1/admin/llm/model/list，
-// act 为 HTTP 方法字符串，如 "POST"），与后端 RBAC 策略登记取值一致。
-export interface NavPerm {
-  obj: string;
-  act: string;
-}
+import type { NavPerm } from "@/perms";
+
+// 权限点定义（object / act）来自 @/perms 的单一清单，此处仅转出类型供调用方使用。
+export type { NavPerm };
+
+// RequiredPerm 导航项所需权限点：单个权限点，或权限点数组（数组表示「任一命中」即可）。
+// 后者用于同时承载多个数据范围的页面（如知识库的租户范围与系统共享范围分属不同权限点，
+// 只持有系统范围的只读角色仍应看到入口）。
+export type RequiredPerm = NavPerm | NavPerm[];
 
 // NavChild 单个导航子项（侧边栏的具体页面入口）。
 export interface NavChild {
@@ -22,8 +26,8 @@ export interface NavChild {
   namespaceScoped?: boolean;
   // 所属功能开关键：设置后该子项随对应功能开关（关闭时）置为不可用态，但仍展示
   feature?: string;
-  // 所需权限点：设置后该子项仅在当前用户具备该权限时可见
-  perm?: NavPerm;
+  // 所需权限点：设置后该子项仅在当前用户具备该权限时可见（数组为「任一命中」）
+  perm?: RequiredPerm;
 }
 
 // NavGroup 导航分组（侧边栏的一级分组，含其下的导航子项）。
@@ -55,18 +59,21 @@ export const navigationGroups: NavGroup[] = [
         icon: "mdi-label",
         routeName: "Tag Rule List",
         namespaceScoped: true,
+        perm: Perm.tag.rule.list,
       },
       {
         title: "navbar.tagEvent.tagEventRule",
         icon: "mdi-alert-decagram",
         routeName: "Tag Event Rule List",
         namespaceScoped: true,
+        perm: Perm.tag.eventRule.list,
       },
       {
         title: "navbar.tagEvent.record",
         icon: "mdi-history",
         routeName: "Tag Event Record List",
         namespaceScoped: true,
+        perm: Perm.tag.record.list,
       },
     ],
   },
@@ -81,6 +88,7 @@ export const navigationGroups: NavGroup[] = [
         routeName: "Traffic List",
         params: { type: "ipv4-tcp" },
         namespaceScoped: true,
+        perm: Perm.traffic.ipv4Tcp.list,
       },
       {
         title: "navbar.traffic.ipv6Tcp",
@@ -88,6 +96,7 @@ export const navigationGroups: NavGroup[] = [
         routeName: "Traffic List",
         params: { type: "ipv6-tcp" },
         namespaceScoped: true,
+        perm: Perm.traffic.ipv6Tcp.list,
       },
       {
         title: "navbar.traffic.httpTransport",
@@ -95,6 +104,7 @@ export const navigationGroups: NavGroup[] = [
         routeName: "Traffic List",
         params: { type: "http-transport" },
         namespaceScoped: true,
+        perm: Perm.traffic.httpTransport.list,
       },
     ],
   },
@@ -108,30 +118,35 @@ export const navigationGroups: NavGroup[] = [
         icon: "mdi-email-multiple",
         routeName: "Notification Channel List",
         namespaceScoped: true,
+        perm: Perm.notification.channel.list,
       },
       {
         title: "navbar.notification.target",
         icon: "mdi-account-arrow-right-outline",
         routeName: "Notification Target List",
         namespaceScoped: true,
+        perm: Perm.notification.target.list,
       },
       {
         title: "navbar.notification.group",
         icon: "mdi-account-group-outline",
         routeName: "Notification Group List",
         namespaceScoped: true,
+        perm: Perm.notification.group.list,
       },
       {
         title: "navbar.notification.template",
         icon: "mdi-file-document-edit-outline",
         routeName: "Notification Template List",
         namespaceScoped: true,
+        perm: Perm.notification.template.list,
       },
       {
         title: "navbar.notification.record",
         icon: "mdi-history",
         routeName: "Notification Record List",
         namespaceScoped: true,
+        perm: Perm.notification.record.list,
       },
     ],
   },
@@ -148,26 +163,30 @@ export const navigationGroups: NavGroup[] = [
         icon: "mdi-book-open-variant",
         routeName: "AI Knowledge List",
         namespaceScoped: true,
+        // 知识库分「当前命名空间（可写）」与「系统知识库（只读共享）」两个分栏，两者权限点不同：
+        // 租户报告读者只持有系统范围，若只按租户范围判定会连只读分栏一起隐藏
+        perm: [Perm.ai.doc.list, Perm.ai.doc.systemList],
       },
       {
         title: "navbar.ai.memory",
         icon: "mdi-brain",
         routeName: "AI Memory List",
         namespaceScoped: true,
-        perm: { obj: "api:/api/v1/ai/memory/list", act: "POST" },
+        perm: Perm.ai.memory.list,
       },
       {
         title: "navbar.ai.skill",
         icon: "mdi-lightning-bolt-outline",
         routeName: "AI Skill List",
         namespaceScoped: true,
-        perm: { obj: "api:/api/v1/ai/skill/list", act: "POST" },
+        perm: Perm.ai.skill.list,
       },
       {
         title: "navbar.ai.periodicReport",
         icon: "mdi-file-chart-outline",
         routeName: "AI Periodic Report List",
         namespaceScoped: true,
+        perm: Perm.ai.periodicReport.planList,
       },
     ],
   },
@@ -175,26 +194,32 @@ export const navigationGroups: NavGroup[] = [
     title: "navbar.etl.self",
     icon: "mdi-timetable",
     value: "etl",
+    // ETL 是全局资源（队列 / 任务 / 定时任务不按命名空间隔离），其权限点登记为
+    // scope=system，只属于平台角色；租户角色不具备，故按权限点隐藏而非仅靠接口 403
     childrens: [
       {
         title: "navbar.etl.server",
         icon: "mdi-server",
         routeName: "ETL Server List",
+        perm: Perm.etl.inspector.serverList,
       },
       {
         title: "navbar.etl.queue",
         icon: "mdi-timeline",
         routeName: "ETL Queue List",
+        perm: Perm.etl.inspector.queueList,
       },
       {
         title: "navbar.etl.task",
         icon: "mdi-timetable",
         routeName: "ETL Task List",
+        perm: Perm.etl.inspector.taskList,
       },
       {
         title: "navbar.etl.scheduler",
         icon: "mdi-calendar-clock",
         routeName: "ETL Scheduler List",
+        perm: Perm.etl.inspector.schedulerList,
       },
     ],
   },
@@ -209,6 +234,7 @@ export const navigationGroups: NavGroup[] = [
         routeName: "Admin User List",
         // 用户按 owner_namespace 归属、并按当前命名空间的成员关系可见（租户自治后随命名空间变化）
         namespaceScoped: true,
+        perm: Perm.admin.user.list,
       },
       {
         title: "navbar.admin.role",
@@ -216,6 +242,7 @@ export const navigationGroups: NavGroup[] = [
         routeName: "Admin Role List",
         // 角色按 owner_namespace 归属裁剪：当前命名空间角色 + 共享内置角色
         namespaceScoped: true,
+        perm: Perm.admin.role.list,
       },
       {
         title: "navbar.admin.group",
@@ -223,11 +250,13 @@ export const navigationGroups: NavGroup[] = [
         routeName: "Admin Group List",
         // 用户组按 owner_namespace 归属裁剪：当前命名空间用户组 + 共享内置用户组
         namespaceScoped: true,
+        perm: Perm.admin.group.list,
       },
       {
         title: "navbar.admin.namespace",
         icon: "mdi-tag-multiple",
         routeName: "Admin Namespace List",
+        perm: Perm.admin.namespace.list,
       },
       {
         title: "navbar.admin.capturer",
@@ -235,23 +264,26 @@ export const navigationGroups: NavGroup[] = [
         routeName: "Admin Capturer List",
         // 采集器列表固定按 X-Namespace 裁剪，属命名空间隔离资源
         namespaceScoped: true,
+        perm: Perm.admin.capturer.list,
       },
       {
         title: "navbar.admin.llmConfig",
         icon: "mdi-robot-happy-outline",
         routeName: "Admin LLM Config",
-        perm: { obj: "api:/api/v1/admin/llm/model/list", act: "POST" },
+        perm: Perm.admin.llm.modelList,
       },
       {
         title: "navbar.datasource.self",
         icon: "mdi-database-import-outline",
         routeName: "Datasource List",
         namespaceScoped: true,
+        perm: Perm.datasource.list,
       },
       {
         title: "navbar.admin.systemStatus",
         icon: "mdi-server",
         routeName: "Admin System Status",
+        perm: Perm.admin.service.list,
       },
     ],
   },
@@ -267,10 +299,22 @@ export function filterNavigationByPerm(
     .map((group) => {
       return {
         ...group,
-        childrens: group.childrens.filter((child) => !child.perm || can(child.perm)),
+        childrens: group.childrens.filter((child) => permAllowed(child.perm, can)),
       };
     })
     .filter((group) => group.childrens.length > 0);
+}
+
+// permAllowed 判断导航项声明的权限点是否满足：未声明视为满足，数组按「任一命中」判定。
+// 侧边栏、首页快速开始与「功能不可用」页共用本判定，避免三处各自展开数组与单值的差异。
+export function permAllowed(
+  perm: RequiredPerm | undefined,
+  can: (perm: NavPerm) => boolean,
+): boolean {
+  if (!perm) {
+    return true;
+  }
+  return Array.isArray(perm) ? perm.some((item) => can(item)) : can(perm);
 }
 
 // featureGroupOf 按功能键取声明该功能的导航分组：功能展示名取该分组的标题，开通入口取

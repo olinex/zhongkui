@@ -109,7 +109,7 @@ func TestEnsureCanGrantTemplate(t *testing.T) {
 		if _, err := enforcer.AddGroupingPolicy("actor", groupKey, "tenant-a"); err != nil {
 			t.Fatalf("add grouping policy: %v", err)
 		}
-		if _, err := enforcer.AddPolicy(groupKey, "api:x", "POST", "tenant-a", base.EffectAllow); err != nil {
+		if _, err := enforcer.AddPolicy(groupKey, "api:x", "POST", "tenant-a"); err != nil {
 			t.Fatalf("add policy: %v", err)
 		}
 

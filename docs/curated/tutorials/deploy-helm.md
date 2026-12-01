@@ -290,7 +290,7 @@ kubectl -n zhongkui exec -it deploy/zhongkui-api -- \
 ```bash
 kubectl -n zhongkui exec -it deploy/zhongkui-api -- \
   zki --config /etc/zhongkui/config.toml create access-key \
-  -u zkadmin -d "capture client" --enabled --ttl 8760h
+  -u zkadmin -d "capture client" --domain reporter --enabled --ttl 8760h
 
 kubectl -n zhongkui exec -it deploy/zhongkui-api -- \
   zki --config /etc/zhongkui/config.toml create capturer \

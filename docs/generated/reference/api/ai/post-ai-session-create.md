@@ -17,8 +17,8 @@
 ```json
 {
   "query": "string",
-  "slot": "flash",
-  "agentKind": "general",
+  "slot": "string",
+  "agentKind": "string",
   "reviewValve": "each"
 }
 ```
@@ -28,6 +28,6 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | query | string | 是 | required | - | - |
-| slot | string | - | - | llmSlot：flash、standard、advanced、embedding | - |
-| agentKind | string | - | - | agentKind：general、knowledge、rego | - |
-| reviewValve | string | - | enum=reviewValve | reviewValve：each、auto、none | each |
+| slot | string | - | - | - | - |
+| agentKind | string | - | - | - | - |
+| reviewValve | string | - | enum=reviewValve | - | each |

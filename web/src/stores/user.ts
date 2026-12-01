@@ -5,10 +5,11 @@ import { DateTime, Duration } from "luxon";
 import { defineStore } from "pinia";
 
 import { getResponse } from "@/apis/base";
-import { authorizationInfoGet, jwtRefresh } from "@/apis/user";
+import { authorizationInfoGet, jwtRefresh, namespaceSet } from "@/apis/user";
 import { arrayToCsv } from "@/utils/base";
 
-import { localManager } from "./local";
+import { useAppStore } from "./app";
+import { localManager, DEFAULT_NAMESAPCE } from "./local";
 
 import type { Emitter } from "mitt";
 import type { UserTokenOut } from "@/apis/@types/user";
@@ -29,6 +30,8 @@ interface AuthorizationInfo {
   model: string;
   policies: string[][];
   namespaces: string[];
+  // currentNamespace 服务端记录的用户最近选择的命名空间，空串表示尚未选择
+  currentNamespace: string;
 }
 
 export const useUserStore = defineStore("user", {
@@ -47,6 +50,8 @@ export const useUserStore = defineStore("user", {
     nickleName: "",
     email: "",
     namespaces: [] as string[],
+    // currentNamespace 服务端记录的用户最近选择的命名空间（登录后落地页的权威来源）
+    currentNamespace: "",
     enforcer: null as Enforcer | null,
   }),
   getters: {
@@ -72,6 +77,8 @@ export const useUserStore = defineStore("user", {
       this.unionID = "";
       this.nickleName = "";
       this.email = "";
+      this.namespaces = [];
+      this.currentNamespace = "";
       this.enforcer = null;
     },
     // load 从本地令牌解析用户信息，并拉取授权信息构建 RBAC 执行器。
@@ -101,6 +108,7 @@ export const useUserStore = defineStore("user", {
           this.email = payload.email;
           this.initial = true;
           this.namespaces = rsp.data.namespaces;
+          this.currentNamespace = rsp.data.currentNamespace;
           const model = newModelFromString(rsp.data.model);
           const adapter = new StringAdapter(arrayToCsv(rsp.data.policies));
           this.enforcer = await newEnforcer(model, adapter);
@@ -159,6 +167,7 @@ export const useUserStore = defineStore("user", {
         authorizationInfoGet(),
         async (rsp) => {
           this.namespaces = rsp.data.namespaces;
+          this.currentNamespace = rsp.data.currentNamespace;
           const model = newModelFromString(rsp.data.model);
           const adapter = new StringAdapter(arrayToCsv(rsp.data.policies));
           this.enforcer = await newEnforcer(model, adapter);
@@ -225,9 +234,49 @@ export const useUserStore = defineStore("user", {
       );
       if (policeNamespaces.some((name) => name === "*")) {
         return this.namespaces;
-      } else {
-        return policeNamespaces;
       }
+      // 以服务端下发的可见集合为准取交集：命名空间暂停后不再出现在 namespaces 中，
+      // 只看成员关系 g 行会把已暂停的租户继续列在切换器里
+      return policeNamespaces.filter((name) => this.namespaces.includes(name));
+    },
+    // ensureNamespaceVisible 把本地当前命名空间校正到用户可见集合内。
+    //
+    // 为什么需要：本地命名空间缺省为 default，而后端按命名空间鉴权——只被授予其它命名空间的
+    // 账号首次登录时会逐个接口 403，用户必须先手动切换一次才能使用。
+    // 优先级：本地值（仍可见时保持不变）→ 服务端记录的 currentNamespace → default → 首个可见项。
+    // 服务端值排在本地之后，是因为本地值代表「这台浏览器最近的选择」，而服务端值用于新设备
+    // 首次登录时继承上次选择。
+    // 写入经 appStore.asNamespace，使 X-Namespace 请求头与本地偏好同源。
+    // 可见集合为空（账号尚未加入任何用户组）时不处理：此时无任何可用命名空间，切换无意义。
+    ensureNamespaceVisible() {
+      if (this.namespaces.length === 0) {
+        return;
+      }
+      const current = localManager.getNamespace();
+      if (this.namespaces.includes(current)) {
+        return;
+      }
+      const server = this.currentNamespace;
+      const fallback = this.namespaces.includes(server)
+        ? server
+        : this.namespaces.includes(DEFAULT_NAMESAPCE)
+          ? DEFAULT_NAMESAPCE
+          : this.namespaces[0];
+      consola.info(`namespace ${current} is not visible, fallback to ${fallback}`);
+      useAppStore().asNamespace(fallback);
+    },
+    // persistCurrentNamespace 把当前命名空间同步到服务端，作为下次登录的落地页依据。
+    // 失败仅告警：它只是偏好同步，不应阻断用户切换命名空间。
+    async persistCurrentNamespace(namespace: string) {
+      await getResponse(
+        namespaceSet(namespace),
+        async () => {
+          this.currentNamespace = namespace;
+        },
+        async (rsp) => {
+          consola.warn(`code: ${rsp.code} - ${rsp.summary}`);
+        },
+      );
     },
   },
 });

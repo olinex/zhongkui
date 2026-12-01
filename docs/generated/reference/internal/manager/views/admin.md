@@ -18,10 +18,14 @@
 - [func GroupRoleAdd\(c \*gin.Context\)](<#GroupRoleAdd>)
 - [func GroupRoleRemove\(c \*gin.Context\)](<#GroupRoleRemove>)
 - [func GroupUpdate\(c \*gin.Context\)](<#GroupUpdate>)
+- [func InvitationCreate\(c \*gin.Context\)](<#InvitationCreate>)
+- [func InvitationList\(c \*gin.Context\)](<#InvitationList>)
+- [func InvitationRevoke\(c \*gin.Context\)](<#InvitationRevoke>)
 - [func NamespaceBatchDelete\(c \*gin.Context\)](<#NamespaceBatchDelete>)
 - [func NamespaceCreate\(c \*gin.Context\)](<#NamespaceCreate>)
 - [func NamespaceDetailGet\(c \*gin.Context\)](<#NamespaceDetailGet>)
 - [func NamespaceListGet\(c \*gin.Context\)](<#NamespaceListGet>)
+- [func NamespaceStatusSet\(c \*gin.Context\)](<#NamespaceStatusSet>)
 - [func NamespaceUpdate\(c \*gin.Context\)](<#NamespaceUpdate>)
 - [func RbacPolicyTemplateListGet\(c \*gin.Context\)](<#RbacPolicyTemplateListGet>)
 - [func RegisterRoutes\(ctx \*views.RegisterContext\)](<#RegisterRoutes>)
@@ -63,10 +67,16 @@
 - [type GroupRoleDetailOut](<#GroupRoleDetailOut>)
 - [type GroupRoleIn](<#GroupRoleIn>)
 - [type GroupUpdateIn](<#GroupUpdateIn>)
+- [type InvitationCreateIn](<#InvitationCreateIn>)
+- [type InvitationCreateOut](<#InvitationCreateOut>)
+- [type InvitationListOut](<#InvitationListOut>)
+- [type InvitationOut](<#InvitationOut>)
 - [type NamespaceBatchDeleteIn](<#NamespaceBatchDeleteIn>)
 - [type NamespaceCreateIn](<#NamespaceCreateIn>)
+- [type NamespaceCreateOut](<#NamespaceCreateOut>)
 - [type NamespaceDetailOut](<#NamespaceDetailOut>)
 - [type NamespaceListOut](<#NamespaceListOut>)
+- [type NamespaceStatusIn](<#NamespaceStatusIn>)
 - [type NamespaceUpdateIn](<#NamespaceUpdateIn>)
 - [type RbacPolicyTemplateDetailOut](<#RbacPolicyTemplateDetailOut>)
 - [type RbacPolicyTemplateListOut](<#RbacPolicyTemplateListOut>)
@@ -240,7 +250,7 @@ func DependencyListGet(i do.Injector) gin.HandlerFunc
 DependencyListGet 处理依赖状态列表请求；返回全量外部依赖状态。 由于需访问注入器构造探测注册表，返回 gin.HandlerFunc 闭包。
 
 <a name="GroupBatchDelete"></a>
-## func [GroupBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L329>)
+## func [GroupBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L332>)
 
 ```go
 func GroupBatchDelete(c *gin.Context)
@@ -249,7 +259,7 @@ func GroupBatchDelete(c *gin.Context)
 GroupBatchDelete 批量删除用户组。 内置用户组拒绝删除；删除前经引擎清理该组节点的 p 行与成员关系， 随后删除 groups 行（外键级联清理 group\_roles）。
 
 <a name="GroupCreate"></a>
-## func [GroupCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L244>)
+## func [GroupCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L247>)
 
 ```go
 func GroupCreate(c *gin.Context)
@@ -258,7 +268,7 @@ func GroupCreate(c *gin.Context)
 GroupCreate 处理用户组创建请求，归属请求命名空间；system 为保留命名空间，禁止创建用户组。
 
 <a name="GroupDetailGet"></a>
-## func [GroupDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L206>)
+## func [GroupDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L209>)
 
 ```go
 func GroupDetailGet(c *gin.Context)
@@ -267,7 +277,7 @@ func GroupDetailGet(c *gin.Context)
 GroupDetailGet 处理用户组详情查询请求，返回用户组基本信息与关联角色。
 
 <a name="GroupListGet"></a>
-## func [GroupListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L148>)
+## func [GroupListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L151>)
 
 ```go
 func GroupListGet(c *gin.Context)
@@ -276,7 +286,7 @@ func GroupListGet(c *gin.Context)
 GroupListGet 处理用户组列表查询请求，按请求命名空间过滤归属，并返回关联角色。
 
 <a name="GroupRoleAdd"></a>
-## func [GroupRoleAdd](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L390>)
+## func [GroupRoleAdd](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L393>)
 
 ```go
 func GroupRoleAdd(c *gin.Context)
@@ -285,7 +295,7 @@ func GroupRoleAdd(c *gin.Context)
 GroupRoleAdd 为用户组关联角色，写入 group\_roles 后重新物化该用户组。
 
 <a name="GroupRoleRemove"></a>
-## func [GroupRoleRemove](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L395>)
+## func [GroupRoleRemove](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L398>)
 
 ```go
 func GroupRoleRemove(c *gin.Context)
@@ -294,7 +304,7 @@ func GroupRoleRemove(c *gin.Context)
 GroupRoleRemove 取消用户组与角色的关联，删除 group\_roles 后重新物化该用户组。
 
 <a name="GroupUpdate"></a>
-## func [GroupUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L283>)
+## func [GroupUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L286>)
 
 ```go
 func GroupUpdate(c *gin.Context)
@@ -302,8 +312,43 @@ func GroupUpdate(c *gin.Context)
 
 GroupUpdate 处理用户组描述更新请求；内置用户组不可修改，组名不可修改。
 
+<a name="InvitationCreate"></a>
+## func [InvitationCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_invitation.go#L82>)
+
+```go
+func InvitationCreate(c *gin.Context)
+```
+
+InvitationCreate 签发一条命名空间邀请。
+
+邀请让「已有账号」以成员关系加入本租户，账号自身的 owner\_namespace 不变， 因此无需放开 username / email 的全局唯一约束。
+
+守卫：用户组必须可在当前命名空间操作；操作者必须具备该用户组当前全部权限 （与「把用户加入用户组」同一条包含性判定，避免借邀请转授自身没有的权限）； 指定受邀账号时必须存在且启用。
+
+<a name="InvitationList"></a>
+## func [InvitationList](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_invitation.go#L165>)
+
+```go
+func InvitationList(c *gin.Context)
+```
+
+InvitationList 返回当前命名空间的邀请列表（按创建时间倒序）。
+
+兑换码对管理员可见：它需要被人工转达给受邀者，故不做遮蔽；列表仅在具备 invitation/list 权限的角色下开放。
+
+<a name="InvitationRevoke"></a>
+## func [InvitationRevoke](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_invitation.go#L192>)
+
+```go
+func InvitationRevoke(c *gin.Context)
+```
+
+InvitationRevoke 撤销一条邀请。
+
+撤销只置 revoked\_at 而不删行：已兑换的邀请是审计记录，撤销后既不可再用也不丢失痕迹。 目标必须属于当前命名空间，跨命名空间按不存在处理。
+
 <a name="NamespaceBatchDelete"></a>
-## func [NamespaceBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L202>)
+## func [NamespaceBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L239>)
 
 ```go
 func NamespaceBatchDelete(c *gin.Context)
@@ -332,7 +377,7 @@ NamespaceBatchDelete 批量删除命名空间。 逐条校验内置命名空间�
 - 成功: 返回BatchResultOut汇总（succeeded \+ failed明细）
 
 <a name="NamespaceCreate"></a>
-## func [NamespaceCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L294>)
+## func [NamespaceCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L330>)
 
 ```go
 func NamespaceCreate(c *gin.Context)
@@ -377,7 +422,7 @@ NamespaceCreate 处理创建命名空间请求。
 - 简单的成功响应，不包含数据体
 
 <a name="NamespaceDetailGet"></a>
-## func [NamespaceDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L161>)
+## func [NamespaceDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L180>)
 
 ```go
 func NamespaceDetailGet(c *gin.Context)
@@ -415,7 +460,7 @@ URL路径参数：
 - 包含命名空间详情的JSON数据
 
 <a name="NamespaceListGet"></a>
-## func [NamespaceListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L105>)
+## func [NamespaceListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L124>)
 
 ```go
 func NamespaceListGet(c *gin.Context)
@@ -452,8 +497,33 @@ NamespaceListGet 处理获取命名空间列表请求。
 - HTTP 200状态码
 - 包含分页信息的命名空间列表数据
 
+<a name="NamespaceStatusSet"></a>
+## func [NamespaceStatusSet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L509>)
+
+```go
+func NamespaceStatusSet(c *gin.Context)
+```
+
+NamespaceStatusSet 设置命名空间的生命周期状态（active / suspended）。
+
+暂停是可逆的租户级停用：数据保留，中间件在鉴权前拒绝该命名空间的全部请求， 恢复后立即可用；替代「只能物理删除」的现状。
+
+保护规则：system 承载代码声明的共享数据、default 是请求未携带命名空间时的回落目标， 暂停任一个都会让平台或未显式选择租户的请求整体不可用，故与删除同样禁止。
+
+参数:
+
+- c \*gin.Context: Gin 上下文
+
+URL路径参数:
+
+- name: 命名空间名称
+
+请求体:
+
+- status: 目标状态，只接受 active / suspended
+
 <a name="NamespaceUpdate"></a>
-## func [NamespaceUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L374>)
+## func [NamespaceUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L468>)
 
 ```go
 func NamespaceUpdate(c *gin.Context)
@@ -532,7 +602,7 @@ func RegisterRoutes(ctx *views.RegisterContext)
 RegisterRoutes 注册 /api/v1/admin 管理接口路由。 管理接口需要完整的认证和授权，用于系统管理和配置。
 
 <a name="RoleBatchDelete"></a>
-## func [RoleBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L461>)
+## func [RoleBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L463>)
 
 ```go
 func RoleBatchDelete(c *gin.Context)
@@ -541,7 +611,7 @@ func RoleBatchDelete(c *gin.Context)
 RoleBatchDelete 批量删除角色。 内置角色拒绝删除；删除前记录受影响用户组，删除后（外键级联清理 role\_permissions / group\_roles） 对受影响用户组重新物化。
 
 <a name="RoleCreate"></a>
-## func [RoleCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L249>)
+## func [RoleCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L251>)
 
 ```go
 func RoleCreate(c *gin.Context)
@@ -550,7 +620,7 @@ func RoleCreate(c *gin.Context)
 RoleCreate 处理角色创建请求。 角色归属请求命名空间；system 为保留命名空间，禁止创建归属角色。 请求可同时携带权限模板列表：创建与模板关联在同一事务内完成（全有或全无）， 免去「先建空角色、再逐个添加模板」的两步操作。 新角色尚无用户组引用，故无需重新物化，也无需广播策略变更。
 
 <a name="RoleDetailGet"></a>
-## func [RoleDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L383>)
+## func [RoleDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L385>)
 
 ```go
 func RoleDetailGet(c *gin.Context)
@@ -559,7 +629,7 @@ func RoleDetailGet(c *gin.Context)
 RoleDetailGet 处理角色详情查询请求，返回角色基本信息与其权限模板。
 
 <a name="RoleListGet"></a>
-## func [RoleListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L188>)
+## func [RoleListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L190>)
 
 ```go
 func RoleListGet(c *gin.Context)
@@ -568,7 +638,7 @@ func RoleListGet(c *gin.Context)
 RoleListGet 处理角色列表查询请求，按请求命名空间过滤归属，并返回关联的权限模板。 system 命名空间只返回归属 system 的角色；租户命名空间返回本租户与共享角色。
 
 <a name="RolePermissionAdd"></a>
-## func [RolePermissionAdd](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L527>)
+## func [RolePermissionAdd](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L529>)
 
 ```go
 func RolePermissionAdd(c *gin.Context)
@@ -577,7 +647,7 @@ func RolePermissionAdd(c *gin.Context)
 RolePermissionAdd 为角色添加权限模板，写入 role\_permissions 后重新物化关联用户组。
 
 <a name="RolePermissionRemove"></a>
-## func [RolePermissionRemove](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L532>)
+## func [RolePermissionRemove](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L534>)
 
 ```go
 func RolePermissionRemove(c *gin.Context)
@@ -586,7 +656,7 @@ func RolePermissionRemove(c *gin.Context)
 RolePermissionRemove 从角色移除权限模板，删除 role\_permissions 后重新物化关联用户组。
 
 <a name="RoleUpdate"></a>
-## func [RoleUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L421>)
+## func [RoleUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L423>)
 
 ```go
 func RoleUpdate(c *gin.Context)
@@ -604,7 +674,7 @@ func ServiceListGet(i do.Injector) gin.HandlerFunc
 ServiceListGet 处理服务状态列表请求：读取 etcd 服务目录，返回运行中服务实例列表。 由于需从注入器取 viper 与 etcd 客户端，返回 gin.HandlerFunc 闭包。
 
 <a name="UserBatchSetActive"></a>
-## func [UserBatchSetActive](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L378>)
+## func [UserBatchSetActive](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L381>)
 
 ```go
 func UserBatchSetActive(active bool) gin.HandlerFunc
@@ -621,7 +691,7 @@ UserBatchSetActive 批量设置用户激活/禁用状态的处理函数工厂。
 - gin.HandlerFunc: 批量处理用户状态设置的Gin处理函数
 
 <a name="UserCreate"></a>
-## func [UserCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L187>)
+## func [UserCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L190>)
 
 ```go
 func UserCreate(c *gin.Context)
@@ -643,7 +713,7 @@ UserCreate 处理管理员创建用户请求 路由：POST /api/v1/admin/user/cr
 - 失败: 返回相应的错误信息（如用户名或邮箱已存在、验证失败）
 
 <a name="UserDetailGet"></a>
-## func [UserDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L249>)
+## func [UserDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L252>)
 
 ```go
 func UserDetailGet(c *gin.Context)
@@ -665,7 +735,7 @@ URL参数:
 - 失败: 返回相应的错误信息
 
 <a name="UserFrontendConfigReset"></a>
-## func [UserFrontendConfigReset](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L642>)
+## func [UserFrontendConfigReset](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L658>)
 
 ```go
 func UserFrontendConfigReset(c *gin.Context)
@@ -687,7 +757,7 @@ URL参数:
 - 失败: 返回相应的错误信息
 
 <a name="UserGroupJoin"></a>
-## func [UserGroupJoin](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L506>)
+## func [UserGroupJoin](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L516>)
 
 ```go
 func UserGroupJoin(c *gin.Context)
@@ -698,7 +768,7 @@ UserGroupJoin 处理用户加入用户组请求。 组名按请求命名空间�
 守卫：禁止把自身加入用户组；目标用户必须在本命名空间可见；用户组必须归属本命名空间 或为共享内置组；操作者必须具备该用户组当前全部 p 行权限。
 
 <a name="UserGroupLeave"></a>
-## func [UserGroupLeave](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L566>)
+## func [UserGroupLeave](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L576>)
 
 ```go
 func UserGroupLeave(c *gin.Context)
@@ -709,7 +779,7 @@ UserGroupLeave 处理用户离开用户组请求。
 守卫：禁止把自身移出用户组；目标用户必须在本命名空间可见；用户组必须归属本命名空间 或为共享内置组；移出 system/superuser 组时不得移除最后一名启用的超级管理员。
 
 <a name="UserListGet"></a>
-## func [UserListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L128>)
+## func [UserListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L131>)
 
 ```go
 func UserListGet(c *gin.Context)
@@ -731,7 +801,7 @@ UserListGet 处理获取用户列表请求 支持分页、排序和过滤查询�
 - 失败: 返回相应的错误信息
 
 <a name="UserPasswordReset"></a>
-## func [UserPasswordReset](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L441>)
+## func [UserPasswordReset](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L451>)
 
 ```go
 func UserPasswordReset(c *gin.Context)
@@ -759,7 +829,7 @@ URL参数:
 - 失败: 返回相应的错误信息（如用户不存在、密码强度不足）
 
 <a name="UserUpdate"></a>
-## func [UserUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L314>)
+## func [UserUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L317>)
 
 ```go
 func UserUpdate(c *gin.Context)
@@ -785,7 +855,7 @@ URL参数:
 - 失败: 返回相应的错误信息
 
 <a name="AdminUserPasswordResetIn"></a>
-## type [AdminUserPasswordResetIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L50-L53>)
+## type [AdminUserPasswordResetIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L53-L56>)
 
 AdminUserPasswordResetIn 定义管理员重置用户密码的输入结构体
 
@@ -801,7 +871,7 @@ type AdminUserPasswordResetIn struct {
 ```
 
 <a name="AdminUserPasswordResetOut"></a>
-## type [AdminUserPasswordResetOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L59-L62>)
+## type [AdminUserPasswordResetOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L62-L65>)
 
 AdminUserPasswordResetOut 定义管理员重置用户密码的输出结构体
 
@@ -890,7 +960,7 @@ ToGRPC 将 CapturerConfigIn 转换为 gRPC 协议层定义的 Config 结构。 �
 <a name="CapturerCreateIn"></a>
 ## type [CapturerCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_capturer.go#L80-L87>)
 
-CapturerCreateIn 定义创建抓包器的请求输入结构。 包含抓包器的标识信息（名称、版本）和配置参数；所属命名空间由 X\-Namespace 中间件注入， 不再由请求体指定。名称与版本联合命名空间组成唯一索引，确保同一命名空间下不存在重复的抓包器。
+CapturerCreateIn 定义创建抓包器的请求输入结构。 包含抓包器的标识信息（名称、版本）和配置参数；所属命名空间由 X\-Namespace 中间件注入。 名称与版本联合命名空间组成唯一索引，确保同一命名空间下不存在重复的抓包器。
 
 ```go
 type CapturerCreateIn struct {
@@ -1003,7 +1073,7 @@ type DependencyListOut struct {
 ```
 
 <a name="GroupBaseDetailOut"></a>
-## type [GroupBaseDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L61-L75>)
+## type [GroupBaseDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L62-L76>)
 
 GroupBaseDetailOut 定义用户组基础输出结构体。
 
@@ -1026,7 +1096,7 @@ type GroupBaseDetailOut struct {
 ```
 
 <a name="GroupBatchDeleteIn"></a>
-## type [GroupBatchDeleteIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L321-L324>)
+## type [GroupBatchDeleteIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L324-L327>)
 
 GroupBatchDeleteIn 批量删除用户组的请求输入结构。 Names 接受标量（单个组名）或数组（多个组名）。
 
@@ -1038,7 +1108,7 @@ type GroupBatchDeleteIn struct {
 ```
 
 <a name="GroupCreateIn"></a>
-## type [GroupCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L33-L38>)
+## type [GroupCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L34-L39>)
 
 GroupCreateIn 定义用户组创建输入结构体。 组名限定字母、数字与 \_\-，创建后不可改名。
 
@@ -1052,7 +1122,7 @@ type GroupCreateIn struct {
 ```
 
 <a name="GroupDetailOut"></a>
-## type [GroupDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L78-L83>)
+## type [GroupDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L79-L84>)
 
 GroupDetailOut 定义用户组详情输出结构体，包含关联角色。
 
@@ -1066,7 +1136,7 @@ type GroupDetailOut struct {
 ```
 
 <a name="GroupListOut"></a>
-## type [GroupListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L86-L93>)
+## type [GroupListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L87-L96>)
 
 GroupListOut 定义用户组列表输出结构体。
 
@@ -1075,14 +1145,16 @@ type GroupListOut struct {
     GroupBaseDetailOut
 
     // Roles 用户组关联的角色
-    Roles []GroupRoleDetailOut `json:"roles"`
+    // gorm:"-"：角色由处理器按 group_id 第二趟批量回填，屏蔽 GORM 把该切片当作关联关系解析
+    // （否则每次列表查询都会因无法推断外键而打出一条 schema 解析错误日志）
+    Roles []GroupRoleDetailOut `json:"roles" gorm:"-"`
 
     utils.BaseTotalOut
 }
 ```
 
 <a name="GroupRoleDetailOut"></a>
-## type [GroupRoleDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L47-L58>)
+## type [GroupRoleDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L48-L59>)
 
 GroupRoleDetailOut 定义用户组关联角色的输出结构体。
 
@@ -1102,7 +1174,7 @@ type GroupRoleDetailOut struct {
 ```
 
 <a name="GroupRoleIn"></a>
-## type [GroupRoleIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L41-L44>)
+## type [GroupRoleIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L42-L45>)
 
 GroupRoleIn 定义用户组关联 / 取消关联角色的输入结构体。
 
@@ -1114,7 +1186,7 @@ type GroupRoleIn struct {
 ```
 
 <a name="GroupUpdateIn"></a>
-## type [GroupUpdateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L26-L29>)
+## type [GroupUpdateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L27-L30>)
 
 GroupUpdateIn 定义用户组更新输入结构体。 用户组名创建后不可修改，管理接口只允许更新描述信息。
 
@@ -1125,8 +1197,73 @@ type GroupUpdateIn struct {
 }
 ```
 
+<a name="InvitationCreateIn"></a>
+## type [InvitationCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_invitation.go#L34-L41>)
+
+InvitationCreateIn 定义签发命名空间邀请的请求体。
+
+```go
+type InvitationCreateIn struct {
+    // GroupName 受邀者兑换后加入的用户组名，按当前命名空间解析（本命名空间优先，其次共享内置组）
+    GroupName string `json:"groupName" binding:"required,min=1,max=32"`
+    // InvitedUnionID 指定受邀账号的 UnionID；留空表示「持码即可兑换」
+    InvitedUnionID string `json:"invitedUnionID" binding:"omitempty"`
+    // ExpiresAt 过期时间；留空表示永不过期
+    ExpiresAt *time.Time `json:"expiresAt" binding:"omitempty"`
+}
+```
+
+<a name="InvitationCreateOut"></a>
+## type [InvitationCreateOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_invitation.go#L44-L47>)
+
+InvitationCreateOut 定义签发命名空间邀请的响应体。
+
+```go
+type InvitationCreateOut struct {
+    // Code 兑换码，仅在签发响应中返回，用于转达给受邀者
+    Code string `json:"code"`
+}
+```
+
+<a name="InvitationListOut"></a>
+## type [InvitationListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_invitation.go#L69-L72>)
+
+InvitationListOut 定义邀请列表的输出结构体。
+
+```go
+type InvitationListOut struct {
+    // Items 当前命名空间的邀请列表（按创建时间倒序，最多 invitationListLimit 条）
+    Items []InvitationOut `json:"items"`
+}
+```
+
+<a name="InvitationOut"></a>
+## type [InvitationOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_invitation.go#L50-L66>)
+
+InvitationOut 定义单条邀请的输出结构体。
+
+```go
+type InvitationOut struct {
+    utils.BaseItemOut
+    // Code 兑换码
+    Code string `json:"code"`
+    // GroupName 兑换后加入的用户组名
+    GroupName string `json:"groupName"`
+    // InvitedUnionID 指定受邀账号；为空表示持码即可兑换
+    InvitedUnionID string `json:"invitedUnionID"`
+    // ExpiresAt 过期时间；为空表示永不过期
+    ExpiresAt *time.Time `json:"expiresAt"`
+    // UsedAt 兑换时间；为空表示未兑换
+    UsedAt *time.Time `json:"usedAt"`
+    // UsedByUnionID 实际兑换的账号
+    UsedByUnionID string `json:"usedByUnionID"`
+    // RevokedAt 撤销时间；为空表示未撤销
+    RevokedAt *time.Time `json:"revokedAt"`
+}
+```
+
 <a name="NamespaceBatchDeleteIn"></a>
-## type [NamespaceBatchDeleteIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L178-L181>)
+## type [NamespaceBatchDeleteIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L197-L200>)
 
 NamespaceBatchDeleteIn 批量删除命名空间的请求输入结构。 Names 接受标量（单个命名空间名）或数组（多个命名空间名）。
 
@@ -1138,7 +1275,7 @@ type NamespaceBatchDeleteIn struct {
 ```
 
 <a name="NamespaceCreateIn"></a>
-## type [NamespaceCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L41-L45>)
+## type [NamespaceCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L43-L50>)
 
 NamespaceCreateIn 定义命名空间创建输入结构体。
 
@@ -1159,11 +1296,26 @@ type NamespaceCreateIn struct {
     NamespaceUpdateIn
     // Name 命名空间名称，创建后不可修改。
     Name string `json:"name" binding:"required,min=3,max=32,alphanumspecial=_-"`
+    // Invite 是否在同一次开通中生成一条租户管理员邀请码（缺省 false）。
+    // 生成的邀请码让被邀请的已有账号加入本租户的 tenant-admin 组。
+    Invite bool `json:"invite"`
+}
+```
+
+<a name="NamespaceCreateOut"></a>
+## type [NamespaceCreateOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L53-L56>)
+
+NamespaceCreateOut 定义命名空间创建的响应体。
+
+```go
+type NamespaceCreateOut struct {
+    // InvitationCode 本次开通生成的租户管理员邀请码；未申请（invite=false）时为空
+    InvitationCode string `json:"invitationCode"`
 }
 ```
 
 <a name="NamespaceDetailOut"></a>
-## type [NamespaceDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L59-L65>)
+## type [NamespaceDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L70-L78>)
 
 NamespaceDetailOut 定义命名空间详情输出结构体。
 
@@ -1187,11 +1339,13 @@ type NamespaceDetailOut struct {
     Name string `json:"name"`
     // Description 命名空间描述。
     Description string `json:"description"`
+    // Status 生命周期状态（active / suspended）；暂停的租户请求在鉴权前被拒绝。
+    Status string `json:"status"`
 }
 ```
 
 <a name="NamespaceListOut"></a>
-## type [NamespaceListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L75-L78>)
+## type [NamespaceListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L94-L97>)
 
 NamespaceListOut 定义命名空间列表输出结构体。
 
@@ -1209,8 +1363,20 @@ type NamespaceListOut struct {
 }
 ```
 
+<a name="NamespaceStatusIn"></a>
+## type [NamespaceStatusIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L81-L84>)
+
+NamespaceStatusIn 设置命名空间生命周期状态的请求体。
+
+```go
+type NamespaceStatusIn struct {
+    // Status 目标状态，只接受 active（恢复）与 suspended（暂停）。
+    Status string `json:"status" binding:"required,oneof=active suspended"`
+}
+```
+
 <a name="NamespaceUpdateIn"></a>
-## type [NamespaceUpdateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L23-L26>)
+## type [NamespaceUpdateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L25-L28>)
 
 NamespaceUpdateIn 定义命名空间更新输入结构体。
 
@@ -1320,7 +1486,7 @@ type RoleDetailOut struct {
 ```
 
 <a name="RoleListOut"></a>
-## type [RoleListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L104-L111>)
+## type [RoleListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L104-L113>)
 
 RoleListOut 定义角色列表输出结构体。
 
@@ -1329,7 +1495,9 @@ type RoleListOut struct {
     RoleBaseDetailOut
 
     // Permissions 角色关联的权限模板
-    Permissions []RolePermissionDetailOut `json:"permissions"`
+    // gorm:"-"：权限模板由处理器按 role_id 第二趟批量回填，屏蔽 GORM 把该切片当作关联关系解析
+    // （否则每次列表查询都会因无法推断外键而打出一条 schema 解析错误日志）
+    Permissions []RolePermissionDetailOut `json:"permissions" gorm:"-"`
 
     utils.BaseTotalOut
 }
@@ -1362,7 +1530,7 @@ RolePermissionIn 定义角色权限模板增删输入结构体。 以目标对�
 
 ```go
 type RolePermissionIn struct {
-    // Target 目标对象名（如 api:/api/v1/admin/user/list）
+    // Target 目标对象名（如 web:/api/v1/admin/user/list）
     Target string `json:"target" binding:"required,min=1,max=512"`
 
     // Action 操作名（如 POST）
@@ -1423,7 +1591,7 @@ type ServiceListOut struct {
 ```
 
 <a name="UserBaseDetailOut"></a>
-## type [UserBaseDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L66-L96>)
+## type [UserBaseDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L69-L99>)
 
 UserBaseDetailOut 定义用户基础详情输出结构体 包含用户的基本信息和系统字段，用于用户详情和列表展示
 
@@ -1462,7 +1630,7 @@ type UserBaseDetailOut struct {
 ```
 
 <a name="UserBatchActiveIn"></a>
-## type [UserBatchActiveIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L365-L368>)
+## type [UserBatchActiveIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L368-L371>)
 
 UserBatchActiveIn 批量设置用户激活状态的请求输入结构。 UnionIDs 接受标量（单个 unionID 字符串）或数组（多个 unionID 字符串）。
 
@@ -1474,7 +1642,7 @@ type UserBatchActiveIn struct {
 ```
 
 <a name="UserCreateIn"></a>
-## type [UserCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L40-L43>)
+## type [UserCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L43-L46>)
 
 UserCreateIn 定义管理员创建用户的输入结构体 继承个人资料与登录凭据结构，包含用户名、密码、昵称和邮箱
 
@@ -1486,7 +1654,7 @@ type UserCreateIn struct {
 ```
 
 <a name="UserDetailOut"></a>
-## type [UserDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L100-L106>)
+## type [UserDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L103-L109>)
 
 UserDetailOut 定义用户完整详情输出结构体 包含用户的基本信息及其关联的用户组列表，用于用户详情查询
 
@@ -1501,7 +1669,7 @@ type UserDetailOut struct {
 ```
 
 <a name="UserGroupIn"></a>
-## type [UserGroupIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L32-L36>)
+## type [UserGroupIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L35-L39>)
 
 UserGroupIn 定义用户加入/离开用户组的输入参数结构体。 成员关系命名空间恒为请求命名空间，入参不得指定。
 
@@ -1514,7 +1682,7 @@ type UserGroupIn struct {
 ```
 
 <a name="UserListOut"></a>
-## type [UserListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L110-L114>)
+## type [UserListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L113-L117>)
 
 UserListOut 定义用户列表输出结构体 用于分页查询用户列表时的返回结构，包含分页统计信息
 

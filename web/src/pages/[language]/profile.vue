@@ -34,6 +34,20 @@
               </v-row>
               <v-row density="compact">
                 <v-col cols="12">
+                  <v-select
+                    v-model="domains"
+                    v-bind="domainsProps"
+                    :items="domainOptions"
+                    :label="$t('model.accessKey.field.domains')"
+                    item-title="title"
+                    item-value="value"
+                    multiple
+                    chips
+                  />
+                </v-col>
+              </v-row>
+              <v-row density="compact">
+                <v-col cols="12">
                   <v-textarea
                     v-model="description"
                     v-bind="descriptionProps"
@@ -43,6 +57,30 @@
                 </v-col>
               </v-row>
             </v-form>
+          </template>
+        </temp-editable-dialog>
+
+        <!-- 修改可用领域：领域决定密钥能用于哪些对外服务，调整后立即生效 -->
+        <temp-editable-dialog
+          ref="editDomainsDialogRef"
+          :title="$t('title.accessKeyDomains')"
+          :confirm-disabled="editDomains.length === 0"
+          prepend-icon="mdi-shield-edit-outline"
+          force-editable
+          @confirm="accessKeyDomainsUpdateAction"
+        >
+          <template #body>
+            <v-select
+              v-model="editDomains"
+              :items="domainOptions"
+              :label="$t('model.accessKey.field.domains')"
+              :hint="$t('profile.accessKeyDomainsHint')"
+              persistent-hint
+              item-title="title"
+              item-value="value"
+              multiple
+              chips
+            />
           </template>
         </temp-editable-dialog>
 
@@ -65,6 +103,35 @@
             />
           </template>
         </confirm-dialog>
+
+        <!-- 一次性密钥弹窗：列表接口不返回 secret，创建响应是唯一一次下发明文的机会 -->
+        <app-dialog
+          v-model="secretDialog"
+          :title="$t('title.secretOnce')"
+          icon="mdi-key-plus"
+          size="sm"
+        >
+          <v-alert type="warning" variant="tonal" density="compact" class="mb-4">
+            {{ $t("profile.secretOnceTip") }}
+          </v-alert>
+          <div class="text-body-small on-surface-variant">
+            {{ $t("model.accessKey.field.accessKeyID") }}
+          </div>
+          <div class="d-flex align-center ga-2 mb-4">
+            <span class="font-mono text-body-medium text-break">{{ createdAccessKeyID }}</span>
+            <copy-btn :value="createdAccessKeyID" />
+          </div>
+          <div class="text-body-small on-surface-variant">
+            {{ $t("model.accessKey.field.accessKeySecret") }}
+          </div>
+          <div class="d-flex align-center ga-2">
+            <span class="font-mono text-body-medium text-break">{{ createdAccessKeySecret }}</span>
+            <copy-btn :value="createdAccessKeySecret" />
+          </div>
+          <template #footer>
+            <v-btn :text="$t('action.close')" variant="text" @click="secretDialog = false" />
+          </template>
+        </app-dialog>
 
         <div class="d-flex align-center mb-5">
           <div>
@@ -191,6 +258,35 @@
                   </v-expansion-panel-text>
                 </v-expansion-panel>
 
+                <!-- 加入租户：凭邀请码把自己加入其他租户的用户组（跨租户协作） -->
+                <v-expansion-panel eager>
+                  <expansion-panel-title
+                    icon="mdi-account-plus-outline"
+                    :title="$t('title.namespaceInvitation')"
+                    :subtitle="$t('profile.namespaceInvitationSubtitle')"
+                  />
+                  <v-expansion-panel-text>
+                    <v-text-field
+                      v-model="invitationCodeInput"
+                      :label="$t('model.namespace.field.invitationCode')"
+                      :hint="$t('profile.namespaceInvitationHint')"
+                      persistent-hint
+                      clearable
+                    />
+                    <div class="d-flex justify-end mt-2">
+                      <v-btn
+                        color="primary"
+                        variant="tonal"
+                        :disabled="!invitationCodeInput.trim() || redeemingInvitation"
+                        :loading="redeemingInvitation"
+                        @click="redeemInvitationAction"
+                      >
+                        {{ $t("action.confirm") }}
+                      </v-btn>
+                    </div>
+                  </v-expansion-panel-text>
+                </v-expansion-panel>
+
                 <!-- 访问密钥 -->
                 <v-expansion-panel eager>
                   <expansion-panel-title
@@ -234,10 +330,10 @@
                             <v-spacer />
                             <v-btn
                               variant="text"
-                              prepend-icon="mdi-content-copy"
-                              @click="copyToClipboard(key.accessKeySecret)"
+                              prepend-icon="mdi-shield-edit-outline"
+                              @click="openEditDomainsDialogAction(key)"
                             >
-                              {{ $t("action.copySecret") }}
+                              {{ $t("action.edit") }}
                             </v-btn>
                             <v-btn
                               variant="text"
@@ -254,6 +350,22 @@
                           >
                             {{ key.description }}
                           </div>
+                          <!-- 可用领域独占一行：决定该密钥能用于哪些对外服务（管理端 Web / 采集端上报） -->
+                          <div
+                            v-if="(key.domains ?? []).length > 0"
+                            class="d-flex flex-wrap ga-2 mt-2"
+                          >
+                            <v-chip
+                              v-for="domain in key.domains ?? []"
+                              :key="domain"
+                              density="compact"
+                              color="primary"
+                              prepend-icon="mdi-shield-key-outline"
+                            >
+                              {{ accessKeyDomainLabel(domain) }}
+                            </v-chip>
+                          </div>
+                          <!-- 时间字段单独成行，与领域标签区分开 -->
                           <div class="d-flex flex-wrap ga-2 mt-2">
                             <v-chip density="compact" prepend-icon="mdi-calendar-outline">
                               {{ $t("model.accessKey.field.createdAt") }}:
@@ -388,8 +500,10 @@ import {
   emailChange,
   accessKeyListGet,
   accessKeyCreate,
+  accessKeyUpdate,
   accessKeyRemove,
   accessKeyEnabled,
+  invitationRedeem,
 } from "@/apis/user";
 import i18n, { localeDatetimeFormat } from "@/utils/i18n";
 import { vuetifyCfg } from "@/utils/form";
@@ -397,7 +511,6 @@ import { useAppStore } from "@/stores/app";
 import router from "@/router";
 import type { accessKeyOut } from "@/apis/@types/user";
 import { DateTime } from "luxon";
-import { copyToClipboard } from "@/utils/clipboard";
 import { INVALID_PLACEHOLDER } from "@/utils/base";
 
 const route = useRoute();
@@ -405,6 +518,7 @@ const appStore = useAppStore();
 const userStore = useUserStore();
 const configSyncStore = useConfigSyncStore();
 const createAccessDialogRef = useTemplateRef("createAccessDialogRef");
+const editDomainsDialogRef = useTemplateRef("editDomainsDialogRef");
 const confirmDialogRef = useTemplateRef("confirmDialogRef");
 
 const profileForm = useForm({
@@ -440,9 +554,22 @@ const [newPasswordAgain, newPasswordAgainProps] = pwdResetForm.defineField(
 );
 const [enabled, enabledProps] = accessKeyCreateForm.defineField("enabled", vuetifyCfg);
 const [description, descriptionProps] = accessKeyCreateForm.defineField("description", vuetifyCfg);
+const [domains, domainsProps] = accessKeyCreateForm.defineField("domains", vuetifyCfg);
 const [expiredAt, expiredAtProps] = accessKeyCreateForm.defineField("expiredAt", vuetifyCfg);
 
+// domainOptions 是可用领域的多选项：取值与后端领域清单一致（web / reporter），
+// 由用户显式勾选，不默认把新密钥直接用于 Web。
+const domainOptions = computed(() => [
+  { value: "web", title: i18n.global.t("model.accessKey.domain.web") },
+  { value: "reporter", title: i18n.global.t("model.accessKey.domain.reporter") },
+]);
+
 const accessKeys = ref([] as accessKeyOut[]);
+
+// 一次性密钥：创建响应是唯一带明文 secret 的响应，仅在此弹窗展示，不进入列表状态
+const secretDialog = ref(false);
+const createdAccessKeyID = ref("");
+const createdAccessKeySecret = ref("");
 
 onMounted(() => {
   accessKeyListGetAction();
@@ -463,14 +590,63 @@ const openConfirmDialogAction = (key: accessKeyOut) => {
 };
 
 const openCreateAccessDialogAction = () => {
-  // 打开动作里原子复位全部字段：默认启用、不限过期时间、描述留空
+  // 打开动作里原子复位全部字段：默认启用、不限过期时间、描述与领域留空（领域必须手动选择）
   const defaults = {
     enabled: true,
     expiredAt: null,
     description: "",
+    domains: [],
   };
   accessKeyCreateForm.resetForm({ values: defaults });
   createAccessDialogRef.value?.open(defaults);
+};
+
+// accessKeyDomainLabel 把领域取值翻译为展示名；未知取值原样展示，
+// 避免后端新增领域时页面出现空白或裸键名
+const accessKeyDomainLabel = (domain: string): string => {
+  const key = `model.accessKey.domain.${domain}`;
+  const label = i18n.global.t(key);
+  return label === key ? domain : label;
+};
+
+// 可用领域编辑态：editingAccessKey 指向正在编辑的行，editDomains 为弹窗内的临时勾选值
+const editingAccessKey = ref<accessKeyOut | null>(null);
+const editDomains = ref<string[]>([]);
+
+const openEditDomainsDialogAction = (key: accessKeyOut) => {
+  editingAccessKey.value = key;
+  editDomains.value = [...(key.domains ?? [])];
+  editDomainsDialogRef.value?.open({});
+};
+
+const accessKeyDomainsUpdateAction = async (): Promise<void> => {
+  const key = editingAccessKey.value;
+  if (key === null) {
+    return;
+  }
+  await getResponse<accessKeyOut>(
+    accessKeyUpdate(key.id, { domains: editDomains.value }),
+    async (rsp) => {
+      // 就地替换该行（返回体为该密钥最新状态），避免整表刷新
+      const index = accessKeys.value.findIndex((item) => item.id === key.id);
+      if (index >= 0) {
+        accessKeys.value[index] = rsp.data;
+      }
+      editingAccessKey.value = null;
+      appStore.notify({
+        text: rsp.summary,
+        timeout: 3000,
+        color: "success",
+      });
+    },
+    async (rsp) => {
+      appStore.notify({
+        text: rsp.summary,
+        timeout: 3000,
+        color: "error",
+      });
+    },
+  );
 };
 
 const profileChangeSubmit = profileForm.handleSubmit(async (values) => {
@@ -574,15 +750,20 @@ const accessKeyCreateAction = accessKeyCreateForm.handleSubmit(async (values): P
     accessKeyCreate({
       enabled: values.enabled,
       description: values.description,
+      domains: (values.domains ?? []) as string[],
       expiredAt: values.expiredAt,
     }),
     async (rsp) => {
-      accessKeys.value.push(rsp.data);
+      // 明文 secret 只在创建响应里出现一次，先弹窗展示，再刷新列表（列表不带 secret）
+      createdAccessKeyID.value = rsp.data.accessKeyID;
+      createdAccessKeySecret.value = rsp.data.accessKeySecret ?? "";
+      secretDialog.value = true;
       appStore.notify({
         text: rsp.summary,
         timeout: 3000,
         color: "success",
       });
+      await accessKeyListGetAction();
     },
     async (rsp) => {
       appStore.notify({
@@ -613,5 +794,42 @@ const accessKeyRemoveAction = async (key: accessKeyOut): Promise<void> => {
       });
     },
   );
+};
+
+// ---- 邀请码兑换 ----
+// 兑换成功后立即刷新授权快照：新加入的命名空间要出现在右上角切换器中，
+// 否则用户会以为兑换没生效
+const invitationCodeInput = ref("");
+const redeemingInvitation = ref(false);
+
+const redeemInvitationAction = async (): Promise<void> => {
+  const code = invitationCodeInput.value.trim();
+  if (!code) {
+    return;
+  }
+  redeemingInvitation.value = true;
+  await getResponse<{ namespace: string; groupName: string }>(
+    invitationRedeem(code),
+    async (rsp) => {
+      invitationCodeInput.value = "";
+      await userStore.refreshAuthorization();
+      appStore.notify({
+        text: i18n.global.t("profile.namespaceInvitationRedeemed", {
+          namespace: rsp.data.namespace,
+          group: rsp.data.groupName,
+        }),
+        timeout: 5000,
+        color: "success",
+      });
+    },
+    async (rsp) => {
+      appStore.notify({
+        text: rsp.summary,
+        timeout: 3000,
+        color: "error",
+      });
+    },
+  );
+  redeemingInvitation.value = false;
 };
 </script>

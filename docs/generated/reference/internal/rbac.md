@@ -31,7 +31,7 @@ var ChangeKey = etcd.WithPrefix("rbac/") + "change"
 ```
 
 <a name="Broadcast"></a>
-## func [Broadcast](<https://gitee.com/olinex/zhongkui/blob/master/internal/rbac/sync.go#L176>)
+## func [Broadcast](<https://gitee.com/olinex/zhongkui/blob/master/internal/rbac/sync.go#L177>)
 
 ```go
 func Broadcast(ctx context.Context, client *etcd.EtcdClient, reason string) error
@@ -95,7 +95,7 @@ func ReconcileGroupLocked(db *database.DB, enforcer *casbin.SyncedEnforcer, owne
 
 ReconcileGroupLocked 在调用方已持有 WithWriteLock 锁的前提下，把指定用户组的 p 行重算为 「关联角色权限模板的并集」。
 
-物化是幂等的：先读取该用户组节点现有 p 行，与目标集合做差量，经 enforcer 增删； 目标集合之外的旧行（含命名空间或效果不一致的行）一并删除。
+物化是幂等的：先读取该用户组节点现有 p 行，与目标集合做差量，经 enforcer 增删； 目标集合之外的旧行（含命名空间不一致的行）一并删除。
 
 参数:
 
@@ -149,7 +149,7 @@ WithWriteLock 在持有进程级策略写锁的情况下执行 fn。
 - error: fn 返回的错误
 
 <a name="ChangeEvent"></a>
-## type [ChangeEvent](<https://gitee.com/olinex/zhongkui/blob/master/internal/rbac/sync.go#L34-L37>)
+## type [ChangeEvent](<https://gitee.com/olinex/zhongkui/blob/master/internal/rbac/sync.go#L35-L38>)
 
 ChangeEvent RBAC 策略变更事件负载。 仅承载触发来源用于日志与排障，不承载策略内容：消费方收到事件后一律 从共享存储全量重载，避免事件乱序或丢失导致内存与 DB 不一致。
 
@@ -198,7 +198,7 @@ ReconcileAllGroups 遍历全部用户组，按「用户组 → 角色 → 权限
 - error: 查询或写入失败时返回错误
 
 <a name="Sync"></a>
-## type [Sync](<https://gitee.com/olinex/zhongkui/blob/master/internal/rbac/sync.go#L46-L64>)
+## type [Sync](<https://gitee.com/olinex/zhongkui/blob/master/internal/rbac/sync.go#L47-L65>)
 
 Sync RBAC 策略同步器，后台监听 etcd 变更键并在收到事件后于进程级策略写锁内 全量重载策略，使任意副本的写入即时对其余副本可见；另以固定间隔无条件全量重载， 兜住广播不可靠的场景。底层复用 etcd 通用 Watcher（断线自动重连、ctx 取消退出、 单事件回调失败仅告警），未绑定 etcd 客户端时退化为纯兜底重载。
 
@@ -211,7 +211,7 @@ type Sync struct {
 ```
 
 <a name="New"></a>
-### func [New](<https://gitee.com/olinex/zhongkui/blob/master/internal/rbac/sync.go#L77>)
+### func [New](<https://gitee.com/olinex/zhongkui/blob/master/internal/rbac/sync.go#L78>)
 
 ```go
 func New(enforcer *casbin.SyncedEnforcer, client *etcd.EtcdClient, logger *logging.Logger) *Sync
@@ -230,7 +230,7 @@ New 创建 RBAC 策略同步器。 client 为 nil（本地/测试未配置 etcd�
 - \*Sync: 初始化完成的同步器实例
 
 <a name="Sync.Broadcast"></a>
-### func \(\*Sync\) [Broadcast](<https://gitee.com/olinex/zhongkui/blob/master/internal/rbac/sync.go#L190>)
+### func \(\*Sync\) [Broadcast](<https://gitee.com/olinex/zhongkui/blob/master/internal/rbac/sync.go#L191>)
 
 ```go
 func (s *Sync) Broadcast(ctx context.Context, reason string) error
@@ -248,7 +248,7 @@ Broadcast 广播策略变更事件，通知其它副本重载策略。 在元数
 - error: 广播失败时返回错误
 
 <a name="Sync.Reload"></a>
-### func \(\*Sync\) [Reload](<https://gitee.com/olinex/zhongkui/blob/master/internal/rbac/sync.go#L204>)
+### func \(\*Sync\) [Reload](<https://gitee.com/olinex/zhongkui/blob/master/internal/rbac/sync.go#L205>)
 
 ```go
 func (s *Sync) Reload(ctx context.Context, reason string) error
@@ -266,7 +266,7 @@ Reload 在进程级策略写锁内从共享存储全量重载策略。 与本地
 - error: 重载失败时返回错误
 
 <a name="Sync.Shutdown"></a>
-### func \(\*Sync\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/rbac/sync.go#L125>)
+### func \(\*Sync\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/rbac/sync.go#L126>)
 
 ```go
 func (s *Sync) Shutdown(ctx context.Context) error
@@ -283,7 +283,7 @@ Shutdown 取消后台监听与兜底重载并等待其退出，实现依赖注�
 - error: 等待超时时返回 ctx 的错误
 
 <a name="Sync.Start"></a>
-### func \(\*Sync\) [Start](<https://gitee.com/olinex/zhongkui/blob/master/internal/rbac/sync.go#L99>)
+### func \(\*Sync\) [Start](<https://gitee.com/olinex/zhongkui/blob/master/internal/rbac/sync.go#L100>)
 
 ```go
 func (s *Sync) Start(ctx context.Context) error

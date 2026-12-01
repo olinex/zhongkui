@@ -9,6 +9,7 @@ import (
 	. "github.com/smartystreets/goconvey/convey"
 	g "google.golang.org/grpc"
 	"google.golang.org/grpc/health/grpc_health_v1"
+	"zhongkuisec.com/zhongkui/internal/pkg/auth"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
@@ -21,11 +22,11 @@ type mockAuthenticator struct {
 
 // Handle 模拟身份验证处理逻辑
 // 如果shouldFail为true，返回错误；否则返回预设的userID
-func (m *mockAuthenticator) Handle(ctx context.Context, method, token string) (string, error) {
+func (m *mockAuthenticator) Handle(ctx context.Context, method, token string) (*auth.Principal, error) {
 	if m.shouldFail {
-		return "", errors.New("authentication failed")
+		return nil, errors.New("authentication failed")
 	}
-	return m.userID, nil
+	return &auth.Principal{UserID: m.userID}, nil
 }
 
 // TestNewServer_NilConfig 测试当配置为nil时创建服务器的行为

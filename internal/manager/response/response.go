@@ -278,6 +278,25 @@ func CreateTagRuleSampleInputError(msgID string, args ...any) *CodeError {
 	})
 }
 
+// CreateTagRuleRevealForbiddenError 创建一个标签规则解密字段未授权的 CodeError
+// 用于「规则通过 crypto.reveal 引用了敏感字段，但操作人在规则所属命名空间没有该字段
+// 明文查看权限」的拒绝场景：用 400 + CodeTagRuleRevealForbidden，详情经 DetailContext
+// 按请求语言本地化，供前端直接展示是哪个字段缺权限。
+// msgID 对应的键须在 en.toml / zh-Hans.toml 的 [error] 表中齐备，参数为字段名。
+//
+// 参数：
+//   - msgID: 国际化消息 ID，对应翻译文件中 "error.{msgID}" 键
+//   - args: 消息模板的格式化参数（通常为字段名）
+//
+// 返回值：
+//   - *CodeError: HTTP 状态码为 400，业务码为 CodeTagRuleRevealForbidden 的错误实例
+func CreateTagRuleRevealForbiddenError(msgID string, args ...any) *CodeError {
+	return CreateCodeError(http.StatusBadRequest, CodeTagRuleRevealForbidden, &DetailContext{
+		MsgID: msgID,
+		args:  args,
+	})
+}
+
 // CreateBadUrlParamError 创建一个 URL 路径参数错误的 CodeError
 // 用于处理 URL 路径参数（如 /api/user/:id 中的 :id）的验证失败场景。
 // 错误详情使用 DetailContext 包装，支持国际化消息模板。

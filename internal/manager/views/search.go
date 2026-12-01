@@ -286,14 +286,20 @@ type AgentMemoryListGetFilterBy struct {
 
 type AgentMemoryListGetSearchIn struct {
 	Pagination
-	Greedy   bool                        `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery         `mapstructure:"keyword"`
 	OrderBy  []AgentMemoryListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *AgentMemoryListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                    `mapstructure:"fields"`
 }
 
-func (s *AgentMemoryListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *AgentMemoryListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *AgentMemoryListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{}
 }
 
 func (s *AgentMemoryListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -522,6 +528,7 @@ func (s *AgentMemoryListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"createdAt",
 			"updatedAt",
 		},
+		KeywordFields: []string{},
 	}
 }
 
@@ -768,14 +775,25 @@ type AgentSkillListGetFilterBy struct {
 
 type AgentSkillListGetSearchIn struct {
 	Pagination
-	Greedy   bool                       `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery        `mapstructure:"keyword"`
 	OrderBy  []AgentSkillListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *AgentSkillListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                   `mapstructure:"fields"`
 }
 
-func (s *AgentSkillListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *AgentSkillListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *AgentSkillListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "keyword", Column: "name", Actions: []string{
+			"ctn",
+			"ictn",
+		}},
+	}
 }
 
 func (s *AgentSkillListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -994,6 +1012,9 @@ func (s *AgentSkillListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"fixedFields",
 			"createdAt",
 			"updatedAt",
+		},
+		KeywordFields: []string{
+			"keyword",
 		},
 	}
 }
@@ -1219,14 +1240,53 @@ type CapturerListGetFilterBy struct {
 
 type CapturerListGetSearchIn struct {
 	Pagination
-	Greedy   bool                     `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery      `mapstructure:"keyword"`
 	OrderBy  []CapturerListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *CapturerListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                 `mapstructure:"fields"`
 }
 
-func (s *CapturerListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *CapturerListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *CapturerListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "name", Column: "name", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+		{Name: "version", Column: "version", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+	}
 }
 
 func (s *CapturerListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -1446,6 +1506,10 @@ func (s *CapturerListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"createdAt",
 			"updatedAt",
 			"namespace",
+			"name",
+			"version",
+		},
+		KeywordFields: []string{
 			"name",
 			"version",
 		},
@@ -1695,14 +1759,37 @@ type DatasourceListGetFilterBy struct {
 
 type DatasourceListGetSearchIn struct {
 	Pagination
-	Greedy   bool                       `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery        `mapstructure:"keyword"`
 	OrderBy  []DatasourceListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *DatasourceListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                   `mapstructure:"fields"`
 }
 
-func (s *DatasourceListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *DatasourceListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *DatasourceListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "name", Column: "name", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+	}
 }
 
 func (s *DatasourceListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -1928,6 +2015,9 @@ func (s *DatasourceListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"config",
 			"description",
 		},
+		KeywordFields: []string{
+			"name",
+		},
 	}
 }
 
@@ -2130,14 +2220,37 @@ type GroupListGetFilterBy struct {
 
 type GroupListGetSearchIn struct {
 	Pagination
-	Greedy   bool                  `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery   `mapstructure:"keyword"`
 	OrderBy  []GroupListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *GroupListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string              `mapstructure:"fields"`
 }
 
-func (s *GroupListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *GroupListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *GroupListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "name", Column: "name", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+	}
 }
 
 func (s *GroupListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -2342,6 +2455,9 @@ func (s *GroupListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"description",
 			"builtin",
 			"roles",
+		},
+		KeywordFields: []string{
+			"name",
 		},
 	}
 }
@@ -2681,14 +2797,20 @@ type HttpTransportListGetFilterBy struct {
 
 type HttpTransportListGetSearchIn struct {
 	Pagination
-	Greedy   bool                          `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery           `mapstructure:"keyword"`
 	OrderBy  []HttpTransportListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy HttpTransportListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                      `mapstructure:"fields"`
 }
 
-func (s *HttpTransportListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *HttpTransportListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *HttpTransportListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{}
 }
 
 func (s *HttpTransportListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -3472,6 +3594,7 @@ func (s *HttpTransportListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"serverEndTimestamp",
 			"tags",
 		},
+		KeywordFields: []string{},
 	}
 }
 
@@ -3876,14 +3999,20 @@ type Ipv4TcpListGetFilterBy struct {
 
 type Ipv4TcpListGetSearchIn struct {
 	Pagination
-	Greedy   bool                    `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery     `mapstructure:"keyword"`
 	OrderBy  []Ipv4TcpListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy Ipv4TcpListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                `mapstructure:"fields"`
 }
 
-func (s *Ipv4TcpListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *Ipv4TcpListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *Ipv4TcpListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{}
 }
 
 func (s *Ipv4TcpListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -4314,6 +4443,7 @@ func (s *Ipv4TcpListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"tcpStreamID",
 			"payload",
 		},
+		KeywordFields: []string{},
 	}
 }
 
@@ -4718,14 +4848,20 @@ type Ipv6TcpListGetFilterBy struct {
 
 type Ipv6TcpListGetSearchIn struct {
 	Pagination
-	Greedy   bool                    `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery     `mapstructure:"keyword"`
 	OrderBy  []Ipv6TcpListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy Ipv6TcpListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                `mapstructure:"fields"`
 }
 
-func (s *Ipv6TcpListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *Ipv6TcpListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *Ipv6TcpListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{}
 }
 
 func (s *Ipv6TcpListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -5141,6 +5277,7 @@ func (s *Ipv6TcpListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"tcpStreamID",
 			"payload",
 		},
+		KeywordFields: []string{},
 	}
 }
 
@@ -5387,14 +5524,37 @@ type KnowledgeDocumentListGetFilterBy struct {
 
 type KnowledgeDocumentListGetSearchIn struct {
 	Pagination
-	Greedy   bool                              `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery               `mapstructure:"keyword"`
 	OrderBy  []KnowledgeDocumentListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *KnowledgeDocumentListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                          `mapstructure:"fields"`
 }
 
-func (s *KnowledgeDocumentListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *KnowledgeDocumentListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *KnowledgeDocumentListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "title", Column: "title", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+	}
 }
 
 func (s *KnowledgeDocumentListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -5628,6 +5788,9 @@ func (s *KnowledgeDocumentListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"lastUsedAt",
 			"createdAt",
 			"updatedAt",
+		},
+		KeywordFields: []string{
+			"title",
 		},
 	}
 }
@@ -5875,14 +6038,37 @@ type LlmModelListGetFilterBy struct {
 
 type LlmModelListGetSearchIn struct {
 	Pagination
-	Greedy   bool                     `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery      `mapstructure:"keyword"`
 	OrderBy  []LlmModelListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *LlmModelListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                 `mapstructure:"fields"`
 }
 
-func (s *LlmModelListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *LlmModelListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *LlmModelListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "name", Column: "name", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+	}
 }
 
 func (s *LlmModelListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -6144,6 +6330,9 @@ func (s *LlmModelListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"thinkingOffValue",
 			"apiMode",
 		},
+		KeywordFields: []string{
+			"name",
+		},
 	}
 }
 
@@ -6390,14 +6579,37 @@ type LlmToolListGetFilterBy struct {
 
 type LlmToolListGetSearchIn struct {
 	Pagination
-	Greedy   bool                    `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery     `mapstructure:"keyword"`
 	OrderBy  []LlmToolListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *LlmToolListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                `mapstructure:"fields"`
 }
 
-func (s *LlmToolListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *LlmToolListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *LlmToolListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "name", Column: "name", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+	}
 }
 
 func (s *LlmToolListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -6625,6 +6837,9 @@ func (s *LlmToolListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"remoteName",
 			"enabled",
 			"description",
+		},
+		KeywordFields: []string{
+			"name",
 		},
 	}
 }
@@ -6872,14 +7087,37 @@ type McpServerListGetFilterBy struct {
 
 type McpServerListGetSearchIn struct {
 	Pagination
-	Greedy   bool                      `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery       `mapstructure:"keyword"`
 	OrderBy  []McpServerListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *McpServerListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                  `mapstructure:"fields"`
 }
 
-func (s *McpServerListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *McpServerListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *McpServerListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "name", Column: "name", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+	}
 }
 
 func (s *McpServerListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -7111,6 +7349,9 @@ func (s *McpServerListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"enabled",
 			"description",
 		},
+		KeywordFields: []string{
+			"name",
+		},
 	}
 }
 
@@ -7313,14 +7554,37 @@ type NamespaceListGetFilterBy struct {
 
 type NamespaceListGetSearchIn struct {
 	Pagination
-	Greedy   bool                      `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery       `mapstructure:"keyword"`
 	OrderBy  []NamespaceListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *NamespaceListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                  `mapstructure:"fields"`
 }
 
-func (s *NamespaceListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *NamespaceListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *NamespaceListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "name", Column: "name", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+	}
 }
 
 func (s *NamespaceListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -7399,6 +7663,8 @@ func (s *NamespaceListGetSearchIn) ResolveSelectColumns() []string {
 			add("name")
 		case "description":
 			add("description")
+		case "status":
+			add("status")
 		}
 	}
 	return columns
@@ -7516,6 +7782,10 @@ func (s *NamespaceListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"updatedAt",
 			"name",
 			"description",
+			"status",
+		},
+		KeywordFields: []string{
+			"name",
 		},
 	}
 }
@@ -7773,14 +8043,20 @@ type NetworkStackListGetFilterBy struct {
 
 type NetworkStackListGetSearchIn struct {
 	Pagination
-	Greedy   bool                         `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery          `mapstructure:"keyword"`
 	OrderBy  []NetworkStackListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy NetworkStackListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                     `mapstructure:"fields"`
 }
 
-func (s *NetworkStackListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *NetworkStackListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *NetworkStackListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{}
 }
 
 func (s *NetworkStackListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -7962,6 +8238,7 @@ func (s *NetworkStackListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"payloadStartOffset",
 			"payloadEndOffset",
 		},
+		KeywordFields: []string{},
 	}
 }
 
@@ -8208,14 +8485,37 @@ type NotificationChannelListGetFilterBy struct {
 
 type NotificationChannelListGetSearchIn struct {
 	Pagination
-	Greedy   bool                                `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery                 `mapstructure:"keyword"`
 	OrderBy  []NotificationChannelListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *NotificationChannelListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                            `mapstructure:"fields"`
 }
 
-func (s *NotificationChannelListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *NotificationChannelListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *NotificationChannelListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "name", Column: "name", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+	}
 }
 
 func (s *NotificationChannelListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -8442,6 +8742,9 @@ func (s *NotificationChannelListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"config",
 			"description",
 		},
+		KeywordFields: []string{
+			"name",
+		},
 	}
 }
 
@@ -8666,14 +8969,37 @@ type NotificationGroupListGetFilterBy struct {
 
 type NotificationGroupListGetSearchIn struct {
 	Pagination
-	Greedy   bool                              `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery               `mapstructure:"keyword"`
 	OrderBy  []NotificationGroupListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *NotificationGroupListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                          `mapstructure:"fields"`
 }
 
-func (s *NotificationGroupListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *NotificationGroupListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *NotificationGroupListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "name", Column: "name", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+	}
 }
 
 func (s *NotificationGroupListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -8885,6 +9211,9 @@ func (s *NotificationGroupListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"isDefault",
 			"description",
 			"targetCount",
+		},
+		KeywordFields: []string{
+			"name",
 		},
 	}
 }
@@ -9132,14 +9461,20 @@ type NotificationRecordListGetFilterBy struct {
 
 type NotificationRecordListGetSearchIn struct {
 	Pagination
-	Greedy   bool                               `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery                `mapstructure:"keyword"`
 	OrderBy  []NotificationRecordListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *NotificationRecordListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                           `mapstructure:"fields"`
 }
 
-func (s *NotificationRecordListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *NotificationRecordListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *NotificationRecordListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{}
 }
 
 func (s *NotificationRecordListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -9362,6 +9697,7 @@ func (s *NotificationRecordListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"messageID",
 			"notifiedAt",
 		},
+		KeywordFields: []string{},
 	}
 }
 
@@ -9652,14 +9988,37 @@ type NotificationTargetListGetFilterBy struct {
 
 type NotificationTargetListGetSearchIn struct {
 	Pagination
-	Greedy   bool                               `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery                `mapstructure:"keyword"`
 	OrderBy  []NotificationTargetListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *NotificationTargetListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                           `mapstructure:"fields"`
 }
 
-func (s *NotificationTargetListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *NotificationTargetListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *NotificationTargetListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "name", Column: "name", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+	}
 }
 
 func (s *NotificationTargetListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -9921,6 +10280,9 @@ func (s *NotificationTargetListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"channelName",
 			"channelType",
 			"channelEnabled",
+		},
+		KeywordFields: []string{
+			"name",
 		},
 	}
 }
@@ -10190,14 +10552,37 @@ type NotificationTemplateListGetFilterBy struct {
 
 type NotificationTemplateListGetSearchIn struct {
 	Pagination
-	Greedy   bool                                 `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery                  `mapstructure:"keyword"`
 	OrderBy  []NotificationTemplateListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *NotificationTemplateListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                             `mapstructure:"fields"`
 }
 
-func (s *NotificationTemplateListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *NotificationTemplateListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *NotificationTemplateListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "event", Column: "event", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+	}
 }
 
 func (s *NotificationTemplateListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -10439,6 +10824,9 @@ func (s *NotificationTemplateListGetSearchIn) GetOptions() *utils.SearchOptions 
 			"source",
 			"description",
 		},
+		KeywordFields: []string{
+			"event",
+		},
 	}
 }
 
@@ -10488,14 +10876,20 @@ type PeriodicReportFeedListGetFilterBy struct {
 
 type PeriodicReportFeedListGetSearchIn struct {
 	Pagination
-	Greedy   bool                               `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery                `mapstructure:"keyword"`
 	OrderBy  []PeriodicReportFeedListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *PeriodicReportFeedListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                           `mapstructure:"fields"`
 }
 
-func (s *PeriodicReportFeedListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *PeriodicReportFeedListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *PeriodicReportFeedListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{}
 }
 
 func (s *PeriodicReportFeedListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -10578,6 +10972,7 @@ func (s *PeriodicReportFeedListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"triggerAt",
 			"createdAt",
 		},
+		KeywordFields: []string{},
 	}
 }
 
@@ -10802,14 +11197,25 @@ type PeriodicReportPlanListGetFilterBy struct {
 
 type PeriodicReportPlanListGetSearchIn struct {
 	Pagination
-	Greedy   bool                               `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery                `mapstructure:"keyword"`
 	OrderBy  []PeriodicReportPlanListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *PeriodicReportPlanListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                           `mapstructure:"fields"`
 }
 
-func (s *PeriodicReportPlanListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *PeriodicReportPlanListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *PeriodicReportPlanListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "keyword", Column: "name", Actions: []string{
+			"ctn",
+			"ictn",
+		}},
+	}
 }
 
 func (s *PeriodicReportPlanListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -11028,6 +11434,9 @@ func (s *PeriodicReportPlanListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"createdAt",
 			"updatedAt",
 		},
+		KeywordFields: []string{
+			"keyword",
+		},
 	}
 }
 
@@ -11138,14 +11547,20 @@ type PeriodicReportRunListGetFilterBy struct {
 
 type PeriodicReportRunListGetSearchIn struct {
 	Pagination
-	Greedy   bool                              `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery               `mapstructure:"keyword"`
 	OrderBy  []PeriodicReportRunListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *PeriodicReportRunListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                          `mapstructure:"fields"`
 }
 
-func (s *PeriodicReportRunListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *PeriodicReportRunListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *PeriodicReportRunListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{}
 }
 
 func (s *PeriodicReportRunListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -11268,6 +11683,7 @@ func (s *PeriodicReportRunListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"finishedAt",
 			"createdAt",
 		},
+		KeywordFields: []string{},
 	}
 }
 
@@ -11360,14 +11776,25 @@ type PeriodicReportWatchListGetFilterBy struct {
 
 type PeriodicReportWatchListGetSearchIn struct {
 	Pagination
-	Greedy   bool                                `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery                 `mapstructure:"keyword"`
 	OrderBy  []PeriodicReportWatchListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *PeriodicReportWatchListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                            `mapstructure:"fields"`
 }
 
-func (s *PeriodicReportWatchListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *PeriodicReportWatchListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *PeriodicReportWatchListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "keyword", Column: "name", Actions: []string{
+			"ctn",
+			"ictn",
+		}},
+	}
 }
 
 func (s *PeriodicReportWatchListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -11471,6 +11898,9 @@ func (s *PeriodicReportWatchListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"watched",
 			"createdAt",
 			"updatedAt",
+		},
+		KeywordFields: []string{
+			"keyword",
 		},
 	}
 }
@@ -11696,14 +12126,53 @@ type RbacPolicyTemplateListGetFilterBy struct {
 
 type RbacPolicyTemplateListGetSearchIn struct {
 	Pagination
-	Greedy   bool                               `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery                `mapstructure:"keyword"`
 	OrderBy  []RbacPolicyTemplateListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *RbacPolicyTemplateListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                           `mapstructure:"fields"`
 }
 
-func (s *RbacPolicyTemplateListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *RbacPolicyTemplateListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *RbacPolicyTemplateListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "target", Column: "target", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+		{Name: "action", Column: "action", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+	}
 }
 
 func (s *RbacPolicyTemplateListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -11926,6 +12395,10 @@ func (s *RbacPolicyTemplateListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"action",
 			"scope",
 		},
+		KeywordFields: []string{
+			"target",
+			"action",
+		},
 	}
 }
 
@@ -12128,14 +12601,37 @@ type RoleListGetFilterBy struct {
 
 type RoleListGetSearchIn struct {
 	Pagination
-	Greedy   bool                 `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery  `mapstructure:"keyword"`
 	OrderBy  []RoleListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *RoleListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string             `mapstructure:"fields"`
 }
 
-func (s *RoleListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *RoleListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *RoleListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "name", Column: "name", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+	}
 }
 
 func (s *RoleListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -12340,6 +12836,9 @@ func (s *RoleListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"description",
 			"builtin",
 			"permissions",
+		},
+		KeywordFields: []string{
+			"name",
 		},
 	}
 }
@@ -12671,14 +13170,27 @@ type TagEventRecordListGetFilterBy struct {
 
 type TagEventRecordListGetSearchIn struct {
 	Pagination
-	Greedy   bool                           `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery            `mapstructure:"keyword"`
 	OrderBy  []TagEventRecordListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *TagEventRecordListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                       `mapstructure:"fields"`
 }
 
-func (s *TagEventRecordListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *TagEventRecordListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *TagEventRecordListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "ruleName", Column: "rule_name", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"ctn",
+		}},
+	}
 }
 
 func (s *TagEventRecordListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -12946,6 +13458,9 @@ func (s *TagEventRecordListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"status",
 			"detectedAt",
 		},
+		KeywordFields: []string{
+			"ruleName",
+		},
 	}
 }
 
@@ -13192,14 +13707,37 @@ type TagEventRuleListGetFilterBy struct {
 
 type TagEventRuleListGetSearchIn struct {
 	Pagination
-	Greedy   bool                         `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery          `mapstructure:"keyword"`
 	OrderBy  []TagEventRuleListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *TagEventRuleListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                     `mapstructure:"fields"`
 }
 
-func (s *TagEventRuleListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *TagEventRuleListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *TagEventRuleListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "name", Column: "name", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+	}
 }
 
 func (s *TagEventRuleListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -13424,6 +13962,9 @@ func (s *TagEventRuleListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"matchAll",
 			"suppressWindow",
 			"enabled",
+		},
+		KeywordFields: []string{
+			"name",
 		},
 	}
 }
@@ -13671,14 +14212,37 @@ type TagRuleListGetFilterBy struct {
 
 type TagRuleListGetSearchIn struct {
 	Pagination
-	Greedy   bool                    `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery     `mapstructure:"keyword"`
 	OrderBy  []TagRuleListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *TagRuleListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                `mapstructure:"fields"`
 }
 
-func (s *TagRuleListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *TagRuleListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *TagRuleListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "name", Column: "name", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+	}
 }
 
 func (s *TagRuleListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -13900,6 +14464,9 @@ func (s *TagRuleListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"description",
 			"model",
 			"enabled",
+		},
+		KeywordFields: []string{
+			"name",
 		},
 	}
 }
@@ -14125,14 +14692,37 @@ type TagRuleSampleListGetFilterBy struct {
 
 type TagRuleSampleListGetSearchIn struct {
 	Pagination
-	Greedy   bool                          `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery           `mapstructure:"keyword"`
 	OrderBy  []TagRuleSampleListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *TagRuleSampleListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string                      `mapstructure:"fields"`
 }
 
-func (s *TagRuleSampleListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *TagRuleSampleListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *TagRuleSampleListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "name", Column: "name", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+	}
 }
 
 func (s *TagRuleSampleListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -14341,6 +14931,9 @@ func (s *TagRuleSampleListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"model",
 			"name",
 			"description",
+		},
+		KeywordFields: []string{
+			"name",
 		},
 	}
 }
@@ -14610,14 +15203,69 @@ type UserListGetFilterBy struct {
 
 type UserListGetSearchIn struct {
 	Pagination
-	Greedy   bool                 `mapstructure:"greedy" default:"false"`
+	Keyword  *utils.KeywordQuery  `mapstructure:"keyword"`
 	OrderBy  []UserListGetOrderBy `mapstructure:"orderBy"`
 	FilterBy *UserListGetFilterBy `mapstructure:"filterBy"`
 	Fields   []string             `mapstructure:"fields"`
 }
 
-func (s *UserListGetSearchIn) GetGreedy() bool {
-	return s.Greedy
+func (s *UserListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *UserListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "username", Column: "username", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+		{Name: "nickleName", Column: "nickle_name", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+		{Name: "email", Column: "email", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"npfx",
+			"ipfx",
+			"inpfx",
+			"sfx",
+			"nsfx",
+			"isfx",
+			"insfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+	}
 }
 
 func (s *UserListGetSearchIn) GetOrderBy() []utils.OrderByItem {
@@ -14887,6 +15535,11 @@ func (s *UserListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"email",
 			"active",
 			"frontendConfigSyncEnabled",
+		},
+		KeywordFields: []string{
+			"username",
+			"nickleName",
+			"email",
 		},
 	}
 }

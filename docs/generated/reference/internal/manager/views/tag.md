@@ -112,7 +112,7 @@ var SampleS3Fields = map[string][]string{
 func CopySampleS3Objects(c *gin.Context, client *s3.S3Client, model string, input map[string]any, uid string) (cleanup func(), err error)
 ```
 
-CopySampleS3Objects 将 input 中目标模型引用到的 S3 body 对象复制为样例专属副本， 并将 input 中的对应字段原地改写为副本对象键。 每个源对象键在复制前经对象级授权（views.AuthorizeTrafficBodyObject）： 源键须归属当前请求命名空间下该模型的对应字段，否则拒绝——否则服务端复制会变成 跨租户对象读取（用请求体里的任意对象键把他人流量正文复制成自己的样例副本）。 源对象不存在（如已被生命周期过期删除）时返回错误，由调用方拒绝创建。 返回的 cleanup 用于复制中途失败或后续落库失败时回滚已生成的副本对象。
+CopySampleS3Objects 将 input 中目标模型引用到的 S3 body 对象复制为样例专属副本， 并将 input 中的对应字段原地改写为副本对象键。 每个源对象键在复制前经对象级授权（utils.AuthorizeTrafficBodyObject）： 源键须归属当前请求命名空间下该模型的对应字段，否则拒绝——否则服务端复制会变成 跨租户对象读取（用请求体里的任意对象键把他人流量正文复制成自己的样例副本）。 源对象不存在（如已被生命周期过期删除）时返回错误，由调用方拒绝创建。 返回的 cleanup 用于复制中途失败或后续落库失败时回滚已生成的副本对象。
 
 <a name="DeleteSampleS3Objects"></a>
 ## func [DeleteSampleS3Objects](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/s3_sample.go#L98>)
@@ -268,7 +268,7 @@ func TagEventRuleVersionRollback(c *gin.Context)
 TagEventRuleVersionRollback 处理标签事件规则回滚的请求。 将规则回滚到指定历史版本：回滚前先快照当前内容，再从目标版本解析并校验条件， 校验通过后落库并重建条件集合。 仅允许回滚当前命名空间内的规则。
 
 <a name="TagRuleBatchDelete"></a>
-## func [TagRuleBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L527>)
+## func [TagRuleBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L528>)
 
 ```go
 func TagRuleBatchDelete(c *gin.Context)
@@ -277,7 +277,7 @@ func TagRuleBatchDelete(c *gin.Context)
 TagRuleBatchDelete 批量删除标签规则。 逐条复用原 tagRuleDelete 的事务级联删版本 \+ notifyTagRuleChange 语义； 规则不存在（或不属于当前命名空间）视为成功跳过（幂等）。
 
 <a name="TagRuleBatchSetEnabled"></a>
-## func [TagRuleBatchSetEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L573>)
+## func [TagRuleBatchSetEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L574>)
 
 ```go
 func TagRuleBatchSetEnabled(enabled bool) gin.HandlerFunc
@@ -309,7 +309,7 @@ func TagRuleDetailGet(c *gin.Context)
 TagRuleDetailGet 处理获取标签规则详情的请求。 返回规则的完整内容与最新历史版本号、版本总数；仅允许访问当前命名空间内的规则。
 
 <a name="TagRuleDryRun"></a>
-## func [TagRuleDryRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L868>)
+## func [TagRuleDryRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L956>)
 
 ```go
 func TagRuleDryRun(c *gin.Context)
@@ -318,7 +318,7 @@ func TagRuleDryRun(c *gin.Context)
 TagRuleDryRun 处理单规则 dry\-run 的请求。 仅针对一条候选规则（rego），先经公共 Rego 校验（语法 \+ 契约 \+ 组级编译）， 校验通过后再经 CompileRule 编译并评估输入文档。 评估前按请求命名空间绑定第三方数据源池，规则内的 sqlite.query 可查询裸名 vtable。 输出仅含错误消息文本，不返回错误对象，避免错误堆栈等实现细节泄露。
 
 <a name="TagRuleDryRunGroup"></a>
-## func [TagRuleDryRunGroup](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L908>)
+## func [TagRuleDryRunGroup](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L996>)
 
 ```go
 func TagRuleDryRunGroup(c *gin.Context)
@@ -327,7 +327,7 @@ func TagRuleDryRunGroup(c *gin.Context)
 TagRuleDryRunGroup 处理规则组 dry\-run 的请求。 针对一组候选规则（rules），先经公共 Rego 校验（逐条语法契约 \+ 整组语义编译）， 校验通过后再经 CompileGroup 编译并评估输入文档， 评估前按请求命名空间绑定第三方数据源池，规则内的 sqlite.query 可查询裸名 vtable。 输出逐规则详情与合并标签。 输出仅含错误消息文本，不返回错误对象，避免错误堆栈等实现细节泄露。
 
 <a name="TagRuleFunctions"></a>
-## func [TagRuleFunctions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L723>)
+## func [TagRuleFunctions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L730>)
 
 ```go
 func TagRuleFunctions(c *gin.Context)
@@ -345,7 +345,7 @@ func TagRuleListGet(c *gin.Context)
 TagRuleListGet 处理获取标签规则列表的请求。 支持分页、排序与过滤（时间/名称/目标类型/启用状态），仅返回当前命名空间内的规则。
 
 <a name="TagRuleModelMetadata"></a>
-## func [TagRuleModelMetadata](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L658>)
+## func [TagRuleModelMetadata](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L665>)
 
 ```go
 func TagRuleModelMetadata(c *gin.Context)
@@ -354,7 +354,7 @@ func TagRuleModelMetadata(c *gin.Context)
 TagRuleModelMetadata 处理获取标签规则目标模型输入字段元信息的请求。 返回输入文档扁平化字段元信息列表（按字段名排序，Description 按请求语言翻译） 与合法标签维度选项列表；供前端 Rego 编辑器自动补全与 dimension 下拉使用； 未注册模型返回 400 \+ 错误码 1203。
 
 <a name="TagRuleModelSamples"></a>
-## func [TagRuleModelSamples](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L685>)
+## func [TagRuleModelSamples](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L692>)
 
 ```go
 func TagRuleModelSamples(c *gin.Context)
@@ -408,7 +408,7 @@ func TagRuleSampleUpdate(c *gin.Context)
 TagRuleSampleUpdate 处理更新标签规则样例的请求。 样例的 Model 与 Input 创建后不可变，仅允许调整 Name 与 Description； 落库仅写 name/description 两列，不触碰 model/input。仅允许更新当前命名空间内的样例。
 
 <a name="TagRuleSqliteMeta"></a>
-## func [TagRuleSqliteMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L745>)
+## func [TagRuleSqliteMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L752>)
 
 ```go
 func TagRuleSqliteMeta(c *gin.Context)
@@ -426,7 +426,7 @@ func TagRuleUpdate(c *gin.Context)
 TagRuleUpdate 处理更新标签规则的请求。 更新前先将当前内容快照为新版本；随后校验并落库；成功后失效缓存并广播变更。 仅允许更新当前命名空间内的规则。
 
 <a name="TagRuleValidate"></a>
-## func [TagRuleValidate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L629>)
+## func [TagRuleValidate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L636>)
 
 ```go
 func TagRuleValidate(c *gin.Context)
@@ -435,7 +435,7 @@ func TagRuleValidate(c *gin.Context)
 TagRuleValidate 处理标签规则语法校验的请求。 仅校验传入的 Rego 源码，返回结构化错误（带行列号）；HTTP 200 表达业务结果。 复用公共 Rego 校验（ValidateRegoRules），与写路径/dry\-run 校验语义一致。 请求携带已注册的目标模型（model）时，追加字段感知 lint（LintInputRefs）： 引用不存在的 input 字段产出 warning 级告警进入 Warnings，不阻断合法结果； model 为空或未注册时 Warnings 为空数组。
 
 <a name="TagRuleVersionList"></a>
-## func [TagRuleVersionList](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L966>)
+## func [TagRuleVersionList](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L1054>)
 
 ```go
 func TagRuleVersionList(c *gin.Context)
@@ -444,7 +444,7 @@ func TagRuleVersionList(c *gin.Context)
 TagRuleVersionList 处理获取标签规则历史版本列表的请求。 返回该规则的全部历史版本，按版本号倒序；仅允许访问当前命名空间内的规则版本。
 
 <a name="TagRuleVersionRollback"></a>
-## func [TagRuleVersionRollback](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L1002>)
+## func [TagRuleVersionRollback](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L1090>)
 
 ```go
 func TagRuleVersionRollback(c *gin.Context)
@@ -893,7 +893,7 @@ type TagRuleBaseDetailOut struct {
 ```
 
 <a name="TagRuleBatchIn"></a>
-## type [TagRuleBatchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L519-L522>)
+## type [TagRuleBatchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L520-L523>)
 
 TagRuleBatchIn 批量操作标签规则的请求输入结构。 Ids 接受标量（单个 ID）或数组（多个 ID）。
 

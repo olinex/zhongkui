@@ -23,10 +23,10 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | name | string | - | - | - | - |
-| category | string | - | - | dependencyCategory | - |
+| category | string | - | - | - | - |
 | configured | bool | - | - | - | - |
 | reachable | bool | - | - | - | - |
-| status | string | - | - | dependencyStatus | - |
+| status | string | - | - | - | - |
 | latency | serializer.DurationMS | - | - | - | - |
 | message | string | - | - | - | - |
 

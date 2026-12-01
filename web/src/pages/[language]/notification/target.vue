@@ -8,6 +8,7 @@
         :actions="getActions"
         :batch-actions="getBatchActions"
         :create="openCreateDialogAction"
+        :perms="{ create: Perm.notification.target.create, delete: Perm.notification.target.remove }"
         :project-fields="projectFields"
         model-name="notificationTarget"
         @view-plaintext="viewConfigPlaintext"
@@ -376,6 +377,7 @@ import type {
 } from "@/apis/@types/notification";
 import type { BatchResultOut } from "@/apis/@types/admin";
 import { getResponse, getSimpleResponse } from "@/apis/base";
+import { Perm } from "@/perms";
 import type { BatchActions, ItemActions } from "@/components/@types/table";
 import { useAppStore } from "@/stores/app";
 import { useNotificationChannelStore } from "@/stores/notificationChannel";
@@ -407,7 +409,7 @@ onMounted(() => {
   // 经 /notification/channel/types 动态拉取，新增渠道类型时前端零改动
   void channelStore.loadChannelTypes();
   void getResponse<NotificationChannelListOut>(
-    notificationChannelListGet({ greedy: false, page: 1, pageSize: 100 }),
+    notificationChannelListGet({ page: 1, pageSize: 100 }),
     async (rsp) => {
       channelOptions.value = rsp.data.items ?? [];
     },

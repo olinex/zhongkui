@@ -8,6 +8,7 @@
         :actions="getActions"
         :batch-actions="getBatchActions"
         :create="openCreateDialogAction"
+        :perms="{ create: Perm.admin.group.create, delete: Perm.admin.group.remove }"
         :project-fields="projectFields"
         model-name="group"
       >
@@ -75,6 +76,7 @@
         ref="editDialogRef"
         :title="$t('model.group.name')"
         :confirm-disabled="!updateForm.meta.value.dirty || !updateForm.meta.value.valid"
+        :readonly="readonlyView"
         prepend-icon="mdi-account-multiple"
         @confirm="itemUpdateAction"
       >
@@ -165,6 +167,7 @@ import {
   roleListGet,
 } from "@/apis/admin";
 import { getResponse, getSimpleResponse } from "@/apis/base";
+import { Perm } from "@/perms";
 import type { BatchActions, ItemActions, TableHeader } from "@/components/@types/table";
 import type { GroupDetailOut } from "./@types";
 import type { BatchResultOut } from "@/apis/@types/admin";
@@ -236,11 +239,15 @@ const roleNames = (item: Record<string, any>): string => {
 // 避免用户隐藏对应列后行操作失效
 const projectFields = (visible: string[]): string[] => ["id", "name", "builtin", ...visible];
 
-// 行操作定义：内置用户组只读（无编辑 / 删除），其余行编辑走详情弹窗、删除走确认弹窗。
+// readonlyView 标记当前弹窗是否为只读查看：内置用户组不可修改，仅提供「详情」入口，
+// 弹窗内不展示「修改」按钮，避免误以为可编辑。
+const readonlyView = ref(false);
+
+// 行操作定义：内置用户组只读（提供「详情」查看关联角色），其余行编辑走详情弹窗、删除走确认弹窗。
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const getActions = (item: Record<string, any>): ItemActions => {
   if (item.builtin) {
-    return {};
+    return { detail: detailGetAction };
   }
   return {
     edit: detailGetAction,
@@ -252,7 +259,7 @@ const getActions = (item: Record<string, any>): ItemActions => {
   };
 };
 
-// 拉取用户组详情并打开编辑弹窗。
+// 拉取用户组详情并打开编辑弹窗；内置用户组以只读态打开，仅查看关联角色。
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const detailGetAction = async (item: Record<string, any>): Promise<void> => {
   await getResponse<GroupDetailOut>(
@@ -260,6 +267,7 @@ const detailGetAction = async (item: Record<string, any>): Promise<void> => {
     async (rsp) => {
       // 复位与回填同属打开动作：原子重置全部字段与校验状态
       updateForm.resetForm({ values: { description: rsp.data.description } });
+      readonlyView.value = Boolean(item.builtin);
       editDialogRef.value?.open(rsp.data);
     },
     async (rsp) => {

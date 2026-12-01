@@ -24,7 +24,7 @@ RouteRegister 是装配入口，其顺序本身即隐含约束：先初始化命
 
 ## 中间件分层
 
-中间件分两级，作用域不同。全局链对所有请求生效，顺序即执行顺序：gin.Recovery 兜底 panic， OtelMiddleware 记录追踪与指标，ConfigMiddleware 注入配置，SecureHeaders / CORS 设置安全与跨域 响应头，ZapLoggerMiddleware 输出结构化访问日志，TranslateMiddleware 注入多语言本地化器。分组 中间件按路由组选择性挂载：认证（ForceAuthenticate 强制 JWT）与 RBAC 授权（Policy 注入策略引擎， Authorize 依据请求路径 api:{FullPath} 与 HTTP 方法动态校验权限，权限点取值由 `rbac_policy_templates` 约束）构成访问控制主干；Core/Raw 数据库、S3/ObjectCache、Etcd、Namespace、Pipeline Inspector/Client、TagRuleEngine、FeatureRegistry、MessagePool、SQLiteVTabPools 与 Ai 等中间件 把请求所需的具体依赖注入上下文，使处理器无需自行获取依赖、只消费上下文中的实例。
+中间件分两级，作用域不同。全局链对所有请求生效，顺序即执行顺序：gin.Recovery 兜底 panic， OtelMiddleware 记录追踪与指标，ConfigMiddleware 注入配置，SecureHeaders / CORS 设置安全与跨域 响应头，ZapLoggerMiddleware 输出结构化访问日志，TranslateMiddleware 注入多语言本地化器。分组 中间件按路由组选择性挂载：认证（ForceAuthenticate 强制 JWT）与 RBAC 授权（Policy 注入策略引擎， Authorize 依据请求路径 web:{FullPath} 与 HTTP 方法动态校验权限，权限点取值由 `rbac_policy_templates` 约束）构成访问控制主干；Core/Raw 数据库、S3/ObjectCache、Etcd、Namespace、Pipeline Inspector/Client、TagRuleEngine、FeatureRegistry、MessagePool、SQLiteVTabPools 与 Ai 等中间件 把请求所需的具体依赖注入上下文，使处理器无需自行获取依赖、只消费上下文中的实例。
 
 ## 统一错误与公共端点
 
@@ -48,4 +48,4 @@ features 注册表以 Feature 接口（Key + Enabled）聚合各功能开关，E
 
 service.go 的 RunHttpService 在 goroutine 中启动 HTTP 服务，并以 select 等待 context 取消或启动 错误：收到信号即调用 srv.Shutdown 优雅关闭，启动失败则记录后返回错误。
 
-本文件（router.go）承载全局中间件装配、公共端点注册与路由分发；原 internal/manager/router 子目录 已删除，此处并入 package manager（各业务域路由见 internal/manager/views/*/register.go）。
+本文件（router.go）承载全局中间件装配、公共端点注册与路由分发；各业务域路由见 internal/manager/views/*/register.go。

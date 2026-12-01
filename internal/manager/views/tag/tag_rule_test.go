@@ -122,6 +122,7 @@ code.1203 = "tag rule target model not registered"
 code.1400 = "frontend config conflict"
 code.1401 = "frontend config sync disabled"
 code.1204 = "tag rule sample input invalid"
+code.1205 = "tag rule reveal field not authorized"
 code.1402 = "notification send failed"
 code.1403 = "scheduler task config invalid"
 code.1104 = "password reset unavailable"
@@ -130,7 +131,9 @@ error.emptyUrlParam = "empty url param: %s"
 error.badUrlParam = "bad url param: %s"
 error.schedulerScheduleConflict = "cronSpec and interval are mutually exclusive, set only one"
 error.schedulerScheduleEmpty = "either cronSpec or interval must be set"
+error.tagRuleRevealForbidden = "The rule reads sensitive field %s via crypto.reveal but you have no plaintext permission"
 tagrule.rego-invalid = "Rego rule violates the tag rule contract: it must be package zki with a tags rule"
+tagrule.tag-not-literal = "Tag values must be string literals"
 tagrule.lint-field-not-exist = "Field %s does not exist in the input document of this model, please check the spelling"
 tagrule.lint-field-hint = "Please choose a valid field from the input field panel or the completion list"
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.method"]
@@ -221,7 +224,7 @@ func newTagRuleAuthzEnforcer(user *core.User, objects ...string) *casbin.SyncedE
 		panic("failed to add grouping policy: " + err.Error())
 	}
 	for _, object := range objects {
-		if _, err := enforcer.AddPolicy(group, object, base.ActionRead, base.WideMatchLabel, base.EffectAllow); err != nil {
+		if _, err := enforcer.AddPolicy(group, object, base.ActionRead, base.WideMatchLabel); err != nil {
 			panic("failed to add policy: " + err.Error())
 		}
 	}
@@ -336,6 +339,199 @@ func TestTagRuleCreateAndDetail(t *testing.T) {
 				"enabled": true,
 			})
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
+		})
+	})
+}
+
+// TestTagRuleRevealFieldAuthorization 规则内 crypto.reveal 引用的字段按操作人
+// 在规则命名空间的明文查看权限逐字段授权：未授权拒绝落库（1205），
+// 已授权放行并把声明集合写入规则（供识别期收敛解密范围）。
+func TestTagRuleRevealFieldAuthorization(t *testing.T) {
+	Convey("测试标签规则 crypto.reveal 字段授权", t, func() {
+		db := createTagRuleTestDB(t)
+		Reset(func() {
+			So(db.Rollback().Error, ShouldBeNil)
+		})
+		engine := tagengine.NewEngine(db, newTagRuleTestLogger(), nil)
+		user := newTagRuleTestUser()
+		revealRego := `package zki
+
+tags contains "reveal-auth" if {
+	startswith(crypto.reveal("reqHdrAuthorization"), "Bearer ")
+}`
+
+		Convey("缺少字段明文查看权限时拒绝落库", func() {
+			// 仅授权 reqHdrCookie：规则引用 reqHdrAuthorization 应被拒绝
+			enforcer := newTagRuleAuthzEnforcer(user, "plaintext:crypto:http-transport:reqHdrCookie")
+			r := setupTagRuleTestRouterWithAuthz(db, engine, user, enforcer)
+			w := doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule/create", map[string]any{
+				"name":    "reveal-denied",
+				"model":   httpTransportTypeKey,
+				"rego":    revealRego,
+				"enabled": true,
+			})
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			var resp struct {
+				Code int `json:"code"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Code, ShouldEqual, response.CodeTagRuleRevealForbidden)
+
+			var count int64
+			So(db.Model(&tag.TagRule{}).Where("name = ?", "reveal-denied").Count(&count).Error, ShouldBeNil)
+			So(count, ShouldEqual, 0)
+		})
+
+		Convey("持有字段明文查看权限时放行并落库声明集合", func() {
+			enforcer := newTagRuleAuthzEnforcer(user, "plaintext:crypto:http-transport:reqHdrAuthorization")
+			r := setupTagRuleTestRouterWithAuthz(db, engine, user, enforcer)
+			w := doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule/create", map[string]any{
+				"name":    "reveal-allowed",
+				"model":   httpTransportTypeKey,
+				"rego":    revealRego,
+				"enabled": true,
+			})
+			So(w.Code, ShouldEqual, http.StatusOK)
+
+			var rule tag.TagRule
+			So(db.Where("name = ?", "reveal-allowed").First(&rule).Error, ShouldBeNil)
+			So([]string(rule.RevealFields), ShouldResemble, []string{"reqHdrAuthorization"})
+
+			// 更新路径同样重算并写入声明集合（Updates 走 JSONB 序列化）
+			w = doTagRuleRequest(r, http.MethodPost, ruleIDPath("/update", rule.ID), map[string]any{
+				"description": "updated",
+				"rego":        revealRego,
+				"enabled":     true,
+			})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var updated tag.TagRule
+			So(db.Where("id = ?", rule.ID).First(&updated).Error, ShouldBeNil)
+			So([]string(updated.RevealFields), ShouldResemble, []string{"reqHdrAuthorization"})
+			So(updated.Description, ShouldEqual, "updated")
+		})
+
+		Convey("编辑人无该字段权限但声明未变化时允许更新", func() {
+			// 规则属命名空间产物：作者具备 reqHdrAuthorization 权限，
+			// 后续编辑人只改描述、不引入新的解密读取时，不应被个人权限卡住
+			author := newTagRuleTestUser()
+			authorRouter := setupTagRuleTestRouterWithAuthz(db, engine, author,
+				newTagRuleAuthzEnforcer(author, "plaintext:crypto:http-transport:reqHdrAuthorization"))
+			w := doTagRuleRequest(authorRouter, http.MethodPost, "/tag-event/tag-rule/create", map[string]any{
+				"name":    "reveal-keep",
+				"model":   httpTransportTypeKey,
+				"rego":    revealRego,
+				"enabled": true,
+			})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var rule tag.TagRule
+			So(db.Where("name = ?", "reveal-keep").First(&rule).Error, ShouldBeNil)
+
+			editor := newTagRuleTestUser()
+			editorRouter := setupTagRuleTestRouterWithAuthz(db, engine, editor, newTagRuleAuthzEnforcer(editor))
+			w = doTagRuleRequest(editorRouter, http.MethodPost, ruleIDPath("/update", rule.ID), map[string]any{
+				"description": "edited by another user",
+				"rego":        revealRego,
+				"enabled":     true,
+			})
+			So(w.Code, ShouldEqual, http.StatusOK)
+
+			var updated tag.TagRule
+			So(db.Where("id = ?", rule.ID).First(&updated).Error, ShouldBeNil)
+			So(updated.Description, ShouldEqual, "edited by another user")
+			So([]string(updated.RevealFields), ShouldResemble, []string{"reqHdrAuthorization"})
+		})
+
+		Convey("新增 reveal 字段时按编辑人权限拒绝", func() {
+			author := newTagRuleTestUser()
+			authorRouter := setupTagRuleTestRouterWithAuthz(db, engine, author,
+				newTagRuleAuthzEnforcer(author, "plaintext:crypto:http-transport:reqHdrAuthorization"))
+			w := doTagRuleRequest(authorRouter, http.MethodPost, "/tag-event/tag-rule/create", map[string]any{
+				"name":    "reveal-extend",
+				"model":   httpTransportTypeKey,
+				"rego":    revealRego,
+				"enabled": true,
+			})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var rule tag.TagRule
+			So(db.Where("name = ?", "reveal-extend").First(&rule).Error, ShouldBeNil)
+
+			// 无权限的编辑人新增 reqHdrCookie 的解密读取：必须被拒绝，原规则不受影响
+			editor := newTagRuleTestUser()
+			editorRouter := setupTagRuleTestRouterWithAuthz(db, engine, editor, newTagRuleAuthzEnforcer(editor))
+			w = doTagRuleRequest(editorRouter, http.MethodPost, ruleIDPath("/update", rule.ID), map[string]any{
+				"description": "try to extend",
+				"rego": `package zki
+
+tags contains "reveal-auth" if {
+	startswith(crypto.reveal("reqHdrAuthorization"), "Bearer ")
+	contains(crypto.reveal("reqHdrCookie"), "sid=")
+}`,
+				"enabled": true,
+			})
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			var resp struct {
+				Code int `json:"code"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Code, ShouldEqual, response.CodeTagRuleRevealForbidden)
+
+			var current tag.TagRule
+			So(db.Where("id = ?", rule.ID).First(&current).Error, ShouldBeNil)
+			So(current.Description, ShouldBeEmpty)
+			So([]string(current.RevealFields), ShouldResemble, []string{"reqHdrAuthorization"})
+		})
+
+		Convey("标签值由 crypto.reveal 生成时拒绝落库", func() {
+			// 标签会进入下游（tag_summings / 通知 / AI 上下文），
+			// 允许 crypto.reveal 直接作为标签等于把明文外传，契约要求在语法层就拒绝
+			enforcer := newTagRuleAuthzEnforcer(user, base.WideMatchLabel)
+			r := setupTagRuleTestRouterWithAuthz(db, engine, user, enforcer)
+			w := doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule/create", map[string]any{
+				"name":  "reveal-as-tag",
+				"model": httpTransportTypeKey,
+				"rego": `package zki
+
+tags contains crypto.reveal("reqHdrAuthorization") if {
+	true
+}`,
+				"enabled": true,
+			})
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			var resp struct {
+				Code    int                   `json:"code"`
+				Details []tagengine.RegoError `json:"details"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Code, ShouldEqual, response.CodeTagRuleInvalid)
+			So(resp.Details, ShouldHaveLength, 1)
+			So(resp.Details[0].Type, ShouldEqual, "error")
+
+			var count int64
+			So(db.Model(&tag.TagRule{}).Where("name = ?", "reveal-as-tag").Count(&count).Error, ShouldBeNil)
+			So(count, ShouldEqual, 0)
+		})
+
+		Convey("crypto.reveal 参数非字面量时拒绝", func() {
+			enforcer := newTagRuleAuthzEnforcer(user, base.WideMatchLabel)
+			r := setupTagRuleTestRouterWithAuthz(db, engine, user, enforcer)
+			w := doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule/create", map[string]any{
+				"name":  "reveal-dynamic-arg",
+				"model": httpTransportTypeKey,
+				"rego": `package zki
+
+tags contains "dynamic" if {
+	crypto.reveal(input.field) == "v"
+}`,
+				"enabled": true,
+			})
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			var resp struct {
+				Code    int                   `json:"code"`
+				Details []tagengine.RegoError `json:"details"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Code, ShouldEqual, response.CodeTagRuleInvalid)
+			So(resp.Details, ShouldHaveLength, 1)
 		})
 	})
 }

@@ -1,12 +1,20 @@
 -- +goose Up
 -- 命名空间基表：users / groups / roles 与各命名空间隔离的业务表都以 name 作为归属标识。
--- system 在本文件种入；default 与其余租户命名空间由 002_fixtures.sql / 管理接口创建。
+-- system / default 两个内置命名空间由 002_fixtures.sql 种入，其余租户命名空间由管理接口创建。
 CREATE TABLE IF NOT EXISTS namespaces (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     name VARCHAR(32) NOT NULL UNIQUE,
-    description VARCHAR(256)
+    description VARCHAR(256),
+    -- 生命周期状态：active（正常可用）/ suspended（已暂停，请求在鉴权前被拒绝）。
+    -- 停用是可逆的租户级停用：数据保留，恢复后立即可用。只登记这两态——归档与保留期
+    -- 属运营策略（需先定回收规则），不预置空状态。
+    status VARCHAR(16) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended')),
+    -- created_by 是创建者账号，创建后不变，用于追溯租户开通来源；必填，无归属方的内置行
+    -- 约定写全零 UUID（见 002_fixtures.sql 的内置命名空间种子），以「非空」表达「一定有来源」。
+    -- 与 users.owner_namespace 方向相反：前者是「谁开通了这个租户」，后者是「账号归属哪个租户」。
+    created_by UUID NOT NULL
 );
 
 COMMENT ON COLUMN namespaces.id IS 'the primary key of the namespace';
@@ -14,14 +22,8 @@ COMMENT ON COLUMN namespaces.created_at IS 'the creation time of the namespace';
 COMMENT ON COLUMN namespaces.updated_at IS 'the last update time of the namespace';
 COMMENT ON COLUMN namespaces.name IS 'the unique name of the namespace';
 COMMENT ON COLUMN namespaces.description IS 'the optional description of the namespace';
-
--- 内置系统命名空间（system）：承载由代码声明的公开共享数据（如原生接口目录 native_api 分区），
--- 检索时在租户命名空间之外并入本作用域即可命中共享文档。作为结构性内置行随建表种子化（值须与
--- base.SystemNamespace 一致）；其 webhook 占位通知渠道由 002_fixtures.sql 第 7 段「为每个已存在
--- 命名空间补齐占位渠道」自动覆盖。该命名空间对前端完全隐藏且禁止删除（见 admin_namespace.go）。
-INSERT INTO namespaces (name, description) VALUES
-    ('system', 'builtin system namespace for code-declared shared documents')
-ON CONFLICT (name) DO NOTHING;
+COMMENT ON COLUMN namespaces.status IS 'lifecycle status: active | suspended';
+COMMENT ON COLUMN namespaces.created_by IS 'the union id of the account that created this namespace';
 
 -- users.owner_namespace 只取真实命名空间（system 或租户命名空间），内联外键引用 namespaces(name)；
 -- groups / roles 的 owner_namespace 额外允许 "*"（共享内置用户组 / 共享角色），"*" 不是 namespaces 行，
@@ -41,7 +43,13 @@ CREATE TABLE IF NOT EXISTS users (
     frontend_config TEXT NOT NULL DEFAULT '',
     frontend_config_hash CHAR(64) NOT NULL DEFAULT '',
     frontend_config_version BIGINT NOT NULL DEFAULT 0,
-    frontend_config_sync_enabled BOOLEAN NOT NULL DEFAULT true
+    frontend_config_sync_enabled BOOLEAN NOT NULL DEFAULT true,
+    -- 当前命名空间：登录后默认落到哪个租户的权威来源（NULL 表示尚未选择）。
+    -- 外键引用 namespaces(name)：该值会被直接当作租户标识用于后续请求，必须指向真实存在的行；
+    -- 租户被删除时由 ON DELETE SET NULL 自动清空，避免账号残留一个已不存在的偏好。
+    -- 用 SET NULL 而非 RESTRICT：偏好不应阻止租户删除；用 SET NULL 而非 CASCADE：
+    -- 级联删除会连带删掉账号。
+    current_namespace VARCHAR(32) REFERENCES namespaces (name) ON DELETE SET NULL
 );
 
 COMMENT ON COLUMN users.id IS 'the primary key of the user';
@@ -59,8 +67,48 @@ COMMENT ON COLUMN users.frontend_config IS 'the user frontend page config, JSON 
 COMMENT ON COLUMN users.frontend_config_hash IS 'the sha256 hex digest of the frontend config, used for optimistic lock';
 COMMENT ON COLUMN users.frontend_config_version IS 'the version of the frontend config, incremented on each successful sync';
 COMMENT ON COLUMN users.frontend_config_sync_enabled IS 'whether the frontend config sync is enabled by the user';
+COMMENT ON COLUMN users.current_namespace IS 'the last namespace the user selected, null means not chosen yet';
 
 CREATE INDEX IF NOT EXISTS idx_users_owner_namespace ON users (owner_namespace);
+
+-- 外键的 SET NULL 动作需要按 current_namespace 反查引用行，索引避免删除租户时全表扫描
+CREATE INDEX IF NOT EXISTS idx_users_current_namespace ON users (current_namespace);
+
+-- 命名空间邀请：把「已有账号」拉进某个租户指定用户组的凭据。
+-- 与「创建用户即绑定归属」互补——账号保持自己的 owner_namespace，跨租户协作通过成员关系完成，
+-- 因此不放开 username / email 的全局唯一约束。
+--   code              兑换码，一次性使用；库内只存随机串本身（不落哈希：凭据短、用量小，
+--                     且需要支持列表回显给管理员转达，落哈希会失去可转达性）
+--   group_name        兑换后加入的用户组名（按邀请所属命名空间解析：本命名空间优先、其次共享内置组，
+--                     与 UserGroupJoin 的解析规则一致；不在兑换时快照 group 主键，避免组被改归属后错绑）
+--   invited_union_id  指定受邀账号；为空表示「持码即可兑换」
+--   used_at/used_by   兑换痕迹，用于审计与防重用
+CREATE TABLE IF NOT EXISTS namespace_invitations (
+    id SERIAL PRIMARY KEY,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces (name) ON DELETE CASCADE,
+    code VARCHAR(64) NOT NULL UNIQUE,
+    group_name VARCHAR(32) NOT NULL,
+    invited_union_id UUID,
+    expires_at TIMESTAMPTZ,
+    used_at TIMESTAMPTZ,
+    used_by_union_id UUID,
+    revoked_at TIMESTAMPTZ,
+    created_by UUID NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_namespace_invitations_namespace_name ON namespace_invitations (namespace_name);
+
+COMMENT ON COLUMN namespace_invitations.namespace_name IS 'the namespace the invitee joins, cascade delete with the namespace';
+COMMENT ON COLUMN namespace_invitations.code IS 'the one-time redemption code, shown to administrators for handover';
+COMMENT ON COLUMN namespace_invitations.group_name IS 'the group the invitee joins after redeeming, resolved within namespace_name';
+COMMENT ON COLUMN namespace_invitations.invited_union_id IS 'the designated invitee, null means anyone holding the code may redeem';
+COMMENT ON COLUMN namespace_invitations.expires_at IS 'the expiry time, null means never expires';
+COMMENT ON COLUMN namespace_invitations.used_at IS 'the redemption time, null means not redeemed yet';
+COMMENT ON COLUMN namespace_invitations.used_by_union_id IS 'the account that redeemed the invitation';
+COMMENT ON COLUMN namespace_invitations.revoked_at IS 'the revoke time set by an administrator, null means not revoked; revoked rows are kept for audit';
+COMMENT ON COLUMN namespace_invitations.created_by IS 'the account that created the invitation';
 
 CREATE TABLE IF NOT EXISTS user_password_resets (
     id SERIAL PRIMARY KEY,
@@ -138,6 +186,7 @@ CREATE TABLE IF NOT EXISTS access_keys (
     access_key_id VARCHAR(32) NOT NULL UNIQUE,
     access_key_secret BYTEA NOT NULL,
     description VARCHAR(256),
+    domains JSONB NOT NULL DEFAULT '["web"]'::jsonb,
     expired_at TIMESTAMPTZ,
     last_access_at TIMESTAMPTZ
 );
@@ -150,6 +199,7 @@ COMMENT ON COLUMN access_keys.enabled IS 'enable status of the access key';
 COMMENT ON COLUMN access_keys.access_key_id IS 'the id of the access key';
 COMMENT ON COLUMN access_keys.access_key_secret IS 'the secret key of the access key';
 COMMENT ON COLUMN access_keys.description IS 'the optional description of the access key';
+COMMENT ON COLUMN access_keys.domains IS 'the available domains of the access key: web for management API, reporter for capturer reporting';
 COMMENT ON COLUMN access_keys.expired_at IS 'time to live of the access key, nil means no expired';
 COMMENT ON COLUMN access_keys.last_access_at IS 'the time any user last use this access key to access service';
 
@@ -174,7 +224,7 @@ COMMENT ON COLUMN rbac_policies.v0 IS 'p(group node group:<owner_namespace>/<nam
 COMMENT ON COLUMN rbac_policies.v1 IS 'p(target object name) OR g(group node)';
 COMMENT ON COLUMN rbac_policies.v2 IS 'p(action name) OR g(namespace)';
 COMMENT ON COLUMN rbac_policies.v3 IS 'p(namespace) OR g(blank)';
-COMMENT ON COLUMN rbac_policies.v4 IS 'p(effective ''allow'' or ''deny'') OR g(blank)';
+COMMENT ON COLUMN rbac_policies.v4 IS 'reserved column for gorm-adapter, blank';
 COMMENT ON COLUMN rbac_policies.v5 IS 'reserved column for gorm-adapter, blank';
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_rbac_policies_ptype_v0_v1_v2_v3
@@ -607,6 +657,7 @@ CREATE TABLE IF NOT EXISTS tag_rules (
     description VARCHAR(512) NOT NULL DEFAULT '',
     model VARCHAR(255) NOT NULL,
     rego TEXT NOT NULL,
+    reveal_fields JSONB NOT NULL DEFAULT '[]'::jsonb,
     enabled BOOLEAN NOT NULL DEFAULT true,
     CONSTRAINT uq_tag_rules_namespace_name_model_name UNIQUE (namespace_name, model, name)
 );
@@ -619,6 +670,7 @@ COMMENT ON COLUMN tag_rules.name IS 'the unique name of the rule within its grou
 COMMENT ON COLUMN tag_rules.description IS 'the description of the rule';
 COMMENT ON COLUMN tag_rules.model IS 'the target model type key, e.g. zhongkuisec.com/zhongkui/internal/models/network.HttpTransport';
 COMMENT ON COLUMN tag_rules.rego IS 'the rego rule source, contract: package zk producing tags set';
+COMMENT ON COLUMN tag_rules.reveal_fields IS 'the field names the rule may read via crypto.reveal, authorized per operator plaintext permission at write time';
 COMMENT ON COLUMN tag_rules.enabled IS 'is the rule enabled';
 
 CREATE TABLE IF NOT EXISTS tag_rule_versions (
@@ -1317,9 +1369,6 @@ COMMENT ON COLUMN periodic_report_plan_watches.plan_id IS 'the watched periodic 
 DROP TABLE IF EXISTS agent_run_events;
 DROP TABLE IF EXISTS agent_message_blocks;
 DROP TABLE IF EXISTS agent_live_runs;
-DROP TABLE IF EXISTS report_plan_watches;
-DROP TABLE IF EXISTS report_runs;
-DROP TABLE IF EXISTS report_plans;
 DROP TABLE IF EXISTS periodic_report_plan_watches;
 DROP TABLE IF EXISTS periodic_report_runs;
 DROP TABLE IF EXISTS periodic_report_plans;
@@ -1365,5 +1414,6 @@ DROP TABLE IF EXISTS capturers;
 DROP TABLE IF EXISTS datasources;
 -- users.owner_namespace 内联外键引用 namespaces，须先删 users 再删 namespaces。
 DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS namespace_invitations;
 DROP TABLE IF EXISTS namespaces;
 DROP TABLE IF EXISTS groups;

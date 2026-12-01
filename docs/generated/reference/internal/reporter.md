@@ -4,15 +4,25 @@
 
 ## Index
 
+- [func ExtractConfig\(v \*viper.Viper, validate \*validator.Validate\) \(\*grpc.ServerConfig, error\)](<#ExtractConfig>)
 - [type ReporterService](<#ReporterService>)
-  - [func NewReportService\(i do.Injector\) \*ReporterService](<#NewReportService>)
+  - [func NewReportService\(i do.Injector\) \(\*ReporterService, error\)](<#NewReportService>)
   - [func \(srv \*ReporterService\) Feedback\(stream g.ClientStreamingServer\[reporter\_v1.FeedbackRequest, emptypb.Empty\]\) \(err error\)](<#ReporterService.Feedback>)
   - [func \(srv \*ReporterService\) Run\(ctx context.Context\) \(err error\)](<#ReporterService.Run>)
   - [func \(srv \*ReporterService\) Watch\(req \*reporter\_v1.WatchRequest, stream g.ServerStreamingServer\[reporter\_v1.WatchResponse\]\) \(err error\)](<#ReporterService.Watch>)
 
 
+<a name="ExtractConfig"></a>
+## func [ExtractConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/reporter/config.go#L17>)
+
+```go
+func ExtractConfig(v *viper.Viper, validate *validator.Validate) (*grpc.ServerConfig, error)
+```
+
+ExtractConfig 提取 Reporter 服务端配置（\`grpc.server.reporter\`）， 其中 Feedback.LeaseDuration 即 Feedback 状态写入 etcd 的租约时长。
+
 <a name="ReporterService"></a>
-## type [ReporterService](<https://gitee.com/olinex/zhongkui/blob/master/internal/reporter/service.go#L38-L48>)
+## type [ReporterService](<https://gitee.com/olinex/zhongkui/blob/master/internal/reporter/service.go#L61-L77>)
 
 ReporterService 实现了 reporter\_v1.ReporterServiceServer 接口 该服务提供两个主要功能：
 
@@ -25,6 +35,8 @@ ReporterService 实现了 reporter\_v1.ReporterServiceServer 接口 该服务提
 - client: etcd 客户端，用于存储和监听配置信息
 - pClient: 管道客户端，用于提交异步处理任务
 - logger: 结构化的日志记录器
+- db: core 数据库，用于按资源三元组定位库内采集器
+- rbac: RBAC 执行器，用于采集器的资源级授权
 
 ```go
 type ReporterService struct {
@@ -34,16 +46,16 @@ type ReporterService struct {
 ```
 
 <a name="NewReportService"></a>
-### func [NewReportService](<https://gitee.com/olinex/zhongkui/blob/master/internal/reporter/service.go#L51>)
+### func [NewReportService](<https://gitee.com/olinex/zhongkui/blob/master/internal/reporter/service.go#L80>)
 
 ```go
-func NewReportService(i do.Injector) *ReporterService
+func NewReportService(i do.Injector) (*ReporterService, error)
 ```
 
 NewReportService 从依赖注入器装配并注册上报服务。
 
 <a name="ReporterService.Feedback"></a>
-### func \(\*ReporterService\) [Feedback](<https://gitee.com/olinex/zhongkui/blob/master/internal/reporter/service.go#L339>)
+### func \(\*ReporterService\) [Feedback](<https://gitee.com/olinex/zhongkui/blob/master/internal/reporter/service.go#L535>)
 
 ```go
 func (srv *ReporterService) Feedback(stream g.ClientStreamingServer[reporter_v1.FeedbackRequest, emptypb.Empty]) (err error)
@@ -66,13 +78,14 @@ Feedback 实现 gRPC 客户端流式接口，用于接收客户端的反馈信�
 工作流程：
 
 1. 循环接收客户端发送的 FeedbackRequest
-2. 为第一个请求创建 etcd 租约，后续请求续租
-3. 将请求数据序列化并存储到 etcd
-4. 如果请求标记为已上传，创建异步处理任务
-5. 客户端发送完成后，返回空的响应
+2. 校验 sessionID 为合法 UUID；首个请求完成采集器资源级授权，后续请求比对资源三元组
+3. 为第一个请求创建 etcd 租约（时长取配置 \[reporter.feedback\].leaseDuration），后续请求续租
+4. 用已授权采集器字段构造状态键，将请求数据序列化并存储到 etcd
+5. 如果请求标记为已上传且密钥合法，创建异步处理任务
+6. 客户端发送完成后，返回空的响应
 
 <a name="ReporterService.Run"></a>
-### func \(\*ReporterService\) [Run](<https://gitee.com/olinex/zhongkui/blob/master/internal/reporter/service.go#L436>)
+### func \(\*ReporterService\) [Run](<https://gitee.com/olinex/zhongkui/blob/master/internal/reporter/service.go#L665>)
 
 ```go
 func (srv *ReporterService) Run(ctx context.Context) (err error)
@@ -81,7 +94,7 @@ func (srv *ReporterService) Run(ctx context.Context) (err error)
 Run 启动 gRPC 服务，等待上下文取消后优雅关闭或启动失败退出。
 
 <a name="ReporterService.Watch"></a>
-### func \(\*ReporterService\) [Watch](<https://gitee.com/olinex/zhongkui/blob/master/internal/reporter/service.go#L121>)
+### func \(\*ReporterService\) [Watch](<https://gitee.com/olinex/zhongkui/blob/master/internal/reporter/service.go#L301>)
 
 ```go
 func (srv *ReporterService) Watch(req *reporter_v1.WatchRequest, stream g.ServerStreamingServer[reporter_v1.WatchResponse]) (err error)
@@ -108,7 +121,8 @@ Watch 实现 gRPC 流式监听接口，用于监听资源（如抓包器配置�
 
 工作流程：
 
-1. 从请求中提取资源键和全局版本号
+0. 校验心跳间隔并对请求资源做资源级授权
+1. 用库内采集器字段构造资源键与全局版本号
 2. 获取资源的当前状态作为初始响应
 3. 启动 etcd Watch 监听资源变更
 4. 启动定时器发送心跳包

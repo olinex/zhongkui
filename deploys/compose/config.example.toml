@@ -435,6 +435,11 @@ time = '1m0s'
 timeout = '20s'
 permitWithoutStream = true
 
+[grpc.server.reporter.feedback]
+# Feedback 状态在 etcd 中的租约时长（默认 60s，取值范围 1s~1h；
+# 采集端请求里的 timeoutSeconds 不再生效）
+leaseDuration = '1m0s'
+
 [s3]
 endpoint = 'rustfs:9000'
 accessKey = '<CHANGE_ME>'

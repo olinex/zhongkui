@@ -299,7 +299,7 @@ func TestTagRuleSampleList(t *testing.T) {
 		r := setupTagRuleSampleTestRouterWithNamespace(db, tagRuleSampleTestNamespace)
 		// tag_rule_samples.namespace_name 为 namespaces(name) 外键，测试专用命名空间需先落库。
 		So(db.Exec(
-			`INSERT INTO namespaces (name) VALUES (?) ON CONFLICT (name) DO NOTHING`,
+			`INSERT INTO namespaces (name, created_by) VALUES (?, '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
 			tagRuleSampleTestNamespace,
 		).Error, ShouldBeNil)
 

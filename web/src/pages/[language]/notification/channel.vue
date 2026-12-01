@@ -8,6 +8,7 @@
         :actions="getActions"
         :batch-actions="getBatchActions"
         :create="openCreateDialogAction"
+        :perms="{ create: Perm.notification.channel.create, delete: Perm.notification.channel.remove }"
         :project-fields="projectFields"
         model-name="notificationChannel"
         @view-plaintext="viewConfigPlaintext"
@@ -300,6 +301,7 @@ import type {
   NotificationChannelTypeField,
 } from "@/apis/@types/notification";
 import { getResponse, getSimpleResponse } from "@/apis/base";
+import { Perm } from "@/perms";
 import type { BatchActions, ItemActions } from "@/components/@types/table";
 import { useAppStore } from "@/stores/app";
 import { BackendDataType } from "@/types";

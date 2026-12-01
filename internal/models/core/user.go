@@ -57,6 +57,14 @@ type User struct {
 	// FrontendConfigSyncEnabled 表示是否开启前端配置同步
 	// 由用户个人资料页的开关控制，关闭时后端拒绝接收配置上传
 	FrontendConfigSyncEnabled bool `gorm:"type:BOOLEAN"`
+
+	// CurrentNamespace 是用户最近选择的命名空间，NULL 表示尚未选择。
+	// 登录后前端优先落在该命名空间（其次才是可见集合里的 default / 首个可用项），
+	// 它是服务端权威来源，不依赖可关闭的前端配置同步。
+	// 列上带 REFERENCES namespaces(name) ON DELETE SET NULL：租户被删除时偏好自动清空，
+	// 故字段为指针（用 NULL 表达「无偏好」，区别于空串）。读取侧仍按可见集合校正——租户可能只是被
+	// 暂停，或被移出成员关系。
+	CurrentNamespace *string `gorm:"type:VARCHAR(32)"`
 }
 
 // ResetPassword 重置用户密码
@@ -91,7 +99,7 @@ func (u *User) ResetPassword(db *database.DB, password string) error {
 //   - error: 如果创建用户失败，返回错误信息
 //
 // 功能说明:
-//  1. 只写入 users 行，不再直写 RBAC 成员关系，避免绕过内存策略引擎；
+//  1. 只写入 users 行，不直写 RBAC 成员关系，避免绕过内存策略引擎；
 //  2. 用户与用户组的成员关系由调用方经 Casbin 引擎分配（AddGroupingPolicy）。
 func (u *User) Create(db *database.DB) error {
 	if err := db.Create(u).Error; err != nil {

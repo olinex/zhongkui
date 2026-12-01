@@ -43,7 +43,7 @@ meta:
 </route>
 
 <script setup lang="ts" name="feature-unavailable">
-import { featureGroupOf, navChildByRoute } from "@/navigation";
+import { featureGroupOf, navChildByRoute, permAllowed } from "@/navigation";
 import router from "@/router";
 import { useAppStore } from "@/stores/app";
 import { useFeaturesStore } from "@/stores/features";
@@ -83,7 +83,7 @@ const activation = computed(() => {
     return undefined;
   }
   const child = navChildByRoute(routeName);
-  if (!child || (child.perm && !userStore.can(child.perm.obj, child.perm.act))) {
+  if (!child || !permAllowed(child.perm, (perm) => userStore.can(perm.obj, perm.act))) {
     return undefined;
   }
   return child;

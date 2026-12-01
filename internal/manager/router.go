@@ -32,7 +32,7 @@
 // OtelMiddleware 记录追踪与指标，ConfigMiddleware 注入配置，SecureHeaders / CORS 设置安全与跨域
 // 响应头，ZapLoggerMiddleware 输出结构化访问日志，TranslateMiddleware 注入多语言本地化器。分组
 // 中间件按路由组选择性挂载：认证（ForceAuthenticate 强制 JWT）与 RBAC 授权（Policy 注入策略引擎，
-// Authorize 依据请求路径 api:{FullPath} 与 HTTP 方法动态校验权限，权限点取值由 `rbac_policy_templates`
+// Authorize 依据请求路径 web:{FullPath} 与 HTTP 方法动态校验权限，权限点取值由 `rbac_policy_templates`
 // 约束）构成访问控制主干；Core/Raw 数据库、S3/ObjectCache、Etcd、Namespace、Pipeline
 // Inspector/Client、TagRuleEngine、FeatureRegistry、MessagePool、SQLiteVTabPools 与 Ai 等中间件
 // 把请求所需的具体依赖注入上下文，使处理器无需自行获取依赖、只消费上下文中的实例。
@@ -79,8 +79,8 @@
 // service.go 的 RunHttpService 在 goroutine 中启动 HTTP 服务，并以 select 等待 context 取消或启动
 // 错误：收到信号即调用 srv.Shutdown 优雅关闭，启动失败则记录后返回错误。
 //
-// 本文件（router.go）承载全局中间件装配、公共端点注册与路由分发；原 internal/manager/router 子目录
-// 已删除，此处并入 package manager（各业务域路由见 internal/manager/views/*/register.go）。
+// 本文件（router.go）承载全局中间件装配、公共端点注册与路由分发；各业务域路由见
+// internal/manager/views/*/register.go。
 package manager
 
 import (
@@ -192,7 +192,7 @@ func RouteRegister(ctx context.Context, i do.Injector) error {
 	policyMiddleware := middlewares.RbacPolicyMiddleware(rbac)
 	// RbacSync - RBAC 策略同步中间件，将模块层策略同步器注入请求上下文供写路径广播
 	rbacSyncMiddleware := middlewares.RbacSyncMiddleware(rbacSync)
-	// Authorize - 权限验证中间件：基于请求路径（api:{FullPath}）+ HTTP 方法
+	// Authorize - 权限验证中间件：基于请求路径（web:{FullPath}）+ HTTP 方法
 	// 动态授权，权限点由 rbac_policy_templates 模板校验合法范围、用户组策略生效
 	authorizeMiddleware := middlewares.RbacPolicyAuthorizeMiddleware()
 	// CoreDatabase - 数据库中间件，将核心数据库连接注入请求上下文

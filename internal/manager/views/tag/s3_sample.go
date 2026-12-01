@@ -10,7 +10,7 @@ import (
 
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
-	"zhongkuisec.com/zhongkui/internal/manager/views"
+	"zhongkuisec.com/zhongkui/internal/manager/views/utils"
 	"zhongkuisec.com/zhongkui/internal/models/network"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto/combine"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -62,7 +62,7 @@ func SampleBodyObjectKeys(model string, input map[string]any) (map[string]string
 
 // CopySampleS3Objects 将 input 中目标模型引用到的 S3 body 对象复制为样例专属副本，
 // 并将 input 中的对应字段原地改写为副本对象键。
-// 每个源对象键在复制前经对象级授权（views.AuthorizeTrafficBodyObject）：
+// 每个源对象键在复制前经对象级授权（utils.AuthorizeTrafficBodyObject）：
 // 源键须归属当前请求命名空间下该模型的对应字段，否则拒绝——否则服务端复制会变成
 // 跨租户对象读取（用请求体里的任意对象键把他人流量正文复制成自己的样例副本）。
 // 源对象不存在（如已被生命周期过期删除）时返回错误，由调用方拒绝创建。
@@ -78,7 +78,7 @@ func CopySampleS3Objects(c *gin.Context, client *s3.S3Client, model string, inpu
 	}
 	copied := make([]string, 0, len(keys))
 	for field, src := range keys {
-		if authzErr := views.AuthorizeTrafficBodyObject(c, model, field, src); authzErr != nil {
+		if authzErr := utils.AuthorizeTrafficBodyObject(namespace, model, field, src); authzErr != nil {
 			return func() { _ = removeSampleObjects(c, client, copied) }, authzErr
 		}
 		dst := sampleObjectKey(namespace, model, uid, field)

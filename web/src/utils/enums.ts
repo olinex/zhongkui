@@ -16,7 +16,6 @@ export const EnumClass = {
   datasourceStruct: "datasourceStruct",
   tagRuleModel: "tagRuleModel",
   tagEventDimension: "tagEventDimension",
-  policyEffect: "policyEffect",
   templateScope: "templateScope",
   notificationSource: "notificationSource",
   language: "language",
@@ -39,6 +38,8 @@ export const EnumClass = {
   llmAPIMode: "llmAPIMode",
   memoryKind: "memoryKind",
   memoryStatus: "memoryStatus",
+  // 命名空间生命周期状态（归属 internal/models/core）：active / suspended
+  namespaceStatus: "namespaceStatus",
   // 客户端工具调用的审核重要级（归属 internal/ai）与会话级审核阀门（归属 internal/models/ai）
   auditLevel: "auditLevel",
   reviewValve: "reviewValve",

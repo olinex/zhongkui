@@ -289,6 +289,50 @@ func TestNamespaceExist(t *testing.T) {
 	})
 }
 
+// TestNamespaceStatusNormalization 守卫「状态非空 + 缺省 active」契约：
+// 枚举类 namespaceStatus 的取值不允许为空，空值一律归一为 active，未知取值保持未知
+// （下游按「非 active」失败关闭，避免数据异常把已暂停租户误判为启用）。
+func TestNamespaceStatusNormalization(t *testing.T) {
+	convey.Convey("命名空间状态归一", t, func() {
+		originalCache := Cache
+		defer func() { Cache = originalCache }()
+		Cache = NewNamespaceCache()
+
+		convey.Convey("写入空状态后读出的应为 active", func() {
+			Cache.SetStatus("ns-empty", "")
+			status, ok := NamespaceStatus("ns-empty")
+			convey.So(ok, convey.ShouldBeTrue)
+			convey.So(status, convey.ShouldEqual, NamespaceStatusActive)
+		})
+
+		convey.Convey("suspended 不被归一改写", func() {
+			Cache.SetStatus("ns-paused", NamespaceStatusSuspended)
+			status, ok := NamespaceStatus("ns-paused")
+			convey.So(ok, convey.ShouldBeTrue)
+			convey.So(status, convey.ShouldEqual, NamespaceStatusSuspended)
+		})
+
+		convey.Convey("Add 登记为 active", func() {
+			Cache.Add("ns-added")
+			status, ok := NamespaceStatus("ns-added")
+			convey.So(ok, convey.ShouldBeTrue)
+			convey.So(status, convey.ShouldEqual, NamespaceStatusActive)
+		})
+
+		convey.Convey("未知状态原样保留，不等同于 active", func() {
+			Cache.SetStatus("ns-unknown", "archived")
+			status, _ := NamespaceStatus("ns-unknown")
+			convey.So(status, convey.ShouldEqual, "archived")
+			convey.So(status, convey.ShouldNotEqual, NamespaceStatusActive)
+		})
+
+		convey.Convey("模型零值状态视为 active", func() {
+			convey.So((&Namespace{}).IsActive(), convey.ShouldBeTrue)
+			convey.So((&Namespace{Status: NamespaceStatusSuspended}).IsActive(), convey.ShouldBeFalse)
+		})
+	})
+}
+
 // TestNamespaceCache_Load 测试 NamespaceCache 的 Load 方法
 func TestNamespaceCache_Load(t *testing.T) {
 	convey.Convey("Test NamespaceCache Load method", t, func() {

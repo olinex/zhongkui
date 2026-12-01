@@ -239,13 +239,12 @@ $zk-switch-disabled-opacity: 0.45;
 
 // ---------------------------------------------------------------------------
 // Z-index 层级
-//   dialog     对话框
-//   fullscreen 编辑器全屏模式（需高于对话框）
-//   tooltip    CodeMirror 补全 / lint 提示（需高于全屏编辑器）
+//   对话框、菜单与编辑器 / 预览的全屏层统一由 Vuetify overlay 栈分配层级
+//   （打开顺序即层级，见 utils/fullscreenLayer.ts），不再维护 dialog / fullscreen
+//   静态档位；这里只保留必须压过所有浮层的一档。
+//   tooltip    CodeMirror 补全 / lint 提示、全局提示条、构建标记
 // ---------------------------------------------------------------------------
 
-$zk-z-dialog: 2400;
-$zk-z-fullscreen: 2600;
 $zk-z-tooltip: 5000;
 
 // ---------------------------------------------------------------------------
@@ -334,8 +333,6 @@ $zk-shadow-md:
   --zk-opacity-build-stamp-hover: #{$zk-opacity-build-stamp-hover};
   --zk-switch-track-opacity: #{$zk-switch-track-opacity};
   --zk-switch-disabled-opacity: #{$zk-switch-disabled-opacity};
-  --zk-z-dialog: #{$zk-z-dialog};
-  --zk-z-fullscreen: #{$zk-z-fullscreen};
   --zk-z-tooltip: #{$zk-z-tooltip};
   --zk-transition-fast: #{$zk-transition-fast};
   --zk-transition-base: #{$zk-transition-base};

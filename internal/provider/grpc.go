@@ -2,6 +2,7 @@ package provider
 
 import (
 	"github.com/samber/do/v2"
+	"zhongkuisec.com/zhongkui/internal/pkg/auth"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/config"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -20,11 +21,13 @@ var (
 	_ do.ShutdownerWithError = (*grpc.Client)(nil)
 )
 
+// grpcReporterAuthenticator 返回 reporter gRPC 服务端的认证器集合。
+// reporter 服务只接受具备 reporter 领域的访问密钥，领域门禁由认证器完成。
 func grpcReporterAuthenticator(i do.Injector) map[string]grpc.Authenticator {
 	if pool, err := InvokeAccessKeyPool(i); err != nil {
 		return nil
 	} else {
-		accessKeyAuthenticator := grpc.NewAccessKeyAuthenticator(pool)
+		accessKeyAuthenticator := grpc.NewAccessKeyAuthenticator(pool, auth.DomainReporter)
 		return map[string]grpc.Authenticator{
 			grpc.ProtocolAccessKeySecret: accessKeyAuthenticator,
 		}
@@ -37,6 +40,9 @@ func newGrpcServerProvider(name string) do.Provider[*grpc.Server] {
 			return nil, errors.WithStack(err)
 		} else if cfg, err := grpc.ExtractServerConfig(viper, validator.Validate, name); err != nil {
 			return nil, errors.WithStack(err)
+		} else if name == base.ReporterGrpcName && (cfg == nil || !cfg.Auth.AccessKeyEnabled) {
+			// reporter 服务承载采集端上报，必须 fail-closed：未启用访问密钥认证时不允许放行匿名请求。
+			return nil, errors.Newf("reporter gRPC requires access key authentication (grpc.server.%s.auth.accessKeyEnabled = true), refusing to start", name)
 		} else if server, err := grpc.NewServer(grpcReporterAuthenticator(i), cfg, otel.GrpcServerOptions()...); err != nil {
 			return nil, errors.WithStack(err)
 		} else {

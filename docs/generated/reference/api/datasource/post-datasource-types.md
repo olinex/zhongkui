@@ -22,7 +22,7 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| type | string | - | - | datasourceType：clickhouse、etcd、mongo、mysql、postgres、redis、sqlite_file | - |
+| type | string | - | - | - | - |
 | name | string | - | - | - | - |
 | config | []*views.FieldMeta | - | - | - | - |
 
@@ -45,7 +45,7 @@
 {
   "types": [
     {
-      "type": "clickhouse",
+      "type": "string",
       "name": "string",
       "config": [
         {

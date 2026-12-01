@@ -1,4 +1,5 @@
 import type { BackendDataType, SearchAction } from "@/types";
+import type { NavPerm } from "@/perms";
 import type { Option } from "./forms";
 
 export type Align = "start" | "end" | "center" | undefined;
@@ -41,13 +42,28 @@ export interface FilterByItem {
 }
 
 export interface SearchIn {
-  greedy: boolean;
   page?: number | undefined;
   pageSize?: number | undefined;
   orderBy?: OrderByItem[] | undefined;
   filterBy?: Record<string, FilterByItem>;
+  // 关键词检索：value 为关键字，fields 为意向列（空表示全部可检索列）；
+  // 服务端按接口白名单取交集生成单个 OR 组，并与 filterBy、服务端固定条件保持 AND
+  keyword?: KeywordQuery | undefined;
   // 字段投影：仅返回指定字段（后端按白名单过滤，未知字段忽略；缺省返回全量白名单字段）
   fields?: string[] | undefined;
+}
+
+// 关键词 OR 组中的单个条件：name 为白名单列，action 为该列允许的过滤动作
+// （缺省由服务端取该列缺省动作；未在列声明动作内的取值会被忽略）
+export interface KeywordFieldQuery {
+  name: string;
+  action?: string;
+}
+
+export interface KeywordQuery {
+  value: string;
+  // 为空表示全部可检索列
+  fields: KeywordFieldQuery[];
 }
 
 export interface SearchOut<Item> {
@@ -82,4 +98,19 @@ export interface SearchOptionsOut {
   orderBy: string[];
   filterBy: FilterByOption[];
   headers: HeaderOption[];
+}
+
+// TablePerms 列表页写操作入口的权限点声明。
+//
+// - create：无权限时不渲染工具栏的新建按钮；
+// - delete：无删除权限时从行操作中剔除 delete 项，并隐藏批量操作组（各列表页的批量组
+//   当前都只承载删除；账号页的批量启用 / 停用改由 actions 声明，不受本项影响）；
+// - actions：按动作键补充声明权限点，无权限时从行操作与批量操作中剔除同名项，
+//   用于 delete 之外的写操作（如重置密码、启用 / 停用）。
+// 「编辑 / 详情」入口不在此裁剪——它们通常同时承担只读查看，隐藏会连带剥夺查看能力，
+// 写入权限由后端强制拒绝，前端保留入口不影响安全边界。
+export interface TablePerms {
+  create?: NavPerm;
+  delete?: NavPerm;
+  actions?: Record<string, NavPerm>;
 }

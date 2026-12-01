@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/pterm/pterm"
@@ -10,6 +11,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/manager/config"
 	"zhongkuisec.com/zhongkui/internal/manager/views/user"
 	"zhongkuisec.com/zhongkui/internal/models/core"
+	"zhongkuisec.com/zhongkui/internal/pkg/auth"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/cliinput"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
@@ -141,6 +143,9 @@ type createAccessKeyInput struct {
 	Description string        `viper:"description" prompt:"请输入描述" binding:"required,min=6,max=256"`
 	Enabled     bool          `viper:"enabled" prompt:"是否启用该访问密钥？"`
 	TTL         time.Duration `viper:"ttl" prompt:"请输入有效期 TTL（如 8760h，0 表示永不过期）"`
+	// Domains 是访问密钥的可用领域，必须显式指定；flag 默认值为 web，可重复传参覆盖，
+	// 未传 flag 时按 prompt 交互输入（逗号分隔，如 web,reporter）
+	Domains []string `viper:"domain" prompt:"请输入可用领域"`
 }
 
 var createAccessKeyCmd = &cobra.Command{
@@ -156,6 +161,22 @@ var createAccessKeyCmd = &cobra.Command{
 		var in createAccessKeyInput
 		if err := cliinput.Extract(v, validator.Validate, &in, ""); err != nil {
 			pterm.Error.Println(err.Error())
+			return
+		}
+
+		// 领域必须显式指定且在固定清单内：缺省或写入非法领域只会得到一把任何服务都不接受的凭据
+		if len(in.Domains) == 0 {
+			pterm.Error.Println(translate.T("cli.user.access-key-domain-invalid", map[string]any{
+				"Value": "",
+				"Valid": strings.Join(auth.AllDomains(), ","),
+			}))
+			return
+		}
+		if err := auth.ValidateDomains(in.Domains); err != nil {
+			pterm.Error.Println(translate.T("cli.user.access-key-domain-invalid", map[string]any{
+				"Value": strings.Join(in.Domains, ","),
+				"Valid": strings.Join(auth.AllDomains(), ","),
+			}))
 			return
 		}
 
@@ -186,8 +207,8 @@ var createAccessKeyCmd = &cobra.Command{
 			expiredAt = &expired
 		}
 
-		// 创建访问密钥对象
-		key, err := core.NewAccessKey(&user, in.Enabled, in.Description, expiredAt)
+		// 创建访问密钥对象：领域按 --domain 传入（flag 默认 web），必须显式非空
+		key, err := core.NewAccessKey(&user, in.Enabled, in.Description, expiredAt, in.Domains)
 		if err != nil {
 			pterm.Error.Println(translate.T("cli.user.access-key-create-failed", map[string]any{"Err": err}))
 			return
@@ -209,6 +230,7 @@ var createAccessKeyCmd = &cobra.Command{
 		pterm.Info.Println(translate.T("cli.user.access-key-secret", map[string]any{"Value": key.Secret()}))
 		pterm.Info.Println(translate.T("cli.user.access-key-description", map[string]any{"Value": key.Description}))
 		pterm.Info.Println(translate.T("cli.user.access-key-enabled", map[string]any{"Value": key.Enabled}))
+		pterm.Info.Println(translate.T("cli.user.access-key-domains", map[string]any{"Value": strings.Join(key.Domains(), ",")}))
 		if key.RawExpiredAt != nil {
 			pterm.Info.Println(translate.T("cli.user.access-key-expired-at", map[string]any{"Value": key.RawExpiredAt.Format(time.RFC3339)}))
 		} else {
@@ -235,5 +257,7 @@ func init() {
 	flags.StringP("description", "d", "", "flag.create.access-key.description")
 	flags.Bool("enabled", true, "flag.create.access-key.enabled")
 	flags.Duration("ttl", 0, "flag.create.access-key.ttl")
+	// 领域可重复传参；未传时由 cliinput 交互输入（逗号分隔）。领域必须显式指定，故不设默认值
+	flags.StringArray("domain", nil, "flag.create.access-key.domain")
 	flags.Duration("timeout", time.Minute, "flag.create.access-key.timeout")
 }

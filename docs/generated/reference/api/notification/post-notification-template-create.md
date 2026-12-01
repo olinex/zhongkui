@@ -17,8 +17,8 @@
 ```json
 {
   "event": "tag_event_record",
-  "channelType": "email",
-  "language": "zh-Hans",
+  "channelType": "string",
+  "language": {},
   "title": "string",
   "content": "string",
   "description": "string"
@@ -30,8 +30,8 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | event | string | 是 | required | notificationEvent：tag_event_record | - |
-| channelType | string | 是 | required | channelType：email、webhook | - |
-| language | base.Language | 是 | required | language：zh-Hans、en | - |
+| channelType | string | 是 | required | - | - |
+| language | base.Language | 是 | required | - | - |
 | title | string | 是 | required | - | - |
 | content | string | 是 | required | - | - |
 | description | string | - | - | - | - |

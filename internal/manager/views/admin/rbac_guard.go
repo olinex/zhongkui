@@ -46,6 +46,7 @@ var reservedRoleOrGroupNames = map[string]struct{}{
 	base.TenantOpsGroup:          {},
 	base.TenantOperationGroup:    {},
 	base.TenantReportReaderGroup: {},
+	base.TrafficCollectorGroup:   {},
 }
 
 // ensureReservedNameFree 校验租户侧创建的角色 / 用户组名称不与内置名称冲突。
@@ -207,7 +208,33 @@ func ensureCanAddUserToGroup(
 	if err := ensureGroupAssignable(group, namespace); err != nil {
 		return err
 	}
+	return ensureCanGrantGroup(db, enforcer, actor, group, namespace)
+}
 
+// ensureCanGrantGroup 校验操作者是否具备该用户组当前全部 p 行权限。
+//
+// 「把别人加入用户组」与「签发邀请让他人加入用户组」是同一类授权：两者都会让操作者
+// 间接把自己的权限转授出去，故共用同一包含性判定。
+//
+// 参数:
+//   - db: 数据库连接
+//   - enforcer: Casbin 策略引擎
+//   - actor: 操作者 UnionID
+//   - group: 目标用户组
+//   - namespace: 请求命名空间（用于按命名空间执行 Enforce）
+//
+// 返回值:
+//   - *response.CodeError: 不具备该组全部权限时返回越权错误，否则返回 nil
+func ensureCanGrantGroup(
+	db *database.DB,
+	enforcer *casbin.SyncedEnforcer,
+	actor string,
+	group *core.Group,
+	namespace string,
+) *response.CodeError {
+	if group == nil {
+		return response.ErrPrivilegeEscalationDenied
+	}
 	policies := make([]core.RbacPolicy, 0)
 	if err := db.Where("ptype = ? AND v0 = ?", base.PolicyLabel, core.GroupKey(group.OwnerNamespace, group.Name)).
 		Find(&policies).Error; err != nil {
@@ -225,6 +252,8 @@ func ensureCanAddUserToGroup(
 //
 // 规则: system / 共享角色只读；租户角色只能包含 scope=namespace 的模板；
 // 操作者必须具备该模板权限（按角色归属的物化命名空间判定）。
+// 增与删对称适用：减权会让持该角色全部用户失去该权限点，破坏性与授予等价，
+// 故同样要求操作者自身持有该模板，避免仅持「角色管理」权限者清空任意角色的权限集。
 //
 // 参数:
 //   - enforcer: Casbin 策略引擎
@@ -278,22 +307,46 @@ func ensureCanOperateAccount(c *gin.Context, enforcer *casbin.SyncedEnforcer, ta
 	return nil
 }
 
-// ensureNotLastSuperuser 在移除成员关系或停用账号前，保证系统仍有启用的超级管理员。
+// ensureNotSelfDeactivation 禁止操作者停用自己的账号。
 //
-// 仅当目标用户当前属于 system/superuser 用户组时才统计启用成员数；
-// 统计结果不大于 1 时拒绝操作。
+// 停用自己会让当前会话在下一次鉴权时失效，且若操作者是租户唯一管理员将直接锁死该租户；
+// 账号停用只允许作用于其他账号（超级管理员同样受此约束，避免误操作锁死平台）。
+//
+// 参数:
+//   - c: Gin 上下文（用于取得当前操作者）
+//   - targetUnionID: 目标账号 UnionID
+//
+// 返回值:
+//   - *response.CodeError: 目标为自身时返回保护错误，否则返回 nil
+func ensureNotSelfDeactivation(c *gin.Context, targetUnionID string) *response.CodeError {
+	actor, codeErr := middlewares.GetUser(c)
+	if codeErr != nil {
+		return codeErr
+	}
+	if actor.UnionID.String() == targetUnionID {
+		return response.ErrProtectedAccount
+	}
+	return nil
+}
+
+// ensureNotLastGroupAdmin 在停用账号或移除成员关系前，保证目标用户组在指定命名空间
+// 仍留有启用的成员。
+//
+// 仅当目标用户当前是该用户组的成员（g 行存在于该命名空间）时才统计启用成员数，
+// 统计结果不大于 1 时拒绝操作，避免把最后一个管理员移出租户导致无人可治理。
 //
 // 参数:
 //   - db: 数据库连接
 //   - unionID: 目标用户 UnionID
+//   - groupKey: 用户组节点（group:<owner_namespace>/<name>）
+//   - nsp: 成员关系命名空间（系统组为 "*"，共享组为租户命名空间）
 //
 // 返回值:
-//   - *response.CodeError: 目标为最后一名启用超级管理员时返回保护错误，否则返回 nil
-func ensureNotLastSuperuser(db *database.DB, unionID string) *response.CodeError {
-	superuserGroupKey := core.GroupKey(base.SystemNamespace, base.SuperuserGroup)
+//   - *response.CodeError: 目标为该命名空间最后一名启用管理员时返回保护错误，否则返回 nil
+func ensureNotLastGroupAdmin(db *database.DB, unionID, groupKey, nsp string) *response.CodeError {
 	var membership int64
 	if err := db.Model(&core.RbacPolicy{}).
-		Where("ptype = ? AND v0 = ? AND v1 = ?", base.GroupLabel, unionID, superuserGroupKey).
+		Where("ptype = ? AND v0 = ? AND v1 = ? AND v2 = ?", base.GroupLabel, unionID, groupKey, nsp).
 		Count(&membership).Error; err != nil {
 		return response.CreateAccidentError(err)
 	}
@@ -304,7 +357,7 @@ func ensureNotLastSuperuser(db *database.DB, unionID string) *response.CodeError
 	var enabled int64
 	if err := db.Table("users AS u").
 		Joins("JOIN rbac_policies AS g ON g.ptype = ? AND g.v0 = u.union_id::text", base.GroupLabel).
-		Where("g.v1 = ? AND u.active = true AND u.deleted_at IS NULL", superuserGroupKey).
+		Where("g.v1 = ? AND g.v2 = ? AND u.active = true AND u.deleted_at IS NULL", groupKey, nsp).
 		Distinct("u.id").
 		Count(&enabled).Error; err != nil {
 		return response.CreateAccidentError(err)
@@ -313,6 +366,46 @@ func ensureNotLastSuperuser(db *database.DB, unionID string) *response.CodeError
 		return response.ErrProtectedAccount
 	}
 	return nil
+}
+
+// ensureNotLastSuperuser 在移除成员关系或停用账号前，保证系统仍有启用的超级管理员。
+//
+// 系统用户组的成员关系物化在 "*"，故按该命名空间统计。
+//
+// 参数:
+//   - db: 数据库连接
+//   - unionID: 目标用户 UnionID
+//
+// 返回值:
+//   - *response.CodeError: 目标为最后一名启用超级管理员时返回保护错误，否则返回 nil
+func ensureNotLastSuperuser(db *database.DB, unionID string) *response.CodeError {
+	return ensureNotLastGroupAdmin(
+		db,
+		unionID,
+		core.GroupKey(base.SystemNamespace, base.SuperuserGroup),
+		base.WideMatchLabel,
+	)
+}
+
+// ensureNotLastTenantAdmin 在停用账号或移除成员关系前，保证该命名空间仍有启用的租户管理员。
+//
+// 共享内置组 tenant-admin 的成员关系按租户命名空间绑定（g 行 v2=命名空间），
+// 故按请求命名空间统计；租户把自己锁死后只能由平台超管救援，故与超管同等保护。
+//
+// 参数:
+//   - db: 数据库连接
+//   - unionID: 目标用户 UnionID
+//   - namespace: 请求命名空间
+//
+// 返回值:
+//   - *response.CodeError: 目标为该命名空间最后一名启用租户管理员时返回保护错误，否则返回 nil
+func ensureNotLastTenantAdmin(db *database.DB, unionID, namespace string) *response.CodeError {
+	return ensureNotLastGroupAdmin(
+		db,
+		unionID,
+		core.GroupKey(base.WideMatchLabel, base.TenantAdminGroup),
+		namespace,
+	)
 }
 
 // ensureBuiltinProtected 校验内置对象不可经管理接口删除或修改。
@@ -386,18 +479,6 @@ func resolveRoleOwner(namespace string) []string {
 	return []string{namespace, base.WideMatchLabel}
 }
 
-// resolveGroupOwner 返回在指定请求命名空间下可解析的用户组归属优先级：
-// 请求命名空间本身优先，其次共享内置组 "*"；system 命名空间只解析 system 组。
-//
-// 参数:
-//   - namespace: 请求命名空间
-//
-// 返回值:
-//   - []string: 按优先级排列的候选归属
-func resolveGroupOwner(namespace string) []string {
-	return resolveRoleOwner(namespace)
-}
-
 // findRoleByName 在请求命名空间下按名称解析角色（本命名空间优先，其次共享角色）。
 //
 // 参数:
@@ -422,29 +503,4 @@ func findRoleByName(db *database.DB, namespace, name string) (*core.Role, error)
 		return nil, errors.WithStack(err)
 	}
 	return &role, nil
-}
-
-// findGroupByName 在请求命名空间下按名称解析用户组（本命名空间优先，其次共享内置组）。
-//
-// 参数:
-//   - db: 数据库连接
-//   - namespace: 请求命名空间
-//   - name: 用户组名称
-//
-// 返回值:
-//   - *core.Group: 命中的用户组
-//   - error: 未命中或查询失败时返回错误
-func findGroupByName(db *database.DB, namespace, name string) (*core.Group, error) {
-	var group core.Group
-	// 与 findRoleByName 同理：一次查询内按归属优先级排序，避免逐候选回库。
-	err := db.Where("owner_namespace IN ? AND name = ?", resolveGroupOwner(namespace), name).
-		Order(gorm.Expr("owner_namespace = ? DESC", namespace)).
-		Take(&group).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, gorm.ErrRecordNotFound
-		}
-		return nil, errors.WithStack(err)
-	}
-	return &group, nil
 }

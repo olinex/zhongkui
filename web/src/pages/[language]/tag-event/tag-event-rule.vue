@@ -8,6 +8,7 @@
         :actions="getActions"
         :batch-actions="getBatchActions"
         :create="openCreateDialogAction"
+        :perms="{ create: Perm.tag.eventRule.create, delete: Perm.tag.eventRule.remove }"
         :project-fields="projectFields"
         model-name="tagEventRule"
       >
@@ -645,6 +646,7 @@ import type {
 } from "@/apis/@types/notification";
 import type { BatchResultOut, TagEventRuleConditionIn } from "@/apis/@types/admin";
 import { getResponse, getSimpleResponse } from "@/apis/base";
+import { Perm } from "@/perms";
 import type { BatchActions, ItemActions } from "@/components/@types/table";
 import { useAppStore } from "@/stores/app";
 import {
@@ -791,7 +793,7 @@ const notificationTargetItems = ref<NotificationTargetListOut["items"]>([]);
 // 通知组/通知目标候选列表（下拉数据源），从通知管理模块列表接口装载
 const loadNotificationOptions = async (): Promise<void> => {
   await getResponse<NotificationGroupListOut>(
-    notificationGroupListGet({ greedy: false, page: 1, pageSize: 100 }),
+    notificationGroupListGet({ page: 1, pageSize: 100 }),
     async (rsp) => {
       notificationGroupItems.value = rsp.data.items ?? [];
     },
@@ -800,7 +802,7 @@ const loadNotificationOptions = async (): Promise<void> => {
     },
   );
   await getResponse<NotificationTargetListOut>(
-    notificationTargetListGet({ greedy: false, page: 1, pageSize: 100 }),
+    notificationTargetListGet({ page: 1, pageSize: 100 }),
     async (rsp) => {
       notificationTargetItems.value = rsp.data.items ?? [];
     },
@@ -945,7 +947,7 @@ const loadTagPool = async (): Promise<void> => {
   tagPoolLoading.value = true;
   try {
     await getResponse<{ items: TagRuleListOut[] }>(
-      tagRuleListGet({ greedy: false, page: 1, pageSize: 100 }),
+      tagRuleListGet({ page: 1, pageSize: 100 }),
       async (rsp) => {
         const enabledRules = rsp.data.items.filter((r) => r.enabled);
         const tags = new Set<string>();

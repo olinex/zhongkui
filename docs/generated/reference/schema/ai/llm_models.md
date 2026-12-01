@@ -32,7 +32,7 @@ LlmModel 表示一个注册到平台的 LLM 模型端点（chat 或 embedding）
 | temperature | DOUBLE PRECISION | 是 | - | Temperature 采样温度，取值范围 [0, 2]，仅 chat 类模型有意义 |
 | max_tokens | INTEGER | 是 | - | MaxTokens 单次生成的最大 token 数，仅 chat 类模型有意义 |
 | context_tokens | INTEGER | 是 | - | ContextTokens 上下文窗口容量（token 数），仅 chat 类模型有意义：由用户创建模型时提供， agent 使用该档位模型时据此计算上下文占用比例并判定是否自动压缩；0 表示未配置 |
-| dimensions | INTEGER | 是 | - | Dimensions 向量维度，仅 embedding 类模型有意义，是后端探测后写入的只读缓存：该值 不再由前端提交（前端的向量维度输入已移除），而是后端在绑定 embedding 槽位（或修改 已绑定模型的端点）时经真实探测写入，恒等于 knowledge_chunks.embedding 列的 pgvector 维度，供绑定兼容性校验与状态展示使用 |
+| dimensions | INTEGER | 是 | - | Dimensions 向量维度，仅 embedding 类模型有意义，是后端探测后写入的只读缓存：由后端 在绑定 embedding 槽位（或修改已绑定模型的端点）时经真实探测写入，恒等于 knowledge_chunks.embedding 列的 pgvector 维度，供绑定兼容性校验与状态展示使用 |
 | enabled | BOOLEAN | 是 | true | Enabled 是否启用，禁用的模型不可绑定到档位，也不参与可用性判定 |
 | description | VARCHAR(512) | 是 | - | Description 模型描述，说明用途 |
 | extra_body | TEXT | 是 | - | ExtraBody 高级请求配置；为该模型每次对话请求自动合并的 JSON 对象字符串， 承载供应商自定义字段（不同供应商字段格式各异、无法穷举，这是通用逃生通道） |

@@ -6,27 +6,31 @@ import (
 
 	. "github.com/smartystreets/goconvey/convey"
 	g "google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
+	"zhongkuisec.com/zhongkui/internal/pkg/auth"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
 // testAuthenticator 是Authenticator接口的测试实现
 // 用于测试身份验证路由器的功能
 type testAuthenticator struct {
-	shouldFail bool   // 是否模拟验证失败
-	userID     string // 返回的用户ID
-	method     string // 记录调用的方法
-	token      string // 记录调用的令牌
+	shouldFail bool     // 是否模拟验证失败
+	userID     string   // 返回的用户ID
+	domains    []string // 返回的可用领域
+	method     string   // 记录调用的方法
+	token      string   // 记录调用的令牌
 }
 
 // Handle 模拟身份验证处理逻辑
-func (t *testAuthenticator) Handle(ctx context.Context, method, token string) (string, error) {
+func (t *testAuthenticator) Handle(ctx context.Context, method, token string) (*auth.Principal, error) {
 	t.method = method
 	t.token = token
 	if t.shouldFail {
-		return "", errors.New("authentication failed")
+		return nil, errors.New("authentication failed")
 	}
-	return t.userID, nil
+	return &auth.Principal{UserID: t.userID, Domains: t.domains}, nil
 }
 
 // testServerStream 是g.ServerStream的测试实现
@@ -79,8 +83,52 @@ func TestExtractUserID(t *testing.T) {
 		Convey("当上下文不包含用户ID时", func() {
 			ctx := context.Background()
 
-			Convey("提取用户ID应该panic", func() {
-				So(func() { ExtractUserID(ctx) }, ShouldPanic)
+			Convey("提取用户ID应该返回空串且不 panic", func() {
+				So(ExtractUserID(ctx), ShouldBeEmpty)
+			})
+		})
+
+		Convey("当上下文中的用户ID类型不符时", func() {
+			ctx := context.WithValue(context.Background(), AccessKeyUserId, 123)
+
+			Convey("提取用户ID应该返回空串", func() {
+				So(ExtractUserID(ctx), ShouldBeEmpty)
+			})
+		})
+	})
+}
+
+// TestExtractPrincipal 测试从上下文中提取凭据主体
+func TestExtractPrincipal(t *testing.T) {
+	Convey("TestExtractPrincipal", t, func() {
+		Convey("当上下文包含凭据主体时", func() {
+			principal := &auth.Principal{UserID: "test-user-123", Domains: []string{auth.DomainReporter}}
+			ctx := context.WithValue(context.Background(), AccessKeyPrincipal, principal)
+
+			extracted, err := ExtractPrincipal(ctx)
+
+			Convey("应该取到用户ID与可用领域", func() {
+				So(err, ShouldBeNil)
+				So(extracted.UserID, ShouldEqual, "test-user-123")
+				So(extracted.Domains, ShouldResemble, []string{auth.DomainReporter})
+			})
+		})
+
+		Convey("当上下文缺少凭据主体时", func() {
+			_, err := ExtractPrincipal(context.Background())
+
+			Convey("应该返回ErrMissingPrincipal", func() {
+				So(err, ShouldEqual, ErrMissingPrincipal)
+			})
+		})
+
+		Convey("当上下文中的主体类型不符时", func() {
+			ctx := context.WithValue(context.Background(), AccessKeyPrincipal, "not-a-principal")
+
+			_, err := ExtractPrincipal(ctx)
+
+			Convey("应该返回ErrMissingPrincipal", func() {
+				So(err, ShouldEqual, ErrMissingPrincipal)
 			})
 		})
 	})
@@ -215,11 +263,12 @@ func TestAuthRouter_auth(t *testing.T) {
 				"authorization": "test-token-123",
 			}))
 
-			userID, err := router.auth(ctx, "/service.Method")
+			principal, err := router.auth(ctx, "/service.Method")
 
 			Convey("应该验证成功", func() {
 				So(err, ShouldBeNil)
-				So(userID, ShouldEqual, "test-user-456")
+				So(principal, ShouldNotBeNil)
+				So(principal.UserID, ShouldEqual, "test-user-456")
 				So(testAuth.method, ShouldEqual, "https://example.com:443/service.Method")
 				So(testAuth.token, ShouldEqual, "test-token-123")
 			})
@@ -228,11 +277,11 @@ func TestAuthRouter_auth(t *testing.T) {
 		Convey("缺少元数据", func() {
 			ctx := context.Background()
 
-			userID, err := router.auth(ctx, "/service.Method")
+			principal, err := router.auth(ctx, "/service.Method")
 
 			Convey("应该返回ErrMissingMetadata错误", func() {
 				So(err, ShouldEqual, ErrMissingMetadata)
-				So(userID, ShouldBeEmpty)
+				So(principal, ShouldBeNil)
 			})
 		})
 
@@ -242,11 +291,11 @@ func TestAuthRouter_auth(t *testing.T) {
 				"authorization": "test-token",
 			}))
 
-			userID, err := router.auth(ctx, "/service.Method")
+			principal, err := router.auth(ctx, "/service.Method")
 
 			Convey("应该返回ErrBadMetadata错误", func() {
 				So(err, ShouldEqual, ErrBadMetadata)
-				So(userID, ShouldBeEmpty)
+				So(principal, ShouldBeNil)
 			})
 		})
 
@@ -256,11 +305,11 @@ func TestAuthRouter_auth(t *testing.T) {
 				"authorization": "test-token",
 			}))
 
-			userID, err := router.auth(ctx, "/service.Method")
+			principal, err := router.auth(ctx, "/service.Method")
 
 			Convey("应该返回ErrBadMetadata错误", func() {
 				So(err, ShouldEqual, ErrBadMetadata)
-				So(userID, ShouldBeEmpty)
+				So(principal, ShouldBeNil)
 			})
 		})
 
@@ -270,11 +319,11 @@ func TestAuthRouter_auth(t *testing.T) {
 				"authorize":  ProtocolAccessKeySecret,
 			}))
 
-			userID, err := router.auth(ctx, "/service.Method")
+			principal, err := router.auth(ctx, "/service.Method")
 
 			Convey("应该返回ErrBadMetadata错误", func() {
 				So(err, ShouldEqual, ErrBadMetadata)
-				So(userID, ShouldBeEmpty)
+				So(principal, ShouldBeNil)
 			})
 		})
 
@@ -290,11 +339,11 @@ func TestAuthRouter_auth(t *testing.T) {
 				"authorization": "test-token",
 			}))
 
-			userID, err := router.auth(ctx, "/service.Method")
+			principal, err := router.auth(ctx, "/service.Method")
 
 			Convey("应该返回空用户ID且无错误", func() {
 				So(err, ShouldBeNil)
-				So(userID, ShouldBeEmpty)
+				So(principal, ShouldBeNil)
 			})
 		})
 
@@ -305,11 +354,11 @@ func TestAuthRouter_auth(t *testing.T) {
 				"authorization": "test-token",
 			}))
 
-			userID, err := router.auth(ctx, "/service.Method")
+			principal, err := router.auth(ctx, "/service.Method")
 
 			Convey("应该返回ErrInvalidAuthType错误", func() {
 				So(err, ShouldEqual, ErrInvalidAuthType)
-				So(userID, ShouldBeEmpty)
+				So(principal, ShouldBeNil)
 			})
 		})
 
@@ -328,12 +377,12 @@ func TestAuthRouter_auth(t *testing.T) {
 				"authorization": "test-token",
 			}))
 
-			userID, err := router.auth(ctx, "/service.Method")
+			principal, err := router.auth(ctx, "/service.Method")
 
 			Convey("应该返回验证器错误", func() {
 				So(err, ShouldNotBeNil)
 				So(err.Error(), ShouldContainSubstring, "authentication failed")
-				So(userID, ShouldBeEmpty)
+				So(principal, ShouldBeNil)
 			})
 		})
 	})
@@ -358,8 +407,11 @@ func TestAuthRouter_authUnary(t *testing.T) {
 			}))
 
 			handler := func(ctx context.Context, req any) (any, error) {
-				userID := ExtractUserID(ctx)
-				return userID, nil
+				principal, err := ExtractPrincipal(ctx)
+				if err != nil {
+					return nil, err
+				}
+				return principal.UserID, nil
 			}
 
 			info := &g.UnaryServerInfo{
@@ -373,6 +425,31 @@ func TestAuthRouter_authUnary(t *testing.T) {
 				So(result, ShouldEqual, "test-user-789")
 				So(testAuth.method, ShouldEqual, "https://example.com/test.Service/UnaryMethod")
 				So(testAuth.token, ShouldEqual, "unary-token")
+			})
+		})
+
+		Convey("单元式RPC处理器panic", func() {
+			ctx := metadata.NewIncomingContext(context.Background(), metadata.New(map[string]string{
+				":authority":    "example.com",
+				"authorize":     ProtocolAccessKeySecret,
+				"authorization": "unary-token",
+			}))
+
+			handler := func(ctx context.Context, req any) (any, error) {
+				panic("handler boom")
+			}
+
+			info := &g.UnaryServerInfo{
+				FullMethod: "/test.Service/UnaryMethod",
+			}
+
+			result, err := router.authUnary(ctx, "test-request", info, handler)
+
+			Convey("应该返回内部错误且不暴露panic细节", func() {
+				So(err, ShouldNotBeNil)
+				So(status.Code(err), ShouldEqual, codes.Internal)
+				So(result, ShouldBeNil)
+				So(err.Error(), ShouldNotContainSubstring, "handler boom")
 			})
 		})
 
@@ -422,10 +499,15 @@ func TestAuthRouter_authStream(t *testing.T) {
 			handlerCalled := false
 			handler := func(srv any, stream g.ServerStream) error {
 				handlerCalled = true
-				// 验证流上下文包含用户ID
+				// 验证流上下文包含凭据主体
 				wrapper, ok := stream.(*WrapperServerStream)
 				So(ok, ShouldBeTrue)
 				So(wrapper, ShouldNotBeNil)
+				principal, err := ExtractPrincipal(stream.Context())
+				if err != nil {
+					return err
+				}
+				So(principal.UserID, ShouldEqual, "test-user-999")
 				return nil
 			}
 
@@ -465,6 +547,32 @@ func TestAuthRouter_authStream(t *testing.T) {
 				So(err, ShouldNotBeNil)
 				So(err, ShouldEqual, ErrMissingMetadata)
 				So(handlerCalled, ShouldBeFalse)
+			})
+		})
+
+		Convey("流式RPC处理器panic", func() {
+			ctx := metadata.NewIncomingContext(context.Background(), metadata.New(map[string]string{
+				":authority":    "example.com",
+				"authorize":     ProtocolAccessKeySecret,
+				"authorization": "stream-token",
+			}))
+			testStream := &testServerStream{ctx: ctx}
+
+			handler := func(srv any, stream g.ServerStream) error {
+				panic("stream boom")
+			}
+
+			info := &g.StreamServerInfo{
+				FullMethod:     "/test.Service/StreamMethod",
+				IsServerStream: true,
+			}
+
+			err := router.authStream(nil, testStream, info, handler)
+
+			Convey("应该返回内部错误且不暴露panic细节", func() {
+				So(err, ShouldNotBeNil)
+				So(status.Code(err), ShouldEqual, codes.Internal)
+				So(err.Error(), ShouldNotContainSubstring, "stream boom")
 			})
 		})
 	})

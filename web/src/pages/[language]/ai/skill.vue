@@ -8,6 +8,7 @@
         :actions="getActions"
         :batch-actions="getBatchActions"
         :create="openCreateDialogAction"
+        :perms="{ create: Perm.ai.skill.create, delete: Perm.ai.skill.remove }"
         :project-fields="projectFields"
         model-name="agentSkill"
       >
@@ -251,6 +252,7 @@ import {
   agentSkillUpdate,
 } from "@/apis/ai";
 import { getResponse, getSimpleResponse } from "@/apis/base";
+import { Perm } from "@/perms";
 import type { BatchResultOut } from "@/apis/@types/admin";
 import type { AgentSkillDetailOut, AgentSkillInputFieldOut } from "@/apis/@types/ai";
 import JsonEditor from "@/components/forms/JsonEditor.vue";

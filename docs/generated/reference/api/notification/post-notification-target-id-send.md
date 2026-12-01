@@ -17,7 +17,7 @@
 
 ```json
 {
-  "eventType": "tag_event_record",
+  "eventType": "string",
   "eventID": 0,
   "template": "string",
   "params": {}
@@ -28,7 +28,7 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| eventType | string | 是 | required | notificationEvent：tag_event_record | - |
+| eventType | string | 是 | required | - | - |
 | eventID | uint | 是 | required | - | - |
 | template | string | 是 | required | - | - |
 | params | map[string]interface {} | - | - | - | - |
@@ -38,7 +38,7 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | targetID | uint | - | - | - | - |
-| eventType | string | - | - | notificationEvent：tag_event_record | - |
+| eventType | string | - | - | - | - |
 | eventID | uint | - | - | - | - |
 
 ## 响应示例
@@ -46,7 +46,7 @@
 ```json
 {
   "targetID": 0,
-  "eventType": "tag_event_record",
+  "eventType": "string",
   "eventID": 0
 }
 ```
