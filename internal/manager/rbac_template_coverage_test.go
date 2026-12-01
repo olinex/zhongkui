@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/testdb"
 )
 
@@ -11,7 +12,7 @@ import (
 //
 // 仅认证路由：这些路由在注册时不挂载授权中间件，因此不要求权限模板。
 // 清单与路由注册保持一致：OPTIONS 由 CORS 处理，用户自助、枚举查询与登录相关接口仅认证。
-// 公共接口仅认证或完全公开，其余接口均以 api:{FullPath} + HTTP 方法作为授权权限点。
+// 公共接口仅认证或完全公开，其余接口均以 web:{FullPath} + HTTP 方法作为授权权限点。
 func requiresAuthorization(path string) bool {
 	switch path {
 	case "/api/v1/features/list",
@@ -28,7 +29,7 @@ func requiresAuthorization(path string) bool {
 
 // TestAuthorizedRoutesCoveredByTemplates 守卫「需授权路由 ↔ 权限模板」的一致性：
 // 接口目录中每一条需要授权的接口，都必须在 rbac_policy_templates 中存在对应的
-// (target=api:{FullPath}, action=HTTP 方法) 模板，否则该接口无法被授予任何角色。
+// (target=web:{FullPath}, action=HTTP 方法) 模板，否则该接口无法被授予任何角色。
 //
 // 测试库不可用时由 testdb 自动跳过。
 func TestAuthorizedRoutesCoveredByTemplates(t *testing.T) {
@@ -54,7 +55,7 @@ func TestAuthorizedRoutesCoveredByTemplates(t *testing.T) {
 		if !requiresAuthorization(descriptor.Path) {
 			continue
 		}
-		key := "api:" + descriptor.Path + "\x00" + descriptor.Method
+		key := base.WebPrefix + ":" + descriptor.Path + "\x00" + descriptor.Method
 		if _, ok := templates[key]; !ok {
 			missing = append(missing, descriptor.Method+" "+descriptor.Path)
 		}

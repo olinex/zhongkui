@@ -126,6 +126,58 @@ func TestGroupListGet(t *testing.T) {
 	})
 }
 
+// TestGroupListKeywordIsolation 验证关键词检索不会突破用户组归属约束：
+// 关键字同时命中本命名空间、共享与其它命名空间的组时，只返回可见的两个；
+// 旧客户端携带 greedy 时同样不放宽。
+func TestGroupListKeywordIsolation(t *testing.T) {
+	Convey("关键词检索不突破用户组归属约束", t, func() {
+		db := createGroupTestDB(t)
+		Reset(func() {
+			So(db.Rollback().Error, ShouldBeNil)
+		})
+		r := setupGroupTestRouter(db, base.DefaultNamespace)
+		r.POST("/api/v1/admin/group/list", GroupListGet)
+
+		db.Create(&core.Group{OwnerNamespace: base.DefaultNamespace, Name: "zk-kw-group-own"})
+		db.Create(&core.Group{OwnerNamespace: base.WideMatchLabel, Name: "zk-kw-group-shared"})
+		db.Create(&core.Group{OwnerNamespace: "other", Name: "zk-kw-group-other"})
+
+		list := func(body map[string]any) utils.SearchProjectedOut {
+			data, _ := json.Marshal(body)
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/group/list", bytes.NewReader(data))
+			req.Header.Set("Content-Type", "application/json")
+			r.ServeHTTP(w, req)
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var resp struct {
+				Data utils.SearchProjectedOut `json:"data"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			return resp.Data
+		}
+
+		result := list(map[string]any{
+			"page":     1,
+			"pageSize": 10,
+			"keyword": map[string]any{"value": "zk-kw-group", "fields": []map[string]any{
+				{"name": "name", "action": "ctn"},
+			}},
+		})
+		So(result.Total, ShouldEqual, 2)
+		for _, item := range result.Items {
+			So(item["name"], ShouldNotEqual, "zk-kw-group-other")
+		}
+
+		legacy := list(map[string]any{
+			"page":     1,
+			"pageSize": 10,
+			"greedy":   true,
+			"keyword":  map[string]any{"value": "zk-kw-group"},
+		})
+		So(legacy.Total, ShouldEqual, 2)
+	})
+}
+
 // TestGroupCreate 测试用户组创建归属请求命名空间。
 func TestGroupCreate(t *testing.T) {
 	Convey("测试 GroupCreate 函数", t, func() {

@@ -34,7 +34,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		ctx.ForceAuthenticate, // 强制JWT认证
 		ctx.Policy,            // RBAC策略引擎
 		ctx.Namespace,         // 命名空间隔离
-		ctx.Authorize,         // 权限验证（api:{FullPath} + HTTP 方法动态授权）
+		ctx.Authorize,         // 权限验证（web:{FullPath} + HTTP 方法动态授权）
 		ctx.CoreDatabase,      // 核心库（GORM）连接
 		ctx.Etcd,              // etcd 客户端（写路径广播 AI 配置变更事件）
 		ctx.Ai,                // AI 助手运行时（快照读取与端点连通性测试）

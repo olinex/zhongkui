@@ -5,6 +5,7 @@
     <div
       class="rego-editor-wrap"
       :class="{ 'is-fullscreen': fullscreen, 'bg-surface': fullscreen }"
+      :style="fullscreen ? fullscreenLayerStyle : undefined"
     >
       <div class="rego-toolbar">
         <div class="sample-selector">
@@ -111,6 +112,7 @@ import { rego } from "codemirror-lang-rego";
 
 import { useAppStore } from "@/stores/app";
 import { highlightFor, sqlHighlightFor } from "@/utils/editorHighlight";
+import { useFullscreenLayer } from "@/utils/fullscreenLayer";
 import i18n from "@/utils/i18n";
 import {
   classifyRegoCompletionContext,
@@ -185,6 +187,9 @@ const shellErrors = computed(() =>
 // 点击「第三方数据源查询」若未全屏则强制进入全屏并打开参考栏。只读（disabled）时禁用。
 const fullscreen = ref(false);
 const guideOpen = ref(false);
+// 全屏层加入 Vuetify 全局 overlay 栈：之后打开的对话框 / 菜单自然高于它，
+// 关闭后自动出栈，避免手工 z-index 造成父子弹窗互相遮挡
+const fullscreenLayerStyle = useFullscreenLayer(fullscreen);
 
 /** 切换全屏；退出全屏时一并收起参考栏（参考栏只存在于全屏模式）。 */
 function toggleFullscreen(): void {
@@ -1150,12 +1155,11 @@ defineExpose({
   min-height: 0;
 }
 
-/* 全屏模式：编辑器整屏覆盖（fixed 铺满视口），主体占据剩余高度，
-   参考栏在其右侧以并排分栏出现，宽度充足不与编辑器互相挤压 */
+/* 全屏模式：编辑器整屏覆盖（fixed 铺满视口，层级由 useFullscreenLayer 从 Vuetify
+   overlay 栈取得），主体占据剩余高度，参考栏在其右侧以并排分栏出现，宽度充足不与编辑器互相挤压 */
 .rego-editor-wrap.is-fullscreen {
   position: fixed;
   inset: 0;
-  z-index: var(--zk-z-fullscreen);
   padding: var(--zk-space-4);
 }
 

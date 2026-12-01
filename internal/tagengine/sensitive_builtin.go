@@ -34,6 +34,9 @@ var (
 	// ErrRevealRuntimeNotActivated 表示求值上下文未绑定 S3 读取运行时，
 	// 无法解密 S3Crypto 字段（Crypto 字段不依赖该运行时）。
 	ErrRevealRuntimeNotActivated = errors.New("tagengine: crypto.reveal s3 runtime not activated")
+	// ErrObjectKeyNotAuthorized 表示对象键不属于本次求值的命名空间或无法解析，
+	// 读取 S3Crypto 字段前即拒绝。
+	ErrObjectKeyNotAuthorized = errors.New("tagengine: crypto.reveal object key is not authorized")
 )
 
 // S3ObjectLoader 读取并解密 S3 加密对象，返回明文数据流。
@@ -58,6 +61,36 @@ type S3ObjectAuthorizer func(objectKey string) error
 
 // objectAuthorizerCtxKey 对象键授权器在 context 中的私有键。
 type objectAuthorizerCtxKey struct{}
+
+// revealScopeCtxKey 解密字段授权范围在 context 中的私有键。
+type revealScopeCtxKey struct{}
+
+// WithRevealFieldScope 为本次求值限定 crypto.reveal 可读取的字段集合。
+//
+// 为什么需要：生产识别没有请求用户上下文，无法在求值期逐次校验用户权限，
+// 故解密范围由写入期已授权的规则声明集合（TagRule.RevealFields 的组并集）锁定，
+// 求值期只允许集合内字段，未声明字段一律拒绝（fail-closed）。
+// 必须是「空集合即全拒绝」语义：调用方传空切片表示本组规则未获任何明文授权。
+// 未绑定（nil）表示不限制，仅供 dry-run 使用——该路径已按当前用户字段权限过滤秘密表，
+// 且候选规则尚未落库、无声明集合可比对。
+//
+// 参数:
+//   - ctx: 求值上下文
+//   - fields: 允许解密的字段名列表
+//
+// 返回:
+//   - context.Context: 绑定了授权范围的上下文
+func WithRevealFieldScope(ctx context.Context, fields []string) context.Context {
+	return context.WithValue(ctx, revealScopeCtxKey{}, RevealScope(fields))
+}
+
+// revealScopeFromContext 从求值上下文取出解密字段授权范围；未绑定时返回 nil（不限制）。
+func revealScopeFromContext(ctx context.Context) map[string]struct{} {
+	if scope, ok := ctx.Value(revealScopeCtxKey{}).(map[string]struct{}); ok {
+		return scope
+	}
+	return nil
+}
 
 // WithS3ObjectAuthorizer 为本次求值绑定 S3 对象键授权器。
 //
@@ -247,6 +280,12 @@ func revealBuiltin(bctx rego.BuiltinContext, fieldTerm *ast.Term) (*ast.Term, er
 	target, ok := sensitive.plan.fields[name]
 	if !ok {
 		return nil, errors.Newf("tagengine: %s: field %q is not a decryptable field", revealName, name)
+	}
+	// 解密范围校验必须先于解密：字段可解密不代表本次求值被授权读取该字段
+	if scope := revealScopeFromContext(bctx.Context); scope != nil {
+		if _, allowed := scope[name]; !allowed {
+			return nil, errors.Newf("tagengine: %s: field %q is not authorized by the rule", revealName, name)
+		}
 	}
 	value, err := sensitive.cache.do(name, func() (string, error) {
 		return sensitive.reveal(name, target)

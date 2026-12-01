@@ -499,9 +499,10 @@ func TagRuleUpdate(c *gin.Context) {
 			return errors.WithStack(err)
 		}
 		if err := tx.Model(&tag.TagRule{}).Where("id = ? AND namespace_name = ?", instance.ID, namespace).Updates(map[string]any{
-			"description": candidate.Description,
-			"rego":        candidate.Rego,
-			"enabled":     candidate.Enabled,
+			"description":   candidate.Description,
+			"rego":          candidate.Rego,
+			"reveal_fields": candidate.RevealFields,
+			"enabled":       candidate.Enabled,
 		}).Error; err != nil {
 			return errors.WithStack(err)
 		}
@@ -599,9 +600,11 @@ func TagRuleBatchSetEnabled(enabled bool) gin.HandlerFunc {
 				if instance.Enabled == enabled {
 					return nil // 幂等短路
 				}
-				// 启用时该规则将进入组编译集合，需校验合并组可编译；校验失败记入失败原因
+				// 启用时该规则将进入组编译集合，需校验合并组可编译；校验失败记入失败原因。
+				// 校验同时重新计算并授权 crypto.reveal 字段，随本次更新一并落库，
+				// 使历史规则在重新启用时补齐声明集合（未授权则拒绝启用）。
+				candidate := instance
 				if enabled {
-					candidate := instance
 					candidate.Enabled = true
 					if err := validateTagRuleCandidateBatch(c, &candidate); err != nil {
 						return errors.WithStack(err)
@@ -609,10 +612,14 @@ func TagRuleBatchSetEnabled(enabled bool) gin.HandlerFunc {
 				}
 				if err := db.WithContext(c).Model(&tag.TagRule{}).
 					Where("id = ? AND namespace_name = ?", instance.ID, namespace).
-					Update("enabled", enabled).Error; err != nil {
+					Updates(map[string]any{
+						"enabled":       enabled,
+						"reveal_fields": candidate.RevealFields,
+					}).Error; err != nil {
 					return errors.WithStack(err)
 				}
 				instance.Enabled = enabled
+				instance.RevealFields = candidate.RevealFields
 				notifyTagRuleChange(c, &instance)
 				return nil
 			},
@@ -829,6 +836,87 @@ func sensitiveObjectAuthorizer(c *gin.Context) tagengine.S3ObjectAuthorizer {
 // errObjectKeyNotAccessible 是对象键越权/不可解析时的拒绝错误。
 // 文案保持中性：不区分「键不属于本命名空间」与「键格式无法解析」，避免向调用方泄露对象是否存在。
 var errObjectKeyNotAccessible = errors.New("crypto.reveal: object key is not accessible")
+
+// authorizeTagRuleRevealFields 逐字段校验 crypto.reveal 的明文查看权限。
+//
+// 动机：规则一旦落库，生产识别发生在无用户上下文的后台进程，无法逐次校验操作人权限。
+// 若写入期不做校验，任意持有标签规则写权限的用户都能用 crypto.reveal(field) 读取
+// 本命名空间内全部敏感字段明文（含 S3 正文），绕过 plaintext:{crypto|s3}:{model}:{field}
+// 字段级明文权限。故在写入期按操作人在「规则自身命名空间」的字段权限逐项授权，
+// 任一字段无法定位权限点或未授权即整体拒绝（fail-closed）。
+//
+// 授权范围只包含本次新增/变更的字段（见 addedRevealFields）：标签规则是命名空间的产物，
+// 运行期不绑定任何个人，已授权字段也不应随编辑人变化而反复校验，
+// 只有「新引入的解密读取」才需要由本次操作人自己具备权限。
+//
+// 参数:
+//   - c: Gin 上下文（提供当前用户与策略引擎）
+//   - rule: 候选规则，使用其 Model 与 NamespaceName
+//   - fields: 本次新增/变更的 crypto.reveal 字段名
+//
+// 返回:
+//   - error: 拒绝原因（*response.CodeError，已本地化）；nil 表示全部字段已授权
+func authorizeTagRuleRevealFields(c *gin.Context, rule *tag.TagRule, fields []string) error {
+	if len(fields) == 0 {
+		return nil
+	}
+	namespace := rule.NamespaceName
+	if namespace == "" {
+		namespace = base.DefaultNamespace
+	}
+	// 命名空间鉴别：解密授权必须发生在规则自身命名空间，且与当前请求命名空间一致，
+	// 防止调用方以「在 A 命名空间有权限」去授权一条属于 B 命名空间的规则（fail-closed）。
+	requestNamespace, nsErr := middlewares.GetNamespace(c)
+	if nsErr != nil || requestNamespace != namespace {
+		return errTagRuleRevealDenied(fields[0])
+	}
+	user, err := middlewares.GetUser(c)
+	if err != nil {
+		return errTagRuleRevealDenied(fields[0])
+	}
+	// 策略引擎缺失时 GetRbacPolicy 会 panic，此处先探存在性并按 fail-closed 处理
+	if _, ok := c.Get(middlewares.RbacPolicyCtxName); !ok {
+		return errTagRuleRevealDenied(fields[0])
+	}
+	policy := middlewares.GetRbacPolicy(c)
+	for _, field := range fields {
+		object, ok := plaintext.FieldPermissionObject(rule.Model, field)
+		if !ok {
+			return errTagRuleRevealDenied(field)
+		}
+		allowed, enforceErr := policy.Enforce(user.UnionID.String(), object, base.ActionRead, namespace)
+		if enforceErr != nil || !allowed {
+			return errTagRuleRevealDenied(field)
+		}
+	}
+	return nil
+}
+
+// errTagRuleRevealDenied 构造「规则引用的敏感字段缺少明文查看权限」的本地化拒绝错误。
+func errTagRuleRevealDenied(field string) *response.CodeError {
+	return response.CreateTagRuleRevealForbiddenError("tagRuleRevealForbidden", field)
+}
+
+// addedRevealFields 返回 next 中相对 previous 新增的字段（保持 next 顺序）。
+// previous 为规则落库时的既有声明，next 为按当前 Rego 源码重新提取的声明；
+// 差集即「本次新引入的解密读取」，是写入期唯一需要按操作人权限授权的部分：
+// 既有声明在当初写入时已授权，规则属于命名空间，不随编辑人变化重复校验。
+func addedRevealFields(previous, next []string) []string {
+	if len(previous) == 0 {
+		return next
+	}
+	declared := make(map[string]struct{}, len(previous))
+	for _, field := range previous {
+		declared[field] = struct{}{}
+	}
+	added := make([]string, 0, len(next))
+	for _, field := range next {
+		if _, ok := declared[field]; !ok {
+			added = append(added, field)
+		}
+	}
+	return added
+}
 
 // sensitiveFieldAllowFunc 构造 dry-run 的敏感字段授权判定：字段可经 crypto.reveal 取值
 // 当且仅当该字段能定位到明文查看权限点 object（plaintext.FieldPermissionObject）且
@@ -1050,10 +1138,11 @@ func TagRuleVersionRollback(c *gin.Context) {
 			return errors.WithStack(err)
 		}
 		return tx.Model(&tag.TagRule{}).Where("id = ? AND namespace_name = ?", instance.ID, namespace).Updates(map[string]any{
-			"name":        candidate.Name,
-			"description": candidate.Description,
-			"model":       candidate.Model,
-			"rego":        candidate.Rego,
+			"name":          candidate.Name,
+			"description":   candidate.Description,
+			"model":         candidate.Model,
+			"rego":          candidate.Rego,
+			"reveal_fields": candidate.RevealFields,
 		}).Error
 	}); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -1109,9 +1198,25 @@ func validateTagRuleCandidateBatch(c *gin.Context, candidate *tag.TagRule) error
 	if err != nil {
 		return errors.WithStack(err)
 	}
-	// Rego 校验（语法 + 契约 + 组级语义编译），与 validate / dry-run 统一复用公共函数
+	// Rego 校验（语法 + 契约 + 组级语义编译），与 validate / dry-run 统一复用公共函数。
+	// 契约含「标签值必须是字符串字面量」与「crypto.reveal 字段名必须是字面量」，
+	// 故先校验再提取声明，保证非法写法优先生成契约错误而不是权限错误。
 	if errs, ok := tagengine.ValidateRegoRules(c, group); !ok {
 		return invalidTagRuleError(c, errs)
+	}
+	// crypto.reveal 字段授权（解密能力不从「规则写权限」继承）：
+	// 按当前 Rego 源码重新提取规则显式声明的字段并落库，作为运行期（含后台识别）的解密范围；
+	// 权限校验只针对相对既有声明「新增/变更」的字段——规则是命名空间产物，运行期不绑定个人，
+	// 已授权字段不因编辑人不同而反复校验，新引入的解密读取必须由本次操作人自己具备权限。
+	// 必须在运行期样例校验之前完成：后者按声明集合收敛解密范围。
+	previousFields := candidate.RevealFields
+	revealFields, revealErrs := tagengine.RevealFields(candidate.Rego)
+	if len(revealErrs) > 0 {
+		return invalidTagRuleError(c, revealErrs)
+	}
+	candidate.RevealFields = revealFields
+	if err := authorizeTagRuleRevealFields(c, candidate, addedRevealFields(previousFields, revealFields)); err != nil {
+		return err
 	}
 	// 第二层校验：基于验证样例做运行期评估，任一样例评估报错即判定运行期不合法。
 	// 评估前绑定第三方数据源池与敏感字段运行时（S3 读取器 / 正文上限），

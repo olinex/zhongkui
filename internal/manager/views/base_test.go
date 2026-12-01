@@ -166,8 +166,11 @@ type noJSONTagStruct struct {
 
 type testSearcherIn struct{}
 
-// GetGreedy 返回固定的非贪婪标志。
-func (t *testSearcherIn) GetGreedy() bool { return false }
+// GetKeyword 返回空的关键词检索请求。
+func (t *testSearcherIn) GetKeyword() *utils.KeywordQuery { return nil }
+
+// KeywordFields 返回空的关键词白名单列。
+func (t *testSearcherIn) KeywordFields() []utils.KeywordField { return nil }
 
 // GetPage 返回固定页码。
 func (t *testSearcherIn) GetPage() uint { return 1 }

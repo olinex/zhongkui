@@ -117,6 +117,17 @@ type searchGenerateItem struct {
 	OrderByFields  []searchGenerateConfigOrderBy  `toml:"orderByFields"`
 	FilterByFields []searchGenerateConfigFilterBy `toml:"filterByFields"`
 	SelectFields   []searchGenerateConfigSelect   `toml:"selectFields"`
+	// KeywordFields 可参与关键词（多列 OR）检索的白名单列，由 FilterByFields 中
+	// fieldType 为 string 的字段派生，不作为 TOML 输入项。
+	KeywordFields []searchGenerateConfigKeyword
+}
+
+// searchGenerateConfigKeyword 关键词检索白名单列：FieldName 为请求侧字段名，Column 为数据库列名，
+// Actions 为该列在 search.toml 中声明的过滤动作（关键词条件只能使用其中一种）。
+type searchGenerateConfigKeyword struct {
+	FieldName string
+	Column    string
+	Actions   []string
 }
 
 type searchGenerateConfig struct {
@@ -164,6 +175,18 @@ type enumGenerateTemplateType struct {
 type enumGenerateTemplateField struct {
 	Field string
 	Set   string
+}
+
+// hasContainsAction 判断过滤字段是否支持文本包含匹配（ctn / ictn）。
+// 关键词白名单只收录这类字段：fts 的 tsvector 列不适用 LIKE，
+// 仅支持 eq 的枚举 / 状态类字符串也不应进入自由文本检索。
+func hasContainsAction(actions []string) bool {
+	for _, action := range actions {
+		if action == "ctn" || action == "ictn" {
+			return true
+		}
+	}
+	return false
 }
 
 func actionValidate(fieldType string, actions []string) error {
@@ -310,6 +333,22 @@ var searchGenerateCmd = &cobra.Command{
 				}
 				seenSelect[field.FieldName] = struct{}{}
 			}
+			// 关键词白名单由「文本列 + 支持包含匹配」的过滤字段派生：只有这类列才能安全地
+			// 用 LIKE 做多列 OR 检索。排除 fts（tsvector 列不适用 LIKE）与仅支持 eq 的
+			// 枚举 / 状态类字符串字段。
+			item.KeywordFields = make([]searchGenerateConfigKeyword, 0, len(item.FilterByFields))
+			for _, field := range item.FilterByFields {
+				if field.FieldType != "string" || !hasContainsAction(field.Actions) {
+					continue
+				}
+				item.KeywordFields = append(item.KeywordFields, searchGenerateConfigKeyword{
+					FieldName: field.FieldName,
+					Column:    field.Column,
+					Actions:   field.Actions,
+				})
+			}
+			// 回写派生结果：range 得到的是 map 值副本，不回写则模板拿不到 KeywordFields
+			cfg.Searchs[fieldName] = item
 		}
 		// 同一结构体类型内字段名去重，避免生成的枚举绑定表产生歧义；
 		// [[enums]] 的 set 仅作为"字段 → 枚举类名"绑定引用，类可来自归属包的就地声明

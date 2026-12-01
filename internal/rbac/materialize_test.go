@@ -28,9 +28,9 @@ func TestPlanGroupPolicies(t *testing.T) {
 				{Target: "api:b", Action: "POST"},
 			}
 			existing := [][]string{
-				{groupKey, "api:a", "POST", "tenant-a", base.EffectAllow},
-				{groupKey, "api:c", "POST", "tenant-a", base.EffectAllow},
-				{groupKey, "api:b", "POST", base.WideMatchLabel, base.EffectAllow},
+				{groupKey, "api:a", "POST", "tenant-a"},
+				{groupKey, "api:c", "POST", "tenant-a"},
+				{groupKey, "api:b", "POST", base.WideMatchLabel},
 			}
 			add, remove := planGroupPolicies("tenant-a", desired, existing)
 			So(len(add), ShouldEqual, 1)
@@ -41,7 +41,7 @@ func TestPlanGroupPolicies(t *testing.T) {
 		Convey("完全一致时不产生变更（幂等）", func() {
 			desired := []groupPolicyTuple{{Target: "api:a", Action: "POST"}}
 			existing := [][]string{
-				{groupKey, "api:a", "POST", "tenant-a", base.EffectAllow},
+				{groupKey, "api:a", "POST", "tenant-a"},
 			}
 			add, remove := planGroupPolicies("tenant-a", desired, existing)
 			So(add, ShouldBeEmpty)

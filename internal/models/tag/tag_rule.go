@@ -1,6 +1,8 @@
 package tag
 
 import (
+	"gorm.io/datatypes"
+
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 )
@@ -24,6 +26,11 @@ type TagRule struct {
 	Description string `gorm:"type:VARCHAR(512)"`
 	// Rego Rego 规则源码，遵循 package zki + tags contains 契约
 	Rego string `gorm:"type:TEXT"`
+	// RevealFields 规则内 crypto.reveal(field) 显式声明的字段名集合（与 Rego 源码同步维护）。
+	// 写入时按操作人在规则所属命名空间持有的 plaintext:{crypto|s3}:{model}:{field} READ
+	// 逐字段授权，求值时只允许解密该集合内的字段：规则不能凭「规则写权限」读取明文，
+	// 命名空间与字段权限在写入期一次性锁定，求值期（含后台识别）按集合 fail-closed。
+	RevealFields datatypes.JSONSlice[string] `gorm:"column:reveal_fields;type:JSONB;not null;default:'[]'"`
 	// Enabled 是否启用，引擎只读取启用规则
 	Enabled bool `gorm:"type:BOOLEAN;default:true"`
 }

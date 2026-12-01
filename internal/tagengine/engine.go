@@ -6,11 +6,13 @@ import (
 	"sync"
 
 	"github.com/open-policy-agent/opa/v1/rego"
+	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/models/tag"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
+	"zhongkuisec.com/zhongkui/internal/pkg/s3"
 	"zhongkuisec.com/zhongkui/internal/pkg/sqlitevtab/vtab"
 )
 
@@ -145,7 +147,7 @@ func (e *Engine) Recognize(ctx context.Context, target any) ([]string, error) {
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	ctx = e.withNamespacePool(ctx, namespace)
+	ctx = e.withRevealContext(ctx, namespace, group)
 	ctx = WithSensitiveTarget(e.RuntimeContext(ctx), targetType, target)
 	return group.Recognize(ctx, rego.EvalInput(input))
 }
@@ -167,9 +169,45 @@ func (e *Engine) RecognizeWithDetail(ctx context.Context, target any) (*GroupDet
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	ctx = e.withNamespacePool(ctx, namespace)
+	ctx = e.withRevealContext(ctx, namespace, group)
 	ctx = WithSensitiveTarget(e.RuntimeContext(ctx), targetType, target)
 	return group.RecognizeWithDetail(ctx, rego.EvalInput(input)), nil
+}
+
+// withRevealContext 为识别求值绑定解密相关的安全边界：
+//   - 第三方数据源池：按目标记录命名空间收敛 sqlite.query 的可查范围；
+//   - 对象键授权器：S3Crypto 字段的对象键内命名空间必须等于目标记录命名空间；
+//   - 解密字段范围：仅组内规则在写入期已授权的 crypto.reveal 字段可解密，
+//     未声明字段一律拒绝（空集合即全拒绝），避免「规则写权限」等价于明文读取权限。
+//
+// 必须在 WithSensitiveTarget 之前调用：敏感字段上下文会把当前 ctx 固化进去，
+// 之后绑定运行时 / 授权器不会生效。
+func (e *Engine) withRevealContext(ctx context.Context, namespace string, group *compiledGroup) context.Context {
+	ctx = e.withNamespacePool(ctx, namespace)
+	ctx = WithS3ObjectAuthorizer(ctx, NamespaceObjectAuthorizer(namespace))
+	return WithRevealFieldScope(ctx, group.RevealFields())
+}
+
+// NamespaceObjectAuthorizer 构造「对象键须属于指定命名空间」的授权判定。
+// 对象键末段以「{namespace}.」开头（约定见 internal/pkg/s3/key.go），
+// 命名空间为空或键无法解析时一律拒绝（fail-closed）。
+//
+// 参数:
+//   - namespace: 本次求值允许读取的命名空间
+//
+// 返回:
+//   - S3ObjectAuthorizer: 供引擎在读取对象前调用的判定函数
+func NamespaceObjectAuthorizer(namespace string) S3ObjectAuthorizer {
+	return func(objectKey string) error {
+		if namespace == "" {
+			return ErrObjectKeyNotAuthorized
+		}
+		keyNamespace, ok := s3.ObjectKeyNamespace(objectKey)
+		if !ok || keyNamespace != namespace {
+			return ErrObjectKeyNotAuthorized
+		}
+		return nil
+	}
 }
 
 // withNamespacePool 若引擎已注入按命名空间池，则把该命名空间的 SQLitePool 绑定到

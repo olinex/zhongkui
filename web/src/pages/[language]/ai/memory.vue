@@ -7,6 +7,7 @@
         :options-request="agentMemoryListOptions"
         :actions="getActions"
         :batch-actions="getBatchActions"
+        :perms="{ delete: Perm.ai.memory.remove }"
         :project-fields="projectFields"
         :default-order-by="defaultOrderBy"
         model-name="agentMemory"
@@ -69,6 +70,7 @@ import {
   agentMemoryStatusSet,
 } from "@/apis/ai";
 import { getResponse } from "@/apis/base";
+import { Perm } from "@/perms";
 import type { BatchResultOut } from "@/apis/@types/admin";
 import type { BatchActions, ItemActions } from "@/components/@types/table";
 import { useAppStore } from "@/stores/app";

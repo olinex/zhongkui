@@ -22,7 +22,7 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| type | string | - | - | channelType：email、webhook | - |
+| type | string | - | - | - | - |
 | name | string | - | - | - | - |
 | placeholder | bool | - | - | - | - |
 | config | notification.NotificationChannelTypeConfigSchema | - | - | - | - |
@@ -53,7 +53,7 @@
 {
   "types": [
     {
-      "type": "email",
+      "type": "string",
       "name": "string",
       "placeholder": false,
       "config": {

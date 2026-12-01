@@ -64,13 +64,30 @@ func NamespaceMiddleware(cfg *config.NamespaceConfig) gin.HandlerFunc {
 		} else if temp, err := c.Cookie(cfg.CookieName); err == nil {
 			namespace = decodeNamespace(temp)
 		}
-		if ok := core.NamespaceExist(namespace); !ok {
+		status, ok := core.NamespaceStatus(namespace)
+		if !ok {
 			span.SetAttributes(
 				attribute.String("namespace", namespace),
 				attribute.Bool("exists", false),
 			)
 			span.SetStatus(codes.Error, "namespace does not exist")
 			response.ErrNampspaceDoesNotExist.AbortWithGinH(c)
+			return
+		}
+		// 已暂停的命名空间在鉴权前直接拒绝：租户数据保留，恢复后立即可用。
+		// 放在授权之前，使拒绝原因明确为「租户已暂停」而非逐接口的权限不足。
+		// status 由 core.NamespaceStatus 保证非空（空值按缺省值 active 归一），
+		// 故此处只与 active 比较即可，无需再处理空串。
+		// 边界：本判定只覆盖 HTTP 管理端；gRPC Reporter 与采集 / 后台处理链路不经过此处，
+		// 暂停期间仍继续工作（语义见 AGENTS.md「暂停只停管理端，不停采集」）。
+		if status != core.NamespaceStatusActive {
+			span.SetAttributes(
+				attribute.String("namespace", namespace),
+				attribute.Bool("exists", true),
+				attribute.String("namespaceStatus", status),
+			)
+			span.SetStatus(codes.Error, "namespace is not active")
+			response.ErrNamespaceSuspended.AbortWithGinH(c)
 			return
 		}
 		span.SetAttributes(

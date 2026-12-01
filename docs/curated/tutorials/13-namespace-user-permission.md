@@ -2,7 +2,7 @@
 
 > 状态：草稿（AI 起草）
 > 责任人：@olinex
-> 依据：`internal/models/core/rbac_policy.go`、`internal/models/core/role.go`、`internal/models/core/group.go`、`internal/models/core/user.go`、`internal/rbac/materialize.go`、`internal/rbac/sync.go`、`internal/manager/views/admin/rbac_guard.go`
+> 依据：`internal/models/core/rbac_policy.go`、`internal/models/core/role.go`、`internal/models/core/group.go`、`internal/models/core/user.go`、`internal/models/core/access_key.go`、`internal/rbac/materialize.go`、`internal/rbac/sync.go`、`internal/manager/views/admin/rbac_guard.go`、`internal/manager/views/plaintext/plaintext.go`
 
 本章完成团队协作的最小闭环：建命名空间、建用户、建角色、建用户组、把用户加入用户组，并验证租户隔离与权限收敛。
 
@@ -24,7 +24,7 @@
 
 | 概念 | 作用 | 是否参与鉴权 |
 | --- | --- | --- |
-| 权限模板 | 一个「对象 + 动作」的可授权点，如 `api:/api/v1/traffic/http-transport/list POST` | 是（被物化为用户组的 `p` 行） |
+| 权限模板 | 一个「对象 + 动作」的可授权点，如 `web:/api/v1/traffic/http-transport/list POST` | 是（被物化为用户组的 `p` 行） |
 | 角色 | 一组权限模板的集合，用于快速给用户组加减一组权限 | 否（只在写入期生成 `p` 行） |
 | 用户组 | 一组用户 + 一组关联角色，是授权主体 | 是（Casbin 的 `sub`） |
 | 用户 | 登录身份，可同时属于多个命名空间的用户组 | 是（经用户组获得权限） |
@@ -34,6 +34,16 @@
 - 鉴权链只有「用户 → 用户组 → `p` 行」，角色不出现在授权判断中。
 - 用户组的 `p` 行 = 其关联角色权限模板的并集；给用户组关联 / 取消角色后，系统自动重新物化。
 - 权限模板分适用范围：`scope=system` 的平台接口权限点只能进入平台角色；角色页面只展示 `scope=namespace` 的业务权限点。
+
+权限点按所属接口层分前缀，动作是语义动词而非 HTTP 方法固定值：
+
+| 前缀 | 覆盖对象 | 动作 |
+| --- | --- | --- |
+| `web:{FullPath}` | 管理端 Web API，如 `web:/api/v1/traffic/http-transport/list` | `POST` / `GET` 等 HTTP 方法 |
+| `grpc:{FullMethod}` | gRPC 接口，如 `grpc:/reporter.v1.ReporterService/Watch` | `INVOKE` |
+| `plaintext:{crypto\|s3}:{model}:{field}` | 流量字段明文查看（字段级），如 `plaintext:s3:http-transport:reqBody` | `READ` |
+
+`plaintext:*` 是字段级权限：持有某个接口的读权限并不等于能看该字段明文。标签规则里的 `crypto.reveal("字段名")` 在写入期按操作人对该字段的明文权限逐字段授权（详见[第 2 章](02-rego-basics.md)）。
 
 验证：角色详情中可组合的权限模板不包含命名空间管理、抓包器管理等平台接口。
 
@@ -47,6 +57,8 @@
 | 描述 | 说明该命名空间的用途 |
 
 保留名称 `*`、`system` 会被拒绝；`system` / `default` 为内置命名空间，不可删除。
+
+命名空间带生命周期状态（`active` / `suspended`）：在列表的状态列或行操作中可暂停、恢复。暂停只切断**管理端**——该命名空间的 HTTP 请求在鉴权前被拒绝（错误码 1409），租户成员无法登录与操作，命名空间也从切换器中消失；数据完整保留，恢复后立即可用；`system` 与 `default` 不可暂停。采集端上报（Reporter gRPC 的 `Watch` / `Feedback`）与 pcap、标签事件、通知等后台处理**不受暂停影响**，暂停期间继续采集与处理，用于保留现场证据。
 
 验证：列表出现新命名空间；重复名称会被拒绝；保留名称创建失败；创建后名称字段不可编辑。
 
@@ -90,9 +102,11 @@
 
 验证：用户组详情展示关联角色；取消关联后对应权限随之回收。
 
-内置预设可直接使用：除 `tenant-admin` 外，种子还提供 `tenant-ops`（租户运维：数据源、流量与明文查看、通知、ETL、AI 知识库与检索）、`tenant-operation`（租户运营：标签规则与样例、标签事件（告警）规则与记录、周期报告，以及 AI 会话、Agent、技能、记忆、提示词与状态）、`tenant-report-reader`（租户报告读者：周期报告、流量与标签事件记录的只读白名单）。三者均为共享内置组（不可删除、不可改角色关联），把本租户成员加入即可生效；`tenant-ops` 与 `tenant-operation` 权限互不重叠，账号治理（`admin/user/**`、`admin/group/**`、`admin/role/**`、`admin/rbac-policy-template/list`）只属于 `tenant-admin`。平台侧另有 `system/platform-ops`（平台运维：除通配外的全部 `scope=system` 模板 + 全部 ETL 接口 + 流量只读 + AI 只读），只能在 `system` 命名空间分配成员。
+内置预设可直接使用：除 `tenant-admin` 外，种子还提供 `tenant-ops`（租户运维：数据源、流量与明文查看、通知、AI 知识库与检索）、`tenant-operation`（租户运营：标签规则与样例、标签事件（告警）规则与记录、周期报告，以及 AI 会话、Agent、技能、记忆、提示词与状态）、`tenant-report-reader`（租户报告读者：周期报告、流量与标签事件记录的只读白名单）、`traffic-collector`（租户流量采集者：仅 Reporter gRPC 的 Watch / Feedback，供采集端凭据账号使用）。它们均为共享内置组（不可删除、不可改角色关联），把本租户成员加入即可生效；`tenant-ops` 与 `tenant-operation` 权限互不重叠，账号治理（`admin/user/**`、`admin/group/**`、`admin/role/**`、`admin/rbac-policy-template/list`）只属于 `tenant-admin`。平台侧另有 `system/platform-ops`（平台运维：除通配外的全部 `scope=system` 模板 + 流量只读 + AI 只读），只能在 `system` 命名空间分配成员。
 
-这些预设角色的权限点在 `002_fixtures.sql` 中显式列出（`platform-ops` / `tenant-ops` / `tenant-operation` 为逐条平铺的四元组，`tenant-report-reader` 为显式白名单 `IN` 列表），不再按 `scope` 或 target 前缀推导；因此新增接口权限模板后，必须为需要它的预设角色显式追加一行，否则该角色不会自动获得新权限。
+「数据处理」（ETL 的服务端 / 管道 / 任务 / 定时任务）是全局资源，队列与任务不按命名空间隔离，因此其权限点全部登记为 `scope=system`，只属于平台角色（`system/admin`、`platform-ops`）：租户管理员与租户运维即使持有其它管理能力，侧栏也不会出现「数据处理」，直接调用接口会被拒绝。
+
+这些预设角色的权限点在 `002_fixtures.sql` 中显式列出（`platform-ops` / `tenant-ops` / `tenant-operation` 为逐条平铺的四元组，`tenant-report-reader` 为显式白名单 `IN` 列表），不按 `scope` 或 target 前缀推导；因此新增接口权限模板后，必须为需要它的预设角色显式追加一行，否则该角色不会自动获得新权限。
 
 ### 6. 把用户加入用户组
 
@@ -110,7 +124,7 @@
 - 只能看到被授权范围内的规则、数据源、通知、报告等资源。
 - 尝试访问未授权资源应被拒绝。
 
-当前命名空间按 HTTP 请求头 `X-Namespace` → 查询参数 `namespace` → Cookie `namespace` 的顺序解析，请求头优先；请求体与列表筛选字段中不承载当前命名空间。
+当前命名空间按 HTTP 请求头 `X-Namespace` → 查询参数 `namespace` → Cookie `namespace` 的顺序解析，请求头优先；三者都未携带时回落到 `default`，且解析结果必须是已存在的命名空间，否则请求被拒。请求体与列表筛选字段中不承载当前命名空间。
 
 验证：
 
@@ -126,9 +140,12 @@
 
 ### 9. 管理访问密钥
 
-访问密钥属于个人账号：进入「个人资料 → 访问密钥」创建、启停与设置过期时间。
+访问密钥属于个人账号，带「可用领域」属性：`web` 用于管理端 Web API，`reporter` 用于采集端 Reporter gRPC，服务端认证时先校验领域。
 
-AI 周期性报告在运行期使用计划属主的访问密钥调用只读接口，因此计划属主必须至少有一个启用且未过期的密钥。
+- 进入「个人资料 → 访问密钥」自助创建的密钥固定只含 `web` 领域，用于 CLI、脚本与报告运行。
+- 采集端需要 `reporter` 领域：用 CLI `zki create access-key -u <账号> --domain reporter ...` 签发，并让该账号在采集器命名空间加入「流量采集者」组（`traffic-collector`）；完整步骤见[第 1 章：接入流量](01-ingest-traffic.md)。
+
+AI 周期性报告在运行期使用计划属主的访问密钥调用只读接口，因此计划属主必须至少有一个启用、未过期且含 `web` 领域的密钥。
 
 验证：密钥创建后可立即用于 CLI 或报告运行；停用后相关调用失败。
 

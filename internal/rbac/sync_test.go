@@ -103,9 +103,9 @@ func newTestEnforcer(adapter *fakeAdapter) *casbin.SyncedEnforcer {
 	return enforcer
 }
 
-// testPolicy 返回一条测试用 p 行（v0..v4 依次为组键、目标、动作、命名空间、效果）。
+// testPolicy 返回一条测试用 p 行（v0..v3 依次为组键、目标、动作、命名空间）。
 func testPolicy() []string {
-	return []string{base.PolicyLabel, "group:*/tenant-admin", "user", "read", base.WideMatchLabel, base.EffectAllow}
+	return []string{base.PolicyLabel, "group:*/tenant-admin", "user", "read", base.WideMatchLabel}
 }
 
 // newTestLogger 创建测试用日志记录器。
@@ -147,14 +147,14 @@ func TestSyncReload(t *testing.T) {
 		sync := New(enforcer, nil, logger)
 
 		rule := testPolicy()
-		ok, err := enforcer.HasPolicy(rule[1], rule[2], rule[3], rule[4], rule[5])
+		ok, err := enforcer.HasPolicy(rule[1], rule[2], rule[3], rule[4])
 		So(err, ShouldBeNil)
 		So(ok, ShouldBeFalse)
 
 		adapter.rules = append(adapter.rules, rule)
 		So(sync.Reload(context.Background(), "test"), ShouldBeNil)
 
-		ok, err = enforcer.HasPolicy(rule[1], rule[2], rule[3], rule[4], rule[5])
+		ok, err = enforcer.HasPolicy(rule[1], rule[2], rule[3], rule[4])
 		So(err, ShouldBeNil)
 		So(ok, ShouldBeTrue)
 	})
@@ -175,7 +175,7 @@ func TestChangeHandlerReload(t *testing.T) {
 		Convey("合法负载按事件原因重载", func() {
 			err := handler.HandleChange(context.Background(), []byte(`{"reason":"role-permission"}`))
 			So(err, ShouldBeNil)
-			ok, hasErr := enforcer.HasPolicy(rule[1], rule[2], rule[3], rule[4], rule[5])
+			ok, hasErr := enforcer.HasPolicy(rule[1], rule[2], rule[3], rule[4])
 			So(hasErr, ShouldBeNil)
 			So(ok, ShouldBeTrue)
 		})
@@ -183,7 +183,7 @@ func TestChangeHandlerReload(t *testing.T) {
 		Convey("非法负载回退全量重载且不报错", func() {
 			err := handler.HandleChange(context.Background(), []byte("not-json"))
 			So(err, ShouldBeNil)
-			ok, hasErr := enforcer.HasPolicy(rule[1], rule[2], rule[3], rule[4], rule[5])
+			ok, hasErr := enforcer.HasPolicy(rule[1], rule[2], rule[3], rule[4])
 			So(hasErr, ShouldBeNil)
 			So(ok, ShouldBeTrue)
 		})
@@ -216,7 +216,7 @@ func TestSyncFallbackLoop(t *testing.T) {
 				t.Fatal("fallback reload did not load policy in time")
 			case <-time.After(5 * time.Millisecond):
 			}
-			ok, err := enforcer.HasPolicy(rule[1], rule[2], rule[3], rule[4], rule[5])
+			ok, err := enforcer.HasPolicy(rule[1], rule[2], rule[3], rule[4])
 			if err != nil {
 				t.Fatalf("HasPolicy failed: %v", err)
 			}

@@ -53,10 +53,9 @@ type LlmModel struct {
 	// ContextTokens 上下文窗口容量（token 数），仅 chat 类模型有意义：由用户创建模型时提供，
 	// agent 使用该档位模型时据此计算上下文占用比例并判定是否自动压缩；0 表示未配置
 	ContextTokens int `gorm:"type:INTEGER"`
-	// Dimensions 向量维度，仅 embedding 类模型有意义，是后端探测后写入的只读缓存：该值
-	// 不再由前端提交（前端的向量维度输入已移除），而是后端在绑定 embedding 槽位（或修改
-	// 已绑定模型的端点）时经真实探测写入，恒等于 knowledge_chunks.embedding 列的 pgvector
-	// 维度，供绑定兼容性校验与状态展示使用
+	// Dimensions 向量维度，仅 embedding 类模型有意义，是后端探测后写入的只读缓存：由后端
+	// 在绑定 embedding 槽位（或修改已绑定模型的端点）时经真实探测写入，恒等于
+	// knowledge_chunks.embedding 列的 pgvector 维度，供绑定兼容性校验与状态展示使用
 	Dimensions int `gorm:"type:INTEGER"`
 	// Enabled 是否启用，禁用的模型不可绑定到档位，也不参与可用性判定
 	Enabled bool `gorm:"type:BOOLEAN;default:true"`

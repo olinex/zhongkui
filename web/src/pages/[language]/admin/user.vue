@@ -8,6 +8,15 @@
         :actions="getActions"
         :batch-actions="getBatchActions"
         :create="openCreateDialogAction"
+        :perms="{
+          create: Perm.admin.user.create,
+          actions: {
+            resetPassword: Perm.admin.user.resetPassword,
+            resetFrontendConfig: Perm.admin.user.resetFrontendConfig,
+            activate: Perm.admin.user.activate,
+            deactivate: Perm.admin.user.deactivate,
+          },
+        }"
         :project-fields="projectFields"
         model-name="user"
       >
@@ -253,6 +262,7 @@ import {
   userUpdate,
 } from "@/apis/admin";
 import { getResponse, getSimpleResponse } from "@/apis/base";
+import { Perm } from "@/perms";
 import type { BatchActions, ItemActions, TableHeader } from "@/components/@types/table";
 import TempEditableDialog from "@/components/forms/TempEditableDialog.vue";
 import { useAppStore } from "@/stores/app";

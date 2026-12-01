@@ -2,10 +2,12 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
 	// 第三方
+	"gorm.io/datatypes"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -54,6 +56,10 @@ type AccessKey struct {
 	// Description 是访问键的可选描述信息
 	// 用于标识访问键的用途或所有者
 	Description string `gorm:"type:VARCHAR(256)"`
+	// DomainsJSON 是访问键的可用领域
+	// 取值见 auth.DomainWeb 与 auth.DomainReporter，决定该密钥可用于哪些对外服务
+	// 字段名带上 JSON 后缀以便同时提供同名的 Domains() 接口方法
+	DomainsJSON datatypes.JSONSlice[string] `gorm:"column:domains;type:JSONB;not null"`
 	// RawExpiredAt 是访问键的过期时间
 	// nil 表示永不过期
 	// 非 nil 表示在该时间点后访问键将失效
@@ -87,17 +93,40 @@ func (a *AccessKey) ExpiredAt() *time.Time {
 	return a.RawExpiredAt
 }
 
+// Domains 返回访问键的可用领域
+// 实现 auth.AccessKey 接口；nil receiver 返回 nil
+func (a *AccessKey) Domains() []string {
+	if a == nil {
+		return nil
+	}
+	return []string(a.DomainsJSON)
+}
+
 // NewAccessKey 创建一个新的访问键实例
 // 参数:
 //   - user: 关联的用户对象
 //   - enabled: 是否启用访问键
 //   - description: 访问键的描述信息
 //   - expiredAt: 过期时间，nil 表示永不过期
+//   - domains: 可用领域，必须显式指定且取值合法
 //
 // 返回:
 //   - *AccessKey: 新创建的访问键实例
-//   - error: 创建过程中发生的错误
-func NewAccessKey(user *User, enabled bool, description string, expiredAt *time.Time) (*AccessKey, error) {
+//   - error: 未指定领域时返回 auth.ErrAccessKeyDomainRequired，取值非法时返回 auth.ErrAccessKeyDomainInvalid
+func NewAccessKey(
+	user *User,
+	enabled bool,
+	description string,
+	expiredAt *time.Time,
+	domains []string,
+) (*AccessKey, error) {
+	// 领域决定凭据可用于哪些对外服务，必须由调用方显式指定，避免隐式默认导致越权或凭据不可用
+	if len(domains) == 0 {
+		return nil, auth.ErrAccessKeyDomainRequired
+	}
+	if err := auth.ValidateDomains(domains); err != nil {
+		return nil, err
+	}
 	// 生成 20 字符的随机访问键 ID
 	id, err := crypto.GenerateRandomString(20)
 	if err != nil {
@@ -115,6 +144,7 @@ func NewAccessKey(user *User, enabled bool, description string, expiredAt *time.
 		AccessKeyID:     id,
 		AccessKeySecret: serializer.NewCrypto([]byte(secret)),
 		Description:     description,
+		DomainsJSON:     datatypes.NewJSONSlice(domains),
 		RawExpiredAt:    expiredAt,
 		LastAccessAt:    nil,
 	}, nil
@@ -197,22 +227,37 @@ func (a *AccessKeyPool) GetKey(ctx context.Context, id string) (auth.AccessKey, 
 
 // FirstUsableByUser 返回指定用户下第一条可用的访问密钥。
 //
-// 可用条件为：密钥属于该用户、已启用，且未设置过期时间或过期时间晚于当前时刻。
+// 可用条件为：密钥属于该用户、已启用，且未设置过期时间或过期时间晚于当前时刻；
+// 同时要求密钥的可用领域覆盖 domains 中的全部领域。领域过滤用于按调用场景挑选凭据：
+// 同一用户可能同时持有 web（管理端自动调用）与 reporter（采集端上报）两类密钥，
+// 不做过滤会取到领域不匹配的密钥，被目标服务以领域不符拒绝。
+// domains 为空时直接返回 (nil, nil)：调用方未声明所需领域，不应取到任何凭据。
 // 按 id 升序取第一条；用户没有任何可用密钥时返回 (nil, nil)，便于调用方区分
 // 「没有可用密钥」与「查询出错」。
 //
 // 参数:
 //   - ctx: 上下文，用于传递请求级数据和控制超时
 //   - userID: 用户数据库 ID
+//   - domains: 要求的可用领域集合（取值见 auth.DomainWeb / auth.DomainReporter），必须全部命中；为空时不查询
 //
 // 返回:
 //   - *AccessKey: 可用的访问密钥（已预加载 User），不存在时为 nil
 //   - error: 查询过程中发生的错误
-func (a *AccessKeyPool) FirstUsableByUser(ctx context.Context, userID uint) (*AccessKey, error) {
+func (a *AccessKeyPool) FirstUsableByUser(ctx context.Context, userID uint, domains []string) (*AccessKey, error) {
+	// 未要求任何领域时不返回凭据，避免调用方误用一把领域不匹配的密钥
+	if len(domains) == 0 {
+		return nil, nil
+	}
+	// JSONB 包含判断是「左侧数组包含右侧数组的全部元素」，正好表达「全部领域都要命中」
+	required, err := json.Marshal(domains)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
 	key := AccessKey{}
-	err := a.db.WithContext(ctx).
+	err = a.db.WithContext(ctx).
 		Preload("User").
 		Where("user_id = ? AND enabled = ? AND (expired_at IS NULL OR expired_at > ?)", userID, true, time.Now()).
+		Where("domains @> ?::jsonb", string(required)).
 		Order("id ASC").
 		First(&key).Error
 	if err != nil {

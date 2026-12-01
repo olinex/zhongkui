@@ -8,6 +8,7 @@
         :actions="getActions"
         :batch-actions="getBatchActions"
         :create="openCreateDialogAction"
+        :perms="{ create: Perm.notification.group.create, delete: Perm.notification.group.remove }"
         :project-fields="projectFields"
         model-name="notificationGroup"
       >
@@ -246,6 +247,7 @@ import {
   notificationTargetListGet,
 } from "@/apis/notification";
 import { getResponse, getSimpleResponse } from "@/apis/base";
+import { Perm } from "@/perms";
 import { useAppStore } from "@/stores/app";
 import { vuetifyCfg } from "@/utils/form";
 import i18n from "@/utils/i18n";

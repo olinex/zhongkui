@@ -68,8 +68,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		// 这些接口需要用户已登录认证，用于管理个人账户和资源
 
 		// 创建个人接口子组：/api/v1/user/self
-		// 个人接口仅需认证（authenticator → forceAuthenticate → coreDatabase），
-		// 不再挂载 RBAC 策略、命名空间与授权中间件。
+		// 个人接口仅需认证（authenticator → forceAuthenticate → coreDatabase）。
 		selfGroup := userGroup.Group(
 			"/self",
 			ctx.Authenticator,     // 认证器注入
@@ -94,6 +93,18 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 				Access:    capability.AccessRead,
 				Invokable: true,
 			}),
+		)
+		// 当前命名空间设置 - 记录用户最近选择的命名空间（登录后落地页的权威来源）
+		selfGroup.POST("/namespace/set", UserSelfNamespaceSet)
+		// 当前命名空间设置元信息
+		views.RegisterApi(selfGroup, "/namespace/set", "当前命名空间设置 - 记录用户最近选择的命名空间（登录后落地页的权威来源）",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[UserSelfNamespaceSetIn]()),
+		)
+		// 邀请兑换 - 凭邀请码把当前账号加入邀请所属命名空间与用户组
+		selfGroup.POST("/invitation/redeem", UserSelfInvitationRedeem)
+		// 邀请兑换元信息
+		views.RegisterApi(selfGroup, "/invitation/redeem", "邀请兑换 - 凭邀请码把当前账号加入邀请所属命名空间与用户组",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[UserSelfInvitationRedeemIn](), views.WithBodyOutput[UserSelfInvitationRedeemOut]()),
 		)
 		// 个人资料修改 - 仅更新昵称（邮箱变更走独立接口，需口令再认证）
 		selfGroup.POST("/profile/change", UserSelfProfileChange)
@@ -124,6 +135,12 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		// 创建访问密钥元信息
 		views.RegisterApi(selfGroup, "/access-key/create", "创建访问密钥 - 为用户创建新的访问密钥",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[UserAccessKeyCreateIn](), views.WithBodyOutput[UserAccessKeyOut]()),
+		)
+		// 更新访问密钥可用领域 - 调整密钥可用于哪些对外服务
+		selfGroup.POST("/access-key/:id/update", UserSelfAccessKeyUpdate)
+		// 更新访问密钥可用领域元信息
+		views.RegisterApi(selfGroup, "/access-key/:id/update", "更新访问密钥可用领域 - 调整密钥可用于哪些对外服务",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[UserAccessKeyUpdateIn](), views.WithBodyOutput[UserAccessKeyOut]()),
 		)
 		// 删除访问密钥 - 删除指定的访问密钥
 		selfGroup.POST("/access-key/:id/remove", UserSelfAccessKeyRemove)

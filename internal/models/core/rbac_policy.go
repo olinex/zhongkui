@@ -47,8 +47,7 @@ type RbacPolicy struct {
 	V3 string `gorm:"type:VARCHAR(64)"`
 
 	// V4 策略的第五个参数
-	// 当Ptype='p'时：表示效果(effect)，只能是'allow'或'deny'
-	// 当Ptype='g'时：留空
+	// 为 gorm-adapter 的 CasbinRule 结构预留（INSERT 会携带 v4 列），当前模型不使用，留空
 	V4 string `gorm:"type:VARCHAR(16)"`
 
 	// V5 策略的第六个参数
@@ -64,18 +63,16 @@ type RbacPolicy struct {
 //   - target: 目标对象名，表示被访问的资源
 //   - action: 操作名，表示对资源的操作类型
 //   - nsp: 命名空间，"*" 表示在任意命名空间生效
-//   - effect: 效果，只能是'allow'(允许)或'deny'(拒绝)
 //
 // 返回:
 //   - *RbacPolicy: 新创建的权限策略实例
-func NewGroupPolicy(groupKey, target, action, nsp, effect string) *RbacPolicy {
+func NewGroupPolicy(groupKey, target, action, nsp string) *RbacPolicy {
 	return &RbacPolicy{
 		Ptype: base.PolicyLabel,
 		V0:    groupKey,
 		V1:    target,
 		V2:    action,
 		V3:    nsp,
-		V4:    effect,
 	}
 }
 

@@ -76,6 +76,8 @@ export interface NamespaceUpdateIn {
 
 export interface NamespaceCreateIn extends NamespaceUpdateIn {
   name: string;
+  // invite 是否在开通时同时生成一条租户管理员邀请码；生成的码在创建响应中一次性返回
+  invite?: boolean;
 }
 
 export interface CapturerConfigIn {

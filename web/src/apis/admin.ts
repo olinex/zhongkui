@@ -214,6 +214,17 @@ export function namespaceUpdate(name: string, data: NamespaceUpdateIn): AxiosPro
   });
 }
 
+// namespaceStatusSet 设置命名空间生命周期状态（active 恢复 / suspended 暂停）。
+export function namespaceStatusSet(name: string, status: string): AxiosPromise {
+  return request.post(
+    `/admin/namespace/${name}/status`,
+    { status },
+    {
+      headers: getJwtHeader(),
+    },
+  );
+}
+
 // RBAC 策略模板
 export function rbacPolicyTemplateListGet(data: SearchIn): AxiosPromise {
   return request.post("/admin/rbac-policy-template/list", data, {
@@ -266,6 +277,23 @@ export function capturerDelete(ids: FlexIDs): AxiosPromise {
       headers: getJwtHeader(),
     },
   );
+}
+
+// 命名空间邀请
+export function invitationListGet(): AxiosPromise {
+  return request.post("/admin/invitation/list", null, { headers: getJwtHeader() });
+}
+
+export function invitationCreate(data: {
+  groupName: string;
+  invitedUnionID?: string;
+  expiresAt?: string;
+}): AxiosPromise {
+  return request.post("/admin/invitation/create", data, { headers: getJwtHeader() });
+}
+
+export function invitationRevoke(id: number): AxiosPromise {
+  return request.post(`/admin/invitation/${id}/revoke`, null, { headers: getJwtHeader() });
 }
 
 export function capturerStatusListGet(): AxiosPromise {

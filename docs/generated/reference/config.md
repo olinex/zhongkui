@@ -114,6 +114,8 @@
 | `grpc.server.{reporter}.baseconfig` | `struct` | `-` | 基础配置：主机地址和端口 |
 | `grpc.server.{reporter}.baseconfig.host` | `string` | `127.0.0.1` | gRPC 服务器/客户端主机绑定地址或远程服务器地址 (ref: https://pkg.go.dev/google.golang.org/grpc#Server) |
 | `grpc.server.{reporter}.baseconfig.port` | `int` | `8081` | gRPC 服务器/客户端端口号 (ref: https://pkg.go.dev/google.golang.org/grpc#Server) |
+| `grpc.server.{reporter}.feedback` | `struct` | `-` | 采集状态反馈（Feedback）配置 |
+| `grpc.server.{reporter}.feedback.leaseDuration` | `int64` | `60s` | Feedback 状态在 etcd 中的租约时长（默认 60s，取值范围 1s~1h；采集端请求中的 timeoutSeconds 不再生效） |
 | `grpc.server.{reporter}.health` | `struct` | `-` | gRPC 健康协议的健康检查配置 (ref: https://github.com/grpc/grpc-go/blob/master/health/server.go) |
 | `grpc.server.{reporter}.health.enabled` | `bool` | `true` | 启用 gRPC 健康检查服务 (ref: https://github.com/grpc/grpc-go/blob/master/health/server.go) |
 | `grpc.server.{reporter}.health.serviceName` | `string` | `healthcheck` | 健康检查的服务名称 (ref: https://github.com/grpc/grpc-go/blob/master/health/server.go) |

@@ -7,6 +7,7 @@
         :options-request="notificationTemplateListOptions"
         :actions="getActions"
         :create="openCreateDialogAction"
+        :perms="{ create: Perm.notification.template.create }"
         :project-fields="projectFields"
         model-name="notificationTemplate"
       >
@@ -419,6 +420,7 @@ import {
   notificationTemplateValidate,
 } from "@/apis/notification";
 import { getResponse, getSimpleResponse } from "@/apis/base";
+import { Perm } from "@/perms";
 import type {
   NotificationTemplateDryRunIn,
   NotificationTemplateDryRunOut,

@@ -34,10 +34,12 @@
         </template>
         <v-card class="mx-auto">
           <v-list>
+            <!-- 当前命名空间不出现在切换列表里：与下方语言菜单一致，
+                 避免「把自己的当前值当成可选项」 -->
             <v-list-item
               v-for="(namespace, index) in avaliableNamespaces"
+              v-show="namespace !== appStore.namespace"
               :key="index"
-              :disabled="namespace == appStore.namespace"
               @click="onNamespaceChange(namespace as string)"
             >
               <v-list-item-title>{{ namespace }}</v-list-item-title>
@@ -57,7 +59,7 @@
         :aria-label="$t('action.docs')"
       />
       <v-btn
-        v-show="userStore.valid"
+        v-show="aiAssistantAvailable"
         variant="text"
         icon="mdi-robot-outline"
         :title="$t('action.aiAssistant')"
@@ -138,6 +140,7 @@ import { DARK_THEME } from "@/stores/local";
 import { useAppStore } from "@/stores/app";
 import { useAssistantStore } from "@/stores/assistant";
 import { useConfigSyncStore } from "@/stores/configSync";
+import { FEATURE_AI, useFeaturesStore } from "@/stores/features";
 import router from "@/router";
 import { useUserStore } from "@/stores/user";
 import { SUPPORT_LANGUAGES } from "@/utils/options";
@@ -150,11 +153,16 @@ const route = useRoute();
 const appStore = useAppStore();
 const userStore = useUserStore();
 const assistantStore = useAssistantStore();
+const featuresStore = useFeaturesStore();
+
+// aiAssistantAvailable AI 助手入口的可见性：既要求登录态有效，也要求后端功能开关
+// 判定 AI 可用（对话档位与 embedding 档位均已绑定可用模型）。LLM 配置未生效时
+// 不展示入口，避免用户点开后只能拿到「AI 功能未启用」的错误。
+// 功能开关由路由守卫在每次导航前预取，此处只读缓存，不额外发请求。
+const aiAssistantAvailable = computed(() => userStore.valid && featuresStore.isEnable(FEATURE_AI));
 
 // 导航栏 logo 按主题切换：dark 用白色，light 用黑色，保证在对应底色上可辨
-const logoSrc = computed(() =>
-  appStore.theme === DARK_THEME ? logoWhite : logoBlack,
-);
+const logoSrc = computed(() => (appStore.theme === DARK_THEME ? logoWhite : logoBlack));
 
 const avaliableNamespaces = ref([] as string[]);
 
@@ -179,6 +187,9 @@ const refreshAvailableNamespace = async () => {
 // reload 后 configSync 拉回旧配置覆盖本地 localStorage，导致跳回原命名空间。
 const onNamespaceChange = async (namespace: string): Promise<void> => {
   appStore.asNamespace(namespace);
+  // 先把选择同步到服务端，再刷新：服务端值是下次登录的落地依据，
+  // 放在 reload 之前可避免请求被页面卸载打断
+  await userStore.persistCurrentNamespace(namespace);
   const configSync = useConfigSyncStore();
   if (configSync.enabled) {
     await configSync.push();

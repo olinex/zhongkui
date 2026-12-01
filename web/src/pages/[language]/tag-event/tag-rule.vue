@@ -16,6 +16,7 @@
             :actions="getActions"
             :batch-actions="getBatchActions"
             :create="openCreateDialogAction"
+            :perms="{ create: Perm.tag.rule.create, delete: Perm.tag.rule.remove }"
             :project-fields="projectFields"
             model-name="tagRule"
           >
@@ -390,6 +391,7 @@ import {
   tagRuleVersionRollback,
 } from "@/apis/tagEvent";
 import { getResponse, getSimpleResponse } from "@/apis/base";
+import { Perm } from "@/perms";
 import type { BatchActions, ItemActions } from "@/components/@types/table";
 import type { BatchResultOut } from "@/apis/@types/admin";
 import { useAppStore } from "@/stores/app";
@@ -987,7 +989,7 @@ const itemToggleAction = async (): Promise<void> => {
 // ---- 复用同一模型下其他规则的字段 ----
 const reuseFieldsAction = async (): Promise<void> => {
   await getResponse<{ items: TagRuleListOut[] }>(
-    tagRuleListGet({ greedy: false, page: 1, pageSize: 100 }),
+    tagRuleListGet({ page: 1, pageSize: 100 }),
     async (rsp) => {
       const siblings = rsp.data.items.filter(
         (r) => r.id !== editRuleID && r.model === editModel.value,

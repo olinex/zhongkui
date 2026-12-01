@@ -9,12 +9,13 @@ import (
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	authpkg "zhongkuisec.com/zhongkui/internal/pkg/auth"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
+	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
 // AccessKeyAuthenticator 使用 X-Access-Key 请求头完成访问密钥签名鉴权。
-// 令牌解析、方法比对、防重放、密钥状态与签名校验统一委托 internal/pkg/auth 的共享实现，
-// 本类型只负责把 Web 请求的方法标识传入共享鉴权，并按用户标识加载用户。
+// 令牌解析、方法比对、防重放、密钥状态、签名校验与可用领域门禁统一委托 internal/pkg/auth 的共享实现，
+// 本类型只负责声明 Web 服务要求的领域（auth.DomainWeb）、把 Web 请求的方法标识传入共享鉴权，并按用户标识加载用户。
 type AccessKeyAuthenticator struct {
 	// keys 访问密钥池，提供密钥查询、防重放与最后访问时间更新
 	keys *core.AccessKeyPool
@@ -53,7 +54,8 @@ func (a *AccessKeyAuthenticator) Match(c *gin.Context) bool {
 //
 // 返回:
 //   - *core.User: 认证成功的用户对象
-//   - *response.CodeError: 认证失败时返回 response.ErrBadAccessKey
+//   - *response.CodeError: 认证失败时返回 response.ErrBadAccessKey；
+//     密钥可用领域不覆盖 Web 服务时返回 response.ErrAccessKeyDomainForbidden
 func (a *AccessKeyAuthenticator) AuthenticateRequest(c *gin.Context) (*core.User, *response.CodeError) {
 	if a.keys == nil || a.db == nil {
 		return nil, response.ErrBadAccessKey
@@ -61,13 +63,18 @@ func (a *AccessKeyAuthenticator) AuthenticateRequest(c *gin.Context) (*core.User
 	ctx := c.Request.Context()
 	// 令牌的方法标识把 HTTP 方法与路径绑定在一起，签发侧复用 auth.SignHTTPAccessKey。
 	expectedMethod := authpkg.HTTPRequestMethod(c.Request.Method, c.Request.URL.Path)
-	userID, err := authpkg.AuthenticateAccessKey(
-		ctx, a.keys, c.GetHeader(authpkg.AccessKeyHeaderName), expectedMethod,
+	// 领域门禁与签名校验同属凭据层：Web 服务只接受可用领域含 web 的密钥
+	principal, err := authpkg.AuthenticateAccessKeyForDomain(
+		ctx, a.keys, c.GetHeader(authpkg.AccessKeyHeaderName), expectedMethod, authpkg.DomainWeb,
 	)
 	if err != nil {
+		// 凭据本身有效、只是不允许用于当前服务：与「密钥无效」区分开，返回 403
+		if errors.Is(err, authpkg.ErrAccessKeyDomainForbidden) {
+			return nil, response.ErrAccessKeyDomainForbidden
+		}
 		return nil, response.ErrBadAccessKey
 	}
-	unionID, err := serializer.HexUUIDv4FromString(userID)
+	unionID, err := serializer.HexUUIDv4FromString(principal.UserID)
 	if err != nil {
 		return nil, response.ErrBadAccessKey
 	}

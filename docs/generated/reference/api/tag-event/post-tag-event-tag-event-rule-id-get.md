@@ -41,16 +41,16 @@
 | id | uint | - | - | - | - |
 | createdAt | time.Time | - | - | - | - |
 | updatedAt | time.Time | - | - | - | - |
-| model | string | - | - | tagRuleModel：zhongkuisec.com/zhongkui/internal/models/network.HttpTransport | - |
-| dimension | string | - | - | tagEventDimension：fpTcpClientSig、fpTcpServerSig | - |
+| model | string | - | - | - | - |
+| dimension | string | - | - | - | - |
 | item | string | - | - | - | - |
 | name | string | - | - | - | - |
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
 | window | serializer.DurationNS | - | - | - | - |
 | threshold | int | - | - | - | - |
 | expression | string | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | enabled | bool | - | - | - | - |
 | description | string | - | - | - | - |
 
@@ -62,8 +62,8 @@
   "notificationTargetID": 0,
   "conditions": [
     {
-      "model": "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
-      "dimension": "fpTcpClientSig",
+      "model": "string",
+      "dimension": "string",
       "item": "string",
       "name": "string",
       "window": 0,

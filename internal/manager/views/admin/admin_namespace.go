@@ -10,10 +10,12 @@ import (
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
+	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	message "zhongkuisec.com/zhongkui/internal/pkg/message"
 	"zhongkuisec.com/zhongkui/internal/pkg/utils"
+	"zhongkuisec.com/zhongkui/internal/rbac"
 )
 
 // NamespaceUpdateIn 定义命名空间更新输入结构体。
@@ -42,6 +44,15 @@ type NamespaceCreateIn struct {
 	NamespaceUpdateIn
 	// Name 命名空间名称，创建后不可修改。
 	Name string `json:"name" binding:"required,min=3,max=32,alphanumspecial=_-"`
+	// Invite 是否在同一次开通中生成一条租户管理员邀请码（缺省 false）。
+	// 生成的邀请码让被邀请的已有账号加入本租户的 tenant-admin 组。
+	Invite bool `json:"invite"`
+}
+
+// NamespaceCreateOut 定义命名空间创建的响应体。
+type NamespaceCreateOut struct {
+	// InvitationCode 本次开通生成的租户管理员邀请码；未申请（invite=false）时为空
+	InvitationCode string `json:"invitationCode"`
 }
 
 // NamespaceDetailOut 定义命名空间详情输出结构体。
@@ -62,6 +73,14 @@ type NamespaceDetailOut struct {
 	Name string `json:"name"`
 	// Description 命名空间描述。
 	Description string `json:"description"`
+	// Status 生命周期状态（active / suspended）；暂停的租户请求在鉴权前被拒绝。
+	Status string `json:"status"`
+}
+
+// NamespaceStatusIn 设置命名空间生命周期状态的请求体。
+type NamespaceStatusIn struct {
+	// Status 目标状态，只接受 active（恢复）与 suspended（暂停）。
+	Status string `json:"status" binding:"required,oneof=active suspended"`
 }
 
 // NamespaceListOut 定义命名空间列表输出结构体。
@@ -180,6 +199,24 @@ type NamespaceBatchDeleteIn struct {
 	Names views.FlexList[string] `json:"names"`
 }
 
+// ensureNamespaceMutable 校验目标命名空间不是内置命名空间，即允许删除与状态变更。
+//
+// system 承载代码声明的共享数据，default 是请求未携带命名空间时的回落目标：
+// 删除会经外键 ON DELETE CASCADE 级联清空其全部数据，暂停则让该回落整体不可用，
+// 故二者一律按保护处理。
+//
+// 参数:
+//   - name: 目标命名空间名称
+//
+// 返回值:
+//   - *response.CodeError: 内置命名空间返回保护错误，否则返回 nil
+func ensureNamespaceMutable(name string) *response.CodeError {
+	if name == base.SystemNamespace || name == base.DefaultNamespace {
+		return response.ErrSystemNamespaceProtected
+	}
+	return nil
+}
+
 // NamespaceBatchDelete 批量删除命名空间。
 // 逐条校验内置命名空间保护与引用关系：
 //   - system / default 为内置命名空间，直接拒绝；
@@ -213,10 +250,9 @@ func NamespaceBatchDelete(c *gin.Context) {
 	views.BatchExecute(c, names,
 		func(name string) string { return name },
 		func(name string) error {
-			// 内置命名空间受保护：system 承载代码声明的共享数据，default 为默认命名空间，
-			// 删除会经外键 ON DELETE CASCADE 级联清空其数据，故在锁行之前直接拒绝。
-			if name == base.SystemNamespace || name == base.DefaultNamespace {
-				return response.ErrSystemNamespaceProtected
+			// 内置命名空间受保护，故在锁行之前直接拒绝。
+			if codeErr := ensureNamespaceMutable(name); codeErr != nil {
+				return codeErr
 			}
 			return db.Transaction(func(tx *database.DB) error {
 				// 以 FOR UPDATE 行锁锁定命名空间行，与成员关系 / 归属对象的写入串行化，
@@ -308,13 +344,35 @@ func NamespaceCreate(c *gin.Context) {
 		return
 	}
 	db := middlewares.GetCoreDatabase(c)
+	// 创建者取当前操作人，用于追溯开通来源。
+	actor, codeErr := middlewares.GetUser(c)
+	if codeErr != nil {
+		codeErr.AbortWithGinH(c)
+		return
+	}
+	actorUnionID := actor.UnionID
+
+	// 可选：同一次开通里生成一条租户管理员邀请码，便于把首个管理员凭据直接转达出去
+	var invitationCode string
+	if in.Invite {
+		code, err := crypto.GenerateRandomString(invitationCodeLength)
+		if err != nil {
+			response.CreateAccidentError(err).AbortWithGinH(c)
+			return
+		}
+		invitationCode = code
+	}
+
 	// 事务内先创建命名空间，成功后再为其种子化「占位符」通知渠道（如 webhook：渠道级
 	// 配置无参数，仅标明目标类型）。占位渠道为固定数据，命名空间创建时自动入库，
 	// 前端不可创建、不可删除；任一步失败整事务回滚，保持命名空间与占位渠道原子一致。
+	// 邀请码同样落在本事务内：命名空间创建失败时不留悬空凭据。
 	if err := db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&core.Namespace{
 			Name:        in.Name,
 			Description: in.Description,
+			Status:      core.NamespaceStatusActive,
+			CreatedBy:   actorUnionID,
 		}).Error; err != nil {
 			return errors.WithStack(err)
 		}
@@ -329,12 +387,48 @@ func NamespaceCreate(c *gin.Context) {
 				return errors.WithStack(err)
 			}
 		}
+		if invitationCode != "" {
+			if err := tx.Create(&core.NamespaceInvitation{
+				NamespaceName: in.Name,
+				Code:          invitationCode,
+				GroupName:     base.TenantAdminGroup,
+				CreatedBy:     actorUnionID,
+			}).Error; err != nil {
+				return errors.WithStack(err)
+			}
+		}
 		return nil
 	}); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	response.SimpleOK.AbortWithGinH(c)
+
+	// 开户即赋权：把创建者加入共享租户管理员组（成员关系绑定到新命名空间），
+	// 否则新租户处于「无人可治」状态，只能由平台超管代管。
+	// 成员关系只能经 Casbin 引擎写入（策略单一写入口），无法并入上面的 DB 事务，
+	// 故失败时补偿删除刚建的命名空间（邀请与占位渠道随外键级联清除），保持开通原子性。
+	if err := rbac.WithWriteLock(func() error {
+		groupKey := core.GroupKey(base.WideMatchLabel, base.TenantAdminGroup)
+		var group core.Group
+		if err := db.First(&group, "owner_namespace = ? AND name = ?", base.WideMatchLabel, base.TenantAdminGroup).
+			Error; err != nil {
+			return response.CreateAccidentError(err)
+		}
+		enforcer := middlewares.GetRbacPolicy(c)
+		if _, err := enforcer.AddGroupingPolicy(actorUnionID.String(), groupKey, in.Name); err != nil {
+			return errors.WithStack(err)
+		}
+		return nil
+	}); err != nil {
+		// 补偿：撤销刚创建的命名空间，避免留下没有管理员的半成品租户
+		db.Where("name = ?", in.Name).Delete(&core.Namespace{})
+		abortWithRbacError(c, err)
+		return
+	}
+
+	// 成员关系已变更：广播通知其它副本重载策略
+	middlewares.BroadcastRbacChange(c, "namespace-provision")
+	response.SimpleOK.AbortWithGinW(c, NamespaceCreateOut{InvitationCode: invitationCode})
 }
 
 // NamespaceUpdate 处理更新命名空间请求。
@@ -393,5 +487,52 @@ func NamespaceUpdate(c *gin.Context) {
 		response.CreateAccidentError(gorm.ErrRecordNotFound).AbortWithGinH(c)
 		return
 	}
+	response.SimpleOK.AbortWithGinH(c)
+}
+
+// NamespaceStatusSet 设置命名空间的生命周期状态（active / suspended）。
+//
+// 暂停是可逆的租户级停用：数据保留，中间件在鉴权前拒绝该命名空间的全部请求，
+// 恢复后立即可用；替代「只能物理删除」的现状。
+//
+// 保护规则：system 承载代码声明的共享数据、default 是请求未携带命名空间时的回落目标，
+// 暂停任一个都会让平台或未显式选择租户的请求整体不可用，故与删除同样禁止。
+//
+// 参数:
+//   - c *gin.Context: Gin 上下文
+//
+// URL路径参数:
+//   - name: 命名空间名称
+//
+// 请求体:
+//   - status: 目标状态，只接受 active / suspended
+func NamespaceStatusSet(c *gin.Context) {
+	name, ok := views.GetRawParam(c, "name")
+	if !ok {
+		return
+	}
+	var in NamespaceStatusIn
+	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
+		response.CreateBadBodyError(err).AbortWithGinH(c)
+		return
+	}
+	if codeErr := ensureNamespaceMutable(name); codeErr != nil {
+		codeErr.AbortWithGinH(c)
+		return
+	}
+
+	db := middlewares.GetCoreDatabase(c)
+	result := db.Model(&core.Namespace{}).Where("name = ?", name).Update("status", in.Status)
+	if result.Error != nil {
+		response.CreateAccidentError(result.Error).AbortWithGinH(c)
+		return
+	}
+	if result.RowsAffected == 0 {
+		response.CreateAccidentError(gorm.ErrRecordNotFound).AbortWithGinH(c)
+		return
+	}
+	// 本副本立即生效：先写缓存，再借助 rbac/change 广播让其余副本全量重载命名空间缓存
+	core.Cache.SetStatus(name, in.Status)
+	middlewares.BroadcastRbacChange(c, "namespace-status")
 	response.SimpleOK.AbortWithGinH(c)
 }

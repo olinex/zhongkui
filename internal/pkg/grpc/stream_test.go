@@ -8,6 +8,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"zhongkuisec.com/zhongkui/internal/pkg/auth"
 )
 
 // mockServerStream 是 g.ServerStream 接口的模拟实现
@@ -73,7 +74,7 @@ func TestNewWrapperServerStream(t *testing.T) {
 		Convey("当创建包装器流时", func() {
 			userID := "test-user-123"
 			mockStream := &mockServerStream{}
-			wrapper := NewWrapperServerStream(userID, mockStream)
+			wrapper := NewWrapperServerStream(&auth.Principal{UserID: userID}, mockStream)
 
 			Convey("应该正确设置用户ID", func() {
 				// 由于 userID 字段是私有的，我们通过 Context 方法来验证
@@ -95,7 +96,7 @@ func TestWrapperServerStream_Context(t *testing.T) {
 		Convey("当获取包装器流的上下文时", func() {
 			userID := "test-user-456"
 			mockStream := &mockServerStream{}
-			wrapper := NewWrapperServerStream(userID, mockStream)
+			wrapper := NewWrapperServerStream(&auth.Principal{UserID: userID}, mockStream)
 
 			Convey("应该在上下文中包含用户ID", func() {
 				ctx := wrapper.Context()
@@ -111,7 +112,7 @@ func TestWrapperServerStream_Context(t *testing.T) {
 			Convey("当底层流有自定义上下文时", func() {
 				originalCtx := context.WithValue(context.Background(), "custom-key", "custom-value")
 				mockStream.contextValue = originalCtx
-				wrapper := NewWrapperServerStream(userID, mockStream)
+				wrapper := NewWrapperServerStream(&auth.Principal{UserID: userID}, mockStream)
 
 				Convey("应该保留原始上下文的值", func() {
 					ctx := wrapper.Context()
@@ -135,7 +136,7 @@ func TestWrapperServerStream_SetHeader(t *testing.T) {
 		Convey("当设置响应头时", func() {
 			userID := "test-user-789"
 			mockStream := &mockServerStream{}
-			wrapper := NewWrapperServerStream(userID, mockStream)
+			wrapper := NewWrapperServerStream(&auth.Principal{UserID: userID}, mockStream)
 			md := metadata.Pairs("key1", "value1", "key2", "value2")
 
 			err := wrapper.SetHeader(md)
@@ -162,7 +163,7 @@ func TestWrapperServerStream_SendHeader(t *testing.T) {
 		Convey("当发送响应头时", func() {
 			userID := "test-user-999"
 			mockStream := &mockServerStream{}
-			wrapper := NewWrapperServerStream(userID, mockStream)
+			wrapper := NewWrapperServerStream(&auth.Principal{UserID: userID}, mockStream)
 			md := metadata.Pairs("content-type", "application/grpc")
 
 			err := wrapper.SendHeader(md)
@@ -188,7 +189,7 @@ func TestWrapperServerStream_SetTrailer(t *testing.T) {
 		Convey("当设置响应尾时", func() {
 			userID := "test-user-111"
 			mockStream := &mockServerStream{}
-			wrapper := NewWrapperServerStream(userID, mockStream)
+			wrapper := NewWrapperServerStream(&auth.Principal{UserID: userID}, mockStream)
 			md := metadata.Pairs("status", "ok", "code", "200")
 
 			wrapper.SetTrailer(md)
@@ -211,7 +212,7 @@ func TestWrapperServerStream_SendMsg(t *testing.T) {
 		Convey("当发送消息时", func() {
 			userID := "test-user-222"
 			mockStream := &mockServerStream{}
-			wrapper := NewWrapperServerStream(userID, mockStream)
+			wrapper := NewWrapperServerStream(&auth.Principal{UserID: userID}, mockStream)
 			msg := "test message"
 
 			err := wrapper.SendMsg(msg)
@@ -243,7 +244,7 @@ func TestWrapperServerStream_RecvMsg(t *testing.T) {
 		Convey("当接收消息时", func() {
 			userID := "test-user-333"
 			mockStream := &mockServerStream{}
-			wrapper := NewWrapperServerStream(userID, mockStream)
+			wrapper := NewWrapperServerStream(&auth.Principal{UserID: userID}, mockStream)
 			var msg string
 
 			err := wrapper.RecvMsg(&msg)
@@ -275,7 +276,7 @@ func TestWrapperServerStream_Integration(t *testing.T) {
 		Convey("当使用包装器流进行完整操作时", func() {
 			userID := "integration-user"
 			mockStream := &mockServerStream{}
-			wrapper := NewWrapperServerStream(userID, mockStream)
+			wrapper := NewWrapperServerStream(&auth.Principal{UserID: userID}, mockStream)
 
 			Convey("应该能够获取包含用户ID的上下文", func() {
 				ctx := wrapper.Context()

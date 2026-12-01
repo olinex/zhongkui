@@ -6,23 +6,44 @@ import (
 	"io"
 	"time"
 
+	"github.com/casbin/casbin/v2"
 	"github.com/hibiken/asynq"
 	"github.com/samber/do/v2"
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"go.uber.org/zap"
 	g "google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
+	"gorm.io/gorm"
 	"zhongkuisec.com/zhongkui/internal/models/core"
+	"zhongkuisec.com/zhongkui/internal/pkg/auth"
+	"zhongkuisec.com/zhongkui/internal/pkg/base"
+	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
 	"zhongkuisec.com/zhongkui/internal/pkg/grpc"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 	"zhongkuisec.com/zhongkui/internal/pkg/pipeline"
 	reporter_v1 "zhongkuisec.com/zhongkui/internal/pkg/protobuf/reporter/v1"
+	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
+	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 	"zhongkuisec.com/zhongkui/internal/provider"
 	"zhongkuisec.com/zhongkui/internal/reporter/totel"
 	"zhongkuisec.com/zhongkui/internal/worker/handlers/pcap"
+)
+
+const (
+	// reporterWatchObject 是 Watch 接口的权限点（object = grpc:{FullMethod}），
+	// 与 Web 接口一致按「接口 + 动作」授权：凭据所属用户必须在采集器所属命名空间具备该权限点。
+	reporterWatchObject = base.GrpcPrefix + ":" + reporter_v1.ReporterService_Watch_FullMethodName
+	// reporterFeedbackObject 是 Feedback 接口的权限点（object = grpc:{FullMethod}）。
+	reporterFeedbackObject = base.GrpcPrefix + ":" + reporter_v1.ReporterService_Feedback_FullMethodName
+	// maxHeartbeatIntervalSeconds 是 Watch 心跳间隔的上限（秒）。
+	// 属协议防护而非部署参数：客户端可用任意值，无理上限会让 time.NewTicker panic 或失去活性检测，
+	// 故固定为常量，避免服务端与采集端配置漂移导致合法客户端被拒。
+	maxHeartbeatIntervalSeconds = 600
 )
 
 // ReporterService 实现了 reporter_v1.ReporterServiceServer 接口
@@ -35,6 +56,8 @@ import (
 //   - client: etcd 客户端，用于存储和监听配置信息
 //   - pClient: 管道客户端，用于提交异步处理任务
 //   - logger: 结构化的日志记录器
+//   - db: core 数据库，用于按资源三元组定位库内采集器
+//   - rbac: RBAC 执行器，用于采集器的资源级授权
 type ReporterService struct {
 	reporter_v1.UnimplementedReporterServiceServer
 	// grpc gRPC 服务器实例。
@@ -45,23 +68,179 @@ type ReporterService struct {
 	pClient *pipeline.Client
 	// logger 结构化日志记录器。
 	logger *logging.Logger
+	// db core 数据库，用于按 (namespace, name, version) 查询库内采集器。
+	db *database.DB
+	// rbac RBAC 执行器，用于校验凭据所属用户在采集器命名空间的权限。
+	rbac *casbin.SyncedEnforcer
+	// feedbackLease 是 Feedback 状态写入 etcd 的租约时长（来自 [reporter.feedback].leaseDuration）。
+	feedbackLease time.Duration
 }
 
 // NewReportService 从依赖注入器装配并注册上报服务。
-func NewReportService(i do.Injector) *ReporterService {
+func NewReportService(i do.Injector) (*ReporterService, error) {
 	totel.InitMetrics()
 	etcd := provider.MustInvokeEtcdClient(i)
 	pClient := provider.MustInvokePipelineClient(i)
 	logger := provider.MustInvokeGrpcLogger(i)
-	grpc := provider.MustInvokeReporterGrpcServer(i)
-	srv := &ReporterService{
-		grpc:    grpc,
-		client:  etcd,
-		pClient: pClient,
-		logger:  logger,
+	grpcServer := provider.MustInvokeReporterGrpcServer(i)
+	cfg, err := ExtractConfig(provider.MustInvokeViper(i), validator.Validate)
+	if err != nil {
+		return nil, errors.WithStack(err)
 	}
-	reporter_v1.RegisterReporterServiceServer(grpc, srv)
-	return srv
+	srv := &ReporterService{
+		grpc:          grpcServer,
+		client:        etcd,
+		pClient:       pClient,
+		logger:        logger,
+		db:            provider.MustInvokeCoreDatabase(i),
+		rbac:          provider.MustInvokeRbac(i),
+		feedbackLease: cfg.Feedback.LeaseDuration,
+	}
+	reporter_v1.RegisterReporterServiceServer(grpcServer, srv)
+	return srv, nil
+}
+
+// capturerLookup 按资源三元组查询库内采集器，函数型依赖便于单测注入。
+type capturerLookup func(ctx context.Context, namespace, name, version string) (*core.Capturer, error)
+
+// policyEnforce 执行 RBAC 校验（主体、权限点、动作、命名空间），函数型依赖便于单测注入。
+type policyEnforce func(sub, obj, act, nsp string) (bool, error)
+
+// authorizeCapturer 执行采集器的资源级授权，成功时返回库内采集器。
+//
+// 领域门禁只决定「这把凭据能否进 reporter 服务」，这里才决定「能否操作该命名空间下的采集器」，
+// 二者不在同一层：前者在 gRPC 认证器里按 access key 的可用领域判定，后者必须回到用户权限体系，
+// 以凭据所属用户在采集器所属命名空间执行 RBAC，与 Web 接口一样按「object = grpc:{FullMethod} +
+// action = INVOKE」授权。租户流量采集者角色（*/traffic-collector）即由这两个权限点组成。
+//
+// 授权失败一律以 gRPC 状态码返回，且不向客户端泄露查库或策略引擎的内部错误细节。
+//
+// 参数：
+//   - ctx: 请求上下文，透传给查库操作，使授权查询可随请求取消/超时终止
+//   - principal: 认证通过的凭据主体，nil 表示缺少主体
+//   - res: 请求声明的资源三元组
+//   - object: 当前 RPC 的权限点（reporterWatchObject / reporterFeedbackObject）
+//   - lookup: 按三元组查询库内采集器
+//   - enforce: RBAC 校验函数
+//
+// 返回值：
+//   - *core.Capturer: 授权通过时返回库内采集器（后续构造 etcd 键与载荷只能用它）
+//   - error: 主体缺失（Unauthenticated）、资源非法（InvalidArgument）、采集器不存在（NotFound）、
+//     无权限或策略执行失败（PermissionDenied）、查库失败（Internal）
+func authorizeCapturer(
+	ctx context.Context,
+	principal *auth.Principal,
+	res *reporter_v1.Resource,
+	object string,
+	lookup capturerLookup,
+	enforce policyEnforce,
+) (*core.Capturer, error) {
+	if principal == nil {
+		return nil, status.Error(codes.Unauthenticated, "missing principal")
+	}
+	if res == nil || res.GetNamespace() == "" || res.GetName() == "" || res.GetVersion() == "" {
+		return nil, status.Error(codes.InvalidArgument, "resource namespace, name and version are required")
+	}
+	if lookup == nil || enforce == nil {
+		return nil, status.Error(codes.Internal, "capturer authorization is not configured")
+	}
+	capturer, err := lookup(ctx, res.GetNamespace(), res.GetName(), res.GetVersion())
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, status.Error(codes.Internal, "failed to load capturer")
+	}
+	if capturer == nil {
+		return nil, status.Error(codes.NotFound, "capturer not found")
+	}
+	if allowed, err := enforce(
+		principal.UserID,
+		object,
+		base.ActionInvoke,
+		capturer.NamespaceName,
+	); err != nil || !allowed {
+		return nil, status.Error(codes.PermissionDenied, "permission denied")
+	}
+	return capturer, nil
+}
+
+// authorizeResource 取出认证主体并对请求资源做资源级授权，返回库内采集器。
+func (srv *ReporterService) authorizeResource(
+	ctx context.Context,
+	res *reporter_v1.Resource,
+	object string,
+) (*core.Capturer, error) {
+	principal, err := grpc.ExtractPrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return authorizeCapturer(ctx, principal, res, object, srv.findCapturer, srv.enforcePolicy)
+}
+
+// findCapturer 按 (namespace, name, version) 查询库内采集器，未命中时返回 gorm.ErrRecordNotFound。
+func (srv *ReporterService) findCapturer(
+	ctx context.Context,
+	namespace, name, version string,
+) (*core.Capturer, error) {
+	capturer := &core.Capturer{}
+	err := srv.db.WithContext(ctx).
+		Where("namespace_name = ? AND name = ? AND version = ?", namespace, name, version).
+		First(capturer).Error
+	if err != nil {
+		return nil, err
+	}
+	return capturer, nil
+}
+
+// enforcePolicy 以凭据所属用户在采集器所属命名空间执行 RBAC 校验。
+func (srv *ReporterService) enforcePolicy(sub, obj, act, nsp string) (bool, error) {
+	return srv.rbac.Enforce(sub, obj, act, nsp)
+}
+
+// validateHeartbeatSeconds 校验 Watch 心跳间隔：必须落在 (0, maxHeartbeatIntervalSeconds] 内。
+// 非正间隔会让 time.NewTicker panic，超长间隔则使连接失去活性检测。
+func validateHeartbeatSeconds(seconds int32) error {
+	if seconds <= 0 || seconds > maxHeartbeatIntervalSeconds {
+		return status.Errorf(
+			codes.InvalidArgument,
+			"heartbeat_interval_seconds must be in (0, %d]",
+			maxHeartbeatIntervalSeconds,
+		)
+	}
+	return nil
+}
+
+// leaseSeconds 返回 Feedback 租约的秒数：租约时长来自 [reporter.feedback].leaseDuration，
+// 由配置校验保证落在 1s~1h，故这里不再对客户端声明值做夹取。
+func (srv *ReporterService) leaseSeconds() int64 {
+	return int64(srv.feedbackLease / time.Second)
+}
+
+// validateSessionID 校验会话标识为合法 UUID：pcap 任务的对象键依赖该约束。
+func validateSessionID(sessionID string) error {
+	if _, err := serializer.HexUUIDv4FromString(sessionID); err != nil {
+		return status.Error(codes.InvalidArgument, "session_id must be a valid uuid")
+	}
+	return nil
+}
+
+// validAESKey 校验 AES-GCM 密钥长度：仅 16/24/32 字节（AES-128/192/256）可用于加密器，
+// 其余长度会让 pcap 任务必然失败，应在入队前拒绝。
+func validAESKey(key string) bool {
+	switch len(key) {
+	case 16, 24, 32:
+		return true
+	default:
+		return false
+	}
+}
+
+// sameResource 判断请求声明的资源三元组是否与已授权采集器一致。
+func sameResource(res *reporter_v1.Resource, capturer *core.Capturer) bool {
+	if res == nil || capturer == nil {
+		return false
+	}
+	return res.GetNamespace() == capturer.NamespaceName &&
+		res.GetName() == capturer.Name &&
+		res.GetVersion() == capturer.Version
 }
 
 // newWatchResponseError 创建一个表示错误的 WatchResponse
@@ -112,7 +291,8 @@ func newWatchResponseError(err error, errorType reporter_v1.ErrorType, globalVer
 //   - error: 监听过程中发生的错误，nil 表示正常结束
 //
 // 工作流程：
-//  1. 从请求中提取资源键和全局版本号
+//  0. 校验心跳间隔并对请求资源做资源级授权
+//  1. 用库内采集器字段构造资源键与全局版本号
 //  2. 获取资源的当前状态作为初始响应
 //  3. 启动 etcd Watch 监听资源变更
 //  4. 启动定时器发送心跳包
@@ -121,13 +301,28 @@ func newWatchResponseError(err error, errorType reporter_v1.ErrorType, globalVer
 func (srv *ReporterService) Watch(req *reporter_v1.WatchRequest, stream g.ServerStreamingServer[reporter_v1.WatchResponse]) (err error) {
 	// 获取请求上下文，用于控制整个监听过程的生命周期
 	ctx := stream.Context()
-	key := core.ReporterConfigKey(req.Resource)
+
+	// 参数校验与资源级授权必须在读取 etcd 之前完成，失败直接以 gRPC 状态码拒绝。
+	if err := validateHeartbeatSeconds(req.GetHeartbeatIntervalSeconds()); err != nil {
+		return err
+	}
+	capturer, err := srv.authorizeResource(ctx, req.GetResource(), reporterWatchObject)
+	if err != nil {
+		return err
+	}
+
+	// etcd 键一律用库内采集器的三元组构造：请求里的 Resource 只是「想监听谁」的声明，不可信。
+	key := core.ReporterConfigKey(&reporter_v1.Resource{
+		Namespace: capturer.NamespaceName,
+		Name:      capturer.Name,
+		Version:   capturer.Version,
+	})
 	ctx, span := totel.StartWatchSpan(ctx, key)
 	defer totel.EndSpan(span, &err)
 	totel.RecordWatchConnection(ctx)
 
 	// 提取客户端已知的全局版本号，用于增量同步
-	globalVersion := req.GlobalVersion
+	globalVersion := req.GetGlobalVersion()
 
 	// 首次获取初始值 - 客户端连接时立即获取当前资源状态
 	rsp, err := srv.client.Get(
@@ -332,10 +527,11 @@ func (srv *ReporterService) Watch(req *reporter_v1.WatchRequest, stream g.Server
 //
 // 工作流程：
 //  1. 循环接收客户端发送的 FeedbackRequest
-//  2. 为第一个请求创建 etcd 租约，后续请求续租
-//  3. 将请求数据序列化并存储到 etcd
-//  4. 如果请求标记为已上传，创建异步处理任务
-//  5. 客户端发送完成后，返回空的响应
+//  2. 校验 sessionID 为合法 UUID；首个请求完成采集器资源级授权，后续请求比对资源三元组
+//  3. 为第一个请求创建 etcd 租约（时长取配置 [reporter.feedback].leaseDuration），后续请求续租
+//  4. 用已授权采集器字段构造状态键，将请求数据序列化并存储到 etcd
+//  5. 如果请求标记为已上传且密钥合法，创建异步处理任务
+//  6. 客户端发送完成后，返回空的响应
 func (srv *ReporterService) Feedback(stream g.ClientStreamingServer[reporter_v1.FeedbackRequest, emptypb.Empty]) (err error) {
 	// 确保函数退出时发送并关闭流，返回空的响应
 	defer func() {
@@ -353,6 +549,10 @@ func (srv *ReporterService) Feedback(stream g.ClientStreamingServer[reporter_v1.
 	// 租约对象，用于管理状态数据的生命周期
 	var lease *clientv3.LeaseGrantResponse
 
+	// 已授权采集器：流内首个请求完成资源级授权后固定下来，后续请求不再查库，
+	// 只校验资源三元组是否一致，避免客户端中途切换资源归属。
+	var capturer *core.Capturer
+
 	// 循环接收客户端流式请求
 	for {
 		// 接收客户端发送的反馈请求
@@ -369,11 +569,35 @@ func (srv *ReporterService) Feedback(stream g.ClientStreamingServer[reporter_v1.
 		// 记录接收到的反馈请求
 		totel.RecordFeedbackRequest(ctx)
 
+		// 会话标识必须是合法 UUID：pcap 任务的对象键依赖该约束。
+		if err := validateSessionID(request.GetSessionId()); err != nil {
+			return err
+		}
+
+		// 资源级授权只在流内首个请求执行一次；后续请求必须声明同一资源。
+		if capturer == nil {
+			authorized, authErr := srv.authorizeResource(ctx, request.GetResource(), reporterFeedbackObject)
+			if authErr != nil {
+				return authErr
+			}
+			capturer = authorized
+		} else if !sameResource(request.GetResource(), capturer) {
+			return status.Error(codes.PermissionDenied, "resource does not match the authorized capturer")
+		}
+
+		// 状态键与 pcap 载荷一律取库内采集器字段，忽略请求 Resource 中的声明，防止跨命名空间写入。
+		resource := &reporter_v1.Resource{
+			Namespace: capturer.NamespaceName,
+			Name:      capturer.Name,
+			Version:   capturer.Version,
+		}
+
 		// 租约管理：为第一个请求创建租约，后续请求续租
 		if lease == nil {
 			// 首次请求，创建 etcd 租约
-			// 租约过期时间由客户端指定，确保状态数据自动清理
-			lease, err = srv.client.Grant(ctx, request.TimeoutSeconds)
+			// 租约时长取服务端配置 [reporter.feedback].leaseDuration，忽略客户端 timeoutSeconds，
+			// 避免客户端任意延长状态数据的存活时间
+			lease, err = srv.client.Grant(ctx, srv.leaseSeconds())
 			if err != nil {
 				return errors.WithStack(err)
 			}
@@ -394,7 +618,7 @@ func (srv *ReporterService) Feedback(stream g.ClientStreamingServer[reporter_v1.
 		// 将状态数据存储到 etcd，附带租约确保自动过期
 		_, err = srv.client.Put(
 			ctx,
-			core.ReporterStatusDetailKey(request.Resource, request.SessionId),
+			core.ReporterStatusDetailKey(resource, request.GetSessionId()),
 			string(value),
 			clientv3.WithLease(lease.ID), // 附加租约，数据在租约过期后自动删除
 		)
@@ -403,19 +627,24 @@ func (srv *ReporterService) Feedback(stream g.ClientStreamingServer[reporter_v1.
 		}
 
 		// 检查是否上传完成标记
-		if !request.Uploaded {
+		if !request.GetUploaded() {
 			// 数据未上传完成，继续接收下一个请求
 			continue
 		}
 
+		// 数据已上传完成，先校验 AES-GCM 密钥长度，避免入队必然失败的任务
+		if !validAESKey(request.GetSecretKey()) {
+			return status.Error(codes.InvalidArgument, "secret_key must be 16, 24 or 32 bytes")
+		}
+
 		// 数据已上传完成，创建异步处理任务
 		task, err := pcap.NewPcapS3ObjectTask(&pcap.PcapS3Object{
-			SessionID: request.SessionId,
-			Timestamp: time.UnixMilli(request.Timestamp),
-			Namespace: request.Resource.Namespace,
-			Name:      request.Resource.Name,
-			Version:   request.Resource.Version,
-			SecretKey: request.SecretKey,
+			SessionID: request.GetSessionId(),
+			Timestamp: time.UnixMilli(request.GetTimestamp()),
+			Namespace: capturer.NamespaceName,
+			Name:      capturer.Name,
+			Version:   capturer.Version,
+			SecretKey: request.GetSecretKey(),
 		})
 		if err != nil {
 			return errors.WithStack(err)

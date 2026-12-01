@@ -13,6 +13,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
+	viewsutils "zhongkuisec.com/zhongkui/internal/manager/views/utils"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
@@ -87,7 +88,9 @@ type GroupListOut struct {
 	GroupBaseDetailOut
 
 	// Roles 用户组关联的角色
-	Roles []GroupRoleDetailOut `json:"roles"`
+	// gorm:"-"：角色由处理器按 group_id 第二趟批量回填，屏蔽 GORM 把该切片当作关联关系解析
+	// （否则每次列表查询都会因无法推断外键而打出一条 schema 解析错误日志）
+	Roles []GroupRoleDetailOut `json:"roles" gorm:"-"`
 
 	utils.BaseTotalOut
 }
@@ -214,7 +217,7 @@ func GroupDetailGet(c *gin.Context) {
 	}
 
 	db := middlewares.GetCoreDatabase(c)
-	group, err := findGroupByName(db, namespace, name)
+	group, err := viewsutils.FindGroupByName(db, namespace, name)
 	if err != nil {
 		abortWithRbacError(c, rbacLookupError(err))
 		return
@@ -297,7 +300,7 @@ func GroupUpdate(c *gin.Context) {
 	}
 
 	db := middlewares.GetCoreDatabase(c)
-	group, err := findGroupByName(db, namespace, name)
+	group, err := viewsutils.FindGroupByName(db, namespace, name)
 	if err != nil {
 		abortWithRbacError(c, rbacLookupError(err))
 		return
@@ -350,7 +353,7 @@ func GroupBatchDelete(c *gin.Context) {
 		func(name string) string { return name },
 		func(name string) error {
 			return rbac.WithWriteLock(func() error {
-				group, err := findGroupByName(db, namespace, name)
+				group, err := viewsutils.FindGroupByName(db, namespace, name)
 				if err != nil {
 					if errors.Is(err, gorm.ErrRecordNotFound) {
 						// 组不存在视为成功跳过（幂等）
@@ -425,7 +428,7 @@ func changeGroupRole(c *gin.Context, add bool) {
 	db := middlewares.GetCoreDatabase(c)
 	enforcer := middlewares.GetRbacPolicy(c)
 	if err := rbac.WithWriteLock(func() error {
-		group, err := findGroupByName(db, namespace, name)
+		group, err := viewsutils.FindGroupByName(db, namespace, name)
 		if err != nil {
 			return rbacLookupError(err)
 		}

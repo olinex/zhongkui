@@ -672,7 +672,7 @@ func setupCapturerTestRouterWithNamespace(db *database.DB, etcdClient *etcd.Etcd
 func insertCapturerTestRecord(t *testing.T, db *database.DB, namespace, name, version string) uint {
 	t.Helper()
 	if err := db.Exec(
-		`INSERT INTO namespaces (name, description) VALUES (?, ?) ON CONFLICT (name) DO NOTHING`,
+		`INSERT INTO namespaces (name, description, created_by) VALUES (?, ?, '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
 		namespace, "capturer test namespace",
 	).Error; err != nil {
 		t.Fatalf("seed namespace %q: %v", namespace, err)
@@ -974,7 +974,14 @@ func TestCapturerListGetSearchIn_Interface(t *testing.T) {
 			var in views.CapturerListGetSearchIn
 			So(in.GetPage(), ShouldEqual, 0)
 			So(in.GetPageSize(), ShouldEqual, 0)
-			So(in.GetGreedy(), ShouldBeFalse)
+			So(in.GetKeyword(), ShouldBeNil)
+			fields := in.KeywordFields()
+			So(fields, ShouldHaveLength, 2)
+			So(fields[0].Name, ShouldEqual, "name")
+			So(fields[0].Column, ShouldEqual, "name")
+			So(fields[0].Actions, ShouldContain, "ctn")
+			So(fields[1].Name, ShouldEqual, "version")
+			So(fields[1].Actions, ShouldContain, "ctn")
 		})
 	})
 }

@@ -36,6 +36,36 @@ const (
 	AccessKeyNonceLength = 16
 )
 
+// 访问密钥可用领域取值。
+//
+// 领域与用户权限体系不在一个层面：用户权限（RBAC）决定「能做什么」，领域只决定
+// 「这把凭据能进哪个对外服务」，因此由 access key 自身携带并在各服务适配器入口校验。
+const (
+	// DomainWeb 是管理端 Web API 的可用领域（含平台内部自动调用）。
+	DomainWeb = "web"
+	// DomainReporter 是采集端 Reporter gRPC 上报服务的可用领域。
+	DomainReporter = "reporter"
+)
+
+// AllDomains 返回全部合法的可用领域取值。
+func AllDomains() []string {
+	return []string{DomainWeb, DomainReporter}
+}
+
+// ValidateDomains 校验领域取值是否合法。
+// 只校验取值本身：空切片返回 nil（是否需要非空由调用方决定，例如创建访问密钥时必须显式指定），
+// 出现未知领域时返回 ErrAccessKeyDomainInvalid。
+func ValidateDomains(domains []string) error {
+	for _, domain := range domains {
+		switch domain {
+		case DomainWeb, DomainReporter:
+		default:
+			return ErrAccessKeyDomainInvalid
+		}
+	}
+	return nil
+}
+
 // 访问密钥鉴权失败的原因哨兵。调用方（gRPC / Web 中间件）按业务语义映射为自己的错误码。
 var (
 	// ErrAccessKeyTokenMalformed 表示令牌格式非法（段数、时间戳或 method 编码不合法）。
@@ -54,6 +84,12 @@ var (
 	ErrAccessKeySignatureInvalid = errors.New("access key signature invalid")
 	// ErrAccessKeyInternal 表示密钥池查询、防重放或状态更新等基础设施失败。
 	ErrAccessKeyInternal = errors.New("access key authentication internal error")
+	// ErrAccessKeyDomainForbidden 表示访问密钥的可用领域不覆盖当前服务，拒绝请求。
+	ErrAccessKeyDomainForbidden = errors.New("access key domain forbidden")
+	// ErrAccessKeyDomainInvalid 表示访问密钥的领域取值非法（不在合法领域清单内）。
+	ErrAccessKeyDomainInvalid = errors.New("access key domain invalid")
+	// ErrAccessKeyDomainRequired 表示创建访问密钥时未指定可用领域。
+	ErrAccessKeyDomainRequired = errors.New("access key domains are required")
 )
 
 // AccessKey 表示单个访问密钥的只读视图。
@@ -66,6 +102,8 @@ type AccessKey interface {
 	Secret() string
 	// ExpiredAt 返回密钥的过期时间，未设置过期时间时返回 nil。
 	ExpiredAt() *time.Time
+	// Domains 返回密钥的可用领域，nil 安全。
+	Domains() []string
 }
 
 // AccessKeyPool 定义访问密钥的查询与状态维护能力。
@@ -76,6 +114,28 @@ type AccessKeyPool interface {
 	IsDuplicated(ctx context.Context, id string, timestamp time.Time, nonce string) (bool, error)
 	// UpdateLastAccess 更新密钥的最后访问时间。
 	UpdateLastAccess(ctx context.Context, id string) error
+}
+
+// Principal 是一次访问密钥认证成功后的凭据主体。
+// 除密钥所属用户外还携带密钥的可用领域，供各服务适配器在进入业务处理前做领域门禁。
+type Principal struct {
+	// UserID 是密钥所属用户的统一标识。
+	UserID string
+	// Domains 是密钥的可用领域，取值见 DomainWeb / DomainReporter。
+	Domains []string
+}
+
+// HasDomain 报告主体是否具备指定领域，nil receiver 或领域列表为空时返回 false。
+func (p *Principal) HasDomain(domain string) bool {
+	if p == nil {
+		return false
+	}
+	for _, d := range p.Domains {
+		if d == domain {
+			return true
+		}
+	}
+	return false
 }
 
 // AccessKeyToken 是访问密钥签名令牌的解析结果，格式与 gRPC 协议一致。
@@ -190,7 +250,7 @@ func VerifyAccessKeySignature(secret string, token *AccessKeyToken) (bool, error
 // AuthenticateAccessKey 执行访问密钥签名鉴权的完整校验流程，gRPC 与 Web 接口层共用。
 //
 // 流程与 gRPC 既有实现一致：解析令牌 → 校验方法标识 → 防重放（时间戳窗口 + nonce）→ 查询密钥 →
-// 启用 / 过期状态 → 签名校验 → 更新最后访问时间 → 返回密钥所属用户标识。
+// 启用 / 过期状态 → 签名校验 → 更新最后访问时间 → 返回凭据主体（用户标识 + 可用领域）。
 //
 // 参数：
 //   - ctx: 请求上下文
@@ -199,51 +259,82 @@ func VerifyAccessKeySignature(secret string, token *AccessKeyToken) (bool, error
 //   - expectedMethod: 期望的方法标识（gRPC 完整方法名 / Web 的 "METHOD path"）
 //
 // 返回值：
-//   - string: 认证成功时返回密钥所属用户标识
+//   - *Principal: 认证成功时返回凭据主体
 //   - error: 失败时返回上面的原因哨兵，调用方据此映射具体错误码
 func AuthenticateAccessKey(
 	ctx context.Context,
 	pool AccessKeyPool,
 	rawToken, expectedMethod string,
-) (string, error) {
+) (*Principal, error) {
 	if pool == nil {
-		return "", ErrAccessKeyInternal
+		return nil, ErrAccessKeyInternal
 	}
 	token, err := ParseAccessKeyToken(rawToken)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if token.Method != expectedMethod {
-		return "", ErrAccessKeyMethodMismatch
+		return nil, ErrAccessKeyMethodMismatch
 	}
 	requestTime := time.UnixMilli(token.TimestampMs)
 	if duplicated, err := pool.IsDuplicated(ctx, token.AccessKeyID, requestTime, token.Nonce); err != nil {
-		return "", ErrAccessKeyInternal
+		return nil, ErrAccessKeyInternal
 	} else if duplicated {
-		return "", ErrAccessKeyNonceDuplicated
+		return nil, ErrAccessKeyNonceDuplicated
 	}
 	key, err := pool.GetKey(ctx, token.AccessKeyID)
 	if err != nil {
-		return "", ErrAccessKeyInternal
+		return nil, ErrAccessKeyInternal
 	}
 	if key == nil {
-		return "", ErrAccessKeyNotFound
+		return nil, ErrAccessKeyNotFound
 	}
 	if !key.IsEnabled() {
-		return "", ErrAccessKeyDisabled
+		return nil, ErrAccessKeyDisabled
 	}
 	if expiredAt := key.ExpiredAt(); expiredAt != nil && expiredAt.Before(requestTime) {
-		return "", ErrAccessKeyExpired
+		return nil, ErrAccessKeyExpired
 	}
 	valid, err := VerifyAccessKeySignature(key.Secret(), token)
 	if err != nil {
-		return "", ErrAccessKeyInternal
+		return nil, ErrAccessKeyInternal
 	}
 	if !valid {
-		return "", ErrAccessKeySignatureInvalid
+		return nil, ErrAccessKeySignatureInvalid
 	}
 	if err := pool.UpdateLastAccess(ctx, token.AccessKeyID); err != nil {
-		return "", ErrAccessKeyInternal
+		return nil, ErrAccessKeyInternal
 	}
-	return key.UserID(), nil
+	return &Principal{UserID: key.UserID(), Domains: key.Domains()}, nil
+}
+
+// AuthenticateAccessKeyForDomain 先按 AuthenticateAccessKey 完成签名鉴权，再校验密钥的可用领域
+// 是否覆盖当前服务。领域鉴权与用户权限体系不在一个层面，属 access key 特有：这里只判断「该凭据能否
+// 进入当前服务」，通过后由各服务自身的用户权限逻辑（RBAC / 资源归属）继续授权。
+//
+// domain 为空时不做领域校验（保持通用性，适用于尚未区分领域的调用方）。
+//
+// 参数：
+//   - ctx: 请求上下文
+//   - pool: 访问密钥池
+//   - rawToken: 请求携带的签名令牌原文
+//   - expectedMethod: 期望的方法标识（gRPC 完整方法名 / Web 的 "METHOD path"）
+//   - domain: 当前服务要求的领域，取值见 DomainWeb / DomainReporter
+//
+// 返回值：
+//   - *Principal: 认证且领域匹配时返回凭据主体
+//   - error: 认证失败返回 AuthenticateAccessKey 的原因哨兵，领域不匹配返回 ErrAccessKeyDomainForbidden
+func AuthenticateAccessKeyForDomain(
+	ctx context.Context,
+	pool AccessKeyPool,
+	rawToken, expectedMethod, domain string,
+) (*Principal, error) {
+	principal, err := AuthenticateAccessKey(ctx, pool, rawToken, expectedMethod)
+	if err != nil {
+		return nil, err
+	}
+	if domain != "" && !principal.HasDomain(domain) {
+		return nil, ErrAccessKeyDomainForbidden
+	}
+	return principal, nil
 }

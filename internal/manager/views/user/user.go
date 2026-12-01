@@ -11,6 +11,7 @@ import (
 	"github.com/creasty/defaults"
 	"github.com/gin-gonic/gin"
 	"github.com/hibiken/asynq"
+	"gorm.io/datatypes"
 	"gorm.io/gorm"
 	"zhongkuisec.com/zhongkui/internal/manager/config"
 	"zhongkuisec.com/zhongkui/internal/manager/features"
@@ -18,6 +19,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/models/core"
+	"zhongkuisec.com/zhongkui/internal/pkg/auth"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
@@ -95,11 +97,19 @@ type UserPasswordResetByTokenIn struct {
 }
 
 // UserAccessKeyCreateIn 定义创建访问密钥的输入结构体
-// 包含访问密钥的启用状态、描述和过期时间
+// 包含访问密钥的启用状态、描述、可用领域和过期时间
 type UserAccessKeyCreateIn struct {
-	Enabled     bool       `json:"enabled" default:"true"`                                  // 是否启用，默认为true
-	Description string     `json:"description" binding:"required,min=6,max=256"`            // 描述，必填，6-256个字符
-	ExpiredAt   *time.Time `json:"expiredAt" default:"-" binding:"omitempty,gtCurrentTime"` // 过期时间，可选，需晚于当前时间
+	Enabled     bool       `json:"enabled" default:"true"`                                   // 是否启用，默认为true
+	Description string     `json:"description" binding:"required,min=6,max=256"`             // 描述，必填，6-256个字符
+	Domains     []string   `json:"domains" binding:"required,min=1,dive,oneof=web reporter"` // 可用领域，必填，至少一个，取值 web / reporter
+	ExpiredAt   *time.Time `json:"expiredAt" default:"-" binding:"omitempty,gtCurrentTime"`  // 过期时间，可选，需晚于当前时间
+}
+
+// UserAccessKeyUpdateIn 定义更新访问密钥的输入结构体。
+// 仅允许调整可用领域：密钥 ID / Secret 由创建时生成，过期时间在创建时确定，均不支持修改。
+type UserAccessKeyUpdateIn struct {
+	// Domains 可用领域，必填至少一个，取值 web / reporter
+	Domains []string `json:"domains" binding:"required,min=1,dive,oneof=web reporter"`
 }
 
 // AuthorizationInfoOut 定义用户授权信息的输出结构体
@@ -108,18 +118,24 @@ type AuthorizationInfoOut struct {
 	Model      string     `json:"model"`      // RBAC模型名称
 	Policies   [][]string `json:"policies"`   // 策略行：g 行 4 列，p 行 6 列
 	Namespaces []string   `json:"namespaces"` // 用户可访问的命名空间列表
+	// CurrentNamespace 用户最近选择的命名空间（服务端权威来源）；为空表示尚未选择
+	// （库内该列为 NULL：从未选择，或所选租户已被删除由外键 SET NULL 清空），
+	// 前端据此决定登录后落在哪个租户，避免落到无权限的命名空间逐个接口 403
+	CurrentNamespace string `json:"currentNamespace"`
 }
 
 // UserAccessKeyOut 定义访问密钥的输出结构体
 // 继承BaseItemOut，包含访问密钥的详细信息
+// AccessKeySecret 仅在创建成功响应中返回一次明文，其余响应留空并由 omitempty 省略
 type UserAccessKeyOut struct {
 	utils.BaseItemOut
-	Enabled         bool       `json:"enabled"`         // 是否启用
-	AccessKeyID     string     `json:"accessKeyID"`     // 访问密钥ID
-	AccessKeySecret string     `json:"accessKeySecret"` // 访问密钥Secret
-	Description     string     `json:"description"`     // 描述信息
-	ExpiredAt       *time.Time `json:"expiredAt"`       // 过期时间
-	LastAccessAt    *time.Time `json:"lastAccessAt"`    // 最后访问时间
+	Enabled         bool       `json:"enabled"`                   // 是否启用
+	AccessKeyID     string     `json:"accessKeyID"`               // 访问密钥ID
+	AccessKeySecret string     `json:"accessKeySecret,omitempty"` // 访问密钥Secret，仅创建响应返回一次
+	Description     string     `json:"description"`               // 描述信息
+	Domains         []string   `json:"domains"`                   // 可用领域
+	ExpiredAt       *time.Time `json:"expiredAt"`                 // 过期时间
+	LastAccessAt    *time.Time `json:"lastAccessAt"`              // 最后访问时间
 }
 
 // UserFrontendConfigOut 定义用户前端页面配置的输出结构体
@@ -394,8 +410,8 @@ func UserSelfPasswordReset(c *gin.Context) {
 // 路由：POST /api/v1/user/self/profile/change
 // 功能：更新用户昵称并刷新JWT令牌。
 //
-// 本接口不再接受邮箱：邮箱是「账号名 + 邮箱」找回密码流程的配对凭据，变更它必须先以当前
-// 口令再次认证（见 UserSelfEmailChange）。把高危的凭据变更与低危的资料变更拆成两个接口，
+// 邮箱是「账号名 + 邮箱」找回密码流程的配对凭据，其变更必须先以当前口令再次认证
+// （见 UserSelfEmailChange）：把高危的凭据变更与低危的资料变更拆成两个接口，
 // 各自只需最小校验，也避免「改昵称却顺带改掉登录凭据」这类隐式副作用。
 func UserSelfProfileChange(c *gin.Context) {
 	var in UserSelfProfileChangeIn
@@ -539,7 +555,9 @@ func UserSelfAuthorizationInfoGet(c *gin.Context) {
 
 	// 单条 SQL 完成：取用户 g 行、按成员组取 p 行、按是否持有 "*" 关系决定命名空间全集，
 	// 并用 PostgreSQL json_agg 直接产出前端 Casbin StringAdapter 所需的 [][]string 形状。
-	// 视图层不再做去重、排序或逐行结构转换。
+	// 视图层不做去重、排序或逐行结构转换。
+	// 命名空间集合只取 active：已暂停的租户不得进入可见集合，否则切换器仍会展示它，
+	// 用户点进去只会得到 1409（租户已暂停），表现为「权限坏了」而不是「租户已停用」。
 	const query = `
 WITH memberships AS (
     SELECT v1 AS group_node, v2 AS nsp
@@ -548,7 +566,7 @@ WITH memberships AS (
 ),
 policy_rows AS (
     SELECT 0 AS ord, ptype, v0, v1, v2,
-           json_build_array(ptype, v0, v1, v2, v3, v4) AS policy_json
+           json_build_array(ptype, v0, v1, v2, v3) AS policy_json
     FROM rbac_policies
     WHERE ptype = ? AND v0 IN (SELECT group_node FROM memberships)
     UNION ALL
@@ -562,8 +580,9 @@ SELECT
        FROM policy_rows) AS policies,
     (SELECT COALESCE(json_agg(name ORDER BY name), '[]'::json)
        FROM namespaces
-      WHERE EXISTS (SELECT 1 FROM memberships WHERE nsp = ?)
-         OR name IN (SELECT nsp FROM memberships WHERE nsp <> ?)
+      WHERE (EXISTS (SELECT 1 FROM memberships WHERE nsp = ?)
+         OR name IN (SELECT nsp FROM memberships WHERE nsp <> ?))
+        AND status = ?
     ) AS namespaces`
 	var row struct {
 		Policies   string
@@ -574,6 +593,7 @@ SELECT
 		base.PolicyLabel,                       // 成员组的 p 行
 		base.GroupLabel, user.UnionID.String(), // 用户自身的 g 行
 		base.WideMatchLabel, base.WideMatchLabel, // 持有 "*" 时返回全部命名空间
+		core.NamespaceStatusActive, // 只返回处于正常可用状态的命名空间
 	).Scan(&row).Error; err != nil {
 		logger.Errorf(c, nil, "bad authorization info, cause: %v", err)
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -581,6 +601,10 @@ SELECT
 	}
 
 	out := AuthorizationInfoOut{Model: base.RbacModel}
+	// 库内为 NULL 时下发空串：前端以「空串 = 尚未选择」判定，无需区分 NULL
+	if user.CurrentNamespace != nil {
+		out.CurrentNamespace = *user.CurrentNamespace
+	}
 	if err := json.Unmarshal([]byte(row.Policies), &out.Policies); err != nil {
 		logger.Errorf(c, nil, "bad authorization policies, cause: %v", err)
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -618,6 +642,7 @@ func UserSelfAccessKeyListGet(c *gin.Context) {
 	}
 
 	// 构建返回结果
+	// 列表不回显 secret：secret 仅在创建成功响应中返回一次，避免被长期留存或泄露
 	out := make([]*UserAccessKeyOut, 0, len(keys))
 	for _, key := range keys {
 		out = append(out, &UserAccessKeyOut{
@@ -626,12 +651,12 @@ func UserSelfAccessKeyListGet(c *gin.Context) {
 				CreatedAt: key.CreatedAt,
 				UpdatedAt: key.UpdatedAt,
 			},
-			Enabled:         key.Enabled,
-			AccessKeyID:     key.AccessKeyID,
-			AccessKeySecret: key.Secret(),
-			Description:     key.Description,
-			ExpiredAt:       key.RawExpiredAt,
-			LastAccessAt:    key.LastAccessAt,
+			Enabled:      key.Enabled,
+			AccessKeyID:  key.AccessKeyID,
+			Description:  key.Description,
+			Domains:      key.Domains(),
+			ExpiredAt:    key.RawExpiredAt,
+			LastAccessAt: key.LastAccessAt,
 		})
 	}
 
@@ -663,8 +688,8 @@ func UserSelfAccessKeyCreate(c *gin.Context) {
 	}
 
 	db := middlewares.GetCoreDatabase(c)
-	// 创建新的访问密钥对象
-	key, err := core.NewAccessKey(user, in.Enabled, in.Description, in.ExpiredAt)
+	// 创建新的访问密钥对象：可用领域由前端显式选择（web / reporter），不提供隐式默认
+	key, err := core.NewAccessKey(user, in.Enabled, in.Description, in.ExpiredAt, in.Domains)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -683,7 +708,7 @@ func UserSelfAccessKeyCreate(c *gin.Context) {
 		return
 	}
 
-	// 创建成功，返回创建的访问密钥信息
+	// 创建成功，返回创建的访问密钥信息（secret 仅此一次返回，前端须提示用户立即保存）
 	response.SimpleOK.AbortWithGinW(c, UserAccessKeyOut{
 		BaseItemOut: utils.BaseItemOut{
 			ID:        key.ID,
@@ -694,9 +719,91 @@ func UserSelfAccessKeyCreate(c *gin.Context) {
 		AccessKeyID:     key.AccessKeyID,
 		AccessKeySecret: key.Secret(),
 		Description:     key.Description,
+		Domains:         key.Domains(),
 		ExpiredAt:       key.RawExpiredAt,
 		LastAccessAt:    key.LastAccessAt,
 	})
+}
+
+// UserSelfAccessKeyUpdate 更新访问密钥的可用领域
+// 路由：POST /api/v1/user/self/access-key/:id/update
+// 功能：调整指定访问密钥的可用领域（web / reporter）。
+//
+// 领域决定凭据可用于哪些对外服务（管理端 Web API / 采集端上报）。认证侧每次请求都从
+// 数据库读取密钥，故更新后立即生效，无需清理缓存。查询与更新都以 user_id 收敛，
+// 他人的密钥一律按不存在处理，避免泄露密钥是否存在。
+func UserSelfAccessKeyUpdate(c *gin.Context) {
+	// 从上下文中获取当前用户
+	user, codeErr := middlewares.GetUser(c)
+	if codeErr != nil {
+		codeErr.AbortWithGinH(c)
+		return
+	}
+
+	// 获取URL路径参数
+	id, ok := views.GetUint64Param(c, "id")
+	if !ok {
+		return
+	}
+
+	var in UserAccessKeyUpdateIn
+	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
+		response.CreateBadBodyError(err).AbortWithGinH(c)
+		return
+	}
+	// 去重：绑定校验只保证取值合法，重复项会让 JSONB 数组出现冗余元素
+	domains := uniqueDomains(in.Domains)
+	// 领域取值在模型层再校验一次，与创建路径的口径保持一致
+	if err := auth.ValidateDomains(domains); err != nil {
+		response.CreateBadBodyError(err).AbortWithGinH(c)
+		return
+	}
+
+	db := middlewares.GetCoreDatabase(c)
+	key := core.AccessKey{}
+	if err := db.First(&key, "id = ? AND user_id = ?", id, user.ID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			response.ErrDefaultPageNotFound.AbortWithGinH(c)
+			return
+		}
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
+
+	key.DomainsJSON = datatypes.NewJSONSlice(domains)
+	if err := db.Model(&key).Update("domains", key.DomainsJSON).Error; err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
+
+	// 返回更新后的访问密钥信息（与列表一致：不回显 secret）
+	response.SimpleOK.AbortWithGinW(c, UserAccessKeyOut{
+		BaseItemOut: utils.BaseItemOut{
+			ID:        key.ID,
+			CreatedAt: key.CreatedAt,
+			UpdatedAt: key.UpdatedAt,
+		},
+		Enabled:      key.Enabled,
+		AccessKeyID:  key.AccessKeyID,
+		Description:  key.Description,
+		Domains:      key.Domains(),
+		ExpiredAt:    key.RawExpiredAt,
+		LastAccessAt: key.LastAccessAt,
+	})
+}
+
+// uniqueDomains 按出现顺序对可用领域去重，避免落库的 JSONB 数组出现重复取值。
+func uniqueDomains(domains []string) []string {
+	seen := make(map[string]struct{}, len(domains))
+	out := make([]string, 0, len(domains))
+	for _, domain := range domains {
+		if _, exists := seen[domain]; exists {
+			continue
+		}
+		seen[domain] = struct{}{}
+		out = append(out, domain)
+	}
+	return out
 }
 
 // UserSelfAccessKeyRemove 删除访问密钥
@@ -757,19 +864,19 @@ func UserSelfAccessKeyEnabled(enabled bool) gin.HandlerFunc {
 			return
 		}
 
-		// 返回更新后的访问密钥信息
+		// 返回更新后的访问密钥信息（与列表一致：不回显 secret）
 		response.SimpleOK.AbortWithGinW(c, UserAccessKeyOut{
 			BaseItemOut: utils.BaseItemOut{
 				ID:        key.ID,
 				CreatedAt: key.CreatedAt,
 				UpdatedAt: key.UpdatedAt,
 			},
-			Enabled:         key.Enabled,
-			AccessKeyID:     key.AccessKeyID,
-			AccessKeySecret: key.Secret(),
-			Description:     key.Description,
-			ExpiredAt:       key.RawExpiredAt,
-			LastAccessAt:    key.LastAccessAt,
+			Enabled:      key.Enabled,
+			AccessKeyID:  key.AccessKeyID,
+			Description:  key.Description,
+			Domains:      key.Domains(),
+			ExpiredAt:    key.RawExpiredAt,
+			LastAccessAt: key.LastAccessAt,
 		})
 	}
 }

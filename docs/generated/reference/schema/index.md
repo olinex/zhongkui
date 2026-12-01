@@ -36,6 +36,7 @@
 - [`datasources`](./core/datasources.md) — Datasource 表示一个命名空间级的第三方数据源配置，每行对应一张 sqlite vtable。
 - [`group_roles`](./core/group_roles.md) — GroupRole 表示用户组与角色的关联关系。
 - [`groups`](./core/groups.md) — Group 表示系统中的用户组实体。
+- [`namespace_invitations`](./core/namespace_invitations.md) — NamespaceInvitation 表示一条命名空间邀请。
 - [`namespaces`](./core/namespaces.md) — Namespace 表示命名空间模型，命名空间的名称不可修改
 - [`notification_channels`](./core/notification_channels.md) — NotificationChannel 表示一个告警通知渠道，如邮件（email）、Webhook 等。
 - [`notification_group_targets`](./core/notification_group_targets.md) — NotificationGroupTarget 表示通知组与通知目标的多对多关联记录。

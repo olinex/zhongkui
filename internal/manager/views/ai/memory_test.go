@@ -94,15 +94,14 @@ func TestAgentMemoryListSearch(t *testing.T) {
 		seedMemory(t, db, knowledgeTestNamespace, sessionTestUserID, sessionID, "gamma note", "gamma delta content")
 		seedMemory(t, db, knowledgeTestNamespace, otherUserID, sessionID, "alpha other", "alpha beta content")
 
-		list := func(filterBy map[string]any) *projectedListResponse {
+		list := func(extra map[string]any) *projectedListResponse {
 			body := map[string]any{
-				"greedy":   false,
 				"page":     1,
 				"pageSize": 10,
 				"orderBy":  []map[string]any{{"name": "updatedAt", "order": -1}},
 			}
-			if filterBy != nil {
-				body["filterBy"] = filterBy
+			for k, v := range extra {
+				body[k] = v
 			}
 			w := doKnowledgeJSONRequest(r, http.MethodPost, "/ai/memory/list", body)
 			So(w.Code, ShouldEqual, http.StatusOK)
@@ -110,22 +109,43 @@ func TestAgentMemoryListSearch(t *testing.T) {
 			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
 			return &resp
 		}
+		filter := func(filterBy map[string]any) *projectedListResponse {
+			if filterBy == nil {
+				return list(nil)
+			}
+			return list(map[string]any{"filterBy": filterBy})
+		}
 
-		all := list(nil)
+		all := filter(nil)
 		So(all.Data.Total, ShouldEqual, 2)
 		So(all.Data.Items, ShouldHaveLength, 2)
 
-		hit := list(map[string]any{
+		hit := filter(map[string]any{
 			"keyword": map[string]any{"action": "fts", "value": "alpha"},
 		})
 		So(hit.Data.Total, ShouldEqual, 1)
 		So(hit.Data.Items, ShouldHaveLength, 1)
 		So(hit.Data.Items[0]["title"], ShouldEqual, "alpha plan")
 
-		miss := list(map[string]any{
+		miss := filter(map[string]any{
 			"keyword": map[string]any{"action": "fts", "value": "missing"},
 		})
 		So(miss.Data.Total, ShouldEqual, 0)
 		So(miss.Data.Items, ShouldBeEmpty)
+
+		// 顶层关键词检索（新契约）不得突破 user_id 隔离：他人同名记忆不可见。
+		// 该接口的可检索白名单未收录文本列，关键词不产生条件，仅验证隔离不被放宽。
+		keywordScoped := list(map[string]any{
+			"keyword": map[string]any{"value": "alpha", "fields": []map[string]any{
+				{"name": "title", "action": "ctn"},
+			}},
+		})
+		So(keywordScoped.Data.Total, ShouldEqual, 2)
+		for _, item := range keywordScoped.Data.Items {
+			So(item["title"], ShouldNotEqual, "alpha other")
+		}
+		// 旧客户端仍携带 greedy 时不得放宽隔离（未知字段被忽略，结果与不带一致）
+		legacy := list(map[string]any{"greedy": true})
+		So(legacy.Data.Total, ShouldEqual, 2)
 	})
 }

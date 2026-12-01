@@ -8,11 +8,21 @@
         :actions="getActions"
         :batch-actions="getBatchActions"
         :create="openCreateDialogAction"
+        :perms="{ create: Perm.admin.role.create, delete: Perm.admin.role.remove }"
         :project-fields="projectFields"
         model-name="role"
       >
+        <!-- 权限模板列只展示数量：模板明细在编辑弹窗的表格中查看，故补单位与说明提示，避免裸数字难以理解 -->
         <template #cell-permissions="{ item }">
-          {{ item.permissions?.length ?? 0 }}
+          <v-tooltip location="top" :text="$t('model.role.permissionsHint')">
+            <template #activator="{ props: activatorProps }">
+              <span v-bind="activatorProps">{{
+                $t("model.role.permissionsCount", {
+                  count: item.permissions?.length ?? 0,
+                })
+              }}</span>
+            </template>
+          </v-tooltip>
         </template>
       </search-table>
       <confirm-dialog
@@ -106,6 +116,7 @@
         ref="editDialogRef"
         :title="$t('model.role.name')"
         :confirm-disabled="!updateForm.meta.value.dirty || !updateForm.meta.value.valid"
+        :readonly="readonlyView"
         prepend-icon="mdi-shield-account"
         @confirm="itemUpdateAction"
       >
@@ -206,6 +217,7 @@ import {
   roleUpdate,
 } from "@/apis/admin";
 import { getResponse, getSimpleResponse } from "@/apis/base";
+import { Perm } from "@/perms";
 import type { BatchActions, ItemActions, TableHeader } from "@/components/@types/table";
 import type { RoleDetailOut } from "./@types";
 import type { BatchResultOut } from "@/apis/@types/admin";
@@ -282,10 +294,14 @@ const rolePermissionSearchHeaders: Record<string, SearchAction> = {
 // 避免用户隐藏对应列后行操作失效
 const projectFields = (visible: string[]): string[] => ["id", "name", "builtin", ...visible];
 
-// 行操作定义：内置角色只读（无编辑 / 删除），其余行编辑走详情弹窗、删除走确认弹窗。
+// readonlyView 标记当前弹窗是否为只读查看：内置角色不可修改，仅提供「详情」入口，
+// 弹窗内不展示「修改」按钮，避免误以为可编辑。
+const readonlyView = ref(false);
+
+// 行操作定义：内置角色只读（提供「详情」查看权限模板），其余行编辑走详情弹窗、删除走确认弹窗。
 const getActions = (item: Record<string, unknown>): ItemActions => {
   if (item.builtin) {
-    return {};
+    return { detail: detailGetAction };
   }
   return {
     edit: detailGetAction,
@@ -297,7 +313,7 @@ const getActions = (item: Record<string, unknown>): ItemActions => {
   };
 };
 
-// 拉取角色详情并打开编辑弹窗。
+// 拉取角色详情并打开编辑弹窗；内置角色以只读态打开，仅查看权限模板。
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const detailGetAction = async (item: Record<string, any>): Promise<void> => {
   await getResponse<RoleDetailOut>(
@@ -305,6 +321,7 @@ const detailGetAction = async (item: Record<string, any>): Promise<void> => {
     async (rsp) => {
       // 复位与回填同属打开动作：原子重置全部字段与校验状态
       updateForm.resetForm({ values: { description: rsp.data.description } });
+      readonlyView.value = Boolean(item.builtin);
       editDialogRef.value?.open(rsp.data);
     },
     async (rsp) => {

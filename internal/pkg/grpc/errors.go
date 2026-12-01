@@ -22,4 +22,8 @@ var (
 	ErrAccessKeyDisabled = status.Errorf(codes.PermissionDenied, "access key is disabled")
 	// ErrAccessKeyExpired 访问密钥已过期。
 	ErrAccessKeyExpired = status.Errorf(codes.PermissionDenied, "access key is expired")
+	// ErrAccessKeyDomainForbidden 访问密钥的可用领域不覆盖当前服务。
+	ErrAccessKeyDomainForbidden = status.Errorf(codes.PermissionDenied, "access key domain forbidden")
+	// ErrMissingPrincipal 上下文中缺少认证通过的凭据主体。
+	ErrMissingPrincipal = status.Errorf(codes.Unauthenticated, "missing principal")
 )

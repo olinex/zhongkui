@@ -22,12 +22,14 @@
 | updatedAt | time.Time | - | - | - | - |
 | name | string | - | - | - | - |
 | description | string | - | - | - | - |
+| status | string | - | - | - | - |
 
 ## 响应示例
 
 ```json
 {
   "name": "string",
-  "description": "string"
+  "description": "string",
+  "status": "string"
 }
 ```

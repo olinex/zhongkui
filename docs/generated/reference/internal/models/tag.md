@@ -381,7 +381,7 @@ func (m *TagEventRuleVersion) TableName() string
 TableName 返回 TagEventRuleVersion 对应的数据库表名。
 
 <a name="TagRule"></a>
-## type [TagRule](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_rule.go#L12-L29>)
+## type [TagRule](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_rule.go#L14-L36>)
 
 TagRule 表示标签识别规则。 每条规则绑定一个目标模型类型键（Model）， 通过 Rego 源码声明在何种条件下为结构体实例打上标签。 规则归属命名空间（NamespaceName），不同租户的规则相互隔离。
 
@@ -401,6 +401,11 @@ type TagRule struct {
     Description string `gorm:"type:VARCHAR(512)"`
     // Rego Rego 规则源码，遵循 package zki + tags contains 契约
     Rego string `gorm:"type:TEXT"`
+    // RevealFields 规则内 crypto.reveal(field) 显式声明的字段名集合（与 Rego 源码同步维护）。
+    // 写入时按操作人在规则所属命名空间持有的 plaintext:{crypto|s3}:{model}:{field} READ
+    // 逐字段授权，求值时只允许解密该集合内的字段：规则不能凭「规则写权限」读取明文，
+    // 命名空间与字段权限在写入期一次性锁定，求值期（含后台识别）按集合 fail-closed。
+    RevealFields datatypes.JSONSlice[string] `gorm:"column:reveal_fields;type:JSONB;not null;default:'[]'"`
     // Enabled 是否启用，引擎只读取启用规则
     Enabled bool `gorm:"type:BOOLEAN;default:true"`
 }

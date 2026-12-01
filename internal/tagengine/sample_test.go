@@ -40,7 +40,7 @@ func setupSampleDB(t *testing.T) *database.DB {
 	// 还会懒供给 tenant-a / tenant-b 命名空间。
 	for _, ns := range []string{sampleTestNamespace, "tenant-a", "tenant-b"} {
 		if err := db.Exec(
-			`INSERT INTO namespaces (name) VALUES (?) ON CONFLICT (name) DO NOTHING`,
+			`INSERT INTO namespaces (name, created_by) VALUES (?, '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
 			ns,
 		).Error; err != nil {
 			t.Fatalf("seed sample test namespace %q: %v", ns, err)

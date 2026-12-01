@@ -5,6 +5,7 @@
     <div
       class="markdown-editor-wrap"
       :class="{ 'is-fullscreen': fullscreen, 'bg-surface': fullscreen }"
+      :style="fullscreen ? fullscreenLayerStyle : undefined"
     >
       <!-- 标题由 Vuetify 浮动标签提供；这里只保留全屏操作 -->
       <div class="zk-editor-header">
@@ -92,6 +93,7 @@ import {
 
 import { useAppStore } from "@/stores/app";
 import { highlightFor } from "@/utils/editorHighlight";
+import { useFullscreenLayer } from "@/utils/fullscreenLayer";
 import i18n from "@/utils/i18n";
 
 const props = withDefaults(
@@ -283,6 +285,8 @@ function focusEditor(): void {
 
 // fullscreen 全屏编辑：正文固定高度下长文档在区内滚动，全屏时铺满视口
 const fullscreen = ref(false);
+// 全屏层加入 Vuetify 全局 overlay 栈，后打开的对话框 / 菜单自动高于它
+const fullscreenLayerStyle = useFullscreenLayer(fullscreen);
 
 const toggleFullscreen = (): void => {
   fullscreen.value = !fullscreen.value;
@@ -438,11 +442,11 @@ defineExpose({ focus: () => view.value?.focus() });
   white-space: nowrap;
 }
 
-/* 全屏编辑：铺满视口（fixed），标题行保留，正文区占满剩余高度 */
+/* 全屏编辑：铺满视口（fixed），标题行保留，正文区占满剩余高度；
+   层级由 useFullscreenLayer 从 Vuetify overlay 栈取得，不再写死 z-index */
 .markdown-editor-wrap.is-fullscreen {
   position: fixed;
   inset: 0;
-  z-index: var(--zk-z-fullscreen);
   padding: var(--zk-space-4);
 }
 

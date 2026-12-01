@@ -35,7 +35,7 @@
 | updatedAt | time.Time | - | - | - | - |
 | target | string | - | - | - | - |
 | action | string | - | - | - | - |
-| scope | string | - | - | templateScope：system、namespace | - |
+| scope | string | - | - | - | - |
 
 ## 响应示例
 
@@ -45,7 +45,7 @@
     {
       "target": "string",
       "action": "string",
-      "scope": "system"
+      "scope": "string"
     }
   ]
 }

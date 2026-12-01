@@ -27,6 +27,7 @@ TagRule 表示标签识别规则。
 | name | VARCHAR(128) | 是 | - | Name 规则名称，同一分组（namespace_name + model）内唯一 |
 | description | VARCHAR(512) | 是 | - | Description 规则描述，说明规则意图 |
 | rego | TEXT | 是 | - | Rego Rego 规则源码，遵循 package zki + tags contains 契约 |
+| reveal_fields | JSONB | 否 | '[]' | RevealFields 规则内 crypto.reveal(field) 显式声明的字段名集合（与 Rego 源码同步维护）。 写入时按操作人在规则所属命名空间持有的 plaintext:{crypto\|s3}:{model}:{field} READ 逐字段授权，求值时只允许解密该集合内的字段：规则不能凭「规则写权限」读取明文， 命名空间与字段权限在写入期一次性锁定，求值期（含后台识别）按集合 fail-closed。 |
 | enabled | BOOLEAN | 是 | true | Enabled 是否启用，引擎只读取启用规则 |
 
 ## 索引与外键

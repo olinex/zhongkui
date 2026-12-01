@@ -2,7 +2,7 @@
 
 > 状态：草稿（AI 起草）
 > 责任人：@olinex
-> 依据：`internal/ai/llmconfig/store.go`、`internal/ai/config/params.go`、`web/src/pages/[language]/admin/llm-config.vue`
+> 依据：`internal/ai/llmconfig/store.go`、`internal/ai/config/params.go`、`internal/ai/llminfra/probe.go`、`internal/pkg/llm/client.go`、`web/src/pages/[language]/admin/llm-config.vue`
 
 本章完成 AI 能力的最小可用配置：一个对话模型、一个向量化模型，并绑定必需档位。完成后顶栏「AI 助手」可用。
 
@@ -18,6 +18,8 @@
 - 一个兼容 OpenAI 接口的模型服务地址与 API Key。
 - 一个向量化模型及其向量维度；数据库已启用 pgvector 并完成 AI 相关迁移。
 - 平台网络能访问模型服务地址。
+
+> **接入地址填到哪里为止**：填 OpenAI 兼容接口的**版本前缀**（如 `https://api.openai.com/v1`、`https://dashscope.aliyuncs.com/compatible-mode/v1`、`https://ark.cn-beijing.volces.com/api/v3`），平台会自行追加 `/chat/completions`、`/embeddings`、`/models`。不要填完整接口地址（含 `/chat/completions`、`/embeddings`、`/embeddings/multimodal`）或厂商的原生管理地址（如阿里云的 `/api/v1`），否则连通性测试会得到 404（响应体可能为空）或厂商侧 500。
 
 ## 步骤
 
@@ -52,17 +54,18 @@
 | 启用 | 开启 |
 | 描述 | 可选 |
 
-验证：保存后列表显示模型类型为对话、启用状态为开启；凭据列显示为加密值。
+验证：保存后列表显示模型类型为对话、启用状态为开启；凭据列显示为加密值。列表行的操作菜单可点「连通性测试」：对话模型以 `GET {接入地址}/models` 探活，任何 HTTP 响应都视为端点可达。
 
 ### 3. 登记向量化模型
 
 再次新建，模型类型选择向量化（embedding）：
 
 - 填写接入地址、凭据、模型名与超时。
-- 填写「向量维度」，必须与数据库向量列维度一致。
+- 「向量维度」可留 0：表示请求不传 `dimensions`，取模型默认维度；显式填写时必须与数据库向量列维度一致。
 - 对话相关字段（温度、上下文容量等）不适用于向量化模型。
+- 该模型必须支持 OpenAI 兼容的 `POST {接入地址}/embeddings` 契约（文本数组 → 多条向量）。只支持厂商私有协议（如火山方舟的多模态向量 `/embeddings/multimodal`）的模型不能直接登记。
 
-验证：保存后类型为向量化，维度列显示你填写的值。
+验证：保存后类型为向量化，维度列显示你填写的值（留 0 显示为空）；点「连通性测试」会执行一次最小向量化请求，返回非空向量才算通过。
 
 ### 4. 绑定档位
 
@@ -109,6 +112,15 @@
 ## 常见问题
 
 - **AI 助手仍提示未开通**：检查 `standard` 与 `embedding` 是否都绑定、绑定模型是否启用、模型服务是否可达。
+- **连通性测试失败怎么定位**：先看厂商返回的状态码与错误码，再对照下表：
+
+  | 现象 | 常见原因 |
+  | --- | --- |
+  | `404` 且响应体为空 / `unexpected end of JSON input` | 接入地址填成了完整接口或厂商原生地址，平台再拼 `/embeddings` 后路径不存在 |
+  | `404` + `InvalidEndpointOrModel.NotFound` / `ModelNotOpen` | 模型未在厂商侧开通，或该 API Key 所属账号 / 项目 / 地域没有该模型；模型被标记为下线（`Retiring`）时同样按不可用处理 |
+  | `400` + `does not support this api` | 模型不支持 OpenAI 兼容接口（例如只提供多模态向量接口），需换文本向量模型或接入点 |
+  | `500` + 厂商内部错误 | 路径或参数不被厂商接受，优先核对接入地址是否到版本前缀、模型名是否与厂商控制台一致 |
+
 - **向量维度不一致**：更换向量化模型导致维度变化时，先在「档位绑定」解绑 `embedding` 档位，执行 `zki sync embedding-dimensions --dimensions <新维度>` 重建向量列，再执行 `zki sync embeddings --namespace <命名空间>` 重嵌入知识库，最后重新绑定 `embedding`。未解绑时该命令会拒绝执行。
 - **调用报鉴权错误**：确认 API Key 未过期，更新模型时留空凭据表示沿用原值。
 - **回答很慢或超时**：检查接入地址网络、超时设置与模型服务负载。

@@ -23,6 +23,7 @@
 | accessKeyID | string | - | - | - | - |
 | accessKeySecret | string | - | - | - | - |
 | description | string | - | - | - | - |
+| domains | []string | - | - | - | - |
 | expiredAt | time.Time | - | - | - | - |
 | lastAccessAt | time.Time | - | - | - | - |
 
@@ -34,6 +35,7 @@
   "accessKeyID": "string",
   "accessKeySecret": "<accessKeySecret>",
   "description": "string",
+  "domains": ["string"],
   "expiredAt": "1970-01-01T00:00:00Z",
   "lastAccessAt": "1970-01-01T00:00:00Z"
 }

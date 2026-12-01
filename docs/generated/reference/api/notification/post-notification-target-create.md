@@ -20,7 +20,7 @@
   "channelID": 0,
   "enabled": true,
   "config": "string",
-  "language": "zh-Hans",
+  "language": {},
   "description": "string"
 }
 ```
@@ -33,5 +33,5 @@
 | channelID | uint | 是 | required | - | - |
 | enabled | bool | - | - | - | true |
 | config | string | 是 | required | - | - |
-| language | base.Language | - | - | language：zh-Hans、en | - |
+| language | base.Language | - | - | - | - |
 | description | string | - | max=256 | - | - |

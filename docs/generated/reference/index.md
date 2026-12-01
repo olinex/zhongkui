@@ -61,6 +61,7 @@
 - [tag 参考](internal/manager/views/tag.md) — 来源 `zhongkuisec.com/zhongkui/internal/manager/views/tag`
 - [traffic 参考](internal/manager/views/traffic.md) — 来源 `zhongkuisec.com/zhongkui/internal/manager/views/traffic`
 - [user 参考](internal/manager/views/user.md) — 来源 `zhongkuisec.com/zhongkui/internal/manager/views/user`
+- [utils 参考](internal/manager/views/utils.md) — 来源 `zhongkuisec.com/zhongkui/internal/manager/views/utils`
 - [migrations 参考](internal/migrations.md) — 来源 `zhongkuisec.com/zhongkui/internal/migrations`
 - [core 参考](internal/migrations/core.md) — 来源 `zhongkuisec.com/zhongkui/internal/migrations/core`
 - [raw 参考](internal/migrations/raw.md) — 来源 `zhongkuisec.com/zhongkui/internal/migrations/raw`

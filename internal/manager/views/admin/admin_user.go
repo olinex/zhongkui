@@ -9,6 +9,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/manager/views/user"
+	viewsutils "zhongkuisec.com/zhongkui/internal/manager/views/utils"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
@@ -25,7 +26,9 @@ const randomPasswordLength = 10
 
 // userVisibilitySQL 是用户可见性条件：账号归属请求命名空间，或已在请求命名空间存在成员关系。
 // 使用 users 表名限定列，要求查询以 users 为基表（db.Model(&core.User{})）。
-const userVisibilitySQL = "owner_namespace = ? OR EXISTS (SELECT 1 FROM rbac_policies g WHERE g.ptype = 'g' AND g.v0 = users.union_id::text AND g.v2 = ?)"
+// 整体必须加括号：外层还会 AND 其它条件（过滤、union_id 定位等），裸 OR 会因 SQL 优先级
+// 变成「A OR (B AND C)」，使宽条件挤出窄条件（越权 / 命中错误用户）。
+const userVisibilitySQL = "(owner_namespace = ? OR EXISTS (SELECT 1 FROM rbac_policies g WHERE g.ptype = 'g' AND g.v0 = users.union_id::text AND g.v2 = ?))"
 
 // UserGroupIn 定义用户加入/离开用户组的输入参数结构体。
 // 成员关系命名空间恒为请求命名空间，入参不得指定。
@@ -407,7 +410,14 @@ func UserBatchSetActive(active bool) gin.HandlerFunc {
 					return codeErr
 				}
 				if !active {
+					// 停用是收敛性操作：禁止停用自己，且不得让平台超管或本命名空间租户管理员清零
+					if codeErr := ensureNotSelfDeactivation(c, u.String()); codeErr != nil {
+						return codeErr
+					}
 					if codeErr := ensureNotLastSuperuser(db, u.String()); codeErr != nil {
+						return codeErr
+					}
+					if codeErr := ensureNotLastTenantAdmin(db, u.String(), namespace); codeErr != nil {
 						return codeErr
 					}
 				}
@@ -533,7 +543,7 @@ func UserGroupJoin(c *gin.Context) {
 			return rbacLookupError(err)
 		}
 		// 组名解析：本命名空间优先，其次共享内置组
-		group, err := findGroupByName(db, namespace, in.GroupName)
+		group, err := viewsutils.FindGroupByName(db, namespace, in.GroupName)
 		if err != nil {
 			return rbacLookupError(err)
 		}
@@ -591,7 +601,7 @@ func UserGroupLeave(c *gin.Context) {
 		if err := db.First(&target, "union_id = ?", unionID).Error; err != nil {
 			return rbacLookupError(err)
 		}
-		group, err := findGroupByName(db, namespace, in.GroupName)
+		group, err := viewsutils.FindGroupByName(db, namespace, in.GroupName)
 		if err != nil {
 			return rbacLookupError(err)
 		}
@@ -606,6 +616,12 @@ func UserGroupLeave(c *gin.Context) {
 		}
 		if group.OwnerNamespace == base.SystemNamespace && group.Name == base.SuperuserGroup {
 			if codeErr := ensureNotLastSuperuser(db, unionID.String()); codeErr != nil {
+				return codeErr
+			}
+		}
+		// 移出租户管理员同样可能让租户无人可治：与超管同等保护
+		if group.OwnerNamespace == base.WideMatchLabel && group.Name == base.TenantAdminGroup {
+			if codeErr := ensureNotLastTenantAdmin(db, unionID.String(), namespace); codeErr != nil {
 				return codeErr
 			}
 		}

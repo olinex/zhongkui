@@ -2,7 +2,7 @@
 
 > 状态：草稿（AI 起草）
 > 责任人：@olinex
-> 依据：`internal/tagengine/validate.go`、`internal/tagengine/rule.go`、`internal/tagengine/builtin.go`
+> 依据：`internal/tagengine/validate.go`、`internal/tagengine/rule.go`、`internal/tagengine/builtin.go`、`internal/tagengine/reveal.go`、`internal/tagengine/sensitive_builtin.go`、`internal/tagengine/codec_builtin.go`
 
 本章不创建规则，只把平台标签规则的写法、输入与校验讲清楚。读完后再进入第 3 章动手创建。
 
@@ -39,13 +39,37 @@
 
 加密字段不会出现在规则可见的输入文档中。规则需要明文时只能调用 `crypto.reveal("<json字段名>")`：Crypto 字段在运行期通常直接返回明文，只有拿到密文时才解密；S3Crypto 字段按对象键下载并解密，超过运行时大小上限会报错。一次求值内同一字段只解密一次。
 
+`crypto.reveal` 受字段级授权约束，而不是「有规则写权限就能看明文」：
+
+- 参数必须是**字面量字段名**（如 `crypto.reveal("reqBody")`），动态字段名在校验阶段直接拒绝。
+- 保存规则时按操作人在规则所属命名空间对该字段的 `plaintext:{crypto|s3}:{model}:{field}`（动作 `READ`）权限逐字段授权，授权结果随规则落库；只有本次新增/变更的字段需要重新授权。
+- 求值期（含保存前的样例校验）只允许解密规则已声明的字段，未声明即拒绝；S3 正文的对象键还必须归属规则所属命名空间，否则按越权拒绝。
+- 对象不存在或为空时返回空串，规则可据此正常求值，不会因正文过期而报错。
+
+验证：保存一条 `crypto.reveal("reqBody")` 规则时，若当前账号没有该字段的明文查看权限会被拒绝并提示字段名。
+
 验证：在编辑器里输入 `input.` 后查看补全列表，或使用「校验」触发的字段 lint 提示。
 
 ### 3. 认识可用内置函数
 
-平台当前注册了自定义内置函数 `sqlite.query(sql, params)`，用于查询登记为 sqlite vtable 的第三方数据源，返回行对象数组。它只在求值上下文绑定了该命名空间的数据源池时可用；详细用法见[第 7 章](07-datasource-query.md)。
+平台当前注册了三个自定义内置函数，编辑器函数提示与「校验」都以这份注册表为准：
 
-验证：在「标签规则」编辑器的函数提示中能看到 `sqlite.query`；不存在的函数会在校验阶段报错。
+| 函数 | 用途 |
+| --- | --- |
+| `sqlite.query(sql, params)` | 查询登记为 sqlite vtable 的第三方数据源，返回行对象数组；只在求值上下文绑定了该命名空间的数据源池时可用，详见[第 7 章](07-datasource-query.md) |
+| `crypto.reveal(field)` | 取敏感字段明文，受字段级授权约束（见上一节） |
+| `codec.parse(contentType, text)` | 按 Content-Type 把正文解析为 Rego 值（JSON 等），常与 `crypto.reveal("reqBody")` 配合按正文内容匹配 |
+
+`codec.parse` 的典型写法：
+
+```
+body := codec.parse(input.reqHdrContentType, crypto.reveal("reqBody"))
+tags contains "admin-login" if {
+	body.username == "admin"
+}
+```
+
+验证：在「标签规则」编辑器的函数提示中能看到这三个函数；不存在的函数会在校验阶段报错，Content-Type 为空或正文无法按该类型解析时求值报错（试运行会直接展示）。
 
 ### 4. 读懂一条最小规则
 

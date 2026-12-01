@@ -5,6 +5,7 @@
         v-model="search"
         :order-by-field="orderByField"
         :search-headers="searchHeaders"
+        :field-labels="searchFieldLabels"
         :search-request="searchRequest"
       >
         <template #items="{ items, close }">
@@ -126,6 +127,18 @@ const exactHeaders = computed((): Array<TableHeader> => {
   } else {
     return props.headers;
   }
+});
+
+// 候选搜索的字段标题：直接复用列标题，使用户在下拉中看到的字段名与表格列一致；
+// 未提供对应列时由搜索组件回退为字段名
+const searchFieldLabels = computed((): Record<string, string> => {
+  const labels: Record<string, string> = {};
+  for (const hdr of props.headers) {
+    if (hdr.key in props.searchHeaders) {
+      labels[hdr.key] = hdr.title;
+    }
+  }
+  return labels;
 });
 
 // rows 归一已选条目：行载荷来自接口详情（角色权限、用户组角色、用户所属用户组等），

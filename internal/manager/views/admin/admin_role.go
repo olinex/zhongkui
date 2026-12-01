@@ -47,7 +47,7 @@ type RoleCreateIn struct {
 // RolePermissionIn 定义角色权限模板增删输入结构体。
 // 以目标对象 + 操作定位权限模板。
 type RolePermissionIn struct {
-	// Target 目标对象名（如 api:/api/v1/admin/user/list）
+	// Target 目标对象名（如 web:/api/v1/admin/user/list）
 	Target string `json:"target" binding:"required,min=1,max=512"`
 
 	// Action 操作名（如 POST）
@@ -105,7 +105,9 @@ type RoleListOut struct {
 	RoleBaseDetailOut
 
 	// Permissions 角色关联的权限模板
-	Permissions []RolePermissionDetailOut `json:"permissions"`
+	// gorm:"-"：权限模板由处理器按 role_id 第二趟批量回填，屏蔽 GORM 把该切片当作关联关系解析
+	// （否则每次列表查询都会因无法推断外键而打出一条 schema 解析错误日志）
+	Permissions []RolePermissionDetailOut `json:"permissions" gorm:"-"`
 
 	utils.BaseTotalOut
 }
@@ -578,10 +580,12 @@ func addRolePermission(c *gin.Context, add bool) {
 			return rbacLookupError(err)
 		}
 
+		// 增删对称校验：减权同样要求操作者持有该模板，避免仅持「角色管理」权限者
+		// 清空任意角色的权限集（属破坏性操作，与提权同样需要子集约束）。
+		if codeErr := ensureCanGrantTemplate(enforcer, actor.UnionID.String(), role, &template); codeErr != nil {
+			return codeErr
+		}
 		if add {
-			if codeErr := ensureCanGrantTemplate(enforcer, actor.UnionID.String(), role, &template); codeErr != nil {
-				return codeErr
-			}
 			if err := db.Clauses(clause.OnConflict{DoNothing: true}).
 				Create(&core.RolePermission{RoleID: role.ID, TemplateID: template.ID}).Error; err != nil {
 				return errors.WithStack(err)

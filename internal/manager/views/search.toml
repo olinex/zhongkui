@@ -8,7 +8,7 @@
 # 枚举取值空间不在本文件声明，统一由底层单一来源提供（前端经统一枚举接口
 # POST /admin/enum/get|list 按枚举类获取，出参 {key, value, label}）：
 #   - 取值空间固定的枚举（httpMethod / httpVersion / language / notificationSource /
-#     notificationRecordStatus / tagAlertStatus / policyEffect / datasourceStruct /
+#     notificationRecordStatus / tagAlertStatus / templateScope / datasourceStruct /
 #     llmModelKind / llmSlot / llmToolSource / mcpTransport）：由取值空间的归属包就地声明
 #     （按类声明类型化取值常量或复用包内既有常量/清单，在包内 init 注册）；
 #   - 取值空间取自业务注册表的枚举（channelType / notificationEvent / datasourceType /
@@ -66,6 +66,12 @@ typeName = "NotificationRecordListOut"
 [[enums.fields]]
 field = "status"
 set = "notificationRecordStatus"
+
+[[enums]]
+typeName = "NamespaceListOut"
+[[enums.fields]]
+field = "status"
+set = "namespaceStatus"
 
 [[enums]]
 typeName = "TagEventRecordListOut"
@@ -748,6 +754,9 @@ column = "name"
 [[NamespaceListGet.selectFields]]
 fieldName = "description"
 column = "description"
+[[NamespaceListGet.selectFields]]
+fieldName = "status"
+column = "status"
 # CapturerListGet
 
 

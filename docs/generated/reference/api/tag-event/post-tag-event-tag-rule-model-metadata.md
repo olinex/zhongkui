@@ -16,7 +16,7 @@
 
 ```json
 {
-  "model": "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport"
+  "model": "string"
 }
 ```
 
@@ -24,13 +24,13 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| model | string | 是 | required | tagRuleModel：zhongkuisec.com/zhongkui/internal/models/network.HttpTransport | - |
+| model | string | 是 | required | - | - |
 
 ## 出参
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| model | string | - | - | tagRuleModel：zhongkuisec.com/zhongkui/internal/models/network.HttpTransport | - |
+| model | string | - | - | - | - |
 | fields | []tagengine.InputFieldMeta | - | - | - | - |
 | dimensions | []tag.TagRuleModelDimensionOut | - | - | - | - |
 
@@ -62,7 +62,7 @@
 
 ```json
 {
-  "model": "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
+  "model": "string",
   "fields": [
     {
       "field": "string",

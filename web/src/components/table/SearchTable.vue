@@ -14,13 +14,13 @@
     </v-card-text>
     <!-- 操作按钮行：独占一行、右对齐、紧贴列表上方；批量模式就地切换为批量操作（v-btn-group），不额外插入一行，避免列表垂直位移 -->
     <div class="px-4 pb-2 d-flex justify-end align-center ga-2">
-      <template v-if="batchActions && selectItems.length > 0">
+      <template v-if="effectiveBatchActions && selectItems.length > 0">
         <span class="text-body-medium text-no-wrap">{{
           $t("notice.selectedCount", { count: selectItems.length })
         }}</span>
         <v-btn-group variant="tonal" color="primary" density="compact" divided>
           <v-btn
-            v-for="(action, key) in batchActions(selectItems)"
+            v-for="(action, key) in effectiveBatchActions(selectItems)"
             :key="key"
             @click="action(selectItems)"
           >
@@ -35,7 +35,7 @@
         <action-button-group
           :query="triggerQuery"
           :refresh="tableDataRefresh"
-          :create="create"
+          :create="toolbarCreate"
           :actions="toolbarActions"
           :loading="loading"
           collapsible
@@ -61,7 +61,7 @@
         :loading="loading"
         :hover="!!rowClick"
         select-strategy="page"
-        :show-select="!!batchActions"
+        :show-select="!!effectiveBatchActions"
         return-object
         @click:row="onRowClick"
       >
@@ -73,7 +73,7 @@
         <template #item="{ index, item, internalItem, isSelected, toggleSelect }">
           <tr class="text-no-wrap" :class="{ 'row-clickable': !!rowClick }">
             <td
-              v-if="batchActions"
+              v-if="effectiveBatchActions"
               class="v-data-table-column--fixed v-data-table-column--last-fixed"
             >
               <v-checkbox-btn
@@ -118,7 +118,7 @@
                     v-else
                     :header="hdr"
                     :item="item"
-                    :actions="actions"
+                    :actions="effectiveActions"
                     :refresh="tableDataRefresh"
                   />
                 </slot>
@@ -152,9 +152,11 @@ import type {
   SearchOptionsOut,
   SearchOut,
   TableHeader,
+  TablePerms,
 } from "../@types/table";
 import type { MetaOut } from "@/components/@types/meta";
 import { BackendDataType } from "@/types";
+import { useUserStore } from "@/stores/user";
 
 async function getSearchResponse<Item>(
   request: AxiosPromise,
@@ -283,6 +285,12 @@ const props = defineProps({
     type: Function as PropType<() => void>,
     default: undefined,
   },
+  perms: {
+    // 写操作入口的权限点声明：声明后按当前用户权限裁剪「创建」与「删除」入口
+    // （裁剪范围与理由见 @/components/@types/table 的 TablePerms 注释）
+    type: Object as PropType<TablePerms>,
+    default: undefined,
+  },
   toolbarActions: {
     // 工具栏次级操作按钮（收起时隐藏），透传给 action-button-group
     type: Array as PropType<ActionButton[]>,
@@ -385,6 +393,67 @@ const selectItems = ref([] as Record<string, any>[]);
 const optionsTableHeaders = ref([] as Array<TableHeader>);
 const optionsSearchHeaders = ref({} as Record<string, FilterByOption>);
 
+// permGranted 判断页面声明的权限点是否放行：未声明视为放行。
+// 授权快照未加载时 can() 恒为 false，此时未声明的入口不受影响、声明过的入口按无权限处理，
+// 与后端「无策略即拒绝」一致，避免以空快照先渲染出可点击的写入口。
+const permGranted = (perm?: TablePerms["create"]): boolean =>
+  !perm || useUserStore().can(perm.obj, perm.act);
+
+// toolbarCreate 工具栏「新建」入口：无创建权限时不渲染。
+const toolbarCreate = computed(() => (permGranted(props.perms?.create) ? props.create : undefined));
+
+// deniedActionKeys 返回当前用户无权限的动作键集合：delete 快捷声明与 actions 逐键声明合并。
+const deniedActionKeys = computed((): Set<string> => {
+  const denied = new Set<string>();
+  if (props.perms?.delete && !permGranted(props.perms.delete)) {
+    denied.add("delete");
+  }
+  for (const [key, perm] of Object.entries(props.perms?.actions ?? {})) {
+    if (!permGranted(perm)) {
+      denied.add(key);
+    }
+  }
+  return denied;
+});
+
+// effectiveActions 行操作：剔除无权限的动作键，其余操作保持原样。
+// 仅裁剪已声明的写操作，未声明的键（含 edit / detail）不处理——理由见 TablePerms。
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const effectiveActions = computed((): ((item: Record<string, any>) => ItemActions) | undefined => {
+  const build = props.actions;
+  if (!build) {
+    return undefined;
+  }
+  if (deniedActionKeys.value.size === 0) {
+    return build;
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (item: Record<string, any>): ItemActions => {
+    const actions = { ...build(item) };
+    deniedActionKeys.value.forEach((key) => delete actions[key]);
+    return actions;
+  };
+});
+
+// effectiveBatchActions 批量操作：声明了 delete 且无删除权限时整组不渲染。
+// 各列表页的批量组当前都只承载删除，故按「整组」而非按项裁剪，避免留下已勾选却无操作
+// 可执行的空壳状态；账号页的批量启用 / 停用改由 actions 声明，故不声明 delete 即不受影响。
+const effectiveBatchActions = computed(() => {
+  const build = props.batchActions;
+  if (!build || (props.perms?.delete && !permGranted(props.perms.delete))) {
+    return undefined;
+  }
+  if (deniedActionKeys.value.size === 0) {
+    return build;
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (items: Record<string, any>[]): BatchActions => {
+    const actions = { ...build(items) };
+    deniedActionKeys.value.forEach((key) => delete actions[key]);
+    return actions;
+  };
+});
+
 // 表格表头：优先取页面自定义源（headers prop），否则由 OPTIONS 派生。
 // 行操作列（__actions）的居中 + 置尾由 useColumnVisibility 统一覆写，此处无需处理
 const tableHeaders = computed((): Array<TableHeader> => {
@@ -419,7 +488,7 @@ const selectHeader: TableHeader = {
 // hasRowActions 当前数据中是否存在可选的行操作；用于在整页都无可选动作时自动隐藏操作列
 // （如内置技能只读行，行操作集合为空）。任一行有动作即保留该列。
 const hasRowActions = computed(() => {
-  const buildActions = props.actions;
+  const buildActions = effectiveActions.value;
   if (!buildActions) {
     return false;
   }
@@ -433,10 +502,11 @@ const displayHeaders = computed(() =>
 );
 
 // selectTableHeaders 将多选列置于字段列之前，供 v-data-table-server 渲染表头。
-// 仅当存在批量操作（batchActions）时才插入多选列，与 #item 模板中的复选框单元格
-// （v-if="batchActions"）保持一致，避免无批量操作页面表头多出一列导致列错位。
+// 仅当存在生效的批量操作（effectiveBatchActions，已按权限裁剪）时才插入多选列，与 #item
+// 模板中的复选框单元格（v-if="effectiveBatchActions"）保持一致，避免无批量操作页面表头
+// 多出一列导致列错位。
 const selectTableHeaders = computed(() =>
-  props.batchActions ? [selectHeader, ...displayHeaders.value] : displayHeaders.value,
+  effectiveBatchActions.value ? [selectHeader, ...displayHeaders.value] : displayHeaders.value,
 );
 
 const pageSizeOptions = [
@@ -531,7 +601,6 @@ async function tableDataRefresh() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await getSearchResponse<Record<string, any>>(
       props.listRequest({
-        greedy: false,
         page: page.value,
         pageSize: pageSize.value,
         orderBy: orderByOptions.value,

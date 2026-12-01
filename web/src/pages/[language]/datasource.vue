@@ -8,6 +8,7 @@
         :actions="getActions"
         :batch-actions="getBatchActions"
         :create="openCreateDialogAction"
+        :perms="{ create: Perm.datasource.create, delete: Perm.datasource.remove }"
         :project-fields="projectFields"
         model-name="datasource"
         @view-plaintext="viewConfigPlaintext"
@@ -453,6 +454,7 @@ import type {
   DatasourceTypeItem,
 } from "@/apis/@types/datasource";
 import { getResponse, getSimpleResponse } from "@/apis/base";
+import { Perm } from "@/perms";
 import type { BatchActions, ItemActions } from "@/components/@types/table";
 import { plaintextCryptoGet } from "@/apis/traffic";
 import { createDatasourceSchema, updateDatasourceSchema } from "@/schemas/datasource";
@@ -639,7 +641,7 @@ const makeConfigState = (getType: () => string): DatasourceConfigState => {
       const v = values.value[f.name];
       if (f.kind === "columns") {
         // 仅当列定义非空才输出数组；空 schema 已被前端完整性校验（schemaRequiredHint）拦截，
-        // 后端注册亦不再自动自省
+        // 后端注册亦不自动自省
         if (Array.isArray(v) && v.length > 0) {
           config[f.name] = v.map((c) => ({ name: c.name.trim(), type: c.type }));
         }
@@ -689,7 +691,7 @@ const {
 } = makeConfigState(() => editType.value);
 
 // ---- schema 完整性：存在 columns 字段（表型数据源 / mongo）时必须非空才允许保存 ----
-// 后端注册不再自动自省，列定义必须由前端自省按钮生成或手动填写，空 schema 直接禁用保存
+// 后端注册不自动自省，列定义必须由前端自省按钮生成或手动填写，空 schema 直接禁用保存
 const makeSchemaEmpty = (
   fields: () => DatasourceTypeField[],
   values: () => Record<string, string | number | DatasourceColumn[]>,

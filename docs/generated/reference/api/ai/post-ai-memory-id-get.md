@@ -19,17 +19,17 @@
 | --- | --- | --- | --- | --- | --- |
 | id | uint | - | - | - | - |
 | namespaceName | string | - | - | - | - |
-| agentKind | string | - | - | agentKind：general、knowledge、rego | - |
+| agentKind | string | - | - | - | - |
 | sessionID | uint | - | - | - | - |
-| kind | string | - | - | memoryKind：fact、preference、decision、artifact | - |
+| kind | string | - | - | - | - |
 | title | string | - | - | - | - |
 | content | string | - | - | - | - |
-| status | string | - | - | memoryStatus：active、archived | - |
+| status | string | - | - | - | - |
+| useCount | int | - | - | - | - |
+| lastUsedAt | time.Time | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| useCount | int | - | - | - | - |
-| lastUsedAt | time.Time | - | - | - | - |
 | createdAt | time.Time | - | - | - | - |
 | updatedAt | time.Time | - | - | - | - |
 
@@ -39,12 +39,12 @@
 {
   "id": 0,
   "namespaceName": "string",
-  "agentKind": "general",
+  "agentKind": "string",
   "sessionID": 0,
-  "kind": "fact",
+  "kind": "string",
   "title": "string",
   "content": "string",
-  "status": "active",
+  "status": "string",
   "useCount": 0,
   "lastUsedAt": "1970-01-01T00:00:00Z",
   "createdAt": "1970-01-01T00:00:00Z",

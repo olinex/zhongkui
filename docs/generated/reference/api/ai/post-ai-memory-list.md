@@ -16,7 +16,15 @@
 
 ```json
 {
-  "greedy": false,
+  "keyword": {
+    "value": "string",
+    "fields": [
+      {
+        "name": "string",
+        "action": "string"
+      }
+    ]
+  },
   "orderBy": [
     {
       "name": "string",
@@ -85,10 +93,24 @@
 | --- | --- | --- | --- | --- | --- |
 | page | uint | - | min=1,max=100 | - | 1 |
 | pageSize | uint | - | oneof=10 20 50 100 | - | 10 |
-| greedy | bool | - | - | - | false |
+| keyword | utils.KeywordQuery | - | - | - | - |
 | orderBy | []views.AgentMemoryListGetOrderBy | - | - | - | - |
 | filterBy | views.AgentMemoryListGetFilterBy | - | - | - | - |
 | fields | []string | - | - | - | - |
+
+### keyword（utils.KeywordQuery）
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
+| value | string | - | max=256 | - | - |
+| fields | []*utils.KeywordFieldQuery | - | max=32,dive | - | - |
+
+### keyword.fields[]（[]*utils.KeywordFieldQuery）
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
+| name | string | 是 | required,max=64 | - | - |
+| action | string | - | omitempty,max=16 | - | - |
 
 ### orderBy[]（[]views.AgentMemoryListGetOrderBy）
 

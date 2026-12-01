@@ -73,9 +73,8 @@ func TestNewGroupPolicy(t *testing.T) {
 			target := "/api/users"
 			action := "read"
 			nsp := base.WideMatchLabel
-			effect := base.EffectAllow
 
-			policy := NewGroupPolicy(groupKey, target, action, nsp, effect)
+			policy := NewGroupPolicy(groupKey, target, action, nsp)
 
 			convey.So(policy, convey.ShouldNotBeNil)
 			convey.So(policy.Ptype, convey.ShouldEqual, base.PolicyLabel)
@@ -83,27 +82,12 @@ func TestNewGroupPolicy(t *testing.T) {
 			convey.So(policy.V1, convey.ShouldEqual, target)
 			convey.So(policy.V2, convey.ShouldEqual, action)
 			convey.So(policy.V3, convey.ShouldEqual, nsp)
-			convey.So(policy.V4, convey.ShouldEqual, effect)
+			convey.So(policy.V4, convey.ShouldEqual, "")
 			convey.So(policy.V5, convey.ShouldEqual, "")
 		})
 
-		convey.Convey("Should create group policy with deny effect", func() {
-			groupKey := "group:tenant-a/guest"
-			target := "/api/admin"
-			action := "write"
-			nsp := "tenant-a"
-			effect := base.EffectDeny
-
-			policy := NewGroupPolicy(groupKey, target, action, nsp, effect)
-
-			convey.So(policy, convey.ShouldNotBeNil)
-			convey.So(policy.Ptype, convey.ShouldEqual, base.PolicyLabel)
-			convey.So(policy.V3, convey.ShouldEqual, nsp)
-			convey.So(policy.V4, convey.ShouldEqual, effect)
-		})
-
 		convey.Convey("Should handle empty strings for all parameters", func() {
-			policy := NewGroupPolicy("", "", "", "", "")
+			policy := NewGroupPolicy("", "", "", "")
 
 			convey.So(policy, convey.ShouldNotBeNil)
 			convey.So(policy.Ptype, convey.ShouldEqual, base.PolicyLabel)
@@ -117,7 +101,7 @@ func TestNewGroupPolicy(t *testing.T) {
 		convey.Convey("Should handle long target names within limit", func() {
 			// 创建接近长度限制的目标名
 			longTarget := "/api/" + string(make([]byte, 500)) + "/resource"
-			policy := NewGroupPolicy("group:system/test", longTarget, "read", base.WideMatchLabel, base.EffectAllow)
+			policy := NewGroupPolicy("group:system/test", longTarget, "read", base.WideMatchLabel)
 
 			convey.So(policy, convey.ShouldNotBeNil)
 			convey.So(len(policy.V1), convey.ShouldBeGreaterThan, 500)
@@ -271,7 +255,7 @@ func TestNewRbacPolicyTemplate(t *testing.T) {
 func TestRbacPolicy_FieldMapping(t *testing.T) {
 	convey.Convey("Test RbacPolicy field mapping for policy type", t, func() {
 		convey.Convey("Should correctly map fields for policy type 'p'", func() {
-			policy := NewGroupPolicy("group:system/admin", "/api/users", "read", base.WideMatchLabel, base.EffectAllow)
+			policy := NewGroupPolicy("group:system/admin", "/api/users", "read", base.WideMatchLabel)
 
 			// 验证字段映射
 			convey.So(policy.Ptype, convey.ShouldEqual, "p")
@@ -279,7 +263,7 @@ func TestRbacPolicy_FieldMapping(t *testing.T) {
 			convey.So(policy.V1, convey.ShouldEqual, "/api/users")         // target object
 			convey.So(policy.V2, convey.ShouldEqual, "read")               // action
 			convey.So(policy.V3, convey.ShouldEqual, "*")                  // namespace
-			convey.So(policy.V4, convey.ShouldEqual, "allow")              // effect
+			convey.So(policy.V4, convey.ShouldEqual, "")                   // reserved (no effect column)
 		})
 
 		convey.Convey("Should correctly map fields for policy type 'g'", func() {
@@ -305,9 +289,9 @@ func TestRbacPolicy_Integration(t *testing.T) {
 			userPolicy := NewUserPolicy(userID, "group:tenant-a/admin", "tenant-a")
 
 			// 创建组策略
-			groupPolicy1 := NewGroupPolicy("group:tenant-a/admin", "/api/users", "read", "tenant-a", base.EffectAllow)
-			groupPolicy2 := NewGroupPolicy("group:tenant-a/admin", "/api/users", "write", "tenant-a", base.EffectAllow)
-			groupPolicy3 := NewGroupPolicy("group:tenant-a/admin", "/api/admin", "*", "tenant-a", base.EffectDeny)
+			groupPolicy1 := NewGroupPolicy("group:tenant-a/admin", "/api/users", "read", "tenant-a")
+			groupPolicy2 := NewGroupPolicy("group:tenant-a/admin", "/api/users", "write", "tenant-a")
+			groupPolicy3 := NewGroupPolicy("group:tenant-a/admin", "/api/admin", "*", "tenant-a")
 
 			// 创建策略模板
 			template1 := NewRbacPolicyTemplate("/api/users", "read", base.ScopeNamespace)
@@ -329,16 +313,16 @@ func TestRbacPolicy_Integration(t *testing.T) {
 			convey.So(groupPolicy2.Ptype, convey.ShouldEqual, "p")
 			convey.So(groupPolicy3.Ptype, convey.ShouldEqual, "p")
 
-			// 验证效果字段
-			convey.So(groupPolicy1.V4, convey.ShouldEqual, "allow")
-			convey.So(groupPolicy2.V4, convey.ShouldEqual, "allow")
-			convey.So(groupPolicy3.V4, convey.ShouldEqual, "deny")
+			// 验证 gorm-adapter 预留列：v4 / v5 恒为空
+			convey.So(groupPolicy1.V4, convey.ShouldEqual, "")
+			convey.So(groupPolicy2.V4, convey.ShouldEqual, "")
+			convey.So(groupPolicy3.V4, convey.ShouldEqual, "")
 			convey.So(userPolicy.V3, convey.ShouldEqual, "")
 		})
 
 		convey.Convey("Should handle wildcard matching in policies", func() {
 			// 测试通配符策略
-			wildcardPolicy := NewGroupPolicy("group:system/superuser", "*", "*", base.WideMatchLabel, base.EffectAllow)
+			wildcardPolicy := NewGroupPolicy("group:system/superuser", "*", "*", base.WideMatchLabel)
 
 			convey.So(wildcardPolicy, convey.ShouldNotBeNil)
 			convey.So(wildcardPolicy.V1, convey.ShouldEqual, base.WideMatchLabel)

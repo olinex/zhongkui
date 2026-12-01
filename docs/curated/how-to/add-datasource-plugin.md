@@ -49,7 +49,7 @@ vtab/ 下每种类型拆成 `{type}.go`（连接池层 + DatasourcePlugin 实现
 2. 实现该类型的数据源（实现 sqlitevtab.Datasource.Open，返回 Rows）；需要下推筛选时把 可下推列索引写回 schema.Filterable（见 `postgres_table.go` 的 newPostgresDatasource）。
 3. 在 vtab/register.go 的类型键常量区新增 `DatasourceType{Type}` 常量（单一事实来源， 模型层不重复定义）。
 4. 在 `{type}.go` 中实现 DatasourcePlugin（Key / NewConfig / ConfigType / TestConn / IntrospectSchema / Register / ValidateConfig），并在文件底部 init() 调用 `vtab.RegisterDatasourceType({plugin}{})`。重复 Key 会 panic（启动期快速失败）。
-5. 表型数据源（需要 schema）在 Register 中要求配置携带完整 schema（由前端经 /datasource/introspect 自省或手填），后端注册阶段不再自动自省。
+5. 表型数据源（需要 schema）在 Register 中要求配置携带完整 schema（由前端经 /datasource/introspect 自省或手填），后端注册阶段不自动自省。
 6. 枚举无需额外代码：vtab/enum.go 的 datasourceType 经 enum.RegisterSource 从插件注册表 实时派生，新类型会自动出现在 /datasource/types 与统一枚举接口。
 7. 验证：go test ./internal/pkg/sqlitevtab/... ；启动后 POST /api/v1/datasource/types 应能看到新类型及其配置字段 schema。
 
@@ -99,5 +99,5 @@ pools := vtab.NewPools(store)                     // store 为可选的 S3 对�
 
 ## 六、约束
 
-- 表型数据源（`mysql` / `postgres` / `clickhouse` / `sqlite_file`）与 `mongo` 的配置必须 携带完整 `schema`，后端注册阶段不再自动自省；列定义由前端 `/datasource/introspect` 自省生成或手动填写。启动 `Reload` 与热同步 `SyncOne` 均以存库 config 重调 `Pools.Register`，故库中缺 `schema` 的存量旧行重载会失败，须以带完整 schema 的配置重建。
+- 表型数据源（`mysql` / `postgres` / `clickhouse` / `sqlite_file`）与 `mongo` 的配置必须 携带完整 `schema`，后端注册阶段不自动自省；列定义由前端 `/datasource/introspect` 自省生成或手动填写。启动 `Reload` 与热同步 `SyncOne` 均以存库 config 重调 `Pools.Register`，故库中缺 `schema` 的存量旧行重载会失败，须以带完整 schema 的配置重建。
 - 预检经 `POST /datasource/test`、`POST /datasource/introspect` 暴露，只建连探活 / 自省列 定义，不落库、不注册 vtable；成功与失败原因均放响应体返回（失败不作 HTTP 5xx）。

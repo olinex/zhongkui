@@ -511,7 +511,6 @@ const loadFeedAction = async (reset = false): Promise<void> => {
   feedLoading.value = true;
   await getResponse<PeriodicReportFeedListOut>(
     periodicReportFeedListGet({
-      greedy: false,
       page: nextPage,
       pageSize: FEED_PAGE_SIZE,
       orderBy: [{ name: "createdAt", order: -1 }],
@@ -577,7 +576,6 @@ const openWatchSettingsAction = async (): Promise<void> => {
   watchDialog.value = true;
   await getResponse<PeriodicReportWatchListOut>(
     periodicReportWatchListGet({
-      greedy: false,
       page: 1,
       pageSize: 100,
       orderBy: [{ name: "createdAt", order: -1 }],

@@ -22,7 +22,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		ctx.ForceAuthenticate, // 强制JWT认证
 		ctx.Policy,            // RBAC策略引擎
 		ctx.Namespace,         // 命名空间隔离
-		ctx.Authorize,         // 权限验证（api:{FullPath} + HTTP 方法动态授权）
+		ctx.Authorize,         // 权限验证（web:{FullPath} + HTTP 方法动态授权）
 		ctx.RawDatabase,       // raw 库（ClickHouse）连接（标签事件规则 dry-run）
 		ctx.S3,                // S3 客户端（tag-rule-sample body 副本）
 		ctx.SQLiteVTabPools,   // SQLite vtable 池（数据源 CRUD 及规则 dry-run 查询裸名 vtable）

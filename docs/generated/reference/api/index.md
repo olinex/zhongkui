@@ -23,6 +23,9 @@
 - [`POST /api/v1/admin/group/create`](./admin/post-admin-group-create.md) — 创建用户组 - 创建新的用户组
 - [`POST /api/v1/admin/group/delete`](./admin/post-admin-group-delete.md) — 删除用户组 - 批量删除指定的用户组
 - [`POST /api/v1/admin/group/list`](./admin/post-admin-group-list.md) — 用户组列表查询 - 获取所有用户组信息
+- [`POST /api/v1/admin/invitation/:id/revoke`](./admin/post-admin-invitation-id-revoke.md) — 撤销邀请 - 置撤销时间并保留审计痕迹
+- [`POST /api/v1/admin/invitation/create`](./admin/post-admin-invitation-create.md) — 签发邀请 - 生成一次性兑换码
+- [`POST /api/v1/admin/invitation/list`](./admin/post-admin-invitation-list.md) — 邀请列表 - 当前命名空间的邀请（按创建时间倒序）
 - [`POST /api/v1/admin/llm/binding/:slot/set`](./admin/post-admin-llm-binding-slot-set.md) — 绑定档位 - 校验模型存在、已启用且类型与档位匹配后写入（重复绑定覆盖为最新模型）
 - [`POST /api/v1/admin/llm/binding/:slot/unbind`](./admin/post-admin-llm-binding-slot-unbind.md) — 解绑档位 - 删除该槽位绑定记录（不存在时幂等成功）
 - [`POST /api/v1/admin/llm/binding/list`](./admin/post-admin-llm-binding-list.md) — 档位绑定列表 - 返回四个槽位的绑定摘要、槽位可用性与 AI 能力整体可用性
@@ -46,8 +49,9 @@
 - [`POST /api/v1/admin/llm/tool/list`](./admin/post-admin-llm-tool-list.md) — 工具列表查询 - 支持分页、排序与过滤（时间/名称/来源/启用状态）
 - [`POST /api/v1/admin/llm/tool/set-enabled`](./admin/post-admin-llm-tool-set-enabled.md) — 批量启用/停用工具 - 按 id 统一写入目标启用状态
 - [`POST /api/v1/admin/namespace/:name/get`](./admin/post-admin-namespace-name-get.md) — 命名空间详情查询 - 根据名称获取命名空间详细信息
+- [`POST /api/v1/admin/namespace/:name/status`](./admin/post-admin-namespace-name-status.md) — 命名空间生命周期状态 - 暂停或恢复命名空间（数据保留，恢复后立即可用）
 - [`POST /api/v1/admin/namespace/:name/update`](./admin/post-admin-namespace-name-update.md) — 命名空间信息更新 - 更新命名空间配置
-- [`POST /api/v1/admin/namespace/create`](./admin/post-admin-namespace-create.md) — 创建命名空间 - 创建新的命名空间
+- [`POST /api/v1/admin/namespace/create`](./admin/post-admin-namespace-create.md) — 创建命名空间 - 创建新的命名空间（创建者自动加入该租户的 tenant-admin，可选生成管理员邀请码）
 - [`POST /api/v1/admin/namespace/delete`](./admin/post-admin-namespace-delete.md) — 删除命名空间 - 批量删除指定的命名空间
 - [`POST /api/v1/admin/namespace/list`](./admin/post-admin-namespace-list.md) — 命名空间列表查询 - 获取所有命名空间信息
 - [`POST /api/v1/admin/rbac-policy-template/list`](./admin/post-admin-rbac-policy-template-list.md) — RBAC策略模板列表查询 - 获取所有可用的权限策略模板
@@ -257,6 +261,7 @@
 - [`POST /api/v1/user/self/access-key/:id/activate`](./user/post-user-self-access-key-id-activate.md) — 激活访问密钥 - 启用已禁用的访问密钥
 - [`POST /api/v1/user/self/access-key/:id/deactivate`](./user/post-user-self-access-key-id-deactivate.md) — 停用访问密钥 - 禁用正在使用的访问密钥
 - [`POST /api/v1/user/self/access-key/:id/remove`](./user/post-user-self-access-key-id-remove.md) — 删除访问密钥 - 删除指定的访问密钥
+- [`POST /api/v1/user/self/access-key/:id/update`](./user/post-user-self-access-key-id-update.md) — 更新访问密钥可用领域 - 调整密钥可用于哪些对外服务
 - [`POST /api/v1/user/self/access-key/create`](./user/post-user-self-access-key-create.md) — 创建访问密钥 - 为用户创建新的访问密钥
 - [`POST /api/v1/user/self/access-key/list`](./user/post-user-self-access-key-list.md) — 访问密钥列表获取 - 获取用户的所有访问密钥
 - [`POST /api/v1/user/self/authorization-info/get`](./user/post-user-self-authorization-info-get.md) — 授权信息获取 - 获取用户的RBAC权限和可访问的命名空间
@@ -264,5 +269,7 @@
 - [`POST /api/v1/user/self/frontend-config/get`](./user/post-user-self-frontend-config-get.md) — 前端配置查询 - 获取当前用户保存的前端页面配置
 - [`POST /api/v1/user/self/frontend-config/sync`](./user/post-user-self-frontend-config-sync.md) — 前端配置同步 - 上传当前用户的前端页面配置（乐观锁并发校验）
 - [`POST /api/v1/user/self/frontend-config/sync-enabled/set`](./user/post-user-self-frontend-config-sync-enabled-set.md) — 前端配置同步开关 - 设置当前用户是否开启前端配置同步
+- [`POST /api/v1/user/self/invitation/redeem`](./user/post-user-self-invitation-redeem.md) — 邀请兑换 - 凭邀请码把当前账号加入邀请所属命名空间与用户组
+- [`POST /api/v1/user/self/namespace/set`](./user/post-user-self-namespace-set.md) — 当前命名空间设置 - 记录用户最近选择的命名空间（登录后落地页的权威来源）
 - [`POST /api/v1/user/self/password/reset`](./user/post-user-self-password-reset.md) — 密码重置 - 用户修改自己的登录密码
 - [`POST /api/v1/user/self/profile/change`](./user/post-user-self-profile-change.md) — 个人资料修改 - 仅更新昵称（邮箱变更走独立接口）

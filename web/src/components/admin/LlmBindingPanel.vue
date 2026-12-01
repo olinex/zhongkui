@@ -148,6 +148,7 @@ import type {
 } from "@/apis/@types/llm";
 import { getResponse, getSimpleResponse } from "@/apis/base";
 import { useAppStore } from "@/stores/app";
+import { useFeaturesStore } from "@/stores/features";
 import { INVALID_PLACEHOLDER } from "@/utils/base";
 import { EnumClass, enumLabelOf, ensureEnum } from "@/utils/enums";
 import i18n from "@/utils/i18n";
@@ -157,6 +158,7 @@ import i18n from "@/utils/i18n";
 const LLM_MODEL_KIND_EMBEDDING = "embedding";
 
 const appStore = useAppStore();
+const featuresStore = useFeaturesStore();
 const unbindConfirmRef = useTemplateRef("unbindConfirmRef");
 
 const bindingState = ref<LlmBindingListOut | null>(null);
@@ -233,7 +235,7 @@ const loadBindings = async (): Promise<void> => {
 // loadModels 拉取注册表全量模型，供各档位按类型过滤候选
 const loadModels = async (): Promise<void> => {
   await getResponse<LlmModelListOut>(
-    llmModelListGet({ greedy: true }),
+    llmModelListGet({}),
     async (rsp) => {
       models.value = rsp.data.items ?? [];
     },
@@ -266,6 +268,9 @@ const bindAction = async (slot: string): Promise<void> => {
       llmBindingSet(slot, { modelID }),
       async (rsp) => {
         await loadBindings();
+        // 档位绑定直接决定 AI 功能开关的可用性（对话 + embedding 缺一不可）：
+        // 强制刷新一次功能开关，顶部 AI 助手入口无需刷新页面即可按最新状态显隐
+        await featuresStore.load(true);
         appStore.notify({
           text: rsp.summary || i18n.global.t("notice.llmBinding.bindSuccess"),
           timeout: 3000,
@@ -300,6 +305,8 @@ const unbindAction = async (): Promise<void> => {
       llmBindingUnbind(target.slot),
       async (rsp) => {
         await loadBindings();
+        // 解绑可能使 AI 功能不可用：同样强制刷新功能开关，入口及时收起
+        await featuresStore.load(true);
         appStore.notify({
           text: rsp.summary || i18n.global.t("notice.llmBinding.unbindSuccess"),
           timeout: 3000,

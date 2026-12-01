@@ -20,6 +20,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/ai/turns"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/models/core"
+	"zhongkuisec.com/zhongkui/internal/pkg/auth"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/etl"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
@@ -141,10 +142,13 @@ type fakeAccessKeySource struct {
 	key *core.AccessKey
 	// err 预设错误
 	err error
+	// domains 记录最后一次查询传入的领域集合，供断言调用方按 web 领域取密钥
+	domains []string
 }
 
-// FirstUsableByUser 返回预设的访问密钥或错误。
-func (f *fakeAccessKeySource) FirstUsableByUser(_ context.Context, _ uint) (*core.AccessKey, error) {
+// FirstUsableByUser 返回预设的访问密钥或错误，并记录调用方要求的领域集合。
+func (f *fakeAccessKeySource) FirstUsableByUser(_ context.Context, _ uint, domains []string) (*core.AccessKey, error) {
+	f.domains = domains
 	return f.key, f.err
 }
 
@@ -162,7 +166,7 @@ func periodicReportRunTestDB(t *testing.T) *database.DB {
 	db := testdb.Core(t)
 	for _, name := range []string{periodicReportHandlerTestNamespace, periodicReportHandlerOtherNamespace} {
 		if err := db.Exec(
-			`INSERT INTO namespaces (name, description) VALUES (?, ?) ON CONFLICT (name) DO NOTHING`,
+			`INSERT INTO namespaces (name, description, created_by) VALUES (?, ?, '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
 			name, "report worker test namespace",
 		).Error; err != nil {
 			t.Fatalf("seed namespace %q: %v", name, err)
@@ -306,6 +310,14 @@ func TestRunHandler_Success(t *testing.T) {
 	}
 	if runner.calls != 1 || objects.calls != 1 {
 		t.Fatalf("runner.calls=%d objects.calls=%d, want 1 and 1", runner.calls, objects.calls)
+	}
+	// 无人值守自动调用走 Web API，取密钥时必须按 web 领域过滤，否则可能选到 reporter-only 密钥。
+	source, ok := handler.keys.(*fakeAccessKeySource)
+	if !ok {
+		t.Fatalf("handler.keys = %T, want *fakeAccessKeySource", handler.keys)
+	}
+	if len(source.domains) != 1 || source.domains[0] != auth.DomainWeb {
+		t.Fatalf("FirstUsableByUser domains = %v, want [%s]", source.domains, auth.DomainWeb)
 	}
 	if runner.input.Query == "" || runner.input.Skill == nil {
 		t.Fatalf("runner input = %+v, want query and skill", runner.input)
