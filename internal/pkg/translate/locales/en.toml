@@ -80,11 +80,13 @@
 1105 = "The password reset link is invalid or expired, please request a new one"
 1106 = "Too many requests, please try again later"
 1107 = "Invalid or expired access key"
+1108 = "This access key is not allowed for the current service"
 1200 = "Tag Rule Validation Failed"
 1201 = "Tag Event Rule Validation Failed"
 1202 = "Tag Rule Runtime Validation Failed"
 1203 = "Tag Rule Target Model Not Registered"
 1204 = "Tag Rule Sample Input Cannot Be Deserialized Into Target Model"
+1205 = "Tag Rule Reveal Field Not Authorized"
 1300 = "The pending API invocation no longer exists, please start a new question"
 1301 = "This API invocation has already been processed, please do not submit it again"
 1302 = "There is no live run for this session"
@@ -97,10 +99,12 @@
 1402 = "Notification Send Failed"
 1403 = "Invalid Scheduler Task Config"
 1404 = "The slot binding is incompatible with the current system configuration, adjust it as described in the error details and retry"
-1405 = "The builtin system namespace is protected and cannot be deleted"
+1405 = "The builtin namespace is protected and cannot be deleted or suspended"
 1406 = "Privilege escalation denied: the operation would grant permissions beyond your own or modify your own relations"
 1407 = "The account or builtin object is protected and cannot be modified"
 1408 = "The target namespace is reserved and cannot own new objects"
+1409 = "The namespace is suspended; its data is retained and access resumes after reactivation"
+1410 = "The invitation code is invalid: it does not exist, has been used, revoked or expired, or is issued to another account"
 
 [error]
 emptyUrlParam = "The url param `%s` is nil or empty"
@@ -115,6 +119,7 @@ llmBindingKindMismatch = "model %s is a %s model and cannot be bound to the %s s
 llmBindingIncompatibleDimension = "embedding model %s is incompatible with the knowledge index dimension %d (the model returned %d dimensions); unbind the embedding slot if it is bound, then run `sync embedding-dimensions --dimensions %d` before binding"
 enumUnknownType = "unknown enum type `%s`"
 aiFeatureDisabled = "the AI feature is disabled"
+tagRuleRevealForbidden = "The rule reads sensitive field `%s` via crypto.reveal, but you do not have plaintext read permission for that field in the current namespace; remove the field or request the permission"
 aiSkillUnavailable = "the skill is unavailable or disabled"
 aiSkillNameExists = "a skill with the same name already exists"
 aiSkillBuiltinReadonly = "builtin skills are maintained by code and cannot be edited or deleted"
@@ -531,6 +536,9 @@ other = "whether the access key is enabled"
 [flag.create.access-key.ttl]
 other = "validity period of the access key from now (0 means never expires)"
 
+[flag.create.access-key.domain]
+other = "domains the access key may be used for (web for the management Web API, reporter for the capture client upload service; repeatable, prompted when omitted)"
+
 [flag.create.access-key.timeout]
 other = "database operation timeout"
 
@@ -671,7 +679,7 @@ other = "Please enter BPF filter expression (e.g. tcp port 80)"
 ["cli.input.prompt.CapturerConfigIn.Enabled"]
 other = "Enable this capturer?"
 
-["cli.input.prompt.CapturerCreateIn.Namespace"]
+["cli.input.prompt.capturerCreateInput.Namespace"]
 other = "Please enter namespace"
 
 ["cli.input.prompt.CapturerCreateIn.Name"]
@@ -703,6 +711,9 @@ other = "Enable this access key?"
 
 ["cli.input.prompt.createAccessKeyInput.TTL"]
 other = "Please enter the validity TTL (e.g. 8760h, 0 means never expires)"
+
+["cli.input.prompt.createAccessKeyInput.Domains"]
+other = "Please enter the available domains (web for management API, reporter for capturer reporting)"
 
 ["cli.input.prompt.createUserInput.Superuser"]
 other = "Create this user as a superuser?"
@@ -991,6 +1002,12 @@ other = "  Description:     [[.Value]]"
 [cli.user.access-key-enabled]
 other = "  Enabled:         [[.Value]]"
 
+[cli.user.access-key-domains]
+other = "  Domains:         [[.Value]]"
+
+[cli.user.access-key-domain-invalid]
+other = "invalid access key domain: [[.Value]] (valid values: [[.Valid]])"
+
 [cli.user.access-key-expired-at]
 other = "  ExpiredAt:       [[.Value]]"
 
@@ -1236,6 +1253,9 @@ other = "WARNING: Using embedded default password book. This is NOT safe for pro
 
 [cli.capturer.create-failed]
 other = "Cannot create capturer: [[.Err]]"
+
+[cli.capturer.namespace-not-found]
+other = "Namespace not found: [[.Namespace]]"
 
 [cli.capturer.created]
 other = "Capturer [[.Namespace]]/[[.Name]] ([[.Version]]) created successfully"
@@ -1883,10 +1903,12 @@ other = "List of supported languages/locales (ref: https://pkg.go.dev/github.com
 
 [tagrule]
 rego-invalid = "Rego rule violates the tag rule contract: it must be package zki with a tags rule"
+tag-not-literal = "Tag values must be string literals: they cannot be produced by crypto.reveal, function calls or input references, so plaintext or dynamic data is never exfiltrated as tags"
 lint-field-not-exist = "Field %s does not exist in the input document of this model, please check the spelling"
 lint-field-hint = "Please choose a valid field from the input field panel or the completion list"
 lint-sensitive-field = "Sensitive field %s is not exposed in the input document; use crypto.reveal(\"%s\") to get its plaintext"
 lint-sensitive-field-hint = "Call crypto.reveal(\"field\") in the rule; pick the field name from the input field panel"
+reveal-field-not-literal = "The field name passed to %s must be a string literal; variables or input fields are not allowed"
 
 [tagrule.hint]
 parse-unexpected = "Syntax error: unexpected token or keyword, please check the spelling and paired brackets/quotes"
@@ -2409,13 +2431,6 @@ other = "String"
 [enum.datasourceStruct.zset]
 other = "Sorted Set"
 
-# Policy effect (enum class policyEffect)
-[enum.policyEffect.allow]
-other = "Allow"
-
-[enum.policyEffect.deny]
-other = "Deny"
-
 # Permission template scope (enum class templateScope, from base.ScopeSystem / ScopeNamespace)
 [enum.templateScope.system]
 other = "Platform"
@@ -2484,10 +2499,16 @@ other = "Pending"
 [enum.notificationRecordStatus.success]
 other = "Success"
 
+# Namespace lifecycle status (enum class namespaceStatus)
+[enum.namespaceStatus.active]
+other = "Active"
+
+[enum.namespaceStatus.suspended]
+other = "Suspended"
+
 # Tag event alert status (enum class tagAlertStatus)
 [enum.tagAlertStatus.alerting]
 other = "Alerting"
-
 [enum.tagAlertStatus.closed]
 other = "Closed"
 

@@ -19,36 +19,28 @@ var enumBindings = map[string]map[string]string{
 		"httpVersion": "httpVersion",
 	},
 	"NotificationTargetListOut": {
-		"type":        "channelType",
-		"channelType": "channelType",
-		"language":    "language",
+		"language": "language",
 	},
 	"NotificationTemplateListOut": {
-		"event":       "notificationEvent",
-		"channelType": "channelType",
-		"source":      "notificationSource",
+		"source": "notificationSource",
 	},
 	"NotificationRecordListOut": {
-		"status":      "notificationRecordStatus",
-		"channelType": "channelType",
+		"status": "notificationRecordStatus",
+	},
+	"NamespaceListOut": {
+		"status": "namespaceStatus",
 	},
 	"TagEventRecordListOut": {
 		"status": "tagAlertStatus",
 	},
 	"LlmModelListOut": {
-		"kind":    "llmModelKind",
-		"apiMode": "llmAPIMode",
+		"kind": "llmModelKind",
 	},
 	"LlmModelDetailOut": {
-		"kind":    "llmModelKind",
-		"apiMode": "llmAPIMode",
+		"kind": "llmModelKind",
 	},
 	"LlmModelCreateIn": {
-		"kind":    "llmModelKind",
-		"apiMode": "llmAPIMode",
-	},
-	"LlmModelUpdateIn": {
-		"apiMode": "llmAPIMode",
+		"kind": "llmModelKind",
 	},
 	"LlmModelTestIn": {
 		"kind": "llmModelKind",
@@ -83,272 +75,7 @@ var enumBindings = map[string]map[string]string{
 	"AgentMemoryStatusIn": {
 		"status": "memoryStatus",
 	},
-	"RbacPolicyTemplateDetailOut": {
-		"scope": "templateScope",
-	},
-	"RbacPolicyTemplateListOut": {
-		"scope": "templateScope",
-	},
-	"RolePermissionDetailOut": {
-		"scope": "templateScope",
-	},
-	"NotificationChannelDetailOut": {
-		"type": "channelType",
-	},
-	"NotificationChannelListOut": {
-		"type": "channelType",
-	},
-	"NotificationChannelCreateIn": {
-		"type": "channelType",
-	},
-	"NotificationTargetDetailOut": {
-		"type":        "channelType",
-		"channelType": "channelType",
-		"language":    "language",
-	},
-	"NotificationTargetCreateIn": {
-		"language": "language",
-	},
-	"NotificationTargetUpdateIn": {
-		"language": "language",
-	},
-	"NotificationTemplateCreateIn": {
-		"event":       "notificationEvent",
-		"channelType": "channelType",
-		"language":    "language",
-	},
-	"NotificationRecordDetailOut": {
-		"status":      "notificationRecordStatus",
-		"channelType": "channelType",
-		"eventType":   "notificationEvent",
-	},
-	"DatasourceDetailOut": {
-		"type": "datasourceType",
-	},
-	"DatasourceListOut": {
-		"type": "datasourceType",
-	},
-	"DatasourceCreateIn": {
-		"type": "datasourceType",
-	},
-	"DatasourceTestIn": {
-		"type": "datasourceType",
-	},
-	"DatasourceIntrospectIn": {
-		"type": "datasourceType",
-	},
-	"LlmSlotBindingOut": {
-		"slot":         "llmSlot",
-		"kind":         "llmModelKind",
-		"requiredKind": "llmModelKind",
-	},
-	"AgentSkillItemOut": {
-		"source": "agentSkillSource",
-	},
-	"AgentSkillListOut": {
-		"source": "agentSkillSource",
-	},
-	"AgentSkillDetailOut": {
-		"source": "agentSkillSource",
-	},
-	"AgentSessionItemOut": {
-		"status":              "agentSessionStatus",
-		"slot":                "llmSlot",
-		"agentKind":           "agentKind",
-		"reviewValve":         "reviewValve",
-		"interactionState":    "agentInteractionState",
-		"interactionSubstate": "agentInteractionSubstate",
-	},
-	"AgentSessionCreateIn": {
-		"slot":        "llmSlot",
-		"agentKind":   "agentKind",
-		"reviewValve": "reviewValve",
-	},
-	"AgentSessionValveIn": {
-		"reviewValve": "reviewValve",
-	},
-	"AgentChatIn": {
-		"slot": "llmSlot",
-	},
-	"AgentMessageItemOut": {
-		"phase": "agentRunPhase",
-	},
-	"AgentLiveRunOut": {
-		"interactionState":    "agentInteractionState",
-		"interactionSubstate": "agentInteractionSubstate",
-	},
-	"AgentSlotStatusOut": {
-		"slot":    "llmSlot",
-		"kind":    "llmModelKind",
-		"apiMode": "llmAPIMode",
-	},
-	"PeriodicReportRunItemOut": {
-		"status": "periodicReportRunStatus",
-	},
-	"PeriodicReportRunListOut": {
-		"status": "periodicReportRunStatus",
-	},
-	"PeriodicReportRunDetailOut": {
-		"status": "periodicReportRunStatus",
-	},
-	"PeriodicReportFeedItemOut": {
-		"status": "periodicReportRunStatus",
-	},
-	"PeriodicReportFeedListOut": {
-		"status": "periodicReportRunStatus",
-	},
-	"KnowledgeDocumentDetailOut": {
-		"format": "documentFormat",
-		"status": "knowledgeDocStatus",
-	},
-	"KnowledgeDocumentReindexOut": {
-		"status": "knowledgeDocStatus",
-	},
-	"KnowledgeDocumentUploadOut": {
-		"status": "knowledgeDocStatus",
-	},
-	"TagEventRuleConditionIn": {
-		"model":     "tagRuleModel",
-		"dimension": "tagEventDimension",
-	},
-	"TagEventRuleConditionOut": {
-		"model":     "tagRuleModel",
-		"dimension": "tagEventDimension",
-	},
-	"TagEventRecordHitOut": {
-		"model":     "tagRuleModel",
-		"dimension": "tagEventDimension",
-	},
-	"TagEventRecordDetailOut": {
-		"status": "tagAlertStatus",
-	},
-	"TagEventRecordSendOut": {
-		"channelType": "channelType",
-		"status":      "notificationRecordStatus",
-	},
-	"PipelineTaskInfo": {
-		"type":  "taskType",
-		"state": "taskState",
-	},
-	"PipelineProcessingTaskInfo": {
-		"type": "taskType",
-	},
-	"DependencyItemOut": {
-		"category": "dependencyCategory",
-		"status":   "dependencyStatus",
-	},
-	"CapturerStatusItemOut": {
-		"status": "capturerStatus",
-	},
-	"NotificationGroupTargetOut": {
-		"type":        "channelType",
-		"channelType": "channelType",
-		"language":    "language",
-	},
-	"NotificationChannelTypeOut": {
-		"type": "channelType",
-	},
-	"NotificationTargetTestSendOut": {
-		"language": "language",
-	},
-	"NotificationTargetTestSendChannelOut": {
-		"type": "channelType",
-	},
-	"NotificationTargetTestSendTargetOut": {
-		"language": "language",
-	},
-	"NotificationTargetSendIn": {
-		"eventType": "notificationEvent",
-	},
-	"NotificationTargetSendOut": {
-		"eventType": "notificationEvent",
-	},
-	"NotificationTemplateRestoreDefaultIn": {
-		"event":    "notificationEvent",
-		"language": "language",
-	},
-	"NotificationTemplateRenderTestIn": {
-		"event":    "notificationEvent",
-		"language": "language",
-	},
-	"NotificationTemplateRenderTestOut": {
-		"event":       "notificationEvent",
-		"channelType": "channelType",
-		"language":    "language",
-	},
-	"NotificationTemplateDryRunIn": {
-		"event":    "notificationEvent",
-		"language": "language",
-	},
-	"NotificationTemplateDryRunOut": {
-		"event":       "notificationEvent",
-		"channelType": "channelType",
-		"language":    "language",
-	},
-	"NotificationTemplateEventMetaItemOut": {
-		"event": "notificationEvent",
-	},
-	"DatasourceTypeOut": {
-		"type": "datasourceType",
-	},
-	"AgentMemoryDetailOut": {
-		"agentKind": "agentKind",
-		"kind":      "memoryKind",
-		"status":    "memoryStatus",
-	},
-	"SkillInputFieldIn": {
-		"type": "skillInputFieldType",
-	},
-	"SkillInputFieldOut": {
-		"type": "skillInputFieldType",
-	},
-	"PeriodicReportSkillInputFieldOut": {
-		"type": "skillInputFieldType",
-	},
-	"ETLPipelineInspectorStateTaskDeleteIn": {
-		"state": "taskState",
-	},
-	"ETLPipelineInspectorStateTaskRunIn": {
-		"state": "taskState",
-	},
-	"TagRuleCreateIn": {
-		"model": "tagRuleModel",
-	},
-	"TagRuleDetailOut": {
-		"model": "tagRuleModel",
-	},
-	"TagRuleVersionOut": {
-		"model": "tagRuleModel",
-	},
-	"TagRuleValidateIn": {
-		"model": "tagRuleModel",
-	},
-	"TagRuleDryRunRuleIn": {
-		"model": "tagRuleModel",
-	},
-	"TagRuleDryRunGroupIn": {
-		"model": "tagRuleModel",
-	},
-	"TagRuleModelIn": {
-		"model": "tagRuleModel",
-	},
-	"TagRuleModelMetadataOut": {
-		"model": "tagRuleModel",
-	},
-	"TagRuleModelSamplesOut": {
-		"model": "tagRuleModel",
-	},
-	"TagRuleSampleDetailOut": {
-		"model": "tagRuleModel",
-	},
-	"TagRuleSampleCreateIn": {
-		"model": "tagRuleModel",
-	},
-	"TagEventRecordHitRecordsIn": {
-		"model": "tagRuleModel",
-	},
 	"ETLPipelineInspectorTaskListIn": {
-		"type":  "taskType",
-		"state": "taskState",
+		"type": "taskType",
 	},
 }

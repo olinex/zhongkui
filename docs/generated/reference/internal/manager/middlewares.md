@@ -454,7 +454,7 @@ func GetMessagePool(c *gin.Context) *message.Pool
 GetMessagePool 从 Gin 请求上下文中获取消息渠道连接池实例。 如果上下文中不存在该实例，则触发 panic（通常意味着未正确注册 MessagePoolMiddleware）。
 
 <a name="GetNamespace"></a>
-## func [GetNamespace](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/namspace.go#L96>)
+## func [GetNamespace](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/namespace.go#L113>)
 
 ```go
 func GetNamespace(c *gin.Context) (string, *response.CodeError)
@@ -649,7 +649,7 @@ func MessagePoolMiddleware(pool *message.Pool) gin.HandlerFunc
 MessagePoolMiddleware 创建一个 Gin 中间件，将消息渠道连接池实例注入请求上下文。 该中间件在请求处理链中调用 c.Set 将池实例存储到上下文中，使得后续处理函数可以 通过 GetMessagePool 获取同一连接池实例。
 
 <a name="NamespaceMiddleware"></a>
-## func [NamespaceMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/namspace.go#L55>)
+## func [NamespaceMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/namespace.go#L55>)
 
 ```go
 func NamespaceMiddleware(cfg *config.NamespaceConfig) gin.HandlerFunc
@@ -786,7 +786,7 @@ RbacSyncMiddleware 创建 Gin 中间件，把模块层 RBAC 策略同步器注�
 - gin.HandlerFunc: 注入同步器的中间件
 
 <a name="RequireNamespace"></a>
-## func [RequireNamespace](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/namspace.go#L115>)
+## func [RequireNamespace](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/namespace.go#L132>)
 
 ```go
 func RequireNamespace(c *gin.Context) (string, bool)
@@ -998,9 +998,9 @@ r.Use(ZapLoggerMiddleware(logger))
 ```
 
 <a name="AccessKeyAuthenticator"></a>
-## type [AccessKeyAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L18-L23>)
+## type [AccessKeyAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L19-L24>)
 
-AccessKeyAuthenticator 使用 X\-Access\-Key 请求头完成访问密钥签名鉴权。 令牌解析、方法比对、防重放、密钥状态与签名校验统一委托 internal/pkg/auth 的共享实现， 本类型只负责把 Web 请求的方法标识传入共享鉴权，并按用户标识加载用户。
+AccessKeyAuthenticator 使用 X\-Access\-Key 请求头完成访问密钥签名鉴权。 令牌解析、方法比对、防重放、密钥状态、签名校验与可用领域门禁统一委托 internal/pkg/auth 的共享实现， 本类型只负责声明 Web 服务要求的领域（auth.DomainWeb）、把 Web 请求的方法标识传入共享鉴权，并按用户标识加载用户。
 
 ```go
 type AccessKeyAuthenticator struct {
@@ -1009,7 +1009,7 @@ type AccessKeyAuthenticator struct {
 ```
 
 <a name="NewAccessKeyAuthenticator"></a>
-### func [NewAccessKeyAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L35>)
+### func [NewAccessKeyAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L36>)
 
 ```go
 func NewAccessKeyAuthenticator(keys *core.AccessKeyPool, db *database.DB) *AccessKeyAuthenticator
@@ -1025,7 +1025,7 @@ NewAccessKeyAuthenticator 创建访问密钥认证器。 参数:
 - \*AccessKeyAuthenticator: 新创建的认证器实例
 
 <a name="AccessKeyAuthenticator.AuthenticateRequest"></a>
-### func \(\*AccessKeyAuthenticator\) [AuthenticateRequest](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L57>)
+### func \(\*AccessKeyAuthenticator\) [AuthenticateRequest](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L59>)
 
 ```go
 func (a *AccessKeyAuthenticator) AuthenticateRequest(c *gin.Context) (*core.User, *response.CodeError)
@@ -1040,10 +1040,10 @@ AuthenticateRequest 认证当前请求，满足 CredentialAuthenticator 接口�
 返回:
 
 - \*core.User: 认证成功的用户对象
-- \*response.CodeError: 认证失败时返回 response.ErrBadAccessKey
+- \*response.CodeError: 认证失败时返回 response.ErrBadAccessKey； 密钥可用领域不覆盖 Web 服务时返回 response.ErrAccessKeyDomainForbidden
 
 <a name="AccessKeyAuthenticator.Match"></a>
-### func \(\*AccessKeyAuthenticator\) [Match](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L45>)
+### func \(\*AccessKeyAuthenticator\) [Match](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L46>)
 
 ```go
 func (a *AccessKeyAuthenticator) Match(c *gin.Context) bool
@@ -1052,7 +1052,7 @@ func (a *AccessKeyAuthenticator) Match(c *gin.Context) bool
 Match 报告当前请求是否携带访问密钥签名令牌。
 
 <a name="AccessKeyAuthenticator.Name"></a>
-### func \(\*AccessKeyAuthenticator\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L40>)
+### func \(\*AccessKeyAuthenticator\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L41>)
 
 ```go
 func (a *AccessKeyAuthenticator) Name() string

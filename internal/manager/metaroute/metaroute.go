@@ -1,6 +1,6 @@
 // Package metaroute 登记「接口元信息（OPTIONS）路由」的声明路径。
 //
-// 授权中间件对 OPTIONS 请求只做认证、不做 RBAC 校验（权限点只有 api:{FullPath} + POST，
+// 授权中间件对 OPTIONS 请求只做认证、不做 RBAC 校验（权限点只有 web:{FullPath} + POST，
 // OPTIONS 不注册权限模板）。为避免有人把业务处理器挂到 OPTIONS 上、从而绕过授权，
 // 该放行必须限定在「元信息路由」范围内：views.RegisterApi / RegisterListApi 在注册
 // OPTIONS 元信息路由时调用 Mark 登记路径，Authorize 仅对已登记的路径放行；

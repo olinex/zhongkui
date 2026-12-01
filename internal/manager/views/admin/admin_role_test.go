@@ -33,8 +33,8 @@ func TestRoleCreateWithPermissions(t *testing.T) {
 		// 操作者经用户组持有模板权限（鉴权链：用户 → 用户组 → p 行），enforcer 在路由装配时加载策略
 		groupKey := core.GroupKey(base.DefaultNamespace, "role-test")
 		So(db.Create(core.NewUserPolicy(actor.UnionID, groupKey, base.DefaultNamespace)).Error, ShouldBeNil)
-		So(db.Create(core.NewGroupPolicy(groupKey, first.Target, first.Action, base.DefaultNamespace, base.EffectAllow)).Error, ShouldBeNil)
-		So(db.Create(core.NewGroupPolicy(groupKey, second.Target, second.Action, base.DefaultNamespace, base.EffectAllow)).Error, ShouldBeNil)
+		So(db.Create(core.NewGroupPolicy(groupKey, first.Target, first.Action, base.DefaultNamespace)).Error, ShouldBeNil)
+		So(db.Create(core.NewGroupPolicy(groupKey, second.Target, second.Action, base.DefaultNamespace)).Error, ShouldBeNil)
 
 		r := setupUserTestRouterWithActor(db, base.DefaultNamespace, actor)
 		r.POST("/api/v1/admin/role/create", RoleCreate)

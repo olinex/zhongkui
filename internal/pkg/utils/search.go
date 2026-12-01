@@ -33,10 +33,41 @@ type FilterByOption struct {
 // SearchOptions 定义了搜索选项的配置结构
 // 用于描述前端可以使用的排序和过滤配置
 type SearchOptions struct {
-	OrderBy  []string          `json:"orderBy"`  // 可排序的字段列表
-	FilterBy []*FilterByOption `json:"filterBy"` // 可过滤的字段配置列表
-	Fields   []string          `json:"fields"`   // 可投影（字段选择）的字段列表
+	OrderBy       []string          `json:"orderBy"`       // 可排序的字段列表
+	FilterBy      []*FilterByOption `json:"filterBy"`      // 可过滤的字段配置列表
+	Fields        []string          `json:"fields"`        // 可投影（字段选择）的字段列表
+	KeywordFields []string          `json:"keywordFields"` // 可参与关键词（多列 OR）检索的字段列表
 }
+
+// KeywordQuery 一次多列关键词检索的请求：Value 为关键字，Fields 为限定的「列 + 动作」列表
+// （为空表示全部白名单列，动作取字段缺省动作）。组内条件以 OR 连接，
+// 但整体与 filterBy 及调用方固定条件之间恒为 AND。
+type KeywordQuery struct {
+	Value  string               `json:"value" mapstructure:"value" binding:"max=256"`
+	Fields []*KeywordFieldQuery `json:"fields" mapstructure:"fields" binding:"max=32,dive"`
+}
+
+// KeywordFieldQuery 关键词 OR 组中的单个条件：Name 为白名单列名，Action 为该列允许的过滤动作
+// （缺省取字段缺省动作；未在字段 actions 中声明的动作会被忽略）。
+type KeywordFieldQuery struct {
+	Name   string `json:"name" mapstructure:"name" binding:"required,max=64"`
+	Action string `json:"action" mapstructure:"action" binding:"omitempty,max=16"`
+}
+
+// KeywordField 一个可参与关键词检索的白名单列。
+// Name 为请求侧字段名（camelCase），Column 为数据库列名，Actions 为该列允许的过滤动作；
+// 由生成器从支持包含匹配的 string 类型过滤字段派生。
+type KeywordField struct {
+	Name    string
+	Column  string
+	Actions []string
+}
+
+// defaultKeywordAction 是关键词条件的缺省动作（包含匹配）。
+const defaultKeywordAction = "ctn"
+
+// ictnDefaultKeywordAction 缺省动作的兜底：字段只声明不区分大小写的包含匹配时使用。
+const ictnDefaultKeywordAction = "ictn"
 
 // OrderByItem 定义了排序项的接口
 // 实现此接口的类型可以提供排序所需的字段信息
@@ -58,11 +89,12 @@ type FilterByItem interface {
 // SearcherIn 定义了搜索输入参数的接口
 // 实现此接口的类型可以提供搜索所需的所有参数
 type SearcherIn interface {
-	GetGreedy() bool                      // 获取是否使用贪婪模式（OR 连接过滤条件）
 	GetPage() uint                        // 获取页码（从1开始）
 	GetPageSize() uint                    // 获取每页大小
 	GetOrderBy() []OrderByItem            // 获取排序项列表
 	GetFilterBy() map[string]FilterByItem // 获取过滤项映射表
+	GetKeyword() *KeywordQuery            // 获取关键词检索请求（可为 nil）
+	KeywordFields() []KeywordField        // 获取关键词检索白名单列
 	GetOptions() *SearchOptions           // 获取搜索选项配置
 }
 
@@ -85,108 +117,115 @@ type ProjectorSearcher interface {
 // item: 过滤项接口
 // f: 数据库查询构建函数（Where 或 Or）
 // 返回值：构建的数据库查询对象和可能的错误
-func convertFilterClause(item FilterByItem, f func(query any, args ...any) (tx *database.DB)) (*database.DB, error) {
+// buildFilterExpression 把过滤项翻译为 SQL 片段与参数（不含 AND / OR 连接符）。
+// 片段中的列名来自生成的过滤白名单，值一律走占位符绑定；由 convertFilterClause
+// 与关键词 OR 组共用，避免动作语义在两条链路上出现第二份实现。
+func buildFilterExpression(item FilterByItem) (string, []any, error) {
 	column := item.GetColumn()
 	action := item.GetAction()
 	value := item.GetValue()
 
 	switch action {
 	case "eq": // 等于
-		return f(column+" = ?", value), nil
+		return column + " = ?", []any{value}, nil
 	case "neq": // 不等于
-		return f(column+" != ?", value), nil
+		return column + " != ?", []any{value}, nil
 
 	// 前缀匹配相关操作
 	case "pfx", "npfx", "ipfx", "inpfx":
-		switch v := value.(type) {
-		case string:
-			var clause string
-			switch action {
-			case "pfx": // 前缀匹配（区分大小写）
-				clause = " LIKE ?"
-			case "npfx": // 非前缀匹配（区分大小写）
-				clause = " NOT LIKE ?"
-			case "ipfx": // 前缀匹配（不区分大小写）
-				clause = " ILIKE ?"
-			case "inpfx": // 非前缀匹配（不区分大小写）
-				clause = " NOT ILIKE ?"
-			}
-			return f(column+clause, v+"%"), nil
-		default:
-			return nil, errors.Newf("Invalid value type: %T for action: %s", value, action)
+		v, ok := value.(string)
+		if !ok {
+			return "", nil, errors.Newf("Invalid value type: %T for action: %s", value, action)
+		}
+		switch action {
+		case "pfx": // 前缀匹配（区分大小写）
+			return column + " LIKE ?", []any{v + "%"}, nil
+		case "npfx": // 非前缀匹配（区分大小写）
+			return column + " NOT LIKE ?", []any{v + "%"}, nil
+		case "ipfx": // 前缀匹配（不区分大小写）
+			return column + " ILIKE ?", []any{v + "%"}, nil
+		default: // inpfx：非前缀匹配（不区分大小写）
+			return column + " NOT ILIKE ?", []any{v + "%"}, nil
 		}
 
 	// 后缀匹配相关操作
 	case "sfx", "nsfx", "isfx", "insfx":
-		switch v := value.(type) {
-		case string:
-			var clause string
-			switch action {
-			case "sfx": // 后缀匹配（区分大小写）
-				clause = " LIKE ?"
-			case "nsfx": // 非后缀匹配（区分大小写）
-				clause = " NOT LIKE ?"
-			case "isfx": // 后缀匹配（不区分大小写）
-				clause = " ILIKE ?"
-			case "insfx": // 非后缀匹配（不区分大小写）
-				clause = " NOT ILIKE ?"
-			}
-			return f(column+clause, "%"+v), nil
-		default:
-			return nil, errors.Newf("Invalid value type: %T for action: %s", value, action)
+		v, ok := value.(string)
+		if !ok {
+			return "", nil, errors.Newf("Invalid value type: %T for action: %s", value, action)
+		}
+		switch action {
+		case "sfx": // 后缀匹配（区分大小写）
+			return column + " LIKE ?", []any{"%" + v}, nil
+		case "nsfx": // 非后缀匹配（区分大小写）
+			return column + " NOT LIKE ?", []any{"%" + v}, nil
+		case "isfx": // 后缀匹配（不区分大小写）
+			return column + " ILIKE ?", []any{"%" + v}, nil
+		default: // insfx：非后缀匹配（不区分大小写）
+			return column + " NOT ILIKE ?", []any{"%" + v}, nil
 		}
 
 	// 包含匹配相关操作
 	case "ctn", "nctn", "ictn", "inctn":
-		switch v := value.(type) {
-		case string:
-			var clause string
-			switch action {
-			case "ctn": // 包含匹配（区分大小写）
-				clause = " LIKE ?"
-			case "nctn": // 不包含匹配（区分大小写）
-				clause = " NOT LIKE ?"
-			case "ictn": // 包含匹配（不区分大小写）
-				clause = " ILIKE ?"
-			case "inctn": // 不包含匹配（不区分大小写）
-				clause = " NOT ILIKE ?"
-			}
-			return f(column+clause, "%"+v+"%"), nil
-		default:
-			return nil, errors.Newf("Invalid value type: %T for action: %s", value, action)
+		v, ok := value.(string)
+		if !ok {
+			return "", nil, errors.Newf("Invalid value type: %T for action: %s", value, action)
+		}
+		switch action {
+		case "ctn": // 包含匹配（区分大小写）
+			return column + " LIKE ?", []any{"%" + v + "%"}, nil
+		case "nctn": // 不包含匹配（区分大小写）
+			return column + " NOT LIKE ?", []any{"%" + v + "%"}, nil
+		case "ictn": // 包含匹配（不区分大小写）
+			return column + " ILIKE ?", []any{"%" + v + "%"}, nil
+		default: // inctn：不包含匹配（不区分大小写）
+			return column + " NOT ILIKE ?", []any{"%" + v + "%"}, nil
 		}
 
 	// 全文检索：column 须为 tsvector 列，按 plainto_tsquery('simple', ?) 匹配（多词按 AND 语义）
 	case "fts":
-		switch v := value.(type) {
-		case string:
-			return f(column+" @@ plainto_tsquery('simple', ?)", v), nil
-		default:
-			return nil, errors.Newf("Invalid value type: %T for action: %s", value, action)
+		v, ok := value.(string)
+		if !ok {
+			return "", nil, errors.Newf("Invalid value type: %T for action: %s", value, action)
 		}
+		return column + " @@ plainto_tsquery('simple', ?)", []any{v}, nil
 
 	case "nil": // 为空
-		return f(column + " IS NULL"), nil
+		return column + " IS NULL", nil, nil
 	case "nnil": // 不为空
-		return f(column + " IS NOT NULL"), nil
+		return column + " IS NOT NULL", nil, nil
 	case "lt": // 小于
-		return f(column+" < ?", value), nil
+		return column + " < ?", []any{value}, nil
 	case "lte": // 小于等于
-		return f(column+" <= ?", value), nil
+		return column + " <= ?", []any{value}, nil
 	case "gt": // 大于
-		return f(column+" > ?", value), nil
+		return column + " > ?", []any{value}, nil
 	case "gte": // 大于等于
-		return f(column+" >= ?", value), nil
+		return column + " >= ?", []any{value}, nil
 	default:
-		return nil, errors.Newf("Invalid action: %s", action)
+		return "", nil, errors.Newf("Invalid action: %s", action)
 	}
 }
 
-// injectMultiModerateFilterClauses 注入多个过滤条件，使用 AND 连接（保守模式）
+// convertFilterClause 将过滤项转换为数据库查询条件
+// item: 过滤项接口
+// f: 数据库查询构建函数（Where 或 Or）
+// 返回值：构建的数据库查询对象和可能的错误
+func convertFilterClause(item FilterByItem, f func(query any, args ...any) (tx *database.DB)) (*database.DB, error) {
+	expr, args, err := buildFilterExpression(item)
+	if err != nil {
+		return nil, err
+	}
+	return f(expr, args...), nil
+}
+
+// injectAndFilterClauses 注入多个过滤条件，使用 AND 连接。
+// 前端 filterBy 条件与调用方已固定在 builder 上的安全 / 业务条件恒为 AND 关系，
+// 任何“把 filterBy 平铺成 OR”的写法都会让宽条件挤出窄条件，属越权缺陷。
 // builder: 数据库查询构建器
 // items: 过滤项映射表
 // 返回值：构建的数据库查询对象和可能的错误
-func injectMultiModerateFilterClauses(builder *database.DB, items map[string]FilterByItem) (*database.DB, error) {
+func injectAndFilterClauses(builder *database.DB, items map[string]FilterByItem) (*database.DB, error) {
 	for _, item := range items {
 		temp, err := convertFilterClause(item, builder.Where)
 		if err != nil {
@@ -197,19 +236,116 @@ func injectMultiModerateFilterClauses(builder *database.DB, items map[string]Fil
 	return builder, nil
 }
 
-// injectMultiGreedyFilterClauses 注入多个过滤条件，使用 OR 连接（贪婪模式）
+// injectKeywordGroup 把关键词按白名单列与逐列动作构造为单个 OR 组，再以 AND 挂到既有条件上。
+// 白名单之外的列、未在列 actions 中声明的动作静默忽略（与字段投影对未知字段的处理一致）；
+// value 去空白后为空、或没有命中任何合法条件时不注入任何条件。
+// 白名单由生成器从 string 类型过滤字段派生，客户端无法指定任意列或动作。
 // builder: 数据库查询构建器
-// items: 过滤项映射表
+// query: 关键词检索请求（可为 nil）
+// fields: 该接口的可检索列白名单
 // 返回值：构建的数据库查询对象和可能的错误
-func injectMultiGreedyFilterClauses(builder *database.DB, items map[string]FilterByItem) (*database.DB, error) {
-	for _, item := range items {
-		temp, err := convertFilterClause(item, builder.Or)
+func injectKeywordGroup(builder *database.DB, query *KeywordQuery, fields []KeywordField) (*database.DB, error) {
+	if query == nil {
+		return builder, nil
+	}
+	value := strings.TrimSpace(query.Value)
+	if value == "" {
+		return builder, nil
+	}
+	allowed := make(map[string]KeywordField, len(fields))
+	for _, field := range fields {
+		allowed[field.Name] = field
+	}
+	wanted := query.Fields
+	if len(wanted) == 0 {
+		// 未限定列：全部白名单列各取缺省动作
+		wanted = make([]*KeywordFieldQuery, 0, len(fields))
+		for _, field := range fields {
+			wanted = append(wanted, &KeywordFieldQuery{Name: field.Name})
+		}
+	}
+	// 组内条件以 OR 拼接并整体加括号：即使当前 builder 尚无其它条件，也必须保持括号，
+	// 否则后续追加的 AND 条件会因 SQL 优先级落到组内最后一个条件上（宽条件挤出窄条件）。
+	// 列名来自生成的白名单、动作限定在该字段声明的 actions 内，值走占位符绑定。
+	clauses := make([]string, 0, len(wanted))
+	args := make([]any, 0, len(wanted))
+	for _, want := range wanted {
+		if want == nil {
+			continue
+		}
+		field, ok := allowed[want.Name]
+		if !ok {
+			continue
+		}
+		action := strings.TrimSpace(want.Action)
+		if action == "" {
+			action = defaultActionOf(field.Actions)
+		}
+		// 字段未声明该动作时忽略该条件（与未知列静默忽略一致，避免越权构造组合）
+		if action == "" || !hasAction(field.Actions, action) {
+			continue
+		}
+		expr, exprArgs, err := buildFilterExpression(&keywordFilterItem{
+			column: field.Column,
+			action: action,
+			value:  value,
+		})
 		if err != nil {
 			return nil, errors.WithStack(err)
 		}
-		builder = temp
+		clauses = append(clauses, expr)
+		args = append(args, exprArgs...)
 	}
-	return builder, nil
+	if len(clauses) == 0 {
+		return builder, nil
+	}
+	expr := strings.Join(clauses, " OR ")
+	// 已有 WHERE 时由 GORM 在拼接 AND 时自动为整组加括号；否则必须显式加，
+	// 避免“当前只有关键词条件”时生成无括号的顶层 OR，后被追加的 AND 条件抢先结合。
+	if _, ok := builder.Statement.Clauses["WHERE"]; ok {
+		return builder.Where(expr, args...), nil
+	}
+	return builder.Where("("+expr+")", args...), nil
+}
+
+// keywordFilterItem 把单个关键词条件适配为 FilterByItem，复用统一的动作 → SQL 翻译。
+type keywordFilterItem struct {
+	column string
+	action string
+	value  any
+}
+
+// GetName 返回关键词条件名称（与列名一致，仅用于接口实现）。
+func (i *keywordFilterItem) GetName() string { return i.column }
+
+// GetColumn 返回关键词条件对应的数据库列名。
+func (i *keywordFilterItem) GetColumn() string { return i.column }
+
+// GetAction 返回关键词条件的过滤动作。
+func (i *keywordFilterItem) GetAction() string { return i.action }
+
+// GetValue 返回关键词条件的比较值。
+func (i *keywordFilterItem) GetValue() any { return i.value }
+
+// defaultActionOf 返回字段的缺省关键词动作：优先区分大小写的包含匹配，其次不区分大小写的包含匹配。
+func defaultActionOf(actions []string) string {
+	if hasAction(actions, defaultKeywordAction) {
+		return defaultKeywordAction
+	}
+	if hasAction(actions, ictnDefaultKeywordAction) {
+		return ictnDefaultKeywordAction
+	}
+	return ""
+}
+
+// hasAction 判断字段声明的动作列表是否包含指定动作。
+func hasAction(actions []string, action string) bool {
+	for _, a := range actions {
+		if a == action {
+			return true
+		}
+	}
+	return false
 }
 
 // injectOrderClauses 注入排序条件
@@ -246,23 +382,22 @@ func paginate(builder *database.DB, searcher SearcherIn) *database.DB {
 }
 
 // BuildSearchCondQuery 构建仅含过滤条件的查询前缀（无排序/分页/总数列）。
-// 作为 BuildSearchQuery（合并流程）与 BuildSearchDataQuery（拆分流程）共用的共享步骤，
+// 作为 BuildSearchCountQuery 与 BuildSearchDataQuery 共用的共享步骤，
 // 供 ClickHouse 等大宽表列表接口使用：先以 count(*) 轻量统计总数，
 // 避免 COUNT(*) OVER() 窗口函数在 LIMIT 前强制物化全部命中行的所有列。
+//
+// 条件之间恒为 AND：前端 filterBy、关键词 OR 组、调用方已固定在 builder 上的
+// 命名空间 / 归属等安全条件三者互不覆盖，避免宽条件挤出窄条件造成越权。
 //
 // 以独立 Session 隔离构建链：GORM 的 clone:0 实例上 Where 会原地追加条件，
 // 若调用方复用同一 db 实例先后构建 count 与 data 两条链，条件会被重复注入。
 func BuildSearchCondQuery(db *database.DB, searcher SearcherIn) (*database.DB, error) {
 	builder := db.Session(&gorm.Session{})
-	filterBy := searcher.GetFilterBy()
-	var err error
-
-	// 根据贪婪模式选择不同的过滤条件注入方式
-	if searcher.GetGreedy() {
-		builder, err = injectMultiGreedyFilterClauses(builder, filterBy)
-	} else {
-		builder, err = injectMultiModerateFilterClauses(builder, filterBy)
+	builder, err := injectAndFilterClauses(builder, searcher.GetFilterBy())
+	if err != nil {
+		return nil, errors.WithStack(err)
 	}
+	builder, err = injectKeywordGroup(builder, searcher.GetKeyword(), searcher.KeywordFields())
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}

@@ -44,7 +44,7 @@ type metaTestOut struct {
 type metaTestSearchIn struct {
 	Page     uint   `mapstructure:"page" binding:"min=1,max=100"`
 	PageSize uint   `mapstructure:"pageSize" binding:"oneof=10 20 50 100"`
-	Greedy   bool   `mapstructure:"greedy"`
+	Keyword  string `mapstructure:"keyword"`
 	Internal string // 无 json 与 mapstructure 标签，应被忽略
 }
 
@@ -164,8 +164,8 @@ func TestGetStructMeta(t *testing.T) {
 			So(fields["page"].Type, ShouldEqual, "uint")
 			So(fields["page"].Binding, ShouldEqual, "min=1,max=100")
 			So(fields["pageSize"].Binding, ShouldEqual, "oneof=10 20 50 100")
-			So(fields["greedy"].Type, ShouldEqual, "bool")
-			So(fields["greedy"].Kind, ShouldEqual, KindBoolean)
+			So(fields["keyword"].Type, ShouldEqual, "string")
+			So(fields["keyword"].Kind, ShouldEqual, KindString)
 			So(fields["Internal"], ShouldBeNil)
 		})
 

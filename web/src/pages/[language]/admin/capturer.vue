@@ -8,6 +8,7 @@
         :actions="getActions"
         :batch-actions="getBatchActions"
         :create="openCreateDialogAction"
+        :perms="{ create: Perm.admin.capturer.create, delete: Perm.admin.capturer.remove }"
         :project-fields="projectFields"
         model-name="capturer"
       />
@@ -269,6 +270,7 @@ import {
   namespaceListGet,
 } from "@/apis/admin";
 import { getResponse, getSimpleResponse } from "@/apis/base";
+import { Perm } from "@/perms";
 import type { BatchActions, ItemActions } from "@/components/@types/table";
 import BpfExprField from "@/components/forms/BpfExprField.vue";
 import type { CapturerDetailOut } from "./@types";

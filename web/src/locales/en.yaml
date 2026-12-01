@@ -57,6 +57,9 @@ model:
       field: Field
       action: Action
       search: Search
+      searchSelected: Search Selected
+      searchCandidates: Search Candidates
+      searchAllFields: All Fields
       value: Value
       encrypted: Encrypted
       # Generic time range filter labels (shared fields, not model-specific)
@@ -261,17 +264,18 @@ model:
       name: Name
       description: Description
       builtin: Builtin Role
-      permissions: Permission Templates
+      permissions: Permission Template Count
       target: Target
       action: Action
       scope: Scope
+    permissionsCount: "{count}"
+    permissionsHint: Number of permission templates bound to this role; use the row actions to view them
   policy:
     name: Policy
     field:
       namespace: Namespace
       name: Name
       target: Target
-      effect: Effect
       action: Action
       createdAt: Created At
       createdAtTime: Created At Time
@@ -306,6 +310,9 @@ model:
       updatedAtDate: Updated At Date
       name: Name
       description: Description
+      status: Status
+      invite: Also generate an admin invitation code
+      invitationCode: Invitation Code
   capturer:
     name: Capturer
     field:
@@ -343,6 +350,12 @@ model:
       lastAccessAt: Last Access At
       enabled: Enabled
       description: Description
+      accessKeyID: Access Key ID
+      accessKeySecret: Access Key Secret
+      domains: Domains
+    domain:
+      web: Management Web API
+      reporter: Capture Client Upload
   aiDocument:
     name: Knowledge Document
     field:
@@ -1486,7 +1499,6 @@ action:
   previousRecord: Previous record
   nextRecord: Next record
   currentTime: Current Time
-  copySecret: Copy Secret
   validate: Validate
   dryRun: Dry Run
   version: Version
@@ -1582,6 +1594,9 @@ title:
   emailChange: Sign-in Email
   frontendConfigSync: Frontend Config Sync
   accessKey: Access Key
+  namespaceInvitation: Join a Tenant
+  accessKeyDomains: Edit Domains
+  secretOnce: Access Key Created
   aiKnowledge: Knowledge Base
   aiMemory: Memory
   aiSkill: Skill Management
@@ -1949,6 +1964,11 @@ profile:
   infoSubtitle: Update your nickname, then click "Update" to save
   emailSubtitle: Your sign-in email is a password-recovery credential; changing it requires your current password
   accessKeySubtitle: Access keys enable programmatic API access; keep them safe after creation
+  namespaceInvitationSubtitle: Redeem an invitation code to join another tenant without leaving your current account
+  namespaceInvitationHint: The code is issued by the tenant administrator; redeeming adds you to the specified group and switches your current namespace
+  namespaceInvitationRedeemed: "Joined {namespace} as {group}"
+  accessKeyDomainsHint: "Domains decide which services the key can be used for: the management Web API and capture client uploads. Changes take effect immediately"
+  secretOnceTip: The secret is shown only once at creation. It cannot be viewed again after closing, so copy and store it securely now
   passwordSubtitle: Change your sign-in password. Prefer a strong password and rotate it regularly
   emptyAccessKeys: No access keys yet
   configSyncSubtitle: Keep browser page configuration (theme, language, sidebar, etc.) in sync across hosts
@@ -1991,6 +2011,8 @@ notice:
   printReady: 'Print view opened; choose "Save as PDF" in the print dialog'
   printBlocked: The print view was blocked by the browser; allow this site to open new windows and try again
   deleteConfirm: "Confirm deleting {category} {key}?"
+  namespaceStatusConfirm: "Confirm changing the status of namespace {key}? While suspended, its members cannot sign in or manage it, but capture reporting and data processing continue (preserving on-site evidence); everything resumes after reactivation."
+  namespaceInvitationHint: "Hand this code to the first administrator of the new tenant. They redeem it on their profile page to join the tenant-admin group. The code is shown only once."
   archiveConfirm: "Confirm archiving {category} {key}?"
   cancelConfirm: "Confirm canceling {category} {key}?"
   runConfirm: "Confirm running {category} {key}?"

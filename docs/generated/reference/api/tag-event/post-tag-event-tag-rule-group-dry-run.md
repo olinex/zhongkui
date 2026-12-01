@@ -16,7 +16,7 @@
 
 ```json
 {
-  "model": "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
+  "model": "string",
   "rules": [
     {
       "name": "draft",
@@ -31,7 +31,7 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| model | string | 是 | required | tagRuleModel：zhongkuisec.com/zhongkui/internal/models/network.HttpTransport | - |
+| model | string | 是 | required | - | - |
 | rules | []*tag.TagRuleDryRunRegoIn | 是 | required,min=1 | - | - |
 | input | map[string]interface {} | 是 | required | - | - |
 

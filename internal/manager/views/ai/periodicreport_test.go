@@ -70,7 +70,7 @@ func seedPeriodicReportRun(t *testing.T, db *database.DB, namespace, objectKey s
 func seedPeriodicReportPlanAndRun(t *testing.T, db *database.DB, namespace, objectKey string) (uint, uint) {
 	t.Helper()
 	if err := db.Exec(
-		`INSERT INTO namespaces (name, description) VALUES (?, '') ON CONFLICT (name) DO NOTHING`,
+		`INSERT INTO namespaces (name, description, created_by) VALUES (?, '', '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
 		namespace,
 	).Error; err != nil {
 		t.Fatalf("seed periodic report run namespace %q: %v", namespace, err)

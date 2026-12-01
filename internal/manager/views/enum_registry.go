@@ -3,7 +3,7 @@
 //
 // 背景：枚举取值空间的声明与注册全部下沉到视图层之外，且一律由「取值空间的归属包」就地声明——
 // 归属包即该取值空间的定义处：取值空间固定者声明在其常量/清单所在的包（base 的 language /
-// policyEffect、models/network 的 httpMethod / httpVersion、models/core 的 notificationSource /
+// templateScope、models/network 的 httpMethod / httpVersion、models/core 的 notificationSource /
 // notificationRecordStatus / llmSlot、models/tag 的 tagAlertStatus、vtab 的 datasourceStruct、pkg/llm
 // 的 llmModelKind / chunkUnitKind、models/core 的 llmToolSource、models/ai 的 agentKind /
 // agentRunStatus / memoryKind / memoryStatus、ai/tools/mcp 的 mcpTransport，均在包内 init 经

@@ -47,6 +47,13 @@ const description = yup
   .min(6)
   .max(256)
   .label("model.accessKey.field.description");
+// 可用领域由用户显式选择，至少一项；取值与后端领域清单保持一致（web / reporter）
+const domains = yup
+  .array()
+  .of(yup.string().oneOf(["web", "reporter"]))
+  .min(1)
+  .required()
+  .label("model.accessKey.field.domains");
 const expiredAt = yup.date().default(null).nullable().label("model.accessKey.field.description");
 
 // loginSchema 登录表单校验 schema。
@@ -118,5 +125,6 @@ export const adminResetPasswordSchema = yup.object({
 export const accessKeySchema = yup.object({
   enabled,
   description,
+  domains,
   expiredAt,
 });

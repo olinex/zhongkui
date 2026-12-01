@@ -193,6 +193,16 @@ type HealthServerConfig struct {
 	ServiceName string `mapstructure:"serviceName" default:"healthcheck" comment:"健康检查的服务名称 (ref: https://github.com/grpc/grpc-go/blob/master/health/server.go)"`
 }
 
+// ReporterFeedbackConfig 定义 Reporter 服务端状态反馈（Feedback）流的运行时参数，
+// 挂载在 `grpc.server.reporter.feedback` 下：它与该服务的传输 / 认证配置同属装配参数。
+type ReporterFeedbackConfig struct {
+	// LeaseDuration 是 Feedback 状态写入 etcd 时使用的租约时长。
+	//
+	// 该配置项本身就是租约值：默认 60s，取值范围 1s~1h（由 binding 约束）。
+	// 采集端请求里的 timeoutSeconds 不再决定服务端租约，避免客户端任意延长状态存活时间。
+	LeaseDuration time.Duration `mapstructure:"leaseDuration" default:"60s" binding:"min=1s,max=1h" comment:"Feedback 状态在 etcd 中的租约时长（默认 60s，取值范围 1s~1h；采集端请求中的 timeoutSeconds 不再生效）"`
+}
+
 // ServerConfig 是gRPC服务器的主要配置结构。
 // 将所有配置方面：网络、TLS、身份验证、保活和健康检查组合成一个全面的配置。
 type ServerConfig struct {
@@ -205,6 +215,9 @@ type ServerConfig struct {
 	// 身份验证配置用于保护对gRPC服务器的访问。
 	// 定义传入请求的身份验证方法和要求。
 	Auth AuthServerConfig `mapstructure:"auth" comment:"gRPC 服务器身份验证配置 (ref: https://pkg.go.dev/google.golang.org/grpc#ServerOption)"`
+
+	// Feedback 是 Reporter 服务端的状态反馈配置（仅 Reporter 服务使用）。
+	Feedback ReporterFeedbackConfig `mapstructure:"feedback" comment:"采集状态反馈（Feedback）配置"`
 
 	// 保活配置用于连接管理和健康监控。
 	// 控制连接超时、ping间隔和连接生命周期。

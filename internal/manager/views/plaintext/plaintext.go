@@ -9,7 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
-	"zhongkuisec.com/zhongkui/internal/manager/views"
+	"zhongkuisec.com/zhongkui/internal/manager/views/utils"
 	"zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/models/network"
@@ -130,7 +130,7 @@ func CryptoPlaintextGet(c *gin.Context) {
 // body 内容以 Zkcn（zstd + AES-GCM）加密存储在 S3，请求体 {object_key} 指定对象键；
 // 先按 model + field 构成权限点 object 做 RBAC 静态授权，再校验对象键（末段以「{namespace}.」
 // 开头，约定见 internal/pkg/s3/key.go）的命名空间与字段均匹配当前请求（见
-// views.AuthorizeTrafficBodyObject），最后读取并解密解压后以 application/octet-stream 返回原始字节流。
+// utils.AuthorizeTrafficBodyObject），最后读取并解密解压后以 application/octet-stream 返回原始字节流。
 // 新增模型的 S3 字段仅需 RegisterPlaintextModel 注册模型 + 补模板种子，无需新增接口。
 func S3PlaintextGet(c *gin.Context) {
 	var in S3PlaintextIn
@@ -144,7 +144,12 @@ func S3PlaintextGet(c *gin.Context) {
 	}
 	// 对象级授权：字段权限只说明「可看该字段」，不说明「可看任意对象键」；
 	// 对象键须归属当前命名空间下该模型的对应字段，否则越租户读取他人流量正文
-	if err := views.AuthorizeTrafficBodyObject(c, in.Model, in.Field, in.ObjectKey); err != nil {
+	namespace, nsErr := middlewares.GetNamespace(c)
+	if nsErr != nil {
+		nsErr.AbortWithGinH(c)
+		return
+	}
+	if err := utils.AuthorizeTrafficBodyObject(namespace, in.Model, in.Field, in.ObjectKey); err != nil {
 		err.AbortWithGinH(c)
 		return
 	}

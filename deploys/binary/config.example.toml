@@ -442,7 +442,9 @@ certFilePath = '/etc/zhongkui/certs/reporter-cert.pem'
 [grpc.client.reporter.auth]
 enabled = true
 authorize = 'accesskeySecret'
-# 通过 zki create access-key 创建后填入
+# 必须填入以 `zki create access-key ... --domain reporter` 签发的访问密钥；
+# 仅含 web 领域（含 Web 端自助创建）的密钥会被 Reporter 拒绝认证。
+# 密钥所属账号还需在采集器所属命名空间加入内置用户组 traffic-collector（流量采集者）。
 accessKeyID = '<CHANGE_ME>'
 accessKeySecret = '<CHANGE_ME>'
 
@@ -450,6 +452,11 @@ accessKeySecret = '<CHANGE_ME>'
 time = '1m0s'
 timeout = '20s'
 permitWithoutStream = true
+
+[grpc.server.reporter.feedback]
+# Feedback 状态在 etcd 中的租约时长（默认 60s，取值范围 1s~1h；
+# 采集端请求里的 timeoutSeconds 不再生效）
+leaseDuration = '1m0s'
 
 [s3]
 # S3 兼容对象存储端点（host:port，不含协议）

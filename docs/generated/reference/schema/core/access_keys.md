@@ -25,6 +25,7 @@ AccessKey 表示一个访问键实体，用于 API 认证和授权
 | access_key_id | VARCHAR(32) | 是 | - | AccessKeyID 是访问键的唯一标识符 长度为 32 字符，用于 API 请求的身份识别 |
 | access_key_secret | BYTEA | 是 | - | AccessKeySecret 是访问键的密钥 通过 AES-GCM 加密存储，读取时自动解密 |
 | description | VARCHAR(256) | 是 | - | Description 是访问键的可选描述信息 用于标识访问键的用途或所有者 |
+| domains | JSONB | 否 | - | DomainsJSON 是访问键的可用领域 取值见 auth.DomainWeb 与 auth.DomainReporter，决定该密钥可用于哪些对外服务 字段名带上 JSON 后缀以便同时提供同名的 Domains() 接口方法 |
 | expired_at | TIMESTAMPTZ | 是 | - | RawExpiredAt 是访问键的过期时间 nil 表示永不过期 非 nil 表示在该时间点后访问键将失效 |
 | last_access_at | TIMESTAMPTZ | 是 | - | LastAccessAt 记录最后一次使用该访问键的时间 用于监控和审计目的 |
 

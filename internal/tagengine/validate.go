@@ -35,6 +35,8 @@ const (
 	lintSensitiveFieldKey = "tagrule.lint-sensitive-field"
 	// lintSensitiveFieldHintKey 敏感字段引用的提示消息键（引导改用 crypto.reveal）
 	lintSensitiveFieldHintKey = "tagrule.lint-sensitive-field-hint"
+	// tagValueNotLiteralKey tags 规则产出的标签值不是字符串字面量时的错误消息键
+	tagValueNotLiteralKey = "tagrule.tag-not-literal"
 )
 
 type unwrapper interface{ Unwrap() error }
@@ -74,6 +76,14 @@ func ValidateRego(source string) error {
 		ParserOptions: ast.ParserOptions{RegoVersion: ast.RegoV1},
 	}); err != nil {
 		return errors.WithStack(err)
+	}
+	// crypto.reveal 的字段名必须是字面量：动态字段名无法在写入期按操作人权限授权，
+	// 也无法落入规则声明集合，属非法用法。
+	if errs := tagValueErrors(module); len(errs) > 0 {
+		return errors.WithStack(ErrInvalidRego)
+	}
+	if _, errs := revealFieldsOfModule(module); len(errs) > 0 {
+		return errors.WithStack(ErrInvalidRego)
 	}
 	return nil
 }
@@ -124,6 +134,16 @@ func InspectRego(source string) ([]RegoError, bool) {
 		ParserOptions: ast.ParserOptions{RegoVersion: ast.RegoV1},
 	}); err != nil {
 		return extractRegoErrors(err), false
+	}
+	// 标签值必须是字符串字面量：禁止 crypto.reveal / 函数调用 / input 引用生成标签，
+	// 否则可把解密后的明文或其他动态数据当作标签带出系统。
+	if errs := tagValueErrors(module); len(errs) > 0 {
+		return errs, false
+	}
+	// crypto.reveal 只接受字面量字段名：写入期需据此逐字段授权并落库，
+	// 动态字段名无法授权，直接在语法/契约层拒绝。
+	if _, errs := revealFieldsOfModule(module); len(errs) > 0 {
+		return errs, false
 	}
 	return nil, true
 }
@@ -225,6 +245,67 @@ func regoHintFor(e *ast.Error) string {
 		}
 	}
 	return ""
+}
+
+// tagValueErrors 校验 tags 规则产出的标签值必须是字符串字面量。
+//
+// 为什么：标签会落库（tag_summings）并进入通知、AI 上下文等下游。若允许
+// `tags contains crypto.reveal("x")`、`tags contains sprintf(...)` 或引用 input 字段生成标签，
+// 规则作者就能把解密后的明文（或任意动态数据）当作标签带出系统，绕过字段级明文权限，
+// 也让标签失去「静态可审计」的性质。故契约收紧为：
+//   - `tags contains <值>` 的值必须是字符串字面量；
+//   - 整体赋值 `tags := ...` 只能是字符串字面量，或仅由字符串字面量构成的集合/数组。
+//
+// 语法/契约错误由 InspectRego 先行处理，此处只负责标签值形态。
+func tagValueErrors(module *ast.Module) []RegoError {
+	if module == nil {
+		return nil
+	}
+	var errs []RegoError
+	for _, rule := range module.Rules {
+		if rule.Head == nil || rule.Head.Name.String() != regoTagsRuleName {
+			continue
+		}
+		if tagHeadUsesLiteral(rule.Head) {
+			continue
+		}
+		item := RegoError{Type: "error", Message: tagValueNotLiteralKey}
+		if rule.Head.Location != nil {
+			item.Line = rule.Head.Location.Row
+			item.Column = rule.Head.Location.Col
+		}
+		errs = append(errs, item)
+	}
+	return errs
+}
+
+// tagHeadUsesLiteral 判断 tags 规则头是否只由字符串字面量构成。
+//
+// Rego v1 解析后，`tags contains "x"` 的标签值落在 Head.Key 上（Head.Value 为空），
+// 而整体赋值 `tags := {...}` 的值落在 Head.Value 上；两者形态不同，需分别判定：
+//   - contains 形式：Key 必须是字符串字面量；同时带 Value 的对象/部分对象规则不产出标签集合，一并拒绝；
+//   - 整体赋值：Value 必须是字符串字面量，或集合/数组且其每个元素都是字符串字面量。
+func tagHeadUsesLiteral(head *ast.Head) bool {
+	if head.Key != nil {
+		if head.Value != nil {
+			return false
+		}
+		_, ok := head.Key.Value.(ast.String)
+		return ok
+	}
+	if head.Value == nil {
+		return false
+	}
+	literal := true
+	ast.WalkTerms(head.Value, func(term *ast.Term) bool {
+		switch term.Value.(type) {
+		case ast.String, ast.Set, *ast.Array:
+		default:
+			literal = false
+		}
+		return false
+	})
+	return literal
 }
 
 // ValidateRegoRules 校验一组候选规则的 Rego 合法性，作为 validate / dry-run /

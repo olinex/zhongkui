@@ -50,6 +50,74 @@ func TestValidateRego(t *testing.T) {
 	})
 }
 
+// TestInspectRegoTagValueLiteral 验证标签值必须是字符串字面量：
+// 禁止 crypto.reveal / 函数调用 / input 引用生成标签，避免明文或动态数据被当作标签外传。
+func TestInspectRegoTagValueLiteral(t *testing.T) {
+	Convey("Test tag value literal contract", t, func() {
+		Convey("字面量标签合法", func() {
+			for _, source := range []string{
+				"package zki\n" + `tags contains "x" if { input.method == "GET" }`,
+				"package zki\n" + `tags := {"x", "y"}`,
+				"package zki\n" + `tags := {"x", "y"} if { input.method == "GET" }`,
+			} {
+				errs, ok := InspectRego(source)
+				So(ok, ShouldBeTrue)
+				So(errs, ShouldBeEmpty)
+			}
+		})
+
+		Convey("crypto.reveal 生成的标签被拒绝", func() {
+			errs, ok := InspectRego(`package zki
+
+tags contains crypto.reveal("auth") if {
+	true
+}`)
+			So(ok, ShouldBeFalse)
+			So(errs, ShouldHaveLength, 1)
+			So(errs[0].Message, ShouldEqual, "tagrule.tag-not-literal")
+			So(errs[0].Line, ShouldBeGreaterThan, 0)
+		})
+
+		Convey("函数调用生成的标签被拒绝", func() {
+			errs, ok := InspectRego(`package zki
+
+tags contains sprintf("%s-login", [input.method]) if {
+	true
+}`)
+			So(ok, ShouldBeFalse)
+			So(errs, ShouldHaveLength, 1)
+			So(errs[0].Message, ShouldEqual, "tagrule.tag-not-literal")
+		})
+
+		Convey("input 引用生成的标签被拒绝", func() {
+			errs, ok := InspectRego(`package zki
+
+tags contains input.method if {
+	true
+}`)
+			So(ok, ShouldBeFalse)
+			So(errs[0].Message, ShouldEqual, "tagrule.tag-not-literal")
+		})
+
+		Convey("整体赋值中出现非字面量元素被拒绝", func() {
+			errs, ok := InspectRego(`package zki
+
+tags := {"static", crypto.reveal("body")}`)
+			So(ok, ShouldBeFalse)
+			So(errs, ShouldHaveLength, 1)
+			So(errs[0].Message, ShouldEqual, "tagrule.tag-not-literal")
+		})
+
+		Convey("ValidateRego 同样拒绝非字面量标签", func() {
+			So(ValidateRego(`package zki
+
+tags contains crypto.reveal("auth") if {
+	true
+}`), ShouldNotBeNil)
+		})
+	})
+}
+
 // TestInspectRego 验证 InspectRego 返回的错误列表与行列定位。
 func TestInspectRego(t *testing.T) {
 	Convey("Test InspectRego", t, func() {

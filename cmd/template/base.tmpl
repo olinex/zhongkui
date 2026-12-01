@@ -86,7 +86,7 @@ type {{ $typeName }}FilterBy struct {
 
 type {{ $typeName }}SearchIn struct {
     Pagination
-    Greedy   bool                         `mapstructure:"greedy" default:"false"`
+    Keyword  *utils.KeywordQuery          `mapstructure:"keyword"`
     OrderBy  []{{ $typeName }}OrderBy     `mapstructure:"orderBy"`
     {{- if hasRequired $item.FilterByFields }}
     FilterBy {{ $typeName }}FilterBy       `mapstructure:"filterBy"`
@@ -96,8 +96,22 @@ type {{ $typeName }}SearchIn struct {
     Fields   []string                     `mapstructure:"fields"`
 }
 
-func (s *{{ $typeName }}SearchIn) GetGreedy() bool {
-    return s.Greedy
+func (s *{{ $typeName }}SearchIn) GetKeyword() *utils.KeywordQuery {
+    return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *{{ $typeName }}SearchIn) KeywordFields() []utils.KeywordField {
+    return []utils.KeywordField{
+        {{- range $item.KeywordFields }}
+        {Name: "{{ .FieldName }}", Column: "{{ .Column }}", Actions: []string{
+            {{- range .Actions }}
+            "{{ . }}",
+            {{- end }}
+        }},
+        {{- end }}
+    }
 }
 
 func (s *{{ $typeName }}SearchIn) GetOrderBy() []utils.OrderByItem {
@@ -186,6 +200,11 @@ func (s *{{ $typeName }}SearchIn) GetOptions() *utils.SearchOptions {
         },
         Fields: []string{
         {{- range $item.SelectFields }}
+            "{{ .FieldName }}",
+        {{- end }}
+        },
+        KeywordFields: []string{
+        {{- range $item.KeywordFields }}
             "{{ .FieldName }}",
         {{- end }}
         },

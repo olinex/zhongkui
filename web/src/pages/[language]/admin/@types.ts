@@ -43,6 +43,8 @@ export interface GroupDetailOut extends GroupBaseDetailOut {
 export interface NamespaceDetailOut extends NormalModelOut {
   name: string;
   description: string;
+  // status 生命周期状态：active（正常可用）/ suspended（已暂停，请求被拒绝）
+  status: string;
 }
 
 export interface CapturerConfigOut {

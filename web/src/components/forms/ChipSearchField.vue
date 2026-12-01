@@ -28,7 +28,7 @@
 
 <script setup lang="ts" name="chip-search-field">
 import type { SearchAction } from "@/types";
-import type { FilterByItem, SearchIn, SearchOut } from "../@types/table";
+import type { SearchIn, SearchOut } from "../@types/table";
 import type { AxiosPromise } from "axios";
 import { getResponse } from "@/apis/base";
 import { useAppStore } from "@/stores/app";
@@ -54,26 +54,15 @@ const searchAction = debounce(async () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   getResponse<SearchOut<Record<string, any>>>(
     props.searchRequest({
-      greedy: true,
       page: 1,
       pageSize: 100,
       orderBy: [{ name: props.orderByField, order: 1 }],
-      filterBy: Object.entries(props.searchHeaders).reduce(
-        (prev, [field, action]) => {
-          // 搜索关键字去除首尾空白，避免误输入空白导致查询无结果
-          const keyword =
-            typeof props.modelValue === "string" ? props.modelValue.trim() : props.modelValue;
-          if (keyword === "" || keyword === undefined || keyword === null) {
-            return prev;
-          }
-          prev[field] = {
-            action: action,
-            value: keyword,
-          };
-          return prev;
-        },
-        {} as Record<string, FilterByItem>,
-      ),
+      // 关键词检索：候选列由页面声明，逐列携带其动作，服务端按白名单校验后生成单个 OR 组并与固定条件 AND
+      keyword: {
+        // 搜索关键字去除首尾空白，避免误输入空白导致查询无结果
+        value: typeof props.modelValue === "string" ? props.modelValue.trim() : "",
+        fields: Object.entries(props.searchHeaders).map(([name, action]) => ({ name, action })),
+      },
     }),
     async (rsp) => {
       items.value = rsp.data.items;

@@ -291,7 +291,7 @@ func DescribeEtcdConfig() config.ConfigDescriptions
 DescribeEtcdConfig 返回 etcd 配置项的元描述列表。
 
 <a name="DescribeGrpcClientConfig"></a>
-## func [DescribeGrpcClientConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L110>)
+## func [DescribeGrpcClientConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L116>)
 
 ```go
 func DescribeGrpcClientConfig() config.ConfigDescriptions
@@ -300,7 +300,7 @@ func DescribeGrpcClientConfig() config.ConfigDescriptions
 DescribeGrpcClientConfig 返回 reporter gRPC 客户端的配置项描述。
 
 <a name="DescribeGrpcServerConfig"></a>
-## func [DescribeGrpcServerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L105>)
+## func [DescribeGrpcServerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L111>)
 
 ```go
 func DescribeGrpcServerConfig() config.ConfigDescriptions
@@ -687,7 +687,7 @@ func InjectRbacSync(lifecycleCtx context.Context, i do.Injector)
 InjectRbacSync 将 RBAC 策略同步器 provider 注册到依赖注入容器。
 
 <a name="InjectReporterGrpcClient"></a>
-## func [InjectReporterGrpcClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L78>)
+## func [InjectReporterGrpcClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L84>)
 
 ```go
 func InjectReporterGrpcClient(i do.Injector)
@@ -696,7 +696,7 @@ func InjectReporterGrpcClient(i do.Injector)
 InjectReporterGrpcClient 向依赖注入器注册 reporter gRPC 客户端 provider。
 
 <a name="InjectReporterGrpcServer"></a>
-## func [InjectReporterGrpcServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L73>)
+## func [InjectReporterGrpcServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L79>)
 
 ```go
 func InjectReporterGrpcServer(i do.Injector)
@@ -1056,7 +1056,7 @@ func InvokeRbacSync(i do.Injector) (*rbac.Sync, error)
 InvokeRbacSync 从依赖注入容器获取 RBAC 策略同步器实例。
 
 <a name="InvokeReporterGrpcClient"></a>
-## func [InvokeReporterGrpcClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L90>)
+## func [InvokeReporterGrpcClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L96>)
 
 ```go
 func InvokeReporterGrpcClient(i do.Injector) (*grpc.Client, error)
@@ -1065,7 +1065,7 @@ func InvokeReporterGrpcClient(i do.Injector) (*grpc.Client, error)
 InvokeReporterGrpcClient 从依赖注入器解析 reporter gRPC 客户端，错误交由调用方处理。
 
 <a name="InvokeReporterGrpcServer"></a>
-## func [InvokeReporterGrpcServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L85>)
+## func [InvokeReporterGrpcServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L91>)
 
 ```go
 func InvokeReporterGrpcServer(i do.Injector) (*grpc.Server, error)
@@ -1416,7 +1416,7 @@ func MustInvokeRbacSync(i do.Injector) *rbac.Sync
 MustInvokeRbacSync 从依赖注入容器获取 RBAC 策略同步器实例，失败时 panic。
 
 <a name="MustInvokeReporterGrpcClient"></a>
-## func [MustInvokeReporterGrpcClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L100>)
+## func [MustInvokeReporterGrpcClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L106>)
 
 ```go
 func MustInvokeReporterGrpcClient(i do.Injector) *grpc.Client
@@ -1425,7 +1425,7 @@ func MustInvokeReporterGrpcClient(i do.Injector) *grpc.Client
 MustInvokeReporterGrpcClient 从依赖注入器解析 reporter gRPC 客户端，失败时 panic。
 
 <a name="MustInvokeReporterGrpcServer"></a>
-## func [MustInvokeReporterGrpcServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L95>)
+## func [MustInvokeReporterGrpcServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L101>)
 
 ```go
 func MustInvokeReporterGrpcServer(i do.Injector) *grpc.Server
@@ -1727,7 +1727,7 @@ func NewRbacSync(lifecycleCtx context.Context) do.Provider[*rbac.Sync]
 NewRbacSync 返回 RBAC 策略同步器的依赖注入 provider 工厂。 lifecycleCtx 为进程生命周期上下文，同步器后台协程随其取消而退出。
 
 <a name="NewReporterGrpcClient"></a>
-## func [NewReporterGrpcClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L68>)
+## func [NewReporterGrpcClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L74>)
 
 ```go
 func NewReporterGrpcClient() do.Provider[*grpc.Client]
@@ -1736,7 +1736,7 @@ func NewReporterGrpcClient() do.Provider[*grpc.Client]
 NewReporterGrpcClient 返回 reporter gRPC 客户端的 provider 工厂。
 
 <a name="NewReporterGrpcServer"></a>
-## func [NewReporterGrpcServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L63>)
+## func [NewReporterGrpcServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L69>)
 
 ```go
 func NewReporterGrpcServer() do.Provider[*grpc.Server]

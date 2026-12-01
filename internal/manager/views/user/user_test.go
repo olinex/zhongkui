@@ -27,6 +27,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	resp "zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/models/core"
+	"zhongkuisec.com/zhongkui/internal/pkg/auth"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto/key"
@@ -384,12 +385,26 @@ func TestUserAccessKeyOut_Struct(t *testing.T) {
 				Enabled:         true,
 				AccessKeyID:     "akid",
 				AccessKeySecret: "secret",
+				Domains:         []string{"web"},
 				Description:     "desc",
 			}
 			data, err := json.Marshal(out)
 			So(err, ShouldBeNil)
 			So(string(data), ShouldContainSubstring, `"accessKeyID":"akid"`)
 			So(string(data), ShouldContainSubstring, `"enabled":true`)
+			So(string(data), ShouldContainSubstring, `"domains":["web"]`)
+		})
+
+		Convey("secret 为空时应从 JSON 中省略", func() {
+			out := UserAccessKeyOut{
+				Enabled:     true,
+				AccessKeyID: "akid",
+				Domains:     []string{"web"},
+			}
+			data, err := json.Marshal(out)
+			So(err, ShouldBeNil)
+			// 列表 / 启停响应不回显 secret，仅创建响应携带一次
+			So(string(data), ShouldNotContainSubstring, "accessKeySecret")
 		})
 	})
 }
@@ -682,7 +697,7 @@ func TestUserSelfProfileChange(t *testing.T) {
 			var updatedUser core.User
 			db.First(&updatedUser, "union_id = ?", user.UnionID)
 			So(updatedUser.NickleName, ShouldEqual, "忽略邮箱的昵称")
-			// 资料接口不再具备改邮箱能力：外层字段被忽略，凭据只能经 /email/change 变更
+			// 外层 email 字段被忽略，凭据只能经 /email/change 变更
 			So(updatedUser.Email, ShouldEqual, "original@example.com")
 		})
 
@@ -880,7 +895,7 @@ func TestUserSelfAuthorizationInfoGet(t *testing.T) {
 				V0:    "testgroup",
 				V1:    "user",
 				V2:    "read",
-				V3:    base.EffectAllow,
+				V3:    base.DefaultNamespace,
 			}
 			db.Create(rbacPolicy)
 
@@ -904,7 +919,7 @@ func TestUserSelfAuthorizationInfoGet(t *testing.T) {
 			// 校验 SQL 聚合出的 p / g 行形状与命名空间范围
 			policies, ok := data["policies"].([]any)
 			So(ok, ShouldBeTrue)
-			So(policies, ShouldContain, []any{"p", "testgroup", "user", "read", base.EffectAllow, ""})
+			So(policies, ShouldContain, []any{"p", "testgroup", "user", "read", base.DefaultNamespace})
 			So(policies, ShouldContain, []any{"g", user.UnionID.String(), "testgroup", base.DefaultNamespace})
 			namespaces, ok := data["namespaces"].([]any)
 			So(ok, ShouldBeTrue)
@@ -965,11 +980,11 @@ func TestUserSelfAccessKeyListGet(t *testing.T) {
 		})
 
 		Convey("应返回用户的所有访问密钥", func() {
-			key1, err := core.NewAccessKey(user, true, "第一个密钥描述内容", nil)
+			key1, err := core.NewAccessKey(user, base.DefaultNamespace, true, "第一个密钥描述内容", nil, []string{auth.DomainWeb})
 			So(err, ShouldBeNil)
 			db.Create(key1)
 
-			key2, err := core.NewAccessKey(user, false, "第二个密钥描述内容", nil)
+			key2, err := core.NewAccessKey(user, base.DefaultNamespace, false, "第二个密钥描述内容", nil, []string{auth.DomainWeb})
 			So(err, ShouldBeNil)
 			db.Create(key2)
 
@@ -986,6 +1001,14 @@ func TestUserSelfAccessKeyListGet(t *testing.T) {
 			data, ok := response["data"].([]any)
 			So(ok, ShouldBeTrue)
 			So(len(data), ShouldEqual, 2)
+
+			// 列表不回显 secret，只暴露可用领域等元信息
+			for _, item := range data {
+				entry, ok := item.(map[string]any)
+				So(ok, ShouldBeTrue)
+				So(entry, ShouldNotContainKey, "accessKeySecret")
+				So(entry["domains"], ShouldResemble, []any{"web"})
+			}
 		})
 	})
 }
@@ -1007,6 +1030,7 @@ func TestUserSelfAccessKeyCreate(t *testing.T) {
 			reqBody := map[string]any{
 				"enabled":     true,
 				"description": "新创建的访问密钥描述",
+				"domains":     []string{"web"},
 			}
 			body, _ := json.Marshal(reqBody)
 
@@ -1025,8 +1049,65 @@ func TestUserSelfAccessKeyCreate(t *testing.T) {
 			data, ok := response["data"].(map[string]any)
 			So(ok, ShouldBeTrue)
 			So(data, ShouldContainKey, "accessKeyID")
+			// 创建响应是唯一返回明文 secret 的位置，前端须提示一次性保存
 			So(data, ShouldContainKey, "accessKeySecret")
+			So(data["accessKeySecret"], ShouldNotBeEmpty)
+			// 可用领域按前端入参写入
+			So(data["domains"], ShouldResemble, []any{"web"})
 			So(data["enabled"], ShouldEqual, true)
+		})
+
+		Convey("应支持创建 reporter 领域的访问密钥", func() {
+			reqBody := map[string]any{
+				"enabled":     true,
+				"description": "采集端专用访问密钥",
+				"domains":     []string{"reporter"},
+			}
+			body, _ := json.Marshal(reqBody)
+
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/user/self/access-key/create", bytes.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			r.ServeHTTP(w, req)
+
+			So(w.Code, ShouldEqual, http.StatusOK)
+
+			var response map[string]any
+			So(json.Unmarshal(w.Body.Bytes(), &response), ShouldBeNil)
+			data, ok := response["data"].(map[string]any)
+			So(ok, ShouldBeTrue)
+			So(data["domains"], ShouldResemble, []any{"reporter"})
+		})
+
+		Convey("应拒绝缺少可用领域的请求", func() {
+			reqBody := map[string]any{
+				"enabled":     true,
+				"description": "缺少领域的访问密钥",
+			}
+			body, _ := json.Marshal(reqBody)
+
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/user/self/access-key/create", bytes.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			r.ServeHTTP(w, req)
+
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+		})
+
+		Convey("应拒绝非法可用领域", func() {
+			reqBody := map[string]any{
+				"enabled":     true,
+				"description": "非法领域的访问密钥",
+				"domains":     []string{"unknown"},
+			}
+			body, _ := json.Marshal(reqBody)
+
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/user/self/access-key/create", bytes.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			r.ServeHTTP(w, req)
+
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
 		})
 
 		Convey("应返回错误当请求体缺少必需字段时", func() {
@@ -1045,7 +1126,7 @@ func TestUserSelfAccessKeyCreate(t *testing.T) {
 
 		Convey("应返回错误当访问密钥数量超过限制时", func() {
 			for i := 0; i < 3; i++ {
-				key, err := core.NewAccessKey(user, true, "已有密钥描述内容填充", nil)
+				key, err := core.NewAccessKey(user, base.DefaultNamespace, true, "已有密钥描述内容填充", nil, []string{auth.DomainWeb})
 				So(err, ShouldBeNil)
 				db.Create(key)
 			}
@@ -1053,6 +1134,7 @@ func TestUserSelfAccessKeyCreate(t *testing.T) {
 			reqBody := map[string]any{
 				"enabled":     true,
 				"description": "超额密钥描述内容",
+				"domains":     []string{"web"},
 			}
 			body, _ := json.Marshal(reqBody)
 
@@ -1074,6 +1156,7 @@ func TestUserSelfAccessKeyCreate(t *testing.T) {
 			reqBody := map[string]any{
 				"enabled":     true,
 				"description": "带过期时间的密钥描述",
+				"domains":     []string{"web"},
 				"expiredAt":   expiredAt,
 			}
 			body, _ := json.Marshal(reqBody)
@@ -1084,6 +1167,99 @@ func TestUserSelfAccessKeyCreate(t *testing.T) {
 			r.ServeHTTP(w, req)
 
 			So(w.Code, ShouldEqual, http.StatusOK)
+		})
+	})
+}
+
+func TestUserSelfAccessKeyUpdate(t *testing.T) {
+	Convey("测试 UserSelfAccessKeyUpdate 函数", t, func() {
+		db := createUserSelfTestDB(t)
+		// goconvey 会为每个叶子重新执行外层 Convey 体，导致每次 new 一个未提交事务；
+		// 若不在此处及时回滚，多个叶子事务会在连接池上重叠持有行锁，引发 PostgreSQL 锁等待（单测挂死）。
+		Reset(func() {
+			So(db.Rollback().Error, ShouldBeNil)
+		})
+		user := createTestUserInDB(db, "akupduser", "更新领域用户", "akupd@example.com", "Str0ngP@ss", true)
+
+		r := setupUserSelfTestRouterWithFullDeps(db, user)
+		r.POST("/api/v1/user/self/access-key/:id/update", UserSelfAccessKeyUpdate)
+
+		// doUpdate 以指定请求体调用更新接口，返回响应记录器
+		doUpdate := func(id uint, reqBody map[string]any) *httptest.ResponseRecorder {
+			body, _ := json.Marshal(reqBody)
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/user/self/access-key/"+uintToStr(id)+"/update", bytes.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			r.ServeHTTP(w, req)
+			return w
+		}
+
+		Convey("应成功把可用领域改为 reporter 并即时落库", func() {
+			key, err := core.NewAccessKey(user, base.DefaultNamespace, true, "待调整领域的密钥描述", nil, []string{auth.DomainWeb})
+			So(err, ShouldBeNil)
+			So(db.Create(key).Error, ShouldBeNil)
+
+			w := doUpdate(key.ID, map[string]any{"domains": []string{"reporter"}})
+			So(w.Code, ShouldEqual, http.StatusOK)
+
+			var response map[string]any
+			So(json.Unmarshal(w.Body.Bytes(), &response), ShouldBeNil)
+			data, ok := response["data"].(map[string]any)
+			So(ok, ShouldBeTrue)
+			So(data["domains"], ShouldResemble, []any{"reporter"})
+			// 更新响应与列表一致：不回显 secret
+			So(data, ShouldNotContainKey, "accessKeySecret")
+
+			// 认证侧每次请求都从数据库读取密钥，故更新后无需清缓存即生效
+			var reloaded core.AccessKey
+			So(db.First(&reloaded, key.ID).Error, ShouldBeNil)
+			So(reloaded.Domains(), ShouldResemble, []string{"reporter"})
+		})
+
+		Convey("应支持多领域并对重复取值去重", func() {
+			key, err := core.NewAccessKey(user, base.DefaultNamespace, true, "多领域密钥的描述内容", nil, []string{auth.DomainWeb})
+			So(err, ShouldBeNil)
+			So(db.Create(key).Error, ShouldBeNil)
+
+			w := doUpdate(key.ID, map[string]any{"domains": []string{"web", "reporter", "web"}})
+			So(w.Code, ShouldEqual, http.StatusOK)
+
+			var reloaded core.AccessKey
+			So(db.First(&reloaded, key.ID).Error, ShouldBeNil)
+			So(reloaded.Domains(), ShouldResemble, []string{"web", "reporter"})
+		})
+
+		Convey("应拒绝空的可用领域", func() {
+			key, err := core.NewAccessKey(user, base.DefaultNamespace, true, "空领域密钥的描述内容", nil, []string{auth.DomainWeb})
+			So(err, ShouldBeNil)
+			So(db.Create(key).Error, ShouldBeNil)
+
+			So(doUpdate(key.ID, map[string]any{"domains": []string{}}).Code, ShouldEqual, http.StatusBadRequest)
+			// 校验失败不得改动既有领域
+			var reloaded core.AccessKey
+			So(db.First(&reloaded, key.ID).Error, ShouldBeNil)
+			So(reloaded.Domains(), ShouldResemble, []string{"web"})
+		})
+
+		Convey("应拒绝非法可用领域", func() {
+			key, err := core.NewAccessKey(user, base.DefaultNamespace, true, "非法领域密钥的描述", nil, []string{auth.DomainWeb})
+			So(err, ShouldBeNil)
+			So(db.Create(key).Error, ShouldBeNil)
+
+			So(doUpdate(key.ID, map[string]any{"domains": []string{"unknown"}}).Code, ShouldEqual, http.StatusBadRequest)
+		})
+
+		Convey("不得修改他人密钥（按不存在处理）", func() {
+			other := createTestUserInDB(db, "akupdother", "他人密钥用户", "akupdother@example.com", "Str0ngP@ss", true)
+			key, err := core.NewAccessKey(other, base.DefaultNamespace, true, "他人密钥的描述内容", nil, []string{auth.DomainWeb})
+			So(err, ShouldBeNil)
+			So(db.Create(key).Error, ShouldBeNil)
+
+			So(doUpdate(key.ID, map[string]any{"domains": []string{"reporter"}}).Code, ShouldEqual, http.StatusNotFound)
+
+			var reloaded core.AccessKey
+			So(db.First(&reloaded, key.ID).Error, ShouldBeNil)
+			So(reloaded.Domains(), ShouldResemble, []string{"web"})
 		})
 	})
 }
@@ -1102,7 +1278,7 @@ func TestUserSelfAccessKeyRemove(t *testing.T) {
 		r.POST("/api/v1/user/self/access-key/:id/remove", UserSelfAccessKeyRemove)
 
 		Convey("应成功删除访问密钥", func() {
-			key, err := core.NewAccessKey(user, true, "待删除的密钥描述", nil)
+			key, err := core.NewAccessKey(user, base.DefaultNamespace, true, "待删除的密钥描述", nil, []string{auth.DomainWeb})
 			So(err, ShouldBeNil)
 			db.Create(key)
 
@@ -1150,7 +1326,7 @@ func TestUserSelfAccessKeyEnabled(t *testing.T) {
 		r.POST("/api/v1/user/self/access-key/:id/deactivate", UserSelfAccessKeyEnabled(false))
 
 		Convey("应成功启用访问密钥", func() {
-			key, err := core.NewAccessKey(user, false, "待启用密钥描述内容", nil)
+			key, err := core.NewAccessKey(user, base.DefaultNamespace, false, "待启用密钥描述内容", nil, []string{auth.DomainWeb})
 			So(err, ShouldBeNil)
 			db.Create(key)
 
@@ -1171,7 +1347,7 @@ func TestUserSelfAccessKeyEnabled(t *testing.T) {
 		})
 
 		Convey("应成功禁用访问密钥", func() {
-			key, err := core.NewAccessKey(user, true, "待禁用密钥描述内容", nil)
+			key, err := core.NewAccessKey(user, base.DefaultNamespace, true, "待禁用密钥描述内容", nil, []string{auth.DomainWeb})
 			So(err, ShouldBeNil)
 			db.Create(key)
 

@@ -72,6 +72,8 @@ go run cmd/zki/main.go describe deps    # 探测数据库、Redis、etcd、S3 �
 - 若 `describe deps` 中 S3 失败，先修对象存储，再看采集。
 - 采集侧原理见[采集架构](../../generated/explanation/capture-architecture.md)。
 
+> **TCP 包已入库、但 HTTP 传输（`http_transports`）与网络堆栈始终为空，且 worker 无报错**：先看包表里有没有 SYN 包（`tcp_bit_syn`）。组包器只从 SYN 建流，抓包若在连接建立之后才开始（例如长连接压测已跑起来才重启采集端），整段流量会一直停留在乱序队列，按流超时后静默丢弃，既不产出行也不报错。核对方法：对同一时间段统计 `countIf(tcp_bit_syn)`；为 0 即命中该场景。处理：在业务连接建立前启动采集，或让压测客户端重新建连后再抓一段。
+
 ## 5. 标签不触发
 
 **症状**：规则已启用、流量存在，但没有标签或没有事件。
@@ -122,6 +124,8 @@ go run cmd/zki/main.go describe deps    # 探测数据库、Redis、etcd、S3 �
 - 换 embedding 模型：先在「LLM 配置 → 档位绑定」解绑 `embedding` 档位，再执行 `zki sync embedding-dimensions --dimensions <n>` 重建向量列，最后执行 `zki sync embeddings --namespace <ns>` 重嵌入并重新绑定。
 - 仅内容变更：重跑对应 `zki sync` 子命令，正文未变的条目零写入。
 - 运行时链路见[LLM Agent + RAG 设计](../../generated/explanation/agent-rag-design.md)。
+
+**模型连通性测试失败**：在「LLM 配置 → 模型」对目标模型点「连通性测试」，按返回的错误码分类处理（接入地址填错层级 → 404 空响应体；模型未开通 / 不可见 → 404 `InvalidEndpointOrModel.NotFound` 或 `ModelNotOpen`；模型不支持 OpenAI 兼容接口 → 400 `does not support this api`）。完整对照表见[第 8 章：如何接入 AI](../tutorials/08-ai-setup.md)。
 
 ## 8. 前端能力不可用
 

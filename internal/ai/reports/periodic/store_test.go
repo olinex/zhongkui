@@ -60,7 +60,7 @@ func newReportTestStore(t *testing.T) (*Store, *database.DB) {
 	db := testdb.Core(t)
 	for _, name := range []string{periodicReportTestNamespace, periodicReportOtherNamespace} {
 		if err := db.Exec(
-			`INSERT INTO namespaces (name, description) VALUES (?, ?) ON CONFLICT (name) DO NOTHING`,
+			`INSERT INTO namespaces (name, description, created_by) VALUES (?, ?, '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
 			name, "report domain test namespace",
 		).Error; err != nil {
 			t.Fatalf("seed namespace %q: %v", name, err)

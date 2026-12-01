@@ -19,6 +19,7 @@
 | model | string | - | - | - | - |
 | policies | [][]string | - | - | - | - |
 | namespaces | []string | - | - | - | - |
+| currentNamespace | string | - | - | - | - |
 
 ## 响应示例
 
@@ -26,6 +27,7 @@
 {
   "model": "string",
   "policies": [["string"]],
-  "namespaces": ["string"]
+  "namespaces": ["string"],
+  "currentNamespace": "string"
 }
 ```

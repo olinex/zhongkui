@@ -75,8 +75,8 @@ func (cc *CapturerConfigIn) ToGRPC() *reporter_v1.Config {
 }
 
 // CapturerCreateIn 定义创建抓包器的请求输入结构。
-// 包含抓包器的标识信息（名称、版本）和配置参数；所属命名空间由 X-Namespace 中间件注入，
-// 不再由请求体指定。名称与版本联合命名空间组成唯一索引，确保同一命名空间下不存在重复的抓包器。
+// 包含抓包器的标识信息（名称、版本）和配置参数；所属命名空间由 X-Namespace 中间件注入。
+// 名称与版本联合命名空间组成唯一索引，确保同一命名空间下不存在重复的抓包器。
 type CapturerCreateIn struct {
 	// Name 抓包器名称，长度限制 3~32 字符。
 	Name string `json:"name" viper:"name" prompt:"请输入抓包器名称" binding:"required,min=3,max=32"`

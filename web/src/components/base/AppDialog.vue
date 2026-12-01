@@ -39,6 +39,10 @@
 </template>
 
 <script setup lang="ts" name="app-dialog">
+// 层级约定：本组件不设置任何固定 z-index，层级一律由 v-dialog 的 Vuetify overlay 栈按
+// 「打开顺序」分配（后打开的更高）。因此对话框内再打开对话框时，子弹窗天然位于父弹窗之上；
+// 编辑器全屏层同样接入该栈（见 utils/fullscreenLayer.ts）。请勿再给对话框 / 浮层手工写
+// z-index，否则会重新引入「子弹窗被父弹窗遮挡」的问题。
 const props = withDefaults(
   defineProps<{
     /** 对话框当前是否打开（v-model）。 */

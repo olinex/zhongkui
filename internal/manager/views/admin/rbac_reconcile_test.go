@@ -43,8 +43,8 @@ func TestReconcileAllGroupsRepairsDrift(t *testing.T) {
 		So(err, ShouldBeNil)
 		So(len(rows), ShouldBeGreaterThan, 0)
 
-		target, action, nsp, effect := rows[0][1], rows[0][2], rows[0][3], rows[0][4]
-		removed, err := enforcer.RemovePolicy(groupKey, target, action, nsp, effect)
+		target, action, nsp := rows[0][1], rows[0][2], rows[0][3]
+		removed, err := enforcer.RemovePolicy(groupKey, target, action, nsp)
 		So(err, ShouldBeNil)
 		So(removed, ShouldBeTrue)
 
@@ -53,7 +53,7 @@ func TestReconcileAllGroupsRepairsDrift(t *testing.T) {
 		So(result.Added, ShouldEqual, 1)
 		So(result.Removed, ShouldEqual, 0)
 
-		restored, err := enforcer.HasPolicy(groupKey, target, action, nsp, effect)
+		restored, err := enforcer.HasPolicy(groupKey, target, action, nsp)
 		So(err, ShouldBeNil)
 		So(restored, ShouldBeTrue)
 	})

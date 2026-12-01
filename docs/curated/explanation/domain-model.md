@@ -15,9 +15,12 @@
 | `Role` / `RolePermission` | 一组权限模板的集合，写入期用于给用户组加减权限，不参与运行时鉴权 | 名称不可修改；内置角色只读 |
 | `Group` / `GroupRole` | 授权主体（Casbin 的 `sub`），一组用户 + 一组关联角色 | 权限行由「角色 → 权限模板」物化；内置组不可改角色关联 |
 | `RbacPolicyTemplate` / `RbacPolicy` | 权限点定义 / 生效的策略行 | 模板按 `scope` 区分平台与租户；`p` 行只由物化服务写入 |
-| `AccessKey` / `AccessKeyPool` | 程序化访问凭据 | 有有效期与启停状态 |
+| `AccessKey` | 程序化访问凭据，按「可用领域」（`web` / `reporter`）区分 HTTP 与采集端 gRPC 用途 | 有有效期、启停状态与领域；密钥明文只展示一次 |
+| `AccessKeyPool` | 访问密钥的内存/缓存池（非表实体），负责签名令牌的防重放校验 | 由 provider 进程内持有，随重启重建 |
 
 鉴权链固定为「用户 → 用户组 → `p` 行」：角色只存在于元数据表（`roles` / `role_permissions`），不出现在策略行与分组关系中；用户组的 `p` 行等于其关联角色权限模板的并集。
+
+权限点 object 按接口层分前缀：`web:{FullPath}`（管理端 HTTP，动作取 HTTP 方法）、`grpc:{FullMethod}`（gRPC 接口，动作 `INVOKE`）、`plaintext:{crypto|s3}:{model}:{field}`（字段级明文查看，动作 `READ`）。字段级明文权限与接口权限相互独立：能读流量列表不代表能看某字段明文。
 
 命名空间是几乎所有实体的外键维度。跨租户操作必须显式解析作用域；系统命名空间是所有租户可见的只读公共区。
 

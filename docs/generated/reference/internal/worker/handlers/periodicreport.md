@@ -104,7 +104,7 @@ func (h *DispatchHandler) Do(ctx context.Context, _ etl.Task) error
 Do 消费一条 periodic\-report:plan:dispatch 任务。任务载荷无需使用：每轮均以当前时刻扫描到期计划。 对 next\_run\_at 为 NULL 的计划只计算并写回下次执行时间，不投递；对已到期计划投递 periodic\-report:plan:run，再以 CAS 把 next\_run\_at 推进到当前时刻之后的第一个触发点（最多补一次， 不补历史积压）。每次运行使用独立会话，同一计划的多份报告可以并发生成，无需按计划串行拦截。 单计划失败只记录告警，不中断整轮。
 
 <a name="PeriodicReportRunner"></a>
-## type [PeriodicReportRunner](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/periodicreport/run.go#L50-L53>)
+## type [PeriodicReportRunner](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/periodicreport/run.go#L51-L54>)
 
 PeriodicReportRunner 执行一次 Agent 生成，生产实现包装 AI 运行时；测试注入假实现。
 
@@ -116,7 +116,7 @@ type PeriodicReportRunner interface {
 ```
 
 <a name="RunHandler"></a>
-## type [RunHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/periodicreport/run.go#L228-L248>)
+## type [RunHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/periodicreport/run.go#L230-L250>)
 
 RunHandler 消费 periodic\-report:plan:run 任务：按触发时间点加载计划与技能，调用 Agent 生成报告并 上传对象存储，最终把运行记录收敛为成功或失败。
 
@@ -127,7 +127,7 @@ type RunHandler struct {
 ```
 
 <a name="NewRunHandler"></a>
-### func [NewRunHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/periodicreport/run.go#L255>)
+### func [NewRunHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/periodicreport/run.go#L257>)
 
 ```go
 func NewRunHandler(i do.Injector) *RunHandler
@@ -136,7 +136,7 @@ func NewRunHandler(i do.Injector) *RunHandler
 NewRunHandler 从 do.Injector 解析依赖并创建报告生成处理器。AI 运行时以回调形式惰性持有， 每次任务执行时取当前快照，不固化启动瞬间的组件指针。
 
 <a name="RunHandler.Do"></a>
-### func \(\*RunHandler\) [Do](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/periodicreport/run.go#L291>)
+### func \(\*RunHandler\) [Do](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/periodicreport/run.go#L293>)
 
 ```go
 func (h *RunHandler) Do(ctx context.Context, task etl.Task) error
@@ -145,7 +145,7 @@ func (h *RunHandler) Do(ctx context.Context, task etl.Task) error
 Do 消费一条 periodic\-report:plan:run 任务。 流程：解析触发时间与计划 ID \-\> 加载计划 \-\> 幂等创建运行记录 \-\> 校验计划与技能资格 \-\> 调用 Agent 生成 \-\> 上传对象 \-\> 收敛运行记录。计划不存在、重复投递与资格校验失败均返回 nil （任务无需重试）；生成、上传或落库失败返回带堆栈的错误。
 
 <a name="RunInput"></a>
-## type [RunInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/periodicreport/run.go#L56-L71>)
+## type [RunInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/periodicreport/run.go#L57-L72>)
 
 RunInput 是一次报告生成的输入。
 
@@ -169,7 +169,7 @@ type RunInput struct {
 ```
 
 <a name="RunOutput"></a>
-## type [RunOutput](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/periodicreport/run.go#L74-L83>)
+## type [RunOutput](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/periodicreport/run.go#L75-L84>)
 
 RunOutput 是一次报告生成的结果。
 

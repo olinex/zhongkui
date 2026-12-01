@@ -19,8 +19,7 @@ import (
 // flowClusterHandler 分片级别的 TCP 流处理器，实现 distributed.ClusterHandler 接口。
 // 负责从 ClickHouse 轮询数据包，经 TCP Router 重组 TCP 流后，
 // 将解析出的 HttpTransport / NetworkStack 批量写入 ClickHouse。
-// 内部处理链（提取 → 重组 → 打标签 → 批量加载）由 etl.Pipeline 统一编排，
-// 取代原先手写的 Router + output 分发 + BatchWriter 双缓冲循环。
+// 内部处理链（提取 → 重组 → 打标签 → 批量加载）由 etl.Pipeline 统一编排。
 type flowClusterHandler[P tcp.TCPPacket] struct {
 	db        *database.DB
 	logger    *logging.Logger
@@ -115,7 +114,7 @@ func (h *flowClusterHandler[P]) Watermark(item P) time.Time {
 // 将 orchestrator 逐窗口投递的 items 通道适配为 etl.Pipeline 的数据源，
 // 依次经过 TCP 流重组（routerStage）、标签识别（tagStage）、批量聚合（etl.Buffer）
 // 与批量加载（loadBatch）。
-// 与原先 hand-rolled 实现相比，聚合/flush/ctx 取消排空的语义由 Pipeline 统一兜底；
+// 聚合/flush/ctx 取消排空的语义由 Pipeline 统一兜底；
 // 背压策略为阻塞式：Router 或 Load 慢速时上游 Poll 同步退避。
 func (h *flowClusterHandler[P]) Start(ctx context.Context, items <-chan P) error {
 	h.logger.Ctx(ctx).Infof("flow handler pipeline starting, maxReassemblerSize=%d, maxOutOrderPacketSize=%d, noticeTimeout=%s",

@@ -8,11 +8,12 @@
 - [Variables](<#variables>)
 - [func DescribeClientConfig\(names ...string\) config.ConfigDescriptions](<#DescribeClientConfig>)
 - [func DescribeServerConfig\(names ...string\) config.ConfigDescriptions](<#DescribeServerConfig>)
+- [func ExtractPrincipal\(ctx context.Context\) \(\*auth.Principal, error\)](<#ExtractPrincipal>)
 - [func ExtractUserID\(ctx context.Context\) string](<#ExtractUserID>)
 - [func StreamClientInterceptor\(ctx context.Context, desc \*g.StreamDesc, cc \*g.ClientConn, method string, streamer g.Streamer, opts ...g.CallOption\) \(g.ClientStream, error\)](<#StreamClientInterceptor>)
 - [type AccessKeyAuthenticator](<#AccessKeyAuthenticator>)
-  - [func NewAccessKeyAuthenticator\(pool auth.AccessKeyPool\) \*AccessKeyAuthenticator](<#NewAccessKeyAuthenticator>)
-  - [func \(a \*AccessKeyAuthenticator\) Handle\(ctx context.Context, method, token string\) \(string, error\)](<#AccessKeyAuthenticator.Handle>)
+  - [func NewAccessKeyAuthenticator\(pool auth.AccessKeyPool, requiredDomain string\) \*AccessKeyAuthenticator](<#NewAccessKeyAuthenticator>)
+  - [func \(a \*AccessKeyAuthenticator\) Handle\(ctx context.Context, method, token string\) \(\*auth.Principal, error\)](<#AccessKeyAuthenticator.Handle>)
 - [type AccessKeySecretPerRPCCredentials](<#AccessKeySecretPerRPCCredentials>)
   - [func NewAccessKeySecretPerRPCCredentials\(id, secret string\) \*AccessKeySecretPerRPCCredentials](<#NewAccessKeySecretPerRPCCredentials>)
   - [func \(pc \*AccessKeySecretPerRPCCredentials\) GetRequestMetadata\(ctx context.Context, uri ...string\) \(map\[string\]string, error\)](<#AccessKeySecretPerRPCCredentials.GetRequestMetadata>)
@@ -42,6 +43,7 @@
   - [func \(k \*KeepaliveClientConfig\) ToOption\(\) g.DialOption](<#KeepaliveClientConfig.ToOption>)
 - [type KeepaliveServerConfig](<#KeepaliveServerConfig>)
   - [func \(k \*KeepaliveServerConfig\) ToOptions\(\) \(g.ServerOption, g.ServerOption\)](<#KeepaliveServerConfig.ToOptions>)
+- [type ReporterFeedbackConfig](<#ReporterFeedbackConfig>)
 - [type Server](<#Server>)
   - [func NewServer\(authenticators map\[string\]Authenticator, cfg \*ServerConfig, extraOpts ...g.ServerOption\) \(\*Server, error\)](<#NewServer>)
   - [func \(s \*Server\) GetServiceInfo\(\) map\[string\]g.ServiceInfo](<#Server.GetServiceInfo>)
@@ -59,7 +61,7 @@
 - [type TlsServerConfig](<#TlsServerConfig>)
   - [func \(t \*TlsServerConfig\) ToOption\(\) \(option g.ServerOption, err error\)](<#TlsServerConfig.ToOption>)
 - [type WrapperServerStream](<#WrapperServerStream>)
-  - [func NewWrapperServerStream\(userID string, inner g.ServerStream\) \*WrapperServerStream](<#NewWrapperServerStream>)
+  - [func NewWrapperServerStream\(principal \*auth.Principal, inner g.ServerStream\) \*WrapperServerStream](<#NewWrapperServerStream>)
   - [func \(ss \*WrapperServerStream\) Context\(\) context.Context](<#WrapperServerStream.Context>)
   - [func \(ss \*WrapperServerStream\) RecvMsg\(m any\) error](<#WrapperServerStream.RecvMsg>)
   - [func \(ss \*WrapperServerStream\) SendHeader\(md metadata.MD\) error](<#WrapperServerStream.SendHeader>)
@@ -69,6 +71,17 @@
 
 
 ## Constants
+
+<a name="AccessKeyUserId"></a>AccessKeyUserId 是上下文\(Context\)中存储用户ID的键名 当身份验证成功后，用户ID会被存储到上下文中，后续处理可以通过该键名获取用户身份信息
+
+AccessKeyPrincipal 是上下文\(Context\)中存储凭据主体\(\*auth.Principal\)的键名 除用户ID外还携带访问密钥的可用领域，供业务层做资源级授权
+
+```go
+const (
+    AccessKeyUserId    = "access_key_user_id"
+    AccessKeyPrincipal = "access_key_principal"
+)
+```
 
 <a name="ProtocolAccessKeySecret"></a>
 
@@ -80,14 +93,6 @@ const (
     MetadataKeyAuthorization = "authorization"
     // MetadataKeyAuthorize 指定鉴权协议类型的 gRPC metadata 键。
     MetadataKeyAuthorize = "authorize"
-)
-```
-
-<a name="AccessKeyUserId"></a>AccessKeyUserId 是上下文\(Context\)中存储用户ID的键名 当身份验证成功后，用户ID会被存储到上下文中，后续处理可以通过该键名获取用户身份信息
-
-```go
-const (
-    AccessKeyUserId = "access_key_user_id"
 )
 ```
 
@@ -125,6 +130,10 @@ var (
     ErrAccessKeyDisabled = status.Errorf(codes.PermissionDenied, "access key is disabled")
     // ErrAccessKeyExpired 访问密钥已过期。
     ErrAccessKeyExpired = status.Errorf(codes.PermissionDenied, "access key is expired")
+    // ErrAccessKeyDomainForbidden 访问密钥的可用领域不覆盖当前服务。
+    ErrAccessKeyDomainForbidden = status.Errorf(codes.PermissionDenied, "access key domain forbidden")
+    // ErrMissingPrincipal 上下文中缺少认证通过的凭据主体。
+    ErrMissingPrincipal = status.Errorf(codes.Unauthenticated, "missing principal")
 )
 ```
 
@@ -146,7 +155,7 @@ DescribeClientConfig 生成gRPC客户端设置的配置描述。 用于配置选
 - config.ConfigDescriptions: 配置选项的结构化描述，包含字段名称、类型、默认值和说明
 
 <a name="DescribeServerConfig"></a>
-## func [DescribeServerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L264>)
+## func [DescribeServerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L277>)
 
 ```go
 func DescribeServerConfig(names ...string) config.ConfigDescriptions
@@ -162,8 +171,24 @@ DescribeServerConfig 生成gRPC服务器设置的配置描述。 用于配置选
 
 - config.ConfigDescriptions: 配置选项的结构化描述
 
+<a name="ExtractPrincipal"></a>
+## func [ExtractPrincipal](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/authorize.go#L31>)
+
+```go
+func ExtractPrincipal(ctx context.Context) (*auth.Principal, error)
+```
+
+ExtractPrincipal 从上下文中提取认证通过的凭据主体 参数:
+
+- ctx: 经过身份验证拦截器处理的上下文
+
+返回:
+
+- \*auth.Principal: 凭据主体（用户ID 与可用领域）
+- error: 上下文中没有凭据主体时返回 ErrMissingPrincipal
+
 <a name="ExtractUserID"></a>
-## func [ExtractUserID](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/authorize.go#L28>)
+## func [ExtractUserID](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/authorize.go#L46>)
 
 ```go
 func ExtractUserID(ctx context.Context) string
@@ -175,9 +200,7 @@ ExtractUserID 从上下文中提取用户ID 该函数用于在gRPC处理函数�
 
 返回:
 
-- string: 从上下文中提取的用户ID字符串
-
-注意: 调用此函数前必须确保上下文已通过身份验证并包含用户ID
+- string: 从上下文中提取的用户ID字符串；缺少主体或类型不符时返回空串
 
 <a name="StreamClientInterceptor"></a>
 ## func [StreamClientInterceptor](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/client_config.go#L63>)
@@ -203,11 +226,13 @@ StreamClientInterceptor 是gRPC客户端的流式拦截器。 该拦截器在处
 - error: 调用过程中发生的错误
 
 <a name="AccessKeyAuthenticator"></a>
-## type [AccessKeyAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/authenticator.go#L37-L40>)
+## type [AccessKeyAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/authenticator.go#L41-L46>)
 
 AccessKeyAuthenticator 基于访问密钥\(AccessKey\)的认证器实现。 它通过验证请求中携带的签名令牌来确认请求者的身份。
 
-令牌格式与校验流程由 internal/pkg/auth 的 AuthenticateAccessKey 统一实现，本类型只负责把 共享鉴权结果映射为 gRPC 状态码；Web 接口层的 X\-Access\-Key 鉴权复用同一份实现。
+令牌格式与校验流程由 internal/pkg/auth 的 AuthenticateAccessKeyForDomain 统一实现，本类型只负责把 共享鉴权结果映射为 gRPC 状态码；Web 接口层的 X\-Access\-Key 鉴权复用同一份实现。
+
+领域鉴权与用户权限体系不在一个层面：用户权限（RBAC）决定「能做什么」，领域只决定「这把凭据能进 哪个对外服务」。因此服务在装配认证器时声明自己必需的领域（reporter gRPC 为 auth.DomainReporter）， 认证通过后、业务处理前由本类型完成领域门禁。
 
 ```go
 type AccessKeyAuthenticator struct {
@@ -216,10 +241,10 @@ type AccessKeyAuthenticator struct {
 ```
 
 <a name="NewAccessKeyAuthenticator"></a>
-### func [NewAccessKeyAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/authenticator.go#L49>)
+### func [NewAccessKeyAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/authenticator.go#L57>)
 
 ```go
-func NewAccessKeyAuthenticator(pool auth.AccessKeyPool) *AccessKeyAuthenticator
+func NewAccessKeyAuthenticator(pool auth.AccessKeyPool, requiredDomain string) *AccessKeyAuthenticator
 ```
 
 NewAccessKeyAuthenticator 创建并返回一个新的基于访问密钥的认证器实例。
@@ -227,21 +252,22 @@ NewAccessKeyAuthenticator 创建并返回一个新的基于访问密钥的认证
 参数：
 
 - pool: 访问密钥池接口，用于密钥的查询、重放检测和访问记录更新
+- requiredDomain: 当前服务要求的可用领域（取值见 auth.DomainWeb / auth.DomainReporter）， 为空字符串时不校验领域
 
 返回：
 
 - \*AccessKeyAuthenticator: 新创建的认证器实例
 
 <a name="AccessKeyAuthenticator.Handle"></a>
-### func \(\*AccessKeyAuthenticator\) [Handle](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/authenticator.go#L60>)
+### func \(\*AccessKeyAuthenticator\) [Handle](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/authenticator.go#L69>)
 
 ```go
-func (a *AccessKeyAuthenticator) Handle(ctx context.Context, method, token string) (string, error)
+func (a *AccessKeyAuthenticator) Handle(ctx context.Context, method, token string) (*auth.Principal, error)
 ```
 
 Handle 执行基于访问密钥的身份验证处理。
 
-认证令牌格式为：accessKeyID:timestamp:nonce:base64\(method\):signature 校验流程（解析、方法比对、防重放、密钥状态、签名校验、最后访问时间更新）统一由 auth.AuthenticateAccessKey 完成；本方法仅将失败原因映射为既有 gRPC 错误码。
+认证令牌格式为：accessKeyID:timestamp:nonce:base64\(method\):signature 校验流程（解析、方法比对、防重放、密钥状态、签名校验、最后访问时间更新、领域门禁）统一由 auth.AuthenticateAccessKeyForDomain 完成；本方法仅将失败原因映射为既有 gRPC 错误码。
 
 <a name="AccessKeySecretPerRPCCredentials"></a>
 ## type [AccessKeySecretPerRPCCredentials](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/credentials.go#L19-L22>)
@@ -346,7 +372,7 @@ ToOption 将AuthClientConfig转换为gRPC客户端的身份验证连接选项。
 - err: 转换过程中发生的错误，如协议不支持或配置无效
 
 <a name="AuthRouter"></a>
-## type [AuthRouter](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/authorize.go#L34-L41>)
+## type [AuthRouter](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/authorize.go#L55-L62>)
 
 AuthRouter 是gRPC身份验证路由器 负责管理和路由不同的身份验证器，支持多种认证协议
 
@@ -357,7 +383,7 @@ type AuthRouter struct {
 ```
 
 <a name="NewAuthRouter"></a>
-### func [NewAuthRouter](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/authorize.go#L49>)
+### func [NewAuthRouter](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/authorize.go#L70>)
 
 ```go
 func NewAuthRouter(config *AuthServerConfig) *AuthRouter
@@ -372,7 +398,7 @@ NewAuthRouter 创建新的身份验证路由器 参数:
 - \*AuthRouter: 新创建的身份验证路由器实例
 
 <a name="AuthRouter.Get"></a>
-### func \(\*AuthRouter\) [Get](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/authorize.go#L83>)
+### func \(\*AuthRouter\) [Get](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/authorize.go#L104>)
 
 ```go
 func (a *AuthRouter) Get(name string) Authenticator
@@ -387,7 +413,7 @@ Get 根据名称获取身份验证器 该方法用于根据验证器名称查找
 - Authenticator: 找到的身份验证器，如果未找到则返回nil
 
 <a name="AuthRouter.Register"></a>
-### func \(\*AuthRouter\) [Register](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/authorize.go#L66>)
+### func \(\*AuthRouter\) [Register](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/authorize.go#L87>)
 
 ```go
 func (a *AuthRouter) Register(authenticators map[string]Authenticator) error
@@ -489,7 +515,7 @@ RequireTransportSecurity 实现 PerRPCCredentials 接口 返回被包装实例�
 <a name="Authenticator"></a>
 ## type [Authenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/authenticator.go#L18-L30>)
 
-Authenticator 定义gRPC认证器接口，用于处理请求的身份验证。 不同的认证协议可以实现该接口，提供不同的认证逻辑。 当认证成功时返回用户ID，失败时返回相应的gRPC错误状态。
+Authenticator 定义gRPC认证器接口，用于处理请求的身份验证。 不同的认证协议可以实现该接口，提供不同的认证逻辑。 当认证成功时返回凭据主体，失败时返回相应的gRPC错误状态。
 
 ```go
 type Authenticator interface {
@@ -501,9 +527,9 @@ type Authenticator interface {
     //   - token: 认证令牌，格式取决于具体的认证协议实现
     //
     // 返回：
-    //   - userID: 认证成功时返回的用户ID
+    //   - *auth.Principal: 认证成功时返回的凭据主体（用户标识与可用领域）
     //   - err: 认证失败时返回的错误，使用gRPC状态码标识错误类型
-    Handle(ctx context.Context, method, token string) (userID string, err error)
+    Handle(ctx context.Context, method, token string) (*auth.Principal, error)
 }
 ```
 
@@ -771,6 +797,21 @@ ToOptions 将保活配置转换为gRPC ServerOptions。 创建两个选项：一
 - g.ServerOption: 保活参数选项（时间、超时、连接年龄/空闲设置）
 - g.ServerOption: 强制执行策略选项（最短时间、无流时允许）
 
+<a name="ReporterFeedbackConfig"></a>
+## type [ReporterFeedbackConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L198-L204>)
+
+ReporterFeedbackConfig 定义 Reporter 服务端状态反馈（Feedback）流的运行时参数， 挂载在 \`grpc.server.reporter.feedback\` 下：它与该服务的传输 / 认证配置同属装配参数。
+
+```go
+type ReporterFeedbackConfig struct {
+    // LeaseDuration 是 Feedback 状态写入 etcd 时使用的租约时长。
+    //
+    // 该配置项本身就是租约值：默认 60s，取值范围 1s~1h（由 binding 约束）。
+    // 采集端请求里的 timeoutSeconds 不再决定服务端租约，避免客户端任意延长状态存活时间。
+    LeaseDuration time.Duration `mapstructure:"leaseDuration" default:"60s" binding:"min=1s,max=1h" comment:"Feedback 状态在 etcd 中的租约时长（默认 60s，取值范围 1s~1h；采集端请求中的 timeoutSeconds 不再生效）"`
+}
+```
+
 <a name="Server"></a>
 ## type [Server](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server.go#L16-L27>)
 
@@ -875,7 +916,7 @@ func (s *Server) Stop()
 Stop 立即停止gRPC服务器 与GracefulStop不同，Stop会立即中断所有活动连接 该方法包装了底层gRPC服务器的Stop方法
 
 <a name="ServerConfig"></a>
-## type [ServerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L198-L216>)
+## type [ServerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L208-L229>)
 
 ServerConfig 是gRPC服务器的主要配置结构。 将所有配置方面：网络、TLS、身份验证、保活和健康检查组合成一个全面的配置。
 
@@ -891,6 +932,9 @@ type ServerConfig struct {
     // 定义传入请求的身份验证方法和要求。
     Auth AuthServerConfig `mapstructure:"auth" comment:"gRPC 服务器身份验证配置 (ref: https://pkg.go.dev/google.golang.org/grpc#ServerOption)"`
 
+    // Feedback 是 Reporter 服务端的状态反馈配置（仅 Reporter 服务使用）。
+    Feedback ReporterFeedbackConfig `mapstructure:"feedback" comment:"采集状态反馈（Feedback）配置"`
+
     // 保活配置用于连接管理和健康监控。
     // 控制连接超时、ping间隔和连接生命周期。
     Keepalive KeepaliveServerConfig `mapstructure:"keepalive" comment:"保活连接管理配置 (ref: https://pkg.go.dev/google.golang.org/grpc/keepalive#ServerParameters)"`
@@ -902,7 +946,7 @@ type ServerConfig struct {
 ```
 
 <a name="ExtractServerConfig"></a>
-### func [ExtractServerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L279>)
+### func [ExtractServerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L292>)
 
 ```go
 func ExtractServerConfig(viper *viper.Viper, validate *validator.Validate, name string) (*ServerConfig, error)
@@ -921,7 +965,7 @@ ExtractServerConfig 从Viper配置源提取gRPC服务器配置。 此函数从Vi
 - error: 配置提取或解组期间遇到的任何错误
 
 <a name="ServerConfig.ToOptions"></a>
-### func \(\*ServerConfig\) [ToOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L230>)
+### func \(\*ServerConfig\) [ToOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L243>)
 
 ```go
 func (c *ServerConfig) ToOptions(authenticators map[string]Authenticator) (lis net.Listener, options []g.ServerOption, err error)
@@ -1032,9 +1076,9 @@ ToOption 将TLS配置转换为gRPC ServerOption。 返回一个credentials.Serve
 - error: 证书加载或验证期间遇到的任何错误
 
 <a name="WrapperServerStream"></a>
-## type [WrapperServerStream](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/stream.go#L13-L16>)
+## type [WrapperServerStream](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/stream.go#L14-L17>)
 
-WrapperServerStream 是 gRPC ServerStream 的包装器 主要作用是在流上下文\(Context\)中注入用户ID信息 这样在流处理过程中可以通过上下文获取用户身份信息
+WrapperServerStream 是 gRPC ServerStream 的包装器 主要作用是在流上下文\(Context\)中注入凭据主体信息 这样在流处理过程中可以通过上下文获取用户身份与访问密钥的可用领域
 
 ```go
 type WrapperServerStream struct {
@@ -1043,30 +1087,30 @@ type WrapperServerStream struct {
 ```
 
 <a name="NewWrapperServerStream"></a>
-### func [NewWrapperServerStream](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/stream.go#L24>)
+### func [NewWrapperServerStream](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/stream.go#L25>)
 
 ```go
-func NewWrapperServerStream(userID string, inner g.ServerStream) *WrapperServerStream
+func NewWrapperServerStream(principal *auth.Principal, inner g.ServerStream) *WrapperServerStream
 ```
 
 NewWrapperServerStream 创建新的包装器流 参数:
 
-- userID: 从认证信息中提取的用户ID
+- principal: 认证得到的凭据主体，可为 nil
 - inner: 底层的 gRPC ServerStream
 
 返回: 包装后的 ServerStream
 
 <a name="WrapperServerStream.Context"></a>
-### func \(\*WrapperServerStream\) [Context](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/stream.go#L52>)
+### func \(\*WrapperServerStream\) [Context](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/stream.go#L53>)
 
 ```go
 func (ss *WrapperServerStream) Context() context.Context
 ```
 
-Context 返回包装后的上下文 核心功能：在底层上下文中注入用户ID信息 这样在流处理过程中可以通过 ExtractUserID 函数获取用户身份
+Context 返回包装后的上下文 核心功能：在底层上下文中注入凭据主体信息 这样在流处理过程中可以通过 ExtractPrincipal / ExtractUserID 获取用户身份
 
 <a name="WrapperServerStream.RecvMsg"></a>
-### func \(\*WrapperServerStream\) [RecvMsg](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/stream.go#L64>)
+### func \(\*WrapperServerStream\) [RecvMsg](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/stream.go#L70>)
 
 ```go
 func (ss *WrapperServerStream) RecvMsg(m any) error
@@ -1075,7 +1119,7 @@ func (ss *WrapperServerStream) RecvMsg(m any) error
 RecvMsg 从客户端接收消息 这是对底层 ServerStream RecvMsg 方法的包装
 
 <a name="WrapperServerStream.SendHeader"></a>
-### func \(\*WrapperServerStream\) [SendHeader](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/stream.go#L39>)
+### func \(\*WrapperServerStream\) [SendHeader](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/stream.go#L40>)
 
 ```go
 func (ss *WrapperServerStream) SendHeader(md metadata.MD) error
@@ -1084,7 +1128,7 @@ func (ss *WrapperServerStream) SendHeader(md metadata.MD) error
 SendHeader 发送响应头信息 这是对底层 ServerStream SendHeader 方法的包装
 
 <a name="WrapperServerStream.SendMsg"></a>
-### func \(\*WrapperServerStream\) [SendMsg](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/stream.go#L58>)
+### func \(\*WrapperServerStream\) [SendMsg](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/stream.go#L64>)
 
 ```go
 func (ss *WrapperServerStream) SendMsg(m any) error
@@ -1093,7 +1137,7 @@ func (ss *WrapperServerStream) SendMsg(m any) error
 SendMsg 发送消息到客户端 这是对底层 ServerStream SendMsg 方法的包装
 
 <a name="WrapperServerStream.SetHeader"></a>
-### func \(\*WrapperServerStream\) [SetHeader](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/stream.go#L33>)
+### func \(\*WrapperServerStream\) [SetHeader](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/stream.go#L34>)
 
 ```go
 func (ss *WrapperServerStream) SetHeader(md metadata.MD) error
@@ -1102,7 +1146,7 @@ func (ss *WrapperServerStream) SetHeader(md metadata.MD) error
 SetHeader 设置响应头信息 这是对底层 ServerStream SetHeader 方法的包装
 
 <a name="WrapperServerStream.SetTrailer"></a>
-### func \(\*WrapperServerStream\) [SetTrailer](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/stream.go#L45>)
+### func \(\*WrapperServerStream\) [SetTrailer](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/stream.go#L46>)
 
 ```go
 func (ss *WrapperServerStream) SetTrailer(md metadata.MD)

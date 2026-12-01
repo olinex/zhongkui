@@ -19,7 +19,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		ctx.ForceAuthenticate, // 强制JWT认证
 		ctx.Policy,            // RBAC策略引擎
 		ctx.Namespace,         // 命名空间隔离
-		ctx.Authorize,         // 权限验证（api:{FullPath} + HTTP 方法动态授权）
+		ctx.Authorize,         // 权限验证（web:{FullPath} + HTTP 方法动态授权）
 		ctx.S3,                // S3 客户端（S3 body 明文读取）
 	)
 	// 加密字段明文解密 - 请求携带模型注册名 + 字段 + base64 密文，按字段权限点静态授权后返回明文

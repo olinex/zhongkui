@@ -12,6 +12,13 @@
 | --- | --- | --- | --- |
 | 命名空间 | namespace | 租户边界；配置、数据、AI 知识都按命名空间隔离 | `internal/models/core/namespace.go` |
 | 系统命名空间 | system namespace | 内置公共知识区，存放接口目录与生成文档，所有租户只读可见，禁止删除 | `internal/pkg/base` |
+| 权限模板 | policy template | 一个可授权点（形如 `web:/api/... POST`），按 `scope` 区分平台与租户 | `internal/models/core/rbac_policy.go` |
+| 角色 | role | 一组权限模板的集合，只在写入期用于生成用户组的策略行，不参与运行时鉴权 | `internal/models/core/role.go` |
+| 用户组 | group | 授权主体（Casbin 的 `sub`），由成员关系与关联角色组成 | `internal/models/core/group.go` |
+| 权限点前缀 | permission prefix | `web:`（管理端 HTTP）、`grpc:`（gRPC，动作 `INVOKE`）、`plaintext:`（字段级明文，动作 `READ`） | `internal/pkg/base/consts.go` |
+| 权限领域 | access key domain | 访问密钥可用范围：`web` 用于管理端 API，`reporter` 用于采集端 gRPC | `internal/models/core/access_key.go` |
+| 对象键命名空间 | object key namespace | S3 对象键末段以 `{namespace}.` 开头，读取授权据此判定租户归属 | `internal/pkg/s3/key.go` |
+| 明文查看权限 | plaintext permission | 字段级权限 `plaintext:{crypto\|s3}:{model}:{field}` + `READ`，与接口权限相互独立 | `internal/manager/views/plaintext/plaintext.go` |
 | 功能开关 | feature flag | 控制某一能力是否对当前部署开放；关闭时前端展示不可用态 | `internal/manager/features` |
 | 管理端 | manager | 面向运营与管理的 HTTP API 与前端 | `internal/manager` |
 | 操作事件 | change event | 配置变更经 etcd 广播给各进程的事件 | `internal/ai`、`internal/pkg` |

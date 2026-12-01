@@ -18,7 +18,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		ctx.ForceAuthenticate, // 强制JWT认证
 		ctx.Policy,            // RBAC策略引擎
 		ctx.Namespace,         // 命名空间隔离
-		ctx.Authorize,         // 权限验证（api:{FullPath} + HTTP 方法动态授权）
+		ctx.Authorize,         // 权限验证（web:{FullPath} + HTTP 方法动态授权）
 		ctx.CoreDatabase,      // 数据库连接
 		ctx.RbacSync,          // RBAC 策略同步器（写路径广播变更）
 	)
@@ -188,6 +188,52 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			}),
 		)
 
+		// ========== 命名空间邀请接口 ==========
+		// 邀请把「已有账号」拉进本租户的用户组；兑换在个人端 /user/self 完成（仅认证）
+
+		// 邀请列表 - 当前命名空间的邀请（按创建时间倒序）
+		adminGroup.POST("/invitation/list", InvitationList)
+		// 邀请列表元信息
+		views.RegisterApi(adminGroup, "/invitation/list", "邀请列表 - 当前命名空间的邀请（按创建时间倒序）",
+			views.WithMethod(http.MethodPost, views.WithBodyOutput[InvitationListOut]()),
+			views.WithCapability(views.CapabilityMeta{
+				ID:        "user.invitation.list",
+				Domain:    "user",
+				Intent:    "查看当前命名空间的邀请码及其使用情况",
+				Entities:  []string{"namespace_invitations"},
+				Access:    capability.AccessRead,
+				Invokable: true,
+			}),
+		)
+		// 签发邀请 - 生成一次性兑换码
+		adminGroup.POST("/invitation/create", InvitationCreate)
+		// 签发邀请元信息
+		views.RegisterApi(adminGroup, "/invitation/create", "签发邀请 - 生成一次性兑换码",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[InvitationCreateIn](), views.WithBodyOutput[InvitationCreateOut]()),
+			views.WithCapability(views.CapabilityMeta{
+				ID:        "user.invitation.create",
+				Domain:    "user",
+				Intent:    "签发邀请码，让已有账号加入本命名空间的指定用户组",
+				Entities:  []string{"namespace_invitations", "groups"},
+				Access:    capability.AccessWrite,
+				Invokable: false,
+			}),
+		)
+		// 撤销邀请 - 置撤销时间并保留审计痕迹
+		adminGroup.POST("/invitation/:id/revoke", InvitationRevoke)
+		// 撤销邀请元信息
+		views.RegisterApi(adminGroup, "/invitation/:id/revoke", "撤销邀请 - 置撤销时间并保留审计痕迹",
+			views.WithMethod(http.MethodPost),
+			views.WithCapability(views.CapabilityMeta{
+				ID:        "user.invitation.revoke",
+				Domain:    "user",
+				Intent:    "撤销尚未使用的邀请码",
+				Entities:  []string{"namespace_invitations"},
+				Access:    capability.AccessWrite,
+				Invokable: false,
+			}),
+		)
+
 		// ========== 角色管理接口 ==========
 		// 角色是权限模板的集合，只用于写入期生成用户组 p 行，不参与运行时鉴权
 
@@ -280,7 +326,9 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		// 创建命名空间 - 创建新的命名空间
 		adminGroup.POST("/namespace/create", NamespaceCreate)
 		// 创建命名空间元信息
-		views.RegisterApi(adminGroup, "/namespace/create", "创建命名空间 - 创建新的命名空间", views.WithMethod(http.MethodPost, views.WithBodyInput[NamespaceCreateIn]()))
+		views.RegisterApi(adminGroup, "/namespace/create", "创建命名空间 - 创建新的命名空间（创建者自动加入该租户的 tenant-admin，可选生成管理员邀请码）",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[NamespaceCreateIn](), views.WithBodyOutput[NamespaceCreateOut]()),
+		)
 		// 命名空间详情查询 - 根据名称获取命名空间详细信息
 		adminGroup.POST("/namespace/:name/get", NamespaceDetailGet)
 		// 命名空间详情元信息
@@ -299,6 +347,12 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		adminGroup.POST("/namespace/:name/update", NamespaceUpdate)
 		// 命名空间信息更新元信息
 		views.RegisterApi(adminGroup, "/namespace/:name/update", "命名空间信息更新 - 更新命名空间配置", views.WithMethod(http.MethodPost, views.WithBodyInput[NamespaceUpdateIn]()))
+		// 命名空间生命周期状态 - 暂停或恢复命名空间（数据保留，恢复后立即可用）
+		adminGroup.POST("/namespace/:name/status", NamespaceStatusSet)
+		// 命名空间生命周期状态元信息
+		views.RegisterApi(adminGroup, "/namespace/:name/status", "命名空间生命周期状态 - 暂停或恢复命名空间（数据保留，恢复后立即可用）",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[NamespaceStatusIn]()),
+		)
 		// 删除命名空间 - 批量删除指定的命名空间
 		adminGroup.POST("/namespace/delete", NamespaceBatchDelete)
 		// 删除命名空间元信息

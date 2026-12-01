@@ -8,11 +8,9 @@
 // llmSlot / reviewValve
 // （审核阀门的取值常量与取值序列在 valve.go）。取值的唯一来源是类型化常量，取值序列就地复用为
 // 条目来源，条目在包内 init 注册时快照。类名须与前端 utils/enums.ts 的 EnumClass 成员、i18n 键
-// enum.<类名>.<key> 以及消费方引用一致。消息原生表示不再在本包声明：其取值空间与对话模型接口
-// 形态同源，统一为 internal/pkg/llm 的 APIMode（枚举类 llmAPIMode）。档位枚举类 llmSlot 的取值
-// 空间 Slot / AllSlots 与全部解析/校验 helper 一并声明于本文件（原先声明在 internal/models/core，
-// 因 Slot 被本包的持久化模型 LlmBinding 用作 GORM 字段类型而随 llm.go 一并迁入本包）。包内文档
-// 注释见 document.go。
+// enum.<类名>.<key> 以及消费方引用一致。消息的原生表示见 internal/pkg/llm 的 APIMode
+// （枚举类 llmAPIMode）。档位枚举类 llmSlot 的取值空间 Slot / AllSlots 与全部解析/校验 helper
+// 一并声明于本文件。包内文档注释见 document.go。
 
 package ai
 

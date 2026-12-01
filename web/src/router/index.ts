@@ -144,6 +144,11 @@ router.beforeEach(async (to, from, next) => {
   // 登录态有效时初始化前端配置同步：拉取服务端配置并开始监听本地变更
   if (to.meta.requiresAuth && userStore.exists) {
     await useConfigSyncStore().init();
+    // 命名空间校正：须在配置同步之后执行——配置同步会把服务端保存的命名空间写回本地，
+    // 若该命名空间已不在用户可见集合内（权限被回收 / 换账号登录残留），不校正会让本页
+    // 的所有接口都以 403 失败。放在守卫里而非 load() 中，是因为 load() 每次续期都会重入，
+    // 而此处每轮导航只执行一次且总能覆盖配置同步的写入。
+    userStore.ensureNamespaceVisible();
     // 预取功能开关：导航侧边栏按开关标注入口可用性，须在页面渲染前加载完成
     await useFeaturesStore().load();
     // 功能不可用拦截：所属功能已关闭的路由不渲染其页面，统一重定向到「功能不可用」说明页，

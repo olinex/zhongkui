@@ -28,6 +28,9 @@ type GroupDetailResult struct {
 type compiledGroup struct {
 	rules map[string]*compiledRule
 	group *rego.PreparedEvalQuery // 组级合并查询
+	// revealFields 组内规则声明的 crypto.reveal 字段并集（写入期已按命名空间授权），
+	// 求值期作为该组的解密范围；空集合表示本组未获任何明文授权。
+	revealFields []string
 }
 
 // CompileGroup 将一组规则编译为查询集合。
@@ -45,6 +48,7 @@ func CompileGroup(ctx context.Context, rules []*tag.TagRule, extraOpts ...func(*
 	opts = append(opts, rego.Query(regoQuery), rego.SetRegoVersion(ast.RegoV1))
 	opts = append(opts, extraOpts...)
 	compiled := make(map[string]*compiledRule)
+	revealFields := make([][]string, 0, len(rules))
 	for _, r := range rules {
 		moduleName, cr, err := CompileRule(ctx, r, extraOpts...)
 		if err != nil {
@@ -52,12 +56,22 @@ func CompileGroup(ctx context.Context, rules []*tag.TagRule, extraOpts ...func(*
 		}
 		opts = append(opts, rego.Module(moduleName, r.Rego))
 		compiled[r.Name] = cr
+		revealFields = append(revealFields, r.RevealFields)
 	}
 	prepared, err := rego.New(opts...).PrepareForEval(ctx)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	return &compiledGroup{rules: compiled, group: &prepared}, nil
+	return &compiledGroup{rules: compiled, group: &prepared, revealFields: MergeRevealFields(revealFields)}, nil
+}
+
+// RevealFields 返回组内规则声明的 crypto.reveal 字段并集。
+// 供识别路径把它绑定为求值期的解密范围（空集合即全拒绝）。
+func (g *compiledGroup) RevealFields() []string {
+	if g == nil {
+		return nil
+	}
+	return g.revealFields
 }
 
 // Recognize 执行组级合并查询并返回去重排序后的标签集合。

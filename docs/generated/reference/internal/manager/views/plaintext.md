@@ -48,7 +48,7 @@ RegisterRoutes 注册 /api/v1/plaintext 通用明文查看接口路由。 全局
 func S3PlaintextGet(c *gin.Context)
 ```
 
-S3PlaintextGet 处理 S3 body 明文查看请求（全局通用接口） body 内容以 Zkcn（zstd \+ AES\-GCM）加密存储在 S3，请求体 \{object\_key\} 指定对象键； 先按 model \+ field 构成权限点 object 做 RBAC 静态授权，再校验对象键（末段以「\{namespace\}.」 开头，约定见 internal/pkg/s3/key.go）的命名空间与字段均匹配当前请求（见 views.AuthorizeTrafficBodyObject），最后读取并解密解压后以 application/octet\-stream 返回原始字节流。 新增模型的 S3 字段仅需 RegisterPlaintextModel 注册模型 \+ 补模板种子，无需新增接口。
+S3PlaintextGet 处理 S3 body 明文查看请求（全局通用接口） body 内容以 Zkcn（zstd \+ AES\-GCM）加密存储在 S3，请求体 \{object\_key\} 指定对象键； 先按 model \+ field 构成权限点 object 做 RBAC 静态授权，再校验对象键（末段以「\{namespace\}.」 开头，约定见 internal/pkg/s3/key.go）的命名空间与字段均匹配当前请求（见 utils.AuthorizeTrafficBodyObject），最后读取并解密解压后以 application/octet\-stream 返回原始字节流。 新增模型的 S3 字段仅需 RegisterPlaintextModel 注册模型 \+ 补模板种子，无需新增接口。
 
 <a name="CryptoPlaintextIn"></a>
 ## type [CryptoPlaintextIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/plaintext/plaintext.go#L72-L79>)

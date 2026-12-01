@@ -45,13 +45,13 @@ const (
 r = sub, obj, act, nsp
 
 [policy_definition]
-p = sub, obj, act, nsp, eft
+p = sub, obj, act, nsp
 
 [role_definition]
 g = _, _, _
 
 [policy_effect]
-e = some(where (p.eft == allow)) && !some(where (p.eft == deny))
+e = some(where (p.eft == allow))
 
 [matchers]
 m = (p.nsp == "*" || p.nsp == r.nsp) && \
@@ -63,8 +63,6 @@ m = (p.nsp == "*" || p.nsp == r.nsp) && \
     WideMatchLabel = "*"
     PolicyLabel    = "p"
     GroupLabel     = "g"
-    EffectAllow    = "allow"
-    EffectDeny     = "deny"
 
     // 内置分组
     SuperuserGroup = "superuser"
@@ -80,6 +78,9 @@ m = (p.nsp == "*" || p.nsp == r.nsp) && \
     TenantOperationGroup = "tenant-operation"
     // TenantReportReaderGroup 共享租户报告读者用户组 / 角色名称，归属 "*"：只读报告、流量与系统知识库。
     TenantReportReaderGroup = "tenant-report-reader"
+    // TrafficCollectorGroup 共享租户流量采集者用户组 / 角色名称，归属 "*"：仅覆盖 Reporter gRPC
+    // 的 Watch / Feedback 权限点，供采集端凭据所属账号按命名空间绑定成员关系。
+    TrafficCollectorGroup = "traffic-collector"
 
     // 权限模板适用范围：scope=system 的平台接口权限点只能进入 system 角色；
     // scope=namespace 的租户 / 业务接口权限点只能进入租户角色或共享角色。
@@ -93,9 +94,11 @@ m = (p.nsp == "*" || p.nsp == r.nsp) && \
     // 未持有成员关系的用户看不到该命名空间：它不出现在命名空间管理列表与租户用户的切换器中，且禁止删除。
     SystemNamespace = "system"
 
-    // 权限点前缀：api 为接口层（object = api:{FullPath}，action = HTTP 方法），
+    // 权限点前缀：web 为管理端 Web 接口层（object = web:{FullPath}，action = HTTP 方法），
+    // grpc 为 gRPC 接口层（object = grpc:{FullMethod}，action = INVOKE），
     // plaintext 为明文查看数据层（object = plaintext:{subtype}:{model}:{field}，action = 语义动作）
-    APIPrefix       = "api"
+    WebPrefix       = "web"
+    GrpcPrefix      = "grpc"
     PlaintextPrefix = "plaintext"
     PlaintextCrypto = "crypto"
     PlaintextS3     = "s3"
@@ -103,6 +106,8 @@ m = (p.nsp == "*" || p.nsp == r.nsp) && \
     // 全局语义动作词汇表（后续权限点可复用）
     ActionRead  = "READ"
     ActionWrite = "WRITE"
+    // ActionInvoke 是 gRPC 接口层权限点使用的语义动作：一次 RPC 调用。
+    ActionInvoke = "INVOKE"
 
     // HTTP URL scheme。
     // 标准库 net/http 未导出 scheme 常量，而「是否为 http/https」的判定分散在

@@ -20,6 +20,8 @@ Namespace 表示命名空间模型，命名空间的名称不可修改
 | updated_at | time.Time | 是 | - | 更新时间 |
 | name | VARCHAR(32) | 是 | - | 命名空间名称，唯一且不可为空，最大32字符 |
 | description | VARCHAR(256) | 是 | - | 命名空间描述，可选，最大256字符 |
+| status | VARCHAR(16) | 否 | active | Status 生命周期状态（枚举类 namespaceStatus）：active（正常可用）/ suspended（已暂停）。 停用是可逆的：数据保留，恢复后立即可用。非空列，缺省 active；零值经 normalizeNamespaceStatus 统一按 active 处理，调用方无需再判空。 |
+| created_by | UUID | 否 | - | CreatedBy 创建者账号，创建后不变，用于追溯租户开通来源；非空，由迁移自身种入的内置行 写全零 UUID（表达「系统自身开通」，与 HexUUID 零值一致）。 与 users.owner_namespace（账号归属哪个租户）方向相反：前者是「谁开通了这个租户」。 |
 
 ## 索引与外键
 

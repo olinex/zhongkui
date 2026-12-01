@@ -41,6 +41,7 @@ const (
 	CodePasswordResetTokenInvalid   = 1105 // 1105: 重置密码令牌无效或已过期
 	CodeTooManyRequests             = 1106 // 1106: 请求过于频繁（命中公共接口限流）
 	CodeBadAccessKey                = 1107 // 1107: 访问密钥无效或已过期
+	CodeAccessKeyDomainForbidden    = 1108 // 1108: 访问密钥不允许用于当前服务（可用领域不覆盖）
 
 	// 1200-1299 标签
 	CodeTagRuleInvalid            = 1200 // 1200: 标签规则校验失败（语法/契约/组级冲突）
@@ -48,6 +49,7 @@ const (
 	CodeTagRuleRuntimeInvalid     = 1202 // 1202: 标签规则运行期样例校验失败（样例评估报错）
 	CodeTagRuleModelNotRegistered = 1203 // 1203: 标签规则目标模型未注册（引擎不识别，写入被拒绝）
 	CodeTagRuleSampleInputInvalid = 1204 // 1204: 标签规则样例输入无法反序列化为目标模型
+	CodeTagRuleRevealForbidden    = 1205 // 1205: 规则引用的敏感字段缺少明文查看权限（crypto.reveal 字段授权失败）
 
 	// 1300-1399 AI 助手
 	CodeAgentRunNotFound      = 1300 // 1300: 待恢复的运行现场不存在
@@ -68,6 +70,8 @@ const (
 	CodePrivilegeEscalationDenied  = 1406 // 1406: 拒绝越权（不得修改自身关系 / 授予超出自身权限的角色或模板）
 	CodeProtectedAccount           = 1407 // 1407: 账号或内置对象受保护（最后一名超级管理员、内置角色 / 用户组）
 	CodeReservedNamespace          = 1408 // 1408: 目标命名空间为保留命名空间，禁止在该命名空间创建归属对象
+	CodeNamespaceSuspended         = 1409 // 1409: 命名空间已暂停，请求被拒绝（数据保留，恢复后可用）
+	CodeInvitationInvalid          = 1410 // 1410: 邀请码无效（不存在 / 已使用 / 已撤销 / 已过期 / 受邀账号不符）
 )
 
 // 预定义的常用错误实例
@@ -99,8 +103,14 @@ var (
 	ErrJwtTimeoutToken = CreateCodeError(http.StatusUnauthorized, CodeTimeoutJwtToken, nil)
 	// ErrBadAccessKey 表示访问密钥无效或已过期
 	ErrBadAccessKey = CreateCodeError(http.StatusUnauthorized, CodeBadAccessKey, nil)
+	// ErrAccessKeyDomainForbidden 表示访问密钥不允许用于当前服务（凭据有效，但可用领域不覆盖本服务）
+	ErrAccessKeyDomainForbidden = CreateCodeError(http.StatusForbidden, CodeAccessKeyDomainForbidden, nil)
 	// ErrNampspaceDoesNotExist 表示请求指定的命名空间不存在
 	ErrNampspaceDoesNotExist = CreateCodeError(http.StatusBadRequest, CodeNamespaceNotExist, nil)
+	// ErrNamespaceSuspended 表示请求指定的命名空间已暂停，禁止访问
+	ErrNamespaceSuspended = CreateCodeError(http.StatusForbidden, CodeNamespaceSuspended, nil)
+	// ErrInvitationInvalid 表示邀请码不可用（不存在 / 已使用 / 已撤销 / 已过期 / 受邀账号不符）
+	ErrInvitationInvalid = CreateCodeError(http.StatusBadRequest, CodeInvitationInvalid, nil)
 	// ErrAuthorizeBlankFullPath 表示授权时请求路径为空
 	ErrAuthorizeBlankFullPath = CreateCodeError(http.StatusForbidden, CodeAuthorizeBlankFullPath, nil)
 	// ErrBadUrlPath 表示请求路径不是规范形态（含 `.` / `..` 点段）。

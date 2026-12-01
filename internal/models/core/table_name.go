@@ -32,6 +32,11 @@ func (m *Namespace) TableName() string {
 	return "namespaces"
 }
 
+// TableName 返回 NamespaceInvitation 对应的数据库表名。
+func (m *NamespaceInvitation) TableName() string {
+	return "namespace_invitations"
+}
+
 // TableName 返回 NotificationChannel 对应的数据库表名。
 func (m *NotificationChannel) TableName() string {
 	return "notification_channels"

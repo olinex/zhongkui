@@ -22,7 +22,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		ctx.ForceAuthenticate, // 强制JWT认证
 		ctx.Policy,            // RBAC策略引擎
 		ctx.Namespace,         // 命名空间隔离（回落 default）
-		ctx.Authorize,         // 权限验证（api:{FullPath} + HTTP 方法动态授权）
+		ctx.Authorize,         // 权限验证（web:{FullPath} + HTTP 方法动态授权）
 	)
 	{
 		// ========== 检查器子组：/api/v1/etl/inspector ==========

@@ -20,7 +20,7 @@
 | id | uint | - | - | - | - |
 | createdAt | time.Time | - | - | - | - |
 | updatedAt | time.Time | - | - | - | - |
-| model | string | - | - | tagRuleModel：zhongkuisec.com/zhongkui/internal/models/network.HttpTransport | - |
+| model | string | - | - | - | - |
 | name | string | - | - | - | - |
 | description | string | - | - | - | - |
 | input | map[string]interface {} | - | - | - | - |

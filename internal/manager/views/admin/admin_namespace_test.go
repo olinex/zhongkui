@@ -18,6 +18,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/message"
+	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 	"zhongkuisec.com/zhongkui/internal/pkg/testdb"
 	"zhongkuisec.com/zhongkui/internal/pkg/utils"
 )
@@ -35,11 +36,16 @@ func setupNamespaceTestRouter() *gin.Engine {
 	return r
 }
 
-// setupNamespaceTestRouterWithDB 创建带有数据库中间件的测试路由引擎
+// setupNamespaceTestRouterWithDB 创建带有数据库、策略引擎与操作者上下文的测试路由引擎。
+// 创建命名空间以当前操作者作为 created_by，并把创建者加入该租户的 tenant-admin 组，
+// 因此需要同时注入用户上下文与 RBAC 策略引擎。
 func setupNamespaceTestRouterWithDB(db *database.DB) *gin.Engine {
 	r := setupNamespaceTestRouter()
+	enforcer := newTestRbacEnforcer(db)
 	r.Use(func(c *gin.Context) {
 		c.Set(middlewares.CoreDatabaseCtxName, db)
+		c.Set(middlewares.RbacPolicyCtxName, enforcer)
+		c.Set(middlewares.UserCtxName, &core.User{UnionID: serializer.NewHexUUIDv4()})
 		c.Next()
 	})
 	return r

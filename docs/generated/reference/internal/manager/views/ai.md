@@ -321,7 +321,7 @@ func AgentSessionValveSet(c *gin.Context)
 AgentSessionValveSet 处理更新 AI 助手会话审核阀门的请求（路由 /session/:id/valve）。 依次校验命名空间、会话 ID、AI 功能与会话归属（404 语义同其它接口，避免泄露资源存在性）， 绑定请求体（阀门取值经 enum=reviewValve 绑定标签校验，非法取值以 400 拒绝、不落库）， 随后更新该会话的审核阀门并返回更新后的会话项（与详情/列表出参同构）。
 
 <a name="AgentSkillBatchDelete"></a>
-## func [AgentSkillBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/skill.go#L514>)
+## func [AgentSkillBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/skill.go#L516>)
 
 ```go
 func AgentSkillBatchDelete(c *gin.Context)
@@ -330,7 +330,7 @@ func AgentSkillBatchDelete(c *gin.Context)
 AgentSkillBatchDelete 批量软删除 AI 技能。 逐条按 \(id, namespace\) 确认技能存在（不存在记录失败明细），再软删；返回批量结果汇总。
 
 <a name="AgentSkillCreate"></a>
-## func [AgentSkillCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/skill.go#L372>)
+## func [AgentSkillCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/skill.go#L374>)
 
 ```go
 func AgentSkillCreate(c *gin.Context)
@@ -339,7 +339,7 @@ func AgentSkillCreate(c *gin.Context)
 AgentSkillCreate 处理创建 AI 技能的请求。 新建技能默认启用；周期能力、输入字段与固定参数由用户提交，周期技能必须包含 nowTime 输入字段， 且固定参数必须包含 timeOffset 与 timeWindow（timeWindow 须大于 0）。 同命名空间下已存在同名技能返回 400（aiSkillNameExists）。名称 / 描述 / 正文与输入字段结构的 必填、长度与空白约束由 binding 统一校验。
 
 <a name="AgentSkillDetailGet"></a>
-## func [AgentSkillDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/skill.go#L333>)
+## func [AgentSkillDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/skill.go#L335>)
 
 ```go
 func AgentSkillDetailGet(c *gin.Context)
@@ -354,10 +354,10 @@ AgentSkillDetailGet 处理 AI 技能详情查询的请求。 技能不存在或�
 func AgentSkillListGet(c *gin.Context)
 ```
 
-AgentSkillListGet 处理 AI 技能列表查询的请求。 返回当前命名空间的自定义技能与全局内置技能（内置技能由代码注册表声明、fixture 注入注册行， 跨命名空间可见但只读），支持分页、keyword / source / enabled 过滤、排序与字段投影；与项目其它 列表接口一致，查询构建与总数统计统一委托 utils.BuildSearchCountQuery，视图层不自写过滤 SQL。 列表不返回加密正文；只读语义由 source='builtin' 直接表达，不再单独下发布尔标记。
+AgentSkillListGet 处理 AI 技能列表查询的请求。 返回当前命名空间的自定义技能与全局内置技能（内置技能由代码注册表声明、fixture 注入注册行， 跨命名空间可见但只读），支持分页、keyword / source / enabled 过滤、排序与字段投影；与项目其它 列表接口一致，查询构建与总数统计统一委托 utils.BuildSearchCountQuery，视图层不自写过滤 SQL。 列表不返回加密正文；只读语义由 source='builtin' 直接表达。
 
 <a name="AgentSkillOptionsGet"></a>
-## func [AgentSkillOptionsGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/skill.go#L285>)
+## func [AgentSkillOptionsGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/skill.go#L287>)
 
 ```go
 func AgentSkillOptionsGet(c *gin.Context)
@@ -366,7 +366,7 @@ func AgentSkillOptionsGet(c *gin.Context)
 AgentSkillOptionsGet 处理技能选择器选项查询的请求。 先返回 agent\_skills 中位于系统命名空间且已启用的内置技能注册行（按 id 升序，即 fixture 注入顺序；代码侧正文缺失的行按编程缺陷跳过），再返回当前命名空间已启用的自定义技能（按创建 时间倒序）。本接口只服务聊天框选择器，不返回技能正文；管理页仍走 AgentSkillListGet，内置 技能按 source='builtin' 在管理列表可见且只读。
 
 <a name="AgentSkillSetEnabled"></a>
-## func [AgentSkillSetEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/skill.go#L560>)
+## func [AgentSkillSetEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/skill.go#L562>)
 
 ```go
 func AgentSkillSetEnabled(c *gin.Context)
@@ -375,7 +375,7 @@ func AgentSkillSetEnabled(c *gin.Context)
 AgentSkillSetEnabled 处理启停 AI 技能的请求。 技能不存在或不属于当前命名空间时返回 404；停用的技能不参与运行时装配。
 
 <a name="AgentSkillUpdate"></a>
-## func [AgentSkillUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/skill.go#L414>)
+## func [AgentSkillUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/skill.go#L416>)
 
 ```go
 func AgentSkillUpdate(c *gin.Context)
@@ -640,7 +640,7 @@ RegisterRoutes 注册 /api/v1/ai AI 助手（RAG \+ Agent）接口。 分组挂�
 - /agent/:sessionID/\{chat,render,action,events,abort\} 事件流式接口
 - /status AI 状态（可用性 \+ 维度差异 \+ 会话回合快照）
 
-知识库文档导入需 S3 原件存储与解析任务异步投递，故在父组挂 S3（原件读写）、对象缓存 （原件加密上传/下载/清理）与管道投递客户端（asynq 解析任务与报告计划任务入队）中间件供 子路由共享。报告计划由分发器按 next\_run\_at 调度，视图层不再读写 etcd。
+知识库文档导入需 S3 原件存储与解析任务异步投递，故在父组挂 S3（原件读写）、对象缓存 （原件加密上传/下载/清理）与管道投递客户端（asynq 解析任务与报告计划任务入队）中间件供 子路由共享。报告计划由分发器按 next\_run\_at 调度，视图层不读写 etcd。
 
 <a name="RetrievalDryRunStream"></a>
 ## func [RetrievalDryRunStream](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/dryrun.go#L90>)
@@ -1579,7 +1579,7 @@ type KnowledgeDocumentUpdateIn struct {
     // Title 文档标题，必填
     Title string `json:"title" binding:"required"`
     // Content 文档正文内容，可选：手动录入文档可修改（变更后同步重建索引），导入文档为只读
-    // （携带非空内容会被显式拒绝），故不再强制必填
+    // （携带非空内容会被显式拒绝），故非必填
     Content string `json:"content"`
 }
 ```

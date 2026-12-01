@@ -13,15 +13,15 @@
 // 安全性说明：对象键由服务端生成（body 为带密钥 HMAC、样例为随机 UUID + 命名空间段），
 // 客户端只能"点名"已有键。即使伪造出「本命名空间 + 不存在的标识」的键，对应对象不存在，
 // 读取/复制只会得到 404，不存在越权读取他人对象的路径。
-
-package views
+//
+// 放在视图层的 utils 子包：读取（明文查看）与服务端复制（标签规则样例）两个视图域共用
+// 同一套判定，规则只有一份。命名空间由调用方显式传入（不从 gin 上下文解析），
+// 使本包保持无 HTTP 依赖的纯判定函数。
+package utils
 
 import (
 	"strings"
 
-	"github.com/gin-gonic/gin"
-
-	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/models/network"
 	"zhongkuisec.com/zhongkui/internal/pkg/s3"
@@ -51,14 +51,15 @@ var trafficBodyFields = map[string]struct{}{
 	trafficBodyRspField: {},
 }
 
-// AuthorizeTrafficBodyObject 校验流量正文对象键指向当前命名空间下目标模型的该字段。
+// AuthorizeTrafficBodyObject 校验流量正文对象键指向指定命名空间下目标模型的该字段。
 //
-// model 接受明文查看注册名或 tagengine 类型键；field 为字段 json 名；objectKey 为待校验对象键。
+// namespace 为请求所属命名空间；model 接受明文查看注册名或 tagengine 类型键；
+// field 为字段 json 名；objectKey 为待校验对象键。
 // 判定全部在内存中完成（前缀 → 字段绑定，末段 → 命名空间比对），不读数据库；
 // 不匹配统一返回 404（避免向调用方泄露对象键是否存在）。
 //
 // 供明文查看（读取）与标签规则样例创建（服务端复制）共用。
-func AuthorizeTrafficBodyObject(c *gin.Context, model, field, objectKey string) *response.CodeError {
+func AuthorizeTrafficBodyObject(namespace, model, field, objectKey string) *response.CodeError {
 	if _, ok := trafficBodyModels[model]; !ok {
 		return response.ErrDefaultPageNotFound
 	}
@@ -86,10 +87,6 @@ func AuthorizeTrafficBodyObject(c *gin.Context, model, field, objectKey string) 
 		return response.ErrDefaultPageNotFound
 	}
 	// 命名空间归属：键内命名空间必须等于请求命名空间
-	namespace, err := middlewares.GetNamespace(c)
-	if err != nil {
-		return err
-	}
 	if keyNamespace, ok := s3.ObjectKeyNamespace(objectKey); !ok || keyNamespace != namespace {
 		return response.ErrDefaultPageNotFound
 	}

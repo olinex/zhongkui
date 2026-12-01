@@ -22,6 +22,7 @@
             :actions="getActions"
             :batch-actions="getBatchActions"
             :create="openCreateDialogAction"
+            :perms="{ create: Perm.ai.doc.create, delete: Perm.ai.doc.remove }"
             :toolbar-actions="toolbarActions"
             :project-fields="projectFields"
             model-name="aiDocument"
@@ -711,6 +712,7 @@ import type {
   RetrievalOptionsOut,
 } from "@/apis/@types/ai";
 import { getResponse, getSimpleResponse } from "@/apis/base";
+import { Perm } from "@/perms";
 import type { BatchResultOut } from "@/apis/@types/admin";
 import axios from "axios";
 import type { BatchActions, ItemActions } from "@/components/@types/table";

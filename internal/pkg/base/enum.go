@@ -1,7 +1,7 @@
-// 本文件把应用支持语言、RBAC 策略动作、权限模板适用范围与 MIME 媒体类型注册为枚举类
-// language / policyEffect / templateScope / mediaType。取值空间在本包已有唯一来源——语言取自
-// SupportLanguages、策略动作取自 EffectAllow / EffectDeny、模板适用范围取自 ScopeSystem /
-// ScopeNamespace、媒体类型取自 MediaType* 常量——故此处只按该来源派生条目并在包内 init 注册，
+// 本文件把应用支持语言、权限模板适用范围与 MIME 媒体类型注册为枚举类
+// language / templateScope / mediaType。取值空间在本包已有唯一来源——语言取自
+// SupportLanguages、模板适用范围取自 ScopeSystem / ScopeNamespace、媒体类型取自
+// MediaType* 常量——故此处只按该来源派生条目并在包内 init 注册，
 // 不重复声明取值常量。类名须与 search.toml 字段绑定的引用一致。
 package base
 
@@ -19,10 +19,6 @@ var languageValues = func() []string {
 	}
 	return values
 }()
-
-// policyEffectValues 是 policyEffect 枚举类的取值空间，取自 RBAC 策略动作常量
-// （EffectAllow / EffectDeny），声明顺序即枚举类条目顺序与前端下拉的展示顺序。
-var policyEffectValues = []string{EffectAllow, EffectDeny}
 
 // templateScopeValues 是 templateScope 枚举类的取值空间，取自权限模板适用范围常量
 // （ScopeSystem / ScopeNamespace），声明顺序即枚举类条目顺序与前端下拉的展示顺序。
@@ -42,10 +38,9 @@ var mediaTypeValues = []string{
 	MediaTypeTextPlain,
 }
 
-// init 注册枚举类 language、policyEffect、templateScope 与 mediaType（取值空间固定，条目在注册时快照）。
+// init 注册枚举类 language、templateScope 与 mediaType（取值空间固定，条目在注册时快照）。
 func init() {
 	enum.Register(enum.Type{Name: "language", Entries: enum.EntriesOf(languageValues)})
-	enum.Register(enum.Type{Name: "policyEffect", Entries: enum.EntriesOf(policyEffectValues)})
 	enum.Register(enum.Type{Name: "templateScope", Entries: enum.EntriesOf(templateScopeValues)})
 	enum.Register(enum.Type{Name: "mediaType", Entries: enum.EntriesOf(mediaTypeValues)})
 }

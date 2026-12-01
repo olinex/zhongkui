@@ -221,7 +221,7 @@ func newAgentSkillDetailOut(m *modelsai.AgentSkill) (AgentSkillDetailOut, error)
 // 返回当前命名空间的自定义技能与全局内置技能（内置技能由代码注册表声明、fixture 注入注册行，
 // 跨命名空间可见但只读），支持分页、keyword / source / enabled 过滤、排序与字段投影；与项目其它
 // 列表接口一致，查询构建与总数统计统一委托 utils.BuildSearchCountQuery，视图层不自写过滤 SQL。
-// 列表不返回加密正文；只读语义由 source='builtin' 直接表达，不再单独下发布尔标记。
+// 列表不返回加密正文；只读语义由 source='builtin' 直接表达。
 func AgentSkillListGet(c *gin.Context) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
@@ -242,7 +242,9 @@ func AgentSkillListGet(c *gin.Context) {
 	var items []*AgentSkillListOut
 	if query, err := utils.BuildSearchCountQuery(
 		middlewares.GetCoreDatabase(c).Model(&modelsai.AgentSkill{}).
-			Where("source = ? OR (namespace_name = ? AND source = ?)",
+			// 可见性整体加括号：外层还会 AND 过滤条件，裸 OR 会被优先级破坏，
+			// 使内置技能分支绕过关键词过滤。
+			Where("(source = ? OR (namespace_name = ? AND source = ?))",
 				modelsai.SkillSourceBuiltin, namespace, modelsai.SkillSourceCustom), &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return

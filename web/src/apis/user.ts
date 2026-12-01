@@ -3,6 +3,7 @@ import { getJwtHeader, request } from "./base";
 
 import type {
   accessKeyCreateIn,
+  accessKeyUpdateIn,
   FrontendConfigSyncIn,
   PasswordForgotIn,
   PasswordLoginIn,
@@ -55,6 +56,28 @@ export function authorizationInfoGet(): AxiosPromise {
   });
 }
 
+// namespaceSet 记录当前用户选择的命名空间（登录后落地页的服务端权威来源）。
+export function namespaceSet(namespace: string): AxiosPromise {
+  return request.post(
+    "/user/self/namespace/set",
+    { namespace },
+    {
+      headers: getJwtHeader(),
+    },
+  );
+}
+
+// invitationRedeem 凭邀请码把当前账号加入邀请所属命名空间与用户组。
+export function invitationRedeem(code: string): AxiosPromise {
+  return request.post(
+    "/user/self/invitation/redeem",
+    { code },
+    {
+      headers: getJwtHeader(),
+    },
+  );
+}
+
 export function accessKeyListGet(): AxiosPromise {
   return request.post("/user/self/access-key/list", null, {
     headers: getJwtHeader(),
@@ -69,6 +92,12 @@ export function accessKeyCreate(data: accessKeyCreateIn): AxiosPromise {
 
 export function accessKeyRemove(id: number): AxiosPromise {
   return request.post(`/user/self/access-key/${id}/remove`, null, {
+    headers: getJwtHeader(),
+  });
+}
+
+export function accessKeyUpdate(id: number, data: accessKeyUpdateIn): AxiosPromise {
+  return request.post(`/user/self/access-key/${id}/update`, data, {
     headers: getJwtHeader(),
   });
 }

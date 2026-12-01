@@ -313,7 +313,6 @@ const buildSearchIn = (): SearchIn => {
     filterBy.namespace = { action: SearchAction.EQUAL, value: t.namespace };
   }
   return {
-    greedy: false,
     page: page.value,
     pageSize: PAGE_SIZE,
     // 按采集时间升序分页；同一包的三层记录共享同一 timestamp（双向同 seq 的包时间戳也相同），

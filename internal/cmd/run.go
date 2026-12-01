@@ -72,7 +72,11 @@ var grpcCmd = &cobra.Command{
 		ctx, i := cmdToolBox(cmd)
 		_ = provider.MustInvokeKeyDerivation(i)
 		startHealth(ctx, i, provider.HealthServiceNameGrpc)
-		srv := reporter.NewReportService(i)
+		srv, err := reporter.NewReportService(i)
+		if err != nil {
+			pterm.Error.Println(err.Error())
+			return
+		}
 		if err := srv.Run(ctx); err != nil {
 			pterm.Error.Println(err.Error())
 			return

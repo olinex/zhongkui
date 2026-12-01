@@ -278,12 +278,10 @@ html {
 
 // ---------------------------------------------------------------------------
 // 编辑器外壳（CodeMirror 族）
-// 三个编辑器（Rego / Go 模板 / 标签表达式）与两个 DryRun 面板共同引用，
-// 替代原先各自复制的 `border: 1px solid rgb(0 0 0 / 24%)`（深色主题下失效）。
+// 三个编辑器（Rego / Go 模板 / 标签表达式）与两个 DryRun 面板共同引用。
 // ---------------------------------------------------------------------------
 
-// 编辑器外壳：描边 + 圆角 + surface 背景，替代各编辑器复制的
-// `border: 1px solid rgb(0 0 0 / 24%)`（深色主题下黑边贴黑底失效）。
+// 编辑器外壳：描边 + 圆角 + surface 背景；描边取主题变量，避免深色主题下黑边贴黑底失效。
 // overflow 用 visible（而非 hidden）：CodeMirror 把 tooltip 挂在 .cm-editor 内部，
 // `above: true` 的 lint / 补全提示会向上溢出编辑器边界，hidden 会把它们裁掉；
 // 内容滚动由 .cm-scroller 自行管理，不会造成页面溢出。
@@ -659,8 +657,7 @@ html {
 // ---------------------------------------------------------------------------
 // 全屏居中骨架：CentralLayout 独占，认证页（登录 / 忘记密码 / 重置密码 /
 // 重置成功）与错误页（401 / 404）共用同一套尺寸与滚动行为 —— 页面只提供内容，
-// 不再各自书写宽度或高度。替代骨架曾内联的 `height="100%"` 与认证页卡片曾
-// 内联的 `style="width: min(420px, 100%)"`。
+// 宽度与高度由骨架统一给定。
 
 // 居中骨架：横向 align-items 居中，纵向走 flex 主轴居中。
 // 纵向之所以不用 align-items: center，是因为交叉轴居中不会收缩超高内容 ——
@@ -1218,11 +1215,11 @@ html {
   padding: var(--zk-space-6) var(--zk-space-4);
 }
 
-// 全局提示条需浮在全屏编辑器 / 对话框之上：Vuetify 默认 z-index 为 2000，低于
-// --zk-z-fullscreen(2600)，全屏查看时导出结果提示会被遮罩盖住，看上去像没有反馈。
+// 全局提示条需浮在所有浮层之上（全屏编辑器 / 多层嵌套对话框）。全屏层与对话框现在共用
+// Vuetify overlay 栈（打开顺序决定层级），提示条不参与该栈，固定取最高档 + 1。
 // 提示条自身以行内样式写入 z-index，故必须用 !important 才能覆盖。
 .v-snackbar {
-  z-index: calc(var(--zk-z-fullscreen) + 1) !important;
+  z-index: calc(var(--zk-z-tooltip) + 1) !important;
 }
 
 // 折叠代码块（md-editor 把可折叠围栏渲染为 details.md-editor-code）展开后限高：
@@ -1260,12 +1257,10 @@ html {
 // 顶栏按钮簇统一间距
 // Vuetify 的 .v-toolbar__prepend / __append 是 flex 容器但未设 gap，簇内按钮之间没有任何
 // 默认间距（默认外边距只作用于 .v-toolbar__content > .v-btn:first-child / :last-child，
-// 各 4px）。此前间距靠各按钮零散的 mr-2：右侧 AI / 语言 / 主题按钮各 8px 而末尾账号菜单
-// 按钮无外边距，左侧 logo 与命名空间切换按钮则完全贴合（0px），两侧都不均匀。此处由容器
-// 统一 gap，按钮不再各自声明 mr-*，两侧簇内间隔一致；「呼吸感」取 --zk-space-3（12px）。
+// 各 4px）。因此由容器统一 gap，按钮不自声明 mr-*，两侧簇内间隔一致；「呼吸感」取 --zk-space-3（12px）。
 // 簇与工具栏左右边界的留白同样由容器承担：Vuetify 已给 prepend / append 的外侧留了 4px
 // 外边距（`margin-inline: 4px auto` / `auto 4px`，另一侧 auto 负责把两簇分推到两端），此处
-// 只把该外侧值抬到 --zk-space-3，复用 Vuetify 自身的分推机制，不再另加内容盒内边距
+// 只把该外侧值抬到 --zk-space-3，复用 Vuetify 自身的分推机制，不另加内容盒内边距
 // （叠加会变成 16px）。注意 Vuetify 为「首个 / 末个直接子级 v-btn」保留的 4px 外边距在本处
 // 不生效——按钮都裹在 prepend / append 容器内，不是 .v-toolbar__content 的直接子级。
 // `.v-application .v-app-bar` 前缀压过 vite-plugin-vuetify 延迟注入的工具栏样式。

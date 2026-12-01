@@ -89,13 +89,27 @@ func newRevealEngine(t *testing.T, loader tagengine.S3ObjectLoader, maxBytes int
 }
 
 // insertRevealRule 插入一条针对测试目标模型的启用规则。
+// 同时按源码提取 crypto.reveal 声明字段——与经写路径授权落库的形态一致；
+// 未声明的字段在识别期不可解密（fail-closed），见 TestRevealFieldScope。
 func insertRevealRule(t *testing.T, db *database.DB, name, rego string) {
+	t.Helper()
+	fields, errs := tagengine.RevealFields(rego)
+	if len(errs) > 0 {
+		t.Fatalf("extract reveal fields of rule %q: %+v", name, errs)
+	}
+	insertRevealRuleWithFields(t, db, name, rego, fields)
+}
+
+// insertRevealRuleWithFields 插入规则并显式指定已授权的 crypto.reveal 字段声明，
+// 用于模拟「历史规则未声明字段」等 fail-closed 场景。
+func insertRevealRuleWithFields(t *testing.T, db *database.DB, name, rego string, fields []string) {
 	t.Helper()
 	rule := &tag.TagRule{
 		NamespaceName: "default",
 		Name:          name,
 		Model:         revealTestModelKey,
 		Rego:          rego,
+		RevealFields:  fields,
 		Enabled:       true,
 	}
 	if err := db.Create(rule).Error; err != nil {
@@ -111,7 +125,7 @@ func TestBuildInputSensitive(t *testing.T) {
 				Namespace: "default",
 				Method:    "GET",
 				Auth:      serializer.NewCrypto([]byte("Bearer secret")),
-				Body:      serializer.NewS3Crypto("body-key"),
+				Body:      serializer.NewS3Crypto("default.body-key"),
 			}
 			input, err := tagengine.BuildInput(model)
 			So(err, ShouldBeNil)
@@ -120,7 +134,7 @@ func TestBuildInputSensitive(t *testing.T) {
 			So(input, ShouldNotContainKey, "body")
 			// WithoutSensitiveFields 返回副本，不修改调用方传入的输入文档
 			So(model.Auth.Value(), ShouldResemble, []byte("Bearer secret"))
-			So(model.Body.Key(), ShouldEqual, "body-key")
+			So(model.Body.Key(), ShouldEqual, "default.body-key")
 		})
 
 		Convey("规则经 crypto.reveal 读取 Crypto 明文", func() {
@@ -148,8 +162,8 @@ tags contains "bearer-auth" if {
 // 保留字段行为与 BindSensitiveInput 一致，正常解密。
 func TestBindSensitiveInputFiltered(t *testing.T) {
 	Convey("Test BindSensitiveInputFiltered", t, func() {
-		input := map[string]any{"method": "GET", "body": "body-key"}
-		loader := &fakeObjectLoader{contents: map[string]string{"body-key": "content"}}
+		input := map[string]any{"method": "GET", "body": "default.body-key"}
+		loader := &fakeObjectLoader{contents: map[string]string{"default.body-key": "content"}}
 		ctx := tagengine.WithSensitiveRuntimeContext(context.Background(), loader.load, 1024)
 
 		Convey("被过滤字段 reveal 为空串且不触发对象读取", func() {
@@ -206,6 +220,101 @@ func TestRevealS3ObjectAuthorizer(t *testing.T) {
 	})
 }
 
+// TestRevealFieldScope 验证识别期只允许解密规则已声明的字段：
+// 历史规则（无声明）即使调用 crypto.reveal 也取不到明文，且不发起 S3 读取。
+func TestRevealFieldScope(t *testing.T) {
+	Convey("crypto.reveal 的规则声明范围", t, func() {
+		Convey("未声明字段不可解密", func() {
+			loader := &fakeObjectLoader{contents: map[string]string{"default.body-key": "content"}}
+			engine, db := newRevealEngine(t, loader.load, 1024)
+			// 模拟历史规则：源码含 crypto.reveal，但声明集合为空（未经写入期授权）
+			insertRevealRuleWithFields(t, db, "legacy", `package zki
+
+tags contains "legacy" if {
+	contains(crypto.reveal("body"), "content")
+}`, nil)
+			tags, err := engine.Recognize(context.Background(), &revealTestModel{
+				Namespace: "default",
+				Body:      serializer.NewS3Crypto("default.body-key"),
+			})
+			So(err, ShouldBeNil)
+			So(tags, ShouldBeEmpty)
+			So(loader.count(), ShouldEqual, 0)
+		})
+
+		Convey("已声明字段正常解密", func() {
+			loader := &fakeObjectLoader{contents: map[string]string{"default.body-key": "content"}}
+			engine, db := newRevealEngine(t, loader.load, 1024)
+			insertRevealRule(t, db, "declared", `package zki
+
+tags contains "declared" if {
+	contains(crypto.reveal("body"), "content")
+}`)
+			tags, err := engine.Recognize(context.Background(), &revealTestModel{
+				Namespace: "default",
+				Body:      serializer.NewS3Crypto("default.body-key"),
+			})
+			So(err, ShouldBeNil)
+			So(tags, ShouldResemble, []string{"declared"})
+			So(loader.count(), ShouldEqual, 1)
+		})
+	})
+}
+
+// TestRevealNamespaceBoundObject 验证识别期对象键的命名空间鉴别：
+// 对象键内命名空间与记录命名空间不一致时拒绝读取，不发起 S3 读取。
+func TestRevealNamespaceBoundObject(t *testing.T) {
+	Convey("crypto.reveal 的对象键命名空间鉴别", t, func() {
+		loader := &fakeObjectLoader{contents: map[string]string{"acme.body-key": "content"}}
+		engine, db := newRevealEngine(t, loader.load, 1024)
+		insertRevealRule(t, db, "cross-ns", `package zki
+
+tags contains "cross-ns" if {
+	contains(crypto.reveal("body"), "content")
+}`)
+		tags, err := engine.Recognize(context.Background(), &revealTestModel{
+			Namespace: "default",
+			Body:      serializer.NewS3Crypto("acme.body-key"),
+		})
+		So(err, ShouldBeNil)
+		So(tags, ShouldBeEmpty)
+		So(loader.count(), ShouldEqual, 0)
+	})
+}
+
+// TestRevealFieldsExtraction 验证 crypto.reveal 字段的静态提取与动态参数拒绝。
+func TestRevealFieldsExtraction(t *testing.T) {
+	Convey("RevealFields", t, func() {
+		Convey("提取去重升序字段名", func() {
+			fields, errs := tagengine.RevealFields(`package zki
+
+tags contains "x" if {
+	startswith(crypto.reveal("auth"), "Bearer ")
+	contains(crypto.reveal("body"), crypto.reveal("auth"))
+}`)
+			So(errs, ShouldBeEmpty)
+			So(fields, ShouldResemble, []string{"auth", "body"})
+		})
+
+		Convey("无 crypto.reveal 返回空集合", func() {
+			fields, errs := tagengine.RevealFields("package zki\n\ntags contains \"x\" if { input.method == \"GET\" }")
+			So(errs, ShouldBeEmpty)
+			So(fields, ShouldBeEmpty)
+		})
+
+		Convey("动态字段名被拒绝", func() {
+			fields, errs := tagengine.RevealFields(`package zki
+
+tags contains "x" if {
+	crypto.reveal(input.field) == "v"
+}`)
+			So(fields, ShouldBeNil)
+			So(errs, ShouldHaveLength, 1)
+			So(errs[0].Message, ShouldEqual, "tagrule.reveal-field-not-literal")
+		})
+	})
+}
+
 // revealValue 在给定求值上下文上执行 crypto.reveal(field) 并返回内置函数结果。
 func revealValue(t *testing.T, ctx context.Context, field string) string {
 	t.Helper()
@@ -229,7 +338,7 @@ func revealValue(t *testing.T, ctx context.Context, field string) string {
 // TestRevealS3CryptoCache 验证 S3Crypto 解密成功，且同一数据内多条规则只下载一次。
 func TestRevealS3CryptoCache(t *testing.T) {
 	Convey("Test crypto.reveal S3Crypto cache", t, func() {
-		loader := &fakeObjectLoader{contents: map[string]string{"body-key": "xx-top-secret-yy"}}
+		loader := &fakeObjectLoader{contents: map[string]string{"default.body-key": "xx-top-secret-yy"}}
 		engine, db := newRevealEngine(t, loader.load, 1024)
 		insertRevealRule(t, db, "body-a", `package zki
 
@@ -241,7 +350,7 @@ tags contains "body-a" if {
 tags contains "body-b" if {
 	crypto.reveal("body") == "xx-top-secret-yy"
 }`)
-		model := &revealTestModel{Namespace: "default", Body: serializer.NewS3Crypto("body-key")}
+		model := &revealTestModel{Namespace: "default", Body: serializer.NewS3Crypto("default.body-key")}
 
 		Convey("组级识别：两条规则共享一次下载", func() {
 			tags, err := engine.Recognize(context.Background(), model)
@@ -262,7 +371,7 @@ tags contains "body-b" if {
 // TestRevealS3CryptoLimit 验证超过正文上限时内置函数报错，规则不命中。
 func TestRevealS3CryptoLimit(t *testing.T) {
 	Convey("Test crypto.reveal S3Crypto limit", t, func() {
-		loader := &fakeObjectLoader{contents: map[string]string{"body-key": "0123456789"}}
+		loader := &fakeObjectLoader{contents: map[string]string{"default.body-key": "0123456789"}}
 		engine, db := newRevealEngine(t, loader.load, 4)
 		insertRevealRule(t, db, "body-large", `package zki
 
@@ -271,36 +380,39 @@ tags contains "body-large" if {
 }`)
 		tags, err := engine.Recognize(context.Background(), &revealTestModel{
 			Namespace: "default",
-			Body:      serializer.NewS3Crypto("body-key"),
+			Body:      serializer.NewS3Crypto("default.body-key"),
 		})
 		So(err, ShouldBeNil)
 		So(tags, ShouldBeEmpty)
 	})
 }
 
-// TestRevealNonDecryptableField 验证不可解密字段与未绑定运行时均令规则不命中。
+// TestRevealNonDecryptableField 验证不可解密字段与对象缺失均令规则不命中：
+// 不可解密字段在字段计划解析阶段即报错，对象缺失时 reveal 得到空串。
+// 未注入 S3 运行时的场景见 TestRevealRuntimeMissing。
 func TestRevealNonDecryptableField(t *testing.T) {
 	Convey("Test crypto.reveal non-decryptable field", t, func() {
-		loader := &fakeObjectLoader{contents: map[string]string{"body-key": "content"}}
+		loader := &fakeObjectLoader{contents: map[string]string{"default.other-key": "content"}}
 		engine, db := newRevealEngine(t, loader.load, 1024)
 		insertRevealRule(t, db, "plain-field", `package zki
 
 tags contains "plain-field" if {
 	crypto.reveal("method") == "GET"
 }`)
-		insertRevealRule(t, db, "no-runtime", `package zki
+		insertRevealRule(t, db, "missing-object", `package zki
 
-tags contains "no-runtime" if {
+tags contains "missing-object" if {
 	contains(crypto.reveal("body"), "content")
 }`)
 		tags, err := engine.Recognize(context.Background(), &revealTestModel{
 			Namespace: "default",
 			Method:    "GET",
-			Body:      serializer.NewS3Crypto("body-key"),
+			Body:      serializer.NewS3Crypto("default.body-key"),
 		})
 		So(err, ShouldBeNil)
 		So(tags, ShouldBeEmpty)
-		So(loader.count(), ShouldEqual, 0)
+		// 对象确实被读取了一次（键存在性由读取器返回空内容表达），但规则不命中
+		So(loader.count(), ShouldEqual, 1)
 	})
 }
 
@@ -318,7 +430,7 @@ tags contains "no-runtime" if {
 }`)
 		tags, err := engine.Recognize(context.Background(), &revealTestModel{
 			Namespace: "default",
-			Body:      serializer.NewS3Crypto("body-key"),
+			Body:      serializer.NewS3Crypto("default.body-key"),
 		})
 		So(err, ShouldBeNil)
 		So(tags, ShouldBeEmpty)

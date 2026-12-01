@@ -14,6 +14,15 @@ import (
 	"zhongkuisec.com/zhongkui/internal/provider"
 )
 
+// capturerCreateInput 是 create capturer 的 CLI 入参。
+// 命名空间在 HTTP 侧由 X-Namespace 中间件注入、不进入请求体，但 CLI 没有该中间件，
+// 故在此显式声明：可由 --namespace 传入，未传时按 prompt 交互输入。
+type capturerCreateInput struct {
+	// Namespace 抓包器所属命名空间，必须是已存在的命名空间（外键约束）。
+	Namespace string `viper:"namespace" prompt:"请输入命名空间" binding:"required,max=32"`
+	admin.CapturerCreateIn
+}
+
 var createCapturerCmd = &cobra.Command{
 	Use:   "capturer",
 	Short: "cmd.create.capturer.short",
@@ -24,10 +33,8 @@ var createCapturerCmd = &cobra.Command{
 		v := provider.MustInvokeViper(i)
 
 		timeout := v.GetDuration("timeout")
-		// 命名空间不进入 HTTP 入参（改由 X-Namespace 中间件注入），CLI 仍以 --namespace 指定目标资源归属
-		namespace := v.GetString("namespace")
 
-		var in admin.CapturerCreateIn
+		var in capturerCreateInput
 		if err := cliinput.Extract(v, validator.Validate, &in, ""); err != nil {
 			pterm.Error.Println(err.Error())
 			return
@@ -39,8 +46,19 @@ var createCapturerCmd = &cobra.Command{
 		db := provider.MustInvokeCoreDatabase(i)
 		client := provider.MustInvokeEtcdClient(i)
 
+		// 命名空间不存在时写入会触发外键错误，这里先做存在性校验以给出可读提示
+		var count int64
+		if err := db.WithContext(ctx).Model(&core.Namespace{}).Where("name = ?", in.Namespace).Count(&count).Error; err != nil {
+			pterm.Error.Println(translate.T("cli.capturer.create-failed", map[string]any{"Err": err}))
+			return
+		}
+		if count == 0 {
+			pterm.Error.Println(translate.T("cli.capturer.namespace-not-found", map[string]any{"Namespace": in.Namespace}))
+			return
+		}
+
 		instance := core.Capturer{
-			NamespaceName: namespace,
+			NamespaceName: in.Namespace,
 			Name:          in.Name,
 			Version:       in.Version,
 		}
@@ -50,7 +68,7 @@ var createCapturerCmd = &cobra.Command{
 			return
 		}
 
-		pterm.Success.Println(translate.T("cli.capturer.created", map[string]any{"Namespace": namespace, "Name": in.Name, "Version": in.Version}))
+		pterm.Success.Println(translate.T("cli.capturer.created", map[string]any{"Namespace": in.Namespace, "Name": in.Name, "Version": in.Version}))
 	},
 }
 

@@ -16,16 +16,19 @@
 - [func EnsureModelSamples\(ctx context.Context, db \*database.DB, namespace, typeKey string\) \(\[\]\*tag.TagRuleSample, error\)](<#EnsureModelSamples>)
 - [func IsRegistered\(typeKey string\) bool](<#IsRegistered>)
 - [func ListModelSamples\(ctx context.Context, db \*database.DB, namespace, typeKey string\) \(\[\]\*tag.TagRuleSample, error\)](<#ListModelSamples>)
+- [func MergeRevealFields\(ruleFields \[\]\[\]string\) \[\]string](<#MergeRevealFields>)
 - [func ModelKey\(typeKey string\) string](<#ModelKey>)
 - [func MustTypeKey\(target any\) string](<#MustTypeKey>)
 - [func NewTargetInstance\(typeKey string\) \(any, error\)](<#NewTargetInstance>)
 - [func Register\(target Target\)](<#Register>)
+- [func RevealScope\(fields \[\]string\) map\[string\]struct\{\}](<#RevealScope>)
 - [func TranslateExpression\(expr string\) \(clause.Expression, error\)](<#TranslateExpression>)
 - [func TypeKey\(target any\) \(string, error\)](<#TypeKey>)
 - [func TypeKeys\(\) \[\]string](<#TypeKeys>)
 - [func ValidateGroup\(ctx context.Context, rules \[\]\*tag.TagRule\) error](<#ValidateGroup>)
 - [func ValidateRego\(source string\) error](<#ValidateRego>)
 - [func WithDatasourcePool\(ctx context.Context, pool \*sqlitevtab.SQLitePool\) context.Context](<#WithDatasourcePool>)
+- [func WithRevealFieldScope\(ctx context.Context, fields \[\]string\) context.Context](<#WithRevealFieldScope>)
 - [func WithS3ObjectAuthorizer\(ctx context.Context, authorize S3ObjectAuthorizer\) context.Context](<#WithS3ObjectAuthorizer>)
 - [func WithSensitiveRuntimeContext\(ctx context.Context, loader S3ObjectLoader, maxBytes int64\) context.Context](<#WithSensitiveRuntimeContext>)
 - [func WithSensitiveTarget\(ctx context.Context, typeKey string, target any\) context.Context](<#WithSensitiveTarget>)
@@ -60,10 +63,12 @@
   - [func ExtractRegoErrors\(err error\) \[\]RegoError](<#ExtractRegoErrors>)
   - [func InspectRego\(source string\) \(\[\]RegoError, bool\)](<#InspectRego>)
   - [func LintInputRefs\(source string, fields \[\]InputFieldMeta\) \[\]RegoError](<#LintInputRefs>)
+  - [func RevealFields\(source string\) \(\[\]string, \[\]RegoError\)](<#RevealFields>)
   - [func ValidateRegoRules\(ctx context.Context, rules \[\]\*tag.TagRule\) \(\[\]RegoError, bool\)](<#ValidateRegoRules>)
 - [type RuleChangeEvent](<#RuleChangeEvent>)
 - [type RuleDetailResult](<#RuleDetailResult>)
 - [type S3ObjectAuthorizer](<#S3ObjectAuthorizer>)
+  - [func NamespaceObjectAuthorizer\(namespace string\) S3ObjectAuthorizer](<#NamespaceObjectAuthorizer>)
 - [type S3ObjectLoader](<#S3ObjectLoader>)
 - [type SampleRuntimeError](<#SampleRuntimeError>)
   - [func ValidateGroupRuntime\(ctx context.Context, db \*database.DB, rules \[\]\*tag.TagRule\) \(\[\]SampleRuntimeError, error\)](<#ValidateGroupRuntime>)
@@ -94,6 +99,9 @@ var (
     // ErrRevealRuntimeNotActivated 表示求值上下文未绑定 S3 读取运行时，
     // 无法解密 S3Crypto 字段（Crypto 字段不依赖该运行时）。
     ErrRevealRuntimeNotActivated = errors.New("tagengine: crypto.reveal s3 runtime not activated")
+    // ErrObjectKeyNotAuthorized 表示对象键不属于本次求值的命名空间或无法解析，
+    // 读取 S3Crypto 字段前即拒绝。
+    ErrObjectKeyNotAuthorized = errors.New("tagengine: crypto.reveal object key is not authorized")
 )
 ```
 
@@ -136,7 +144,7 @@ func AllDimensions() []string
 AllDimensions 返回全部已注册目标模型的合法标签维度取值（snake\_case 列名）的 跨模型去重并集，按取值升序排序。供本包注册 tagEventDimension 枚举类条目 （见 enum.go，Key/Value 均取维度取值，数据库存储语义）与参数校验使用；维度展示 label 不在 此输出，统一经 tagEventDimension 枚举类按 enum.tagEventDimension.\<取值\> 本地化。
 
 <a name="BindSensitiveInput"></a>
-## func [BindSensitiveInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L182>)
+## func [BindSensitiveInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L215>)
 
 ```go
 func BindSensitiveInput(ctx context.Context, typeKey string, input map[string]any) (context.Context, map[string]any)
@@ -145,7 +153,7 @@ func BindSensitiveInput(ctx context.Context, typeKey string, input map[string]an
 BindSensitiveInput 供 dry\-run 使用：输入文档即目标模型 JSON，反序列化为实例后 绑定敏感字段秘密表，并返回剔除敏感字段后的规则输入副本（规则看不到密文 / 对象键）。 未注册模型或输入无法反序列化为目标模型时不绑定秘密表（crypto.reveal 将报未激活）， 仍返回剔除敏感字段后的输入，保证其余字段照常参与评估。
 
 <a name="BindSensitiveInputFiltered"></a>
-## func [BindSensitiveInputFiltered](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L195>)
+## func [BindSensitiveInputFiltered](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L228>)
 
 ```go
 func BindSensitiveInputFiltered(ctx context.Context, typeKey string, input map[string]any, allow func(field string) bool) (context.Context, map[string]any)
@@ -222,6 +230,15 @@ func ListModelSamples(ctx context.Context, db *database.DB, namespace, typeKey s
 
 ListModelSamples 列出目标模型在指定命名空间下的全部系统样例（按 name 排序）。 未注册模型返回 ErrModelNotRegistered。
 
+<a name="MergeRevealFields"></a>
+## func [MergeRevealFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/reveal.go#L120>)
+
+```go
+func MergeRevealFields(ruleFields [][]string) []string
+```
+
+MergeRevealFields 返回多组规则声明的 crypto.reveal 字段并集（去重升序）。 规则组即「命名空间 \+ 目标模型」，组内声明在写入期均已按同一命名空间授权， 求值期以并集作为该组的解密范围。
+
 <a name="ModelKey"></a>
 ## func [ModelKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L112>)
 
@@ -258,6 +275,15 @@ func Register(target Target)
 
 Register 运行时注册一个可打标目标模型。 注册表默认由静态清单（targets）在包初始化时构建；本函数供测试注入自定义 模型或未来运行时扩展使用。目标模型必须具有唯一 ID 字段且类型为 serializer.HexUUID（与 ClickHouse tag\_summings.ids Array\(UUID\) 列对齐）， 否则直接 panic。类型键无法计算或重复注册时同样 panic， 与静态注册语义保持一致，避免静默的未知模型。
 
+<a name="RevealScope"></a>
+## func [RevealScope](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/reveal.go#L109>)
+
+```go
+func RevealScope(fields []string) map[string]struct{}
+```
+
+RevealScope 把字段名列表转换为集合形态的授权范围，供求值期判定使用。 空列表返回空集合（表示「不允许任何字段」，而非「不限制」）。
+
 <a name="TranslateExpression"></a>
 ## func [TranslateExpression](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/event.go#L95>)
 
@@ -286,7 +312,7 @@ func TypeKeys() []string
 TypeKeys 返回全部已注册目标模型的类型键列表，按类型键升序排序。 供本包注册 tagRuleModel 枚举类条目（见 enum.go，Key 取 ModelKey\(typeKey\)、Value 取完整 类型键）与参数校验使用；模型展示 label 不在此输出，统一经 tagRuleModel 枚举类 按 enum.tagRuleModel.\<ModelKey\> 经统一枚举接口本地化。
 
 <a name="ValidateGroup"></a>
-## func [ValidateGroup](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/validate.go#L251>)
+## func [ValidateGroup](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/validate.go#L332>)
 
 ```go
 func ValidateGroup(ctx context.Context, rules []*tag.TagRule) error
@@ -295,7 +321,7 @@ func ValidateGroup(ctx context.Context, rules []*tag.TagRule) error
 ValidateGroup 校验一组规则能否作为一个整体语义编译通过。 用于拦截跨规则冲突（如两条规则同时对 tags 整体赋值，或 一条规则 tags := 与另一条 tags contains 并存）， 在规则增删改/启停/回滚前基于"变更后的组"调用。
 
 <a name="ValidateRego"></a>
-## func [ValidateRego](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/validate.go#L53>)
+## func [ValidateRego](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/validate.go#L55>)
 
 ```go
 func ValidateRego(source string) error
@@ -321,8 +347,28 @@ func WithDatasourcePool(ctx context.Context, pool *sqlitevtab.SQLitePool) contex
 
 WithDatasourcePool 返回一个绑定了 sqlite 连接池的 ctx，供求值路径（引擎 Recognize、 视图 dry\-run/样例校验）在调用 sqlite.query 前关联正确的命名空间池。
 
+<a name="WithRevealFieldScope"></a>
+## func [WithRevealFieldScope](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L83>)
+
+```go
+func WithRevealFieldScope(ctx context.Context, fields []string) context.Context
+```
+
+WithRevealFieldScope 为本次求值限定 crypto.reveal 可读取的字段集合。
+
+为什么需要：生产识别没有请求用户上下文，无法在求值期逐次校验用户权限， 故解密范围由写入期已授权的规则声明集合（TagRule.RevealFields 的组并集）锁定， 求值期只允许集合内字段，未声明字段一律拒绝（fail\-closed）。 必须是「空集合即全拒绝」语义：调用方传空切片表示本组规则未获任何明文授权。 未绑定（nil）表示不限制，仅供 dry\-run 使用——该路径已按当前用户字段权限过滤秘密表， 且候选规则尚未落库、无声明集合可比对。
+
+参数:
+
+- ctx: 求值上下文
+- fields: 允许解密的字段名列表
+
+返回:
+
+- context.Context: 绑定了授权范围的上下文
+
 <a name="WithS3ObjectAuthorizer"></a>
-## func [WithS3ObjectAuthorizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L74>)
+## func [WithS3ObjectAuthorizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L107>)
 
 ```go
 func WithS3ObjectAuthorizer(ctx context.Context, authorize S3ObjectAuthorizer) context.Context
@@ -342,7 +388,7 @@ WithS3ObjectAuthorizer 为本次求值绑定 S3 对象键授权器。
 - context.Context: 绑定了授权器的上下文
 
 <a name="WithSensitiveRuntimeContext"></a>
-## func [WithSensitiveRuntimeContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L144>)
+## func [WithSensitiveRuntimeContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L177>)
 
 ```go
 func WithSensitiveRuntimeContext(ctx context.Context, loader S3ObjectLoader, maxBytes int64) context.Context
@@ -351,7 +397,7 @@ func WithSensitiveRuntimeContext(ctx context.Context, loader S3ObjectLoader, max
 WithSensitiveRuntimeContext 返回绑定了 S3 读取器与正文大小上限的 ctx。 引擎在每次识别前绑定；视图 dry\-run / 样例校验复用同一运行时。
 
 <a name="WithSensitiveTarget"></a>
-## func [WithSensitiveTarget](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L159>)
+## func [WithSensitiveTarget](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L192>)
 
 ```go
 func WithSensitiveTarget(ctx context.Context, typeKey string, target any) context.Context
@@ -466,7 +512,7 @@ type DetectionHit struct {
 ```
 
 <a name="Engine"></a>
-## type [Engine](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L27-L44>)
+## type [Engine](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L29-L46>)
 
 Engine 基于 OPA 的标签识别引擎。 规则按（Namespace, Model）分组加载并编译缓存，对结构体实例评估产出标签。 引擎可选绑定 etcd 客户端：未绑定时仅提供本地识别与缓存失效能力； 绑定时实现 runtime.Service，可启动协程监听规则变更并对外广播变更事件。 Engine 并发安全，rego.PreparedEvalQuery 可并发评估。
 
@@ -479,7 +525,7 @@ type Engine struct {
 ```
 
 <a name="NewEngine"></a>
-### func [NewEngine](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L57>)
+### func [NewEngine](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L59>)
 
 ```go
 func NewEngine(db *database.DB, logger *logging.Logger, client *etcd.EtcdClient, opts ...EngineOption) *Engine
@@ -497,7 +543,7 @@ func (e *Engine) BroadcastChange(ctx context.Context, namespace, model string) e
 BroadcastChange 广播规则变更事件。 每次规则写路径（增删改/启停/回滚）在 DB 事务提交后调用， 通知所有进程的引擎失效对应分组缓存并按 DB 最新规则懒重编译。 发布带超时上限，失败返回错误但不影响调用方；未绑定 etcd 客户端时 返回 etcd.ErrChangeUnavailable。 注意：DB 提交先于 etcd 发布，保证收到通知的引擎读到的必是新规则。
 
 <a name="Engine.Invalidate"></a>
-### func \(\*Engine\) [Invalidate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L187>)
+### func \(\*Engine\) [Invalidate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L225>)
 
 ```go
 func (e *Engine) Invalidate(namespace, model string)
@@ -506,7 +552,7 @@ func (e *Engine) Invalidate(namespace, model string)
 Invalidate 失效指定命名空间下分组的已编译查询缓存。 规则写入路径（创建/更新/删除/启用切换）后必须调用以保证一致性。
 
 <a name="Engine.InvalidateAll"></a>
-### func \(\*Engine\) [InvalidateAll](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L192>)
+### func \(\*Engine\) [InvalidateAll](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L230>)
 
 ```go
 func (e *Engine) InvalidateAll()
@@ -515,7 +561,7 @@ func (e *Engine) InvalidateAll()
 InvalidateAll 失效全部分组的已编译查询缓存。
 
 <a name="Engine.Recognize"></a>
-### func \(\*Engine\) [Recognize](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L131>)
+### func \(\*Engine\) [Recognize](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L133>)
 
 ```go
 func (e *Engine) Recognize(ctx context.Context, target any) ([]string, error)
@@ -524,7 +570,7 @@ func (e *Engine) Recognize(ctx context.Context, target any) ([]string, error)
 Recognize 对目标结构体实例执行标签识别，返回命中的标签集合（去重排序）。 规则组按目标实例的命名空间隔离加载；无命名空间字段时回退到未归属命名空间规则。 使用组级合并查询进行单次评估，适合高吞吐热路径；不返回命中的规则名。 求值前按目标实例命名空间解析第三方数据源池并绑定到求值 ctx（若引擎已注入 pools）。
 
 <a name="Engine.RecognizeWithDetail"></a>
-### func \(\*Engine\) [RecognizeWithDetail](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L156>)
+### func \(\*Engine\) [RecognizeWithDetail](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L158>)
 
 ```go
 func (e *Engine) RecognizeWithDetail(ctx context.Context, target any) (*GroupDetailResult, error)
@@ -533,7 +579,7 @@ func (e *Engine) RecognizeWithDetail(ctx context.Context, target any) (*GroupDet
 RecognizeWithDetail 对目标结构体实例执行标签识别，并返回命中的规则名。 规则组按目标实例的命名空间隔离加载；逐规则评估，用于审计与调试场景。 求值前同样按命名空间解析并绑定第三方数据源池。
 
 <a name="Engine.RuntimeContext"></a>
-### func \(\*Engine\) [RuntimeContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L91>)
+### func \(\*Engine\) [RuntimeContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L93>)
 
 ```go
 func (e *Engine) RuntimeContext(ctx context.Context) context.Context
@@ -560,7 +606,7 @@ func (e *Engine) Start(ctx context.Context) error
 Start 阻塞运行规则变更监听，直到 ctx 取消。实现 runtime.Service 生命周期。 未构造 watcher 时记录跳过信息并直接返回；否则委托通用 etcd watcher 监听 规则变更，watch 中断自动重连，事件处理由 ruleChangeHandler 完成。
 
 <a name="EngineOption"></a>
-## type [EngineOption](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L53>)
+## type [EngineOption](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L55>)
 
 EngineOption 是 Engine 的函数式配置选项。
 
@@ -569,7 +615,7 @@ type EngineOption func(*Engine)
 ```
 
 <a name="WithDatasourcePools"></a>
-### func [WithDatasourcePools](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L74>)
+### func [WithDatasourcePools](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L76>)
 
 ```go
 func WithDatasourcePools(pools *vtab.Pools) EngineOption
@@ -578,7 +624,7 @@ func WithDatasourcePools(pools *vtab.Pools) EngineOption
 WithDatasourcePools 注入按命名空间隔离的第三方数据源池，供求值路径将各命名空间池 绑定到求值 ctx 以供 sqlite.query 查询裸名 vtable。
 
 <a name="WithSensitiveRuntime"></a>
-### func [WithSensitiveRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L82>)
+### func [WithSensitiveRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L84>)
 
 ```go
 func WithSensitiveRuntime(loader S3ObjectLoader, maxBytes int64) EngineOption
@@ -694,7 +740,7 @@ type RecognizeResult struct {
 ```
 
 <a name="RegoError"></a>
-## type [RegoError](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/validate.go#L85-L101>)
+## type [RegoError](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/validate.go#L95-L111>)
 
 RegoError 描述 Rego 规则源码中的一处校验错误，带行号/列号定位。 tagengine 生成的条目 Message/Hint 为 i18n 消息键（如 tagrule.lint\-field\-not\-exist）， 文案维护在 internal/pkg/translate/locales/ 下，由接口层按请求语言统一翻译； OPA 原生消息（如解析/编译错误原文）不是消息键，翻译不命中时原样保留。
 
@@ -719,7 +765,7 @@ type RegoError struct {
 ```
 
 <a name="ExtractRegoErrors"></a>
-### func [ExtractRegoErrors](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/validate.go#L260>)
+### func [ExtractRegoErrors](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/validate.go#L341>)
 
 ```go
 func ExtractRegoErrors(err error) []RegoError
@@ -728,7 +774,7 @@ func ExtractRegoErrors(err error) []RegoError
 ExtractRegoErrors 从 OPA 解析/编译错误中提取结构化校验错误列表（带行列号）。 供路由层在组级校验（ValidateGroup）失败后输出带行列号的错误详情。
 
 <a name="InspectRego"></a>
-### func [InspectRego](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/validate.go#L105>)
+### func [InspectRego](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/validate.go#L115>)
 
 ```go
 func InspectRego(source string) ([]RegoError, bool)
@@ -745,8 +791,17 @@ func LintInputRefs(source string, fields []InputFieldMeta) []RegoError
 
 LintInputRefs 对 Rego 源码做输入文档字段感知 lint。 解析 Rego 模块 AST，遍历 input.\<field\>（含 input\["field"\]）引用， 引用字段不在 fields 元信息中时产出 warning 级 RegoError（行列定位到该字段）。 按字段名去重；解析失败返回空列表（语法错误由既有校验负责）。
 
+<a name="RevealFields"></a>
+### func [RevealFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/reveal.go#L30>)
+
+```go
+func RevealFields(source string) ([]string, []RegoError)
+```
+
+RevealFields 解析 Rego 源码，返回 crypto.reveal\(field\) 引用的字段名（去重升序）。 语法/契约错误不在此处报告（返回 nil 与空错误，由 InspectRego 统一处理）； 参数非字面量字符串时返回结构化错误，禁止动态字段名绕过写入期授权。
+
 <a name="ValidateRegoRules"></a>
-### func [ValidateRegoRules](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/validate.go#L235>)
+### func [ValidateRegoRules](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/validate.go#L316>)
 
 ```go
 func ValidateRegoRules(ctx context.Context, rules []*tag.TagRule) ([]RegoError, bool)
@@ -785,7 +840,7 @@ type RuleDetailResult struct {
 ```
 
 <a name="S3ObjectAuthorizer"></a>
-## type [S3ObjectAuthorizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L57>)
+## type [S3ObjectAuthorizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L60>)
 
 S3ObjectAuthorizer 判定某个 S3 对象键是否允许被本次求值读取。 返回错误表示拒绝，该错误会原样上抛给规则求值（dry\-run 下以规则错误浮出，生产识别中令规则体不满足）。 由调用方注入（如「键内命名空间须等于请求命名空间」），tagengine 本身不解释键的语义。
 
@@ -793,8 +848,25 @@ S3ObjectAuthorizer 判定某个 S3 对象键是否允许被本次求值读取。
 type S3ObjectAuthorizer func(objectKey string) error
 ```
 
+<a name="NamespaceObjectAuthorizer"></a>
+### func [NamespaceObjectAuthorizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L200>)
+
+```go
+func NamespaceObjectAuthorizer(namespace string) S3ObjectAuthorizer
+```
+
+NamespaceObjectAuthorizer 构造「对象键须属于指定命名空间」的授权判定。 对象键末段以「\{namespace\}.」开头（约定见 internal/pkg/s3/key.go）， 命名空间为空或键无法解析时一律拒绝（fail\-closed）。
+
+参数:
+
+- namespace: 本次求值允许读取的命名空间
+
+返回:
+
+- S3ObjectAuthorizer: 供引擎在读取对象前调用的判定函数
+
 <a name="S3ObjectLoader"></a>
-## type [S3ObjectLoader](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L41>)
+## type [S3ObjectLoader](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L44>)
 
 S3ObjectLoader 读取并解密 S3 加密对象，返回明文数据流。 生产环境由 s3.NewZkcn\(client, key, cryptoKey, 0\).Load 实现；测试可注入假实现。
 

@@ -43,16 +43,26 @@ export interface emailChangeIn {
 export interface accessKeyCreateIn {
   enabled: boolean;
   description: string;
+  /** 密钥可用领域：web / reporter，由前端显式选择，至少一项 */
+  domains: string[];
   expiredAt: Date | null;
+}
+
+export interface accessKeyUpdateIn {
+  /** 密钥可用领域：web / reporter，至少一项 */
+  domains: string[];
 }
 
 export interface accessKeyOut extends BaseModelOut {
   enabled: boolean;
   accessKeyID: string;
-  accessKeySecret: string;
+  /** 仅创建响应一次性返回明文；列表接口省略该字段 */
+  accessKeySecret?: string;
   description: string;
   expiredAt: string;
   lastAccessAt: string;
+  /** 密钥可用领域：web / reporter */
+  domains?: string[];
 }
 
 export interface FrontendConfigOut {

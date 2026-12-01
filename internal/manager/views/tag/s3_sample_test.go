@@ -10,7 +10,7 @@ import (
 
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
-	"zhongkuisec.com/zhongkui/internal/manager/views"
+	"zhongkuisec.com/zhongkui/internal/manager/views/utils"
 	"zhongkuisec.com/zhongkui/internal/models/network"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto/combine"
 	"zhongkuisec.com/zhongkui/internal/pkg/s3"
@@ -88,8 +88,9 @@ func TestSampleBodyObjectKeys(t *testing.T) {
 	})
 }
 
-// trafficBodyAuthzContext 构造仅含命名空间的 gin 上下文：
-// 对象级授权只做「键内命名空间 vs 请求命名空间」的内存比对，不再依赖数据库。
+// trafficBodyAuthzContext 构造仅含命名空间的 gin 上下文，供仍以 *gin.Context 取命名空间的
+// 对象键授权测试使用（如 dry-run 的 sensitiveObjectAuthorizer）：
+// 对象级授权只做「键内命名空间 vs 请求命名空间」的内存比对，不依赖数据库。
 // Request 必须赋值：gin.Context 的 context.Context 方法委托给 c.Request。
 func trafficBodyAuthzContext(namespace string) *gin.Context {
 	gin.SetMode(gin.TestMode)
@@ -142,9 +143,7 @@ func TestAuthorizeTrafficBodyObject(t *testing.T) {
 		}
 		for _, tc := range cases {
 			So(
-				views.AuthorizeTrafficBodyObject(
-					trafficBodyAuthzContext(tc.namespace), tc.model, tc.field, tc.objectKey,
-				),
+				utils.AuthorizeTrafficBodyObject(tc.namespace, tc.model, tc.field, tc.objectKey),
 				shouldBeAuthzResult, tc.allowed,
 			)
 		}

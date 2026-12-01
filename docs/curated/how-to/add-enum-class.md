@@ -23,7 +23,7 @@
 
 按取值空间的归属，枚举分三类：
 
-1. 取值空间固定的纯声明类：取值空间就地声明在归属包内（类型化取值常量或包内既有清单），在包内 init() 经 enum.EntriesOf + enum.Register 在注册时快照条目。若包内已有取值序列（如 base.SupportLanguages、base.EffectAllow），直接复用为条目来源，不重复声明常量。示例见 internal/pkg/base/enum.go（language / policyEffect）。
+1. 取值空间固定的纯声明类：取值空间就地声明在归属包内（类型化取值常量或包内既有清单），在包内 init() 经 enum.EntriesOf + enum.Register 在注册时快照条目。若包内已有取值序列（如 base.SupportLanguages、base.ScopeSystem），直接复用为条目来源，不重复声明常量。示例见 internal/pkg/base/enum.go（language / templateScope）。
 2. 取值空间取自业务注册表的类：值空间随业务注册表在代码内固定，由所属业务包经 enum.RegisterSource(类名, func() []Entry) 声明条目来源；条目不在注册时快照，而在每次读取 （Get / List）时从业务注册表实时派生，避免包内多 init() 的文件顺序影响条目完整性。示例见 internal/pkg/message/enum.go（channelType 取自渠道工厂 Types()）、internal/pkg/sqlitevtab/vtab/ enum.go（datasourceType 取自插件注册表 DatasourceTypeKeys()）、internal/notify/enum.go （notificationEvent 取自事件模板注册表 TemplateSpecs()）。
 3. 跨层共用枚举：不写进 search.toml 的 [[enums]]，也不写进业务包或 pkg 域包，由消费方 import 归属包引用其常量（如 tagengine 的模型键）。
 
@@ -35,7 +35,7 @@
 
 2. 在包内 init() 注册，两种形态二选一：
 
-  // 取值空间固定：注册时快照条目 enum.Register(enum.Type{Name: "policyEffect", Entries: enum.EntriesOf(policyEffectValues)}) // 业务注册表来源：每次读取时从业务注册表实时派生 enum.RegisterSource("channelType", func() []enum.Entry { return enum.EntriesOf(Types()) })
+  // 取值空间固定：注册时快照条目 enum.Register(enum.Type{Name: "templateScope", Entries: enum.EntriesOf(templateScopeValues)}) // 业务注册表来源：每次读取时从业务注册表实时派生 enum.RegisterSource("channelType", func() []enum.Entry { return enum.EntriesOf(Types()) })
 
   类名须全局唯一；类内 key/value 各自非空且唯一，违规 panic。
 

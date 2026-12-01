@@ -31,12 +31,12 @@
 | --- | --- | --- | --- | --- | --- |
 | id | uint | - | - | - | - |
 | name | string | - | - | - | - |
-| type | string | - | - | channelType：email、webhook | - |
+| type | string | - | - | - | - |
 | channelID | uint | - | - | - | - |
 | channelName | string | - | - | - | - |
-| channelType | string | - | - | channelType：email、webhook | - |
+| channelType | string | - | - | - | - |
 | enabled | bool | - | - | - | - |
-| language | base.Language | - | - | language：zh-Hans、en | - |
+| language | base.Language | - | - | - | - |
 
 ## 响应示例
 
@@ -49,12 +49,12 @@
     {
       "id": 0,
       "name": "string",
-      "type": "email",
+      "type": "string",
       "channelID": 0,
       "channelName": "string",
-      "channelType": "email",
+      "channelType": "string",
       "enabled": false,
-      "language": "zh-Hans"
+      "language": {}
     }
   ]
 }

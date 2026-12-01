@@ -14,7 +14,7 @@ import (
 
 // TestIpv4TcpListGetSearchInBinding 验证流量列表请求体与后端契约的一致性：
 // createdAtFrom/createdAtTo（分区裁剪）必填；timestampFrom/timestampTo 选填，
-// 只关心采集时间时才提供；当前命名空间由 X-Namespace 请求头注入，不再是搜索过滤字段。
+// 只关心采集时间时才提供；当前命名空间由 X-Namespace 请求头注入，不作为搜索过滤字段。
 func TestIpv4TcpListGetSearchInBinding(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
