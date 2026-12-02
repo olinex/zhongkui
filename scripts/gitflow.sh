@@ -4,7 +4,7 @@
 #
 # 在分支保护（master / develop / release/* 仅允许 PR）前提下，把常见的
 # 分支创建、远程同步、推送与 Gitee 对比页跳转组合成一条命令。
-# 发布前检查（CHANGELOG / web/package.json 对齐 + scripts/ci.sh）与打标签由 finalize_release 统一负责。
+# 发布前检查（CHANGELOG 版本段 + 清单版本占位 + scripts/ci.sh）与打标签由 finalize_release 统一负责。
 #
 # 用法: scripts/gitflow.sh help
 
@@ -70,9 +70,13 @@ zhongkui gitflow 辅助脚本
 分支生命周期:
   feature start <name>              从 develop 切出 feature/<name>
   feature finish                    推送当前 feature 分支并打开 feature → develop 的 PR
-  hotfix start <name>               从 master 切出 hotfix/<name>
-  hotfix finish [--version vX.Y.Z]  推送并打开 hotfix → master 的 PR；
-                                    PR 合并后带 --version 重跑，创建标签并打开回合并 PR
+  hotfix start [--base <branch>] <name>
+                                    从基线分支切出 hotfix/<name>，基线默认 master，
+                                    可为 release/* 或将来的 support/*；
+                                    基线记录在本地 git config，供 finish / status / clean 复用
+  hotfix finish [--base <branch>] [--version vX.Y.Z]
+                                    推送并打开 hotfix → 基线分支的 PR；
+                                    PR 合并后带 --version 重跑，创建标签（基线非 master 时提示人工回移）
   release start <version>           从 develop 切出 release/<version> 并尝试推送
   release finish [<version>]        推送并打开 release/* → master 的 PR；
                                     PR 合并后重跑，创建标签并打开 master → develop 的 PR
@@ -94,7 +98,7 @@ zhongkui gitflow 辅助脚本
   sync                              fetch --prune，并快进本地 develop / master
   status                            展示当前分支、保护状态、领先/落后情况
   clean [-r|--remote]               删除已合入目标分支的本地分支
-                                    （feature → develop，hotfix/release → master）；
+                                    （feature → develop，hotfix → 其基线，release → master）；
                                     -r 同时删除对应远程分支
 
 通用参数:
@@ -192,6 +196,45 @@ default_base() {
 		hotfix/* | release/*) printf '%s' "$MASTER" ;;
 		*) printf '%s' "$DEVELOP" ;;
 	esac
+}
+
+# hotfix_base 读取补丁分支创建时记录的基线分支，未记录时回退到主发布分支。
+# 基线记在本地 git config（branch.<name>.gitflowBase），换机器执行 finish 时需显式 --base。
+hotfix_base() {
+	local recorded
+	recorded=$(git config --get "branch.$1.gitflowBase" 2>/dev/null || true)
+	printf '%s' "${recorded:-$MASTER}"
+}
+
+set_hotfix_base() {
+	git config "branch.$1.gitflowBase" "$2"
+}
+
+# set_hotfix_start 记录补丁分支创建时的提交，供 finish 判断分支是否真的产生了修复提交。
+set_hotfix_start() {
+	git config "branch.$1.gitflowStart" "$(git rev-parse "refs/heads/$1")"
+}
+
+# hotfix_has_work 判断补丁分支自创建后是否产生了提交。
+# 空分支的尖端就是基线提交本身，merge-base 天然判定为“已合入”，若不拦住会让人在
+# 未做任何修复时给基线打出一个补丁版本；没有创建记录（异地创建 / 手工建分支）时无法
+# 判定，按“已有工作”放行，避免误挡。
+hotfix_has_work() {
+	local start
+	start=$(git config --get "branch.$1.gitflowStart" 2>/dev/null || true)
+	[ -n "$start" ] || return 0
+	[ "$(git rev-list --count "${start}..refs/heads/$1")" -gt 0 ]
+}
+
+# resolve_base_branch 把 --base 入参规范化成远程确实存在的分支名（允许带 <remote>/ 前缀）。
+# 只接受分支：从历史 tag 起补丁需要 support 分支承载，不属于当前单线模型的范畴。
+resolve_base_branch() {
+	local base="${1:-$MASTER}"
+	base="${base#"$REMOTE"/}"
+	[ -n "$base" ] || die "--base 需要分支名"
+	branch_exists_remote "$base" ||
+		die "远程不存在 ${REMOTE}/${base}；--base 只接受分支（从历史 tag 起补丁需要 support 分支）"
+	printf '%s' "$base"
 }
 
 maybe_ci() {
@@ -587,23 +630,42 @@ feature_cmd() {
 # ---------- hotfix ----------
 
 hotfix_start() {
-	local name="${1:-}" branch
-	[ -n "$name" ] || die "用法: scripts/gitflow.sh hotfix start <name>"
+	local name='' base='' branch
+	while [ $# -gt 0 ]; do
+		case "$1" in
+			--base)
+				shift
+				base="${1:-}"
+				[ -n "$base" ] || die "--base 需要分支名"
+				;;
+			-*) die "未知参数: $1" ;;
+			*)
+				[ -z "$name" ] || die "只能指定一个补丁名"
+				name="$1"
+				;;
+		esac
+		shift
+	done
+	[ -n "$name" ] || die "用法: scripts/gitflow.sh hotfix start [--base <branch>] <name>"
 	validate_name "$name"
 	branch="hotfix/$name"
 	require_clean
 	fetch_remote
+	base=$(resolve_base_branch "$base")
 	branch_exists_local "$branch" && die "本地已存在分支 $branch"
 	branch_exists_remote "$branch" && die "远程已存在分支 $REMOTE/$branch"
-	branch_exists_remote "$MASTER" || die "远程不存在 $REMOTE/$MASTER"
-	git checkout -b "$branch" --no-track "$REMOTE/$MASTER"
-	info "已基于 $REMOTE/$MASTER 创建 $branch"
-	printf '  修复完成后执行: scripts/gitflow.sh hotfix finish\n'
+	git checkout -b "$branch" --no-track "$REMOTE/$base"
+	set_hotfix_base "$branch" "$base"
+	set_hotfix_start "$branch"
+	info "已基于 $REMOTE/$base 创建 $branch"
+	printf '  修复完成后执行: scripts/gitflow.sh hotfix finish --base %s\n' "$base"
 }
 
+# next_patch_version 在指定基线分支的历史上取最近的发布 tag 并递增 patch。
+# 只看基线可达的 tag：master 已进入 v1.3 时，support/1.2 上的补丁仍应建议 v1.2.4。
 next_patch_version() {
-	local latest number major minor patch
-	latest=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+	local base="${1:-$MASTER}" latest number major minor patch
+	latest=$(git describe --tags --abbrev=0 --match 'v*' "$REMOTE/$base" 2>/dev/null || true)
 	[ -n "$latest" ] || return 1
 	number=${latest#v}
 	number=${number%%[-+]*}
@@ -614,7 +676,7 @@ next_patch_version() {
 }
 
 hotfix_finish() {
-	local version='' branch merged=0 suggestion
+	local version='' base='' branch merged=0 suggestion
 	while [ $# -gt 0 ]; do
 		case "$1" in
 			--version)
@@ -623,6 +685,11 @@ hotfix_finish() {
 				[ -n "$version" ] || die "--version 需要版本号"
 				validate_semver "$version"
 				;;
+			--base)
+				shift
+				base="${1:-}"
+				[ -n "$base" ] || die "--base 需要分支名"
+				;;
 			*) die "未知参数: $1" ;;
 		esac
 		shift
@@ -630,25 +697,33 @@ hotfix_finish() {
 	branch=$(require_topic_branch hotfix)
 	require_clean
 	fetch_remote
+	base=$(resolve_base_branch "${base:-$(hotfix_base "$branch")}")
+	set_hotfix_base "$branch" "$base"
+	# 空分支（自创建后没有任何提交）不能进入发布判定：它的尖端就是基线提交，
+	# merge-base 会判定“已合入”，随后就可能给基线打出一个空补丁版本。
+	if ! hotfix_has_work "$branch"; then
+		warn "分支 ${branch} 自创建以来没有新提交，请先提交修复（基线 ${base}）"
+		return 0
+	fi
 	if branch_exists_local "$branch" &&
-		git merge-base --is-ancestor "refs/heads/$branch" "$REMOTE/$MASTER"; then
+		git merge-base --is-ancestor "refs/heads/$branch" "$REMOTE/$base"; then
 		merged=1
 	fi
 	if [ "$merged" -eq 0 ]; then
 		maybe_ci
 		push_branch "$branch"
-		print_pr "$MASTER" "$branch"
-		printf '  PR 合并后重跑本命令并指定 --version，脚本会创建标签并打开回合并 PR\n'
+		print_pr "$base" "$branch"
+		printf '  PR 合并后重跑本命令并指定 --version（基线 %s），脚本会创建标签\n' "$base"
 		return 0
 	fi
 	if [ -z "$version" ]; then
-		suggestion=$(next_patch_version || true)
-		warn "分支已合入 ${MASTER}，但未指定发布版本"
+		suggestion=$(next_patch_version "$base" || true)
+		warn "分支已合入 ${base}，但未指定发布版本"
 		[ -n "$suggestion" ] && printf '  建议版本: %s\n' "$suggestion"
-		printf '  执行: scripts/gitflow.sh hotfix finish --version %s\n' "${suggestion:-vX.Y.Z}"
+		printf '  执行: scripts/gitflow.sh hotfix finish --base %s --version %s\n' "$base" "${suggestion:-vX.Y.Z}"
 		return 0
 	fi
-	finalize_release "$version"
+	finalize_release "$version" "$base"
 }
 
 hotfix_cmd() {
@@ -679,8 +754,7 @@ release_start() {
 	attempt_push "$branch" || true
 	printf '  发布准备清单:\n'
 	printf '    1. 更新 CHANGELOG.md 的 ## [%s] - YYYY-MM-DD 段\n' "${version#v}"
-	printf '    2. 对齐 web/package.json 的 version 为 %s\n' "${version#v}"
-	printf '    3. scripts/ci.sh 通过后执行: scripts/gitflow.sh release finish %s\n' "$version"
+	printf '    2. scripts/ci.sh 通过后执行: scripts/gitflow.sh release finish %s\n' "$version"
 }
 
 # print_backmerge_pr 在 master 尚未合入 develop 时打印回合并 PR，避免重复提示
@@ -694,44 +768,51 @@ print_backmerge_pr() {
 }
 
 # create_release_tag 在 master 上完成发布前检查并创建 annotated tag：
-# 校验完整 SemVer、CHANGELOG 版本段与 web/package.json 对齐，执行 scripts/ci.sh 后打标签。
+# 校验完整 SemVer 与 CHANGELOG 版本段，执行 scripts/ci.sh 后打标签。
 create_release_tag() {
-	local version="$1" number="${1#v}"
-	[ "$(current_branch)" = "$MASTER" ] ||
-		die "创建发布标签必须在 ${MASTER} 分支上进行"
+	local version="$1" base="${2:-$MASTER}" number="${1#v}" cur
+	cur=$(current_branch)
+	[ "$cur" = "$base" ] ||
+		die "创建发布标签必须在 ${base} 分支上进行（当前 ${cur:-分离头指针}）"
 	require_clean
 	scripts/validate-semver.sh "$version" || die "版本号 $version 不合规"
 	grep -Fq "## [$number] - " CHANGELOG.md ||
 		die "CHANGELOG.md 缺少 '## [$number] - YYYY-MM-DD' 版本段"
-	grep -Fq "\"version\": \"$number\"" web/package.json ||
-		die "web/package.json 的 version 未对齐 $number"
+	# 版本号唯一来源是 tag：清单里的 version 必须保持占位，避免多版本并行时同一字段反复冲突
+	grep -Fq '"version": "0.0.0"' web/package.json ||
+		die "web/package.json 的 version 必须保持 0.0.0 占位（版本号唯一来源是 tag，禁止在清单中写版本号）"
 	info "执行 scripts/ci.sh"
 	scripts/ci.sh
 	git tag -a "$version" -m "zhongkui $version"
 	info "已创建标签 $version；推送: git push $REMOTE $version"
 }
 
-# finalize_release 在 release/hotfix 已合入 master 后创建标签，并打开 master → develop 回合并 PR
+# finalize_release 在 release/hotfix 已合入基线分支后创建标签：
+# 基线为 master 时额外打开 master → develop 回合并 PR；其他基线只打标签并提示人工回移。
 finalize_release() {
-	local version="$1" tag_ref="refs/tags/$1"
+	local version="$1" base="${2:-$MASTER}" tag_ref="refs/tags/$1"
 	require_clean
-	info "切换到 $MASTER 并快进到 $REMOTE/$MASTER"
-	git checkout "$MASTER"
-	git merge --ff-only "$REMOTE/$MASTER" ||
-		die "本地 ${MASTER} 无法快进到 $REMOTE/${MASTER}，请先处理分叉"
+	info "切换到 ${base} 并快进到 ${REMOTE}/${base}"
+	git checkout "$base"
+	git merge --ff-only "$REMOTE/$base" ||
+		die "本地 ${base} 无法快进到 ${REMOTE}/${base}，请先处理分叉"
 	if tag_exists "$version"; then
 		info "标签 $version 已存在，跳过创建"
 	else
 		info "执行发布前检查并创建标签 ${version}"
-		create_release_tag "$version"
+		create_release_tag "$version" "$base"
 	fi
 	if git ls-remote --exit-code --tags "$REMOTE" "$tag_ref" >/dev/null 2>&1; then
 		info "标签 $version 已存在于远程"
 	else
-		info "只推送标签（$MASTER 受保护，不直接推送分支）"
+		info "只推送标签（${base} 受保护，不直接推送分支）"
 		git push "$REMOTE" "$tag_ref"
 	fi
-	print_backmerge_pr
+	if [ "$base" = "$MASTER" ]; then
+		print_backmerge_pr
+	else
+		warn "基线 ${base} 不是 ${MASTER}，补丁需人工回移到 ${MASTER} / ${DEVELOP}（cherry-pick），脚本不做自动合并"
+	fi
 	printf '  发布 Helm Chart: scripts/chart-publish.sh %s --push\n' "$version"
 	printf '  回合并 PR 通过后，可删除对应的 release / hotfix 分支并执行 clean\n'
 }
@@ -812,7 +893,12 @@ pr_cmd() {
 	done
 	branch=$(require_branch_attached)
 	is_protected "$branch" && die "当前处于受保护分支 ${branch}，请从特性分支发起 PR"
-	[ -n "$base" ] || base=$(default_base "$branch")
+	if [ -z "$base" ]; then
+		case "$branch" in
+			hotfix/*) base=$(hotfix_base "$branch") ;;
+			*) base=$(default_base "$branch") ;;
+		esac
+	fi
 	[ -z "$(git status --porcelain)" ] || warn "工作区有未提交改动，本次只推送已提交内容"
 	maybe_ci
 	push_branch "$branch"
@@ -883,6 +969,7 @@ status_cmd() {
 		esac
 		case "$branch" in
 			release/*) base="$DEVELOP" ;;
+			hotfix/*) base=$(hotfix_base "$branch") ;;
 			*) base=$(default_base "$branch") ;;
 		esac
 		if ! branch_exists_remote "$base"; then
@@ -897,12 +984,12 @@ status_cmd() {
 }
 
 # merged_into_target 判断分支是否已合入它对应的目标分支：
-# feature → develop；hotfix / release → master（release 也可凭版本标签判定完成）
+# feature → develop；hotfix → 创建时记录的基线（默认 master）；release → master（也可凭版本标签判定完成）
 merged_into_target() {
 	local branch="$1" target
 	case "$branch" in
 		feature/*) target="$DEVELOP" ;;
-		hotfix/*) target="$MASTER" ;;
+		hotfix/*) target=$(hotfix_base "$branch") ;;
 		release/*)
 			target="$MASTER"
 			tag_exists "v${branch#release/}" && return 0
@@ -943,6 +1030,7 @@ clean_cmd() {
 			upstream=$(git for-each-ref --format='%(upstream)' "refs/heads/$branch")
 			case "$branch" in
 				release/*) base="$DEVELOP" ;;
+				hotfix/*) base=$(hotfix_base "$branch") ;;
 				*) base=$(default_base "$branch") ;;
 			esac
 			ahead=0
@@ -955,6 +1043,9 @@ clean_cmd() {
 			fi
 			git branch -D "$branch" >/dev/null
 			info "已删除本地分支 $branch"
+			case "$branch" in
+				hotfix/*) git config --remove-section "branch.${branch}" 2>/dev/null || true ;;
+			esac
 			if [ "$with_remote" -eq 1 ] && branch_exists_remote "$branch" && ! is_protected "$branch"; then
 				git push "$REMOTE" --delete "$branch" >/dev/null
 				info "已删除远程分支 $REMOTE/$branch"

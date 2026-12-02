@@ -10,7 +10,7 @@
 
 封闭首版本开发阶段（closed first-version development）：数据库 schema、项目架构等可自由重构，无需考虑向后兼容与既有数据迁移。
 
-- **版本管理**：SemVer 2.0.0 + annotated tag 为唯一版本来源；`v1.0.0` 前允许破坏性变更（升 minor），`patch` 仅修复；开发构建只注入 Commit，release 构建经 `make build-release VERSION=...` 注入 SemVer；发布流程见 CONTRIBUTING「版本与发布」。
+- **版本管理**：SemVer 2.0.0 + annotated tag 为唯一版本来源；`v1.0.0` 前允许破坏性变更（升 minor），`patch` 仅修复；开发构建只注入 Commit，release 构建经 `make build-release VERSION=...` 注入 SemVer；发布流程见 CONTRIBUTING「版本与发布」。清单文件（`web/package.json`、`deploys/helm/zhongkui/Chart.yaml`）的 `version` 固定为占位 `0.0.0`，发布时由 tag / 构建参数注入，禁止人工对齐。
   - **正式版本**：`vX.Y.Z`，如 `v1.2.3`
   - **预发布版本**：`vX.Y.Z-{label}.{n}`，label 取值及语义：
     - `alpha`：内部测试，功能仍在迭代，API 可能随时变更；格式 `vX.Y.Z-alpha.1`、`vX.Y.Z-alpha.2` …

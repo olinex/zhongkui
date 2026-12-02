@@ -60,7 +60,9 @@ scripts/gitflow.sh release start v1.2.3      # develop → release/v1.2.3
 scripts/gitflow.sh release finish v1.2.3     # 打开 release → master 的 PR；
                                              # PR 合并后重跑，创建标签并打开回合并 PR
 scripts/gitflow.sh hotfix start fix-null     # master → hotfix/fix-null
-scripts/gitflow.sh hotfix finish             # 推送并打开 hotfix → master 的 PR
+scripts/gitflow.sh hotfix start --base release/v1.2.3 fix-null
+                                             # release/v1.2.3 → hotfix/fix-null
+scripts/gitflow.sh hotfix finish             # 推送并打开 hotfix → 基线分支的 PR
 scripts/gitflow.sh sync                      # fetch --prune 并快进 develop / master
 scripts/gitflow.sh status                    # 查看保护状态与领先/落后
 scripts/gitflow.sh clean                     # 清理已合入目标分支的本地分支
@@ -73,8 +75,10 @@ scripts/gitflow.sh commit -t feat -s gitflow -m "新增提交助手" -y
 - `master`、`develop` 上禁止提交，需先切到特性分支。
 - PR 描述仍在 Gitee 页面填写，脚本只负责推送分支并打开对比页；`--no-open` 只打印链接。
 - `--ci` 在推送前执行 `scripts/ci.sh`，`--force` 使用 `--force-with-lease`。
-- 标签由 `release finish`（PR 合入 `master` 后）统一创建：先校验 CHANGELOG 与 `web/package.json` 对齐、执行 `scripts/ci.sh`，再打 annotated tag；只推送 tag，不推送受保护分支。
+- 标签由 `release finish`（PR 合入 `master` 后）统一创建：先校验 CHANGELOG 版本段与清单版本占位、执行 `scripts/ci.sh`，再打 annotated tag；只推送 tag，不推送受保护分支。
 - `release/*` 同样禁止直接推送，推送被拒绝时脚本会提示由有权限的维护者推送或在 Gitee 页面创建分支。
+- 补丁基线默认 `master`，可用 `hotfix start --base <branch>` 指定（如仍在维护的 `release/*`）。基线记在本地 `git config branch.<name>.gitflowBase`，`finish` / `status` / `clean` 据此判定，换机器执行 `finish` 时需显式带 `--base`。基线不是 `master` 时，`finish` 只打标签并提示人工把补丁回移到 `master` / `develop`，不做自动合并。
+- `hotfix start` 会同时记录创建时的提交，`finish` 据此拦下「自创建以来没有任何提交」的空分支，避免给基线打出空补丁版本；没有该记录的旧分支不拦。
 
 ## 5. 构建与脚本边界
 
@@ -123,13 +127,32 @@ v1.2.3-alpha.1 → v1.2.3-alpha.2 → v1.2.3-beta.1 → v1.2.3-rc.1 → v1.2.3
 
 - 版本号唯一来源是 annotated tag，禁止在代码或配置中硬编码。
 - 分支流转：`feature/*` → `develop`；发布时从 `develop` 切出 `release/vX.Y.Z`，验证后合入 `master` 并打 tag，最后回合并 `develop`。
-- 正式发布前必须更新 `CHANGELOG.md` 的 `## [X.Y.Z] - YYYY-MM-DD` 段，并将 `web/package.json` 的 `version` 对齐到同一版本号（预发布版本的 CHANGELOG 可选更新，正式发布前必须补齐）。
+- 正式发布前必须更新 `CHANGELOG.md` 的 `## [X.Y.Z] - YYYY-MM-DD` 段（预发布版本的 CHANGELOG 可选更新，正式发布前必须补齐）。
+- 版本号只存在于 annotated tag 中：清单文件的 `version` 一律保持占位（`web/package.json` 固定 `0.0.0`，`deploys/helm/zhongkui/Chart.yaml` 由 `chart-publish.sh --version` 覆盖），发布时由 tag / 构建参数注入，禁止人工对齐。
 - 开发构建不注入 SemVer，`zki version` 回落显示 commit hash；只有 release 构建注入语义化版本。
+
+### 多版本并行维护
+
+默认单线：`master` 始终代表最新已发布线，历史版本只以 tag 存在。仅当同时存在两条需要独立发补丁的已发布线时，才启用多版本维护。
+
+- **启用条件**：`master` 已进入新的 minor / major，而旧 minor 仍需继续交付安全或致命缺陷修复。判断口径是「两条线都要发补丁」，不是「旧版本还有人用」。
+- **分支模型**：为旧线建立 `support/<major>.<minor>`（如 `support/1.2`），从该线最新 tag 切出并长期存在（`git checkout -b support/1.2 v1.2.3 && git push -u origin support/1.2`）；`master` 继续跟踪最新线，两者之间不做合并。
+- **保护规则**：`support/*` 需与 `release/*` 一样在平台侧配置为受保护分支，只允许通过 PR 合入。
+- **补丁流程**：
+  1. `scripts/gitflow.sh hotfix start --base support/1.2 <name>`
+  2. PR 合入 `support/1.2`
+  3. `scripts/gitflow.sh hotfix finish --base support/1.2 --version v1.2.4` 打补丁 tag
+  4. 用 **cherry-pick** 把补丁回移到 `master` 与 `develop`；禁止 `support/*` → `master` 合并，否则旧线历史会污染最新线
+- **CHANGELOG**：各线只改自己版本对应的 `## [X.Y.Z]` 段；回移时连同该段一起 cherry-pick，冲突按「两侧版本段都保留」解决。
+- **版本号与清单**：tag 仍是唯一来源，清单的 `version` 保持 `0.0.0` 占位，两条线并行发布不会争抢同一字段。
+- **文档站**：旧线文档用 `DOCS_VERSION` + `versions.json` 单独构建部署，不覆盖最新版入口。
+- **退役**：旧线 EOL 后删除 `support/<major>.<minor>` 分支，tag 永久保留。
+- **脚本现状**：`support start/finish` 尚未实现，当前由 `hotfix --base support/<major>.<minor>` 承担补丁流程；引入第一条 support 分支时再补这两个子命令。
 
 ### 发布命令（Gitee 为主仓）
 
 ```bash
-# 创建 annotated tag（PR 合入 master 后执行，会校验版本号、CHANGELOG、web/package.json 并跑 scripts/ci.sh）
+# 创建 annotated tag（PR 合入 master 后执行，会校验版本号、CHANGELOG 并跑 scripts/ci.sh）
 scripts/gitflow.sh release finish v1.2.3
 scripts/gitflow.sh release finish v1.2.3-rc.1
 
