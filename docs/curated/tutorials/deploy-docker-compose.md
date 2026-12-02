@@ -1,6 +1,6 @@
 # Docker Compose 部署
 
-> 状态：草稿（AI 起草）
+> 状态：已校对
 > 责任人：@olinex
 > 依据：`deploys/compose/docker-compose.yml`、`deploys/compose/config.example.toml`、`deploys/compose/.env.example`、`deploys/compose/otel-collector.yaml`、`internal/pkg/config/config.go`、`internal/pkg/otel/environments.go`、`internal/cmd/user.go`
 

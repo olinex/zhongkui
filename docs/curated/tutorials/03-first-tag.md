@@ -1,6 +1,6 @@
 # 第 3 章：实现你的第一个标签
 
-> 状态：草稿（AI 起草）
+> 状态：已校对
 > 责任人：@olinex
 > 依据：`internal/tagengine/engine.go`、`internal/manager/views/tag/tag_rule.go`
 

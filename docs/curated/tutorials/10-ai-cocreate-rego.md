@@ -1,6 +1,6 @@
 # 第 10 章：与 AI 助手共创 Rego 规则
 
-> 状态：草稿（AI 起草）
+> 状态：已校对
 > 责任人：@olinex
 > 依据：`internal/ai/skill/builtin_risk_tag_rego_rule.go`、`internal/tagengine/validate.go`
 

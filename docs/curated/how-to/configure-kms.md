@@ -1,6 +1,6 @@
 # 如何接入 KMS 获取主密钥
 
-> 状态：草稿（AI 起草）
+> 状态：已校对
 > 责任人：@olinex
 > 依据：`internal/pkg/crypto/key/provider.go`、`internal/pkg/crypto/key/config.go`、`internal/provider/crypto.go`
 

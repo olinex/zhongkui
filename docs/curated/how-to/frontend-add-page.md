@@ -67,15 +67,15 @@ meta:
 
 ```ts
 import type { AxiosPromise } from "axios";
-import { getJwtHeader, request } from "./base";
+import { request } from "./base";
 
 export function notificationGroupListGet(data: SearchIn): AxiosPromise {
-  return request.post("/notification/group/list", data, { headers: getJwtHeader() });
+  return request.post("/notification/group/list", data);
 }
 ```
 
 - `request` 是 `web/src/apis/base.ts` 里的 axios 实例，`baseURL` 已含 `/api/v1`；全部使用 POST，URL 模式为 `/{resource}/{identifier}/{action}`；
-- 需要 JWT 的接口带上 `getJwtHeader()`（自定义 `X-Jwtoken` 头）；
+- 会话令牌由浏览器自动携带的 HttpOnly Cookie（`jwtoken`）承载，**不要**在请求里加 `X-Jwtoken` 或任何鉴权头，前端也读不到令牌；
 - 文件上传直接以 `FormData` 作为 data：`base.ts` 的请求拦截器会在检测到 `FormData` 时清除 JSON `Content-Type`，交给浏览器补全 multipart 边界；
 - 统一用 `getResponse` / `getSimpleResponse` 处理 `success` / `failed` / `noResponse` / `noRequest` 回调，避免各页面散落错误处理。
 

@@ -1,6 +1,6 @@
 # 第 2 章：Rego 规则讲解
 
-> 状态：草稿（AI 起草）
+> 状态：已校对
 > 责任人：@olinex
 > 依据：`internal/tagengine/validate.go`、`internal/tagengine/rule.go`、`internal/tagengine/builtin.go`、`internal/tagengine/reveal.go`、`internal/tagengine/sensitive_builtin.go`、`internal/tagengine/codec_builtin.go`
 
