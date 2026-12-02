@@ -107,9 +107,11 @@ config)
 		exit 2
 	fi
 
-	# 2) 渲染 Helm Chart 中的 config.toml
+	# 2) 渲染 Helm Chart 中的 config.toml（检查只关心键集合与类型，口令用占位值通过安全校验）
 	configmap="$tmp/configmap.yaml"
-	if ! "$HELM" template zhongkui deploys/helm/zhongkui --show-only templates/configmap.yaml >"$configmap" 2>"$tmp/helm.err"; then
+	if ! "$HELM" template zhongkui deploys/helm/zhongkui \
+		--set config.redis.cachePassword=config-check \
+		--show-only templates/configmap.yaml >"$configmap" 2>"$tmp/helm.err"; then
 		echo "helm template 失败：" >&2
 		cat "$tmp/helm.err" >&2
 		exit 2

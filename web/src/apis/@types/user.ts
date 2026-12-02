@@ -5,8 +5,9 @@ export interface PasswordLoginIn {
   password: string;
 }
 
-export interface UserTokenOut {
-  token: string;
+/** 登录 / 刷新的响应：令牌只写入 HttpOnly Cookie，前端仅拿到过期时间用于安排续期 */
+export interface UserSessionOut {
+  expiresAt: string;
 }
 
 export interface PasswordResetIn {

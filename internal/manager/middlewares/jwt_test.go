@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
@@ -253,6 +254,43 @@ func TestJwtCredentialFingerprint(t *testing.T) {
 				claims.Email = user.Email
 			})
 			So(auth.Authenticate(newJwtTestContext(t, auth.cfg.HeaderName, token)), ShouldBeNil)
+		})
+	})
+}
+
+// TestRefreshSessionHonorsAbsoluteLifetime 验证滑动刷新继承 AuthTime，并受会话绝对有效期约束。
+func TestRefreshSessionHonorsAbsoluteLifetime(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	Convey("JWT 会话绝对有效期", t, func() {
+		initAccessKeyTestKeyDerivation()
+		db := testdb.Core(t)
+		Reset(func() {
+			So(db.Rollback().Error, ShouldBeNil)
+		})
+		auth := newJwtTestAuthenticator(db)
+		user := createJwtTestUser(t, db, "jwt-abs-lifetime")
+
+		authTime := time.Now().Add(-2 * time.Hour).Unix()
+		token, _, codeErr := auth.SignSessionWithAuthTime(user, authTime)
+		So(codeErr, ShouldBeNil)
+
+		Convey("刷新继承 AuthTime", func() {
+			auth.cfg.TokenMaxLifetime = 24 * time.Hour
+			newToken, _, refreshErr := auth.RefreshSession(newJwtTestContext(t, auth.cfg.HeaderName, token))
+			So(refreshErr, ShouldBeNil)
+			So(newToken, ShouldNotBeEmpty)
+
+			parsed, claims, err := auth.parseWithoutTimeValidation(newToken)
+			So(err, ShouldBeNil)
+			So(parsed.Valid, ShouldBeTrue)
+			So(claims.AuthTime, ShouldEqual, authTime)
+		})
+
+		Convey("超过绝对有效期后拒绝续期", func() {
+			auth.cfg.TokenMaxLifetime = time.Hour
+			_, _, refreshErr := auth.RefreshSession(newJwtTestContext(t, auth.cfg.HeaderName, token))
+			So(refreshErr, ShouldEqual, response.ErrJwtTimeoutToken)
 		})
 	})
 }

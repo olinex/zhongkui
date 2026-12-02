@@ -54,11 +54,11 @@ type UserSelfEmailChangeIn struct {
 	Password string `json:"password" binding:"required,min=8,max=64,ascii"`
 }
 
-// UserTokenOut 定义 JWT 令牌的输出结构体
-// 用于登录、令牌刷新等接口在响应体中返回 JWT 令牌，
-// 供前端在 Cookie 不可跨主机读取的场景（如 localhost 与 127.0.0.1）下持久化使用
-type UserTokenOut struct {
-	Token string `json:"token"` // JWT 令牌（含 Bearer 前缀）
+// UserSessionOut 定义登录 / 刷新的会话输出：令牌只写入 HttpOnly Cookie，响应体仅返回过期时间，
+// 供前端安排续期，避免令牌进入脚本可读的存储。
+type UserSessionOut struct {
+	// ExpiresAt 是本次签发令牌的过期时间
+	ExpiresAt time.Time `json:"expiresAt"`
 }
 
 // UserPasswordLoginIn 定义密码登录的输入结构体
@@ -127,6 +127,23 @@ type AuthorizationInfoOut struct {
 	// （库内该列为 NULL：从未选择，或所选租户已被删除由外键 SET NULL 清空），
 	// 前端据此决定登录后落在哪个租户，避免落到无权限的租户逐个接口 403
 	CurrentTenant string `json:"currentTenant"`
+	// User 当前登录用户的基础信息：令牌只存在于 HttpOnly Cookie，前端无法再解析载荷，
+	// 因此昵称/邮箱/用户标识由接口下发。
+	User AuthorizationUserOut `json:"user"`
+	// ExpiresAt 当前令牌的过期时间，供前端安排续期；无 JWT 声明（如 Access Key 调用）时为零值。
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	// IssuedAt 当前令牌的签发时间，前端用于展示会话信息。
+	IssuedAt *time.Time `json:"issuedAt,omitempty"`
+}
+
+// AuthorizationUserOut 是授权信息里附带的当前用户基础信息。
+type AuthorizationUserOut struct {
+	// UnionID 用户全局唯一标识
+	UnionID string `json:"unionID"`
+	// NickleName 用户昵称
+	NickleName string `json:"nickleName"`
+	// Email 用户邮箱
+	Email string `json:"email"`
 }
 
 // UserAccessKeyOut 定义访问密钥的输出结构体
@@ -212,13 +229,13 @@ func UserPasswordLogin(c *gin.Context, deps views.Deps) {
 	if err != nil || user.ID == 0 || !passwordValid {
 		response.ErrUsernamePasswordCheckFailed.AbortWithGinH(c)
 		return
-	} else if token, err := auth.Sign(&user); err != nil {
-		err.AbortWithGinH(c)
+	} else if token, expiresAt, codeErr := auth.SignSession(&user); codeErr != nil {
+		codeErr.AbortWithGinH(c)
 		return
 	} else {
-		// 将JWT令牌注入Cookie，并在响应体中返回令牌，供跨源前端持久化使用
+		// 令牌只经 HttpOnly Cookie 下发：响应体不含令牌，脚本无法读取或持久化。
 		auth.TokenCookieInject(c, token)
-		response.SimpleOK.AbortWithGinW(c, UserTokenOut{Token: token})
+		response.SimpleOK.AbortWithGinW(c, UserSessionOut{ExpiresAt: expiresAt})
 		return
 	}
 }
@@ -448,16 +465,17 @@ func UserSelfProfileChange(c *gin.Context, deps views.Deps) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	// 更新内存中的用户信息并刷新JWT令牌（令牌含昵称声明，需保持与库内一致）
+	// 更新内存中的用户信息并刷新JWT令牌（令牌含昵称声明，需保持与库内一致）。
+	// 复用当前会话的 AuthTime：换发令牌不得重置会话绝对有效期。
 	current.NickleName = in.NickleName
 	auth := deps.Auth.JWT()
-	if token, err := auth.Sign(&current); err != nil {
-		err.AbortWithGinH(c)
+	if token, expiresAt, codeErr := auth.SignSessionWithAuthTime(&current, sessionAuthTime(c)); codeErr != nil {
+		codeErr.AbortWithGinH(c)
 		return
 	} else {
-		// 将新令牌注入Cookie
+		// 将新令牌注入Cookie（响应体不返回令牌）
 		auth.TokenCookieInject(c, token)
-		response.SimpleOK.AbortWithGinH(c)
+		response.SimpleOK.AbortWithGinW(c, UserSessionOut{ExpiresAt: expiresAt})
 		return
 	}
 }
@@ -517,16 +535,17 @@ func UserSelfEmailChange(c *gin.Context, deps views.Deps) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	// 邮箱已变更：令牌含 email 声明，需重新签发并注入 Cookie
+	// 邮箱已变更：令牌含 email 声明，需重新签发并注入 Cookie（响应体不返回令牌）。
+	// 同样继承当前 AuthTime，避免借邮箱变更把会话绝对有效期重置成新的 168h。
 	current.Email = in.Email
 	auth := deps.Auth.JWT()
-	token, codeErr := auth.Sign(&current)
+	token, expiresAt, codeErr := auth.SignSessionWithAuthTime(&current, sessionAuthTime(c))
 	if codeErr != nil {
 		codeErr.AbortWithGinH(c)
 		return
 	}
 	auth.TokenCookieInject(c, token)
-	response.SimpleOK.AbortWithGinH(c)
+	response.SimpleOK.AbortWithGinW(c, UserSessionOut{ExpiresAt: expiresAt})
 }
 
 // UserSelfJwtRefresh 处理JWT令牌刷新请求
@@ -535,14 +554,31 @@ func UserSelfEmailChange(c *gin.Context, deps views.Deps) {
 func UserSelfJwtRefresh(c *gin.Context, deps views.Deps) {
 	auth := deps.Auth.JWT()
 	// 刷新令牌
-	newToken, codeErr := auth.Refresh(c)
+	newToken, expiresAt, codeErr := auth.RefreshSession(c)
 	if codeErr != nil {
 		codeErr.AbortWithGinH(c)
 		return
 	}
-	// 将新令牌注入Cookie，并在响应体中返回令牌，供跨源前端持久化使用
+	// 将新令牌注入Cookie；响应体只返回过期时间，供前端重排续期定时器
 	auth.TokenCookieInject(c, newToken)
-	response.SimpleOK.AbortWithGinW(c, UserTokenOut{Token: newToken})
+	response.SimpleOK.AbortWithGinW(c, UserSessionOut{ExpiresAt: expiresAt})
+}
+
+// sessionAuthTime 返回当前请求会话的首次登录时间；无 JWT 声明（如 Access Key 调用）时返回 0，
+// 由签发方法按当前时间兜底。
+func sessionAuthTime(c *gin.Context) int64 {
+	if claims := middlewares.TokenClaims(c); claims != nil {
+		return claims.AuthTime
+	}
+	return 0
+}
+
+// UserSignOut 清除登录态：删除 HttpOnly Cookie 中的令牌。
+// 路由：POST /api/v1/user/sign-out
+// 令牌可能已过期或已失效，清除动作必须幂等可执行，因此挂在公共链上、不做认证。
+func UserSignOut(c *gin.Context, deps views.Deps) {
+	deps.Auth.JWT().ClearTokenCookie(c)
+	response.SimpleOK.AbortWithGinH(c)
 }
 
 // UserSelfAuthorizationInfoGet 获取用户授权信息
@@ -606,7 +642,25 @@ SELECT
 		return
 	}
 
-	out := AuthorizationInfoOut{Model: base.RbacModel}
+	out := AuthorizationInfoOut{
+		Model: base.RbacModel,
+		User: AuthorizationUserOut{
+			UnionID:    user.UnionID.String(),
+			NickleName: user.NickleName,
+			Email:      user.Email,
+		},
+	}
+	// 令牌只存在于 HttpOnly Cookie，前端无法解析载荷；过期/签发时间由本次请求的 JWT 声明确认。
+	if claims := middlewares.TokenClaims(c); claims != nil {
+		if claims.ExpiresAt != nil {
+			expiresAt := claims.ExpiresAt.Time
+			out.ExpiresAt = &expiresAt
+		}
+		if claims.IssuedAt != nil {
+			issuedAt := claims.IssuedAt.Time
+			out.IssuedAt = &issuedAt
+		}
+	}
 	// 库内为 NULL 时下发空串：前端以「空串 = 尚未选择」判定，无需区分 NULL
 	if user.CurrentTenant != nil {
 		out.CurrentTenant = *user.CurrentTenant

@@ -35,7 +35,7 @@ func NewParseTask(documentID uint) (*asynq.Task, error)
 NewParseTask 把文档 ID 编码为 ai:doc:parse 异步任务；ID 缺失（为零值）返回错误。
 
 <a name="ParseHandler"></a>
-## type [ParseHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/knowledge/parse.go#L57-L68>)
+## type [ParseHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/knowledge/parse.go#L58-L69>)
 
 ParseHandler 知识文档导入解析处理器，消费 knowledge.ParseTask（ai:doc:parse）任务。 流程：读取文档行 \-\> 置 status=parsing 并清空 parse\_error \-\> 经 ObjectCache.Materialize 拉取 解密原件为本地文件 \-\> docconv.Convert 抽取文本 \-\> 落库 content \-\> 经当前知识库索引器切块 向量化 \-\> 置 status=ready；任一步失败置 status=failed 并写入截断后的 parse\_error 后返回错误。
 
@@ -46,7 +46,7 @@ type ParseHandler struct {
 ```
 
 <a name="NewParseHandler"></a>
-### func [NewParseHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/knowledge/parse.go#L72>)
+### func [NewParseHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/knowledge/parse.go#L73>)
 
 ```go
 func NewParseHandler(i do.Injector) *ParseHandler
@@ -55,7 +55,7 @@ func NewParseHandler(i do.Injector) *ParseHandler
 NewParseHandler 从 do.Injector 解析依赖并创建知识文档解析处理器。AI 运行时以回调形式 惰性持有（见 ParseHandler.indexer 的说明），不固化启动时的知识库组件指针。
 
 <a name="ParseHandler.Do"></a>
-### func \(\*ParseHandler\) [Do](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/knowledge/parse.go#L95>)
+### func \(\*ParseHandler\) [Do](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/knowledge/parse.go#L96>)
 
 ```go
 func (h *ParseHandler) Do(ctx context.Context, task etl.Task) error

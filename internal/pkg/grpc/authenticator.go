@@ -67,7 +67,9 @@ func NewAccessKeyAuthenticator(pool auth.AccessKeyPool, requiredDomain string) *
 // 校验流程（解析、方法比对、防重放、密钥状态、签名校验、最后访问时间更新、领域门禁）统一由
 // auth.AuthenticateAccessKeyForDomain 完成；本方法仅将失败原因映射为既有 gRPC 错误码。
 func (a *AccessKeyAuthenticator) Handle(ctx context.Context, method, token string) (*auth.Principal, error) {
-	principal, err := auth.AuthenticateAccessKeyForDomain(ctx, a.pool, token, method, a.requiredDomain)
+	// gRPC 鉴权发生在流建立阶段，拿不到消息体，因此 bodyDigest 传空串；
+	// Feedback 流内的每条消息由独立 checksum 覆盖（见 reporter 服务的逐消息校验）。
+	principal, err := auth.AuthenticateAccessKeyForDomain(ctx, a.pool, token, method, a.requiredDomain, "")
 	if err == nil {
 		return principal, nil
 	}

@@ -7,6 +7,26 @@
 
 首个开发版本。接口、数据模型与配置在 `v1.0.0` 之前仍可能发生破坏性变更。
 
+### 安全
+
+- 主密钥与密码本改为失败关闭：显式配置的密码本缺失、主密钥短于 32 字节或为模板占位值时启动失败，不再静默回退到随源码公开的内置密码本。
+- 认证凭据改为 HttpOnly Cookie 单轨：登录与刷新响应不再返回 JWT 明文，前端不再把令牌写入 localStorage；新增 `/api/v1/user/sign-out` 用于服务端清除 Cookie。
+- 默认 CSP 收紧为仅同源脚本与同源连接，移除 `script-src *` 与内联脚本放行。
+- 会话新增绝对有效期（`api.auth.tokenMaxLifetime`，默认 168h），滑动刷新不再无限续期。
+- 访问密钥签名原文加入请求体 SHA-256 摘要；Reporter Feedback 流新增逐消息 HMAC checksum，服务端逐条校验。
+- 文档导入在解析前校验文件头魔数；DOCX 正文解压上限 64 MiB，PDF 页数上限 2000 页。
+- Redis 故障时登录与找回密码限流降级为进程内计数，不再直接放行。
+- Helm 默认开启 Reporter gRPC TLS（Chart 自动生成自签证书并在升级时复用），Cookie 默认 `Secure`，Redis 口令为空时渲染失败。
+- gRPC 反射服务默认关闭；LLM/MCP 出网只拦截云元数据等链路本地地址。
+- 部署制品固定第三方镜像版本/digest（RustFS、OTel Collector），Compose 要求显式指定发布 tag；静态站点补齐安全响应头。
+
+### 变更
+
+- **破坏性**：登录、刷新、资料修改、邮箱变更接口的响应由 `{ token }` 改为 `{ expiresAt }`；自动化调用请使用访问密钥。
+- **破坏性**：`X-Access-Key` 签名原文由 `timestamp/nonce/method/body` 改为 `timestamp/nonce/method/bodyDigest`，旧客户端需同步升级。
+- **破坏性**：`reporter.v1.FeedbackRequest` 新增 `checksum` 字段，服务端强制校验，采集端与服务端需同版本升级。
+- 授权信息接口新增当前用户信息、令牌过期时间与签发时间，供前端在无法解析令牌时恢复会话。
+
 ### 新增
 
 - 流量采集：基于 XDP/wire 抓包，生成结构化流量快照并经 gRPC 上报。

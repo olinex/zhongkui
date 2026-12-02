@@ -36,7 +36,7 @@ const (
 ```
 
 <a name="DescribeConfig"></a>
-## func [DescribeConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L280>)
+## func [DescribeConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L287>)
 
 ```go
 func DescribeConfig() config.ConfigDescriptions
@@ -45,7 +45,7 @@ func DescribeConfig() config.ConfigDescriptions
 DescribeConfig 返回 API 管理层配置项的元描述列表。
 
 <a name="AuthConfig"></a>
-## type [AuthConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L71-L99>)
+## type [AuthConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L73-L104>)
 
 AuthConfig 定义了 JWT 认证相关的完整配置。
 
@@ -71,6 +71,9 @@ type AuthConfig struct {
     // TokenRefreshTimeout 是 JWT 令牌的刷新超时时间，
     // 令牌在此时间后无法再刷新，必须重新认证登录
     TokenRefreshTimeout time.Duration `mapstructure:"tokenRefreshTimeout" default:"24h" comment:"JWT 令牌刷新超时时间，超时后必须重新登录"`
+    // TokenMaxLifetime 是会话的绝对有效期：从首次登录（authTime 声明）起算，
+    // 无论期间如何滑动刷新，超过该时长一律要求重新登录，避免令牌被长期续期。
+    TokenMaxLifetime time.Duration `mapstructure:"tokenMaxLifetime" default:"168h" comment:"会话绝对有效期（自首次登录起算），超时后必须重新登录"`
     // HeaderName 是携带 JWT 令牌的 HTTP 请求头名称，
     // 客户端需要在此请求头中传递令牌以完成身份认证
     HeaderName string `mapstructure:"headerName" default:"X-Jwtoken" comment:"携带 JWT 令牌的 HTTP 请求头名称"`
@@ -84,7 +87,7 @@ type AuthConfig struct {
 ```
 
 <a name="AuthConfig.ExtractCryptoKey"></a>
-### func \(\*AuthConfig\) [ExtractCryptoKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L103>)
+### func \(\*AuthConfig\) [ExtractCryptoKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L108>)
 
 ```go
 func (a *AuthConfig) ExtractCryptoKey(kd *key.KeyDerivation) ([]byte, error)
@@ -93,7 +96,7 @@ func (a *AuthConfig) ExtractCryptoKey(kd *key.KeyDerivation) ([]byte, error)
 ExtractCryptoKey 从密钥派生器派生出 API 管理层专属的子密钥， 用于对敏感配置（如 JWT 密钥）进行加解密。
 
 <a name="AuthConfig.ToJwtRegisterClaims"></a>
-### func \(\*AuthConfig\) [ToJwtRegisterClaims](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L115>)
+### func \(\*AuthConfig\) [ToJwtRegisterClaims](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L120>)
 
 ```go
 func (a *AuthConfig) ToJwtRegisterClaims() jwt.RegisteredClaims
@@ -108,7 +111,7 @@ ToJwtRegisterClaims 将认证配置转换为 JWT 标准注册声明（Registered
 - jwt.RegisteredClaims: 可直接用于 jwt.Token 签名的标准声明
 
 <a name="CORSConfig"></a>
-## type [CORSConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L145-L158>)
+## type [CORSConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L150-L163>)
 
 CORSConfig 定义了跨域资源共享（CORS）策略配置。
 
@@ -132,7 +135,7 @@ type CORSConfig struct {
 ```
 
 <a name="Config"></a>
-## type [Config](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L197-L224>)
+## type [Config](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L204-L231>)
 
 Config 是 API 管理层的顶层配置结构体，聚合了所有子模块的配置。
 
@@ -170,7 +173,7 @@ type Config struct {
 ```
 
 <a name="ExtractConfig"></a>
-### func [ExtractConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L264>)
+### func [ExtractConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L271>)
 
 ```go
 func ExtractConfig(v *viper.Viper, validate *validator.Validate) (*Config, error)
@@ -195,7 +198,7 @@ ExtractConfig 从 Viper 实例中提取并校验 API 管理层的配置。
 - error: 任一步骤失败时返回的错误
 
 <a name="MustExtractConfig"></a>
-### func [MustExtractConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L271>)
+### func [MustExtractConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L278>)
 
 ```go
 func MustExtractConfig(v *viper.Viper, validate *validator.Validate) *Config
@@ -204,7 +207,7 @@ func MustExtractConfig(v *viper.Viper, validate *validator.Validate) *Config
 MustExtractConfig 从 Viper 实例中提取并校验 API 管理层配置；提取或校验失败时 panic。 用于初始化阶段快速失败（如路由注册、HTTP 服务启动、worker 处理器构造）， 避免把配置错误推迟到首个请求才暴露。
 
 <a name="CookieConfig"></a>
-## type [CookieConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L37-L55>)
+## type [CookieConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L37-L57>)
 
 CookieConfig 定义了 JWT 令牌在 Cookie 中的存储配置。
 
@@ -214,8 +217,10 @@ CookieConfig 定义了 JWT 令牌在 Cookie 中的存储配置。
 type CookieConfig struct {
     // Name 是 Cookie 的名称，客户端和服务端通过此名称识别 JWT 令牌 Cookie
     Name string `mapstructure:"name" default:"jwtoken" comment:"Cookie 名称，用于识别 JWT 令牌 Cookie"`
-    // Domain 是 Cookie 的作用域名，限制 Cookie 只在指定域名下发送
-    Domain string `mapstructure:"domain" default:"localhost" comment:"Cookie 作用域名，限制 Cookie 仅在指定域名下发送"`
+    // Domain 是 Cookie 的作用域名，限制 Cookie 只在指定域名下发送。
+    // 默认空串表示 host-only：Cookie 仅回传给写入它的主机，由实际部署域名（反向代理）决定，
+    // 避免把 localhost 之类的开发域名带进生产导致令牌永远不被回传。
+    Domain string `mapstructure:"domain" default:"" comment:"Cookie 作用域名，限制 Cookie 仅在指定域名下发送；空串表示 host-only"`
     // Path 是 Cookie 的作用路径，限制 Cookie 只在指定路径下发送
     Path string `mapstructure:"path" default:"/" comment:"Cookie 作用路径，限制 Cookie 仅在指定路径下发送"`
     // Secure 控制是否仅通过 HTTPS 协议发送 Cookie，
@@ -233,7 +238,7 @@ type CookieConfig struct {
 ```
 
 <a name="CookieConfig.SameSiteMode"></a>
-### func \(CookieConfig\) [SameSiteMode](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L60>)
+### func \(CookieConfig\) [SameSiteMode](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L62>)
 
 ```go
 func (c CookieConfig) SameSiteMode() http.SameSite
@@ -242,7 +247,7 @@ func (c CookieConfig) SameSiteMode() http.SameSite
 SameSiteMode 返回 Cookie 的 SameSite 属性值。 未配置或取值不在 lax/strict 内时按 lax 处理：配置提取阶段已校验取值， 这里的兜底只用于直接构造 CookieConfig 的调用方（如测试）。
 
 <a name="LoginConfig"></a>
-## type [LoginConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L231-L236>)
+## type [LoginConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L238-L243>)
 
 LoginConfig 定义密码登录接口的限流配置（登录专属项）。
 
@@ -258,7 +263,7 @@ type LoginConfig struct {
 ```
 
 <a name="PasswordResetConfig"></a>
-## type [PasswordResetConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L239-L248>)
+## type [PasswordResetConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L246-L255>)
 
 PasswordResetConfig 定义了用户强制重置密码的配置（密码重置专属项）。
 
@@ -276,7 +281,7 @@ type PasswordResetConfig struct {
 ```
 
 <a name="SecureConfig"></a>
-## type [SecureConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L165-L190>)
+## type [SecureConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L170-L197>)
 
 SecureConfig 定义了 HTTP 安全响应头的完整配置。
 
@@ -289,8 +294,10 @@ type SecureConfig struct {
     XFrameOptions string `mapstructure:"frameOptions" default:"DENY" comment:"是否允许页面嵌入 iframe，DENY 禁止，SAMEORIGIN 仅允许同源"`
     // ContentSecurityPolicy 定义内容安全策略（CSP），
     // 控制页面可以加载哪些来源的资源（脚本、样式、图片、字体等），
-    // 是防御 XSS 和代码注入攻击的最有效手段之一
-    ContentSecurityPolicy string `mapstructure:"contentSecurityPolicy" default:"default-src 'self'; connect-src *; font-src *; script-src-elem * 'unsafe-inline'; img-src * data:; style-src * 'unsafe-inline';" comment:"内容安全策略（CSP），控制可加载的资源来源，防御 XSS 与代码注入"`
+    // 是防御 XSS 和代码注入攻击的最有效手段之一。
+    // 默认只允许同源脚本与同源连接；样式保留 'unsafe-inline' 是因为 Vue 过渡与 mermaid
+    // 会写入内联 style，图片放行 data:/blob: 以支持导出与预览。
+    ContentSecurityPolicy string `mapstructure:"contentSecurityPolicy" default:"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" comment:"内容安全策略（CSP），控制可加载的资源来源，防御 XSS 与代码注入"`
     // XXSSProtection 控制浏览器内置的 XSS 过滤器行为，
     // "1; mode=block" 表示启用过滤并在检测到攻击时阻止页面渲染
     XXSSProtection string `mapstructure:"xssProtection" default:"1; mode=block" comment:"浏览器内置 XSS 过滤器行为，1; mode=block 表示检测到攻击时阻止渲染"`
@@ -312,7 +319,7 @@ type SecureConfig struct {
 ```
 
 <a name="TenantConfig"></a>
-## type [TenantConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L132-L139>)
+## type [TenantConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L137-L144>)
 
 TenantConfig 定义了多租户的识别配置。
 

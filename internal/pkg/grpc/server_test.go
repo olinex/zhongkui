@@ -129,11 +129,22 @@ func TestServer_GetServiceInfo(t *testing.T) {
 			So(err, ShouldBeNil)
 			So(server, ShouldNotBeNil)
 
-			Convey("GetServiceInfo应该返回服务信息映射", func() {
+			Convey("默认不注册反射服务", func() {
 				serviceInfo := server.GetServiceInfo()
 				So(serviceInfo, ShouldNotBeNil)
-				// 反射服务被自动注册，所以长度至少为1
-				So(len(serviceInfo), ShouldBeGreaterThanOrEqualTo, 1)
+				// 反射默认关闭，未注册任何业务服务时清单为空
+				So(len(serviceInfo), ShouldEqual, 0)
+			})
+
+			Convey("显式开启反射后返回服务清单", func() {
+				reflectionCfg := &ServerConfig{
+					BaseConfig: BaseConfig{Host: "127.0.0.1", Port: 0},
+					Reflection: ReflectionServerConfig{Enabled: true},
+				}
+				reflectionServer, err := NewServer(authenticators, reflectionCfg)
+				So(err, ShouldBeNil)
+				So(reflectionServer, ShouldNotBeNil)
+				So(len(reflectionServer.GetServiceInfo()), ShouldBeGreaterThanOrEqualTo, 1)
 			})
 		})
 	})

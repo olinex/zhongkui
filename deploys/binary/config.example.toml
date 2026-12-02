@@ -40,13 +40,16 @@ audience = ['web']
 tokenPrefix = 'Bearer:'
 tokenTimeout = '1h0m0s'
 tokenRefreshTimeout = '24h0m0s'
+# 会话绝对有效期：自首次登录起算，超时后必须重新登录
+tokenMaxLifetime = '168h0m0s'
 headerName = 'X-Jwtoken'
 accessKeyCount = 3
 
 [api.auth.cookie]
 name = 'jwtoken'
 # 浏览器访问的域名；使用 IP 访问时填该 IP
-domain = '127.0.0.1'
+# 空串表示 host-only：由实际访问域名决定作用域
+domain = ''
 path = '/'
 # 仅 HTTPS 时设为 true
 secure = false
@@ -55,7 +58,7 @@ sameSite = 'lax'
 
 [api.secure]
 frameOptions = 'DENY'
-contentSecurityPolicy = "default-src 'self'; connect-src *; font-src *; script-src-elem * 'unsafe-inline'; img-src * data:; style-src * 'unsafe-inline';"
+contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 xssProtection = '1; mode=block'
 strictTransportSecurity = 'max-age=31536000; includeSubDomains; preload'
 referrerPolicy = 'strict-origin'
@@ -427,6 +430,10 @@ permitWithoutStream = true
 enabled = true
 serviceName = 'healthcheck'
 
+[grpc.server.reporter.reflection]
+# 反射会暴露完整服务/方法清单，生产保持关闭
+enabled = false
+
 [grpc.client.reporter]
 host = '127.0.0.1'
 port = 8081
@@ -457,6 +464,8 @@ permitWithoutStream = true
 # Feedback 状态在 etcd 中的租约时长（默认 60s，取值范围 1s~1h；
 # 采集端请求里的 timeoutSeconds 不再生效）
 leaseDuration = '1m0s'
+# pcap 解析任务最长执行时间
+taskTimeout = '30m0s'
 
 [s3]
 # S3 兼容对象存储端点（host:port，不含协议）

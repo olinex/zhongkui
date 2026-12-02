@@ -37,7 +37,8 @@ func NewEnforcer(db *database.DB) (*casbin.SyncedEnforcer, error) {
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	// TODO: 启用 zap 日志
+	// 不启用 casbin 内置日志：鉴权失败的完整上下文（用户、object、方法、租户、原因）
+	// 已由 Authorize 中间件统一记录，重复打印策略求值细节只会放大日志量。
 	enforcer, err := casbin.NewSyncedEnforcer(mdl, adapter)
 	if err != nil {
 		return nil, errors.WithStack(err)

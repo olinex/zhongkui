@@ -22,8 +22,8 @@ type Server struct {
 	hthName string
 	// hthSrv 是gRPC健康检查服务器实例
 	hthSrv *health.Server
-	// TODO: 日志记录器
-	// 未来可以添加日志记录器，用于记录服务器操作和错误
+	// 说明：本类型不持有日志器——启动/停止与监听地址由调用方（如 reporter.Run）统一记录，
+	// 避免同一事件在两层各打印一次。
 }
 
 // GetServiceInfo 返回服务器上注册的所有服务的信息
@@ -106,8 +106,10 @@ func NewServer(authenticators map[string]Authenticator, cfg *ServerConfig, extra
 	// 创建gRPC服务器实例
 	srv := g.NewServer(options...)
 
-	// 启用gRPC反射服务，便于客户端发现服务接口
-	reflection.Register(srv)
+	// gRPC 反射会暴露完整服务/方法清单，仅在显式开启时注册（见 ServerConfig.Reflection）。
+	if cfg != nil && cfg.Reflection.Enabled {
+		reflection.Register(srv)
+	}
 
 	var (
 		hthName string

@@ -1,5 +1,5 @@
 import type { AxiosPromise } from "axios";
-import { getJwtHeader, request } from "./base";
+import { request } from "./base";
 
 import type {
   accessKeyCreateIn,
@@ -14,9 +14,7 @@ import type {
 } from "./@types/user";
 
 export function passwordLogin(data: PasswordLoginIn): AxiosPromise {
-  return request.post("/user/password/login", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/user/password/login", data);
 }
 
 export function passwordForgot(data: PasswordForgotIn): AxiosPromise {
@@ -28,98 +26,69 @@ export function passwordResetByToken(data: PasswordResetByTokenIn): AxiosPromise
 }
 
 export function passwordReset(data: PasswordResetIn): AxiosPromise {
-  return request.post("/user/self/password/reset", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/user/self/password/reset", data);
 }
 
 export function jwtRefresh(): AxiosPromise {
-  return request.post("/user/jwt/refresh", {}, { headers: getJwtHeader() });
+  return request.post("/user/jwt/refresh", {});
+}
+
+/** 退出登录：清除 HttpOnly Cookie 中的令牌（令牌可能已失效，故不做认证） */
+export function signOut(): AxiosPromise {
+  return request.post("/user/sign-out", {});
 }
 
 export function profileChange(data: selfProfileChangeIn): AxiosPromise {
-  return request.post("/user/self/profile/change", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/user/self/profile/change", data);
 }
 
 /** 变更登录邮箱：需携带当前口令做再认证，后端校验通过后轮换令牌 */
 export function emailChange(data: emailChangeIn): AxiosPromise {
-  return request.post("/user/self/email/change", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/user/self/email/change", data);
 }
 
 export function authorizationInfoGet(): AxiosPromise {
-  return request.post("/user/self/authorization-info/get", null, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/user/self/authorization-info/get", null);
 }
 
 // tenantSet 记录当前用户选择的租户（登录后落地页的服务端权威来源）。
 export function tenantSet(tenant: string): AxiosPromise {
-  return request.post(
-    "/user/self/tenant/set",
-    { tenant },
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post("/user/self/tenant/set", { tenant });
 }
 
 // invitationRedeem 凭邀请码把当前账号加入邀请所属租户与用户组。
 export function invitationRedeem(code: string): AxiosPromise {
-  return request.post(
-    "/user/self/invitation/redeem",
-    { code },
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post("/user/self/invitation/redeem", { code });
 }
 
 export function accessKeyListGet(): AxiosPromise {
-  return request.post("/user/self/access-key/list", null, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/user/self/access-key/list", null);
 }
 
 export function accessKeyCreate(data: accessKeyCreateIn): AxiosPromise {
-  return request.post("/user/self/access-key/create", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/user/self/access-key/create", data);
 }
 
 export function accessKeyRemove(id: number): AxiosPromise {
-  return request.post(`/user/self/access-key/${id}/remove`, null, {
-    headers: getJwtHeader(),
-  });
+  return request.post(`/user/self/access-key/${id}/remove`, null);
 }
 
 export function accessKeyUpdate(id: number, data: accessKeyUpdateIn): AxiosPromise {
-  return request.post(`/user/self/access-key/${id}/update`, data, {
-    headers: getJwtHeader(),
-  });
+  return request.post(`/user/self/access-key/${id}/update`, data);
 }
 
 export function accessKeyEnabled(id: number, enabled: boolean): AxiosPromise {
-  return request.post(`/user/self/access-key/${id}/${enabled ? "activate" : "deactivate"}`, null, {
-    headers: getJwtHeader(),
-  });
+  return request.post(`/user/self/access-key/${id}/${enabled ? "activate" : "deactivate"}`, null);
 }
 
 export function frontendConfigGet(): AxiosPromise {
-  return request.post("/user/self/frontend-config/get", {}, { headers: getJwtHeader() });
+  return request.post("/user/self/frontend-config/get", {});
 }
 
 export function frontendConfigSync(data: FrontendConfigSyncIn): AxiosPromise {
-  return request.post("/user/self/frontend-config/sync", data, { headers: getJwtHeader() });
+  return request.post("/user/self/frontend-config/sync", data);
 }
 
 export function frontendConfigSyncEnabledSet(enabled: boolean): AxiosPromise {
-  return request.post(
-    "/user/self/frontend-config/sync-enabled/set",
-    { enabled },
-    { headers: getJwtHeader() },
-  );
+  return request.post("/user/self/frontend-config/sync-enabled/set", { enabled });
 }

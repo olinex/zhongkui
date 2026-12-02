@@ -17,6 +17,38 @@ import (
 // docxDocumentPath 是 DOCX 包内承载正文的部件路径。
 const docxDocumentPath = "word/document.xml"
 
+// maxDocxPartBytes 是 DOCX 正文部件解压后的字节上限（64 MiB）。上传请求本身已有 64 MiB 上限，
+// 但 ZIP 可以把很小的压缩包膨胀成数 GiB，必须在解压侧再设一道上限，避免 zip bomb 打满 worker 内存。
+const maxDocxPartBytes = 64 << 20
+
+// errDocxPartTooLarge 表示正文部件解压后超过 maxDocxPartBytes。
+var errDocxPartTooLarge = errors.New("docconv: docx part exceeds size limit")
+
+// limitedReader 在读取超过上限时返回 errDocxPartTooLarge，而不是静默截断：
+// 截断后的 XML 仍可能解析成功，导致用户拿到一份“看似正常”却缺内容的文档。
+type limitedReader struct {
+	r         io.Reader
+	remaining int64
+}
+
+// Read 实现 io.Reader：额度用尽后再探测一次底层读取，以区分“恰好等于上限”与“确实超限”。
+func (l *limitedReader) Read(p []byte) (int, error) {
+	if l.remaining <= 0 {
+		var probe [1]byte
+		if n, err := l.r.Read(probe[:]); n > 0 {
+			return 0, errDocxPartTooLarge
+		} else {
+			return 0, err
+		}
+	}
+	if int64(len(p)) > l.remaining {
+		p = p[:l.remaining]
+	}
+	n, err := l.r.Read(p)
+	l.remaining -= int64(n)
+	return n, err
+}
+
 // convertDocx 读取 DOCX 的正文部件并转换为 Markdown 文本，块之间以空行分隔。
 func convertDocx(r io.ReaderAt, size int64) (string, error) {
 	zr, err := zip.NewReader(r, size)
@@ -33,12 +65,15 @@ func convertDocx(r io.ReaderAt, size int64) (string, error) {
 	if part == nil {
 		return "", errors.Newf("docconv: docx part %q not found", docxDocumentPath)
 	}
+	if part.UncompressedSize64 > maxDocxPartBytes {
+		return "", errors.WithStack(errDocxPartTooLarge)
+	}
 	rc, err := part.Open()
 	if err != nil {
 		return "", errors.WithStack(err)
 	}
 	defer rc.Close()
-	blocks, err := parseDocxBody(rc)
+	blocks, err := parseDocxBody(&limitedReader{r: rc, remaining: maxDocxPartBytes})
 	if err != nil {
 		return "", errors.WithStack(err)
 	}

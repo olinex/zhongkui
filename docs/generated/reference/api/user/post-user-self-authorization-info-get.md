@@ -20,6 +20,17 @@
 | policies | [][]string | - | - | - | - |
 | tenants | []string | - | - | - | - |
 | currentTenant | string | - | - | - | - |
+| user | user.AuthorizationUserOut | - | - | - | - |
+| expiresAt | time.Time | - | - | - | - |
+| issuedAt | time.Time | - | - | - | - |
+
+### user（user.AuthorizationUserOut）
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
+| unionID | string | - | - | - | - |
+| nickleName | string | - | - | - | - |
+| email | string | - | - | - | - |
 
 ## 响应示例
 
@@ -28,6 +39,13 @@
   "model": "string",
   "policies": [["string"]],
   "tenants": ["string"],
-  "currentTenant": "string"
+  "currentTenant": "string",
+  "user": {
+    "unionID": "string",
+    "nickleName": "string",
+    "email": "string"
+  },
+  "expiresAt": "1970-01-01T00:00:00Z",
+  "issuedAt": "1970-01-01T00:00:00Z"
 }
 ```

@@ -98,4 +98,7 @@ message FeedbackRequest {
   int64    timeout_seconds = 5;
   bool     uploaded        = 6;
   string   secret_key      = 7;
+  /// checksum 是本条消息的 HMAC-SHA256 摘要：以访问密钥为密钥，对「清空 checksum 后的确定性
+  /// proto 编码」计算。服务端逐条校验，防止流内消息被篡改。
+  bytes    checksum        = 8;
 }

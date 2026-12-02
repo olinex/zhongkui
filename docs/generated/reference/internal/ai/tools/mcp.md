@@ -26,7 +26,7 @@ func Dial(ctx context.Context, cfg ConnConfig) (client.MCPClient, error)
 Dial 连接指定远程 MCP 服务器并完成 initialize 握手，返回一个已可用的客户端句柄；调用方 负责在连接不再需要时调用其 Close 释放资源（SSE 为有状态长连接）。传输方式非法、URL 为 空或握手失败时返回英文错误，且不会泄漏已建立的连接。
 
 <a name="LoadTools"></a>
-## func [LoadTools](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/tools/mcp/mcp.go#L105>)
+## func [LoadTools](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/tools/mcp/mcp.go#L110>)
 
 ```go
 func LoadTools(ctx context.Context, cli client.MCPClient, remoteNames []string, headers map[string]string) ([]tool.BaseTool, error)

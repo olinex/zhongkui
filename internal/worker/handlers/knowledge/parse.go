@@ -4,6 +4,7 @@ import (
 	// 标准库
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"runtime/debug"
 	"time"
@@ -180,7 +181,9 @@ func (h *ParseHandler) parse(ctx context.Context, doc *ai.KnowledgeDocument) err
 	return nil
 }
 
-// extract 打开本地原件、读取其大小并按文档格式经 docconv.Convert 抽取 Markdown 文本。
+// extract 打开本地原件、校验文件头魔数并按文档格式经 docconv.Convert 抽取 Markdown 文本。
+// 扩展名只决定解析器，魔数决定内容是否真是该格式：在接触解析器之前拒绝伪装文件，
+// 避免任意字节进入 PDF/DOCX 解析路径。
 func (h *ParseHandler) extract(ctx context.Context, doc *ai.KnowledgeDocument, path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -189,6 +192,17 @@ func (h *ParseHandler) extract(ctx context.Context, doc *ai.KnowledgeDocument, p
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
+		return "", errors.WithStack(err)
+	}
+	head := make([]byte, docconv.MagicHeadBytes)
+	n, readErr := f.Read(head)
+	if readErr != nil && readErr != io.EOF {
+		return "", errors.WithStack(readErr)
+	}
+	if err := docconv.ValidateMagic(docconv.Format(doc.Format), head[:n]); err != nil {
+		return "", errors.WithStack(err)
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return "", errors.WithStack(err)
 	}
 	text, err := docconv.Convert(ctx, docconv.Format(doc.Format), f, info.Size())

@@ -1,5 +1,5 @@
 import type { AxiosPromise } from "axios";
-import { getJwtHeader, getResponse, request } from "./base";
+import { getResponse, request } from "./base";
 
 import { BackendDataType } from "@/types";
 import type { FieldMeta, MetaOut } from "@/components/@types/meta";
@@ -91,19 +91,19 @@ export function trafficTypeFromModelKey(typeKey: string): TrafficType | undefine
 
 // trafficListGet 流量列表（分页 + 排序 + 过滤）
 export function trafficListGet(type: TrafficType, data: SearchIn): AxiosPromise {
-  return request.post(`/traffic/${type}/list`, data, { headers: getJwtHeader() });
+  return request.post(`/traffic/${type}/list`, data);
 }
 
 // trafficDetailGet 流量行详情查询（租户取自 X-Tenant 请求头，按 id 获取单条全字段记录），
 // 列表仅返回投影字段，行详情对话框/收藏样例/堆栈下钻经此接口补齐全字段
 export function trafficDetailGet(type: TrafficType, data: TrafficDetailIn): AxiosPromise {
-  return request.post(`/traffic/${type}/detail`, data, { headers: getJwtHeader() });
+  return request.post(`/traffic/${type}/detail`, data);
 }
 
 // trafficListOptions 流量列表元信息（可过滤字段/可排序字段），
 // 供高级筛选条件编辑器（ExpressionField）动态渲染各类型可筛选字段与动作
 export function trafficListOptions(type: TrafficType): AxiosPromise {
-  return request.options(`/traffic/${type}/list`, { headers: getJwtHeader() });
+  return request.options(`/traffic/${type}/list`);
 }
 
 // trafficStackListGet HTTP 传输关联网络堆栈列表（分页 + 排序 + 过滤）
@@ -111,9 +111,7 @@ export function trafficListOptions(type: TrafficType): AxiosPromise {
 // 前端借助 HttpTransport.AppTailer 的 payload offset 与记录的
 // payloadStartOffset/payloadEndOffset 相交，高亮请求/响应对应的数据包
 export function trafficStackListGet(data: SearchIn): AxiosPromise {
-  return request.post("/traffic/http-transport/stack/list", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/traffic/http-transport/stack/list", data);
 }
 
 // plaintextCryptoGet 加密字段明文解密（全局通用接口）
@@ -122,7 +120,6 @@ export function trafficStackListGet(data: SearchIn): AxiosPromise {
 export function plaintextCryptoGet(data: PlaintextCryptoIn): AxiosPromise {
   return request.post("/plaintext/crypto", data, {
     headers: {
-      ...getJwtHeader(),
       Accept: "application/octet-stream",
     },
     responseType: "arraybuffer",
@@ -134,7 +131,6 @@ export function plaintextCryptoGet(data: PlaintextCryptoIn): AxiosPromise {
 export function plaintextS3Get(data: PlaintextS3In): AxiosPromise {
   return request.post("/plaintext/s3", data, {
     headers: {
-      ...getJwtHeader(),
       Accept: "application/octet-stream",
     },
     responseType: "arraybuffer",

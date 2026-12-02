@@ -55,6 +55,8 @@ const (
 	TagTrimmed = "trimmed"
 	// TagNotBlank 非空白字符串标签（去首尾空白后非空）
 	TagNotBlank = "notBlank"
+	// TagSecretKey 主密钥强度标签（长度、占位符与重复字符检查，空值交由 required_if 判定）
+	TagSecretKey = "secretKey"
 	// TagBPF BPF 过滤表达式标签（经 libpcap 编译校验）
 	TagBPF = "bpf"
 )
@@ -743,4 +745,52 @@ func ValidateNotBlank(fl validator.FieldLevel) bool {
 		return false
 	}
 	return IsNotBlank(v)
+}
+
+// SecretKeyMinLength 是主密钥的最小字节长度：HKDF-SHA256 的输出强度以输入密钥材料为上限，
+// 短于 32 字节的主密钥无法提供 256 位安全性。
+const SecretKeyMinLength = 32
+
+// secretKeyPlaceholders 是配置模板中的占位值集合（统一按小写比较）。
+// 这些值会随示例配置或默认生成物进入生产，等同于公开密钥，必须拒绝。
+var secretKeyPlaceholders = map[string]struct{}{
+	"<change_me>":               {},
+	"<your-32-byte-secret-key>": {},
+	"<from-secret>":             {},
+	"changeme":                  {},
+	"password":                  {},
+}
+
+// IsStrongSecretKey 判断主密钥是否满足最低强度要求：非空时长度不小于
+// SecretKeyMinLength、不是模板占位值、且不是同一字符重复。
+//
+// 空值返回 true：字段是否必填由 binding 里的 required_if 负责，
+// 本函数只回答“已给出的取值是否足够强”，避免两个判断互相覆盖。
+func IsStrongSecretKey(v string) bool {
+	s := strings.TrimSpace(v)
+	if s == "" {
+		return true
+	}
+	if len(s) < SecretKeyMinLength {
+		return false
+	}
+	if _, ok := secretKeyPlaceholders[strings.ToLower(s)]; ok {
+		return false
+	}
+	first := s[0]
+	for i := 1; i < len(s); i++ {
+		if s[i] != first {
+			return true
+		}
+	}
+	return false
+}
+
+// ValidateSecretKey 是 secretKey 标签的验证函数。
+func ValidateSecretKey(fl validator.FieldLevel) bool {
+	v, ok := stringFieldValue(fl)
+	if !ok {
+		return false
+	}
+	return IsStrongSecretKey(v)
 }

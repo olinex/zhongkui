@@ -421,7 +421,7 @@ func InjectCacheRedis(i do.Injector)
 InjectCacheRedis 向依赖注入器注册缓存 Redis 客户端 provider。
 
 <a name="InjectCaptureClient"></a>
-## func [InjectCaptureClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/capture.go#L42>)
+## func [InjectCaptureClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/capture.go#L43>)
 
 ```go
 func InjectCaptureClient(i do.Injector)
@@ -799,7 +799,7 @@ func InvokeCacheRedis(i do.Injector) (*redis.Client, error)
 InvokeCacheRedis 从依赖注入器解析缓存 Redis 客户端，错误交由调用方处理。
 
 <a name="InvokeCaptureClient"></a>
-## func [InvokeCaptureClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/capture.go#L47>)
+## func [InvokeCaptureClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/capture.go#L48>)
 
 ```go
 func InvokeCaptureClient(i do.Injector) (*capture.CaptureClient, error)
@@ -1186,7 +1186,7 @@ func MustInvokeCacheRedis(i do.Injector) *redis.Client
 MustInvokeCacheRedis 从依赖注入器解析缓存 Redis 客户端；失败时 panic（仅用于启动关键依赖）。
 
 <a name="MustInvokeCaptureClient"></a>
-## func [MustInvokeCaptureClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/capture.go#L52>)
+## func [MustInvokeCaptureClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/capture.go#L53>)
 
 ```go
 func MustInvokeCaptureClient(i do.Injector) *capture.CaptureClient
@@ -1528,7 +1528,7 @@ func NewCacheRedis() do.Provider[*redis.Client]
 NewCacheRedis 返回缓存 Redis 客户端的 provider 工厂。
 
 <a name="NewCaptureClient"></a>
-## func [NewCaptureClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/capture.go#L37>)
+## func [NewCaptureClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/capture.go#L38>)
 
 ```go
 func NewCaptureClient() do.Provider[*capture.CaptureClient]

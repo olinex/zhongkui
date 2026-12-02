@@ -273,3 +273,4 @@
 - [`POST /api/v1/user/self/password/reset`](./user/post-user-self-password-reset.md) — 密码重置 - 用户修改自己的登录密码
 - [`POST /api/v1/user/self/profile/change`](./user/post-user-self-profile-change.md) — 个人资料修改 - 仅更新昵称（邮箱变更走独立接口）
 - [`POST /api/v1/user/self/tenant/set`](./user/post-user-self-tenant-set.md) — 当前租户设置 - 记录用户最近选择的租户（登录后落地页的权威来源）
+- [`POST /api/v1/user/sign-out`](./user/post-user-sign-out.md) — 退出登录 - 清除 HttpOnly Cookie 中的令牌

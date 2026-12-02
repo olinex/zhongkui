@@ -1111,3 +1111,36 @@ func TestIsValidJSONTypedValue(t *testing.T) {
 		})
 	})
 }
+
+// TestIsStrongSecretKey 测试主密钥强度校验：长度、占位值与重复字符。
+func TestIsStrongSecretKey(t *testing.T) {
+	Convey("Test secret key strength", t, func() {
+		Convey("empty value is left to required_if", func() {
+			So(IsStrongSecretKey(""), ShouldBeTrue)
+			So(IsStrongSecretKey("   "), ShouldBeTrue)
+		})
+
+		Convey("32-byte random values pass", func() {
+			So(IsStrongSecretKey("0123456789abcdef0123456789abcdef"), ShouldBeTrue)
+			So(IsStrongSecretKey("0123456789abcdef0123456789abcdef01"), ShouldBeTrue)
+			So(IsStrongSecretKey(" 0123456789abcdef0123456789abcdef "), ShouldBeTrue)
+		})
+
+		Convey("short values are rejected", func() {
+			So(IsStrongSecretKey("short-secret"), ShouldBeFalse)
+			So(IsStrongSecretKey("0123456789abcdef0123456789abcde"), ShouldBeFalse)
+		})
+
+		Convey("template placeholders are rejected", func() {
+			So(IsStrongSecretKey("<CHANGE_ME>"), ShouldBeFalse)
+			So(IsStrongSecretKey("<your-32-byte-secret-key>"), ShouldBeFalse)
+			So(IsStrongSecretKey("  <from-secret> "), ShouldBeFalse)
+			So(IsStrongSecretKey("ChangeMe"), ShouldBeFalse)
+			So(IsStrongSecretKey("PASSWORD"), ShouldBeFalse)
+		})
+
+		Convey("repeated single character is rejected", func() {
+			So(IsStrongSecretKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), ShouldBeFalse)
+		})
+	})
+}

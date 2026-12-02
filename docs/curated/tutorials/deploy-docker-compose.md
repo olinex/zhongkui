@@ -63,7 +63,7 @@ vi .env
 | `REDIS_PASSWORD` | Redis 口令 |
 | `S3_ACCESS_KEY` / `S3_SECRET_KEY` | 对象存储账号 |
 | `ZKI_PARENT_SECRET_KEY` | 主密钥，建议 `openssl rand -hex 32` |
-| `ZKI_VERSION` | 镜像版本；生产固定为发布 tag |
+| `ZKI_VERSION` | 镜像版本；必填，必须固定为发布 tag（留空会拒绝启动） |
 
 生成随机值示例：
 
@@ -75,7 +75,7 @@ openssl rand -hex 32   # 主密钥
 镜像为公有，默认无需登录：
 
 ```bash
-docker pull zhongkui-cn-beijing.cr.volces.com/open-source/zhongkui-core:latest
+docker pull zhongkui-cn-beijing.cr.volces.com/open-source/zhongkui-core:<发布 tag>
 ```
 
 如果所在网络要求通过私有镜像代理拉取，请先 `docker login <你的镜像仓库>`。
@@ -142,7 +142,9 @@ docker compose port zhongkui-grpc 8081
 http://localhost
 ```
 
-> 请使用 `localhost` 访问。配置中的 Cookie 域是 `localhost`，用 `127.0.0.1` 访问会导致登录态无法保持。
+> 认证令牌只通过 HttpOnly Cookie 下发，Cookie 默认是 host-only（不绑定具体域名），
+> 因此 `localhost` 与 `127.0.0.1` 两种入口都能保持登录态。若前面还有反向代理或域名访问，
+> 请确认浏览器地址与 `[api.auth.cookie].domain` 一致；HTTPS 部署时把 `secure` 设为 `true`。
 
 ## 5. 创建管理员
 
@@ -320,7 +322,7 @@ docker compose run --rm zhongkui-migrate
 | `redis` 一直 `waiting` / 始终 unhealthy | 旧版 Compose 的 healthcheck 拿不到 `REDIS_PASSWORD`（`docker inspect` 中可见 `NOAUTH`）；更新 compose 文件，或给 `redis` 服务补 `environment: { REDIS_PASSWORD: "${REDIS_PASSWORD}" }` |
 | `zhongkui-init` 报 `/usr/local/bin/zki: Operation not permitted` | 该服务覆盖了镜像 entrypoint，跳过 file capability 兼容性处理；当前 Compose 文件已内置 `setcap -r` 兜底，使用旧文件时在 init 命令开头补一行 `setcap -r /usr/local/bin/zki` 或重新下载最新 compose 文件 |
 | 迁移失败提示 vector | PostgreSQL 镜像不是 pgvector，或外部库未安装扩展；见第 8 节 |
-| 页面能开但登录失败 | 使用 `http://localhost` 而非 `127.0.0.1`；检查 `[api.auth.cookie].domain` |
+| 页面能开但登录失败 | 确认浏览器地址与 `[api.auth.cookie].domain` 一致（默认 host-only 可留空）；HTTPS 时 `secure` 必须为 `true`；检查是否被反向代理改写 Host |
 | 桶不存在/写入失败 | `s3-init` 未完成；`docker compose logs s3-init`，必要时手动 `up -d --force-recreate s3-init` |
 | 8081 无监听 | `docker compose ps zhongkui-grpc`；查看日志与迁移是否完成 |
 | 宿主机 19090 被占用 | 只发布 api 的 19090；如需改端口，修改 compose 的 ports 映射 |

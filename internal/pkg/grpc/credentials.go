@@ -72,8 +72,10 @@ func (pc *AccessKeySecretPerRPCCredentials) GetRequestMetadata(ctx context.Conte
 	// 创建 HMAC-SHA256 签名器
 	signaturer := signature.NewHMACSHA256Signaturer(pc.AccessKeySecret)
 
-	// TODO: 需要请求体加入签名
-	// 构建待签名的原始数据：时间戳/随机数/完整方法名/请求体（目前为空）
+	// 构建待签名的原始数据：时间戳/随机数/完整方法名/请求体摘要。
+	// gRPC 的鉴权发生在调用/流建立阶段，此时拿不到请求体，故 bodyDigest 段为空；
+	// 客户端流（Reporter Feedback）的消息体由每条消息自带的 checksum 覆盖，
+	// 单元 RPC 如需绑定请求体应改用 Unary 拦截器（当前 reporter 不暴露单元写接口）。
 	raw := fmt.Sprintf("%d/%s/%s/%s", timestamp, nonce, fullMethod, "")
 
 	// 生成签名

@@ -69,14 +69,13 @@ import { loginSchema } from "@/schemas/user";
 import { passwordLogin } from "@/apis/user";
 import { getResponse } from "@/apis/base";
 import { useUserStore } from "@/stores/user";
-import { localManager } from "@/stores/local";
 import { vuetifyCfg } from "@/utils/form";
 import i18n from "@/utils/i18n";
 import { useAppStore } from "@/stores/app";
 import { useFeaturesStore, FEATURE_PASSWORD_RESET } from "@/stores/features";
 
 // 类型
-import type { UserTokenOut } from "@/apis/@types/user";
+import type { UserSessionOut } from "@/apis/@types/user";
 
 const route = useRoute();
 const { defineField, handleSubmit, setFieldError, meta } = useForm({
@@ -98,20 +97,18 @@ onMounted(() => {
 });
 
 const submit = handleSubmit(async (values) => {
-  await getResponse<UserTokenOut>(
+  await getResponse<UserSessionOut>(
     passwordLogin({
       // 用户名单行文本提交前去除首尾空白，避免误输入空白导致登录失败
       // （密码字段按规范豁免 trim：首尾空白是密码的合法字符）
       username: (values.username as string).trim(),
       password: values.password as string,
     }),
-    async (rsp) => {
+    async () => {
       const redirect = route.query.redirect as string;
       const next = redirect || "/";
       setTimeout(async () => {
-        // 将登录返回的令牌持久化到本地存储，避免依赖受主机作用域限制的 Cookie
-        localManager.setJwt(rsp.data.token);
-        // 等待用户信息加载完成后再跳转，否则路由守卫会误判未登录而跳转 401
+        // 令牌已由服务端写入 HttpOnly Cookie，前端只加载会话与权限后跳转
         await userStore.load();
         router.push(next);
         appStore.notify({
