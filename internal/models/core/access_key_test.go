@@ -15,6 +15,11 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/testdb"
 )
 
+// testNamespace 是访问密钥测试用的命名空间名称；testNamespaces 是其绑定集合形式。
+const testNamespace = "default"
+
+var testNamespaces = []string{testNamespace}
+
 // TestAccessKey_UserID 测试 UserID 方法
 func TestAccessKey_UserID(t *testing.T) {
 	convey.Convey("Test AccessKey UserID method", t, func() {
@@ -104,7 +109,7 @@ func TestNewAccessKey(t *testing.T) {
 			expirationTime := time.Now().Add(7 * 24 * time.Hour)
 
 			// 测试启用状态的访问键
-			accessKey, err := NewAccessKey(user, true, description, &expirationTime, []string{auth.DomainWeb})
+			accessKey, err := NewAccessKey(user, true, description, &expirationTime, []string{auth.DomainWeb}, testNamespaces)
 			convey.So(err, convey.ShouldBeNil)
 			convey.So(accessKey, convey.ShouldNotBeNil)
 			convey.So(accessKey.User.UnionID, convey.ShouldEqual, user.UnionID)
@@ -118,7 +123,7 @@ func TestNewAccessKey(t *testing.T) {
 			convey.So(len(accessKey.AccessKeySecret.Value()), convey.ShouldEqual, 40)
 
 			// 测试禁用状态的访问键
-			accessKey2, err := NewAccessKey(user, false, "Disabled key", nil, []string{auth.DomainWeb})
+			accessKey2, err := NewAccessKey(user, false, "Disabled key", nil, []string{auth.DomainWeb}, testNamespaces)
 			convey.So(err, convey.ShouldBeNil)
 			convey.So(accessKey2.Enabled, convey.ShouldBeFalse)
 			convey.So(accessKey2.RawExpiredAt, convey.ShouldBeNil)
@@ -130,7 +135,7 @@ func TestNewAccessKey(t *testing.T) {
 					0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10},
 			}
 
-			accessKey, err := NewAccessKey(user, true, "No expiration", nil, []string{auth.DomainWeb})
+			accessKey, err := NewAccessKey(user, true, "No expiration", nil, []string{auth.DomainWeb}, testNamespaces)
 			convey.So(err, convey.ShouldBeNil)
 			convey.So(accessKey.RawExpiredAt, convey.ShouldBeNil)
 		})
@@ -141,10 +146,10 @@ func TestNewAccessKey(t *testing.T) {
 					0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10},
 			}
 
-			accessKey1, err := NewAccessKey(user, true, "Key 1", nil, []string{auth.DomainWeb})
+			accessKey1, err := NewAccessKey(user, true, "Key 1", nil, []string{auth.DomainWeb}, testNamespaces)
 			convey.So(err, convey.ShouldBeNil)
 
-			accessKey2, err := NewAccessKey(user, true, "Key 2", nil, []string{auth.DomainWeb})
+			accessKey2, err := NewAccessKey(user, true, "Key 2", nil, []string{auth.DomainWeb}, testNamespaces)
 			convey.So(err, convey.ShouldBeNil)
 
 			// 验证两个访问键的 ID 和密钥不同
@@ -161,28 +166,57 @@ func TestNewAccessKey_Domains(t *testing.T) {
 
 		convey.Convey("未指定领域时应拒绝创建", func() {
 			for _, domains := range [][]string{nil, {}} {
-				accessKey, err := NewAccessKey(user, true, "no domain", nil, domains)
+				accessKey, err := NewAccessKey(user, true, "no domain", nil, domains, testNamespaces)
 				convey.So(accessKey, convey.ShouldBeNil)
 				convey.So(err, convey.ShouldEqual, auth.ErrAccessKeyDomainRequired)
 			}
 		})
 
 		convey.Convey("显式指定领域时应按入参赋值", func() {
-			accessKey, err := NewAccessKey(user, true, "reporter domain", nil, []string{auth.DomainReporter})
+			accessKey, err := NewAccessKey(user, true, "reporter domain", nil, []string{auth.DomainReporter}, testNamespaces)
 			convey.So(err, convey.ShouldBeNil)
 			convey.So(accessKey.Domains(), convey.ShouldResemble, []string{auth.DomainReporter})
 		})
 
 		convey.Convey("非法领域应拒绝创建", func() {
-			accessKey, err := NewAccessKey(user, true, "invalid domain", nil, []string{"unknown"})
+			accessKey, err := NewAccessKey(user, true, "invalid domain", nil, []string{"unknown"}, testNamespaces)
 			convey.So(accessKey, convey.ShouldBeNil)
 			convey.So(err, convey.ShouldEqual, auth.ErrAccessKeyDomainInvalid)
 		})
 
 		convey.Convey("多领域应按入参赋值", func() {
-			accessKey, err := NewAccessKey(user, true, "read domain", nil, []string{auth.DomainWeb, auth.DomainReporter})
+			accessKey, err := NewAccessKey(user, true, "read domain", nil, []string{auth.DomainWeb, auth.DomainReporter}, testNamespaces)
 			convey.So(err, convey.ShouldBeNil)
 			convey.So(accessKey.Domains(), convey.ShouldResemble, []string{auth.DomainWeb, auth.DomainReporter})
+		})
+	})
+}
+
+// TestNewAccessKey_Namespaces 测试访问键生效命名空间的必填校验与读取。
+func TestNewAccessKey_Namespaces(t *testing.T) {
+	convey.Convey("Test NewAccessKey namespaces", t, func() {
+		user := &User{UnionID: serializer.NewHexUUIDv4()}
+
+		convey.Convey("未指定命名空间时应拒绝创建", func() {
+			for _, namespaces := range [][]string{nil, {}} {
+				accessKey, err := NewAccessKey(user, true, "no namespace", nil, []string{auth.DomainWeb}, namespaces)
+				convey.So(accessKey, convey.ShouldBeNil)
+				convey.So(err, convey.ShouldEqual, auth.ErrAccessKeyNamespaceRequired)
+			}
+		})
+
+		convey.Convey("应按入参赋值并对重复取值去重", func() {
+			accessKey, err := NewAccessKey(
+				user, true, "namespaces", nil,
+				[]string{auth.DomainWeb}, []string{"tenant-a", "tenant-b", "tenant-a"},
+			)
+			convey.So(err, convey.ShouldBeNil)
+			convey.So(accessKey.Namespaces(), convey.ShouldResemble, []string{"tenant-a", "tenant-b"})
+		})
+
+		convey.Convey("nil receiver 的 Namespaces 应返回 nil", func() {
+			var nilKey *AccessKey
+			convey.So(nilKey.Namespaces(), convey.ShouldBeNil)
 		})
 	})
 }
@@ -373,31 +407,32 @@ func TestAccessKeyPool_FirstUsableByUser(t *testing.T) {
 	}
 
 	past := time.Now().Add(-time.Hour)
-	disabled, err := NewAccessKey(user, false, "disabled", nil, []string{auth.DomainWeb})
+	disabled, err := NewAccessKey(user, false, "disabled", nil, []string{auth.DomainWeb}, testNamespaces)
 	if err != nil {
 		t.Fatalf("new disabled access key: %v", err)
 	}
-	expired, err := NewAccessKey(user, true, "expired", &past, []string{auth.DomainWeb})
+	expired, err := NewAccessKey(user, true, "expired", &past, []string{auth.DomainWeb}, testNamespaces)
 	if err != nil {
 		t.Fatalf("new expired access key: %v", err)
 	}
 	// 先创建的 reporter-only 密钥：领域过滤时不得被 Web 调用选中
-	reporterOnly, err := NewAccessKey(user, true, "reporter only", nil, []string{auth.DomainReporter})
+	reporterOnly, err := NewAccessKey(user, true, "reporter only", nil, []string{auth.DomainReporter}, testNamespaces)
 	if err != nil {
 		t.Fatalf("new reporter-only access key: %v", err)
 	}
-	usable, err := NewAccessKey(user, true, "usable", nil, []string{auth.DomainWeb})
+	usable, err := NewAccessKey(user, true, "usable", nil, []string{auth.DomainWeb}, testNamespaces)
 	if err != nil {
 		t.Fatalf("new usable access key: %v", err)
 	}
+	// 用 CreateWithLimit 落库：绑定行与密钥同事务写入，FirstUsableByUser 依赖该绑定过滤
 	for _, key := range []*AccessKey{disabled, expired, reporterOnly, usable} {
-		if err := db.Create(key).Error; err != nil {
+		if err := key.CreateWithLimit(db, 10); err != nil {
 			t.Fatalf("create access key: %v", err)
 		}
 	}
 
 	// 未要求任何领域时直接返回 nil，不查询数据库
-	key, err := pool.FirstUsableByUser(context.Background(), user.ID, nil)
+	key, err := pool.FirstUsableByUser(context.Background(), user.ID, nil, testNamespace)
 	if err != nil {
 		t.Fatalf("FirstUsableByUser with empty domains: %v", err)
 	}
@@ -405,7 +440,7 @@ func TestAccessKeyPool_FirstUsableByUser(t *testing.T) {
 		t.Fatalf("FirstUsableByUser with empty domains = %v, want nil", key.AccessKeyID)
 	}
 
-	key, err = pool.FirstUsableByUser(context.Background(), user.ID, []string{auth.DomainWeb})
+	key, err = pool.FirstUsableByUser(context.Background(), user.ID, []string{auth.DomainWeb}, testNamespace)
 	if err != nil {
 		t.Fatalf("FirstUsableByUser: %v", err)
 	}
@@ -420,7 +455,7 @@ func TestAccessKeyPool_FirstUsableByUser(t *testing.T) {
 		t.Fatalf("key.UserID() = %q, want %q", key.UserID(), user.UnionID.String())
 	}
 
-	key, err = pool.FirstUsableByUser(context.Background(), user.ID, []string{auth.DomainReporter})
+	key, err = pool.FirstUsableByUser(context.Background(), user.ID, []string{auth.DomainReporter}, testNamespace)
 	if err != nil {
 		t.Fatalf("FirstUsableByUser for reporter domain: %v", err)
 	}
@@ -429,7 +464,7 @@ func TestAccessKeyPool_FirstUsableByUser(t *testing.T) {
 	}
 
 	// 多领域要求全部命中：没有同时具备 web 与 reporter 的密钥时应返回 nil
-	key, err = pool.FirstUsableByUser(context.Background(), user.ID, []string{auth.DomainWeb, auth.DomainReporter})
+	key, err = pool.FirstUsableByUser(context.Background(), user.ID, []string{auth.DomainWeb, auth.DomainReporter}, testNamespace)
 	if err != nil {
 		t.Fatalf("FirstUsableByUser for multiple domains: %v", err)
 	}
@@ -449,7 +484,7 @@ func TestAccessKeyPool_FirstUsableByUser(t *testing.T) {
 	if err := db.Create(other).Error; err != nil {
 		t.Fatalf("create other user: %v", err)
 	}
-	key, err = pool.FirstUsableByUser(context.Background(), other.ID, []string{auth.DomainWeb})
+	key, err = pool.FirstUsableByUser(context.Background(), other.ID, []string{auth.DomainWeb}, testNamespace)
 	if err != nil {
 		t.Fatalf("FirstUsableByUser for user without keys: %v", err)
 	}
@@ -558,7 +593,7 @@ func TestNewAccessKey_EdgeCases(t *testing.T) {
 		}
 
 		convey.Convey("Should handle empty description", func() {
-			accessKey, err := NewAccessKey(user, true, "", nil, []string{auth.DomainWeb})
+			accessKey, err := NewAccessKey(user, true, "", nil, []string{auth.DomainWeb}, testNamespaces)
 			convey.So(err, convey.ShouldBeNil)
 			convey.So(accessKey.Description, convey.ShouldEqual, "")
 			convey.So(accessKey.AccessKeyID, convey.ShouldNotBeEmpty)
@@ -578,7 +613,7 @@ func TestNewAccessKey_EdgeCases(t *testing.T) {
 				"tab\tseparated\tdescription",
 			}
 			for _, desc := range descriptions {
-				accessKey, err := NewAccessKey(user, true, desc, nil, []string{auth.DomainWeb})
+				accessKey, err := NewAccessKey(user, true, desc, nil, []string{auth.DomainWeb}, testNamespaces)
 				convey.So(err, convey.ShouldBeNil)
 				convey.So(accessKey.Description, convey.ShouldEqual, desc)
 			}
@@ -586,7 +621,7 @@ func TestNewAccessKey_EdgeCases(t *testing.T) {
 
 		convey.Convey("Should handle expired access key (past expiration time)", func() {
 			pastTime := time.Now().Add(-24 * time.Hour)
-			accessKey, err := NewAccessKey(user, false, "expired key", &pastTime, []string{auth.DomainWeb})
+			accessKey, err := NewAccessKey(user, false, "expired key", &pastTime, []string{auth.DomainWeb}, testNamespaces)
 			convey.So(err, convey.ShouldBeNil)
 			convey.So(accessKey.ExpiredAt(), convey.ShouldNotBeNil)
 			convey.So(accessKey.ExpiredAt().Before(time.Now()), convey.ShouldBeTrue)
@@ -594,7 +629,7 @@ func TestNewAccessKey_EdgeCases(t *testing.T) {
 
 		convey.Convey("Should handle far future expiration time", func() {
 			farFuture := time.Now().Add(365 * 24 * 100 * time.Hour) // ~100 年后
-			accessKey, err := NewAccessKey(user, true, "long-lived key", &farFuture, []string{auth.DomainWeb})
+			accessKey, err := NewAccessKey(user, true, "long-lived key", &farFuture, []string{auth.DomainWeb}, testNamespaces)
 			convey.So(err, convey.ShouldBeNil)
 			convey.So(accessKey.ExpiredAt(), convey.ShouldNotBeNil)
 			convey.So(accessKey.ExpiredAt().After(time.Now()), convey.ShouldBeTrue)
@@ -602,7 +637,7 @@ func TestNewAccessKey_EdgeCases(t *testing.T) {
 
 		convey.Convey("Should handle immediate expiration (zero duration)", func() {
 			now := time.Now()
-			accessKey, err := NewAccessKey(user, true, "instant-expire", &now, []string{auth.DomainWeb})
+			accessKey, err := NewAccessKey(user, true, "instant-expire", &now, []string{auth.DomainWeb}, testNamespaces)
 			convey.So(err, convey.ShouldBeNil)
 			convey.So(accessKey.ExpiredAt(), convey.ShouldNotBeNil)
 		})
@@ -610,7 +645,7 @@ func TestNewAccessKey_EdgeCases(t *testing.T) {
 		convey.Convey("Should generate random ID and secret that are different per call", func() {
 			keys := make([]*AccessKey, 0, 100)
 			for i := 0; i < 100; i++ {
-				key, err := NewAccessKey(user, true, "batch", nil, []string{auth.DomainWeb})
+				key, err := NewAccessKey(user, true, "batch", nil, []string{auth.DomainWeb}, testNamespaces)
 				convey.So(err, convey.ShouldBeNil)
 				keys = append(keys, key)
 			}
@@ -672,7 +707,7 @@ func TestAccessKey_LastAccessAt_EdgeCases(t *testing.T) {
 			user := &User{
 				UnionID: serializer.NewHexUUIDv4(),
 			}
-			accessKey, err := NewAccessKey(user, true, "new key", nil, []string{auth.DomainWeb})
+			accessKey, err := NewAccessKey(user, true, "new key", nil, []string{auth.DomainWeb}, testNamespaces)
 			convey.So(err, convey.ShouldBeNil)
 			convey.So(accessKey.LastAccessAt, convey.ShouldBeNil)
 		})
@@ -707,7 +742,7 @@ func TestAccessKey_DomainsPersisted(t *testing.T) {
 		t.Fatalf("create test user: %v", err)
 	}
 
-	key, err := NewAccessKey(user, true, "reporter domain key", nil, []string{auth.DomainReporter})
+	key, err := NewAccessKey(user, true, "reporter domain key", nil, []string{auth.DomainReporter}, testNamespaces)
 	if err != nil {
 		t.Fatalf("new access key: %v", err)
 	}

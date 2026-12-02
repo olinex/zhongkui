@@ -4,36 +4,36 @@
 
 ## Index
 
-- [func NotificationChannelBatchDelete\(c \*gin.Context\)](<#NotificationChannelBatchDelete>)
-- [func NotificationChannelBatchSetEnabled\(enabled bool\) gin.HandlerFunc](<#NotificationChannelBatchSetEnabled>)
-- [func NotificationChannelCreate\(c \*gin.Context\)](<#NotificationChannelCreate>)
-- [func NotificationChannelDetailGet\(c \*gin.Context\)](<#NotificationChannelDetailGet>)
-- [func NotificationChannelListGet\(c \*gin.Context\)](<#NotificationChannelListGet>)
+- [func NotificationChannelBatchDelete\(c \*gin.Context, deps views.Deps\)](<#NotificationChannelBatchDelete>)
+- [func NotificationChannelBatchSetEnabled\(enabled bool\) views.HandlerFunc](<#NotificationChannelBatchSetEnabled>)
+- [func NotificationChannelCreate\(c \*gin.Context, deps views.Deps\)](<#NotificationChannelCreate>)
+- [func NotificationChannelDetailGet\(c \*gin.Context, deps views.Deps\)](<#NotificationChannelDetailGet>)
+- [func NotificationChannelListGet\(c \*gin.Context, deps views.Deps\)](<#NotificationChannelListGet>)
 - [func NotificationChannelTypesGet\(c \*gin.Context\)](<#NotificationChannelTypesGet>)
-- [func NotificationChannelUpdate\(c \*gin.Context\)](<#NotificationChannelUpdate>)
-- [func NotificationGroupBatchDelete\(c \*gin.Context\)](<#NotificationGroupBatchDelete>)
-- [func NotificationGroupCreate\(c \*gin.Context\)](<#NotificationGroupCreate>)
-- [func NotificationGroupDetailGet\(c \*gin.Context\)](<#NotificationGroupDetailGet>)
-- [func NotificationGroupListGet\(c \*gin.Context\)](<#NotificationGroupListGet>)
-- [func NotificationGroupSetDefault\(c \*gin.Context\)](<#NotificationGroupSetDefault>)
-- [func NotificationGroupUpdate\(c \*gin.Context\)](<#NotificationGroupUpdate>)
-- [func NotificationRecordDetailGet\(c \*gin.Context\)](<#NotificationRecordDetailGet>)
-- [func NotificationRecordListGet\(c \*gin.Context\)](<#NotificationRecordListGet>)
-- [func NotificationTargetBatchDelete\(c \*gin.Context\)](<#NotificationTargetBatchDelete>)
-- [func NotificationTargetBatchSetEnabled\(enabled bool\) gin.HandlerFunc](<#NotificationTargetBatchSetEnabled>)
-- [func NotificationTargetCreate\(c \*gin.Context\)](<#NotificationTargetCreate>)
-- [func NotificationTargetDetailGet\(c \*gin.Context\)](<#NotificationTargetDetailGet>)
-- [func NotificationTargetListGet\(c \*gin.Context\)](<#NotificationTargetListGet>)
-- [func NotificationTargetSend\(c \*gin.Context\)](<#NotificationTargetSend>)
-- [func NotificationTargetTestSend\(c \*gin.Context\)](<#NotificationTargetTestSend>)
-- [func NotificationTargetUpdate\(c \*gin.Context\)](<#NotificationTargetUpdate>)
-- [func NotificationTemplateCreate\(c \*gin.Context\)](<#NotificationTemplateCreate>)
+- [func NotificationChannelUpdate\(c \*gin.Context, deps views.Deps\)](<#NotificationChannelUpdate>)
+- [func NotificationGroupBatchDelete\(c \*gin.Context, deps views.Deps\)](<#NotificationGroupBatchDelete>)
+- [func NotificationGroupCreate\(c \*gin.Context, deps views.Deps\)](<#NotificationGroupCreate>)
+- [func NotificationGroupDetailGet\(c \*gin.Context, deps views.Deps\)](<#NotificationGroupDetailGet>)
+- [func NotificationGroupListGet\(c \*gin.Context, deps views.Deps\)](<#NotificationGroupListGet>)
+- [func NotificationGroupSetDefault\(c \*gin.Context, deps views.Deps\)](<#NotificationGroupSetDefault>)
+- [func NotificationGroupUpdate\(c \*gin.Context, deps views.Deps\)](<#NotificationGroupUpdate>)
+- [func NotificationRecordDetailGet\(c \*gin.Context, deps views.Deps\)](<#NotificationRecordDetailGet>)
+- [func NotificationRecordListGet\(c \*gin.Context, deps views.Deps\)](<#NotificationRecordListGet>)
+- [func NotificationTargetBatchDelete\(c \*gin.Context, deps views.Deps\)](<#NotificationTargetBatchDelete>)
+- [func NotificationTargetBatchSetEnabled\(enabled bool\) views.HandlerFunc](<#NotificationTargetBatchSetEnabled>)
+- [func NotificationTargetCreate\(c \*gin.Context, deps views.Deps\)](<#NotificationTargetCreate>)
+- [func NotificationTargetDetailGet\(c \*gin.Context, deps views.Deps\)](<#NotificationTargetDetailGet>)
+- [func NotificationTargetListGet\(c \*gin.Context, deps views.Deps\)](<#NotificationTargetListGet>)
+- [func NotificationTargetSend\(c \*gin.Context, deps views.Deps\)](<#NotificationTargetSend>)
+- [func NotificationTargetTestSend\(c \*gin.Context, deps views.Deps\)](<#NotificationTargetTestSend>)
+- [func NotificationTargetUpdate\(c \*gin.Context, deps views.Deps\)](<#NotificationTargetUpdate>)
+- [func NotificationTemplateCreate\(c \*gin.Context, deps views.Deps\)](<#NotificationTemplateCreate>)
 - [func NotificationTemplateDryRun\(c \*gin.Context\)](<#NotificationTemplateDryRun>)
 - [func NotificationTemplateEventsMetaGet\(c \*gin.Context\)](<#NotificationTemplateEventsMetaGet>)
-- [func NotificationTemplateListGet\(c \*gin.Context\)](<#NotificationTemplateListGet>)
-- [func NotificationTemplateRenderTest\(c \*gin.Context\)](<#NotificationTemplateRenderTest>)
-- [func NotificationTemplateRestoreDefault\(c \*gin.Context\)](<#NotificationTemplateRestoreDefault>)
-- [func NotificationTemplateUpdate\(c \*gin.Context\)](<#NotificationTemplateUpdate>)
+- [func NotificationTemplateListGet\(c \*gin.Context, deps views.Deps\)](<#NotificationTemplateListGet>)
+- [func NotificationTemplateRenderTest\(c \*gin.Context, deps views.Deps\)](<#NotificationTemplateRenderTest>)
+- [func NotificationTemplateRestoreDefault\(c \*gin.Context, deps views.Deps\)](<#NotificationTemplateRestoreDefault>)
+- [func NotificationTemplateUpdate\(c \*gin.Context, deps views.Deps\)](<#NotificationTemplateUpdate>)
 - [func NotificationTemplateValidate\(c \*gin.Context\)](<#NotificationTemplateValidate>)
 - [func RegisterRoutes\(ctx \*views.RegisterContext\)](<#RegisterRoutes>)
 - [type NotificationChannelBatchIn](<#NotificationChannelBatchIn>)
@@ -81,7 +81,7 @@
 ## func [NotificationChannelBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_channel.go#L310>)
 
 ```go
-func NotificationChannelBatchDelete(c *gin.Context)
+func NotificationChannelBatchDelete(c *gin.Context, deps views.Deps)
 ```
 
 NotificationChannelBatchDelete 批量删除通知渠道。 逐条复用原 notificationChannelDelete 语义；渠道不存在（或不属于当前命名空间） 视为成功跳过（幂等）。
@@ -90,7 +90,7 @@ NotificationChannelBatchDelete 批量删除通知渠道。 逐条复用原 notif
 ## func [NotificationChannelBatchSetEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_channel.go#L347>)
 
 ```go
-func NotificationChannelBatchSetEnabled(enabled bool) gin.HandlerFunc
+func NotificationChannelBatchSetEnabled(enabled bool) views.HandlerFunc
 ```
 
 NotificationChannelBatchSetEnabled 批量启用/停用通知渠道。 逐条复用原 notificationChannelSetEnabled 语义：幂等短路（已处于目标状态直接成功）\+ Update； 渠道不存在（或不属于当前命名空间）视为成功跳过（幂等）。
@@ -99,7 +99,7 @@ NotificationChannelBatchSetEnabled 批量启用/停用通知渠道。 逐条复�
 ## func [NotificationChannelCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_channel.go#L190>)
 
 ```go
-func NotificationChannelCreate(c *gin.Context)
+func NotificationChannelCreate(c *gin.Context, deps views.Deps)
 ```
 
 NotificationChannelCreate 处理创建通知渠道的请求。 创建前校验渠道类型必须为 message.Types\(\) 中已注册的类型；渠道归属当前请求命名空间。
@@ -108,7 +108,7 @@ NotificationChannelCreate 处理创建通知渠道的请求。 创建前校验�
 ## func [NotificationChannelDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_channel.go#L236>)
 
 ```go
-func NotificationChannelDetailGet(c *gin.Context)
+func NotificationChannelDetailGet(c *gin.Context, deps views.Deps)
 ```
 
 NotificationChannelDetailGet 处理获取通知渠道详情的请求。 仅允许访问当前命名空间内的渠道，不存在时返回 404。
@@ -117,7 +117,7 @@ NotificationChannelDetailGet 处理获取通知渠道详情的请求。 仅允�
 ## func [NotificationChannelListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_channel.go#L142>)
 
 ```go
-func NotificationChannelListGet(c *gin.Context)
+func NotificationChannelListGet(c *gin.Context, deps views.Deps)
 ```
 
 NotificationChannelListGet 处理获取通知渠道列表的请求。 支持分页、排序与过滤（时间/名称/类型/启用状态），仅返回当前命名空间内的渠道。 查询按 gorm 模型扫描（config 经 crypto 序列化器读取），再映射为接口层 Out 结构。
@@ -135,7 +135,7 @@ NotificationChannelTypesGet 处理获取通知渠道类型枚举的请求。 返
 ## func [NotificationChannelUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_channel.go#L261>)
 
 ```go
-func NotificationChannelUpdate(c *gin.Context)
+func NotificationChannelUpdate(c *gin.Context, deps views.Deps)
 ```
 
 NotificationChannelUpdate 处理更新通知渠道的请求。 渠道名称与类型不可变，仅更新启用状态、配置与描述；仅允许更新当前命名空间内的渠道。
@@ -144,7 +144,7 @@ NotificationChannelUpdate 处理更新通知渠道的请求。 渠道名称与�
 ## func [NotificationGroupBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_group.go#L367>)
 
 ```go
-func NotificationGroupBatchDelete(c *gin.Context)
+func NotificationGroupBatchDelete(c *gin.Context, deps views.Deps)
 ```
 
 NotificationGroupBatchDelete 批量删除通知目标组。 逐条复用事务删除语义：先显式删除组目标关联行，再删除组本身；组不存在（或不属于当前命名空间） 视为成功跳过（幂等）。
@@ -153,7 +153,7 @@ NotificationGroupBatchDelete 批量删除通知目标组。 逐条复用事务�
 ## func [NotificationGroupCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_group.go#L260>)
 
 ```go
-func NotificationGroupCreate(c *gin.Context)
+func NotificationGroupCreate(c *gin.Context, deps views.Deps)
 ```
 
 NotificationGroupCreate 处理创建通知目标组的请求。 组归属当前请求命名空间；若标记为默认组，则在事务内先取消命名空间内其他组的 默认标记，再创建新组（IsDefault=true 语义：新默认组替换旧默认组）。
@@ -162,7 +162,7 @@ NotificationGroupCreate 处理创建通知目标组的请求。 组归属当前�
 ## func [NotificationGroupDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_group.go#L171>)
 
 ```go
-func NotificationGroupDetailGet(c *gin.Context)
+func NotificationGroupDetailGet(c *gin.Context, deps views.Deps)
 ```
 
 NotificationGroupDetailGet 处理获取通知目标组详情的请求。 返回组的业务字段与绑定目标列表（含关联渠道名称/类型）； 仅允许访问当前命名空间内的组。
@@ -171,7 +171,7 @@ NotificationGroupDetailGet 处理获取通知目标组详情的请求。 返回�
 ## func [NotificationGroupListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_group.go#L108>)
 
 ```go
-func NotificationGroupListGet(c *gin.Context)
+func NotificationGroupListGet(c *gin.Context, deps views.Deps)
 ```
 
 NotificationGroupListGet 处理获取通知目标组列表的请求。 支持分页、排序与过滤（时间/名称/默认标记），仅返回当前命名空间内的组， 并以单条聚合查询填充各组的目标计数。
@@ -180,7 +180,7 @@ NotificationGroupListGet 处理获取通知目标组列表的请求。 支持分
 ## func [NotificationGroupSetDefault](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_group.go#L405>)
 
 ```go
-func NotificationGroupSetDefault(c *gin.Context)
+func NotificationGroupSetDefault(c *gin.Context, deps views.Deps)
 ```
 
 NotificationGroupSetDefault 设置指定通知组为命名空间的默认组。 事务内先取消命名空间内其他组的默认标记，再将该组置为默认；仅允许操作当前命名空间内的组。
@@ -189,16 +189,16 @@ NotificationGroupSetDefault 设置指定通知组为命名空间的默认组。 
 ## func [NotificationGroupUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_group.go#L315>)
 
 ```go
-func NotificationGroupUpdate(c *gin.Context)
+func NotificationGroupUpdate(c *gin.Context, deps views.Deps)
 ```
 
 NotificationGroupUpdate 处理更新通知目标组的请求。 更新描述字段；若请求携带 targetIds 则同步整集替换绑定目标（缺省保持既有绑定不变）； 仅允许更新当前命名空间内的组。
 
 <a name="NotificationRecordDetailGet"></a>
-## func [NotificationRecordDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_record.go#L162>)
+## func [NotificationRecordDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_record.go#L161>)
 
 ```go
-func NotificationRecordDetailGet(c *gin.Context)
+func NotificationRecordDetailGet(c *gin.Context, deps views.Deps)
 ```
 
 NotificationRecordDetailGet 处理获取通知记录详情的请求。 返回记录的完整发送内容；仅允许访问当前命名空间内的记录； 目标名称与渠道名称尽力补全（相关记录可能已删除，缺失置空字符串）。
@@ -207,43 +207,43 @@ NotificationRecordDetailGet 处理获取通知记录详情的请求。 返回记
 ## func [NotificationRecordListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_record.go#L90>)
 
 ```go
-func NotificationRecordListGet(c *gin.Context)
+func NotificationRecordListGet(c *gin.Context, deps views.Deps)
 ```
 
 NotificationRecordListGet 处理获取通知记录列表的请求。 支持分页、排序与过滤（时间/状态/事件类型/渠道类型），仅返回当前命名空间内的记录； 列表批量补全目标名称（尽力而为，缺失置空字符串）。
 
 <a name="NotificationTargetBatchDelete"></a>
-## func [NotificationTargetBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L384>)
+## func [NotificationTargetBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L383>)
 
 ```go
-func NotificationTargetBatchDelete(c *gin.Context)
+func NotificationTargetBatchDelete(c *gin.Context, deps views.Deps)
 ```
 
 NotificationTargetBatchDelete 批量删除通知目标。 目标不存在（或不属于当前命名空间）视为成功跳过（幂等）。
 
 <a name="NotificationTargetBatchSetEnabled"></a>
-## func [NotificationTargetBatchSetEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L417>)
+## func [NotificationTargetBatchSetEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L416>)
 
 ```go
-func NotificationTargetBatchSetEnabled(enabled bool) gin.HandlerFunc
+func NotificationTargetBatchSetEnabled(enabled bool) views.HandlerFunc
 ```
 
 NotificationTargetBatchSetEnabled 批量启用/停用通知目标。 幂等短路（已处于目标状态直接成功）\+ Update；目标不存在（或不属于当前命名空间）视为成功跳过。
 
 <a name="NotificationTargetCreate"></a>
-## func [NotificationTargetCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L266>)
+## func [NotificationTargetCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L265>)
 
 ```go
-func NotificationTargetCreate(c *gin.Context)
+func NotificationTargetCreate(c *gin.Context, deps views.Deps)
 ```
 
 NotificationTargetCreate 处理创建通知目标的请求。 校验所选渠道属于当前命名空间（不存在则返回 404）；目标 Type 由渠道类型键派生并快照入库。
 
 <a name="NotificationTargetDetailGet"></a>
-## func [NotificationTargetDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L309>)
+## func [NotificationTargetDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L308>)
 
 ```go
-func NotificationTargetDetailGet(c *gin.Context)
+func NotificationTargetDetailGet(c *gin.Context, deps views.Deps)
 ```
 
 NotificationTargetDetailGet 处理获取通知目标详情的请求。 返回目标全部字段并附带所属渠道信息；仅允许访问当前命名空间内的目标。
@@ -252,34 +252,34 @@ NotificationTargetDetailGet 处理获取通知目标详情的请求。 返回目
 ## func [NotificationTargetListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L176>)
 
 ```go
-func NotificationTargetListGet(c *gin.Context)
+func NotificationTargetListGet(c *gin.Context, deps views.Deps)
 ```
 
 NotificationTargetListGet 处理获取通知目标列表的请求。 支持分页、排序与过滤（时间/名称/渠道/类型/启用状态/语言），仅返回当前命名空间内的目标； 按 gorm 模型扫描（config 经 crypto 序列化器读取）再映射为接口层 Out 结构， 第二趟按渠道 ID 批量加载所属渠道信息（ChannelName/ChannelType/ChannelEnabled）回填。
 
 <a name="NotificationTargetSend"></a>
-## func [NotificationTargetSend](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L537>)
+## func [NotificationTargetSend](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L536>)
 
 ```go
-func NotificationTargetSend(c *gin.Context)
+func NotificationTargetSend(c *gin.Context, deps views.Deps)
 ```
 
 NotificationTargetSend 处理"向单个通知目标发送"的请求。 按 \(id, namespace\) 预加载渠道校验目标存在且属于当前命名空间（缺失 404）， 目标或所属渠道被禁用时返回 400 \+ CodeNotificationSendFailed（详情为可本地化文案）， 通过后组装 notify.SendTargetInput 并投递 notify:send:target 异步任务（投递失败 500）。
 
 <a name="NotificationTargetTestSend"></a>
-## func [NotificationTargetTestSend](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L462>)
+## func [NotificationTargetTestSend](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L461>)
 
 ```go
-func NotificationTargetTestSend(c *gin.Context)
+func NotificationTargetTestSend(c *gin.Context, deps views.Deps)
 ```
 
 NotificationTargetTestSend 处理通知目标 test\-send（测试发送）的请求。 按目标所属渠道实际类型构建渠道实例，以固定模板（notify.test.title / notify.test.content） 在目标偏好的语言下渲染测试消息，并经渠道实际发送一次；响应返回渠道 MessageID、 渲染后的标题/正文、实际使用的语言，以及本次通知行为所用渠道与目标的参数 （config 为 base64 密文，前端可经 plaintext 接口解密）。 发起通知行为的任何报错（渠道构建、目标配置解析、实际投递失败）均以正常业务错误 （400 \+ CodeNotificationSendFailed，details 携带具体原因）返回，供 UI 直接展示； 仅数据库查询等未预期内部错误保持 500。
 
 <a name="NotificationTargetUpdate"></a>
-## func [NotificationTargetUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L342>)
+## func [NotificationTargetUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L341>)
 
 ```go
-func NotificationTargetUpdate(c *gin.Context)
+func NotificationTargetUpdate(c *gin.Context, deps views.Deps)
 ```
 
 NotificationTargetUpdate 处理更新通知目标的请求。 仅更新启用状态、目标配置、消息语言与描述；目标名称与所属渠道不可变。 仅允许更新当前命名空间内的目标。
@@ -288,7 +288,7 @@ NotificationTargetUpdate 处理更新通知目标的请求。 仅更新启用状
 ## func [NotificationTemplateCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_template.go#L241>)
 
 ```go
-func NotificationTemplateCreate(c *gin.Context)
+func NotificationTemplateCreate(c *gin.Context, deps views.Deps)
 ```
 
 NotificationTemplateCreate 处理创建通知模板的请求。 校验事件为注册表已知事件、渠道类型/语言在支持范围内（否则 400）， 同一命名空间下 \(event, channel\_type, language\) 已存在时返回 400； 新建模板来源强制为 override。
@@ -315,7 +315,7 @@ NotificationTemplateEventsMetaGet 处理获取通知事件精简元数据的请�
 ## func [NotificationTemplateListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_template.go#L202>)
 
 ```go
-func NotificationTemplateListGet(c *gin.Context)
+func NotificationTemplateListGet(c *gin.Context, deps views.Deps)
 ```
 
 NotificationTemplateListGet 处理获取通知模板列表的请求。 基于统一搜索基座 BuildSearchQuery 支持分页、排序与多字段过滤（事件/来源/语言/渠道类型/ 创建/更新时间），仅返回当前命名空间内的模板。
@@ -324,7 +324,7 @@ NotificationTemplateListGet 处理获取通知模板列表的请求。 基于统
 ## func [NotificationTemplateRenderTest](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_template.go#L384>)
 
 ```go
-func NotificationTemplateRenderTest(c *gin.Context)
+func NotificationTemplateRenderTest(c *gin.Context, deps views.Deps)
 ```
 
 NotificationTemplateRenderTest 渲染模板预览（render\-test）。 按事件在命名空间下解析持久化模板并渲染标题/正文；缺省渠道使用 "\*"、缺省语言使用 平台默认语言。渲染失败（未知事件、模板非法等）以 400 \+ 具体原因返回。
@@ -333,7 +333,7 @@ NotificationTemplateRenderTest 渲染模板预览（render\-test）。 按事件
 ## func [NotificationTemplateRestoreDefault](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_template.go#L362>)
 
 ```go
-func NotificationTemplateRestoreDefault(c *gin.Context)
+func NotificationTemplateRestoreDefault(c *gin.Context, deps views.Deps)
 ```
 
 NotificationTemplateRestoreDefault 恢复整个事件在该命名空间下的模板为内置默认。 删除该事件在该命名空间的全部持久化模板行即可：默认标题/正文不再落库，渲染时若该 命名空间无对应模板行，将自动回退到翻译包 i18n 键 notify.\<template\>.title/.content。
@@ -342,7 +342,7 @@ NotificationTemplateRestoreDefault 恢复整个事件在该命名空间下的模
 ## func [NotificationTemplateUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_template.go#L309>)
 
 ```go
-func NotificationTemplateUpdate(c *gin.Context)
+func NotificationTemplateUpdate(c *gin.Context, deps views.Deps)
 ```
 
 NotificationTemplateUpdate 处理更新通知模板的请求。 按 \(id, namespace\) 定位行，不存在返回 404；标题/正文为空返回 400； 更新标题/正文/描述并强制 Source=override（覆盖内置默认）。
@@ -357,13 +357,13 @@ func NotificationTemplateValidate(c *gin.Context)
 NotificationTemplateValidate 处理模板语法校验请求。 分别按 Go text/template 语法解析编辑器内尚未保存的标题/正文，标题与正文各自返回 是否合法及错误信息；语法校验失败不视为 HTTP 错误（恒 200），便于编辑器反复调用。
 
 <a name="RegisterRoutes"></a>
-## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/register.go#L13>)
+## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/register.go#L14>)
 
 ```go
 func RegisterRoutes(ctx *views.RegisterContext)
 ```
 
-RegisterRoutes 注册 /api/v1/notification 通知管理接口路由。 通知分类下的渠道 / 目标 / 组 / 发送记录管理，与标签事件同级的独立分类。 认证 / RBAC / 核心库 / 命名空间等公共中间件挂在父组上继承。
+RegisterRoutes 注册 /api/v1/notification 通知管理接口路由。 通知分类下的渠道 / 目标 / 组 / 发送记录管理，与标签事件同级的独立分类。 认证 / RBAC / 命名空间等公共中间件挂在父组上继承；核心库、消息池与投递客户端等 静态依赖改由 views.Bind 在注册期注入，不再挂载注入中间件。
 
 <a name="NotificationChannelBatchIn"></a>
 ## type [NotificationChannelBatchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_channel.go#L81-L84>)

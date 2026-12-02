@@ -148,7 +148,7 @@ func loadGroupRoles(db *database.DB, groupIDs []uint) (map[uint][]GroupRoleDetai
 }
 
 // GroupListGet 处理用户组列表查询请求，按请求命名空间过滤归属，并返回关联角色。
-func GroupListGet(c *gin.Context) {
+func GroupListGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -164,7 +164,7 @@ func GroupListGet(c *gin.Context) {
 		return
 	}
 
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	items := make([]*GroupListOut, 0)
 	// 用户组可见范围：system 命名空间只返回归属 system 的用户组；
 	// 租户命名空间返回本租户与共享内置组。
@@ -206,7 +206,7 @@ func GroupListGet(c *gin.Context) {
 }
 
 // GroupDetailGet 处理用户组详情查询请求，返回用户组基本信息与关联角色。
-func GroupDetailGet(c *gin.Context) {
+func GroupDetailGet(c *gin.Context, deps views.Deps) {
 	name, ok := views.GetRawParam(c, "name")
 	if !ok {
 		return
@@ -216,7 +216,7 @@ func GroupDetailGet(c *gin.Context) {
 		return
 	}
 
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	group, err := viewsutils.FindGroupByName(db, namespace, name)
 	if err != nil {
 		abortWithRbacError(c, rbacLookupError(err))
@@ -244,7 +244,7 @@ func GroupDetailGet(c *gin.Context) {
 }
 
 // GroupCreate 处理用户组创建请求，归属请求命名空间；system 为保留命名空间，禁止创建用户组。
-func GroupCreate(c *gin.Context) {
+func GroupCreate(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -269,7 +269,7 @@ func GroupCreate(c *gin.Context) {
 		return
 	}
 
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	if err := db.Create(&core.Group{
 		OwnerNamespace: namespace,
 		Name:           in.Name,
@@ -283,7 +283,7 @@ func GroupCreate(c *gin.Context) {
 }
 
 // GroupUpdate 处理用户组描述更新请求；内置用户组不可修改，组名不可修改。
-func GroupUpdate(c *gin.Context) {
+func GroupUpdate(c *gin.Context, deps views.Deps) {
 	name, ok := views.GetRawParam(c, "name")
 	if !ok {
 		return
@@ -299,7 +299,7 @@ func GroupUpdate(c *gin.Context) {
 		return
 	}
 
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	group, err := viewsutils.FindGroupByName(db, namespace, name)
 	if err != nil {
 		abortWithRbacError(c, rbacLookupError(err))
@@ -329,7 +329,7 @@ type GroupBatchDeleteIn struct {
 // GroupBatchDelete 批量删除用户组。
 // 内置用户组拒绝删除；删除前经引擎清理该组节点的 p 行与成员关系，
 // 随后删除 groups 行（外键级联清理 group_roles）。
-func GroupBatchDelete(c *gin.Context) {
+func GroupBatchDelete(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -345,7 +345,7 @@ func GroupBatchDelete(c *gin.Context) {
 		return
 	}
 
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	enforcer := middlewares.GetRbacPolicy(c)
 	// changed 标记本批是否真的产生了策略变更，整批结束后据此只广播一次。
 	changed := false
@@ -385,26 +385,27 @@ func GroupBatchDelete(c *gin.Context) {
 	)
 	// DB 已提交且本地已清理：广播通知其它副本重载策略，失败仅告警降级。
 	if changed {
-		middlewares.BroadcastRbacChange(c, "group-delete")
+		middlewares.BroadcastRbacChange(c, deps.RbacSync, "group-delete")
 	}
 }
 
 // GroupRoleAdd 为用户组关联角色，写入 group_roles 后重新物化该用户组。
-func GroupRoleAdd(c *gin.Context) {
-	changeGroupRole(c, true)
+func GroupRoleAdd(c *gin.Context, deps views.Deps) {
+	changeGroupRole(c, deps, true)
 }
 
 // GroupRoleRemove 取消用户组与角色的关联，删除 group_roles 后重新物化该用户组。
-func GroupRoleRemove(c *gin.Context) {
-	changeGroupRole(c, false)
+func GroupRoleRemove(c *gin.Context, deps views.Deps) {
+	changeGroupRole(c, deps, false)
 }
 
 // changeGroupRole 处理用户组角色关联的增删共用逻辑。
 //
 // 参数:
 //   - c: Gin 上下文
+//   - deps: 注册期静态依赖
 //   - add: true 表示关联，false 表示取消关联
-func changeGroupRole(c *gin.Context, add bool) {
+func changeGroupRole(c *gin.Context, deps views.Deps, add bool) {
 	name, ok := views.GetRawParam(c, "name")
 	if !ok {
 		return
@@ -425,7 +426,7 @@ func changeGroupRole(c *gin.Context, add bool) {
 		return
 	}
 
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	enforcer := middlewares.GetRbacPolicy(c)
 	if err := rbac.WithWriteLock(func() error {
 		group, err := viewsutils.FindGroupByName(db, namespace, name)
@@ -465,6 +466,6 @@ func changeGroupRole(c *gin.Context, add bool) {
 	}
 
 	// DB 已提交且本地已物化：广播通知其它副本重载策略，失败仅告警降级。
-	middlewares.BroadcastRbacChange(c, "group-role")
+	middlewares.BroadcastRbacChange(c, deps.RbacSync, "group-role")
 	response.SimpleOK.AbortWithGinH(c)
 }

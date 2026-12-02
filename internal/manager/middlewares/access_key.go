@@ -15,7 +15,8 @@ import (
 
 // AccessKeyAuthenticator 使用 X-Access-Key 请求头完成访问密钥签名鉴权。
 // 令牌解析、方法比对、防重放、密钥状态、签名校验与可用领域门禁统一委托 internal/pkg/auth 的共享实现，
-// 本类型只负责声明 Web 服务要求的领域（auth.DomainWeb）、把 Web 请求的方法标识传入共享鉴权，并按用户标识加载用户。
+// 本类型只负责声明 Web 服务要求的领域（auth.DomainWeb）、把 Web 请求的方法标识传入共享鉴权、
+// 在租户范围内校验密钥的命名空间绑定，最后按用户标识加载用户。
 type AccessKeyAuthenticator struct {
 	// keys 访问密钥池，提供密钥查询、防重放与最后访问时间更新
 	keys *core.AccessKeyPool
@@ -51,12 +52,14 @@ func (a *AccessKeyAuthenticator) Match(c *gin.Context) bool {
 //
 // 参数:
 //   - c: Gin 上下文
+//   - namespace: 本次请求所属的租户命名空间；空串表示账号级路由，不做租户范围限制
 //
 // 返回:
 //   - *core.User: 认证成功的用户对象
 //   - *response.CodeError: 认证失败时返回 response.ErrBadAccessKey；
-//     密钥可用领域不覆盖 Web 服务时返回 response.ErrAccessKeyDomainForbidden
-func (a *AccessKeyAuthenticator) AuthenticateRequest(c *gin.Context) (*core.User, *response.CodeError) {
+//     密钥可用领域不覆盖 Web 服务时返回 response.ErrAccessKeyDomainForbidden；
+//     密钥未绑定当前命名空间时返回 response.ErrAccessKeyNamespaceForbidden
+func (a *AccessKeyAuthenticator) AuthenticateRequest(c *gin.Context, namespace string) (*core.User, *response.CodeError) {
 	if a.keys == nil || a.db == nil {
 		return nil, response.ErrBadAccessKey
 	}
@@ -73,6 +76,12 @@ func (a *AccessKeyAuthenticator) AuthenticateRequest(c *gin.Context) (*core.User
 			return nil, response.ErrAccessKeyDomainForbidden
 		}
 		return nil, response.ErrBadAccessKey
+	}
+	// 租户范围门禁与凭据校验同层：密钥只在其绑定的命名空间内可用，
+	// 未绑定当前命名空间即拒绝（空集同样拒绝，失败关闭）。
+	// 账号级路由没有租户范围（namespace 为空），不做该判定。
+	if namespace != "" && !principal.HasNamespace(namespace) {
+		return nil, response.ErrAccessKeyNamespaceForbidden
 	}
 	unionID, err := serializer.HexUUIDv4FromString(principal.UserID)
 	if err != nil {

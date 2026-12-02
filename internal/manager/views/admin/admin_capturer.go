@@ -15,7 +15,6 @@ import (
 
 	"github.com/creasty/defaults"
 	"github.com/gin-gonic/gin"
-	"github.com/samber/do/v2"
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"google.golang.org/protobuf/proto"
 	"gorm.io/gorm"
@@ -27,7 +26,6 @@ import (
 	reporter_v1 "zhongkuisec.com/zhongkui/internal/pkg/protobuf/reporter/v1"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 	"zhongkuisec.com/zhongkui/internal/pkg/utils"
-	"zhongkuisec.com/zhongkui/internal/provider"
 )
 
 // capturerStatusRunning / capturerStatusStopped 是运行状态短键，驱动前端
@@ -137,7 +135,7 @@ type CapturerListOut struct {
 //   - 默认值设置失败 → 500 意外错误
 //   - 请求体绑定/验证失败 → 400 请求体错误
 //   - 查询构建或执行失败 → 500 意外错误
-func CapturerListGet(c *gin.Context) {
+func CapturerListGet(c *gin.Context, deps views.Deps) {
 	var in views.CapturerListGetSearchIn
 	if err := defaults.Set(&in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -153,7 +151,7 @@ func CapturerListGet(c *gin.Context) {
 		return
 	}
 	var items []*CapturerListOut
-	db := middlewares.GetCoreDatabase(c).Model(&core.Capturer{}).Where("namespace_name = ?", namespace)
+	db := deps.Core.Database(c).Model(&core.Capturer{}).Where("namespace_name = ?", namespace)
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -189,7 +187,7 @@ func CapturerListGet(c *gin.Context) {
 //   - 记录不存在或不属于当前命名空间 → 404 资源不存在
 //   - 数据库查询失败 → 500 意外错误
 //   - etcd 配置获取失败 → 500 意外错误
-func CapturerDetailGet(c *gin.Context) {
+func CapturerDetailGet(c *gin.Context, deps views.Deps) {
 	id, ok := views.GetUint64Param(c, "id")
 	if !ok {
 		return
@@ -199,9 +197,9 @@ func CapturerDetailGet(c *gin.Context) {
 	if !ok {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	instance := core.Capturer{}
-	if err := db.WithContext(c).First(&instance, "id = ? AND namespace_name = ?", id, namespace).Error; err != nil {
+	if err := db.First(&instance, "id = ? AND namespace_name = ?", id, namespace).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -209,7 +207,7 @@ func CapturerDetailGet(c *gin.Context) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	client := middlewares.GetEtcdClient(c)
+	client := deps.Etcd
 	if config, err := instance.GetConfig(c, client); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -256,7 +254,7 @@ func CapturerDetailGet(c *gin.Context) {
 //   - 默认值设置失败 → 500 意外错误
 //   - 请求体绑定/验证失败 → 400 请求体错误
 //   - 创建失败（如唯一索引冲突） → 500 意外错误
-func CapturerCreate(c *gin.Context) {
+func CapturerCreate(c *gin.Context, deps views.Deps) {
 	var in CapturerCreateIn
 	if err := defaults.Set(&in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -270,8 +268,8 @@ func CapturerCreate(c *gin.Context) {
 	if !ok {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
-	client := middlewares.GetEtcdClient(c)
+	db := deps.Core.Database(c)
+	client := deps.Etcd
 	instance := core.Capturer{
 		NamespaceName: namespace,
 		Name:          in.Name,
@@ -308,7 +306,7 @@ func CapturerCreate(c *gin.Context) {
 //   - 记录不存在或不属于当前命名空间 → 404 资源不存在
 //   - 数据库查询失败 → 500 意外错误
 //   - etcd 配置更新失败 → 500 意外错误
-func CapturerUpdate(c *gin.Context) {
+func CapturerUpdate(c *gin.Context, deps views.Deps) {
 	id, ok := views.GetUint64Param(c, "id")
 	if !ok {
 		return
@@ -323,7 +321,7 @@ func CapturerUpdate(c *gin.Context) {
 	if !ok {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	instance := core.Capturer{}
 	if err := db.First(&instance, "id = ? AND namespace_name = ?", id, namespace).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -333,7 +331,7 @@ func CapturerUpdate(c *gin.Context) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	client := middlewares.GetEtcdClient(c)
+	client := deps.Etcd
 	if err := instance.UpdateConfig(c, client, in.ToGRPC()); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -360,7 +358,7 @@ type CapturerBatchDeleteIn struct {
 //   - 批量长度非法 → 400 请求体错误
 //   - 命名空间缺失 → 命名空间不存在错误（由 RequireNamespace 中断）
 //   - 单条删除失败（数据库或 etcd 错误）→ 记入失败明细，不中断其他条目
-func CapturerBatchDelete(c *gin.Context) {
+func CapturerBatchDelete(c *gin.Context, deps views.Deps) {
 	var in CapturerBatchDeleteIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
@@ -375,8 +373,8 @@ func CapturerBatchDelete(c *gin.Context) {
 	if !ok {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
-	client := middlewares.GetEtcdClient(c)
+	db := deps.Core.Database(c)
+	client := deps.Etcd
 	views.BatchExecute(c, ids,
 		func(id uint64) string { return strconv.FormatUint(id, 10) },
 		func(id uint64) error {
@@ -457,44 +455,39 @@ func statusKeyOf(st reporter_v1.StatusType) string {
 }
 
 // CapturerStatusListGet 处理采集器运行状态列表请求：读取 etcd 中 reporter 前缀下的
-// 在线会话键，按资源聚合最新会话并返回列表。由于需从注入器取 etcd 客户端，返回
-// gin.HandlerFunc 闭包。
+// 在线会话键，按资源聚合最新会话并返回列表；etcd 客户端经注册期依赖注入。
 //
 // 键格式：{GlobalPrefix}/reporter/{namespace}/{name}/{version}/sts/{sessionID}，
 // 值为 proto 序列化的 reporter_v1.FeedbackRequest（带租约，离线即过期消失）。
 // 仅保留每个资源（namespace/name/version）中 timestamp 最大的一条会话。
-func CapturerStatusListGet(i do.Injector) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		client := provider.MustInvokeEtcdClient(i)
-
-		ctx, cancel := context.WithTimeout(c, 5*time.Second)
-		defer cancel()
-		resp, err := client.Get(ctx, core.ReporterEtcdPrefix, clientv3.WithPrefix())
-		if err != nil {
-			response.CreateAccidentError(errors.WithStack(err)).AbortWithGinH(c)
-			return
-		}
-
-		// latest 以资源标识为键，保存该资源最新（timestamp 最大）的在线会话。
-		latest := make(map[string]capturerStatusItem)
-		for _, kv := range resp.Kvs {
-			item, ok := parseReporterStatusKey(string(kv.Key), kv.Value)
-			if !ok {
-				continue
-			}
-			key := item.namespace + "/" + item.name + "/" + item.version
-			if prev, exists := latest[key]; !exists || item.lastSeen.After(prev.lastSeen) {
-				latest[key] = item
-			}
-		}
-
-		items := make([]CapturerStatusItemOut, 0, len(latest))
-		for _, item := range latest {
-			items = append(items, newCapturerStatusItemOut(item))
-		}
-		sortCapturerStatusItems(items)
-		response.SimpleOK.AbortWithGinW(c, CapturerStatusListOut{Items: items})
+func CapturerStatusListGet(c *gin.Context, deps views.Deps) {
+	ctx, cancel := context.WithTimeout(c, 5*time.Second)
+	defer cancel()
+	resp, err := deps.Etcd.Get(ctx, core.ReporterEtcdPrefix, clientv3.WithPrefix())
+	if err != nil {
+		response.CreateAccidentError(errors.WithStack(err)).AbortWithGinH(c)
+		return
 	}
+
+	// latest 以资源标识为键，保存该资源最新（timestamp 最大）的在线会话。
+	latest := make(map[string]capturerStatusItem)
+	for _, kv := range resp.Kvs {
+		item, ok := parseReporterStatusKey(string(kv.Key), kv.Value)
+		if !ok {
+			continue
+		}
+		key := item.namespace + "/" + item.name + "/" + item.version
+		if prev, exists := latest[key]; !exists || item.lastSeen.After(prev.lastSeen) {
+			latest[key] = item
+		}
+	}
+
+	items := make([]CapturerStatusItemOut, 0, len(latest))
+	for _, item := range latest {
+		items = append(items, newCapturerStatusItemOut(item))
+	}
+	sortCapturerStatusItems(items)
+	response.SimpleOK.AbortWithGinW(c, CapturerStatusListOut{Items: items})
 }
 
 // parseReporterStatusKey 解析单个状态键并反序列化状态值。

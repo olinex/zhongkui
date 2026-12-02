@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
+	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/manager/views/utils"
 	"zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/models/core"
@@ -132,7 +133,7 @@ func CryptoPlaintextGet(c *gin.Context) {
 // 开头，约定见 internal/pkg/s3/key.go）的命名空间与字段均匹配当前请求（见
 // utils.AuthorizeTrafficBodyObject），最后读取并解密解压后以 application/octet-stream 返回原始字节流。
 // 新增模型的 S3 字段仅需 RegisterPlaintextModel 注册模型 + 补模板种子，无需新增接口。
-func S3PlaintextGet(c *gin.Context) {
+func S3PlaintextGet(c *gin.Context, deps views.Deps) {
 	var in S3PlaintextIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
@@ -159,7 +160,7 @@ func S3PlaintextGet(c *gin.Context) {
 	} else if cryptoKey, err := crypto.S3CryptoKeyForField(model, in.Field, "json"); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
-	} else if rc, err := s3.NewZkcn(middlewares.GetS3Client(c), in.ObjectKey, cryptoKey, 0).Load(c); err != nil {
+	} else if rc, err := s3.NewZkcn(deps.S3, in.ObjectKey, cryptoKey, 0).Load(c); err != nil {
 		if s3.IsNotExists(err) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return

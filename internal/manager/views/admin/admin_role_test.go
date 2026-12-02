@@ -9,6 +9,7 @@ import (
 
 	. "github.com/smartystreets/goconvey/convey"
 
+	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
@@ -37,7 +38,7 @@ func TestRoleCreateWithPermissions(t *testing.T) {
 		So(db.Create(core.NewGroupPolicy(groupKey, second.Target, second.Action, base.DefaultNamespace)).Error, ShouldBeNil)
 
 		r := setupUserTestRouterWithActor(db, base.DefaultNamespace, actor)
-		r.POST("/api/v1/admin/role/create", RoleCreate)
+		r.POST("/api/v1/admin/role/create", views.Bind(newAdminTestDeps(db, nil), RoleCreate))
 
 		post := func(body string) *httptest.ResponseRecorder {
 			w := httptest.NewRecorder()
@@ -88,9 +89,9 @@ func TestDetailEmptyCollectionsAreArrays(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		r := setupGroupTestRouter(db, base.DefaultNamespace)
-		r.POST("/api/v1/admin/role/:name/get", RoleDetailGet)
-		r.POST("/api/v1/admin/group/:name/get", GroupDetailGet)
-		r.POST("/api/v1/admin/user/:unionID/get", UserDetailGet)
+		r.POST("/api/v1/admin/role/:name/get", views.Bind(newAdminTestDeps(db, nil), RoleDetailGet))
+		r.POST("/api/v1/admin/group/:name/get", views.Bind(newAdminTestDeps(db, nil), GroupDetailGet))
+		r.POST("/api/v1/admin/user/:unionID/get", views.Bind(newAdminTestDeps(db, nil), UserDetailGet))
 
 		post := func(path string) *httptest.ResponseRecorder {
 			w := httptest.NewRecorder()

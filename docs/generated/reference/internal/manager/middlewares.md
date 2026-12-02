@@ -5,57 +5,34 @@
 ## Index
 
 - [Constants](<#constants>)
-- [func AiMiddleware\(rt \*ai.Runtime\) gin.HandlerFunc](<#AiMiddleware>)
 - [func Authorize\(c \*gin.Context, span trace.Span\) \*response.CodeError](<#Authorize>)
-- [func BroadcastRbacChange\(c \*gin.Context, reason string\)](<#BroadcastRbacChange>)
+- [func BroadcastRbacChange\(c \*gin.Context, sync \*rbac.Sync, reason string\)](<#BroadcastRbacChange>)
 - [func CORSHeadersMiddleware\(cfg \*config.CORSConfig\) gin.HandlerFunc](<#CORSHeadersMiddleware>)
 - [func CanonicalPathMiddleware\(\) gin.HandlerFunc](<#CanonicalPathMiddleware>)
-- [func CoreDatabaseMiddleware\(db \*database.DB\) gin.HandlerFunc](<#CoreDatabaseMiddleware>)
-- [func EtcdClientMiddleware\(client \*etcd.EtcdClient\) gin.HandlerFunc](<#EtcdClientMiddleware>)
-- [func FeatureRegistryMiddleware\(registry \*features.Registry\) gin.HandlerFunc](<#FeatureRegistryMiddleware>)
-- [func GetAi\(c \*gin.Context\) \*ai.Components](<#GetAi>)
-- [func GetAiRuntime\(c \*gin.Context\) \*ai.Runtime](<#GetAiRuntime>)
-- [func GetCoreDatabase\(c \*gin.Context\) \*database.DB](<#GetCoreDatabase>)
-- [func GetEtcdClient\(c \*gin.Context\) \*etcd.EtcdClient](<#GetEtcdClient>)
-- [func GetFeatureRegistry\(c \*gin.Context\) \*features.Registry](<#GetFeatureRegistry>)
+- [func CurrentNamespace\(c \*gin.Context\) string](<#CurrentNamespace>)
+- [func FixedNamespaceMiddleware\(cfg \*config.NamespaceConfig, fixed string\) gin.HandlerFunc](<#FixedNamespaceMiddleware>)
 - [func GetLanguage\(c \*gin.Context\) \*base.Language](<#GetLanguage>)
-- [func GetMessagePool\(c \*gin.Context\) \*message.Pool](<#GetMessagePool>)
 - [func GetNamespace\(c \*gin.Context\) \(string, \*response.CodeError\)](<#GetNamespace>)
-- [func GetObjectCache\(c \*gin.Context\) \*s3.ObjectCache](<#GetObjectCache>)
-- [func GetPipelineClient\(c \*gin.Context\) \*pipeline.Client](<#GetPipelineClient>)
-- [func GetPipelineInspector\(c \*gin.Context\) \*pipeline.Inspector](<#GetPipelineInspector>)
-- [func GetRawDatabase\(c \*gin.Context\) \*database.DB](<#GetRawDatabase>)
 - [func GetRbacPolicy\(c \*gin.Context\) \*casbin.SyncedEnforcer](<#GetRbacPolicy>)
-- [func GetRbacSync\(c \*gin.Context\) \*rbac.Sync](<#GetRbacSync>)
-- [func GetS3Client\(c \*gin.Context\) \*s3.S3Client](<#GetS3Client>)
-- [func GetSQLiteVTabPools\(c \*gin.Context\) \*vtab.Pools](<#GetSQLiteVTabPools>)
-- [func GetTagRuleEngine\(c \*gin.Context\) \*tagengine.Engine](<#GetTagRuleEngine>)
 - [func GetUser\(c \*gin.Context\) \(\*core.User, \*response.CodeError\)](<#GetUser>)
-- [func MessagePoolMiddleware\(pool \*message.Pool\) gin.HandlerFunc](<#MessagePoolMiddleware>)
 - [func NamespaceMiddleware\(cfg \*config.NamespaceConfig\) gin.HandlerFunc](<#NamespaceMiddleware>)
-- [func ObjectCacheMiddleware\(cache \*s3.ObjectCache\) gin.HandlerFunc](<#ObjectCacheMiddleware>)
 - [func OtelMiddleware\(\) gin.HandlerFunc](<#OtelMiddleware>)
-- [func PipelineClientMiddleware\(client \*pipeline.Client\) gin.HandlerFunc](<#PipelineClientMiddleware>)
-- [func PipelineInspectorMiddleware\(inspector \*pipeline.Inspector\) gin.HandlerFunc](<#PipelineInspectorMiddleware>)
-- [func RawDatabaseMiddleware\(db \*database.DB\) gin.HandlerFunc](<#RawDatabaseMiddleware>)
 - [func RbacPolicyAuthorizeMiddleware\(\) gin.HandlerFunc](<#RbacPolicyAuthorizeMiddleware>)
 - [func RbacPolicyMiddleware\(policy \*casbin.SyncedEnforcer\) gin.HandlerFunc](<#RbacPolicyMiddleware>)
-- [func RbacSyncMiddleware\(sync \*rbac.Sync\) gin.HandlerFunc](<#RbacSyncMiddleware>)
 - [func RequireNamespace\(c \*gin.Context\) \(string, bool\)](<#RequireNamespace>)
 - [func RequireUserID\(c \*gin.Context\) \(uint, bool\)](<#RequireUserID>)
-- [func S3ClientMiddleware\(client \*s3.S3Client\) gin.HandlerFunc](<#S3ClientMiddleware>)
-- [func SQLiteVTabPoolsMiddleware\(pools \*vtab.Pools\) gin.HandlerFunc](<#SQLiteVTabPoolsMiddleware>)
 - [func SecureHeadersMiddleware\(cfg \*config.SecureConfig\) gin.HandlerFunc](<#SecureHeadersMiddleware>)
 - [func StartHandlerSpan\(c \*gin.Context, name string\) \(context.Context, trace.Span\)](<#StartHandlerSpan>)
 - [func StartMiddlewareSpan\(c \*gin.Context, name string\) \(context.Context, trace.Span\)](<#StartMiddlewareSpan>)
 - [func StaticAuthorize\(c \*gin.Context, span trace.Span, namespace, object, action string\) \*response.CodeError](<#StaticAuthorize>)
 - [func StaticRbacPolicyAuthorizeMiddleware\(namespace, object, action string\) gin.HandlerFunc](<#StaticRbacPolicyAuthorizeMiddleware>)
-- [func TagRuleEngineMiddleware\(engine \*tagengine.Engine\) gin.HandlerFunc](<#TagRuleEngineMiddleware>)
+- [func TenantMiddleware\(\) gin.HandlerFunc](<#TenantMiddleware>)
 - [func TranslateMiddleware\(\) gin.HandlerFunc](<#TranslateMiddleware>)
+- [func ValidateTenant\(c \*gin.Context\) \(string, \*response.CodeError\)](<#ValidateTenant>)
 - [func ZapLoggerMiddleware\(logger \*logging.Logger\) gin.HandlerFunc](<#ZapLoggerMiddleware>)
 - [type AccessKeyAuthenticator](<#AccessKeyAuthenticator>)
   - [func NewAccessKeyAuthenticator\(keys \*core.AccessKeyPool, db \*database.DB\) \*AccessKeyAuthenticator](<#NewAccessKeyAuthenticator>)
-  - [func \(a \*AccessKeyAuthenticator\) AuthenticateRequest\(c \*gin.Context\) \(\*core.User, \*response.CodeError\)](<#AccessKeyAuthenticator.AuthenticateRequest>)
+  - [func \(a \*AccessKeyAuthenticator\) AuthenticateRequest\(c \*gin.Context, namespace string\) \(\*core.User, \*response.CodeError\)](<#AccessKeyAuthenticator.AuthenticateRequest>)
   - [func \(a \*AccessKeyAuthenticator\) Match\(c \*gin.Context\) bool](<#AccessKeyAuthenticator.Match>)
   - [func \(a \*AccessKeyAuthenticator\) Name\(\) string](<#AccessKeyAuthenticator.Name>)
 - [type ApiLogger](<#ApiLogger>)
@@ -75,7 +52,7 @@
   - [func GetJWT\(c \*gin.Context\) \*JwtAuthenticator](<#GetJWT>)
   - [func NewJwtAuthenticator\(cfg \*config.AuthConfig, db \*database.DB, kd \*key.KeyDerivation\) \*JwtAuthenticator](<#NewJwtAuthenticator>)
   - [func \(j \*JwtAuthenticator\) Authenticate\(c \*gin.Context\) \*core.User](<#JwtAuthenticator.Authenticate>)
-  - [func \(j \*JwtAuthenticator\) AuthenticateRequest\(c \*gin.Context\) \(\*core.User, \*response.CodeError\)](<#JwtAuthenticator.AuthenticateRequest>)
+  - [func \(j \*JwtAuthenticator\) AuthenticateRequest\(c \*gin.Context, namespace string\) \(\*core.User, \*response.CodeError\)](<#JwtAuthenticator.AuthenticateRequest>)
   - [func \(j \*JwtAuthenticator\) Match\(c \*gin.Context\) bool](<#JwtAuthenticator.Match>)
   - [func \(j \*JwtAuthenticator\) Name\(\) string](<#JwtAuthenticator.Name>)
   - [func \(j \*JwtAuthenticator\) Parse\(token string\) \(\*jwt.Token, \*UserClaims, error\)](<#JwtAuthenticator.Parse>)
@@ -106,46 +83,10 @@ const (
 )
 ```
 
-<a name="PipelineInspectorCtxName"></a>PipelineInspectorCtxName Pipeline 检查器在 Gin 上下文中存储的键名。 用于在中间件和请求处理函数之间传递任务队列检查器实例。
-
-```go
-const (
-    PipelineInspectorCtxName = "pipeline-inspector"
-
-    // PipelineClientCtxName Pipeline 客户端在 Gin 上下文中存储的键名。
-    // 用于在中间件和请求处理函数之间传递任务队列投递客户端实例。
-    PipelineClientCtxName = "pipeline-client"
-)
-```
-
-<a name="AiRuntimeCtxName"></a>AiRuntimeCtxName 是 AI 助手运行时在 Gin 上下文中存储的键名。
-
-```go
-const AiRuntimeCtxName = "aiRuntime"
-```
-
-<a name="CoreDatabaseCtxName"></a>CoreDatabaseCtxName 是数据库实例在 Gin 上下文中存储的键名。 通过此键将 \*database.DB 实例注入到请求上下文中，供后续处理函数读取。
-
-```go
-const CoreDatabaseCtxName = "db"
-```
-
 <a name="DefaultNamespace"></a>DefaultNamespace 定义默认命名空间名称。 当请求中未携带任何命名空间标识时，将使用此值作为当前请求所属的命名空间。
 
 ```go
 const DefaultNamespace = "default"
-```
-
-<a name="EtcdCtxName"></a>EtcdCtxName 是 etcd 客户端在 Gin 上下文中存储的键名。 通过此键将 \*etcd.EtcdClient 实例注入到请求上下文中，供后续处理函数读取。
-
-```go
-const EtcdCtxName = "etcd"
-```
-
-<a name="FeatureRegistryCtxName"></a>FeatureRegistryCtxName 功能开关注册表在 Gin 上下文中存储的键名。 通过此键将 \*features.Registry 注入请求上下文，供公共接口（如功能开关列表、 密码重置申请）统一判断各项功能是否可用。
-
-```go
-const FeatureRegistryCtxName = "feature-registry"
 ```
 
 <a name="LoggerCtxName"></a>LoggerCtxName 是 ApiLogger 在 gin.Context 中存储的键名 通过此键名从请求上下文中获取 ApiLogger 实例
@@ -154,22 +95,10 @@ const FeatureRegistryCtxName = "feature-registry"
 const LoggerCtxName = "logger"
 ```
 
-<a name="MessagePoolCtxName"></a>MessagePoolCtxName 消息渠道连接池在 Gin 上下文中存储的键名。 通过此键将 \*message.Pool 实例注入请求上下文，供通知 test\-send、模板渲染预览等 处理器经统一渠道资源池实际投递/渲染。
-
-```go
-const MessagePoolCtxName = "message-pool"
-```
-
 <a name="NamespaceCtxName"></a>NamespaceCtxName 定义命名空间在 Gin 上下文中存储时使用的键名。 通过 c.Set / c.Get 与此键名进行命名空间的存取操作。
 
 ```go
 const NamespaceCtxName = "namespace"
-```
-
-<a name="ObjectCacheCtxName"></a>ObjectCacheCtxName 是通用对象缓存在 Gin 上下文中存储的键名。 通过此键将 \*s3.ObjectCache 实例注入到请求上下文中，供知识库原件上传/下载/清理等 处理器读取。
-
-```go
-const ObjectCacheCtxName = "objectcache"
 ```
 
 <a name="RateLimiterCtxName"></a>RateLimiterCtxName 具名限流器工厂在 Gin 上下文中的键名。 上下文里只存工厂这一份实例（而非每个场景各一个键），处理器按场景名向工厂取用。
@@ -178,50 +107,17 @@ const ObjectCacheCtxName = "objectcache"
 const RateLimiterCtxName = "rate-limiter-factory"
 ```
 
-<a name="RawDatabaseCtxName"></a>RawDatabaseCtxName 是 raw 库（ClickHouse）在 Gin 上下文中存储的键名。 通过此键将 \*database.DB 实例注入到请求上下文中，供后续处理函数读取。
-
-```go
-const RawDatabaseCtxName = "raw-db"
-```
-
 <a name="RbacPolicyCtxName"></a>RbacPolicyCtxName 是 Gin 上下文中存储 RBAC 策略的键名
 
 ```go
 const RbacPolicyCtxName = "policy"
 ```
 
-<a name="RbacSyncCtxName"></a>RbacSyncCtxName 是 RBAC 策略同步器在 Gin 上下文中存储的键名。
+<a name="TenantStatusCtxName"></a>TenantStatusCtxName 是租户生命周期状态在 Gin 上下文中的键名。 由 TenantMiddleware 在租户校验通过后写入，供后续中间件 / 处理器读取，避免重复回源。
 
 ```go
-const RbacSyncCtxName = "rbac-sync"
+const TenantStatusCtxName = "tenant-status"
 ```
-
-<a name="S3ClientCtxName"></a>S3ClientCtxName 是 S3 客户端在 Gin 上下文中存储的键名。 通过此键将 \*s3.S3Client 实例注入到请求上下文中，供后续处理函数读取。
-
-```go
-const S3ClientCtxName = "s3"
-```
-
-<a name="SQLiteVTabPoolsCtxName"></a>SQLiteVTabPoolsCtxName sqlite vtable 池持有者在 Gin 上下文中存储的键名。 通过此键将 \*vtab.Pools 实例注入请求上下文，供标签事件第三方数据源 CRUD 处理器 在请求内按命名空间注册/注销 vtable（Pools.Register / Pools.Unregister）。
-
-```go
-const SQLiteVTabPoolsCtxName = "sqlite-vtab-pools"
-```
-
-<a name="TagRuleEngineCtxName"></a>TagRuleEngineCtxName 是标签引擎在 Gin 上下文中存储的键名。
-
-```go
-const TagRuleEngineCtxName = "tag-engine"
-```
-
-<a name="AiMiddleware"></a>
-## func [AiMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/ai.go#L18>)
-
-```go
-func AiMiddleware(rt *ai.Runtime) gin.HandlerFunc
-```
-
-AiMiddleware 创建一个 Gin 中间件，将 AI 助手运行时（\*ai.Runtime）注入到请求上下文 中，供 AI 相关处理器读取。运行时按请求实时给出当前组件快照（Current），配置变更 （etcd 广播热重载）后无需重启即可生效；AI 未启用时组件仅携带参数解析器，处理器经 Enabled 统一判断。
 
 <a name="Authorize"></a>
 ## func [Authorize](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authorize.go#L53>)
@@ -239,17 +135,18 @@ OPTIONS 放行有门禁：只有经 views.RegisterApi / RegisterListApi 登记�
 参数 c: Gin 上下文 返回: 授权错误码，nil 表示授权成功
 
 <a name="BroadcastRbacChange"></a>
-## func [BroadcastRbacChange](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/rbac.go#L54>)
+## func [BroadcastRbacChange](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/rbac.go#L18>)
 
 ```go
-func BroadcastRbacChange(c *gin.Context, reason string)
+func BroadcastRbacChange(c *gin.Context, sync *rbac.Sync, reason string)
 ```
 
-BroadcastRbacChange 广播 RBAC 策略变更事件（管理端写路径使用）。 在元数据写入与本地物化均已完成（DB 已提交）后调用，通知其它副本重载策略。 广播属尽力而为：上下文未注入同步器时直接跳过，广播失败仅记录告警， 均不影响已提交的业务变更与接口成功语义。
+BroadcastRbacChange 广播 RBAC 策略变更事件（管理端写路径使用）。 在元数据写入与本地物化均已完成（DB 已提交）后调用，通知其它副本重载策略。 广播属尽力而为：同步器为 nil 时直接跳过，广播失败仅记录告警， 均不影响已提交的业务变更与接口成功语义。
 
 参数:
 
-- c: Gin 上下文（用于取得同步器与请求日志）
+- c: Gin 上下文（作为广播 ctx 与请求日志来源）
+- sync: 模块层策略同步器（注册期依赖，可为 nil）
 - reason: 触发本次变更的写路径标识
 
 <a name="CORSHeadersMiddleware"></a>
@@ -303,117 +200,45 @@ CanonicalPathMiddleware 拒绝请求路径中包含 \`.\` 或 \`..\` 段（点�
 
 - gin.HandlerFunc: 可直接注册到全局中间件链的处理器
 
-<a name="CoreDatabaseMiddleware"></a>
-## func [CoreDatabaseMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/database.go#L32>)
+<a name="CurrentNamespace"></a>
+## func [CurrentNamespace](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/namespace.go#L148>)
 
 ```go
-func CoreDatabaseMiddleware(db *database.DB) gin.HandlerFunc
+func CurrentNamespace(c *gin.Context) string
 ```
 
-CoreDatabaseMiddleware 创建一个 Gin 中间件，将数据库连接实例注入到请求上下文中。 该中间件在请求处理链的入口处调用 c.Set 将 db 实例存储到上下文中， 使得后续处理函数可以通过 GetDatabase 函数获取到同一数据库连接。
+CurrentNamespace 返回请求已解析的命名空间；上下文中没有该键或取值不是字符串时返回空串。 供认证器等「允许无租户」的调用方使用：空串表示账号级路由（无租户范围）。 要求必须有命名空间的场景使用 GetNamespace / RequireNamespace。
 
-参数:
-
-- db: 数据库连接实例，通常在应用启动时创建
-
-返回:
-
-- gin.HandlerFunc: Gin 中间件处理函数
-
-<a name="EtcdClientMiddleware"></a>
-## func [EtcdClientMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/database.go#L102>)
-
-```go
-func EtcdClientMiddleware(client *etcd.EtcdClient) gin.HandlerFunc
-```
-
-EtcdClientMiddleware 创建一个 Gin 中间件，将 etcd 客户端实例注入到请求上下文中。 该中间件在请求处理链的入口处调用 c.Set 将 client 实例存储到上下文中， 使得后续处理函数可以通过 GetEtcdClient 函数获取到同一 etcd 客户端。
-
-参数:
-
-- client: etcd 客户端实例，通常在应用启动时创建
-
-返回:
-
-- gin.HandlerFunc: Gin 中间件处理函数
-
-<a name="FeatureRegistryMiddleware"></a>
-## func [FeatureRegistryMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/feature_registry.go#L19>)
-
-```go
-func FeatureRegistryMiddleware(registry *features.Registry) gin.HandlerFunc
-```
-
-FeatureRegistryMiddleware 创建一个 Gin 中间件，将功能开关注册表注入请求上下文。 该中间件将传入的注册表实例存储在 Gin 上下文中，后续处理器可通过 GetFeatureRegistry 获取，用于查询功能开关（如判断密码重置功能是否可用）。
-
-<a name="GetAi"></a>
-## func [GetAi](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/ai.go#L40>)
-
-```go
-func GetAi(c *gin.Context) *ai.Components
-```
-
-GetAi 从 Gin 请求上下文中获取当前 AI 助手组件快照（等价于 GetAiRuntime\(c\).Current\(\)）。
-
-注意: 如果上下文中不存在该实例，该函数会触发 panic， 这通常意味着未正确注册 AiMiddleware 中间件。
-
-<a name="GetAiRuntime"></a>
-## func [GetAiRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/ai.go#L29>)
-
-```go
-func GetAiRuntime(c *gin.Context) *ai.Runtime
-```
-
-GetAiRuntime 从 Gin 请求上下文中获取 AI 助手运行时（供需要快照/档位等运行时能力的处理器使用）。
-
-注意: 如果上下文中不存在该实例，该函数会触发 panic， 这通常意味着未正确注册 AiMiddleware 中间件。
-
-<a name="GetCoreDatabase"></a>
-## func [GetCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/database.go#L51>)
-
-```go
-func GetCoreDatabase(c *gin.Context) *database.DB
-```
-
-GetCoreDatabase 从 Gin 请求上下文中获取数据库连接实例。 该函数使用当前请求的 context.Context 调用 WithContext 方法， 确保数据库操作与请求生命周期绑定，支持请求取消时的自动超时控制。
-
-注意: 如果上下文中不存在数据库实例，该函数会触发 panic， 这通常意味着未正确注册 DatabaseMiddleware 中间件。
-
-参数:
+参数：
 
 - c: Gin 请求上下文
 
-返回:
+返回值：
 
-- \*database.DB: 绑定了当前请求上下文的数据库连接实例
+- string: 当前请求的命名空间名称；未解析时为空串
 
-<a name="GetEtcdClient"></a>
-## func [GetEtcdClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/database.go#L119>)
-
-```go
-func GetEtcdClient(c *gin.Context) *etcd.EtcdClient
-```
-
-GetEtcdClient 从 Gin 请求上下文中获取 etcd 客户端实例。
-
-注意: 如果上下文中不存在 etcd 客户端实例，该函数会触发 panic， 这通常意味着未正确注册 EtcdClientMiddleware 中间件。
-
-参数:
-
-- c: Gin 请求上下文
-
-返回:
-
-- \*etcd.EtcdClient: etcd 客户端实例
-
-<a name="GetFeatureRegistry"></a>
-## func [GetFeatureRegistry](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/feature_registry.go#L27>)
+<a name="FixedNamespaceMiddleware"></a>
+## func [FixedNamespaceMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/namespace.go#L105>)
 
 ```go
-func GetFeatureRegistry(c *gin.Context) *features.Registry
+func FixedNamespaceMiddleware(cfg *config.NamespaceConfig, fixed string) gin.HandlerFunc
 ```
 
-GetFeatureRegistry 从 Gin 请求上下文中获取功能开关注册表实例。
+FixedNamespaceMiddleware 创建一个把请求固定到指定命名空间的中间件。
+
+适用于语义上只能在某个命名空间下执行、不允许客户端切换租户的接口（如平台级 LLM 配置、 全局流水线固定为 system）。规则：
+
+- 请求显式携带命名空间（请求头 / 查询参数 / Cookie）且与 fixed 不一致 → 立即以 response.ErrNamespaceMismatch 阻断，在认证与业务处理之前失败；
+- 未显式携带（本会回落 DefaultNamespace）→ 直接写入 fixed，避免平台接口因缺省回落 到一个不存在的命名空间而不可用。
+
+参数：
+
+- cfg: 命名空间配置
+- fixed: 固定的命名空间名称，不能为空（空值属装配错误，直接 panic）
+
+返回值：
+
+- gin.HandlerFunc: 可直接注册到 Gin 路由中的中间件处理函数
 
 <a name="GetLanguage"></a>
 ## func [GetLanguage](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/i18n.go#L63>)
@@ -444,17 +269,8 @@ lang := GetLanguage(c)
 fmt.Println(lang.String()) // 输出: "zh-Hans" 或 "en"
 ```
 
-<a name="GetMessagePool"></a>
-## func [GetMessagePool](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/message_pool.go#L28>)
-
-```go
-func GetMessagePool(c *gin.Context) *message.Pool
-```
-
-GetMessagePool 从 Gin 请求上下文中获取消息渠道连接池实例。 如果上下文中不存在该实例，则触发 panic（通常意味着未正确注册 MessagePoolMiddleware）。
-
 <a name="GetNamespace"></a>
-## func [GetNamespace](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/namespace.go#L113>)
+## func [GetNamespace](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/namespace.go#L168>)
 
 ```go
 func GetNamespace(c *gin.Context) (string, *response.CodeError)
@@ -473,85 +289,6 @@ GetNamespace 从 Gin 上下文中获取当前请求所属的命名空间名称�
 - string: 当前请求所属的命名空间名称
 - \*CodeError: 如果上下文中不存在命名空间信息，则返回 response.ErrNampspaceDoesNotExist
 
-<a name="GetObjectCache"></a>
-## func [GetObjectCache](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/objectcache.go#L40>)
-
-```go
-func GetObjectCache(c *gin.Context) *s3.ObjectCache
-```
-
-GetObjectCache 从 Gin 请求上下文中获取通用对象缓存实例。
-
-注意: 如果上下文中不存在通用对象缓存实例，该函数会触发 panic（与 GetS3Client 语义一致）， 这通常意味着未正确注册 ObjectCacheMiddleware 中间件。
-
-参数:
-
-- c: Gin 请求上下文
-
-返回:
-
-- \*s3.ObjectCache: 通用对象缓存实例
-
-<a name="GetPipelineClient"></a>
-## func [GetPipelineClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/pipeline.go#L32>)
-
-```go
-func GetPipelineClient(c *gin.Context) *pipeline.Client
-```
-
-GetPipelineClient 从 Gin 请求上下文中获取 Pipeline 客户端实例。
-
-<a name="GetPipelineInspector"></a>
-## func [GetPipelineInspector](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/pipeline.go#L85>)
-
-```go
-func GetPipelineInspector(c *gin.Context) *pipeline.Inspector
-```
-
-GetPipelineInspector 从 Gin 请求上下文中获取 Pipeline 检查器实例。 该函数与 PipelineInspectorMiddleware 配合使用，用于在请求处理函数中 获取由中间件注入的检查器实例，以便进行任务队列的监控和管理操作。
-
-参数:
-
-- c: \*gin.Context \- Gin 请求上下文，必须经过 PipelineInspectorMiddleware 中间件处理。
-
-返回:
-
-- \*queue.Inspector \- 从上下文中获取的任务队列检查器实例。
-
-注意事项:
-
-- 如果上下文中不存在检查器实例（即未使用 PipelineInspectorMiddleware 中间件）， 该函数会触发 panic。因此调用前必须确保已正确注册中间件。
-- 该函数主要用于需要监控任务队列状态的请求处理场景，如查看队列信息、 列出任务、管理任务（删除、归档、重新排队）等。
-
-使用示例:
-
-```
-func listQueues(c *gin.Context) {
-    inspector := GetPipelineInspector(c)
-    queues, err := inspector.ListQueues()
-    // 处理结果...
-}
-```
-
-<a name="GetRawDatabase"></a>
-## func [GetRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/database.go#L86>)
-
-```go
-func GetRawDatabase(c *gin.Context) *database.DB
-```
-
-GetRawDatabase 从 Gin 请求上下文中获取 raw 库（ClickHouse）连接实例。 该函数使用当前请求的 context.Context 调用 WithContext 方法， 确保数据库操作与请求生命周期绑定，支持请求取消时的自动超时控制。
-
-注意: 如果上下文中不存在 raw 库实例，该函数会触发 panic， 这通常意味着未正确注册 RawDatabaseMiddleware 中间件。
-
-参数:
-
-- c: Gin 请求上下文
-
-返回:
-
-- \*database.DB: 绑定了当前请求上下文的 raw 库连接实例
-
 <a name="GetRbacPolicy"></a>
 ## func [GetRbacPolicy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authorize.go#L33>)
 
@@ -561,70 +298,8 @@ func GetRbacPolicy(c *gin.Context) *casbin.SyncedEnforcer
 
 GetRbacPolicy 从 Gin 上下文中获取 RBAC 策略实例 参数 c: Gin 上下文 返回: RBAC 策略实例 注意: 如果上下文不存在 RBAC 策略，会触发 panic
 
-<a name="GetRbacSync"></a>
-## func [GetRbacSync](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/rbac.go#L39>)
-
-```go
-func GetRbacSync(c *gin.Context) *rbac.Sync
-```
-
-GetRbacSync 从 Gin 上下文中获取 RBAC 策略同步器。
-
-注意: 未注册 RbacSyncMiddleware 时触发 panic，这是故意的快速失败设计。
-
-参数:
-
-- c: Gin 上下文
-
-返回值:
-
-- \*rbac.Sync: 上下文中的策略同步器
-
-<a name="GetS3Client"></a>
-## func [GetS3Client](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/s3.go#L38>)
-
-```go
-func GetS3Client(c *gin.Context) *s3.S3Client
-```
-
-GetS3Client 从 Gin 请求上下文中获取 S3 客户端实例。
-
-注意: 如果上下文中不存在 S3 客户端实例，该函数会触发 panic， 这通常意味着未正确注册 S3ClientMiddleware 中间件。
-
-参数:
-
-- c: Gin 请求上下文
-
-返回:
-
-- \*s3.S3Client: S3 客户端实例
-
-<a name="GetSQLiteVTabPools"></a>
-## func [GetSQLiteVTabPools](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/sqlitevtab.go#L29>)
-
-```go
-func GetSQLiteVTabPools(c *gin.Context) *vtab.Pools
-```
-
-GetSQLiteVTabPools 从 Gin 请求上下文中获取 sqlite vtable 池持有者实例。 如果上下文中不存在该实例，则触发 panic（通常意味着未正确注册 SQLiteVTabPoolsMiddleware）。
-
-<a name="GetTagRuleEngine"></a>
-## func [GetTagRuleEngine](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/tag_rule.go#L36>)
-
-```go
-func GetTagRuleEngine(c *gin.Context) *tagengine.Engine
-```
-
-GetTagRuleEngine 从 Gin 请求上下文中获取标签引擎。
-
-注意: 如果上下文中不存在该实例，该函数会触发 panic， 这通常意味着未正确注册 TagRuleEngineMiddleware 中间件。
-
-返回:
-
-- \*tagengine.Engine: 标签识别引擎
-
 <a name="GetUser"></a>
-## func [GetUser](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authenticator.go#L145>)
+## func [GetUser](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authenticator.go#L155>)
 
 ```go
 func GetUser(c *gin.Context) (*core.User, *response.CodeError)
@@ -639,31 +314,16 @@ GetUser 从 Gin 上下文中获取用户信息。 参数:
 - \*core.User: 用户对象
 - \*CodeError: 如果用户不存在返回错误
 
-<a name="MessagePoolMiddleware"></a>
-## func [MessagePoolMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/message_pool.go#L19>)
-
-```go
-func MessagePoolMiddleware(pool *message.Pool) gin.HandlerFunc
-```
-
-MessagePoolMiddleware 创建一个 Gin 中间件，将消息渠道连接池实例注入请求上下文。 该中间件在请求处理链中调用 c.Set 将池实例存储到上下文中，使得后续处理函数可以 通过 GetMessagePool 获取同一连接池实例。
-
 <a name="NamespaceMiddleware"></a>
-## func [NamespaceMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/namespace.go#L55>)
+## func [NamespaceMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/namespace.go#L86>)
 
 ```go
 func NamespaceMiddleware(cfg *config.NamespaceConfig) gin.HandlerFunc
 ```
 
-NamespaceMiddleware 创建一个命名空间识别中间件。
+NamespaceMiddleware 创建一个命名空间提取中间件。
 
-该中间件从 HTTP 请求中提取命名空间标识，按以下优先级依次查找：
-
-1. HTTP 请求头（由 cfg.HeaderName 指定，默认 "X\-Namespace"）
-2. URL 查询参数（由 cfg.QueryName 指定，默认 "namespace"）
-3. Cookie（由 cfg.CookieName 指定，默认 "namespace"）
-
-如果以上三个来源均未提供命名空间标识，则使用 DefaultNamespace（"default"）作为默认值。 提取到命名空间后，会调用 core.NamespaceExist 校验其是否存在于系统缓存中； 若不存在则中断请求并返回 response.ErrNampspaceDoesNotExist 错误响应； 若存在则将命名空间名称写入 Gin 上下文（键名为 NamespaceCtxName），并继续执行后续处理函数。
+该中间件只负责「请求属于哪个命名空间」：按优先级从请求头 / 查询参数 / Cookie 提取标识， 均未提供时回落 DefaultNamespace，然后写入 Gin 上下文（键名 NamespaceCtxName）。 存在性、生命周期状态与凭据的租户范围都不在此判定——它们属于访问控制流程，分别由 TenantMiddleware（租户校验）与各认证器（凭据范围）完成，本中间件保持无数据库依赖。
 
 参数：
 
@@ -673,23 +333,6 @@ NamespaceMiddleware 创建一个命名空间识别中间件。
 
 - gin.HandlerFunc: 可直接注册到 Gin 路由中的中间件处理函数
 
-<a name="ObjectCacheMiddleware"></a>
-## func [ObjectCacheMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/objectcache.go#L23>)
-
-```go
-func ObjectCacheMiddleware(cache *s3.ObjectCache) gin.HandlerFunc
-```
-
-ObjectCacheMiddleware 创建一个 Gin 中间件，将通用对象缓存实例注入到请求上下文中。 该中间件在请求处理链的入口处调用 c.Set 将 cache 实例存储到上下文中， 使得后续处理函数可以通过 GetObjectCache 函数获取到同一通用对象缓存。
-
-参数:
-
-- cache: 通用对象缓存实例，通常在应用启动时创建
-
-返回:
-
-- gin.HandlerFunc: Gin 中间件处理函数
-
 <a name="OtelMiddleware"></a>
 ## func [OtelMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/otel.go#L14>)
 
@@ -698,57 +341,6 @@ func OtelMiddleware() gin.HandlerFunc
 ```
 
 OtelMiddleware 返回为 API 管理层接入 OpenTelemetry 链路追踪的 Gin 中间件。
-
-<a name="PipelineClientMiddleware"></a>
-## func [PipelineClientMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/pipeline.go#L24>)
-
-```go
-func PipelineClientMiddleware(client *pipeline.Client) gin.HandlerFunc
-```
-
-PipelineClientMiddleware 创建一个 Gin 中间件，将 Pipeline 客户端实例注入到请求上下文中。 该中间件将传入的 Client 实例存储到 Gin 上下文中，使得后续的请求处理函数 可以通过 GetPipelineClient 函数获取客户端实例，用于向 asynq 队列投递任务 （例如定时任务管理的"立即执行"）。
-
-<a name="PipelineInspectorMiddleware"></a>
-## func [PipelineInspectorMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/pipeline.go#L55>)
-
-```go
-func PipelineInspectorMiddleware(inspector *pipeline.Inspector) gin.HandlerFunc
-```
-
-PipelineInspectorMiddleware 创建一个 Gin 中间件，用于将 Pipeline 检查器实例注入到请求上下文中。 该中间件将传入的 Inspector 实例存储到 Gin 上下文中，使得后续的请求处理函数 可以通过 GetPipelineInspector 函数获取检查器实例，用于监控和管理任务队列状态。
-
-参数:
-
-- inspector: \*queue.Inspector \- 任务队列检查器实例，用于监控和管理 asynq 任务队列。 该实例通常由 queue.NewInspector 创建，需要传入有效的 Redis 客户端。
-
-返回:
-
-- gin.HandlerFunc \- Gin 中间件处理函数，将检查器实例设置到上下文后调用后续处理函数。
-
-使用示例:
-
-```
-inspector := pipeline.NewInspector(redisClient)
-router := gin.New()
-router.Use(PipelineInspectorMiddleware(inspector))
-```
-
-<a name="RawDatabaseMiddleware"></a>
-## func [RawDatabaseMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/database.go#L67>)
-
-```go
-func RawDatabaseMiddleware(db *database.DB) gin.HandlerFunc
-```
-
-RawDatabaseMiddleware 创建一个 Gin 中间件，将 raw 库（ClickHouse）连接实例注入到请求上下文中。 该中间件在请求处理链的入口处调用 c.Set 将 db 实例存储到上下文中， 使得后续处理函数可以通过 GetRawDatabase 函数获取到同一数据库连接。
-
-参数:
-
-- db: raw 库连接实例，通常在应用启动时创建
-
-返回:
-
-- gin.HandlerFunc: Gin 中间件处理函数
 
 <a name="RbacPolicyAuthorizeMiddleware"></a>
 ## func [RbacPolicyAuthorizeMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authorize.go#L160>)
@@ -768,25 +360,8 @@ func RbacPolicyMiddleware(policy *casbin.SyncedEnforcer) gin.HandlerFunc
 
 RbacPolicyMiddleware 创建一个 Gin 中间件，将 RBAC 策略设置到 Gin 上下文中 参数 policy: RBAC 策略实例 返回: Gin 中间件函数
 
-<a name="RbacSyncMiddleware"></a>
-## func [RbacSyncMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/rbac.go#L21>)
-
-```go
-func RbacSyncMiddleware(sync *rbac.Sync) gin.HandlerFunc
-```
-
-RbacSyncMiddleware 创建 Gin 中间件，把模块层 RBAC 策略同步器注入请求上下文。 写路径完成「DB 提交 \+ 本地物化」后经 BroadcastRbacChange 广播变更； sync 为 nil 时不注入，BroadcastRbacChange 自动降级为跳过。
-
-参数:
-
-- sync: 模块层策略同步器（可为 nil）
-
-返回值:
-
-- gin.HandlerFunc: 注入同步器的中间件
-
 <a name="RequireNamespace"></a>
-## func [RequireNamespace](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/namespace.go#L132>)
+## func [RequireNamespace](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/namespace.go#L188>)
 
 ```go
 func RequireNamespace(c *gin.Context) (string, bool)
@@ -806,7 +381,7 @@ RequireNamespace 从请求上下文获取当前请求所属的命名空间名称
 - bool: 是否成功获取；false 表示命名空间缺失，请求已被中断
 
 <a name="RequireUserID"></a>
-## func [RequireUserID](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authenticator.go#L164>)
+## func [RequireUserID](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authenticator.go#L174>)
 
 ```go
 func RequireUserID(c *gin.Context) (uint, bool)
@@ -824,32 +399,6 @@ RequireUserID 从请求上下文获取当前请求用户 ID（users.id）。
 
 - uint: 当前请求用户 ID；获取失败时为 0
 - bool: 是否成功获取；false 表示用户缺失，请求已被中断
-
-<a name="S3ClientMiddleware"></a>
-## func [S3ClientMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/s3.go#L21>)
-
-```go
-func S3ClientMiddleware(client *s3.S3Client) gin.HandlerFunc
-```
-
-S3ClientMiddleware 创建一个 Gin 中间件，将 S3 客户端实例注入到请求上下文中。 该中间件在请求处理链的入口处调用 c.Set 将 client 实例存储到上下文中， 使得后续处理函数可以通过 GetS3Client 函数获取到同一 S3 客户端。
-
-参数:
-
-- client: S3 客户端实例，通常在应用启动时创建
-
-返回:
-
-- gin.HandlerFunc: Gin 中间件处理函数
-
-<a name="SQLiteVTabPoolsMiddleware"></a>
-## func [SQLiteVTabPoolsMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/sqlitevtab.go#L20>)
-
-```go
-func SQLiteVTabPoolsMiddleware(pools *vtab.Pools) gin.HandlerFunc
-```
-
-SQLiteVTabPoolsMiddleware 创建一个 Gin 中间件，将 sqlite vtable 池持有者实例注入 请求上下文。该中间件在请求处理链中调用 c.Set 将池持有者存储到上下文中，使得后续 处理函数可以通过 GetSQLiteVTabPools 获取同一实例。
 
 <a name="SecureHeadersMiddleware"></a>
 ## func [SecureHeadersMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/secure.go#L34>)
@@ -916,22 +465,27 @@ func StaticRbacPolicyAuthorizeMiddleware(namespace, object, action string) gin.H
 
 StaticRbacPolicyAuthorizeMiddleware 创建一个静态授权的 Gin 中间件 参数 namespace: 命名空间 参数 object: 资源对象 参数 action: 操作类型 返回: Gin 中间件函数 功能: 对每个请求自动执行 StaticAuthorize 函数进行固定资源的权限检查
 
-<a name="TagRuleEngineMiddleware"></a>
-## func [TagRuleEngineMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/tag_rule.go#L22>)
+<a name="TenantMiddleware"></a>
+## func [TenantMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/tenant.go#L60>)
 
 ```go
-func TagRuleEngineMiddleware(engine *tagengine.Engine) gin.HandlerFunc
+func TenantMiddleware() gin.HandlerFunc
 ```
 
-TagRuleEngineMiddleware 创建一个 Gin 中间件，将标签引擎注入到请求上下文中， 供标签规则写路径处理函数读取（本地缓存失效 \+ 广播变更事件）。
+TenantMiddleware 创建一个租户校验中间件：命名空间必须存在且处于 active。
 
-参数:
+本中间件是租户路由访问控制的第一步，必须先于认证执行——凭据（访问密钥 / JWT）都要在 已知租户范围内判定自身可用性。它只回答「这个请求属于哪个（可用）租户」，不涉及任何 凭据与权限：凭据范围在认证器内判定，接口权限由 Authorize 的 RBAC 判定。
 
-- engine: 标签识别引擎，写路径后调用 Invalidate 保证本进程即时一致， 并通过 BroadcastChange 通知其他进程
+拒绝语义：
 
-返回:
+- 命名空间缺失或不存在 → response.ErrNampspaceDoesNotExist（1009 / 400）
+- 命名空间已暂停 → response.ErrNamespaceSuspended（1409 / 403）
 
-- gin.HandlerFunc: Gin 中间件处理函数
+边界：本判定只覆盖 HTTP 管理端；gRPC Reporter 与采集 / 后台处理链路不经过此处， 暂停期间仍继续工作（语义见 AGENTS.md「暂停只停管理端，不停采集」）。
+
+返回值：
+
+- gin.HandlerFunc: 可直接注册到 Gin 路由中的中间件处理函数
 
 <a name="TranslateMiddleware"></a>
 ## func [TranslateMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/i18n.go#L36>)
@@ -966,6 +520,26 @@ r := gin.New()
 r.Use(TranslateMiddleware())
 ```
 
+<a name="ValidateTenant"></a>
+## func [ValidateTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/tenant.go#L29>)
+
+```go
+func ValidateTenant(c *gin.Context) (string, *response.CodeError)
+```
+
+ValidateTenant 校验当前请求所属租户：命名空间必须已被解析、存在且处于 active。
+
+校验通过时把生命周期状态写入上下文（TenantStatusCtxName）并返回命名空间名称。 命名空间缺失或不存在返回 response.ErrNampspaceDoesNotExist；已暂停返回 response.ErrNamespaceSuspended。状态归一（空值按 active 处理）由 core.NamespaceStatus 保证， 故此处只与 active 比较，无需再处理空串。
+
+参数：
+
+- c: Gin 请求上下文（须已执行 NamespaceMiddleware）
+
+返回值：
+
+- string: 通过校验的命名空间名称；失败时为空串或原始命名空间
+- \*response.CodeError: 失败原因，nil 表示通过
+
 <a name="ZapLoggerMiddleware"></a>
 ## func [ZapLoggerMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/logger.go#L128>)
 
@@ -998,9 +572,9 @@ r.Use(ZapLoggerMiddleware(logger))
 ```
 
 <a name="AccessKeyAuthenticator"></a>
-## type [AccessKeyAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L19-L24>)
+## type [AccessKeyAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L20-L25>)
 
-AccessKeyAuthenticator 使用 X\-Access\-Key 请求头完成访问密钥签名鉴权。 令牌解析、方法比对、防重放、密钥状态、签名校验与可用领域门禁统一委托 internal/pkg/auth 的共享实现， 本类型只负责声明 Web 服务要求的领域（auth.DomainWeb）、把 Web 请求的方法标识传入共享鉴权，并按用户标识加载用户。
+AccessKeyAuthenticator 使用 X\-Access\-Key 请求头完成访问密钥签名鉴权。 令牌解析、方法比对、防重放、密钥状态、签名校验与可用领域门禁统一委托 internal/pkg/auth 的共享实现， 本类型只负责声明 Web 服务要求的领域（auth.DomainWeb）、把 Web 请求的方法标识传入共享鉴权、 在租户范围内校验密钥的命名空间绑定，最后按用户标识加载用户。
 
 ```go
 type AccessKeyAuthenticator struct {
@@ -1009,7 +583,7 @@ type AccessKeyAuthenticator struct {
 ```
 
 <a name="NewAccessKeyAuthenticator"></a>
-### func [NewAccessKeyAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L36>)
+### func [NewAccessKeyAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L37>)
 
 ```go
 func NewAccessKeyAuthenticator(keys *core.AccessKeyPool, db *database.DB) *AccessKeyAuthenticator
@@ -1025,10 +599,10 @@ NewAccessKeyAuthenticator 创建访问密钥认证器。 参数:
 - \*AccessKeyAuthenticator: 新创建的认证器实例
 
 <a name="AccessKeyAuthenticator.AuthenticateRequest"></a>
-### func \(\*AccessKeyAuthenticator\) [AuthenticateRequest](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L59>)
+### func \(\*AccessKeyAuthenticator\) [AuthenticateRequest](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L62>)
 
 ```go
-func (a *AccessKeyAuthenticator) AuthenticateRequest(c *gin.Context) (*core.User, *response.CodeError)
+func (a *AccessKeyAuthenticator) AuthenticateRequest(c *gin.Context, namespace string) (*core.User, *response.CodeError)
 ```
 
 AuthenticateRequest 认证当前请求，满足 CredentialAuthenticator 接口。
@@ -1036,14 +610,15 @@ AuthenticateRequest 认证当前请求，满足 CredentialAuthenticator 接口�
 参数:
 
 - c: Gin 上下文
+- namespace: 本次请求所属的租户命名空间；空串表示账号级路由，不做租户范围限制
 
 返回:
 
 - \*core.User: 认证成功的用户对象
-- \*response.CodeError: 认证失败时返回 response.ErrBadAccessKey； 密钥可用领域不覆盖 Web 服务时返回 response.ErrAccessKeyDomainForbidden
+- \*response.CodeError: 认证失败时返回 response.ErrBadAccessKey； 密钥可用领域不覆盖 Web 服务时返回 response.ErrAccessKeyDomainForbidden； 密钥未绑定当前命名空间时返回 response.ErrAccessKeyNamespaceForbidden
 
 <a name="AccessKeyAuthenticator.Match"></a>
-### func \(\*AccessKeyAuthenticator\) [Match](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L46>)
+### func \(\*AccessKeyAuthenticator\) [Match](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L47>)
 
 ```go
 func (a *AccessKeyAuthenticator) Match(c *gin.Context) bool
@@ -1052,7 +627,7 @@ func (a *AccessKeyAuthenticator) Match(c *gin.Context) bool
 Match 报告当前请求是否携带访问密钥签名令牌。
 
 <a name="AccessKeyAuthenticator.Name"></a>
-### func \(\*AccessKeyAuthenticator\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L41>)
+### func \(\*AccessKeyAuthenticator\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L42>)
 
 ```go
 func (a *AccessKeyAuthenticator) Name() string
@@ -1162,7 +737,7 @@ Warnf 记录警告级别的日志 适用于记录不影响系统运行但需要�
 - args: 模板格式化参数
 
 <a name="Authenticator"></a>
-## type [Authenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authenticator.go#L49-L52>)
+## type [Authenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authenticator.go#L51-L54>)
 
 Authenticator 是统一的多路鉴权聚合器：按注册顺序遍历 CredentialAuthenticator， 命中第一个携带凭据的认证器后只执行该路认证，从而实现可扩展的多路鉴权中间件。
 
@@ -1173,7 +748,7 @@ type Authenticator struct {
 ```
 
 <a name="GetAuth"></a>
-### func [GetAuth](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authenticator.go#L179>)
+### func [GetAuth](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authenticator.go#L189>)
 
 ```go
 func GetAuth(c *gin.Context) *Authenticator
@@ -1188,7 +763,7 @@ GetAuth 从 Gin 上下文中获取统一鉴权聚合器。 参数:
 - \*Authenticator: 聚合器实例，如果不存在返回 nil
 
 <a name="NewAuthenticator"></a>
-### func [NewAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authenticator.go#L55>)
+### func [NewAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authenticator.go#L57>)
 
 ```go
 func NewAuthenticator(authenticators ...CredentialAuthenticator) *Authenticator
@@ -1197,13 +772,15 @@ func NewAuthenticator(authenticators ...CredentialAuthenticator) *Authenticator
 NewAuthenticator 创建多路鉴权聚合器。传入 nil 认证器属于装配错误，直接 panic（fail fast）。
 
 <a name="Authenticator.AuthenticateMiddleware"></a>
-### func \(\*Authenticator\) [AuthenticateMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authenticator.go#L97>)
+### func \(\*Authenticator\) [AuthenticateMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authenticator.go#L103>)
 
 ```go
 func (a *Authenticator) AuthenticateMiddleware(allowAnonymous bool) gin.HandlerFunc
 ```
 
 AuthenticateMiddleware 认证中间件：按注册顺序选择第一个匹配的认证器执行认证， 成功时把用户写入上下文；无任何凭据命中时按 allowAnonymous 注入匿名用户或返回 401。
+
+租户级路由须先挂载 NamespaceMiddleware \+ TenantMiddleware，认证器据此在正确的租户范围内 校验凭据（访问密钥的绑定命名空间 / JWT 的命名空间成员关系）；账号级路由不挂载这两者， 传给认证器的 namespace 为空串，代表无租户范围。
 
 参数:
 
@@ -1214,7 +791,7 @@ AuthenticateMiddleware 认证中间件：按注册顺序选择第一个匹配的
 - gin.HandlerFunc: Gin 中间件函数
 
 <a name="Authenticator.AuthenticatorMiddleware"></a>
-### func \(\*Authenticator\) [AuthenticatorMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authenticator.go#L82>)
+### func \(\*Authenticator\) [AuthenticatorMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authenticator.go#L84>)
 
 ```go
 func (a *Authenticator) AuthenticatorMiddleware() gin.HandlerFunc
@@ -1227,7 +804,7 @@ AuthenticatorMiddleware 把统一鉴权聚合器注入请求上下文，供后�
 - gin.HandlerFunc: Gin 中间件函数
 
 <a name="Authenticator.JWT"></a>
-### func \(\*Authenticator\) [JWT](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authenticator.go#L68>)
+### func \(\*Authenticator\) [JWT](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authenticator.go#L70>)
 
 ```go
 func (a *Authenticator) JWT() *JwtAuthenticator
@@ -1236,7 +813,7 @@ func (a *Authenticator) JWT() *JwtAuthenticator
 JWT 返回聚合器中注册的 JWT 认证器；未注册时返回 nil。 登录、刷新等需要签发令牌的处理器经此取用，认证选择本身仍由聚合器负责。
 
 <a name="CredentialAuthenticator"></a>
-## type [CredentialAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authenticator.go#L16-L23>)
+## type [CredentialAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authenticator.go#L16-L25>)
 
 CredentialAuthenticator 是一路凭据的认证器抽象。聚合器按注册顺序选择第一个匹配当前请求的 认证器执行认证；一旦匹配，认证失败即终止请求，不回退到其他方式或匿名身份。
 
@@ -1246,8 +823,10 @@ type CredentialAuthenticator interface {
     Name() string
     // Match 报告当前请求是否携带本认证方式的凭据。
     Match(c *gin.Context) bool
-    // AuthenticateRequest 认证当前请求；成功返回用户，失败返回业务错误。
-    AuthenticateRequest(c *gin.Context) (*core.User, *response.CodeError)
+    // AuthenticateRequest 认证当前请求。
+    // namespace 是调用方已解析的租户命名空间；空串表示账号级路由（无租户范围）。
+    // 租户级凭据据此校验自身是否在该租户内可用，账号级凭据可忽略该参数。
+    AuthenticateRequest(c *gin.Context, namespace string) (*core.User, *response.CodeError)
 }
 ```
 
@@ -1263,7 +842,7 @@ type JwtAuthenticator struct {
 ```
 
 <a name="GetJWT"></a>
-### func [GetJWT](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authenticator.go#L195>)
+### func [GetJWT](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/authenticator.go#L205>)
 
 ```go
 func GetJWT(c *gin.Context) *JwtAuthenticator
@@ -1310,13 +889,25 @@ Authenticate 认证用户请求 从请求中提取令牌，验证有效性，并
 - \*core.User: 认证成功的用户对象，认证失败返回 nil
 
 <a name="JwtAuthenticator.AuthenticateRequest"></a>
-### func \(\*JwtAuthenticator\) [AuthenticateRequest](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L253>)
+### func \(\*JwtAuthenticator\) [AuthenticateRequest](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L266>)
 
 ```go
-func (j *JwtAuthenticator) AuthenticateRequest(c *gin.Context) (*core.User, *response.CodeError)
+func (j *JwtAuthenticator) AuthenticateRequest(c *gin.Context, namespace string) (*core.User, *response.CodeError)
 ```
 
 AuthenticateRequest 认证当前请求，满足 CredentialAuthenticator 接口： 令牌缺失或非法时统一返回 response.ErrJwtBadToken，由聚合器终止请求。
+
+租户范围门禁与凭据校验同层：租户级路由（namespace 非空）要求账号在该命名空间具备成员关系 （g 行，含 "\*" 通配），否则以 response.ErrNamespaceMembershipRequired 拒绝。认证期只回答 「账号能否进入该租户」，具体接口能否调用仍由 Authorize 的 p 行判定，两者取交集。
+
+参数:
+
+- c: Gin 上下文
+- namespace: 本次请求所属的租户命名空间；空串表示账号级路由，不做租户范围判定
+
+返回:
+
+- \*core.User: 认证成功的用户对象
+- \*response.CodeError: 认证失败返回 response.ErrJwtBadToken；不属于该命名空间返回 response.ErrNamespaceMembershipRequired
 
 <a name="JwtAuthenticator.Match"></a>
 ### func \(\*JwtAuthenticator\) [Match](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L247>)
@@ -1354,7 +945,7 @@ Parse 解析 JWT 令牌 使用配置的密钥验证令牌签名，并校验 iss 
 - error: 解析过程中出现的错误
 
 <a name="JwtAuthenticator.Refresh"></a>
-### func \(\*JwtAuthenticator\) [Refresh](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L322>)
+### func \(\*JwtAuthenticator\) [Refresh](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L345>)
 
 ```go
 func (j *JwtAuthenticator) Refresh(c *gin.Context) (string, *response.CodeError)
@@ -1370,7 +961,7 @@ Refresh 刷新 JWT 令牌 检查当前令牌是否有效且在可刷新时间范
 - \*CodeError: 刷新过程中出现的错误
 
 <a name="JwtAuthenticator.Sign"></a>
-### func \(\*JwtAuthenticator\) [Sign](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L272>)
+### func \(\*JwtAuthenticator\) [Sign](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L295>)
 
 ```go
 func (j *JwtAuthenticator) Sign(user *core.User) (string, *response.CodeError)
@@ -1388,7 +979,7 @@ Sign 为用户创建 JWT 令牌 根据用户信息生成包含声明的 JWT 令�
 - \*CodeError: 生成过程中出现的错误
 
 <a name="JwtAuthenticator.TokenCookieInject"></a>
-### func \(\*JwtAuthenticator\) [TokenCookieInject](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L364>)
+### func \(\*JwtAuthenticator\) [TokenCookieInject](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L387>)
 
 ```go
 func (j *JwtAuthenticator) TokenCookieInject(c *gin.Context, token string)

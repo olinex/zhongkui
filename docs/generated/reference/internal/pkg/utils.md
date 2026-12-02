@@ -23,6 +23,7 @@
 - [func RunDatetimeCalc\(in DatetimeCalcInput\) \(any, error\)](<#RunDatetimeCalc>)
 - [func RunRegex\(operation, pattern, text, replacement string, global bool\) \(any, error\)](<#RunRegex>)
 - [func SetField\(obj any, name string, value any\)](<#SetField>)
+- [func Unique\[T comparable\]\(values \[\]T\) \[\]T](<#Unique>)
 - [type BaseConvertResult](<#BaseConvertResult>)
   - [func ConvertBase\(value string, fromBase, toBase int\) \(BaseConvertResult, error\)](<#ConvertBase>)
 - [type BaseItemOut](<#BaseItemOut>)
@@ -481,6 +482,21 @@ func SetField(obj any, name string, value any)
 ```
 
 SetField 设置结构体字段的值（字段不可导出时经 unsafe 反射写入）。
+
+<a name="Unique"></a>
+## func [Unique](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/slice.go#L11>)
+
+```go
+func Unique[T comparable](values []T) []T
+```
+
+Unique 按出现顺序返回 values 去重后的切片；nil 输入返回空切片（非 nil）。 参数:
+
+- values: 待去重的切片，元素类型须可比较
+
+返回:
+
+- \[\]T: 去重后的切片，保持首次出现的顺序
 
 <a name="BaseConvertResult"></a>
 ## type [BaseConvertResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/math.go#L263-L268>)

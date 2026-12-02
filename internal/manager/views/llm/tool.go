@@ -13,7 +13,6 @@ import (
 	// 项目内部
 
 	"zhongkuisec.com/zhongkui/internal/ai/change"
-	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 	aimodel "zhongkuisec.com/zhongkui/internal/models/ai"
@@ -61,7 +60,7 @@ type LlmToolSetEnabledIn struct {
 // LlmToolListGet 处理获取工具注册表列表的请求。
 // 支持分页、排序与过滤（时间/名称/来源/启用状态）；工具注册表为全局配置，不按命名空间隔离。
 // 查询按 gorm 模型扫描（工具行只存 mcp_server_id），再由处理器批量补齐所属服务器名后投影字段。
-func LlmToolListGet(c *gin.Context) {
+func LlmToolListGet(c *gin.Context, deps views.Deps) {
 	var in views.LlmToolListGetSearchIn
 	if err := defaults.Set(&in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -76,7 +75,7 @@ func LlmToolListGet(c *gin.Context) {
 		aimodel.LlmTool
 		utils.BaseTotalOut
 	}
-	base := middlewares.GetCoreDatabase(c)
+	base := deps.Core.Database(c)
 	db := base.Model(&aimodel.LlmTool{})
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -140,7 +139,7 @@ func LlmToolListGet(c *gin.Context) {
 // LlmToolSetEnabled 处理批量启用/停用工具的请求。
 // 逐条读取后写入目标状态（已处于目标状态幂等短路），工具不存在视为成功跳过（幂等）。全部条目处理
 // 完毕后，若有实际变更则重建运行时并广播变更。
-func LlmToolSetEnabled(c *gin.Context) {
+func LlmToolSetEnabled(c *gin.Context, deps views.Deps) {
 	var in LlmToolSetEnabledIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
@@ -150,7 +149,7 @@ func LlmToolSetEnabled(c *gin.Context) {
 	if !views.ValidFlexLen(c, ids) {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	changed := 0
 	views.BatchExecute(c, ids,
 		func(id uint64) string { return fmt.Sprintf("%d", id) },
@@ -174,7 +173,7 @@ func LlmToolSetEnabled(c *gin.Context) {
 		},
 	)
 	if changed > 0 {
-		afterConfigWrite(c, change.ChangeKindTool, fmt.Sprintf("%d tools updated", changed))
+		afterConfigWrite(c, deps, change.ChangeKindTool, fmt.Sprintf("%d tools updated", changed))
 	}
 }
 
@@ -182,7 +181,7 @@ func LlmToolSetEnabled(c *gin.Context) {
 // 内置工具（source='builtin'）由代码内注册表声明、生命周期由代码掌握，接口不得删除：只要本批
 // 任一 ID 命中内置工具，就**整批拒绝**并返回按请求语言本地化的错误（不做部分删除）。校验通过后逐条软删除，
 // 工具不存在视为成功跳过（幂等）；全部条目处理完毕后统一重建运行时并广播变更。
-func LlmToolBatchDelete(c *gin.Context) {
+func LlmToolBatchDelete(c *gin.Context, deps views.Deps) {
 	var in LlmToolBatchIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
@@ -192,7 +191,7 @@ func LlmToolBatchDelete(c *gin.Context) {
 	if !views.ValidFlexLen(c, ids) {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	// 整批预检：批内存在内置工具即整批拒绝，避免出现「部分删除」的不可预期结果
 	var builtin int64
 	if err := db.Model(&aimodel.LlmTool{}).
@@ -223,7 +222,7 @@ func LlmToolBatchDelete(c *gin.Context) {
 		},
 	)
 	if deleted > 0 {
-		afterConfigWrite(c, change.ChangeKindTool, fmt.Sprintf("%d tools deleted", deleted))
+		afterConfigWrite(c, deps, change.ChangeKindTool, fmt.Sprintf("%d tools deleted", deleted))
 	}
 }
 

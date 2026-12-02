@@ -35,7 +35,6 @@ func setupUserTestRouterWithActor(db *database.DB, namespace string, actor *core
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
 		c.Set(middlewares.NamespaceCtxName, namespace)
 		if actor != nil {
 			c.Set(middlewares.UserCtxName, actor)
@@ -144,7 +143,7 @@ func TestUserCreate(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		r := setupUserTestRouterWithActor(db, base.DefaultNamespace, nil)
-		r.POST("/api/v1/admin/user/create", UserCreate)
+		r.POST("/api/v1/admin/user/create", views.Bind(newAdminTestDeps(db, nil), UserCreate))
 
 		Convey("应写入账号归属命名空间且默认激活", func() {
 			body := []byte(`{"username":"newuser","password":"Str0ngP@ssw0rd","nickleName":"新用户昵称测试","email":"new@example.com"}`)
@@ -180,7 +179,7 @@ func TestUserDetailGet(t *testing.T) {
 		})
 		actor := &core.User{UnionID: serializer.NewHexUUIDv4(), OwnerNamespace: base.SystemNamespace}
 		r := setupUserTestRouterWithActor(db, base.DefaultNamespace, actor)
-		r.POST("/api/v1/admin/user/:unionID/get", UserDetailGet)
+		r.POST("/api/v1/admin/user/:unionID/get", views.Bind(newAdminTestDeps(db, nil), UserDetailGet))
 
 		Convey("归属本命名空间的用户可见，且只返回本命名空间成员关系", func() {
 			target := &core.User{
@@ -239,7 +238,7 @@ func TestUserSetActive(t *testing.T) {
 		})
 		actor := &core.User{UnionID: serializer.NewHexUUIDv4(), OwnerNamespace: base.DefaultNamespace}
 		r := setupUserTestRouterWithActor(db, base.DefaultNamespace, actor)
-		r.POST("/api/v1/admin/user/deactivate", UserBatchSetActive(false))
+		r.POST("/api/v1/admin/user/deactivate", views.Bind(newAdminTestDeps(db, nil), UserBatchSetActive(false)))
 
 		Convey("应停用归属本命名空间的用户", func() {
 			target := &core.User{
@@ -297,7 +296,7 @@ func TestUserBatchSetActiveFailureReason(t *testing.T) {
 		}).Error, ShouldBeNil)
 
 		r := setupUserTestRouterWithActor(db, base.DefaultNamespace, actor)
-		r.POST("/api/v1/admin/user/deactivate", UserBatchSetActive(false))
+		r.POST("/api/v1/admin/user/deactivate", views.Bind(newAdminTestDeps(db, nil), UserBatchSetActive(false)))
 
 		w := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/user/deactivate",
@@ -347,7 +346,7 @@ func TestUserFrontendConfigReset(t *testing.T) {
 		So(db.Create(target).Error, ShouldBeNil)
 
 		r := setupUserTestRouterWithActor(db, base.DefaultNamespace, actor)
-		r.POST("/api/v1/admin/user/:unionID/frontend-config/reset", UserFrontendConfigReset)
+		r.POST("/api/v1/admin/user/:unionID/frontend-config/reset", views.Bind(newAdminTestDeps(db, nil), UserFrontendConfigReset))
 
 		Convey("应清空配置并保留同步开关", func() {
 			w := httptest.NewRecorder()

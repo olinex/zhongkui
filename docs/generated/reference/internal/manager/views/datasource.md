@@ -4,15 +4,15 @@
 
 ## Index
 
-- [func DatasourceBatchDelete\(c \*gin.Context\)](<#DatasourceBatchDelete>)
-- [func DatasourceBatchSetEnabled\(enabled bool\) gin.HandlerFunc](<#DatasourceBatchSetEnabled>)
-- [func DatasourceCreate\(c \*gin.Context\)](<#DatasourceCreate>)
-- [func DatasourceDetailGet\(c \*gin.Context\)](<#DatasourceDetailGet>)
+- [func DatasourceBatchDelete\(c \*gin.Context, deps views.Deps\)](<#DatasourceBatchDelete>)
+- [func DatasourceBatchSetEnabled\(enabled bool\) views.HandlerFunc](<#DatasourceBatchSetEnabled>)
+- [func DatasourceCreate\(c \*gin.Context, deps views.Deps\)](<#DatasourceCreate>)
+- [func DatasourceDetailGet\(c \*gin.Context, deps views.Deps\)](<#DatasourceDetailGet>)
 - [func DatasourceIntrospect\(c \*gin.Context\)](<#DatasourceIntrospect>)
-- [func DatasourceListGet\(c \*gin.Context\)](<#DatasourceListGet>)
+- [func DatasourceListGet\(c \*gin.Context, deps views.Deps\)](<#DatasourceListGet>)
 - [func DatasourceTest\(c \*gin.Context\)](<#DatasourceTest>)
 - [func DatasourceTypeConfigGet\(c \*gin.Context\)](<#DatasourceTypeConfigGet>)
-- [func DatasourceUpdate\(c \*gin.Context\)](<#DatasourceUpdate>)
+- [func DatasourceUpdate\(c \*gin.Context, deps views.Deps\)](<#DatasourceUpdate>)
 - [func RegisterRoutes\(ctx \*views.RegisterContext\)](<#RegisterRoutes>)
 - [type DatasourceBatchIn](<#DatasourceBatchIn>)
 - [type DatasourceCreateIn](<#DatasourceCreateIn>)
@@ -31,7 +31,7 @@
 ## func [DatasourceBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/datasource/datasource.go#L463>)
 
 ```go
-func DatasourceBatchDelete(c *gin.Context)
+func DatasourceBatchDelete(c *gin.Context, deps views.Deps)
 ```
 
 DatasourceBatchDelete 批量删除第三方数据源。 逐条先删库再注销裸名 vtable（best\-effort，忽略未注册）；数据源不存在 （或不属于当前命名空间）视为成功跳过（幂等）。
@@ -40,7 +40,7 @@ DatasourceBatchDelete 批量删除第三方数据源。 逐条先删库再注销
 ## func [DatasourceBatchSetEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/datasource/datasource.go#L514>)
 
 ```go
-func DatasourceBatchSetEnabled(enabled bool) gin.HandlerFunc
+func DatasourceBatchSetEnabled(enabled bool) views.HandlerFunc
 ```
 
 DatasourceBatchSetEnabled 批量启用/停用第三方数据源。 启用：先 pools.Register（即校验）落库前注册 vtable，DB 失败则回滚注销； 停用：先落库再注销 vtable（best\-effort）。逐条幂等（已处于目标状态直接成功）； 数据源不存在（或不属于当前命名空间）视为成功跳过。
@@ -49,7 +49,7 @@ DatasourceBatchSetEnabled 批量启用/停用第三方数据源。 启用：先 
 ## func [DatasourceCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/datasource/datasource.go#L212>)
 
 ```go
-func DatasourceCreate(c *gin.Context)
+func DatasourceCreate(c *gin.Context, deps views.Deps)
 ```
 
 DatasourceCreate 处理创建第三方数据源的请求。 创建前先经 pools.Register 校验配置并在当前命名空间池注册为裸名 vtable（MySQL 注册期间 自省一次表结构），成功后再落库；落库失败则回滚注销刚注册的 vtable，保证内存池与 DB 一致。 sqlite\_file 类型以 multipart/form\-data 提交：.db 文件先经 S3 加密上传（Store），随后 Register 依赖 Materialize 从 S3 拉取解密建表；任一环节失败都清理已上传对象与已注册 vtable，保证「S3 对象 ↔ 配置」共存亡、不泄露无归属文件。 数据源归属当前请求命名空间。
@@ -58,7 +58,7 @@ DatasourceCreate 处理创建第三方数据源的请求。 创建前先经 pool
 ## func [DatasourceDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/datasource/datasource.go#L324>)
 
 ```go
-func DatasourceDetailGet(c *gin.Context)
+func DatasourceDetailGet(c *gin.Context, deps views.Deps)
 ```
 
 DatasourceDetailGet 处理获取第三方数据源详情的请求。 仅允许访问当前命名空间内的数据源，不存在时返回 404。
@@ -76,7 +76,7 @@ DatasourceIntrospect 处理自省第三方数据源表结构的请求。 不落�
 ## func [DatasourceListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/datasource/datasource.go#L159>)
 
 ```go
-func DatasourceListGet(c *gin.Context)
+func DatasourceListGet(c *gin.Context, deps views.Deps)
 ```
 
 DatasourceListGet 处理获取第三方数据源列表的请求。 支持分页、排序与过滤（时间/名称/类型/启用状态），仅返回当前命名空间内的数据源。 查询按 gorm 模型扫描（config 经 crypto 序列化器读取），再映射为接口层 Out 结构。
@@ -103,7 +103,7 @@ DatasourceTypeConfigGet 处理获取第三方数据源类型枚举的请求。 �
 ## func [DatasourceUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/datasource/datasource.go#L351>)
 
 ```go
-func DatasourceUpdate(c *gin.Context)
+func DatasourceUpdate(c *gin.Context, deps views.Deps)
 ```
 
 DatasourceUpdate 处理更新第三方数据源信息的请求。 数据源名称与类型不可变，仅更新启用状态、配置与描述；仅允许更新当前命名空间内 的数据源。更新启用状态下先经 pools.Register 校验并覆盖注册裸名 vtable（DB 失败 时用原配置恢复注册）；停用状态下直接落库后注销 vtable（best\-effort）。
@@ -115,7 +115,7 @@ DatasourceUpdate 处理更新第三方数据源信息的请求。 数据源名�
 func RegisterRoutes(ctx *views.RegisterContext)
 ```
 
-RegisterRoutes 注册 /api/v1/datasource 第三方数据源通用管理接口。 第三方数据源（Redis / MySQL）把外部数据暴露为按命名空间隔离的 SQLite vtable，属于通用 能力（当前由标签事件消费）。数据源归属请求命名空间，注册为所在命名空间池（vtab.Pools） 内的裸名 vtable，供 rego 规则经 sqlite.query 直接引用。 认证 / RBAC / 核心库 / 命名空间等公共中间件挂在父组上继承；需 SQLiteVTabPools 中间件 提供按命名空间池，供 CRUD 处理器注册/注销 vtable。
+RegisterRoutes 注册 /api/v1/datasource 第三方数据源通用管理接口。 第三方数据源（Redis / MySQL）把外部数据暴露为按命名空间隔离的 SQLite vtable，属于通用 能力（当前由标签事件消费）。数据源归属请求命名空间，注册为所在命名空间池（vtab.Pools） 内的裸名 vtable，供 rego 规则经 sqlite.query 直接引用。 认证 / RBAC / 命名空间等公共中间件挂在父组上继承；核心库、etcd 客户端与 SQLite vtable 池持有者等静态依赖改由 views.Bind 在注册期注入，不再挂载注入中间件。
 
 <a name="DatasourceBatchIn"></a>
 ## type [DatasourceBatchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/datasource/datasource.go#L83-L86>)

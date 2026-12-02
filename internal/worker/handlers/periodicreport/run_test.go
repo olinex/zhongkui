@@ -144,11 +144,14 @@ type fakeAccessKeySource struct {
 	err error
 	// domains 记录最后一次查询传入的领域集合，供断言调用方按 web 领域取密钥
 	domains []string
+	// namespace 记录最后一次查询传入的命名空间，供断言调用方按计划租户取密钥
+	namespace string
 }
 
-// FirstUsableByUser 返回预设的访问密钥或错误，并记录调用方要求的领域集合。
-func (f *fakeAccessKeySource) FirstUsableByUser(_ context.Context, _ uint, domains []string) (*core.AccessKey, error) {
+// FirstUsableByUser 返回预设的访问密钥或错误，并记录调用方要求的领域集合与命名空间。
+func (f *fakeAccessKeySource) FirstUsableByUser(_ context.Context, _ uint, domains []string, namespace string) (*core.AccessKey, error) {
 	f.domains = domains
+	f.namespace = namespace
 	return f.key, f.err
 }
 

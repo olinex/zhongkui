@@ -79,7 +79,7 @@ type InvitationListOut struct {
 // 守卫：用户组必须可在当前命名空间操作；操作者必须具备该用户组当前全部权限
 // （与「把用户加入用户组」同一条包含性判定，避免借邀请转授自身没有的权限）；
 // 指定受邀账号时必须存在且启用。
-func InvitationCreate(c *gin.Context) {
+func InvitationCreate(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -105,7 +105,7 @@ func InvitationCreate(c *gin.Context) {
 		invited = &unionID
 	}
 
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	enforcer := middlewares.GetRbacPolicy(c)
 
 	group, err := viewsutils.FindGroupByName(db, namespace, in.GroupName)
@@ -162,12 +162,12 @@ func InvitationCreate(c *gin.Context) {
 //
 // 兑换码对管理员可见：它需要被人工转达给受邀者，故不做遮蔽；列表仅在具备
 // invitation/list 权限的角色下开放。
-func InvitationList(c *gin.Context) {
+func InvitationList(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 
 	rows := make([]core.NamespaceInvitation, 0)
 	if err := db.Where("namespace_name = ?", namespace).
@@ -189,7 +189,7 @@ func InvitationList(c *gin.Context) {
 //
 // 撤销只置 revoked_at 而不删行：已兑换的邀请是审计记录，撤销后既不可再用也不丢失痕迹。
 // 目标必须属于当前命名空间，跨命名空间按不存在处理。
-func InvitationRevoke(c *gin.Context) {
+func InvitationRevoke(c *gin.Context, deps views.Deps) {
 	id, ok := views.GetUint64Param(c, "id")
 	if !ok {
 		return
@@ -198,7 +198,7 @@ func InvitationRevoke(c *gin.Context) {
 	if !ok {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 
 	result := db.Model(&core.NamespaceInvitation{}).
 		Where("id = ? AND namespace_name = ?", id, namespace).

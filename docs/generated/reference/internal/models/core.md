@@ -7,7 +7,9 @@
 - [Constants](<#constants>)
 - [Variables](<#variables>)
 - [func GroupKey\(owner, name string\) string](<#GroupKey>)
+- [func IsNamespaceMember\(db \*database.DB, unionID string, namespaces ...string\) \(bool, error\)](<#IsNamespaceMember>)
 - [func NamespaceExist\(namespace string\) bool](<#NamespaceExist>)
+- [func NamespaceNamesOfAccessKeys\(db \*database.DB, keyIDs \[\]uint\) \(map\[uint\]\[\]string, error\)](<#NamespaceNamesOfAccessKeys>)
 - [func NamespaceStatus\(namespace string\) \(string, bool\)](<#NamespaceStatus>)
 - [func ReporterConfigKey\(r \*reporter\_v1.Resource\) string](<#ReporterConfigKey>)
 - [func ReporterConfigMarshalAsBytes\(config \*reporter\_v1.Config\) \(\[\]byte, error\)](<#ReporterConfigMarshalAsBytes>)
@@ -16,17 +18,21 @@
 - [func UnmarshalAsReporterConfig\(value \[\]byte\) \(\*reporter\_v1.Config, error\)](<#UnmarshalAsReporterConfig>)
 - [func UnmarshalAsReporterStatus\(value \[\]byte\) \(\*reporter\_v1.Status, error\)](<#UnmarshalAsReporterStatus>)
 - [type AccessKey](<#AccessKey>)
-  - [func NewAccessKey\(user \*User, enabled bool, description string, expiredAt \*time.Time, domains \[\]string\) \(\*AccessKey, error\)](<#NewAccessKey>)
+  - [func NewAccessKey\(user \*User, enabled bool, description string, expiredAt \*time.Time, domains \[\]string, namespaces \[\]string\) \(\*AccessKey, error\)](<#NewAccessKey>)
   - [func \(a \*AccessKey\) CreateWithLimit\(db \*database.DB, maxCount int\) error](<#AccessKey.CreateWithLimit>)
   - [func \(a \*AccessKey\) Domains\(\) \[\]string](<#AccessKey.Domains>)
   - [func \(a \*AccessKey\) ExpiredAt\(\) \*time.Time](<#AccessKey.ExpiredAt>)
   - [func \(a \*AccessKey\) IsEnabled\(\) bool](<#AccessKey.IsEnabled>)
+  - [func \(a \*AccessKey\) Namespaces\(\) \[\]string](<#AccessKey.Namespaces>)
+  - [func \(a \*AccessKey\) ReplaceNamespaces\(db \*database.DB, namespaces \[\]string\) error](<#AccessKey.ReplaceNamespaces>)
   - [func \(a \*AccessKey\) Secret\(\) string](<#AccessKey.Secret>)
   - [func \(m \*AccessKey\) TableName\(\) string](<#AccessKey.TableName>)
   - [func \(a \*AccessKey\) UserID\(\) string](<#AccessKey.UserID>)
+- [type AccessKeyNamespace](<#AccessKeyNamespace>)
+  - [func \(m \*AccessKeyNamespace\) TableName\(\) string](<#AccessKeyNamespace.TableName>)
 - [type AccessKeyPool](<#AccessKeyPool>)
   - [func NewAccessKeyPool\(db \*database.DB, cache \*redis.Client, ttl time.Duration\) \*AccessKeyPool](<#NewAccessKeyPool>)
-  - [func \(a \*AccessKeyPool\) FirstUsableByUser\(ctx context.Context, userID uint, domains \[\]string\) \(\*AccessKey, error\)](<#AccessKeyPool.FirstUsableByUser>)
+  - [func \(a \*AccessKeyPool\) FirstUsableByUser\(ctx context.Context, userID uint, domains \[\]string, namespace string\) \(\*AccessKey, error\)](<#AccessKeyPool.FirstUsableByUser>)
   - [func \(a \*AccessKeyPool\) GetKey\(ctx context.Context, id string\) \(auth.AccessKey, error\)](<#AccessKeyPool.GetKey>)
   - [func \(a \*AccessKeyPool\) IsDuplicated\(ctx context.Context, id string, timestamp time.Time, nonce string\) \(bool, error\)](<#AccessKeyPool.IsDuplicated>)
   - [func \(a \*AccessKeyPool\) UpdateLastAccess\(ctx context.Context, id string\) error](<#AccessKeyPool.UpdateLastAccess>)
@@ -174,7 +180,7 @@ var (
 ```
 
 <a name="GroupKey"></a>
-## func [GroupKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L14>)
+## func [GroupKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L62>)
 
 ```go
 func GroupKey(owner, name string) string
@@ -186,6 +192,28 @@ GroupKey 返回用户组节点键，格式为 group:\<owner\_namespace\>/\<name\
 
 - owner: 用户组归属命名空间（system 表示平台系统用户组，\* 表示共享内置用户组）
 - name: 用户组名称
+
+<a name="IsNamespaceMember"></a>
+## func [IsNamespaceMember](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L24>)
+
+```go
+func IsNamespaceMember(db *database.DB, unionID string, namespaces ...string) (bool, error)
+```
+
+IsNamespaceMember 报告用户是否在给定的全部命名空间都具备成员关系（g 行）， "\*" 视为通配全部命名空间。仅做租户归属判定，不做接口权限判定（后者由 Casbin 的 p 行完成）； 认证期（单个命名空间）与写路径（批量命名空间）共用本函数，保证「账号能否进入该租户」只有一处口径。
+
+一次查询取回用户全部成员关系命名空间后在内存中判定覆盖，避免按命名空间逐个查库。
+
+参数:
+
+- db: 核心数据库连接
+- unionID: 用户统一标识
+- namespaces: 目标命名空间集合；为空（或含空串）时恒为 false（失败关闭）
+
+返回:
+
+- bool: 全部目标命名空间都被成员关系覆盖（或持有 "\*"）时为 true
+- error: 查询失败
 
 <a name="NamespaceExist"></a>
 ## func [NamespaceExist](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/namespace.go#L320>)
@@ -201,6 +229,25 @@ NamespaceExist 检查指定的命名空间名称是否存在（不区分生命�
 返回值：
 
 - bool: 如果命名空间存在则返回true，否则返回false
+
+<a name="NamespaceNamesOfAccessKeys"></a>
+## func [NamespaceNamesOfAccessKeys](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L265>)
+
+```go
+func NamespaceNamesOfAccessKeys(db *database.DB, keyIDs []uint) (map[uint][]string, error)
+```
+
+NamespaceNamesOfAccessKeys 批量查询访问键绑定的命名空间，返回「密钥 ID → 命名空间集合」。 供鉴权与列表场景一次取全，避免逐个密钥查询造成 N\+1。
+
+参数:
+
+- db: 数据库连接
+- keyIDs: 访问键的数据库 ID 列表
+
+返回:
+
+- map\[uint\]\[\]string: 键为访问键 ID；未绑定任何命名空间的密钥不在 map 中
+- error: 查询错误
 
 <a name="NamespaceStatus"></a>
 ## func [NamespaceStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/namespace.go#L289>)
@@ -313,7 +360,7 @@ UnmarshalAsReporterStatus 将字节数组反序列化为 reporter 状态对象 �
 - error: 反序列化过程中的错误
 
 <a name="AccessKey"></a>
-## type [AccessKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L40-L70>)
+## type [AccessKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L41-L74>)
 
 AccessKey 表示一个访问键实体，用于 API 认证和授权 每个访问键属于一个用户，包含访问 ID 和密钥对
 
@@ -341,6 +388,9 @@ type AccessKey struct {
     // 取值见 auth.DomainWeb 与 auth.DomainReporter，决定该密钥可用于哪些对外服务
     // 字段名带上 JSON 后缀以便同时提供同名的 Domains() 接口方法
     DomainsJSON datatypes.JSONSlice[string] `gorm:"column:domains;type:JSONB;not null"`
+    // NamespaceNames 是访问键生效的命名空间集合（多对多，落 access_key_namespaces 表）。
+    // 由仓库层显式装载，不参与本表的列映射；空集表示未绑定任何命名空间（认证侧一律拒绝）。
+    NamespaceNames []string `gorm:"-"`
     // RawExpiredAt 是访问键的过期时间
     // nil 表示永不过期
     // 非 nil 表示在该时间点后访问键将失效
@@ -352,10 +402,10 @@ type AccessKey struct {
 ```
 
 <a name="NewAccessKey"></a>
-### func [NewAccessKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L116-L122>)
+### func [NewAccessKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L141-L148>)
 
 ```go
-func NewAccessKey(user *User, enabled bool, description string, expiredAt *time.Time, domains []string) (*AccessKey, error)
+func NewAccessKey(user *User, enabled bool, description string, expiredAt *time.Time, domains []string, namespaces []string) (*AccessKey, error)
 ```
 
 NewAccessKey 创建一个新的访问键实例 参数:
@@ -365,14 +415,15 @@ NewAccessKey 创建一个新的访问键实例 参数:
 - description: 访问键的描述信息
 - expiredAt: 过期时间，nil 表示永不过期
 - domains: 可用领域，必须显式指定且取值合法
+- namespaces: 生效的命名空间集合，必须显式指定至少一个（存在性由调用方校验）
 
 返回:
 
 - \*AccessKey: 新创建的访问键实例
-- error: 未指定领域时返回 auth.ErrAccessKeyDomainRequired，取值非法时返回 auth.ErrAccessKeyDomainInvalid
+- error: 未指定领域时返回 auth.ErrAccessKeyDomainRequired，取值非法时返回 auth.ErrAccessKeyDomainInvalid； 未指定命名空间时返回 auth.ErrAccessKeyNamespaceRequired
 
 <a name="AccessKey.CreateWithLimit"></a>
-### func \(\*AccessKey\) [CreateWithLimit](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L160>)
+### func \(\*AccessKey\) [CreateWithLimit](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L195>)
 
 ```go
 func (a *AccessKey) CreateWithLimit(db *database.DB, maxCount int) error
@@ -388,7 +439,7 @@ CreateWithLimit 在事务中创建访问键，并检查用户已有的访问键�
 - error: 创建过程中发生的错误，如果超出数量限制返回 ErrTooManyAccessKey
 
 <a name="AccessKey.Domains"></a>
-### func \(\*AccessKey\) [Domains](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L98>)
+### func \(\*AccessKey\) [Domains](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L102>)
 
 ```go
 func (a *AccessKey) Domains() []string
@@ -397,7 +448,7 @@ func (a *AccessKey) Domains() []string
 Domains 返回访问键的可用领域 实现 auth.AccessKey 接口；nil receiver 返回 nil
 
 <a name="AccessKey.ExpiredAt"></a>
-### func \(\*AccessKey\) [ExpiredAt](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L92>)
+### func \(\*AccessKey\) [ExpiredAt](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L96>)
 
 ```go
 func (a *AccessKey) ExpiredAt() *time.Time
@@ -406,7 +457,7 @@ func (a *AccessKey) ExpiredAt() *time.Time
 ExpiredAt 返回访问键的过期时间 实现 auth.AccessKey 接口
 
 <a name="AccessKey.IsEnabled"></a>
-### func \(\*AccessKey\) [IsEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L80>)
+### func \(\*AccessKey\) [IsEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L84>)
 
 ```go
 func (a *AccessKey) IsEnabled() bool
@@ -414,8 +465,35 @@ func (a *AccessKey) IsEnabled() bool
 
 IsEnabled 返回访问键是否启用 实现 auth.AccessKey 接口
 
+<a name="AccessKey.Namespaces"></a>
+### func \(\*AccessKey\) [Namespaces](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L111>)
+
+```go
+func (a *AccessKey) Namespaces() []string
+```
+
+Namespaces 返回访问键生效的命名空间集合 实现 auth.AccessKey 接口；nil receiver 返回 nil
+
+<a name="AccessKey.ReplaceNamespaces"></a>
+### func \(\*AccessKey\) [ReplaceNamespaces](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L225>)
+
+```go
+func (a *AccessKey) ReplaceNamespaces(db *database.DB, namespaces []string) error
+```
+
+ReplaceNamespaces 整体替换访问键的命名空间绑定（先清后插，同一事务内完成）。 空集直接拒绝：绑定是密钥的权限上限，不允许退化成「不绑定」。
+
+参数:
+
+- db: 数据库连接
+- namespaces: 新的命名空间集合，必须非空
+
+返回:
+
+- error: 空集返回 auth.ErrAccessKeyNamespaceRequired，落库失败返回对应错误
+
 <a name="AccessKey.Secret"></a>
-### func \(\*AccessKey\) [Secret](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L86>)
+### func \(\*AccessKey\) [Secret](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L90>)
 
 ```go
 func (a *AccessKey) Secret() string
@@ -433,7 +511,7 @@ func (m *AccessKey) TableName() string
 TableName 返回 AccessKey 对应的数据库表名。
 
 <a name="AccessKey.UserID"></a>
-### func \(\*AccessKey\) [UserID](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L74>)
+### func \(\*AccessKey\) [UserID](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L78>)
 
 ```go
 func (a *AccessKey) UserID() string
@@ -441,8 +519,32 @@ func (a *AccessKey) UserID() string
 
 UserID 返回用户的统一标识符 实现 auth.AccessKey 接口
 
+<a name="AccessKeyNamespace"></a>
+## type [AccessKeyNamespace](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L120-L126>)
+
+AccessKeyNamespace 表示访问密钥与命名空间的绑定关系（多对多）。 绑定关系是密钥的最小权限上限：web 请求只允许落在这些命名空间，reporter 只允许上报这些命名空间。
+
+```go
+type AccessKeyNamespace struct {
+    database.BaseModel
+    // AccessKeyID 访问密钥的数据库 ID
+    AccessKeyID uint `gorm:"column:access_key_id;type:INT;uniqueIndex:uq_access_key_namespaces_access_key_id_namespace_name"`
+    // NamespaceName 绑定的命名空间名称，与 AccessKeyID 组合唯一
+    NamespaceName string `gorm:"column:namespace_name;type:VARCHAR(32);uniqueIndex:uq_access_key_namespaces_access_key_id_namespace_name;index:idx_access_key_namespaces_namespace_name"`
+}
+```
+
+<a name="AccessKeyNamespace.TableName"></a>
+### func \(\*AccessKeyNamespace\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L11>)
+
+```go
+func (m *AccessKeyNamespace) TableName() string
+```
+
+TableName 返回 AccessKeyNamespace 对应的数据库表名。
+
 <a name="AccessKeyPool"></a>
-## type [AccessKeyPool](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L180-L188>)
+## type [AccessKeyPool](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L285-L293>)
 
 AccessKeyPool 管理访问键的缓存和重复检查 用于防止重放攻击和提供访问键的快速查找
 
@@ -453,7 +555,7 @@ type AccessKeyPool struct {
 ```
 
 <a name="NewAccessKeyPool"></a>
-### func [NewAccessKeyPool](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L204>)
+### func [NewAccessKeyPool](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L309>)
 
 ```go
 func NewAccessKeyPool(db *database.DB, cache *redis.Client, ttl time.Duration) *AccessKeyPool
@@ -470,29 +572,30 @@ NewAccessKeyPool 创建一个新的访问键池实例 参数:
 - \*AccessKeyPool: 新创建的访问键池实例
 
 <a name="AccessKeyPool.FirstUsableByUser"></a>
-### func \(\*AccessKeyPool\) [FirstUsableByUser](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L246>)
+### func \(\*AccessKeyPool\) [FirstUsableByUser](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L359>)
 
 ```go
-func (a *AccessKeyPool) FirstUsableByUser(ctx context.Context, userID uint, domains []string) (*AccessKey, error)
+func (a *AccessKeyPool) FirstUsableByUser(ctx context.Context, userID uint, domains []string, namespace string) (*AccessKey, error)
 ```
 
 FirstUsableByUser 返回指定用户下第一条可用的访问密钥。
 
-可用条件为：密钥属于该用户、已启用，且未设置过期时间或过期时间晚于当前时刻； 同时要求密钥的可用领域覆盖 domains 中的全部领域。领域过滤用于按调用场景挑选凭据： 同一用户可能同时持有 web（管理端自动调用）与 reporter（采集端上报）两类密钥， 不做过滤会取到领域不匹配的密钥，被目标服务以领域不符拒绝。 domains 为空时直接返回 \(nil, nil\)：调用方未声明所需领域，不应取到任何凭据。 按 id 升序取第一条；用户没有任何可用密钥时返回 \(nil, nil\)，便于调用方区分 「没有可用密钥」与「查询出错」。
+可用条件为：密钥属于该用户、已启用，且未设置过期时间或过期时间晚于当前时刻； 同时要求密钥的可用领域覆盖 domains 中的全部领域、且绑定了目标命名空间。领域过滤用于按调用场景 挑选凭据：同一用户可能同时持有 web（管理端自动调用）与 reporter（采集端上报）两类密钥， 不做过滤会取到领域不匹配的密钥，被目标服务以领域不符拒绝；命名空间过滤则保证取到的密钥 在调用目标租户内确实有权，否则调用会被访问密钥的命名空间门禁拒绝。 domains 或 namespace 为空时直接返回 \(nil, nil\)：调用方未声明所需领域或目标租户，不应取到任何凭据。 按 id 升序取第一条；用户没有任何可用密钥时返回 \(nil, nil\)，便于调用方区分 「没有可用密钥」与「查询出错」。
 
 参数:
 
 - ctx: 上下文，用于传递请求级数据和控制超时
 - userID: 用户数据库 ID
 - domains: 要求的可用领域集合（取值见 auth.DomainWeb / auth.DomainReporter），必须全部命中；为空时不查询
+- namespace: 调用将落入的命名空间，密钥必须绑定该命名空间；为空时不查询
 
 返回:
 
-- \*AccessKey: 可用的访问密钥（已预加载 User），不存在时为 nil
+- \*AccessKey: 可用的访问密钥（已预加载 User 与命名空间绑定），不存在时为 nil
 - error: 查询过程中发生的错误
 
 <a name="AccessKeyPool.GetKey"></a>
-### func \(\*AccessKeyPool\) [GetKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L220>)
+### func \(\*AccessKeyPool\) [GetKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L325>)
 
 ```go
 func (a *AccessKeyPool) GetKey(ctx context.Context, id string) (auth.AccessKey, error)
@@ -509,7 +612,7 @@ GetKey 根据访问键 ID 获取访问键信息 参数:
 - error: 查询过程中发生的错误
 
 <a name="AccessKeyPool.IsDuplicated"></a>
-### func \(\*AccessKeyPool\) [IsDuplicated](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L282>)
+### func \(\*AccessKeyPool\) [IsDuplicated](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L397>)
 
 ```go
 func (a *AccessKeyPool) IsDuplicated(ctx context.Context, id string, timestamp time.Time, nonce string) (bool, error)
@@ -528,7 +631,7 @@ IsDuplicated 检查请求是否重复（防重放攻击） 参数:
 - error: 检查过程中发生的错误
 
 <a name="AccessKeyPool.UpdateLastAccess"></a>
-### func \(\*AccessKeyPool\) [UpdateLastAccess](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L309>)
+### func \(\*AccessKeyPool\) [UpdateLastAccess](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L424>)
 
 ```go
 func (a *AccessKeyPool) UpdateLastAccess(ctx context.Context, id string) error
@@ -651,7 +754,7 @@ GetStatusList 从 etcd 获取采集器的状态列表 该方法查询 etcd 中�
 - 如果没有任何状态记录，返回 \(nil, nil\) 而不是错误
 
 <a name="Capturer.TableName"></a>
-### func \(\*Capturer\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L11>)
+### func \(\*Capturer\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L16>)
 
 ```go
 func (m *Capturer) TableName() string
@@ -715,7 +818,7 @@ func (d *Datasource) ConfigData() []byte
 ConfigData 返回数据源连接配置的明文字节，nil 安全（Config 为空或 nil 时返回 nil）。
 
 <a name="Datasource.TableName"></a>
-### func \(\*Datasource\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L16>)
+### func \(\*Datasource\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L21>)
 
 ```go
 func (m *Datasource) TableName() string
@@ -744,7 +847,7 @@ type Group struct {
 ```
 
 <a name="Group.TableName"></a>
-### func \(\*Group\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L21>)
+### func \(\*Group\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L26>)
 
 ```go
 func (m *Group) TableName() string
@@ -768,7 +871,7 @@ type GroupRole struct {
 ```
 
 <a name="GroupRole.TableName"></a>
-### func \(\*GroupRole\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L26>)
+### func \(\*GroupRole\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L31>)
 
 ```go
 func (m *GroupRole) TableName() string
@@ -852,7 +955,7 @@ func (n *Namespace) IsActive() bool
 IsActive 判断命名空间是否处于正常可用状态。 依赖状态归一的缺省语义：零值（未赋值）即 active，与 DB 列默认值一致。
 
 <a name="Namespace.TableName"></a>
-### func \(\*Namespace\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L31>)
+### func \(\*Namespace\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L36>)
 
 ```go
 func (m *Namespace) TableName() string
@@ -1067,7 +1170,7 @@ RedeemableBy 判断给定账号在当前时点能否兑换该邀请。 已兑换
 - now: 判定时点
 
 <a name="NamespaceInvitation.TableName"></a>
-### func \(\*NamespaceInvitation\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L36>)
+### func \(\*NamespaceInvitation\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L41>)
 
 ```go
 func (m *NamespaceInvitation) TableName() string
@@ -1113,7 +1216,7 @@ func (c *NotificationChannel) ConfigData() []byte
 ConfigData 返回渠道配置的明文字节，nil 安全（Config 为空或 nil 时返回 nil）。
 
 <a name="NotificationChannel.TableName"></a>
-### func \(\*NotificationChannel\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L41>)
+### func \(\*NotificationChannel\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L46>)
 
 ```go
 func (m *NotificationChannel) TableName() string
@@ -1144,7 +1247,7 @@ type NotificationGroup struct {
 ```
 
 <a name="NotificationGroup.TableName"></a>
-### func \(\*NotificationGroup\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L46>)
+### func \(\*NotificationGroup\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L51>)
 
 ```go
 func (m *NotificationGroup) TableName() string
@@ -1169,7 +1272,7 @@ type NotificationGroupTarget struct {
 ```
 
 <a name="NotificationGroupTarget.TableName"></a>
-### func \(\*NotificationGroupTarget\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L51>)
+### func \(\*NotificationGroupTarget\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L56>)
 
 ```go
 func (m *NotificationGroupTarget) TableName() string
@@ -1217,7 +1320,7 @@ type NotificationRecord struct {
 ```
 
 <a name="NotificationRecord.TableName"></a>
-### func \(\*NotificationRecord\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L56>)
+### func \(\*NotificationRecord\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L61>)
 
 ```go
 func (m *NotificationRecord) TableName() string
@@ -1269,7 +1372,7 @@ func (t *NotificationTarget) ConfigData() []byte
 ConfigData 返回目标配置的明文字节，nil 安全（Config 为空或 nil 时返回 nil）。
 
 <a name="NotificationTarget.TableName"></a>
-### func \(\*NotificationTarget\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L61>)
+### func \(\*NotificationTarget\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L66>)
 
 ```go
 func (m *NotificationTarget) TableName() string
@@ -1308,7 +1411,7 @@ type NotificationTemplate struct {
 ```
 
 <a name="NotificationTemplate.TableName"></a>
-### func \(\*NotificationTemplate\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L66>)
+### func \(\*NotificationTemplate\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L71>)
 
 ```go
 func (m *NotificationTemplate) TableName() string
@@ -1317,7 +1420,7 @@ func (m *NotificationTemplate) TableName() string
 TableName 返回 NotificationTemplate 对应的数据库表名。
 
 <a name="RbacPolicy"></a>
-## type [RbacPolicy](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L22-L56>)
+## type [RbacPolicy](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L70-L104>)
 
 RbacPolicy 表示基于角色的访问控制策略 该结构体遵循 Casbin RBAC 模型，支持策略\(policy\)和组\(group\)两种类型； 鉴权链固定为「用户 → 用户组 → p 行」，角色不参与鉴权，绝不写入本表。 数据库表名默认为"rbac\_policies"，唯一索引为 uq\_rbac\_policies\_ptype\_v0\_v1\_v2\_v3
 
@@ -1360,7 +1463,7 @@ type RbacPolicy struct {
 ```
 
 <a name="NewGroupPolicy"></a>
-### func [NewGroupPolicy](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L69>)
+### func [NewGroupPolicy](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L117>)
 
 ```go
 func NewGroupPolicy(groupKey, target, action, nsp string) *RbacPolicy
@@ -1380,7 +1483,7 @@ NewGroupPolicy 创建新的权限策略实例 策略定义了一个用户组对�
 - \*RbacPolicy: 新创建的权限策略实例
 
 <a name="NewUserPolicy"></a>
-### func [NewUserPolicy](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L89>)
+### func [NewUserPolicy](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L137>)
 
 ```go
 func NewUserPolicy(unionID serializer.HexUUID, groupKey, nsp string) *RbacPolicy
@@ -1399,7 +1502,7 @@ NewUserPolicy 创建新的用户策略实例 用户策略定义了用户与用�
 - \*RbacPolicy: 新创建的用户策略实例
 
 <a name="RbacPolicy.TableName"></a>
-### func \(\*RbacPolicy\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L71>)
+### func \(\*RbacPolicy\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L76>)
 
 ```go
 func (m *RbacPolicy) TableName() string
@@ -1408,7 +1511,7 @@ func (m *RbacPolicy) TableName() string
 TableName 返回 RbacPolicy 对应的数据库表名。
 
 <a name="RbacPolicyTemplate"></a>
-## type [RbacPolicyTemplate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L101-L114>)
+## type [RbacPolicyTemplate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L149-L162>)
 
 RbacPolicyTemplate 表示RBAC策略模板 用于预定义可用的目标对象和操作组合，确保策略的一致性 数据库表名默认为"rbac\_policy\_templates"，通过uniqueIndex:uq\_rbac\_policy\_templates\_target\_action确保唯一性
 
@@ -1430,7 +1533,7 @@ type RbacPolicyTemplate struct {
 ```
 
 <a name="NewRbacPolicyTemplate"></a>
-### func [NewRbacPolicyTemplate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L125>)
+### func [NewRbacPolicyTemplate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L173>)
 
 ```go
 func NewRbacPolicyTemplate(target, action, scope string) *RbacPolicyTemplate
@@ -1449,7 +1552,7 @@ NewRbacPolicyTemplate 创建新的RBAC策略模板实例
 - \*RbacPolicyTemplate: 新创建的策略模板实例
 
 <a name="RbacPolicyTemplate.TableName"></a>
-### func \(\*RbacPolicyTemplate\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L76>)
+### func \(\*RbacPolicyTemplate\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L81>)
 
 ```go
 func (m *RbacPolicyTemplate) TableName() string
@@ -1478,7 +1581,7 @@ type Role struct {
 ```
 
 <a name="Role.TableName"></a>
-### func \(\*Role\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L81>)
+### func \(\*Role\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L86>)
 
 ```go
 func (m *Role) TableName() string
@@ -1502,7 +1605,7 @@ type RolePermission struct {
 ```
 
 <a name="RolePermission.TableName"></a>
-### func \(\*RolePermission\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L86>)
+### func \(\*RolePermission\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L91>)
 
 ```go
 func (m *RolePermission) TableName() string
@@ -1622,7 +1725,7 @@ ResetPassword 重置用户密码
 4. 错误处理使用 errors.WithStack 包装错误信息，便于调试
 
 <a name="User.TableName"></a>
-### func \(\*User\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L91>)
+### func \(\*User\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L96>)
 
 ```go
 func (m *User) TableName() string
@@ -1653,7 +1756,7 @@ type UserPasswordReset struct {
 ```
 
 <a name="UserPasswordReset.TableName"></a>
-### func \(\*UserPasswordReset\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L96>)
+### func \(\*UserPasswordReset\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L101>)
 
 ```go
 func (m *UserPasswordReset) TableName() string

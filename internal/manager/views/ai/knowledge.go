@@ -151,7 +151,7 @@ type KnowledgeDocumentBatchIn struct {
 // KnowledgeDocumentListGet 处理获取知识库文档列表的请求。
 // 基于统一搜索基座 BuildSearchCountQuery 支持分页、排序与过滤（标题/创建/更新时间），
 // 仅返回当前命名空间内的文档。
-func KnowledgeDocumentListGet(c *gin.Context) {
+func KnowledgeDocumentListGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -167,7 +167,7 @@ func KnowledgeDocumentListGet(c *gin.Context) {
 	}
 	var items []*KnowledgeDocumentListOut
 	if query, err := utils.BuildSearchCountQuery(
-		middlewares.GetCoreDatabase(c).Model(&modelsai.KnowledgeDocument{}).
+		deps.Core.Database(c).Model(&modelsai.KnowledgeDocument{}).
 			Where("namespace_name = ?", namespace), &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -189,7 +189,7 @@ func KnowledgeDocumentListGet(c *gin.Context) {
 // KnowledgeSystemDocumentListGet 处理获取系统命名空间知识库文档列表的请求。
 // 与 KnowledgeDocumentListGet 同构，唯一区别是数据范围恒为内置系统命名空间
 // （base.SystemNamespace），不取自客户端命名空间，故为纯只读接口。
-func KnowledgeSystemDocumentListGet(c *gin.Context) {
+func KnowledgeSystemDocumentListGet(c *gin.Context, deps views.Deps) {
 	var in views.KnowledgeDocumentListGetSearchIn
 	if err := defaults.Set(&in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -201,7 +201,7 @@ func KnowledgeSystemDocumentListGet(c *gin.Context) {
 	}
 	var items []*KnowledgeDocumentListOut
 	if query, err := utils.BuildSearchCountQuery(
-		middlewares.GetCoreDatabase(c).Model(&modelsai.KnowledgeDocument{}).
+		deps.Core.Database(c).Model(&modelsai.KnowledgeDocument{}).
 			Where("namespace_name = ?", base.SystemNamespace), &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -223,7 +223,7 @@ func KnowledgeSystemDocumentListGet(c *gin.Context) {
 // KnowledgeDocumentCreate 处理创建知识库文档的请求。
 // 先落库保存文档，随后调用知识库索引将其切块向量化；AI 功能未启用时返回 400，
 // 文档保留（chunkCount=0），待启用后经 reindex 接口重建索引。
-func KnowledgeDocumentCreate(c *gin.Context) {
+func KnowledgeDocumentCreate(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -242,11 +242,11 @@ func KnowledgeDocumentCreate(c *gin.Context) {
 		Format: string(docconv.FormatMarkdown),
 		Status: string(modelsai.KnowledgeDocStatusReady),
 	}
-	if err := middlewares.GetCoreDatabase(c).WithContext(c).Create(doc).Error; err != nil {
+	if err := deps.Core.Database(c).Create(doc).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	comps := middlewares.GetAi(c)
+	comps := deps.Ai.Current()
 	if comps.Knowledge == nil {
 		response.CreateBadBodyMessageError("aiFeatureDisabled").AbortWithGinH(c)
 		return
@@ -261,7 +261,7 @@ func KnowledgeDocumentCreate(c *gin.Context) {
 
 // KnowledgeDocumentDetailGet 处理获取知识库文档详情的请求。
 // 仅允许访问当前命名空间内的文档，不存在时返回 404。
-func KnowledgeDocumentDetailGet(c *gin.Context) {
+func KnowledgeDocumentDetailGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -271,7 +271,7 @@ func KnowledgeDocumentDetailGet(c *gin.Context) {
 		return
 	}
 	instance := modelsai.KnowledgeDocument{}
-	if err := middlewares.GetCoreDatabase(c).WithContext(c).
+	if err := deps.Core.Database(c).
 		Where("id = ? AND namespace_name = ?", id, namespace).
 		First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -302,13 +302,13 @@ func KnowledgeDocumentDetailGet(c *gin.Context) {
 // KnowledgeSystemDocumentDetailGet 处理获取系统命名空间知识库文档详情的请求。
 // 与 KnowledgeDocumentDetailGet 同构，数据范围恒为内置系统命名空间（base.SystemNamespace），
 // 不存在时返回 404；纯只读接口。
-func KnowledgeSystemDocumentDetailGet(c *gin.Context) {
+func KnowledgeSystemDocumentDetailGet(c *gin.Context, deps views.Deps) {
 	id, ok := views.GetUint64Param(c, "id")
 	if !ok {
 		return
 	}
 	instance := modelsai.KnowledgeDocument{}
-	if err := middlewares.GetCoreDatabase(c).WithContext(c).
+	if err := deps.Core.Database(c).
 		Where("id = ? AND namespace_name = ?", id, base.SystemNamespace).
 		First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -341,7 +341,7 @@ func KnowledgeSystemDocumentDetailGet(c *gin.Context) {
 //   - 导入文档（ObjectKey 非空）：仅允许改标题，且标题变更不触发重新解析；请求携带非空
 //     content 时显式返回 400（正文只读，不静默忽略）。
 //   - 手动录入文档：标题/正文均可改，正文变更后同步重建索引（AI 未启用时仅更新文档）。
-func KnowledgeDocumentUpdate(c *gin.Context) {
+func KnowledgeDocumentUpdate(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -351,9 +351,9 @@ func KnowledgeDocumentUpdate(c *gin.Context) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	instance := modelsai.KnowledgeDocument{}
-	if err := db.WithContext(c).Where("id = ? AND namespace_name = ?", in.ID, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND namespace_name = ?", in.ID, namespace).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -367,7 +367,7 @@ func KnowledgeDocumentUpdate(c *gin.Context) {
 			response.CreateBadBodyMessageError("knowledgeImportedContentReadOnly").AbortWithGinH(c)
 			return
 		}
-		if err := db.WithContext(c).Model(&modelsai.KnowledgeDocument{}).
+		if err := db.Model(&modelsai.KnowledgeDocument{}).
 			Where("id = ? AND namespace_name = ?", in.ID, namespace).
 			Update("title", in.Title).Error; err != nil {
 			response.CreateAccidentError(err).AbortWithGinH(c)
@@ -377,14 +377,14 @@ func KnowledgeDocumentUpdate(c *gin.Context) {
 		return
 	}
 	// 采用结构体 Select 更新以触发 crypto 序列化器加密存储（map 更新不会走序列化器）
-	if err := db.WithContext(c).Model(&modelsai.KnowledgeDocument{}).
+	if err := db.Model(&modelsai.KnowledgeDocument{}).
 		Where("id = ? AND namespace_name = ?", in.ID, namespace).
 		Select("title", "content").
 		Updates(&modelsai.KnowledgeDocument{Title: in.Title, Content: serializer.NewCrypto([]byte(in.Content))}).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	comps := middlewares.GetAi(c)
+	comps := deps.Ai.Current()
 	if comps.Knowledge == nil {
 		response.SimpleOK.AbortWithGinH(c)
 		return
@@ -407,7 +407,7 @@ func KnowledgeDocumentUpdate(c *gin.Context) {
 // 逐条按 (id, namespace) 确认文档存在（不存在记录失败明细），再经知识库索引删除
 // 文档及其分块；AI 功能未启用时直接删除文档行（无索引可清理）。导入文档（含 ObjectKey）
 // 在删除行/索引后同步清理 S3 原件，失败计入批量失败明细（不静默忽略），保证「DB 行 ↔ S3 原件」共存亡。
-func KnowledgeDocumentBatchDelete(c *gin.Context) {
+func KnowledgeDocumentBatchDelete(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -421,20 +421,20 @@ func KnowledgeDocumentBatchDelete(c *gin.Context) {
 	if !views.ValidFlexLen(c, ids) {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
-	comps := middlewares.GetAi(c)
+	db := deps.Core.Database(c)
+	comps := deps.Ai.Current()
 	views.BatchExecute(c, ids,
 		func(id uint) string { return strconv.FormatUint(uint64(id), 10) },
 		func(id uint) error {
 			instance := modelsai.KnowledgeDocument{}
-			if err := db.WithContext(c).Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+			if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
 					return response.CreateKnowledgeDocumentNotFoundError(id)
 				}
 				return errors.WithStack(err)
 			}
 			if comps.Knowledge == nil {
-				if err := db.WithContext(c).
+				if err := db.
 					Where("id = ? AND namespace_name = ?", id, namespace).
 					Delete(&modelsai.KnowledgeDocument{}).Error; err != nil {
 					return errors.WithStack(err)
@@ -450,7 +450,7 @@ func KnowledgeDocumentBatchDelete(c *gin.Context) {
 			if err != nil {
 				return errors.WithStack(err)
 			}
-			if err := middlewares.GetObjectCache(c).Remove(c, instance.ObjectKey.Key(), docKey); err != nil {
+			if err := deps.ObjectCache.Remove(c, instance.ObjectKey.Key(), docKey); err != nil {
 				return errors.WithStack(err)
 			}
 			return nil
@@ -464,7 +464,7 @@ func KnowledgeDocumentBatchDelete(c *gin.Context) {
 //     原件解析并重建索引，接口立即返回（chunkCount/hash 为当前值）；文档已在 pending/parsing
 //     时返回 400，避免重复投递。
 //   - 手动录入文档：同步切块向量化并返回最新分块数与内容摘要（status 为 ready）。
-func KnowledgeDocumentReindex(c *gin.Context) {
+func KnowledgeDocumentReindex(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -473,14 +473,14 @@ func KnowledgeDocumentReindex(c *gin.Context) {
 	if !ok {
 		return
 	}
-	comps := middlewares.GetAi(c)
+	comps := deps.Ai.Current()
 	if comps.Knowledge == nil {
 		response.CreateBadBodyMessageError("aiFeatureDisabled").AbortWithGinH(c)
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	doc := modelsai.KnowledgeDocument{}
-	if err := db.WithContext(c).
+	if err := db.
 		Where("id = ? AND namespace_name = ?", id, namespace).
 		First(&doc).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -495,7 +495,7 @@ func KnowledgeDocumentReindex(c *gin.Context) {
 			response.CreateBadBodyMessageError("knowledgeDocumentParsing").AbortWithGinH(c)
 			return
 		}
-		if err := db.WithContext(c).Model(&modelsai.KnowledgeDocument{}).
+		if err := db.Model(&modelsai.KnowledgeDocument{}).
 			Where("id = ? AND namespace_name = ?", id, namespace).
 			Updates(map[string]any{
 				"status":      string(modelsai.KnowledgeDocStatusPending),
@@ -509,7 +509,7 @@ func KnowledgeDocumentReindex(c *gin.Context) {
 			response.CreateAccidentError(err).AbortWithGinH(c)
 			return
 		}
-		if _, err := middlewares.GetPipelineClient(c).EnqueueContext(c, task, asynq.MaxRetry(0)); err != nil {
+		if _, err := deps.PipelineClient.EnqueueContext(c, task, asynq.MaxRetry(0)); err != nil {
 			response.CreateAccidentError(err).AbortWithGinH(c)
 			return
 		}
@@ -598,7 +598,7 @@ type KnowledgeDocumentChunksOut struct {
 // 按 (id, namespace) 定位文档（不存在返回 404），随后读取该文档分块并聚合构建摘要：
 // 分块统计、切片参数、向量模型与维度、索引新鲜度均在此给出。读路径不依赖 AI 能力是否启用
 // （未启用时文档通常未索引，返回空分块与 indexed=false）。
-func KnowledgeDocumentChunksGet(c *gin.Context) {
+func KnowledgeDocumentChunksGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -607,9 +607,9 @@ func KnowledgeDocumentChunksGet(c *gin.Context) {
 	if !ok {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	doc := modelsai.KnowledgeDocument{}
-	if err := db.WithContext(c).Where("id = ? AND namespace_name = ?", id, namespace).First(&doc).Error; err != nil {
+	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&doc).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -617,7 +617,7 @@ func KnowledgeDocumentChunksGet(c *gin.Context) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	overview, err := aiknowledge.BuildChunkOverview(c, db, middlewares.GetAi(c).Params, &doc)
+	overview, err := aiknowledge.BuildChunkOverview(c, db, deps.Ai.Current().Params, &doc)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -643,7 +643,7 @@ func KnowledgeDocumentChunksGet(c *gin.Context) {
 		Chunks: make([]KnowledgeDocumentChunkOut, 0, len(overview.Chunks)),
 	}
 	// 向量模型取自运行时快照的 embedding 档位绑定（未绑定时留空）
-	if info, ok := middlewares.GetAiRuntime(c).Snapshot().Slots()[modelsai.SlotEmbedding]; ok {
+	if info, ok := deps.Ai.Snapshot().Slots()[modelsai.SlotEmbedding]; ok {
 		out.Summary.EmbeddingModel = info.Model
 	}
 	// 向量维度取 embedding 列的实际维度（表或列不可读时记 0），与状态接口共用同一读取来源
@@ -670,14 +670,14 @@ func KnowledgeDocumentChunksGet(c *gin.Context) {
 // KnowledgeSystemDocumentChunksGet 处理获取系统命名空间知识库文档分块明细的请求。
 // 与 KnowledgeDocumentChunksGet 同构，数据范围恒为内置系统命名空间（base.SystemNamespace），
 // 不存在时返回 404；纯只读接口。
-func KnowledgeSystemDocumentChunksGet(c *gin.Context) {
+func KnowledgeSystemDocumentChunksGet(c *gin.Context, deps views.Deps) {
 	id, ok := views.GetUint64Param(c, "id")
 	if !ok {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	doc := modelsai.KnowledgeDocument{}
-	if err := db.WithContext(c).Where("id = ? AND namespace_name = ?", id, base.SystemNamespace).First(&doc).Error; err != nil {
+	if err := db.Where("id = ? AND namespace_name = ?", id, base.SystemNamespace).First(&doc).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -685,7 +685,7 @@ func KnowledgeSystemDocumentChunksGet(c *gin.Context) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	overview, err := aiknowledge.BuildChunkOverview(c, db, middlewares.GetAi(c).Params, &doc)
+	overview, err := aiknowledge.BuildChunkOverview(c, db, deps.Ai.Current().Params, &doc)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -711,7 +711,7 @@ func KnowledgeSystemDocumentChunksGet(c *gin.Context) {
 		Chunks: make([]KnowledgeDocumentChunkOut, 0, len(overview.Chunks)),
 	}
 	// 向量模型取自运行时快照的 embedding 档位绑定（未绑定时留空）
-	if info, ok := middlewares.GetAiRuntime(c).Snapshot().Slots()[modelsai.SlotEmbedding]; ok {
+	if info, ok := deps.Ai.Snapshot().Slots()[modelsai.SlotEmbedding]; ok {
 		out.Summary.EmbeddingModel = info.Model
 	}
 	// 向量维度取 embedding 列的实际维度（表或列不可读时记 0），与状态接口共用同一读取来源
@@ -756,7 +756,7 @@ func (c *knowledgeUploadCounter) Read(p []byte) (int, error) {
 // 处理顺序：请求体限流 → 流式解析表单 → docconv.Detect 做唯一权威格式校验 → AI 启用校验 →
 // 插入 pending 文档行 → 流式加密上传原件并统计字节数 → 回填 size_bytes/object_key →
 // 投递解析任务。任一步失败按「DB 行 ↔ S3 原件共存亡」回滚已产生的副作用，并返回按请求语言本地化的错误。
-func KnowledgeDocumentUpload(c *gin.Context) {
+func KnowledgeDocumentUpload(c *gin.Context, deps views.Deps) {
 	// 请求体上限（含 multipart 表单开销）：先按 Content-Length 早拒，再用 MaxBytesReader
 	// 兜底分块传输/长度未知的场景，二者共同保证超限请求以按请求语言本地化的错误返回 400。
 	if c.Request.ContentLength > maxUploadBytes {
@@ -790,7 +790,7 @@ func KnowledgeDocumentUpload(c *gin.Context) {
 		return
 	}
 	// AI 未启用时导入无意义（正文必须由解析流水线产生）：直接 400，不落库、不上传。
-	if !middlewares.GetAiRuntime(c).Enabled() {
+	if !deps.Ai.Enabled() {
 		response.CreateBadBodyMessageError("aiFeatureDisabled").AbortWithGinH(c)
 		return
 	}
@@ -801,8 +801,8 @@ func KnowledgeDocumentUpload(c *gin.Context) {
 	if title = strings.TrimSpace(title); title == "" {
 		title = strings.TrimSuffix(filepath.Base(originalName), filepath.Ext(originalName))
 	}
-	db := middlewares.GetCoreDatabase(c)
-	cache := middlewares.GetObjectCache(c)
+	db := deps.Core.Database(c)
+	cache := deps.ObjectCache
 	doc := &modelsai.KnowledgeDocument{
 		NamespaceName: namespace,
 		Title:         title,
@@ -816,7 +816,7 @@ func KnowledgeDocumentUpload(c *gin.Context) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	if err := db.WithContext(c).Create(doc).Error; err != nil {
+	if err := db.Create(doc).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
@@ -827,7 +827,7 @@ func KnowledgeDocumentUpload(c *gin.Context) {
 		if err := cache.Remove(c, objectKey, docKey); err != nil {
 			middlewares.GetLogger(c).Warnf(c, nil, "knowledge upload rollback: remove object %q failed, err=%v", objectKey, err)
 		}
-		if err := db.WithContext(c).Where("id = ?", doc.ID).Delete(&modelsai.KnowledgeDocument{}).Error; err != nil {
+		if err := db.Where("id = ?", doc.ID).Delete(&modelsai.KnowledgeDocument{}).Error; err != nil {
 			middlewares.GetLogger(c).Warnf(c, nil, "knowledge upload rollback: delete document %d failed, err=%v", doc.ID, err)
 		}
 	}
@@ -843,7 +843,7 @@ func KnowledgeDocumentUpload(c *gin.Context) {
 		return
 	}
 	// 结构体 + Select 更新以触发 s3crypto 序列化器（map 更新不会走序列化器）
-	if err := db.WithContext(c).Model(&modelsai.KnowledgeDocument{}).
+	if err := db.Model(&modelsai.KnowledgeDocument{}).
 		Where("id = ?", doc.ID).
 		Select("size_bytes", "object_key").
 		Updates(&modelsai.KnowledgeDocument{
@@ -860,7 +860,7 @@ func KnowledgeDocumentUpload(c *gin.Context) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	if _, err := middlewares.GetPipelineClient(c).EnqueueContext(c, task, asynq.MaxRetry(0)); err != nil {
+	if _, err := deps.PipelineClient.EnqueueContext(c, task, asynq.MaxRetry(0)); err != nil {
 		rollback()
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -878,7 +878,7 @@ func KnowledgeDocumentUpload(c *gin.Context) {
 // 该接口返回二进制流，不经 views.StructMetaGinHandler 的统一 JSON 响应封装：统一响应会把
 // 结果包成 {code,data} JSON，破坏二进制内容与下载文件名，故照 plaintext.S3PlaintextGet 的
 // 既有先例直接写响应体（不改变框架响应语义，因为此接口无 JSON 出参）。
-func KnowledgeDocumentDownload(c *gin.Context) {
+func KnowledgeDocumentDownload(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -888,7 +888,7 @@ func KnowledgeDocumentDownload(c *gin.Context) {
 		return
 	}
 	doc := modelsai.KnowledgeDocument{}
-	if err := middlewares.GetCoreDatabase(c).WithContext(c).
+	if err := deps.Core.Database(c).
 		Where("id = ? AND namespace_name = ?", id, namespace).
 		First(&doc).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -908,7 +908,7 @@ func KnowledgeDocumentDownload(c *gin.Context) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	rc, err := middlewares.GetObjectCache(c).Open(c, doc.ObjectKey.Key(), docKey)
+	rc, err := deps.ObjectCache.Open(c, doc.ObjectKey.Key(), docKey)
 	if err != nil {
 		if s3.IsNotExists(err) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)

@@ -1,19 +1,12 @@
 package admin
 
 import (
-	"context"
-	"encoding/json"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/samber/do/v2"
-	clientv3 "go.etcd.io/etcd/client/v3"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
-	"zhongkuisec.com/zhongkui/internal/pkg/errors"
-	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
+	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/pkg/health"
-	"zhongkuisec.com/zhongkui/internal/pkg/validator"
-	"zhongkuisec.com/zhongkui/internal/provider"
 )
 
 // ServiceItemOut 单个服务实例运行状态输出项。
@@ -60,38 +53,17 @@ func newServiceItemOut(info health.ServiceInfo) ServiceItemOut {
 	}
 }
 
-// ServiceListGet 处理服务状态列表请求：读取 etcd 服务目录，返回运行中服务实例列表。
-// 由于需从注入器取 viper 与 etcd 客户端，返回 gin.HandlerFunc 闭包。
-func ServiceListGet(i do.Injector) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		viper, err := provider.InvokeViper(i)
-		if err != nil {
-			response.CreateAccidentError(err).AbortWithGinH(c)
-			return
-		}
-		client := provider.MustInvokeEtcdClient(i)
-		cfg, err := health.ExtractConfig(viper, validator.Validate)
-		if err != nil {
-			response.CreateAccidentError(err).AbortWithGinH(c)
-			return
-		}
-
-		ctx, cancel := context.WithTimeout(c, 5*time.Second)
-		defer cancel()
-		prefix := etcd.WithPrefix(cfg.Registry.KeyPrefix)
-		resp, err := client.Get(ctx, prefix, clientv3.WithPrefix())
-		if err != nil {
-			response.CreateAccidentError(errors.WithStack(err)).AbortWithGinH(c)
-			return
-		}
-		items := make([]ServiceItemOut, 0, len(resp.Kvs))
-		for _, kv := range resp.Kvs {
-			var info health.ServiceInfo
-			if err := json.Unmarshal(kv.Value, &info); err != nil {
-				continue
-			}
-			items = append(items, newServiceItemOut(info))
-		}
-		response.SimpleOK.AbortWithGinW(c, ServiceListOut{Items: items})
+// ServiceListGet 处理服务状态列表请求：经健康管理器读取 etcd 服务目录，
+// 返回运行中服务实例列表；视图层不感知 etcd 键布局与查询超时。
+func ServiceListGet(c *gin.Context, deps views.Deps) {
+	infos, err := deps.Health.Services(c)
+	if err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
 	}
+	items := make([]ServiceItemOut, 0, len(infos))
+	for _, info := range infos {
+		items = append(items, newServiceItemOut(info))
+	}
+	response.SimpleOK.AbortWithGinW(c, ServiceListOut{Items: items})
 }

@@ -32,7 +32,6 @@ func setupGroupTestRouter(db *database.DB, namespace string) *gin.Engine {
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
 		c.Set(middlewares.NamespaceCtxName, namespace)
 		c.Next()
 	})
@@ -97,7 +96,7 @@ func TestGroupListGet(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		r := setupGroupTestRouter(db, base.DefaultNamespace)
-		r.POST("/api/v1/admin/group/list", GroupListGet)
+		r.POST("/api/v1/admin/group/list", views.Bind(newAdminTestDeps(db, nil), GroupListGet))
 
 		Convey("应只返回本命名空间与共享用户组", func() {
 			db.Create(&core.Group{OwnerNamespace: base.DefaultNamespace, Name: "zk-test-group-own"})
@@ -136,7 +135,7 @@ func TestGroupListKeywordIsolation(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		r := setupGroupTestRouter(db, base.DefaultNamespace)
-		r.POST("/api/v1/admin/group/list", GroupListGet)
+		r.POST("/api/v1/admin/group/list", views.Bind(newAdminTestDeps(db, nil), GroupListGet))
 
 		db.Create(&core.Group{OwnerNamespace: base.DefaultNamespace, Name: "zk-kw-group-own"})
 		db.Create(&core.Group{OwnerNamespace: base.WideMatchLabel, Name: "zk-kw-group-shared"})
@@ -186,7 +185,7 @@ func TestGroupCreate(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		r := setupGroupTestRouter(db, base.DefaultNamespace)
-		r.POST("/api/v1/admin/group/create", GroupCreate)
+		r.POST("/api/v1/admin/group/create", views.Bind(newAdminTestDeps(db, nil), GroupCreate))
 
 		Convey("应创建归属请求命名空间的非内置用户组", func() {
 			body := []byte(`{"name":"zk-test-group-new","description":"新创建的用户组"}`)
@@ -221,7 +220,7 @@ func TestGroupDelete(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		r := setupGroupTestRouter(db, base.DefaultNamespace)
-		r.POST("/api/v1/admin/group/delete", GroupBatchDelete)
+		r.POST("/api/v1/admin/group/delete", views.Bind(newAdminTestDeps(db, nil), GroupBatchDelete))
 
 		Convey("应删除本租户用户组并保持幂等", func() {
 			db.Create(&core.Group{OwnerNamespace: base.DefaultNamespace, Name: "zk-test-group-del"})

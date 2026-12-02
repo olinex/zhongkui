@@ -167,33 +167,34 @@ func setupI18nMiddleware() gin.HandlerFunc {
 }
 
 // registerTagRuleTestRoutes 注册标签规则管理路由（与 router.go 的注册保持一致）。
-func registerTagRuleTestRoutes(r *gin.Engine, engine *tagengine.Engine) {
-	// 测试引擎未绑定 etcd：写路径 BroadcastChange 快速失败，验证广播降级不阻断响应
-	engineMiddleware := middlewares.TagRuleEngineMiddleware(engine)
+// 静态依赖（核心库 / sqlite vtable 池 / 标签引擎）经 views.Bind 在注册期注入，
+// 与生产装配一致；测试引擎未绑定 etcd，写路径 BroadcastChange 快速失败，
+// 用于验证广播降级不阻断响应。
+func registerTagRuleTestRoutes(r *gin.Engine, deps views.Deps) {
 	admin := r.Group("/tag-event")
 	{
-		admin.POST("/tag-rule/list", TagRuleListGet)
+		admin.POST("/tag-rule/list", views.Bind(deps, TagRuleListGet))
 		admin.OPTIONS("/tag-rule/list", views.ListMetaGinHandler[*views.TagRuleListGetSearchIn, *TagRuleListOut]())
-		admin.POST("/tag-rule/create", engineMiddleware, TagRuleCreate)
-		admin.POST("/tag-rule/:id/get", TagRuleDetailGet)
-		admin.POST("/tag-rule/:id/update", engineMiddleware, TagRuleUpdate)
-		admin.POST("/tag-rule/delete", engineMiddleware, TagRuleBatchDelete)
-		admin.POST("/tag-rule/enable", engineMiddleware, TagRuleBatchSetEnabled(true))
-		admin.POST("/tag-rule/disable", engineMiddleware, TagRuleBatchSetEnabled(false))
+		admin.POST("/tag-rule/create", views.Bind(deps, TagRuleCreate))
+		admin.POST("/tag-rule/:id/get", views.Bind(deps, TagRuleDetailGet))
+		admin.POST("/tag-rule/:id/update", views.Bind(deps, TagRuleUpdate))
+		admin.POST("/tag-rule/delete", views.Bind(deps, TagRuleBatchDelete))
+		admin.POST("/tag-rule/enable", views.Bind(deps, TagRuleBatchSetEnabled(true)))
+		admin.POST("/tag-rule/disable", views.Bind(deps, TagRuleBatchSetEnabled(false)))
 		admin.POST("/tag-rule/validate", TagRuleValidate)
 		admin.POST("/tag-rule/model/metadata", TagRuleModelMetadata)
-		admin.POST("/tag-rule/model/samples", TagRuleModelSamples)
-		admin.POST("/tag-rule/single/dry-run", engineMiddleware, TagRuleDryRun)
-		admin.POST("/tag-rule/group/dry-run", engineMiddleware, TagRuleDryRunGroup)
-		admin.POST("/tag-rule/:id/version/list", TagRuleVersionList)
-		admin.POST("/tag-rule/:id/version/:version/rollback", engineMiddleware, TagRuleVersionRollback)
+		admin.POST("/tag-rule/model/samples", views.Bind(deps, TagRuleModelSamples))
+		admin.POST("/tag-rule/single/dry-run", views.Bind(deps, TagRuleDryRun))
+		admin.POST("/tag-rule/group/dry-run", views.Bind(deps, TagRuleDryRunGroup))
+		admin.POST("/tag-rule/:id/version/list", views.Bind(deps, TagRuleVersionList))
+		admin.POST("/tag-rule/:id/version/:version/rollback", views.Bind(deps, TagRuleVersionRollback))
 	}
 }
 
 // setupTagRuleTestRouter 创建测试路由引擎，注入 i18n、日志、数据库、
-// 命名空间（固定 default）、sqlite vtable 池与标签引擎中间件。
+// 命名空间（固定 default）、sqlite vtable 池与标签引擎（均经注册期依赖注入）。
 // 写路径运行期样例校验（withTagRuleSQLitePool）依赖请求命名空间的数据源池，
-// 未注入会经 GetSQLiteVTabPools panic；测试未注册任何数据源，池保持空，
+// 池未装配时按零值处理；测试未注册任何数据源，池保持空，
 // sqlite.query 按未绑池语义处理。
 // 同时注入测试用户与「全部权限点放行」的 RBAC 策略：dry-run 的 crypto.reveal 需按字段
 // 明文查看权限过滤，未注入用户 / 策略时一律拒绝。字段级拒绝语义见 setupTagRuleTestRouterWithAuthz。
@@ -239,11 +240,6 @@ func setupTagRuleTestRouterWithAuthz(db *database.DB, engine *tagengine.Engine, 
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newTagRuleTestLogger()))
 	pools := vtab.NewPools(nil)
-	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
-		c.Set(middlewares.SQLiteVTabPoolsCtxName, pools)
-		c.Next()
-	})
 	// 模拟生产环境 NamespaceMiddleware：固定使用 default 命名空间
 	r.Use(func(c *gin.Context) {
 		c.Set(middlewares.NamespaceCtxName, middlewares.DefaultNamespace)
@@ -255,7 +251,11 @@ func setupTagRuleTestRouterWithAuthz(db *database.DB, engine *tagengine.Engine, 
 		c.Set(middlewares.UserCtxName, user)
 		c.Next()
 	})
-	registerTagRuleTestRoutes(r, engine)
+	registerTagRuleTestRoutes(r, views.Deps{
+		Core:            views.NewDBDeps(db),
+		SQLiteVTabPools: pools,
+		TagRuleEngine:   engine,
+	})
 	return r
 }
 

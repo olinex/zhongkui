@@ -8,7 +8,6 @@ package views
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/samber/do/v2"
 )
 
 // RegisterContext 路由注册上下文。
@@ -17,43 +16,19 @@ type RegisterContext struct {
 	Engine *gin.Engine
 	// V1Group /api/v1 API 版本路由组。
 	V1Group *gin.RouterGroup
-	// Injector 依赖注入容器。
-	Injector do.Injector
+	// Deps 注册期注入给 handler 的静态依赖集合（装配层填充；离线装配为零值）。
+	Deps Deps
+
+	// TenantChain 租户路由的标准访问控制链：
+	// 命名空间提取 → 租户校验 → 认证器注入 → 强制认证 → RBAC 策略注入 → 授权。
+	// 顺序即语义：租户必须先于认证确定，凭据才能在正确的租户范围内鉴权。
+	TenantChain Chain
+	// SystemTenantChain 与 TenantChain 同构，但命名空间固定为内置 system，
+	// 供语义上只能在 system 下执行的平台级接口使用。
+	SystemTenantChain Chain
 
 	// Authenticator 认证器中间件，将认证器实例注入请求上下文。
 	Authenticator gin.HandlerFunc
-	// ForceAuthenticate 强制认证中间件，要求请求必须通过 JWT 认证。
+	// ForceAuthenticate 强制认证中间件，要求请求必须通过受支持的凭据认证。
 	ForceAuthenticate gin.HandlerFunc
-	// Policy RBAC 策略中间件，将策略引擎注入请求上下文。
-	Policy gin.HandlerFunc
-	// RbacSync RBAC 策略同步中间件，将模块层策略同步器注入请求上下文。
-	RbacSync gin.HandlerFunc
-	// Authorize 权限验证中间件：基于请求路径（web:{FullPath}）+ HTTP 方法动态授权。
-	Authorize gin.HandlerFunc
-	// CoreDatabase 数据库中间件，将核心数据库连接注入请求上下文。
-	CoreDatabase gin.HandlerFunc
-	// RawDatabase raw 库中间件，供标签事件规则 dry-run 查询 tag_summings。
-	RawDatabase gin.HandlerFunc
-	// S3 S3 客户端中间件，供原始流量 body 明文读取。
-	S3 gin.HandlerFunc
-	// ObjectCache S3 通用加密对象缓存中间件，供知识库原件上传/下载/清理使用。
-	ObjectCache gin.HandlerFunc
-	// Etcd etcd 客户端中间件，将 etcd 客户端注入请求上下文。
-	Etcd gin.HandlerFunc
-	// Namespace 命名空间中间件，处理多租户命名空间隔离。
-	Namespace gin.HandlerFunc
-	// PipelineInspector 管道检查中间件，将管道检查器注入请求上下文。
-	PipelineInspector gin.HandlerFunc
-	// PipelineClient 管道投递客户端中间件，将 asynq 投递客户端注入请求上下文。
-	PipelineClient gin.HandlerFunc
-	// TagRuleEngine 标签规则引擎中间件，将标签引擎注入请求上下文。
-	TagRuleEngine gin.HandlerFunc
-	// FeatureRegistry 全局功能开关注册表中间件。
-	FeatureRegistry gin.HandlerFunc
-	// MessagePool 消息渠道连接池中间件。
-	MessagePool gin.HandlerFunc
-	// SQLiteVTabPools SQLite vtable 池持有者中间件。
-	SQLiteVTabPools gin.HandlerFunc
-	// Ai AI 助手组件中间件。
-	Ai gin.HandlerFunc
 }

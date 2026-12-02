@@ -28,14 +28,13 @@ import (
 	ai "zhongkuisec.com/zhongkui/internal/ai"
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
+	"zhongkuisec.com/zhongkui/internal/manager/views"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto/key"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
-	"zhongkuisec.com/zhongkui/internal/pkg/pipeline"
-	"zhongkuisec.com/zhongkui/internal/pkg/s3"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 	"zhongkuisec.com/zhongkui/internal/pkg/testdb"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
@@ -188,6 +187,13 @@ func newEnabledAiRuntime(t *testing.T, db *database.DB) *ai.Runtime {
 	return rt
 }
 
+// newAiTestDeps 构造 ai 域的注册期依赖（核心库 / AI 运行时 / 对象缓存 / 管道投递客户端），
+// 供测试以 views.Bind 注册路由，与生产装配一致。对象缓存与管道客户端留零值：
+// 被测分支均在触达它们之前返回，故无需真实 S3/asynq。
+func newAiTestDeps(db *database.DB, rt *ai.Runtime) views.Deps {
+	return views.Deps{Core: views.NewDBDeps(db), Ai: rt}
+}
+
 // newKnowledgeTestRouter 创建知识库文档测试路由引擎，注入 i18n、日志、核心库、命名空间、
 // AI 运行时、对象缓存与管道投递客户端。对象缓存与管道客户端以类型化 nil 注入：被测分支均在
 // 触达它们之前返回，故无需真实 S3/asynq。
@@ -197,17 +203,13 @@ func newKnowledgeTestRouter(db *database.DB, namespace string, rt *ai.Runtime) *
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newKnowledgeTestLogger()))
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
 		c.Set(middlewares.NamespaceCtxName, namespace)
-		c.Set(middlewares.AiRuntimeCtxName, rt)
-		c.Set(middlewares.ObjectCacheCtxName, (*s3.ObjectCache)(nil))
-		c.Set(middlewares.PipelineClientCtxName, (*pipeline.Client)(nil))
 		c.Next()
 	})
 	group := r.Group("/ai/doc")
-	group.POST("/upload", KnowledgeDocumentUpload)
-	group.POST("/:id/update", KnowledgeDocumentUpdate)
-	group.POST("/:id/reindex", KnowledgeDocumentReindex)
+	group.POST("/upload", views.Bind(newAiTestDeps(db, rt), KnowledgeDocumentUpload))
+	group.POST("/:id/update", views.Bind(newAiTestDeps(db, rt), KnowledgeDocumentUpdate))
+	group.POST("/:id/reindex", views.Bind(newAiTestDeps(db, rt), KnowledgeDocumentReindex))
 	return r
 }
 

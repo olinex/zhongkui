@@ -47,7 +47,7 @@ import (
 //   - 配置缺失/未启用 → Configured=false。
 //
 // 探测自建客户端（db/redis/etcd/grpc）用完后显式 Close，避免连接/协程泄漏。
-func NewDependencyRegistry(ctx context.Context, i do.Injector) (*status.Registry, error) {
+func NewDependencyRegistry(i do.Injector) (*status.Registry, error) {
 	viper, err := InvokeViper(i)
 	if err != nil {
 		return nil, errors.WithStack(err)

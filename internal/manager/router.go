@@ -19,10 +19,11 @@
 //
 // RouteRegister 是装配入口，其顺序本身即隐含约束：先初始化命名空间缓存（core.Cache.SetDB 后
 // Load，使多租户隔离在首个请求前就绪），再经 datasourcepkg.Reload 依据已启用数据源恢复 SQLite
-// 虚拟表注册（保证重启后 rego sqlite.query 立即可查），随后从注入器取用各中间件所依赖的实例
-// （Etcd / 核心库与 raw 库 / S3 / ObjectCache / Pipeline / TagEngine / FeatureRegistry /
-// MessagePool / AI 运行时等），最后构造 views.RegisterContext 并逐个调用子包的 RegisterRoutes。
-// RegisterContext 把全局引擎、/api/v1 版本组、注入器与全部中间件实例聚合为一个可复用的注册句柄，
+// 虚拟表注册（保证重启后 rego sqlite.query 立即可查），随后从注入器取用视图层所需的静态依赖
+// （核心库与 raw 库 / etcd / S3 / ObjectCache / Pipeline / TagEngine / FeatureRegistry /
+// MessagePool / AI 运行时等）与领域管理器（如健康管理器，由 provider 层装配），最后构造
+// views.RegisterContext 并逐个调用子包的 RegisterRoutes。RegisterContext 把全局引擎、/api/v1
+// 版本组、访问控制链、认证中间件与静态依赖集合（views.Deps）聚合为一个可复用的注册句柄，
 // 使每个业务子包都能在自身目录内完成自己域内的路由声明，避免路由散落在包外，也让「新增一个业务域」
 // 退化为新增一个 views 子包并在 RouteRegister 中挂一行。
 //
@@ -31,11 +32,11 @@
 // 中间件分两级，作用域不同。全局链对所有请求生效，顺序即执行顺序：gin.Recovery 兜底 panic，
 // OtelMiddleware 记录追踪与指标，ConfigMiddleware 注入配置，SecureHeaders / CORS 设置安全与跨域
 // 响应头，ZapLoggerMiddleware 输出结构化访问日志，TranslateMiddleware 注入多语言本地化器。分组
-// 中间件按路由组选择性挂载：认证（ForceAuthenticate 强制 JWT）与 RBAC 授权（Policy 注入策略引擎，
-// Authorize 依据请求路径 web:{FullPath} 与 HTTP 方法动态校验权限，权限点取值由 `rbac_policy_templates`
-// 约束）构成访问控制主干；Core/Raw 数据库、S3/ObjectCache、Etcd、Namespace、Pipeline
-// Inspector/Client、TagRuleEngine、FeatureRegistry、MessagePool、SQLiteVTabPools 与 Ai 等中间件
-// 把请求所需的具体依赖注入上下文，使处理器无需自行获取依赖、只消费上下文中的实例。
+// 中间件由 views.RegisterContext 的 TenantChain（或固定 system 的 SystemTenantChain）统一组装，
+// 顺序即语义：命名空间提取 → 租户校验（存在性 / 暂停）→ 认证（凭据在租户范围内校验自身可用性）→
+// RBAC 策略注入 → 授权（路径 web:{FullPath} + HTTP 方法 + 命名空间）。与请求无关的静态依赖在
+// 注册期经 views.Deps 注入，处理器以 views.Bind 绑定、请求期零查找；数据库依赖只经
+// DBDeps.Database(c) 取绑定请求上下文的会话，不再有依赖注入中间件。
 //
 // ## 统一错误与公共端点
 //
@@ -95,6 +96,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/models/core"
+	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 	"zhongkuisec.com/zhongkui/internal/provider"
@@ -110,6 +112,7 @@ func RouteRegister(ctx context.Context, i do.Injector) error {
 	rawDB := provider.MustInvokeRawDatabase(i)
 	s3Client := provider.MustInvokeS3(i)
 	objCache := provider.MustInvokeObjectCache(i)
+	healthManager := provider.MustInvokeHealthManager(i)
 
 	// 初始化命名空间缓存：设置数据库引用并预加载全量命名空间
 	core.Cache.SetDB(coreDB)
@@ -190,37 +193,15 @@ func RouteRegister(ctx context.Context, i do.Injector) error {
 	forceAuthenticateMiddleware := authenticator.AuthenticateMiddleware(false)
 	// Policy - RBAC策略中间件，将策略引擎注入请求上下文
 	policyMiddleware := middlewares.RbacPolicyMiddleware(rbac)
-	// RbacSync - RBAC 策略同步中间件，将模块层策略同步器注入请求上下文供写路径广播
-	rbacSyncMiddleware := middlewares.RbacSyncMiddleware(rbacSync)
 	// Authorize - 权限验证中间件：基于请求路径（web:{FullPath}）+ HTTP 方法
 	// 动态授权，权限点由 rbac_policy_templates 模板校验合法范围、用户组策略生效
 	authorizeMiddleware := middlewares.RbacPolicyAuthorizeMiddleware()
-	// CoreDatabase - 数据库中间件，将核心数据库连接注入请求上下文
-	coreDatabaseMiddleware := middlewares.CoreDatabaseMiddleware(coreDB)
-	// RawDatabase - raw 库中间件，供标签事件规则 dry-run 查询 tag_summings
-	rawDatabaseMiddleware := middlewares.RawDatabaseMiddleware(rawDB)
-	// S3 - S3 客户端中间件，供原始流量 body 明文读取
-	s3Middleware := middlewares.S3ClientMiddleware(s3Client)
-	// ObjectCache - S3 通用加密对象缓存中间件，供知识库原件上传/下载/清理使用
-	objectCacheMiddleware := middlewares.ObjectCacheMiddleware(objCache)
-	// Etcd - etcd客户端中间件，将etcd客户端注入请求上下文
-	etcdMiddleware := middlewares.EtcdClientMiddleware(etcd)
-	// Namespace - 命名空间中间件，处理多租户命名空间隔离
+	// Namespace - 命名空间提取中间件（只解析请求来源，不做校验）
 	namespaceMiddleware := middlewares.NamespaceMiddleware(&cfg.Namespace)
-	// PipelineInspector - 管道检查中间件，将管道检查器注入请求上下文
-	pipelineInspectorMiddleware := middlewares.PipelineInspectorMiddleware(inspector)
-	// PipelineClient - 管道投递客户端中间件，将 asynq 投递客户端注入请求上下文
-	pipelineClientMiddleware := middlewares.PipelineClientMiddleware(pipelineClient)
-	// TagRuleEngine - 标签规则引擎中间件，将标签引擎注入请求上下文
-	tagRuleEngineMiddleware := middlewares.TagRuleEngineMiddleware(tagEngine)
-	// FeatureRegistry - 全局功能开关注册表中间件
-	featureRegistryMiddleware := middlewares.FeatureRegistryMiddleware(featureRegistry)
-	// MessagePool - 消息渠道连接池中间件
-	messagePoolMiddleware := middlewares.MessagePoolMiddleware(messagePool)
-	// SQLiteVTabPools - SQLite vtable 池持有者中间件
-	sqliteVTabPoolsMiddleware := middlewares.SQLiteVTabPoolsMiddleware(sqliteVTabPools)
-	// Ai - AI 助手运行时中间件
-	aiMiddleware := middlewares.AiMiddleware(aiRuntime)
+	// SystemNamespace - 固定到 system 的命名空间中间件，供平台级接口（LLM 配置 / ETL）使用
+	systemNamespaceMiddleware := middlewares.FixedNamespaceMiddleware(&cfg.Namespace, base.SystemNamespace)
+	// Tenant - 租户校验中间件，命名空间必须存在且处于 active（须在 Namespace 之后）
+	tenantMiddleware := middlewares.TenantMiddleware()
 
 	// ==================== 默认错误处理 ====================
 	// 重写Gin框架的默认错误响应，提供统一的错误格式和国际化支持
@@ -243,30 +224,52 @@ func RouteRegister(ctx context.Context, i do.Injector) error {
 	// ==================== API路由注册 ====================
 	// 以下部分注册所有业务API路由，按照功能模块进行分组
 
+	// 租户路由的标准访问控制链：命名空间提取 → 租户校验 → 认证器注入 → 强制认证 →
+	// RBAC 策略注入 → 授权。顺序即语义：租户必须先于认证确定，凭据才能在正确的租户范围内鉴权。
+	// 各域在此基础上 Append 自己的数据库 / S3 / etcd 等依赖（见 views.Chain）。
+	tenantChain := views.NewChain(
+		namespaceMiddleware,
+		tenantMiddleware,
+		authenticatorMiddleware,
+		forceAuthenticateMiddleware,
+		policyMiddleware,
+		authorizeMiddleware,
+	)
+	// 平台级接口（admin/llm、etl）固定 system 命名空间，其余顺序与租户链完全一致
+	systemTenantChain := views.NewChain(
+		systemNamespaceMiddleware,
+		tenantMiddleware,
+		authenticatorMiddleware,
+		forceAuthenticateMiddleware,
+		policyMiddleware,
+		authorizeMiddleware,
+	)
+
 	// 创建API版本根路径组：/api/v1
 	// 所有业务API都挂载在此路径下，便于版本管理和路由组织
 	rc := &views.RegisterContext{
-		Engine:            engine,
-		V1Group:           engine.Group("/api/v1"),
-		Injector:          i,
+		Engine:  engine,
+		V1Group: engine.Group("/api/v1"),
+		Deps: views.Deps{
+			PipelineInspector: inspector,
+			PipelineClient:    pipelineClient,
+			Etcd:              etcd,
+			S3:                s3Client,
+			Core:              views.NewDBDeps(coreDB),
+			Raw:               views.NewDBDeps(rawDB),
+			MessagePool:       messagePool,
+			SQLiteVTabPools:   sqliteVTabPools,
+			TagRuleEngine:     tagEngine,
+			RbacSync:          rbacSync,
+			FeatureRegistry:   featureRegistry,
+			Ai:                aiRuntime,
+			ObjectCache:       objCache,
+			Health:            healthManager,
+		},
 		Authenticator:     authenticatorMiddleware,
 		ForceAuthenticate: forceAuthenticateMiddleware,
-		Policy:            policyMiddleware,
-		RbacSync:          rbacSyncMiddleware,
-		Authorize:         authorizeMiddleware,
-		CoreDatabase:      coreDatabaseMiddleware,
-		RawDatabase:       rawDatabaseMiddleware,
-		S3:                s3Middleware,
-		ObjectCache:       objectCacheMiddleware,
-		Etcd:              etcdMiddleware,
-		Namespace:         namespaceMiddleware,
-		PipelineInspector: pipelineInspectorMiddleware,
-		PipelineClient:    pipelineClientMiddleware,
-		TagRuleEngine:     tagRuleEngineMiddleware,
-		FeatureRegistry:   featureRegistryMiddleware,
-		MessagePool:       messagePoolMiddleware,
-		SQLiteVTabPools:   sqliteVTabPoolsMiddleware,
-		Ai:                aiMiddleware,
+		TenantChain:       tenantChain,
+		SystemTenantChain: systemTenantChain,
 	}
 
 	// ==================== 全局功能开关端点与业务路由 ====================

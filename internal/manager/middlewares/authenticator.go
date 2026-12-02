@@ -18,8 +18,10 @@ type CredentialAuthenticator interface {
 	Name() string
 	// Match 报告当前请求是否携带本认证方式的凭据。
 	Match(c *gin.Context) bool
-	// AuthenticateRequest 认证当前请求；成功返回用户，失败返回业务错误。
-	AuthenticateRequest(c *gin.Context) (*core.User, *response.CodeError)
+	// AuthenticateRequest 认证当前请求。
+	// namespace 是调用方已解析的租户命名空间；空串表示账号级路由（无租户范围）。
+	// 租户级凭据据此校验自身是否在该租户内可用，账号级凭据可忽略该参数。
+	AuthenticateRequest(c *gin.Context, namespace string) (*core.User, *response.CodeError)
 }
 
 const (
@@ -89,6 +91,10 @@ func (a *Authenticator) AuthenticatorMiddleware() gin.HandlerFunc {
 // AuthenticateMiddleware 认证中间件：按注册顺序选择第一个匹配的认证器执行认证，
 // 成功时把用户写入上下文；无任何凭据命中时按 allowAnonymous 注入匿名用户或返回 401。
 //
+// 租户级路由须先挂载 NamespaceMiddleware + TenantMiddleware，认证器据此在正确的租户范围内
+// 校验凭据（访问密钥的绑定命名空间 / JWT 的命名空间成员关系）；账号级路由不挂载这两者，
+// 传给认证器的 namespace 为空串，代表无租户范围。
+//
 // 参数:
 //   - allowAnonymous: 是否允许匿名访问
 //
@@ -98,12 +104,16 @@ func (a *Authenticator) AuthenticateMiddleware(allowAnonymous bool) gin.HandlerF
 	return func(c *gin.Context) {
 		_, span := StartMiddlewareSpan(c, "authenticate")
 		defer span.End()
-		attrs := []attribute.KeyValue{attribute.Bool("allow-anon", allowAnonymous)}
+		namespace := CurrentNamespace(c)
+		attrs := []attribute.KeyValue{
+			attribute.Bool("allow-anon", allowAnonymous),
+			attribute.String("namespace", namespace),
+		}
 		for _, item := range a.authenticators {
 			if !item.Match(c) {
 				continue
 			}
-			user, codeErr := item.AuthenticateRequest(c)
+			user, codeErr := item.AuthenticateRequest(c, namespace)
 			if codeErr != nil {
 				attrs = append(attrs, attribute.String("method", item.Name()))
 				span.SetAttributes(attrs...)

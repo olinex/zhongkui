@@ -14,7 +14,6 @@ import (
 	"go.uber.org/zap/zapcore"
 
 	"zhongkuisec.com/zhongkui/internal/manager/features"
-	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 	"zhongkuisec.com/zhongkui/internal/pkg/mail"
@@ -37,15 +36,11 @@ func createTestLoggingLogger() *logging.Logger {
 	return &logging.Logger{SugaredLogger: zapLogger.Sugar()}
 }
 
-// setupUserSelfTestRouterWithDB 创建注入核心数据库的测试路由
-func setupUserSelfTestRouterWithDB(db *database.DB) *gin.Engine {
+// setupUserSelfTestRouterWithDB 创建功能开关测试路由（i18n 中间件）。
+func setupUserSelfTestRouterWithDB(_ *database.DB) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
-	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
-		c.Next()
-	})
 	return r
 }
 
@@ -54,8 +49,12 @@ func TestFeaturesListGet(t *testing.T) {
 		db := createUserSelfTestDB(t)
 		route := func(cfg *mail.Config) *gin.Engine {
 			r := setupUserSelfTestRouterWithDB(db)
-			r.Use(middlewares.FeatureRegistryMiddleware(features.NewRegistry(features.PasswordReset(mail.NewSender(cfg, createTestLoggingLogger(), message.NewPool())))))
-			r.POST("/api/v1/features/list", FeaturesListGet)
+			// 功能开关注册表经注册期依赖注入，与生产装配一致
+			deps := Deps{
+				Core:            NewDBDeps(db),
+				FeatureRegistry: features.NewRegistry(features.PasswordReset(mail.NewSender(cfg, createTestLoggingLogger(), message.NewPool()))),
+			}
+			r.POST("/api/v1/features/list", Bind(deps, FeaturesListGet))
 			return r
 		}
 

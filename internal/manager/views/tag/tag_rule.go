@@ -345,7 +345,7 @@ type TagRuleDryRunOut struct {
 
 // TagRuleListGet 处理获取标签规则列表的请求。
 // 支持分页、排序与过滤（时间/名称/目标类型/启用状态），仅返回当前命名空间内的规则。
-func TagRuleListGet(c *gin.Context) {
+func TagRuleListGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -360,7 +360,7 @@ func TagRuleListGet(c *gin.Context) {
 		return
 	}
 	var items []*TagRuleListOut
-	db := middlewares.GetCoreDatabase(c).Model(&tag.TagRule{}).Where("namespace_name = ?", namespace)
+	db := deps.Core.Database(c).Model(&tag.TagRule{}).Where("namespace_name = ?", namespace)
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -381,7 +381,7 @@ func TagRuleListGet(c *gin.Context) {
 
 // TagRuleDetailGet 处理获取标签规则详情的请求。
 // 返回规则的完整内容与最新历史版本号、版本总数；仅允许访问当前命名空间内的规则。
-func TagRuleDetailGet(c *gin.Context) {
+func TagRuleDetailGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -390,9 +390,9 @@ func TagRuleDetailGet(c *gin.Context) {
 	if !ok {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	instance := tag.TagRule{}
-	if err := db.WithContext(c).Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -405,7 +405,7 @@ func TagRuleDetailGet(c *gin.Context) {
 		VersionCount int64 `gorm:"column:version_count"`
 		MaxVersion   uint  `gorm:"column:max_version"`
 	}
-	if err := db.WithContext(c).Model(&tag.TagRuleVersion{}).
+	if err := db.Model(&tag.TagRuleVersion{}).
 		Where("rule_id = ? AND namespace_name = ?", instance.ID, namespace).
 		Select("COUNT(*) AS version_count, COALESCE(MAX(version), 0) AS max_version").
 		Scan(&stat).Error; err != nil {
@@ -422,7 +422,7 @@ func TagRuleDetailGet(c *gin.Context) {
 
 // TagRuleCreate 处理创建标签规则的请求。
 // 创建前执行语法校验与组级编译校验；规则归属当前请求命名空间；成功后本地失效缓存并发布 etcd 变更事件。
-func TagRuleCreate(c *gin.Context) {
+func TagRuleCreate(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -445,23 +445,23 @@ func TagRuleCreate(c *gin.Context) {
 		Enabled:       in.Enabled,
 	}
 	// 语法与组级校验：任何调整都必须通过规则校验，让客户及早得知规则是否正确
-	if !validateTagRuleCandidate(c, instance) {
+	if !validateTagRuleCandidate(c, deps, instance) {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
-	if err := db.WithContext(c).Create(instance).Error; err != nil {
+	db := deps.Core.Database(c)
+	if err := db.Create(instance).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
 	// 写路径后置动作：本地失效 + 全局广播
-	notifyTagRuleChange(c, instance)
+	notifyTagRuleChange(c, deps, instance)
 	response.SimpleOK.AbortWithGinH(c)
 }
 
 // TagRuleUpdate 处理更新标签规则的请求。
 // 更新前先将当前内容快照为新版本；随后校验并落库；成功后失效缓存并广播变更。
 // 仅允许更新当前命名空间内的规则。
-func TagRuleUpdate(c *gin.Context) {
+func TagRuleUpdate(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -476,8 +476,8 @@ func TagRuleUpdate(c *gin.Context) {
 		return
 	}
 	instance := tag.TagRule{}
-	db := middlewares.GetCoreDatabase(c)
-	if err := db.WithContext(c).Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	db := deps.Core.Database(c)
+	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -490,11 +490,11 @@ func TagRuleUpdate(c *gin.Context) {
 	candidate.Description = in.Description
 	candidate.Rego = in.Rego
 	candidate.Enabled = in.Enabled
-	if !validateTagRuleCandidate(c, &candidate) {
+	if !validateTagRuleCandidate(c, deps, &candidate) {
 		return
 	}
 	// 事务内：快照当前内容 → 更新规则 → 裁剪超限版本
-	if err := db.WithContext(c).Transaction(func(tx *database.DB) error {
+	if err := db.Transaction(func(tx *database.DB) error {
 		if err := snapshotTagRuleVersion(tx, &instance); err != nil {
 			return errors.WithStack(err)
 		}
@@ -511,7 +511,7 @@ func TagRuleUpdate(c *gin.Context) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	notifyTagRuleChange(c, &candidate)
+	notifyTagRuleChange(c, deps, &candidate)
 	response.SimpleOK.AbortWithGinH(c)
 }
 
@@ -525,7 +525,7 @@ type TagRuleBatchIn struct {
 // TagRuleBatchDelete 批量删除标签规则。
 // 逐条复用原 tagRuleDelete 的事务级联删版本 + notifyTagRuleChange 语义；
 // 规则不存在（或不属于当前命名空间）视为成功跳过（幂等）。
-func TagRuleBatchDelete(c *gin.Context) {
+func TagRuleBatchDelete(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -539,18 +539,18 @@ func TagRuleBatchDelete(c *gin.Context) {
 	if !views.ValidFlexLen(c, ids) {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	views.BatchExecute(c, ids,
 		func(id uint64) string { return strconv.FormatUint(id, 10) },
 		func(id uint64) error {
 			instance := tag.TagRule{}
-			if err := db.WithContext(c).Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+			if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
 					return nil // 不存在视为成功跳过
 				}
 				return errors.WithStack(err)
 			}
-			if err := db.WithContext(c).Transaction(func(tx *database.DB) error {
+			if err := db.Transaction(func(tx *database.DB) error {
 				// 显式级联删除历史版本
 				if err := tx.Where("rule_id = ? AND namespace_name = ?", instance.ID, namespace).Delete(&tag.TagRuleVersion{}).Error; err != nil {
 					return errors.WithStack(err)
@@ -559,7 +559,7 @@ func TagRuleBatchDelete(c *gin.Context) {
 			}); err != nil {
 				return errors.WithStack(err)
 			}
-			notifyTagRuleChange(c, &instance)
+			notifyTagRuleChange(c, deps, &instance)
 			return nil
 		},
 	)
@@ -571,8 +571,8 @@ func TagRuleBatchDelete(c *gin.Context) {
 //   - 已处于目标状态 → 幂等成功；
 //   - 启用时校验"变更后的组"可编译，校验失败该条记入 Failed（跳过）；
 //   - 更新成功后 notifyTagRuleChange。
-func TagRuleBatchSetEnabled(enabled bool) gin.HandlerFunc {
-	return func(c *gin.Context) {
+func TagRuleBatchSetEnabled(enabled bool) views.HandlerFunc {
+	return func(c *gin.Context, deps views.Deps) {
 		namespace, ok := middlewares.RequireNamespace(c)
 		if !ok {
 			return
@@ -586,12 +586,12 @@ func TagRuleBatchSetEnabled(enabled bool) gin.HandlerFunc {
 		if !views.ValidFlexLen(c, ids) {
 			return
 		}
-		db := middlewares.GetCoreDatabase(c)
+		db := deps.Core.Database(c)
 		views.BatchExecute(c, ids,
 			func(id uint64) string { return strconv.FormatUint(id, 10) },
 			func(id uint64) error {
 				instance := tag.TagRule{}
-				if err := db.WithContext(c).Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+				if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
 					if errors.Is(err, gorm.ErrRecordNotFound) {
 						return nil // 不存在视为成功跳过
 					}
@@ -606,11 +606,11 @@ func TagRuleBatchSetEnabled(enabled bool) gin.HandlerFunc {
 				candidate := instance
 				if enabled {
 					candidate.Enabled = true
-					if err := validateTagRuleCandidateBatch(c, &candidate); err != nil {
+					if err := validateTagRuleCandidateBatch(c, deps, &candidate); err != nil {
 						return errors.WithStack(err)
 					}
 				}
-				if err := db.WithContext(c).Model(&tag.TagRule{}).
+				if err := db.Model(&tag.TagRule{}).
 					Where("id = ? AND namespace_name = ?", instance.ID, namespace).
 					Updates(map[string]any{
 						"enabled":       enabled,
@@ -620,7 +620,7 @@ func TagRuleBatchSetEnabled(enabled bool) gin.HandlerFunc {
 				}
 				instance.Enabled = enabled
 				instance.RevealFields = candidate.RevealFields
-				notifyTagRuleChange(c, &instance)
+				notifyTagRuleChange(c, deps, &instance)
 				return nil
 			},
 		)
@@ -689,7 +689,7 @@ func TagRuleModelMetadata(c *gin.Context) {
 // 模型在当前命名空间下无样例时懒供给（default 零值文档，HttpTransport 额外预置 http-example）后返回；
 // 样例按命名空间隔离，仅返回当前请求命名空间的样例；
 // 样例输入文档反序列化为 map；未注册模型返回 400 + 错误码 1203。
-func TagRuleModelSamples(c *gin.Context) {
+func TagRuleModelSamples(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -699,7 +699,7 @@ func TagRuleModelSamples(c *gin.Context) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	samples, err := tagengine.EnsureModelSamples(c, middlewares.GetCoreDatabase(c), namespace, in.Model)
+	samples, err := tagengine.EnsureModelSamples(c, deps.Core.Database(c), namespace, in.Model)
 	if err != nil {
 		if errors.Is(err, tagengine.ErrModelNotRegistered) {
 			invalidTagRuleModelNotRegisteredError(in.Model).AbortWithGinH(c)
@@ -749,12 +749,12 @@ func TagRuleFunctions(c *gin.Context) {
 // TagRuleSqliteMeta 处理获取当前命名空间 sqlite vtable 数据源 schema 元信息的请求。
 // 返回已注册数据源的 {name, columns} 列表，供前端 Rego 编辑器对 sqlite.query 内的
 // SQL 语句实现表名/列名补全与提示。
-func TagRuleSqliteMeta(c *gin.Context) {
+func TagRuleSqliteMeta(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	pool := middlewares.GetSQLiteVTabPools(c).Pool(namespace)
+	pool := deps.SQLiteVTabPools.Pool(namespace)
 	schemas := pool.DatasourceSchemas()
 	items := make([]TagRuleSqliteDatasourceOut, 0, len(schemas))
 	for _, s := range schemas {
@@ -785,12 +785,12 @@ func sqliteValueTypeName(t sqlitevtab.ValueType) string {
 // withTagRuleSQLitePool 将当前请求命名空间的 sqlite vtable 池绑定到 ctx，
 // 使 dry-run / 写路径运行期样例校验中的 sqlite.query 可查询该命名空间的裸名 vtable。
 // 命名空间缺失或池不可用时原样返回（sqlite.query 将按未绑池语义处理）。
-func withTagRuleSQLitePool(c *gin.Context) context.Context {
+func withTagRuleSQLitePool(c *gin.Context, deps views.Deps) context.Context {
 	namespace, err := middlewares.GetNamespace(c)
 	if err != nil {
 		return c
 	}
-	return tagengine.WithDatasourcePool(c, middlewares.GetSQLiteVTabPools(c).Pool(namespace))
+	return tagengine.WithDatasourcePool(c, deps.SQLiteVTabPools.Pool(namespace))
 }
 
 // withTagRuleEvalContext 构建 dry-run 的规则求值上下文：数据源池 + 敏感字段运行时
@@ -801,8 +801,8 @@ func withTagRuleSQLitePool(c *gin.Context) context.Context {
 // 绑定为秘密表，仅有规则 dry-run 权限的用户即可绕过明文字段权限读取明文。
 // 此外还绑定对象键授权器：字段权限只说明「可看该字段」，对象键仍须指向本命名空间的对象
 // （与 BLE 解密接口同一套约定，见 internal/pkg/s3/key.go）。
-func withTagRuleEvalContext(c *gin.Context, model string, input map[string]any) (context.Context, map[string]any) {
-	ctx := middlewares.GetTagRuleEngine(c).RuntimeContext(withTagRuleSQLitePool(c))
+func withTagRuleEvalContext(c *gin.Context, deps views.Deps, model string, input map[string]any) (context.Context, map[string]any) {
+	ctx := deps.TagRuleEngine.RuntimeContext(withTagRuleSQLitePool(c, deps))
 	ctx = tagengine.WithS3ObjectAuthorizer(ctx, sensitiveObjectAuthorizer(c))
 	return tagengine.BindSensitiveInputFiltered(ctx, model, input, sensitiveFieldAllowFunc(c, model))
 }
@@ -953,7 +953,7 @@ func sensitiveFieldAllowFunc(c *gin.Context, model string) func(field string) bo
 // 校验通过后再经 CompileRule 编译并评估输入文档。
 // 评估前按请求命名空间绑定第三方数据源池，规则内的 sqlite.query 可查询裸名 vtable。
 // 输出仅含错误消息文本，不返回错误对象，避免错误堆栈等实现细节泄露。
-func TagRuleDryRun(c *gin.Context) {
+func TagRuleDryRun(c *gin.Context, deps views.Deps) {
 	var in TagRuleDryRunRuleIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
@@ -974,7 +974,7 @@ func TagRuleDryRun(c *gin.Context) {
 		invalidTagRuleError(c, errs).AbortWithGinH(c)
 		return
 	}
-	ctx, evalInput := withTagRuleEvalContext(c, in.Model, in.Input)
+	ctx, evalInput := withTagRuleEvalContext(c, deps, in.Model, in.Input)
 	if _, cr, err := tagengine.CompileRule(ctx, rule, rego.StrictBuiltinErrors(true)); err != nil {
 		invalidTagRuleError(c, tagengine.ExtractRegoErrors(err)).AbortWithGinH(c)
 		return
@@ -993,7 +993,7 @@ func TagRuleDryRun(c *gin.Context) {
 // 评估前按请求命名空间绑定第三方数据源池，规则内的 sqlite.query 可查询裸名 vtable。
 // 输出逐规则详情与合并标签。
 // 输出仅含错误消息文本，不返回错误对象，避免错误堆栈等实现细节泄露。
-func TagRuleDryRunGroup(c *gin.Context) {
+func TagRuleDryRunGroup(c *gin.Context, deps views.Deps) {
 	var in TagRuleDryRunGroupIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
@@ -1012,7 +1012,7 @@ func TagRuleDryRunGroup(c *gin.Context) {
 		invalidTagRuleError(c, errs).AbortWithGinH(c)
 		return
 	}
-	ctx, evalInput := withTagRuleEvalContext(c, in.Model, in.Input)
+	ctx, evalInput := withTagRuleEvalContext(c, deps, in.Model, in.Input)
 	group, err := tagengine.CompileGroup(ctx, rules, rego.StrictBuiltinErrors(true))
 	if err != nil {
 		invalidTagRuleError(c, tagengine.ExtractRegoErrors(err)).AbortWithGinH(c)
@@ -1051,7 +1051,7 @@ func newTagRuleDryRunRuleOut(res *tagengine.RuleDetailResult) *TagRuleDryRunRule
 
 // TagRuleVersionList 处理获取标签规则历史版本列表的请求。
 // 返回该规则的全部历史版本，按版本号倒序；仅允许访问当前命名空间内的规则版本。
-func TagRuleVersionList(c *gin.Context) {
+func TagRuleVersionList(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -1060,10 +1060,10 @@ func TagRuleVersionList(c *gin.Context) {
 	if !ok {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	// 确认规则存在且属于当前命名空间
 	var count int64
-	if err := db.WithContext(c).Model(&tag.TagRule{}).
+	if err := db.Model(&tag.TagRule{}).
 		Where("id = ? AND namespace_name = ?", id, namespace).Count(&count).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -1073,7 +1073,7 @@ func TagRuleVersionList(c *gin.Context) {
 		return
 	}
 	var versions []*TagRuleVersionOut
-	if err := db.WithContext(c).Model(&tag.TagRuleVersion{}).
+	if err := db.Model(&tag.TagRuleVersion{}).
 		Where("rule_id = ? AND namespace_name = ?", id, namespace).
 		Order("version DESC").
 		Find(&versions).Error; err != nil {
@@ -1087,7 +1087,7 @@ func TagRuleVersionList(c *gin.Context) {
 // 将规则回滚到指定历史版本：回滚前先快照当前内容，再把目标版本内容写回，
 // 校验通过后落库，最后失效缓存并广播变更。
 // 仅允许回滚当前命名空间内的规则。
-func TagRuleVersionRollback(c *gin.Context) {
+func TagRuleVersionRollback(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -1102,9 +1102,9 @@ func TagRuleVersionRollback(c *gin.Context) {
 		response.CreateBadUrlParamError("badUrlParam", "version", err).AbortWithGinH(c)
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	instance := tag.TagRule{}
-	if err := db.WithContext(c).Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -1113,7 +1113,7 @@ func TagRuleVersionRollback(c *gin.Context) {
 		return
 	}
 	target := tag.TagRuleVersion{}
-	if err := db.WithContext(c).
+	if err := db.
 		Where("rule_id = ? AND version = ? AND namespace_name = ?", id, version, namespace).
 		First(&target).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -1129,11 +1129,11 @@ func TagRuleVersionRollback(c *gin.Context) {
 	candidate.Description = target.Description
 	candidate.Model = target.Model
 	candidate.Rego = target.Rego
-	if !validateTagRuleCandidate(c, &candidate) {
+	if !validateTagRuleCandidate(c, deps, &candidate) {
 		return
 	}
 	// 事务内：快照当前内容 → 回滚目标版本内容
-	if err := db.WithContext(c).Transaction(func(tx *database.DB) error {
+	if err := db.Transaction(func(tx *database.DB) error {
 		if err := snapshotTagRuleVersion(tx, &instance); err != nil {
 			return errors.WithStack(err)
 		}
@@ -1148,7 +1148,7 @@ func TagRuleVersionRollback(c *gin.Context) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	notifyTagRuleChange(c, &candidate)
+	notifyTagRuleChange(c, deps, &candidate)
 	response.SimpleOK.AbortWithGinH(c)
 }
 
@@ -1171,8 +1171,8 @@ func newTagRuleBaseDetailOut(rule *tag.TagRule) TagRuleBaseDetailOut {
 // 再基于"变更后的组"（DB 现有启用规则 + 候选）做 Rego 校验（语法/契约/组级编译，
 // 复用 ValidateRegoRules），最后做运行期样例校验。
 // 任一校验失败时向客户端返回带行列号的错误详情并返回 false。
-func validateTagRuleCandidate(c *gin.Context, candidate *tag.TagRule) bool {
-	if err := validateTagRuleCandidateBatch(c, candidate); err != nil {
+func validateTagRuleCandidate(c *gin.Context, deps views.Deps, candidate *tag.TagRule) bool {
+	if err := validateTagRuleCandidateBatch(c, deps, candidate); err != nil {
 		if ce, ok := err.(*response.CodeError); ok {
 			// 结构化错误（未注册模型 / Rego 校验失败 / 运行期样例失败）按原样响应
 			ce.AbortWithGinH(c)
@@ -1187,13 +1187,13 @@ func validateTagRuleCandidate(c *gin.Context, candidate *tag.TagRule) bool {
 // validateTagRuleCandidateBatch 校验一条候选规则并返回错误（nil 表示通过）。
 // 逻辑与 validateTagRuleCandidate 完全一致，但以 error 形式返回失败原因，
 // 供批量启停等"失败汇总"场景使用，避免直接中断请求。
-func validateTagRuleCandidateBatch(c *gin.Context, candidate *tag.TagRule) error {
+func validateTagRuleCandidateBatch(c *gin.Context, deps views.Deps, candidate *tag.TagRule) error {
 	// 目标模型必须已在引擎注册表中登记：未注册模型的规则引擎永不加载
 	// （按实际数据实例的类型键分组），属于死规则，写入时直接拒绝
 	if !tagengine.IsRegistered(candidate.Model) {
 		return invalidTagRuleModelNotRegisteredError(candidate.Model)
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	group, err := buildTagRuleGroup(c, db, candidate)
 	if err != nil {
 		return errors.WithStack(err)
@@ -1221,7 +1221,7 @@ func validateTagRuleCandidateBatch(c *gin.Context, candidate *tag.TagRule) error
 	// 第二层校验：基于验证样例做运行期评估，任一样例评估报错即判定运行期不合法。
 	// 评估前绑定第三方数据源池与敏感字段运行时（S3 读取器 / 正文上限），
 	// 使含 sqlite.query / crypto.reveal 的规则在样例校验时可用（样例内部再绑定输入）。
-	evalCtx := middlewares.GetTagRuleEngine(c).RuntimeContext(withTagRuleSQLitePool(c))
+	evalCtx := deps.TagRuleEngine.RuntimeContext(withTagRuleSQLitePool(c, deps))
 	if issues, err := tagengine.ValidateGroupRuntime(evalCtx, db, group); err != nil {
 		if errors.Is(err, tagengine.ErrSampleNotProvisioned) {
 			// 该模型尚未预置验证样例：运行期校验降级跳过，记录告警后放行
@@ -1259,12 +1259,12 @@ func buildTagRuleGroup(ctx *gin.Context, db *database.DB, candidate *tag.TagRule
 // notifyTagRuleChange 写路径后置动作：先本地失效引擎缓存保证本进程即时一致，
 // 再广播受影响分组的变更事件通知其他进程；广播失败仅记录告警，不阻断已提交的变更。
 // 缓存与广播均按当前请求命名空间隔离。
-func notifyTagRuleChange(c *gin.Context, rule *tag.TagRule) {
+func notifyTagRuleChange(c *gin.Context, deps views.Deps, rule *tag.TagRule) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	engine := middlewares.GetTagRuleEngine(c)
+	engine := deps.TagRuleEngine
 	engine.Invalidate(namespace, rule.Model)
 	if err := engine.BroadcastChange(c, namespace, rule.Model); err != nil {
 		middlewares.GetLogger(c).Warnf(c, nil, "broadcast tag rule change failed, rule=%d, err=%v", rule.ID, err)

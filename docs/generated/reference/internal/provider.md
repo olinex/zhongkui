@@ -36,6 +36,7 @@
 - [func InjectFeatureRegistry\(i do.Injector\)](<#InjectFeatureRegistry>)
 - [func InjectGin\(i do.Injector\)](<#InjectGin>)
 - [func InjectGrpcLogger\(i do.Injector\)](<#InjectGrpcLogger>)
+- [func InjectHealthManager\(i do.Injector\)](<#InjectHealthManager>)
 - [func InjectHealthServer\(ctx context.Context, i do.Injector\)](<#InjectHealthServer>)
 - [func InjectJSEngine\(ctx context.Context, i do.Injector\)](<#InjectJSEngine>)
 - [func InjectKeyDerivation\(i do.Injector\)](<#InjectKeyDerivation>)
@@ -78,6 +79,7 @@
 - [func InvokeFeatureRegistry\(i do.Injector\) \(\*features.Registry, error\)](<#InvokeFeatureRegistry>)
 - [func InvokeGin\(i do.Injector\) \(\*gin.Engine, error\)](<#InvokeGin>)
 - [func InvokeGrpcLogger\(i do.Injector\) \(\*logging.Logger, error\)](<#InvokeGrpcLogger>)
+- [func InvokeHealthManager\(i do.Injector\) \(\*health.Manager, error\)](<#InvokeHealthManager>)
 - [func InvokeHealthServer\(ctx context.Context, i do.Injector\) \(\*health.Server, error\)](<#InvokeHealthServer>)
 - [func InvokeJSEngine\(i do.Injector\) \(\*jsengine.Engine, error\)](<#InvokeJSEngine>)
 - [func InvokeKeyDerivation\(i do.Injector\) \(\*key.KeyDerivation, error\)](<#InvokeKeyDerivation>)
@@ -119,6 +121,7 @@
 - [func MustInvokeFeatureRegistry\(i do.Injector\) \*features.Registry](<#MustInvokeFeatureRegistry>)
 - [func MustInvokeGin\(i do.Injector\) \*gin.Engine](<#MustInvokeGin>)
 - [func MustInvokeGrpcLogger\(i do.Injector\) \*logging.Logger](<#MustInvokeGrpcLogger>)
+- [func MustInvokeHealthManager\(i do.Injector\) \*health.Manager](<#MustInvokeHealthManager>)
 - [func MustInvokeHealthServer\(ctx context.Context, i do.Injector\) \*health.Server](<#MustInvokeHealthServer>)
 - [func MustInvokeJSEngine\(i do.Injector\) \*jsengine.Engine](<#MustInvokeJSEngine>)
 - [func MustInvokeKeyDerivation\(i do.Injector\) \*key.KeyDerivation](<#MustInvokeKeyDerivation>)
@@ -149,11 +152,12 @@
 - [func NewCoreDatabase\(\) do.Provider\[\*database.DB\]](<#NewCoreDatabase>)
 - [func NewDatabaseLogger\(\) do.Provider\[\*logging.Logger\]](<#NewDatabaseLogger>)
 - [func NewDefaultLogger\(\) do.Provider\[\*logging.Logger\]](<#NewDefaultLogger>)
-- [func NewDependencyRegistry\(ctx context.Context, i do.Injector\) \(\*status.Registry, error\)](<#NewDependencyRegistry>)
+- [func NewDependencyRegistry\(i do.Injector\) \(\*status.Registry, error\)](<#NewDependencyRegistry>)
 - [func NewEtcdClient\(ctx context.Context\) do.Provider\[\*etcd.EtcdClient\]](<#NewEtcdClient>)
 - [func NewEtcdLogger\(\) do.Provider\[\*logging.Logger\]](<#NewEtcdLogger>)
 - [func NewGin\(i do.Injector\) \(\*gin.Engine, error\)](<#NewGin>)
 - [func NewGrpcLogger\(\) do.Provider\[\*logging.Logger\]](<#NewGrpcLogger>)
+- [func NewHealthManager\(\) do.Provider\[\*health.Manager\]](<#NewHealthManager>)
 - [func NewHealthServer\(ctx context.Context\) do.Provider\[\*health.Server\]](<#NewHealthServer>)
 - [func NewObjectCache\(\) do.Provider\[\*s3.ObjectCache\]](<#NewObjectCache>)
 - [func NewOtelShutdowner\(ctx context.Context\) do.Provider\[\*OtelShutdowner\]](<#NewOtelShutdowner>)
@@ -264,7 +268,7 @@ func DescribeCryptoConfig() config.ConfigDescriptions
 DescribeCryptoConfig 返回加密密钥相关配置项描述。
 
 <a name="DescribeDatabaseConfig"></a>
-## func [DescribeDatabaseConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L188>)
+## func [DescribeDatabaseConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L189>)
 
 ```go
 func DescribeDatabaseConfig() config.ConfigDescriptions
@@ -309,7 +313,7 @@ func DescribeGrpcServerConfig() config.ConfigDescriptions
 DescribeGrpcServerConfig 返回 reporter gRPC 服务端的配置项描述。
 
 <a name="DescribeHealthConfig"></a>
-## func [DescribeHealthConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L101>)
+## func [DescribeHealthConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L143>)
 
 ```go
 func DescribeHealthConfig() config.ConfigDescriptions
@@ -444,7 +448,7 @@ func InjectCommand(i do.Injector, cmd *cobra.Command)
 InjectCommand 向依赖注入器注册给定的 cobra 命令。
 
 <a name="InjectCoreDatabase"></a>
-## func [InjectCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L134>)
+## func [InjectCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L135>)
 
 ```go
 func InjectCoreDatabase(i do.Injector)
@@ -524,8 +528,17 @@ func InjectGrpcLogger(i do.Injector)
 
 InjectGrpcLogger 向依赖注入器注册 gRPC 日志器 provider。
 
+<a name="InjectHealthManager"></a>
+## func [InjectHealthManager](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L76>)
+
+```go
+func InjectHealthManager(i do.Injector)
+```
+
+InjectHealthManager 注册健康管理器。
+
 <a name="InjectHealthServer"></a>
-## func [InjectHealthServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L49>)
+## func [InjectHealthServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L91>)
 
 ```go
 func InjectHealthServer(ctx context.Context, i do.Injector)
@@ -660,7 +673,7 @@ func InjectPipelineServer(ctx context.Context, i do.Injector)
 InjectPipelineServer 向依赖注入器注册流水线服务端 provider。
 
 <a name="InjectRawDatabase"></a>
-## func [InjectRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L139>)
+## func [InjectRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L140>)
 
 ```go
 func InjectRawDatabase(i do.Injector)
@@ -813,7 +826,7 @@ func InvokeCommand(i do.Injector) (*cobra.Command, error)
 InvokeCommand 从依赖注入器解析 cobra 命令。
 
 <a name="InvokeCoreDatabase"></a>
-## func [InvokeCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L144>)
+## func [InvokeCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L145>)
 
 ```go
 func InvokeCoreDatabase(i do.Injector) (*database.DB, error)
@@ -822,7 +835,7 @@ func InvokeCoreDatabase(i do.Injector) (*database.DB, error)
 InvokeCoreDatabase 从依赖注入器解析 core 数据库，错误交由调用方处理。
 
 <a name="InvokeDatabase"></a>
-## func [InvokeDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L164>)
+## func [InvokeDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L165>)
 
 ```go
 func InvokeDatabase(i do.Injector, dbName string) (*database.DB, error)
@@ -902,8 +915,17 @@ func InvokeGrpcLogger(i do.Injector) (*logging.Logger, error)
 
 InvokeGrpcLogger 从依赖注入器解析 gRPC 日志器，错误交由调用方处理。
 
+<a name="InvokeHealthManager"></a>
+## func [InvokeHealthManager](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L81>)
+
+```go
+func InvokeHealthManager(i do.Injector) (*health.Manager, error)
+```
+
+InvokeHealthManager 从注入器解析健康管理器。
+
 <a name="InvokeHealthServer"></a>
-## func [InvokeHealthServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L54>)
+## func [InvokeHealthServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L96>)
 
 ```go
 func InvokeHealthServer(ctx context.Context, i do.Injector) (*health.Server, error)
@@ -1029,7 +1051,7 @@ func InvokePipelineTaskRegistry(i do.Injector) (etl.HandlerFuncs, error)
 InvokePipelineTaskRegistry 从依赖注入器解析流水线任务注册表，错误交由调用方处理。
 
 <a name="InvokeRawDatabase"></a>
-## func [InvokeRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L154>)
+## func [InvokeRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L155>)
 
 ```go
 func InvokeRawDatabase(i do.Injector) (*database.DB, error)
@@ -1119,7 +1141,7 @@ func InvokeViper(i do.Injector) (*viper.Viper, error)
 InvokeViper 从依赖注入器解析 Viper 配置实例，错误由调用方处理。
 
 <a name="Models"></a>
-## func [Models](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L122>)
+## func [Models](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L123>)
 
 ```go
 func Models(dbName string) []any
@@ -1182,7 +1204,7 @@ func MustInvokeCaptureLogger(i do.Injector) *logging.Logger
 MustInvokeCaptureLogger 从依赖注入器解析抓包日志器，失败时 panic。
 
 <a name="MustInvokeCoreDatabase"></a>
-## func [MustInvokeCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L149>)
+## func [MustInvokeCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L150>)
 
 ```go
 func MustInvokeCoreDatabase(i do.Injector) *database.DB
@@ -1191,7 +1213,7 @@ func MustInvokeCoreDatabase(i do.Injector) *database.DB
 MustInvokeCoreDatabase 从依赖注入器解析 core 数据库，失败时 panic。
 
 <a name="MustInvokeDatabase"></a>
-## func [MustInvokeDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L176>)
+## func [MustInvokeDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L177>)
 
 ```go
 func MustInvokeDatabase(i do.Injector, dbName string) *database.DB
@@ -1271,8 +1293,17 @@ func MustInvokeGrpcLogger(i do.Injector) *logging.Logger
 
 MustInvokeGrpcLogger 从依赖注入器解析 gRPC 日志器，失败时 panic。
 
+<a name="MustInvokeHealthManager"></a>
+## func [MustInvokeHealthManager](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L86>)
+
+```go
+func MustInvokeHealthManager(i do.Injector) *health.Manager
+```
+
+MustInvokeHealthManager 从注入器解析健康管理器，失败时 panic（仅用于启动关键依赖）。
+
 <a name="MustInvokeHealthServer"></a>
-## func [MustInvokeHealthServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L59>)
+## func [MustInvokeHealthServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L101>)
 
 ```go
 func MustInvokeHealthServer(ctx context.Context, i do.Injector) *health.Server
@@ -1389,7 +1420,7 @@ func MustInvokePipelineTaskRegistry(i do.Injector) etl.HandlerFuncs
 MustInvokePipelineTaskRegistry 从依赖注入器解析流水线任务注册表，失败时 panic。
 
 <a name="MustInvokeRawDatabase"></a>
-## func [MustInvokeRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L159>)
+## func [MustInvokeRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L160>)
 
 ```go
 func MustInvokeRawDatabase(i do.Injector) *database.DB
@@ -1515,7 +1546,7 @@ func NewCaptureLogger() do.Provider[*logging.Logger]
 NewCaptureLogger 返回构建抓包日志器的 provider 工厂。
 
 <a name="NewCoreDatabase"></a>
-## func [NewCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L112>)
+## func [NewCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L113>)
 
 ```go
 func NewCoreDatabase() do.Provider[*database.DB]
@@ -1545,7 +1576,7 @@ NewDefaultLogger 返回构建默认日志器的 provider 工厂。
 ## func [NewDependencyRegistry](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/status.go#L50>)
 
 ```go
-func NewDependencyRegistry(ctx context.Context, i do.Injector) (*status.Registry, error)
+func NewDependencyRegistry(i do.Injector) (*status.Registry, error)
 ```
 
 NewDependencyRegistry 构造核心基础设施探测注册表。 探测项全部「独立按配置构造客户端并显式探测连通性」，不依赖全局已建连接； CLI（旁路轻量注入器）与 Web（完整注入器）共用同一函数与同一批探测。
@@ -1599,6 +1630,15 @@ func NewGrpcLogger() do.Provider[*logging.Logger]
 ```
 
 NewGrpcLogger 返回构建 gRPC 日志器的 provider 工厂。
+
+<a name="NewHealthManager"></a>
+## func [NewHealthManager](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L71>)
+
+```go
+func NewHealthManager() do.Provider[*health.Manager]
+```
+
+NewHealthManager 返回健康管理器的 provider 工厂。
 
 <a name="NewHealthServer"></a>
 ## func [NewHealthServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L44>)
@@ -1700,7 +1740,7 @@ func NewPipelineTaskRegistry() do.Provider[etl.HandlerFuncs]
 NewPipelineTaskRegistry 返回构建流水线任务注册表的 provider 工厂。
 
 <a name="NewRawDatabase"></a>
-## func [NewRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L117>)
+## func [NewRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L118>)
 
 ```go
 func NewRawDatabase() do.Provider[*database.DB]
@@ -1754,7 +1794,7 @@ func NewS3() do.Provider[*s3.S3Client]
 NewS3 返回 S3 客户端的依赖注入 provider 工厂。
 
 <a name="RawModels"></a>
-## func [RawModels](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L80>)
+## func [RawModels](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L81>)
 
 ```go
 func RawModels() []any
@@ -1772,7 +1812,7 @@ func TaskContext(ctx context.Context, i do.Injector) pipeline.ContextFunc
 TaskContext 创建任务上下文的函数。 返回一个函数，用于构建包含注入器实例的上下文。
 
 <a name="HealthService"></a>
-## type [HealthService](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L65-L71>)
+## type [HealthService](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L107-L113>)
 
 HealthService 将健康探针服务适配为 runtime.Service， 供 runtime.Group 统一编排（worker）或命令侧 goroutine 启动（web/grpc）。
 
@@ -1784,7 +1824,7 @@ type HealthService struct {
 ```
 
 <a name="NewHealthService"></a>
-### func [NewHealthService](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L74>)
+### func [NewHealthService](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L116>)
 
 ```go
 func NewHealthService(ctx context.Context, i do.Injector, serviceName string) (*HealthService, error)
@@ -1793,7 +1833,7 @@ func NewHealthService(ctx context.Context, i do.Injector, serviceName string) (*
 NewHealthService 构建以其服务名运行的健康探针服务。
 
 <a name="HealthService.Name"></a>
-### func \(\*HealthService\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L98>)
+### func \(\*HealthService\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L140>)
 
 ```go
 func (h *HealthService) Name() string
@@ -1802,7 +1842,7 @@ func (h *HealthService) Name() string
 Name 返回编排器使用的服务名。
 
 <a name="HealthService.Shutdown"></a>
-### func \(\*HealthService\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L93>)
+### func \(\*HealthService\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L135>)
 
 ```go
 func (h *HealthService) Shutdown(_ context.Context) error
@@ -1811,7 +1851,7 @@ func (h *HealthService) Shutdown(_ context.Context) error
 Shutdown 由 Server.Start 的 ctx 取消路径统一完成优雅关闭，无需额外处理。
 
 <a name="HealthService.Start"></a>
-### func \(\*HealthService\) [Start](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L87>)
+### func \(\*HealthService\) [Start](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/health.go#L129>)
 
 ```go
 func (h *HealthService) Start(ctx context.Context) error

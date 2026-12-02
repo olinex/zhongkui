@@ -119,7 +119,7 @@ type TagEventRecordDetailOut struct {
 
 // TagEventRecordListGet 处理获取标签事件记录列表的请求。
 // 支持分页、排序与过滤（时间/规则名/状态/是否全命中），仅返回当前命名空间内的记录。
-func TagEventRecordListGet(c *gin.Context) {
+func TagEventRecordListGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -134,7 +134,7 @@ func TagEventRecordListGet(c *gin.Context) {
 		return
 	}
 	var items []*TagEventRecordListOut
-	db := middlewares.GetCoreDatabase(c).Model(&tag.TagEventRecord{}).Where("namespace_name = ?", namespace)
+	db := deps.Core.Database(c).Model(&tag.TagEventRecord{}).Where("namespace_name = ?", namespace)
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -157,7 +157,7 @@ func TagEventRecordListGet(c *gin.Context) {
 // 仅允许访问当前命名空间内的记录；返回事件基础信息、命中明细（Hits）
 // 以及该事件触发的关联通知发送记录（Sends，来自 notification_records，
 // 目标名/渠道名为尽力补全）。
-func TagEventRecordDetailGet(c *gin.Context) {
+func TagEventRecordDetailGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -166,9 +166,9 @@ func TagEventRecordDetailGet(c *gin.Context) {
 	if !ok {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	instance := tag.TagEventRecord{}
-	if err := db.WithContext(c).Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -180,7 +180,7 @@ func TagEventRecordDetailGet(c *gin.Context) {
 
 	// 查询命中明细
 	var hits []*tag.TagEventRecordHit
-	if err := db.WithContext(c).Where("tag_event_record_id = ?", id).Order("id ASC").Find(&hits).Error; err != nil {
+	if err := db.Where("tag_event_record_id = ?", id).Order("id ASC").Find(&hits).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
@@ -191,7 +191,7 @@ func TagEventRecordDetailGet(c *gin.Context) {
 
 	// 查询关联的通知发送记录
 	var sends []*core.NotificationRecord
-	if err := db.WithContext(c).
+	if err := db.
 		Where("namespace_name = ? AND event_type = ? AND event_id = ?", namespace, core.EventTypeTagEventRecord, id).
 		Order("id ASC").Find(&sends).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -290,7 +290,7 @@ func enrichTagEventRecordSendNames(c *gin.Context, db *gorm.DB, namespace string
 	if len(targetIDs) > 0 {
 		targetNames := make(map[uint]string)
 		var targets []*notificationTargetRow
-		if err := db.WithContext(c).Model(&core.NotificationTarget{}).
+		if err := db.Model(&core.NotificationTarget{}).
 			Select("id, name").
 			Where("namespace_name = ? AND id IN ?", namespace, targetIDs).
 			Find(&targets).Error; err != nil {
@@ -307,7 +307,7 @@ func enrichTagEventRecordSendNames(c *gin.Context, db *gorm.DB, namespace string
 	if len(channelIDs) > 0 {
 		channelNames := make(map[uint]string)
 		var channels []*notificationChannelRow
-		if err := db.WithContext(c).Model(&core.NotificationChannel{}).
+		if err := db.Model(&core.NotificationChannel{}).
 			Select("id, name").
 			Where("namespace_name = ? AND id IN ?", namespace, channelIDs).
 			Find(&channels).Error; err != nil {
@@ -326,7 +326,7 @@ func enrichTagEventRecordSendNames(c *gin.Context, db *gorm.DB, namespace string
 // TagEventRecordBatchClose 批量关闭标签事件记录（置为 closed）。
 // 仅关闭当前命名空间内未关闭（status != closed）的事件记录；不存在或已关闭的 ID 幂等跳过，
 // 全部视为成功并返回 BatchResultOut 汇总（成功条数 = 请求 ID 数）。
-func TagEventRecordBatchClose(c *gin.Context) {
+func TagEventRecordBatchClose(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -340,8 +340,8 @@ func TagEventRecordBatchClose(c *gin.Context) {
 	if !views.ValidFlexLen(c, ids) {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
-	if err := db.WithContext(c).Model(&tag.TagEventRecord{}).
+	db := deps.Core.Database(c)
+	if err := db.Model(&tag.TagEventRecord{}).
 		Where("namespace_name = ? AND id IN ? AND status != ?", namespace, ids, tag.EventStatusClosed).
 		Update("status", tag.EventStatusClosed).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -378,7 +378,7 @@ type TagEventRecordHitRecordsOut struct {
 // 查询附带 created_at 范围预筛：http_transports 按 toStartOfHour(created_at) 分区，
 // 时间范围限定后 ClickHouse 仅扫描命中分区，避免全表扫描。
 // 未知/未注册模型的命中返回空列表（200，命中模型为历史快照，目标模型注册表可能已变更）。
-func TagEventRecordHitRecordsGet(c *gin.Context) {
+func TagEventRecordHitRecordsGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -408,7 +408,7 @@ func TagEventRecordHitRecordsGet(c *gin.Context) {
 	case tagengine.ModelKey(tagengine.MustTypeKey(&network.HttpTransport{})):
 		// 当前唯一注册目标模型：http_transports，逐行复用流量列表全字段映射；
 		// 新增目标模型时再抽出 recordQuerier 函数类型按模型分发
-		query := middlewares.GetRawDatabase(c).WithContext(c).Model(&network.HttpTransport{}).
+		query := deps.Raw.Database(c).Model(&network.HttpTransport{}).
 			Where("namespace = ?", namespace)
 		// 精确过滤（正确性）：检测窗口 minute ∈ [now-window, now] 由 toStartOfMinute(timestamp)
 		// 对齐，故原始记录时间戳满足 timestamp ∈ [now-window, now+1min)（上界 +1 分钟补偿分钟桶边界）。

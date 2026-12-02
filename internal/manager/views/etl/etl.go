@@ -10,7 +10,6 @@ import (
 	"github.com/creasty/defaults"
 	"github.com/gin-gonic/gin"
 	"github.com/hibiken/asynq"
-	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/pkg/errgroupx"
@@ -239,8 +238,8 @@ type ETLPipelineInspectorTaskListOut struct {
 // 路由: GET /api/v1/etl/pipeline/inspector/servers
 //
 // 响应: ETLPipelineInspectorServerListOut
-func EtlPipelineInspectorServerListGet(c *gin.Context) {
-	inspector := middlewares.GetPipelineInspector(c)
+func EtlPipelineInspectorServerListGet(c *gin.Context, deps views.Deps) {
+	inspector := deps.PipelineInspector
 	servers, err := inspector.Servers()
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -281,8 +280,8 @@ func EtlPipelineInspectorServerListGet(c *gin.Context) {
 // 路由: GET /api/v1/etl/inspector/scheduler/list
 //
 // 响应: ETLPipelineInspectorSchedulerListOut
-func EtlPipelineInspectorSchedulerListGet(c *gin.Context) {
-	client := middlewares.GetEtcdClient(c)
+func EtlPipelineInspectorSchedulerListGet(c *gin.Context, deps views.Deps) {
+	client := deps.Etcd
 	configs, err := pipeline.LoadSchedulerTaskConfigs(c, client)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -314,8 +313,8 @@ func EtlPipelineInspectorSchedulerListGet(c *gin.Context) {
 // 路由: GET /api/v1/etl/pipeline/inspector/queues
 //
 // 响应: ETLPipelineInspectorQueueListOut
-func EtlPipelineInspectorQueueListGet(c *gin.Context) {
-	inspector := middlewares.GetPipelineInspector(c)
+func EtlPipelineInspectorQueueListGet(c *gin.Context, deps views.Deps) {
+	inspector := deps.PipelineInspector
 	queues, err := inspector.Queues()
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -380,13 +379,14 @@ func EtlPipelineInspectorQueueListGet(c *gin.Context) {
 //
 // 参数:
 //   - c: Gin 上下文对象，包含 HTTP 请求信息
+//   - deps: 注册期注入的静态依赖
 //   - running: 布尔值，true 表示恢复队列，false 表示暂停队列
-func etlPipelineInspectorQueuePauseToggle(c *gin.Context, running bool) {
+func etlPipelineInspectorQueuePauseToggle(c *gin.Context, deps views.Deps, running bool) {
 	name, ok := views.GetRawParam(c, "name")
 	if !ok {
 		return
 	}
-	inspector := middlewares.GetPipelineInspector(c)
+	inspector := deps.PipelineInspector
 	var todo func(queue string) error
 	if running {
 		todo = inspector.UnpauseQueue
@@ -408,8 +408,8 @@ func etlPipelineInspectorQueuePauseToggle(c *gin.Context, running bool) {
 // 路由: POST /api/v1/etl/pipeline/inspector/queue/:name/unpause
 // 参数:
 //   - :name - 队列名称（URL路径参数）
-func EtlPipelineInspectorQueueUnpause(c *gin.Context) {
-	etlPipelineInspectorQueuePauseToggle(c, true)
+func EtlPipelineInspectorQueueUnpause(c *gin.Context, deps views.Deps) {
+	etlPipelineInspectorQueuePauseToggle(c, deps, true)
 }
 
 // EtlPipelineInspectorQueuePause 暂停指定队列的处理
@@ -418,8 +418,8 @@ func EtlPipelineInspectorQueueUnpause(c *gin.Context) {
 // 路由: POST /api/v1/etl/pipeline/inspector/queue/:name/pause
 // 参数:
 //   - :name - 队列名称（URL路径参数）
-func EtlPipelineInspectorQueuePause(c *gin.Context) {
-	etlPipelineInspectorQueuePauseToggle(c, false)
+func EtlPipelineInspectorQueuePause(c *gin.Context, deps views.Deps) {
+	etlPipelineInspectorQueuePauseToggle(c, deps, false)
 }
 
 // EtlPipelineInspectorDailyStatListGet 获取所有队列的每日统计信息
@@ -428,8 +428,8 @@ func EtlPipelineInspectorQueuePause(c *gin.Context) {
 // 路由: GET /api/v1/etl/pipeline/inspector/queues/daily-stats
 // 请求体: ETLPipelineInspectorDailyStatIn
 // 响应: ETLPipelineInspectorQueueStatOut
-func EtlPipelineInspectorDailyStatListGet(c *gin.Context) {
-	inspector := middlewares.GetPipelineInspector(c)
+func EtlPipelineInspectorDailyStatListGet(c *gin.Context, deps views.Deps) {
+	inspector := deps.PipelineInspector
 	queues, err := inspector.Queues()
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -489,7 +489,7 @@ func EtlPipelineInspectorDailyStatListGet(c *gin.Context) {
 // 路由: GET /api/v1/etl/pipeline/inspector/tasks
 // 请求体: ETLPipelineInspectorTaskListIn
 // 响应: ETLPipelineInspectorTaskListOut
-func EtlPipelineInspectorTaskListGet(c *gin.Context) {
+func EtlPipelineInspectorTaskListGet(c *gin.Context, deps views.Deps) {
 	var in ETLPipelineInspectorTaskListIn
 	if err := defaults.Set(&in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -500,7 +500,7 @@ func EtlPipelineInspectorTaskListGet(c *gin.Context) {
 	}
 	page := int(in.Page)
 	pageSize := int(in.PageSize)
-	inspector := middlewares.GetPipelineInspector(c)
+	inspector := deps.PipelineInspector
 	var lister func(string, ...asynq.ListOption) ([]*asynq.TaskInfo, error)
 	switch in.State {
 	case asynq.TaskStateActive.String():
@@ -644,14 +644,14 @@ func queueStateTotal(inspector *pipeline.Inspector, queue, state string) (int, e
 // 路由: POST /api/v1/etl/pipeline/inspector/tasks/delete
 // 请求体: ETLPipelineInspectorStateTaskDeleteIn
 // 响应: 删除的任务数量（整数）
-func EtlPipelineInspectorStateTaskDelete(c *gin.Context) {
+func EtlPipelineInspectorStateTaskDelete(c *gin.Context, deps views.Deps) {
 	var in ETLPipelineInspectorStateTaskDeleteIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
 	var deleter func(s string) (int, error)
-	inspector := middlewares.GetPipelineInspector(c)
+	inspector := deps.PipelineInspector
 	switch in.State {
 	case asynq.TaskStatePending.String():
 		deleter = inspector.DeleteAllPendingTasks
@@ -686,14 +686,14 @@ func EtlPipelineInspectorStateTaskDelete(c *gin.Context) {
 // 路由: POST /api/v1/etl/pipeline/inspector/tasks/archive
 // 请求体: ETLPipelineInspectorStateTaskDeleteIn
 // 响应: 归档的任务数量（整数）
-func EtlPipelineInspectorStateTaskArchive(c *gin.Context) {
+func EtlPipelineInspectorStateTaskArchive(c *gin.Context, deps views.Deps) {
 	var in ETLPipelineInspectorStateTaskDeleteIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
 	var archiver func(s string) (int, error)
-	inspector := middlewares.GetPipelineInspector(c)
+	inspector := deps.PipelineInspector
 	switch in.State {
 	case asynq.TaskStatePending.String():
 		archiver = inspector.ArchiveAllPendingTasks
@@ -724,14 +724,14 @@ func EtlPipelineInspectorStateTaskArchive(c *gin.Context) {
 // 路由: POST /api/v1/etl/pipeline/inspector/tasks/run
 // 请求体: ETLPipelineInspectorStateTaskRunIn
 // 响应: 运行的任务数量（整数）
-func EtlPipelineInspectorStateTaskRun(c *gin.Context) {
+func EtlPipelineInspectorStateTaskRun(c *gin.Context, deps views.Deps) {
 	var in ETLPipelineInspectorStateTaskRunIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
 	var runner func(s string) (int, error)
-	inspector := middlewares.GetPipelineInspector(c)
+	inspector := deps.PipelineInspector
 	switch in.State {
 	case asynq.TaskStateScheduled.String():
 		runner = inspector.RunAllScheduledTasks
@@ -762,7 +762,7 @@ func EtlPipelineInspectorStateTaskRun(c *gin.Context) {
 // 参数:
 //   - :id - 任务ID（URL路径参数）
 //   - queue - 队列名称（JSON请求体）
-func EtlPipelineInspectorTaskDelete(c *gin.Context) {
+func EtlPipelineInspectorTaskDelete(c *gin.Context, deps views.Deps) {
 	id, ok := views.GetUUIDParam(c, "id")
 	if !ok {
 		return
@@ -772,7 +772,7 @@ func EtlPipelineInspectorTaskDelete(c *gin.Context) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	inspector := middlewares.GetPipelineInspector(c)
+	inspector := deps.PipelineInspector
 	if err := inspector.DeleteTask(in.Queue, id.String()); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -789,7 +789,7 @@ func EtlPipelineInspectorTaskDelete(c *gin.Context) {
 // 参数:
 //   - :id - 任务ID（URL路径参数）
 //   - queue - 队列名称（JSON请求体）
-func EtlPipelineInspectorTaskArchive(c *gin.Context) {
+func EtlPipelineInspectorTaskArchive(c *gin.Context, deps views.Deps) {
 	id, ok := views.GetUUIDParam(c, "id")
 	if !ok {
 		return
@@ -799,7 +799,7 @@ func EtlPipelineInspectorTaskArchive(c *gin.Context) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	inspector := middlewares.GetPipelineInspector(c)
+	inspector := deps.PipelineInspector
 	if err := inspector.ArchiveTask(in.Queue, id.String()); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -816,7 +816,7 @@ func EtlPipelineInspectorTaskArchive(c *gin.Context) {
 // 参数:
 //   - :id - 任务ID（URL路径参数）
 //   - queue - 队列名称（JSON请求体）
-func EtlPipelineInspectorTaskRun(c *gin.Context) {
+func EtlPipelineInspectorTaskRun(c *gin.Context, deps views.Deps) {
 	id, ok := views.GetUUIDParam(c, "id")
 	if !ok {
 		return
@@ -826,7 +826,7 @@ func EtlPipelineInspectorTaskRun(c *gin.Context) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	inspector := middlewares.GetPipelineInspector(c)
+	inspector := deps.PipelineInspector
 	if err := inspector.RunTask(in.Queue, id.String()); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -845,12 +845,12 @@ func EtlPipelineInspectorTaskRun(c *gin.Context) {
 //   - :id - 任务ID（URL路径参数）
 //
 // 响应: 操作状态（成功或失败）
-func EtlPipelineInspectorTaskCancelPorcessing(c *gin.Context) {
+func EtlPipelineInspectorTaskCancelPorcessing(c *gin.Context, deps views.Deps) {
 	id, ok := views.GetUUIDParam(c, "id")
 	if !ok {
 		return
 	}
-	inspector := middlewares.GetPipelineInspector(c)
+	inspector := deps.PipelineInspector
 	if err := inspector.CancelProcessing(id.String()); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return

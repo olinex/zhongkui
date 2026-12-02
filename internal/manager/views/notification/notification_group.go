@@ -105,7 +105,7 @@ type NotificationGroupBatchIn struct {
 // NotificationGroupListGet 处理获取通知目标组列表的请求。
 // 支持分页、排序与过滤（时间/名称/默认标记），仅返回当前命名空间内的组，
 // 并以单条聚合查询填充各组的目标计数。
-func NotificationGroupListGet(c *gin.Context) {
+func NotificationGroupListGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -119,7 +119,7 @@ func NotificationGroupListGet(c *gin.Context) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	var items []*NotificationGroupListOut
 	if query, err := utils.BuildSearchCountQuery(db.Model(&core.NotificationGroup{}).Where("namespace_name = ?", namespace), &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -168,7 +168,7 @@ func NotificationGroupListGet(c *gin.Context) {
 // NotificationGroupDetailGet 处理获取通知目标组详情的请求。
 // 返回组的业务字段与绑定目标列表（含关联渠道名称/类型）；
 // 仅允许访问当前命名空间内的组。
-func NotificationGroupDetailGet(c *gin.Context) {
+func NotificationGroupDetailGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -177,9 +177,9 @@ func NotificationGroupDetailGet(c *gin.Context) {
 	if !ok {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	instance := core.NotificationGroup{}
-	if err := db.WithContext(c).Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -188,7 +188,7 @@ func NotificationGroupDetailGet(c *gin.Context) {
 		return
 	}
 	var links []*core.NotificationGroupTarget
-	if err := db.WithContext(c).Where("group_id = ?", instance.ID).Find(&links).Error; err != nil {
+	if err := db.Where("group_id = ?", instance.ID).Find(&links).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
@@ -199,7 +199,7 @@ func NotificationGroupDetailGet(c *gin.Context) {
 			targetIDs = append(targetIDs, link.TargetID)
 		}
 		var targets []*core.NotificationTarget
-		if err := db.WithContext(c).Where("namespace_name = ? AND id IN ?", namespace, targetIDs).Find(&targets).Error; err != nil {
+		if err := db.Where("namespace_name = ? AND id IN ?", namespace, targetIDs).Find(&targets).Error; err != nil {
 			response.CreateAccidentError(err).AbortWithGinH(c)
 			return
 		}
@@ -213,7 +213,7 @@ func NotificationGroupDetailGet(c *gin.Context) {
 		channelByID := map[uint]*core.NotificationChannel{}
 		if len(channelIDs) > 0 {
 			var channels []*core.NotificationChannel
-			if err := db.WithContext(c).Where("namespace_name = ? AND id IN ?", namespace, channelIDs).Find(&channels).Error; err != nil {
+			if err := db.Where("namespace_name = ? AND id IN ?", namespace, channelIDs).Find(&channels).Error; err != nil {
 				response.CreateAccidentError(err).AbortWithGinH(c)
 				return
 			}
@@ -257,7 +257,7 @@ func NotificationGroupDetailGet(c *gin.Context) {
 // NotificationGroupCreate 处理创建通知目标组的请求。
 // 组归属当前请求命名空间；若标记为默认组，则在事务内先取消命名空间内其他组的
 // 默认标记，再创建新组（IsDefault=true 语义：新默认组替换旧默认组）。
-func NotificationGroupCreate(c *gin.Context) {
+func NotificationGroupCreate(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -277,9 +277,9 @@ func NotificationGroupCreate(c *gin.Context) {
 		IsDefault:     in.IsDefault,
 		Description:   in.Description,
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	// 事务内完成默认标记维护、组创建与目标绑定，保证组及其关联原子落库
-	if err := db.WithContext(c).Transaction(func(tx *database.DB) error {
+	if err := db.Transaction(func(tx *database.DB) error {
 		if in.IsDefault {
 			// 设置新默认组需先取消其他组的默认标记，保证命名空间内至多一个默认组
 			if err := tx.Model(&core.NotificationGroup{}).Where("namespace_name = ?", namespace).
@@ -312,7 +312,7 @@ func NotificationGroupCreate(c *gin.Context) {
 // NotificationGroupUpdate 处理更新通知目标组的请求。
 // 更新描述字段；若请求携带 targetIds 则同步整集替换绑定目标（缺省保持既有绑定不变）；
 // 仅允许更新当前命名空间内的组。
-func NotificationGroupUpdate(c *gin.Context) {
+func NotificationGroupUpdate(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -326,9 +326,9 @@ func NotificationGroupUpdate(c *gin.Context) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	instance := core.NotificationGroup{}
-	if err := db.WithContext(c).Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -336,7 +336,7 @@ func NotificationGroupUpdate(c *gin.Context) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	if err := db.WithContext(c).Transaction(func(tx *database.DB) error {
+	if err := db.Transaction(func(tx *database.DB) error {
 		if err := tx.Model(&core.NotificationGroup{}).
 			Where("id = ? AND namespace_name = ?", instance.ID, namespace).
 			Updates(map[string]any{"description": in.Description}).Error; err != nil {
@@ -364,7 +364,7 @@ func NotificationGroupUpdate(c *gin.Context) {
 // NotificationGroupBatchDelete 批量删除通知目标组。
 // 逐条复用事务删除语义：先显式删除组目标关联行，再删除组本身；组不存在（或不属于当前命名空间）
 // 视为成功跳过（幂等）。
-func NotificationGroupBatchDelete(c *gin.Context) {
+func NotificationGroupBatchDelete(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -378,18 +378,18 @@ func NotificationGroupBatchDelete(c *gin.Context) {
 	if !views.ValidFlexLen(c, ids) {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	views.BatchExecute(c, ids,
 		func(id uint64) string { return strconv.FormatUint(id, 10) },
 		func(id uint64) error {
 			instance := core.NotificationGroup{}
-			if err := db.WithContext(c).Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+			if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
 					return nil // 不存在视为成功跳过
 				}
 				return errors.WithStack(err)
 			}
-			return db.WithContext(c).Transaction(func(tx *database.DB) error {
+			return db.Transaction(func(tx *database.DB) error {
 				// 显式删除组目标关联行
 				if err := tx.Where("group_id = ?", instance.ID).Delete(&core.NotificationGroupTarget{}).Error; err != nil {
 					return errors.WithStack(err)
@@ -402,7 +402,7 @@ func NotificationGroupBatchDelete(c *gin.Context) {
 
 // NotificationGroupSetDefault 设置指定通知组为命名空间的默认组。
 // 事务内先取消命名空间内其他组的默认标记，再将该组置为默认；仅允许操作当前命名空间内的组。
-func NotificationGroupSetDefault(c *gin.Context) {
+func NotificationGroupSetDefault(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -411,9 +411,9 @@ func NotificationGroupSetDefault(c *gin.Context) {
 	if !ok {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	instance := core.NotificationGroup{}
-	if err := db.WithContext(c).Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -421,7 +421,7 @@ func NotificationGroupSetDefault(c *gin.Context) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	if err := db.WithContext(c).Transaction(func(tx *database.DB) error {
+	if err := db.Transaction(func(tx *database.DB) error {
 		if err := tx.Model(&core.NotificationGroup{}).Where("namespace_name = ?", namespace).
 			Update("is_default", false).Error; err != nil {
 			return errors.WithStack(err)

@@ -8,8 +8,8 @@ import (
 
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
+	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/models/core"
-	"zhongkuisec.com/zhongkui/internal/pkg/base"
 )
 
 // UserSelfNamespaceSetIn 定义设置当前命名空间的请求体。
@@ -23,7 +23,7 @@ type UserSelfNamespaceSetIn struct {
 // 这是「登录后落在哪个租户」的服务端权威来源：前端每次切换命名空间时同步一次，
 // 下次登录优先用它，从而避免落到一个没有权限的命名空间上逐个接口 403。
 // 只接受用户本人可见（存在成员关系或持 "*" 关系）且状态为 active 的命名空间。
-func UserSelfNamespaceSet(c *gin.Context) {
+func UserSelfNamespaceSet(c *gin.Context, deps views.Deps) {
 	var in UserSelfNamespaceSetIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
@@ -34,9 +34,11 @@ func UserSelfNamespaceSet(c *gin.Context) {
 		codeErr.AbortWithGinH(c)
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 
-	// 命名空间必须存在且未暂停：与请求入口的判定同源，避免把已停用租户写进偏好
+	// 这里校验的是「请求体里的目标命名空间」，与当前请求所属命名空间无关：
+	// 该接口挂在账号级 /user/self 分组下，不经过 Namespace/Tenant 中间件，
+	// 因此必须自行判定存在性与生命周期，不能改为信任中间件结果。
 	if status, ok := core.NamespaceStatus(in.Namespace); !ok {
 		response.ErrNampspaceDoesNotExist.AbortWithGinH(c)
 		return
@@ -44,7 +46,11 @@ func UserSelfNamespaceSet(c *gin.Context) {
 		response.ErrNamespaceSuspended.AbortWithGinH(c)
 		return
 	}
-	if !userVisibleIn(c, user, in.Namespace) {
+	// 成员关系判定与认证期同源（含 "*" 通配），避免两处各写一份口径
+	if member, err := core.IsNamespaceMember(db, user.UnionID.String(), in.Namespace); err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	} else if !member {
 		response.ErrPrivilegeEscalationDenied.AbortWithGinH(c)
 		return
 	}
@@ -55,26 +61,4 @@ func UserSelfNamespaceSet(c *gin.Context) {
 		return
 	}
 	response.SimpleOK.AbortWithGinH(c)
-}
-
-// userVisibleIn 判断用户在某命名空间是否可见：存在该命名空间的成员关系，或持有 "*" 关系。
-// 与 authorization-info 下发的可见集合同一判定语义。
-//
-// 参数:
-//   - c: Gin 上下文
-//   - user: 当前账号
-//   - namespace: 目标命名空间
-//
-// 返回值:
-//   - bool: 可见返回 true
-func userVisibleIn(c *gin.Context, user *core.User, namespace string) bool {
-	db := middlewares.GetCoreDatabase(c)
-	var count int64
-	if err := db.Model(&core.RbacPolicy{}).
-		Where("ptype = ? AND v0 = ? AND v2 IN ?",
-			base.GroupLabel, user.UnionID.String(), []string{namespace, base.WideMatchLabel}).
-		Count(&count).Error; err != nil {
-		return false
-	}
-	return count > 0
 }

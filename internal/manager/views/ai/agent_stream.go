@@ -41,12 +41,12 @@ func agentSessionFromParam(c *gin.Context, comps *ai.Components, namespace strin
 // 本轮技能（SkillID），非 0 时须存在、属于当前命名空间且已启用，否则以 400 拒绝（绝不静默忽略）；
 // 随后把请求装配为 turns.ChatInput 交给 turns.Manager.Chat，运行在独立 goroutine 中执行，本接口只
 // 负责订阅并转发事件。客户端断开只 detach 订阅，回合继续执行并写入会话缓冲。
-func AgentChat(c *gin.Context) {
+func AgentChat(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -95,12 +95,12 @@ func AgentChat(c *gin.Context) {
 
 // AgentRender 处理会话历史回放的请求（SSE，路由 GET /agent/:sessionID/render）。
 // 输出历史快照、已作答交互与当前挂起卡片后结束连接；前端随后可经 /events 订阅后续增量。
-func AgentRender(c *gin.Context) {
+func AgentRender(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -127,12 +127,12 @@ func AgentRender(c *gin.Context) {
 // AgentAction 处理审批 / 问卷动作的请求（SSE，路由 POST /agent/:sessionID/action）。
 // 请求体直接绑定 contract.ActionRequest；动作到 ResumeParams 的映射、校验与 pending 现场认领全部由
 // turns.Manager.Action 完成，本接口只负责续跑与转发。
-func AgentAction(c *gin.Context) {
+func AgentAction(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -177,12 +177,12 @@ type AgentInteractionReopenIn struct {
 // 详情接口）→ 交互状态守卫（仅 `运行中` 以 409 + 1306 拒绝；`暂停` / `已锁定` / `等待中` 放行）→
 // 绑定请求体 → 执行回退。目标交互不可回退（快照缺失 / 回退点已被摘要覆盖）返回 404，避免泄露现场
 // 存在性。
-func AgentInteractionReopen(c *gin.Context) {
+func AgentInteractionReopen(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -222,12 +222,12 @@ func AgentInteractionReopen(c *gin.Context) {
 
 // AgentEvents 处理运行中重连订阅的请求（SSE，路由 GET /agent/:sessionID/events?after=）。
 // 先回放缓冲中序号 > after 的消息，再转发后续实时消息；无在途回合时回放后即结束。
-func AgentEvents(c *gin.Context) {
+func AgentEvents(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -267,12 +267,12 @@ func AgentEvents(c *gin.Context) {
 // AgentAbort 处理中止当前回合的请求（路由 POST /agent/:sessionID/abort）。
 // turns.Manager.Abort 立即停止 TurnLoop、以 turn.completed(cancelled) 收敛缓冲并作废挂起现场；
 // 无在途回合时幂等。
-func AgentAbort(c *gin.Context) {
+func AgentAbort(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}

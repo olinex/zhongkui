@@ -80,13 +80,16 @@ func setupTrafficNamespaceTestRouter(rawDB *database.DB) *gin.Engine {
 		QueryName:  "namespace",
 		CookieName: "namespace",
 	}))
-	r.Use(middlewares.RawDatabaseMiddleware(rawDB))
+	// 命名空间提取只负责解析；租户校验（存在性 / 暂停）由 TenantMiddleware 承担
+	r.Use(middlewares.TenantMiddleware())
+	// raw 库经注册期依赖注入（请求作用域绑定由 deps.Raw.Database(c) 保证），与生产装配一致
+	deps := views.Deps{Raw: views.NewDBDeps(rawDB)}
 
-	r.POST("/traffic/ipv4-tcp/list", Ipv4TcpListGet)
-	r.POST("/traffic/ipv4-tcp/detail", Ipv4TcpDetailGet)
-	r.POST("/traffic/http-transport/list", HttpTransportListGet)
-	r.POST("/traffic/http-transport/detail", HttpTransportDetailGet)
-	r.POST("/traffic/http-transport/stack/list", HttpTransportStackListGet)
+	r.POST("/traffic/ipv4-tcp/list", views.Bind(deps, Ipv4TcpListGet))
+	r.POST("/traffic/ipv4-tcp/detail", views.Bind(deps, Ipv4TcpDetailGet))
+	r.POST("/traffic/http-transport/list", views.Bind(deps, HttpTransportListGet))
+	r.POST("/traffic/http-transport/detail", views.Bind(deps, HttpTransportDetailGet))
+	r.POST("/traffic/http-transport/stack/list", views.Bind(deps, HttpTransportStackListGet))
 	return r
 }
 

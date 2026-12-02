@@ -203,6 +203,29 @@ COMMENT ON COLUMN access_keys.domains IS 'the available domains of the access ke
 COMMENT ON COLUMN access_keys.expired_at IS 'time to live of the access key, nil means no expired';
 COMMENT ON COLUMN access_keys.last_access_at IS 'the time any user last use this access key to access service';
 
+-- 访问密钥与命名空间的多对多绑定：密钥只在其绑定的命名空间内生效（web 与 reporter 两个领域共用）。
+-- 以命名空间名称而非 id 关联：请求期直接按名称比较，且 namespaces.name 已是唯一键。
+CREATE TABLE IF NOT EXISTS access_key_namespaces (
+    id SERIAL PRIMARY KEY,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    access_key_id INT NOT NULL REFERENCES access_keys(id) ON DELETE CASCADE,
+    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON UPDATE CASCADE ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_access_key_namespaces_access_key_id_namespace_name
+    ON access_key_namespaces (access_key_id, namespace_name);
+
+-- 支撑「某命名空间下有哪些密钥」的反向查询
+CREATE INDEX IF NOT EXISTS idx_access_key_namespaces_namespace_name
+    ON access_key_namespaces (namespace_name);
+
+COMMENT ON COLUMN access_key_namespaces.id IS 'the primary key of the access key namespace binding';
+COMMENT ON COLUMN access_key_namespaces.created_at IS 'the creation time of the binding';
+COMMENT ON COLUMN access_key_namespaces.updated_at IS 'the last update time of the binding';
+COMMENT ON COLUMN access_key_namespaces.access_key_id IS 'the bound access key, cascade delete with the access key';
+COMMENT ON COLUMN access_key_namespaces.namespace_name IS 'the only namespace where the access key takes effect';
+
 CREATE TABLE IF NOT EXISTS rbac_policies (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -1408,6 +1431,8 @@ DROP TABLE IF EXISTS group_roles;
 DROP TABLE IF EXISTS roles;
 DROP TABLE IF EXISTS rbac_policy_templates;
 DROP TABLE IF EXISTS rbac_policies;
+-- 访问密钥命名空间绑定引用 access_keys 与 namespaces，须先于两者删除。
+DROP TABLE IF EXISTS access_key_namespaces;
 DROP TABLE IF EXISTS access_keys;
 DROP TABLE IF EXISTS user_password_resets;
 DROP TABLE IF EXISTS capturers;

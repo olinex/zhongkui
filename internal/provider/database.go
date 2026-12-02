@@ -35,6 +35,7 @@ func CoreModels() []any {
 		&coremodel.Capturer{},
 		&coremodel.Datasource{},
 		&coremodel.AccessKey{},
+		&coremodel.AccessKeyNamespace{},
 		&coremodel.RbacPolicy{},
 		&coremodel.RbacPolicyTemplate{},
 		&coremodel.Role{},

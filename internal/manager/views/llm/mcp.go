@@ -16,7 +16,6 @@ import (
 	// 项目内部
 
 	"zhongkuisec.com/zhongkui/internal/ai/change"
-	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 	aimodel "zhongkuisec.com/zhongkui/internal/models/ai"
@@ -152,7 +151,7 @@ type McpServerSyncOut struct {
 // 支持分页、排序与过滤（时间/名称/传输方式/启用状态）；注册表为全局配置，不按命名空间隔离。
 // 查询按 gorm 模型扫描（headers 经 crypto 序列化器读取），再映射为接口层 Out 结构并做字段投影；
 // headers 出参为密文，不出现在任何投影项的明文位置。
-func McpServerListGet(c *gin.Context) {
+func McpServerListGet(c *gin.Context, deps views.Deps) {
 	var in views.McpServerListGetSearchIn
 	if err := defaults.Set(&in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -167,7 +166,7 @@ func McpServerListGet(c *gin.Context) {
 		aimodel.McpServer
 		utils.BaseTotalOut
 	}
-	db := middlewares.GetCoreDatabase(c).Model(&aimodel.McpServer{})
+	db := deps.Core.Database(c).Model(&aimodel.McpServer{})
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -198,7 +197,7 @@ func McpServerListGet(c *gin.Context) {
 // 请求头为合法 JSON 对象）一律由 McpServerCreateIn 的绑定标签保证；处理器只做名称唯一性预检
 // （含软删除记录，避免触发唯一索引冲突）与落库（headers 以密文写入），成功后在提交后置动作中
 // 重建运行时并广播变更。
-func McpServerCreate(c *gin.Context) {
+func McpServerCreate(c *gin.Context, deps views.Deps) {
 	var in McpServerCreateIn
 	if err := defaults.Set(&in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -208,7 +207,7 @@ func McpServerCreate(c *gin.Context) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	// 名称唯一性预检：含软删除记录（uq_mcp_servers_name 为非部分索引），
 	// 以便返回按请求语言本地化的校验错误而非唯一约束冲突的 500
 	var count int64
@@ -238,19 +237,19 @@ func McpServerCreate(c *gin.Context) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	afterConfigWrite(c, change.ChangeKindMcp, instance.Name)
+	afterConfigWrite(c, deps, change.ChangeKindMcp, instance.Name)
 	response.SimpleOK.AbortWithGinH(c)
 }
 
 // McpServerDetailGet 处理获取 MCP 服务器详情的请求。
 // 服务器不存在时返回 404；headers 以密文形式返回。
-func McpServerDetailGet(c *gin.Context) {
+func McpServerDetailGet(c *gin.Context, deps views.Deps) {
 	id, ok := views.GetUint64Param(c, "id")
 	if !ok {
 		return
 	}
 	instance := aimodel.McpServer{}
-	if err := middlewares.GetCoreDatabase(c).First(&instance, id).Error; err != nil {
+	if err := deps.Core.Database(c).First(&instance, id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -264,7 +263,7 @@ func McpServerDetailGet(c *gin.Context) {
 // McpServerUpdate 处理更新 MCP 服务器端点的请求。
 // 传输方式允许修改；headers 留空表示沿用原凭据（Select 不含 headers 列）；其余字段按整表单全量
 // 校验后落库，成功后重建运行时并广播变更。
-func McpServerUpdate(c *gin.Context) {
+func McpServerUpdate(c *gin.Context, deps views.Deps) {
 	id, ok := views.GetUint64Param(c, "id")
 	if !ok {
 		return
@@ -274,7 +273,7 @@ func McpServerUpdate(c *gin.Context) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	instance := aimodel.McpServer{}
 	if err := db.First(&instance, id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -312,7 +311,7 @@ func McpServerUpdate(c *gin.Context) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	afterConfigWrite(c, change.ChangeKindMcp, in.Name)
+	afterConfigWrite(c, deps, change.ChangeKindMcp, in.Name)
 	response.SimpleOK.AbortWithGinH(c)
 }
 
@@ -321,7 +320,7 @@ func McpServerUpdate(c *gin.Context) {
 // 不会触发数据库层的 ON DELETE CASCADE（该外键只在物理 DELETE 时生效），故在此显式级联，
 // 保证删除服务器后其同步出的工具行不再出现在工具列表中。服务器不存在视为成功跳过（幂等）。
 // 全部条目处理完毕后统一重建运行时并广播变更。
-func McpServerBatchDelete(c *gin.Context) {
+func McpServerBatchDelete(c *gin.Context, deps views.Deps) {
 	var in McpServerBatchIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
@@ -331,7 +330,7 @@ func McpServerBatchDelete(c *gin.Context) {
 	if !views.ValidFlexLen(c, ids) {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	deleted := 0
 	views.BatchExecute(c, ids,
 		func(id uint64) string { return fmt.Sprintf("%d", id) },
@@ -356,7 +355,7 @@ func McpServerBatchDelete(c *gin.Context) {
 		},
 	)
 	if deleted > 0 {
-		afterConfigWrite(c, change.ChangeKindMcp, fmt.Sprintf("%d servers deleted", deleted))
+		afterConfigWrite(c, deps, change.ChangeKindMcp, fmt.Sprintf("%d servers deleted", deleted))
 	}
 }
 
@@ -365,7 +364,7 @@ func McpServerBatchDelete(c *gin.Context) {
 // 探测经 llminfra.ProbeMCPServer 执行 MCP initialize 握手 + tools/list，返回远端发现的工具数量与名称
 // 清单；失败（不可达、握手失败等）返回明确的英文错误。本接口耗时较长，服务端不设额外上限，
 // 超时由 timeoutSeconds / 请求上下文约束。
-func McpServerTest(c *gin.Context) {
+func McpServerTest(c *gin.Context, deps views.Deps) {
 	var in McpServerTestIn
 	if err := defaults.Set(&in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -384,7 +383,7 @@ func McpServerTest(c *gin.Context) {
 	if in.ID > 0 {
 		// 已注册服务器：以库内记录（含解密凭据）为准，请求体其余字段被忽略
 		instance := aimodel.McpServer{}
-		if err := middlewares.GetCoreDatabase(c).First(&instance, in.ID).Error; err != nil {
+		if err := deps.Core.Database(c).First(&instance, in.ID).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				response.ErrDefaultPageNotFound.AbortWithGinH(c)
 				return
@@ -427,12 +426,12 @@ func McpServerTest(c *gin.Context) {
 // mcp_server_id=:id）对账：新工具以 enabled=false 新增，已存在工具保留 enabled 并刷新
 // description / remote_name，远端已不存在的工具被删除。全程在一个事务里完成，一致后重建运行时
 // 并广播变更。
-func McpServerSync(c *gin.Context) {
+func McpServerSync(c *gin.Context, deps views.Deps) {
 	id, ok := views.GetUint64Param(c, "id")
 	if !ok {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	instance := aimodel.McpServer{}
 	if err := db.First(&instance, id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -458,7 +457,7 @@ func McpServerSync(c *gin.Context) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	afterConfigWrite(c, change.ChangeKindTool, instance.Name)
+	afterConfigWrite(c, deps, change.ChangeKindTool, instance.Name)
 	response.SimpleOK.AbortWithGinW(c, out)
 }
 

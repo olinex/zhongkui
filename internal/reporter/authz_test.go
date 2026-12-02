@@ -23,7 +23,11 @@ import (
 // TestAuthorizeCapturer 覆盖采集器资源级授权的各类失败与成功分支。
 func TestAuthorizeCapturer(t *testing.T) {
 	authorized := &core.Capturer{NamespaceName: "acme", Name: "cap-1", Version: "v1"}
-	principal := &auth.Principal{UserID: "union-1", Domains: []string{auth.DomainReporter}}
+	principal := &auth.Principal{
+		UserID:     "union-1",
+		Domains:    []string{auth.DomainReporter},
+		Namespaces: []string{"acme"},
+	}
 
 	newResource := func() *reporter_v1.Resource {
 		return &reporter_v1.Resource{Namespace: "acme", Name: "cap-1", Version: "v1"}
@@ -169,7 +173,7 @@ func TestAuthorizeCapturerEnforceArguments(t *testing.T) {
 			enforcedSub, enforcedObj, enforcedAct      string
 			enforcedNamespace                          string
 		)
-		principal := &auth.Principal{UserID: "union-1"}
+		principal := &auth.Principal{UserID: "union-1", Namespaces: []string{"acme"}}
 		res := &reporter_v1.Resource{Namespace: "acme", Name: "cap-1", Version: "v1"}
 		lookup := func(_ context.Context, namespace, name, version string) (*core.Capturer, error) {
 			lookupNamespace, lookupName, lookupVersion = namespace, name, version
