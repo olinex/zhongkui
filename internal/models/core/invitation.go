@@ -1,7 +1,7 @@
-// Package core 提供平台核心领域的持久化模型。本文件定义命名空间邀请（NamespaceInvitation）：
+// Package core 提供平台核心领域的持久化模型。本文件定义租户邀请（TenantInvitation）：
 // 把「已有账号」拉进某个租户指定用户组的一次性凭据。
 //
-// 与「创建用户即绑定归属」互补：账号的 owner_namespace 不变，跨租户协作只通过成员关系完成，
+// 与「创建用户即绑定归属」互补：账号的 owner_tenant 不变，跨租户协作只通过成员关系完成，
 // 因此无需放开 username / email 的全局唯一约束。
 package core
 
@@ -14,18 +14,18 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
-// NamespaceInvitation 表示一条命名空间邀请。
+// TenantInvitation 表示一条租户邀请。
 //
-// 兑换时按「邀请所属命名空间 + group_name」重新解析用户组（本命名空间优先、其次共享内置组），
+// 兑换时按「邀请所属租户 + group_name」重新解析用户组（本租户优先、其次共享内置组），
 // 不在创建时快照用户组主键——否则用户组改归属或重建后会绑到错误的组。
-type NamespaceInvitation struct {
+type TenantInvitation struct {
 	database.BaseModel
 
-	// NamespaceName 邀请所属命名空间，受邀账号兑换后加入该命名空间；随命名空间级联删除
-	NamespaceName string `gorm:"column:namespace_name;type:VARCHAR(32);index:idx_namespace_invitations_namespace_name"`
+	// TenantName 邀请所属租户，受邀账号兑换后加入该租户；随租户级联删除
+	TenantName string `gorm:"column:tenant_name;type:VARCHAR(32);index:idx_tenant_invitations_tenant_name"`
 	// Code 一次性兑换码；库内只存随机串本身，便于列表回显与人工转达
 	Code string `gorm:"type:VARCHAR(64);uniqueIndex"`
-	// GroupName 兑换后加入的用户组名，按邀请所属命名空间解析
+	// GroupName 兑换后加入的用户组名，按邀请所属租户解析
 	GroupName string `gorm:"column:group_name;type:VARCHAR(32)"`
 	// InvitedUnionID 指定受邀账号；为空表示「持码即可兑换」
 	InvitedUnionID *serializer.HexUUID `gorm:"column:invited_union_id;type:UUID"`
@@ -42,12 +42,12 @@ type NamespaceInvitation struct {
 }
 
 // IsRedeemed 判断邀请是否已被兑换（一次性凭据）。
-func (n *NamespaceInvitation) IsRedeemed() bool {
+func (n *TenantInvitation) IsRedeemed() bool {
 	return n.UsedAt != nil
 }
 
 // IsRevoked 判断邀请是否已被管理员撤销。
-func (n *NamespaceInvitation) IsRevoked() bool {
+func (n *TenantInvitation) IsRevoked() bool {
 	return n.RevokedAt != nil
 }
 
@@ -55,7 +55,7 @@ func (n *NamespaceInvitation) IsRevoked() bool {
 //
 // 参数:
 //   - now: 判定时点
-func (n *NamespaceInvitation) IsExpired(now time.Time) bool {
+func (n *TenantInvitation) IsExpired(now time.Time) bool {
 	return n.ExpiresAt != nil && !now.Before(*n.ExpiresAt)
 }
 
@@ -65,7 +65,7 @@ func (n *NamespaceInvitation) IsExpired(now time.Time) bool {
 // 参数:
 //   - unionID: 发起兑换的账号 UnionID
 //   - now: 判定时点
-func (n *NamespaceInvitation) RedeemableBy(unionID string, now time.Time) bool {
+func (n *TenantInvitation) RedeemableBy(unionID string, now time.Time) bool {
 	if n.IsRedeemed() || n.IsRevoked() || n.IsExpired(now) {
 		return false
 	}

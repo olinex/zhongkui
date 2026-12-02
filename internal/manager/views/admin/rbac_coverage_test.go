@@ -23,7 +23,7 @@ func missingRoleTemplates(db *database.DB, owner, role, scopeCondition string, s
 			SELECT 1
 			FROM role_permissions AS rp
 			JOIN roles AS r ON r.id = rp.role_id
-			WHERE rp.template_id = t.id AND r.owner_namespace = ? AND r.name = ?
+			WHERE rp.template_id = t.id AND r.owner_tenant = ? AND r.name = ?
 		)`, owner, role).
 		Order("t.target ASC, t.action ASC").
 		Scan(&missing).Error
@@ -36,26 +36,26 @@ func missingRoleTemplates(db *database.DB, owner, role, scopeCondition string, s
 // TestBuiltinRoleTemplateCoverage 守卫内置角色的权限模板覆盖范围。
 //
 // 断言：
-//   - 共享角色 * / tenant-admin 覆盖全部 scope=namespace 模板（租户管理员可自治全部业务权限点）；
-//   - 平台角色 system / admin 覆盖全部 scope=system 与 scope=namespace 模板，但通配模板 ('*','*')
+//   - 共享角色 * / tenant-admin 覆盖全部 scope=tenant 模板（租户管理员可自治全部业务权限点）；
+//   - 平台角色 system / admin 覆盖全部 scope=system 与 scope=tenant 模板，但通配模板 ('*','*')
 //     只属于 system/superuser，不纳入 admin 的期望集合。
 //
 // 新增接口漏配模板时本测试失败，暴露具体缺口。测试库不可用时由 testdb 自动跳过。
 func TestBuiltinRoleTemplateCoverage(t *testing.T) {
 	db := testdb.Core(t)
 
-	t.Run("tenant-admin covers all namespace scoped templates", func(t *testing.T) {
-		missing, err := missingRoleTemplates(db, base.WideMatchLabel, base.TenantAdminGroup, "t.scope = ?", base.ScopeNamespace)
+	t.Run("tenant-admin covers all tenant scoped templates", func(t *testing.T) {
+		missing, err := missingRoleTemplates(db, base.WideMatchLabel, base.TenantAdminGroup, "t.scope = ?", base.ScopeTenant)
 		if err != nil {
 			t.Fatalf("query missing tenant-admin templates: %v", err)
 		}
 		if len(missing) > 0 {
-			t.Fatalf("*/tenant-admin 未覆盖以下 scope=namespace 模板：\n%s", strings.Join(missing, "\n"))
+			t.Fatalf("*/tenant-admin 未覆盖以下 scope=tenant 模板：\n%s", strings.Join(missing, "\n"))
 		}
 	})
 
-	t.Run("system admin covers all system and namespace templates except wildcard", func(t *testing.T) {
-		missing, err := missingRoleTemplates(db, base.SystemNamespace, base.AdminGroup, "t.scope IN ?", []string{base.ScopeSystem, base.ScopeNamespace})
+	t.Run("system admin covers all system and tenant templates except wildcard", func(t *testing.T) {
+		missing, err := missingRoleTemplates(db, base.SystemTenant, base.AdminGroup, "t.scope IN ?", []string{base.ScopeSystem, base.ScopeTenant})
 		if err != nil {
 			t.Fatalf("query missing admin templates: %v", err)
 		}
@@ -67,7 +67,7 @@ func TestBuiltinRoleTemplateCoverage(t *testing.T) {
 			}
 		}
 		if len(filtered) > 0 {
-			t.Fatalf("system/admin 未覆盖以下 scope=system 与 scope=namespace 模板（通配模板除外）：\n%s", strings.Join(filtered, "\n"))
+			t.Fatalf("system/admin 未覆盖以下 scope=system 与 scope=tenant 模板（通配模板除外）：\n%s", strings.Join(filtered, "\n"))
 		}
 	})
 }
@@ -76,7 +76,7 @@ func TestBuiltinRoleTemplateCoverage(t *testing.T) {
 //
 // 参数:
 //   - db: 数据库连接
-//   - owner: 角色归属命名空间
+//   - owner: 角色归属租户
 //   - name: 角色名称
 //
 // 返回值:
@@ -88,7 +88,7 @@ func roleTemplateKeys(db *database.DB, owner, name string) (map[roleTemplateKey]
 		Select("t.target AS target, t.action AS action").
 		Joins("JOIN roles AS r ON r.id = rp.role_id").
 		Joins("JOIN rbac_policy_templates AS t ON t.id = rp.template_id").
-		Where("r.owner_namespace = ? AND r.name = ?", owner, name).
+		Where("r.owner_tenant = ? AND r.name = ?", owner, name).
 		Scan(&rows).Error
 	if err != nil {
 		return nil, err
@@ -102,9 +102,9 @@ func roleTemplateKeys(db *database.DB, owner, name string) (map[roleTemplateKey]
 
 // tenantOpsExclusionCondition 是「租户运维」排除的权限模板条件：安全类能力与账号治理。
 // Reporter gRPC 上报权限点（grpc:*）由租户流量采集者角色专管，不并入租户运维。
-// ETL 是全局资源（不按命名空间隔离），其权限模板登记为 scope=system 只属于平台角色，
+// ETL 是全局资源（不按租户隔离），其权限模板登记为 scope=system 只属于平台角色，
 // 租户运维不得持有。
-// 命名空间邀请属账号治理（决定谁能进入本租户），与 user / group / role 同级，只属于 tenant-admin。
+// 租户邀请属账号治理（决定谁能进入本租户），与 user / group / role 同级，只属于 tenant-admin。
 // 与 002_fixtures.sql 的 tenant-ops 段、以及 tenantOperationInclusionCondition 一一对应。
 const tenantOpsExclusionCondition = `
 	t.target NOT LIKE 'web:/api/v1/tag-event/%'
@@ -145,10 +145,10 @@ func TestBuiltinPresetsSeeded(t *testing.T) {
 		name        string
 		hasPolicies bool
 	}{
-		{base.SystemNamespace, base.SuperuserGroup, true},
-		{base.SystemNamespace, base.AdminGroup, true},
-		{base.SystemNamespace, base.DefaultGroup, false},
-		{base.SystemNamespace, base.PlatformOpsGroup, true},
+		{base.SystemTenant, base.SuperuserGroup, true},
+		{base.SystemTenant, base.AdminGroup, true},
+		{base.SystemTenant, base.DefaultGroup, false},
+		{base.SystemTenant, base.PlatformOpsGroup, true},
 		{base.WideMatchLabel, base.TenantAdminGroup, true},
 		{base.WideMatchLabel, base.TenantOpsGroup, true},
 		{base.WideMatchLabel, base.TenantOperationGroup, true},
@@ -159,12 +159,12 @@ func TestBuiltinPresetsSeeded(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.owner+"/"+tc.name, func(t *testing.T) {
 			var role core.Role
-			if err := db.First(&role, "owner_namespace = ? AND name = ? AND builtin = true", tc.owner, tc.name).Error; err != nil {
+			if err := db.First(&role, "owner_tenant = ? AND name = ? AND builtin = true", tc.owner, tc.name).Error; err != nil {
 				t.Fatalf("内置角色 %s/%s 缺失或非内置：%v", tc.owner, tc.name, err)
 			}
 
 			var group core.Group
-			if err := db.First(&group, "owner_namespace = ? AND name = ? AND builtin = true", tc.owner, tc.name).Error; err != nil {
+			if err := db.First(&group, "owner_tenant = ? AND name = ? AND builtin = true", tc.owner, tc.name).Error; err != nil {
 				t.Fatalf("内置用户组 %s/%s 缺失或非内置：%v", tc.owner, tc.name, err)
 			}
 
@@ -194,7 +194,7 @@ func TestBuiltinPresetsSeeded(t *testing.T) {
 			}
 			for _, policy := range policies {
 				if policy.V3 != base.WideMatchLabel {
-					t.Fatalf("内置用户组 %s/%s 的 p 行命名空间期望 *，实际 %q", tc.owner, tc.name, policy.V3)
+					t.Fatalf("内置用户组 %s/%s 的 p 行租户期望 *，实际 %q", tc.owner, tc.name, policy.V3)
 				}
 			}
 		})
@@ -207,7 +207,7 @@ func TestPlatformOpsCoverage(t *testing.T) {
 	db := testdb.Core(t)
 
 	missing, err := missingRoleTemplates(
-		db, base.SystemNamespace, base.PlatformOpsGroup,
+		db, base.SystemTenant, base.PlatformOpsGroup,
 		"t.scope = ? AND NOT (t.target = ? AND t.action = ?)",
 		base.ScopeSystem, base.WideMatchLabel, base.WideMatchLabel,
 	)
@@ -222,8 +222,8 @@ func TestPlatformOpsCoverage(t *testing.T) {
 	if err := db.Table("role_permissions AS rp").
 		Joins("JOIN roles AS r ON r.id = rp.role_id").
 		Joins("JOIN rbac_policy_templates AS t ON t.id = rp.template_id").
-		Where("r.owner_namespace = ? AND r.name = ? AND t.target = ? AND t.action = ?",
-			base.SystemNamespace, base.PlatformOpsGroup, base.WideMatchLabel, base.WideMatchLabel).
+		Where("r.owner_tenant = ? AND r.name = ? AND t.target = ? AND t.action = ?",
+			base.SystemTenant, base.PlatformOpsGroup, base.WideMatchLabel, base.WideMatchLabel).
 		Count(&wildcard).Error; err != nil {
 		t.Fatalf("query platform-ops wildcard template: %v", err)
 	}
@@ -234,7 +234,7 @@ func TestPlatformOpsCoverage(t *testing.T) {
 
 // TestEtlPlatformOnly 守卫「ETL 只属于平台角色」的边界。
 //
-// ETL 的队列 / 任务 / 定时任务是全局资源（视图层不按命名空间过滤），一旦租户角色持有其
+// ETL 的队列 / 任务 / 定时任务是全局资源（视图层不按租户过滤），一旦租户角色持有其
 // 权限点，租户就能列出并操作全平台流水线。因此断言：
 //   - 所有 ETL 权限模板必须登记为 scope=system；
 //   - 除 system 归属角色外，任何角色（含共享租户角色与自定义租户角色）都不得持有；
@@ -254,11 +254,11 @@ func TestEtlPlatformOnly(t *testing.T) {
 
 	held := make([]string, 0)
 	if err := db.Table("role_permissions AS rp").
-		Select("r.owner_namespace || '/' || r.name || ' ' || t.target").
+		Select("r.owner_tenant || '/' || r.name || ' ' || t.target").
 		Joins("JOIN roles AS r ON r.id = rp.role_id").
 		Joins("JOIN rbac_policy_templates AS t ON t.id = rp.template_id").
-		Where("t.target LIKE ? AND r.owner_namespace <> ?", "web:/api/v1/etl/%", base.SystemNamespace).
-		Order("r.owner_namespace ASC, r.name ASC, t.target ASC").
+		Where("t.target LIKE ? AND r.owner_tenant <> ?", "web:/api/v1/etl/%", base.SystemTenant).
+		Order("r.owner_tenant ASC, r.name ASC, t.target ASC").
 		Scan(&held).Error; err != nil {
 		t.Fatalf("query etl grants: %v", err)
 	}
@@ -267,7 +267,7 @@ func TestEtlPlatformOnly(t *testing.T) {
 	}
 
 	for _, role := range []string{base.AdminGroup, base.PlatformOpsGroup} {
-		missing, err := missingRoleTemplates(db, base.SystemNamespace, role, "t.target LIKE ?", "web:/api/v1/etl/%")
+		missing, err := missingRoleTemplates(db, base.SystemTenant, role, "t.target LIKE ?", "web:/api/v1/etl/%")
 		if err != nil {
 			t.Fatalf("query missing %s etl templates: %v", role, err)
 		}
@@ -278,14 +278,14 @@ func TestEtlPlatformOnly(t *testing.T) {
 }
 
 // TestTenantOpsCoverage 守卫「租户运维」的权限边界：
-// 覆盖 scope=namespace 中排除安全类能力与账号治理后的全部模板，且对排除项一条都不持有。
+// 覆盖 scope=tenant 中排除安全类能力与账号治理后的全部模板，且对排除项一条都不持有。
 func TestTenantOpsCoverage(t *testing.T) {
 	db := testdb.Core(t)
 
 	missing, err := missingRoleTemplates(
 		db, base.WideMatchLabel, base.TenantOpsGroup,
 		"t.scope = ? AND "+tenantOpsExclusionCondition,
-		base.ScopeNamespace,
+		base.ScopeTenant,
 	)
 	if err != nil {
 		t.Fatalf("query missing tenant-ops templates: %v", err)
@@ -298,7 +298,7 @@ func TestTenantOpsCoverage(t *testing.T) {
 	if err := db.Table("role_permissions AS rp").
 		Joins("JOIN roles AS r ON r.id = rp.role_id").
 		Joins("JOIN rbac_policy_templates AS t ON t.id = rp.template_id").
-		Where("r.owner_namespace = ? AND r.name = ?", base.WideMatchLabel, base.TenantOpsGroup).
+		Where("r.owner_tenant = ? AND r.name = ?", base.WideMatchLabel, base.TenantOpsGroup).
 		Where("NOT (" + tenantOpsExclusionCondition + ")").
 		Count(&excluded).Error; err != nil {
 		t.Fatalf("query tenant-ops excluded templates: %v", err)
@@ -316,7 +316,7 @@ func TestTenantOperationCoverage(t *testing.T) {
 	missing, err := missingRoleTemplates(
 		db, base.WideMatchLabel, base.TenantOperationGroup,
 		"t.scope = ? AND "+tenantOperationInclusionCondition,
-		base.ScopeNamespace,
+		base.ScopeTenant,
 	)
 	if err != nil {
 		t.Fatalf("query missing tenant-operation templates: %v", err)
@@ -329,7 +329,7 @@ func TestTenantOperationCoverage(t *testing.T) {
 	if err := db.Table("role_permissions AS rp").
 		Joins("JOIN roles AS r ON r.id = rp.role_id").
 		Joins("JOIN rbac_policy_templates AS t ON t.id = rp.template_id").
-		Where("r.owner_namespace = ? AND r.name = ?", base.WideMatchLabel, base.TenantOperationGroup).
+		Where("r.owner_tenant = ? AND r.name = ?", base.WideMatchLabel, base.TenantOperationGroup).
 		Where("NOT " + tenantOperationInclusionCondition).
 		Count(&outside).Error; err != nil {
 		t.Fatalf("query tenant-operation out-of-scope templates: %v", err)

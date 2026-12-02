@@ -82,13 +82,13 @@ func mustJSON(t *testing.T, s string) string {
 
 // newPromptOptimizeTestRouter 创建仅注册提示词优化路由的测试引擎（装配范式同
 // newSessionCompactTestRouter）。
-func newPromptOptimizeTestRouter(db *database.DB, namespace string, rt *ai.Runtime) *gin.Engine {
+func newPromptOptimizeTestRouter(db *database.DB, tenant string, rt *ai.Runtime) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newKnowledgeTestLogger()))
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, namespace)
+		c.Set(middlewares.TenantCtxName, tenant)
 		user := &core.User{}
 		user.ID = sessionTestUserID
 		c.Set(middlewares.UserCtxName, user)
@@ -112,7 +112,7 @@ func TestAgentPromptOptimize(t *testing.T) {
 			srv := newPromptOptimizeChatServer(t, "请给出优化后的提问")
 			defer srv.Close()
 			rt := newCompactingAiRuntime(t, db, srv.URL)
-			r := newPromptOptimizeTestRouter(db, knowledgeTestNamespace, rt)
+			r := newPromptOptimizeTestRouter(db, knowledgeTestTenant, rt)
 
 			w := doKnowledgeJSONRequest(r, http.MethodPost, "/ai/prompt/optimize", map[string]any{"query": "帮我看看"})
 			So(w.Code, ShouldEqual, http.StatusOK)
@@ -126,7 +126,7 @@ func TestAgentPromptOptimize(t *testing.T) {
 
 		Convey("空诉求返回 400", func() {
 			rt := newEnabledAiRuntime(t, db)
-			r := newPromptOptimizeTestRouter(db, knowledgeTestNamespace, rt)
+			r := newPromptOptimizeTestRouter(db, knowledgeTestTenant, rt)
 
 			w := doKnowledgeJSONRequest(r, http.MethodPost, "/ai/prompt/optimize", map[string]any{"query": "   "})
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
@@ -135,7 +135,7 @@ func TestAgentPromptOptimize(t *testing.T) {
 
 		Convey("AI 未启用返回本地化 400", func() {
 			rt := newDisabledAiRuntime(t, db)
-			r := newPromptOptimizeTestRouter(db, knowledgeTestNamespace, rt)
+			r := newPromptOptimizeTestRouter(db, knowledgeTestTenant, rt)
 
 			w := doKnowledgeJSONRequest(r, http.MethodPost, "/ai/prompt/optimize", map[string]any{"query": "帮我看看"})
 			So(w.Code, ShouldEqual, http.StatusBadRequest)

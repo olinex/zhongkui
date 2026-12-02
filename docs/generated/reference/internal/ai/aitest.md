@@ -32,7 +32,7 @@ InitKeys 初始化全局密钥派生：生成文档的派生摘要与落库摘�
 func NewKnowledgeDB(t testing.TB) *database.DB
 ```
 
-NewKnowledgeDB 构造知识库/长期记忆测试用的 sqlite 内存库并迁移知识文档、知识分块与长期记忆表 （sqlite 不支持 pgvector/tsvector，用例只覆盖空命名空间与不触发向量写入的路径）。
+NewKnowledgeDB 构造知识库/长期记忆测试用的 sqlite 内存库并迁移知识文档、知识分块与长期记忆表 （sqlite 不支持 pgvector/tsvector，用例只覆盖空租户与不触发向量写入的路径）。
 
 <a name="NewSessionDB"></a>
 ## func [NewSessionDB](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/aitest/aitest.go#L38>)

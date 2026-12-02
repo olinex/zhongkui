@@ -47,12 +47,12 @@ func TestNetworkStack(t *testing.T) {
 		Convey("Should embed BaseMeta correctly", func() {
 			stack := NetworkStack{
 				BaseMeta: BaseMeta{
-					Namespace: "test-ns",
-					Capture:   "test-cap",
-					Version:   "v1",
+					Tenant:  "test-ns",
+					Capture: "test-cap",
+					Version: "v1",
 				},
 			}
-			So(stack.Namespace, ShouldEqual, "test-ns")
+			So(stack.Tenant, ShouldEqual, "test-ns")
 			So(stack.Capture, ShouldEqual, "test-cap")
 			So(stack.Version, ShouldEqual, "v1")
 		})
@@ -114,9 +114,9 @@ func TestNewNetworkFrame(t *testing.T) {
 				{Level: LayerLevelTransport, Proto: layers.LayerTypeTCP, Headers: tcpHeaders},
 			}
 			meta := BaseMeta{
-				Namespace: "test-ns",
-				Capture:   "test-cap",
-				Version:   "1.0",
+				Tenant:  "test-ns",
+				Capture: "test-cap",
+				Version: "1.0",
 			}
 			timestamp := time.Now()
 
@@ -149,7 +149,7 @@ func TestNewNetworkFrame(t *testing.T) {
 			So(frame[2].Headers, ShouldEqual, string(tcpJSON))
 
 			// 元数据与时间戳正确复制
-			So(frame[0].Namespace, ShouldEqual, "test-ns")
+			So(frame[0].Tenant, ShouldEqual, "test-ns")
 			So(frame[1].Capture, ShouldEqual, "test-cap")
 			So(frame[2].Version, ShouldEqual, "1.0")
 			So(frame[0].Timestamp, ShouldResemble, timestamp)

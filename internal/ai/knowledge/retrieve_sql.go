@@ -22,9 +22,9 @@ func (r *Retriever) vectorRetrieve(ctx context.Context, o *RetrieveOptions, vec 
 	}
 	lit := retrieval.VectorLiteral(vec)
 	q := r.db.Table("knowledge_chunks AS c").
-		Select("c.document_id, c.namespace_name, c.chunk_index, c.heading_path, c.content, d.title, (1 - (c.embedding <=> ?::vector)) AS score", lit).
+		Select("c.document_id, c.tenant_name, c.chunk_index, c.heading_path, c.content, d.title, (1 - (c.embedding <=> ?::vector)) AS score", lit).
 		Joins("JOIN knowledge_documents AS d ON d.id = c.document_id AND d.deleted_at IS NULL").
-		Where("c.namespace_name IN ?", base.NamespaceScope(o.NamespaceName))
+		Where("c.tenant_name IN ?", base.TenantScope(o.TenantName))
 	if len(o.DocIDs) > 0 {
 		q = q.Where("c.document_id IN ?", o.DocIDs)
 	}
@@ -51,9 +51,9 @@ func (r *Retriever) keywordRetrieve(ctx context.Context, o *RetrieveOptions, que
 		return nil, nil
 	}
 	q := r.db.Table("knowledge_chunks AS c").
-		Select("c.document_id, c.namespace_name, c.chunk_index, c.heading_path, c.content, d.title, ts_rank(c.search, plainto_tsquery('simple', ?)) AS score", query).
+		Select("c.document_id, c.tenant_name, c.chunk_index, c.heading_path, c.content, d.title, ts_rank(c.search, plainto_tsquery('simple', ?)) AS score", query).
 		Joins("JOIN knowledge_documents AS d ON d.id = c.document_id AND d.deleted_at IS NULL").
-		Where("c.namespace_name IN ?", base.NamespaceScope(o.NamespaceName)).
+		Where("c.tenant_name IN ?", base.TenantScope(o.TenantName)).
 		Where("c.search @@ plainto_tsquery('simple', ?)", query)
 	if len(o.DocIDs) > 0 {
 		q = q.Where("c.document_id IN ?", o.DocIDs)

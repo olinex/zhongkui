@@ -9,7 +9,7 @@
 
 - [`agent_checkpoints`](./ai/agent_checkpoints.md) — AgentCheckpoint 保存 eino 图一次运行的可恢复现场：挂起时由 checkpoint 存储写入，续跑按同一键恢复图 现场并跳过已完成节点，运行收敛后随之删除。
 - [`agent_interactions`](./ai/agent_interactions.md) — AgentInteraction 保存业务交互：审批、问卷与推荐的下一步各落一行，供刷新 / 重进会话时重建 可交互块（块本身由消息载荷与交互类型重新投影，不落库）。
-- [`agent_memories`](./ai/agent_memories.md) — AgentMemory 表示一条长期记忆，按「命名空间 + 属主用户 + Agent 类型 + 来源会话」归属与隔离， 仅在其来源会话内可见。
+- [`agent_memories`](./ai/agent_memories.md) — AgentMemory 表示一条长期记忆，按「租户 + 属主用户 + Agent 类型 + 来源会话」归属与隔离， 仅在其来源会话内可见。
 - [`agent_messages`](./ai/agent_messages.md) — AgentMessage 表示 AI 助手会话中的一条消息，记录消息角色（Role）、原生消息载荷 （MessageKind / Payload）、正文（Content），以及助手回复的草稿载荷（DraftJSON）与引用 来源列表（CitationsJSON）。
 - [`agent_params`](./ai/agent_params.md) — AgentParam 表示一条 Agent 行为参数记录：出厂值（DefaultValue）由 migrate fixture 注入、 只读，当前生效值（Value）可由管理接口或直接改库调整。
 - [`agent_runs`](./ai/agent_runs.md) — AgentRun 表示一次 Agent 运行在挂起时刻的运行现场：命中客户端工具后， 后端把待执行调用列表、检索引用与档位落库，结束本次流等待前端回传 审批决定与执行结果，再据该现场从中断处续跑。
@@ -31,33 +31,33 @@
 - [`http_api_nodes`](./api/http_api_nodes.md) — HttpApiNode 表示接口路径按分段构建的节点树中的单个节点记录。
 ### core
 
-- [`access_key_namespaces`](./core/access_key_namespaces.md) — AccessKeyNamespace 表示访问密钥与命名空间的绑定关系（多对多）。
+- [`access_key_tenants`](./core/access_key_tenants.md) — AccessKeyTenant 表示访问密钥与租户的绑定关系（多对多）。
 - [`access_keys`](./core/access_keys.md) — AccessKey 表示一个访问键实体，用于 API 认证和授权 每个访问键属于一个用户，包含访问 ID 和密钥对
-- [`capturers`](./core/capturers.md) — Capturer 表示一个数据采集器实体 该结构体映射数据库中的 capturer 表，用于存储采集器的元数据信息 采集器通过命名空间、名称和版本唯一标识
-- [`datasources`](./core/datasources.md) — Datasource 表示一个命名空间级的第三方数据源配置，每行对应一张 sqlite vtable。
+- [`capturers`](./core/capturers.md) — Capturer 表示一个数据采集器实体 该结构体映射数据库中的 capturer 表，用于存储采集器的元数据信息 采集器通过租户、名称和版本唯一标识
+- [`datasources`](./core/datasources.md) — Datasource 表示一个租户级的第三方数据源配置，每行对应一张 sqlite vtable。
 - [`group_roles`](./core/group_roles.md) — GroupRole 表示用户组与角色的关联关系。
 - [`groups`](./core/groups.md) — Group 表示系统中的用户组实体。
-- [`namespace_invitations`](./core/namespace_invitations.md) — NamespaceInvitation 表示一条命名空间邀请。
-- [`namespaces`](./core/namespaces.md) — Namespace 表示命名空间模型，命名空间的名称不可修改
 - [`notification_channels`](./core/notification_channels.md) — NotificationChannel 表示一个告警通知渠道，如邮件（email）、Webhook 等。
 - [`notification_group_targets`](./core/notification_group_targets.md) — NotificationGroupTarget 表示通知组与通知目标的多对多关联记录。
 - [`notification_groups`](./core/notification_groups.md) — NotificationGroup 表示一个通知目标组，将多个通知目标聚合为一个组， 事件规则（TagEventRule）可绑定通知组以批量通知组内目标。
 - [`notification_records`](./core/notification_records.md) — NotificationRecord 表示一条通知发送记录，记录某事件（EventID）对某目标（TargetID） 的发送尝试与结果，包括所属通知组（GroupID）、发送渠道（ChannelID）与渠道类型快照 （ChannelType）、发送状态（Status）、渠道返回的消息 ID（MessageID）、 通知负载快照（Payload）与实际发送成功时间（NotifiedAt）。
 - [`notification_targets`](./core/notification_targets.md) — NotificationTarget 表示一个通知目标，是通知的实际接收者（如某个邮箱地址、 Webhook URL、企业微信群机器人等），归属于某个通知渠道（ChannelID）。
-- [`notification_templates`](./core/notification_templates.md) — NotificationTemplate 表示一条命名空间级的通知消息模板，描述某事件（Event）对某 渠道类型（ChannelType）在某种语言（Language）下的标题（Title）与正文（Content）； Title 与 Content 为 Go text/template 模板，按事件负载渲染。
+- [`notification_templates`](./core/notification_templates.md) — NotificationTemplate 表示一条租户级的通知消息模板，描述某事件（Event）对某 渠道类型（ChannelType）在某种语言（Language）下的标题（Title）与正文（Content）； Title 与 Content 为 Go text/template 模板，按事件负载渲染。
 - [`rbac_policies`](./core/rbac_policies.md) — RbacPolicy 表示基于角色的访问控制策略 该结构体遵循 Casbin RBAC 模型，支持策略(policy)和组(group)两种类型； 鉴权链固定为「用户 → 用户组 → p 行」，角色不参与鉴权，绝不写入本表。
 - [`rbac_policy_templates`](./core/rbac_policy_templates.md) — RbacPolicyTemplate 表示RBAC策略模板 用于预定义可用的目标对象和操作组合，确保策略的一致性 数据库表名默认为"rbac_policy_templates"，通过uniqueIndex:uq_rbac_policy_templates_target_action确保唯一性
 - [`role_permissions`](./core/role_permissions.md) — RolePermission 表示角色与权限模板的关联关系。
 - [`roles`](./core/roles.md) — Role 表示角色实体。
+- [`tenant_invitations`](./core/tenant_invitations.md) — TenantInvitation 表示一条租户邀请。
+- [`tenants`](./core/tenants.md) — Tenant 表示租户模型，租户的名称不可修改
 - [`user_password_resets`](./core/user_password_resets.md) — UserPasswordReset 表示用户强制重置密码的记录实体 该结构体映射到数据库中的 user_password_resets 表， 存储用户"忘记密码"申请的令牌摘要、过期时间与使用状态。
 - [`users`](./core/users.md) — User 表示系统用户实体 该结构体映射到数据库中的用户表，包含用户的基本信息和认证凭据
 ### network
 
-- [`http_transports`](./network/http_transports.md) — HttpTransport 表示HTTP传输层信息 完整的HTTP传输数据模型，组合了所有HTTP相关的元数据和内容信息 该结构体对应数据库中的http_transport表，用于存储完整的HTTP会话数据  结构组成:   - BaseMeta:             基础元数据，包含命名空间、捕获器、版本和会话ID   - FusedMeta:            融合元数据，包含帧堆栈信息   - HttpBase:             HTTP基础信息，包含客户端/服务器IP端口和协议版本   - TcpFingerprint:       TCP指纹信息，包含客户端/服务端OS、签名与MTU特征   - HttpURI:              HTTP URI信息，包含URL的各个组成部分   - HttpRequestBody:      HTTP请求正文信息，包含请求方法、主体和时间信息   - HttpRequestHeaders:   HTTP请求头信息，以宽表形式存储所有标准请求头字段   - HttpResponse:         HTTP响应正文信息，包含响应主体和时间信息   - HttpResponseHeaders:  HTTP响应头信息，以宽表形式存储所有标准响应头字段   - HttpFingerprint:      Http指纹信息，包含浏览器、服务端与设备类别猜测  使用场景:   - HTTP流量分析和监控   - Web应用性能分析   - API调用追踪和调试   - 安全审计和入侵检测
+- [`http_transports`](./network/http_transports.md) — HttpTransport 表示HTTP传输层信息 完整的HTTP传输数据模型，组合了所有HTTP相关的元数据和内容信息 该结构体对应数据库中的http_transport表，用于存储完整的HTTP会话数据  结构组成:   - BaseMeta:             基础元数据，包含租户、捕获器、版本和会话ID   - FusedMeta:            融合元数据，包含帧堆栈信息   - HttpBase:             HTTP基础信息，包含客户端/服务器IP端口和协议版本   - TcpFingerprint:       TCP指纹信息，包含客户端/服务端OS、签名与MTU特征   - HttpURI:              HTTP URI信息，包含URL的各个组成部分   - HttpRequestBody:      HTTP请求正文信息，包含请求方法、主体和时间信息   - HttpRequestHeaders:   HTTP请求头信息，以宽表形式存储所有标准请求头字段   - HttpResponse:         HTTP响应正文信息，包含响应主体和时间信息   - HttpResponseHeaders:  HTTP响应头信息，以宽表形式存储所有标准响应头字段   - HttpFingerprint:      Http指纹信息，包含浏览器、服务端与设备类别猜测  使用场景:   - HTTP流量分析和监控   - Web应用性能分析   - API调用追踪和调试   - 安全审计和入侵检测
 - [`network_stacks`](./network/network_stacks.md) — NetworkStack 表示网络协议栈中的一个帧，包含协议类型、头部信息等。
 - [`packet_dot11s`](./network/packet_dot11s.md) — PacketDot11 表示 IEEE 802.11 链路层数据包 组合链路无关基座与 802.11 链路头部，用于存储无法继续解析内层协议的无线帧； RadioTap / Prism 首层的抓包同样装配为本模型，其抓包头保留在 layer_stack 中。
 - [`packet_ethernets`](./network/packet_ethernets.md) — PacketEthernet 表示完整的以太网数据包 该结构体组合了链路无关基座 PacketLink 与 EthernetHeaders 以太网头部信息， 用于存储和分析原始的网络数据包。
-- [`packet_ipv4`](./network/packet_ipv4.md) — PacketIPv4 表示完整的IPv4网络数据包 该结构体组合了链路无关基座与IPv4层（网络层）的头部信息 用于存储和分析从网络捕获的原始IPv4数据包  结构组成:   - PacketLink: 链路无关的数据包基座（元数据 + 行唯一标识）   - LinkSlots:  通用链路槽位，含义由 link_type 决定，Raw IP 时为空   - IPv4Headers: IPv4网络层头部信息，包含IP地址、协议类型、TTL等  数据库特性:   - 使用MergeTree引擎存储，支持高性能查询   - 按时间分区（每小时），优化时间范围查询性能   - 设置TTL（生存时间），自动清理过期数据   - 复合排序键，优化常见查询模式  查询优化:   - 排序键包含namespace、capture、version、session_id、link_type等维度   - 支持按源/目的IP、协议类型、链路槽位等字段快速过滤   - 时间戳分区支持高效的时间范围查询  使用场景:   - 原始网络数据包存储和分析   - 网络安全事件调查和取证   - 网络流量监控和统计   - 协议分析和故障诊断
+- [`packet_ipv4`](./network/packet_ipv4.md) — PacketIPv4 表示完整的IPv4网络数据包 该结构体组合了链路无关基座与IPv4层（网络层）的头部信息 用于存储和分析从网络捕获的原始IPv4数据包  结构组成:   - PacketLink: 链路无关的数据包基座（元数据 + 行唯一标识）   - LinkSlots:  通用链路槽位，含义由 link_type 决定，Raw IP 时为空   - IPv4Headers: IPv4网络层头部信息，包含IP地址、协议类型、TTL等  数据库特性:   - 使用MergeTree引擎存储，支持高性能查询   - 按时间分区（每小时），优化时间范围查询性能   - 设置TTL（生存时间），自动清理过期数据   - 复合排序键，优化常见查询模式  查询优化:   - 排序键包含tenant、capture、version、session_id、link_type等维度   - 支持按源/目的IP、协议类型、链路槽位等字段快速过滤   - 时间戳分区支持高效的时间范围查询  使用场景:   - 原始网络数据包存储和分析   - 网络安全事件调查和取证   - 网络流量监控和统计   - 协议分析和故障诊断
 - [`packet_ipv4_tcps`](./network/packet_ipv4_tcps.md) — PacketIPv4TCP 表示IPv4 TCP数据包 组合了PacketIPv4和TCPHeaders，表示完整的IPv4 TCP数据包信息 包含以太网层、IPv4层和TCP层的所有头部信息
 - [`packet_ipv4_udps`](./network/packet_ipv4_udps.md) — PacketIPv4UDP 表示IPv4 UDP数据包 组合了PacketIPv4和UDPHeaders，表示完整的IPv4 UDP数据包信息 包含以太网层、IPv4层和UDP层的所有头部信息  使用场景:   - 存储和查询IPv4 UDP网络数据包   - 分析基于IPv4 UDP的应用程序协议   - 网络流量监控和安全分析
 - [`packet_ipv6`](./network/packet_ipv6.md) — PacketIPv6 表示IPv6数据包 IPv6数据包完整结构，包含链路无关基座、通用链路槽位和IPv6头部 该结构用于存储原始IPv6数据包信息，对应数据库中的packet_ipv6表

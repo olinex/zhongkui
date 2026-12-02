@@ -95,7 +95,7 @@ func BuildChunkOverview(ctx context.Context, db *database.DB, params *config.Par
 	if err := db.WithContext(ctx).
 		Table("knowledge_chunks").
 		Select("chunk_index, heading_path, content").
-		Where("document_id = ? AND namespace_name = ?", doc.ID, doc.NamespaceName).
+		Where("document_id = ? AND tenant_name = ?", doc.ID, doc.TenantName).
 		Order("chunk_index ASC").
 		Scan(&rows).Error; err != nil {
 		return nil, errors.WithStack(err)

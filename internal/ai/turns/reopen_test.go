@@ -53,17 +53,17 @@ func TestReopenApprovalRestoresSuspension(t *testing.T) {
 
 	ctx := context.Background()
 	if _, err := manager.Chat(ctx, ChatInput{
-		SessionID:     sess.ID,
-		UserID:        sess.UserID,
-		NamespaceName: sess.NamespaceName,
-		Query:         "do the dangerous thing",
+		SessionID:  sess.ID,
+		UserID:     sess.UserID,
+		TenantName: sess.TenantName,
+		Query:      "do the dangerous thing",
 	}); err != nil {
 		t.Fatalf("chat: %v", err)
 	}
 
 	var pending State
 	waitFor(t, 5*time.Second, func() bool {
-		state, err := manager.State(ctx, sess.ID, sess.UserID, sess.NamespaceName)
+		state, err := manager.State(ctx, sess.ID, sess.UserID, sess.TenantName)
 		if err != nil || !state.Interrupted {
 			return false
 		}
@@ -85,9 +85,9 @@ func TestReopenApprovalRestoresSuspension(t *testing.T) {
 	decide := func(approved bool, interruptIDs []string) {
 		t.Helper()
 		if _, err := manager.Action(ctx, ActionInput{
-			SessionID:     sess.ID,
-			UserID:        sess.UserID,
-			NamespaceName: sess.NamespaceName,
+			SessionID:  sess.ID,
+			UserID:     sess.UserID,
+			TenantName: sess.TenantName,
 			Action: contract.ActionRequest{
 				Action:      contract.ActionApprovalDecide,
 				InterruptID: interruptIDs[0],
@@ -99,10 +99,10 @@ func TestReopenApprovalRestoresSuspension(t *testing.T) {
 	}
 	decide(true, pending.PendingInterruptIDs)
 	waitFor(t, 5*time.Second, func() bool {
-		state, err := manager.State(ctx, sess.ID, sess.UserID, sess.NamespaceName)
+		state, err := manager.State(ctx, sess.ID, sess.UserID, sess.TenantName)
 		return err == nil && !state.Running && !state.Interrupted
 	})
-	answered, err := store.ListNativeMessages(ctx, sess.ID, sess.NamespaceName, sess.UserID, 0)
+	answered, err := store.ListNativeMessages(ctx, sess.ID, sess.TenantName, sess.UserID, 0)
 	if err != nil {
 		t.Fatalf("list messages: %v", err)
 	}
@@ -112,21 +112,21 @@ func TestReopenApprovalRestoresSuspension(t *testing.T) {
 
 	// 重新审批：回退到该次审批挂起的状态。
 	if err := manager.ReopenInteraction(ctx, ReopenInteractionInput{
-		SessionID:     sess.ID,
-		UserID:        sess.UserID,
-		NamespaceName: sess.NamespaceName,
-		CallIDs:       []string{callID},
+		SessionID:  sess.ID,
+		UserID:     sess.UserID,
+		TenantName: sess.TenantName,
+		CallIDs:    []string{callID},
 	}); err != nil {
 		t.Fatalf("reopen approval: %v", err)
 	}
-	rewound, err := manager.State(ctx, sess.ID, sess.UserID, sess.NamespaceName)
+	rewound, err := manager.State(ctx, sess.ID, sess.UserID, sess.TenantName)
 	if err != nil {
 		t.Fatalf("state after reopen: %v", err)
 	}
 	if !rewound.Interrupted || rewound.Running {
 		t.Fatalf("state after reopen = %+v, want waiting for approval", rewound)
 	}
-	rows, err := store.ListNativeMessages(ctx, sess.ID, sess.NamespaceName, sess.UserID, 0)
+	rows, err := store.ListNativeMessages(ctx, sess.ID, sess.TenantName, sess.UserID, 0)
 	if err != nil {
 		t.Fatalf("list messages after reopen: %v", err)
 	}
@@ -149,7 +149,7 @@ func TestReopenApprovalRestoresSuspension(t *testing.T) {
 	// 再次决策（拒绝）应能沿用挂起时的图现场续跑到完成。
 	decide(false, rewound.PendingInterruptIDs)
 	waitFor(t, 5*time.Second, func() bool {
-		state, err := manager.State(ctx, sess.ID, sess.UserID, sess.NamespaceName)
+		state, err := manager.State(ctx, sess.ID, sess.UserID, sess.TenantName)
 		if err != nil || state.Running || state.Interrupted {
 			return false
 		}
@@ -234,17 +234,17 @@ func TestReopenQuestionnaireRestoresUnanswered(t *testing.T) {
 
 	ctx := context.Background()
 	if _, err := manager.Chat(ctx, ChatInput{
-		SessionID:     sess.ID,
-		UserID:        sess.UserID,
-		NamespaceName: sess.NamespaceName,
-		Query:         "ask me something",
+		SessionID:  sess.ID,
+		UserID:     sess.UserID,
+		TenantName: sess.TenantName,
+		Query:      "ask me something",
 	}); err != nil {
 		t.Fatalf("chat: %v", err)
 	}
 
 	var pending State
 	waitFor(t, 5*time.Second, func() bool {
-		state, err := manager.State(ctx, sess.ID, sess.UserID, sess.NamespaceName)
+		state, err := manager.State(ctx, sess.ID, sess.UserID, sess.TenantName)
 		if err != nil || !state.Interrupted {
 			return false
 		}
@@ -267,9 +267,9 @@ func TestReopenQuestionnaireRestoresUnanswered(t *testing.T) {
 	answer := func(text string) {
 		t.Helper()
 		if _, err := manager.Action(ctx, ActionInput{
-			SessionID:     sess.ID,
-			UserID:        sess.UserID,
-			NamespaceName: sess.NamespaceName,
+			SessionID:  sess.ID,
+			UserID:     sess.UserID,
+			TenantName: sess.TenantName,
 			Action: contract.ActionRequest{
 				Action:       contract.ActionQuestionnaireSubmit,
 				InterruptID:  interruptIDs[0],
@@ -282,31 +282,31 @@ func TestReopenQuestionnaireRestoresUnanswered(t *testing.T) {
 	}
 	answer("A")
 	waitFor(t, 5*time.Second, func() bool {
-		state, err := manager.State(ctx, sess.ID, sess.UserID, sess.NamespaceName)
+		state, err := manager.State(ctx, sess.ID, sess.UserID, sess.TenantName)
 		return err == nil && !state.Running && !state.Interrupted
 	})
-	answeredRows, err := store.ListNativeMessages(ctx, sess.ID, sess.NamespaceName, sess.UserID, 0)
+	answeredRows, err := store.ListNativeMessages(ctx, sess.ID, sess.TenantName, sess.UserID, 0)
 	if err != nil {
 		t.Fatalf("list messages: %v", err)
 	}
 
 	// 回退到未作答之前。
 	if err := manager.ReopenInteraction(ctx, ReopenInteractionInput{
-		SessionID:     sess.ID,
-		UserID:        sess.UserID,
-		NamespaceName: sess.NamespaceName,
-		InterruptIDs:  interruptIDs,
+		SessionID:    sess.ID,
+		UserID:       sess.UserID,
+		TenantName:   sess.TenantName,
+		InterruptIDs: interruptIDs,
 	}); err != nil {
 		t.Fatalf("reopen questionnaire: %v", err)
 	}
-	rewound, err := manager.State(ctx, sess.ID, sess.UserID, sess.NamespaceName)
+	rewound, err := manager.State(ctx, sess.ID, sess.UserID, sess.TenantName)
 	if err != nil {
 		t.Fatalf("state after reopen: %v", err)
 	}
 	if !rewound.Interrupted || rewound.Running {
 		t.Fatalf("state after reopen = %+v, want waiting for answers", rewound)
 	}
-	rows, err := store.ListNativeMessages(ctx, sess.ID, sess.NamespaceName, sess.UserID, 0)
+	rows, err := store.ListNativeMessages(ctx, sess.ID, sess.TenantName, sess.UserID, 0)
 	if err != nil {
 		t.Fatalf("list messages after reopen: %v", err)
 	}
@@ -328,7 +328,7 @@ func TestReopenQuestionnaireRestoresUnanswered(t *testing.T) {
 	// 重新作答应沿用挂起时的图现场续跑到完成，并回写新答案。
 	answer("B")
 	waitFor(t, 5*time.Second, func() bool {
-		state, err := manager.State(ctx, sess.ID, sess.UserID, sess.NamespaceName)
+		state, err := manager.State(ctx, sess.ID, sess.UserID, sess.TenantName)
 		if err != nil || state.Running || state.Interrupted {
 			return false
 		}

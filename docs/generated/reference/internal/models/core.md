@@ -7,35 +7,35 @@
 - [Constants](<#constants>)
 - [Variables](<#variables>)
 - [func GroupKey\(owner, name string\) string](<#GroupKey>)
-- [func IsNamespaceMember\(db \*database.DB, unionID string, namespaces ...string\) \(bool, error\)](<#IsNamespaceMember>)
-- [func NamespaceExist\(namespace string\) bool](<#NamespaceExist>)
-- [func NamespaceNamesOfAccessKeys\(db \*database.DB, keyIDs \[\]uint\) \(map\[uint\]\[\]string, error\)](<#NamespaceNamesOfAccessKeys>)
-- [func NamespaceStatus\(namespace string\) \(string, bool\)](<#NamespaceStatus>)
+- [func IsTenantMember\(db \*database.DB, unionID string, tenants ...string\) \(bool, error\)](<#IsTenantMember>)
 - [func ReporterConfigKey\(r \*reporter\_v1.Resource\) string](<#ReporterConfigKey>)
 - [func ReporterConfigMarshalAsBytes\(config \*reporter\_v1.Config\) \(\[\]byte, error\)](<#ReporterConfigMarshalAsBytes>)
 - [func ReporterStatusDetailKey\(r \*reporter\_v1.Resource, sessionID string\) string](<#ReporterStatusDetailKey>)
 - [func ReporterStatusListKey\(r \*reporter\_v1.Resource\) string](<#ReporterStatusListKey>)
+- [func TenantExist\(tenant string\) bool](<#TenantExist>)
+- [func TenantNamesOfAccessKeys\(db \*database.DB, keyIDs \[\]uint\) \(map\[uint\]\[\]string, error\)](<#TenantNamesOfAccessKeys>)
+- [func TenantStatus\(tenant string\) \(string, bool\)](<#TenantStatus>)
 - [func UnmarshalAsReporterConfig\(value \[\]byte\) \(\*reporter\_v1.Config, error\)](<#UnmarshalAsReporterConfig>)
 - [func UnmarshalAsReporterStatus\(value \[\]byte\) \(\*reporter\_v1.Status, error\)](<#UnmarshalAsReporterStatus>)
 - [type AccessKey](<#AccessKey>)
-  - [func NewAccessKey\(user \*User, enabled bool, description string, expiredAt \*time.Time, domains \[\]string, namespaces \[\]string\) \(\*AccessKey, error\)](<#NewAccessKey>)
+  - [func NewAccessKey\(user \*User, enabled bool, description string, expiredAt \*time.Time, domains \[\]string, tenants \[\]string\) \(\*AccessKey, error\)](<#NewAccessKey>)
   - [func \(a \*AccessKey\) CreateWithLimit\(db \*database.DB, maxCount int\) error](<#AccessKey.CreateWithLimit>)
   - [func \(a \*AccessKey\) Domains\(\) \[\]string](<#AccessKey.Domains>)
   - [func \(a \*AccessKey\) ExpiredAt\(\) \*time.Time](<#AccessKey.ExpiredAt>)
   - [func \(a \*AccessKey\) IsEnabled\(\) bool](<#AccessKey.IsEnabled>)
-  - [func \(a \*AccessKey\) Namespaces\(\) \[\]string](<#AccessKey.Namespaces>)
-  - [func \(a \*AccessKey\) ReplaceNamespaces\(db \*database.DB, namespaces \[\]string\) error](<#AccessKey.ReplaceNamespaces>)
+  - [func \(a \*AccessKey\) ReplaceTenants\(db \*database.DB, tenants \[\]string\) error](<#AccessKey.ReplaceTenants>)
   - [func \(a \*AccessKey\) Secret\(\) string](<#AccessKey.Secret>)
   - [func \(m \*AccessKey\) TableName\(\) string](<#AccessKey.TableName>)
+  - [func \(a \*AccessKey\) Tenants\(\) \[\]string](<#AccessKey.Tenants>)
   - [func \(a \*AccessKey\) UserID\(\) string](<#AccessKey.UserID>)
-- [type AccessKeyNamespace](<#AccessKeyNamespace>)
-  - [func \(m \*AccessKeyNamespace\) TableName\(\) string](<#AccessKeyNamespace.TableName>)
 - [type AccessKeyPool](<#AccessKeyPool>)
   - [func NewAccessKeyPool\(db \*database.DB, cache \*redis.Client, ttl time.Duration\) \*AccessKeyPool](<#NewAccessKeyPool>)
-  - [func \(a \*AccessKeyPool\) FirstUsableByUser\(ctx context.Context, userID uint, domains \[\]string, namespace string\) \(\*AccessKey, error\)](<#AccessKeyPool.FirstUsableByUser>)
+  - [func \(a \*AccessKeyPool\) FirstUsableByUser\(ctx context.Context, userID uint, domains \[\]string, tenant string\) \(\*AccessKey, error\)](<#AccessKeyPool.FirstUsableByUser>)
   - [func \(a \*AccessKeyPool\) GetKey\(ctx context.Context, id string\) \(auth.AccessKey, error\)](<#AccessKeyPool.GetKey>)
   - [func \(a \*AccessKeyPool\) IsDuplicated\(ctx context.Context, id string, timestamp time.Time, nonce string\) \(bool, error\)](<#AccessKeyPool.IsDuplicated>)
   - [func \(a \*AccessKeyPool\) UpdateLastAccess\(ctx context.Context, id string\) error](<#AccessKeyPool.UpdateLastAccess>)
+- [type AccessKeyTenant](<#AccessKeyTenant>)
+  - [func \(m \*AccessKeyTenant\) TableName\(\) string](<#AccessKeyTenant.TableName>)
 - [type Capturer](<#Capturer>)
   - [func \(c \*Capturer\) CreateWithConfig\(db \*database.DB, client \*etcd.EtcdClient, cfg \*reporter\_v1.Config\) error](<#Capturer.CreateWithConfig>)
   - [func \(c \*Capturer\) DeleteWithConfig\(db \*database.DB, client \*etcd.EtcdClient\) error](<#Capturer.DeleteWithConfig>)
@@ -50,28 +50,6 @@
   - [func \(m \*Group\) TableName\(\) string](<#Group.TableName>)
 - [type GroupRole](<#GroupRole>)
   - [func \(m \*GroupRole\) TableName\(\) string](<#GroupRole.TableName>)
-- [type Namespace](<#Namespace>)
-  - [func \(n \*Namespace\) AfterCreate\(\_ \*database.DB\) error](<#Namespace.AfterCreate>)
-  - [func \(n \*Namespace\) AfterDelete\(\_ \*database.DB\) error](<#Namespace.AfterDelete>)
-  - [func \(n \*Namespace\) AfterUpdate\(db \*database.DB\) error](<#Namespace.AfterUpdate>)
-  - [func \(n \*Namespace\) IsActive\(\) bool](<#Namespace.IsActive>)
-  - [func \(m \*Namespace\) TableName\(\) string](<#Namespace.TableName>)
-- [type NamespaceCache](<#NamespaceCache>)
-  - [func NewNamespaceCache\(\) \*NamespaceCache](<#NewNamespaceCache>)
-  - [func \(n \*NamespaceCache\) Add\(namespace string\)](<#NamespaceCache.Add>)
-  - [func \(n \*NamespaceCache\) All\(ctx context.Context\) \[\]string](<#NamespaceCache.All>)
-  - [func \(n \*NamespaceCache\) Clear\(\)](<#NamespaceCache.Clear>)
-  - [func \(n \*NamespaceCache\) Load\(ctx context.Context\) error](<#NamespaceCache.Load>)
-  - [func \(n \*NamespaceCache\) Refresh\(ctx context.Context\) error](<#NamespaceCache.Refresh>)
-  - [func \(n \*NamespaceCache\) Reload\(ctx context.Context\) error](<#NamespaceCache.Reload>)
-  - [func \(n \*NamespaceCache\) SetDB\(db \*database.DB\)](<#NamespaceCache.SetDB>)
-  - [func \(n \*NamespaceCache\) SetStatus\(namespace, status string\)](<#NamespaceCache.SetStatus>)
-- [type NamespaceInvitation](<#NamespaceInvitation>)
-  - [func \(n \*NamespaceInvitation\) IsExpired\(now time.Time\) bool](<#NamespaceInvitation.IsExpired>)
-  - [func \(n \*NamespaceInvitation\) IsRedeemed\(\) bool](<#NamespaceInvitation.IsRedeemed>)
-  - [func \(n \*NamespaceInvitation\) IsRevoked\(\) bool](<#NamespaceInvitation.IsRevoked>)
-  - [func \(n \*NamespaceInvitation\) RedeemableBy\(unionID string, now time.Time\) bool](<#NamespaceInvitation.RedeemableBy>)
-  - [func \(m \*NamespaceInvitation\) TableName\(\) string](<#NamespaceInvitation.TableName>)
 - [type NotificationChannel](<#NotificationChannel>)
   - [func \(c \*NotificationChannel\) ConfigData\(\) \[\]byte](<#NotificationChannel.ConfigData>)
   - [func \(m \*NotificationChannel\) TableName\(\) string](<#NotificationChannel.TableName>)
@@ -97,6 +75,28 @@
   - [func \(m \*Role\) TableName\(\) string](<#Role.TableName>)
 - [type RolePermission](<#RolePermission>)
   - [func \(m \*RolePermission\) TableName\(\) string](<#RolePermission.TableName>)
+- [type Tenant](<#Tenant>)
+  - [func \(n \*Tenant\) AfterCreate\(\_ \*database.DB\) error](<#Tenant.AfterCreate>)
+  - [func \(n \*Tenant\) AfterDelete\(\_ \*database.DB\) error](<#Tenant.AfterDelete>)
+  - [func \(n \*Tenant\) AfterUpdate\(db \*database.DB\) error](<#Tenant.AfterUpdate>)
+  - [func \(n \*Tenant\) IsActive\(\) bool](<#Tenant.IsActive>)
+  - [func \(m \*Tenant\) TableName\(\) string](<#Tenant.TableName>)
+- [type TenantCache](<#TenantCache>)
+  - [func NewTenantCache\(\) \*TenantCache](<#NewTenantCache>)
+  - [func \(n \*TenantCache\) Add\(tenant string\)](<#TenantCache.Add>)
+  - [func \(n \*TenantCache\) All\(ctx context.Context\) \[\]string](<#TenantCache.All>)
+  - [func \(n \*TenantCache\) Clear\(\)](<#TenantCache.Clear>)
+  - [func \(n \*TenantCache\) Load\(ctx context.Context\) error](<#TenantCache.Load>)
+  - [func \(n \*TenantCache\) Refresh\(ctx context.Context\) error](<#TenantCache.Refresh>)
+  - [func \(n \*TenantCache\) Reload\(ctx context.Context\) error](<#TenantCache.Reload>)
+  - [func \(n \*TenantCache\) SetDB\(db \*database.DB\)](<#TenantCache.SetDB>)
+  - [func \(n \*TenantCache\) SetStatus\(tenant, status string\)](<#TenantCache.SetStatus>)
+- [type TenantInvitation](<#TenantInvitation>)
+  - [func \(n \*TenantInvitation\) IsExpired\(now time.Time\) bool](<#TenantInvitation.IsExpired>)
+  - [func \(n \*TenantInvitation\) IsRedeemed\(\) bool](<#TenantInvitation.IsRedeemed>)
+  - [func \(n \*TenantInvitation\) IsRevoked\(\) bool](<#TenantInvitation.IsRevoked>)
+  - [func \(n \*TenantInvitation\) RedeemableBy\(unionID string, now time.Time\) bool](<#TenantInvitation.RedeemableBy>)
+  - [func \(m \*TenantInvitation\) TableName\(\) string](<#TenantInvitation.TableName>)
 - [type User](<#User>)
   - [func \(u \*User\) Create\(db \*database.DB\) error](<#User.Create>)
   - [func \(u \*User\) ResetPassword\(db \*database.DB, password string\) error](<#User.ResetPassword>)
@@ -106,20 +106,6 @@
 
 
 ## Constants
-
-<a name="NamespaceStatusActive"></a>命名空间生命周期状态取值（枚举类 namespaceStatus，注册见本包 enum.go）。
-
-只登记 active / suspended 两态：归档与保留期属运营策略（需先定回收规则），不预置空状态。 值域不允许为空：写入侧由 DB 列的非空约束与默认值保证，读取侧统一经 normalizeNamespaceStatus 归一（空值按缺省值 active 处理），因此调用方拿到的状态一定是合法取值之一。
-
-```go
-const (
-    // NamespaceStatusActive 正常可用，请求放行（缺省值）。
-    NamespaceStatusActive = "active"
-    // NamespaceStatusSuspended 已暂停：HTTP 管理端请求在鉴权前被拒绝（gRPC 采集链路与
-    // 后台处理不受影响，语义边界见 AGENTS.md「暂停只停管理端，不停采集」）。
-    NamespaceStatusSuspended = "suspended"
-)
-```
 
 <a name="RecordStatusPending"></a>通知记录状态常量，定义通知发送的三态状态机：
 
@@ -146,6 +132,20 @@ const (
     TemplateSourceDefault = "default"
     // TemplateSourceOverride 用户覆盖模板，覆盖同一（event, channel_type, language）组合的默认模板
     TemplateSourceOverride = "override"
+)
+```
+
+<a name="TenantStatusActive"></a>租户生命周期状态取值（枚举类 tenantStatus，注册见本包 enum.go）。
+
+只登记 active / suspended 两态：归档与保留期属运营策略（需先定回收规则），不预置空状态。 值域不允许为空：写入侧由 DB 列的非空约束与默认值保证，读取侧统一经 normalizeTenantStatus 归一（空值按缺省值 active 处理），因此调用方拿到的状态一定是合法取值之一。
+
+```go
+const (
+    // TenantStatusActive 正常可用，请求放行（缺省值）。
+    TenantStatusActive = "active"
+    // TenantStatusSuspended 已暂停：HTTP 管理端请求在鉴权前被拒绝（gRPC 采集链路与
+    // 后台处理不受影响，语义边界见 AGENTS.md「暂停只停管理端，不停采集」）。
+    TenantStatusSuspended = "suspended"
 )
 ```
 
@@ -186,84 +186,34 @@ var (
 func GroupKey(owner, name string) string
 ```
 
-GroupKey 返回用户组节点键，格式为 group:\<owner\_namespace\>/\<name\>。
+GroupKey 返回用户组节点键，格式为 group:\<owner\_tenant\>/\<name\>。
 
 参数:
 
-- owner: 用户组归属命名空间（system 表示平台系统用户组，\* 表示共享内置用户组）
+- owner: 用户组归属租户（system 表示平台系统用户组，\* 表示共享内置用户组）
 - name: 用户组名称
 
-<a name="IsNamespaceMember"></a>
-## func [IsNamespaceMember](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L24>)
+<a name="IsTenantMember"></a>
+## func [IsTenantMember](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/rbac_policy.go#L24>)
 
 ```go
-func IsNamespaceMember(db *database.DB, unionID string, namespaces ...string) (bool, error)
+func IsTenantMember(db *database.DB, unionID string, tenants ...string) (bool, error)
 ```
 
-IsNamespaceMember 报告用户是否在给定的全部命名空间都具备成员关系（g 行）， "\*" 视为通配全部命名空间。仅做租户归属判定，不做接口权限判定（后者由 Casbin 的 p 行完成）； 认证期（单个命名空间）与写路径（批量命名空间）共用本函数，保证「账号能否进入该租户」只有一处口径。
+IsTenantMember 报告用户是否在给定的全部租户都具备成员关系（g 行）， "\*" 视为通配全部租户。仅做租户归属判定，不做接口权限判定（后者由 Casbin 的 p 行完成）； 认证期（单个租户）与写路径（批量租户）共用本函数，保证「账号能否进入该租户」只有一处口径。
 
-一次查询取回用户全部成员关系命名空间后在内存中判定覆盖，避免按命名空间逐个查库。
+一次查询取回用户全部成员关系租户后在内存中判定覆盖，避免按租户逐个查库。
 
 参数:
 
 - db: 核心数据库连接
 - unionID: 用户统一标识
-- namespaces: 目标命名空间集合；为空（或含空串）时恒为 false（失败关闭）
+- tenants: 目标租户集合；为空（或含空串）时恒为 false（失败关闭）
 
 返回:
 
-- bool: 全部目标命名空间都被成员关系覆盖（或持有 "\*"）时为 true
+- bool: 全部目标租户都被成员关系覆盖（或持有 "\*"）时为 true
 - error: 查询失败
-
-<a name="NamespaceExist"></a>
-## func [NamespaceExist](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/namespace.go#L320>)
-
-```go
-func NamespaceExist(namespace string) bool
-```
-
-NamespaceExist 检查指定的命名空间名称是否存在（不区分生命周期状态）。 参数：
-
-- namespace: 要检查的命名空间名称
-
-返回值：
-
-- bool: 如果命名空间存在则返回true，否则返回false
-
-<a name="NamespaceNamesOfAccessKeys"></a>
-## func [NamespaceNamesOfAccessKeys](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L265>)
-
-```go
-func NamespaceNamesOfAccessKeys(db *database.DB, keyIDs []uint) (map[uint][]string, error)
-```
-
-NamespaceNamesOfAccessKeys 批量查询访问键绑定的命名空间，返回「密钥 ID → 命名空间集合」。 供鉴权与列表场景一次取全，避免逐个密钥查询造成 N\+1。
-
-参数:
-
-- db: 数据库连接
-- keyIDs: 访问键的数据库 ID 列表
-
-返回:
-
-- map\[uint\]\[\]string: 键为访问键 ID；未绑定任何命名空间的密钥不在 map 中
-- error: 查询错误
-
-<a name="NamespaceStatus"></a>
-## func [NamespaceStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/namespace.go#L289>)
-
-```go
-func NamespaceStatus(namespace string) (string, bool)
-```
-
-NamespaceStatus 返回命名空间的生命周期状态。 NamespaceStatus 返回命名空间的生命周期状态。 优先查询缓存，缓存未命中时回源数据库查询并回填缓存，与存在性判定同一数据源。 契约：ok 为 true 时，返回的状态一定是枚举类 namespaceStatus 的合法取值且非空 （空值已按缺省值 active 归一），调用方无需再判空。 参数：
-
-- namespace: 命名空间名称
-
-返回值：
-
-- string: 生命周期状态（NamespaceStatusActive / NamespaceStatusSuspended）
-- bool: 命名空间是否存在
 
 <a name="ReporterConfigKey"></a>
 ## func [ReporterConfigKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/capturer.go#L27>)
@@ -272,9 +222,9 @@ NamespaceStatus 返回命名空间的生命周期状态。 NamespaceStatus 返�
 func ReporterConfigKey(r *reporter_v1.Resource) string
 ```
 
-ReporterConfigKey 生成 reporter 配置在 etcd 中的存储键 格式: \{prefix\}reporter/\{namespace\}/\{name\}/\{version\}/cfg 参数:
+ReporterConfigKey 生成 reporter 配置在 etcd 中的存储键 格式: \{prefix\}reporter/\{tenant\}/\{name\}/\{version\}/cfg 参数:
 
-- r: reporter 资源信息，包含命名空间、名称和版本
+- r: reporter 资源信息，包含租户、名称和版本
 
 返回:
 
@@ -303,9 +253,9 @@ ReporterConfigMarshalAsBytes 将 reporter 配置对象序列化为字节数组 �
 func ReporterStatusDetailKey(r *reporter_v1.Resource, sessionID string) string
 ```
 
-ReporterStatusDetailKey 生成 reporter 具体状态在 etcd 中的存储键 格式: \{prefix\}reporter/\{namespace\}/\{name\}/\{version\}/sts/\{sessionID\} 参数:
+ReporterStatusDetailKey 生成 reporter 具体状态在 etcd 中的存储键 格式: \{prefix\}reporter/\{tenant\}/\{name\}/\{version\}/sts/\{sessionID\} 参数:
 
-- r: reporter 资源信息，包含命名空间、名称和版本
+- r: reporter 资源信息，包含租户、名称和版本
 - sessionID: 会话标识符
 
 返回:
@@ -319,13 +269,63 @@ ReporterStatusDetailKey 生成 reporter 具体状态在 etcd 中的存储键 格
 func ReporterStatusListKey(r *reporter_v1.Resource) string
 ```
 
-ReporterStatusListKey 生成 reporter 状态列表在 etcd 中的存储键 格式: \{prefix\}reporter/\{namespace\}/\{name\}/\{version\}/sts 参数:
+ReporterStatusListKey 生成 reporter 状态列表在 etcd 中的存储键 格式: \{prefix\}reporter/\{tenant\}/\{name\}/\{version\}/sts 参数:
 
-- r: reporter 资源信息，包含命名空间、名称和版本
+- r: reporter 资源信息，包含租户、名称和版本
 
 返回:
 
 - 状态列表键字符串
+
+<a name="TenantExist"></a>
+## func [TenantExist](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/tenant.go#L320>)
+
+```go
+func TenantExist(tenant string) bool
+```
+
+TenantExist 检查指定的租户名称是否存在（不区分生命周期状态）。 参数：
+
+- tenant: 要检查的租户名称
+
+返回值：
+
+- bool: 如果租户存在则返回true，否则返回false
+
+<a name="TenantNamesOfAccessKeys"></a>
+## func [TenantNamesOfAccessKeys](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L265>)
+
+```go
+func TenantNamesOfAccessKeys(db *database.DB, keyIDs []uint) (map[uint][]string, error)
+```
+
+TenantNamesOfAccessKeys 批量查询访问键绑定的租户，返回「密钥 ID → 租户集合」。 供鉴权与列表场景一次取全，避免逐个密钥查询造成 N\+1。
+
+参数:
+
+- db: 数据库连接
+- keyIDs: 访问键的数据库 ID 列表
+
+返回:
+
+- map\[uint\]\[\]string: 键为访问键 ID；未绑定任何租户的密钥不在 map 中
+- error: 查询错误
+
+<a name="TenantStatus"></a>
+## func [TenantStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/tenant.go#L289>)
+
+```go
+func TenantStatus(tenant string) (string, bool)
+```
+
+TenantStatus 返回租户的生命周期状态。 TenantStatus 返回租户的生命周期状态。 优先查询缓存，缓存未命中时回源数据库查询并回填缓存，与存在性判定同一数据源。 契约：ok 为 true 时，返回的状态一定是枚举类 tenantStatus 的合法取值且非空 （空值已按缺省值 active 归一），调用方无需再判空。 参数：
+
+- tenant: 租户名称
+
+返回值：
+
+- string: 生命周期状态（TenantStatusActive / TenantStatusSuspended）
+- bool: 租户是否存在
 
 <a name="UnmarshalAsReporterConfig"></a>
 ## func [UnmarshalAsReporterConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/capturer.go#L61>)
@@ -388,9 +388,9 @@ type AccessKey struct {
     // 取值见 auth.DomainWeb 与 auth.DomainReporter，决定该密钥可用于哪些对外服务
     // 字段名带上 JSON 后缀以便同时提供同名的 Domains() 接口方法
     DomainsJSON datatypes.JSONSlice[string] `gorm:"column:domains;type:JSONB;not null"`
-    // NamespaceNames 是访问键生效的命名空间集合（多对多，落 access_key_namespaces 表）。
-    // 由仓库层显式装载，不参与本表的列映射；空集表示未绑定任何命名空间（认证侧一律拒绝）。
-    NamespaceNames []string `gorm:"-"`
+    // TenantNames 是访问键生效的租户集合（多对多，落 access_key_tenants 表）。
+    // 由仓库层显式装载，不参与本表的列映射；空集表示未绑定任何租户（认证侧一律拒绝）。
+    TenantNames []string `gorm:"-"`
     // RawExpiredAt 是访问键的过期时间
     // nil 表示永不过期
     // 非 nil 表示在该时间点后访问键将失效
@@ -405,7 +405,7 @@ type AccessKey struct {
 ### func [NewAccessKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L141-L148>)
 
 ```go
-func NewAccessKey(user *User, enabled bool, description string, expiredAt *time.Time, domains []string, namespaces []string) (*AccessKey, error)
+func NewAccessKey(user *User, enabled bool, description string, expiredAt *time.Time, domains []string, tenants []string) (*AccessKey, error)
 ```
 
 NewAccessKey 创建一个新的访问键实例 参数:
@@ -415,12 +415,12 @@ NewAccessKey 创建一个新的访问键实例 参数:
 - description: 访问键的描述信息
 - expiredAt: 过期时间，nil 表示永不过期
 - domains: 可用领域，必须显式指定且取值合法
-- namespaces: 生效的命名空间集合，必须显式指定至少一个（存在性由调用方校验）
+- tenants: 生效的租户集合，必须显式指定至少一个（存在性由调用方校验）
 
 返回:
 
 - \*AccessKey: 新创建的访问键实例
-- error: 未指定领域时返回 auth.ErrAccessKeyDomainRequired，取值非法时返回 auth.ErrAccessKeyDomainInvalid； 未指定命名空间时返回 auth.ErrAccessKeyNamespaceRequired
+- error: 未指定领域时返回 auth.ErrAccessKeyDomainRequired，取值非法时返回 auth.ErrAccessKeyDomainInvalid； 未指定租户时返回 auth.ErrAccessKeyTenantRequired
 
 <a name="AccessKey.CreateWithLimit"></a>
 ### func \(\*AccessKey\) [CreateWithLimit](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L195>)
@@ -465,32 +465,23 @@ func (a *AccessKey) IsEnabled() bool
 
 IsEnabled 返回访问键是否启用 实现 auth.AccessKey 接口
 
-<a name="AccessKey.Namespaces"></a>
-### func \(\*AccessKey\) [Namespaces](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L111>)
+<a name="AccessKey.ReplaceTenants"></a>
+### func \(\*AccessKey\) [ReplaceTenants](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L225>)
 
 ```go
-func (a *AccessKey) Namespaces() []string
+func (a *AccessKey) ReplaceTenants(db *database.DB, tenants []string) error
 ```
 
-Namespaces 返回访问键生效的命名空间集合 实现 auth.AccessKey 接口；nil receiver 返回 nil
-
-<a name="AccessKey.ReplaceNamespaces"></a>
-### func \(\*AccessKey\) [ReplaceNamespaces](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L225>)
-
-```go
-func (a *AccessKey) ReplaceNamespaces(db *database.DB, namespaces []string) error
-```
-
-ReplaceNamespaces 整体替换访问键的命名空间绑定（先清后插，同一事务内完成）。 空集直接拒绝：绑定是密钥的权限上限，不允许退化成「不绑定」。
+ReplaceTenants 整体替换访问键的租户绑定（先清后插，同一事务内完成）。 空集直接拒绝：绑定是密钥的权限上限，不允许退化成「不绑定」。
 
 参数:
 
 - db: 数据库连接
-- namespaces: 新的命名空间集合，必须非空
+- tenants: 新的租户集合，必须非空
 
 返回:
 
-- error: 空集返回 auth.ErrAccessKeyNamespaceRequired，落库失败返回对应错误
+- error: 空集返回 auth.ErrAccessKeyTenantRequired，落库失败返回对应错误
 
 <a name="AccessKey.Secret"></a>
 ### func \(\*AccessKey\) [Secret](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L90>)
@@ -510,6 +501,15 @@ func (m *AccessKey) TableName() string
 
 TableName 返回 AccessKey 对应的数据库表名。
 
+<a name="AccessKey.Tenants"></a>
+### func \(\*AccessKey\) [Tenants](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L111>)
+
+```go
+func (a *AccessKey) Tenants() []string
+```
+
+Tenants 返回访问键生效的租户集合 实现 auth.AccessKey 接口；nil receiver 返回 nil
+
 <a name="AccessKey.UserID"></a>
 ### func \(\*AccessKey\) [UserID](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L78>)
 
@@ -518,30 +518,6 @@ func (a *AccessKey) UserID() string
 ```
 
 UserID 返回用户的统一标识符 实现 auth.AccessKey 接口
-
-<a name="AccessKeyNamespace"></a>
-## type [AccessKeyNamespace](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L120-L126>)
-
-AccessKeyNamespace 表示访问密钥与命名空间的绑定关系（多对多）。 绑定关系是密钥的最小权限上限：web 请求只允许落在这些命名空间，reporter 只允许上报这些命名空间。
-
-```go
-type AccessKeyNamespace struct {
-    database.BaseModel
-    // AccessKeyID 访问密钥的数据库 ID
-    AccessKeyID uint `gorm:"column:access_key_id;type:INT;uniqueIndex:uq_access_key_namespaces_access_key_id_namespace_name"`
-    // NamespaceName 绑定的命名空间名称，与 AccessKeyID 组合唯一
-    NamespaceName string `gorm:"column:namespace_name;type:VARCHAR(32);uniqueIndex:uq_access_key_namespaces_access_key_id_namespace_name;index:idx_access_key_namespaces_namespace_name"`
-}
-```
-
-<a name="AccessKeyNamespace.TableName"></a>
-### func \(\*AccessKeyNamespace\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L11>)
-
-```go
-func (m *AccessKeyNamespace) TableName() string
-```
-
-TableName 返回 AccessKeyNamespace 对应的数据库表名。
 
 <a name="AccessKeyPool"></a>
 ## type [AccessKeyPool](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L285-L293>)
@@ -575,23 +551,23 @@ NewAccessKeyPool 创建一个新的访问键池实例 参数:
 ### func \(\*AccessKeyPool\) [FirstUsableByUser](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L359>)
 
 ```go
-func (a *AccessKeyPool) FirstUsableByUser(ctx context.Context, userID uint, domains []string, namespace string) (*AccessKey, error)
+func (a *AccessKeyPool) FirstUsableByUser(ctx context.Context, userID uint, domains []string, tenant string) (*AccessKey, error)
 ```
 
 FirstUsableByUser 返回指定用户下第一条可用的访问密钥。
 
-可用条件为：密钥属于该用户、已启用，且未设置过期时间或过期时间晚于当前时刻； 同时要求密钥的可用领域覆盖 domains 中的全部领域、且绑定了目标命名空间。领域过滤用于按调用场景 挑选凭据：同一用户可能同时持有 web（管理端自动调用）与 reporter（采集端上报）两类密钥， 不做过滤会取到领域不匹配的密钥，被目标服务以领域不符拒绝；命名空间过滤则保证取到的密钥 在调用目标租户内确实有权，否则调用会被访问密钥的命名空间门禁拒绝。 domains 或 namespace 为空时直接返回 \(nil, nil\)：调用方未声明所需领域或目标租户，不应取到任何凭据。 按 id 升序取第一条；用户没有任何可用密钥时返回 \(nil, nil\)，便于调用方区分 「没有可用密钥」与「查询出错」。
+可用条件为：密钥属于该用户、已启用，且未设置过期时间或过期时间晚于当前时刻； 同时要求密钥的可用领域覆盖 domains 中的全部领域、且绑定了目标租户。领域过滤用于按调用场景 挑选凭据：同一用户可能同时持有 web（管理端自动调用）与 reporter（采集端上报）两类密钥， 不做过滤会取到领域不匹配的密钥，被目标服务以领域不符拒绝；租户过滤则保证取到的密钥 在调用目标租户内确实有权，否则调用会被访问密钥的租户门禁拒绝。 domains 或 tenant 为空时直接返回 \(nil, nil\)：调用方未声明所需领域或目标租户，不应取到任何凭据。 按 id 升序取第一条；用户没有任何可用密钥时返回 \(nil, nil\)，便于调用方区分 「没有可用密钥」与「查询出错」。
 
 参数:
 
 - ctx: 上下文，用于传递请求级数据和控制超时
 - userID: 用户数据库 ID
 - domains: 要求的可用领域集合（取值见 auth.DomainWeb / auth.DomainReporter），必须全部命中；为空时不查询
-- namespace: 调用将落入的命名空间，密钥必须绑定该命名空间；为空时不查询
+- tenant: 调用将落入的租户，密钥必须绑定该租户；为空时不查询
 
 返回:
 
-- \*AccessKey: 可用的访问密钥（已预加载 User 与命名空间绑定），不存在时为 nil
+- \*AccessKey: 可用的访问密钥（已预加载 User 与租户绑定），不存在时为 nil
 - error: 查询过程中发生的错误
 
 <a name="AccessKeyPool.GetKey"></a>
@@ -646,18 +622,42 @@ UpdateLastAccess 更新访问键的最后访问时间 参数:
 
 - error: 更新过程中发生的错误
 
+<a name="AccessKeyTenant"></a>
+## type [AccessKeyTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/access_key.go#L120-L126>)
+
+AccessKeyTenant 表示访问密钥与租户的绑定关系（多对多）。 绑定关系是密钥的最小权限上限：web 请求只允许落在这些租户，reporter 只允许上报这些租户。
+
+```go
+type AccessKeyTenant struct {
+    database.BaseModel
+    // AccessKeyID 访问密钥的数据库 ID
+    AccessKeyID uint `gorm:"column:access_key_id;type:INT;uniqueIndex:uq_access_key_tenants_access_key_id_tenant_name"`
+    // TenantName 绑定的租户名称，与 AccessKeyID 组合唯一
+    TenantName string `gorm:"column:tenant_name;type:VARCHAR(32);uniqueIndex:uq_access_key_tenants_access_key_id_tenant_name;index:idx_access_key_tenants_tenant_name"`
+}
+```
+
+<a name="AccessKeyTenant.TableName"></a>
+### func \(\*AccessKeyTenant\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L11>)
+
+```go
+func (m *AccessKeyTenant) TableName() string
+```
+
+TableName 返回 AccessKeyTenant 对应的数据库表名。
+
 <a name="Capturer"></a>
 ## type [Capturer](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/capturer.go#L100-L110>)
 
-Capturer 表示一个数据采集器实体 该结构体映射数据库中的 capturer 表，用于存储采集器的元数据信息 采集器通过命名空间、名称和版本唯一标识
+Capturer 表示一个数据采集器实体 该结构体映射数据库中的 capturer 表，用于存储采集器的元数据信息 采集器通过租户、名称和版本唯一标识
 
 ```go
 type Capturer struct {
     database.BaseModel
-    // Namespace 所属命名空间关联模型，通过 NamespaceName 关联
-    Namespace Namespace `gorm:"foreignKey:NamespaceName;references:Name"`
-    // NamespaceName 所属命名空间名称
-    NamespaceName string `gorm:"type:VARCHAR(32)"`
+    // Tenant 所属租户关联模型，通过 TenantName 关联
+    Tenant Tenant `gorm:"foreignKey:TenantName;references:Name"`
+    // TenantName 所属租户名称
+    TenantName string `gorm:"type:VARCHAR(32)"`
     // Name 采集器名称
     Name string `gorm:"type:VARCHAR(32)"`
     // Version 采集器版本
@@ -782,19 +782,19 @@ UpdateConfig 更新采集器的配置到 etcd 该方法仅更新 etcd 中的配�
 <a name="Datasource"></a>
 ## type [Datasource](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/datasource.go#L20-L40>)
 
-Datasource 表示一个命名空间级的第三方数据源配置，每行对应一张 sqlite vtable。 Name 为命名空间内唯一（与 NamespaceName 组合唯一）的本地身份；注册时作为所在 命名空间池（vtab.Pools）内的裸名 vtable \{name\}，rego 规则直接以该裸名引用。 Type 表明数据源类型（redis | mysql）；Config 为连接配置（含密码等凭据），以加密 形式落库（crypto serializer，BYTEA 列），明文经 ConfigData\(\) 获取。
+Datasource 表示一个租户级的第三方数据源配置，每行对应一张 sqlite vtable。 Name 为租户内唯一（与 TenantName 组合唯一）的本地身份；注册时作为所在 租户池（vtab.Pools）内的裸名 vtable \{name\}，rego 规则直接以该裸名引用。 Type 表明数据源类型（redis | mysql）；Config 为连接配置（含密码等凭据），以加密 形式落库（crypto serializer，BYTEA 列），明文经 ConfigData\(\) 获取。
 
 ```go
 type Datasource struct {
     database.BaseModel
 
-    // Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-    Namespace Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-    // NamespaceName 命名空间名称，多租户隔离字段，同一命名空间内数据源名称唯一；
-    // 同时作为连接池 Key 的命名空间维度
-    NamespaceName string `gorm:"column:namespace_name;type:VARCHAR(32);uniqueIndex:uq_datasources_namespace_name;index:idx_datasources_namespace"`
-    // Name 数据源名称（本地身份），与 NamespaceName 组合唯一；注册为该命名空间池内的裸名 vtable
-    Name string `gorm:"column:name;type:VARCHAR(128);uniqueIndex:uq_datasources_namespace_name"`
+    // Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+    Tenant Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+    // TenantName 租户名称，多租户隔离字段，同一租户内数据源名称唯一；
+    // 同时作为连接池 Key 的租户维度
+    TenantName string `gorm:"column:tenant_name;type:VARCHAR(32);uniqueIndex:uq_datasources_tenant_name;index:idx_datasources_tenant"`
+    // Name 数据源名称（本地身份），与 TenantName 组合唯一；注册为该租户池内的裸名 vtable
+    Name string `gorm:"column:name;type:VARCHAR(128);uniqueIndex:uq_datasources_tenant_name"`
     // Type 数据源类型键：redis | mysql，取值定义在 internal/pkg/sqlitevtab/vtab
     // （DatasourceTypeRedis / DatasourceTypeMySQL），避免与模型层造成常量重复。
     Type string `gorm:"column:type;type:VARCHAR(16)"`
@@ -834,11 +834,11 @@ Group 表示系统中的用户组实体。 组用于对用户进行逻辑分组�
 ```go
 type Group struct {
     database.BaseModel
-    // OwnerNamespace 是用户组归属命名空间
-    // system 表示平台系统用户组，* 表示共享内置用户组，其余为租户命名空间
-    OwnerNamespace string `gorm:"column:owner_namespace;type:VARCHAR(64);uniqueIndex:uq_groups_owner_namespace_name;index:idx_groups_owner_namespace"`
-    // Name 是组名称，在归属命名空间内唯一，最大长度为32个字符，不能为空
-    Name string `gorm:"type:VARCHAR(32);uniqueIndex:uq_groups_owner_namespace_name"`
+    // OwnerTenant 是用户组归属租户
+    // system 表示平台系统用户组，* 表示共享内置用户组，其余为租户
+    OwnerTenant string `gorm:"column:owner_tenant;type:VARCHAR(64);uniqueIndex:uq_groups_owner_tenant_name;index:idx_groups_owner_tenant"`
+    // Name 是组名称，在归属租户内唯一，最大长度为32个字符，不能为空
+    Name string `gorm:"type:VARCHAR(32);uniqueIndex:uq_groups_owner_tenant_name"`
     // Description 是组的可选描述信息，最大长度为256个字符
     Description string `gorm:"type:VARCHAR(256)"`
     // Builtin 表示是否为内置用户组，内置组不可删除、改名或修改角色关联
@@ -879,305 +879,6 @@ func (m *GroupRole) TableName() string
 
 TableName 返回 GroupRole 对应的数据库表名。
 
-<a name="Namespace"></a>
-## type [Namespace](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/namespace.go#L219-L231>)
-
-Namespace 表示命名空间模型，命名空间的名称不可修改
-
-```go
-type Namespace struct {
-    database.BaseModel        // 嵌入基础模型，包含ID、CreatedAt、UpdatedAt等字段
-    Name               string `gorm:"type:VARCHAR(32);uniqueIndex"` // 命名空间名称，唯一且不可为空，最大32字符
-    Description        string `gorm:"type:VARCHAR(256)"`            // 命名空间描述，可选，最大256字符
-    // Status 生命周期状态（枚举类 namespaceStatus）：active（正常可用）/ suspended（已暂停）。
-    // 停用是可逆的：数据保留，恢复后立即可用。非空列，缺省 active；零值经
-    // normalizeNamespaceStatus 统一按 active 处理，调用方无需再判空。
-    Status string `gorm:"type:VARCHAR(16);not null;default:active" json:"status"`
-    // CreatedBy 创建者账号，创建后不变，用于追溯租户开通来源；非空，由迁移自身种入的内置行
-    // 写全零 UUID（表达「系统自身开通」，与 HexUUID 零值一致）。
-    // 与 users.owner_namespace（账号归属哪个租户）方向相反：前者是「谁开通了这个租户」。
-    CreatedBy serializer.HexUUID `gorm:"type:UUID;not null" json:"createdBy"`
-}
-```
-
-<a name="Namespace.AfterCreate"></a>
-### func \(\*Namespace\) [AfterCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/namespace.go#L245>)
-
-```go
-func (n *Namespace) AfterCreate(_ *database.DB) error
-```
-
-AfterCreate 在创建命名空间后触发的钩子函数，将命名空间名称与状态添加到缓存中 参数：
-
-- db: 数据库连接
-
-返回值：
-
-- error: 操作过程中发生的错误，如果成功则返回nil
-
-<a name="Namespace.AfterDelete"></a>
-### func \(\*Namespace\) [AfterDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/namespace.go#L257>)
-
-```go
-func (n *Namespace) AfterDelete(_ *database.DB) error
-```
-
-AfterDelete 在删除命名空间后触发的钩子函数，从缓存中移除命名空间名称 参数：
-
-- db: 数据库连接
-
-返回值：
-
-- error: 操作过程中发生的错误，如果成功则返回nil
-
-<a name="Namespace.AfterUpdate"></a>
-### func \(\*Namespace\) [AfterUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/namespace.go#L269>)
-
-```go
-func (n *Namespace) AfterUpdate(db *database.DB) error
-```
-
-AfterUpdate 在更新命名空间后触发的钩子函数，检查命名空间名称是否被修改 由于命名空间名称不可修改，如果检测到名称被修改则返回错误 参数：
-
-- db: 数据库连接
-
-返回值：
-
-- error: 如果名称被修改则返回错误，否则返回nil
-
-<a name="Namespace.IsActive"></a>
-### func \(\*Namespace\) [IsActive](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/namespace.go#L235>)
-
-```go
-func (n *Namespace) IsActive() bool
-```
-
-IsActive 判断命名空间是否处于正常可用状态。 依赖状态归一的缺省语义：零值（未赋值）即 active，与 DB 列默认值一致。
-
-<a name="Namespace.TableName"></a>
-### func \(\*Namespace\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L36>)
-
-```go
-func (m *Namespace) TableName() string
-```
-
-TableName 返回 Namespace 对应的数据库表名。
-
-<a name="NamespaceCache"></a>
-## type [NamespaceCache](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/namespace.go#L49-L53>)
-
-NamespaceCache 是命名空间缓存结构体，提供线程安全的命名空间名称与状态缓存。 缓存作为性能优化层：命中时直接返回，未命中时回源数据库查询， 从而在无外部缓存（如 Redis）的情况下也能正确处理多实例部署场景。
-
-```go
-type NamespaceCache struct {
-    // contains filtered or unexported fields
-}
-```
-
-<a name="Cache"></a>Cache 是全局的命名空间缓存实例，用于存储所有命名空间名称及其生命周期状态的缓存
-
-```go
-var (
-    Cache *NamespaceCache = newNamespaceCache()
-)
-```
-
-<a name="NewNamespaceCache"></a>
-### func [NewNamespaceCache](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/namespace.go#L57>)
-
-```go
-func NewNamespaceCache() *NamespaceCache
-```
-
-NewNamespaceCache 创建并返回一个新的 NamespaceCache 实例 用于需要独立创建缓存对象的场景（如单元测试）
-
-<a name="NamespaceCache.Add"></a>
-### func \(\*NamespaceCache\) [Add](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/namespace.go#L171>)
-
-```go
-func (n *NamespaceCache) Add(namespace string)
-```
-
-Add 向缓存中添加一个命名空间名称，状态按正常可用登记。 参数：
-
-- namespace: 要添加的命名空间名称
-
-<a name="NamespaceCache.All"></a>
-### func \(\*NamespaceCache\) [All](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/namespace.go#L149>)
-
-```go
-func (n *NamespaceCache) All(ctx context.Context) []string
-```
-
-All 返回缓存中所有的命名空间名称。 如果缓存为空且已设置数据库连接，会自动从数据库加载。 返回值：
-
-- \[\]string: 命名空间名称的切片
-
-<a name="NamespaceCache.Clear"></a>
-### func \(\*NamespaceCache\) [Clear](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/namespace.go#L139>)
-
-```go
-func (n *NamespaceCache) Clear()
-```
-
-Clear 清空缓存
-
-<a name="NamespaceCache.Load"></a>
-### func \(\*NamespaceCache\) [Load](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/namespace.go#L87>)
-
-```go
-func (n *NamespaceCache) Load(ctx context.Context) error
-```
-
-Load 从数据库加载所有命名空间名称到缓存中，会完全替换当前缓存内容。 参数：
-
-- ctx: 上下文
-
-返回值：
-
-- error: 加载过程中发生的错误，如果成功则返回nil
-
-<a name="NamespaceCache.Refresh"></a>
-### func \(\*NamespaceCache\) [Refresh](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/namespace.go#L128>)
-
-```go
-func (n *NamespaceCache) Refresh(ctx context.Context) error
-```
-
-Refresh 尽力而为地重载缓存：未绑定数据库（如纯策略单测）时直接返回 nil。 供策略同步等「重载失败不应中断主流程」的场景使用；启动期需要严格校验的场景仍用 Load。
-
-参数：
-
-- ctx: 上下文
-
-返回值：
-
-- error: 已绑定数据库时返回重载错误，未绑定数据库时恒为 nil
-
-<a name="NamespaceCache.Reload"></a>
-### func \(\*NamespaceCache\) [Reload](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/namespace.go#L99>)
-
-```go
-func (n *NamespaceCache) Reload(ctx context.Context) error
-```
-
-Reload 重新从数据库加载所有命名空间名称到缓存中，是 Load 的别名。 参数：
-
-- ctx: 上下文
-
-返回值：
-
-- error: 加载过程中发生的错误，如果成功则返回nil
-
-<a name="NamespaceCache.SetDB"></a>
-### func \(\*NamespaceCache\) [SetDB](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/namespace.go#L75>)
-
-```go
-func (n *NamespaceCache) SetDB(db *database.DB)
-```
-
-SetDB 设置数据库连接引用，使缓存具备懒加载和回源查询的能力。 参数：
-
-- db: 数据库连接
-
-<a name="NamespaceCache.SetStatus"></a>
-### func \(\*NamespaceCache\) [SetStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/namespace.go#L181>)
-
-```go
-func (n *NamespaceCache) SetStatus(namespace, status string)
-```
-
-SetStatus 更新缓存中已有命名空间的生命周期状态； 命名空间不在缓存中时按新增登记，使状态变更与存在性判定保持同源。 空值按缺省值 active 归一，保证缓存内的状态恒非空。 参数：
-
-- namespace: 命名空间名称
-- status: 生命周期状态（NamespaceStatusActive / NamespaceStatusSuspended）
-
-<a name="NamespaceInvitation"></a>
-## type [NamespaceInvitation](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/invitation.go#L21-L42>)
-
-NamespaceInvitation 表示一条命名空间邀请。
-
-兑换时按「邀请所属命名空间 \+ group\_name」重新解析用户组（本命名空间优先、其次共享内置组）， 不在创建时快照用户组主键——否则用户组改归属或重建后会绑到错误的组。
-
-```go
-type NamespaceInvitation struct {
-    database.BaseModel
-
-    // NamespaceName 邀请所属命名空间，受邀账号兑换后加入该命名空间；随命名空间级联删除
-    NamespaceName string `gorm:"column:namespace_name;type:VARCHAR(32);index:idx_namespace_invitations_namespace_name"`
-    // Code 一次性兑换码；库内只存随机串本身，便于列表回显与人工转达
-    Code string `gorm:"type:VARCHAR(64);uniqueIndex"`
-    // GroupName 兑换后加入的用户组名，按邀请所属命名空间解析
-    GroupName string `gorm:"column:group_name;type:VARCHAR(32)"`
-    // InvitedUnionID 指定受邀账号；为空表示「持码即可兑换」
-    InvitedUnionID *serializer.HexUUID `gorm:"column:invited_union_id;type:UUID"`
-    // ExpiresAt 过期时间；为空表示永不过期
-    ExpiresAt *time.Time `gorm:"column:expires_at;type:TIMESTAMPTZ"`
-    // UsedAt 兑换时间；非空即已使用（一次性凭据）
-    UsedAt *time.Time `gorm:"column:used_at;type:TIMESTAMPTZ"`
-    // UsedByUnionID 实际兑换的账号，用于审计
-    UsedByUnionID *serializer.HexUUID `gorm:"column:used_by_union_id;type:UUID"`
-    // RevokedAt 管理员撤销时间；非空即已撤销。撤销不删行，保留审计痕迹
-    RevokedAt *time.Time `gorm:"column:revoked_at;type:TIMESTAMPTZ"`
-    // CreatedBy 创建者账号
-    CreatedBy serializer.HexUUID `gorm:"column:created_by;type:UUID;not null"`
-}
-```
-
-<a name="NamespaceInvitation.IsExpired"></a>
-### func \(\*NamespaceInvitation\) [IsExpired](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/invitation.go#L58>)
-
-```go
-func (n *NamespaceInvitation) IsExpired(now time.Time) bool
-```
-
-IsExpired 判断邀请在给定时点是否已过期；未设置过期时间视为永不过期。
-
-参数:
-
-- now: 判定时点
-
-<a name="NamespaceInvitation.IsRedeemed"></a>
-### func \(\*NamespaceInvitation\) [IsRedeemed](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/invitation.go#L45>)
-
-```go
-func (n *NamespaceInvitation) IsRedeemed() bool
-```
-
-IsRedeemed 判断邀请是否已被兑换（一次性凭据）。
-
-<a name="NamespaceInvitation.IsRevoked"></a>
-### func \(\*NamespaceInvitation\) [IsRevoked](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/invitation.go#L50>)
-
-```go
-func (n *NamespaceInvitation) IsRevoked() bool
-```
-
-IsRevoked 判断邀请是否已被管理员撤销。
-
-<a name="NamespaceInvitation.RedeemableBy"></a>
-### func \(\*NamespaceInvitation\) [RedeemableBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/invitation.go#L68>)
-
-```go
-func (n *NamespaceInvitation) RedeemableBy(unionID string, now time.Time) bool
-```
-
-RedeemableBy 判断给定账号在当前时点能否兑换该邀请。 已兑换 / 已撤销 / 已过期 / 指定了其他受邀账号时一律不可兑换。
-
-参数:
-
-- unionID: 发起兑换的账号 UnionID
-- now: 判定时点
-
-<a name="NamespaceInvitation.TableName"></a>
-### func \(\*NamespaceInvitation\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L41>)
-
-```go
-func (m *NamespaceInvitation) TableName() string
-```
-
-TableName 返回 NamespaceInvitation 对应的数据库表名。
-
 <a name="NotificationChannel"></a>
 ## type [NotificationChannel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/notification.go#L45-L64>)
 
@@ -1187,12 +888,12 @@ NotificationChannel 表示一个告警通知渠道，如邮件（email）、Webh
 type NotificationChannel struct {
     database.BaseModel
 
-    // Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-    Namespace Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-    // NamespaceName 命名空间名称，多租户隔离字段，同一命名空间内渠道名称唯一
-    NamespaceName string `gorm:"column:namespace_name;type:VARCHAR(32);uniqueIndex:uq_notification_channels_namespace_name;index:idx_notification_channels_namespace"`
-    // Name 渠道名称，与 NamespaceName 组合唯一
-    Name string `gorm:"column:name;type:VARCHAR(128);uniqueIndex:uq_notification_channels_namespace_name"`
+    // Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+    Tenant Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+    // TenantName 租户名称，多租户隔离字段，同一租户内渠道名称唯一
+    TenantName string `gorm:"column:tenant_name;type:VARCHAR(32);uniqueIndex:uq_notification_channels_tenant_name;index:idx_notification_channels_tenant"`
+    // Name 渠道名称，与 TenantName 组合唯一
+    Name string `gorm:"column:name;type:VARCHAR(128);uniqueIndex:uq_notification_channels_tenant_name"`
     // Type 渠道类型键（如 email、webhook），取值定义在 internal/pkg/message
     Type string `gorm:"column:type;type:VARCHAR(32)"`
     // Enabled 是否启用，禁用的渠道不参与通知发送
@@ -1227,19 +928,19 @@ TableName 返回 NotificationChannel 对应的数据库表名。
 <a name="NotificationGroup"></a>
 ## type [NotificationGroup](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/notification.go#L118-L131>)
 
-NotificationGroup 表示一个通知目标组，将多个通知目标聚合为一个组， 事件规则（TagEventRule）可绑定通知组以批量通知组内目标。 每个命名空间至多一个默认组（IsDefault），由迁移 SQL 中的部分唯一索引 uq\_notification\_groups\_namespace\_default 保证；未绑定通知组的规则使用默认组。 对应表为 notification\_groups。
+NotificationGroup 表示一个通知目标组，将多个通知目标聚合为一个组， 事件规则（TagEventRule）可绑定通知组以批量通知组内目标。 每个租户至多一个默认组（IsDefault），由迁移 SQL 中的部分唯一索引 uq\_notification\_groups\_tenant\_default 保证；未绑定通知组的规则使用默认组。 对应表为 notification\_groups。
 
 ```go
 type NotificationGroup struct {
     database.BaseModel
 
-    // Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-    Namespace Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-    // NamespaceName 命名空间名称，多租户隔离字段，同一命名空间内组名称唯一
-    NamespaceName string `gorm:"column:namespace_name;type:VARCHAR(32);uniqueIndex:uq_notification_groups_namespace_name"`
-    // Name 组名称，与 NamespaceName 组合唯一
-    Name string `gorm:"column:name;type:VARCHAR(128);uniqueIndex:uq_notification_groups_namespace_name"`
-    // IsDefault 是否为命名空间默认组，每命名空间至多一个默认组
+    // Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+    Tenant Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+    // TenantName 租户名称，多租户隔离字段，同一租户内组名称唯一
+    TenantName string `gorm:"column:tenant_name;type:VARCHAR(32);uniqueIndex:uq_notification_groups_tenant_name"`
+    // Name 组名称，与 TenantName 组合唯一
+    Name string `gorm:"column:name;type:VARCHAR(128);uniqueIndex:uq_notification_groups_tenant_name"`
+    // IsDefault 是否为租户默认组，每租户至多一个默认组
     IsDefault bool `gorm:"column:is_default;type:BOOLEAN;default:false"`
     // Description 组描述，说明组用途
     Description string `gorm:"column:description;type:VARCHAR(256)"`
@@ -1289,10 +990,10 @@ NotificationRecord 表示一条通知发送记录，记录某事件（EventID）
 type NotificationRecord struct {
     database.BaseModel
 
-    // Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-    Namespace Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-    // NamespaceName 命名空间名称，多租户隔离字段
-    NamespaceName string `gorm:"column:namespace_name;type:VARCHAR(32);index:idx_notification_records_namespace_created_at"`
+    // Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+    Tenant Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+    // TenantName 租户名称，多租户隔离字段
+    TenantName string `gorm:"column:tenant_name;type:VARCHAR(32);index:idx_notification_records_tenant_created_at"`
     // EventType 事件类型，标识 EventID 指向的事件类型，当前仅标签事件 tag_event，
     // 与 EventID、TargetID 组合唯一（event_id 在不同事件类型间不全局唯一）
     EventType string `gorm:"column:event_type;type:VARCHAR(32);uniqueIndex:uq_notification_records_event_target"`
@@ -1337,12 +1038,12 @@ NotificationTarget 表示一个通知目标，是通知的实际接收者（如�
 type NotificationTarget struct {
     database.BaseModel
 
-    // Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-    Namespace Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-    // NamespaceName 命名空间名称，多租户隔离字段，同一命名空间内目标名称唯一
-    NamespaceName string `gorm:"column:namespace_name;type:VARCHAR(32);uniqueIndex:uq_notification_targets_namespace_name;index:idx_notification_targets_namespace"`
-    // Name 目标名称，与 NamespaceName 组合唯一
-    Name string `gorm:"column:name;type:VARCHAR(128);uniqueIndex:uq_notification_targets_namespace_name"`
+    // Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+    Tenant Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+    // TenantName 租户名称，多租户隔离字段，同一租户内目标名称唯一
+    TenantName string `gorm:"column:tenant_name;type:VARCHAR(32);uniqueIndex:uq_notification_targets_tenant_name;index:idx_notification_targets_tenant"`
+    // Name 目标名称，与 TenantName 组合唯一
+    Name string `gorm:"column:name;type:VARCHAR(128);uniqueIndex:uq_notification_targets_tenant_name"`
     // Channel 所属的通知渠道，渠道删除时目标级联删除
     Channel NotificationChannel `gorm:"foreignKey:ChannelID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE;"`
     // ChannelID 目标所属的通知渠道 ID
@@ -1383,22 +1084,22 @@ TableName 返回 NotificationTarget 对应的数据库表名。
 <a name="NotificationTemplate"></a>
 ## type [NotificationTemplate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/notification.go#L190-L211>)
 
-NotificationTemplate 表示一条命名空间级的通知消息模板，描述某事件（Event）对某 渠道类型（ChannelType）在某种语言（Language）下的标题（Title）与正文（Content）； Title 与 Content 为 Go text/template 模板，按事件负载渲染。同一命名空间下 （event \+ channel\_type \+ language）组合唯一：该组合唯一确定一条可用的消息模板， ChannelType 与 Language 支持 "\*" 通配。Source 标记模板行是内置默认模板（default） 还是用户覆盖模板（override）；内置默认模板由事件模板注册表 （internal/notify/template.go）种子生成。对应表为 notification\_templates。
+NotificationTemplate 表示一条租户级的通知消息模板，描述某事件（Event）对某 渠道类型（ChannelType）在某种语言（Language）下的标题（Title）与正文（Content）； Title 与 Content 为 Go text/template 模板，按事件负载渲染。同一租户下 （event \+ channel\_type \+ language）组合唯一：该组合唯一确定一条可用的消息模板， ChannelType 与 Language 支持 "\*" 通配。Source 标记模板行是内置默认模板（default） 还是用户覆盖模板（override）；内置默认模板由事件模板注册表 （internal/notify/template.go）种子生成。对应表为 notification\_templates。
 
 ```go
 type NotificationTemplate struct {
     database.BaseModel
 
-    // Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-    Namespace Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-    // NamespaceName 命名空间名称，多租户隔离字段；与 Event、ChannelType、Language 组合唯一
-    NamespaceName string `gorm:"column:namespace_name;type:VARCHAR(32);uniqueIndex:uq_notification_templates_namespace_event_channel_language;index:idx_notification_templates_namespace"`
+    // Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+    Tenant Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+    // TenantName 租户名称，多租户隔离字段；与 Event、ChannelType、Language 组合唯一
+    TenantName string `gorm:"column:tenant_name;type:VARCHAR(32);uniqueIndex:uq_notification_templates_tenant_event_channel_language;index:idx_notification_templates_tenant"`
     // Event 事件类型键（如 tag_event_record），与 ChannelType、Language 组合唯一
-    Event string `gorm:"column:event;type:VARCHAR(64);uniqueIndex:uq_notification_templates_namespace_event_channel_language"` // 事件类型键，如 tag_event_record
+    Event string `gorm:"column:event;type:VARCHAR(64);uniqueIndex:uq_notification_templates_tenant_event_channel_language"` // 事件类型键，如 tag_event_record
     // ChannelType 渠道类型键，允许 * 通配（对所有渠道生效）
-    ChannelType string `gorm:"column:channel_type;type:VARCHAR(32);uniqueIndex:uq_notification_templates_namespace_event_channel_language"` // 渠道类型键，允许 * 通配
+    ChannelType string `gorm:"column:channel_type;type:VARCHAR(32);uniqueIndex:uq_notification_templates_tenant_event_channel_language"` // 渠道类型键，允许 * 通配
     // Language 语言，允许 * 通配（对所有语言生效）
-    Language string `gorm:"column:language;type:VARCHAR(32);uniqueIndex:uq_notification_templates_namespace_event_channel_language"` // 语言，允许 * 通配
+    Language string `gorm:"column:language;type:VARCHAR(32);uniqueIndex:uq_notification_templates_tenant_event_channel_language"` // 语言，允许 * 通配
     // Title 标题模板（Go text/template），按事件负载渲染
     Title string `gorm:"column:title;type:TEXT"` // Go text/template 标题模板
     // Content 正文模板（Go text/template），按事件负载渲染
@@ -1433,22 +1134,22 @@ type RbacPolicy struct {
     Ptype string `gorm:"type:CHAR(1)"`
 
     // V0 策略的第一个参数
-    // 当Ptype='p'时：表示用户组节点（group:<owner_namespace>/<name>）
+    // 当Ptype='p'时：表示用户组节点（group:<owner_tenant>/<name>）
     // 当Ptype='g'时：表示用户联合ID(user union id)
     V0  string `gorm:"type:VARCHAR(128)"`
 
     // V1 策略的第二个参数
     // 当Ptype='p'时：表示目标对象名(target object name)
-    // 当Ptype='g'时：表示用户组节点（group:<owner_namespace>/<name>）
+    // 当Ptype='g'时：表示用户组节点（group:<owner_tenant>/<name>）
     V1  string `gorm:"type:VARCHAR(512)"`
 
     // V2 策略的第三个参数
     // 当Ptype='p'时：表示操作名(action name)
-    // 当Ptype='g'时：表示命名空间(namespace)
+    // 当Ptype='g'时：表示租户(tenant)
     V2  string `gorm:"type:VARCHAR(64)"`
 
     // V3 策略的第四个参数
-    // 当Ptype='p'时：表示命名空间(namespace)
+    // 当Ptype='p'时：表示租户(tenant)
     // 当Ptype='g'时：留空
     V3  string `gorm:"type:VARCHAR(64)"`
 
@@ -1469,14 +1170,14 @@ type RbacPolicy struct {
 func NewGroupPolicy(groupKey, target, action, nsp string) *RbacPolicy
 ```
 
-NewGroupPolicy 创建新的权限策略实例 策略定义了一个用户组对特定目标对象在指定命名空间下的操作权限
+NewGroupPolicy 创建新的权限策略实例 策略定义了一个用户组对特定目标对象在指定租户下的操作权限
 
 参数:
 
-- groupKey: 用户组节点（group:\<owner\_namespace\>/\<name\>），表示拥有权限的用户组
+- groupKey: 用户组节点（group:\<owner\_tenant\>/\<name\>），表示拥有权限的用户组
 - target: 目标对象名，表示被访问的资源
 - action: 操作名，表示对资源的操作类型
-- nsp: 命名空间，"\*" 表示在任意命名空间生效
+- nsp: 租户，"\*" 表示在任意租户生效
 
 返回:
 
@@ -1489,13 +1190,13 @@ NewGroupPolicy 创建新的权限策略实例 策略定义了一个用户组对�
 func NewUserPolicy(unionID serializer.HexUUID, groupKey, nsp string) *RbacPolicy
 ```
 
-NewUserPolicy 创建新的用户策略实例 用户策略定义了用户与用户组节点在特定命名空间下的成员关系
+NewUserPolicy 创建新的用户策略实例 用户策略定义了用户与用户组节点在特定租户下的成员关系
 
 参数:
 
 - unionID: 用户联合ID，唯一标识用户
-- groupKey: 用户组节点（group:\<owner\_namespace\>/\<name\>）
-- nsp: 成员关系命名空间，系统用户组使用 "\*"
+- groupKey: 用户组节点（group:\<owner\_tenant\>/\<name\>）
+- nsp: 成员关系租户，系统用户组使用 "\*"
 
 返回:
 
@@ -1527,7 +1228,7 @@ type RbacPolicyTemplate struct {
     // 最大长度64字符，与Target字段共同构成唯一索引
     Action string `gorm:"type:VARCHAR(64)"`
 
-    // Scope 适用范围，取值 system（平台接口权限点）或 namespace（租户 / 业务接口权限点）
+    // Scope 适用范围，取值 system（平台接口权限点）或 tenant（租户 / 业务接口权限点）
     Scope string `gorm:"type:VARCHAR(16)"`
 }
 ```
@@ -1545,7 +1246,7 @@ NewRbacPolicyTemplate 创建新的RBAC策略模板实例
 
 - target: 目标对象名，表示被访问的资源
 - action: 操作名，表示对资源的操作类型
-- scope: 适用范围（system / namespace）
+- scope: 适用范围（system / tenant）
 
 返回:
 
@@ -1568,11 +1269,11 @@ Role 表示角色实体。 角色是一组权限模板的集合，只用于写�
 ```go
 type Role struct {
     database.BaseModel
-    // OwnerNamespace 是角色归属命名空间
-    // system 表示平台角色，* 表示共享角色模板，其余为租户命名空间
-    OwnerNamespace string `gorm:"column:owner_namespace;type:VARCHAR(64);uniqueIndex:uq_roles_owner_namespace_name"`
-    // Name 是角色名称，在归属命名空间内唯一，最大长度为32个字符，不能为空
-    Name string `gorm:"type:VARCHAR(32);uniqueIndex:uq_roles_owner_namespace_name"`
+    // OwnerTenant 是角色归属租户
+    // system 表示平台角色，* 表示共享角色模板，其余为租户
+    OwnerTenant string `gorm:"column:owner_tenant;type:VARCHAR(64);uniqueIndex:uq_roles_owner_tenant_name"`
+    // Name 是角色名称，在归属租户内唯一，最大长度为32个字符，不能为空
+    Name string `gorm:"type:VARCHAR(32);uniqueIndex:uq_roles_owner_tenant_name"`
     // Description 是角色的可选描述信息，最大长度为256个字符
     Description string `gorm:"type:VARCHAR(256)"`
     // Builtin 表示是否为内置角色，内置角色不可经管理接口修改
@@ -1613,6 +1314,305 @@ func (m *RolePermission) TableName() string
 
 TableName 返回 RolePermission 对应的数据库表名。
 
+<a name="Tenant"></a>
+## type [Tenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/tenant.go#L219-L231>)
+
+Tenant 表示租户模型，租户的名称不可修改
+
+```go
+type Tenant struct {
+    database.BaseModel        // 嵌入基础模型，包含ID、CreatedAt、UpdatedAt等字段
+    Name               string `gorm:"type:VARCHAR(32);uniqueIndex"` // 租户名称，唯一且不可为空，最大32字符
+    Description        string `gorm:"type:VARCHAR(256)"`            // 租户描述，可选，最大256字符
+    // Status 生命周期状态（枚举类 tenantStatus）：active（正常可用）/ suspended（已暂停）。
+    // 停用是可逆的：数据保留，恢复后立即可用。非空列，缺省 active；零值经
+    // normalizeTenantStatus 统一按 active 处理，调用方无需再判空。
+    Status string `gorm:"type:VARCHAR(16);not null;default:active" json:"status"`
+    // CreatedBy 创建者账号，创建后不变，用于追溯租户开通来源；非空，由迁移自身种入的内置行
+    // 写全零 UUID（表达「系统自身开通」，与 HexUUID 零值一致）。
+    // 与 users.owner_tenant（账号归属哪个租户）方向相反：前者是「谁开通了这个租户」。
+    CreatedBy serializer.HexUUID `gorm:"type:UUID;not null" json:"createdBy"`
+}
+```
+
+<a name="Tenant.AfterCreate"></a>
+### func \(\*Tenant\) [AfterCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/tenant.go#L245>)
+
+```go
+func (n *Tenant) AfterCreate(_ *database.DB) error
+```
+
+AfterCreate 在创建租户后触发的钩子函数，将租户名称与状态添加到缓存中 参数：
+
+- db: 数据库连接
+
+返回值：
+
+- error: 操作过程中发生的错误，如果成功则返回nil
+
+<a name="Tenant.AfterDelete"></a>
+### func \(\*Tenant\) [AfterDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/tenant.go#L257>)
+
+```go
+func (n *Tenant) AfterDelete(_ *database.DB) error
+```
+
+AfterDelete 在删除租户后触发的钩子函数，从缓存中移除租户名称 参数：
+
+- db: 数据库连接
+
+返回值：
+
+- error: 操作过程中发生的错误，如果成功则返回nil
+
+<a name="Tenant.AfterUpdate"></a>
+### func \(\*Tenant\) [AfterUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/tenant.go#L269>)
+
+```go
+func (n *Tenant) AfterUpdate(db *database.DB) error
+```
+
+AfterUpdate 在更新租户后触发的钩子函数，检查租户名称是否被修改 由于租户名称不可修改，如果检测到名称被修改则返回错误 参数：
+
+- db: 数据库连接
+
+返回值：
+
+- error: 如果名称被修改则返回错误，否则返回nil
+
+<a name="Tenant.IsActive"></a>
+### func \(\*Tenant\) [IsActive](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/tenant.go#L235>)
+
+```go
+func (n *Tenant) IsActive() bool
+```
+
+IsActive 判断租户是否处于正常可用状态。 依赖状态归一的缺省语义：零值（未赋值）即 active，与 DB 列默认值一致。
+
+<a name="Tenant.TableName"></a>
+### func \(\*Tenant\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L36>)
+
+```go
+func (m *Tenant) TableName() string
+```
+
+TableName 返回 Tenant 对应的数据库表名。
+
+<a name="TenantCache"></a>
+## type [TenantCache](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/tenant.go#L49-L53>)
+
+TenantCache 是租户缓存结构体，提供线程安全的租户名称与状态缓存。 缓存作为性能优化层：命中时直接返回，未命中时回源数据库查询， 从而在无外部缓存（如 Redis）的情况下也能正确处理多实例部署场景。
+
+```go
+type TenantCache struct {
+    // contains filtered or unexported fields
+}
+```
+
+<a name="Cache"></a>Cache 是全局的租户缓存实例，用于存储所有租户名称及其生命周期状态的缓存
+
+```go
+var (
+    Cache *TenantCache = newTenantCache()
+)
+```
+
+<a name="NewTenantCache"></a>
+### func [NewTenantCache](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/tenant.go#L57>)
+
+```go
+func NewTenantCache() *TenantCache
+```
+
+NewTenantCache 创建并返回一个新的 TenantCache 实例 用于需要独立创建缓存对象的场景（如单元测试）
+
+<a name="TenantCache.Add"></a>
+### func \(\*TenantCache\) [Add](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/tenant.go#L171>)
+
+```go
+func (n *TenantCache) Add(tenant string)
+```
+
+Add 向缓存中添加一个租户名称，状态按正常可用登记。 参数：
+
+- tenant: 要添加的租户名称
+
+<a name="TenantCache.All"></a>
+### func \(\*TenantCache\) [All](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/tenant.go#L149>)
+
+```go
+func (n *TenantCache) All(ctx context.Context) []string
+```
+
+All 返回缓存中所有的租户名称。 如果缓存为空且已设置数据库连接，会自动从数据库加载。 返回值：
+
+- \[\]string: 租户名称的切片
+
+<a name="TenantCache.Clear"></a>
+### func \(\*TenantCache\) [Clear](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/tenant.go#L139>)
+
+```go
+func (n *TenantCache) Clear()
+```
+
+Clear 清空缓存
+
+<a name="TenantCache.Load"></a>
+### func \(\*TenantCache\) [Load](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/tenant.go#L87>)
+
+```go
+func (n *TenantCache) Load(ctx context.Context) error
+```
+
+Load 从数据库加载所有租户名称到缓存中，会完全替换当前缓存内容。 参数：
+
+- ctx: 上下文
+
+返回值：
+
+- error: 加载过程中发生的错误，如果成功则返回nil
+
+<a name="TenantCache.Refresh"></a>
+### func \(\*TenantCache\) [Refresh](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/tenant.go#L128>)
+
+```go
+func (n *TenantCache) Refresh(ctx context.Context) error
+```
+
+Refresh 尽力而为地重载缓存：未绑定数据库（如纯策略单测）时直接返回 nil。 供策略同步等「重载失败不应中断主流程」的场景使用；启动期需要严格校验的场景仍用 Load。
+
+参数：
+
+- ctx: 上下文
+
+返回值：
+
+- error: 已绑定数据库时返回重载错误，未绑定数据库时恒为 nil
+
+<a name="TenantCache.Reload"></a>
+### func \(\*TenantCache\) [Reload](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/tenant.go#L99>)
+
+```go
+func (n *TenantCache) Reload(ctx context.Context) error
+```
+
+Reload 重新从数据库加载所有租户名称到缓存中，是 Load 的别名。 参数：
+
+- ctx: 上下文
+
+返回值：
+
+- error: 加载过程中发生的错误，如果成功则返回nil
+
+<a name="TenantCache.SetDB"></a>
+### func \(\*TenantCache\) [SetDB](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/tenant.go#L75>)
+
+```go
+func (n *TenantCache) SetDB(db *database.DB)
+```
+
+SetDB 设置数据库连接引用，使缓存具备懒加载和回源查询的能力。 参数：
+
+- db: 数据库连接
+
+<a name="TenantCache.SetStatus"></a>
+### func \(\*TenantCache\) [SetStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/tenant.go#L181>)
+
+```go
+func (n *TenantCache) SetStatus(tenant, status string)
+```
+
+SetStatus 更新缓存中已有租户的生命周期状态； 租户不在缓存中时按新增登记，使状态变更与存在性判定保持同源。 空值按缺省值 active 归一，保证缓存内的状态恒非空。 参数：
+
+- tenant: 租户名称
+- status: 生命周期状态（TenantStatusActive / TenantStatusSuspended）
+
+<a name="TenantInvitation"></a>
+## type [TenantInvitation](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/invitation.go#L21-L42>)
+
+TenantInvitation 表示一条租户邀请。
+
+兑换时按「邀请所属租户 \+ group\_name」重新解析用户组（本租户优先、其次共享内置组）， 不在创建时快照用户组主键——否则用户组改归属或重建后会绑到错误的组。
+
+```go
+type TenantInvitation struct {
+    database.BaseModel
+
+    // TenantName 邀请所属租户，受邀账号兑换后加入该租户；随租户级联删除
+    TenantName string `gorm:"column:tenant_name;type:VARCHAR(32);index:idx_tenant_invitations_tenant_name"`
+    // Code 一次性兑换码；库内只存随机串本身，便于列表回显与人工转达
+    Code string `gorm:"type:VARCHAR(64);uniqueIndex"`
+    // GroupName 兑换后加入的用户组名，按邀请所属租户解析
+    GroupName string `gorm:"column:group_name;type:VARCHAR(32)"`
+    // InvitedUnionID 指定受邀账号；为空表示「持码即可兑换」
+    InvitedUnionID *serializer.HexUUID `gorm:"column:invited_union_id;type:UUID"`
+    // ExpiresAt 过期时间；为空表示永不过期
+    ExpiresAt *time.Time `gorm:"column:expires_at;type:TIMESTAMPTZ"`
+    // UsedAt 兑换时间；非空即已使用（一次性凭据）
+    UsedAt *time.Time `gorm:"column:used_at;type:TIMESTAMPTZ"`
+    // UsedByUnionID 实际兑换的账号，用于审计
+    UsedByUnionID *serializer.HexUUID `gorm:"column:used_by_union_id;type:UUID"`
+    // RevokedAt 管理员撤销时间；非空即已撤销。撤销不删行，保留审计痕迹
+    RevokedAt *time.Time `gorm:"column:revoked_at;type:TIMESTAMPTZ"`
+    // CreatedBy 创建者账号
+    CreatedBy serializer.HexUUID `gorm:"column:created_by;type:UUID;not null"`
+}
+```
+
+<a name="TenantInvitation.IsExpired"></a>
+### func \(\*TenantInvitation\) [IsExpired](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/invitation.go#L58>)
+
+```go
+func (n *TenantInvitation) IsExpired(now time.Time) bool
+```
+
+IsExpired 判断邀请在给定时点是否已过期；未设置过期时间视为永不过期。
+
+参数:
+
+- now: 判定时点
+
+<a name="TenantInvitation.IsRedeemed"></a>
+### func \(\*TenantInvitation\) [IsRedeemed](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/invitation.go#L45>)
+
+```go
+func (n *TenantInvitation) IsRedeemed() bool
+```
+
+IsRedeemed 判断邀请是否已被兑换（一次性凭据）。
+
+<a name="TenantInvitation.IsRevoked"></a>
+### func \(\*TenantInvitation\) [IsRevoked](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/invitation.go#L50>)
+
+```go
+func (n *TenantInvitation) IsRevoked() bool
+```
+
+IsRevoked 判断邀请是否已被管理员撤销。
+
+<a name="TenantInvitation.RedeemableBy"></a>
+### func \(\*TenantInvitation\) [RedeemableBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/invitation.go#L68>)
+
+```go
+func (n *TenantInvitation) RedeemableBy(unionID string, now time.Time) bool
+```
+
+RedeemableBy 判断给定账号在当前时点能否兑换该邀请。 已兑换 / 已撤销 / 已过期 / 指定了其他受邀账号时一律不可兑换。
+
+参数:
+
+- unionID: 发起兑换的账号 UnionID
+- now: 判定时点
+
+<a name="TenantInvitation.TableName"></a>
+### func \(\*TenantInvitation\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L41>)
+
+```go
+func (m *TenantInvitation) TableName() string
+```
+
+TableName 返回 TenantInvitation 对应的数据库表名。
+
 <a name="User"></a>
 ## type [User](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/user.go#L13-L68>)
 
@@ -1626,9 +1626,9 @@ type User struct {
     // 使用 HexUUID 类型存储，确保在整个系统中的唯一性
     UnionID serializer.HexUUID `gorm:"type:UUID"`
 
-    // OwnerNamespace 是账号归属命名空间
-    // system 表示平台账号，租户命名空间表示由该租户管理的账号；账号归属与成员关系相互独立
-    OwnerNamespace string `gorm:"type:VARCHAR(64);index:idx_users_owner_namespace"`
+    // OwnerTenant 是账号归属租户
+    // system 表示平台账号，租户表示由该租户管理的账号；账号归属与成员关系相互独立
+    OwnerTenant string `gorm:"type:VARCHAR(64);index:idx_users_owner_tenant"`
 
     // NickleName 是用户的昵称
     // 用于显示和个性化标识，长度限制为 64 个字符
@@ -1667,13 +1667,13 @@ type User struct {
     // 由用户个人资料页的开关控制，关闭时后端拒绝接收配置上传
     FrontendConfigSyncEnabled bool `gorm:"type:BOOLEAN"`
 
-    // CurrentNamespace 是用户最近选择的命名空间，NULL 表示尚未选择。
-    // 登录后前端优先落在该命名空间（其次才是可见集合里的 default / 首个可用项），
+    // CurrentTenant 是用户最近选择的租户，NULL 表示尚未选择。
+    // 登录后前端优先落在该租户（其次才是可见集合里的 default / 首个可用项），
     // 它是服务端权威来源，不依赖可关闭的前端配置同步。
-    // 列上带 REFERENCES namespaces(name) ON DELETE SET NULL：租户被删除时偏好自动清空，
+    // 列上带 REFERENCES tenants(name) ON DELETE SET NULL：租户被删除时偏好自动清空，
     // 故字段为指针（用 NULL 表达「无偏好」，区别于空串）。读取侧仍按可见集合校正——租户可能只是被
     // 暂停，或被移出成员关系。
-    CurrentNamespace *string `gorm:"type:VARCHAR(32)"`
+    CurrentTenant *string `gorm:"type:VARCHAR(32)"`
 }
 ```
 

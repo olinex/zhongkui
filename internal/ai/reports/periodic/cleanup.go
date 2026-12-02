@@ -23,8 +23,8 @@ type ObjectRemover interface {
 // SessionRemover 抽象报告运行会话的删除能力，生产实现为 *session.Store。报告每次运行使用
 // 独立会话，运行记录按保留天数清理时须一并删除其会话，避免会话与消息无限累积。
 type SessionRemover interface {
-	// DeleteSession 删除指定命名空间与属主下的会话及其从属数据。
-	DeleteSession(ctx context.Context, id uint, namespaceName string, userID uint) error
+	// DeleteSession 删除指定租户与属主下的会话及其从属数据。
+	DeleteSession(ctx context.Context, id uint, tenantName string, userID uint) error
 }
 
 // CleanupResult 是一次清理流程的累计结果。
@@ -54,7 +54,7 @@ func (s *Store) Cleanup(ctx context.Context, now time.Time, objects ObjectRemove
 		return result, err
 	}
 	for _, plan := range expiredPlans {
-		if _, err := s.SetPlanEnabled(ctx, plan.NamespaceName, plan.ID, false); err != nil {
+		if _, err := s.SetPlanEnabled(ctx, plan.TenantName, plan.ID, false); err != nil {
 			recordErr(err)
 			continue
 		}
@@ -99,7 +99,7 @@ func (s *Store) Cleanup(ctx context.Context, now time.Time, objects ObjectRemove
 					recordErr(errors.New("periodic-report cleanup: nil session remover"))
 					continue
 				}
-				if err := sessions.DeleteSession(ctx, *run.SessionID, run.NamespaceName, plan.UserID); err != nil {
+				if err := sessions.DeleteSession(ctx, *run.SessionID, run.TenantName, plan.UserID); err != nil {
 					// 会话删除失败时保留记录待下轮重试，避免留下无主会话。
 					recordErr(err)
 					continue

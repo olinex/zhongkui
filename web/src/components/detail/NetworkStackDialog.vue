@@ -309,8 +309,8 @@ const buildSearchIn = (): SearchIn => {
     createdAtTo: { action: SearchAction.LESS_EQUAL, value: toIso(end) },
     traceID: { action: SearchAction.EQUAL, value: String(t.traceID) },
   };
-  if (typeof t.namespace === "string" && t.namespace !== "") {
-    filterBy.namespace = { action: SearchAction.EQUAL, value: t.namespace };
+  if (typeof t.tenant === "string" && t.tenant !== "") {
+    filterBy.tenant = { action: SearchAction.EQUAL, value: t.tenant };
   }
   return {
     page: page.value,

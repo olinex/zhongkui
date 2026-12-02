@@ -21,9 +21,9 @@ Type 为渠道类型键快照，取值定义在 internal/pkg/message。
 | id | uint | 否 | - | 主键 |
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
-| namespace | Namespace | 是 | - | Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除） |
-| namespace_name | VARCHAR(32) | 是 | - | NamespaceName 命名空间名称，多租户隔离字段，同一命名空间内目标名称唯一 |
-| name | VARCHAR(128) | 是 | - | Name 目标名称，与 NamespaceName 组合唯一 |
+| tenant | Tenant | 是 | - | Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除） |
+| tenant_name | VARCHAR(32) | 是 | - | TenantName 租户名称，多租户隔离字段，同一租户内目标名称唯一 |
+| name | VARCHAR(128) | 是 | - | Name 目标名称，与 TenantName 组合唯一 |
 | channel | NotificationChannel | 是 | - | Channel 所属的通知渠道，渠道删除时目标级联删除 |
 | channel_id | INT | 是 | - | ChannelID 目标所属的通知渠道 ID |
 | type | VARCHAR(32) | 是 | - | Type 渠道类型键快照（如 email、webhook），取值定义在 internal/pkg/message |
@@ -35,11 +35,11 @@ Type 为渠道类型键快照，取值定义在 internal/pkg/message。
 ## 索引与外键
 
 - 主键：`id`
-- 唯一索引：`namespace_name`
+- 唯一索引：`tenant_name`
 - 唯一索引：`name`
-- 普通索引：`namespace_name`
+- 普通索引：`tenant_name`
 - 普通索引：`channel_id`
-- 外键：`namespace`（foreignKey:NamespaceName；references:Name）
+- 外键：`tenant`（foreignKey:TenantName；references:Name）
 - 外键：`channel`（foreignKey:ChannelID；references:ID）
 
 ## 相关参考

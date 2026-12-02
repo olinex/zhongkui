@@ -24,40 +24,40 @@ var httpTransportType = func() string {
 	return t
 }()
 
-// sampleTestNamespace 本测试专用命名空间，用于与迁移基线种子样例隔离。
+// sampleTestTenant 本测试专用租户，用于与迁移基线种子样例隔离。
 // 基线样例（browser-post / curl-get / scanner-crawler / sparse-minimal）以已提交
-// 的持久行归置于 default 命名空间，测试若插入同名样例将撞唯一约束
-// uq_tag_rule_samples_namespace_name_model_name 而失败（且仅在数据库被重新迁移时
-// 才暴露，具有环境/时序相关性）。故本测试改用独立命名空间操作自身的数据。
-const sampleTestNamespace = "sample-unit-test"
+// 的持久行归置于 default 租户，测试若插入同名样例将撞唯一约束
+// uq_tag_rule_samples_tenant_name_model_name 而失败（且仅在数据库被重新迁移时
+// 才暴露，具有环境/时序相关性）。故本测试改用独立租户操作自身的数据。
+const sampleTestTenant = "sample-unit-test"
 
 // setupSampleDB 创建共享已迁移的 PostgreSQL 测试库（testdb.Core）。
 // tag_rule_samples 表已由 testdb 统一迁移。
 func setupSampleDB(t *testing.T) *database.DB {
 	t.Helper()
 	db := testdb.Core(t)
-	// tag_rule_samples / tag_rules 的 namespace_name 为 namespaces(name) 外键；样例隔离用例
-	// 还会懒供给 tenant-a / tenant-b 命名空间。
-	for _, ns := range []string{sampleTestNamespace, "tenant-a", "tenant-b"} {
+	// tag_rule_samples / tag_rules 的 tenant_name 为 tenants(name) 外键；样例隔离用例
+	// 还会懒供给 tenant-a / tenant-b 租户。
+	for _, ns := range []string{sampleTestTenant, "tenant-a", "tenant-b"} {
 		if err := db.Exec(
-			`INSERT INTO namespaces (name, created_by) VALUES (?, '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
+			`INSERT INTO tenants (name, created_by) VALUES (?, '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
 			ns,
 		).Error; err != nil {
-			t.Fatalf("seed sample test namespace %q: %v", ns, err)
+			t.Fatalf("seed sample test tenant %q: %v", ns, err)
 		}
 	}
 	return db
 }
 
-// insertSample 为目标模型插入一条验证样例（归属 sampleTestNamespace，与 sampleRules 规则一致）。
+// insertSample 为目标模型插入一条验证样例（归属 sampleTestTenant，与 sampleRules 规则一致）。
 func insertSample(t *testing.T, db *database.DB, name, input string) {
 	t.Helper()
 	sample := &tag.TagRuleSample{
-		NamespaceName: sampleTestNamespace,
-		Model:         httpTransportType,
-		Name:          name,
-		Input:         datatypes.JSON(input),
-		Description:   "test sample",
+		TenantName:  sampleTestTenant,
+		Model:       httpTransportType,
+		Name:        name,
+		Input:       datatypes.JSON(input),
+		Description: "test sample",
 	}
 	if err := db.Create(sample).Error; err != nil {
 		t.Fatal(err)
@@ -68,11 +68,11 @@ func insertSample(t *testing.T, db *database.DB, name, input string) {
 func sampleRules(rego string) []*tag.TagRule {
 	return []*tag.TagRule{
 		{
-			NamespaceName: sampleTestNamespace,
-			Name:          "candidate",
-			Model:         httpTransportType,
-			Rego:          rego,
-			Enabled:       true,
+			TenantName: sampleTestTenant,
+			Name:       "candidate",
+			Model:      httpTransportType,
+			Rego:       rego,
+			Enabled:    true,
 		},
 	}
 }
@@ -97,7 +97,7 @@ func TestValidateGroupRuntime(t *testing.T) {
 	Convey("Test ValidateGroupRuntime", t, func() {
 		db := setupSampleDB(t)
 		insertSample(t, db, "browser-post", `{
-			"namespace": "default",
+			"tenant": "default",
 			"method": "POST",
 			"url": "https://api.example.com/v1/orders",
 			"path": "/v1/orders",
@@ -113,7 +113,7 @@ func TestValidateGroupRuntime(t *testing.T) {
 		// 该样例不含 reqHdrContentLength，反序列化后字段为零值 0，
 		// count(0) 同样触发类型错误（与 browser-post 一样评估报错）
 		insertSample(t, db, "curl-get", `{
-			"namespace": "default",
+			"tenant": "default",
 			"method": "GET",
 			"url": "https://example.com/api/v1/health",
 			"path": "/api/v1/health",
@@ -161,11 +161,11 @@ func TestValidateGroupRuntime(t *testing.T) {
 
 		Convey("未注册的目标模型返回 ErrModelNotRegistered", func() {
 			rules := []*tag.TagRule{{
-				NamespaceName: sampleTestNamespace,
-				Name:          "unregistered",
-				Model:         "unregistered.model.Type",
-				Rego:          validSampleRego,
-				Enabled:       true,
+				TenantName: sampleTestTenant,
+				Name:       "unregistered",
+				Model:      "unregistered.model.Type",
+				Rego:       validSampleRego,
+				Enabled:    true,
 			}}
 			issues, err := tagengine.ValidateGroupRuntime(context.Background(), db, rules)
 			So(issues, ShouldBeEmpty)

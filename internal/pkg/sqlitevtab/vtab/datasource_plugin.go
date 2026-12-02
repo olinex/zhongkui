@@ -36,8 +36,8 @@ type DatasourcePlugin interface {
 	// IntrospectSchema 解析目标表结构并返回列定义；sqlite_file 场景要求传入前端上传的
 	// 明文文件流（io.Reader），其余类型忽略该参数。
 	IntrospectSchema(ctx context.Context, cfg any, file io.Reader) ([]DatasourceColumn, error)
-	// Register 在指定命名空间池上按配置建立连接池并构造数据源，返回 vtable 数据源。
-	Register(ctx context.Context, pool *sqlitevtab.SQLitePool, store *s3.ObjectCache, namespace, name string, cfg any) (sqlitevtab.Datasource, error)
+	// Register 在指定租户池上按配置建立连接池并构造数据源，返回 vtable 数据源。
+	Register(ctx context.Context, pool *sqlitevtab.SQLitePool, store *s3.ObjectCache, tenant, name string, cfg any) (sqlitevtab.Datasource, error)
 	// ValidateConfig 校验配置 JSON 与数据源类型的结构一致性（不建连、不注册）。
 	ValidateConfig(cfg any) error
 }

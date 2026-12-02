@@ -45,19 +45,19 @@ func WithWriteLock(fn func() error) error {
 	return fn()
 }
 
-// MaterializeNamespace 返回用户组 p 行的物化命名空间：
-// 归属 system 的平台用户组与归属 * 的共享内置用户组物化在 "*"，租户用户组物化在其归属命名空间。
+// MaterializeTenant 返回用户组 p 行的物化租户：
+// 归属 system 的平台用户组与归属 * 的共享内置用户组物化在 "*"，租户用户组物化在其归属租户。
 //
 // 参数:
-//   - ownerNamespace: 用户组归属命名空间
+//   - ownerTenant: 用户组归属租户
 //
 // 返回值:
-//   - string: 物化命名空间
-func MaterializeNamespace(ownerNamespace string) string {
-	if ownerNamespace == base.SystemNamespace || ownerNamespace == base.WideMatchLabel {
+//   - string: 物化租户
+func MaterializeTenant(ownerTenant string) string {
+	if ownerTenant == base.SystemTenant || ownerTenant == base.WideMatchLabel {
 		return base.WideMatchLabel
 	}
-	return ownerNamespace
+	return ownerTenant
 }
 
 // groupPolicyTuple 表示用户组应具备的一条权限模板（目标对象 + 动作）。
@@ -94,13 +94,13 @@ func loadGroupPolicyTuples(db *database.DB, groupID uint) ([]groupPolicyTuple, e
 
 // planGroupPolicies 计算用户组 p 行的差量计划。
 //
-// existing 为该用户组节点现有的 p 行（Casbin 返回的字段切片，v1..v3 依次为目标、动作、命名空间）；
-// desired 为目标权限模板集合（并集，可重复）；nsp 为物化命名空间。
+// existing 为该用户组节点现有的 p 行（Casbin 返回的字段切片，v1..v3 依次为目标、动作、租户）；
+// desired 为目标权限模板集合（并集，可重复）；nsp 为物化租户。
 // 已完全匹配目标的行保留；其余现有行进入删除集合；未被现有行覆盖的目标进入新增集合。
 // 新增集合按目标与动作排序，保证多次重建的写入顺序一致。
 //
 // 参数:
-//   - nsp: 物化命名空间
+//   - nsp: 物化租户
 //   - desired: 目标权限模板集合
 //   - existing: 现有 p 行
 //
@@ -141,12 +141,12 @@ func planGroupPolicies(nsp string, desired []groupPolicyTuple, existing [][]stri
 // 「关联角色权限模板的并集」。
 //
 // 物化是幂等的：先读取该用户组节点现有 p 行，与目标集合做差量，经 enforcer 增删；
-// 目标集合之外的旧行（含命名空间不一致的行）一并删除。
+// 目标集合之外的旧行（含租户不一致的行）一并删除。
 //
 // 参数:
 //   - db: 数据库连接
 //   - enforcer: Casbin 策略引擎（p 行的唯一写入口）
-//   - ownerNamespace: 用户组归属命名空间
+//   - ownerTenant: 用户组归属租户
 //   - groupName: 用户组名称
 //
 // 返回值:
@@ -156,12 +156,12 @@ func planGroupPolicies(nsp string, desired []groupPolicyTuple, existing [][]stri
 func ReconcileGroupLocked(
 	db *database.DB,
 	enforcer *casbin.SyncedEnforcer,
-	ownerNamespace, groupName string,
+	ownerTenant, groupName string,
 ) (added, removed int, err error) {
-	groupKey := core.GroupKey(ownerNamespace, groupName)
+	groupKey := core.GroupKey(ownerTenant, groupName)
 
 	var group core.Group
-	if err := db.First(&group, "owner_namespace = ? AND name = ?", ownerNamespace, groupName).Error; err != nil {
+	if err := db.First(&group, "owner_tenant = ? AND name = ?", ownerTenant, groupName).Error; err != nil {
 		return added, removed, errors.WithStack(err)
 	}
 
@@ -174,7 +174,7 @@ func ReconcileGroupLocked(
 	if err != nil {
 		return added, removed, errors.WithStack(err)
 	}
-	add, remove := planGroupPolicies(MaterializeNamespace(ownerNamespace), tuples, existing)
+	add, remove := planGroupPolicies(MaterializeTenant(ownerTenant), tuples, existing)
 
 	for _, row := range remove {
 		ok, removeErr := enforcer.RemovePolicy(groupKey, row[1], row[2], row[3])
@@ -186,7 +186,7 @@ func ReconcileGroupLocked(
 		}
 	}
 	for _, tuple := range add {
-		ok, addErr := enforcer.AddPolicy(groupKey, tuple.Target, tuple.Action, MaterializeNamespace(ownerNamespace))
+		ok, addErr := enforcer.AddPolicy(groupKey, tuple.Target, tuple.Action, MaterializeTenant(ownerTenant))
 		if addErr != nil {
 			return added, removed, errors.WithStack(addErr)
 		}
@@ -216,7 +216,7 @@ func ReconcileRoleLocked(db *database.DB, enforcer *casbin.SyncedEnforcer, roleI
 		return errors.WithStack(err)
 	}
 	for _, group := range groups {
-		if _, _, err := ReconcileGroupLocked(db, enforcer, group.OwnerNamespace, group.Name); err != nil {
+		if _, _, err := ReconcileGroupLocked(db, enforcer, group.OwnerTenant, group.Name); err != nil {
 			return err
 		}
 	}
@@ -253,7 +253,7 @@ func ReconcileAllGroups(db *database.DB, enforcer *casbin.SyncedEnforcer) (Recon
 			return errors.WithStack(err)
 		}
 		for _, group := range groups {
-			added, removed, err := ReconcileGroupLocked(db, enforcer, group.OwnerNamespace, group.Name)
+			added, removed, err := ReconcileGroupLocked(db, enforcer, group.OwnerTenant, group.Name)
 			if err != nil {
 				return err
 			}

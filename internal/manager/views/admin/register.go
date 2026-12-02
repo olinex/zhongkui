@@ -16,7 +16,7 @@ import (
 func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl) {
 	adminGroup := group.Group(
 		"/admin", // 管理接口路径前缀
-		// 统一访问控制链：命名空间提取 → 租户校验 → 认证（租户范围内）→ RBAC → 授权
+		// 统一访问控制链：租户提取 → 租户校验 → 认证（租户范围内）→ RBAC → 授权
 		access.Tenant...,
 	)
 	// 枚举查询接口仅需认证：单独分组，使用无租户的仅认证链，
@@ -97,10 +97,10 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 		views.RegisterApi(adminGroup, "/user/:unionID/password/reset", "管理员重置用户密码 - 强制重置指定用户的登录密码，可指定新密码或随机生成",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[AdminUserPasswordResetIn](), views.WithBodyOutput[AdminUserPasswordResetOut]()),
 		)
-		// 用户加入用户组 - 将用户添加到指定用户组（成员关系命名空间为请求命名空间）
+		// 用户加入用户组 - 将用户添加到指定用户组（成员关系租户为请求租户）
 		adminGroup.POST("/user/:unionID/join-group", views.Bind(deps, UserGroupJoin))
 		// 用户加入用户组元信息
-		views.RegisterApi(adminGroup, "/user/:unionID/join-group", "用户加入用户组 - 将用户添加到指定用户组（成员关系命名空间为请求命名空间）",
+		views.RegisterApi(adminGroup, "/user/:unionID/join-group", "用户加入用户组 - 将用户添加到指定用户组（成员关系租户为请求租户）",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[UserGroupIn]()),
 		)
 		// 用户离开用户组 - 将用户从指定用户组移除
@@ -184,19 +184,18 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 			}),
 		)
 
-		// ========== 命名空间邀请接口 ==========
+		// ========== 租户邀请接口 ==========
 		// 邀请把「已有账号」拉进本租户的用户组；兑换在个人端 /user/self 完成（仅认证）
 
-		// 邀请列表 - 当前命名空间的邀请（按创建时间倒序）
+		// 邀请列表 - 当前租户的邀请（按创建时间倒序）
 		adminGroup.POST("/invitation/list", views.Bind(deps, InvitationList))
 		// 邀请列表元信息
-		views.RegisterApi(adminGroup, "/invitation/list", "邀请列表 - 当前命名空间的邀请（按创建时间倒序）",
-			views.WithMethod(http.MethodPost, views.WithBodyOutput[InvitationListOut]()),
+		views.RegisterListApi[*views.InvitationListGetSearchIn, *InvitationOut](adminGroup, "/invitation/list", "邀请列表 - 当前租户的邀请（支持分页、排序、过滤与字段投影）",
 			views.WithCapability(views.CapabilityMeta{
 				ID:        "user.invitation.list",
 				Domain:    "user",
-				Intent:    "查看当前命名空间的邀请码及其使用情况",
-				Entities:  []string{"namespace_invitations"},
+				Intent:    "查看当前租户的邀请码及其使用情况",
+				Entities:  []string{"tenant_invitations"},
 				Access:    capability.AccessRead,
 				Invokable: true,
 			}),
@@ -209,8 +208,8 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 			views.WithCapability(views.CapabilityMeta{
 				ID:        "user.invitation.create",
 				Domain:    "user",
-				Intent:    "签发邀请码，让已有账号加入本命名空间的指定用户组",
-				Entities:  []string{"namespace_invitations", "groups"},
+				Intent:    "签发邀请码，让已有账号加入本租户的指定用户组",
+				Entities:  []string{"tenant_invitations", "groups"},
 				Access:    capability.AccessWrite,
 				Invokable: false,
 			}),
@@ -224,7 +223,7 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 				ID:        "user.invitation.revoke",
 				Domain:    "user",
 				Intent:    "撤销尚未使用的邀请码",
-				Entities:  []string{"namespace_invitations"},
+				Entities:  []string{"tenant_invitations"},
 				Access:    capability.AccessWrite,
 				Invokable: false,
 			}),
@@ -233,10 +232,10 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 		// ========== 角色管理接口 ==========
 		// 角色是权限模板的集合，只用于写入期生成用户组 p 行，不参与运行时鉴权
 
-		// 角色列表查询 - 按归属命名空间返回本命名空间与共享角色
+		// 角色列表查询 - 按归属租户返回本租户与共享角色
 		adminGroup.POST("/role/list", views.Bind(deps, RoleListGet))
 		// 角色列表自省信息
-		views.RegisterListApi[*views.RoleListGetSearchIn, *RoleListOut](adminGroup, "/role/list", "角色列表查询 - 按归属命名空间返回本命名空间与共享角色",
+		views.RegisterListApi[*views.RoleListGetSearchIn, *RoleListOut](adminGroup, "/role/list", "角色列表查询 - 按归属租户返回本租户与共享角色",
 			views.WithCapability(views.CapabilityMeta{
 				ID:        "user.role.list",
 				Domain:    "user",
@@ -246,10 +245,10 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 				Invokable: true,
 			}),
 		)
-		// 创建角色 - 创建归属请求命名空间的角色
+		// 创建角色 - 创建归属请求租户的角色
 		adminGroup.POST("/role/create", views.Bind(deps, RoleCreate))
 		// 创建角色元信息
-		views.RegisterApi(adminGroup, "/role/create", "创建角色 - 创建归属请求命名空间的角色", views.WithMethod(http.MethodPost, views.WithBodyInput[RoleCreateIn]()))
+		views.RegisterApi(adminGroup, "/role/create", "创建角色 - 创建归属请求租户的角色", views.WithMethod(http.MethodPost, views.WithBodyInput[RoleCreateIn]()))
 		// 角色详情查询 - 返回角色基本信息与权限模板
 		adminGroup.POST("/role/:name/get", views.Bind(deps, RoleDetailGet))
 		// 角色详情元信息
@@ -303,57 +302,57 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 			}),
 		)
 
-		// ========== 命名空间管理接口 ==========
-		// 管理多租户命名空间，实现资源隔离
+		// ========== 租户管理接口 ==========
+		// 管理多租户，实现资源隔离
 
-		// 命名空间列表查询 - 获取所有命名空间信息
-		adminGroup.POST("/namespace/list", views.Bind(deps, NamespaceListGet))
-		// 命名空间列表自省信息 - 返回搜索选项、表格列与各 HTTP 方法的入参出参结构体定义
-		views.RegisterListApi[*views.NamespaceListGetSearchIn, *NamespaceListOut](adminGroup, "/namespace/list", "命名空间列表查询 - 获取所有命名空间信息",
+		// 租户列表查询 - 获取所有租户信息
+		adminGroup.POST("/tenant/list", views.Bind(deps, TenantListGet))
+		// 租户列表自省信息 - 返回搜索选项、表格列与各 HTTP 方法的入参出参结构体定义
+		views.RegisterListApi[*views.TenantListGetSearchIn, *TenantListOut](adminGroup, "/tenant/list", "租户列表查询 - 获取所有租户信息",
 			views.WithCapability(views.CapabilityMeta{
-				ID:        "platform.namespace.list",
+				ID:        "platform.tenant.list",
 				Domain:    "platform",
-				Intent:    "查看当前部署的命名空间",
-				Entities:  []string{"namespaces"},
+				Intent:    "查看当前部署的租户",
+				Entities:  []string{"tenants"},
 				Access:    capability.AccessRead,
 				Invokable: true,
 			}),
 		)
-		// 创建命名空间 - 创建新的命名空间
-		adminGroup.POST("/namespace/create", views.Bind(deps, NamespaceCreate))
-		// 创建命名空间元信息
-		views.RegisterApi(adminGroup, "/namespace/create", "创建命名空间 - 创建新的命名空间（创建者自动加入该租户的 tenant-admin，可选生成管理员邀请码）",
-			views.WithMethod(http.MethodPost, views.WithBodyInput[NamespaceCreateIn](), views.WithBodyOutput[NamespaceCreateOut]()),
+		// 创建租户 - 创建新的租户
+		adminGroup.POST("/tenant/create", views.Bind(deps, TenantCreate))
+		// 创建租户元信息
+		views.RegisterApi(adminGroup, "/tenant/create", "创建租户 - 创建新的租户（创建者自动加入该租户的 tenant-admin，可选生成管理员邀请码）",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[TenantCreateIn](), views.WithBodyOutput[TenantCreateOut]()),
 		)
-		// 命名空间详情查询 - 根据名称获取命名空间详细信息
-		adminGroup.POST("/namespace/:name/get", views.Bind(deps, NamespaceDetailGet))
-		// 命名空间详情元信息
-		views.RegisterApi(adminGroup, "/namespace/:name/get", "命名空间详情查询 - 根据名称获取命名空间详细信息",
-			views.WithMethod(http.MethodPost, views.WithBodyOutput[NamespaceDetailOut]()),
+		// 租户详情查询 - 根据名称获取租户详细信息
+		adminGroup.POST("/tenant/:name/get", views.Bind(deps, TenantDetailGet))
+		// 租户详情元信息
+		views.RegisterApi(adminGroup, "/tenant/:name/get", "租户详情查询 - 根据名称获取租户详细信息",
+			views.WithMethod(http.MethodPost, views.WithBodyOutput[TenantDetailOut]()),
 			views.WithCapability(views.CapabilityMeta{
-				ID:        "platform.namespace.detail",
+				ID:        "platform.tenant.detail",
 				Domain:    "platform",
-				Intent:    "查看命名空间详情",
-				Entities:  []string{"namespaces"},
+				Intent:    "查看租户详情",
+				Entities:  []string{"tenants"},
 				Access:    capability.AccessRead,
 				Invokable: true,
 			}),
 		)
-		// 命名空间信息更新 - 更新命名空间配置
-		adminGroup.POST("/namespace/:name/update", views.Bind(deps, NamespaceUpdate))
-		// 命名空间信息更新元信息
-		views.RegisterApi(adminGroup, "/namespace/:name/update", "命名空间信息更新 - 更新命名空间配置", views.WithMethod(http.MethodPost, views.WithBodyInput[NamespaceUpdateIn]()))
-		// 命名空间生命周期状态 - 暂停或恢复命名空间（数据保留，恢复后立即可用）
-		adminGroup.POST("/namespace/:name/status", views.Bind(deps, NamespaceStatusSet))
-		// 命名空间生命周期状态元信息
-		views.RegisterApi(adminGroup, "/namespace/:name/status", "命名空间生命周期状态 - 暂停或恢复命名空间（数据保留，恢复后立即可用）",
-			views.WithMethod(http.MethodPost, views.WithBodyInput[NamespaceStatusIn]()),
+		// 租户信息更新 - 更新租户配置
+		adminGroup.POST("/tenant/:name/update", views.Bind(deps, TenantUpdate))
+		// 租户信息更新元信息
+		views.RegisterApi(adminGroup, "/tenant/:name/update", "租户信息更新 - 更新租户配置", views.WithMethod(http.MethodPost, views.WithBodyInput[TenantUpdateIn]()))
+		// 租户生命周期状态 - 暂停或恢复租户（数据保留，恢复后立即可用）
+		adminGroup.POST("/tenant/:name/status", views.Bind(deps, TenantStatusSet))
+		// 租户生命周期状态元信息
+		views.RegisterApi(adminGroup, "/tenant/:name/status", "租户生命周期状态 - 暂停或恢复租户（数据保留，恢复后立即可用）",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[TenantStatusIn]()),
 		)
-		// 删除命名空间 - 批量删除指定的命名空间
-		adminGroup.POST("/namespace/delete", views.Bind(deps, NamespaceBatchDelete))
-		// 删除命名空间元信息
-		views.RegisterApi(adminGroup, "/namespace/delete", "删除命名空间 - 批量删除指定的命名空间",
-			views.WithMethod(http.MethodPost, views.WithBodyInput[NamespaceBatchDeleteIn](), views.WithBodyOutput[views.BatchResultOut]()),
+		// 删除租户 - 批量删除指定的租户
+		adminGroup.POST("/tenant/delete", views.Bind(deps, TenantBatchDelete))
+		// 删除租户元信息
+		views.RegisterApi(adminGroup, "/tenant/delete", "删除租户 - 批量删除指定的租户",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[TenantBatchDeleteIn](), views.WithBodyOutput[views.BatchResultOut]()),
 		)
 
 		// ========== 抓包器管理接口 ==========

@@ -17,7 +17,7 @@ type NetworkFrame []*NetworkStack
 //
 // 参数:
 //   - stack: 数据包的网络层堆栈信息
-//   - meta: 数据包的基础元数据（命名空间、捕获器、版本、会话ID等）
+//   - meta: 数据包的基础元数据（租户、捕获器、版本、会话ID等）
 //   - timestamp: 数据包的捕获时间戳
 //
 // 返回值:

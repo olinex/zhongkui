@@ -35,7 +35,7 @@ import (
 const mockNotificationChannelType = "test-send-mock"
 
 // mockNotificationChannelConfig 测试用 mock 渠道级配置，工厂忽略其内容；
-// 带字段以保持非占位符渠道语义（避免被命名空间自动种子化）。
+// 带字段以保持非占位符渠道语义（避免被租户自动种子化）。
 type mockNotificationChannelConfig struct {
 	Mock string `json:"mock"`
 }
@@ -61,9 +61,9 @@ func createNotificationTargetTestDB(t *testing.T) *database.DB {
 	return testdb.Core(t)
 }
 
-// insertTestNamespace 直接落库一个命名空间，供依赖 namespace_name 外键的渠道/目标/记录测试建立父行。
-func insertTestNamespace(db *database.DB, name string) {
-	So(db.Create(&core.Namespace{Name: name}).Error, ShouldBeNil)
+// insertTestTenant 直接落库一个租户，供依赖 tenant_name 外键的渠道/目标/记录测试建立父行。
+func insertTestTenant(db *database.DB, name string) {
+	So(db.Create(&core.Tenant{Name: name}).Error, ShouldBeNil)
 }
 
 // registerNotificationTargetTestRoutes 注册通知目标管理路由（与 router.go 的注册保持一致）。
@@ -83,15 +83,15 @@ func registerNotificationTargetTestRoutes(r *gin.Engine, deps views.Deps) {
 	}
 }
 
-// setupNotificationTargetTestRouter 创建测试路由引擎，注入指定命名空间。
-func setupNotificationTargetTestRouter(db *database.DB, namespace string) *gin.Engine {
+// setupNotificationTargetTestRouter 创建测试路由引擎，注入指定租户。
+func setupNotificationTargetTestRouter(db *database.DB, tenant string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newTagRuleTestLogger()))
-	// 模拟生产环境 NamespaceMiddleware：固定注入指定命名空间
+	// 模拟生产环境 TenantResolveMiddleware：固定注入指定租户
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, namespace)
+		c.Set(middlewares.TenantCtxName, tenant)
 		c.Next()
 	})
 	// 核心库与消息池经注册期依赖注入，与生产装配一致
@@ -119,14 +119,14 @@ func doNotificationTargetRequest(r *gin.Engine, method, path string, body any) *
 }
 
 // insertNotificationTargetTestChannel 直接落库一条通知渠道并返回该渠道。
-func insertNotificationTargetTestChannel(db *database.DB, namespace, name, typ, config string, enabled bool) *core.NotificationChannel {
+func insertNotificationTargetTestChannel(db *database.DB, tenant, name, typ, config string, enabled bool) *core.NotificationChannel {
 	ch := &core.NotificationChannel{
-		NamespaceName: namespace,
-		Name:          name,
-		Type:          typ,
-		Enabled:       enabled,
-		Config:        serializer.NewCrypto([]byte(config)),
-		Description:   "test channel",
+		TenantName:  tenant,
+		Name:        name,
+		Type:        typ,
+		Enabled:     enabled,
+		Config:      serializer.NewCrypto([]byte(config)),
+		Description: "test channel",
 	}
 	So(db.Create(ch).Error, ShouldBeNil)
 	// Enabled 带 GORM default:true，Create 时会省略零值 false 交由 DB 填 true，
@@ -166,8 +166,8 @@ func TestNotificationTargetCreateAndDetail(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		ch := insertNotificationTargetTestChannel(db, middlewares.DefaultNamespace, "ch-email", message.TypeEmail, `{"host":"smtp.example.com","from":"alert@example.com"}`, true)
-		r := setupNotificationTargetTestRouter(db, middlewares.DefaultNamespace)
+		ch := insertNotificationTargetTestChannel(db, middlewares.DefaultTenant, "ch-email", message.TypeEmail, `{"host":"smtp.example.com","from":"alert@example.com"}`, true)
+		r := setupNotificationTargetTestRouter(db, middlewares.DefaultTenant)
 
 		Convey("目标创建成功且详情返回派生 Type 与渠道信息", func() {
 			w := doNotificationTargetRequest(r, http.MethodPost, "/notification/target/create",
@@ -218,9 +218,9 @@ func TestNotificationTargetList(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		chA := insertNotificationTargetTestChannel(db, middlewares.DefaultNamespace, "ch-a", message.TypeEmail, `{}`, true)
-		chB := insertNotificationTargetTestChannel(db, middlewares.DefaultNamespace, "ch-b", message.TypeWebhook, `{}`, false)
-		r := setupNotificationTargetTestRouter(db, middlewares.DefaultNamespace)
+		chA := insertNotificationTargetTestChannel(db, middlewares.DefaultTenant, "ch-a", message.TypeEmail, `{}`, true)
+		chB := insertNotificationTargetTestChannel(db, middlewares.DefaultTenant, "ch-b", message.TypeWebhook, `{}`, false)
+		r := setupNotificationTargetTestRouter(db, middlewares.DefaultTenant)
 		createNotificationTargetTarget(r, "tg-a", chA.ID, true, "zh-Hans")
 		createNotificationTargetTarget(r, "tg-b", chB.ID, false, "en")
 		createNotificationTargetTarget(r, "tg-c", chA.ID, true, "zh-Hans")
@@ -302,7 +302,7 @@ func createNotificationTargetTarget(r *gin.Engine, name string, channelID uint, 
 
 // notificationTargetIDByName 按名称查询目标的 ID（测试辅助，直接查库）。
 func notificationTargetIDByName(r *gin.Engine, name string) uint {
-	// 命名空间固定 default，但此处直接通过列表接口获取 ID 更贴近集成语义；
+	// 租户固定 default，但此处直接通过列表接口获取 ID 更贴近集成语义；
 	// 为简化直接遍历列表取匹配项。
 	resp := doNotificationTargetRequest(r, http.MethodPost, "/notification/target/list", map[string]any{"pageSize": 100})
 	var out struct {
@@ -328,9 +328,9 @@ func TestNotificationTargetUpdate(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		chA := insertNotificationTargetTestChannel(db, middlewares.DefaultNamespace, "ch-a", message.TypeEmail, `{}`, true)
-		chB := insertNotificationTargetTestChannel(db, middlewares.DefaultNamespace, "ch-b", message.TypeWebhook, `{}`, true)
-		r := setupNotificationTargetTestRouter(db, middlewares.DefaultNamespace)
+		chA := insertNotificationTargetTestChannel(db, middlewares.DefaultTenant, "ch-a", message.TypeEmail, `{}`, true)
+		chB := insertNotificationTargetTestChannel(db, middlewares.DefaultTenant, "ch-b", message.TypeWebhook, `{}`, true)
+		r := setupNotificationTargetTestRouter(db, middlewares.DefaultTenant)
 		targetID := createNotificationTargetTarget(r, "tg-up", chA.ID, true, "zh-Hans")
 
 		Convey("更新配置与语言生效，渠道 ID 保持不变", func() {
@@ -364,8 +364,8 @@ func TestNotificationTargetBatchDeleteAndSetEnabled(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		ch := insertNotificationTargetTestChannel(db, middlewares.DefaultNamespace, "ch-a", message.TypeEmail, `{}`, true)
-		r := setupNotificationTargetTestRouter(db, middlewares.DefaultNamespace)
+		ch := insertNotificationTargetTestChannel(db, middlewares.DefaultTenant, "ch-a", message.TypeEmail, `{}`, true)
+		r := setupNotificationTargetTestRouter(db, middlewares.DefaultTenant)
 		id1 := createNotificationTargetTarget(r, "tg-d1", ch.ID, true, "zh-Hans")
 		id2 := createNotificationTargetTarget(r, "tg-d2", ch.ID, true, "zh-Hans")
 
@@ -409,22 +409,22 @@ func TestNotificationTargetBatchDeleteAndSetEnabled(t *testing.T) {
 	})
 }
 
-// TestNotificationTargetNamespaceIsolation 目标按命名空间隔离，跨命名空间访问视为不存在。
-func TestNotificationTargetNamespaceIsolation(t *testing.T) {
-	Convey("测试通知目标命名空间隔离", t, func() {
+// TestNotificationTargetTenantIsolation 目标按租户隔离，跨租户访问视为不存在。
+func TestNotificationTargetTenantIsolation(t *testing.T) {
+	Convey("测试通知目标租户隔离", t, func() {
 		db := createNotificationTargetTestDB(t)
 		// goconvey 会为每个叶子重新执行外层 Convey 体，导致每次 new 一个未提交事务；
 		// 若不在此处及时回滚，多个叶子事务会在连接池上重叠持有行锁，引发 PostgreSQL 锁等待（单测挂死）。
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		insertTestNamespace(db, "ns-a")
+		insertTestTenant(db, "ns-a")
 		ch := insertNotificationTargetTestChannel(db, "ns-a", "ch-a", message.TypeEmail, `{}`, true)
 		rA := setupNotificationTargetTestRouter(db, "ns-a")
 		rB := setupNotificationTargetTestRouter(db, "ns-b")
 		targetID := createNotificationTargetTarget(rA, "tg-ns", ch.ID, true, "zh-Hans")
 
-		Convey("其他命名空间目标不存在于 ns-b，本命名空间正常", func() {
+		Convey("其他租户目标不存在于 ns-b，本租户正常", func() {
 			w := doNotificationTargetRequest(rB, http.MethodPost, notificationTargetIDPath("/get", targetID), nil)
 			So(w.Code, ShouldEqual, http.StatusNotFound)
 
@@ -443,9 +443,9 @@ func TestNotificationTargetTestSend(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		mockCh := insertNotificationTargetTestChannel(db, middlewares.DefaultNamespace, "ch-mock", mockNotificationChannelType, `{}`, true)
-		badCh := insertNotificationTargetTestChannel(db, middlewares.DefaultNamespace, "ch-bad", message.TypeEmail, `not-json`, true)
-		r := setupNotificationTargetTestRouter(db, middlewares.DefaultNamespace)
+		mockCh := insertNotificationTargetTestChannel(db, middlewares.DefaultTenant, "ch-mock", mockNotificationChannelType, `{}`, true)
+		badCh := insertNotificationTargetTestChannel(db, middlewares.DefaultTenant, "ch-bad", message.TypeEmail, `not-json`, true)
+		r := setupNotificationTargetTestRouter(db, middlewares.DefaultTenant)
 		mockTarget := createNotificationTargetTarget(r, "tg-mock", mockCh.ID, true, "zh-Hans")
 		badTarget := createNotificationTargetTarget(r, "tg-bad", badCh.ID, true, "zh-Hans")
 
@@ -520,13 +520,13 @@ func newFakePipelineClient(f *fakePipelineEnqueuer) *pipeline.Client {
 
 // setupNotificationTargetSendRouter 创建用于 /send 路由的测试引擎，
 // 与 setupNotificationTargetTestRouter 一致，但以注册期依赖注入假 pipeline 投递客户端。
-func setupNotificationTargetSendRouter(db *database.DB, namespace string, enq *fakePipelineEnqueuer) *gin.Engine {
+func setupNotificationTargetSendRouter(db *database.DB, tenant string, enq *fakePipelineEnqueuer) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newTagRuleTestLogger()))
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, namespace)
+		c.Set(middlewares.TenantCtxName, tenant)
 		c.Next()
 	})
 	deps := views.Deps{Core: views.NewDBDeps(db), PipelineClient: newFakePipelineClient(enq)}
@@ -546,16 +546,16 @@ func notificationTargetSendBody() map[string]any {
 
 // insertNotificationTargetTestTarget 直接落库一条通知目标（跳过 HTTP 创建接口，
 // 规避 create 接口 + 按名查 ID 在共享引擎下的不确定性），返回该目标。
-func insertNotificationTargetTestTarget(db *database.DB, namespace, name string, ch *core.NotificationChannel, enabled bool) *core.NotificationTarget {
+func insertNotificationTargetTestTarget(db *database.DB, tenant, name string, ch *core.NotificationChannel, enabled bool) *core.NotificationTarget {
 	t := &core.NotificationTarget{
-		NamespaceName: namespace,
-		Name:          name,
-		ChannelID:     ch.ID,
-		Type:          ch.Type,
-		Enabled:       enabled,
-		Config:        serializer.NewCrypto([]byte(`{"to":"ops@example.com"}`)),
-		Language:      "zh-Hans",
-		Description:   "test target",
+		TenantName:  tenant,
+		Name:        name,
+		ChannelID:   ch.ID,
+		Type:        ch.Type,
+		Enabled:     enabled,
+		Config:      serializer.NewCrypto([]byte(`{"to":"ops@example.com"}`)),
+		Language:    "zh-Hans",
+		Description: "test target",
 	}
 	So(db.Create(t).Error, ShouldBeNil)
 	// 与渠道同理：Enabled 的 GORM default:true 会在 Create 时把零值 false 交给 DB 填 true，
@@ -575,11 +575,11 @@ func TestNotificationTargetSend(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		chEnabled := insertNotificationTargetTestChannel(db, middlewares.DefaultNamespace, "ch-on", message.TypeEmail, `{}`, true)
-		chDisabled := insertNotificationTargetTestChannel(db, middlewares.DefaultNamespace, "ch-off", message.TypeEmail, `{}`, false)
-		okTarget := insertNotificationTargetTestTarget(db, middlewares.DefaultNamespace, "tg-send-ok", chEnabled, true)
-		disabledTarget := insertNotificationTargetTestTarget(db, middlewares.DefaultNamespace, "tg-send-off", chEnabled, false)
-		r := setupNotificationTargetTestRouter(db, middlewares.DefaultNamespace)
+		chEnabled := insertNotificationTargetTestChannel(db, middlewares.DefaultTenant, "ch-on", message.TypeEmail, `{}`, true)
+		chDisabled := insertNotificationTargetTestChannel(db, middlewares.DefaultTenant, "ch-off", message.TypeEmail, `{}`, false)
+		okTarget := insertNotificationTargetTestTarget(db, middlewares.DefaultTenant, "tg-send-ok", chEnabled, true)
+		disabledTarget := insertNotificationTargetTestTarget(db, middlewares.DefaultTenant, "tg-send-off", chEnabled, false)
+		r := setupNotificationTargetTestRouter(db, middlewares.DefaultTenant)
 
 		Convey("目标缺失时返回 404", func() {
 			w := doNotificationTargetRequest(r, http.MethodPost, "/notification/target/99999/send", notificationTargetSendBody())
@@ -597,7 +597,7 @@ func TestNotificationTargetSend(t *testing.T) {
 		})
 
 		Convey("所属渠道被禁用时返回 400 + CodeNotificationSendFailed", func() {
-			w := doNotificationTargetRequest(r, http.MethodPost, notificationTargetIDPath("/send", insertNotificationTargetTestTarget(db, middlewares.DefaultNamespace, "tg-ch-off", chDisabled, true).ID), notificationTargetSendBody())
+			w := doNotificationTargetRequest(r, http.MethodPost, notificationTargetIDPath("/send", insertNotificationTargetTestTarget(db, middlewares.DefaultTenant, "tg-ch-off", chDisabled, true).ID), notificationTargetSendBody())
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
 			var resp struct {
 				Code int `json:"code"`
@@ -613,7 +613,7 @@ func TestNotificationTargetSend(t *testing.T) {
 
 		Convey("目标可用且请求合法时返回 200 并投递 notify:send:target 异步任务", func() {
 			enq := &fakePipelineEnqueuer{}
-			rSend := setupNotificationTargetSendRouter(db, middlewares.DefaultNamespace, enq)
+			rSend := setupNotificationTargetSendRouter(db, middlewares.DefaultTenant, enq)
 			w := doNotificationTargetRequest(rSend, http.MethodPost, notificationTargetIDPath("/send", okTarget.ID), notificationTargetSendBody())
 			So(w.Code, ShouldEqual, http.StatusOK)
 			var resp struct {

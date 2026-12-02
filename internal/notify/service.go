@@ -54,7 +54,7 @@ func NewService(coreDB *database.DB, logger *logging.Logger, pool *message.Pool)
 // *sendEvent。SendGroupInput / SendTargetInput 各自保留独立的 JSON 字段（不内嵌此私有类型），
 // 以便保持既有复合字面量写法并允许外部包构造入参。
 type sendEvent struct {
-	Namespace string
+	Tenant    string
 	EventType string
 	EventID   uint
 	Message   message.Message
@@ -62,9 +62,9 @@ type sendEvent struct {
 
 // SendGroupInput 一次向通知组发送的请求，为 notify:send:group 任务载荷的持久化形态。
 type SendGroupInput struct {
-	// Namespace 命名空间，通知组与目标均限定在该命名空间内（必填）
-	Namespace string `json:"namespace" binding:"required"`
-	// GroupID 通知组 ID；nil 表示使用命名空间默认通知组（无默认组则跳过）
+	// Tenant 租户，通知组与目标均限定在该租户内（必填）
+	Tenant string `json:"tenant" binding:"required"`
+	// GroupID 通知组 ID；nil 表示使用租户默认通知组（无默认组则跳过）
 	GroupID *uint `json:"groupID"`
 	// EventType 事件类型键（如 tag_event），与 EventID、TargetID 组合唯一定位通知记录（必填）
 	EventType string `json:"eventType" binding:"required"`
@@ -75,10 +75,10 @@ type SendGroupInput struct {
 }
 
 // SendTargetInput 一次不经通知组、直接投递单个目标的通知发送请求，为 notify:send:target
-// 任务载荷的持久化形态。TargetID 唯一指定目标（限定在命名空间内）。
+// 任务载荷的持久化形态。TargetID 唯一指定目标（限定在租户内）。
 type SendTargetInput struct {
-	// Namespace 命名空间，目标限定在该命名空间内（必填）
-	Namespace string `json:"namespace" binding:"required"`
+	// Tenant 租户，目标限定在该租户内（必填）
+	Tenant string `json:"tenant" binding:"required"`
 	// EventType 事件类型键（如 tag_event），与 EventID、TargetID 组合唯一定位通知记录（必填）
 	EventType string `json:"eventType" binding:"required"`
 	// EventID 触发通知的事件 ID（必填，须为非零值；0 会使同类型事件折叠到同一条记录，破坏幂等去重）
@@ -89,21 +89,21 @@ type SendTargetInput struct {
 	TargetID uint `json:"targetID" binding:"required"`
 }
 
-// ResolveGroupTargets 解析通知组（显式指定或命名空间默认）并将组内容量分解为逐目标直投
+// ResolveGroupTargets 解析通知组（显式指定或租户默认）并将组内容量分解为逐目标直投
 // 入参列表，供上层编排器为每个目标投递一条 notify:send:target 任务。
 // 流程：解析通知组 -> 加载组内启用且所属渠道启用的目标；无组或无目标时记录日志并返回
-// 空列表（不视为错误）。每个目标映射为一个 SendTargetInput（透传命名空间、事件引用与
+// 空列表（不视为错误）。每个目标映射为一个 SendTargetInput（透传租户、事件引用与
 // 消息，仅补充 TargetID）。
 func (s *Service) ResolveGroupTargets(ctx context.Context, in SendGroupInput) ([]SendTargetInput, error) {
-	group, err := s.resolveGroup(ctx, in.Namespace, in.GroupID)
+	group, err := s.resolveGroup(ctx, in.Tenant, in.GroupID)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
 	if group == nil {
-		s.logger.Ctx(ctx).Infof("notify: no group (namespace=%s groupID=%v), skip", in.Namespace, in.GroupID)
+		s.logger.Ctx(ctx).Infof("notify: no group (tenant=%s groupID=%v), skip", in.Tenant, in.GroupID)
 		return nil, nil
 	}
-	targets, err := s.loadTargets(ctx, in.Namespace, group.ID)
+	targets, err := s.loadTargets(ctx, in.Tenant, group.ID)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -114,7 +114,7 @@ func (s *Service) ResolveGroupTargets(ctx context.Context, in SendGroupInput) ([
 	inputs := make([]SendTargetInput, 0, len(targets))
 	for i := range targets {
 		inputs = append(inputs, SendTargetInput{
-			Namespace: in.Namespace,
+			Tenant:    in.Tenant,
 			EventType: in.EventType,
 			EventID:   in.EventID,
 			Message:   in.Message,
@@ -124,10 +124,10 @@ func (s *Service) ResolveGroupTargets(ctx context.Context, in SendGroupInput) ([
 	return inputs, nil
 }
 
-// resolveGroup 解析通知组：GroupID 非 nil 时加载指定组（校验命名空间），
-// 否则加载命名空间默认组；组不存在时返回 (nil, nil)。
-func (s *Service) resolveGroup(ctx context.Context, namespace string, groupID *uint) (*core.NotificationGroup, error) {
-	query := s.coreDB.WithContext(ctx).Where("namespace_name = ?", namespace)
+// resolveGroup 解析通知组：GroupID 非 nil 时加载指定组（校验租户），
+// 否则加载租户默认组；组不存在时返回 (nil, nil)。
+func (s *Service) resolveGroup(ctx context.Context, tenant string, groupID *uint) (*core.NotificationGroup, error) {
+	query := s.coreDB.WithContext(ctx).Where("tenant_name = ?", tenant)
 	if groupID != nil {
 		query = query.Where("id = ?", *groupID)
 	} else {
@@ -144,12 +144,12 @@ func (s *Service) resolveGroup(ctx context.Context, namespace string, groupID *u
 }
 
 // loadTargets 加载通知组内启用且所属渠道启用的目标（预载所属渠道）。
-func (s *Service) loadTargets(ctx context.Context, namespace string, groupID uint) ([]core.NotificationTarget, error) {
+func (s *Service) loadTargets(ctx context.Context, tenant string, groupID uint) ([]core.NotificationTarget, error) {
 	var targets []core.NotificationTarget
 	if err := s.coreDB.WithContext(ctx).
 		Joins("JOIN notification_group_targets AS g ON g.target_id = notification_targets.id").
 		Where("g.group_id = ?", groupID).
-		Where("notification_targets.namespace_name = ?", namespace).
+		Where("notification_targets.tenant_name = ?", tenant).
 		Where("notification_targets.enabled = ?", true).
 		Preload("Channel").
 		Find(&targets).Error; err != nil {
@@ -208,14 +208,14 @@ func (s *Service) sendOne(ctx context.Context, ev *sendEvent, group *core.Notifi
 func (s *Service) claim(ctx context.Context, ev *sendEvent, group *core.NotificationGroup, target *core.NotificationTarget) (won bool, err error) {
 	now := time.Now()
 	record := &core.NotificationRecord{
-		NamespaceName: ev.Namespace,
-		EventType:     ev.EventType,
-		EventID:       ev.EventID,
-		GroupID:       groupID(group),
-		TargetID:      target.ID,
-		ChannelID:     target.ChannelID,
-		ChannelType:   target.Channel.Type,
-		Status:        core.RecordStatusPending,
+		TenantName:  ev.Tenant,
+		EventType:   ev.EventType,
+		EventID:     ev.EventID,
+		GroupID:     groupID(group),
+		TargetID:    target.ID,
+		ChannelID:   target.ChannelID,
+		ChannelType: target.Channel.Type,
+		Status:      core.RecordStatusPending,
 	}
 	// 首次占位：唯一索引冲突（记录已存在）时静默忽略，不视为错误
 	result := s.coreDB.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(record)
@@ -275,16 +275,16 @@ func groupID(group *core.NotificationGroup) uint {
 }
 
 // resolveTemplate 依据三要素（事件 Event、渠道类型 ChannelType、语言 Language）在命名
-// 空间下解析持久化通知模板：查询 (namespace_name, event) 匹配且 channel_type ∈
+// 空间下解析持久化通知模板：查询 (tenant_name, event) 匹配且 channel_type ∈
 // {channelType, "*"}、language ∈ {lang, "*"} 的行，并按最低特异性选出最佳行：
 // 渠道类型/语言精确匹配得分 0、"*" 通配得分 1，组合总分越低越优先；总分相同时优先
 // 精确渠道而非精确语言，仍平局时按 ID 升序确定（确定性）。无匹配行时返回 (nil, nil)。
 // 软删除的行由 GORM 默认过滤。resolveTemplate 返回模板行；查询失败返回错误。
-func (s *Service) resolveTemplate(ctx context.Context, namespace string, event, channelType, lang string) (*core.NotificationTemplate, error) {
+func (s *Service) resolveTemplate(ctx context.Context, tenant string, event, channelType, lang string) (*core.NotificationTemplate, error) {
 	var rows []core.NotificationTemplate
 	if err := s.coreDB.WithContext(ctx).
-		Where("namespace_name = ? AND event = ? AND channel_type IN ? AND language IN ?",
-			namespace, event, []string{channelType, "*"}, []string{lang, "*"}).
+		Where("tenant_name = ? AND event = ? AND channel_type IN ? AND language IN ?",
+			tenant, event, []string{channelType, "*"}, []string{lang, "*"}).
 		Find(&rows).Error; err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -414,7 +414,7 @@ func (s *Service) renderMessage(ctx context.Context, target *core.NotificationTa
 	}
 	// 事件模板：优先持久化模板，其次翻译包 i18n 内置默认；不经 locales notify.* 兜底
 	if event, spec, ok := TemplateSpecOf(msg.Template); ok {
-		if tmpl, err := s.resolveTemplate(ctx, target.NamespaceName, event, channelType, lang.String()); err != nil {
+		if tmpl, err := s.resolveTemplate(ctx, target.TenantName, event, channelType, lang.String()); err != nil {
 			s.logger.Ctx(ctx).Warnf("notify: resolve persisted template for event %q channel %q lang %q: %v", event, channelType, lang, err)
 		} else if tmpl != nil {
 			title, tErr := message.RenderTemplateWithFuncs(tmpl.Title, msg.Params, renderFuncs(lang))
@@ -443,17 +443,17 @@ func (s *Service) renderMessage(ctx context.Context, target *core.NotificationTa
 	return nil, errors.Newf("notify: no notification template spec for message %q", msg.Template)
 }
 
-// RenderPreview 按事件在指定命名空间下渲染模板预览（供管理端 render-test 使用），
+// RenderPreview 按事件在指定租户下渲染模板预览（供管理端 render-test 使用），
 // 直接以事件类型键驱动，不经过目标/消息结构。事件无对应规格时返回描述性错误；存在
 // 持久化模板行时经 renderTemplateText 渲染并回传错误详情（管理端据此返回 400）；无
 // 持久化行时回退到规格默认（renderSpecDefault，注册表内置默认）。lang 空或非法时
 // 归一化到平台默认语言。
-func (s *Service) RenderPreview(ctx context.Context, namespace, event string, channelType, lang string, params map[string]any) (*message.RenderedMessage, error) {
+func (s *Service) RenderPreview(ctx context.Context, tenant, event string, channelType, lang string, params map[string]any) (*message.RenderedMessage, error) {
 	spec, ok := EventSpecOf(event)
 	if !ok {
 		return nil, errors.Newf("notify: no notification template spec for event %q", event)
 	}
-	tmpl, err := s.resolveTemplate(ctx, namespace, event, channelType, lang)
+	tmpl, err := s.resolveTemplate(ctx, tenant, event, channelType, lang)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -492,17 +492,17 @@ func (s *Service) finalize(ctx context.Context, ev *sendEvent, group *core.Notif
 	}
 	now := time.Now()
 	record := &core.NotificationRecord{
-		NamespaceName: ev.Namespace,
-		EventType:     ev.EventType,
-		EventID:       ev.EventID,
-		GroupID:       groupID(group),
-		TargetID:      target.ID,
-		ChannelID:     target.ChannelID,
-		ChannelType:   target.Channel.Type,
-		Payload:       string(payload),
-		Status:        core.RecordStatusSuccess,
-		MessageID:     msgID,
-		NotifiedAt:    &now,
+		TenantName:  ev.Tenant,
+		EventType:   ev.EventType,
+		EventID:     ev.EventID,
+		GroupID:     groupID(group),
+		TargetID:    target.ID,
+		ChannelID:   target.ChannelID,
+		ChannelType: target.Channel.Type,
+		Payload:     string(payload),
+		Status:      core.RecordStatusSuccess,
+		MessageID:   msgID,
+		NotifiedAt:  &now,
 	}
 	if sendErr != nil {
 		record.Status = core.RecordStatusFailed
@@ -534,25 +534,25 @@ func (s *Service) finalize(ctx context.Context, ev *sendEvent, group *core.Notif
 // 均视为不可用跳过），不可用时记录日志并返回 nil；否则复用 sendOne 的唯一索引幂等占位与
 // 投递逻辑，写入 GroupID=0 的发送记录。
 func (s *Service) SendToTarget(ctx context.Context, in SendTargetInput) error {
-	target, err := s.loadDirectTarget(ctx, in.Namespace, in.TargetID)
+	target, err := s.loadDirectTarget(ctx, in.Tenant, in.TargetID)
 	if err != nil {
 		return errors.WithStack(err)
 	}
 	if target == nil {
-		s.logger.Ctx(ctx).Infof("notify: target unavailable (namespace=%s targetID=%d), skip", in.Namespace, in.TargetID)
+		s.logger.Ctx(ctx).Infof("notify: target unavailable (tenant=%s targetID=%d), skip", in.Tenant, in.TargetID)
 		return nil
 	}
-	ev := &sendEvent{Namespace: in.Namespace, EventType: in.EventType, EventID: in.EventID, Message: in.Message}
+	ev := &sendEvent{Tenant: in.Tenant, EventType: in.EventType, EventID: in.EventID, Message: in.Message}
 	return s.sendOne(ctx, ev, nil, target)
 }
 
-// loadDirectTarget 按 (namespace_name, id) 加载指定目标并预载其渠道；记录不存在返回
+// loadDirectTarget 按 (tenant_name, id) 加载指定目标并预载其渠道；记录不存在返回
 // (nil, nil)。随后过滤：所属渠道缺失（Channel.ID==0）或禁用、或目标自身禁用时返回
 // (nil, nil)，否则返回目标。
-func (s *Service) loadDirectTarget(ctx context.Context, namespace string, targetID uint) (*core.NotificationTarget, error) {
+func (s *Service) loadDirectTarget(ctx context.Context, tenant string, targetID uint) (*core.NotificationTarget, error) {
 	var target core.NotificationTarget
 	if err := s.coreDB.WithContext(ctx).
-		Where("namespace_name = ? AND id = ?", namespace, targetID).
+		Where("tenant_name = ? AND id = ?", tenant, targetID).
 		Preload("Channel").
 		First(&target).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {

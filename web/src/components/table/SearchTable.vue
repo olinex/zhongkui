@@ -310,7 +310,7 @@ const props = defineProps({
     type: Function as PropType<() => void | Promise<void>>,
     default: undefined,
   },
-  // 查询载荷过滤器：在默认 filterBy 基础上追加/改写筛选条件（如流量页注入时间窗口与命名空间）；
+  // 查询载荷过滤器：在默认 filterBy 基础上追加/改写筛选条件（如流量页注入时间窗口与租户）；
   // 返回 null 表示当前条件不合法（如必填时间范围缺失），跳过本次查询
   buildFilter: {
     type: Function as PropType<
@@ -319,7 +319,7 @@ const props = defineProps({
     default: undefined,
   },
   // 字段投影：默认按当前可见列 + id 生成 fields 请求参数；
-  // 页面可覆写以补充行操作所需的隐藏字段（如用户页 unionID、流量页 namespace/traceID）
+  // 页面可覆写以补充行操作所需的隐藏字段（如用户页 unionID、流量页 tenant/traceID）
   projectFields: {
     type: Function as PropType<(visibleKeys: string[]) => string[]>,
     default: (visible: string[]) => ["id", ...visible],

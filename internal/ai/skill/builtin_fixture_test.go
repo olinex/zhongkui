@@ -21,13 +21,13 @@ const (
 	builtinSkillConflictClause = "ON CONFLICT"
 )
 
-// builtinSkillRowPattern 匹配 agent_skills 出厂段中系统命名空间的 VALUES 行：列顺序固定为
-// (namespace_name, name, description, content, enabled)，首个引号字面量为命名空间，第二个为技能名；
-// 其余命名空间的自定义技能行不会被匹配。
-var builtinSkillRowPattern = regexp.MustCompile(`\(\s*'` + base.SystemNamespace + `'\s*,\s*'([^']+)'`)
+// builtinSkillRowPattern 匹配 agent_skills 出厂段中系统租户的 VALUES 行：列顺序固定为
+// (tenant_name, name, description, content, enabled)，首个引号字面量为租户，第二个为技能名；
+// 其余租户的自定义技能行不会被匹配。
+var builtinSkillRowPattern = regexp.MustCompile(`\(\s*'` + base.SystemTenant + `'\s*,\s*'([^']+)'`)
 
 // TestBuiltinSkillFixtureMatchesRegistry 守卫「代码正文注册表」与「fixture 注册行」不漂移：
-// agent_skills 系统命名空间出厂行的名称集合与 BuiltinSkills 的键集合双向一致，缺任一侧即失败。
+// agent_skills 系统租户出厂行的名称集合与 BuiltinSkills 的键集合双向一致，缺任一侧即失败。
 func TestBuiltinSkillFixtureMatchesRegistry(t *testing.T) {
 	raw, err := os.ReadFile(builtinSkillFixturePath)
 	if err != nil {
@@ -64,7 +64,7 @@ func TestBuiltinSkillFixtureMatchesRegistry(t *testing.T) {
 }
 
 // TestBuiltinSkillFixtureParsing 以伪 fixture 正向证明解析有效：段缺失返回空；段存在时只取
-// 系统命名空间的名称，普通命名空间的自定义技能行被忽略。
+// 系统租户的名称，普通租户的自定义技能行被忽略。
 func TestBuiltinSkillFixtureParsing(t *testing.T) {
 	cases := []struct {
 		name string
@@ -77,8 +77,8 @@ func TestBuiltinSkillFixtureParsing(t *testing.T) {
 			want: nil,
 		},
 		{
-			name: "only system namespace rows",
-			text: "INSERT INTO agent_skills (namespace_name, name, description, content, enabled, source) VALUES\n" +
+			name: "only system tenant rows",
+			text: "INSERT INTO agent_skills (tenant_name, name, description, content, enabled, source) VALUES\n" +
 				"    ('system', 'alpha', '内置说明', NULL, true, 'builtin'),\n" +
 				"    ('tenant', 'beta', '自定义说明', '', true, 'custom')\n" +
 				"ON CONFLICT DO NOTHING;",
@@ -95,7 +95,7 @@ func TestBuiltinSkillFixtureParsing(t *testing.T) {
 	}
 }
 
-// builtinSkillFixtureNames 从 fixture 文本的 agent_skills 出厂段中提取系统命名空间的内置技能
+// builtinSkillFixtureNames 从 fixture 文本的 agent_skills 出厂段中提取系统租户的内置技能
 // 名称（行序）。段不存在时返回空集合而非 fatal：当前代码注册表为空时该段本就不存在。
 func builtinSkillFixtureNames(raw string) []string {
 	start := strings.Index(raw, builtinSkillInsertPrefix)

@@ -34,7 +34,7 @@ code.1005 = "bad jwt token"
 code.1006 = "timeout jwt token"
 code.1007 = "authorize blank full path"
 code.1008 = "authorize failed"
-code.1009 = "namespace not exist"
+code.1009 = "tenant not exist"
 code.1010 = "cannot delete cause relate record"
 code.200 = "ok"
 code.400 = "bad request"
@@ -48,10 +48,10 @@ code.1102 = "username or email already exist"
 code.1103 = "too many access key"
 code.1107 = "bad access key"
 code.1108 = "access key domain forbidden"
-code.1109 = "access key namespace forbidden"
-code.1409 = "namespace suspended"
-code.1411 = "namespace mismatch"
-code.1412 = "namespace membership required"
+code.1109 = "access key tenant forbidden"
+code.1409 = "tenant suspended"
+code.1411 = "tenant mismatch"
+code.1412 = "tenant membership required"
 error.pageSize = "page size must be less than %d"
 error.invalidID = "invalid id: %s"
 error.requiredField = "%s is required"
@@ -66,19 +66,19 @@ func newTestTranslator() ut.Translator {
 	return trans
 }
 
-// setupNamespaceTestRouter 创建用于命名空间中间件测试的 Gin 路由
-// 注册 NamespaceMiddleware 和一个测试处理函数，用于验证命名空间是否正确注入上下文。
+// setupTenantResolveTestRouter 创建用于租户中间件测试的 Gin 路由
+// 注册 TenantResolveMiddleware 和一个测试处理函数，用于验证租户是否正确注入上下文。
 // 同时注入 Localizer 和 Translator 中间件，以支持 AbortWithGinH 的国际化功能。
-func setupNamespaceTestRouter(cfg *config.NamespaceConfig) *gin.Engine {
+func setupTenantResolveTestRouter(cfg *config.TenantConfig) *gin.Engine {
 	router := gin.New()
 	router.Use(func(c *gin.Context) {
 		c.Set(response.LocalizerCtxName, newTestLocalizer())
 		c.Set(response.TranslatorCtxName, newTestTranslator())
 		c.Next()
 	})
-	router.Use(NamespaceMiddleware(cfg))
+	router.Use(TenantResolveMiddleware(cfg))
 	router.GET("/test", func(c *gin.Context) {
-		ns, err := GetNamespace(c)
+		ns, err := GetTenant(c)
 		if err != nil {
 			err.AbortWithGinH(c)
 			return
@@ -88,9 +88,9 @@ func setupNamespaceTestRouter(cfg *config.NamespaceConfig) *gin.Engine {
 	return router
 }
 
-// setupNamespaceContext 设置命名空间测试所需的 Gin 上下文，
+// setupTenantContext 设置租户测试所需的 Gin 上下文，
 // 包括 Localizer 和 Translator，以支持 AbortWithGinH 的国际化功能
-func setupNamespaceContext() (*gin.Context, *httptest.ResponseRecorder) {
+func setupTenantContext() (*gin.Context, *httptest.ResponseRecorder) {
 	gin.SetMode(gin.TestMode)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
@@ -99,13 +99,13 @@ func setupNamespaceContext() (*gin.Context, *httptest.ResponseRecorder) {
 	return c, w
 }
 
-// setupNamespaceCache 设置测试所需的命名空间缓存
-// 向全局缓存中添加指定的命名空间名称，返回一个清理函数，
+// setupTenantCache 设置测试所需的租户缓存
+// 向全局缓存中添加指定的租户名称，返回一个清理函数，
 // 测试结束后应调用该函数恢复原始缓存状态
-func setupNamespaceCache(namespaces ...string) func() {
+func setupTenantCache(tenants ...string) func() {
 	originalCache := core.Cache
-	testCache := core.NewNamespaceCache()
-	for _, ns := range namespaces {
+	testCache := core.NewTenantCache()
+	for _, ns := range tenants {
 		testCache.Add(ns)
 	}
 	core.Cache = testCache
@@ -114,115 +114,115 @@ func setupNamespaceCache(namespaces ...string) func() {
 	}
 }
 
-// namespaceBodyCode 提取响应体中的业务码。
-func namespaceBodyCode(w *httptest.ResponseRecorder) float64 {
+// tenantBodyCode 提取响应体中的业务码。
+func tenantBodyCode(w *httptest.ResponseRecorder) float64 {
 	var body map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &body)
 	code, _ := body["code"].(float64)
 	return code
 }
 
-// TestDefaultNamespaceConstant 测试 DefaultNamespace 常量
-func TestDefaultNamespaceConstant(t *testing.T) {
-	Convey("测试 DefaultNamespace 常量", t, func() {
-		Convey("默认命名空间应为 'default'", func() {
-			So(DefaultNamespace, ShouldEqual, "default")
+// TestDefaultTenantConstant 测试 DefaultTenant 常量
+func TestDefaultTenantConstant(t *testing.T) {
+	Convey("测试 DefaultTenant 常量", t, func() {
+		Convey("默认租户应为 'default'", func() {
+			So(DefaultTenant, ShouldEqual, "default")
 		})
 	})
 }
 
-// TestNamespaceCtxNameConstant 测试 NamespaceCtxName 常量
-func TestNamespaceCtxNameConstant(t *testing.T) {
-	Convey("测试 NamespaceCtxName 常量", t, func() {
-		Convey("上下文键名应为 'namespace'", func() {
-			So(NamespaceCtxName, ShouldEqual, "namespace")
+// TestTenantCtxNameConstant 测试 TenantCtxName 常量
+func TestTenantCtxNameConstant(t *testing.T) {
+	Convey("测试 TenantCtxName 常量", t, func() {
+		Convey("上下文键名应为 'tenant'", func() {
+			So(TenantCtxName, ShouldEqual, "tenant")
 		})
 	})
 }
 
-// TestErrNampspaceDoesNotExist 测试 response.ErrNampspaceDoesNotExist 错误变量
-func TestErrNampspaceDoesNotExist(t *testing.T) {
-	Convey("测试 response.ErrNampspaceDoesNotExist 错误变量", t, func() {
+// TestErrTenantDoesNotExist 测试 response.ErrTenantDoesNotExist 错误变量
+func TestErrTenantDoesNotExist(t *testing.T) {
+	Convey("测试 response.ErrTenantDoesNotExist 错误变量", t, func() {
 		Convey("错误不应为 nil", func() {
-			So(response.ErrNampspaceDoesNotExist, ShouldNotBeNil)
+			So(response.ErrTenantDoesNotExist, ShouldNotBeNil)
 		})
 
 		Convey("AbortWithGinH 应返回 400 状态码和正确的业务错误码", func() {
-			c, w := setupNamespaceContext()
+			c, w := setupTenantContext()
 
-			response.ErrNampspaceDoesNotExist.AbortWithGinH(c)
+			response.ErrTenantDoesNotExist.AbortWithGinH(c)
 
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
 			So(c.IsAborted(), ShouldBeTrue)
 
 			var body map[string]any
 			So(json.Unmarshal(w.Body.Bytes(), &body), ShouldBeNil)
-			So(body["code"], ShouldEqual, float64(response.CodeNamespaceNotExist))
+			So(body["code"], ShouldEqual, float64(response.CodeTenantNotExist))
 		})
 	})
 }
 
-// TestNamespaceMiddleware 测试 NamespaceMiddleware 中间件
-func TestNamespaceMiddleware(t *testing.T) {
+// TestTenantResolveMiddleware 测试 TenantResolveMiddleware 中间件
+func TestTenantResolveMiddleware(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	Convey("测试 NamespaceMiddleware 中间件", t, func() {
-		cfg := &config.NamespaceConfig{
-			HeaderName: "X-Namespace",
-			QueryName:  "namespace",
-			CookieName: "namespace",
+	Convey("测试 TenantResolveMiddleware 中间件", t, func() {
+		cfg := &config.TenantConfig{
+			HeaderName: "X-Tenant",
+			QueryName:  "tenant",
+			CookieName: "tenant",
 		}
 
-		Convey("应使用默认命名空间当请求中未携带任何命名空间标识", func() {
-			cleanup := setupNamespaceCache(DefaultNamespace)
+		Convey("应使用默认租户当请求中未携带任何租户标识", func() {
+			cleanup := setupTenantCache(DefaultTenant)
 			defer cleanup()
 
-			router := setupNamespaceTestRouter(cfg)
+			router := setupTenantResolveTestRouter(cfg)
 			w := httptest.NewRecorder()
 			req, _ := http.NewRequest("GET", "/test", nil)
 			router.ServeHTTP(w, req)
 
 			So(w.Code, ShouldEqual, http.StatusOK)
-			So(w.Body.String(), ShouldEqual, DefaultNamespace)
+			So(w.Body.String(), ShouldEqual, DefaultTenant)
 		})
 
-		Convey("应从请求头中提取命名空间", func() {
-			cleanup := setupNamespaceCache("tenant-a")
+		Convey("应从请求头中提取租户", func() {
+			cleanup := setupTenantCache("tenant-a")
 			defer cleanup()
 
-			router := setupNamespaceTestRouter(cfg)
+			router := setupTenantResolveTestRouter(cfg)
 			w := httptest.NewRecorder()
 			req, _ := http.NewRequest("GET", "/test", nil)
-			req.Header.Set("X-Namespace", "tenant-a")
+			req.Header.Set("X-Tenant", "tenant-a")
 			router.ServeHTTP(w, req)
 
 			So(w.Code, ShouldEqual, http.StatusOK)
 			So(w.Body.String(), ShouldEqual, "tenant-a")
 		})
 
-		Convey("应从请求头中提取 URL 编码的中文命名空间", func() {
-			// 中文命名空间写入请求头前先经前端 encodeURIComponent 编码，
+		Convey("应从请求头中提取 URL 编码的中文租户", func() {
+			// 中文租户写入请求头前先经前端 encodeURIComponent 编码，
 			// 中间件需解码还原后按名称匹配
-			cleanup := setupNamespaceCache("测试空间")
+			cleanup := setupTenantCache("测试空间")
 			defer cleanup()
 
-			router := setupNamespaceTestRouter(cfg)
+			router := setupTenantResolveTestRouter(cfg)
 			w := httptest.NewRecorder()
 			req, _ := http.NewRequest("GET", "/test", nil)
-			req.Header.Set("X-Namespace", "%E6%B5%8B%E8%AF%95%E7%A9%BA%E9%97%B4")
+			req.Header.Set("X-Tenant", "%E6%B5%8B%E8%AF%95%E7%A9%BA%E9%97%B4")
 			router.ServeHTTP(w, req)
 
 			So(w.Code, ShouldEqual, http.StatusOK)
 			So(w.Body.String(), ShouldEqual, "测试空间")
 		})
 
-		Convey("应从查询参数中提取命名空间（当请求头未提供时）", func() {
-			cleanup := setupNamespaceCache("tenant-b")
+		Convey("应从查询参数中提取租户（当请求头未提供时）", func() {
+			cleanup := setupTenantCache("tenant-b")
 			defer cleanup()
 
-			router := setupNamespaceTestRouter(cfg)
+			router := setupTenantResolveTestRouter(cfg)
 			w := httptest.NewRecorder()
-			req, _ := http.NewRequest("GET", "/test?namespace=tenant-b", nil)
+			req, _ := http.NewRequest("GET", "/test?tenant=tenant-b", nil)
 			router.ServeHTTP(w, req)
 
 			So(w.Code, ShouldEqual, http.StatusOK)
@@ -230,27 +230,27 @@ func TestNamespaceMiddleware(t *testing.T) {
 		})
 
 		Convey("请求头优先级应高于查询参数", func() {
-			cleanup := setupNamespaceCache("header-ns", "query-ns")
+			cleanup := setupTenantCache("header-ns", "query-ns")
 			defer cleanup()
 
-			router := setupNamespaceTestRouter(cfg)
+			router := setupTenantResolveTestRouter(cfg)
 			w := httptest.NewRecorder()
-			req, _ := http.NewRequest("GET", "/test?namespace=query-ns", nil)
-			req.Header.Set("X-Namespace", "header-ns")
+			req, _ := http.NewRequest("GET", "/test?tenant=query-ns", nil)
+			req.Header.Set("X-Tenant", "header-ns")
 			router.ServeHTTP(w, req)
 
 			So(w.Code, ShouldEqual, http.StatusOK)
 			So(w.Body.String(), ShouldEqual, "header-ns")
 		})
 
-		Convey("应从 Cookie 中提取命名空间（当请求头和查询参数均未提供时）", func() {
-			cleanup := setupNamespaceCache("cookie-ns")
+		Convey("应从 Cookie 中提取租户（当请求头和查询参数均未提供时）", func() {
+			cleanup := setupTenantCache("cookie-ns")
 			defer cleanup()
 
-			router := setupNamespaceTestRouter(cfg)
+			router := setupTenantResolveTestRouter(cfg)
 			w := httptest.NewRecorder()
 			req, _ := http.NewRequest("GET", "/test", nil)
-			req.AddCookie(&http.Cookie{Name: "namespace", Value: "cookie-ns"})
+			req.AddCookie(&http.Cookie{Name: "tenant", Value: "cookie-ns"})
 			router.ServeHTTP(w, req)
 
 			So(w.Code, ShouldEqual, http.StatusOK)
@@ -258,13 +258,13 @@ func TestNamespaceMiddleware(t *testing.T) {
 		})
 
 		Convey("查询参数优先级应高于 Cookie", func() {
-			cleanup := setupNamespaceCache("query-ns", "cookie-ns")
+			cleanup := setupTenantCache("query-ns", "cookie-ns")
 			defer cleanup()
 
-			router := setupNamespaceTestRouter(cfg)
+			router := setupTenantResolveTestRouter(cfg)
 			w := httptest.NewRecorder()
-			req, _ := http.NewRequest("GET", "/test?namespace=query-ns", nil)
-			req.AddCookie(&http.Cookie{Name: "namespace", Value: "cookie-ns"})
+			req, _ := http.NewRequest("GET", "/test?tenant=query-ns", nil)
+			req.AddCookie(&http.Cookie{Name: "tenant", Value: "cookie-ns"})
 			router.ServeHTTP(w, req)
 
 			So(w.Code, ShouldEqual, http.StatusOK)
@@ -272,11 +272,11 @@ func TestNamespaceMiddleware(t *testing.T) {
 		})
 
 		Convey("中间件应调用 c.Next() 使后续处理函数继续执行", func() {
-			cleanup := setupNamespaceCache(DefaultNamespace)
+			cleanup := setupTenantCache(DefaultTenant)
 			defer cleanup()
 
 			nextCalled := false
-			router := setupNamespaceTestRouter(cfg)
+			router := setupTenantResolveTestRouter(cfg)
 			router.GET("/test-next", func(c *gin.Context) {
 				nextCalled = true
 				c.Status(http.StatusOK)
@@ -289,16 +289,16 @@ func TestNamespaceMiddleware(t *testing.T) {
 			So(nextCalled, ShouldBeTrue)
 		})
 
-		Convey("应使用自定义配置的键名提取命名空间", func() {
-			customCfg := &config.NamespaceConfig{
+		Convey("应使用自定义配置的键名提取租户", func() {
+			customCfg := &config.TenantConfig{
 				HeaderName: "X-Custom-Ns",
 				QueryName:  "ns",
 				CookieName: "ns-cookie",
 			}
-			cleanup := setupNamespaceCache("custom-tenant")
+			cleanup := setupTenantCache("custom-tenant")
 			defer cleanup()
 
-			router := setupNamespaceTestRouter(customCfg)
+			router := setupTenantResolveTestRouter(customCfg)
 			w := httptest.NewRecorder()
 			req, _ := http.NewRequest("GET", "/test", nil)
 			req.Header.Set("X-Custom-Ns", "custom-tenant")
@@ -310,62 +310,62 @@ func TestNamespaceMiddleware(t *testing.T) {
 	})
 }
 
-// TestGetNamespace 测试 GetNamespace 函数
-func TestGetNamespace(t *testing.T) {
+// TestGetTenant 测试 GetTenant 函数
+func TestGetTenant(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	Convey("测试 GetNamespace 函数", t, func() {
-		Convey("当上下文中存在命名空间时应正确返回", func() {
+	Convey("测试 GetTenant 函数", t, func() {
+		Convey("当上下文中存在租户时应正确返回", func() {
 			c, _ := gin.CreateTestContext(httptest.NewRecorder())
-			c.Set(NamespaceCtxName, "test-namespace")
+			c.Set(TenantCtxName, "test-tenant")
 
-			ns, err := GetNamespace(c)
+			ns, err := GetTenant(c)
 			So(err, ShouldBeNil)
-			So(ns, ShouldEqual, "test-namespace")
+			So(ns, ShouldEqual, "test-tenant")
 		})
 
-		Convey("当上下文中不存在命名空间时应返回错误", func() {
+		Convey("当上下文中不存在租户时应返回错误", func() {
 			c, _ := gin.CreateTestContext(httptest.NewRecorder())
 
-			ns, err := GetNamespace(c)
+			ns, err := GetTenant(c)
 			So(err, ShouldNotBeNil)
-			So(err, ShouldEqual, response.ErrNampspaceDoesNotExist)
+			So(err, ShouldEqual, response.ErrTenantDoesNotExist)
 			So(ns, ShouldEqual, "")
 		})
 
-		Convey("应返回 DefaultNamespace 的值", func() {
+		Convey("应返回 DefaultTenant 的值", func() {
 			c, _ := gin.CreateTestContext(httptest.NewRecorder())
-			c.Set(NamespaceCtxName, DefaultNamespace)
+			c.Set(TenantCtxName, DefaultTenant)
 
-			ns, err := GetNamespace(c)
+			ns, err := GetTenant(c)
 			So(err, ShouldBeNil)
 			So(ns, ShouldEqual, "default")
 		})
 
-		Convey("应返回自定义命名空间的值", func() {
+		Convey("应返回自定义租户的值", func() {
 			c, _ := gin.CreateTestContext(httptest.NewRecorder())
-			c.Set(NamespaceCtxName, "my-custom-ns")
+			c.Set(TenantCtxName, "my-custom-ns")
 
-			ns, err := GetNamespace(c)
+			ns, err := GetTenant(c)
 			So(err, ShouldBeNil)
 			So(ns, ShouldEqual, "my-custom-ns")
 		})
 	})
 }
 
-// TestNamespaceMiddlewareAndGetNamespace_Integration 测试 NamespaceMiddleware 和 GetNamespace 的集成
-func TestNamespaceMiddlewareAndGetNamespace_Integration(t *testing.T) {
+// TestTenantResolveMiddlewareAndGetTenant_Integration 测试 TenantResolveMiddleware 和 GetTenant 的集成
+func TestTenantResolveMiddlewareAndGetTenant_Integration(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	Convey("测试 NamespaceMiddleware 和 GetNamespace 集成", t, func() {
-		cfg := &config.NamespaceConfig{
-			HeaderName: "X-Namespace",
-			QueryName:  "namespace",
-			CookieName: "namespace",
+	Convey("测试 TenantResolveMiddleware 和 GetTenant 集成", t, func() {
+		cfg := &config.TenantConfig{
+			HeaderName: "X-Tenant",
+			QueryName:  "tenant",
+			CookieName: "tenant",
 		}
 
-		Convey("完整的命名空间识别和提取流程应正常工作", func() {
-			cleanup := setupNamespaceCache("integration-ns")
+		Convey("完整的租户识别和提取流程应正常工作", func() {
+			cleanup := setupTenantCache("integration-ns")
 			defer cleanup()
 
 			var extractedNS string
@@ -377,15 +377,15 @@ func TestNamespaceMiddlewareAndGetNamespace_Integration(t *testing.T) {
 				c.Set(response.TranslatorCtxName, newTestTranslator())
 				c.Next()
 			})
-			router.Use(NamespaceMiddleware(cfg))
+			router.Use(TenantResolveMiddleware(cfg))
 			router.GET("/test", func(c *gin.Context) {
-				extractedNS, extractErr = GetNamespace(c)
+				extractedNS, extractErr = GetTenant(c)
 				c.Status(http.StatusOK)
 			})
 
 			w := httptest.NewRecorder()
 			req, _ := http.NewRequest("GET", "/test", nil)
-			req.Header.Set("X-Namespace", "integration-ns")
+			req.Header.Set("X-Tenant", "integration-ns")
 			router.ServeHTTP(w, req)
 
 			So(w.Code, ShouldEqual, http.StatusOK)
@@ -393,20 +393,20 @@ func TestNamespaceMiddlewareAndGetNamespace_Integration(t *testing.T) {
 			So(extractedNS, ShouldEqual, "integration-ns")
 		})
 
-		Convey("多个请求应各自获取正确的命名空间", func() {
-			cleanup := setupNamespaceCache("tenant-x", "tenant-y")
+		Convey("多个请求应各自获取正确的租户", func() {
+			cleanup := setupTenantCache("tenant-x", "tenant-y")
 			defer cleanup()
 
-			router := setupNamespaceTestRouter(cfg)
+			router := setupTenantResolveTestRouter(cfg)
 
 			w1 := httptest.NewRecorder()
 			req1, _ := http.NewRequest("GET", "/test", nil)
-			req1.Header.Set("X-Namespace", "tenant-x")
+			req1.Header.Set("X-Tenant", "tenant-x")
 			router.ServeHTTP(w1, req1)
 
 			w2 := httptest.NewRecorder()
 			req2, _ := http.NewRequest("GET", "/test", nil)
-			req2.Header.Set("X-Namespace", "tenant-y")
+			req2.Header.Set("X-Tenant", "tenant-y")
 			router.ServeHTTP(w2, req2)
 
 			So(w1.Code, ShouldEqual, http.StatusOK)
@@ -417,24 +417,24 @@ func TestNamespaceMiddlewareAndGetNamespace_Integration(t *testing.T) {
 	})
 }
 
-// TestNamespaceMiddlewareRejectsSuspended 验证已暂停的命名空间在鉴权前即被拒绝。
+// TestTenantResolveMiddlewareRejectsSuspended 验证已暂停的租户在鉴权前即被拒绝。
 //
-// 暂停是可逆的租户级停用：数据保留，但该命名空间的全部请求应得到 1409 而非逐接口的
+// 暂停是可逆的租户级停用：数据保留，但该租户的全部请求应得到 1409 而非逐接口的
 // 权限不足——否则暂停一个租户后，前端看到的是「权限坏了」，无法判断是租户被停用。
-// TestFixedNamespaceMiddleware 测试固定命名空间中间件：显式不一致即拒、未显式携带则注入。
-func TestFixedNamespaceMiddleware(t *testing.T) {
+// TestFixedTenantResolveMiddleware 测试固定租户中间件：显式不一致即拒、未显式携带则注入。
+func TestFixedTenantResolveMiddleware(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	Convey("测试 FixedNamespaceMiddleware 中间件", t, func() {
-		cfg := &config.NamespaceConfig{
-			HeaderName: "X-Namespace",
-			QueryName:  "namespace",
-			CookieName: "namespace",
+	Convey("测试 FixedTenantResolveMiddleware 中间件", t, func() {
+		cfg := &config.TenantConfig{
+			HeaderName: "X-Tenant",
+			QueryName:  "tenant",
+			CookieName: "tenant",
 		}
-		systemCfg := &config.NamespaceConfig{
-			HeaderName: "X-Namespace",
-			QueryName:  "namespace",
-			CookieName: "namespace",
+		systemCfg := &config.TenantConfig{
+			HeaderName: "X-Tenant",
+			QueryName:  "tenant",
+			CookieName: "tenant",
 		}
 
 		// setupFixedRouter 构造固定到 system 的路由，处理器回显解析结果
@@ -445,28 +445,28 @@ func TestFixedNamespaceMiddleware(t *testing.T) {
 				c.Set(response.TranslatorCtxName, newTestTranslator())
 				c.Next()
 			})
-			router.Use(FixedNamespaceMiddleware(cfg, base.SystemNamespace))
+			router.Use(FixedTenantResolveMiddleware(cfg, base.SystemTenant))
 			router.GET("/test", func(c *gin.Context) {
-				c.String(http.StatusOK, CurrentNamespace(c))
+				c.String(http.StatusOK, CurrentTenant(c))
 			})
 			return router
 		}
 
-		Convey("显式携带一致命名空间时应通过", func() {
-			cleanup := setupNamespaceCache(base.SystemNamespace)
+		Convey("显式携带一致租户时应通过", func() {
+			cleanup := setupTenantCache(base.SystemTenant)
 			defer cleanup()
 
 			w := httptest.NewRecorder()
 			req, _ := http.NewRequest("GET", "/test", nil)
-			req.Header.Set(systemCfg.HeaderName, base.SystemNamespace)
+			req.Header.Set(systemCfg.HeaderName, base.SystemTenant)
 			setupFixedRouter().ServeHTTP(w, req)
 
 			So(w.Code, ShouldEqual, http.StatusOK)
-			So(w.Body.String(), ShouldEqual, base.SystemNamespace)
+			So(w.Body.String(), ShouldEqual, base.SystemTenant)
 		})
 
-		Convey("显式携带其他命名空间时应立即以 1411 拒绝", func() {
-			cleanup := setupNamespaceCache(base.SystemNamespace, "tenant-a")
+		Convey("显式携带其他租户时应立即以 1411 拒绝", func() {
+			cleanup := setupTenantCache(base.SystemTenant, "tenant-a")
 			defer cleanup()
 
 			w := httptest.NewRecorder()
@@ -475,11 +475,11 @@ func TestFixedNamespaceMiddleware(t *testing.T) {
 			setupFixedRouter().ServeHTTP(w, req)
 
 			So(w.Code, ShouldEqual, http.StatusForbidden)
-			So(namespaceBodyCode(w), ShouldEqual, float64(response.CodeNamespaceMismatch))
+			So(tenantBodyCode(w), ShouldEqual, float64(response.CodeTenantMismatch))
 		})
 
-		Convey("未携带命名空间时应注入固定值", func() {
-			cleanup := setupNamespaceCache(base.SystemNamespace)
+		Convey("未携带租户时应注入固定值", func() {
+			cleanup := setupTenantCache(base.SystemTenant)
 			defer cleanup()
 
 			w := httptest.NewRecorder()
@@ -487,7 +487,7 @@ func TestFixedNamespaceMiddleware(t *testing.T) {
 			setupFixedRouter().ServeHTTP(w, req)
 
 			So(w.Code, ShouldEqual, http.StatusOK)
-			So(w.Body.String(), ShouldEqual, base.SystemNamespace)
+			So(w.Body.String(), ShouldEqual, base.SystemTenant)
 		})
 	})
 }

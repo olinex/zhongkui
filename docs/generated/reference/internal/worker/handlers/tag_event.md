@@ -57,7 +57,7 @@ const (
 func DedupKey(ev *tagengine.TagEventRecord) string
 ```
 
-DedupKey 计算标签事件的抑制指纹：namespace \+ rule\_id \+ 排序后的命中分组 \(model|dimension|item\) 串联后取 SHA\-256 十六进制。
+DedupKey 计算标签事件的抑制指纹：tenant \+ rule\_id \+ 排序后的命中分组 \(model|dimension|item\) 串联后取 SHA\-256 十六进制。
 
 <a name="EventCleanupHandler"></a>
 ## type [EventCleanupHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/tag_event/cleanup.go#L42-L45>)

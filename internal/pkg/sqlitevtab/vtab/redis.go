@@ -91,24 +91,24 @@ func (r *redisClientRegistry) makeClient(key resourcepool.Key) (*redis.Client, e
 	return redis.NewClient(opts), nil
 }
 
-// NewRedisPool 注入一份 redis 实例配置并返回其池句柄，连接池 Key 含命名空间维度。
+// NewRedisPool 注入一份 redis 实例配置并返回其池句柄，连接池 Key 含租户维度。
 // client 惰性创建（借出时才建立），构造本身不触发网络连接。
-// 命名空间维度用于按命名空间隔离连接会话：同一实例在不同命名空间下派生不同 Key、
-// 绝不共用连接（隔离连接与凭据）。redis vtable 接入必须归属命名空间，故仅提供此带
-// 命名空间的构造器。
-func NewRedisPool(opts *redis.Options, namespace string) *RedisPool {
-	key := redisKey(opts.Addr, opts.DB, namespace)
+// 租户维度用于按租户隔离连接会话：同一实例在不同租户下派生不同 Key、
+// 绝不共用连接（隔离连接与凭据）。redis vtable 接入必须归属租户，故仅提供此带
+// 租户的构造器。
+func NewRedisPool(opts *redis.Options, tenant string) *RedisPool {
+	key := redisKey(opts.Addr, opts.DB, tenant)
 	redisClients.mu.Lock()
 	redisClients.options[key] = opts
 	redisClients.mu.Unlock()
 	return &RedisPool{key: key}
 }
 
-// redisKey 由连接参数与命名空间规范化出实例 Key。语义配置差异或命名空间差异映射
-// 不同 Key，从而在 Manager 中维护相互独立的 client 池；命名空间维度保证同一实例在
-// 不同命名空间下维护相互独立的 client 池。
-func redisKey(addr string, db int, namespace string) resourcepool.Key {
-	return resourcepool.Key(fmt.Sprintf("%s@%s/%d", namespace, addr, db))
+// redisKey 由连接参数与租户规范化出实例 Key。语义配置差异或租户差异映射
+// 不同 Key，从而在 Manager 中维护相互独立的 client 池；租户维度保证同一实例在
+// 不同租户下维护相互独立的 client 池。
+func redisKey(addr string, db int, tenant string) resourcepool.Key {
+	return resourcepool.Key(fmt.Sprintf("%s@%s/%d", tenant, addr, db))
 }
 
 // Acquire 从该实例的池中借出一个可用 client（借出时经 resourcepool 校验，失效自动
@@ -325,11 +325,11 @@ func (redisPlugin) IntrospectSchema(ctx context.Context, cfg any, _ io.Reader) (
 	return schemaColumnsOut(schema), nil
 }
 
-// Register 建池 NewRedisPool(opts, namespace) 并按 Struct 构造数据源。
-func (redisPlugin) Register(_ context.Context, _ *sqlitevtab.SQLitePool, _ *s3.ObjectCache, namespace, _ string, cfg any) (sqlitevtab.Datasource, error) {
+// Register 建池 NewRedisPool(opts, tenant) 并按 Struct 构造数据源。
+func (redisPlugin) Register(_ context.Context, _ *sqlitevtab.SQLitePool, _ *s3.ObjectCache, tenant, _ string, cfg any) (sqlitevtab.Datasource, error) {
 	c := cfg.(*RedisConfig)
 	opts := &redis.Options{Addr: fmt.Sprintf("%s:%d", c.Addr, c.Port), Password: c.Password, DB: c.DB}
-	poolHandle := NewRedisPool(opts, namespace)
+	poolHandle := NewRedisPool(opts, tenant)
 	return redisDatasourceFactory(poolHandle, c.Struct)
 }
 

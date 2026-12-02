@@ -113,7 +113,7 @@ func (a *Atom) String() string {
 // 则触发该条件对应的事件。
 // Expression 为标签标识符的布尔组合（AND / OR / NOT / 括号），其中的标签由 TagRule
 // 识别产生，与具体标签维度（risk / asset / behavior）解耦。
-// 条件与规则为多对一关系，命名空间由所属 TagEventRule 承载，条件自身不冗余存储。
+// 条件与规则为多对一关系，租户由所属 TagEventRule 承载，条件自身不冗余存储。
 // 例如: "在5分钟内，如果标签A和标签B同时出现超过3次，则触发事件"
 type TagEventCondition struct {
 	database.BaseModel
@@ -157,21 +157,21 @@ func (c *TagEventCondition) ExprValidate() (string, error) {
 // TagEventRule 表示标签事件规则，是基于已识别标签的高层次识别规则。
 // 由一条或多条标签事件条件（TagEventCondition）组成，条件中的标签来自
 // TagRule 的识别结果，因此该规则与具体标签维度（risk / asset / behavior）无关。
-// 规则归属命名空间（NamespaceName），不同租户的事件规则相互隔离。
+// 规则归属租户（TenantName），不同租户的事件规则相互隔离。
 // 例如: "登录失败"、"异常访问"、"高风险操作"等事件判定
 type TagEventRule struct {
 	database.BaseModel
-	// Namespace 所属命名空间的关联模型，用于多租户隔离
-	Namespace core.Namespace `gorm:"foreignKey:NamespaceName;references:Name"`
-	// NamespaceName 所属命名空间名称
-	NamespaceName string `gorm:"column:namespace_name;type:VARCHAR(32)"`
+	// Tenant 所属租户的关联模型，用于多租户隔离
+	Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name"`
+	// TenantName 所属租户名称
+	TenantName string `gorm:"column:tenant_name;type:VARCHAR(32)"`
 	// Name 规则名称
 	Name string `gorm:"column:name;type:VARCHAR(255)"`
 	// Enabled 是否启用该规则
 	Enabled bool `gorm:"type:BOOLEAN"`
 	// MatchAll 是否要求规则下所有条件均命中才触发事件；为 false（默认）时任一条件命中即触发
 	MatchAll bool `gorm:"column:match_all;type:BOOLEAN;default:false"`
-	// NotificationGroupID 规则绑定的通知组 ID，nil 表示未绑定，此时使用命名空间默认通知组；
+	// NotificationGroupID 规则绑定的通知组 ID，nil 表示未绑定，此时使用租户默认通知组；
 	// 通知组删除时置空（ON DELETE SET NULL）
 	NotificationGroupID *uint `gorm:"column:notification_group_id;type:INT;constraint:OnUpdate:CASCADE,OnDelete:SET NULL;"`
 	// NotificationTargetID 规则直绑的通知目标 ID，nil 表示未直绑目标；用于向单个目标直接发送通知而无需建组。

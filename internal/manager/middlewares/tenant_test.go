@@ -14,22 +14,22 @@ import (
 	"zhongkuisec.com/zhongkui/internal/models/core"
 )
 
-// setupTenantTestRouter 构造带 i18n、命名空间提取与租户校验的测试路由，处理器回显命名空间。
-func setupTenantTestRouter(cfg *config.NamespaceConfig) *gin.Engine {
+// setupTenantTestRouter 构造带 i18n、租户提取与租户校验的测试路由，处理器回显租户。
+func setupTenantTestRouter(cfg *config.TenantConfig) *gin.Engine {
 	router := gin.New()
 	router.Use(func(c *gin.Context) {
 		c.Set(response.LocalizerCtxName, newTestLocalizer())
 		c.Set(response.TranslatorCtxName, newTestTranslator())
 		c.Next()
 	})
-	router.Use(NamespaceMiddleware(cfg), TenantMiddleware())
+	router.Use(TenantResolveMiddleware(cfg), TenantMiddleware())
 	router.GET("/test", func(c *gin.Context) {
-		namespace, err := GetNamespace(c)
+		tenant, err := GetTenant(c)
 		if err != nil {
 			err.AbortWithGinH(c)
 			return
 		}
-		c.String(http.StatusOK, namespace)
+		c.String(http.StatusOK, tenant)
 	})
 	return router
 }
@@ -42,19 +42,19 @@ func tenantResponseCode(w *httptest.ResponseRecorder) float64 {
 	return code
 }
 
-// TestTenantMiddleware 测试租户校验中间件：存在性、生命周期与缺失命名空间的失败关闭。
+// TestTenantMiddleware 测试租户校验中间件：存在性、生命周期与缺失租户的失败关闭。
 func TestTenantMiddleware(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	Convey("测试 TenantMiddleware 中间件", t, func() {
-		cfg := &config.NamespaceConfig{
-			HeaderName: "X-Namespace",
-			QueryName:  "namespace",
-			CookieName: "namespace",
+		cfg := &config.TenantConfig{
+			HeaderName: "X-Tenant",
+			QueryName:  "tenant",
+			CookieName: "tenant",
 		}
 
-		Convey("正常状态的命名空间应放行并写入上下文", func() {
-			cleanup := setupNamespaceCache("tenant-live")
+		Convey("正常状态的租户应放行并写入上下文", func() {
+			cleanup := setupTenantCache("tenant-live")
 			defer cleanup()
 
 			w := httptest.NewRecorder()
@@ -66,8 +66,8 @@ func TestTenantMiddleware(t *testing.T) {
 			So(w.Body.String(), ShouldEqual, "tenant-live")
 		})
 
-		Convey("不存在的命名空间应返回 400 与 1009", func() {
-			cleanup := setupNamespaceCache(DefaultNamespace)
+		Convey("不存在的租户应返回 400 与 1009", func() {
+			cleanup := setupTenantCache(DefaultTenant)
 			defer cleanup()
 
 			w := httptest.NewRecorder()
@@ -76,13 +76,13 @@ func TestTenantMiddleware(t *testing.T) {
 			setupTenantTestRouter(cfg).ServeHTTP(w, req)
 
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
-			So(tenantResponseCode(w), ShouldEqual, float64(response.CodeNamespaceNotExist))
+			So(tenantResponseCode(w), ShouldEqual, float64(response.CodeTenantNotExist))
 		})
 
-		Convey("已暂停的命名空间应返回 403 与 1409，且后续处理器不执行", func() {
+		Convey("已暂停的租户应返回 403 与 1409，且后续处理器不执行", func() {
 			originalCache := core.Cache
-			suspendedCache := core.NewNamespaceCache()
-			suspendedCache.SetStatus("tenant-paused", core.NamespaceStatusSuspended)
+			suspendedCache := core.NewTenantCache()
+			suspendedCache.SetStatus("tenant-paused", core.TenantStatusSuspended)
 			core.Cache = suspendedCache
 			defer func() { core.Cache = originalCache }()
 
@@ -92,17 +92,17 @@ func TestTenantMiddleware(t *testing.T) {
 			setupTenantTestRouter(cfg).ServeHTTP(w, req)
 
 			So(w.Code, ShouldEqual, http.StatusForbidden)
-			So(tenantResponseCode(w), ShouldEqual, float64(response.CodeNamespaceSuspended))
+			So(tenantResponseCode(w), ShouldEqual, float64(response.CodeTenantSuspended))
 			So(w.Body.String(), ShouldNotContainSubstring, "tenant-paused\"")
 		})
 	})
 }
 
-// TestTenantMiddlewareWithoutNamespace 验证装配缺失（未挂命名空间提取）时失败关闭。
-func TestTenantMiddlewareWithoutNamespace(t *testing.T) {
+// TestTenantMiddlewareWithoutTenant 验证装配缺失（未挂租户提取）时失败关闭。
+func TestTenantMiddlewareWithoutTenant(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	Convey("缺少命名空间时应以 1009 拒绝", t, func() {
+	Convey("缺少租户时应以 1009 拒绝", t, func() {
 		router := gin.New()
 		router.Use(func(c *gin.Context) {
 			c.Set(response.LocalizerCtxName, newTestLocalizer())
@@ -119,6 +119,6 @@ func TestTenantMiddlewareWithoutNamespace(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		So(w.Code, ShouldEqual, http.StatusBadRequest)
-		So(tenantResponseCode(w), ShouldEqual, float64(response.CodeNamespaceNotExist))
+		So(tenantResponseCode(w), ShouldEqual, float64(response.CodeTenantNotExist))
 	})
 }

@@ -76,7 +76,7 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| namespace | string | - | - | - | - |
+| tenant | string | - | - | - | - |
 | ruleID | uint | - | - | - | - |
 | ruleName | string | - | - | - | - |
 | matchAll | bool | - | - | - | - |
@@ -111,7 +111,7 @@
 {
   "events": [
     {
-      "namespace": "string",
+      "tenant": "string",
       "ruleID": 0,
       "ruleName": "string",
       "matchAll": false,

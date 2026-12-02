@@ -11,7 +11,7 @@ McpServer 表示一个注册到平台的远程 MCP（Model Context Protocol）�
 头，是一个 JSON 对象字符串，以加密形式落库（crypto serializer，BYTEA 列），明文经
 HeadersData() 获取。本表有意不出现 command / args / env 列——首版不支持 stdio 本地
 进程，这是从 schema 层杜绝「管理员配置任意本地命令执行」。对应表为 mcp_servers，属全局
-配置，不按命名空间隔离。
+配置，不按租户隔离。
 
 ## 归属域
 

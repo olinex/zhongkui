@@ -17,18 +17,18 @@ import (
 // RegisterRoutes 注册 /api/v1/tag-event 标签事件接口路由。
 // 标签事件分类下的规则管理，与流量审计同级的独立分类；
 // 后续标签事件记录、告警配置、告警记录等功能均在此分类下扩展。
-// 认证 / RBAC / 命名空间等公共中间件挂在父组上继承；核心库 / raw 库 / S3 / SQLite vtable 池 /
+// 认证 / RBAC / 租户等公共中间件挂在父组上继承；核心库 / raw 库 / S3 / SQLite vtable 池 /
 // 标签引擎等静态依赖经 views.Bind 在注册期注入。
 func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl) {
 	tagEventGroup := group.Group(
 		"/tag-event", // 标签事件接口路径前缀
-		// 统一访问控制链：命名空间提取 → 租户校验 → 认证（租户范围内）→ RBAC → 授权
+		// 统一访问控制链：租户提取 → 租户校验 → 认证（租户范围内）→ RBAC → 授权
 		access.Tenant...,
 	)
 
 	// ========== 标签识别规则：/api/v1/tag-event/tag-rule ==========
-	// 标签事件命名空间下的标签识别规则管理（增删改查、启停、校验、dry-run 与版本回滚）。
-	// 命名空间化：规则归属请求命名空间；写路径需要标签引擎中间件失效缓存与广播变更。
+	// 标签事件租户下的标签识别规则管理（增删改查、启停、校验、dry-run 与版本回滚）。
+	// 租户化：规则归属请求租户；写路径需要标签引擎中间件失效缓存与广播变更。
 	{
 		tagRuleGroup := tagEventGroup.Group("/tag-rule")
 		// 标签规则列表查询 - 支持分页、搜索和排序
@@ -44,11 +44,11 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 				Invokable: true,
 			}),
 		)
-		// 创建标签规则 - 创建新的标签识别规则（归属当前请求命名空间）
+		// 创建标签规则 - 创建新的标签识别规则（归属当前请求租户）
 		tagRuleGroup.POST("/create", views.Bind(deps, TagRuleCreate))
 		// 创建标签规则元信息：写入能力，供 AI 在「风险标签 Rego 规则共创」流程中经 api_invoke
-		// 在用户审批后创建规则；名称在当前命名空间同模型分组内唯一，新建默认启用。
-		views.RegisterApi(tagRuleGroup, "/create", "创建标签规则 - 创建新的标签识别规则（归属当前请求命名空间）",
+		// 在用户审批后创建规则；名称在当前租户同模型分组内唯一，新建默认启用。
+		views.RegisterApi(tagRuleGroup, "/create", "创建标签规则 - 创建新的标签识别规则（归属当前请求租户）",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[TagRuleCreateIn]()),
 			views.WithCapability(views.CapabilityMeta{
 				ID:        "tag.rule.create",
@@ -169,10 +169,10 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 				Invokable: true,
 			}),
 		)
-		// 标签规则目标模型样例 - 返回当前命名空间下的系统样例列表，缺失时懒供给
+		// 标签规则目标模型样例 - 返回当前租户下的系统样例列表，缺失时懒供给
 		tagRuleGroup.POST("/model/samples", views.Bind(deps, TagRuleModelSamples))
 		// 标签规则目标模型样例元信息
-		views.RegisterApi(tagRuleGroup, "/model/samples", "标签规则目标模型样例 - 返回当前命名空间下的系统样例列表，缺失时懒供给",
+		views.RegisterApi(tagRuleGroup, "/model/samples", "标签规则目标模型样例 - 返回当前租户下的系统样例列表，缺失时懒供给",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[TagRuleModelIn](), views.WithBodyOutput[TagRuleModelSamplesOut]()),
 			views.WithCapability(views.CapabilityMeta{
 				ID:        "tag.rule.model.samples",
@@ -197,15 +197,15 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 				Invokable: true,
 			}),
 		)
-		// 标签规则 sqlite 语句元信息 - 返回当前命名空间已注册数据源 schema，供 Rego 编辑器 SQL 补全/提示
+		// 标签规则 sqlite 语句元信息 - 返回当前租户已注册数据源 schema，供 Rego 编辑器 SQL 补全/提示
 		tagRuleGroup.POST("/sqlite/meta", views.Bind(deps, TagRuleSqliteMeta))
 		// 标签规则 sqlite 语句元信息
-		views.RegisterApi(tagRuleGroup, "/sqlite/meta", "标签规则 sqlite 语句元信息 - 返回当前命名空间已注册数据源 schema，供 Rego 编辑器 SQL 补全/提示",
+		views.RegisterApi(tagRuleGroup, "/sqlite/meta", "标签规则 sqlite 语句元信息 - 返回当前租户已注册数据源 schema，供 Rego 编辑器 SQL 补全/提示",
 			views.WithMethod(http.MethodPost, views.WithBodyOutput[TagRuleSqliteMetaOut]()),
 			views.WithCapability(views.CapabilityMeta{
 				ID:        "tag.rule.sqlite.meta",
 				Domain:    "tag",
-				Intent:    "查看当前命名空间已注册数据源的 schema",
+				Intent:    "查看当前租户已注册数据源的 schema",
 				Entities:  []string{"datasources"},
 				Access:    capability.AccessRead,
 				Invokable: true,
@@ -214,7 +214,7 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 	}
 
 	// ========== 标签规则样例：/api/v1/tag-event/tag-rule-sample ==========
-	// 标签事件命名空间下的标签规则验证样例管理（样例归属命名空间，model/input 创建后不可变）
+	// 标签事件租户下的标签规则验证样例管理（样例归属租户，model/input 创建后不可变）
 	{
 		tagRuleSampleGroup := tagEventGroup.Group("/tag-rule-sample")
 		// 标签规则样例列表查询 - 支持分页、搜索和排序
@@ -230,10 +230,10 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 				Invokable: true,
 			}),
 		)
-		// 创建标签规则样例 - 创建新的验证样例（归属当前请求命名空间，model/input 创建后不可变）
+		// 创建标签规则样例 - 创建新的验证样例（归属当前请求租户，model/input 创建后不可变）
 		tagRuleSampleGroup.POST("/create", views.Bind(deps, TagRuleSampleCreate))
 		// 创建标签规则样例元信息
-		views.RegisterApi(tagRuleSampleGroup, "/create", "创建标签规则样例 - 创建新的验证样例（归属当前请求命名空间，model/input 创建后不可变）", views.WithMethod(http.MethodPost, views.WithBodyInput[TagRuleSampleCreateIn]()))
+		views.RegisterApi(tagRuleSampleGroup, "/create", "创建标签规则样例 - 创建新的验证样例（归属当前请求租户，model/input 创建后不可变）", views.WithMethod(http.MethodPost, views.WithBodyInput[TagRuleSampleCreateIn]()))
 		// 标签规则样例详情查询 - 根据ID获取样例完整信息
 		tagRuleSampleGroup.POST("/:id/get", views.Bind(deps, TagRuleSampleDetailGet))
 		// 标签规则样例详情元信息
@@ -261,7 +261,7 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 	}
 
 	// ========== 标签事件规则：/api/v1/tag-event/tag-event-rule ==========
-	// 标签事件命名空间下的标签事件规则管理（增删改查、启停、表达式校验、dry-run 与版本回滚）。
+	// 标签事件租户下的标签事件规则管理（增删改查、启停、表达式校验、dry-run 与版本回滚）。
 	// dry-run 查询 tag_summings 所需 raw 库中间件已由 tagEventGroup 父组提供。
 	{
 		tagEventRuleGroup := tagEventGroup.Group("/tag-event-rule")
@@ -398,10 +398,10 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 				Invokable: true,
 			}),
 		)
-		// 批量关闭标签事件记录 - 将当前命名空间下未关闭的事件记录置为 closed
+		// 批量关闭标签事件记录 - 将当前租户下未关闭的事件记录置为 closed
 		eventGroup.POST("/close", views.Bind(deps, TagEventRecordBatchClose))
 		// 批量关闭标签事件记录元信息
-		views.RegisterApi(eventGroup, "/close", "批量关闭标签事件记录 - 将当前命名空间下未关闭的事件记录置为 closed",
+		views.RegisterApi(eventGroup, "/close", "批量关闭标签事件记录 - 将当前租户下未关闭的事件记录置为 closed",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[TagEventRuleBatchIn](), views.WithBodyOutput[views.BatchResultOut]()),
 		)
 		// 命中条件原始数据反查 - 前端透传命中明细的模型、原始记录 ID 列表与入库时间范围，

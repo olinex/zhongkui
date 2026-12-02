@@ -26,16 +26,16 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/testdb"
 )
 
-// datasourceTestNamespace 第三方数据源测试专用命名空间，与迁移种子的 default 隔离。
-const datasourceTestNamespace = "dstest"
+// datasourceTestTenant 第三方数据源测试专用租户，与迁移种子的 default 隔离。
+const datasourceTestTenant = "dstest"
 
 // createDatasourceTestDB 返回共享 PostgreSQL 测试库（testdb.Core 迁移并清空全部业务表）。
-// 进程内先确保测试专用命名空间存在（满足 datasources 的 namespace_name 外键约束）。
+// 进程内先确保测试专用租户存在（满足 datasources 的 tenant_name 外键约束）。
 func createDatasourceTestDB(t *testing.T) *database.DB {
 	db := testdb.Core(t)
-	ns := core.Namespace{Name: datasourceTestNamespace}
-	if err := db.Where(core.Namespace{Name: datasourceTestNamespace}).FirstOrCreate(&ns).Error; err != nil {
-		t.Fatalf("seed datasource test namespace: %v", err)
+	ns := core.Tenant{Name: datasourceTestTenant}
+	if err := db.Where(core.Tenant{Name: datasourceTestTenant}).FirstOrCreate(&ns).Error; err != nil {
+		t.Fatalf("seed datasource test tenant: %v", err)
 	}
 	return db
 }
@@ -58,15 +58,15 @@ func registerDatasourceTestRoutes(r *gin.Engine, db *database.DB, pools *vtab.Po
 	group.POST("/introspect", DatasourceIntrospect)
 }
 
-// setupDatasourceTestRouterWithNamespace 创建测试路由引擎，注入 i18n、日志、数据库、
-// sqlite vtable 池持有者与指定命名空间，用于验证多租户隔离。
-func setupDatasourceTestRouterWithNamespace(db *database.DB, pools *vtab.Pools, namespace string) *gin.Engine {
+// setupDatasourceTestRouterWithTenant 创建测试路由引擎，注入 i18n、日志、数据库、
+// sqlite vtable 池持有者与指定租户，用于验证多租户隔离。
+func setupDatasourceTestRouterWithTenant(db *database.DB, pools *vtab.Pools, tenant string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newTagRuleTestLogger()))
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, namespace)
+		c.Set(middlewares.TenantCtxName, tenant)
 		c.Next()
 	})
 	registerDatasourceTestRoutes(r, db, pools)
@@ -97,7 +97,7 @@ func datasourceIDPath(action string, id uint) string {
 	return "/datasource/" + strconv.FormatUint(uint64(id), 10) + action
 }
 
-// newDatasourceTestPools 创建并登记清理的按命名空间 sqlite vtable 池持有者。
+// newDatasourceTestPools 创建并登记清理的按租户 sqlite vtable 池持有者。
 func newDatasourceTestPools(t *testing.T) *vtab.Pools {
 	t.Helper()
 	pools := vtab.NewPools(nil)
@@ -105,7 +105,7 @@ func newDatasourceTestPools(t *testing.T) *vtab.Pools {
 	return pools
 }
 
-// waitDatasourceRegistered 断言指定命名空间池的裸名 vtable 是否注册。
+// waitDatasourceRegistered 断言指定租户池的裸名 vtable 是否注册。
 func waitDatasourceRegistered(pools *vtab.Pools, ns, name string, want bool) {
 	pool := pools.Pool(ns)
 	So(slices.Contains(pool.Datasources(), name), ShouldEqual, want)
@@ -118,7 +118,7 @@ func TestDatasourceTypes(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := setupDatasourceTestRouterWithNamespace(db, newDatasourceTestPools(t), datasourceTestNamespace)
+		r := setupDatasourceTestRouterWithTenant(db, newDatasourceTestPools(t), datasourceTestTenant)
 
 		w := doDatasourceRequest(r, http.MethodPost, "/datasource/types", nil)
 		So(w.Code, ShouldEqual, http.StatusOK)
@@ -176,7 +176,7 @@ func TestDatasourceCreateAndDetail(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		pools := newDatasourceTestPools(t)
-		r := setupDatasourceTestRouterWithNamespace(db, pools, datasourceTestNamespace)
+		r := setupDatasourceTestRouterWithTenant(db, pools, datasourceTestTenant)
 
 		Convey("合法 redis 数据源创建成功，裸名 vtable 注册且 config 为密文", func() {
 			cfg := `{"addr":"127.0.0.1","port":6379,"db":0,"struct":"string"}`
@@ -190,8 +190,8 @@ func TestDatasourceCreateAndDetail(t *testing.T) {
 			So(w.Code, ShouldEqual, http.StatusOK)
 			var ds core.Datasource
 			So(db.Where("name = ?", "myredis").First(&ds).Error, ShouldBeNil)
-			// 启用状态下数据源以裸名注册在 dstest 命名空间池
-			waitDatasourceRegistered(pools, datasourceTestNamespace, "myredis", true)
+			// 启用状态下数据源以裸名注册在 dstest 租户池
+			waitDatasourceRegistered(pools, datasourceTestTenant, "myredis", true)
 
 			w = doDatasourceRequest(r, http.MethodPost, datasourceIDPath("/get", ds.ID), nil)
 			So(w.Code, ShouldEqual, http.StatusOK)
@@ -225,7 +225,7 @@ func TestDatasourceCreateAndDetail(t *testing.T) {
 			var count int64
 			So(db.Model(&core.Datasource{}).Where("name = ?", "1bad").Count(&count).Error, ShouldBeNil)
 			So(count, ShouldEqual, 0)
-			waitDatasourceRegistered(pools, datasourceTestNamespace, "1bad", false)
+			waitDatasourceRegistered(pools, datasourceTestTenant, "1bad", false)
 		})
 
 		Convey("未支持的类型被拒绝且不落库", func() {
@@ -250,7 +250,7 @@ func TestDatasourceEnableDisable(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		pools := newDatasourceTestPools(t)
-		r := setupDatasourceTestRouterWithNamespace(db, pools, datasourceTestNamespace)
+		r := setupDatasourceTestRouterWithTenant(db, pools, datasourceTestTenant)
 
 		Convey("创建即停用：不常驻 vtable；启用后注册、停用后注销", func() {
 			w := doDatasourceRequest(r, http.MethodPost, "/datasource/create", map[string]any{
@@ -262,15 +262,15 @@ func TestDatasourceEnableDisable(t *testing.T) {
 			So(w.Code, ShouldEqual, http.StatusOK)
 			var ds core.Datasource
 			So(db.Where("name = ?", "kv").First(&ds).Error, ShouldBeNil)
-			waitDatasourceRegistered(pools, datasourceTestNamespace, "kv", false)
+			waitDatasourceRegistered(pools, datasourceTestTenant, "kv", false)
 
 			w = doDatasourceRequest(r, http.MethodPost, "/datasource/enable", map[string]any{"ids": []uint64{uint64(ds.ID)}})
 			So(w.Code, ShouldEqual, http.StatusOK)
-			waitDatasourceRegistered(pools, datasourceTestNamespace, "kv", true)
+			waitDatasourceRegistered(pools, datasourceTestTenant, "kv", true)
 
 			w = doDatasourceRequest(r, http.MethodPost, "/datasource/disable", map[string]any{"ids": []uint64{uint64(ds.ID)}})
 			So(w.Code, ShouldEqual, http.StatusOK)
-			waitDatasourceRegistered(pools, datasourceTestNamespace, "kv", false)
+			waitDatasourceRegistered(pools, datasourceTestTenant, "kv", false)
 		})
 	})
 }
@@ -283,7 +283,7 @@ func TestDatasourceDeleteAndList(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		pools := newDatasourceTestPools(t)
-		r := setupDatasourceTestRouterWithNamespace(db, pools, datasourceTestNamespace)
+		r := setupDatasourceTestRouterWithTenant(db, pools, datasourceTestTenant)
 
 		Convey("创建后列表命中，删除后注销且列表为空", func() {
 			w := doDatasourceRequest(r, http.MethodPost, "/datasource/create", map[string]any{
@@ -295,7 +295,7 @@ func TestDatasourceDeleteAndList(t *testing.T) {
 			So(w.Code, ShouldEqual, http.StatusOK)
 			var ds core.Datasource
 			So(db.Where("name = ?", "dropped").First(&ds).Error, ShouldBeNil)
-			waitDatasourceRegistered(pools, datasourceTestNamespace, "dropped", true)
+			waitDatasourceRegistered(pools, datasourceTestTenant, "dropped", true)
 
 			w = doDatasourceRequest(r, http.MethodPost, "/datasource/list", map[string]any{
 				"page":     1,
@@ -317,7 +317,7 @@ func TestDatasourceDeleteAndList(t *testing.T) {
 			var count int64
 			So(db.Model(&core.Datasource{}).Where("name = ?", "dropped").Count(&count).Error, ShouldBeNil)
 			So(count, ShouldEqual, 0)
-			waitDatasourceRegistered(pools, datasourceTestNamespace, "dropped", false)
+			waitDatasourceRegistered(pools, datasourceTestTenant, "dropped", false)
 		})
 	})
 }
@@ -330,7 +330,7 @@ func TestDatasourceTestAndIntrospect(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		pools := newDatasourceTestPools(t)
-		r := setupDatasourceTestRouterWithNamespace(db, pools, datasourceTestNamespace)
+		r := setupDatasourceTestRouterWithTenant(db, pools, datasourceTestTenant)
 
 		Convey("sqlite_file 连接测试恒失败（无网络连接），message 非空", func() {
 			w := doDatasourceRequest(r, http.MethodPost, "/datasource/test", map[string]any{

@@ -1,8 +1,8 @@
 // 本文件定义 AI 技能模型（AgentSkill）：每条技能由名称、明文描述与正文（技能内容）组成，
-// 正文经 crypto 序列化器加密存储（列类型 BYTEA），避免明文落库；同一命名空间内未删除的技能
-// 名称唯一。技能分两类来源共用同一张表：命名空间级自定义技能由用户维护、正文必填；代码声明的
-// 内置技能固定落在 base.SystemNamespace 命名空间，注册信息（名称 / 明文描述 / 启停）由 fixture
-// 注入，正文为空、由 internal/ai/skill 的代码注册表按名提供，跨命名空间恒可用。
+// 正文经 crypto 序列化器加密存储（列类型 BYTEA），避免明文落库；同一租户内未删除的技能
+// 名称唯一。技能分两类来源共用同一张表：租户级自定义技能由用户维护、正文必填；代码声明的
+// 内置技能固定落在 base.SystemTenant 租户，注册信息（名称 / 明文描述 / 启停）由 fixture
+// 注入，正文为空、由 internal/ai/skill 的代码注册表按名提供，跨租户恒可用。
 package ai
 
 import (
@@ -23,18 +23,18 @@ import (
 )
 
 // AgentSkill 表示一条 AI 技能定义，记录技能名称、明文描述与加密正文，并提供启停开关。
-// 对应表为 agent_skills：自定义技能按命名空间隔离；内置技能固定位于 base.SystemNamespace，
+// 对应表为 agent_skills：自定义技能按租户隔离；内置技能固定位于 base.SystemTenant，
 // 正文为空（Content 为 nil），由代码注册表按名提供。
 type AgentSkill struct {
 	gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
 
-	// Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-	Namespace coremodel.Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-	// NamespaceName 所属命名空间名称，多租户隔离字段；内置技能固定为 base.SystemNamespace
-	NamespaceName string `gorm:"type:VARCHAR(32);index:idx_agent_skills_namespace"`
+	// Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+	Tenant coremodel.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+	// TenantName 所属租户名称，多租户隔离字段；内置技能固定为 base.SystemTenant
+	TenantName string `gorm:"type:VARCHAR(32);index:idx_agent_skills_tenant"`
 	// Source 技能来源：custom | builtin，取值见 SkillSource（枚举类 agentSkillSource）
 	Source SkillSource `gorm:"type:VARCHAR(16);not null;default:'custom';index:idx_agent_skills_source"`
-	// Name 技能名称，同一命名空间内未删除的技能名称唯一；内置技能同时是代码注册表的对齐键
+	// Name 技能名称，同一租户内未删除的技能名称唯一；内置技能同时是代码注册表的对齐键
 	Name string `gorm:"type:VARCHAR(64)"`
 	// Description 技能描述（明文存储），便于在技能列表中识别技能用途
 	Description string `gorm:"type:VARCHAR(256)"`

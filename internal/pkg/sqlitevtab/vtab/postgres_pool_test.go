@@ -50,9 +50,9 @@ func TestPostgresPool(t *testing.T) {
 		So(db, ShouldNotBeNil) // sql.OpenDB 在此不建立物理连接
 	})
 
-	Convey("命名空间隔离派生不同于默认 Key", t, func() {
-		poolA := NewPostgresPool(&PostgresConfig{Addr: "127.0.0.1", Port: 5432, User: "u", DBName: "app", Namespace: "ns1"})
-		poolB := NewPostgresPool(&PostgresConfig{Addr: "127.0.0.1", Port: 5432, User: "u", DBName: "app", Namespace: "ns2"})
+	Convey("租户隔离派生不同于默认 Key", t, func() {
+		poolA := NewPostgresPool(&PostgresConfig{Addr: "127.0.0.1", Port: 5432, User: "u", DBName: "app", Tenant: "ns1"})
+		poolB := NewPostgresPool(&PostgresConfig{Addr: "127.0.0.1", Port: 5432, User: "u", DBName: "app", Tenant: "ns2"})
 		So(poolA.key, ShouldNotEqual, poolB.key)
 	})
 }

@@ -8,8 +8,8 @@
 - [func WithDocIDs\(docIDs \[\]uint\) retriever.Option](<#WithDocIDs>)
 - [func WithFormat\(format docconv.Format\) retriever.Option](<#WithFormat>)
 - [func WithFusion\(fusion string\) retriever.Option](<#WithFusion>)
-- [func WithNamespace\(namespaceName string\) retriever.Option](<#WithNamespace>)
 - [func WithRetrieveTopK\(topK int\) retriever.Option](<#WithRetrieveTopK>)
+- [func WithTenant\(tenantName string\) retriever.Option](<#WithTenant>)
 - [func WithWeights\(weights retrieval.FusionWeights\) retriever.Option](<#WithWeights>)
 - [type ChunkJudgment](<#ChunkJudgment>)
 - [type ChunkOverview](<#ChunkOverview>)
@@ -33,8 +33,8 @@
   - [func \(k \*Knowledge\) DeleteDocument\(ctx context.Context, docID uint\) error](<#Knowledge.DeleteDocument>)
   - [func \(k \*Knowledge\) IndexDocument\(ctx context.Context, doc \*ai.KnowledgeDocument\) error](<#Knowledge.IndexDocument>)
   - [func \(k \*Knowledge\) Reindex\(ctx context.Context, doc \*ai.KnowledgeDocument\) error](<#Knowledge.Reindex>)
-  - [func \(k \*Knowledge\) ReindexNamespace\(ctx context.Context, namespaceName string, report contract.SyncReporter\) \(int, error\)](<#Knowledge.ReindexNamespace>)
-  - [func \(k \*Knowledge\) SyncGeneratedDocs\(ctx context.Context, namespaceName string, format docconv.Format, docs \[\]GeneratedKnowledgeDoc, report contract.SyncReporter\) error](<#Knowledge.SyncGeneratedDocs>)
+  - [func \(k \*Knowledge\) ReindexTenant\(ctx context.Context, tenantName string, report contract.SyncReporter\) \(int, error\)](<#Knowledge.ReindexTenant>)
+  - [func \(k \*Knowledge\) SyncGeneratedDocs\(ctx context.Context, tenantName string, format docconv.Format, docs \[\]GeneratedKnowledgeDoc, report contract.SyncReporter\) error](<#Knowledge.SyncGeneratedDocs>)
 - [type RetrieveOptions](<#RetrieveOptions>)
 - [type Retriever](<#Retriever>)
   - [func NewRetriever\(db \*database.DB, embed port.Embedder, resolver port.ChatResolver, params \*config.Params, logger \*logging.Logger\) \(\*Retriever, error\)](<#NewRetriever>)
@@ -81,15 +81,6 @@ func WithFusion(fusion string) retriever.Option
 
 WithFusion 设置融合策略（rrf 或 weighted）。
 
-<a name="WithNamespace"></a>
-## func [WithNamespace](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/knowledge/retriever.go#L45>)
-
-```go
-func WithNamespace(namespaceName string) retriever.Option
-```
-
-WithNamespace 设置检索命名空间。
-
 <a name="WithRetrieveTopK"></a>
 ## func [WithRetrieveTopK](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/knowledge/retriever.go#L66>)
 
@@ -98,6 +89,15 @@ func WithRetrieveTopK(topK int) retriever.Option
 ```
 
 WithRetrieveTopK 设置重排后保留的最终条数。
+
+<a name="WithTenant"></a>
+## func [WithTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/knowledge/retriever.go#L45>)
+
+```go
+func WithTenant(tenantName string) retriever.Option
+```
+
+WithTenant 设置检索租户。
 
 <a name="WithWeights"></a>
 ## func [WithWeights](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/knowledge/retriever.go#L87>)
@@ -212,7 +212,7 @@ type ChunkOverviewSummary struct {
 <a name="Collector"></a>
 ## type [Collector](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/knowledge/collector.go#L16-L23>)
 
-Collector 是单次运行内的知识检索采集器：并发安全地累积 knowledge\_search 工具每次检索命中的 retrieval.RetrievalResult，供 Agent 在流末尾取回并写入引用来源。工具在生成 goroutine 内执行、 收尾阶段随后读取，故以互斥锁保护内部切片。 采集器同时为每次命中去重并分配本次运行内稳定的 1 起来源编号：同一分块（命名空间 \+ 文档 \+ 分块序号）在多次检索中只占一个编号，正文中的 \[n\] 标注因而不受后续检索追加影响。
+Collector 是单次运行内的知识检索采集器：并发安全地累积 knowledge\_search 工具每次检索命中的 retrieval.RetrievalResult，供 Agent 在流末尾取回并写入引用来源。工具在生成 goroutine 内执行、 收尾阶段随后读取，故以互斥锁保护内部切片。 采集器同时为每次命中去重并分配本次运行内稳定的 1 起来源编号：同一分块（租户 \+ 文档 \+ 分块序号）在多次检索中只占一个编号，正文中的 \[n\] 标注因而不受后续检索追加影响。
 
 ```go
 type Collector struct {
@@ -450,23 +450,23 @@ func (k *Knowledge) Reindex(ctx context.Context, doc *ai.KnowledgeDocument) erro
 
 Reindex 重新切片并重建文档的分块索引。IndexDocument 本身即在事务内先清旧块， 因此 Reindex 直接复用 IndexDocument。
 
-<a name="Knowledge.ReindexNamespace"></a>
-### func \(\*Knowledge\) [ReindexNamespace](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/knowledge/index.go#L155>)
+<a name="Knowledge.ReindexTenant"></a>
+### func \(\*Knowledge\) [ReindexTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/knowledge/index.go#L155>)
 
 ```go
-func (k *Knowledge) ReindexNamespace(ctx context.Context, namespaceName string, report contract.SyncReporter) (int, error)
+func (k *Knowledge) ReindexTenant(ctx context.Context, tenantName string, report contract.SyncReporter) (int, error)
 ```
 
-ReindexNamespace 以当前 embedding 模型为准，重建命名空间下全部知识文档的分块与向量索引： 逐篇读取文档正文（经 crypto 序列化器解密）后复用 indexDocument 重新切片、向量化与落库， 供更换 embedding 模型（维度或语义变化）后让 knowledge\_chunks 与当前模型对齐。仅处理未软删除 的文档，不改文档正文；返回实际重建的文档篇数，中途失败即返回该错误（已处理的文档不回滚， 再次执行按同一全集继续收敛）。report 为进度上报入口（为 nil 时不上报）：查询文档后上报一次 Start\(文档总数\)，每篇成功后上报一次 Step（Action=contract.SyncActionReindex，含标题、耗时与 token 用量）， 结束（含提前失败）时经 defer 上报一次 Finish。namespaceName 为空时返回英文错误。
+ReindexTenant 以当前 embedding 模型为准，重建租户下全部知识文档的分块与向量索引： 逐篇读取文档正文（经 crypto 序列化器解密）后复用 indexDocument 重新切片、向量化与落库， 供更换 embedding 模型（维度或语义变化）后让 knowledge\_chunks 与当前模型对齐。仅处理未软删除 的文档，不改文档正文；返回实际重建的文档篇数，中途失败即返回该错误（已处理的文档不回滚， 再次执行按同一全集继续收敛）。report 为进度上报入口（为 nil 时不上报）：查询文档后上报一次 Start\(文档总数\)，每篇成功后上报一次 Step（Action=contract.SyncActionReindex，含标题、耗时与 token 用量）， 结束（含提前失败）时经 defer 上报一次 Finish。tenantName 为空时返回英文错误。
 
 <a name="Knowledge.SyncGeneratedDocs"></a>
 ### func \(\*Knowledge\) [SyncGeneratedDocs](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/knowledge/generated_docs.go#L77>)
 
 ```go
-func (k *Knowledge) SyncGeneratedDocs(ctx context.Context, namespaceName string, format docconv.Format, docs []GeneratedKnowledgeDoc, report contract.SyncReporter) error
+func (k *Knowledge) SyncGeneratedDocs(ctx context.Context, tenantName string, format docconv.Format, docs []GeneratedKnowledgeDoc, report contract.SyncReporter) error
 ```
 
-SyncGeneratedDocs 以传入的生成文档集为准，幂等同步指定命名空间下 format 分区的文档：新增文档集 中新出现的条目、更新正文变化的条目、删除库中已有但文档集已移除的条目；正文未变的条目原样保留 （不重复向量化、不产生重复条目）。文档集由调用方从注释抽取模型派生后传入，本方法不自行派生。 全程逐条幂等，任一步失败即返回错误（已成功处理的条目不回滚，下次触发按同一差异计划继续收敛）。 report 为进度上报入口（为 nil 时不上报）：计划构建后上报一次 Start\(计划总条数\)，每条成功后上报 一次 Step（含动作、标题、耗时与 token 用量），结束（含提前失败）时经 defer 上报一次 Finish。 namespaceName 为空时返回英文错误。
+SyncGeneratedDocs 以传入的生成文档集为准，幂等同步指定租户下 format 分区的文档：新增文档集 中新出现的条目、更新正文变化的条目、删除库中已有但文档集已移除的条目；正文未变的条目原样保留 （不重复向量化、不产生重复条目）。文档集由调用方从注释抽取模型派生后传入，本方法不自行派生。 全程逐条幂等，任一步失败即返回错误（已成功处理的条目不回滚，下次触发按同一差异计划继续收敛）。 report 为进度上报入口（为 nil 时不上报）：计划构建后上报一次 Start\(计划总条数\)，每条成功后上报 一次 Step（含动作、标题、耗时与 token 用量），结束（含提前失败）时经 defer 上报一次 Finish。 tenantName 为空时返回英文错误。
 
 <a name="RetrieveOptions"></a>
 ## type [RetrieveOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/knowledge/retriever.go#L26-L42>)
@@ -475,8 +475,8 @@ RetrieveOptions 是 Retriever.Retrieve 的实现专属调用参数，经 retriev
 
 ```go
 type RetrieveOptions struct {
-    // NamespaceName 限定检索的命名空间（多租户隔离）
-    NamespaceName string
+    // TenantName 限定检索的租户（多租户隔离）
+    TenantName string
     // DocIDs 限定检索的文档 ID 列表，为空表示不限定
     DocIDs []uint
     // Format 限定检索的知识文档格式分区（如 native_api / schema / capability / generated），
@@ -543,14 +543,14 @@ TouchUsage 递增给定知识文档的 use\_count 与 last\_used\_at；ids 为�
 <a name="Searcher"></a>
 ## type [Searcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/knowledge/searcher.go#L20-L29>)
 
-Searcher 是 tools.KnowledgeSearcher 的检索侧实现：持有检索器与本次运行的命名空间/文档限定， 把模型入参 query 转成一次 Retriever.Retrieve 调用，并把命中同时记入采集器与转换为 tools.KnowledgeHit 返回。
+Searcher 是 tools.KnowledgeSearcher 的检索侧实现：持有检索器与本次运行的租户/文档限定， 把模型入参 query 转成一次 Retriever.Retrieve 调用，并把命中同时记入采集器与转换为 tools.KnowledgeHit 返回。
 
 ```go
 type Searcher struct {
     // Retriever 知识检索器
     Retriever retriever.Retriever
-    // NamespaceName 本次运行限定的命名空间
-    NamespaceName string
+    // TenantName 本次运行限定的租户
+    TenantName string
     // DocIDs 本次运行限定的文档 ID 列表（为空表示不限定）
     DocIDs []uint
     // Collector 命中采集器（可空）
@@ -565,4 +565,4 @@ type Searcher struct {
 func (s *Searcher) Search(ctx context.Context, query string, format docconv.Format) ([]tools.KnowledgeHit, error)
 ```
 
-Search 按 query 与可选分区对当前命名空间的知识库执行一次混合检索：命名空间与文档限定由 Searcher 持有，模型只能选择分区（format）；检索失败以 errors.WithStack 包装返回（英文）， 成功时把命中记入采集器并转换为 tools.KnowledgeHit 列表返回。
+Search 按 query 与可选分区对当前租户的知识库执行一次混合检索：租户与文档限定由 Searcher 持有，模型只能选择分区（format）；检索失败以 errors.WithStack 包装返回（英文）， 成功时把命中记入采集器并转换为 tools.KnowledgeHit 列表返回。

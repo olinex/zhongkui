@@ -326,14 +326,14 @@ func TestTagEventRule_Fields(t *testing.T) {
 					CreatedAt: now.Add(-time.Hour),
 					UpdatedAt: now,
 				},
-				NamespaceName: "default",
-				Name:          "login_failed",
-				Enabled:       true,
-				Description:   "用户登录失败事件",
+				TenantName:  "default",
+				Name:        "login_failed",
+				Enabled:     true,
+				Description: "用户登录失败事件",
 			}
 
 			convey.So(tag.ID, convey.ShouldEqual, 1)
-			convey.So(tag.NamespaceName, convey.ShouldEqual, "default")
+			convey.So(tag.TenantName, convey.ShouldEqual, "default")
 			convey.So(tag.Name, convey.ShouldEqual, "login_failed")
 			convey.So(tag.Enabled, convey.ShouldBeTrue)
 			convey.So(tag.Description, convey.ShouldEqual, "用户登录失败事件")

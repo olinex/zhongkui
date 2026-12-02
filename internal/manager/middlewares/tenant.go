@@ -13,44 +13,44 @@ import (
 // 由 TenantMiddleware 在租户校验通过后写入，供后续中间件 / 处理器读取，避免重复回源。
 const TenantStatusCtxName = "tenant-status"
 
-// ValidateTenant 校验当前请求所属租户：命名空间必须已被解析、存在且处于 active。
+// ValidateTenant 校验当前请求所属租户：租户必须已被解析、存在且处于 active。
 //
-// 校验通过时把生命周期状态写入上下文（TenantStatusCtxName）并返回命名空间名称。
-// 命名空间缺失或不存在返回 response.ErrNampspaceDoesNotExist；已暂停返回
-// response.ErrNamespaceSuspended。状态归一（空值按 active 处理）由 core.NamespaceStatus 保证，
+// 校验通过时把生命周期状态写入上下文（TenantStatusCtxName）并返回租户名称。
+// 租户缺失或不存在返回 response.ErrTenantDoesNotExist；已暂停返回
+// response.ErrTenantSuspended。状态归一（空值按 active 处理）由 core.TenantStatus 保证，
 // 故此处只与 active 比较，无需再处理空串。
 //
 // 参数：
-//   - c: Gin 请求上下文（须已执行 NamespaceMiddleware）
+//   - c: Gin 请求上下文（须已执行 TenantResolveMiddleware）
 //
 // 返回值：
-//   - string: 通过校验的命名空间名称；失败时为空串或原始命名空间
+//   - string: 通过校验的租户名称；失败时为空串或原始租户
 //   - *response.CodeError: 失败原因，nil 表示通过
 func ValidateTenant(c *gin.Context) (string, *response.CodeError) {
-	namespace := CurrentNamespace(c)
-	if namespace == "" {
-		return "", response.ErrNampspaceDoesNotExist
+	tenant := CurrentTenant(c)
+	if tenant == "" {
+		return "", response.ErrTenantDoesNotExist
 	}
-	status, ok := core.NamespaceStatus(namespace)
+	status, ok := core.TenantStatus(tenant)
 	if !ok {
-		return "", response.ErrNampspaceDoesNotExist
+		return "", response.ErrTenantDoesNotExist
 	}
-	if status != core.NamespaceStatusActive {
-		return namespace, response.ErrNamespaceSuspended
+	if status != core.TenantStatusActive {
+		return tenant, response.ErrTenantSuspended
 	}
 	c.Set(TenantStatusCtxName, status)
-	return namespace, nil
+	return tenant, nil
 }
 
-// TenantMiddleware 创建一个租户校验中间件：命名空间必须存在且处于 active。
+// TenantMiddleware 创建一个租户校验中间件：租户必须存在且处于 active。
 //
 // 本中间件是租户路由访问控制的第一步，必须先于认证执行——凭据（访问密钥 / JWT）都要在
 // 已知租户范围内判定自身可用性。它只回答「这个请求属于哪个（可用）租户」，不涉及任何
 // 凭据与权限：凭据范围在认证器内判定，接口权限由 Authorize 的 RBAC 判定。
 //
 // 拒绝语义：
-//   - 命名空间缺失或不存在 → response.ErrNampspaceDoesNotExist（1009 / 400）
-//   - 命名空间已暂停 → response.ErrNamespaceSuspended（1409 / 403）
+//   - 租户缺失或不存在 → response.ErrTenantDoesNotExist（1009 / 400）
+//   - 租户已暂停 → response.ErrTenantSuspended（1409 / 403）
 //
 // 边界：本判定只覆盖 HTTP 管理端；gRPC Reporter 与采集 / 后台处理链路不经过此处，
 // 暂停期间仍继续工作（语义见 AGENTS.md「暂停只停管理端，不停采集」）。
@@ -61,10 +61,10 @@ func TenantMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		_, span := StartMiddlewareSpan(c, "tenant")
 		defer span.End()
-		namespace, codeErr := ValidateTenant(c)
+		tenant, codeErr := ValidateTenant(c)
 		if codeErr != nil {
 			span.SetAttributes(
-				attribute.String("namespace", namespace),
+				attribute.String("tenant", tenant),
 				attribute.Bool("tenantAvailable", false),
 			)
 			span.SetStatus(codes.Error, "tenant is not available")
@@ -72,8 +72,8 @@ func TenantMiddleware() gin.HandlerFunc {
 			return
 		}
 		span.SetAttributes(
-			attribute.String("namespace", namespace),
-			attribute.String("namespaceStatus", core.NamespaceStatusActive),
+			attribute.String("tenant", tenant),
+			attribute.String("tenantStatus", core.TenantStatusActive),
 		)
 		span.SetStatus(codes.Ok, "tenant is active")
 		c.Next()

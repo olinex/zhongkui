@@ -4,7 +4,7 @@
 // 本文件实现内置工具 memory_write：Agent 在工具循环中自主把一条值得在后续轮次/会话复用的长期
 // 记忆交给运行期注入的记忆写入器落库。工具本身无状态：写入器接口 MemoryWriter 与入参
 // MemoryWriteInput 声明在本包，由 internal/ai 适配实现（internal/ai 单向依赖本包，故接口与类型
-// 必须留在本包内以避免导入环）；归属信息（命名空间 / Agent 类型 / 来源会话）与写入器一同经 ctx
+// 必须留在本包内以避免导入环）；归属信息（租户 / Agent 类型 / 来源会话）与写入器一同经 ctx
 // 注入，取不到时工具返回英文错误。参数 schema 由 eino 的 tool/utils.InferTool 按入参结构体推导。
 
 package tools
@@ -30,8 +30,8 @@ type memoryRuntimeKey struct{}
 // 轻量校验，缺省与规范化（如 kind 缺省 fact、正文规范化与去重）一律由写入器实现（internal/ai
 // 的适配器）负责。
 type MemoryWriteInput struct {
-	// NamespaceName 所属命名空间
-	NamespaceName string
+	// TenantName 所属租户
+	TenantName string
 	// AgentKind 所属 Agent 类型
 	AgentKind aimodel.AgentKind
 	// SessionID 来源会话 ID，必须非 0：记忆按会话隔离，只在来源会话内可见
@@ -58,8 +58,8 @@ type MemoryWriter interface {
 type MemoryRuntime struct {
 	// Writer 记忆写入器（nil 时工具返回英文错误）
 	Writer MemoryWriter
-	// NamespaceName 本次运行所属命名空间
-	NamespaceName string
+	// TenantName 本次运行所属租户
+	TenantName string
 	// AgentKind 本次运行所属 Agent 类型
 	AgentKind aimodel.AgentKind
 	// SessionID 本次运行的来源会话 ID
@@ -112,7 +112,7 @@ type memoryWriteResult struct {
 // ctx，参数 schema 由入参结构体推导。
 var memoryWriteTool = mustInferTool(
 	"memory_write",
-	"保存一条值得在本会话后续轮次中复用的长期记忆：稳定的事实、用户偏好、决定或产出的成果。命名空间、Agent 类型与会话取自本次运行；该记忆仅在本会话内可见。",
+	"保存一条值得在本会话后续轮次中复用的长期记忆：稳定的事实、用户偏好、决定或产出的成果。租户、Agent 类型与会话取自本次运行；该记忆仅在本会话内可见。",
 	func(ctx context.Context, in memoryWriteArgs) (memoryWriteResult, error) {
 		content := strings.TrimSpace(in.Content)
 		if content == "" {
@@ -129,13 +129,13 @@ var memoryWriteTool = mustInferTool(
 			return memoryWriteResult{}, errors.New("memory_write: no memory runtime in context")
 		}
 		id, err := rt.Writer.WriteMemory(ctx, MemoryWriteInput{
-			NamespaceName: rt.NamespaceName,
-			AgentKind:     rt.AgentKind,
-			SessionID:     rt.SessionID,
-			UserID:        rt.UserID,
-			Kind:          kind,
-			Title:         in.Title,
-			Content:       content,
+			TenantName: rt.TenantName,
+			AgentKind:  rt.AgentKind,
+			SessionID:  rt.SessionID,
+			UserID:     rt.UserID,
+			Kind:       kind,
+			Title:      in.Title,
+			Content:    content,
 		})
 		if err != nil {
 			return memoryWriteResult{}, errors.WithStack(err)

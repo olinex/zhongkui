@@ -27,15 +27,15 @@ import (
 // sessionTestUserID 是 AI 会话视图测试使用的属主用户 ID（写入会话的 user_id 并作为请求用户）。
 const sessionTestUserID = uint(1)
 
-// newSessionTestRouter 创建 AI 会话测试路由引擎，注入 i18n、日志、核心库、命名空间、当前用户
+// newSessionTestRouter 创建 AI 会话测试路由引擎，注入 i18n、日志、核心库、租户、当前用户
 // 与 AI 运行时。
-func newSessionTestRouter(db *database.DB, namespace string, rt *ai.Runtime) *gin.Engine {
+func newSessionTestRouter(db *database.DB, tenant string, rt *ai.Runtime) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newKnowledgeTestLogger()))
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, namespace)
+		c.Set(middlewares.TenantCtxName, tenant)
 		user := &core.User{}
 		user.ID = sessionTestUserID
 		c.Set(middlewares.UserCtxName, user)
@@ -55,7 +55,7 @@ func seedBranchSourceSession(t *testing.T, db *database.DB, title string) *model
 	if err != nil {
 		t.Fatalf("NewStore error = %v", err)
 	}
-	src, err := store.CreateSession(context.Background(), knowledgeTestNamespace, title, modelsai.SlotStandard, modelsai.AgentKindKnowledge, sessionTestUserID)
+	src, err := store.CreateSession(context.Background(), knowledgeTestTenant, title, modelsai.SlotStandard, modelsai.AgentKindKnowledge, sessionTestUserID)
 	if err != nil {
 		t.Fatalf("CreateSession error = %v", err)
 	}
@@ -70,11 +70,11 @@ func seedBranchSourceSession(t *testing.T, db *database.DB, title string) *model
 	}
 	for _, m := range messages {
 		if _, err := store.AppendMessage(context.Background(), &modelsai.AgentMessage{
-			SessionID:     src.ID,
-			NamespaceName: knowledgeTestNamespace,
-			UserID:        sessionTestUserID,
-			Role:          m.role,
-			Content:       serializer.NewCrypto([]byte(m.content)),
+			SessionID:  src.ID,
+			TenantName: knowledgeTestTenant,
+			UserID:     sessionTestUserID,
+			Role:       m.role,
+			Content:    serializer.NewCrypto([]byte(m.content)),
 		}); err != nil {
 			t.Fatalf("AppendMessage error = %v", err)
 		}
@@ -92,7 +92,7 @@ func TestAgentSessionCreate(t *testing.T) {
 		})
 		// 启用运行时只绑定 standard 与 embedding 档位：flash 档位未绑定，主题生成本次走兜底路径
 		rt := newEnabledAiRuntime(t, db)
-		r := newSessionTestRouter(db, knowledgeTestNamespace, rt)
+		r := newSessionTestRouter(db, knowledgeTestTenant, rt)
 
 		Convey("首条问题生成会话主题并落库", func() {
 			query := "如何配置标签规则"
@@ -113,7 +113,7 @@ func TestAgentSessionCreate(t *testing.T) {
 			var row modelsai.AgentSession
 			So(db.Where("id = ?", resp.Data.ID).First(&row).Error, ShouldBeNil)
 			So(row.Title, ShouldEqual, query)
-			So(row.NamespaceName, ShouldEqual, knowledgeTestNamespace)
+			So(row.TenantName, ShouldEqual, knowledgeTestTenant)
 		})
 
 		Convey("缺失首个问题被拒绝且不落库", func() {
@@ -121,7 +121,7 @@ func TestAgentSessionCreate(t *testing.T) {
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
 			var count int64
 			So(db.Model(&modelsai.AgentSession{}).
-				Where("namespace_name = ?", knowledgeTestNamespace).Count(&count).Error, ShouldBeNil)
+				Where("tenant_name = ?", knowledgeTestTenant).Count(&count).Error, ShouldBeNil)
 			So(count, ShouldEqual, 0)
 		})
 
@@ -150,7 +150,7 @@ func TestAgentSessionBranch(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		rt := newEnabledAiRuntime(t, db)
-		r := newSessionTestRouter(db, knowledgeTestNamespace, rt)
+		r := newSessionTestRouter(db, knowledgeTestTenant, rt)
 		src := seedBranchSourceSession(t, db, "源会话")
 
 		w := doKnowledgeJSONRequest(r, http.MethodPost, "/ai/session/"+strconv.FormatUint(uint64(src.ID), 10)+"/branch", map[string]any{
@@ -170,14 +170,14 @@ func TestAgentSessionBranch(t *testing.T) {
 
 		store, err := sessionstore.NewStore(db)
 		So(err, ShouldBeNil)
-		branched, err := store.ListMessages(context.Background(), resp.Data.ID, knowledgeTestNamespace, sessionTestUserID, 0, 0)
+		branched, err := store.ListMessages(context.Background(), resp.Data.ID, knowledgeTestTenant, sessionTestUserID, 0, 0)
 		So(err, ShouldBeNil)
 		So(len(branched), ShouldEqual, 2)
 		So(string(branched[0].Content.Value()), ShouldEqual, "u1")
 		So(string(branched[1].Content.Value()), ShouldEqual, "a1")
 
 		// 源会话消息不受分支影响。
-		source, err := store.ListMessages(context.Background(), src.ID, knowledgeTestNamespace, sessionTestUserID, 0, 0)
+		source, err := store.ListMessages(context.Background(), src.ID, knowledgeTestTenant, sessionTestUserID, 0, 0)
 		So(err, ShouldBeNil)
 		So(len(source), ShouldEqual, 4)
 	})

@@ -27,22 +27,22 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
-// agentSessionFromParam 解析 :sessionID 并校验会话归属（命名空间 + 属主）；失败时已中断请求并返回 nil。
-func agentSessionFromParam(c *gin.Context, comps *ai.Components, namespace string, userID uint) *modelsai.AgentSession {
+// agentSessionFromParam 解析 :sessionID 并校验会话归属（租户 + 属主）；失败时已中断请求并返回 nil。
+func agentSessionFromParam(c *gin.Context, comps *ai.Components, tenant string, userID uint) *modelsai.AgentSession {
 	sessionID, ok := views.GetUint64Param(c, "sessionID")
 	if !ok {
 		return nil
 	}
-	return getOwnedAgentSession(c, comps, uint(sessionID), namespace, userID)
+	return getOwnedAgentSession(c, comps, uint(sessionID), tenant, userID)
 }
 
 // AgentChat 处理启动（或抢占）一轮对话的请求（SSE，路由 POST /agent/:sessionID/chat）。
-// 校验命名空间 / AI 功能 / 属主 / 会话归属后，按会话锁定状态拒绝已达轮次上限的会话；请求可选指定
-// 本轮技能（SkillID），非 0 时须存在、属于当前命名空间且已启用，否则以 400 拒绝（绝不静默忽略）；
+// 校验租户 / AI 功能 / 属主 / 会话归属后，按会话锁定状态拒绝已达轮次上限的会话；请求可选指定
+// 本轮技能（SkillID），非 0 时须存在、属于当前租户且已启用，否则以 400 拒绝（绝不静默忽略）；
 // 随后把请求装配为 turns.ChatInput 交给 turns.Manager.Chat，运行在独立 goroutine 中执行，本接口只
 // 负责订阅并转发事件。客户端断开只 detach 订阅，回合继续执行并写入会话缓冲。
 func AgentChat(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -58,7 +58,7 @@ func AgentChat(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	session := agentSessionFromParam(c, comps, namespace, userID)
+	session := agentSessionFromParam(c, comps, tenant, userID)
 	if session == nil {
 		return
 	}
@@ -74,7 +74,7 @@ func AgentChat(c *gin.Context, deps views.Deps) {
 	// 本轮显式选用技能时先解析引用并校验可用性（内置技能查代码注册表，自定义技能查当前命名
 	// 空间且须启用）；任一条不满足即 400 拒绝，绝不静默忽略或降级为「未选技能」。
 	chatInput := newChatInput(session, in)
-	selection, ok := resolveChatSkill(c, comps, namespace, in)
+	selection, ok := resolveChatSkill(c, comps, tenant, in)
 	if !ok {
 		return
 	}
@@ -96,7 +96,7 @@ func AgentChat(c *gin.Context, deps views.Deps) {
 // AgentRender 处理会话历史回放的请求（SSE，路由 GET /agent/:sessionID/render）。
 // 输出历史快照、已作答交互与当前挂起卡片后结束连接；前端随后可经 /events 订阅后续增量。
 func AgentRender(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -112,11 +112,11 @@ func AgentRender(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	session := agentSessionFromParam(c, comps, namespace, userID)
+	session := agentSessionFromParam(c, comps, tenant, userID)
 	if session == nil {
 		return
 	}
-	stream, err := comps.Turns.RenderAssistant(c.Request.Context(), session.ID, userID, namespace)
+	stream, err := comps.Turns.RenderAssistant(c.Request.Context(), session.ID, userID, tenant)
 	if err != nil {
 		mapAgentTurnError(c, err)
 		return
@@ -128,7 +128,7 @@ func AgentRender(c *gin.Context, deps views.Deps) {
 // 请求体直接绑定 contract.ActionRequest；动作到 ResumeParams 的映射、校验与 pending 现场认领全部由
 // turns.Manager.Action 完成，本接口只负责续跑与转发。
 func AgentAction(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -144,7 +144,7 @@ func AgentAction(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	session := agentSessionFromParam(c, comps, namespace, userID)
+	session := agentSessionFromParam(c, comps, tenant, userID)
 	if session == nil {
 		return
 	}
@@ -173,12 +173,12 @@ type AgentInteractionReopenIn struct {
 // AgentInteractionReopen 处理「重新审批 / 重新回答」请求（路由 POST /agent/:sessionID/interaction/reopen）。
 // 与「重新提问」不同，这里不重跑整轮回答：把会话回退到该次交互挂起的状态——删除该交互之后的回答与
 // 更晚交互、把交互重置为待处理、并以挂起时的图现场重建现场，使前端刷新后重新展示批准 / 拒绝按钮
-// 或待作答问卷，用户可重选决策 / 重新作答。依次校验命名空间 / AI 功能 / 属主 / 会话归属（404 语义同
+// 或待作答问卷，用户可重选决策 / 重新作答。依次校验租户 / AI 功能 / 属主 / 会话归属（404 语义同
 // 详情接口）→ 交互状态守卫（仅 `运行中` 以 409 + 1306 拒绝；`暂停` / `已锁定` / `等待中` 放行）→
 // 绑定请求体 → 执行回退。目标交互不可回退（快照缺失 / 回退点已被摘要覆盖）返回 404，避免泄露现场
 // 存在性。
 func AgentInteractionReopen(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -194,7 +194,7 @@ func AgentInteractionReopen(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	session := agentSessionFromParam(c, comps, namespace, userID)
+	session := agentSessionFromParam(c, comps, tenant, userID)
 	if session == nil {
 		return
 	}
@@ -208,11 +208,11 @@ func AgentInteractionReopen(c *gin.Context, deps views.Deps) {
 		return
 	}
 	if err := comps.Turns.ReopenInteraction(c.Request.Context(), turns.ReopenInteractionInput{
-		SessionID:     session.ID,
-		UserID:        userID,
-		NamespaceName: session.NamespaceName,
-		CallIDs:       in.CallIDs,
-		InterruptIDs:  in.InterruptIDs,
+		SessionID:    session.ID,
+		UserID:       userID,
+		TenantName:   session.TenantName,
+		CallIDs:      in.CallIDs,
+		InterruptIDs: in.InterruptIDs,
 	}); err != nil {
 		mapAgentTurnError(c, err)
 		return
@@ -223,7 +223,7 @@ func AgentInteractionReopen(c *gin.Context, deps views.Deps) {
 // AgentEvents 处理运行中重连订阅的请求（SSE，路由 GET /agent/:sessionID/events?after=）。
 // 先回放缓冲中序号 > after 的消息，再转发后续实时消息；无在途回合时回放后即结束。
 func AgentEvents(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -239,7 +239,7 @@ func AgentEvents(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	session := agentSessionFromParam(c, comps, namespace, userID)
+	session := agentSessionFromParam(c, comps, tenant, userID)
 	if session == nil {
 		return
 	}
@@ -251,7 +251,7 @@ func AgentEvents(c *gin.Context, deps views.Deps) {
 		}
 		after = parsed
 	}
-	stream, err := comps.Turns.Events(c.Request.Context(), session.ID, userID, namespace, after)
+	stream, err := comps.Turns.Events(c.Request.Context(), session.ID, userID, tenant, after)
 	if err != nil {
 		mapAgentTurnError(c, err)
 		return
@@ -268,7 +268,7 @@ func AgentEvents(c *gin.Context, deps views.Deps) {
 // turns.Manager.Abort 立即停止 TurnLoop、以 turn.completed(cancelled) 收敛缓冲并作废挂起现场；
 // 无在途回合时幂等。
 func AgentAbort(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -284,11 +284,11 @@ func AgentAbort(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	session := agentSessionFromParam(c, comps, namespace, userID)
+	session := agentSessionFromParam(c, comps, tenant, userID)
 	if session == nil {
 		return
 	}
-	if err := comps.Turns.Abort(c.Request.Context(), session.ID, userID, namespace); err != nil {
+	if err := comps.Turns.Abort(c.Request.Context(), session.ID, userID, tenant); err != nil {
 		mapAgentTurnError(c, err)
 		return
 	}
@@ -298,15 +298,15 @@ func AgentAbort(c *gin.Context, deps views.Deps) {
 // newChatInput 把请求与会话身份装配为 turns.ChatInput。
 func newChatInput(session *modelsai.AgentSession, in AgentChatIn) turns.ChatInput {
 	return turns.ChatInput{
-		SessionID:     session.ID,
-		UserID:        session.UserID,
-		NamespaceName: session.NamespaceName,
-		Query:         in.Query,
-		DocIDs:        in.DocIDs,
-		BusinessData:  contract.BusinessData(in.BusinessData),
-		Thinking:      in.Thinking,
-		Slot:          modelsai.Slot(strings.TrimSpace(in.Slot)),
-		SkillID:       in.SkillID,
+		SessionID:    session.ID,
+		UserID:       session.UserID,
+		TenantName:   session.TenantName,
+		Query:        in.Query,
+		DocIDs:       in.DocIDs,
+		BusinessData: contract.BusinessData(in.BusinessData),
+		Thinking:     in.Thinking,
+		Slot:         modelsai.Slot(strings.TrimSpace(in.Slot)),
+		SkillID:      in.SkillID,
 	}
 }
 
@@ -324,10 +324,10 @@ type chatSkillSelection struct {
 }
 
 // resolveChatSkill 解析并校验本轮选用的技能：SkillID 为 0 时返回 (nil, true) 表示未选技能；
-// 技能不存在 / 已停用 / 自定义技能不属于当前命名空间 / 内置技能代码正文缺失 / 技能存储缺失时
+// 技能不存在 / 已停用 / 自定义技能不属于当前租户 / 内置技能代码正文缺失 / 技能存储缺失时
 // 以 400 + 本地化错误中断请求并返回 (nil, false)；其余读取失败以意外错误中断。内置与自定义技能
 // 统一按 agent_skills 行 ID 选择，内置正文按行名称取自代码注册表。
-func resolveChatSkill(c *gin.Context, comps *ai.Components, namespace string, in AgentChatIn) (*chatSkillSelection, bool) {
+func resolveChatSkill(c *gin.Context, comps *ai.Components, tenant string, in AgentChatIn) (*chatSkillSelection, bool) {
 	if in.SkillID == 0 {
 		return nil, true
 	}
@@ -363,7 +363,7 @@ func resolveChatSkill(c *gin.Context, comps *ai.Components, namespace string, in
 			Content:     spec.Content,
 		}, true
 	case modelsai.SkillSourceCustom:
-		if item.NamespaceName != strings.TrimSpace(namespace) {
+		if item.TenantName != strings.TrimSpace(tenant) {
 			response.CreateBadBodyMessageError("aiSkillUnavailable").AbortWithGinH(c)
 			return nil, false
 		}
@@ -382,10 +382,10 @@ func resolveChatSkill(c *gin.Context, comps *ai.Components, namespace string, in
 // newActionInput 把审批 / 问卷动作与会话身份装配为 turns.ActionInput。
 func newActionInput(session *modelsai.AgentSession, action contract.ActionRequest) turns.ActionInput {
 	return turns.ActionInput{
-		SessionID:     session.ID,
-		UserID:        session.UserID,
-		NamespaceName: session.NamespaceName,
-		Action:        action,
+		SessionID:  session.ID,
+		UserID:     session.UserID,
+		TenantName: session.TenantName,
+		Action:     action,
 	}
 }
 

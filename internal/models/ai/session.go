@@ -17,10 +17,10 @@ import (
 type AgentSession struct {
 	gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
 
-	// Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-	Namespace core.Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-	// NamespaceName 所属命名空间名称，多租户隔离字段
-	NamespaceName string `gorm:"type:VARCHAR(32)"`
+	// Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+	Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+	// TenantName 所属租户名称，多租户隔离字段
+	TenantName string `gorm:"type:VARCHAR(32)"`
 	// UserID 数据属主用户 ID（users.id），用于跨用户隔离
 	UserID uint `gorm:"type:BIGINT;not null"`
 	// Title 会话标题，默认取首条用户消息的摘要，可由用户重命名
@@ -60,12 +60,12 @@ type AgentSession struct {
 type AgentMessage struct {
 	database.BaseModel // 内嵌基础模型，包含 ID、CreatedAt、UpdatedAt 字段（表无 deleted_at 列）
 
-	// Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-	Namespace core.Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
+	// Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+	Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
 	// SessionID 所属会话 ID，会话删除时消息级联删除
 	SessionID uint `gorm:"type:BIGINT"`
-	// NamespaceName 所属命名空间名称，多租户隔离字段
-	NamespaceName string `gorm:"type:VARCHAR(32)"`
+	// TenantName 所属租户名称，多租户隔离字段
+	TenantName string `gorm:"type:VARCHAR(32)"`
 	// UserID 数据属主用户 ID（users.id），用于跨用户隔离
 	UserID uint `gorm:"type:BIGINT;not null"`
 	// Seq 消息在所属会话内的单调递增序号（从 1 起），与 SessionID、UserID 共同唯一，
@@ -131,10 +131,10 @@ func SkillIDFromColumn(id *uint) uint {
 type AgentSessionCompaction struct {
 	database.BaseModel // 内嵌基础模型，包含 ID、CreatedAt、UpdatedAt 字段（表无 deleted_at 列）
 
-	// Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-	Namespace core.Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-	// NamespaceName 所属命名空间名称，多租户隔离字段
-	NamespaceName string `gorm:"type:VARCHAR(32)"`
+	// Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+	Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+	// TenantName 所属租户名称，多租户隔离字段
+	TenantName string `gorm:"type:VARCHAR(32)"`
 	// SessionID 所属会话 ID，会话删除时检查点级联删除（真外键，无哨兵值）
 	SessionID uint `gorm:"type:BIGINT"`
 	// UserID 数据属主用户 ID（users.id），用于跨用户隔离

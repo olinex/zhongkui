@@ -643,7 +643,7 @@ func TestKeywordGroupSQL(t *testing.T) {
 		})
 
 		Convey("关键词组 AND 到固定条件，组内为 OR 且逐条件指定动作", func() {
-			base := gdb.Model(&testSearchTarget{}).Where("scope = ?", "namespace")
+			base := gdb.Model(&testSearchTarget{}).Where("scope = ?", "tenant")
 			searcher := &testSearcherIn{
 				page:     1,
 				pageSize: 10,
@@ -665,7 +665,7 @@ func TestKeywordGroupSQL(t *testing.T) {
 			sql := q.Find(&[]testSearchTarget{}).Statement.SQL.String()
 			// 去掉关键字首尾空白后按白名单列与各自动作生成组，整体为 AND
 			So(sql, ShouldContainSubstring, "scope = ? AND enabled = ? AND (target LIKE ? OR action LIKE ?)")
-			So(q.Statement.Vars, ShouldResemble, []any{"namespace", true, "%create%", "create%"})
+			So(q.Statement.Vars, ShouldResemble, []any{"tenant", true, "%create%", "create%"})
 		})
 
 		Convey("显式动作按字段声明生效（ictn 生成 ILIKE）", func() {
@@ -683,7 +683,7 @@ func TestKeywordGroupSQL(t *testing.T) {
 		})
 
 		Convey("字段未声明的动作被忽略", func() {
-			base := gdb.Model(&testSearchTarget{}).Where("scope = ?", "namespace")
+			base := gdb.Model(&testSearchTarget{}).Where("scope = ?", "tenant")
 			searcher := &testSearcherIn{
 				page:          1,
 				pageSize:      10,
@@ -727,7 +727,7 @@ func TestKeywordGroupSQL(t *testing.T) {
 		})
 
 		Convey("白名单之外的字段被忽略", func() {
-			base := gdb.Model(&testSearchTarget{}).Where("scope = ?", "namespace")
+			base := gdb.Model(&testSearchTarget{}).Where("scope = ?", "tenant")
 			searcher := &testSearcherIn{
 				page:          1,
 				pageSize:      10,
@@ -742,7 +742,7 @@ func TestKeywordGroupSQL(t *testing.T) {
 		})
 
 		Convey("关键字为空白时不注入条件", func() {
-			base := gdb.Model(&testSearchTarget{}).Where("scope = ?", "namespace")
+			base := gdb.Model(&testSearchTarget{}).Where("scope = ?", "tenant")
 			searcher := &testSearcherIn{
 				page:          1,
 				pageSize:      10,
@@ -1144,7 +1144,7 @@ func TestBuildSearchSplitQueries(t *testing.T) {
 				&testOrderByItem{column: "timestamp", order: "DESC"},
 			},
 			filterBy: map[string]FilterByItem{
-				"namespace": &testFilterByItem{column: "namespace", action: "eq", value: "default"},
+				"tenant": &testFilterByItem{column: "tenant", action: "eq", value: "default"},
 				"timestamp": &testFilterByItem{
 					column: "timestamp",
 					action: "gte",
@@ -1160,7 +1160,7 @@ func TestBuildSearchSplitQueries(t *testing.T) {
 			So(q.Count(&total).Error, ShouldBeNil)
 			sql := q.Statement.SQL.String()
 			So(sql, ShouldContainSubstring, "count(*)")
-			So(sql, ShouldContainSubstring, "namespace = ?")
+			So(sql, ShouldContainSubstring, "tenant = ?")
 			So(sql, ShouldContainSubstring, "timestamp >= ?")
 			So(sql, ShouldNotContainSubstring, "COUNT(*) OVER()")
 			So(sql, ShouldNotContainSubstring, "ORDER BY")
@@ -1175,12 +1175,12 @@ func TestBuildSearchSplitQueries(t *testing.T) {
 			var rows []testSearchTarget
 			So(q.Find(&rows).Error, ShouldBeNil)
 			sql := q.Statement.SQL.String()
-			So(sql, ShouldContainSubstring, "namespace = ?")
+			So(sql, ShouldContainSubstring, "tenant = ?")
 			So(sql, ShouldContainSubstring, "timestamp >= ?")
 			So(sql, ShouldContainSubstring, "ORDER BY timestamp DESC")
 			So(sql, ShouldContainSubstring, "LIMIT 10")
 			So(sql, ShouldNotContainSubstring, "COUNT(*) OVER()")
-			So(strings.Count(sql, "namespace = ?"), ShouldEqual, 1)
+			So(strings.Count(sql, "tenant = ?"), ShouldEqual, 1)
 			So(strings.Count(sql, "timestamp >= ?"), ShouldEqual, 1)
 		})
 

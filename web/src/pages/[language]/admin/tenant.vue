@@ -3,33 +3,33 @@
     <template #body>
       <search-table
         ref="searchTableRef"
-        :list-request="namespaceListGet"
-        :options-request="namespaceListOptions"
+        :list-request="tenantListGet"
+        :options-request="tenantListOptions"
         :actions="getActions"
         :batch-actions="getBatchActions"
         :create="openCreateDialogAction"
         :perms="{
-          create: Perm.admin.namespace.create,
-          delete: Perm.admin.namespace.remove,
+          create: Perm.admin.tenant.create,
+          delete: Perm.admin.tenant.remove,
           actions: {
-            activate: Perm.admin.namespace.status,
-            deactivate: Perm.admin.namespace.status,
+            activate: Perm.admin.tenant.status,
+            deactivate: Perm.admin.tenant.status,
           },
         }"
         :project-fields="projectFields"
-        model-name="namespace"
+        model-name="tenant"
       >
         <!-- 状态列：暂停在鉴权前拒绝该租户的全部请求（数据保留、可随时恢复），
              故以 chip 明示当前状态，而不是让用户从行操作反推；文案取枚举注册表 -->
         <template #cell-status="{ item }">
           <v-chip size="small" :color="item.status === 'active' ? 'success' : 'warning'">
-            {{ enumLabelOf(EnumClass.namespaceStatus, item.status) }}
+            {{ enumLabelOf(EnumClass.tenantStatus, item.status) }}
           </v-chip>
         </template>
       </search-table>
       <confirm-dialog
         ref="confirmDialogRef"
-        :title="$t(`model.namespace.name`)"
+        :title="$t(`model.tenant.name`)"
         prepend-icon="mdi-group"
         @confirm="itemDeleteAction"
       >
@@ -44,7 +44,7 @@
             :action="$t('action.delete')"
             :text="
               $t(`notice.deleteConfirm`, {
-                category: $t(`model.namespace.name`),
+                category: $t(`model.tenant.name`),
                 key: proxy.name,
               })
             "
@@ -54,20 +54,20 @@
       <!-- 生命周期确认：暂停会让该租户的全部接口在鉴权前被拒绝，影响面与删除同级，故同样二次确认 -->
       <confirm-dialog
         ref="statusDialogRef"
-        :title="$t(`model.namespace.name`)"
+        :title="$t(`model.tenant.name`)"
         prepend-icon="mdi-pause-circle-outline"
         @confirm="statusChangeAction"
       >
         <template #body="{ proxy }">
           <confirm-alert
             :action="$t(statusTarget?.next === 'suspended' ? 'action.deactivate' : 'action.activate')"
-            :text="$t('notice.namespaceStatusConfirm', { key: proxy.name })"
+            :text="$t('notice.tenantStatusConfirm', { key: proxy.name })"
           />
         </template>
       </confirm-dialog>
       <temp-editable-dialog
         ref="createDialogRef"
-        :title="$t(`model.namespace.name`)"
+        :title="$t(`model.tenant.name`)"
         :confirm-disabled="!createForm.meta.value.dirty || !createForm.meta.value.valid"
         force-editable
         prepend-icon="mdi-group"
@@ -80,7 +80,7 @@
                 <v-text-field
                   v-model="createName"
                   v-bind="createNameProps"
-                  :label="$t('model.namespace.field.name')"
+                  :label="$t('model.tenant.field.name')"
                 />
               </v-col>
             </v-row>
@@ -89,7 +89,7 @@
                 <v-textarea
                   v-model="createDescription"
                   v-bind="createDescriptionProps"
-                  :label="$t('model.namespace.field.description')"
+                  :label="$t('model.tenant.field.description')"
                   rows="3"
                 />
               </v-col>
@@ -102,7 +102,7 @@
                   v-model="createInvite"
                   density="compact"
                   hide-details
-                  :label="$t('model.namespace.field.invite')"
+                  :label="$t('model.tenant.field.invite')"
                 />
               </v-col>
             </v-row>
@@ -112,9 +112,9 @@
       <!-- 邀请码一次性展示：签发响应是唯一来源，关闭后不可再查 -->
       <v-dialog v-model="invitationDialog" max-width="560">
         <v-card>
-          <v-card-title>{{ $t("model.namespace.field.invitationCode") }}</v-card-title>
+          <v-card-title>{{ $t("model.tenant.field.invitationCode") }}</v-card-title>
           <v-card-text>
-            <p class="mb-3 text-body-medium">{{ $t("notice.namespaceInvitationHint") }}</p>
+            <p class="mb-3 text-body-medium">{{ $t("notice.tenantInvitationHint") }}</p>
             <v-sheet class="pa-3 text-body-medium text-break" rounded="lg" color="surface-variant">
               <code>{{ invitationCode }}</code>
             </v-sheet>
@@ -129,7 +129,7 @@
       </v-dialog>
       <temp-editable-dialog
         ref="editDialogRef"
-        :title="$t(`model.namespace.name`)"
+        :title="$t(`model.tenant.name`)"
         :confirm-disabled="!updateForm.meta.value.dirty || !updateForm.meta.value.valid"
         prepend-icon="mdi-group"
         @confirm="itemUpdateAction"
@@ -140,7 +140,7 @@
               <v-col cols="12">
                 <v-text-field
                   v-model="proxy.name"
-                  :label="$t('model.namespace.field.name')"
+                  :label="$t('model.tenant.field.name')"
                   disabled
                 />
               </v-col>
@@ -150,7 +150,7 @@
                 <v-textarea
                   v-model="updateDescription"
                   v-bind="updateDescriptionProps"
-                  :label="$t('model.namespace.field.description')"
+                  :label="$t('model.tenant.field.description')"
                   :disabled="!editable"
                   rows="3"
                 />
@@ -164,22 +164,22 @@
 </template>
 
 <route lang="yaml">
-name: Admin Namespace List
+name: Admin Tenant List
 meta:
-  title: title.namespaceAdmin
+  title: title.tenantAdmin
   requiresAuth: true
   requiresPerm: true
 </route>
 
 <script setup lang="ts">
 import {
-  namespaceCreate,
-  namespaceDetailGet,
-  namespaceDelete,
-  namespaceListGet,
-  namespaceListOptions,
-  namespaceStatusSet,
-  namespaceUpdate,
+  tenantCreate,
+  tenantDetailGet,
+  tenantDelete,
+  tenantListGet,
+  tenantListOptions,
+  tenantStatusSet,
+  tenantUpdate,
 } from "@/apis/admin";
 import { getResponse, getSimpleResponse } from "@/apis/base";
 import { Perm } from "@/perms";
@@ -188,22 +188,22 @@ import type { BatchResultOut } from "@/apis/@types/admin";
 import { useAppStore } from "@/stores/app";
 import { DEFAULT_NAMESAPCE } from "@/stores/local";
 import { useUserStore } from "@/stores/user";
-import type { NamespaceDetailOut } from "./@types";
+import type { TenantDetailOut } from "./@types";
 import i18n from "@/utils/i18n";
 import { useForm } from "vee-validate";
-import { createNamespaceSchema, updateNamespaceSchema } from "@/schemas/namespace";
+import { createTenantSchema, updateTenantSchema } from "@/schemas/tenant";
 import { vuetifyCfg } from "@/utils/form";
 import { EnumClass, ensureEnum, enumLabelOf } from "@/utils/enums";
 
-// 生命周期状态标签经统一枚举注册表翻译（enum.namespaceStatus.*），不在页面内重复声明文案
-ensureEnum(EnumClass.namespaceStatus);
+// 生命周期状态标签经统一枚举注册表翻译（enum.tenantStatus.*），不在页面内重复声明文案
+ensureEnum(EnumClass.tenantStatus);
 
 const updateForm = useForm({
-  validationSchema: updateNamespaceSchema,
+  validationSchema: updateTenantSchema,
 });
 
 const createForm = useForm({
-  validationSchema: createNamespaceSchema,
+  validationSchema: createTenantSchema,
 });
 
 const [updateDescription, updateDescriptionProps] = updateForm.defineField(
@@ -240,7 +240,7 @@ const getActions = (item: Record<string, any>): ItemActions => {
       confirmDialogRef.value?.open(row);
     },
   };
-  // 内置默认命名空间不可暂停：请求未携带命名空间时一律回落到 default，
+  // 内置默认租户不可暂停：请求未携带租户时一律回落到 default，
   // 暂停它会让整站请求全部失败（后端同样拒绝，此处不展示入口以免误操作）
   if (item.name !== DEFAULT_NAMESAPCE) {
     const next = item.status === "active" ? "suspended" : "active";
@@ -270,9 +270,9 @@ const statusChangeAction = async (): Promise<void> => {
   }
   statusTarget.value = null;
   await getSimpleResponse(
-    namespaceStatusSet(target.name, target.next),
+    tenantStatusSet(target.name, target.next),
     async (rsp) => {
-      await refreshAfterNamespaceChange();
+      await refreshAfterTenantChange();
       appStore.notify({
         text: rsp.summary,
         timeout: 3000,
@@ -291,8 +291,8 @@ const statusChangeAction = async (): Promise<void> => {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const detailGetAction = async (item: Record<string, any>): Promise<void> => {
-  await getResponse<NamespaceDetailOut>(
-    namespaceDetailGet(item.name as string),
+  await getResponse<TenantDetailOut>(
+    tenantDetailGet(item.name as string),
     async (rsp) => {
       // 复位与回填同属打开动作：原子重置全部字段与校验状态
       updateForm.resetForm({ values: { description: rsp.data.description } });
@@ -312,12 +312,12 @@ const detailGetAction = async (item: Record<string, any>): Promise<void> => {
 const itemUpdateAction = (proxy: Record<string, any>) => {
   updateForm.handleSubmit(async (values) => {
     await getSimpleResponse(
-      namespaceUpdate(proxy.name, {
+      tenantUpdate(proxy.name, {
         description: values.description,
       }),
       async (rsp) => {
         await searchTableRef.value?.refresh();
-        // 刷新授权快照，保证右上角命名空间切换列表实时反映增删改结果
+        // 刷新授权快照，保证右上角租户切换列表实时反映增删改结果
         await userStore.refreshAuthorization();
         appStore.notify({
           text: rsp.summary,
@@ -371,8 +371,8 @@ const getBatchActions = (items: Record<string, any>[]): BatchActions => {
   };
 };
 
-// refreshAfterNamespaceChange 刷新列表并同步授权快照（命名空间增删影响右上角切换列表）
-const refreshAfterNamespaceChange = async (): Promise<void> => {
+// refreshAfterTenantChange 刷新列表并同步授权快照（租户增删影响右上角切换列表）
+const refreshAfterTenantChange = async (): Promise<void> => {
   await searchTableRef.value?.refresh();
   await userStore.refreshAuthorization();
 };
@@ -381,11 +381,11 @@ const refreshAfterNamespaceChange = async (): Promise<void> => {
 const batchDeleteAction = async (items: Record<string, any>[]): Promise<void> => {
   const names = items.map((i) => i.name as string);
   await getResponse<BatchResultOut>(
-    namespaceDelete(names),
+    tenantDelete(names),
     async (rsp) => {
       applyBatchResult(rsp.summary, rsp.data);
       searchTableRef.value?.clearSelection?.();
-      await refreshAfterNamespaceChange();
+      await refreshAfterTenantChange();
     },
     async (rsp) => {
       appStore.notify({
@@ -406,10 +406,10 @@ const itemDeleteAction = async (proxy: Record<string, any>): Promise<void> => {
     return;
   }
   await getResponse<BatchResultOut>(
-    namespaceDelete(proxy.name as string),
+    tenantDelete(proxy.name as string),
     async (rsp) => {
       applyBatchResult(rsp.summary, rsp.data);
-      await refreshAfterNamespaceChange();
+      await refreshAfterTenantChange();
     },
     async (rsp) => {
       appStore.notify({
@@ -438,7 +438,7 @@ const invitationDialog = ref(false);
 
 const createAction = createForm.handleSubmit(async (values) => {
   await getResponse<{ invitationCode: string }>(
-    namespaceCreate({
+    tenantCreate({
       // 名称单行文本提交前去除首尾空白，避免误输入空白创建出看似相同实则不同的记录
       name: (values.name as string).trim(),
       description: values.description,
@@ -446,7 +446,7 @@ const createAction = createForm.handleSubmit(async (values) => {
     }),
     async (rsp) => {
       await searchTableRef.value?.refresh();
-      // 刷新授权快照，保证右上角命名空间切换列表实时反映增删改结果
+      // 刷新授权快照，保证右上角租户切换列表实时反映增删改结果
       await userStore.refreshAuthorization();
       appStore.notify({
         text: rsp.summary,

@@ -24,10 +24,6 @@ const (
 	RateLimiterLogin RateLimiterName = "login"
 )
 
-// RateLimiterCtxName 具名限流器工厂在 Gin 上下文中的键名。
-// 上下文里只存工厂这一份实例（而非每个场景各一个键），处理器按场景名向工厂取用。
-const RateLimiterCtxName = "rate-limiter-factory"
-
 // rateLimiterConfig 场景的配置读数签名：从管理端配置中取出该场景的「窗口内次数上限 + 窗口时长」。
 type rateLimiterConfig func(*config.Config) (limit int, window time.Duration)
 
@@ -44,11 +40,11 @@ var rateLimiterSpecs = map[RateLimiterName]rateLimiterConfig{
 }
 
 // RateLimiterFactory 是具名限流器的工厂与容器：装配期按场景清单从配置生成固定窗口限流器，
-// 请求期把工厂本身注入上下文，处理器以场景名调用 Allow。
+// 作为注册期静态依赖注入视图层（views.Deps.RateLimiterFactory），处理器以场景名调用 Allow。
 //
 // 为什么收敛为工厂而不是「一个场景一个中间件」：限流是横切关注点，场景只会越来越多，
-// 每个场景各写一对 Middleware/Get 会让中间件清单与上下文键随场景线性膨胀，且容易在新增
-// 路由时漏挂。收敛后注入点只有一处，键空间由场景名统一前缀，新增场景只改场景清单。
+// 每个场景各写一对注入/取件会让中间件清单与上下文键随场景线性膨胀，且容易在新增
+// 路由时漏挂。收敛后注入点只有一处（views.Deps），键空间由场景名统一前缀，新增场景只改场景清单。
 type RateLimiterFactory struct {
 	// limiters 场景名 → 固定窗口限流器
 	limiters map[RateLimiterName]*redis.FixedWindowLimiter
@@ -80,15 +76,6 @@ func NewRateLimiterFactory(cfg *config.Config, client *redis.Client) *RateLimite
 	return &RateLimiterFactory{limiters: limiters}
 }
 
-// Middleware 把工厂注入请求上下文，使任意处理器都能按场景名取用限流器。
-// 注入的是容器而非判定结果：是否限流、以什么维度计数由各处理器按业务语义决定。
-func (f *RateLimiterFactory) Middleware() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		c.Set(RateLimiterCtxName, f)
-		c.Next()
-	}
-}
-
 // Allow 以「场景名 + 维度键」为计数键判定本次请求是否放行。
 //
 // 键由本函数统一拼成 {场景}:{维度}，调用方只需给出维度内的区分值（如 "ip:..."、"account:..."），
@@ -108,13 +95,4 @@ func (f *RateLimiterFactory) Allow(c *gin.Context, name RateLimiterName, dimensi
 		return false, errors.Newf("middlewares: rate limiter %q is not registered", string(name))
 	}
 	return limiter.Allow(c, string(name)+":"+dimension)
-}
-
-// GetRateLimiterFactory 从 Gin 请求上下文中获取具名限流器工厂。
-// 上下文不存在时触发 panic，通常意味着未注册 RateLimiterFactory.Middleware()。
-func GetRateLimiterFactory(c *gin.Context) *RateLimiterFactory {
-	if factory, ok := c.Get(RateLimiterCtxName); ok {
-		return factory.(*RateLimiterFactory)
-	}
-	panic("rate limiter factory does not exists")
 }

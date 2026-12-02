@@ -58,7 +58,7 @@ type LlmToolSetEnabledIn struct {
 }
 
 // LlmToolListGet 处理获取工具注册表列表的请求。
-// 支持分页、排序与过滤（时间/名称/来源/启用状态）；工具注册表为全局配置，不按命名空间隔离。
+// 支持分页、排序与过滤（时间/名称/来源/启用状态）；工具注册表为全局配置，不按租户隔离。
 // 查询按 gorm 模型扫描（工具行只存 mcp_server_id），再由处理器批量补齐所属服务器名后投影字段。
 func LlmToolListGet(c *gin.Context, deps views.Deps) {
 	var in views.LlmToolListGetSearchIn

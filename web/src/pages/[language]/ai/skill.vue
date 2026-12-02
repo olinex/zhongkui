@@ -12,7 +12,7 @@
         :project-fields="projectFields"
         model-name="agentSkill"
       >
-        <!-- 作用域提醒：内置技能为代码声明的全局能力，仅可启停；自定义技能按命名空间隔离。
+        <!-- 作用域提醒：内置技能为代码声明的全局能力，仅可启停；自定义技能按租户隔离。
              置于列表卡片内，与表格共享同一表面，避免独立悬浮造成的边缘错位 -->
         <template #banner>
           <div class="px-4 pt-4 pb-2">

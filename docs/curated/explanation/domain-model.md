@@ -10,8 +10,8 @@
 
 | 实体 | 作用 | 生命周期要点 |
 | --- | --- | --- |
-| `Namespace` | 租户边界，所有配置与数据的归属 | 创建后名称不可修改；内置系统命名空间受保护、禁止删除 |
-| `User` | 登录主体，归属一个命名空间 | 创建、改密、禁用；账号级操作只作用于归属当前命名空间的账号 |
+| `Tenant` | 租户边界，所有配置与数据的归属 | 创建后名称不可修改；内置系统租户受保护、禁止删除 |
+| `User` | 登录主体，归属一个租户 | 创建、改密、禁用；账号级操作只作用于归属当前租户的账号 |
 | `Role` / `RolePermission` | 一组权限模板的集合，写入期用于给用户组加减权限，不参与运行时鉴权 | 名称不可修改；内置角色只读 |
 | `Group` / `GroupRole` | 授权主体（Casbin 的 `sub`），一组用户 + 一组关联角色 | 权限行由「角色 → 权限模板」物化；内置组不可改角色关联 |
 | `RbacPolicyTemplate` / `RbacPolicy` | 权限点定义 / 生效的策略行 | 模板按 `scope` 区分平台与租户；`p` 行只由物化服务写入 |
@@ -22,7 +22,7 @@
 
 权限点 object 按接口层分前缀：`web:{FullPath}`（管理端 HTTP，动作取 HTTP 方法）、`grpc:{FullMethod}`（gRPC 接口，动作 `INVOKE`）、`plaintext:{crypto|s3}:{model}:{field}`（字段级明文查看，动作 `READ`）。字段级明文权限与接口权限相互独立：能读流量列表不代表能看某字段明文。
 
-命名空间是几乎所有实体的外键维度。跨租户操作必须显式解析作用域；系统命名空间是所有租户可见的只读公共区。
+租户是几乎所有实体的外键维度。跨租户操作必须显式解析作用域；系统租户是所有租户可见的只读公共区。
 
 参考：[core 模型参考](../../generated/reference/internal/models/core.md)
 
@@ -30,8 +30,8 @@
 
 | 实体 | 作用 | 生命周期要点 |
 | --- | --- | --- |
-| `Capturer` | 采集器实例的元数据 | 以命名空间 + 名称 + 版本标识；注册、心跳、下线 |
-| `Datasource` | 第三方数据源连接配置 | 归属命名空间；增删改经 etcd 广播热同步；凭据加密落库 |
+| `Capturer` | 采集器实例的元数据 | 以租户 + 名称 + 版本标识；注册、心跳、下线 |
+| `Datasource` | 第三方数据源连接配置 | 归属租户；增删改经 etcd 广播热同步；凭据加密落库 |
 | `HttpTransport` 等网络模型 | 一次流量快照的结构化表示 | 由采集端生成，写入 raw 库；大字段落对象存储 |
 | `PacketMeta` / `BaseMeta` / `TagsMeta` 等 | 网络模型的公共元信息片段 | 作为模型字段被复用，不独立建表 |
 
@@ -43,14 +43,14 @@
 
 | 实体 | 作用 | 生命周期要点 |
 | --- | --- | --- |
-| `TagRule` | 一条 Rego 规则，绑定目标模型类型 | 归属命名空间；启停、编辑、删除 |
+| `TagRule` | 一条 Rego 规则，绑定目标模型类型 | 归属租户；启停、编辑、删除 |
 | `TagRuleVersion` | 规则的历史版本快照 | 每次变更产生版本，可回滚 |
 | `TagEventRule` | 事件规则：窗口、条件、通知组 | 与标签规则配合，决定何时产生事件 |
 | `TagEventCondition` | 事件条件表达式 | 属于事件规则，随规则版本演进 |
 | `TagEventRecord` | 一次命中产生的事件记录 | 只追加；携带规则版本 |
 | `TagEventRecordHit` | 事件命中明细（哪些行命中） | 与事件记录一对多 |
 | `TagSumming` | 标签窗口聚合统计 | 按窗口滚动计算 |
-| `TagRuleSample` | 规则运行期样例数据 | 按命名空间与模型隔离，供校验使用 |
+| `TagRuleSample` | 规则运行期样例数据 | 按租户与模型隔离，供校验使用 |
 
 关系要点：
 
@@ -64,11 +64,11 @@
 
 | 实体 | 作用 | 生命周期要点 |
 | --- | --- | --- |
-| `NotificationChannel` | 渠道类型实例（如邮件、Webhook） | 归属命名空间；凭据加密 |
+| `NotificationChannel` | 渠道类型实例（如邮件、Webhook） | 归属租户；凭据加密 |
 | `NotificationTarget` | 渠道下的具体投递目标 | 可加入多个通知组 |
-| `NotificationGroup` | 目标集合 | 每个命名空间至多一个默认组 |
+| `NotificationGroup` | 目标集合 | 每个租户至多一个默认组 |
 | `NotificationGroupTarget` | 组与目标的多对多关联 | 组内目标不重复 |
-| `NotificationTemplate` | 命名空间级模板覆盖 | 未配置时回退到 i18n 默认模板 |
+| `NotificationTemplate` | 租户级模板覆盖 | 未配置时回退到 i18n 默认模板 |
 | `NotificationRecord` | 发送记录与负载快照 | 同一事件对同一目标至多一条 |
 
 参考：[如何新增通知渠道与模板](../how-to/add-notify-channel.md)、[core 模型参考](../../generated/reference/internal/models/core.md)
@@ -78,11 +78,11 @@
 | 实体 | 作用 | 生命周期要点 |
 | --- | --- | --- |
 | `LlmModel` / `LlmBinding` | 模型登记与档位绑定 | 绑定决定运行期使用哪个模型；维度与能力需匹配 |
-| `McpServer` / `LlmTool` | 外部 MCP 服务与工具登记 | 工具启用受命名空间与配置控制 |
+| `McpServer` / `LlmTool` | 外部 MCP 服务与工具登记 | 工具启用受租户与配置控制 |
 | `AgentParam` | 运行参数与提示词 | 有出厂值与运行值，可恢复出厂 |
-| `AgentSession` | 会话 | 归属用户与命名空间；可压缩、可归档 |
+| `AgentSession` | 会话 | 归属用户与租户；可压缩、可归档 |
 | `AgentMessage` / `AgentMessageBlock` | 消息与结构化块 | 消息按轮次追加；块承载工具调用、审批、引用等 |
-| `AgentMemory` | 长期记忆 | 按命名空间隔离；可重嵌入 |
+| `AgentMemory` | 长期记忆 | 按租户隔离；可重嵌入 |
 | `KnowledgeDocument` / `KnowledgeChunk` | 知识库文档与分块 | 文档可加密；分块携带向量与全文检索列 |
 | `AgentRun` / `AgentRunEvent` | 一次运行的现场与事件流 | 支持挂起、审批、续跑、取消 |
 | `AgentSessionCompaction` | 会话压缩结果 | 旧消息被摘要替换，保留可追溯记录 |
@@ -92,26 +92,26 @@
 ## 6. 关系图
 
 ```text
-Namespace 1 ── n Capturer
-Namespace 1 ── n Datasource
-Namespace 1 ── n TagRule 1 ── n TagRuleVersion
-Namespace 1 ── n TagEventRule 1 ── n TagEventCondition
+Tenant 1 ── n Capturer
+Tenant 1 ── n Datasource
+Tenant 1 ── n TagRule 1 ── n TagRuleVersion
+Tenant 1 ── n TagEventRule 1 ── n TagEventCondition
 TagEventRule n ── 1 NotificationGroup
 TagEventRule 1 ── n TagEventRecord 1 ── n TagEventRecordHit
 NotificationGroup n ── n NotificationTarget n ── 1 NotificationChannel
 NotificationTarget 1 ── n NotificationRecord
-Namespace 1 ── n KnowledgeDocument 1 ── n KnowledgeChunk
+Tenant 1 ── n KnowledgeDocument 1 ── n KnowledgeChunk
 User 1 ── n AgentSession 1 ── n AgentMessage 1 ── n AgentMessageBlock
 AgentSession 1 ── n AgentRun 1 ── n AgentRunEvent
-Namespace 1 ── n AgentMemory
+Tenant 1 ── n AgentMemory
 ```
 
 ## 7. 生命周期与一致性
 
-- **配置类实体**（规则、数据源、通知）以命名空间为隔离单位，变更经 etcd 广播到消费进程，最终一致而非强同步。
+- **配置类实体**（规则、数据源、通知）以租户为隔离单位，变更经 etcd 广播到消费进程，最终一致而非强同步。
 - **数据类实体**（流量、标签、事件）以追加为主，按时间查询；删除规则不影响既有事件记录。
-- **AI 实体** 与会话绑定用户与命名空间；知识库文档区分人工文档与生成分区，同步只读写各自分区。
-- **跨实体删除** 由外键与业务保护共同约束，例如系统命名空间禁止删除，避免级联清空共享知识。
+- **AI 实体** 与会话绑定用户与租户；知识库文档区分人工文档与生成分区，同步只读写各自分区。
+- **跨实体删除** 由外键与业务保护共同约束，例如系统租户禁止删除，避免级联清空共享知识。
 
 ## 8. 字段查哪里
 

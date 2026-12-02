@@ -124,7 +124,7 @@
                     <span class="font-weight-medium">{{ item.name }}</span>
                   </template>
                   <template #item-subtitle="{ item }">
-                    {{ item.ownerNamespace }}
+                    {{ item.ownerTenant }}
                   </template>
                   <template #item-append="{ item, appendItem, close, editable: listEditable }">
                     <v-btn
@@ -215,8 +215,8 @@ const groupRoleHeaders: Array<TableHeader> = [
     sortable: false,
   },
   {
-    key: "ownerNamespace",
-    title: i18n.global.t("model.role.field.ownerNamespace"),
+    key: "ownerTenant",
+    title: i18n.global.t("model.role.field.ownerTenant"),
     align: "start",
     type: BackendDataType.STRING,
     sortable: false,

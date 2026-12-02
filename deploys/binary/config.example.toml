@@ -28,10 +28,10 @@ internalBaseURL = 'http://127.0.0.1:8080'
 # 反向代理网段；经 nginx 转发时按需填写，例如 ['127.0.0.1/32']
 trustedProxies = []
 
-[api.namespace]
-headerName = 'X-Namespace'
-queryName = 'namespace'
-namespace = 'namespace'
+[api.tenant]
+headerName = 'X-Tenant'
+queryName = 'tenant'
+tenant = 'tenant'
 
 [api.auth]
 issuer = 'zhongkui'
@@ -65,7 +65,7 @@ permissionsPolicy = 'geolocation=(),midi=(),sync-xhr=(),microphone=(),camera=(),
 [api.secure.cors]
 allowOrigins = ['http://127.0.0.1']
 allowCredentials = true
-allowHeaders = ['Content-Type', 'Content-Length', 'Accept', 'Accept-Encoding', 'X-CSRF-Token', 'Authorization', 'Cache-Control', 'X-Jwtoken', 'X-Namespace']
+allowHeaders = ['Content-Type', 'Content-Length', 'Accept', 'Accept-Encoding', 'X-CSRF-Token', 'Authorization', 'Cache-Control', 'X-Jwtoken', 'X-Tenant']
 allowMethods = ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']
 
 [api.passwordReset]
@@ -87,7 +87,7 @@ idleConnTimeout = '30s'
 keepAlive = '30s'
 
 [capture.resource]
-namespace = 'default'
+tenant = 'default'
 name = 'test'
 version = 'v1d'
 
@@ -444,7 +444,7 @@ enabled = true
 authorize = 'accesskeySecret'
 # 必须填入以 `zki create access-key ... --domain reporter` 签发的访问密钥；
 # 仅含 web 领域（含 Web 端自助创建）的密钥会被 Reporter 拒绝认证。
-# 密钥所属账号还需在采集器所属命名空间加入内置用户组 traffic-collector（流量采集者）。
+# 密钥所属账号还需在采集器所属租户加入内置用户组 traffic-collector（流量采集者）。
 accessKeyID = '<CHANGE_ME>'
 accessKeySecret = '<CHANGE_ME>'
 

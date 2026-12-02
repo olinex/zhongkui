@@ -6,9 +6,9 @@
 
 - [Variables](<#variables>)
 - [func Broadcast\(ctx context.Context, client \*etcd.EtcdClient, reason string\) error](<#Broadcast>)
-- [func MaterializeNamespace\(ownerNamespace string\) string](<#MaterializeNamespace>)
+- [func MaterializeTenant\(ownerTenant string\) string](<#MaterializeTenant>)
 - [func NewEnforcer\(db \*database.DB\) \(\*casbin.SyncedEnforcer, error\)](<#NewEnforcer>)
-- [func ReconcileGroupLocked\(db \*database.DB, enforcer \*casbin.SyncedEnforcer, ownerNamespace, groupName string\) \(added, removed int, err error\)](<#ReconcileGroupLocked>)
+- [func ReconcileGroupLocked\(db \*database.DB, enforcer \*casbin.SyncedEnforcer, ownerTenant, groupName string\) \(added, removed int, err error\)](<#ReconcileGroupLocked>)
 - [func ReconcileRoleLocked\(db \*database.DB, enforcer \*casbin.SyncedEnforcer, roleID uint\) error](<#ReconcileRoleLocked>)
 - [func WithWriteLock\(fn func\(\) error\) error](<#WithWriteLock>)
 - [type ChangeEvent](<#ChangeEvent>)
@@ -49,22 +49,22 @@ Broadcast 广播策略变更事件（供不持有 Sync 的场景，如 CLI 重�
 
 - error: 广播失败时返回错误
 
-<a name="MaterializeNamespace"></a>
-## func [MaterializeNamespace](<https://gitee.com/olinex/zhongkui/blob/master/internal/rbac/materialize.go#L56>)
+<a name="MaterializeTenant"></a>
+## func [MaterializeTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/rbac/materialize.go#L56>)
 
 ```go
-func MaterializeNamespace(ownerNamespace string) string
+func MaterializeTenant(ownerTenant string) string
 ```
 
-MaterializeNamespace 返回用户组 p 行的物化命名空间： 归属 system 的平台用户组与归属 \* 的共享内置用户组物化在 "\*"，租户用户组物化在其归属命名空间。
+MaterializeTenant 返回用户组 p 行的物化租户： 归属 system 的平台用户组与归属 \* 的共享内置用户组物化在 "\*"，租户用户组物化在其归属租户。
 
 参数:
 
-- ownerNamespace: 用户组归属命名空间
+- ownerTenant: 用户组归属租户
 
 返回值:
 
-- string: 物化命名空间
+- string: 物化租户
 
 <a name="NewEnforcer"></a>
 ## func [NewEnforcer](<https://gitee.com/olinex/zhongkui/blob/master/internal/rbac/enforcer.go#L30>)
@@ -90,18 +90,18 @@ NewEnforcer 基于核心库构造 Casbin 策略引擎。
 ## func [ReconcileGroupLocked](<https://gitee.com/olinex/zhongkui/blob/master/internal/rbac/materialize.go#L156-L160>)
 
 ```go
-func ReconcileGroupLocked(db *database.DB, enforcer *casbin.SyncedEnforcer, ownerNamespace, groupName string) (added, removed int, err error)
+func ReconcileGroupLocked(db *database.DB, enforcer *casbin.SyncedEnforcer, ownerTenant, groupName string) (added, removed int, err error)
 ```
 
 ReconcileGroupLocked 在调用方已持有 WithWriteLock 锁的前提下，把指定用户组的 p 行重算为 「关联角色权限模板的并集」。
 
-物化是幂等的：先读取该用户组节点现有 p 行，与目标集合做差量，经 enforcer 增删； 目标集合之外的旧行（含命名空间不一致的行）一并删除。
+物化是幂等的：先读取该用户组节点现有 p 行，与目标集合做差量，经 enforcer 增删； 目标集合之外的旧行（含租户不一致的行）一并删除。
 
 参数:
 
 - db: 数据库连接
 - enforcer: Casbin 策略引擎（p 行的唯一写入口）
-- ownerNamespace: 用户组归属命名空间
+- ownerTenant: 用户组归属租户
 - groupName: 用户组名称
 
 返回值:

@@ -41,8 +41,8 @@ type ClickHouseConfig struct {
 	Password string
 	// DBName 默认数据库名；本实例下的 vtable 查询均限定于该库。
 	DBName string
-	// Namespace 数据源所属命名空间，仅参与连接池 Key 派生（不参与 DSN）。
-	Namespace string
+	// Tenant 数据源所属租户，仅参与连接池 Key 派生（不参与 DSN）。
+	Tenant string
 	// DialTimeout 建连超时，默认 5s。
 	DialTimeout time.Duration `default:"5s"`
 }
@@ -50,9 +50,9 @@ type ClickHouseConfig struct {
 // clickhouseClients 是 ClickHouse 的 db 池注册表（独立 Key 空间）。
 var clickhouseClients = newSQLDBRegistry()
 
-// clickhouseKey 由配置规范化出实例 Key（Namespace + Addr + User + DBName）。
+// clickhouseKey 由配置规范化出实例 Key（Tenant + Addr + User + DBName）。
 func clickhouseKey(c *ClickHouseConfig) resourcepool.Key {
-	return resourcepool.Key(fmt.Sprintf("%s@%s:%s/%s", c.Namespace, c.Addr, c.User, c.DBName))
+	return resourcepool.Key(fmt.Sprintf("%s@%s:%s/%s", c.Tenant, c.Addr, c.User, c.DBName))
 }
 
 // NewClickHousePool 注入一份 ClickHouse 实例配置并返回其池句柄。db 惰性创建，
@@ -135,18 +135,18 @@ func (clickhousePlugin) IntrospectSchema(ctx context.Context, cfg any, _ io.Read
 }
 
 // Register 校验 schema 非空 → 建池 → parseDatasourceColumns → NewClickHouseDatasourceWithSchema。
-func (clickhousePlugin) Register(ctx context.Context, _ *sqlitevtab.SQLitePool, _ *s3.ObjectCache, namespace, _ string, cfg any) (sqlitevtab.Datasource, error) {
+func (clickhousePlugin) Register(ctx context.Context, _ *sqlitevtab.SQLitePool, _ *s3.ObjectCache, tenant, _ string, cfg any) (sqlitevtab.Datasource, error) {
 	c := cfg.(*ClickHouseTableConfig)
 	if len(c.Schema) == 0 {
 		return nil, errors.Newf("%s: schema must be provided; run introspection from the frontend", DatasourceTypeClickHouse)
 	}
 	poolHandle := NewClickHousePool(&ClickHouseConfig{
-		Addr:      c.Addr,
-		Port:      c.Port,
-		User:      c.User,
-		Password:  c.Password,
-		DBName:    c.DBName,
-		Namespace: namespace,
+		Addr:     c.Addr,
+		Port:     c.Port,
+		User:     c.User,
+		Password: c.Password,
+		DBName:   c.DBName,
+		Tenant:   tenant,
 	})
 	cols, err := parseDatasourceColumns(c.Schema)
 	if err != nil {

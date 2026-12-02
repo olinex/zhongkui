@@ -1,9 +1,9 @@
-// Package core 提供平台核心领域的持久化模型，包括命名空间（Namespace）、
+// Package core 提供平台核心领域的持久化模型，包括租户（Tenant）、
 // 用户（User）、采集器（Capturer）、分组（Group）、RBAC 策略与访问密钥等。
 // 本文件定义通知渠道（NotificationChannel）、通知目标（NotificationTarget）、
 // 通知组（NotificationGroup）、组目标关联（NotificationGroupTarget）、通知记录
 // （NotificationRecord）与通知模板（NotificationTemplate）模型。通知基础设施是
-// 命名空间级、与标签解耦的通用能力，
+// 租户级、与标签解耦的通用能力，
 // 承载告警通知渠道配置、目标分组与通知发送记录（状态、消息 ID、错误信息等）
 // 的持久化。
 package core
@@ -45,12 +45,12 @@ const (
 type NotificationChannel struct {
 	database.BaseModel
 
-	// Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-	Namespace Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-	// NamespaceName 命名空间名称，多租户隔离字段，同一命名空间内渠道名称唯一
-	NamespaceName string `gorm:"column:namespace_name;type:VARCHAR(32);uniqueIndex:uq_notification_channels_namespace_name;index:idx_notification_channels_namespace"`
-	// Name 渠道名称，与 NamespaceName 组合唯一
-	Name string `gorm:"column:name;type:VARCHAR(128);uniqueIndex:uq_notification_channels_namespace_name"`
+	// Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+	Tenant Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+	// TenantName 租户名称，多租户隔离字段，同一租户内渠道名称唯一
+	TenantName string `gorm:"column:tenant_name;type:VARCHAR(32);uniqueIndex:uq_notification_channels_tenant_name;index:idx_notification_channels_tenant"`
+	// Name 渠道名称，与 TenantName 组合唯一
+	Name string `gorm:"column:name;type:VARCHAR(128);uniqueIndex:uq_notification_channels_tenant_name"`
 	// Type 渠道类型键（如 email、webhook），取值定义在 internal/pkg/message
 	Type string `gorm:"column:type;type:VARCHAR(32)"`
 	// Enabled 是否启用，禁用的渠道不参与通知发送
@@ -78,12 +78,12 @@ func (c *NotificationChannel) ConfigData() []byte {
 type NotificationTarget struct {
 	database.BaseModel
 
-	// Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-	Namespace Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-	// NamespaceName 命名空间名称，多租户隔离字段，同一命名空间内目标名称唯一
-	NamespaceName string `gorm:"column:namespace_name;type:VARCHAR(32);uniqueIndex:uq_notification_targets_namespace_name;index:idx_notification_targets_namespace"`
-	// Name 目标名称，与 NamespaceName 组合唯一
-	Name string `gorm:"column:name;type:VARCHAR(128);uniqueIndex:uq_notification_targets_namespace_name"`
+	// Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+	Tenant Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+	// TenantName 租户名称，多租户隔离字段，同一租户内目标名称唯一
+	TenantName string `gorm:"column:tenant_name;type:VARCHAR(32);uniqueIndex:uq_notification_targets_tenant_name;index:idx_notification_targets_tenant"`
+	// Name 目标名称，与 TenantName 组合唯一
+	Name string `gorm:"column:name;type:VARCHAR(128);uniqueIndex:uq_notification_targets_tenant_name"`
 	// Channel 所属的通知渠道，渠道删除时目标级联删除
 	Channel NotificationChannel `gorm:"foreignKey:ChannelID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE;"`
 	// ChannelID 目标所属的通知渠道 ID
@@ -112,19 +112,19 @@ func (t *NotificationTarget) ConfigData() []byte {
 
 // NotificationGroup 表示一个通知目标组，将多个通知目标聚合为一个组，
 // 事件规则（TagEventRule）可绑定通知组以批量通知组内目标。
-// 每个命名空间至多一个默认组（IsDefault），由迁移 SQL 中的部分唯一索引
-// uq_notification_groups_namespace_default 保证；未绑定通知组的规则使用默认组。
+// 每个租户至多一个默认组（IsDefault），由迁移 SQL 中的部分唯一索引
+// uq_notification_groups_tenant_default 保证；未绑定通知组的规则使用默认组。
 // 对应表为 notification_groups。
 type NotificationGroup struct {
 	database.BaseModel
 
-	// Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-	Namespace Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-	// NamespaceName 命名空间名称，多租户隔离字段，同一命名空间内组名称唯一
-	NamespaceName string `gorm:"column:namespace_name;type:VARCHAR(32);uniqueIndex:uq_notification_groups_namespace_name"`
-	// Name 组名称，与 NamespaceName 组合唯一
-	Name string `gorm:"column:name;type:VARCHAR(128);uniqueIndex:uq_notification_groups_namespace_name"`
-	// IsDefault 是否为命名空间默认组，每命名空间至多一个默认组
+	// Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+	Tenant Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+	// TenantName 租户名称，多租户隔离字段，同一租户内组名称唯一
+	TenantName string `gorm:"column:tenant_name;type:VARCHAR(32);uniqueIndex:uq_notification_groups_tenant_name"`
+	// Name 组名称，与 TenantName 组合唯一
+	Name string `gorm:"column:name;type:VARCHAR(128);uniqueIndex:uq_notification_groups_tenant_name"`
+	// IsDefault 是否为租户默认组，每租户至多一个默认组
 	IsDefault bool `gorm:"column:is_default;type:BOOLEAN;default:false"`
 	// Description 组描述，说明组用途
 	Description string `gorm:"column:description;type:VARCHAR(256)"`
@@ -151,10 +151,10 @@ type NotificationGroupTarget struct {
 type NotificationRecord struct {
 	database.BaseModel
 
-	// Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-	Namespace Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-	// NamespaceName 命名空间名称，多租户隔离字段
-	NamespaceName string `gorm:"column:namespace_name;type:VARCHAR(32);index:idx_notification_records_namespace_created_at"`
+	// Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+	Tenant Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+	// TenantName 租户名称，多租户隔离字段
+	TenantName string `gorm:"column:tenant_name;type:VARCHAR(32);index:idx_notification_records_tenant_created_at"`
 	// EventType 事件类型，标识 EventID 指向的事件类型，当前仅标签事件 tag_event，
 	// 与 EventID、TargetID 组合唯一（event_id 在不同事件类型间不全局唯一）
 	EventType string `gorm:"column:event_type;type:VARCHAR(32);uniqueIndex:uq_notification_records_event_target"`
@@ -180,9 +180,9 @@ type NotificationRecord struct {
 	NotifiedAt *time.Time `gorm:"column:notified_at;type:TIMESTAMPTZ"`
 }
 
-// NotificationTemplate 表示一条命名空间级的通知消息模板，描述某事件（Event）对某
+// NotificationTemplate 表示一条租户级的通知消息模板，描述某事件（Event）对某
 // 渠道类型（ChannelType）在某种语言（Language）下的标题（Title）与正文（Content）；
-// Title 与 Content 为 Go text/template 模板，按事件负载渲染。同一命名空间下
+// Title 与 Content 为 Go text/template 模板，按事件负载渲染。同一租户下
 // （event + channel_type + language）组合唯一：该组合唯一确定一条可用的消息模板，
 // ChannelType 与 Language 支持 "*" 通配。Source 标记模板行是内置默认模板（default）
 // 还是用户覆盖模板（override）；内置默认模板由事件模板注册表
@@ -190,16 +190,16 @@ type NotificationRecord struct {
 type NotificationTemplate struct {
 	database.BaseModel
 
-	// Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-	Namespace Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-	// NamespaceName 命名空间名称，多租户隔离字段；与 Event、ChannelType、Language 组合唯一
-	NamespaceName string `gorm:"column:namespace_name;type:VARCHAR(32);uniqueIndex:uq_notification_templates_namespace_event_channel_language;index:idx_notification_templates_namespace"`
+	// Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+	Tenant Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+	// TenantName 租户名称，多租户隔离字段；与 Event、ChannelType、Language 组合唯一
+	TenantName string `gorm:"column:tenant_name;type:VARCHAR(32);uniqueIndex:uq_notification_templates_tenant_event_channel_language;index:idx_notification_templates_tenant"`
 	// Event 事件类型键（如 tag_event_record），与 ChannelType、Language 组合唯一
-	Event string `gorm:"column:event;type:VARCHAR(64);uniqueIndex:uq_notification_templates_namespace_event_channel_language"` // 事件类型键，如 tag_event_record
+	Event string `gorm:"column:event;type:VARCHAR(64);uniqueIndex:uq_notification_templates_tenant_event_channel_language"` // 事件类型键，如 tag_event_record
 	// ChannelType 渠道类型键，允许 * 通配（对所有渠道生效）
-	ChannelType string `gorm:"column:channel_type;type:VARCHAR(32);uniqueIndex:uq_notification_templates_namespace_event_channel_language"` // 渠道类型键，允许 * 通配
+	ChannelType string `gorm:"column:channel_type;type:VARCHAR(32);uniqueIndex:uq_notification_templates_tenant_event_channel_language"` // 渠道类型键，允许 * 通配
 	// Language 语言，允许 * 通配（对所有语言生效）
-	Language string `gorm:"column:language;type:VARCHAR(32);uniqueIndex:uq_notification_templates_namespace_event_channel_language"` // 语言，允许 * 通配
+	Language string `gorm:"column:language;type:VARCHAR(32);uniqueIndex:uq_notification_templates_tenant_event_channel_language"` // 语言，允许 * 通配
 	// Title 标题模板（Go text/template），按事件负载渲染
 	Title string `gorm:"column:title;type:TEXT"` // Go text/template 标题模板
 	// Content 正文模板（Go text/template），按事件负载渲染

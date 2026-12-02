@@ -20,8 +20,8 @@ AgentSessionCompaction 表示一次滚动摘要推进（静默滚动或压缩）
 | id | uint | 否 | - | 主键 |
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
-| namespace | core.Namespace | 是 | - | Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除） |
-| namespace_name | VARCHAR(32) | 是 | - | NamespaceName 所属命名空间名称，多租户隔离字段 |
+| tenant | core.Tenant | 是 | - | Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除） |
+| tenant_name | VARCHAR(32) | 是 | - | TenantName 所属租户名称，多租户隔离字段 |
 | session_id | BIGINT | 是 | - | SessionID 所属会话 ID，会话删除时检查点级联删除（真外键，无哨兵值） |
 | user_id | BIGINT | 否 | - | UserID 数据属主用户 ID（users.id），用于跨用户隔离 |
 | upto_seq | BIGINT | 是 | - | UptoSeq 本次推进后的上下文起点（即当时的 summary_upto_seq 快照），同一会话内随推进单调递增 |
@@ -34,7 +34,7 @@ AgentSessionCompaction 表示一次滚动摘要推进（静默滚动或压缩）
 ## 索引与外键
 
 - 主键：`id`
-- 外键：`namespace`（foreignKey:NamespaceName；references:Name）
+- 外键：`tenant`（foreignKey:TenantName；references:Name）
 
 ## 相关参考
 

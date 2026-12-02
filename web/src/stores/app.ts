@@ -21,17 +21,17 @@ export type Message = {
 export const useAppStore = defineStore("app", {
   state: () => ({
     theme: localManager.getTheme(),
-    namespace: localManager.getNamespace(),
+    tenant: localManager.getTenant(),
     language: localManager.getLanguage(),
     messages: [] as Message[],
   }),
   actions: {
-    asNamespace(namespace: string) {
-      if (this.namespace === namespace) {
+    asTenant(tenant: string) {
+      if (this.tenant === tenant) {
         return;
       }
-      this.namespace = namespace;
-      localManager.setNamespace(namespace);
+      this.tenant = tenant;
+      localManager.setTenant(tenant);
       // 页面配置变更：通知前端配置同步 store 防抖上传
       useConfigSyncStore().notifyLocalChange();
     },

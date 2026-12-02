@@ -394,7 +394,7 @@ func paginate(builder *database.DB, searcher SearcherIn) *database.DB {
 // 避免 COUNT(*) OVER() 窗口函数在 LIMIT 前强制物化全部命中行的所有列。
 //
 // 条件之间恒为 AND：前端 filterBy、关键词 OR 组、调用方已固定在 builder 上的
-// 命名空间 / 归属等安全条件三者互不覆盖，避免宽条件挤出窄条件造成越权。
+// 租户 / 归属等安全条件三者互不覆盖，避免宽条件挤出窄条件造成越权。
 //
 // 以独立 Session 隔离构建链：GORM 的 clone:0 实例上 Where 会原地追加条件，
 // 若调用方复用同一 db 实例先后构建 count 与 data 两条链，条件会被重复注入。

@@ -20,7 +20,7 @@
 | id | uint | - | - | - | - |
 | createdAt | time.Time | - | - | - | - |
 | updatedAt | time.Time | - | - | - | - |
-| ownerNamespace | string | - | - | - | - |
+| ownerTenant | string | - | - | - | - |
 | name | string | - | - | - | - |
 | description | string | - | - | - | - |
 | builtin | bool | - | - | - | - |
@@ -33,7 +33,7 @@
 | id | uint | - | - | - | - |
 | createdAt | time.Time | - | - | - | - |
 | updatedAt | time.Time | - | - | - | - |
-| ownerNamespace | string | - | - | - | - |
+| ownerTenant | string | - | - | - | - |
 | name | string | - | - | - | - |
 | builtin | bool | - | - | - | - |
 
@@ -43,7 +43,7 @@
 {
   "roles": [
     {
-      "ownerNamespace": "string",
+      "ownerTenant": "string",
       "name": "string",
       "builtin": false
     }

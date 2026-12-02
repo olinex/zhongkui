@@ -22,7 +22,7 @@ import (
 )
 
 // Store 提供报告计划、运行记录与关注关系的持久化读写，全部操作基于 GORM（database.DB）。
-// 所有计划与运行记录读写都以命名空间为隔离维度，跨命名空间一律按不存在处理。
+// 所有计划与运行记录读写都以租户为隔离维度，跨租户一律按不存在处理。
 type Store struct {
 	// db core 库连接（periodic_report_plans / periodic_report_runs / periodic_report_plan_watches 读写）。
 	db *database.DB
@@ -36,14 +36,14 @@ func NewStore(db *database.DB) (*Store, error) {
 	return &Store{db: db}, nil
 }
 
-// EligibleSkills 返回给定命名空间下可作为周期性报告计划来源的技能：仅自定义、已启用、标记
+// EligibleSkills 返回给定租户下可作为周期性报告计划来源的技能：仅自定义、已启用、标记
 // 可周期执行、固定参数能解析出合法 timeOffset/timeWindow 且输入字段恰好含一个 nowTime 字段
 // 的技能，按 created_at 降序。单行数据解析失败时跳过该行，不让一行坏数据拖垮整个选项列表。
-func (s *Store) EligibleSkills(ctx context.Context, namespace string) ([]*modelsai.AgentSkill, error) {
+func (s *Store) EligibleSkills(ctx context.Context, tenant string) ([]*modelsai.AgentSkill, error) {
 	var rows []*modelsai.AgentSkill
 	if err := s.db.WithContext(ctx).
-		Where("namespace_name = ? AND source = ? AND enabled = ? AND periodic_capable = ?",
-			strings.TrimSpace(namespace), modelsai.SkillSourceCustom, true, true).
+		Where("tenant_name = ? AND source = ? AND enabled = ? AND periodic_capable = ?",
+			strings.TrimSpace(tenant), modelsai.SkillSourceCustom, true, true).
 		Order("created_at DESC").
 		Find(&rows).Error; err != nil {
 		return nil, errors.WithStack(err)
@@ -61,14 +61,14 @@ func (s *Store) EligibleSkills(ctx context.Context, namespace string) ([]*models
 // ErrScheduleInvalid），再校验技能资格（同 EligibleSkills 条件，不合格 ErrSkillNotEligible），
 // 再校验必填输入（跳过运行时注入的 nowTime，缺失 ErrInputMissing），最后做偏置键与类型校验
 // （不合法 ErrInputInvalid）。保留天数的默认值与范围由视图层或命令层的结构体标签统一校验后传入。
-func (s *Store) ValidatePlanInput(ctx context.Context, namespace string, in PlanInput) (*modelsai.AgentSkill, error) {
+func (s *Store) ValidatePlanInput(ctx context.Context, tenant string, in PlanInput) (*modelsai.AgentSkill, error) {
 	if _, err := cron.ParseStandard(strings.TrimSpace(in.CronSpec)); err != nil {
 		return nil, ErrScheduleInvalid
 	}
 	var skill modelsai.AgentSkill
 	err := s.db.WithContext(ctx).
-		Where("id = ? AND namespace_name = ? AND source = ? AND enabled = ? AND periodic_capable = ?",
-			in.SkillID, strings.TrimSpace(namespace), modelsai.SkillSourceCustom, true, true).
+		Where("id = ? AND tenant_name = ? AND source = ? AND enabled = ? AND periodic_capable = ?",
+			in.SkillID, strings.TrimSpace(tenant), modelsai.SkillSourceCustom, true, true).
 		First(&skill).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrSkillNotEligible
@@ -156,15 +156,15 @@ func ValidatePlanBias(skill *modelsai.AgentSkill, values map[string]json.RawMess
 	return nil
 }
 
-// CreatePlan 在给定命名空间下创建一条启用的报告计划：校验通过后落库，输入实参编码为 JSON
+// CreatePlan 在给定租户下创建一条启用的报告计划：校验通过后落库，输入实参编码为 JSON
 // 对象（空实参存空对象）；技能名称不落库，展示时按 skill_id 关联读取。
-func (s *Store) CreatePlan(ctx context.Context, namespace string, userID uint, in PlanInput) (*modelsai.PeriodicReportPlan, error) {
-	namespace = strings.TrimSpace(namespace)
+func (s *Store) CreatePlan(ctx context.Context, tenant string, userID uint, in PlanInput) (*modelsai.PeriodicReportPlan, error) {
+	tenant = strings.TrimSpace(tenant)
 	if userID == 0 {
 		// user_id 为 users(id) 外键，0 不是合法属主。
 		return nil, errors.New("periodic-report: user id is required")
 	}
-	if _, err := s.ValidatePlanInput(ctx, namespace, in); err != nil {
+	if _, err := s.ValidatePlanInput(ctx, tenant, in); err != nil {
 		return nil, err
 	}
 	values, err := encodeInputValues(in.InputValues)
@@ -172,7 +172,7 @@ func (s *Store) CreatePlan(ctx context.Context, namespace string, userID uint, i
 		return nil, err
 	}
 	plan := &modelsai.PeriodicReportPlan{
-		NamespaceName: namespace,
+		TenantName:    tenant,
 		Name:          in.Name,
 		Description:   in.Description,
 		SkillID:       in.SkillID,
@@ -189,16 +189,16 @@ func (s *Store) CreatePlan(ctx context.Context, namespace string, userID uint, i
 	return plan, nil
 }
 
-// UpdatePlan 更新给定命名空间下的一条报告计划并返回更新后的计划：先按命名空间确认计划存在
+// UpdatePlan 更新给定租户下的一条报告计划并返回更新后的计划：先按租户确认计划存在
 // （不存在 ErrPlanNotFound），校验通过后整体覆盖可编辑字段，保留启用状态、会话 ID 与属主。
 // 显式刷新 updated_at，保证同微秒内的连续更新也能体现。
-func (s *Store) UpdatePlan(ctx context.Context, namespace string, id uint, in PlanInput) (*modelsai.PeriodicReportPlan, error) {
-	namespace = strings.TrimSpace(namespace)
-	plan, err := s.GetPlan(ctx, namespace, id)
+func (s *Store) UpdatePlan(ctx context.Context, tenant string, id uint, in PlanInput) (*modelsai.PeriodicReportPlan, error) {
+	tenant = strings.TrimSpace(tenant)
+	plan, err := s.GetPlan(ctx, tenant, id)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.ValidatePlanInput(ctx, namespace, in); err != nil {
+	if _, err := s.ValidatePlanInput(ctx, tenant, in); err != nil {
 		return nil, err
 	}
 	values, err := encodeInputValues(in.InputValues)
@@ -225,11 +225,11 @@ func (s *Store) UpdatePlan(ctx context.Context, namespace string, id uint, in Pl
 	return plan, nil
 }
 
-// GetPlan 按 ID 查询给定命名空间下的一条报告计划；不存在或跨命名空间时返回 ErrPlanNotFound。
-func (s *Store) GetPlan(ctx context.Context, namespace string, id uint) (*modelsai.PeriodicReportPlan, error) {
+// GetPlan 按 ID 查询给定租户下的一条报告计划；不存在或跨租户时返回 ErrPlanNotFound。
+func (s *Store) GetPlan(ctx context.Context, tenant string, id uint) (*modelsai.PeriodicReportPlan, error) {
 	var plan modelsai.PeriodicReportPlan
 	err := s.db.WithContext(ctx).
-		Where("id = ? AND namespace_name = ?", id, strings.TrimSpace(namespace)).
+		Where("id = ? AND tenant_name = ?", id, strings.TrimSpace(tenant)).
 		First(&plan).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrPlanNotFound
@@ -241,7 +241,7 @@ func (s *Store) GetPlan(ctx context.Context, namespace string, id uint) (*models
 }
 
 // GetPlanByID 按 ID 查询一条未删除的报告计划，供报告生成器内部使用（调用方已由调度配置
-// 携带的 ID 定位计划，无需再传命名空间）；不存在时返回 ErrPlanNotFound。
+// 携带的 ID 定位计划，无需再传租户）；不存在时返回 ErrPlanNotFound。
 func (s *Store) GetPlanByID(ctx context.Context, id uint) (*modelsai.PeriodicReportPlan, error) {
 	var plan modelsai.PeriodicReportPlan
 	err := s.db.WithContext(ctx).Where("id = ?", id).First(&plan).Error
@@ -279,7 +279,7 @@ func (s *Store) SkillNamesByIDs(ctx context.Context, ids []uint) (map[uint]strin
 
 // PlanNamesByIDs 批量返回计划 ID 到名称的映射，供信息流第二趟回填计划名称；计划已软删除时
 // 映射中缺失该 ID（调用方以空名称展示）。ids 为空时返回空映射。
-func (s *Store) PlanNamesByIDs(ctx context.Context, namespace string, ids []uint) (map[uint]string, error) {
+func (s *Store) PlanNamesByIDs(ctx context.Context, tenant string, ids []uint) (map[uint]string, error) {
 	names := make(map[uint]string, len(ids))
 	if len(ids) == 0 {
 		return names, nil
@@ -292,7 +292,7 @@ func (s *Store) PlanNamesByIDs(ctx context.Context, namespace string, ids []uint
 	}
 	if err := s.db.WithContext(ctx).Model(&modelsai.PeriodicReportPlan{}).
 		Select("id", "name").
-		Where("namespace_name = ? AND id IN ?", strings.TrimSpace(namespace), ids).
+		Where("tenant_name = ? AND id IN ?", strings.TrimSpace(tenant), ids).
 		Scan(&rows).Error; err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -302,32 +302,32 @@ func (s *Store) PlanNamesByIDs(ctx context.Context, namespace string, ids []uint
 	return names, nil
 }
 
-// SetPlanEnabled 设置给定命名空间下一条计划的启停状态并返回最新行；不存在或跨命名空间时
+// SetPlanEnabled 设置给定租户下一条计划的启停状态并返回最新行；不存在或跨租户时
 // 返回 ErrPlanNotFound。启用时清空 next_run_at，交给分发器按当前 cron 重新计算；停用时保留原值。
-func (s *Store) SetPlanEnabled(ctx context.Context, namespace string, id uint, enabled bool) (*modelsai.PeriodicReportPlan, error) {
-	namespace = strings.TrimSpace(namespace)
+func (s *Store) SetPlanEnabled(ctx context.Context, tenant string, id uint, enabled bool) (*modelsai.PeriodicReportPlan, error) {
+	tenant = strings.TrimSpace(tenant)
 	updates := map[string]any{"enabled": enabled}
 	if enabled {
 		updates["next_run_at"] = nil
 	}
 	if err := s.db.WithContext(ctx).Model(&modelsai.PeriodicReportPlan{}).
-		Where("id = ? AND namespace_name = ?", id, namespace).
+		Where("id = ? AND tenant_name = ?", id, tenant).
 		Updates(updates).Error; err != nil {
 		return nil, errors.WithStack(err)
 	}
-	return s.GetPlan(ctx, namespace, id)
+	return s.GetPlan(ctx, tenant, id)
 }
 
-// DeletePlan 软删除给定命名空间下的一条计划并在删除前返回该计划；
-// 不存在或跨命名空间时返回 ErrPlanNotFound。
-func (s *Store) DeletePlan(ctx context.Context, namespace string, id uint) (*modelsai.PeriodicReportPlan, error) {
-	namespace = strings.TrimSpace(namespace)
-	plan, err := s.GetPlan(ctx, namespace, id)
+// DeletePlan 软删除给定租户下的一条计划并在删除前返回该计划；
+// 不存在或跨租户时返回 ErrPlanNotFound。
+func (s *Store) DeletePlan(ctx context.Context, tenant string, id uint) (*modelsai.PeriodicReportPlan, error) {
+	tenant = strings.TrimSpace(tenant)
+	plan, err := s.GetPlan(ctx, tenant, id)
 	if err != nil {
 		return nil, err
 	}
 	if err := s.db.WithContext(ctx).
-		Where("id = ? AND namespace_name = ?", id, namespace).
+		Where("id = ? AND tenant_name = ?", id, tenant).
 		Delete(&modelsai.PeriodicReportPlan{}).Error; err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -399,11 +399,11 @@ func (s *Store) MarkRunFailed(ctx context.Context, id uint, reason string, finis
 	return nil
 }
 
-// GetRun 按 ID 查询给定命名空间下的一条运行记录；不存在或跨命名空间时返回 ErrRunNotFound。
-func (s *Store) GetRun(ctx context.Context, namespace string, id uint) (*modelsai.PeriodicReportRun, error) {
+// GetRun 按 ID 查询给定租户下的一条运行记录；不存在或跨租户时返回 ErrRunNotFound。
+func (s *Store) GetRun(ctx context.Context, tenant string, id uint) (*modelsai.PeriodicReportRun, error) {
 	var run modelsai.PeriodicReportRun
 	err := s.db.WithContext(ctx).
-		Where("id = ? AND namespace_name = ?", id, strings.TrimSpace(namespace)).
+		Where("id = ? AND tenant_name = ?", id, strings.TrimSpace(tenant)).
 		First(&run).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrRunNotFound
@@ -414,11 +414,11 @@ func (s *Store) GetRun(ctx context.Context, namespace string, id uint) (*modelsa
 	return &run, nil
 }
 
-// ListWatchedPlanIDs 返回给定用户在该命名空间下关注的计划 ID 列表。
-func (s *Store) ListWatchedPlanIDs(ctx context.Context, namespace string, userID uint) ([]uint, error) {
+// ListWatchedPlanIDs 返回给定用户在该租户下关注的计划 ID 列表。
+func (s *Store) ListWatchedPlanIDs(ctx context.Context, tenant string, userID uint) ([]uint, error) {
 	ids := make([]uint, 0)
 	if err := s.db.WithContext(ctx).Model(&modelsai.PeriodicReportPlanWatch{}).
-		Where("namespace_name = ? AND user_id = ?", strings.TrimSpace(namespace), userID).
+		Where("tenant_name = ? AND user_id = ?", strings.TrimSpace(tenant), userID).
 		Order("created_at DESC").
 		Pluck("plan_id", &ids).Error; err != nil {
 		return nil, errors.WithStack(err)
@@ -426,15 +426,15 @@ func (s *Store) ListWatchedPlanIDs(ctx context.Context, namespace string, userID
 	return ids, nil
 }
 
-// ListWatchedPlans 返回给定用户在该命名空间下关注的计划，按关注记录创建时间降序。
-func (s *Store) ListWatchedPlans(ctx context.Context, namespace string, userID uint) ([]*modelsai.PeriodicReportPlan, error) {
+// ListWatchedPlans 返回给定用户在该租户下关注的计划，按关注记录创建时间降序。
+func (s *Store) ListWatchedPlans(ctx context.Context, tenant string, userID uint) ([]*modelsai.PeriodicReportPlan, error) {
 	plans := make([]*modelsai.PeriodicReportPlan, 0)
 	if err := s.db.WithContext(ctx).Model(&modelsai.PeriodicReportPlan{}).
 		Joins("JOIN periodic_report_plan_watches ON periodic_report_plan_watches.plan_id = periodic_report_plans.id "+
-			"AND periodic_report_plan_watches.namespace_name = periodic_report_plans.namespace_name "+
+			"AND periodic_report_plan_watches.tenant_name = periodic_report_plans.tenant_name "+
 			"AND periodic_report_plan_watches.deleted_at IS NULL").
-		Where("periodic_report_plans.namespace_name = ? AND periodic_report_plan_watches.user_id = ?",
-			strings.TrimSpace(namespace), userID).
+		Where("periodic_report_plans.tenant_name = ? AND periodic_report_plan_watches.user_id = ?",
+			strings.TrimSpace(tenant), userID).
 		Order("periodic_report_plan_watches.created_at DESC").
 		Find(&plans).Error; err != nil {
 		return nil, errors.WithStack(err)
@@ -442,17 +442,17 @@ func (s *Store) ListWatchedPlans(ctx context.Context, namespace string, userID u
 	return plans, nil
 }
 
-// SetWatch 幂等设置用户对计划的关系：watched 为 true 时先确认计划属于该命名空间（否则
+// SetWatch 幂等设置用户对计划的关系：watched 为 true 时先确认计划属于该租户（否则
 // ErrPlanNotFound）再插入关注记录（已关注时不重复插入）；为 false 时软删除对应关注记录。
-func (s *Store) SetWatch(ctx context.Context, namespace string, userID, planID uint, watched bool) error {
-	namespace = strings.TrimSpace(namespace)
+func (s *Store) SetWatch(ctx context.Context, tenant string, userID, planID uint, watched bool) error {
+	tenant = strings.TrimSpace(tenant)
 	watch := &modelsai.PeriodicReportPlanWatch{
-		UserID:        userID,
-		NamespaceName: namespace,
-		PlanID:        planID,
+		UserID:     userID,
+		TenantName: tenant,
+		PlanID:     planID,
 	}
 	if watched {
-		if _, err := s.GetPlan(ctx, namespace, planID); err != nil {
+		if _, err := s.GetPlan(ctx, tenant, planID); err != nil {
 			return err
 		}
 		if err := s.db.WithContext(ctx).
@@ -463,14 +463,14 @@ func (s *Store) SetWatch(ctx context.Context, namespace string, userID, planID u
 		return nil
 	}
 	if err := s.db.WithContext(ctx).
-		Where("user_id = ? AND namespace_name = ? AND plan_id = ?", userID, namespace, planID).
+		Where("user_id = ? AND tenant_name = ? AND plan_id = ?", userID, tenant, planID).
 		Delete(&modelsai.PeriodicReportPlanWatch{}).Error; err != nil {
 		return errors.WithStack(err)
 	}
 	return nil
 }
 
-// ListAllPlans 返回全部命名空间下的报告计划，包含已软删除的计划，供清理流程使用。
+// ListAllPlans 返回全部租户下的报告计划，包含已软删除的计划，供清理流程使用。
 func (s *Store) ListAllPlans(ctx context.Context) ([]*modelsai.PeriodicReportPlan, error) {
 	plans := make([]*modelsai.PeriodicReportPlan, 0)
 	if err := s.db.WithContext(ctx).Unscoped().Order("id ASC").Find(&plans).Error; err != nil {

@@ -212,19 +212,19 @@ func TestManagerChatValidations(t *testing.T) {
 	t.Cleanup(func() { manager.Shutdown(context.Background()) })
 
 	if _, err := manager.Chat(context.Background(), ChatInput{
-		SessionID: sess.ID, UserID: sess.UserID, NamespaceName: sess.NamespaceName, Query: "  ",
+		SessionID: sess.ID, UserID: sess.UserID, TenantName: sess.TenantName, Query: "  ",
 	}); !errors.Is(err, ErrNoQuery) {
 		t.Fatalf("empty query error = %v", err)
 	}
 
 	if _, err := manager.Chat(context.Background(), ChatInput{
-		SessionID: sess.ID, UserID: sess.UserID + 1, NamespaceName: sess.NamespaceName, Query: "hi",
+		SessionID: sess.ID, UserID: sess.UserID + 1, TenantName: sess.TenantName, Query: "hi",
 	}); !errors.Is(err, session.ErrSessionNotFound) {
 		t.Fatalf("wrong owner error = %v", err)
 	}
 
 	_, err = manager.Chat(context.Background(), ChatInput{
-		SessionID: sess.ID, UserID: sess.UserID, NamespaceName: sess.NamespaceName, Query: "hi",
+		SessionID: sess.ID, UserID: sess.UserID, TenantName: sess.TenantName, Query: "hi",
 	})
 	if err == nil || !strings.Contains(err.Error(), "runtime is not configured") {
 		t.Fatalf("missing runtime error = %v", err)

@@ -22,11 +22,11 @@ import (
 // revealTestModel 敏感字段解密测试用的目标模型。
 // ID 字段满足注册表的 UUID 锚点约束；Auth 为列内加密字段，Body 为 S3 对象字段。
 type revealTestModel struct {
-	ID        serializer.HexUUID  `json:"id"`
-	Namespace string              `json:"namespace"`
-	Method    string              `json:"method"`
-	Auth      *serializer.Crypto  `json:"auth" crypto:"mode=\"aes-gcm\",offset=12000,length=32"`
-	Body      serializer.S3Crypto `json:"body" s3crypto:"offset=12001,length=32"`
+	ID     serializer.HexUUID  `json:"id"`
+	Tenant string              `json:"tenant"`
+	Method string              `json:"method"`
+	Auth   *serializer.Crypto  `json:"auth" crypto:"mode=\"aes-gcm\",offset=12000,length=32"`
+	Body   serializer.S3Crypto `json:"body" s3crypto:"offset=12001,length=32"`
 }
 
 // revealTestModelKey 目标模型类型键。
@@ -105,12 +105,12 @@ func insertRevealRule(t *testing.T, db *database.DB, name, rego string) {
 func insertRevealRuleWithFields(t *testing.T, db *database.DB, name, rego string, fields []string) {
 	t.Helper()
 	rule := &tag.TagRule{
-		NamespaceName: "default",
-		Name:          name,
-		Model:         revealTestModelKey,
-		Rego:          rego,
-		RevealFields:  fields,
-		Enabled:       true,
+		TenantName:   "default",
+		Name:         name,
+		Model:        revealTestModelKey,
+		Rego:         rego,
+		RevealFields: fields,
+		Enabled:      true,
 	}
 	if err := db.Create(rule).Error; err != nil {
 		t.Fatal(err)
@@ -122,10 +122,10 @@ func TestBuildInputSensitive(t *testing.T) {
 	Convey("Test BuildInput sensitive fields", t, func() {
 		Convey("敏感字段不出现在输入文档、普通字段保留", func() {
 			model := &revealTestModel{
-				Namespace: "default",
-				Method:    "GET",
-				Auth:      serializer.NewCrypto([]byte("Bearer secret")),
-				Body:      serializer.NewS3Crypto("default.body-key"),
+				Tenant: "default",
+				Method: "GET",
+				Auth:   serializer.NewCrypto([]byte("Bearer secret")),
+				Body:   serializer.NewS3Crypto("default.body-key"),
 			}
 			input, err := tagengine.BuildInput(model)
 			So(err, ShouldBeNil)
@@ -146,8 +146,8 @@ tags contains "bearer-auth" if {
 	startswith(crypto.reveal("auth"), "Bearer ")
 }`)
 			tags, err := engine.Recognize(context.Background(), &revealTestModel{
-				Namespace: "default",
-				Auth:      serializer.NewCrypto([]byte("Bearer demo-token")),
+				Tenant: "default",
+				Auth:   serializer.NewCrypto([]byte("Bearer demo-token")),
 			})
 			So(err, ShouldBeNil)
 			So(tags, ShouldResemble, []string{"bearer-auth"})
@@ -234,8 +234,8 @@ tags contains "legacy" if {
 	contains(crypto.reveal("body"), "content")
 }`, nil)
 			tags, err := engine.Recognize(context.Background(), &revealTestModel{
-				Namespace: "default",
-				Body:      serializer.NewS3Crypto("default.body-key"),
+				Tenant: "default",
+				Body:   serializer.NewS3Crypto("default.body-key"),
 			})
 			So(err, ShouldBeNil)
 			So(tags, ShouldBeEmpty)
@@ -251,8 +251,8 @@ tags contains "declared" if {
 	contains(crypto.reveal("body"), "content")
 }`)
 			tags, err := engine.Recognize(context.Background(), &revealTestModel{
-				Namespace: "default",
-				Body:      serializer.NewS3Crypto("default.body-key"),
+				Tenant: "default",
+				Body:   serializer.NewS3Crypto("default.body-key"),
 			})
 			So(err, ShouldBeNil)
 			So(tags, ShouldResemble, []string{"declared"})
@@ -261,10 +261,10 @@ tags contains "declared" if {
 	})
 }
 
-// TestRevealNamespaceBoundObject 验证识别期对象键的命名空间鉴别：
-// 对象键内命名空间与记录命名空间不一致时拒绝读取，不发起 S3 读取。
-func TestRevealNamespaceBoundObject(t *testing.T) {
-	Convey("crypto.reveal 的对象键命名空间鉴别", t, func() {
+// TestRevealTenantBoundObject 验证识别期对象键的租户鉴别：
+// 对象键内租户与记录租户不一致时拒绝读取，不发起 S3 读取。
+func TestRevealTenantBoundObject(t *testing.T) {
+	Convey("crypto.reveal 的对象键租户鉴别", t, func() {
 		loader := &fakeObjectLoader{contents: map[string]string{"acme.body-key": "content"}}
 		engine, db := newRevealEngine(t, loader.load, 1024)
 		insertRevealRule(t, db, "cross-ns", `package zki
@@ -273,8 +273,8 @@ tags contains "cross-ns" if {
 	contains(crypto.reveal("body"), "content")
 }`)
 		tags, err := engine.Recognize(context.Background(), &revealTestModel{
-			Namespace: "default",
-			Body:      serializer.NewS3Crypto("acme.body-key"),
+			Tenant: "default",
+			Body:   serializer.NewS3Crypto("acme.body-key"),
 		})
 		So(err, ShouldBeNil)
 		So(tags, ShouldBeEmpty)
@@ -350,7 +350,7 @@ tags contains "body-a" if {
 tags contains "body-b" if {
 	crypto.reveal("body") == "xx-top-secret-yy"
 }`)
-		model := &revealTestModel{Namespace: "default", Body: serializer.NewS3Crypto("default.body-key")}
+		model := &revealTestModel{Tenant: "default", Body: serializer.NewS3Crypto("default.body-key")}
 
 		Convey("组级识别：两条规则共享一次下载", func() {
 			tags, err := engine.Recognize(context.Background(), model)
@@ -379,8 +379,8 @@ tags contains "body-large" if {
 	contains(crypto.reveal("body"), "0123")
 }`)
 		tags, err := engine.Recognize(context.Background(), &revealTestModel{
-			Namespace: "default",
-			Body:      serializer.NewS3Crypto("default.body-key"),
+			Tenant: "default",
+			Body:   serializer.NewS3Crypto("default.body-key"),
 		})
 		So(err, ShouldBeNil)
 		So(tags, ShouldBeEmpty)
@@ -405,9 +405,9 @@ tags contains "missing-object" if {
 	contains(crypto.reveal("body"), "content")
 }`)
 		tags, err := engine.Recognize(context.Background(), &revealTestModel{
-			Namespace: "default",
-			Method:    "GET",
-			Body:      serializer.NewS3Crypto("default.body-key"),
+			Tenant: "default",
+			Method: "GET",
+			Body:   serializer.NewS3Crypto("default.body-key"),
 		})
 		So(err, ShouldBeNil)
 		So(tags, ShouldBeEmpty)
@@ -429,8 +429,8 @@ tags contains "no-runtime" if {
 	contains(crypto.reveal("body"), "content")
 }`)
 		tags, err := engine.Recognize(context.Background(), &revealTestModel{
-			Namespace: "default",
-			Body:      serializer.NewS3Crypto("default.body-key"),
+			Tenant: "default",
+			Body:   serializer.NewS3Crypto("default.body-key"),
 		})
 		So(err, ShouldBeNil)
 		So(tags, ShouldBeEmpty)

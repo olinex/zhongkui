@@ -39,7 +39,7 @@
 // ## RAG 检索
 //
 // 会话内的检索由内置工具 knowledge_search 按需发起（模型自行
-// 决定时机与查询、可多次调用；命名空间与文档限定由运行上下文注入，模型入参只有 query）；
+// 决定时机与查询、可多次调用；租户与文档限定由运行上下文注入，模型入参只有 query）；
 // 图内不设固定的检索节点；Retriever.DryRun 与检索试运行链路不经工具编排。
 //
 // Retriever.Retrieve 走「向量路 + 关键词路」双通道：向量路按 embedding 的余弦距离（<=>）召回，
@@ -56,7 +56,7 @@
 // MemoryStore.Write 先按规范化正文的 sha256 精确去重，再对近邻做余弦语义合并
 // （memory.dedupeThreshold），仅当两者都不命中时新增一行，并同步向量列与全文检索列；
 // MemoryStore.Retrieve 复用与 RAG 相同的「向量 + 关键词 → RRF → 内容去重 → topK」管线，受
-// memory.maxItems / memory.maxItemBytes 约束。记忆按「命名空间 + Agent 类型 + 会话」归属与
+// memory.maxItems / memory.maxItemBytes 约束。记忆按「租户 + Agent 类型 + 会话」归属与
 // 隔离，SessionID 为空的写入被拒绝，避免产生无会话归属的记忆。Memory 另提供 Summarize /
 // Compact / GenerateTopic / Recall，均取 flash 档位，保证记忆维护的低成本。
 //

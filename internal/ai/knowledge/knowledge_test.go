@@ -85,11 +85,11 @@ func TestToSchemaDocuments_RoundTrip(t *testing.T) {
 
 // TestRetrieveOptions 测试实现专属选项经 retriever.Option 注入并合并到默认值。
 func TestRetrieveOptions(t *testing.T) {
-	o := retriever.GetImplSpecificOptions(&RetrieveOptions{TopK: 5}, WithNamespace("ns"),
+	o := retriever.GetImplSpecificOptions(&RetrieveOptions{TopK: 5}, WithTenant("ns"),
 		WithDocIDs([]uint{1, 2}), WithFormat(docconv.FormatNativeApi), WithRetrieveTopK(3), WithCandidates(9),
 		WithFusion("weighted"), WithWeights(retrieval.FusionWeights{Vector: 1, Keyword: 0}))
-	if o.NamespaceName != "ns" {
-		t.Errorf("NamespaceName = %q, want %q", o.NamespaceName, "ns")
+	if o.TenantName != "ns" {
+		t.Errorf("TenantName = %q, want %q", o.TenantName, "ns")
 	}
 	if o.Format != docconv.FormatNativeApi {
 		t.Errorf("Format = %q, want %q", o.Format, docconv.FormatNativeApi)

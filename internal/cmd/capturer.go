@@ -15,11 +15,11 @@ import (
 )
 
 // capturerCreateInput 是 create capturer 的 CLI 入参。
-// 命名空间在 HTTP 侧由 X-Namespace 中间件注入、不进入请求体，但 CLI 没有该中间件，
-// 故在此显式声明：可由 --namespace 传入，未传时按 prompt 交互输入。
+// 租户在 HTTP 侧由 X-Tenant 中间件注入、不进入请求体，但 CLI 没有该中间件，
+// 故在此显式声明：可由 --tenant 传入，未传时按 prompt 交互输入。
 type capturerCreateInput struct {
-	// Namespace 抓包器所属命名空间，必须是已存在的命名空间（外键约束）。
-	Namespace string `viper:"namespace" prompt:"请输入命名空间" binding:"required,max=32"`
+	// Tenant 抓包器所属租户，必须是已存在的租户（外键约束）。
+	Tenant string `viper:"tenant" prompt:"请输入租户" binding:"required,max=32"`
 	admin.CapturerCreateIn
 }
 
@@ -46,21 +46,21 @@ var createCapturerCmd = &cobra.Command{
 		db := provider.MustInvokeCoreDatabase(i)
 		client := provider.MustInvokeEtcdClient(i)
 
-		// 命名空间不存在时写入会触发外键错误，这里先做存在性校验以给出可读提示
+		// 租户不存在时写入会触发外键错误，这里先做存在性校验以给出可读提示
 		var count int64
-		if err := db.WithContext(ctx).Model(&core.Namespace{}).Where("name = ?", in.Namespace).Count(&count).Error; err != nil {
+		if err := db.WithContext(ctx).Model(&core.Tenant{}).Where("name = ?", in.Tenant).Count(&count).Error; err != nil {
 			pterm.Error.Println(translate.T("cli.capturer.create-failed", map[string]any{"Err": err}))
 			return
 		}
 		if count == 0 {
-			pterm.Error.Println(translate.T("cli.capturer.namespace-not-found", map[string]any{"Namespace": in.Namespace}))
+			pterm.Error.Println(translate.T("cli.capturer.tenant-not-found", map[string]any{"Tenant": in.Tenant}))
 			return
 		}
 
 		instance := core.Capturer{
-			NamespaceName: in.Namespace,
-			Name:          in.Name,
-			Version:       in.Version,
+			TenantName: in.Tenant,
+			Name:       in.Name,
+			Version:    in.Version,
 		}
 
 		if err := instance.CreateWithConfig(db.WithContext(ctx), client, in.Config.ToGRPC()); err != nil {
@@ -68,13 +68,13 @@ var createCapturerCmd = &cobra.Command{
 			return
 		}
 
-		pterm.Success.Println(translate.T("cli.capturer.created", map[string]any{"Namespace": in.Namespace, "Name": in.Name, "Version": in.Version}))
+		pterm.Success.Println(translate.T("cli.capturer.created", map[string]any{"Tenant": in.Tenant, "Name": in.Name, "Version": in.Version}))
 	},
 }
 
 func init() {
 	flags := createCapturerCmd.Flags()
-	flags.String("namespace", "", "flag.create.capturer.namespace")
+	flags.String("tenant", "", "flag.create.capturer.tenant")
 	flags.String("name", "", "flag.create.capturer.name")
 	flags.String("version", "", "flag.create.capturer.version")
 	// CapturerConfig 抓包配置字段

@@ -73,10 +73,10 @@ func TestCleanupHandler(t *testing.T) {
 			db := periodicReportRunTestDB(t)
 			ctx := context.Background()
 			nowTime := time.Date(2026, 10, 30, 3, 0, 0, 0, time.UTC)
-			skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "cleanup-skill", true, true)
-			activePlanID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "cleanup-skill", "活跃计划", true, nil)
+			skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "cleanup-skill", true, true)
+			activePlanID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "cleanup-skill", "活跃计划", true, nil)
 			expiresAt := nowTime.Add(-time.Hour)
-			expiredPlanID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "cleanup-skill", "到期计划", true, &expiresAt)
+			expiredPlanID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "cleanup-skill", "到期计划", true, &expiresAt)
 
 			store, err := periodic.NewStore(db)
 			if err != nil {
@@ -86,17 +86,17 @@ func TestCleanupHandler(t *testing.T) {
 			if err != nil {
 				t.Fatalf("session.NewStore error = %v", err)
 			}
-			oldSession, err := sessions.CreateSession(ctx, periodicReportHandlerTestNamespace, "cleanup-run-session", "", modelsai.AgentKindKnowledge, 1)
+			oldSession, err := sessions.CreateSession(ctx, periodicReportHandlerTestTenant, "cleanup-run-session", "", modelsai.AgentKindKnowledge, 1)
 			if err != nil {
 				t.Fatalf("CreateSession error = %v", err)
 			}
 			oldRun := &modelsai.PeriodicReportRun{
-				NamespaceName: periodicReportHandlerTestNamespace,
-				PlanID:        activePlanID,
-				TriggerAt:     nowTime.Add(-48 * time.Hour),
-				Status:        modelsai.PeriodicReportRunStatusSuccess,
-				ObjectKey:     serializer.NewS3Crypto("periodic-report/old.md"),
-				SessionID:     &oldSession.ID,
+				TenantName: periodicReportHandlerTestTenant,
+				PlanID:     activePlanID,
+				TriggerAt:  nowTime.Add(-48 * time.Hour),
+				Status:     modelsai.PeriodicReportRunStatusSuccess,
+				ObjectKey:  serializer.NewS3Crypto("periodic-report/old.md"),
+				SessionID:  &oldSession.ID,
 			}
 			if _, err := store.CreateRunIfAbsent(ctx, oldRun); err != nil {
 				t.Fatalf("CreateRunIfAbsent(old) error = %v", err)
@@ -105,11 +105,11 @@ func TestCleanupHandler(t *testing.T) {
 				t.Fatalf("backdate old run: %v", err)
 			}
 			recentRun := &modelsai.PeriodicReportRun{
-				NamespaceName: periodicReportHandlerTestNamespace,
-				PlanID:        activePlanID,
-				TriggerAt:     nowTime.Add(-time.Hour),
-				Status:        modelsai.PeriodicReportRunStatusSuccess,
-				ObjectKey:     serializer.NewS3Crypto("periodic-report/recent.md"),
+				TenantName: periodicReportHandlerTestTenant,
+				PlanID:     activePlanID,
+				TriggerAt:  nowTime.Add(-time.Hour),
+				Status:     modelsai.PeriodicReportRunStatusSuccess,
+				ObjectKey:  serializer.NewS3Crypto("periodic-report/recent.md"),
 			}
 			if _, err := store.CreateRunIfAbsent(ctx, recentRun); err != nil {
 				t.Fatalf("CreateRunIfAbsent(recent) error = %v", err)
@@ -128,8 +128,8 @@ func TestCleanupHandler(t *testing.T) {
 			if plan.Enabled {
 				t.Fatal("expired plan is still enabled, want disabled")
 			}
-			_, err = store.GetRun(ctx, periodicReportHandlerTestNamespace, oldRun.ID)
-			_, sessionErr := sessions.GetSession(ctx, oldSession.ID, periodicReportHandlerTestNamespace, 1)
+			_, err = store.GetRun(ctx, periodicReportHandlerTestTenant, oldRun.ID)
+			_, sessionErr := sessions.GetSession(ctx, oldSession.ID, periodicReportHandlerTestTenant, 1)
 			if tc.failRemoval {
 				if err != nil {
 					t.Fatalf("old run should be retained on removal failure, got error %v", err)
@@ -151,7 +151,7 @@ func TestCleanupHandler(t *testing.T) {
 					t.Fatalf("old session error = %v, want ErrSessionNotFound", sessionErr)
 				}
 			}
-			if _, err := store.GetRun(ctx, periodicReportHandlerTestNamespace, recentRun.ID); err != nil {
+			if _, err := store.GetRun(ctx, periodicReportHandlerTestTenant, recentRun.ID); err != nil {
 				t.Fatalf("recent run should be retained, got error %v", err)
 			}
 		})

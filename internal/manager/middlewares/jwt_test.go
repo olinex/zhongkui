@@ -48,13 +48,13 @@ func createJwtTestUser(t *testing.T, db *database.DB, username string) *core.Use
 		t.Fatalf("hash password: %v", err)
 	}
 	user := &core.User{
-		UnionID:        serializer.NewHexUUIDv4(),
-		OwnerNamespace: base.DefaultNamespace,
-		NickleName:     username,
-		Username:       username,
-		Password:       serializer.NewCrypto(hashedPassword),
-		Email:          username + "@example.com",
-		Active:         true,
+		UnionID:     serializer.NewHexUUIDv4(),
+		OwnerTenant: base.DefaultTenant,
+		NickleName:  username,
+		Username:    username,
+		Password:    serializer.NewCrypto(hashedPassword),
+		Email:       username + "@example.com",
+		Active:      true,
 	}
 	if err := db.Create(user).Error; err != nil {
 		t.Fatalf("create test user: %v", err)

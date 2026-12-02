@@ -1,4 +1,4 @@
-// 本文件实现长期记忆（agent_memories）的存储与检索：按「命名空间 + Agent 类型 + 会话」归属与
+// 本文件实现长期记忆（agent_memories）的存储与检索：按「租户 + Agent 类型 + 会话」归属与
 // 隔离（记忆只在其来源会话内可见），写入时做「规范化正文带密钥 HMAC-SHA256 精确去重 + pgvector
 // 余弦相似度语义合并」并同步向量列与全文检索列，检索时做「向量路 + 关键词路」混合召回、RRF
 // 融合、按参数阈值内容去重后取 topK，命中异步回写使用统计。记忆正文经 crypto 序列化器加密存储
@@ -71,13 +71,13 @@ func (m *Service) extract(ctx context.Context, session *ai.AgentSession, msgs []
 			continue
 		}
 		if _, werr := m.store.Write(ctx, tools.MemoryWriteInput{
-			NamespaceName: session.NamespaceName,
-			UserID:        session.UserID,
-			AgentKind:     agentKind,
-			SessionID:     session.ID,
-			Kind:          kind,
-			Title:         strings.TrimSpace(item.Title),
-			Content:       content,
+			TenantName: session.TenantName,
+			UserID:     session.UserID,
+			AgentKind:  agentKind,
+			SessionID:  session.ID,
+			Kind:       kind,
+			Title:      strings.TrimSpace(item.Title),
+			Content:    content,
 		}); werr != nil {
 			warnings = append(warnings, "memory: extraction write failed: "+werr.Error())
 			continue

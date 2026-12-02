@@ -25,7 +25,7 @@ import (
 )
 
 // NotificationChannelCreateIn 定义创建通知渠道的请求输入结构。
-// 命名空间取自请求上下文，渠道名称在同一命名空间内唯一；渠道类型必须为
+// 租户取自请求上下文，渠道名称在同一租户内唯一；渠道类型必须为
 // message.Types() 中已注册的类型之一；Config 为渠道级配置的 JSON 文本。
 type NotificationChannelCreateIn struct {
 	// Name 渠道名称，必填，长度 1~128
@@ -101,7 +101,7 @@ type NotificationChannelTypeOut struct {
 	// Name 渠道类型显示名称（当前为类型键本身）
 	Name string `json:"name"`
 	// Placeholder 是否为「占位符」渠道：渠道级配置无字段（如 webhook），仅标明目标类型，
-	// 作为固定数据随命名空间自动种子化，前端应隐藏其创建入口且不可删除
+	// 作为固定数据随租户自动种子化，前端应隐藏其创建入口且不可删除
 	Placeholder bool `json:"placeholder"`
 	// Config 该类型的渠道级 / 目标级配置 schema
 	Config NotificationChannelTypeConfigSchema `json:"config"`
@@ -137,10 +137,10 @@ func NotificationChannelTypesGet(c *gin.Context) {
 }
 
 // NotificationChannelListGet 处理获取通知渠道列表的请求。
-// 支持分页、排序与过滤（时间/名称/类型/启用状态），仅返回当前命名空间内的渠道。
+// 支持分页、排序与过滤（时间/名称/类型/启用状态），仅返回当前租户内的渠道。
 // 查询按 gorm 模型扫描（config 经 crypto 序列化器读取），再映射为接口层 Out 结构。
 func NotificationChannelListGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -158,7 +158,7 @@ func NotificationChannelListGet(c *gin.Context, deps views.Deps) {
 		core.NotificationChannel
 		utils.BaseTotalOut
 	}
-	db := deps.Core.Database(c).Model(&core.NotificationChannel{}).Where("namespace_name = ?", namespace)
+	db := deps.Core.Database(c).Model(&core.NotificationChannel{}).Where("tenant_name = ?", tenant)
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -186,9 +186,9 @@ func NotificationChannelListGet(c *gin.Context, deps views.Deps) {
 }
 
 // NotificationChannelCreate 处理创建通知渠道的请求。
-// 创建前校验渠道类型必须为 message.Types() 中已注册的类型；渠道归属当前请求命名空间。
+// 创建前校验渠道类型必须为 message.Types() 中已注册的类型；渠道归属当前请求租户。
 func NotificationChannelCreate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -206,7 +206,7 @@ func NotificationChannelCreate(c *gin.Context, deps views.Deps) {
 		return
 	}
 	if message.IsPlaceholderType(in.Type) {
-		// 占位符渠道（如 webhook）为系统固定数据，随命名空间自动种子化，禁止前端重复创建
+		// 占位符渠道（如 webhook）为系统固定数据，随租户自动种子化，禁止前端重复创建
 		response.CreateBadBodyError(nil).AbortWithGinH(c)
 		return
 	}
@@ -217,12 +217,12 @@ func NotificationChannelCreate(c *gin.Context, deps views.Deps) {
 		return
 	}
 	instance := &core.NotificationChannel{
-		NamespaceName: namespace,
-		Name:          in.Name,
-		Type:          in.Type,
-		Enabled:       in.Enabled,
-		Config:        serializer.NewCrypto([]byte(in.Config)),
-		Description:   in.Description,
+		TenantName:  tenant,
+		Name:        in.Name,
+		Type:        in.Type,
+		Enabled:     in.Enabled,
+		Config:      serializer.NewCrypto([]byte(in.Config)),
+		Description: in.Description,
 	}
 	if err := deps.Core.Database(c).Create(instance).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -232,9 +232,9 @@ func NotificationChannelCreate(c *gin.Context, deps views.Deps) {
 }
 
 // NotificationChannelDetailGet 处理获取通知渠道详情的请求。
-// 仅允许访问当前命名空间内的渠道，不存在时返回 404。
+// 仅允许访问当前租户内的渠道，不存在时返回 404。
 func NotificationChannelDetailGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -244,7 +244,7 @@ func NotificationChannelDetailGet(c *gin.Context, deps views.Deps) {
 	}
 	instance := core.NotificationChannel{}
 	if err := deps.Core.Database(c).
-		Where("id = ? AND namespace_name = ?", id, namespace).
+		Where("id = ? AND tenant_name = ?", id, tenant).
 		First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
@@ -257,9 +257,9 @@ func NotificationChannelDetailGet(c *gin.Context, deps views.Deps) {
 }
 
 // NotificationChannelUpdate 处理更新通知渠道的请求。
-// 渠道名称与类型不可变，仅更新启用状态、配置与描述；仅允许更新当前命名空间内的渠道。
+// 渠道名称与类型不可变，仅更新启用状态、配置与描述；仅允许更新当前租户内的渠道。
 func NotificationChannelUpdate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -269,7 +269,7 @@ func NotificationChannelUpdate(c *gin.Context, deps views.Deps) {
 	}
 	db := deps.Core.Database(c)
 	instance := core.NotificationChannel{}
-	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -295,7 +295,7 @@ func NotificationChannelUpdate(c *gin.Context, deps views.Deps) {
 		Description: in.Description,
 	}
 	if err := db.Model(&core.NotificationChannel{}).
-		Where("id = ? AND namespace_name = ?", instance.ID, namespace).
+		Where("id = ? AND tenant_name = ?", instance.ID, tenant).
 		Select("enabled", "config", "description").
 		Updates(&update).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -305,10 +305,10 @@ func NotificationChannelUpdate(c *gin.Context, deps views.Deps) {
 }
 
 // NotificationChannelBatchDelete 批量删除通知渠道。
-// 逐条复用原 notificationChannelDelete 语义；渠道不存在（或不属于当前命名空间）
+// 逐条复用原 notificationChannelDelete 语义；渠道不存在（或不属于当前租户）
 // 视为成功跳过（幂等）。
 func NotificationChannelBatchDelete(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -326,7 +326,7 @@ func NotificationChannelBatchDelete(c *gin.Context, deps views.Deps) {
 		func(id uint64) string { return strconv.FormatUint(id, 10) },
 		func(id uint64) error {
 			instance := core.NotificationChannel{}
-			if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+			if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
 					return nil // 不存在视为成功跳过
 				}
@@ -336,17 +336,17 @@ func NotificationChannelBatchDelete(c *gin.Context, deps views.Deps) {
 				// 占位符渠道为系统固定数据，禁止删除
 				return response.CreateNotificationChannelBuiltinError(instance.Name)
 			}
-			return db.Where("id = ? AND namespace_name = ?", instance.ID, namespace).Delete(&core.NotificationChannel{}).Error
+			return db.Where("id = ? AND tenant_name = ?", instance.ID, tenant).Delete(&core.NotificationChannel{}).Error
 		},
 	)
 }
 
 // NotificationChannelBatchSetEnabled 批量启用/停用通知渠道。
 // 逐条复用原 notificationChannelSetEnabled 语义：幂等短路（已处于目标状态直接成功）+ Update；
-// 渠道不存在（或不属于当前命名空间）视为成功跳过（幂等）。
+// 渠道不存在（或不属于当前租户）视为成功跳过（幂等）。
 func NotificationChannelBatchSetEnabled(enabled bool) views.HandlerFunc {
 	return func(c *gin.Context, deps views.Deps) {
-		namespace, ok := middlewares.RequireNamespace(c)
+		tenant, ok := middlewares.RequireTenant(c)
 		if !ok {
 			return
 		}
@@ -364,7 +364,7 @@ func NotificationChannelBatchSetEnabled(enabled bool) views.HandlerFunc {
 			func(id uint64) string { return strconv.FormatUint(id, 10) },
 			func(id uint64) error {
 				instance := core.NotificationChannel{}
-				if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+				if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 					if errors.Is(err, gorm.ErrRecordNotFound) {
 						return nil // 不存在视为成功跳过
 					}
@@ -374,7 +374,7 @@ func NotificationChannelBatchSetEnabled(enabled bool) views.HandlerFunc {
 					return nil // 幂等短路
 				}
 				return db.Model(&core.NotificationChannel{}).
-					Where("id = ? AND namespace_name = ?", instance.ID, namespace).
+					Where("id = ? AND tenant_name = ?", instance.ID, tenant).
 					Update("enabled", enabled).Error
 			},
 		)

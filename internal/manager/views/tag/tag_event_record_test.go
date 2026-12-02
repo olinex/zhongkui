@@ -21,14 +21,14 @@ import (
 
 // insertHttpTransportRowMeta 在 raw 库落一条 http_transports 明细行，timestamp 与 created_at 独立指定。
 // 仅填充反查断言涉及的字段，其余列由 ClickHouse 以默认值填充。
-func insertHttpTransportRowMeta(rawDB *database.DB, id serializer.HexUUID, namespace, method, host, path string, timestamp, createdAt time.Time) {
+func insertHttpTransportRowMeta(rawDB *database.DB, id serializer.HexUUID, tenant, method, host, path string, timestamp, createdAt time.Time) {
 	clientIP, err := serializer.NewIPAddr("192.168.1.100")
 	So(err, ShouldBeNil)
 	serverIP, err := serializer.NewIPAddr("10.0.0.8")
 	So(err, ShouldBeNil)
 	row := &network.HttpTransport{
 		RowMeta:       network.RowMeta{ID: id},
-		BaseMeta:      network.BaseMeta{Namespace: namespace, Capture: "capture-a", Version: "1.0", SessionID: serializer.NewHexUUIDv4()},
+		BaseMeta:      network.BaseMeta{Tenant: tenant, Capture: "capture-a", Version: "1.0", SessionID: serializer.NewHexUUIDv4()},
 		TimestampMeta: network.TimestampMeta{Timestamp: timestamp, CreatedAt: createdAt},
 		TraceMeta:     network.TraceMeta{TraceID: serializer.NewHexUUIDv4()},
 		HttpBase: network.HttpBase{
@@ -60,13 +60,13 @@ func insertHttpTransportRowMeta(rawDB *database.DB, id serializer.HexUUID, names
 
 // insertHttpTransportRowAt 在 raw 库落一条 http_transports 明细行，timestamp 与 created_at 均取 createdAt。
 // 用于模拟实时捕获（入库时间 ≈ 流量时间）的普通行。
-func insertHttpTransportRowAt(rawDB *database.DB, id serializer.HexUUID, namespace, method, host, path string, createdAt time.Time) {
-	insertHttpTransportRowMeta(rawDB, id, namespace, method, host, path, createdAt, createdAt)
+func insertHttpTransportRowAt(rawDB *database.DB, id serializer.HexUUID, tenant, method, host, path string, createdAt time.Time) {
+	insertHttpTransportRowMeta(rawDB, id, tenant, method, host, path, createdAt, createdAt)
 }
 
 // insertHttpTransportRow 在 raw 库落一条 http_transports 明细行（入库时间取当前时刻）。
-func insertHttpTransportRow(rawDB *database.DB, id serializer.HexUUID, namespace, method, host, path string) {
-	insertHttpTransportRowAt(rawDB, id, namespace, method, host, path, time.Now().UTC())
+func insertHttpTransportRow(rawDB *database.DB, id serializer.HexUUID, tenant, method, host, path string) {
+	insertHttpTransportRowAt(rawDB, id, tenant, method, host, path, time.Now().UTC())
 }
 
 // tagEventRecordHitPath 拼接命中条件原始数据反查路由路径（前端透传入参，无需命中明细 ID）。
@@ -106,8 +106,8 @@ func TestTagEventRecordHitRecords(t *testing.T) {
 		}
 
 		Convey("正常反查：按命中 IDs 与时间范围返回对应 http_transports 明细", func() {
-			insertHttpTransportRow(rawDB, v1, middlewares.DefaultNamespace, "GET", "api.example.com", "/admin/users")
-			insertHttpTransportRow(rawDB, v2, middlewares.DefaultNamespace, "GET", "api.example.com", "/admin/login")
+			insertHttpTransportRow(rawDB, v1, middlewares.DefaultTenant, "GET", "api.example.com", "/admin/users")
+			insertHttpTransportRow(rawDB, v2, middlewares.DefaultTenant, "GET", "api.example.com", "/admin/login")
 
 			w := doTagEventRuleRequest(r, http.MethodPost, tagEventRecordHitPath(), reqIn(serializer.HexUUIDs{v1, v2}))
 			So(w.Code, ShouldEqual, http.StatusOK)
@@ -121,7 +121,7 @@ func TestTagEventRecordHitRecords(t *testing.T) {
 			So(resp.Data.Items, ShouldHaveLength, 2)
 			got := make(map[string]bool, len(resp.Data.Items))
 			for _, item := range resp.Data.Items {
-				So(item.Namespace, ShouldEqual, middlewares.DefaultNamespace)
+				So(item.Tenant, ShouldEqual, middlewares.DefaultTenant)
 				got[item.ID.String()] = true
 			}
 			So(got, ShouldResemble, map[string]bool{v1.String(): true, v2.String(): true})
@@ -157,9 +157,9 @@ func TestTagEventRecordHitRecords(t *testing.T) {
 		})
 
 		Convey("timestamp 范围外的不返回：仅返回检测窗口内的命中行", func() {
-			insertHttpTransportRow(rawDB, v1, middlewares.DefaultNamespace, "GET", "api.example.com", "/admin/users")
+			insertHttpTransportRow(rawDB, v1, middlewares.DefaultTenant, "GET", "api.example.com", "/admin/users")
 			// 旧流量时间（timestamp 超出 [now-5m, now] 下界）的记录被精确过滤排除
-			insertHttpTransportRowAt(rawDB, v3, middlewares.DefaultNamespace, "GET", "api.example.com", "/admin/old", now.Add(-2*time.Hour))
+			insertHttpTransportRowAt(rawDB, v3, middlewares.DefaultTenant, "GET", "api.example.com", "/admin/old", now.Add(-2*time.Hour))
 
 			w := doTagEventRuleRequest(r, http.MethodPost, tagEventRecordHitPath(), reqIn(serializer.HexUUIDs{v1, v3}))
 			So(w.Code, ShouldEqual, http.StatusOK)
@@ -177,7 +177,7 @@ func TestTagEventRecordHitRecords(t *testing.T) {
 		Convey("精确过滤基于 timestamp：created_at 晚于窗口的 pcap 回放行仍返回", func() {
 			// 模拟 pcap 回放/历史导入：流量时间在窗口内（timestamp=now-1min），
 			// 入库时间远晚于窗口（created_at=now+2h），若按 created_at 上界过滤会误排
-			insertHttpTransportRowMeta(rawDB, v1, middlewares.DefaultNamespace, "GET", "api.example.com", "/admin/users", now.Add(-time.Minute), now.Add(2*time.Hour))
+			insertHttpTransportRowMeta(rawDB, v1, middlewares.DefaultTenant, "GET", "api.example.com", "/admin/users", now.Add(-time.Minute), now.Add(2*time.Hour))
 
 			w := doTagEventRuleRequest(r, http.MethodPost, tagEventRecordHitPath(), reqIn(serializer.HexUUIDs{v1}))
 			So(w.Code, ShouldEqual, http.StatusOK)
@@ -193,7 +193,7 @@ func TestTagEventRecordHitRecords(t *testing.T) {
 		})
 
 		Convey("IDs 含不存在的 id 时仅返回命中的行", func() {
-			insertHttpTransportRow(rawDB, v1, middlewares.DefaultNamespace, "GET", "api.example.com", "/admin/users")
+			insertHttpTransportRow(rawDB, v1, middlewares.DefaultTenant, "GET", "api.example.com", "/admin/users")
 
 			w := doTagEventRuleRequest(r, http.MethodPost, tagEventRecordHitPath(), reqIn(serializer.HexUUIDs{v1, v3}))
 			So(w.Code, ShouldEqual, http.StatusOK)

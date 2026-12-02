@@ -36,10 +36,10 @@ func createTagEventStoreTestDB(t *testing.T) *database.DB {
 	return testdb.Core(t)
 }
 
-// insertSuppressRule 写入一条命名空间 default 的规则并返回其 ID。
+// insertSuppressRule 写入一条租户 default 的规则并返回其 ID。
 func insertSuppressRule(db *database.DB, window time.Duration) uint {
 	rule := &tag.TagEventRule{
-		NamespaceName:  "default",
+		TenantName:     "default",
 		Name:           "suppress-rule",
 		Enabled:        true,
 		SuppressWindow: serializer.DurationNS(window),
@@ -51,12 +51,12 @@ func insertSuppressRule(db *database.DB, window time.Duration) uint {
 // newEvent 构造一条标签事件（DetectedAt 默认当前时间，CreatedAt 由 GORM 自动填充）。
 func newEvent(ruleID uint, dedupKey, status string) *tag.TagEventRecord {
 	return &tag.TagEventRecord{
-		NamespaceName: "default",
-		RuleID:        ruleID,
-		RuleName:      "suppress-rule",
-		DedupKey:      dedupKey,
-		Status:        status,
-		DetectedAt:    time.Now(),
+		TenantName: "default",
+		RuleID:     ruleID,
+		RuleName:   "suppress-rule",
+		DedupKey:   dedupKey,
+		Status:     status,
+		DetectedAt: time.Now(),
 	}
 }
 
@@ -95,7 +95,7 @@ func notifyEventIDs(enq *fakeEnqueuer) []uint {
 func TestDedupKey(t *testing.T) {
 	Convey("Test DedupKey", t, func() {
 		newEv := func(ns string, ruleID uint, hits ...tagengine.TagEventRecordHit) *tagengine.TagEventRecord {
-			return &tagengine.TagEventRecord{Namespace: ns, RuleID: ruleID, Hits: hits}
+			return &tagengine.TagEventRecord{Tenant: ns, RuleID: ruleID, Hits: hits}
 		}
 
 		Convey("单命中指纹稳定", func() {
@@ -115,7 +115,7 @@ func TestDedupKey(t *testing.T) {
 			So(DedupKey(newEv("default", 1, hitsA...)), ShouldEqual, DedupKey(newEv("default", 1, hitsB...)))
 		})
 
-		Convey("不同 namespace 或不同 ruleID 指纹不同", func() {
+		Convey("不同 tenant 或不同 ruleID 指纹不同", func() {
 			base := newEv("ns1", 1, tagengine.TagEventRecordHit{Model: "m", Dimension: "d", Item: "i"})
 			So(DedupKey(base), ShouldNotEqual, DedupKey(newEv("ns2", 1, tagengine.TagEventRecordHit{Model: "m", Dimension: "d", Item: "i"})))
 			So(DedupKey(base), ShouldNotEqual, DedupKey(newEv("ns1", 2, tagengine.TagEventRecordHit{Model: "m", Dimension: "d", Item: "i"})))
@@ -224,11 +224,11 @@ func TestEventSuppressHandler(t *testing.T) {
 	})
 }
 
-// insertSuppressRuleWithBinding 写入一条命名空间 default 的规则并返回其 ID；groupID 与 targetID 用于
+// insertSuppressRuleWithBinding 写入一条租户 default 的规则并返回其 ID；groupID 与 targetID 用于
 // 设置规则的通知组/直绑目标绑定关系（nil 表示不绑定）。
 func insertSuppressRuleWithBinding(db *database.DB, groupID, targetID *uint) uint {
 	rule := &tag.TagEventRule{
-		NamespaceName:        "default",
+		TenantName:           "default",
 		Name:                 "suppress-rule",
 		Enabled:              true,
 		SuppressWindow:       serializer.DurationNS(time.Hour),
@@ -239,23 +239,23 @@ func insertSuppressRuleWithBinding(db *database.DB, groupID, targetID *uint) uin
 	return rule.ID
 }
 
-// seedNotificationChannel 创建一条命名空间 default 的渠道并返回其 ID。
+// seedNotificationChannel 创建一条租户 default 的渠道并返回其 ID。
 func seedNotificationChannel(db *database.DB) uint {
-	ch := &core.NotificationChannel{NamespaceName: "default", Name: "cfg-channel", Type: "webhook", Enabled: true}
+	ch := &core.NotificationChannel{TenantName: "default", Name: "cfg-channel", Type: "webhook", Enabled: true}
 	So(db.Create(ch).Error, ShouldBeNil)
 	return ch.ID
 }
 
 // seedNotificationTarget 创建归属于 channelID 的目标并返回其 ID。
 func seedNotificationTarget(db *database.DB, channelID uint) uint {
-	t := &core.NotificationTarget{NamespaceName: "default", Name: "cfg-target", ChannelID: channelID, Type: "webhook", Enabled: true}
+	t := &core.NotificationTarget{TenantName: "default", Name: "cfg-target", ChannelID: channelID, Type: "webhook", Enabled: true}
 	So(db.Create(t).Error, ShouldBeNil)
 	return t.ID
 }
 
 // seedNotificationGroup 创建一条非默认的组并返回其 ID。
 func seedNotificationGroup(db *database.DB) uint {
-	g := &core.NotificationGroup{NamespaceName: "default", Name: "cfg-group", IsDefault: false}
+	g := &core.NotificationGroup{TenantName: "default", Name: "cfg-group", IsDefault: false}
 	So(db.Create(g).Error, ShouldBeNil)
 	return g.ID
 }
@@ -283,7 +283,7 @@ func TestBuildSendTasks(t *testing.T) {
 			So(tasks[0].Type(), ShouldEqual, notifyhandler.SendTargetTask)
 			var payload notify.SendTargetInput
 			So(json.Unmarshal(tasks[0].Payload(), &payload), ShouldBeNil)
-			So(payload.Namespace, ShouldEqual, "default")
+			So(payload.Tenant, ShouldEqual, "default")
 			So(payload.TargetID, ShouldEqual, targetID)
 			So(payload.EventID, ShouldEqual, eventID)
 			So(payload.EventType, ShouldEqual, core.EventTypeTagEventRecord)

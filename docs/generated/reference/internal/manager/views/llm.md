@@ -116,7 +116,7 @@ LlmModelDetailGet 处理获取 LLM 模型详情的请求。 模型不存在时�
 func LlmModelListGet(c *gin.Context, deps views.Deps)
 ```
 
-LlmModelListGet 处理获取 LLM 模型注册表列表的请求。 支持分页、排序与过滤（时间/名称/类型/启用状态）；模型注册表为全局配置，不按命名空间 隔离。查询按 gorm 模型扫描（api\_key 经 crypto 序列化器读取），再映射为接口层 Out 结构； apiKey 在投影白名单内，凭据以密文（base64）出参，仅供列表单元格展示加密标识与直传 /plaintext/crypto 解密，明文须经明文权限接口查看。
+LlmModelListGet 处理获取 LLM 模型注册表列表的请求。 支持分页、排序与过滤（时间/名称/类型/启用状态）；模型注册表为全局配置，不按租户 隔离。查询按 gorm 模型扫描（api\_key 经 crypto 序列化器读取），再映射为接口层 Out 结构； apiKey 在投影白名单内，凭据以密文（base64）出参，仅供列表单元格展示加密标识与直传 /plaintext/crypto 解密，明文须经明文权限接口查看。
 
 <a name="LlmModelTest"></a>
 ## func [LlmModelTest](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/llm/model.go#L533>)
@@ -179,7 +179,7 @@ LlmToolBatchDelete 批量删除工具。 内置工具（source='builtin'）由�
 func LlmToolListGet(c *gin.Context, deps views.Deps)
 ```
 
-LlmToolListGet 处理获取工具注册表列表的请求。 支持分页、排序与过滤（时间/名称/来源/启用状态）；工具注册表为全局配置，不按命名空间隔离。 查询按 gorm 模型扫描（工具行只存 mcp\_server\_id），再由处理器批量补齐所属服务器名后投影字段。
+LlmToolListGet 处理获取工具注册表列表的请求。 支持分页、排序与过滤（时间/名称/来源/启用状态）；工具注册表为全局配置，不按租户隔离。 查询按 gorm 模型扫描（工具行只存 mcp\_server\_id），再由处理器批量补齐所属服务器名后投影字段。
 
 <a name="LlmToolSetEnabled"></a>
 ## func [LlmToolSetEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/llm/tool.go#L142>)
@@ -224,7 +224,7 @@ McpServerDetailGet 处理获取 MCP 服务器详情的请求。 服务器不存�
 func McpServerListGet(c *gin.Context, deps views.Deps)
 ```
 
-McpServerListGet 处理获取 MCP 服务器注册表列表的请求。 支持分页、排序与过滤（时间/名称/传输方式/启用状态）；注册表为全局配置，不按命名空间隔离。 查询按 gorm 模型扫描（headers 经 crypto 序列化器读取），再映射为接口层 Out 结构并做字段投影； headers 出参为密文，不出现在任何投影项的明文位置。
+McpServerListGet 处理获取 MCP 服务器注册表列表的请求。 支持分页、排序与过滤（时间/名称/传输方式/启用状态）；注册表为全局配置，不按租户隔离。 查询按 gorm 模型扫描（headers 经 crypto 序列化器读取），再映射为接口层 Out 结构并做字段投影； headers 出参为密文，不出现在任何投影项的明文位置。
 
 <a name="McpServerSync"></a>
 ## func [McpServerSync](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/llm/mcp.go#L429>)
@@ -260,7 +260,7 @@ McpServerUpdate 处理更新 MCP 服务器端点的请求。 传输方式允许�
 func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl)
 ```
 
-RegisterRoutes 注册 /api/v1/admin/llm AI 助手 admin 配置接口。 认证 / RBAC / 核心库 / 命名空间 / etcd 等公共中间件挂在分组上继承；LLM 配置等静态依赖 经 views.Deps 在注册期注入。
+RegisterRoutes 注册 /api/v1/admin/llm AI 助手 admin 配置接口。 认证 / RBAC / 核心库 / 租户 / etcd 等公共中间件挂在分组上继承；LLM 配置等静态依赖 经 views.Deps 在注册期注入。
 
 <a name="LlmBindingListOut"></a>
 ## type [LlmBindingListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/llm/binding.go#L48-L59>)

@@ -10,7 +10,7 @@ TagEventCondition 表示标签事件条件，是标签事件规则（TagEventRul
 则触发该条件对应的事件。
 Expression 为标签标识符的布尔组合（AND / OR / NOT / 括号），其中的标签由 TagRule
 识别产生，与具体标签维度（risk / asset / behavior）解耦。
-条件与规则为多对一关系，命名空间由所属 TagEventRule 承载，条件自身不冗余存储。
+条件与规则为多对一关系，租户由所属 TagEventRule 承载，条件自身不冗余存储。
 例如: "在5分钟内，如果标签A和标签B同时出现超过3次，则触发事件"
 
 ## 归属域

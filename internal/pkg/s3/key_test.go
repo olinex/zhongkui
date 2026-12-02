@@ -8,10 +8,10 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/s3"
 )
 
-// TestObjectKeyNamespace 覆盖对象键末段的命名空间解析：
-// 这是对象级授权的唯一判定依据，解析必须严格——不符合「{namespace}.{...}」约定的键一律返回 false。
-func TestObjectKeyNamespace(t *testing.T) {
-	convey.Convey("解析对象键内的命名空间", t, func() {
+// TestObjectKeyTenant 覆盖对象键末段的租户解析：
+// 这是对象级授权的唯一判定依据，解析必须严格——不符合「{tenant}.{...}」约定的键一律返回 false。
+func TestObjectKeyTenant(t *testing.T) {
+	convey.Convey("解析对象键内的租户", t, func() {
 		cases := map[string]string{
 			"body/request/acme.9f86d081.zkc":                    "acme",
 			"body/response/acme-1.9f86d081.zkc":                 "acme-1",
@@ -19,9 +19,9 @@ func TestObjectKeyNamespace(t *testing.T) {
 			"sample/http-transport/3f25/tenant_01.rspBody.zkcn": "tenant_01",
 		}
 		for key, expected := range cases {
-			namespace, ok := s3.ObjectKeyNamespace(key)
+			tenant, ok := s3.ObjectKeyTenant(key)
 			convey.So(ok, convey.ShouldBeTrue)
-			convey.So(namespace, convey.ShouldEqual, expected)
+			convey.So(tenant, convey.ShouldEqual, expected)
 		}
 
 		convey.Convey("不符合约定的键返回 false", func() {
@@ -32,7 +32,7 @@ func TestObjectKeyNamespace(t *testing.T) {
 				"body/request/.hidden.zkc",
 				"body/request/acme.",
 			} {
-				_, ok := s3.ObjectKeyNamespace(key)
+				_, ok := s3.ObjectKeyTenant(key)
 				convey.So(ok, convey.ShouldBeFalse)
 			}
 		})

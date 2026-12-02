@@ -98,11 +98,11 @@ func newParseHandler(t *testing.T, db *database.DB, files objectMaterializer, in
 	return h
 }
 
-// seedParseDocument 写入一条测试知识文档（缺省命名空间 default、状态 pending）。
+// seedParseDocument 写入一条测试知识文档（缺省租户 default、状态 pending）。
 func seedParseDocument(t *testing.T, db *database.DB, doc *ai.KnowledgeDocument) *ai.KnowledgeDocument {
 	t.Helper()
-	if doc.NamespaceName == "" {
-		doc.NamespaceName = "default"
+	if doc.TenantName == "" {
+		doc.TenantName = "default"
 	}
 	if doc.Status == "" {
 		doc.Status = string(ai.KnowledgeDocStatusPending)

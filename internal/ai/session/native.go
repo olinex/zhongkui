@@ -21,7 +21,7 @@ import (
 // 时取缺省 chat；Payload 由调用方以 crypto 序列化器包装（serializer.NewCrypto(原生消息 JSON)）。
 // Content 为空且提供了 Payload 时，按 MessageKind 解码载荷并回填正文，使滚动摘要与消息列表仍可读取
 // 原生消息的文本；解码失败时保持 Content 为空，不影响追加。
-// msg 为空时返回英文错误；会话不存在或不属于消息携带的命名空间 / 属主用户时返回 ErrSessionNotFound。
+// msg 为空时返回英文错误；会话不存在或不属于消息携带的租户 / 属主用户时返回 ErrSessionNotFound。
 func (s *Store) AppendNativeMessage(ctx context.Context, msg *ai.AgentMessage) (*ai.AgentMessage, error) {
 	if msg == nil {
 		return nil, errors.New("session store: nil message")
@@ -31,7 +31,7 @@ func (s *Store) AppendNativeMessage(ctx context.Context, msg *ai.AgentMessage) (
 	}
 	backfillContentFromPayload(msg)
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		seq, err := allocateMessageSeq(tx, msg.SessionID, msg.NamespaceName, msg.UserID, 1)
+		seq, err := allocateMessageSeq(tx, msg.SessionID, msg.TenantName, msg.UserID, 1)
 		if err != nil {
 			return errors.WithStack(err)
 		}
@@ -47,11 +47,11 @@ func (s *Store) AppendNativeMessage(ctx context.Context, msg *ai.AgentMessage) (
 	return msg, nil
 }
 
-// ListNativeMessages 返回会话最近 maxCount 条消息（限定命名空间与属主用户，按会话内 seq 升序返回，最新
+// ListNativeMessages 返回会话最近 maxCount 条消息（限定租户与属主用户，按会话内 seq 升序返回，最新
 // 在后）；maxCount 非正数时返回全部消息。每条消息的 Payload 为原生消息 JSON（经 crypto 解密后由调用方
 // 按 MessageKind 反序列化）；仅含 Content 的行也会返回，调用方按需回退。
-func (s *Store) ListNativeMessages(ctx context.Context, sessionID uint, namespaceName string, userID uint, maxCount int) ([]*ai.AgentMessage, error) {
-	q := s.db.WithContext(ctx).Where("session_id = ? AND namespace_name = ? AND user_id = ?", sessionID, namespaceName, userID)
+func (s *Store) ListNativeMessages(ctx context.Context, sessionID uint, tenantName string, userID uint, maxCount int) ([]*ai.AgentMessage, error) {
+	q := s.db.WithContext(ctx).Where("session_id = ? AND tenant_name = ? AND user_id = ?", sessionID, tenantName, userID)
 	limited := maxCount > 0
 	if limited {
 		q = q.Order("seq DESC").Limit(maxCount)
@@ -71,7 +71,7 @@ func (s *Store) ListNativeMessages(ctx context.Context, sessionID uint, namespac
 	return messages, nil
 }
 
-// UpdateNativeMessage 原地更新一条已落库的消息（按消息 ID + 会话 ID + 命名空间 + 属主用户定位），供运行
+// UpdateNativeMessage 原地更新一条已落库的消息（按消息 ID + 会话 ID + 租户 + 属主用户定位），供运行
 // 途中累积原生消息载荷以及终结时写入引用、用量与生命周期终态阶段。不重分配 seq，故消息在会话内的顺序
 // 不变。必须用「结构体 + Select」写这几列（Payload / CitationsJSON 为密文列，走 crypto 序列化器；
 // map 形式会绕过序列化器把明文直写库）。MessageKind 为空时按 chat 写回。
@@ -96,7 +96,7 @@ func (s *Store) UpdateNativeMessage(ctx context.Context, msg *ai.AgentMessage) e
 	}
 	columns := []string{"message_kind", "payload", "citations_json", "prompt_tokens", "completion_tokens", "total_tokens", "elapsed_ms", "phase"}
 	res := s.db.WithContext(ctx).Model(update).
-		Where("id = ? AND session_id = ? AND namespace_name = ? AND user_id = ?", msg.ID, msg.SessionID, msg.NamespaceName, msg.UserID).
+		Where("id = ? AND session_id = ? AND tenant_name = ? AND user_id = ?", msg.ID, msg.SessionID, msg.TenantName, msg.UserID).
 		Select(columns).
 		Updates(update)
 	if res.Error != nil {

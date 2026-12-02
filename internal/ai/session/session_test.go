@@ -69,7 +69,7 @@ func TestSessionStore_CreateGet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetSession error = %v", err)
 	}
-	if got.NamespaceName != "default" || got.Title != "首轮对话" || got.TargetModel != "gpt-4o" {
+	if got.TenantName != "default" || got.Title != "首轮对话" || got.TargetModel != "gpt-4o" {
 		t.Errorf("GetSession() = %+v, want the created fields", got)
 	}
 	if _, err := store.GetSession(context.Background(), 99999, "default", testUserID); !errors.Is(err, ErrSessionNotFound) {
@@ -77,7 +77,7 @@ func TestSessionStore_CreateGet(t *testing.T) {
 	}
 }
 
-// TestSessionStore_ListSessions 测试列表按更新时间倒序、分页生效、命名空间隔离。
+// TestSessionStore_ListSessions 测试列表按更新时间倒序、分页生效、租户隔离。
 func TestSessionStore_ListSessions(t *testing.T) {
 	store, err := NewStore(newTestSessionDB(t))
 	if err != nil {
@@ -167,17 +167,17 @@ func TestSessionStore_DeleteCascadesMessages(t *testing.T) {
 	}
 	for i := 0; i < 2; i++ {
 		if _, err := store.AppendMessage(ctx, &ai.AgentMessage{
-			SessionID: session.ID, NamespaceName: "default", UserID: session.UserID, Role: ai.MessageRoleUser, Content: encTestValue("q"),
+			SessionID: session.ID, TenantName: "default", UserID: session.UserID, Role: ai.MessageRoleUser, Content: encTestValue("q"),
 		}); err != nil {
 			t.Fatalf("AppendMessage error = %v", err)
 		}
 	}
 	// 该会话的长期记忆与挂起运行现场各一条：删除会话须连同它们一并硬删除。
-	if err := db.Exec("INSERT INTO agent_memories (session_id, namespace_name, user_id, agent_kind) VALUES (?, ?, ?, ?)",
+	if err := db.Exec("INSERT INTO agent_memories (session_id, tenant_name, user_id, agent_kind) VALUES (?, ?, ?, ?)",
 		session.ID, "default", session.UserID, ai.AgentKindKnowledge).Error; err != nil {
 		t.Fatalf("inserting an agent memory error = %v", err)
 	}
-	if err := db.Exec("INSERT INTO agent_runs (session_id, namespace_name, user_id, status, slot) VALUES (?, ?, ?, ?, ?)",
+	if err := db.Exec("INSERT INTO agent_runs (session_id, tenant_name, user_id, status, slot) VALUES (?, ?, ?, ?, ?)",
 		session.ID, "default", session.UserID, ai.AgentRunStatusPending, ai.SlotStandard).Error; err != nil {
 		t.Fatalf("inserting an agent run error = %v", err)
 	}
@@ -187,7 +187,7 @@ func TestSessionStore_DeleteCascadesMessages(t *testing.T) {
 	if _, err := store.GetSession(ctx, session.ID, "default", session.UserID); !errors.Is(err, ErrSessionNotFound) {
 		t.Errorf("GetSession(after delete) error = %v, want ErrSessionNotFound", err)
 	}
-	messages, err := store.ListMessages(ctx, session.ID, session.NamespaceName, session.UserID, 0, 0)
+	messages, err := store.ListMessages(ctx, session.ID, session.TenantName, session.UserID, 0, 0)
 	if err != nil {
 		t.Fatalf("ListMessages error = %v", err)
 	}
@@ -238,7 +238,7 @@ func TestSessionStore_Messages(t *testing.T) {
 	appendMsg := func(role ai.MessageRole, content string) {
 		t.Helper()
 		if _, err := store.AppendMessage(ctx, &ai.AgentMessage{
-			SessionID: session.ID, NamespaceName: "default", UserID: session.UserID, Role: role, Content: encTestValue(content),
+			SessionID: session.ID, TenantName: "default", UserID: session.UserID, Role: role, Content: encTestValue(content),
 		}); err != nil {
 			t.Fatalf("AppendMessage error = %v", err)
 		}
@@ -247,7 +247,7 @@ func TestSessionStore_Messages(t *testing.T) {
 	appendMsg(ai.MessageRoleAssistant, "a1")
 	appendMsg(ai.MessageRoleUser, "u2")
 
-	all, err := store.ListMessages(ctx, session.ID, session.NamespaceName, session.UserID, 0, 0)
+	all, err := store.ListMessages(ctx, session.ID, session.TenantName, session.UserID, 0, 0)
 	if err != nil {
 		t.Fatalf("ListMessages error = %v", err)
 	}
@@ -261,7 +261,7 @@ func TestSessionStore_Messages(t *testing.T) {
 		}
 	}
 
-	history, err := store.HistoryMessages(ctx, session.ID, session.NamespaceName, session.UserID, 2)
+	history, err := store.HistoryMessages(ctx, session.ID, session.TenantName, session.UserID, 2)
 	if err != nil {
 		t.Fatalf("HistoryMessages error = %v", err)
 	}
@@ -272,7 +272,7 @@ func TestSessionStore_Messages(t *testing.T) {
 		t.Errorf("HistoryMessages() = [%s, %s], want [a1, u2] (latest N ascending)", history[0].Content.Value(), history[1].Content.Value())
 	}
 
-	latest, err := store.LatestAssistantMessage(ctx, session.ID, session.NamespaceName, session.UserID)
+	latest, err := store.LatestAssistantMessage(ctx, session.ID, session.TenantName, session.UserID)
 	if err != nil {
 		t.Fatalf("LatestAssistantMessage error = %v", err)
 	}
@@ -301,7 +301,7 @@ func TestSessionStore_ContextUsage_SkipsUnmeasured(t *testing.T) {
 	appendMsg := func(msgSessionID uint, role ai.MessageRole, promptTokens int) {
 		t.Helper()
 		if _, err := store.AppendMessage(ctx, &ai.AgentMessage{
-			SessionID: msgSessionID, NamespaceName: "default", UserID: testUserID, Role: role,
+			SessionID: msgSessionID, TenantName: "default", UserID: testUserID, Role: role,
 			Content: encTestValue("c"), PromptTokens: promptTokens,
 		}); err != nil {
 			t.Fatalf("AppendMessage error = %v", err)
@@ -315,14 +315,14 @@ func TestSessionStore_ContextUsage_SkipsUnmeasured(t *testing.T) {
 	appendMsg(session.ID, ai.MessageRoleUser, 0)
 	appendMsg(session.ID, ai.MessageRoleAssistant, 0)
 
-	got, err := store.ContextTokens(ctx, session.ID, session.NamespaceName, testUserID)
+	got, err := store.ContextTokens(ctx, session.ID, session.TenantName, testUserID)
 	if err != nil {
 		t.Fatalf("ContextTokens error = %v", err)
 	}
 	if got != 300 {
 		t.Errorf("ContextTokens() = %d, want the last measured 300 (skipping the unmeasured latest)", got)
 	}
-	usage, err := store.ContextUsage(ctx, session.ID, session.NamespaceName, testUserID)
+	usage, err := store.ContextUsage(ctx, session.ID, session.TenantName, testUserID)
 	if err != nil {
 		t.Fatalf("ContextUsage error = %v", err)
 	}
@@ -343,7 +343,7 @@ func TestSessionStore_ContextUsage_SkipsUnmeasured(t *testing.T) {
 		t.Fatalf("CreateSession error = %v", err)
 	}
 	appendMsg(unmeasured.ID, ai.MessageRoleAssistant, 0)
-	if got, err := store.ContextUsage(ctx, unmeasured.ID, unmeasured.NamespaceName, testUserID); err != nil || got != 0 {
+	if got, err := store.ContextUsage(ctx, unmeasured.ID, unmeasured.TenantName, testUserID); err != nil || got != 0 {
 		t.Errorf("ContextUsage(unmeasured) = (%d, %v), want (0, nil)", got, err)
 	}
 	bySession, err = store.ContextUsageBySession(ctx, "default", testUserID, []uint{unmeasured.ID})
@@ -372,7 +372,7 @@ func TestSessionStore_ContextUsage_PrefersLaterCompactionEstimate(t *testing.T) 
 		t.Fatalf("CreateSession error = %v", err)
 	}
 	anchor, err := store.AppendMessage(ctx, &ai.AgentMessage{
-		SessionID: session.ID, NamespaceName: "default", UserID: testUserID, Role: ai.MessageRoleAssistant,
+		SessionID: session.ID, TenantName: "default", UserID: testUserID, Role: ai.MessageRoleAssistant,
 		Content: encTestValue("a1"), PromptTokens: 6670,
 	})
 	if err != nil {
@@ -383,10 +383,10 @@ func TestSessionStore_ContextUsage_PrefersLaterCompactionEstimate(t *testing.T) 
 		contract.CompactionMetrics{TokensBefore: 6670, FoldedCount: 2, TokensAfter: 4100}); err != nil {
 		t.Fatalf("UpdateSummaryAndCheckpoint error = %v", err)
 	}
-	if got, err := store.ContextUsage(ctx, session.ID, session.NamespaceName, testUserID); err != nil || got != 4100 {
+	if got, err := store.ContextUsage(ctx, session.ID, session.TenantName, testUserID); err != nil || got != 4100 {
 		t.Errorf("ContextUsage() = (%d, %v), want the post-compaction estimate 4100", got, err)
 	}
-	if got, err := store.ContextTokens(ctx, session.ID, session.NamespaceName, testUserID); err != nil || got != 6670 {
+	if got, err := store.ContextTokens(ctx, session.ID, session.TenantName, testUserID); err != nil || got != 6670 {
 		t.Errorf("ContextTokens() = (%d, %v), want the untouched measurement baseline 6670", got, err)
 	}
 	// 批量口径与单会话一致。
@@ -396,12 +396,12 @@ func TestSessionStore_ContextUsage_PrefersLaterCompactionEstimate(t *testing.T) 
 
 	// 压缩后的一次生成落定：新的助手消息行更晚落库，展示占用由真实测量接管。
 	if _, err := store.AppendMessage(ctx, &ai.AgentMessage{
-		SessionID: session.ID, NamespaceName: "default", UserID: testUserID, Role: ai.MessageRoleAssistant,
+		SessionID: session.ID, TenantName: "default", UserID: testUserID, Role: ai.MessageRoleAssistant,
 		Content: encTestValue("a2"), PromptTokens: 4300,
 	}); err != nil {
 		t.Fatalf("AppendMessage error = %v", err)
 	}
-	if got, err := store.ContextUsage(ctx, session.ID, session.NamespaceName, testUserID); err != nil || got != 4300 {
+	if got, err := store.ContextUsage(ctx, session.ID, session.TenantName, testUserID); err != nil || got != 4300 {
 		t.Errorf("ContextUsage() = (%d, %v), want the fresh measurement 4300", got, err)
 	}
 	if bySession, err := store.ContextUsageBySession(ctx, "default", testUserID, []uint{session.ID}); err != nil || bySession[session.ID] != 4300 {
@@ -413,7 +413,7 @@ func TestSessionStore_ContextUsage_PrefersLaterCompactionEstimate(t *testing.T) 
 		contract.CompactionMetrics{TokensBefore: 4300, FoldedCount: 1}); err != nil {
 		t.Fatalf("UpdateSummaryAndCheckpoint(rolling) error = %v", err)
 	}
-	if got, err := store.ContextUsage(ctx, session.ID, session.NamespaceName, testUserID); err != nil || got != 4300 {
+	if got, err := store.ContextUsage(ctx, session.ID, session.TenantName, testUserID); err != nil || got != 4300 {
 		t.Errorf("ContextUsage(rolling advance) = (%d, %v), want the measurement 4300", got, err)
 	}
 }
@@ -433,7 +433,7 @@ func TestSessionStore_AssistantSeqAtMessage(t *testing.T) {
 	appendMsg := func(role ai.MessageRole, content string) *ai.AgentMessage {
 		t.Helper()
 		msg, err := store.AppendMessage(ctx, &ai.AgentMessage{
-			SessionID: session.ID, NamespaceName: "default", UserID: session.UserID, Role: role, Content: encTestValue(content),
+			SessionID: session.ID, TenantName: "default", UserID: session.UserID, Role: role, Content: encTestValue(content),
 		})
 		if err != nil {
 			t.Fatalf("AppendMessage error = %v", err)
@@ -447,22 +447,22 @@ func TestSessionStore_AssistantSeqAtMessage(t *testing.T) {
 	a2 := appendMsg(ai.MessageRoleAssistant, "a2")
 	appendMsg(ai.MessageRoleUser, "u3")
 
-	if got, err := store.AssistantSeqAtMessage(ctx, session.ID, session.NamespaceName, session.UserID, a1.ID); err != nil || got != a1.Seq {
+	if got, err := store.AssistantSeqAtMessage(ctx, session.ID, session.TenantName, session.UserID, a1.ID); err != nil || got != a1.Seq {
 		t.Errorf("AssistantSeqAtMessage(a1) = (%d, %v), want (%d, nil)", got, err, a1.Seq)
 	}
-	if got, err := store.AssistantSeqAtMessage(ctx, session.ID, session.NamespaceName, session.UserID, a2.ID); err != nil || got != a2.Seq {
+	if got, err := store.AssistantSeqAtMessage(ctx, session.ID, session.TenantName, session.UserID, a2.ID); err != nil || got != a2.Seq {
 		t.Errorf("AssistantSeqAtMessage(a2) = (%d, %v), want (%d, nil)", got, err, a2.Seq)
 	}
 	// 消息不存在视为未找到。
-	if _, err := store.AssistantSeqAtMessage(ctx, session.ID, session.NamespaceName, session.UserID, 99999); !errors.Is(err, ErrMessageNotFound) {
+	if _, err := store.AssistantSeqAtMessage(ctx, session.ID, session.TenantName, session.UserID, 99999); !errors.Is(err, ErrMessageNotFound) {
 		t.Errorf("AssistantSeqAtMessage(missing) error = %v, want ErrMessageNotFound", err)
 	}
 	// 非助手消息（用户提问）视为未找到。
-	if _, err := store.AssistantSeqAtMessage(ctx, session.ID, session.NamespaceName, session.UserID, u1.ID); !errors.Is(err, ErrMessageNotFound) {
+	if _, err := store.AssistantSeqAtMessage(ctx, session.ID, session.TenantName, session.UserID, u1.ID); !errors.Is(err, ErrMessageNotFound) {
 		t.Errorf("AssistantSeqAtMessage(user message) error = %v, want ErrMessageNotFound", err)
 	}
 	// 属主不符视为未找到（跨用户隔离）。
-	if _, err := store.AssistantSeqAtMessage(ctx, session.ID, session.NamespaceName, testUserID+1, a1.ID); !errors.Is(err, ErrMessageNotFound) {
+	if _, err := store.AssistantSeqAtMessage(ctx, session.ID, session.TenantName, testUserID+1, a1.ID); !errors.Is(err, ErrMessageNotFound) {
 		t.Errorf("AssistantSeqAtMessage(other user) error = %v, want ErrMessageNotFound", err)
 	}
 }
@@ -500,7 +500,7 @@ func TestSessionStore_AppendMessage_SeqMonotonic(t *testing.T) {
 	const n = 5
 	for i := 1; i <= n; i++ {
 		msg, err := store.AppendMessage(ctx, &ai.AgentMessage{
-			SessionID: session.ID, NamespaceName: "default", UserID: session.UserID, Role: ai.MessageRoleUser, Content: encTestValue("m"),
+			SessionID: session.ID, TenantName: "default", UserID: session.UserID, Role: ai.MessageRoleUser, Content: encTestValue("m"),
 		})
 		if err != nil {
 			t.Fatalf("AppendMessage(%d) error = %v", i, err)
@@ -532,7 +532,7 @@ func TestSessionStore_AppendMessage_SeqConcurrent(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			msg, err := store.AppendMessage(ctx, &ai.AgentMessage{
-				SessionID: session.ID, NamespaceName: "default", UserID: session.UserID, Role: ai.MessageRoleUser, Content: encTestValue("m"),
+				SessionID: session.ID, TenantName: "default", UserID: session.UserID, Role: ai.MessageRoleUser, Content: encTestValue("m"),
 			})
 			if err != nil {
 				errs[i] = err
@@ -569,7 +569,7 @@ func TestSessionStore_AppendMessage_MissingSession(t *testing.T) {
 		t.Fatalf("NewStore error = %v", err)
 	}
 	_, err = store.AppendMessage(context.Background(), &ai.AgentMessage{
-		SessionID: 99999, NamespaceName: "default", UserID: testUserID, Role: ai.MessageRoleUser, Content: encTestValue("orphan"),
+		SessionID: 99999, TenantName: "default", UserID: testUserID, Role: ai.MessageRoleUser, Content: encTestValue("orphan"),
 	})
 	if !errors.Is(err, ErrSessionNotFound) {
 		t.Errorf("AppendMessage(missing session) error = %v, want ErrSessionNotFound", err)
@@ -597,7 +597,7 @@ func TestSessionStore_TruncateMessagesFromUserMessage(t *testing.T) {
 	contents := []string{"u1", "a1", "u2", "a2", "u3", "a3"}
 	for i, role := range roles {
 		if _, err := store.AppendMessage(ctx, &ai.AgentMessage{
-			SessionID: session.ID, NamespaceName: "default", UserID: session.UserID, Role: role, Content: encTestValue(contents[i]),
+			SessionID: session.ID, TenantName: "default", UserID: session.UserID, Role: role, Content: encTestValue(contents[i]),
 		}); err != nil {
 			t.Fatalf("AppendMessage(%d) error = %v", i, err)
 		}
@@ -606,7 +606,7 @@ func TestSessionStore_TruncateMessagesFromUserMessage(t *testing.T) {
 	if err := store.TruncateMessagesFromUserMessage(ctx, session.ID, session.UserID, 2); err != nil {
 		t.Fatalf("TruncateMessagesFromUserMessage error = %v", err)
 	}
-	remain, err := store.ListMessages(ctx, session.ID, session.NamespaceName, session.UserID, 0, 0)
+	remain, err := store.ListMessages(ctx, session.ID, session.TenantName, session.UserID, 0, 0)
 	if err != nil {
 		t.Fatalf("ListMessages error = %v", err)
 	}
@@ -644,7 +644,7 @@ func TestSessionStore_TruncateRemovesInteractionsOfDeletedTurns(t *testing.T) {
 	appendMessage := func(role ai.MessageRole, content string) *ai.AgentMessage {
 		t.Helper()
 		row, err := store.AppendMessage(ctx, &ai.AgentMessage{
-			SessionID: session.ID, NamespaceName: "default", UserID: session.UserID, Role: role, Content: encTestValue(content),
+			SessionID: session.ID, TenantName: "default", UserID: session.UserID, Role: role, Content: encTestValue(content),
 		})
 		if err != nil {
 			t.Fatalf("AppendMessage(%s) error = %v", content, err)
@@ -663,7 +663,7 @@ func TestSessionStore_TruncateRemovesInteractionsOfDeletedTurns(t *testing.T) {
 	appendInteraction := func(anchor *ai.AgentMessage) *ai.AgentInteraction {
 		t.Helper()
 		item, err := store.AppendInteraction(ctx, &ai.AgentInteraction{
-			SessionID: session.ID, NamespaceName: "default", UserID: session.UserID,
+			SessionID: session.ID, TenantName: "default", UserID: session.UserID,
 			MessageID: anchor.ID, Kind: ai.InteractionKindNextSteps, Status: ai.InteractionStatusAnswered,
 			Payload: serializer.NewCrypto(payload),
 		})
@@ -718,7 +718,7 @@ func appendSessionMessages(t *testing.T, store *Store, session *ai.AgentSession,
 	t.Helper()
 	for i, role := range roles {
 		if _, err := store.AppendMessage(context.Background(), &ai.AgentMessage{
-			SessionID: session.ID, NamespaceName: session.NamespaceName, UserID: session.UserID, Role: role, Content: encTestValue(contents[i]),
+			SessionID: session.ID, TenantName: session.TenantName, UserID: session.UserID, Role: role, Content: encTestValue(contents[i]),
 		}); err != nil {
 			t.Fatalf("AppendMessage(%d) error = %v", i, err)
 		}
@@ -750,7 +750,7 @@ func TestSessionStore_UpdateSummaryAndCheckpoint(t *testing.T) {
 		t.Fatalf("CreateSession error = %v", err)
 	}
 	msg, err := store.AppendMessage(ctx, &ai.AgentMessage{
-		SessionID: session.ID, NamespaceName: "default", UserID: session.UserID, Role: ai.MessageRoleUser, Content: encTestValue("u1"),
+		SessionID: session.ID, TenantName: "default", UserID: session.UserID, Role: ai.MessageRoleUser, Content: encTestValue("u1"),
 	})
 	if err != nil {
 		t.Fatalf("AppendMessage error = %v", err)
@@ -913,7 +913,7 @@ func TestSessionStore_TruncateKeepsMemories(t *testing.T) {
 	if err := store.UpdateSummaryAndCheckpoint(ctx, session, "s4", 4, "auto", contract.CompactionMetrics{}); err != nil {
 		t.Fatalf("UpdateSummaryAndCheckpoint error = %v", err)
 	}
-	if err := db.Exec("INSERT INTO agent_memories (session_id, namespace_name, user_id, agent_kind) VALUES (?, ?, ?, ?)",
+	if err := db.Exec("INSERT INTO agent_memories (session_id, tenant_name, user_id, agent_kind) VALUES (?, ?, ?, ?)",
 		session.ID, "default", session.UserID, ai.AgentKindKnowledge).Error; err != nil {
 		t.Fatalf("inserting an agent memory error = %v", err)
 	}
@@ -930,7 +930,7 @@ func TestSessionStore_TruncateKeepsMemories(t *testing.T) {
 	}
 }
 
-// TestSessionStore_CrossUserIsolation 测试会话与消息的跨用户隔离：同一命名空间下，用户只能
+// TestSessionStore_CrossUserIsolation 测试会话与消息的跨用户隔离：同一租户下，用户只能
 // 列举、读取、重命名属于自己的会话；对他人会话的读取/重命名视为不存在（ErrSessionNotFound），
 // 删除他人会话不生效，按他人会话 ID 读取消息为空。
 func TestSessionStore_CrossUserIsolation(t *testing.T) {
@@ -947,7 +947,7 @@ func TestSessionStore_CrossUserIsolation(t *testing.T) {
 		t.Fatalf("CreateSession(other) error = %v", err)
 	}
 
-	// 同一命名空间下，各自的列表只含自己的会话
+	// 同一租户下，各自的列表只含自己的会话
 	mine, err := store.ListSessions(ctx, "default", testUserID, 0, 0)
 	if err != nil {
 		t.Fatalf("ListSessions(owner) error = %v", err)
@@ -956,7 +956,7 @@ func TestSessionStore_CrossUserIsolation(t *testing.T) {
 		t.Errorf("ListSessions(owner) = %+v, want only the owner's session", mine)
 	}
 
-	// 同一命名空间下直读他人会话视为不存在
+	// 同一租户下直读他人会话视为不存在
 	if _, err := store.GetSession(ctx, owner.ID, "default", testOtherUserID); !errors.Is(err, ErrSessionNotFound) {
 		t.Errorf("GetSession(cross-user) error = %v, want ErrSessionNotFound", err)
 	}
@@ -978,25 +978,25 @@ func TestSessionStore_CrossUserIsolation(t *testing.T) {
 
 	// 会话消息同样按属主隔离：他人按同一会话 ID 读取不到任何消息
 	if _, err := store.AppendMessage(ctx, &ai.AgentMessage{
-		SessionID: owner.ID, NamespaceName: "default", UserID: owner.UserID, Role: ai.MessageRoleUser, Content: encTestValue("secret"),
+		SessionID: owner.ID, TenantName: "default", UserID: owner.UserID, Role: ai.MessageRoleUser, Content: encTestValue("secret"),
 	}); err != nil {
 		t.Fatalf("AppendMessage error = %v", err)
 	}
-	leaked, err := store.ListMessages(ctx, owner.ID, owner.NamespaceName, testOtherUserID, 0, 0)
+	leaked, err := store.ListMessages(ctx, owner.ID, owner.TenantName, testOtherUserID, 0, 0)
 	if err != nil {
 		t.Fatalf("ListMessages(cross-user) error = %v", err)
 	}
 	if len(leaked) != 0 {
 		t.Errorf("ListMessages(cross-user) len = %d, want 0", len(leaked))
 	}
-	if _, err := store.LatestAssistantMessage(ctx, owner.ID, owner.NamespaceName, testOtherUserID); !errors.Is(err, ErrMessageNotFound) {
+	if _, err := store.LatestAssistantMessage(ctx, owner.ID, owner.TenantName, testOtherUserID); !errors.Is(err, ErrMessageNotFound) {
 		t.Errorf("LatestAssistantMessage(cross-user) error = %v, want ErrMessageNotFound", err)
 	}
 }
 
-// TestSessionStore_NamespaceIsolationOnMessages 测试消息读写的命名空间纵深校验：即使会话 ID 与属主
-// 正确，命名空间不符时读取为空 / 视为不存在，追加与更新直接拒绝。
-func TestSessionStore_NamespaceIsolationOnMessages(t *testing.T) {
+// TestSessionStore_TenantIsolationOnMessages 测试消息读写的租户纵深校验：即使会话 ID 与属主
+// 正确，租户不符时读取为空 / 视为不存在，追加与更新直接拒绝。
+func TestSessionStore_TenantIsolationOnMessages(t *testing.T) {
 	ctx := context.Background()
 	store, err := NewStore(newTestSessionDB(t))
 	if err != nil {
@@ -1007,47 +1007,47 @@ func TestSessionStore_NamespaceIsolationOnMessages(t *testing.T) {
 		t.Fatalf("CreateSession error = %v", err)
 	}
 	if _, err := store.AppendMessage(ctx, &ai.AgentMessage{
-		SessionID: session.ID, NamespaceName: session.NamespaceName, UserID: testUserID,
+		SessionID: session.ID, TenantName: session.TenantName, UserID: testUserID,
 		Role: ai.MessageRoleUser, Content: encTestValue("question"),
 	}); err != nil {
 		t.Fatalf("AppendMessage error = %v", err)
 	}
 	native, err := store.AppendNativeMessage(ctx, &ai.AgentMessage{
-		SessionID: session.ID, NamespaceName: session.NamespaceName, UserID: testUserID,
+		SessionID: session.ID, TenantName: session.TenantName, UserID: testUserID,
 		Role: ai.MessageRoleAssistant, Payload: serializer.NewCrypto([]byte(`{"role":"assistant","content":"answer"}`)),
 	})
 	if err != nil {
 		t.Fatalf("AppendNativeMessage error = %v", err)
 	}
 
-	// 错误命名空间下：消息列表为空，单条读取 / 最近助手 / 轮次 / 用量均视为不存在或 0。
+	// 错误租户下：消息列表为空，单条读取 / 最近助手 / 轮次 / 用量均视为不存在或 0。
 	leaked, err := store.ListMessages(ctx, session.ID, "other", testUserID, 0, 0)
 	if err != nil || len(leaked) != 0 {
-		t.Errorf("ListMessages(other namespace) = (%d, %v), want (0, nil)", len(leaked), err)
+		t.Errorf("ListMessages(other tenant) = (%d, %v), want (0, nil)", len(leaked), err)
 	}
 	if _, err := store.GetMessage(ctx, native.ID, "other", testUserID); !errors.Is(err, ErrMessageNotFound) {
-		t.Errorf("GetMessage(other namespace) error = %v, want ErrMessageNotFound", err)
+		t.Errorf("GetMessage(other tenant) error = %v, want ErrMessageNotFound", err)
 	}
 	if _, err := store.LatestAssistantMessage(ctx, session.ID, "other", testUserID); !errors.Is(err, ErrMessageNotFound) {
-		t.Errorf("LatestAssistantMessage(other namespace) error = %v, want ErrMessageNotFound", err)
+		t.Errorf("LatestAssistantMessage(other tenant) error = %v, want ErrMessageNotFound", err)
 	}
 	if turns, err := store.CountUserTurns(ctx, session.ID, "other", testUserID); err != nil || turns != 0 {
-		t.Errorf("CountUserTurns(other namespace) = (%d, %v), want (0, nil)", turns, err)
+		t.Errorf("CountUserTurns(other tenant) = (%d, %v), want (0, nil)", turns, err)
 	}
 	if tokens, err := store.ContextTokens(ctx, session.ID, "other", testUserID); err != nil || tokens != 0 {
-		t.Errorf("ContextTokens(other namespace) = (%d, %v), want (0, nil)", tokens, err)
+		t.Errorf("ContextTokens(other tenant) = (%d, %v), want (0, nil)", tokens, err)
 	}
 
-	// 写入路径同样校验：追加时命名空间与会话不符按会话不存在拒绝，更新时按消息不存在拒绝。
+	// 写入路径同样校验：追加时租户与会话不符按会话不存在拒绝，更新时按消息不存在拒绝。
 	if _, err := store.AppendNativeMessage(ctx, &ai.AgentMessage{
-		SessionID: session.ID, NamespaceName: "other", UserID: testUserID,
+		SessionID: session.ID, TenantName: "other", UserID: testUserID,
 		Role: ai.MessageRoleAssistant, Payload: serializer.NewCrypto([]byte(`{"role":"assistant"}`)),
 	}); !errors.Is(err, ErrSessionNotFound) {
-		t.Errorf("AppendNativeMessage(other namespace) error = %v, want ErrSessionNotFound", err)
+		t.Errorf("AppendNativeMessage(other tenant) error = %v, want ErrSessionNotFound", err)
 	}
-	native.NamespaceName = "other"
+	native.TenantName = "other"
 	if err := store.UpdateNativeMessage(ctx, native); !errors.Is(err, ErrMessageNotFound) {
-		t.Errorf("UpdateNativeMessage(other namespace) error = %v, want ErrMessageNotFound", err)
+		t.Errorf("UpdateNativeMessage(other tenant) error = %v, want ErrMessageNotFound", err)
 	}
 }
 
@@ -1067,7 +1067,7 @@ func TestSessionStore_EncryptedAtRest(t *testing.T) {
 	}
 	msg, err := store.AppendMessage(ctx, &ai.AgentMessage{
 		SessionID:     session.ID,
-		NamespaceName: "default",
+		TenantName:    "default",
 		UserID:        session.UserID,
 		Role:          ai.MessageRoleAssistant,
 		Content:       encTestValue("secret-content"),
@@ -1110,7 +1110,7 @@ func TestSessionStore_EncryptedAtRest(t *testing.T) {
 	if string(got.Summary.Value()) != "secret-summary" {
 		t.Errorf("GetSession().Summary = %q, want %q", got.Summary.Value(), "secret-summary")
 	}
-	latest, err := store.LatestAssistantMessage(ctx, session.ID, session.NamespaceName, session.UserID)
+	latest, err := store.LatestAssistantMessage(ctx, session.ID, session.TenantName, session.UserID)
 	if err != nil {
 		t.Fatalf("LatestAssistantMessage error = %v", err)
 	}

@@ -41,7 +41,7 @@ code.400 = "bad request"
 code.404 = "not found"
 code.500 = "internal server error"
 code.1002 = "bad body"
-code.1009 = "namespace not exist"
+code.1009 = "tenant not exist"
 error.pageSize = "page size must be less than %d"
 `), "en.toml")
 	return i18n.NewLocalizer(bundle, "en")
@@ -54,20 +54,20 @@ func newTrafficTestTranslator() ut.Translator {
 	return trans
 }
 
-// withTrafficNamespaceCache 用指定命名空间替换全局命名空间缓存，测试结束后恢复。
-func withTrafficNamespaceCache(namespaces ...string) func() {
+// withTrafficTenantCache 用指定租户替换全局租户缓存，测试结束后恢复。
+func withTrafficTenantCache(tenants ...string) func() {
 	original := core.Cache
-	cache := core.NewNamespaceCache()
-	for _, ns := range namespaces {
+	cache := core.NewTenantCache()
+	for _, ns := range tenants {
 		cache.Add(ns)
 	}
 	core.Cache = cache
 	return func() { core.Cache = original }
 }
 
-// setupTrafficNamespaceTestRouter 创建流量路由测试引擎：
-// 注入 i18n、raw 库与真实 NamespaceMiddleware，验证命名空间按请求头 → query → Cookie 解析。
-func setupTrafficNamespaceTestRouter(rawDB *database.DB) *gin.Engine {
+// setupTrafficTenantTestRouter 创建流量路由测试引擎：
+// 注入 i18n、raw 库与真实 TenantResolveMiddleware，验证租户按请求头 → query → Cookie 解析。
+func setupTrafficTenantTestRouter(rawDB *database.DB) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(func(c *gin.Context) {
@@ -75,12 +75,12 @@ func setupTrafficNamespaceTestRouter(rawDB *database.DB) *gin.Engine {
 		c.Set(response.TranslatorCtxName, newTrafficTestTranslator())
 		c.Next()
 	})
-	r.Use(middlewares.NamespaceMiddleware(&config.NamespaceConfig{
-		HeaderName: "X-Namespace",
-		QueryName:  "namespace",
-		CookieName: "namespace",
+	r.Use(middlewares.TenantResolveMiddleware(&config.TenantConfig{
+		HeaderName: "X-Tenant",
+		QueryName:  "tenant",
+		CookieName: "tenant",
 	}))
-	// 命名空间提取只负责解析；租户校验（存在性 / 暂停）由 TenantMiddleware 承担
+	// 租户提取只负责解析；租户校验（存在性 / 暂停）由 TenantMiddleware 承担
 	r.Use(middlewares.TenantMiddleware())
 	// raw 库经注册期依赖注入（请求作用域绑定由 deps.Raw.Database(c) 保证），与生产装配一致
 	deps := views.Deps{Raw: views.NewDBDeps(rawDB)}
@@ -93,20 +93,20 @@ func setupTrafficNamespaceTestRouter(rawDB *database.DB) *gin.Engine {
 	return r
 }
 
-// doTrafficNamespaceRequest 发送一次流量请求，可选设置 X-Namespace 请求头；
-// 额外传入 cookieNamespace 时同时写入 namespace Cookie，用于验证 Cookie 不是命名空间来源。
-func doTrafficNamespaceRequest(r *gin.Engine, path string, body any, namespace string, cookieNamespace ...string) *httptest.ResponseRecorder {
+// doTrafficTenantRequest 发送一次流量请求，可选设置 X-Tenant 请求头；
+// 额外传入 cookieTenant 时同时写入 tenant Cookie，用于验证 Cookie 不是租户来源。
+func doTrafficTenantRequest(r *gin.Engine, path string, body any, tenant string, cookieTenant ...string) *httptest.ResponseRecorder {
 	data, err := json.Marshal(body)
 	if err != nil {
 		panic("failed to marshal traffic test body: " + err.Error())
 	}
 	req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(data))
 	req.Header.Set("Content-Type", "application/json")
-	if namespace != "" {
-		req.Header.Set("X-Namespace", namespace)
+	if tenant != "" {
+		req.Header.Set("X-Tenant", tenant)
 	}
-	if len(cookieNamespace) > 0 && cookieNamespace[0] != "" {
-		req.AddCookie(&http.Cookie{Name: "namespace", Value: cookieNamespace[0]})
+	if len(cookieTenant) > 0 && cookieTenant[0] != "" {
+		req.AddCookie(&http.Cookie{Name: "tenant", Value: cookieTenant[0]})
 	}
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
@@ -144,18 +144,18 @@ func decodeTrafficListResponse(t *testing.T, w *httptest.ResponseRecorder) (uint
 // insertIpv4TCPRow 在 raw 库落一条 IPv4 TCP 明细行。
 // 只写入隔离断言依赖的基础列，其余列交由 ClickHouse 默认值填充，
 // 避免测试因无关的模型列演进（如链路类型）而失败。
-func insertIpv4TCPRow(rawDB *database.DB, id serializer.HexUUID, namespace string, at time.Time) {
+func insertIpv4TCPRow(rawDB *database.DB, id serializer.HexUUID, tenant string, at time.Time) {
 	if err := rawDB.Exec(
-		`INSERT INTO packet_ipv4_tcps (id, namespace, capture, version, session_id, timestamp, created_at)
+		`INSERT INTO packet_ipv4_tcps (id, tenant, capture, version, session_id, timestamp, created_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		id, namespace, "capture-a", "1.0", serializer.NewHexUUIDv4(), at, at,
+		id, tenant, "capture-a", "1.0", serializer.NewHexUUIDv4(), at, at,
 	).Error; err != nil {
 		panic("failed to insert ipv4 tcp row: " + err.Error())
 	}
 }
 
 // insertHttpTransportRow 在 raw 库落一条 HTTP 传输明细行（仅填充隔离断言所需字段）。
-func insertHttpTransportRow(rawDB *database.DB, id serializer.HexUUID, namespace string, at time.Time) {
+func insertHttpTransportRow(rawDB *database.DB, id serializer.HexUUID, tenant string, at time.Time) {
 	clientIP, err := serializer.NewIPAddr("192.168.1.100")
 	if err != nil {
 		panic("failed to parse test IP address: " + err.Error())
@@ -166,7 +166,7 @@ func insertHttpTransportRow(rawDB *database.DB, id serializer.HexUUID, namespace
 	}
 	row := &network.HttpTransport{
 		RowMeta:       network.RowMeta{ID: id},
-		BaseMeta:      network.BaseMeta{Namespace: namespace, Capture: "capture-a", Version: "1.0", SessionID: serializer.NewHexUUIDv4()},
+		BaseMeta:      network.BaseMeta{Tenant: tenant, Capture: "capture-a", Version: "1.0", SessionID: serializer.NewHexUUIDv4()},
 		TimestampMeta: network.TimestampMeta{Timestamp: at, CreatedAt: at},
 		TraceMeta:     network.TraceMeta{TraceID: serializer.NewHexUUIDv4()},
 		HttpBase: network.HttpBase{
@@ -192,11 +192,11 @@ func insertHttpTransportRow(rawDB *database.DB, id serializer.HexUUID, namespace
 	}
 }
 
-// insertNetworkStackRow 在 raw 库落一条网络堆栈明细行（同一 traceID 在不同命名空间各一条）。
-func insertNetworkStackRow(rawDB *database.DB, id serializer.HexUUID, namespace string, traceID serializer.HexUUID, at time.Time) {
+// insertNetworkStackRow 在 raw 库落一条网络堆栈明细行（同一 traceID 在不同租户各一条）。
+func insertNetworkStackRow(rawDB *database.DB, id serializer.HexUUID, tenant string, traceID serializer.HexUUID, at time.Time) {
 	row := &network.NetworkStack{
 		RowMeta:       network.RowMeta{ID: id},
-		BaseMeta:      network.BaseMeta{Namespace: namespace, Capture: "capture-a", Version: "1.0", SessionID: serializer.NewHexUUIDv4()},
+		BaseMeta:      network.BaseMeta{Tenant: tenant, Capture: "capture-a", Version: "1.0", SessionID: serializer.NewHexUUIDv4()},
 		TraceMeta:     network.TraceMeta{TraceID: traceID},
 		TimestampMeta: network.TimestampMeta{Timestamp: at, CreatedAt: at},
 		DirectionMeta: network.DirectionMeta{Cli2Srv: true},
@@ -206,15 +206,15 @@ func insertNetworkStackRow(rawDB *database.DB, id serializer.HexUUID, namespace 
 	}
 }
 
-// TestIpv4TcpNamespaceIsolation 验证 IPv4 TCP 列表与详情的命名空间来源与优先级：
-// 请求头 → query → Cookie 决定数据范围；请求体中的 namespace 既不作为筛选字段也不参与详情定位。
-func TestIpv4TcpNamespaceIsolation(t *testing.T) {
-	Convey("测试 IPv4 TCP 命名空间隔离", t, func() {
+// TestIpv4TcpTenantIsolation 验证 IPv4 TCP 列表与详情的租户来源与优先级：
+// 请求头 → query → Cookie 决定数据范围；请求体中的 tenant 既不作为筛选字段也不参与详情定位。
+func TestIpv4TcpTenantIsolation(t *testing.T) {
+	Convey("测试 IPv4 TCP 租户隔离", t, func() {
 		rawDB := testdb.Raw(t)
-		restore := withTrafficNamespaceCache("tenant-a", "tenant-b", middlewares.DefaultNamespace)
+		restore := withTrafficTenantCache("tenant-a", "tenant-b", middlewares.DefaultTenant)
 		defer restore()
 
-		r := setupTrafficNamespaceTestRouter(rawDB)
+		r := setupTrafficTenantTestRouter(rawDB)
 		now := time.Now().UTC()
 		from, to := now.Add(-time.Hour), now.Add(time.Hour)
 
@@ -223,92 +223,92 @@ func TestIpv4TcpNamespaceIsolation(t *testing.T) {
 		insertIpv4TCPRow(rawDB, idA, "tenant-a", now)
 		insertIpv4TCPRow(rawDB, idB, "tenant-b", now)
 
-		Convey("X-Namespace: tenant-a 只返回 tenant-a 数据", func() {
-			w := doTrafficNamespaceRequest(r, "/traffic/ipv4-tcp/list", trafficListBody(from, to), "tenant-a")
+		Convey("X-Tenant: tenant-a 只返回 tenant-a 数据", func() {
+			w := doTrafficTenantRequest(r, "/traffic/ipv4-tcp/list", trafficListBody(from, to), "tenant-a")
 			So(w.Code, ShouldEqual, http.StatusOK)
 			total, items := decodeTrafficListResponse(t, w)
 			So(total, ShouldEqual, 1)
 			So(items, ShouldHaveLength, 1)
-			So(items[0]["namespace"], ShouldEqual, "tenant-a")
+			So(items[0]["tenant"], ShouldEqual, "tenant-a")
 		})
 
-		Convey("切换 X-Namespace 即切换数据范围", func() {
-			w := doTrafficNamespaceRequest(r, "/traffic/ipv4-tcp/list", trafficListBody(from, to), "tenant-b")
+		Convey("切换 X-Tenant 即切换数据范围", func() {
+			w := doTrafficTenantRequest(r, "/traffic/ipv4-tcp/list", trafficListBody(from, to), "tenant-b")
 			So(w.Code, ShouldEqual, http.StatusOK)
 			total, items := decodeTrafficListResponse(t, w)
 			So(total, ShouldEqual, 1)
 			So(items, ShouldHaveLength, 1)
-			So(items[0]["namespace"], ShouldEqual, "tenant-b")
+			So(items[0]["tenant"], ShouldEqual, "tenant-b")
 		})
 
 		Convey("请求头优先于 query 参数（列表范围仍为 tenant-a）", func() {
-			w := doTrafficNamespaceRequest(r, "/traffic/ipv4-tcp/list?namespace=tenant-b", trafficListBody(from, to), "tenant-a")
+			w := doTrafficTenantRequest(r, "/traffic/ipv4-tcp/list?tenant=tenant-b", trafficListBody(from, to), "tenant-a")
 			So(w.Code, ShouldEqual, http.StatusOK)
 			total, items := decodeTrafficListResponse(t, w)
 			So(total, ShouldEqual, 1)
-			So(items[0]["namespace"], ShouldEqual, "tenant-a")
+			So(items[0]["tenant"], ShouldEqual, "tenant-a")
 		})
 
 		Convey("请求头缺失时 query 参数决定列表范围", func() {
-			w := doTrafficNamespaceRequest(r, "/traffic/ipv4-tcp/list?namespace=tenant-b", trafficListBody(from, to), "")
+			w := doTrafficTenantRequest(r, "/traffic/ipv4-tcp/list?tenant=tenant-b", trafficListBody(from, to), "")
 			So(w.Code, ShouldEqual, http.StatusOK)
 			total, items := decodeTrafficListResponse(t, w)
 			So(total, ShouldEqual, 1)
-			So(items[0]["namespace"], ShouldEqual, "tenant-b")
+			So(items[0]["tenant"], ShouldEqual, "tenant-b")
 		})
 
 		Convey("请求头优先于 Cookie（列表范围仍为 tenant-a）", func() {
-			w := doTrafficNamespaceRequest(r, "/traffic/ipv4-tcp/list", trafficListBody(from, to), "tenant-a", "tenant-b")
+			w := doTrafficTenantRequest(r, "/traffic/ipv4-tcp/list", trafficListBody(from, to), "tenant-a", "tenant-b")
 			So(w.Code, ShouldEqual, http.StatusOK)
 			total, items := decodeTrafficListResponse(t, w)
 			So(total, ShouldEqual, 1)
-			So(items[0]["namespace"], ShouldEqual, "tenant-a")
+			So(items[0]["tenant"], ShouldEqual, "tenant-a")
 		})
 
 		Convey("请求头与 query 均缺失时 Cookie 决定列表范围", func() {
-			w := doTrafficNamespaceRequest(r, "/traffic/ipv4-tcp/list", trafficListBody(from, to), "", "tenant-b")
+			w := doTrafficTenantRequest(r, "/traffic/ipv4-tcp/list", trafficListBody(from, to), "", "tenant-b")
 			So(w.Code, ShouldEqual, http.StatusOK)
 			total, items := decodeTrafficListResponse(t, w)
 			So(total, ShouldEqual, 1)
-			So(items[0]["namespace"], ShouldEqual, "tenant-b")
+			So(items[0]["tenant"], ShouldEqual, "tenant-b")
 		})
 
-		Convey("请求体伪造 namespace 不改变列表范围", func() {
+		Convey("请求体伪造 tenant 不改变列表范围", func() {
 			body := trafficListBody(from, to)
-			body["filterBy"].(map[string]any)["namespace"] = map[string]any{"action": "eq", "value": "tenant-b"}
-			w := doTrafficNamespaceRequest(r, "/traffic/ipv4-tcp/list", body, "tenant-a")
+			body["filterBy"].(map[string]any)["tenant"] = map[string]any{"action": "eq", "value": "tenant-b"}
+			w := doTrafficTenantRequest(r, "/traffic/ipv4-tcp/list", body, "tenant-a")
 			So(w.Code, ShouldEqual, http.StatusOK)
 			total, items := decodeTrafficListResponse(t, w)
 			So(total, ShouldEqual, 1)
-			So(items[0]["namespace"], ShouldEqual, "tenant-a")
+			So(items[0]["tenant"], ShouldEqual, "tenant-a")
 		})
 
-		Convey("详情按中间件命名空间定位，伪造 namespace 命中不到他租户数据", func() {
-			body := map[string]any{"namespace": "tenant-b", "id": idB.String()}
-			w := doTrafficNamespaceRequest(r, "/traffic/ipv4-tcp/detail", body, "tenant-a")
+		Convey("详情按中间件租户定位，伪造 tenant 命中不到他租户数据", func() {
+			body := map[string]any{"tenant": "tenant-b", "id": idB.String()}
+			w := doTrafficTenantRequest(r, "/traffic/ipv4-tcp/detail", body, "tenant-a")
 			So(w.Code, ShouldEqual, http.StatusNotFound)
 		})
 
-		Convey("详情按中间件命名空间命中本租户数据", func() {
-			w := doTrafficNamespaceRequest(r, "/traffic/ipv4-tcp/detail", map[string]any{"id": idA.String()}, "tenant-a")
+		Convey("详情按中间件租户命中本租户数据", func() {
+			w := doTrafficTenantRequest(r, "/traffic/ipv4-tcp/detail", map[string]any{"id": idA.String()}, "tenant-a")
 			So(w.Code, ShouldEqual, http.StatusOK)
 			var resp struct {
 				Data map[string]any `json:"data"`
 			}
 			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
-			So(resp.Data["namespace"], ShouldEqual, "tenant-a")
+			So(resp.Data["tenant"], ShouldEqual, "tenant-a")
 		})
 	})
 }
 
-// TestHttpTransportNamespaceIsolation 验证 HTTP 传输列表、详情与网络堆栈列表的命名空间隔离。
-func TestHttpTransportNamespaceIsolation(t *testing.T) {
-	Convey("测试 HTTP 传输命名空间隔离", t, func() {
+// TestHttpTransportTenantIsolation 验证 HTTP 传输列表、详情与网络堆栈列表的租户隔离。
+func TestHttpTransportTenantIsolation(t *testing.T) {
+	Convey("测试 HTTP 传输租户隔离", t, func() {
 		rawDB := testdb.Raw(t)
-		restore := withTrafficNamespaceCache("tenant-a", "tenant-b", middlewares.DefaultNamespace)
+		restore := withTrafficTenantCache("tenant-a", "tenant-b", middlewares.DefaultTenant)
 		defer restore()
 
-		r := setupTrafficNamespaceTestRouter(rawDB)
+		r := setupTrafficTenantTestRouter(rawDB)
 		now := time.Now().UTC()
 		from, to := now.Add(-time.Hour), now.Add(time.Hour)
 
@@ -317,32 +317,32 @@ func TestHttpTransportNamespaceIsolation(t *testing.T) {
 		insertHttpTransportRow(rawDB, idA, "tenant-a", now)
 		insertHttpTransportRow(rawDB, idB, "tenant-b", now)
 
-		Convey("HTTP 列表只返回中间件命名空间数据", func() {
-			w := doTrafficNamespaceRequest(r, "/traffic/http-transport/list", trafficListBody(from, to), "tenant-a")
+		Convey("HTTP 列表只返回中间件租户数据", func() {
+			w := doTrafficTenantRequest(r, "/traffic/http-transport/list", trafficListBody(from, to), "tenant-a")
 			So(w.Code, ShouldEqual, http.StatusOK)
 			total, items := decodeTrafficListResponse(t, w)
 			So(total, ShouldEqual, 1)
 			So(items, ShouldHaveLength, 1)
-			So(items[0]["namespace"], ShouldEqual, "tenant-a")
+			So(items[0]["tenant"], ShouldEqual, "tenant-a")
 		})
 
-		Convey("HTTP 详情伪造 namespace 命中不到他租户数据", func() {
-			body := map[string]any{"namespace": "tenant-b", "id": idB.String()}
-			w := doTrafficNamespaceRequest(r, "/traffic/http-transport/detail", body, "tenant-a")
+		Convey("HTTP 详情伪造 tenant 命中不到他租户数据", func() {
+			body := map[string]any{"tenant": "tenant-b", "id": idB.String()}
+			w := doTrafficTenantRequest(r, "/traffic/http-transport/detail", body, "tenant-a")
 			So(w.Code, ShouldEqual, http.StatusNotFound)
 		})
 
-		Convey("HTTP 详情按中间件命名空间命中本租户数据", func() {
-			w := doTrafficNamespaceRequest(r, "/traffic/http-transport/detail", map[string]any{"id": idA.String()}, "tenant-a")
+		Convey("HTTP 详情按中间件租户命中本租户数据", func() {
+			w := doTrafficTenantRequest(r, "/traffic/http-transport/detail", map[string]any{"id": idA.String()}, "tenant-a")
 			So(w.Code, ShouldEqual, http.StatusOK)
 			var resp struct {
 				Data map[string]any `json:"data"`
 			}
 			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
-			So(resp.Data["namespace"], ShouldEqual, "tenant-a")
+			So(resp.Data["tenant"], ShouldEqual, "tenant-a")
 		})
 
-		Convey("网络堆栈列表同样按中间件命名空间隔离", func() {
+		Convey("网络堆栈列表同样按中间件租户隔离", func() {
 			traceID := serializer.NewHexUUIDv4()
 			stackA := serializer.NewHexUUIDv4()
 			stackB := serializer.NewHexUUIDv4()
@@ -351,41 +351,41 @@ func TestHttpTransportNamespaceIsolation(t *testing.T) {
 
 			body := trafficListBody(from, to)
 			body["filterBy"].(map[string]any)["traceID"] = map[string]any{"action": "eq", "value": traceID.String()}
-			w := doTrafficNamespaceRequest(r, "/traffic/http-transport/stack/list", body, "tenant-a")
+			w := doTrafficTenantRequest(r, "/traffic/http-transport/stack/list", body, "tenant-a")
 			So(w.Code, ShouldEqual, http.StatusOK)
 			total, items := decodeTrafficListResponse(t, w)
 			So(total, ShouldEqual, 1)
 			So(items, ShouldHaveLength, 1)
-			So(items[0]["namespace"], ShouldEqual, "tenant-a")
+			So(items[0]["tenant"], ShouldEqual, "tenant-a")
 
-			// 请求体伪造 namespace 不改变网络堆栈列表范围
-			body["filterBy"].(map[string]any)["namespace"] = map[string]any{"action": "eq", "value": "tenant-b"}
-			w = doTrafficNamespaceRequest(r, "/traffic/http-transport/stack/list", body, "tenant-a")
+			// 请求体伪造 tenant 不改变网络堆栈列表范围
+			body["filterBy"].(map[string]any)["tenant"] = map[string]any{"action": "eq", "value": "tenant-b"}
+			w = doTrafficTenantRequest(r, "/traffic/http-transport/stack/list", body, "tenant-a")
 			So(w.Code, ShouldEqual, http.StatusOK)
 			total, items = decodeTrafficListResponse(t, w)
 			So(total, ShouldEqual, 1)
-			So(items[0]["namespace"], ShouldEqual, "tenant-a")
+			So(items[0]["tenant"], ShouldEqual, "tenant-a")
 		})
 	})
 }
 
-// TestTrafficListSearchInRejectsNamespaceFilter 静态断言：流量列表搜索类型不暴露 namespace 过滤项。
-func TestTrafficListSearchInRejectsNamespaceFilter(t *testing.T) {
-	Convey("流量列表搜索类型不包含 namespace 过滤项", t, func() {
+// TestTrafficListSearchInRejectsTenantFilter 静态断言：流量列表搜索类型不暴露 tenant 过滤项。
+func TestTrafficListSearchInRejectsTenantFilter(t *testing.T) {
+	Convey("流量列表搜索类型不包含 tenant 过滤项", t, func() {
 		var ipv4 views.Ipv4TcpListGetSearchIn
-		_, ok := ipv4.GetFilterBy()["namespace"]
+		_, ok := ipv4.GetFilterBy()["tenant"]
 		So(ok, ShouldBeFalse)
 
 		var ipv6 views.Ipv6TcpListGetSearchIn
-		_, ok = ipv6.GetFilterBy()["namespace"]
+		_, ok = ipv6.GetFilterBy()["tenant"]
 		So(ok, ShouldBeFalse)
 
 		var httpTransport views.HttpTransportListGetSearchIn
-		_, ok = httpTransport.GetFilterBy()["namespace"]
+		_, ok = httpTransport.GetFilterBy()["tenant"]
 		So(ok, ShouldBeFalse)
 
 		var stack views.NetworkStackListGetSearchIn
-		_, ok = stack.GetFilterBy()["namespace"]
+		_, ok = stack.GetFilterBy()["tenant"]
 		So(ok, ShouldBeFalse)
 	})
 }

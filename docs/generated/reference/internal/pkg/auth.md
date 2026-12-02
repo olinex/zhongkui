@@ -21,7 +21,7 @@
   - [func AuthenticateAccessKey\(ctx context.Context, pool AccessKeyPool, rawToken, expectedMethod string\) \(\*Principal, error\)](<#AuthenticateAccessKey>)
   - [func AuthenticateAccessKeyForDomain\(ctx context.Context, pool AccessKeyPool, rawToken, expectedMethod, domain string\) \(\*Principal, error\)](<#AuthenticateAccessKeyForDomain>)
   - [func \(p \*Principal\) HasDomain\(domain string\) bool](<#Principal.HasDomain>)
-  - [func \(p \*Principal\) HasNamespace\(namespace string\) bool](<#Principal.HasNamespace>)
+  - [func \(p \*Principal\) HasTenant\(tenant string\) bool](<#Principal.HasTenant>)
 
 
 ## Constants
@@ -79,10 +79,10 @@ var (
     ErrAccessKeyDomainInvalid = errors.New("access key domain invalid")
     // ErrAccessKeyDomainRequired 表示创建访问密钥时未指定可用领域。
     ErrAccessKeyDomainRequired = errors.New("access key domains are required")
-    // ErrAccessKeyNamespaceRequired 表示创建或更新访问密钥时未指定生效的命名空间。
-    ErrAccessKeyNamespaceRequired = errors.New("access key namespaces are required")
-    // ErrAccessKeyNamespaceNotFound 表示访问密钥要绑定的命名空间不存在。
-    ErrAccessKeyNamespaceNotFound = errors.New("access key namespace not found")
+    // ErrAccessKeyTenantRequired 表示创建或更新访问密钥时未指定生效的租户。
+    ErrAccessKeyTenantRequired = errors.New("access key tenants are required")
+    // ErrAccessKeyTenantNotFound 表示访问密钥要绑定的租户不存在。
+    ErrAccessKeyTenantNotFound = errors.New("access key tenant not found")
 )
 ```
 
@@ -148,8 +148,8 @@ type AccessKey interface {
     ExpiredAt() *time.Time
     // Domains 返回密钥的可用领域，nil 安全。
     Domains() []string
-    // Namespaces 返回密钥生效的命名空间集合（最小权限上限），nil 安全；空集表示未绑定任何命名空间。
-    Namespaces() []string
+    // Tenants 返回密钥生效的租户集合（最小权限上限），nil 安全；空集表示未绑定任何租户。
+    Tenants() []string
 }
 ```
 
@@ -219,7 +219,7 @@ String 将令牌格式化为请求头取值形式。
 <a name="Principal"></a>
 ## type [Principal](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L128-L135>)
 
-Principal 是一次访问密钥认证成功后的凭据主体。 除密钥所属用户外还携带密钥的可用领域与生效命名空间，供各服务适配器在进入业务处理前做门禁。
+Principal 是一次访问密钥认证成功后的凭据主体。 除密钥所属用户外还携带密钥的可用领域与生效租户，供各服务适配器在进入业务处理前做门禁。
 
 ```go
 type Principal struct {
@@ -227,8 +227,8 @@ type Principal struct {
     UserID string
     // Domains 是密钥的可用领域，取值见 DomainWeb / DomainReporter。
     Domains []string
-    // Namespaces 是密钥生效的命名空间集合（最小权限上限）；空集表示该密钥未绑定任何命名空间。
-    Namespaces []string
+    // Tenants 是密钥生效的租户集合（最小权限上限）；空集表示该密钥未绑定任何租户。
+    Tenants []string
 }
 ```
 
@@ -241,7 +241,7 @@ func AuthenticateAccessKey(ctx context.Context, pool AccessKeyPool, rawToken, ex
 
 AuthenticateAccessKey 执行访问密钥签名鉴权的完整校验流程，gRPC 与 Web 接口层共用。
 
-流程与 gRPC 既有实现一致：解析令牌 → 校验方法标识 → 防重放（时间戳窗口 \+ nonce）→ 查询密钥 → 启用 / 过期状态 → 签名校验 → 更新最后访问时间 → 返回凭据主体（用户标识 \+ 可用领域 \+ 生效命名空间）。
+流程与 gRPC 既有实现一致：解析令牌 → 校验方法标识 → 防重放（时间戳窗口 \+ nonce）→ 查询密钥 → 启用 / 过期状态 → 签名校验 → 更新最后访问时间 → 返回凭据主体（用户标识 \+ 可用领域 \+ 生效租户）。
 
 参数：
 
@@ -288,11 +288,11 @@ func (p *Principal) HasDomain(domain string) bool
 
 HasDomain 报告主体是否具备指定领域，nil receiver 或领域列表为空时返回 false。
 
-<a name="Principal.HasNamespace"></a>
-### func \(\*Principal\) [HasNamespace](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L152>)
+<a name="Principal.HasTenant"></a>
+### func \(\*Principal\) [HasTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L152>)
 
 ```go
-func (p *Principal) HasNamespace(namespace string) bool
+func (p *Principal) HasTenant(tenant string) bool
 ```
 
-HasNamespace 报告主体是否允许在指定命名空间内操作，nil receiver、命名空间为空或列表为空时返回 false。 空集按「无任何命名空间权限」解释：绑定关系是密钥的权限上限，缺失即拒绝（失败关闭）。
+HasTenant 报告主体是否允许在指定租户内操作，nil receiver、租户为空或列表为空时返回 false。 空集按「无任何租户权限」解释：绑定关系是密钥的权限上限，缺失即拒绝（失败关闭）。

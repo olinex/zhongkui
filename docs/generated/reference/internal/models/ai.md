@@ -276,10 +276,10 @@ AgentInteraction 保存业务交互：审批、问卷与推荐的下一步各落
 type AgentInteraction struct {
     database.BaseModel // 内嵌基础模型，包含 ID、CreatedAt、UpdatedAt 字段（表无 deleted_at 列）
 
-    // Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-    Namespace core.Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-    // NamespaceName 所属命名空间名称，多租户隔离字段
-    NamespaceName string `gorm:"type:VARCHAR(32)"`
+    // Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+    Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+    // TenantName 所属租户名称，多租户隔离字段
+    TenantName string `gorm:"type:VARCHAR(32)"`
     // UserID 数据属主用户 ID（users.id），用于跨用户隔离
     UserID uint `gorm:"type:BIGINT;not null"`
     // SessionID 所属会话 ID（真外键，随会话级联删除），与 Seq 共同构成会话内排序索引
@@ -405,7 +405,7 @@ ParseAgentInteractionSubstate 解析并校验会话交互子状态：不在取�
 <a name="AgentKind"></a>
 ## type [AgentKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L45>)
 
-AgentKind 是 Agent 类型的标识：通用对话（general）、知识检索/知识库运营（knowledge）与 Rego 规则生成（rego）。会话与长期记忆均按「命名空间 \+ AgentKind」归属与隔离，取值与 agent\_sessions.agent\_kind、agent\_memories.agent\_kind 列的取值一致。
+AgentKind 是 Agent 类型的标识：通用对话（general）、知识检索/知识库运营（knowledge）与 Rego 规则生成（rego）。会话与长期记忆均按「租户 \+ AgentKind」归属与隔离，取值与 agent\_sessions.agent\_kind、agent\_memories.agent\_kind 列的取值一致。
 
 ```go
 type AgentKind string
@@ -445,23 +445,23 @@ ParseAgentKind 解析并校验 Agent 类型取值：空串取缺省值 knowledge
 <a name="AgentMemory"></a>
 ## type [AgentMemory](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/memory.go#L22-L54>)
 
-AgentMemory 表示一条长期记忆，按「命名空间 \+ 属主用户 \+ Agent 类型 \+ 来源会话」归属与隔离， 仅在其来源会话内可见。对应表为 agent\_memories。
+AgentMemory 表示一条长期记忆，按「租户 \+ 属主用户 \+ Agent 类型 \+ 来源会话」归属与隔离， 仅在其来源会话内可见。对应表为 agent\_memories。
 
 ```go
 type AgentMemory struct {
     gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
 
-    // Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-    Namespace coremodel.Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-    // NamespaceName 所属命名空间名称，多租户隔离字段，与 UserID、AgentKind、SessionID 组成复合索引
-    NamespaceName string `gorm:"type:VARCHAR(32);index:idx_agent_memories_namespace_kind,priority:1;uniqueIndex:uq_agent_memories_scope_hash,priority:1"`
-    // UserID 数据属主用户 ID（users.id），用于跨用户隔离，与 NamespaceName、AgentKind、SessionID 组成复合索引
-    UserID uint `gorm:"type:BIGINT;not null;index:idx_agent_memories_namespace_kind,priority:2;uniqueIndex:uq_agent_memories_scope_hash,priority:2"`
-    // AgentKind 所属 Agent 类型（如 knowledge/rego），与 NamespaceName、UserID、SessionID 组成复合索引
-    AgentKind AgentKind `gorm:"type:VARCHAR(32);index:idx_agent_memories_namespace_kind,priority:3;uniqueIndex:uq_agent_memories_scope_hash,priority:3"`
+    // Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+    Tenant coremodel.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+    // TenantName 所属租户名称，多租户隔离字段，与 UserID、AgentKind、SessionID 组成复合索引
+    TenantName string `gorm:"type:VARCHAR(32);index:idx_agent_memories_tenant_kind,priority:1;uniqueIndex:uq_agent_memories_scope_hash,priority:1"`
+    // UserID 数据属主用户 ID（users.id），用于跨用户隔离，与 TenantName、AgentKind、SessionID 组成复合索引
+    UserID uint `gorm:"type:BIGINT;not null;index:idx_agent_memories_tenant_kind,priority:2;uniqueIndex:uq_agent_memories_scope_hash,priority:2"`
+    // AgentKind 所属 Agent 类型（如 knowledge/rego），与 TenantName、UserID、SessionID 组成复合索引
+    AgentKind AgentKind `gorm:"type:VARCHAR(32);index:idx_agent_memories_tenant_kind,priority:3;uniqueIndex:uq_agent_memories_scope_hash,priority:3"`
     // SessionID 来源会话 ID（真外键，无哨兵值，随会话级联删除），检索与唯一性均以它为隔离维度
     // （记忆只在来源会话内可见，不手动新增）
-    SessionID uint `gorm:"type:BIGINT;index:idx_agent_memories_namespace_kind,priority:4;uniqueIndex:uq_agent_memories_scope_hash,priority:4"`
+    SessionID uint `gorm:"type:BIGINT;index:idx_agent_memories_tenant_kind,priority:4;uniqueIndex:uq_agent_memories_scope_hash,priority:4"`
     // Kind 记忆类别（fact/preference/decision/artifact），默认 fact
     Kind MemoryKind `gorm:"type:VARCHAR(16)"`
     // Title 一句话标题，便于在记忆列表中识别
@@ -503,12 +503,12 @@ MessageKind / Payload 承载 eino 原生消息 JSON，是会话的事实来源�
 type AgentMessage struct {
     database.BaseModel // 内嵌基础模型，包含 ID、CreatedAt、UpdatedAt 字段（表无 deleted_at 列）
 
-    // Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-    Namespace core.Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
+    // Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+    Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
     // SessionID 所属会话 ID，会话删除时消息级联删除
     SessionID uint `gorm:"type:BIGINT"`
-    // NamespaceName 所属命名空间名称，多租户隔离字段
-    NamespaceName string `gorm:"type:VARCHAR(32)"`
+    // TenantName 所属租户名称，多租户隔离字段
+    TenantName string `gorm:"type:VARCHAR(32)"`
     // UserID 数据属主用户 ID（users.id），用于跨用户隔离
     UserID uint `gorm:"type:BIGINT;not null"`
     // Seq 消息在所属会话内的单调递增序号（从 1 起），与 SessionID、UserID 共同唯一，
@@ -601,10 +601,10 @@ AgentRun 表示一次 Agent 运行在挂起时刻的运行现场：命中客户�
 type AgentRun struct {
     gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
 
-    // Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-    Namespace core.Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-    // NamespaceName 所属命名空间名称，多租户隔离字段
-    NamespaceName string `json:"namespaceName" gorm:"type:VARCHAR(32)"`
+    // Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+    Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+    // TenantName 所属租户名称，多租户隔离字段
+    TenantName string `json:"tenantName" gorm:"type:VARCHAR(32)"`
     // UserID 数据属主用户 ID（users.id），用于跨用户隔离
     UserID uint `json:"userID" gorm:"type:BIGINT;not null"`
     // SessionID 所属会话 ID（真外键，随会话级联删除，无哨兵值），恢复请求据此校验运行现场归属
@@ -729,10 +729,10 @@ AgentSession 表示一个 AI 助手会话，聚合同一话题下的多轮问答
 type AgentSession struct {
     gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
 
-    // Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-    Namespace core.Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-    // NamespaceName 所属命名空间名称，多租户隔离字段
-    NamespaceName string `gorm:"type:VARCHAR(32)"`
+    // Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+    Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+    // TenantName 所属租户名称，多租户隔离字段
+    TenantName string `gorm:"type:VARCHAR(32)"`
     // UserID 数据属主用户 ID（users.id），用于跨用户隔离
     UserID uint `gorm:"type:BIGINT;not null"`
     // Title 会话标题，默认取首条用户消息的摘要，可由用户重命名
@@ -781,10 +781,10 @@ AgentSessionCompaction 表示一次滚动摘要推进（静默滚动或压缩）
 type AgentSessionCompaction struct {
     database.BaseModel // 内嵌基础模型，包含 ID、CreatedAt、UpdatedAt 字段（表无 deleted_at 列）
 
-    // Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-    Namespace core.Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-    // NamespaceName 所属命名空间名称，多租户隔离字段
-    NamespaceName string `gorm:"type:VARCHAR(32)"`
+    // Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+    Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+    // TenantName 所属租户名称，多租户隔离字段
+    TenantName string `gorm:"type:VARCHAR(32)"`
     // SessionID 所属会话 ID，会话删除时检查点级联删除（真外键，无哨兵值）
     SessionID uint `gorm:"type:BIGINT"`
     // UserID 数据属主用户 ID（users.id），用于跨用户隔离
@@ -819,19 +819,19 @@ TableName 返回 AgentSessionCompaction 对应的数据库表名。
 <a name="AgentSkill"></a>
 ## type [AgentSkill](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L28-L54>)
 
-AgentSkill 表示一条 AI 技能定义，记录技能名称、明文描述与加密正文，并提供启停开关。 对应表为 agent\_skills：自定义技能按命名空间隔离；内置技能固定位于 base.SystemNamespace， 正文为空（Content 为 nil），由代码注册表按名提供。
+AgentSkill 表示一条 AI 技能定义，记录技能名称、明文描述与加密正文，并提供启停开关。 对应表为 agent\_skills：自定义技能按租户隔离；内置技能固定位于 base.SystemTenant， 正文为空（Content 为 nil），由代码注册表按名提供。
 
 ```go
 type AgentSkill struct {
     gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
 
-    // Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-    Namespace coremodel.Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-    // NamespaceName 所属命名空间名称，多租户隔离字段；内置技能固定为 base.SystemNamespace
-    NamespaceName string `gorm:"type:VARCHAR(32);index:idx_agent_skills_namespace"`
+    // Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+    Tenant coremodel.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+    // TenantName 所属租户名称，多租户隔离字段；内置技能固定为 base.SystemTenant
+    TenantName string `gorm:"type:VARCHAR(32);index:idx_agent_skills_tenant"`
     // Source 技能来源：custom | builtin，取值见 SkillSource（枚举类 agentSkillSource）
     Source SkillSource `gorm:"type:VARCHAR(16);not null;default:'custom';index:idx_agent_skills_source"`
-    // Name 技能名称，同一命名空间内未删除的技能名称唯一；内置技能同时是代码注册表的对齐键
+    // Name 技能名称，同一租户内未删除的技能名称唯一；内置技能同时是代码注册表的对齐键
     Name string `gorm:"type:VARCHAR(64)"`
     // Description 技能描述（明文存储），便于在技能列表中识别技能用途
     Description string `gorm:"type:VARCHAR(256)"`
@@ -913,12 +913,12 @@ KnowledgeChunk 表示知识文档切分后的一个分块，是 RAG 检索的最
 type KnowledgeChunk struct {
     database.BaseModel // 内嵌基础模型，包含 ID、CreatedAt、UpdatedAt 字段（表无 deleted_at 列）
 
-    // Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-    Namespace coremodel.Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
+    // Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+    Tenant coremodel.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
     // DocumentID 所属知识文档 ID，文档删除时分块级联删除
-    DocumentID uint `gorm:"type:INT;index:idx_knowledge_chunks_namespace_document,priority:2"`
-    // NamespaceName 所属命名空间名称，多租户隔离字段，与 DocumentID 组成复合索引
-    NamespaceName string `gorm:"type:VARCHAR(32);index:idx_knowledge_chunks_namespace_document,priority:1"`
+    DocumentID uint `gorm:"type:INT;index:idx_knowledge_chunks_tenant_document,priority:2"`
+    // TenantName 所属租户名称，多租户隔离字段，与 DocumentID 组成复合索引
+    TenantName string `gorm:"type:VARCHAR(32);index:idx_knowledge_chunks_tenant_document,priority:1"`
     // ChunkIndex 分块在文档内的序号，从 0 开始
     ChunkIndex int `gorm:"type:INT"`
     // HeadingPath 分块所属的标题路径（如 "## 简介 / 架构"），用于引用溯源，经 crypto 序列化器加密存储
@@ -974,10 +974,10 @@ KnowledgeDocument 表示一份上传到知识库的文档，是 RAG 索引的输
 type KnowledgeDocument struct {
     gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
 
-    // Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-    Namespace coremodel.Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-    // NamespaceName 所属命名空间名称，多租户隔离字段
-    NamespaceName string `gorm:"type:VARCHAR(32);index:idx_knowledge_documents_namespace"`
+    // Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+    Tenant coremodel.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+    // TenantName 所属租户名称，多租户隔离字段
+    TenantName string `gorm:"type:VARCHAR(32);index:idx_knowledge_documents_tenant"`
     // Title 文档标题，便于在文档列表中识别
     Title string `gorm:"type:VARCHAR(256)"`
     // Content 文档正文内容，经 crypto 序列化器加密存储
@@ -1126,7 +1126,7 @@ TableName 返回 LlmModel 对应的数据库表名。
 <a name="LlmTool"></a>
 ## type [LlmTool](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L157-L177>)
 
-LlmTool 表示一条注册到平台的工具记录，是 Agent 可调用的工具的唯一事实来源。Name 为 Agent 面向的工具名，全局唯一（uq\_llm\_tools\_name）。Source 取 builtin / mcp：内置工具的 描述文案来自 i18n（Description 行为空），其入参 schema 由代码内注册表声明；MCP 工具的 入参 schema 实时取自所属服务器的 tools/list，Description 仅作列表展示缓存。一致性约束： source='mcp' 当且仅当 McpServerID IS NOT NULL，由视图层与服务层校验；工具真正的入参 schema 不落库，运行时按来源实时获取。对应表为 llm\_tools，属全局配置，不按命名空间隔离。
+LlmTool 表示一条注册到平台的工具记录，是 Agent 可调用的工具的唯一事实来源。Name 为 Agent 面向的工具名，全局唯一（uq\_llm\_tools\_name）。Source 取 builtin / mcp：内置工具的 描述文案来自 i18n（Description 行为空），其入参 schema 由代码内注册表声明；MCP 工具的 入参 schema 实时取自所属服务器的 tools/list，Description 仅作列表展示缓存。一致性约束： source='mcp' 当且仅当 McpServerID IS NOT NULL，由视图层与服务层校验；工具真正的入参 schema 不落库，运行时按来源实时获取。对应表为 llm\_tools，属全局配置，不按租户隔离。
 
 ```go
 type LlmTool struct {
@@ -1164,7 +1164,7 @@ TableName 返回 LlmTool 对应的数据库表名。
 <a name="McpServer"></a>
 ## type [McpServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L122-L141>)
 
-McpServer 表示一个注册到平台的远程 MCP（Model Context Protocol）端点，是 Agent 可调用 的 MCP 工具的来源。Name 为全局唯一的本地标识（uq\_mcp\_servers\_name）。Transport 决定远端 连接方式，首版仅支持远程传输 streamable\_http / sse；Headers 承载 Authorization 等请求 头，是一个 JSON 对象字符串，以加密形式落库（crypto serializer，BYTEA 列），明文经 HeadersData\(\) 获取。本表有意不出现 command / args / env 列——首版不支持 stdio 本地 进程，这是从 schema 层杜绝「管理员配置任意本地命令执行」。对应表为 mcp\_servers，属全局 配置，不按命名空间隔离。
+McpServer 表示一个注册到平台的远程 MCP（Model Context Protocol）端点，是 Agent 可调用 的 MCP 工具的来源。Name 为全局唯一的本地标识（uq\_mcp\_servers\_name）。Transport 决定远端 连接方式，首版仅支持远程传输 streamable\_http / sse；Headers 承载 Authorization 等请求 头，是一个 JSON 对象字符串，以加密形式落库（crypto serializer，BYTEA 列），明文经 HeadersData\(\) 获取。本表有意不出现 command / args / env 列——首版不支持 stdio 本地 进程，这是从 schema 层杜绝「管理员配置任意本地命令执行」。对应表为 mcp\_servers，属全局 配置，不按租户隔离。
 
 ```go
 type McpServer struct {
@@ -1318,10 +1318,10 @@ PeriodicReportPlan 表示一个周期性报告计划：按 cron 表达式周期�
 type PeriodicReportPlan struct {
     gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
 
-    // Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-    Namespace coremodel.Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-    // NamespaceName 所属命名空间名称，多租户隔离字段
-    NamespaceName string `gorm:"type:VARCHAR(32);index:idx_periodic_report_plans_namespace_name"`
+    // Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+    Tenant coremodel.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+    // TenantName 所属租户名称，多租户隔离字段
+    TenantName string `gorm:"type:VARCHAR(32);index:idx_periodic_report_plans_tenant_name"`
     // Name 报告计划名称
     Name string `gorm:"type:VARCHAR(128);not null"`
     // Description 报告计划说明，可为空
@@ -1364,11 +1364,11 @@ type PeriodicReportPlanWatch struct {
     gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
 
     // UserID 关注者用户 ID（users.id）
-    UserID uint `gorm:"type:BIGINT;not null;uniqueIndex:uq_periodic_report_plan_watches_user_id_namespace_name_plan_id,where:deleted_at IS NULL"`
-    // NamespaceName 计划所属命名空间名称，用户隔离维度
-    NamespaceName string `gorm:"type:VARCHAR(32);not null;uniqueIndex:uq_periodic_report_plan_watches_user_id_namespace_name_plan_id,where:deleted_at IS NULL"`
+    UserID uint `gorm:"type:BIGINT;not null;uniqueIndex:uq_periodic_report_plan_watches_user_id_tenant_name_plan_id,where:deleted_at IS NULL"`
+    // TenantName 计划所属租户名称，用户隔离维度
+    TenantName string `gorm:"type:VARCHAR(32);not null;uniqueIndex:uq_periodic_report_plan_watches_user_id_tenant_name_plan_id,where:deleted_at IS NULL"`
     // PlanID 被关注的报告计划 ID
-    PlanID uint `gorm:"type:BIGINT;not null;uniqueIndex:uq_periodic_report_plan_watches_user_id_namespace_name_plan_id,where:deleted_at IS NULL"`
+    PlanID uint `gorm:"type:BIGINT;not null;uniqueIndex:uq_periodic_report_plan_watches_user_id_tenant_name_plan_id,where:deleted_at IS NULL"`
 }
 ```
 
@@ -1390,8 +1390,8 @@ PeriodicReportRun 表示一次报告运行的记录：由计划在 cron 触发�
 type PeriodicReportRun struct {
     gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
 
-    // NamespaceName 所属命名空间名称，多租户隔离字段
-    NamespaceName string `gorm:"type:VARCHAR(32)"`
+    // TenantName 所属租户名称，多租户隔离字段
+    TenantName string `gorm:"type:VARCHAR(32)"`
     // PlanID 所属报告计划 ID
     PlanID uint `gorm:"type:BIGINT;not null;index:idx_periodic_report_runs_plan_id;uniqueIndex:uq_periodic_report_runs_plan_id_trigger_at,priority:1,where:deleted_at IS NULL"`
     // TriggerAt 计划触发时间点；同一计划同一触发点唯一（未删除行范围内）
@@ -1625,7 +1625,7 @@ type SkillSource string
 
 ```go
 const (
-    // SkillSourceCustom 自定义技能：由用户在命名空间内维护，正文加密落库
+    // SkillSourceCustom 自定义技能：由用户在租户内维护，正文加密落库
     SkillSourceCustom SkillSource = "custom"
     // SkillSourceBuiltin 内置技能：由代码注册表声明、fixture 注入注册行，正文由代码按名提供
     SkillSourceBuiltin SkillSource = "builtin"

@@ -208,11 +208,11 @@ func (s *Sync) Reload(ctx context.Context, reason string) error {
 	}); err != nil {
 		return err
 	}
-	// 命名空间缓存与策略同一广播通道收敛：租户的生命周期状态（暂停 / 恢复）同样落在这条
+	// 租户缓存与策略同一广播通道收敛：租户的生命周期状态（暂停 / 恢复）同样落在这条
 	// 「租户元数据变更」广播上，故在重载策略时一并刷新，避免暂停操作只在接收请求的副本生效。
-	// 刷新失败仅告警：命名空间缓存不可用不应连带阻断策略生效。
+	// 刷新失败仅告警：租户缓存不可用不应连带阻断策略生效。
 	if err := core.Cache.Refresh(ctx); err != nil {
-		s.logger.Ctx(ctx).Warnf("namespace cache refresh failed: %v", err)
+		s.logger.Ctx(ctx).Warnf("tenant cache refresh failed: %v", err)
 	}
 	s.logger.Ctx(ctx).Infof("rbac policies reloaded, reason=%s", reason)
 	return nil

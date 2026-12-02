@@ -162,10 +162,10 @@ func TestUser_Create(t *testing.T) {
 			})
 		})
 
-		convey.Convey("Should assign correct namespace label based on superuser flag", func() {
-			// 验证命名空间标签分配逻辑
-			convey.Convey("Regular user should get DefaultNamespace", func() {
-				convey.So(base.DefaultNamespace, convey.ShouldNotBeEmpty)
+		convey.Convey("Should assign correct tenant label based on superuser flag", func() {
+			// 验证租户标签分配逻辑
+			convey.Convey("Regular user should get DefaultTenant", func() {
+				convey.So(base.DefaultTenant, convey.ShouldNotBeEmpty)
 			})
 
 			convey.Convey("Superuser should get WideMatchLabel", func() {
@@ -250,7 +250,7 @@ func TestUser_ActiveStatus(t *testing.T) {
 		})
 
 		convey.Convey("Should have database default value of true", func() {
-			convey.So(base.DefaultNamespace, convey.ShouldNotBeEmpty)
+			convey.So(base.DefaultTenant, convey.ShouldNotBeEmpty)
 		})
 	})
 }

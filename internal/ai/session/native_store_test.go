@@ -31,12 +31,12 @@ func TestNativeStore_AppendAndListMessages(t *testing.T) {
 
 	userPayload := []byte(`{"role":"user","content_blocks":[{"user_input":{"text":"hello-native"}}]}`)
 	first, err := store.AppendNativeMessage(ctx, &ai.AgentMessage{
-		SessionID:     session.ID,
-		NamespaceName: "default",
-		UserID:        testUserID,
-		Role:          ai.MessageRoleUser,
-		MessageKind:   llm.APIModeResponses,
-		Payload:       serializer.NewCrypto(userPayload),
+		SessionID:   session.ID,
+		TenantName:  "default",
+		UserID:      testUserID,
+		Role:        ai.MessageRoleUser,
+		MessageKind: llm.APIModeResponses,
+		Payload:     serializer.NewCrypto(userPayload),
 	})
 	if err != nil {
 		t.Fatalf("AppendNativeMessage(user) error = %v", err)
@@ -47,12 +47,12 @@ func TestNativeStore_AppendAndListMessages(t *testing.T) {
 
 	assistantPayload := []byte(`{"role":"assistant","content":"native-answer"}`)
 	second, err := store.AppendNativeMessage(ctx, &ai.AgentMessage{
-		SessionID:     session.ID,
-		NamespaceName: "default",
-		UserID:        testUserID,
-		Role:          ai.MessageRoleAssistant,
-		Payload:       serializer.NewCrypto(assistantPayload),
-		Content:       encTestValue("plain-content"),
+		SessionID:  session.ID,
+		TenantName: "default",
+		UserID:     testUserID,
+		Role:       ai.MessageRoleAssistant,
+		Payload:    serializer.NewCrypto(assistantPayload),
+		Content:    encTestValue("plain-content"),
 	})
 	if err != nil {
 		t.Fatalf("AppendNativeMessage(assistant) error = %v", err)
@@ -69,7 +69,7 @@ func TestNativeStore_AppendAndListMessages(t *testing.T) {
 	}
 	assertEncryptedColumn(t, "agent_messages.payload", raw.Payload, "hello-native")
 
-	listed, err := store.ListNativeMessages(ctx, session.ID, session.NamespaceName, testUserID, 0)
+	listed, err := store.ListNativeMessages(ctx, session.ID, session.TenantName, testUserID, 0)
 	if err != nil {
 		t.Fatalf("ListNativeMessages error = %v", err)
 	}
@@ -84,7 +84,7 @@ func TestNativeStore_AppendAndListMessages(t *testing.T) {
 		t.Errorf("ListNativeMessages()[1].Content = %q, want the content text", listed[1].Content.Value())
 	}
 
-	latest, err := store.ListNativeMessages(ctx, session.ID, session.NamespaceName, testUserID, 1)
+	latest, err := store.ListNativeMessages(ctx, session.ID, session.TenantName, testUserID, 1)
 	if err != nil {
 		t.Fatalf("ListNativeMessages(maxCount=1) error = %v", err)
 	}
@@ -92,7 +92,7 @@ func TestNativeStore_AppendAndListMessages(t *testing.T) {
 		t.Errorf("ListNativeMessages(maxCount=1) = %+v, want only the latest message", latest)
 	}
 
-	other, err := store.ListNativeMessages(ctx, session.ID, session.NamespaceName, testOtherUserID, 0)
+	other, err := store.ListNativeMessages(ctx, session.ID, session.TenantName, testOtherUserID, 0)
 	if err != nil {
 		t.Fatalf("ListNativeMessages(other user) error = %v", err)
 	}
@@ -115,11 +115,11 @@ func TestNativeStore_UpdateNativeMessage(t *testing.T) {
 		t.Fatalf("CreateSession error = %v", err)
 	}
 	msg, err := store.AppendNativeMessage(ctx, &ai.AgentMessage{
-		SessionID:     session.ID,
-		NamespaceName: "default",
-		UserID:        testUserID,
-		Role:          ai.MessageRoleAssistant,
-		Payload:       serializer.NewCrypto([]byte(`{"role":"assistant"}`)),
+		SessionID:  session.ID,
+		TenantName: "default",
+		UserID:     testUserID,
+		Role:       ai.MessageRoleAssistant,
+		Payload:    serializer.NewCrypto([]byte(`{"role":"assistant"}`)),
 	})
 	if err != nil {
 		t.Fatalf("AppendNativeMessage error = %v", err)
@@ -129,7 +129,7 @@ func TestNativeStore_UpdateNativeMessage(t *testing.T) {
 	if err := store.UpdateNativeMessage(ctx, &ai.AgentMessage{
 		BaseModel:        database.BaseModel{ID: msg.ID},
 		SessionID:        session.ID,
-		NamespaceName:    session.NamespaceName,
+		TenantName:       session.TenantName,
 		UserID:           testUserID,
 		MessageKind:      llm.APIModeResponses,
 		Payload:          serializer.NewCrypto(updatedPayload),
@@ -143,7 +143,7 @@ func TestNativeStore_UpdateNativeMessage(t *testing.T) {
 		t.Fatalf("UpdateNativeMessage error = %v", err)
 	}
 
-	got, err := store.ListNativeMessages(ctx, session.ID, session.NamespaceName, testUserID, 1)
+	got, err := store.ListNativeMessages(ctx, session.ID, session.TenantName, testUserID, 1)
 	if err != nil {
 		t.Fatalf("ListNativeMessages error = %v", err)
 	}
@@ -168,11 +168,11 @@ func TestNativeStore_UpdateNativeMessage(t *testing.T) {
 	assertEncryptedColumn(t, "agent_messages.citations_json", raw.CitationsJSON, "native-citation")
 
 	err = store.UpdateNativeMessage(ctx, &ai.AgentMessage{
-		BaseModel:     database.BaseModel{ID: msg.ID},
-		SessionID:     session.ID,
-		NamespaceName: session.NamespaceName,
-		UserID:        testOtherUserID,
-		Payload:       serializer.NewCrypto([]byte(`{"role":"assistant"}`)),
+		BaseModel:  database.BaseModel{ID: msg.ID},
+		SessionID:  session.ID,
+		TenantName: session.TenantName,
+		UserID:     testOtherUserID,
+		Payload:    serializer.NewCrypto([]byte(`{"role":"assistant"}`)),
 	})
 	if !errors.Is(err, ErrMessageNotFound) {
 		t.Errorf("UpdateNativeMessage(other user) error = %v, want ErrMessageNotFound", err)
@@ -238,11 +238,11 @@ func TestNativeStore_Interactions(t *testing.T) {
 		t.Fatalf("CreateSession error = %v", err)
 	}
 	msg, err := store.AppendNativeMessage(ctx, &ai.AgentMessage{
-		SessionID:     session.ID,
-		NamespaceName: "default",
-		UserID:        testUserID,
-		Role:          ai.MessageRoleAssistant,
-		Payload:       serializer.NewCrypto([]byte(`{"role":"assistant"}`)),
+		SessionID:  session.ID,
+		TenantName: "default",
+		UserID:     testUserID,
+		Role:       ai.MessageRoleAssistant,
+		Payload:    serializer.NewCrypto([]byte(`{"role":"assistant"}`)),
 	})
 	if err != nil {
 		t.Fatalf("AppendNativeMessage error = %v", err)
@@ -250,12 +250,12 @@ func TestNativeStore_Interactions(t *testing.T) {
 
 	approvalPayload := []byte(`{"calls":[{"callID":"c1","toolName":"api_invoke"}]}`)
 	approval, err := store.AppendInteraction(ctx, &ai.AgentInteraction{
-		NamespaceName: "default",
-		UserID:        testUserID,
-		SessionID:     session.ID,
-		MessageID:     msg.ID,
-		Kind:          ai.InteractionKindApproval,
-		Payload:       serializer.NewCrypto(approvalPayload),
+		TenantName: "default",
+		UserID:     testUserID,
+		SessionID:  session.ID,
+		MessageID:  msg.ID,
+		Kind:       ai.InteractionKindApproval,
+		Payload:    serializer.NewCrypto(approvalPayload),
 	})
 	if err != nil {
 		t.Fatalf("AppendInteraction(approval) error = %v", err)
@@ -266,13 +266,13 @@ func TestNativeStore_Interactions(t *testing.T) {
 
 	questionnairePayload := []byte(`{"questions":[{"question":"q1"}],"answers":[{"answer":"a1"}],"awaiting":false}`)
 	questionnaire, err := store.AppendInteraction(ctx, &ai.AgentInteraction{
-		NamespaceName: "default",
-		UserID:        testUserID,
-		SessionID:     session.ID,
-		MessageID:     msg.ID,
-		Kind:          ai.InteractionKindQuestionnaire,
-		Status:        ai.InteractionStatusAnswered,
-		Payload:       serializer.NewCrypto(questionnairePayload),
+		TenantName: "default",
+		UserID:     testUserID,
+		SessionID:  session.ID,
+		MessageID:  msg.ID,
+		Kind:       ai.InteractionKindQuestionnaire,
+		Status:     ai.InteractionStatusAnswered,
+		Payload:    serializer.NewCrypto(questionnairePayload),
 	})
 	if err != nil {
 		t.Fatalf("AppendInteraction(questionnaire) error = %v", err)
@@ -282,12 +282,12 @@ func TestNativeStore_Interactions(t *testing.T) {
 	}
 
 	nextSteps, err := store.AppendInteraction(ctx, &ai.AgentInteraction{
-		NamespaceName: "default",
-		UserID:        testUserID,
-		SessionID:     session.ID,
-		MessageID:     msg.ID,
-		Kind:          ai.InteractionKindNextSteps,
-		Payload:       serializer.NewCrypto([]byte(`{"steps":[{"title":"s1"}]}`)),
+		TenantName: "default",
+		UserID:     testUserID,
+		SessionID:  session.ID,
+		MessageID:  msg.ID,
+		Kind:       ai.InteractionKindNextSteps,
+		Payload:    serializer.NewCrypto([]byte(`{"steps":[{"title":"s1"}]}`)),
 	})
 	if err != nil {
 		t.Fatalf("AppendInteraction(next_steps) error = %v", err)
@@ -372,12 +372,12 @@ func TestNativeStore_AppendMessageWithContent(t *testing.T) {
 		t.Fatalf("CreateSession error = %v", err)
 	}
 	msg, err := store.AppendMessage(ctx, &ai.AgentMessage{
-		SessionID:     session.ID,
-		NamespaceName: "default",
-		UserID:        testUserID,
-		Role:          ai.MessageRoleAssistant,
-		Content:       encTestValue("plain-answer"),
-		DraftJSON:     encTestValue(`{"draft":"plain-draft"}`),
+		SessionID:  session.ID,
+		TenantName: "default",
+		UserID:     testUserID,
+		Role:       ai.MessageRoleAssistant,
+		Content:    encTestValue("plain-answer"),
+		DraftJSON:  encTestValue(`{"draft":"plain-draft"}`),
 	})
 	if err != nil {
 		t.Fatalf("AppendMessage error = %v", err)
@@ -398,7 +398,7 @@ func TestNativeStore_AppendMessageWithContent(t *testing.T) {
 	}
 	assertEncryptedColumn(t, "agent_messages.content", raw.Content, "plain-answer")
 
-	got, err := store.GetMessage(ctx, msg.ID, session.NamespaceName, testUserID)
+	got, err := store.GetMessage(ctx, msg.ID, session.TenantName, testUserID)
 	if err != nil {
 		t.Fatalf("GetMessage error = %v", err)
 	}

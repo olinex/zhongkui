@@ -90,8 +90,8 @@ type ChatInput struct {
 	SessionID uint
 	// UserID 是所属用户 ID。
 	UserID uint
-	// NamespaceName 是会话命名空间。
-	NamespaceName string
+	// TenantName 是会话租户。
+	TenantName string
 	// Query 是用户消息文本。
 	Query string
 	// DocIDs 可选地限定知识检索的文档范围。
@@ -125,8 +125,8 @@ type ActionInput struct {
 	SessionID uint
 	// UserID 是所属用户 ID。
 	UserID uint
-	// NamespaceName 是会话命名空间。
-	NamespaceName string
+	// TenantName 是会话租户。
+	TenantName string
 	// Action 是审批 / 问卷操作负载。
 	Action contract.ActionRequest
 }
@@ -138,8 +138,8 @@ type ReopenInteractionInput struct {
 	SessionID uint
 	// UserID 是所属用户 ID。
 	UserID uint
-	// NamespaceName 是会话命名空间。
-	NamespaceName string
+	// TenantName 是会话租户。
+	TenantName string
 	// CallIDs 审批卡片上的工具调用 ID（审批回退按调用定位交互）。
 	CallIDs []string
 	// InterruptIDs 问卷卡片上的根中断 ID（问卷回退按中断定位交互）。
@@ -198,8 +198,8 @@ type ChatItem struct {
 	Query string
 	// UserID 是所属用户 ID。
 	UserID uint
-	// NamespaceName 是会话命名空间。
-	NamespaceName string
+	// TenantName 是会话租户。
+	TenantName string
 	// DocIDs 可选地限定知识检索的文档范围。
 	DocIDs []uint
 	// BusinessDataJSON 是 JSON 编码的业务快照。

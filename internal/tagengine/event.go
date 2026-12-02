@@ -21,7 +21,7 @@ type DetectionCondition struct {
 	MatchAll      bool                  // 规则是否要求所有条件命中才触发
 	ConditionID   uint                  // 条件 ID
 	ConditionName string                // 条件名称
-	Namespace     string                // 条件所属命名空间
+	Tenant        string                // 条件所属租户
 	Model         string                // 目标模型类型键过滤，空表示不限制
 	Dimension     string                // 标签维度过滤，空表示不限制
 	Item          string                // 标签维度具体值过滤，空表示不限制
@@ -32,12 +32,12 @@ type DetectionCondition struct {
 	Expression     string                // 标签组合布尔表达式
 }
 
-// DetectionHit 标签事件检测查询结果行，按 (namespace, model, dimension, item) 分组聚合。
+// DetectionHit 标签事件检测查询结果行，按 (tenant, model, dimension, item) 分组聚合。
 type DetectionHit struct {
 	// ConditionID 命中分组所属条件的 ID
 	ConditionID uint `gorm:"column:condition_id"`
-	// Namespace 命中分组所属命名空间
-	Namespace string `gorm:"column:namespace"`
+	// Tenant 命中分组所属租户
+	Tenant string `gorm:"column:tenant"`
 	// Model 命中分组的目标模型类型键
 	Model string `gorm:"column:model"`
 	// Dimension 命中分组的标签维度
@@ -52,8 +52,8 @@ type DetectionHit struct {
 
 // TagEventRecord 标签事件记录识别结果，作为检测入库的持久化数据源或 dry-run 响应返回。
 type TagEventRecord struct {
-	// Namespace 事件所属命名空间
-	Namespace string `json:"namespace"`
+	// Tenant 事件所属租户
+	Tenant string `json:"tenant"`
 	// RuleID 触发事件的规则 ID
 	RuleID uint `json:"ruleID"`
 	// RuleName 触发事件的规则名称
@@ -155,7 +155,7 @@ func atomToClause(a *tag.Atom) (clause.Expression, error) {
 }
 
 // BuildDetectionQuery 将全部启用条件组装为单条 UNION ALL SQL，一次查询返回所有命中分组。
-// 每个条件一个 SELECT 分支：按 (namespace, model, dimension, item) 分组，SUM(cnt) > threshold 视为命中；
+// 每个条件一个 SELECT 分支：按 (tenant, model, dimension, item) 分组，SUM(cnt) > threshold 视为命中；
 // 每个分组额外以 arrayDistinct(arrayFlatten(groupArray(ids))) 去重聚合窗口内各分组的原始记录 ID（ids 列），
 // 供命中明细回溯到原始记录；时间窗口为 minute >= now-window AND minute <= now，
 // 边界用 database.ToUTCDatetime64 格式化为 UTC 微秒精度字符串。
@@ -174,8 +174,8 @@ func BuildDetectionQuery(db *gorm.DB, conds []DetectionCondition, now time.Time)
 			continue // 表达式非法跳过该分支（调用方已预校验，此处兜底）
 		}
 		sub := db.Table("tag_summings").
-			Select("? AS condition_id, namespace, model, dimension, item, SUM(cnt) AS total, arrayDistinct(arrayFlatten(groupArray(ids))) AS ids", cond.ConditionID).
-			Where("namespace = ?", cond.Namespace).
+			Select("? AS condition_id, tenant, model, dimension, item, SUM(cnt) AS total, arrayDistinct(arrayFlatten(groupArray(ids))) AS ids", cond.ConditionID).
+			Where("tenant = ?", cond.Tenant).
 			Where("minute >= ?", database.ToUTCDatetime64(now.Add(-cond.Window.Std()), 6)).
 			Where("minute <= ?", database.ToUTCDatetime64(now, 6)).
 			Where(condClause)
@@ -188,7 +188,7 @@ func BuildDetectionQuery(db *gorm.DB, conds []DetectionCondition, now time.Time)
 		if cond.Item != "" {
 			sub = sub.Where("item = ?", cond.Item)
 		}
-		sub = sub.Group("namespace, model, dimension, item").Having("SUM(cnt) > ?", cond.Threshold)
+		sub = sub.Group("tenant, model, dimension, item").Having("SUM(cnt) > ?", cond.Threshold)
 		subqueries = append(subqueries, sub)
 	}
 	if len(subqueries) == 0 {
@@ -233,7 +233,7 @@ func GroupEvents(conds []DetectionCondition, hits []DetectionHit, now time.Time)
 			}
 			if allHit {
 				events = append(events, &TagEventRecord{
-					Namespace:  rule.Namespace,
+					Tenant:     rule.Tenant,
 					RuleID:     rule.RuleID,
 					RuleName:   rule.RuleName,
 					MatchAll:   true,
@@ -245,7 +245,7 @@ func GroupEvents(conds []DetectionCondition, hits []DetectionHit, now time.Time)
 			for _, c := range ruleConds {
 				for _, hit := range hitsByCond[c.ConditionID] {
 					events = append(events, &TagEventRecord{
-						Namespace:  hit.Namespace,
+						Tenant:     hit.Tenant,
 						RuleID:     rule.RuleID,
 						RuleName:   rule.RuleName,
 						MatchAll:   false,

@@ -43,7 +43,7 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | id | serializer.HexUUID | - | - | - | - |
-| namespace | string | - | - | - | - |
+| tenant | string | - | - | - | - |
 | capture | string | - | - | - | - |
 | version | string | - | - | - | - |
 | sessionID | serializer.HexUUID | - | - | - | - |
@@ -315,7 +315,7 @@
   "items": [
     {
       "id": "",
-      "namespace": "string",
+      "tenant": "string",
       "capture": "string",
       "version": "string",
       "sessionID": "",

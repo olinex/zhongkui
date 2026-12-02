@@ -19,7 +19,7 @@ import (
 )
 
 // ServerPrefix 是gRPC服务器设置的配置前缀。
-// 用于在配置系统中为gRPC服务器配置命名空间。
+// 用于在配置系统中为gRPC服务器配置租户。
 const ServerPrefix = "grpc.server"
 
 // BaseConfig 定义gRPC服务器的基本网络配置。

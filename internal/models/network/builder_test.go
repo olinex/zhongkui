@@ -226,9 +226,9 @@ func TestModelBuilder(t *testing.T) {
 		// 创建ModelBuilder
 		sessionID := serializer.HexUUID{0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF, 0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF}
 		source := reporter_v1.ResourceRaw{
-			Namespace: "test-namespace",
-			Name:      "test-capturer",
-			Version:   "v1.0.0",
+			Tenant:  "test-tenant",
+			Name:    "test-capturer",
+			Version: "v1.0.0",
 		}
 
 		builder := NewPacketModelBuilderWithLinkType(packet, sessionID, source, layers.LinkTypeEthernet)
@@ -236,7 +236,7 @@ func TestModelBuilder(t *testing.T) {
 		Convey("NewPacketModelBuilderWithLinkType should create valid builder", func() {
 			So(builder, ShouldNotBeNil)
 			So(builder.SessionID, ShouldResemble, sessionID)
-			So(builder.Source.Namespace, ShouldEqual, "test-namespace")
+			So(builder.Source.Tenant, ShouldEqual, "test-tenant")
 			So(builder.Source.Name, ShouldEqual, "test-capturer")
 			So(builder.Source.Version, ShouldEqual, "v1.0.0")
 			So(builder.Level, ShouldEqual, LayerLevelTransport)
@@ -250,7 +250,7 @@ func TestModelBuilder(t *testing.T) {
 
 			ethModel, ok := model.(*PacketEthernet)
 			So(ok, ShouldBeTrue)
-			So(ethModel.Namespace, ShouldEqual, "test-namespace")
+			So(ethModel.Tenant, ShouldEqual, "test-tenant")
 			So(ethModel.Capture, ShouldEqual, "test-capturer")
 			So(ethModel.Version, ShouldEqual, "v1.0.0")
 			So(ethModel.SessionID, ShouldResemble, sessionID)
@@ -265,7 +265,7 @@ func TestModelBuilder(t *testing.T) {
 
 			ipv4Model, ok := model.(*PacketIPv4)
 			So(ok, ShouldBeTrue)
-			So(ipv4Model.Namespace, ShouldEqual, "test-namespace")
+			So(ipv4Model.Tenant, ShouldEqual, "test-tenant")
 			So(ipv4Model.IPv4Src.String(), ShouldEqual, "192.168.1.100")
 			So(ipv4Model.IPv4Dst.String(), ShouldEqual, "192.168.1.200")
 			So(ipv4Model.IPv4IPProtocol, ShouldEqual, layers.IPProtocolTCP)
@@ -278,7 +278,7 @@ func TestModelBuilder(t *testing.T) {
 
 			tcpModel, ok := model.(*PacketIPv4TCP)
 			So(ok, ShouldBeTrue)
-			So(tcpModel.Namespace, ShouldEqual, "test-namespace")
+			So(tcpModel.Tenant, ShouldEqual, "test-tenant")
 			So(tcpModel.TCPSrcPort, ShouldEqual, layers.TCPPort(54321))
 			So(tcpModel.TCPDstPort, ShouldEqual, layers.TCPPort(80))
 			So(tcpModel.TCPBitSYN, ShouldBeTrue)
@@ -477,9 +477,9 @@ func BenchmarkModelBuilder(b *testing.B) {
 
 	sessionID := serializer.HexUUID{0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF, 0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF}
 	source := reporter_v1.ResourceRaw{
-		Namespace: "benchmark-namespace",
-		Name:      "benchmark-capturer",
-		Version:   "v1.0.0",
+		Tenant:  "benchmark-tenant",
+		Name:    "benchmark-capturer",
+		Version: "v1.0.0",
 	}
 
 	b.ResetTimer()

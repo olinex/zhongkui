@@ -58,20 +58,20 @@ func newTestService(db *database.DB) *Service {
 func testMessage() message.Message {
 	return message.Message{
 		Template: TemplateTagEventAlert,
-		Params:   map[string]any{"Namespace": "default", "RuleName": "alert-rule", "DetectedAt": "2026-01-01T00:00:00Z"},
+		Params:   map[string]any{"Tenant": "default", "RuleName": "alert-rule", "DetectedAt": "2026-01-01T00:00:00Z"},
 	}
 }
 
-// seedWebhook 在指定命名空间下构造一个启用状态的 webhook 渠道、目标与默认通知组，
+// seedWebhook 在指定租户下构造一个启用状态的 webhook 渠道、目标与默认通知组，
 // 并将目标加入该组；返回组与目标实体（含 ID）。
-func seedWebhook(t *testing.T, db *database.DB, namespace, url string) (*core.NotificationGroup, *core.NotificationTarget) {
+func seedWebhook(t *testing.T, db *database.DB, tenant, url string) (*core.NotificationGroup, *core.NotificationTarget) {
 	t.Helper()
 	channel := &core.NotificationChannel{
-		NamespaceName: namespace,
-		Name:          "webhook-channel",
-		Type:          message.TypeWebhook,
-		Enabled:       true,
-		Config:        serializer.NewCrypto([]byte(`{}`)),
+		TenantName: tenant,
+		Name:       "webhook-channel",
+		Type:       message.TypeWebhook,
+		Enabled:    true,
+		Config:     serializer.NewCrypto([]byte(`{}`)),
 	}
 	if err := db.Create(channel).Error; err != nil {
 		t.Fatal("failed to create channel: " + err.Error())
@@ -81,20 +81,20 @@ func seedWebhook(t *testing.T, db *database.DB, namespace, url string) (*core.No
 		"headers": map[string]string{"X-Token": "secret"},
 	})
 	target := &core.NotificationTarget{
-		NamespaceName: namespace,
-		Name:          "webhook-target",
-		ChannelID:     channel.ID,
-		Type:          message.TypeWebhook,
-		Enabled:       true,
-		Config:        serializer.NewCrypto(targetCfg),
+		TenantName: tenant,
+		Name:       "webhook-target",
+		ChannelID:  channel.ID,
+		Type:       message.TypeWebhook,
+		Enabled:    true,
+		Config:     serializer.NewCrypto(targetCfg),
 	}
 	if err := db.Create(target).Error; err != nil {
 		t.Fatal("failed to create target: " + err.Error())
 	}
 	group := &core.NotificationGroup{
-		NamespaceName: namespace,
-		Name:          "default-group",
-		IsDefault:     true,
+		TenantName: tenant,
+		Name:       "default-group",
+		IsDefault:  true,
 	}
 	if err := db.Create(group).Error; err != nil {
 		t.Fatal("failed to create group: " + err.Error())
@@ -105,16 +105,16 @@ func seedWebhook(t *testing.T, db *database.DB, namespace, url string) (*core.No
 	return group, target
 }
 
-// seedWebhookTarget 在给定命名空间下新建一个启用 webhook 渠道与目标，并将目标加入指定
-// 通知组；渠道/目标名称以组 ID 与序号保证同命名空间内唯一。返回目标实体（含 ID）。
-func seedWebhookTarget(t *testing.T, db *database.DB, namespace, url string, groupID uint, seq int) *core.NotificationTarget {
+// seedWebhookTarget 在给定租户下新建一个启用 webhook 渠道与目标，并将目标加入指定
+// 通知组；渠道/目标名称以组 ID 与序号保证同租户内唯一。返回目标实体（含 ID）。
+func seedWebhookTarget(t *testing.T, db *database.DB, tenant, url string, groupID uint, seq int) *core.NotificationTarget {
 	t.Helper()
 	channel := &core.NotificationChannel{
-		NamespaceName: namespace,
-		Name:          fmt.Sprintf("webhook-channel-%d-%d", groupID, seq),
-		Type:          message.TypeWebhook,
-		Enabled:       true,
-		Config:        serializer.NewCrypto([]byte(`{}`)),
+		TenantName: tenant,
+		Name:       fmt.Sprintf("webhook-channel-%d-%d", groupID, seq),
+		Type:       message.TypeWebhook,
+		Enabled:    true,
+		Config:     serializer.NewCrypto([]byte(`{}`)),
 	}
 	if err := db.Create(channel).Error; err != nil {
 		t.Fatal("failed to create channel: " + err.Error())
@@ -124,12 +124,12 @@ func seedWebhookTarget(t *testing.T, db *database.DB, namespace, url string, gro
 		"headers": map[string]string{"X-Token": "secret"},
 	})
 	target := &core.NotificationTarget{
-		NamespaceName: namespace,
-		Name:          fmt.Sprintf("webhook-target-%d-%d", groupID, seq),
-		ChannelID:     channel.ID,
-		Type:          message.TypeWebhook,
-		Enabled:       true,
-		Config:        serializer.NewCrypto(targetCfg),
+		TenantName: tenant,
+		Name:       fmt.Sprintf("webhook-target-%d-%d", groupID, seq),
+		ChannelID:  channel.ID,
+		Type:       message.TypeWebhook,
+		Enabled:    true,
+		Config:     serializer.NewCrypto(targetCfg),
 	}
 	if err := db.Create(target).Error; err != nil {
 		t.Fatal("failed to create target: " + err.Error())
@@ -155,14 +155,14 @@ func TestService_ResolveGroupTargets(t *testing.T) {
 
 			db := newServiceTestDB(t)
 			svc := newTestService(db)
-			group := &core.NotificationGroup{NamespaceName: "default", Name: "group-a"}
+			group := &core.NotificationGroup{TenantName: "default", Name: "group-a"}
 			convey.So(db.Create(group).Error, convey.ShouldBeNil)
 			targetA := seedWebhookTarget(t, db, "default", srv.URL, group.ID, 1)
 			targetB := seedWebhookTarget(t, db, "default", srv.URL, group.ID, 2)
 
 			msg := testMessage()
 			inputs, err := svc.ResolveGroupTargets(context.Background(), SendGroupInput{
-				Namespace: "default",
+				Tenant:    "default",
 				GroupID:   &group.ID,
 				EventType: core.EventTypeTagEventRecord,
 				EventID:   100,
@@ -173,14 +173,14 @@ func TestService_ResolveGroupTargets(t *testing.T) {
 			convey.So(inputs[0].TargetID, convey.ShouldEqual, targetA.ID)
 			convey.So(inputs[1].TargetID, convey.ShouldEqual, targetB.ID)
 			for _, in := range inputs {
-				convey.So(in.Namespace, convey.ShouldEqual, "default")
+				convey.So(in.Tenant, convey.ShouldEqual, "default")
 				convey.So(in.EventType, convey.ShouldEqual, core.EventTypeTagEventRecord)
 				convey.So(in.EventID, convey.ShouldEqual, 100)
 				convey.So(in.Message, convey.ShouldResemble, msg)
 			}
 		})
 
-		convey.Convey("未显式指定组时使用命名空间默认组", func() {
+		convey.Convey("未显式指定组时使用租户默认组", func() {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusOK)
 			}))
@@ -192,7 +192,7 @@ func TestService_ResolveGroupTargets(t *testing.T) {
 			targetB := seedWebhookTarget(t, db, "default", srv.URL, group.ID, 2)
 
 			inputs, err := svc.ResolveGroupTargets(context.Background(), SendGroupInput{
-				Namespace: "default",
+				Tenant:    "default",
 				EventType: core.EventTypeTagEventRecord,
 				EventID:   101,
 				Message:   testMessage(),
@@ -218,7 +218,7 @@ func TestService_ResolveGroupTargets(t *testing.T) {
 			convey.So(db.Model(&core.NotificationTarget{}).Where("id = ?", target.ID).Update("enabled", false).Error, convey.ShouldBeNil)
 
 			inputs, err := svc.ResolveGroupTargets(context.Background(), SendGroupInput{
-				Namespace: "default",
+				Tenant:    "default",
 				GroupID:   &group.ID,
 				EventType: core.EventTypeTagEventRecord,
 				EventID:   102,
@@ -229,12 +229,12 @@ func TestService_ResolveGroupTargets(t *testing.T) {
 			convey.So(reqs, convey.ShouldEqual, 0)
 		})
 
-		convey.Convey("无通知组时返回空列表（命名空间不存在或组不匹配）", func() {
+		convey.Convey("无通知组时返回空列表（租户不存在或组不匹配）", func() {
 			db := newServiceTestDB(t)
 			svc := newTestService(db)
 
 			inputs, err := svc.ResolveGroupTargets(context.Background(), SendGroupInput{
-				Namespace: "empty",
+				Tenant:    "empty",
 				EventType: core.EventTypeTagEventRecord,
 				EventID:   103,
 				Message:   testMessage(),
@@ -273,7 +273,7 @@ func TestService_SendToTarget(t *testing.T) {
 			_, target := seedWebhook(t, db, "default", srv.URL)
 
 			err := svc.SendToTarget(context.Background(), SendTargetInput{
-				Namespace: "default",
+				Tenant:    "default",
 				EventType: core.EventTypeTagEventRecord,
 				EventID:   300,
 				TargetID:  target.ID,
@@ -312,7 +312,7 @@ func TestService_SendToTarget(t *testing.T) {
 			svc := newTestService(db)
 			_, target := seedWebhook(t, db, "default", srv.URL)
 			input := SendTargetInput{
-				Namespace: "default",
+				Tenant:    "default",
 				EventType: core.EventTypeTagEventRecord,
 				EventID:   301,
 				TargetID:  target.ID,
@@ -346,7 +346,7 @@ func TestService_SendToTarget(t *testing.T) {
 			convey.So(db.Model(&core.NotificationTarget{}).Where("id = ?", target.ID).Update("enabled", false).Error, convey.ShouldBeNil)
 
 			err := svc.SendToTarget(context.Background(), SendTargetInput{
-				Namespace: "default",
+				Tenant:    "default",
 				EventType: core.EventTypeTagEventRecord,
 				EventID:   302,
 				TargetID:  target.ID,
@@ -365,7 +365,7 @@ func TestService_SendToTarget(t *testing.T) {
 			svc := newTestService(db)
 
 			err := svc.SendToTarget(context.Background(), SendTargetInput{
-				Namespace: "default",
+				Tenant:    "default",
 				EventType: core.EventTypeTagEventRecord,
 				EventID:   303,
 				TargetID:  999,
@@ -380,15 +380,15 @@ func TestService_SendToTarget(t *testing.T) {
 	})
 }
 
-// TestService_ResolveGroup 测试通知组解析：显式组、命名空间默认组与不存在组。
+// TestService_ResolveGroup 测试通知组解析：显式组、租户默认组与不存在组。
 func TestService_ResolveGroup(t *testing.T) {
 	convey.Convey("通知组解析", t, func() {
 		convey.Convey("显式指定组时返回该组", func() {
 			db := newServiceTestDB(t)
 			svc := newTestService(db)
-			group := &core.NotificationGroup{NamespaceName: "default", Name: "group-a"}
+			group := &core.NotificationGroup{TenantName: "default", Name: "group-a"}
 			convey.So(db.Create(group).Error, convey.ShouldBeNil)
-			other := &core.NotificationGroup{NamespaceName: "default", Name: "group-b"}
+			other := &core.NotificationGroup{TenantName: "default", Name: "group-b"}
 			convey.So(db.Create(other).Error, convey.ShouldBeNil)
 
 			got, err := svc.resolveGroup(context.Background(), "default", &group.ID)
@@ -397,12 +397,12 @@ func TestService_ResolveGroup(t *testing.T) {
 			convey.So(got.ID, convey.ShouldEqual, group.ID)
 		})
 
-		convey.Convey("未显式指定组时返回命名空间默认组", func() {
+		convey.Convey("未显式指定组时返回租户默认组", func() {
 			db := newServiceTestDB(t)
 			svc := newTestService(db)
-			group := &core.NotificationGroup{NamespaceName: "default", Name: "default-group", IsDefault: true}
+			group := &core.NotificationGroup{TenantName: "default", Name: "default-group", IsDefault: true}
 			convey.So(db.Create(group).Error, convey.ShouldBeNil)
-			other := &core.NotificationGroup{NamespaceName: "default", Name: "group-b"}
+			other := &core.NotificationGroup{TenantName: "default", Name: "group-b"}
 			convey.So(db.Create(other).Error, convey.ShouldBeNil)
 
 			got, err := svc.resolveGroup(context.Background(), "default", nil)
@@ -411,10 +411,10 @@ func TestService_ResolveGroup(t *testing.T) {
 			convey.So(got.ID, convey.ShouldEqual, group.ID)
 		})
 
-		convey.Convey("指定组不存在或命名空间不匹配时返回 nil", func() {
+		convey.Convey("指定组不存在或租户不匹配时返回 nil", func() {
 			db := newServiceTestDB(t)
 			svc := newTestService(db)
-			group := &core.NotificationGroup{NamespaceName: "default", Name: "group-a"}
+			group := &core.NotificationGroup{TenantName: "default", Name: "group-a"}
 			convey.So(db.Create(group).Error, convey.ShouldBeNil)
 
 			got, err := svc.resolveGroup(context.Background(), "default", func() *uint { id := uint(999); return &id }())
@@ -426,10 +426,10 @@ func TestService_ResolveGroup(t *testing.T) {
 			convey.So(got, convey.ShouldBeNil)
 		})
 
-		convey.Convey("无默认组的命名空间未指定组时返回 nil", func() {
+		convey.Convey("无默认组的租户未指定组时返回 nil", func() {
 			db := newServiceTestDB(t)
 			svc := newTestService(db)
-			group := &core.NotificationGroup{NamespaceName: "default", Name: "group-a"}
+			group := &core.NotificationGroup{TenantName: "default", Name: "group-a"}
 			convey.So(db.Create(group).Error, convey.ShouldBeNil)
 
 			got, err := svc.resolveGroup(context.Background(), "default", nil)
@@ -439,7 +439,7 @@ func TestService_ResolveGroup(t *testing.T) {
 	})
 }
 
-// seedTemplate 在测试库中直接插入一条命名空间级通知模板行（source=default）。
+// seedTemplate 在测试库中直接插入一条租户级通知模板行（source=default）。
 func seedTemplate(t *testing.T, db *database.DB, tmpl *core.NotificationTemplate) *core.NotificationTemplate {
 	t.Helper()
 	if err := db.Create(tmpl).Error; err != nil {
@@ -448,10 +448,10 @@ func seedTemplate(t *testing.T, db *database.DB, tmpl *core.NotificationTemplate
 	return tmpl
 }
 
-// renderTestTarget 构造一个最小化的通知目标（仅含命名空间与语言），供 renderMessage
-// 直接测试：renderMessage 只依赖 NamespaceName 与 Language 及外部传入的渠道类型。
-func renderTestTarget(namespace, language string) *core.NotificationTarget {
-	return &core.NotificationTarget{NamespaceName: namespace, Language: language}
+// renderTestTarget 构造一个最小化的通知目标（仅含租户与语言），供 renderMessage
+// 直接测试：renderMessage 只依赖 TenantName 与 Language 及外部传入的渠道类型。
+func renderTestTarget(tenant, language string) *core.NotificationTarget {
+	return &core.NotificationTarget{TenantName: tenant, Language: language}
 }
 
 // TestService_ResolveTemplate 测试持久化模板按三要素（事件/渠道类型/语言）的最低特异性
@@ -462,22 +462,22 @@ func TestService_ResolveTemplate(t *testing.T) {
 			db := newServiceTestDB(t)
 			svc := newTestService(db)
 			seedTemplate(t, db, &core.NotificationTemplate{
-				NamespaceName: "default",
-				Event:         core.EventTypeTagEventRecord,
-				ChannelType:   "*",
-				Language:      "zh-Hans",
-				Title:         "WILD-CH-TITLE",
-				Content:       "WILD-CH-CONTENT",
-				Source:        core.TemplateSourceDefault,
+				TenantName:  "default",
+				Event:       core.EventTypeTagEventRecord,
+				ChannelType: "*",
+				Language:    "zh-Hans",
+				Title:       "WILD-CH-TITLE",
+				Content:     "WILD-CH-CONTENT",
+				Source:      core.TemplateSourceDefault,
 			})
 			seedTemplate(t, db, &core.NotificationTemplate{
-				NamespaceName: "default",
-				Event:         core.EventTypeTagEventRecord,
-				ChannelType:   message.TypeWebhook,
-				Language:      "zh-Hans",
-				Title:         "EXACT-TITLE",
-				Content:       "EXACT-CONTENT",
-				Source:        core.TemplateSourceDefault,
+				TenantName:  "default",
+				Event:       core.EventTypeTagEventRecord,
+				ChannelType: message.TypeWebhook,
+				Language:    "zh-Hans",
+				Title:       "EXACT-TITLE",
+				Content:     "EXACT-CONTENT",
+				Source:      core.TemplateSourceDefault,
 			})
 
 			got, err := svc.resolveTemplate(context.Background(), "default", core.EventTypeTagEventRecord, message.TypeWebhook, "zh-Hans")
@@ -490,22 +490,22 @@ func TestService_ResolveTemplate(t *testing.T) {
 			db := newServiceTestDB(t)
 			svc := newTestService(db)
 			seedTemplate(t, db, &core.NotificationTemplate{
-				NamespaceName: "default",
-				Event:         core.EventTypeTagEventRecord,
-				ChannelType:   "*",
-				Language:      "zh-Hans",
-				Title:         "CH-WILD-TITLE",
-				Content:       "CH-WILD-CONTENT",
-				Source:        core.TemplateSourceDefault,
+				TenantName:  "default",
+				Event:       core.EventTypeTagEventRecord,
+				ChannelType: "*",
+				Language:    "zh-Hans",
+				Title:       "CH-WILD-TITLE",
+				Content:     "CH-WILD-CONTENT",
+				Source:      core.TemplateSourceDefault,
 			})
 			seedTemplate(t, db, &core.NotificationTemplate{
-				NamespaceName: "default",
-				Event:         core.EventTypeTagEventRecord,
-				ChannelType:   message.TypeWebhook,
-				Language:      "*",
-				Title:         "LANG-WILD-TITLE",
-				Content:       "LANG-WILD-CONTENT",
-				Source:        core.TemplateSourceDefault,
+				TenantName:  "default",
+				Event:       core.EventTypeTagEventRecord,
+				ChannelType: message.TypeWebhook,
+				Language:    "*",
+				Title:       "LANG-WILD-TITLE",
+				Content:     "LANG-WILD-CONTENT",
+				Source:      core.TemplateSourceDefault,
 			})
 
 			got, err := svc.resolveTemplate(context.Background(), "default", core.EventTypeTagEventRecord, message.TypeWebhook, "zh-Hans")
@@ -533,13 +533,13 @@ func TestService_RenderMessage_TemplateFallback(t *testing.T) {
 			db := newServiceTestDB(t)
 			svc := newTestService(db)
 			seedTemplate(t, db, &core.NotificationTemplate{
-				NamespaceName: "default",
-				Event:         core.EventTypeTagEventRecord,
-				ChannelType:   message.TypeWebhook,
-				Language:      "zh-Hans",
-				Title:         "P-TITLE {{.RuleName}}",
-				Content:       "P-CONTENT {{.RuleName}}",
-				Source:        core.TemplateSourceDefault,
+				TenantName:  "default",
+				Event:       core.EventTypeTagEventRecord,
+				ChannelType: message.TypeWebhook,
+				Language:    "zh-Hans",
+				Title:       "P-TITLE {{.RuleName}}",
+				Content:     "P-CONTENT {{.RuleName}}",
+				Source:      core.TemplateSourceDefault,
 			})
 
 			target := renderTestTarget("default", "zh-Hans")
@@ -554,13 +554,13 @@ func TestService_RenderMessage_TemplateFallback(t *testing.T) {
 			db := newServiceTestDB(t)
 			svc := newTestService(db)
 			seedTemplate(t, db, &core.NotificationTemplate{
-				NamespaceName: "default",
-				Event:         core.EventTypeTagEventRecord,
-				ChannelType:   "*",
-				Language:      "zh-Hans",
-				Title:         "CH-WILD-TITLE {{.RuleName}}",
-				Content:       "CH-WILD-CONTENT",
-				Source:        core.TemplateSourceDefault,
+				TenantName:  "default",
+				Event:       core.EventTypeTagEventRecord,
+				ChannelType: "*",
+				Language:    "zh-Hans",
+				Title:       "CH-WILD-TITLE {{.RuleName}}",
+				Content:     "CH-WILD-CONTENT",
+				Source:      core.TemplateSourceDefault,
 			})
 
 			target := renderTestTarget("default", "zh-Hans")
@@ -575,13 +575,13 @@ func TestService_RenderMessage_TemplateFallback(t *testing.T) {
 			db := newServiceTestDB(t)
 			svc := newTestService(db)
 			seedTemplate(t, db, &core.NotificationTemplate{
-				NamespaceName: "default",
-				Event:         core.EventTypeTagEventRecord,
-				ChannelType:   message.TypeWebhook,
-				Language:      "*",
-				Title:         "LANG-WILD-TITLE {{.RuleName}}",
-				Content:       "LANG-WILD-CONTENT",
-				Source:        core.TemplateSourceDefault,
+				TenantName:  "default",
+				Event:       core.EventTypeTagEventRecord,
+				ChannelType: message.TypeWebhook,
+				Language:    "*",
+				Title:       "LANG-WILD-TITLE {{.RuleName}}",
+				Content:     "LANG-WILD-CONTENT",
+				Source:      core.TemplateSourceDefault,
 			})
 
 			target := renderTestTarget("default", "zh-Hans")
@@ -606,13 +606,13 @@ func TestService_RenderMessage_TemplateFallback(t *testing.T) {
 			db := newServiceTestDB(t)
 			svc := newTestService(db)
 			seedTemplate(t, db, &core.NotificationTemplate{
-				NamespaceName: "default",
-				Event:         core.EventTypeTagEventRecord,
-				ChannelType:   message.TypeWebhook,
-				Language:      "zh-Hans",
-				Title:         "RANGE-TITLE",
-				Content:       "{{range .Hits}}[{{.Name}}]{{end}}",
-				Source:        core.TemplateSourceDefault,
+				TenantName:  "default",
+				Event:       core.EventTypeTagEventRecord,
+				ChannelType: message.TypeWebhook,
+				Language:    "zh-Hans",
+				Title:       "RANGE-TITLE",
+				Content:     "{{range .Hits}}[{{.Name}}]{{end}}",
+				Source:      core.TemplateSourceDefault,
 			})
 
 			msg := message.Message{
@@ -645,13 +645,13 @@ func TestService_RenderPreview(t *testing.T) {
 			db := newServiceTestDB(t)
 			svc := newTestService(db)
 			seedTemplate(t, db, &core.NotificationTemplate{
-				NamespaceName: "default",
-				Event:         core.EventTypeTagEventRecord,
-				ChannelType:   message.TypeWebhook,
-				Language:      "zh-Hans",
-				Title:         "PREVIEW-TITLE {{.RuleName}}",
-				Content:       "PREVIEW-CONTENT {{.RuleName}}",
-				Source:        core.TemplateSourceDefault,
+				TenantName:  "default",
+				Event:       core.EventTypeTagEventRecord,
+				ChannelType: message.TypeWebhook,
+				Language:    "zh-Hans",
+				Title:       "PREVIEW-TITLE {{.RuleName}}",
+				Content:     "PREVIEW-CONTENT {{.RuleName}}",
+				Source:      core.TemplateSourceDefault,
 			})
 
 			rendered, err := svc.RenderPreview(context.Background(), "default", core.EventTypeTagEventRecord, message.TypeWebhook, "zh-Hans", map[string]any{"RuleName": "alert-rule"})

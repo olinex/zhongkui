@@ -42,10 +42,10 @@ import (
 // tagRuleTargetModel 引擎识别测试用的目标模型，其字段经 BuildInput 序列化为输入文档。
 // ID 字段为共享类型锚点 serializer.HexUUID，满足注册表的 ID 约束。
 type tagRuleTargetModel struct {
-	ID        serializer.HexUUID `json:"id"`
-	Namespace string             `json:"namespace"`
-	Method    string             `json:"method"`
-	Path      string             `json:"path"`
+	ID     serializer.HexUUID `json:"id"`
+	Tenant string             `json:"tenant"`
+	Method string             `json:"method"`
+	Path   string             `json:"path"`
 }
 
 // tagRuleValidRego 通过语法与契约校验的合法 Rego 规则源码。
@@ -109,7 +109,7 @@ code.1005 = "bad jwt token"
 code.1006 = "timeout jwt token"
 code.1007 = "authorize blank full path"
 code.1008 = "authorize failed"
-code.1009 = "namespace not exist"
+code.1009 = "tenant not exist"
 code.1010 = "cannot delete cause relate record"
 code.1100 = "username or password check failed"
 code.1101 = "old password check failed"
@@ -192,8 +192,8 @@ func registerTagRuleTestRoutes(r *gin.Engine, deps views.Deps) {
 }
 
 // setupTagRuleTestRouter 创建测试路由引擎，注入 i18n、日志、数据库、
-// 命名空间（固定 default）、sqlite vtable 池与标签引擎（均经注册期依赖注入）。
-// 写路径运行期样例校验（withTagRuleSQLitePool）依赖请求命名空间的数据源池，
+// 租户（固定 default）、sqlite vtable 池与标签引擎（均经注册期依赖注入）。
+// 写路径运行期样例校验（withTagRuleSQLitePool）依赖请求租户的数据源池，
 // 池未装配时按零值处理；测试未注册任何数据源，池保持空，
 // sqlite.query 按未绑池语义处理。
 // 同时注入测试用户与「全部权限点放行」的 RBAC 策略：dry-run 的 crypto.reveal 需按字段
@@ -209,7 +209,7 @@ func newTagRuleTestUser() *core.User {
 }
 
 // newTagRuleAuthzEnforcer 基于内存策略创建 casbin enforcer（模型与生产一致 base.RbacModel），
-// 授予 user 经组节点访问 objects 各权限点的 READ 权限（命名空间通配）。
+// 授予 user 经组节点访问 objects 各权限点的 READ 权限（租户通配）。
 // 通配 object 即全字段放行；未列出的 object 一律不授权（dry-run 侧 fail-closed）。
 func newTagRuleAuthzEnforcer(user *core.User, objects ...string) *casbin.SyncedEnforcer {
 	mdl, err := model.NewModelFromString(base.RbacModel)
@@ -240,13 +240,12 @@ func setupTagRuleTestRouterWithAuthz(db *database.DB, engine *tagengine.Engine, 
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newTagRuleTestLogger()))
 	pools := vtab.NewPools(nil)
-	// 模拟生产环境 NamespaceMiddleware：固定使用 default 命名空间
+	// 模拟生产环境 TenantResolveMiddleware：固定使用 default 租户
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, middlewares.DefaultNamespace)
+		c.Set(middlewares.TenantCtxName, middlewares.DefaultTenant)
 		c.Next()
 	})
-	// 模拟生产环境 Policy / 认证中间件：dry-run 的敏感字段过滤据此判定字段权限
-	r.Use(middlewares.RbacPolicyMiddleware(enforcer))
+	// 策略引擎经注册期依赖注入（views.Deps.Rbac），dry-run 的敏感字段过滤据此判定字段权限
 	r.Use(func(c *gin.Context) {
 		c.Set(middlewares.UserCtxName, user)
 		c.Next()
@@ -255,6 +254,7 @@ func setupTagRuleTestRouterWithAuthz(db *database.DB, engine *tagengine.Engine, 
 		Core:            views.NewDBDeps(db),
 		SQLiteVTabPools: pools,
 		TagRuleEngine:   engine,
+		Rbac:            enforcer,
 	})
 	return r
 }
@@ -344,7 +344,7 @@ func TestTagRuleCreateAndDetail(t *testing.T) {
 }
 
 // TestTagRuleRevealFieldAuthorization 规则内 crypto.reveal 引用的字段按操作人
-// 在规则命名空间的明文查看权限逐字段授权：未授权拒绝落库（1205），
+// 在规则租户的明文查看权限逐字段授权：未授权拒绝落库（1205），
 // 已授权放行并把声明集合写入规则（供识别期收敛解密范围）。
 func TestTagRuleRevealFieldAuthorization(t *testing.T) {
 	Convey("测试标签规则 crypto.reveal 字段授权", t, func() {
@@ -411,7 +411,7 @@ tags contains "reveal-auth" if {
 		})
 
 		Convey("编辑人无该字段权限但声明未变化时允许更新", func() {
-			// 规则属命名空间产物：作者具备 reqHdrAuthorization 权限，
+			// 规则属租户产物：作者具备 reqHdrAuthorization 权限，
 			// 后续编辑人只改描述、不引入新的解密读取时，不应被个人权限卡住
 			author := newTagRuleTestUser()
 			authorRouter := setupTagRuleTestRouterWithAuthz(db, engine, author,
@@ -966,7 +966,7 @@ func TestTagRuleModelMetadata(t *testing.T) {
 			}
 			So(found, ShouldBeTrue)
 			// 合法标签维度来自 tagengine 注册表（与物化视图展开列一致），
-			// 仅返回维度的 Value（snake_case 列名），展示名由前端按模型 i18n 命名空间 + Value 拼键翻译
+			// 仅返回维度的 Value（snake_case 列名），展示名由前端按模型 i18n 租户 + Value 拼键翻译
 			So(resp.Data.Dimensions, ShouldResemble, []TagRuleModelDimensionOut{
 				{Value: "fpTcpClientSig"},
 				{Value: "fpTcpServerSig"},
@@ -1316,7 +1316,7 @@ func TestTagRuleInvalidateAfterWrite(t *testing.T) {
 		createTagRule(t, db, r, "rule-cache", tagRuleValidRego)
 
 		// 首次识别命中 rule-cache，并填充组编译缓存
-		first, err := engine.RecognizeWithDetail(t.Context(), &tagRuleTargetModel{Namespace: "default", Method: "POST"})
+		first, err := engine.RecognizeWithDetail(t.Context(), &tagRuleTargetModel{Tenant: "default", Method: "POST"})
 		So(err, ShouldBeNil)
 		So(first.Tags, ShouldResemble, []string{"admin-login"})
 
@@ -1329,7 +1329,7 @@ func TestTagRuleInvalidateAfterWrite(t *testing.T) {
 		})
 		So(w.Code, ShouldEqual, http.StatusOK)
 
-		second, err := engine.RecognizeWithDetail(t.Context(), &tagRuleTargetModel{Namespace: "default", Method: "POST"})
+		second, err := engine.RecognizeWithDetail(t.Context(), &tagRuleTargetModel{Tenant: "default", Method: "POST"})
 		So(err, ShouldBeNil)
 		So(second.Tags, ShouldResemble, []string{"admin-cache", "admin-login"})
 	})
@@ -1348,16 +1348,16 @@ func TestTagRuleCreateRuntimeInvalidRejected(t *testing.T) {
 		r := setupTagRuleTestRouter(db, engine)
 
 		// 预置一条 HttpTransport 验证样例（已注册模型），字段类型与真实模型一致；
-		// 禁用与迁移种子同名的 browser-post（002_fixtures.sql 已种入 default 命名空间），
-		// 避免撞 uq_tag_rule_samples_namespace_name_model_name 唯一约束
+		// 禁用与迁移种子同名的 browser-post（002_fixtures.sql 已种入 default 租户），
+		// 避免撞 uq_tag_rule_samples_tenant_name_model_name 唯一约束
 		targetType, err := tagengine.TypeKey(&network.HttpTransport{})
 		So(err, ShouldBeNil)
 		sample := &tag.TagRuleSample{
-			NamespaceName: "default",
-			Model:         targetType,
-			Name:          "runtime-spec-sample",
+			TenantName: "default",
+			Model:      targetType,
+			Name:       "runtime-spec-sample",
 			Input: datatypes.JSON(`{
-				"namespace": "default",
+				"tenant": "default",
 				"method": "POST",
 				"path": "/v1/orders",
 				"reqHdrUserAgent": "Mozilla/5.0",
@@ -1426,23 +1426,23 @@ func TestTagRuleCreateModelNotRegisteredRejected(t *testing.T) {
 	})
 }
 
-// TestSensitiveObjectAuthorizer 验证 dry-run 的对象键授权只放行本命名空间的对象键：
-// 键末段以「{namespace}.」开头，解析出的命名空间必须等于请求命名空间；键形态不合约定
-// （缺命名空间段、非正文前缀）一律拒绝。
+// TestSensitiveObjectAuthorizer 验证 dry-run 的对象键授权只放行本租户的对象键：
+// 键末段以「{tenant}.」开头，解析出的租户必须等于请求租户；键形态不合约定
+// （缺租户段、非正文前缀）一律拒绝。
 func TestSensitiveObjectAuthorizer(t *testing.T) {
 	Convey("dry-run 对象键授权", t, func() {
-		c := trafficBodyAuthzContext(middlewares.DefaultNamespace)
+		c := trafficBodyAuthzContext(middlewares.DefaultTenant)
 		authorize := sensitiveObjectAuthorizer(c)
 
-		Convey("本命名空间的正文与样例对象键放行", func() {
-			So(authorize("body/request/"+middlewares.DefaultNamespace+".aaa.zkc"), ShouldBeNil)
-			So(authorize("body/response/"+middlewares.DefaultNamespace+".bbb.zkc"), ShouldBeNil)
-			So(authorize("sample/http-transport/x/"+middlewares.DefaultNamespace+".reqBody.zkc"), ShouldBeNil)
+		Convey("本租户的正文与样例对象键放行", func() {
+			So(authorize("body/request/"+middlewares.DefaultTenant+".aaa.zkc"), ShouldBeNil)
+			So(authorize("body/response/"+middlewares.DefaultTenant+".bbb.zkc"), ShouldBeNil)
+			So(authorize("sample/http-transport/x/"+middlewares.DefaultTenant+".reqBody.zkc"), ShouldBeNil)
 		})
 
-		Convey("跨命名空间或不符合约定的对象键被拒", func() {
+		Convey("跨租户或不符合约定的对象键被拒", func() {
 			So(authorize("body/request/other.aaa.zkc"), ShouldNotBeNil)
-			// 旧式无命名空间段：解析出的段位不是本命名空间
+			// 旧式无租户段：解析出的段位不是本租户
 			So(authorize("body/request/legacyhash.zkc"), ShouldNotBeNil)
 			So(authorize("pcap/4444.pcap"), ShouldNotBeNil)
 		})

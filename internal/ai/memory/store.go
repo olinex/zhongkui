@@ -1,4 +1,4 @@
-// 本文件实现长期记忆（agent_memories）的存储与检索：按「命名空间 + Agent 类型 + 会话」归属与
+// 本文件实现长期记忆（agent_memories）的存储与检索：按「租户 + Agent 类型 + 会话」归属与
 // 隔离（记忆只在其来源会话内可见），写入时做「规范化正文带密钥 HMAC-SHA256 精确去重 + pgvector
 // 余弦相似度语义合并」并同步向量列与全文检索列，检索时做「向量路 + 关键词路」混合召回、RRF
 // 融合、按参数阈值内容去重后取 topK，命中异步回写使用统计。记忆正文经 crypto 序列化器加密存储
@@ -44,7 +44,7 @@ const SessionTopicByteLimit = 64
 // 单请求过大，同时让进度上报以批为粒度推进。
 const memoryReindexBatchSize = 20
 
-// ErrMemoryNotFound 表示在指定命名空间下未找到目标记忆。
+// ErrMemoryNotFound 表示在指定租户下未找到目标记忆。
 var ErrMemoryNotFound = errors.New("memory: not found")
 
 // Store 是长期记忆的存储与检索入口：持有一个 gorm DB、向量化客户端、行为参数解析器与
@@ -92,12 +92,12 @@ type memoryReindexRow struct {
 // Write 写入一条长期记忆：先做规范化正文的带密钥 HMAC-SHA256 精确去重，未命中再按 pgvector
 // 余弦相似度做语义合并，仍无则新增；三条路径均在同一事务内完成并同步 search/embedding 列。
 // 精确去重与语义合并都命中同一行时刷新该行（正文/标题/类别/向量/全文表示/状态/时间）而非新增。
-// 记忆按「命名空间 + Agent 类型 + 会话」归属与隔离，故 SessionID 为 0（无会话运行）时拒绝写入，
+// 记忆按「租户 + Agent 类型 + 会话」归属与隔离，故 SessionID 为 0（无会话运行）时拒绝写入，
 // 避免落进任何会话都检索不到的孤儿桶。
 func (s *Store) Write(ctx context.Context, in tools.MemoryWriteInput) (*ai.AgentMemory, error) {
-	namespaceName := strings.TrimSpace(in.NamespaceName)
-	if namespaceName == "" {
-		return nil, errors.New("memory: empty namespace name")
+	tenantName := strings.TrimSpace(in.TenantName)
+	if tenantName == "" {
+		return nil, errors.New("memory: empty tenant name")
 	}
 	if in.SessionID == 0 {
 		return nil, errors.New("memory: empty session id, long-term memory requires a session")
@@ -137,16 +137,16 @@ func (s *Store) Write(ctx context.Context, in tools.MemoryWriteInput) (*ai.Agent
 	// 新增与刷新共用的字段载体：content 经 crypto 序列化器加密（结构体路径才走序列化器，
 	// map 更新会把明文直写列，故刷新一律走结构体 Select 更新）。
 	values := &ai.AgentMemory{
-		NamespaceName: namespaceName,
-		UserID:        in.UserID,
-		AgentKind:     agentKind,
-		SessionID:     in.SessionID,
-		Kind:          kind,
-		Title:         title,
-		Content:       serializer.NewCrypto([]byte(content)),
-		Embedding:     retrieval.ToFloat32(vectors[0]),
-		Hash:          serializer.NewHashDigest(hash),
-		Status:        ai.MemoryStatusActive,
+		TenantName: tenantName,
+		UserID:     in.UserID,
+		AgentKind:  agentKind,
+		SessionID:  in.SessionID,
+		Kind:       kind,
+		Title:      title,
+		Content:    serializer.NewCrypto([]byte(content)),
+		Embedding:  retrieval.ToFloat32(vectors[0]),
+		Hash:       serializer.NewHashDigest(hash),
+		Status:     ai.MemoryStatusActive,
 	}
 
 	var out *ai.AgentMemory
@@ -155,28 +155,28 @@ func (s *Store) Write(ctx context.Context, in tools.MemoryWriteInput) (*ai.Agent
 		// 避免唯一约束在并发/复活场景下报冲突）
 		var existing ai.AgentMemory
 		findErr := tx.Unscoped().
-			Where("namespace_name = ? AND user_id = ? AND agent_kind = ? AND session_id = ? AND hash = ?",
-				namespaceName, in.UserID, agentKind, in.SessionID, hash).
+			Where("tenant_name = ? AND user_id = ? AND agent_kind = ? AND session_id = ? AND hash = ?",
+				tenantName, in.UserID, agentKind, in.SessionID, hash).
 			Order("id ASC").First(&existing).Error
 		if findErr == nil {
 			if err := s.refreshMemory(tx, existing.ID, in.UserID, true, values, searchText); err != nil {
 				return errors.WithStack(err)
 			}
-			return s.reload(tx, namespaceName, in.UserID, existing.ID, &out)
+			return s.reload(tx, tenantName, in.UserID, existing.ID, &out)
 		}
 		if !errors.Is(findErr, gorm.ErrRecordNotFound) {
 			return errors.WithStack(findErr)
 		}
 
-		// 2) 语义合并：取同命名空间 + Agent 类型 + 会话 + active 的最近邻一条，相似度达标则刷新
+		// 2) 语义合并：取同租户 + Agent 类型 + 会话 + active 的最近邻一条，相似度达标则刷新
 		var nearest struct {
 			ID       uint
 			Distance float64
 		}
 		if err := tx.Table("agent_memories").
 			Select("id, (embedding <=> ?::vector) AS distance", lit).
-			Where("namespace_name = ? AND user_id = ? AND agent_kind = ? AND session_id = ? AND status = ? AND deleted_at IS NULL",
-				namespaceName, in.UserID, agentKind, in.SessionID, ai.MemoryStatusActive).
+			Where("tenant_name = ? AND user_id = ? AND agent_kind = ? AND session_id = ? AND status = ? AND deleted_at IS NULL",
+				tenantName, in.UserID, agentKind, in.SessionID, ai.MemoryStatusActive).
 			Order(clause.OrderBy{Expression: gorm.Expr("embedding <=> ?::vector", lit)}).
 			Limit(1).Scan(&nearest).Error; err != nil {
 			return errors.WithStack(err)
@@ -185,14 +185,14 @@ func (s *Store) Write(ctx context.Context, in tools.MemoryWriteInput) (*ai.Agent
 			if err := s.refreshMemory(tx, nearest.ID, in.UserID, false, values, searchText); err != nil {
 				return errors.WithStack(err)
 			}
-			return s.reload(tx, namespaceName, in.UserID, nearest.ID, &out)
+			return s.reload(tx, tenantName, in.UserID, nearest.ID, &out)
 		}
 
 		// 3) 新增：唯一索引并发冲突时不报错（DoNothing），转而反查既有行并刷新（同一 hash 即同一
 		// 规范化正文），与上面两条刷新路径共用同一字段载体与序列化链路。
 		if err := tx.Clauses(clause.OnConflict{
 			Columns: []clause.Column{
-				{Name: "namespace_name"},
+				{Name: "tenant_name"},
 				{Name: "user_id"},
 				{Name: "agent_kind"},
 				{Name: "session_id"},
@@ -206,19 +206,19 @@ func (s *Store) Write(ctx context.Context, in tools.MemoryWriteInput) (*ai.Agent
 		if id == 0 {
 			// 冲突改走刷新时部分方言不回填主键，按唯一索引四列反查
 			var got ai.AgentMemory
-			if err := tx.Unscoped().Where("namespace_name = ? AND user_id = ? AND agent_kind = ? AND session_id = ? AND hash = ?",
-				namespaceName, in.UserID, agentKind, in.SessionID, hash).First(&got).Error; err != nil {
+			if err := tx.Unscoped().Where("tenant_name = ? AND user_id = ? AND agent_kind = ? AND session_id = ? AND hash = ?",
+				tenantName, in.UserID, agentKind, in.SessionID, hash).First(&got).Error; err != nil {
 				return errors.WithStack(err)
 			}
 			if err := s.refreshMemory(tx, got.ID, in.UserID, true, values, searchText); err != nil {
 				return errors.WithStack(err)
 			}
-			return s.reload(tx, namespaceName, in.UserID, got.ID, &out)
+			return s.reload(tx, tenantName, in.UserID, got.ID, &out)
 		}
 		if err := s.writeMemorySearch(tx, id, searchText); err != nil {
 			return errors.WithStack(err)
 		}
-		return s.reload(tx, namespaceName, in.UserID, id, &out)
+		return s.reload(tx, tenantName, in.UserID, id, &out)
 	})
 	if err != nil {
 		return nil, errors.WithStack(err)
@@ -226,23 +226,23 @@ func (s *Store) Write(ctx context.Context, in tools.MemoryWriteInput) (*ai.Agent
 	return out, nil
 }
 
-// ReindexEmbeddings 以当前 embedding 模型为准，重算命名空间下全部 active 长期记忆的向量表示：
+// ReindexEmbeddings 以当前 embedding 模型为准，重算租户下全部 active 长期记忆的向量表示：
 // 读取标题与正文（经 crypto 序列化器解密），按 MemorySearchText 约定拼出检索文本并按
 // memoryReindexBatchSize 分批向量化（经 embedStringsWithUsage 同时取回 token 用量），再逐行更新
 // embedding 列。记忆正文与标题未变，故不改 content 与 search（全文检索）列，仅让向量与当前模型
 // 对齐。供更换 embedding 模型（维度或语义变化）后使用；返回实际重算条数，中途失败即返回已完成
 // 条数与错误。report 为进度上报入口（为 nil 时不上报）：查询后立即上报一次 Start(记忆总数)
-// （空命名空间亦上报 Start(0)），每批成功后上报一次 Step（Action=contract.SyncActionMemory，Title 为空），
-// 结束（含提前失败）时经 defer 上报一次 Finish。namespaceName 为空时返回英文错误。
-func (s *Store) ReindexEmbeddings(ctx context.Context, namespaceName string, report contract.SyncReporter) (int, error) {
-	namespaceName = strings.TrimSpace(namespaceName)
-	if namespaceName == "" {
-		return 0, errors.New("memory: empty namespace name")
+// （空租户亦上报 Start(0)），每批成功后上报一次 Step（Action=contract.SyncActionMemory，Title 为空），
+// 结束（含提前失败）时经 defer 上报一次 Finish。tenantName 为空时返回英文错误。
+func (s *Store) ReindexEmbeddings(ctx context.Context, tenantName string, report contract.SyncReporter) (int, error) {
+	tenantName = strings.TrimSpace(tenantName)
+	if tenantName == "" {
+		return 0, errors.New("memory: empty tenant name")
 	}
 	var rows []memoryReindexRow
 	if err := s.db.WithContext(ctx).Table("agent_memories").
 		Select("id", "title", "content").
-		Where("namespace_name = ? AND status = ? AND deleted_at IS NULL", namespaceName, ai.MemoryStatusActive).
+		Where("tenant_name = ? AND status = ? AND deleted_at IS NULL", tenantName, ai.MemoryStatusActive).
 		Order("id ASC").
 		Scan(&rows).Error; err != nil {
 		return 0, errors.WithStack(err)
@@ -290,15 +290,15 @@ func (s *Store) ReindexEmbeddings(ctx context.Context, namespaceName string, rep
 
 // Retrieve 执行长期记忆的混合检索：向量路 + 关键词路各取 memory.candidates 条 → RRF 融合 →
 // 按 memory.dedupeThreshold 内容去重 → 取 memory.topK，再受 memory.maxItems 约束；限定
-// namespace + agent_kind + session_id + status='active'，即记忆只在其来源会话内可见。
-// memory.enabled=false、命名空间为空、会话为 0 或查询空白时返回 (nil, nil) 且不报错。
+// tenant + agent_kind + session_id + status='active'，即记忆只在其来源会话内可见。
+// memory.enabled=false、租户为空、会话为 0 或查询空白时返回 (nil, nil) 且不报错。
 // 命中后异步回写使用统计（失败仅告警，不影响返回）。
-func (s *Store) Retrieve(ctx context.Context, namespaceName string, agentKind ai.AgentKind, sessionID, userID uint, query string) ([]contract.MemoryHit, error) {
+func (s *Store) Retrieve(ctx context.Context, tenantName string, agentKind ai.AgentKind, sessionID, userID uint, query string) ([]contract.MemoryHit, error) {
 	if !s.params.Bool("memory.enabled") {
 		return nil, nil
 	}
-	namespaceName = strings.TrimSpace(namespaceName)
-	if namespaceName == "" || sessionID == 0 || strings.TrimSpace(query) == "" {
+	tenantName = strings.TrimSpace(tenantName)
+	if tenantName == "" || sessionID == 0 || strings.TrimSpace(query) == "" {
 		return nil, nil
 	}
 	agentKind, err := ai.ParseAgentKind(agentKind)
@@ -316,11 +316,11 @@ func (s *Store) Retrieve(ctx context.Context, namespaceName string, agentKind ai
 	if len(vectors) == 0 {
 		return nil, errors.New("memory: embedder returned no vector")
 	}
-	vecHits, vecKinds, err := s.vectorSearch(ctx, namespaceName, agentKind, sessionID, userID, vectors[0], candidates)
+	vecHits, vecKinds, err := s.vectorSearch(ctx, tenantName, agentKind, sessionID, userID, vectors[0], candidates)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	kwHits, kwKinds, err := s.keywordSearch(ctx, namespaceName, agentKind, sessionID, userID, query, candidates)
+	kwHits, kwKinds, err := s.keywordSearch(ctx, tenantName, agentKind, sessionID, userID, query, candidates)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -377,15 +377,15 @@ func (s *Store) TouchUsage(ctx context.Context, ids []uint) error {
 	return nil
 }
 
-// Get 读取指定命名空间下、属于该用户的一条记忆；不存在时返回 ErrMemoryNotFound。
-func (s *Store) Get(ctx context.Context, namespaceName string, userID uint, id uint) (*ai.AgentMemory, error) {
-	namespaceName = strings.TrimSpace(namespaceName)
-	if namespaceName == "" {
-		return nil, errors.New("memory: empty namespace name")
+// Get 读取指定租户下、属于该用户的一条记忆；不存在时返回 ErrMemoryNotFound。
+func (s *Store) Get(ctx context.Context, tenantName string, userID uint, id uint) (*ai.AgentMemory, error) {
+	tenantName = strings.TrimSpace(tenantName)
+	if tenantName == "" {
+		return nil, errors.New("memory: empty tenant name")
 	}
 	var mem ai.AgentMemory
 	if err := s.db.WithContext(ctx).
-		Where("namespace_name = ? AND user_id = ? AND id = ?", namespaceName, userID, id).
+		Where("tenant_name = ? AND user_id = ? AND id = ?", tenantName, userID, id).
 		First(&mem).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrMemoryNotFound
@@ -395,34 +395,34 @@ func (s *Store) Get(ctx context.Context, namespaceName string, userID uint, id u
 	return &mem, nil
 }
 
-// Delete 软删除指定命名空间下、属于该用户的若干记忆；ids 为空直接返回 nil。
-func (s *Store) Delete(ctx context.Context, namespaceName string, userID uint, ids []uint) error {
+// Delete 软删除指定租户下、属于该用户的若干记忆；ids 为空直接返回 nil。
+func (s *Store) Delete(ctx context.Context, tenantName string, userID uint, ids []uint) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	namespaceName = strings.TrimSpace(namespaceName)
-	if namespaceName == "" {
-		return errors.New("memory: empty namespace name")
+	tenantName = strings.TrimSpace(tenantName)
+	if tenantName == "" {
+		return errors.New("memory: empty tenant name")
 	}
 	if err := s.db.WithContext(ctx).
-		Where("namespace_name = ? AND user_id = ? AND id IN ?", namespaceName, userID, ids).
+		Where("tenant_name = ? AND user_id = ? AND id IN ?", tenantName, userID, ids).
 		Delete(&ai.AgentMemory{}).Error; err != nil {
 		return errors.WithStack(err)
 	}
 	return nil
 }
 
-// SetStatus 设置指定命名空间下、属于该用户的一条记忆的状态；status 不在取值空间内时返回英文错误。
-func (s *Store) SetStatus(ctx context.Context, namespaceName string, userID uint, id uint, status ai.MemoryStatus) error {
+// SetStatus 设置指定租户下、属于该用户的一条记忆的状态；status 不在取值空间内时返回英文错误。
+func (s *Store) SetStatus(ctx context.Context, tenantName string, userID uint, id uint, status ai.MemoryStatus) error {
 	if _, err := ai.ParseMemoryStatus(status); err != nil {
 		return errors.WithStack(err)
 	}
-	namespaceName = strings.TrimSpace(namespaceName)
-	if namespaceName == "" {
-		return errors.New("memory: empty namespace name")
+	tenantName = strings.TrimSpace(tenantName)
+	if tenantName == "" {
+		return errors.New("memory: empty tenant name")
 	}
 	res := s.db.WithContext(ctx).Model(&ai.AgentMemory{}).
-		Where("namespace_name = ? AND user_id = ? AND id = ?", namespaceName, userID, id).
+		Where("tenant_name = ? AND user_id = ? AND id = ?", tenantName, userID, id).
 		Update("status", string(status))
 	if res.Error != nil {
 		return errors.WithStack(res.Error)
@@ -442,7 +442,7 @@ type memoryStoreWriter struct {
 	store *Store
 }
 
-// WriteMemory 落库一条由 memory_write 工具提交的记忆并返回其 ID：store 缺失、命名空间为空或
+// WriteMemory 落库一条由 memory_write 工具提交的记忆并返回其 ID：store 缺失、租户为空或
 // 内容为空时返回英文错误，其余校验与落库语义完全委托 Store.Write。
 func (w memoryStoreWriter) WriteMemory(ctx context.Context, in tools.MemoryWriteInput) (uint, error) {
 	if w.store == nil {
@@ -455,9 +455,9 @@ func (w memoryStoreWriter) WriteMemory(ctx context.Context, in tools.MemoryWrite
 	return mem.ID, nil
 }
 
-// vectorSearch 执行向量路检索：在「命名空间 + Agent 类型 + 会话」范围内按余弦距离升序取前
+// vectorSearch 执行向量路检索：在「租户 + Agent 类型 + 会话」范围内按余弦距离升序取前
 // limit 条 active 记忆，返回检索结果与 DocumentID → 记忆类别的映射。
-func (s *Store) vectorSearch(ctx context.Context, namespaceName string, agentKind ai.AgentKind, sessionID, userID uint, vec []float64, limit int) ([]*retrieval.RetrievalResult, map[string]ai.MemoryKind, error) {
+func (s *Store) vectorSearch(ctx context.Context, tenantName string, agentKind ai.AgentKind, sessionID, userID uint, vec []float64, limit int) ([]*retrieval.RetrievalResult, map[string]ai.MemoryKind, error) {
 	if limit <= 0 || len(vec) == 0 {
 		return nil, nil, nil
 	}
@@ -465,8 +465,8 @@ func (s *Store) vectorSearch(ctx context.Context, namespaceName string, agentKin
 	var rows []memorySearchRow
 	if err := s.db.WithContext(ctx).Table("agent_memories").
 		Select("id, kind, title, content, (1 - (embedding <=> ?::vector)) AS score", lit).
-		Where("namespace_name = ? AND user_id = ? AND agent_kind = ? AND session_id = ? AND status = ? AND deleted_at IS NULL",
-			namespaceName, userID, agentKind, sessionID, ai.MemoryStatusActive).
+		Where("tenant_name = ? AND user_id = ? AND agent_kind = ? AND session_id = ? AND status = ? AND deleted_at IS NULL",
+			tenantName, userID, agentKind, sessionID, ai.MemoryStatusActive).
 		Order(clause.OrderBy{Expression: gorm.Expr("embedding <=> ?::vector", lit)}).
 		Limit(limit).Scan(&rows).Error; err != nil {
 		return nil, nil, errors.WithStack(err)
@@ -475,17 +475,17 @@ func (s *Store) vectorSearch(ctx context.Context, namespaceName string, agentKin
 	return hits, kinds, nil
 }
 
-// keywordSearch 执行关键词路检索：在「命名空间 + Agent 类型 + 会话」范围内以
+// keywordSearch 执行关键词路检索：在「租户 + Agent 类型 + 会话」范围内以
 // search @@ plainto_tsquery 过滤，按 ts_rank 降序取前 limit 条。
-func (s *Store) keywordSearch(ctx context.Context, namespaceName string, agentKind ai.AgentKind, sessionID, userID uint, query string, limit int) ([]*retrieval.RetrievalResult, map[string]ai.MemoryKind, error) {
+func (s *Store) keywordSearch(ctx context.Context, tenantName string, agentKind ai.AgentKind, sessionID, userID uint, query string, limit int) ([]*retrieval.RetrievalResult, map[string]ai.MemoryKind, error) {
 	if limit <= 0 {
 		return nil, nil, nil
 	}
 	var rows []memorySearchRow
 	if err := s.db.WithContext(ctx).Table("agent_memories").
 		Select("id, kind, title, content, ts_rank(search, plainto_tsquery('simple', ?)) AS score", query).
-		Where("namespace_name = ? AND user_id = ? AND agent_kind = ? AND session_id = ? AND status = ? AND deleted_at IS NULL",
-			namespaceName, userID, agentKind, sessionID, ai.MemoryStatusActive).
+		Where("tenant_name = ? AND user_id = ? AND agent_kind = ? AND session_id = ? AND status = ? AND deleted_at IS NULL",
+			tenantName, userID, agentKind, sessionID, ai.MemoryStatusActive).
 		Where("search @@ plainto_tsquery('simple', ?)", query).
 		Order(clause.OrderBy{Expression: gorm.Expr("ts_rank(search, plainto_tsquery('simple', ?)) DESC", query)}).
 		Limit(limit).Scan(&rows).Error; err != nil {
@@ -522,10 +522,10 @@ func (s *Store) writeMemorySearch(tx *gorm.DB, id uint, searchText string) error
 	return nil
 }
 
-// reload 按命名空间 + 属主用户 + ID 重新读取行到 out。
-func (s *Store) reload(tx *gorm.DB, namespaceName string, userID uint, id uint, out **ai.AgentMemory) error {
+// reload 按租户 + 属主用户 + ID 重新读取行到 out。
+func (s *Store) reload(tx *gorm.DB, tenantName string, userID uint, id uint, out **ai.AgentMemory) error {
 	var got ai.AgentMemory
-	if err := tx.Where("namespace_name = ? AND user_id = ? AND id = ?", namespaceName, userID, id).First(&got).Error; err != nil {
+	if err := tx.Where("tenant_name = ? AND user_id = ? AND id = ?", tenantName, userID, id).First(&got).Error; err != nil {
 		return errors.WithStack(err)
 	}
 	*out = &got

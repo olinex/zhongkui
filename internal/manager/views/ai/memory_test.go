@@ -18,15 +18,15 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 )
 
-// newMemoryTestRouter 创建长期记忆视图测试路由引擎，注入 i18n、日志、核心库、命名空间、当前用户
+// newMemoryTestRouter 创建长期记忆视图测试路由引擎，注入 i18n、日志、核心库、租户、当前用户
 // 与 AI 运行时（需为启用态，requireAiEnabled 才放行）。
-func newMemoryTestRouter(db *database.DB, namespace string, rt *ai.Runtime) *gin.Engine {
+func newMemoryTestRouter(db *database.DB, tenant string, rt *ai.Runtime) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newKnowledgeTestLogger()))
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, namespace)
+		c.Set(middlewares.TenantCtxName, tenant)
 		user := &core.User{}
 		user.ID = sessionTestUserID
 		c.Set(middlewares.UserCtxName, user)
@@ -37,13 +37,13 @@ func newMemoryTestRouter(db *database.DB, namespace string, rt *ai.Runtime) *gin
 }
 
 // seedMemorySession 插入一条 agent_sessions 行并返回会话 ID（记忆的 session_id 外键依赖）。
-func seedMemorySession(t *testing.T, db *database.DB, namespace string, userID uint) uint {
+func seedMemorySession(t *testing.T, db *database.DB, tenant string, userID uint) uint {
 	t.Helper()
 	var sessionID uint
 	if err := db.Raw(
-		`INSERT INTO agent_sessions (namespace_name, user_id, title, target_model, status, agent_kind, review_valve)
+		`INSERT INTO agent_sessions (tenant_name, user_id, title, target_model, status, agent_kind, review_valve)
 		 VALUES (?, ?, 'memory-list-test', '', 'active', 'knowledge', 'each') RETURNING id`,
-		namespace, userID,
+		tenant, userID,
 	).Scan(&sessionID).Error; err != nil {
 		t.Fatalf("seed memory session: %v", err)
 	}
@@ -52,17 +52,17 @@ func seedMemorySession(t *testing.T, db *database.DB, namespace string, userID u
 
 // seedMemory 以原始 SQL 插入一条长期记忆并返回其 ID：正文留空（AES-GCM 最小密文长度以下按空处理），
 // search 列按「标题 + 正文」构造 tsvector，与生产写入语义一致。
-func seedMemory(t *testing.T, db *database.DB, namespace string, userID, sessionID uint, title, text string) uint {
+func seedMemory(t *testing.T, db *database.DB, tenant string, userID, sessionID uint, title, text string) uint {
 	t.Helper()
 	var id uint
 	if err := db.Raw(
 		`INSERT INTO agent_memories
-		 (namespace_name, user_id, agent_kind, session_id, kind, title, content, embedding, hash, status, search)
+		 (tenant_name, user_id, agent_kind, session_id, kind, title, content, embedding, hash, status, search)
 		 VALUES (?, ?, 'knowledge', ?, 'fact', ?, '\x'::bytea,
 		         ('[' || repeat('0,', 1535) || '0]')::vector, repeat(md5(random()::text), 2), 'active',
 		         to_tsvector('simple', ?))
 		 RETURNING id`,
-		namespace, userID, sessionID, title, text,
+		tenant, userID, sessionID, title, text,
 	).Scan(&id).Error; err != nil {
 		t.Fatalf("seed memory %q: %v", title, err)
 	}
@@ -77,7 +77,7 @@ func TestAgentMemoryListSearch(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := newMemoryTestRouter(db, knowledgeTestNamespace, newEnabledAiRuntime(t, db))
+		r := newMemoryTestRouter(db, knowledgeTestTenant, newEnabledAiRuntime(t, db))
 		// 第二位用户的记忆用于验证列表的属主隔离
 		otherUserID := uint(2)
 		if err := db.Exec(
@@ -88,10 +88,10 @@ func TestAgentMemoryListSearch(t *testing.T) {
 		).Error; err != nil {
 			t.Fatalf("seed other user: %v", err)
 		}
-		sessionID := seedMemorySession(t, db, knowledgeTestNamespace, sessionTestUserID)
-		seedMemory(t, db, knowledgeTestNamespace, sessionTestUserID, sessionID, "alpha plan", "alpha beta content")
-		seedMemory(t, db, knowledgeTestNamespace, sessionTestUserID, sessionID, "gamma note", "gamma delta content")
-		seedMemory(t, db, knowledgeTestNamespace, otherUserID, sessionID, "alpha other", "alpha beta content")
+		sessionID := seedMemorySession(t, db, knowledgeTestTenant, sessionTestUserID)
+		seedMemory(t, db, knowledgeTestTenant, sessionTestUserID, sessionID, "alpha plan", "alpha beta content")
+		seedMemory(t, db, knowledgeTestTenant, sessionTestUserID, sessionID, "gamma note", "gamma delta content")
+		seedMemory(t, db, knowledgeTestTenant, otherUserID, sessionID, "alpha other", "alpha beta content")
 
 		list := func(extra map[string]any) *projectedListResponse {
 			body := map[string]any{

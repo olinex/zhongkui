@@ -200,7 +200,7 @@ func TestApiInvokeParamsPassThrough(t *testing.T) {
 	raw := json.RawMessage(`{"filterBy":{` +
 		`"timestampFrom":{"action":"gte","value":"2026-08-20T00:00:00Z"},` +
 		`"timestampTo":{"action":"lte","value":"2026-08-20T23:59:59Z"},` +
-		`"namespace":{"action":"eq","value":"default"}}}`)
+		`"tenant":{"action":"eq","value":"default"}}}`)
 	got, err := apiInvokeParams(raw)
 	if err != nil {
 		t.Fatalf("apiInvokeParams() error = %v", err)

@@ -69,13 +69,13 @@ var createUserCmd = &cobra.Command{
 
 		db := provider.MustInvokeCoreDatabase(i)
 		user := &core.User{
-			UnionID:        serializer.NewHexUUIDv4(),
-			OwnerNamespace: base.SystemNamespace,
-			Username:       userIn.Username,
-			NickleName:     userIn.NickleName,
-			Password:       serializer.NewCrypto(hashedPassword),
-			Email:          userIn.Email,
-			Active:         true,
+			UnionID:     serializer.NewHexUUIDv4(),
+			OwnerTenant: base.SystemTenant,
+			Username:    userIn.Username,
+			NickleName:  userIn.NickleName,
+			Password:    serializer.NewCrypto(hashedPassword),
+			Email:       userIn.Email,
+			Active:      true,
 		}
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
@@ -87,14 +87,14 @@ var createUserCmd = &cobra.Command{
 
 		// 用户创建后经 Casbin 引擎写入成员关系：超管加入 system/superuser（*），
 		// 其余用户加入 system/default（system），避免绕过内存策略引擎直写策略表。
-		groupKey := core.GroupKey(base.SystemNamespace, base.DefaultGroup)
-		membershipNamespace := base.SystemNamespace
+		groupKey := core.GroupKey(base.SystemTenant, base.DefaultGroup)
+		membershipTenant := base.SystemTenant
 		if userIn.Superuser {
-			groupKey = core.GroupKey(base.SystemNamespace, base.SuperuserGroup)
-			membershipNamespace = base.WideMatchLabel
+			groupKey = core.GroupKey(base.SystemTenant, base.SuperuserGroup)
+			membershipTenant = base.WideMatchLabel
 		}
 		if _, err := provider.MustInvokeRbac(i).AddGroupingPolicy(
-			user.UnionID.String(), groupKey, membershipNamespace,
+			user.UnionID.String(), groupKey, membershipTenant,
 		); err != nil {
 			pterm.Error.Println(err.Error())
 			return
@@ -146,9 +146,9 @@ type createAccessKeyInput struct {
 	// Domains 是访问密钥的可用领域，必须显式指定；flag 默认值为 web，可重复传参覆盖，
 	// 未传 flag 时按 prompt 交互输入（逗号分隔，如 web,reporter）
 	Domains []string `viper:"domain" prompt:"请输入可用领域"`
-	// Namespaces 是访问密钥生效的命名空间，必须显式指定：密钥只在这些命名空间内可用，
+	// Tenants 是访问密钥生效的租户，必须显式指定：密钥只在这些租户内可用，
 	// flag 可重复传参，未传时按 prompt 交互输入（逗号分隔，如 default,acme）
-	Namespaces []string `viper:"namespace" prompt:"请输入生效的命名空间"`
+	Tenants []string `viper:"tenant" prompt:"请输入生效的租户"`
 }
 
 var createAccessKeyCmd = &cobra.Command{
@@ -182,9 +182,9 @@ var createAccessKeyCmd = &cobra.Command{
 			}))
 			return
 		}
-		// 命名空间是密钥的权限上限，必须显式指定：空集会让凭据在任何一个租户内都不可用
-		if len(in.Namespaces) == 0 {
-			pterm.Error.Println(translate.T("cli.user.access-key-namespace-required", nil))
+		// 租户是密钥的权限上限，必须显式指定：空集会让凭据在任何一个租户内都不可用
+		if len(in.Tenants) == 0 {
+			pterm.Error.Println(translate.T("cli.user.access-key-tenant-required", nil))
 			return
 		}
 
@@ -208,15 +208,15 @@ var createAccessKeyCmd = &cobra.Command{
 			return
 		}
 
-		// 命名空间缓存是存在性校验的数据源，CLI 进程需先绑定数据库并加载，否则所有名称都会被判为不存在
+		// 租户缓存是存在性校验的数据源，CLI 进程需先绑定数据库并加载，否则所有名称都会被判为不存在
 		core.Cache.SetDB(db)
 		if err := core.Cache.Load(ctx); err != nil {
 			pterm.Error.Println(translate.T("cli.user.access-key-create-failed", map[string]any{"Err": err}))
 			return
 		}
-		for _, namespace := range in.Namespaces {
-			if !core.NamespaceExist(namespace) {
-				pterm.Error.Println(translate.T("cli.user.access-key-namespace-not-found", map[string]any{"Namespace": namespace}))
+		for _, tenant := range in.Tenants {
+			if !core.TenantExist(tenant) {
+				pterm.Error.Println(translate.T("cli.user.access-key-tenant-not-found", map[string]any{"Tenant": tenant}))
 				return
 			}
 		}
@@ -228,8 +228,8 @@ var createAccessKeyCmd = &cobra.Command{
 			expiredAt = &expired
 		}
 
-		// 创建访问密钥对象：领域按 --domain、命名空间按 --namespace 传入，二者都必须显式非空
-		key, err := core.NewAccessKey(&user, in.Enabled, in.Description, expiredAt, in.Domains, in.Namespaces)
+		// 创建访问密钥对象：领域按 --domain、租户按 --tenant 传入，二者都必须显式非空
+		key, err := core.NewAccessKey(&user, in.Enabled, in.Description, expiredAt, in.Domains, in.Tenants)
 		if err != nil {
 			pterm.Error.Println(translate.T("cli.user.access-key-create-failed", map[string]any{"Err": err}))
 			return
@@ -252,7 +252,7 @@ var createAccessKeyCmd = &cobra.Command{
 		pterm.Info.Println(translate.T("cli.user.access-key-description", map[string]any{"Value": key.Description}))
 		pterm.Info.Println(translate.T("cli.user.access-key-enabled", map[string]any{"Value": key.Enabled}))
 		pterm.Info.Println(translate.T("cli.user.access-key-domains", map[string]any{"Value": strings.Join(key.Domains(), ",")}))
-		pterm.Info.Println(translate.T("cli.user.access-key-namespaces", map[string]any{"Value": strings.Join(key.Namespaces(), ",")}))
+		pterm.Info.Println(translate.T("cli.user.access-key-tenants", map[string]any{"Value": strings.Join(key.Tenants(), ",")}))
 		if key.RawExpiredAt != nil {
 			pterm.Info.Println(translate.T("cli.user.access-key-expired-at", map[string]any{"Value": key.RawExpiredAt.Format(time.RFC3339)}))
 		} else {
@@ -281,7 +281,7 @@ func init() {
 	flags.Duration("ttl", 0, "flag.create.access-key.ttl")
 	// 领域可重复传参；未传时由 cliinput 交互输入（逗号分隔）。领域必须显式指定，故不设默认值
 	flags.StringArray("domain", nil, "flag.create.access-key.domain")
-	// 生效命名空间可重复传参；未传时由 cliinput 交互输入（逗号分隔）。命名空间同样必须显式指定
-	flags.StringArray("namespace", nil, "flag.create.access-key.namespace")
+	// 生效租户可重复传参；未传时由 cliinput 交互输入（逗号分隔）。租户同样必须显式指定
+	flags.StringArray("tenant", nil, "flag.create.access-key.tenant")
 	flags.Duration("timeout", time.Minute, "flag.create.access-key.timeout")
 }

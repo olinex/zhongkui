@@ -52,7 +52,7 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 
 		// JWT令牌刷新 - 刷新过期的JWT访问令牌（豁免强制认证与授权：
 		// 刷新窗口内用过期 access token 换发，强制认证会拒绝，且授权依赖的 GetUser 不可达）
-		// 注册在 /user 组下的全局路径 /api/v1/user/jwt/refresh，与命名空间隔离的 /self 子组无关
+		// 注册在 /user 组下的全局路径 /api/v1/user/jwt/refresh，与租户隔离的 /self 子组无关
 		userGroup.POST(
 			"/jwt/refresh",
 			// 凭据签发链：注入认证器，处理器取回 JWT 认证器签发新令牌
@@ -67,7 +67,8 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 		// 这些接口需要用户已登录认证，用于管理个人账户和资源
 
 		// 创建个人接口子组：/api/v1/user/self
-		// 个人接口仅需认证（无租户范围）：只注入认证器并强制认证，静态依赖经 views.Deps 注入。
+		// 个人接口仅需认证（无租户范围）：只注入认证器并强制认证，不做 RBAC 授权；
+		// 需要改写成员关系的处理器（如凭邀请码加入租户用户组）经 views.Deps.Rbac 取策略引擎。
 		selfGroup := userGroup.Group(
 			"/self",
 			access.Authenticated...,
@@ -77,30 +78,30 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 		selfGroup.POST("/password/reset", views.Bind(deps, UserSelfPasswordReset))
 		// 密码重置元信息
 		views.RegisterApi(selfGroup, "/password/reset", "密码重置 - 用户修改自己的登录密码", views.WithMethod(http.MethodPost, views.WithBodyInput[UserPasswordResetIn]()))
-		// 授权信息获取 - 获取用户的RBAC权限和可访问的命名空间
+		// 授权信息获取 - 获取用户的RBAC权限和可访问的租户
 		selfGroup.POST("/authorization-info/get", views.Bind(deps, UserSelfAuthorizationInfoGet))
 		// 授权信息获取元信息
-		views.RegisterApi(selfGroup, "/authorization-info/get", "授权信息获取 - 获取用户的RBAC权限和可访问的命名空间",
+		views.RegisterApi(selfGroup, "/authorization-info/get", "授权信息获取 - 获取用户的RBAC权限和可访问的租户",
 			views.WithMethod(http.MethodPost, views.WithBodyOutput[AuthorizationInfoOut]()),
 			views.WithCapability(views.CapabilityMeta{
 				ID:        "user.permission",
 				Domain:    "user",
-				Intent:    "查看当前用户的 RBAC 权限与可访问命名空间",
-				Entities:  []string{"rbac_policies", "namespaces"},
+				Intent:    "查看当前用户的 RBAC 权限与可访问租户",
+				Entities:  []string{"rbac_policies", "tenants"},
 				Access:    capability.AccessRead,
 				Invokable: true,
 			}),
 		)
-		// 当前命名空间设置 - 记录用户最近选择的命名空间（登录后落地页的权威来源）
-		selfGroup.POST("/namespace/set", views.Bind(deps, UserSelfNamespaceSet))
-		// 当前命名空间设置元信息
-		views.RegisterApi(selfGroup, "/namespace/set", "当前命名空间设置 - 记录用户最近选择的命名空间（登录后落地页的权威来源）",
-			views.WithMethod(http.MethodPost, views.WithBodyInput[UserSelfNamespaceSetIn]()),
+		// 当前租户设置 - 记录用户最近选择的租户（登录后落地页的权威来源）
+		selfGroup.POST("/tenant/set", views.Bind(deps, UserSelfTenantSet))
+		// 当前租户设置元信息
+		views.RegisterApi(selfGroup, "/tenant/set", "当前租户设置 - 记录用户最近选择的租户（登录后落地页的权威来源）",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[UserSelfTenantSetIn]()),
 		)
-		// 邀请兑换 - 凭邀请码把当前账号加入邀请所属命名空间与用户组
+		// 邀请兑换 - 凭邀请码把当前账号加入邀请所属租户与用户组
 		selfGroup.POST("/invitation/redeem", views.Bind(deps, UserSelfInvitationRedeem))
 		// 邀请兑换元信息
-		views.RegisterApi(selfGroup, "/invitation/redeem", "邀请兑换 - 凭邀请码把当前账号加入邀请所属命名空间与用户组",
+		views.RegisterApi(selfGroup, "/invitation/redeem", "邀请兑换 - 凭邀请码把当前账号加入邀请所属租户与用户组",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[UserSelfInvitationRedeemIn](), views.WithBodyOutput[UserSelfInvitationRedeemOut]()),
 		)
 		// 个人资料修改 - 仅更新昵称（邮箱变更走独立接口，需口令再认证）

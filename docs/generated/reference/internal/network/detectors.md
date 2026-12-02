@@ -65,7 +65,7 @@ Build 构建完整的HTTP传输对象 实现tcp.AppProtocolDetector接口的Buil
 参数:
 
 - ctx: 上下文对象，用于传递取消信号和超时控制
-- meta: 基础元数据，包含命名空间、捕获器名称、版本号等系统信息
+- meta: 基础元数据，包含租户、捕获器名称、版本号等系统信息
 - streamMeta: 流元数据，携带客户端/服务端 TCP 指纹，组装阶段回填到 HttpTransport
 - clientAddr: 客户端IP地址
 - serverAddr: 服务端IP地址

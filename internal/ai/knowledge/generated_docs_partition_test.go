@@ -36,7 +36,7 @@ func assertPartitionTitles(t *testing.T, partition string, got []existingGenerat
 	}
 }
 
-// TestGeneratedDocsPartitionIsolation 校验同一命名空间下 native_api 与 generated 两分区在
+// TestGeneratedDocsPartitionIsolation 校验同一租户下 native_api 与 generated 两分区在
 // 读侧按 format 严格隔离：两类文档同库共存时，各自查询只返回本分区行。
 func TestGeneratedDocsPartitionIsolation(t *testing.T) {
 	gdb := aitest.NewKnowledgeDB(t)
@@ -45,7 +45,7 @@ func TestGeneratedDocsPartitionIsolation(t *testing.T) {
 		t.Fatalf("native_api 与 generated 分区取值必须不同，实际均为 %q", string(docconv.FormatGenerated))
 	}
 
-	const namespace = "partition-isolation-ns"
+	const tenant = "partition-isolation-ns"
 	rows := []struct {
 		title  string
 		format docconv.Format
@@ -58,8 +58,8 @@ func TestGeneratedDocsPartitionIsolation(t *testing.T) {
 	}
 	for _, row := range rows {
 		if err := gdb.Exec(
-			"INSERT INTO knowledge_documents (namespace_name, title, format, hash, deleted_at) VALUES (?, ?, ?, ?, NULL)",
-			namespace, row.title, string(row.format), row.hash,
+			"INSERT INTO knowledge_documents (tenant_name, title, format, hash, deleted_at) VALUES (?, ?, ?, ?, NULL)",
+			tenant, row.title, string(row.format), row.hash,
 		).Error; err != nil {
 			t.Fatalf("插入分区行 %q(format=%s) 失败：%v", row.title, row.format, err)
 		}
@@ -68,7 +68,7 @@ func TestGeneratedDocsPartitionIsolation(t *testing.T) {
 	knowledge := &Knowledge{db: gdb}
 	ctx := context.Background()
 
-	native, err := knowledge.loadPartitionDocuments(ctx, namespace, docconv.FormatNativeApi)
+	native, err := knowledge.loadPartitionDocuments(ctx, tenant, docconv.FormatNativeApi)
 	if err != nil {
 		t.Fatalf("loadPartitionDocuments(native_api) 错误：%v", err)
 	}
@@ -76,7 +76,7 @@ func TestGeneratedDocsPartitionIsolation(t *testing.T) {
 		[]string{"native-doc-1", "native-doc-2"},
 		"generated-doc-1", "generated-doc-2")
 
-	generated, err := knowledge.loadPartitionDocuments(ctx, namespace, docconv.FormatGenerated)
+	generated, err := knowledge.loadPartitionDocuments(ctx, tenant, docconv.FormatGenerated)
 	if err != nil {
 		t.Fatalf("loadPartitionDocuments(generated) 错误：%v", err)
 	}

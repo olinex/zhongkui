@@ -1,9 +1,9 @@
 // 本文件承载「风险标签 Rego 规则共创」内置技能的代码正文，与 builtin.go 的正文注册表按名对齐；
-// 注册信息（名称 / 明文描述 / 启停）由 002_fixtures.sql 的系统命名空间出厂行注入。
+// 注册信息（名称 / 明文描述 / 启停）由 002_fixtures.sql 的系统租户出厂行注入。
 package skill
 
 // builtinSkillNameRiskTagRegoRule 是「风险标签 Rego 规则共创」内置技能的注册名，与
-// 002_fixtures.sql 的系统命名空间出厂行名称对齐；名称须符合 builtinSkillNamePattern
+// 002_fixtures.sql 的系统租户出厂行名称对齐；名称须符合 builtinSkillNamePattern
 // （小写字母开头、仅小写字母/数字/下划线）。
 const builtinSkillNameRiskTagRegoRule = "risk_tag_rego_rule"
 
@@ -52,8 +52,8 @@ const builtinSkillRiskTagRegoRuleContent = `# 风险标签 Rego 规则共创教�
 - 需要确认标签规则接口时，调用 knowledge_search 并传 format=capability；需要精确入参、出参与字段含义时传 format=native_api。
 - 用 api_invoke 调用 tag.rule.model.metadata，传 model 取输入字段元信息（fields）与合法标签维度（dimensions）。返回业务错误码 1203 表示该模型未注册，必须请用户改用已注册模型。
 - 用 api_invoke 调用 tag.rule.functions，确认可用的自定义内置函数（当前为 sqlite.query）；未确认的函数不得写入规则。
-- 规则需要查询第三方数据源时，用 api_invoke 调用 tag.rule.sqlite.meta 取当前命名空间已注册数据源的表名与列；只能引用返回结果中存在的表与列。
-- 用 api_invoke 调用 tag.rule.model.samples 取该模型在当前命名空间的验证样例输入，作为 dry-run 的 input；样例缺失或不足以覆盖风险场景时，请用户提供一段 JSON 输入。
+- 规则需要查询第三方数据源时，用 api_invoke 调用 tag.rule.sqlite.meta 取当前租户已注册数据源的表名与列；只能引用返回结果中存在的表与列。
+- 用 api_invoke 调用 tag.rule.model.samples 取该模型在当前租户的验证样例输入，作为 dry-run 的 input；样例缺失或不足以覆盖风险场景时，请用户提供一段 JSON 输入。
 - 用 api_invoke 调用 tag.rule.list，按 name 与 model 过滤，确认拟用规则名未被占用；接口支持 filterBy 的 name / model 等过滤项。
 
 能力不存在或字段不足时，明确告诉用户缺什么，并给出替代方案（改用其他已注册模型、缩小风险范围、由用户提供样例输入）；对应项标记「待确认」。
@@ -77,11 +77,11 @@ tags contains "risk-<语义>" if {
 
 1. 包名只能是 zki；必须存在名为 tags 的规则，输出字符串集合。
 2. 只使用 tag.rule.model.metadata 返回的 input 字段，字段名严格按返回的 json 键书写；大小写与拼写错误会被校验告警或运行期报错。
-3. 同一规则组（同命名空间 + 同模型）内的启用规则会一起编译：不要写整体赋值 tags := 与其他规则并存，也不要混用整体赋值与 tags contains 造成组级冲突；优先使用 tags contains 逐条产出。
+3. 同一规则组（同租户 + 同模型）内的启用规则会一起编译：不要写整体赋值 tags := 与其他规则并存，也不要混用整体赋值与 tags contains 造成组级冲突；优先使用 tags contains 逐条产出。
 4. 读取可能缺失的字段时先做空值判断（例如 input.reqHdrUserAgent != null 再比较），避免运行期求值错误。
 5. 字符串匹配优先用 contains / startswith / lower 等精确操作；确需正则时控制复杂度，禁止回溯爆炸式写法。
 6. 需要查询第三方数据源时使用 sqlite.query(sql, params)，SQL 只能引用 tag.rule.sqlite.meta 返回的表与列，参数用 ? 占位；优先按索引列过滤，避免全表扫描。
-7. 不得写死租户、命名空间、个人或固定日期；不得依赖未注册模型或不存在的字段。
+7. 不得写死租户、租户、个人或固定日期；不得依赖未注册模型或不存在的字段。
 8. 标签名只用小写字母、数字与连字符，语义稳定；一条规则可以产出多个标签，但每个标签必须有明确风险含义。
 9. 规则正文上限 65536 字节；api_invoke 的请求体上限为 64 KiB，建议规则正文控制在 60000 字节以内。
 
@@ -160,7 +160,7 @@ tags contains "risk-<语义>" if {
 2. 调用 api_invoke：
    - capability：tag.rule.create
    - params：请求体对象，包含 name（规则名称）、description（描述）、model（目标模型类型键）、rego（规则正文）与 enabled（是否启用，建议 true）
-   - 约束：name 长度 1~128，仅允许字母、数字、下划线与连字符，且在当前命名空间内同模型分组中唯一；description 不超过 512 个字符；rego 不超过 65536 个字符且不能为纯空白。
+   - 约束：name 长度 1~128，仅允许字母、数字、下划线与连字符，且在当前租户内同模型分组中唯一；description 不超过 512 个字符；rego 不超过 65536 个字符且不能为纯空白。
 3. 该调用会以审批卡片挂起，由用户确认后才会执行；用户拒绝时不要重试，改为输出可复制的规则正文并引导用户手动新建。
 4. 创建成功响应为通用成功（无规则 ID）：随后调用 api_invoke 的 tag.rule.list，按 name 过滤取新建规则的 id、enabled 与 model，向用户返回规则名称与 ID。列表未能确认时，如实说明「已创建成功，但未能确认规则 ID」。
 5. 失败处理：

@@ -299,7 +299,7 @@ func (l *genericSessionLoop[M]) genInput(ctx context.Context, loop *adk.TurnLoop
 	if l.deps.Params != nil {
 		maxCount = l.deps.Params.Int("session.maxContextMessages")
 	}
-	stored, err := l.deps.Sessions.ListNativeMessages(ctx, sess.ID, sess.NamespaceName, sess.UserID, maxCount)
+	stored, err := l.deps.Sessions.ListNativeMessages(ctx, sess.ID, sess.TenantName, sess.UserID, maxCount)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -486,7 +486,7 @@ func (l *genericSessionLoop[M]) emitTerminalEvents(stream *turnStream, phase mod
 func (l *genericSessionLoop[M]) buildRunContext(ctx context.Context, sess *modelsai.AgentSession, item *ChatItem, slot modelsai.Slot, history []M, stream *turnStream, userMessage *assistant.UserMessageSnapshot) (agentkit.RunContext[M], context.Context) {
 	request := agentkit.Request{
 		Query:            item.Query,
-		NamespaceName:    firstNonEmpty(item.NamespaceName, sess.NamespaceName),
+		TenantName:       firstNonEmpty(item.TenantName, sess.TenantName),
 		DocIDs:           append([]uint(nil), item.DocIDs...),
 		SessionID:        sess.ID,
 		UserID:           firstNonZero(item.UserID, sess.UserID),
@@ -519,7 +519,7 @@ func (l *genericSessionLoop[M]) buildRunContext(ctx context.Context, sess *model
 
 func (l *genericSessionLoop[M]) buildResumeContext(ctx context.Context, sess *modelsai.AgentSession, item *ChatItem, slot modelsai.Slot, stream *turnStream) context.Context {
 	request := agentkit.Request{
-		NamespaceName:    firstNonEmpty(item.NamespaceName, sess.NamespaceName),
+		TenantName:       firstNonEmpty(item.TenantName, sess.TenantName),
 		DocIDs:           append([]uint(nil), item.DocIDs...),
 		SessionID:        sess.ID,
 		UserID:           firstNonZero(item.UserID, sess.UserID),
@@ -550,10 +550,10 @@ func (l *genericSessionLoop[M]) withToolRuntimes(ctx context.Context, request ag
 			snippetLimit = l.deps.Params.Int("agent.retrievedDocSnippetLimit")
 		}
 		searcher := &knowledge.Searcher{
-			Retriever:     l.deps.Retriever,
-			NamespaceName: request.NamespaceName,
-			DocIDs:        request.DocIDs,
-			Collector:     collector,
+			Retriever:  l.deps.Retriever,
+			TenantName: request.TenantName,
+			DocIDs:     request.DocIDs,
+			Collector:  collector,
 		}
 		ctx = tools.WithKnowledgeRuntime(ctx, tools.KnowledgeRuntime{
 			Searcher:     searcher,
@@ -563,11 +563,11 @@ func (l *genericSessionLoop[M]) withToolRuntimes(ctx context.Context, request ag
 	if l.deps.Memory != nil {
 		if writer := l.deps.Memory.Writer(); writer != nil {
 			ctx = tools.WithMemoryRuntime(ctx, tools.MemoryRuntime{
-				Writer:        writer,
-				NamespaceName: request.NamespaceName,
-				AgentKind:     request.AgentKind,
-				SessionID:     request.SessionID,
-				UserID:        request.UserID,
+				Writer:     writer,
+				TenantName: request.TenantName,
+				AgentKind:  request.AgentKind,
+				SessionID:  request.SessionID,
+				UserID:     request.UserID,
 			})
 		}
 	}
@@ -579,7 +579,7 @@ func (l *genericSessionLoop[M]) loadSession(ctx context.Context) (*modelsai.Agen
 	if current == nil {
 		return nil, errors.New("turns: session is not loaded")
 	}
-	sess, err := l.deps.Sessions.GetSession(ctx, current.ID, current.NamespaceName, current.UserID)
+	sess, err := l.deps.Sessions.GetSession(ctx, current.ID, current.TenantName, current.UserID)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -600,7 +600,7 @@ func (l *genericSessionLoop[M]) userMessageSnapshot(ctx context.Context, sess *m
 		SkillID:   item.SkillID,
 		SkillName: item.SkillName,
 	}
-	if count, err := l.deps.Sessions.CountUserTurns(ctx, sess.ID, sess.NamespaceName, sess.UserID); err == nil {
+	if count, err := l.deps.Sessions.CountUserTurns(ctx, sess.ID, sess.TenantName, sess.UserID); err == nil {
 		snapshot.UserIndex = count
 	}
 	return snapshot

@@ -11,13 +11,13 @@ export type RolePermissionDetailOut = RolePermission;
 export type GroupRoleDetailOut = GroupRole;
 
 export interface UserRbacPolicyDetailOut extends NormalModelOut {
-  namespace: string;
+  tenant: string;
   name: string;
 }
 
 export interface UserBaseDetailOut extends NormalModelOut {
   unionID: string;
-  ownerNamespace: string;
+  ownerTenant: string;
   nickleName: string;
   username: string;
   email: string;
@@ -30,7 +30,7 @@ export interface UserDetailOut extends UserBaseDetailOut {
 }
 
 export interface GroupBaseDetailOut extends NormalModelOut {
-  ownerNamespace: string;
+  ownerTenant: string;
   name: string;
   description: string;
   builtin: boolean;
@@ -40,7 +40,7 @@ export interface GroupDetailOut extends GroupBaseDetailOut {
   roles: GroupRoleDetailOut[];
 }
 
-export interface NamespaceDetailOut extends NormalModelOut {
+export interface TenantDetailOut extends NormalModelOut {
   name: string;
   description: string;
   // status 生命周期状态：active（正常可用）/ suspended（已暂停，请求被拒绝）
@@ -57,7 +57,7 @@ export interface CapturerConfigOut {
 }
 
 export interface CapturerDetailOut extends NormalModelOut {
-  namespace: string;
+  tenant: string;
   name: string;
   version: string;
   config: CapturerConfigOut;

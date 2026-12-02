@@ -22,15 +22,15 @@ import (
 
 // TestAuthorizeCapturer 覆盖采集器资源级授权的各类失败与成功分支。
 func TestAuthorizeCapturer(t *testing.T) {
-	authorized := &core.Capturer{NamespaceName: "acme", Name: "cap-1", Version: "v1"}
+	authorized := &core.Capturer{TenantName: "acme", Name: "cap-1", Version: "v1"}
 	principal := &auth.Principal{
-		UserID:     "union-1",
-		Domains:    []string{auth.DomainReporter},
-		Namespaces: []string{"acme"},
+		UserID:  "union-1",
+		Domains: []string{auth.DomainReporter},
+		Tenants: []string{"acme"},
 	}
 
 	newResource := func() *reporter_v1.Resource {
-		return &reporter_v1.Resource{Namespace: "acme", Name: "cap-1", Version: "v1"}
+		return &reporter_v1.Resource{Tenant: "acme", Name: "cap-1", Version: "v1"}
 	}
 	lookupFound := func(context.Context, string, string, string) (*core.Capturer, error) {
 		return authorized, nil
@@ -85,7 +85,7 @@ func TestAuthorizeCapturer(t *testing.T) {
 			wantCode:  codes.InvalidArgument,
 		},
 		{
-			name:      "命名空间为空返回参数错误",
+			name:      "租户为空返回参数错误",
 			principal: principal,
 			res:       &reporter_v1.Resource{Name: "cap-1", Version: "v1"},
 			lookup:    lookupFound,
@@ -95,7 +95,7 @@ func TestAuthorizeCapturer(t *testing.T) {
 		{
 			name:      "名称为空返回参数错误",
 			principal: principal,
-			res:       &reporter_v1.Resource{Namespace: "acme", Version: "v1"},
+			res:       &reporter_v1.Resource{Tenant: "acme", Version: "v1"},
 			lookup:    lookupFound,
 			enforce:   enforceAllow,
 			wantCode:  codes.InvalidArgument,
@@ -103,7 +103,7 @@ func TestAuthorizeCapturer(t *testing.T) {
 		{
 			name:      "版本为空返回参数错误",
 			principal: principal,
-			res:       &reporter_v1.Resource{Namespace: "acme", Name: "cap-1"},
+			res:       &reporter_v1.Resource{Tenant: "acme", Name: "cap-1"},
 			lookup:    lookupFound,
 			enforce:   enforceAllow,
 			wantCode:  codes.InvalidArgument,
@@ -165,22 +165,22 @@ func TestAuthorizeCapturer(t *testing.T) {
 	}
 }
 
-// TestAuthorizeCapturerEnforceArguments 验证授权时使用的权限点、动作与命名空间。
+// TestAuthorizeCapturerEnforceArguments 验证授权时使用的权限点、动作与租户。
 func TestAuthorizeCapturerEnforceArguments(t *testing.T) {
-	Convey("授权时以库内采集器命名空间执行 Reporter gRPC 权限点校验", t, func() {
+	Convey("授权时以库内采集器租户执行 Reporter gRPC 权限点校验", t, func() {
 		var (
-			lookupNamespace, lookupName, lookupVersion string
-			enforcedSub, enforcedObj, enforcedAct      string
-			enforcedNamespace                          string
+			lookupTenant, lookupName, lookupVersion string
+			enforcedSub, enforcedObj, enforcedAct   string
+			enforcedTenant                          string
 		)
-		principal := &auth.Principal{UserID: "union-1", Namespaces: []string{"acme"}}
-		res := &reporter_v1.Resource{Namespace: "acme", Name: "cap-1", Version: "v1"}
-		lookup := func(_ context.Context, namespace, name, version string) (*core.Capturer, error) {
-			lookupNamespace, lookupName, lookupVersion = namespace, name, version
-			return &core.Capturer{NamespaceName: namespace, Name: name, Version: version}, nil
+		principal := &auth.Principal{UserID: "union-1", Tenants: []string{"acme"}}
+		res := &reporter_v1.Resource{Tenant: "acme", Name: "cap-1", Version: "v1"}
+		lookup := func(_ context.Context, tenant, name, version string) (*core.Capturer, error) {
+			lookupTenant, lookupName, lookupVersion = tenant, name, version
+			return &core.Capturer{TenantName: tenant, Name: name, Version: version}, nil
 		}
 		enforce := func(sub, obj, act, nsp string) (bool, error) {
-			enforcedSub, enforcedObj, enforcedAct, enforcedNamespace = sub, obj, act, nsp
+			enforcedSub, enforcedObj, enforcedAct, enforcedTenant = sub, obj, act, nsp
 			return true, nil
 		}
 
@@ -188,13 +188,13 @@ func TestAuthorizeCapturerEnforceArguments(t *testing.T) {
 
 		So(err, ShouldBeNil)
 		So(capturer, ShouldNotBeNil)
-		So(lookupNamespace, ShouldEqual, "acme")
+		So(lookupTenant, ShouldEqual, "acme")
 		So(lookupName, ShouldEqual, "cap-1")
 		So(lookupVersion, ShouldEqual, "v1")
 		So(enforcedSub, ShouldEqual, "union-1")
 		So(enforcedObj, ShouldEqual, "grpc:/reporter.v1.ReporterService/Watch")
 		So(enforcedAct, ShouldEqual, "INVOKE")
-		So(enforcedNamespace, ShouldEqual, "acme")
+		So(enforcedTenant, ShouldEqual, "acme")
 	})
 }
 
@@ -208,8 +208,8 @@ func TestReporterPermissionObjects(t *testing.T) {
 }
 
 // TestTrafficCollectorRoleEnforce 用真实策略引擎验证「流量采集者」角色的授权语义：
-// 内置共享组 */traffic-collector 的 p 行物化在 “*“，成员关系按命名空间绑定，
-// 因此用户只在加入成员关系的命名空间（如 default）获得 Reporter 上报权限。
+// 内置共享组 */traffic-collector 的 p 行物化在 “*“，成员关系按租户绑定，
+// 因此用户只在加入成员关系的租户（如 default）获得 Reporter 上报权限。
 // 测试库不可用时由 testdb 自动跳过。
 func TestTrafficCollectorRoleEnforce(t *testing.T) {
 	db := testdb.Core(t)
@@ -220,22 +220,22 @@ func TestTrafficCollectorRoleEnforce(t *testing.T) {
 
 	unionID := serializer.NewHexUUIDv4().String()
 	groupKey := core.GroupKey(base.WideMatchLabel, base.TrafficCollectorGroup)
-	if _, err := enforcer.AddGroupingPolicy(unionID, groupKey, base.DefaultNamespace); err != nil {
+	if _, err := enforcer.AddGroupingPolicy(unionID, groupKey, base.DefaultTenant); err != nil {
 		t.Fatalf("add grouping policy: %v", err)
 	}
 
 	for _, object := range []string{reporterWatchObject, reporterFeedbackObject} {
-		allowed, err := enforcer.Enforce(unionID, object, base.ActionInvoke, base.DefaultNamespace)
+		allowed, err := enforcer.Enforce(unionID, object, base.ActionInvoke, base.DefaultTenant)
 		if err != nil || !allowed {
-			t.Fatalf("default 命名空间应具备 %s 权限：allowed=%v err=%v", object, allowed, err)
+			t.Fatalf("default 租户应具备 %s 权限：allowed=%v err=%v", object, allowed, err)
 		}
-		// 同一成员关系不应在未加入的命名空间生效（p 行在 *，但成员关系按命名空间绑定）。
+		// 同一成员关系不应在未加入的租户生效（p 行在 *，但成员关系按租户绑定）。
 		allowed, err = enforcer.Enforce(unionID, object, base.ActionInvoke, "beta")
 		if err != nil {
 			t.Fatalf("enforce beta: %v", err)
 		}
 		if allowed {
-			t.Fatalf("未加入的命名空间不应具备 %s 权限", object)
+			t.Fatalf("未加入的租户不应具备 %s 权限", object)
 		}
 	}
 }
@@ -288,16 +288,16 @@ func TestValidAESKey(t *testing.T) {
 // TestSameResource 验证流内请求资源与已授权采集器的一致性比较。
 func TestSameResource(t *testing.T) {
 	Convey("资源三元组一致时返回真", t, func() {
-		capturer := &core.Capturer{NamespaceName: "acme", Name: "cap-1", Version: "v1"}
-		So(sameResource(&reporter_v1.Resource{Namespace: "acme", Name: "cap-1", Version: "v1"}, capturer), ShouldBeTrue)
+		capturer := &core.Capturer{TenantName: "acme", Name: "cap-1", Version: "v1"}
+		So(sameResource(&reporter_v1.Resource{Tenant: "acme", Name: "cap-1", Version: "v1"}, capturer), ShouldBeTrue)
 	})
 	Convey("任一字段不一致或缺失时返回假", t, func() {
-		capturer := &core.Capturer{NamespaceName: "acme", Name: "cap-1", Version: "v1"}
-		So(sameResource(&reporter_v1.Resource{Namespace: "beta", Name: "cap-1", Version: "v1"}, capturer), ShouldBeFalse)
-		So(sameResource(&reporter_v1.Resource{Namespace: "acme", Name: "cap-2", Version: "v1"}, capturer), ShouldBeFalse)
-		So(sameResource(&reporter_v1.Resource{Namespace: "acme", Name: "cap-1", Version: "v2"}, capturer), ShouldBeFalse)
+		capturer := &core.Capturer{TenantName: "acme", Name: "cap-1", Version: "v1"}
+		So(sameResource(&reporter_v1.Resource{Tenant: "beta", Name: "cap-1", Version: "v1"}, capturer), ShouldBeFalse)
+		So(sameResource(&reporter_v1.Resource{Tenant: "acme", Name: "cap-2", Version: "v1"}, capturer), ShouldBeFalse)
+		So(sameResource(&reporter_v1.Resource{Tenant: "acme", Name: "cap-1", Version: "v2"}, capturer), ShouldBeFalse)
 		So(sameResource(nil, capturer), ShouldBeFalse)
-		So(sameResource(&reporter_v1.Resource{Namespace: "acme", Name: "cap-1", Version: "v1"}, nil), ShouldBeFalse)
+		So(sameResource(&reporter_v1.Resource{Tenant: "acme", Name: "cap-1", Version: "v1"}, nil), ShouldBeFalse)
 	})
 }
 

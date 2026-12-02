@@ -1,4 +1,4 @@
-// 本文件实现长期记忆（agent_memories）的存储与检索：按「命名空间 + Agent 类型 + 会话」归属与
+// 本文件实现长期记忆（agent_memories）的存储与检索：按「租户 + Agent 类型 + 会话」归属与
 // 隔离（记忆只在其来源会话内可见），写入时做「规范化正文带密钥 HMAC-SHA256 精确去重 + pgvector
 // 余弦相似度语义合并」并同步向量列与全文检索列，检索时做「向量路 + 关键词路」混合召回、RRF
 // 融合、按参数阈值内容去重后取 topK，命中异步回写使用统计。记忆正文经 crypto 序列化器加密存储
@@ -59,19 +59,19 @@ func (m *Service) warnf(ctx context.Context, format string, args ...any) {
 	m.logger.Ctx(ctx).Warnf(format, args...)
 }
 
-// Recall 以查询文本在「命名空间 + Agent 类型 + 会话」范围内检索长期记忆，记忆只在其来源会话内
+// Recall 以查询文本在「租户 + Agent 类型 + 会话」范围内检索长期记忆，记忆只在其来源会话内
 // 可见；语义完全委托 Store.Retrieve（memory.enabled=false 时返回空且不报错）。
-func (m *Service) Recall(ctx context.Context, namespaceName string, agentKind ai.AgentKind, sessionID, userID uint, query string) ([]contract.MemoryHit, error) {
-	return m.store.Retrieve(ctx, namespaceName, agentKind, sessionID, userID, query)
+func (m *Service) Recall(ctx context.Context, tenantName string, agentKind ai.AgentKind, sessionID, userID uint, query string) ([]contract.MemoryHit, error) {
+	return m.store.Retrieve(ctx, tenantName, agentKind, sessionID, userID, query)
 }
 
 // 以下薄委托方法把长期记忆的管理接口（详情/删除/启停）暴露给视图层，使视图层经
 // Components.Service 直接复用 Store 的落库与去重语义，无需自己持有 store 或重写任何
 // SQL。语义与参数完全等同 Store 的同名方法。
 
-// Get 读取指定命名空间下属于该用户的一条长期记忆，未找到时返回 ErrMemoryNotFound。
-func (m *Service) Get(ctx context.Context, namespaceName string, userID uint, id uint) (*ai.AgentMemory, error) {
-	return m.store.Get(ctx, namespaceName, userID, id)
+// Get 读取指定租户下属于该用户的一条长期记忆，未找到时返回 ErrMemoryNotFound。
+func (m *Service) Get(ctx context.Context, tenantName string, userID uint, id uint) (*ai.AgentMemory, error) {
+	return m.store.Get(ctx, tenantName, userID, id)
 }
 
 // Write 写入一条长期记忆（向量化 + 精确哈希去重 + 语义合并），语义完全委托 Store.Write。
@@ -79,21 +79,21 @@ func (m *Service) Write(ctx context.Context, in tools.MemoryWriteInput) (*ai.Age
 	return m.store.Write(ctx, in)
 }
 
-// Delete 软删除指定命名空间下属于该用户的若干长期记忆，语义完全委托 Store.Delete。
-func (m *Service) Delete(ctx context.Context, namespaceName string, userID uint, ids []uint) error {
-	return m.store.Delete(ctx, namespaceName, userID, ids)
+// Delete 软删除指定租户下属于该用户的若干长期记忆，语义完全委托 Store.Delete。
+func (m *Service) Delete(ctx context.Context, tenantName string, userID uint, ids []uint) error {
+	return m.store.Delete(ctx, tenantName, userID, ids)
 }
 
-// SetStatus 设置指定命名空间下属于该用户的一条长期记忆的状态（active/archived），语义完全委托
+// SetStatus 设置指定租户下属于该用户的一条长期记忆的状态（active/archived），语义完全委托
 // Store.SetStatus。
-func (m *Service) SetStatus(ctx context.Context, namespaceName string, userID uint, id uint, status ai.MemoryStatus) error {
-	return m.store.SetStatus(ctx, namespaceName, userID, id, status)
+func (m *Service) SetStatus(ctx context.Context, tenantName string, userID uint, id uint, status ai.MemoryStatus) error {
+	return m.store.SetStatus(ctx, tenantName, userID, id, status)
 }
 
-// ReindexEmbeddings 以当前 embedding 模型为准重算命名空间下全部 active 长期记忆的向量表示，
+// ReindexEmbeddings 以当前 embedding 模型为准重算租户下全部 active 长期记忆的向量表示，
 // 委托长期记忆存储执行（见 Store.ReindexEmbeddings）；report 为进度上报入口，原样透传。
-func (m *Service) ReindexEmbeddings(ctx context.Context, namespaceName string, report contract.SyncReporter) (int, error) {
-	return m.store.ReindexEmbeddings(ctx, namespaceName, report)
+func (m *Service) ReindexEmbeddings(ctx context.Context, tenantName string, report contract.SyncReporter) (int, error) {
+	return m.store.ReindexEmbeddings(ctx, tenantName, report)
 }
 
 // Writer 返回长期记忆写入器（供 memory_write 工具使用），归属信息由运行上下文注入。

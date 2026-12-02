@@ -14,15 +14,15 @@ func TestTagRuleVersion_Struct(t *testing.T) {
 	convey.Convey("测试 TagRuleVersion 结构体", t, func() {
 		convey.Convey("所有字段应正确初始化", func() {
 			v := &TagRuleVersion{
-				NamespaceName: "default",
-				RuleID:        7,
-				Version:       3,
-				Name:          "admin-panel",
-				Description:   "识别管理后台登录",
-				Model:         "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
-				Rego:          "package zki\n\ntags contains \"admin_panel_login\"",
+				TenantName:  "default",
+				RuleID:      7,
+				Version:     3,
+				Name:        "admin-panel",
+				Description: "识别管理后台登录",
+				Model:       "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
+				Rego:        "package zki\n\ntags contains \"admin_panel_login\"",
 			}
-			convey.So(v.NamespaceName, convey.ShouldEqual, "default")
+			convey.So(v.TenantName, convey.ShouldEqual, "default")
 			convey.So(v.RuleID, convey.ShouldEqual, 7)
 			convey.So(v.Version, convey.ShouldEqual, 3)
 			convey.So(v.Name, convey.ShouldEqual, "admin-panel")
@@ -65,7 +65,7 @@ func TestTagRuleVersion_UniqueConstraint(t *testing.T) {
 	convey.Convey("测试 TagRuleVersion 唯一约束", t, func() {
 		// 版本对 rule_id 有级联外键约束，需先创建一条真实规则作为父行并复用其 ID。
 		seedRule := func(db *database.DB) uint {
-			rule := &TagRule{NamespaceName: "default", Name: "r-parent", Model: "t", Rego: "package zki\n\ntags contains \"a\"", Enabled: true}
+			rule := &TagRule{TenantName: "default", Name: "r-parent", Model: "t", Rego: "package zki\n\ntags contains \"a\"", Enabled: true}
 			convey.So(db.Create(rule).Error, convey.ShouldBeNil)
 			return rule.ID
 		}
@@ -73,12 +73,12 @@ func TestTagRuleVersion_UniqueConstraint(t *testing.T) {
 		convey.Convey("插入 (rule_id, version) 完全相同的版本应失败", func() {
 			db := newTagRuleTestDB(t)
 			base := TagRuleVersion{
-				NamespaceName: "default",
-				RuleID:        seedRule(db),
-				Version:       1,
-				Name:          "r1",
-				Model:         "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
-				Rego:          "package zki\n\ntags contains \"a\"",
+				TenantName: "default",
+				RuleID:     seedRule(db),
+				Version:    1,
+				Name:       "r1",
+				Model:      "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
+				Rego:       "package zki\n\ntags contains \"a\"",
 			}
 			convey.So(db.Create(&base).Error, convey.ShouldBeNil)
 
@@ -93,7 +93,7 @@ func TestTagRuleVersion_UniqueConstraint(t *testing.T) {
 
 		convey.Convey("相同 rule_id 不同 version 应插入成功", func() {
 			db := newTagRuleTestDB(t)
-			v1 := TagRuleVersion{NamespaceName: "default", RuleID: seedRule(db), Version: 1, Name: "r1", Model: "t", Rego: "package zki\n\ntags contains \"a\""}
+			v1 := TagRuleVersion{TenantName: "default", RuleID: seedRule(db), Version: 1, Name: "r1", Model: "t", Rego: "package zki\n\ntags contains \"a\""}
 			convey.So(db.Create(&v1).Error, convey.ShouldBeNil)
 			v2 := v1
 			v2.ID = 0

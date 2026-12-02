@@ -56,18 +56,18 @@ export function authorizationInfoGet(): AxiosPromise {
   });
 }
 
-// namespaceSet 记录当前用户选择的命名空间（登录后落地页的服务端权威来源）。
-export function namespaceSet(namespace: string): AxiosPromise {
+// tenantSet 记录当前用户选择的租户（登录后落地页的服务端权威来源）。
+export function tenantSet(tenant: string): AxiosPromise {
   return request.post(
-    "/user/self/namespace/set",
-    { namespace },
+    "/user/self/tenant/set",
+    { tenant },
     {
       headers: getJwtHeader(),
     },
   );
 }
 
-// invitationRedeem 凭邀请码把当前账号加入邀请所属命名空间与用户组。
+// invitationRedeem 凭邀请码把当前账号加入邀请所属租户与用户组。
 export function invitationRedeem(code: string): AxiosPromise {
   return request.post(
     "/user/self/invitation/redeem",

@@ -38,8 +38,8 @@ type MongoConfig struct {
 	DB string
 	// Collection 集合名。
 	Collection string
-	// Namespace 数据源所属命名空间，仅参与连接池 Key 派生（不参与寻址）。
-	Namespace string
+	// Tenant 数据源所属租户，仅参与连接池 Key 派生（不参与寻址）。
+	Tenant string
 }
 
 // mongoClients 是 Mongo 客户端池注册表。
@@ -105,7 +105,7 @@ func (r *mongoClientRegistry) overrideClient(key resourcepool.Key, cli *mongo.Cl
 // NewMongoPool 注入一份 Mongo 集合配置并返回其池句柄。客户端惰性创建，构造本身不触发
 // 网络连接。
 func NewMongoPool(cfg *MongoConfig) *MongoPool {
-	key := resourcepool.Key(fmt.Sprintf("%s@%s/%s.%s", cfg.Namespace, cfg.URI, cfg.DB, cfg.Collection))
+	key := resourcepool.Key(fmt.Sprintf("%s@%s/%s.%s", cfg.Tenant, cfg.URI, cfg.DB, cfg.Collection))
 	mongoClients.register(key, cfg.URI)
 	return &MongoPool{key: key, db: cfg.DB, collection: cfg.Collection}
 }
@@ -177,7 +177,7 @@ func (mongoPlugin) IntrospectSchema(_ context.Context, _ any, _ io.Reader) ([]Da
 }
 
 // Register 校验 schema 非空 → 建池 → parseDatasourceColumns → NewMongoDatasourceWithSchema。
-func (mongoPlugin) Register(_ context.Context, _ *sqlitevtab.SQLitePool, _ *s3.ObjectCache, namespace, _ string, cfg any) (sqlitevtab.Datasource, error) {
+func (mongoPlugin) Register(_ context.Context, _ *sqlitevtab.SQLitePool, _ *s3.ObjectCache, tenant, _ string, cfg any) (sqlitevtab.Datasource, error) {
 	c := cfg.(*MongoCollectionConfig)
 	if len(c.Schema) == 0 {
 		return nil, errors.New("mongo: schema must be provided during registration")
@@ -187,7 +187,7 @@ func (mongoPlugin) Register(_ context.Context, _ *sqlitevtab.SQLitePool, _ *s3.O
 		return nil, errors.WithStack(err)
 	}
 	return NewMongoDatasourceWithSchema(NewMongoPool(&MongoConfig{
-		URI: c.URI, DB: c.DB, Collection: c.Collection, Namespace: namespace,
+		URI: c.URI, DB: c.DB, Collection: c.Collection, Tenant: tenant,
 	}), cols)
 }
 

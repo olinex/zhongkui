@@ -97,11 +97,11 @@ func TestBuildPartitionRebuildPlan_GeneratedDeletesRemoved(t *testing.T) {
 	}
 }
 
-// TestSyncGeneratedDocs_EmptyNamespace 校验空命名空间下同步在使用 db 之前即返回英文错误，
+// TestSyncGeneratedDocs_EmptyTenant 校验空租户下同步在使用 db 之前即返回英文错误，
 // 故可用零值 Knowledge 验证。
-func TestSyncGeneratedDocs_EmptyNamespace(t *testing.T) {
+func TestSyncGeneratedDocs_EmptyTenant(t *testing.T) {
 	k := &Knowledge{}
 	if err := k.SyncGeneratedDocs(context.Background(), "", docconv.FormatGenerated, nil, nil); err == nil {
-		t.Error("SyncGeneratedDocs(empty namespace) error = nil, want an error")
+		t.Error("SyncGeneratedDocs(empty tenant) error = nil, want an error")
 	}
 }

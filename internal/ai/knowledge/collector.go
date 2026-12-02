@@ -11,7 +11,7 @@ import (
 // Collector 是单次运行内的知识检索采集器：并发安全地累积 knowledge_search 工具每次检索命中的
 // retrieval.RetrievalResult，供 Agent 在流末尾取回并写入引用来源。工具在生成 goroutine 内执行、
 // 收尾阶段随后读取，故以互斥锁保护内部切片。
-// 采集器同时为每次命中去重并分配本次运行内稳定的 1 起来源编号：同一分块（命名空间 + 文档 +
+// 采集器同时为每次命中去重并分配本次运行内稳定的 1 起来源编号：同一分块（租户 + 文档 +
 // 分块序号）在多次检索中只占一个编号，正文中的 [n] 标注因而不受后续检索追加影响。
 type Collector struct {
 	// mu 保护 results 与 numbers 的并发读写
@@ -22,11 +22,11 @@ type Collector struct {
 	numbers map[retrievalKey]int
 }
 
-// retrievalKey 是采集器内识别同一分块的键：同一文档 ID 可能在租户与系统命名空间同时存在，
-// 故命名空间必须参与区分。
+// retrievalKey 是采集器内识别同一分块的键：同一文档 ID 可能在租户与系统租户同时存在，
+// 故租户必须参与区分。
 type retrievalKey struct {
-	// namespaceName 来源文档所属命名空间
-	namespaceName string
+	// tenantName 来源文档所属租户
+	tenantName string
 	// documentID 来源文档 ID
 	documentID string
 	// chunkIndex 分块在文档内的序号
@@ -55,9 +55,9 @@ func (c *Collector) Add(results []retrieval.RetrievalResult) []int {
 	numbers := make([]int, len(results))
 	for i, r := range results {
 		key := retrievalKey{
-			namespaceName: r.NamespaceName,
-			documentID:    r.DocumentID,
-			chunkIndex:    r.ChunkIndex,
+			tenantName: r.TenantName,
+			documentID: r.DocumentID,
+			chunkIndex: r.ChunkIndex,
 		}
 		if n, ok := c.numbers[key]; ok {
 			numbers[i] = n

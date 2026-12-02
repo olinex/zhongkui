@@ -54,6 +54,13 @@ const domains = yup
   .min(1)
   .required()
   .label("model.accessKey.field.domains");
+// 生效租户同样由用户显式选择，至少一项；取值是否合法（存在 + 本人有成员关系）由后端二次校验
+const tenants = yup
+  .array()
+  .of(yup.string())
+  .min(1)
+  .required()
+  .label("model.accessKey.field.tenants");
 const expiredAt = yup.date().default(null).nullable().label("model.accessKey.field.description");
 
 // loginSchema 登录表单校验 schema。
@@ -126,5 +133,13 @@ export const accessKeySchema = yup.object({
   enabled,
   description,
   domains,
+  tenants,
   expiredAt,
+});
+
+// invitationCreateSchema 租户邀请签发表单校验 schema：只需选择兑换后加入的用户组；
+// 受邀账号与过期时间均可选，留空分别表示「持码即可兑换」与「永不过期」。
+export const invitationCreateSchema = yup.object({
+  groupName: yup.string().nonNullable().required().label("model.group.name"),
+  invitedUnionID: yup.string().trim().label("model.tenant.field.invitedUnionID"),
 });

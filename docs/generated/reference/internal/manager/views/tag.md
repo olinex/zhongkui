@@ -112,7 +112,7 @@ var SampleS3Fields = map[string][]string{
 func CopySampleS3Objects(c *gin.Context, client *s3.S3Client, model string, input map[string]any, uid string) (cleanup func(), err error)
 ```
 
-CopySampleS3Objects 将 input 中目标模型引用到的 S3 body 对象复制为样例专属副本， 并将 input 中的对应字段原地改写为副本对象键。 每个源对象键在复制前经对象级授权（utils.AuthorizeTrafficBodyObject）： 源键须归属当前请求命名空间下该模型的对应字段，否则拒绝——否则服务端复制会变成 跨租户对象读取（用请求体里的任意对象键把他人流量正文复制成自己的样例副本）。 源对象不存在（如已被生命周期过期删除）时返回错误，由调用方拒绝创建。 返回的 cleanup 用于复制中途失败或后续落库失败时回滚已生成的副本对象。
+CopySampleS3Objects 将 input 中目标模型引用到的 S3 body 对象复制为样例专属副本， 并将 input 中的对应字段原地改写为副本对象键。 每个源对象键在复制前经对象级授权（utils.AuthorizeTrafficBodyObject）： 源键须归属当前请求租户下该模型的对应字段，否则拒绝——否则服务端复制会变成 跨租户对象读取（用请求体里的任意对象键把他人流量正文复制成自己的样例副本）。 源对象不存在（如已被生命周期过期删除）时返回错误，由调用方拒绝创建。 返回的 cleanup 用于复制中途失败或后续落库失败时回滚已生成的副本对象。
 
 <a name="DeleteSampleS3Objects"></a>
 ## func [DeleteSampleS3Objects](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/s3_sample.go#L98>)
@@ -130,7 +130,7 @@ DeleteSampleS3Objects 删除样例引用的 S3 body 对象。 仅删除样例专
 func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl)
 ```
 
-RegisterRoutes 注册 /api/v1/tag\-event 标签事件接口路由。 标签事件分类下的规则管理，与流量审计同级的独立分类； 后续标签事件记录、告警配置、告警记录等功能均在此分类下扩展。 认证 / RBAC / 命名空间等公共中间件挂在父组上继承；核心库 / raw 库 / S3 / SQLite vtable 池 / 标签引擎等静态依赖经 views.Bind 在注册期注入。
+RegisterRoutes 注册 /api/v1/tag\-event 标签事件接口路由。 标签事件分类下的规则管理，与流量审计同级的独立分类； 后续标签事件记录、告警配置、告警记录等功能均在此分类下扩展。 认证 / RBAC / 租户等公共中间件挂在父组上继承；核心库 / raw 库 / S3 / SQLite vtable 池 / 标签引擎等静态依赖经 views.Bind 在注册期注入。
 
 <a name="SampleBodyObjectKeys"></a>
 ## func [SampleBodyObjectKeys](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/s3_sample.go#L44>)
@@ -148,7 +148,7 @@ SampleBodyObjectKeys 提取 input 中目标模型各 S3 body 字段的对象键�
 func TagEventRecordBatchClose(c *gin.Context, deps views.Deps)
 ```
 
-TagEventRecordBatchClose 批量关闭标签事件记录（置为 closed）。 仅关闭当前命名空间内未关闭（status \!= closed）的事件记录；不存在或已关闭的 ID 幂等跳过， 全部视为成功并返回 BatchResultOut 汇总（成功条数 = 请求 ID 数）。
+TagEventRecordBatchClose 批量关闭标签事件记录（置为 closed）。 仅关闭当前租户内未关闭（status \!= closed）的事件记录；不存在或已关闭的 ID 幂等跳过， 全部视为成功并返回 BatchResultOut 汇总（成功条数 = 请求 ID 数）。
 
 <a name="TagEventRecordDetailGet"></a>
 ## func [TagEventRecordDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_event_record.go#L160>)
@@ -157,7 +157,7 @@ TagEventRecordBatchClose 批量关闭标签事件记录（置为 closed）。 �
 func TagEventRecordDetailGet(c *gin.Context, deps views.Deps)
 ```
 
-TagEventRecordDetailGet 处理获取标签事件记录详情的请求。 仅允许访问当前命名空间内的记录；返回事件基础信息、命中明细（Hits） 以及该事件触发的关联通知发送记录（Sends，来自 notification\_records， 目标名/渠道名为尽力补全）。
+TagEventRecordDetailGet 处理获取标签事件记录详情的请求。 仅允许访问当前租户内的记录；返回事件基础信息、命中明细（Hits） 以及该事件触发的关联通知发送记录（Sends，来自 notification\_records， 目标名/渠道名为尽力补全）。
 
 <a name="TagEventRecordHitRecordsGet"></a>
 ## func [TagEventRecordHitRecordsGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_event_record.go#L381>)
@@ -166,7 +166,7 @@ TagEventRecordDetailGet 处理获取标签事件记录详情的请求。 仅允�
 func TagEventRecordHitRecordsGet(c *gin.Context, deps views.Deps)
 ```
 
-TagEventRecordHitRecordsGet 处理标签事件记录命中条件原始数据反查的请求。 入参由前端从标签事件详情透传（详情接口已校验事件记录归属当前命名空间）， 后端仅按模型与 ID 列表从 raw 库查询明细行。 查询附带 created\_at 范围预筛：http\_transports 按 toStartOfHour\(created\_at\) 分区， 时间范围限定后 ClickHouse 仅扫描命中分区，避免全表扫描。 未知/未注册模型的命中返回空列表（200，命中模型为历史快照，目标模型注册表可能已变更）。
+TagEventRecordHitRecordsGet 处理标签事件记录命中条件原始数据反查的请求。 入参由前端从标签事件详情透传（详情接口已校验事件记录归属当前租户）， 后端仅按模型与 ID 列表从 raw 库查询明细行。 查询附带 created\_at 范围预筛：http\_transports 按 toStartOfHour\(created\_at\) 分区， 时间范围限定后 ClickHouse 仅扫描命中分区，避免全表扫描。 未知/未注册模型的命中返回空列表（200，命中模型为历史快照，目标模型注册表可能已变更）。
 
 <a name="TagEventRecordListGet"></a>
 ## func [TagEventRecordListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_event_record.go#L122>)
@@ -175,7 +175,7 @@ TagEventRecordHitRecordsGet 处理标签事件记录命中条件原始数据反�
 func TagEventRecordListGet(c *gin.Context, deps views.Deps)
 ```
 
-TagEventRecordListGet 处理获取标签事件记录列表的请求。 支持分页、排序与过滤（时间/规则名/状态/是否全命中），仅返回当前命名空间内的记录。
+TagEventRecordListGet 处理获取标签事件记录列表的请求。 支持分页、排序与过滤（时间/规则名/状态/是否全命中），仅返回当前租户内的记录。
 
 <a name="TagEventRuleBatchDelete"></a>
 ## func [TagEventRuleBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_event_rule.go#L472>)
@@ -184,7 +184,7 @@ TagEventRecordListGet 处理获取标签事件记录列表的请求。 支持分
 func TagEventRuleBatchDelete(c *gin.Context, deps views.Deps)
 ```
 
-TagEventRuleBatchDelete 批量删除标签事件规则。 逐条复用原 tagEventRuleDelete 的事务级联（条件 \+ 版本）语义； 规则不存在（或不属于当前命名空间）视为成功跳过（幂等）。
+TagEventRuleBatchDelete 批量删除标签事件规则。 逐条复用原 tagEventRuleDelete 的事务级联（条件 \+ 版本）语义； 规则不存在（或不属于当前租户）视为成功跳过（幂等）。
 
 <a name="TagEventRuleBatchSetEnabled"></a>
 ## func [TagEventRuleBatchSetEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_event_rule.go#L515>)
@@ -193,7 +193,7 @@ TagEventRuleBatchDelete 批量删除标签事件规则。 逐条复用原 tagEve
 func TagEventRuleBatchSetEnabled(enabled bool) views.HandlerFunc
 ```
 
-TagEventRuleBatchSetEnabled 批量启用/停用标签事件规则。 逐条复用原 tagEventRuleSetEnabled 语义：幂等短路（已处于目标状态直接成功）\+ Update； 规则不存在（或不属于当前命名空间）视为成功跳过（幂等）。 事件规则不涉及引擎编译，直接更新启用状态。
+TagEventRuleBatchSetEnabled 批量启用/停用标签事件规则。 逐条复用原 tagEventRuleSetEnabled 语义：幂等短路（已处于目标状态直接成功）\+ Update； 规则不存在（或不属于当前租户）视为成功跳过（幂等）。 事件规则不涉及引擎编译，直接更新启用状态。
 
 <a name="TagEventRuleCreate"></a>
 ## func [TagEventRuleCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_event_rule.go#L332>)
@@ -202,7 +202,7 @@ TagEventRuleBatchSetEnabled 批量启用/停用标签事件规则。 逐条复�
 func TagEventRuleCreate(c *gin.Context, deps views.Deps)
 ```
 
-TagEventRuleCreate 处理创建标签事件规则的请求。 创建前逐条件校验表达式语法；规则归属当前请求命名空间，条件在同一事务内随规则一并落库。
+TagEventRuleCreate 处理创建标签事件规则的请求。 创建前逐条件校验表达式语法；规则归属当前请求租户，条件在同一事务内随规则一并落库。
 
 <a name="TagEventRuleDetailGet"></a>
 ## func [TagEventRuleDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_event_rule.go#L279>)
@@ -211,7 +211,7 @@ TagEventRuleCreate 处理创建标签事件规则的请求。 创建前逐条件
 func TagEventRuleDetailGet(c *gin.Context, deps views.Deps)
 ```
 
-TagEventRuleDetailGet 处理获取标签事件规则详情的请求。 返回规则的完整内容（含全部条件）与最新历史版本号、版本总数；仅允许访问当前命名空间内的规则。
+TagEventRuleDetailGet 处理获取标签事件规则详情的请求。 返回规则的完整内容（含全部条件）与最新历史版本号、版本总数；仅允许访问当前租户内的规则。
 
 <a name="TagEventRuleDryRun"></a>
 ## func [TagEventRuleDryRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_event_rule.go#L734>)
@@ -229,7 +229,7 @@ TagEventRuleDryRun 处理标签事件规则 dry\-run 的请求。 针对一条�
 func TagEventRuleListGet(c *gin.Context, deps views.Deps)
 ```
 
-TagEventRuleListGet 处理获取标签事件规则列表的请求。 支持分页、排序与过滤（时间/名称/匹配策略/启用状态），仅返回当前命名空间内的规则。
+TagEventRuleListGet 处理获取标签事件规则列表的请求。 支持分页、排序与过滤（时间/名称/匹配策略/启用状态），仅返回当前租户内的规则。
 
 <a name="TagEventRuleUpdate"></a>
 ## func [TagEventRuleUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_event_rule.go#L386>)
@@ -238,7 +238,7 @@ TagEventRuleListGet 处理获取标签事件规则列表的请求。 支持分�
 func TagEventRuleUpdate(c *gin.Context, deps views.Deps)
 ```
 
-TagEventRuleUpdate 处理更新标签事件规则的请求。 更新前先将当前内容（含全部条件）快照为新版本；随后逐条件校验并重建条件集合。 仅允许更新当前命名空间内的规则。
+TagEventRuleUpdate 处理更新标签事件规则的请求。 更新前先将当前内容（含全部条件）快照为新版本；随后逐条件校验并重建条件集合。 仅允许更新当前租户内的规则。
 
 <a name="TagEventRuleValidate"></a>
 ## func [TagEventRuleValidate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_event_rule.go#L554>)
@@ -256,7 +256,7 @@ TagEventRuleValidate 处理标签事件规则表达式语法校验的请求。 �
 func TagEventRuleVersionList(c *gin.Context, deps views.Deps)
 ```
 
-TagEventRuleVersionList 处理获取标签事件规则历史版本列表的请求。 返回该规则的全部历史版本，按版本号倒序；仅允许访问当前命名空间内的规则版本。
+TagEventRuleVersionList 处理获取标签事件规则历史版本列表的请求。 返回该规则的全部历史版本，按版本号倒序；仅允许访问当前租户内的规则版本。
 
 <a name="TagEventRuleVersionRollback"></a>
 ## func [TagEventRuleVersionRollback](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_event_rule.go#L631>)
@@ -265,7 +265,7 @@ TagEventRuleVersionList 处理获取标签事件规则历史版本列表的请�
 func TagEventRuleVersionRollback(c *gin.Context, deps views.Deps)
 ```
 
-TagEventRuleVersionRollback 处理标签事件规则回滚的请求。 将规则回滚到指定历史版本：回滚前先快照当前内容，再从目标版本解析并校验条件， 校验通过后落库并重建条件集合。 仅允许回滚当前命名空间内的规则。
+TagEventRuleVersionRollback 处理标签事件规则回滚的请求。 将规则回滚到指定历史版本：回滚前先快照当前内容，再从目标版本解析并校验条件， 校验通过后落库并重建条件集合。 仅允许回滚当前租户内的规则。
 
 <a name="TagRuleBatchDelete"></a>
 ## func [TagRuleBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L528>)
@@ -274,7 +274,7 @@ TagEventRuleVersionRollback 处理标签事件规则回滚的请求。 将规则
 func TagRuleBatchDelete(c *gin.Context, deps views.Deps)
 ```
 
-TagRuleBatchDelete 批量删除标签规则。 逐条复用原 tagRuleDelete 的事务级联删版本 \+ notifyTagRuleChange 语义； 规则不存在（或不属于当前命名空间）视为成功跳过（幂等）。
+TagRuleBatchDelete 批量删除标签规则。 逐条复用原 tagRuleDelete 的事务级联删版本 \+ notifyTagRuleChange 语义； 规则不存在（或不属于当前租户）视为成功跳过（幂等）。
 
 <a name="TagRuleBatchSetEnabled"></a>
 ## func [TagRuleBatchSetEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L574>)
@@ -285,7 +285,7 @@ func TagRuleBatchSetEnabled(enabled bool) views.HandlerFunc
 
 TagRuleBatchSetEnabled 批量启用/停用标签规则。 逐条复用原 tagRuleSetEnabled 语义：
 
-- 规则不存在（或不属于当前命名空间）→ 视为成功跳过（幂等）；
+- 规则不存在（或不属于当前租户）→ 视为成功跳过（幂等）；
 - 已处于目标状态 → 幂等成功；
 - 启用时校验"变更后的组"可编译，校验失败该条记入 Failed（跳过）；
 - 更新成功后 notifyTagRuleChange。
@@ -297,7 +297,7 @@ TagRuleBatchSetEnabled 批量启用/停用标签规则。 逐条复用原 tagRul
 func TagRuleCreate(c *gin.Context, deps views.Deps)
 ```
 
-TagRuleCreate 处理创建标签规则的请求。 创建前执行语法校验与组级编译校验；规则归属当前请求命名空间；成功后本地失效缓存并发布 etcd 变更事件。
+TagRuleCreate 处理创建标签规则的请求。 创建前执行语法校验与组级编译校验；规则归属当前请求租户；成功后本地失效缓存并发布 etcd 变更事件。
 
 <a name="TagRuleDetailGet"></a>
 ## func [TagRuleDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L384>)
@@ -306,7 +306,7 @@ TagRuleCreate 处理创建标签规则的请求。 创建前执行语法校验�
 func TagRuleDetailGet(c *gin.Context, deps views.Deps)
 ```
 
-TagRuleDetailGet 处理获取标签规则详情的请求。 返回规则的完整内容与最新历史版本号、版本总数；仅允许访问当前命名空间内的规则。
+TagRuleDetailGet 处理获取标签规则详情的请求。 返回规则的完整内容与最新历史版本号、版本总数；仅允许访问当前租户内的规则。
 
 <a name="TagRuleDryRun"></a>
 ## func [TagRuleDryRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L956>)
@@ -315,7 +315,7 @@ TagRuleDetailGet 处理获取标签规则详情的请求。 返回规则的完�
 func TagRuleDryRun(c *gin.Context, deps views.Deps)
 ```
 
-TagRuleDryRun 处理单规则 dry\-run 的请求。 仅针对一条候选规则（rego），先经公共 Rego 校验（语法 \+ 契约 \+ 组级编译）， 校验通过后再经 CompileRule 编译并评估输入文档。 评估前按请求命名空间绑定第三方数据源池，规则内的 sqlite.query 可查询裸名 vtable。 输出仅含错误消息文本，不返回错误对象，避免错误堆栈等实现细节泄露。
+TagRuleDryRun 处理单规则 dry\-run 的请求。 仅针对一条候选规则（rego），先经公共 Rego 校验（语法 \+ 契约 \+ 组级编译）， 校验通过后再经 CompileRule 编译并评估输入文档。 评估前按请求租户绑定第三方数据源池，规则内的 sqlite.query 可查询裸名 vtable。 输出仅含错误消息文本，不返回错误对象，避免错误堆栈等实现细节泄露。
 
 <a name="TagRuleDryRunGroup"></a>
 ## func [TagRuleDryRunGroup](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L996>)
@@ -324,7 +324,7 @@ TagRuleDryRun 处理单规则 dry\-run 的请求。 仅针对一条候选规则�
 func TagRuleDryRunGroup(c *gin.Context, deps views.Deps)
 ```
 
-TagRuleDryRunGroup 处理规则组 dry\-run 的请求。 针对一组候选规则（rules），先经公共 Rego 校验（逐条语法契约 \+ 整组语义编译）， 校验通过后再经 CompileGroup 编译并评估输入文档， 评估前按请求命名空间绑定第三方数据源池，规则内的 sqlite.query 可查询裸名 vtable。 输出逐规则详情与合并标签。 输出仅含错误消息文本，不返回错误对象，避免错误堆栈等实现细节泄露。
+TagRuleDryRunGroup 处理规则组 dry\-run 的请求。 针对一组候选规则（rules），先经公共 Rego 校验（逐条语法契约 \+ 整组语义编译）， 校验通过后再经 CompileGroup 编译并评估输入文档， 评估前按请求租户绑定第三方数据源池，规则内的 sqlite.query 可查询裸名 vtable。 输出逐规则详情与合并标签。 输出仅含错误消息文本，不返回错误对象，避免错误堆栈等实现细节泄露。
 
 <a name="TagRuleFunctions"></a>
 ## func [TagRuleFunctions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L730>)
@@ -342,7 +342,7 @@ TagRuleFunctions 处理获取 rego 规则可调用的自定义 OPA 内置函数�
 func TagRuleListGet(c *gin.Context, deps views.Deps)
 ```
 
-TagRuleListGet 处理获取标签规则列表的请求。 支持分页、排序与过滤（时间/名称/目标类型/启用状态），仅返回当前命名空间内的规则。
+TagRuleListGet 处理获取标签规则列表的请求。 支持分页、排序与过滤（时间/名称/目标类型/启用状态），仅返回当前租户内的规则。
 
 <a name="TagRuleModelMetadata"></a>
 ## func [TagRuleModelMetadata](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L665>)
@@ -360,7 +360,7 @@ TagRuleModelMetadata 处理获取标签规则目标模型输入字段元信息�
 func TagRuleModelSamples(c *gin.Context, deps views.Deps)
 ```
 
-TagRuleModelSamples 处理获取标签规则目标模型系统样例列表的请求。 模型在当前命名空间下无样例时懒供给（default 零值文档，HttpTransport 额外预置 http\-example）后返回； 样例按命名空间隔离，仅返回当前请求命名空间的样例； 样例输入文档反序列化为 map；未注册模型返回 400 \+ 错误码 1203。
+TagRuleModelSamples 处理获取标签规则目标模型系统样例列表的请求。 模型在当前租户下无样例时懒供给（default 零值文档，HttpTransport 额外预置 http\-example）后返回； 样例按租户隔离，仅返回当前请求租户的样例； 样例输入文档反序列化为 map；未注册模型返回 400 \+ 错误码 1203。
 
 <a name="TagRuleSampleBatchDelete"></a>
 ## func [TagRuleSampleBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule_sample.go#L296>)
@@ -369,7 +369,7 @@ TagRuleModelSamples 处理获取标签规则目标模型系统样例列表的请
 func TagRuleSampleBatchDelete(c *gin.Context, deps views.Deps)
 ```
 
-TagRuleSampleBatchDelete 批量删除标签规则样例。 逐条复用原 tagRuleSampleDelete 的 S3 body 清理 \+ 删除语义； 样例不存在（或不属于当前命名空间）视为成功跳过（幂等）。 删除后若该模型后续触发懒供给，缺失的系统样例（default 等）会被重新生成。
+TagRuleSampleBatchDelete 批量删除标签规则样例。 逐条复用原 tagRuleSampleDelete 的 S3 body 清理 \+ 删除语义； 样例不存在（或不属于当前租户）视为成功跳过（幂等）。 删除后若该模型后续触发懒供给，缺失的系统样例（default 等）会被重新生成。
 
 <a name="TagRuleSampleCreate"></a>
 ## func [TagRuleSampleCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule_sample.go#L132>)
@@ -387,7 +387,7 @@ TagRuleSampleCreate 处理创建标签规则样例的请求。 创建前校验�
 func TagRuleSampleDetailGet(c *gin.Context, deps views.Deps)
 ```
 
-TagRuleSampleDetailGet 处理获取标签规则样例详情的请求。 返回样例完整内容，输入文档反序列化为 map 后输出；仅允许访问当前命名空间内的样例。
+TagRuleSampleDetailGet 处理获取标签规则样例详情的请求。 返回样例完整内容，输入文档反序列化为 map 后输出；仅允许访问当前租户内的样例。
 
 <a name="TagRuleSampleListGet"></a>
 ## func [TagRuleSampleListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule_sample.go#L94>)
@@ -396,7 +396,7 @@ TagRuleSampleDetailGet 处理获取标签规则样例详情的请求。 返回�
 func TagRuleSampleListGet(c *gin.Context, deps views.Deps)
 ```
 
-TagRuleSampleListGet 处理获取标签规则样例列表的请求。 支持分页、排序与过滤（时间/名称/目标模型）；仅返回当前命名空间内的样例。
+TagRuleSampleListGet 处理获取标签规则样例列表的请求。 支持分页、排序与过滤（时间/名称/目标模型）；仅返回当前租户内的样例。
 
 <a name="TagRuleSampleUpdate"></a>
 ## func [TagRuleSampleUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule_sample.go#L251>)
@@ -405,7 +405,7 @@ TagRuleSampleListGet 处理获取标签规则样例列表的请求。 支持分�
 func TagRuleSampleUpdate(c *gin.Context, deps views.Deps)
 ```
 
-TagRuleSampleUpdate 处理更新标签规则样例的请求。 样例的 Model 与 Input 创建后不可变，仅允许调整 Name 与 Description； 落库仅写 name/description 两列，不触碰 model/input。仅允许更新当前命名空间内的样例。
+TagRuleSampleUpdate 处理更新标签规则样例的请求。 样例的 Model 与 Input 创建后不可变，仅允许调整 Name 与 Description； 落库仅写 name/description 两列，不触碰 model/input。仅允许更新当前租户内的样例。
 
 <a name="TagRuleSqliteMeta"></a>
 ## func [TagRuleSqliteMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L752>)
@@ -414,7 +414,7 @@ TagRuleSampleUpdate 处理更新标签规则样例的请求。 样例的 Model �
 func TagRuleSqliteMeta(c *gin.Context, deps views.Deps)
 ```
 
-TagRuleSqliteMeta 处理获取当前命名空间 sqlite vtable 数据源 schema 元信息的请求。 返回已注册数据源的 \{name, columns\} 列表，供前端 Rego 编辑器对 sqlite.query 内的 SQL 语句实现表名/列名补全与提示。
+TagRuleSqliteMeta 处理获取当前租户 sqlite vtable 数据源 schema 元信息的请求。 返回已注册数据源的 \{name, columns\} 列表，供前端 Rego 编辑器对 sqlite.query 内的 SQL 语句实现表名/列名补全与提示。
 
 <a name="TagRuleUpdate"></a>
 ## func [TagRuleUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L464>)
@@ -423,7 +423,7 @@ TagRuleSqliteMeta 处理获取当前命名空间 sqlite vtable 数据源 schema 
 func TagRuleUpdate(c *gin.Context, deps views.Deps)
 ```
 
-TagRuleUpdate 处理更新标签规则的请求。 更新前先将当前内容快照为新版本；随后校验并落库；成功后失效缓存并广播变更。 仅允许更新当前命名空间内的规则。
+TagRuleUpdate 处理更新标签规则的请求。 更新前先将当前内容快照为新版本；随后校验并落库；成功后失效缓存并广播变更。 仅允许更新当前租户内的规则。
 
 <a name="TagRuleValidate"></a>
 ## func [TagRuleValidate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L636>)
@@ -441,7 +441,7 @@ TagRuleValidate 处理标签规则语法校验的请求。 仅校验传入的 Re
 func TagRuleVersionList(c *gin.Context, deps views.Deps)
 ```
 
-TagRuleVersionList 处理获取标签规则历史版本列表的请求。 返回该规则的全部历史版本，按版本号倒序；仅允许访问当前命名空间内的规则版本。
+TagRuleVersionList 处理获取标签规则历史版本列表的请求。 返回该规则的全部历史版本，按版本号倒序；仅允许访问当前租户内的规则版本。
 
 <a name="TagRuleVersionRollback"></a>
 ## func [TagRuleVersionRollback](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L1090>)
@@ -450,7 +450,7 @@ TagRuleVersionList 处理获取标签规则历史版本列表的请求。 返回
 func TagRuleVersionRollback(c *gin.Context, deps views.Deps)
 ```
 
-TagRuleVersionRollback 处理标签规则回滚的请求。 将规则回滚到指定历史版本：回滚前先快照当前内容，再把目标版本内容写回， 校验通过后落库，最后失效缓存并广播变更。 仅允许回滚当前命名空间内的规则。
+TagRuleVersionRollback 处理标签规则回滚的请求。 将规则回滚到指定历史版本：回滚前先快照当前内容，再把目标版本内容写回， 校验通过后落库，最后失效缓存并广播变更。 仅允许回滚当前租户内的规则。
 
 <a name="TagEventRecordDetailOut"></a>
 ## type [TagEventRecordDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_event_record.go#L100-L118>)
@@ -684,7 +684,7 @@ type TagEventRuleConditionOut struct {
 <a name="TagEventRuleCreateIn"></a>
 ## type [TagEventRuleCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_event_rule.go#L73-L92>)
 
-TagEventRuleCreateIn 定义创建标签事件规则的请求输入结构。 命名空间取自请求上下文，规则名无需在命名空间内唯一（条件维度进一步区分触发语义）。
+TagEventRuleCreateIn 定义创建标签事件规则的请求输入结构。 租户取自请求上下文，规则名无需在租户内唯一（条件维度进一步区分触发语义）。
 
 ```go
 type TagEventRuleCreateIn struct {
@@ -698,7 +698,7 @@ type TagEventRuleCreateIn struct {
     SuppressWindow serializer.DurationNS `json:"suppressWindow" default:"3600000000000" binding:"min=0,max=604800000000000"`
     // Enabled 是否启用，默认启用
     Enabled bool `json:"enabled" default:"true"`
-    // NotificationGroupID 规则绑定的通知组 ID，nil 表示未绑定（使用命名空间默认组）。
+    // NotificationGroupID 规则绑定的通知组 ID，nil 表示未绑定（使用租户默认组）。
     // 与 NotificationTargetID 互斥，二者至多一个非 nil；通知目标优先级高于通知组。
     NotificationGroupID *uint `json:"notificationGroupID"`
     // NotificationTargetID 规则直绑的通知目标 ID，nil 表示未直绑目标。
@@ -717,7 +717,7 @@ TagEventRuleDetailOut 定义标签事件规则的完整详情输出结构。 在
 ```go
 type TagEventRuleDetailOut struct {
     TagEventRuleBaseDetailOut
-    // NotificationGroupID 规则绑定的通知组 ID，nil 表示未绑定（使用命名空间默认组）。
+    // NotificationGroupID 规则绑定的通知组 ID，nil 表示未绑定（使用租户默认组）。
     // 仅详情返回，列表不展示。
     NotificationGroupID *uint `json:"notificationGroupID"`
     // NotificationTargetID 规则直绑的通知目标 ID，nil 表示未直绑目标。仅详情返回，列表不展示。
@@ -796,7 +796,7 @@ type TagEventRuleUpdateIn struct {
     SuppressWindow serializer.DurationNS `json:"suppressWindow" binding:"min=0,max=604800000000000"`
     // Enabled 是否启用
     Enabled bool `json:"enabled"`
-    // NotificationGroupID 规则绑定的通知组 ID，nil 表示未绑定（使用命名空间默认组）。
+    // NotificationGroupID 规则绑定的通知组 ID，nil 表示未绑定（使用租户默认组）。
     // 与 NotificationTargetID 互斥，二者至多一个非 nil。
     NotificationGroupID *uint `json:"notificationGroupID"`
     // NotificationTargetID 规则直绑的通知目标 ID，nil 表示未直绑目标。与 NotificationGroupID 互斥。
@@ -907,7 +907,7 @@ type TagRuleBatchIn struct {
 <a name="TagRuleCreateIn"></a>
 ## type [TagRuleCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L113-L124>)
 
-TagRuleCreateIn 定义创建标签规则的请求输入结构。 规则名称在同一个命名空间内的分组（model）中唯一，命名空间取自请求上下文。
+TagRuleCreateIn 定义创建标签规则的请求输入结构。 规则名称在同一个租户内的分组（model）中唯一，租户取自请求上下文。
 
 ```go
 type TagRuleCreateIn struct {
@@ -1063,7 +1063,7 @@ type TagRuleListOut struct {
 <a name="TagRuleModelDimensionOut"></a>
 ## type [TagRuleModelDimensionOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule.go#L227-L230>)
 
-TagRuleModelDimensionOut 标签维度下拉选项：Value 为 dimension 取值 （snake\_case 列名，对应 tag\_summings.dimension 的存储值）。 展示名不在此输出：前端持有目标模型对应的 i18n 命名空间，按 Value 自行拼键翻译， 避免后端烤入具体命名空间前缀造成前后端耦合。
+TagRuleModelDimensionOut 标签维度下拉选项：Value 为 dimension 取值 （snake\_case 列名，对应 tag\_summings.dimension 的存储值）。 展示名不在此输出：前端持有目标模型对应的 i18n 租户，按 Value 自行拼键翻译， 避免后端烤入具体租户前缀造成前后端耦合。
 
 ```go
 type TagRuleModelDimensionOut struct {
@@ -1163,7 +1163,7 @@ type TagRuleSampleBatchIn struct {
 <a name="TagRuleSampleCreateIn"></a>
 ## type [TagRuleSampleCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_rule_sample.go#L33-L43>)
 
-TagRuleSampleCreateIn 定义创建标签规则样例的请求输入结构。 样例归属当前请求命名空间（经命名空间中间件解析）；model 必须是已注册的目标模型类型键 （如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）。
+TagRuleSampleCreateIn 定义创建标签规则样例的请求输入结构。 样例归属当前请求租户（经租户中间件解析）；model 必须是已注册的目标模型类型键 （如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）。
 
 ```go
 type TagRuleSampleCreateIn struct {
@@ -1253,7 +1253,7 @@ TagRuleSqliteMetaOut 定义 sqlite 语句编辑器元信息的输出结构。 �
 
 ```go
 type TagRuleSqliteMetaOut struct {
-    // Datasources 当前命名空间已注册数据源的 schema 列表
+    // Datasources 当前租户已注册数据源的 schema 列表
     Datasources []TagRuleSqliteDatasourceOut `json:"datasources"`
 }
 ```

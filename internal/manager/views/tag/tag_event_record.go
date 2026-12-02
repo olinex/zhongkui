@@ -118,9 +118,9 @@ type TagEventRecordDetailOut struct {
 }
 
 // TagEventRecordListGet 处理获取标签事件记录列表的请求。
-// 支持分页、排序与过滤（时间/规则名/状态/是否全命中），仅返回当前命名空间内的记录。
+// 支持分页、排序与过滤（时间/规则名/状态/是否全命中），仅返回当前租户内的记录。
 func TagEventRecordListGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -134,7 +134,7 @@ func TagEventRecordListGet(c *gin.Context, deps views.Deps) {
 		return
 	}
 	var items []*TagEventRecordListOut
-	db := deps.Core.Database(c).Model(&tag.TagEventRecord{}).Where("namespace_name = ?", namespace)
+	db := deps.Core.Database(c).Model(&tag.TagEventRecord{}).Where("tenant_name = ?", tenant)
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -154,11 +154,11 @@ func TagEventRecordListGet(c *gin.Context, deps views.Deps) {
 }
 
 // TagEventRecordDetailGet 处理获取标签事件记录详情的请求。
-// 仅允许访问当前命名空间内的记录；返回事件基础信息、命中明细（Hits）
+// 仅允许访问当前租户内的记录；返回事件基础信息、命中明细（Hits）
 // 以及该事件触发的关联通知发送记录（Sends，来自 notification_records，
 // 目标名/渠道名为尽力补全）。
 func TagEventRecordDetailGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -168,7 +168,7 @@ func TagEventRecordDetailGet(c *gin.Context, deps views.Deps) {
 	}
 	db := deps.Core.Database(c)
 	instance := tag.TagEventRecord{}
-	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -192,7 +192,7 @@ func TagEventRecordDetailGet(c *gin.Context, deps views.Deps) {
 	// 查询关联的通知发送记录
 	var sends []*core.NotificationRecord
 	if err := db.
-		Where("namespace_name = ? AND event_type = ? AND event_id = ?", namespace, core.EventTypeTagEventRecord, id).
+		Where("tenant_name = ? AND event_type = ? AND event_id = ?", tenant, core.EventTypeTagEventRecord, id).
 		Order("id ASC").Find(&sends).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -201,7 +201,7 @@ func TagEventRecordDetailGet(c *gin.Context, deps views.Deps) {
 	for _, send := range sends {
 		out.Sends = append(out.Sends, newTagEventRecordSendOut(send))
 	}
-	enrichTagEventRecordSendNames(c, db, namespace, out.Sends)
+	enrichTagEventRecordSendNames(c, db, tenant, out.Sends)
 	response.SimpleOK.AbortWithGinW(c, out)
 }
 
@@ -272,7 +272,7 @@ type notificationChannelRow struct {
 // enrichTagEventRecordSendNames 批量补全关联发送记录的目标名称与渠道名称。
 // 一次性收集全部去重目标/渠道 ID 分别查询，缺失（目标或渠道已删除）的名称保持空字符串，
 // 补全为尽力而为，查询失败仅记录、不中断详情响应。
-func enrichTagEventRecordSendNames(c *gin.Context, db *gorm.DB, namespace string, sends []TagEventRecordSendOut) {
+func enrichTagEventRecordSendNames(c *gin.Context, db *gorm.DB, tenant string, sends []TagEventRecordSendOut) {
 	targetIDs := make([]uint, 0, len(sends))
 	targetSeen := make(map[uint]bool)
 	channelIDs := make([]uint, 0, len(sends))
@@ -292,7 +292,7 @@ func enrichTagEventRecordSendNames(c *gin.Context, db *gorm.DB, namespace string
 		var targets []*notificationTargetRow
 		if err := db.Model(&core.NotificationTarget{}).
 			Select("id, name").
-			Where("namespace_name = ? AND id IN ?", namespace, targetIDs).
+			Where("tenant_name = ? AND id IN ?", tenant, targetIDs).
 			Find(&targets).Error; err != nil {
 			middlewares.GetLogger(c).Warnf(c, nil, "enrich tag event record target names failed, err=%v", err)
 		} else {
@@ -309,7 +309,7 @@ func enrichTagEventRecordSendNames(c *gin.Context, db *gorm.DB, namespace string
 		var channels []*notificationChannelRow
 		if err := db.Model(&core.NotificationChannel{}).
 			Select("id, name").
-			Where("namespace_name = ? AND id IN ?", namespace, channelIDs).
+			Where("tenant_name = ? AND id IN ?", tenant, channelIDs).
 			Find(&channels).Error; err != nil {
 			middlewares.GetLogger(c).Warnf(c, nil, "enrich tag event record channel names failed, err=%v", err)
 		} else {
@@ -324,10 +324,10 @@ func enrichTagEventRecordSendNames(c *gin.Context, db *gorm.DB, namespace string
 }
 
 // TagEventRecordBatchClose 批量关闭标签事件记录（置为 closed）。
-// 仅关闭当前命名空间内未关闭（status != closed）的事件记录；不存在或已关闭的 ID 幂等跳过，
+// 仅关闭当前租户内未关闭（status != closed）的事件记录；不存在或已关闭的 ID 幂等跳过，
 // 全部视为成功并返回 BatchResultOut 汇总（成功条数 = 请求 ID 数）。
 func TagEventRecordBatchClose(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -342,7 +342,7 @@ func TagEventRecordBatchClose(c *gin.Context, deps views.Deps) {
 	}
 	db := deps.Core.Database(c)
 	if err := db.Model(&tag.TagEventRecord{}).
-		Where("namespace_name = ? AND id IN ? AND status != ?", namespace, ids, tag.EventStatusClosed).
+		Where("tenant_name = ? AND id IN ? AND status != ?", tenant, ids, tag.EventStatusClosed).
 		Update("status", tag.EventStatusClosed).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -373,13 +373,13 @@ type TagEventRecordHitRecordsOut struct {
 }
 
 // TagEventRecordHitRecordsGet 处理标签事件记录命中条件原始数据反查的请求。
-// 入参由前端从标签事件详情透传（详情接口已校验事件记录归属当前命名空间），
+// 入参由前端从标签事件详情透传（详情接口已校验事件记录归属当前租户），
 // 后端仅按模型与 ID 列表从 raw 库查询明细行。
 // 查询附带 created_at 范围预筛：http_transports 按 toStartOfHour(created_at) 分区，
 // 时间范围限定后 ClickHouse 仅扫描命中分区，避免全表扫描。
 // 未知/未注册模型的命中返回空列表（200，命中模型为历史快照，目标模型注册表可能已变更）。
 func TagEventRecordHitRecordsGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -409,7 +409,7 @@ func TagEventRecordHitRecordsGet(c *gin.Context, deps views.Deps) {
 		// 当前唯一注册目标模型：http_transports，逐行复用流量列表全字段映射；
 		// 新增目标模型时再抽出 recordQuerier 函数类型按模型分发
 		query := deps.Raw.Database(c).Model(&network.HttpTransport{}).
-			Where("namespace = ?", namespace)
+			Where("tenant = ?", tenant)
 		// 精确过滤（正确性）：检测窗口 minute ∈ [now-window, now] 由 toStartOfMinute(timestamp)
 		// 对齐，故原始记录时间戳满足 timestamp ∈ [now-window, now+1min)（上界 +1 分钟补偿分钟桶边界）。
 		// 必须基于 timestamp（流量时间）而非 created_at（入库时间）：created_at 为行构造/写入时刻，

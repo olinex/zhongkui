@@ -35,15 +35,15 @@ func registerNotificationRecordTestRoutes(r *gin.Engine, deps views.Deps) {
 	}
 }
 
-// setupNotificationRecordTestRouter 创建测试路由引擎，注入 i18n、日志、数据库与固定 default 命名空间。
-func setupNotificationRecordTestRouter(db *database.DB, namespace string) *gin.Engine {
+// setupNotificationRecordTestRouter 创建测试路由引擎，注入 i18n、日志、数据库与固定 default 租户。
+func setupNotificationRecordTestRouter(db *database.DB, tenant string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newTagRuleTestLogger()))
-	// 模拟生产环境 NamespaceMiddleware：固定注入指定命名空间
+	// 模拟生产环境 TenantResolveMiddleware：固定注入指定租户
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, namespace)
+		c.Set(middlewares.TenantCtxName, tenant)
 		c.Next()
 	})
 	registerNotificationRecordTestRoutes(r, views.Deps{Core: views.NewDBDeps(db)})
@@ -71,12 +71,12 @@ func doNotificationRecordRequest(r *gin.Engine, method, path string, body any) *
 
 // insertNotificationTarget 直接落库一个通知目标，返回其 ID。
 // PostgreSQL 下目标必须引用已存在的渠道（channel_id 外键），故内部先创建一条
-// 命名空间内的渠道作为父行并回填 ChannelID，避免外键约束失败。
-func insertNotificationTarget(db *database.DB, namespace, name string) uint {
-	channel := &core.NotificationChannel{NamespaceName: namespace, Name: name + "-channel", Type: "email", Enabled: true}
+// 租户内的渠道作为父行并回填 ChannelID，避免外键约束失败。
+func insertNotificationTarget(db *database.DB, tenant, name string) uint {
+	channel := &core.NotificationChannel{TenantName: tenant, Name: name + "-channel", Type: "email", Enabled: true}
 	So(db.Create(channel).Error, ShouldBeNil)
 	target := &core.NotificationTarget{
-		NamespaceName: namespace, Name: name, Type: "webhook",
+		TenantName: tenant, Name: name, Type: "webhook",
 		ChannelID: channel.ID, Enabled: true,
 	}
 	So(db.Create(target).Error, ShouldBeNil)
@@ -85,8 +85,8 @@ func insertNotificationTarget(db *database.DB, namespace, name string) uint {
 
 // insertNotificationRecordChannel 直接落库一个通知渠道，返回其 ID。
 // 命名带 Record 前缀以避免与通知渠道/目标测试文件的同名辅助函数冲突。
-func insertNotificationRecordChannel(db *database.DB, namespace, name, channelType string) uint {
-	channel := &core.NotificationChannel{NamespaceName: namespace, Name: name, Type: channelType, Enabled: true}
+func insertNotificationRecordChannel(db *database.DB, tenant, name, channelType string) uint {
+	channel := &core.NotificationChannel{TenantName: tenant, Name: name, Type: channelType, Enabled: true}
 	So(db.Create(channel).Error, ShouldBeNil)
 	return channel.ID
 }
@@ -112,30 +112,30 @@ func TestNotificationRecordListAndEnrich(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := setupNotificationRecordTestRouter(db, middlewares.DefaultNamespace)
+		r := setupNotificationRecordTestRouter(db, middlewares.DefaultTenant)
 
 		// 预置一个目标与一个渠道，供名称补全
-		targetID := insertNotificationTarget(db, middlewares.DefaultNamespace, "ops-email")
-		channelID := insertNotificationRecordChannel(db, middlewares.DefaultNamespace, "main-channel", "email")
+		targetID := insertNotificationTarget(db, middlewares.DefaultTenant, "ops-email")
+		channelID := insertNotificationRecordChannel(db, middlewares.DefaultTenant, "main-channel", "email")
 
 		// 两条 success 记录与一条 failed 记录
 		insertNotificationRecord(db, &core.NotificationRecord{
-			NamespaceName: middlewares.DefaultNamespace,
-			EventType:     core.EventTypeTagEventRecord,
-			EventID:       1, TargetID: targetID, ChannelID: channelID, ChannelType: "email",
+			TenantName: middlewares.DefaultTenant,
+			EventType:  core.EventTypeTagEventRecord,
+			EventID:    1, TargetID: targetID, ChannelID: channelID, ChannelType: "email",
 			Status: core.RecordStatusSuccess, MessageID: "m-1",
 			NotifiedAt: ptrTime(time.Now().Truncate(time.Second)),
 		})
 		insertNotificationRecord(db, &core.NotificationRecord{
-			NamespaceName: middlewares.DefaultNamespace,
-			EventType:     core.EventTypeTagEventRecord,
-			EventID:       2, TargetID: targetID, ChannelID: channelID, ChannelType: "email",
+			TenantName: middlewares.DefaultTenant,
+			EventType:  core.EventTypeTagEventRecord,
+			EventID:    2, TargetID: targetID, ChannelID: channelID, ChannelType: "email",
 			Status: core.RecordStatusSuccess, MessageID: "m-2",
 		})
 		insertNotificationRecord(db, &core.NotificationRecord{
-			NamespaceName: middlewares.DefaultNamespace,
-			EventType:     core.EventTypeTagEventRecord,
-			EventID:       3, TargetID: targetID, ChannelID: channelID, ChannelType: "email",
+			TenantName: middlewares.DefaultTenant,
+			EventType:  core.EventTypeTagEventRecord,
+			EventID:    3, TargetID: targetID, ChannelID: channelID, ChannelType: "email",
 			Status: core.RecordStatusFailed, Error: "smtp timeout", MessageID: "",
 		})
 
@@ -182,9 +182,9 @@ func TestNotificationRecordListAndEnrich(t *testing.T) {
 		Convey("按事件类型与渠道类型过滤", func() {
 			// 额外插入一条事件类型不同的记录
 			insertNotificationRecord(db, &core.NotificationRecord{
-				NamespaceName: middlewares.DefaultNamespace,
-				EventType:     "custom_event",
-				EventID:       4, TargetID: targetID, ChannelID: channelID, ChannelType: "webhook",
+				TenantName: middlewares.DefaultTenant,
+				EventType:  "custom_event",
+				EventID:    4, TargetID: targetID, ChannelID: channelID, ChannelType: "webhook",
 				Status: core.RecordStatusSuccess,
 			})
 			w := doNotificationRecordRequest(r, http.MethodPost, "/notification/record/list", map[string]any{
@@ -219,13 +219,13 @@ func TestNotificationRecordCreatedAtRange(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := setupNotificationRecordTestRouter(db, middlewares.DefaultNamespace)
+		r := setupNotificationRecordTestRouter(db, middlewares.DefaultTenant)
 
 		base := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 		// 插入三条记录并分别回写创建/更新时间（嵌入字段无法在结构体字面量中直接赋值）
 		insertRecordWithTime := func(eventID uint, status string, createdAt time.Time) uint {
 			record := &core.NotificationRecord{
-				NamespaceName: middlewares.DefaultNamespace, EventType: core.EventTypeTagEventRecord,
+				TenantName: middlewares.DefaultTenant, EventType: core.EventTypeTagEventRecord,
 				EventID: eventID, Status: status,
 			}
 			So(db.Create(record).Error, ShouldBeNil)
@@ -283,14 +283,14 @@ func TestNotificationRecordDetail(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := setupNotificationRecordTestRouter(db, middlewares.DefaultNamespace)
+		r := setupNotificationRecordTestRouter(db, middlewares.DefaultTenant)
 
-		targetID := insertNotificationTarget(db, middlewares.DefaultNamespace, "ops-email")
-		channelID := insertNotificationRecordChannel(db, middlewares.DefaultNamespace, "main-channel", "email")
+		targetID := insertNotificationTarget(db, middlewares.DefaultTenant, "ops-email")
+		channelID := insertNotificationRecordChannel(db, middlewares.DefaultTenant, "main-channel", "email")
 		notifiedAt := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 		recordID := insertNotificationRecord(db, &core.NotificationRecord{
-			NamespaceName: middlewares.DefaultNamespace,
-			EventType:     core.EventTypeTagEventRecord, EventID: 1, GroupID: 5,
+			TenantName: middlewares.DefaultTenant,
+			EventType:  core.EventTypeTagEventRecord, EventID: 1, GroupID: 5,
 			TargetID: targetID, ChannelID: channelID, ChannelType: "email",
 			Status: core.RecordStatusFailed, Error: "smtp timeout",
 			MessageID: "channel-msg-9", Payload: `{"title":"alert"}`, NotifiedAt: &notifiedAt,
@@ -334,14 +334,14 @@ func TestNotificationRecordDeletedTarget(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := setupNotificationRecordTestRouter(db, middlewares.DefaultNamespace)
+		r := setupNotificationRecordTestRouter(db, middlewares.DefaultTenant)
 
 		// 删除前先落库目标，再删除该目标，使记录引用已不存在的目标
-		channelID := insertNotificationRecordChannel(db, middlewares.DefaultNamespace, "main-channel", "email")
-		targetID := insertNotificationTarget(db, middlewares.DefaultNamespace, "gone-target")
+		channelID := insertNotificationRecordChannel(db, middlewares.DefaultTenant, "main-channel", "email")
+		targetID := insertNotificationTarget(db, middlewares.DefaultTenant, "gone-target")
 		recordID := insertNotificationRecord(db, &core.NotificationRecord{
-			NamespaceName: middlewares.DefaultNamespace,
-			EventType:     core.EventTypeTagEventRecord, EventID: 1, TargetID: targetID, ChannelID: channelID,
+			TenantName: middlewares.DefaultTenant,
+			EventType:  core.EventTypeTagEventRecord, EventID: 1, TargetID: targetID, ChannelID: channelID,
 			ChannelType: "email", Status: core.RecordStatusSuccess,
 		})
 		So(db.Where("id = ?", targetID).Delete(&core.NotificationTarget{}).Error, ShouldBeNil)
@@ -377,31 +377,31 @@ func TestNotificationRecordDeletedTarget(t *testing.T) {
 	})
 }
 
-// TestNotificationRecordNamespaceIsolation 记录按命名空间隔离。
-func TestNotificationRecordNamespaceIsolation(t *testing.T) {
-	Convey("测试通知记录命名空间隔离", t, func() {
+// TestNotificationRecordTenantIsolation 记录按租户隔离。
+func TestNotificationRecordTenantIsolation(t *testing.T) {
+	Convey("测试通知记录租户隔离", t, func() {
 		db := createNotificationRecordTestDB(t)
 		// goconvey 会为每个叶子重新执行外层 Convey 体，导致每次 new 一个未提交事务；
 		// 若不在此处及时回滚，多个叶子事务会在连接池上重叠持有行锁，引发 PostgreSQL 锁等待（单测挂死）。
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		channelID := insertNotificationRecordChannel(db, middlewares.DefaultNamespace, "main-channel", "email")
-		targetID := insertNotificationTarget(db, middlewares.DefaultNamespace, "ops-email")
+		channelID := insertNotificationRecordChannel(db, middlewares.DefaultTenant, "main-channel", "email")
+		targetID := insertNotificationTarget(db, middlewares.DefaultTenant, "ops-email")
 		recordID := insertNotificationRecord(db, &core.NotificationRecord{
-			NamespaceName: middlewares.DefaultNamespace,
-			EventType:     core.EventTypeTagEventRecord, EventID: 1, TargetID: targetID, ChannelID: channelID,
+			TenantName: middlewares.DefaultTenant,
+			EventType:  core.EventTypeTagEventRecord, EventID: 1, TargetID: targetID, ChannelID: channelID,
 			ChannelType: "email", Status: core.RecordStatusSuccess,
 		})
 
 		rOther := setupNotificationRecordTestRouter(db, "other-ns")
 
-		Convey("跨命名空间详情返回 404", func() {
+		Convey("跨租户详情返回 404", func() {
 			w := doNotificationRecordRequest(rOther, http.MethodPost, notificationRecordIDPath("/get", recordID), nil)
 			So(w.Code, ShouldEqual, http.StatusNotFound)
 		})
 
-		Convey("跨命名空间列表为空", func() {
+		Convey("跨租户列表为空", func() {
 			w := doNotificationRecordRequest(rOther, http.MethodPost, "/notification/record/list", map[string]any{
 				"pageSize": 10,
 			})

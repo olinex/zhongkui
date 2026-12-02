@@ -302,7 +302,7 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | id | serializer.HexUUID | - | - | - | - |
-| namespace | string | - | - | - | - |
+| tenant | string | - | - | - | - |
 | capture | string | - | - | - | - |
 | version | string | - | - | - | - |
 | sessionID | serializer.HexUUID | - | - | - | - |
@@ -406,7 +406,7 @@
 ```json
 {
   "id": "",
-  "namespace": "string",
+  "tenant": "string",
   "capture": "string",
   "version": "string",
   "sessionID": "",
@@ -427,13 +427,13 @@
   "link3": "string",
   "link4": "string",
   "link5": "string",
-  "link6": "string"
+  "link6": "string",
+  "link7": "string"
 }
 ```
 
 ```json
 {
-  "link7": "string",
   "link8": "string",
   "link9": "string",
   "link10": "string",
@@ -455,13 +455,13 @@
   "ipv4Checksum": 0,
   "ipv4Src": "",
   "ipv4Dst": "",
-  "ipv4Options": [{}]
+  "ipv4Options": [{}],
+  "ipv4Padding": "string"
 }
 ```
 
 ```json
 {
-  "ipv4Padding": "string",
   "srcPort": 0,
   "dstPort": 0,
   "seq": 0,
@@ -488,13 +488,13 @@
   ],
   "fpOs": "string",
   "fpOsQuality": 0,
-  "fpSig": "string"
+  "fpSig": "string",
+  "fpMtu": 0
 }
 ```
 
 ```json
 {
-  "fpMtu": 0,
   "tcpStreamID": "string",
   "payload": {}
 }

@@ -41,8 +41,8 @@ const (
 type SQLiteFileConfig struct {
 	// Path 已 Materialize 的数据库明文文件绝对路径，如 /dev/shm/…sqlite；查询限定于该文件。
 	Path string
-	// Namespace 数据源所属命名空间，仅参与连接池 Key 派生（不参与连接串）。
-	Namespace string
+	// Tenant 数据源所属租户，仅参与连接池 Key 派生（不参与连接串）。
+	Tenant string
 }
 
 // sqliteFileClients 是 SQLite 文件的 db 池注册表（独立 Key 空间）。
@@ -51,8 +51,8 @@ var sqliteFileClients = newSQLDBRegistry()
 // SQLiteObjectKey 计算 sqlite 数据源在 S3 中的对象键。数据源 name 不可变，故对象键在
 // 配置生命周期内稳定，创建时写入、更新时覆盖、删除时清理。对象键语义随类型而定，其它
 // 数据源接入时应各自派生专属键。
-func SQLiteObjectKey(namespace, name string) string {
-	return fmt.Sprintf("datasource/%s/%s.sqlite", namespace, name)
+func SQLiteObjectKey(tenant, name string) string {
+	return fmt.Sprintf("datasource/%s/%s.sqlite", tenant, name)
 }
 
 // sqliteObjectCryptoKey 派生 SQLite 数据源文件在 S3 中的加密子密钥。
@@ -70,9 +70,9 @@ func sqliteObjectCryptoKey() ([]byte, error) {
 	return cryptoKey, nil
 }
 
-// sqliteFileKey 由配置规范化出实例 Key（Namespace + Path）。
+// sqliteFileKey 由配置规范化出实例 Key（Tenant + Path）。
 func sqliteFileKey(c *SQLiteFileConfig) resourcepool.Key {
-	return resourcepool.Key(fmt.Sprintf("%s@%s", c.Namespace, c.Path))
+	return resourcepool.Key(fmt.Sprintf("%s@%s", c.Tenant, c.Path))
 }
 
 // NewSQLiteFilePool 注入一个 SQLite 文件实例并返回其池句柄。db 惰性创建，构造本身不
@@ -125,7 +125,7 @@ func (sqliteFilePlugin) IntrospectSchema(ctx context.Context, cfg any, file io.R
 }
 
 // Register 要求 schema 非空与 S3 对象存储已启用，再 Materialize 明文文件建池构造数据源。
-func (sqliteFilePlugin) Register(ctx context.Context, _ *sqlitevtab.SQLitePool, store *s3.ObjectCache, namespace, name string, cfg any) (sqlitevtab.Datasource, error) {
+func (sqliteFilePlugin) Register(ctx context.Context, _ *sqlitevtab.SQLitePool, store *s3.ObjectCache, tenant, name string, cfg any) (sqlitevtab.Datasource, error) {
 	c := cfg.(*SQLiteFileTableConfig)
 	if len(c.Schema) == 0 {
 		return nil, errors.Newf("%s: schema must be provided; run introspection from the frontend", DatasourceTypeSQLiteFile)
@@ -133,9 +133,9 @@ func (sqliteFilePlugin) Register(ctx context.Context, _ *sqlitevtab.SQLitePool, 
 	if store == nil {
 		return nil, errors.New("tag datasource: sqlite_file requires S3 object storage (ObjectCache) to be enabled")
 	}
-	// 先从 S3 拉取并解密为本地明文文件，再把该明文路径交给连接池打开；对象键由命名空间+
+	// 先从 S3 拉取并解密为本地明文文件，再把该明文路径交给连接池打开；对象键由租户+
 	// 数据源名派生，随生命周期稳定。
-	objectKey := SQLiteObjectKey(namespace, name)
+	objectKey := SQLiteObjectKey(tenant, name)
 	// 数据源文件使用专属密码本派生密钥，与 S3 默认管道密钥隔离
 	cryptoKey, err := sqliteObjectCryptoKey()
 	if err != nil {
@@ -145,7 +145,7 @@ func (sqliteFilePlugin) Register(ctx context.Context, _ *sqlitevtab.SQLitePool, 
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	poolHandle := NewSQLiteFilePool(&SQLiteFileConfig{Path: path, Namespace: namespace})
+	poolHandle := NewSQLiteFilePool(&SQLiteFileConfig{Path: path, Tenant: tenant})
 	cols, err := parseDatasourceColumns(c.Schema)
 	if err != nil {
 		return nil, errors.WithStack(err)

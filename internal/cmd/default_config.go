@@ -111,7 +111,7 @@ func newDefaultConfig() *defaultConfig {
 	cfg.API.Secure.CORS.AllowOrigins = []string{"http://127.0.0.1:8000", "http://localhost:8000"}
 
 	// capture
-	cfg.Capture.Resource = reporter_v1.ResourceRaw{Namespace: "default", Name: "test", Version: "v1d"}
+	cfg.Capture.Resource = reporter_v1.ResourceRaw{Tenant: "default", Name: "test", Version: "v1d"}
 	cfg.Capture.Watch.TolerateRatio = 0.5
 	cfg.Capture.Feedback.TolerateRatio = 0.5
 

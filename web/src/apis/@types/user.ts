@@ -45,12 +45,16 @@ export interface accessKeyCreateIn {
   description: string;
   /** 密钥可用领域：web / reporter，由前端显式选择，至少一项 */
   domains: string[];
+  /** 密钥生效租户：至少一项，且须在本人成员范围内 */
+  tenants: string[];
   expiredAt: Date | null;
 }
 
 export interface accessKeyUpdateIn {
   /** 密钥可用领域：web / reporter，至少一项 */
   domains: string[];
+  /** 密钥生效租户，整体替换原绑定，至少一项 */
+  tenants: string[];
 }
 
 export interface accessKeyOut extends BaseModelOut {
@@ -63,6 +67,8 @@ export interface accessKeyOut extends BaseModelOut {
   lastAccessAt: string;
   /** 密钥可用领域：web / reporter */
   domains?: string[];
+  /** 密钥生效租户（密钥权限上限） */
+  tenants?: string[];
 }
 
 export interface FrontendConfigOut {

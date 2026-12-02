@@ -17,11 +17,12 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
 )
 
-// newAdminTestDeps 构造 admin 域的注册期依赖（核心库 / etcd / RBAC 同步器），
+// newAdminTestDeps 构造 admin 域的注册期依赖（核心库 / etcd / RBAC 策略引擎），
 // 供测试以 views.Bind 注册路由，与生产装配一致。
-// etcd 为 nil 表示测试环境无 etcd（写路径按降级语义处理）；同步器留 nil 表示不广播。
+// etcd 为 nil 表示测试环境无 etcd（写路径按降级语义处理）；同步器留 nil 表示不广播；
+// 策略引擎由测试库现场构造，与生产一样经注册期依赖注入（不再经请求上下文传递）。
 func newAdminTestDeps(db *database.DB, etcdClient *etcd.EtcdClient) views.Deps {
-	return views.Deps{Core: views.NewDBDeps(db), Etcd: etcdClient}
+	return views.Deps{Core: views.NewDBDeps(db), Etcd: etcdClient, Rbac: newTestRbacEnforcer(db)}
 }
 
 // frontendConfigHash 计算前端配置内容的 SHA-256 十六进制摘要
@@ -47,7 +48,7 @@ code.1005 = "bad jwt token"
 code.1006 = "timeout jwt token"
 code.1007 = "authorize blank full path"
 code.1008 = "authorize failed"
-code.1009 = "namespace not exist"
+code.1009 = "tenant not exist"
 code.1010 = "cannot delete cause relate record"
 code.1100 = "username or password check failed"
 code.1101 = "old password check failed"
@@ -62,10 +63,10 @@ code.1401 = "frontend config sync disabled"
 code.1204 = "tag rule sample input invalid"
 code.1402 = "notification send failed"
 code.1403 = "scheduler task config invalid"
-code.1405 = "system namespace is protected"
+code.1405 = "system tenant is protected"
 code.1406 = "privilege escalation denied"
 code.1407 = "account or builtin object is protected"
-code.1408 = "reserved namespace"
+code.1408 = "reserved tenant"
 code.1104 = "password reset unavailable"
 code.1105 = "password reset token invalid"
 code.200 = "ok"

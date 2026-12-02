@@ -245,7 +245,7 @@ type Entry struct {
 2. **覆盖前身份校验**：目标文件已存在且首行不带 `DO NOT EDIT` 时拒绝覆盖；即使注册表路径配置错误，也不会冲掉策展文档。
 3. **策展目录零写入断言**：CI 在生成后执行 `git diff --exit-code -- docs/curated`，任一改动即失败。
 4. **`--check` 只比对生成域**：`zki create docs --check` 导出到临时目录，只比较白名单内路径，避免把策展文档纳入漂移判定。
-5. **单向引用**：生成页可以链接策展页；策展页可以链接生成页；两类页面不共享文件名与锚点命名空间。
+5. **单向引用**：生成页可以链接策展页；策展页可以链接生成页；两类页面不共享文件名与锚点租户。
 
 ### 5.3 事实投影
 
@@ -279,7 +279,7 @@ type Entry struct {
 - 客户端工具，由前端在用户自身凭据下执行；后端只做白名单、参数、审核与审计，不代理请求。
 - 首期只读（GET 与只读 POST 列表/搜索）；写操作必须显式登记并走审核。
 - 复用现有 `auditLevel × reviewValve` 机制；审计记录用户、会话、能力、方法、路径、参数摘要、状态、耗时、结果大小。
-- 只允许 `/api/v1/` 路径；禁止任意 URL 与越权命名空间；响应受 `agent.maxToolResultBytes` 与超时约束。
+- 只允许 `/api/v1/` 路径；禁止任意 URL 与越权租户；响应受 `agent.maxToolResultBytes` 与超时约束。
 
 **C3 RAG 分区**：分区名与目录来源一一对应，便于核对：
 
@@ -291,7 +291,7 @@ type Entry struct {
 | `schema` | 单表知识 | 模型声明 | `zki sync schema` |
 | `capability` | 单能力剧本 | `docs/curated/capabilities/` | `zki sync capabilities` |
 
-所有分区仍写入 `base.SystemNamespace`，经 `NamespaceScope` 对所有租户可见。稳定标题：概念=条目标题；接口=`原生接口 METHOD /path`；表=`数据表 表名`；能力=`能力 域/意图`。逐包参考页继续不入 RAG。
+所有分区仍写入 `base.SystemTenant`，经 `TenantScope` 对所有租户可见。稳定标题：概念=条目标题；接口=`原生接口 METHOD /path`；表=`数据表 表名`；能力=`能力 域/意图`。逐包参考页继续不入 RAG。
 
 **C4 评测**：当前未实现。后续按能力分别建立回归评测基线，覆盖查流量、查告警、查标签规则、查数据源、查用户权限与解释字段；指标为能力 Top-1、Top-3、字段正确率与无依据拒答率。
 

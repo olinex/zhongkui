@@ -5,7 +5,6 @@
 ## Index
 
 - [Constants](<#constants>)
-- [func ConfigMiddleware\(cfg \*Config\) gin.HandlerFunc](<#ConfigMiddleware>)
 - [func DescribeConfig\(\) config.ConfigDescriptions](<#DescribeConfig>)
 - [type AuthConfig](<#AuthConfig>)
   - [func \(a \*AuthConfig\) ExtractCryptoKey\(kd \*key.KeyDerivation\) \(\[\]byte, error\)](<#AuthConfig.ExtractCryptoKey>)
@@ -13,14 +12,13 @@
 - [type CORSConfig](<#CORSConfig>)
 - [type Config](<#Config>)
   - [func ExtractConfig\(v \*viper.Viper, validate \*validator.Validate\) \(\*Config, error\)](<#ExtractConfig>)
-  - [func GetConfig\(c \*gin.Context\) \*Config](<#GetConfig>)
   - [func MustExtractConfig\(v \*viper.Viper, validate \*validator.Validate\) \*Config](<#MustExtractConfig>)
 - [type CookieConfig](<#CookieConfig>)
   - [func \(c CookieConfig\) SameSiteMode\(\) http.SameSite](<#CookieConfig.SameSiteMode>)
 - [type LoginConfig](<#LoginConfig>)
-- [type NamespaceConfig](<#NamespaceConfig>)
 - [type PasswordResetConfig](<#PasswordResetConfig>)
 - [type SecureConfig](<#SecureConfig>)
+- [type TenantConfig](<#TenantConfig>)
 
 
 ## Constants
@@ -37,33 +35,8 @@ const (
 )
 ```
 
-<a name="ConfigCtxName"></a>ConfigCtxName 是配置对象在 Gin 上下文中存储时使用的键名， 用于 ConfigMiddleware 注入和 GetConfig 提取配置。
-
-```go
-const ConfigCtxName = "config"
-```
-
-<a name="ConfigMiddleware"></a>
-## func [ConfigMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L265>)
-
-```go
-func ConfigMiddleware(cfg *Config) gin.HandlerFunc
-```
-
-ConfigMiddleware 创建一个将配置注入 Gin 上下文的中间件。
-
-该中间件在每次请求处理前将 Config 对象存入 Gin 上下文中， 键名为 ConfigCtxName（"config"），后续处理器可通过 GetConfig 提取使用。
-
-参数：
-
-- cfg: 需要注入到上下文的配置对象指针
-
-返回值：
-
-- gin.HandlerFunc: 可直接注册到 Gin 路由的中间件函数
-
 <a name="DescribeConfig"></a>
-## func [DescribeConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L320>)
+## func [DescribeConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L280>)
 
 ```go
 func DescribeConfig() config.ConfigDescriptions
@@ -72,7 +45,7 @@ func DescribeConfig() config.ConfigDescriptions
 DescribeConfig 返回 API 管理层配置项的元描述列表。
 
 <a name="AuthConfig"></a>
-## type [AuthConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L76-L104>)
+## type [AuthConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L71-L99>)
 
 AuthConfig 定义了 JWT 认证相关的完整配置。
 
@@ -111,7 +84,7 @@ type AuthConfig struct {
 ```
 
 <a name="AuthConfig.ExtractCryptoKey"></a>
-### func \(\*AuthConfig\) [ExtractCryptoKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L108>)
+### func \(\*AuthConfig\) [ExtractCryptoKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L103>)
 
 ```go
 func (a *AuthConfig) ExtractCryptoKey(kd *key.KeyDerivation) ([]byte, error)
@@ -120,7 +93,7 @@ func (a *AuthConfig) ExtractCryptoKey(kd *key.KeyDerivation) ([]byte, error)
 ExtractCryptoKey 从密钥派生器派生出 API 管理层专属的子密钥， 用于对敏感配置（如 JWT 密钥）进行加解密。
 
 <a name="AuthConfig.ToJwtRegisterClaims"></a>
-### func \(\*AuthConfig\) [ToJwtRegisterClaims](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L120>)
+### func \(\*AuthConfig\) [ToJwtRegisterClaims](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L115>)
 
 ```go
 func (a *AuthConfig) ToJwtRegisterClaims() jwt.RegisteredClaims
@@ -135,7 +108,7 @@ ToJwtRegisterClaims 将认证配置转换为 JWT 标准注册声明（Registered
 - jwt.RegisteredClaims: 可直接用于 jwt.Token 签名的标准声明
 
 <a name="CORSConfig"></a>
-## type [CORSConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L150-L163>)
+## type [CORSConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L145-L158>)
 
 CORSConfig 定义了跨域资源共享（CORS）策略配置。
 
@@ -151,7 +124,7 @@ type CORSConfig struct {
     AllowCredentials bool `mapstructure:"allowCredentials" default:"true" comment:"是否允许跨域请求携带凭证（Cookie、HTTP 认证等）"`
     // AllowHeaders 是允许的跨域请求头列表，
     // 客户端在预检请求（OPTIONS）中声明的自定义请求头必须在此列表中
-    AllowHeaders []string `mapstructure:"allowHeaders" default:"[\"Content-Type\", \"Content-Length\", \"Accept\", \"Accept-Encoding\", \"X-CSRF-Token\", \"Authorization\", \"Cache-Control\", \"X-Jwtoken\", \"X-Namespace\"]" comment:"允许的跨域请求头列表，需在预检请求中声明"`
+    AllowHeaders []string `mapstructure:"allowHeaders" default:"[\"Content-Type\", \"Content-Length\", \"Accept\", \"Accept-Encoding\", \"X-CSRF-Token\", \"Authorization\", \"Cache-Control\", \"X-Jwtoken\", \"X-Tenant\"]" comment:"允许的跨域请求头列表，需在预检请求中声明"`
     // AllowMethods 是允许的跨域 HTTP 方法列表，
     // 不在列表中的方法将被浏览器拒绝
     AllowMethods []string `mapstructure:"allowMethods" default:"[\"GET\", \"POST\", \"PUT\", \"DELETE\", \"OPTIONS\"]" comment:"允许的跨域 HTTP 方法列表"`
@@ -159,7 +132,7 @@ type CORSConfig struct {
 ```
 
 <a name="Config"></a>
-## type [Config](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L202-L229>)
+## type [Config](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L197-L224>)
 
 Config 是 API 管理层的顶层配置结构体，聚合了所有子模块的配置。
 
@@ -183,8 +156,8 @@ type Config struct {
     // 元素按网段类型解析（裸地址补 /32 或 /128，掩码外的位归一化为零），
     // 非法网段在配置提取阶段即报错，使启动失败而非带病运行
     TrustedProxies []serializer.CIDR `mapstructure:"trustedProxies" default:"[]" comment:"受信代理 IP / 网段列表，默认空表示不信任任何代理（ClientIP 退化为 TCP 对端地址），反向代理部署时须显式填入代理网段"`
-    // Namespace 是多命名空间（多租户）识别配置
-    Namespace NamespaceConfig `mapstructure:"namespace" comment:"多命名空间（多租户）识别配置"`
+    // Tenant 是多租户识别配置
+    Tenant TenantConfig `mapstructure:"tenant" comment:"多租户识别配置"`
     // Auth 是 JWT 认证相关配置
     Auth AuthConfig `mapstructure:"auth" comment:"JWT 认证相关配置"`
     // Secure 是 HTTP 安全响应头配置
@@ -197,7 +170,7 @@ type Config struct {
 ```
 
 <a name="ExtractConfig"></a>
-### func [ExtractConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L304>)
+### func [ExtractConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L264>)
 
 ```go
 func ExtractConfig(v *viper.Viper, validate *validator.Validate) (*Config, error)
@@ -221,27 +194,8 @@ ExtractConfig 从 Viper 实例中提取并校验 API 管理层的配置。
 - \*Config: 成功时返回填充并校验通过的配置结构体指针
 - error: 任一步骤失败时返回的错误
 
-<a name="GetConfig"></a>
-### func [GetConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L283>)
-
-```go
-func GetConfig(c *gin.Context) *Config
-```
-
-GetConfig 从 Gin 上下文中提取 API 管理层配置。
-
-该函数从 Gin 上下文中读取由 ConfigMiddleware 注入的配置对象。 如果上下文中不存在配置对象（通常意味着缺少 ConfigMiddleware 注册）， 将触发 panic，因为这属于程序初始化阶段的严重错误。
-
-参数：
-
-- c: Gin 请求上下文
-
-返回值：
-
-- \*Config: 上下文中的配置对象指针
-
 <a name="MustExtractConfig"></a>
-### func [MustExtractConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L311>)
+### func [MustExtractConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L271>)
 
 ```go
 func MustExtractConfig(v *viper.Viper, validate *validator.Validate) *Config
@@ -250,7 +204,7 @@ func MustExtractConfig(v *viper.Viper, validate *validator.Validate) *Config
 MustExtractConfig 从 Viper 实例中提取并校验 API 管理层配置；提取或校验失败时 panic。 用于初始化阶段快速失败（如路由注册、HTTP 服务启动、worker 处理器构造）， 避免把配置错误推迟到首个请求才暴露。
 
 <a name="CookieConfig"></a>
-## type [CookieConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L42-L60>)
+## type [CookieConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L37-L55>)
 
 CookieConfig 定义了 JWT 令牌在 Cookie 中的存储配置。
 
@@ -279,7 +233,7 @@ type CookieConfig struct {
 ```
 
 <a name="CookieConfig.SameSiteMode"></a>
-### func \(CookieConfig\) [SameSiteMode](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L65>)
+### func \(CookieConfig\) [SameSiteMode](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L60>)
 
 ```go
 func (c CookieConfig) SameSiteMode() http.SameSite
@@ -288,7 +242,7 @@ func (c CookieConfig) SameSiteMode() http.SameSite
 SameSiteMode 返回 Cookie 的 SameSite 属性值。 未配置或取值不在 lax/strict 内时按 lax 处理：配置提取阶段已校验取值， 这里的兜底只用于直接构造 CookieConfig 的调用方（如测试）。
 
 <a name="LoginConfig"></a>
-## type [LoginConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L236-L241>)
+## type [LoginConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L231-L236>)
 
 LoginConfig 定义密码登录接口的限流配置（登录专属项）。
 
@@ -303,26 +257,8 @@ type LoginConfig struct {
 }
 ```
 
-<a name="NamespaceConfig"></a>
-## type [NamespaceConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L137-L144>)
-
-NamespaceConfig 定义了多命名空间（多租户）的识别配置。
-
-在多租户架构中，请求需要携带命名空间标识以区分不同的租户环境。 该结构体定义了从 HTTP 请求头、查询参数和 Cookie 三种途径获取命名空间标识的键名， 中间件会按优先级依次检查这些途径来解析当前请求所属的命名空间。
-
-```go
-type NamespaceConfig struct {
-    // HeaderName 是携带命名空间标识的 HTTP 请求头名称
-    HeaderName string `mapstructure:"headerName" default:"X-Namespace" comment:"携带命名空间标识的 HTTP 请求头名称"`
-    // QueryName 是携带命名空间标识的 URL 查询参数名称
-    QueryName string `mapstructure:"queryName" default:"namespace" comment:"携带命名空间标识的 URL 查询参数名称"`
-    // CookieName 是携带命名空间标识的 Cookie 名称
-    CookieName string `mapstructure:"namespace" default:"namespace" comment:"携带命名空间标识的 Cookie 名称"`
-}
-```
-
 <a name="PasswordResetConfig"></a>
-## type [PasswordResetConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L244-L253>)
+## type [PasswordResetConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L239-L248>)
 
 PasswordResetConfig 定义了用户强制重置密码的配置（密码重置专属项）。
 
@@ -340,7 +276,7 @@ type PasswordResetConfig struct {
 ```
 
 <a name="SecureConfig"></a>
-## type [SecureConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L170-L195>)
+## type [SecureConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L165-L190>)
 
 SecureConfig 定义了 HTTP 安全响应头的完整配置。
 
@@ -372,5 +308,23 @@ type SecureConfig struct {
     PermissionsPolicy string `mapstructure:"permissionsPolicy" default:"geolocation=(),midi=(),sync-xhr=(),microphone=(),camera=(),magnetometer=(),gyroscope=(),fullscreen=(self),payment=()" comment:"控制浏览器功能权限（地理位置、摄像头、麦克风等）"`
     // CORS 是跨域资源共享策略配置，控制浏览器的跨域请求行为
     CORS CORSConfig `mapstructure:"cors" comment:"跨域资源共享（CORS）策略配置"`
+}
+```
+
+<a name="TenantConfig"></a>
+## type [TenantConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/config/config.go#L132-L139>)
+
+TenantConfig 定义了多租户的识别配置。
+
+在多租户架构中，请求需要携带租户标识以区分不同的租户环境。 该结构体定义了从 HTTP 请求头、查询参数和 Cookie 三种途径获取租户标识的键名， 中间件会按优先级依次检查这些途径来解析当前请求所属的租户。
+
+```go
+type TenantConfig struct {
+    // HeaderName 是携带租户标识的 HTTP 请求头名称
+    HeaderName string `mapstructure:"headerName" default:"X-Tenant" comment:"携带租户标识的 HTTP 请求头名称"`
+    // QueryName 是携带租户标识的 URL 查询参数名称
+    QueryName string `mapstructure:"queryName" default:"tenant" comment:"携带租户标识的 URL 查询参数名称"`
+    // CookieName 是携带租户标识的 Cookie 名称
+    CookieName string `mapstructure:"tenant" default:"tenant" comment:"携带租户标识的 Cookie 名称"`
 }
 ```

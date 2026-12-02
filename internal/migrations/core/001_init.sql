@@ -1,7 +1,7 @@
 -- +goose Up
--- 命名空间基表：users / groups / roles 与各命名空间隔离的业务表都以 name 作为归属标识。
--- system / default 两个内置命名空间由 002_fixtures.sql 种入，其余租户命名空间由管理接口创建。
-CREATE TABLE IF NOT EXISTS namespaces (
+-- 租户基表：users / groups / roles 与各租户隔离的业务表都以 name 作为归属标识。
+-- system / default 两个内置租户由 002_fixtures.sql 种入，其余租户由管理接口创建。
+CREATE TABLE IF NOT EXISTS tenants (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -12,29 +12,29 @@ CREATE TABLE IF NOT EXISTS namespaces (
     -- 属运营策略（需先定回收规则），不预置空状态。
     status VARCHAR(16) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended')),
     -- created_by 是创建者账号，创建后不变，用于追溯租户开通来源；必填，无归属方的内置行
-    -- 约定写全零 UUID（见 002_fixtures.sql 的内置命名空间种子），以「非空」表达「一定有来源」。
-    -- 与 users.owner_namespace 方向相反：前者是「谁开通了这个租户」，后者是「账号归属哪个租户」。
+    -- 约定写全零 UUID（见 002_fixtures.sql 的内置租户种子），以「非空」表达「一定有来源」。
+    -- 与 users.owner_tenant 方向相反：前者是「谁开通了这个租户」，后者是「账号归属哪个租户」。
     created_by UUID NOT NULL
 );
 
-COMMENT ON COLUMN namespaces.id IS 'the primary key of the namespace';
-COMMENT ON COLUMN namespaces.created_at IS 'the creation time of the namespace';
-COMMENT ON COLUMN namespaces.updated_at IS 'the last update time of the namespace';
-COMMENT ON COLUMN namespaces.name IS 'the unique name of the namespace';
-COMMENT ON COLUMN namespaces.description IS 'the optional description of the namespace';
-COMMENT ON COLUMN namespaces.status IS 'lifecycle status: active | suspended';
-COMMENT ON COLUMN namespaces.created_by IS 'the union id of the account that created this namespace';
+COMMENT ON COLUMN tenants.id IS 'the primary key of the tenant';
+COMMENT ON COLUMN tenants.created_at IS 'the creation time of the tenant';
+COMMENT ON COLUMN tenants.updated_at IS 'the last update time of the tenant';
+COMMENT ON COLUMN tenants.name IS 'the unique name of the tenant';
+COMMENT ON COLUMN tenants.description IS 'the optional description of the tenant';
+COMMENT ON COLUMN tenants.status IS 'lifecycle status: active | suspended';
+COMMENT ON COLUMN tenants.created_by IS 'the union id of the account that created this tenant';
 
--- users.owner_namespace 只取真实命名空间（system 或租户命名空间），内联外键引用 namespaces(name)；
--- groups / roles 的 owner_namespace 额外允许 "*"（共享内置用户组 / 共享角色），"*" 不是 namespaces 行，
--- 无法用普通外键表达，由应用层（NamespaceMiddleware 与管理员接口守卫）校验。
+-- users.owner_tenant 只取真实租户（system 或租户），内联外键引用 tenants(name)；
+-- groups / roles 的 owner_tenant 额外允许 "*"（共享内置用户组 / 共享角色），"*" 不是 tenants 行，
+-- 无法用普通外键表达，由应用层（TenantResolveMiddleware 与管理员接口守卫）校验。
 CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
     union_id UUID NOT NULL UNIQUE,
-    owner_namespace VARCHAR(64) NOT NULL DEFAULT 'system' REFERENCES namespaces (name) ON DELETE RESTRICT,
+    owner_tenant VARCHAR(64) NOT NULL DEFAULT 'system' REFERENCES tenants (name) ON DELETE RESTRICT,
     nickle_name VARCHAR(64) NOT NULL,
     username VARCHAR(64) NOT NULL UNIQUE,
     password BYTEA NOT NULL,
@@ -44,12 +44,12 @@ CREATE TABLE IF NOT EXISTS users (
     frontend_config_hash CHAR(64) NOT NULL DEFAULT '',
     frontend_config_version BIGINT NOT NULL DEFAULT 0,
     frontend_config_sync_enabled BOOLEAN NOT NULL DEFAULT true,
-    -- 当前命名空间：登录后默认落到哪个租户的权威来源（NULL 表示尚未选择）。
-    -- 外键引用 namespaces(name)：该值会被直接当作租户标识用于后续请求，必须指向真实存在的行；
+    -- 当前租户：登录后默认落到哪个租户的权威来源（NULL 表示尚未选择）。
+    -- 外键引用 tenants(name)：该值会被直接当作租户标识用于后续请求，必须指向真实存在的行；
     -- 租户被删除时由 ON DELETE SET NULL 自动清空，避免账号残留一个已不存在的偏好。
     -- 用 SET NULL 而非 RESTRICT：偏好不应阻止租户删除；用 SET NULL 而非 CASCADE：
     -- 级联删除会连带删掉账号。
-    current_namespace VARCHAR(32) REFERENCES namespaces (name) ON DELETE SET NULL
+    current_tenant VARCHAR(32) REFERENCES tenants (name) ON DELETE SET NULL
 );
 
 COMMENT ON COLUMN users.id IS 'the primary key of the user';
@@ -57,7 +57,7 @@ COMMENT ON COLUMN users.created_at IS 'the creation time of the user';
 COMMENT ON COLUMN users.updated_at IS 'the last update time of the user';
 COMMENT ON COLUMN users.deleted_at IS 'the soft delete time of the user, null means not deleted';
 COMMENT ON COLUMN users.union_id IS 'the unique uuid for the user';
-COMMENT ON COLUMN users.owner_namespace IS 'the owning namespace of the account, system means a platform account';
+COMMENT ON COLUMN users.owner_tenant IS 'the owning tenant of the account, system means a platform account';
 COMMENT ON COLUMN users.nickle_name IS 'the nickle name of the user';
 COMMENT ON COLUMN users.username IS 'the username of the user';
 COMMENT ON COLUMN users.password IS 'the encrypted password of the user';
@@ -67,27 +67,27 @@ COMMENT ON COLUMN users.frontend_config IS 'the user frontend page config, JSON 
 COMMENT ON COLUMN users.frontend_config_hash IS 'the sha256 hex digest of the frontend config, used for optimistic lock';
 COMMENT ON COLUMN users.frontend_config_version IS 'the version of the frontend config, incremented on each successful sync';
 COMMENT ON COLUMN users.frontend_config_sync_enabled IS 'whether the frontend config sync is enabled by the user';
-COMMENT ON COLUMN users.current_namespace IS 'the last namespace the user selected, null means not chosen yet';
+COMMENT ON COLUMN users.current_tenant IS 'the last tenant the user selected, null means not chosen yet';
 
-CREATE INDEX IF NOT EXISTS idx_users_owner_namespace ON users (owner_namespace);
+CREATE INDEX IF NOT EXISTS idx_users_owner_tenant ON users (owner_tenant);
 
--- 外键的 SET NULL 动作需要按 current_namespace 反查引用行，索引避免删除租户时全表扫描
-CREATE INDEX IF NOT EXISTS idx_users_current_namespace ON users (current_namespace);
+-- 外键的 SET NULL 动作需要按 current_tenant 反查引用行，索引避免删除租户时全表扫描
+CREATE INDEX IF NOT EXISTS idx_users_current_tenant ON users (current_tenant);
 
--- 命名空间邀请：把「已有账号」拉进某个租户指定用户组的凭据。
--- 与「创建用户即绑定归属」互补——账号保持自己的 owner_namespace，跨租户协作通过成员关系完成，
+-- 租户邀请：把「已有账号」拉进某个租户指定用户组的凭据。
+-- 与「创建用户即绑定归属」互补——账号保持自己的 owner_tenant，跨租户协作通过成员关系完成，
 -- 因此不放开 username / email 的全局唯一约束。
 --   code              兑换码，一次性使用；库内只存随机串本身（不落哈希：凭据短、用量小，
 --                     且需要支持列表回显给管理员转达，落哈希会失去可转达性）
---   group_name        兑换后加入的用户组名（按邀请所属命名空间解析：本命名空间优先、其次共享内置组，
+--   group_name        兑换后加入的用户组名（按邀请所属租户解析：本租户优先、其次共享内置组，
 --                     与 UserGroupJoin 的解析规则一致；不在兑换时快照 group 主键，避免组被改归属后错绑）
 --   invited_union_id  指定受邀账号；为空表示「持码即可兑换」
 --   used_at/used_by   兑换痕迹，用于审计与防重用
-CREATE TABLE IF NOT EXISTS namespace_invitations (
+CREATE TABLE IF NOT EXISTS tenant_invitations (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces (name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants (name) ON DELETE CASCADE,
     code VARCHAR(64) NOT NULL UNIQUE,
     group_name VARCHAR(32) NOT NULL,
     invited_union_id UUID,
@@ -98,17 +98,17 @@ CREATE TABLE IF NOT EXISTS namespace_invitations (
     created_by UUID NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_namespace_invitations_namespace_name ON namespace_invitations (namespace_name);
+CREATE INDEX IF NOT EXISTS idx_tenant_invitations_tenant_name ON tenant_invitations (tenant_name);
 
-COMMENT ON COLUMN namespace_invitations.namespace_name IS 'the namespace the invitee joins, cascade delete with the namespace';
-COMMENT ON COLUMN namespace_invitations.code IS 'the one-time redemption code, shown to administrators for handover';
-COMMENT ON COLUMN namespace_invitations.group_name IS 'the group the invitee joins after redeeming, resolved within namespace_name';
-COMMENT ON COLUMN namespace_invitations.invited_union_id IS 'the designated invitee, null means anyone holding the code may redeem';
-COMMENT ON COLUMN namespace_invitations.expires_at IS 'the expiry time, null means never expires';
-COMMENT ON COLUMN namespace_invitations.used_at IS 'the redemption time, null means not redeemed yet';
-COMMENT ON COLUMN namespace_invitations.used_by_union_id IS 'the account that redeemed the invitation';
-COMMENT ON COLUMN namespace_invitations.revoked_at IS 'the revoke time set by an administrator, null means not revoked; revoked rows are kept for audit';
-COMMENT ON COLUMN namespace_invitations.created_by IS 'the account that created the invitation';
+COMMENT ON COLUMN tenant_invitations.tenant_name IS 'the tenant the invitee joins, cascade delete with the tenant';
+COMMENT ON COLUMN tenant_invitations.code IS 'the one-time redemption code, shown to administrators for handover';
+COMMENT ON COLUMN tenant_invitations.group_name IS 'the group the invitee joins after redeeming, resolved within tenant_name';
+COMMENT ON COLUMN tenant_invitations.invited_union_id IS 'the designated invitee, null means anyone holding the code may redeem';
+COMMENT ON COLUMN tenant_invitations.expires_at IS 'the expiry time, null means never expires';
+COMMENT ON COLUMN tenant_invitations.used_at IS 'the redemption time, null means not redeemed yet';
+COMMENT ON COLUMN tenant_invitations.used_by_union_id IS 'the account that redeemed the invitation';
+COMMENT ON COLUMN tenant_invitations.revoked_at IS 'the revoke time set by an administrator, null means not revoked; revoked rows are kept for audit';
+COMMENT ON COLUMN tenant_invitations.created_by IS 'the account that created the invitation';
 
 CREATE TABLE IF NOT EXISTS user_password_resets (
     id SERIAL PRIMARY KEY,
@@ -138,23 +138,23 @@ CREATE TABLE IF NOT EXISTS groups (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    owner_namespace VARCHAR(64) NOT NULL DEFAULT 'system',
+    owner_tenant VARCHAR(64) NOT NULL DEFAULT 'system',
     name VARCHAR(32) NOT NULL,
     description VARCHAR(256),
     builtin BOOLEAN NOT NULL DEFAULT false
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_groups_owner_namespace_name
-    ON groups (owner_namespace, name);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_groups_owner_tenant_name
+    ON groups (owner_tenant, name);
 
-CREATE INDEX IF NOT EXISTS idx_groups_owner_namespace
-    ON groups (owner_namespace);
+CREATE INDEX IF NOT EXISTS idx_groups_owner_tenant
+    ON groups (owner_tenant);
 
 COMMENT ON COLUMN groups.id IS 'the primary key of the group';
 COMMENT ON COLUMN groups.created_at IS 'the creation time of the group';
 COMMENT ON COLUMN groups.updated_at IS 'the last update time of the group';
-COMMENT ON COLUMN groups.owner_namespace IS 'the owning namespace of the group: system, a tenant namespace, or * for shared builtin groups';
-COMMENT ON COLUMN groups.name IS 'the name of the group, unique within its owning namespace';
+COMMENT ON COLUMN groups.owner_tenant IS 'the owning tenant of the group: system, a tenant, or * for shared builtin groups';
+COMMENT ON COLUMN groups.name IS 'the name of the group, unique within its owning tenant';
 COMMENT ON COLUMN groups.description IS 'the optional description of the group';
 COMMENT ON COLUMN groups.builtin IS 'whether the group is builtin, builtin groups cannot be deleted, renamed or have their roles changed';
 
@@ -162,7 +162,7 @@ CREATE TABLE IF NOT EXISTS capturers (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     name VARCHAR(32) NOT NULL,
     version VARCHAR(32) NOT NULL
 );
@@ -170,12 +170,12 @@ CREATE TABLE IF NOT EXISTS capturers (
 COMMENT ON COLUMN capturers.id IS 'the primary key of the capturer';
 COMMENT ON COLUMN capturers.created_at IS 'the creation time of the capturer';
 COMMENT ON COLUMN capturers.updated_at IS 'the last update time of the capturer';
-COMMENT ON COLUMN capturers.namespace_name IS 'the namespace capturer belongs to';
+COMMENT ON COLUMN capturers.tenant_name IS 'the tenant capturer belongs to';
 COMMENT ON COLUMN capturers.name IS 'the name of the capturer';
 COMMENT ON COLUMN capturers.version IS 'the version of the capturer';
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_capturers_namespace_name_name_version
-    ON capturers (namespace_name, name, version);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_capturers_tenant_name_name_version
+    ON capturers (tenant_name, name, version);
 
 CREATE TABLE IF NOT EXISTS access_keys (
     id SERIAL PRIMARY KEY,
@@ -203,28 +203,28 @@ COMMENT ON COLUMN access_keys.domains IS 'the available domains of the access ke
 COMMENT ON COLUMN access_keys.expired_at IS 'time to live of the access key, nil means no expired';
 COMMENT ON COLUMN access_keys.last_access_at IS 'the time any user last use this access key to access service';
 
--- 访问密钥与命名空间的多对多绑定：密钥只在其绑定的命名空间内生效（web 与 reporter 两个领域共用）。
--- 以命名空间名称而非 id 关联：请求期直接按名称比较，且 namespaces.name 已是唯一键。
-CREATE TABLE IF NOT EXISTS access_key_namespaces (
+-- 访问密钥与租户的多对多绑定：密钥只在其绑定的租户内生效（web 与 reporter 两个领域共用）。
+-- 以租户名称而非 id 关联：请求期直接按名称比较，且 tenants.name 已是唯一键。
+CREATE TABLE IF NOT EXISTS access_key_tenants (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     access_key_id INT NOT NULL REFERENCES access_keys(id) ON DELETE CASCADE,
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON UPDATE CASCADE ON DELETE CASCADE
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON UPDATE CASCADE ON DELETE CASCADE
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_access_key_namespaces_access_key_id_namespace_name
-    ON access_key_namespaces (access_key_id, namespace_name);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_access_key_tenants_access_key_id_tenant_name
+    ON access_key_tenants (access_key_id, tenant_name);
 
--- 支撑「某命名空间下有哪些密钥」的反向查询
-CREATE INDEX IF NOT EXISTS idx_access_key_namespaces_namespace_name
-    ON access_key_namespaces (namespace_name);
+-- 支撑「某租户下有哪些密钥」的反向查询
+CREATE INDEX IF NOT EXISTS idx_access_key_tenants_tenant_name
+    ON access_key_tenants (tenant_name);
 
-COMMENT ON COLUMN access_key_namespaces.id IS 'the primary key of the access key namespace binding';
-COMMENT ON COLUMN access_key_namespaces.created_at IS 'the creation time of the binding';
-COMMENT ON COLUMN access_key_namespaces.updated_at IS 'the last update time of the binding';
-COMMENT ON COLUMN access_key_namespaces.access_key_id IS 'the bound access key, cascade delete with the access key';
-COMMENT ON COLUMN access_key_namespaces.namespace_name IS 'the only namespace where the access key takes effect';
+COMMENT ON COLUMN access_key_tenants.id IS 'the primary key of the access key tenant binding';
+COMMENT ON COLUMN access_key_tenants.created_at IS 'the creation time of the binding';
+COMMENT ON COLUMN access_key_tenants.updated_at IS 'the last update time of the binding';
+COMMENT ON COLUMN access_key_tenants.access_key_id IS 'the bound access key, cascade delete with the access key';
+COMMENT ON COLUMN access_key_tenants.tenant_name IS 'the only tenant where the access key takes effect';
 
 CREATE TABLE IF NOT EXISTS rbac_policies (
     id SERIAL PRIMARY KEY,
@@ -243,17 +243,17 @@ COMMENT ON COLUMN rbac_policies.id IS 'the primary key of the policy';
 COMMENT ON COLUMN rbac_policies.created_at IS 'the creation time of the policy';
 COMMENT ON COLUMN rbac_policies.updated_at IS 'the last update time of the policy';
 COMMENT ON COLUMN rbac_policies.ptype IS 'the type of the policy, only ''p''(policy) and ''g''(group)';
-COMMENT ON COLUMN rbac_policies.v0 IS 'p(group node group:<owner_namespace>/<name>) OR g(user union id)';
+COMMENT ON COLUMN rbac_policies.v0 IS 'p(group node group:<owner_tenant>/<name>) OR g(user union id)';
 COMMENT ON COLUMN rbac_policies.v1 IS 'p(target object name) OR g(group node)';
-COMMENT ON COLUMN rbac_policies.v2 IS 'p(action name) OR g(namespace)';
-COMMENT ON COLUMN rbac_policies.v3 IS 'p(namespace) OR g(blank)';
+COMMENT ON COLUMN rbac_policies.v2 IS 'p(action name) OR g(tenant)';
+COMMENT ON COLUMN rbac_policies.v3 IS 'p(tenant) OR g(blank)';
 COMMENT ON COLUMN rbac_policies.v4 IS 'reserved column for gorm-adapter, blank';
 COMMENT ON COLUMN rbac_policies.v5 IS 'reserved column for gorm-adapter, blank';
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_rbac_policies_ptype_v0_v1_v2_v3
     ON rbac_policies (ptype, v0, v1, v2, v3);
 
--- 支撑「某命名空间的成员」查询与用户可见性过滤
+-- 支撑「某租户的成员」查询与用户可见性过滤
 CREATE INDEX IF NOT EXISTS idx_rbac_policies_ptype_v2
     ON rbac_policies (ptype, v2);
 
@@ -274,27 +274,27 @@ COMMENT ON COLUMN rbac_policy_templates.created_at IS 'the creation time of the 
 COMMENT ON COLUMN rbac_policy_templates.updated_at IS 'the last update time of the policy template';
 COMMENT ON COLUMN rbac_policy_templates.target IS 'the target object name of the policy template';
 COMMENT ON COLUMN rbac_policy_templates.action IS 'the action name of the policy template';
-COMMENT ON COLUMN rbac_policy_templates.scope IS 'the applicable scope of the policy template: system or namespace';
+COMMENT ON COLUMN rbac_policy_templates.scope IS 'the applicable scope of the policy template: system or tenant';
 
 -- 角色（roles）：一组权限模板的集合，只用于写入期生成用户组的 p 行，不参与运行时鉴权。
 CREATE TABLE IF NOT EXISTS roles (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    owner_namespace VARCHAR(64) NOT NULL DEFAULT 'system',
+    owner_tenant VARCHAR(64) NOT NULL DEFAULT 'system',
     name VARCHAR(32) NOT NULL,
     description VARCHAR(256) NOT NULL DEFAULT '',
     builtin BOOLEAN NOT NULL DEFAULT false
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_roles_owner_namespace_name
-    ON roles (owner_namespace, name);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_roles_owner_tenant_name
+    ON roles (owner_tenant, name);
 
 COMMENT ON COLUMN roles.id IS 'the primary key of the role';
 COMMENT ON COLUMN roles.created_at IS 'the creation time of the role';
 COMMENT ON COLUMN roles.updated_at IS 'the last update time of the role';
-COMMENT ON COLUMN roles.owner_namespace IS 'the owning namespace of the role: system, a tenant namespace, or * for shared roles';
-COMMENT ON COLUMN roles.name IS 'the name of the role, unique within its owning namespace';
+COMMENT ON COLUMN roles.owner_tenant IS 'the owning tenant of the role: system, a tenant, or * for shared roles';
+COMMENT ON COLUMN roles.name IS 'the name of the role, unique within its owning tenant';
 COMMENT ON COLUMN roles.description IS 'the optional description of the role';
 COMMENT ON COLUMN roles.builtin IS 'whether the role is builtin, builtin roles cannot be modified through management APIs';
 
@@ -338,7 +338,7 @@ CREATE TABLE IF NOT EXISTS notification_channels (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     name VARCHAR(128) NOT NULL,
     type VARCHAR(32) NOT NULL,
     enabled BOOLEAN NOT NULL DEFAULT true,
@@ -346,17 +346,17 @@ CREATE TABLE IF NOT EXISTS notification_channels (
     description VARCHAR(256) NOT NULL DEFAULT ''
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_notification_channels_namespace_name
-    ON notification_channels (namespace_name, name);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_notification_channels_tenant_name
+    ON notification_channels (tenant_name, name);
 
-CREATE INDEX IF NOT EXISTS idx_notification_channels_namespace
-    ON notification_channels (namespace_name);
+CREATE INDEX IF NOT EXISTS idx_notification_channels_tenant
+    ON notification_channels (tenant_name);
 
 COMMENT ON COLUMN notification_channels.id IS 'the primary key of the notification channel';
 COMMENT ON COLUMN notification_channels.created_at IS 'the creation time of the notification channel';
 COMMENT ON COLUMN notification_channels.updated_at IS 'the last update time of the notification channel';
-COMMENT ON COLUMN notification_channels.namespace_name IS 'the namespace the notification channel belongs to';
-COMMENT ON COLUMN notification_channels.name IS 'the unique name of the notification channel within its namespace';
+COMMENT ON COLUMN notification_channels.tenant_name IS 'the tenant the notification channel belongs to';
+COMMENT ON COLUMN notification_channels.name IS 'the unique name of the notification channel within its tenant';
 COMMENT ON COLUMN notification_channels.type IS 'the channel type key, e.g. email or webhook';
 COMMENT ON COLUMN notification_channels.enabled IS 'is the notification channel enabled';
 COMMENT ON COLUMN notification_channels.config IS 'the channel configuration (JSON text, may contain credentials), encrypted at rest as BYTEA';
@@ -366,7 +366,7 @@ CREATE TABLE IF NOT EXISTS notification_targets (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     name VARCHAR(128) NOT NULL,
     channel_id INT NOT NULL REFERENCES notification_channels(id) ON DELETE CASCADE,
     type VARCHAR(32) NOT NULL,
@@ -376,11 +376,11 @@ CREATE TABLE IF NOT EXISTS notification_targets (
     description VARCHAR(256) NOT NULL DEFAULT ''
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_notification_targets_namespace_name
-    ON notification_targets (namespace_name, name);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_notification_targets_tenant_name
+    ON notification_targets (tenant_name, name);
 
-CREATE INDEX IF NOT EXISTS idx_notification_targets_namespace
-    ON notification_targets (namespace_name);
+CREATE INDEX IF NOT EXISTS idx_notification_targets_tenant
+    ON notification_targets (tenant_name);
 
 CREATE INDEX IF NOT EXISTS idx_notification_targets_channel_id
     ON notification_targets (channel_id);
@@ -388,8 +388,8 @@ CREATE INDEX IF NOT EXISTS idx_notification_targets_channel_id
 COMMENT ON COLUMN notification_targets.id IS 'the primary key of the notification target';
 COMMENT ON COLUMN notification_targets.created_at IS 'the creation time of the notification target';
 COMMENT ON COLUMN notification_targets.updated_at IS 'the last update time of the notification target';
-COMMENT ON COLUMN notification_targets.namespace_name IS 'the namespace the notification target belongs to';
-COMMENT ON COLUMN notification_targets.name IS 'the unique name of the notification target within its namespace';
+COMMENT ON COLUMN notification_targets.tenant_name IS 'the tenant the notification target belongs to';
+COMMENT ON COLUMN notification_targets.name IS 'the unique name of the notification target within its tenant';
 COMMENT ON COLUMN notification_targets.channel_id IS 'the notification channel id the target belongs to';
 COMMENT ON COLUMN notification_targets.type IS 'the snapshot of the channel type key, e.g. email or webhook';
 COMMENT ON COLUMN notification_targets.enabled IS 'is the notification target enabled';
@@ -401,24 +401,24 @@ CREATE TABLE IF NOT EXISTS notification_groups (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     name VARCHAR(128) NOT NULL,
     is_default BOOLEAN NOT NULL DEFAULT false,
     description VARCHAR(256) NOT NULL DEFAULT ''
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_notification_groups_namespace_name
-    ON notification_groups (namespace_name, name);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_notification_groups_tenant_name
+    ON notification_groups (tenant_name, name);
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_notification_groups_namespace_default
-    ON notification_groups (namespace_name) WHERE is_default;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_notification_groups_tenant_default
+    ON notification_groups (tenant_name) WHERE is_default;
 
 COMMENT ON COLUMN notification_groups.id IS 'the primary key of the notification group';
 COMMENT ON COLUMN notification_groups.created_at IS 'the creation time of the notification group';
 COMMENT ON COLUMN notification_groups.updated_at IS 'the last update time of the notification group';
-COMMENT ON COLUMN notification_groups.namespace_name IS 'the namespace the notification group belongs to';
-COMMENT ON COLUMN notification_groups.name IS 'the unique name of the notification group within its namespace';
-COMMENT ON COLUMN notification_groups.is_default IS 'whether the group is the default group of the namespace, at most one default group per namespace';
+COMMENT ON COLUMN notification_groups.tenant_name IS 'the tenant the notification group belongs to';
+COMMENT ON COLUMN notification_groups.name IS 'the unique name of the notification group within its tenant';
+COMMENT ON COLUMN notification_groups.is_default IS 'whether the group is the default group of the tenant, at most one default group per tenant';
 COMMENT ON COLUMN notification_groups.description IS 'the optional description of the notification group';
 
 CREATE TABLE IF NOT EXISTS notification_group_targets (
@@ -445,7 +445,7 @@ CREATE TABLE IF NOT EXISTS notification_records (
     id BIGSERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     event_type VARCHAR(32) NOT NULL DEFAULT '',
     event_id BIGINT NOT NULL,
     group_id INT NOT NULL DEFAULT 0,
@@ -462,8 +462,8 @@ CREATE TABLE IF NOT EXISTS notification_records (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_notification_records_event_target
     ON notification_records (event_type, event_id, target_id);
 
-CREATE INDEX IF NOT EXISTS idx_notification_records_namespace_created_at
-    ON notification_records (namespace_name, created_at);
+CREATE INDEX IF NOT EXISTS idx_notification_records_tenant_created_at
+    ON notification_records (tenant_name, created_at);
 
 CREATE INDEX IF NOT EXISTS idx_notification_records_channel_id
     ON notification_records (channel_id);
@@ -471,7 +471,7 @@ CREATE INDEX IF NOT EXISTS idx_notification_records_channel_id
 COMMENT ON COLUMN notification_records.id IS 'the primary key of the notification record';
 COMMENT ON COLUMN notification_records.created_at IS 'the creation time of the notification record';
 COMMENT ON COLUMN notification_records.updated_at IS 'the last update time of the notification record';
-COMMENT ON COLUMN notification_records.namespace_name IS 'the namespace the notification record belongs to';
+COMMENT ON COLUMN notification_records.tenant_name IS 'the tenant the notification record belongs to';
 COMMENT ON COLUMN notification_records.event_type IS 'the event type identifying what event the notification record''s event id refers to, e.g. tag event';
 COMMENT ON COLUMN notification_records.event_id IS 'the tag event id that triggered the notification';
 COMMENT ON COLUMN notification_records.group_id IS 'the notification group id at the sending time, 0 means not bound';
@@ -489,7 +489,7 @@ CREATE TABLE IF NOT EXISTS notification_templates (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     event VARCHAR(64) NOT NULL,
     channel_type VARCHAR(32) NOT NULL,
     language VARCHAR(32) NOT NULL,
@@ -499,17 +499,17 @@ CREATE TABLE IF NOT EXISTS notification_templates (
     description VARCHAR(256) NOT NULL DEFAULT ''
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_notification_templates_namespace_event_channel_language
-    ON notification_templates (namespace_name, event, channel_type, language);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_notification_templates_tenant_event_channel_language
+    ON notification_templates (tenant_name, event, channel_type, language);
 
-CREATE INDEX IF NOT EXISTS idx_notification_templates_namespace
-    ON notification_templates (namespace_name);
+CREATE INDEX IF NOT EXISTS idx_notification_templates_tenant
+    ON notification_templates (tenant_name);
 
 COMMENT ON COLUMN notification_templates.id IS 'the primary key of the notification template';
 COMMENT ON COLUMN notification_templates.created_at IS 'the creation time of the notification template';
 COMMENT ON COLUMN notification_templates.updated_at IS 'the last update time of the notification template';
 COMMENT ON COLUMN notification_templates.deleted_at IS 'the soft delete time of the notification template, null means not deleted';
-COMMENT ON COLUMN notification_templates.namespace_name IS 'the namespace the notification template belongs to';
+COMMENT ON COLUMN notification_templates.tenant_name IS 'the tenant the notification template belongs to';
 COMMENT ON COLUMN notification_templates.event IS 'the event type key the template renders for, e.g. tag event record';
 COMMENT ON COLUMN notification_templates.channel_type IS 'the channel type key the template applies to, * means all channels';
 COMMENT ON COLUMN notification_templates.language IS 'the language the template is written in, * means all languages';
@@ -522,7 +522,7 @@ CREATE TABLE IF NOT EXISTS tag_event_rules (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     name VARCHAR(255) NOT NULL,
     enabled BOOLEAN NOT NULL DEFAULT true,
     notification_group_id INT REFERENCES notification_groups(id) ON DELETE SET NULL,
@@ -535,10 +535,10 @@ CREATE TABLE IF NOT EXISTS tag_event_rules (
 COMMENT ON COLUMN tag_event_rules.id IS 'the primary key of the tag event rule';
 COMMENT ON COLUMN tag_event_rules.created_at IS 'the creation time of the tag event rule';
 COMMENT ON COLUMN tag_event_rules.updated_at IS 'the last update time of the tag event rule';
-COMMENT ON COLUMN tag_event_rules.namespace_name IS 'the namespace the tag event rule belongs to';
+COMMENT ON COLUMN tag_event_rules.tenant_name IS 'the tenant the tag event rule belongs to';
 COMMENT ON COLUMN tag_event_rules.name IS 'the unique name of the tag event rule';
 COMMENT ON COLUMN tag_event_rules.enabled IS 'enable status of the tag event rule';
-COMMENT ON COLUMN tag_event_rules.notification_group_id IS 'the bound notification group id, null means not bound and the default group of the namespace is used';
+COMMENT ON COLUMN tag_event_rules.notification_group_id IS 'the bound notification group id, null means not bound and the default group of the tenant is used';
 COMMENT ON COLUMN tag_event_rules.notification_target_id IS 'the directly-bound notification target id, null means not bound; used to notify a single target without a group';
 COMMENT ON COLUMN tag_event_rules.match_all IS 'whether all conditions must match to trigger the event; false (default) means any condition matches';
 COMMENT ON COLUMN tag_event_rules.description IS 'the optional description of the tag event rule';
@@ -578,7 +578,7 @@ CREATE TABLE IF NOT EXISTS tag_event_rule_versions (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     rule_id INT NOT NULL REFERENCES tag_event_rules(id) ON DELETE CASCADE,
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     version INT NOT NULL,
     name VARCHAR(255) NOT NULL,
     match_all BOOLEAN NOT NULL DEFAULT false,
@@ -597,7 +597,7 @@ COMMENT ON COLUMN tag_event_rule_versions.id IS 'the primary key of the tag even
 COMMENT ON COLUMN tag_event_rule_versions.created_at IS 'the creation time of the tag event rule version';
 COMMENT ON COLUMN tag_event_rule_versions.updated_at IS 'the last update time of the tag event rule version';
 COMMENT ON COLUMN tag_event_rule_versions.rule_id IS 'the tag event rule this version belongs to';
-COMMENT ON COLUMN tag_event_rule_versions.namespace_name IS 'the namespace of the tag event rule at the snapshot time';
+COMMENT ON COLUMN tag_event_rule_versions.tenant_name IS 'the tenant of the tag event rule at the snapshot time';
 COMMENT ON COLUMN tag_event_rule_versions.version IS 'the incremental version number of the tag event rule, starting from 1';
 COMMENT ON COLUMN tag_event_rule_versions.name IS 'the name of the tag event rule at the snapshot time';
 COMMENT ON COLUMN tag_event_rule_versions.match_all IS 'whether all conditions must match to trigger the event at the snapshot time; false (default) means any condition matches';
@@ -609,7 +609,7 @@ CREATE TABLE IF NOT EXISTS tag_event_records (
     id BIGSERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     rule_id INT NOT NULL REFERENCES tag_event_rules(id) ON DELETE CASCADE,
     rule_name VARCHAR(255) NOT NULL,
     match_all BOOLEAN NOT NULL DEFAULT false,
@@ -621,11 +621,11 @@ CREATE TABLE IF NOT EXISTS tag_event_records (
 COMMENT ON COLUMN tag_event_records.id IS 'the primary key of the tag event record';
 COMMENT ON COLUMN tag_event_records.created_at IS 'the creation time of the tag event record';
 COMMENT ON COLUMN tag_event_records.updated_at IS 'the last update time of the tag event record';
-COMMENT ON COLUMN tag_event_records.namespace_name IS 'the namespace the tag event record belongs to';
+COMMENT ON COLUMN tag_event_records.tenant_name IS 'the tenant the tag event record belongs to';
 COMMENT ON COLUMN tag_event_records.rule_id IS 'the tag event rule that triggered the tag event record';
 COMMENT ON COLUMN tag_event_records.rule_name IS 'the name of the tag event rule at the trigger time';
 COMMENT ON COLUMN tag_event_records.match_all IS 'whether all conditions must match to trigger the event';
-COMMENT ON COLUMN tag_event_records.dedup_key IS 'the sha256 hex suppression fingerprint of the event, namespace + rule id + sorted hit group keys';
+COMMENT ON COLUMN tag_event_records.dedup_key IS 'the sha256 hex suppression fingerprint of the event, tenant + rule id + sorted hit group keys';
 COMMENT ON COLUMN tag_event_records.status IS 'the status of the tag event record: pending/alerting/suppressed/closed';
 COMMENT ON COLUMN tag_event_records.detected_at IS 'the detection time of the tag event record';
 
@@ -675,20 +675,20 @@ CREATE TABLE IF NOT EXISTS tag_rules (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     name VARCHAR(128) NOT NULL,
     description VARCHAR(512) NOT NULL DEFAULT '',
     model VARCHAR(255) NOT NULL,
     rego TEXT NOT NULL,
     reveal_fields JSONB NOT NULL DEFAULT '[]'::jsonb,
     enabled BOOLEAN NOT NULL DEFAULT true,
-    CONSTRAINT uq_tag_rules_namespace_name_model_name UNIQUE (namespace_name, model, name)
+    CONSTRAINT uq_tag_rules_tenant_name_model_name UNIQUE (tenant_name, model, name)
 );
 
 COMMENT ON COLUMN tag_rules.id IS 'the primary key of the tag rule';
 COMMENT ON COLUMN tag_rules.created_at IS 'the creation time of the tag rule';
 COMMENT ON COLUMN tag_rules.updated_at IS 'the last update time of the tag rule';
-COMMENT ON COLUMN tag_rules.namespace_name IS 'the namespace the tag rule belongs to';
+COMMENT ON COLUMN tag_rules.tenant_name IS 'the tenant the tag rule belongs to';
 COMMENT ON COLUMN tag_rules.name IS 'the unique name of the rule within its group';
 COMMENT ON COLUMN tag_rules.description IS 'the description of the rule';
 COMMENT ON COLUMN tag_rules.model IS 'the target model type key, e.g. zhongkuisec.com/zhongkui/internal/models/network.HttpTransport';
@@ -701,7 +701,7 @@ CREATE TABLE IF NOT EXISTS tag_rule_versions (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     rule_id INT NOT NULL REFERENCES tag_rules(id) ON DELETE CASCADE,
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     version INT NOT NULL,
     name VARCHAR(128) NOT NULL,
     description VARCHAR(512) NOT NULL DEFAULT '',
@@ -717,7 +717,7 @@ COMMENT ON COLUMN tag_rule_versions.id IS 'the primary key of the tag rule versi
 COMMENT ON COLUMN tag_rule_versions.created_at IS 'the creation time of the tag rule version';
 COMMENT ON COLUMN tag_rule_versions.updated_at IS 'the last update time of the tag rule version';
 COMMENT ON COLUMN tag_rule_versions.rule_id IS 'the tag rule this version belongs to';
-COMMENT ON COLUMN tag_rule_versions.namespace_name IS 'the namespace of the tag rule at the snapshot time';
+COMMENT ON COLUMN tag_rule_versions.tenant_name IS 'the tenant of the tag rule at the snapshot time';
 COMMENT ON COLUMN tag_rule_versions.version IS 'the incremental version number of the rule, starting from 1';
 COMMENT ON COLUMN tag_rule_versions.name IS 'the name of the rule at the snapshot time';
 COMMENT ON COLUMN tag_rule_versions.description IS 'the description of the rule at the snapshot time';
@@ -728,20 +728,20 @@ CREATE TABLE IF NOT EXISTS tag_rule_samples (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     model VARCHAR(255) NOT NULL,
     name VARCHAR(128) NOT NULL,
     input JSONB NOT NULL,
     description VARCHAR(512) NOT NULL DEFAULT '',
-    CONSTRAINT uq_tag_rule_samples_namespace_name_model_name UNIQUE (namespace_name, model, name)
+    CONSTRAINT uq_tag_rule_samples_tenant_name_model_name UNIQUE (tenant_name, model, name)
 );
 
 COMMENT ON COLUMN tag_rule_samples.id IS 'the primary key of the tag rule sample';
 COMMENT ON COLUMN tag_rule_samples.created_at IS 'the creation time of the tag rule sample';
 COMMENT ON COLUMN tag_rule_samples.updated_at IS 'the last update time of the tag rule sample';
-COMMENT ON COLUMN tag_rule_samples.namespace_name IS 'the namespace the tag rule sample belongs to';
+COMMENT ON COLUMN tag_rule_samples.tenant_name IS 'the tenant the tag rule sample belongs to';
 COMMENT ON COLUMN tag_rule_samples.model IS 'the target model type key, e.g. zhongkuisec.com/zhongkui/internal/models/network.HttpTransport';
-COMMENT ON COLUMN tag_rule_samples.name IS 'the unique name of the sample within the namespace and the model';
+COMMENT ON COLUMN tag_rule_samples.name IS 'the unique name of the sample within the tenant and the model';
 COMMENT ON COLUMN tag_rule_samples.input IS 'the sample input document, a JSON serialization of the target model instance';
 COMMENT ON COLUMN tag_rule_samples.description IS 'the description of the sample';
 
@@ -749,7 +749,7 @@ CREATE TABLE IF NOT EXISTS datasources (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     name VARCHAR(128) NOT NULL,
     type VARCHAR(16) NOT NULL,
     enabled BOOLEAN NOT NULL DEFAULT true,
@@ -757,14 +757,14 @@ CREATE TABLE IF NOT EXISTS datasources (
     description VARCHAR(256) NOT NULL DEFAULT ''
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_datasources_namespace_name ON datasources (namespace_name, name);
-CREATE INDEX IF NOT EXISTS idx_datasources_namespace ON datasources (namespace_name);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_datasources_tenant_name ON datasources (tenant_name, name);
+CREATE INDEX IF NOT EXISTS idx_datasources_tenant ON datasources (tenant_name);
 
 COMMENT ON COLUMN datasources.id IS 'the primary key of the datasource';
 COMMENT ON COLUMN datasources.created_at IS 'the creation time of the datasource';
 COMMENT ON COLUMN datasources.updated_at IS 'the last update time of the datasource';
-COMMENT ON COLUMN datasources.namespace_name IS 'the namespace the datasource belongs to';
-COMMENT ON COLUMN datasources.name IS 'the unique name of the datasource within its namespace, used as the bare-name vtable';
+COMMENT ON COLUMN datasources.tenant_name IS 'the tenant the datasource belongs to';
+COMMENT ON COLUMN datasources.name IS 'the unique name of the datasource within its tenant, used as the bare-name vtable';
 COMMENT ON COLUMN datasources.type IS 'the datasource type key, e.g. redis or mysql';
 COMMENT ON COLUMN datasources.enabled IS 'is the datasource enabled';
 COMMENT ON COLUMN datasources.config IS 'the connection config (JSON text, may contain credentials), encrypted at rest as BYTEA';
@@ -777,7 +777,7 @@ CREATE TABLE IF NOT EXISTS knowledge_documents (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     title VARCHAR(256) NOT NULL,
     content BYTEA,
     chunk_count INT NOT NULL DEFAULT 0,
@@ -792,14 +792,14 @@ CREATE TABLE IF NOT EXISTS knowledge_documents (
     last_used_at TIMESTAMPTZ
 );
 
-CREATE INDEX IF NOT EXISTS idx_knowledge_documents_namespace
-    ON knowledge_documents (namespace_name);
+CREATE INDEX IF NOT EXISTS idx_knowledge_documents_tenant
+    ON knowledge_documents (tenant_name);
 
 COMMENT ON COLUMN knowledge_documents.id IS 'the primary key of the knowledge document';
 COMMENT ON COLUMN knowledge_documents.created_at IS 'the creation time of the knowledge document';
 COMMENT ON COLUMN knowledge_documents.updated_at IS 'the last update time of the knowledge document';
 COMMENT ON COLUMN knowledge_documents.deleted_at IS 'the soft delete time of the knowledge document, null means not deleted';
-COMMENT ON COLUMN knowledge_documents.namespace_name IS 'the namespace the knowledge document belongs to';
+COMMENT ON COLUMN knowledge_documents.tenant_name IS 'the tenant the knowledge document belongs to';
 COMMENT ON COLUMN knowledge_documents.title IS 'the title of the knowledge document';
 COMMENT ON COLUMN knowledge_documents.content IS 'the full content of the knowledge document, stored encrypted with the crypto serializer, null when empty';
 COMMENT ON COLUMN knowledge_documents.chunk_count IS 'the number of chunks the document is split into';
@@ -818,7 +818,7 @@ CREATE TABLE IF NOT EXISTS knowledge_chunks (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     document_id INT NOT NULL REFERENCES knowledge_documents(id) ON DELETE CASCADE,
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     chunk_index INT NOT NULL,
     heading_path BYTEA,
     content BYTEA,
@@ -826,8 +826,8 @@ CREATE TABLE IF NOT EXISTS knowledge_chunks (
     search tsvector NOT NULL DEFAULT ''
 );
 
-CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_namespace_document
-    ON knowledge_chunks (namespace_name, document_id);
+CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_tenant_document
+    ON knowledge_chunks (tenant_name, document_id);
 
 CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_embedding
     ON knowledge_chunks USING hnsw (embedding vector_cosine_ops);
@@ -839,7 +839,7 @@ COMMENT ON COLUMN knowledge_chunks.id IS 'the primary key of the knowledge chunk
 COMMENT ON COLUMN knowledge_chunks.created_at IS 'the creation time of the knowledge chunk';
 COMMENT ON COLUMN knowledge_chunks.updated_at IS 'the last update time of the knowledge chunk';
 COMMENT ON COLUMN knowledge_chunks.document_id IS 'the owning knowledge document id, cascade delete with the document';
-COMMENT ON COLUMN knowledge_chunks.namespace_name IS 'the namespace the knowledge chunk belongs to';
+COMMENT ON COLUMN knowledge_chunks.tenant_name IS 'the tenant the knowledge chunk belongs to';
 COMMENT ON COLUMN knowledge_chunks.chunk_index IS 'the index of the chunk within the document, starting from 0';
 COMMENT ON COLUMN knowledge_chunks.heading_path IS 'the heading path of the chunk within the document, used for citation traceability, stored encrypted with the crypto serializer, null when empty';
 COMMENT ON COLUMN knowledge_chunks.content IS 'the content of the chunk, stored encrypted with the crypto serializer';
@@ -851,7 +851,7 @@ CREATE TABLE IF NOT EXISTS agent_sessions (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     title VARCHAR(256) NOT NULL DEFAULT '',
     target_model VARCHAR(255) NOT NULL DEFAULT '',
@@ -866,13 +866,13 @@ CREATE TABLE IF NOT EXISTS agent_sessions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_agent_sessions_list
-    ON agent_sessions (namespace_name, user_id, updated_at DESC) WHERE deleted_at IS NULL AND status = 'active';
+    ON agent_sessions (tenant_name, user_id, updated_at DESC) WHERE deleted_at IS NULL AND status = 'active';
 
 COMMENT ON COLUMN agent_sessions.id IS 'the primary key of the agent session';
 COMMENT ON COLUMN agent_sessions.created_at IS 'the creation time of the agent session';
 COMMENT ON COLUMN agent_sessions.updated_at IS 'the last update time of the agent session';
 COMMENT ON COLUMN agent_sessions.deleted_at IS 'the soft delete time of the agent session, null means not deleted';
-COMMENT ON COLUMN agent_sessions.namespace_name IS 'the namespace the agent session belongs to';
+COMMENT ON COLUMN agent_sessions.tenant_name IS 'the tenant the agent session belongs to';
 COMMENT ON COLUMN agent_sessions.user_id IS 'the owning user id for cross-user isolation, a foreign key cascade deleted with the user';
 COMMENT ON COLUMN agent_sessions.title IS 'the title of the agent session, defaulting to a summary of the first user message';
 COMMENT ON COLUMN agent_sessions.target_model IS 'the default slot of the session (flash/standard/advanced), empty means resolving through the agent.defaultSlot parameter';
@@ -891,7 +891,7 @@ CREATE TABLE IF NOT EXISTS agent_skills (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     source VARCHAR(16) NOT NULL DEFAULT 'custom',
     name VARCHAR(64) NOT NULL,
     description VARCHAR(256) NOT NULL DEFAULT '',
@@ -902,22 +902,22 @@ CREATE TABLE IF NOT EXISTS agent_skills (
     fixed_fields JSONB NOT NULL DEFAULT '{}'
 );
 
-CREATE INDEX IF NOT EXISTS idx_agent_skills_namespace
-    ON agent_skills (namespace_name);
+CREATE INDEX IF NOT EXISTS idx_agent_skills_tenant
+    ON agent_skills (tenant_name);
 
 CREATE INDEX IF NOT EXISTS idx_agent_skills_source
     ON agent_skills (source);
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_agent_skills_namespace_name
-    ON agent_skills (namespace_name, name) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_agent_skills_tenant_name
+    ON agent_skills (tenant_name, name) WHERE deleted_at IS NULL;
 
 COMMENT ON COLUMN agent_skills.id IS 'the primary key of the agent skill';
 COMMENT ON COLUMN agent_skills.created_at IS 'the creation time of the agent skill';
 COMMENT ON COLUMN agent_skills.updated_at IS 'the last update time of the agent skill';
 COMMENT ON COLUMN agent_skills.deleted_at IS 'the soft delete time of the agent skill, null means not deleted';
-COMMENT ON COLUMN agent_skills.namespace_name IS 'the namespace the agent skill belongs to, cascade delete with the namespace';
-COMMENT ON COLUMN agent_skills.source IS 'the source of the agent skill, custom or builtin; builtin rows live in the system namespace and are read-only';
-COMMENT ON COLUMN agent_skills.name IS 'the name of the agent skill, unique among the not deleted skills of the same namespace';
+COMMENT ON COLUMN agent_skills.tenant_name IS 'the tenant the agent skill belongs to, cascade delete with the tenant';
+COMMENT ON COLUMN agent_skills.source IS 'the source of the agent skill, custom or builtin; builtin rows live in the system tenant and are read-only';
+COMMENT ON COLUMN agent_skills.name IS 'the name of the agent skill, unique among the not deleted skills of the same tenant';
 COMMENT ON COLUMN agent_skills.description IS 'the plaintext description of the agent skill';
 COMMENT ON COLUMN agent_skills.content IS 'the content of the agent skill, stored encrypted with the crypto serializer; null for builtin skills whose content comes from the code registry';
 COMMENT ON COLUMN agent_skills.enabled IS 'whether the agent skill is enabled';
@@ -930,7 +930,7 @@ CREATE TABLE IF NOT EXISTS agent_messages (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     session_id BIGINT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     seq BIGINT NOT NULL,
     role VARCHAR(16) NOT NULL,
@@ -955,7 +955,7 @@ COMMENT ON COLUMN agent_messages.id IS 'the primary key of the agent message';
 COMMENT ON COLUMN agent_messages.created_at IS 'the creation time of the agent message';
 COMMENT ON COLUMN agent_messages.updated_at IS 'the last update time of the agent message';
 COMMENT ON COLUMN agent_messages.session_id IS 'the owning agent session id, cascade delete with the session';
-COMMENT ON COLUMN agent_messages.namespace_name IS 'the namespace the agent message belongs to';
+COMMENT ON COLUMN agent_messages.tenant_name IS 'the tenant the agent message belongs to';
 COMMENT ON COLUMN agent_messages.user_id IS 'the owning user id for cross-user isolation, a foreign key cascade deleted with the user';
 COMMENT ON COLUMN agent_messages.seq IS 'the monotonically increasing seq of the message within its session (starting from 1), unique together with session_id and user_id, used as the consistent ordering key for reads, cursors and summarization';
 COMMENT ON COLUMN agent_messages.role IS 'the role of the message, e.g. user, assistant or system';
@@ -978,7 +978,7 @@ CREATE TABLE IF NOT EXISTS agent_interactions (
     id BIGSERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     session_id BIGINT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
     message_id BIGINT NOT NULL DEFAULT 0,
@@ -996,7 +996,7 @@ CREATE INDEX IF NOT EXISTS idx_agent_interactions_message_id
 COMMENT ON COLUMN agent_interactions.id IS 'the primary key of the agent interaction';
 COMMENT ON COLUMN agent_interactions.created_at IS 'the creation time of the agent interaction';
 COMMENT ON COLUMN agent_interactions.updated_at IS 'the last update time of the agent interaction';
-COMMENT ON COLUMN agent_interactions.namespace_name IS 'the namespace the agent interaction belongs to';
+COMMENT ON COLUMN agent_interactions.tenant_name IS 'the tenant the agent interaction belongs to';
 COMMENT ON COLUMN agent_interactions.user_id IS 'the owning user id for cross-user isolation, a foreign key cascade deleted with the user';
 COMMENT ON COLUMN agent_interactions.session_id IS 'the owning agent session id, cascade delete with the session';
 COMMENT ON COLUMN agent_interactions.message_id IS 'the assistant message id (agent_messages.id) the interaction is attached to, 0 means not bound';
@@ -1009,7 +1009,7 @@ CREATE TABLE IF NOT EXISTS agent_session_compactions (
     id BIGSERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     session_id BIGINT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     upto_seq BIGINT NOT NULL DEFAULT 0,
@@ -1026,7 +1026,7 @@ CREATE INDEX IF NOT EXISTS idx_agent_session_compactions_session
 COMMENT ON COLUMN agent_session_compactions.id IS 'the primary key of the compaction checkpoint';
 COMMENT ON COLUMN agent_session_compactions.created_at IS 'the creation time of the compaction checkpoint';
 COMMENT ON COLUMN agent_session_compactions.updated_at IS 'the last update time of the compaction checkpoint';
-COMMENT ON COLUMN agent_session_compactions.namespace_name IS 'the namespace the compaction checkpoint belongs to';
+COMMENT ON COLUMN agent_session_compactions.tenant_name IS 'the tenant the compaction checkpoint belongs to';
 COMMENT ON COLUMN agent_session_compactions.session_id IS 'the owning agent session id, cascade delete with the session';
 COMMENT ON COLUMN agent_session_compactions.user_id IS 'the owning user id for cross-user isolation, a foreign key cascade deleted with the user';
 COMMENT ON COLUMN agent_session_compactions.upto_seq IS 'the context start bound (summary_upto_seq snapshot) after this advance, monotonically increasing within a session';
@@ -1041,7 +1041,7 @@ CREATE TABLE IF NOT EXISTS agent_memories (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     agent_kind VARCHAR(32) NOT NULL,
     session_id BIGINT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
@@ -1056,8 +1056,8 @@ CREATE TABLE IF NOT EXISTS agent_memories (
     last_used_at TIMESTAMPTZ
 );
 
-CREATE INDEX IF NOT EXISTS idx_agent_memories_namespace_kind
-    ON agent_memories (namespace_name, user_id, agent_kind, session_id);
+CREATE INDEX IF NOT EXISTS idx_agent_memories_tenant_kind
+    ON agent_memories (tenant_name, user_id, agent_kind, session_id);
 
 CREATE INDEX IF NOT EXISTS idx_agent_memories_embedding
     ON agent_memories USING hnsw (embedding vector_cosine_ops);
@@ -1066,13 +1066,13 @@ CREATE INDEX IF NOT EXISTS idx_agent_memories_search
     ON agent_memories USING gin (search);
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_agent_memories_scope_hash
-    ON agent_memories (namespace_name, user_id, agent_kind, session_id, hash);
+    ON agent_memories (tenant_name, user_id, agent_kind, session_id, hash);
 
 COMMENT ON COLUMN agent_memories.id IS 'the primary key of the agent memory';
 COMMENT ON COLUMN agent_memories.created_at IS 'the creation time of the agent memory';
 COMMENT ON COLUMN agent_memories.updated_at IS 'the last update time of the agent memory';
 COMMENT ON COLUMN agent_memories.deleted_at IS 'the soft delete time of the agent memory, null means not deleted';
-COMMENT ON COLUMN agent_memories.namespace_name IS 'the namespace the agent memory belongs to';
+COMMENT ON COLUMN agent_memories.tenant_name IS 'the tenant the agent memory belongs to';
 COMMENT ON COLUMN agent_memories.user_id IS 'the owning user id for cross-user isolation, a foreign key cascade deleted with the user';
 COMMENT ON COLUMN agent_memories.agent_kind IS 'the agent kind the memory belongs to, e.g. knowledge or rego';
 COMMENT ON COLUMN agent_memories.session_id IS 'the originating agent session id (a real foreign key, cascade delete with the session, no sentinel), the isolation dimension for retrieval and uniqueness (visible only within its originating session)';
@@ -1091,7 +1091,7 @@ CREATE TABLE IF NOT EXISTS agent_runs (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     session_id BIGINT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
     status VARCHAR(16) NOT NULL DEFAULT 'pending',
@@ -1103,13 +1103,13 @@ CREATE TABLE IF NOT EXISTS agent_runs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_agent_runs_claim
-    ON agent_runs (session_id, namespace_name, user_id, id DESC);
+    ON agent_runs (session_id, tenant_name, user_id, id DESC);
 
 COMMENT ON COLUMN agent_runs.id IS 'the primary key of the agent run';
 COMMENT ON COLUMN agent_runs.created_at IS 'the creation time of the agent run';
 COMMENT ON COLUMN agent_runs.updated_at IS 'the last update time of the agent run';
 COMMENT ON COLUMN agent_runs.deleted_at IS 'the soft delete time of the agent run, null means not deleted';
-COMMENT ON COLUMN agent_runs.namespace_name IS 'the namespace the agent run belongs to';
+COMMENT ON COLUMN agent_runs.tenant_name IS 'the tenant the agent run belongs to';
 COMMENT ON COLUMN agent_runs.user_id IS 'the owning user id for cross-user isolation, a foreign key cascade deleted with the user';
 COMMENT ON COLUMN agent_runs.session_id IS 'the owning agent session id of the run (a real foreign key, cascade delete with the session, no sentinel)';
 COMMENT ON COLUMN agent_runs.status IS 'the status of the run, its values come from the enum class agentRunStatus';
@@ -1282,7 +1282,7 @@ CREATE TABLE IF NOT EXISTS periodic_report_plans (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     name VARCHAR(128) NOT NULL,
     description VARCHAR(512) NOT NULL DEFAULT '',
     skill_id BIGINT NOT NULL REFERENCES agent_skills(id) ON DELETE RESTRICT,
@@ -1295,8 +1295,8 @@ CREATE TABLE IF NOT EXISTS periodic_report_plans (
     next_run_at TIMESTAMPTZ
 );
 
-CREATE INDEX IF NOT EXISTS idx_periodic_report_plans_namespace_name
-    ON periodic_report_plans (namespace_name);
+CREATE INDEX IF NOT EXISTS idx_periodic_report_plans_tenant_name
+    ON periodic_report_plans (tenant_name);
 
 CREATE INDEX IF NOT EXISTS idx_periodic_report_plans_skill_id
     ON periodic_report_plans (skill_id);
@@ -1308,7 +1308,7 @@ COMMENT ON COLUMN periodic_report_plans.id IS 'the primary key of the periodic r
 COMMENT ON COLUMN periodic_report_plans.created_at IS 'the creation time of the periodic report plan';
 COMMENT ON COLUMN periodic_report_plans.updated_at IS 'the last update time of the periodic report plan';
 COMMENT ON COLUMN periodic_report_plans.deleted_at IS 'the soft delete time of the periodic report plan, null means not deleted';
-COMMENT ON COLUMN periodic_report_plans.namespace_name IS 'the namespace the periodic report plan belongs to, cascade delete with the namespace';
+COMMENT ON COLUMN periodic_report_plans.tenant_name IS 'the tenant the periodic report plan belongs to, cascade delete with the tenant';
 COMMENT ON COLUMN periodic_report_plans.name IS 'the name of the periodic report plan';
 COMMENT ON COLUMN periodic_report_plans.description IS 'the description of the periodic report plan';
 COMMENT ON COLUMN periodic_report_plans.skill_id IS 'the agent skill id the periodic report plan runs, restricted by a foreign key';
@@ -1325,7 +1325,7 @@ CREATE TABLE IF NOT EXISTS periodic_report_runs (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     plan_id BIGINT NOT NULL REFERENCES periodic_report_plans(id) ON DELETE CASCADE,
     trigger_at TIMESTAMPTZ NOT NULL,
     status VARCHAR(16) NOT NULL,
@@ -1351,7 +1351,7 @@ COMMENT ON COLUMN periodic_report_runs.id IS 'the primary key of the periodic re
 COMMENT ON COLUMN periodic_report_runs.created_at IS 'the creation time of the periodic report run';
 COMMENT ON COLUMN periodic_report_runs.updated_at IS 'the last update time of the periodic report run';
 COMMENT ON COLUMN periodic_report_runs.deleted_at IS 'the soft delete time of the periodic report run, null means not deleted';
-COMMENT ON COLUMN periodic_report_runs.namespace_name IS 'the namespace the periodic report run belongs to';
+COMMENT ON COLUMN periodic_report_runs.tenant_name IS 'the tenant the periodic report run belongs to';
 COMMENT ON COLUMN periodic_report_runs.plan_id IS 'the periodic report plan id that triggered this run';
 COMMENT ON COLUMN periodic_report_runs.trigger_at IS 'the trigger time point of the run, unique per plan among not deleted rows';
 COMMENT ON COLUMN periodic_report_runs.status IS 'the status of the run, its values come from the enum class periodicReportRunStatus';
@@ -1369,25 +1369,25 @@ CREATE TABLE IF NOT EXISTS periodic_report_plan_watches (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    namespace_name VARCHAR(32) NOT NULL REFERENCES namespaces(name) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     plan_id BIGINT NOT NULL REFERENCES periodic_report_plans(id) ON DELETE CASCADE
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_periodic_report_plan_watches_user_id_namespace_name_plan_id
-    ON periodic_report_plan_watches (user_id, namespace_name, plan_id) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_periodic_report_plan_watches_user_id_tenant_name_plan_id
+    ON periodic_report_plan_watches (user_id, tenant_name, plan_id) WHERE deleted_at IS NULL;
 
 COMMENT ON COLUMN periodic_report_plan_watches.id IS 'the primary key of the periodic report plan watch';
 COMMENT ON COLUMN periodic_report_plan_watches.created_at IS 'the creation time of the periodic report plan watch';
 COMMENT ON COLUMN periodic_report_plan_watches.updated_at IS 'the last update time of the periodic report plan watch';
 COMMENT ON COLUMN periodic_report_plan_watches.deleted_at IS 'the soft delete time of the periodic report plan watch, null means not deleted';
 COMMENT ON COLUMN periodic_report_plan_watches.user_id IS 'the watching user id';
-COMMENT ON COLUMN periodic_report_plan_watches.namespace_name IS 'the namespace the watched periodic report plan belongs to';
+COMMENT ON COLUMN periodic_report_plan_watches.tenant_name IS 'the tenant the watched periodic report plan belongs to';
 COMMENT ON COLUMN periodic_report_plan_watches.plan_id IS 'the watched periodic report plan id';
 
 -- +goose Down
 -- 旧架构残留表（已从当前 schema 移除，见 docs/curated/explanation/agent-architecture.md）：
 -- 早期版本创建的开发库可能仍保留这些表，且其外键指向 agent_messages / agent_live_runs /
--- agent_sessions / agent_skills / users / namespaces；不先删除会使后续 DROP TABLE 因
+-- agent_sessions / agent_skills / users / tenants；不先删除会使后续 DROP TABLE 因
 -- 依赖对象存在而失败（SQLSTATE 2BP01）。新库上这些语句均为 no-op。
 DROP TABLE IF EXISTS agent_run_events;
 DROP TABLE IF EXISTS agent_message_blocks;
@@ -1431,14 +1431,14 @@ DROP TABLE IF EXISTS group_roles;
 DROP TABLE IF EXISTS roles;
 DROP TABLE IF EXISTS rbac_policy_templates;
 DROP TABLE IF EXISTS rbac_policies;
--- 访问密钥命名空间绑定引用 access_keys 与 namespaces，须先于两者删除。
-DROP TABLE IF EXISTS access_key_namespaces;
+-- 访问密钥租户绑定引用 access_keys 与 tenants，须先于两者删除。
+DROP TABLE IF EXISTS access_key_tenants;
 DROP TABLE IF EXISTS access_keys;
 DROP TABLE IF EXISTS user_password_resets;
 DROP TABLE IF EXISTS capturers;
 DROP TABLE IF EXISTS datasources;
--- users.owner_namespace 内联外键引用 namespaces，须先删 users 再删 namespaces。
+-- users.owner_tenant 内联外键引用 tenants，须先删 users 再删 tenants。
 DROP TABLE IF EXISTS users;
-DROP TABLE IF EXISTS namespace_invitations;
-DROP TABLE IF EXISTS namespaces;
+DROP TABLE IF EXISTS tenant_invitations;
+DROP TABLE IF EXISTS tenants;
 DROP TABLE IF EXISTS groups;

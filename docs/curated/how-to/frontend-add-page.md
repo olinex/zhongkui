@@ -53,7 +53,7 @@ meta:
   title: "navbar.notification.group",   // i18n 键
   icon: "mdi-account-group-outline",
   routeName: "Notification Group List", // 与 <route> 的 name 一致
-  namespaceScoped: true,                 // 受命名空间影响时置 true
+  tenantScoped: true,                 // 受租户影响时置 true
   feature: FEATURE_AI,                   // 受功能开关控制时声明（缺省则继承分组）
   perm: { obj: "web:/api/v1/.../list", act: "POST" }, // 需要权限点时才声明
 }

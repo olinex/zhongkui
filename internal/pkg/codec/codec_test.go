@@ -99,7 +99,7 @@ func TestParseForm(t *testing.T) {
 	})
 }
 
-// TestParseXML 覆盖 XML 解析：节点树、属性、命名空间、后缀类型、charset 转码，
+// TestParseXML 覆盖 XML 解析：节点树、属性、租户、后缀类型、charset 转码，
 // 以及多根、空文档、非法文本与规模限制。
 func TestParseXML(t *testing.T) {
 	t.Run("节点树与属性", func(t *testing.T) {
@@ -122,7 +122,7 @@ func TestParseXML(t *testing.T) {
 		}
 	})
 
-	t.Run("命名空间取本地名", func(t *testing.T) {
+	t.Run("租户取本地名", func(t *testing.T) {
 		got := parseOK(t, "application/xml", `<r xmlns:x="urn:test" x:a="1"/>`)
 		root := asMap(t, got)
 		if root["name"] != "r" {

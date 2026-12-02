@@ -10,14 +10,14 @@
 
 | 术语 | 英文/标识 | 含义 | 代码位置 |
 | --- | --- | --- | --- |
-| 命名空间 | namespace | 租户边界；配置、数据、AI 知识都按命名空间隔离 | `internal/models/core/namespace.go` |
-| 系统命名空间 | system namespace | 内置公共知识区，存放接口目录与生成文档，所有租户只读可见，禁止删除 | `internal/pkg/base` |
+| 租户 | tenant | 租户边界；配置、数据、AI 知识都按租户隔离 | `internal/models/core/tenant.go` |
+| 系统租户 | system tenant | 内置公共知识区，存放接口目录与生成文档，所有租户只读可见，禁止删除 | `internal/pkg/base` |
 | 权限模板 | policy template | 一个可授权点（形如 `web:/api/... POST`），按 `scope` 区分平台与租户 | `internal/models/core/rbac_policy.go` |
 | 角色 | role | 一组权限模板的集合，只在写入期用于生成用户组的策略行，不参与运行时鉴权 | `internal/models/core/role.go` |
 | 用户组 | group | 授权主体（Casbin 的 `sub`），由成员关系与关联角色组成 | `internal/models/core/group.go` |
 | 权限点前缀 | permission prefix | `web:`（管理端 HTTP）、`grpc:`（gRPC，动作 `INVOKE`）、`plaintext:`（字段级明文，动作 `READ`） | `internal/pkg/base/consts.go` |
 | 权限领域 | access key domain | 访问密钥可用范围：`web` 用于管理端 API，`reporter` 用于采集端 gRPC | `internal/models/core/access_key.go` |
-| 对象键命名空间 | object key namespace | S3 对象键末段以 `{namespace}.` 开头，读取授权据此判定租户归属 | `internal/pkg/s3/key.go` |
+| 对象键租户 | object key tenant | S3 对象键末段以 `{tenant}.` 开头，读取授权据此判定租户归属 | `internal/pkg/s3/key.go` |
 | 明文查看权限 | plaintext permission | 字段级权限 `plaintext:{crypto\|s3}:{model}:{field}` + `READ`，与接口权限相互独立 | `internal/manager/views/plaintext/plaintext.go` |
 | 功能开关 | feature flag | 控制某一能力是否对当前部署开放；关闭时前端展示不可用态 | `internal/manager/features` |
 | 管理端 | manager | 面向运营与管理的 HTTP API 与前端 | `internal/manager` |
@@ -27,7 +27,7 @@
 
 | 术语 | 英文/标识 | 含义 | 代码位置 |
 | --- | --- | --- | --- |
-| 采集器 | capturer | 一个抓包实例，按命名空间 + 名称 + 版本标识 | `internal/models/core/capturer.go` |
+| 采集器 | capturer | 一个抓包实例，按租户 + 名称 + 版本标识 | `internal/models/core/capturer.go` |
 | 快照 | snapshot | 一次抓包结果的结构化流量记录 | `internal/capture` |
 | 原始库 | raw database | ClickHouse，承载高写入的流量数据 | `internal/models/network` |
 | 核心库 | core database | PostgreSQL，承载配置与业务实体 | `internal/models/core` |
@@ -49,7 +49,7 @@
 | 事件条件 | event condition | 事件规则中的判定表达式 | `internal/models/tag` |
 | 标签事件 | tag event | 事件条件命中的一次风险记录 | `internal/models/tag` |
 | 命中明细 | event hit | 事件记录对应的具体流量行 | `internal/models/tag` |
-| 规则样例 | rule sample | 用于运行期校验的样例数据，按命名空间与模型隔离 | `internal/tagengine/base.go` |
+| 规则样例 | rule sample | 用于运行期校验的样例数据，按租户与模型隔离 | `internal/tagengine/base.go` |
 
 ## 4. 通知
 
@@ -57,7 +57,7 @@
 | --- | --- | --- | --- |
 | 通知渠道 | notification channel | 渠道类型实例，如邮件或 Webhook | `internal/models/core/notification.go` |
 | 通知目标 | notification target | 渠道下的具体收件方 | `internal/models/core/notification.go` |
-| 通知组 | notification group | 一组通知目标；每个命名空间至多一个默认组 | `internal/models/core/notification.go` |
+| 通知组 | notification group | 一组通知目标；每个租户至多一个默认组 | `internal/models/core/notification.go` |
 | 事件模板 | event template | 事件对应的标题/正文模板元信息 | `internal/notify/template.go` |
 | 发送记录 | notification record | 一次投递的结果与负载快照，用于去重与审计 | `internal/models/core/notification.go` |
 
@@ -71,7 +71,7 @@
 | 回合 | turn | 从用户提问（或一次动作续跑）到本轮结束的一次执行；由会话内的 TurnLoop 驱动 | `internal/ai/turns/loop.go` |
 | TurnLoop | turn loop | eino ADK 的多轮会话驱动：持有输入生成、Agent 选择、事件投影、续跑映射与 checkpoint | `internal/ai/turns/loop.go` |
 | 交互 | interaction | 需要用户参与并持久化的内容块：审批、问卷、推荐的下一步 | `internal/models/ai/agent_interaction.go` |
-| 长期记忆 | memory | 跨会话保留的用户/租户事实，按命名空间隔离 | `internal/ai/memory/`（`store.go` / `summary.go` / `extract.go`） |
+| 长期记忆 | memory | 跨会话保留的用户/租户事实，按租户隔离 | `internal/ai/memory/`（`store.go` / `summary.go` / `extract.go`） |
 | 知识库 | knowledge base | 用户维护的文档集合，支持语义与关键词混合检索 | `internal/ai/knowledge/searcher.go` |
 | 分块 | chunk | 文档检索的最小单元，携带向量与全文检索列 | `internal/models/ai` |
 | 父子索引 | small-to-big | 用小块命中、按整篇文档返回的检索策略 | `internal/ai` 检索实现 |

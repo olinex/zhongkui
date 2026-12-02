@@ -268,13 +268,6 @@
 | `active` | `active` | 生效 |
 | `archived` | `archived` | 归档 |
 
-## namespaceStatus
-
-| Key | 存储值 | 展示名 |
-| --- | --- | --- |
-| `active` | `active` | 正常 |
-| `suspended` | `suspended` | 已暂停 |
-
 ## notificationEvent
 
 | Key | 存储值 | 展示名 |
@@ -362,4 +355,11 @@
 | Key | 存储值 | 展示名 |
 | --- | --- | --- |
 | `system` | `system` | 平台 |
-| `namespace` | `namespace` | 命名空间 |
+| `tenant` | `tenant` | 租户 |
+
+## tenantStatus
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `active` | `active` | 正常 |
+| `suspended` | `suspended` | 已暂停 |

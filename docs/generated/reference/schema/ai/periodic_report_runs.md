@@ -20,7 +20,7 @@ PeriodicReportRun 表示一次报告运行的记录：由计划在 cron 触发�
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
 | deleted_at | *time.Time | 是 | - | 软删除时间 |
-| namespace_name | VARCHAR(32) | 是 | - | NamespaceName 所属命名空间名称，多租户隔离字段 |
+| tenant_name | VARCHAR(32) | 是 | - | TenantName 所属租户名称，多租户隔离字段 |
 | plan_id | BIGINT | 否 | - | PlanID 所属报告计划 ID |
 | trigger_at | TIMESTAMPTZ | 否 | - | TriggerAt 计划触发时间点；同一计划同一触发点唯一（未删除行范围内） |
 | status | VARCHAR(16) | 否 | - | Status 运行状态，取值来自枚举类 periodicReportRunStatus（running/success/failed） |

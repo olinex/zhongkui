@@ -115,7 +115,7 @@ import i18n, { localeDatetimeFormat } from "@/utils/i18n";
 
 const props = defineProps<{
   documentID: number;
-  // 分块请求可由调用方覆盖：详情页据来源命名空间在只读接口间切换，对话框沿用文档级默认接口
+  // 分块请求可由调用方覆盖：详情页据来源租户在只读接口间切换，对话框沿用文档级默认接口
   chunksRequest?: (id: number) => AxiosPromise;
 }>();
 

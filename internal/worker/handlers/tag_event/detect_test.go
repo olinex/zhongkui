@@ -70,7 +70,7 @@ func TestEventDetectHandler_LoadConditions(t *testing.T) {
 
 		// 启用规则：含 1 个启用条件 + 1 个禁用条件
 		enabledRule := &tag.TagEventRule{
-			NamespaceName:  "default",
+			TenantName:     "default",
 			Name:           "enabled-rule",
 			Enabled:        true,
 			SuppressWindow: serializer.DurationNS(time.Hour),
@@ -95,7 +95,7 @@ func TestEventDetectHandler_LoadConditions(t *testing.T) {
 		}).Error, ShouldBeNil)
 
 		// 禁用规则：含 1 个启用条件（因规则禁用不应加载）
-		disabledRule := &tag.TagEventRule{NamespaceName: "default", Name: "disabled-rule", Enabled: false}
+		disabledRule := &tag.TagEventRule{TenantName: "default", Name: "disabled-rule", Enabled: false}
 		So(db.Create(disabledRule).Error, ShouldBeNil)
 		So(db.Create(&tag.TagEventCondition{
 			TagEventRuleID: disabledRule.ID,
@@ -113,7 +113,7 @@ func TestEventDetectHandler_LoadConditions(t *testing.T) {
 		So(conds[0].ConditionID, ShouldEqual, enabledCond.ID)
 		So(conds[0].RuleID, ShouldEqual, enabledRule.ID)
 		So(conds[0].RuleName, ShouldEqual, "enabled-rule")
-		So(conds[0].Namespace, ShouldEqual, "default")
+		So(conds[0].Tenant, ShouldEqual, "default")
 		So(conds[0].Expression, ShouldEqual, "A AND B")
 		So(conds[0].SuppressWindow, ShouldEqual, serializer.DurationNS(time.Hour))
 	})
@@ -132,9 +132,9 @@ func TestEventDetectHandler_PersistEvents(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		// 种入规则行以满足 tag_event_records.rule_id 外键约束，事件引用其真实 ID
-		ruleA := &tag.TagEventRule{NamespaceName: "default", Name: "rule-a", Enabled: true}
+		ruleA := &tag.TagEventRule{TenantName: "default", Name: "rule-a", Enabled: true}
 		So(db.Create(ruleA).Error, ShouldBeNil)
-		ruleB := &tag.TagEventRule{NamespaceName: "default", Name: "rule-b", Enabled: true}
+		ruleB := &tag.TagEventRule{TenantName: "default", Name: "rule-b", Enabled: true}
 		So(db.Create(ruleB).Error, ShouldBeNil)
 		// 构造不含 client 的处理器：编译期即证明检测处理器不具备任何任务投递能力
 		handler := &EventDetectHandler{coreDB: db, logger: logger}
@@ -147,14 +147,14 @@ func TestEventDetectHandler_PersistEvents(t *testing.T) {
 		const hitModelTypeKey = "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport"
 		events := []*tagengine.TagEventRecord{
 			{
-				Namespace: "default", RuleID: ruleA.ID, RuleName: "rule-a", MatchAll: false,
+				Tenant: "default", RuleID: ruleA.ID, RuleName: "rule-a", MatchAll: false,
 				DetectedAt: detectedAt,
 				Hits: []tagengine.TagEventRecordHit{
 					{ConditionID: 1, ConditionName: "cond-1", Model: hitModelTypeKey, Dimension: "d1", Item: "i1", Count: 5, Threshold: 3, Window: serializer.DurationNS(5 * time.Minute), IDs: serializer.HexUUIDs{u1, u2}},
 				},
 			},
 			{
-				Namespace: "default", RuleID: ruleB.ID, RuleName: "rule-b", MatchAll: true,
+				Tenant: "default", RuleID: ruleB.ID, RuleName: "rule-b", MatchAll: true,
 				DetectedAt: detectedAt.Add(time.Minute),
 				Hits: []tagengine.TagEventRecordHit{
 					{ConditionID: 2, ConditionName: "cond-2", Model: "m2", Dimension: "d2", Item: "i2", Count: 8, Threshold: 4, Window: serializer.DurationNS(10 * time.Minute)},
@@ -170,7 +170,7 @@ func TestEventDetectHandler_PersistEvents(t *testing.T) {
 			So(db.Order("id ASC").Find(&rows).Error, ShouldBeNil)
 			So(rows, ShouldHaveLength, 2)
 			for i, ev := range events {
-				So(rows[i].NamespaceName, ShouldEqual, ev.Namespace)
+				So(rows[i].TenantName, ShouldEqual, ev.Tenant)
 				So(rows[i].RuleID, ShouldEqual, ev.RuleID)
 				So(rows[i].RuleName, ShouldEqual, ev.RuleName)
 				So(rows[i].MatchAll, ShouldEqual, ev.MatchAll)

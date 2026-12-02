@@ -19,16 +19,14 @@ type CredentialAuthenticator interface {
 	// Match 报告当前请求是否携带本认证方式的凭据。
 	Match(c *gin.Context) bool
 	// AuthenticateRequest 认证当前请求。
-	// namespace 是调用方已解析的租户命名空间；空串表示账号级路由（无租户范围）。
+	// tenant 是调用方已解析的租户；空串表示账号级路由（无租户范围）。
 	// 租户级凭据据此校验自身是否在该租户内可用，账号级凭据可忽略该参数。
-	AuthenticateRequest(c *gin.Context, namespace string) (*core.User, *response.CodeError)
+	AuthenticateRequest(c *gin.Context, tenant string) (*core.User, *response.CodeError)
 }
 
 const (
 	// AnonymousUsername 定义匿名用户的用户名
 	AnonymousUsername = "anon"
-	// AuthCtxName 定义在 Gin 上下文中存储统一鉴权聚合器的键名
-	AuthCtxName = "auth"
 	// UserCtxName 定义在 Gin 上下文中存储用户信息的键名
 	UserCtxName = "user"
 )
@@ -76,24 +74,12 @@ func (a *Authenticator) JWT() *JwtAuthenticator {
 	return nil
 }
 
-// AuthenticatorMiddleware 把统一鉴权聚合器注入请求上下文，供后续处理器通过 GetAuth 取用。
-// 需要签发 JWT 的处理器经 GetJWT 从聚合器中取回 JWT 认证器。
-//
-// 返回:
-//   - gin.HandlerFunc: Gin 中间件函数
-func (a *Authenticator) AuthenticatorMiddleware() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		c.Set(AuthCtxName, a)
-		c.Next()
-	}
-}
-
 // AuthenticateMiddleware 认证中间件：按注册顺序选择第一个匹配的认证器执行认证，
 // 成功时把用户写入上下文；无任何凭据命中时按 allowAnonymous 注入匿名用户或返回 401。
 //
-// 租户级路由须先挂载 NamespaceMiddleware + TenantMiddleware，认证器据此在正确的租户范围内
-// 校验凭据（访问密钥的绑定命名空间 / JWT 的命名空间成员关系）；账号级路由不挂载这两者，
-// 传给认证器的 namespace 为空串，代表无租户范围。
+// 租户级路由须先挂载 TenantResolveMiddleware + TenantMiddleware，认证器据此在正确的租户范围内
+// 校验凭据（访问密钥的绑定租户 / JWT 的租户成员关系）；账号级路由不挂载这两者，
+// 传给认证器的 tenant 为空串，代表无租户范围。
 //
 // 参数:
 //   - allowAnonymous: 是否允许匿名访问
@@ -104,16 +90,16 @@ func (a *Authenticator) AuthenticateMiddleware(allowAnonymous bool) gin.HandlerF
 	return func(c *gin.Context) {
 		_, span := StartMiddlewareSpan(c, "authenticate")
 		defer span.End()
-		namespace := CurrentNamespace(c)
+		tenant := CurrentTenant(c)
 		attrs := []attribute.KeyValue{
 			attribute.Bool("allow-anon", allowAnonymous),
-			attribute.String("namespace", namespace),
+			attribute.String("tenant", tenant),
 		}
 		for _, item := range a.authenticators {
 			if !item.Match(c) {
 				continue
 			}
-			user, codeErr := item.AuthenticateRequest(c, namespace)
+			user, codeErr := item.AuthenticateRequest(c, tenant)
 			if codeErr != nil {
 				attrs = append(attrs, attribute.String("method", item.Name()))
 				span.SetAttributes(attrs...)
@@ -180,32 +166,6 @@ func RequireUserID(c *gin.Context) (uint, bool) {
 	return user.ID, true
 }
 
-// GetAuth 从 Gin 上下文中获取统一鉴权聚合器。
-// 参数:
-//   - c: Gin 上下文
-//
-// 返回:
-//   - *Authenticator: 聚合器实例，如果不存在返回 nil
-func GetAuth(c *gin.Context) *Authenticator {
-	if auth, ok := c.Get(AuthCtxName); ok {
-		if aggregator, ok := auth.(*Authenticator); ok {
-			return aggregator
-		}
-	}
-	return nil
-}
-
-// GetJWT 从请求上下文中的统一鉴权聚合器里取回 JWT 认证器，供登录 / 刷新等需要签发令牌的
-// 处理器使用。JWT 实例统一由聚合器这一份注册实例派生。
-// 参数:
-//   - c: Gin 上下文
-//
-// 返回:
-//   - *JwtAuthenticator: JWT 认证器实例，聚合器或 JWT 认证器不存在时返回 nil
-func GetJWT(c *gin.Context) *JwtAuthenticator {
-	aggregator := GetAuth(c)
-	if aggregator == nil {
-		return nil
-	}
-	return aggregator.JWT()
-}
+// GetAuth 与 GetJWT 已移除：统一鉴权聚合器是进程级静态依赖，经 views.Deps.Auth 在
+// 路由注册期注入，处理器以 deps.Auth.JWT() 取回聚合器里那一份 JWT 认证器，
+// 不再经 Gin 上下文传递。

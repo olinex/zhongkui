@@ -27,7 +27,7 @@ func newTestReassemblerNode(ctx context.Context, t *testing.T, streamID string) 
 		withPayload(nil),
 	)
 	syn.meta = &n.BaseMeta{
-		Namespace: "test",
+		Tenant:    "test",
 		Capture:   "test",
 		Version:   "1.0",
 		SessionID: serializer.HexUUID{0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF, 0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF},
@@ -42,7 +42,7 @@ func newTestReassemblerNode(ctx context.Context, t *testing.T, streamID string) 
 // testMeta 返回测试用的 BaseMeta。
 func testMeta() *n.BaseMeta {
 	return &n.BaseMeta{
-		Namespace: "test",
+		Tenant:    "test",
 		Capture:   "test",
 		Version:   "1.0",
 		SessionID: serializer.HexUUID{0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF, 0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF},

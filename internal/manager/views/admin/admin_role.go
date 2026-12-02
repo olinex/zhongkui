@@ -35,7 +35,7 @@ type RoleUpdateIn struct {
 type RoleCreateIn struct {
 	RoleUpdateIn
 
-	// Name 角色名称，在归属命名空间内唯一，长度限制为 3-32 个字符
+	// Name 角色名称，在归属租户内唯一，长度限制为 3-32 个字符
 	Name string `json:"name" binding:"required,min=3,max=32,alphanumspecial=_-"`
 
 	// Permissions 创建时直接关联的权限模板（以目标对象 + 操作定位）。
@@ -71,7 +71,7 @@ type RolePermissionDetailOut struct {
 	// Action 操作名
 	Action string `json:"action"`
 
-	// Scope 模板适用范围（system / namespace）
+	// Scope 模板适用范围（system / tenant）
 	Scope string `json:"scope"`
 }
 
@@ -79,8 +79,8 @@ type RolePermissionDetailOut struct {
 type RoleBaseDetailOut struct {
 	utils.BaseItemOut
 
-	// OwnerNamespace 角色归属命名空间
-	OwnerNamespace string `json:"ownerNamespace"`
+	// OwnerTenant 角色归属租户
+	OwnerTenant string `json:"ownerTenant"`
 
 	// Name 角色名称
 	Name string `json:"name"`
@@ -185,10 +185,10 @@ func loadRolePermissions(db *database.DB, roleIDs []uint) (map[uint][]RolePermis
 	return result, nil
 }
 
-// RoleListGet 处理角色列表查询请求，按请求命名空间过滤归属，并返回关联的权限模板。
-// system 命名空间只返回归属 system 的角色；租户命名空间返回本租户与共享角色。
+// RoleListGet 处理角色列表查询请求，按请求租户过滤归属，并返回关联的权限模板。
+// system 租户只返回归属 system 的角色；租户返回本租户与共享角色。
 func RoleListGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -204,12 +204,12 @@ func RoleListGet(c *gin.Context, deps views.Deps) {
 	}
 
 	db := deps.Core.Database(c)
-	// 按请求命名空间限定可见归属：system 只见 system 角色，租户见本租户与共享角色
+	// 按请求租户限定可见归属：system 只见 system 角色，租户见本租户与共享角色
 	scoped := db.Model(&core.Role{})
-	if namespace == base.SystemNamespace {
-		scoped = scoped.Where("owner_namespace = ?", base.SystemNamespace)
+	if tenant == base.SystemTenant {
+		scoped = scoped.Where("owner_tenant = ?", base.SystemTenant)
 	} else {
-		scoped = scoped.Where("owner_namespace IN ?", []string{namespace, base.WideMatchLabel})
+		scoped = scoped.Where("owner_tenant IN ?", []string{tenant, base.WideMatchLabel})
 	}
 	items := make([]*RoleListOut, 0)
 	if query, err := utils.BuildSearchCountQuery(scoped, &in); err != nil {
@@ -244,12 +244,12 @@ func RoleListGet(c *gin.Context, deps views.Deps) {
 }
 
 // RoleCreate 处理角色创建请求。
-// 角色归属请求命名空间；system 为保留命名空间，禁止创建归属角色。
+// 角色归属请求租户；system 为保留租户，禁止创建归属角色。
 // 请求可同时携带权限模板列表：创建与模板关联在同一事务内完成（全有或全无），
 // 免去「先建空角色、再逐个添加模板」的两步操作。
 // 新角色尚无用户组引用，故无需重新物化，也无需广播策略变更。
 func RoleCreate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -260,8 +260,8 @@ func RoleCreate(c *gin.Context, deps views.Deps) {
 		return
 	}
 
-	if namespace == base.SystemNamespace || namespace == base.WideMatchLabel {
-		response.ErrReservedNamespace.AbortWithGinH(c)
+	if tenant == base.SystemTenant || tenant == base.WideMatchLabel {
+		response.ErrReservedTenant.AbortWithGinH(c)
 		return
 	}
 	if codeErr := ensureReservedNameFree(in.Name); codeErr != nil {
@@ -276,14 +276,14 @@ func RoleCreate(c *gin.Context, deps views.Deps) {
 	}
 
 	db := deps.Core.Database(c)
-	enforcer := middlewares.GetRbacPolicy(c)
+	enforcer := deps.Rbac
 	if err := rbac.WithWriteLock(func() error {
 		return db.Transaction(func(tx *database.DB) error {
 			role := core.Role{
-				OwnerNamespace: namespace,
-				Name:           in.Name,
-				Description:    in.Description,
-				Builtin:        false,
+				OwnerTenant: tenant,
+				Name:        in.Name,
+				Description: in.Description,
+				Builtin:     false,
 			}
 			if err := tx.Create(&role).Error; err != nil {
 				return errors.WithStack(err)
@@ -327,7 +327,7 @@ type roleTemplateKey struct {
 //   - db: 数据库连接（事务内句柄）
 //   - enforcer: Casbin 策略引擎，用于判定操作者是否具备该模板权限
 //   - actor: 操作者 UnionID
-//   - role: 待创建的角色（归属命名空间已确定，供授予规则判定）
+//   - role: 待创建的角色（归属租户已确定，供授予规则判定）
 //   - items: 请求提交的权限模板定位列表
 //
 // 返回值:
@@ -387,13 +387,13 @@ func RoleDetailGet(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
 
 	db := deps.Core.Database(c)
-	role, err := findRoleByName(db, namespace, name)
+	role, err := findRoleByName(db, tenant, name)
 	if err != nil {
 		abortWithRbacError(c, rbacLookupError(err))
 		return
@@ -410,10 +410,10 @@ func RoleDetailGet(c *gin.Context, deps views.Deps) {
 				CreatedAt: role.CreatedAt,
 				UpdatedAt: role.UpdatedAt,
 			},
-			OwnerNamespace: role.OwnerNamespace,
-			Name:           role.Name,
-			Description:    role.Description,
-			Builtin:        role.Builtin,
+			OwnerTenant: role.OwnerTenant,
+			Name:        role.Name,
+			Description: role.Description,
+			Builtin:     role.Builtin,
 		},
 		Permissions: permissions[role.ID],
 	})
@@ -425,7 +425,7 @@ func RoleUpdate(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -437,7 +437,7 @@ func RoleUpdate(c *gin.Context, deps views.Deps) {
 	}
 
 	db := deps.Core.Database(c)
-	role, err := findRoleByName(db, namespace, name)
+	role, err := findRoleByName(db, tenant, name)
 	if err != nil {
 		abortWithRbacError(c, rbacLookupError(err))
 		return
@@ -448,7 +448,7 @@ func RoleUpdate(c *gin.Context, deps views.Deps) {
 	}
 
 	result := db.Model(&core.Role{}).
-		Where("id = ? AND owner_namespace = ?", role.ID, role.OwnerNamespace).
+		Where("id = ? AND owner_tenant = ?", role.ID, role.OwnerTenant).
 		Update("description", in.Description)
 	if result.Error != nil {
 		response.CreateAccidentError(result.Error).AbortWithGinH(c)
@@ -461,7 +461,7 @@ func RoleUpdate(c *gin.Context, deps views.Deps) {
 // 内置角色拒绝删除；删除前记录受影响用户组，删除后（外键级联清理 role_permissions / group_roles）
 // 对受影响用户组重新物化。
 func RoleBatchDelete(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -477,14 +477,14 @@ func RoleBatchDelete(c *gin.Context, deps views.Deps) {
 	}
 
 	db := deps.Core.Database(c)
-	enforcer := middlewares.GetRbacPolicy(c)
+	enforcer := deps.Rbac
 	// changed 标记本批是否真的产生了策略变更，整批结束后据此只广播一次。
 	changed := false
 	views.BatchExecute(c, names,
 		func(name string) string { return name },
 		func(name string) error {
 			return rbac.WithWriteLock(func() error {
-				role, err := findRoleByName(db, namespace, name)
+				role, err := findRoleByName(db, tenant, name)
 				if err != nil {
 					if errors.Is(err, gorm.ErrRecordNotFound) {
 						return nil
@@ -494,7 +494,7 @@ func RoleBatchDelete(c *gin.Context, deps views.Deps) {
 				if codeErr := ensureBuiltinProtected(role.Builtin); codeErr != nil {
 					return codeErr
 				}
-				if role.OwnerNamespace != namespace {
+				if role.OwnerTenant != tenant {
 					return response.ErrPrivilegeEscalationDenied
 				}
 
@@ -510,7 +510,7 @@ func RoleBatchDelete(c *gin.Context, deps views.Deps) {
 					return errors.WithStack(err)
 				}
 				for _, group := range groups {
-					if _, _, err := rbac.ReconcileGroupLocked(db, enforcer, group.OwnerNamespace, group.Name); err != nil {
+					if _, _, err := rbac.ReconcileGroupLocked(db, enforcer, group.OwnerTenant, group.Name); err != nil {
 						return err
 					}
 				}
@@ -546,7 +546,7 @@ func addRolePermission(c *gin.Context, deps views.Deps, add bool) {
 	if !ok {
 		return
 	}
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -563,16 +563,16 @@ func addRolePermission(c *gin.Context, deps views.Deps, add bool) {
 	}
 
 	db := deps.Core.Database(c)
-	enforcer := middlewares.GetRbacPolicy(c)
+	enforcer := deps.Rbac
 	if err := rbac.WithWriteLock(func() error {
-		role, err := findRoleByName(db, namespace, name)
+		role, err := findRoleByName(db, tenant, name)
 		if err != nil {
 			return rbacLookupError(err)
 		}
 		if codeErr := ensureBuiltinProtected(role.Builtin); codeErr != nil {
 			return codeErr
 		}
-		if role.OwnerNamespace != namespace {
+		if role.OwnerTenant != tenant {
 			return response.ErrPrivilegeEscalationDenied
 		}
 

@@ -11,18 +11,18 @@
 -- =====================================================================
 
 -- -------------------------------------------------------------
--- 1) 命名空间
+-- 1) 租户
 -- -------------------------------------------------------------
--- 内置命名空间（值须与 base.SystemNamespace / base.DefaultNamespace 一致）：
---   system  承载由代码声明的公开共享数据（如原生接口目录 native_api 分区），检索时在租户命名空间
---           之外并入本作用域即可命中共享文档；对前端完全隐藏且禁止删除（见 admin_namespace.go），
---           其 webhook 占位通知渠道由本文件第 7 段「为每个已存在命名空间补齐占位渠道」自动覆盖。
---   default 请求未携带命名空间时的回落目标。
+-- 内置租户（值须与 base.SystemTenant / base.DefaultTenant 一致）：
+--   system  承载由代码声明的公开共享数据（如原生接口目录 native_api 分区），检索时在租户
+--           之外并入本作用域即可命中共享文档；对前端完全隐藏且禁止删除（见 admin_tenant.go），
+--           其 webhook 占位通知渠道由本文件第 7 段「为每个已存在租户补齐占位渠道」自动覆盖。
+--   default 请求未携带租户时的回落目标。
 -- 两者 created_by 均写全零 UUID：由迁移自身种入、没有开通账号，用零值表达「系统自身开通」，
 -- 同时满足 created_by 的非空约束（与 serializer.HexUUID 的零值一致）。
-INSERT INTO namespaces (name, description, created_by) VALUES
-    ('system', 'builtin system namespace for code-declared shared documents', '00000000-0000-0000-0000-000000000000'),
-    ('default', 'default namespace', '00000000-0000-0000-0000-000000000000')
+INSERT INTO tenants (name, description, created_by) VALUES
+    ('system', 'builtin system tenant for code-declared shared documents', '00000000-0000-0000-0000-000000000000'),
+    ('default', 'default tenant', '00000000-0000-0000-0000-000000000000')
 ON CONFLICT (name) DO NOTHING;
 
 -- -------------------------------------------------------------
@@ -32,57 +32,57 @@ ON CONFLICT (name) DO NOTHING;
 -- gRPC 接口层模板：target = grpc:{FullMethod} + action = INVOKE；
 -- 明文查看权限点模板：target = plaintext:{crypto|s3}:{model}:{field} + action = READ
 -- （格式规范见 internal/pkg/base/consts.go）。
--- scope=system 的平台接口权限点只能进入 system 角色；其余业务与租户级管理接口为 scope=namespace。
+-- scope=system 的平台接口权限点只能进入 system 角色；其余业务与租户级管理接口为 scope=tenant。
 -- 每一行显式写出 target / action / scope，避免运行期按 target 前缀推断 scope。
 -- OPTIONS、/api/v1/user/self/** 与 /api/v1/admin/enum/** 仅认证、不授权，故不注册模板。
 INSERT INTO rbac_policy_templates (target, action, scope) VALUES
     -- 平台通配模板
     ('*', '*', 'system'),
     -- 管理接口：用户管理
-    ('web:/api/v1/admin/user/list', 'POST', 'namespace'),
-    ('web:/api/v1/admin/user/create', 'POST', 'namespace'),
-    ('web:/api/v1/admin/user/:unionID/get', 'POST', 'namespace'),
-    ('web:/api/v1/admin/user/:unionID/update', 'POST', 'namespace'),
-    ('web:/api/v1/admin/user/:unionID/password/reset', 'POST', 'namespace'),
-    ('web:/api/v1/admin/user/:unionID/frontend-config/reset', 'POST', 'namespace'),
-    ('web:/api/v1/admin/user/activate', 'POST', 'namespace'),
-    ('web:/api/v1/admin/user/deactivate', 'POST', 'namespace'),
-    ('web:/api/v1/admin/user/:unionID/join-group', 'POST', 'namespace'),
-    ('web:/api/v1/admin/user/:unionID/leave-group', 'POST', 'namespace'),
+    ('web:/api/v1/admin/user/list', 'POST', 'tenant'),
+    ('web:/api/v1/admin/user/create', 'POST', 'tenant'),
+    ('web:/api/v1/admin/user/:unionID/get', 'POST', 'tenant'),
+    ('web:/api/v1/admin/user/:unionID/update', 'POST', 'tenant'),
+    ('web:/api/v1/admin/user/:unionID/password/reset', 'POST', 'tenant'),
+    ('web:/api/v1/admin/user/:unionID/frontend-config/reset', 'POST', 'tenant'),
+    ('web:/api/v1/admin/user/activate', 'POST', 'tenant'),
+    ('web:/api/v1/admin/user/deactivate', 'POST', 'tenant'),
+    ('web:/api/v1/admin/user/:unionID/join-group', 'POST', 'tenant'),
+    ('web:/api/v1/admin/user/:unionID/leave-group', 'POST', 'tenant'),
     -- 管理接口：用户组
-    ('web:/api/v1/admin/group/list', 'POST', 'namespace'),
-    ('web:/api/v1/admin/group/create', 'POST', 'namespace'),
-    ('web:/api/v1/admin/group/:name/get', 'POST', 'namespace'),
-    ('web:/api/v1/admin/group/:name/update', 'POST', 'namespace'),
-    ('web:/api/v1/admin/group/delete', 'POST', 'namespace'),
-    ('web:/api/v1/admin/group/:name/role/add', 'POST', 'namespace'),
-    ('web:/api/v1/admin/group/:name/role/remove', 'POST', 'namespace'),
-    -- 管理接口：命名空间邀请（把已有账号拉进本租户的用户组，属账号治理，只属于 tenant-admin）
+    ('web:/api/v1/admin/group/list', 'POST', 'tenant'),
+    ('web:/api/v1/admin/group/create', 'POST', 'tenant'),
+    ('web:/api/v1/admin/group/:name/get', 'POST', 'tenant'),
+    ('web:/api/v1/admin/group/:name/update', 'POST', 'tenant'),
+    ('web:/api/v1/admin/group/delete', 'POST', 'tenant'),
+    ('web:/api/v1/admin/group/:name/role/add', 'POST', 'tenant'),
+    ('web:/api/v1/admin/group/:name/role/remove', 'POST', 'tenant'),
+    -- 管理接口：租户邀请（把已有账号拉进本租户的用户组，属账号治理，只属于 tenant-admin）
     -- 兑换接口在 /user/self 下仅认证，不注册权限模板
-    ('web:/api/v1/admin/invitation/list', 'POST', 'namespace'),
-    ('web:/api/v1/admin/invitation/create', 'POST', 'namespace'),
-    ('web:/api/v1/admin/invitation/:id/revoke', 'POST', 'namespace'),
+    ('web:/api/v1/admin/invitation/list', 'POST', 'tenant'),
+    ('web:/api/v1/admin/invitation/create', 'POST', 'tenant'),
+    ('web:/api/v1/admin/invitation/:id/revoke', 'POST', 'tenant'),
     -- 管理接口：角色
-    ('web:/api/v1/admin/role/list', 'POST', 'namespace'),
-    ('web:/api/v1/admin/role/create', 'POST', 'namespace'),
-    ('web:/api/v1/admin/role/:name/get', 'POST', 'namespace'),
-    ('web:/api/v1/admin/role/:name/update', 'POST', 'namespace'),
-    ('web:/api/v1/admin/role/delete', 'POST', 'namespace'),
-    ('web:/api/v1/admin/role/:name/permission/add', 'POST', 'namespace'),
-    ('web:/api/v1/admin/role/:name/permission/remove', 'POST', 'namespace'),
+    ('web:/api/v1/admin/role/list', 'POST', 'tenant'),
+    ('web:/api/v1/admin/role/create', 'POST', 'tenant'),
+    ('web:/api/v1/admin/role/:name/get', 'POST', 'tenant'),
+    ('web:/api/v1/admin/role/:name/update', 'POST', 'tenant'),
+    ('web:/api/v1/admin/role/delete', 'POST', 'tenant'),
+    ('web:/api/v1/admin/role/:name/permission/add', 'POST', 'tenant'),
+    ('web:/api/v1/admin/role/:name/permission/remove', 'POST', 'tenant'),
     -- 管理接口：RBAC 策略模板
-    ('web:/api/v1/admin/rbac-policy-template/list', 'POST', 'namespace'),
+    ('web:/api/v1/admin/rbac-policy-template/list', 'POST', 'tenant'),
     -- 管理接口：服务/依赖状态（枚举查询仅认证，不注册权限模板）
     ('web:/api/v1/admin/service/list', 'POST', 'system'),
     ('web:/api/v1/admin/deps/list', 'POST', 'system'),
-    -- 管理接口：命名空间
-    ('web:/api/v1/admin/namespace/list', 'POST', 'system'),
-    ('web:/api/v1/admin/namespace/create', 'POST', 'system'),
-    ('web:/api/v1/admin/namespace/:name/get', 'POST', 'system'),
-    ('web:/api/v1/admin/namespace/:name/update', 'POST', 'system'),
+    -- 管理接口：租户
+    ('web:/api/v1/admin/tenant/list', 'POST', 'system'),
+    ('web:/api/v1/admin/tenant/create', 'POST', 'system'),
+    ('web:/api/v1/admin/tenant/:name/get', 'POST', 'system'),
+    ('web:/api/v1/admin/tenant/:name/update', 'POST', 'system'),
     -- 生命周期状态（暂停 / 恢复）：平台级操作，只属于 system 角色
-    ('web:/api/v1/admin/namespace/:name/status', 'POST', 'system'),
-    ('web:/api/v1/admin/namespace/delete', 'POST', 'system'),
+    ('web:/api/v1/admin/tenant/:name/status', 'POST', 'system'),
+    ('web:/api/v1/admin/tenant/delete', 'POST', 'system'),
     -- 管理接口：抓包器
     ('web:/api/v1/admin/capturer/list', 'POST', 'system'),
     ('web:/api/v1/admin/capturer/create', 'POST', 'system'),
@@ -92,104 +92,104 @@ INSERT INTO rbac_policy_templates (target, action, scope) VALUES
     -- 管理接口：采集器运行状态
     ('web:/api/v1/admin/capturer/status/list', 'POST', 'system'),
     -- gRPC 接口层：Reporter 服务（采集端上报），object = grpc:{FullMethod} + action = INVOKE
-    ('grpc:/reporter.v1.ReporterService/Watch', 'INVOKE', 'namespace'),
-    ('grpc:/reporter.v1.ReporterService/Feedback', 'INVOKE', 'namespace'),
+    ('grpc:/reporter.v1.ReporterService/Watch', 'INVOKE', 'tenant'),
+    ('grpc:/reporter.v1.ReporterService/Feedback', 'INVOKE', 'tenant'),
     -- 标签事件接口：标签规则
-    ('web:/api/v1/tag-event/tag-rule/list', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-rule/create', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-rule/:id/get', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-rule/:id/update', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-rule/delete', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-rule/enable', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-rule/disable', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-rule/validate', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-rule/single/dry-run', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-rule/group/dry-run', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-rule/:id/version/list', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-rule/:id/version/:version/rollback', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-rule/model/metadata', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-rule/model/samples', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-rule/functions', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-rule/sqlite/meta', 'POST', 'namespace'),
+    ('web:/api/v1/tag-event/tag-rule/list', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-rule/create', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-rule/:id/get', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-rule/:id/update', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-rule/delete', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-rule/enable', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-rule/disable', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-rule/validate', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-rule/single/dry-run', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-rule/group/dry-run', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-rule/:id/version/list', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-rule/:id/version/:version/rollback', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-rule/model/metadata', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-rule/model/samples', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-rule/functions', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-rule/sqlite/meta', 'POST', 'tenant'),
     -- 标签事件接口：标签规则样例
-    ('web:/api/v1/tag-event/tag-rule-sample/list', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-rule-sample/create', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-rule-sample/:id/get', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-rule-sample/:id/update', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-rule-sample/delete', 'POST', 'namespace'),
+    ('web:/api/v1/tag-event/tag-rule-sample/list', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-rule-sample/create', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-rule-sample/:id/get', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-rule-sample/:id/update', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-rule-sample/delete', 'POST', 'tenant'),
     -- 标签事件接口：标签事件规则
-    ('web:/api/v1/tag-event/tag-event-rule/list', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-event-rule/create', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-event-rule/:id/get', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-event-rule/:id/update', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-event-rule/delete', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-event-rule/enable', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-event-rule/disable', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-event-rule/validate', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-event-rule/dry-run', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-event-rule/:id/version/list', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/tag-event-rule/:id/version/:version/rollback', 'POST', 'namespace'),
+    ('web:/api/v1/tag-event/tag-event-rule/list', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-event-rule/create', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-event-rule/:id/get', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-event-rule/:id/update', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-event-rule/delete', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-event-rule/enable', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-event-rule/disable', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-event-rule/validate', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-event-rule/dry-run', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-event-rule/:id/version/list', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/tag-event-rule/:id/version/:version/rollback', 'POST', 'tenant'),
     -- 标签事件接口：事件记录
-    ('web:/api/v1/tag-event/record/list', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/record/:id/get', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/record/close', 'POST', 'namespace'),
-    ('web:/api/v1/tag-event/record/hit/records', 'POST', 'namespace'),
+    ('web:/api/v1/tag-event/record/list', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/record/:id/get', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/record/close', 'POST', 'tenant'),
+    ('web:/api/v1/tag-event/record/hit/records', 'POST', 'tenant'),
     -- 第三方数据源接口
-    ('web:/api/v1/datasource/types', 'POST', 'namespace'),
-    ('web:/api/v1/datasource/list', 'POST', 'namespace'),
-    ('web:/api/v1/datasource/create', 'POST', 'namespace'),
-    ('web:/api/v1/datasource/test', 'POST', 'namespace'),
-    ('web:/api/v1/datasource/introspect', 'POST', 'namespace'),
-    ('web:/api/v1/datasource/:id/get', 'POST', 'namespace'),
-    ('web:/api/v1/datasource/:id/update', 'POST', 'namespace'),
-    ('web:/api/v1/datasource/delete', 'POST', 'namespace'),
-    ('web:/api/v1/datasource/enable', 'POST', 'namespace'),
-    ('web:/api/v1/datasource/disable', 'POST', 'namespace'),
+    ('web:/api/v1/datasource/types', 'POST', 'tenant'),
+    ('web:/api/v1/datasource/list', 'POST', 'tenant'),
+    ('web:/api/v1/datasource/create', 'POST', 'tenant'),
+    ('web:/api/v1/datasource/test', 'POST', 'tenant'),
+    ('web:/api/v1/datasource/introspect', 'POST', 'tenant'),
+    ('web:/api/v1/datasource/:id/get', 'POST', 'tenant'),
+    ('web:/api/v1/datasource/:id/update', 'POST', 'tenant'),
+    ('web:/api/v1/datasource/delete', 'POST', 'tenant'),
+    ('web:/api/v1/datasource/enable', 'POST', 'tenant'),
+    ('web:/api/v1/datasource/disable', 'POST', 'tenant'),
     -- 原始流量审计接口
-    ('web:/api/v1/traffic/ipv4-tcp/list', 'POST', 'namespace'),
-    ('web:/api/v1/traffic/ipv4-tcp/detail', 'POST', 'namespace'),
-    ('web:/api/v1/traffic/ipv6-tcp/list', 'POST', 'namespace'),
-    ('web:/api/v1/traffic/ipv6-tcp/detail', 'POST', 'namespace'),
-    ('web:/api/v1/traffic/http-transport/list', 'POST', 'namespace'),
-    ('web:/api/v1/traffic/http-transport/detail', 'POST', 'namespace'),
-    ('web:/api/v1/traffic/http-transport/stack/list', 'POST', 'namespace'),
+    ('web:/api/v1/traffic/ipv4-tcp/list', 'POST', 'tenant'),
+    ('web:/api/v1/traffic/ipv4-tcp/detail', 'POST', 'tenant'),
+    ('web:/api/v1/traffic/ipv6-tcp/list', 'POST', 'tenant'),
+    ('web:/api/v1/traffic/ipv6-tcp/detail', 'POST', 'tenant'),
+    ('web:/api/v1/traffic/http-transport/list', 'POST', 'tenant'),
+    ('web:/api/v1/traffic/http-transport/detail', 'POST', 'tenant'),
+    ('web:/api/v1/traffic/http-transport/stack/list', 'POST', 'tenant'),
     -- 通用明文查看接口
-    ('web:/api/v1/plaintext/crypto', 'POST', 'namespace'),
-    ('web:/api/v1/plaintext/s3', 'POST', 'namespace'),
+    ('web:/api/v1/plaintext/crypto', 'POST', 'tenant'),
+    ('web:/api/v1/plaintext/s3', 'POST', 'tenant'),
     -- AI 助手接口（知识库文档 / Agent 会话 / 流式生成 / 状态）
-    ('web:/api/v1/ai/doc/list', 'POST', 'namespace'),
-    ('web:/api/v1/ai/doc/create', 'POST', 'namespace'),
-    ('web:/api/v1/ai/doc/:id/get', 'POST', 'namespace'),
-    ('web:/api/v1/ai/doc/:id/update', 'POST', 'namespace'),
-    ('web:/api/v1/ai/doc/delete', 'POST', 'namespace'),
-    ('web:/api/v1/ai/doc/:id/reindex', 'POST', 'namespace'),
-    -- 系统命名空间知识库（只读）
-    ('web:/api/v1/ai/doc/system/list', 'POST', 'namespace'),
-    ('web:/api/v1/ai/doc/system/:id/get', 'POST', 'namespace'),
-    ('web:/api/v1/ai/doc/system/:id/chunks', 'POST', 'namespace'),
-    ('web:/api/v1/ai/session/list', 'POST', 'namespace'),
-    ('web:/api/v1/ai/session/create', 'POST', 'namespace'),
-    ('web:/api/v1/ai/session/:id/get', 'POST', 'namespace'),
-    ('web:/api/v1/ai/session/:id/rename', 'POST', 'namespace'),
-    ('web:/api/v1/ai/session/:id/delete', 'POST', 'namespace'),
-    ('web:/api/v1/ai/session/:id/messages', 'POST', 'namespace'),
-    ('web:/api/v1/ai/agent/:sessionID/stream', 'POST', 'namespace'),
-    ('web:/api/v1/ai/agent/:sessionID/tool-result', 'POST', 'namespace'),
-    ('web:/api/v1/ai/agent/:sessionID/input/rerun', 'POST', 'namespace'),
-    ('web:/api/v1/ai/status', 'POST', 'namespace'),
+    ('web:/api/v1/ai/doc/list', 'POST', 'tenant'),
+    ('web:/api/v1/ai/doc/create', 'POST', 'tenant'),
+    ('web:/api/v1/ai/doc/:id/get', 'POST', 'tenant'),
+    ('web:/api/v1/ai/doc/:id/update', 'POST', 'tenant'),
+    ('web:/api/v1/ai/doc/delete', 'POST', 'tenant'),
+    ('web:/api/v1/ai/doc/:id/reindex', 'POST', 'tenant'),
+    -- 系统租户知识库（只读）
+    ('web:/api/v1/ai/doc/system/list', 'POST', 'tenant'),
+    ('web:/api/v1/ai/doc/system/:id/get', 'POST', 'tenant'),
+    ('web:/api/v1/ai/doc/system/:id/chunks', 'POST', 'tenant'),
+    ('web:/api/v1/ai/session/list', 'POST', 'tenant'),
+    ('web:/api/v1/ai/session/create', 'POST', 'tenant'),
+    ('web:/api/v1/ai/session/:id/get', 'POST', 'tenant'),
+    ('web:/api/v1/ai/session/:id/rename', 'POST', 'tenant'),
+    ('web:/api/v1/ai/session/:id/delete', 'POST', 'tenant'),
+    ('web:/api/v1/ai/session/:id/messages', 'POST', 'tenant'),
+    ('web:/api/v1/ai/agent/:sessionID/stream', 'POST', 'tenant'),
+    ('web:/api/v1/ai/agent/:sessionID/tool-result', 'POST', 'tenant'),
+    ('web:/api/v1/ai/agent/:sessionID/input/rerun', 'POST', 'tenant'),
+    ('web:/api/v1/ai/status', 'POST', 'tenant'),
     -- AI 助手接口：长期记忆管理（列表/详情/批量删除/启停）
-    ('web:/api/v1/ai/memory/list', 'POST', 'namespace'),
-    ('web:/api/v1/ai/memory/:id/get', 'POST', 'namespace'),
-    ('web:/api/v1/ai/memory/delete', 'POST', 'namespace'),
-    ('web:/api/v1/ai/memory/:id/status', 'POST', 'namespace'),
+    ('web:/api/v1/ai/memory/list', 'POST', 'tenant'),
+    ('web:/api/v1/ai/memory/:id/get', 'POST', 'tenant'),
+    ('web:/api/v1/ai/memory/delete', 'POST', 'tenant'),
+    ('web:/api/v1/ai/memory/:id/status', 'POST', 'tenant'),
     -- AI 助手接口：技能管理（列表/创建/详情/更新/批量删除/启停）
-    ('web:/api/v1/ai/skill/list', 'POST', 'namespace'),
-    ('web:/api/v1/ai/skill/options', 'POST', 'namespace'),
-    ('web:/api/v1/ai/skill/create', 'POST', 'namespace'),
-    ('web:/api/v1/ai/skill/:id/get', 'POST', 'namespace'),
-    ('web:/api/v1/ai/skill/:id/update', 'POST', 'namespace'),
-    ('web:/api/v1/ai/skill/delete', 'POST', 'namespace'),
-    ('web:/api/v1/ai/skill/:id/status', 'POST', 'namespace'),
+    ('web:/api/v1/ai/skill/list', 'POST', 'tenant'),
+    ('web:/api/v1/ai/skill/options', 'POST', 'tenant'),
+    ('web:/api/v1/ai/skill/create', 'POST', 'tenant'),
+    ('web:/api/v1/ai/skill/:id/get', 'POST', 'tenant'),
+    ('web:/api/v1/ai/skill/:id/update', 'POST', 'tenant'),
+    ('web:/api/v1/ai/skill/delete', 'POST', 'tenant'),
+    ('web:/api/v1/ai/skill/:id/status', 'POST', 'tenant'),
     -- AI 助手 admin 配置接口（模型注册表 / 档位绑定 / Agent 参数覆盖 / MCP 服务器注册表 / 工具注册表）
     ('web:/api/v1/admin/llm/model/list', 'POST', 'system'),
     ('web:/api/v1/admin/llm/model/create', 'POST', 'system'),
@@ -214,46 +214,46 @@ INSERT INTO rbac_policy_templates (target, action, scope) VALUES
     ('web:/api/v1/admin/llm/tool/set-enabled', 'POST', 'system'),
     ('web:/api/v1/admin/llm/tool/delete', 'POST', 'system'),
     -- 通知管理：渠道
-    ('web:/api/v1/notification/channel/types', 'POST', 'namespace'),
-    ('web:/api/v1/notification/channel/list', 'POST', 'namespace'),
-    ('web:/api/v1/notification/channel/create', 'POST', 'namespace'),
-    ('web:/api/v1/notification/channel/:id/get', 'POST', 'namespace'),
-    ('web:/api/v1/notification/channel/:id/update', 'POST', 'namespace'),
-    ('web:/api/v1/notification/channel/delete', 'POST', 'namespace'),
-    ('web:/api/v1/notification/channel/enable', 'POST', 'namespace'),
-    ('web:/api/v1/notification/channel/disable', 'POST', 'namespace'),
+    ('web:/api/v1/notification/channel/types', 'POST', 'tenant'),
+    ('web:/api/v1/notification/channel/list', 'POST', 'tenant'),
+    ('web:/api/v1/notification/channel/create', 'POST', 'tenant'),
+    ('web:/api/v1/notification/channel/:id/get', 'POST', 'tenant'),
+    ('web:/api/v1/notification/channel/:id/update', 'POST', 'tenant'),
+    ('web:/api/v1/notification/channel/delete', 'POST', 'tenant'),
+    ('web:/api/v1/notification/channel/enable', 'POST', 'tenant'),
+    ('web:/api/v1/notification/channel/disable', 'POST', 'tenant'),
     -- 通知管理：目标
-    ('web:/api/v1/notification/target/list', 'POST', 'namespace'),
-    ('web:/api/v1/notification/target/create', 'POST', 'namespace'),
-    ('web:/api/v1/notification/target/:id/get', 'POST', 'namespace'),
-    ('web:/api/v1/notification/target/:id/update', 'POST', 'namespace'),
-    ('web:/api/v1/notification/target/:id/test-send', 'POST', 'namespace'),
-    ('web:/api/v1/notification/target/:id/send', 'POST', 'namespace'),
-    ('web:/api/v1/notification/target/delete', 'POST', 'namespace'),
-    ('web:/api/v1/notification/target/enable', 'POST', 'namespace'),
-    ('web:/api/v1/notification/target/disable', 'POST', 'namespace'),
+    ('web:/api/v1/notification/target/list', 'POST', 'tenant'),
+    ('web:/api/v1/notification/target/create', 'POST', 'tenant'),
+    ('web:/api/v1/notification/target/:id/get', 'POST', 'tenant'),
+    ('web:/api/v1/notification/target/:id/update', 'POST', 'tenant'),
+    ('web:/api/v1/notification/target/:id/test-send', 'POST', 'tenant'),
+    ('web:/api/v1/notification/target/:id/send', 'POST', 'tenant'),
+    ('web:/api/v1/notification/target/delete', 'POST', 'tenant'),
+    ('web:/api/v1/notification/target/enable', 'POST', 'tenant'),
+    ('web:/api/v1/notification/target/disable', 'POST', 'tenant'),
     -- 通知管理：组
-    ('web:/api/v1/notification/group/list', 'POST', 'namespace'),
-    ('web:/api/v1/notification/group/create', 'POST', 'namespace'),
-    ('web:/api/v1/notification/group/:id/get', 'POST', 'namespace'),
-    ('web:/api/v1/notification/group/:id/update', 'POST', 'namespace'),
-    ('web:/api/v1/notification/group/:id/set-default', 'POST', 'namespace'),
-    ('web:/api/v1/notification/group/delete', 'POST', 'namespace'),
+    ('web:/api/v1/notification/group/list', 'POST', 'tenant'),
+    ('web:/api/v1/notification/group/create', 'POST', 'tenant'),
+    ('web:/api/v1/notification/group/:id/get', 'POST', 'tenant'),
+    ('web:/api/v1/notification/group/:id/update', 'POST', 'tenant'),
+    ('web:/api/v1/notification/group/:id/set-default', 'POST', 'tenant'),
+    ('web:/api/v1/notification/group/delete', 'POST', 'tenant'),
     -- 通知管理：模板
-    ('web:/api/v1/notification/template/list', 'POST', 'namespace'),
-    ('web:/api/v1/notification/template/events/meta', 'POST', 'namespace'),
-    ('web:/api/v1/notification/template/create', 'POST', 'namespace'),
-    ('web:/api/v1/notification/template/update', 'POST', 'namespace'),
-    ('web:/api/v1/notification/template/restore-default', 'POST', 'namespace'),
-    ('web:/api/v1/notification/template/render-test', 'POST', 'namespace'),
-    ('web:/api/v1/notification/template/validate', 'POST', 'namespace'),
-    ('web:/api/v1/notification/template/dry-run', 'POST', 'namespace'),
+    ('web:/api/v1/notification/template/list', 'POST', 'tenant'),
+    ('web:/api/v1/notification/template/events/meta', 'POST', 'tenant'),
+    ('web:/api/v1/notification/template/create', 'POST', 'tenant'),
+    ('web:/api/v1/notification/template/update', 'POST', 'tenant'),
+    ('web:/api/v1/notification/template/restore-default', 'POST', 'tenant'),
+    ('web:/api/v1/notification/template/render-test', 'POST', 'tenant'),
+    ('web:/api/v1/notification/template/validate', 'POST', 'tenant'),
+    ('web:/api/v1/notification/template/dry-run', 'POST', 'tenant'),
     -- 通知管理：发送记录
-    ('web:/api/v1/notification/record/list', 'POST', 'namespace'),
-    ('web:/api/v1/notification/record/:id/get', 'POST', 'namespace'),
+    ('web:/api/v1/notification/record/list', 'POST', 'tenant'),
+    ('web:/api/v1/notification/record/:id/get', 'POST', 'tenant'),
     -- ETL 管道：监控接口（inspector）
-    -- ETL 是全局资源（队列 / 任务 / 定时任务不按命名空间隔离），故全部登记为 scope=system：
-    -- 只有平台命名空间的系统角色（system/admin、system/platform-ops、superuser）可持有，
+    -- ETL 是全局资源（队列 / 任务 / 定时任务不按租户隔离），故全部登记为 scope=system：
+    -- 只有平台租户的系统角色（system/admin、system/platform-ops、superuser）可持有，
     -- 租户角色（tenant-admin / tenant-ops）不得持有，避免租户越权查看与操作他租户的流水线。
     ('web:/api/v1/etl/inspector/server/list', 'POST', 'system'),
     ('web:/api/v1/etl/inspector/scheduler/list', 'POST', 'system'),
@@ -276,60 +276,60 @@ INSERT INTO rbac_policy_templates (target, action, scope) VALUES
     ('web:/api/v1/etl/scheduler/task/delete', 'POST', 'system'),
     ('web:/api/v1/etl/scheduler/task/run', 'POST', 'system'),
     -- 明文查看权限点（数据层）
-    ('plaintext:crypto:ipv4-tcp:payload', 'READ', 'namespace'),
-    ('plaintext:crypto:ipv6-tcp:payload', 'READ', 'namespace'),
-    ('plaintext:crypto:http-transport:reqHdrAuthorization', 'READ', 'namespace'),
-    ('plaintext:crypto:http-transport:reqHdrProxyAuthorization', 'READ', 'namespace'),
-    ('plaintext:crypto:http-transport:reqHdrCookie', 'READ', 'namespace'),
-    ('plaintext:crypto:http-transport:reqHdrSecWebsocketKey', 'READ', 'namespace'),
-    ('plaintext:crypto:http-transport:rspHdrWwwAuthenticate', 'READ', 'namespace'),
-    ('plaintext:crypto:http-transport:rspHdrProxyAuthenticate', 'READ', 'namespace'),
-    ('plaintext:crypto:http-transport:rspHdrSetCookie', 'READ', 'namespace'),
-    ('plaintext:crypto:http-transport:rspHdrSecWebsocketAccept', 'READ', 'namespace'),
-    ('plaintext:crypto:notification-channel:config', 'READ', 'namespace'),
-    ('plaintext:crypto:notification-target:config', 'READ', 'namespace'),
-    ('plaintext:crypto:datasource:config', 'READ', 'namespace'),
-    ('plaintext:crypto:llm-model:apiKey', 'READ', 'namespace'),
-    ('plaintext:crypto:mcp-server:headers', 'READ', 'namespace'),
-    ('plaintext:s3:http-transport:reqBody', 'READ', 'namespace'),
-    ('plaintext:s3:http-transport:rspBody', 'READ', 'namespace'),
+    ('plaintext:crypto:ipv4-tcp:payload', 'READ', 'tenant'),
+    ('plaintext:crypto:ipv6-tcp:payload', 'READ', 'tenant'),
+    ('plaintext:crypto:http-transport:reqHdrAuthorization', 'READ', 'tenant'),
+    ('plaintext:crypto:http-transport:reqHdrProxyAuthorization', 'READ', 'tenant'),
+    ('plaintext:crypto:http-transport:reqHdrCookie', 'READ', 'tenant'),
+    ('plaintext:crypto:http-transport:reqHdrSecWebsocketKey', 'READ', 'tenant'),
+    ('plaintext:crypto:http-transport:rspHdrWwwAuthenticate', 'READ', 'tenant'),
+    ('plaintext:crypto:http-transport:rspHdrProxyAuthenticate', 'READ', 'tenant'),
+    ('plaintext:crypto:http-transport:rspHdrSetCookie', 'READ', 'tenant'),
+    ('plaintext:crypto:http-transport:rspHdrSecWebsocketAccept', 'READ', 'tenant'),
+    ('plaintext:crypto:notification-channel:config', 'READ', 'tenant'),
+    ('plaintext:crypto:notification-target:config', 'READ', 'tenant'),
+    ('plaintext:crypto:datasource:config', 'READ', 'tenant'),
+    ('plaintext:crypto:llm-model:apiKey', 'READ', 'tenant'),
+    ('plaintext:crypto:mcp-server:headers', 'READ', 'tenant'),
+    ('plaintext:s3:http-transport:reqBody', 'READ', 'tenant'),
+    ('plaintext:s3:http-transport:rspBody', 'READ', 'tenant'),
     -- AI 助手：对话回合、会话分支 / 压缩 / 阀门、知识文档上传与下载、周期报告、检索与提示词
-    ('web:/api/v1/ai/agent/:sessionID/chat', 'POST', 'namespace'),
-    ('web:/api/v1/ai/agent/:sessionID/action', 'POST', 'namespace'),
-    ('web:/api/v1/ai/agent/:sessionID/abort', 'POST', 'namespace'),
-    ('web:/api/v1/ai/agent/:sessionID/render', 'GET', 'namespace'),
-    ('web:/api/v1/ai/agent/:sessionID/events', 'GET', 'namespace'),
-    ('web:/api/v1/ai/agent/:sessionID/interaction/reopen', 'POST', 'namespace'),
-    ('web:/api/v1/ai/session/:id/branch', 'POST', 'namespace'),
-    ('web:/api/v1/ai/session/:id/compact', 'POST', 'namespace'),
-    ('web:/api/v1/ai/session/:id/messages/truncate', 'POST', 'namespace'),
-    ('web:/api/v1/ai/session/:id/valve', 'POST', 'namespace'),
-    ('web:/api/v1/ai/doc/upload', 'POST', 'namespace'),
-    ('web:/api/v1/ai/doc/:id/download', 'POST', 'namespace'),
-    ('web:/api/v1/ai/doc/:id/chunks', 'POST', 'namespace'),
-    ('web:/api/v1/ai/periodic-report/plan/list', 'POST', 'namespace'),
-    ('web:/api/v1/ai/periodic-report/plan/create', 'POST', 'namespace'),
-    ('web:/api/v1/ai/periodic-report/plan/:id/update', 'POST', 'namespace'),
-    ('web:/api/v1/ai/periodic-report/plan/:id/toggle', 'POST', 'namespace'),
-    ('web:/api/v1/ai/periodic-report/plan/:id/run', 'POST', 'namespace'),
-    ('web:/api/v1/ai/periodic-report/plan/:id/delete', 'POST', 'namespace'),
-    ('web:/api/v1/ai/periodic-report/run/list', 'POST', 'namespace'),
-    ('web:/api/v1/ai/periodic-report/run/:id/get', 'POST', 'namespace'),
-    ('web:/api/v1/ai/periodic-report/run/:id/delete', 'POST', 'namespace'),
-    ('web:/api/v1/ai/periodic-report/feed/list', 'POST', 'namespace'),
-    ('web:/api/v1/ai/periodic-report/watch/list', 'POST', 'namespace'),
-    ('web:/api/v1/ai/periodic-report/watch/set', 'POST', 'namespace'),
-    ('web:/api/v1/ai/periodic-report/skill/options', 'POST', 'namespace'),
-    ('web:/api/v1/ai/prompt/optimize', 'POST', 'namespace'),
-    ('web:/api/v1/ai/retrieval/dry-run', 'POST', 'namespace'),
-    ('web:/api/v1/ai/retrieval/options', 'POST', 'namespace')
+    ('web:/api/v1/ai/agent/:sessionID/chat', 'POST', 'tenant'),
+    ('web:/api/v1/ai/agent/:sessionID/action', 'POST', 'tenant'),
+    ('web:/api/v1/ai/agent/:sessionID/abort', 'POST', 'tenant'),
+    ('web:/api/v1/ai/agent/:sessionID/render', 'GET', 'tenant'),
+    ('web:/api/v1/ai/agent/:sessionID/events', 'GET', 'tenant'),
+    ('web:/api/v1/ai/agent/:sessionID/interaction/reopen', 'POST', 'tenant'),
+    ('web:/api/v1/ai/session/:id/branch', 'POST', 'tenant'),
+    ('web:/api/v1/ai/session/:id/compact', 'POST', 'tenant'),
+    ('web:/api/v1/ai/session/:id/messages/truncate', 'POST', 'tenant'),
+    ('web:/api/v1/ai/session/:id/valve', 'POST', 'tenant'),
+    ('web:/api/v1/ai/doc/upload', 'POST', 'tenant'),
+    ('web:/api/v1/ai/doc/:id/download', 'POST', 'tenant'),
+    ('web:/api/v1/ai/doc/:id/chunks', 'POST', 'tenant'),
+    ('web:/api/v1/ai/periodic-report/plan/list', 'POST', 'tenant'),
+    ('web:/api/v1/ai/periodic-report/plan/create', 'POST', 'tenant'),
+    ('web:/api/v1/ai/periodic-report/plan/:id/update', 'POST', 'tenant'),
+    ('web:/api/v1/ai/periodic-report/plan/:id/toggle', 'POST', 'tenant'),
+    ('web:/api/v1/ai/periodic-report/plan/:id/run', 'POST', 'tenant'),
+    ('web:/api/v1/ai/periodic-report/plan/:id/delete', 'POST', 'tenant'),
+    ('web:/api/v1/ai/periodic-report/run/list', 'POST', 'tenant'),
+    ('web:/api/v1/ai/periodic-report/run/:id/get', 'POST', 'tenant'),
+    ('web:/api/v1/ai/periodic-report/run/:id/delete', 'POST', 'tenant'),
+    ('web:/api/v1/ai/periodic-report/feed/list', 'POST', 'tenant'),
+    ('web:/api/v1/ai/periodic-report/watch/list', 'POST', 'tenant'),
+    ('web:/api/v1/ai/periodic-report/watch/set', 'POST', 'tenant'),
+    ('web:/api/v1/ai/periodic-report/skill/options', 'POST', 'tenant'),
+    ('web:/api/v1/ai/prompt/optimize', 'POST', 'tenant'),
+    ('web:/api/v1/ai/retrieval/dry-run', 'POST', 'tenant'),
+    ('web:/api/v1/ai/retrieval/options', 'POST', 'tenant')
 ON CONFLICT (target, action) DO NOTHING;
 
 -- -------------------------------------------------------------
 -- 3) 内置角色与角色权限
 -- -------------------------------------------------------------
 -- system/superuser：通配模板；system/admin：全部模板；system/default：空；
--- */tenant-admin：全部 scope=namespace 模板（供租户管理员自治）。
+-- */tenant-admin：全部 scope=tenant 模板（供租户管理员自治）。
 -- 内置预设角色（归属 system 为平台角色，归属 * 为共享角色，按租户绑定成员关系）：
 --   system/platform-ops        平台运维：全部 scope=system 模板（通配除外）+ ETL + 流量只读 + AI 只读；
 --   */tenant-ops               租户运维：非安全类租户能力（数据源 / 流量与明文 / 通知 / ETL / 知识库与检索），
@@ -340,41 +340,41 @@ ON CONFLICT (target, action) DO NOTHING;
 --   */traffic-collector       租户流量采集者：仅 Reporter gRPC 的 Watch / Feedback（采集端上报）。
 -- 角色名须与 base 包的 TenantAdminGroup / PlatformOpsGroup / TenantOpsGroup /
 -- TenantOperationGroup / TenantReportReaderGroup / TrafficCollectorGroup 常量一致（SQL 种子无法引用 Go 常量）。
-INSERT INTO roles (owner_namespace, name, description, builtin) VALUES
+INSERT INTO roles (owner_tenant, name, description, builtin) VALUES
     ('system', 'superuser', 'builtin platform superuser role with the wildcard permission template', true),
     ('system', 'admin', 'builtin platform administrator role with all permission templates', true),
     ('system', 'default', 'builtin default role with no permission templates', true),
-    ('*', 'tenant-admin', 'builtin shared tenant administrator role with all namespace scoped templates', true),
+    ('*', 'tenant-admin', 'builtin shared tenant administrator role with all tenant scoped templates', true),
     ('system', 'platform-ops', 'builtin platform operations role covering platform maintenance, ETL and read-only traffic and AI access', true),
     ('*', 'tenant-ops', 'builtin shared tenant maintenance role covering data sources, traffic, notifications and AI knowledge, disjoint from tenant-operation', true),
     ('*', 'tenant-operation', 'builtin shared tenant operation role covering tag rules, alert rules, periodic reports and AI conversation, disjoint from tenant-ops', true),
     ('*', 'tenant-report-reader', 'builtin shared tenant report reader role with read-only periodic reports, traffic and system knowledge', true),
     ('*', 'traffic-collector', 'builtin shared tenant traffic collector role covering only reporter gRPC watch and feedback', true)
-ON CONFLICT (owner_namespace, name) DO NOTHING;
+ON CONFLICT (owner_tenant, name) DO NOTHING;
 
 -- superuser：通配模板
 INSERT INTO role_permissions (role_id, template_id)
 SELECT r.id, t.id
 FROM roles r
 JOIN rbac_policy_templates t ON t.target = '*' AND t.action = '*'
-WHERE r.owner_namespace = 'system' AND r.name = 'superuser'
+WHERE r.owner_tenant = 'system' AND r.name = 'superuser'
 ON CONFLICT (role_id, template_id) DO NOTHING;
 
--- admin：全部 system 与 namespace 模板（不含通配模板，通配仅属于 superuser）
+-- admin：全部 system 与 tenant 模板（不含通配模板，通配仅属于 superuser）
 INSERT INTO role_permissions (role_id, template_id)
 SELECT r.id, t.id
 FROM roles r
 CROSS JOIN rbac_policy_templates t
-WHERE r.owner_namespace = 'system' AND r.name = 'admin'
+WHERE r.owner_tenant = 'system' AND r.name = 'admin'
   AND NOT (t.target = '*' AND t.action = '*')
 ON CONFLICT (role_id, template_id) DO NOTHING;
 
--- tenant-admin：全部 namespace 模板
+-- tenant-admin：全部 tenant 模板
 INSERT INTO role_permissions (role_id, template_id)
 SELECT r.id, t.id
 FROM roles r
-JOIN rbac_policy_templates t ON t.scope = 'namespace'
-WHERE r.owner_namespace = '*' AND r.name = 'tenant-admin'
+JOIN rbac_policy_templates t ON t.scope = 'tenant'
+WHERE r.owner_tenant = '*' AND r.name = 'tenant-admin'
 ON CONFLICT (role_id, template_id) DO NOTHING;
 
 -- platform-ops / tenant-ops / tenant-operation 三个内置角色的权限点逐条平铺：
@@ -382,7 +382,7 @@ ON CONFLICT (role_id, template_id) DO NOTHING;
 -- 新增接口权限模板后必须在此显式追加对应行，守卫测试 rbac_coverage_test.go 会校验集合。
 --   platform-ops       平台运维：全部 scope=system 模板（通配模板只属于 superuser；含 ETL 全部接口）
 --                      + 流量只读 + AI 只读白名单；
---   tenant-ops         租户运维：scope=namespace 中排除标签 / 告警规则 / 周期报告 / AI 会话与技能 /
+--   tenant-ops         租户运维：scope=tenant 中排除标签 / 告警规则 / 周期报告 / AI 会话与技能 /
 --                      账号治理后的能力，与 tenant-operation 权限不相交；ETL 为全局资源，只登记为
 --                      scope=system 由平台角色持有，租户角色不得纳入；
 --   tenant-operation   租户运营：标签 / 告警规则 / 周期报告与 AI 会话、Agent、技能、记忆、提示词与状态；
@@ -419,12 +419,12 @@ FROM (VALUES
     ('system', 'platform-ops', 'web:/api/v1/admin/llm/tool/delete', 'POST'),
     ('system', 'platform-ops', 'web:/api/v1/admin/llm/tool/list', 'POST'),
     ('system', 'platform-ops', 'web:/api/v1/admin/llm/tool/set-enabled', 'POST'),
-    ('system', 'platform-ops', 'web:/api/v1/admin/namespace/:name/get', 'POST'),
-    ('system', 'platform-ops', 'web:/api/v1/admin/namespace/:name/status', 'POST'),
-    ('system', 'platform-ops', 'web:/api/v1/admin/namespace/:name/update', 'POST'),
-    ('system', 'platform-ops', 'web:/api/v1/admin/namespace/create', 'POST'),
-    ('system', 'platform-ops', 'web:/api/v1/admin/namespace/delete', 'POST'),
-    ('system', 'platform-ops', 'web:/api/v1/admin/namespace/list', 'POST'),
+    ('system', 'platform-ops', 'web:/api/v1/admin/tenant/:name/get', 'POST'),
+    ('system', 'platform-ops', 'web:/api/v1/admin/tenant/:name/status', 'POST'),
+    ('system', 'platform-ops', 'web:/api/v1/admin/tenant/:name/update', 'POST'),
+    ('system', 'platform-ops', 'web:/api/v1/admin/tenant/create', 'POST'),
+    ('system', 'platform-ops', 'web:/api/v1/admin/tenant/delete', 'POST'),
+    ('system', 'platform-ops', 'web:/api/v1/admin/tenant/list', 'POST'),
     ('system', 'platform-ops', 'web:/api/v1/admin/service/list', 'POST'),
     ('system', 'platform-ops', 'web:/api/v1/ai/doc/:id/chunks', 'POST'),
     ('system', 'platform-ops', 'web:/api/v1/ai/doc/:id/get', 'POST'),
@@ -633,7 +633,7 @@ FROM (VALUES
     ('*', 'tenant-operation', 'web:/api/v1/tag-event/tag-rule/sqlite/meta', 'POST'),
     ('*', 'tenant-operation', 'web:/api/v1/tag-event/tag-rule/validate', 'POST')
 ) AS v(role_owner, role_name, target, action)
-JOIN roles r ON r.owner_namespace = v.role_owner AND r.name = v.role_name
+JOIN roles r ON r.owner_tenant = v.role_owner AND r.name = v.role_name
 JOIN rbac_policy_templates t ON t.target = v.target AND t.action = v.action
 ON CONFLICT (role_id, template_id) DO NOTHING;
 
@@ -655,11 +655,11 @@ JOIN rbac_policy_templates t ON t.target IN (
   'web:/api/v1/tag-event/record/list', 'web:/api/v1/tag-event/record/:id/get',
   'web:/api/v1/ai/doc/system/list', 'web:/api/v1/ai/doc/system/:id/get', 'web:/api/v1/ai/doc/system/:id/chunks'
 )
-WHERE r.owner_namespace = '*' AND r.name = 'tenant-report-reader'
+WHERE r.owner_tenant = '*' AND r.name = 'tenant-report-reader'
 ON CONFLICT (role_id, template_id) DO NOTHING;
 
 -- traffic-collector（租户流量采集者）：仅 Reporter gRPC 的上报权限点（Watch / Feedback）。
--- 采集端凭据所属账号按命名空间加入该用户组后即可上报该命名空间的采集器数据，不含任何 Web 接口权限。
+-- 采集端凭据所属账号按租户加入该用户组后即可上报该租户的采集器数据，不含任何 Web 接口权限。
 INSERT INTO role_permissions (role_id, template_id)
 SELECT r.id, t.id
 FROM roles r
@@ -667,7 +667,7 @@ JOIN rbac_policy_templates t ON t.target IN (
   'grpc:/reporter.v1.ReporterService/Watch',
   'grpc:/reporter.v1.ReporterService/Feedback'
 )
-WHERE r.owner_namespace = '*' AND r.name = 'traffic-collector'
+WHERE r.owner_tenant = '*' AND r.name = 'traffic-collector'
 ON CONFLICT (role_id, template_id) DO NOTHING;
 
 -- -------------------------------------------------------------
@@ -678,17 +678,17 @@ ON CONFLICT (role_id, template_id) DO NOTHING;
 -- platform-ops / tenant-ops / tenant-operation / tenant-report-reader / traffic-collector 分别对应
 -- base.PlatformOpsGroup / TenantOpsGroup / TenantOperationGroup / TenantReportReaderGroup /
 -- TrafficCollectorGroup，组名与同名角色一致，故第 5 段按「同名同归属」自动关联。
-INSERT INTO groups (owner_namespace, name, description, builtin) VALUES
+INSERT INTO groups (owner_tenant, name, description, builtin) VALUES
     ('system', 'superuser', 'superuser group users who have all right to do anything', true),
     ('system', 'admin', 'admin group users who have the most right to do very much things', true),
     ('system', 'default', 'default group users who have all default right', true),
-    ('*', 'tenant-admin', 'shared tenant administrator group, effective per tenant namespace', true),
+    ('*', 'tenant-admin', 'shared tenant administrator group, effective per tenant', true),
     ('system', 'platform-ops', 'platform operations group users who maintain the platform and inspect traffic read-only', true),
-    ('*', 'tenant-ops', 'shared tenant maintenance group, effective per tenant namespace', true),
-    ('*', 'tenant-operation', 'shared tenant operation group for tags, alert rules and reports, effective per tenant namespace', true),
-    ('*', 'tenant-report-reader', 'shared tenant report reader group with read-only reports and search, effective per tenant namespace', true),
-    ('*', 'traffic-collector', 'shared tenant traffic collector group for reporter gRPC reporting, effective per tenant namespace', true)
-ON CONFLICT (owner_namespace, name) DO NOTHING;
+    ('*', 'tenant-ops', 'shared tenant maintenance group, effective per tenant', true),
+    ('*', 'tenant-operation', 'shared tenant operation group for tags, alert rules and reports, effective per tenant', true),
+    ('*', 'tenant-report-reader', 'shared tenant report reader group with read-only reports and search, effective per tenant', true),
+    ('*', 'traffic-collector', 'shared tenant traffic collector group for reporter gRPC reporting, effective per tenant', true)
+ON CONFLICT (owner_tenant, name) DO NOTHING;
 
 -- -------------------------------------------------------------
 -- 5) 用户组角色关联与物化 p 行
@@ -697,7 +697,7 @@ ON CONFLICT (owner_namespace, name) DO NOTHING;
 INSERT INTO group_roles (group_id, role_id)
 SELECT g.id, r.id
 FROM groups g
-JOIN roles r ON r.owner_namespace = g.owner_namespace AND r.name = g.name
+JOIN roles r ON r.owner_tenant = g.owner_tenant AND r.name = g.name
 WHERE g.builtin = true
 ON CONFLICT (group_id, role_id) DO NOTHING;
 
@@ -705,10 +705,10 @@ ON CONFLICT (group_id, role_id) DO NOTHING;
 INSERT INTO rbac_policies (ptype, v0, v1, v2, v3)
 SELECT DISTINCT
        'p',
-       'group:' || g.owner_namespace || '/' || g.name,
+       'group:' || g.owner_tenant || '/' || g.name,
        t.target,
        t.action,
-       CASE WHEN g.owner_namespace IN ('system', '*') THEN '*' ELSE g.owner_namespace END
+       CASE WHEN g.owner_tenant IN ('system', '*') THEN '*' ELSE g.owner_tenant END
 FROM group_roles gr
 JOIN groups g ON g.id = gr.group_id
 JOIN role_permissions rp ON rp.role_id = gr.role_id
@@ -719,51 +719,51 @@ ON CONFLICT (ptype, v0, v1, v2, v3) DO NOTHING;
 -- 6) 标签规则样例
 -- -------------------------------------------------------------
 -- 建表语句见 001_init.sql（schema 层），此处仅种入基线样例数据。
--- 种子样例归属 default 命名空间；其它命名空间由 tagengine EnsureModelSamples 懒供给
-INSERT INTO tag_rule_samples (namespace_name, model, name, input, description) VALUES
+-- 种子样例归属 default 租户；其它租户由 tagengine EnsureModelSamples 懒供给
+INSERT INTO tag_rule_samples (tenant_name, model, name, input, description) VALUES
     (
         'default',
         'zhongkuisec.com/zhongkui/internal/models/network.HttpTransport',
         'curl-get',
-        '{"namespace":"default","capture":"eth0","version":"v1","sessionID":"3f2504e0-4f89-11d3-9a0c-0305e82c3301","timestamp":"2026-08-15T02:01:00Z","createdAt":"2026-08-15T02:01:00Z","traceID":"6ba7b810-9dad-11d1-80b4-00c04fd430c8","clientIp":"192.168.1.10","clientPort":51820,"clientIsn":1820150330,"serverIp":"93.184.216.34","serverPort":443,"serverIsn":3896702403,"ipVersion":4,"httpVersion":"HTTP/1.1","streamIndex":3,"method":"GET","url":"https://example.com/api/v1/health","scheme":"https","host":"example.com","path":"/api/v1/health","queries":{"verbose":["1"]},"reqBody":"","reqBodyHash":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","reqBodyLength":0,"reqHdrUserAgent":"curl/8.0.1","reqHdrHost":"example.com","reqHdrAccept":"*/*","reqHdrAuthorization":{},"reqHdrCookie":{},"fpHttpBrowser":"curl","fpTcpClientOs":"Linux","fpTcpClientSig":"65535:120:1:60:M1460,S,T,N,W8","fpTcpMtu":1460,"tags":[]}',
+        '{"tenant":"default","capture":"eth0","version":"v1","sessionID":"3f2504e0-4f89-11d3-9a0c-0305e82c3301","timestamp":"2026-08-15T02:01:00Z","createdAt":"2026-08-15T02:01:00Z","traceID":"6ba7b810-9dad-11d1-80b4-00c04fd430c8","clientIp":"192.168.1.10","clientPort":51820,"clientIsn":1820150330,"serverIp":"93.184.216.34","serverPort":443,"serverIsn":3896702403,"ipVersion":4,"httpVersion":"HTTP/1.1","streamIndex":3,"method":"GET","url":"https://example.com/api/v1/health","scheme":"https","host":"example.com","path":"/api/v1/health","queries":{"verbose":["1"]},"reqBody":"","reqBodyHash":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","reqBodyLength":0,"reqHdrUserAgent":"curl/8.0.1","reqHdrHost":"example.com","reqHdrAccept":"*/*","reqHdrAuthorization":{},"reqHdrCookie":{},"fpHttpBrowser":"curl","fpTcpClientOs":"Linux","fpTcpClientSig":"65535:120:1:60:M1460,S,T,N,W8","fpTcpMtu":1460,"tags":[]}',
         'command line curl GET request to a health check endpoint'
     ),
     (
         'default',
         'zhongkuisec.com/zhongkui/internal/models/network.HttpTransport',
         'browser-post',
-        '{"namespace":"default","capture":"en0","version":"v1","sessionID":"c81d4e2e-bcf2-11e6-869b-7df92533d2db","timestamp":"2026-08-15T03:12:34Z","createdAt":"2026-08-15T03:12:34Z","traceID":"f47ac10b-58cc-4372-a567-0e02b2c3d479","clientIp":"10.0.0.55","clientPort":53210,"clientIsn":2147483648,"serverIp":"142.250.72.14","serverPort":443,"serverIsn":1500000000,"ipVersion":4,"httpVersion":"HTTP/2","streamIndex":7,"method":"POST","url":"https://api.example.com/v1/orders","scheme":"https","host":"api.example.com","path":"/v1/orders","queries":{},"reqBody":"body/request/default.9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.zkcn","reqBodyHash":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","reqBodyLength":42,"reqHdrUserAgent":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36","reqHdrHost":"api.example.com","reqHdrAccept":"application/json","reqHdrContentType":"application/json","reqHdrContentLength":42,"reqHdrOrigin":"https://example.com","reqHdrReferer":"https://example.com/cart","reqHdrAuthorization":{},"reqHdrCookie":{},"fpHttpBrowser":"Chrome","fpHttpBrowserQuality":0.98,"fpHttpServer":"nginx","fpHttpServerQuality":0.9,"fpTcpClientOs":"macOS","fpTcpClientSig":"65535:120:2:60:M1460,S,T,N,W8","fpTcpServerOs":"Linux","fpTcpServerSig":"65535:1440:1:60:M1460,S,N","fpTcpMtu":1460,"tags":[]}',
+        '{"tenant":"default","capture":"en0","version":"v1","sessionID":"c81d4e2e-bcf2-11e6-869b-7df92533d2db","timestamp":"2026-08-15T03:12:34Z","createdAt":"2026-08-15T03:12:34Z","traceID":"f47ac10b-58cc-4372-a567-0e02b2c3d479","clientIp":"10.0.0.55","clientPort":53210,"clientIsn":2147483648,"serverIp":"142.250.72.14","serverPort":443,"serverIsn":1500000000,"ipVersion":4,"httpVersion":"HTTP/2","streamIndex":7,"method":"POST","url":"https://api.example.com/v1/orders","scheme":"https","host":"api.example.com","path":"/v1/orders","queries":{},"reqBody":"body/request/default.9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.zkcn","reqBodyHash":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","reqBodyLength":42,"reqHdrUserAgent":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36","reqHdrHost":"api.example.com","reqHdrAccept":"application/json","reqHdrContentType":"application/json","reqHdrContentLength":42,"reqHdrOrigin":"https://example.com","reqHdrReferer":"https://example.com/cart","reqHdrAuthorization":{},"reqHdrCookie":{},"fpHttpBrowser":"Chrome","fpHttpBrowserQuality":0.98,"fpHttpServer":"nginx","fpHttpServerQuality":0.9,"fpTcpClientOs":"macOS","fpTcpClientSig":"65535:120:2:60:M1460,S,T,N,W8","fpTcpServerOs":"Linux","fpTcpServerSig":"65535:1440:1:60:M1460,S,N","fpTcpMtu":1460,"tags":[]}',
         'browser POST request with fingerprints and JSON body to an api endpoint'
     ),
     (
         'default',
         'zhongkuisec.com/zhongkui/internal/models/network.HttpTransport',
         'scanner-crawler',
-        '{"namespace":"default","capture":"eth0","version":"v1","sessionID":"1e8efd8e-6d34-4a1e-b6b1-4f2e1a3c9d0f","timestamp":"2026-08-15T04:45:00Z","createdAt":"2026-08-15T04:45:00Z","traceID":"9f9c1b5e-3f7a-4c2d-8b5e-2a1b3c4d5e6f","clientIp":"203.0.113.7","clientPort":40021,"clientIsn":1020304050,"serverIp":"192.0.2.10","serverPort":80,"serverIsn":2030405060,"ipVersion":4,"httpVersion":"HTTP/1.0","streamIndex":1,"method":"GET","url":"http://192.0.2.10/wp-login.php?action=login","scheme":"http","host":"","path":"/wp-login.php","fileExt":"php","queries":{"action":["login"]},"reqBody":"","reqBodyHash":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","reqBodyLength":0,"reqHdrUserAgent":"python-requests/2.31.0","reqHdrAccept":"*/*","reqHdrAuthorization":{},"reqHdrCookie":{},"fpTcpClientOs":"Windows","fpTcpClientSig":"65535:14600:2:64:M1460,S,T,N,W8","fpTcpMtu":1460,"tags":[]}',
+        '{"tenant":"default","capture":"eth0","version":"v1","sessionID":"1e8efd8e-6d34-4a1e-b6b1-4f2e1a3c9d0f","timestamp":"2026-08-15T04:45:00Z","createdAt":"2026-08-15T04:45:00Z","traceID":"9f9c1b5e-3f7a-4c2d-8b5e-2a1b3c4d5e6f","clientIp":"203.0.113.7","clientPort":40021,"clientIsn":1020304050,"serverIp":"192.0.2.10","serverPort":80,"serverIsn":2030405060,"ipVersion":4,"httpVersion":"HTTP/1.0","streamIndex":1,"method":"GET","url":"http://192.0.2.10/wp-login.php?action=login","scheme":"http","host":"","path":"/wp-login.php","fileExt":"php","queries":{"action":["login"]},"reqBody":"","reqBodyHash":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","reqBodyLength":0,"reqHdrUserAgent":"python-requests/2.31.0","reqHdrAccept":"*/*","reqHdrAuthorization":{},"reqHdrCookie":{},"fpTcpClientOs":"Windows","fpTcpClientSig":"65535:14600:2:64:M1460,S,T,N,W8","fpTcpMtu":1460,"tags":[]}',
         'scanner or crawler request with missing host and query params'
     ),
     (
         'default',
         'zhongkuisec.com/zhongkui/internal/models/network.HttpTransport',
         'sparse-minimal',
-        '{"namespace":"default","sessionID":"00000000-0000-0000-0000-000000000000","method":"HEAD","url":"https://example.com/","scheme":"https","host":"example.com","path":"/","clientIp":"192.168.1.1","clientPort":51515,"serverIp":"93.184.216.34","serverPort":443,"ipVersion":4,"httpVersion":"HTTP/1.1","reqHdrUserAgent":"","reqHdrAuthorization":{},"reqHdrCookie":{},"tags":[]}',
+        '{"tenant":"default","sessionID":"00000000-0000-0000-0000-000000000000","method":"HEAD","url":"https://example.com/","scheme":"https","host":"example.com","path":"/","clientIp":"192.168.1.1","clientPort":51515,"serverIp":"93.184.216.34","serverPort":443,"ipVersion":4,"httpVersion":"HTTP/1.1","reqHdrUserAgent":"","reqHdrAuthorization":{},"reqHdrCookie":{},"tags":[]}',
         'sparse request with minimal fields and empty user agent'
     )
-ON CONFLICT (namespace_name, model, name) DO NOTHING;
+ON CONFLICT (tenant_name, model, name) DO NOTHING;
 
 -- -------------------------------------------------------------
 -- 7) 占位符通知渠道
 -- -------------------------------------------------------------
 -- 占位符通知渠道（如 webhook：渠道级配置无参数，仅标明通知目标类型）作为固定数据
--- 种子化。此处为迁移时已存在的每个命名空间补齐占位渠道（name=type 键、config 置空、
--- enabled=true）；新命名空间的占位渠道由命名空间创建逻辑（code）在其事务内自动种子化。
+-- 种子化。此处为迁移时已存在的每个租户补齐占位渠道（name=type 键、config 置空、
+-- enabled=true）；新租户的占位渠道由租户创建逻辑（code）在其事务内自动种子化。
 -- 占位渠道类型键与 notify.PlaceholderTypes() 保持一致，前端不可创建、不可删除。
-INSERT INTO notification_channels (namespace_name, name, type, enabled, config, description)
+INSERT INTO notification_channels (tenant_name, name, type, enabled, config, description)
 SELECT ns.name, v.type, v.type, true, NULL,
        'builtin placeholder channel: marks the notification target type'
-FROM namespaces ns
+FROM tenants ns
 CROSS JOIN (VALUES ('webhook')) AS v(type)
-ON CONFLICT (namespace_name, name) DO NOTHING;
+ON CONFLICT (tenant_name, name) DO NOTHING;
 
 -- -------------------------------------------------------------
 -- 8) Agent 参数出厂值
@@ -984,13 +984,13 @@ VALUES
     ('api_invoke', 'client', NULL, '', '', true)
 ON CONFLICT (name) DO NOTHING;
 
--- 内置技能出厂行：内置技能是 agent_skills 中 source='builtin'、namespace_name='system' 的注册行。
+-- 内置技能出厂行：内置技能是 agent_skills 中 source='builtin'、tenant_name='system' 的注册行。
 -- 新增内置技能时，必须同时追加代码定义与此段 INSERT 出厂行，列顺序固定为
--- (namespace_name, name, description, content, enabled, source)：name 与代码注册表键一致、
+-- (tenant_name, name, description, content, enabled, source)：name 与代码注册表键一致、
 -- description 为明文展示文案、content 为 NULL（正文由 internal/ai/skill 的 BuiltinSkills 代码
 -- 注册表按 name 提供）、enabled 出厂 true、source 固定 'builtin'；由
 -- internal/ai/skill/builtin_fixture_test.go 双向守卫。
-INSERT INTO agent_skills (namespace_name, name, description, content, enabled, source)
+INSERT INTO agent_skills (tenant_name, name, description, content, enabled, source)
 VALUES
     ('system', 'periodic_report_cocreate', '通过多轮对话共创周期报告类 AI 技能（日报/周报/月报）：明确报告定位、周期与时间窗口、数据来源、指标口径与报告结构，并按评分标准评估质量、给出改进建议与迭代方案。', NULL, true, 'builtin'),
     ('system', 'risk_tag_rego_rule', '通过多轮对话共创风险标签 Rego 规则：澄清风险场景与目标模型、核对输入字段与数据能力、起草并校验规则、用样例试运行评估命中质量，经用户确认后按审批卡片创建标签规则。', NULL, true, 'builtin')
@@ -1001,8 +1001,8 @@ ON CONFLICT DO NOTHING;
 -- 工具出厂行：清理本段种下的内置与客户端来源行；llm_tools 表本身由 001 的 Down 段删除。
 DELETE FROM llm_tools WHERE source IN ('builtin', 'client');
 
--- 内置技能出厂行：清理系统命名空间的内置技能注册行；agent_skills 表本身由 001 的 Down 段删除。
-DELETE FROM agent_skills WHERE namespace_name = 'system';
+-- 内置技能出厂行：清理系统租户的内置技能注册行；agent_skills 表本身由 001 的 Down 段删除。
+DELETE FROM agent_skills WHERE tenant_name = 'system';
 
 -- Agent 参数出厂值
 DELETE FROM agent_params;
@@ -1010,7 +1010,7 @@ DELETE FROM agent_params;
 -- 占位符通知渠道
 DELETE FROM notification_channels
 WHERE type IN ('webhook')
-  AND namespace_name IN (SELECT name FROM namespaces);
+  AND tenant_name IN (SELECT name FROM tenants);
 
 -- 内置用户组物化的 p 行
 DELETE FROM rbac_policies WHERE ptype = 'p' AND v0 LIKE 'group:%';
@@ -1029,5 +1029,5 @@ WHERE target LIKE 'plaintext:%' OR target LIKE 'api:%' OR target = '*';
 DELETE FROM groups WHERE builtin = true;
 DELETE FROM roles WHERE builtin = true;
 
--- 命名空间（system / default 均由本文件种入，故一并清理；其余租户命名空间由管理接口创建）
-DELETE FROM namespaces WHERE name IN ('system', 'default');
+-- 租户（system / default 均由本文件种入，故一并清理；其余租户由管理接口创建）
+DELETE FROM tenants WHERE name IN ('system', 'default');

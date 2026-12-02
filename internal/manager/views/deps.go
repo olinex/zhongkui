@@ -1,13 +1,16 @@
 // 本文件定义视图层 handler 的「注册期依赖」契约：与请求无关的静态依赖在路由注册时注入、
-// 请求期直接使用；请求级事实（用户 / 命名空间 / 租户状态 / 日志器 / 本地化器 / RBAC
-// 引擎）经 middlewares.GetXxx(c) 从请求上下文取，两者边界不得混用。
+// 请求期直接使用；请求级事实（用户 / 租户 / 租户状态 / 日志器 / 本地化器）经
+// middlewares.GetXxx(c) 从请求上下文取，两者边界不得混用。
 package views
 
 import (
+	"github.com/casbin/casbin/v2"
 	"github.com/gin-gonic/gin"
 
 	"zhongkuisec.com/zhongkui/internal/ai"
+	"zhongkuisec.com/zhongkui/internal/manager/config"
 	"zhongkuisec.com/zhongkui/internal/manager/features"
+	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
 	"zhongkuisec.com/zhongkui/internal/pkg/health"
@@ -38,13 +41,27 @@ type Deps struct {
 	Raw DBDeps
 	// MessagePool 消息渠道连接池（通知目标测试发送 / 模板渲染预览）。
 	MessagePool *message.Pool
-	// SQLiteVTabPools 按命名空间隔离的 sqlite vtable 池持有者
+	// SQLiteVTabPools 按租户隔离的 sqlite vtable 池持有者
 	// （第三方数据源 CRUD 注册 / 注销裸名 vtable、标签规则 dry-run 绑定数据源池）。
 	SQLiteVTabPools *vtab.Pools
 	// TagRuleEngine 标签规则引擎（写路径缓存失效与变更广播、dry-run 求值上下文）。
 	TagRuleEngine *tagengine.Engine
 	// RbacSync RBAC 策略同步器（管理端写路径提交后广播策略变更，nil 时跳过广播）。
 	RbacSync *rbac.Sync
+	// Rbac RBAC 策略引擎（进程级共享实例）：授权判定与成员关系 / 策略行读写的唯一入口。
+	// 策略全文常驻内存、由 RbacSync 在各副本间保持一致，属与请求无关的静态依赖，
+	// 故在此注入而不经 Gin 上下文传递——请求级事实（用户 / 租户 / 租户状态 / 日志器 /
+	// 本地化器）才走 middlewares.GetXxx(c)。
+	Rbac *casbin.SyncedEnforcer
+	// Config 管理端配置实例（启动期解析、进程内只读）：处理器按需读取密码重置 TTL、
+	// 访问密钥数量上限等策略项，不必再经请求上下文取。
+	Config *config.Config
+	// Auth 统一鉴权聚合器：需要签发 / 刷新 JWT 的处理器经 Auth.JWT() 取回聚合器里那一份
+	// 认证器实例（登录签发、资料变更后重签、令牌刷新）。
+	Auth *middlewares.Authenticator
+	// RateLimiterFactory 具名限流器工厂（进程级单例）：处理器按场景名取用限流器，
+	// 场景清单与配置（窗口 / 阈值）在装配期固定。
+	RateLimiterFactory *middlewares.RateLimiterFactory
 	// FeatureRegistry 全局功能开关注册表（知识库等能力的功能开关判定）。
 	FeatureRegistry *features.Registry
 	// Ai AI 助手运行时；组件快照经 Ai.Current() 取用（配置热重载后即时生效）。

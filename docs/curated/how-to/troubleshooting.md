@@ -98,7 +98,7 @@ go run cmd/zki/main.go describe deps    # 探测数据库、Redis、etcd、S3 �
 
 1. `notification_records` 是否有对应记录：有记录表示已投递，问题在接收侧；无记录表示未进入发送。
 2. 事件是否被抑制：抑制窗口内的记录为 `suppressed`，不会发送。
-3. 命名空间级模板是否覆盖错误：渲染失败会中止发送。
+3. 租户级模板是否覆盖错误：渲染失败会中止发送。
 4. worker 的通知发送任务是否堆积或持续重试。
 
 **处理**：
@@ -116,12 +116,12 @@ go run cmd/zki/main.go describe deps    # 探测数据库、Redis、etcd、S3 �
 
 1. embedding 模型与向量列维度是否一致：换模型后需重嵌入。
 2. 知识文档是否已同步：`zki sync docs`、`zki sync apis` 是否执行。
-3. 命名空间是否正确：检索在调用方命名空间内并入系统命名空间。
+3. 租户是否正确：检索在调用方租户内并入系统租户。
 4. 文档是否已建索引：文档状态与分块数量。
 
 **处理**：
 
-- 换 embedding 模型：先在「LLM 配置 → 档位绑定」解绑 `embedding` 档位，再执行 `zki sync embedding-dimensions --dimensions <n>` 重建向量列，最后执行 `zki sync embeddings --namespace <ns>` 重嵌入并重新绑定。
+- 换 embedding 模型：先在「LLM 配置 → 档位绑定」解绑 `embedding` 档位，再执行 `zki sync embedding-dimensions --dimensions <n>` 重建向量列，最后执行 `zki sync embeddings --tenant <ns>` 重嵌入并重新绑定。
 - 仅内容变更：重跑对应 `zki sync` 子命令，正文未变的条目零写入。
 - 运行时链路见[LLM Agent + RAG 设计](../../generated/explanation/agent-rag-design.md)。
 
@@ -172,4 +172,4 @@ go run cmd/zki/main.go describe config
 go run cmd/zki/main.go describe deps
 ```
 
-以及：复现步骤、时间点、相关命名空间、错误码与完整错误文本。错误码的中英文文案位于 `internal/pkg/translate/locales/`，可据此定位业务含义。
+以及：复现步骤、时间点、相关租户、错误码与完整错误文本。错误码的中英文文案位于 `internal/pkg/translate/locales/`，可据此定位业务含义。

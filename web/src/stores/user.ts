@@ -5,7 +5,7 @@ import { DateTime, Duration } from "luxon";
 import { defineStore } from "pinia";
 
 import { getResponse } from "@/apis/base";
-import { authorizationInfoGet, jwtRefresh, namespaceSet } from "@/apis/user";
+import { authorizationInfoGet, jwtRefresh, tenantSet } from "@/apis/user";
 import { arrayToCsv } from "@/utils/base";
 
 import { useAppStore } from "./app";
@@ -25,13 +25,13 @@ interface JwtClaims extends JwtPayload {
   email: string;
 }
 
-// AuthorizationInfo 后端下发的授权信息：RBAC 模型、策略集合与可见命名空间。
+// AuthorizationInfo 后端下发的授权信息：RBAC 模型、策略集合与可见租户。
 interface AuthorizationInfo {
   model: string;
   policies: string[][];
-  namespaces: string[];
-  // currentNamespace 服务端记录的用户最近选择的命名空间，空串表示尚未选择
-  currentNamespace: string;
+  tenants: string[];
+  // currentTenant 服务端记录的用户最近选择的租户，空串表示尚未选择
+  currentTenant: string;
 }
 
 export const useUserStore = defineStore("user", {
@@ -49,9 +49,9 @@ export const useUserStore = defineStore("user", {
     unionID: "",
     nickleName: "",
     email: "",
-    namespaces: [] as string[],
-    // currentNamespace 服务端记录的用户最近选择的命名空间（登录后落地页的权威来源）
-    currentNamespace: "",
+    tenants: [] as string[],
+    // currentTenant 服务端记录的用户最近选择的租户（登录后落地页的权威来源）
+    currentTenant: "",
     enforcer: null as Enforcer | null,
   }),
   getters: {
@@ -77,8 +77,8 @@ export const useUserStore = defineStore("user", {
       this.unionID = "";
       this.nickleName = "";
       this.email = "";
-      this.namespaces = [];
-      this.currentNamespace = "";
+      this.tenants = [];
+      this.currentTenant = "";
       this.enforcer = null;
     },
     // load 从本地令牌解析用户信息，并拉取授权信息构建 RBAC 执行器。
@@ -107,8 +107,8 @@ export const useUserStore = defineStore("user", {
           this.nickleName = payload.nickleName;
           this.email = payload.email;
           this.initial = true;
-          this.namespaces = rsp.data.namespaces;
-          this.currentNamespace = rsp.data.currentNamespace;
+          this.tenants = rsp.data.tenants;
+          this.currentTenant = rsp.data.currentTenant;
           const model = newModelFromString(rsp.data.model);
           const adapter = new StringAdapter(arrayToCsv(rsp.data.policies));
           this.enforcer = await newEnforcer(model, adapter);
@@ -160,14 +160,14 @@ export const useUserStore = defineStore("user", {
       return this.valid;
     },
     // 重新拉取授权信息并重建 RBAC 执行器，
-    // 用于命名空间/用户组等授权相关数据变更后刷新前端权限快照；
+    // 用于租户/用户组等授权相关数据变更后刷新前端权限快照；
     // 失败时仅告警不清空会话，避免瞬时接口异常导致用户掉线
     async refreshAuthorization() {
       await getResponse<AuthorizationInfo>(
         authorizationInfoGet(),
         async (rsp) => {
-          this.namespaces = rsp.data.namespaces;
-          this.currentNamespace = rsp.data.currentNamespace;
+          this.tenants = rsp.data.tenants;
+          this.currentTenant = rsp.data.currentTenant;
           const model = newModelFromString(rsp.data.model);
           const adapter = new StringAdapter(arrayToCsv(rsp.data.policies));
           this.enforcer = await newEnforcer(model, adapter);
@@ -216,62 +216,62 @@ export const useUserStore = defineStore("user", {
       }
     },
     // can 同步校验单个权限点：参数顺序 (sub, obj, act, nsp) 与后端鉴权中间件一致，
-    // 命名空间取自本地存储，与 X-Namespace 请求头同源；
+    // 租户取自本地存储，与 X-Tenant 请求头同源；
     // 授权信息尚未加载时返回 false。
     can(obj: string, act: string): boolean {
       if (this.enforcer === null) {
         return false;
       }
-      return this.enforcer.enforceSync(this.unionID, obj, act, localManager.getNamespace());
+      return this.enforcer.enforceSync(this.unionID, obj, act, localManager.getTenant());
     },
-    // getAvailableNamespaces 返回当前用户可见的命名空间列表。
-    async getAvailableNamespaces(): Promise<string[]> {
+    // getAvailableTenants 返回当前用户可见的租户列表。
+    async getAvailableTenants(): Promise<string[]> {
       if (this.enforcer === null) {
         return [];
       }
-      const policeNamespaces = (await this.enforcer.getFilteredNamedGroupingPolicy("g", 0)).map(
+      const policeTenants = (await this.enforcer.getFilteredNamedGroupingPolicy("g", 0)).map(
         (item) => item[2],
       );
-      if (policeNamespaces.some((name) => name === "*")) {
-        return this.namespaces;
+      if (policeTenants.some((name) => name === "*")) {
+        return this.tenants;
       }
-      // 以服务端下发的可见集合为准取交集：命名空间暂停后不再出现在 namespaces 中，
+      // 以服务端下发的可见集合为准取交集：租户暂停后不再出现在 tenants 中，
       // 只看成员关系 g 行会把已暂停的租户继续列在切换器里
-      return policeNamespaces.filter((name) => this.namespaces.includes(name));
+      return policeTenants.filter((name) => this.tenants.includes(name));
     },
-    // ensureNamespaceVisible 把本地当前命名空间校正到用户可见集合内。
+    // ensureTenantVisible 把本地当前租户校正到用户可见集合内。
     //
-    // 为什么需要：本地命名空间缺省为 default，而后端按命名空间鉴权——只被授予其它命名空间的
+    // 为什么需要：本地租户缺省为 default，而后端按租户鉴权——只被授予其它租户的
     // 账号首次登录时会逐个接口 403，用户必须先手动切换一次才能使用。
-    // 优先级：本地值（仍可见时保持不变）→ 服务端记录的 currentNamespace → default → 首个可见项。
+    // 优先级：本地值（仍可见时保持不变）→ 服务端记录的 currentTenant → default → 首个可见项。
     // 服务端值排在本地之后，是因为本地值代表「这台浏览器最近的选择」，而服务端值用于新设备
     // 首次登录时继承上次选择。
-    // 写入经 appStore.asNamespace，使 X-Namespace 请求头与本地偏好同源。
-    // 可见集合为空（账号尚未加入任何用户组）时不处理：此时无任何可用命名空间，切换无意义。
-    ensureNamespaceVisible() {
-      if (this.namespaces.length === 0) {
+    // 写入经 appStore.asTenant，使 X-Tenant 请求头与本地偏好同源。
+    // 可见集合为空（账号尚未加入任何用户组）时不处理：此时无任何可用租户，切换无意义。
+    ensureTenantVisible() {
+      if (this.tenants.length === 0) {
         return;
       }
-      const current = localManager.getNamespace();
-      if (this.namespaces.includes(current)) {
+      const current = localManager.getTenant();
+      if (this.tenants.includes(current)) {
         return;
       }
-      const server = this.currentNamespace;
-      const fallback = this.namespaces.includes(server)
+      const server = this.currentTenant;
+      const fallback = this.tenants.includes(server)
         ? server
-        : this.namespaces.includes(DEFAULT_NAMESAPCE)
+        : this.tenants.includes(DEFAULT_NAMESAPCE)
           ? DEFAULT_NAMESAPCE
-          : this.namespaces[0];
-      consola.info(`namespace ${current} is not visible, fallback to ${fallback}`);
-      useAppStore().asNamespace(fallback);
+          : this.tenants[0];
+      consola.info(`tenant ${current} is not visible, fallback to ${fallback}`);
+      useAppStore().asTenant(fallback);
     },
-    // persistCurrentNamespace 把当前命名空间同步到服务端，作为下次登录的落地页依据。
-    // 失败仅告警：它只是偏好同步，不应阻断用户切换命名空间。
-    async persistCurrentNamespace(namespace: string) {
+    // persistCurrentTenant 把当前租户同步到服务端，作为下次登录的落地页依据。
+    // 失败仅告警：它只是偏好同步，不应阻断用户切换租户。
+    async persistCurrentTenant(tenant: string) {
       await getResponse(
-        namespaceSet(namespace),
+        tenantSet(tenant),
         async () => {
-          this.currentNamespace = namespace;
+          this.currentTenant = tenant;
         },
         async (rsp) => {
           consola.warn(`code: ${rsp.code} - ${rsp.summary}`);

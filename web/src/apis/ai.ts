@@ -109,23 +109,23 @@ export function knowledgeDocumentChunksGet(id: number): AxiosPromise {
   );
 }
 
-// 系统命名空间知识库文档列表：系统内置命名空间的只读接口，数据范围恒为系统命名空间
-// （不取自客户端命名空间），供知识库页「系统知识库（只读）」视图读取列表。
+// 系统租户知识库文档列表：系统内置租户的只读接口，数据范围恒为系统租户
+// （不取自客户端租户），供知识库页「系统知识库（只读）」视图读取列表。
 export function knowledgeSystemDocumentListGet(data: SearchIn): AxiosPromise {
   return request.post("/ai/doc/system/list", data, {
     headers: getJwtHeader(),
   });
 }
 
-// 系统命名空间知识库文档列表参数：与列表接口同源的只读接口，供「系统知识库（只读）」
-// 视图预取筛选项 / 字段元信息，数据范围恒为系统命名空间。
+// 系统租户知识库文档列表参数：与列表接口同源的只读接口，供「系统知识库（只读）」
+// 视图预取筛选项 / 字段元信息，数据范围恒为系统租户。
 export function knowledgeSystemDocumentListOptions(): AxiosPromise {
   return request.options("/ai/doc/system/list", {
     headers: getJwtHeader(),
   });
 }
 
-// 系统命名空间知识库文档详情：系统内置命名空间的只读接口，数据范围恒为系统命名空间，
+// 系统租户知识库文档详情：系统内置租户的只读接口，数据范围恒为系统租户，
 // 供引用溯源详情页读取来源文档正文。
 export function knowledgeSystemDocumentDetailGet(id: number): AxiosPromise {
   return request.post(
@@ -137,7 +137,7 @@ export function knowledgeSystemDocumentDetailGet(id: number): AxiosPromise {
   );
 }
 
-// 系统命名空间知识库文档分块明细：系统内置命名空间的只读接口，数据范围恒为系统命名空间，
+// 系统租户知识库文档分块明细：系统内置租户的只读接口，数据范围恒为系统租户，
 // 供引用溯源详情页读取来源文档分块明细。
 export function knowledgeSystemDocumentChunksGet(id: number): AxiosPromise {
   return request.post(
@@ -318,7 +318,7 @@ export function agentSkillListOptions(): AxiosPromise {
   });
 }
 
-// agentSkillOptionsGet 拉取聊天框技能选择器选项：合并跨命名空间内置技能与当前命名空间已启用技能
+// agentSkillOptionsGet 拉取聊天框技能选择器选项：合并跨租户内置技能与当前租户已启用技能
 export function agentSkillOptionsGet(): AxiosPromise {
   return request.post("/ai/skill/options", {}, {
     headers: getJwtHeader(),
@@ -436,7 +436,7 @@ async function responseErrorText(rsp: Response): Promise<string> {
 
 // streamSSE 启动一个 SSE 流式请求（POST 携带 JSON 体；GET 不携带请求体，用于 ?after= 续播）并按事件
 // 分发，返回中止函数。axios 不支持流式响应，故使用原生 fetch + ReadableStream；事件以空行（\n\n）
-// 分隔，逐块取出解析。请求头与 axios 拦截器保持一致（语言、命名空间、JWT）。
+// 分隔，逐块取出解析。请求头与 axios 拦截器保持一致（语言、租户、JWT）。
 function streamSSE(
   method: "POST" | "GET",
   path: string,
@@ -458,9 +458,9 @@ function streamSSE(
           [HttpHeader.ACCEPT]: "text/event-stream",
           [HttpHeader.ACCEPT_LANGUAGE]: store.language,
           [HttpHeader.CONTENT_LANGUAGE]: store.language,
-          // 命名空间可能包含非 ASCII 字符，请求头仅允许 Latin-1，故先 URL 编码
-          // （与 base.ts 拦截器行为一致，后端 NamespaceMiddleware 会相应解码）。
-          [HttpHeader.NAMESPACE]: encodeURIComponent(store.namespace),
+          // 租户可能包含非 ASCII 字符，请求头仅允许 Latin-1，故先 URL 编码
+          // （与 base.ts 拦截器行为一致，后端 TenantResolveMiddleware 会相应解码）。
+          [HttpHeader.TENANT]: encodeURIComponent(store.tenant),
           [X_JWT_HEADER_NAME]: localManager.getJwt() || "",
         },
         body: method === "POST" ? JSON.stringify(body) : undefined,
@@ -565,7 +565,7 @@ function streamAssistantSSE(
           [HttpHeader.ACCEPT]: "text/event-stream",
           [HttpHeader.ACCEPT_LANGUAGE]: store.language,
           [HttpHeader.CONTENT_LANGUAGE]: store.language,
-          [HttpHeader.NAMESPACE]: encodeURIComponent(store.namespace),
+          [HttpHeader.TENANT]: encodeURIComponent(store.tenant),
           [X_JWT_HEADER_NAME]: localManager.getJwt() || "",
         },
         body: method === "POST" ? JSON.stringify(body) : undefined,

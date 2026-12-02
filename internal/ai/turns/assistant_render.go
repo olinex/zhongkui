@@ -17,8 +17,8 @@ import (
 )
 
 // RenderAssistant 返回会话的历史快照流（含终态块与元信息）。
-func (m *Manager) RenderAssistant(ctx context.Context, sessionID, userID uint, namespaceName string) (*Stream, error) {
-	sess, err := m.deps.Sessions.GetSession(ctx, sessionID, namespaceName, userID)
+func (m *Manager) RenderAssistant(ctx context.Context, sessionID, userID uint, tenantName string) (*Stream, error) {
+	sess, err := m.deps.Sessions.GetSession(ctx, sessionID, tenantName, userID)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -43,7 +43,7 @@ func (m *Manager) RenderAssistant(ctx context.Context, sessionID, userID uint, n
 // renderAssistantFor 构造指定原生消息表示下的历史快照流。Go 方法不支持类型参数，故以包级泛型函数
 // 接收 Manager 参数。
 func renderAssistantFor[M adk.MessageType](m *Manager, ctx context.Context, sess *modelsai.AgentSession) (*Stream, error) {
-	stored, err := m.deps.Sessions.ListNativeMessages(ctx, sess.ID, sess.NamespaceName, sess.UserID, 0)
+	stored, err := m.deps.Sessions.ListNativeMessages(ctx, sess.ID, sess.TenantName, sess.UserID, 0)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}

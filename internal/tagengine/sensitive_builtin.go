@@ -34,7 +34,7 @@ var (
 	// ErrRevealRuntimeNotActivated 表示求值上下文未绑定 S3 读取运行时，
 	// 无法解密 S3Crypto 字段（Crypto 字段不依赖该运行时）。
 	ErrRevealRuntimeNotActivated = errors.New("tagengine: crypto.reveal s3 runtime not activated")
-	// ErrObjectKeyNotAuthorized 表示对象键不属于本次求值的命名空间或无法解析，
+	// ErrObjectKeyNotAuthorized 表示对象键不属于本次求值的租户或无法解析，
 	// 读取 S3Crypto 字段前即拒绝。
 	ErrObjectKeyNotAuthorized = errors.New("tagengine: crypto.reveal object key is not authorized")
 )
@@ -56,7 +56,7 @@ type sensitiveRuntimeCtxKey struct{}
 
 // S3ObjectAuthorizer 判定某个 S3 对象键是否允许被本次求值读取。
 // 返回错误表示拒绝，该错误会原样上抛给规则求值（dry-run 下以规则错误浮出，生产识别中令规则体不满足）。
-// 由调用方注入（如「键内命名空间须等于请求命名空间」），tagengine 本身不解释键的语义。
+// 由调用方注入（如「键内租户须等于请求租户」），tagengine 本身不解释键的语义。
 type S3ObjectAuthorizer func(objectKey string) error
 
 // objectAuthorizerCtxKey 对象键授权器在 context 中的私有键。

@@ -18,7 +18,7 @@ const (
 	CodeTimeoutJwtToken                             // 1006: JWT 令牌已过期
 	CodeAuthorizeBlankFullPath                      // 1007: 授权时请求路径为空
 	CodeAuthorizeFailed                             // 1008: 授权失败（权限不足）
-	CodeNamespaceNotExist                           // 1009: 命名空间不存在
+	CodeTenantNotExist                              // 1009: 租户不存在
 	CodeCannotDeleteCauseRelateRecord               // 1010: 因存在关联记录而无法删除
 )
 
@@ -28,7 +28,7 @@ const (
 //   - 1100-1199 通用与账户：认证、用户、访问密钥、密码重置、限流
 //   - 1200-1299 标签：标签规则 / 标签事件规则 / 样例输入
 //   - 1300-1399 AI 助手：运行现场、驻留运行、会话交互
-//   - 1400-1499 平台与运维：前端配置、通知、定时任务、命名空间、LLM 绑定
+//   - 1400-1499 平台与运维：前端配置、通知、定时任务、租户、LLM 绑定
 //
 // 错误码同时作为国际化消息的键名（如 "code.1100"），翻译文件须同步登记。
 const (
@@ -42,7 +42,7 @@ const (
 	CodeTooManyRequests             = 1106 // 1106: 请求过于频繁（命中公共接口限流）
 	CodeBadAccessKey                = 1107 // 1107: 访问密钥无效或已过期
 	CodeAccessKeyDomainForbidden    = 1108 // 1108: 访问密钥不允许用于当前服务（可用领域不覆盖）
-	CodeAccessKeyNamespaceForbidden = 1109 // 1109: 访问密钥未绑定当前命名空间（密钥范围不覆盖）
+	CodeAccessKeyTenantForbidden    = 1109 // 1109: 访问密钥未绑定当前租户（密钥范围不覆盖）
 
 	// 1200-1299 标签
 	CodeTagRuleInvalid            = 1200 // 1200: 标签规则校验失败（语法/契约/组级冲突）
@@ -62,19 +62,19 @@ const (
 	CodeAgentInteractionBusy  = 1306 // 1306: 当前交互状态不允许该操作
 
 	// 1400-1499 平台与运维
-	CodeFrontendConfigConflict      = 1400 // 1400: 前端配置更新冲突（上传的哈希或版本号与服务端不一致）
-	CodeFrontendConfigSyncDisabled  = 1401 // 1401: 前端配置同步未开启（拒绝接收配置上传）
-	CodeNotificationSendFailed      = 1402 // 1402: 通知发送失败（test-send 等实际投递动作未成功）
-	CodeSchedulerTaskInvalid        = 1403 // 1403: 定时任务配置非法（cronSpec 与 interval 未满足互斥要求、任务已存在或不存在等）
-	CodeLlmBindingIncompatible      = 1404 // 1404: 档位绑定与系统当前配置不兼容（如向量维度与知识库索引维度不符）
-	CodeSystemNamespaceProtected    = 1405 // 1405: 内置系统命名空间受保护，禁止删除
-	CodePrivilegeEscalationDenied   = 1406 // 1406: 拒绝越权（不得修改自身关系 / 授予超出自身权限的角色或模板）
-	CodeProtectedAccount            = 1407 // 1407: 账号或内置对象受保护（最后一名超级管理员、内置角色 / 用户组）
-	CodeReservedNamespace           = 1408 // 1408: 目标命名空间为保留命名空间，禁止在该命名空间创建归属对象
-	CodeNamespaceSuspended          = 1409 // 1409: 命名空间已暂停，请求被拒绝（数据保留，恢复后可用）
-	CodeInvitationInvalid           = 1410 // 1410: 邀请码无效（不存在 / 已使用 / 已撤销 / 已过期 / 受邀账号不符）
-	CodeNamespaceMismatch           = 1411 // 1411: 接口只允许在指定命名空间下调用（固定命名空间不符）
-	CodeNamespaceMembershipRequired = 1412 // 1412: 账号不属于当前请求的命名空间
+	CodeFrontendConfigConflict     = 1400 // 1400: 前端配置更新冲突（上传的哈希或版本号与服务端不一致）
+	CodeFrontendConfigSyncDisabled = 1401 // 1401: 前端配置同步未开启（拒绝接收配置上传）
+	CodeNotificationSendFailed     = 1402 // 1402: 通知发送失败（test-send 等实际投递动作未成功）
+	CodeSchedulerTaskInvalid       = 1403 // 1403: 定时任务配置非法（cronSpec 与 interval 未满足互斥要求、任务已存在或不存在等）
+	CodeLlmBindingIncompatible     = 1404 // 1404: 档位绑定与系统当前配置不兼容（如向量维度与知识库索引维度不符）
+	CodeSystemTenantProtected      = 1405 // 1405: 内置系统租户受保护，禁止删除
+	CodePrivilegeEscalationDenied  = 1406 // 1406: 拒绝越权（不得修改自身关系 / 授予超出自身权限的角色或模板）
+	CodeProtectedAccount           = 1407 // 1407: 账号或内置对象受保护（最后一名超级管理员、内置角色 / 用户组）
+	CodeReservedTenant             = 1408 // 1408: 目标租户为保留租户，禁止在该租户创建归属对象
+	CodeTenantSuspended            = 1409 // 1409: 租户已暂停，请求被拒绝（数据保留，恢复后可用）
+	CodeInvitationInvalid          = 1410 // 1410: 邀请码无效（不存在 / 已使用 / 已撤销 / 已过期 / 受邀账号不符）
+	CodeTenantMismatch             = 1411 // 1411: 接口只允许在指定租户下调用（固定租户不符）
+	CodeTenantMembershipRequired   = 1412 // 1412: 账号不属于当前请求的租户
 )
 
 // 预定义的常用错误实例
@@ -92,8 +92,8 @@ var (
 	ErrDefaultNoMethod = CreateCodeError(http.StatusMethodNotAllowed, http.StatusMethodNotAllowed, nil)
 	// ErrCannotDeleteCauseRelateRecord 表示因存在关联记录而无法执行删除操作
 	ErrCannotDeleteCauseRelateRecord = CreateCodeError(http.StatusBadRequest, CodeCannotDeleteCauseRelateRecord, nil)
-	// ErrSystemNamespaceProtected 表示内置系统命名空间受保护，禁止删除
-	ErrSystemNamespaceProtected = CreateCodeError(http.StatusBadRequest, CodeSystemNamespaceProtected, nil)
+	// ErrSystemTenantProtected 表示内置系统租户受保护，禁止删除
+	ErrSystemTenantProtected = CreateCodeError(http.StatusBadRequest, CodeSystemTenantProtected, nil)
 
 	// 认证与授权中间件
 	// ErrNoCredential 表示请求未携带受支持的认证凭据
@@ -108,16 +108,16 @@ var (
 	ErrBadAccessKey = CreateCodeError(http.StatusUnauthorized, CodeBadAccessKey, nil)
 	// ErrAccessKeyDomainForbidden 表示访问密钥不允许用于当前服务（凭据有效，但可用领域不覆盖本服务）
 	ErrAccessKeyDomainForbidden = CreateCodeError(http.StatusForbidden, CodeAccessKeyDomainForbidden, nil)
-	// ErrAccessKeyNamespaceForbidden 表示访问密钥未绑定当前请求的命名空间（凭据有效，但密钥范围不覆盖该租户）
-	ErrAccessKeyNamespaceForbidden = CreateCodeError(http.StatusForbidden, CodeAccessKeyNamespaceForbidden, nil)
-	// ErrNampspaceDoesNotExist 表示请求指定的命名空间不存在
-	ErrNampspaceDoesNotExist = CreateCodeError(http.StatusBadRequest, CodeNamespaceNotExist, nil)
-	// ErrNamespaceSuspended 表示请求指定的命名空间已暂停，禁止访问
-	ErrNamespaceSuspended = CreateCodeError(http.StatusForbidden, CodeNamespaceSuspended, nil)
-	// ErrNamespaceMismatch 表示接口只允许在指定命名空间下调用（请求携带的命名空间与固定值不符）
-	ErrNamespaceMismatch = CreateCodeError(http.StatusForbidden, CodeNamespaceMismatch, nil)
-	// ErrNamespaceMembershipRequired 表示认证主体不属于当前请求的命名空间
-	ErrNamespaceMembershipRequired = CreateCodeError(http.StatusForbidden, CodeNamespaceMembershipRequired, nil)
+	// ErrAccessKeyTenantForbidden 表示访问密钥未绑定当前请求的租户（凭据有效，但密钥范围不覆盖该租户）
+	ErrAccessKeyTenantForbidden = CreateCodeError(http.StatusForbidden, CodeAccessKeyTenantForbidden, nil)
+	// ErrTenantDoesNotExist 表示请求指定的租户不存在
+	ErrTenantDoesNotExist = CreateCodeError(http.StatusBadRequest, CodeTenantNotExist, nil)
+	// ErrTenantSuspended 表示请求指定的租户已暂停，禁止访问
+	ErrTenantSuspended = CreateCodeError(http.StatusForbidden, CodeTenantSuspended, nil)
+	// ErrTenantMismatch 表示接口只允许在指定租户下调用（请求携带的租户与固定值不符）
+	ErrTenantMismatch = CreateCodeError(http.StatusForbidden, CodeTenantMismatch, nil)
+	// ErrTenantMembershipRequired 表示认证主体不属于当前请求的租户
+	ErrTenantMembershipRequired = CreateCodeError(http.StatusForbidden, CodeTenantMembershipRequired, nil)
 	// ErrInvitationInvalid 表示邀请码不可用（不存在 / 已使用 / 已撤销 / 已过期 / 受邀账号不符）
 	ErrInvitationInvalid = CreateCodeError(http.StatusBadRequest, CodeInvitationInvalid, nil)
 	// ErrAuthorizeBlankFullPath 表示授权时请求路径为空
@@ -164,8 +164,8 @@ var (
 	ErrPrivilegeEscalationDenied = CreateCodeError(http.StatusForbidden, CodePrivilegeEscalationDenied, nil)
 	// ErrProtectedAccount 表示账号或内置对象受保护
 	ErrProtectedAccount = CreateCodeError(http.StatusBadRequest, CodeProtectedAccount, nil)
-	// ErrReservedNamespace 表示目标命名空间为保留命名空间
-	ErrReservedNamespace = CreateCodeError(http.StatusBadRequest, CodeReservedNamespace, nil)
+	// ErrReservedTenant 表示目标租户为保留租户
+	ErrReservedTenant = CreateCodeError(http.StatusBadRequest, CodeReservedTenant, nil)
 )
 
 // createMessageError 创建一个「业务码 + 可本地化详情」的 CodeError。

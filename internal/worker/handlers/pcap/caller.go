@@ -18,21 +18,21 @@ const (
 )
 
 // PcapS3Object 表示从 S3 获取的 PCAP 文件的对象信息。
-// 包含会话 ID、时间戳、命名空间、名称和版本等元数据。
+// 包含会话 ID、时间戳、租户、名称和版本等元数据。
 type PcapS3Object struct {
 	SessionID string    `json:"sessionID"` // 会话唯一标识符
 	Timestamp time.Time `json:"timestamp"` // 文件时间戳
-	Namespace string    `json:"namespace"` // 命名空间
+	Tenant    string    `json:"tenant"`    // 租户
 	Name      string    `json:"name"`      // 文件名称
 	Version   string    `json:"version"`   // 版本号
 	SecretKey string    `json:"secretKey"` // 密钥
 }
 
 // GetObjectKey 获取 S3 对象的完整键名。
-// 根据命名空间、名称、版本、时间戳和会话 ID 构建对象键。
+// 根据租户、名称、版本、时间戳和会话 ID 构建对象键。
 func (o *PcapS3Object) GetObjectKey() string {
 	return capture.BuildObjectKey(
-		o.Namespace,
+		o.Tenant,
 		o.Name,
 		o.Version,
 		o.Timestamp,

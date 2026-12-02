@@ -210,7 +210,7 @@ docker compose exec zhongkui-api zki --config /app/config.toml create access-key
 
 # 创建采集器记录；eth0 替换为真实网卡
 docker compose exec zhongkui-api zki --config /app/config.toml create capturer \
-  --namespace default --name test --version v1d \
+  --tenant default --name test --version v1d \
   --device eth0 --snap-len 1600 --promisc --enabled
 ```
 
@@ -224,7 +224,7 @@ accessKeyID = '<输出的 access-key-id>'
 accessKeySecret = '<输出的 access-key-secret>'
 ```
 
-并确认 `[capture.resource]` 与上面的 namespace/name/version 一致，再重启 capture：
+并确认 `[capture.resource]` 与上面的 tenant/name/version 一致，再重启 capture：
 
 ```bash
 docker compose --profile capture up -d --force-recreate zhongkui-capture
@@ -288,7 +288,7 @@ OTEL_EXPORTER_OTLP_HEADERS=uptrace-dsn=http://<token>@<host>:14318?grpc=4317
 
 ## 10. 首次使用
 
-1. 登录后确认命名空间（默认 `default`）。
+1. 登录后确认租户（默认 `default`）。
 2. 查看流量页面；没有数据说明采集端未接入。
 3. 配置通知渠道与通知组（可选）。
 4. 从教程开始接入与验证：[第 0 章：教程总览与系列路线](00-roadmap.md)。

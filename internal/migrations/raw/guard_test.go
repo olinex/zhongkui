@@ -158,7 +158,7 @@ func TestTcpPacketTablesKeepBloomIndexes(t *testing.T) {
 	}
 }
 
-// TestPacketListTablesOrderBy 校验 TCP/UDP 表 ORDER BY 以 timestamp, namespace 开头并包含 link_type
+// TestPacketListTablesOrderBy 校验 TCP/UDP 表 ORDER BY 以 timestamp, tenant 开头并包含 link_type
 func TestPacketListTablesOrderBy(t *testing.T) {
 	tables := parseCreateTables(t)
 
@@ -175,8 +175,8 @@ func TestPacketListTablesOrderBy(t *testing.T) {
 			t.Errorf("%s 的 ORDER BY 列不足: %v", table, columns)
 			continue
 		}
-		if columns[0] != "timestamp" || columns[1] != "namespace" {
-			t.Errorf("%s 的 ORDER BY 应以 timestamp, namespace 开头，实际为 %v", table, columns)
+		if columns[0] != "timestamp" || columns[1] != "tenant" {
+			t.Errorf("%s 的 ORDER BY 应以 timestamp, tenant 开头，实际为 %v", table, columns)
 		}
 		containsLinkType := false
 		for _, column := range columns {

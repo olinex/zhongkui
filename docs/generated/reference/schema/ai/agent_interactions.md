@@ -21,8 +21,8 @@ AgentInteraction 保存业务交互：审批、问卷与推荐的下一步各落
 | id | uint | 否 | - | 主键 |
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
-| namespace | core.Namespace | 是 | - | Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除） |
-| namespace_name | VARCHAR(32) | 是 | - | NamespaceName 所属命名空间名称，多租户隔离字段 |
+| tenant | core.Tenant | 是 | - | Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除） |
+| tenant_name | VARCHAR(32) | 是 | - | TenantName 所属租户名称，多租户隔离字段 |
 | user_id | BIGINT | 否 | - | UserID 数据属主用户 ID（users.id），用于跨用户隔离 |
 | session_id | BIGINT | 否 | - | SessionID 所属会话 ID（真外键，随会话级联删除），与 Seq 共同构成会话内排序索引 |
 | message_id | BIGINT | 否 | 0 | MessageID 交互所属的助手消息 ID（agent_messages.id），0 表示尚未或无需绑定消息； 历史回放据此把交互挂到对应消息卡片上 |
@@ -37,7 +37,7 @@ AgentInteraction 保存业务交互：审批、问卷与推荐的下一步各落
 - 普通索引：`session_id`
 - 普通索引：`message_id`
 - 普通索引：`seq`
-- 外键：`namespace`（foreignKey:NamespaceName；references:Name）
+- 外键：`tenant`（foreignKey:TenantName；references:Name）
 
 ## 相关参考
 

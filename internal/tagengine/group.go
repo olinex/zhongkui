@@ -28,7 +28,7 @@ type GroupDetailResult struct {
 type compiledGroup struct {
 	rules map[string]*compiledRule
 	group *rego.PreparedEvalQuery // 组级合并查询
-	// revealFields 组内规则声明的 crypto.reveal 字段并集（写入期已按命名空间授权），
+	// revealFields 组内规则声明的 crypto.reveal 字段并集（写入期已按租户授权），
 	// 求值期作为该组的解密范围；空集合表示本组未获任何明文授权。
 	revealFields []string
 }

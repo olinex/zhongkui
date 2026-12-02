@@ -94,7 +94,7 @@ export function trafficListGet(type: TrafficType, data: SearchIn): AxiosPromise 
   return request.post(`/traffic/${type}/list`, data, { headers: getJwtHeader() });
 }
 
-// trafficDetailGet 流量行详情查询（命名空间取自 X-Namespace 请求头，按 id 获取单条全字段记录），
+// trafficDetailGet 流量行详情查询（租户取自 X-Tenant 请求头，按 id 获取单条全字段记录），
 // 列表仅返回投影字段，行详情对话框/收藏样例/堆栈下钻经此接口补齐全字段
 export function trafficDetailGet(type: TrafficType, data: TrafficDetailIn): AxiosPromise {
   return request.post(`/traffic/${type}/detail`, data, { headers: getJwtHeader() });

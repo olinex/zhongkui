@@ -18,8 +18,8 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/testdb"
 )
 
-// datasourceTestNamespace 数据源热同步测试专用命名空间，与迁移种子的 default 隔离。
-const datasourceTestNamespace = "dstest"
+// datasourceTestTenant 数据源热同步测试专用租户，与迁移种子的 default 隔离。
+const datasourceTestTenant = "dstest"
 
 var initDatasourceTestKeyOnce sync.Once
 
@@ -37,7 +37,7 @@ func initDatasourceTestKeyDerivation() {
 }
 
 // setupWatcher 创建共享已迁移的 PostgreSQL 测试库（testdb.Core）与本地 vtable 池持有者。
-// 进程内先确保测试专用命名空间存在（满足 datasources 的 namespace_name 外键约束）。
+// 进程内先确保测试专用租户存在（满足 datasources 的 tenant_name 外键约束）。
 func setupWatcher(t *testing.T) (*Watcher, *vtab.Pools, *database.DB) {
 	t.Helper()
 	initDatasourceTestKeyDerivation()
@@ -46,9 +46,9 @@ func setupWatcher(t *testing.T) (*Watcher, *vtab.Pools, *database.DB) {
 		t.Fatal(err)
 	}
 	db := testdb.Core(t)
-	ns := core.Namespace{Name: datasourceTestNamespace}
-	if err := db.Where(core.Namespace{Name: datasourceTestNamespace}).FirstOrCreate(&ns).Error; err != nil {
-		t.Fatalf("seed datasource test namespace: %v", err)
+	ns := core.Tenant{Name: datasourceTestTenant}
+	if err := db.Where(core.Tenant{Name: datasourceTestTenant}).FirstOrCreate(&ns).Error; err != nil {
+		t.Fatalf("seed datasource test tenant: %v", err)
 	}
 	pools := vtab.NewPools(nil)
 	t.Cleanup(func() { pools.Close(context.Background()) })
@@ -81,59 +81,59 @@ func TestWatcherStartNoEtcd(t *testing.T) {
 	})
 }
 
-// TestWatcherHandleResponse 测试数据源变更处理器按 (Namespace, Name) 精准同步本地池。
+// TestWatcherHandleResponse 测试数据源变更处理器按 (Tenant, Name) 精准同步本地池。
 func TestWatcherHandleResponse(t *testing.T) {
 	Convey("Test Watcher HandleResponse", t, func() {
 		watcher, pools, db := setupWatcher(t)
 		handler := &datasourceChangeHandler{db: db, pools: pools, logger: watcher.logger}
-		insertDatasource(t, db, datasourceTestNamespace, "dsA", true)
-		insertDatasource(t, db, datasourceTestNamespace, "dsB", false)
+		insertDatasource(t, db, datasourceTestTenant, "dsA", true)
+		insertDatasource(t, db, datasourceTestTenant, "dsB", false)
 
 		Convey("启用数据源事件注册裸名 vtable", func() {
-			So(handler.HandleChange(context.Background(), changePayloadOf(&DatasourceChangeEvent{Namespace: datasourceTestNamespace, Name: "dsA"})), ShouldBeNil)
-			So(pools.Pool(datasourceTestNamespace).Datasources(), ShouldContain, "dsA")
+			So(handler.HandleChange(context.Background(), changePayloadOf(&DatasourceChangeEvent{Tenant: datasourceTestTenant, Name: "dsA"})), ShouldBeNil)
+			So(pools.Pool(datasourceTestTenant).Datasources(), ShouldContain, "dsA")
 		})
 
 		Convey("停用数据源事件注销 vtable", func() {
 			// 预热：先注册 dsA 再停用，验证事件驱动注销
-			So(handler.HandleChange(context.Background(), changePayloadOf(&DatasourceChangeEvent{Namespace: datasourceTestNamespace, Name: "dsA"})), ShouldBeNil)
-			So(pools.Pool(datasourceTestNamespace).Datasources(), ShouldContain, "dsA")
+			So(handler.HandleChange(context.Background(), changePayloadOf(&DatasourceChangeEvent{Tenant: datasourceTestTenant, Name: "dsA"})), ShouldBeNil)
+			So(pools.Pool(datasourceTestTenant).Datasources(), ShouldContain, "dsA")
 			if err := db.Model(&core.Datasource{}).
-				Where("namespace_name = ? AND name = ?", datasourceTestNamespace, "dsA").
+				Where("tenant_name = ? AND name = ?", datasourceTestTenant, "dsA").
 				Update("enabled", false).Error; err != nil {
 				t.Fatal(err)
 			}
-			So(handler.HandleChange(context.Background(), changePayloadOf(&DatasourceChangeEvent{Namespace: datasourceTestNamespace, Name: "dsA"})), ShouldBeNil)
-			So(pools.Pool(datasourceTestNamespace).Datasources(), ShouldNotContain, "dsA")
+			So(handler.HandleChange(context.Background(), changePayloadOf(&DatasourceChangeEvent{Tenant: datasourceTestTenant, Name: "dsA"})), ShouldBeNil)
+			So(pools.Pool(datasourceTestTenant).Datasources(), ShouldNotContain, "dsA")
 		})
 
 		Convey("已停用数据源事件保持未注册", func() {
-			So(handler.HandleChange(context.Background(), changePayloadOf(&DatasourceChangeEvent{Namespace: datasourceTestNamespace, Name: "dsB"})), ShouldBeNil)
-			So(pools.Pool(datasourceTestNamespace).Datasources(), ShouldNotContain, "dsB")
+			So(handler.HandleChange(context.Background(), changePayloadOf(&DatasourceChangeEvent{Tenant: datasourceTestTenant, Name: "dsB"})), ShouldBeNil)
+			So(pools.Pool(datasourceTestTenant).Datasources(), ShouldNotContain, "dsB")
 		})
 
 		Convey("负载无法解析时回退全量重载", func() {
 			// 模拟 dsA 注册后从池中注销的陈旧状态
-			So(handler.HandleChange(context.Background(), changePayloadOf(&DatasourceChangeEvent{Namespace: datasourceTestNamespace, Name: "dsA"})), ShouldBeNil)
-			So(pools.Unregister(context.Background(), datasourceTestNamespace, "dsA"), ShouldBeNil)
-			So(pools.Pool(datasourceTestNamespace).Datasources(), ShouldNotContain, "dsA")
+			So(handler.HandleChange(context.Background(), changePayloadOf(&DatasourceChangeEvent{Tenant: datasourceTestTenant, Name: "dsA"})), ShouldBeNil)
+			So(pools.Unregister(context.Background(), datasourceTestTenant, "dsA"), ShouldBeNil)
+			So(pools.Pool(datasourceTestTenant).Datasources(), ShouldNotContain, "dsA")
 
 			// 发送不可解析负载（非 JSON 且无身份信息），回退全量重载重新注册启用数据源
 			So(handler.HandleChange(context.Background(), []byte("not-json")), ShouldBeNil)
-			So(pools.Pool(datasourceTestNamespace).Datasources(), ShouldContain, "dsA")
+			So(pools.Pool(datasourceTestTenant).Datasources(), ShouldContain, "dsA")
 		})
 	})
 }
 
 // insertDatasource 插入一条 redis（struct=string，惰性不联网）数据源记录。
-func insertDatasource(t *testing.T, db *database.DB, namespace, name string, enabled bool) {
+func insertDatasource(t *testing.T, db *database.DB, tenant, name string, enabled bool) {
 	t.Helper()
 	if err := db.Create(&core.Datasource{
-		NamespaceName: namespace,
-		Name:          name,
-		Type:          vtab.DatasourceTypeRedis,
-		Enabled:       enabled,
-		Config:        serializer.NewCrypto([]byte(`{"addr":"127.0.0.1","port":6379,"db":0,"struct":"string"}`)),
+		TenantName: tenant,
+		Name:       name,
+		Type:       vtab.DatasourceTypeRedis,
+		Enabled:    enabled,
+		Config:     serializer.NewCrypto([]byte(`{"addr":"127.0.0.1","port":6379,"db":0,"struct":"string"}`)),
 	}).Error; err != nil {
 		t.Fatal(err)
 	}

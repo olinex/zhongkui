@@ -170,7 +170,7 @@ func TestPacketEthernet(t *testing.T) {
 				PacketLink: PacketLink{
 					AsPacket: AsPacket{
 						BaseMeta: BaseMeta{
-							Namespace: "test",
+							Tenant:    "test",
 							Capture:   "eth0",
 							Version:   "v1",
 							SessionID: sessionID,
@@ -200,7 +200,7 @@ func TestPacketEthernet(t *testing.T) {
 			}
 
 			// 验证基础元数据
-			So(packet.Namespace, ShouldEqual, "test")
+			So(packet.Tenant, ShouldEqual, "test")
 			So(packet.Capture, ShouldEqual, "eth0")
 			So(packet.Version, ShouldEqual, "v1")
 			So(packet.SessionID.String(), ShouldEqual, "12345678-1234-1234-1234-123456789012")
@@ -231,7 +231,7 @@ func TestPacketEthernet(t *testing.T) {
 				PacketLink: PacketLink{
 					AsPacket: AsPacket{
 						BaseMeta: BaseMeta{
-							Namespace: "test",
+							Tenant:    "test",
 							Capture:   "eth0",
 							Version:   "v1",
 							SessionID: sessionID,
@@ -254,7 +254,7 @@ func TestPacketEthernet(t *testing.T) {
 			err = json.Unmarshal(jsonData, &decoded)
 			So(err, ShouldBeNil)
 
-			So(decoded.Namespace, ShouldEqual, "test")
+			So(decoded.Tenant, ShouldEqual, "test")
 			So(decoded.EthDstMAC.String(), ShouldEqual, "00:11:22:33:44:55")
 			So(decoded.EthType, ShouldEqual, layers.EthernetTypeIPv4)
 		})

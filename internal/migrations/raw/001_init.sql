@@ -1,7 +1,7 @@
 -- +goose Up
 CREATE TABLE IF NOT EXISTS packet_ethernets (
 	id UUID COMMENT 'the globally unique id of the row' CODEC(ZSTD(3)),
-	namespace LowCardinality(String) COMMENT 'the namespace the packet belongs to' CODEC(ZSTD(3)),
+	tenant LowCardinality(String) COMMENT 'the tenant the packet belongs to' CODEC(ZSTD(3)),
 	capture LowCardinality(String) COMMENT 'the name of the capturer' CODEC(ZSTD(3)),
 	version LowCardinality(String) COMMENT 'the version of the capturer' CODEC(ZSTD(3)),
 	session_id UUID COMMENT 'the session id of the packet' CODEC(ZSTD(3)),
@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS packet_ethernets (
 	INDEX idx_packet_ethernets_id id TYPE bloom_filter(0.01) GRANULARITY 4
 ) ENGINE = MergeTree()
 ORDER BY (
-	namespace,
+	tenant,
 	capture,
 	version,
 	session_id,
@@ -32,7 +32,7 @@ TTL toDateTime(created_at) + INTERVAL 24 HOUR DELETE;
 
 CREATE TABLE IF NOT EXISTS packet_linux_slls (
 	id UUID COMMENT 'the globally unique id of the row' CODEC(ZSTD(3)),
-	namespace LowCardinality(String) COMMENT 'the namespace the packet belongs to' CODEC(ZSTD(3)),
+	tenant LowCardinality(String) COMMENT 'the tenant the packet belongs to' CODEC(ZSTD(3)),
 	capture LowCardinality(String) COMMENT 'the name of the capturer' CODEC(ZSTD(3)),
 	version LowCardinality(String) COMMENT 'the version of the capturer' CODEC(ZSTD(3)),
 	session_id UUID COMMENT 'the session id of the packet' CODEC(ZSTD(3)),
@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS packet_linux_slls (
 	INDEX idx_packet_linux_slls_id id TYPE bloom_filter(0.01) GRANULARITY 4
 ) ENGINE = MergeTree()
 ORDER BY (
-	namespace,
+	tenant,
 	capture,
 	version,
 	session_id,
@@ -64,7 +64,7 @@ TTL toDateTime(created_at) + INTERVAL 24 HOUR DELETE;
 
 CREATE TABLE IF NOT EXISTS packet_linux_sll2s (
 	id UUID COMMENT 'the globally unique id of the row' CODEC(ZSTD(3)),
-	namespace LowCardinality(String) COMMENT 'the namespace the packet belongs to' CODEC(ZSTD(3)),
+	tenant LowCardinality(String) COMMENT 'the tenant the packet belongs to' CODEC(ZSTD(3)),
 	capture LowCardinality(String) COMMENT 'the name of the capturer' CODEC(ZSTD(3)),
 	version LowCardinality(String) COMMENT 'the version of the capturer' CODEC(ZSTD(3)),
 	session_id UUID COMMENT 'the session id of the packet' CODEC(ZSTD(3)),
@@ -83,7 +83,7 @@ CREATE TABLE IF NOT EXISTS packet_linux_sll2s (
 	INDEX idx_packet_linux_sll2s_id id TYPE bloom_filter(0.01) GRANULARITY 4
 ) ENGINE = MergeTree()
 ORDER BY (
-	namespace,
+	tenant,
 	capture,
 	version,
 	session_id,
@@ -97,7 +97,7 @@ TTL toDateTime(created_at) + INTERVAL 24 HOUR DELETE;
 
 CREATE TABLE IF NOT EXISTS packet_ppps (
 	id UUID COMMENT 'the globally unique id of the row' CODEC(ZSTD(3)),
-	namespace LowCardinality(String) COMMENT 'the namespace the packet belongs to' CODEC(ZSTD(3)),
+	tenant LowCardinality(String) COMMENT 'the tenant the packet belongs to' CODEC(ZSTD(3)),
 	capture LowCardinality(String) COMMENT 'the name of the capturer' CODEC(ZSTD(3)),
 	version LowCardinality(String) COMMENT 'the version of the capturer' CODEC(ZSTD(3)),
 	session_id UUID COMMENT 'the session id of the packet' CODEC(ZSTD(3)),
@@ -112,7 +112,7 @@ CREATE TABLE IF NOT EXISTS packet_ppps (
 	INDEX idx_packet_ppps_id id TYPE bloom_filter(0.01) GRANULARITY 4
 ) ENGINE = MergeTree()
 ORDER BY (
-	namespace,
+	tenant,
 	capture,
 	version,
 	session_id,
@@ -125,7 +125,7 @@ TTL toDateTime(created_at) + INTERVAL 24 HOUR DELETE;
 
 CREATE TABLE IF NOT EXISTS packet_dot11s (
 	id UUID COMMENT 'the globally unique id of the row' CODEC(ZSTD(3)),
-	namespace LowCardinality(String) COMMENT 'the namespace the packet belongs to' CODEC(ZSTD(3)),
+	tenant LowCardinality(String) COMMENT 'the tenant the packet belongs to' CODEC(ZSTD(3)),
 	capture LowCardinality(String) COMMENT 'the name of the capturer' CODEC(ZSTD(3)),
 	version LowCardinality(String) COMMENT 'the version of the capturer' CODEC(ZSTD(3)),
 	session_id UUID COMMENT 'the session id of the packet' CODEC(ZSTD(3)),
@@ -153,7 +153,7 @@ CREATE TABLE IF NOT EXISTS packet_dot11s (
 	INDEX idx_packet_dot11s_id id TYPE bloom_filter(0.01) GRANULARITY 4
 ) ENGINE = MergeTree()
 ORDER BY (
-	namespace,
+	tenant,
 	capture,
 	version,
 	session_id,
@@ -168,7 +168,7 @@ TTL toDateTime(created_at) + INTERVAL 24 HOUR DELETE;
 
 CREATE TABLE IF NOT EXISTS packet_ipv4 (
 	id UUID COMMENT 'the globally unique id of the row' CODEC(ZSTD(3)),
-	namespace LowCardinality(String) COMMENT 'the namespace the packet belongs to' CODEC(ZSTD(3)),
+	tenant LowCardinality(String) COMMENT 'the tenant the packet belongs to' CODEC(ZSTD(3)),
 	capture LowCardinality(String) COMMENT 'the name of the capturer' CODEC(ZSTD(3)),
 	version LowCardinality(String) COMMENT 'the version of the capturer' CODEC(ZSTD(3)),
 	session_id UUID COMMENT 'the session id of the packet' CODEC(ZSTD(3)),
@@ -218,7 +218,7 @@ CREATE TABLE IF NOT EXISTS packet_ipv4 (
 	INDEX idx_packet_ipv4_link_6 link_6 TYPE bloom_filter(0.02) GRANULARITY 4
 ) ENGINE = MergeTree()
 ORDER BY (
-	namespace,
+	tenant,
 	capture,
 	version,
 	session_id,
@@ -233,7 +233,7 @@ TTL toDateTime(created_at) + INTERVAL 24 HOUR DELETE;
 
 CREATE TABLE IF NOT EXISTS packet_ipv6 (
 	id UUID COMMENT 'the globally unique id of the row' CODEC(ZSTD(3)),
-	namespace LowCardinality(String) COMMENT 'the namespace the packet belongs to' CODEC(ZSTD(3)),
+	tenant LowCardinality(String) COMMENT 'the tenant the packet belongs to' CODEC(ZSTD(3)),
 	capture LowCardinality(String) COMMENT 'the name of the capturer' CODEC(ZSTD(3)),
 	version LowCardinality(String) COMMENT 'the version of the capturer' CODEC(ZSTD(3)),
 	session_id UUID COMMENT 'the session id of the packet' CODEC(ZSTD(3)),
@@ -279,7 +279,7 @@ CREATE TABLE IF NOT EXISTS packet_ipv6 (
 	INDEX idx_packet_ipv6_link_6 link_6 TYPE bloom_filter(0.02) GRANULARITY 4
 ) ENGINE = MergeTree()
 ORDER BY (
-	namespace,
+	tenant,
 	capture,
 	version,
 	session_id,
@@ -295,7 +295,7 @@ TTL toDateTime(created_at) + INTERVAL 24 HOUR DELETE;
 
 CREATE TABLE IF NOT EXISTS packet_ipv4_tcps (
 	id UUID COMMENT 'the globally unique id of the row' CODEC(ZSTD(3)),
-	namespace LowCardinality(String) COMMENT 'the namespace the packet belongs to' CODEC(ZSTD(3)),
+	tenant LowCardinality(String) COMMENT 'the tenant the packet belongs to' CODEC(ZSTD(3)),
 	capture LowCardinality(String) COMMENT 'the name of the capturer' CODEC(ZSTD(3)),
 	version LowCardinality(String) COMMENT 'the version of the capturer' CODEC(ZSTD(3)),
 	session_id UUID COMMENT 'the session id of the packet' CODEC(ZSTD(3)),
@@ -374,7 +374,7 @@ CREATE TABLE IF NOT EXISTS packet_ipv4_tcps (
 ) ENGINE = MergeTree()
 ORDER BY (
 	timestamp,
-	namespace,
+	tenant,
 	link_type,
 	tcp_stream_id,
 	ipv4_ip_protocol,
@@ -385,7 +385,7 @@ TTL toDateTime(created_at) + INTERVAL 24 HOUR DELETE;
 
 CREATE TABLE IF NOT EXISTS packet_ipv6_tcps (
 	id UUID COMMENT 'the globally unique id of the row' CODEC(ZSTD(3)),
-	namespace LowCardinality(String) COMMENT 'the namespace the packet belongs to' CODEC(ZSTD(3)),
+	tenant LowCardinality(String) COMMENT 'the tenant the packet belongs to' CODEC(ZSTD(3)),
 	capture LowCardinality(String) COMMENT 'the name of the capturer' CODEC(ZSTD(3)),
 	version LowCardinality(String) COMMENT 'the version of the capturer' CODEC(ZSTD(3)),
 	session_id UUID COMMENT 'the session id of the packet' CODEC(ZSTD(3)),
@@ -460,7 +460,7 @@ CREATE TABLE IF NOT EXISTS packet_ipv6_tcps (
 ) ENGINE = MergeTree()
 ORDER BY (
 	timestamp,
-	namespace,
+	tenant,
 	link_type,
 	tcp_stream_id,
 	ipv6_flow_label,
@@ -472,7 +472,7 @@ TTL toDateTime(created_at) + INTERVAL 24 HOUR DELETE;
 
 CREATE TABLE IF NOT EXISTS packet_ipv4_udps (
 	id UUID COMMENT 'the globally unique id of the row' CODEC(ZSTD(3)),
-	namespace LowCardinality(String) COMMENT 'the namespace the packet belongs to' CODEC(ZSTD(3)),
+	tenant LowCardinality(String) COMMENT 'the tenant the packet belongs to' CODEC(ZSTD(3)),
 	capture LowCardinality(String) COMMENT 'the name of the capturer' CODEC(ZSTD(3)),
 	version LowCardinality(String) COMMENT 'the version of the capturer' CODEC(ZSTD(3)),
 	session_id UUID COMMENT 'the session id of the packet' CODEC(ZSTD(3)),
@@ -528,7 +528,7 @@ CREATE TABLE IF NOT EXISTS packet_ipv4_udps (
 ) ENGINE = MergeTree()
 ORDER BY (
 	timestamp,
-	namespace,
+	tenant,
 	link_type,
 	udp_stream_id,
 	ipv4_ip_protocol
@@ -538,7 +538,7 @@ TTL toDateTime(created_at) + INTERVAL 24 HOUR DELETE;
 
 CREATE TABLE IF NOT EXISTS packet_ipv6_udps (
 	id UUID COMMENT 'the globally unique id of the row' CODEC(ZSTD(3)),
-	namespace LowCardinality(String) COMMENT 'the namespace the packet belongs to' CODEC(ZSTD(3)),
+	tenant LowCardinality(String) COMMENT 'the tenant the packet belongs to' CODEC(ZSTD(3)),
 	capture LowCardinality(String) COMMENT 'the name of the capturer' CODEC(ZSTD(3)),
 	version LowCardinality(String) COMMENT 'the version of the capturer' CODEC(ZSTD(3)),
 	session_id UUID COMMENT 'the session id of the packet' CODEC(ZSTD(3)),
@@ -590,7 +590,7 @@ CREATE TABLE IF NOT EXISTS packet_ipv6_udps (
 ) ENGINE = MergeTree()
 ORDER BY (
 	timestamp,
-	namespace,
+	tenant,
 	link_type,
 	udp_stream_id,
 	ipv6_flow_label,
@@ -601,7 +601,7 @@ TTL toDateTime(created_at) + INTERVAL 24 HOUR DELETE;
 
 CREATE TABLE IF NOT EXISTS network_stacks (
 	id UUID COMMENT 'the globally unique id of the frame' CODEC(ZSTD(3)),
-	namespace LowCardinality(String) COMMENT 'the namespace the frame belongs to' CODEC(ZSTD(3)),
+	tenant LowCardinality(String) COMMENT 'the tenant the frame belongs to' CODEC(ZSTD(3)),
 	capture LowCardinality(String) COMMENT 'the name of the capturer' CODEC(ZSTD(3)),
 	version LowCardinality(String) COMMENT 'the version of the capturer' CODEC(ZSTD(3)),
 	session_id UUID COMMENT 'the session id of the frame' CODEC(ZSTD(3)),
@@ -619,7 +619,7 @@ CREATE TABLE IF NOT EXISTS network_stacks (
 	INDEX idx_network_stacks_id id TYPE bloom_filter(0.01) GRANULARITY 4
 ) ENGINE = MergeTree()
 ORDER BY (
-	namespace,
+	tenant,
 	capture,
 	version,
 	session_id,
@@ -634,7 +634,7 @@ TTL toDateTime(created_at) + INTERVAL 180 DAY DELETE;
 
 CREATE TABLE IF NOT EXISTS http_transports (
 	id UUID COMMENT 'the globally unique id of the HTTP transport' CODEC(ZSTD(3)),
-	namespace LowCardinality(String) COMMENT 'the namespace the HTTP transport belongs to' CODEC(ZSTD(3)),
+	tenant LowCardinality(String) COMMENT 'the tenant the HTTP transport belongs to' CODEC(ZSTD(3)),
 	capture LowCardinality(String) COMMENT 'the name of the capturer' CODEC(ZSTD(3)),
 	version LowCardinality(String) COMMENT 'the version of the capturer' CODEC(ZSTD(3)),
 	session_id UUID COMMENT 'the session id of the HTTP transport' CODEC(ZSTD(3)),
@@ -839,7 +839,7 @@ CREATE TABLE IF NOT EXISTS http_transports (
 ) ENGINE = MergeTree()
 ORDER BY (
 	timestamp,
-	namespace,
+	tenant,
 	client_port,
 	server_port,
 	ip_version,
@@ -891,7 +891,7 @@ PARTITION BY batch
 TTL toDateTime(batch * 3600) + INTERVAL 24 HOUR DELETE;
 
 CREATE TABLE IF NOT EXISTS tag_summings (
-	namespace LowCardinality(String) COMMENT 'the namespace of the aggregation, the primary multi-tenant grouping dimension' CODEC(ZSTD(3)),
+	tenant LowCardinality(String) COMMENT 'the tenant of the aggregation, the primary multi-tenant grouping dimension' CODEC(ZSTD(3)),
 	minute DateTime64(6, 'UTC') COMMENT 'the minute aligned start time of the aggregation window' CODEC(DoubleDelta, ZSTD(3)),
 	model String COMMENT 'the target model type key of the tags, e.g. zhongkuisec.com/zhongkui/internal/models/network.HttpTransport' CODEC(ZSTD(3)),
 	dimension String COMMENT 'the tag dimension type, e.g. fpTcpClientSig' CODEC(ZSTD(3)),
@@ -900,12 +900,12 @@ CREATE TABLE IF NOT EXISTS tag_summings (
 	cnt UInt32 COMMENT 'the hit count of the tags, summed by SummingMergeTree',
 	ids Array(UUID) COMMENT 'the record id list of the aggregation group, collected by the materialized view via groupArray(id), concatenated on SummingMergeTree merges'
 ) ENGINE = SummingMergeTree()
-ORDER BY (namespace, minute, model, dimension, item, tags)
+ORDER BY (tenant, minute, model, dimension, item, tags)
 PARTITION BY toStartOfHour(minute)
 TTL toDateTime(minute) + INTERVAL 72 HOUR DELETE;
 
--- Tag aggregation materialized view: aggregates HttpTransport tag hit counts by namespace + minute + target model + fingerprint dimension + fingerprint value + tag combination
--- namespace is passed through from http_transports.namespace to isolate tenant aggregations
+-- Tag aggregation materialized view: aggregates HttpTransport tag hit counts by tenant + minute + target model + fingerprint dimension + fingerprint value + tag combination
+-- tenant is passed through from http_transports.tenant to isolate tenant aggregations
 -- dimension/item are expanded from the client/server fingerprint columns: dimension is the camelCase field identifier
 -- (fpTcpClientSig/fpTcpServerSig, matching the gorm JSON field names), item is the field value
 -- rows with empty fingerprint values are filtered before the ARRAY JOIN expansion (arrayFilter applies to the tuple array)
@@ -916,7 +916,7 @@ CREATE MATERIALIZED VIEW IF NOT EXISTS http_transports_2_tag_summings_mv
 TO tag_summings
 AS
 SELECT
-	namespace,
+	tenant,
 	toStartOfMinute(timestamp) AS minute,
 	'zhongkuisec.com/zhongkui/internal/models/network.HttpTransport' AS model,
 	sig.1 AS dimension,
@@ -930,7 +930,7 @@ ARRAY JOIN arrayFilter(x -> x.2 != '', [
 	('fpTcpServerSig', fp_tcp_server_sig)
 ]) AS sig
 WHERE length(tags) > 0
-GROUP BY namespace, minute, model, dimension, item, tags;
+GROUP BY tenant, minute, model, dimension, item, tags;
 
 -- +goose Down
 DROP TABLE IF EXISTS packet_ethernets;

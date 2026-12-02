@@ -39,9 +39,9 @@ func newTestUser() *core.User {
 }
 
 // setupAuthorizeTestRouter 构造用于授权中间件测试的 Gin 路由。
-// 中间件链：注入 policy / namespace / user → RbacPolicyAuthorizeMiddleware → 处理函数；
+// 中间件链：注入 tenant / user → RbacPolicyAuthorizeMiddleware（策略引擎构造期注入）→ 处理函数；
 // 同时注入 Localizer / Translator / Logger，支撑 AbortWithGinH 与授权失败日志。
-func setupAuthorizeTestRouter(enforcer *casbin.SyncedEnforcer, user *core.User, namespace string) *gin.Engine {
+func setupAuthorizeTestRouter(enforcer *casbin.SyncedEnforcer, user *core.User, tenant string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.Use(func(c *gin.Context) {
@@ -52,16 +52,15 @@ func setupAuthorizeTestRouter(enforcer *casbin.SyncedEnforcer, user *core.User, 
 		}
 		c.Next()
 	})
-	router.Use(RbacPolicyMiddleware(enforcer))
 	router.Use(func(c *gin.Context) {
-		c.Set(NamespaceCtxName, namespace)
+		c.Set(TenantCtxName, tenant)
 		c.Next()
 	})
 	router.Use(func(c *gin.Context) {
 		c.Set(UserCtxName, user)
 		c.Next()
 	})
-	router.Use(RbacPolicyAuthorizeMiddleware())
+	router.Use(RbacPolicyAuthorizeMiddleware(enforcer))
 	router.POST("/test/get", func(c *gin.Context) {
 		c.String(http.StatusOK, "ok")
 	})
@@ -82,50 +81,47 @@ func TestAuthorize(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	Convey("测试 Authorize 动态授权函数", t, func() {
-		Convey("当请求缺失命名空间时应返回命名空间错误", func() {
+		Convey("当请求缺失租户时应返回租户错误", func() {
 			enforcer := newTestAuthorizeEnforcer()
 			user := newTestUser()
 			c, _ := gin.CreateTestContext(httptest.NewRecorder())
-			c.Set(RbacPolicyCtxName, enforcer)
 			c.Set(UserCtxName, user)
 			c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/test/get", nil)
 			_, span := StartMiddlewareSpan(c, "test-authorize")
 			defer span.End()
 
-			err := Authorize(c, span)
-			So(err, ShouldEqual, response.ErrNampspaceDoesNotExist)
+			err := Authorize(c, span, enforcer)
+			So(err, ShouldEqual, response.ErrTenantDoesNotExist)
 		})
 
 		Convey("当请求路径为空时应返回空白路径错误", func() {
 			enforcer := newTestAuthorizeEnforcer()
 			user := newTestUser()
 			c, _ := gin.CreateTestContext(httptest.NewRecorder())
-			c.Set(RbacPolicyCtxName, enforcer)
-			c.Set(NamespaceCtxName, base.DefaultNamespace)
+			c.Set(TenantCtxName, base.DefaultTenant)
 			c.Set(UserCtxName, user)
 			c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/test/get", nil)
 			_, span := StartMiddlewareSpan(c, "test-authorize")
 			defer span.End()
 
-			err := Authorize(c, span)
+			err := Authorize(c, span, enforcer)
 			So(err, ShouldEqual, response.ErrAuthorizeBlankFullPath)
 		})
 
 		Convey("当请求缺失用户时应返回用户错误", func() {
 			enforcer := newTestAuthorizeEnforcer()
 			c, _ := gin.CreateTestContext(httptest.NewRecorder())
-			c.Set(RbacPolicyCtxName, enforcer)
-			c.Set(NamespaceCtxName, base.DefaultNamespace)
+			c.Set(TenantCtxName, base.DefaultTenant)
 			c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/test/get", nil)
 			_, span := StartMiddlewareSpan(c, "test-authorize")
 			defer span.End()
 
-			err := Authorize(c, span)
+			err := Authorize(c, span, enforcer)
 			So(err, ShouldNotBeNil)
 			So(err, ShouldEqual, response.ErrUserNotExist)
 		})
 		Convey("已登记的 OPTIONS 元信息路由应仅认证放行", func() {
-			router := setupAuthorizeTestRouter(newTestAuthorizeEnforcer(), newTestUser(), base.DefaultNamespace)
+			router := setupAuthorizeTestRouter(newTestAuthorizeEnforcer(), newTestUser(), base.DefaultTenant)
 			w := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodOptions, "/test/meta", nil)
 			router.ServeHTTP(w, req)
@@ -135,7 +131,7 @@ func TestAuthorize(t *testing.T) {
 		})
 
 		Convey("未登记的 OPTIONS 路由不得绕过授权", func() {
-			router := setupAuthorizeTestRouter(newTestAuthorizeEnforcer(), newTestUser(), base.DefaultNamespace)
+			router := setupAuthorizeTestRouter(newTestAuthorizeEnforcer(), newTestUser(), base.DefaultTenant)
 			w := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodOptions, "/test/business", nil)
 			router.ServeHTTP(w, req)
@@ -155,14 +151,14 @@ func TestRbacPolicyAuthorizeMiddleware(t *testing.T) {
 			enforcer := newTestAuthorizeEnforcer()
 			user := newTestUser()
 			userID := user.UnionID.String()
-			groupKey := core.GroupKey(base.SystemNamespace, base.DefaultGroup)
-			// 系统用户组策略物化在 "*"，成员关系命名空间为 "*"，在任意命名空间生效
+			groupKey := core.GroupKey(base.SystemTenant, base.DefaultGroup)
+			// 系统用户组策略物化在 "*"，成员关系租户为 "*"，在任意租户生效
 			_, err := enforcer.AddPolicy(groupKey, "web:/test/get", http.MethodPost, base.WideMatchLabel)
 			So(err, ShouldBeNil)
 			_, err = enforcer.AddGroupingPolicy(userID, groupKey, base.WideMatchLabel)
 			So(err, ShouldBeNil)
 
-			router := setupAuthorizeTestRouter(enforcer, user, base.DefaultNamespace)
+			router := setupAuthorizeTestRouter(enforcer, user, base.DefaultTenant)
 			w := httptest.NewRecorder()
 			req, _ := http.NewRequest(http.MethodPost, "/test/get", nil)
 			router.ServeHTTP(w, req)
@@ -176,7 +172,7 @@ func TestRbacPolicyAuthorizeMiddleware(t *testing.T) {
 			user := newTestUser()
 			// 未添加任何策略与分组规则
 
-			router := setupAuthorizeTestRouter(enforcer, user, base.DefaultNamespace)
+			router := setupAuthorizeTestRouter(enforcer, user, base.DefaultTenant)
 			w := httptest.NewRecorder()
 			req, _ := http.NewRequest(http.MethodPost, "/test/get", nil)
 			router.ServeHTTP(w, req)
@@ -192,14 +188,14 @@ func TestRbacPolicyAuthorizeMiddleware(t *testing.T) {
 			enforcer := newTestAuthorizeEnforcer()
 			user := newTestUser()
 			userID := user.UnionID.String()
-			groupKey := core.GroupKey(base.SystemNamespace, base.DefaultGroup)
+			groupKey := core.GroupKey(base.SystemTenant, base.DefaultGroup)
 			// 仅授予 POST，请求 GET 应失败
 			_, err := enforcer.AddPolicy(groupKey, "web:/test/get", http.MethodPost, base.WideMatchLabel)
 			So(err, ShouldBeNil)
 			_, err = enforcer.AddGroupingPolicy(userID, groupKey, base.WideMatchLabel)
 			So(err, ShouldBeNil)
 
-			router := setupAuthorizeTestRouter(enforcer, user, base.DefaultNamespace)
+			router := setupAuthorizeTestRouter(enforcer, user, base.DefaultTenant)
 			w := httptest.NewRecorder()
 			req, _ := http.NewRequest(http.MethodGet, "/test/get", nil)
 			router.ServeHTTP(w, req)
@@ -207,18 +203,18 @@ func TestRbacPolicyAuthorizeMiddleware(t *testing.T) {
 			So(w.Code, ShouldEqual, http.StatusForbidden)
 		})
 
-		Convey("其他命名空间的策略与成员关系不应放行默认命名空间请求", func() {
+		Convey("其他租户的策略与成员关系不应放行默认租户请求", func() {
 			enforcer := newTestAuthorizeEnforcer()
 			user := newTestUser()
 			userID := user.UnionID.String()
 			groupKey := core.GroupKey("tenant-a", "ops")
 			_, err := enforcer.AddPolicy(groupKey, "web:/test/get", http.MethodPost, "tenant-a")
 			So(err, ShouldBeNil)
-			// 用户组与成员关系都在 tenant-a，请求 default 命名空间应被拒绝
+			// 用户组与成员关系都在 tenant-a，请求 default 租户应被拒绝
 			_, err = enforcer.AddGroupingPolicy(userID, groupKey, "tenant-a")
 			So(err, ShouldBeNil)
 
-			router := setupAuthorizeTestRouter(enforcer, user, base.DefaultNamespace)
+			router := setupAuthorizeTestRouter(enforcer, user, base.DefaultTenant)
 			w := httptest.NewRecorder()
 			req, _ := http.NewRequest(http.MethodPost, "/test/get", nil)
 			router.ServeHTTP(w, req)
@@ -226,7 +222,7 @@ func TestRbacPolicyAuthorizeMiddleware(t *testing.T) {
 			So(w.Code, ShouldEqual, http.StatusForbidden)
 		})
 
-		Convey("租户用户组策略在本命名空间内应放行", func() {
+		Convey("租户用户组策略在本租户内应放行", func() {
 			enforcer := newTestAuthorizeEnforcer()
 			user := newTestUser()
 			userID := user.UnionID.String()
@@ -244,11 +240,11 @@ func TestRbacPolicyAuthorizeMiddleware(t *testing.T) {
 			So(w.Code, ShouldEqual, http.StatusOK)
 		})
 
-		Convey("系统用户组（nsp=*）应在任意命名空间放行", func() {
+		Convey("系统用户组（nsp=*）应在任意租户放行", func() {
 			enforcer := newTestAuthorizeEnforcer()
 			user := newTestUser()
 			userID := user.UnionID.String()
-			groupKey := core.GroupKey(base.SystemNamespace, base.AdminGroup)
+			groupKey := core.GroupKey(base.SystemTenant, base.AdminGroup)
 			_, err := enforcer.AddPolicy(groupKey, "web:/test/get", http.MethodPost, base.WideMatchLabel)
 			So(err, ShouldBeNil)
 			_, err = enforcer.AddGroupingPolicy(userID, groupKey, base.WideMatchLabel)
@@ -273,21 +269,20 @@ func TestStaticAuthorize(t *testing.T) {
 			enforcer := newTestAuthorizeEnforcer()
 			user := newTestUser()
 			userID := user.UnionID.String()
-			groupKey := core.GroupKey(base.SystemNamespace, base.DefaultGroup)
+			groupKey := core.GroupKey(base.SystemTenant, base.DefaultGroup)
 			_, err := enforcer.AddPolicy(groupKey, "plaintext:crypto:http-transport:reqHdrCookie", base.ActionRead, base.WideMatchLabel)
 			So(err, ShouldBeNil)
 			_, err = enforcer.AddGroupingPolicy(userID, groupKey, base.WideMatchLabel)
 			So(err, ShouldBeNil)
 
 			c, _ := gin.CreateTestContext(httptest.NewRecorder())
-			c.Set(RbacPolicyCtxName, enforcer)
 			c.Set(UserCtxName, user)
 			c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/plaintext/crypto", nil)
 			_, span := StartMiddlewareSpan(c, "test-static-authorize")
 			defer span.End()
 
 			err = StaticAuthorize(
-				c, span, base.DefaultNamespace,
+				c, span, enforcer, base.DefaultTenant,
 				"plaintext:crypto:http-transport:reqHdrCookie", base.ActionRead,
 			)
 			So(err, ShouldBeNil)
@@ -298,14 +293,13 @@ func TestStaticAuthorize(t *testing.T) {
 			user := newTestUser()
 
 			c, _ := gin.CreateTestContext(httptest.NewRecorder())
-			c.Set(RbacPolicyCtxName, enforcer)
 			c.Set(UserCtxName, user)
 			c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/plaintext/crypto", nil)
 			_, span := StartMiddlewareSpan(c, "test-static-authorize")
 			defer span.End()
 
 			err := StaticAuthorize(
-				c, span, base.DefaultNamespace,
+				c, span, enforcer, base.DefaultTenant,
 				"plaintext:crypto:http-transport:reqHdrCookie", base.ActionRead,
 			)
 			So(err, ShouldEqual, response.ErrAuthorizeFailed)

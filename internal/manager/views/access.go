@@ -16,14 +16,15 @@ type AccessControl struct {
 	// 登录与令牌刷新依赖上下文中的聚合器取回 JWT 认证器签发新令牌。
 	Login Chain
 	// Authenticated 仅认证链（无租户范围）：注入认证器并强制认证，
-	// 不解析命名空间、不做 RBAC 授权。账号级接口（/user/self、/admin/enum）使用。
+	// 不解析租户、不做 RBAC 授权。账号级接口（/user/self、/admin/enum）使用；
+	// 其中需要改写成员关系的处理器直接经 views.Deps.Rbac 取策略引擎。
 	Authenticated Chain
 
 	// Tenant 租户路由的标准访问控制链：
-	// 命名空间提取 → 租户校验 → 认证器注入 → 强制认证 → RBAC 策略注入 → 授权。
+	// 租户提取 → 租户校验 → 认证器注入 → 强制认证 → RBAC 策略注入 → 授权。
 	// 顺序即语义：租户必须先于认证确定，凭据才能在正确的租户范围内鉴权。
 	Tenant Chain
-	// SystemTenant 与 Tenant 同构，但命名空间固定为内置 system，
+	// SystemTenant 与 Tenant 同构，但租户固定为内置 system，
 	// 供语义上只能在 system 下执行的平台级接口使用。
 	SystemTenant Chain
 }

@@ -44,7 +44,7 @@ func registerCustomModel() {
 	})
 }
 
-// TestListModelSamples 验证模型样例列表查询与命名空间隔离。
+// TestListModelSamples 验证模型样例列表查询与租户隔离。
 func TestListModelSamples(t *testing.T) {
 	Convey("Test ListModelSamples", t, func() {
 		db := setupSampleDB(t)
@@ -55,17 +55,17 @@ func TestListModelSamples(t *testing.T) {
 		})
 
 		Convey("供给后按 name 排序返回样例列表", func() {
-			_, err := tagengine.EnsureModelSamples(context.Background(), db, sampleTestNamespace, httpTransportType)
+			_, err := tagengine.EnsureModelSamples(context.Background(), db, sampleTestTenant, httpTransportType)
 			So(err, ShouldBeNil)
 
-			samples, err := tagengine.ListModelSamples(context.Background(), db, sampleTestNamespace, httpTransportType)
+			samples, err := tagengine.ListModelSamples(context.Background(), db, sampleTestTenant, httpTransportType)
 			So(err, ShouldBeNil)
 			So(len(samples), ShouldEqual, 2)
 			So(samples[0].Name, ShouldEqual, "default")
 			So(samples[1].Name, ShouldEqual, "http-example")
 		})
 
-		Convey("样例按命名空间隔离", func() {
+		Convey("样例按租户隔离", func() {
 			_, err := tagengine.EnsureModelSamples(context.Background(), db, "tenant-a", httpTransportType)
 			So(err, ShouldBeNil)
 
@@ -74,7 +74,7 @@ func TestListModelSamples(t *testing.T) {
 			So(err, ShouldBeNil)
 			So(len(samples), ShouldEqual, 0)
 
-			// 命名空间隔离的懒供给互不干扰
+			// 租户隔离的懒供给互不干扰
 			_, err = tagengine.EnsureModelSamples(context.Background(), db, "tenant-b", httpTransportType)
 			So(err, ShouldBeNil)
 			samplesB, err := tagengine.ListModelSamples(context.Background(), db, "tenant-b", httpTransportType)
@@ -95,7 +95,7 @@ func TestEnsureModelSamples(t *testing.T) {
 		})
 
 		Convey("HttpTransport 懒供给 default 与 http-example 两条样例", func() {
-			samples, err := tagengine.EnsureModelSamples(context.Background(), db, sampleTestNamespace, httpTransportType)
+			samples, err := tagengine.EnsureModelSamples(context.Background(), db, sampleTestTenant, httpTransportType)
 			So(err, ShouldBeNil)
 			So(len(samples), ShouldEqual, 2)
 
@@ -124,9 +124,9 @@ func TestEnsureModelSamples(t *testing.T) {
 		})
 
 		Convey("重复调用 EnsureModelSamples 幂等（样例数量不变）", func() {
-			_, err := tagengine.EnsureModelSamples(context.Background(), db, sampleTestNamespace, httpTransportType)
+			_, err := tagengine.EnsureModelSamples(context.Background(), db, sampleTestTenant, httpTransportType)
 			So(err, ShouldBeNil)
-			samples, err := tagengine.EnsureModelSamples(context.Background(), db, sampleTestNamespace, httpTransportType)
+			samples, err := tagengine.EnsureModelSamples(context.Background(), db, sampleTestTenant, httpTransportType)
 			So(err, ShouldBeNil)
 			So(len(samples), ShouldEqual, 2)
 		})

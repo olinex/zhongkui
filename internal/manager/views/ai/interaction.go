@@ -24,7 +24,7 @@ func agentTurnState(c *gin.Context, comps *ai.Components, session *modelsai.Agen
 	if comps == nil || comps.Turns == nil || session == nil {
 		return turns.State{}, false
 	}
-	state, err := comps.Turns.State(c.Request.Context(), session.ID, session.UserID, session.NamespaceName)
+	state, err := comps.Turns.State(c.Request.Context(), session.ID, session.UserID, session.TenantName)
 	if err != nil {
 		return turns.State{}, false
 	}
