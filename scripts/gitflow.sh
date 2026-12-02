@@ -80,12 +80,12 @@ zhongkui gitflow 辅助脚本
 日常操作:
   commit [选项] [-- <文件>...]      按 Angular 规范生成并提交 message；
                                     缺少类型或主题时进入交互问答
-      -t, --type <type>             提交类型: build ci docs feat fix perf refactor
-                                    revert style test chore
+      -t, --type <type>             提交类型: ci docs feat fix refactor style test chore
+                                    （与远端 commit-msg 校验白名单一致）
       -s, --scope <scope>           作用域，如 release、docs
       -m, --subject <text>          主题（必填，祈使句，结尾不加句号）
       -b, --body <text>             正文
-          --breaking <text>         破坏性变更说明，自动加 ! 与 BREAKING CHANGE
+          --breaking <text>         破坏性变更说明，追加 BREAKING CHANGE 页脚（标题不加 !）
       -i, --issues <12,#34>         关联 Issue，生成 Closes 页脚
       -a, --all                     暂存所有已跟踪文件的修改
       -y, --yes                     跳过确认
@@ -292,7 +292,8 @@ print_pr() {
 
 # ---------- 提交 ----------
 
-COMMIT_TYPES='build ci docs feat fix perf refactor revert style test chore'
+# 与远端 Gitee commit-msg 校验白名单保持一致：^（feat|fix|docs|style|refactor|test|chore|ci）(\(.+\))?: .{1,100}$
+COMMIT_TYPES='ci docs feat fix refactor style test chore'
 
 choose_commit_type() {
 	local answer
@@ -302,12 +303,9 @@ choose_commit_type() {
 	printf '   3) docs     文档\n'
 	printf '   4) style    格式（不影响逻辑）\n'
 	printf '   5) refactor 重构\n'
-	printf '   6) perf     性能优化\n'
-	printf '   7) test     测试\n'
-	printf '   8) build    构建或依赖\n'
-	printf '   9) ci       CI 配置\n'
-	printf '  10) chore    杂项\n'
-	printf '  11) revert   回滚\n'
+	printf '   6) test     测试\n'
+	printf '   7) ci       CI 配置\n'
+	printf '   8) chore    杂项\n'
 	prompt_read answer '类型编号或名称: '
 	case "$answer" in
 		1) CHOSEN_TYPE=feat ;;
@@ -315,20 +313,17 @@ choose_commit_type() {
 		3) CHOSEN_TYPE=docs ;;
 		4) CHOSEN_TYPE=style ;;
 		5) CHOSEN_TYPE=refactor ;;
-		6) CHOSEN_TYPE=perf ;;
-		7) CHOSEN_TYPE=test ;;
-		8) CHOSEN_TYPE=build ;;
-		9) CHOSEN_TYPE=ci ;;
-		10) CHOSEN_TYPE=chore ;;
-		11) CHOSEN_TYPE=revert ;;
+		6) CHOSEN_TYPE=test ;;
+		7) CHOSEN_TYPE=ci ;;
+		8) CHOSEN_TYPE=chore ;;
 		*) CHOSEN_TYPE="$answer" ;;
 	esac
 }
 
 validate_commit_type() {
 	case "$1" in
-		build | ci | docs | feat | fix | perf | refactor | revert | style | test | chore) ;;
-		*) die "提交类型 '$1' 不符合 Angular 规范，可选: $COMMIT_TYPES" ;;
+		ci | docs | feat | fix | refactor | style | test | chore) ;;
+		*) die "提交类型 '$1' 不符合远端校验规范，可选: $COMMIT_TYPES" ;;
 	esac
 }
 
@@ -473,7 +468,6 @@ commit_cmd() {
 
 	header="$type"
 	[ -n "$scope" ] && header="$header($scope)"
-	[ -n "$breaking" ] && header="$header!"
 	header="$header: $subject"
 
 	message="$header"
