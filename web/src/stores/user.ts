@@ -13,7 +13,7 @@ import {
 import { arrayToCsv } from "@/utils/base";
 
 import { useAppStore } from "./app";
-import { localManager, DEFAULT_NAMESAPCE } from "./local";
+import { localManager, DEFAULT_TENANT } from "./local";
 
 import type { Emitter } from "mitt";
 import type { UserSessionOut } from "@/apis/@types/user";
@@ -243,8 +243,8 @@ export const useUserStore = defineStore("user", {
       const server = this.currentTenant;
       const fallback = this.tenants.includes(server)
         ? server
-        : this.tenants.includes(DEFAULT_NAMESAPCE)
-          ? DEFAULT_NAMESAPCE
+        : this.tenants.includes(DEFAULT_TENANT)
+          ? DEFAULT_TENANT
           : this.tenants[0];
       consola.info(`tenant ${current} is not visible, fallback to ${fallback}`);
       useAppStore().asTenant(fallback);

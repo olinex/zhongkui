@@ -9,7 +9,7 @@ import consola from "consola";
 
 export const current_base_url = (): string => {
   const baseURL = process.env.ZHONGKUI_BASE_URL || "http://localhost:8080/api/v1";
-  consola.info("current_base_url", baseURL);
+  consola.debug("current_base_url", baseURL);
   return baseURL;
 };
 

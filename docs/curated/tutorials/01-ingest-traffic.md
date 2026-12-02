@@ -1,6 +1,6 @@
 # 第 1 章：接入流量
 
-> 状态：草稿（AI 起草）
+> 状态：已校对
 > 责任人：@olinex
 > 依据：`internal/capture/capture.go`、`internal/manager/views/admin/admin_capturer.go`、`internal/models/core/access_key.go`
 

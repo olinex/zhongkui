@@ -1,6 +1,6 @@
 # 第 4 章：告警事件如何产生
 
-> 状态：草稿（AI 起草）
+> 状态：已校对
 > 责任人：@olinex
 > 依据：`internal/tagengine/event.go`、`internal/models/tag/tag_event_record.go`、`internal/worker/handlers/tag_event`
 

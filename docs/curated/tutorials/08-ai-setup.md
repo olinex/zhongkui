@@ -1,6 +1,6 @@
 # 第 8 章：如何接入 AI
 
-> 状态：草稿（AI 起草）
+> 状态：已校对
 > 责任人：@olinex
 > 依据：`internal/ai/llmconfig/store.go`、`internal/ai/config/params.go`、`internal/ai/llminfra/probe.go`、`internal/pkg/llm/client.go`、`web/src/pages/[language]/admin/llm-config.vue`
 
