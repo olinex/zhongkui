@@ -134,7 +134,7 @@ Composite indexes / unique constraints use `uq`/`idx` prefix:
 ### 认证与密钥加载安全基线（Security Baseline）
 
 - **密钥加载失败关闭**：显式配置的 `crypto.password_book_path` 缺失、不可读或大小不符必须启动失败，禁止回退内置密码本；主密钥强度由配置结构体 `binding:"required_if=Source config,secretKey"` 在 `config.ExtractConfig` 阶段校验（≥32 字节、拒绝模板占位值），不得在 provider 内另行实现强度判断。
-- **认证凭据只走 HttpOnly Cookie**：登录 / 刷新响应不得返回 JWT 明文，前端不得把令牌写入 localStorage / sessionStorage 或注入 `X-Jwtoken`；退出登录由服务端下发过期 Cookie。需要脚本可读的会话信息（用户标识、过期时间）由授权信息接口下发。
+- **浏览器端认证凭据只走 HttpOnly Cookie**：登录 / 刷新响应不得返回 JWT 明文，前端不得把令牌写入 localStorage / sessionStorage 或注入 `X-Jwtoken`；退出登录由服务端下发过期 Cookie。需要脚本可读的会话信息（用户标识、过期时间）由授权信息接口下发。服务端 `getPureToken` 仍按 `api.auth.headerName` 读取请求头（默认 `X-Jwtoken`）并回退 Cookie，该请求头通道仅面向自动化客户端，禁止在浏览器端使用。
 - **Access Key 签名必须覆盖请求体摘要**：`SignHTTPAccessKey` 的 `bodyDigest` 由 `auth.DigestBody` 生成，服务端 `AuthenticateAccessKey` 同口径校验；新增签名调用点必须同步服务端校验，gRPC 客户端流须对每条消息计算 checksum。
 - **静态站点安全头与 API 同源约束**：`deploys/binary/nginx.conf.template` 必须保留 CSP / XFO / nosniff 等响应头；控制台页面 `script-src` 只允许 `'self'`，VitePress 文档站单独放宽并注明原因。
 
@@ -645,7 +645,7 @@ import type { App } from "vue";
 - 函数命名 `{resource}{Operation}`（`userListGet`）；类型命名 `{Entity}{Action}In|Out`（`SearchIn`）
 - 全部使用 POST；URL 模式 `/{resource}/{identifier}/{action}`（`/admin/user/{unionID}/get`）
 - 统一响应处理：`getResponse()` 回调，含 `success` / `failed` / `noResponse` / `noRequest`
-- JWT 经自定义 `X-Jwtoken` 头传递（前端常量 `X_JWT_HEADER_NAME`，后端默认 `headerName: "X-Jwtoken"`，同时签发 Cookie `jwtoken`）
+- 认证凭据：浏览器端只依赖 HttpOnly Cookie（`jwtoken`），前端不注入任何鉴权请求头；服务端 `getPureToken` 先读 `api.auth.headerName`（默认 `X-Jwtoken`）再回退 Cookie，请求头通道仅供自动化客户端使用，因此 `api.secure.cors.allowHeaders` 保留该头
 - 全局登录态捕获：后端仅在 JWT 无效 / 过期 / 用户不存在时返回 HTTP 401，而多数调用点省略 `failed` 回调（枚举预取、功能开关加载等），`getResponse` 会静默吞掉错误、用户只看到空数据。故 `apis/base.ts` 的响应拦截器在 401 时广播 `AUTH_FAILED_EVENT`，由 `router/index.ts` 订阅：**仅当已登录（`userStore.exists`）且不在 401 / 登录页时**复位会话（`signOut`）并跳转 401 页面（带 `redirect` 保留原路径）。拦截器只广播、不复位不跳转，避免 `apis` 层反向依赖 `router` / `stores/user`；订阅注册在 router 模块（先于应用挂载求值），以免漏掉首次导航阶段发起的请求。403（`CodeAuthorizeFailed`，权限不足）不参与跳转——权限不足不等同于会话失效
 
 ### i18n

@@ -1,6 +1,6 @@
 # 领域模型：实体、关系与生命周期
 
-> 状态：草稿（AI 起草）
+> 状态：已校对
 > 责任人：@olinex
 > 依据：`internal/models/core`、`internal/models/network`、`internal/models/tag`、`internal/models/ai`
 

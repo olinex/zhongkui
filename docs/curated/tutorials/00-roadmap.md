@@ -1,6 +1,6 @@
 # 第 0 章：教程总览与系列路线
 
-> 状态：草稿（AI 起草）
+> 状态：已校对
 > 责任人：@olinex
 > 依据：`internal/docs/registry.go`、`docs/curated/tutorials/01-ingest-traffic.md`
 

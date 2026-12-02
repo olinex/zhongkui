@@ -1,6 +1,6 @@
 # 第 9 章：用 AI 助手分析数据
 
-> 状态：草稿（AI 起草）
+> 状态：已校对
 > 责任人：@olinex
 > 依据：`internal/ai/runtime.go`、`internal/manager/views/ai/agent_stream.go`、`web/src/components/ai/AssistantDrawer.vue`
 

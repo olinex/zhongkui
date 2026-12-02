@@ -1,6 +1,6 @@
 # 第 13 章：租户、用户、角色、权限与用户组
 
-> 状态：草稿（AI 起草）
+> 状态：已校对
 > 责任人：@olinex
 > 依据：`internal/models/core/rbac_policy.go`、`internal/models/core/role.go`、`internal/models/core/group.go`、`internal/models/core/user.go`、`internal/models/core/tenant.go`、`internal/models/core/access_key.go`、`internal/models/core/invitation.go`、`internal/rbac/materialize.go`、`internal/rbac/sync.go`、`internal/manager/views/admin/rbac_guard.go`、`internal/manager/views/admin/admin_invitation.go`、`internal/manager/views/user/invitation.go`、`internal/manager/views/plaintext/plaintext.go`
 

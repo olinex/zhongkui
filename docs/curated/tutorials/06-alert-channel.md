@@ -1,6 +1,6 @@
 # 第 6 章：接入告警渠道
 
-> 状态：草稿（AI 起草）
+> 状态：已校对
 > 责任人：@olinex
 > 依据：`internal/pkg/message/email.go`、`internal/pkg/message/webhook.go`、`internal/models/core/notification.go`
 

@@ -1,6 +1,6 @@
 # Kubernetes Helm 部署
 
-> 状态：草稿（AI 起草）
+> 状态：已校对
 > 责任人：@olinex
 > 依据：`deploys/helm/zhongkui/Chart.yaml`、`deploys/helm/zhongkui/values.yaml`、`deploys/helm/zhongkui/templates/deployment-api.yaml`、`deploys/helm/zhongkui/templates/deployment-grpc.yaml`、`deploys/helm/zhongkui/templates/deployment-worker.yaml`、`deploys/helm/zhongkui/templates/job-migrate.yaml`、`deploys/helm/zhongkui/templates/deployment-otel-collector.yaml`、`internal/pkg/health/server.go`、`internal/pkg/otel/environments.go`
 

@@ -6,7 +6,8 @@ export const DARK_THEME: string = "dark";
 export const LIGHT_THEME: string = "light";
 
 const TENANT_KEY: string = "tenant";
-export const DEFAULT_NAMESAPCE: string = "default";
+// 默认租户名：租户列表缺省或当前租户不可见时回退到此值
+export const DEFAULT_TENANT: string = "default";
 
 // 侧边栏固定展开偏好（true 时导航抽屉固定展开，不随鼠标悬停收起）
 const NAV_PINNED_KEY: string = "nav-pinned";
@@ -51,7 +52,7 @@ export const localManager = {
   },
 
   getTenant(): string {
-    return localStorage.getItem(TENANT_KEY) || DEFAULT_NAMESAPCE;
+    return localStorage.getItem(TENANT_KEY) || DEFAULT_TENANT;
   },
   setTenant(tenant: string) {
     localStorage.setItem(TENANT_KEY, tenant);

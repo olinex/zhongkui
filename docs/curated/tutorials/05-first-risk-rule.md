@@ -1,6 +1,6 @@
 # 第 5 章：实现你的第一个风险规则
 
-> 状态：草稿（AI 起草）
+> 状态：已校对
 > 责任人：@olinex
 > 依据：`internal/manager/views/tag/tag_event_rule.go`、`web/src/pages/[language]/tag-event/tag-event-rule.vue`
 

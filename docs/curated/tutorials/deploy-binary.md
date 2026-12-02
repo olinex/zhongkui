@@ -1,6 +1,6 @@
 # Linux 二进制部署
 
-> 状态：草稿（AI 起草）
+> 状态：已校对
 > 责任人：@olinex
 > 依据：`deploys/binary/config.example.toml`、`deploys/binary/zk-web.service`、`deploys/binary/zk-worker.service`、`deploys/binary/zk-grpc.service`、`deploys/binary/otel.env.example`、`deploys/binary/nginx.conf.template`、`scripts/dist.sh`、`internal/cmd/user.go`、`internal/cmd/migrate.go`
 

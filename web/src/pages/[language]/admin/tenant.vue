@@ -186,7 +186,7 @@ import { Perm } from "@/perms";
 import type { BatchActions, ItemActions } from "@/components/@types/table";
 import type { BatchResultOut } from "@/apis/@types/admin";
 import { useAppStore } from "@/stores/app";
-import { DEFAULT_NAMESAPCE } from "@/stores/local";
+import { DEFAULT_TENANT } from "@/stores/local";
 import { useUserStore } from "@/stores/user";
 import type { TenantDetailOut } from "./@types";
 import i18n from "@/utils/i18n";
@@ -242,7 +242,7 @@ const getActions = (item: Record<string, any>): ItemActions => {
   };
   // 内置默认租户不可暂停：请求未携带租户时一律回落到 default，
   // 暂停它会让整站请求全部失败（后端同样拒绝，此处不展示入口以免误操作）
-  if (item.name !== DEFAULT_NAMESAPCE) {
+  if (item.name !== DEFAULT_TENANT) {
     const next = item.status === "active" ? "suspended" : "active";
     actions[next === "suspended" ? "deactivate" : "activate"] = () => statusToggleAction(item);
   }

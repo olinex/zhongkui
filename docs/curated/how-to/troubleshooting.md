@@ -1,6 +1,6 @@
 # 故障排查：启动、采集、标签、通知与检索
 
-> 状态：草稿（AI 起草）
+> 状态：已校对
 > 责任人：@olinex
 > 依据：`internal/cmd`、`internal/manager`、`internal/capture`、`internal/tagengine`、`internal/notify`、`internal/ai`
 

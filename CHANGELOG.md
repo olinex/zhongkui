@@ -3,14 +3,14 @@
 本文件记录面向用户的显著变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [0.1.0] - 2026-11-05
+## [1.0.0-alpha.1] - 2026-12-02
 
-首个开发版本。接口、数据模型与配置在 `v1.0.0` 之前仍可能发生破坏性变更。
+首个面向 alpha 阶段的预发布版本。接口、数据模型与配置在 `v1.0.0` 之前仍可能发生破坏性变更。
 
 ### 安全
 
 - 主密钥与密码本改为失败关闭：显式配置的密码本缺失、主密钥短于 32 字节或为模板占位值时启动失败，不再静默回退到随源码公开的内置密码本。
-- 认证凭据改为 HttpOnly Cookie 单轨：登录与刷新响应不再返回 JWT 明文，前端不再把令牌写入 localStorage；新增 `/api/v1/user/sign-out` 用于服务端清除 Cookie。
+- 浏览器端认证凭据只走 HttpOnly Cookie：登录与刷新响应不再返回 JWT 明文，前端不再把令牌写入 localStorage，也不再注入 `X-Jwtoken`；新增 `/api/v1/user/sign-out` 用于服务端清除 Cookie。服务端仍接受 `api.auth.headerName` 指定的请求头，该通道仅面向自动化客户端。
 - 默认 CSP 收紧为仅同源脚本与同源连接，移除 `script-src *` 与内联脚本放行。
 - 会话新增绝对有效期（`api.auth.tokenMaxLifetime`，默认 168h），滑动刷新不再无限续期。
 - 访问密钥签名原文加入请求体 SHA-256 摘要；Reporter Feedback 流新增逐消息 HMAC checksum，服务端逐条校验。
@@ -27,6 +27,10 @@
 - **破坏性**：`reporter.v1.FeedbackRequest` 新增 `checksum` 字段，服务端强制校验，采集端与服务端需同版本升级。
 - 授权信息接口新增当前用户信息、令牌过期时间与签发时间，供前端在无法解析令牌时恢复会话。
 
+## [0.0.0-alpha.1] - 2026-11-15
+
+首个内部测试版本，完成「采集 → 结构化 → 打标 → 窗口统计 → 风险告警 → 通知」闭环。
+
 ### 新增
 
 - 流量采集：基于 XDP/wire 抓包，生成结构化流量快照并经 gRPC 上报。
@@ -40,4 +44,5 @@
 - 文档体系：`docs/generated/` 与 `docs/curated/` 来源隔离，提供 VitePress 站点。
 - 版本管理：SemVer + annotated tag，`make release` 统一发布流程。
 
-[0.1.0]: https://gitee.com/olinex/zhongkui/releases/tag/v0.1.0
+[1.0.0-alpha.1]: https://gitee.com/olinex/zhongkui/releases/tag/v1.0.0-alpha.1
+[0.0.0-alpha.1]: https://gitee.com/olinex/zhongkui/releases/tag/v0.0.0-alpha.1
