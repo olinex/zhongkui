@@ -3,8 +3,56 @@ package core
 import (
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
+	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
+
+// IsNamespaceMember 报告用户是否在给定的全部命名空间都具备成员关系（g 行），
+// "*" 视为通配全部命名空间。仅做租户归属判定，不做接口权限判定（后者由 Casbin 的 p 行完成）；
+// 认证期（单个命名空间）与写路径（批量命名空间）共用本函数，保证「账号能否进入该租户」只有一处口径。
+//
+// 一次查询取回用户全部成员关系命名空间后在内存中判定覆盖，避免按命名空间逐个查库。
+//
+// 参数:
+//   - db: 核心数据库连接
+//   - unionID: 用户统一标识
+//   - namespaces: 目标命名空间集合；为空（或含空串）时恒为 false（失败关闭）
+//
+// 返回:
+//   - bool: 全部目标命名空间都被成员关系覆盖（或持有 "*"）时为 true
+//   - error: 查询失败
+func IsNamespaceMember(db *database.DB, unionID string, namespaces ...string) (bool, error) {
+	if len(namespaces) == 0 {
+		return false, nil
+	}
+	var granted []string
+	// 成员关系即 g 行：v2 为成员关系所属命名空间，"*" 表示全部命名空间
+	if err := db.Model(&RbacPolicy{}).
+		Where("ptype = ? AND v0 = ?", base.GroupLabel, unionID).
+		Distinct("v2").
+		Pluck("v2", &granted).Error; err != nil {
+		return false, errors.WithStack(err)
+	}
+	allowed := make(map[string]struct{}, len(granted))
+	for _, namespace := range granted {
+		allowed[namespace] = struct{}{}
+	}
+	// 通配成员关系对任意命名空间成立，直接放行（空串属非法输入，仍拒绝）
+	if _, wide := allowed[base.WideMatchLabel]; wide {
+		for _, namespace := range namespaces {
+			if namespace == "" {
+				return false, nil
+			}
+		}
+		return true, nil
+	}
+	for _, namespace := range namespaces {
+		if _, ok := allowed[namespace]; namespace == "" || !ok {
+			return false, nil
+		}
+	}
+	return true, nil
+}
 
 // GroupKey 返回用户组节点键，格式为 group:<owner_namespace>/<name>。
 //

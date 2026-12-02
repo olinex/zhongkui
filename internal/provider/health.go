@@ -28,7 +28,7 @@ func healthServerProvider(ctx context.Context) do.Provider[*health.Server] {
 			return nil, errors.WithStack(err)
 		} else if cfg, err := health.ExtractConfig(viper, validator.Validate); err != nil {
 			return nil, errors.WithStack(err)
-		} else if reg, err := NewDependencyRegistry(ctx, i); err != nil {
+		} else if reg, err := NewDependencyRegistry(i); err != nil {
 			return nil, errors.WithStack(err)
 		} else {
 			var etcdClient *etcd.EtcdClient
@@ -43,6 +43,48 @@ func healthServerProvider(ctx context.Context) do.Provider[*health.Server] {
 // NewHealthServer 返回构建全局健康探针服务的 provider 工厂。
 func NewHealthServer(ctx context.Context) do.Provider[*health.Server] {
 	return healthServerProvider(ctx)
+}
+
+// healthManagerProvider 构建健康管理器：从注入器解析健康探针配置、依赖探测登记表与
+// etcd 客户端，供管理端运维观测接口消费。所有共享依赖均从注入器取，构造失败即启动失败。
+func healthManagerProvider(i do.Injector) (*health.Manager, error) {
+	viper, err := InvokeViper(i)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	cfg, err := health.ExtractConfig(viper, validator.Validate)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	reg, err := NewDependencyRegistry(i)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	etcdClient, err := InvokeEtcdClient(i)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	return health.NewManager(cfg, etcdClient, reg), nil
+}
+
+// NewHealthManager 返回健康管理器的 provider 工厂。
+func NewHealthManager() do.Provider[*health.Manager] {
+	return healthManagerProvider
+}
+
+// InjectHealthManager 注册健康管理器。
+func InjectHealthManager(i do.Injector) {
+	do.Provide(i, NewHealthManager())
+}
+
+// InvokeHealthManager 从注入器解析健康管理器。
+func InvokeHealthManager(i do.Injector) (*health.Manager, error) {
+	return do.Invoke[*health.Manager](i)
+}
+
+// MustInvokeHealthManager 从注入器解析健康管理器，失败时 panic（仅用于启动关键依赖）。
+func MustInvokeHealthManager(i do.Injector) *health.Manager {
+	return do.MustInvoke[*health.Manager](i)
 }
 
 // InjectHealthServer 注册全局健康探针服务。

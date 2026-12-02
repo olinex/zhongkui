@@ -6,11 +6,12 @@
 
 - [func AddEnumBinding\(typeName, field, className string\)](<#AddEnumBinding>)
 - [func BatchExecute\[T any\]\(c \*gin.Context, items \[\]T, idOf func\(T\) string, act func\(T\) error\)](<#BatchExecute>)
+- [func Bind\(deps Deps, handler HandlerFunc\) gin.HandlerFunc](<#Bind>)
 - [func BuildJSONExample\(t reflect.Type\) string](<#BuildJSONExample>)
 - [func CapabilityItems\(\) \[\]capability.Capability](<#CapabilityItems>)
 - [func EnumGet\(c \*gin.Context\)](<#EnumGet>)
 - [func EnumList\(c \*gin.Context\)](<#EnumList>)
-- [func FeaturesListGet\(c \*gin.Context\)](<#FeaturesListGet>)
+- [func FeaturesListGet\(c \*gin.Context, deps Deps\)](<#FeaturesListGet>)
 - [func GetRawParam\(c \*gin.Context, name string\) \(string, bool\)](<#GetRawParam>)
 - [func GetUUIDParam\(c \*gin.Context, name string\) \(serializer.HexUUID, bool\)](<#GetUUIDParam>)
 - [func GetUint64Param\(c \*gin.Context, name string\) \(uint64, bool\)](<#GetUint64Param>)
@@ -62,6 +63,13 @@
   - [func \(s \*CapturerListGetSearchIn\) GetOrderBy\(\) \[\]utils.OrderByItem](<#CapturerListGetSearchIn.GetOrderBy>)
   - [func \(s \*CapturerListGetSearchIn\) KeywordFields\(\) \[\]utils.KeywordField](<#CapturerListGetSearchIn.KeywordFields>)
   - [func \(s \*CapturerListGetSearchIn\) ResolveSelectColumns\(\) \[\]string](<#CapturerListGetSearchIn.ResolveSelectColumns>)
+- [type Chain](<#Chain>)
+  - [func NewChain\(handlers ...gin.HandlerFunc\) Chain](<#NewChain>)
+  - [func \(c Chain\) Append\(handlers ...gin.HandlerFunc\) Chain](<#Chain.Append>)
+  - [func \(c Chain\) Handlers\(\) \[\]gin.HandlerFunc](<#Chain.Handlers>)
+- [type DBDeps](<#DBDeps>)
+  - [func NewDBDeps\(db \*database.DB\) DBDeps](<#NewDBDeps>)
+  - [func \(d DBDeps\) Database\(c \*gin.Context\) \*database.DB](<#DBDeps.Database>)
 - [type DatasourceListGetFilterBy](<#DatasourceListGetFilterBy>)
 - [type DatasourceListGetOrderBy](<#DatasourceListGetOrderBy>)
 - [type DatasourceListGetSearchIn](<#DatasourceListGetSearchIn>)
@@ -72,6 +80,7 @@
   - [func \(s \*DatasourceListGetSearchIn\) GetOrderBy\(\) \[\]utils.OrderByItem](<#DatasourceListGetSearchIn.GetOrderBy>)
   - [func \(s \*DatasourceListGetSearchIn\) KeywordFields\(\) \[\]utils.KeywordField](<#DatasourceListGetSearchIn.KeywordFields>)
   - [func \(s \*DatasourceListGetSearchIn\) ResolveSelectColumns\(\) \[\]string](<#DatasourceListGetSearchIn.ResolveSelectColumns>)
+- [type Deps](<#Deps>)
 - [type EnumEntryOut](<#EnumEntryOut>)
 - [type EnumGetIn](<#EnumGetIn>)
 - [type EnumListIn](<#EnumListIn>)
@@ -93,6 +102,7 @@
   - [func \(s \*GroupListGetSearchIn\) GetOrderBy\(\) \[\]utils.OrderByItem](<#GroupListGetSearchIn.GetOrderBy>)
   - [func \(s \*GroupListGetSearchIn\) KeywordFields\(\) \[\]utils.KeywordField](<#GroupListGetSearchIn.KeywordFields>)
   - [func \(s \*GroupListGetSearchIn\) ResolveSelectColumns\(\) \[\]string](<#GroupListGetSearchIn.ResolveSelectColumns>)
+- [type HandlerFunc](<#HandlerFunc>)
 - [type HeaderOption](<#HeaderOption>)
 - [type HttpTransportListGetFilterBy](<#HttpTransportListGetFilterBy>)
 - [type HttpTransportListGetOrderBy](<#HttpTransportListGetOrderBy>)
@@ -380,6 +390,24 @@ func BatchExecute[T any](c *gin.Context, items []T, idOf func(T) string, act fun
 
 BatchExecute 批量执行骨架：逐条调用 act，错误捕获进 Failed（不中断后续条目）， 最终统一返回 BatchResultOut 汇总（HTTP 200 表达批量结果，失败在明细中体现）。 逐条错误经 response.AsCodeError 规约为业务码 \+ 本地化摘要 \+ 详情， 使失败明细与「单条调用该动作时的错误响应」结构一致。
 
+<a name="Bind"></a>
+## func [Bind](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/deps.go#L93>)
+
+```go
+func Bind(deps Deps, handler HandlerFunc) gin.HandlerFunc
+```
+
+Bind 把「需要注册期依赖的处理函数」绑定为 gin.HandlerFunc。 依赖在注册时按值捕获（Deps 只含指针字段，拷贝成本可忽略），后续请求复用同一份引用。
+
+参数:
+
+- deps: 注册期注入的静态依赖集合
+- handler: 实际处理函数
+
+返回值:
+
+- gin.HandlerFunc: 可直接交给 gin.RouterGroup.POST/GET 等注册
+
 <a name="BuildJSONExample"></a>
 ## func [BuildJSONExample](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/catalog_example.go#L36>)
 
@@ -420,7 +448,7 @@ EnumList 处理 /admin/enum/list：按语言返回全部枚举类条目。
 ## func [FeaturesListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/features.go#L30>)
 
 ```go
-func FeaturesListGet(c *gin.Context)
+func FeaturesListGet(c *gin.Context, deps Deps)
 ```
 
 FeaturesListGet 处理功能开关列表请求（公共接口，无需认证）。 读取注入的功能开关注册表并以视图层独立输出结构逐项映射返回（不可用原因按请求语言 本地化），前端据此刻画功能入口的可用性：功能关闭时相关入口不隐藏而是置为不可用态， 并在用户进入功能页时引导其前往开通入口。
@@ -1059,6 +1087,93 @@ func (s *CapturerListGetSearchIn) ResolveSelectColumns() []string
 
 
 
+<a name="Chain"></a>
+## type [Chain](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/chain.go#L9>)
+
+Chain 是中间件链的组合单元。它只是 \[\]gin.HandlerFunc 的具名类型，便于以 Append 语义复用 前缀链：同一个前缀（如租户访问控制链）可被多个路由组各自追加领域中间件，互不影响。
+
+```go
+type Chain []gin.HandlerFunc
+```
+
+<a name="NewChain"></a>
+### func [NewChain](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/chain.go#L18>)
+
+```go
+func NewChain(handlers ...gin.HandlerFunc) Chain
+```
+
+NewChain 用给定中间件（按执行顺序）创建一条链。
+
+参数:
+
+- handlers: 按执行顺序排列的中间件
+
+返回值:
+
+- Chain: 新建的中间件链
+
+<a name="Chain.Append"></a>
+### func \(Chain\) [Append](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/chain.go#L30>)
+
+```go
+func (c Chain) Append(handlers ...gin.HandlerFunc) Chain
+```
+
+Append 返回「当前链 \+ handlers」的新链，不修改原链。 复制而非原地 append：前缀链可能被多个路由组共享，原地追加会因底层数组复用互相污染。
+
+参数:
+
+- handlers: 追加到链尾的中间件（按执行顺序）
+
+返回值:
+
+- Chain: 追加后的新链；原链保持不变
+
+<a name="Chain.Handlers"></a>
+### func \(Chain\) [Handlers](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/chain.go#L44>)
+
+```go
+func (c Chain) Handlers() []gin.HandlerFunc
+```
+
+Handlers 返回链的底层切片副本。调用方通常直接对 Chain 展开（\`chain...\`）， 需要显式切片形态时（如存入结构体字段为 \[\]gin.HandlerFunc）使用本方法。
+
+返回值:
+
+- \[\]gin.HandlerFunc: 中间件切片副本
+
+<a name="DBDeps"></a>
+## type [DBDeps](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/deps.go#L64-L66>)
+
+DBDeps 是数据库（GORM）连接的注册期依赖，核心库与 raw 库共用同一契约。
+
+连接本身是进程级静态资源，但每次使用都必须绑定当前请求上下文（取消 / 超时 / trace 透传）， 故不直接暴露 \*database.DB，而是只经 Database\(c\) 取用：把「请求作用域绑定」收敛到唯一入口， 避免 handler 拿到共享连接后漏掉 WithContext\(c\)。每次调用都返回绑定当前请求上下文的新会话， 与历史上「从请求上下文取连接再 WithContext」的语义完全一致。
+
+```go
+type DBDeps struct {
+    // contains filtered or unexported fields
+}
+```
+
+<a name="NewDBDeps"></a>
+### func [NewDBDeps](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/deps.go#L69>)
+
+```go
+func NewDBDeps(db *database.DB) DBDeps
+```
+
+NewDBDeps 由装配层用进程级数据库连接构造注册期依赖。
+
+<a name="DBDeps.Database"></a>
+### func \(DBDeps\) [Database](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/deps.go#L76>)
+
+```go
+func (d DBDeps) Database(c *gin.Context) *database.DB
+```
+
+Database 返回绑定当前请求上下文的数据库会话。 每次调用都基于共享连接派生新会话，因此调用方不得跨请求复用返回值， 也不需要在返回值上再次 WithContext。
+
 <a name="DatasourceListGetFilterBy"></a>
 ## type [DatasourceListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L1748-L1758>)
 
@@ -1167,6 +1282,46 @@ func (s *DatasourceListGetSearchIn) ResolveSelectColumns() []string
 ```
 
 
+
+<a name="Deps"></a>
+## type [Deps](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/deps.go#L25-L56>)
+
+Deps 是路由注册期注入给 handler 的静态依赖集合。 由装配层（manager/router.go）在构造 RegisterContext 时填充；离线目录装配取零值， 因此 handler 工厂内不得在构造期解引用依赖（只允许在请求处理中读取）。
+
+```go
+type Deps struct {
+    // PipelineInspector 异步任务队列检查器（ETL 监控：服务器 / 队列 / 任务）。
+    PipelineInspector *pipeline.Inspector
+    // PipelineClient 异步任务投递客户端（定时任务立即执行 / 通知目标发送投递）。
+    PipelineClient *pipeline.Client
+    // Etcd etcd 客户端（定时任务配置读写与广播）。
+    Etcd *etcd.EtcdClient
+    // S3 S3 客户端（明文查看：S3 body 对象读取）。
+    S3  *s3.S3Client
+    // Core 核心库（PostgreSQL）连接，经 DBDeps.Database 取请求作用域会话。
+    Core DBDeps
+    // Raw raw 库（ClickHouse）连接，经 DBDeps.Database 取请求作用域会话
+    // （标签事件规则 dry-run、事件命中记录反查）。
+    Raw DBDeps
+    // MessagePool 消息渠道连接池（通知目标测试发送 / 模板渲染预览）。
+    MessagePool *message.Pool
+    // SQLiteVTabPools 按命名空间隔离的 sqlite vtable 池持有者
+    // （第三方数据源 CRUD 注册 / 注销裸名 vtable、标签规则 dry-run 绑定数据源池）。
+    SQLiteVTabPools *vtab.Pools
+    // TagRuleEngine 标签规则引擎（写路径缓存失效与变更广播、dry-run 求值上下文）。
+    TagRuleEngine *tagengine.Engine
+    // RbacSync RBAC 策略同步器（管理端写路径提交后广播策略变更，nil 时跳过广播）。
+    RbacSync *rbac.Sync
+    // FeatureRegistry 全局功能开关注册表（知识库等能力的功能开关判定）。
+    FeatureRegistry *features.Registry
+    // Ai AI 助手运行时；组件快照经 Ai.Current() 取用（配置热重载后即时生效）。
+    Ai  *ai.Runtime
+    // ObjectCache S3 通用加密对象缓存（知识库原件与报告产物的上传/下载/清理）。
+    ObjectCache *s3.ObjectCache
+    // Health 健康管理器（服务目录查询与外部依赖探测），封装配置、etcd 与探测登记表。
+    Health *health.Manager
+}
+```
 
 <a name="EnumEntryOut"></a>
 ## type [EnumEntryOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/enum.go#L23-L30>)
@@ -1433,6 +1588,15 @@ func (s *GroupListGetSearchIn) ResolveSelectColumns() []string
 ```
 
 
+
+<a name="HandlerFunc"></a>
+## type [HandlerFunc](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/deps.go#L82>)
+
+HandlerFunc 是需要注册期依赖的处理函数签名。 与 gin.HandlerFunc 的差别只在多一个 deps 参数：依赖在注册期固定，请求期零查找。
+
+```go
+type HandlerFunc func(c *gin.Context, deps Deps)
+```
 
 <a name="HeaderOption"></a>
 ## type [HeaderOption](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/base.go#L21-L24>)
@@ -3689,7 +3853,7 @@ func (s *RbacPolicyTemplateListGetSearchIn) ResolveSelectColumns() []string
 
 
 <a name="RegisterContext"></a>
-## type [RegisterContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/context.go#L15-L59>)
+## type [RegisterContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/context.go#L14-L34>)
 
 RegisterContext 路由注册上下文。
 
@@ -3699,45 +3863,21 @@ type RegisterContext struct {
     Engine *gin.Engine
     // V1Group /api/v1 API 版本路由组。
     V1Group *gin.RouterGroup
-    // Injector 依赖注入容器。
-    Injector do.Injector
+    // Deps 注册期注入给 handler 的静态依赖集合（装配层填充；离线装配为零值）。
+    Deps Deps
+
+    // TenantChain 租户路由的标准访问控制链：
+    // 命名空间提取 → 租户校验 → 认证器注入 → 强制认证 → RBAC 策略注入 → 授权。
+    // 顺序即语义：租户必须先于认证确定，凭据才能在正确的租户范围内鉴权。
+    TenantChain Chain
+    // SystemTenantChain 与 TenantChain 同构，但命名空间固定为内置 system，
+    // 供语义上只能在 system 下执行的平台级接口使用。
+    SystemTenantChain Chain
 
     // Authenticator 认证器中间件，将认证器实例注入请求上下文。
     Authenticator gin.HandlerFunc
-    // ForceAuthenticate 强制认证中间件，要求请求必须通过 JWT 认证。
+    // ForceAuthenticate 强制认证中间件，要求请求必须通过受支持的凭据认证。
     ForceAuthenticate gin.HandlerFunc
-    // Policy RBAC 策略中间件，将策略引擎注入请求上下文。
-    Policy gin.HandlerFunc
-    // RbacSync RBAC 策略同步中间件，将模块层策略同步器注入请求上下文。
-    RbacSync gin.HandlerFunc
-    // Authorize 权限验证中间件：基于请求路径（web:{FullPath}）+ HTTP 方法动态授权。
-    Authorize gin.HandlerFunc
-    // CoreDatabase 数据库中间件，将核心数据库连接注入请求上下文。
-    CoreDatabase gin.HandlerFunc
-    // RawDatabase raw 库中间件，供标签事件规则 dry-run 查询 tag_summings。
-    RawDatabase gin.HandlerFunc
-    // S3 S3 客户端中间件，供原始流量 body 明文读取。
-    S3  gin.HandlerFunc
-    // ObjectCache S3 通用加密对象缓存中间件，供知识库原件上传/下载/清理使用。
-    ObjectCache gin.HandlerFunc
-    // Etcd etcd 客户端中间件，将 etcd 客户端注入请求上下文。
-    Etcd gin.HandlerFunc
-    // Namespace 命名空间中间件，处理多租户命名空间隔离。
-    Namespace gin.HandlerFunc
-    // PipelineInspector 管道检查中间件，将管道检查器注入请求上下文。
-    PipelineInspector gin.HandlerFunc
-    // PipelineClient 管道投递客户端中间件，将 asynq 投递客户端注入请求上下文。
-    PipelineClient gin.HandlerFunc
-    // TagRuleEngine 标签规则引擎中间件，将标签引擎注入请求上下文。
-    TagRuleEngine gin.HandlerFunc
-    // FeatureRegistry 全局功能开关注册表中间件。
-    FeatureRegistry gin.HandlerFunc
-    // MessagePool 消息渠道连接池中间件。
-    MessagePool gin.HandlerFunc
-    // SQLiteVTabPools SQLite vtable 池持有者中间件。
-    SQLiteVTabPools gin.HandlerFunc
-    // Ai AI 助手组件中间件。
-    Ai  gin.HandlerFunc
 }
 ```
 

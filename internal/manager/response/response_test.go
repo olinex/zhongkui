@@ -90,6 +90,8 @@ func TestErrorCodeConstants(t *testing.T) {
 			So(CodeAgentInteractionBusy, ShouldEqual, 1306)
 			So(CodeLlmBindingIncompatible, ShouldEqual, 1404)
 			So(CodeSystemNamespaceProtected, ShouldEqual, 1405)
+			So(CodeNamespaceMismatch, ShouldEqual, 1411)
+			So(CodeNamespaceMembershipRequired, ShouldEqual, 1412)
 		})
 	})
 }

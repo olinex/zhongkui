@@ -26,12 +26,12 @@ func createNotificationRecordTestDB(t *testing.T) *database.DB {
 }
 
 // registerNotificationRecordTestRoutes 注册通知记录测试路由（与 router.go 的注册保持一致）。
-func registerNotificationRecordTestRoutes(r *gin.Engine) {
+func registerNotificationRecordTestRoutes(r *gin.Engine, deps views.Deps) {
 	group := r.Group("/notification/record")
 	{
-		group.POST("/list", NotificationRecordListGet)
+		group.POST("/list", views.Bind(deps, NotificationRecordListGet))
 		group.OPTIONS("/list", views.ListMetaGinHandler[*views.NotificationRecordListGetSearchIn, *NotificationRecordListOut]())
-		group.POST("/:id/get", NotificationRecordDetailGet)
+		group.POST("/:id/get", views.Bind(deps, NotificationRecordDetailGet))
 	}
 }
 
@@ -41,16 +41,12 @@ func setupNotificationRecordTestRouter(db *database.DB, namespace string) *gin.E
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newTagRuleTestLogger()))
-	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
-		c.Next()
-	})
 	// 模拟生产环境 NamespaceMiddleware：固定注入指定命名空间
 	r.Use(func(c *gin.Context) {
 		c.Set(middlewares.NamespaceCtxName, namespace)
 		c.Next()
 	})
-	registerNotificationRecordTestRoutes(r)
+	registerNotificationRecordTestRoutes(r, views.Deps{Core: views.NewDBDeps(db)})
 	return r
 }
 

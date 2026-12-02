@@ -14,7 +14,6 @@ import (
 	// 项目内部
 
 	"zhongkuisec.com/zhongkui/internal/ai/change"
-	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 	aimodel "zhongkuisec.com/zhongkui/internal/models/ai"
@@ -192,7 +191,7 @@ type LlmModelTestOut struct {
 // 隔离。查询按 gorm 模型扫描（api_key 经 crypto 序列化器读取），再映射为接口层 Out 结构；
 // apiKey 在投影白名单内，凭据以密文（base64）出参，仅供列表单元格展示加密标识与直传
 // /plaintext/crypto 解密，明文须经明文权限接口查看。
-func LlmModelListGet(c *gin.Context) {
+func LlmModelListGet(c *gin.Context, deps views.Deps) {
 	var in views.LlmModelListGetSearchIn
 	if err := defaults.Set(&in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -207,7 +206,7 @@ func LlmModelListGet(c *gin.Context) {
 		aimodel.LlmModel
 		utils.BaseTotalOut
 	}
-	db := middlewares.GetCoreDatabase(c).Model(&aimodel.LlmModel{})
+	db := deps.Core.Database(c).Model(&aimodel.LlmModel{})
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -236,7 +235,7 @@ func LlmModelListGet(c *gin.Context) {
 // LlmModelCreate 处理注册 LLM 模型端点的请求。
 // 校验名称非空且未被占用（含软删除记录，避免触发唯一索引冲突）、类型合法、端点字段合法
 // 后落库；成功后在提交后置动作中重建运行时并广播变更。
-func LlmModelCreate(c *gin.Context) {
+func LlmModelCreate(c *gin.Context, deps views.Deps) {
 	var in LlmModelCreateIn
 	if err := defaults.Set(&in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -279,7 +278,7 @@ func LlmModelCreate(c *gin.Context) {
 		response.CreateBadBodyMessageError("thinkingValueInvalid").AbortWithGinH(c)
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	// 名称唯一性预检：含软删除记录（uq_llm_models_name 为非部分索引），
 	// 以便返回按请求语言本地化的校验错误而非唯一约束冲突的 500
 	var count int64
@@ -313,19 +312,19 @@ func LlmModelCreate(c *gin.Context) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	afterConfigWrite(c, change.ChangeKindModel, instance.Name)
+	afterConfigWrite(c, deps, change.ChangeKindModel, instance.Name)
 	response.SimpleOK.AbortWithGinH(c)
 }
 
 // LlmModelDetailGet 处理获取 LLM 模型详情的请求。
 // 模型不存在时返回 404；apiKey 以密文形式返回。
-func LlmModelDetailGet(c *gin.Context) {
+func LlmModelDetailGet(c *gin.Context, deps views.Deps) {
 	id, ok := views.GetUint64Param(c, "id")
 	if !ok {
 		return
 	}
 	instance := aimodel.LlmModel{}
-	if err := middlewares.GetCoreDatabase(c).First(&instance, id).Error; err != nil {
+	if err := deps.Core.Database(c).First(&instance, id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -342,7 +341,7 @@ func LlmModelDetailGet(c *gin.Context) {
 // 若该模型当前正绑定在 embedding 槽位，则写库前须用本次提交的新端点做一次真实维度探测，
 // 校验其对 knowledge_chunks.embedding 列维度的兼容性（不兼容即 400 拒绝、不落库），并把
 // 探测到的已验证维度写回模型记录；未绑定 embedding 槽位时不写 dimensions 列。
-func LlmModelUpdate(c *gin.Context) {
+func LlmModelUpdate(c *gin.Context, deps views.Deps) {
 	id, ok := views.GetUint64Param(c, "id")
 	if !ok {
 		return
@@ -352,7 +351,7 @@ func LlmModelUpdate(c *gin.Context) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	instance := aimodel.LlmModel{}
 	if err := db.First(&instance, id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -443,7 +442,7 @@ func LlmModelUpdate(c *gin.Context) {
 	var verifiedDimensions int
 	if embeddingBound > 0 {
 		// 以本次提交的端点配置探测维度兼容性（apiKey 留空时已沿用解密后的原凭据）
-		if verifiedDimensions, err = verifyEmbeddingCompat(c, endpoint); err != nil {
+		if verifiedDimensions, err = verifyEmbeddingCompat(c, deps, endpoint); err != nil {
 			response.CreateBadBodyError(err).AbortWithGinH(c)
 			return
 		}
@@ -479,14 +478,14 @@ func LlmModelUpdate(c *gin.Context) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	afterConfigWrite(c, change.ChangeKindModel, name)
+	afterConfigWrite(c, deps, change.ChangeKindModel, name)
 	response.SimpleOK.AbortWithGinH(c)
 }
 
 // LlmModelBatchDelete 批量删除 LLM 模型。
 // 逐条先校验是否仍被档位绑定（被绑定时返回按请求语言本地化的错误，避免触发外键 RESTRICT 的 500），
 // 再软删除；模型不存在视为成功跳过（幂等）。全部条目处理完毕后统一重建运行时并广播变更。
-func LlmModelBatchDelete(c *gin.Context) {
+func LlmModelBatchDelete(c *gin.Context, deps views.Deps) {
 	var in LlmModelBatchIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
@@ -496,7 +495,7 @@ func LlmModelBatchDelete(c *gin.Context) {
 	if !views.ValidFlexLen(c, ids) {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	deleted := 0
 	views.BatchExecute(c, ids,
 		func(id uint64) string { return fmt.Sprintf("%d", id) },
@@ -523,7 +522,7 @@ func LlmModelBatchDelete(c *gin.Context) {
 		},
 	)
 	if deleted > 0 {
-		afterConfigWrite(c, change.ChangeKindModel, fmt.Sprintf("%d models deleted", deleted))
+		afterConfigWrite(c, deps, change.ChangeKindModel, fmt.Sprintf("%d models deleted", deleted))
 	}
 }
 
@@ -531,7 +530,7 @@ func LlmModelBatchDelete(c *gin.Context) {
 // 不落库、不产生任何副作用；支持「已存在模型 id」（读取解密凭据）与「完整端点配置」
 // 两种用法。探活一律复用 ai.TestModel 的轻量探测（chat 走 GET {baseURL}/models，
 // embedding 走一次最小向量化请求），失败原因放在 body 的 message 字段返回（仍走 HTTP 200）。
-func LlmModelTest(c *gin.Context) {
+func LlmModelTest(c *gin.Context, deps views.Deps) {
 	var in LlmModelTestIn
 	if err := defaults.Set(&in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -545,7 +544,7 @@ func LlmModelTest(c *gin.Context) {
 	if in.ID > 0 {
 		// 已注册模型：以库内记录（含解密凭据）为准，请求体其余字段被忽略
 		instance := aimodel.LlmModel{}
-		if err := middlewares.GetCoreDatabase(c).First(&instance, in.ID).Error; err != nil {
+		if err := deps.Core.Database(c).First(&instance, in.ID).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				response.ErrDefaultPageNotFound.AbortWithGinH(c)
 				return
@@ -572,7 +571,7 @@ func LlmModelTest(c *gin.Context) {
 		}
 	}
 	out := LlmModelTestOut{Success: true}
-	if err := middlewares.GetAiRuntime(c).TestModel(c.Request.Context(), cfg); err != nil {
+	if err := deps.Ai.TestModel(c.Request.Context(), cfg); err != nil {
 		out = LlmModelTestOut{Success: false, Message: err.Error()}
 	}
 	response.SimpleOK.AbortWithGinW(c, out)

@@ -17,11 +17,12 @@ import (
 
 // mockAccessKey 是 auth.AccessKey 接口的模拟实现，用于单元测试
 type mockAccessKey struct {
-	userID    string
-	enabled   bool
-	secret    string
-	expiredAt *time.Time
-	domains   []string
+	userID     string
+	enabled    bool
+	secret     string
+	expiredAt  *time.Time
+	domains    []string
+	namespaces []string
 }
 
 // UserID 返回访问密钥归属的用户 ID。
@@ -42,6 +43,14 @@ func (m *mockAccessKey) Domains() []string {
 		return []string{auth.DomainWeb}
 	}
 	return m.domains
+}
+
+// Namespaces 返回访问密钥生效的命名空间，未设置时默认为 default。
+func (m *mockAccessKey) Namespaces() []string {
+	if m.namespaces == nil {
+		return []string{"default"}
+	}
+	return m.namespaces
 }
 
 // mockAccessKeyPool 是 auth.AccessKeyPool 接口的模拟实现，用于单元测试

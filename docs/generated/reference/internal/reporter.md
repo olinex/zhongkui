@@ -55,7 +55,7 @@ func NewReportService(i do.Injector) (*ReporterService, error)
 NewReportService 从依赖注入器装配并注册上报服务。
 
 <a name="ReporterService.Feedback"></a>
-### func \(\*ReporterService\) [Feedback](<https://gitee.com/olinex/zhongkui/blob/master/internal/reporter/service.go#L535>)
+### func \(\*ReporterService\) [Feedback](<https://gitee.com/olinex/zhongkui/blob/master/internal/reporter/service.go#L542>)
 
 ```go
 func (srv *ReporterService) Feedback(stream g.ClientStreamingServer[reporter_v1.FeedbackRequest, emptypb.Empty]) (err error)
@@ -85,7 +85,7 @@ Feedback 实现 gRPC 客户端流式接口，用于接收客户端的反馈信�
 6. 客户端发送完成后，返回空的响应
 
 <a name="ReporterService.Run"></a>
-### func \(\*ReporterService\) [Run](<https://gitee.com/olinex/zhongkui/blob/master/internal/reporter/service.go#L665>)
+### func \(\*ReporterService\) [Run](<https://gitee.com/olinex/zhongkui/blob/master/internal/reporter/service.go#L672>)
 
 ```go
 func (srv *ReporterService) Run(ctx context.Context) (err error)
@@ -94,7 +94,7 @@ func (srv *ReporterService) Run(ctx context.Context) (err error)
 Run 启动 gRPC 服务，等待上下文取消后优雅关闭或启动失败退出。
 
 <a name="ReporterService.Watch"></a>
-### func \(\*ReporterService\) [Watch](<https://gitee.com/olinex/zhongkui/blob/master/internal/reporter/service.go#L301>)
+### func \(\*ReporterService\) [Watch](<https://gitee.com/olinex/zhongkui/blob/master/internal/reporter/service.go#L308>)
 
 ```go
 func (srv *ReporterService) Watch(req *reporter_v1.WatchRequest, stream g.ServerStreamingServer[reporter_v1.WatchResponse]) (err error)

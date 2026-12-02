@@ -126,12 +126,12 @@ func newAgentMemoryDetailOut(m *modelsai.AgentMemory) AgentMemoryDetailOut {
 // AgentMemoryListGet 处理长期记忆列表查询的请求。
 // 仅返回当前命名空间内属于当前用户的记忆，支持分页、keyword/agentKind/kind/status 过滤、排序与
 // 字段投影；查询构建与总数统计统一委托 utils.BuildSearchCountQuery，视图层不自写过滤 SQL。
-func AgentMemoryListGet(c *gin.Context) {
+func AgentMemoryListGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	if requireAiEnabled(c) == nil {
+	if requireAiEnabled(c, deps) == nil {
 		return
 	}
 	userID, ok := middlewares.RequireUserID(c)
@@ -152,7 +152,7 @@ func AgentMemoryListGet(c *gin.Context) {
 		modelsai.AgentMemory
 		utils.BaseTotalOut
 	}
-	db := middlewares.GetCoreDatabase(c).Model(&modelsai.AgentMemory{}).
+	db := deps.Core.Database(c).Model(&modelsai.AgentMemory{}).
 		Where("namespace_name = ? AND user_id = ?", namespace, userID)
 	query, err := utils.BuildSearchCountQuery(db, &in)
 	if err != nil {
@@ -182,12 +182,12 @@ func AgentMemoryListGet(c *gin.Context) {
 
 // AgentMemoryDetailGet 处理长期记忆详情查询的请求。
 // 记忆不存在或不属于当前命名空间时返回 404。
-func AgentMemoryDetailGet(c *gin.Context) {
+func AgentMemoryDetailGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -213,12 +213,12 @@ func AgentMemoryDetailGet(c *gin.Context) {
 
 // AgentMemoryBatchDelete 批量软删除长期记忆。
 // 逐条按 (id, namespace) 确认记忆存在（不存在记录失败明细），再软删；返回批量结果汇总。
-func AgentMemoryBatchDelete(c *gin.Context) {
+func AgentMemoryBatchDelete(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -251,12 +251,12 @@ func AgentMemoryBatchDelete(c *gin.Context) {
 
 // AgentMemorySetStatus 处理启停长期记忆的请求。
 // 记忆不存在或不属于当前命名空间时返回 404；目标状态经枚举校验（active/archived）。
-func AgentMemorySetStatus(c *gin.Context) {
+func AgentMemorySetStatus(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}

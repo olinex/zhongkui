@@ -43,7 +43,6 @@ func setupNamespaceTestRouterWithDB(db *database.DB) *gin.Engine {
 	r := setupNamespaceTestRouter()
 	enforcer := newTestRbacEnforcer(db)
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
 		c.Set(middlewares.RbacPolicyCtxName, enforcer)
 		c.Set(middlewares.UserCtxName, &core.User{UnionID: serializer.NewHexUUIDv4()})
 		c.Next()
@@ -104,7 +103,7 @@ func TestNamespaceListGet(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		r := setupNamespaceTestRouterWithDB(db)
-		r.POST("/api/v1/admin/namespace/list", NamespaceListGet)
+		r.POST("/api/v1/admin/namespace/list", views.Bind(newAdminTestDeps(db, nil), NamespaceListGet))
 
 		Convey("应返回空列表当数据库为空时", func() {
 			reqBody := map[string]any{
@@ -184,7 +183,7 @@ func TestNamespaceDetailGet(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		r := setupNamespaceTestRouterWithDB(db)
-		r.GET("/api/v1/admin/namespace/:name/get", NamespaceDetailGet)
+		r.GET("/api/v1/admin/namespace/:name/get", views.Bind(newAdminTestDeps(db, nil), NamespaceDetailGet))
 
 		Convey("应返回命名空间详情当命名空间存在时", func() {
 			ns := core.Namespace{
@@ -220,7 +219,7 @@ func TestNamespaceCreate(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		r := setupNamespaceTestRouterWithDB(db)
-		r.POST("/api/v1/admin/namespace/create", NamespaceCreate)
+		r.POST("/api/v1/admin/namespace/create", views.Bind(newAdminTestDeps(db, nil), NamespaceCreate))
 
 		Convey("应成功创建命名空间", func() {
 			reqBody := map[string]any{
@@ -284,7 +283,7 @@ func TestNamespaceUpdate(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		r := setupNamespaceTestRouterWithDB(db)
-		r.POST("/api/v1/admin/namespace/:name/update", NamespaceUpdate)
+		r.POST("/api/v1/admin/namespace/:name/update", views.Bind(newAdminTestDeps(db, nil), NamespaceUpdate))
 
 		Convey("应成功更新命名空间描述", func() {
 			// 先创建测试数据
@@ -359,7 +358,7 @@ func TestNamespaceDelete(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		r := setupNamespaceTestRouterWithDB(db)
-		r.POST("/api/v1/admin/namespace/delete", NamespaceBatchDelete)
+		r.POST("/api/v1/admin/namespace/delete", views.Bind(newAdminTestDeps(db, nil), NamespaceBatchDelete))
 
 		Convey("应成功删除命名空间当没有引用时", func() {
 			// 先创建测试数据

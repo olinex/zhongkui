@@ -121,7 +121,7 @@ type NamespaceListOut struct {
 // 成功响应：
 //   - HTTP 200状态码
 //   - 包含分页信息的命名空间列表数据
-func NamespaceListGet(c *gin.Context) {
+func NamespaceListGet(c *gin.Context, deps views.Deps) {
 	var in views.NamespaceListGetSearchIn
 	if err := defaults.Set(&in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -133,7 +133,7 @@ func NamespaceListGet(c *gin.Context) {
 	}
 	var items []*NamespaceListOut
 	// 内置系统命名空间承载代码声明的共享数据，对前端完全隐藏，故从列表中排除。
-	db := middlewares.GetCoreDatabase(c).Model(&core.Namespace{}).Where("name <> ?", base.SystemNamespace)
+	db := deps.Core.Database(c).Model(&core.Namespace{}).Where("name <> ?", base.SystemNamespace)
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -177,12 +177,12 @@ func NamespaceListGet(c *gin.Context) {
 // 成功响应：
 //   - HTTP 200状态码
 //   - 包含命名空间详情的JSON数据
-func NamespaceDetailGet(c *gin.Context) {
+func NamespaceDetailGet(c *gin.Context, deps views.Deps) {
 	name, ok := views.GetRawParam(c, "name")
 	if !ok {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	var out NamespaceDetailOut
 	if err := db.Model(&core.Namespace{}).First(&out, "name = ?", name).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -236,7 +236,7 @@ func ensureNamespaceMutable(name string) *response.CodeError {
 //
 // 响应:
 //   - 成功: 返回BatchResultOut汇总（succeeded + failed明细）
-func NamespaceBatchDelete(c *gin.Context) {
+func NamespaceBatchDelete(c *gin.Context, deps views.Deps) {
 	var in NamespaceBatchDeleteIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
@@ -246,7 +246,7 @@ func NamespaceBatchDelete(c *gin.Context) {
 	if !views.ValidFlexLen(c, names) {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	views.BatchExecute(c, names,
 		func(name string) string { return name },
 		func(name string) error {
@@ -327,7 +327,7 @@ func NamespaceBatchDelete(c *gin.Context) {
 // 成功响应：
 //   - HTTP 200状态码
 //   - 简单的成功响应，不包含数据体
-func NamespaceCreate(c *gin.Context) {
+func NamespaceCreate(c *gin.Context, deps views.Deps) {
 	var in NamespaceCreateIn
 	if err := defaults.Set(&in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -343,7 +343,7 @@ func NamespaceCreate(c *gin.Context) {
 		response.ErrReservedNamespace.AbortWithGinH(c)
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	// 创建者取当前操作人，用于追溯开通来源。
 	actor, codeErr := middlewares.GetUser(c)
 	if codeErr != nil {
@@ -427,7 +427,7 @@ func NamespaceCreate(c *gin.Context) {
 	}
 
 	// 成员关系已变更：广播通知其它副本重载策略
-	middlewares.BroadcastRbacChange(c, "namespace-provision")
+	middlewares.BroadcastRbacChange(c, deps.RbacSync, "namespace-provision")
 	response.SimpleOK.AbortWithGinW(c, NamespaceCreateOut{InvitationCode: invitationCode})
 }
 
@@ -465,7 +465,7 @@ func NamespaceCreate(c *gin.Context) {
 // 成功响应：
 //   - HTTP 200状态码
 //   - 简单的成功响应，不包含数据体
-func NamespaceUpdate(c *gin.Context) {
+func NamespaceUpdate(c *gin.Context, deps views.Deps) {
 	name, ok := views.GetRawParam(c, "name")
 	if !ok {
 		return
@@ -475,7 +475,7 @@ func NamespaceUpdate(c *gin.Context) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	result := db.Model(&core.Namespace{}).Where("name = ?", name).Updates(core.Namespace{Description: in.Description})
 	if result.Error != nil {
 		response.CreateAccidentError(result.Error).AbortWithGinH(c)
@@ -506,7 +506,7 @@ func NamespaceUpdate(c *gin.Context) {
 //
 // 请求体:
 //   - status: 目标状态，只接受 active / suspended
-func NamespaceStatusSet(c *gin.Context) {
+func NamespaceStatusSet(c *gin.Context, deps views.Deps) {
 	name, ok := views.GetRawParam(c, "name")
 	if !ok {
 		return
@@ -521,7 +521,7 @@ func NamespaceStatusSet(c *gin.Context) {
 		return
 	}
 
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	result := db.Model(&core.Namespace{}).Where("name = ?", name).Update("status", in.Status)
 	if result.Error != nil {
 		response.CreateAccidentError(result.Error).AbortWithGinH(c)
@@ -533,6 +533,6 @@ func NamespaceStatusSet(c *gin.Context) {
 	}
 	// 本副本立即生效：先写缓存，再借助 rbac/change 广播让其余副本全量重载命名空间缓存
 	core.Cache.SetStatus(name, in.Status)
-	middlewares.BroadcastRbacChange(c, "namespace-status")
+	middlewares.BroadcastRbacChange(c, deps.RbacSync, "namespace-status")
 	response.SimpleOK.AbortWithGinH(c)
 }

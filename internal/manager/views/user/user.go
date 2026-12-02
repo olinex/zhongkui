@@ -25,6 +25,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/message"
+	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 	"zhongkuisec.com/zhongkui/internal/pkg/utils"
 	mailhandler "zhongkuisec.com/zhongkui/internal/worker/handlers/mail"
 )
@@ -97,19 +98,24 @@ type UserPasswordResetByTokenIn struct {
 }
 
 // UserAccessKeyCreateIn 定义创建访问密钥的输入结构体
-// 包含访问密钥的启用状态、描述、可用领域和过期时间
+// 包含访问密钥的启用状态、描述、可用领域、生效命名空间和过期时间
 type UserAccessKeyCreateIn struct {
-	Enabled     bool       `json:"enabled" default:"true"`                                   // 是否启用，默认为true
-	Description string     `json:"description" binding:"required,min=6,max=256"`             // 描述，必填，6-256个字符
-	Domains     []string   `json:"domains" binding:"required,min=1,dive,oneof=web reporter"` // 可用领域，必填，至少一个，取值 web / reporter
-	ExpiredAt   *time.Time `json:"expiredAt" default:"-" binding:"omitempty,gtCurrentTime"`  // 过期时间，可选，需晚于当前时间
+	Enabled     bool     `json:"enabled" default:"true"`                                   // 是否启用，默认为true
+	Description string   `json:"description" binding:"required,min=6,max=256"`             // 描述，必填，6-256个字符
+	Domains     []string `json:"domains" binding:"required,min=1,dive,oneof=web reporter"` // 可用领域，必填，至少一个，取值 web / reporter
+	// Namespaces 生效的命名空间，必填至少一个：密钥只在这些命名空间内可用（最小权限上限）
+	Namespaces []string   `json:"namespaces" binding:"required,min=1,max=16,dive,min=1,max=32"`
+	ExpiredAt  *time.Time `json:"expiredAt" default:"-" binding:"omitempty,gtCurrentTime"` // 过期时间，可选，需晚于当前时间
 }
 
 // UserAccessKeyUpdateIn 定义更新访问密钥的输入结构体。
-// 仅允许调整可用领域：密钥 ID / Secret 由创建时生成，过期时间在创建时确定，均不支持修改。
+// 允许调整可用领域与生效命名空间：密钥 ID / Secret 由创建时生成，过期时间在创建时确定，均不支持修改。
+// 命名空间为整体替换语义，且同样必填至少一个，避免更新后退化为「不受命名空间约束」。
 type UserAccessKeyUpdateIn struct {
 	// Domains 可用领域，必填至少一个，取值 web / reporter
 	Domains []string `json:"domains" binding:"required,min=1,dive,oneof=web reporter"`
+	// Namespaces 生效的命名空间，必填至少一个，整体替换原绑定
+	Namespaces []string `json:"namespaces" binding:"required,min=1,max=16,dive,min=1,max=32"`
 }
 
 // AuthorizationInfoOut 定义用户授权信息的输出结构体
@@ -134,6 +140,7 @@ type UserAccessKeyOut struct {
 	AccessKeySecret string     `json:"accessKeySecret,omitempty"` // 访问密钥Secret，仅创建响应返回一次
 	Description     string     `json:"description"`               // 描述信息
 	Domains         []string   `json:"domains"`                   // 可用领域
+	Namespaces      []string   `json:"namespaces"`                // 生效的命名空间（密钥权限上限）
 	ExpiredAt       *time.Time `json:"expiredAt"`                 // 过期时间
 	LastAccessAt    *time.Time `json:"lastAccessAt"`              // 最后访问时间
 }
@@ -176,7 +183,7 @@ func frontendConfigHash(config string) string {
 // 「账号是否存在」的差异，若不限流，攻击者既能全速在线爆破单个账号，也能以固定口令
 // 对撞库清单做凭证填充。两个维度任一超限即返回 429；Redis 故障时限流不可用，
 // 此处选择放行并记告警——限流属纵深防御，不应因缓存故障让所有人都无法登录。
-func UserPasswordLogin(c *gin.Context) {
+func UserPasswordLogin(c *gin.Context, deps views.Deps) {
 	var in UserPasswordLoginIn
 	// 绑定并验证请求体
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
@@ -198,7 +205,7 @@ func UserPasswordLogin(c *gin.Context) {
 	}
 	var user core.User
 	// 从数据库查询用户（必须执行SQL查询以确保安全）
-	err := middlewares.GetCoreDatabase(c).Take(&user, &core.User{Username: in.Username, Active: true}).Error
+	err := deps.Core.Database(c).Take(&user, &core.User{Username: in.Username, Active: true}).Error
 	// 验证密码
 	passwordValid := user.Password != nil && crypto.CheckPassword(user.Password.Value(), in.Password)
 	auth := middlewares.GetJWT(c)
@@ -234,7 +241,7 @@ func rateLimitDimension(value string) string {
 // 防枚举与限流：为避免攻击者据响应差异批量验证「账号名↔邮箱」配对（撞库前的标准情报收集），
 // 无论账号是否存在、是否与邮箱匹配，一律返回同一成功响应，差异（未命中 / 落库失败 / 入队失败）
 // 只写入服务端日志；同时对请求来源地址按配置限额做窗口限流（response.ErrTooManyRequests）。
-func UserPasswordForgot(c *gin.Context) {
+func UserPasswordForgot(c *gin.Context, deps views.Deps) {
 	var in UserPasswordForgotIn
 	// 绑定并验证请求体
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
@@ -243,7 +250,7 @@ func UserPasswordForgot(c *gin.Context) {
 	}
 	logger := middlewares.GetLogger(c)
 	// 通过全局功能开关注册表判断密码重置功能是否可用：系统邮件未启用或配置不完整时自动禁用
-	if !middlewares.GetFeatureRegistry(c).IsEnabled(features.PasswordResetKey) {
+	if !deps.FeatureRegistry.IsEnabled(features.PasswordResetKey) {
 		response.ErrPasswordResetUnavailable.AbortWithGinH(c)
 		return
 	}
@@ -258,7 +265,7 @@ func UserPasswordForgot(c *gin.Context) {
 		response.ErrTooManyRequests.AbortWithGinH(c)
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	// 校验账号名与邮箱与库内一致；不一致或账号不存在时不发信，但响应与命中情形保持一致，
 	// 差异只写日志，避免攻击者据响应差异批量验证「账号名↔邮箱」配对关系。
 	var user core.User
@@ -314,7 +321,7 @@ func UserPasswordForgot(c *gin.Context) {
 		response.SimpleOK.AbortWithGinH(c)
 		return
 	}
-	if _, err = middlewares.GetPipelineClient(c).EnqueueContext(c, task, asynq.MaxRetry(3)); err != nil {
+	if _, err = deps.PipelineClient.EnqueueContext(c, task, asynq.MaxRetry(3)); err != nil {
 		logger.Errorf(c, nil, "cannot enqueue password reset mail for user %s, cause: %v", user.UnionID.String(), err)
 		response.SimpleOK.AbortWithGinH(c)
 		return
@@ -325,7 +332,7 @@ func UserPasswordForgot(c *gin.Context) {
 // UserPasswordResetByToken 处理通过邮件链接令牌重置密码请求
 // 路由：POST /api/v1/user/password/reset
 // 功能：校验令牌存在、未使用且未过期，在同一事务中标记令牌已使用并更新用户密码。
-func UserPasswordResetByToken(c *gin.Context) {
+func UserPasswordResetByToken(c *gin.Context, deps views.Deps) {
 	var in UserPasswordResetByTokenIn
 	// 绑定并验证请求体
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
@@ -333,7 +340,7 @@ func UserPasswordResetByToken(c *gin.Context) {
 		return
 	}
 	logger := middlewares.GetLogger(c)
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	// 计算令牌摘要并查询有效的重置记录（未使用且未过期）
 	sum := sha256.Sum256([]byte(in.Token))
 	var reset core.UserPasswordReset
@@ -372,7 +379,7 @@ func UserPasswordResetByToken(c *gin.Context) {
 // UserSelfPasswordReset 处理用户密码重置请求
 // 路由：POST /api/v1/user/self/password/reset
 // 功能：验证旧密码后更新为新密码
-func UserSelfPasswordReset(c *gin.Context) {
+func UserSelfPasswordReset(c *gin.Context, deps views.Deps) {
 	var in UserPasswordResetIn
 	// 绑定并验证请求体
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
@@ -385,7 +392,7 @@ func UserSelfPasswordReset(c *gin.Context) {
 		codeErr.AbortWithGinH(c)
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	// 从数据库重新加载用户信息（必须执行SQL查询以确保安全）
 	err := db.Take(&user, &core.User{UnionID: user.UnionID, Active: true}).Error
 	// 验证旧密码
@@ -413,7 +420,7 @@ func UserSelfPasswordReset(c *gin.Context) {
 // 邮箱是「账号名 + 邮箱」找回密码流程的配对凭据，其变更必须先以当前口令再次认证
 // （见 UserSelfEmailChange）：把高危的凭据变更与低危的资料变更拆成两个接口，
 // 各自只需最小校验，也避免「改昵称却顺带改掉登录凭据」这类隐式副作用。
-func UserSelfProfileChange(c *gin.Context) {
+func UserSelfProfileChange(c *gin.Context, deps views.Deps) {
 	var in UserSelfProfileChangeIn
 	// 绑定并验证请求体
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
@@ -427,7 +434,7 @@ func UserSelfProfileChange(c *gin.Context) {
 		return
 	}
 	logger := middlewares.GetLogger(c)
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	// 从数据库重新加载用户（必须执行SQL查询以确保安全）：既确认账号仍启用，
 	// 也拿到密码列密文用于随后的令牌签发（令牌绑定凭据指纹）
 	var current core.User
@@ -463,7 +470,7 @@ func UserSelfProfileChange(c *gin.Context) {
 // 与昵称不同，邮箱是「账号名 + 邮箱」找回密码流程的配对凭据：若只凭会话就能改绑，
 // 持有被窃会话（含 XSS 窃取的令牌）的攻击者可以改邮箱后立即走找回流程设置新口令，
 // 把临时入侵升级为永久接管。故本接口独立于资料更新，强制要求当前口令再认证。
-func UserSelfEmailChange(c *gin.Context) {
+func UserSelfEmailChange(c *gin.Context, deps views.Deps) {
 	var in UserSelfEmailChangeIn
 	// 绑定并验证请求体
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
@@ -477,7 +484,7 @@ func UserSelfEmailChange(c *gin.Context) {
 		return
 	}
 	logger := middlewares.GetLogger(c)
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	// 从数据库重新加载用户：取最新邮箱判断是否真的变更，并拿密码列明文用于口令校验
 	var current core.User
 	if err := db.Take(&current, &core.User{UnionID: user.UnionID, Active: true}).Error; err != nil || current.ID == 0 {
@@ -526,7 +533,7 @@ func UserSelfEmailChange(c *gin.Context) {
 // UserSelfJwtRefresh 处理JWT令牌刷新请求
 // 路由：POST /api/v1/user/jwt/refresh（豁免强制认证与授权，用过期 access token 换发）
 // 功能：刷新当前用户的JWT令牌
-func UserSelfJwtRefresh(c *gin.Context) {
+func UserSelfJwtRefresh(c *gin.Context, deps views.Deps) {
 	auth := middlewares.GetJWT(c)
 	// 刷新令牌
 	newToken, codeErr := auth.Refresh(c)
@@ -543,7 +550,7 @@ func UserSelfJwtRefresh(c *gin.Context) {
 // 路由：POST /api/v1/user/self/authorization-info/get
 // 功能：返回当前用户的成员关系（g 行）、所属用户组的权限策略（p 行）与可访问的命名空间。
 // 前端 can(obj, act) 以当前命名空间对该结果执行 enforce，角色不参与鉴权故不下发。
-func UserSelfAuthorizationInfoGet(c *gin.Context) {
+func UserSelfAuthorizationInfoGet(c *gin.Context, deps views.Deps) {
 	// 从上下文中获取当前用户
 	user, codeErr := middlewares.GetUser(c)
 	if codeErr != nil {
@@ -551,7 +558,7 @@ func UserSelfAuthorizationInfoGet(c *gin.Context) {
 		return
 	}
 	logger := middlewares.GetLogger(c)
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 
 	// 单条 SQL 完成：取用户 g 行、按成员组取 p 行、按是否持有 "*" 关系决定命名空间全集，
 	// 并用 PostgreSQL json_agg 直接产出前端 Casbin StringAdapter 所需的 [][]string 形状。
@@ -623,7 +630,7 @@ SELECT
 // UserSelfAccessKeyListGet 获取用户访问密钥列表
 // 路由：POST /api/v1/user/self/access-key/list
 // 功能：获取当前用户的所有访问密钥
-func UserSelfAccessKeyListGet(c *gin.Context) {
+func UserSelfAccessKeyListGet(c *gin.Context, deps views.Deps) {
 	// 从上下文中获取当前用户
 	user, codeErr := middlewares.GetUser(c)
 	if codeErr != nil {
@@ -631,12 +638,24 @@ func UserSelfAccessKeyListGet(c *gin.Context) {
 		return
 	}
 	logger := middlewares.GetLogger(c)
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 
 	// 查询用户的所有访问密钥
 	var keys []*core.AccessKey
 	if err := db.Find(&keys, "user_id = ?", user.ID).Error; err != nil {
 		logger.Errorf(c, nil, "bad access key, cause: %v", err)
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
+
+	// 一次取全命名空间绑定，避免逐条查询
+	keyIDs := make([]uint, 0, len(keys))
+	for _, key := range keys {
+		keyIDs = append(keyIDs, key.ID)
+	}
+	bindings, err := core.NamespaceNamesOfAccessKeys(db, keyIDs)
+	if err != nil {
+		logger.Errorf(c, nil, "bad access key namespaces, cause: %v", err)
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
@@ -655,6 +674,7 @@ func UserSelfAccessKeyListGet(c *gin.Context) {
 			AccessKeyID:  key.AccessKeyID,
 			Description:  key.Description,
 			Domains:      key.Domains(),
+			Namespaces:   bindings[key.ID],
 			ExpiredAt:    key.RawExpiredAt,
 			LastAccessAt: key.LastAccessAt,
 		})
@@ -667,7 +687,7 @@ func UserSelfAccessKeyListGet(c *gin.Context) {
 // UserSelfAccessKeyCreate 创建访问密钥
 // 路由：POST /api/v1/user/self/access-key/create
 // 功能：为用户创建新的访问密钥
-func UserSelfAccessKeyCreate(c *gin.Context) {
+func UserSelfAccessKeyCreate(c *gin.Context, deps views.Deps) {
 	// 从上下文中获取当前用户
 	user, codeErr := middlewares.GetUser(c)
 	if codeErr != nil {
@@ -687,10 +707,23 @@ func UserSelfAccessKeyCreate(c *gin.Context) {
 		return
 	}
 
-	db := middlewares.GetCoreDatabase(c)
-	// 创建新的访问密钥对象：可用领域由前端显式选择（web / reporter），不提供隐式默认
-	key, err := core.NewAccessKey(user, in.Enabled, in.Description, in.ExpiredAt, in.Domains)
+	db := deps.Core.Database(c)
+	logger := middlewares.GetLogger(c)
+	// 绑定命名空间不得超出操作者自身的成员范围，否则等于借密钥把权限外扩到无权租户
+	namespaces := utils.Unique(in.Namespaces)
+	if codeErr := ensureNamespacesGrantable(db, user.UnionID, namespaces); codeErr != nil {
+		codeErr.AbortWithGinH(c)
+		return
+	}
+	// 创建新的访问密钥对象：可用领域与生效命名空间均由前端显式选择（web / reporter、具体租户），不提供隐式默认
+	key, err := core.NewAccessKey(user, in.Enabled, in.Description, in.ExpiredAt, in.Domains, namespaces)
 	if err != nil {
+		if errors.Is(err, auth.ErrAccessKeyDomainRequired) || errors.Is(err, auth.ErrAccessKeyDomainInvalid) ||
+			errors.Is(err, auth.ErrAccessKeyNamespaceRequired) || errors.Is(err, auth.ErrAccessKeyNamespaceNotFound) {
+			response.CreateBadBodyError(err).AbortWithGinH(c)
+			return
+		}
+		logger.Errorf(c, nil, "cannot build access key for user %s, cause: %v", user.UnionID.String(), err)
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
@@ -720,19 +753,20 @@ func UserSelfAccessKeyCreate(c *gin.Context) {
 		AccessKeySecret: key.Secret(),
 		Description:     key.Description,
 		Domains:         key.Domains(),
+		Namespaces:      key.Namespaces(),
 		ExpiredAt:       key.RawExpiredAt,
 		LastAccessAt:    key.LastAccessAt,
 	})
 }
 
-// UserSelfAccessKeyUpdate 更新访问密钥的可用领域
+// UserSelfAccessKeyUpdate 更新访问密钥的可用领域与生效命名空间
 // 路由：POST /api/v1/user/self/access-key/:id/update
-// 功能：调整指定访问密钥的可用领域（web / reporter）。
+// 功能：调整指定访问密钥的可用领域（web / reporter）与生效命名空间（整体替换）。
 //
-// 领域决定凭据可用于哪些对外服务（管理端 Web API / 采集端上报）。认证侧每次请求都从
-// 数据库读取密钥，故更新后立即生效，无需清理缓存。查询与更新都以 user_id 收敛，
+// 领域决定凭据可用于哪些对外服务（管理端 Web API / 采集端上报），命名空间决定凭据能在哪些租户内使用。
+// 认证侧每次请求都从数据库读取密钥与绑定，故更新后立即生效，无需清理缓存。查询与更新都以 user_id 收敛，
 // 他人的密钥一律按不存在处理，避免泄露密钥是否存在。
-func UserSelfAccessKeyUpdate(c *gin.Context) {
+func UserSelfAccessKeyUpdate(c *gin.Context, deps views.Deps) {
 	// 从上下文中获取当前用户
 	user, codeErr := middlewares.GetUser(c)
 	if codeErr != nil {
@@ -751,15 +785,16 @@ func UserSelfAccessKeyUpdate(c *gin.Context) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	// 去重：绑定校验只保证取值合法，重复项会让 JSONB 数组出现冗余元素
-	domains := uniqueDomains(in.Domains)
+	// 去重：绑定校验只保证取值合法，重复项会让 JSONB 数组与绑定表出现冗余元素
+	domains := utils.Unique(in.Domains)
+	namespaces := utils.Unique(in.Namespaces)
 	// 领域取值在模型层再校验一次，与创建路径的口径保持一致
 	if err := auth.ValidateDomains(domains); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
 
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	key := core.AccessKey{}
 	if err := db.First(&key, "id = ? AND user_id = ?", id, user.ID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -769,9 +804,19 @@ func UserSelfAccessKeyUpdate(c *gin.Context) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
+	// 与创建同口径：绑定集合不得超出操作者自身的成员范围
+	if codeErr := ensureNamespacesGrantable(db, user.UnionID, namespaces); codeErr != nil {
+		codeErr.AbortWithGinH(c)
+		return
+	}
 
 	key.DomainsJSON = datatypes.NewJSONSlice(domains)
 	if err := db.Model(&key).Update("domains", key.DomainsJSON).Error; err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
+	// 命名空间为整体替换语义（内部先清后插，同一事务）
+	if err := key.ReplaceNamespaces(db, namespaces); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
@@ -787,29 +832,49 @@ func UserSelfAccessKeyUpdate(c *gin.Context) {
 		AccessKeyID:  key.AccessKeyID,
 		Description:  key.Description,
 		Domains:      key.Domains(),
+		Namespaces:   key.Namespaces(),
 		ExpiredAt:    key.RawExpiredAt,
 		LastAccessAt: key.LastAccessAt,
 	})
 }
 
-// uniqueDomains 按出现顺序对可用领域去重，避免落库的 JSONB 数组出现重复取值。
-func uniqueDomains(domains []string) []string {
-	seen := make(map[string]struct{}, len(domains))
-	out := make([]string, 0, len(domains))
-	for _, domain := range domains {
-		if _, exists := seen[domain]; exists {
-			continue
-		}
-		seen[domain] = struct{}{}
-		out = append(out, domain)
+// ensureNamespacesGrantable 校验所选命名空间存在，且操作者在其中都具备成员关系（含 "*" 超级管理员）。
+// 访问密钥是权限上限，若允许绑定到自己无权的命名空间，就会绕过 RBAC 把权限外扩到其他租户；
+// 因此创建与更新都必须先做这道校验，运行期 RBAC 仍在此基础上继续生效（两者取交集）。
+//
+// 参数:
+//   - db: 核心数据库连接
+//   - unionID: 操作者用户标识
+//   - namespaces: 待绑定的命名空间集合
+//
+// 返回:
+//   - *response.CodeError: 未指定命名空间返回参数错误，命名空间不存在返回 ErrNampspaceDoesNotExist，
+//     存在无权命名空间时返回 response.ErrPrivilegeEscalationDenied，查询失败返回意外错误
+func ensureNamespacesGrantable(db *database.DB, unionID serializer.HexUUID, namespaces []string) *response.CodeError {
+	if len(namespaces) == 0 {
+		return response.CreateBadBodyError(auth.ErrAccessKeyNamespaceRequired)
 	}
-	return out
+	// 先校验存在性：绑定表对 namespaces(name) 有外键，未命中会让落库以 500 收场
+	for _, namespace := range namespaces {
+		if !core.NamespaceExist(namespace) {
+			return response.ErrNampspaceDoesNotExist
+		}
+	}
+	// 成员关系判定与认证期同源（含 "*" 通配），一次查询覆盖全部命名空间
+	member, err := core.IsNamespaceMember(db, unionID.String(), namespaces...)
+	if err != nil {
+		return response.CreateAccidentError(err)
+	}
+	if !member {
+		return response.ErrPrivilegeEscalationDenied
+	}
+	return nil
 }
 
 // UserSelfAccessKeyRemove 删除访问密钥
 // 路由：POST /api/v1/user/self/access-key/:id/remove
 // 功能：删除指定ID的访问密钥
-func UserSelfAccessKeyRemove(c *gin.Context) {
+func UserSelfAccessKeyRemove(c *gin.Context, deps views.Deps) {
 	// 从上下文中获取当前用户
 	user, codeErr := middlewares.GetUser(c)
 	if codeErr != nil {
@@ -824,7 +889,7 @@ func UserSelfAccessKeyRemove(c *gin.Context) {
 	}
 
 	// 删除访问密钥
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	if err := db.Delete(&core.AccessKey{}, "id = ? AND user_id = ?", id, user.ID).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -841,8 +906,8 @@ func UserSelfAccessKeyRemove(c *gin.Context) {
 //	POST /api/v1/user/self/access-key/:id/deactivate - 禁用
 //
 // 功能：更新访问密钥的启用状态
-func UserSelfAccessKeyEnabled(enabled bool) gin.HandlerFunc {
-	return func(c *gin.Context) {
+func UserSelfAccessKeyEnabled(enabled bool) views.HandlerFunc {
+	return func(c *gin.Context, deps views.Deps) {
 		// 从上下文中获取当前用户
 		user, codeErr := middlewares.GetUser(c)
 		if codeErr != nil {
@@ -857,12 +922,19 @@ func UserSelfAccessKeyEnabled(enabled bool) gin.HandlerFunc {
 		}
 
 		// 更新访问密钥的启用状态
-		db := middlewares.GetCoreDatabase(c)
+		db := deps.Core.Database(c)
 		var key core.AccessKey
 		if err := db.Model(&key).Where("id = ? AND user_id = ?", id, user.ID).Update("enabled", enabled).Scan(&key).Error; err != nil {
 			response.CreateAccidentError(err).AbortWithGinH(c)
 			return
 		}
+		// 回填命名空间绑定，保持与列表 / 其他写接口的出参一致
+		bindings, err := core.NamespaceNamesOfAccessKeys(db, []uint{key.ID})
+		if err != nil {
+			response.CreateAccidentError(err).AbortWithGinH(c)
+			return
+		}
+		key.NamespaceNames = bindings[key.ID]
 
 		// 返回更新后的访问密钥信息（与列表一致：不回显 secret）
 		response.SimpleOK.AbortWithGinW(c, UserAccessKeyOut{
@@ -875,6 +947,7 @@ func UserSelfAccessKeyEnabled(enabled bool) gin.HandlerFunc {
 			AccessKeyID:  key.AccessKeyID,
 			Description:  key.Description,
 			Domains:      key.Domains(),
+			Namespaces:   key.Namespaces(),
 			ExpiredAt:    key.RawExpiredAt,
 			LastAccessAt: key.LastAccessAt,
 		})
@@ -885,7 +958,7 @@ func UserSelfAccessKeyEnabled(enabled bool) gin.HandlerFunc {
 // 路由：POST /api/v1/user/self/frontend-config/get
 // 功能：返回用户保存的配置内容、哈希、版本号与同步开关状态，
 // 前端登录后据此恢复跨主机的页面配置
-func UserSelfFrontendConfigGet(c *gin.Context) {
+func UserSelfFrontendConfigGet(c *gin.Context, deps views.Deps) {
 	// 从上下文中获取当前用户
 	user, codeErr := middlewares.GetUser(c)
 	if codeErr != nil {
@@ -893,7 +966,7 @@ func UserSelfFrontendConfigGet(c *gin.Context) {
 		return
 	}
 	logger := middlewares.GetLogger(c)
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	// 从数据库重新加载用户配置（必须执行 SQL 查询以确保安全）
 	var target core.User
 	if err := db.Take(&target, &core.User{UnionID: user.UnionID}).Error; err != nil {
@@ -917,7 +990,7 @@ func UserSelfFrontendConfigGet(c *gin.Context) {
 //   - 同步开关未开启时拒绝接收配置
 //
 // 响应：返回同步后的最新配置状态（哈希、版本号、配置内容）
-func UserSelfFrontendConfigSync(c *gin.Context) {
+func UserSelfFrontendConfigSync(c *gin.Context, deps views.Deps) {
 	var in UserFrontendConfigSyncIn
 	// 绑定并验证请求体
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
@@ -931,7 +1004,7 @@ func UserSelfFrontendConfigSync(c *gin.Context) {
 		return
 	}
 	logger := middlewares.GetLogger(c)
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	// 从数据库重新加载用户配置（必须执行 SQL 查询以确保安全）
 	var target core.User
 	if err := db.Take(&target, &core.User{UnionID: user.UnionID}).Error; err != nil {
@@ -977,7 +1050,7 @@ func UserSelfFrontendConfigSync(c *gin.Context) {
 // UserSelfFrontendConfigSyncEnabledSet 设置当前用户的前端配置同步开关
 // 路由：POST /api/v1/user/self/frontend-config/sync-enabled/set
 // 功能：开启后允许浏览器上传配置，关闭后后端拒绝接收配置上传
-func UserSelfFrontendConfigSyncEnabledSet(c *gin.Context) {
+func UserSelfFrontendConfigSyncEnabledSet(c *gin.Context, deps views.Deps) {
 	var in UserFrontendConfigSyncEnabledIn
 	// 绑定并验证请求体
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
@@ -991,7 +1064,7 @@ func UserSelfFrontendConfigSyncEnabledSet(c *gin.Context) {
 		return
 	}
 	logger := middlewares.GetLogger(c)
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	if err := db.Model(&core.User{}).Where("union_id = ?", user.UnionID.String()).
 		Update("frontend_config_sync_enabled", in.Enabled).Error; err != nil {
 		logger.Errorf(c, nil, "cannot set frontend config sync enabled of user %s, cause: %v", user.UnionID.String(), err)

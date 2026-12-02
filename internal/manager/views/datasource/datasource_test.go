@@ -40,23 +40,20 @@ func createDatasourceTestDB(t *testing.T) *database.DB {
 	return db
 }
 
-// registerDatasourceTestRoutes 注册第三方数据源管理路由，并注入按命名空间隔离的 sqlite
-// vtable 池持有者与 etcd 客户端（显式 nil：测试环境无 etcd，写路径广播走
-// etcd.ErrChangeUnavailable 告警降级，不阻断已提交的变更）。
-func registerDatasourceTestRoutes(r *gin.Engine, pools *vtab.Pools) {
-	group := r.Group("/datasource", func(c *gin.Context) {
-		c.Set(middlewares.SQLiteVTabPoolsCtxName, pools)
-		c.Set(middlewares.EtcdCtxName, (*etcd.EtcdClient)(nil))
-		c.Next()
-	})
+// registerDatasourceTestRoutes 注册第三方数据源管理路由：静态依赖（核心库 / sqlite vtable 池
+// 持有者 / etcd 客户端）经 views.Bind 在注册期注入，与生产装配一致。etcd 显式 nil：
+// 测试环境无 etcd，写路径广播走 etcd.ErrChangeUnavailable 告警降级，不阻断已提交的变更。
+func registerDatasourceTestRoutes(r *gin.Engine, db *database.DB, pools *vtab.Pools) {
+	group := r.Group("/datasource")
+	deps := views.Deps{Core: views.NewDBDeps(db), SQLiteVTabPools: pools, Etcd: (*etcd.EtcdClient)(nil)}
 	group.POST("/types", DatasourceTypeConfigGet)
-	group.POST("/list", DatasourceListGet)
-	group.POST("/create", DatasourceCreate)
-	group.POST("/:id/get", DatasourceDetailGet)
-	group.POST("/:id/update", DatasourceUpdate)
-	group.POST("/delete", DatasourceBatchDelete)
-	group.POST("/enable", DatasourceBatchSetEnabled(true))
-	group.POST("/disable", DatasourceBatchSetEnabled(false))
+	group.POST("/list", views.Bind(deps, DatasourceListGet))
+	group.POST("/create", views.Bind(deps, DatasourceCreate))
+	group.POST("/:id/get", views.Bind(deps, DatasourceDetailGet))
+	group.POST("/:id/update", views.Bind(deps, DatasourceUpdate))
+	group.POST("/delete", views.Bind(deps, DatasourceBatchDelete))
+	group.POST("/enable", views.Bind(deps, DatasourceBatchSetEnabled(true)))
+	group.POST("/disable", views.Bind(deps, DatasourceBatchSetEnabled(false)))
 	group.POST("/test", DatasourceTest)
 	group.POST("/introspect", DatasourceIntrospect)
 }
@@ -69,14 +66,10 @@ func setupDatasourceTestRouterWithNamespace(db *database.DB, pools *vtab.Pools, 
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newTagRuleTestLogger()))
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
-		c.Next()
-	})
-	r.Use(func(c *gin.Context) {
 		c.Set(middlewares.NamespaceCtxName, namespace)
 		c.Next()
 	})
-	registerDatasourceTestRoutes(r, pools)
+	registerDatasourceTestRoutes(r, db, pools)
 	return r
 }
 

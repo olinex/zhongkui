@@ -3,7 +3,6 @@ package admin
 import (
 	"github.com/creasty/defaults"
 	"github.com/gin-gonic/gin"
-	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/models/core"
@@ -48,7 +47,7 @@ type RbacPolicyTemplateListOut struct {
 //  4. 处理各种错误情况
 //
 // 返回值: 无，通过Gin上下文返回HTTP响应
-func RbacPolicyTemplateListGet(c *gin.Context) {
+func RbacPolicyTemplateListGet(c *gin.Context, deps views.Deps) {
 	var in views.RbacPolicyTemplateListGetSearchIn
 	// 设置默认值
 	if err := defaults.Set(&in); err != nil {
@@ -63,7 +62,7 @@ func RbacPolicyTemplateListGet(c *gin.Context) {
 	var items []*RbacPolicyTemplateListOut
 	// 获取数据库实例并指定模型；模板列表只暴露租户 / 业务接口权限点，
 	// 平台接口权限点（scope=system）与通配模板不进入角色可组合范围。
-	db := middlewares.GetCoreDatabase(c).Model(&core.RbacPolicyTemplate{}).
+	db := deps.Core.Database(c).Model(&core.RbacPolicyTemplate{}).
 		Where("scope = ?", base.ScopeNamespace)
 	// 构建搜索查询
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {

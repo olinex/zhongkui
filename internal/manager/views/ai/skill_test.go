@@ -16,6 +16,7 @@ import (
 	ai "zhongkuisec.com/zhongkui/internal/ai"
 	skillstore "zhongkuisec.com/zhongkui/internal/ai/skill"
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
+	"zhongkuisec.com/zhongkui/internal/manager/views"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
@@ -30,22 +31,20 @@ func newSkillTestRouter(db *database.DB, namespace string, rt *ai.Runtime) *gin.
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newKnowledgeTestLogger()))
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
 		c.Set(middlewares.NamespaceCtxName, namespace)
-		c.Set(middlewares.AiRuntimeCtxName, rt)
 		user := &core.User{}
 		user.ID = sessionTestUserID
 		c.Set(middlewares.UserCtxName, user)
 		c.Next()
 	})
 	group := r.Group("/ai/skill")
-	group.POST("/list", AgentSkillListGet)
-	group.POST("/options", AgentSkillOptionsGet)
-	group.POST("/create", AgentSkillCreate)
-	group.POST("/:id/get", AgentSkillDetailGet)
-	group.POST("/:id/update", AgentSkillUpdate)
-	group.POST("/delete", AgentSkillBatchDelete)
-	group.POST("/:id/status", AgentSkillSetEnabled)
+	group.POST("/list", views.Bind(newAiTestDeps(db, rt), AgentSkillListGet))
+	group.POST("/options", views.Bind(newAiTestDeps(db, rt), AgentSkillOptionsGet))
+	group.POST("/create", views.Bind(newAiTestDeps(db, rt), AgentSkillCreate))
+	group.POST("/:id/get", views.Bind(newAiTestDeps(db, rt), AgentSkillDetailGet))
+	group.POST("/:id/update", views.Bind(newAiTestDeps(db, rt), AgentSkillUpdate))
+	group.POST("/delete", views.Bind(newAiTestDeps(db, rt), AgentSkillBatchDelete))
+	group.POST("/:id/status", views.Bind(newAiTestDeps(db, rt), AgentSkillSetEnabled))
 	return r
 }
 

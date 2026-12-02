@@ -31,6 +31,7 @@
 - [`http_api_nodes`](./api/http_api_nodes.md) — HttpApiNode 表示接口路径按分段构建的节点树中的单个节点记录。
 ### core
 
+- [`access_key_namespaces`](./core/access_key_namespaces.md) — AccessKeyNamespace 表示访问密钥与命名空间的绑定关系（多对多）。
 - [`access_keys`](./core/access_keys.md) — AccessKey 表示一个访问键实体，用于 API 认证和授权 每个访问键属于一个用户，包含访问 ID 和密钥对
 - [`capturers`](./core/capturers.md) — Capturer 表示一个数据采集器实体 该结构体映射数据库中的 capturer 表，用于存储采集器的元数据信息 采集器通过命名空间、名称和版本唯一标识
 - [`datasources`](./core/datasources.md) — Datasource 表示一个命名空间级的第三方数据源配置，每行对应一张 sqlite vtable。

@@ -17,6 +17,7 @@ import (
 	// 项目内部
 	ai "zhongkuisec.com/zhongkui/internal/ai"
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
+	"zhongkuisec.com/zhongkui/internal/manager/views"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
@@ -34,17 +35,15 @@ func newSessionTestRouter(db *database.DB, namespace string, rt *ai.Runtime) *gi
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newKnowledgeTestLogger()))
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
 		c.Set(middlewares.NamespaceCtxName, namespace)
-		c.Set(middlewares.AiRuntimeCtxName, rt)
 		user := &core.User{}
 		user.ID = sessionTestUserID
 		c.Set(middlewares.UserCtxName, user)
 		c.Next()
 	})
 	group := r.Group("/ai/session")
-	group.POST("/create", AgentSessionCreate)
-	group.POST("/:id/branch", AgentSessionBranch)
+	group.POST("/create", views.Bind(newAiTestDeps(db, rt), AgentSessionCreate))
+	group.POST("/:id/branch", views.Bind(newAiTestDeps(db, rt), AgentSessionBranch))
 	return r
 }
 

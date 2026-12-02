@@ -28,16 +28,16 @@ func createNotificationGroupTestDB(t *testing.T) *database.DB {
 }
 
 // registerNotificationGroupTestRoutes 注册通知目标组管理路由（与 router.go 的注册保持一致）。
-func registerNotificationGroupTestRoutes(admin *gin.RouterGroup) {
+func registerNotificationGroupTestRoutes(admin *gin.RouterGroup, deps views.Deps) {
 	group := admin.Group("/notification/group")
 	{
-		group.POST("/list", NotificationGroupListGet)
+		group.POST("/list", views.Bind(deps, NotificationGroupListGet))
 		group.OPTIONS("/list", views.ListMetaGinHandler[*views.NotificationGroupListGetSearchIn, *NotificationGroupListOut]())
-		group.POST("/create", NotificationGroupCreate)
-		group.POST("/:id/get", NotificationGroupDetailGet)
-		group.POST("/:id/update", NotificationGroupUpdate)
-		group.POST("/delete", NotificationGroupBatchDelete)
-		group.POST("/:id/set-default", NotificationGroupSetDefault)
+		group.POST("/create", views.Bind(deps, NotificationGroupCreate))
+		group.POST("/:id/get", views.Bind(deps, NotificationGroupDetailGet))
+		group.POST("/:id/update", views.Bind(deps, NotificationGroupUpdate))
+		group.POST("/delete", views.Bind(deps, NotificationGroupBatchDelete))
+		group.POST("/:id/set-default", views.Bind(deps, NotificationGroupSetDefault))
 	}
 }
 
@@ -53,16 +53,12 @@ func setupNotificationGroupTestRouterWithNamespace(db *database.DB, namespace st
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newTagRuleTestLogger()))
-	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
-		c.Next()
-	})
 	// 模拟生产环境 NamespaceMiddleware：固定注入指定命名空间
 	r.Use(func(c *gin.Context) {
 		c.Set(middlewares.NamespaceCtxName, namespace)
 		c.Next()
 	})
-	registerNotificationGroupTestRoutes(r.Group(""))
+	registerNotificationGroupTestRoutes(r.Group(""), views.Deps{Core: views.NewDBDeps(db)})
 	return r
 }
 

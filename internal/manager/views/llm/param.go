@@ -15,6 +15,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/ai/change"
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
+	"zhongkuisec.com/zhongkui/internal/manager/views"
 	aimodel "zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -85,9 +86,9 @@ type LlmParamResetIn struct {
 // LlmParamListGet 处理获取 Agent 参数列表的请求。
 // 返回注册表全部参数的元信息、库内出厂值与当前生效值，并标注当前值是否已偏离出厂值；
 // label / comment 跟随请求语言（i18n 键 param.<group>.<name>.label / .comment）。
-func LlmParamListGet(c *gin.Context) {
+func LlmParamListGet(c *gin.Context, deps views.Deps) {
 	var rows []aimodel.AgentParam
-	if err := middlewares.GetCoreDatabase(c).Find(&rows).Error; err != nil {
+	if err := deps.Core.Database(c).Find(&rows).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
@@ -129,7 +130,7 @@ type paramUpdate struct {
 // 再逐条写入，避免部分写入后因后续条目非法而中断；空值等价于恢复出厂值（把当前值写回
 // default_value），与「参数记录恒存在」的启动期强校验保持一致。跨键关系在这里提前拦截，
 // 避免把库改成下次启动无法通过校验的状态。
-func LlmParamSet(c *gin.Context) {
+func LlmParamSet(c *gin.Context, deps views.Deps) {
 	var in LlmParamSetIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
@@ -153,7 +154,7 @@ func LlmParamSet(c *gin.Context) {
 		}
 		updates = append(updates, paramUpdate{key: spec.Key, value: value})
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	if err := validateParamRelations(db, updates); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
@@ -171,7 +172,7 @@ func LlmParamSet(c *gin.Context) {
 			return
 		}
 	}
-	afterConfigWrite(c, change.ChangeKindParam, fmt.Sprintf("%d parameters", len(updates)))
+	afterConfigWrite(c, deps, change.ChangeKindParam, fmt.Sprintf("%d parameters", len(updates)))
 	response.SimpleOK.AbortWithGinH(c)
 }
 
@@ -205,7 +206,7 @@ func validateParamRelations(db *gorm.DB, updates []paramUpdate) error {
 // LlmParamReset 处理恢复 Agent 参数出厂值的请求。
 // 按分组（Group 优先，映射为注册表中该分组下的全部键）或按键列表把当前值写回出厂值，
 // 未声明的分组/键直接拒绝；成功后在提交后置动作中重建运行时并广播变更。
-func LlmParamReset(c *gin.Context) {
+func LlmParamReset(c *gin.Context, deps views.Deps) {
 	var in LlmParamResetIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
@@ -234,11 +235,11 @@ func LlmParamReset(c *gin.Context) {
 		response.CreateBadBodyMessageError("llmParamKeysOrGroup").AbortWithGinH(c)
 		return
 	}
-	if err := resetAgentParam(middlewares.GetCoreDatabase(c), keys); err != nil {
+	if err := resetAgentParam(deps.Core.Database(c), keys); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	afterConfigWrite(c, change.ChangeKindParam, fmt.Sprintf("%d parameters", len(keys)))
+	afterConfigWrite(c, deps, change.ChangeKindParam, fmt.Sprintf("%d parameters", len(keys)))
 	response.SimpleOK.AbortWithGinH(c)
 }
 

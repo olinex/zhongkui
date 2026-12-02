@@ -18,6 +18,7 @@ import (
 	// 项目内部
 	ai "zhongkuisec.com/zhongkui/internal/ai"
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
+	"zhongkuisec.com/zhongkui/internal/manager/views"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
@@ -35,21 +36,19 @@ func newPeriodicReportTestRouter(db *database.DB, namespace string, rt *ai.Runti
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newKnowledgeTestLogger()))
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
 		c.Set(middlewares.NamespaceCtxName, namespace)
-		c.Set(middlewares.AiRuntimeCtxName, rt)
 		user := &core.User{}
 		user.ID = sessionTestUserID
 		c.Set(middlewares.UserCtxName, user)
 		c.Next()
 	})
 	group := r.Group("/ai/periodic-report")
-	group.POST("/plan/list", PeriodicReportPlanListGet)
-	group.POST("/plan/create", PeriodicReportPlanCreate)
-	group.POST("/run/:id/get", PeriodicReportRunDetailGet)
-	group.POST("/run/:id/delete", PeriodicReportRunDelete)
-	group.POST("/feed/list", PeriodicReportFeedListGet)
-	group.POST("/watch/list", PeriodicReportWatchListGet)
+	group.POST("/plan/list", views.Bind(newAiTestDeps(db, rt), PeriodicReportPlanListGet))
+	group.POST("/plan/create", views.Bind(newAiTestDeps(db, rt), PeriodicReportPlanCreate))
+	group.POST("/run/:id/get", views.Bind(newAiTestDeps(db, rt), PeriodicReportRunDetailGet))
+	group.POST("/run/:id/delete", views.Bind(newAiTestDeps(db, rt), PeriodicReportRunDelete))
+	group.POST("/feed/list", views.Bind(newAiTestDeps(db, rt), PeriodicReportFeedListGet))
+	group.POST("/watch/list", views.Bind(newAiTestDeps(db, rt), PeriodicReportWatchListGet))
 	return r
 }
 

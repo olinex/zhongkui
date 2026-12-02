@@ -128,7 +128,7 @@ type UserListOut struct {
 // 响应:
 //   - 成功: 返回包含用户列表和分页信息的JSON响应
 //   - 失败: 返回相应的错误信息
-func UserListGet(c *gin.Context) {
+func UserListGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -151,7 +151,7 @@ func UserListGet(c *gin.Context) {
 	var items []*UserListOut
 
 	// 获取数据库连接并指定查询模型；可见性 = 归属本命名空间 或 已是本命名空间成员
-	db := middlewares.GetCoreDatabase(c).Model(&core.User{}).Where(userVisibilitySQL, namespace, namespace)
+	db := deps.Core.Database(c).Model(&core.User{}).Where(userVisibilitySQL, namespace, namespace)
 
 	// 构建搜索查询，应用分页、排序和过滤条件
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
@@ -187,7 +187,7 @@ func UserListGet(c *gin.Context) {
 // 响应:
 //   - 成功: 返回操作成功的响应
 //   - 失败: 返回相应的错误信息（如用户名或邮箱已存在、验证失败）
-func UserCreate(c *gin.Context) {
+func UserCreate(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -227,7 +227,7 @@ func UserCreate(c *gin.Context) {
 	}
 
 	// 保存用户到数据库（仅写 users 行；成员关系由后续授权流程经引擎分配）
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	if err = newUser.Create(db); err != nil {
 		response.ErrUsernameOrEmailAlreadyExist.AbortWithGinH(c)
 		return
@@ -249,7 +249,7 @@ func UserCreate(c *gin.Context) {
 // 响应:
 //   - 成功: 返回包含用户基本信息和关联用户组的JSON响应
 //   - 失败: 返回相应的错误信息
-func UserDetailGet(c *gin.Context) {
+func UserDetailGet(c *gin.Context, deps views.Deps) {
 	// 从URL参数中获取用户unionID并验证
 	unionID, ok := views.GetUUIDParam(c, "unionID")
 	if !ok {
@@ -261,7 +261,7 @@ func UserDetailGet(c *gin.Context) {
 	}
 
 	// 获取数据库连接
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 
 	// 查询用户基本信息：必须在本命名空间可见
 	var baseOut UserBaseDetailOut
@@ -314,7 +314,7 @@ func UserDetailGet(c *gin.Context) {
 // 响应:
 //   - 成功: 返回操作成功的响应
 //   - 失败: 返回相应的错误信息
-func UserUpdate(c *gin.Context) {
+func UserUpdate(c *gin.Context, deps views.Deps) {
 	// 从URL参数中获取用户unionID并验证
 	unionID, ok := views.GetUUIDParam(c, "unionID")
 	if !ok {
@@ -326,7 +326,7 @@ func UserUpdate(c *gin.Context) {
 	}
 
 	// 获取数据库连接与策略引擎
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	enforcer := middlewares.GetRbacPolicy(c)
 
 	// 绑定并验证请求体
@@ -377,9 +377,9 @@ type UserBatchActiveIn struct {
 //   - active bool: 要设置的用户状态，true表示激活，false表示禁用
 //
 // 返回值:
-//   - gin.HandlerFunc: 批量处理用户状态设置的Gin处理函数
-func UserBatchSetActive(active bool) gin.HandlerFunc {
-	return func(c *gin.Context) {
+//   - views.HandlerFunc: 批量处理用户状态设置的处理函数
+func UserBatchSetActive(active bool) views.HandlerFunc {
+	return func(c *gin.Context, deps views.Deps) {
 		namespace, ok := middlewares.RequireNamespace(c)
 		if !ok {
 			return
@@ -393,7 +393,7 @@ func UserBatchSetActive(active bool) gin.HandlerFunc {
 		if !views.ValidFlexLen(c, unionIds) {
 			return
 		}
-		db := middlewares.GetCoreDatabase(c)
+		db := deps.Core.Database(c)
 		enforcer := middlewares.GetRbacPolicy(c)
 		views.BatchExecute(c, unionIds,
 			func(u serializer.HexUUID) string { return u.String() },
@@ -448,7 +448,7 @@ func UserBatchSetActive(active bool) gin.HandlerFunc {
 // 响应:
 //   - 成功: 返回重置后的明文密码（一次性展示），管理员须安全告知目标用户
 //   - 失败: 返回相应的错误信息（如用户不存在、密码强度不足）
-func UserPasswordReset(c *gin.Context) {
+func UserPasswordReset(c *gin.Context, deps views.Deps) {
 	// 从URL参数中获取用户unionID并验证
 	unionID, ok := views.GetUUIDParam(c, "unionID")
 	if !ok {
@@ -467,7 +467,7 @@ func UserPasswordReset(c *gin.Context) {
 	}
 
 	// 查询目标用户：账号级操作附加归属命名空间条件
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	enforcer := middlewares.GetRbacPolicy(c)
 	var target core.User
 	if err := db.First(&target, "union_id = ? AND owner_namespace = ?", unionID, namespace).Error; err != nil {
@@ -513,7 +513,7 @@ func UserPasswordReset(c *gin.Context) {
 //
 // 守卫：禁止把自身加入用户组；目标用户必须在本命名空间可见；用户组必须归属本命名空间
 // 或为共享内置组；操作者必须具备该用户组当前全部 p 行权限。
-func UserGroupJoin(c *gin.Context) {
+func UserGroupJoin(c *gin.Context, deps views.Deps) {
 	unionID, ok := views.GetUUIDParam(c, "unionID")
 	if !ok {
 		return
@@ -534,7 +534,7 @@ func UserGroupJoin(c *gin.Context) {
 		return
 	}
 
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	enforcer := middlewares.GetRbacPolicy(c)
 	if err := rbac.WithWriteLock(func() error {
 		// 目标用户必须存在且处于激活状态
@@ -565,7 +565,7 @@ func UserGroupJoin(c *gin.Context) {
 	}
 
 	// DB 与策略引擎均已更新：广播通知其它副本重载策略，失败仅告警降级。
-	middlewares.BroadcastRbacChange(c, "user-group-join")
+	middlewares.BroadcastRbacChange(c, deps.RbacSync, "user-group-join")
 	response.SimpleOK.AbortWithGinH(c)
 }
 
@@ -573,7 +573,7 @@ func UserGroupJoin(c *gin.Context) {
 //
 // 守卫：禁止把自身移出用户组；目标用户必须在本命名空间可见；用户组必须归属本命名空间
 // 或为共享内置组；移出 system/superuser 组时不得移除最后一名启用的超级管理员。
-func UserGroupLeave(c *gin.Context) {
+func UserGroupLeave(c *gin.Context, deps views.Deps) {
 	unionID, ok := views.GetUUIDParam(c, "unionID")
 	if !ok {
 		return
@@ -594,7 +594,7 @@ func UserGroupLeave(c *gin.Context) {
 		return
 	}
 
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	enforcer := middlewares.GetRbacPolicy(c)
 	if err := rbac.WithWriteLock(func() error {
 		var target core.User
@@ -637,7 +637,7 @@ func UserGroupLeave(c *gin.Context) {
 	}
 
 	// DB 与策略引擎均已更新：广播通知其它副本重载策略，失败仅告警降级。
-	middlewares.BroadcastRbacChange(c, "user-group-leave")
+	middlewares.BroadcastRbacChange(c, deps.RbacSync, "user-group-leave")
 	response.SimpleOK.AbortWithGinH(c)
 }
 
@@ -655,7 +655,7 @@ func UserGroupLeave(c *gin.Context) {
 // 响应:
 //   - 成功: 返回操作成功的响应
 //   - 失败: 返回相应的错误信息
-func UserFrontendConfigReset(c *gin.Context) {
+func UserFrontendConfigReset(c *gin.Context, deps views.Deps) {
 	// 从URL参数中获取用户unionID并验证
 	unionID, ok := views.GetUUIDParam(c, "unionID")
 	if !ok {
@@ -667,7 +667,7 @@ func UserFrontendConfigReset(c *gin.Context) {
 	}
 
 	// 获取数据库连接与策略引擎
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	enforcer := middlewares.GetRbacPolicy(c)
 
 	// 账号级操作：目标必须归属请求命名空间；非超级管理员不得重置超级管理员配置

@@ -25,20 +25,16 @@ import (
 // RegisterRoutes 注册 /api/v1/traffic 原始流量审计接口路由到共享注册上下文。
 func RegisterRoutes(ctx *views.RegisterContext) {
 	trafficGroup := ctx.V1Group.Group(
-		"/traffic",            // 流量审计接口路径前缀
-		ctx.Authenticator,     // 认证器注入
-		ctx.ForceAuthenticate, // 强制JWT认证
-		ctx.Policy,            // RBAC策略引擎
-		ctx.Namespace,         // 命名空间隔离
-		ctx.Authorize,         // 权限验证（web:{FullPath} + HTTP 方法动态授权）
-		ctx.RawDatabase,       // raw 库（ClickHouse）连接
+		"/traffic", // 流量审计接口路径前缀
+		// 统一访问控制链：命名空间提取 → 租户校验 → 认证（租户范围内）→ RBAC → 授权
+		ctx.TenantChain...,
 	)
 
 	// ========== IPv4 TCP 包：/api/v1/traffic/ipv4-tcp ==========
 	{
 		ipv4TcpGroup := trafficGroup.Group("/ipv4-tcp")
 		// 流量列表查询 - 分页查询 IPv4 TCP 包全字段
-		ipv4TcpGroup.POST("/list", Ipv4TcpListGet)
+		ipv4TcpGroup.POST("/list", views.Bind(ctx.Deps, Ipv4TcpListGet))
 		// 流量列表元信息
 		views.RegisterListApi[*views.Ipv4TcpListGetSearchIn, *Ipv4TcpListGetListItemOut](ipv4TcpGroup, "/list", "流量列表查询 - 分页查询 IPv4 TCP 包全字段",
 			views.WithCapability(views.CapabilityMeta{
@@ -51,7 +47,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			}),
 		)
 		// 行详情查询 - 按中间件命名空间 + id 返回单条全字段记录
-		ipv4TcpGroup.POST("/detail", Ipv4TcpDetailGet)
+		ipv4TcpGroup.POST("/detail", views.Bind(ctx.Deps, Ipv4TcpDetailGet))
 		// 行详情元信息
 		views.RegisterApi(ipv4TcpGroup, "/detail", "行详情查询 - 按中间件命名空间 + id 返回单条全字段记录",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[Ipv4TcpDetailGetIn](), views.WithBodyOutput[Ipv4TcpListGetListItemOut]()),
@@ -70,7 +66,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 	{
 		ipv6TcpGroup := trafficGroup.Group("/ipv6-tcp")
 		// 流量列表查询 - 分页查询 IPv6 TCP 包全字段
-		ipv6TcpGroup.POST("/list", Ipv6TcpListGet)
+		ipv6TcpGroup.POST("/list", views.Bind(ctx.Deps, Ipv6TcpListGet))
 		// 流量列表元信息
 		views.RegisterListApi[*views.Ipv6TcpListGetSearchIn, *Ipv6TcpListGetListItemOut](ipv6TcpGroup, "/list", "流量列表查询 - 分页查询 IPv6 TCP 包全字段",
 			views.WithCapability(views.CapabilityMeta{
@@ -83,7 +79,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			}),
 		)
 		// 行详情查询 - 按中间件命名空间 + id 返回单条全字段记录
-		ipv6TcpGroup.POST("/detail", Ipv6TcpDetailGet)
+		ipv6TcpGroup.POST("/detail", views.Bind(ctx.Deps, Ipv6TcpDetailGet))
 		// 行详情元信息
 		views.RegisterApi(ipv6TcpGroup, "/detail", "行详情查询 - 按中间件命名空间 + id 返回单条全字段记录",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[Ipv6TcpDetailGetIn](), views.WithBodyOutput[Ipv6TcpListGetListItemOut]()),
@@ -102,7 +98,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 	{
 		httpTransportGroup := trafficGroup.Group("/http-transport")
 		// 流量列表查询 - 分页查询 HTTP 传输全字段
-		httpTransportGroup.POST("/list", HttpTransportListGet)
+		httpTransportGroup.POST("/list", views.Bind(ctx.Deps, HttpTransportListGet))
 		// 流量列表元信息
 		views.RegisterListApi[*views.HttpTransportListGetSearchIn, *HttpTransportListGetListItemOut](httpTransportGroup, "/list", "流量列表查询 - 分页查询 HTTP 传输全字段",
 			views.WithCapability(views.CapabilityMeta{
@@ -115,7 +111,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			}),
 		)
 		// 行详情查询 - 按中间件命名空间 + id 返回单条全字段记录
-		httpTransportGroup.POST("/detail", HttpTransportDetailGet)
+		httpTransportGroup.POST("/detail", views.Bind(ctx.Deps, HttpTransportDetailGet))
 		// 行详情元信息
 		views.RegisterApi(httpTransportGroup, "/detail", "行详情查询 - 按中间件命名空间 + id 返回单条全字段记录",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[HttpTransportDetailGetIn](), views.WithBodyOutput[HttpTransportListGetListItemOut]()),
@@ -129,7 +125,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			}),
 		)
 		// 关联网络堆栈列表查询 - 以 HttpTransport 的 traceId 分页查询组成该 TCP 流的网络堆栈
-		httpTransportGroup.POST("/stack/list", HttpTransportStackListGet)
+		httpTransportGroup.POST("/stack/list", views.Bind(ctx.Deps, HttpTransportStackListGet))
 		// 关联网络堆栈列表元信息
 		views.RegisterListApi[*views.NetworkStackListGetSearchIn, *NetworkStackListGetListItemOut](httpTransportGroup, "/stack/list", "关联网络堆栈列表查询 - 以 HttpTransport 的 traceId 分页查询组成该 TCP 流的网络堆栈",
 			views.WithCapability(views.CapabilityMeta{

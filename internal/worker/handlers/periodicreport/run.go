@@ -220,9 +220,9 @@ type objectStore interface {
 
 // accessKeySource 抽象属主可用访问密钥的查询能力，生产实现为 *core.AccessKeyPool，测试注入假实现。
 type accessKeySource interface {
-	// FirstUsableByUser 返回指定用户第一条启用、未过期且可用领域覆盖 domains 全部取值的访问密钥，
-	// 不存在时返回 (nil, nil)。
-	FirstUsableByUser(ctx context.Context, userID uint, domains []string) (*core.AccessKey, error)
+	// FirstUsableByUser 返回指定用户第一条启用、未过期、可用领域覆盖 domains 全部取值且绑定了
+	// namespace 的访问密钥，不存在时返回 (nil, nil)。
+	FirstUsableByUser(ctx context.Context, userID uint, domains []string, namespace string) (*core.AccessKey, error)
 }
 
 // RunHandler 消费 periodic-report:plan:run 任务：按触发时间点加载计划与技能，调用 Agent 生成报告并
@@ -331,14 +331,16 @@ func (h *RunHandler) Do(ctx context.Context, task etl.Task) error {
 		return h.fail(ctx, run.ID, reason, nowTime)
 	}
 	// 无人值守运行以计划属主的访问密钥作为身份自动调用 Web API；密钥每次运行实时查询。
-	// 周期报告经 Web API 调用，必须选 web 领域的密钥，否则会被 Web 端以领域不符拒绝。
-	key, err := h.keys.FirstUsableByUser(ctx, plan.UserID, []string{auth.DomainWeb})
+	// 周期报告经 Web API 调用，必须选 web 领域且绑定计划所属命名空间的密钥：密钥只在自己的
+	// 命名空间内生效，选错租户的密钥会在 Web 端被命名空间门禁拒绝。
+	key, err := h.keys.FirstUsableByUser(ctx, plan.UserID, []string{auth.DomainWeb}, plan.NamespaceName)
 	if err != nil {
 		return errors.WithStack(err)
 	}
 	if key == nil {
 		return h.fail(ctx, run.ID,
-			"no usable access key for the plan owner; create or enable an access key in account settings and retry", nowTime)
+			"no usable access key bound to the plan namespace for the plan owner; "+
+				"create or enable an access key bound to that namespace in account settings and retry", nowTime)
 	}
 	// 密钥只在内存中流转，不写日志、不落库；同一运行内所有重试复用同一个签名调用器。
 	// 命名空间取计划所属命名空间，使自动调用落在计划自己的租户内，而不是服务端回落的 default。

@@ -222,12 +222,12 @@ func newAgentSkillDetailOut(m *modelsai.AgentSkill) (AgentSkillDetailOut, error)
 // 跨命名空间可见但只读），支持分页、keyword / source / enabled 过滤、排序与字段投影；与项目其它
 // 列表接口一致，查询构建与总数统计统一委托 utils.BuildSearchCountQuery，视图层不自写过滤 SQL。
 // 列表不返回加密正文；只读语义由 source='builtin' 直接表达。
-func AgentSkillListGet(c *gin.Context) {
+func AgentSkillListGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	if requireAiEnabled(c) == nil {
+	if requireAiEnabled(c, deps) == nil {
 		return
 	}
 	var in views.AgentSkillListGetSearchIn
@@ -241,7 +241,7 @@ func AgentSkillListGet(c *gin.Context) {
 	}
 	var items []*AgentSkillListOut
 	if query, err := utils.BuildSearchCountQuery(
-		middlewares.GetCoreDatabase(c).Model(&modelsai.AgentSkill{}).
+		deps.Core.Database(c).Model(&modelsai.AgentSkill{}).
 			// 可见性整体加括号：外层还会 AND 过滤条件，裸 OR 会被优先级破坏，
 			// 使内置技能分支绕过关键词过滤。
 			Where("(source = ? OR (namespace_name = ? AND source = ?))",
@@ -284,12 +284,12 @@ func AgentSkillListGet(c *gin.Context) {
 // 注入顺序；代码侧正文缺失的行按编程缺陷跳过），再返回当前命名空间已启用的自定义技能（按创建
 // 时间倒序）。本接口只服务聊天框选择器，不返回技能正文；管理页仍走 AgentSkillListGet，内置
 // 技能按 source='builtin' 在管理列表可见且只读。
-func AgentSkillOptionsGet(c *gin.Context) {
+func AgentSkillOptionsGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -312,7 +312,7 @@ func AgentSkillOptionsGet(c *gin.Context) {
 		}
 	}
 	var rows []*modelsai.AgentSkill
-	if err := middlewares.GetCoreDatabase(c).Model(&modelsai.AgentSkill{}).
+	if err := deps.Core.Database(c).Model(&modelsai.AgentSkill{}).
 		Select("id", "name", "description").
 		Where("namespace_name = ? AND source = ? AND enabled = ?", namespace, modelsai.SkillSourceCustom, true).
 		Order("created_at DESC").
@@ -332,12 +332,12 @@ func AgentSkillOptionsGet(c *gin.Context) {
 
 // AgentSkillDetailGet 处理 AI 技能详情查询的请求。
 // 技能不存在或不属于当前命名空间时返回 404。
-func AgentSkillDetailGet(c *gin.Context) {
+func AgentSkillDetailGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -371,12 +371,12 @@ func AgentSkillDetailGet(c *gin.Context) {
 // 且固定参数必须包含 timeOffset 与 timeWindow（timeWindow 须大于 0）。
 // 同命名空间下已存在同名技能返回 400（aiSkillNameExists）。名称 / 描述 / 正文与输入字段结构的
 // 必填、长度与空白约束由 binding 统一校验。
-func AgentSkillCreate(c *gin.Context) {
+func AgentSkillCreate(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -413,12 +413,12 @@ func AgentSkillCreate(c *gin.Context) {
 // 按 (id, namespace) 定位技能，不存在返回 404；其余写入错误与创建同口径映射。名称、描述、
 // 正文与周期能力、输入字段、固定参数全部整体覆盖，周期技能同样必须包含 nowTime 输入字段，
 // 且固定参数必须包含 timeOffset 与 timeWindow（timeWindow 须大于 0）。
-func AgentSkillUpdate(c *gin.Context) {
+func AgentSkillUpdate(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -513,12 +513,12 @@ func abortSkillWriteError(c *gin.Context, err error) {
 
 // AgentSkillBatchDelete 批量软删除 AI 技能。
 // 逐条按 (id, namespace) 确认技能存在（不存在记录失败明细），再软删；返回批量结果汇总。
-func AgentSkillBatchDelete(c *gin.Context) {
+func AgentSkillBatchDelete(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -534,7 +534,7 @@ func AgentSkillBatchDelete(c *gin.Context) {
 	// 整批预检：批内存在内置技能即整批拒绝（内置技能由代码注册表声明、生命周期由代码掌握），
 	// 避免出现「部分删除」的不可预期结果；与内置工具删除语义一致。
 	var builtin int64
-	if err := middlewares.GetCoreDatabase(c).Model(&modelsai.AgentSkill{}).
+	if err := deps.Core.Database(c).Model(&modelsai.AgentSkill{}).
 		Where("id IN ? AND source = ?", ids, modelsai.SkillSourceBuiltin).Count(&builtin).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -559,12 +559,12 @@ func AgentSkillBatchDelete(c *gin.Context) {
 
 // AgentSkillSetEnabled 处理启停 AI 技能的请求。
 // 技能不存在或不属于当前命名空间时返回 404；停用的技能不参与运行时装配。
-func AgentSkillSetEnabled(c *gin.Context) {
+func AgentSkillSetEnabled(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}

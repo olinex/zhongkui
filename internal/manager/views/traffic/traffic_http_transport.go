@@ -469,7 +469,7 @@ type NetworkStackListGetListItemOut struct {
 // HttpTransportListGet 处理 HTTP 传输列表查询请求
 // 通过 HttpTransportListGetSearchIn 应用过滤、排序与分页，查询 raw 库（ClickHouse）中的传输数据，
 // 以局部扫描容器承载 gorm 模型与 total 列，再映射为独立 Out 结构（含全部字段）
-func HttpTransportListGet(c *gin.Context) {
+func HttpTransportListGet(c *gin.Context, deps views.Deps) {
 	// 初始化搜索输入参数，设置默认值
 	var in views.HttpTransportListGetSearchIn
 	if err := defaults.Set(&in); err != nil {
@@ -490,7 +490,7 @@ func HttpTransportListGet(c *gin.Context) {
 	}
 
 	// 获取 raw 库（ClickHouse）连接并指定查询模型，基础查询固定附加命名空间过滤
-	db := middlewares.GetRawDatabase(c).Model(&network.HttpTransport{}).Where("namespace = ?", namespace)
+	db := deps.Raw.Database(c).Model(&network.HttpTransport{}).Where("namespace = ?", namespace)
 
 	// 先以轻量 count 统计总数：ClickHouse 只扫过滤列与 granule 标记，
 	// 避免 COUNT(*) OVER() 窗口函数在 LIMIT 前物化全部命中行的所有列（body/headers 等宽列）。
@@ -526,7 +526,7 @@ func HttpTransportListGet(c *gin.Context) {
 // 查询 raw 库（ClickHouse）中该 TCP 流的全部 NetworkStack 记录；
 // 前端借助 HttpTransport.AppTailer 的 payload offset 与记录的
 // payloadStartOffset/payloadEndOffset 相交，定位请求/响应各自的数据包。
-func HttpTransportStackListGet(c *gin.Context) {
+func HttpTransportStackListGet(c *gin.Context, deps views.Deps) {
 	// 初始化搜索输入参数，设置默认值
 	var in views.NetworkStackListGetSearchIn
 	if err := defaults.Set(&in); err != nil {
@@ -547,7 +547,7 @@ func HttpTransportStackListGet(c *gin.Context) {
 	}
 
 	// 获取 raw 库（ClickHouse）连接并指定查询模型，基础查询固定附加命名空间过滤
-	db := middlewares.GetRawDatabase(c).Model(&network.NetworkStack{}).Where("namespace = ?", namespace)
+	db := deps.Raw.Database(c).Model(&network.NetworkStack{}).Where("namespace = ?", namespace)
 
 	// 先以轻量 count 统计总数：ClickHouse 只扫过滤列与 granule 标记，
 	// 避免 COUNT(*) OVER() 窗口函数在 LIMIT 前物化全部命中行的所有列（payload 等宽列）。
@@ -832,7 +832,7 @@ type HttpTransportDetailGetIn struct {
 // HttpTransportDetailGet 处理 HTTP 传输详情查询请求
 // 以中间件命名空间 + id 精确定位单条记录；列表投影后行详情/收藏样例/堆栈下钻等
 // 消费方经此接口补齐全量字段
-func HttpTransportDetailGet(c *gin.Context) {
+func HttpTransportDetailGet(c *gin.Context, deps views.Deps) {
 	var in HttpTransportDetailGetIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
@@ -842,7 +842,7 @@ func HttpTransportDetailGet(c *gin.Context) {
 	if !ok {
 		return
 	}
-	db := middlewares.GetRawDatabase(c).Model(&network.HttpTransport{})
+	db := deps.Raw.Database(c).Model(&network.HttpTransport{})
 	var row network.HttpTransport
 	if err := db.Where("namespace = ? AND id = ?", namespace, in.ID).Take(&row).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {

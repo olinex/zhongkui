@@ -14,13 +14,10 @@ import (
 // 新增模型的加密/S3 字段：RegisterPlaintextModel 注册模型 + 补模板种子即可，无需新增接口。
 func RegisterRoutes(ctx *views.RegisterContext) {
 	plaintextGroup := ctx.V1Group.Group(
-		"/plaintext",          // 明文查看接口路径前缀
-		ctx.Authenticator,     // 认证器注入
-		ctx.ForceAuthenticate, // 强制JWT认证
-		ctx.Policy,            // RBAC策略引擎
-		ctx.Namespace,         // 命名空间隔离
-		ctx.Authorize,         // 权限验证（web:{FullPath} + HTTP 方法动态授权）
-		ctx.S3,                // S3 客户端（S3 body 明文读取）
+		"/plaintext", // 明文查看接口路径前缀
+		// 统一访问控制链：命名空间提取 → 租户校验 → 认证（租户范围内）→ RBAC → 授权。
+		// S3 客户端等静态依赖由 views.Bind 在注册期注入，不再挂载注入中间件。
+		ctx.TenantChain...,
 	)
 	// 加密字段明文解密 - 请求携带模型注册名 + 字段 + base64 密文，按字段权限点静态授权后返回明文
 	plaintextGroup.POST("/crypto", CryptoPlaintextGet)
@@ -37,7 +34,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// S3 body 明文读取 - 请求携带模型注册名 + 字段 + 对象键，按字段权限点静态授权后返回明文
-	plaintextGroup.POST("/s3", S3PlaintextGet)
+	plaintextGroup.POST("/s3", views.Bind(ctx.Deps, S3PlaintextGet))
 	// S3 body 明文读取元信息
 	views.RegisterApi(plaintextGroup, "/s3", "S3 body 明文读取 - 请求携带模型注册名 + 字段 + 对象键，按字段权限点静态授权后返回明文",
 		views.WithMethod(http.MethodPost, views.WithBodyInput[S3PlaintextIn]()),

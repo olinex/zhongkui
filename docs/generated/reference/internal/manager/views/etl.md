@@ -4,25 +4,25 @@
 
 ## Index
 
-- [func EtlPipelineInspectorDailyStatListGet\(c \*gin.Context\)](<#EtlPipelineInspectorDailyStatListGet>)
-- [func EtlPipelineInspectorQueueListGet\(c \*gin.Context\)](<#EtlPipelineInspectorQueueListGet>)
-- [func EtlPipelineInspectorQueuePause\(c \*gin.Context\)](<#EtlPipelineInspectorQueuePause>)
-- [func EtlPipelineInspectorQueueUnpause\(c \*gin.Context\)](<#EtlPipelineInspectorQueueUnpause>)
-- [func EtlPipelineInspectorSchedulerListGet\(c \*gin.Context\)](<#EtlPipelineInspectorSchedulerListGet>)
-- [func EtlPipelineInspectorServerListGet\(c \*gin.Context\)](<#EtlPipelineInspectorServerListGet>)
-- [func EtlPipelineInspectorStateTaskArchive\(c \*gin.Context\)](<#EtlPipelineInspectorStateTaskArchive>)
-- [func EtlPipelineInspectorStateTaskDelete\(c \*gin.Context\)](<#EtlPipelineInspectorStateTaskDelete>)
-- [func EtlPipelineInspectorStateTaskRun\(c \*gin.Context\)](<#EtlPipelineInspectorStateTaskRun>)
-- [func EtlPipelineInspectorTaskArchive\(c \*gin.Context\)](<#EtlPipelineInspectorTaskArchive>)
-- [func EtlPipelineInspectorTaskCancelPorcessing\(c \*gin.Context\)](<#EtlPipelineInspectorTaskCancelPorcessing>)
-- [func EtlPipelineInspectorTaskDelete\(c \*gin.Context\)](<#EtlPipelineInspectorTaskDelete>)
-- [func EtlPipelineInspectorTaskListGet\(c \*gin.Context\)](<#EtlPipelineInspectorTaskListGet>)
-- [func EtlPipelineInspectorTaskRun\(c \*gin.Context\)](<#EtlPipelineInspectorTaskRun>)
-- [func EtlSchedulerTaskCreate\(c \*gin.Context\)](<#EtlSchedulerTaskCreate>)
-- [func EtlSchedulerTaskDelete\(c \*gin.Context\)](<#EtlSchedulerTaskDelete>)
-- [func EtlSchedulerTaskRun\(c \*gin.Context\)](<#EtlSchedulerTaskRun>)
-- [func EtlSchedulerTaskToggle\(c \*gin.Context\)](<#EtlSchedulerTaskToggle>)
-- [func EtlSchedulerTaskUpdate\(c \*gin.Context\)](<#EtlSchedulerTaskUpdate>)
+- [func EtlPipelineInspectorDailyStatListGet\(c \*gin.Context, deps views.Deps\)](<#EtlPipelineInspectorDailyStatListGet>)
+- [func EtlPipelineInspectorQueueListGet\(c \*gin.Context, deps views.Deps\)](<#EtlPipelineInspectorQueueListGet>)
+- [func EtlPipelineInspectorQueuePause\(c \*gin.Context, deps views.Deps\)](<#EtlPipelineInspectorQueuePause>)
+- [func EtlPipelineInspectorQueueUnpause\(c \*gin.Context, deps views.Deps\)](<#EtlPipelineInspectorQueueUnpause>)
+- [func EtlPipelineInspectorSchedulerListGet\(c \*gin.Context, deps views.Deps\)](<#EtlPipelineInspectorSchedulerListGet>)
+- [func EtlPipelineInspectorServerListGet\(c \*gin.Context, deps views.Deps\)](<#EtlPipelineInspectorServerListGet>)
+- [func EtlPipelineInspectorStateTaskArchive\(c \*gin.Context, deps views.Deps\)](<#EtlPipelineInspectorStateTaskArchive>)
+- [func EtlPipelineInspectorStateTaskDelete\(c \*gin.Context, deps views.Deps\)](<#EtlPipelineInspectorStateTaskDelete>)
+- [func EtlPipelineInspectorStateTaskRun\(c \*gin.Context, deps views.Deps\)](<#EtlPipelineInspectorStateTaskRun>)
+- [func EtlPipelineInspectorTaskArchive\(c \*gin.Context, deps views.Deps\)](<#EtlPipelineInspectorTaskArchive>)
+- [func EtlPipelineInspectorTaskCancelPorcessing\(c \*gin.Context, deps views.Deps\)](<#EtlPipelineInspectorTaskCancelPorcessing>)
+- [func EtlPipelineInspectorTaskDelete\(c \*gin.Context, deps views.Deps\)](<#EtlPipelineInspectorTaskDelete>)
+- [func EtlPipelineInspectorTaskListGet\(c \*gin.Context, deps views.Deps\)](<#EtlPipelineInspectorTaskListGet>)
+- [func EtlPipelineInspectorTaskRun\(c \*gin.Context, deps views.Deps\)](<#EtlPipelineInspectorTaskRun>)
+- [func EtlSchedulerTaskCreate\(c \*gin.Context, deps views.Deps\)](<#EtlSchedulerTaskCreate>)
+- [func EtlSchedulerTaskDelete\(c \*gin.Context, deps views.Deps\)](<#EtlSchedulerTaskDelete>)
+- [func EtlSchedulerTaskRun\(c \*gin.Context, deps views.Deps\)](<#EtlSchedulerTaskRun>)
+- [func EtlSchedulerTaskToggle\(c \*gin.Context, deps views.Deps\)](<#EtlSchedulerTaskToggle>)
+- [func EtlSchedulerTaskUpdate\(c \*gin.Context, deps views.Deps\)](<#EtlSchedulerTaskUpdate>)
 - [func RegisterRoutes\(ctx \*views.RegisterContext\)](<#RegisterRoutes>)
 - [type ETLPipelineInspectorBaseTaskIn](<#ETLPipelineInspectorBaseTaskIn>)
 - [type ETLPipelineInspectorDailyStatIn](<#ETLPipelineInspectorDailyStatIn>)
@@ -52,7 +52,7 @@
 ## func [EtlPipelineInspectorDailyStatListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L431>)
 
 ```go
-func EtlPipelineInspectorDailyStatListGet(c *gin.Context)
+func EtlPipelineInspectorDailyStatListGet(c *gin.Context, deps views.Deps)
 ```
 
 EtlPipelineInspectorDailyStatListGet 获取所有队列的每日统计信息 该函数并发查询每个队列在指定天数内的历史统计数据，包括每日处理成功和失败的任务数量
@@ -60,10 +60,10 @@ EtlPipelineInspectorDailyStatListGet 获取所有队列的每日统计信息 该
 路由: GET /api/v1/etl/pipeline/inspector/queues/daily\-stats 请求体: ETLPipelineInspectorDailyStatIn 响应: ETLPipelineInspectorQueueStatOut
 
 <a name="EtlPipelineInspectorQueueListGet"></a>
-## func [EtlPipelineInspectorQueueListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L317>)
+## func [EtlPipelineInspectorQueueListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L316>)
 
 ```go
-func EtlPipelineInspectorQueueListGet(c *gin.Context)
+func EtlPipelineInspectorQueueListGet(c *gin.Context, deps views.Deps)
 ```
 
 EtlPipelineInspectorQueueListGet 获取所有任务队列的完整状态信息 该函数并发获取每个队列的统计数据和分组信息，返回完整的队列状态
@@ -76,7 +76,7 @@ EtlPipelineInspectorQueueListGet 获取所有任务队列的完整状态信息 �
 ## func [EtlPipelineInspectorQueuePause](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L421>)
 
 ```go
-func EtlPipelineInspectorQueuePause(c *gin.Context)
+func EtlPipelineInspectorQueuePause(c *gin.Context, deps views.Deps)
 ```
 
 EtlPipelineInspectorQueuePause 暂停指定队列的处理 该函数将队列暂时停止，不再处理新任务
@@ -89,7 +89,7 @@ EtlPipelineInspectorQueuePause 暂停指定队列的处理 该函数将队列暂
 ## func [EtlPipelineInspectorQueueUnpause](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L411>)
 
 ```go
-func EtlPipelineInspectorQueueUnpause(c *gin.Context)
+func EtlPipelineInspectorQueueUnpause(c *gin.Context, deps views.Deps)
 ```
 
 EtlPipelineInspectorQueueUnpause 恢复指定队列的处理 该函数将暂停的队列重新激活，允许继续处理任务
@@ -99,10 +99,10 @@ EtlPipelineInspectorQueueUnpause 恢复指定队列的处理 该函数将暂停�
 - :name \- 队列名称（URL路径参数）
 
 <a name="EtlPipelineInspectorSchedulerListGet"></a>
-## func [EtlPipelineInspectorSchedulerListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L284>)
+## func [EtlPipelineInspectorSchedulerListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L283>)
 
 ```go
-func EtlPipelineInspectorSchedulerListGet(c *gin.Context)
+func EtlPipelineInspectorSchedulerListGet(c *gin.Context, deps views.Deps)
 ```
 
 EtlPipelineInspectorSchedulerListGet 获取所有定时任务配置 该函数从 etcd 读取全部定时任务配置（cron 与 interval 两种调度模式统一）， 按任务类型名称升序返回完整配置列表，供前端定时任务管理页展示与回填。 etcd 读取结果来自 map，遍历顺序随机；若不排序，同一份配置每次请求的行序都会变化。
@@ -112,10 +112,10 @@ EtlPipelineInspectorSchedulerListGet 获取所有定时任务配置 该函数从
 响应: ETLPipelineInspectorSchedulerListOut
 
 <a name="EtlPipelineInspectorServerListGet"></a>
-## func [EtlPipelineInspectorServerListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L242>)
+## func [EtlPipelineInspectorServerListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L241>)
 
 ```go
-func EtlPipelineInspectorServerListGet(c *gin.Context)
+func EtlPipelineInspectorServerListGet(c *gin.Context, deps views.Deps)
 ```
 
 EtlPipelineInspectorServerListGet 获取所有异步任务处理服务器的信息 该函数通过管道检查器获取所有服务器的状态、配置和当前处理的任务列表
@@ -128,7 +128,7 @@ EtlPipelineInspectorServerListGet 获取所有异步任务处理服务器的信�
 ## func [EtlPipelineInspectorStateTaskArchive](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L689>)
 
 ```go
-func EtlPipelineInspectorStateTaskArchive(c *gin.Context)
+func EtlPipelineInspectorStateTaskArchive(c *gin.Context, deps views.Deps)
 ```
 
 EtlPipelineInspectorStateTaskArchive 批量归档指定状态的所有任务 该函数根据队列、状态和分组条件归档所有匹配的任务，返回归档的任务数量 归档操作将任务移动到归档状态而非永久删除，便于后续审计和恢复
@@ -139,7 +139,7 @@ EtlPipelineInspectorStateTaskArchive 批量归档指定状态的所有任务 该
 ## func [EtlPipelineInspectorStateTaskDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L647>)
 
 ```go
-func EtlPipelineInspectorStateTaskDelete(c *gin.Context)
+func EtlPipelineInspectorStateTaskDelete(c *gin.Context, deps views.Deps)
 ```
 
 EtlPipelineInspectorStateTaskDelete 批量删除指定状态的所有任务 该函数根据队列、状态和分组条件删除所有匹配的任务，返回删除的任务数量
@@ -150,7 +150,7 @@ EtlPipelineInspectorStateTaskDelete 批量删除指定状态的所有任务 该�
 ## func [EtlPipelineInspectorStateTaskRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L727>)
 
 ```go
-func EtlPipelineInspectorStateTaskRun(c *gin.Context)
+func EtlPipelineInspectorStateTaskRun(c *gin.Context, deps views.Deps)
 ```
 
 EtlPipelineInspectorStateTaskRun 批量运行指定状态的所有任务 该函数根据队列、状态和分组条件立即运行所有匹配的任务，返回运行的任务数量 运行操作将任务立即放入队列执行，跳过调度时间限制
@@ -161,7 +161,7 @@ EtlPipelineInspectorStateTaskRun 批量运行指定状态的所有任务 该函�
 ## func [EtlPipelineInspectorTaskArchive](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L792>)
 
 ```go
-func EtlPipelineInspectorTaskArchive(c *gin.Context)
+func EtlPipelineInspectorTaskArchive(c *gin.Context, deps views.Deps)
 ```
 
 EtlPipelineInspectorTaskArchive 归档指定的单个任务 该函数将指定的任务移动到归档状态，而不是永久删除
@@ -175,7 +175,7 @@ EtlPipelineInspectorTaskArchive 归档指定的单个任务 该函数将指定�
 ## func [EtlPipelineInspectorTaskCancelPorcessing](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L848>)
 
 ```go
-func EtlPipelineInspectorTaskCancelPorcessing(c *gin.Context)
+func EtlPipelineInspectorTaskCancelPorcessing(c *gin.Context, deps views.Deps)
 ```
 
 EtlPipelineInspectorTaskCancelPorcessing 取消正在处理中的指定任务 该函数强制停止正在执行的任务（注意：函数名有拼写错误，应为Processing） 取消操作会中断当前正在执行的任务，但不会删除任务记录
@@ -190,7 +190,7 @@ EtlPipelineInspectorTaskCancelPorcessing 取消正在处理中的指定任务 �
 ## func [EtlPipelineInspectorTaskDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L765>)
 
 ```go
-func EtlPipelineInspectorTaskDelete(c *gin.Context)
+func EtlPipelineInspectorTaskDelete(c *gin.Context, deps views.Deps)
 ```
 
 EtlPipelineInspectorTaskDelete 删除指定的单个任务 该函数通过任务ID和队列名称删除指定的异步任务
@@ -204,7 +204,7 @@ EtlPipelineInspectorTaskDelete 删除指定的单个任务 该函数通过任务
 ## func [EtlPipelineInspectorTaskListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L492>)
 
 ```go
-func EtlPipelineInspectorTaskListGet(c *gin.Context)
+func EtlPipelineInspectorTaskListGet(c *gin.Context, deps views.Deps)
 ```
 
 EtlPipelineInspectorTaskListGet 获取指定状态的任务列表 该函数根据队列、状态和分组条件分页查询任务列表，支持多种任务状态查询
@@ -215,7 +215,7 @@ EtlPipelineInspectorTaskListGet 获取指定状态的任务列表 该函数根�
 ## func [EtlPipelineInspectorTaskRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L819>)
 
 ```go
-func EtlPipelineInspectorTaskRun(c *gin.Context)
+func EtlPipelineInspectorTaskRun(c *gin.Context, deps views.Deps)
 ```
 
 EtlPipelineInspectorTaskRun 立即运行指定的单个任务 该函数将指定的任务立即放入队列执行，跳过调度时间
@@ -229,7 +229,7 @@ EtlPipelineInspectorTaskRun 立即运行指定的单个任务 该函数将指定
 ## func [EtlSchedulerTaskCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl_scheduler.go#L87>)
 
 ```go
-func EtlSchedulerTaskCreate(c *gin.Context)
+func EtlSchedulerTaskCreate(c *gin.Context, deps views.Deps)
 ```
 
 EtlSchedulerTaskCreate 创建一个新的定时任务配置。 先校验调度模式互斥，再确保任务类型不重复，最后写入 etcd。
@@ -240,7 +240,7 @@ EtlSchedulerTaskCreate 创建一个新的定时任务配置。 先校验调度�
 ## func [EtlSchedulerTaskDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl_scheduler.go#L179>)
 
 ```go
-func EtlSchedulerTaskDelete(c *gin.Context)
+func EtlSchedulerTaskDelete(c *gin.Context, deps views.Deps)
 ```
 
 EtlSchedulerTaskDelete 删除一个定时任务配置。 仅删除配置本身，不影响已在队列中排队的任务实例。
@@ -251,7 +251,7 @@ EtlSchedulerTaskDelete 删除一个定时任务配置。 仅删除配置本身�
 ## func [EtlSchedulerTaskRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl_scheduler.go#L207>)
 
 ```go
-func EtlSchedulerTaskRun(c *gin.Context)
+func EtlSchedulerTaskRun(c *gin.Context, deps views.Deps)
 ```
 
 EtlSchedulerTaskRun 立即执行一个定时任务。 以该任务当前配置的队列/超时/重试参数将固定载荷投递到队列，触发时间点为当前时刻。
@@ -262,7 +262,7 @@ EtlSchedulerTaskRun 立即执行一个定时任务。 以该任务当前配置�
 ## func [EtlSchedulerTaskToggle](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl_scheduler.go#L149>)
 
 ```go
-func EtlSchedulerTaskToggle(c *gin.Context)
+func EtlSchedulerTaskToggle(c *gin.Context, deps views.Deps)
 ```
 
 EtlSchedulerTaskToggle 切换定时任务的启用状态。 仅调整 Enabled 字段并回写 etcd，不改动其余配置。
@@ -273,7 +273,7 @@ EtlSchedulerTaskToggle 切换定时任务的启用状态。 仅调整 Enabled �
 ## func [EtlSchedulerTaskUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl_scheduler.go#L118>)
 
 ```go
-func EtlSchedulerTaskUpdate(c *gin.Context)
+func EtlSchedulerTaskUpdate(c *gin.Context, deps views.Deps)
 ```
 
 EtlSchedulerTaskUpdate 更新一个已存在的定时任务配置。 先校验调度模式互斥，再确保任务类型存在，最后覆盖写入 etcd。
@@ -290,7 +290,7 @@ func RegisterRoutes(ctx *views.RegisterContext)
 RegisterRoutes 注册 /api/v1/etl ETL管道监控接口路由。 提供ETL（Extract\-Transform\-Load）任务管道的监控和管理功能。
 
 <a name="ETLPipelineInspectorBaseTaskIn"></a>
-## type [ETLPipelineInspectorBaseTaskIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L168-L172>)
+## type [ETLPipelineInspectorBaseTaskIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L167-L171>)
 
 ETLPipelineInspectorBaseTaskIn 是任务查询的基础输入参数结构体 包含队列、状态和分组信息，用于筛选特定状态的任务
 
@@ -303,7 +303,7 @@ type ETLPipelineInspectorBaseTaskIn struct {
 ```
 
 <a name="ETLPipelineInspectorDailyStatIn"></a>
-## type [ETLPipelineInspectorDailyStatIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L176-L178>)
+## type [ETLPipelineInspectorDailyStatIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L175-L177>)
 
 ETLPipelineInspectorDailyStatIn 是查询每日统计信息的输入参数结构体 指定要获取的历史天数，支持预定义的时间范围
 
@@ -314,7 +314,7 @@ type ETLPipelineInspectorDailyStatIn struct {
 ```
 
 <a name="ETLPipelineInspectorQueueListOut"></a>
-## type [ETLPipelineInspectorQueueListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L222>)
+## type [ETLPipelineInspectorQueueListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L221>)
 
 ETLPipelineInspectorQueueListOut 是队列列表查询的输出类型别名 返回所有队列的完整状态信息，键为队列名称
 
@@ -323,7 +323,7 @@ type ETLPipelineInspectorQueueListOut = map[string]*PipelineQueueInfo
 ```
 
 <a name="ETLPipelineInspectorQueueStatOut"></a>
-## type [ETLPipelineInspectorQueueStatOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L226>)
+## type [ETLPipelineInspectorQueueStatOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L225>)
 
 ETLPipelineInspectorQueueStatOut 是队列统计查询的输出类型别名 返回所有队列的每日统计信息，键为队列名称
 
@@ -332,7 +332,7 @@ type ETLPipelineInspectorQueueStatOut = map[string][]*PipelineQueueDailyStat
 ```
 
 <a name="ETLPipelineInspectorSchedulerListOut"></a>
-## type [ETLPipelineInspectorSchedulerListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L218>)
+## type [ETLPipelineInspectorSchedulerListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L217>)
 
 ETLPipelineInspectorSchedulerListOut 是调度器列表查询的输出类型别名 返回所有任务调度器的信息列表
 
@@ -341,7 +341,7 @@ type ETLPipelineInspectorSchedulerListOut = []*PipelineSchedulerInfo
 ```
 
 <a name="ETLPipelineInspectorServerListOut"></a>
-## type [ETLPipelineInspectorServerListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L214>)
+## type [ETLPipelineInspectorServerListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L213>)
 
 ETLPipelineInspectorServerListOut 是服务器列表查询的输出类型别名 返回所有任务处理服务器的信息列表
 
@@ -350,7 +350,7 @@ type ETLPipelineInspectorServerListOut = []*PipelineServerInfo
 ```
 
 <a name="ETLPipelineInspectorSingleTaskIn"></a>
-## type [ETLPipelineInspectorSingleTaskIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L182-L184>)
+## type [ETLPipelineInspectorSingleTaskIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L181-L183>)
 
 ETLPipelineInspectorSingleTaskIn 是单任务操作的输入参数结构体 用于指定要操作的单个任务所属的队列
 
@@ -361,7 +361,7 @@ type ETLPipelineInspectorSingleTaskIn struct {
 ```
 
 <a name="ETLPipelineInspectorStateTaskDeleteIn"></a>
-## type [ETLPipelineInspectorStateTaskDeleteIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L198-L202>)
+## type [ETLPipelineInspectorStateTaskDeleteIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L197-L201>)
 
 ETLPipelineInspectorStateTaskDeleteIn 是删除特定状态任务的输入参数结构体 用于批量删除指定状态的任务
 
@@ -374,7 +374,7 @@ type ETLPipelineInspectorStateTaskDeleteIn struct {
 ```
 
 <a name="ETLPipelineInspectorStateTaskRunIn"></a>
-## type [ETLPipelineInspectorStateTaskRunIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L206-L210>)
+## type [ETLPipelineInspectorStateTaskRunIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L205-L209>)
 
 ETLPipelineInspectorStateTaskRunIn 是运行特定状态任务的输入参数结构体 用于批量重新运行指定状态的任务
 
@@ -387,7 +387,7 @@ type ETLPipelineInspectorStateTaskRunIn struct {
 ```
 
 <a name="ETLPipelineInspectorTaskListIn"></a>
-## type [ETLPipelineInspectorTaskListIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L188-L194>)
+## type [ETLPipelineInspectorTaskListIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L187-L193>)
 
 ETLPipelineInspectorTaskListIn 是任务列表查询的输入参数结构体 包含分页信息和任务筛选条件，用于获取特定状态的任务列表
 
@@ -402,7 +402,7 @@ type ETLPipelineInspectorTaskListIn struct {
 ```
 
 <a name="ETLPipelineInspectorTaskListOut"></a>
-## type [ETLPipelineInspectorTaskListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L231-L234>)
+## type [ETLPipelineInspectorTaskListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L230-L233>)
 
 ETLPipelineInspectorTaskListOut 是任务列表查询的输出结构。 Items 为当前页任务，Total 为当前队列 / 状态 / 任务类型筛选下的任务总数， 使前端分页与筛选保持同一口径。
 
@@ -460,7 +460,7 @@ type EtlSchedulerTaskToggleIn struct {
 ```
 
 <a name="PipelineGroupInfo"></a>
-## type [PipelineGroupInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L65-L68>)
+## type [PipelineGroupInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L64-L67>)
 
 PipelineGroupInfo 表示任务分组信息 用于展示聚合任务的组统计信息
 
@@ -472,7 +472,7 @@ type PipelineGroupInfo struct {
 ```
 
 <a name="PipelineProcessingTaskInfo"></a>
-## type [PipelineProcessingTaskInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L24-L31>)
+## type [PipelineProcessingTaskInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L23-L30>)
 
 PipelineProcessingTaskInfo 表示正在处理中的任务信息 用于 API 响应中展示当前正在执行的任务详情
 
@@ -488,7 +488,7 @@ type PipelineProcessingTaskInfo struct {
 ```
 
 <a name="PipelineQueueDailyStat"></a>
-## type [PipelineQueueDailyStat](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L160-L164>)
+## type [PipelineQueueDailyStat](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L159-L163>)
 
 PipelineQueueDailyStat 表示队列的每日统计信息 用于展示队列的历史性能指标，支持趋势分析和监控
 
@@ -501,7 +501,7 @@ type PipelineQueueDailyStat struct {
 ```
 
 <a name="PipelineQueueInfo"></a>
-## type [PipelineQueueInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L72-L90>)
+## type [PipelineQueueInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L71-L89>)
 
 PipelineQueueInfo 表示异步任务队列的完整状态信息 包含队列的统计数据和当前状态，用于监控和诊断队列健康状况
 
@@ -528,7 +528,7 @@ type PipelineQueueInfo struct {
 ```
 
 <a name="PipelineSchedulerInfo"></a>
-## type [PipelineSchedulerInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L49-L61>)
+## type [PipelineSchedulerInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L48-L60>)
 
 PipelineSchedulerInfo 表示任务调度器信息 用于展示定时任务（cron/interval 两种调度模式统一）的完整配置，供前端管理页展示与回填。 TypeName 是任务的唯一标识（即 etcd 配置键后缀），其余字段与 SchedulerTaskConfig 对应。
 
@@ -549,7 +549,7 @@ type PipelineSchedulerInfo struct {
 ```
 
 <a name="PipelineServerInfo"></a>
-## type [PipelineServerInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L35-L44>)
+## type [PipelineServerInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L34-L43>)
 
 PipelineServerInfo 表示异步任务处理服务器信息 用于展示当前运行的任务处理服务器的状态和配置
 
@@ -567,7 +567,7 @@ type PipelineServerInfo struct {
 ```
 
 <a name="PipelineTaskInfo"></a>
-## type [PipelineTaskInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L94-L112>)
+## type [PipelineTaskInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L93-L111>)
 
 PipelineTaskInfo 表示单个异步任务的详细信息 包含任务的完整生命周期信息，用于任务监控和管理
 
@@ -594,7 +594,7 @@ type PipelineTaskInfo struct {
 ```
 
 <a name="NewPipelineTaskInfo"></a>
-### func [NewPipelineTaskInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L122>)
+### func [NewPipelineTaskInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/etl.go#L121>)
 
 ```go
 func NewPipelineTaskInfo(raw *asynq.TaskInfo) *PipelineTaskInfo

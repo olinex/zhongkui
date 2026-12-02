@@ -40,7 +40,7 @@ var describeDepsCmd = &cobra.Command{
 		// 预解析 universal translator，使 translate.T 全局可用。
 		_ = provider.MustInvokeUniversalTranslator(i)
 
-		reg, err := provider.NewDependencyRegistry(ctx, i)
+		reg, err := provider.NewDependencyRegistry(i)
 		if err != nil {
 			pterm.Error.Println(err.Error())
 			return nil

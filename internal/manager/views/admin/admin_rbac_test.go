@@ -11,6 +11,8 @@ import (
 	"github.com/gin-gonic/gin"
 	. "github.com/smartystreets/goconvey/convey"
 
+	"zhongkuisec.com/zhongkui/internal/manager/views"
+
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
@@ -30,7 +32,6 @@ func setupRbacTestRouterWithDB(db *database.DB) *gin.Engine {
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
 		c.Set(middlewares.NamespaceCtxName, base.DefaultNamespace)
 		c.Next()
 	})
@@ -53,7 +54,7 @@ func TestRbacPolicyTemplateListGet(t *testing.T) {
 
 	Convey("测试RBAC策略模板列表获取", t, func() {
 		r := setupRbacTestRouterWithDB(db)
-		r.POST("/rbac-policy-template/list", RbacPolicyTemplateListGet)
+		r.POST("/rbac-policy-template/list", views.Bind(newAdminTestDeps(db, nil), RbacPolicyTemplateListGet))
 
 		Convey("成功获取策略模板", func() {
 			body, _ := json.Marshal(map[string]any{"page": 1, "pageSize": 10})
@@ -91,7 +92,7 @@ func TestRbacPolicyTemplateListKeywordIsolation(t *testing.T) {
 				FirstOrCreate(template).Error, ShouldBeNil)
 		}
 		r := setupRbacTestRouterWithDB(db)
-		r.POST("/rbac-policy-template/list", RbacPolicyTemplateListGet)
+		r.POST("/rbac-policy-template/list", views.Bind(newAdminTestDeps(db, nil), RbacPolicyTemplateListGet))
 
 		list := func(body map[string]any) map[string]any {
 			data, _ := json.Marshal(body)
