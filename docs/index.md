@@ -38,7 +38,7 @@
 - [第 10 章：与 AI 助手共创 Rego 规则](curated/tutorials/10-ai-cocreate-rego.md) — 用内置共创技能澄清风险场景、起草并验证 Rego 规则，经审批写入标签规则。（教程；策展）
 - [第 11 章：周期性报告讲解](curated/tutorials/11-periodic-report.md) — 理解报告技能、计划与运行记录，创建并手动执行一次周期性报告。（教程；策展）
 - [第 12 章：与 AI 助手共创周期性报告](curated/tutorials/12-ai-cocreate-periodic-report.md) — 用内置共创技能访谈报告画像，生成报告技能并排入周期计划。（教程；策展）
-- [第 13 章：租户、用户、权限与用户组](curated/tutorials/13-tenant-user-permission.md) — 创建租户与用户，用用户组和 RBAC 策略完成多租户隔离与授权。（教程；策展）
+- [第 13 章：租户、用户、角色、权限与用户组](curated/tutorials/13-tenant-user-permission.md) — 创建租户与用户，用角色、用户组和 RBAC 策略完成多租户隔离与授权，并用邀请码引入已有账号。（教程；策展）
 
 ## 核心概念
 
@@ -89,7 +89,7 @@
 - [前端功能开关与不可用态](curated/explanation/frontend-feature-flags.md) — 说明前端功能开关的接入方式与不可用态呈现约定。
 - [第 0 章：教程总览与系列路线](curated/tutorials/00-roadmap.md) — 说明系列 13 章的依赖顺序、两条推荐路线与阅读前的整体准备。
 - [第 8 章：如何接入 AI](curated/tutorials/08-ai-setup.md) — 在 LLM 配置中登记对话与向量化模型、绑定档位，启用 AI 助手。
-- [第 13 章：租户、用户、权限与用户组](curated/tutorials/13-tenant-user-permission.md) — 创建租户与用户，用用户组和 RBAC 策略完成多租户隔离与授权。
+- [第 13 章：租户、用户、角色、权限与用户组](curated/tutorials/13-tenant-user-permission.md) — 创建租户与用户，用角色、用户组和 RBAC 策略完成多租户隔离与授权，并用邀请码引入已有账号。
 
 ### 安全运营
 
