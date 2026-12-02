@@ -143,10 +143,10 @@ const searchTableRef = useTemplateRef("searchTableRef");
 // 默认排序：按抓包时间倒序，最新记录置顶
 const defaultOrderBy: SortItem[] = [{ key: "timestamp", order: "desc" }];
 
-// projectFields 字段投影：列表仅返回可见列 + 行操作定位字段（id/namespace，http-transport 另含 traceID），
+// projectFields 字段投影：列表仅返回可见列 + 行操作定位字段（id/tenant，http-transport 另含 traceID），
 // 行详情/收藏样例/堆栈下钻经 detail 接口拉取全字段
 const projectFields = (visible: string[]): string[] => {
-  return ["id", "namespace", ...(type.value === "http-transport" ? ["traceID"] : []), ...visible];
+  return ["id", "tenant", ...(type.value === "http-transport" ? ["traceID"] : []), ...visible];
 };
 
 const detailDialog = ref(false);
@@ -179,7 +179,7 @@ const openStack = async (item: Record<string, unknown>): Promise<void> => {
 const plaintextDialogRef = useTemplateRef("plaintextDialogRef");
 const plaintextLoading = ref("");
 
-// filterHeaderMeta 高级筛选可选字段的静态元信息（由后端 OPTIONS 返回，已过滤时间窗口与命名空间）；
+// filterHeaderMeta 高级筛选可选字段的静态元信息（由后端 OPTIONS 返回，已过滤时间窗口与租户）；
 // 标题与说明随当前链路类型动态解析，由 searchHeaders 计算属性统一派生
 const filterHeaderMeta = ref<Array<Omit<FilterByOption, "title" | "description">>>([]);
 
@@ -549,7 +549,7 @@ const actionsHeader: TableHeader = {
 const headers = computed((): Array<TableHeader> => {
   // 常用审计字段默认展示；其余全量模型字段在列设置菜单中罗列并默认隐藏
   const common: Array<TableHeader> = [
-    h("namespace"),
+    h("tenant"),
     { ...h("timestamp", BackendDataType.DATETIME), sortable: true },
     h("createdAt", BackendDataType.DATETIME),
     h("sessionID", BackendDataType.UUID),
@@ -637,7 +637,7 @@ const currentFrom = (): {
 };
 
 // buildFilter 查询载荷过滤器：在高级条件基础上强制注入时间窗口；
-// 命名空间由 X-Namespace 请求头统一确定，不再作为过滤条件下发。
+// 租户由 X-Tenant 请求头统一确定，不再作为过滤条件下发。
 // 任一时间范围缺失时返回 null，SearchTable 跳过本次查询（如翻页/切换类型时兜底）
 const buildFilter = (base: Record<string, FilterByItem>): Record<string, FilterByItem> | null => {
   const from = currentFrom();
@@ -776,9 +776,9 @@ watch(type, async () => {
   await searchTableRef.value?.query();
 });
 
-// 命名空间由全局按钮统一切换（appStore.namespace）：切换后回到第一页并刷新列表
+// 租户由全局按钮统一切换（appStore.tenant）：切换后回到第一页并刷新列表
 watch(
-  () => appStore.namespace,
+  () => appStore.tenant,
   async () => {
     await searchTableRef.value?.query();
   },
@@ -829,9 +829,9 @@ const favoriteSampleAction = async (item: Record<string, unknown>): Promise<void
       // 行定位字段（id）与分页计数（total）非模型字段，从样例文档中剔除
       delete input.id;
       delete input.total;
-      // 样例归属当前请求命名空间：将输入文档的 namespace 归一为当前命名空间，
-      // 保证样例与命名空间自洽（流量记录经命名空间过滤查询，通常一致，此处兜底）
-      input.namespace = appStore.namespace;
+      // 样例归属当前请求租户：将输入文档的 tenant 归一为当前租户，
+      // 保证样例与租户自洽（流量记录经租户过滤查询，通常一致，此处兜底）
+      input.tenant = appStore.tenant;
       await getSimpleResponse(
         tagRuleSampleCreate({
           model: modelKey,
@@ -906,7 +906,7 @@ const detailFields = computed((): DetailField[] => {
     return [];
   }
   const metaKeys = [
-    "namespace",
+    "tenant",
     "timestamp",
     "createdAt",
     "sessionID",

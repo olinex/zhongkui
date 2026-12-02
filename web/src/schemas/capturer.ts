@@ -2,14 +2,14 @@ import * as yup from "yup";
 
 import { parseBpf } from "@/utils/bpfExpr";
 
-const namespace = yup
+const tenant = yup
   .string()
   .trim()
   .nonNullable()
   .required()
   .min(3)
   .max(32)
-  .label("model.capturer.field.namespace");
+  .label("model.capturer.field.tenant");
 const name = yup
   .string()
   .trim()
@@ -81,7 +81,7 @@ export const updateCapturerSchema = yup.object({
 });
 
 export const createCapturerSchema = yup.object({
-  namespace,
+  tenant,
   name,
   version,
   device,

@@ -51,7 +51,7 @@ func NewSessionDB(t testing.TB) *database.DB {
 }
 
 // NewKnowledgeDB 构造知识库/长期记忆测试用的 sqlite 内存库并迁移知识文档、知识分块与长期记忆表
-// （sqlite 不支持 pgvector/tsvector，用例只覆盖空命名空间与不触发向量写入的路径）。
+// （sqlite 不支持 pgvector/tsvector，用例只覆盖空租户与不触发向量写入的路径）。
 func NewKnowledgeDB(t testing.TB) *database.DB {
 	t.Helper()
 	gdb, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{Logger: logger.Discard})

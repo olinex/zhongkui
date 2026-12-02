@@ -21,9 +21,9 @@ export interface NavChild {
   icon: string;
   routeName: string;
   params?: Record<string, string>;
-  // 是否受命名空间影响：为 true 时在侧边栏子项上叠加 Namespace 标识，
-  // 指明该页面随命名空间切换而变化；false 或缺省表示与命名空间无关
-  namespaceScoped?: boolean;
+  // 是否受租户影响：为 true 时在侧边栏子项上叠加 Tenant 标识，
+  // 指明该页面随租户切换而变化；false 或缺省表示与租户无关
+  tenantScoped?: boolean;
   // 所属功能开关键：设置后该子项随对应功能开关（关闭时）置为不可用态，但仍展示
   feature?: string;
   // 所需权限点：设置后该子项仅在当前用户具备该权限时可见（数组为「任一命中」）
@@ -44,8 +44,8 @@ export interface NavGroup {
   activationRoute?: string;
 }
 
-// NavBadgeKind 导航项标识的种类：lock 表示功能不可用，namespace 表示该页面受命名空间影响。
-export type NavBadgeKind = "lock" | "namespace";
+// NavBadgeKind 导航项标识的种类：lock 表示功能不可用，tenant 表示该页面受租户影响。
+export type NavBadgeKind = "lock" | "tenant";
 
 // navigationGroups 侧边栏导航的完整分组声明。
 export const navigationGroups: NavGroup[] = [
@@ -58,21 +58,21 @@ export const navigationGroups: NavGroup[] = [
         title: "navbar.tagEvent.tagRule",
         icon: "mdi-label",
         routeName: "Tag Rule List",
-        namespaceScoped: true,
+        tenantScoped: true,
         perm: Perm.tag.rule.list,
       },
       {
         title: "navbar.tagEvent.tagEventRule",
         icon: "mdi-alert-decagram",
         routeName: "Tag Event Rule List",
-        namespaceScoped: true,
+        tenantScoped: true,
         perm: Perm.tag.eventRule.list,
       },
       {
         title: "navbar.tagEvent.record",
         icon: "mdi-history",
         routeName: "Tag Event Record List",
-        namespaceScoped: true,
+        tenantScoped: true,
         perm: Perm.tag.record.list,
       },
     ],
@@ -87,7 +87,7 @@ export const navigationGroups: NavGroup[] = [
         icon: "mdi-ip-network",
         routeName: "Traffic List",
         params: { type: "ipv4-tcp" },
-        namespaceScoped: true,
+        tenantScoped: true,
         perm: Perm.traffic.ipv4Tcp.list,
       },
       {
@@ -95,7 +95,7 @@ export const navigationGroups: NavGroup[] = [
         icon: "mdi-ip-network-outline",
         routeName: "Traffic List",
         params: { type: "ipv6-tcp" },
-        namespaceScoped: true,
+        tenantScoped: true,
         perm: Perm.traffic.ipv6Tcp.list,
       },
       {
@@ -103,7 +103,7 @@ export const navigationGroups: NavGroup[] = [
         icon: "mdi-web",
         routeName: "Traffic List",
         params: { type: "http-transport" },
-        namespaceScoped: true,
+        tenantScoped: true,
         perm: Perm.traffic.httpTransport.list,
       },
     ],
@@ -117,35 +117,35 @@ export const navigationGroups: NavGroup[] = [
         title: "navbar.notification.channel",
         icon: "mdi-email-multiple",
         routeName: "Notification Channel List",
-        namespaceScoped: true,
+        tenantScoped: true,
         perm: Perm.notification.channel.list,
       },
       {
         title: "navbar.notification.target",
         icon: "mdi-account-arrow-right-outline",
         routeName: "Notification Target List",
-        namespaceScoped: true,
+        tenantScoped: true,
         perm: Perm.notification.target.list,
       },
       {
         title: "navbar.notification.group",
         icon: "mdi-account-group-outline",
         routeName: "Notification Group List",
-        namespaceScoped: true,
+        tenantScoped: true,
         perm: Perm.notification.group.list,
       },
       {
         title: "navbar.notification.template",
         icon: "mdi-file-document-edit-outline",
         routeName: "Notification Template List",
-        namespaceScoped: true,
+        tenantScoped: true,
         perm: Perm.notification.template.list,
       },
       {
         title: "navbar.notification.record",
         icon: "mdi-history",
         routeName: "Notification Record List",
-        namespaceScoped: true,
+        tenantScoped: true,
         perm: Perm.notification.record.list,
       },
     ],
@@ -162,8 +162,8 @@ export const navigationGroups: NavGroup[] = [
         title: "navbar.ai.knowledge",
         icon: "mdi-book-open-variant",
         routeName: "AI Knowledge List",
-        namespaceScoped: true,
-        // 知识库分「当前命名空间（可写）」与「系统知识库（只读共享）」两个分栏，两者权限点不同：
+        tenantScoped: true,
+        // 知识库分「当前租户（可写）」与「系统知识库（只读共享）」两个分栏，两者权限点不同：
         // 租户报告读者只持有系统范围，若只按租户范围判定会连只读分栏一起隐藏
         perm: [Perm.ai.doc.list, Perm.ai.doc.systemList],
       },
@@ -171,21 +171,21 @@ export const navigationGroups: NavGroup[] = [
         title: "navbar.ai.memory",
         icon: "mdi-brain",
         routeName: "AI Memory List",
-        namespaceScoped: true,
+        tenantScoped: true,
         perm: Perm.ai.memory.list,
       },
       {
         title: "navbar.ai.skill",
         icon: "mdi-lightning-bolt-outline",
         routeName: "AI Skill List",
-        namespaceScoped: true,
+        tenantScoped: true,
         perm: Perm.ai.skill.list,
       },
       {
         title: "navbar.ai.periodicReport",
         icon: "mdi-file-chart-outline",
         routeName: "AI Periodic Report List",
-        namespaceScoped: true,
+        tenantScoped: true,
         perm: Perm.ai.periodicReport.planList,
       },
     ],
@@ -194,7 +194,7 @@ export const navigationGroups: NavGroup[] = [
     title: "navbar.etl.self",
     icon: "mdi-timetable",
     value: "etl",
-    // ETL 是全局资源（队列 / 任务 / 定时任务不按命名空间隔离），其权限点登记为
+    // ETL 是全局资源（队列 / 任务 / 定时任务不按租户隔离），其权限点登记为
     // scope=system，只属于平台角色；租户角色不具备，故按权限点隐藏而非仅靠接口 403
     childrens: [
       {
@@ -232,38 +232,38 @@ export const navigationGroups: NavGroup[] = [
         title: "navbar.admin.user",
         icon: "mdi-account",
         routeName: "Admin User List",
-        // 用户按 owner_namespace 归属、并按当前命名空间的成员关系可见（租户自治后随命名空间变化）
-        namespaceScoped: true,
+        // 用户按 owner_tenant 归属、并按当前租户的成员关系可见（租户自治后随租户变化）
+        tenantScoped: true,
         perm: Perm.admin.user.list,
       },
       {
         title: "navbar.admin.role",
         icon: "mdi-shield-account",
         routeName: "Admin Role List",
-        // 角色按 owner_namespace 归属裁剪：当前命名空间角色 + 共享内置角色
-        namespaceScoped: true,
+        // 角色按 owner_tenant 归属裁剪：当前租户角色 + 共享内置角色
+        tenantScoped: true,
         perm: Perm.admin.role.list,
       },
       {
         title: "navbar.admin.group",
         icon: "mdi-account-group",
         routeName: "Admin Group List",
-        // 用户组按 owner_namespace 归属裁剪：当前命名空间用户组 + 共享内置用户组
-        namespaceScoped: true,
+        // 用户组按 owner_tenant 归属裁剪：当前租户用户组 + 共享内置用户组
+        tenantScoped: true,
         perm: Perm.admin.group.list,
       },
       {
-        title: "navbar.admin.namespace",
+        title: "navbar.admin.tenant",
         icon: "mdi-tag-multiple",
-        routeName: "Admin Namespace List",
-        perm: Perm.admin.namespace.list,
+        routeName: "Admin Tenant List",
+        perm: Perm.admin.tenant.list,
       },
       {
         title: "navbar.admin.capturer",
         icon: "mdi-lan",
         routeName: "Admin Capturer List",
-        // 采集器列表固定按 X-Namespace 裁剪，属命名空间隔离资源
-        namespaceScoped: true,
+        // 采集器列表固定按 X-Tenant 裁剪，属租户隔离资源
+        tenantScoped: true,
         perm: Perm.admin.capturer.list,
       },
       {
@@ -276,7 +276,7 @@ export const navigationGroups: NavGroup[] = [
         title: "navbar.datasource.self",
         icon: "mdi-database-import-outline",
         routeName: "Datasource List",
-        namespaceScoped: true,
+        tenantScoped: true,
         perm: Perm.datasource.list,
       },
       {
@@ -347,15 +347,15 @@ export function navChildByRoute(routeName: string): NavChild | undefined {
   return undefined;
 }
 
-// navBadgeOf 解析导航项标识：功能不可用优先于受命名空间影响——页面既然已经不可用，再说明它是否
-// 随命名空间变化已无意义，故两者同时命中时只返回 lock；均未命中时无标识。父级与子级共用此规则，
+// navBadgeOf 解析导航项标识：功能不可用优先于受租户影响——页面既然已经不可用，再说明它是否
+// 随租户变化已无意义，故两者同时命中时只返回 lock；均未命中时无标识。父级与子级共用此规则，
 // 使其标识语义始终一致。
 export function navBadgeOf(
   unavailable: boolean,
-  namespaceScoped: boolean,
+  tenantScoped: boolean,
 ): NavBadgeKind | undefined {
   if (unavailable) {
     return "lock";
   }
-  return namespaceScoped ? "namespace" : undefined;
+  return tenantScoped ? "tenant" : undefined;
 }

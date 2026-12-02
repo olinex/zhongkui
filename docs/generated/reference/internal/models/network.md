@@ -40,11 +40,11 @@
 - [type HttpBase](<#HttpBase>)
 - [type HttpFingerprint](<#HttpFingerprint>)
 - [type HttpRequestBody](<#HttpRequestBody>)
-  - [func NewHttpRequestBody\(ctx context.Context, client \*s3.S3Client, req \*http.Request, namespace string\) \(\*HttpRequestBody, error\)](<#NewHttpRequestBody>)
+  - [func NewHttpRequestBody\(ctx context.Context, client \*s3.S3Client, req \*http.Request, tenant string\) \(\*HttpRequestBody, error\)](<#NewHttpRequestBody>)
 - [type HttpRequestHeaders](<#HttpRequestHeaders>)
   - [func NewHttpRequestHeaders\(req \*http.Request\) \*HttpRequestHeaders](<#NewHttpRequestHeaders>)
 - [type HttpResponseBody](<#HttpResponseBody>)
-  - [func NewHttpResponseBody\(ctx context.Context, client \*s3.S3Client, resp \*http.Response, namespace string\) \(\*HttpResponseBody, error\)](<#NewHttpResponseBody>)
+  - [func NewHttpResponseBody\(ctx context.Context, client \*s3.S3Client, resp \*http.Response, tenant string\) \(\*HttpResponseBody, error\)](<#NewHttpResponseBody>)
 - [type HttpResponseHeaders](<#HttpResponseHeaders>)
   - [func NewHttpResponseHeaders\(resp \*http.Response\) \*HttpResponseHeaders](<#NewHttpResponseHeaders>)
 - [type HttpTLS](<#HttpTLS>)
@@ -315,10 +315,10 @@ type BaseMeta struct {
     // WARN：gorm 的 clickhouse driver 有着严重的 bug
     // 在进行FindInBatches时， 若返回的数据数量超过 batchSize，会根据主键排序
     // 若此时表没有主键， 会导致报错 primary key required，因此 clickhouse 表必须设置一个伪主键，且不能是联合主键
-    Namespace string             `gorm:"type:LowCardinality(String) CODEC(ZSTD(3));primaryKey" json:"namespace"` // 命名空间名称
-    Capture   string             `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"capture"`              // 抓包实例标识
-    Version   string             `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"version"`              // 数据版本
-    SessionID serializer.HexUUID `gorm:"type:UUID CODEC(ZSTD(3))" json:"sessionID"`                              // 会话唯一标识
+    Tenant    string             `gorm:"type:LowCardinality(String) CODEC(ZSTD(3));primaryKey" json:"tenant"` // 租户名称
+    Capture   string             `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"capture"`           // 抓包实例标识
+    Version   string             `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"version"`           // 数据版本
+    SessionID serializer.HexUUID `gorm:"type:UUID CODEC(ZSTD(3))" json:"sessionID"`                           // 会话唯一标识
 }
 ```
 
@@ -896,7 +896,7 @@ type HttpRequestBody struct {
 ### func [NewHttpRequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L931>)
 
 ```go
-func NewHttpRequestBody(ctx context.Context, client *s3.S3Client, req *http.Request, namespace string) (*HttpRequestBody, error)
+func NewHttpRequestBody(ctx context.Context, client *s3.S3Client, req *http.Request, tenant string) (*HttpRequestBody, error)
 ```
 
 NewHttpRequestBody 构建HTTP请求正文信息 将解压后的请求体上传至 S3，并以内容摘要作为对象键实现去重存储。 摘要密钥与 S3 加密密钥均由请求正文字段的标签就地派生，与落库序列化器同源。
@@ -1122,7 +1122,7 @@ type HttpResponseBody struct {
 ### func [NewHttpResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L973>)
 
 ```go
-func NewHttpResponseBody(ctx context.Context, client *s3.S3Client, resp *http.Response, namespace string) (*HttpResponseBody, error)
+func NewHttpResponseBody(ctx context.Context, client *s3.S3Client, resp *http.Response, tenant string) (*HttpResponseBody, error)
 ```
 
 NewHttpResponseBody 构建HTTP响应正文信息 将解压后的响应体上传至 S3，并以内容摘要作为对象键实现去重存储。 摘要密钥与 S3 加密密钥均由响应正文字段的标签就地派生，与落库序列化器同源。
@@ -1369,7 +1369,7 @@ HttpTransport 表示HTTP传输层信息 完整的HTTP传输数据模型，组合
 
 结构组成:
 
-- BaseMeta: 基础元数据，包含命名空间、捕获器、版本和会话ID
+- BaseMeta: 基础元数据，包含租户、捕获器、版本和会话ID
 - FusedMeta: 融合元数据，包含帧堆栈信息
 - HttpBase: HTTP基础信息，包含客户端/服务器IP端口和协议版本
 - TcpFingerprint: TCP指纹信息，包含客户端/服务端OS、签名与MTU特征
@@ -2569,7 +2569,7 @@ type ModelBuilder struct {
     Truncated     bool                    // 数据包是否被截断
     CaptureLength uint32                  // 捕获的数据包长度
     SessionID     serializer.HexUUID      // 会话ID，唯一标识一次数据捕获会话
-    Source        reporter_v1.ResourceRaw // 数据源信息（命名空间、捕获器、版本等）
+    Source        reporter_v1.ResourceRaw // 数据源信息（租户、捕获器、版本等）
     LinkType      layers.LinkType         // pcap 链路类型，决定解析起始层级与链路槽位含义
     Level         LayerLevel              // 数据包的最高解析层级
     Stack         LayerStack              // 网络层堆栈信息
@@ -2590,7 +2590,7 @@ NewPacketModelBuilderWithLinkType 创建带链路类型的数据包模型构建�
 
 - packet: gopacket.Packet 类型，原始网络数据包
 - sessionID: serializer.HexUUID 类型，数据捕获会话的唯一标识
-- source: reporter\_v1.ResourceRaw 类型，数据源信息（命名空间、捕获器、版本）
+- source: reporter\_v1.ResourceRaw 类型，数据源信息（租户、捕获器、版本）
 - linkType: layers.LinkType 类型，pcap 文件真实链路类型
 
 返回值:
@@ -2734,7 +2734,7 @@ NewNetworkFrame 将数据包的网络层堆栈展平为 NetworkStack 记录列�
 参数:
 
 - stack: 数据包的网络层堆栈信息
-- meta: 数据包的基础元数据（命名空间、捕获器、版本、会话ID等）
+- meta: 数据包的基础元数据（租户、捕获器、版本、会话ID等）
 - timestamp: 数据包的捕获时间戳
 
 返回值:
@@ -2926,7 +2926,7 @@ PacketIPv4 表示完整的IPv4网络数据包 该结构体组合了链路无关�
 
 查询优化:
 
-- 排序键包含namespace、capture、version、session\_id、link\_type等维度
+- 排序键包含tenant、capture、version、session\_id、link\_type等维度
 - 支持按源/目的IP、协议类型、链路槽位等字段快速过滤
 - 时间戳分区支持高效的时间范围查询
 
@@ -3422,7 +3422,7 @@ NewPrismHeaders 从 gopacket PrismHeader 层创建 PrismHeaders
 <a name="RadioTapHeaders"></a>
 ## type [RadioTapHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/dot11.go#L12-L17>)
 
-RadioTapHeaders 表示 RadioTap 无线抓包元数据头部 RadioTap 的详细字段位于 gopacket 的命名空间结构中，这里仅固化稳定的版本与长度， 其余链路信息仍完整保留在数据包的 layer\_stack 中。
+RadioTapHeaders 表示 RadioTap 无线抓包元数据头部 RadioTap 的详细字段位于 gopacket 的租户结构中，这里仅固化稳定的版本与长度， 其余链路信息仍完整保留在数据包的 layer\_stack 中。
 
 ```go
 type RadioTapHeaders struct {
@@ -3445,7 +3445,7 @@ NewRadioTapHeaders 从 gopacket RadioTap 层创建 RadioTapHeaders
 <a name="RowMeta"></a>
 ## type [RowMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L126-L128>)
 
-RowMeta 行唯一标识元数据 为流量数据行提供全局唯一 ID，供行详情接口按 namespace \+ id 定位单行
+RowMeta 行唯一标识元数据 为流量数据行提供全局唯一 ID，供行详情接口按 tenant \+ id 定位单行
 
 ```go
 type RowMeta struct {

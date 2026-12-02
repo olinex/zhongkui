@@ -130,7 +130,7 @@ func (m *mockTCPPacket) TcpFingerprint() *n.PacketTCPFingerprint {
 func newMockTCPPacket() *mockTCPPacket {
 	return &mockTCPPacket{
 		meta: &n.BaseMeta{
-			Namespace: "test-namespace",
+			Tenant:    "test-tenant",
 			Capture:   "test-capture",
 			Version:   "1.0.0",
 			SessionID: serializer.HexUUID{0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF, 0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF},
@@ -238,7 +238,7 @@ func TestTCPPacketInterface(t *testing.T) {
 			packet := newMockTCPPacket()
 
 			So(packet, ShouldNotBeNil)
-			So(packet.Meta().Namespace, ShouldEqual, "test-namespace")
+			So(packet.Meta().Tenant, ShouldEqual, "test-tenant")
 			So(packet.SrcAddr().String(), ShouldEqual, "192.168.1.100")
 			So(packet.DstAddr().String(), ShouldEqual, "10.0.0.1")
 			So(packet.SrcPort(), ShouldEqual, 8080)

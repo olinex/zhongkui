@@ -30,15 +30,15 @@ const props = defineProps<{
 // 不承载后端下发的具体不可用原因（技术细节长且随实现变化，交由说明页承载）
 const TOOLTIP_MAX_WIDTH = 132;
 
-// 标识的图标与语义色成对定义：锁定是不可用**状态**，用 warning；命名空间是**归属**而非状态，
+// 标识的图标与语义色成对定义：锁定是不可用**状态**，用 warning；租户是**归属**而非状态，
 // 用 primary（语义色只表达状态，禁止用于表达归属关系）
 const APPEARANCE = {
   lock: { icon: "mdi-lock-outline", color: "warning" },
-  namespace: { icon: "mdi-alpha-n-box-outline", color: "primary" },
+  tenant: { icon: "mdi-alpha-n-box-outline", color: "primary" },
 } as const;
 
 // tooltip 标识说明：一律取短文案（见 TOOLTIP_MAX_WIDTH），保证单行展示
 const tooltip = computed(() =>
-  i18n.global.t(props.kind === "lock" ? "navbar.featureUnavailable" : "navbar.namespaceScoped"),
+  i18n.global.t(props.kind === "lock" ? "navbar.featureUnavailable" : "navbar.tenantScoped"),
 );
 </script>

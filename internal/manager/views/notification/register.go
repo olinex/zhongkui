@@ -11,12 +11,12 @@ import (
 
 // RegisterRoutes 注册 /api/v1/notification 通知管理接口路由。
 // 通知分类下的渠道 / 目标 / 组 / 发送记录管理，与标签事件同级的独立分类。
-// 认证 / RBAC / 命名空间等公共中间件挂在父组上继承；核心库、消息池与投递客户端等
+// 认证 / RBAC / 租户等公共中间件挂在父组上继承；核心库、消息池与投递客户端等
 // 静态依赖经 views.Bind 在注册期注入。
 func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl) {
 	notificationGroup := group.Group(
 		"/notification", // 通知接口路径前缀
-		// 统一访问控制链：命名空间提取 → 租户校验 → 认证（租户范围内）→ RBAC → 授权
+		// 统一访问控制链：租户提取 → 租户校验 → 认证（租户范围内）→ RBAC → 授权
 		access.Tenant...,
 	)
 
@@ -167,9 +167,9 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 				Invokable: true,
 			}),
 		)
-		// 创建通知组 - 可标记为命名空间默认组
+		// 创建通知组 - 可标记为租户默认组
 		groupGroup.POST("/create", views.Bind(deps, NotificationGroupCreate))
-		views.RegisterApi(groupGroup, "/create", "创建通知组 - 可标记为命名空间默认组", views.WithMethod(http.MethodPost, views.WithBodyInput[NotificationGroupCreateIn]()))
+		views.RegisterApi(groupGroup, "/create", "创建通知组 - 可标记为租户默认组", views.WithMethod(http.MethodPost, views.WithBodyInput[NotificationGroupCreateIn]()))
 		// 通知组详情查询 - 含已绑定目标列表
 		groupGroup.POST("/:id/get", views.Bind(deps, NotificationGroupDetailGet))
 		views.RegisterApi(groupGroup, "/:id/get", "通知组详情查询 - 含已绑定目标列表",

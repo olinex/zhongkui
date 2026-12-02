@@ -101,8 +101,8 @@ func TestDispatchHandler_ComputesPendingPlan(t *testing.T) {
 	db := periodicReportRunTestDB(t)
 	ctx := context.Background()
 	nowTime := time.Date(2026, 10, 30, 3, 0, 0, 0, time.UTC)
-	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "dispatch-skill", true, true)
-	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "dispatch-skill", "待计算计划", true, nil)
+	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "dispatch-skill", true, true)
+	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "dispatch-skill", "待计算计划", true, nil)
 
 	enq := &fakeTaskEnqueuer{}
 	handler := newDispatchHandlerForTest(t, db, newFakePipelineClient(enq), nowTime)
@@ -123,8 +123,8 @@ func TestDispatchHandler_DispatchesDuePlan(t *testing.T) {
 	db := periodicReportRunTestDB(t)
 	ctx := context.Background()
 	nowTime := time.Date(2026, 10, 30, 3, 0, 0, 0, time.UTC)
-	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "dispatch-skill-due", true, true)
-	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "dispatch-skill-due", "到期计划", true, nil)
+	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "dispatch-skill-due", true, true)
+	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "dispatch-skill-due", "到期计划", true, nil)
 	triggerAt := nowTime.Add(-time.Minute)
 	seedPlanNextRunAt(t, db, planID, triggerAt)
 
@@ -161,8 +161,8 @@ func TestDispatchHandler_SkipsNotDuePlan(t *testing.T) {
 	db := periodicReportRunTestDB(t)
 	ctx := context.Background()
 	nowTime := time.Date(2026, 10, 30, 3, 0, 0, 0, time.UTC)
-	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "dispatch-skill-future", true, true)
-	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "dispatch-skill-future", "未到期计划", true, nil)
+	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "dispatch-skill-future", true, true)
+	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "dispatch-skill-future", "未到期计划", true, nil)
 	future := nowTime.Add(time.Hour)
 	seedPlanNextRunAt(t, db, planID, future)
 
@@ -185,9 +185,9 @@ func TestDispatchHandler_SkipsExpiredPlan(t *testing.T) {
 	db := periodicReportRunTestDB(t)
 	ctx := context.Background()
 	nowTime := time.Date(2026, 10, 30, 3, 0, 0, 0, time.UTC)
-	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "dispatch-skill-expired", true, true)
+	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "dispatch-skill-expired", true, true)
 	expiresAt := nowTime.Add(-time.Hour)
-	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "dispatch-skill-expired", "过期计划", true, &expiresAt)
+	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "dispatch-skill-expired", "过期计划", true, &expiresAt)
 	seedPlanNextRunAt(t, db, planID, nowTime.Add(-time.Minute))
 
 	enq := &fakeTaskEnqueuer{}
@@ -205,8 +205,8 @@ func TestDispatchHandler_KeepsNextRunAtOnEnqueueFailure(t *testing.T) {
 	db := periodicReportRunTestDB(t)
 	ctx := context.Background()
 	nowTime := time.Date(2026, 10, 30, 3, 0, 0, 0, time.UTC)
-	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "dispatch-skill-fail", true, true)
-	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "dispatch-skill-fail", "投递失败计划", true, nil)
+	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "dispatch-skill-fail", true, true)
+	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "dispatch-skill-fail", "投递失败计划", true, nil)
 	triggerAt := nowTime.Add(-time.Minute)
 	seedPlanNextRunAt(t, db, planID, triggerAt)
 

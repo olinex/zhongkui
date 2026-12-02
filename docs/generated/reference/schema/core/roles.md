@@ -19,15 +19,15 @@ Role 表示角色实体。
 | id | uint | 否 | - | 主键 |
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
-| owner_namespace | VARCHAR(64) | 是 | - | OwnerNamespace 是角色归属命名空间 system 表示平台角色，* 表示共享角色模板，其余为租户命名空间 |
-| name | VARCHAR(32) | 是 | - | Name 是角色名称，在归属命名空间内唯一，最大长度为32个字符，不能为空 |
+| owner_tenant | VARCHAR(64) | 是 | - | OwnerTenant 是角色归属租户 system 表示平台角色，* 表示共享角色模板，其余为租户 |
+| name | VARCHAR(32) | 是 | - | Name 是角色名称，在归属租户内唯一，最大长度为32个字符，不能为空 |
 | description | VARCHAR(256) | 是 | - | Description 是角色的可选描述信息，最大长度为256个字符 |
 | builtin | BOOLEAN | 是 | - | Builtin 表示是否为内置角色，内置角色不可经管理接口修改 |
 
 ## 索引与外键
 
 - 主键：`id`
-- 唯一索引：`owner_namespace`
+- 唯一索引：`owner_tenant`
 - 唯一索引：`name`
 
 ## 相关参考

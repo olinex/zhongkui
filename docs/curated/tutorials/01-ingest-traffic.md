@@ -15,19 +15,19 @@
 ## 前置条件
 
 - 已按[Linux 开发环境部署](linux-dev.md)或任一部署教程完成平台部署，`web`、`worker`、`grpc` 正常运行。
-- 拥有管理员账号，且至少有一个可用命名空间（本文以 `default` 为例）。
+- 拥有管理员账号，且至少有一个可用租户（本文以 `default` 为例）。
 - 一台 Linux 采集机，具备抓包权限（通常需要 root 或 `CAP_NET_RAW`），并能访问平台的 Reporter gRPC 端口（默认 `8081`）。
 - 采集机上已放置 `zki` 二进制与 `config.toml`。
 
 ## 步骤
 
-### 1. 确认命名空间
+### 1. 确认租户
 
-登录管理端，进入「系统管理 → 命名空间」，确认目标命名空间存在。
+登录管理端，进入「系统管理 → 租户」，确认目标租户存在。
 
-验证：列表中出现你要使用的命名空间名称，例如 `default`。
+验证：列表中出现你要使用的租户名称，例如 `default`。
 
-如果还没有命名空间，先按[第 13 章](13-namespace-user-permission.md)创建；采集器、访问密钥与后续规则都按命名空间隔离。
+如果还没有租户，先按[第 13 章](13-tenant-user-permission.md)创建；采集器、访问密钥与后续规则都按租户隔离。
 
 ### 2. 创建访问密钥
 
@@ -40,7 +40,7 @@ zki create access-key -u capture-svc -d "capture client" --domain reporter --ena
 ```
 
 - `--domain reporter`：必须带上，否则 Reporter 会拒绝认证；只含 `web` 领域的密钥无法用于采集端。
-- 该账号需在采集器所属命名空间加入内置用户组「流量采集者」（`traffic-collector`），或持有等价的 Reporter 权限点（`grpc:/reporter.v1.ReporterService/Watch` 与 `grpc:/reporter.v1.ReporterService/Feedback`，动作 `INVOKE`），否则采集端的 Watch / Feedback 会被拒绝；按采集器实际所在命名空间加入即可，不要给平台级权限。
+- 该账号需在采集器所属租户加入内置用户组「流量采集者」（`traffic-collector`），或持有等价的 Reporter 权限点（`grpc:/reporter.v1.ReporterService/Watch` 与 `grpc:/reporter.v1.ReporterService/Feedback`，动作 `INVOKE`），否则采集端的 Watch / Feedback 会被拒绝；按采集器实际所在租户加入即可，不要给平台级权限。
 - `--ttl`：设置过期时间；生产环境建议按轮换周期设置，不要长期不过期。
 
 执行后只展示一次 `AccessKeySecret`，立即记录 `AccessKeyID` 与 `AccessKeySecret`。
@@ -55,7 +55,7 @@ zki create access-key -u capture-svc -d "capture client" --domain reporter --ena
 
 | 字段 | 说明 |
 | --- | --- |
-| 命名空间 | 选择第 1 步确认的命名空间 |
+| 租户 | 选择第 1 步确认的租户 |
 | 名称 | 采集器名称，长度 3–32 |
 | 版本号 | 采集器版本，长度 3–32，例如 `v1.0` |
 | 设备 | 采集机上的网卡名，例如 `eth0` |
@@ -69,7 +69,7 @@ zki create access-key -u capture-svc -d "capture client" --domain reporter --ena
 
 > 也可以在平台侧用 CLI 创建：
 > `zki create access-key -u capture-svc -d "capture client" --domain reporter --enabled --ttl 8760h`
-> `zki create capturer --namespace default --name capture-1 --version v1.0 --device eth0 --bpf-expr 'tcp port 80 or tcp port 443' --snap-len 1600 --read-timeout 5000 --promisc --enabled`
+> `zki create capturer --tenant default --name capture-1 --version v1.0 --device eth0 --bpf-expr 'tcp port 80 or tcp port 443' --snap-len 1600 --read-timeout 5000 --promisc --enabled`
 
 ### 4. 配置采集机的 Reporter 连接
 
@@ -94,7 +94,7 @@ accessKeyID = '<第 2 步的 AccessKeyID>'          # 必须是带 reporter 领�
 accessKeySecret = '<第 2 步的 AccessKeySecret>'
 ```
 
-同时确认 `[capture.resource]` 中的命名空间、名称、版本与第 3 步创建的采集器一致。
+同时确认 `[capture.resource]` 中的租户、名称、版本与第 3 步创建的采集器一致。
 
 验证：`zki describe config` 能打印上述配置；`zki describe deps` 能探测数据库、Redis、etcd、S3 等依赖连通性（不探测 Reporter 端口，采集端连通性以启动日志与系统状态为准）。
 
@@ -140,4 +140,4 @@ sudo journalctl -u zk-capture -f
 
 - **采集器一直没有「最后上报」**：先确认采集端已启动；再到「系统管理 → 系统状态 → 采集器」查看。检查采集机到 Reporter 的 `8081` 端口、TLS `domain` 与证书 SAN、访问密钥是否启用且未过期。
 - **能启动但抓不到数据**：确认网卡名正确、BPF 表达式没有过滤掉目标流量、混杂模式是否满足场景、进程是否有抓包权限。
-- **鉴权失败**：确认 `accessKeyID` / `accessKeySecret` 与平台创建时一致，且密钥未被停用；再排查两种常见原因：密钥缺少 `reporter` 领域（Web 端自助创建的密钥只有 `web` 领域，需用 `--domain reporter` 重新签发）；密钥所属账号在采集器所在命名空间未加入「流量采集者」组（`traffic-collector`）且不具备 `grpc:/reporter.v1.ReporterService/{Watch,Feedback}` + `INVOKE` 权限点，此时 Watch / Feedback 会被拒绝。
+- **鉴权失败**：确认 `accessKeyID` / `accessKeySecret` 与平台创建时一致，且密钥未被停用；再排查两种常见原因：密钥缺少 `reporter` 领域（Web 端自助创建的密钥只有 `web` 领域，需用 `--domain reporter` 重新签发）；密钥所属账号在采集器所在租户未加入「流量采集者」组（`traffic-collector`）且不具备 `grpc:/reporter.v1.ReporterService/{Watch,Feedback}` + `INVOKE` 权限点，此时 Watch / Feedback 会被拒绝。

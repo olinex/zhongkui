@@ -6,7 +6,7 @@ import "slices"
 type Role string
 
 const (
-	// RoleAdmin 管理员：负责平台治理——用户、角色权限、命名空间、功能开关的开启与配置。
+	// RoleAdmin 管理员：负责平台治理——用户、角色权限、租户、功能开关的开启与配置。
 	RoleAdmin Role = "admin"
 	// RoleSecOps 安全运营：日常使用告警与标签能力——查看风险、编写/调整 rego 规则、
 	// 解读标签窗口统计、接收通知。

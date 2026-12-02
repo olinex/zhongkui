@@ -27,8 +27,8 @@ var enumBindings = map[string]map[string]string{
 	"NotificationRecordListOut": {
 		"status": "notificationRecordStatus",
 	},
-	"NamespaceListOut": {
-		"status": "namespaceStatus",
+	"TenantListOut": {
+		"status": "tenantStatus",
 	},
 	"TagEventRecordListOut": {
 		"status": "tagAlertStatus",

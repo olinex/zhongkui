@@ -12,7 +12,7 @@ import (
 )
 
 // Watcher 数据源变更监听器，实现 runtime.Service 生命周期。
-// 监听 etcd 数据源变更键，收到事件后按 (Namespace, Name) 从 DB 重读并精准同步
+// 监听 etcd 数据源变更键，收到事件后按 (Tenant, Name) 从 DB 重读并精准同步
 // 本地池（SyncOne），使 worker 等消费进程在数据源增删改/启停后无需重启即可查询
 // 最新 vtable；事件负载无法解析时回退全量重载保证不遗漏。
 // 底层复用 etcd 通用 Watcher（断线自动重连、ctx 取消退出、单事件回调失败仅告警），
@@ -21,7 +21,7 @@ import (
 type Watcher struct {
 	// db core 库连接，收到变更后据此重读数据源配置。
 	db *database.DB
-	// pools 按命名空间隔离的第三方数据源池，用于精准同步本地 vtable。
+	// pools 按租户隔离的第三方数据源池，用于精准同步本地 vtable。
 	pools *vtab.Pools
 	// logger 日志记录器，记录变更同步结果与告警。
 	logger *logging.Logger
@@ -66,7 +66,7 @@ func (w *Watcher) Shutdown(ctx context.Context) error {
 }
 
 // datasourceChangeHandler 数据源变更事件处理器，实现 etcd.ChangeHandler。
-// 解析负载后按 (Namespace, Name) 精准同步本地池；负载无法解析时回退全量重载。
+// 解析负载后按 (Tenant, Name) 精准同步本地池；负载无法解析时回退全量重载。
 type datasourceChangeHandler struct {
 	db     *database.DB
 	pools  *vtab.Pools
@@ -82,8 +82,8 @@ func (h *datasourceChangeHandler) HandleChange(ctx context.Context, value []byte
 		h.logger.Ctx(ctx).Warnf("datasource change event unparsable, fallback to full reload: %v", err)
 		return Reload(ctx, h.db, h.pools)
 	}
-	if err := SyncOne(ctx, h.db, h.pools, event.Namespace, event.Name); err != nil {
-		h.logger.Ctx(ctx).Warnf("datasource sync failed for %s/%s: %v", event.Namespace, event.Name, err)
+	if err := SyncOne(ctx, h.db, h.pools, event.Tenant, event.Name); err != nil {
+		h.logger.Ctx(ctx).Warnf("datasource sync failed for %s/%s: %v", event.Tenant, event.Name, err)
 	}
 	return nil
 }

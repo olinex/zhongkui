@@ -186,7 +186,7 @@ func discoverPackages(projectRoot string) ([]refPackage, error) {
 	seen := make(map[string]bool)
 	refs := make([]refPackage, 0, len(pkgs))
 	for _, pkg := range pkgs {
-		// 跳过不含 Go 源码的目录（如仅作子包命名空间的目录），不生成占位参考页。
+		// 跳过不含 Go 源码的目录（如仅作子包租户的目录），不生成占位参考页。
 		if pkg.PkgPath == "" || pkg.Dir == "" || len(pkg.GoFiles) == 0 || !hasGoFiles(pkg.Dir) {
 			continue
 		}

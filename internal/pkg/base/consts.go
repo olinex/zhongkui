@@ -2,17 +2,17 @@
 // 主机名工具，以及语言与策略动作的枚举注册。
 package base
 
-// 通用常量：资源前缀、RBAC 模型与标签、内置分组/命名空间、权限点前缀与语义动作、HTTP 头部名。
+// 通用常量：资源前缀、RBAC 模型与标签、内置分组/租户、权限点前缀与语义动作、HTTP 头部名。
 const (
 	// GlobalPrefix 全局资源名称统一前缀。
 	GlobalPrefix = "zki"
 	// rbac 模型定义（casbin 模型文本）。
 	//
-	// 鉴权链固定为「用户 → 用户组 → p 行」：p.sub 为用户组节点（格式 group:<owner_namespace>/<name>），
+	// 鉴权链固定为「用户 → 用户组 → p 行」：p.sub 为用户组节点（格式 group:<owner_tenant>/<name>），
 	// 角色只存在于元数据表（roles / role_permissions），绝不写入 p.sub 或 g，故模型中没有角色节点与两级 g。
 	//
-	// r.nsp / p.nsp 恒为命名空间名；system 是平台命名空间（合法取值），"*" 仅是匹配器使用的通配值，
-	// 不是命名空间。系统用户组的 p 行物化在 nsp="*"，成员关系为 g(user, 组节点, "*")，因此在任意命名空间生效。
+	// r.nsp / p.nsp 恒为租户名；system 是平台租户（合法取值），"*" 仅是匹配器使用的通配值，
+	// 不是租户。系统用户组的 p 行物化在 nsp="*"，成员关系为 g(user, 组节点, "*")，因此在任意租户生效。
 	RbacModel = `
 [request_definition]
 r = sub, obj, act, nsp
@@ -41,7 +41,7 @@ m = (p.nsp == "*" || p.nsp == r.nsp) && \
 	SuperuserGroup = "superuser"
 	AdminGroup     = "admin"
 	DefaultGroup   = "default"
-	// TenantAdminGroup 共享租户管理员用户组 / 角色名称，归属 "*"，成员关系按租户命名空间绑定。
+	// TenantAdminGroup 共享租户管理员用户组 / 角色名称，归属 "*"，成员关系按租户绑定。
 	TenantAdminGroup = "tenant-admin"
 	// PlatformOpsGroup 平台运维用户组 / 角色名称，归属 system：覆盖平台维护、ETL 与只读流量 / AI 能力。
 	PlatformOpsGroup = "platform-ops"
@@ -52,20 +52,20 @@ m = (p.nsp == "*" || p.nsp == r.nsp) && \
 	// TenantReportReaderGroup 共享租户报告读者用户组 / 角色名称，归属 "*"：只读报告、流量与系统知识库。
 	TenantReportReaderGroup = "tenant-report-reader"
 	// TrafficCollectorGroup 共享租户流量采集者用户组 / 角色名称，归属 "*"：仅覆盖 Reporter gRPC
-	// 的 Watch / Feedback 权限点，供采集端凭据所属账号按命名空间绑定成员关系。
+	// 的 Watch / Feedback 权限点，供采集端凭据所属账号按租户绑定成员关系。
 	TrafficCollectorGroup = "traffic-collector"
 
 	// 权限模板适用范围：scope=system 的平台接口权限点只能进入 system 角色；
-	// scope=namespace 的租户 / 业务接口权限点只能进入租户角色或共享角色。
-	ScopeSystem    = "system"
-	ScopeNamespace = "namespace"
+	// scope=tenant 的租户 / 业务接口权限点只能进入租户角色或共享角色。
+	ScopeSystem = "system"
+	ScopeTenant = "tenant"
 
-	// 内置命名空间
-	DefaultNamespace = "default"
-	// SystemNamespace 内置系统命名空间：既是平台管理命名空间（平台用户组 / 角色归属 system，
+	// 内置租户
+	DefaultTenant = "default"
+	// SystemTenant 内置系统租户：既是平台管理租户（平台用户组 / 角色归属 system，
 	// 其策略与成员关系使用 "*" 通配），也承载由代码声明的公开共享数据（如原生接口目录）。
-	// 未持有成员关系的用户看不到该命名空间：它不出现在命名空间管理列表与租户用户的切换器中，且禁止删除。
-	SystemNamespace = "system"
+	// 未持有成员关系的用户看不到该租户：它不出现在租户管理列表与租户用户的切换器中，且禁止删除。
+	SystemTenant = "system"
 
 	// 全局权限点（permission point）格式规范：
 	//   object = {prefix}:{subtype}:{model}:{field}

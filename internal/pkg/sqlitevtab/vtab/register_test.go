@@ -1,6 +1,6 @@
 // Package vtab（本文件）提供前端配置驱动的统一注册封装（register.go / pools.go）的测试：
-// 本地名校验、redis 各结构/mysql 注册成功、非法类型/结构/本地名报错、命名空间隔离
-// （同名列在不同命名空间各自独立注册为裸名 vtable、连接池 Key 含命名空间维度）、
+// 本地名校验、redis 各结构/mysql 注册成功、非法类型/结构/本地名报错、租户隔离
+// （同名列在不同租户各自独立注册为裸名 vtable、连接池 Key 含租户维度）、
 // 以及注册/注销生命周期。
 
 package vtab
@@ -100,7 +100,7 @@ func TestRegisterRedis(t *testing.T) {
 			cfg := []byte(`{"addr":"127.0.0.1","port":6379,"db":0,"struct":"` + structType + `"}`)
 			So(pools.Register(ctx, "prod", "ds"+structType, DatasourceTypeRedis, cfg), ShouldBeNil)
 			pool := pools.Pool("prod")
-			// 裸名注册（不带命名空间前缀），rego 规则直接引用
+			// 裸名注册（不带租户前缀），rego 规则直接引用
 			So(pool.Datasources(), ShouldContain, "ds"+structType)
 			So(pool.Datasources(), ShouldNotContain, "prod__ds"+structType)
 		})
@@ -163,9 +163,9 @@ func TestRegisterTableDatasourceRequiresSchema(t *testing.T) {
 	}
 }
 
-// TestRegisterNamespaceIsolation 验证同名列跨命名空间独立注册，连接池 Key 含命名空间维度。
-func TestRegisterNamespaceIsolation(t *testing.T) {
-	Convey("同名列跨命名空间各自注册成独立裸名 vtable", t, func() {
+// TestRegisterTenantIsolation 验证同名列跨租户独立注册，连接池 Key 含租户维度。
+func TestRegisterTenantIsolation(t *testing.T) {
+	Convey("同名列跨租户各自注册成独立裸名 vtable", t, func() {
 		ctx := context.Background()
 		pools := NewPools(nil)
 		t.Cleanup(func() { pools.Close(ctx) })
@@ -180,13 +180,13 @@ func TestRegisterNamespaceIsolation(t *testing.T) {
 		So(pool2.Datasources(), ShouldContain, "x")
 	})
 
-	Convey("连接池 Key 含命名空间维度，跨命名空间不共用", t, func() {
+	Convey("连接池 Key 含租户维度，跨租户不共用", t, func() {
 		opts := &redis.Options{Addr: "127.0.0.1:6379", DB: 1}
 		So(NewRedisPool(opts, "ns1").key, ShouldNotEqual, NewRedisPool(opts, "ns2").key)
 		So(NewRedisPool(opts, "ns1").key, ShouldEqual, NewRedisPool(opts, "ns1").key)
 
-		cfg1 := &MySQLConfig{Addr: "127.0.0.1", Port: 3306, User: "u", DBName: "app", Namespace: "ns1"}
-		cfg2 := &MySQLConfig{Addr: "127.0.0.1", Port: 3306, User: "u", DBName: "app", Namespace: "ns2"}
+		cfg1 := &MySQLConfig{Addr: "127.0.0.1", Port: 3306, User: "u", DBName: "app", Tenant: "ns1"}
+		cfg2 := &MySQLConfig{Addr: "127.0.0.1", Port: 3306, User: "u", DBName: "app", Tenant: "ns2"}
 		So(NewMySQLPool(cfg1).key, ShouldNotEqual, NewMySQLPool(cfg2).key)
 		So(NewMySQLPool(cfg1).key, ShouldEqual, NewMySQLPool(cfg1).key)
 	})
@@ -205,7 +205,7 @@ func TestUnregister(t *testing.T) {
 		So(pool.Datasources(), ShouldNotContain, "x")
 		// 重复注销（已注销/未注册）不报错
 		So(pools.Unregister(ctx, "prod", "x"), ShouldBeNil)
-		// 命名空间池不存在也幂等不报错
+		// 租户池不存在也幂等不报错
 		So(pools.Unregister(ctx, "nope", "x"), ShouldBeNil)
 	})
 }

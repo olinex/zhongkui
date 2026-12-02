@@ -70,7 +70,7 @@
 1006 = "JSON Web Token Is Timeout"
 1007 = "Rbac Policy Authorize With Blank Full Path"
 1008 = "Rbac Policy Authorize Failed"
-1009 = "Namespace Does Not Exist"
+1009 = "Tenant Does Not Exist"
 1010 = "Cannot Delete Cause Relate Record"
 1100 = "User Password Check Failed"
 1101 = "User Old Password Check Failed"
@@ -81,7 +81,7 @@
 1106 = "Too many requests, please try again later"
 1107 = "Invalid or expired access key"
 1108 = "This access key is not allowed for the current service"
-1109 = "This access key is not bound to the current namespace"
+1109 = "This access key is not bound to the current tenant"
 1200 = "Tag Rule Validation Failed"
 1201 = "Tag Event Rule Validation Failed"
 1202 = "Tag Rule Runtime Validation Failed"
@@ -100,14 +100,14 @@
 1402 = "Notification Send Failed"
 1403 = "Invalid Scheduler Task Config"
 1404 = "The slot binding is incompatible with the current system configuration, adjust it as described in the error details and retry"
-1405 = "The builtin namespace is protected and cannot be deleted or suspended"
+1405 = "The builtin tenant is protected and cannot be deleted or suspended"
 1406 = "Privilege escalation denied: the operation would grant permissions beyond your own or modify your own relations"
 1407 = "The account or builtin object is protected and cannot be modified"
-1408 = "The target namespace is reserved and cannot own new objects"
-1409 = "The namespace is suspended; its data is retained and access resumes after reactivation"
+1408 = "The target tenant is reserved and cannot own new objects"
+1409 = "The tenant is suspended; its data is retained and access resumes after reactivation"
 1410 = "The invitation code is invalid: it does not exist, has been used, revoked or expired, or is issued to another account"
-1411 = "This endpoint is only available in the required namespace"
-1412 = "The current account does not belong to this namespace"
+1411 = "This endpoint is only available in the required tenant"
+1412 = "The current account does not belong to this tenant"
 
 [error]
 emptyUrlParam = "The url param `%s` is nil or empty"
@@ -122,7 +122,7 @@ llmBindingKindMismatch = "model %s is a %s model and cannot be bound to the %s s
 llmBindingIncompatibleDimension = "embedding model %s is incompatible with the knowledge index dimension %d (the model returned %d dimensions); unbind the embedding slot if it is bound, then run `sync embedding-dimensions --dimensions %d` before binding"
 enumUnknownType = "unknown enum type `%s`"
 aiFeatureDisabled = "the AI feature is disabled"
-tagRuleRevealForbidden = "The rule reads sensitive field `%s` via crypto.reveal, but you do not have plaintext read permission for that field in the current namespace; remove the field or request the permission"
+tagRuleRevealForbidden = "The rule reads sensitive field `%s` via crypto.reveal, but you do not have plaintext read permission for that field in the current tenant; remove the field or request the permission"
 aiSkillUnavailable = "the skill is unavailable or disabled"
 aiSkillNameExists = "a skill with the same name already exists"
 aiSkillBuiltinReadonly = "builtin skills are maintained by code and cannot be edited or deleted"
@@ -164,7 +164,7 @@ llmKnowledgeIndexUnavailable = "the knowledge index column is not available; run
 plaintextModelNotRegistered = "plaintext: model `%q` not registered"
 notificationTargetDisabled = "the notification target or its channel is disabled"
 notificationChannelBuiltin = "channel `%q` is a builtin placeholder and cannot be deleted"
-notificationGroupTargetInvalid = "the notification group target does not belong to the current namespace"
+notificationGroupTargetInvalid = "the notification group target does not belong to the current tenant"
 notificationTemplateUnknownEvent = "notification template: unknown event `%q`"
 notificationTemplateUnsupportedChannel = "notification template: unsupported channel type `%q`"
 notificationTemplateUnsupportedLanguage = "notification template: unsupported language `%q`"
@@ -176,8 +176,8 @@ notificationTemplateContentRequired = "notification template: content is require
 multipartFieldTooLarge = "multipart field `%q` exceeds the maximum size of %d bytes"
 sampleFieldNotString = "sample: field `%q` of model `%q` is not a string"
 tagEventRuleNotifyMutuallyExclusive = "notification group and notification target are mutually exclusive, set at most one"
-tagEventRuleNotifyGroupNotFound = "notification group %d does not exist in namespace %s"
-tagEventRuleNotifyTargetNotFound = "notification target %d does not exist in namespace %s"
+tagEventRuleNotifyGroupNotFound = "notification group %d does not exist in tenant %s"
+tagEventRuleNotifyTargetNotFound = "notification target %d does not exist in tenant %s"
 
 [validator]
 strongPassword = "The field must be a strong password (containing at least one lowercase letter, one uppercase letter, one number, and one special character @$!%*?& respectively)"
@@ -377,25 +377,25 @@ other = "Sync comment-generated docs and embedding vectors, and reconcile the em
 other = "Sync comment-generated documents into RAG"
 
 [cmd.sync.docs.long]
-other = "Extract source comments and generate narrative pages, then idempotently sync them into the builtin system namespace's RAG (format=generated) via a content-hash diff plan, visible to retrieval from every namespace. Additions/updates/deletions converge via the diff plan, unchanged content results in zero writes, the partition is read/written in isolation without touching manual documents, and nothing is written to disk."
+other = "Extract source comments and generate narrative pages, then idempotently sync them into the builtin system tenant's RAG (format=generated) via a content-hash diff plan, visible to retrieval from every tenant. Additions/updates/deletions converge via the diff plan, unchanged content results in zero writes, the partition is read/written in isolation without touching manual documents, and nothing is written to disk."
 
 [cmd.sync.apis.short]
 other = "Sync native API knowledge into RAG"
 
 [cmd.sync.apis.long]
-other = "Assemble the native API catalog declared at view route registration (including purpose and request/response metadata), then idempotently sync it into the builtin system namespace's RAG (format=native_api) via a content-hash diff plan, visible to retrieval from every namespace. Additions/updates/deletions converge via the diff plan, unchanged content results in zero writes, the partition is read/written in isolation without touching narrative pages or manual documents, and nothing is written to disk."
+other = "Assemble the native API catalog declared at view route registration (including purpose and request/response metadata), then idempotently sync it into the builtin system tenant's RAG (format=native_api) via a content-hash diff plan, visible to retrieval from every tenant. Additions/updates/deletions converge via the diff plan, unchanged content results in zero writes, the partition is read/written in isolation without touching narrative pages or manual documents, and nothing is written to disk."
 
 [cmd.sync.schema.short]
 other = "Sync database table knowledge into RAG"
 
 [cmd.sync.schema.long]
-other = "Parse model declarations and migrations to generate one knowledge document per migrated table (fields, nullability, indexes and foreign keys), then idempotently sync them into the builtin system namespace's RAG (format=schema) via a content-hash diff plan. Unchanged content results in zero writes, the partition is read/written in isolation without touching API, capability, narrative or manual documents, and nothing is written to disk."
+other = "Parse model declarations and migrations to generate one knowledge document per migrated table (fields, nullability, indexes and foreign keys), then idempotently sync them into the builtin system tenant's RAG (format=schema) via a content-hash diff plan. Unchanged content results in zero writes, the partition is read/written in isolation without touching API, capability, narrative or manual documents, and nothing is written to disk."
 
 [cmd.sync.capabilities.short]
 other = "Sync platform capability knowledge into RAG"
 
 [cmd.sync.capabilities.long]
-other = "Generate one overall capability map plus one detail document per capability from the view-layer capability declarations, then idempotently sync them into the builtin system namespace's RAG (format=capability) via a content-hash diff plan. Unchanged content results in zero writes, the partition is read/written in isolation without touching API, table, narrative or manual documents, and nothing is written to disk."
+other = "Generate one overall capability map plus one detail document per capability from the view-layer capability declarations, then idempotently sync them into the builtin system tenant's RAG (format=capability) via a content-hash diff plan. Unchanged content results in zero writes, the partition is read/written in isolation without touching API, table, narrative or manual documents, and nothing is written to disk."
 
 [cmd.sync.rbac.short]
 other = "Rebuild group policies from roles"
@@ -413,10 +413,10 @@ other = "RBAC policies rebuilt: [[.Groups]] groups, [[.Added]] rows added, [[.Re
 other = "Failed to broadcast the RBAC policy change (the rebuild is persisted; replicas will converge on the fallback reload): [[.Err]]"
 
 [cmd.sync.embeddings.short]
-other = "Recompute embedding vectors in a namespace with the current model"
+other = "Recompute embedding vectors in a tenant with the current model"
 
 [cmd.sync.embeddings.long]
-other = "Recompute the embedding vectors in the target namespace with the current embedding model: knowledge documents are re-chunked and their chunk vectors rebuilt (knowledge_chunks), and long-term memories have their embedding column recomputed (agent_memories). Use this after switching the embedding model (dimension or semantic change) to align existing content with the current model; it does not modify document/memory bodies or full-text search columns, and does not touch other namespaces. For column-dimension changes, run sync embedding-dimensions first."
+other = "Recompute the embedding vectors in the target tenant with the current embedding model: knowledge documents are re-chunked and their chunk vectors rebuilt (knowledge_chunks), and long-term memories have their embedding column recomputed (agent_memories). Use this after switching the embedding model (dimension or semantic change) to align existing content with the current model; it does not modify document/memory bodies or full-text search columns, and does not touch other tenants. For column-dimension changes, run sync embedding-dimensions first."
 
 [cmd.sync.embedding-dimensions.short]
 other = "Rebuild the embedding column and the HNSW index at the explicitly specified dimension"
@@ -542,8 +542,8 @@ other = "validity period of the access key from now (0 means never expires)"
 [flag.create.access-key.domain]
 other = "domains the access key may be used for (web for the management Web API, reporter for the capture client upload service; repeatable, prompted when omitted)"
 
-[flag.create.access-key.namespace]
-other = "namespaces where the access key takes effect (repeatable, prompted when omitted)"
+[flag.create.access-key.tenant]
+other = "tenants where the access key takes effect (repeatable, prompted when omitted)"
 
 [flag.create.access-key.timeout]
 other = "database operation timeout"
@@ -563,8 +563,8 @@ other = "domain name list of the TLS files (comma separated)"
 [flag.create.password-book.output]
 other = "output file path (stdout if not specified)"
 
-[flag.create.capturer.namespace]
-other = "namespace of the capturer"
+[flag.create.capturer.tenant]
+other = "tenant of the capturer"
 
 [flag.create.capturer.name]
 other = "name of the capturer"
@@ -593,8 +593,8 @@ other = "enable this capturer"
 [flag.create.capturer.timeout]
 other = "database operation timeout"
 
-[flag.sync.namespace]
-other = "target namespace (required)"
+[flag.sync.tenant]
+other = "target tenant (required)"
 
 [flag.sync.embedding-dimensions.dimensions]
 other = "target vector dimensions (explicitly set by operators, must be a positive integer; resizing clears all knowledge base vectors and requires reindexing)"
@@ -685,8 +685,8 @@ other = "Please enter BPF filter expression (e.g. tcp port 80)"
 ["cli.input.prompt.CapturerConfigIn.Enabled"]
 other = "Enable this capturer?"
 
-["cli.input.prompt.capturerCreateInput.Namespace"]
-other = "Please enter namespace"
+["cli.input.prompt.capturerCreateInput.Tenant"]
+other = "Please enter tenant"
 
 ["cli.input.prompt.CapturerCreateIn.Name"]
 other = "Please enter capturer name"
@@ -721,8 +721,8 @@ other = "Please enter the validity TTL (e.g. 8760h, 0 means never expires)"
 ["cli.input.prompt.createAccessKeyInput.Domains"]
 other = "Please enter the available domains (web for management API, reporter for capturer reporting)"
 
-["cli.input.prompt.createAccessKeyInput.Namespaces"]
-other = "Please enter the effective namespaces (comma separated, e.g. default,acme)"
+["cli.input.prompt.createAccessKeyInput.Tenants"]
+other = "Please enter the effective tenants (comma separated, e.g. default,acme)"
 
 ["cli.input.prompt.createUserInput.Superuser"]
 other = "Create this user as a superuser?"
@@ -1017,14 +1017,14 @@ other = "  Domains:         [[.Value]]"
 [cli.user.access-key-domain-invalid]
 other = "invalid access key domain: [[.Value]] (valid values: [[.Valid]])"
 
-[cli.user.access-key-namespaces]
-other = "  Namespaces:      [[.Value]]"
+[cli.user.access-key-tenants]
+other = "  Tenants:      [[.Value]]"
 
-[cli.user.access-key-namespace-required]
-other = "at least one namespace must be specified for the access key"
+[cli.user.access-key-tenant-required]
+other = "at least one tenant must be specified for the access key"
 
-[cli.user.access-key-namespace-not-found]
-other = "the namespace to bind the access key does not exist: [[.Namespace]]"
+[cli.user.access-key-tenant-not-found]
+other = "the tenant to bind the access key does not exist: [[.Tenant]]"
 
 [cli.user.access-key-expired-at]
 other = "  ExpiredAt:       [[.Value]]"
@@ -1084,7 +1084,7 @@ other = "Documentation generated at [[.Dir]]"
 other = "AI is not enabled; cannot sync comment-generated documents"
 
 [cli.sync.docs.done]
-other = "Synchronized [[.Narratives]] narrative page(s) for namespace [[.Namespace]]"
+other = "Synchronized [[.Narratives]] narrative page(s) for tenant [[.Tenant]]"
 
 [cli.sync.docs.failed]
 other = "Failed to sync comment-generated documents: [[.Err]]"
@@ -1093,7 +1093,7 @@ other = "Failed to sync comment-generated documents: [[.Err]]"
 other = "AI is not enabled; cannot sync native API knowledge"
 
 [cli.sync.apis.done]
-other = "Synchronized [[.Apis]] native API(s) for namespace [[.Namespace]]"
+other = "Synchronized [[.Apis]] native API(s) for tenant [[.Tenant]]"
 
 [cli.sync.apis.failed]
 other = "Failed to sync native API knowledge: [[.Err]]"
@@ -1102,7 +1102,7 @@ other = "Failed to sync native API knowledge: [[.Err]]"
 other = "AI is not enabled; cannot sync database table knowledge"
 
 [cli.sync.schema.done]
-other = "Synchronized [[.Tables]] database table(s) for namespace [[.Namespace]]"
+other = "Synchronized [[.Tables]] database table(s) for tenant [[.Tenant]]"
 
 [cli.sync.schema.failed]
 other = "Failed to sync database table knowledge: [[.Err]]"
@@ -1111,25 +1111,25 @@ other = "Failed to sync database table knowledge: [[.Err]]"
 other = "AI is not enabled; cannot sync platform capability knowledge"
 
 [cli.sync.capabilities.done]
-other = "Synchronized [[.Capabilities]] capability document(s) for namespace [[.Namespace]]"
+other = "Synchronized [[.Capabilities]] capability document(s) for tenant [[.Tenant]]"
 
 [cli.sync.capabilities.failed]
 other = "Failed to sync platform capability knowledge: [[.Err]]"
 
-[cli.sync.embeddings.no-namespace]
-other = "Missing --namespace: specify the target namespace"
+[cli.sync.embeddings.no-tenant]
+other = "Missing --tenant: specify the target tenant"
 
 [cli.sync.embeddings.disabled]
 other = "AI is not enabled; cannot recompute embedding vectors"
 
 [cli.sync.embeddings.done]
-other = "Recomputed [[.Documents]] knowledge document(s) and [[.Memories]] long-term memory/memories for namespace [[.Namespace]]"
+other = "Recomputed [[.Documents]] knowledge document(s) and [[.Memories]] long-term memory/memories for tenant [[.Tenant]]"
 
 [cli.sync.embeddings.failed]
 other = "Failed to recompute embedding vectors: [[.Err]]"
 
 [cli.sync.progress.header]
-other = "Namespace [[.Namespace]] · Model [[.Model]] · Pending [[.Total]] items"
+other = "Tenant [[.Tenant]] · Model [[.Model]] · Pending [[.Total]] items"
 
 [cli.sync.progress.rate-title]
 other = "Rate [[.Rate]] items/s · ETA [[.Eta]] · Done [[.Done]]/[[.Total]]"
@@ -1272,11 +1272,11 @@ other = "WARNING: Using embedded default password book. This is NOT safe for pro
 [cli.capturer.create-failed]
 other = "Cannot create capturer: [[.Err]]"
 
-[cli.capturer.namespace-not-found]
-other = "Namespace not found: [[.Namespace]]"
+[cli.capturer.tenant-not-found]
+other = "Tenant not found: [[.Tenant]]"
 
 [cli.capturer.created]
-other = "Capturer [[.Namespace]]/[[.Name]] ([[.Version]]) created successfully"
+other = "Capturer [[.Tenant]]/[[.Name]] ([[.Version]]) created successfully"
 
 [cli.tracer.report-title]
 other = "Stage Timing Statistics Report"
@@ -1446,11 +1446,11 @@ other = "HTTP service listen address; 0.0.0.0 listens on all network interfaces"
 ["config.api.port"]
 other = "HTTP service listen port number"
 
-["config.api.namespace"]
-other = "Multi-namespace (multi-tenant) identification configuration"
+["config.api.tenant"]
+other = "Multi-tenant (multi-tenant) identification configuration"
 
-["config.api.namespace.headerName"]
-other = "HTTP request header name carrying the namespace identifier"
+["config.api.tenant.headerName"]
+other = "HTTP request header name carrying the tenant identifier"
 
 ["config.api.auth"]
 other = "JWT authentication configuration"
@@ -1959,8 +1959,8 @@ recursion = "Recursion error: the rule references itself recursively, please che
 # =============================================================================
 
 # ---- BaseMeta ----
-["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.namespace"]
-other = "Namespace the record belongs to"
+["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.tenant"]
+other = "Tenant the record belongs to"
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.capture"]
 other = "Capturer name"
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.version"]
@@ -2449,12 +2449,12 @@ other = "String"
 [enum.datasourceStruct.zset]
 other = "Sorted Set"
 
-# Permission template scope (enum class templateScope, from base.ScopeSystem / ScopeNamespace)
+# Permission template scope (enum class templateScope, from base.ScopeSystem / ScopeTenant)
 [enum.templateScope.system]
 other = "Platform"
 
-[enum.templateScope.namespace]
-other = "Namespace"
+[enum.templateScope.tenant]
+other = "Tenant"
 
 # MIME media type (enum class mediaType, from base.MediaType* constants)
 [enum.mediaType."application/json"]
@@ -2517,11 +2517,11 @@ other = "Pending"
 [enum.notificationRecordStatus.success]
 other = "Success"
 
-# Namespace lifecycle status (enum class namespaceStatus)
-[enum.namespaceStatus.active]
+# Tenant lifecycle status (enum class tenantStatus)
+[enum.tenantStatus.active]
 other = "Active"
 
-[enum.namespaceStatus.suspended]
+[enum.tenantStatus.suspended]
 other = "Suspended"
 
 # Tag event alert status (enum class tagAlertStatus)
@@ -3245,13 +3245,13 @@ other = "Byte limit of the compact JSON serialization of business data; a non-po
 other = "Long-term Memory Write"
 
 [tool.memory_write.comment]
-other = "Called by the agent on its own to write reusable conclusions, preferences or facts into the namespace-level long-term memory"
+other = "Called by the agent on its own to write reusable conclusions, preferences or facts into the tenant-level long-term memory"
 
 [tool.knowledge_search.label]
 other = "Knowledge Base Search"
 
 [tool.knowledge_search.comment]
-other = "Called by the agent on demand to search the knowledge base of the current namespace; the agent decides when to search and which query to use, and may call it multiple times"
+other = "Called by the agent on demand to search the knowledge base of the current tenant; the agent decides when to search and which query to use, and may call it multiple times"
 
 [tool.ask_user.label]
 other = "Ask User"

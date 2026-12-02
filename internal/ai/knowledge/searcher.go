@@ -14,25 +14,25 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
-// Searcher 是 tools.KnowledgeSearcher 的检索侧实现：持有检索器与本次运行的命名空间/文档限定，
+// Searcher 是 tools.KnowledgeSearcher 的检索侧实现：持有检索器与本次运行的租户/文档限定，
 // 把模型入参 query 转成一次 Retriever.Retrieve 调用，并把命中同时记入采集器与转换为
 // tools.KnowledgeHit 返回。
 type Searcher struct {
 	// Retriever 知识检索器
 	Retriever retriever.Retriever
-	// NamespaceName 本次运行限定的命名空间
-	NamespaceName string
+	// TenantName 本次运行限定的租户
+	TenantName string
 	// DocIDs 本次运行限定的文档 ID 列表（为空表示不限定）
 	DocIDs []uint
 	// Collector 命中采集器（可空）
 	Collector *Collector
 }
 
-// Search 按 query 与可选分区对当前命名空间的知识库执行一次混合检索：命名空间与文档限定由
+// Search 按 query 与可选分区对当前租户的知识库执行一次混合检索：租户与文档限定由
 // Searcher 持有，模型只能选择分区（format）；检索失败以 errors.WithStack 包装返回（英文），
 // 成功时把命中记入采集器并转换为 tools.KnowledgeHit 列表返回。
 func (s *Searcher) Search(ctx context.Context, query string, format docconv.Format) ([]tools.KnowledgeHit, error) {
-	opts := []retriever.Option{WithNamespace(s.NamespaceName), WithDocIDs(s.DocIDs)}
+	opts := []retriever.Option{WithTenant(s.TenantName), WithDocIDs(s.DocIDs)}
 	if format != "" {
 		opts = append(opts, WithFormat(format))
 	}

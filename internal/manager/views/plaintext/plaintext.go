@@ -94,13 +94,13 @@ type S3PlaintextIn struct {
 // 请求携带模型注册名 + 字段 + base64 密文；先按字段构成权限点 object 做 RBAC 静态授权，
 // 再按模型字段的 crypto 标签派生密钥解密，以 application/octet-stream 返回明文。
 // 新增模型的加密字段仅需 RegisterPlaintextModel 注册模型 + 补模板种子，无需新增接口。
-func CryptoPlaintextGet(c *gin.Context) {
+func CryptoPlaintextGet(c *gin.Context, deps views.Deps) {
 	var in CryptoPlaintextIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	if err := authorizePlaintext(c, base.PlaintextCrypto, in.Model, in.Field); err != nil {
+	if err := authorizePlaintext(c, deps, base.PlaintextCrypto, in.Model, in.Field); err != nil {
 		err.AbortWithGinH(c)
 		return
 	}
@@ -129,8 +129,8 @@ func CryptoPlaintextGet(c *gin.Context) {
 
 // S3PlaintextGet 处理 S3 body 明文查看请求（全局通用接口）
 // body 内容以 Zkcn（zstd + AES-GCM）加密存储在 S3，请求体 {object_key} 指定对象键；
-// 先按 model + field 构成权限点 object 做 RBAC 静态授权，再校验对象键（末段以「{namespace}.」
-// 开头，约定见 internal/pkg/s3/key.go）的命名空间与字段均匹配当前请求（见
+// 先按 model + field 构成权限点 object 做 RBAC 静态授权，再校验对象键（末段以「{tenant}.」
+// 开头，约定见 internal/pkg/s3/key.go）的租户与字段均匹配当前请求（见
 // utils.AuthorizeTrafficBodyObject），最后读取并解密解压后以 application/octet-stream 返回原始字节流。
 // 新增模型的 S3 字段仅需 RegisterPlaintextModel 注册模型 + 补模板种子，无需新增接口。
 func S3PlaintextGet(c *gin.Context, deps views.Deps) {
@@ -139,18 +139,18 @@ func S3PlaintextGet(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	if err := authorizePlaintext(c, base.PlaintextS3, in.Model, in.Field); err != nil {
+	if err := authorizePlaintext(c, deps, base.PlaintextS3, in.Model, in.Field); err != nil {
 		err.AbortWithGinH(c)
 		return
 	}
 	// 对象级授权：字段权限只说明「可看该字段」，不说明「可看任意对象键」；
-	// 对象键须归属当前命名空间下该模型的对应字段，否则越租户读取他人流量正文
-	namespace, nsErr := middlewares.GetNamespace(c)
+	// 对象键须归属当前租户下该模型的对应字段，否则越租户读取他人流量正文
+	tenant, nsErr := middlewares.GetTenant(c)
 	if nsErr != nil {
 		nsErr.AbortWithGinH(c)
 		return
 	}
-	if err := utils.AuthorizeTrafficBodyObject(namespace, in.Model, in.Field, in.ObjectKey); err != nil {
+	if err := utils.AuthorizeTrafficBodyObject(tenant, in.Model, in.Field, in.ObjectKey); err != nil {
 		err.AbortWithGinH(c)
 		return
 	}
@@ -185,15 +185,16 @@ func plaintextObject(scope, model, field string) string {
 }
 
 // authorizePlaintext 明文查看权限点静态授权
-// object = plaintext:{crypto|s3}:{model}:{field}，action = READ
-func authorizePlaintext(c *gin.Context, scope, model, field string) *response.CodeError {
-	namespace, err := middlewares.GetNamespace(c)
+// object = plaintext:{crypto|s3}:{model}:{field}，action = READ；
+// 策略引擎取注册期依赖（deps.Rbac），不经请求上下文传递
+func authorizePlaintext(c *gin.Context, deps views.Deps, scope, model, field string) *response.CodeError {
+	tenant, err := middlewares.GetTenant(c)
 	if err != nil {
 		return err
 	}
 	_, span := middlewares.StartHandlerSpan(c, "plaintext-authorize")
 	defer span.End()
-	return middlewares.StaticAuthorize(c, span, namespace, plaintextObject(scope, model, field), base.ActionRead)
+	return middlewares.StaticAuthorize(c, span, deps.Rbac, tenant, plaintextObject(scope, model, field), base.ActionRead)
 }
 
 func init() {

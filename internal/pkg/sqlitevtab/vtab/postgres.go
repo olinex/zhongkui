@@ -51,9 +51,9 @@ type PostgresConfig struct {
 	Password string
 	// DBName 默认数据库名；本实例下的 vtable 查询均限定于该库。
 	DBName string
-	// Namespace 数据源所属命名空间。仅参与连接池 Key 派生（不参与 DSN），用于按命名
-	// 空间隔离连接会话：同一实例在不同命名空间下派生不同 Key、绝不共用连接。
-	Namespace string
+	// Tenant 数据源所属租户。仅参与连接池 Key 派生（不参与 DSN），用于按命名
+	// 空间隔离连接会话：同一实例在不同租户下派生不同 Key、绝不共用连接。
+	Tenant string
 }
 
 // postgresClients 是进程级 postgres db 池注册表（独立 Key 空间，复用通用 *sql.DB 基座）。
@@ -102,11 +102,11 @@ func (c *PostgresConfig) toConnConfig() *pgx.ConnConfig {
 	return cfg
 }
 
-// pgKey 由配置规范化出实例 Key（Namespace + Addr + User + DBName，不含密码）：语义
-// 配置差异映射不同 Key，从而在 Manager 中维护相互独立的 db 池；命名空间维度保证同一
-// 实例在不同命名空间下维护相互独立的 db 池（隔离连接与凭据）。
-func pgKey(c *pgx.ConnConfig, namespace string) resourcepool.Key {
-	return resourcepool.Key(fmt.Sprintf("%s@%s:%s/%s", namespace, c.Host, c.User, c.Database))
+// pgKey 由配置规范化出实例 Key（Tenant + Addr + User + DBName，不含密码）：语义
+// 配置差异映射不同 Key，从而在 Manager 中维护相互独立的 db 池；租户维度保证同一
+// 实例在不同租户下维护相互独立的 db 池（隔离连接与凭据）。
+func pgKey(c *pgx.ConnConfig, tenant string) resourcepool.Key {
+	return resourcepool.Key(fmt.Sprintf("%s@%s:%s/%s", tenant, c.Host, c.User, c.Database))
 }
 
 // NewPostgresPool 注入一份 postgres 实例配置并返回其池句柄。db 惰性创建（借出时才
@@ -118,7 +118,7 @@ func NewPostgresPool(cfg *PostgresConfig) *PostgresPool {
 		panic(fmt.Sprintf("postgres: apply defaults: %v", err))
 	}
 	cc := cfg.toConnConfig()
-	key := pgKey(cc, cfg.Namespace)
+	key := pgKey(cc, cfg.Tenant)
 	postgresClients.register(key, func() (*sql.DB, error) {
 		return stdlib.OpenDB(*cc), nil
 	})
@@ -184,18 +184,18 @@ func (postgresPlugin) IntrospectSchema(ctx context.Context, cfg any, _ io.Reader
 }
 
 // Register 校验 schema 非空 → 建池 → parseDatasourceColumns → NewPostgresDatasourceWithSchema。
-func (postgresPlugin) Register(ctx context.Context, _ *sqlitevtab.SQLitePool, _ *s3.ObjectCache, namespace, _ string, cfg any) (sqlitevtab.Datasource, error) {
+func (postgresPlugin) Register(ctx context.Context, _ *sqlitevtab.SQLitePool, _ *s3.ObjectCache, tenant, _ string, cfg any) (sqlitevtab.Datasource, error) {
 	c := cfg.(*PostgresTableConfig)
 	if len(c.Schema) == 0 {
 		return nil, errors.Newf("%s: schema must be provided; run introspection from the frontend", DatasourceTypePostgres)
 	}
 	poolHandle := NewPostgresPool(&PostgresConfig{
-		Addr:      c.Addr,
-		Port:      c.Port,
-		User:      c.User,
-		Password:  c.Password,
-		DBName:    c.DBName,
-		Namespace: namespace,
+		Addr:     c.Addr,
+		Port:     c.Port,
+		User:     c.User,
+		Password: c.Password,
+		DBName:   c.DBName,
+		Tenant:   tenant,
 	})
 	cols, err := parseDatasourceColumns(c.Schema)
 	if err != nil {

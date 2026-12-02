@@ -104,7 +104,7 @@ type ModelBuilder struct {
 	Truncated     bool                    // 数据包是否被截断
 	CaptureLength uint32                  // 捕获的数据包长度
 	SessionID     serializer.HexUUID      // 会话ID，唯一标识一次数据捕获会话
-	Source        reporter_v1.ResourceRaw // 数据源信息（命名空间、捕获器、版本等）
+	Source        reporter_v1.ResourceRaw // 数据源信息（租户、捕获器、版本等）
 	LinkType      layers.LinkType         // pcap 链路类型，决定解析起始层级与链路槽位含义
 	Level         LayerLevel              // 数据包的最高解析层级
 	Stack         LayerStack              // 网络层堆栈信息
@@ -259,7 +259,7 @@ func (b *ModelBuilder) BuildAsPacketModel() any {
 // 参数:
 //   - packet: gopacket.Packet 类型，原始网络数据包
 //   - sessionID: serializer.HexUUID 类型，数据捕获会话的唯一标识
-//   - source: reporter_v1.ResourceRaw 类型，数据源信息（命名空间、捕获器、版本）
+//   - source: reporter_v1.ResourceRaw 类型，数据源信息（租户、捕获器、版本）
 //   - linkType: layers.LinkType 类型，pcap 文件真实链路类型
 //
 // 返回值:

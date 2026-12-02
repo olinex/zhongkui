@@ -74,21 +74,21 @@ func registerTagEventRuleTestRoutes(r *gin.Engine, deps views.Deps) {
 	}
 }
 
-// setupTagEventRuleTestRouter 创建测试路由引擎，注入 i18n、日志、数据库与固定 default 命名空间。
+// setupTagEventRuleTestRouter 创建测试路由引擎，注入 i18n、日志、数据库与固定 default 租户。
 func setupTagEventRuleTestRouter(db, rawDB *database.DB) *gin.Engine {
-	return setupTagEventRuleTestRouterWithNamespace(db, rawDB, middlewares.DefaultNamespace)
+	return setupTagEventRuleTestRouterWithTenant(db, rawDB, middlewares.DefaultTenant)
 }
 
-// setupTagEventRuleTestRouterWithNamespace 创建测试路由引擎，注入指定命名空间，
-// 用于验证多租户命名空间隔离。
-func setupTagEventRuleTestRouterWithNamespace(db, rawDB *database.DB, namespace string) *gin.Engine {
+// setupTagEventRuleTestRouterWithTenant 创建测试路由引擎，注入指定租户，
+// 用于验证多租户隔离。
+func setupTagEventRuleTestRouterWithTenant(db, rawDB *database.DB, tenant string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newTagRuleTestLogger()))
-	// 模拟生产环境 NamespaceMiddleware：固定注入指定命名空间
+	// 模拟生产环境 TenantResolveMiddleware：固定注入指定租户
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, namespace)
+		c.Set(middlewares.TenantCtxName, tenant)
 		c.Next()
 	})
 	// 核心库与 raw 库经注册期依赖注入，与生产装配一致
@@ -752,7 +752,7 @@ func TestTagEventRuleDryRun(t *testing.T) {
 		v3 := serializer.MustHexUUIDv4FromString("bbbbbbbb-cccc-dddd-eeee-ffffffffffff")
 		seedSumming := func(minute time.Time, model, dimension, item string, cnt uint, ids []serializer.HexUUID) {
 			sum := &tag.TagSumming{
-				Namespace: middlewares.DefaultNamespace,
+				Tenant:    middlewares.DefaultTenant,
 				Minute:    minute,
 				Model:     model,
 				Dimension: dimension,
@@ -895,9 +895,9 @@ func TestTagEventRuleDryRun(t *testing.T) {
 	})
 }
 
-// TestTagEventRuleNamespaceIsolation 规则按命名空间隔离，跨命名空间访问视为不存在。
-func TestTagEventRuleNamespaceIsolation(t *testing.T) {
-	Convey("测试标签事件规则命名空间隔离", t, func() {
+// TestTagEventRuleTenantIsolation 规则按租户隔离，跨租户访问视为不存在。
+func TestTagEventRuleTenantIsolation(t *testing.T) {
+	Convey("测试标签事件规则租户隔离", t, func() {
 		db := createTagEventRuleTestDB(t)
 		// goconvey 会为每个叶子重新执行外层 Convey 体，导致每次 new 一个未提交事务；
 		// 若不在此处及时回滚，多个叶子事务会在连接池上重叠持有行锁，引发 PostgreSQL 锁等待（单测挂死）。
@@ -910,27 +910,27 @@ func TestTagEventRuleNamespaceIsolation(t *testing.T) {
 			tagEventRuleCondition(tagEventRuleValidExpr),
 		})
 
-		// 使用其他命名空间的 router 访问 default 命名空间内的规则，均应视为不存在
-		rOther := setupTagEventRuleTestRouterWithNamespace(db, rawDB, "other-ns")
+		// 使用其他租户的 router 访问 default 租户内的规则，均应视为不存在
+		rOther := setupTagEventRuleTestRouterWithTenant(db, rawDB, "other-ns")
 
-		Convey("详情查询跨命名空间返回 404", func() {
+		Convey("详情查询跨租户返回 404", func() {
 			w := doTagEventRuleRequest(rOther, http.MethodPost, tagEventRuleIDPath("/get", ruleID), nil)
 			So(w.Code, ShouldEqual, http.StatusNotFound)
 		})
 
-		Convey("更新跨命名空间返回 404", func() {
+		Convey("更新跨租户返回 404", func() {
 			w := doTagEventRuleRequest(rOther, http.MethodPost, tagEventRuleIDPath("/update", ruleID), map[string]any{
 				"conditions": []map[string]any{tagEventRuleCondition("risk")},
 			})
 			So(w.Code, ShouldEqual, http.StatusNotFound)
 		})
 
-		Convey("版本列表跨命名空间返回 404", func() {
+		Convey("版本列表跨租户返回 404", func() {
 			w := doTagEventRuleRequest(rOther, http.MethodPost, tagEventRuleIDPath("/version/list", ruleID), nil)
 			So(w.Code, ShouldEqual, http.StatusNotFound)
 		})
 
-		Convey("本命名空间内访问仍正常", func() {
+		Convey("本租户内访问仍正常", func() {
 			w := doTagEventRuleRequest(r, http.MethodPost, tagEventRuleIDPath("/get", ruleID), nil)
 			So(w.Code, ShouldEqual, http.StatusOK)
 		})
@@ -1046,8 +1046,8 @@ func TestTagEventRuleSuppressWindowLifecycle(t *testing.T) {
 
 // insertTagEventRecordRow 直接落库一条标签事件（CreatedAt 由 GORM 自动填充），返回其 ID。
 // ruleID 必须是当前事务内真实存在的标签事件规则（tag_event_records 对 rule_id 有级联外键约束）。
-func insertTagEventRecordRow(db *database.DB, ruleID uint, namespace, status string) uint {
-	ev := &tag.TagEventRecord{NamespaceName: namespace, RuleID: ruleID, RuleName: "rule", DedupKey: namespace + ":" + status, Status: status}
+func insertTagEventRecordRow(db *database.DB, ruleID uint, tenant, status string) uint {
+	ev := &tag.TagEventRecord{TenantName: tenant, RuleID: ruleID, RuleName: "rule", DedupKey: tenant + ":" + status, Status: status}
 	So(db.Create(ev).Error, ShouldBeNil)
 	return ev.ID
 }
@@ -1059,7 +1059,7 @@ func tagEventRecordStatus(db *database.DB, id uint) string {
 	return status
 }
 
-// TestTagEventRecordBatchClose 验证标签事件批量关闭：批量关闭、幂等跳过与命名空间隔离。
+// TestTagEventRecordBatchClose 验证标签事件批量关闭：批量关闭、幂等跳过与租户隔离。
 func TestTagEventRecordBatchClose(t *testing.T) {
 	Convey("测试标签事件批量关闭", t, func() {
 		db := createTagEventRuleTestDB(t)
@@ -1072,12 +1072,12 @@ func TestTagEventRecordBatchClose(t *testing.T) {
 		r := setupTagEventRuleTestRouter(db, rawDB)
 		// tag_event_records 表由共享测试库的 core 迁移提供（testdb.Core），无需手动建表
 		// 事件记录对 rule_id 有级联外键约束，故先创建一条真实规则作为父行；
-		// 命名空间 FK 要求 other-ns 命名空间真实存在，一并种入。
+		// 租户 FK 要求 other-ns 租户真实存在，一并种入。
 		ruleID := createTagEventRule(t, db, r, "record-rule", false, true, []map[string]any{tagEventRuleCondition(tagEventRuleValidExpr)})
-		So(db.Create(&core.Namespace{Name: "other-ns"}).Error, ShouldBeNil)
-		// 预置：当前命名空间 alerting 1 条、closed 1 条；其他命名空间 alerting 1 条
-		alertID := insertTagEventRecordRow(db, ruleID, middlewares.DefaultNamespace, tag.EventStatusAlerting)
-		closedID := insertTagEventRecordRow(db, ruleID, middlewares.DefaultNamespace, tag.EventStatusClosed)
+		So(db.Create(&core.Tenant{Name: "other-ns"}).Error, ShouldBeNil)
+		// 预置：当前租户 alerting 1 条、closed 1 条；其他租户 alerting 1 条
+		alertID := insertTagEventRecordRow(db, ruleID, middlewares.DefaultTenant, tag.EventStatusAlerting)
+		closedID := insertTagEventRecordRow(db, ruleID, middlewares.DefaultTenant, tag.EventStatusClosed)
 		otherID := insertTagEventRecordRow(db, ruleID, "other-ns", tag.EventStatusAlerting)
 
 		Convey("批量关闭：alerting 事件被置为 closed 且返回成功汇总", func() {
@@ -1107,7 +1107,7 @@ func TestTagEventRecordBatchClose(t *testing.T) {
 			So(tagEventRecordStatus(db, closedID), ShouldEqual, tag.EventStatusClosed)
 		})
 
-		Convey("命名空间隔离：其他命名空间的事件不被关闭", func() {
+		Convey("租户隔离：其他租户的事件不被关闭", func() {
 			w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/record/close", map[string]any{"ids": []uint64{uint64(otherID)}})
 			So(w.Code, ShouldEqual, http.StatusOK)
 			var resp struct {

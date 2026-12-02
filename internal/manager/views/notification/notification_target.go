@@ -32,7 +32,7 @@ import (
 // Config 为目标级配置（JSON 文本），其结构随渠道类型不同而不同
 // （如 email 目标为 {"to": ...}，webhook 目标为 {"url": ..., "headers": {...}}）。
 type NotificationTargetCreateIn struct {
-	// Name 目标名称，必填，长度 1~128（同一命名空间内唯一）
+	// Name 目标名称，必填，长度 1~128（同一租户内唯一）
 	Name string `json:"name" binding:"required,min=1,max=128"`
 	// ChannelID 目标所属的通知渠道 ID，必填
 	ChannelID uint `json:"channelID" binding:"required"`
@@ -170,11 +170,11 @@ type NotificationTargetTestSendTargetOut struct {
 }
 
 // NotificationTargetListGet 处理获取通知目标列表的请求。
-// 支持分页、排序与过滤（时间/名称/渠道/类型/启用状态/语言），仅返回当前命名空间内的目标；
+// 支持分页、排序与过滤（时间/名称/渠道/类型/启用状态/语言），仅返回当前租户内的目标；
 // 按 gorm 模型扫描（config 经 crypto 序列化器读取）再映射为接口层 Out 结构，
 // 第二趟按渠道 ID 批量加载所属渠道信息（ChannelName/ChannelType/ChannelEnabled）回填。
 func NotificationTargetListGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -192,7 +192,7 @@ func NotificationTargetListGet(c *gin.Context, deps views.Deps) {
 		core.NotificationTarget
 		utils.BaseTotalOut
 	}
-	db := deps.Core.Database(c).Model(&core.NotificationTarget{}).Where("namespace_name = ?", namespace)
+	db := deps.Core.Database(c).Model(&core.NotificationTarget{}).Where("tenant_name = ?", tenant)
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -213,7 +213,7 @@ func NotificationTargetListGet(c *gin.Context, deps views.Deps) {
 		})
 	}
 	if len(items) > 0 {
-		notificationTargetsFillChannelInfo(c, deps.Core.Database(c), namespace, items)
+		notificationTargetsFillChannelInfo(c, deps.Core.Database(c), tenant, items)
 	}
 	// 字段投影：按请求 fields 投影，未指定时回退全部白名单字段（封装于 utils.ProjectSearchItems）
 	projected := utils.ProjectSearchItems(items, &in, func(o **NotificationTargetListOut) any {
@@ -223,9 +223,9 @@ func NotificationTargetListGet(c *gin.Context, deps views.Deps) {
 }
 
 // notificationTargetsFillChannelInfo 批量加载通知目标所属渠道信息并回填到输出结构。
-// 按去重后的渠道 ID 一次性查询当前命名空间的渠道，映射 id -> channel；
+// 按去重后的渠道 ID 一次性查询当前租户的渠道，映射 id -> channel；
 // 渠道缺失（已被删除）时对应渠道字段保持空值。
-func notificationTargetsFillChannelInfo(c *gin.Context, db *gorm.DB, namespace string, items []*NotificationTargetListOut) {
+func notificationTargetsFillChannelInfo(c *gin.Context, db *gorm.DB, tenant string, items []*NotificationTargetListOut) {
 	seen := make(map[uint]struct{}, len(items))
 	channelIDs := make([]uint, 0, len(items))
 	for _, item := range items {
@@ -242,7 +242,7 @@ func notificationTargetsFillChannelInfo(c *gin.Context, db *gorm.DB, namespace s
 		return
 	}
 	var channels []*core.NotificationChannel
-	if err := db.Where("namespace_name = ? AND id IN ?", namespace, channelIDs).
+	if err := db.Where("tenant_name = ? AND id IN ?", tenant, channelIDs).
 		Find(&channels).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -261,9 +261,9 @@ func notificationTargetsFillChannelInfo(c *gin.Context, db *gorm.DB, namespace s
 }
 
 // NotificationTargetCreate 处理创建通知目标的请求。
-// 校验所选渠道属于当前命名空间（不存在则返回 404）；目标 Type 由渠道类型键派生并快照入库。
+// 校验所选渠道属于当前租户（不存在则返回 404）；目标 Type 由渠道类型键派生并快照入库。
 func NotificationTargetCreate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -278,7 +278,7 @@ func NotificationTargetCreate(c *gin.Context, deps views.Deps) {
 	}
 	db := deps.Core.Database(c)
 	channel := core.NotificationChannel{}
-	if err := db.Where("id = ? AND namespace_name = ?", in.ChannelID, namespace).First(&channel).Error; err != nil {
+	if err := db.Where("id = ? AND tenant_name = ?", in.ChannelID, tenant).First(&channel).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -287,14 +287,14 @@ func NotificationTargetCreate(c *gin.Context, deps views.Deps) {
 		return
 	}
 	instance := &core.NotificationTarget{
-		NamespaceName: namespace,
-		Name:          in.Name,
-		ChannelID:     in.ChannelID,
-		Type:          channel.Type,
-		Enabled:       in.Enabled,
-		Config:        serializer.NewCrypto([]byte(in.Config)),
-		Language:      in.Language.String(),
-		Description:   in.Description,
+		TenantName:  tenant,
+		Name:        in.Name,
+		ChannelID:   in.ChannelID,
+		Type:        channel.Type,
+		Enabled:     in.Enabled,
+		Config:      serializer.NewCrypto([]byte(in.Config)),
+		Language:    in.Language.String(),
+		Description: in.Description,
 	}
 	if err := db.Create(instance).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -304,9 +304,9 @@ func NotificationTargetCreate(c *gin.Context, deps views.Deps) {
 }
 
 // NotificationTargetDetailGet 处理获取通知目标详情的请求。
-// 返回目标全部字段并附带所属渠道信息；仅允许访问当前命名空间内的目标。
+// 返回目标全部字段并附带所属渠道信息；仅允许访问当前租户内的目标。
 func NotificationTargetDetailGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -316,7 +316,7 @@ func NotificationTargetDetailGet(c *gin.Context, deps views.Deps) {
 	}
 	db := deps.Core.Database(c)
 	instance := core.NotificationTarget{}
-	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -327,7 +327,7 @@ func NotificationTargetDetailGet(c *gin.Context, deps views.Deps) {
 	// 加载所属渠道信息（渠道不存在时渠道字段保持空值）；其他数据库错误必须暴露，
 	// 否则详情页会以空渠道信息伪装成正常响应。
 	channel := core.NotificationChannel{}
-	if err := db.Where("id = ? AND namespace_name = ?", instance.ChannelID, namespace).First(&channel).Error; err != nil &&
+	if err := db.Where("id = ? AND tenant_name = ?", instance.ChannelID, tenant).First(&channel).Error; err != nil &&
 		!errors.Is(err, gorm.ErrRecordNotFound) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -337,9 +337,9 @@ func NotificationTargetDetailGet(c *gin.Context, deps views.Deps) {
 
 // NotificationTargetUpdate 处理更新通知目标的请求。
 // 仅更新启用状态、目标配置、消息语言与描述；目标名称与所属渠道不可变。
-// 仅允许更新当前命名空间内的目标。
+// 仅允许更新当前租户内的目标。
 func NotificationTargetUpdate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -349,7 +349,7 @@ func NotificationTargetUpdate(c *gin.Context, deps views.Deps) {
 	}
 	db := deps.Core.Database(c)
 	instance := core.NotificationTarget{}
-	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -369,7 +369,7 @@ func NotificationTargetUpdate(c *gin.Context, deps views.Deps) {
 		Language:    in.Language.String(),
 		Description: in.Description,
 	}
-	if err := db.Model(&core.NotificationTarget{}).Where("id = ? AND namespace_name = ?", instance.ID, namespace).
+	if err := db.Model(&core.NotificationTarget{}).Where("id = ? AND tenant_name = ?", instance.ID, tenant).
 		Select("enabled", "config", "language", "description").
 		Updates(&update).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -379,9 +379,9 @@ func NotificationTargetUpdate(c *gin.Context, deps views.Deps) {
 }
 
 // NotificationTargetBatchDelete 批量删除通知目标。
-// 目标不存在（或不属于当前命名空间）视为成功跳过（幂等）。
+// 目标不存在（或不属于当前租户）视为成功跳过（幂等）。
 func NotificationTargetBatchDelete(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -399,23 +399,23 @@ func NotificationTargetBatchDelete(c *gin.Context, deps views.Deps) {
 		func(id uint64) string { return strconv.FormatUint(id, 10) },
 		func(id uint64) error {
 			instance := core.NotificationTarget{}
-			if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+			if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
 					return nil // 不存在视为成功跳过
 				}
 				return errors.WithStack(err)
 			}
-			return db.Where("id = ? AND namespace_name = ?", instance.ID, namespace).
+			return db.Where("id = ? AND tenant_name = ?", instance.ID, tenant).
 				Delete(&core.NotificationTarget{}).Error
 		},
 	)
 }
 
 // NotificationTargetBatchSetEnabled 批量启用/停用通知目标。
-// 幂等短路（已处于目标状态直接成功）+ Update；目标不存在（或不属于当前命名空间）视为成功跳过。
+// 幂等短路（已处于目标状态直接成功）+ Update；目标不存在（或不属于当前租户）视为成功跳过。
 func NotificationTargetBatchSetEnabled(enabled bool) views.HandlerFunc {
 	return func(c *gin.Context, deps views.Deps) {
-		namespace, ok := middlewares.RequireNamespace(c)
+		tenant, ok := middlewares.RequireTenant(c)
 		if !ok {
 			return
 		}
@@ -433,7 +433,7 @@ func NotificationTargetBatchSetEnabled(enabled bool) views.HandlerFunc {
 			func(id uint64) string { return strconv.FormatUint(id, 10) },
 			func(id uint64) error {
 				instance := core.NotificationTarget{}
-				if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+				if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 					if errors.Is(err, gorm.ErrRecordNotFound) {
 						return nil // 不存在视为成功跳过
 					}
@@ -443,7 +443,7 @@ func NotificationTargetBatchSetEnabled(enabled bool) views.HandlerFunc {
 					return nil // 幂等短路
 				}
 				return db.Model(&core.NotificationTarget{}).
-					Where("id = ? AND namespace_name = ?", instance.ID, namespace).
+					Where("id = ? AND tenant_name = ?", instance.ID, tenant).
 					Update("enabled", enabled).Error
 			},
 		)
@@ -459,7 +459,7 @@ func NotificationTargetBatchSetEnabled(enabled bool) views.HandlerFunc {
 // （400 + CodeNotificationSendFailed，details 携带具体原因）返回，供 UI 直接展示；
 // 仅数据库查询等未预期内部错误保持 500。
 func NotificationTargetTestSend(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -469,7 +469,7 @@ func NotificationTargetTestSend(c *gin.Context, deps views.Deps) {
 	}
 	db := deps.Core.Database(c)
 	target := core.NotificationTarget{}
-	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).Preload("Channel").First(&target).Error; err != nil {
+	if err := db.Where("id = ? AND tenant_name = ?", id, tenant).Preload("Channel").First(&target).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -530,11 +530,11 @@ func notificationTestSendFailed(c *gin.Context, err error) {
 }
 
 // NotificationTargetSend 处理"向单个通知目标发送"的请求。
-// 按 (id, namespace) 预加载渠道校验目标存在且属于当前命名空间（缺失 404），
+// 按 (id, tenant) 预加载渠道校验目标存在且属于当前租户（缺失 404），
 // 目标或所属渠道被禁用时返回 400 + CodeNotificationSendFailed（详情为可本地化文案），
 // 通过后组装 notify.SendTargetInput 并投递 notify:send:target 异步任务（投递失败 500）。
 func NotificationTargetSend(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -544,7 +544,7 @@ func NotificationTargetSend(c *gin.Context, deps views.Deps) {
 	}
 	db := deps.Core.Database(c)
 	target := core.NotificationTarget{}
-	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).Preload("Channel").First(&target).Error; err != nil {
+	if err := db.Where("id = ? AND tenant_name = ?", id, tenant).Preload("Channel").First(&target).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -567,7 +567,7 @@ func NotificationTargetSend(c *gin.Context, deps views.Deps) {
 		return
 	}
 	input := notify.SendTargetInput{
-		Namespace: namespace,
+		Tenant:    tenant,
 		TargetID:  target.ID,
 		EventType: in.EventType,
 		EventID:   in.EventID,

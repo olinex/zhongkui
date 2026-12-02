@@ -21,13 +21,13 @@ Package ai 是 AI 助手（RAG + Agent）的完整实现层：知识库索引与
 
 ## RAG 检索
 
-会话内的检索由内置工具 knowledge_search 按需发起（模型自行 决定时机与查询、可多次调用；命名空间与文档限定由运行上下文注入，模型入参只有 query）； 图内不设固定的检索节点；Retriever.DryRun 与检索试运行链路不经工具编排。
+会话内的检索由内置工具 knowledge_search 按需发起（模型自行 决定时机与查询、可多次调用；租户与文档限定由运行上下文注入，模型入参只有 query）； 图内不设固定的检索节点；Retriever.DryRun 与检索试运行链路不经工具编排。
 
 Retriever.Retrieve 走「向量路 + 关键词路」双通道：向量路按 embedding 的余弦距离（<=>）召回， 关键词路按 tsvector 全文检索（@@ plainto_tsquery）；两路结果经 RRF（fuseRRF，rrfK = 60）或 加权（fuseWeighted）融合，随后按内容做 4-gram Jaccard 相似度去重（dedupeSimilarResults， 阈值 0.8，保留排序更靠前者），再经重排与 topK 截断返回。去重只拦截内容实质相同的分块，不影响 分块接缝处的正常重叠。DryRun 提供不落库的检索预览；命中后异步回写 `use_count` / `last_used_at` （TouchUsage），失败仅告警不影响检索结果。Knowledge.IndexDocument 按 knowledge.chunking.size / overlap 切块并向量化，Reindex 重建、DeleteDocument 清理，BuildChunkOverview 为分块明细页 汇总概览。
 
 ## 长期记忆
 
-MemoryStore.Write 先按规范化正文的 sha256 精确去重，再对近邻做余弦语义合并 （memory.dedupeThreshold），仅当两者都不命中时新增一行，并同步向量列与全文检索列； MemoryStore.Retrieve 复用与 RAG 相同的「向量 + 关键词 → RRF → 内容去重 → topK」管线，受 memory.maxItems / memory.maxItemBytes 约束。记忆按「命名空间 + Agent 类型 + 会话」归属与 隔离，SessionID 为空的写入被拒绝，避免产生无会话归属的记忆。Memory 另提供 Summarize / Compact / GenerateTopic / Recall，均取 flash 档位，保证记忆维护的低成本。
+MemoryStore.Write 先按规范化正文的 sha256 精确去重，再对近邻做余弦语义合并 （memory.dedupeThreshold），仅当两者都不命中时新增一行，并同步向量列与全文检索列； MemoryStore.Retrieve 复用与 RAG 相同的「向量 + 关键词 → RRF → 内容去重 → topK」管线，受 memory.maxItems / memory.maxItemBytes 约束。记忆按「租户 + Agent 类型 + 会话」归属与 隔离，SessionID 为空的写入被拒绝，避免产生无会话归属的记忆。Memory 另提供 Summarize / Compact / GenerateTopic / Recall，均取 flash 档位，保证记忆维护的低成本。
 
 ## 会话与工具
 

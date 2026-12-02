@@ -22,10 +22,10 @@ RbacPolicy 表示基于角色的访问控制策略
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
 | ptype | CHAR(1) | 是 | - | Ptype 策略类型，只能是'p'(policy)或'g'(group) 'p'表示权限策略，'g'表示用户与用户组的成员关系 |
-| v0 | VARCHAR(128) | 是 | - | V0 策略的第一个参数 当Ptype='p'时：表示用户组节点（group:&lt;owner_namespace>/&lt;name>） 当Ptype='g'时：表示用户联合ID(user union id) |
-| v1 | VARCHAR(512) | 是 | - | V1 策略的第二个参数 当Ptype='p'时：表示目标对象名(target object name) 当Ptype='g'时：表示用户组节点（group:&lt;owner_namespace>/&lt;name>） |
-| v2 | VARCHAR(64) | 是 | - | V2 策略的第三个参数 当Ptype='p'时：表示操作名(action name) 当Ptype='g'时：表示命名空间(namespace) |
-| v3 | VARCHAR(64) | 是 | - | V3 策略的第四个参数 当Ptype='p'时：表示命名空间(namespace) 当Ptype='g'时：留空 |
+| v0 | VARCHAR(128) | 是 | - | V0 策略的第一个参数 当Ptype='p'时：表示用户组节点（group:&lt;owner_tenant>/&lt;name>） 当Ptype='g'时：表示用户联合ID(user union id) |
+| v1 | VARCHAR(512) | 是 | - | V1 策略的第二个参数 当Ptype='p'时：表示目标对象名(target object name) 当Ptype='g'时：表示用户组节点（group:&lt;owner_tenant>/&lt;name>） |
+| v2 | VARCHAR(64) | 是 | - | V2 策略的第三个参数 当Ptype='p'时：表示操作名(action name) 当Ptype='g'时：表示租户(tenant) |
+| v3 | VARCHAR(64) | 是 | - | V3 策略的第四个参数 当Ptype='p'时：表示租户(tenant) 当Ptype='g'时：留空 |
 | v4 | VARCHAR(16) | 是 | - | V4 策略的第五个参数 为 gorm-adapter 的 CasbinRule 结构预留（INSERT 会携带 v4 列），当前模型不使用，留空 |
 | v5 | VARCHAR(64) | 是 | - | V5 策略的第六个参数 为 gorm-adapter 的 CasbinRule 结构预留（INSERT 会携带 v5 列），当前模型不使用，留空 |
 

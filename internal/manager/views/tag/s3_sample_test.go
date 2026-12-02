@@ -20,14 +20,14 @@ import (
 // TestSampleObjectKey 样例 S3 body 副本对象键格式。
 func TestSampleObjectKey(t *testing.T) {
 	Convey("测试样例 body 副本对象键格式", t, func() {
-		Convey("按 sample/{model}/{uid}/{namespace}.{field}.{ext} 拼接", func() {
+		Convey("按 sample/{model}/{uid}/{tenant}.{field}.{ext} 拼接", func() {
 			key := sampleObjectKey("acme", "http-transport", "abc-123", "reqBody")
 			So(key, ShouldEqual, "sample/http-transport/abc-123/acme.reqBody."+combine.FileExt)
 
-			// 键内命名空间与字段可被解析回原值（对象级授权依赖这一约定）
-			namespace, ok := s3.ObjectKeyNamespace(key)
+			// 键内租户与字段可被解析回原值（对象级授权依赖这一约定）
+			tenant, ok := s3.ObjectKeyTenant(key)
 			So(ok, ShouldBeTrue)
-			So(namespace, ShouldEqual, "acme")
+			So(tenant, ShouldEqual, "acme")
 			field, ok := s3.ObjectKeyField(key)
 			So(ok, ShouldBeTrue)
 			So(field, ShouldEqual, "reqBody")
@@ -88,62 +88,62 @@ func TestSampleBodyObjectKeys(t *testing.T) {
 	})
 }
 
-// trafficBodyAuthzContext 构造仅含命名空间的 gin 上下文，供仍以 *gin.Context 取命名空间的
+// trafficBodyAuthzContext 构造仅含租户的 gin 上下文，供仍以 *gin.Context 取租户的
 // 对象键授权测试使用（如 dry-run 的 sensitiveObjectAuthorizer）：
-// 对象级授权只做「键内命名空间 vs 请求命名空间」的内存比对，不依赖数据库。
+// 对象级授权只做「键内租户 vs 请求租户」的内存比对，不依赖数据库。
 // Request 必须赋值：gin.Context 的 context.Context 方法委托给 c.Request。
-func trafficBodyAuthzContext(namespace string) *gin.Context {
+func trafficBodyAuthzContext(tenant string) *gin.Context {
 	gin.SetMode(gin.TestMode)
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest("POST", "/", nil)
-	c.Set(middlewares.NamespaceCtxName, namespace)
+	c.Set(middlewares.TenantCtxName, tenant)
 	return c
 }
 
 // TestAuthorizeTrafficBodyObject 验证流量正文对象键的对象级授权：
-// 对象键内命名空间与请求命名空间一致才放行，跨命名空间 / 跨字段 / 非白名单前缀一律拒绝。
+// 对象键内租户与请求租户一致才放行，跨租户 / 跨字段 / 非白名单前缀一律拒绝。
 func TestAuthorizeTrafficBodyObject(t *testing.T) {
 	const (
-		ownerNamespace = "acme"
-		otherNamespace = "globex"
+		ownerTenant = "acme"
+		otherTenant = "globex"
 	)
 	httpTransportKey := tagengine.MustTypeKey(&network.HttpTransport{})
-	// 键末段以「{namespace}.」开头：body 键为 {ns}.{hash}.{ext}，样例键为 {ns}.{field}.{ext}
-	reqKey := "body/request/" + ownerNamespace + ".1111." + combine.FileExt
-	rspKey := "body/response/" + ownerNamespace + ".2222." + combine.FileExt
-	sampleReqKey := "sample/http-transport/3333/" + ownerNamespace + ".reqBody." + combine.FileExt
-	sampleRspKey := "sample/http-transport/3333/" + ownerNamespace + ".rspBody." + combine.FileExt
-	// 旧式无命名空间段的对象键：本项目不考虑历史兼容，应被拒绝
+	// 键末段以「{tenant}.」开头：body 键为 {ns}.{hash}.{ext}，样例键为 {ns}.{field}.{ext}
+	reqKey := "body/request/" + ownerTenant + ".1111." + combine.FileExt
+	rspKey := "body/response/" + ownerTenant + ".2222." + combine.FileExt
+	sampleReqKey := "sample/http-transport/3333/" + ownerTenant + ".reqBody." + combine.FileExt
+	sampleRspKey := "sample/http-transport/3333/" + ownerTenant + ".rspBody." + combine.FileExt
+	// 旧式无租户段的对象键：本项目不考虑历史兼容，应被拒绝
 	legacyKey := "body/request/legacyhash." + combine.FileExt
 
 	Convey("测试流量正文对象键对象级授权", t, func() {
 		cases := []struct {
 			desc      string
-			namespace string
+			tenant    string
 			model     string
 			field     string
 			objectKey string
 			allowed   bool
 		}{
-			{"本命名空间的请求正文对象键放行", ownerNamespace, httpTransportKey, "reqBody", reqKey, true},
-			{"注册名形式同样放行", ownerNamespace, "http-transport", "rspBody", rspKey, true},
-			{"跨命名空间请求正文对象键被拒", otherNamespace, httpTransportKey, "reqBody", reqKey, false},
-			{"跨命名空间响应正文对象键被拒", otherNamespace, httpTransportKey, "rspBody", rspKey, false},
-			{"字段与前缀不符被拒（请求键当响应体读）", ownerNamespace, httpTransportKey, "rspBody", reqKey, false},
-			{"字段与前缀不符被拒（响应键当请求体读）", ownerNamespace, httpTransportKey, "reqBody", rspKey, false},
-			{"本命名空间的样例副本放行", ownerNamespace, httpTransportKey, "reqBody", sampleReqKey, true},
-			{"跨命名空间样例副本被拒", otherNamespace, httpTransportKey, "reqBody", sampleReqKey, false},
-			{"样例键内字段与请求字段不符被拒", ownerNamespace, httpTransportKey, "reqBody", sampleRspKey, false},
-			{"非白名单前缀被拒（pcap）", ownerNamespace, httpTransportKey, "reqBody", "pcap/4444.pcap", false},
-			{"含路径回溯片段的对象键被拒", ownerNamespace, httpTransportKey, "reqBody", "body/request/../../x." + combine.FileExt, false},
-			{"以 / 开头的对象键被拒", ownerNamespace, httpTransportKey, "reqBody", "/" + reqKey, false},
-			{"缺命名空间段的旧式对象键被拒", ownerNamespace, httpTransportKey, "reqBody", legacyKey, false},
-			{"未登记模型被拒", ownerNamespace, "zhongkuisec.com/zhongkui/internal/models/unknown.Foo", "reqBody", reqKey, false},
-			{"非正文类字段被拒", ownerNamespace, httpTransportKey, "reqHdrCookie", reqKey, false},
+			{"本租户的请求正文对象键放行", ownerTenant, httpTransportKey, "reqBody", reqKey, true},
+			{"注册名形式同样放行", ownerTenant, "http-transport", "rspBody", rspKey, true},
+			{"跨租户请求正文对象键被拒", otherTenant, httpTransportKey, "reqBody", reqKey, false},
+			{"跨租户响应正文对象键被拒", otherTenant, httpTransportKey, "rspBody", rspKey, false},
+			{"字段与前缀不符被拒（请求键当响应体读）", ownerTenant, httpTransportKey, "rspBody", reqKey, false},
+			{"字段与前缀不符被拒（响应键当请求体读）", ownerTenant, httpTransportKey, "reqBody", rspKey, false},
+			{"本租户的样例副本放行", ownerTenant, httpTransportKey, "reqBody", sampleReqKey, true},
+			{"跨租户样例副本被拒", otherTenant, httpTransportKey, "reqBody", sampleReqKey, false},
+			{"样例键内字段与请求字段不符被拒", ownerTenant, httpTransportKey, "reqBody", sampleRspKey, false},
+			{"非白名单前缀被拒（pcap）", ownerTenant, httpTransportKey, "reqBody", "pcap/4444.pcap", false},
+			{"含路径回溯片段的对象键被拒", ownerTenant, httpTransportKey, "reqBody", "body/request/../../x." + combine.FileExt, false},
+			{"以 / 开头的对象键被拒", ownerTenant, httpTransportKey, "reqBody", "/" + reqKey, false},
+			{"缺租户段的旧式对象键被拒", ownerTenant, httpTransportKey, "reqBody", legacyKey, false},
+			{"未登记模型被拒", ownerTenant, "zhongkuisec.com/zhongkui/internal/models/unknown.Foo", "reqBody", reqKey, false},
+			{"非正文类字段被拒", ownerTenant, httpTransportKey, "reqHdrCookie", reqKey, false},
 		}
 		for _, tc := range cases {
 			So(
-				utils.AuthorizeTrafficBodyObject(tc.namespace, tc.model, tc.field, tc.objectKey),
+				utils.AuthorizeTrafficBodyObject(tc.tenant, tc.model, tc.field, tc.objectKey),
 				shouldBeAuthzResult, tc.allowed,
 			)
 		}

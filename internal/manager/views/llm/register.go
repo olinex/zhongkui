@@ -28,12 +28,12 @@ import (
 )
 
 // RegisterRoutes 注册 /api/v1/admin/llm AI 助手 admin 配置接口。
-// 认证 / RBAC / 核心库 / 命名空间 / etcd 等公共中间件挂在分组上继承；LLM 配置等静态依赖
+// 认证 / RBAC / 核心库 / 租户 / etcd 等公共中间件挂在分组上继承；LLM 配置等静态依赖
 // 经 views.Deps 在注册期注入。
 func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl) {
 	llmGroup := group.Group(
 		"/admin/llm", // AI 助手 admin 配置接口路径前缀
-		// 平台级 LLM 配置固定在内置 system 命名空间：显式携带其他命名空间直接阻断，
+		// 平台级 LLM 配置固定在内置 system 租户：显式携带其他租户直接阻断，
 		// 后续认证与 RBAC 均在 system 范围内判定。核心库 / etcd / AI 运行时等静态依赖经
 		// views.Deps 在注册期注入。
 		access.SystemTenant...,
@@ -41,7 +41,7 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 
 	// ========== 模型注册表：/api/v1/admin/llm/model ==========
 	// LLM 端点（OpenAI 兼容）注册表管理：增删改查与连通性测试。
-	// 注册表为全局配置（不按命名空间隔离）；apiKey 明文提交、密文落库与回显。
+	// 注册表为全局配置（不按租户隔离）；apiKey 明文提交、密文落库与回显。
 	{
 		// 模型列表查询 - 支持分页、排序与过滤（时间/名称/类型/启用状态），不返回凭据
 		llmGroup.POST("/model/list", views.Bind(deps, LlmModelListGet))
@@ -169,7 +169,7 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 
 	// ========== MCP 服务器注册表：/api/v1/admin/llm/mcp ==========
 	// 远程 MCP 端点管理：增删改查、连通性测试与工具清单同步。
-	// 注册表为全局配置（不按命名空间隔离）；headers 明文提交、密文落库与回显。
+	// 注册表为全局配置（不按租户隔离）；headers 明文提交、密文落库与回显。
 	{
 		// MCP 服务器列表查询 - 支持分页、排序与过滤（时间/名称/传输方式/启用状态），headers 为密文
 		llmGroup.POST("/mcp/list", views.Bind(deps, McpServerListGet))

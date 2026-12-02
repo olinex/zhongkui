@@ -2,7 +2,7 @@
   <main-layout current-nav="ai">
     <template #body>
       <!--
-        知识范围分栏：当前命名空间（可写）与系统知识库（只读共享）各为一个 tab、各挂一张独立列表卡片。
+        知识范围分栏：当前租户（可写）与系统知识库（只读共享）各为一个 tab、各挂一张独立列表卡片。
         分栏形式与 /admin/llm-config 的 tab 栏一致；两张卡片各自持有筛选 / 列设置 / 勾选状态，
         切换分栏即切换卡片，无需在切换时清空勾选或做骨架化处理。
         只读分栏不挂新建 / 批量 / 页面动作三处入口，故其列表恒为只读。
@@ -758,7 +758,7 @@ const uploadDialogRef = useTemplateRef("uploadDialogRef");
 const deleteConfirmRef = useTemplateRef("deleteConfirmRef");
 const reindexConfirmRef = useTemplateRef("reindexConfirmRef");
 
-// ---- 知识范围分栏（当前命名空间可写 / 系统知识库只读共享）----
+// ---- 知识范围分栏（当前租户可写 / 系统知识库只读共享）----
 // scope 为当前激活的分栏键，取值与 tab-view 的 items 键一致；两个分栏各挂一张独立列表卡片，
 // 各自的列表 / 选项请求与行内操作在模板中就位绑定，故此处不再需要随视图切换的 computed 转发
 const scope = ref("current");
@@ -925,11 +925,11 @@ const itemUpdateAction = () => {
 // ---- 列表操作 ----
 // projectFields 字段投影：行操作依赖字段恒定投影，避免用户隐藏对应列后行操作失效。
 // format/status/sizeBytes 为状态徽标渲染与「导入文档判定（下载/重新解析入口）」所依赖，恒定投影；
-// namespaceName 供系统视图行内跳转详情页携带来源命名空间，恒定投影
+// tenantName 供系统视图行内跳转详情页携带来源租户，恒定投影
 const projectFields = (visible: string[]): string[] => [
   "id",
   "title",
-  "namespaceName",
+  "tenantName",
   "format",
   "status",
   "sizeBytes",
@@ -986,12 +986,12 @@ const formatBytes = (value: unknown): string => {
   return `${text} ${units[unit]}`;
 };
 
-// openDocumentDetail 打开本站知识文档详情页（新标签）：携带行数据里的来源命名空间，
-// 详情页据此在与来源一致的接口间切换（自身命名空间 → 可写接口，其他命名空间 → 系统只读接口）。
-// 两个分栏共用同一入口，故系统知识库与当前命名空间的「查看详情」行为完全一致
+// openDocumentDetail 打开本站知识文档详情页（新标签）：携带行数据里的来源租户，
+// 详情页据此在与来源一致的接口间切换（自身租户 → 可写接口，其他租户 → 系统只读接口）。
+// 两个分栏共用同一入口，故系统知识库与当前租户的「查看详情」行为完全一致
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const openDocumentDetail = (item: Record<string, any>): void => {
-  window.open(knowledgeDocumentHref(String(item.id), String(item.namespaceName ?? "")), "_blank");
+  window.open(knowledgeDocumentHref(String(item.id), String(item.tenantName ?? "")), "_blank");
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1023,9 +1023,9 @@ const getActions = (item: Record<string, any>): ItemActions => {
 // getSystemActions 系统知识库视图的行内操作（只读）：仅查看详情与分块明细，不提供编辑/删除/重新索引
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const getSystemActions = (item: Record<string, any>): ItemActions => ({
-  // 查看详情：与当前命名空间共用同一入口（新标签打开本站知识文档详情页）
+  // 查看详情：与当前租户共用同一入口（新标签打开本站知识文档详情页）
   detail: () => openDocumentDetail(item),
-  // 分块明细：系统分栏须走只读系统接口（常规接口的数据范围不含系统命名空间）
+  // 分块明细：系统分栏须走只读系统接口（常规接口的数据范围不含系统租户）
   chunks: () => openChunksDialog(item, knowledgeSystemDocumentChunksGet),
 });
 
@@ -1034,7 +1034,7 @@ const getSystemActions = (item: Record<string, any>): ItemActions => ({
 const chunksDialog = ref(false);
 const chunksDocumentID = ref(0);
 const chunksDocumentTitle = ref("");
-// 分块请求按来源下发：缺省为当前命名空间的常规接口，系统知识库分栏切到只读系统接口
+// 分块请求按来源下发：缺省为当前租户的常规接口，系统知识库分栏切到只读系统接口
 const chunksRequest = ref(knowledgeDocumentChunksGet);
 
 // openChunksDialog 打开分块明细对话框：两个分栏共用同一入口，避免各自维护

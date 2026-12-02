@@ -49,22 +49,22 @@ func setupCapturerTestRouter() *gin.Engine {
 	return r
 }
 
-// setupCapturerTestRouterWithDB 创建带有数据库与固定命名空间的测试路由引擎。
-// 抓包器列表/创建以中间件注入的命名空间为数据范围，测试固定为默认命名空间。
+// setupCapturerTestRouterWithDB 创建带有数据库与固定租户的测试路由引擎。
+// 抓包器列表/创建以中间件注入的租户为数据范围，测试固定为默认租户。
 func setupCapturerTestRouterWithDB(db *database.DB) *gin.Engine {
 	r := setupCapturerTestRouter()
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, middlewares.DefaultNamespace)
+		c.Set(middlewares.TenantCtxName, middlewares.DefaultTenant)
 		c.Next()
 	})
 	return r
 }
 
-// setupCapturerTestRouterWithDBAndEtcd 创建带有数据库、etcd 与固定命名空间的测试路由引擎
+// setupCapturerTestRouterWithDBAndEtcd 创建带有数据库、etcd 与固定租户的测试路由引擎
 func setupCapturerTestRouterWithDBAndEtcd(db *database.DB, etcdClient *etcd.EtcdClient) *gin.Engine {
 	r := setupCapturerTestRouter()
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, middlewares.DefaultNamespace)
+		c.Set(middlewares.TenantCtxName, middlewares.DefaultTenant)
 		c.Next()
 	})
 	return r
@@ -230,7 +230,7 @@ func TestCapturerCreateIn_Struct(t *testing.T) {
 			So(in.Config.SnapLen, ShouldEqual, 65535)
 		})
 
-		Convey("应正确序列化为 JSON 且不包含命名空间", func() {
+		Convey("应正确序列化为 JSON 且不包含租户", func() {
 			in := CapturerCreateIn{
 				Name:    "sniffer",
 				Version: "v2.1.0",
@@ -250,8 +250,8 @@ func TestCapturerCreateIn_Struct(t *testing.T) {
 			var result map[string]any
 			err = json.Unmarshal(data, &result)
 			So(err, ShouldBeNil)
-			_, hasNamespace := result["namespace"]
-			So(hasNamespace, ShouldBeFalse)
+			_, hasTenant := result["tenant"]
+			So(hasTenant, ShouldBeFalse)
 			So(result["name"], ShouldEqual, "sniffer")
 			So(result["version"], ShouldEqual, "v2.1.0")
 
@@ -300,14 +300,14 @@ func TestCapturerBaseDetailOut_Struct(t *testing.T) {
 					CreatedAt: now,
 					UpdatedAt: now,
 				},
-				NamespaceName: "default",
-				Name:          "capture-01",
-				Version:       "v1.0.0",
+				TenantName: "default",
+				Name:       "capture-01",
+				Version:    "v1.0.0",
 			}
 			So(out.ID, ShouldEqual, 1)
 			So(out.CreatedAt, ShouldEqual, now)
 			So(out.UpdatedAt, ShouldEqual, now)
-			So(out.NamespaceName, ShouldEqual, "default")
+			So(out.TenantName, ShouldEqual, "default")
 			So(out.Name, ShouldEqual, "capture-01")
 			So(out.Version, ShouldEqual, "v1.0.0")
 		})
@@ -320,9 +320,9 @@ func TestCapturerBaseDetailOut_Struct(t *testing.T) {
 					CreatedAt: now,
 					UpdatedAt: now,
 				},
-				NamespaceName: "production",
-				Name:          "sniffer",
-				Version:       "v2.0.0",
+				TenantName: "production",
+				Name:       "sniffer",
+				Version:    "v2.0.0",
 			}
 			data, err := json.Marshal(out)
 			So(err, ShouldBeNil)
@@ -331,7 +331,7 @@ func TestCapturerBaseDetailOut_Struct(t *testing.T) {
 			err = json.Unmarshal(data, &result)
 			So(err, ShouldBeNil)
 			So(result["id"], ShouldEqual, float64(42))
-			So(result["namespace"], ShouldEqual, "production")
+			So(result["tenant"], ShouldEqual, "production")
 			So(result["name"], ShouldEqual, "sniffer")
 			So(result["version"], ShouldEqual, "v2.0.0")
 		})
@@ -350,9 +350,9 @@ func TestCapturerDetailOut_Struct(t *testing.T) {
 						CreatedAt: now,
 						UpdatedAt: now,
 					},
-					NamespaceName: "default",
-					Name:          "capture-01",
-					Version:       "v1.0.0",
+					TenantName: "default",
+					Name:       "capture-01",
+					Version:    "v1.0.0",
 				},
 				Config: CapturerConfigIn{
 					Device:  "eth0",
@@ -365,7 +365,7 @@ func TestCapturerDetailOut_Struct(t *testing.T) {
 			}
 
 			So(out.ID, ShouldEqual, 1)
-			So(out.NamespaceName, ShouldEqual, "default")
+			So(out.TenantName, ShouldEqual, "default")
 			So(out.Name, ShouldEqual, "capture-01")
 			So(out.Version, ShouldEqual, "v1.0.0")
 			So(out.Config.Device, ShouldEqual, "eth0")
@@ -382,9 +382,9 @@ func TestCapturerDetailOut_Struct(t *testing.T) {
 						CreatedAt: now,
 						UpdatedAt: now,
 					},
-					NamespaceName: "test",
-					Name:          "detail-test",
-					Version:       "v1.0.0",
+					TenantName: "test",
+					Name:       "detail-test",
+					Version:    "v1.0.0",
 				},
 				Config: CapturerConfigIn{
 					Device:  "eth0",
@@ -403,7 +403,7 @@ func TestCapturerDetailOut_Struct(t *testing.T) {
 			err = json.Unmarshal(data, &result)
 			So(err, ShouldBeNil)
 			So(result["id"], ShouldEqual, float64(10))
-			So(result["namespace"], ShouldEqual, "test")
+			So(result["tenant"], ShouldEqual, "test")
 			So(result["name"], ShouldEqual, "detail-test")
 
 			config, ok := result["config"].(map[string]any)
@@ -426,9 +426,9 @@ func TestCapturerListOut_Struct(t *testing.T) {
 						CreatedAt: now,
 						UpdatedAt: now,
 					},
-					NamespaceName: "default",
-					Name:          "capture-01",
-					Version:       "v1.0.0",
+					TenantName: "default",
+					Name:       "capture-01",
+					Version:    "v1.0.0",
 				},
 				BaseTotalOut: utils.BaseTotalOut{
 					Total: 100,
@@ -436,7 +436,7 @@ func TestCapturerListOut_Struct(t *testing.T) {
 			}
 
 			So(out.ID, ShouldEqual, 1)
-			So(out.NamespaceName, ShouldEqual, "default")
+			So(out.TenantName, ShouldEqual, "default")
 			So(out.Name, ShouldEqual, "capture-01")
 			So(out.Version, ShouldEqual, "v1.0.0")
 			So(out.Total, ShouldEqual, 100)
@@ -449,9 +449,9 @@ func TestCapturerListOut_Struct(t *testing.T) {
 					BaseItemOut: utils.BaseItemOut{
 						ID: 1,
 					},
-					NamespaceName: "default",
-					Name:          "test",
-					Version:       "v1.0.0",
+					TenantName: "default",
+					Name:       "test",
+					Version:    "v1.0.0",
 				},
 				BaseTotalOut: utils.BaseTotalOut{
 					Total: 50,
@@ -650,29 +650,29 @@ func TestCapturerUpdate_Handler(t *testing.T) {
 	})
 }
 
-// setupCapturerTestRouterWithNamespace 创建带有数据库、etcd 与指定命名空间的测试路由引擎，
-// 用于验证按 ID 定位采集器时的命名空间隔离。
-func setupCapturerTestRouterWithNamespace(db *database.DB, etcdClient *etcd.EtcdClient, namespace string) *gin.Engine {
+// setupCapturerTestRouterWithTenant 创建带有数据库、etcd 与指定租户的测试路由引擎，
+// 用于验证按 ID 定位采集器时的租户隔离。
+func setupCapturerTestRouterWithTenant(db *database.DB, etcdClient *etcd.EtcdClient, tenant string) *gin.Engine {
 	r := setupCapturerTestRouter()
 	// 让 gin.Context 的 Deadline/Done 回退到请求上下文，使带超时的请求能中断下游 etcd 调用。
 	r.ContextWithFallback = true
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, namespace)
+		c.Set(middlewares.TenantCtxName, tenant)
 		c.Next()
 	})
 	return r
 }
 
-// insertCapturerTestRecord 种入命名空间并插入一条采集器记录，返回其数据库主键 ID。
-func insertCapturerTestRecord(t *testing.T, db *database.DB, namespace, name, version string) uint {
+// insertCapturerTestRecord 种入租户并插入一条采集器记录，返回其数据库主键 ID。
+func insertCapturerTestRecord(t *testing.T, db *database.DB, tenant, name, version string) uint {
 	t.Helper()
 	if err := db.Exec(
-		`INSERT INTO namespaces (name, description, created_by) VALUES (?, ?, '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
-		namespace, "capturer test namespace",
+		`INSERT INTO tenants (name, description, created_by) VALUES (?, ?, '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
+		tenant, "capturer test tenant",
 	).Error; err != nil {
-		t.Fatalf("seed namespace %q: %v", namespace, err)
+		t.Fatalf("seed tenant %q: %v", tenant, err)
 	}
-	instance := core.Capturer{NamespaceName: namespace, Name: name, Version: version}
+	instance := core.Capturer{TenantName: tenant, Name: name, Version: version}
 	if err := db.Create(&instance).Error; err != nil {
 		t.Fatalf("insert capturer %q: %v", name, err)
 	}
@@ -690,17 +690,17 @@ func capturerRecordExists(t *testing.T, db *database.DB, id uint) bool {
 }
 
 // capturerTestEtcdCtx 返回带超时的请求上下文。测试 etcd 端点不可达，etcd 客户端在无截止时间的
-// 上下文里会一直等待连接就绪；带上超时使命中记录的同命名空间用例快速收敛为配置读写失败（500 或
+// 上下文里会一直等待连接就绪；带上超时使命中记录的同租户用例快速收敛为配置读写失败（500 或
 // 失败明细），而不是把整个测试挂死。
 func capturerTestEtcdCtx() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), 2*time.Second)
 }
 
-// TestCapturerDetailGet_NamespaceIsolation 验证详情接口按「ID + 请求命名空间」定位：
-// 跨命名空间的 ID 返回 404，本命名空间的记录能通过定位（测试 etcd 不可达，因此后续配置读取
+// TestCapturerDetailGet_TenantIsolation 验证详情接口按「ID + 请求租户」定位：
+// 跨租户的 ID 返回 404，本租户的记录能通过定位（测试 etcd 不可达，因此后续配置读取
 // 失败为 500，不是 404）。
-func TestCapturerDetailGet_NamespaceIsolation(t *testing.T) {
-	Convey("测试 CapturerDetailGet 的命名空间隔离", t, func() {
+func TestCapturerDetailGet_TenantIsolation(t *testing.T) {
+	Convey("测试 CapturerDetailGet 的租户隔离", t, func() {
 		db := createCapturerTestDB(t)
 		// goconvey 会为每个叶子重新执行外层 Convey 体，及时回滚避免多个未提交事务互相持锁。
 		Reset(func() {
@@ -712,19 +712,19 @@ func TestCapturerDetailGet_NamespaceIsolation(t *testing.T) {
 		}()
 
 		otherID := insertCapturerTestRecord(t, db, "capturer-other", "sniffer", "v1.0.0")
-		sameID := insertCapturerTestRecord(t, db, middlewares.DefaultNamespace, "sniffer", "v1.0.0")
-		r := setupCapturerTestRouterWithNamespace(db, etcdClient, middlewares.DefaultNamespace)
+		sameID := insertCapturerTestRecord(t, db, middlewares.DefaultTenant, "sniffer", "v1.0.0")
+		r := setupCapturerTestRouterWithTenant(db, etcdClient, middlewares.DefaultTenant)
 		r.GET("/api/v1/admin/capturer/:id/get", views.Bind(newAdminTestDeps(db, etcdClient), CapturerDetailGet))
 
-		Convey("跨命名空间的 ID 应返回 404", func() {
+		Convey("跨租户的 ID 应返回 404", func() {
 			w := httptest.NewRecorder()
 			r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/v1/admin/capturer/%d/get", otherID), nil))
 			So(w.Code, ShouldEqual, http.StatusNotFound)
-			// 记录未被读取，仍归属原命名空间
+			// 记录未被读取，仍归属原租户
 			So(capturerRecordExists(t, db, otherID), ShouldBeTrue)
 		})
 
-		Convey("同命名空间的 ID 应通过命名空间定位", func() {
+		Convey("同租户的 ID 应通过租户定位", func() {
 			ctx, cancel := capturerTestEtcdCtx()
 			defer cancel()
 			w := httptest.NewRecorder()
@@ -735,10 +735,10 @@ func TestCapturerDetailGet_NamespaceIsolation(t *testing.T) {
 	})
 }
 
-// TestCapturerUpdate_NamespaceIsolation 验证更新接口按「ID + 请求命名空间」定位：
-// 跨命名空间的 ID 返回 404 且不会改动其配置入口；同命名空间的记录能通过定位。
-func TestCapturerUpdate_NamespaceIsolation(t *testing.T) {
-	Convey("测试 CapturerUpdate 的命名空间隔离", t, func() {
+// TestCapturerUpdate_TenantIsolation 验证更新接口按「ID + 请求租户」定位：
+// 跨租户的 ID 返回 404 且不会改动其配置入口；同租户的记录能通过定位。
+func TestCapturerUpdate_TenantIsolation(t *testing.T) {
+	Convey("测试 CapturerUpdate 的租户隔离", t, func() {
 		db := createCapturerTestDB(t)
 		// goconvey 会为每个叶子重新执行外层 Convey 体，及时回滚避免多个未提交事务互相持锁。
 		Reset(func() {
@@ -750,12 +750,12 @@ func TestCapturerUpdate_NamespaceIsolation(t *testing.T) {
 		}()
 
 		otherID := insertCapturerTestRecord(t, db, "capturer-other", "sniffer", "v1.0.0")
-		sameID := insertCapturerTestRecord(t, db, middlewares.DefaultNamespace, "sniffer", "v1.0.0")
-		r := setupCapturerTestRouterWithNamespace(db, etcdClient, middlewares.DefaultNamespace)
+		sameID := insertCapturerTestRecord(t, db, middlewares.DefaultTenant, "sniffer", "v1.0.0")
+		r := setupCapturerTestRouterWithTenant(db, etcdClient, middlewares.DefaultTenant)
 		r.POST("/api/v1/admin/capturer/:id/update", views.Bind(newAdminTestDeps(db, etcdClient), CapturerUpdate))
 		body := `{"device":"eth9","snapLen":65535,"timeout":30000,"bpfExpr":"tcp port 8080","enabled":true}`
 
-		Convey("跨命名空间的 ID 应返回 404", func() {
+		Convey("跨租户的 ID 应返回 404", func() {
 			w := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/api/v1/admin/capturer/%d/update", otherID), bytes.NewBufferString(body))
 			req.Header.Set("Content-Type", "application/json")
@@ -763,7 +763,7 @@ func TestCapturerUpdate_NamespaceIsolation(t *testing.T) {
 			So(w.Code, ShouldEqual, http.StatusNotFound)
 		})
 
-		Convey("同命名空间的 ID 应通过命名空间定位", func() {
+		Convey("同租户的 ID 应通过租户定位", func() {
 			ctx, cancel := capturerTestEtcdCtx()
 			defer cancel()
 			w := httptest.NewRecorder()
@@ -775,11 +775,11 @@ func TestCapturerUpdate_NamespaceIsolation(t *testing.T) {
 	})
 }
 
-// TestCapturerBatchDelete_NamespaceIsolation 验证批量删除按「ID + 请求命名空间」定位：
-// 跨命名空间的 ID 被视为不存在（幂等跳过、不产生失败明细，记录保留）；同命名空间的记录会被
+// TestCapturerBatchDelete_TenantIsolation 验证批量删除按「ID + 请求租户」定位：
+// 跨租户的 ID 被视为不存在（幂等跳过、不产生失败明细，记录保留）；同租户的记录会被
 // 命中并进入删除流程（测试 etcd 不可达，因此计入失败明细）。
-func TestCapturerBatchDelete_NamespaceIsolation(t *testing.T) {
-	Convey("测试 CapturerBatchDelete 的命名空间隔离", t, func() {
+func TestCapturerBatchDelete_TenantIsolation(t *testing.T) {
+	Convey("测试 CapturerBatchDelete 的租户隔离", t, func() {
 		db := createCapturerTestDB(t)
 		// goconvey 会为每个叶子重新执行外层 Convey 体，及时回滚避免多个未提交事务互相持锁。
 		Reset(func() {
@@ -791,11 +791,11 @@ func TestCapturerBatchDelete_NamespaceIsolation(t *testing.T) {
 		}()
 
 		otherID := insertCapturerTestRecord(t, db, "capturer-other", "sniffer", "v1.0.0")
-		sameID := insertCapturerTestRecord(t, db, middlewares.DefaultNamespace, "sniffer", "v1.0.0")
-		r := setupCapturerTestRouterWithNamespace(db, etcdClient, middlewares.DefaultNamespace)
+		sameID := insertCapturerTestRecord(t, db, middlewares.DefaultTenant, "sniffer", "v1.0.0")
+		r := setupCapturerTestRouterWithTenant(db, etcdClient, middlewares.DefaultTenant)
 		r.POST("/api/v1/admin/capturer/delete", views.Bind(newAdminTestDeps(db, etcdClient), CapturerBatchDelete))
 
-		Convey("跨命名空间的 ID 应幂等跳过且记录保留", func() {
+		Convey("跨租户的 ID 应幂等跳过且记录保留", func() {
 			w := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/capturer/delete",
 				bytes.NewBufferString(fmt.Sprintf(`{"ids":[%d]}`, otherID)))
@@ -809,7 +809,7 @@ func TestCapturerBatchDelete_NamespaceIsolation(t *testing.T) {
 			So(out.Failed, ShouldBeEmpty)
 		})
 
-		Convey("同命名空间的 ID 应命中并进入删除流程", func() {
+		Convey("同租户的 ID 应命中并进入删除流程", func() {
 			ctx, cancel := capturerTestEtcdCtx()
 			defer cancel()
 			w := httptest.NewRecorder()
@@ -820,7 +820,7 @@ func TestCapturerBatchDelete_NamespaceIsolation(t *testing.T) {
 
 			So(w.Code, ShouldEqual, http.StatusOK)
 			// 命中后才会调用 DeleteWithConfig：etcd 可用时记录被删除，etcd 不可用时计入失败明细；
-			// 两种情况都说明命名空间谓词没有误伤同空间记录（若被当成跳过，则两者皆不成立）。
+			// 两种情况都说明租户谓词没有误伤同空间记录（若被当成跳过，则两者皆不成立）。
 			out := decodeBatchResult(w.Body.Bytes())
 			So(len(out.Failed) == 1 || !capturerRecordExists(t, db, sameID), ShouldBeTrue)
 		})
@@ -897,9 +897,9 @@ func TestCapturerDetailOut_Composition(t *testing.T) {
 						CreatedAt: now,
 						UpdatedAt: now,
 					},
-					NamespaceName: "ns",
-					Name:          "name",
-					Version:       "ver",
+					TenantName: "ns",
+					Name:       "name",
+					Version:    "ver",
 				},
 				Config: CapturerConfigIn{
 					Device:  "eth0",
@@ -912,7 +912,7 @@ func TestCapturerDetailOut_Composition(t *testing.T) {
 
 			So(out.ID, ShouldEqual, 1)
 			So(out.CreatedAt, ShouldEqual, now)
-			So(out.NamespaceName, ShouldEqual, "ns")
+			So(out.TenantName, ShouldEqual, "ns")
 			So(out.Config.Device, ShouldEqual, "eth0")
 		})
 
@@ -925,9 +925,9 @@ func TestCapturerDetailOut_Composition(t *testing.T) {
 						CreatedAt: now,
 						UpdatedAt: now,
 					},
-					NamespaceName: "flat-ns",
-					Name:          "flat-name",
-					Version:       "flat-ver",
+					TenantName: "flat-ns",
+					Name:       "flat-name",
+					Version:    "flat-ver",
 				},
 				Config: CapturerConfigIn{
 					Device:  "eth1",
@@ -946,7 +946,7 @@ func TestCapturerDetailOut_Composition(t *testing.T) {
 			So(err, ShouldBeNil)
 
 			So(result["id"], ShouldEqual, float64(5))
-			So(result["namespace"], ShouldEqual, "flat-ns")
+			So(result["tenant"], ShouldEqual, "flat-ns")
 			So(result["name"], ShouldEqual, "flat-name")
 			So(result["version"], ShouldEqual, "flat-ver")
 

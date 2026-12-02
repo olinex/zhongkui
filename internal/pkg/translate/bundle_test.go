@@ -165,7 +165,7 @@ func TestRenderNotifyTemplateWithFuncs(t *testing.T) {
 			raw := Localize(zhLang, "notify.tag_event.alert.content", nil)
 			So(raw, ShouldNotEqual, "notify.tag_event.alert.content")
 			rendered := renderNotifyRaw(zhLang, raw, map[string]any{
-				"Namespace":  "default",
+				"Tenant":     "default",
 				"RuleName":   "告警规则",
 				"DetectedAt": "2026-01-01T00:00:00Z",
 				"Hits": []map[string]any{
@@ -173,7 +173,7 @@ func TestRenderNotifyTemplateWithFuncs(t *testing.T) {
 					{"ConditionName": "C2", "Dimension": "fpTcpServerSig", "Item": "443", "Count": 8, "Threshold": 5, "Model": "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport"},
 				},
 			})
-			So(rendered, ShouldContainSubstring, "命名空间 : default")
+			So(rendered, ShouldContainSubstring, "租户 : default")
 			So(rendered, ShouldContainSubstring, "告警规则")
 			So(rendered, ShouldContainSubstring, "条件「C1」")
 			So(rendered, ShouldContainSubstring, "维度/项 : 客户端指纹签名 / 10.0.0.1")
@@ -187,14 +187,14 @@ func TestRenderNotifyTemplateWithFuncs(t *testing.T) {
 			raw := Localize(enLang, "notify.tag_event.alert.content", nil)
 			So(raw, ShouldNotEqual, "notify.tag_event.alert.content")
 			rendered := renderNotifyRaw(enLang, raw, map[string]any{
-				"Namespace":  "default",
+				"Tenant":     "default",
 				"RuleName":   "rule",
 				"DetectedAt": "2026-01-01T00:00:00Z",
 				"Hits": []map[string]any{
 					{"ConditionName": "C1", "Dimension": "fpTcpServerSig", "Item": "443", "Count": 8, "Threshold": 5, "Model": "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport", "Window": "10m0s"},
 				},
 			})
-			So(rendered, ShouldContainSubstring, "Namespace   : default")
+			So(rendered, ShouldContainSubstring, "Tenant   : default")
 			So(rendered, ShouldContainSubstring, "Dimension/Item : Server Fingerprint Signature / 443")
 			So(rendered, ShouldContainSubstring, "Target model   : HTTP Transport")
 		})

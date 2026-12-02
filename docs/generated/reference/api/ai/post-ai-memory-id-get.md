@@ -18,7 +18,7 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | id | uint | - | - | - | - |
-| namespaceName | string | - | - | - | - |
+| tenantName | string | - | - | - | - |
 | agentKind | string | - | - | - | - |
 | sessionID | uint | - | - | - | - |
 | kind | string | - | - | - | - |
@@ -27,10 +27,10 @@
 | status | string | - | - | - | - |
 | useCount | int | - | - | - | - |
 | lastUsedAt | time.Time | - | - | - | - |
+| createdAt | time.Time | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | time.Time | - | - | - | - |
 | updatedAt | time.Time | - | - | - | - |
 
 ## 响应示例
@@ -38,7 +38,7 @@
 ```json
 {
   "id": 0,
-  "namespaceName": "string",
+  "tenantName": "string",
   "agentKind": "string",
   "sessionID": 0,
   "kind": "string",

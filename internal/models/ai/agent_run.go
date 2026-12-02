@@ -21,10 +21,10 @@ import (
 type AgentRun struct {
 	gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
 
-	// Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-	Namespace core.Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-	// NamespaceName 所属命名空间名称，多租户隔离字段
-	NamespaceName string `json:"namespaceName" gorm:"type:VARCHAR(32)"`
+	// Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+	Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+	// TenantName 所属租户名称，多租户隔离字段
+	TenantName string `json:"tenantName" gorm:"type:VARCHAR(32)"`
 	// UserID 数据属主用户 ID（users.id），用于跨用户隔离
 	UserID uint `json:"userID" gorm:"type:BIGINT;not null"`
 	// SessionID 所属会话 ID（真外键，随会话级联删除，无哨兵值），恢复请求据此校验运行现场归属

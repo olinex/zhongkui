@@ -8,23 +8,23 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
-// extractNamespace 从目标实例中提取所属命名空间。
-// 优先读取 NamespaceName 字符串字段（GORM 模型以嵌入 Struct 形式表达 Namespace 关联，
-// 真正的命名空间字符串在 NamespaceName 列上）；其次尝试 Namespace 字段若其本身为字符串
-// （无 NamespaceName 的简单模型），任一字段缺失/为空串时回退到全局默认命名空间
-// base.DefaultNamespace，保证未显式归属租户的数据落入默认租户的规则分组。
-func extractNamespace(target any) string {
+// extractTenant 从目标实例中提取所属租户。
+// 优先读取 TenantName 字符串字段（GORM 模型以嵌入 Struct 形式表达 Tenant 关联，
+// 真正的租户字符串在 TenantName 列上）；其次尝试 Tenant 字段若其本身为字符串
+// （无 TenantName 的简单模型），任一字段缺失/为空串时回退到全局默认租户
+// base.DefaultTenant，保证未显式归属租户的数据落入默认租户的规则分组。
+func extractTenant(target any) string {
 	v := reflect.ValueOf(target)
 	for v.IsValid() && (v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface) {
 		if v.IsNil() {
-			return base.DefaultNamespace
+			return base.DefaultTenant
 		}
 		v = v.Elem()
 	}
 	if !v.IsValid() || v.Kind() != reflect.Struct {
-		return base.DefaultNamespace
+		return base.DefaultTenant
 	}
-	for _, name := range []string{"NamespaceName", "Namespace"} {
+	for _, name := range []string{"TenantName", "Tenant"} {
 		field := v.FieldByName(name)
 		if field.IsValid() && field.Kind() == reflect.String {
 			if ns := field.String(); ns != "" {
@@ -32,7 +32,7 @@ func extractNamespace(target any) string {
 			}
 		}
 	}
-	return base.DefaultNamespace
+	return base.DefaultTenant
 }
 
 // BuildInput 构建规则评估的输入文档。

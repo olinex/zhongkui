@@ -24,16 +24,16 @@ import (
 // 该长度满足 AdminUserPasswordResetIn 的 min=8 约束。
 const randomPasswordLength = 10
 
-// userVisibilitySQL 是用户可见性条件：账号归属请求命名空间，或已在请求命名空间存在成员关系。
+// userVisibilitySQL 是用户可见性条件：账号归属请求租户，或已在请求租户存在成员关系。
 // 使用 users 表名限定列，要求查询以 users 为基表（db.Model(&core.User{})）。
 // 整体必须加括号：外层还会 AND 其它条件（过滤、union_id 定位等），裸 OR 会因 SQL 优先级
 // 变成「A OR (B AND C)」，使宽条件挤出窄条件（越权 / 命中错误用户）。
-const userVisibilitySQL = "(owner_namespace = ? OR EXISTS (SELECT 1 FROM rbac_policies g WHERE g.ptype = 'g' AND g.v0 = users.union_id::text AND g.v2 = ?))"
+const userVisibilitySQL = "(owner_tenant = ? OR EXISTS (SELECT 1 FROM rbac_policies g WHERE g.ptype = 'g' AND g.v0 = users.union_id::text AND g.v2 = ?))"
 
 // UserGroupIn 定义用户加入/离开用户组的输入参数结构体。
-// 成员关系命名空间恒为请求命名空间，入参不得指定。
+// 成员关系租户恒为请求租户，入参不得指定。
 type UserGroupIn struct {
-	// GroupName 表示用户组名称，按请求命名空间解析（本命名空间用户组优先，其次共享内置组）
+	// GroupName 表示用户组名称，按请求租户解析（本租户用户组优先，其次共享内置组）
 	// 必须提供，长度限制为3-32个字符
 	GroupName string `json:"groupName" binding:"required,min=3,max=32"`
 }
@@ -73,9 +73,9 @@ type UserBaseDetailOut struct {
 	// 使用HexUUID类型，确保在整个系统中的唯一性
 	UnionID serializer.HexUUID `json:"unionID"`
 
-	// OwnerNamespace 表示账号归属命名空间
-	// system 表示平台账号，其余为租户命名空间；决定账号级操作归属
-	OwnerNamespace string `json:"ownerNamespace"`
+	// OwnerTenant 表示账号归属租户
+	// system 表示平台账号，其余为租户；决定账号级操作归属
+	OwnerTenant string `json:"ownerTenant"`
 
 	// NickleName 表示用户的昵称
 	// 用于显示和个性化标识
@@ -104,7 +104,7 @@ type UserDetailOut struct {
 	UserBaseDetailOut // 嵌入基础详情结构
 
 	// Groups 表示用户所属的所有用户组
-	// 每个组条目包含组名和命名空间信息
+	// 每个组条目包含组名和租户信息
 	Groups []UserRbacPolicyDetailOut `json:"groups"`
 }
 
@@ -129,7 +129,7 @@ type UserListOut struct {
 //   - 成功: 返回包含用户列表和分页信息的JSON响应
 //   - 失败: 返回相应的错误信息
 func UserListGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -150,8 +150,8 @@ func UserListGet(c *gin.Context, deps views.Deps) {
 	// 准备查询结果容器
 	var items []*UserListOut
 
-	// 获取数据库连接并指定查询模型；可见性 = 归属本命名空间 或 已是本命名空间成员
-	db := deps.Core.Database(c).Model(&core.User{}).Where(userVisibilitySQL, namespace, namespace)
+	// 获取数据库连接并指定查询模型；可见性 = 归属本租户 或 已是本租户成员
+	db := deps.Core.Database(c).Model(&core.User{}).Where(userVisibilitySQL, tenant, tenant)
 
 	// 构建搜索查询，应用分页、排序和过滤条件
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
@@ -188,7 +188,7 @@ func UserListGet(c *gin.Context, deps views.Deps) {
 //   - 成功: 返回操作成功的响应
 //   - 失败: 返回相应的错误信息（如用户名或邮箱已存在、验证失败）
 func UserCreate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -217,13 +217,13 @@ func UserCreate(c *gin.Context, deps views.Deps) {
 
 	// 创建用户对象
 	newUser := core.User{
-		UnionID:        serializer.NewHexUUIDv4(), // 生成唯一标识符
-		OwnerNamespace: namespace,                 // 账号归属请求命名空间
-		Username:       in.Username,
-		NickleName:     in.NickleName,
-		Password:       serializer.NewCrypto(hashPassword),
-		Email:          in.Email,
-		Active:         true, // 新用户默认激活
+		UnionID:     serializer.NewHexUUIDv4(), // 生成唯一标识符
+		OwnerTenant: tenant,                    // 账号归属请求租户
+		Username:    in.Username,
+		NickleName:  in.NickleName,
+		Password:    serializer.NewCrypto(hashPassword),
+		Email:       in.Email,
+		Active:      true, // 新用户默认激活
 	}
 
 	// 保存用户到数据库（仅写 users 行；成员关系由后续授权流程经引擎分配）
@@ -255,7 +255,7 @@ func UserDetailGet(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -263,13 +263,13 @@ func UserDetailGet(c *gin.Context, deps views.Deps) {
 	// 获取数据库连接
 	db := deps.Core.Database(c)
 
-	// 查询用户基本信息：必须在本命名空间可见
+	// 查询用户基本信息：必须在本租户可见
 	var baseOut UserBaseDetailOut
 	// groupsOut 预置空切片：成员关系集合的 JSON 恒为数组（`[]`），不出 `null`
 	groupsOut := make([]UserRbacPolicyDetailOut, 0)
 	if err := db.Model(&core.User{}).
 		Where("union_id = ?", unionID).
-		Where(userVisibilitySQL, namespace, namespace).
+		Where(userVisibilitySQL, tenant, tenant).
 		First(&baseOut).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
@@ -278,14 +278,14 @@ func UserDetailGet(c *gin.Context, deps views.Deps) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	// 成员关系只返回本命名空间的 g 行；system 命名空间额外包含 "*" 全局成员关系
+	// 成员关系只返回本租户的 g 行；system 租户额外包含 "*" 全局成员关系
 	// （平台系统组的成员关系物化在 "*"，在 system 视图中应可见）
 	membershipQuery := db.Model(&core.RbacPolicy{}).
 		Where("ptype = ? AND v0 = ?", base.GroupLabel, baseOut.UnionID.String())
-	if namespace == base.SystemNamespace {
-		membershipQuery = membershipQuery.Where("v2 = ? OR v2 = ?", namespace, base.WideMatchLabel)
+	if tenant == base.SystemTenant {
+		membershipQuery = membershipQuery.Where("v2 = ? OR v2 = ?", tenant, base.WideMatchLabel)
 	} else {
-		membershipQuery = membershipQuery.Where("v2 = ?", namespace)
+		membershipQuery = membershipQuery.Where("v2 = ?", tenant)
 	}
 	if err := membershipQuery.Find(&groupsOut).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -320,14 +320,14 @@ func UserUpdate(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
 
 	// 获取数据库连接与策略引擎
 	db := deps.Core.Database(c)
-	enforcer := middlewares.GetRbacPolicy(c)
+	enforcer := deps.Rbac
 
 	// 绑定并验证请求体
 	var in user.UserProfileChangeIn
@@ -336,9 +336,9 @@ func UserUpdate(c *gin.Context, deps views.Deps) {
 		return
 	}
 
-	// 账号级操作：目标必须归属请求命名空间；非超级管理员不得修改超级管理员资料
+	// 账号级操作：目标必须归属请求租户；非超级管理员不得修改超级管理员资料
 	var target core.User
-	if err := db.First(&target, "union_id = ? AND owner_namespace = ?", unionID, namespace).Error; err != nil {
+	if err := db.First(&target, "union_id = ? AND owner_tenant = ?", unionID, tenant).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -353,7 +353,7 @@ func UserUpdate(c *gin.Context, deps views.Deps) {
 
 	// 更新用户信息，只更新昵称和邮箱字段
 	if err := db.Model(&core.User{}).
-		Where("union_id = ? AND owner_namespace = ?", unionID, namespace).
+		Where("union_id = ? AND owner_tenant = ?", unionID, tenant).
 		Updates(core.User{NickleName: in.NickleName, Email: in.Email}).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -380,7 +380,7 @@ type UserBatchActiveIn struct {
 //   - views.HandlerFunc: 批量处理用户状态设置的处理函数
 func UserBatchSetActive(active bool) views.HandlerFunc {
 	return func(c *gin.Context, deps views.Deps) {
-		namespace, ok := middlewares.RequireNamespace(c)
+		tenant, ok := middlewares.RequireTenant(c)
 		if !ok {
 			return
 		}
@@ -394,12 +394,12 @@ func UserBatchSetActive(active bool) views.HandlerFunc {
 			return
 		}
 		db := deps.Core.Database(c)
-		enforcer := middlewares.GetRbacPolicy(c)
+		enforcer := deps.Rbac
 		views.BatchExecute(c, unionIds,
 			func(u serializer.HexUUID) string { return u.String() },
 			func(u serializer.HexUUID) error {
 				var target core.User
-				if err := db.First(&target, "union_id = ? AND owner_namespace = ?", u, namespace).Error; err != nil {
+				if err := db.First(&target, "union_id = ? AND owner_tenant = ?", u, tenant).Error; err != nil {
 					if errors.Is(err, gorm.ErrRecordNotFound) {
 						// 不可见账号视为 0 行更新，成功幂等
 						return nil
@@ -410,20 +410,20 @@ func UserBatchSetActive(active bool) views.HandlerFunc {
 					return codeErr
 				}
 				if !active {
-					// 停用是收敛性操作：禁止停用自己，且不得让平台超管或本命名空间租户管理员清零
+					// 停用是收敛性操作：禁止停用自己，且不得让平台超管或本租户管理员清零
 					if codeErr := ensureNotSelfDeactivation(c, u.String()); codeErr != nil {
 						return codeErr
 					}
 					if codeErr := ensureNotLastSuperuser(db, u.String()); codeErr != nil {
 						return codeErr
 					}
-					if codeErr := ensureNotLastTenantAdmin(db, u.String(), namespace); codeErr != nil {
+					if codeErr := ensureNotLastTenantAdmin(db, u.String(), tenant); codeErr != nil {
 						return codeErr
 					}
 				}
-				// 账号级操作附加归属命名空间条件
+				// 账号级操作附加归属租户条件
 				return db.Model(&core.User{}).
-					Where("union_id = ? AND owner_namespace = ?", u, namespace).
+					Where("union_id = ? AND owner_tenant = ?", u, tenant).
 					Update("active", active).Error
 			},
 		)
@@ -454,7 +454,7 @@ func UserPasswordReset(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -466,11 +466,11 @@ func UserPasswordReset(c *gin.Context, deps views.Deps) {
 		return
 	}
 
-	// 查询目标用户：账号级操作附加归属命名空间条件
+	// 查询目标用户：账号级操作附加归属租户条件
 	db := deps.Core.Database(c)
-	enforcer := middlewares.GetRbacPolicy(c)
+	enforcer := deps.Rbac
 	var target core.User
-	if err := db.First(&target, "union_id = ? AND owner_namespace = ?", unionID, namespace).Error; err != nil {
+	if err := db.First(&target, "union_id = ? AND owner_tenant = ?", unionID, tenant).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrUserNotFound.AbortWithGinH(c)
 		} else {
@@ -508,17 +508,17 @@ func UserPasswordReset(c *gin.Context, deps views.Deps) {
 }
 
 // UserGroupJoin 处理用户加入用户组请求。
-// 组名按请求命名空间解析（本命名空间用户组优先，其次共享内置组）；成员关系命名空间
-// 由用户组归属决定（system 组为 "*"，其余为请求命名空间）。
+// 组名按请求租户解析（本租户用户组优先，其次共享内置组）；成员关系租户
+// 由用户组归属决定（system 组为 "*"，其余为请求租户）。
 //
-// 守卫：禁止把自身加入用户组；目标用户必须在本命名空间可见；用户组必须归属本命名空间
+// 守卫：禁止把自身加入用户组；目标用户必须在本租户可见；用户组必须归属本租户
 // 或为共享内置组；操作者必须具备该用户组当前全部 p 行权限。
 func UserGroupJoin(c *gin.Context, deps views.Deps) {
 	unionID, ok := views.GetUUIDParam(c, "unionID")
 	if !ok {
 		return
 	}
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -535,27 +535,27 @@ func UserGroupJoin(c *gin.Context, deps views.Deps) {
 	}
 
 	db := deps.Core.Database(c)
-	enforcer := middlewares.GetRbacPolicy(c)
+	enforcer := deps.Rbac
 	if err := rbac.WithWriteLock(func() error {
 		// 目标用户必须存在且处于激活状态
 		var target core.User
 		if err := db.First(&target, "union_id = ? AND active = true", unionID).Error; err != nil {
 			return rbacLookupError(err)
 		}
-		// 组名解析：本命名空间优先，其次共享内置组
-		group, err := viewsutils.FindGroupByName(db, namespace, in.GroupName)
+		// 组名解析：本租户优先，其次共享内置组
+		group, err := viewsutils.FindGroupByName(db, tenant, in.GroupName)
 		if err != nil {
 			return rbacLookupError(err)
 		}
 		if codeErr := ensureNotSelfModification(actor.UnionID.String(), unionID.String()); codeErr != nil {
 			return codeErr
 		}
-		if codeErr := ensureCanAddUserToGroup(db, enforcer, actor.UnionID.String(), &target, group, namespace); codeErr != nil {
+		if codeErr := ensureCanAddUserToGroup(db, enforcer, actor.UnionID.String(), &target, group, tenant); codeErr != nil {
 			return codeErr
 		}
 
-		nsp := membershipNamespace(group, namespace)
-		if _, err := enforcer.AddGroupingPolicy(unionID.String(), core.GroupKey(group.OwnerNamespace, group.Name), nsp); err != nil {
+		nsp := membershipTenant(group, tenant)
+		if _, err := enforcer.AddGroupingPolicy(unionID.String(), core.GroupKey(group.OwnerTenant, group.Name), nsp); err != nil {
 			return errors.WithStack(err)
 		}
 		return nil
@@ -571,14 +571,14 @@ func UserGroupJoin(c *gin.Context, deps views.Deps) {
 
 // UserGroupLeave 处理用户离开用户组请求。
 //
-// 守卫：禁止把自身移出用户组；目标用户必须在本命名空间可见；用户组必须归属本命名空间
+// 守卫：禁止把自身移出用户组；目标用户必须在本租户可见；用户组必须归属本租户
 // 或为共享内置组；移出 system/superuser 组时不得移除最后一名启用的超级管理员。
 func UserGroupLeave(c *gin.Context, deps views.Deps) {
 	unionID, ok := views.GetUUIDParam(c, "unionID")
 	if !ok {
 		return
 	}
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -595,39 +595,39 @@ func UserGroupLeave(c *gin.Context, deps views.Deps) {
 	}
 
 	db := deps.Core.Database(c)
-	enforcer := middlewares.GetRbacPolicy(c)
+	enforcer := deps.Rbac
 	if err := rbac.WithWriteLock(func() error {
 		var target core.User
 		if err := db.First(&target, "union_id = ?", unionID).Error; err != nil {
 			return rbacLookupError(err)
 		}
-		group, err := viewsutils.FindGroupByName(db, namespace, in.GroupName)
+		group, err := viewsutils.FindGroupByName(db, tenant, in.GroupName)
 		if err != nil {
 			return rbacLookupError(err)
 		}
 		if codeErr := ensureNotSelfModification(actor.UnionID.String(), unionID.String()); codeErr != nil {
 			return codeErr
 		}
-		if !userVisibleInNamespace(db, &target, namespace) {
+		if !userVisibleInTenant(db, &target, tenant) {
 			return response.ErrPrivilegeEscalationDenied
 		}
-		if codeErr := ensureGroupAssignable(group, namespace); codeErr != nil {
+		if codeErr := ensureGroupAssignable(group, tenant); codeErr != nil {
 			return codeErr
 		}
-		if group.OwnerNamespace == base.SystemNamespace && group.Name == base.SuperuserGroup {
+		if group.OwnerTenant == base.SystemTenant && group.Name == base.SuperuserGroup {
 			if codeErr := ensureNotLastSuperuser(db, unionID.String()); codeErr != nil {
 				return codeErr
 			}
 		}
 		// 移出租户管理员同样可能让租户无人可治：与超管同等保护
-		if group.OwnerNamespace == base.WideMatchLabel && group.Name == base.TenantAdminGroup {
-			if codeErr := ensureNotLastTenantAdmin(db, unionID.String(), namespace); codeErr != nil {
+		if group.OwnerTenant == base.WideMatchLabel && group.Name == base.TenantAdminGroup {
+			if codeErr := ensureNotLastTenantAdmin(db, unionID.String(), tenant); codeErr != nil {
 				return codeErr
 			}
 		}
 
-		nsp := membershipNamespace(group, namespace)
-		if _, err := enforcer.RemoveGroupingPolicy(unionID.String(), core.GroupKey(group.OwnerNamespace, group.Name), nsp); err != nil {
+		nsp := membershipTenant(group, tenant)
+		if _, err := enforcer.RemoveGroupingPolicy(unionID.String(), core.GroupKey(group.OwnerTenant, group.Name), nsp); err != nil {
 			return errors.WithStack(err)
 		}
 		return nil
@@ -661,18 +661,18 @@ func UserFrontendConfigReset(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
 
 	// 获取数据库连接与策略引擎
 	db := deps.Core.Database(c)
-	enforcer := middlewares.GetRbacPolicy(c)
+	enforcer := deps.Rbac
 
-	// 账号级操作：目标必须归属请求命名空间；非超级管理员不得重置超级管理员配置
+	// 账号级操作：目标必须归属请求租户；非超级管理员不得重置超级管理员配置
 	var target core.User
-	if err := db.First(&target, "union_id = ? AND owner_namespace = ?", unionID, namespace).Error; err != nil {
+	if err := db.First(&target, "union_id = ? AND owner_tenant = ?", unionID, tenant).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -687,7 +687,7 @@ func UserFrontendConfigReset(c *gin.Context, deps views.Deps) {
 
 	// 清空配置内容与哈希并重置版本号
 	if err := db.Model(&core.User{}).
-		Where("union_id = ? AND owner_namespace = ?", unionID, namespace).
+		Where("union_id = ? AND owner_tenant = ?", unionID, tenant).
 		Updates(map[string]any{
 			"frontend_config":         "",
 			"frontend_config_hash":    "",

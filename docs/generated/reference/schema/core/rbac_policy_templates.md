@@ -22,7 +22,7 @@ RbacPolicyTemplate 表示RBAC策略模板
 | updated_at | time.Time | 是 | - | 更新时间 |
 | target | VARCHAR(512) | 是 | - | Target 目标对象名，表示被访问的资源 最大长度512字符，与Action字段共同构成唯一索引 |
 | action | VARCHAR(64) | 是 | - | Action 操作名，表示对资源的操作类型 最大长度64字符，与Target字段共同构成唯一索引 |
-| scope | VARCHAR(16) | 是 | - | Scope 适用范围，取值 system（平台接口权限点）或 namespace（租户 / 业务接口权限点） |
+| scope | VARCHAR(16) | 是 | - | Scope 适用范围，取值 system（平台接口权限点）或 tenant（租户 / 业务接口权限点） |
 
 ## 索引与外键
 

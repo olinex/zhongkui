@@ -1,9 +1,9 @@
 // 本文件承载「周期报告技能共创」内置技能的代码正文，与 builtin.go 的正文注册表按名对齐；
-// 注册信息（名称 / 明文描述 / 启停）由 002_fixtures.sql 的系统命名空间出厂行注入。
+// 注册信息（名称 / 明文描述 / 启停）由 002_fixtures.sql 的系统租户出厂行注入。
 package skill
 
 // builtinSkillNamePeriodicReportCoCreate 是「周期报告技能共创」内置技能的注册名，与
-// 002_fixtures.sql 的系统命名空间出厂行名称对齐；名称须符合 builtinSkillNamePattern
+// 002_fixtures.sql 的系统租户出厂行名称对齐；名称须符合 builtinSkillNamePattern
 // （小写字母开头、仅小写字母/数字/下划线）。
 const builtinSkillNamePeriodicReportCoCreate = "periodic_report_cocreate"
 
@@ -205,7 +205,7 @@ const builtinSkillPeriodicReportCoCreateContent = `# 周期报告技能共创教
 2. 调用 api_invoke：
    - capability：ai.skill.create
    - params：请求体对象，包含 name（技能名称）、description（描述）与 content（正文）
-   - 约束：name 不超过 64 个字符且在当前命名空间内唯一；description 不超过 256 个字符；content 不超过 32768 个字符且不能为纯空白
+   - 约束：name 不超过 64 个字符且在当前租户内唯一；description 不超过 256 个字符；content 不超过 32768 个字符且不能为纯空白
    - api_invoke 参数对象（与 capability、params、pathParams 同级）必须带 "complete": true，表示本次全部参数（尤其 content）已完整输出。平台会校验该标志，缺失或为 false 时返回「arguments are incomplete」。
 3. 若工具返回参数不完整：必须重新发起同一个能力的完整调用——把 content 一次性完整输出，并在参数中带 "complete": true；不得拆分、不得省略、不得改用 update 或其他能力，也不得把半截正文当作已创建。
 4. 该调用会以审批卡片挂起，由用户确认后才会执行；用户拒绝时不要重试，改为输出可复制正文并引导用户手动新建。

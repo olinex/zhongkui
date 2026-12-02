@@ -40,11 +40,11 @@ func insertHttpTransportRule(t *testing.T, db *database.DB, name, rego string) {
 		t.Fatal(err)
 	}
 	rule := &tag.TagRule{
-		NamespaceName: "default",
-		Name:          name,
-		Model:         model,
-		Rego:          rego,
-		Enabled:       true,
+		TenantName: "default",
+		Name:       name,
+		Model:      model,
+		Rego:       rego,
+		Enabled:    true,
 	}
 	if err := db.Create(rule).Error; err != nil {
 		t.Fatal(err)
@@ -80,7 +80,7 @@ tags contains "web_request" if {
 
 		Convey("命中规则时写入 HttpTransport.Tags", func() {
 			transport := &network.HttpTransport{}
-			transport.Namespace = "default"
+			transport.Tenant = "default"
 			transport.Method = "GET"
 			got, err := runStage(context.Background(), stage, transport)
 			So(err, ShouldBeNil)
@@ -90,7 +90,7 @@ tags contains "web_request" if {
 
 		Convey("未命中规则时标签为空且不透传错误", func() {
 			transport := &network.HttpTransport{}
-			transport.Namespace = "default"
+			transport.Tenant = "default"
 			transport.Method = "POST"
 			_, err := runStage(context.Background(), stage, transport)
 			So(err, ShouldBeNil)
@@ -119,7 +119,7 @@ func TestTagStage_NoRules(t *testing.T) {
 
 		Convey("无规则分组时不报错且标签为空", func() {
 			transport := &network.HttpTransport{}
-			transport.Namespace = "default"
+			transport.Tenant = "default"
 			transport.Method = "GET"
 			_, err := runStage(context.Background(), stage, transport)
 			So(err, ShouldBeNil)
@@ -142,7 +142,7 @@ func buildMockHttpTransport(t *testing.T) *network.HttpTransport {
 	}
 	now := time.Now()
 	transport := &network.HttpTransport{}
-	transport.Namespace = "default"
+	transport.Tenant = "default"
 	transport.Capture = "capture-01"
 	transport.Version = "1.0"
 	transport.SessionID = serializer.NewHexUUIDv4()
@@ -204,7 +204,7 @@ tags contains "nginx" if {
 		curlTransport := buildMockHttpTransport(t)
 		// 记录二：浏览器 POST 上传普通路径（仅命中 api-host 与 nginx-server 规则）
 		browserTransport := &network.HttpTransport{}
-		browserTransport.Namespace = "default"
+		browserTransport.Tenant = "default"
 		browserTransport.Method = "POST"
 		browserTransport.URL = "https://api.example.com/v1/upload"
 		browserTransport.Host = "api.example.com"

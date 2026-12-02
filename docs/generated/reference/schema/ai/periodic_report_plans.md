@@ -20,8 +20,8 @@ PeriodicReportPlan 表示一个周期性报告计划：按 cron 表达式周期�
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
 | deleted_at | *time.Time | 是 | - | 软删除时间 |
-| namespace | coremodel.Namespace | 是 | - | Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除） |
-| namespace_name | VARCHAR(32) | 是 | - | NamespaceName 所属命名空间名称，多租户隔离字段 |
+| tenant | coremodel.Tenant | 是 | - | Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除） |
+| tenant_name | VARCHAR(32) | 是 | - | TenantName 所属租户名称，多租户隔离字段 |
 | name | VARCHAR(128) | 否 | - | Name 报告计划名称 |
 | description | VARCHAR(512) | 是 | - | Description 报告计划说明，可为空 |
 | skill_id | BIGINT | 否 | - | SkillID 计划使用的技能 ID（agent_skills.id，受外键约束） |
@@ -36,8 +36,8 @@ PeriodicReportPlan 表示一个周期性报告计划：按 cron 表达式周期�
 ## 索引与外键
 
 - 主键：`id`
-- 普通索引：`namespace_name`
-- 外键：`namespace`（foreignKey:NamespaceName；references:Name）
+- 普通索引：`tenant_name`
+- 外键：`tenant`（foreignKey:TenantName；references:Name）
 
 ## 相关参考
 

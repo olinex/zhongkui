@@ -20,7 +20,7 @@
 | id | uint | - | - | - | - |
 | createdAt | time.Time | - | - | - | - |
 | updatedAt | time.Time | - | - | - | - |
-| ownerNamespace | string | - | - | - | - |
+| ownerTenant | string | - | - | - | - |
 | name | string | - | - | - | - |
 | description | string | - | - | - | - |
 | builtin | bool | - | - | - | - |

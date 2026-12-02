@@ -20,8 +20,8 @@ import (
 
 // ipModel 内置函数端到端测试用的目标结构体，其类型键经 TypeKey 计算作为规则 Model。
 type ipModel struct {
-	Namespace string `json:"namespace"`
-	IP        string `json:"ip"`
+	Tenant string `json:"tenant"`
+	IP     string `json:"ip"`
 }
 
 // registerIPGeo 注册 IP→国家 静态数据源（ip 列可下推过滤）。
@@ -57,9 +57,9 @@ func TestBuiltin_SQLiteQueryEndToEnd(t *testing.T) {
 		targetType, err := tagengine.TypeKey(&ipModel{})
 		So(err, ShouldBeNil)
 		So(db.Create(&tag.TagRule{
-			NamespaceName: "default",
-			Name:          "overseas",
-			Model:         targetType,
+			TenantName: "default",
+			Name:       "overseas",
+			Model:      targetType,
 			Rego: `package zki
 
 tags contains "overseas" if {
@@ -70,11 +70,11 @@ tags contains "overseas" if {
 		}).Error, ShouldBeNil)
 
 		Convey("境外 IP 命中标签，境内 IP 不命中", func() {
-			result, err := engine.Recognize(evalCtx, &ipModel{Namespace: "default", IP: "8.8.8.8"})
+			result, err := engine.Recognize(evalCtx, &ipModel{Tenant: "default", IP: "8.8.8.8"})
 			So(err, ShouldBeNil)
 			So(result, ShouldResemble, []string{"overseas"})
 
-			result, err = engine.Recognize(evalCtx, &ipModel{Namespace: "default", IP: "1.2.3.4"})
+			result, err = engine.Recognize(evalCtx, &ipModel{Tenant: "default", IP: "1.2.3.4"})
 			So(err, ShouldBeNil)
 			So(result, ShouldBeEmpty)
 		})

@@ -34,13 +34,13 @@ type GroupUpdateIn struct {
 type GroupCreateIn struct {
 	GroupUpdateIn
 
-	// Name 用户组名称，在归属命名空间内唯一，长度限制为 3-32 个字符
+	// Name 用户组名称，在归属租户内唯一，长度限制为 3-32 个字符
 	Name string `json:"name" binding:"required,min=3,max=32,alphanumspecial=_-"`
 }
 
 // GroupRoleIn 定义用户组关联 / 取消关联角色的输入结构体。
 type GroupRoleIn struct {
-	// RoleName 角色名称，按请求命名空间解析（本命名空间角色优先，其次共享角色）
+	// RoleName 角色名称，按请求租户解析（本租户角色优先，其次共享角色）
 	RoleName string `json:"roleName" binding:"required,min=3,max=32,alphanumspecial=_-"`
 }
 
@@ -48,8 +48,8 @@ type GroupRoleIn struct {
 type GroupRoleDetailOut struct {
 	utils.BaseItemOut
 
-	// OwnerNamespace 角色归属命名空间
-	OwnerNamespace string `json:"ownerNamespace"`
+	// OwnerTenant 角色归属租户
+	OwnerTenant string `json:"ownerTenant"`
 
 	// Name 角色名称
 	Name string `json:"name"`
@@ -62,8 +62,8 @@ type GroupRoleDetailOut struct {
 type GroupBaseDetailOut struct {
 	utils.BaseItemOut
 
-	// OwnerNamespace 用户组归属命名空间
-	OwnerNamespace string `json:"ownerNamespace"`
+	// OwnerTenant 用户组归属租户
+	OwnerTenant string `json:"ownerTenant"`
 
 	// Name 用户组名称
 	Name string `json:"name"`
@@ -109,20 +109,20 @@ func loadGroupRoles(db *database.DB, groupIDs []uint) (map[uint][]GroupRoleDetai
 	}
 
 	var rows []struct {
-		GroupID        uint
-		ID             uint
-		CreatedAt      time.Time
-		UpdatedAt      time.Time
-		OwnerNamespace string
-		Name           string
-		Builtin        bool
+		GroupID     uint
+		ID          uint
+		CreatedAt   time.Time
+		UpdatedAt   time.Time
+		OwnerTenant string
+		Name        string
+		Builtin     bool
 	}
 	if err := db.Table("group_roles").
 		Select(`group_roles.group_id AS group_id,
 			roles.id AS id,
 			roles.created_at AS created_at,
 			roles.updated_at AS updated_at,
-			roles.owner_namespace AS owner_namespace,
+			roles.owner_tenant AS owner_tenant,
 			roles.name AS name,
 			roles.builtin AS builtin`).
 		Joins("JOIN roles ON roles.id = group_roles.role_id").
@@ -139,17 +139,17 @@ func loadGroupRoles(db *database.DB, groupIDs []uint) (map[uint][]GroupRoleDetai
 				CreatedAt: row.CreatedAt,
 				UpdatedAt: row.UpdatedAt,
 			},
-			OwnerNamespace: row.OwnerNamespace,
-			Name:           row.Name,
-			Builtin:        row.Builtin,
+			OwnerTenant: row.OwnerTenant,
+			Name:        row.Name,
+			Builtin:     row.Builtin,
 		})
 	}
 	return result, nil
 }
 
-// GroupListGet 处理用户组列表查询请求，按请求命名空间过滤归属，并返回关联角色。
+// GroupListGet 处理用户组列表查询请求，按请求租户过滤归属，并返回关联角色。
 func GroupListGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -166,13 +166,13 @@ func GroupListGet(c *gin.Context, deps views.Deps) {
 
 	db := deps.Core.Database(c)
 	items := make([]*GroupListOut, 0)
-	// 用户组可见范围：system 命名空间只返回归属 system 的用户组；
-	// 租户命名空间返回本租户与共享内置组。
+	// 用户组可见范围：system 租户只返回归属 system 的用户组；
+	// 租户返回本租户与共享内置组。
 	scope := db.Model(&core.Group{})
-	if namespace == base.SystemNamespace {
-		scope = scope.Where("owner_namespace = ?", base.SystemNamespace)
+	if tenant == base.SystemTenant {
+		scope = scope.Where("owner_tenant = ?", base.SystemTenant)
 	} else {
-		scope = scope.Where("owner_namespace IN ?", []string{namespace, base.WideMatchLabel})
+		scope = scope.Where("owner_tenant IN ?", []string{tenant, base.WideMatchLabel})
 	}
 	if query, err := utils.BuildSearchCountQuery(scope, &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -211,13 +211,13 @@ func GroupDetailGet(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
 
 	db := deps.Core.Database(c)
-	group, err := viewsutils.FindGroupByName(db, namespace, name)
+	group, err := viewsutils.FindGroupByName(db, tenant, name)
 	if err != nil {
 		abortWithRbacError(c, rbacLookupError(err))
 		return
@@ -234,18 +234,18 @@ func GroupDetailGet(c *gin.Context, deps views.Deps) {
 				CreatedAt: group.CreatedAt,
 				UpdatedAt: group.UpdatedAt,
 			},
-			OwnerNamespace: group.OwnerNamespace,
-			Name:           group.Name,
-			Description:    group.Description,
-			Builtin:        group.Builtin,
+			OwnerTenant: group.OwnerTenant,
+			Name:        group.Name,
+			Description: group.Description,
+			Builtin:     group.Builtin,
 		},
 		Roles: roles[group.ID],
 	})
 }
 
-// GroupCreate 处理用户组创建请求，归属请求命名空间；system 为保留命名空间，禁止创建用户组。
+// GroupCreate 处理用户组创建请求，归属请求租户；system 为保留租户，禁止创建用户组。
 func GroupCreate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -260,8 +260,8 @@ func GroupCreate(c *gin.Context, deps views.Deps) {
 		return
 	}
 
-	if namespace == base.SystemNamespace || namespace == base.WideMatchLabel {
-		response.ErrReservedNamespace.AbortWithGinH(c)
+	if tenant == base.SystemTenant || tenant == base.WideMatchLabel {
+		response.ErrReservedTenant.AbortWithGinH(c)
 		return
 	}
 	if codeErr := ensureReservedNameFree(in.Name); codeErr != nil {
@@ -271,10 +271,10 @@ func GroupCreate(c *gin.Context, deps views.Deps) {
 
 	db := deps.Core.Database(c)
 	if err := db.Create(&core.Group{
-		OwnerNamespace: namespace,
-		Name:           in.Name,
-		Description:    in.Description,
-		Builtin:        false,
+		OwnerTenant: tenant,
+		Name:        in.Name,
+		Description: in.Description,
+		Builtin:     false,
 	}).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -288,7 +288,7 @@ func GroupUpdate(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -300,7 +300,7 @@ func GroupUpdate(c *gin.Context, deps views.Deps) {
 	}
 
 	db := deps.Core.Database(c)
-	group, err := viewsutils.FindGroupByName(db, namespace, name)
+	group, err := viewsutils.FindGroupByName(db, tenant, name)
 	if err != nil {
 		abortWithRbacError(c, rbacLookupError(err))
 		return
@@ -310,7 +310,7 @@ func GroupUpdate(c *gin.Context, deps views.Deps) {
 		return
 	}
 	result := db.Model(&core.Group{}).
-		Where("id = ? AND owner_namespace = ?", group.ID, group.OwnerNamespace).
+		Where("id = ? AND owner_tenant = ?", group.ID, group.OwnerTenant).
 		Update("description", in.Description)
 	if result.Error != nil {
 		response.CreateAccidentError(result.Error).AbortWithGinH(c)
@@ -330,7 +330,7 @@ type GroupBatchDeleteIn struct {
 // 内置用户组拒绝删除；删除前经引擎清理该组节点的 p 行与成员关系，
 // 随后删除 groups 行（外键级联清理 group_roles）。
 func GroupBatchDelete(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -346,14 +346,14 @@ func GroupBatchDelete(c *gin.Context, deps views.Deps) {
 	}
 
 	db := deps.Core.Database(c)
-	enforcer := middlewares.GetRbacPolicy(c)
+	enforcer := deps.Rbac
 	// changed 标记本批是否真的产生了策略变更，整批结束后据此只广播一次。
 	changed := false
 	views.BatchExecute(c, names,
 		func(name string) string { return name },
 		func(name string) error {
 			return rbac.WithWriteLock(func() error {
-				group, err := viewsutils.FindGroupByName(db, namespace, name)
+				group, err := viewsutils.FindGroupByName(db, tenant, name)
 				if err != nil {
 					if errors.Is(err, gorm.ErrRecordNotFound) {
 						// 组不存在视为成功跳过（幂等）
@@ -364,11 +364,11 @@ func GroupBatchDelete(c *gin.Context, deps views.Deps) {
 				if codeErr := ensureBuiltinProtected(group.Builtin); codeErr != nil {
 					return codeErr
 				}
-				if group.OwnerNamespace != namespace {
+				if group.OwnerTenant != tenant {
 					return response.ErrPrivilegeEscalationDenied
 				}
 
-				groupKey := core.GroupKey(group.OwnerNamespace, group.Name)
+				groupKey := core.GroupKey(group.OwnerTenant, group.Name)
 				if _, err := enforcer.RemoveFilteredPolicy(0, groupKey); err != nil {
 					return errors.WithStack(err)
 				}
@@ -410,7 +410,7 @@ func changeGroupRole(c *gin.Context, deps views.Deps, add bool) {
 	if !ok {
 		return
 	}
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -427,19 +427,19 @@ func changeGroupRole(c *gin.Context, deps views.Deps, add bool) {
 	}
 
 	db := deps.Core.Database(c)
-	enforcer := middlewares.GetRbacPolicy(c)
+	enforcer := deps.Rbac
 	if err := rbac.WithWriteLock(func() error {
-		group, err := viewsutils.FindGroupByName(db, namespace, name)
+		group, err := viewsutils.FindGroupByName(db, tenant, name)
 		if err != nil {
 			return rbacLookupError(err)
 		}
 		if codeErr := ensureBuiltinProtected(group.Builtin); codeErr != nil {
 			return codeErr
 		}
-		if codeErr := ensureGroupAssignable(group, namespace); codeErr != nil {
+		if codeErr := ensureGroupAssignable(group, tenant); codeErr != nil {
 			return codeErr
 		}
-		role, err := findRoleByName(db, namespace, in.RoleName)
+		role, err := findRoleByName(db, tenant, in.RoleName)
 		if err != nil {
 			return rbacLookupError(err)
 		}
@@ -458,7 +458,7 @@ func changeGroupRole(c *gin.Context, deps views.Deps, add bool) {
 				return errors.WithStack(err)
 			}
 		}
-		_, _, err = rbac.ReconcileGroupLocked(db, enforcer, group.OwnerNamespace, group.Name)
+		_, _, err = rbac.ReconcileGroupLocked(db, enforcer, group.OwnerTenant, group.Name)
 		return err
 	}); err != nil {
 		abortWithRbacError(c, err)

@@ -1,21 +1,21 @@
 // 本文件实现流量正文（S3 body）对象键的对象级授权。
 //
-// 背景：body 内容在 S3 中以对象键定位。对象键的末段以「{namespace}.」开头（约定见
-// internal/pkg/s3/key.go），因此归属判定不需要回查业务表——解析键内命名空间并与当前请求
-// 命名空间比对即可。之所以还要做这一层：字段级 RBAC 只说明「可看该字段」，不说明「可看任意
-// 对象键」；对象键由客户端提交，必须确认它指向的是本命名空间的对象。
+// 背景：body 内容在 S3 中以对象键定位。对象键的末段以「{tenant}.」开头（约定见
+// internal/pkg/s3/key.go），因此归属判定不需要回查业务表——解析键内租户并与当前请求
+// 租户比对即可。之所以还要做这一层：字段级 RBAC 只说明「可看该字段」，不说明「可看任意
+// 对象键」；对象键由客户端提交，必须确认它指向的是本租户的对象。
 //
 // 授权成立需同时满足：
 //   - 模型与字段已登记（默认拒绝未登记的组合）；
 //   - 对象键前缀合法，且前缀（或样例键内的字段段）与请求字段一致，避免跨字段误放行；
-//   - 键内命名空间 == 当前请求命名空间。
+//   - 键内租户 == 当前请求租户。
 //
-// 安全性说明：对象键由服务端生成（body 为带密钥 HMAC、样例为随机 UUID + 命名空间段），
-// 客户端只能"点名"已有键。即使伪造出「本命名空间 + 不存在的标识」的键，对应对象不存在，
+// 安全性说明：对象键由服务端生成（body 为带密钥 HMAC、样例为随机 UUID + 租户段），
+// 客户端只能"点名"已有键。即使伪造出「本租户 + 不存在的标识」的键，对应对象不存在，
 // 读取/复制只会得到 404，不存在越权读取他人对象的路径。
 //
 // 放在视图层的 utils 子包：读取（明文查看）与服务端复制（标签规则样例）两个视图域共用
-// 同一套判定，规则只有一份。命名空间由调用方显式传入（不从 gin 上下文解析），
+// 同一套判定，规则只有一份。租户由调用方显式传入（不从 gin 上下文解析），
 // 使本包保持无 HTTP 依赖的纯判定函数。
 package utils
 
@@ -51,15 +51,15 @@ var trafficBodyFields = map[string]struct{}{
 	trafficBodyRspField: {},
 }
 
-// AuthorizeTrafficBodyObject 校验流量正文对象键指向指定命名空间下目标模型的该字段。
+// AuthorizeTrafficBodyObject 校验流量正文对象键指向指定租户下目标模型的该字段。
 //
-// namespace 为请求所属命名空间；model 接受明文查看注册名或 tagengine 类型键；
+// tenant 为请求所属租户；model 接受明文查看注册名或 tagengine 类型键；
 // field 为字段 json 名；objectKey 为待校验对象键。
-// 判定全部在内存中完成（前缀 → 字段绑定，末段 → 命名空间比对），不读数据库；
+// 判定全部在内存中完成（前缀 → 字段绑定，末段 → 租户比对），不读数据库；
 // 不匹配统一返回 404（避免向调用方泄露对象键是否存在）。
 //
 // 供明文查看（读取）与标签规则样例创建（服务端复制）共用。
-func AuthorizeTrafficBodyObject(namespace, model, field, objectKey string) *response.CodeError {
+func AuthorizeTrafficBodyObject(tenant, model, field, objectKey string) *response.CodeError {
 	if _, ok := trafficBodyModels[model]; !ok {
 		return response.ErrDefaultPageNotFound
 	}
@@ -86,15 +86,15 @@ func AuthorizeTrafficBodyObject(namespace, model, field, objectKey string) *resp
 	default:
 		return response.ErrDefaultPageNotFound
 	}
-	// 命名空间归属：键内命名空间必须等于请求命名空间
-	if keyNamespace, ok := s3.ObjectKeyNamespace(objectKey); !ok || keyNamespace != namespace {
+	// 租户归属：键内租户必须等于请求租户
+	if keyTenant, ok := s3.ObjectKeyTenant(objectKey); !ok || keyTenant != tenant {
 		return response.ErrDefaultPageNotFound
 	}
 	return nil
 }
 
 // validTrafficBodyObjectKey 校验对象键的基本形态：非空、不以 / 开头、不含 ..。
-// 合法对象键均由上传侧以「前缀 + 命名空间.内容标识 + 扩展名」拼接，不含路径回溯片段。
+// 合法对象键均由上传侧以「前缀 + 租户.内容标识 + 扩展名」拼接，不含路径回溯片段。
 func validTrafficBodyObjectKey(objectKey string) bool {
 	if objectKey == "" {
 		return false

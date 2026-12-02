@@ -23,7 +23,7 @@ Package capture 提供抓包客户端：管理与远程 Reporter 服务的通信
 - capture.go：capturer 把一次抓包拆成 dump 与 upload 两个阶段，同样用 errgroupx 串联。
 - dump.go：dumpOne 用 pcapgo 写出数据包，并经 combine 的 Zstd+AES-GCM 流式管道边压缩边加密， 按包数/字节数分片，产出 .zkcn 文件；dump 循环持续向 upload 阶段发送分片通知。
 - upload.go：uploadOne 把分片经 s3.FPutObject 上传，启用 Content-MD5 使对象 ETag 即数据 MD5， 成功后再删除本地文件。
-- object.go：BuildObjectKey / ParseObjectKey 定义对象键格式 `pcap/{namespace}/{name}/{version}/{unixmilli}_{sessionID}.zkcn`。
+- object.go：BuildObjectKey / ParseObjectKey 定义对象键格式 `pcap/{tenant}/{name}/{version}/{unixmilli}_{sessionID}.zkcn`。
 - snapshot.go：captureSnapshot 用读写锁持有当前采集配置快照（心跳、更新、启停、深拷贝）。
 - stats.go：CaptureStats 以原子计数记录包数、字节数、分片数与起始时间。
 - config.go：采集配置前缀为 capture，含 watch / feedback / upload 子配置与 dumpDir、 encoderLevel、packetBufferSize 等默认值；DescribeConfig 供 `describe config` 渲染。

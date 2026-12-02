@@ -1,6 +1,6 @@
 // 本文件定义周期性报告计划的数据模型：报告计划（PeriodicReportPlan）描述一个按 cron 周期执行的技能
 // 任务及其实参，报告运行记录（PeriodicReportRun）记录每次触发的时间点、状态与产出对象键，报告计划关注
-// 关系（PeriodicReportPlanWatch）记录用户对计划的关注。三张表按命名空间隔离，计划以 cron 表达式驱动，
+// 关系（PeriodicReportPlanWatch）记录用户对计划的关注。三张表按租户隔离，计划以 cron 表达式驱动，
 // 运行记录以 (plan_id, trigger_at) 唯一约束保证同一计划同一触发点只落一条记录。
 package ai
 
@@ -38,10 +38,10 @@ const (
 type PeriodicReportPlan struct {
 	gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
 
-	// Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-	Namespace coremodel.Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-	// NamespaceName 所属命名空间名称，多租户隔离字段
-	NamespaceName string `gorm:"type:VARCHAR(32);index:idx_periodic_report_plans_namespace_name"`
+	// Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+	Tenant coremodel.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+	// TenantName 所属租户名称，多租户隔离字段
+	TenantName string `gorm:"type:VARCHAR(32);index:idx_periodic_report_plans_tenant_name"`
 	// Name 报告计划名称
 	Name string `gorm:"type:VARCHAR(128);not null"`
 	// Description 报告计划说明，可为空
@@ -69,8 +69,8 @@ type PeriodicReportPlan struct {
 type PeriodicReportRun struct {
 	gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
 
-	// NamespaceName 所属命名空间名称，多租户隔离字段
-	NamespaceName string `gorm:"type:VARCHAR(32)"`
+	// TenantName 所属租户名称，多租户隔离字段
+	TenantName string `gorm:"type:VARCHAR(32)"`
 	// PlanID 所属报告计划 ID
 	PlanID uint `gorm:"type:BIGINT;not null;index:idx_periodic_report_runs_plan_id;uniqueIndex:uq_periodic_report_runs_plan_id_trigger_at,priority:1,where:deleted_at IS NULL"`
 	// TriggerAt 计划触发时间点；同一计划同一触发点唯一（未删除行范围内）
@@ -106,11 +106,11 @@ type PeriodicReportPlanWatch struct {
 	gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
 
 	// UserID 关注者用户 ID（users.id）
-	UserID uint `gorm:"type:BIGINT;not null;uniqueIndex:uq_periodic_report_plan_watches_user_id_namespace_name_plan_id,where:deleted_at IS NULL"`
-	// NamespaceName 计划所属命名空间名称，用户隔离维度
-	NamespaceName string `gorm:"type:VARCHAR(32);not null;uniqueIndex:uq_periodic_report_plan_watches_user_id_namespace_name_plan_id,where:deleted_at IS NULL"`
+	UserID uint `gorm:"type:BIGINT;not null;uniqueIndex:uq_periodic_report_plan_watches_user_id_tenant_name_plan_id,where:deleted_at IS NULL"`
+	// TenantName 计划所属租户名称，用户隔离维度
+	TenantName string `gorm:"type:VARCHAR(32);not null;uniqueIndex:uq_periodic_report_plan_watches_user_id_tenant_name_plan_id,where:deleted_at IS NULL"`
 	// PlanID 被关注的报告计划 ID
-	PlanID uint `gorm:"type:BIGINT;not null;uniqueIndex:uq_periodic_report_plan_watches_user_id_namespace_name_plan_id,where:deleted_at IS NULL"`
+	PlanID uint `gorm:"type:BIGINT;not null;uniqueIndex:uq_periodic_report_plan_watches_user_id_tenant_name_plan_id,where:deleted_at IS NULL"`
 }
 
 // periodicReportRunStatusValues 是 periodicReportRunStatus 枚举类的取值空间，声明顺序即枚举类条目顺序与前端展示顺序。

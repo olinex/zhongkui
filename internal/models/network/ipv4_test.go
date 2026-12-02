@@ -468,7 +468,7 @@ func TestPacketIPv4_Structure(t *testing.T) {
 					AsPacket: AsPacket{
 						BaseMeta: BaseMeta{
 							SessionID: sessionID,
-							Namespace: "test-namespace",
+							Tenant:    "test-tenant",
 							Capture:   "test-capture",
 							Version:   "v1.0",
 						},
@@ -489,7 +489,7 @@ func TestPacketIPv4_Structure(t *testing.T) {
 
 			So(packet, ShouldNotBeNil)
 			So(packet.SessionID.String(), ShouldEqual, "123e4567-e89b-12d3-a456-426614174000")
-			So(packet.Namespace, ShouldEqual, "test-namespace")
+			So(packet.Tenant, ShouldEqual, "test-tenant")
 			So(packet.Capture, ShouldEqual, "test-capture")
 			So(packet.Version, ShouldEqual, "v1.0")
 			So(packet.IPv4Version, ShouldEqual, 4)

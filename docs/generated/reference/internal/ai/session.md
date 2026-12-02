@@ -14,44 +14,44 @@
   - [func \(s \*Store\) AppendInteraction\(ctx context.Context, item \*ai.AgentInteraction\) \(\*ai.AgentInteraction, error\)](<#Store.AppendInteraction>)
   - [func \(s \*Store\) AppendMessage\(ctx context.Context, msg \*ai.AgentMessage\) \(\*ai.AgentMessage, error\)](<#Store.AppendMessage>)
   - [func \(s \*Store\) AppendNativeMessage\(ctx context.Context, msg \*ai.AgentMessage\) \(\*ai.AgentMessage, error\)](<#Store.AppendNativeMessage>)
-  - [func \(s \*Store\) AssistantSeqAtMessage\(ctx context.Context, sessionID uint, namespaceName string, userID uint, messageID uint\) \(uint64, error\)](<#Store.AssistantSeqAtMessage>)
+  - [func \(s \*Store\) AssistantSeqAtMessage\(ctx context.Context, sessionID uint, tenantName string, userID uint, messageID uint\) \(uint64, error\)](<#Store.AssistantSeqAtMessage>)
   - [func \(s \*Store\) BranchSessionFromUserMessage\(ctx context.Context, sessionID, userID uint, userMessageIndex int, title string\) \(\*ai.AgentSession, error\)](<#Store.BranchSessionFromUserMessage>)
-  - [func \(s \*Store\) ClaimAgentRun\(ctx context.Context, sessionID uint, namespaceName string, userID uint\) \(\*modelsai.AgentRun, error\)](<#Store.ClaimAgentRun>)
-  - [func \(s \*Store\) ContextTokens\(ctx context.Context, sessionID uint, namespaceName string, userID uint\) \(int, error\)](<#Store.ContextTokens>)
-  - [func \(s \*Store\) ContextUsage\(ctx context.Context, sessionID uint, namespaceName string, userID uint\) \(int, error\)](<#Store.ContextUsage>)
-  - [func \(s \*Store\) ContextUsageBySession\(ctx context.Context, namespaceName string, userID uint, sessionIDs \[\]uint\) \(map\[uint\]int, error\)](<#Store.ContextUsageBySession>)
-  - [func \(s \*Store\) CountUserTurns\(ctx context.Context, sessionID uint, namespaceName string, userID uint\) \(int, error\)](<#Store.CountUserTurns>)
-  - [func \(s \*Store\) CreateSession\(ctx context.Context, namespaceName, title string, slot ai.Slot, agentKind ai.AgentKind, userID uint\) \(\*ai.AgentSession, error\)](<#Store.CreateSession>)
-  - [func \(s \*Store\) CreateSessionWithOrigin\(ctx context.Context, namespaceName, title string, slot ai.Slot, agentKind ai.AgentKind, origin ai.SessionOrigin, userID uint\) \(\*ai.AgentSession, error\)](<#Store.CreateSessionWithOrigin>)
+  - [func \(s \*Store\) ClaimAgentRun\(ctx context.Context, sessionID uint, tenantName string, userID uint\) \(\*modelsai.AgentRun, error\)](<#Store.ClaimAgentRun>)
+  - [func \(s \*Store\) ContextTokens\(ctx context.Context, sessionID uint, tenantName string, userID uint\) \(int, error\)](<#Store.ContextTokens>)
+  - [func \(s \*Store\) ContextUsage\(ctx context.Context, sessionID uint, tenantName string, userID uint\) \(int, error\)](<#Store.ContextUsage>)
+  - [func \(s \*Store\) ContextUsageBySession\(ctx context.Context, tenantName string, userID uint, sessionIDs \[\]uint\) \(map\[uint\]int, error\)](<#Store.ContextUsageBySession>)
+  - [func \(s \*Store\) CountUserTurns\(ctx context.Context, sessionID uint, tenantName string, userID uint\) \(int, error\)](<#Store.CountUserTurns>)
+  - [func \(s \*Store\) CreateSession\(ctx context.Context, tenantName, title string, slot ai.Slot, agentKind ai.AgentKind, userID uint\) \(\*ai.AgentSession, error\)](<#Store.CreateSession>)
+  - [func \(s \*Store\) CreateSessionWithOrigin\(ctx context.Context, tenantName, title string, slot ai.Slot, agentKind ai.AgentKind, origin ai.SessionOrigin, userID uint\) \(\*ai.AgentSession, error\)](<#Store.CreateSessionWithOrigin>)
   - [func \(s \*Store\) DB\(\) \*database.DB](<#Store.DB>)
-  - [func \(s \*Store\) DeleteMessage\(ctx context.Context, id uint, namespaceName string, userID uint\) error](<#Store.DeleteMessage>)
-  - [func \(s \*Store\) DeleteSession\(ctx context.Context, id uint, namespaceName string, userID uint\) error](<#Store.DeleteSession>)
-  - [func \(s \*Store\) GetMessage\(ctx context.Context, id uint, namespaceName string, userID uint\) \(\*ai.AgentMessage, error\)](<#Store.GetMessage>)
+  - [func \(s \*Store\) DeleteMessage\(ctx context.Context, id uint, tenantName string, userID uint\) error](<#Store.DeleteMessage>)
+  - [func \(s \*Store\) DeleteSession\(ctx context.Context, id uint, tenantName string, userID uint\) error](<#Store.DeleteSession>)
+  - [func \(s \*Store\) GetMessage\(ctx context.Context, id uint, tenantName string, userID uint\) \(\*ai.AgentMessage, error\)](<#Store.GetMessage>)
   - [func \(s \*Store\) GetPendingInterrupt\(ctx context.Context, sessionID, userID uint\) \(string, error\)](<#Store.GetPendingInterrupt>)
-  - [func \(s \*Store\) GetSession\(ctx context.Context, id uint, namespaceName string, userID uint\) \(\*ai.AgentSession, error\)](<#Store.GetSession>)
-  - [func \(s \*Store\) HistoryMessages\(ctx context.Context, sessionID uint, namespaceName string, userID uint, maxCount int\) \(\[\]\*ai.AgentMessage, error\)](<#Store.HistoryMessages>)
-  - [func \(s \*Store\) LatestAssistantMessage\(ctx context.Context, sessionID uint, namespaceName string, userID uint\) \(\*ai.AgentMessage, error\)](<#Store.LatestAssistantMessage>)
+  - [func \(s \*Store\) GetSession\(ctx context.Context, id uint, tenantName string, userID uint\) \(\*ai.AgentSession, error\)](<#Store.GetSession>)
+  - [func \(s \*Store\) HistoryMessages\(ctx context.Context, sessionID uint, tenantName string, userID uint, maxCount int\) \(\[\]\*ai.AgentMessage, error\)](<#Store.HistoryMessages>)
+  - [func \(s \*Store\) LatestAssistantMessage\(ctx context.Context, sessionID uint, tenantName string, userID uint\) \(\*ai.AgentMessage, error\)](<#Store.LatestAssistantMessage>)
   - [func \(s \*Store\) LatestRunByAnchor\(ctx context.Context, sessionID, userID, anchorMessageID uint\) \(\*modelsai.AgentRun, error\)](<#Store.LatestRunByAnchor>)
   - [func \(s \*Store\) ListCompactionSummaries\(ctx context.Context, sessionID, userID uint\) \(map\[uint64\]string, error\)](<#Store.ListCompactionSummaries>)
   - [func \(s \*Store\) ListCompactions\(ctx context.Context, sessionID, userID uint\) \(\[\]\*ai.AgentSessionCompaction, error\)](<#Store.ListCompactions>)
   - [func \(s \*Store\) ListInteractions\(ctx context.Context, sessionID, userID uint\) \(\[\]\*ai.AgentInteraction, error\)](<#Store.ListInteractions>)
   - [func \(s \*Store\) ListInteractionsByKind\(ctx context.Context, sessionID, userID uint, kind ai.InteractionKind\) \(\[\]\*ai.AgentInteraction, error\)](<#Store.ListInteractionsByKind>)
-  - [func \(s \*Store\) ListMessages\(ctx context.Context, sessionID uint, namespaceName string, userID uint, limit, offset int\) \(\[\]\*ai.AgentMessage, error\)](<#Store.ListMessages>)
-  - [func \(s \*Store\) ListMessagesAfter\(ctx context.Context, sessionID uint, namespaceName string, userID uint, afterSeq uint\) \(\[\]\*ai.AgentMessage, error\)](<#Store.ListMessagesAfter>)
-  - [func \(s \*Store\) ListMessagesBefore\(ctx context.Context, sessionID uint, namespaceName string, userID uint, beforeSeq uint, afterSeq uint\) \(\[\]\*ai.AgentMessage, error\)](<#Store.ListMessagesBefore>)
-  - [func \(s \*Store\) ListNativeMessages\(ctx context.Context, sessionID uint, namespaceName string, userID uint, maxCount int\) \(\[\]\*ai.AgentMessage, error\)](<#Store.ListNativeMessages>)
-  - [func \(s \*Store\) ListSessions\(ctx context.Context, namespaceName string, userID uint, limit, offset int\) \(\[\]\*ai.AgentSession, error\)](<#Store.ListSessions>)
-  - [func \(s \*Store\) RenameSession\(ctx context.Context, id uint, namespaceName string, userID uint, title string\) \(\*ai.AgentSession, error\)](<#Store.RenameSession>)
+  - [func \(s \*Store\) ListMessages\(ctx context.Context, sessionID uint, tenantName string, userID uint, limit, offset int\) \(\[\]\*ai.AgentMessage, error\)](<#Store.ListMessages>)
+  - [func \(s \*Store\) ListMessagesAfter\(ctx context.Context, sessionID uint, tenantName string, userID uint, afterSeq uint\) \(\[\]\*ai.AgentMessage, error\)](<#Store.ListMessagesAfter>)
+  - [func \(s \*Store\) ListMessagesBefore\(ctx context.Context, sessionID uint, tenantName string, userID uint, beforeSeq uint, afterSeq uint\) \(\[\]\*ai.AgentMessage, error\)](<#Store.ListMessagesBefore>)
+  - [func \(s \*Store\) ListNativeMessages\(ctx context.Context, sessionID uint, tenantName string, userID uint, maxCount int\) \(\[\]\*ai.AgentMessage, error\)](<#Store.ListNativeMessages>)
+  - [func \(s \*Store\) ListSessions\(ctx context.Context, tenantName string, userID uint, limit, offset int\) \(\[\]\*ai.AgentSession, error\)](<#Store.ListSessions>)
+  - [func \(s \*Store\) RenameSession\(ctx context.Context, id uint, tenantName string, userID uint, title string\) \(\*ai.AgentSession, error\)](<#Store.RenameSession>)
   - [func \(s \*Store\) RewindToInteraction\(ctx context.Context, sessionID, userID, interactionID uint, rewind InteractionRewind\) error](<#Store.RewindToInteraction>)
   - [func \(s \*Store\) SaveAgentRun\(ctx context.Context, run \*modelsai.AgentRun\) error](<#Store.SaveAgentRun>)
   - [func \(s \*Store\) SetAgentRunAnchor\(ctx context.Context, runID, anchorMessageID uint\) error](<#Store.SetAgentRunAnchor>)
   - [func \(s \*Store\) SetPendingInterrupt\(ctx context.Context, sessionID, userID uint, interruptID string\) error](<#Store.SetPendingInterrupt>)
-  - [func \(s \*Store\) SetSessionStatus\(ctx context.Context, id uint, namespaceName string, userID uint, status ai.SessionStatus\) \(\*ai.AgentSession, error\)](<#Store.SetSessionStatus>)
+  - [func \(s \*Store\) SetSessionStatus\(ctx context.Context, id uint, tenantName string, userID uint, status ai.SessionStatus\) \(\*ai.AgentSession, error\)](<#Store.SetSessionStatus>)
   - [func \(s \*Store\) TruncateMessagesFromUserMessage\(ctx context.Context, sessionID, userID uint, userMessageIndex int\) error](<#Store.TruncateMessagesFromUserMessage>)
   - [func \(s \*Store\) UpdateAssistantMessage\(ctx context.Context, msg \*ai.AgentMessage\) error](<#Store.UpdateAssistantMessage>)
   - [func \(s \*Store\) UpdateInteractionStatus\(ctx context.Context, id, userID uint, status ai.InteractionStatus, payload \[\]byte\) error](<#Store.UpdateInteractionStatus>)
   - [func \(s \*Store\) UpdateNativeMessage\(ctx context.Context, msg \*ai.AgentMessage\) error](<#Store.UpdateNativeMessage>)
-  - [func \(s \*Store\) UpdateSessionValve\(ctx context.Context, id uint, namespaceName string, userID uint, valve ai.ReviewValve\) \(\*ai.AgentSession, error\)](<#Store.UpdateSessionValve>)
+  - [func \(s \*Store\) UpdateSessionValve\(ctx context.Context, id uint, tenantName string, userID uint, valve ai.ReviewValve\) \(\*ai.AgentSession, error\)](<#Store.UpdateSessionValve>)
   - [func \(s \*Store\) UpdateSummaryAndCheckpoint\(ctx context.Context, session \*ai.AgentSession, summary string, uptoSeq uint, reason string, metrics contract.CompactionMetrics\) error](<#Store.UpdateSummaryAndCheckpoint>)
 
 
@@ -173,7 +173,7 @@ AppendInteraction 在单事务内追加一条持久化交互（审批 / 问卷 /
 func (s *Store) AppendMessage(ctx context.Context, msg *ai.AgentMessage) (*ai.AgentMessage, error)
 ```
 
-AppendMessage 在单事务内追加一条消息到会话：先以会话行的 message\_seq 计数列原子分配一个 seq （并发追加以该计数列为锁点全局串行，不重复），赋给 msg.Seq 后再落库。msg 为空时返回英文错误； 会话不存在或不属于消息携带的命名空间 / 属主用户时返回 ErrSessionNotFound。
+AppendMessage 在单事务内追加一条消息到会话：先以会话行的 message\_seq 计数列原子分配一个 seq （并发追加以该计数列为锁点全局串行，不重复），赋给 msg.Seq 后再落库。msg 为空时返回英文错误； 会话不存在或不属于消息携带的租户 / 属主用户时返回 ErrSessionNotFound。
 
 <a name="Store.AppendNativeMessage"></a>
 ### func \(\*Store\) [AppendNativeMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/native.go#L25>)
@@ -182,16 +182,16 @@ AppendMessage 在单事务内追加一条消息到会话：先以会话行的 me
 func (s *Store) AppendNativeMessage(ctx context.Context, msg *ai.AgentMessage) (*ai.AgentMessage, error)
 ```
 
-AppendNativeMessage 在单事务内追加一条承载 eino 原生消息载荷的消息：先复用会话行的 message\_seq 计数列原子分配一个 seq（与 AppendMessage 同一分配口径），赋给 msg.Seq 后再落库。MessageKind 为空 时取缺省 chat；Payload 由调用方以 crypto 序列化器包装（serializer.NewCrypto\(原生消息 JSON\)）。 Content 为空且提供了 Payload 时，按 MessageKind 解码载荷并回填正文，使滚动摘要与消息列表仍可读取 原生消息的文本；解码失败时保持 Content 为空，不影响追加。 msg 为空时返回英文错误；会话不存在或不属于消息携带的命名空间 / 属主用户时返回 ErrSessionNotFound。
+AppendNativeMessage 在单事务内追加一条承载 eino 原生消息载荷的消息：先复用会话行的 message\_seq 计数列原子分配一个 seq（与 AppendMessage 同一分配口径），赋给 msg.Seq 后再落库。MessageKind 为空 时取缺省 chat；Payload 由调用方以 crypto 序列化器包装（serializer.NewCrypto\(原生消息 JSON\)）。 Content 为空且提供了 Payload 时，按 MessageKind 解码载荷并回填正文，使滚动摘要与消息列表仍可读取 原生消息的文本；解码失败时保持 Content 为空，不影响追加。 msg 为空时返回英文错误；会话不存在或不属于消息携带的租户 / 属主用户时返回 ErrSessionNotFound。
 
 <a name="Store.AssistantSeqAtMessage"></a>
 ### func \(\*Store\) [AssistantSeqAtMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/messages.go#L81>)
 
 ```go
-func (s *Store) AssistantSeqAtMessage(ctx context.Context, sessionID uint, namespaceName string, userID uint, messageID uint) (uint64, error)
+func (s *Store) AssistantSeqAtMessage(ctx context.Context, sessionID uint, tenantName string, userID uint, messageID uint) (uint64, error)
 ```
 
-AssistantSeqAtMessage 返回指定助手消息（id）在所属会话内的 seq，供手动压缩把折叠上界定位到该助手 回答；该消息不存在、不属于该会话的命名空间与属主，或不是助手消息时返回 ErrMessageNotFound。按角色 过滤而非按「第 N 轮」定位：折叠边界以选中的助手回答为准，与前端选中的那条消息一一对应。
+AssistantSeqAtMessage 返回指定助手消息（id）在所属会话内的 seq，供手动压缩把折叠上界定位到该助手 回答；该消息不存在、不属于该会话的租户与属主，或不是助手消息时返回 ErrMessageNotFound。按角色 过滤而非按「第 N 轮」定位：折叠边界以选中的助手回答为准，与前端选中的那条消息一一对应。
 
 <a name="Store.BranchSessionFromUserMessage"></a>
 ### func \(\*Store\) [BranchSessionFromUserMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/branch.go#L129>)
@@ -200,22 +200,22 @@ AssistantSeqAtMessage 返回指定助手消息（id）在所属会话内的 seq�
 func (s *Store) BranchSessionFromUserMessage(ctx context.Context, sessionID, userID uint, userMessageIndex int, title string) (*ai.AgentSession, error)
 ```
 
-BranchSessionFromUserMessage 以第 userMessageIndex 条（从 1 起，仅按用户消息计数、按 seq 升序 定位）用户消息所在轮次为结尾，把该会话从最早一条消息起、直到「下一条用户消息之前」的全部消息 复制为一个新会话，供前端「分支」使用（新会话可独立演进，源会话不受影响）。目标用户消息不存在 （序号越界）时返回 ErrMessageNotFound；源会话不属于给定属主用户时返回 ErrSessionNotFound。 单事务执行，避免复制中途留下半截会话。新会话归属同一命名空间与属主，标题为空时沿用源会话标题， 档位 / Agent 类型 / 审核阀门与源会话一致，状态 active；滚动摘要不复制（消息 seq 会重新编号， 原摘要覆盖范围失去意义）。复制出的消息在新会话内 seq 从 1 连续重新编号（新 session\_id 不同， 不受 UNIQUE\(session\_id,user\_id,seq\) 影响），保留 role/message\_kind/payload/content/draft/citations/ skill\_id/skill\_name/created\_at 等载荷，不复制 id 与源 seq。新会话的 message\_seq 直接置为复制条数（在插入时一次算好， 供后续追加消息从 count\+1 继续分配 seq）。
+BranchSessionFromUserMessage 以第 userMessageIndex 条（从 1 起，仅按用户消息计数、按 seq 升序 定位）用户消息所在轮次为结尾，把该会话从最早一条消息起、直到「下一条用户消息之前」的全部消息 复制为一个新会话，供前端「分支」使用（新会话可独立演进，源会话不受影响）。目标用户消息不存在 （序号越界）时返回 ErrMessageNotFound；源会话不属于给定属主用户时返回 ErrSessionNotFound。 单事务执行，避免复制中途留下半截会话。新会话归属同一租户与属主，标题为空时沿用源会话标题， 档位 / Agent 类型 / 审核阀门与源会话一致，状态 active；滚动摘要不复制（消息 seq 会重新编号， 原摘要覆盖范围失去意义）。复制出的消息在新会话内 seq 从 1 连续重新编号（新 session\_id 不同， 不受 UNIQUE\(session\_id,user\_id,seq\) 影响），保留 role/message\_kind/payload/content/draft/citations/ skill\_id/skill\_name/created\_at 等载荷，不复制 id 与源 seq。新会话的 message\_seq 直接置为复制条数（在插入时一次算好， 供后续追加消息从 count\+1 继续分配 seq）。
 
 <a name="Store.ClaimAgentRun"></a>
 ### func \(\*Store\) [ClaimAgentRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/runs.go#L37>)
 
 ```go
-func (s *Store) ClaimAgentRun(ctx context.Context, sessionID uint, namespaceName string, userID uint) (*modelsai.AgentRun, error)
+func (s *Store) ClaimAgentRun(ctx context.Context, sessionID uint, tenantName string, userID uint) (*modelsai.AgentRun, error)
 ```
 
-ClaimAgentRun 认领一次恢复请求对应的运行现场：以（会话 ID、命名空间、属主用户）为查询条件，优先 取该会话最新的 pending 现场，无 pending 时再取最新一行用于区分「不存在 / 已消费」——回退（reanswer） 会把较早的问卷现场重置为 pending 并把更晚的现场置为已消费，故必须按状态优先而非单纯按 id 取最新， 否则会认领到已消费的现场。归属不符的行在查询阶段即被过滤，表现为「不存在」；随后校验状态，通过后 原子置为 consumed（并发双提交只有一方成功）并返回该现场。挂起现场不设过期：无大模型调用在跑即无 生命周期需要管理，只要会话未删除，任何时间都可恢复。失败类别见包级哨兵 ErrAgentRunNotFound / ErrAgentRunConsumed，供上层映射业务码。
+ClaimAgentRun 认领一次恢复请求对应的运行现场：以（会话 ID、租户、属主用户）为查询条件，优先 取该会话最新的 pending 现场，无 pending 时再取最新一行用于区分「不存在 / 已消费」——回退（reanswer） 会把较早的问卷现场重置为 pending 并把更晚的现场置为已消费，故必须按状态优先而非单纯按 id 取最新， 否则会认领到已消费的现场。归属不符的行在查询阶段即被过滤，表现为「不存在」；随后校验状态，通过后 原子置为 consumed（并发双提交只有一方成功）并返回该现场。挂起现场不设过期：无大模型调用在跑即无 生命周期需要管理，只要会话未删除，任何时间都可恢复。失败类别见包级哨兵 ErrAgentRunNotFound / ErrAgentRunConsumed，供上层映射业务码。
 
 <a name="Store.ContextTokens"></a>
 ### func \(\*Store\) [ContextTokens](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/usage.go#L21>)
 
 ```go
-func (s *Store) ContextTokens(ctx context.Context, sessionID uint, namespaceName string, userID uint) (int, error)
+func (s *Store) ContextTokens(ctx context.Context, sessionID uint, tenantName string, userID uint) (int, error)
 ```
 
 ContextTokens 返回会话的上下文占用度量：最近一条「有用量记录」的助手消息的输入 token 数 （PromptTokens \> 0）。被取消 / 失败 / 挂起而中断落库的助手消息从未收到供应商的用量帧，用量列 为 0——它不构成一次测量，故跳过并回落到更早的末次测量（与前端占用环「取最近一条带用量的助手 消息」的口径一致）；若无任何可用测量（无助手消息，或全部助手消息都未记下用量）返回 0，不视为 错误。注意 0 的含义是「尚无测量」，不是「占用为 0」。
@@ -224,7 +224,7 @@ ContextTokens 返回会话的上下文占用度量：最近一条「有用量记
 ### func \(\*Store\) [ContextUsage](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/usage.go#L53>)
 
 ```go
-func (s *Store) ContextUsage(ctx context.Context, sessionID uint, namespaceName string, userID uint) (int, error)
+func (s *Store) ContextUsage(ctx context.Context, sessionID uint, tenantName string, userID uint) (int, error)
 ```
 
 ContextUsage 返回会话用于展示的上下文占用：取「末次真实测量」与「最近一次带估算的压缩推进」中 更晚发生者的 token 数——压缩本身不产生新的真实测量（见 ContextTokens），若压缩晚于末次测量 （即压缩后尚无生成落定），展示占用取该次压缩的即时估算（检查点 tokens\_after）；此后任一生成落定 （其助手消息行比该压缩更晚落库）即由真实测量接管。与 ContextTokens 的分工：本方法服务展示 （会话列表 / 详情 / 前端的占用指示），ContextTokens 服务压缩前的度量基线——压缩基线必须始终取 真实测量，绝不能用上一次的估算去度量下一次压缩，否则估算偏差会逐次累积。 会话既无测量也无估算时返回 0，含义同 ContextTokens：表示「尚无测量」，不是「占用为 0」。
@@ -233,7 +233,7 @@ ContextUsage 返回会话用于展示的上下文占用：取「末次真实测�
 ### func \(\*Store\) [ContextUsageBySession](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/usage.go#L66>)
 
 ```go
-func (s *Store) ContextUsageBySession(ctx context.Context, namespaceName string, userID uint, sessionIDs []uint) (map[uint]int, error)
+func (s *Store) ContextUsageBySession(ctx context.Context, tenantName string, userID uint, sessionIDs []uint) (map[uint]int, error)
 ```
 
 ContextUsageBySession 批量返回每个会话用于展示的上下文占用（口径同 ContextUsage）：分别取每个 会话末次真实测量的助手消息与最近一条带估算的压缩检查点，逐会话取更晚发生者。两侧各以一条分组 查询批量取回（避免逐会话查询的 N\+1），再在 Go 侧按落库时间合并——取舍规则只在此一处实现，单会话 口径即本方法的单元素特例。无可用值的会话不出现在结果中（调用方缺省为 0），sessionIDs 为空时返回 空 map。
@@ -242,7 +242,7 @@ ContextUsageBySession 批量返回每个会话用于展示的上下文占用（�
 ### func \(\*Store\) [CountUserTurns](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/usage.go#L161>)
 
 ```go
-func (s *Store) CountUserTurns(ctx context.Context, sessionID uint, namespaceName string, userID uint) (int, error)
+func (s *Store) CountUserTurns(ctx context.Context, sessionID uint, tenantName string, userID uint) (int, error)
 ```
 
 CountUserTurns 返回会话内当前存在的用户提问条数（有效轮次）：只计 role=user 且归属匹配的现存消息行。 agent\_messages 无 deleted\_at 列（见 DeleteSession），回滚是物理删除，故按现存行计数即天然排除已回滚 的提问——「发送前判定」与「每轮终局判定」共用同一口径，不会出现「已满仍可发」或「发完不锁」的偏差。
@@ -253,7 +253,7 @@ CountUserTurns 返回会话内当前存在的用户提问条数（有效轮次�
 ### func \(\*Store\) [CreateSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/store.go#L45>)
 
 ```go
-func (s *Store) CreateSession(ctx context.Context, namespaceName, title string, slot ai.Slot, agentKind ai.AgentKind, userID uint) (*ai.AgentSession, error)
+func (s *Store) CreateSession(ctx context.Context, tenantName, title string, slot ai.Slot, agentKind ai.AgentKind, userID uint) (*ai.AgentSession, error)
 ```
 
 CreateSession 创建一个新会话，初始状态为 active；slot 为该会话的缺省档位 \(flash/standard/advanced\)，空表示生成时按 agent.defaultSlot 参数解析；agentKind 为会话所属 Agent 类型，空取缺省 knowledge，非法取值直接返回英文错误且不落库。会话来由取普通助手会话。
@@ -262,7 +262,7 @@ CreateSession 创建一个新会话，初始状态为 active；slot 为该会话
 ### func \(\*Store\) [CreateSessionWithOrigin](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/store.go#L51>)
 
 ```go
-func (s *Store) CreateSessionWithOrigin(ctx context.Context, namespaceName, title string, slot ai.Slot, agentKind ai.AgentKind, origin ai.SessionOrigin, userID uint) (*ai.AgentSession, error)
+func (s *Store) CreateSessionWithOrigin(ctx context.Context, tenantName, title string, slot ai.Slot, agentKind ai.AgentKind, origin ai.SessionOrigin, userID uint) (*ai.AgentSession, error)
 ```
 
 CreateSessionWithOrigin 按指定会话来由创建会话；内部运行会话（如周期报告每次运行）以 periodic\_report 创建，从而不出现在 AI 助手会话列表中。
@@ -280,16 +280,16 @@ DB 返回底层数据库句柄，仅供测试与诊断读取原始行（加密�
 ### func \(\*Store\) [DeleteMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/messages.go#L134>)
 
 ```go
-func (s *Store) DeleteMessage(ctx context.Context, id uint, namespaceName string, userID uint) error
+func (s *Store) DeleteMessage(ctx context.Context, id uint, tenantName string, userID uint) error
 ```
 
-DeleteMessage 硬删除一条消息行（按消息 ID 定位，并限定命名空间与属主用户），供回合在「本次流以挂起 结束」时回收其阶段性落库的那一行：挂起不是终局，续跑会把本回合已外发的正文并回最终 done，留着 这一行会在续跑结束后形成同一回合的两条助手消息。消息行本无 deleted\_at 列（见 DeleteSession）， 故这里即硬删；目标行不存在（含归属不符）时返回 ErrMessageNotFound。
+DeleteMessage 硬删除一条消息行（按消息 ID 定位，并限定租户与属主用户），供回合在「本次流以挂起 结束」时回收其阶段性落库的那一行：挂起不是终局，续跑会把本回合已外发的正文并回最终 done，留着 这一行会在续跑结束后形成同一回合的两条助手消息。消息行本无 deleted\_at 列（见 DeleteSession）， 故这里即硬删；目标行不存在（含归属不符）时返回 ErrMessageNotFound。
 
 <a name="Store.DeleteSession"></a>
 ### func \(\*Store\) [DeleteSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/store.go#L157>)
 
 ```go
-func (s *Store) DeleteSession(ctx context.Context, id uint, namespaceName string, userID uint) error
+func (s *Store) DeleteSession(ctx context.Context, id uint, tenantName string, userID uint) error
 ```
 
 DeleteSession 在同一事务内以真实（硬）删除移除会话及其从属数据：会话行连同其消息、 持久化交互、压缩检查点、长期记忆与挂起运行现场一并整行删除。会话对各子表均为真 FK （ON DELETE CASCADE），但不依赖数据库是否强制外键（如 sqlite 默认关闭），仍显式清理：先删持久化 交互与消息、压缩检查点，再删长期记忆（agent\_memories）与挂起运行现场（agent\_runs），最后经 Unscoped 硬删会话本身（消息/交互/检查点本就无 deleted\_at 列为硬删；记忆与运行现场亦经 Unscoped 硬删）。
@@ -298,10 +298,10 @@ DeleteSession 在同一事务内以真实（硬）删除移除会话及其从属
 ### func \(\*Store\) [GetMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/messages.go#L63>)
 
 ```go
-func (s *Store) GetMessage(ctx context.Context, id uint, namespaceName string, userID uint) (*ai.AgentMessage, error)
+func (s *Store) GetMessage(ctx context.Context, id uint, tenantName string, userID uint) (*ai.AgentMessage, error)
 ```
 
-GetMessage 按消息 ID 查询一条消息（限定命名空间与属主用户），供运行层取回问卷锚点行上的载荷； 不存在（含归属不符）时返回 ErrMessageNotFound。
+GetMessage 按消息 ID 查询一条消息（限定租户与属主用户），供运行层取回问卷锚点行上的载荷； 不存在（含归属不符）时返回 ErrMessageNotFound。
 
 <a name="Store.GetPendingInterrupt"></a>
 ### func \(\*Store\) [GetPendingInterrupt](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/native.go#L128>)
@@ -316,28 +316,28 @@ GetPendingInterrupt 读取会话当前挂起的根 interrupt ID（无挂起时�
 ### func \(\*Store\) [GetSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/store.go#L77>)
 
 ```go
-func (s *Store) GetSession(ctx context.Context, id uint, namespaceName string, userID uint) (*ai.AgentSession, error)
+func (s *Store) GetSession(ctx context.Context, id uint, tenantName string, userID uint) (*ai.AgentSession, error)
 ```
 
-GetSession 按 ID 查询会话，并限定其属于给定命名空间与属主用户（跨用户隔离）；不存在时返回 ErrSessionNotFound。
+GetSession 按 ID 查询会话，并限定其属于给定租户与属主用户（跨用户隔离）；不存在时返回 ErrSessionNotFound。
 
 <a name="Store.HistoryMessages"></a>
 ### func \(\*Store\) [HistoryMessages](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/messages.go#L169>)
 
 ```go
-func (s *Store) HistoryMessages(ctx context.Context, sessionID uint, namespaceName string, userID uint, maxCount int) ([]*ai.AgentMessage, error)
+func (s *Store) HistoryMessages(ctx context.Context, sessionID uint, tenantName string, userID uint, maxCount int) ([]*ai.AgentMessage, error)
 ```
 
-HistoryMessages 返回会话最近 maxCount 条消息（限定命名空间与属主用户，按会话内 seq 升序返回，最新在 后），供注入 LLM 上下文保持对话顺序；maxCount 非正数时返回全部消息。
+HistoryMessages 返回会话最近 maxCount 条消息（限定租户与属主用户，按会话内 seq 升序返回，最新在 后），供注入 LLM 上下文保持对话顺序；maxCount 非正数时返回全部消息。
 
 <a name="Store.LatestAssistantMessage"></a>
 ### func \(\*Store\) [LatestAssistantMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/messages.go#L214>)
 
 ```go
-func (s *Store) LatestAssistantMessage(ctx context.Context, sessionID uint, namespaceName string, userID uint) (*ai.AgentMessage, error)
+func (s *Store) LatestAssistantMessage(ctx context.Context, sessionID uint, tenantName string, userID uint) (*ai.AgentMessage, error)
 ```
 
-LatestAssistantMessage 返回会话最近一条助手消息（含草稿/引用载荷），并限定命名空间与属主用户； 不存在时返回 ErrMessageNotFound。
+LatestAssistantMessage 返回会话最近一条助手消息（含草稿/引用载荷），并限定租户与属主用户； 不存在时返回 ErrMessageNotFound。
 
 <a name="Store.LatestRunByAnchor"></a>
 ### func \(\*Store\) [LatestRunByAnchor](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/runs.go#L96>)
@@ -388,25 +388,25 @@ ListInteractionsByKind 按会话内 seq 倒序返回指定类型的交互（限�
 ### func \(\*Store\) [ListMessages](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/messages.go#L152>)
 
 ```go
-func (s *Store) ListMessages(ctx context.Context, sessionID uint, namespaceName string, userID uint, limit, offset int) ([]*ai.AgentMessage, error)
+func (s *Store) ListMessages(ctx context.Context, sessionID uint, tenantName string, userID uint, limit, offset int) ([]*ai.AgentMessage, error)
 ```
 
-ListMessages 分页列出会话（限定命名空间与属主用户）消息（按会话内 seq 升序）；limit/offset 非正数时 不限定。
+ListMessages 分页列出会话（限定租户与属主用户）消息（按会话内 seq 升序）；limit/offset 非正数时 不限定。
 
 <a name="Store.ListMessagesAfter"></a>
 ### func \(\*Store\) [ListMessagesAfter](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/messages.go#L189>)
 
 ```go
-func (s *Store) ListMessagesAfter(ctx context.Context, sessionID uint, namespaceName string, userID uint, afterSeq uint) ([]*ai.AgentMessage, error)
+func (s *Store) ListMessagesAfter(ctx context.Context, sessionID uint, tenantName string, userID uint, afterSeq uint) ([]*ai.AgentMessage, error)
 ```
 
-ListMessagesAfter 返回会话中 seq 大于 afterSeq 的消息（限定命名空间与属主用户，按会话内 seq 升序）， 供会话压缩取出「游标之后尚未摘要的全部消息」。
+ListMessagesAfter 返回会话中 seq 大于 afterSeq 的消息（限定租户与属主用户，按会话内 seq 升序）， 供会话压缩取出「游标之后尚未摘要的全部消息」。
 
 <a name="Store.ListMessagesBefore"></a>
 ### func \(\*Store\) [ListMessagesBefore](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/messages.go#L202>)
 
 ```go
-func (s *Store) ListMessagesBefore(ctx context.Context, sessionID uint, namespaceName string, userID uint, beforeSeq uint, afterSeq uint) ([]*ai.AgentMessage, error)
+func (s *Store) ListMessagesBefore(ctx context.Context, sessionID uint, tenantName string, userID uint, beforeSeq uint, afterSeq uint) ([]*ai.AgentMessage, error)
 ```
 
 ListMessagesBefore 返回会话中 afterSeq 与 beforeSeq 之间的消息（afterSeq \< seq \< beforeSeq，限定命名 空间与属主用户，按会话内 seq 升序），供滚动摘要取出「窗口外且尚未摘要」的消息（窗口最旧消息 seq 作 上界）。
@@ -415,28 +415,28 @@ ListMessagesBefore 返回会话中 afterSeq 与 beforeSeq 之间的消息（afte
 ### func \(\*Store\) [ListNativeMessages](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/native.go#L53>)
 
 ```go
-func (s *Store) ListNativeMessages(ctx context.Context, sessionID uint, namespaceName string, userID uint, maxCount int) ([]*ai.AgentMessage, error)
+func (s *Store) ListNativeMessages(ctx context.Context, sessionID uint, tenantName string, userID uint, maxCount int) ([]*ai.AgentMessage, error)
 ```
 
-ListNativeMessages 返回会话最近 maxCount 条消息（限定命名空间与属主用户，按会话内 seq 升序返回，最新 在后）；maxCount 非正数时返回全部消息。每条消息的 Payload 为原生消息 JSON（经 crypto 解密后由调用方 按 MessageKind 反序列化）；仅含 Content 的行也会返回，调用方按需回退。
+ListNativeMessages 返回会话最近 maxCount 条消息（限定租户与属主用户，按会话内 seq 升序返回，最新 在后）；maxCount 非正数时返回全部消息。每条消息的 Payload 为原生消息 JSON（经 crypto 解密后由调用方 按 MessageKind 反序列化）；仅含 Content 的行也会返回，调用方按需回退。
 
 <a name="Store.ListSessions"></a>
 ### func \(\*Store\) [ListSessions](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/store.go#L94>)
 
 ```go
-func (s *Store) ListSessions(ctx context.Context, namespaceName string, userID uint, limit, offset int) ([]*ai.AgentSession, error)
+func (s *Store) ListSessions(ctx context.Context, tenantName string, userID uint, limit, offset int) ([]*ai.AgentSession, error)
 ```
 
-ListSessions 列出命名空间下属于该用户、状态为 active 且会话来由为普通助手的会话，按更新时间 倒序（最近活跃在前）；limit/offset 非正数时不限定。归档（archived）等非 active 会话与内部 运行会话（如周期报告每次运行的会话）不出现在列表中。
+ListSessions 列出租户下属于该用户、状态为 active 且会话来由为普通助手的会话，按更新时间 倒序（最近活跃在前）；limit/offset 非正数时不限定。归档（archived）等非 active 会话与内部 运行会话（如周期报告每次运行的会话）不出现在列表中。
 
 <a name="Store.RenameSession"></a>
 ### func \(\*Store\) [RenameSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/store.go#L114>)
 
 ```go
-func (s *Store) RenameSession(ctx context.Context, id uint, namespaceName string, userID uint, title string) (*ai.AgentSession, error)
+func (s *Store) RenameSession(ctx context.Context, id uint, tenantName string, userID uint, title string) (*ai.AgentSession, error)
 ```
 
-RenameSession 重命名会话标题，返回更新后的会话；会话不属于给定命名空间 / 属主用户时返回 ErrSessionNotFound。
+RenameSession 重命名会话标题，返回更新后的会话；会话不属于给定租户 / 属主用户时返回 ErrSessionNotFound。
 
 <a name="Store.RewindToInteraction"></a>
 ### func \(\*Store\) [RewindToInteraction](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/interaction_rewind.go#L73>)
@@ -478,10 +478,10 @@ SetPendingInterrupt 写入会话当前挂起的根 interrupt ID（传空串即�
 ### func \(\*Store\) [SetSessionStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/store.go#L140>)
 
 ```go
-func (s *Store) SetSessionStatus(ctx context.Context, id uint, namespaceName string, userID uint, status ai.SessionStatus) (*ai.AgentSession, error)
+func (s *Store) SetSessionStatus(ctx context.Context, id uint, tenantName string, userID uint, status ai.SessionStatus) (*ai.AgentSession, error)
 ```
 
-SetSessionStatus 更新会话状态（如归档），返回更新后的会话；会话不属于给定命名空间 / 属主用户 时返回 ErrSessionNotFound。
+SetSessionStatus 更新会话状态（如归档），返回更新后的会话；会话不属于给定租户 / 属主用户 时返回 ErrSessionNotFound。
 
 <a name="Store.TruncateMessagesFromUserMessage"></a>
 ### func \(\*Store\) [TruncateMessagesFromUserMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/branch.go#L29>)
@@ -517,13 +517,13 @@ UpdateInteractionStatus 更新一条持久化交互的状态（pending/answered/
 func (s *Store) UpdateNativeMessage(ctx context.Context, msg *ai.AgentMessage) error
 ```
 
-UpdateNativeMessage 原地更新一条已落库的消息（按消息 ID \+ 会话 ID \+ 命名空间 \+ 属主用户定位），供运行 途中累积原生消息载荷以及终结时写入引用、用量与生命周期终态阶段。不重分配 seq，故消息在会话内的顺序 不变。必须用「结构体 \+ Select」写这几列（Payload / CitationsJSON 为密文列，走 crypto 序列化器； map 形式会绕过序列化器把明文直写库）。MessageKind 为空时按 chat 写回。 msg 为空、ID 或 SessionID 为 0 时返回英文错误；目标消息不存在（含归属不符）时返回 ErrMessageNotFound。
+UpdateNativeMessage 原地更新一条已落库的消息（按消息 ID \+ 会话 ID \+ 租户 \+ 属主用户定位），供运行 途中累积原生消息载荷以及终结时写入引用、用量与生命周期终态阶段。不重分配 seq，故消息在会话内的顺序 不变。必须用「结构体 \+ Select」写这几列（Payload / CitationsJSON 为密文列，走 crypto 序列化器； map 形式会绕过序列化器把明文直写库）。MessageKind 为空时按 chat 写回。 msg 为空、ID 或 SessionID 为 0 时返回英文错误；目标消息不存在（含归属不符）时返回 ErrMessageNotFound。
 
 <a name="Store.UpdateSessionValve"></a>
 ### func \(\*Store\) [UpdateSessionValve](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/store.go#L127>)
 
 ```go
-func (s *Store) UpdateSessionValve(ctx context.Context, id uint, namespaceName string, userID uint, valve ai.ReviewValve) (*ai.AgentSession, error)
+func (s *Store) UpdateSessionValve(ctx context.Context, id uint, tenantName string, userID uint, valve ai.ReviewValve) (*ai.AgentSession, error)
 ```
 
 UpdateSessionValve 更新会话的审核阀门（each/auto/none），返回更新后的会话；会话不存在时返回 ErrSessionNotFound。阀门取值合法性由调用方经绑定标签校验，本方法只负责落库。
@@ -535,4 +535,4 @@ UpdateSessionValve 更新会话的审核阀门（each/auto/none），返回更�
 func (s *Store) UpdateSummaryAndCheckpoint(ctx context.Context, session *ai.AgentSession, summary string, uptoSeq uint, reason string, metrics contract.CompactionMetrics) error
 ```
 
-UpdateSummaryAndCheckpoint 在单事务内推进会话的滚动摘要：更新 agent\_sessions 的 summary 与 summary\_upto\_seq，并追加一条 agent\_session\_compactions 压缩检查点（记录推进后的游标、摘要全文与 展示度量，供回滚逐级回退 start bound，以及刷新后回显历史压缩记录）。reason 取 rolling（静默滚动）/ auto（自动压缩）/ manual（手动压缩）；metrics 为该次推进的真实展示度量（三种原因都必须填真值， 取值与是否展示无关——是否回显交由读取侧按 reason 决定）。 摘要经 crypto 序列化器加密落库，故会话更新必须以「结构体 \+ Select」写这两列、不触碰其它字段 （避免并发改写会话标题/档位等；map 形式会绕过序列化器把明文直写库）；检查点同样是密文列，走 Create 结构体路径加密。session 必须带有 ID / UserID / NamespaceName（调用点均持有已加载的会话）。
+UpdateSummaryAndCheckpoint 在单事务内推进会话的滚动摘要：更新 agent\_sessions 的 summary 与 summary\_upto\_seq，并追加一条 agent\_session\_compactions 压缩检查点（记录推进后的游标、摘要全文与 展示度量，供回滚逐级回退 start bound，以及刷新后回显历史压缩记录）。reason 取 rolling（静默滚动）/ auto（自动压缩）/ manual（手动压缩）；metrics 为该次推进的真实展示度量（三种原因都必须填真值， 取值与是否展示无关——是否回显交由读取侧按 reason 决定）。 摘要经 crypto 序列化器加密落库，故会话更新必须以「结构体 \+ Select」写这两列、不触碰其它字段 （避免并发改写会话标题/档位等；map 形式会绕过序列化器把明文直写库）；检查点同样是密文列，走 Create 结构体路径加密。session 必须带有 ID / UserID / TenantName（调用点均持有已加载的会话）。

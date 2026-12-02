@@ -13,9 +13,9 @@
 - [func BuildInput\(target any\) \(map\[string\]any, error\)](<#BuildInput>)
 - [func DescribeConfig\(\) config.ConfigDescriptions](<#DescribeConfig>)
 - [func Dimensions\(typeKey string\) \[\]string](<#Dimensions>)
-- [func EnsureModelSamples\(ctx context.Context, db \*database.DB, namespace, typeKey string\) \(\[\]\*tag.TagRuleSample, error\)](<#EnsureModelSamples>)
+- [func EnsureModelSamples\(ctx context.Context, db \*database.DB, tenant, typeKey string\) \(\[\]\*tag.TagRuleSample, error\)](<#EnsureModelSamples>)
 - [func IsRegistered\(typeKey string\) bool](<#IsRegistered>)
-- [func ListModelSamples\(ctx context.Context, db \*database.DB, namespace, typeKey string\) \(\[\]\*tag.TagRuleSample, error\)](<#ListModelSamples>)
+- [func ListModelSamples\(ctx context.Context, db \*database.DB, tenant, typeKey string\) \(\[\]\*tag.TagRuleSample, error\)](<#ListModelSamples>)
 - [func MergeRevealFields\(ruleFields \[\]\[\]string\) \[\]string](<#MergeRevealFields>)
 - [func ModelKey\(typeKey string\) string](<#ModelKey>)
 - [func MustTypeKey\(target any\) string](<#MustTypeKey>)
@@ -41,8 +41,8 @@
 - [type DetectionHit](<#DetectionHit>)
 - [type Engine](<#Engine>)
   - [func NewEngine\(db \*database.DB, logger \*logging.Logger, client \*etcd.EtcdClient, opts ...EngineOption\) \*Engine](<#NewEngine>)
-  - [func \(e \*Engine\) BroadcastChange\(ctx context.Context, namespace, model string\) error](<#Engine.BroadcastChange>)
-  - [func \(e \*Engine\) Invalidate\(namespace, model string\)](<#Engine.Invalidate>)
+  - [func \(e \*Engine\) BroadcastChange\(ctx context.Context, tenant, model string\) error](<#Engine.BroadcastChange>)
+  - [func \(e \*Engine\) Invalidate\(tenant, model string\)](<#Engine.Invalidate>)
   - [func \(e \*Engine\) InvalidateAll\(\)](<#Engine.InvalidateAll>)
   - [func \(e \*Engine\) Recognize\(ctx context.Context, target any\) \(\[\]string, error\)](<#Engine.Recognize>)
   - [func \(e \*Engine\) RecognizeWithDetail\(ctx context.Context, target any\) \(\*GroupDetailResult, error\)](<#Engine.RecognizeWithDetail>)
@@ -68,7 +68,7 @@
 - [type RuleChangeEvent](<#RuleChangeEvent>)
 - [type RuleDetailResult](<#RuleDetailResult>)
 - [type S3ObjectAuthorizer](<#S3ObjectAuthorizer>)
-  - [func NamespaceObjectAuthorizer\(namespace string\) S3ObjectAuthorizer](<#NamespaceObjectAuthorizer>)
+  - [func TenantObjectAuthorizer\(tenant string\) S3ObjectAuthorizer](<#TenantObjectAuthorizer>)
 - [type S3ObjectLoader](<#S3ObjectLoader>)
 - [type SampleRuntimeError](<#SampleRuntimeError>)
   - [func ValidateGroupRuntime\(ctx context.Context, db \*database.DB, rules \[\]\*tag.TagRule\) \(\[\]SampleRuntimeError, error\)](<#ValidateGroupRuntime>)
@@ -99,7 +99,7 @@ var (
     // ErrRevealRuntimeNotActivated 表示求值上下文未绑定 S3 读取运行时，
     // 无法解密 S3Crypto 字段（Crypto 字段不依赖该运行时）。
     ErrRevealRuntimeNotActivated = errors.New("tagengine: crypto.reveal s3 runtime not activated")
-    // ErrObjectKeyNotAuthorized 表示对象键不属于本次求值的命名空间或无法解析，
+    // ErrObjectKeyNotAuthorized 表示对象键不属于本次求值的租户或无法解析，
     // 读取 S3Crypto 字段前即拒绝。
     ErrObjectKeyNotAuthorized = errors.New("tagengine: crypto.reveal object key is not authorized")
 )
@@ -170,7 +170,7 @@ BindSensitiveInputFiltered 与 BindSensitiveInput 行为一致，但允许按字
 func BuildDetectionQuery(db *gorm.DB, conds []DetectionCondition, now time.Time) (string, []any, error)
 ```
 
-BuildDetectionQuery 将全部启用条件组装为单条 UNION ALL SQL，一次查询返回所有命中分组。 每个条件一个 SELECT 分支：按 \(namespace, model, dimension, item\) 分组，SUM\(cnt\) \> threshold 视为命中； 每个分组额外以 arrayDistinct\(arrayFlatten\(groupArray\(ids\)\)\) 去重聚合窗口内各分组的原始记录 ID（ids 列）， 供命中明细回溯到原始记录；时间窗口为 minute \>= now\-window AND minute \<= now， 边界用 database.ToUTCDatetime64 格式化为 UTC 微秒精度字符串。 各分支由 GORM 链式 API 构造（Select/Where/Group/Having），表达式谓词以 clause 表达式树传入， 再通过 db.Raw\("? UNION ALL ?", ...\) 将子查询展开合并为单条 SQL，避免手工拼接整条查询字符串。 条件 model/dimension/item 非空时附加等值过滤；表达式翻译失败的条件跳过。 返回 SQL 与按占位符顺序排列的参数；conds 为空或全部无效时返回错误。
+BuildDetectionQuery 将全部启用条件组装为单条 UNION ALL SQL，一次查询返回所有命中分组。 每个条件一个 SELECT 分支：按 \(tenant, model, dimension, item\) 分组，SUM\(cnt\) \> threshold 视为命中； 每个分组额外以 arrayDistinct\(arrayFlatten\(groupArray\(ids\)\)\) 去重聚合窗口内各分组的原始记录 ID（ids 列）， 供命中明细回溯到原始记录；时间窗口为 minute \>= now\-window AND minute \<= now， 边界用 database.ToUTCDatetime64 格式化为 UTC 微秒精度字符串。 各分支由 GORM 链式 API 构造（Select/Where/Group/Having），表达式谓词以 clause 表达式树传入， 再通过 db.Raw\("? UNION ALL ?", ...\) 将子查询展开合并为单条 SQL，避免手工拼接整条查询字符串。 条件 model/dimension/item 非空时附加等值过滤；表达式翻译失败的条件跳过。 返回 SQL 与按占位符顺序排列的参数；conds 为空或全部无效时返回错误。
 
 <a name="BuildInput"></a>
 ## func [BuildInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/input.go#L46>)
@@ -207,10 +207,10 @@ Dimensions 返回已注册模型合法标签维度取值列表（snake\_case 列
 ## func [EnsureModelSamples](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/samples.go#L82>)
 
 ```go
-func EnsureModelSamples(ctx context.Context, db *database.DB, namespace, typeKey string) ([]*tag.TagRuleSample, error)
+func EnsureModelSamples(ctx context.Context, db *database.DB, tenant, typeKey string) ([]*tag.TagRuleSample, error)
 ```
 
-EnsureModelSamples 确保目标模型在指定命名空间下已有系统样例，无样例时懒供给并落库， 返回最新样例列表。 懒供给内容：模型零值实例经 BuildInput 得到的输入文档 JSON，作为 name="default" 的样例； 模型有预置样例（如 HttpTransport 的 http\-example）时一并供给。 每个命名空间各自懒供给，样例归属命名空间，租户间相互隔离。 并发幂等：插入遇唯一约束冲突（uq\_tag\_rule\_samples\_namespace\_name\_model\_name）时 忽略错误后重查，保证不重复。 未注册模型返回 ErrModelNotRegistered。
+EnsureModelSamples 确保目标模型在指定租户下已有系统样例，无样例时懒供给并落库， 返回最新样例列表。 懒供给内容：模型零值实例经 BuildInput 得到的输入文档 JSON，作为 name="default" 的样例； 模型有预置样例（如 HttpTransport 的 http\-example）时一并供给。 每个租户各自懒供给，样例归属租户，租户间相互隔离。 并发幂等：插入遇唯一约束冲突（uq\_tag\_rule\_samples\_tenant\_name\_model\_name）时 忽略错误后重查，保证不重复。 未注册模型返回 ErrModelNotRegistered。
 
 <a name="IsRegistered"></a>
 ## func [IsRegistered](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L125>)
@@ -225,10 +225,10 @@ IsRegistered 判断模型类型键是否已注册。 接口层校验 TagRule.Mod
 ## func [ListModelSamples](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/samples.go#L67>)
 
 ```go
-func ListModelSamples(ctx context.Context, db *database.DB, namespace, typeKey string) ([]*tag.TagRuleSample, error)
+func ListModelSamples(ctx context.Context, db *database.DB, tenant, typeKey string) ([]*tag.TagRuleSample, error)
 ```
 
-ListModelSamples 列出目标模型在指定命名空间下的全部系统样例（按 name 排序）。 未注册模型返回 ErrModelNotRegistered。
+ListModelSamples 列出目标模型在指定租户下的全部系统样例（按 name 排序）。 未注册模型返回 ErrModelNotRegistered。
 
 <a name="MergeRevealFields"></a>
 ## func [MergeRevealFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/reveal.go#L120>)
@@ -237,7 +237,7 @@ ListModelSamples 列出目标模型在指定命名空间下的全部系统样例
 func MergeRevealFields(ruleFields [][]string) []string
 ```
 
-MergeRevealFields 返回多组规则声明的 crypto.reveal 字段并集（去重升序）。 规则组即「命名空间 \+ 目标模型」，组内声明在写入期均已按同一命名空间授权， 求值期以并集作为该组的解密范围。
+MergeRevealFields 返回多组规则声明的 crypto.reveal 字段并集（去重升序）。 规则组即「租户 \+ 目标模型」，组内声明在写入期均已按同一租户授权， 求值期以并集作为该组的解密范围。
 
 <a name="ModelKey"></a>
 ## func [ModelKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L112>)
@@ -345,7 +345,7 @@ ValidateRego 校验 Rego 规则源码是否符合标签识别契约。
 func WithDatasourcePool(ctx context.Context, pool *sqlitevtab.SQLitePool) context.Context
 ```
 
-WithDatasourcePool 返回一个绑定了 sqlite 连接池的 ctx，供求值路径（引擎 Recognize、 视图 dry\-run/样例校验）在调用 sqlite.query 前关联正确的命名空间池。
+WithDatasourcePool 返回一个绑定了 sqlite 连接池的 ctx，供求值路径（引擎 Recognize、 视图 dry\-run/样例校验）在调用 sqlite.query 前关联正确的租户池。
 
 <a name="WithRevealFieldScope"></a>
 ## func [WithRevealFieldScope](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L83>)
@@ -475,7 +475,7 @@ type DetectionCondition struct {
     MatchAll      bool                  // 规则是否要求所有条件命中才触发
     ConditionID   uint                  // 条件 ID
     ConditionName string                // 条件名称
-    Namespace     string                // 条件所属命名空间
+    Tenant        string                // 条件所属租户
     Model         string                // 目标模型类型键过滤，空表示不限制
     Dimension     string                // 标签维度过滤，空表示不限制
     Item          string                // 标签维度具体值过滤，空表示不限制
@@ -490,14 +490,14 @@ type DetectionCondition struct {
 <a name="DetectionHit"></a>
 ## type [DetectionHit](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/event.go#L36-L51>)
 
-DetectionHit 标签事件检测查询结果行，按 \(namespace, model, dimension, item\) 分组聚合。
+DetectionHit 标签事件检测查询结果行，按 \(tenant, model, dimension, item\) 分组聚合。
 
 ```go
 type DetectionHit struct {
     // ConditionID 命中分组所属条件的 ID
     ConditionID uint `gorm:"column:condition_id"`
-    // Namespace 命中分组所属命名空间
-    Namespace string `gorm:"column:namespace"`
+    // Tenant 命中分组所属租户
+    Tenant string `gorm:"column:tenant"`
     // Model 命中分组的目标模型类型键
     Model string `gorm:"column:model"`
     // Dimension 命中分组的标签维度
@@ -514,9 +514,9 @@ type DetectionHit struct {
 <a name="Engine"></a>
 ## type [Engine](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L29-L46>)
 
-Engine 基于 OPA 的标签识别引擎。 规则按（Namespace, Model）分组加载并编译缓存，对结构体实例评估产出标签。 引擎可选绑定 etcd 客户端：未绑定时仅提供本地识别与缓存失效能力； 绑定时实现 runtime.Service，可启动协程监听规则变更并对外广播变更事件。 Engine 并发安全，rego.PreparedEvalQuery 可并发评估。
+Engine 基于 OPA 的标签识别引擎。 规则按（Tenant, Model）分组加载并编译缓存，对结构体实例评估产出标签。 引擎可选绑定 etcd 客户端：未绑定时仅提供本地识别与缓存失效能力； 绑定时实现 runtime.Service，可启动协程监听规则变更并对外广播变更事件。 Engine 并发安全，rego.PreparedEvalQuery 可并发评估。
 
-第三方数据源采用按命名空间池（vtab.Pools）：各命名空间独立持有自己的 SQLitePool，vtable 以裸名注册。求值前引擎按目标实例的命名空间解析对应池并绑定到 求值 ctx（WithDatasourcePool），sqlite.query builtin 从中读取，故 rego 规则可直接 引用裸名、无需命名空间前缀。未绑定 pools 时引擎不提供第三方数据源查询。
+第三方数据源采用按租户池（vtab.Pools）：各租户独立持有自己的 SQLitePool，vtable 以裸名注册。求值前引擎按目标实例的租户解析对应池并绑定到 求值 ctx（WithDatasourcePool），sqlite.query builtin 从中读取，故 rego 规则可直接 引用裸名、无需租户前缀。未绑定 pools 时引擎不提供第三方数据源查询。
 
 ```go
 type Engine struct {
@@ -531,13 +531,13 @@ type Engine struct {
 func NewEngine(db *database.DB, logger *logging.Logger, client *etcd.EtcdClient, opts ...EngineOption) *Engine
 ```
 
-NewEngine 创建标签识别引擎，绑定 core 数据库读取规则。 可选通过 variadic 选项注入第三方数据源按命名空间池（WithDatasourcePools）等。
+NewEngine 创建标签识别引擎，绑定 core 数据库读取规则。 可选通过 variadic 选项注入第三方数据源按租户池（WithDatasourcePools）等。
 
 <a name="Engine.BroadcastChange"></a>
 ### func \(\*Engine\) [BroadcastChange](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/notify.go#L35>)
 
 ```go
-func (e *Engine) BroadcastChange(ctx context.Context, namespace, model string) error
+func (e *Engine) BroadcastChange(ctx context.Context, tenant, model string) error
 ```
 
 BroadcastChange 广播规则变更事件。 每次规则写路径（增删改/启停/回滚）在 DB 事务提交后调用， 通知所有进程的引擎失效对应分组缓存并按 DB 最新规则懒重编译。 发布带超时上限，失败返回错误但不影响调用方；未绑定 etcd 客户端时 返回 etcd.ErrChangeUnavailable。 注意：DB 提交先于 etcd 发布，保证收到通知的引擎读到的必是新规则。
@@ -546,10 +546,10 @@ BroadcastChange 广播规则变更事件。 每次规则写路径（增删改/�
 ### func \(\*Engine\) [Invalidate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L225>)
 
 ```go
-func (e *Engine) Invalidate(namespace, model string)
+func (e *Engine) Invalidate(tenant, model string)
 ```
 
-Invalidate 失效指定命名空间下分组的已编译查询缓存。 规则写入路径（创建/更新/删除/启用切换）后必须调用以保证一致性。
+Invalidate 失效指定租户下分组的已编译查询缓存。 规则写入路径（创建/更新/删除/启用切换）后必须调用以保证一致性。
 
 <a name="Engine.InvalidateAll"></a>
 ### func \(\*Engine\) [InvalidateAll](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L230>)
@@ -567,7 +567,7 @@ InvalidateAll 失效全部分组的已编译查询缓存。
 func (e *Engine) Recognize(ctx context.Context, target any) ([]string, error)
 ```
 
-Recognize 对目标结构体实例执行标签识别，返回命中的标签集合（去重排序）。 规则组按目标实例的命名空间隔离加载；无命名空间字段时回退到未归属命名空间规则。 使用组级合并查询进行单次评估，适合高吞吐热路径；不返回命中的规则名。 求值前按目标实例命名空间解析第三方数据源池并绑定到求值 ctx（若引擎已注入 pools）。
+Recognize 对目标结构体实例执行标签识别，返回命中的标签集合（去重排序）。 规则组按目标实例的租户隔离加载；无租户字段时回退到未归属租户规则。 使用组级合并查询进行单次评估，适合高吞吐热路径；不返回命中的规则名。 求值前按目标实例租户解析第三方数据源池并绑定到求值 ctx（若引擎已注入 pools）。
 
 <a name="Engine.RecognizeWithDetail"></a>
 ### func \(\*Engine\) [RecognizeWithDetail](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L158>)
@@ -576,7 +576,7 @@ Recognize 对目标结构体实例执行标签识别，返回命中的标签集�
 func (e *Engine) RecognizeWithDetail(ctx context.Context, target any) (*GroupDetailResult, error)
 ```
 
-RecognizeWithDetail 对目标结构体实例执行标签识别，并返回命中的规则名。 规则组按目标实例的命名空间隔离加载；逐规则评估，用于审计与调试场景。 求值前同样按命名空间解析并绑定第三方数据源池。
+RecognizeWithDetail 对目标结构体实例执行标签识别，并返回命中的规则名。 规则组按目标实例的租户隔离加载；逐规则评估，用于审计与调试场景。 求值前同样按租户解析并绑定第三方数据源池。
 
 <a name="Engine.RuntimeContext"></a>
 ### func \(\*Engine\) [RuntimeContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L93>)
@@ -621,7 +621,7 @@ type EngineOption func(*Engine)
 func WithDatasourcePools(pools *vtab.Pools) EngineOption
 ```
 
-WithDatasourcePools 注入按命名空间隔离的第三方数据源池，供求值路径将各命名空间池 绑定到求值 ctx 以供 sqlite.query 查询裸名 vtable。
+WithDatasourcePools 注入按租户隔离的第三方数据源池，供求值路径将各租户池 绑定到求值 ctx 以供 sqlite.query 查询裸名 vtable。
 
 <a name="WithSensitiveRuntime"></a>
 ### func [WithSensitiveRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L84>)
@@ -812,12 +812,12 @@ ValidateRegoRules 校验一组候选规则的 Rego 合法性，作为 validate /
 <a name="RuleChangeEvent"></a>
 ## type [RuleChangeEvent](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/notify.go#L22-L27>)
 
-RuleChangeEvent 规则变更事件负载。 记录本次写路径影响的分组（Namespace \+ Model），供引擎精准失效 对应分组缓存，避免全量失效的高成本；解析失败时回退全量失效保证不遗漏。
+RuleChangeEvent 规则变更事件负载。 记录本次写路径影响的分组（Tenant \+ Model），供引擎精准失效 对应分组缓存，避免全量失效的高成本；解析失败时回退全量失效保证不遗漏。
 
 ```go
 type RuleChangeEvent struct {
-    // Namespace 受影响分组所属的命名空间
-    Namespace string `json:"namespace"`
+    // Tenant 受影响分组所属的租户
+    Tenant string `json:"tenant"`
     // Model 受影响分组的数据模型名
     Model string `json:"model"`
 }
@@ -842,24 +842,24 @@ type RuleDetailResult struct {
 <a name="S3ObjectAuthorizer"></a>
 ## type [S3ObjectAuthorizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L60>)
 
-S3ObjectAuthorizer 判定某个 S3 对象键是否允许被本次求值读取。 返回错误表示拒绝，该错误会原样上抛给规则求值（dry\-run 下以规则错误浮出，生产识别中令规则体不满足）。 由调用方注入（如「键内命名空间须等于请求命名空间」），tagengine 本身不解释键的语义。
+S3ObjectAuthorizer 判定某个 S3 对象键是否允许被本次求值读取。 返回错误表示拒绝，该错误会原样上抛给规则求值（dry\-run 下以规则错误浮出，生产识别中令规则体不满足）。 由调用方注入（如「键内租户须等于请求租户」），tagengine 本身不解释键的语义。
 
 ```go
 type S3ObjectAuthorizer func(objectKey string) error
 ```
 
-<a name="NamespaceObjectAuthorizer"></a>
-### func [NamespaceObjectAuthorizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L200>)
+<a name="TenantObjectAuthorizer"></a>
+### func [TenantObjectAuthorizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L200>)
 
 ```go
-func NamespaceObjectAuthorizer(namespace string) S3ObjectAuthorizer
+func TenantObjectAuthorizer(tenant string) S3ObjectAuthorizer
 ```
 
-NamespaceObjectAuthorizer 构造「对象键须属于指定命名空间」的授权判定。 对象键末段以「\{namespace\}.」开头（约定见 internal/pkg/s3/key.go）， 命名空间为空或键无法解析时一律拒绝（fail\-closed）。
+TenantObjectAuthorizer 构造「对象键须属于指定租户」的授权判定。 对象键末段以「\{tenant\}.」开头（约定见 internal/pkg/s3/key.go）， 租户为空或键无法解析时一律拒绝（fail\-closed）。
 
 参数:
 
-- namespace: 本次求值允许读取的命名空间
+- tenant: 本次求值允许读取的租户
 
 返回:
 
@@ -895,11 +895,11 @@ type SampleRuntimeError struct {
 func ValidateGroupRuntime(ctx context.Context, db *database.DB, rules []*tag.TagRule) ([]SampleRuntimeError, error)
 ```
 
-ValidateGroupRuntime 对候选规则组执行运行期样例校验（第二层合法性）。 依据组内规则的目标模型类型键（model）与所属命名空间（NamespaceName，缺失回退 base.DefaultNamespace）从 tag\_rule\_samples 表读取全部验证样例， 将每条样例 JSON 反序列化为目标模型实例，经 BuildInput 构建输入文档后 以组级合并查询（与引擎 Recognize 的评估方式一致）逐一评估； 任一样例反序列化失败或评估报错，即认为规则运行期不合法，返回对应错误列表。 样例按命名空间隔离：仅使用与规则组同命名空间的样例做校验。 返回值语义：
+ValidateGroupRuntime 对候选规则组执行运行期样例校验（第二层合法性）。 依据组内规则的目标模型类型键（model）与所属租户（TenantName，缺失回退 base.DefaultTenant）从 tag\_rule\_samples 表读取全部验证样例， 将每条样例 JSON 反序列化为目标模型实例，经 BuildInput 构建输入文档后 以组级合并查询（与引擎 Recognize 的评估方式一致）逐一评估； 任一样例反序列化失败或评估报错，即认为规则运行期不合法，返回对应错误列表。 样例按租户隔离：仅使用与规则组同租户的样例做校验。 返回值语义：
 
 - 规则组为空：返回 nil, nil（无校验对象）；
 - 目标模型未注册：返回 nil, ErrModelNotRegistered（无法校验）；
-- 该模型在该命名空间下无样例数据：返回 nil, ErrSampleNotProvisioned（降级，由调用方决定是否放行）；
+- 该模型在该租户下无样例数据：返回 nil, ErrSampleNotProvisioned（降级，由调用方决定是否放行）；
 - 正常校验：返回出错样例列表（空表示全部通过）与 nil 错误。
 
 <a name="TagEventRecord"></a>
@@ -909,8 +909,8 @@ TagEventRecord 标签事件记录识别结果，作为检测入库的持久化�
 
 ```go
 type TagEventRecord struct {
-    // Namespace 事件所属命名空间
-    Namespace string `json:"namespace"`
+    // Tenant 事件所属租户
+    Tenant string `json:"tenant"`
     // RuleID 触发事件的规则 ID
     RuleID uint `json:"ruleID"`
     // RuleName 触发事件的规则名称

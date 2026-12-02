@@ -42,7 +42,7 @@ export function notificationChannelTypesGet(): AxiosPromise {
   );
 }
 
-// ---- 通知渠道（命名空间化，归属当前请求命名空间）----
+// ---- 通知渠道（租户化，归属当前请求租户）----
 export function notificationChannelListGet(data: NotificationChannelSearchIn): AxiosPromise {
   return request.post("/notification/channel/list", data, {
     headers: getJwtHeader(),
@@ -100,7 +100,7 @@ export function notificationChannelBatchSetEnabled(enabled: boolean, ids: number
   );
 }
 
-// ---- 通知目标（命名空间化，归属当前请求命名空间）----
+// ---- 通知目标（租户化，归属当前请求租户）----
 export function notificationTargetListGet(data: NotificationTargetSearchIn): AxiosPromise {
   return request.post("/notification/target/list", data, {
     headers: getJwtHeader(),
@@ -168,7 +168,7 @@ export function notificationTargetTestSend(id: number): AxiosPromise {
   );
 }
 
-// ---- 通知分组（命名空间化，归属当前请求命名空间）----
+// ---- 通知分组（租户化，归属当前请求租户）----
 export function notificationGroupListGet(data: NotificationGroupSearchIn): AxiosPromise {
   return request.post("/notification/group/list", data, {
     headers: getJwtHeader(),
@@ -223,7 +223,7 @@ export function notificationGroupSetDefault(id: number): AxiosPromise {
   );
 }
 
-// ---- 通知记录（命名空间化，归属当前请求命名空间）----
+// ---- 通知记录（租户化，归属当前请求租户）----
 export function notificationRecordListGet(data: NotificationRecordSearchIn): AxiosPromise {
   return request.post("/notification/record/list", data, {
     headers: getJwtHeader(),
@@ -246,7 +246,7 @@ export function notificationRecordDetailGet(id: number): AxiosPromise {
   );
 }
 
-// ---- 通知模板（命名空间化，归属当前请求命名空间）----
+// ---- 通知模板（租户化，归属当前请求租户）----
 // notificationTemplateEventsMetaGet 通知模板事件元数据（events/meta）：
 // 仅编辑器语言提示与变量补全所需，不承载枚举值集合；
 // 事件枚举值经统一枚举接口 notificationEvent 类获取（出参 NotificationTemplateEventMetaOut）。
@@ -316,7 +316,7 @@ export async function notificationTemplateListOptions(): Promise<AxiosPromise> {
   ];
   const headers: HeaderOption[] = [
     { name: "id", type: BackendDataType.UINT },
-    { name: "namespaceName", type: BackendDataType.STRING },
+    { name: "tenantName", type: BackendDataType.STRING },
     { name: "event", type: BackendDataType.ENUM, enumType: "notificationEvent" },
     { name: "channelType", type: BackendDataType.ENUM, enumType: "channelType" },
     { name: "language", type: BackendDataType.ENUM, enumType: "language" },

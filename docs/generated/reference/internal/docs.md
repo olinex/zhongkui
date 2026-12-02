@@ -109,7 +109,7 @@ func RenderPackage(projectRoot, importPath string, narrative bool) (string, erro
 
 RenderPackage 按导入路径加载单个包并按选定档位渲染 Markdown。 narrative 为 true 时按叙述档渲染（仅包注释）；为 false 时按参考档渲染（仅符号小节）。 projectRoot 为项目根目录，用于解析导入路径对应的包目录。
 
-若目录不存在（真正的包缺失）则返回包装后的错误；若目录存在但不含 Go 源码 （如仅作为子包命名空间的目录），则视为无需渲染，返回空字符串。
+若目录不存在（真正的包缺失）则返回包装后的错误；若目录存在但不含 Go 源码 （如仅作为子包租户的目录），则视为无需渲染，返回空字符串。
 
 <a name="WriteRAGSnapshotFile"></a>
 ## func [WriteRAGSnapshotFile](<https://gitee.com/olinex/zhongkui/blob/master/internal/docs/snapshot.go#L101>)
@@ -432,7 +432,7 @@ type Role string
 
 ```go
 const (
-    // RoleAdmin 管理员：负责平台治理——用户、角色权限、命名空间、功能开关的开启与配置。
+    // RoleAdmin 管理员：负责平台治理——用户、角色权限、租户、功能开关的开启与配置。
     RoleAdmin Role = "admin"
     // RoleSecOps 安全运营：日常使用告警与标签能力——查看风险、编写/调整 rego 规则、
     // 解读标签窗口统计、接收通知。

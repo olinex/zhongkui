@@ -29,12 +29,12 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/testdb"
 )
 
-// 报告处理器测试专用命名空间，与迁移种子的 default 隔离。
+// 报告处理器测试专用租户，与迁移种子的 default 隔离。
 const (
-	// periodicReportHandlerTestNamespace 报告处理器测试的主命名空间。
-	periodicReportHandlerTestNamespace = "reportworker"
-	// periodicReportHandlerOtherNamespace 跨命名空间隔离用例的另一个命名空间。
-	periodicReportHandlerOtherNamespace = "reportworker2"
+	// periodicReportHandlerTestTenant 报告处理器测试的主租户。
+	periodicReportHandlerTestTenant = "reportworker"
+	// periodicReportHandlerOtherTenant 跨租户隔离用例的另一个租户。
+	periodicReportHandlerOtherTenant = "reportworker2"
 
 	// periodicReportTestInputFields 是可周期执行技能的输入字段 JSON：含运行时注入的 nowTime、
 	// 一个必填文本字段与一个可选文本字段。
@@ -144,14 +144,14 @@ type fakeAccessKeySource struct {
 	err error
 	// domains 记录最后一次查询传入的领域集合，供断言调用方按 web 领域取密钥
 	domains []string
-	// namespace 记录最后一次查询传入的命名空间，供断言调用方按计划租户取密钥
-	namespace string
+	// tenant 记录最后一次查询传入的租户，供断言调用方按计划租户取密钥
+	tenant string
 }
 
-// FirstUsableByUser 返回预设的访问密钥或错误，并记录调用方要求的领域集合与命名空间。
-func (f *fakeAccessKeySource) FirstUsableByUser(_ context.Context, _ uint, domains []string, namespace string) (*core.AccessKey, error) {
+// FirstUsableByUser 返回预设的访问密钥或错误，并记录调用方要求的领域集合与租户。
+func (f *fakeAccessKeySource) FirstUsableByUser(_ context.Context, _ uint, domains []string, tenant string) (*core.AccessKey, error) {
 	f.domains = domains
-	f.namespace = namespace
+	f.tenant = tenant
 	return f.key, f.err
 }
 
@@ -163,16 +163,16 @@ func testAccessKey() *core.AccessKey {
 	}
 }
 
-// periodicReportRunTestDB 返回共享测试库事务并确保测试命名空间存在。
+// periodicReportRunTestDB 返回共享测试库事务并确保测试租户存在。
 func periodicReportRunTestDB(t *testing.T) *database.DB {
 	t.Helper()
 	db := testdb.Core(t)
-	for _, name := range []string{periodicReportHandlerTestNamespace, periodicReportHandlerOtherNamespace} {
+	for _, name := range []string{periodicReportHandlerTestTenant, periodicReportHandlerOtherTenant} {
 		if err := db.Exec(
-			`INSERT INTO namespaces (name, description, created_by) VALUES (?, ?, '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
-			name, "report worker test namespace",
+			`INSERT INTO tenants (name, description, created_by) VALUES (?, ?, '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
+			name, "report worker test tenant",
 		).Error; err != nil {
-			t.Fatalf("seed namespace %q: %v", name, err)
+			t.Fatalf("seed tenant %q: %v", name, err)
 		}
 	}
 	// periodic_report_plans.user_id 为 users(id) 外键，测试计划统一使用属主 1，先确保该用户存在。
@@ -187,20 +187,20 @@ func periodicReportRunTestDB(t *testing.T) *database.DB {
 }
 
 // insertPeriodicReportSkill 插入一条技能行并返回 ID；正文留空，测试无需初始化加密密钥。
-func insertPeriodicReportSkill(t *testing.T, db *database.DB, namespace, name string, enabled, periodicCapable bool) uint {
+func insertPeriodicReportSkill(t *testing.T, db *database.DB, tenant, name string, enabled, periodicCapable bool) uint {
 	t.Helper()
-	return insertPeriodicReportSkillWithFields(t, db, namespace, name, enabled, periodicCapable,
+	return insertPeriodicReportSkillWithFields(t, db, tenant, name, enabled, periodicCapable,
 		periodicReportTestInputFields, periodicReportTestFixedFields)
 }
 
 // insertPeriodicReportSkillWithFields 插入一条指定输入字段与固定参数的技能行并返回 ID。
-func insertPeriodicReportSkillWithFields(t *testing.T, db *database.DB, namespace, name string, enabled, periodicCapable bool, inputFields, fixedFields string) uint {
+func insertPeriodicReportSkillWithFields(t *testing.T, db *database.DB, tenant, name string, enabled, periodicCapable bool, inputFields, fixedFields string) uint {
 	t.Helper()
 	var id uint
 	if err := db.Raw(
-		`INSERT INTO agent_skills (namespace_name, source, name, description, content, enabled, periodic_capable, input_fields, fixed_fields)
+		`INSERT INTO agent_skills (tenant_name, source, name, description, content, enabled, periodic_capable, input_fields, fixed_fields)
 		 VALUES (?, 'custom', ?, '', NULL, ?, ?, ?::jsonb, ?::jsonb) RETURNING id`,
-		namespace, name, enabled, periodicCapable, inputFields, fixedFields,
+		tenant, name, enabled, periodicCapable, inputFields, fixedFields,
 	).Scan(&id).Error; err != nil {
 		t.Fatalf("insert skill %q: %v", name, err)
 	}
@@ -208,13 +208,13 @@ func insertPeriodicReportSkillWithFields(t *testing.T, db *database.DB, namespac
 }
 
 // insertPeriodicReportPlan 插入一条报告计划并返回 ID；expiresAt 为 nil 表示长期有效。
-func insertPeriodicReportPlan(t *testing.T, db *database.DB, namespace string, skillID uint, skillName, name string, enabled bool, expiresAt *time.Time) uint {
+func insertPeriodicReportPlan(t *testing.T, db *database.DB, tenant string, skillID uint, skillName, name string, enabled bool, expiresAt *time.Time) uint {
 	t.Helper()
-	return insertPeriodicReportPlanWithValues(t, db, namespace, skillID, name, enabled, expiresAt, `{"region":"cn"}`)
+	return insertPeriodicReportPlanWithValues(t, db, tenant, skillID, name, enabled, expiresAt, `{"region":"cn"}`)
 }
 
 // insertPeriodicReportPlanWithValues 插入一条带指定 input_values 的报告计划并返回 ID。
-func insertPeriodicReportPlanWithValues(t *testing.T, db *database.DB, namespace string, skillID uint, name string, enabled bool, expiresAt *time.Time, inputValues string) uint {
+func insertPeriodicReportPlanWithValues(t *testing.T, db *database.DB, tenant string, skillID uint, name string, enabled bool, expiresAt *time.Time, inputValues string) uint {
 	t.Helper()
 	var expires any
 	if expiresAt != nil {
@@ -223,9 +223,9 @@ func insertPeriodicReportPlanWithValues(t *testing.T, db *database.DB, namespace
 	var id uint
 	if err := db.Raw(
 		`INSERT INTO periodic_report_plans
-		 (namespace_name, name, description, skill_id, cron_spec, input_values, enabled, user_id, retention_days, expires_at)
+		 (tenant_name, name, description, skill_id, cron_spec, input_values, enabled, user_id, retention_days, expires_at)
 		 VALUES (?, ?, '', ?, '0 * * * *', ?::jsonb, ?, 1, 1, ?) RETURNING id`,
-		namespace, name, skillID, inputValues, enabled, expires,
+		tenant, name, skillID, inputValues, enabled, expires,
 	).Scan(&id).Error; err != nil {
 		t.Fatalf("insert report plan %q: %v", name, err)
 	}
@@ -268,18 +268,18 @@ func newRunHandler(t *testing.T, db *database.DB, runner PeriodicReportRunner, o
 		comps: func() (*ai.Components, error) {
 			return &ai.Components{Skills: skills}, nil
 		},
-		keys:            &fakeAccessKeySource{key: testAccessKey()},
-		apiBaseURL:      "http://127.0.0.1:8080",
-		namespaceHeader: "X-Namespace",
-		now:             func() time.Time { return now },
+		keys:         &fakeAccessKeySource{key: testAccessKey()},
+		apiBaseURL:   "http://127.0.0.1:8080",
+		tenantHeader: "X-Tenant",
+		now:          func() time.Time { return now },
 	}
 }
 
 // listTestRuns 读取指定计划的全部运行记录。
-func listTestRuns(t *testing.T, db *database.DB, namespace string, planID uint) []*modelsai.PeriodicReportRun {
+func listTestRuns(t *testing.T, db *database.DB, tenant string, planID uint) []*modelsai.PeriodicReportRun {
 	t.Helper()
 	runs := make([]*modelsai.PeriodicReportRun, 0)
-	if err := db.Where("namespace_name = ? AND plan_id = ?", namespace, planID).
+	if err := db.Where("tenant_name = ? AND plan_id = ?", tenant, planID).
 		Order("created_at ASC").
 		Find(&runs).Error; err != nil {
 		t.Fatalf("list runs error = %v", err)
@@ -291,16 +291,16 @@ func listTestRuns(t *testing.T, db *database.DB, namespace string, planID uint) 
 func TestRunHandler_Success(t *testing.T) {
 	db := periodicReportRunTestDB(t)
 	ctx := context.Background()
-	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "weekly-skill", true, true)
-	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "weekly-skill", "周报计划", true, nil)
+	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "weekly-skill", true, true)
+	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "weekly-skill", "周报计划", true, nil)
 	triggerAt := time.Date(2026, 10, 30, 8, 0, 0, 0, time.UTC)
 	markdown := "# 安全周报\n\n本周共拦截 12 起事件。\n"
 	content := fmt.Sprintf(`{"content":%q,"draft":{}}`, markdown)
 	var sessionID uint
 	if err := db.Raw(
-		`INSERT INTO agent_sessions (namespace_name, user_id, title, target_model, status, agent_kind, review_valve)
+		`INSERT INTO agent_sessions (tenant_name, user_id, title, target_model, status, agent_kind, review_valve)
 		 VALUES (?, 1, 'report-run-test', '', 'active', 'knowledge', 'each') RETURNING id`,
-		periodicReportHandlerTestNamespace,
+		periodicReportHandlerTestTenant,
 	).Scan(&sessionID).Error; err != nil {
 		t.Fatalf("seed agent session: %v", err)
 	}
@@ -325,12 +325,12 @@ func TestRunHandler_Success(t *testing.T) {
 	if runner.input.Query == "" || runner.input.Skill == nil {
 		t.Fatalf("runner input = %+v, want query and skill", runner.input)
 	}
-	runs := listTestRuns(t, db, periodicReportHandlerTestNamespace, planID)
+	runs := listTestRuns(t, db, periodicReportHandlerTestTenant, planID)
 	if len(runs) != 1 {
 		t.Fatalf("run count = %d, want 1", len(runs))
 	}
 	run := runs[0]
-	wantObjectKey := fmt.Sprintf("periodic-report/%s/%d/%s.md", periodicReportHandlerTestNamespace, planID, triggerAt.Format("20060102T150405Z"))
+	wantObjectKey := fmt.Sprintf("periodic-report/%s/%d/%s.md", periodicReportHandlerTestTenant, planID, triggerAt.Format("20060102T150405Z"))
 	if run.Status != modelsai.PeriodicReportRunStatusSuccess || run.ObjectKey.Key() != wantObjectKey ||
 		run.Title != "安全周报" || run.SizeBytes != int64(len(content)) {
 		t.Fatalf("run = %+v, want success with objectKey=%q title=%q size=%d",
@@ -349,14 +349,14 @@ func TestRunHandler_Success(t *testing.T) {
 func TestRunHandler_RetriesInvalidEnvelope(t *testing.T) {
 	db := periodicReportRunTestDB(t)
 	ctx := context.Background()
-	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "retry-skill", true, true)
-	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "retry-skill", "纠错计划", true, nil)
+	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "retry-skill", true, true)
+	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "retry-skill", "纠错计划", true, nil)
 	triggerAt := time.Date(2026, 10, 30, 8, 0, 0, 0, time.UTC)
 	var sessionID uint
 	if err := db.Raw(
-		`INSERT INTO agent_sessions (namespace_name, user_id, title, target_model, status, agent_kind, review_valve)
+		`INSERT INTO agent_sessions (tenant_name, user_id, title, target_model, status, agent_kind, review_valve)
 		 VALUES (?, 1, 'report-retry-test', '', 'active', 'knowledge', 'each') RETURNING id`,
-		periodicReportHandlerTestNamespace,
+		periodicReportHandlerTestTenant,
 	).Scan(&sessionID).Error; err != nil {
 		t.Fatalf("seed agent session: %v", err)
 	}
@@ -387,7 +387,7 @@ func TestRunHandler_RetriesInvalidEnvelope(t *testing.T) {
 	if objects.contents[0] != valid {
 		t.Fatalf("stored object = %q, want the validated envelope %q", objects.contents[0], valid)
 	}
-	runs := listTestRuns(t, db, periodicReportHandlerTestNamespace, planID)
+	runs := listTestRuns(t, db, periodicReportHandlerTestTenant, planID)
 	if len(runs) != 1 {
 		t.Fatalf("run count = %d, want 1", len(runs))
 	}
@@ -401,8 +401,8 @@ func TestRunHandler_RetriesInvalidEnvelope(t *testing.T) {
 func TestRunHandler_EnvelopeRetriesExhausted(t *testing.T) {
 	db := periodicReportRunTestDB(t)
 	ctx := context.Background()
-	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "invalid-skill", true, true)
-	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "invalid-skill", "不合规计划", true, nil)
+	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "invalid-skill", true, true)
+	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "invalid-skill", "不合规计划", true, nil)
 	triggerAt := time.Date(2026, 10, 30, 8, 0, 0, 0, time.UTC)
 	runner := &fakePeriodicReportRunner{output: RunOutput{Content: "# 纯 Markdown，不合规"}}
 	objects := &fakeReportObjects{}
@@ -417,7 +417,7 @@ func TestRunHandler_EnvelopeRetriesExhausted(t *testing.T) {
 	if objects.calls != 0 {
 		t.Fatalf("objects.calls = %d, want 0", objects.calls)
 	}
-	runs := listTestRuns(t, db, periodicReportHandlerTestNamespace, planID)
+	runs := listTestRuns(t, db, periodicReportHandlerTestTenant, planID)
 	if len(runs) != 1 || runs[0].Status != modelsai.PeriodicReportRunStatusFailed {
 		t.Fatalf("runs = %+v, want one failed run", runs)
 	}
@@ -431,8 +431,8 @@ func TestRunHandler_EnvelopeRetriesExhausted(t *testing.T) {
 func TestRunHandler_RemovesObjectWhenRunDeletedDuringGeneration(t *testing.T) {
 	db := periodicReportRunTestDB(t)
 	ctx := context.Background()
-	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "deleted-skill", true, true)
-	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "deleted-skill", "删除竞态计划", true, nil)
+	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "deleted-skill", true, true)
+	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "deleted-skill", "删除竞态计划", true, nil)
 	triggerAt := time.Date(2026, 10, 30, 8, 0, 0, 0, time.UTC)
 	markdown := "# 竞态报告\n\n正文。\n"
 	valid := fmt.Sprintf(`{"content":%q,"draft":{}}`, markdown)
@@ -456,7 +456,7 @@ func TestRunHandler_RemovesObjectWhenRunDeletedDuringGeneration(t *testing.T) {
 	if len(objects.removed) != 1 || objects.removed[0] != objects.keys[0] {
 		t.Fatalf("removed objects = %v, want the stored object %v", objects.removed, objects.keys)
 	}
-	if runs := listTestRuns(t, db, periodicReportHandlerTestNamespace, planID); len(runs) != 0 {
+	if runs := listTestRuns(t, db, periodicReportHandlerTestTenant, planID); len(runs) != 0 {
 		t.Fatalf("runs = %+v, want the run deleted", runs)
 	}
 }
@@ -465,8 +465,8 @@ func TestRunHandler_RemovesObjectWhenRunDeletedDuringGeneration(t *testing.T) {
 func TestRunHandler_DuplicateDelivery(t *testing.T) {
 	db := periodicReportRunTestDB(t)
 	ctx := context.Background()
-	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "dup-skill", true, true)
-	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "dup-skill", "重复投递计划", true, nil)
+	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "dup-skill", true, true)
+	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "dup-skill", "重复投递计划", true, nil)
 	triggerAt := time.Date(2026, 10, 30, 9, 0, 0, 0, time.UTC)
 	markdown := "# 报告\n正文\n"
 	runner := &fakePeriodicReportRunner{output: RunOutput{Content: fmt.Sprintf(`{"content":%q,"draft":{}}`, markdown)}}
@@ -483,7 +483,7 @@ func TestRunHandler_DuplicateDelivery(t *testing.T) {
 	if runner.calls != 1 || objects.calls != 1 {
 		t.Fatalf("runner.calls=%d objects.calls=%d, want 1 and 1 after duplicate delivery", runner.calls, objects.calls)
 	}
-	if runs := listTestRuns(t, db, periodicReportHandlerTestNamespace, planID); len(runs) != 1 {
+	if runs := listTestRuns(t, db, periodicReportHandlerTestTenant, planID); len(runs) != 1 {
 		t.Fatalf("run count = %d, want 1", len(runs))
 	}
 }
@@ -492,14 +492,14 @@ func TestRunHandler_DuplicateDelivery(t *testing.T) {
 func TestRunHandler_Interrupted(t *testing.T) {
 	db := periodicReportRunTestDB(t)
 	ctx := context.Background()
-	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "interrupt-skill", true, true)
-	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "interrupt-skill", "中断计划", true, nil)
+	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "interrupt-skill", true, true)
+	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "interrupt-skill", "中断计划", true, nil)
 	triggerAt := time.Date(2026, 10, 30, 10, 0, 0, 0, time.UTC)
 	var sessionID uint
 	if err := db.Raw(
-		`INSERT INTO agent_sessions (namespace_name, user_id, title, target_model, status, agent_kind, review_valve)
+		`INSERT INTO agent_sessions (tenant_name, user_id, title, target_model, status, agent_kind, review_valve)
 		 VALUES (?, 1, 'report-interrupt-test', '', 'active', 'knowledge', 'each') RETURNING id`,
-		periodicReportHandlerTestNamespace,
+		periodicReportHandlerTestTenant,
 	).Scan(&sessionID).Error; err != nil {
 		t.Fatalf("seed agent session: %v", err)
 	}
@@ -513,7 +513,7 @@ func TestRunHandler_Interrupted(t *testing.T) {
 	if objects.calls != 0 {
 		t.Fatalf("objects.calls = %d, want 0", objects.calls)
 	}
-	runs := listTestRuns(t, db, periodicReportHandlerTestNamespace, planID)
+	runs := listTestRuns(t, db, periodicReportHandlerTestTenant, planID)
 	if len(runs) != 1 || runs[0].Status != modelsai.PeriodicReportRunStatusFailed {
 		t.Fatalf("runs = %+v, want one failed run", runs)
 	}
@@ -575,14 +575,14 @@ func TestRunHandler_SkipsIneligiblePlan(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			db := periodicReportRunTestDB(t)
 			ctx := context.Background()
-			skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "skip-skill", true, true)
+			skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "skip-skill", true, true)
 			nowTime := time.Date(2026, 10, 30, 11, 0, 0, 0, time.UTC)
 			var expiresAt *time.Time
 			if tc.expired {
 				expiredAt := nowTime.Add(-time.Hour)
 				expiresAt = &expiredAt
 			}
-			planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "skip-skill", "跳过计划", tc.enabled, expiresAt)
+			planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "skip-skill", "跳过计划", tc.enabled, expiresAt)
 			runner := &fakePeriodicReportRunner{output: RunOutput{Content: "# 不应生成\n"}}
 			objects := &fakeReportObjects{}
 			handler := newRunHandler(t, db, runner, objects, nowTime)
@@ -593,7 +593,7 @@ func TestRunHandler_SkipsIneligiblePlan(t *testing.T) {
 			if runner.calls != 0 || objects.calls != 0 {
 				t.Fatalf("runner.calls=%d objects.calls=%d, want 0 and 0", runner.calls, objects.calls)
 			}
-			runs := listTestRuns(t, db, periodicReportHandlerTestNamespace, planID)
+			runs := listTestRuns(t, db, periodicReportHandlerTestTenant, planID)
 			if len(runs) != 1 || runs[0].Status != modelsai.PeriodicReportRunStatusFailed {
 				t.Fatalf("runs = %+v, want one failed run", runs)
 			}
@@ -612,8 +612,8 @@ func TestRunHandler_SkipsIneligiblePlan(t *testing.T) {
 func TestRunHandler_DisabledSkill(t *testing.T) {
 	db := periodicReportRunTestDB(t)
 	ctx := context.Background()
-	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "disabled-skill", false, true)
-	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "disabled-skill", "技能停用计划", true, nil)
+	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "disabled-skill", false, true)
+	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "disabled-skill", "技能停用计划", true, nil)
 	triggerAt := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 	runner := &fakePeriodicReportRunner{output: RunOutput{Content: "# 不应生成\n"}}
 	objects := &fakeReportObjects{}
@@ -625,7 +625,7 @@ func TestRunHandler_DisabledSkill(t *testing.T) {
 	if runner.calls != 0 || objects.calls != 0 {
 		t.Fatalf("runner.calls=%d objects.calls=%d, want 0 and 0", runner.calls, objects.calls)
 	}
-	runs := listTestRuns(t, db, periodicReportHandlerTestNamespace, planID)
+	runs := listTestRuns(t, db, periodicReportHandlerTestTenant, planID)
 	if len(runs) != 1 || runs[0].Status != modelsai.PeriodicReportRunStatusFailed {
 		t.Fatalf("runs = %+v, want one failed run", runs)
 	}
@@ -661,8 +661,8 @@ func queryLineValue(query, prefix string) string {
 func TestRunHandler_BiasOverridesFixedFields(t *testing.T) {
 	db := periodicReportRunTestDB(t)
 	ctx := context.Background()
-	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "bias-override-skill", true, true)
-	planID := insertPeriodicReportPlanWithValues(t, db, periodicReportHandlerTestNamespace, skillID, "偏置覆盖计划",
+	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "bias-override-skill", true, true)
+	planID := insertPeriodicReportPlanWithValues(t, db, periodicReportHandlerTestTenant, skillID, "偏置覆盖计划",
 		true, nil, `{"region":"cn","threshold":0.75,"onlyHigh":false,"note":"重点看高危事件"}`)
 	triggerAt := time.Date(2026, 10, 30, 8, 0, 0, 0, time.UTC)
 	markdown := "# 偏置报告\n\n正文。\n"
@@ -685,7 +685,7 @@ func TestRunHandler_BiasOverridesFixedFields(t *testing.T) {
 	if objects.calls != 1 {
 		t.Fatalf("objects.calls = %d, want 1", objects.calls)
 	}
-	if runs := listTestRuns(t, db, periodicReportHandlerTestNamespace, planID); len(runs) != 1 ||
+	if runs := listTestRuns(t, db, periodicReportHandlerTestTenant, planID); len(runs) != 1 ||
 		runs[0].Status != modelsai.PeriodicReportRunStatusSuccess {
 		t.Fatalf("runs = %+v, want one successful run", runs)
 	}
@@ -713,8 +713,8 @@ func TestRunHandler_WindowComputation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			db := periodicReportRunTestDB(t)
 			ctx := context.Background()
-			skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "window-skill-"+tc.name, true, true)
-			planID := insertPeriodicReportPlanWithValues(t, db, periodicReportHandlerTestNamespace, skillID, "窗口计划-"+tc.name,
+			skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "window-skill-"+tc.name, true, true)
+			planID := insertPeriodicReportPlanWithValues(t, db, periodicReportHandlerTestTenant, skillID, "窗口计划-"+tc.name,
 				true, nil, tc.values)
 			markdown := "# 窗口报告\n\n正文。\n"
 			runner := &fakePeriodicReportRunner{output: RunOutput{Content: fmt.Sprintf(`{"content":%q,"draft":{}}`, markdown)}}
@@ -746,8 +746,8 @@ func TestRunHandler_RuntimeTimesNotOverridable(t *testing.T) {
 		t.Run("偏置覆盖 "+key, func(t *testing.T) {
 			db := periodicReportRunTestDB(t)
 			ctx := context.Background()
-			skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "reserved-bias-"+key, true, true)
-			planID := insertPeriodicReportPlanWithValues(t, db, periodicReportHandlerTestNamespace, skillID,
+			skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "reserved-bias-"+key, true, true)
+			planID := insertPeriodicReportPlanWithValues(t, db, periodicReportHandlerTestTenant, skillID,
 				"保留键偏置计划-"+key, true, nil, fmt.Sprintf(`{"region":"cn",%q:"2026-11-02T00:00:00Z"}`, key))
 			runner := &fakePeriodicReportRunner{output: RunOutput{Content: `{"content":"# 不应生成\n","draft":{}}`}}
 			objects := &fakeReportObjects{}
@@ -759,7 +759,7 @@ func TestRunHandler_RuntimeTimesNotOverridable(t *testing.T) {
 			if runner.calls != 0 || objects.calls != 0 {
 				t.Fatalf("runner.calls=%d objects.calls=%d, want 0 and 0", runner.calls, objects.calls)
 			}
-			runs := listTestRuns(t, db, periodicReportHandlerTestNamespace, planID)
+			runs := listTestRuns(t, db, periodicReportHandlerTestTenant, planID)
 			if len(runs) != 1 || runs[0].Status != modelsai.PeriodicReportRunStatusFailed {
 				t.Fatalf("runs = %+v, want one failed run", runs)
 			}
@@ -771,10 +771,10 @@ func TestRunHandler_RuntimeTimesNotOverridable(t *testing.T) {
 	t.Run("固定参数含 startTime", func(t *testing.T) {
 		db := periodicReportRunTestDB(t)
 		ctx := context.Background()
-		skillID := insertPeriodicReportSkillWithFields(t, db, periodicReportHandlerTestNamespace, "reserved-fixed-skill",
+		skillID := insertPeriodicReportSkillWithFields(t, db, periodicReportHandlerTestTenant, "reserved-fixed-skill",
 			true, true, periodicReportTestInputFields,
 			`{"timeOffset":"-24h","timeWindow":"24h","startTime":"2026-11-02T00:00:00Z"}`)
-		planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "reserved-fixed-skill", "保留键固定计划", true, nil)
+		planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "reserved-fixed-skill", "保留键固定计划", true, nil)
 		runner := &fakePeriodicReportRunner{output: RunOutput{Content: `{"content":"# 不应生成\n","draft":{}}`}}
 		objects := &fakeReportObjects{}
 		handler := newRunHandler(t, db, runner, objects, triggerAt)
@@ -785,7 +785,7 @@ func TestRunHandler_RuntimeTimesNotOverridable(t *testing.T) {
 		if runner.calls != 0 || objects.calls != 0 {
 			t.Fatalf("runner.calls=%d objects.calls=%d, want 0 and 0", runner.calls, objects.calls)
 		}
-		runs := listTestRuns(t, db, periodicReportHandlerTestNamespace, planID)
+		runs := listTestRuns(t, db, periodicReportHandlerTestTenant, planID)
 		if len(runs) != 1 || runs[0].Status != modelsai.PeriodicReportRunStatusFailed {
 			t.Fatalf("runs = %+v, want one failed run", runs)
 		}
@@ -799,8 +799,8 @@ func TestRunHandler_RuntimeTimesNotOverridable(t *testing.T) {
 func TestRunHandler_InvalidBiasFailsWithoutObject(t *testing.T) {
 	db := periodicReportRunTestDB(t)
 	ctx := context.Background()
-	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "invalid-bias-skill", true, true)
-	planID := insertPeriodicReportPlanWithValues(t, db, periodicReportHandlerTestNamespace, skillID, "非法偏置计划",
+	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "invalid-bias-skill", true, true)
+	planID := insertPeriodicReportPlanWithValues(t, db, periodicReportHandlerTestTenant, skillID, "非法偏置计划",
 		true, nil, `{"region":"cn","threshold":"0.75"}`)
 	triggerAt := time.Date(2026, 10, 30, 8, 0, 0, 0, time.UTC)
 	runner := &fakePeriodicReportRunner{output: RunOutput{Content: `{"content":"# 不应生成\n","draft":{}}`}}
@@ -813,7 +813,7 @@ func TestRunHandler_InvalidBiasFailsWithoutObject(t *testing.T) {
 	if runner.calls != 0 || objects.calls != 0 {
 		t.Fatalf("runner.calls=%d objects.calls=%d, want 0 and 0", runner.calls, objects.calls)
 	}
-	runs := listTestRuns(t, db, periodicReportHandlerTestNamespace, planID)
+	runs := listTestRuns(t, db, periodicReportHandlerTestTenant, planID)
 	if len(runs) != 1 || runs[0].Status != modelsai.PeriodicReportRunStatusFailed {
 		t.Fatalf("runs = %+v, want one failed run", runs)
 	}
@@ -827,8 +827,8 @@ func TestRunHandler_InvalidBiasFailsWithoutObject(t *testing.T) {
 func TestRunHandler_NoUsableAccessKey(t *testing.T) {
 	db := periodicReportRunTestDB(t)
 	ctx := context.Background()
-	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "no-key-skill", true, true)
-	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "no-key-skill", "无密钥计划", true, nil)
+	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "no-key-skill", true, true)
+	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "no-key-skill", "无密钥计划", true, nil)
 	triggerAt := time.Date(2026, 10, 30, 13, 0, 0, 0, time.UTC)
 	runner := &fakePeriodicReportRunner{output: RunOutput{Content: `{"content":"# 不应生成\n","draft":{}}`}}
 	objects := &fakeReportObjects{}
@@ -841,7 +841,7 @@ func TestRunHandler_NoUsableAccessKey(t *testing.T) {
 	if runner.calls != 0 || objects.calls != 0 {
 		t.Fatalf("runner.calls=%d objects.calls=%d, want 0 and 0", runner.calls, objects.calls)
 	}
-	runs := listTestRuns(t, db, periodicReportHandlerTestNamespace, planID)
+	runs := listTestRuns(t, db, periodicReportHandlerTestTenant, planID)
 	if len(runs) != 1 || runs[0].Status != modelsai.PeriodicReportRunStatusFailed {
 		t.Fatalf("runs = %+v, want one failed run", runs)
 	}
@@ -855,8 +855,8 @@ func TestRunHandler_NoUsableAccessKey(t *testing.T) {
 func TestRunHandler_InjectsAutomationOnEveryAttempt(t *testing.T) {
 	db := periodicReportRunTestDB(t)
 	ctx := context.Background()
-	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "automation-skill", true, true)
-	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "automation-skill", "无人值守计划", true, nil)
+	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "automation-skill", true, true)
+	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "automation-skill", "无人值守计划", true, nil)
 	triggerAt := time.Date(2026, 10, 30, 14, 0, 0, 0, time.UTC)
 	markdown := "# 无人值守报告\n\n正文。\n"
 	valid := fmt.Sprintf(`{"content":%q,"draft":{}}`, markdown)
@@ -883,11 +883,11 @@ func TestRunHandler_InjectsAutomationOnEveryAttempt(t *testing.T) {
 	}
 }
 
-// TestRunHandler_InvokerCarriesPlanNamespace 验证 RunHandler 组装出的调用器使用「配置的头名」与
-// 「计划所属命名空间」：直接调用生成器收到的无人值守回调，断言测试服务端实际收到的命名空间头取值
-// 等于计划命名空间，避免自动调用落到服务端回落的 default。
-func TestRunHandler_InvokerCarriesPlanNamespace(t *testing.T) {
-	const headerName = "X-Test-Namespace"
+// TestRunHandler_InvokerCarriesPlanTenant 验证 RunHandler 组装出的调用器使用「配置的头名」与
+// 「计划所属租户」：直接调用生成器收到的无人值守回调，断言测试服务端实际收到的租户头取值
+// 等于计划租户，避免自动调用落到服务端回落的 default。
+func TestRunHandler_InvokerCarriesPlanTenant(t *testing.T) {
+	const headerName = "X-Test-Tenant"
 	var gotHeader string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotHeader = r.Header.Get(headerName)
@@ -897,13 +897,13 @@ func TestRunHandler_InvokerCarriesPlanNamespace(t *testing.T) {
 
 	db := periodicReportRunTestDB(t)
 	ctx := context.Background()
-	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "namespace-skill", true, true)
-	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "namespace-skill", "命名空间计划", true, nil)
+	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "tenant-skill", true, true)
+	planID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "tenant-skill", "租户计划", true, nil)
 	triggerAt := time.Date(2026, 10, 30, 15, 0, 0, 0, time.UTC)
 	runner := &fakePeriodicReportRunner{output: RunOutput{Content: "# 不应生成\n"}}
 	handler := newRunHandler(t, db, runner, &fakeReportObjects{}, triggerAt)
 	handler.apiBaseURL = server.URL
-	handler.namespaceHeader = headerName
+	handler.tenantHeader = headerName
 
 	if err := handler.Do(ctx, &periodicReportTaskStub{typ: TaskPlanRun, payload: periodicReportRunTaskPayload(t, planID, triggerAt)}); err != nil {
 		t.Fatalf("Do error = %v", err)
@@ -914,8 +914,8 @@ func TestRunHandler_InvokerCarriesPlanNamespace(t *testing.T) {
 	if _, err := runner.input.Automation.InvokeAPI(ctx, http.MethodGet, "/api/v1/probe", nil); err != nil {
 		t.Fatalf("InvokeAPI error = %v", err)
 	}
-	if gotHeader != periodicReportHandlerTestNamespace {
-		t.Fatalf("request header %q = %q, want the plan namespace %q", headerName, gotHeader, periodicReportHandlerTestNamespace)
+	if gotHeader != periodicReportHandlerTestTenant {
+		t.Fatalf("request header %q = %q, want the plan tenant %q", headerName, gotHeader, periodicReportHandlerTestTenant)
 	}
 }
 
@@ -925,9 +925,9 @@ func TestRunHandler_WindowStableForSameTrigger(t *testing.T) {
 	db := periodicReportRunTestDB(t)
 	ctx := context.Background()
 	triggerAt := time.Date(2026, 10, 30, 8, 0, 0, 0, time.UTC)
-	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestNamespace, "stable-window-skill", true, true)
-	planA := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "stable-window-skill", "稳定窗口计划A", true, nil)
-	planB := insertPeriodicReportPlan(t, db, periodicReportHandlerTestNamespace, skillID, "stable-window-skill", "稳定窗口计划B", true, nil)
+	skillID := insertPeriodicReportSkill(t, db, periodicReportHandlerTestTenant, "stable-window-skill", true, true)
+	planA := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "stable-window-skill", "稳定窗口计划A", true, nil)
+	planB := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "stable-window-skill", "稳定窗口计划B", true, nil)
 	markdown := "# 稳定窗口报告\n\n正文。\n"
 	content := fmt.Sprintf(`{"content":%q,"draft":{}}`, markdown)
 

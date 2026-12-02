@@ -33,12 +33,12 @@ func appendNative(t *testing.T, store *session.Store, row *modelsai.AgentMessage
 func nativeRow(sess *modelsai.AgentSession, role modelsai.MessageRole, msg any) *modelsai.AgentMessage {
 	payload, _ := json.Marshal(msg)
 	return &modelsai.AgentMessage{
-		SessionID:     sess.ID,
-		NamespaceName: sess.NamespaceName,
-		UserID:        sess.UserID,
-		Role:          role,
-		MessageKind:   llm.APIModeChat,
-		Payload:       serializer.NewCrypto(payload),
+		SessionID:   sess.ID,
+		TenantName:  sess.TenantName,
+		UserID:      sess.UserID,
+		Role:        role,
+		MessageKind: llm.APIModeChat,
+		Payload:     serializer.NewCrypto(payload),
 	}
 }
 
@@ -59,7 +59,7 @@ func TestRenderAssistantSnapshots(t *testing.T) {
 	answerRow.TotalTokens = 15
 	answerRow.ElapsedMs = 120
 	answerRow.Phase = modelsai.AgentRunPhaseDone
-	citationsJSON, _ := json.Marshal([]retrieval.RetrievalResult{{DocumentID: "doc-1", Title: "Doc", NamespaceName: "default"}})
+	citationsJSON, _ := json.Marshal([]retrieval.RetrievalResult{{DocumentID: "doc-1", Title: "Doc", TenantName: "default"}})
 	answerRow.CitationsJSON = serializer.NewCrypto(citationsJSON)
 	if err := store.UpdateNativeMessage(ctx, answerRow); err != nil {
 		t.Fatalf("update answer usage: %v", err)
@@ -94,7 +94,7 @@ func TestRenderAssistantSnapshots(t *testing.T) {
 		Decisions: []contract.ApprovalDecision{{CallID: "call_1", Approved: true, Result: "ok"}},
 	})
 	if _, err := store.AppendInteraction(ctx, &modelsai.AgentInteraction{
-		SessionID: sess.ID, NamespaceName: sess.NamespaceName, UserID: sess.UserID,
+		SessionID: sess.ID, TenantName: sess.TenantName, UserID: sess.UserID,
 		MessageID: callRow.ID, Kind: modelsai.InteractionKindApproval,
 		Status: modelsai.InteractionStatusAnswered, Payload: serializer.NewCrypto(approvalPayload),
 	}); err != nil {
@@ -107,7 +107,7 @@ func TestRenderAssistantSnapshots(t *testing.T) {
 		InterruptIDs: []string{"root-q"},
 	})
 	if _, err := store.AppendInteraction(ctx, &modelsai.AgentInteraction{
-		SessionID: sess.ID, NamespaceName: sess.NamespaceName, UserID: sess.UserID,
+		SessionID: sess.ID, TenantName: sess.TenantName, UserID: sess.UserID,
 		MessageID: resultRow.ID, Kind: modelsai.InteractionKindQuestionnaire,
 		Status: modelsai.InteractionStatusPending, Payload: serializer.NewCrypto(questionnairePayload),
 	}); err != nil {
@@ -120,7 +120,7 @@ func TestRenderAssistantSnapshots(t *testing.T) {
 		ExecOwner:   contract.ToolExecOwnerClient,
 	}})
 	if err := store.SaveAgentRun(ctx, &modelsai.AgentRun{
-		NamespaceName: sess.NamespaceName, UserID: sess.UserID, SessionID: sess.ID,
+		TenantName: sess.TenantName, UserID: sess.UserID, SessionID: sess.ID,
 		Status: modelsai.AgentRunStatusPending, Slot: modelsai.SlotStandard,
 		PendingCallsJSON: serializer.NewCrypto(pending),
 		CheckpointID:     "cp-1",
@@ -135,7 +135,7 @@ func TestRenderAssistantSnapshots(t *testing.T) {
 	}
 	t.Cleanup(func() { manager.Shutdown(context.Background()) })
 
-	stream, err := manager.RenderAssistant(ctx, sess.ID, sess.UserID, sess.NamespaceName)
+	stream, err := manager.RenderAssistant(ctx, sess.ID, sess.UserID, sess.TenantName)
 	if err != nil {
 		t.Fatalf("render assistant: %v", err)
 	}
@@ -282,7 +282,7 @@ func TestRenderAssistantUsageUsesLastRun(t *testing.T) {
 	}
 	t.Cleanup(func() { manager.Shutdown(context.Background()) })
 
-	stream, err := manager.RenderAssistant(ctx, sess.ID, sess.UserID, sess.NamespaceName)
+	stream, err := manager.RenderAssistant(ctx, sess.ID, sess.UserID, sess.TenantName)
 	if err != nil {
 		t.Fatalf("render assistant: %v", err)
 	}
@@ -340,7 +340,7 @@ func TestRenderAssistantAppendsActiveTurnEvents(t *testing.T) {
 	state := manager.stateFor(sess.ID)
 	state.beginTurn(live, modelsai.SlotStandard)
 
-	stream, err := manager.RenderAssistant(ctx, sess.ID, sess.UserID, sess.NamespaceName)
+	stream, err := manager.RenderAssistant(ctx, sess.ID, sess.UserID, sess.TenantName)
 	if err != nil {
 		t.Fatalf("render assistant: %v", err)
 	}

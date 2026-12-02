@@ -21,9 +21,9 @@ NotificationChannel 表示一个告警通知渠道，如邮件（email）、Webh
 | id | uint | 否 | - | 主键 |
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
-| namespace | Namespace | 是 | - | Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除） |
-| namespace_name | VARCHAR(32) | 是 | - | NamespaceName 命名空间名称，多租户隔离字段，同一命名空间内渠道名称唯一 |
-| name | VARCHAR(128) | 是 | - | Name 渠道名称，与 NamespaceName 组合唯一 |
+| tenant | Tenant | 是 | - | Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除） |
+| tenant_name | VARCHAR(32) | 是 | - | TenantName 租户名称，多租户隔离字段，同一租户内渠道名称唯一 |
+| name | VARCHAR(128) | 是 | - | Name 渠道名称，与 TenantName 组合唯一 |
 | type | VARCHAR(32) | 是 | - | Type 渠道类型键（如 email、webhook），取值定义在 internal/pkg/message |
 | enabled | BOOLEAN | 是 | true | Enabled 是否启用，禁用的渠道不参与通知发送 |
 | config | BYTEA | 是 | - | Config 渠道配置（JSON 文本），可能含传输凭据（如 SMTP 账号密码）， 以加密形式持久化（crypto serializer 密文入库，BYTEA 列）；读取明文经 ConfigData() 获取，详情接口仅输出密文，查看明文需经明文权限接口 |
@@ -32,10 +32,10 @@ NotificationChannel 表示一个告警通知渠道，如邮件（email）、Webh
 ## 索引与外键
 
 - 主键：`id`
-- 唯一索引：`namespace_name`
+- 唯一索引：`tenant_name`
 - 唯一索引：`name`
-- 普通索引：`namespace_name`
-- 外键：`namespace`（foreignKey:NamespaceName；references:Name）
+- 普通索引：`tenant_name`
+- 外键：`tenant`（foreignKey:TenantName；references:Name）
 
 ## 相关参考
 

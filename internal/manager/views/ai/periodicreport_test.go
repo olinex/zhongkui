@@ -25,18 +25,18 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
-// periodicReportOtherTestNamespace 报告视图测试的跨命名空间用例命名空间。
-const periodicReportOtherTestNamespace = "reportother"
+// periodicReportOtherTestTenant 报告视图测试的跨租户用例租户。
+const periodicReportOtherTestTenant = "reportother"
 
-// newPeriodicReportTestRouter 创建报告视图测试路由引擎，注入 i18n、日志、核心库、命名空间、当前用户
+// newPeriodicReportTestRouter 创建报告视图测试路由引擎，注入 i18n、日志、核心库、租户、当前用户
 // 与 AI 运行时（需为启用态，requireAiEnabled 才放行）；注册报告计划列表/创建、运行记录、关注与信息流路由。
-func newPeriodicReportTestRouter(db *database.DB, namespace string, rt *ai.Runtime) *gin.Engine {
+func newPeriodicReportTestRouter(db *database.DB, tenant string, rt *ai.Runtime) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newKnowledgeTestLogger()))
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, namespace)
+		c.Set(middlewares.TenantCtxName, tenant)
 		user := &core.User{}
 		user.ID = sessionTestUserID
 		c.Set(middlewares.UserCtxName, user)
@@ -57,34 +57,34 @@ func periodicReportRunPath(id uint, action string) string {
 	return "/ai/periodic-report/run/" + strconv.FormatUint(uint64(id), 10) + action
 }
 
-// seedPeriodicReportRun 在给定命名空间插入一条报告运行记录并返回其 ID；对象键为空时模拟尚无产出。
-func seedPeriodicReportRun(t *testing.T, db *database.DB, namespace, objectKey string) uint {
+// seedPeriodicReportRun 在给定租户插入一条报告运行记录并返回其 ID；对象键为空时模拟尚无产出。
+func seedPeriodicReportRun(t *testing.T, db *database.DB, tenant, objectKey string) uint {
 	t.Helper()
-	_, runID := seedPeriodicReportPlanAndRun(t, db, namespace, objectKey)
+	_, runID := seedPeriodicReportPlanAndRun(t, db, tenant, objectKey)
 	return runID
 }
 
-// seedPeriodicReportPlanAndRun 在给定命名空间准备外键依赖（命名空间、技能、计划）并插入一条成功的
+// seedPeriodicReportPlanAndRun 在给定租户准备外键依赖（租户、技能、计划）并插入一条成功的
 // 报告运行记录，返回计划 ID 与运行记录 ID。
-func seedPeriodicReportPlanAndRun(t *testing.T, db *database.DB, namespace, objectKey string) (uint, uint) {
+func seedPeriodicReportPlanAndRun(t *testing.T, db *database.DB, tenant, objectKey string) (uint, uint) {
 	t.Helper()
 	if err := db.Exec(
-		`INSERT INTO namespaces (name, description, created_by) VALUES (?, '', '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
-		namespace,
+		`INSERT INTO tenants (name, description, created_by) VALUES (?, '', '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
+		tenant,
 	).Error; err != nil {
-		t.Fatalf("seed periodic report run namespace %q: %v", namespace, err)
+		t.Fatalf("seed periodic report run tenant %q: %v", tenant, err)
 	}
 	var skillID uint
 	if err := db.Raw(
-		`INSERT INTO agent_skills (namespace_name, source, name, description, content, enabled, periodic_capable, input_fields, fixed_fields)
+		`INSERT INTO agent_skills (tenant_name, source, name, description, content, enabled, periodic_capable, input_fields, fixed_fields)
 		 VALUES (?, 'custom', ?, '', NULL, true, true, '[{"name":"nowTime","type":"date","required":true,"description":""}]'::jsonb, '{"timeOffset":"-24h","timeWindow":"24h"}'::jsonb)
 		 RETURNING id`,
-		namespace, fmt.Sprintf("seed-skill-%d", time.Now().UnixNano()),
+		tenant, fmt.Sprintf("seed-skill-%d", time.Now().UnixNano()),
 	).Scan(&skillID).Error; err != nil {
 		t.Fatalf("seed periodic report run skill: %v", err)
 	}
 	plan := &modelsai.PeriodicReportPlan{
-		NamespaceName: namespace,
+		TenantName:    tenant,
 		Name:          "seed plan",
 		SkillID:       skillID,
 		CronSpec:      "0 8 * * *",
@@ -95,12 +95,12 @@ func seedPeriodicReportPlanAndRun(t *testing.T, db *database.DB, namespace, obje
 		t.Fatalf("seed periodic report plan: %v", err)
 	}
 	run := &modelsai.PeriodicReportRun{
-		NamespaceName: namespace,
-		PlanID:        plan.ID,
-		TriggerAt:     time.Now().Truncate(time.Second),
-		Status:        modelsai.PeriodicReportRunStatusSuccess,
-		ObjectKey:     serializer.NewS3Crypto(objectKey),
-		Title:         "daily report",
+		TenantName: tenant,
+		PlanID:     plan.ID,
+		TriggerAt:  time.Now().Truncate(time.Second),
+		Status:     modelsai.PeriodicReportRunStatusSuccess,
+		ObjectKey:  serializer.NewS3Crypto(objectKey),
+		Title:      "daily report",
 	}
 	if err := db.Create(run).Error; err != nil {
 		t.Fatalf("seed periodic report run: %v", err)
@@ -241,8 +241,8 @@ func TestPeriodicReportPlanListSearch(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := newPeriodicReportTestRouter(db, knowledgeTestNamespace, newEnabledAiRuntime(t, db))
-		seedPeriodicReportPlanAndRun(t, db, knowledgeTestNamespace, "")
+		r := newPeriodicReportTestRouter(db, knowledgeTestTenant, newEnabledAiRuntime(t, db))
+		seedPeriodicReportPlanAndRun(t, db, knowledgeTestTenant, "")
 
 		search := func(keyword string) *projectedListResponse {
 			w := doKnowledgeJSONRequest(r, http.MethodPost, "/ai/periodic-report/plan/list", map[string]any{
@@ -280,14 +280,14 @@ func TestPeriodicReportFeedListWatchedSuccess(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := newPeriodicReportTestRouter(db, knowledgeTestNamespace, newEnabledAiRuntime(t, db))
-		planID, runID := seedPeriodicReportPlanAndRun(t, db, knowledgeTestNamespace, "")
+		r := newPeriodicReportTestRouter(db, knowledgeTestTenant, newEnabledAiRuntime(t, db))
+		planID, runID := seedPeriodicReportPlanAndRun(t, db, knowledgeTestTenant, "")
 		if err := db.Create(&modelsai.PeriodicReportRun{
-			NamespaceName: knowledgeTestNamespace,
-			PlanID:        planID,
-			TriggerAt:     time.Now().Add(time.Minute),
-			Status:        modelsai.PeriodicReportRunStatusFailed,
-			Title:         "failed report",
+			TenantName: knowledgeTestTenant,
+			PlanID:     planID,
+			TriggerAt:  time.Now().Add(time.Minute),
+			Status:     modelsai.PeriodicReportRunStatusFailed,
+			Title:      "failed report",
 		}).Error; err != nil {
 			t.Fatalf("seed failed periodic report run: %v", err)
 		}
@@ -310,9 +310,9 @@ func TestPeriodicReportFeedListWatchedSuccess(t *testing.T) {
 		So(empty.Data.Items, ShouldBeEmpty)
 
 		if err := db.Create(&modelsai.PeriodicReportPlanWatch{
-			UserID:        sessionTestUserID,
-			NamespaceName: knowledgeTestNamespace,
-			PlanID:        planID,
+			UserID:     sessionTestUserID,
+			TenantName: knowledgeTestTenant,
+			PlanID:     planID,
 		}).Error; err != nil {
 			t.Fatalf("seed periodic report plan watch: %v", err)
 		}
@@ -333,8 +333,8 @@ func TestPeriodicReportWatchListSearch(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := newPeriodicReportTestRouter(db, knowledgeTestNamespace, newEnabledAiRuntime(t, db))
-		planID, _ := seedPeriodicReportPlanAndRun(t, db, knowledgeTestNamespace, "")
+		r := newPeriodicReportTestRouter(db, knowledgeTestTenant, newEnabledAiRuntime(t, db))
+		planID, _ := seedPeriodicReportPlanAndRun(t, db, knowledgeTestTenant, "")
 
 		search := func(keyword string) *projectedListResponse {
 			w := doKnowledgeJSONRequest(r, http.MethodPost, "/ai/periodic-report/watch/list", map[string]any{
@@ -359,9 +359,9 @@ func TestPeriodicReportWatchListSearch(t *testing.T) {
 		So(hit.Data.Items[0]["watched"], ShouldEqual, false)
 
 		if err := db.Create(&modelsai.PeriodicReportPlanWatch{
-			UserID:        sessionTestUserID,
-			NamespaceName: knowledgeTestNamespace,
-			PlanID:        planID,
+			UserID:     sessionTestUserID,
+			TenantName: knowledgeTestTenant,
+			PlanID:     planID,
 		}).Error; err != nil {
 			t.Fatalf("seed periodic report plan watch: %v", err)
 		}
@@ -383,8 +383,8 @@ func TestPeriodicReportPlanCreateRetention(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := newPeriodicReportTestRouter(db, knowledgeTestNamespace, newEnabledAiRuntime(t, db))
-		planID, _ := seedPeriodicReportPlanAndRun(t, db, knowledgeTestNamespace, "")
+		r := newPeriodicReportTestRouter(db, knowledgeTestTenant, newEnabledAiRuntime(t, db))
+		planID, _ := seedPeriodicReportPlanAndRun(t, db, knowledgeTestTenant, "")
 		var seeded modelsai.PeriodicReportPlan
 		if err := db.First(&seeded, planID).Error; err != nil {
 			t.Fatalf("load seeded plan: %v", err)
@@ -420,50 +420,50 @@ func TestPeriodicReportPlanCreateRetention(t *testing.T) {
 	})
 }
 
-// TestPeriodicReportRunDelete 覆盖运行记录删除：本命名空间删除成功且随后查询 404；跨命名空间删除
-// 一律 404，不删除他命名空间的数据。
+// TestPeriodicReportRunDelete 覆盖运行记录删除：本租户删除成功且随后查询 404；跨租户删除
+// 一律 404，不删除他租户的数据。
 func TestPeriodicReportRunDelete(t *testing.T) {
 	Convey("报告运行记录删除", t, func() {
 		db := createKnowledgeTestDB(t)
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := newPeriodicReportTestRouter(db, knowledgeTestNamespace, newEnabledAiRuntime(t, db))
+		r := newPeriodicReportTestRouter(db, knowledgeTestTenant, newEnabledAiRuntime(t, db))
 
-		Convey("本命名空间删除后详情返回 404", func() {
-			id := seedPeriodicReportRun(t, db, knowledgeTestNamespace, "")
+		Convey("本租户删除后详情返回 404", func() {
+			id := seedPeriodicReportRun(t, db, knowledgeTestTenant, "")
 			w := doKnowledgeJSONRequest(r, http.MethodPost, periodicReportRunPath(id, "/delete"), nil)
 			So(w.Code, ShouldEqual, http.StatusOK)
 			w = doKnowledgeJSONRequest(r, http.MethodPost, periodicReportRunPath(id, "/get"), nil)
 			So(w.Code, ShouldEqual, http.StatusNotFound)
 		})
 
-		Convey("跨命名空间删除返回 404", func() {
-			id := seedPeriodicReportRun(t, db, periodicReportOtherTestNamespace, "")
+		Convey("跨租户删除返回 404", func() {
+			id := seedPeriodicReportRun(t, db, periodicReportOtherTestTenant, "")
 			w := doKnowledgeJSONRequest(r, http.MethodPost, periodicReportRunPath(id, "/delete"), nil)
 			So(w.Code, ShouldEqual, http.StatusNotFound)
 		})
 	})
 }
 
-// TestPeriodicReportRunDetailIsolation 覆盖运行详情接口的命名空间隔离与无产出分支：跨命名空间一律
+// TestPeriodicReportRunDetailIsolation 覆盖运行详情接口的租户隔离与无产出分支：跨租户一律
 // 404；无对象键时返回条目且正文为空。不依赖对象存储与调度组件。
 func TestPeriodicReportRunDetailIsolation(t *testing.T) {
-	Convey("报告运行详情命名空间隔离", t, func() {
+	Convey("报告运行详情租户隔离", t, func() {
 		db := createKnowledgeTestDB(t)
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := newPeriodicReportTestRouter(db, knowledgeTestNamespace, newEnabledAiRuntime(t, db))
+		r := newPeriodicReportTestRouter(db, knowledgeTestTenant, newEnabledAiRuntime(t, db))
 
-		Convey("跨命名空间读取返回 404", func() {
-			id := seedPeriodicReportRun(t, db, periodicReportOtherTestNamespace, "")
+		Convey("跨租户读取返回 404", func() {
+			id := seedPeriodicReportRun(t, db, periodicReportOtherTestTenant, "")
 			w := doKnowledgeJSONRequest(r, http.MethodPost, periodicReportRunPath(id, "/get"), nil)
 			So(w.Code, ShouldEqual, http.StatusNotFound)
 		})
 
 		Convey("无产出时返回空正文", func() {
-			id := seedPeriodicReportRun(t, db, knowledgeTestNamespace, "")
+			id := seedPeriodicReportRun(t, db, knowledgeTestTenant, "")
 			w := doKnowledgeJSONRequest(r, http.MethodPost, periodicReportRunPath(id, "/get"), nil)
 			So(w.Code, ShouldEqual, http.StatusOK)
 			var resp periodicReportRunDetailResponse

@@ -21,7 +21,7 @@ import (
 )
 
 // ClientPrefix 是gRPC客户端设置的配置前缀。
-// 用于在配置系统中为gRPC客户端配置命名空间。
+// 用于在配置系统中为gRPC客户端配置租户。
 const ClientPrefix = "grpc.client"
 
 // unaryClientInterceptor 是gRPC客户端的单元拦截器。

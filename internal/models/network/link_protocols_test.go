@@ -74,9 +74,9 @@ func buildSLL2Frame(protocolType layers.EthernetType, interfaceIndex uint32, arp
 func newLinkModelBuilder(data []byte, decodeType, linkType layers.LinkType) *ModelBuilder {
 	packet := gopacket.NewPacket(data, decodeType, gopacket.Default)
 	return NewPacketModelBuilderWithLinkType(packet, serializer.NewHexUUIDv4(), reporter_v1.ResourceRaw{
-		Namespace: "link-namespace",
-		Name:      "link-capturer",
-		Version:   "v1.0.0",
+		Tenant:  "link-tenant",
+		Name:    "link-capturer",
+		Version: "v1.0.0",
 	}, linkType)
 }
 

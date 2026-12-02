@@ -7,9 +7,9 @@ func (m *AccessKey) TableName() string {
 	return "access_keys"
 }
 
-// TableName 返回 AccessKeyNamespace 对应的数据库表名。
-func (m *AccessKeyNamespace) TableName() string {
-	return "access_key_namespaces"
+// TableName 返回 AccessKeyTenant 对应的数据库表名。
+func (m *AccessKeyTenant) TableName() string {
+	return "access_key_tenants"
 }
 
 // TableName 返回 Capturer 对应的数据库表名。
@@ -32,14 +32,14 @@ func (m *GroupRole) TableName() string {
 	return "group_roles"
 }
 
-// TableName 返回 Namespace 对应的数据库表名。
-func (m *Namespace) TableName() string {
-	return "namespaces"
+// TableName 返回 Tenant 对应的数据库表名。
+func (m *Tenant) TableName() string {
+	return "tenants"
 }
 
-// TableName 返回 NamespaceInvitation 对应的数据库表名。
-func (m *NamespaceInvitation) TableName() string {
-	return "namespace_invitations"
+// TableName 返回 TenantInvitation 对应的数据库表名。
+func (m *TenantInvitation) TableName() string {
+	return "tenant_invitations"
 }
 
 // TableName 返回 NotificationChannel 对应的数据库表名。

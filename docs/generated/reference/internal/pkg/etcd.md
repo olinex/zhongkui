@@ -92,7 +92,7 @@ DescribeConfig 返回 etcd 配置项的描述信息，用于生成配置文档�
 func WithPrefix(key string) string
 ```
 
-WithPrefix 为 etcd 键添加全局前缀。 该函数将项目全局前缀（base.GlobalPrefix）与用户提供的 key 拼接， 生成格式为 "\<GlobalPrefix\>/\<key\>" 的完整键路径，用于隔离不同应用的 etcd 命名空间。
+WithPrefix 为 etcd 键添加全局前缀。 该函数将项目全局前缀（base.GlobalPrefix）与用户提供的 key 拼接， 生成格式为 "\<GlobalPrefix\>/\<key\>" 的完整键路径，用于隔离不同应用的 etcd 租户。
 
 参数 key 必须满足以下约束，否则将触发 panic：
 

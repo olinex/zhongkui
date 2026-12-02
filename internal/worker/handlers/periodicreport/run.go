@@ -111,7 +111,7 @@ func (r *componentsRunner) Run(ctx context.Context, in RunInput) (RunOutput, err
 	stream, err := comps.Turns.Chat(ctx, turns.ChatInput{
 		SessionID:        sessionID,
 		UserID:           in.Plan.UserID,
-		NamespaceName:    in.Plan.NamespaceName,
+		TenantName:       in.Plan.TenantName,
 		Query:            in.Query,
 		SkillID:          in.Plan.SkillID,
 		SkillName:        in.Skill.Name,
@@ -129,13 +129,13 @@ func (r *componentsRunner) Run(ctx context.Context, in RunInput) (RunOutput, err
 	if stream.Close != nil {
 		stream.Close()
 	}
-	state, err := comps.Turns.State(ctx, sessionID, in.Plan.UserID, in.Plan.NamespaceName)
+	state, err := comps.Turns.State(ctx, sessionID, in.Plan.UserID, in.Plan.TenantName)
 	if err != nil {
 		return RunOutput{SessionID: sessionID}, errors.WithStack(err)
 	}
 	if state.Interrupted {
 		// 后台无人应答：best-effort 作废挂起现场，避免本次独立会话长期停留在等待输入状态。
-		_ = comps.Turns.Abort(ctx, sessionID, in.Plan.UserID, in.Plan.NamespaceName)
+		_ = comps.Turns.Abort(ctx, sessionID, in.Plan.UserID, in.Plan.TenantName)
 		return RunOutput{SessionID: sessionID, Interrupted: true, Reason: interruptedReason}, nil
 	}
 	// 只接受本轮终态事件指向的助手消息：同一运行的重试会复用会话，此前尝试的回答仍然存在，
@@ -147,7 +147,7 @@ func (r *componentsRunner) Run(ctx context.Context, in RunInput) (RunOutput, err
 		return RunOutput{SessionID: sessionID}, errors.Newf(
 			"periodic report run: the turn ended with phase %q without a final answer", string(terminal.Phase))
 	}
-	msg, err := comps.Sessions.GetMessage(ctx, terminal.MessageID, in.Plan.NamespaceName, in.Plan.UserID)
+	msg, err := comps.Sessions.GetMessage(ctx, terminal.MessageID, in.Plan.TenantName, in.Plan.UserID)
 	if err != nil {
 		return RunOutput{SessionID: sessionID}, errors.WithStack(err)
 	}
@@ -188,13 +188,13 @@ func consumeTurnTerminal(replay []turns.StreamItem, events <-chan turns.StreamIt
 // 报告可以并发生成。
 func ensureRunSession(ctx context.Context, sessions *session.Store, plan *modelsai.PeriodicReportPlan, triggerAt time.Time, sessionID uint) (uint, error) {
 	if sessionID != 0 {
-		if _, err := sessions.GetSession(ctx, sessionID, plan.NamespaceName, plan.UserID); err == nil {
+		if _, err := sessions.GetSession(ctx, sessionID, plan.TenantName, plan.UserID); err == nil {
 			return sessionID, nil
 		} else if !errors.Is(err, session.ErrSessionNotFound) {
 			return 0, errors.WithStack(err)
 		}
 	}
-	sess, err := sessions.CreateSessionWithOrigin(ctx, plan.NamespaceName, runSessionTitle(plan, triggerAt), "",
+	sess, err := sessions.CreateSessionWithOrigin(ctx, plan.TenantName, runSessionTitle(plan, triggerAt), "",
 		modelsai.AgentKindKnowledge, modelsai.SessionOriginPeriodicReport, plan.UserID)
 	if err != nil {
 		return 0, errors.WithStack(err)
@@ -221,8 +221,8 @@ type objectStore interface {
 // accessKeySource 抽象属主可用访问密钥的查询能力，生产实现为 *core.AccessKeyPool，测试注入假实现。
 type accessKeySource interface {
 	// FirstUsableByUser 返回指定用户第一条启用、未过期、可用领域覆盖 domains 全部取值且绑定了
-	// namespace 的访问密钥，不存在时返回 (nil, nil)。
-	FirstUsableByUser(ctx context.Context, userID uint, domains []string, namespace string) (*core.AccessKey, error)
+	// tenant 的访问密钥，不存在时返回 (nil, nil)。
+	FirstUsableByUser(ctx context.Context, userID uint, domains []string, tenant string) (*core.AccessKey, error)
 }
 
 // RunHandler 消费 periodic-report:plan:run 任务：按触发时间点加载计划与技能，调用 Agent 生成报告并
@@ -242,9 +242,9 @@ type RunHandler struct {
 	keys accessKeySource
 	// apiBaseURL 是 Web API 的内部基地址，自动调用据此拼接路径。
 	apiBaseURL string
-	// namespaceHeader 是命名空间请求头名（取自 api.namespace.headerName 配置）。无人值守自动调用
-	// 必须携带该头并取计划命名空间，否则服务端回落 default，导致 RBAC 拒绝或跨命名空间读写。
-	namespaceHeader string
+	// tenantHeader 是租户请求头名（取自 api.tenant.headerName 配置）。无人值守自动调用
+	// 必须携带该头并取计划租户，否则服务端回落 default，导致 RBAC 拒绝或跨租户读写。
+	tenantHeader string
 	// now 当前时间来源，测试可替换。
 	now func() time.Time
 }
@@ -274,15 +274,15 @@ func NewRunHandler(i do.Injector) *RunHandler {
 		panic(err)
 	}
 	return &RunHandler{
-		store:           store,
-		runner:          &componentsRunner{comps: comps},
-		objects:         objects,
-		logger:          logger,
-		comps:           comps,
-		keys:            provider.MustInvokeAccessKeyPool(i),
-		apiBaseURL:      cfg.InternalBaseURL,
-		namespaceHeader: cfg.Namespace.HeaderName,
-		now:             time.Now,
+		store:        store,
+		runner:       &componentsRunner{comps: comps},
+		objects:      objects,
+		logger:       logger,
+		comps:        comps,
+		keys:         provider.MustInvokeAccessKeyPool(i),
+		apiBaseURL:   cfg.InternalBaseURL,
+		tenantHeader: cfg.Tenant.HeaderName,
+		now:          time.Now,
 	}
 }
 
@@ -312,11 +312,11 @@ func (h *RunHandler) Do(ctx context.Context, task etl.Task) error {
 	}
 	nowTime := h.now()
 	run := &modelsai.PeriodicReportRun{
-		NamespaceName: plan.NamespaceName,
-		PlanID:        plan.ID,
-		TriggerAt:     triggerAt,
-		Status:        modelsai.PeriodicReportRunStatusRunning,
-		StartedAt:     &nowTime,
+		TenantName: plan.TenantName,
+		PlanID:     plan.ID,
+		TriggerAt:  triggerAt,
+		Status:     modelsai.PeriodicReportRunStatusRunning,
+		StartedAt:  &nowTime,
 	}
 	created, err := h.store.CreateRunIfAbsent(ctx, run)
 	if err != nil {
@@ -331,20 +331,20 @@ func (h *RunHandler) Do(ctx context.Context, task etl.Task) error {
 		return h.fail(ctx, run.ID, reason, nowTime)
 	}
 	// 无人值守运行以计划属主的访问密钥作为身份自动调用 Web API；密钥每次运行实时查询。
-	// 周期报告经 Web API 调用，必须选 web 领域且绑定计划所属命名空间的密钥：密钥只在自己的
-	// 命名空间内生效，选错租户的密钥会在 Web 端被命名空间门禁拒绝。
-	key, err := h.keys.FirstUsableByUser(ctx, plan.UserID, []string{auth.DomainWeb}, plan.NamespaceName)
+	// 周期报告经 Web API 调用，必须选 web 领域且绑定计划所属租户的密钥：密钥只在自己的
+	// 租户内生效，选错租户的密钥会在 Web 端被租户门禁拒绝。
+	key, err := h.keys.FirstUsableByUser(ctx, plan.UserID, []string{auth.DomainWeb}, plan.TenantName)
 	if err != nil {
 		return errors.WithStack(err)
 	}
 	if key == nil {
 		return h.fail(ctx, run.ID,
-			"no usable access key bound to the plan namespace for the plan owner; "+
-				"create or enable an access key bound to that namespace in account settings and retry", nowTime)
+			"no usable access key bound to the plan tenant for the plan owner; "+
+				"create or enable an access key bound to that tenant in account settings and retry", nowTime)
 	}
 	// 密钥只在内存中流转，不写日志、不落库；同一运行内所有重试复用同一个签名调用器。
-	// 命名空间取计划所属命名空间，使自动调用落在计划自己的租户内，而不是服务端回落的 default。
-	invoker := newAPIInvoker(h.apiBaseURL, key.AccessKeyID, key.Secret(), h.namespaceHeader, plan.NamespaceName)
+	// 租户取计划所属租户，使自动调用落在计划自己的租户内，而不是服务端回落的 default。
+	invoker := newAPIInvoker(h.apiBaseURL, key.AccessKeyID, key.Secret(), h.tenantHeader, plan.TenantName)
 	automation := &agentkit.Automation{InvokeAPI: invoker.Invoke}
 	skill, reason, skip := h.loadSkill(ctx, plan)
 	if skip {
@@ -365,7 +365,7 @@ func (h *RunHandler) Do(ctx context.Context, task etl.Task) error {
 	if err != nil {
 		return h.fail(ctx, run.ID, "skill time window is invalid: "+err.Error(), nowTime)
 	}
-	objectKey := fmt.Sprintf("periodic-report/%s/%d/%s.md", plan.NamespaceName, plan.ID, triggerAt.UTC().Format("20060102T150405Z"))
+	objectKey := fmt.Sprintf("periodic-report/%s/%d/%s.md", plan.TenantName, plan.ID, triggerAt.UTC().Format("20060102T150405Z"))
 	// 报告对象的加密密钥由 object_key 字段的 s3crypto 标签派生，上传、读取与删除共用同一密钥
 	reportKey, err := run.ObjectCryptoKey()
 	if err != nil {
@@ -456,7 +456,7 @@ func eligibilityReason(plan *modelsai.PeriodicReportPlan, now time.Time) (string
 	return "", false
 }
 
-// loadSkill 加载并校验计划使用的技能：技能必须存在、属于计划命名空间、为自定义且启用、可周期
+// loadSkill 加载并校验计划使用的技能：技能必须存在、属于计划租户、为自定义且启用、可周期
 // 执行；固定参数须通过周期契约校验（timeOffset/timeWindow 合法、不含运行时保留键），输入字段
 // 须恰好含一个 name=nowTime、type=date 的字段。返回加载到的技能、失败原因与是否需要跳过。
 func (h *RunHandler) loadSkill(ctx context.Context, plan *modelsai.PeriodicReportPlan) (*modelsai.AgentSkill, string, bool) {
@@ -471,8 +471,8 @@ func (h *RunHandler) loadSkill(ctx context.Context, plan *modelsai.PeriodicRepor
 	if err != nil {
 		return nil, "加载技能失败: " + err.Error(), true
 	}
-	if skill.NamespaceName != plan.NamespaceName {
-		return nil, "技能不属于计划所在命名空间", true
+	if skill.TenantName != plan.TenantName {
+		return nil, "技能不属于计划所在租户", true
 	}
 	if skill.Source != modelsai.SkillSourceCustom {
 		return nil, "技能不是自定义技能", true

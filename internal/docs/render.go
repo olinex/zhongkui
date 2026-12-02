@@ -112,7 +112,7 @@ const referenceTemplate = `{{- if or (len .Consts) (len .Vars) (len .Funcs) (len
 // projectRoot 为项目根目录，用于解析导入路径对应的包目录。
 //
 // 若目录不存在（真正的包缺失）则返回包装后的错误；若目录存在但不含 Go 源码
-// （如仅作为子包命名空间的目录），则视为无需渲染，返回空字符串。
+// （如仅作为子包租户的目录），则视为无需渲染，返回空字符串。
 func RenderPackage(projectRoot, importPath string, narrative bool) (string, error) {
 	dir, err := packageDir(projectRoot, importPath)
 	if err != nil {

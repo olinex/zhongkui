@@ -41,21 +41,21 @@ func registerNotificationGroupTestRoutes(admin *gin.RouterGroup, deps views.Deps
 	}
 }
 
-// setupNotificationGroupTestRouter 创建测试路由引擎，注入 i18n、日志、数据库与固定 default 命名空间。
+// setupNotificationGroupTestRouter 创建测试路由引擎，注入 i18n、日志、数据库与固定 default 租户。
 func setupNotificationGroupTestRouter(db *database.DB) *gin.Engine {
-	return setupNotificationGroupTestRouterWithNamespace(db, middlewares.DefaultNamespace)
+	return setupNotificationGroupTestRouterWithTenant(db, middlewares.DefaultTenant)
 }
 
-// setupNotificationGroupTestRouterWithNamespace 创建测试路由引擎，注入指定命名空间，
-// 用于验证多租户命名空间隔离。
-func setupNotificationGroupTestRouterWithNamespace(db *database.DB, namespace string) *gin.Engine {
+// setupNotificationGroupTestRouterWithTenant 创建测试路由引擎，注入指定租户，
+// 用于验证多租户隔离。
+func setupNotificationGroupTestRouterWithTenant(db *database.DB, tenant string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newTagRuleTestLogger()))
-	// 模拟生产环境 NamespaceMiddleware：固定注入指定命名空间
+	// 模拟生产环境 TenantResolveMiddleware：固定注入指定租户
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, namespace)
+		c.Set(middlewares.TenantCtxName, tenant)
 		c.Next()
 	})
 	registerNotificationGroupTestRoutes(r.Group(""), views.Deps{Core: views.NewDBDeps(db)})
@@ -94,15 +94,15 @@ func createNotificationGroup(r *gin.Engine, db *database.DB, name string, isDefa
 	return group.ID
 }
 
-// createNotificationTarget 直接落库一个属于指定命名空间的通知目标，返回其 ID。
-func createNotificationTarget(db *database.DB, namespace, name string, channelID uint) uint {
+// createNotificationTarget 直接落库一个属于指定租户的通知目标，返回其 ID。
+func createNotificationTarget(db *database.DB, tenant, name string, channelID uint) uint {
 	tgt := &core.NotificationTarget{
-		NamespaceName: namespace,
-		Name:          name,
-		ChannelID:     channelID,
-		Type:          "email",
-		Enabled:       true,
-		Language:      "zh-Hans",
+		TenantName: tenant,
+		Name:       name,
+		ChannelID:  channelID,
+		Type:       "email",
+		Enabled:    true,
+		Language:   "zh-Hans",
 	}
 	So(db.Create(tgt).Error, ShouldBeNil)
 	return tgt.ID
@@ -297,7 +297,7 @@ func TestNotificationGroupList(t *testing.T) {
 }
 
 // TestNotificationGroupCreateUpdateWithTargets 创建/编辑携带目标绑定：
-// 创建随组绑定、创建时跨命名空间目标回滚、编辑整集替换、缺省不改动、空数组解绑全部。
+// 创建随组绑定、创建时跨租户目标回滚、编辑整集替换、缺省不改动、空数组解绑全部。
 func TestNotificationGroupCreateUpdateWithTargets(t *testing.T) {
 	Convey("测试通知目标组创建/编辑的目标绑定", t, func() {
 		db := createNotificationGroupTestDB(t)
@@ -323,8 +323,8 @@ func TestNotificationGroupCreateUpdateWithTargets(t *testing.T) {
 			So(notificationGroupCountRows(db, "group_id = ?", group.ID), ShouldEqual, 2)
 		})
 
-		Convey("创建时绑定跨命名空间目标返回 400 且组未创建（事务回滚）", func() {
-			insertTestNamespace(db, "other-ns")
+		Convey("创建时绑定跨租户目标返回 400 且组未创建（事务回滚）", func() {
+			insertTestTenant(db, "other-ns")
 			otherChannelID := dbCreateNotificationChannel(db, "other-ns", "other-channel")
 			otherTarget := createNotificationTarget(db, "other-ns", "other-target", otherChannelID)
 			w := doNotificationGroupRequest(r, http.MethodPost, "/notification/group/create", map[string]any{
@@ -440,9 +440,9 @@ func TestNotificationGroupBatchDeleteCascade(t *testing.T) {
 	})
 }
 
-// TestNotificationGroupNamespaceIsolation 组按命名空间隔离，跨命名空间访问视为不存在。
-func TestNotificationGroupNamespaceIsolation(t *testing.T) {
-	Convey("测试通知目标组命名空间隔离", t, func() {
+// TestNotificationGroupTenantIsolation 组按租户隔离，跨租户访问视为不存在。
+func TestNotificationGroupTenantIsolation(t *testing.T) {
+	Convey("测试通知目标组租户隔离", t, func() {
 		db := createNotificationGroupTestDB(t)
 		// goconvey 会为每个叶子重新执行外层 Convey 体，导致每次 new 一个未提交事务；
 		// 若不在此处及时回滚，多个叶子事务会在连接池上重叠持有行锁，引发 PostgreSQL 锁等待（单测挂死）。
@@ -452,20 +452,20 @@ func TestNotificationGroupNamespaceIsolation(t *testing.T) {
 		r := setupNotificationGroupTestRouter(db)
 		id := createNotificationGroup(r, db, "ns-group", false)
 
-		// 使用其他命名空间的 router 访问 default 命名空间内的组，均应视为不存在
-		rOther := setupNotificationGroupTestRouterWithNamespace(db, "other-ns")
+		// 使用其他租户的 router 访问 default 租户内的组，均应视为不存在
+		rOther := setupNotificationGroupTestRouterWithTenant(db, "other-ns")
 
-		Convey("详情查询跨命名空间返回 404", func() {
+		Convey("详情查询跨租户返回 404", func() {
 			w := doNotificationGroupRequest(rOther, http.MethodPost, notificationGroupIDPath("/get", id), nil)
 			So(w.Code, ShouldEqual, http.StatusNotFound)
 		})
 
-		Convey("更新操作跨命名空间返回 404", func() {
+		Convey("更新操作跨租户返回 404", func() {
 			w := doNotificationGroupRequest(rOther, http.MethodPost, notificationGroupIDPath("/update", id), map[string]any{"description": "x"})
 			So(w.Code, ShouldEqual, http.StatusNotFound)
 		})
 
-		Convey("本命名空间内访问仍正常", func() {
+		Convey("本租户内访问仍正常", func() {
 			w := doNotificationGroupRequest(r, http.MethodPost, notificationGroupIDPath("/get", id), nil)
 			So(w.Code, ShouldEqual, http.StatusOK)
 		})
@@ -473,13 +473,13 @@ func TestNotificationGroupNamespaceIsolation(t *testing.T) {
 }
 
 // dbCreateNotificationChannel 直接落库一个通知渠道，返回其 ID。
-func dbCreateNotificationChannel(db *database.DB, namespace, name string) uint {
+func dbCreateNotificationChannel(db *database.DB, tenant, name string) uint {
 	ch := &core.NotificationChannel{
-		NamespaceName: namespace,
-		Name:          name,
-		Type:          "email",
-		Enabled:       true,
-		Description:   "test channel",
+		TenantName:  tenant,
+		Name:        name,
+		Type:        "email",
+		Enabled:     true,
+		Description: "test channel",
 	}
 	So(db.Create(ch).Error, ShouldBeNil)
 	return ch.ID

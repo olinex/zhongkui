@@ -17,11 +17,11 @@ import (
 var ruleChangeKey = etcd.WithPrefix("tagengine/") + "rule-change"
 
 // RuleChangeEvent 规则变更事件负载。
-// 记录本次写路径影响的分组（Namespace + Model），供引擎精准失效
+// 记录本次写路径影响的分组（Tenant + Model），供引擎精准失效
 // 对应分组缓存，避免全量失效的高成本；解析失败时回退全量失效保证不遗漏。
 type RuleChangeEvent struct {
-	// Namespace 受影响分组所属的命名空间
-	Namespace string `json:"namespace"`
+	// Tenant 受影响分组所属的租户
+	Tenant string `json:"tenant"`
 	// Model 受影响分组的数据模型名
 	Model string `json:"model"`
 }
@@ -32,8 +32,8 @@ type RuleChangeEvent struct {
 // 发布带超时上限，失败返回错误但不影响调用方；未绑定 etcd 客户端时
 // 返回 etcd.ErrChangeUnavailable。
 // 注意：DB 提交先于 etcd 发布，保证收到通知的引擎读到的必是新规则。
-func (e *Engine) BroadcastChange(ctx context.Context, namespace, model string) error {
-	return etcd.BroadcastChange(ctx, e.client, ruleChangeKey, &RuleChangeEvent{Namespace: namespace, Model: model})
+func (e *Engine) BroadcastChange(ctx context.Context, tenant, model string) error {
+	return etcd.BroadcastChange(ctx, e.client, ruleChangeKey, &RuleChangeEvent{Tenant: tenant, Model: model})
 }
 
 // ruleChangeHandler 规则变更事件处理器，实现 etcd.ChangeHandler。
@@ -52,7 +52,7 @@ func (h *ruleChangeHandler) HandleChange(_ context.Context, value []byte) error 
 		h.e.InvalidateAll()
 		return nil
 	}
-	h.e.Invalidate(event.Namespace, event.Model)
+	h.e.Invalidate(event.Tenant, event.Model)
 	return nil
 }
 

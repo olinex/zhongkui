@@ -42,8 +42,8 @@ type EtcdConfig struct {
 	Username string
 	// Password 密码（可选）。
 	Password string
-	// Namespace 数据源所属命名空间，仅参与连接池 Key 派生（不参与端点寻址）。
-	Namespace string
+	// Tenant 数据源所属租户，仅参与连接池 Key 派生（不参与端点寻址）。
+	Tenant string
 }
 
 // etcdClients 是 etcd 客户端池注册表。
@@ -109,7 +109,7 @@ func (r *etcdClientRegistry) overrideClient(key resourcepool.Key, cli *clientv3.
 // NewEtcdPool 注入一份 etcd 集群配置并返回其池句柄。客户端惰性创建，构造本身不触发
 // 网络连接。
 func NewEtcdPool(cfg *EtcdConfig) *EtcdPool {
-	key := resourcepool.Key(fmt.Sprintf("%s@%s/%s", cfg.Namespace, strings.Join(cfg.Endpoints, ","), cfg.Username))
+	key := resourcepool.Key(fmt.Sprintf("%s@%s/%s", cfg.Tenant, strings.Join(cfg.Endpoints, ","), cfg.Username))
 	etcdClients.register(key, clientv3.Config{
 		Endpoints:   cfg.Endpoints,
 		Username:    cfg.Username,
@@ -188,13 +188,13 @@ func (p etcdPlugin) IntrospectSchema(ctx context.Context, cfg any, _ io.Reader) 
 }
 
 // Register 建池 NewEtcdPool 后构造数据源。
-func (etcdPlugin) Register(_ context.Context, _ *sqlitevtab.SQLitePool, _ *s3.ObjectCache, namespace, _ string, cfg any) (sqlitevtab.Datasource, error) {
+func (etcdPlugin) Register(_ context.Context, _ *sqlitevtab.SQLitePool, _ *s3.ObjectCache, tenant, _ string, cfg any) (sqlitevtab.Datasource, error) {
 	c := cfg.(*EtcdTableConfig)
 	return NewEtcdDatasource(NewEtcdPool(&EtcdConfig{
 		Endpoints: splitEndpoints(c.Endpoints),
 		Username:  c.Username,
 		Password:  c.Password,
-		Namespace: namespace,
+		Tenant:    tenant,
 	})), nil
 }
 

@@ -53,8 +53,8 @@ type AgentMemoryListOut struct {
 type AgentMemoryDetailOut struct {
 	// ID 记忆 ID
 	ID uint `json:"id"`
-	// NamespaceName 所属命名空间
-	NamespaceName string `json:"namespaceName"`
+	// TenantName 所属租户
+	TenantName string `json:"tenantName"`
 	// AgentKind 记忆所属 Agent 类型（knowledge/rego）
 	AgentKind string `json:"agentKind"`
 	// SessionID 来源会话 ID（记忆按会话隔离，仅在来源会话内可见）
@@ -108,26 +108,26 @@ func newAgentMemoryItemOut(m *modelsai.AgentMemory) AgentMemoryItemOut {
 // newAgentMemoryDetailOut 将记忆模型映射为详情输出。
 func newAgentMemoryDetailOut(m *modelsai.AgentMemory) AgentMemoryDetailOut {
 	return AgentMemoryDetailOut{
-		ID:            m.ID,
-		NamespaceName: m.NamespaceName,
-		AgentKind:     string(m.AgentKind),
-		SessionID:     m.SessionID,
-		Kind:          string(m.Kind),
-		Title:         m.Title,
-		Content:       string(m.Content.Value()),
-		Status:        string(m.Status),
-		UseCount:      m.UseCount,
-		LastUsedAt:    m.LastUsedAt,
-		CreatedAt:     m.CreatedAt,
-		UpdatedAt:     m.UpdatedAt,
+		ID:         m.ID,
+		TenantName: m.TenantName,
+		AgentKind:  string(m.AgentKind),
+		SessionID:  m.SessionID,
+		Kind:       string(m.Kind),
+		Title:      m.Title,
+		Content:    string(m.Content.Value()),
+		Status:     string(m.Status),
+		UseCount:   m.UseCount,
+		LastUsedAt: m.LastUsedAt,
+		CreatedAt:  m.CreatedAt,
+		UpdatedAt:  m.UpdatedAt,
 	}
 }
 
 // AgentMemoryListGet 处理长期记忆列表查询的请求。
-// 仅返回当前命名空间内属于当前用户的记忆，支持分页、keyword/agentKind/kind/status 过滤、排序与
+// 仅返回当前租户内属于当前用户的记忆，支持分页、keyword/agentKind/kind/status 过滤、排序与
 // 字段投影；查询构建与总数统计统一委托 utils.BuildSearchCountQuery，视图层不自写过滤 SQL。
 func AgentMemoryListGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -153,7 +153,7 @@ func AgentMemoryListGet(c *gin.Context, deps views.Deps) {
 		utils.BaseTotalOut
 	}
 	db := deps.Core.Database(c).Model(&modelsai.AgentMemory{}).
-		Where("namespace_name = ? AND user_id = ?", namespace, userID)
+		Where("tenant_name = ? AND user_id = ?", tenant, userID)
 	query, err := utils.BuildSearchCountQuery(db, &in)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -181,9 +181,9 @@ func AgentMemoryListGet(c *gin.Context, deps views.Deps) {
 }
 
 // AgentMemoryDetailGet 处理长期记忆详情查询的请求。
-// 记忆不存在或不属于当前命名空间时返回 404。
+// 记忆不存在或不属于当前租户时返回 404。
 func AgentMemoryDetailGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -199,7 +199,7 @@ func AgentMemoryDetailGet(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	mem, err := comps.Memory.Get(c, namespace, userID, uint(id))
+	mem, err := comps.Memory.Get(c, tenant, userID, uint(id))
 	if err != nil {
 		if errors.Is(err, memory.ErrMemoryNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
@@ -212,9 +212,9 @@ func AgentMemoryDetailGet(c *gin.Context, deps views.Deps) {
 }
 
 // AgentMemoryBatchDelete 批量软删除长期记忆。
-// 逐条按 (id, namespace) 确认记忆存在（不存在记录失败明细），再软删；返回批量结果汇总。
+// 逐条按 (id, tenant) 确认记忆存在（不存在记录失败明细），再软删；返回批量结果汇总。
 func AgentMemoryBatchDelete(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -238,21 +238,21 @@ func AgentMemoryBatchDelete(c *gin.Context, deps views.Deps) {
 	views.BatchExecute(c, ids,
 		func(id uint) string { return strconv.FormatUint(uint64(id), 10) },
 		func(id uint) error {
-			if _, err := comps.Memory.Get(c, namespace, userID, id); err != nil {
+			if _, err := comps.Memory.Get(c, tenant, userID, id); err != nil {
 				if errors.Is(err, memory.ErrMemoryNotFound) {
 					return errors.Newf("memory %d not found", id)
 				}
 				return errors.WithStack(err)
 			}
-			return comps.Memory.Delete(c, namespace, userID, []uint{id})
+			return comps.Memory.Delete(c, tenant, userID, []uint{id})
 		},
 	)
 }
 
 // AgentMemorySetStatus 处理启停长期记忆的请求。
-// 记忆不存在或不属于当前命名空间时返回 404；目标状态经枚举校验（active/archived）。
+// 记忆不存在或不属于当前租户时返回 404；目标状态经枚举校验（active/archived）。
 func AgentMemorySetStatus(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -273,7 +273,7 @@ func AgentMemorySetStatus(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	if err := comps.Memory.SetStatus(c, namespace, userID, uint(id), modelsai.MemoryStatus(in.Status)); err != nil {
+	if err := comps.Memory.SetStatus(c, tenant, userID, uint(id), modelsai.MemoryStatus(in.Status)); err != nil {
 		if errors.Is(err, memory.ErrMemoryNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return

@@ -63,27 +63,27 @@ func TestChatTurnPersistsAndRenders(t *testing.T) {
 	t.Cleanup(func() { manager.Shutdown(context.Background()) })
 
 	if _, err := manager.Chat(context.Background(), ChatInput{
-		SessionID:     sess.ID,
-		UserID:        sess.UserID,
-		NamespaceName: sess.NamespaceName,
-		Query:         "hello",
+		SessionID:  sess.ID,
+		UserID:     sess.UserID,
+		TenantName: sess.TenantName,
+		Query:      "hello",
 	}); err != nil {
 		t.Fatalf("chat: %v", err)
 	}
 
 	waitFor(t, 5*time.Second, func() bool {
-		state, err := manager.State(context.Background(), sess.ID, sess.UserID, sess.NamespaceName)
+		state, err := manager.State(context.Background(), sess.ID, sess.UserID, sess.TenantName)
 		if err != nil {
 			return false
 		}
 		if state.Running {
 			return false
 		}
-		rows, err := store.ListNativeMessages(context.Background(), sess.ID, sess.NamespaceName, sess.UserID, 0)
+		rows, err := store.ListNativeMessages(context.Background(), sess.ID, sess.TenantName, sess.UserID, 0)
 		return err == nil && len(rows) >= 2
 	})
 
-	rows, err := store.ListNativeMessages(context.Background(), sess.ID, sess.NamespaceName, sess.UserID, 0)
+	rows, err := store.ListNativeMessages(context.Background(), sess.ID, sess.TenantName, sess.UserID, 0)
 	if err != nil {
 		t.Fatalf("list messages: %v", err)
 	}
@@ -101,7 +101,7 @@ func TestChatTurnPersistsAndRenders(t *testing.T) {
 		t.Fatalf("assistant phase = %q", rows[1].Phase)
 	}
 
-	rendered, err := manager.RenderAssistant(context.Background(), sess.ID, sess.UserID, sess.NamespaceName)
+	rendered, err := manager.RenderAssistant(context.Background(), sess.ID, sess.UserID, sess.TenantName)
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
@@ -196,17 +196,17 @@ func TestApprovalInterruptAndResume(t *testing.T) {
 	t.Cleanup(func() { manager.Shutdown(context.Background()) })
 
 	if _, err := manager.Chat(context.Background(), ChatInput{
-		SessionID:     sess.ID,
-		UserID:        sess.UserID,
-		NamespaceName: sess.NamespaceName,
-		Query:         "do the dangerous thing",
+		SessionID:  sess.ID,
+		UserID:     sess.UserID,
+		TenantName: sess.TenantName,
+		Query:      "do the dangerous thing",
 	}); err != nil {
 		t.Fatalf("chat: %v", err)
 	}
 
 	var pending State
 	waitFor(t, 5*time.Second, func() bool {
-		state, err := manager.State(context.Background(), sess.ID, sess.UserID, sess.NamespaceName)
+		state, err := manager.State(context.Background(), sess.ID, sess.UserID, sess.TenantName)
 		if err != nil || !state.Interrupted {
 			return false
 		}
@@ -223,9 +223,9 @@ func TestApprovalInterruptAndResume(t *testing.T) {
 	}
 
 	if _, err := manager.Action(context.Background(), ActionInput{
-		SessionID:     sess.ID,
-		UserID:        sess.UserID,
-		NamespaceName: sess.NamespaceName,
+		SessionID:  sess.ID,
+		UserID:     sess.UserID,
+		TenantName: sess.TenantName,
 		Action: contract.ActionRequest{
 			Action:      contract.ActionApprovalDecide,
 			InterruptID: pending.PendingInterruptIDs[0],
@@ -236,14 +236,14 @@ func TestApprovalInterruptAndResume(t *testing.T) {
 	}
 
 	waitFor(t, 5*time.Second, func() bool {
-		state, err := manager.State(context.Background(), sess.ID, sess.UserID, sess.NamespaceName)
+		state, err := manager.State(context.Background(), sess.ID, sess.UserID, sess.TenantName)
 		if err != nil {
 			return false
 		}
 		if state.Running || state.Interrupted {
 			return false
 		}
-		rows, err := store.ListNativeMessages(context.Background(), sess.ID, sess.NamespaceName, sess.UserID, 0)
+		rows, err := store.ListNativeMessages(context.Background(), sess.ID, sess.TenantName, sess.UserID, 0)
 		if err != nil || len(rows) < 3 {
 			return false
 		}

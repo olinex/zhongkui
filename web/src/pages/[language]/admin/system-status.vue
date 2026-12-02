@@ -42,7 +42,7 @@
         </template>
 
         <template #capturer>
-          <v-data-table :items="capturerItems" :headers="capturerHeaders" item-value="namespace">
+          <v-data-table :items="capturerItems" :headers="capturerHeaders" item-value="tenant">
             <template #[`item.status`]="{ item }">
               {{ $t(`model.capturer.option.status.${item.status}`) }}
             </template>
@@ -103,7 +103,7 @@ const serviceHeaders = computed(() => [
 
 // 采集器状态列标题跟随语言变化，故用 computed 声明。
 const capturerHeaders = computed(() => [
-  { key: "namespace", title: i18n.global.t("model.capturer.field.namespace"), sortable: true },
+  { key: "tenant", title: i18n.global.t("model.capturer.field.tenant"), sortable: true },
   { key: "name", title: i18n.global.t("model.capturer.field.name"), sortable: true },
   { key: "version", title: i18n.global.t("model.capturer.field.version"), sortable: true },
   { key: "sessionID", title: i18n.global.t("model.capturer.field.sessionID"), sortable: true },

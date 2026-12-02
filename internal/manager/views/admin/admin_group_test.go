@@ -26,16 +26,15 @@ func createGroupTestDB(t *testing.T) *database.DB {
 }
 
 // setupGroupTestRouter 创建用于用户组路由测试的 Gin 路由引擎：
-// 注入 i18n、固定命名空间与数据库 / 策略引擎，供 handler 直接调用 GetNamespace / GetRbacPolicy。
-func setupGroupTestRouter(db *database.DB, namespace string) *gin.Engine {
+// 注入 i18n 与固定租户；策略引擎经 views.Deps（newAdminTestDeps）在注册期注入。
+func setupGroupTestRouter(db *database.DB, tenant string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, namespace)
+		c.Set(middlewares.TenantCtxName, tenant)
 		c.Next()
 	})
-	r.Use(middlewares.RbacPolicyMiddleware(newTestRbacEnforcer(db)))
 	return r
 }
 
@@ -77,31 +76,31 @@ func TestGroupBaseDetailOut_Struct(t *testing.T) {
 				CreatedAt: time.Now(),
 				UpdatedAt: time.Now(),
 			},
-			OwnerNamespace: base.DefaultNamespace,
-			Name:           "audit",
-			Description:    "审计用户组",
-			Builtin:        false,
+			OwnerTenant: base.DefaultTenant,
+			Name:        "audit",
+			Description: "审计用户组",
+			Builtin:     false,
 		}
-		So(detail.OwnerNamespace, ShouldEqual, base.DefaultNamespace)
+		So(detail.OwnerTenant, ShouldEqual, base.DefaultTenant)
 		So(detail.Name, ShouldEqual, "audit")
 		So(detail.Builtin, ShouldBeFalse)
 	})
 }
 
-// TestGroupListGet 测试用户组列表按命名空间过滤并返回关联角色。
+// TestGroupListGet 测试用户组列表按租户过滤并返回关联角色。
 func TestGroupListGet(t *testing.T) {
 	Convey("测试 GroupListGet 函数", t, func() {
 		db := createGroupTestDB(t)
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := setupGroupTestRouter(db, base.DefaultNamespace)
+		r := setupGroupTestRouter(db, base.DefaultTenant)
 		r.POST("/api/v1/admin/group/list", views.Bind(newAdminTestDeps(db, nil), GroupListGet))
 
-		Convey("应只返回本命名空间与共享用户组", func() {
-			db.Create(&core.Group{OwnerNamespace: base.DefaultNamespace, Name: "zk-test-group-own"})
-			db.Create(&core.Group{OwnerNamespace: base.WideMatchLabel, Name: "zk-test-group-shared"})
-			db.Create(&core.Group{OwnerNamespace: "other", Name: "zk-test-group-other"})
+		Convey("应只返回本租户与共享用户组", func() {
+			db.Create(&core.Group{OwnerTenant: base.DefaultTenant, Name: "zk-test-group-own"})
+			db.Create(&core.Group{OwnerTenant: base.WideMatchLabel, Name: "zk-test-group-shared"})
+			db.Create(&core.Group{OwnerTenant: "other", Name: "zk-test-group-other"})
 
 			body, _ := json.Marshal(map[string]any{
 				"page":     1,
@@ -126,7 +125,7 @@ func TestGroupListGet(t *testing.T) {
 }
 
 // TestGroupListKeywordIsolation 验证关键词检索不会突破用户组归属约束：
-// 关键字同时命中本命名空间、共享与其它命名空间的组时，只返回可见的两个；
+// 关键字同时命中本租户、共享与其它租户的组时，只返回可见的两个；
 // 旧客户端携带 greedy 时同样不放宽。
 func TestGroupListKeywordIsolation(t *testing.T) {
 	Convey("关键词检索不突破用户组归属约束", t, func() {
@@ -134,12 +133,12 @@ func TestGroupListKeywordIsolation(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := setupGroupTestRouter(db, base.DefaultNamespace)
+		r := setupGroupTestRouter(db, base.DefaultTenant)
 		r.POST("/api/v1/admin/group/list", views.Bind(newAdminTestDeps(db, nil), GroupListGet))
 
-		db.Create(&core.Group{OwnerNamespace: base.DefaultNamespace, Name: "zk-kw-group-own"})
-		db.Create(&core.Group{OwnerNamespace: base.WideMatchLabel, Name: "zk-kw-group-shared"})
-		db.Create(&core.Group{OwnerNamespace: "other", Name: "zk-kw-group-other"})
+		db.Create(&core.Group{OwnerTenant: base.DefaultTenant, Name: "zk-kw-group-own"})
+		db.Create(&core.Group{OwnerTenant: base.WideMatchLabel, Name: "zk-kw-group-shared"})
+		db.Create(&core.Group{OwnerTenant: "other", Name: "zk-kw-group-other"})
 
 		list := func(body map[string]any) utils.SearchProjectedOut {
 			data, _ := json.Marshal(body)
@@ -177,17 +176,17 @@ func TestGroupListKeywordIsolation(t *testing.T) {
 	})
 }
 
-// TestGroupCreate 测试用户组创建归属请求命名空间。
+// TestGroupCreate 测试用户组创建归属请求租户。
 func TestGroupCreate(t *testing.T) {
 	Convey("测试 GroupCreate 函数", t, func() {
 		db := createGroupTestDB(t)
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := setupGroupTestRouter(db, base.DefaultNamespace)
+		r := setupGroupTestRouter(db, base.DefaultTenant)
 		r.POST("/api/v1/admin/group/create", views.Bind(newAdminTestDeps(db, nil), GroupCreate))
 
-		Convey("应创建归属请求命名空间的非内置用户组", func() {
+		Convey("应创建归属请求租户的非内置用户组", func() {
 			body := []byte(`{"name":"zk-test-group-new","description":"新创建的用户组"}`)
 			w := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/group/create", bytes.NewReader(body))
@@ -197,7 +196,7 @@ func TestGroupCreate(t *testing.T) {
 
 			var group core.Group
 			So(db.First(&group, "name = ?", "zk-test-group-new").Error, ShouldBeNil)
-			So(group.OwnerNamespace, ShouldEqual, base.DefaultNamespace)
+			So(group.OwnerTenant, ShouldEqual, base.DefaultTenant)
 			So(group.Builtin, ShouldBeFalse)
 		})
 
@@ -219,11 +218,11 @@ func TestGroupDelete(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := setupGroupTestRouter(db, base.DefaultNamespace)
+		r := setupGroupTestRouter(db, base.DefaultTenant)
 		r.POST("/api/v1/admin/group/delete", views.Bind(newAdminTestDeps(db, nil), GroupBatchDelete))
 
 		Convey("应删除本租户用户组并保持幂等", func() {
-			db.Create(&core.Group{OwnerNamespace: base.DefaultNamespace, Name: "zk-test-group-del"})
+			db.Create(&core.Group{OwnerTenant: base.DefaultTenant, Name: "zk-test-group-del"})
 
 			w := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/group/delete",

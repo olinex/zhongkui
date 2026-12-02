@@ -263,7 +263,7 @@ TCPPacket 是TCP数据包的通用接口，封装了网络层捕获的TCP数据�
 ```go
 type TCPPacket interface {
     // Meta 返回数据包的基础元数据信息。
-    // 包含命名空间、捕获器名称、版本号和会话ID等元数据字段。
+    // 包含租户、捕获器名称、版本号和会话ID等元数据字段。
     // 这些信息用于数据包溯源和系统级管理。
     Meta() *n.BaseMeta
 

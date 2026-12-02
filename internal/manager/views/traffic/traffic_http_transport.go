@@ -23,11 +23,11 @@ import (
 // （body 已转存 S3，单条返回字节量可控），BaseTotalOut 承接 COUNT(*) OVER() 的总数
 type HttpTransportListGetListItemOut struct {
 	utils.BaseTotalOut
-	// ID 行全局唯一标识，供行详情接口按 namespace + id 定位
+	// ID 行全局唯一标识，供行详情接口按 tenant + id 定位
 	ID serializer.HexUUID `json:"id"`
 	// ---- BaseMeta ----
-	// Namespace 命名空间
-	Namespace string `json:"namespace"`
+	// Tenant 租户
+	Tenant string `json:"tenant"`
 	// Capture 抓包器
 	Capture string `json:"capture"`
 	// Version 抓包器版本
@@ -430,8 +430,8 @@ type HttpTransportListGetListItemOut struct {
 type NetworkStackListGetListItemOut struct {
 	utils.BaseTotalOut
 	// ---- BaseMeta ----
-	// Namespace 命名空间
-	Namespace string `json:"namespace"`
+	// Tenant 租户
+	Tenant string `json:"tenant"`
 	// Capture 抓包器
 	Capture string `json:"capture"`
 	// Version 抓包器版本
@@ -483,14 +483,14 @@ func HttpTransportListGet(c *gin.Context, deps views.Deps) {
 		return
 	}
 
-	// 命名空间是唯一数据隔离依据：只取自 X-Namespace 中间件，请求体中的同名字段被忽略
-	namespace, ok := middlewares.RequireNamespace(c)
+	// 租户是唯一数据隔离依据：只取自 X-Tenant 中间件，请求体中的同名字段被忽略
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
 
-	// 获取 raw 库（ClickHouse）连接并指定查询模型，基础查询固定附加命名空间过滤
-	db := deps.Raw.Database(c).Model(&network.HttpTransport{}).Where("namespace = ?", namespace)
+	// 获取 raw 库（ClickHouse）连接并指定查询模型，基础查询固定附加租户过滤
+	db := deps.Raw.Database(c).Model(&network.HttpTransport{}).Where("tenant = ?", tenant)
 
 	// 先以轻量 count 统计总数：ClickHouse 只扫过滤列与 granule 标记，
 	// 避免 COUNT(*) OVER() 窗口函数在 LIMIT 前物化全部命中行的所有列（body/headers 等宽列）。
@@ -522,7 +522,7 @@ func HttpTransportListGet(c *gin.Context, deps views.Deps) {
 }
 
 // HttpTransportStackListGet 处理 HTTP 传输关联网络堆栈列表查询请求
-// 以 HttpTransport 携带的 traceId（+ namespace/sessionId/时间范围）为键，
+// 以 HttpTransport 携带的 traceId（+ tenant/sessionId/时间范围）为键，
 // 查询 raw 库（ClickHouse）中该 TCP 流的全部 NetworkStack 记录；
 // 前端借助 HttpTransport.AppTailer 的 payload offset 与记录的
 // payloadStartOffset/payloadEndOffset 相交，定位请求/响应各自的数据包。
@@ -540,14 +540,14 @@ func HttpTransportStackListGet(c *gin.Context, deps views.Deps) {
 		return
 	}
 
-	// 命名空间是唯一数据隔离依据：只取自 X-Namespace 中间件，请求体中的同名字段被忽略
-	namespace, ok := middlewares.RequireNamespace(c)
+	// 租户是唯一数据隔离依据：只取自 X-Tenant 中间件，请求体中的同名字段被忽略
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
 
-	// 获取 raw 库（ClickHouse）连接并指定查询模型，基础查询固定附加命名空间过滤
-	db := deps.Raw.Database(c).Model(&network.NetworkStack{}).Where("namespace = ?", namespace)
+	// 获取 raw 库（ClickHouse）连接并指定查询模型，基础查询固定附加租户过滤
+	db := deps.Raw.Database(c).Model(&network.NetworkStack{}).Where("tenant = ?", tenant)
 
 	// 先以轻量 count 统计总数：ClickHouse 只扫过滤列与 granule 标记，
 	// 避免 COUNT(*) OVER() 窗口函数在 LIMIT 前物化全部命中行的所有列（payload 等宽列）。
@@ -585,7 +585,7 @@ func NewHttpTransportListGetListItemOut(p *network.HttpTransport) *HttpTransport
 		// RowMeta
 		ID: p.ID,
 		// BaseMeta
-		Namespace: p.Namespace,
+		Tenant:    p.Tenant,
 		Capture:   p.Capture,
 		Version:   p.Version,
 		SessionID: p.SessionID,
@@ -799,7 +799,7 @@ func NewHttpTransportListGetListItemOut(p *network.HttpTransport) *HttpTransport
 func newNetworkStackListGetListItemOut(p *network.NetworkStack) *NetworkStackListGetListItemOut {
 	return &NetworkStackListGetListItemOut{
 		// BaseMeta
-		Namespace: p.Namespace,
+		Tenant:    p.Tenant,
 		Capture:   p.Capture,
 		Version:   p.Version,
 		SessionID: p.SessionID,
@@ -823,14 +823,14 @@ func newNetworkStackListGetListItemOut(p *network.NetworkStack) *NetworkStackLis
 }
 
 // HttpTransportDetailGetIn HTTP 传输详情查询入参
-// 按中间件命名空间 + 行唯一 ID 精确查询单条 HTTP 传输记录
+// 按中间件租户 + 行唯一 ID 精确查询单条 HTTP 传输记录
 type HttpTransportDetailGetIn struct {
 	// ID 行全局唯一标识
 	ID serializer.HexUUID `json:"id" binding:"required"`
 }
 
 // HttpTransportDetailGet 处理 HTTP 传输详情查询请求
-// 以中间件命名空间 + id 精确定位单条记录；列表投影后行详情/收藏样例/堆栈下钻等
+// 以中间件租户 + id 精确定位单条记录；列表投影后行详情/收藏样例/堆栈下钻等
 // 消费方经此接口补齐全量字段
 func HttpTransportDetailGet(c *gin.Context, deps views.Deps) {
 	var in HttpTransportDetailGetIn
@@ -838,13 +838,13 @@ func HttpTransportDetailGet(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
 	db := deps.Raw.Database(c).Model(&network.HttpTransport{})
 	var row network.HttpTransport
-	if err := db.Where("namespace = ? AND id = ?", namespace, in.ID).Take(&row).Error; err != nil {
+	if err := db.Where("tenant = ? AND id = ?", tenant, in.ID).Take(&row).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return

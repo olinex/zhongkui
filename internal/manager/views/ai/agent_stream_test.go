@@ -25,7 +25,7 @@ func TestNewChatInputPassesSkillID(t *testing.T) {
 	session := &modelsai.AgentSession{}
 	session.ID = 3
 	session.UserID = 7
-	session.NamespaceName = knowledgeTestNamespace
+	session.TenantName = knowledgeTestTenant
 
 	in := newChatInput(session, AgentChatIn{Query: "q", SkillID: 42})
 	if in.SkillID != 42 {
@@ -34,7 +34,7 @@ func TestNewChatInputPassesSkillID(t *testing.T) {
 	if in.SkillName != "" || in.SkillDescription != "" || in.SkillContent != "" {
 		t.Fatalf("skill fields should stay empty before the DB lookup: %+v", in)
 	}
-	if in.SessionID != 3 || in.UserID != 7 || in.NamespaceName != knowledgeTestNamespace || in.Query != "q" {
+	if in.SessionID != 3 || in.UserID != 7 || in.TenantName != knowledgeTestTenant || in.Query != "q" {
 		t.Fatalf("chat input identity = %+v", in)
 	}
 }
@@ -59,7 +59,7 @@ func TestRequireChatSkillRejectsUnavailable(t *testing.T) {
 			t.Fatalf("bad test id: %v", convErr)
 		}
 		var ok bool
-		selected, ok = resolveChatSkill(c, comps, knowledgeTestNamespace, AgentChatIn{SkillID: uint(id)})
+		selected, ok = resolveChatSkill(c, comps, knowledgeTestTenant, AgentChatIn{SkillID: uint(id)})
 		if ok && selected != nil {
 			c.Status(http.StatusOK)
 		}
@@ -76,7 +76,7 @@ func TestRequireChatSkillRejectsUnavailable(t *testing.T) {
 		t.Fatalf("missing skill status = %d, want 400", code)
 	}
 
-	created, err := store.Create(context.Background(), knowledgeTestNamespace, skillstore.CreateInput{
+	created, err := store.Create(context.Background(), knowledgeTestTenant, skillstore.CreateInput{
 		Name: "chat-skill", Description: "说明", Content: "正文",
 	})
 	if err != nil {
@@ -89,7 +89,7 @@ func TestRequireChatSkillRejectsUnavailable(t *testing.T) {
 		t.Fatalf("selected skill = %+v", selected)
 	}
 
-	if err := store.SetEnabled(context.Background(), knowledgeTestNamespace, created.ID, false); err != nil {
+	if err := store.SetEnabled(context.Background(), knowledgeTestTenant, created.ID, false); err != nil {
 		t.Fatalf("SetEnabled: %v", err)
 	}
 	if code := call(created.ID); code != http.StatusBadRequest {
@@ -98,7 +98,7 @@ func TestRequireChatSkillRejectsUnavailable(t *testing.T) {
 
 	// 技能存储缺失（组件未装配）同样拒绝
 	empty := &ai.Components{}
-	selection, ok := resolveChatSkill(newGinContext(t), empty, knowledgeTestNamespace, AgentChatIn{SkillID: created.ID})
+	selection, ok := resolveChatSkill(newGinContext(t), empty, knowledgeTestTenant, AgentChatIn{SkillID: created.ID})
 	if ok || selection != nil {
 		t.Fatal("resolveChatSkill returned a custom skill without a store")
 	}
@@ -113,10 +113,10 @@ func TestResolveChatSkillBuiltin(t *testing.T) {
 		t.Fatalf("NewStore: %v", err)
 	}
 	row := modelsai.AgentSkill{
-		NamespaceName: base.SystemNamespace,
-		Source:        modelsai.SkillSourceBuiltin,
-		Name:          "chat_builtin_test",
-		Description:   "用于验证内置技能解析",
+		TenantName:  base.SystemTenant,
+		Source:      modelsai.SkillSourceBuiltin,
+		Name:        "chat_builtin_test",
+		Description: "用于验证内置技能解析",
 	}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatalf("seed builtin skill row: %v", err)
@@ -130,7 +130,7 @@ func TestResolveChatSkillBuiltin(t *testing.T) {
 	})
 
 	selection, ok := resolveChatSkill(
-		newGinContext(t), &ai.Components{Skills: store}, knowledgeTestNamespace,
+		newGinContext(t), &ai.Components{Skills: store}, knowledgeTestTenant,
 		AgentChatIn{SkillID: row.ID},
 	)
 	if !ok || selection == nil {
@@ -149,10 +149,10 @@ func TestResolveChatSkillRejectsUnavailableID(t *testing.T) {
 		t.Fatalf("NewStore: %v", err)
 	}
 	disabled := modelsai.AgentSkill{
-		NamespaceName: base.SystemNamespace,
-		Source:        modelsai.SkillSourceBuiltin,
-		Name:          "chat_builtin_disabled",
-		Description:   "停用内置技能",
+		TenantName:  base.SystemTenant,
+		Source:      modelsai.SkillSourceBuiltin,
+		Name:        "chat_builtin_disabled",
+		Description: "停用内置技能",
 	}
 	if err := db.Create(&disabled).Error; err != nil {
 		t.Fatalf("seed disabled builtin skill row: %v", err)
@@ -164,10 +164,10 @@ func TestResolveChatSkillRejectsUnavailableID(t *testing.T) {
 		t.Fatalf("disable builtin skill row: %v", err)
 	}
 	noContent := modelsai.AgentSkill{
-		NamespaceName: base.SystemNamespace,
-		Source:        modelsai.SkillSourceBuiltin,
-		Name:          "chat_builtin_no_content",
-		Description:   "缺少代码正文",
+		TenantName:  base.SystemTenant,
+		Source:      modelsai.SkillSourceBuiltin,
+		Name:        "chat_builtin_no_content",
+		Description: "缺少代码正文",
 	}
 	if err := db.Create(&noContent).Error; err != nil {
 		t.Fatalf("seed builtin skill row without content: %v", err)
@@ -180,7 +180,7 @@ func TestResolveChatSkillRejectsUnavailableID(t *testing.T) {
 
 	for _, id := range []uint{999999, disabled.ID, noContent.ID} {
 		selection, ok := resolveChatSkill(
-			newGinContext(t), &ai.Components{Skills: store}, knowledgeTestNamespace,
+			newGinContext(t), &ai.Components{Skills: store}, knowledgeTestTenant,
 			AgentChatIn{SkillID: id},
 		)
 		if ok || selection != nil {

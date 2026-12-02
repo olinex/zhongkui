@@ -9,11 +9,11 @@ import (
 // 用户组是 Casbin 的权限主体，其 p 行由关联角色的权限模板物化生成。
 type Group struct {
 	database.BaseModel
-	// OwnerNamespace 是用户组归属命名空间
-	// system 表示平台系统用户组，* 表示共享内置用户组，其余为租户命名空间
-	OwnerNamespace string `gorm:"column:owner_namespace;type:VARCHAR(64);uniqueIndex:uq_groups_owner_namespace_name;index:idx_groups_owner_namespace"`
-	// Name 是组名称，在归属命名空间内唯一，最大长度为32个字符，不能为空
-	Name string `gorm:"type:VARCHAR(32);uniqueIndex:uq_groups_owner_namespace_name"`
+	// OwnerTenant 是用户组归属租户
+	// system 表示平台系统用户组，* 表示共享内置用户组，其余为租户
+	OwnerTenant string `gorm:"column:owner_tenant;type:VARCHAR(64);uniqueIndex:uq_groups_owner_tenant_name;index:idx_groups_owner_tenant"`
+	// Name 是组名称，在归属租户内唯一，最大长度为32个字符，不能为空
+	Name string `gorm:"type:VARCHAR(32);uniqueIndex:uq_groups_owner_tenant_name"`
 	// Description 是组的可选描述信息，最大长度为256个字符
 	Description string `gorm:"type:VARCHAR(256)"`
 	// Builtin 表示是否为内置用户组，内置组不可删除、改名或修改角色关联

@@ -385,8 +385,8 @@ MemoryService 是 agentkit 和 turns 所需的 记忆/压缩能力。
 
 ```go
 type MemoryService interface {
-    // Recall 按命名空间与查询召回相关长时记忆。
-    Recall(ctx context.Context, namespaceName string, agentKind modelsai.AgentKind, sessionID, userID uint, query string) ([]contract.MemoryHit, error)
+    // Recall 按租户与查询召回相关长时记忆。
+    Recall(ctx context.Context, tenantName string, agentKind modelsai.AgentKind, sessionID, userID uint, query string) ([]contract.MemoryHit, error)
     // Summarize 为会话生成滚动摘要。
     Summarize(ctx context.Context, session *modelsai.AgentSession, evicted []*modelsai.AgentMessage) (string, uint, error)
     // CompactStream 以流式方式压缩上下文。
@@ -423,8 +423,8 @@ Request 是一轮对话的业务上下文。它有意与消息类型无关；tur
 type Request struct {
     // Query 是当前用户查询。
     Query string
-    // NamespaceName 限定知识检索和记忆的命名空间。
-    NamespaceName string
+    // TenantName 限定知识检索和记忆的租户。
+    TenantName string
     // DocIDs 可选地限定知识检索的文档范围。
     DocIDs []uint
     // SessionID 是持久化的会话 ID（无状态运行时为 0）。

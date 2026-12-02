@@ -4,21 +4,21 @@
 
 ## Index
 
-- [func AuthorizeTrafficBodyObject\(namespace, model, field, objectKey string\) \*response.CodeError](<#AuthorizeTrafficBodyObject>)
-- [func FindGroupByName\(db \*database.DB, namespace, name string\) \(\*core.Group, error\)](<#FindGroupByName>)
-- [func ResolveGroupOwnerCandidates\(namespace string\) \[\]string](<#ResolveGroupOwnerCandidates>)
+- [func AuthorizeTrafficBodyObject\(tenant, model, field, objectKey string\) \*response.CodeError](<#AuthorizeTrafficBodyObject>)
+- [func FindGroupByName\(db \*database.DB, tenant, name string\) \(\*core.Group, error\)](<#FindGroupByName>)
+- [func ResolveGroupOwnerCandidates\(tenant string\) \[\]string](<#ResolveGroupOwnerCandidates>)
 
 
 <a name="AuthorizeTrafficBodyObject"></a>
 ## func [AuthorizeTrafficBodyObject](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/utils/s3authz.go#L62>)
 
 ```go
-func AuthorizeTrafficBodyObject(namespace, model, field, objectKey string) *response.CodeError
+func AuthorizeTrafficBodyObject(tenant, model, field, objectKey string) *response.CodeError
 ```
 
-AuthorizeTrafficBodyObject 校验流量正文对象键指向指定命名空间下目标模型的该字段。
+AuthorizeTrafficBodyObject 校验流量正文对象键指向指定租户下目标模型的该字段。
 
-namespace 为请求所属命名空间；model 接受明文查看注册名或 tagengine 类型键； field 为字段 json 名；objectKey 为待校验对象键。 判定全部在内存中完成（前缀 → 字段绑定，末段 → 命名空间比对），不读数据库； 不匹配统一返回 404（避免向调用方泄露对象键是否存在）。
+tenant 为请求所属租户；model 接受明文查看注册名或 tagengine 类型键； field 为字段 json 名；objectKey 为待校验对象键。 判定全部在内存中完成（前缀 → 字段绑定，末段 → 租户比对），不读数据库； 不匹配统一返回 404（避免向调用方泄露对象键是否存在）。
 
 供明文查看（读取）与标签规则样例创建（服务端复制）共用。
 
@@ -26,17 +26,17 @@ namespace 为请求所属命名空间；model 接受明文查看注册名或 tag
 ## func [FindGroupByName](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/utils/rbac.go#L48>)
 
 ```go
-func FindGroupByName(db *database.DB, namespace, name string) (*core.Group, error)
+func FindGroupByName(db *database.DB, tenant, name string) (*core.Group, error)
 ```
 
-FindGroupByName 在请求命名空间下按名称解析用户组（本命名空间优先，其次共享内置组）。
+FindGroupByName 在请求租户下按名称解析用户组（本租户优先，其次共享内置组）。
 
-单次查询完成「本命名空间优先、共享组兜底」：WHERE 收窄到候选归属，再按是否命中 请求命名空间排序取首行，避免按候选归属逐个回库（N 次往返）。 未命中时返回 gorm.ErrRecordNotFound，由调用方决定转为 404 或越权拒绝。
+单次查询完成「本租户优先、共享组兜底」：WHERE 收窄到候选归属，再按是否命中 请求租户排序取首行，避免按候选归属逐个回库（N 次往返）。 未命中时返回 gorm.ErrRecordNotFound，由调用方决定转为 404 或越权拒绝。
 
 参数:
 
 - db: 数据库连接
-- namespace: 请求命名空间
+- tenant: 请求租户
 - name: 用户组名称
 
 返回值:
@@ -48,14 +48,14 @@ FindGroupByName 在请求命名空间下按名称解析用户组（本命名空�
 ## func [ResolveGroupOwnerCandidates](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/utils/rbac.go#L27>)
 
 ```go
-func ResolveGroupOwnerCandidates(namespace string) []string
+func ResolveGroupOwnerCandidates(tenant string) []string
 ```
 
-ResolveGroupOwnerCandidates 返回在指定请求命名空间下可解析的用户组归属优先级： 请求命名空间本身优先，其次共享内置组 "\*"；system 命名空间只解析 system 组。
+ResolveGroupOwnerCandidates 返回在指定请求租户下可解析的用户组归属优先级： 请求租户本身优先，其次共享内置组 "\*"；system 租户只解析 system 组。
 
 参数:
 
-- namespace: 请求命名空间
+- tenant: 请求租户
 
 返回值:
 

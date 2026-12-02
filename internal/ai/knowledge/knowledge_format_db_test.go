@@ -20,11 +20,11 @@ import (
 func createFormatTestDoc(t *testing.T, ctx context.Context, db *database.DB, title string, format docconv.Format) uint {
 	t.Helper()
 	doc := &ai.KnowledgeDocument{
-		NamespaceName: "default",
-		Title:         title,
-		Content:       serializer.NewCrypto([]byte(title)),
-		Format:        string(format),
-		Status:        string(ai.KnowledgeDocStatusReady),
+		TenantName: "default",
+		Title:      title,
+		Content:    serializer.NewCrypto([]byte(title)),
+		Format:     string(format),
+		Status:     string(ai.KnowledgeDocStatusReady),
 	}
 	if err := db.WithContext(ctx).Create(doc).Error; err != nil {
 		t.Fatalf("create document %q error = %v", title, err)
@@ -36,12 +36,12 @@ func createFormatTestDoc(t *testing.T, ctx context.Context, db *database.DB, tit
 func createFormatTestChunk(t *testing.T, ctx context.Context, db *database.DB, docID uint, text string) {
 	t.Helper()
 	chunk := &ai.KnowledgeChunk{
-		DocumentID:    docID,
-		NamespaceName: "default",
-		ChunkIndex:    0,
-		HeadingPath:   serializer.NewCrypto([]byte("## 测试")),
-		Content:       serializer.NewCrypto([]byte(text)),
-		Embedding:     make([]float32, 1536),
+		DocumentID:  docID,
+		TenantName:  "default",
+		ChunkIndex:  0,
+		HeadingPath: serializer.NewCrypto([]byte("## 测试")),
+		Content:     serializer.NewCrypto([]byte(text)),
+		Embedding:   make([]float32, 1536),
 	}
 	if err := db.WithContext(ctx).Create(chunk).Error; err != nil {
 		t.Fatalf("create chunk for document %d error = %v", docID, err)
@@ -62,7 +62,7 @@ func TestRetriever_FormatFilter(t *testing.T) {
 
 	retriever := &Retriever{db: db}
 	options := func(format docconv.Format) *RetrieveOptions {
-		return &RetrieveOptions{NamespaceName: "default", Format: format, TopK: 10, Candidates: 10}
+		return &RetrieveOptions{TenantName: "default", Format: format, TopK: 10, Candidates: 10}
 	}
 
 	vector, err := retriever.vectorRetrieve(ctx, options(docconv.FormatNativeApi), make([]float64, 1536))

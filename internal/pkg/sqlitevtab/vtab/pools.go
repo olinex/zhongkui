@@ -1,6 +1,6 @@
-// Package vtab（本文件）提供按命名空间隔离的 SQLite vtable 池持有者 Pools。
-// 每个命名空间独立持有一个 *sqlitevtab.SQLitePool，vtable 以裸名注册，消除 rego
-// 规则中冗余的 {namespace}__ 前缀，同时保证不同命名空间的连接与凭据互不串扰。
+// Package vtab（本文件）提供按租户隔离的 SQLite vtable 池持有者 Pools。
+// 每个租户独立持有一个 *sqlitevtab.SQLitePool，vtable 以裸名注册，消除 rego
+// 规则中冗余的 {tenant}__ 前缀，同时保证不同租户的连接与凭据互不串扰。
 // Pools 自身不持有数据库引用：扫描启用数据源由外部的 datasource.Reload 驱动，
 // 避免与模型层产生依赖倒置。
 
@@ -21,14 +21,14 @@ import (
 // ErrSQLiteStoreNotInjected 表示 sqlite_file 数据源所需的 S3 对象缓存未注入（S3 未启用）。
 var ErrSQLiteStoreNotInjected = errors.New("sqlite_file: S3 object cache not injected")
 
-// Pools 是按命名空间持有 SQLitePool 的进程级持有者。粒度：namespace → *SQLitePool。
+// Pools 是按租户持有 SQLitePool 的进程级持有者。粒度：tenant → *SQLitePool。
 // 并发安全：Pool 在读锁命中快速返回，未命中时进入写锁临界区内 double-check 建池，
 // 防止并发首建泄漏重复池。另持有 objectStore（可为 nil）：sqlite_file 数据源注册时的
 // S3 对象拉取/解密与删除时的对象清理经它完成。
 type Pools struct {
 	// mu 保护 pools 的读写锁。
 	mu sync.RWMutex
-	// pools 按命名空间持有的 SQLitePool。
+	// pools 按租户持有的 SQLitePool。
 	pools map[string]*sqlitevtab.SQLitePool
 	// objectStore 通用 S3 对象缓存（可为 nil，表示 S3 未启用）。
 	objectStore *s3.ObjectCache
@@ -48,7 +48,7 @@ func (p *Pools) store() *s3.ObjectCache {
 	return p.objectStore
 }
 
-// StoreSQLiteObject 把命名空间+数据源名对应 S3 对象的明文读取流流式加密上传并失效旧缓存。
+// StoreSQLiteObject 把租户+数据源名对应 S3 对象的明文读取流流式加密上传并失效旧缓存。
 // sqlite_file 数据源创建/更新时调用；store 未注入或 S3 未配置时返回 ErrSQLiteStoreNotInjected。
 func (p *Pools) StoreSQLiteObject(ctx context.Context, ns, name string, r io.Reader) error {
 	s := p.store()
@@ -63,7 +63,7 @@ func (p *Pools) StoreSQLiteObject(ctx context.Context, ns, name string, r io.Rea
 	return s.Store(ctx, SQLiteObjectKey(ns, name), r, cryptoKey)
 }
 
-// RemoveSQLiteObject 删除指定命名空间+数据源名对应 S3 对象的加密副本并失效本地缓存。
+// RemoveSQLiteObject 删除指定租户+数据源名对应 S3 对象的加密副本并失效本地缓存。
 // 数据源删除/注销后调用，实现对象与配置共存亡。store 未注入或 S3 未配置时返回
 // ErrSQLiteStoreNotInjected。
 func (p *Pools) RemoveSQLiteObject(ctx context.Context, ns, name string) error {
@@ -79,8 +79,8 @@ func (p *Pools) RemoveSQLiteObject(ctx context.Context, ns, name string) error {
 	return s.Remove(ctx, SQLiteObjectKey(ns, name), cryptoKey)
 }
 
-// Pool 返回指定命名空间的 SQLitePool，不存在则惰性创建（写锁内 double-check）。
-// 返回的 *SQLitePool 已就绪可注册/查询；命名空间应为布尔非空（空命名空间由调用方
+// Pool 返回指定租户的 SQLitePool，不存在则惰性创建（写锁内 double-check）。
+// 返回的 *SQLitePool 已就绪可注册/查询；租户应为布尔非空（空租户由调用方
 // （engine/视图层）归一化）。
 func (p *Pools) Pool(ns string) *sqlitevtab.SQLitePool {
 	p.mu.RLock()
@@ -99,8 +99,8 @@ func (p *Pools) Pool(ns string) *sqlitevtab.SQLitePool {
 	return pool
 }
 
-// Register 在指定命名空间的池上以裸名注册一张 vtable。配置解析/建连接池逻辑见
-// registerInto；注册成功后该命名空间的规则即可经 sqlite.query 以裸 name 查询。
+// Register 在指定租户的池上以裸名注册一张 vtable。配置解析/建连接池逻辑见
+// registerInto；注册成功后该租户的规则即可经 sqlite.query 以裸 name 查询。
 func (p *Pools) Register(ctx context.Context, ns, name, typ string, cfgData []byte) error {
 	return registerInto(
 		ctx,
@@ -109,7 +109,7 @@ func (p *Pools) Register(ctx context.Context, ns, name, typ string, cfgData []by
 		ns, name, typ, cfgData)
 }
 
-// Unregister 从指定命名空间的池上注销一张 vtable（裸名）。命名空间池不存在或其下
+// Unregister 从指定租户的池上注销一张 vtable（裸名）。租户池不存在或其下
 // 该数据源未注册时幂等忽略。
 func (p *Pools) Unregister(ctx context.Context, ns, name string) error {
 	p.mu.RLock()
@@ -125,7 +125,7 @@ func (p *Pools) Unregister(ctx context.Context, ns, name string) error {
 	return errors.WithStack(err)
 }
 
-// Close 关闭全部命名空间池（幂等）。实现对 Pools 的所有权清理。
+// Close 关闭全部租户池（幂等）。实现对 Pools 的所有权清理。
 func (p *Pools) Close(ctx context.Context) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

@@ -14,8 +14,8 @@ import (
 // 用于返回用户策略的详细信息，继承BaseItemOut基础字段
 type UserRbacPolicyDetailOut struct {
 	utils.BaseItemOut
-	V1 string `json:"name"`      // 用户名或用户标识
-	V2 string `json:"namespace"` // 命名空间，用于隔离不同环境或租户的策略
+	V1 string `json:"name"`   // 用户名或用户标识
+	V2 string `json:"tenant"` // 租户，用于隔离不同环境或租户的策略
 }
 
 // RbacPolicyTemplateDetailOut 表示RBAC策略模板详情输出结构
@@ -24,7 +24,7 @@ type RbacPolicyTemplateDetailOut struct {
 	utils.BaseItemOut
 	Target string `json:"target"` // 目标对象名，表示被访问的资源
 	Action string `json:"action"` // 操作名，表示对资源的操作类型
-	Scope  string `json:"scope"`  // 适用范围：system（平台接口权限点）或 namespace（租户 / 业务接口权限点）
+	Scope  string `json:"scope"`  // 适用范围：system（平台接口权限点）或 tenant（租户 / 业务接口权限点）
 }
 
 // RbacPolicyTemplateListOut 表示RBAC策略模板列表输出结构
@@ -63,7 +63,7 @@ func RbacPolicyTemplateListGet(c *gin.Context, deps views.Deps) {
 	// 获取数据库实例并指定模型；模板列表只暴露租户 / 业务接口权限点，
 	// 平台接口权限点（scope=system）与通配模板不进入角色可组合范围。
 	db := deps.Core.Database(c).Model(&core.RbacPolicyTemplate{}).
-		Where("scope = ?", base.ScopeNamespace)
+		Where("scope = ?", base.ScopeTenant)
 	// 构建搜索查询
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)

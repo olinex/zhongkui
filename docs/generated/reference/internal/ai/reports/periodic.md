@@ -19,32 +19,32 @@
 - [type Store](<#Store>)
   - [func NewStore\(db \*database.DB\) \(\*Store, error\)](<#NewStore>)
   - [func \(s \*Store\) Cleanup\(ctx context.Context, now time.Time, objects ObjectRemover, sessions SessionRemover, perPlanLimit int\) \(CleanupResult, error\)](<#Store.Cleanup>)
-  - [func \(s \*Store\) CreatePlan\(ctx context.Context, namespace string, userID uint, in PlanInput\) \(\*modelsai.PeriodicReportPlan, error\)](<#Store.CreatePlan>)
+  - [func \(s \*Store\) CreatePlan\(ctx context.Context, tenant string, userID uint, in PlanInput\) \(\*modelsai.PeriodicReportPlan, error\)](<#Store.CreatePlan>)
   - [func \(s \*Store\) CreateRunIfAbsent\(ctx context.Context, run \*modelsai.PeriodicReportRun\) \(bool, error\)](<#Store.CreateRunIfAbsent>)
-  - [func \(s \*Store\) DeletePlan\(ctx context.Context, namespace string, id uint\) \(\*modelsai.PeriodicReportPlan, error\)](<#Store.DeletePlan>)
+  - [func \(s \*Store\) DeletePlan\(ctx context.Context, tenant string, id uint\) \(\*modelsai.PeriodicReportPlan, error\)](<#Store.DeletePlan>)
   - [func \(s \*Store\) DeleteRun\(ctx context.Context, id uint\) error](<#Store.DeleteRun>)
-  - [func \(s \*Store\) EligibleSkills\(ctx context.Context, namespace string\) \(\[\]\*modelsai.AgentSkill, error\)](<#Store.EligibleSkills>)
-  - [func \(s \*Store\) GetPlan\(ctx context.Context, namespace string, id uint\) \(\*modelsai.PeriodicReportPlan, error\)](<#Store.GetPlan>)
+  - [func \(s \*Store\) EligibleSkills\(ctx context.Context, tenant string\) \(\[\]\*modelsai.AgentSkill, error\)](<#Store.EligibleSkills>)
+  - [func \(s \*Store\) GetPlan\(ctx context.Context, tenant string, id uint\) \(\*modelsai.PeriodicReportPlan, error\)](<#Store.GetPlan>)
   - [func \(s \*Store\) GetPlanByID\(ctx context.Context, id uint\) \(\*modelsai.PeriodicReportPlan, error\)](<#Store.GetPlanByID>)
-  - [func \(s \*Store\) GetRun\(ctx context.Context, namespace string, id uint\) \(\*modelsai.PeriodicReportRun, error\)](<#Store.GetRun>)
+  - [func \(s \*Store\) GetRun\(ctx context.Context, tenant string, id uint\) \(\*modelsai.PeriodicReportRun, error\)](<#Store.GetRun>)
   - [func \(s \*Store\) ListAllPlans\(ctx context.Context\) \(\[\]\*modelsai.PeriodicReportPlan, error\)](<#Store.ListAllPlans>)
   - [func \(s \*Store\) ListDispatchablePlans\(ctx context.Context, now time.Time, limit int\) \(\[\]\*modelsai.PeriodicReportPlan, error\)](<#Store.ListDispatchablePlans>)
   - [func \(s \*Store\) ListExpiredPlans\(ctx context.Context, now time.Time\) \(\[\]\*modelsai.PeriodicReportPlan, error\)](<#Store.ListExpiredPlans>)
   - [func \(s \*Store\) ListExpiredRuns\(ctx context.Context, planID uint, before time.Time, limit int\) \(\[\]\*modelsai.PeriodicReportRun, error\)](<#Store.ListExpiredRuns>)
-  - [func \(s \*Store\) ListWatchedPlanIDs\(ctx context.Context, namespace string, userID uint\) \(\[\]uint, error\)](<#Store.ListWatchedPlanIDs>)
-  - [func \(s \*Store\) ListWatchedPlans\(ctx context.Context, namespace string, userID uint\) \(\[\]\*modelsai.PeriodicReportPlan, error\)](<#Store.ListWatchedPlans>)
+  - [func \(s \*Store\) ListWatchedPlanIDs\(ctx context.Context, tenant string, userID uint\) \(\[\]uint, error\)](<#Store.ListWatchedPlanIDs>)
+  - [func \(s \*Store\) ListWatchedPlans\(ctx context.Context, tenant string, userID uint\) \(\[\]\*modelsai.PeriodicReportPlan, error\)](<#Store.ListWatchedPlans>)
   - [func \(s \*Store\) MarkRunFailed\(ctx context.Context, id uint, reason string, finishedAt time.Time\) error](<#Store.MarkRunFailed>)
   - [func \(s \*Store\) MarkRunRunning\(ctx context.Context, id uint, startedAt time.Time\) error](<#Store.MarkRunRunning>)
   - [func \(s \*Store\) MarkRunSuccess\(ctx context.Context, id uint, objectKey, title string, size int64, finishedAt time.Time\) \(bool, error\)](<#Store.MarkRunSuccess>)
-  - [func \(s \*Store\) PlanNamesByIDs\(ctx context.Context, namespace string, ids \[\]uint\) \(map\[uint\]string, error\)](<#Store.PlanNamesByIDs>)
+  - [func \(s \*Store\) PlanNamesByIDs\(ctx context.Context, tenant string, ids \[\]uint\) \(map\[uint\]string, error\)](<#Store.PlanNamesByIDs>)
   - [func \(s \*Store\) SetNextRunAtIfNull\(ctx context.Context, planID uint, next time.Time\) error](<#Store.SetNextRunAtIfNull>)
   - [func \(s \*Store\) SetNextRunAtIfUnchanged\(ctx context.Context, planID uint, old, next time.Time\) \(bool, error\)](<#Store.SetNextRunAtIfUnchanged>)
-  - [func \(s \*Store\) SetPlanEnabled\(ctx context.Context, namespace string, id uint, enabled bool\) \(\*modelsai.PeriodicReportPlan, error\)](<#Store.SetPlanEnabled>)
+  - [func \(s \*Store\) SetPlanEnabled\(ctx context.Context, tenant string, id uint, enabled bool\) \(\*modelsai.PeriodicReportPlan, error\)](<#Store.SetPlanEnabled>)
   - [func \(s \*Store\) SetRunSession\(ctx context.Context, runID, sessionID uint\) error](<#Store.SetRunSession>)
-  - [func \(s \*Store\) SetWatch\(ctx context.Context, namespace string, userID, planID uint, watched bool\) error](<#Store.SetWatch>)
+  - [func \(s \*Store\) SetWatch\(ctx context.Context, tenant string, userID, planID uint, watched bool\) error](<#Store.SetWatch>)
   - [func \(s \*Store\) SkillNamesByIDs\(ctx context.Context, ids \[\]uint\) \(map\[uint\]string, error\)](<#Store.SkillNamesByIDs>)
-  - [func \(s \*Store\) UpdatePlan\(ctx context.Context, namespace string, id uint, in PlanInput\) \(\*modelsai.PeriodicReportPlan, error\)](<#Store.UpdatePlan>)
-  - [func \(s \*Store\) ValidatePlanInput\(ctx context.Context, namespace string, in PlanInput\) \(\*modelsai.AgentSkill, error\)](<#Store.ValidatePlanInput>)
+  - [func \(s \*Store\) UpdatePlan\(ctx context.Context, tenant string, id uint, in PlanInput\) \(\*modelsai.PeriodicReportPlan, error\)](<#Store.UpdatePlan>)
+  - [func \(s \*Store\) ValidatePlanInput\(ctx context.Context, tenant string, in PlanInput\) \(\*modelsai.AgentSkill, error\)](<#Store.ValidatePlanInput>)
 
 
 ## Constants
@@ -89,9 +89,9 @@ const (
 
 ```go
 var (
-    // ErrPlanNotFound 报告计划不存在或不属于给定命名空间
+    // ErrPlanNotFound 报告计划不存在或不属于给定租户
     ErrPlanNotFound = errors.New("periodic-report: plan not found")
-    // ErrRunNotFound 报告运行记录不存在或不属于给定命名空间
+    // ErrRunNotFound 报告运行记录不存在或不属于给定租户
     ErrRunNotFound = errors.New("periodic-report: run not found")
     // ErrSkillNotEligible 技能不满足周期执行资格（非自定义、停用、不可周期执行、固定参数缺少
     // 合法时间窗口或输入字段缺少唯一 nowTime）
@@ -227,15 +227,15 @@ SessionRemover 抽象报告运行会话的删除能力，生产实现为 \*sessi
 
 ```go
 type SessionRemover interface {
-    // DeleteSession 删除指定命名空间与属主下的会话及其从属数据。
-    DeleteSession(ctx context.Context, id uint, namespaceName string, userID uint) error
+    // DeleteSession 删除指定租户与属主下的会话及其从属数据。
+    DeleteSession(ctx context.Context, id uint, tenantName string, userID uint) error
 }
 ```
 
 <a name="Store"></a>
 ## type [Store](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/reports/periodic/store.go#L26-L29>)
 
-Store 提供报告计划、运行记录与关注关系的持久化读写，全部操作基于 GORM（database.DB）。 所有计划与运行记录读写都以命名空间为隔离维度，跨命名空间一律按不存在处理。
+Store 提供报告计划、运行记录与关注关系的持久化读写，全部操作基于 GORM（database.DB）。 所有计划与运行记录读写都以租户为隔离维度，跨租户一律按不存在处理。
 
 ```go
 type Store struct {
@@ -265,10 +265,10 @@ Cleanup 执行到期计划停用与超期报告清理：先把到期计划停用
 ### func \(\*Store\) [CreatePlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/reports/periodic/store.go#L161>)
 
 ```go
-func (s *Store) CreatePlan(ctx context.Context, namespace string, userID uint, in PlanInput) (*modelsai.PeriodicReportPlan, error)
+func (s *Store) CreatePlan(ctx context.Context, tenant string, userID uint, in PlanInput) (*modelsai.PeriodicReportPlan, error)
 ```
 
-CreatePlan 在给定命名空间下创建一条启用的报告计划：校验通过后落库，输入实参编码为 JSON 对象（空实参存空对象）；技能名称不落库，展示时按 skill\_id 关联读取。
+CreatePlan 在给定租户下创建一条启用的报告计划：校验通过后落库，输入实参编码为 JSON 对象（空实参存空对象）；技能名称不落库，展示时按 skill\_id 关联读取。
 
 <a name="Store.CreateRunIfAbsent"></a>
 ### func \(\*Store\) [CreateRunIfAbsent](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/reports/periodic/store.go#L339>)
@@ -283,10 +283,10 @@ CreateRunIfAbsent 幂等创建一条报告运行记录：同一计划同一触�
 ### func \(\*Store\) [DeletePlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/reports/periodic/store.go#L323>)
 
 ```go
-func (s *Store) DeletePlan(ctx context.Context, namespace string, id uint) (*modelsai.PeriodicReportPlan, error)
+func (s *Store) DeletePlan(ctx context.Context, tenant string, id uint) (*modelsai.PeriodicReportPlan, error)
 ```
 
-DeletePlan 软删除给定命名空间下的一条计划并在删除前返回该计划； 不存在或跨命名空间时返回 ErrPlanNotFound。
+DeletePlan 软删除给定租户下的一条计划并在删除前返回该计划； 不存在或跨租户时返回 ErrPlanNotFound。
 
 <a name="Store.DeleteRun"></a>
 ### func \(\*Store\) [DeleteRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/reports/periodic/store.go#L565>)
@@ -301,19 +301,19 @@ DeleteRun 软删除一条运行记录。
 ### func \(\*Store\) [EligibleSkills](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/reports/periodic/store.go#L42>)
 
 ```go
-func (s *Store) EligibleSkills(ctx context.Context, namespace string) ([]*modelsai.AgentSkill, error)
+func (s *Store) EligibleSkills(ctx context.Context, tenant string) ([]*modelsai.AgentSkill, error)
 ```
 
-EligibleSkills 返回给定命名空间下可作为周期性报告计划来源的技能：仅自定义、已启用、标记 可周期执行、固定参数能解析出合法 timeOffset/timeWindow 且输入字段恰好含一个 nowTime 字段 的技能，按 created\_at 降序。单行数据解析失败时跳过该行，不让一行坏数据拖垮整个选项列表。
+EligibleSkills 返回给定租户下可作为周期性报告计划来源的技能：仅自定义、已启用、标记 可周期执行、固定参数能解析出合法 timeOffset/timeWindow 且输入字段恰好含一个 nowTime 字段 的技能，按 created\_at 降序。单行数据解析失败时跳过该行，不让一行坏数据拖垮整个选项列表。
 
 <a name="Store.GetPlan"></a>
 ### func \(\*Store\) [GetPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/reports/periodic/store.go#L229>)
 
 ```go
-func (s *Store) GetPlan(ctx context.Context, namespace string, id uint) (*modelsai.PeriodicReportPlan, error)
+func (s *Store) GetPlan(ctx context.Context, tenant string, id uint) (*modelsai.PeriodicReportPlan, error)
 ```
 
-GetPlan 按 ID 查询给定命名空间下的一条报告计划；不存在或跨命名空间时返回 ErrPlanNotFound。
+GetPlan 按 ID 查询给定租户下的一条报告计划；不存在或跨租户时返回 ErrPlanNotFound。
 
 <a name="Store.GetPlanByID"></a>
 ### func \(\*Store\) [GetPlanByID](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/reports/periodic/store.go#L245>)
@@ -322,16 +322,16 @@ GetPlan 按 ID 查询给定命名空间下的一条报告计划；不存在或�
 func (s *Store) GetPlanByID(ctx context.Context, id uint) (*modelsai.PeriodicReportPlan, error)
 ```
 
-GetPlanByID 按 ID 查询一条未删除的报告计划，供报告生成器内部使用（调用方已由调度配置 携带的 ID 定位计划，无需再传命名空间）；不存在时返回 ErrPlanNotFound。
+GetPlanByID 按 ID 查询一条未删除的报告计划，供报告生成器内部使用（调用方已由调度配置 携带的 ID 定位计划，无需再传租户）；不存在时返回 ErrPlanNotFound。
 
 <a name="Store.GetRun"></a>
 ### func \(\*Store\) [GetRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/reports/periodic/store.go#L403>)
 
 ```go
-func (s *Store) GetRun(ctx context.Context, namespace string, id uint) (*modelsai.PeriodicReportRun, error)
+func (s *Store) GetRun(ctx context.Context, tenant string, id uint) (*modelsai.PeriodicReportRun, error)
 ```
 
-GetRun 按 ID 查询给定命名空间下的一条运行记录；不存在或跨命名空间时返回 ErrRunNotFound。
+GetRun 按 ID 查询给定租户下的一条运行记录；不存在或跨租户时返回 ErrRunNotFound。
 
 <a name="Store.ListAllPlans"></a>
 ### func \(\*Store\) [ListAllPlans](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/reports/periodic/store.go#L474>)
@@ -340,7 +340,7 @@ GetRun 按 ID 查询给定命名空间下的一条运行记录；不存在或跨
 func (s *Store) ListAllPlans(ctx context.Context) ([]*modelsai.PeriodicReportPlan, error)
 ```
 
-ListAllPlans 返回全部命名空间下的报告计划，包含已软删除的计划，供清理流程使用。
+ListAllPlans 返回全部租户下的报告计划，包含已软删除的计划，供清理流程使用。
 
 <a name="Store.ListDispatchablePlans"></a>
 ### func \(\*Store\) [ListDispatchablePlans](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/reports/periodic/store.go#L495>)
@@ -373,19 +373,19 @@ ListExpiredRuns 返回指定计划在 before 之前创建且已结束的运行�
 ### func \(\*Store\) [ListWatchedPlanIDs](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/reports/periodic/store.go#L418>)
 
 ```go
-func (s *Store) ListWatchedPlanIDs(ctx context.Context, namespace string, userID uint) ([]uint, error)
+func (s *Store) ListWatchedPlanIDs(ctx context.Context, tenant string, userID uint) ([]uint, error)
 ```
 
-ListWatchedPlanIDs 返回给定用户在该命名空间下关注的计划 ID 列表。
+ListWatchedPlanIDs 返回给定用户在该租户下关注的计划 ID 列表。
 
 <a name="Store.ListWatchedPlans"></a>
 ### func \(\*Store\) [ListWatchedPlans](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/reports/periodic/store.go#L430>)
 
 ```go
-func (s *Store) ListWatchedPlans(ctx context.Context, namespace string, userID uint) ([]*modelsai.PeriodicReportPlan, error)
+func (s *Store) ListWatchedPlans(ctx context.Context, tenant string, userID uint) ([]*modelsai.PeriodicReportPlan, error)
 ```
 
-ListWatchedPlans 返回给定用户在该命名空间下关注的计划，按关注记录创建时间降序。
+ListWatchedPlans 返回给定用户在该租户下关注的计划，按关注记录创建时间降序。
 
 <a name="Store.MarkRunFailed"></a>
 ### func \(\*Store\) [MarkRunFailed](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/reports/periodic/store.go#L386>)
@@ -418,7 +418,7 @@ MarkRunSuccess 把一条运行记录标记为成功并写入产出对象键、�
 ### func \(\*Store\) [PlanNamesByIDs](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/reports/periodic/store.go#L282>)
 
 ```go
-func (s *Store) PlanNamesByIDs(ctx context.Context, namespace string, ids []uint) (map[uint]string, error)
+func (s *Store) PlanNamesByIDs(ctx context.Context, tenant string, ids []uint) (map[uint]string, error)
 ```
 
 PlanNamesByIDs 批量返回计划 ID 到名称的映射，供信息流第二趟回填计划名称；计划已软删除时 映射中缺失该 ID（调用方以空名称展示）。ids 为空时返回空映射。
@@ -445,10 +445,10 @@ SetNextRunAtIfUnchanged 仅在计划 next\_run\_at 仍等于 old 时推进到 ne
 ### func \(\*Store\) [SetPlanEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/reports/periodic/store.go#L307>)
 
 ```go
-func (s *Store) SetPlanEnabled(ctx context.Context, namespace string, id uint, enabled bool) (*modelsai.PeriodicReportPlan, error)
+func (s *Store) SetPlanEnabled(ctx context.Context, tenant string, id uint, enabled bool) (*modelsai.PeriodicReportPlan, error)
 ```
 
-SetPlanEnabled 设置给定命名空间下一条计划的启停状态并返回最新行；不存在或跨命名空间时 返回 ErrPlanNotFound。启用时清空 next\_run\_at，交给分发器按当前 cron 重新计算；停用时保留原值。
+SetPlanEnabled 设置给定租户下一条计划的启停状态并返回最新行；不存在或跨租户时 返回 ErrPlanNotFound。启用时清空 next\_run\_at，交给分发器按当前 cron 重新计算；停用时保留原值。
 
 <a name="Store.SetRunSession"></a>
 ### func \(\*Store\) [SetRunSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/reports/periodic/store.go#L512>)
@@ -463,10 +463,10 @@ SetRunSession 仅按运行记录 ID 更新本次运行使用的会话 ID，供�
 ### func \(\*Store\) [SetWatch](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/reports/periodic/store.go#L447>)
 
 ```go
-func (s *Store) SetWatch(ctx context.Context, namespace string, userID, planID uint, watched bool) error
+func (s *Store) SetWatch(ctx context.Context, tenant string, userID, planID uint, watched bool) error
 ```
 
-SetWatch 幂等设置用户对计划的关系：watched 为 true 时先确认计划属于该命名空间（否则 ErrPlanNotFound）再插入关注记录（已关注时不重复插入）；为 false 时软删除对应关注记录。
+SetWatch 幂等设置用户对计划的关系：watched 为 true 时先确认计划属于该租户（否则 ErrPlanNotFound）再插入关注记录（已关注时不重复插入）；为 false 时软删除对应关注记录。
 
 <a name="Store.SkillNamesByIDs"></a>
 ### func \(\*Store\) [SkillNamesByIDs](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/reports/periodic/store.go#L259>)
@@ -481,16 +481,16 @@ SkillNamesByIDs 批量返回技能 ID 到名称的映射，供计划列表展示
 ### func \(\*Store\) [UpdatePlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/reports/periodic/store.go#L195>)
 
 ```go
-func (s *Store) UpdatePlan(ctx context.Context, namespace string, id uint, in PlanInput) (*modelsai.PeriodicReportPlan, error)
+func (s *Store) UpdatePlan(ctx context.Context, tenant string, id uint, in PlanInput) (*modelsai.PeriodicReportPlan, error)
 ```
 
-UpdatePlan 更新给定命名空间下的一条报告计划并返回更新后的计划：先按命名空间确认计划存在 （不存在 ErrPlanNotFound），校验通过后整体覆盖可编辑字段，保留启用状态、会话 ID 与属主。 显式刷新 updated\_at，保证同微秒内的连续更新也能体现。
+UpdatePlan 更新给定租户下的一条报告计划并返回更新后的计划：先按租户确认计划存在 （不存在 ErrPlanNotFound），校验通过后整体覆盖可编辑字段，保留启用状态、会话 ID 与属主。 显式刷新 updated\_at，保证同微秒内的连续更新也能体现。
 
 <a name="Store.ValidatePlanInput"></a>
 ### func \(\*Store\) [ValidatePlanInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/reports/periodic/store.go#L64>)
 
 ```go
-func (s *Store) ValidatePlanInput(ctx context.Context, namespace string, in PlanInput) (*modelsai.AgentSkill, error)
+func (s *Store) ValidatePlanInput(ctx context.Context, tenant string, in PlanInput) (*modelsai.AgentSkill, error)
 ```
 
 ValidatePlanInput 校验报告计划输入并返回其使用的技能行：先校验 cron 表达式（失败 ErrScheduleInvalid），再校验技能资格（同 EligibleSkills 条件，不合格 ErrSkillNotEligible）， 再校验必填输入（跳过运行时注入的 nowTime，缺失 ErrInputMissing），最后做偏置键与类型校验 （不合法 ErrInputInvalid）。保留天数的默认值与范围由视图层或命令层的结构体标签统一校验后传入。

@@ -25,10 +25,10 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/testdb"
 )
 
-// notificationChannelTestNamespace 通知渠道测试专用命名空间，
-// 与迁移种子的 default 命名空间占位渠道（webhook）隔离，
+// notificationChannelTestTenant 通知渠道测试专用租户，
+// 与迁移种子的 default 租户占位渠道（webhook）隔离，
 // 使整表计数类断言不受基线数据影响。
-const notificationChannelTestNamespace = "notification-channel-test"
+const notificationChannelTestTenant = "notification-channel-test"
 
 // createNotificationChannelTestDB 返回共享 PostgreSQL 测试库（testdb.Core 迁移并清空全部业务表）。
 func createNotificationChannelTestDB(t *testing.T) *database.DB {
@@ -52,26 +52,26 @@ func registerNotificationChannelTestRoutes(r *gin.Engine, deps views.Deps) {
 	}
 }
 
-// setupNotificationChannelTestRouterWithNamespace 创建测试路由引擎，注入 i18n、日志、
-// 数据库与指定命名空间，用于验证多租户隔离。
+// setupNotificationChannelTestRouterWithTenant 创建测试路由引擎，注入 i18n、日志、
+// 数据库与指定租户，用于验证多租户隔离。
 // 核心库经注册期依赖注入（请求作用域绑定由 deps.Core.Database(c) 保证），与生产装配一致。
-func setupNotificationChannelTestRouterWithNamespace(db *database.DB, namespace string) *gin.Engine {
+func setupNotificationChannelTestRouterWithTenant(db *database.DB, tenant string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newTagRuleTestLogger()))
-	// 模拟生产环境 NamespaceMiddleware：固定注入指定命名空间
+	// 模拟生产环境 TenantResolveMiddleware：固定注入指定租户
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, namespace)
+		c.Set(middlewares.TenantCtxName, tenant)
 		c.Next()
 	})
 	registerNotificationChannelTestRoutes(r, views.Deps{Core: views.NewDBDeps(db)})
 	return r
 }
 
-// setupNotificationChannelTestRouter 创建测试路由引擎，注入固定 default 命名空间。
+// setupNotificationChannelTestRouter 创建测试路由引擎，注入固定 default 租户。
 func setupNotificationChannelTestRouter(db *database.DB) *gin.Engine {
-	return setupNotificationChannelTestRouterWithNamespace(db, middlewares.DefaultNamespace)
+	return setupNotificationChannelTestRouterWithTenant(db, middlewares.DefaultTenant)
 }
 
 // doNotificationChannelRequest 执行一次通知渠道 HTTP 请求并返回响应记录器。
@@ -103,13 +103,13 @@ func createNotificationChannelByName(db *database.DB, r *gin.Engine, name string
 }
 
 // seedNotificationChannelByName 直接经数据库落库一条渠道，用于不可经创建接口产生的固定数据
-// （如占位符渠道 webhook，前端禁止创建、仅由命名空间种子化）。
-func seedNotificationChannelByName(db *database.DB, namespace, name, typ string) uint {
+// （如占位符渠道 webhook，前端禁止创建、仅由租户种子化）。
+func seedNotificationChannelByName(db *database.DB, tenant, name, typ string) uint {
 	channel := core.NotificationChannel{
-		NamespaceName: namespace,
-		Name:          name,
-		Type:          typ,
-		Enabled:       true,
+		TenantName: tenant,
+		Name:       name,
+		Type:       typ,
+		Enabled:    true,
 	}
 	So(db.Create(&channel).Error, ShouldBeNil)
 	return channel.ID
@@ -248,9 +248,9 @@ func TestNotificationChannelList(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		// 使用测试专用命名空间，与 default 命名空间的基线占位渠道（webhook）隔离
-		So(db.Create(&core.Namespace{Name: notificationChannelTestNamespace}).Error, ShouldBeNil)
-		r := setupNotificationChannelTestRouterWithNamespace(db, notificationChannelTestNamespace)
+		// 使用测试专用租户，与 default 租户的基线占位渠道（webhook）隔离
+		So(db.Create(&core.Tenant{Name: notificationChannelTestTenant}).Error, ShouldBeNil)
+		r := setupNotificationChannelTestRouterWithTenant(db, notificationChannelTestTenant)
 		createNotificationChannelByName(db, r, "email-a", map[string]any{"name": "email-a", "type": message.TypeEmail, "enabled": true, "config": `{"host":"h1","from":"a@example.com"}`})
 		// 注意：模型 Enabled 列的 gorm tag 带 default:true，GORM Create 会跳过零值（false），
 		// 因此禁用态经批量停用接口（显式 Update）设置，而非在创建时传 false
@@ -258,7 +258,7 @@ func TestNotificationChannelList(t *testing.T) {
 		w := doNotificationChannelRequest(r, http.MethodPost, "/notification/channel/disable", map[string]any{"ids": []uint64{uint64(emailB)}})
 		So(w.Code, ShouldEqual, http.StatusOK)
 		// webhook 为占位符渠道，前端禁止创建，直接经数据库种子一条以参与列表过滤
-		seedNotificationChannelByName(db, notificationChannelTestNamespace, "wh-c", message.TypeWebhook)
+		seedNotificationChannelByName(db, notificationChannelTestTenant, "wh-c", message.TypeWebhook)
 
 		Convey("按名称等值过滤", func() {
 			w := doNotificationChannelRequest(r, http.MethodPost, "/notification/channel/list", map[string]any{
@@ -378,12 +378,12 @@ func TestNotificationChannelBatchDelete(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		// 使用测试专用命名空间，与 default 命名空间的基线占位渠道（webhook）隔离
-		So(db.Create(&core.Namespace{Name: notificationChannelTestNamespace}).Error, ShouldBeNil)
-		r := setupNotificationChannelTestRouterWithNamespace(db, notificationChannelTestNamespace)
+		// 使用测试专用租户，与 default 租户的基线占位渠道（webhook）隔离
+		So(db.Create(&core.Tenant{Name: notificationChannelTestTenant}).Error, ShouldBeNil)
+		r := setupNotificationChannelTestRouterWithTenant(db, notificationChannelTestTenant)
 		id1 := createNotificationChannelByName(db, r, "del-1", map[string]any{"name": "del-1", "type": message.TypeEmail, "config": `{"host":"h1","from":"a@example.com"}`})
 		// 占位符渠道（webhook）前端禁止创建，直接经数据库种子一条以验证其不可删除
-		whID := seedNotificationChannelByName(db, notificationChannelTestNamespace, "del-wh", message.TypeWebhook)
+		whID := seedNotificationChannelByName(db, notificationChannelTestTenant, "del-wh", message.TypeWebhook)
 
 		Convey("非占位渠道批量删除成功", func() {
 			w := doNotificationChannelRequest(r, http.MethodPost, "/notification/channel/delete", map[string]any{"ids": []uint64{uint64(id1)}})
@@ -397,9 +397,9 @@ func TestNotificationChannelBatchDelete(t *testing.T) {
 			So(len(resp.Data.Failed), ShouldEqual, 0)
 
 			var count int64
-			// 计数需按测试命名空间过滤：default 命名空间的基线占位渠道（webhook）
+			// 计数需按测试租户过滤：default 租户的基线占位渠道（webhook）
 			// 为已提交数据，对每个测试事务均可见，全表计数会被其污染
-			So(db.Model(&core.NotificationChannel{}).Where("namespace_name = ?", notificationChannelTestNamespace).Count(&count).Error, ShouldBeNil)
+			So(db.Model(&core.NotificationChannel{}).Where("tenant_name = ?", notificationChannelTestTenant).Count(&count).Error, ShouldBeNil)
 			So(count, ShouldEqual, 1) // 仅剩占位渠道
 		})
 
@@ -422,8 +422,8 @@ func TestNotificationChannelBatchDelete(t *testing.T) {
 
 			// 占位渠道未被删除（id1 已删，仅剩占位渠道）
 			var count int64
-			// 计数按测试命名空间过滤，避免 default 命名空间基线占位渠道污染
-			So(db.Model(&core.NotificationChannel{}).Where("namespace_name = ?", notificationChannelTestNamespace).Count(&count).Error, ShouldBeNil)
+			// 计数按测试租户过滤，避免 default 租户基线占位渠道污染
+			So(db.Model(&core.NotificationChannel{}).Where("tenant_name = ?", notificationChannelTestTenant).Count(&count).Error, ShouldBeNil)
 			So(count, ShouldEqual, 1)
 		})
 
@@ -473,9 +473,9 @@ func TestNotificationChannelBatchSetEnabled(t *testing.T) {
 	})
 }
 
-// TestNotificationChannelNamespaceIsolation 渠道按命名空间隔离，跨命名空间不可见。
-func TestNotificationChannelNamespaceIsolation(t *testing.T) {
-	Convey("测试通知渠道命名空间隔离", t, func() {
+// TestNotificationChannelTenantIsolation 渠道按租户隔离，跨租户不可见。
+func TestNotificationChannelTenantIsolation(t *testing.T) {
+	Convey("测试通知渠道租户隔离", t, func() {
 		db := createNotificationChannelTestDB(t)
 		// goconvey 会为每个叶子重新执行外层 Convey 体，导致每次 new 一个未提交事务；
 		// 若不在此处及时回滚，多个叶子事务会在连接池上重叠持有行锁，引发 PostgreSQL 锁等待（单测挂死）。
@@ -485,8 +485,8 @@ func TestNotificationChannelNamespaceIsolation(t *testing.T) {
 		r := setupNotificationChannelTestRouter(db)
 		id := createNotificationChannelByName(db, r, "ns-1", map[string]any{"name": "ns-1", "type": message.TypeEmail, "config": `{"host":"h1","from":"a@example.com"}`})
 
-		Convey("其他命名空间列表不可见 default 命名空间渠道", func() {
-			rOther := setupNotificationChannelTestRouterWithNamespace(db, "other-ns")
+		Convey("其他租户列表不可见 default 租户渠道", func() {
+			rOther := setupNotificationChannelTestRouterWithTenant(db, "other-ns")
 			w := doNotificationChannelRequest(rOther, http.MethodPost, "/notification/channel/list", map[string]any{"pageSize": 10})
 			So(w.Code, ShouldEqual, http.StatusOK)
 			var resp struct {
@@ -499,13 +499,13 @@ func TestNotificationChannelNamespaceIsolation(t *testing.T) {
 			So(resp.Data.Total, ShouldEqual, 0)
 		})
 
-		Convey("其他命名空间详情跨命名空间返回 404", func() {
-			rOther := setupNotificationChannelTestRouterWithNamespace(db, "other-ns")
+		Convey("其他租户详情跨租户返回 404", func() {
+			rOther := setupNotificationChannelTestRouterWithTenant(db, "other-ns")
 			w := doNotificationChannelRequest(rOther, http.MethodPost, notificationChannelIDPath("/get", id), nil)
 			So(w.Code, ShouldEqual, http.StatusNotFound)
 		})
 
-		Convey("本命名空间内访问仍正常", func() {
+		Convey("本租户内访问仍正常", func() {
 			w := doNotificationChannelRequest(r, http.MethodPost, notificationChannelIDPath("/get", id), nil)
 			So(w.Code, ShouldEqual, http.StatusOK)
 		})

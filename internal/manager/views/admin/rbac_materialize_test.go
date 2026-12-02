@@ -29,20 +29,20 @@ func newMemoryEnforcer() *casbin.SyncedEnforcer {
 func TestRoleLinkableByGroup(t *testing.T) {
 	Convey("测试 roleLinkableByGroup", t, func() {
 		Convey("system 用户组只能关联 system 角色", func() {
-			So(roleLinkableByGroup(base.SystemNamespace, base.SystemNamespace), ShouldBeTrue)
-			So(roleLinkableByGroup(base.SystemNamespace, "tenant-a"), ShouldBeFalse)
-			So(roleLinkableByGroup(base.SystemNamespace, base.WideMatchLabel), ShouldBeFalse)
+			So(roleLinkableByGroup(base.SystemTenant, base.SystemTenant), ShouldBeTrue)
+			So(roleLinkableByGroup(base.SystemTenant, "tenant-a"), ShouldBeFalse)
+			So(roleLinkableByGroup(base.SystemTenant, base.WideMatchLabel), ShouldBeFalse)
 		})
 		Convey("共享用户组只能关联共享角色", func() {
 			So(roleLinkableByGroup(base.WideMatchLabel, base.WideMatchLabel), ShouldBeTrue)
-			So(roleLinkableByGroup(base.WideMatchLabel, base.SystemNamespace), ShouldBeFalse)
+			So(roleLinkableByGroup(base.WideMatchLabel, base.SystemTenant), ShouldBeFalse)
 			So(roleLinkableByGroup(base.WideMatchLabel, "tenant-a"), ShouldBeFalse)
 		})
-		Convey("租户用户组可关联同命名空间或共享角色", func() {
+		Convey("租户用户组可关联同租户或共享角色", func() {
 			So(roleLinkableByGroup("tenant-a", "tenant-a"), ShouldBeTrue)
 			So(roleLinkableByGroup("tenant-a", base.WideMatchLabel), ShouldBeTrue)
 			So(roleLinkableByGroup("tenant-a", "tenant-b"), ShouldBeFalse)
-			So(roleLinkableByGroup("tenant-a", base.SystemNamespace), ShouldBeFalse)
+			So(roleLinkableByGroup("tenant-a", base.SystemTenant), ShouldBeFalse)
 		})
 	})
 }
@@ -58,25 +58,25 @@ func TestEnsureNotSelfModification(t *testing.T) {
 // TestEnsureGroupAssignable 测试用户组可操作性归属规则。
 func TestEnsureGroupAssignable(t *testing.T) {
 	Convey("测试 ensureGroupAssignable", t, func() {
-		Convey("system 命名空间仅允许 system 用户组", func() {
-			So(ensureGroupAssignable(&core.Group{OwnerNamespace: base.SystemNamespace}, base.SystemNamespace), ShouldBeNil)
-			So(ensureGroupAssignable(&core.Group{OwnerNamespace: "tenant-a"}, base.SystemNamespace), ShouldEqual, response.ErrPrivilegeEscalationDenied)
+		Convey("system 租户仅允许 system 用户组", func() {
+			So(ensureGroupAssignable(&core.Group{OwnerTenant: base.SystemTenant}, base.SystemTenant), ShouldBeNil)
+			So(ensureGroupAssignable(&core.Group{OwnerTenant: "tenant-a"}, base.SystemTenant), ShouldEqual, response.ErrPrivilegeEscalationDenied)
 		})
-		Convey("租户命名空间允许本租户与共享用户组", func() {
-			So(ensureGroupAssignable(&core.Group{OwnerNamespace: "tenant-a"}, "tenant-a"), ShouldBeNil)
-			So(ensureGroupAssignable(&core.Group{OwnerNamespace: base.WideMatchLabel}, "tenant-a"), ShouldBeNil)
-			So(ensureGroupAssignable(&core.Group{OwnerNamespace: "tenant-b"}, "tenant-a"), ShouldEqual, response.ErrPrivilegeEscalationDenied)
-			So(ensureGroupAssignable(&core.Group{OwnerNamespace: base.SystemNamespace}, "tenant-a"), ShouldEqual, response.ErrPrivilegeEscalationDenied)
+		Convey("租户允许本租户与共享用户组", func() {
+			So(ensureGroupAssignable(&core.Group{OwnerTenant: "tenant-a"}, "tenant-a"), ShouldBeNil)
+			So(ensureGroupAssignable(&core.Group{OwnerTenant: base.WideMatchLabel}, "tenant-a"), ShouldBeNil)
+			So(ensureGroupAssignable(&core.Group{OwnerTenant: "tenant-b"}, "tenant-a"), ShouldEqual, response.ErrPrivilegeEscalationDenied)
+			So(ensureGroupAssignable(&core.Group{OwnerTenant: base.SystemTenant}, "tenant-a"), ShouldEqual, response.ErrPrivilegeEscalationDenied)
 		})
 	})
 }
 
-// TestMembershipNamespace 测试成员关系命名空间规则。
-func TestMembershipNamespace(t *testing.T) {
-	Convey("测试 membershipNamespace", t, func() {
-		So(membershipNamespace(&core.Group{OwnerNamespace: base.SystemNamespace}, base.SystemNamespace), ShouldEqual, base.WideMatchLabel)
-		So(membershipNamespace(&core.Group{OwnerNamespace: base.WideMatchLabel}, "tenant-a"), ShouldEqual, "tenant-a")
-		So(membershipNamespace(&core.Group{OwnerNamespace: "tenant-a"}, "tenant-a"), ShouldEqual, "tenant-a")
+// TestMembershipTenant 测试成员关系租户规则。
+func TestMembershipTenant(t *testing.T) {
+	Convey("测试 membershipTenant", t, func() {
+		So(membershipTenant(&core.Group{OwnerTenant: base.SystemTenant}, base.SystemTenant), ShouldEqual, base.WideMatchLabel)
+		So(membershipTenant(&core.Group{OwnerTenant: base.WideMatchLabel}, "tenant-a"), ShouldEqual, "tenant-a")
+		So(membershipTenant(&core.Group{OwnerTenant: "tenant-a"}, "tenant-a"), ShouldEqual, "tenant-a")
 	})
 }
 
@@ -84,7 +84,7 @@ func TestMembershipNamespace(t *testing.T) {
 func TestIsSuperuser(t *testing.T) {
 	Convey("测试 isSuperuser", t, func() {
 		enforcer := newMemoryEnforcer()
-		superuserKey := core.GroupKey(base.SystemNamespace, base.SuperuserGroup)
+		superuserKey := core.GroupKey(base.SystemTenant, base.SuperuserGroup)
 		if _, err := enforcer.AddGroupingPolicy("u1", superuserKey, base.WideMatchLabel); err != nil {
 			t.Fatalf("add grouping policy: %v", err)
 		}
@@ -113,8 +113,8 @@ func TestEnsureCanGrantTemplate(t *testing.T) {
 			t.Fatalf("add policy: %v", err)
 		}
 
-		tenantRole := &core.Role{OwnerNamespace: "tenant-a"}
-		template := &core.RbacPolicyTemplate{Target: "api:x", Action: "POST", Scope: base.ScopeNamespace}
+		tenantRole := &core.Role{OwnerTenant: "tenant-a"}
+		template := &core.RbacPolicyTemplate{Target: "api:x", Action: "POST", Scope: base.ScopeTenant}
 
 		Convey("操作者具备模板权限时允许", func() {
 			So(ensureCanGrantTemplate(enforcer, "actor", tenantRole, template), ShouldBeNil)
@@ -127,7 +127,7 @@ func TestEnsureCanGrantTemplate(t *testing.T) {
 			So(ensureCanGrantTemplate(enforcer, "actor", tenantRole, systemTemplate), ShouldEqual, response.ErrPrivilegeEscalationDenied)
 		})
 		Convey("内置角色只读", func() {
-			builtinRole := &core.Role{OwnerNamespace: base.SystemNamespace, Builtin: true}
+			builtinRole := &core.Role{OwnerTenant: base.SystemTenant, Builtin: true}
 			So(ensureCanGrantTemplate(enforcer, "actor", builtinRole, template), ShouldEqual, response.ErrProtectedAccount)
 		})
 	})

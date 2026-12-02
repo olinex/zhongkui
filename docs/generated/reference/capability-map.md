@@ -33,7 +33,7 @@
 - 查看标签规则列表与启用状态 → `POST /api/v1/tag-event/tag-rule/list`（只读；可调用：是；实体：tag_rules）
 - 查看标签规则目标模型的字段元信息 → `POST /api/v1/tag-event/tag-rule/model/metadata`（只读；可调用：是；实体：）
 - 查看标签规则目标模型样例 → `POST /api/v1/tag-event/tag-rule/model/samples`（只读；可调用：是；实体：tag_summings）
-- 查看当前命名空间已注册数据源的 schema → `POST /api/v1/tag-event/tag-rule/sqlite/meta`（只读；可调用：是；实体：datasources）
+- 查看当前租户已注册数据源的 schema → `POST /api/v1/tag-event/tag-rule/sqlite/meta`（只读；可调用：是；实体：datasources）
 - 校验标签规则 Rego 语法与契约（不落库） → `POST /api/v1/tag-event/tag-rule/validate`（只读；可调用：是；实体：）
 - 查看标签规则历史版本 → `POST /api/v1/tag-event/tag-rule/:id/version/list`（只读；可调用：是；实体：tag_rule_versions）
 
@@ -73,11 +73,11 @@
 - 查看用户组列表 → `POST /api/v1/admin/group/list`（只读；可调用：是；实体：groups）
 - 为用户组关联角色 → `POST /api/v1/admin/group/:name/role/add`（写入；仅参考；实体：groups、roles、group_roles）
 - 取消用户组的角色关联 → `POST /api/v1/admin/group/:name/role/remove`（写入；仅参考；实体：groups、roles、group_roles）
-- 签发邀请码，让已有账号加入本命名空间的指定用户组 → `POST /api/v1/admin/invitation/create`（写入；仅参考；实体：namespace_invitations、groups）
-- 查看当前命名空间的邀请码及其使用情况 → `POST /api/v1/admin/invitation/list`（只读；可调用：是；实体：namespace_invitations）
-- 撤销尚未使用的邀请码 → `POST /api/v1/admin/invitation/:id/revoke`（写入；仅参考；实体：namespace_invitations）
+- 签发邀请码，让已有账号加入本租户的指定用户组 → `POST /api/v1/admin/invitation/create`（写入；仅参考；实体：tenant_invitations、groups）
+- 查看当前租户的邀请码及其使用情况 → `POST /api/v1/admin/invitation/list`（只读；可调用：是；实体：tenant_invitations）
+- 撤销尚未使用的邀请码 → `POST /api/v1/admin/invitation/:id/revoke`（写入；仅参考；实体：tenant_invitations）
 - 查看平台用户列表 → `POST /api/v1/admin/user/list`（只读；可调用：是；实体：users）
-- 查看当前用户的 RBAC 权限与可访问命名空间 → `POST /api/v1/user/self/authorization-info/get`（只读；可调用：是；实体：rbac_policies、namespaces）
+- 查看当前用户的 RBAC 权限与可访问租户 → `POST /api/v1/user/self/authorization-info/get`（只读；可调用：是；实体：rbac_policies、tenants）
 - 查看可用的 RBAC 策略模板 → `POST /api/v1/admin/rbac-policy-template/list`（只读；可调用：是；实体：rbac_policy_templates）
 - 查看角色详情及其权限模板 → `POST /api/v1/admin/role/:name/get`（只读；可调用：是；实体：roles、role_permissions、rbac_policy_templates）
 - 查看角色列表及其权限模板 → `POST /api/v1/admin/role/list`（只读；可调用：是；实体：roles、role_permissions）
@@ -89,7 +89,7 @@
 - 查看知识库文档列表 → `POST /api/v1/ai/doc/list`（只读；可调用：是；实体：knowledge_documents）
 - 查看系统知识文档的分块与索引摘要 → `POST /api/v1/ai/doc/system/:id/chunks`（只读；可调用：是；实体：knowledge_documents、knowledge_chunks）
 - 查看系统知识文档详情 → `POST /api/v1/ai/doc/system/:id/get`（只读；可调用：是；实体：knowledge_documents）
-- 查看系统命名空间的共享知识文档 → `POST /api/v1/ai/doc/system/list`（只读；可调用：是；实体：knowledge_documents）
+- 查看系统租户的共享知识文档 → `POST /api/v1/ai/doc/system/list`（只读；可调用：是；实体：knowledge_documents）
 - 查看长期记忆详情 → `POST /api/v1/ai/memory/:id/get`（只读；可调用：是；实体：agent_memories）
 - 查看长期记忆列表 → `POST /api/v1/ai/memory/list`（只读；可调用：是；实体：agent_memories）
 - 查看报告中心信息流 → `POST /api/v1/ai/periodic-report/feed/list`（只读；可调用：是；实体：periodic_report_runs）
@@ -103,7 +103,7 @@
 - 执行知识库检索试运行（SSE 流式，仅参考） → `POST /api/v1/ai/retrieval/dry-run`（只读；仅参考；实体：knowledge_documents、knowledge_chunks）
 - 查看知识库检索试运行的参数默认值 → `POST /api/v1/ai/retrieval/options`（只读；可调用：是；实体：）
 - 查看 AI 会话详情 → `POST /api/v1/ai/session/:id/get`（只读；可调用：是；实体：agent_sessions）
-- 查看当前命名空间的 AI 会话列表 → `POST /api/v1/ai/session/list`（只读；可调用：是；实体：agent_sessions）
+- 查看当前租户的 AI 会话列表 → `POST /api/v1/ai/session/list`（只读；可调用：是；实体：agent_sessions）
 - 查看 AI 会话的消息记录 → `POST /api/v1/ai/session/:id/messages`（只读；可调用：是；实体：agent_messages）
 - 创建 AI 技能（写入，需用户在审批卡片上确认） → `POST /api/v1/ai/skill/create`（写入；可调用：是；实体：agent_skills）
 - 查看技能详情 → `POST /api/v1/ai/skill/:id/get`（只读；可调用：是；实体：agent_skills）
@@ -138,6 +138,6 @@
 - 按枚举类与语言查询枚举条目 → `POST /api/v1/admin/enum/get`（只读；可调用：是；实体：）
 - 查询全部枚举类条目 → `POST /api/v1/admin/enum/list`（只读；可调用：是；实体：）
 - 查看平台功能开关及启用状态 → `POST /api/v1/features/list`（只读；可调用：是；实体：）
-- 查看命名空间详情 → `POST /api/v1/admin/namespace/:name/get`（只读；可调用：是；实体：namespaces）
-- 查看当前部署的命名空间 → `POST /api/v1/admin/namespace/list`（只读；可调用：是；实体：namespaces）
 - 查看平台服务运行状态 → `POST /api/v1/admin/service/list`（只读；可调用：是；实体：）
+- 查看租户详情 → `POST /api/v1/admin/tenant/:name/get`（只读；可调用：是；实体：tenants）
+- 查看当前部署的租户 → `POST /api/v1/admin/tenant/list`（只读；可调用：是；实体：tenants）

@@ -23,7 +23,7 @@ export function datasourceTypesGet(): AxiosPromise {
   );
 }
 
-// ---- 第三方数据源（命名空间化，归属当前请求命名空间）----
+// ---- 第三方数据源（租户化，归属当前请求租户）----
 // buildCreateForm 当 sqlite_file 携带 .db 文件时以 multipart/form-data 提交（Streaming 直通后端
 // S3 加密上传）；未携带文件时仍为 JSON 体。
 function buildCreateForm(

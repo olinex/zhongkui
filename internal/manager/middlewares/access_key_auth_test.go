@@ -101,13 +101,13 @@ func newAccessKeyTestEnv(t *testing.T) (*database.DB, *accessKeyTestAuth) {
 func createAccessKeyTestUser(t *testing.T, db *database.DB, username string) *core.User {
 	t.Helper()
 	user := &core.User{
-		UnionID:        serializer.NewHexUUIDv4(),
-		OwnerNamespace: base.DefaultNamespace,
-		NickleName:     username,
-		Username:       username,
-		Password:       serializer.NewCrypto([]byte("access-key-test-password")),
-		Email:          username + "@example.com",
-		Active:         true,
+		UnionID:     serializer.NewHexUUIDv4(),
+		OwnerTenant: base.DefaultTenant,
+		NickleName:  username,
+		Username:    username,
+		Password:    serializer.NewCrypto([]byte("access-key-test-password")),
+		Email:       username + "@example.com",
+		Active:      true,
 	}
 	if err := db.Create(user).Error; err != nil {
 		t.Fatalf("create test user: %v", err)
@@ -124,7 +124,7 @@ func createAccessKeyTestKey(t *testing.T, db *database.DB, user *core.User, enab
 	t.Helper()
 	key, err := core.NewAccessKey(
 		user, enabled, "access key test", expiredAt,
-		[]string{authpkg.DomainWeb}, []string{base.DefaultNamespace},
+		[]string{authpkg.DomainWeb}, []string{base.DefaultTenant},
 	)
 	if err != nil {
 		t.Fatalf("new access key: %v", err)
@@ -140,7 +140,7 @@ func createAccessKeyTestKeyWithDomains(t *testing.T, db *database.DB, user *core
 	t.Helper()
 	key, err := core.NewAccessKey(
 		user, true, "access key domain test", nil,
-		domains, []string{base.DefaultNamespace},
+		domains, []string{base.DefaultTenant},
 	)
 	if err != nil {
 		t.Fatalf("new access key: %v", err)
@@ -152,8 +152,8 @@ func createAccessKeyTestKeyWithDomains(t *testing.T, db *database.DB, user *core
 }
 
 // setupAccessKeyTestRouter 构造带认证中间件的测试路由，处理器回显注入用户的 UnionID。
-// namespace 非空时模拟租户级路由（认证器据此校验凭据的租户范围）；不传表示账号级路由。
-func setupAccessKeyTestRouter(auth *accessKeyTestAuth, allowAnonymous bool, namespace ...string) *gin.Engine {
+// tenant 非空时模拟租户级路由（认证器据此校验凭据的租户范围）；不传表示账号级路由。
+func setupAccessKeyTestRouter(auth *accessKeyTestAuth, allowAnonymous bool, tenant ...string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	logger, _ := logging.NewDebugLogger()
@@ -165,10 +165,10 @@ func setupAccessKeyTestRouter(auth *accessKeyTestAuth, allowAnonymous bool, name
 		}
 		c.Next()
 	})
-	if len(namespace) > 0 && namespace[0] != "" {
-		ns := namespace[0]
+	if len(tenant) > 0 && tenant[0] != "" {
+		ns := tenant[0]
 		r.Use(func(c *gin.Context) {
-			c.Set(NamespaceCtxName, ns)
+			c.Set(TenantCtxName, ns)
 			c.Next()
 		})
 	}
@@ -404,7 +404,7 @@ func TestAccessKeyAuthentication(t *testing.T) {
 			So(accessKeyResponseCode(w), ShouldEqual, float64(response.CodeAccessKeyDomainForbidden))
 		})
 
-		Convey("密钥绑定当前命名空间时应通过", func() {
+		Convey("密钥绑定当前租户时应通过", func() {
 			db, auth := newAccessKeyTestEnv(t)
 			user := createAccessKeyTestUser(t, db, "ak-ns-bound")
 			key := createAccessKeyTestKey(t, db, user, true, nil)
@@ -414,12 +414,12 @@ func TestAccessKeyAuthentication(t *testing.T) {
 			)
 			So(err, ShouldBeNil)
 
-			w := sendAccessKeyRequest(setupAccessKeyTestRouter(auth, false, base.DefaultNamespace), token)
+			w := sendAccessKeyRequest(setupAccessKeyTestRouter(auth, false, base.DefaultTenant), token)
 			So(w.Code, ShouldEqual, http.StatusOK)
 			So(w.Body.String(), ShouldEqual, user.UnionID.String())
 		})
 
-		Convey("密钥未绑定当前命名空间时应返回 403 与 1109", func() {
+		Convey("密钥未绑定当前租户时应返回 403 与 1109", func() {
 			db, auth := newAccessKeyTestEnv(t)
 			user := createAccessKeyTestUser(t, db, "ak-ns-unbound")
 			key := createAccessKeyTestKey(t, db, user, true, nil)
@@ -432,7 +432,7 @@ func TestAccessKeyAuthentication(t *testing.T) {
 			// 密钥只绑定 default，请求却落在另一个租户：凭据有效但范围不覆盖
 			w := sendAccessKeyRequest(setupAccessKeyTestRouter(auth, false, "tenant-b"), token)
 			So(w.Code, ShouldEqual, http.StatusForbidden)
-			So(accessKeyResponseCode(w), ShouldEqual, float64(response.CodeAccessKeyNamespaceForbidden))
+			So(accessKeyResponseCode(w), ShouldEqual, float64(response.CodeAccessKeyTenantForbidden))
 			So(w.Body.String(), ShouldNotContainSubstring, user.UnionID.String())
 		})
 	})
@@ -459,7 +459,7 @@ func TestJwtAuthenticationWithoutAccessKeyHeader(t *testing.T) {
 			So(w.Body.String(), ShouldEqual, user.UnionID.String())
 		})
 
-		Convey("账号属于当前命名空间时应通过", func() {
+		Convey("账号属于当前租户时应通过", func() {
 			db, auth := newAccessKeyTestEnv(t)
 			user := createAccessKeyTestUser(t, db, "jwt-ns-member")
 			So(db.Create(core.NewUserPolicy(user.UnionID, "group:test/member", "tenant-a")).Error, ShouldBeNil)
@@ -476,7 +476,7 @@ func TestJwtAuthenticationWithoutAccessKeyHeader(t *testing.T) {
 			So(w.Body.String(), ShouldEqual, user.UnionID.String())
 		})
 
-		Convey("账号不属于当前命名空间时应返回 403 与 1412", func() {
+		Convey("账号不属于当前租户时应返回 403 与 1412", func() {
 			db, auth := newAccessKeyTestEnv(t)
 			user := createAccessKeyTestUser(t, db, "jwt-ns-foreign")
 			So(db.Create(core.NewUserPolicy(user.UnionID, "group:test/member", "tenant-a")).Error, ShouldBeNil)
@@ -490,11 +490,11 @@ func TestJwtAuthenticationWithoutAccessKeyHeader(t *testing.T) {
 			setupAccessKeyTestRouter(auth, false, "tenant-b").ServeHTTP(w, req)
 
 			So(w.Code, ShouldEqual, http.StatusForbidden)
-			So(accessKeyResponseCode(w), ShouldEqual, float64(response.CodeNamespaceMembershipRequired))
+			So(accessKeyResponseCode(w), ShouldEqual, float64(response.CodeTenantMembershipRequired))
 			So(w.Body.String(), ShouldNotContainSubstring, user.UnionID.String())
 		})
 
-		Convey("通配成员关系应对任意命名空间放行", func() {
+		Convey("通配成员关系应对任意租户放行", func() {
 			db, auth := newAccessKeyTestEnv(t)
 			user := createAccessKeyTestUser(t, db, "jwt-ns-wide")
 			So(db.Create(core.NewUserPolicy(user.UnionID, "group:test/superuser", base.WideMatchLabel)).Error, ShouldBeNil)

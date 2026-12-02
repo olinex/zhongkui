@@ -72,7 +72,7 @@
             </div>
           </section>
 
-          <!-- 分块明细：只读复用分块视图组件，请求接口按来源命名空间切换 -->
+          <!-- 分块明细：只读复用分块视图组件，请求接口按来源租户切换 -->
           <knowledge-chunks-view
             :documentID="docID"
             :chunks-request="chunksRequest"
@@ -120,16 +120,16 @@ const featuresStore = useFeaturesStore();
 const aiEnabled = computed<boolean>(() => featuresStore.isEnable(FEATURE_AI));
 
 const docID = computed<number>(() => Number(route.params.id));
-// 来源命名空间取自跳转链接的 query（系统知识库 / 引用溯源均携带），缺省为空
-const namespaceParam = computed<string>(() => String(route.query.namespace ?? ""));
+// 来源租户取自跳转链接的 query（系统知识库 / 引用溯源均携带），缺省为空
+const tenantParam = computed<string>(() => String(route.query.tenant ?? ""));
 
-// 来源判定：命名空间非空且不等于当前活动命名空间即系统共享来源，据此选择只读接口。
-// 系统命名空间由后端常量定义，前端以命名空间比较判定，禁止硬编码 "system"
+// 来源判定：租户非空且不等于当前活动租户即系统共享来源，据此选择只读接口。
+// 系统租户由后端常量定义，前端以租户比较判定，禁止硬编码 "system"
 const systemSource = computed<boolean>(() =>
-  isSystemKnowledgeSource(namespaceParam.value, appStore.namespace),
+  isSystemKnowledgeSource(tenantParam.value, appStore.tenant),
 );
 
-// 详情 / 分块请求按来源切换：系统来源走只读系统接口（数据范围恒为系统命名空间）
+// 详情 / 分块请求按来源切换：系统来源走只读系统接口（数据范围恒为系统租户）
 const detailRequest = (id: number): AxiosPromise =>
   systemSource.value ? knowledgeSystemDocumentDetailGet(id) : knowledgeDocumentDetailGet(id);
 const chunksRequest = (id: number): AxiosPromise =>

@@ -102,7 +102,7 @@ type UploadConfig struct {
 // Config 抓包功能的完整配置，包含资源定义和各个模块的配置
 // 该结构体是整个抓包功能的配置入口，通过Viper配置框架进行解析和加载
 type Config struct {
-	// Resource 资源标识，包含namespace、name、version等信息
+	// Resource 资源标识，包含tenant、name、version等信息
 	// 用于标识当前抓包实例的归属和版本信息
 	Resource reporter_v1.ResourceRaw `mapstructure:"resource"`
 

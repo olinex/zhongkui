@@ -122,13 +122,13 @@ func TestBaseMeta(t *testing.T) {
 		Convey("Should create valid BaseMeta", func() {
 			sessionID, _ := serializer.HexUUIDv4FromString("12345678-1234-1234-1234-123456789012")
 			meta := BaseMeta{
-				Namespace: "test-namespace",
+				Tenant:    "test-tenant",
 				Capture:   "test-capture",
 				Version:   "v1.0",
 				SessionID: sessionID,
 			}
 
-			So(meta.Namespace, ShouldEqual, "test-namespace")
+			So(meta.Tenant, ShouldEqual, "test-tenant")
 			So(meta.Capture, ShouldEqual, "test-capture")
 			So(meta.Version, ShouldEqual, "v1.0")
 			So(meta.SessionID.String(), ShouldEqual, "12345678-1234-1234-1234-123456789012")
@@ -188,7 +188,7 @@ func TestAsPacket(t *testing.T) {
 
 			packet := AsPacket{
 				BaseMeta: BaseMeta{
-					Namespace: "test",
+					Tenant:    "test",
 					Capture:   "eth0",
 					Version:   "v1",
 					SessionID: sessionID,
@@ -209,7 +209,7 @@ func TestAsPacket(t *testing.T) {
 				},
 			}
 
-			So(packet.Namespace, ShouldEqual, "test")
+			So(packet.Tenant, ShouldEqual, "test")
 			So(packet.Timestamp.Unix(), ShouldEqual, now.Unix())
 			So(packet.Truncated, ShouldBeFalse)
 			So(packet.CaptureLength, ShouldEqual, 1514)

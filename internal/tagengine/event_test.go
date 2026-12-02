@@ -84,7 +84,7 @@ func TestBuildDetectionQuery(t *testing.T) {
 		Convey("单条件生成单个 SELECT 分支", func() {
 			conds := []DetectionCondition{{
 				ConditionID: 1,
-				Namespace:   "default",
+				Tenant:      "default",
 				Window:      window,
 				Threshold:   3,
 				Expression:  "A AND B",
@@ -94,7 +94,7 @@ func TestBuildDetectionQuery(t *testing.T) {
 			So(normalizePlaceholders(query), ShouldContainSubstring, "SELECT ? AS condition_id")
 			So(normalizePlaceholders(query), ShouldContainSubstring, "SUM(cnt) AS total, arrayDistinct(arrayFlatten(groupArray(ids))) AS ids")
 			So(query, ShouldNotContainSubstring, "UNION ALL")
-			So(normalizePlaceholders(query), ShouldContainSubstring, "GROUP BY namespace, model, dimension, item HAVING SUM(cnt) > ?")
+			So(normalizePlaceholders(query), ShouldContainSubstring, "GROUP BY tenant, model, dimension, item HAVING SUM(cnt) > ?")
 			So(args, ShouldResemble, []any{
 				uint(1),
 				"default",
@@ -108,8 +108,8 @@ func TestBuildDetectionQuery(t *testing.T) {
 
 		Convey("多条件生成 UNION ALL 与多个 SELECT 分支", func() {
 			conds := []DetectionCondition{
-				{ConditionID: 1, Namespace: "default", Window: window, Threshold: 3, Expression: "A"},
-				{ConditionID: 2, Namespace: "default", Window: window, Threshold: 5, Expression: "B"},
+				{ConditionID: 1, Tenant: "default", Window: window, Threshold: 3, Expression: "A"},
+				{ConditionID: 2, Tenant: "default", Window: window, Threshold: 5, Expression: "B"},
 			}
 			query, _, err := BuildDetectionQuery(db, conds, now)
 			So(err, ShouldBeNil)
@@ -120,7 +120,7 @@ func TestBuildDetectionQuery(t *testing.T) {
 		Convey("过滤条件为空时不附加等值过滤", func() {
 			conds := []DetectionCondition{{
 				ConditionID: 1,
-				Namespace:   "default",
+				Tenant:      "default",
 				Window:      window,
 				Threshold:   3,
 				Expression:  "A",
@@ -135,7 +135,7 @@ func TestBuildDetectionQuery(t *testing.T) {
 		Convey("设置 Dimension 后附加等值过滤", func() {
 			conds := []DetectionCondition{{
 				ConditionID: 1,
-				Namespace:   "default",
+				Tenant:      "default",
 				Dimension:   "fpTcpClientSig",
 				Window:      window,
 				Threshold:   3,
@@ -153,8 +153,8 @@ func TestBuildDetectionQuery(t *testing.T) {
 
 		Convey("非法表达式条件被跳过", func() {
 			conds := []DetectionCondition{
-				{ConditionID: 1, Namespace: "default", Window: window, Threshold: 3, Expression: "A"},
-				{ConditionID: 2, Namespace: "default", Window: window, Threshold: 3, Expression: "A AND"},
+				{ConditionID: 1, Tenant: "default", Window: window, Threshold: 3, Expression: "A"},
+				{ConditionID: 2, Tenant: "default", Window: window, Threshold: 3, Expression: "A AND"},
 			}
 			query, _, err := BuildDetectionQuery(db, conds, now)
 			So(err, ShouldBeNil)
@@ -174,7 +174,7 @@ func TestGroupEvents(t *testing.T) {
 				MatchAll:      matchAll,
 				ConditionID:   conditionID,
 				ConditionName: name,
-				Namespace:     "default",
+				Tenant:        "default",
 				Threshold:     3,
 				Window:        serializer.DurationNS(5 * time.Minute),
 			}
@@ -186,8 +186,8 @@ func TestGroupEvents(t *testing.T) {
 				cond(10, 2, false, "cond2"),
 			}
 			hits := []DetectionHit{
-				{ConditionID: 1, Namespace: "default", Model: "m1", Total: 4},
-				{ConditionID: 1, Namespace: "default", Model: "m2", Total: 5},
+				{ConditionID: 1, Tenant: "default", Model: "m1", Total: 4},
+				{ConditionID: 1, Tenant: "default", Model: "m2", Total: 5},
 			}
 			events := GroupEvents(conds, hits, now)
 			So(events, ShouldHaveLength, 2)
@@ -203,9 +203,9 @@ func TestGroupEvents(t *testing.T) {
 				cond(20, 2, true, "cond2"),
 			}
 			hits := []DetectionHit{
-				{ConditionID: 1, Namespace: "default", Model: "m1", Total: 4},
-				{ConditionID: 2, Namespace: "default", Model: "m2", Total: 5},
-				{ConditionID: 2, Namespace: "default", Model: "m3", Total: 6},
+				{ConditionID: 1, Tenant: "default", Model: "m1", Total: 4},
+				{ConditionID: 2, Tenant: "default", Model: "m2", Total: 5},
+				{ConditionID: 2, Tenant: "default", Model: "m3", Total: 6},
 			}
 			events := GroupEvents(conds, hits, now)
 			So(events, ShouldHaveLength, 1)
@@ -219,7 +219,7 @@ func TestGroupEvents(t *testing.T) {
 				cond(30, 2, true, "cond2"),
 			}
 			hits := []DetectionHit{
-				{ConditionID: 1, Namespace: "default", Model: "m1", Total: 4},
+				{ConditionID: 1, Tenant: "default", Model: "m1", Total: 4},
 			}
 			events := GroupEvents(conds, hits, now)
 			So(events, ShouldBeEmpty)
@@ -233,9 +233,9 @@ func TestGroupEvents(t *testing.T) {
 				cond(20, 4, true, "cond4"),
 			}
 			hits := []DetectionHit{
-				{ConditionID: 1, Namespace: "default", Model: "m1", Total: 4},
-				{ConditionID: 3, Namespace: "default", Model: "m3", Total: 5},
-				{ConditionID: 4, Namespace: "default", Model: "m4", Total: 6},
+				{ConditionID: 1, Tenant: "default", Model: "m1", Total: 4},
+				{ConditionID: 3, Tenant: "default", Model: "m3", Total: 5},
+				{ConditionID: 4, Tenant: "default", Model: "m4", Total: 6},
 			}
 			events := GroupEvents(conds, hits, now)
 			So(events, ShouldHaveLength, 2)
@@ -253,9 +253,9 @@ func TestDetect(t *testing.T) {
 		db := testdb.Raw(t)
 		// tag_summings 表已由 raw 库迁移（001_init.sql）建好（ClickHouse SummingMergeTree，
 		// tags 为 Array(String)，ids 为 Array(UUID)），此处按模型 TagSumming 写入测试数据。
-		insert := func(minute time.Time, namespace, model, dimension, item string, tags []string, cnt uint, ids serializer.HexUUIDs) {
+		insert := func(minute time.Time, tenant, model, dimension, item string, tags []string, cnt uint, ids serializer.HexUUIDs) {
 			sum := &tag.TagSumming{
-				Namespace: namespace,
+				Tenant:    tenant,
 				Minute:    minute,
 				Model:     model,
 				Dimension: dimension,
@@ -282,7 +282,7 @@ func TestDetect(t *testing.T) {
 		insert(now.Add(-3*time.Minute), "default", "m2", "d2", "i2", []string{"A"}, 5, nil)
 		// 窗口外数据：应被时间边界排除
 		insert(now.Add(-10*time.Minute), "default", "m3", "d3", "i3", []string{"A", "B"}, 5, nil)
-		// 不同命名空间：应被命名空间过滤排除
+		// 不同租户：应被租户过滤排除
 		insert(now.Add(-3*time.Minute), "other", "m4", "d4", "i4", []string{"A", "B"}, 5, nil)
 
 		Convey("窗口内标签组合达到阈值触发事件", func() {
@@ -292,7 +292,7 @@ func TestDetect(t *testing.T) {
 				MatchAll:      false,
 				ConditionID:   1,
 				ConditionName: "cond1",
-				Namespace:     "default",
+				Tenant:        "default",
 				Window:        window,
 				Threshold:     3,
 				Expression:    "A AND B",
@@ -324,7 +324,7 @@ func TestDetect(t *testing.T) {
 				MatchAll:      false,
 				ConditionID:   2,
 				ConditionName: "cond2",
-				Namespace:     "default",
+				Tenant:        "default",
 				// 限定仅命中 m5 分组：该分组种入的 ids 为 nil，验证命中 IDs 为空；
 				// 不加过滤时 m1（cnt 4）与 m2（cnt 5）同样满足 has(tags,'A') 且 SUM(cnt)>1
 				Model:      "m5",
@@ -350,7 +350,7 @@ func TestDetect(t *testing.T) {
 
 		Convey("全部条件非法返回空结果而非错误", func() {
 			conds := []DetectionCondition{{
-				Namespace:  "default",
+				Tenant:     "default",
 				Window:     window,
 				Threshold:  3,
 				Expression: "A AND",

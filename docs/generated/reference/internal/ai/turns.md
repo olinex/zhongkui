@@ -11,14 +11,14 @@
 - [type Deps](<#Deps>)
 - [type Manager](<#Manager>)
   - [func New\(ctx context.Context, deps Deps\) \(\*Manager, error\)](<#New>)
-  - [func \(m \*Manager\) Abort\(ctx context.Context, sessionID, userID uint, namespaceName string\) error](<#Manager.Abort>)
+  - [func \(m \*Manager\) Abort\(ctx context.Context, sessionID, userID uint, tenantName string\) error](<#Manager.Abort>)
   - [func \(m \*Manager\) Action\(ctx context.Context, in ActionInput\) \(\*Stream, error\)](<#Manager.Action>)
   - [func \(m \*Manager\) Chat\(ctx context.Context, in ChatInput\) \(\*Stream, error\)](<#Manager.Chat>)
-  - [func \(m \*Manager\) Events\(ctx context.Context, sessionID, userID uint, namespaceName string, after int\) \(\*Stream, error\)](<#Manager.Events>)
-  - [func \(m \*Manager\) RenderAssistant\(ctx context.Context, sessionID, userID uint, namespaceName string\) \(\*Stream, error\)](<#Manager.RenderAssistant>)
+  - [func \(m \*Manager\) Events\(ctx context.Context, sessionID, userID uint, tenantName string, after int\) \(\*Stream, error\)](<#Manager.Events>)
+  - [func \(m \*Manager\) RenderAssistant\(ctx context.Context, sessionID, userID uint, tenantName string\) \(\*Stream, error\)](<#Manager.RenderAssistant>)
   - [func \(m \*Manager\) ReopenInteraction\(ctx context.Context, in ReopenInteractionInput\) error](<#Manager.ReopenInteraction>)
   - [func \(m \*Manager\) Shutdown\(ctx context.Context\)](<#Manager.Shutdown>)
-  - [func \(m \*Manager\) State\(ctx context.Context, sessionID, userID uint, namespaceName string\) \(State, error\)](<#Manager.State>)
+  - [func \(m \*Manager\) State\(ctx context.Context, sessionID, userID uint, tenantName string\) \(State, error\)](<#Manager.State>)
   - [func \(m \*Manager\) StopSession\(ctx context.Context, sessionID uint\) error](<#Manager.StopSession>)
 - [type ReopenInteractionInput](<#ReopenInteractionInput>)
 - [type ResumeInfo](<#ResumeInfo>)
@@ -66,8 +66,8 @@ type ActionInput struct {
     SessionID uint
     // UserID 是所属用户 ID。
     UserID uint
-    // NamespaceName 是会话命名空间。
-    NamespaceName string
+    // TenantName 是会话租户。
+    TenantName string
     // Action 是审批 / 问卷操作负载。
     Action contract.ActionRequest
 }
@@ -84,8 +84,8 @@ type ChatInput struct {
     SessionID uint
     // UserID 是所属用户 ID。
     UserID uint
-    // NamespaceName 是会话命名空间。
-    NamespaceName string
+    // TenantName 是会话租户。
+    TenantName string
     // Query 是用户消息文本。
     Query string
     // DocIDs 可选地限定知识检索的文档范围。
@@ -127,8 +127,8 @@ type ChatItem struct {
     Query string
     // UserID 是所属用户 ID。
     UserID uint
-    // NamespaceName 是会话命名空间。
-    NamespaceName string
+    // TenantName 是会话租户。
+    TenantName string
     // DocIDs 可选地限定知识检索的文档范围。
     DocIDs []uint
     // BusinessDataJSON 是 JSON 编码的业务快照。
@@ -205,7 +205,7 @@ New 构建会话轮次管理器。
 ### func \(\*Manager\) [Abort](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/turns/manager.go#L874>)
 
 ```go
-func (m *Manager) Abort(ctx context.Context, sessionID, userID uint, namespaceName string) error
+func (m *Manager) Abort(ctx context.Context, sessionID, userID uint, tenantName string) error
 ```
 
 Abort 立即停止活跃循环，并用一张 cancelled 卡片关闭 轮次流。
@@ -232,7 +232,7 @@ Chat 启动一个轮次，当会话循环繁忙时抢占当前轮次。
 ### func \(\*Manager\) [Events](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/turns/manager.go#L839>)
 
 ```go
-func (m *Manager) Events(ctx context.Context, sessionID, userID uint, namespaceName string, after int) (*Stream, error)
+func (m *Manager) Events(ctx context.Context, sessionID, userID uint, tenantName string, after int) (*Stream, error)
 ```
 
 Events 返回给定索引之后的当前轮次缓冲区重放内容以及一个 实时订阅。无在途回合时返回 nil，由视图层返回 204。
@@ -241,7 +241,7 @@ Events 返回给定索引之后的当前轮次缓冲区重放内容以及一个 
 ### func \(\*Manager\) [RenderAssistant](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/turns/assistant_render.go#L20>)
 
 ```go
-func (m *Manager) RenderAssistant(ctx context.Context, sessionID, userID uint, namespaceName string) (*Stream, error)
+func (m *Manager) RenderAssistant(ctx context.Context, sessionID, userID uint, tenantName string) (*Stream, error)
 ```
 
 RenderAssistant 返回会话的历史快照流（含终态块与元信息）。
@@ -268,7 +268,7 @@ Shutdown 停止全部会话循环并释放管理器。
 ### func \(\*Manager\) [State](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/turns/manager.go#L929>)
 
 ```go
-func (m *Manager) State(ctx context.Context, sessionID, userID uint, namespaceName string) (State, error)
+func (m *Manager) State(ctx context.Context, sessionID, userID uint, tenantName string) (State, error)
 ```
 
 State 返回会话推导出的生命周期状态。
@@ -293,8 +293,8 @@ type ReopenInteractionInput struct {
     SessionID uint
     // UserID 是所属用户 ID。
     UserID uint
-    // NamespaceName 是会话命名空间。
-    NamespaceName string
+    // TenantName 是会话租户。
+    TenantName string
     // CallIDs 审批卡片上的工具调用 ID（审批回退按调用定位交互）。
     CallIDs []string
     // InterruptIDs 问卷卡片上的根中断 ID（问卷回退按中断定位交互）。

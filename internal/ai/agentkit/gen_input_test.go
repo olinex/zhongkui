@@ -24,7 +24,7 @@ func TestBuildModelInputChatSections(t *testing.T) {
 			Query:        "how do I list traffic?",
 			SessionID:    7,
 			AgentKind:    modelsai.AgentKindGeneral,
-			BusinessData: contract.BusinessData{"namespace": "default", "empty": ""},
+			BusinessData: contract.BusinessData{"tenant": "default", "empty": ""},
 			Slot:         modelsai.SlotStandard,
 			ReviewValve:  modelsai.ReviewValveEach,
 		},
@@ -66,7 +66,7 @@ func TestBuildModelInputChatSections(t *testing.T) {
 		t.Errorf("last message role = %q, want user", user.Role)
 	}
 	if !strings.Contains(user.Content, agentBusinessSectionTitle) ||
-		!strings.Contains(user.Content, `"namespace":"default"`) ||
+		!strings.Contains(user.Content, `"tenant":"default"`) ||
 		strings.Contains(user.Content, "empty") {
 		t.Errorf("user message business data = %q", user.Content)
 	}

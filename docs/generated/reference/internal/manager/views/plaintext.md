@@ -4,7 +4,7 @@
 
 ## Index
 
-- [func CryptoPlaintextGet\(c \*gin.Context\)](<#CryptoPlaintextGet>)
+- [func CryptoPlaintextGet\(c \*gin.Context, deps views.Deps\)](<#CryptoPlaintextGet>)
 - [func FieldPermissionObject\(typeKey, field string\) \(object string, ok bool\)](<#FieldPermissionObject>)
 - [func RegisterRoutes\(group \*gin.RouterGroup, deps views.Deps, access views.AccessControl\)](<#RegisterRoutes>)
 - [func S3PlaintextGet\(c \*gin.Context, deps views.Deps\)](<#S3PlaintextGet>)
@@ -16,7 +16,7 @@
 ## func [CryptoPlaintextGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/plaintext/plaintext.go#L97>)
 
 ```go
-func CryptoPlaintextGet(c *gin.Context)
+func CryptoPlaintextGet(c *gin.Context, deps views.Deps)
 ```
 
 CryptoPlaintextGet 处理加密字段明文查看请求（全局通用接口） 请求携带模型注册名 \+ 字段 \+ base64 密文；先按字段构成权限点 object 做 RBAC 静态授权， 再按模型字段的 crypto 标签派生密钥解密，以 application/octet\-stream 返回明文。 新增模型的加密字段仅需 RegisterPlaintextModel 注册模型 \+ 补模板种子，无需新增接口。
@@ -48,7 +48,7 @@ RegisterRoutes 注册 /api/v1/plaintext 通用明文查看接口路由。 全局
 func S3PlaintextGet(c *gin.Context, deps views.Deps)
 ```
 
-S3PlaintextGet 处理 S3 body 明文查看请求（全局通用接口） body 内容以 Zkcn（zstd \+ AES\-GCM）加密存储在 S3，请求体 \{object\_key\} 指定对象键； 先按 model \+ field 构成权限点 object 做 RBAC 静态授权，再校验对象键（末段以「\{namespace\}.」 开头，约定见 internal/pkg/s3/key.go）的命名空间与字段均匹配当前请求（见 utils.AuthorizeTrafficBodyObject），最后读取并解密解压后以 application/octet\-stream 返回原始字节流。 新增模型的 S3 字段仅需 RegisterPlaintextModel 注册模型 \+ 补模板种子，无需新增接口。
+S3PlaintextGet 处理 S3 body 明文查看请求（全局通用接口） body 内容以 Zkcn（zstd \+ AES\-GCM）加密存储在 S3，请求体 \{object\_key\} 指定对象键； 先按 model \+ field 构成权限点 object 做 RBAC 静态授权，再校验对象键（末段以「\{tenant\}.」 开头，约定见 internal/pkg/s3/key.go）的租户与字段均匹配当前请求（见 utils.AuthorizeTrafficBodyObject），最后读取并解密解压后以 application/octet\-stream 返回原始字节流。 新增模型的 S3 字段仅需 RegisterPlaintextModel 注册模型 \+ 补模板种子，无需新增接口。
 
 <a name="CryptoPlaintextIn"></a>
 ## type [CryptoPlaintextIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/plaintext/plaintext.go#L73-L80>)

@@ -204,15 +204,15 @@
 | --- | --- | --- | --- | --- | --- |
 | id | uint | - | - | - | - |
 | title | string | - | - | - | - |
-| namespaceName | string | - | - | - | - |
+| tenantName | string | - | - | - | - |
 | chunkCount | int | - | - | - | - |
 | format | string | - | - | documentFormat：markdown、txt、pdf、docx、generated、native_api、schema、capability | - |
 | status | string | - | - | knowledgeDocStatus：pending、parsing、ready、failed | - |
 | sizeBytes | int64 | - | - | - | - |
+| useCount | int | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| useCount | int | - | - | - | - |
 | lastUsedAt | time.Time | - | - | - | - |
 | createdAt | time.Time | - | - | - | - |
 | updatedAt | time.Time | - | - | - | - |

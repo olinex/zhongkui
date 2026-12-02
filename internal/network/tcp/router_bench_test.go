@@ -38,7 +38,7 @@ func BenchmarkRouterSingleFlow(b *testing.B) {
 
 	sessionID := serializer.HexUUID{0xDE, 0xAD, 0xBE, 0xEF, 0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xAA, 0xBB}
 	meta := &n.BaseMeta{
-		Namespace: "bench",
+		Tenant:    "bench",
 		Capture:   "bench",
 		Version:   "1.0",
 		SessionID: sessionID,
@@ -164,7 +164,7 @@ func BenchmarkRouterConcurrentFlows(b *testing.B) {
 
 	sessionID := serializer.HexUUID{0xDE, 0xAD, 0xBE, 0xEF, 0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xAA, 0xBB}
 	meta := &n.BaseMeta{
-		Namespace: "bench",
+		Tenant:    "bench",
 		Capture:   "bench",
 		Version:   "1.0",
 		SessionID: sessionID,

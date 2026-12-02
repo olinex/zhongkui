@@ -32,7 +32,7 @@
             :text="
               $t(`notice.deleteConfirm`, {
                 category: $t(`model.capturer.name`),
-                key: `${proxy.namespace}-${proxy.name}:${proxy.version}`,
+                key: `${proxy.tenant}-${proxy.name}:${proxy.version}`,
               })
             "
           />
@@ -51,13 +51,13 @@
             <v-row density="compact">
               <v-col cols="12">
                 <chip-search-field
-                  v-model="createNamespace"
-                  v-bind="createNamespaceProps"
-                  :label="$t('model.capturer.field.namespace')"
+                  v-model="createTenant"
+                  v-bind="createTenantProps"
+                  :label="$t('model.capturer.field.tenant')"
                   item-title="name"
                   item-value="name"
-                  :search-headers="namespaceSearchHeaders"
-                  :search-request="namespaceListGet"
+                  :search-headers="tenantSearchHeaders"
+                  :search-request="tenantListGet"
                   order-by-field="name"
                   clearable
                   init
@@ -154,13 +154,13 @@
             <v-row density="compact">
               <v-col cols="12">
                 <chip-search-field
-                  v-model="proxy.namespace"
+                  v-model="proxy.tenant"
                   item-title="name"
                   item-value="name"
-                  :search-headers="namespaceSearchHeaders"
-                  :search-request="namespaceListGet"
+                  :search-headers="tenantSearchHeaders"
+                  :search-request="tenantListGet"
                   order-by-field="name"
-                  :label="$t('model.capturer.field.namespace')"
+                  :label="$t('model.capturer.field.tenant')"
                   clearable
                   disabled
                 >
@@ -267,7 +267,7 @@ import {
   capturerDetailGet,
   capturerListGet,
   capturerListOptions,
-  namespaceListGet,
+  tenantListGet,
 } from "@/apis/admin";
 import { getResponse, getSimpleResponse } from "@/apis/base";
 import { Perm } from "@/perms";
@@ -290,7 +290,7 @@ const updateForm = useForm({
   validationSchema: updateCapturerSchema,
 });
 
-const [createNamespace, createNamespaceProps] = createForm.defineField("namespace", vuetifyCfg);
+const [createTenant, createTenantProps] = createForm.defineField("tenant", vuetifyCfg);
 
 const [createName, createNameProps] = createForm.defineField("name", vuetifyCfg);
 
@@ -326,14 +326,14 @@ const confirmDialogRef = useTemplateRef("confirmDialogRef");
 const editDialogRef = useTemplateRef("editDialogRef");
 const createDialogRef = useTemplateRef("createDialogRef");
 
-const namespaceSearchHeaders: Record<string, SearchAction> = {
+const tenantSearchHeaders: Record<string, SearchAction> = {
   name: SearchAction.CONTAIN,
 };
 
 // projectFields 字段投影：行操作依赖字段恒定投影，避免用户隐藏对应列后行操作失效
 const projectFields = (visible: string[]): string[] => [
   "id",
-  "namespace",
+  "tenant",
   "name",
   "version",
   ...visible,
@@ -461,7 +461,7 @@ const itemDeleteAction = async (proxy: Record<string, any>): Promise<void> => {
 
 const openCreateDialogAction = () => {
   const defaults = {
-    namespace: undefined,
+    tenant: undefined,
     name: "",
     version: "",
     device: "eth0",
@@ -512,7 +512,7 @@ const createAction = createForm.handleSubmit(async (values): Promise<void> => {
   await getSimpleResponse(
     capturerCreate({
       // 单行文本提交前去除首尾空白，避免误输入空白导致查询失败或数据异常
-      namespace: (values.namespace as string).trim(),
+      tenant: (values.tenant as string).trim(),
       name: (values.name as string).trim(),
       version: (values.version as string).trim(),
       config: {

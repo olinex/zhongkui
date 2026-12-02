@@ -9,9 +9,9 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/sqlitevtab/vtab"
 )
 
-// newSQLiteVTabPoolsProvider 创建按命名空间隔离的 sqlite vtable 池持有者（vtab.Pools）。
-// 每个命名空间独立持有一个 SQLitePool，vtable 以裸名注册；tagengine 作为消费方自行
-// 解析该持有者并按命名空间绑定到求值 ctx，避免 provider 反向依赖消费方（依赖方向倒置）。
+// newSQLiteVTabPoolsProvider 创建按租户隔离的 sqlite vtable 池持有者（vtab.Pools）。
+// 每个租户独立持有一个 SQLitePool，vtable 以裸名注册；tagengine 作为消费方自行
+// 解析该持有者并按租户绑定到求值 ctx，避免 provider 反向依赖消费方（依赖方向倒置）。
 // 同时注入共享的通用对象缓存（s3.ObjectCache，数据源上传文件经 S3 加密存储的读写解析器）；
 // S3 未配置时 store 保持 nil，sqlite 数据源创建/注册会返回「需要启用 S3」。
 func newSQLiteVTabPoolsProvider() do.Provider[*vtab.Pools] {
@@ -26,7 +26,7 @@ func newSQLiteVTabPoolsProvider() do.Provider[*vtab.Pools] {
 
 // InjectSQLiteVTabPools 注册 sqlite vtable 池持有者 provider。
 // *vtab.Pools 自身实现 do.ShutdownerWithContextAndError（Shutdown 转发
-// Close 关闭全部命名空间池），故启动期经 MustInvokeSQLiteVTabPools 预解析后，
+// Close 关闭全部租户池），故启动期经 MustInvokeSQLiteVTabPools 预解析后，
 // 优雅关闭阶段由 samber/do 直接驱动其关闭，无需额外的关闭器 provider。
 func InjectSQLiteVTabPools(i do.Injector) {
 	do.Provide(i, newSQLiteVTabPoolsProvider())

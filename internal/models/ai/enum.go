@@ -40,7 +40,7 @@ const (
 )
 
 // AgentKind 是 Agent 类型的标识：通用对话（general）、知识检索/知识库运营（knowledge）与
-// Rego 规则生成（rego）。会话与长期记忆均按「命名空间 + AgentKind」归属与隔离，取值与
+// Rego 规则生成（rego）。会话与长期记忆均按「租户 + AgentKind」归属与隔离，取值与
 // agent_sessions.agent_kind、agent_memories.agent_kind 列的取值一致。
 type AgentKind string
 
@@ -221,7 +221,7 @@ type SkillSource string
 
 // 技能来源常量。
 const (
-	// SkillSourceCustom 自定义技能：由用户在命名空间内维护，正文加密落库
+	// SkillSourceCustom 自定义技能：由用户在租户内维护，正文加密落库
 	SkillSourceCustom SkillSource = "custom"
 	// SkillSourceBuiltin 内置技能：由代码注册表声明、fixture 注入注册行，正文由代码按名提供
 	SkillSourceBuiltin SkillSource = "builtin"

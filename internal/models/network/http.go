@@ -25,14 +25,14 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/utils"
 )
 
-// objectKey 构造流量正文对象键：{prefix}{namespace}.{内容标识}.{ext}。
-// 命名空间写进文件名前缀，使读取授权只需解析键内命名空间（见 internal/pkg/s3/key.go），
+// objectKey 构造流量正文对象键：{prefix}{tenant}.{内容标识}.{ext}。
+// 租户写进文件名前缀，使读取授权只需解析键内租户（见 internal/pkg/s3/key.go），
 // 同时保留按类型前缀（body/request/、body/response/）配置桶生命周期规则的能力。
-func objectKey(namespace, name string, req bool) string {
+func objectKey(tenant, name string, req bool) string {
 	if req {
-		return fmt.Sprintf(`%s%s.%s.%s`, s3.BodyRequestPrefix, namespace, name, combine.FileExt)
+		return fmt.Sprintf(`%s%s.%s.%s`, s3.BodyRequestPrefix, tenant, name, combine.FileExt)
 	}
-	return fmt.Sprintf(`%s%s.%s.%s`, s3.BodyResponsePrefix, namespace, name, combine.FileExt)
+	return fmt.Sprintf(`%s%s.%s.%s`, s3.BodyResponsePrefix, tenant, name, combine.FileExt)
 }
 
 // parseInt32 解析字符串为 int32，解析失败返回 0
@@ -880,17 +880,17 @@ type bodyStoreResult struct {
 }
 
 // storeBody 将请求/响应体内容上传至 S3，并返回对象键、内容摘要与内容长度。
-// namespace 是对象键的命名空间前缀，同时把去重范围收敛到本命名空间内。
+// tenant 是对象键的租户前缀，同时把去重范围收敛到本租户内。
 // 为避免全量缓冲正文导致内存占用不稳定，先将内容流式写入本地临时文件，
 // 写入过程中同步计算带密钥的 HMAC-SHA256 摘要（内存占用恒定，与正文大小无关）。
-// 摘要与对象键同源：对象键即「前缀 + 命名空间 + 摘要 + 扩展名」，故摘要不可离线伪造，
+// 摘要与对象键同源：对象键即「前缀 + 租户 + 摘要 + 扩展名」，故摘要不可离线伪造，
 // 避免明文摘要经 req_body / rsp_body 列泄漏内容指纹。
 // 依据摘要确定最终对象键后，通过 Exists 判断是否已存在：
 //   - 已存在：跳过上传，直接复用（内容寻址去重，避免重复数据冗余存储与重复上传）
 //   - 不存在：从临时文件上传
 //
 // 内容为空时返回空对象键，不执行上传，但摘要与长度仍如实记录。
-func storeBody(ctx context.Context, client *s3.S3Client, reader io.Reader, req bool, cryptoKey, hashKey []byte, namespace string) (*bodyStoreResult, error) {
+func storeBody(ctx context.Context, client *s3.S3Client, reader io.Reader, req bool, cryptoKey, hashKey []byte, tenant string) (*bodyStoreResult, error) {
 	// 流式写入临时文件并同步计算摘要，磁盘暂存替代内存全量缓冲
 	h := hmac.New(sha256.New, hashKey)
 	tmpFile, err := s3.NewStagingTempFile()
@@ -908,7 +908,7 @@ func storeBody(ctx context.Context, client *s3.S3Client, reader io.Reader, req b
 	if size == 0 {
 		return &bodyStoreResult{Hash: hash}, nil
 	}
-	key := objectKey(namespace, hash, req)
+	key := objectKey(tenant, hash, req)
 	// 最终键已存在时直接复用，跳过上传
 	finalZkcn := s3.NewZkcn(client, key, cryptoKey, 0)
 	if exists, err := finalZkcn.Exists(ctx); err != nil {
@@ -928,7 +928,7 @@ func storeBody(ctx context.Context, client *s3.S3Client, reader io.Reader, req b
 // NewHttpRequestBody 构建HTTP请求正文信息
 // 将解压后的请求体上传至 S3，并以内容摘要作为对象键实现去重存储。
 // 摘要密钥与 S3 加密密钥均由请求正文字段的标签就地派生，与落库序列化器同源。
-func NewHttpRequestBody(ctx context.Context, client *s3.S3Client, req *http.Request, namespace string) (*HttpRequestBody, error) {
+func NewHttpRequestBody(ctx context.Context, client *s3.S3Client, req *http.Request, tenant string) (*HttpRequestBody, error) {
 	defer req.Body.Close()
 	body, err := decompressRequestBody(req)
 	if err != nil {
@@ -943,7 +943,7 @@ func NewHttpRequestBody(ctx context.Context, client *s3.S3Client, req *http.Requ
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	result, err := storeBody(ctx, client, body, true, cryptoKey, hashKey, namespace)
+	result, err := storeBody(ctx, client, body, true, cryptoKey, hashKey, tenant)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -970,7 +970,7 @@ type HttpResponseBody struct {
 // NewHttpResponseBody 构建HTTP响应正文信息
 // 将解压后的响应体上传至 S3，并以内容摘要作为对象键实现去重存储。
 // 摘要密钥与 S3 加密密钥均由响应正文字段的标签就地派生，与落库序列化器同源。
-func NewHttpResponseBody(ctx context.Context, client *s3.S3Client, resp *http.Response, namespace string) (*HttpResponseBody, error) {
+func NewHttpResponseBody(ctx context.Context, client *s3.S3Client, resp *http.Response, tenant string) (*HttpResponseBody, error) {
 	defer resp.Body.Close()
 	body, err := decompressResponseBody(resp)
 	if err != nil {
@@ -985,7 +985,7 @@ func NewHttpResponseBody(ctx context.Context, client *s3.S3Client, resp *http.Re
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	result, err := storeBody(ctx, client, body, false, cryptoKey, hashKey, namespace)
+	result, err := storeBody(ctx, client, body, false, cryptoKey, hashKey, tenant)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -1036,7 +1036,7 @@ type HttpFingerprint struct {
 // 该结构体对应数据库中的http_transport表，用于存储完整的HTTP会话数据
 //
 // 结构组成:
-//   - BaseMeta:             基础元数据，包含命名空间、捕获器、版本和会话ID
+//   - BaseMeta:             基础元数据，包含租户、捕获器、版本和会话ID
 //   - FusedMeta:            融合元数据，包含帧堆栈信息
 //   - HttpBase:             HTTP基础信息，包含客户端/服务器IP端口和协议版本
 //   - TcpFingerprint:       TCP指纹信息，包含客户端/服务端OS、签名与MTU特征

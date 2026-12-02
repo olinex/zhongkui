@@ -22,9 +22,9 @@ KnowledgeChunk 表示知识文档切分后的一个分块，是 RAG 检索的最
 | id | uint | 否 | - | 主键 |
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
-| namespace | coremodel.Namespace | 是 | - | Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除） |
+| tenant | coremodel.Tenant | 是 | - | Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除） |
 | document_id | INT | 是 | - | DocumentID 所属知识文档 ID，文档删除时分块级联删除 |
-| namespace_name | VARCHAR(32) | 是 | - | NamespaceName 所属命名空间名称，多租户隔离字段，与 DocumentID 组成复合索引 |
+| tenant_name | VARCHAR(32) | 是 | - | TenantName 所属租户名称，多租户隔离字段，与 DocumentID 组成复合索引 |
 | chunk_index | INT | 是 | - | ChunkIndex 分块在文档内的序号，从 0 开始 |
 | heading_path | BYTEA | 是 | - | HeadingPath 分块所属的标题路径（如 "## 简介 / 架构"），用于引用溯源，经 crypto 序列化器加密存储 |
 | content | BYTEA | 是 | - | Content 分块正文内容，经 crypto 序列化器加密存储 |
@@ -35,8 +35,8 @@ KnowledgeChunk 表示知识文档切分后的一个分块，是 RAG 检索的最
 
 - 主键：`id`
 - 普通索引：`document_id`
-- 普通索引：`namespace_name`
-- 外键：`namespace`（foreignKey:NamespaceName；references:Name）
+- 普通索引：`tenant_name`
+- 外键：`tenant`（foreignKey:TenantName；references:Name）
 
 ## 相关参考
 

@@ -21,12 +21,6 @@
 - [func InvitationCreate\(c \*gin.Context, deps views.Deps\)](<#InvitationCreate>)
 - [func InvitationList\(c \*gin.Context, deps views.Deps\)](<#InvitationList>)
 - [func InvitationRevoke\(c \*gin.Context, deps views.Deps\)](<#InvitationRevoke>)
-- [func NamespaceBatchDelete\(c \*gin.Context, deps views.Deps\)](<#NamespaceBatchDelete>)
-- [func NamespaceCreate\(c \*gin.Context, deps views.Deps\)](<#NamespaceCreate>)
-- [func NamespaceDetailGet\(c \*gin.Context, deps views.Deps\)](<#NamespaceDetailGet>)
-- [func NamespaceListGet\(c \*gin.Context, deps views.Deps\)](<#NamespaceListGet>)
-- [func NamespaceStatusSet\(c \*gin.Context, deps views.Deps\)](<#NamespaceStatusSet>)
-- [func NamespaceUpdate\(c \*gin.Context, deps views.Deps\)](<#NamespaceUpdate>)
 - [func RbacPolicyTemplateListGet\(c \*gin.Context, deps views.Deps\)](<#RbacPolicyTemplateListGet>)
 - [func RegisterRoutes\(group \*gin.RouterGroup, deps views.Deps, access views.AccessControl\)](<#RegisterRoutes>)
 - [func RoleBatchDelete\(c \*gin.Context, deps views.Deps\)](<#RoleBatchDelete>)
@@ -37,6 +31,12 @@
 - [func RolePermissionRemove\(c \*gin.Context, deps views.Deps\)](<#RolePermissionRemove>)
 - [func RoleUpdate\(c \*gin.Context, deps views.Deps\)](<#RoleUpdate>)
 - [func ServiceListGet\(c \*gin.Context, deps views.Deps\)](<#ServiceListGet>)
+- [func TenantBatchDelete\(c \*gin.Context, deps views.Deps\)](<#TenantBatchDelete>)
+- [func TenantCreate\(c \*gin.Context, deps views.Deps\)](<#TenantCreate>)
+- [func TenantDetailGet\(c \*gin.Context, deps views.Deps\)](<#TenantDetailGet>)
+- [func TenantListGet\(c \*gin.Context, deps views.Deps\)](<#TenantListGet>)
+- [func TenantStatusSet\(c \*gin.Context, deps views.Deps\)](<#TenantStatusSet>)
+- [func TenantUpdate\(c \*gin.Context, deps views.Deps\)](<#TenantUpdate>)
 - [func UserBatchSetActive\(active bool\) views.HandlerFunc](<#UserBatchSetActive>)
 - [func UserCreate\(c \*gin.Context, deps views.Deps\)](<#UserCreate>)
 - [func UserDetailGet\(c \*gin.Context, deps views.Deps\)](<#UserDetailGet>)
@@ -69,15 +69,7 @@
 - [type GroupUpdateIn](<#GroupUpdateIn>)
 - [type InvitationCreateIn](<#InvitationCreateIn>)
 - [type InvitationCreateOut](<#InvitationCreateOut>)
-- [type InvitationListOut](<#InvitationListOut>)
 - [type InvitationOut](<#InvitationOut>)
-- [type NamespaceBatchDeleteIn](<#NamespaceBatchDeleteIn>)
-- [type NamespaceCreateIn](<#NamespaceCreateIn>)
-- [type NamespaceCreateOut](<#NamespaceCreateOut>)
-- [type NamespaceDetailOut](<#NamespaceDetailOut>)
-- [type NamespaceListOut](<#NamespaceListOut>)
-- [type NamespaceStatusIn](<#NamespaceStatusIn>)
-- [type NamespaceUpdateIn](<#NamespaceUpdateIn>)
 - [type RbacPolicyTemplateDetailOut](<#RbacPolicyTemplateDetailOut>)
 - [type RbacPolicyTemplateListOut](<#RbacPolicyTemplateListOut>)
 - [type RoleBaseDetailOut](<#RoleBaseDetailOut>)
@@ -90,6 +82,13 @@
 - [type RoleUpdateIn](<#RoleUpdateIn>)
 - [type ServiceItemOut](<#ServiceItemOut>)
 - [type ServiceListOut](<#ServiceListOut>)
+- [type TenantBatchDeleteIn](<#TenantBatchDeleteIn>)
+- [type TenantCreateIn](<#TenantCreateIn>)
+- [type TenantCreateOut](<#TenantCreateOut>)
+- [type TenantDetailOut](<#TenantDetailOut>)
+- [type TenantListOut](<#TenantListOut>)
+- [type TenantStatusIn](<#TenantStatusIn>)
+- [type TenantUpdateIn](<#TenantUpdateIn>)
 - [type UserBaseDetailOut](<#UserBaseDetailOut>)
 - [type UserBatchActiveIn](<#UserBatchActiveIn>)
 - [type UserCreateIn](<#UserCreateIn>)
@@ -106,7 +105,7 @@
 func CapturerBatchDelete(c *gin.Context, deps views.Deps)
 ```
 
-CapturerBatchDelete 批量删除抓包器。 逐条复用原 capturerDelete 的 DeleteWithConfig 语义（数据库事务删除记录 \+ etcd 配置同步）； 抓包器不存在、或不属于当前请求命名空间，均视为成功跳过（幂等）。
+CapturerBatchDelete 批量删除抓包器。 逐条复用原 capturerDelete 的 DeleteWithConfig 语义（数据库事务删除记录 \+ etcd 配置同步）； 抓包器不存在、或不属于当前请求租户，均视为成功跳过（幂等）。
 
 请求方式：POST 请求体：CapturerBatchDeleteIn（批量抓包器 ID）
 
@@ -114,7 +113,7 @@ CapturerBatchDelete 批量删除抓包器。 逐条复用原 capturerDelete 的 
 
 - 请求体绑定失败 → 400 请求体错误
 - 批量长度非法 → 400 请求体错误
-- 命名空间缺失 → 命名空间不存在错误（由 RequireNamespace 中断）
+- 租户缺失 → 租户不存在错误（由 RequireTenant 中断）
 - 单条删除失败（数据库或 etcd 错误）→ 记入失败明细，不中断其他条目
 
 <a name="CapturerCreate"></a>
@@ -126,12 +125,12 @@ func CapturerCreate(c *gin.Context, deps views.Deps)
 
 CapturerCreate 处理创建抓包器的请求。
 
-请求方式：POST 请求体：CapturerCreateIn（名称、版本和配置参数；命名空间取自 X\-Namespace 中间件）
+请求方式：POST 请求体：CapturerCreateIn（名称、版本和配置参数；租户取自 X\-Tenant 中间件）
 
 处理流程：
 
 1. 设置默认值并绑定/验证 JSON 请求体
-2. 构造 core.Capturer 实例（命名空间取自中间件，含名称、版本）
+2. 构造 core.Capturer 实例（租户取自中间件，含名称、版本）
 3. 调用 CreateWithConfig 在数据库事务中同时创建数据库记录和 etcd 配置
 4. 成功后返回 200 OK
 
@@ -159,15 +158,15 @@ CapturerDetailGet 处理获取抓包器详情的请求。
 处理流程：
 
 1. 从 URL 路径中解析抓包器 ID
-2. 按「ID \+ 当前请求命名空间」查询抓包器元数据记录
+2. 按「ID \+ 当前请求租户」查询抓包器元数据记录
 3. 从 etcd 中获取抓包器的运行配置
 4. 组装 CapturerDetailOut（含元数据 \+ 配置）并返回
 
 错误处理：
 
 - ID 解析失败 → 400 URL 参数错误（由 getUint64Param 处理）
-- 命名空间缺失 → 命名空间不存在错误（由 RequireNamespace 中断）
-- 记录不存在或不属于当前命名空间 → 404 资源不存在
+- 租户缺失 → 租户不存在错误（由 RequireTenant 中断）
+- 记录不存在或不属于当前租户 → 404 资源不存在
 - 数据库查询失败 → 500 意外错误
 - etcd 配置获取失败 → 500 意外错误
 
@@ -205,7 +204,7 @@ func CapturerStatusListGet(c *gin.Context, deps views.Deps)
 
 CapturerStatusListGet 处理采集器运行状态列表请求：读取 etcd 中 reporter 前缀下的 在线会话键，按资源聚合最新会话并返回列表；etcd 客户端经注册期依赖注入。
 
-键格式：\{GlobalPrefix\}/reporter/\{namespace\}/\{name\}/\{version\}/sts/\{sessionID\}， 值为 proto 序列化的 reporter\_v1.FeedbackRequest（带租约，离线即过期消失）。 仅保留每个资源（namespace/name/version）中 timestamp 最大的一条会话。
+键格式：\{GlobalPrefix\}/reporter/\{tenant\}/\{name\}/\{version\}/sts/\{sessionID\}， 值为 proto 序列化的 reporter\_v1.FeedbackRequest（带租约，离线即过期消失）。 仅保留每个资源（tenant/name/version）中 timestamp 最大的一条会话。
 
 <a name="CapturerUpdate"></a>
 ## func [CapturerUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_capturer.go#L309>)
@@ -222,21 +221,21 @@ CapturerUpdate 处理更新抓包器配置的请求。
 
 1. 从 URL 路径中解析抓包器 ID
 2. 绑定并验证 JSON 请求体到配置结构
-3. 按「ID \+ 当前请求命名空间」查询抓包器记录（确保存在且属于本命名空间）
+3. 按「ID \+ 当前请求租户」查询抓包器记录（确保存在且属于本租户）
 4. 调用 UpdateConfig 更新 etcd 中的配置
 5. 成功后返回 200 OK
 
 注意：
 
 - 该接口仅更新 etcd 中的配置，不修改数据库记录
-- 如需修改抓包器的标识信息（命名空间/名称/版本），需删除后重新创建
+- 如需修改抓包器的标识信息（租户/名称/版本），需删除后重新创建
 
 错误处理：
 
 - ID 解析失败 → 400 URL 参数错误
 - 请求体绑定/验证失败 → 400 请求体错误
-- 命名空间缺失 → 命名空间不存在错误（由 RequireNamespace 中断）
-- 记录不存在或不属于当前命名空间 → 404 资源不存在
+- 租户缺失 → 租户不存在错误（由 RequireTenant 中断）
+- 记录不存在或不属于当前租户 → 404 资源不存在
 - 数据库查询失败 → 500 意外错误
 - etcd 配置更新失败 → 500 意外错误
 
@@ -265,7 +264,7 @@ GroupBatchDelete 批量删除用户组。 内置用户组拒绝删除；删除�
 func GroupCreate(c *gin.Context, deps views.Deps)
 ```
 
-GroupCreate 处理用户组创建请求，归属请求命名空间；system 为保留命名空间，禁止创建用户组。
+GroupCreate 处理用户组创建请求，归属请求租户；system 为保留租户，禁止创建用户组。
 
 <a name="GroupDetailGet"></a>
 ## func [GroupDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L209>)
@@ -283,7 +282,7 @@ GroupDetailGet 处理用户组详情查询请求，返回用户组基本信息�
 func GroupListGet(c *gin.Context, deps views.Deps)
 ```
 
-GroupListGet 处理用户组列表查询请求，按请求命名空间过滤归属，并返回关联角色。
+GroupListGet 处理用户组列表查询请求，按请求租户过滤归属，并返回关联角色。
 
 <a name="GroupRoleAdd"></a>
 ## func [GroupRoleAdd](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L393>)
@@ -313,31 +312,31 @@ func GroupUpdate(c *gin.Context, deps views.Deps)
 GroupUpdate 处理用户组描述更新请求；内置用户组不可修改，组名不可修改。
 
 <a name="InvitationCreate"></a>
-## func [InvitationCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_invitation.go#L82>)
+## func [InvitationCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_invitation.go#L76>)
 
 ```go
 func InvitationCreate(c *gin.Context, deps views.Deps)
 ```
 
-InvitationCreate 签发一条命名空间邀请。
+InvitationCreate 签发一条租户邀请。
 
-邀请让「已有账号」以成员关系加入本租户，账号自身的 owner\_namespace 不变， 因此无需放开 username / email 的全局唯一约束。
+邀请让「已有账号」以成员关系加入本租户，账号自身的 owner\_tenant 不变， 因此无需放开 username / email 的全局唯一约束。
 
-守卫：用户组必须可在当前命名空间操作；操作者必须具备该用户组当前全部权限 （与「把用户加入用户组」同一条包含性判定，避免借邀请转授自身没有的权限）； 指定受邀账号时必须存在且启用。
+守卫：用户组必须可在当前租户操作；操作者必须具备该用户组当前全部权限 （与「把用户加入用户组」同一条包含性判定，避免借邀请转授自身没有的权限）； 指定受邀账号时必须存在且启用。
 
 <a name="InvitationList"></a>
-## func [InvitationList](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_invitation.go#L165>)
+## func [InvitationList](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_invitation.go#L159>)
 
 ```go
 func InvitationList(c *gin.Context, deps views.Deps)
 ```
 
-InvitationList 返回当前命名空间的邀请列表（按创建时间倒序）。
+InvitationList 返回当前租户的邀请列表（标准列表契约：分页 / 排序 / 过滤 / 字段投影）。
 
 兑换码对管理员可见：它需要被人工转达给受邀者，故不做遮蔽；列表仅在具备 invitation/list 权限的角色下开放。
 
 <a name="InvitationRevoke"></a>
-## func [InvitationRevoke](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_invitation.go#L192>)
+## func [InvitationRevoke](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_invitation.go#L214>)
 
 ```go
 func InvitationRevoke(c *gin.Context, deps views.Deps)
@@ -345,230 +344,7 @@ func InvitationRevoke(c *gin.Context, deps views.Deps)
 
 InvitationRevoke 撤销一条邀请。
 
-撤销只置 revoked\_at 而不删行：已兑换的邀请是审计记录，撤销后既不可再用也不丢失痕迹。 目标必须属于当前命名空间，跨命名空间按不存在处理。
-
-<a name="NamespaceBatchDelete"></a>
-## func [NamespaceBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L239>)
-
-```go
-func NamespaceBatchDelete(c *gin.Context, deps views.Deps)
-```
-
-NamespaceBatchDelete 批量删除命名空间。 逐条校验内置命名空间保护与引用关系：
-
-- system / default 为内置命名空间，直接拒绝；
-- 被 RBAC 策略引用（g 行 v2=命名空间名，或 p 行 v3=命名空间名）→ 该条记入 Failed；
-- 存在归属该命名空间的用户 / 用户组 / 角色（owner\_namespace=命名空间名）→ 拒绝；
-- 命名空间不存在 → 视为成功跳过（幂等）；
-- 其他数据库错误 → 该条记入 Failed。
-
-删除前先查出记录再按主键删除，确保触发 Namespace.AfterDelete 钩子， 同步清理命名空间缓存（批量 Delete 不触发 GORM 钩子）。
-
-参数:
-
-- c \*gin.Context: Gin框架的上下文对象，包含HTTP请求和响应信息
-
-请求体:
-
-- 使用NamespaceBatchDeleteIn结构体，Names字段接受标量或数组
-
-响应:
-
-- 成功: 返回BatchResultOut汇总（succeeded \+ failed明细）
-
-<a name="NamespaceCreate"></a>
-## func [NamespaceCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L330>)
-
-```go
-func NamespaceCreate(c *gin.Context, deps views.Deps)
-```
-
-NamespaceCreate 处理创建命名空间请求。
-
-该函数创建新的命名空间，命名空间名称必须全局唯一。 命名空间在多租户架构中用于隔离不同租户的数据和权限。
-
-请求流程：
-
-1. 接收并验证请求参数，包括名称和描述
-2. 设置参数的默认值（如果适用）
-3. 从Gin上下文中获取数据库连接
-4. 创建新的命名空间记录
-5. 返回创建结果或相应的错误信息
-
-参数：
-
-- c: Gin请求上下文，包含请求参数和数据库连接等信息
-
-请求体参数：
-
-- name: 命名空间名称，必填，长度3\-32字符，全局唯一
-- description: 命名空间描述，必填，长度3\-256字符
-
-验证规则：
-
-- 名称验证：required,min=3,max=32
-- 描述验证：required,min=3,max=256
-
-错误处理：
-
-- 参数默认值设置失败：返回AccidentError错误（HTTP 500）
-- 参数绑定失败：返回BadBodyError错误（HTTP 400）
-- 数据库创建错误：返回AccidentError错误（HTTP 500）
-- 唯一性约束冲突：名称已存在时返回数据库错误
-
-成功响应：
-
-- HTTP 200状态码
-- 简单的成功响应，不包含数据体
-
-<a name="NamespaceDetailGet"></a>
-## func [NamespaceDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L180>)
-
-```go
-func NamespaceDetailGet(c *gin.Context, deps views.Deps)
-```
-
-NamespaceDetailGet 处理获取命名空间详情请求。
-
-该函数根据命名空间名称查询单个命名空间的详细信息。
-
-请求流程：
-
-1. 从URL路径参数中获取命名空间名称
-2. 验证名称参数是否有效
-3. 从Gin上下文中获取数据库连接
-4. 根据名称查询命名空间详情
-5. 返回查询结果或相应的错误信息
-
-参数：
-
-- c: Gin请求上下文，包含请求参数和数据库连接等信息
-
-URL路径参数：
-
-- name: 命名空间名称，作为URL路径参数传递
-
-错误处理：
-
-- 名称参数缺失：由getRawParam函数处理，返回相应的错误响应
-- 数据库查询错误：返回AccidentError错误（HTTP 500）
-- 记录不存在：返回AccidentError错误（HTTP 500），包含gorm.ErrRecordNotFound
-
-成功响应：
-
-- HTTP 200状态码
-- 包含命名空间详情的JSON数据
-
-<a name="NamespaceListGet"></a>
-## func [NamespaceListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L124>)
-
-```go
-func NamespaceListGet(c *gin.Context, deps views.Deps)
-```
-
-NamespaceListGet 处理获取命名空间列表请求。
-
-该函数提供分页查询命名空间列表的功能，支持以下特性：
-
-- 分页查询：通过page和pageSize参数控制分页
-- 排序功能：支持按createdAt和updatedAt字段排序
-- 过滤功能：支持按名称、创建时间、更新时间等字段过滤
-- 搜索功能：支持前缀匹配、后缀匹配、包含匹配等多种搜索方式
-
-请求流程：
-
-1. 接收并验证请求参数，包括分页、排序、过滤条件
-2. 从Gin上下文中获取数据库连接
-3. 构建搜索查询，应用过滤和排序条件
-4. 执行查询并返回结果
-
-参数：
-
-- c: Gin请求上下文，包含请求参数和数据库连接等信息
-
-错误处理：
-
-- 参数绑定失败：返回BadBodyError错误（HTTP 400）
-- 数据库查询错误：返回AccidentError错误（HTTP 500）
-- 搜索查询构建错误：返回AccidentError错误（HTTP 500）
-
-成功响应：
-
-- HTTP 200状态码
-- 包含分页信息的命名空间列表数据
-
-<a name="NamespaceStatusSet"></a>
-## func [NamespaceStatusSet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L509>)
-
-```go
-func NamespaceStatusSet(c *gin.Context, deps views.Deps)
-```
-
-NamespaceStatusSet 设置命名空间的生命周期状态（active / suspended）。
-
-暂停是可逆的租户级停用：数据保留，中间件在鉴权前拒绝该命名空间的全部请求， 恢复后立即可用；替代「只能物理删除」的现状。
-
-保护规则：system 承载代码声明的共享数据、default 是请求未携带命名空间时的回落目标， 暂停任一个都会让平台或未显式选择租户的请求整体不可用，故与删除同样禁止。
-
-参数:
-
-- c \*gin.Context: Gin 上下文
-
-URL路径参数:
-
-- name: 命名空间名称
-
-请求体:
-
-- status: 目标状态，只接受 active / suspended
-
-<a name="NamespaceUpdate"></a>
-## func [NamespaceUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L468>)
-
-```go
-func NamespaceUpdate(c *gin.Context, deps views.Deps)
-```
-
-NamespaceUpdate 处理更新命名空间请求。
-
-该函数更新指定命名空间的描述信息。 注意：命名空间名称不可修改，只能更新描述字段。
-
-请求流程：
-
-1. 从URL路径参数中获取命名空间名称
-2. 验证名称参数是否有效
-3. 接收并验证请求体中的描述参数
-4. 从Gin上下文中获取数据库连接
-5. 根据名称更新命名空间的描述字段
-6. 返回更新结果或相应的错误信息
-
-参数：
-
-- c: Gin请求上下文，包含请求参数和数据库连接等信息
-
-URL路径参数：
-
-- name: 命名空间名称，作为URL路径参数传递，用于定位要更新的命名空间
-
-请求体参数：
-
-- description: 命名空间描述，必填，长度3\-256字符
-
-验证规则：
-
-- 描述验证：required,min=3,max=256
-
-错误处理：
-
-- 名称参数缺失：由getRawParam函数处理，返回相应的错误响应
-- 参数绑定失败：返回BadBodyError错误（HTTP 400）
-- 数据库更新错误：返回AccidentError错误（HTTP 500）
-- 记录不存在：更新操作会返回错误
-
-成功响应：
-
-- HTTP 200状态码
-- 简单的成功响应，不包含数据体
+撤销只置 revoked\_at 而不删行：已兑换的邀请是审计记录，撤销后既不可再用也不丢失痕迹。 目标必须属于当前租户，跨租户按不存在处理。
 
 <a name="RbacPolicyTemplateListGet"></a>
 ## func [RbacPolicyTemplateListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_rbac.go#L50>)
@@ -617,7 +393,7 @@ RoleBatchDelete 批量删除角色。 内置角色拒绝删除；删除前记录
 func RoleCreate(c *gin.Context, deps views.Deps)
 ```
 
-RoleCreate 处理角色创建请求。 角色归属请求命名空间；system 为保留命名空间，禁止创建归属角色。 请求可同时携带权限模板列表：创建与模板关联在同一事务内完成（全有或全无）， 免去「先建空角色、再逐个添加模板」的两步操作。 新角色尚无用户组引用，故无需重新物化，也无需广播策略变更。
+RoleCreate 处理角色创建请求。 角色归属请求租户；system 为保留租户，禁止创建归属角色。 请求可同时携带权限模板列表：创建与模板关联在同一事务内完成（全有或全无）， 免去「先建空角色、再逐个添加模板」的两步操作。 新角色尚无用户组引用，故无需重新物化，也无需广播策略变更。
 
 <a name="RoleDetailGet"></a>
 ## func [RoleDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L385>)
@@ -635,7 +411,7 @@ RoleDetailGet 处理角色详情查询请求，返回角色基本信息与其权
 func RoleListGet(c *gin.Context, deps views.Deps)
 ```
 
-RoleListGet 处理角色列表查询请求，按请求命名空间过滤归属，并返回关联的权限模板。 system 命名空间只返回归属 system 的角色；租户命名空间返回本租户与共享角色。
+RoleListGet 处理角色列表查询请求，按请求租户过滤归属，并返回关联的权限模板。 system 租户只返回归属 system 的角色；租户返回本租户与共享角色。
 
 <a name="RolePermissionAdd"></a>
 ## func [RolePermissionAdd](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L529>)
@@ -672,6 +448,229 @@ func ServiceListGet(c *gin.Context, deps views.Deps)
 ```
 
 ServiceListGet 处理服务状态列表请求：经健康管理器读取 etcd 服务目录， 返回运行中服务实例列表；视图层不感知 etcd 键布局与查询超时。
+
+<a name="TenantBatchDelete"></a>
+## func [TenantBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_tenant.go#L239>)
+
+```go
+func TenantBatchDelete(c *gin.Context, deps views.Deps)
+```
+
+TenantBatchDelete 批量删除租户。 逐条校验内置租户保护与引用关系：
+
+- system / default 为内置租户，直接拒绝；
+- 被 RBAC 策略引用（g 行 v2=租户名，或 p 行 v3=租户名）→ 该条记入 Failed；
+- 存在归属该租户的用户 / 用户组 / 角色（owner\_tenant=租户名）→ 拒绝；
+- 租户不存在 → 视为成功跳过（幂等）；
+- 其他数据库错误 → 该条记入 Failed。
+
+删除前先查出记录再按主键删除，确保触发 Tenant.AfterDelete 钩子， 同步清理租户缓存（批量 Delete 不触发 GORM 钩子）。
+
+参数:
+
+- c \*gin.Context: Gin框架的上下文对象，包含HTTP请求和响应信息
+
+请求体:
+
+- 使用TenantBatchDeleteIn结构体，Names字段接受标量或数组
+
+响应:
+
+- 成功: 返回BatchResultOut汇总（succeeded \+ failed明细）
+
+<a name="TenantCreate"></a>
+## func [TenantCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_tenant.go#L330>)
+
+```go
+func TenantCreate(c *gin.Context, deps views.Deps)
+```
+
+TenantCreate 处理创建租户请求。
+
+该函数创建新的租户，租户名称必须全局唯一。 租户在多租户架构中用于隔离不同租户的数据和权限。
+
+请求流程：
+
+1. 接收并验证请求参数，包括名称和描述
+2. 设置参数的默认值（如果适用）
+3. 从Gin上下文中获取数据库连接
+4. 创建新的租户记录
+5. 返回创建结果或相应的错误信息
+
+参数：
+
+- c: Gin请求上下文，包含请求参数和数据库连接等信息
+
+请求体参数：
+
+- name: 租户名称，必填，长度3\-32字符，全局唯一
+- description: 租户描述，必填，长度3\-256字符
+
+验证规则：
+
+- 名称验证：required,min=3,max=32
+- 描述验证：required,min=3,max=256
+
+错误处理：
+
+- 参数默认值设置失败：返回AccidentError错误（HTTP 500）
+- 参数绑定失败：返回BadBodyError错误（HTTP 400）
+- 数据库创建错误：返回AccidentError错误（HTTP 500）
+- 唯一性约束冲突：名称已存在时返回数据库错误
+
+成功响应：
+
+- HTTP 200状态码
+- 简单的成功响应，不包含数据体
+
+<a name="TenantDetailGet"></a>
+## func [TenantDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_tenant.go#L180>)
+
+```go
+func TenantDetailGet(c *gin.Context, deps views.Deps)
+```
+
+TenantDetailGet 处理获取租户详情请求。
+
+该函数根据租户名称查询单个租户的详细信息。
+
+请求流程：
+
+1. 从URL路径参数中获取租户名称
+2. 验证名称参数是否有效
+3. 从Gin上下文中获取数据库连接
+4. 根据名称查询租户详情
+5. 返回查询结果或相应的错误信息
+
+参数：
+
+- c: Gin请求上下文，包含请求参数和数据库连接等信息
+
+URL路径参数：
+
+- name: 租户名称，作为URL路径参数传递
+
+错误处理：
+
+- 名称参数缺失：由getRawParam函数处理，返回相应的错误响应
+- 数据库查询错误：返回AccidentError错误（HTTP 500）
+- 记录不存在：返回AccidentError错误（HTTP 500），包含gorm.ErrRecordNotFound
+
+成功响应：
+
+- HTTP 200状态码
+- 包含租户详情的JSON数据
+
+<a name="TenantListGet"></a>
+## func [TenantListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_tenant.go#L124>)
+
+```go
+func TenantListGet(c *gin.Context, deps views.Deps)
+```
+
+TenantListGet 处理获取租户列表请求。
+
+该函数提供分页查询租户列表的功能，支持以下特性：
+
+- 分页查询：通过page和pageSize参数控制分页
+- 排序功能：支持按createdAt和updatedAt字段排序
+- 过滤功能：支持按名称、创建时间、更新时间等字段过滤
+- 搜索功能：支持前缀匹配、后缀匹配、包含匹配等多种搜索方式
+
+请求流程：
+
+1. 接收并验证请求参数，包括分页、排序、过滤条件
+2. 从Gin上下文中获取数据库连接
+3. 构建搜索查询，应用过滤和排序条件
+4. 执行查询并返回结果
+
+参数：
+
+- c: Gin请求上下文，包含请求参数和数据库连接等信息
+
+错误处理：
+
+- 参数绑定失败：返回BadBodyError错误（HTTP 400）
+- 数据库查询错误：返回AccidentError错误（HTTP 500）
+- 搜索查询构建错误：返回AccidentError错误（HTTP 500）
+
+成功响应：
+
+- HTTP 200状态码
+- 包含分页信息的租户列表数据
+
+<a name="TenantStatusSet"></a>
+## func [TenantStatusSet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_tenant.go#L509>)
+
+```go
+func TenantStatusSet(c *gin.Context, deps views.Deps)
+```
+
+TenantStatusSet 设置租户的生命周期状态（active / suspended）。
+
+暂停是可逆的租户级停用：数据保留，中间件在鉴权前拒绝该租户的全部请求， 恢复后立即可用；替代「只能物理删除」的现状。
+
+保护规则：system 承载代码声明的共享数据、default 是请求未携带租户时的回落目标， 暂停任一个都会让平台或未显式选择租户的请求整体不可用，故与删除同样禁止。
+
+参数:
+
+- c \*gin.Context: Gin 上下文
+
+URL路径参数:
+
+- name: 租户名称
+
+请求体:
+
+- status: 目标状态，只接受 active / suspended
+
+<a name="TenantUpdate"></a>
+## func [TenantUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_tenant.go#L468>)
+
+```go
+func TenantUpdate(c *gin.Context, deps views.Deps)
+```
+
+TenantUpdate 处理更新租户请求。
+
+该函数更新指定租户的描述信息。 注意：租户名称不可修改，只能更新描述字段。
+
+请求流程：
+
+1. 从URL路径参数中获取租户名称
+2. 验证名称参数是否有效
+3. 接收并验证请求体中的描述参数
+4. 从Gin上下文中获取数据库连接
+5. 根据名称更新租户的描述字段
+6. 返回更新结果或相应的错误信息
+
+参数：
+
+- c: Gin请求上下文，包含请求参数和数据库连接等信息
+
+URL路径参数：
+
+- name: 租户名称，作为URL路径参数传递，用于定位要更新的租户
+
+请求体参数：
+
+- description: 租户描述，必填，长度3\-256字符
+
+验证规则：
+
+- 描述验证：required,min=3,max=256
+
+错误处理：
+
+- 名称参数缺失：由getRawParam函数处理，返回相应的错误响应
+- 参数绑定失败：返回BadBodyError错误（HTTP 400）
+- 数据库更新错误：返回AccidentError错误（HTTP 500）
+- 记录不存在：更新操作会返回错误
+
+成功响应：
+
+- HTTP 200状态码
+- 简单的成功响应，不包含数据体
 
 <a name="UserBatchSetActive"></a>
 ## func [UserBatchSetActive](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L381>)
@@ -763,9 +762,9 @@ URL参数:
 func UserGroupJoin(c *gin.Context, deps views.Deps)
 ```
 
-UserGroupJoin 处理用户加入用户组请求。 组名按请求命名空间解析（本命名空间用户组优先，其次共享内置组）；成员关系命名空间 由用户组归属决定（system 组为 "\*"，其余为请求命名空间）。
+UserGroupJoin 处理用户加入用户组请求。 组名按请求租户解析（本租户用户组优先，其次共享内置组）；成员关系租户 由用户组归属决定（system 组为 "\*"，其余为请求租户）。
 
-守卫：禁止把自身加入用户组；目标用户必须在本命名空间可见；用户组必须归属本命名空间 或为共享内置组；操作者必须具备该用户组当前全部 p 行权限。
+守卫：禁止把自身加入用户组；目标用户必须在本租户可见；用户组必须归属本租户 或为共享内置组；操作者必须具备该用户组当前全部 p 行权限。
 
 <a name="UserGroupLeave"></a>
 ## func [UserGroupLeave](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L576>)
@@ -776,7 +775,7 @@ func UserGroupLeave(c *gin.Context, deps views.Deps)
 
 UserGroupLeave 处理用户离开用户组请求。
 
-守卫：禁止把自身移出用户组；目标用户必须在本命名空间可见；用户组必须归属本命名空间 或为共享内置组；移出 system/superuser 组时不得移除最后一名启用的超级管理员。
+守卫：禁止把自身移出用户组；目标用户必须在本租户可见；用户组必须归属本租户 或为共享内置组；移出 system/superuser 组时不得移除最后一名启用的超级管理员。
 
 <a name="UserListGet"></a>
 ## func [UserListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L131>)
@@ -892,15 +891,15 @@ CapturerBaseDetailOut 定义抓包器的基础详情输出结构。 包含抓包
 嵌入字段说明：
 
 - utils.BaseItemOut: 提供 ID、CreatedAt、UpdatedAt 三个公共审计字段
-- NamespaceName: 所属命名空间名称
+- TenantName: 所属租户名称
 - Name: 抓包器名称
 - Version: 抓包器版本号
 
 ```go
 type CapturerBaseDetailOut struct {
     utils.BaseItemOut
-    // NamespaceName 所属命名空间名称。
-    NamespaceName string `json:"namespace"`
+    // TenantName 所属租户名称。
+    TenantName string `json:"tenant"`
     // Name 抓包器名称。
     Name string `json:"name"`
     // Version 抓包器版本号。
@@ -960,7 +959,7 @@ ToGRPC 将 CapturerConfigIn 转换为 gRPC 协议层定义的 Config 结构。 �
 <a name="CapturerCreateIn"></a>
 ## type [CapturerCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_capturer.go#L78-L85>)
 
-CapturerCreateIn 定义创建抓包器的请求输入结构。 包含抓包器的标识信息（名称、版本）和配置参数；所属命名空间由 X\-Namespace 中间件注入。 名称与版本联合命名空间组成唯一索引，确保同一命名空间下不存在重复的抓包器。
+CapturerCreateIn 定义创建抓包器的请求输入结构。 包含抓包器的标识信息（名称、版本）和配置参数；所属租户由 X\-Tenant 中间件注入。 名称与版本联合租户组成唯一索引，确保同一租户下不存在重复的抓包器。
 
 ```go
 type CapturerCreateIn struct {
@@ -1005,8 +1004,8 @@ CapturerStatusItemOut 单个采集器资源运行状态输出项。 字段为基
 
 ```go
 type CapturerStatusItemOut struct {
-    // Namespace 命名空间
-    Namespace string `json:"namespace"`
+    // Tenant 租户
+    Tenant string `json:"tenant"`
     // Name 采集器名称
     Name string `json:"name"`
     // Version 版本号
@@ -1081,8 +1080,8 @@ GroupBaseDetailOut 定义用户组基础输出结构体。
 type GroupBaseDetailOut struct {
     utils.BaseItemOut
 
-    // OwnerNamespace 用户组归属命名空间
-    OwnerNamespace string `json:"ownerNamespace"`
+    // OwnerTenant 用户组归属租户
+    OwnerTenant string `json:"ownerTenant"`
 
     // Name 用户组名称
     Name string `json:"name"`
@@ -1116,7 +1115,7 @@ GroupCreateIn 定义用户组创建输入结构体。 组名限定字母、数�
 type GroupCreateIn struct {
     GroupUpdateIn
 
-    // Name 用户组名称，在归属命名空间内唯一，长度限制为 3-32 个字符
+    // Name 用户组名称，在归属租户内唯一，长度限制为 3-32 个字符
     Name string `json:"name" binding:"required,min=3,max=32,alphanumspecial=_-"`
 }
 ```
@@ -1162,8 +1161,8 @@ GroupRoleDetailOut 定义用户组关联角色的输出结构体。
 type GroupRoleDetailOut struct {
     utils.BaseItemOut
 
-    // OwnerNamespace 角色归属命名空间
-    OwnerNamespace string `json:"ownerNamespace"`
+    // OwnerTenant 角色归属租户
+    OwnerTenant string `json:"ownerTenant"`
 
     // Name 角色名称
     Name string `json:"name"`
@@ -1180,7 +1179,7 @@ GroupRoleIn 定义用户组关联 / 取消关联角色的输入结构体。
 
 ```go
 type GroupRoleIn struct {
-    // RoleName 角色名称，按请求命名空间解析（本命名空间角色优先，其次共享角色）
+    // RoleName 角色名称，按请求租户解析（本租户角色优先，其次共享角色）
     RoleName string `json:"roleName" binding:"required,min=3,max=32,alphanumspecial=_-"`
 }
 ```
@@ -1198,13 +1197,13 @@ type GroupUpdateIn struct {
 ```
 
 <a name="InvitationCreateIn"></a>
-## type [InvitationCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_invitation.go#L34-L41>)
+## type [InvitationCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_invitation.go#L31-L38>)
 
-InvitationCreateIn 定义签发命名空间邀请的请求体。
+InvitationCreateIn 定义签发租户邀请的请求体。
 
 ```go
 type InvitationCreateIn struct {
-    // GroupName 受邀者兑换后加入的用户组名，按当前命名空间解析（本命名空间优先，其次共享内置组）
+    // GroupName 受邀者兑换后加入的用户组名，按当前租户解析（本租户优先，其次共享内置组）
     GroupName string `json:"groupName" binding:"required,min=1,max=32"`
     // InvitedUnionID 指定受邀账号的 UnionID；留空表示「持码即可兑换」
     InvitedUnionID string `json:"invitedUnionID" binding:"omitempty"`
@@ -1214,9 +1213,9 @@ type InvitationCreateIn struct {
 ```
 
 <a name="InvitationCreateOut"></a>
-## type [InvitationCreateOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_invitation.go#L44-L47>)
+## type [InvitationCreateOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_invitation.go#L41-L44>)
 
-InvitationCreateOut 定义签发命名空间邀请的响应体。
+InvitationCreateOut 定义签发租户邀请的响应体。
 
 ```go
 type InvitationCreateOut struct {
@@ -1225,22 +1224,10 @@ type InvitationCreateOut struct {
 }
 ```
 
-<a name="InvitationListOut"></a>
-## type [InvitationListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_invitation.go#L69-L72>)
-
-InvitationListOut 定义邀请列表的输出结构体。
-
-```go
-type InvitationListOut struct {
-    // Items 当前命名空间的邀请列表（按创建时间倒序，最多 invitationListLimit 条）
-    Items []InvitationOut `json:"items"`
-}
-```
-
 <a name="InvitationOut"></a>
-## type [InvitationOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_invitation.go#L50-L66>)
+## type [InvitationOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_invitation.go#L47-L66>)
 
-InvitationOut 定义单条邀请的输出结构体。
+InvitationOut 定义单条邀请的输出结构体（同时作为标准列表接口的行类型）。
 
 ```go
 type InvitationOut struct {
@@ -1259,135 +1246,9 @@ type InvitationOut struct {
     UsedByUnionID string `json:"usedByUnionID"`
     // RevokedAt 撤销时间；为空表示未撤销
     RevokedAt *time.Time `json:"revokedAt"`
-}
-```
 
-<a name="NamespaceBatchDeleteIn"></a>
-## type [NamespaceBatchDeleteIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L197-L200>)
-
-NamespaceBatchDeleteIn 批量删除命名空间的请求输入结构。 Names 接受标量（单个命名空间名）或数组（多个命名空间名）。
-
-```go
-type NamespaceBatchDeleteIn struct {
-    // Names 待删除的命名空间名称列表。
-    Names views.FlexList[string] `json:"names"`
-}
-```
-
-<a name="NamespaceCreateIn"></a>
-## type [NamespaceCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L43-L50>)
-
-NamespaceCreateIn 定义命名空间创建输入结构体。
-
-该结构体用于接收创建命名空间的请求参数，包含以下字段：
-
-- NamespaceUpdateIn: 嵌入的命名空间更新结构体，包含Description字段
-- Name: 命名空间名称，必填，长度限制为3\-32个字符，且全局唯一
-
-字段说明：
-
-- json:"name": JSON序列化时使用"name"作为字段名
-- binding:"required,min=3,max=32": Gin绑定验证规则，要求必填且长度在3\-32字符之间
-
-注意：命名空间名称一旦创建不可修改，具有唯一性约束。 名称限制为 Unicode 字母数字与 \_\-（alphanumspecial）， 保证名称可作为 URL 路径参数安全传递（如 /admin/namespace/:name/delete）。
-
-```go
-type NamespaceCreateIn struct {
-    NamespaceUpdateIn
-    // Name 命名空间名称，创建后不可修改。
-    Name string `json:"name" binding:"required,min=3,max=32,alphanumspecial=_-"`
-    // Invite 是否在同一次开通中生成一条租户管理员邀请码（缺省 false）。
-    // 生成的邀请码让被邀请的已有账号加入本租户的 tenant-admin 组。
-    Invite bool `json:"invite"`
-}
-```
-
-<a name="NamespaceCreateOut"></a>
-## type [NamespaceCreateOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L53-L56>)
-
-NamespaceCreateOut 定义命名空间创建的响应体。
-
-```go
-type NamespaceCreateOut struct {
-    // InvitationCode 本次开通生成的租户管理员邀请码；未申请（invite=false）时为空
-    InvitationCode string `json:"invitationCode"`
-}
-```
-
-<a name="NamespaceDetailOut"></a>
-## type [NamespaceDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L70-L78>)
-
-NamespaceDetailOut 定义命名空间详情输出结构体。
-
-该结构体用于返回单个命名空间的详细信息，包含以下字段：
-
-- BaseItemOut: 嵌入的基础项输出结构体，包含ID、CreatedAt、UpdatedAt等通用字段
-- Name: 命名空间名称，字符串类型
-- Description: 命名空间描述，字符串类型
-
-字段说明：
-
-- json:"name": JSON序列化时使用"name"作为字段名
-- json:"description": JSON序列化时使用"description"作为字段名
-
-该结构体在查询单个命名空间详情时使用。
-
-```go
-type NamespaceDetailOut struct {
-    utils.BaseItemOut
-    // Name 命名空间名称。
-    Name string `json:"name"`
-    // Description 命名空间描述。
-    Description string `json:"description"`
-    // Status 生命周期状态（active / suspended）；暂停的租户请求在鉴权前被拒绝。
-    Status string `json:"status"`
-}
-```
-
-<a name="NamespaceListOut"></a>
-## type [NamespaceListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L94-L97>)
-
-NamespaceListOut 定义命名空间列表输出结构体。
-
-该结构体用于返回命名空间列表查询结果，包含以下字段：
-
-- NamespaceDetailOut: 嵌入的命名空间详情结构体，包含Name、Description等字段
-- BaseTotalOut: 嵌入的基础总数输出结构体，包含分页相关的Total等字段
-
-该结构体在分页查询命名空间列表时使用，支持搜索、过滤、排序等功能。 注意：由于嵌入NamespaceDetailOut，因此也包含ID、CreatedAt、UpdatedAt等基础字段。
-
-```go
-type NamespaceListOut struct {
-    NamespaceDetailOut
+    // BaseTotalOut 承载列表查询注入的总数列（不序列化）
     utils.BaseTotalOut
-}
-```
-
-<a name="NamespaceStatusIn"></a>
-## type [NamespaceStatusIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L81-L84>)
-
-NamespaceStatusIn 设置命名空间生命周期状态的请求体。
-
-```go
-type NamespaceStatusIn struct {
-    // Status 目标状态，只接受 active（恢复）与 suspended（暂停）。
-    Status string `json:"status" binding:"required,oneof=active suspended"`
-}
-```
-
-<a name="NamespaceUpdateIn"></a>
-## type [NamespaceUpdateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_namespace.go#L25-L28>)
-
-NamespaceUpdateIn 定义命名空间更新输入结构体。
-
-该结构体用于接收更新命名空间的请求参数，包含以下字段：
-
-- Description: 命名空间描述，必填，长度限制为3\-256个字符
-
-```go
-type NamespaceUpdateIn struct {
-    // Description 命名空间描述，必填且长度 3-256 字符。
-    Description string `json:"description" binding:"required,min=3,max=256"`
 }
 ```
 
@@ -1401,7 +1262,7 @@ type RbacPolicyTemplateDetailOut struct {
     utils.BaseItemOut
     Target string `json:"target"` // 目标对象名，表示被访问的资源
     Action string `json:"action"` // 操作名，表示对资源的操作类型
-    Scope  string `json:"scope"`  // 适用范围：system（平台接口权限点）或 namespace（租户 / 业务接口权限点）
+    Scope  string `json:"scope"`  // 适用范围：system（平台接口权限点）或 tenant（租户 / 业务接口权限点）
 }
 ```
 
@@ -1426,8 +1287,8 @@ RoleBaseDetailOut 定义角色基础输出结构体。
 type RoleBaseDetailOut struct {
     utils.BaseItemOut
 
-    // OwnerNamespace 角色归属命名空间
-    OwnerNamespace string `json:"ownerNamespace"`
+    // OwnerTenant 角色归属租户
+    OwnerTenant string `json:"ownerTenant"`
 
     // Name 角色名称
     Name string `json:"name"`
@@ -1461,7 +1322,7 @@ RoleCreateIn 定义角色创建输入结构体。 角色名限定字母、数字
 type RoleCreateIn struct {
     RoleUpdateIn
 
-    // Name 角色名称，在归属命名空间内唯一，长度限制为 3-32 个字符
+    // Name 角色名称，在归属租户内唯一，长度限制为 3-32 个字符
     Name string `json:"name" binding:"required,min=3,max=32,alphanumspecial=_-"`
 
     // Permissions 创建时直接关联的权限模板（以目标对象 + 操作定位）。
@@ -1518,7 +1379,7 @@ type RolePermissionDetailOut struct {
     // Action 操作名
     Action string `json:"action"`
 
-    // Scope 模板适用范围（system / namespace）
+    // Scope 模板适用范围（system / tenant）
     Scope string `json:"scope"`
 }
 ```
@@ -1590,6 +1451,135 @@ type ServiceListOut struct {
 }
 ```
 
+<a name="TenantBatchDeleteIn"></a>
+## type [TenantBatchDeleteIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_tenant.go#L197-L200>)
+
+TenantBatchDeleteIn 批量删除租户的请求输入结构。 Names 接受标量（单个租户名）或数组（多个租户名）。
+
+```go
+type TenantBatchDeleteIn struct {
+    // Names 待删除的租户名称列表。
+    Names views.FlexList[string] `json:"names"`
+}
+```
+
+<a name="TenantCreateIn"></a>
+## type [TenantCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_tenant.go#L43-L50>)
+
+TenantCreateIn 定义租户创建输入结构体。
+
+该结构体用于接收创建租户的请求参数，包含以下字段：
+
+- TenantUpdateIn: 嵌入的租户更新结构体，包含Description字段
+- Name: 租户名称，必填，长度限制为3\-32个字符，且全局唯一
+
+字段说明：
+
+- json:"name": JSON序列化时使用"name"作为字段名
+- binding:"required,min=3,max=32": Gin绑定验证规则，要求必填且长度在3\-32字符之间
+
+注意：租户名称一旦创建不可修改，具有唯一性约束。 名称限制为 Unicode 字母数字与 \_\-（alphanumspecial）， 保证名称可作为 URL 路径参数安全传递（如 /admin/tenant/:name/delete）。
+
+```go
+type TenantCreateIn struct {
+    TenantUpdateIn
+    // Name 租户名称，创建后不可修改。
+    Name string `json:"name" binding:"required,min=3,max=32,alphanumspecial=_-"`
+    // Invite 是否在同一次开通中生成一条租户管理员邀请码（缺省 false）。
+    // 生成的邀请码让被邀请的已有账号加入本租户的 tenant-admin 组。
+    Invite bool `json:"invite"`
+}
+```
+
+<a name="TenantCreateOut"></a>
+## type [TenantCreateOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_tenant.go#L53-L56>)
+
+TenantCreateOut 定义租户创建的响应体。
+
+```go
+type TenantCreateOut struct {
+    // InvitationCode 本次开通生成的租户管理员邀请码；未申请（invite=false）时为空
+    InvitationCode string `json:"invitationCode"`
+}
+```
+
+<a name="TenantDetailOut"></a>
+## type [TenantDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_tenant.go#L70-L78>)
+
+TenantDetailOut 定义租户详情输出结构体。
+
+该结构体用于返回单个租户的详细信息，包含以下字段：
+
+- BaseItemOut: 嵌入的基础项输出结构体，包含ID、CreatedAt、UpdatedAt等通用字段
+- Name: 租户名称，字符串类型
+- Description: 租户描述，字符串类型
+
+字段说明：
+
+- json:"name": JSON序列化时使用"name"作为字段名
+- json:"description": JSON序列化时使用"description"作为字段名
+
+该结构体在查询单个租户详情时使用。
+
+```go
+type TenantDetailOut struct {
+    utils.BaseItemOut
+    // Name 租户名称。
+    Name string `json:"name"`
+    // Description 租户描述。
+    Description string `json:"description"`
+    // Status 生命周期状态（active / suspended）；暂停的租户请求在鉴权前被拒绝。
+    Status string `json:"status"`
+}
+```
+
+<a name="TenantListOut"></a>
+## type [TenantListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_tenant.go#L94-L97>)
+
+TenantListOut 定义租户列表输出结构体。
+
+该结构体用于返回租户列表查询结果，包含以下字段：
+
+- TenantDetailOut: 嵌入的租户详情结构体，包含Name、Description等字段
+- BaseTotalOut: 嵌入的基础总数输出结构体，包含分页相关的Total等字段
+
+该结构体在分页查询租户列表时使用，支持搜索、过滤、排序等功能。 注意：由于嵌入TenantDetailOut，因此也包含ID、CreatedAt、UpdatedAt等基础字段。
+
+```go
+type TenantListOut struct {
+    TenantDetailOut
+    utils.BaseTotalOut
+}
+```
+
+<a name="TenantStatusIn"></a>
+## type [TenantStatusIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_tenant.go#L81-L84>)
+
+TenantStatusIn 设置租户生命周期状态的请求体。
+
+```go
+type TenantStatusIn struct {
+    // Status 目标状态，只接受 active（恢复）与 suspended（暂停）。
+    Status string `json:"status" binding:"required,oneof=active suspended"`
+}
+```
+
+<a name="TenantUpdateIn"></a>
+## type [TenantUpdateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_tenant.go#L25-L28>)
+
+TenantUpdateIn 定义租户更新输入结构体。
+
+该结构体用于接收更新租户的请求参数，包含以下字段：
+
+- Description: 租户描述，必填，长度限制为3\-256个字符
+
+```go
+type TenantUpdateIn struct {
+    // Description 租户描述，必填且长度 3-256 字符。
+    Description string `json:"description" binding:"required,min=3,max=256"`
+}
+```
+
 <a name="UserBaseDetailOut"></a>
 ## type [UserBaseDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L69-L99>)
 
@@ -1603,9 +1593,9 @@ type UserBaseDetailOut struct {
     // 使用HexUUID类型，确保在整个系统中的唯一性
     UnionID serializer.HexUUID `json:"unionID"`
 
-    // OwnerNamespace 表示账号归属命名空间
-    // system 表示平台账号，其余为租户命名空间；决定账号级操作归属
-    OwnerNamespace string `json:"ownerNamespace"`
+    // OwnerTenant 表示账号归属租户
+    // system 表示平台账号，其余为租户；决定账号级操作归属
+    OwnerTenant string `json:"ownerTenant"`
 
     // NickleName 表示用户的昵称
     // 用于显示和个性化标识
@@ -1663,7 +1653,7 @@ type UserDetailOut struct {
     UserBaseDetailOut // 嵌入基础详情结构
 
     // Groups 表示用户所属的所有用户组
-    // 每个组条目包含组名和命名空间信息
+    // 每个组条目包含组名和租户信息
     Groups []UserRbacPolicyDetailOut `json:"groups"`
 }
 ```
@@ -1671,11 +1661,11 @@ type UserDetailOut struct {
 <a name="UserGroupIn"></a>
 ## type [UserGroupIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_user.go#L35-L39>)
 
-UserGroupIn 定义用户加入/离开用户组的输入参数结构体。 成员关系命名空间恒为请求命名空间，入参不得指定。
+UserGroupIn 定义用户加入/离开用户组的输入参数结构体。 成员关系租户恒为请求租户，入参不得指定。
 
 ```go
 type UserGroupIn struct {
-    // GroupName 表示用户组名称，按请求命名空间解析（本命名空间用户组优先，其次共享内置组）
+    // GroupName 表示用户组名称，按请求租户解析（本租户用户组优先，其次共享内置组）
     // 必须提供，长度限制为3-32个字符
     GroupName string `json:"groupName" binding:"required,min=3,max=32"`
 }
@@ -1702,7 +1692,7 @@ UserRbacPolicyDetailOut 表示用户RBAC策略详情输出结构 用于返回用
 ```go
 type UserRbacPolicyDetailOut struct {
     utils.BaseItemOut
-    V1  string `json:"name"`      // 用户名或用户标识
-    V2  string `json:"namespace"` // 命名空间，用于隔离不同环境或租户的策略
+    V1  string `json:"name"`   // 用户名或用户标识
+    V2  string `json:"tenant"` // 租户，用于隔离不同环境或租户的策略
 }
 ```

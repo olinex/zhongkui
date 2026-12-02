@@ -9,12 +9,12 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 )
 
-// TestMaterializeNamespace 测试物化命名空间规则。
-func TestMaterializeNamespace(t *testing.T) {
-	Convey("测试 MaterializeNamespace", t, func() {
-		So(MaterializeNamespace(base.SystemNamespace), ShouldEqual, base.WideMatchLabel)
-		So(MaterializeNamespace(base.WideMatchLabel), ShouldEqual, base.WideMatchLabel)
-		So(MaterializeNamespace("tenant-a"), ShouldEqual, "tenant-a")
+// TestMaterializeTenant 测试物化租户规则。
+func TestMaterializeTenant(t *testing.T) {
+	Convey("测试 MaterializeTenant", t, func() {
+		So(MaterializeTenant(base.SystemTenant), ShouldEqual, base.WideMatchLabel)
+		So(MaterializeTenant(base.WideMatchLabel), ShouldEqual, base.WideMatchLabel)
+		So(MaterializeTenant("tenant-a"), ShouldEqual, "tenant-a")
 	})
 }
 

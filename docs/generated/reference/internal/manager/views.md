@@ -114,6 +114,16 @@
   - [func \(s \*HttpTransportListGetSearchIn\) GetOrderBy\(\) \[\]utils.OrderByItem](<#HttpTransportListGetSearchIn.GetOrderBy>)
   - [func \(s \*HttpTransportListGetSearchIn\) KeywordFields\(\) \[\]utils.KeywordField](<#HttpTransportListGetSearchIn.KeywordFields>)
   - [func \(s \*HttpTransportListGetSearchIn\) ResolveSelectColumns\(\) \[\]string](<#HttpTransportListGetSearchIn.ResolveSelectColumns>)
+- [type InvitationListGetFilterBy](<#InvitationListGetFilterBy>)
+- [type InvitationListGetOrderBy](<#InvitationListGetOrderBy>)
+- [type InvitationListGetSearchIn](<#InvitationListGetSearchIn>)
+  - [func \(s \*InvitationListGetSearchIn\) GetFields\(\) \[\]string](<#InvitationListGetSearchIn.GetFields>)
+  - [func \(s \*InvitationListGetSearchIn\) GetFilterBy\(\) map\[string\]utils.FilterByItem](<#InvitationListGetSearchIn.GetFilterBy>)
+  - [func \(s \*InvitationListGetSearchIn\) GetKeyword\(\) \*utils.KeywordQuery](<#InvitationListGetSearchIn.GetKeyword>)
+  - [func \(s \*InvitationListGetSearchIn\) GetOptions\(\) \*utils.SearchOptions](<#InvitationListGetSearchIn.GetOptions>)
+  - [func \(s \*InvitationListGetSearchIn\) GetOrderBy\(\) \[\]utils.OrderByItem](<#InvitationListGetSearchIn.GetOrderBy>)
+  - [func \(s \*InvitationListGetSearchIn\) KeywordFields\(\) \[\]utils.KeywordField](<#InvitationListGetSearchIn.KeywordFields>)
+  - [func \(s \*InvitationListGetSearchIn\) ResolveSelectColumns\(\) \[\]string](<#InvitationListGetSearchIn.ResolveSelectColumns>)
 - [type Ipv4TcpListGetFilterBy](<#Ipv4TcpListGetFilterBy>)
 - [type Ipv4TcpListGetOrderBy](<#Ipv4TcpListGetOrderBy>)
 - [type Ipv4TcpListGetSearchIn](<#Ipv4TcpListGetSearchIn>)
@@ -185,16 +195,6 @@
   - [func WithMethod\(method string, opts ...MetadataOption\) MetadataOption](<#WithMethod>)
   - [func WithRagEnabled\(enabled bool\) MetadataOption](<#WithRagEnabled>)
 - [type MethodMeta](<#MethodMeta>)
-- [type NamespaceListGetFilterBy](<#NamespaceListGetFilterBy>)
-- [type NamespaceListGetOrderBy](<#NamespaceListGetOrderBy>)
-- [type NamespaceListGetSearchIn](<#NamespaceListGetSearchIn>)
-  - [func \(s \*NamespaceListGetSearchIn\) GetFields\(\) \[\]string](<#NamespaceListGetSearchIn.GetFields>)
-  - [func \(s \*NamespaceListGetSearchIn\) GetFilterBy\(\) map\[string\]utils.FilterByItem](<#NamespaceListGetSearchIn.GetFilterBy>)
-  - [func \(s \*NamespaceListGetSearchIn\) GetKeyword\(\) \*utils.KeywordQuery](<#NamespaceListGetSearchIn.GetKeyword>)
-  - [func \(s \*NamespaceListGetSearchIn\) GetOptions\(\) \*utils.SearchOptions](<#NamespaceListGetSearchIn.GetOptions>)
-  - [func \(s \*NamespaceListGetSearchIn\) GetOrderBy\(\) \[\]utils.OrderByItem](<#NamespaceListGetSearchIn.GetOrderBy>)
-  - [func \(s \*NamespaceListGetSearchIn\) KeywordFields\(\) \[\]utils.KeywordField](<#NamespaceListGetSearchIn.KeywordFields>)
-  - [func \(s \*NamespaceListGetSearchIn\) ResolveSelectColumns\(\) \[\]string](<#NamespaceListGetSearchIn.ResolveSelectColumns>)
 - [type NetworkStackListGetFilterBy](<#NetworkStackListGetFilterBy>)
 - [type NetworkStackListGetOrderBy](<#NetworkStackListGetOrderBy>)
 - [type NetworkStackListGetSearchIn](<#NetworkStackListGetSearchIn>)
@@ -359,6 +359,16 @@
   - [func \(s \*TagRuleSampleListGetSearchIn\) GetOrderBy\(\) \[\]utils.OrderByItem](<#TagRuleSampleListGetSearchIn.GetOrderBy>)
   - [func \(s \*TagRuleSampleListGetSearchIn\) KeywordFields\(\) \[\]utils.KeywordField](<#TagRuleSampleListGetSearchIn.KeywordFields>)
   - [func \(s \*TagRuleSampleListGetSearchIn\) ResolveSelectColumns\(\) \[\]string](<#TagRuleSampleListGetSearchIn.ResolveSelectColumns>)
+- [type TenantListGetFilterBy](<#TenantListGetFilterBy>)
+- [type TenantListGetOrderBy](<#TenantListGetOrderBy>)
+- [type TenantListGetSearchIn](<#TenantListGetSearchIn>)
+  - [func \(s \*TenantListGetSearchIn\) GetFields\(\) \[\]string](<#TenantListGetSearchIn.GetFields>)
+  - [func \(s \*TenantListGetSearchIn\) GetFilterBy\(\) map\[string\]utils.FilterByItem](<#TenantListGetSearchIn.GetFilterBy>)
+  - [func \(s \*TenantListGetSearchIn\) GetKeyword\(\) \*utils.KeywordQuery](<#TenantListGetSearchIn.GetKeyword>)
+  - [func \(s \*TenantListGetSearchIn\) GetOptions\(\) \*utils.SearchOptions](<#TenantListGetSearchIn.GetOptions>)
+  - [func \(s \*TenantListGetSearchIn\) GetOrderBy\(\) \[\]utils.OrderByItem](<#TenantListGetSearchIn.GetOrderBy>)
+  - [func \(s \*TenantListGetSearchIn\) KeywordFields\(\) \[\]utils.KeywordField](<#TenantListGetSearchIn.KeywordFields>)
+  - [func \(s \*TenantListGetSearchIn\) ResolveSelectColumns\(\) \[\]string](<#TenantListGetSearchIn.ResolveSelectColumns>)
 - [type UserListGetFilterBy](<#UserListGetFilterBy>)
 - [type UserListGetOrderBy](<#UserListGetOrderBy>)
 - [type UserListGetSearchIn](<#UserListGetSearchIn>)
@@ -390,7 +400,7 @@ func BatchExecute[T any](c *gin.Context, items []T, idOf func(T) string, act fun
 BatchExecute 批量执行骨架：逐条调用 act，错误捕获进 Failed（不中断后续条目）， 最终统一返回 BatchResultOut 汇总（HTTP 200 表达批量结果，失败在明细中体现）。 逐条错误经 response.AsCodeError 规约为业务码 \+ 本地化摘要 \+ 详情， 使失败明细与「单条调用该动作时的错误响应」结构一致。
 
 <a name="Bind"></a>
-## func [Bind](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/deps.go#L93>)
+## func [Bind](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/deps.go#L110>)
 
 ```go
 func Bind(deps Deps, handler HandlerFunc) gin.HandlerFunc
@@ -620,7 +630,7 @@ func ValidFlexLen[T any](c *gin.Context, items []T) bool
 validFlexLen 校验批量标识符列表长度（1..maxBatchItems）。 长度非法时以 400 中断请求并返回 false。
 
 <a name="AccessControl"></a>
-## type [AccessControl](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/access.go#L11-L29>)
+## type [AccessControl](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/access.go#L11-L30>)
 
 AccessControl 是访问控制链的注册期集合。链的顺序即语义，全部在 RouteRegister 内定义。
 
@@ -633,14 +643,15 @@ type AccessControl struct {
     // 登录与令牌刷新依赖上下文中的聚合器取回 JWT 认证器签发新令牌。
     Login Chain
     // Authenticated 仅认证链（无租户范围）：注入认证器并强制认证，
-    // 不解析命名空间、不做 RBAC 授权。账号级接口（/user/self、/admin/enum）使用。
+    // 不解析租户、不做 RBAC 授权。账号级接口（/user/self、/admin/enum）使用；
+    // 其中需要改写成员关系的处理器直接经 views.Deps.Rbac 取策略引擎。
     Authenticated Chain
 
     // Tenant 租户路由的标准访问控制链：
-    // 命名空间提取 → 租户校验 → 认证器注入 → 强制认证 → RBAC 策略注入 → 授权。
+    // 租户提取 → 租户校验 → 认证器注入 → 强制认证 → RBAC 策略注入 → 授权。
     // 顺序即语义：租户必须先于认证确定，凭据才能在正确的租户范围内鉴权。
     Tenant Chain
-    // SystemTenant 与 Tenant 同构，但命名空间固定为内置 system，
+    // SystemTenant 与 Tenant 同构，但租户固定为内置 system，
     // 供语义上只能在 system 下执行的平台级接口使用。
     SystemTenant Chain
 }
@@ -1157,7 +1168,7 @@ Then 把处理函数接到链尾，返回「链 \+ 处理函数」的新链；�
 - Chain: 链 \+ 处理函数；原链保持不变
 
 <a name="DBDeps"></a>
-## type [DBDeps](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/deps.go#L63-L66>)
+## type [DBDeps](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/deps.go#L80-L83>)
 
 DBDeps 是数据库（GORM）连接的注册期依赖，核心库与 raw 库共用同一契约。
 
@@ -1170,7 +1181,7 @@ type DBDeps struct {
 ```
 
 <a name="NewDBDeps"></a>
-### func [NewDBDeps](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/deps.go#L69>)
+### func [NewDBDeps](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/deps.go#L86>)
 
 ```go
 func NewDBDeps(db *database.DB) DBDeps
@@ -1179,7 +1190,7 @@ func NewDBDeps(db *database.DB) DBDeps
 NewDBDeps 由装配层用进程级数据库连接构造注册期依赖。
 
 <a name="DBDeps.Database"></a>
-### func \(DBDeps\) [Database](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/deps.go#L76>)
+### func \(DBDeps\) [Database](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/deps.go#L93>)
 
 ```go
 func (d DBDeps) Database(c *gin.Context) *database.DB
@@ -1297,7 +1308,7 @@ func (s *DatasourceListGetSearchIn) ResolveSelectColumns() []string
 
 
 <a name="Deps"></a>
-## type [Deps](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/deps.go#L25-L56>)
+## type [Deps](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/deps.go#L28-L73>)
 
 Deps 是路由注册期注入给 handler 的静态依赖集合。 由装配层（manager/router.go）在路由注册时填充；离线目录装配取零值， 因此 handler 工厂内不得在构造期解引用依赖（只允许在请求处理中读取）。
 
@@ -1318,13 +1329,27 @@ type Deps struct {
     Raw DBDeps
     // MessagePool 消息渠道连接池（通知目标测试发送 / 模板渲染预览）。
     MessagePool *message.Pool
-    // SQLiteVTabPools 按命名空间隔离的 sqlite vtable 池持有者
+    // SQLiteVTabPools 按租户隔离的 sqlite vtable 池持有者
     // （第三方数据源 CRUD 注册 / 注销裸名 vtable、标签规则 dry-run 绑定数据源池）。
     SQLiteVTabPools *vtab.Pools
     // TagRuleEngine 标签规则引擎（写路径缓存失效与变更广播、dry-run 求值上下文）。
     TagRuleEngine *tagengine.Engine
     // RbacSync RBAC 策略同步器（管理端写路径提交后广播策略变更，nil 时跳过广播）。
     RbacSync *rbac.Sync
+    // Rbac RBAC 策略引擎（进程级共享实例）：授权判定与成员关系 / 策略行读写的唯一入口。
+    // 策略全文常驻内存、由 RbacSync 在各副本间保持一致，属与请求无关的静态依赖，
+    // 故在此注入而不经 Gin 上下文传递——请求级事实（用户 / 租户 / 租户状态 / 日志器 /
+    // 本地化器）才走 middlewares.GetXxx(c)。
+    Rbac *casbin.SyncedEnforcer
+    // Config 管理端配置实例（启动期解析、进程内只读）：处理器按需读取密码重置 TTL、
+    // 访问密钥数量上限等策略项，不必再经请求上下文取。
+    Config *config.Config
+    // Auth 统一鉴权聚合器：需要签发 / 刷新 JWT 的处理器经 Auth.JWT() 取回聚合器里那一份
+    // 认证器实例（登录签发、资料变更后重签、令牌刷新）。
+    Auth *middlewares.Authenticator
+    // RateLimiterFactory 具名限流器工厂（进程级单例）：处理器按场景名取用限流器，
+    // 场景清单与配置（窗口 / 阈值）在装配期固定。
+    RateLimiterFactory *middlewares.RateLimiterFactory
     // FeatureRegistry 全局功能开关注册表（知识库等能力的功能开关判定）。
     FeatureRegistry *features.Registry
     // Ai AI 助手运行时；组件快照经 Ai.Current() 取用（配置热重载后即时生效）。
@@ -1603,7 +1628,7 @@ func (s *GroupListGetSearchIn) ResolveSelectColumns() []string
 
 
 <a name="HandlerFunc"></a>
-## type [HandlerFunc](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/deps.go#L82>)
+## type [HandlerFunc](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/deps.go#L99>)
 
 HandlerFunc 是需要注册期依赖的处理函数签名。 与 gin.HandlerFunc 的差别只在多一个 deps 参数：依赖在注册期固定，请求期零查找。
 
@@ -1737,8 +1762,119 @@ func (s *HttpTransportListGetSearchIn) ResolveSelectColumns() []string
 
 
 
+<a name="InvitationListGetFilterBy"></a>
+## type [InvitationListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L3872-L3884>)
+
+
+
+```go
+type InvitationListGetFilterBy struct {
+    CreatedAt     *createdAtInvitationListGetFilterByItem     `mapstructure:"createdAt"`
+    CreatedAtTime *createdAtTimeInvitationListGetFilterByItem `mapstructure:"createdAtTime"`
+    CreatedAtDate *createdAtDateInvitationListGetFilterByItem `mapstructure:"createdAtDate"`
+    UpdatedAt     *updatedAtInvitationListGetFilterByItem     `mapstructure:"updatedAt"`
+    UpdatedAtTime *updatedAtTimeInvitationListGetFilterByItem `mapstructure:"updatedAtTime"`
+    UpdatedAtDate *updatedAtDateInvitationListGetFilterByItem `mapstructure:"updatedAtDate"`
+    GroupName     *groupNameInvitationListGetFilterByItem     `mapstructure:"groupName"`
+    Code          *codeInvitationListGetFilterByItem          `mapstructure:"code"`
+    ExpiresAt     *expiresAtInvitationListGetFilterByItem     `mapstructure:"expiresAt"`
+    UsedAt        *usedAtInvitationListGetFilterByItem        `mapstructure:"usedAt"`
+    RevokedAt     *revokedAtInvitationListGetFilterByItem     `mapstructure:"revokedAt"`
+}
+```
+
+<a name="InvitationListGetOrderBy"></a>
+## type [InvitationListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L3637-L3640>)
+
+
+
+```go
+type InvitationListGetOrderBy struct {
+    Name  string `mapstructure:"name" binding:"required,oneof=createdAt expiresAt"`
+    Order int    `mapstructure:"order" binding:"oneof=1 -1"`
+}
+```
+
+<a name="InvitationListGetSearchIn"></a>
+## type [InvitationListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L3886-L3892>)
+
+
+
+```go
+type InvitationListGetSearchIn struct {
+    Pagination
+    Keyword  *utils.KeywordQuery        `mapstructure:"keyword"`
+    OrderBy  []InvitationListGetOrderBy `mapstructure:"orderBy"`
+    FilterBy *InvitationListGetFilterBy `mapstructure:"filterBy"`
+    Fields   []string                   `mapstructure:"fields"`
+}
+```
+
+<a name="InvitationListGetSearchIn.GetFields"></a>
+### func \(\*InvitationListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L3996>)
+
+```go
+func (s *InvitationListGetSearchIn) GetFields() []string
+```
+
+
+
+<a name="InvitationListGetSearchIn.GetFilterBy"></a>
+### func \(\*InvitationListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L3955>)
+
+```go
+func (s *InvitationListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
+```
+
+
+
+<a name="InvitationListGetSearchIn.GetKeyword"></a>
+### func \(\*InvitationListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L3894>)
+
+```go
+func (s *InvitationListGetSearchIn) GetKeyword() *utils.KeywordQuery
+```
+
+
+
+<a name="InvitationListGetSearchIn.GetOptions"></a>
+### func \(\*InvitationListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4040>)
+
+```go
+func (s *InvitationListGetSearchIn) GetOptions() *utils.SearchOptions
+```
+
+
+
+<a name="InvitationListGetSearchIn.GetOrderBy"></a>
+### func \(\*InvitationListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L3937>)
+
+```go
+func (s *InvitationListGetSearchIn) GetOrderBy() []utils.OrderByItem
+```
+
+
+
+<a name="InvitationListGetSearchIn.KeywordFields"></a>
+### func \(\*InvitationListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L3900>)
+
+```go
+func (s *InvitationListGetSearchIn) KeywordFields() []utils.KeywordField
+```
+
+KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+
+<a name="InvitationListGetSearchIn.ResolveSelectColumns"></a>
+### func \(\*InvitationListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4000>)
+
+```go
+func (s *InvitationListGetSearchIn) ResolveSelectColumns() []string
+```
+
+
+
 <a name="Ipv4TcpListGetFilterBy"></a>
-## type [Ipv4TcpListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L3980-L3998>)
+## type [Ipv4TcpListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4603-L4621>)
 
 
 
@@ -1765,7 +1901,7 @@ type Ipv4TcpListGetFilterBy struct {
 ```
 
 <a name="Ipv4TcpListGetOrderBy"></a>
-## type [Ipv4TcpListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L3619-L3622>)
+## type [Ipv4TcpListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4242-L4245>)
 
 
 
@@ -1777,7 +1913,7 @@ type Ipv4TcpListGetOrderBy struct {
 ```
 
 <a name="Ipv4TcpListGetSearchIn"></a>
-## type [Ipv4TcpListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4000-L4006>)
+## type [Ipv4TcpListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4623-L4629>)
 
 
 
@@ -1792,7 +1928,7 @@ type Ipv4TcpListGetSearchIn struct {
 ```
 
 <a name="Ipv4TcpListGetSearchIn.GetFields"></a>
-### func \(\*Ipv4TcpListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4085>)
+### func \(\*Ipv4TcpListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4708>)
 
 ```go
 func (s *Ipv4TcpListGetSearchIn) GetFields() []string
@@ -1801,7 +1937,7 @@ func (s *Ipv4TcpListGetSearchIn) GetFields() []string
 
 
 <a name="Ipv4TcpListGetSearchIn.GetFilterBy"></a>
-### func \(\*Ipv4TcpListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4033>)
+### func \(\*Ipv4TcpListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4656>)
 
 ```go
 func (s *Ipv4TcpListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -1810,7 +1946,7 @@ func (s *Ipv4TcpListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
 
 
 <a name="Ipv4TcpListGetSearchIn.GetKeyword"></a>
-### func \(\*Ipv4TcpListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4008>)
+### func \(\*Ipv4TcpListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4631>)
 
 ```go
 func (s *Ipv4TcpListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -1819,7 +1955,7 @@ func (s *Ipv4TcpListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="Ipv4TcpListGetSearchIn.GetOptions"></a>
-### func \(\*Ipv4TcpListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4239>)
+### func \(\*Ipv4TcpListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4862>)
 
 ```go
 func (s *Ipv4TcpListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -1828,7 +1964,7 @@ func (s *Ipv4TcpListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="Ipv4TcpListGetSearchIn.GetOrderBy"></a>
-### func \(\*Ipv4TcpListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4018>)
+### func \(\*Ipv4TcpListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4641>)
 
 ```go
 func (s *Ipv4TcpListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -1837,7 +1973,7 @@ func (s *Ipv4TcpListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="Ipv4TcpListGetSearchIn.KeywordFields"></a>
-### func \(\*Ipv4TcpListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4014>)
+### func \(\*Ipv4TcpListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4637>)
 
 ```go
 func (s *Ipv4TcpListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -1846,7 +1982,7 @@ func (s *Ipv4TcpListGetSearchIn) KeywordFields() []utils.KeywordField
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="Ipv4TcpListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*Ipv4TcpListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4089>)
+### func \(\*Ipv4TcpListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4712>)
 
 ```go
 func (s *Ipv4TcpListGetSearchIn) ResolveSelectColumns() []string
@@ -1855,7 +1991,7 @@ func (s *Ipv4TcpListGetSearchIn) ResolveSelectColumns() []string
 
 
 <a name="Ipv6TcpListGetFilterBy"></a>
-## type [Ipv6TcpListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4829-L4847>)
+## type [Ipv6TcpListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5452-L5470>)
 
 
 
@@ -1882,7 +2018,7 @@ type Ipv6TcpListGetFilterBy struct {
 ```
 
 <a name="Ipv6TcpListGetOrderBy"></a>
-## type [Ipv6TcpListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4468-L4471>)
+## type [Ipv6TcpListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5091-L5094>)
 
 
 
@@ -1894,7 +2030,7 @@ type Ipv6TcpListGetOrderBy struct {
 ```
 
 <a name="Ipv6TcpListGetSearchIn"></a>
-## type [Ipv6TcpListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4849-L4855>)
+## type [Ipv6TcpListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5472-L5478>)
 
 
 
@@ -1909,7 +2045,7 @@ type Ipv6TcpListGetSearchIn struct {
 ```
 
 <a name="Ipv6TcpListGetSearchIn.GetFields"></a>
-### func \(\*Ipv6TcpListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4934>)
+### func \(\*Ipv6TcpListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5557>)
 
 ```go
 func (s *Ipv6TcpListGetSearchIn) GetFields() []string
@@ -1918,7 +2054,7 @@ func (s *Ipv6TcpListGetSearchIn) GetFields() []string
 
 
 <a name="Ipv6TcpListGetSearchIn.GetFilterBy"></a>
-### func \(\*Ipv6TcpListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4882>)
+### func \(\*Ipv6TcpListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5505>)
 
 ```go
 func (s *Ipv6TcpListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -1927,7 +2063,7 @@ func (s *Ipv6TcpListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
 
 
 <a name="Ipv6TcpListGetSearchIn.GetKeyword"></a>
-### func \(\*Ipv6TcpListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4857>)
+### func \(\*Ipv6TcpListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5480>)
 
 ```go
 func (s *Ipv6TcpListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -1936,7 +2072,7 @@ func (s *Ipv6TcpListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="Ipv6TcpListGetSearchIn.GetOptions"></a>
-### func \(\*Ipv6TcpListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5078>)
+### func \(\*Ipv6TcpListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5701>)
 
 ```go
 func (s *Ipv6TcpListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -1945,7 +2081,7 @@ func (s *Ipv6TcpListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="Ipv6TcpListGetSearchIn.GetOrderBy"></a>
-### func \(\*Ipv6TcpListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4867>)
+### func \(\*Ipv6TcpListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5490>)
 
 ```go
 func (s *Ipv6TcpListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -1954,7 +2090,7 @@ func (s *Ipv6TcpListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="Ipv6TcpListGetSearchIn.KeywordFields"></a>
-### func \(\*Ipv6TcpListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4863>)
+### func \(\*Ipv6TcpListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5486>)
 
 ```go
 func (s *Ipv6TcpListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -1963,7 +2099,7 @@ func (s *Ipv6TcpListGetSearchIn) KeywordFields() []utils.KeywordField
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="Ipv6TcpListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*Ipv6TcpListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L4938>)
+### func \(\*Ipv6TcpListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5561>)
 
 ```go
 func (s *Ipv6TcpListGetSearchIn) ResolveSelectColumns() []string
@@ -2012,7 +2148,7 @@ const (
 ```
 
 <a name="KnowledgeDocumentListGetFilterBy"></a>
-## type [KnowledgeDocumentListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5513-L5523>)
+## type [KnowledgeDocumentListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6136-L6146>)
 
 
 
@@ -2031,7 +2167,7 @@ type KnowledgeDocumentListGetFilterBy struct {
 ```
 
 <a name="KnowledgeDocumentListGetOrderBy"></a>
-## type [KnowledgeDocumentListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5320-L5323>)
+## type [KnowledgeDocumentListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5943-L5946>)
 
 
 
@@ -2043,7 +2179,7 @@ type KnowledgeDocumentListGetOrderBy struct {
 ```
 
 <a name="KnowledgeDocumentListGetSearchIn"></a>
-## type [KnowledgeDocumentListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5525-L5531>)
+## type [KnowledgeDocumentListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6148-L6154>)
 
 
 
@@ -2058,7 +2194,7 @@ type KnowledgeDocumentListGetSearchIn struct {
 ```
 
 <a name="KnowledgeDocumentListGetSearchIn.GetFields"></a>
-### func \(\*KnowledgeDocumentListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5613>)
+### func \(\*KnowledgeDocumentListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6236>)
 
 ```go
 func (s *KnowledgeDocumentListGetSearchIn) GetFields() []string
@@ -2067,7 +2203,7 @@ func (s *KnowledgeDocumentListGetSearchIn) GetFields() []string
 
 
 <a name="KnowledgeDocumentListGetSearchIn.GetFilterBy"></a>
-### func \(\*KnowledgeDocumentListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5578>)
+### func \(\*KnowledgeDocumentListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6201>)
 
 ```go
 func (s *KnowledgeDocumentListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -2076,7 +2212,7 @@ func (s *KnowledgeDocumentListGetSearchIn) GetFilterBy() map[string]utils.Filter
 
 
 <a name="KnowledgeDocumentListGetSearchIn.GetKeyword"></a>
-### func \(\*KnowledgeDocumentListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5533>)
+### func \(\*KnowledgeDocumentListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6156>)
 
 ```go
 func (s *KnowledgeDocumentListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -2085,7 +2221,7 @@ func (s *KnowledgeDocumentListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="KnowledgeDocumentListGetSearchIn.GetOptions"></a>
-### func \(\*KnowledgeDocumentListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5659>)
+### func \(\*KnowledgeDocumentListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6282>)
 
 ```go
 func (s *KnowledgeDocumentListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -2094,7 +2230,7 @@ func (s *KnowledgeDocumentListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="KnowledgeDocumentListGetSearchIn.GetOrderBy"></a>
-### func \(\*KnowledgeDocumentListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5560>)
+### func \(\*KnowledgeDocumentListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6183>)
 
 ```go
 func (s *KnowledgeDocumentListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -2103,7 +2239,7 @@ func (s *KnowledgeDocumentListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="KnowledgeDocumentListGetSearchIn.KeywordFields"></a>
-### func \(\*KnowledgeDocumentListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5539>)
+### func \(\*KnowledgeDocumentListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6162>)
 
 ```go
 func (s *KnowledgeDocumentListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -2112,7 +2248,7 @@ func (s *KnowledgeDocumentListGetSearchIn) KeywordFields() []utils.KeywordField
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="KnowledgeDocumentListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*KnowledgeDocumentListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5617>)
+### func \(\*KnowledgeDocumentListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6240>)
 
 ```go
 func (s *KnowledgeDocumentListGetSearchIn) ResolveSelectColumns() []string
@@ -2134,7 +2270,7 @@ type ListMeta struct {
 ```
 
 <a name="LlmModelListGetFilterBy"></a>
-## type [LlmModelListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6027-L6037>)
+## type [LlmModelListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6650-L6660>)
 
 
 
@@ -2153,7 +2289,7 @@ type LlmModelListGetFilterBy struct {
 ```
 
 <a name="LlmModelListGetOrderBy"></a>
-## type [LlmModelListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L5834-L5837>)
+## type [LlmModelListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6457-L6460>)
 
 
 
@@ -2165,7 +2301,7 @@ type LlmModelListGetOrderBy struct {
 ```
 
 <a name="LlmModelListGetSearchIn"></a>
-## type [LlmModelListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6039-L6045>)
+## type [LlmModelListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6662-L6668>)
 
 
 
@@ -2180,7 +2316,7 @@ type LlmModelListGetSearchIn struct {
 ```
 
 <a name="LlmModelListGetSearchIn.GetFields"></a>
-### func \(\*LlmModelListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6127>)
+### func \(\*LlmModelListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6750>)
 
 ```go
 func (s *LlmModelListGetSearchIn) GetFields() []string
@@ -2189,7 +2325,7 @@ func (s *LlmModelListGetSearchIn) GetFields() []string
 
 
 <a name="LlmModelListGetSearchIn.GetFilterBy"></a>
-### func \(\*LlmModelListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6092>)
+### func \(\*LlmModelListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6715>)
 
 ```go
 func (s *LlmModelListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -2198,7 +2334,7 @@ func (s *LlmModelListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
 
 
 <a name="LlmModelListGetSearchIn.GetKeyword"></a>
-### func \(\*LlmModelListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6047>)
+### func \(\*LlmModelListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6670>)
 
 ```go
 func (s *LlmModelListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -2207,7 +2343,7 @@ func (s *LlmModelListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="LlmModelListGetSearchIn.GetOptions"></a>
-### func \(\*LlmModelListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6191>)
+### func \(\*LlmModelListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6814>)
 
 ```go
 func (s *LlmModelListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -2216,7 +2352,7 @@ func (s *LlmModelListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="LlmModelListGetSearchIn.GetOrderBy"></a>
-### func \(\*LlmModelListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6074>)
+### func \(\*LlmModelListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6697>)
 
 ```go
 func (s *LlmModelListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -2225,7 +2361,7 @@ func (s *LlmModelListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="LlmModelListGetSearchIn.KeywordFields"></a>
-### func \(\*LlmModelListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6053>)
+### func \(\*LlmModelListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6676>)
 
 ```go
 func (s *LlmModelListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -2234,7 +2370,7 @@ func (s *LlmModelListGetSearchIn) KeywordFields() []utils.KeywordField
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="LlmModelListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*LlmModelListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6131>)
+### func \(\*LlmModelListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6754>)
 
 ```go
 func (s *LlmModelListGetSearchIn) ResolveSelectColumns() []string
@@ -2243,7 +2379,7 @@ func (s *LlmModelListGetSearchIn) ResolveSelectColumns() []string
 
 
 <a name="LlmToolListGetFilterBy"></a>
-## type [LlmToolListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6568-L6578>)
+## type [LlmToolListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7191-L7201>)
 
 
 
@@ -2262,7 +2398,7 @@ type LlmToolListGetFilterBy struct {
 ```
 
 <a name="LlmToolListGetOrderBy"></a>
-## type [LlmToolListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6375-L6378>)
+## type [LlmToolListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6998-L7001>)
 
 
 
@@ -2274,7 +2410,7 @@ type LlmToolListGetOrderBy struct {
 ```
 
 <a name="LlmToolListGetSearchIn"></a>
-## type [LlmToolListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6580-L6586>)
+## type [LlmToolListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7203-L7209>)
 
 
 
@@ -2289,7 +2425,7 @@ type LlmToolListGetSearchIn struct {
 ```
 
 <a name="LlmToolListGetSearchIn.GetFields"></a>
-### func \(\*LlmToolListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6668>)
+### func \(\*LlmToolListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7291>)
 
 ```go
 func (s *LlmToolListGetSearchIn) GetFields() []string
@@ -2298,7 +2434,7 @@ func (s *LlmToolListGetSearchIn) GetFields() []string
 
 
 <a name="LlmToolListGetSearchIn.GetFilterBy"></a>
-### func \(\*LlmToolListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6633>)
+### func \(\*LlmToolListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7256>)
 
 ```go
 func (s *LlmToolListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -2307,7 +2443,7 @@ func (s *LlmToolListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
 
 
 <a name="LlmToolListGetSearchIn.GetKeyword"></a>
-### func \(\*LlmToolListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6588>)
+### func \(\*LlmToolListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7211>)
 
 ```go
 func (s *LlmToolListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -2316,7 +2452,7 @@ func (s *LlmToolListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="LlmToolListGetSearchIn.GetOptions"></a>
-### func \(\*LlmToolListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6710>)
+### func \(\*LlmToolListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7333>)
 
 ```go
 func (s *LlmToolListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -2325,7 +2461,7 @@ func (s *LlmToolListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="LlmToolListGetSearchIn.GetOrderBy"></a>
-### func \(\*LlmToolListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6615>)
+### func \(\*LlmToolListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7238>)
 
 ```go
 func (s *LlmToolListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -2334,7 +2470,7 @@ func (s *LlmToolListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="LlmToolListGetSearchIn.KeywordFields"></a>
-### func \(\*LlmToolListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6594>)
+### func \(\*LlmToolListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7217>)
 
 ```go
 func (s *LlmToolListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -2343,7 +2479,7 @@ func (s *LlmToolListGetSearchIn) KeywordFields() []utils.KeywordField
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="LlmToolListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*LlmToolListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6672>)
+### func \(\*LlmToolListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7295>)
 
 ```go
 func (s *LlmToolListGetSearchIn) ResolveSelectColumns() []string
@@ -2352,7 +2488,7 @@ func (s *LlmToolListGetSearchIn) ResolveSelectColumns() []string
 
 
 <a name="McpServerListGetFilterBy"></a>
-## type [McpServerListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7076-L7086>)
+## type [McpServerListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7699-L7709>)
 
 
 
@@ -2371,7 +2507,7 @@ type McpServerListGetFilterBy struct {
 ```
 
 <a name="McpServerListGetOrderBy"></a>
-## type [McpServerListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L6883-L6886>)
+## type [McpServerListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7506-L7509>)
 
 
 
@@ -2383,7 +2519,7 @@ type McpServerListGetOrderBy struct {
 ```
 
 <a name="McpServerListGetSearchIn"></a>
-## type [McpServerListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7088-L7094>)
+## type [McpServerListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7711-L7717>)
 
 
 
@@ -2398,7 +2534,7 @@ type McpServerListGetSearchIn struct {
 ```
 
 <a name="McpServerListGetSearchIn.GetFields"></a>
-### func \(\*McpServerListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7176>)
+### func \(\*McpServerListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7799>)
 
 ```go
 func (s *McpServerListGetSearchIn) GetFields() []string
@@ -2407,7 +2543,7 @@ func (s *McpServerListGetSearchIn) GetFields() []string
 
 
 <a name="McpServerListGetSearchIn.GetFilterBy"></a>
-### func \(\*McpServerListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7141>)
+### func \(\*McpServerListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7764>)
 
 ```go
 func (s *McpServerListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -2416,7 +2552,7 @@ func (s *McpServerListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
 
 
 <a name="McpServerListGetSearchIn.GetKeyword"></a>
-### func \(\*McpServerListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7096>)
+### func \(\*McpServerListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7719>)
 
 ```go
 func (s *McpServerListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -2425,7 +2561,7 @@ func (s *McpServerListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="McpServerListGetSearchIn.GetOptions"></a>
-### func \(\*McpServerListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7220>)
+### func \(\*McpServerListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7843>)
 
 ```go
 func (s *McpServerListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -2434,7 +2570,7 @@ func (s *McpServerListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="McpServerListGetSearchIn.GetOrderBy"></a>
-### func \(\*McpServerListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7123>)
+### func \(\*McpServerListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7746>)
 
 ```go
 func (s *McpServerListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -2443,7 +2579,7 @@ func (s *McpServerListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="McpServerListGetSearchIn.KeywordFields"></a>
-### func \(\*McpServerListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7102>)
+### func \(\*McpServerListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7725>)
 
 ```go
 func (s *McpServerListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -2452,7 +2588,7 @@ func (s *McpServerListGetSearchIn) KeywordFields() []utils.KeywordField
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="McpServerListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*McpServerListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7180>)
+### func \(\*McpServerListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7803>)
 
 ```go
 func (s *McpServerListGetSearchIn) ResolveSelectColumns() []string
@@ -2554,115 +2690,8 @@ type MethodMeta struct {
 }
 ```
 
-<a name="NamespaceListGetFilterBy"></a>
-## type [NamespaceListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7545-L7553>)
-
-
-
-```go
-type NamespaceListGetFilterBy struct {
-    CreatedAt     *createdAtNamespaceListGetFilterByItem     `mapstructure:"createdAt"`
-    CreatedAtTime *createdAtTimeNamespaceListGetFilterByItem `mapstructure:"createdAtTime"`
-    CreatedAtDate *createdAtDateNamespaceListGetFilterByItem `mapstructure:"createdAtDate"`
-    UpdatedAt     *updatedAtNamespaceListGetFilterByItem     `mapstructure:"updatedAt"`
-    UpdatedAtTime *updatedAtTimeNamespaceListGetFilterByItem `mapstructure:"updatedAtTime"`
-    UpdatedAtDate *updatedAtDateNamespaceListGetFilterByItem `mapstructure:"updatedAtDate"`
-    Name          *nameNamespaceListGetFilterByItem          `mapstructure:"name"`
-}
-```
-
-<a name="NamespaceListGetOrderBy"></a>
-## type [NamespaceListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7394-L7397>)
-
-
-
-```go
-type NamespaceListGetOrderBy struct {
-    Name  string `mapstructure:"name" binding:"required,oneof=createdAt updatedAt"`
-    Order int    `mapstructure:"order" binding:"oneof=1 -1"`
-}
-```
-
-<a name="NamespaceListGetSearchIn"></a>
-## type [NamespaceListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7555-L7561>)
-
-
-
-```go
-type NamespaceListGetSearchIn struct {
-    Pagination
-    Keyword  *utils.KeywordQuery       `mapstructure:"keyword"`
-    OrderBy  []NamespaceListGetOrderBy `mapstructure:"orderBy"`
-    FilterBy *NamespaceListGetFilterBy `mapstructure:"filterBy"`
-    Fields   []string                  `mapstructure:"fields"`
-}
-```
-
-<a name="NamespaceListGetSearchIn.GetFields"></a>
-### func \(\*NamespaceListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7637>)
-
-```go
-func (s *NamespaceListGetSearchIn) GetFields() []string
-```
-
-
-
-<a name="NamespaceListGetSearchIn.GetFilterBy"></a>
-### func \(\*NamespaceListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7608>)
-
-```go
-func (s *NamespaceListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
-```
-
-
-
-<a name="NamespaceListGetSearchIn.GetKeyword"></a>
-### func \(\*NamespaceListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7563>)
-
-```go
-func (s *NamespaceListGetSearchIn) GetKeyword() *utils.KeywordQuery
-```
-
-
-
-<a name="NamespaceListGetSearchIn.GetOptions"></a>
-### func \(\*NamespaceListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7673>)
-
-```go
-func (s *NamespaceListGetSearchIn) GetOptions() *utils.SearchOptions
-```
-
-
-
-<a name="NamespaceListGetSearchIn.GetOrderBy"></a>
-### func \(\*NamespaceListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7590>)
-
-```go
-func (s *NamespaceListGetSearchIn) GetOrderBy() []utils.OrderByItem
-```
-
-
-
-<a name="NamespaceListGetSearchIn.KeywordFields"></a>
-### func \(\*NamespaceListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7569>)
-
-```go
-func (s *NamespaceListGetSearchIn) KeywordFields() []utils.KeywordField
-```
-
-KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
-
-<a name="NamespaceListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*NamespaceListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7641>)
-
-```go
-func (s *NamespaceListGetSearchIn) ResolveSelectColumns() []string
-```
-
-
-
 <a name="NetworkStackListGetFilterBy"></a>
-## type [NetworkStackListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8034-L8042>)
+## type [NetworkStackListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8222-L8230>)
 
 
 
@@ -2679,7 +2708,7 @@ type NetworkStackListGetFilterBy struct {
 ```
 
 <a name="NetworkStackListGetOrderBy"></a>
-## type [NetworkStackListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L7883-L7886>)
+## type [NetworkStackListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8071-L8074>)
 
 
 
@@ -2691,7 +2720,7 @@ type NetworkStackListGetOrderBy struct {
 ```
 
 <a name="NetworkStackListGetSearchIn"></a>
-## type [NetworkStackListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8044-L8050>)
+## type [NetworkStackListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8232-L8238>)
 
 
 
@@ -2706,7 +2735,7 @@ type NetworkStackListGetSearchIn struct {
 ```
 
 <a name="NetworkStackListGetSearchIn.GetFields"></a>
-### func \(\*NetworkStackListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8109>)
+### func \(\*NetworkStackListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8297>)
 
 ```go
 func (s *NetworkStackListGetSearchIn) GetFields() []string
@@ -2715,7 +2744,7 @@ func (s *NetworkStackListGetSearchIn) GetFields() []string
 
 
 <a name="NetworkStackListGetSearchIn.GetFilterBy"></a>
-### func \(\*NetworkStackListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8089>)
+### func \(\*NetworkStackListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8277>)
 
 ```go
 func (s *NetworkStackListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -2724,7 +2753,7 @@ func (s *NetworkStackListGetSearchIn) GetFilterBy() map[string]utils.FilterByIte
 
 
 <a name="NetworkStackListGetSearchIn.GetKeyword"></a>
-### func \(\*NetworkStackListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8052>)
+### func \(\*NetworkStackListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8240>)
 
 ```go
 func (s *NetworkStackListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -2733,7 +2762,7 @@ func (s *NetworkStackListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="NetworkStackListGetSearchIn.GetOptions"></a>
-### func \(\*NetworkStackListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8163>)
+### func \(\*NetworkStackListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8351>)
 
 ```go
 func (s *NetworkStackListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -2742,7 +2771,7 @@ func (s *NetworkStackListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="NetworkStackListGetSearchIn.GetOrderBy"></a>
-### func \(\*NetworkStackListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8062>)
+### func \(\*NetworkStackListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8250>)
 
 ```go
 func (s *NetworkStackListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -2751,7 +2780,7 @@ func (s *NetworkStackListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="NetworkStackListGetSearchIn.KeywordFields"></a>
-### func \(\*NetworkStackListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8058>)
+### func \(\*NetworkStackListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8246>)
 
 ```go
 func (s *NetworkStackListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -2760,7 +2789,7 @@ func (s *NetworkStackListGetSearchIn) KeywordFields() []utils.KeywordField
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="NetworkStackListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*NetworkStackListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8113>)
+### func \(\*NetworkStackListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8301>)
 
 ```go
 func (s *NetworkStackListGetSearchIn) ResolveSelectColumns() []string
@@ -2769,7 +2798,7 @@ func (s *NetworkStackListGetSearchIn) ResolveSelectColumns() []string
 
 
 <a name="NotificationChannelListGetFilterBy"></a>
-## type [NotificationChannelListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8474-L8484>)
+## type [NotificationChannelListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8662-L8672>)
 
 
 
@@ -2788,7 +2817,7 @@ type NotificationChannelListGetFilterBy struct {
 ```
 
 <a name="NotificationChannelListGetOrderBy"></a>
-## type [NotificationChannelListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8281-L8284>)
+## type [NotificationChannelListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8469-L8472>)
 
 
 
@@ -2800,7 +2829,7 @@ type NotificationChannelListGetOrderBy struct {
 ```
 
 <a name="NotificationChannelListGetSearchIn"></a>
-## type [NotificationChannelListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8486-L8492>)
+## type [NotificationChannelListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8674-L8680>)
 
 
 
@@ -2815,7 +2844,7 @@ type NotificationChannelListGetSearchIn struct {
 ```
 
 <a name="NotificationChannelListGetSearchIn.GetFields"></a>
-### func \(\*NotificationChannelListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8574>)
+### func \(\*NotificationChannelListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8762>)
 
 ```go
 func (s *NotificationChannelListGetSearchIn) GetFields() []string
@@ -2824,7 +2853,7 @@ func (s *NotificationChannelListGetSearchIn) GetFields() []string
 
 
 <a name="NotificationChannelListGetSearchIn.GetFilterBy"></a>
-### func \(\*NotificationChannelListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8539>)
+### func \(\*NotificationChannelListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8727>)
 
 ```go
 func (s *NotificationChannelListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -2833,7 +2862,7 @@ func (s *NotificationChannelListGetSearchIn) GetFilterBy() map[string]utils.Filt
 
 
 <a name="NotificationChannelListGetSearchIn.GetKeyword"></a>
-### func \(\*NotificationChannelListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8494>)
+### func \(\*NotificationChannelListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8682>)
 
 ```go
 func (s *NotificationChannelListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -2842,7 +2871,7 @@ func (s *NotificationChannelListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="NotificationChannelListGetSearchIn.GetOptions"></a>
-### func \(\*NotificationChannelListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8614>)
+### func \(\*NotificationChannelListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8802>)
 
 ```go
 func (s *NotificationChannelListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -2851,7 +2880,7 @@ func (s *NotificationChannelListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="NotificationChannelListGetSearchIn.GetOrderBy"></a>
-### func \(\*NotificationChannelListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8521>)
+### func \(\*NotificationChannelListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8709>)
 
 ```go
 func (s *NotificationChannelListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -2860,7 +2889,7 @@ func (s *NotificationChannelListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="NotificationChannelListGetSearchIn.KeywordFields"></a>
-### func \(\*NotificationChannelListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8500>)
+### func \(\*NotificationChannelListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8688>)
 
 ```go
 func (s *NotificationChannelListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -2869,7 +2898,7 @@ func (s *NotificationChannelListGetSearchIn) KeywordFields() []utils.KeywordFiel
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="NotificationChannelListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*NotificationChannelListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8578>)
+### func \(\*NotificationChannelListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8766>)
 
 ```go
 func (s *NotificationChannelListGetSearchIn) ResolveSelectColumns() []string
@@ -2878,7 +2907,7 @@ func (s *NotificationChannelListGetSearchIn) ResolveSelectColumns() []string
 
 
 <a name="NotificationGroupListGetFilterBy"></a>
-## type [NotificationGroupListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8959-L8968>)
+## type [NotificationGroupListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9147-L9156>)
 
 
 
@@ -2896,7 +2925,7 @@ type NotificationGroupListGetFilterBy struct {
 ```
 
 <a name="NotificationGroupListGetOrderBy"></a>
-## type [NotificationGroupListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8787-L8790>)
+## type [NotificationGroupListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8975-L8978>)
 
 
 
@@ -2908,7 +2937,7 @@ type NotificationGroupListGetOrderBy struct {
 ```
 
 <a name="NotificationGroupListGetSearchIn"></a>
-## type [NotificationGroupListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8970-L8976>)
+## type [NotificationGroupListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9158-L9164>)
 
 
 
@@ -2923,7 +2952,7 @@ type NotificationGroupListGetSearchIn struct {
 ```
 
 <a name="NotificationGroupListGetSearchIn.GetFields"></a>
-### func \(\*NotificationGroupListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9055>)
+### func \(\*NotificationGroupListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9243>)
 
 ```go
 func (s *NotificationGroupListGetSearchIn) GetFields() []string
@@ -2932,7 +2961,7 @@ func (s *NotificationGroupListGetSearchIn) GetFields() []string
 
 
 <a name="NotificationGroupListGetSearchIn.GetFilterBy"></a>
-### func \(\*NotificationGroupListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9023>)
+### func \(\*NotificationGroupListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9211>)
 
 ```go
 func (s *NotificationGroupListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -2941,7 +2970,7 @@ func (s *NotificationGroupListGetSearchIn) GetFilterBy() map[string]utils.Filter
 
 
 <a name="NotificationGroupListGetSearchIn.GetKeyword"></a>
-### func \(\*NotificationGroupListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8978>)
+### func \(\*NotificationGroupListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9166>)
 
 ```go
 func (s *NotificationGroupListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -2950,7 +2979,7 @@ func (s *NotificationGroupListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="NotificationGroupListGetSearchIn.GetOptions"></a>
-### func \(\*NotificationGroupListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9093>)
+### func \(\*NotificationGroupListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9281>)
 
 ```go
 func (s *NotificationGroupListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -2959,7 +2988,7 @@ func (s *NotificationGroupListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="NotificationGroupListGetSearchIn.GetOrderBy"></a>
-### func \(\*NotificationGroupListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9005>)
+### func \(\*NotificationGroupListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9193>)
 
 ```go
 func (s *NotificationGroupListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -2968,7 +2997,7 @@ func (s *NotificationGroupListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="NotificationGroupListGetSearchIn.KeywordFields"></a>
-### func \(\*NotificationGroupListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L8984>)
+### func \(\*NotificationGroupListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9172>)
 
 ```go
 func (s *NotificationGroupListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -2977,7 +3006,7 @@ func (s *NotificationGroupListGetSearchIn) KeywordFields() []utils.KeywordField
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="NotificationGroupListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*NotificationGroupListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9059>)
+### func \(\*NotificationGroupListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9247>)
 
 ```go
 func (s *NotificationGroupListGetSearchIn) ResolveSelectColumns() []string
@@ -2986,7 +3015,7 @@ func (s *NotificationGroupListGetSearchIn) ResolveSelectColumns() []string
 
 
 <a name="NotificationRecordListGetFilterBy"></a>
-## type [NotificationRecordListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9450-L9460>)
+## type [NotificationRecordListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9638-L9648>)
 
 
 
@@ -3005,7 +3034,7 @@ type NotificationRecordListGetFilterBy struct {
 ```
 
 <a name="NotificationRecordListGetOrderBy"></a>
-## type [NotificationRecordListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9257-L9260>)
+## type [NotificationRecordListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9445-L9448>)
 
 
 
@@ -3017,7 +3046,7 @@ type NotificationRecordListGetOrderBy struct {
 ```
 
 <a name="NotificationRecordListGetSearchIn"></a>
-## type [NotificationRecordListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9462-L9468>)
+## type [NotificationRecordListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9650-L9656>)
 
 
 
@@ -3032,7 +3061,7 @@ type NotificationRecordListGetSearchIn struct {
 ```
 
 <a name="NotificationRecordListGetSearchIn.GetFields"></a>
-### func \(\*NotificationRecordListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9533>)
+### func \(\*NotificationRecordListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9721>)
 
 ```go
 func (s *NotificationRecordListGetSearchIn) GetFields() []string
@@ -3041,7 +3070,7 @@ func (s *NotificationRecordListGetSearchIn) GetFields() []string
 
 
 <a name="NotificationRecordListGetSearchIn.GetFilterBy"></a>
-### func \(\*NotificationRecordListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9498>)
+### func \(\*NotificationRecordListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9686>)
 
 ```go
 func (s *NotificationRecordListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -3050,7 +3079,7 @@ func (s *NotificationRecordListGetSearchIn) GetFilterBy() map[string]utils.Filte
 
 
 <a name="NotificationRecordListGetSearchIn.GetKeyword"></a>
-### func \(\*NotificationRecordListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9470>)
+### func \(\*NotificationRecordListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9658>)
 
 ```go
 func (s *NotificationRecordListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -3059,7 +3088,7 @@ func (s *NotificationRecordListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="NotificationRecordListGetSearchIn.GetOptions"></a>
-### func \(\*NotificationRecordListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9579>)
+### func \(\*NotificationRecordListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9767>)
 
 ```go
 func (s *NotificationRecordListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -3068,7 +3097,7 @@ func (s *NotificationRecordListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="NotificationRecordListGetSearchIn.GetOrderBy"></a>
-### func \(\*NotificationRecordListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9480>)
+### func \(\*NotificationRecordListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9668>)
 
 ```go
 func (s *NotificationRecordListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -3077,7 +3106,7 @@ func (s *NotificationRecordListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="NotificationRecordListGetSearchIn.KeywordFields"></a>
-### func \(\*NotificationRecordListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9476>)
+### func \(\*NotificationRecordListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9664>)
 
 ```go
 func (s *NotificationRecordListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -3086,7 +3115,7 @@ func (s *NotificationRecordListGetSearchIn) KeywordFields() []utils.KeywordField
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="NotificationRecordListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*NotificationRecordListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9537>)
+### func \(\*NotificationRecordListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9725>)
 
 ```go
 func (s *NotificationRecordListGetSearchIn) ResolveSelectColumns() []string
@@ -3095,7 +3124,7 @@ func (s *NotificationRecordListGetSearchIn) ResolveSelectColumns() []string
 
 
 <a name="NotificationTargetListGetFilterBy"></a>
-## type [NotificationTargetListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9975-L9987>)
+## type [NotificationTargetListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10163-L10175>)
 
 
 
@@ -3116,7 +3145,7 @@ type NotificationTargetListGetFilterBy struct {
 ```
 
 <a name="NotificationTargetListGetOrderBy"></a>
-## type [NotificationTargetListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9740-L9743>)
+## type [NotificationTargetListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9928-L9931>)
 
 
 
@@ -3128,7 +3157,7 @@ type NotificationTargetListGetOrderBy struct {
 ```
 
 <a name="NotificationTargetListGetSearchIn"></a>
-## type [NotificationTargetListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9989-L9995>)
+## type [NotificationTargetListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10177-L10183>)
 
 
 
@@ -3143,7 +3172,7 @@ type NotificationTargetListGetSearchIn struct {
 ```
 
 <a name="NotificationTargetListGetSearchIn.GetFields"></a>
-### func \(\*NotificationTargetListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10083>)
+### func \(\*NotificationTargetListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10271>)
 
 ```go
 func (s *NotificationTargetListGetSearchIn) GetFields() []string
@@ -3152,7 +3181,7 @@ func (s *NotificationTargetListGetSearchIn) GetFields() []string
 
 
 <a name="NotificationTargetListGetSearchIn.GetFilterBy"></a>
-### func \(\*NotificationTargetListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10042>)
+### func \(\*NotificationTargetListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10230>)
 
 ```go
 func (s *NotificationTargetListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -3161,7 +3190,7 @@ func (s *NotificationTargetListGetSearchIn) GetFilterBy() map[string]utils.Filte
 
 
 <a name="NotificationTargetListGetSearchIn.GetKeyword"></a>
-### func \(\*NotificationTargetListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L9997>)
+### func \(\*NotificationTargetListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10185>)
 
 ```go
 func (s *NotificationTargetListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -3170,7 +3199,7 @@ func (s *NotificationTargetListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="NotificationTargetListGetSearchIn.GetOptions"></a>
-### func \(\*NotificationTargetListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10133>)
+### func \(\*NotificationTargetListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10321>)
 
 ```go
 func (s *NotificationTargetListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -3179,7 +3208,7 @@ func (s *NotificationTargetListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="NotificationTargetListGetSearchIn.GetOrderBy"></a>
-### func \(\*NotificationTargetListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10024>)
+### func \(\*NotificationTargetListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10212>)
 
 ```go
 func (s *NotificationTargetListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -3188,7 +3217,7 @@ func (s *NotificationTargetListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="NotificationTargetListGetSearchIn.KeywordFields"></a>
-### func \(\*NotificationTargetListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10003>)
+### func \(\*NotificationTargetListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10191>)
 
 ```go
 func (s *NotificationTargetListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -3197,7 +3226,7 @@ func (s *NotificationTargetListGetSearchIn) KeywordFields() []utils.KeywordField
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="NotificationTargetListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*NotificationTargetListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10087>)
+### func \(\*NotificationTargetListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10275>)
 
 ```go
 func (s *NotificationTargetListGetSearchIn) ResolveSelectColumns() []string
@@ -3206,7 +3235,7 @@ func (s *NotificationTargetListGetSearchIn) ResolveSelectColumns() []string
 
 
 <a name="NotificationTemplateListGetFilterBy"></a>
-## type [NotificationTemplateListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10540-L10551>)
+## type [NotificationTemplateListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10728-L10739>)
 
 
 
@@ -3226,7 +3255,7 @@ type NotificationTemplateListGetFilterBy struct {
 ```
 
 <a name="NotificationTemplateListGetOrderBy"></a>
-## type [NotificationTemplateListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10326-L10329>)
+## type [NotificationTemplateListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10514-L10517>)
 
 
 
@@ -3238,7 +3267,7 @@ type NotificationTemplateListGetOrderBy struct {
 ```
 
 <a name="NotificationTemplateListGetSearchIn"></a>
-## type [NotificationTemplateListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10553-L10559>)
+## type [NotificationTemplateListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10741-L10747>)
 
 
 
@@ -3253,7 +3282,7 @@ type NotificationTemplateListGetSearchIn struct {
 ```
 
 <a name="NotificationTemplateListGetSearchIn.GetFields"></a>
-### func \(\*NotificationTemplateListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10644>)
+### func \(\*NotificationTemplateListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10832>)
 
 ```go
 func (s *NotificationTemplateListGetSearchIn) GetFields() []string
@@ -3262,7 +3291,7 @@ func (s *NotificationTemplateListGetSearchIn) GetFields() []string
 
 
 <a name="NotificationTemplateListGetSearchIn.GetFilterBy"></a>
-### func \(\*NotificationTemplateListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10606>)
+### func \(\*NotificationTemplateListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10794>)
 
 ```go
 func (s *NotificationTemplateListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -3271,7 +3300,7 @@ func (s *NotificationTemplateListGetSearchIn) GetFilterBy() map[string]utils.Fil
 
 
 <a name="NotificationTemplateListGetSearchIn.GetKeyword"></a>
-### func \(\*NotificationTemplateListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10561>)
+### func \(\*NotificationTemplateListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10749>)
 
 ```go
 func (s *NotificationTemplateListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -3280,7 +3309,7 @@ func (s *NotificationTemplateListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="NotificationTemplateListGetSearchIn.GetOptions"></a>
-### func \(\*NotificationTemplateListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10686>)
+### func \(\*NotificationTemplateListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10874>)
 
 ```go
 func (s *NotificationTemplateListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -3289,7 +3318,7 @@ func (s *NotificationTemplateListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="NotificationTemplateListGetSearchIn.GetOrderBy"></a>
-### func \(\*NotificationTemplateListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10588>)
+### func \(\*NotificationTemplateListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10776>)
 
 ```go
 func (s *NotificationTemplateListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -3298,7 +3327,7 @@ func (s *NotificationTemplateListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="NotificationTemplateListGetSearchIn.KeywordFields"></a>
-### func \(\*NotificationTemplateListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10567>)
+### func \(\*NotificationTemplateListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10755>)
 
 ```go
 func (s *NotificationTemplateListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -3307,7 +3336,7 @@ func (s *NotificationTemplateListGetSearchIn) KeywordFields() []utils.KeywordFie
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="NotificationTemplateListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*NotificationTemplateListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10648>)
+### func \(\*NotificationTemplateListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10836>)
 
 ```go
 func (s *NotificationTemplateListGetSearchIn) ResolveSelectColumns() []string
@@ -3346,7 +3375,7 @@ func (p *Pagination) GetPageSize() uint
 
 
 <a name="PeriodicReportFeedListGetFilterBy"></a>
-## type [PeriodicReportFeedListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10874-L10875>)
+## type [PeriodicReportFeedListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11062-L11063>)
 
 
 
@@ -3356,7 +3385,7 @@ type PeriodicReportFeedListGetFilterBy struct {
 ```
 
 <a name="PeriodicReportFeedListGetOrderBy"></a>
-## type [PeriodicReportFeedListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10869-L10872>)
+## type [PeriodicReportFeedListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11057-L11060>)
 
 
 
@@ -3368,7 +3397,7 @@ type PeriodicReportFeedListGetOrderBy struct {
 ```
 
 <a name="PeriodicReportFeedListGetSearchIn"></a>
-## type [PeriodicReportFeedListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10877-L10883>)
+## type [PeriodicReportFeedListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11065-L11071>)
 
 
 
@@ -3383,7 +3412,7 @@ type PeriodicReportFeedListGetSearchIn struct {
 ```
 
 <a name="PeriodicReportFeedListGetSearchIn.GetFields"></a>
-### func \(\*PeriodicReportFeedListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10921>)
+### func \(\*PeriodicReportFeedListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11109>)
 
 ```go
 func (s *PeriodicReportFeedListGetSearchIn) GetFields() []string
@@ -3392,7 +3421,7 @@ func (s *PeriodicReportFeedListGetSearchIn) GetFields() []string
 
 
 <a name="PeriodicReportFeedListGetSearchIn.GetFilterBy"></a>
-### func \(\*PeriodicReportFeedListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10913>)
+### func \(\*PeriodicReportFeedListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11101>)
 
 ```go
 func (s *PeriodicReportFeedListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -3401,7 +3430,7 @@ func (s *PeriodicReportFeedListGetSearchIn) GetFilterBy() map[string]utils.Filte
 
 
 <a name="PeriodicReportFeedListGetSearchIn.GetKeyword"></a>
-### func \(\*PeriodicReportFeedListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10885>)
+### func \(\*PeriodicReportFeedListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11073>)
 
 ```go
 func (s *PeriodicReportFeedListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -3410,7 +3439,7 @@ func (s *PeriodicReportFeedListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="PeriodicReportFeedListGetSearchIn.GetOptions"></a>
-### func \(\*PeriodicReportFeedListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10959>)
+### func \(\*PeriodicReportFeedListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11147>)
 
 ```go
 func (s *PeriodicReportFeedListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -3419,7 +3448,7 @@ func (s *PeriodicReportFeedListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="PeriodicReportFeedListGetSearchIn.GetOrderBy"></a>
-### func \(\*PeriodicReportFeedListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10895>)
+### func \(\*PeriodicReportFeedListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11083>)
 
 ```go
 func (s *PeriodicReportFeedListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -3428,7 +3457,7 @@ func (s *PeriodicReportFeedListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="PeriodicReportFeedListGetSearchIn.KeywordFields"></a>
-### func \(\*PeriodicReportFeedListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10891>)
+### func \(\*PeriodicReportFeedListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11079>)
 
 ```go
 func (s *PeriodicReportFeedListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -3437,7 +3466,7 @@ func (s *PeriodicReportFeedListGetSearchIn) KeywordFields() []utils.KeywordField
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="PeriodicReportFeedListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*PeriodicReportFeedListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L10925>)
+### func \(\*PeriodicReportFeedListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11113>)
 
 ```go
 func (s *PeriodicReportFeedListGetSearchIn) ResolveSelectColumns() []string
@@ -3446,7 +3475,7 @@ func (s *PeriodicReportFeedListGetSearchIn) ResolveSelectColumns() []string
 
 
 <a name="PeriodicReportPlanListGetFilterBy"></a>
-## type [PeriodicReportPlanListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11187-L11196>)
+## type [PeriodicReportPlanListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11375-L11384>)
 
 
 
@@ -3464,7 +3493,7 @@ type PeriodicReportPlanListGetFilterBy struct {
 ```
 
 <a name="PeriodicReportPlanListGetOrderBy"></a>
-## type [PeriodicReportPlanListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11015-L11018>)
+## type [PeriodicReportPlanListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11203-L11206>)
 
 
 
@@ -3476,7 +3505,7 @@ type PeriodicReportPlanListGetOrderBy struct {
 ```
 
 <a name="PeriodicReportPlanListGetSearchIn"></a>
-## type [PeriodicReportPlanListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11198-L11204>)
+## type [PeriodicReportPlanListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11386-L11392>)
 
 
 
@@ -3491,7 +3520,7 @@ type PeriodicReportPlanListGetSearchIn struct {
 ```
 
 <a name="PeriodicReportPlanListGetSearchIn.GetFields"></a>
-### func \(\*PeriodicReportPlanListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11271>)
+### func \(\*PeriodicReportPlanListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11459>)
 
 ```go
 func (s *PeriodicReportPlanListGetSearchIn) GetFields() []string
@@ -3500,7 +3529,7 @@ func (s *PeriodicReportPlanListGetSearchIn) GetFields() []string
 
 
 <a name="PeriodicReportPlanListGetSearchIn.GetFilterBy"></a>
-### func \(\*PeriodicReportPlanListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11239>)
+### func \(\*PeriodicReportPlanListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11427>)
 
 ```go
 func (s *PeriodicReportPlanListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -3509,7 +3538,7 @@ func (s *PeriodicReportPlanListGetSearchIn) GetFilterBy() map[string]utils.Filte
 
 
 <a name="PeriodicReportPlanListGetSearchIn.GetKeyword"></a>
-### func \(\*PeriodicReportPlanListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11206>)
+### func \(\*PeriodicReportPlanListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11394>)
 
 ```go
 func (s *PeriodicReportPlanListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -3518,7 +3547,7 @@ func (s *PeriodicReportPlanListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="PeriodicReportPlanListGetSearchIn.GetOptions"></a>
-### func \(\*PeriodicReportPlanListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11321>)
+### func \(\*PeriodicReportPlanListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11509>)
 
 ```go
 func (s *PeriodicReportPlanListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -3527,7 +3556,7 @@ func (s *PeriodicReportPlanListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="PeriodicReportPlanListGetSearchIn.GetOrderBy"></a>
-### func \(\*PeriodicReportPlanListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11221>)
+### func \(\*PeriodicReportPlanListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11409>)
 
 ```go
 func (s *PeriodicReportPlanListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -3536,7 +3565,7 @@ func (s *PeriodicReportPlanListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="PeriodicReportPlanListGetSearchIn.KeywordFields"></a>
-### func \(\*PeriodicReportPlanListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11212>)
+### func \(\*PeriodicReportPlanListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11400>)
 
 ```go
 func (s *PeriodicReportPlanListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -3545,7 +3574,7 @@ func (s *PeriodicReportPlanListGetSearchIn) KeywordFields() []utils.KeywordField
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="PeriodicReportPlanListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*PeriodicReportPlanListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11275>)
+### func \(\*PeriodicReportPlanListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11463>)
 
 ```go
 func (s *PeriodicReportPlanListGetSearchIn) ResolveSelectColumns() []string
@@ -3554,7 +3583,7 @@ func (s *PeriodicReportPlanListGetSearchIn) ResolveSelectColumns() []string
 
 
 <a name="PeriodicReportRunListGetFilterBy"></a>
-## type [PeriodicReportRunListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11543-L11546>)
+## type [PeriodicReportRunListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11731-L11734>)
 
 
 
@@ -3566,7 +3595,7 @@ type PeriodicReportRunListGetFilterBy struct {
 ```
 
 <a name="PeriodicReportRunListGetOrderBy"></a>
-## type [PeriodicReportRunListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11497-L11500>)
+## type [PeriodicReportRunListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11685-L11688>)
 
 
 
@@ -3578,7 +3607,7 @@ type PeriodicReportRunListGetOrderBy struct {
 ```
 
 <a name="PeriodicReportRunListGetSearchIn"></a>
-## type [PeriodicReportRunListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11548-L11554>)
+## type [PeriodicReportRunListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11736-L11742>)
 
 
 
@@ -3593,7 +3622,7 @@ type PeriodicReportRunListGetSearchIn struct {
 ```
 
 <a name="PeriodicReportRunListGetSearchIn.GetFields"></a>
-### func \(\*PeriodicReportRunListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11601>)
+### func \(\*PeriodicReportRunListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11789>)
 
 ```go
 func (s *PeriodicReportRunListGetSearchIn) GetFields() []string
@@ -3602,7 +3631,7 @@ func (s *PeriodicReportRunListGetSearchIn) GetFields() []string
 
 
 <a name="PeriodicReportRunListGetSearchIn.GetFilterBy"></a>
-### func \(\*PeriodicReportRunListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11587>)
+### func \(\*PeriodicReportRunListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11775>)
 
 ```go
 func (s *PeriodicReportRunListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -3611,7 +3640,7 @@ func (s *PeriodicReportRunListGetSearchIn) GetFilterBy() map[string]utils.Filter
 
 
 <a name="PeriodicReportRunListGetSearchIn.GetKeyword"></a>
-### func \(\*PeriodicReportRunListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11556>)
+### func \(\*PeriodicReportRunListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11744>)
 
 ```go
 func (s *PeriodicReportRunListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -3620,7 +3649,7 @@ func (s *PeriodicReportRunListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="PeriodicReportRunListGetSearchIn.GetOptions"></a>
-### func \(\*PeriodicReportRunListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11649>)
+### func \(\*PeriodicReportRunListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11837>)
 
 ```go
 func (s *PeriodicReportRunListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -3629,7 +3658,7 @@ func (s *PeriodicReportRunListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="PeriodicReportRunListGetSearchIn.GetOrderBy"></a>
-### func \(\*PeriodicReportRunListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11566>)
+### func \(\*PeriodicReportRunListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11754>)
 
 ```go
 func (s *PeriodicReportRunListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -3638,7 +3667,7 @@ func (s *PeriodicReportRunListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="PeriodicReportRunListGetSearchIn.KeywordFields"></a>
-### func \(\*PeriodicReportRunListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11562>)
+### func \(\*PeriodicReportRunListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11750>)
 
 ```go
 func (s *PeriodicReportRunListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -3647,7 +3676,7 @@ func (s *PeriodicReportRunListGetSearchIn) KeywordFields() []utils.KeywordField
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="PeriodicReportRunListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*PeriodicReportRunListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11605>)
+### func \(\*PeriodicReportRunListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11793>)
 
 ```go
 func (s *PeriodicReportRunListGetSearchIn) ResolveSelectColumns() []string
@@ -3656,7 +3685,7 @@ func (s *PeriodicReportRunListGetSearchIn) ResolveSelectColumns() []string
 
 
 <a name="PeriodicReportWatchListGetFilterBy"></a>
-## type [PeriodicReportWatchListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11772-L11775>)
+## type [PeriodicReportWatchListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11960-L11963>)
 
 
 
@@ -3668,7 +3697,7 @@ type PeriodicReportWatchListGetFilterBy struct {
 ```
 
 <a name="PeriodicReportWatchListGetOrderBy"></a>
-## type [PeriodicReportWatchListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11726-L11729>)
+## type [PeriodicReportWatchListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11914-L11917>)
 
 
 
@@ -3680,7 +3709,7 @@ type PeriodicReportWatchListGetOrderBy struct {
 ```
 
 <a name="PeriodicReportWatchListGetSearchIn"></a>
-## type [PeriodicReportWatchListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11777-L11783>)
+## type [PeriodicReportWatchListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11965-L11971>)
 
 
 
@@ -3695,7 +3724,7 @@ type PeriodicReportWatchListGetSearchIn struct {
 ```
 
 <a name="PeriodicReportWatchListGetSearchIn.GetFields"></a>
-### func \(\*PeriodicReportWatchListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11832>)
+### func \(\*PeriodicReportWatchListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12020>)
 
 ```go
 func (s *PeriodicReportWatchListGetSearchIn) GetFields() []string
@@ -3704,7 +3733,7 @@ func (s *PeriodicReportWatchListGetSearchIn) GetFields() []string
 
 
 <a name="PeriodicReportWatchListGetSearchIn.GetFilterBy"></a>
-### func \(\*PeriodicReportWatchListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11818>)
+### func \(\*PeriodicReportWatchListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12006>)
 
 ```go
 func (s *PeriodicReportWatchListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -3713,7 +3742,7 @@ func (s *PeriodicReportWatchListGetSearchIn) GetFilterBy() map[string]utils.Filt
 
 
 <a name="PeriodicReportWatchListGetSearchIn.GetKeyword"></a>
-### func \(\*PeriodicReportWatchListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11785>)
+### func \(\*PeriodicReportWatchListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11973>)
 
 ```go
 func (s *PeriodicReportWatchListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -3722,7 +3751,7 @@ func (s *PeriodicReportWatchListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="PeriodicReportWatchListGetSearchIn.GetOptions"></a>
-### func \(\*PeriodicReportWatchListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11870>)
+### func \(\*PeriodicReportWatchListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12058>)
 
 ```go
 func (s *PeriodicReportWatchListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -3731,7 +3760,7 @@ func (s *PeriodicReportWatchListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="PeriodicReportWatchListGetSearchIn.GetOrderBy"></a>
-### func \(\*PeriodicReportWatchListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11800>)
+### func \(\*PeriodicReportWatchListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11988>)
 
 ```go
 func (s *PeriodicReportWatchListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -3740,7 +3769,7 @@ func (s *PeriodicReportWatchListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="PeriodicReportWatchListGetSearchIn.KeywordFields"></a>
-### func \(\*PeriodicReportWatchListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11791>)
+### func \(\*PeriodicReportWatchListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11979>)
 
 ```go
 func (s *PeriodicReportWatchListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -3749,7 +3778,7 @@ func (s *PeriodicReportWatchListGetSearchIn) KeywordFields() []utils.KeywordFiel
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="PeriodicReportWatchListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*PeriodicReportWatchListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11836>)
+### func \(\*PeriodicReportWatchListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12024>)
 
 ```go
 func (s *PeriodicReportWatchListGetSearchIn) ResolveSelectColumns() []string
@@ -3758,7 +3787,7 @@ func (s *PeriodicReportWatchListGetSearchIn) ResolveSelectColumns() []string
 
 
 <a name="RbacPolicyTemplateListGetFilterBy"></a>
-## type [RbacPolicyTemplateListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12116-L12125>)
+## type [RbacPolicyTemplateListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12304-L12313>)
 
 
 
@@ -3776,7 +3805,7 @@ type RbacPolicyTemplateListGetFilterBy struct {
 ```
 
 <a name="RbacPolicyTemplateListGetOrderBy"></a>
-## type [RbacPolicyTemplateListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L11944-L11947>)
+## type [RbacPolicyTemplateListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12132-L12135>)
 
 
 
@@ -3788,7 +3817,7 @@ type RbacPolicyTemplateListGetOrderBy struct {
 ```
 
 <a name="RbacPolicyTemplateListGetSearchIn"></a>
-## type [RbacPolicyTemplateListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12127-L12133>)
+## type [RbacPolicyTemplateListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12315-L12321>)
 
 
 
@@ -3803,7 +3832,7 @@ type RbacPolicyTemplateListGetSearchIn struct {
 ```
 
 <a name="RbacPolicyTemplateListGetSearchIn.GetFields"></a>
-### func \(\*RbacPolicyTemplateListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12228>)
+### func \(\*RbacPolicyTemplateListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12416>)
 
 ```go
 func (s *RbacPolicyTemplateListGetSearchIn) GetFields() []string
@@ -3812,7 +3841,7 @@ func (s *RbacPolicyTemplateListGetSearchIn) GetFields() []string
 
 
 <a name="RbacPolicyTemplateListGetSearchIn.GetFilterBy"></a>
-### func \(\*RbacPolicyTemplateListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12196>)
+### func \(\*RbacPolicyTemplateListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12384>)
 
 ```go
 func (s *RbacPolicyTemplateListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -3821,7 +3850,7 @@ func (s *RbacPolicyTemplateListGetSearchIn) GetFilterBy() map[string]utils.Filte
 
 
 <a name="RbacPolicyTemplateListGetSearchIn.GetKeyword"></a>
-### func \(\*RbacPolicyTemplateListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12135>)
+### func \(\*RbacPolicyTemplateListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12323>)
 
 ```go
 func (s *RbacPolicyTemplateListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -3830,7 +3859,7 @@ func (s *RbacPolicyTemplateListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="RbacPolicyTemplateListGetSearchIn.GetOptions"></a>
-### func \(\*RbacPolicyTemplateListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12264>)
+### func \(\*RbacPolicyTemplateListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12452>)
 
 ```go
 func (s *RbacPolicyTemplateListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -3839,7 +3868,7 @@ func (s *RbacPolicyTemplateListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="RbacPolicyTemplateListGetSearchIn.GetOrderBy"></a>
-### func \(\*RbacPolicyTemplateListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12178>)
+### func \(\*RbacPolicyTemplateListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12366>)
 
 ```go
 func (s *RbacPolicyTemplateListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -3848,7 +3877,7 @@ func (s *RbacPolicyTemplateListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="RbacPolicyTemplateListGetSearchIn.KeywordFields"></a>
-### func \(\*RbacPolicyTemplateListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12141>)
+### func \(\*RbacPolicyTemplateListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12329>)
 
 ```go
 func (s *RbacPolicyTemplateListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -3857,7 +3886,7 @@ func (s *RbacPolicyTemplateListGetSearchIn) KeywordFields() []utils.KeywordField
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="RbacPolicyTemplateListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*RbacPolicyTemplateListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12232>)
+### func \(\*RbacPolicyTemplateListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12420>)
 
 ```go
 func (s *RbacPolicyTemplateListGetSearchIn) ResolveSelectColumns() []string
@@ -3866,7 +3895,7 @@ func (s *RbacPolicyTemplateListGetSearchIn) ResolveSelectColumns() []string
 
 
 <a name="RoleListGetFilterBy"></a>
-## type [RoleListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12592-L12600>)
+## type [RoleListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12780-L12788>)
 
 
 
@@ -3883,7 +3912,7 @@ type RoleListGetFilterBy struct {
 ```
 
 <a name="RoleListGetOrderBy"></a>
-## type [RoleListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12441-L12444>)
+## type [RoleListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12629-L12632>)
 
 
 
@@ -3895,7 +3924,7 @@ type RoleListGetOrderBy struct {
 ```
 
 <a name="RoleListGetSearchIn"></a>
-## type [RoleListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12602-L12608>)
+## type [RoleListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12790-L12796>)
 
 
 
@@ -3910,7 +3939,7 @@ type RoleListGetSearchIn struct {
 ```
 
 <a name="RoleListGetSearchIn.GetFields"></a>
-### func \(\*RoleListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12684>)
+### func \(\*RoleListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12872>)
 
 ```go
 func (s *RoleListGetSearchIn) GetFields() []string
@@ -3919,7 +3948,7 @@ func (s *RoleListGetSearchIn) GetFields() []string
 
 
 <a name="RoleListGetSearchIn.GetFilterBy"></a>
-### func \(\*RoleListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12655>)
+### func \(\*RoleListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12843>)
 
 ```go
 func (s *RoleListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -3928,7 +3957,7 @@ func (s *RoleListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
 
 
 <a name="RoleListGetSearchIn.GetKeyword"></a>
-### func \(\*RoleListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12610>)
+### func \(\*RoleListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12798>)
 
 ```go
 func (s *RoleListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -3937,7 +3966,7 @@ func (s *RoleListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="RoleListGetSearchIn.GetOptions"></a>
-### func \(\*RoleListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12724>)
+### func \(\*RoleListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12912>)
 
 ```go
 func (s *RoleListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -3946,7 +3975,7 @@ func (s *RoleListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="RoleListGetSearchIn.GetOrderBy"></a>
-### func \(\*RoleListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12637>)
+### func \(\*RoleListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12825>)
 
 ```go
 func (s *RoleListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -3955,7 +3984,7 @@ func (s *RoleListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="RoleListGetSearchIn.KeywordFields"></a>
-### func \(\*RoleListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12616>)
+### func \(\*RoleListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12804>)
 
 ```go
 func (s *RoleListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -3964,7 +3993,7 @@ func (s *RoleListGetSearchIn) KeywordFields() []utils.KeywordField
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="RoleListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*RoleListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12688>)
+### func \(\*RoleListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12876>)
 
 ```go
 func (s *RoleListGetSearchIn) ResolveSelectColumns() []string
@@ -3986,7 +4015,7 @@ type StructMeta struct {
 ```
 
 <a name="TagEventRecordListGetFilterBy"></a>
-## type [TagEventRecordListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13156-L13169>)
+## type [TagEventRecordListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13344-L13357>)
 
 
 
@@ -4008,7 +4037,7 @@ type TagEventRecordListGetFilterBy struct {
 ```
 
 <a name="TagEventRecordListGetOrderBy"></a>
-## type [TagEventRecordListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12900-L12903>)
+## type [TagEventRecordListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13088-L13091>)
 
 
 
@@ -4020,7 +4049,7 @@ type TagEventRecordListGetOrderBy struct {
 ```
 
 <a name="TagEventRecordListGetSearchIn"></a>
-## type [TagEventRecordListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13171-L13177>)
+## type [TagEventRecordListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13359-L13365>)
 
 
 
@@ -4035,7 +4064,7 @@ type TagEventRecordListGetSearchIn struct {
 ```
 
 <a name="TagEventRecordListGetSearchIn.GetFields"></a>
-### func \(\*TagEventRecordListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13261>)
+### func \(\*TagEventRecordListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13449>)
 
 ```go
 func (s *TagEventRecordListGetSearchIn) GetFields() []string
@@ -4044,7 +4073,7 @@ func (s *TagEventRecordListGetSearchIn) GetFields() []string
 
 
 <a name="TagEventRecordListGetSearchIn.GetFilterBy"></a>
-### func \(\*TagEventRecordListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13217>)
+### func \(\*TagEventRecordListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13405>)
 
 ```go
 func (s *TagEventRecordListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -4053,7 +4082,7 @@ func (s *TagEventRecordListGetSearchIn) GetFilterBy() map[string]utils.FilterByI
 
 
 <a name="TagEventRecordListGetSearchIn.GetKeyword"></a>
-### func \(\*TagEventRecordListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13179>)
+### func \(\*TagEventRecordListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13367>)
 
 ```go
 func (s *TagEventRecordListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -4062,7 +4091,7 @@ func (s *TagEventRecordListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="TagEventRecordListGetSearchIn.GetOptions"></a>
-### func \(\*TagEventRecordListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13301>)
+### func \(\*TagEventRecordListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13489>)
 
 ```go
 func (s *TagEventRecordListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -4071,7 +4100,7 @@ func (s *TagEventRecordListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="TagEventRecordListGetSearchIn.GetOrderBy"></a>
-### func \(\*TagEventRecordListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13196>)
+### func \(\*TagEventRecordListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13384>)
 
 ```go
 func (s *TagEventRecordListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -4080,7 +4109,7 @@ func (s *TagEventRecordListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="TagEventRecordListGetSearchIn.KeywordFields"></a>
-### func \(\*TagEventRecordListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13185>)
+### func \(\*TagEventRecordListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13373>)
 
 ```go
 func (s *TagEventRecordListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -4089,7 +4118,7 @@ func (s *TagEventRecordListGetSearchIn) KeywordFields() []utils.KeywordField
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="TagEventRecordListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*TagEventRecordListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13265>)
+### func \(\*TagEventRecordListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13453>)
 
 ```go
 func (s *TagEventRecordListGetSearchIn) ResolveSelectColumns() []string
@@ -4098,7 +4127,7 @@ func (s *TagEventRecordListGetSearchIn) ResolveSelectColumns() []string
 
 
 <a name="TagEventRuleListGetFilterBy"></a>
-## type [TagEventRuleListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13696-L13706>)
+## type [TagEventRuleListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13884-L13894>)
 
 
 
@@ -4117,7 +4146,7 @@ type TagEventRuleListGetFilterBy struct {
 ```
 
 <a name="TagEventRuleListGetOrderBy"></a>
-## type [TagEventRuleListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13503-L13506>)
+## type [TagEventRuleListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13691-L13694>)
 
 
 
@@ -4129,7 +4158,7 @@ type TagEventRuleListGetOrderBy struct {
 ```
 
 <a name="TagEventRuleListGetSearchIn"></a>
-## type [TagEventRuleListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13708-L13714>)
+## type [TagEventRuleListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13896-L13902>)
 
 
 
@@ -4144,7 +4173,7 @@ type TagEventRuleListGetSearchIn struct {
 ```
 
 <a name="TagEventRuleListGetSearchIn.GetFields"></a>
-### func \(\*TagEventRuleListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13796>)
+### func \(\*TagEventRuleListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13984>)
 
 ```go
 func (s *TagEventRuleListGetSearchIn) GetFields() []string
@@ -4153,7 +4182,7 @@ func (s *TagEventRuleListGetSearchIn) GetFields() []string
 
 
 <a name="TagEventRuleListGetSearchIn.GetFilterBy"></a>
-### func \(\*TagEventRuleListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13761>)
+### func \(\*TagEventRuleListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13949>)
 
 ```go
 func (s *TagEventRuleListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -4162,7 +4191,7 @@ func (s *TagEventRuleListGetSearchIn) GetFilterBy() map[string]utils.FilterByIte
 
 
 <a name="TagEventRuleListGetSearchIn.GetKeyword"></a>
-### func \(\*TagEventRuleListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13716>)
+### func \(\*TagEventRuleListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13904>)
 
 ```go
 func (s *TagEventRuleListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -4171,7 +4200,7 @@ func (s *TagEventRuleListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="TagEventRuleListGetSearchIn.GetOptions"></a>
-### func \(\*TagEventRuleListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13836>)
+### func \(\*TagEventRuleListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14024>)
 
 ```go
 func (s *TagEventRuleListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -4180,7 +4209,7 @@ func (s *TagEventRuleListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="TagEventRuleListGetSearchIn.GetOrderBy"></a>
-### func \(\*TagEventRuleListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13743>)
+### func \(\*TagEventRuleListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13931>)
 
 ```go
 func (s *TagEventRuleListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -4189,7 +4218,7 @@ func (s *TagEventRuleListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="TagEventRuleListGetSearchIn.KeywordFields"></a>
-### func \(\*TagEventRuleListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13722>)
+### func \(\*TagEventRuleListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13910>)
 
 ```go
 func (s *TagEventRuleListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -4198,7 +4227,7 @@ func (s *TagEventRuleListGetSearchIn) KeywordFields() []utils.KeywordField
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="TagEventRuleListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*TagEventRuleListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13800>)
+### func \(\*TagEventRuleListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L13988>)
 
 ```go
 func (s *TagEventRuleListGetSearchIn) ResolveSelectColumns() []string
@@ -4207,7 +4236,7 @@ func (s *TagEventRuleListGetSearchIn) ResolveSelectColumns() []string
 
 
 <a name="TagRuleListGetFilterBy"></a>
-## type [TagRuleListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14201-L14211>)
+## type [TagRuleListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14389-L14399>)
 
 
 
@@ -4226,7 +4255,7 @@ type TagRuleListGetFilterBy struct {
 ```
 
 <a name="TagRuleListGetOrderBy"></a>
-## type [TagRuleListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14008-L14011>)
+## type [TagRuleListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14196-L14199>)
 
 
 
@@ -4238,7 +4267,7 @@ type TagRuleListGetOrderBy struct {
 ```
 
 <a name="TagRuleListGetSearchIn"></a>
-## type [TagRuleListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14213-L14219>)
+## type [TagRuleListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14401-L14407>)
 
 
 
@@ -4253,7 +4282,7 @@ type TagRuleListGetSearchIn struct {
 ```
 
 <a name="TagRuleListGetSearchIn.GetFields"></a>
-### func \(\*TagRuleListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14301>)
+### func \(\*TagRuleListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14489>)
 
 ```go
 func (s *TagRuleListGetSearchIn) GetFields() []string
@@ -4262,7 +4291,7 @@ func (s *TagRuleListGetSearchIn) GetFields() []string
 
 
 <a name="TagRuleListGetSearchIn.GetFilterBy"></a>
-### func \(\*TagRuleListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14266>)
+### func \(\*TagRuleListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14454>)
 
 ```go
 func (s *TagRuleListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -4271,7 +4300,7 @@ func (s *TagRuleListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
 
 
 <a name="TagRuleListGetSearchIn.GetKeyword"></a>
-### func \(\*TagRuleListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14221>)
+### func \(\*TagRuleListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14409>)
 
 ```go
 func (s *TagRuleListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -4280,7 +4309,7 @@ func (s *TagRuleListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="TagRuleListGetSearchIn.GetOptions"></a>
-### func \(\*TagRuleListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14339>)
+### func \(\*TagRuleListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14527>)
 
 ```go
 func (s *TagRuleListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -4289,7 +4318,7 @@ func (s *TagRuleListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="TagRuleListGetSearchIn.GetOrderBy"></a>
-### func \(\*TagRuleListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14248>)
+### func \(\*TagRuleListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14436>)
 
 ```go
 func (s *TagRuleListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -4298,7 +4327,7 @@ func (s *TagRuleListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="TagRuleListGetSearchIn.KeywordFields"></a>
-### func \(\*TagRuleListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14227>)
+### func \(\*TagRuleListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14415>)
 
 ```go
 func (s *TagRuleListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -4307,7 +4336,7 @@ func (s *TagRuleListGetSearchIn) KeywordFields() []utils.KeywordField
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="TagRuleListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*TagRuleListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14305>)
+### func \(\*TagRuleListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14493>)
 
 ```go
 func (s *TagRuleListGetSearchIn) ResolveSelectColumns() []string
@@ -4316,7 +4345,7 @@ func (s *TagRuleListGetSearchIn) ResolveSelectColumns() []string
 
 
 <a name="TagRuleSampleListGetFilterBy"></a>
-## type [TagRuleSampleListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14682-L14691>)
+## type [TagRuleSampleListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14870-L14879>)
 
 
 
@@ -4334,7 +4363,7 @@ type TagRuleSampleListGetFilterBy struct {
 ```
 
 <a name="TagRuleSampleListGetOrderBy"></a>
-## type [TagRuleSampleListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14510-L14513>)
+## type [TagRuleSampleListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14698-L14701>)
 
 
 
@@ -4346,7 +4375,7 @@ type TagRuleSampleListGetOrderBy struct {
 ```
 
 <a name="TagRuleSampleListGetSearchIn"></a>
-## type [TagRuleSampleListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14693-L14699>)
+## type [TagRuleSampleListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14881-L14887>)
 
 
 
@@ -4361,7 +4390,7 @@ type TagRuleSampleListGetSearchIn struct {
 ```
 
 <a name="TagRuleSampleListGetSearchIn.GetFields"></a>
-### func \(\*TagRuleSampleListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14778>)
+### func \(\*TagRuleSampleListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14966>)
 
 ```go
 func (s *TagRuleSampleListGetSearchIn) GetFields() []string
@@ -4370,7 +4399,7 @@ func (s *TagRuleSampleListGetSearchIn) GetFields() []string
 
 
 <a name="TagRuleSampleListGetSearchIn.GetFilterBy"></a>
-### func \(\*TagRuleSampleListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14746>)
+### func \(\*TagRuleSampleListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14934>)
 
 ```go
 func (s *TagRuleSampleListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -4379,7 +4408,7 @@ func (s *TagRuleSampleListGetSearchIn) GetFilterBy() map[string]utils.FilterByIt
 
 
 <a name="TagRuleSampleListGetSearchIn.GetKeyword"></a>
-### func \(\*TagRuleSampleListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14701>)
+### func \(\*TagRuleSampleListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14889>)
 
 ```go
 func (s *TagRuleSampleListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -4388,7 +4417,7 @@ func (s *TagRuleSampleListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="TagRuleSampleListGetSearchIn.GetOptions"></a>
-### func \(\*TagRuleSampleListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14814>)
+### func \(\*TagRuleSampleListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15002>)
 
 ```go
 func (s *TagRuleSampleListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -4397,7 +4426,7 @@ func (s *TagRuleSampleListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="TagRuleSampleListGetSearchIn.GetOrderBy"></a>
-### func \(\*TagRuleSampleListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14728>)
+### func \(\*TagRuleSampleListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14916>)
 
 ```go
 func (s *TagRuleSampleListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -4406,7 +4435,7 @@ func (s *TagRuleSampleListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="TagRuleSampleListGetSearchIn.KeywordFields"></a>
-### func \(\*TagRuleSampleListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14707>)
+### func \(\*TagRuleSampleListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14895>)
 
 ```go
 func (s *TagRuleSampleListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -4415,7 +4444,7 @@ func (s *TagRuleSampleListGetSearchIn) KeywordFields() []utils.KeywordField
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="TagRuleSampleListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*TagRuleSampleListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14782>)
+### func \(\*TagRuleSampleListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14970>)
 
 ```go
 func (s *TagRuleSampleListGetSearchIn) ResolveSelectColumns() []string
@@ -4423,8 +4452,115 @@ func (s *TagRuleSampleListGetSearchIn) ResolveSelectColumns() []string
 
 
 
+<a name="TenantListGetFilterBy"></a>
+## type [TenantListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15316-L15324>)
+
+
+
+```go
+type TenantListGetFilterBy struct {
+    CreatedAt     *createdAtTenantListGetFilterByItem     `mapstructure:"createdAt"`
+    CreatedAtTime *createdAtTimeTenantListGetFilterByItem `mapstructure:"createdAtTime"`
+    CreatedAtDate *createdAtDateTenantListGetFilterByItem `mapstructure:"createdAtDate"`
+    UpdatedAt     *updatedAtTenantListGetFilterByItem     `mapstructure:"updatedAt"`
+    UpdatedAtTime *updatedAtTimeTenantListGetFilterByItem `mapstructure:"updatedAtTime"`
+    UpdatedAtDate *updatedAtDateTenantListGetFilterByItem `mapstructure:"updatedAtDate"`
+    Name          *nameTenantListGetFilterByItem          `mapstructure:"name"`
+}
+```
+
+<a name="TenantListGetOrderBy"></a>
+## type [TenantListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15165-L15168>)
+
+
+
+```go
+type TenantListGetOrderBy struct {
+    Name  string `mapstructure:"name" binding:"required,oneof=createdAt updatedAt"`
+    Order int    `mapstructure:"order" binding:"oneof=1 -1"`
+}
+```
+
+<a name="TenantListGetSearchIn"></a>
+## type [TenantListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15326-L15332>)
+
+
+
+```go
+type TenantListGetSearchIn struct {
+    Pagination
+    Keyword  *utils.KeywordQuery    `mapstructure:"keyword"`
+    OrderBy  []TenantListGetOrderBy `mapstructure:"orderBy"`
+    FilterBy *TenantListGetFilterBy `mapstructure:"filterBy"`
+    Fields   []string               `mapstructure:"fields"`
+}
+```
+
+<a name="TenantListGetSearchIn.GetFields"></a>
+### func \(\*TenantListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15408>)
+
+```go
+func (s *TenantListGetSearchIn) GetFields() []string
+```
+
+
+
+<a name="TenantListGetSearchIn.GetFilterBy"></a>
+### func \(\*TenantListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15379>)
+
+```go
+func (s *TenantListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
+```
+
+
+
+<a name="TenantListGetSearchIn.GetKeyword"></a>
+### func \(\*TenantListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15334>)
+
+```go
+func (s *TenantListGetSearchIn) GetKeyword() *utils.KeywordQuery
+```
+
+
+
+<a name="TenantListGetSearchIn.GetOptions"></a>
+### func \(\*TenantListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15444>)
+
+```go
+func (s *TenantListGetSearchIn) GetOptions() *utils.SearchOptions
+```
+
+
+
+<a name="TenantListGetSearchIn.GetOrderBy"></a>
+### func \(\*TenantListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15361>)
+
+```go
+func (s *TenantListGetSearchIn) GetOrderBy() []utils.OrderByItem
+```
+
+
+
+<a name="TenantListGetSearchIn.KeywordFields"></a>
+### func \(\*TenantListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15340>)
+
+```go
+func (s *TenantListGetSearchIn) KeywordFields() []utils.KeywordField
+```
+
+KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+
+<a name="TenantListGetSearchIn.ResolveSelectColumns"></a>
+### func \(\*TenantListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15412>)
+
+```go
+func (s *TenantListGetSearchIn) ResolveSelectColumns() []string
+```
+
+
+
 <a name="UserListGetFilterBy"></a>
-## type [UserListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15191-L15202>)
+## type [UserListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15814-L15825>)
 
 
 
@@ -4444,7 +4580,7 @@ type UserListGetFilterBy struct {
 ```
 
 <a name="UserListGetOrderBy"></a>
-## type [UserListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L14977-L14980>)
+## type [UserListGetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15600-L15603>)
 
 
 
@@ -4456,7 +4592,7 @@ type UserListGetOrderBy struct {
 ```
 
 <a name="UserListGetSearchIn"></a>
-## type [UserListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15204-L15210>)
+## type [UserListGetSearchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15827-L15833>)
 
 
 
@@ -4471,7 +4607,7 @@ type UserListGetSearchIn struct {
 ```
 
 <a name="UserListGetSearchIn.GetFields"></a>
-### func \(\*UserListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15327>)
+### func \(\*UserListGetSearchIn\) [GetFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15950>)
 
 ```go
 func (s *UserListGetSearchIn) GetFields() []string
@@ -4480,7 +4616,7 @@ func (s *UserListGetSearchIn) GetFields() []string
 
 
 <a name="UserListGetSearchIn.GetFilterBy"></a>
-### func \(\*UserListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15289>)
+### func \(\*UserListGetSearchIn\) [GetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15912>)
 
 ```go
 func (s *UserListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
@@ -4489,7 +4625,7 @@ func (s *UserListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem
 
 
 <a name="UserListGetSearchIn.GetKeyword"></a>
-### func \(\*UserListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15212>)
+### func \(\*UserListGetSearchIn\) [GetKeyword](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15835>)
 
 ```go
 func (s *UserListGetSearchIn) GetKeyword() *utils.KeywordQuery
@@ -4498,7 +4634,7 @@ func (s *UserListGetSearchIn) GetKeyword() *utils.KeywordQuery
 
 
 <a name="UserListGetSearchIn.GetOptions"></a>
-### func \(\*UserListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15373>)
+### func \(\*UserListGetSearchIn\) [GetOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15996>)
 
 ```go
 func (s *UserListGetSearchIn) GetOptions() *utils.SearchOptions
@@ -4507,7 +4643,7 @@ func (s *UserListGetSearchIn) GetOptions() *utils.SearchOptions
 
 
 <a name="UserListGetSearchIn.GetOrderBy"></a>
-### func \(\*UserListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15271>)
+### func \(\*UserListGetSearchIn\) [GetOrderBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15894>)
 
 ```go
 func (s *UserListGetSearchIn) GetOrderBy() []utils.OrderByItem
@@ -4516,7 +4652,7 @@ func (s *UserListGetSearchIn) GetOrderBy() []utils.OrderByItem
 
 
 <a name="UserListGetSearchIn.KeywordFields"></a>
-### func \(\*UserListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15218>)
+### func \(\*UserListGetSearchIn\) [KeywordFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15841>)
 
 ```go
 func (s *UserListGetSearchIn) KeywordFields() []utils.KeywordField
@@ -4525,7 +4661,7 @@ func (s *UserListGetSearchIn) KeywordFields() []utils.KeywordField
 KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作： 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
 
 <a name="UserListGetSearchIn.ResolveSelectColumns"></a>
-### func \(\*UserListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15331>)
+### func \(\*UserListGetSearchIn\) [ResolveSelectColumns](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L15954>)
 
 ```go
 func (s *UserListGetSearchIn) ResolveSelectColumns() []string

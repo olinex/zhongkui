@@ -42,8 +42,8 @@
 `crypto.reveal` 受字段级授权约束，而不是「有规则写权限就能看明文」：
 
 - 参数必须是**字面量字段名**（如 `crypto.reveal("reqBody")`），动态字段名在校验阶段直接拒绝。
-- 保存规则时按操作人在规则所属命名空间对该字段的 `plaintext:{crypto|s3}:{model}:{field}`（动作 `READ`）权限逐字段授权，授权结果随规则落库；只有本次新增/变更的字段需要重新授权。
-- 求值期（含保存前的样例校验）只允许解密规则已声明的字段，未声明即拒绝；S3 正文的对象键还必须归属规则所属命名空间，否则按越权拒绝。
+- 保存规则时按操作人在规则所属租户对该字段的 `plaintext:{crypto|s3}:{model}:{field}`（动作 `READ`）权限逐字段授权，授权结果随规则落库；只有本次新增/变更的字段需要重新授权。
+- 求值期（含保存前的样例校验）只允许解密规则已声明的字段，未声明即拒绝；S3 正文的对象键还必须归属规则所属租户，否则按越权拒绝。
 - 对象不存在或为空时返回空串，规则可据此正常求值，不会因正文过期而报错。
 
 验证：保存一条 `crypto.reveal("reqBody")` 规则时，若当前账号没有该字段的明文查看权限会被拒绝并提示字段名。
@@ -56,7 +56,7 @@
 
 | 函数 | 用途 |
 | --- | --- |
-| `sqlite.query(sql, params)` | 查询登记为 sqlite vtable 的第三方数据源，返回行对象数组；只在求值上下文绑定了该命名空间的数据源池时可用，详见[第 7 章](07-datasource-query.md) |
+| `sqlite.query(sql, params)` | 查询登记为 sqlite vtable 的第三方数据源，返回行对象数组；只在求值上下文绑定了该租户的数据源池时可用，详见[第 7 章](07-datasource-query.md) |
 | `crypto.reveal(field)` | 取敏感字段明文，受字段级授权约束（见上一节） |
 | `codec.parse(contentType, text)` | 按 Content-Type 把正文解析为 Rego 值（JSON 等），常与 `crypto.reveal("reqBody")` 配合按正文内容匹配 |
 
@@ -116,7 +116,7 @@ tags contains "long-ua" if {
 | 输入字段 lint | 规则引用 `input.{field}` 是否存在于模型输入文档 | 警告，不阻塞保存 |
 | 运行期样例 | 把整组规则作用到该模型的验证样例上评估 | 写入被拦截或记告警后放行 |
 
-运行期样例存放在模型的样例表中，按命名空间隔离；HTTP 模型预置了 `http-example` 真实样例，没有样例时平台会补一条零值文档 `default`。
+运行期样例存放在模型的样例表中，按租户隔离；HTTP 模型预置了 `http-example` 真实样例，没有样例时平台会补一条零值文档 `default`。
 
 验证：故意把 `input.method` 写成 `input.methd`，点「校验」应出现字段 lint 警告；把 `package zki` 改成 `package zki2` 应直接报错。
 

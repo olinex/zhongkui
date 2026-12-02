@@ -8,8 +8,8 @@ export type KnowledgeDocStatus = string;
 export interface KnowledgeDocumentItem {
   id: number;
   title: string;
-  // 文档所属命名空间名，系统视图行内据此跳转详情页
-  namespaceName?: string;
+  // 文档所属租户名，系统视图行内据此跳转详情页
+  tenantName?: string;
   // 文档来源格式（markdown/txt/pdf/docx），手动录入文档固定为 markdown
   format: DocumentFormat;
   // 文档处理状态（pending/parsing/ready/failed），手动录入文档固定为 ready
@@ -184,8 +184,8 @@ export interface AgentMemoryItemOut {
   updatedAt: string;
 }
 export interface AgentMemoryDetailOut extends AgentMemoryItemOut {
-  // 所属命名空间
-  namespaceName: string;
+  // 所属租户
+  tenantName: string;
   // 来源会话 ID（记忆按会话隔离，仅在来源会话内可见）
   sessionID: number;
 }
@@ -195,7 +195,7 @@ export interface AgentMemoryStatusIn {
 }
 
 // 技能（AgentSkill）
-// 技能按命名空间隔离，由名称、描述与正文组成，正文为可复用的技能内容（Markdown 文本）。
+// 技能按租户隔离，由名称、描述与正文组成，正文为可复用的技能内容（Markdown 文本）。
 // AgentSkillInputFieldOut 技能输入字段（由用户填写），供报告计划渲染输入表单。
 export interface AgentSkillInputFieldOut {
   // 字段名称，作为报告计划 inputValues 中的键
@@ -209,7 +209,7 @@ export interface AgentSkillInputFieldOut {
 }
 export interface AgentSkillItemOut {
   id: number;
-  // 技能名称，同一命名空间内唯一；内置技能为全局名称
+  // 技能名称，同一租户内唯一；内置技能为全局名称
   name: string;
   // 技能来源：custom | builtin；builtin 只读（可启停）
   source: string;
@@ -227,8 +227,8 @@ export interface AgentSkillItemOut {
   updatedAt: string;
 }
 export interface AgentSkillDetailOut extends AgentSkillItemOut {
-  // 所属命名空间
-  namespaceName: string;
+  // 所属租户
+  tenantName: string;
   // 技能正文内容
   content: string;
 }
@@ -259,7 +259,7 @@ export interface AgentSkillStatusIn {
   enabled: boolean;
 }
 
-// 技能选择器选项（AgentSkillOptionOut）：合并跨命名空间内置技能与当前命名空间已启用技能；
+// 技能选择器选项（AgentSkillOptionOut）：合并跨租户内置技能与当前租户已启用技能；
 // 内置与自定义技能统一以 agent_skills 行 ID 作为选择标识。
 export interface AgentSkillOptionOut {
   // 技能 ID
@@ -281,8 +281,8 @@ export interface RetrievalResult {
   chunkIndex: number;
   content: string;
   score: number;
-  // 来源文档所属命名空间名，用于选择读取接口/溯源跳转
-  namespaceName: string;
+  // 来源文档所属租户名，用于选择读取接口/溯源跳转
+  tenantName: string;
 }
 
 // 会话消息（AgentMessageItem）

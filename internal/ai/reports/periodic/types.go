@@ -29,9 +29,9 @@ const (
 
 // 报告领域层的错误哨兵，供上层 errors.Is 判断。
 var (
-	// ErrPlanNotFound 报告计划不存在或不属于给定命名空间
+	// ErrPlanNotFound 报告计划不存在或不属于给定租户
 	ErrPlanNotFound = errors.New("periodic-report: plan not found")
-	// ErrRunNotFound 报告运行记录不存在或不属于给定命名空间
+	// ErrRunNotFound 报告运行记录不存在或不属于给定租户
 	ErrRunNotFound = errors.New("periodic-report: run not found")
 	// ErrSkillNotEligible 技能不满足周期执行资格（非自定义、停用、不可周期执行、固定参数缺少
 	// 合法时间窗口或输入字段缺少唯一 nowTime）

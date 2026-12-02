@@ -1,6 +1,6 @@
 // 本文件把应用支持语言、权限模板适用范围与 MIME 媒体类型注册为枚举类
 // language / templateScope / mediaType。取值空间在本包已有唯一来源——语言取自
-// SupportLanguages、模板适用范围取自 ScopeSystem / ScopeNamespace、媒体类型取自
+// SupportLanguages、模板适用范围取自 ScopeSystem / ScopeTenant、媒体类型取自
 // MediaType* 常量——故此处只按该来源派生条目并在包内 init 注册，
 // 不重复声明取值常量。类名须与 search.toml 字段绑定的引用一致。
 package base
@@ -21,8 +21,8 @@ var languageValues = func() []string {
 }()
 
 // templateScopeValues 是 templateScope 枚举类的取值空间，取自权限模板适用范围常量
-// （ScopeSystem / ScopeNamespace），声明顺序即枚举类条目顺序与前端下拉的展示顺序。
-var templateScopeValues = []string{ScopeSystem, ScopeNamespace}
+// （ScopeSystem / ScopeTenant），声明顺序即枚举类条目顺序与前端下拉的展示顺序。
+var templateScopeValues = []string{ScopeSystem, ScopeTenant}
 
 // mediaTypeValues 是 mediaType 枚举类的取值空间，取自 MIME 媒体类型常量，声明顺序即
 // 枚举类条目顺序与前端下拉的展示顺序。结构化语法后缀（如 +json / +xml）不是完整媒体类型，

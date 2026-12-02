@@ -15,24 +15,24 @@ func TestReporterConfigKey(t *testing.T) {
 	convey.Convey("Test ReporterConfigKey function", t, func() {
 		convey.Convey("Should generate correct config key with prefix", func() {
 			resource := &reporter_v1.Resource{
-				Namespace: "test-namespace",
-				Name:      "test-capturer",
-				Version:   "v1.0.0",
+				Tenant:  "test-tenant",
+				Name:    "test-capturer",
+				Version: "v1.0.0",
 			}
 
 			// 注意：etcd.WithPrefix("reporter/") 返回前缀字符串
 			expectedPrefix := etcd.WithPrefix("reporter/")
-			expectedKey := expectedPrefix + "test-namespace/test-capturer/v1.0.0/cfg"
+			expectedKey := expectedPrefix + "test-tenant/test-capturer/v1.0.0/cfg"
 
 			actualKey := ReporterConfigKey(resource)
 			convey.So(actualKey, convey.ShouldEqual, expectedKey)
 		})
 
-		convey.Convey("Should handle empty namespace, name and version", func() {
+		convey.Convey("Should handle empty tenant, name and version", func() {
 			resource := &reporter_v1.Resource{
-				Namespace: "",
-				Name:      "",
-				Version:   "",
+				Tenant:  "",
+				Name:    "",
+				Version: "",
 			}
 
 			expectedPrefix := etcd.WithPrefix("reporter/")
@@ -49,13 +49,13 @@ func TestReporterStatusListKey(t *testing.T) {
 	convey.Convey("Test ReporterStatusListKey function", t, func() {
 		convey.Convey("Should generate correct status list key with prefix", func() {
 			resource := &reporter_v1.Resource{
-				Namespace: "test-namespace",
-				Name:      "test-capturer",
-				Version:   "v1.0.0",
+				Tenant:  "test-tenant",
+				Name:    "test-capturer",
+				Version: "v1.0.0",
 			}
 
 			expectedPrefix := etcd.WithPrefix("reporter/")
-			expectedKey := expectedPrefix + "test-namespace/test-capturer/v1.0.0/sts"
+			expectedKey := expectedPrefix + "test-tenant/test-capturer/v1.0.0/sts"
 
 			actualKey := ReporterStatusListKey(resource)
 			convey.So(actualKey, convey.ShouldEqual, expectedKey)
@@ -68,14 +68,14 @@ func TestReporterStatusDetailKey(t *testing.T) {
 	convey.Convey("Test ReporterStatusDetailKey function", t, func() {
 		convey.Convey("Should generate correct status detail key with session ID", func() {
 			resource := &reporter_v1.Resource{
-				Namespace: "test-namespace",
-				Name:      "test-capturer",
-				Version:   "v1.0.0",
+				Tenant:  "test-tenant",
+				Name:    "test-capturer",
+				Version: "v1.0.0",
 			}
 			sessionID := "session-12345"
 
 			expectedPrefix := etcd.WithPrefix("reporter/")
-			expectedKey := expectedPrefix + "test-namespace/test-capturer/v1.0.0/sts/session-12345"
+			expectedKey := expectedPrefix + "test-tenant/test-capturer/v1.0.0/sts/session-12345"
 
 			actualKey := ReporterStatusDetailKey(resource, sessionID)
 			convey.So(actualKey, convey.ShouldEqual, expectedKey)
@@ -83,14 +83,14 @@ func TestReporterStatusDetailKey(t *testing.T) {
 
 		convey.Convey("Should handle empty session ID", func() {
 			resource := &reporter_v1.Resource{
-				Namespace: "test-namespace",
-				Name:      "test-capturer",
-				Version:   "v1.0.0",
+				Tenant:  "test-tenant",
+				Name:    "test-capturer",
+				Version: "v1.0.0",
 			}
 			sessionID := ""
 
 			expectedPrefix := etcd.WithPrefix("reporter/")
-			expectedKey := expectedPrefix + "test-namespace/test-capturer/v1.0.0/sts/"
+			expectedKey := expectedPrefix + "test-tenant/test-capturer/v1.0.0/sts/"
 
 			actualKey := ReporterStatusDetailKey(resource, sessionID)
 			convey.So(actualKey, convey.ShouldEqual, expectedKey)
@@ -222,13 +222,13 @@ func TestCapturer_CreateWithConfig(t *testing.T) {
 		convey.Convey("Should have correct method signature", func() {
 			// 验证方法存在且签名正确
 			capturer := &Capturer{
-				NamespaceName: "test-namespace",
-				Name:          "test-capturer",
-				Version:       "v1.0.0",
+				TenantName: "test-tenant",
+				Name:       "test-capturer",
+				Version:    "v1.0.0",
 			}
 
 			// 验证结构体字段
-			convey.So(capturer.NamespaceName, convey.ShouldEqual, "test-namespace")
+			convey.So(capturer.TenantName, convey.ShouldEqual, "test-tenant")
 			convey.So(capturer.Name, convey.ShouldEqual, "test-capturer")
 			convey.So(capturer.Version, convey.ShouldEqual, "v1.0.0")
 
@@ -243,13 +243,13 @@ func TestCapturer_UpdateConfig(t *testing.T) {
 	convey.Convey("Test Capturer UpdateConfig method", t, func() {
 		convey.Convey("Should have correct method signature", func() {
 			capturer := &Capturer{
-				NamespaceName: "test-namespace",
-				Name:          "test-capturer",
-				Version:       "v1.0.0",
+				TenantName: "test-tenant",
+				Name:       "test-capturer",
+				Version:    "v1.0.0",
 			}
 
 			// 验证结构体字段
-			convey.So(capturer.NamespaceName, convey.ShouldEqual, "test-namespace")
+			convey.So(capturer.TenantName, convey.ShouldEqual, "test-tenant")
 			convey.So(capturer.Name, convey.ShouldEqual, "test-capturer")
 			convey.So(capturer.Version, convey.ShouldEqual, "v1.0.0")
 		})
@@ -261,13 +261,13 @@ func TestCapturer_DeleteWithConfig(t *testing.T) {
 	convey.Convey("Test Capturer DeleteWithConfig method", t, func() {
 		convey.Convey("Should have correct method signature", func() {
 			capturer := &Capturer{
-				NamespaceName: "test-namespace",
-				Name:          "test-capturer",
-				Version:       "v1.0.0",
+				TenantName: "test-tenant",
+				Name:       "test-capturer",
+				Version:    "v1.0.0",
 			}
 
 			// 验证结构体字段
-			convey.So(capturer.NamespaceName, convey.ShouldEqual, "test-namespace")
+			convey.So(capturer.TenantName, convey.ShouldEqual, "test-tenant")
 			convey.So(capturer.Name, convey.ShouldEqual, "test-capturer")
 			convey.So(capturer.Version, convey.ShouldEqual, "v1.0.0")
 		})
@@ -279,13 +279,13 @@ func TestCapturer_GetConfig(t *testing.T) {
 	convey.Convey("Test Capturer GetConfig method", t, func() {
 		convey.Convey("Should have correct method signature", func() {
 			capturer := &Capturer{
-				NamespaceName: "test-namespace",
-				Name:          "test-capturer",
-				Version:       "v1.0.0",
+				TenantName: "test-tenant",
+				Name:       "test-capturer",
+				Version:    "v1.0.0",
 			}
 
 			// 验证结构体字段
-			convey.So(capturer.NamespaceName, convey.ShouldEqual, "test-namespace")
+			convey.So(capturer.TenantName, convey.ShouldEqual, "test-tenant")
 			convey.So(capturer.Name, convey.ShouldEqual, "test-capturer")
 			convey.So(capturer.Version, convey.ShouldEqual, "v1.0.0")
 		})
@@ -297,13 +297,13 @@ func TestCapturer_GetStatusList(t *testing.T) {
 	convey.Convey("Test Capturer GetStatusList method", t, func() {
 		convey.Convey("Should have correct method signature", func() {
 			capturer := &Capturer{
-				NamespaceName: "test-namespace",
-				Name:          "test-capturer",
-				Version:       "v1.0.0",
+				TenantName: "test-tenant",
+				Name:       "test-capturer",
+				Version:    "v1.0.0",
 			}
 
 			// 验证结构体字段
-			convey.So(capturer.NamespaceName, convey.ShouldEqual, "test-namespace")
+			convey.So(capturer.TenantName, convey.ShouldEqual, "test-tenant")
 			convey.So(capturer.Name, convey.ShouldEqual, "test-capturer")
 			convey.So(capturer.Version, convey.ShouldEqual, "v1.0.0")
 		})
@@ -321,7 +321,7 @@ func TestCapturer_ModelRegistration(t *testing.T) {
 			convey.So(capturer, convey.ShouldNotBeNil)
 
 			// 验证唯一索引约束
-			// NamespaceName, Name, Version 应该有 uniqueIndex:uq_capturers_namespace_name_name_version
+			// TenantName, Name, Version 应该有 uniqueIndex:uq_capturers_tenant_name_name_version
 			// 这在实际数据库操作中会体现
 		})
 	})

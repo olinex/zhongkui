@@ -19,12 +19,12 @@
   - [func NewService\(store \*Store, sessions Sessions, resolver port.ChatResolver, params \*config.Params, logger \*logging.Logger\) \(\*Service, error\)](<#NewService>)
   - [func \(m \*Service\) Compact\(ctx context.Context, session \*ai.AgentSession\) \(\*contract.CompactResult, error\)](<#Service.Compact>)
   - [func \(m \*Service\) CompactStream\(ctx context.Context, session \*ai.AgentSession, evicted \[\]\*ai.AgentMessage, reason string, metrics contract.CompactionMetrics, onDelta func\(string\) error\) \(\*contract.CompactResult, error\)](<#Service.CompactStream>)
-  - [func \(m \*Service\) Delete\(ctx context.Context, namespaceName string, userID uint, ids \[\]uint\) error](<#Service.Delete>)
+  - [func \(m \*Service\) Delete\(ctx context.Context, tenantName string, userID uint, ids \[\]uint\) error](<#Service.Delete>)
   - [func \(m \*Service\) GenerateTopic\(ctx context.Context, query string\) string](<#Service.GenerateTopic>)
-  - [func \(m \*Service\) Get\(ctx context.Context, namespaceName string, userID uint, id uint\) \(\*ai.AgentMemory, error\)](<#Service.Get>)
-  - [func \(m \*Service\) Recall\(ctx context.Context, namespaceName string, agentKind ai.AgentKind, sessionID, userID uint, query string\) \(\[\]contract.MemoryHit, error\)](<#Service.Recall>)
-  - [func \(m \*Service\) ReindexEmbeddings\(ctx context.Context, namespaceName string, report contract.SyncReporter\) \(int, error\)](<#Service.ReindexEmbeddings>)
-  - [func \(m \*Service\) SetStatus\(ctx context.Context, namespaceName string, userID uint, id uint, status ai.MemoryStatus\) error](<#Service.SetStatus>)
+  - [func \(m \*Service\) Get\(ctx context.Context, tenantName string, userID uint, id uint\) \(\*ai.AgentMemory, error\)](<#Service.Get>)
+  - [func \(m \*Service\) Recall\(ctx context.Context, tenantName string, agentKind ai.AgentKind, sessionID, userID uint, query string\) \(\[\]contract.MemoryHit, error\)](<#Service.Recall>)
+  - [func \(m \*Service\) ReindexEmbeddings\(ctx context.Context, tenantName string, report contract.SyncReporter\) \(int, error\)](<#Service.ReindexEmbeddings>)
+  - [func \(m \*Service\) SetStatus\(ctx context.Context, tenantName string, userID uint, id uint, status ai.MemoryStatus\) error](<#Service.SetStatus>)
   - [func \(m \*Service\) Summarize\(ctx context.Context, session \*ai.AgentSession, evicted \[\]\*ai.AgentMessage\) \(string, uint, error\)](<#Service.Summarize>)
   - [func \(m \*Service\) SummarizeStream\(ctx context.Context, session \*ai.AgentSession, evicted \[\]\*ai.AgentMessage, onDelta func\(string\) error\) \(string, uint, \*schema.TokenUsage, error\)](<#Service.SummarizeStream>)
   - [func \(m \*Service\) Write\(ctx context.Context, in tools.MemoryWriteInput\) \(\*ai.AgentMemory, error\)](<#Service.Write>)
@@ -32,11 +32,11 @@
 - [type Sessions](<#Sessions>)
 - [type Store](<#Store>)
   - [func NewStore\(db \*database.DB, embed port.Embedder, params \*config.Params, logger \*logging.Logger\) \(\*Store, error\)](<#NewStore>)
-  - [func \(s \*Store\) Delete\(ctx context.Context, namespaceName string, userID uint, ids \[\]uint\) error](<#Store.Delete>)
-  - [func \(s \*Store\) Get\(ctx context.Context, namespaceName string, userID uint, id uint\) \(\*ai.AgentMemory, error\)](<#Store.Get>)
-  - [func \(s \*Store\) ReindexEmbeddings\(ctx context.Context, namespaceName string, report contract.SyncReporter\) \(int, error\)](<#Store.ReindexEmbeddings>)
-  - [func \(s \*Store\) Retrieve\(ctx context.Context, namespaceName string, agentKind ai.AgentKind, sessionID, userID uint, query string\) \(\[\]contract.MemoryHit, error\)](<#Store.Retrieve>)
-  - [func \(s \*Store\) SetStatus\(ctx context.Context, namespaceName string, userID uint, id uint, status ai.MemoryStatus\) error](<#Store.SetStatus>)
+  - [func \(s \*Store\) Delete\(ctx context.Context, tenantName string, userID uint, ids \[\]uint\) error](<#Store.Delete>)
+  - [func \(s \*Store\) Get\(ctx context.Context, tenantName string, userID uint, id uint\) \(\*ai.AgentMemory, error\)](<#Store.Get>)
+  - [func \(s \*Store\) ReindexEmbeddings\(ctx context.Context, tenantName string, report contract.SyncReporter\) \(int, error\)](<#Store.ReindexEmbeddings>)
+  - [func \(s \*Store\) Retrieve\(ctx context.Context, tenantName string, agentKind ai.AgentKind, sessionID, userID uint, query string\) \(\[\]contract.MemoryHit, error\)](<#Store.Retrieve>)
+  - [func \(s \*Store\) SetStatus\(ctx context.Context, tenantName string, userID uint, id uint, status ai.MemoryStatus\) error](<#Store.SetStatus>)
   - [func \(s \*Store\) TouchUsage\(ctx context.Context, ids \[\]uint\) error](<#Store.TouchUsage>)
   - [func \(s \*Store\) Write\(ctx context.Context, in tools.MemoryWriteInput\) \(\*ai.AgentMemory, error\)](<#Store.Write>)
 
@@ -51,7 +51,7 @@ const SessionTopicByteLimit = 64
 
 ## Variables
 
-<a name="ErrMemoryNotFound"></a>ErrMemoryNotFound 表示在指定命名空间下未找到目标记忆。
+<a name="ErrMemoryNotFound"></a>ErrMemoryNotFound 表示在指定租户下未找到目标记忆。
 
 ```go
 var ErrMemoryNotFound = errors.New("memory: not found")
@@ -189,10 +189,10 @@ CompactStream 折叠给定 evicted（seq 升序、均 \> 当前游标）进滚�
 ### func \(\*Service\) [Delete](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/memory/service.go#L83>)
 
 ```go
-func (m *Service) Delete(ctx context.Context, namespaceName string, userID uint, ids []uint) error
+func (m *Service) Delete(ctx context.Context, tenantName string, userID uint, ids []uint) error
 ```
 
-Delete 软删除指定命名空间下属于该用户的若干长期记忆，语义完全委托 Store.Delete。
+Delete 软删除指定租户下属于该用户的若干长期记忆，语义完全委托 Store.Delete。
 
 <a name="Service.GenerateTopic"></a>
 ### func \(\*Service\) [GenerateTopic](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/memory/summary.go#L102>)
@@ -207,37 +207,37 @@ GenerateTopic 用 flash 档位据首个用户问题生成会话短主题，结�
 ### func \(\*Service\) [Get](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/memory/service.go#L73>)
 
 ```go
-func (m *Service) Get(ctx context.Context, namespaceName string, userID uint, id uint) (*ai.AgentMemory, error)
+func (m *Service) Get(ctx context.Context, tenantName string, userID uint, id uint) (*ai.AgentMemory, error)
 ```
 
-Get 读取指定命名空间下属于该用户的一条长期记忆，未找到时返回 ErrMemoryNotFound。
+Get 读取指定租户下属于该用户的一条长期记忆，未找到时返回 ErrMemoryNotFound。
 
 <a name="Service.Recall"></a>
 ### func \(\*Service\) [Recall](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/memory/service.go#L64>)
 
 ```go
-func (m *Service) Recall(ctx context.Context, namespaceName string, agentKind ai.AgentKind, sessionID, userID uint, query string) ([]contract.MemoryHit, error)
+func (m *Service) Recall(ctx context.Context, tenantName string, agentKind ai.AgentKind, sessionID, userID uint, query string) ([]contract.MemoryHit, error)
 ```
 
-Recall 以查询文本在「命名空间 \+ Agent 类型 \+ 会话」范围内检索长期记忆，记忆只在其来源会话内 可见；语义完全委托 Store.Retrieve（memory.enabled=false 时返回空且不报错）。
+Recall 以查询文本在「租户 \+ Agent 类型 \+ 会话」范围内检索长期记忆，记忆只在其来源会话内 可见；语义完全委托 Store.Retrieve（memory.enabled=false 时返回空且不报错）。
 
 <a name="Service.ReindexEmbeddings"></a>
 ### func \(\*Service\) [ReindexEmbeddings](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/memory/service.go#L95>)
 
 ```go
-func (m *Service) ReindexEmbeddings(ctx context.Context, namespaceName string, report contract.SyncReporter) (int, error)
+func (m *Service) ReindexEmbeddings(ctx context.Context, tenantName string, report contract.SyncReporter) (int, error)
 ```
 
-ReindexEmbeddings 以当前 embedding 模型为准重算命名空间下全部 active 长期记忆的向量表示， 委托长期记忆存储执行（见 Store.ReindexEmbeddings）；report 为进度上报入口，原样透传。
+ReindexEmbeddings 以当前 embedding 模型为准重算租户下全部 active 长期记忆的向量表示， 委托长期记忆存储执行（见 Store.ReindexEmbeddings）；report 为进度上报入口，原样透传。
 
 <a name="Service.SetStatus"></a>
 ### func \(\*Service\) [SetStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/memory/service.go#L89>)
 
 ```go
-func (m *Service) SetStatus(ctx context.Context, namespaceName string, userID uint, id uint, status ai.MemoryStatus) error
+func (m *Service) SetStatus(ctx context.Context, tenantName string, userID uint, id uint, status ai.MemoryStatus) error
 ```
 
-SetStatus 设置指定命名空间下属于该用户的一条长期记忆的状态（active/archived），语义完全委托 Store.SetStatus。
+SetStatus 设置指定租户下属于该用户的一条长期记忆的状态（active/archived），语义完全委托 Store.SetStatus。
 
 <a name="Service.Summarize"></a>
 ### func \(\*Service\) [Summarize](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/memory/summary.go#L88>)
@@ -283,9 +283,9 @@ Sessions 是记忆服务所需的会话读写能力：摘要压缩时读取待�
 ```go
 type Sessions interface {
     // ListMessagesAfter 读取会话内序号大于 afterSeq 的消息
-    ListMessagesAfter(ctx context.Context, sessionID uint, namespaceName string, userID uint, afterSeq uint) ([]*ai.AgentMessage, error)
+    ListMessagesAfter(ctx context.Context, sessionID uint, tenantName string, userID uint, afterSeq uint) ([]*ai.AgentMessage, error)
     // ContextTokens 读取会话上下文已测得的 token 总量
-    ContextTokens(ctx context.Context, sessionID uint, namespaceName string, userID uint) (int, error)
+    ContextTokens(ctx context.Context, sessionID uint, tenantName string, userID uint) (int, error)
     // UpdateSummaryAndCheckpoint 写回滚动摘要并推进摘要游标
     UpdateSummaryAndCheckpoint(ctx context.Context, session *ai.AgentSession, summary string, uptoSeq uint, reason string, metrics contract.CompactionMetrics) error
 }
@@ -315,46 +315,46 @@ NewMemoryStore 构造 Store；db/embed/params 任一为空时返回英文错误�
 ### func \(\*Store\) [Delete](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/memory/store.go#L399>)
 
 ```go
-func (s *Store) Delete(ctx context.Context, namespaceName string, userID uint, ids []uint) error
+func (s *Store) Delete(ctx context.Context, tenantName string, userID uint, ids []uint) error
 ```
 
-Delete 软删除指定命名空间下、属于该用户的若干记忆；ids 为空直接返回 nil。
+Delete 软删除指定租户下、属于该用户的若干记忆；ids 为空直接返回 nil。
 
 <a name="Store.Get"></a>
 ### func \(\*Store\) [Get](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/memory/store.go#L381>)
 
 ```go
-func (s *Store) Get(ctx context.Context, namespaceName string, userID uint, id uint) (*ai.AgentMemory, error)
+func (s *Store) Get(ctx context.Context, tenantName string, userID uint, id uint) (*ai.AgentMemory, error)
 ```
 
-Get 读取指定命名空间下、属于该用户的一条记忆；不存在时返回 ErrMemoryNotFound。
+Get 读取指定租户下、属于该用户的一条记忆；不存在时返回 ErrMemoryNotFound。
 
 <a name="Store.ReindexEmbeddings"></a>
 ### func \(\*Store\) [ReindexEmbeddings](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/memory/store.go#L237>)
 
 ```go
-func (s *Store) ReindexEmbeddings(ctx context.Context, namespaceName string, report contract.SyncReporter) (int, error)
+func (s *Store) ReindexEmbeddings(ctx context.Context, tenantName string, report contract.SyncReporter) (int, error)
 ```
 
-ReindexEmbeddings 以当前 embedding 模型为准，重算命名空间下全部 active 长期记忆的向量表示： 读取标题与正文（经 crypto 序列化器解密），按 MemorySearchText 约定拼出检索文本并按 memoryReindexBatchSize 分批向量化（经 embedStringsWithUsage 同时取回 token 用量），再逐行更新 embedding 列。记忆正文与标题未变，故不改 content 与 search（全文检索）列，仅让向量与当前模型 对齐。供更换 embedding 模型（维度或语义变化）后使用；返回实际重算条数，中途失败即返回已完成 条数与错误。report 为进度上报入口（为 nil 时不上报）：查询后立即上报一次 Start\(记忆总数\) （空命名空间亦上报 Start\(0\)），每批成功后上报一次 Step（Action=contract.SyncActionMemory，Title 为空）， 结束（含提前失败）时经 defer 上报一次 Finish。namespaceName 为空时返回英文错误。
+ReindexEmbeddings 以当前 embedding 模型为准，重算租户下全部 active 长期记忆的向量表示： 读取标题与正文（经 crypto 序列化器解密），按 MemorySearchText 约定拼出检索文本并按 memoryReindexBatchSize 分批向量化（经 embedStringsWithUsage 同时取回 token 用量），再逐行更新 embedding 列。记忆正文与标题未变，故不改 content 与 search（全文检索）列，仅让向量与当前模型 对齐。供更换 embedding 模型（维度或语义变化）后使用；返回实际重算条数，中途失败即返回已完成 条数与错误。report 为进度上报入口（为 nil 时不上报）：查询后立即上报一次 Start\(记忆总数\) （空租户亦上报 Start\(0\)），每批成功后上报一次 Step（Action=contract.SyncActionMemory，Title 为空）， 结束（含提前失败）时经 defer 上报一次 Finish。tenantName 为空时返回英文错误。
 
 <a name="Store.Retrieve"></a>
 ### func \(\*Store\) [Retrieve](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/memory/store.go#L296>)
 
 ```go
-func (s *Store) Retrieve(ctx context.Context, namespaceName string, agentKind ai.AgentKind, sessionID, userID uint, query string) ([]contract.MemoryHit, error)
+func (s *Store) Retrieve(ctx context.Context, tenantName string, agentKind ai.AgentKind, sessionID, userID uint, query string) ([]contract.MemoryHit, error)
 ```
 
-Retrieve 执行长期记忆的混合检索：向量路 \+ 关键词路各取 memory.candidates 条 → RRF 融合 → 按 memory.dedupeThreshold 内容去重 → 取 memory.topK，再受 memory.maxItems 约束；限定 namespace \+ agent\_kind \+ session\_id \+ status='active'，即记忆只在其来源会话内可见。 memory.enabled=false、命名空间为空、会话为 0 或查询空白时返回 \(nil, nil\) 且不报错。 命中后异步回写使用统计（失败仅告警，不影响返回）。
+Retrieve 执行长期记忆的混合检索：向量路 \+ 关键词路各取 memory.candidates 条 → RRF 融合 → 按 memory.dedupeThreshold 内容去重 → 取 memory.topK，再受 memory.maxItems 约束；限定 tenant \+ agent\_kind \+ session\_id \+ status='active'，即记忆只在其来源会话内可见。 memory.enabled=false、租户为空、会话为 0 或查询空白时返回 \(nil, nil\) 且不报错。 命中后异步回写使用统计（失败仅告警，不影响返回）。
 
 <a name="Store.SetStatus"></a>
 ### func \(\*Store\) [SetStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/memory/store.go#L416>)
 
 ```go
-func (s *Store) SetStatus(ctx context.Context, namespaceName string, userID uint, id uint, status ai.MemoryStatus) error
+func (s *Store) SetStatus(ctx context.Context, tenantName string, userID uint, id uint, status ai.MemoryStatus) error
 ```
 
-SetStatus 设置指定命名空间下、属于该用户的一条记忆的状态；status 不在取值空间内时返回英文错误。
+SetStatus 设置指定租户下、属于该用户的一条记忆的状态；status 不在取值空间内时返回英文错误。
 
 <a name="Store.TouchUsage"></a>
 ### func \(\*Store\) [TouchUsage](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/memory/store.go#L365>)
@@ -372,4 +372,4 @@ TouchUsage 递增给定记忆的 use\_count 与 last\_used\_at；ids 为空直�
 func (s *Store) Write(ctx context.Context, in tools.MemoryWriteInput) (*ai.AgentMemory, error)
 ```
 
-Write 写入一条长期记忆：先做规范化正文的带密钥 HMAC\-SHA256 精确去重，未命中再按 pgvector 余弦相似度做语义合并，仍无则新增；三条路径均在同一事务内完成并同步 search/embedding 列。 精确去重与语义合并都命中同一行时刷新该行（正文/标题/类别/向量/全文表示/状态/时间）而非新增。 记忆按「命名空间 \+ Agent 类型 \+ 会话」归属与隔离，故 SessionID 为 0（无会话运行）时拒绝写入， 避免落进任何会话都检索不到的孤儿桶。
+Write 写入一条长期记忆：先做规范化正文的带密钥 HMAC\-SHA256 精确去重，未命中再按 pgvector 余弦相似度做语义合并，仍无则新增；三条路径均在同一事务内完成并同步 search/embedding 列。 精确去重与语义合并都命中同一行时刷新该行（正文/标题/类别/向量/全文表示/状态/时间）而非新增。 记忆按「租户 \+ Agent 类型 \+ 会话」归属与隔离，故 SessionID 为 0（无会话运行）时拒绝写入， 避免落进任何会话都检索不到的孤儿桶。

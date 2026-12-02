@@ -6,7 +6,7 @@
 ## 表用途
 
 AgentSkill 表示一条 AI 技能定义，记录技能名称、明文描述与加密正文，并提供启停开关。
-对应表为 agent_skills：自定义技能按命名空间隔离；内置技能固定位于 base.SystemNamespace，
+对应表为 agent_skills：自定义技能按租户隔离；内置技能固定位于 base.SystemTenant，
 正文为空（Content 为 nil），由代码注册表按名提供。
 
 ## 归属域
@@ -21,10 +21,10 @@ AgentSkill 表示一条 AI 技能定义，记录技能名称、明文描述与�
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
 | deleted_at | *time.Time | 是 | - | 软删除时间 |
-| namespace | coremodel.Namespace | 是 | - | Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除） |
-| namespace_name | VARCHAR(32) | 是 | - | NamespaceName 所属命名空间名称，多租户隔离字段；内置技能固定为 base.SystemNamespace |
+| tenant | coremodel.Tenant | 是 | - | Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除） |
+| tenant_name | VARCHAR(32) | 是 | - | TenantName 所属租户名称，多租户隔离字段；内置技能固定为 base.SystemTenant |
 | source | VARCHAR(16) | 否 | 'custom' | Source 技能来源：custom \| builtin，取值见 SkillSource（枚举类 agentSkillSource） |
-| name | VARCHAR(64) | 是 | - | Name 技能名称，同一命名空间内未删除的技能名称唯一；内置技能同时是代码注册表的对齐键 |
+| name | VARCHAR(64) | 是 | - | Name 技能名称，同一租户内未删除的技能名称唯一；内置技能同时是代码注册表的对齐键 |
 | description | VARCHAR(256) | 是 | - | Description 技能描述（明文存储），便于在技能列表中识别技能用途 |
 | content | BYTEA | 是 | - | Content 技能正文内容，经 crypto 序列化器加密存储；内置技能不落库（nil），正文取自代码注册表 |
 | enabled | BOOLEAN | 否 | true | Enabled 技能是否启用，默认 true；停用的技能不参与运行时装配 |
@@ -35,9 +35,9 @@ AgentSkill 表示一条 AI 技能定义，记录技能名称、明文描述与�
 ## 索引与外键
 
 - 主键：`id`
-- 普通索引：`namespace_name`
+- 普通索引：`tenant_name`
 - 普通索引：`source`
-- 外键：`namespace`（foreignKey:NamespaceName；references:Name）
+- 外键：`tenant`（foreignKey:TenantName；references:Name）
 
 ## 相关参考
 

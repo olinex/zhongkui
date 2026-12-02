@@ -120,10 +120,10 @@ func TestActionRejectsChatSend(t *testing.T) {
 	t.Cleanup(func() { manager.Shutdown(context.Background()) })
 
 	_, err = manager.Action(context.Background(), ActionInput{
-		SessionID:     sess.ID,
-		UserID:        sess.UserID,
-		NamespaceName: sess.NamespaceName,
-		Action:        contract.ActionRequest{Action: contract.ActionChatSend, Text: "next step"},
+		SessionID:  sess.ID,
+		UserID:     sess.UserID,
+		TenantName: sess.TenantName,
+		Action:     contract.ActionRequest{Action: contract.ActionChatSend, Text: "next step"},
 	})
 	if !errors.Is(err, contract.ErrInvalidAction) {
 		t.Fatalf("chat.send error = %v", err)
@@ -310,12 +310,12 @@ func newEventManager(t *testing.T, chat model.BaseModel[*schema.Message], tools 
 func TestChatTurnEvents(t *testing.T) {
 	manager, sess := newEventManager(t, &fakeEventChatModel{answer: "event answer"}, nil)
 	stream, err := manager.Chat(context.Background(), ChatInput{
-		SessionID:     sess.ID,
-		UserID:        sess.UserID,
-		NamespaceName: sess.NamespaceName,
-		Query:         "hello",
-		SkillID:       9,
-		SkillName:     "periodic_report_cocreate",
+		SessionID:  sess.ID,
+		UserID:     sess.UserID,
+		TenantName: sess.TenantName,
+		Query:      "hello",
+		SkillID:    9,
+		SkillName:  "periodic_report_cocreate",
 	})
 	if err != nil {
 		t.Fatalf("chat: %v", err)
@@ -361,7 +361,7 @@ func TestChatTurnEvents(t *testing.T) {
 		t.Fatalf("turn.completed messageID 与 message.persisted 不一致")
 	}
 	// 技能随用户消息落库：刷新后历史快照据该列回放本轮技能。
-	rows, err := manager.deps.Sessions.ListNativeMessages(context.Background(), sess.ID, sess.NamespaceName, sess.UserID, 0)
+	rows, err := manager.deps.Sessions.ListNativeMessages(context.Background(), sess.ID, sess.TenantName, sess.UserID, 0)
 	if err != nil {
 		t.Fatalf("list native messages: %v", err)
 	}
@@ -395,7 +395,7 @@ func TestEventsResumeCursor(t *testing.T) {
 	state.beginTurn(stream, modelsai.SlotStandard)
 
 	ctx := context.Background()
-	resumed, err := manager.Events(ctx, sess.ID, sess.UserID, sess.NamespaceName, 1)
+	resumed, err := manager.Events(ctx, sess.ID, sess.UserID, sess.TenantName, 1)
 	if err != nil {
 		t.Fatalf("events: %v", err)
 	}
@@ -409,12 +409,12 @@ func TestEventsResumeCursor(t *testing.T) {
 		t.Fatalf("第一个重放事件 = %+v", resumed.Replay[0])
 	}
 
-	all, err := manager.Events(ctx, sess.ID, sess.UserID, sess.NamespaceName, 0)
+	all, err := manager.Events(ctx, sess.ID, sess.UserID, sess.TenantName, 0)
 	if err != nil || all == nil || len(all.Replay) != 3 {
 		t.Fatalf("after=0 replay = %+v, err = %v", all, err)
 	}
 
-	gap, err := manager.Events(ctx, sess.ID, sess.UserID, sess.NamespaceName, 9)
+	gap, err := manager.Events(ctx, sess.ID, sess.UserID, sess.TenantName, 9)
 	if err != nil {
 		t.Fatalf("gap events: %v", err)
 	}
@@ -423,7 +423,7 @@ func TestEventsResumeCursor(t *testing.T) {
 	}
 
 	stream.Close()
-	if closed, err := manager.Events(ctx, sess.ID, sess.UserID, sess.NamespaceName, 0); err != nil || closed != nil {
+	if closed, err := manager.Events(ctx, sess.ID, sess.UserID, sess.TenantName, 0); err != nil || closed != nil {
 		t.Fatalf("收敛后事件 = %+v, err = %v", closed, err)
 	}
 }
@@ -509,10 +509,10 @@ func TestApprovalInterruptAndResumeEvents(t *testing.T) {
 	manager, sess := newEventManager(t, &scriptedApprovalToolModel{}, []tool.BaseTool{dangerTool{}})
 
 	stream, err := manager.Chat(context.Background(), ChatInput{
-		SessionID:     sess.ID,
-		UserID:        sess.UserID,
-		NamespaceName: sess.NamespaceName,
-		Query:         "do the dangerous thing",
+		SessionID:  sess.ID,
+		UserID:     sess.UserID,
+		TenantName: sess.TenantName,
+		Query:      "do the dangerous thing",
 	})
 	if err != nil {
 		t.Fatalf("chat: %v", err)
@@ -552,15 +552,15 @@ func TestApprovalInterruptAndResumeEvents(t *testing.T) {
 		}
 	}
 
-	state, err := manager.State(context.Background(), sess.ID, sess.UserID, sess.NamespaceName)
+	state, err := manager.State(context.Background(), sess.ID, sess.UserID, sess.TenantName)
 	if err != nil || !state.Interrupted {
 		t.Fatalf("state = %+v, err = %v", state, err)
 	}
 
 	resumedStream, err := manager.Action(context.Background(), ActionInput{
-		SessionID:     sess.ID,
-		UserID:        sess.UserID,
-		NamespaceName: sess.NamespaceName,
+		SessionID:  sess.ID,
+		UserID:     sess.UserID,
+		TenantName: sess.TenantName,
 		Action: contract.ActionRequest{
 			Action:      contract.ActionApprovalDecide,
 			InterruptID: waiting.InterruptIDs[0],

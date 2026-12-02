@@ -29,7 +29,7 @@
 //   - upload.go：uploadOne 把分片经 s3.FPutObject 上传，启用 Content-MD5 使对象 ETag 即数据 MD5，
 //     成功后再删除本地文件。
 //   - object.go：BuildObjectKey / ParseObjectKey 定义对象键格式
-//     `pcap/{namespace}/{name}/{version}/{unixmilli}_{sessionID}.zkcn`。
+//     `pcap/{tenant}/{name}/{version}/{unixmilli}_{sessionID}.zkcn`。
 //   - snapshot.go：captureSnapshot 用读写锁持有当前采集配置快照（心跳、更新、启停、深拷贝）。
 //   - stats.go：CaptureStats 以原子计数记录包数、字节数、分片数与起始时间。
 //   - config.go：采集配置前缀为 capture，含 watch / feedback / upload 子配置与 dumpDir、

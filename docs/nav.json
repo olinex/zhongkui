@@ -218,9 +218,9 @@
           "owner": "@olinex"
         },
         {
-          "title": "第 13 章：命名空间、用户、权限与用户组",
-          "summary": "创建命名空间与用户，用用户组和 RBAC 策略完成多租户隔离与授权。",
-          "output": "curated/tutorials/13-namespace-user-permission.md",
+          "title": "第 13 章：租户、用户、权限与用户组",
+          "summary": "创建租户与用户，用用户组和 RBAC 策略完成多租户隔离与授权。",
+          "output": "curated/tutorials/13-tenant-user-permission.md",
           "category": "教程",
           "group": "教程",
           "source": "策展",

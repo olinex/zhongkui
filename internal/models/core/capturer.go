@@ -18,31 +18,31 @@ var (
 )
 
 // ReporterConfigKey 生成 reporter 配置在 etcd 中的存储键
-// 格式: {prefix}reporter/{namespace}/{name}/{version}/cfg
+// 格式: {prefix}reporter/{tenant}/{name}/{version}/cfg
 // 参数:
-//   - r: reporter 资源信息，包含命名空间、名称和版本
+//   - r: reporter 资源信息，包含租户、名称和版本
 //
 // 返回:
 //   - 配置键字符串
 func ReporterConfigKey(r *reporter_v1.Resource) string {
-	return fmt.Sprintf(`%s%s/%s/%s/cfg`, ReporterEtcdPrefix, r.Namespace, r.Name, r.Version)
+	return fmt.Sprintf(`%s%s/%s/%s/cfg`, ReporterEtcdPrefix, r.Tenant, r.Name, r.Version)
 }
 
 // ReporterStatusListKey 生成 reporter 状态列表在 etcd 中的存储键
-// 格式: {prefix}reporter/{namespace}/{name}/{version}/sts
+// 格式: {prefix}reporter/{tenant}/{name}/{version}/sts
 // 参数:
-//   - r: reporter 资源信息，包含命名空间、名称和版本
+//   - r: reporter 资源信息，包含租户、名称和版本
 //
 // 返回:
 //   - 状态列表键字符串
 func ReporterStatusListKey(r *reporter_v1.Resource) string {
-	return fmt.Sprintf(`%s%s/%s/%s/sts`, ReporterEtcdPrefix, r.Namespace, r.Name, r.Version)
+	return fmt.Sprintf(`%s%s/%s/%s/sts`, ReporterEtcdPrefix, r.Tenant, r.Name, r.Version)
 }
 
 // ReporterStatusDetailKey 生成 reporter 具体状态在 etcd 中的存储键
-// 格式: {prefix}reporter/{namespace}/{name}/{version}/sts/{sessionID}
+// 格式: {prefix}reporter/{tenant}/{name}/{version}/sts/{sessionID}
 // 参数:
-//   - r: reporter 资源信息，包含命名空间、名称和版本
+//   - r: reporter 资源信息，包含租户、名称和版本
 //   - sessionID: 会话标识符
 //
 // 返回:
@@ -96,13 +96,13 @@ func ReporterConfigMarshalAsBytes(config *reporter_v1.Config) ([]byte, error) {
 
 // Capturer 表示一个数据采集器实体
 // 该结构体映射数据库中的 capturer 表，用于存储采集器的元数据信息
-// 采集器通过命名空间、名称和版本唯一标识
+// 采集器通过租户、名称和版本唯一标识
 type Capturer struct {
 	database.BaseModel
-	// Namespace 所属命名空间关联模型，通过 NamespaceName 关联
-	Namespace Namespace `gorm:"foreignKey:NamespaceName;references:Name"`
-	// NamespaceName 所属命名空间名称
-	NamespaceName string `gorm:"type:VARCHAR(32)"`
+	// Tenant 所属租户关联模型，通过 TenantName 关联
+	Tenant Tenant `gorm:"foreignKey:TenantName;references:Name"`
+	// TenantName 所属租户名称
+	TenantName string `gorm:"type:VARCHAR(32)"`
 	// Name 采集器名称
 	Name string `gorm:"type:VARCHAR(32)"`
 	// Version 采集器版本
@@ -125,9 +125,9 @@ type Capturer struct {
 func (c *Capturer) CreateWithConfig(db *database.DB, client *etcd.EtcdClient, cfg *reporter_v1.Config) error {
 	return db.Transaction(func(tx *database.DB) error {
 		key := ReporterConfigKey(&reporter_v1.Resource{
-			Namespace: c.NamespaceName,
-			Name:      c.Name,
-			Version:   c.Version,
+			Tenant:  c.TenantName,
+			Name:    c.Name,
+			Version: c.Version,
 		})
 		if bytes, err := ReporterConfigMarshalAsBytes(cfg); err != nil {
 			return errors.WithStack(err)
@@ -154,9 +154,9 @@ func (c *Capturer) CreateWithConfig(db *database.DB, client *etcd.EtcdClient, cf
 //   - error: 更新过程中的错误，包括序列化错误和 etcd 操作错误
 func (c *Capturer) UpdateConfig(ctx context.Context, client *etcd.EtcdClient, cfg *reporter_v1.Config) error {
 	key := ReporterConfigKey(&reporter_v1.Resource{
-		Namespace: c.NamespaceName,
-		Name:      c.Name,
-		Version:   c.Version,
+		Tenant:  c.TenantName,
+		Name:    c.Name,
+		Version: c.Version,
 	})
 	if bytes, err := ReporterConfigMarshalAsBytes(cfg); err != nil {
 		return errors.WithStack(err)
@@ -181,9 +181,9 @@ func (c *Capturer) UpdateConfig(ctx context.Context, client *etcd.EtcdClient, cf
 func (c *Capturer) DeleteWithConfig(db *database.DB, client *etcd.EtcdClient) error {
 	return db.Transaction(func(tx *database.DB) error {
 		key := ReporterConfigKey(&reporter_v1.Resource{
-			Namespace: c.NamespaceName,
-			Name:      c.Name,
-			Version:   c.Version,
+			Tenant:  c.TenantName,
+			Name:    c.Name,
+			Version: c.Version,
 		})
 		if err := tx.Delete(c).Error; err != nil {
 			return errors.WithStack(err)
@@ -210,9 +210,9 @@ func (c *Capturer) DeleteWithConfig(db *database.DB, client *etcd.EtcdClient) er
 //   - 该方法仅从 etcd 读取配置，不涉及数据库操作
 func (c *Capturer) GetConfig(ctx context.Context, client *etcd.EtcdClient) (*reporter_v1.Config, error) {
 	key := ReporterConfigKey(&reporter_v1.Resource{
-		Namespace: c.NamespaceName,
-		Name:      c.Name,
-		Version:   c.Version,
+		Tenant:  c.TenantName,
+		Name:    c.Name,
+		Version: c.Version,
 	})
 	if rsp, err := client.Get(ctx, key); err != nil {
 		return nil, errors.WithStack(err)
@@ -241,9 +241,9 @@ func (c *Capturer) GetConfig(ctx context.Context, client *etcd.EtcdClient) (*rep
 //   - 如果没有任何状态记录，返回 (nil, nil) 而不是错误
 func (c *Capturer) GetStatusList(ctx context.Context, client *etcd.EtcdClient) ([]*reporter_v1.Status, error) {
 	key := ReporterStatusListKey(&reporter_v1.Resource{
-		Namespace: c.NamespaceName,
-		Name:      c.Name,
-		Version:   c.Version,
+		Tenant:  c.TenantName,
+		Name:    c.Name,
+		Version: c.Version,
 	})
 	rsp, err := client.Get(
 		ctx,

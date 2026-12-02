@@ -36,14 +36,14 @@ func registerOfflineViewRoutes() *gin.Engine {
 	// 清单）在 CLI 中会盖过 sync 自身的进度与明细输出，故强制置为发布模式默认不打印。
 	gin.SetMode(gin.ReleaseMode)
 	engine := gin.New()
-	// 离线装配只需占位：五条访问控制链的中间件数量与在线装配一致（Public 为空链），
+	// 离线装配只需占位：五条访问控制链的中间件数量与在线装配一致（Public / Login 为空链），
 	// 保证注册出的路由表形态（分组层级 / 挂载点）与生产完全相同。
 	access := views.AccessControl{
 		Public:        views.NewChain(),
-		Login:         views.NewChain(noopMiddleware),
-		Authenticated: views.NewChain(noopMiddleware, noopMiddleware),
-		Tenant:        views.NewChain(noopMiddleware, noopMiddleware, noopMiddleware, noopMiddleware, noopMiddleware, noopMiddleware),
-		SystemTenant:  views.NewChain(noopMiddleware, noopMiddleware, noopMiddleware, noopMiddleware, noopMiddleware, noopMiddleware),
+		Login:         views.NewChain(),
+		Authenticated: views.NewChain(noopMiddleware),
+		Tenant:        views.NewChain(noopMiddleware, noopMiddleware, noopMiddleware, noopMiddleware),
+		SystemTenant:  views.NewChain(noopMiddleware, noopMiddleware, noopMiddleware, noopMiddleware),
 	}
 	registerViewRoutes(engine.Group("/api/v1"), views.Deps{}, access)
 	return engine

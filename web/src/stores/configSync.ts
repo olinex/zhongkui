@@ -1,5 +1,5 @@
 // stores/configSync.ts
-// 前端页面配置同步 store：将浏览器侧的页面配置（主题、命名空间、导航栏固定、
+// 前端页面配置同步 store：将浏览器侧的页面配置（主题、租户、导航栏固定、
 // 快速开始分组、语言、表格列）与后端保持同步，使用户在任意主机上都能获得一致的
 // 页面布局。
 //
@@ -30,7 +30,7 @@ const COLUMN_STORAGE_PREFIX = "table-columns:";
 // PageConfig 是从 localStorage 采集的用户可编辑页面配置。
 interface PageConfig {
   theme: string;
-  namespace: string;
+  tenant: string;
   navPinned: boolean;
   quickStartGroups: string;
   language: string;
@@ -78,7 +78,7 @@ const applyColumnConfigs = (configs: unknown): void => {
 
 const captureConfig = (): PageConfig => ({
   theme: localManager.getTheme(),
-  namespace: localManager.getNamespace(),
+  tenant: localManager.getTenant(),
   navPinned: localManager.getNavPinned(),
   // 空串与 null 均表示无自定义分组，统一归一化为空串避免重复同步
   quickStartGroups: localManager.getQuickStartGroups() ?? "",
@@ -153,9 +153,9 @@ export const useConfigSyncStore = defineStore("configSync", {
           localManager.setTheme(parsed.theme);
           appStore.theme = parsed.theme;
         }
-        if (parsed.namespace !== undefined) {
-          localManager.setNamespace(parsed.namespace);
-          appStore.namespace = parsed.namespace;
+        if (parsed.tenant !== undefined) {
+          localManager.setTenant(parsed.tenant);
+          appStore.tenant = parsed.tenant;
         }
         if (parsed.navPinned !== undefined) {
           localManager.setNavPinned(parsed.navPinned);

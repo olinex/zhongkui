@@ -75,13 +75,13 @@ func (m *mockFieldError) ActualTag() string {
 	return m.tag
 }
 
-// Namespace 返回字段的命名空间。
-func (m *mockFieldError) Namespace() string {
+// Tenant 返回字段的租户。
+func (m *mockFieldError) Tenant() string {
 	return m.field
 }
 
-// StructNamespace 返回结构体命名空间。
-func (m *mockFieldError) StructNamespace() string {
+// StructTenant 返回结构体租户。
+func (m *mockFieldError) StructTenant() string {
 	return m.field
 }
 

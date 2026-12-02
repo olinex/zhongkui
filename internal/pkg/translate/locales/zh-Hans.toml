@@ -70,7 +70,7 @@
 1006 = "JWT令牌已过期"
 1007 = "RBAC策略授权路径为空"
 1008 = "RBAC策略授权失败"
-1009 = "命名空间不存在"
+1009 = "租户不存在"
 1010 = "存在关联数据，无法删除"
 1100 = "用户密码验证失败"
 1101 = "用户旧密码验证失败"
@@ -81,7 +81,7 @@
 1106 = "请求过于频繁，请稍后再试"
 1107 = "访问密钥无效或已过期"
 1108 = "该访问密钥不允许用于当前服务"
-1109 = "该访问密钥未绑定当前命名空间"
+1109 = "该访问密钥未绑定当前租户"
 1200 = "标签规则校验失败"
 1201 = "标签事件规则校验失败"
 1202 = "标签规则运行期校验失败"
@@ -100,14 +100,14 @@
 1402 = "通知发送失败"
 1403 = "定时任务配置非法"
 1404 = "档位绑定与系统当前配置不兼容，请按错误详情调整后重试"
-1405 = "内置命名空间受保护，禁止删除或停用"
+1405 = "内置租户受保护，禁止删除或停用"
 1406 = "拒绝越权：该操作会授予超出自身权限的权限，或修改自身关系"
 1407 = "账号或内置对象受保护，禁止修改"
-1408 = "目标命名空间为保留命名空间，禁止创建归属对象"
-1409 = "命名空间已暂停，数据保留，恢复后可继续使用"
+1408 = "目标租户为保留租户，禁止创建归属对象"
+1409 = "租户已暂停，数据保留，恢复后可继续使用"
 1410 = "邀请码不可用：不存在、已使用、已撤销、已过期或不属于当前账号"
-1411 = "该接口只允许在指定命名空间下调用"
-1412 = "当前账号不属于该命名空间"
+1411 = "该接口只允许在指定租户下调用"
+1412 = "当前账号不属于该租户"
 
 [error]
 emptyUrlParam = "URL参数`%s`不应为空"
@@ -122,7 +122,7 @@ llmBindingKindMismatch = "模型 %s 是 %s 模型，无法绑定到 %s 档位（
 llmBindingIncompatibleDimension = "embedding 模型 %s 与知识库索引维度 %d 不兼容（该模型实际返回 %d 维）；请先解绑 embedding 档位（若已绑定），执行 `sync embedding-dimensions --dimensions %d` 重建索引后再绑定"
 enumUnknownType = "未知的枚举类 `%s`"
 aiFeatureDisabled = "AI 功能未启用，请先在档位绑定中启用所需模型"
-tagRuleRevealForbidden = "规则通过 crypto.reveal 引用了敏感字段 `%s`，但你在当前命名空间没有该字段的明文查看权限；请移除该字段或申请对应的明文查看权限"
+tagRuleRevealForbidden = "规则通过 crypto.reveal 引用了敏感字段 `%s`，但你在当前租户没有该字段的明文查看权限；请移除该字段或申请对应的明文查看权限"
 aiSkillUnavailable = "技能不存在或已停用"
 aiSkillNameExists = "同名技能已存在"
 aiSkillBuiltinReadonly = "内置技能由代码维护，不可编辑或删除"
@@ -164,7 +164,7 @@ llmKnowledgeIndexUnavailable = "知识库索引列尚不可用，请先执行 mi
 plaintextModelNotRegistered = "明文解析：模型 `%q` 未注册"
 notificationTargetDisabled = "通知目标或其所属渠道已被禁用"
 notificationChannelBuiltin = "渠道 `%q` 为内置占位渠道，无法删除"
-notificationGroupTargetInvalid = "通知组绑定的目标不属于当前命名空间"
+notificationGroupTargetInvalid = "通知组绑定的目标不属于当前租户"
 notificationTemplateUnknownEvent = "通知模板：未知事件 `%q`"
 notificationTemplateUnsupportedChannel = "通知模板：不支持的渠道类型 `%q`"
 notificationTemplateUnsupportedLanguage = "通知模板：不支持的语言 `%q`"
@@ -176,8 +176,8 @@ notificationTemplateContentRequired = "通知模板正文不能为空"
 multipartFieldTooLarge = "multipart 字段 `%q` 超过最大大小 %d 字节"
 sampleFieldNotString = "样例：模型 `%q` 的字段 `%q` 不是字符串"
 tagEventRuleNotifyMutuallyExclusive = "通知组与通知目标互斥，二者至多设置一个"
-tagEventRuleNotifyGroupNotFound = "通知组 %d 在命名空间 %s 中不存在"
-tagEventRuleNotifyTargetNotFound = "通知目标 %d 在命名空间 %s 中不存在"
+tagEventRuleNotifyGroupNotFound = "通知组 %d 在租户 %s 中不存在"
+tagEventRuleNotifyTargetNotFound = "通知目标 %d 在租户 %s 中不存在"
 
 [validator]
 strongPassword = "字段须为强密码（至少各包含一个小写字母/大写字母/数字/特殊字符@$!%*?&）"
@@ -232,8 +232,8 @@ other = "请输入 BPF 过滤表达式（如 tcp port 80）"
 ["cli.input.prompt.CapturerConfigIn.Enabled"]
 other = "是否启用该抓包器？"
 
-["cli.input.prompt.capturerCreateInput.Namespace"]
-other = "请输入命名空间"
+["cli.input.prompt.capturerCreateInput.Tenant"]
+other = "请输入租户"
 
 ["cli.input.prompt.CapturerCreateIn.Name"]
 other = "请输入抓包器名称"
@@ -268,8 +268,8 @@ other = "请输入有效期 TTL（如 8760h，0 表示永不过期）"
 ["cli.input.prompt.createAccessKeyInput.Domains"]
 other = "请输入可用领域（web 为管理端 API，reporter 为采集端上报）"
 
-["cli.input.prompt.createAccessKeyInput.Namespaces"]
-other = "请输入生效的命名空间（逗号分隔，如 default,acme）"
+["cli.input.prompt.createAccessKeyInput.Tenants"]
+other = "请输入生效的租户（逗号分隔，如 default,acme）"
 
 ["cli.input.prompt.createUserInput.Superuser"]
 other = "是否为超级管理员？"
@@ -603,14 +603,14 @@ other = "  Domains:         [[.Value]]"
 [cli.user.access-key-domain-invalid]
 other = "访问密钥的可用领域取值非法：[[.Value]]（可选值：[[.Valid]]）"
 
-[cli.user.access-key-namespaces]
-other = "  Namespaces:      [[.Value]]"
+[cli.user.access-key-tenants]
+other = "  Tenants:      [[.Value]]"
 
-[cli.user.access-key-namespace-required]
-other = "必须为访问密钥指定至少一个生效的命名空间"
+[cli.user.access-key-tenant-required]
+other = "必须为访问密钥指定至少一个生效的租户"
 
-[cli.user.access-key-namespace-not-found]
-other = "访问密钥要绑定的命名空间不存在：[[.Namespace]]"
+[cli.user.access-key-tenant-not-found]
+other = "访问密钥要绑定的租户不存在：[[.Tenant]]"
 
 [cli.user.access-key-expired-at]
 other = "  ExpiredAt:       [[.Value]]"
@@ -676,7 +676,7 @@ other = "只校验生成物是否与代码声明一致，不写盘（用于 CI�
 other = "AI 能力未启用，无法同步注释生成文档"
 
 [cli.sync.docs.done]
-other = "已为命名空间 [[.Namespace]] 同步叙述页 [[.Narratives]] 条"
+other = "已为租户 [[.Tenant]] 同步叙述页 [[.Narratives]] 条"
 
 [cli.sync.docs.failed]
 other = "同步注释生成文档失败：[[.Err]]"
@@ -685,7 +685,7 @@ other = "同步注释生成文档失败：[[.Err]]"
 other = "AI 能力未启用，无法同步原生接口知识"
 
 [cli.sync.apis.done]
-other = "已为命名空间 [[.Namespace]] 同步原生接口 [[.Apis]] 条"
+other = "已为租户 [[.Tenant]] 同步原生接口 [[.Apis]] 条"
 
 [cli.sync.apis.failed]
 other = "同步原生接口知识失败：[[.Err]]"
@@ -694,7 +694,7 @@ other = "同步原生接口知识失败：[[.Err]]"
 other = "AI 能力未启用，无法同步数据表知识"
 
 [cli.sync.schema.done]
-other = "已为命名空间 [[.Namespace]] 同步数据表 [[.Tables]] 张"
+other = "已为租户 [[.Tenant]] 同步数据表 [[.Tables]] 张"
 
 [cli.sync.schema.failed]
 other = "同步数据表知识失败：[[.Err]]"
@@ -703,25 +703,25 @@ other = "同步数据表知识失败：[[.Err]]"
 other = "AI 能力未启用，无法同步平台能力知识"
 
 [cli.sync.capabilities.done]
-other = "已为命名空间 [[.Namespace]] 同步能力 [[.Capabilities]] 条"
+other = "已为租户 [[.Tenant]] 同步能力 [[.Capabilities]] 条"
 
 [cli.sync.capabilities.failed]
 other = "同步平台能力知识失败：[[.Err]]"
 
-[cli.sync.embeddings.no-namespace]
-other = "缺少 --namespace：请指定目标命名空间"
+[cli.sync.embeddings.no-tenant]
+other = "缺少 --tenant：请指定目标租户"
 
 [cli.sync.embeddings.disabled]
 other = "AI 能力未启用，无法重算向量表示"
 
 [cli.sync.embeddings.done]
-other = "已为命名空间 [[.Namespace]] 重算知识文档 [[.Documents]] 篇、长期记忆 [[.Memories]] 条"
+other = "已为租户 [[.Tenant]] 重算知识文档 [[.Documents]] 篇、长期记忆 [[.Memories]] 条"
 
 [cli.sync.embeddings.failed]
 other = "重算向量表示失败：[[.Err]]"
 
 [cli.sync.progress.header]
-other = "命名空间 [[.Namespace]] · 模型 [[.Model]] · 待处理 [[.Total]] 项"
+other = "租户 [[.Tenant]] · 模型 [[.Model]] · 待处理 [[.Total]] 项"
 
 [cli.sync.progress.rate-title]
 other = "速度 [[.Rate]] 项/秒 · 预计剩余 [[.Eta]] · 已完成 [[.Done]]/[[.Total]]"
@@ -912,11 +912,11 @@ other = "警告：正在使用内置默认密码本，这不适用于生产环�
 [cli.capturer.create-failed]
 other = "无法创建抓包器：[[.Err]]"
 
-[cli.capturer.namespace-not-found]
-other = "命名空间不存在：[[.Namespace]]"
+[cli.capturer.tenant-not-found]
+other = "租户不存在：[[.Tenant]]"
 
 [cli.capturer.created]
-other = "抓包器 [[.Namespace]]/[[.Name]]（[[.Version]]）创建成功"
+other = "抓包器 [[.Tenant]]/[[.Name]]（[[.Version]]）创建成功"
 
 [cli.pcap.nil-model]
 other = "[nil 模型] level=[[.Level]] stack_len=[[.Len]]"
@@ -1034,8 +1034,8 @@ recursion = "递归错误：规则定义存在递归引用，请检查规则间�
 # =============================================================================
 
 # ---- BaseMeta ----
-["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.namespace"]
-other = "所属命名空间"
+["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.tenant"]
+other = "所属租户"
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.capture"]
 other = "捕获器名称"
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.version"]
@@ -1621,25 +1621,25 @@ other = "同步注释生成文档与 embedding 向量，并对齐 embedding 列�
 other = "同步注释生成文档到 RAG"
 
 [cmd.sync.docs.long]
-other = "抽取源码注释并生成叙述页文档，按内容 hash 差异计划幂等同步到内置系统命名空间（system）的 RAG（format=generated），对所有命名空间的检索可见；新增/更新/删除按差异收敛，内容未变则零写入，只读写该分区、不触碰人工文档，只入 RAG 不落盘。"
+other = "抽取源码注释并生成叙述页文档，按内容 hash 差异计划幂等同步到内置系统租户（system）的 RAG（format=generated），对所有租户的检索可见；新增/更新/删除按差异收敛，内容未变则零写入，只读写该分区、不触碰人工文档，只入 RAG 不落盘。"
 
 [cmd.sync.apis.short]
 other = "同步原生接口知识到 RAG"
 
 [cmd.sync.apis.long]
-other = "装配视图层注册期声明的原生接口目录（含用途与入参出参元信息），按内容 hash 差异计划幂等同步到内置系统命名空间（system）的 RAG（format=native_api），对所有命名空间的检索可见；新增/更新/删除按差异收敛，内容未变则零写入，只读写该分区、不触碰叙述页与人工文档，只入 RAG 不落盘。"
+other = "装配视图层注册期声明的原生接口目录（含用途与入参出参元信息），按内容 hash 差异计划幂等同步到内置系统租户（system）的 RAG（format=native_api），对所有租户的检索可见；新增/更新/删除按差异收敛，内容未变则零写入，只读写该分区、不触碰叙述页与人工文档，只入 RAG 不落盘。"
 
 [cmd.sync.schema.short]
 other = "同步数据表知识到 RAG"
 
 [cmd.sync.schema.long]
-other = "解析模型声明与迁移脚本，按已迁移表逐张生成知识文档（字段、可空性、索引与外键），按内容 hash 差异计划幂等同步到内置系统命名空间（system）的 RAG（format=schema）；内容未变则零写入，只读写该分区、不触碰接口、能力、叙述页与人工文档，只入 RAG 不落盘。"
+other = "解析模型声明与迁移脚本，按已迁移表逐张生成知识文档（字段、可空性、索引与外键），按内容 hash 差异计划幂等同步到内置系统租户（system）的 RAG（format=schema）；内容未变则零写入，只读写该分区、不触碰接口、能力、叙述页与人工文档，只入 RAG 不落盘。"
 
 [cmd.sync.capabilities.short]
 other = "同步平台能力知识到 RAG"
 
 [cmd.sync.capabilities.long]
-other = "由视图层能力声明生成一篇整体能力地图与每条能力一篇明细，按内容 hash 差异计划幂等同步到内置系统命名空间（system）的 RAG（format=capability）；内容未变则零写入，只读写该分区、不触碰接口、数据表、叙述页与人工文档，只入 RAG 不落盘。"
+other = "由视图层能力声明生成一篇整体能力地图与每条能力一篇明细，按内容 hash 差异计划幂等同步到内置系统租户（system）的 RAG（format=capability）；内容未变则零写入，只读写该分区、不触碰接口、数据表、叙述页与人工文档，只入 RAG 不落盘。"
 
 [cmd.sync.rbac.short]
 other = "按角色重建用户组权限策略"
@@ -1657,10 +1657,10 @@ other = "RBAC 策略重建完成：用户组 [[.Groups]] 个，新增 [[.Added]]
 other = "RBAC 策略变更广播失败（重建结果已落库，各副本将在兜底重载时收敛）：[[.Err]]"
 
 [cmd.sync.embeddings.short]
-other = "以当前 embedding 模型重算命名空间下的向量表示"
+other = "以当前 embedding 模型重算租户下的向量表示"
 
 [cmd.sync.embeddings.long]
-other = "以当前 embedding 模型为准，重算指定命名空间下的向量表示：知识库文档重新切片并重建分块向量（knowledge_chunks），长期记忆重算 embedding 列（agent_memories）。用于更换 embedding 模型（维度或语义变化）后让既有内容与当前模型对齐；不改正文与全文检索列，不影响其它命名空间。列维度变更请先执行 sync embedding-dimensions。"
+other = "以当前 embedding 模型为准，重算指定租户下的向量表示：知识库文档重新切片并重建分块向量（knowledge_chunks），长期记忆重算 embedding 列（agent_memories）。用于更换 embedding 模型（维度或语义变化）后让既有内容与当前模型对齐；不改正文与全文检索列，不影响其它租户。列维度变更请先执行 sync embedding-dimensions。"
 
 [cmd.sync.embedding-dimensions.short]
 other = "按显式指定的维度重建 embedding 列与 HNSW 索引"
@@ -1779,8 +1779,8 @@ other = "访问密钥自当前时刻起的有效期（0 表示永不过期）"
 [flag.create.access-key.domain]
 other = "访问密钥的可用领域（web 为管理端 Web API，reporter 为采集端上报服务，可重复传参；未指定时交互输入）"
 
-[flag.create.access-key.namespace]
-other = "访问密钥生效的命名空间（可重复传参；未指定时交互输入）"
+[flag.create.access-key.tenant]
+other = "访问密钥生效的租户（可重复传参；未指定时交互输入）"
 
 [flag.create.access-key.timeout]
 other = "数据库操作超时时间"
@@ -1800,8 +1800,8 @@ other = "TLS 文件的域名列表（逗号分隔）"
 [flag.create.password-book.output]
 other = "输出文件路径（未指定时输出到标准输出）"
 
-[flag.create.capturer.namespace]
-other = "抓包器所属命名空间"
+[flag.create.capturer.tenant]
+other = "抓包器所属租户"
 
 [flag.create.capturer.name]
 other = "抓包器名称"
@@ -1830,8 +1830,8 @@ other = "启用该抓包器"
 [flag.create.capturer.timeout]
 other = "数据库操作超时时间"
 
-[flag.sync.namespace]
-other = "目标命名空间（必填）"
+[flag.sync.tenant]
+other = "目标租户（必填）"
 
 [flag.sync.embedding-dimensions.dimensions]
 other = "目标向量维度（运维显式指定，须为正整数；调整会清空全部知识库向量并要求重新索引）"
@@ -1935,12 +1935,12 @@ other = "字符串"
 [enum.datasourceStruct.zset]
 other = "有序集合"
 
-# 权限模板适用范围（枚举类 templateScope，取自 base.ScopeSystem / ScopeNamespace）
+# 权限模板适用范围（枚举类 templateScope，取自 base.ScopeSystem / ScopeTenant）
 [enum.templateScope.system]
 other = "平台"
 
-[enum.templateScope.namespace]
-other = "命名空间"
+[enum.templateScope.tenant]
+other = "租户"
 
 # 媒体类型（枚举类 mediaType，取自 base.MediaType* 常量）
 [enum.mediaType."application/json"]
@@ -2002,11 +2002,11 @@ other = "待发送"
 [enum.notificationRecordStatus.success]
 other = "成功"
 
-# 命名空间生命周期状态（枚举类 namespaceStatus）
-[enum.namespaceStatus.active]
+# 租户生命周期状态（枚举类 tenantStatus）
+[enum.tenantStatus.active]
 other = "正常"
 
-[enum.namespaceStatus.suspended]
+[enum.tenantStatus.suspended]
 other = "已暂停"
 
 # 标签事件告警状态（枚举类 tagAlertStatus）
@@ -2722,13 +2722,13 @@ other = "业务数据紧凑 JSON 序列化字节上限，非正数表示不限�
 other = "长期记忆写入"
 
 [tool.memory_write.comment]
-other = "Agent 自主调用，将可复用的结论、偏好或事实写入命名空间级长期记忆"
+other = "Agent 自主调用，将可复用的结论、偏好或事实写入租户级长期记忆"
 
 [tool.knowledge_search.label]
 other = "知识库检索"
 
 [tool.knowledge_search.comment]
-other = "Agent 按需检索当前命名空间的知识库，可自行决定检索时机与查询语句并多次调用"
+other = "Agent 按需检索当前租户的知识库，可自行决定检索时机与查询语句并多次调用"
 
 [tool.ask_user.label]
 other = "向用户提问"

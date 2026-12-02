@@ -517,7 +517,7 @@ function customFunctionCompletion(context: CompletionContext): CompletionResult 
     const local = fn.name.slice(dot + 1);
     let label: string | null = null;
     if (word.startsWith(`${ns}.`)) {
-      // 已输入命名空间点号（sqlite.）：补局部名（匹配局部名前缀）
+      // 已输入租户点号（sqlite.）：补局部名（匹配局部名前缀）
       if (local.startsWith(word.slice(ns.length + 1))) {
         label = local;
       }

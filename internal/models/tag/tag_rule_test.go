@@ -31,15 +31,15 @@ func TestTagRule_Struct(t *testing.T) {
 					CreatedAt: now.Add(-time.Hour),
 					UpdatedAt: now,
 				},
-				NamespaceName: "default",
-				Name:          "admin-panel",
-				Description:   "识别管理后台登录",
-				Model:         "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
-				Rego:          "package zki\n\ntags contains \"admin_panel_login\" if {\n    input.method == \"POST\"\n}",
-				Enabled:       true,
+				TenantName:  "default",
+				Name:        "admin-panel",
+				Description: "识别管理后台登录",
+				Model:       "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
+				Rego:        "package zki\n\ntags contains \"admin_panel_login\" if {\n    input.method == \"POST\"\n}",
+				Enabled:     true,
 			}
 			convey.So(rule.ID, convey.ShouldEqual, 42)
-			convey.So(rule.NamespaceName, convey.ShouldEqual, "default")
+			convey.So(rule.TenantName, convey.ShouldEqual, "default")
 			convey.So(rule.Name, convey.ShouldEqual, "admin-panel")
 			convey.So(rule.Description, convey.ShouldEqual, "识别管理后台登录")
 			convey.So(rule.Model, convey.ShouldEqual, "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport")
@@ -62,20 +62,20 @@ func TestTagRule_Struct(t *testing.T) {
 			})
 		})
 
-		convey.Convey("gorm tag 应包含唯一索引 uq_tag_rules_namespace_name_model_name 且带命名空间", func() {
+		convey.Convey("gorm tag 应包含唯一索引 uq_tag_rules_tenant_name_model_name 且带租户", func() {
 			typ := reflect.TypeOf(TagRule{})
-			for _, name := range []string{"NamespaceName", "Name", "Model"} {
+			for _, name := range []string{"TenantName", "Name", "Model"} {
 				field, ok := typ.FieldByName(name)
 				convey.So(ok, convey.ShouldBeTrue)
-				convey.So(field.Tag.Get("gorm"), convey.ShouldContainSubstring, "uniqueIndex:uq_tag_rules_namespace_name_model_name")
+				convey.So(field.Tag.Get("gorm"), convey.ShouldContainSubstring, "uniqueIndex:uq_tag_rules_tenant_name_model_name")
 			}
 		})
 	})
 }
 
 // TestTagRule_UniqueIndexColumnOrder 验证唯一索引列顺序与 SQL 约束一致
-// 迁移文件（internal/migrations/core/001_init.sql）中的约束为 UNIQUE (namespace_name, model, name)，
-// GORM 按结构体字段声明顺序构建索引列，因此字段顺序必须保持 NamespaceName、Model、Name。
+// 迁移文件（internal/migrations/core/001_init.sql）中的约束为 UNIQUE (tenant_name, model, name)，
+// GORM 按结构体字段声明顺序构建索引列，因此字段顺序必须保持 TenantName、Model、Name。
 // 说明：约束以内联表级 UNIQUE 创建，GORM 的 GetIndexes().Columns() 在 PostgreSQL 下
 // 无法解析其列顺序（返回空），故直接查询 pg_get_indexdef 取回真实列顺序。
 func TestTagRule_UniqueIndexColumnOrder(t *testing.T) {
@@ -87,12 +87,12 @@ func TestTagRule_UniqueIndexColumnOrder(t *testing.T) {
 			 JOIN pg_index i ON i.indrelid = t.oid
 			 JOIN pg_class ic ON ic.oid = i.indexrelid
 			 WHERE t.relname = 'tag_rules'
-			   AND ic.relname = 'uq_tag_rules_namespace_name_model_name'`).
+			   AND ic.relname = 'uq_tag_rules_tenant_name_model_name'`).
 			Scan(&indexDef).Error
 		convey.So(err, convey.ShouldBeNil)
-		// pg_get_indexdef 返回形如 "... USING btree (namespace_name, model, name)"，
+		// pg_get_indexdef 返回形如 "... USING btree (tenant_name, model, name)"，
 		// 括号内列顺序即索引列顺序，须与 SQL 约束一致。
-		convey.So(strings.Contains(indexDef, "(namespace_name, model, name)"), convey.ShouldBeTrue)
+		convey.So(strings.Contains(indexDef, "(tenant_name, model, name)"), convey.ShouldBeTrue)
 	})
 }
 
@@ -107,12 +107,12 @@ func TestTagRule_JSONSerialization(t *testing.T) {
 					CreatedAt: now,
 					UpdatedAt: now,
 				},
-				NamespaceName: "default",
-				Name:          "admin-panel",
-				Description:   "识别管理后台登录",
-				Model:         "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
-				Rego:          "package zki\n\ntags contains \"admin_panel_login\" if {\n    input.method == \"POST\"\n}",
-				Enabled:       true,
+				TenantName:  "default",
+				Name:        "admin-panel",
+				Description: "识别管理后台登录",
+				Model:       "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
+				Rego:        "package zki\n\ntags contains \"admin_panel_login\" if {\n    input.method == \"POST\"\n}",
+				Enabled:     true,
 			}
 
 			data, err := json.Marshal(rule)
@@ -141,17 +141,17 @@ func TestTagRule_TableName(t *testing.T) {
 	})
 }
 
-// TestTagRule_UniqueConstraint 测试 tag_rules 表的分组唯一约束（含命名空间隔离）
+// TestTagRule_UniqueConstraint 测试 tag_rules 表的分组唯一约束（含租户隔离）
 func TestTagRule_UniqueConstraint(t *testing.T) {
 	convey.Convey("测试 TagRule 分组唯一约束", t, func() {
-		convey.Convey("同一命名空间下 (model, name) 完全相同的规则应失败", func() {
+		convey.Convey("同一租户下 (model, name) 完全相同的规则应失败", func() {
 			db := newTagRuleTestDB(t)
 			base := TagRule{
-				NamespaceName: "default",
-				Name:          "dup",
-				Model:         "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
-				Rego:          "package zki\n\ntags contains \"a\"",
-				Enabled:       true,
+				TenantName: "default",
+				Name:       "dup",
+				Model:      "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
+				Rego:       "package zki\n\ntags contains \"a\"",
+				Enabled:    true,
 			}
 			convey.So(db.Create(&base).Error, convey.ShouldBeNil)
 
@@ -164,23 +164,23 @@ func TestTagRule_UniqueConstraint(t *testing.T) {
 			convey.So(strings.ToLower(err.Error()), convey.ShouldContainSubstring, "unique")
 		})
 
-		convey.Convey("不同命名空间下相同 name 的规则应插入成功", func() {
+		convey.Convey("不同租户下相同 name 的规则应插入成功", func() {
 			db := newTagRuleTestDB(t)
 			base := TagRule{
-				NamespaceName: "default",
-				Name:          "dup",
-				Model:         "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
-				Rego:          "package zki\n\ntags contains \"a\"",
-				Enabled:       true,
+				TenantName: "default",
+				Name:       "dup",
+				Model:      "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
+				Rego:       "package zki\n\ntags contains \"a\"",
+				Enabled:    true,
 			}
 			convey.So(db.Create(&base).Error, convey.ShouldBeNil)
 
 			other := base
 			other.ID = 0
-			other.NamespaceName = "tenant-b"
-			// tag_rules.namespace_name 为 namespaces(name) 外键，跨命名空间用例需先建命名空间。
+			other.TenantName = "tenant-b"
+			// tag_rules.tenant_name 为 tenants(name) 外键，跨租户用例需先建租户。
 			convey.So(db.Exec(
-				`INSERT INTO namespaces (name, created_by) VALUES ('tenant-b', '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
+				`INSERT INTO tenants (name, created_by) VALUES ('tenant-b', '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
 			).Error, convey.ShouldBeNil)
 			convey.So(db.Create(&other).Error, convey.ShouldBeNil)
 		})
@@ -188,11 +188,11 @@ func TestTagRule_UniqueConstraint(t *testing.T) {
 		convey.Convey("相同 name 但不同 model 的规则应插入成功", func() {
 			db := newTagRuleTestDB(t)
 			base := TagRule{
-				NamespaceName: "default",
-				Name:          "dup",
-				Model:         "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
-				Rego:          "package zki\n\ntags contains \"a\"",
-				Enabled:       true,
+				TenantName: "default",
+				Name:       "dup",
+				Model:      "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
+				Rego:       "package zki\n\ntags contains \"a\"",
+				Enabled:    true,
 			}
 			convey.So(db.Create(&base).Error, convey.ShouldBeNil)
 

@@ -82,9 +82,9 @@ RetrievalResult 是一条检索结果的视图层载体（json 序列化给 view
 type RetrievalResult struct {
     // DocumentID 所属知识文档 ID（字符串形式）
     DocumentID string `json:"documentID"`
-    // NamespaceName 所属知识文档所在的命名空间名（检索范围为调用方命名空间 + 内置系统命名空间，
+    // TenantName 所属知识文档所在的租户名（检索范围为调用方租户 + 内置系统租户，
     // 同一文档 ID 可能在两者同时存在，故需据此消歧）
-    NamespaceName string `json:"namespaceName"`
+    TenantName string `json:"tenantName"`
     // Title 所属文档标题
     Title string `json:"title"`
     // ChunkIndex 分块在文档内的序号

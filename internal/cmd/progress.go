@@ -20,8 +20,8 @@ import (
 // 剩余时间，并在结束后打印逐条明细汇总表。它供 sync docs / sync apis / sync embeddings
 // 三条链路复用；同一实例只服务于一次 Start→Step...→Finish 生命周期。
 type syncProgress struct {
-	// namespace 本次同步的目标命名空间，用于头部信息与汇总表。
-	namespace string
+	// tenant 本次同步的目标租户，用于头部信息与汇总表。
+	tenant string
 	// model 本次使用的 embedding 模型名，未知时为 "-"。
 	model string
 	// bar 进度条实例；total<=0 或创建失败时为 nil（降级为仅上报不渲染进度条）。
@@ -45,11 +45,11 @@ type syncProgress struct {
 }
 
 // newSyncProgress 构造一个进度上报实例；model 未知时传 "-"。
-func newSyncProgress(namespace, model string) *syncProgress {
+func newSyncProgress(tenant, model string) *syncProgress {
 	return &syncProgress{
-		namespace: namespace,
-		model:     model,
-		stop:      make(chan struct{}),
+		tenant: tenant,
+		model:  model,
+		stop:   make(chan struct{}),
 	}
 }
 
@@ -76,9 +76,9 @@ func (p *syncProgress) Start(total int) {
 	p.mu.Unlock()
 
 	pterm.Info.Println(translate.T("cli.sync.progress.header", map[string]any{
-		"Namespace": p.namespace,
-		"Model":     p.model,
-		"Total":     total,
+		"Tenant": p.tenant,
+		"Model":  p.model,
+		"Total":  total,
 	}))
 	if total <= 0 {
 		pterm.Info.Println(translate.T("cli.sync.progress.empty", nil))

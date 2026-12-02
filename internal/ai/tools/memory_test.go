@@ -39,10 +39,10 @@ func (w *fakeMemoryWriter) WriteMemory(_ context.Context, in MemoryWriteInput) (
 // memoryRuntimeCtx 构造一个已注入假写入器与归属信息的 ctx，便于各用例复用。
 func memoryRuntimeCtx(w MemoryWriter) context.Context {
 	return WithMemoryRuntime(context.Background(), MemoryRuntime{
-		Writer:        w,
-		NamespaceName: "ns-demo",
-		AgentKind:     aimodel.AgentKindRego,
-		SessionID:     testSessionID,
+		Writer:     w,
+		TenantName: "ns-demo",
+		AgentKind:  aimodel.AgentKindRego,
+		SessionID:  testSessionID,
 	})
 }
 
@@ -126,12 +126,12 @@ func TestMemoryWrite_Success(t *testing.T) {
 	}
 	got := w.got[0]
 	want := MemoryWriteInput{
-		NamespaceName: "ns-demo",
-		AgentKind:     aimodel.AgentKindRego,
-		SessionID:     testSessionID,
-		Kind:          aimodel.MemoryKindPreference,
-		Title:         "T",
-		Content:       "normalize me",
+		TenantName: "ns-demo",
+		AgentKind:  aimodel.AgentKindRego,
+		SessionID:  testSessionID,
+		Kind:       aimodel.MemoryKindPreference,
+		Title:      "T",
+		Content:    "normalize me",
 	}
 	if got != want {
 		t.Errorf("writer input = %+v, want %+v", got, want)

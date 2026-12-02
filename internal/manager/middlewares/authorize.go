@@ -13,31 +13,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 )
 
-// RbacPolicyCtxName 是 Gin 上下文中存储 RBAC 策略的键名
-const RbacPolicyCtxName = "policy"
-
-// RbacPolicyMiddleware 创建一个 Gin 中间件，将 RBAC 策略设置到 Gin 上下文中
-// 参数 policy: RBAC 策略实例
-// 返回: Gin 中间件函数
-func RbacPolicyMiddleware(policy *casbin.SyncedEnforcer) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		c.Set(RbacPolicyCtxName, policy)
-		c.Next()
-	}
-}
-
-// GetRbacPolicy 从 Gin 上下文中获取 RBAC 策略实例
-// 参数 c: Gin 上下文
-// 返回: RBAC 策略实例
-// 注意: 如果上下文不存在 RBAC 策略，会触发 panic
-func GetRbacPolicy(c *gin.Context) *casbin.SyncedEnforcer {
-	if policy, ok := c.Get(RbacPolicyCtxName); ok {
-		return policy.(*casbin.SyncedEnforcer)
-	}
-	panic("rbac policy does not exists")
-}
-
-// Authorize 执行动态授权检查，基于当前请求的命名空间、路径和方法进行权限验证。
+// Authorize 执行动态授权检查，基于当前请求的租户、路径和方法进行权限验证。
 //
 // 鉴权主体是用户（经用户组节点映射到 p 行），角色不参与运行时鉴权。
 // 除「已登记的 OPTIONS 元信息路由」外，本函数不做任何“仅认证”例外：凡挂载该中间件的
@@ -49,8 +25,10 @@ func GetRbacPolicy(c *gin.Context) *casbin.SyncedEnforcer {
 // OPTIONS 请求与普通请求一样走完整鉴权，避免把业务处理器挂到 OPTIONS 上绕过授权。
 //
 // 参数 c: Gin 上下文
+// 参数 span: 当前中间件 span
+// 参数 policy: RBAC 策略引擎（装配期注入的进程级实例）
 // 返回: 授权错误码，nil 表示授权成功
-func Authorize(c *gin.Context, span trace.Span) *response.CodeError {
+func Authorize(c *gin.Context, span trace.Span, policy *casbin.SyncedEnforcer) *response.CodeError {
 	// 接口自省元信息请求：仅认证，不查策略（见函数注释与 metaroute 包说明）。
 	if c.Request.Method == http.MethodOptions && metaroute.IsMarked(c.FullPath()) {
 		span.SetAttributes(
@@ -61,15 +39,14 @@ func Authorize(c *gin.Context, span trace.Span) *response.CodeError {
 		return nil
 	}
 
-	policy := GetRbacPolicy(c)
 	attrs := []attribute.KeyValue{attribute.String("action", c.Request.Method)}
-	namespace, err := GetNamespace(c)
+	tenant, err := GetTenant(c)
 	if err != nil {
 		span.SetAttributes(attrs...)
-		span.SetStatus(codes.Error, "namespace does not exist")
+		span.SetStatus(codes.Error, "tenant does not exist")
 		return err
 	}
-	attrs = append(attrs, attribute.String("namespace", namespace))
+	attrs = append(attrs, attribute.String("tenant", tenant))
 	// 接口层权限点 object = web:{FullPath}（规范见 internal/pkg/base/consts.go）
 	path := c.FullPath()
 	object := ""
@@ -93,7 +70,7 @@ func Authorize(c *gin.Context, span trace.Span) *response.CodeError {
 		user.UnionID.String(), // 用户标识
 		object,                // 资源路径
 		c.Request.Method,      // HTTP 方法
-		namespace,             // 命名空间
+		tenant,                // 租户
 	); err != nil || !ok {
 		span.SetAttributes(attrs...)
 		span.SetStatus(codes.Error, "authorize failed")
@@ -104,7 +81,7 @@ func Authorize(c *gin.Context, span trace.Span) *response.CodeError {
 			user.UnionID.String(),
 			object,
 			c.Request.Method,
-			namespace,
+			tenant,
 			err,
 		)
 		return response.ErrAuthorizeFailed
@@ -115,21 +92,22 @@ func Authorize(c *gin.Context, span trace.Span) *response.CodeError {
 	}
 }
 
-// StaticAuthorize 执行静态授权检查，使用指定的命名空间、对象和操作进行权限验证
+// StaticAuthorize 执行静态授权检查，使用指定的租户、对象和操作进行权限验证
 // 参数 c: Gin 上下文
-// 参数 namespace: 命名空间
+// 参数 span: 当前中间件 span
+// 参数 policy: RBAC 策略引擎（装配期注入的进程级实例）
+// 参数 tenant: 租户
 // 参数 object: 资源对象（权限点 object）
 // 参数 action: 操作类型（语义动作，如 READ / WRITE）
 // 返回: 授权错误码，nil 表示授权成功
 // 注意: 此函数用于固定资源的授权检查，不依赖于请求路径；
 // 与 Casbin 模型 r = sub, obj, act, nsp 对应，Enforce 参数顺序为 (sub, obj, act, nsp)
-func StaticAuthorize(c *gin.Context, span trace.Span, namespace, object, action string) *response.CodeError {
+func StaticAuthorize(c *gin.Context, span trace.Span, policy *casbin.SyncedEnforcer, tenant, object, action string) *response.CodeError {
 	attrs := []attribute.KeyValue{
 		attribute.String("action", action),
-		attribute.String("namespace", namespace),
+		attribute.String("tenant", tenant),
 		attribute.String("object", object),
 	}
-	policy := GetRbacPolicy(c)
 	if user, err := GetUser(c); err != nil {
 		span.SetAttributes(attrs...)
 		span.SetStatus(codes.Error, "user does not exist")
@@ -138,7 +116,7 @@ func StaticAuthorize(c *gin.Context, span trace.Span, namespace, object, action 
 		user.UnionID.String(), // 用户标识
 		object,                // 资源对象（权限点 object）
 		action,                // 操作类型（语义动作）
-		namespace,             // 命名空间
+		tenant,                // 租户
 	); err != nil {
 		span.SetAttributes(attrs...)
 		span.SetStatus(codes.Error, err.Error())
@@ -155,13 +133,14 @@ func StaticAuthorize(c *gin.Context, span trace.Span, namespace, object, action 
 }
 
 // RbacPolicyAuthorizeMiddleware 创建一个动态授权的 Gin 中间件
+// 参数 policy: RBAC 策略引擎（装配期注入的进程级实例）
 // 返回: Gin 中间件函数
 // 功能: 对每个请求自动执行 Authorize 函数进行权限检查
-func RbacPolicyAuthorizeMiddleware() gin.HandlerFunc {
+func RbacPolicyAuthorizeMiddleware(policy *casbin.SyncedEnforcer) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		_, span := StartMiddlewareSpan(c, "authorize")
 		defer span.End()
-		if err := Authorize(c, span); err != nil {
+		if err := Authorize(c, span, policy); err != nil {
 			err.AbortWithGinH(c)
 			return
 		} else {
@@ -171,16 +150,17 @@ func RbacPolicyAuthorizeMiddleware() gin.HandlerFunc {
 }
 
 // StaticRbacPolicyAuthorizeMiddleware 创建一个静态授权的 Gin 中间件
-// 参数 namespace: 命名空间
+// 参数 policy: RBAC 策略引擎（装配期注入的进程级实例）
+// 参数 tenant: 租户
 // 参数 object: 资源对象
 // 参数 action: 操作类型
 // 返回: Gin 中间件函数
 // 功能: 对每个请求自动执行 StaticAuthorize 函数进行固定资源的权限检查
-func StaticRbacPolicyAuthorizeMiddleware(namespace, object, action string) gin.HandlerFunc {
+func StaticRbacPolicyAuthorizeMiddleware(policy *casbin.SyncedEnforcer, tenant, object, action string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		_, span := StartMiddlewareSpan(c, "static-authorize")
 		defer span.End()
-		if err := StaticAuthorize(c, span, namespace, object, action); err != nil {
+		if err := StaticAuthorize(c, span, policy, tenant, object, action); err != nil {
 			err.AbortWithGinH(c)
 			return
 		} else {

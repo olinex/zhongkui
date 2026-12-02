@@ -7,7 +7,7 @@ import (
 )
 
 // RadioTapHeaders 表示 RadioTap 无线抓包元数据头部
-// RadioTap 的详细字段位于 gopacket 的命名空间结构中，这里仅固化稳定的版本与长度，
+// RadioTap 的详细字段位于 gopacket 的租户结构中，这里仅固化稳定的版本与长度，
 // 其余链路信息仍完整保留在数据包的 layer_stack 中。
 type RadioTapHeaders struct {
 	// Version RadioTap 版本号

@@ -104,7 +104,7 @@ config:
       - "http://zhongkui.example.com"
     trustedProxies: []
   capture:
-    namespace: default
+    tenant: default
     name: test
     version: v1d
   database:

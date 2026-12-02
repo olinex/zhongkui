@@ -216,7 +216,7 @@
 | updatedAt | time.Time | - | - | - | - |
 | deletedAt | time.Time | - | - | - | - |
 | unionID | serializer.HexUUID | - | - | - | - |
-| ownerNamespace | string | - | - | - | - |
+| ownerTenant | string | - | - | - | - |
 | nickleName | string | - | - | - | - |
 | username | string | - | - | - | - |
 | email | string | - | - | - | - |

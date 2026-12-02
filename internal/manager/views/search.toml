@@ -68,10 +68,10 @@ field = "status"
 set = "notificationRecordStatus"
 
 [[enums]]
-typeName = "NamespaceListOut"
+typeName = "TenantListOut"
 [[enums.fields]]
 field = "status"
-set = "namespaceStatus"
+set = "tenantStatus"
 
 [[enums]]
 typeName = "TagEventRecordListOut"
@@ -314,8 +314,8 @@ fieldName = "unionID"
 column = "union_id"
 
 [[UserListGet.selectFields]]
-fieldName = "ownerNamespace"
-column = "owner_namespace"
+fieldName = "ownerTenant"
+column = "owner_tenant"
 
 [[UserListGet.selectFields]]
 fieldName = "nickleName"
@@ -544,8 +544,8 @@ column = "created_at"
 fieldName = "updatedAt"
 column = "updated_at"
 [[GroupListGet.selectFields]]
-fieldName = "ownerNamespace"
-column = "owner_namespace"
+fieldName = "ownerTenant"
+column = "owner_tenant"
 [[GroupListGet.selectFields]]
 fieldName = "name"
 column = "name"
@@ -646,8 +646,8 @@ column = "created_at"
 fieldName = "updatedAt"
 column = "updated_at"
 [[RoleListGet.selectFields]]
-fieldName = "ownerNamespace"
-column = "owner_namespace"
+fieldName = "ownerTenant"
+column = "owner_tenant"
 [[RoleListGet.selectFields]]
 fieldName = "name"
 column = "name"
@@ -661,62 +661,62 @@ column = "builtin"
 [[RoleListGet.selectFields]]
 fieldName = "permissions"
 column = "id"
-# NamespaceListGet
+# TenantListGet
 
 
-# 命名空间
-[NamespaceListGet]
-[[NamespaceListGet.orderByFields]]
+# 租户
+[TenantListGet]
+[[TenantListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
 
-[[NamespaceListGet.orderByFields]]
+[[TenantListGet.orderByFields]]
 fieldName = "updatedAt"
 column = "updated_at"
 
-[[NamespaceListGet.filterByFields]]
+[[TenantListGet.filterByFields]]
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
 binding = "required"
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
-[[NamespaceListGet.filterByFields]]
+[[TenantListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
 binding = "required"
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
-[[NamespaceListGet.filterByFields]]
+[[TenantListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
 binding = "required"
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
-[[NamespaceListGet.filterByFields]]
+[[TenantListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
 binding = "required"
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
-[[NamespaceListGet.filterByFields]]
+[[TenantListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
 binding = "required"
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
-[[NamespaceListGet.filterByFields]]
+[[TenantListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
 binding = "required"
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
-[[NamespaceListGet.filterByFields]]
+[[TenantListGet.filterByFields]]
 fieldName = "name"
 fieldType = "string"
 column = "name"
@@ -739,26 +739,175 @@ actions = [
 ]
 
 
-[[NamespaceListGet.selectFields]]
+[[TenantListGet.selectFields]]
 fieldName = "id"
 column = "id"
-[[NamespaceListGet.selectFields]]
+[[TenantListGet.selectFields]]
 fieldName = "createdAt"
 column = "created_at"
-[[NamespaceListGet.selectFields]]
+[[TenantListGet.selectFields]]
 fieldName = "updatedAt"
 column = "updated_at"
-[[NamespaceListGet.selectFields]]
+[[TenantListGet.selectFields]]
 fieldName = "name"
 column = "name"
-[[NamespaceListGet.selectFields]]
+[[TenantListGet.selectFields]]
 fieldName = "description"
 column = "description"
-[[NamespaceListGet.selectFields]]
+[[TenantListGet.selectFields]]
 fieldName = "status"
 column = "status"
-# CapturerListGet
 
+# 租户邀请：把「已有账号」拉进本租户的用户组（兑换在个人端完成）
+# 可检索列：code（兑换码）与 groupName（用户组），二者均为工单式人工转达时的查找依据
+[InvitationListGet]
+timeModule = true
+
+[[InvitationListGet.orderByFields]]
+fieldName = "createdAt"
+column = "created_at"
+
+[[InvitationListGet.orderByFields]]
+fieldName = "expiresAt"
+column = "expires_at"
+
+[[InvitationListGet.filterByFields]]
+fieldName = "createdAt"
+fieldType = "time.Time"
+column = "created_at"
+binding = "required"
+actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
+
+[[InvitationListGet.filterByFields]]
+fieldName = "createdAtTime"
+fieldType = "serializer.TimeOnly"
+column = "Time(created_at)"
+binding = "required"
+actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
+
+[[InvitationListGet.filterByFields]]
+fieldName = "createdAtDate"
+fieldType = "serializer.DateOnly"
+column = "Date(created_at)"
+binding = "required"
+actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
+
+[[InvitationListGet.filterByFields]]
+fieldName = "updatedAt"
+fieldType = "time.Time"
+column = "updated_at"
+binding = "required"
+actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
+
+[[InvitationListGet.filterByFields]]
+fieldName = "updatedAtTime"
+fieldType = "serializer.TimeOnly"
+column = "Time(updated_at)"
+binding = "required"
+actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
+
+[[InvitationListGet.filterByFields]]
+fieldName = "updatedAtDate"
+fieldType = "serializer.DateOnly"
+column = "Date(updated_at)"
+binding = "required"
+actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
+
+[[InvitationListGet.filterByFields]]
+fieldName = "groupName"
+fieldType = "string"
+column = "group_name"
+binding = ""
+actions = [
+    "eq",
+    "neq",
+    "pfx",
+    "npfx",
+    "ipfx",
+    "inpfx",
+    "sfx",
+    "nsfx",
+    "isfx",
+    "insfx",
+    "ctn",
+    "nctn",
+    "ictn",
+    "inctn",
+]
+
+[[InvitationListGet.filterByFields]]
+fieldName = "code"
+fieldType = "string"
+column = "code"
+binding = ""
+actions = [
+    "eq",
+    "neq",
+    "pfx",
+    "npfx",
+    "ipfx",
+    "inpfx",
+    "sfx",
+    "nsfx",
+    "isfx",
+    "insfx",
+    "ctn",
+    "nctn",
+    "ictn",
+    "inctn",
+]
+
+[[InvitationListGet.filterByFields]]
+fieldName = "expiresAt"
+fieldType = "time.Time"
+column = "expires_at"
+binding = "required"
+actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
+
+[[InvitationListGet.filterByFields]]
+fieldName = "usedAt"
+fieldType = "time.Time"
+column = "used_at"
+binding = "required"
+actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
+
+[[InvitationListGet.filterByFields]]
+fieldName = "revokedAt"
+fieldType = "time.Time"
+column = "revoked_at"
+binding = "required"
+actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
+
+[[InvitationListGet.selectFields]]
+fieldName = "id"
+column = "id"
+[[InvitationListGet.selectFields]]
+fieldName = "createdAt"
+column = "created_at"
+[[InvitationListGet.selectFields]]
+fieldName = "updatedAt"
+column = "updated_at"
+[[InvitationListGet.selectFields]]
+fieldName = "code"
+column = "code"
+[[InvitationListGet.selectFields]]
+fieldName = "groupName"
+column = "group_name"
+[[InvitationListGet.selectFields]]
+fieldName = "invitedUnionID"
+column = "invited_union_id"
+[[InvitationListGet.selectFields]]
+fieldName = "expiresAt"
+column = "expires_at"
+[[InvitationListGet.selectFields]]
+fieldName = "usedAt"
+column = "used_at"
+[[InvitationListGet.selectFields]]
+fieldName = "usedByUnionID"
+column = "used_by_union_id"
+[[InvitationListGet.selectFields]]
+fieldName = "revokedAt"
+column = "revoked_at"
 
 # 采集器
 [CapturerListGet]
@@ -867,8 +1016,8 @@ column = "created_at"
 fieldName = "updatedAt"
 column = "updated_at"
 [[CapturerListGet.selectFields]]
-fieldName = "namespace"
-column = "namespace_name"
+fieldName = "tenant"
+column = "tenant_name"
 [[CapturerListGet.selectFields]]
 fieldName = "name"
 column = "name"
@@ -1218,7 +1367,7 @@ column = "enabled"
 
 
 # 原始流量审计 - IPv4 TCP 包
-# 过滤字段：created_at 必填（required = true，命中分区键）；命名空间由中间件从 X-Namespace 注入并
+# 过滤字段：created_at 必填（required = true，命中分区键）；租户由中间件从 X-Tenant 注入并
 # 作为基础过滤条件，不在搜索类型中暴露；timestamp 选填（提供时按采集时间精确过滤，不提供则仅按入库
 # 时间裁剪）；可选字段仅精确匹配（eq），配合 bloom_filter 跳过索引在十亿级数据上按数据块剪枝。
 [Ipv4TcpListGet]
@@ -1355,8 +1504,8 @@ actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
 fieldName = "id"
 column = "id"
 [[Ipv4TcpListGet.selectFields]]
-fieldName = "namespace"
-column = "namespace"
+fieldName = "tenant"
+column = "tenant"
 [[Ipv4TcpListGet.selectFields]]
 fieldName = "capture"
 column = "capture"
@@ -1551,7 +1700,7 @@ column = "payload"
 
 # 原始流量审计 - IPv6 TCP 包
 # 过滤字段与 IPv4 TCP 包一致（created_at 必填，timestamp 选填，可选五元组与 session_id）；
-# 命名空间由中间件从 X-Namespace 注入并作为基础过滤条件，不在搜索类型中暴露。
+# 租户由中间件从 X-Tenant 注入并作为基础过滤条件，不在搜索类型中暴露。
 [Ipv6TcpListGet]
 [[Ipv6TcpListGet.orderByFields]]
 fieldName = "timestamp"
@@ -1685,8 +1834,8 @@ actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
 fieldName = "id"
 column = "id"
 [[Ipv6TcpListGet.selectFields]]
-fieldName = "namespace"
-column = "namespace"
+fieldName = "tenant"
+column = "tenant"
 [[Ipv6TcpListGet.selectFields]]
 fieldName = "capture"
 column = "capture"
@@ -1865,7 +2014,7 @@ column = "payload"
 
 
 # 原始流量审计 - HTTP 传输
-# 过滤字段：created_at 必填，timestamp 选填；命名空间由中间件从 X-Namespace 注入并作为基础过滤条件，
+# 过滤字段：created_at 必填，timestamp 选填；租户由中间件从 X-Tenant 注入并作为基础过滤条件，
 # 不在搜索类型中暴露；可选 client/server IP 与端口、请求行/URI 与 HTTP 版本低基数字段。
 [HttpTransportListGet]
 [[HttpTransportListGet.orderByFields]]
@@ -1980,8 +2129,8 @@ actions = ["eq"]
 fieldName = "id"
 column = "id"
 [[HttpTransportListGet.selectFields]]
-fieldName = "namespace"
-column = "namespace"
+fieldName = "tenant"
+column = "tenant"
 [[HttpTransportListGet.selectFields]]
 fieldName = "capture"
 column = "capture"
@@ -2636,8 +2785,8 @@ actions = ["eq"]
 
 
 [[NetworkStackListGet.selectFields]]
-fieldName = "namespace"
-column = "namespace"
+fieldName = "tenant"
+column = "tenant"
 [[NetworkStackListGet.selectFields]]
 fieldName = "capture"
 column = "capture"
@@ -3165,8 +3314,8 @@ actions = ["eq", "neq"]
 fieldName = "id"
 column = "id"
 [[NotificationTemplateListGet.selectFields]]
-fieldName = "namespaceName"
-column = "namespace_name"
+fieldName = "tenantName"
+column = "tenant_name"
 [[NotificationTemplateListGet.selectFields]]
 fieldName = "event"
 column = "event"
@@ -3653,8 +3802,8 @@ fieldName = "title"
 column = "title"
 
 [[KnowledgeDocumentListGet.selectFields]]
-fieldName = "namespaceName"
-column = "namespace_name"
+fieldName = "tenantName"
+column = "tenant_name"
 
 [[KnowledgeDocumentListGet.selectFields]]
 fieldName = "chunkCount"
@@ -3689,7 +3838,7 @@ fieldName = "updatedAt"
 column = "updated_at"
 
 # LLM 模型注册表列表（admin 配置 API：/api/v1/admin/llm/model/list）
-# 模型注册表为全局配置（不按命名空间隔离），过滤/排序覆盖时间、名称、类型与启用状态
+# 模型注册表为全局配置（不按租户隔离），过滤/排序覆盖时间、名称、类型与启用状态
 [LlmModelListGet]
 timeModule = true
 
@@ -3860,7 +4009,7 @@ fieldName = "apiMode"
 column = "api_mode"
 
 # MCP 服务器注册表列表（admin 配置 API：/api/v1/admin/llm/mcp/list）
-# 注册表为全局配置（不按命名空间隔离），过滤/排序覆盖时间、名称、传输方式与启用状态
+# 注册表为全局配置（不按租户隔离），过滤/排序覆盖时间、名称、传输方式与启用状态
 [McpServerListGet]
 timeModule = true
 
@@ -3991,7 +4140,7 @@ fieldName = "description"
 column = "description"
 
 # 工具注册表列表（admin 配置 API：/api/v1/admin/llm/tool/list）
-# 注册表为全局配置（不按命名空间隔离），过滤/排序覆盖时间、名称、来源与启用状态
+# 注册表为全局配置（不按租户隔离），过滤/排序覆盖时间、名称、来源与启用状态
 [LlmToolListGet]
 timeModule = true
 
@@ -4571,7 +4720,7 @@ column = "created_at"
 # PeriodicReportWatchListGet
 
 # 关注计划候选列表（首页报告看板设置弹窗：/api/v1/ai/periodic-report/watch/list）
-# 返回当前命名空间内的报告计划，watched 由处理器按当前用户关注关系第二趟回填；
+# 返回当前租户内的报告计划，watched 由处理器按当前用户关注关系第二趟回填；
 # 过滤 keyword（计划名称模糊）、enabled（启停状态等值），投影白名单见 selectFields。
 [PeriodicReportWatchListGet]
 timeModule = true

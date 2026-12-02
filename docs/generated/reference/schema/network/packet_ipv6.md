@@ -17,7 +17,7 @@ IPv6数据包完整结构，包含链路无关基座、通用链路槽位和IPv6
 
 | 列 | 类型 | 可空 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
-| namespace | LowCardinality(String) CODEC(ZSTD(3)) | 否 | - | WARN：gorm 的 clickhouse driver 有着严重的 bug 在进行FindInBatches时， 若返回的数据数量超过 batchSize，会根据主键排序 若此时表没有主键， 会导致报错 primary key required，因此 clickhouse 表必须设置一个伪主键，且不能是联合主键 |
+| tenant | LowCardinality(String) CODEC(ZSTD(3)) | 否 | - | WARN：gorm 的 clickhouse driver 有着严重的 bug 在进行FindInBatches时， 若返回的数据数量超过 batchSize，会根据主键排序 若此时表没有主键， 会导致报错 primary key required，因此 clickhouse 表必须设置一个伪主键，且不能是联合主键 |
 | capture | LowCardinality(String) CODEC(ZSTD(3)) | 否 | - | 抓包实例标识 |
 | version | LowCardinality(String) CODEC(ZSTD(3)) | 否 | - | 数据版本 |
 | session_id | UUID CODEC(ZSTD(3)) | 否 | - | 会话唯一标识 |
@@ -58,7 +58,7 @@ IPv6数据包完整结构，包含链路无关基座、通用链路槽位和IPv6
 
 ## 索引与外键
 
-- 主键：`namespace`
+- 主键：`tenant`
 
 ## 相关参考
 

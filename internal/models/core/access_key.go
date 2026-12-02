@@ -61,9 +61,9 @@ type AccessKey struct {
 	// 取值见 auth.DomainWeb 与 auth.DomainReporter，决定该密钥可用于哪些对外服务
 	// 字段名带上 JSON 后缀以便同时提供同名的 Domains() 接口方法
 	DomainsJSON datatypes.JSONSlice[string] `gorm:"column:domains;type:JSONB;not null"`
-	// NamespaceNames 是访问键生效的命名空间集合（多对多，落 access_key_namespaces 表）。
-	// 由仓库层显式装载，不参与本表的列映射；空集表示未绑定任何命名空间（认证侧一律拒绝）。
-	NamespaceNames []string `gorm:"-"`
+	// TenantNames 是访问键生效的租户集合（多对多，落 access_key_tenants 表）。
+	// 由仓库层显式装载，不参与本表的列映射；空集表示未绑定任何租户（认证侧一律拒绝）。
+	TenantNames []string `gorm:"-"`
 	// RawExpiredAt 是访问键的过期时间
 	// nil 表示永不过期
 	// 非 nil 表示在该时间点后访问键将失效
@@ -106,23 +106,23 @@ func (a *AccessKey) Domains() []string {
 	return []string(a.DomainsJSON)
 }
 
-// Namespaces 返回访问键生效的命名空间集合
+// Tenants 返回访问键生效的租户集合
 // 实现 auth.AccessKey 接口；nil receiver 返回 nil
-func (a *AccessKey) Namespaces() []string {
+func (a *AccessKey) Tenants() []string {
 	if a == nil {
 		return nil
 	}
-	return append([]string(nil), a.NamespaceNames...)
+	return append([]string(nil), a.TenantNames...)
 }
 
-// AccessKeyNamespace 表示访问密钥与命名空间的绑定关系（多对多）。
-// 绑定关系是密钥的最小权限上限：web 请求只允许落在这些命名空间，reporter 只允许上报这些命名空间。
-type AccessKeyNamespace struct {
+// AccessKeyTenant 表示访问密钥与租户的绑定关系（多对多）。
+// 绑定关系是密钥的最小权限上限：web 请求只允许落在这些租户，reporter 只允许上报这些租户。
+type AccessKeyTenant struct {
 	database.BaseModel
 	// AccessKeyID 访问密钥的数据库 ID
-	AccessKeyID uint `gorm:"column:access_key_id;type:INT;uniqueIndex:uq_access_key_namespaces_access_key_id_namespace_name"`
-	// NamespaceName 绑定的命名空间名称，与 AccessKeyID 组合唯一
-	NamespaceName string `gorm:"column:namespace_name;type:VARCHAR(32);uniqueIndex:uq_access_key_namespaces_access_key_id_namespace_name;index:idx_access_key_namespaces_namespace_name"`
+	AccessKeyID uint `gorm:"column:access_key_id;type:INT;uniqueIndex:uq_access_key_tenants_access_key_id_tenant_name"`
+	// TenantName 绑定的租户名称，与 AccessKeyID 组合唯一
+	TenantName string `gorm:"column:tenant_name;type:VARCHAR(32);uniqueIndex:uq_access_key_tenants_access_key_id_tenant_name;index:idx_access_key_tenants_tenant_name"`
 }
 
 // NewAccessKey 创建一个新的访问键实例
@@ -132,19 +132,19 @@ type AccessKeyNamespace struct {
 //   - description: 访问键的描述信息
 //   - expiredAt: 过期时间，nil 表示永不过期
 //   - domains: 可用领域，必须显式指定且取值合法
-//   - namespaces: 生效的命名空间集合，必须显式指定至少一个（存在性由调用方校验）
+//   - tenants: 生效的租户集合，必须显式指定至少一个（存在性由调用方校验）
 //
 // 返回:
 //   - *AccessKey: 新创建的访问键实例
 //   - error: 未指定领域时返回 auth.ErrAccessKeyDomainRequired，取值非法时返回 auth.ErrAccessKeyDomainInvalid；
-//     未指定命名空间时返回 auth.ErrAccessKeyNamespaceRequired
+//     未指定租户时返回 auth.ErrAccessKeyTenantRequired
 func NewAccessKey(
 	user *User,
 	enabled bool,
 	description string,
 	expiredAt *time.Time,
 	domains []string,
-	namespaces []string,
+	tenants []string,
 ) (*AccessKey, error) {
 	// 领域决定凭据可用于哪些对外服务，必须由调用方显式指定，避免隐式默认导致越权或凭据不可用
 	if len(domains) == 0 {
@@ -153,13 +153,13 @@ func NewAccessKey(
 	if err := auth.ValidateDomains(domains); err != nil {
 		return nil, err
 	}
-	// 命名空间是密钥的权限上限，必须显式指定：空集会让凭据失去全部租户范围，
+	// 租户是密钥的权限上限，必须显式指定：空集会让凭据失去全部租户范围，
 	// 若按「空集 = 全部」解释则与最小权限相悖，故直接拒绝。
 	// 存在性由调用方在进入本层前校验（Web 视图层 / CLI），本层只保证形状约束；
-	// 数据库外键 access_key_namespaces.namespace_name → namespaces(name) 是最终兜底。
-	uniqueNamespaces := utils.Unique(namespaces)
-	if len(uniqueNamespaces) == 0 {
-		return nil, auth.ErrAccessKeyNamespaceRequired
+	// 数据库外键 access_key_tenants.tenant_name → tenants(name) 是最终兜底。
+	uniqueTenants := utils.Unique(tenants)
+	if len(uniqueTenants) == 0 {
+		return nil, auth.ErrAccessKeyTenantRequired
 	}
 	// 生成 20 字符的随机访问键 ID
 	id, err := crypto.GenerateRandomString(20)
@@ -179,7 +179,7 @@ func NewAccessKey(
 		AccessKeySecret: serializer.NewCrypto([]byte(secret)),
 		Description:     description,
 		DomainsJSON:     datatypes.NewJSONSlice(utils.Unique(domains)),
-		NamespaceNames:  uniqueNamespaces,
+		TenantNames:     uniqueTenants,
 		RawExpiredAt:    expiredAt,
 		LastAccessAt:    nil,
 	}, nil
@@ -209,50 +209,50 @@ func (a *AccessKey) CreateWithLimit(db *database.DB, maxCount int) error {
 		if err := tx.Create(a).Error; err != nil {
 			return err
 		}
-		return createAccessKeyNamespaces(tx, a.ID, a.NamespaceNames)
+		return createAccessKeyTenants(tx, a.ID, a.TenantNames)
 	})
 }
 
-// ReplaceNamespaces 整体替换访问键的命名空间绑定（先清后插，同一事务内完成）。
+// ReplaceTenants 整体替换访问键的租户绑定（先清后插，同一事务内完成）。
 // 空集直接拒绝：绑定是密钥的权限上限，不允许退化成「不绑定」。
 //
 // 参数:
 //   - db: 数据库连接
-//   - namespaces: 新的命名空间集合，必须非空
+//   - tenants: 新的租户集合，必须非空
 //
 // 返回:
-//   - error: 空集返回 auth.ErrAccessKeyNamespaceRequired，落库失败返回对应错误
-func (a *AccessKey) ReplaceNamespaces(db *database.DB, namespaces []string) error {
-	uniqueNamespaces := utils.Unique(namespaces)
-	if len(uniqueNamespaces) == 0 {
-		return auth.ErrAccessKeyNamespaceRequired
+//   - error: 空集返回 auth.ErrAccessKeyTenantRequired，落库失败返回对应错误
+func (a *AccessKey) ReplaceTenants(db *database.DB, tenants []string) error {
+	uniqueTenants := utils.Unique(tenants)
+	if len(uniqueTenants) == 0 {
+		return auth.ErrAccessKeyTenantRequired
 	}
 	err := db.Transaction(func(tx *database.DB) error {
-		if err := tx.Where("access_key_id = ?", a.ID).Delete(&AccessKeyNamespace{}).Error; err != nil {
+		if err := tx.Where("access_key_id = ?", a.ID).Delete(&AccessKeyTenant{}).Error; err != nil {
 			return errors.WithStack(err)
 		}
-		if err := createAccessKeyNamespaces(tx, a.ID, uniqueNamespaces); err != nil {
+		if err := createAccessKeyTenants(tx, a.ID, uniqueTenants); err != nil {
 			return err
 		}
-		a.NamespaceNames = uniqueNamespaces
+		a.TenantNames = uniqueTenants
 		return nil
 	})
 	return err
 }
 
-// createAccessKeyNamespaces 批量写入访问键的命名空间绑定行（调用方负责事务）。
-func createAccessKeyNamespaces(tx *database.DB, accessKeyID uint, namespaces []string) error {
-	if len(namespaces) == 0 {
+// createAccessKeyTenants 批量写入访问键的租户绑定行（调用方负责事务）。
+func createAccessKeyTenants(tx *database.DB, accessKeyID uint, tenants []string) error {
+	if len(tenants) == 0 {
 		return nil
 	}
-	rows := make([]AccessKeyNamespace, 0, len(namespaces))
-	for _, namespace := range namespaces {
-		rows = append(rows, AccessKeyNamespace{AccessKeyID: accessKeyID, NamespaceName: namespace})
+	rows := make([]AccessKeyTenant, 0, len(tenants))
+	for _, tenant := range tenants {
+		rows = append(rows, AccessKeyTenant{AccessKeyID: accessKeyID, TenantName: tenant})
 	}
 	return tx.Create(&rows).Error
 }
 
-// NamespaceNamesOfAccessKeys 批量查询访问键绑定的命名空间，返回「密钥 ID → 命名空间集合」。
+// TenantNamesOfAccessKeys 批量查询访问键绑定的租户，返回「密钥 ID → 租户集合」。
 // 供鉴权与列表场景一次取全，避免逐个密钥查询造成 N+1。
 //
 // 参数:
@@ -260,22 +260,22 @@ func createAccessKeyNamespaces(tx *database.DB, accessKeyID uint, namespaces []s
 //   - keyIDs: 访问键的数据库 ID 列表
 //
 // 返回:
-//   - map[uint][]string: 键为访问键 ID；未绑定任何命名空间的密钥不在 map 中
+//   - map[uint][]string: 键为访问键 ID；未绑定任何租户的密钥不在 map 中
 //   - error: 查询错误
-func NamespaceNamesOfAccessKeys(db *database.DB, keyIDs []uint) (map[uint][]string, error) {
+func TenantNamesOfAccessKeys(db *database.DB, keyIDs []uint) (map[uint][]string, error) {
 	result := make(map[uint][]string, len(keyIDs))
 	if len(keyIDs) == 0 {
 		return result, nil
 	}
-	var rows []AccessKeyNamespace
-	if err := db.Select("access_key_id", "namespace_name").
+	var rows []AccessKeyTenant
+	if err := db.Select("access_key_id", "tenant_name").
 		Where("access_key_id IN ?", keyIDs).
-		Order("access_key_id ASC, namespace_name ASC").
+		Order("access_key_id ASC, tenant_name ASC").
 		Find(&rows).Error; err != nil {
 		return nil, errors.WithStack(err)
 	}
 	for _, row := range rows {
-		result[row.AccessKeyID] = append(result[row.AccessKeyID], row.NamespaceName)
+		result[row.AccessKeyID] = append(result[row.AccessKeyID], row.TenantName)
 	}
 	return result, nil
 }
@@ -327,23 +327,23 @@ func (a *AccessKeyPool) GetKey(ctx context.Context, id string) (auth.AccessKey, 
 	if err := a.db.WithContext(ctx).Preload("User").First(&key, "access_key_id = ?", id).Error; err != nil {
 		return nil, errors.WithStack(err)
 	}
-	// 绑定关系单独装载：命名空间集合是鉴权所需的权限上限，缺省为空即拒绝
-	namespaces, err := NamespaceNamesOfAccessKeys(a.db.WithContext(ctx), []uint{key.ID})
+	// 绑定关系单独装载：租户集合是鉴权所需的权限上限，缺省为空即拒绝
+	tenants, err := TenantNamesOfAccessKeys(a.db.WithContext(ctx), []uint{key.ID})
 	if err != nil {
 		return nil, err
 	}
-	key.NamespaceNames = namespaces[key.ID]
+	key.TenantNames = tenants[key.ID]
 	return &key, nil
 }
 
 // FirstUsableByUser 返回指定用户下第一条可用的访问密钥。
 //
 // 可用条件为：密钥属于该用户、已启用，且未设置过期时间或过期时间晚于当前时刻；
-// 同时要求密钥的可用领域覆盖 domains 中的全部领域、且绑定了目标命名空间。领域过滤用于按调用场景
+// 同时要求密钥的可用领域覆盖 domains 中的全部领域、且绑定了目标租户。领域过滤用于按调用场景
 // 挑选凭据：同一用户可能同时持有 web（管理端自动调用）与 reporter（采集端上报）两类密钥，
-// 不做过滤会取到领域不匹配的密钥，被目标服务以领域不符拒绝；命名空间过滤则保证取到的密钥
-// 在调用目标租户内确实有权，否则调用会被访问密钥的命名空间门禁拒绝。
-// domains 或 namespace 为空时直接返回 (nil, nil)：调用方未声明所需领域或目标租户，不应取到任何凭据。
+// 不做过滤会取到领域不匹配的密钥，被目标服务以领域不符拒绝；租户过滤则保证取到的密钥
+// 在调用目标租户内确实有权，否则调用会被访问密钥的租户门禁拒绝。
+// domains 或 tenant 为空时直接返回 (nil, nil)：调用方未声明所需领域或目标租户，不应取到任何凭据。
 // 按 id 升序取第一条；用户没有任何可用密钥时返回 (nil, nil)，便于调用方区分
 // 「没有可用密钥」与「查询出错」。
 //
@@ -351,14 +351,14 @@ func (a *AccessKeyPool) GetKey(ctx context.Context, id string) (auth.AccessKey, 
 //   - ctx: 上下文，用于传递请求级数据和控制超时
 //   - userID: 用户数据库 ID
 //   - domains: 要求的可用领域集合（取值见 auth.DomainWeb / auth.DomainReporter），必须全部命中；为空时不查询
-//   - namespace: 调用将落入的命名空间，密钥必须绑定该命名空间；为空时不查询
+//   - tenant: 调用将落入的租户，密钥必须绑定该租户；为空时不查询
 //
 // 返回:
-//   - *AccessKey: 可用的访问密钥（已预加载 User 与命名空间绑定），不存在时为 nil
+//   - *AccessKey: 可用的访问密钥（已预加载 User 与租户绑定），不存在时为 nil
 //   - error: 查询过程中发生的错误
-func (a *AccessKeyPool) FirstUsableByUser(ctx context.Context, userID uint, domains []string, namespace string) (*AccessKey, error) {
+func (a *AccessKeyPool) FirstUsableByUser(ctx context.Context, userID uint, domains []string, tenant string) (*AccessKey, error) {
 	// 未要求任何领域时不返回凭据，避免调用方误用一把领域不匹配的密钥
-	if len(domains) == 0 || namespace == "" {
+	if len(domains) == 0 || tenant == "" {
 		return nil, nil
 	}
 	// JSONB 包含判断是「左侧数组包含右侧数组的全部元素」，正好表达「全部领域都要命中」
@@ -371,7 +371,7 @@ func (a *AccessKeyPool) FirstUsableByUser(ctx context.Context, userID uint, doma
 		Preload("User").
 		Where("user_id = ? AND enabled = ? AND (expired_at IS NULL OR expired_at > ?)", userID, true, time.Now()).
 		Where("domains @> ?::jsonb", string(required)).
-		Where("EXISTS (SELECT 1 FROM access_key_namespaces n WHERE n.access_key_id = access_keys.id AND n.namespace_name = ?)", namespace).
+		Where("EXISTS (SELECT 1 FROM access_key_tenants n WHERE n.access_key_id = access_keys.id AND n.tenant_name = ?)", tenant).
 		Order("id ASC").
 		First(&key).Error
 	if err != nil {
@@ -380,7 +380,7 @@ func (a *AccessKeyPool) FirstUsableByUser(ctx context.Context, userID uint, doma
 		}
 		return nil, errors.WithStack(err)
 	}
-	key.NamespaceNames = []string{namespace}
+	key.TenantNames = []string{tenant}
 	return &key, nil
 }
 

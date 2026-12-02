@@ -4,7 +4,7 @@ navbar:
     user: 用户
     role: 角色
     group: 用户组
-    namespace: 命名空间
+    tenant: 租户
     capturer: 采集器
     systemStatus: 系统状态
     llmConfig: LLM 配置
@@ -41,7 +41,7 @@ navbar:
     self: 数据源
   # 侧边栏标识 tooltip：受抽屉左侧可用宽度限制（约 6~7 个汉字），只表达「是什么」，
   # 不承载后端下发的具体不可用原因（长文案会折行或被翻转到右侧）
-  namespaceScoped: 命名空间隔离
+  tenantScoped: 租户隔离
   featureUnavailable: 功能不可用
   pin: 固定侧边栏
   unpin: 取消固定
@@ -188,7 +188,7 @@ model:
     name: 通知模板
     field:
       id: ID
-      namespaceName: 命名空间
+      tenantName: 租户
       event: 事件
       channelType: 渠道类型
       language: 语言
@@ -248,7 +248,7 @@ model:
       specifyPassword: 指定密码
       passwordResetNotice: 请将新密码安全地告知目标用户
       frontendConfigSyncEnabled: 开启前端配置同步
-      ownerNamespace: 归属命名空间
+      ownerTenant: 归属租户
   role:
     name: 角色
     field:
@@ -259,7 +259,7 @@ model:
       updatedAt: 更新时日
       updatedAtTime: 更新时间
       updatedAtDate: 更新日期
-      ownerNamespace: 归属命名空间
+      ownerTenant: 归属租户
       name: 名称
       description: 描述
       builtin: 内置角色
@@ -272,7 +272,7 @@ model:
   policy:
     name: 规则
     field:
-      namespace: 命名空间
+      tenant: 租户
       name: 名称
       target: 目标
       action: 动作
@@ -292,13 +292,13 @@ model:
       updatedAt: 更新时日
       updatedAtTime: 更新时间
       updatedAtDate: 更新日期
-      ownerNamespace: 归属命名空间
+      ownerTenant: 归属租户
       name: 名称
       description: 描述
       builtin: 内置用户组
       roles: 关联角色
-  namespace:
-    name: 命名空间
+  tenant:
+    name: 租户
     field:
       id: ID
       createdAt: 创建时日
@@ -312,6 +312,24 @@ model:
       status: 状态
       invite: 同时生成管理员邀请码
       invitationCode: 邀请码
+      invitedUnionID: 指定受邀账号
+      expiresAt: 过期时间
+  tenantInvitation:
+    field:
+      id: ID
+      createdAt: 创建时间
+      createdAtTime: 创建时间
+      createdAtDate: 创建日期
+      updatedAt: 更新时间
+      updatedAtTime: 更新时间
+      updatedAtDate: 更新日期
+      code: 邀请码
+      groupName: 用户组
+      invitedUnionID: 指定受邀账号
+      expiresAt: 过期时间
+      usedAt: 兑换时间
+      usedByUnionID: 兑换账号
+      revokedAt: 撤销时间
   capturer:
     name: 采集器
     field:
@@ -323,7 +341,7 @@ model:
       updatedAtTime: 更新时间
       updatedAtDate: 更新日期
       name: 名称
-      namespace: 命名空间
+      tenant: 租户
       version: 版本号
       device: 设备
       bpfExpr: BPF 表达式
@@ -352,6 +370,7 @@ model:
       accessKeyID: 访问密钥ID
       accessKeySecret: 访问密钥Secret
       domains: 可用领域
+      tenants: 生效租户
     domain:
       web: 管理端 Web API
       reporter: 采集端上报
@@ -360,7 +379,7 @@ model:
     field:
       id: ID
       title: 标题
-      namespaceName: 命名空间
+      tenantName: 租户
       content: 内容
       chunkCount: 分块数
       format: 格式
@@ -406,7 +425,7 @@ model:
       updatedAt: 更新时间
       updatedAtTime: 更新时间
       updatedAtDate: 更新日期
-      namespaceName: 命名空间
+      tenantName: 租户
       sessionID: 来源会话
   agentSkill:
     name: 技能
@@ -672,7 +691,7 @@ model:
       suppressWindow: 抑制窗口（分钟）
       notification: 通知方式
     content:
-      notificationDefault: 使用命名空间默认通知组
+      notificationDefault: 使用租户默认通知组
       notificationGroup: 通知组
       notificationTarget: 通知目标
   datasource:
@@ -787,7 +806,7 @@ model:
     name: IPv4 TCP
     field:
       # 基础审计列
-      namespace: 命名空间
+      tenant: 租户
       timestamp: 采集时间
       createdAt: 入库时间
       sessionID: 会话 ID
@@ -864,7 +883,7 @@ model:
     field:
       id: ID
       # 基础审计列
-      namespace: 命名空间
+      tenant: 租户
       timestamp: 采集时间
       createdAt: 入库时间
       sessionID: 会话 ID
@@ -937,7 +956,7 @@ model:
     field:
       id: ID
       # 基础审计列
-      namespace: 命名空间
+      tenant: 租户
       timestamp: 采集时间
       createdAt: 入库时间
       sessionID: 会话 ID
@@ -1150,7 +1169,7 @@ model:
   networkStack:
     name: 网络堆栈
     field:
-      namespace: 命名空间
+      tenant: 租户
       timestamp: 采集时间
       createdAt: 入库时间
       sessionID: 会话 ID
@@ -1478,6 +1497,7 @@ action:
   remove: 移除
   join: 加入
   leave: 离开
+  revoke: 撤销
   copy: 复制
   archive: 归档
   cancel: 取消
@@ -1561,10 +1581,10 @@ action:
   sync: 同步工具
 guide:
   title: 第三方数据查询
-  subtitle: 当前命名空间已注册的第三方数据源及其可运行查询样例
+  subtitle: 当前租户已注册的第三方数据源及其可运行查询样例
   datasource: 数据源速查
   columns: 列
-  datasourceEmpty: 该命名空间暂无已注册的数据源
+  datasourceEmpty: 该租户暂无已注册的数据源
   insertSelect: 插入 SELECT
   clickInsertColumn: 点击插入 表.列
   samples: 场景样例
@@ -1591,8 +1611,11 @@ title:
   emailChange: 登录邮箱
   frontendConfigSync: 页面配置同步
   accessKey: 访问密钥
-  namespaceInvitation: 加入租户
-  accessKeyDomains: 修改可用领域
+  tenantInvitation: 加入租户
+  invitationCreate: 邀请成员
+  invitationList: 邀请记录
+  invitationCode: 邀请码
+  accessKeyScope: 修改租户与领域
   secretOnce: 访问密钥已创建
   aiKnowledge: 知识库管理
   aiMemory: 长期记忆
@@ -1603,7 +1626,7 @@ title:
   userAdmin: 管理 - 用户
   roleAdmin: 管理 - 角色
   groupAdmin: 管理 - 用户组
-  namespaceAdmin: 管理 - 命名空间
+  tenantAdmin: 管理 - 租户
   capturerAdmin: 管理 - 采集器
   systemStatus: 管理 - 系统状态
   llmConfigAdmin: 管理 - LLM 配置
@@ -1643,7 +1666,7 @@ home:
     selectPlans: 去选择关注计划
     loadMore: 加载更多
     viewDetail: 查看详情
-    noPlans: 当前命名空间暂无可关注的周期性报告计划
+    noPlans: 当前租户暂无可关注的周期性报告计划
   quickStart:
     self: 快速开始
     addGroup: 新建分组
@@ -1659,6 +1682,16 @@ home:
     dropHere: 松开放入此处
     defaultGroup: 默认
 page:
+  userAdmin:
+    invitationTip: 邀请码用于让已有账号加入本租户的指定用户组；请通过可信渠道转达，对方在个人资料页「加入租户」兑换后会自动切换到本租户
+    invitedUnionIDHint: 留空表示持码即可兑换；填写受邀账号的 UnionID 后仅该账号可兑换（对方可在个人资料页复制 uid）
+    anyAccount: 持码即可兑换
+    emptyInvitations: 暂无邀请记录
+    pending: 待兑换
+    used: 已兑换
+    revoked: 已撤销
+    expired: 已过期
+    neverExpires: 永不过期
   featureUnavailable:
     title: "{feature}暂未开通"
     hint: 该功能当前不可用，请先前往开通页面完成配置
@@ -1853,12 +1886,12 @@ page:
     importFileHint: 支持 Markdown / TXT / PDF / DOCX，单文件不超过 64 MB
     importedContentReadOnly: 正文来自导入原件的解析结果，只读；仅可修改标题
     parseError: 解析错误
-    scopeCurrent: 当前命名空间
+    scopeCurrent: 当前租户
     scopeSystem: 系统知识库
     scopeSystemHint: 系统知识库为代码声明的共享知识，仅供查看，不可编辑
     documentUnreadable: 该知识文档不存在或不在可读范围内
   aiSkill:
-    scopeHint: 内置技能为代码声明的全局能力，仅可启停；自定义技能按命名空间隔离
+    scopeHint: 内置技能为代码声明的全局能力，仅可启停；自定义技能按租户隔离
     builtinReadonly: 内置技能由代码维护，不可编辑或删除
     create: 新建技能
     edit: 编辑技能
@@ -1921,7 +1954,7 @@ page:
   llmModelAdmin:
     baseURLHint: 供应商的 OpenAI 兼容接口基地址（例如 https://dashscope.aliyuncs.com/compatible-mode/v1）
     apiKeyKeepHint: 凭据不以明文回显；留空表示沿用原凭据
-    scopeHint: 模型注册表为全局配置，不随命名空间隔离
+    scopeHint: 模型注册表为全局配置，不随租户隔离
     dimensionsHint: 向量维度由后端在绑定 embedding 档位时探测确定；如需调整索引维度，请联系运维在服务器上执行
     extraBodyHint: '为该模型每次请求自动合并的 JSON 对象（例如 {''{"top_k": 20}''}）；留空表示不附加'
     thinkingHint: 字段名与开启/关闭取值三者齐备时生效；留空表示该模型不支持思考开关
@@ -1947,24 +1980,24 @@ page:
       sanitize: 业务数据注入模型前的条目数与字节限界
     defaultValue: "默认值：{value}"
   mcpServerAdmin:
-    scopeHint: MCP 服务器注册表为全局配置，不随命名空间隔离
+    scopeHint: MCP 服务器注册表为全局配置，不随租户隔离
     urlHint: MCP 端点地址（http / https）
     # JSON 示例的花括号须用 vue-i18n 字面量语法 {'...'} 包裹；裸花括号会被当作
     # 插值占位符解析，构建期报错（code 2）
     headersHint: '请求头以 JSON 对象文本填写（如 {''{"Authorization":"Bearer xxx"}''}），值须为字符串；落库为密文'
     headersKeepHint: 请求头不以明文回显；留空表示沿用原凭据
   llmToolAdmin:
-    scopeHint: 工具注册表为全局配置，不随命名空间隔离；内置来源工具由系统维护、不可删除
+    scopeHint: 工具注册表为全局配置，不随租户隔离；内置来源工具由系统维护、不可删除
     builtinReadonly: 内置来源工具由系统维护，不可删除
 profile:
   pageSubtitle: 管理你的账号信息、访问密钥与密码安全
   infoSubtitle: 修改昵称后点击「更新」保存
   emailSubtitle: 登录邮箱是找回密码的凭据，变更需先校验当前口令
   accessKeySubtitle: 访问密钥用于以程序化方式调用 API，创建后请妥善保存
-  namespaceInvitationSubtitle: 凭邀请码加入其他租户，账号归属不变
-  namespaceInvitationHint: 邀请码由租户管理员签发，兑换后你会加入指定用户组并切换到该租户
-  namespaceInvitationRedeemed: "已加入 {namespace}，用户组 {group}"
-  accessKeyDomainsHint: 可用领域决定密钥能用于哪些对外服务：管理端 Web API 与采集端上报；调整后立即生效
+  tenantInvitationSubtitle: 凭邀请码加入其他租户，账号归属不变
+  tenantInvitationHint: 邀请码由租户管理员签发，兑换后你会加入指定用户组并切换到该租户
+  tenantInvitationRedeemed: "已加入 {tenant}，用户组 {group}"
+  accessKeyScopeHint: 生效租户决定密钥能在哪些租户内使用，可用领域决定密钥能用于哪些对外服务：管理端 Web API 与采集端上报；调整后立即生效
   secretOnceTip: 密钥仅在创建时显示这一次，关闭后无法再次查看，请立即复制并妥善保存
   passwordSubtitle: 修改登录密码，建议使用强密码并定期更换
   emptyAccessKeys: 暂无访问密钥
@@ -2008,8 +2041,8 @@ notice:
   printReady: 已打开打印视图，请在打印对话框中选择「另存为 PDF」
   printBlocked: 打印视图被浏览器拦截，请允许本站打开新窗口后重试
   deleteConfirm: "确认删除 {category} {key} 吗？"
-  namespaceStatusConfirm: "确认变更命名空间 {key} 的状态？暂停后该租户成员无法登录与管理，但采集端上报与数据处理继续进行（保留现场证据），恢复后即可继续使用。"
-  namespaceInvitationHint: "把该邀请码转达给新租户的首个管理员，对方在个人资料页兑换即可加入 tenant-admin 组。邀请码仅在本次展示。"
+  tenantStatusConfirm: "确认变更租户 {key} 的状态？暂停后该租户成员无法登录与管理，但采集端上报与数据处理继续进行（保留现场证据），恢复后即可继续使用。"
+  tenantInvitationHint: "把该邀请码转达给新租户的首个管理员，对方在个人资料页兑换即可加入 tenant-admin 组。邀请码仅在本次展示。"
   archiveConfirm: "确认归档 {category} {key} 吗？"
   cancelConfirm: "确认取消 {category} {key} 吗？"
   runConfirm: "确认运行 {category} {key} 吗？"

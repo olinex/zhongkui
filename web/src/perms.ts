@@ -63,14 +63,20 @@ export const Perm = {
     template: {
       list: web("/admin/rbac-policy-template/list"),
     },
-    // 命名空间（平台级资源，租户不可见）
-    namespace: {
-      list: web("/admin/namespace/list"),
-      create: web("/admin/namespace/create"),
-      detail: web("/admin/namespace/:name/get"),
-      update: web("/admin/namespace/:name/update"),
-      status: web("/admin/namespace/:name/status"),
-      remove: web("/admin/namespace/delete"),
+    // 租户（平台级资源，租户不可见）
+    tenant: {
+      list: web("/admin/tenant/list"),
+      create: web("/admin/tenant/create"),
+      detail: web("/admin/tenant/:name/get"),
+      update: web("/admin/tenant/:name/update"),
+      status: web("/admin/tenant/:name/status"),
+      remove: web("/admin/tenant/delete"),
+    },
+    // 租户邀请（把已有账号拉进本租户的用户组，属账号治理）
+    invitation: {
+      list: web("/admin/invitation/list"),
+      create: web("/admin/invitation/create"),
+      revoke: web("/admin/invitation/:id/revoke"),
     },
     // 采集器（平台级资源）
     capturer: {

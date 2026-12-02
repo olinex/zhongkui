@@ -22,27 +22,27 @@
             v-bind="props"
             variant="text"
             append-icon="mdi-chevron-down"
-            @click="refreshAvailableNamespace"
+            @click="refreshAvailableTenant"
           >
-            <!-- 命名空间图标用 primary：与导航标识徽章的「命名空间」变体同色（归属用 primary，
-                 非状态色），提示此处可切换命名空间 -->
+            <!-- 租户图标用 primary：与导航标识徽章的「租户」变体同色（归属用 primary，
+                 非状态色），提示此处可切换租户 -->
             <template #prepend>
               <v-icon icon="mdi-alpha-n-box-outline" color="primary" />
             </template>
-            {{ appStore.namespace }}
+            {{ appStore.tenant }}
           </v-btn>
         </template>
         <v-card class="mx-auto">
           <v-list>
-            <!-- 当前命名空间不出现在切换列表里：与下方语言菜单一致，
+            <!-- 当前租户不出现在切换列表里：与下方语言菜单一致，
                  避免「把自己的当前值当成可选项」 -->
             <v-list-item
-              v-for="(namespace, index) in avaliableNamespaces"
-              v-show="namespace !== appStore.namespace"
+              v-for="(tenant, index) in avaliableTenants"
+              v-show="tenant !== appStore.tenant"
               :key="index"
-              @click="onNamespaceChange(namespace as string)"
+              @click="onTenantChange(tenant as string)"
             >
-              <v-list-item-title>{{ namespace }}</v-list-item-title>
+              <v-list-item-title>{{ tenant }}</v-list-item-title>
             </v-list-item>
           </v-list>
         </v-card>
@@ -164,7 +164,7 @@ const aiAssistantAvailable = computed(() => userStore.valid && featuresStore.isE
 // 导航栏 logo 按主题切换：dark 用白色，light 用黑色，保证在对应底色上可辨
 const logoSrc = computed(() => (appStore.theme === DARK_THEME ? logoWhite : logoBlack));
 
-const avaliableNamespaces = ref([] as string[]);
+const avaliableTenants = ref([] as string[]);
 
 // 文档站默认与前端同源部署在 /docs/，可通过 VITE_DOCS_URL 覆盖
 const docsURL = import.meta.env.VITE_DOCS_URL || "/docs/";
@@ -177,19 +177,19 @@ const profileCurrent = computed(() => {
   return route.name === "Profile";
 });
 
-const refreshAvailableNamespace = async () => {
-  avaliableNamespaces.value = await userStore.getAvailableNamespaces();
+const refreshAvailableTenant = async () => {
+  avaliableTenants.value = await userStore.getAvailableTenants();
 };
 
-// onNamespaceChange 切换命名空间：asNamespace 更新 store 与 localStorage，并通知配置同步。
+// onTenantChange 切换租户：asTenant 更新 store 与 localStorage，并通知配置同步。
 // 已开启配置同步（syncEnabled）时必须先等待远端保存成功再重载页面：
-// 否则 reload 会打断 500ms 防抖的异步 push，服务端仍存旧命名空间，
-// reload 后 configSync 拉回旧配置覆盖本地 localStorage，导致跳回原命名空间。
-const onNamespaceChange = async (namespace: string): Promise<void> => {
-  appStore.asNamespace(namespace);
+// 否则 reload 会打断 500ms 防抖的异步 push，服务端仍存旧租户，
+// reload 后 configSync 拉回旧配置覆盖本地 localStorage，导致跳回原租户。
+const onTenantChange = async (tenant: string): Promise<void> => {
+  appStore.asTenant(tenant);
   // 先把选择同步到服务端，再刷新：服务端值是下次登录的落地依据，
   // 放在 reload 之前可避免请求被页面卸载打断
-  await userStore.persistCurrentNamespace(namespace);
+  await userStore.persistCurrentTenant(tenant);
   const configSync = useConfigSyncStore();
   if (configSync.enabled) {
     await configSync.push();

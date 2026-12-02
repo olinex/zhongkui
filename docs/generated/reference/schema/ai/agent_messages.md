@@ -24,9 +24,9 @@ MessageKind 的取值空间与枚举类注册见 internal/pkg/llm（APIMode，�
 | id | uint | 否 | - | 主键 |
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
-| namespace | core.Namespace | 是 | - | Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除） |
+| tenant | core.Tenant | 是 | - | Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除） |
 | session_id | BIGINT | 是 | - | SessionID 所属会话 ID，会话删除时消息级联删除 |
-| namespace_name | VARCHAR(32) | 是 | - | NamespaceName 所属命名空间名称，多租户隔离字段 |
+| tenant_name | VARCHAR(32) | 是 | - | TenantName 所属租户名称，多租户隔离字段 |
 | user_id | BIGINT | 否 | - | UserID 数据属主用户 ID（users.id），用于跨用户隔离 |
 | seq | BIGINT | 否 | - | Seq 消息在所属会话内的单调递增序号（从 1 起），与 SessionID、UserID 共同唯一， 作为消息读取/游标/摘要的一致排序键 |
 | role | VARCHAR(16) | 是 | - | Role 消息角色：user/assistant/system 等 |
@@ -46,7 +46,7 @@ MessageKind 的取值空间与枚举类注册见 internal/pkg/llm（APIMode，�
 ## 索引与外键
 
 - 主键：`id`
-- 外键：`namespace`（foreignKey:NamespaceName；references:Name）
+- 外键：`tenant`（foreignKey:TenantName；references:Name）
 
 ## 相关参考
 

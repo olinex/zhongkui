@@ -523,12 +523,12 @@
                       <v-list-item-title class="text-body-medium">
                         <!-- 序号与正文中的 [n] 标注一一对应，便于对照「哪一段引用的是哪个来源」 -->
                         <span class="zk-chat-citation-index">[{{ idx + 1 }}]</span>
-                        <!-- 来源命名空间可溯源（含历史消息缺失该字段的降级）时标题渲染为链接，
+                        <!-- 来源租户可溯源（含历史消息缺失该字段的降级）时标题渲染为链接，
                            直接跳转文档详情页；缺失则保持纯文本，避免产生无效跳转 -->
                         <a
-                          v-if="c.namespaceName"
+                          v-if="c.tenantName"
                           class="zk-chat-citation-link"
-                          :href="knowledgeDocumentHref(c.documentID, c.namespaceName)"
+                          :href="knowledgeDocumentHref(c.documentID, c.tenantName)"
                           target="_blank"
                           rel="noopener noreferrer"
                           :title="$t('page.aiAssistant.citationOpen')"
@@ -2547,10 +2547,10 @@ interface SkillOption {
   description: string;
 }
 
-// skillOptions 合并内置技能与当前命名空间已启用自定义技能的选项；skillOptionsNamespace
-// 记录已加载的命名空间（含「已加载但为空」），避免每次按键都重复请求
+// skillOptions 合并内置技能与当前租户已启用自定义技能的选项；skillOptionsTenant
+// 记录已加载的租户（含「已加载但为空」），避免每次按键都重复请求
 const skillOptions = ref<SkillOption[]>([]);
-const skillOptionsNamespace = ref("");
+const skillOptionsTenant = ref("");
 const selectedSkill = ref<SkillOption | null>(null);
 const skillMenuOpen = ref(false);
 const skillLoading = ref(false);
@@ -2575,13 +2575,13 @@ const filteredSkills = computed<SkillOption[]>(() => {
     .slice(0, 8);
 });
 
-// ensureSkillsLoaded 懒加载技能选项（内置技能 + 当前命名空间已启用自定义技能）：该命名空间已
-// 加载过（含空结果）则直接返回；失败不写入命名空间缓存，下次按键可重试。请求带序号：命名空间
-// 切换或并发触发时只采用最后一次请求的结果，避免旧命名空间的响应覆盖新命名空间的列表。
+// ensureSkillsLoaded 懒加载技能选项（内置技能 + 当前租户已启用自定义技能）：该租户已
+// 加载过（含空结果）则直接返回；失败不写入租户缓存，下次按键可重试。请求带序号：租户
+// 切换或并发触发时只采用最后一次请求的结果，避免旧租户的响应覆盖新租户的列表。
 let skillRequestSeq = 0;
 const ensureSkillsLoaded = async (): Promise<void> => {
-  const requested = appStore.namespace;
-  if (skillOptionsNamespace.value === requested) {
+  const requested = appStore.tenant;
+  if (skillOptionsTenant.value === requested) {
     return;
   }
   const seq = ++skillRequestSeq;
@@ -2590,11 +2590,11 @@ const ensureSkillsLoaded = async (): Promise<void> => {
     await getResponse<AgentSkillOptionListOut>(
       agentSkillOptionsGet(),
       async (rsp) => {
-        if (seq !== skillRequestSeq || appStore.namespace !== requested) {
+        if (seq !== skillRequestSeq || appStore.tenant !== requested) {
           return;
         }
         skillOptions.value = rsp.data.items;
-        skillOptionsNamespace.value = requested;
+        skillOptionsTenant.value = requested;
       },
       async (rsp) => {
         if (seq === skillRequestSeq) {
@@ -2679,12 +2679,12 @@ watch(query, () => {
   void ensureSkillsLoaded();
 });
 
-// 命名空间切换：技能按命名空间隔离，清空缓存与已选技能；下拉仍打开时立即重载
+// 租户切换：技能按租户隔离，清空缓存与已选技能；下拉仍打开时立即重载
 watch(
-  () => appStore.namespace,
+  () => appStore.tenant,
   () => {
     skillOptions.value = [];
-    skillOptionsNamespace.value = "";
+    skillOptionsTenant.value = "";
     selectedSkill.value = null;
     if (skillMenuOpen.value) {
       void ensureSkillsLoaded();

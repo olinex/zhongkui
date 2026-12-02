@@ -31,16 +31,16 @@ zhongkui 的某些能力依赖运行期条件才能启用（如 AI 助手需要�
 
 ## 导航标识徽章
 
-「锁定」与「命名空间」两类标识是同一组件族的两个变体，由共享组件 `web/src/components/base/NavBadge.vue` 渲染，禁止就地各写一套：
+「锁定」与「租户」两类标识是同一组件族的两个变体，由共享组件 `web/src/components/base/NavBadge.vue` 渲染，禁止就地各写一套：
 
 | 变体 | 图标 + 语义色 | tooltip 键 | 语义 |
 |------|---------------|------------|------|
 | `lock` | `mdi-lock-outline` + `color="warning"` | `navbar.featureUnavailable` | 功能不可用（是**状态**，用语义色） |
-| `namespace` | `mdi-alpha-n-box-outline` + `color="primary"` | `navbar.namespaceScoped` | 页面受命名空间影响（是**归属**，不用语义色） |
+| `tenant` | `mdi-alpha-n-box-outline` + `color="primary"` | `navbar.tenantScoped` | 页面受租户影响（是**归属**，不用语义色） |
 
-标识种类由 `navigation.ts` 的 `navBadgeOf(unavailable, namespaceScoped)` 统一解析，遵循「**锁定优先于命名空间**」：页面既然已经不可用，再说明它是否随命名空间变化已无意义，两者同时命中时只返回 `lock`。
+标识种类由 `navigation.ts` 的 `navBadgeOf(unavailable, tenantScoped)` 统一解析，遵循「**锁定优先于租户**」：页面既然已经不可用，再说明它是否随租户变化已无意义，两者同时命中时只返回 `lock`。
 
-父级与子级共用同一规则，但**父级徽章仅在全部子项命中同一语义时才跟随展示**（`MainLayout.vue` 的 `groupBadge`，基于当前已按权限过滤、用户实际可见的子项判定）。部分子项不可用、或部分与命名空间无关时，父级标识会以偏概全，故不展示。
+父级与子级共用同一规则，但**父级徽章仅在全部子项命中同一语义时才跟随展示**（`MainLayout.vue` 的 `groupBadge`，基于当前已按权限过滤、用户实际可见的子项判定）。部分子项不可用、或部分与租户无关时，父级标识会以偏概全，故不展示。
 
 ## 路由守卫与「功能不可用」页
 

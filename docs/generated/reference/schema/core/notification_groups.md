@@ -7,8 +7,8 @@
 
 NotificationGroup 表示一个通知目标组，将多个通知目标聚合为一个组，
 事件规则（TagEventRule）可绑定通知组以批量通知组内目标。
-每个命名空间至多一个默认组（IsDefault），由迁移 SQL 中的部分唯一索引
-uq_notification_groups_namespace_default 保证；未绑定通知组的规则使用默认组。
+每个租户至多一个默认组（IsDefault），由迁移 SQL 中的部分唯一索引
+uq_notification_groups_tenant_default 保证；未绑定通知组的规则使用默认组。
 对应表为 notification_groups。
 
 ## 归属域
@@ -22,18 +22,18 @@ uq_notification_groups_namespace_default 保证；未绑定通知组的规则使
 | id | uint | 否 | - | 主键 |
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
-| namespace | Namespace | 是 | - | Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除） |
-| namespace_name | VARCHAR(32) | 是 | - | NamespaceName 命名空间名称，多租户隔离字段，同一命名空间内组名称唯一 |
-| name | VARCHAR(128) | 是 | - | Name 组名称，与 NamespaceName 组合唯一 |
-| is_default | BOOLEAN | 是 | false | IsDefault 是否为命名空间默认组，每命名空间至多一个默认组 |
+| tenant | Tenant | 是 | - | Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除） |
+| tenant_name | VARCHAR(32) | 是 | - | TenantName 租户名称，多租户隔离字段，同一租户内组名称唯一 |
+| name | VARCHAR(128) | 是 | - | Name 组名称，与 TenantName 组合唯一 |
+| is_default | BOOLEAN | 是 | false | IsDefault 是否为租户默认组，每租户至多一个默认组 |
 | description | VARCHAR(256) | 是 | - | Description 组描述，说明组用途 |
 
 ## 索引与外键
 
 - 主键：`id`
-- 唯一索引：`namespace_name`
+- 唯一索引：`tenant_name`
 - 唯一索引：`name`
-- 外键：`namespace`（foreignKey:NamespaceName；references:Name）
+- 外键：`tenant`（foreignKey:TenantName；references:Name）
 
 ## 相关参考
 

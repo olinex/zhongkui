@@ -403,7 +403,7 @@ const channelOptions = ref<NotificationChannelItem[]>([]);
 // 目标通知语言可选项：复用平台支持语言（SUPPORT_LANGUAGES），名称经 i18n 翻译
 const languageOptions = computed(() => languageSelectOptions());
 
-// 命名空间切换由 AppHeader 统一重载当前页（onNamespaceChange），此处无需监听
+// 租户切换由 AppHeader 统一重载当前页（onTenantChange），此处无需监听
 onMounted(() => {
   // 渠道类型注册表（含各类型配置 schema）由共享 store 统一提供，
   // 经 /notification/channel/types 动态拉取，新增渠道类型时前端零改动

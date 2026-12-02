@@ -1,4 +1,4 @@
-// 本文件实现长期记忆（agent_memories）的存储与检索：按「命名空间 + Agent 类型 + 会话」归属与
+// 本文件实现长期记忆（agent_memories）的存储与检索：按「租户 + Agent 类型 + 会话」归属与
 // 隔离（记忆只在其来源会话内可见），写入时做「规范化正文带密钥 HMAC-SHA256 精确去重 + pgvector
 // 余弦相似度语义合并」并同步向量列与全文检索列，检索时做「向量路 + 关键词路」混合召回、RRF
 // 融合、按参数阈值内容去重后取 topK，命中异步回写使用统计。记忆正文经 crypto 序列化器加密存储
@@ -222,13 +222,13 @@ func (m *Service) Compact(ctx context.Context, session *ai.AgentSession) (*contr
 	if session == nil {
 		return nil, errors.New("memory: nil session")
 	}
-	msgs, err := m.sessions.ListMessagesAfter(ctx, session.ID, session.NamespaceName, session.UserID, session.SummaryUptoSeq)
+	msgs, err := m.sessions.ListMessagesAfter(ctx, session.ID, session.TenantName, session.UserID, session.SummaryUptoSeq)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
 	// 度量口径见 ContextTokens（末次真实测量；会话尚无任何测量时为 0，表示「尚无测量」而非
 	// 「占用为 0」）：与是否展示无关，三种推进原因均落值，读取侧再按 reason 决定是否回显。
-	contextTokens, err := m.sessions.ContextTokens(ctx, session.ID, session.NamespaceName, session.UserID)
+	contextTokens, err := m.sessions.ContextTokens(ctx, session.ID, session.TenantName, session.UserID)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}

@@ -20,11 +20,11 @@ Package manager 提供 API 管理层的核心能力：HTTP 服务的启动与生
 
 ## 路由装配
 
-RouteRegister 是装配入口，其顺序本身即隐含约束：先初始化命名空间缓存（core.Cache.SetDB 后 Load，使多租户隔离在首个请求前就绪），再经 datasourcepkg.Reload 依据已启用数据源恢复 SQLite 虚拟表注册（保证重启后 rego sqlite.query 立即可查），随后从注入器取用视图层所需的静态依赖 （核心库与 raw 库 / etcd / S3 / ObjectCache / Pipeline / TagEngine / FeatureRegistry / MessagePool / AI 运行时等）与领域管理器（如健康管理器，由 provider 层装配），最后以三参数 逐个调用子包的 RegisterRoutes：/api/v1 挂载点、静态依赖集合（views.Deps）与访问控制策略 （views.AccessControl）。三者分属传输层 / 业务依赖层 / 安全策略层，不合并为单一注册上下文， 子包因此拿不到与自身职责无关的能力（如全局 Gin 引擎）；每个业务域在自己的目录内完成路由声明， 让「新增一个业务域」退化为新增一个 views 子包并在 registerViewRoutes 中挂一行。
+RouteRegister 是装配入口，其顺序本身即隐含约束：先初始化租户缓存（core.Cache.SetDB 后 Load，使多租户隔离在首个请求前就绪），再经 datasourcepkg.Reload 依据已启用数据源恢复 SQLite 虚拟表注册（保证重启后 rego sqlite.query 立即可查），随后从注入器取用视图层所需的静态依赖 （核心库与 raw 库 / etcd / S3 / ObjectCache / Pipeline / TagEngine / FeatureRegistry / MessagePool / AI 运行时等）与领域管理器（如健康管理器，由 provider 层装配），最后以三参数 逐个调用子包的 RegisterRoutes：/api/v1 挂载点、静态依赖集合（views.Deps）与访问控制策略 （views.AccessControl）。三者分属传输层 / 业务依赖层 / 安全策略层，不合并为单一注册上下文， 子包因此拿不到与自身职责无关的能力（如全局 Gin 引擎）；每个业务域在自己的目录内完成路由声明， 让「新增一个业务域」退化为新增一个 views 子包并在 registerViewRoutes 中挂一行。
 
 ## 中间件分层
 
-中间件分两级，作用域不同。全局链对所有请求生效，顺序即执行顺序：gin.Recovery 兜底 panic， OtelMiddleware 记录追踪与指标，ConfigMiddleware 注入配置，SecureHeaders / CORS 设置安全与跨域 响应头，ZapLoggerMiddleware 输出结构化访问日志，TranslateMiddleware 注入多语言本地化器。分组 中间件按访问控制语义固化为 views.AccessControl 的五条具名链（Public 无鉴权 / Login 凭据签发 / Authenticated 仅认证无租户 / Tenant 普通租户 / SystemTenant 固定 system），全部在本函数内定序， 业务域只按名引用。租户链的顺序即语义：命名空间提取 → 租户校验（存在性 / 暂停）→ 认证（凭据在 租户范围内校验自身可用性）→ RBAC 策略注入 → 授权（路径 web:{FullPath} + HTTP 方法 + 命名空间）。 与请求无关的静态依赖在注册期经 views.Deps 注入，处理器以 views.Bind 绑定、请求期零查找；数据库 依赖只经 DBDeps.Database(c) 取绑定请求上下文的会话。
+中间件分两级，作用域不同。全局链对所有请求生效，顺序即执行顺序：gin.Recovery 兜底 panic， OtelMiddleware 记录追踪与指标，SecureHeaders / CORS 设置安全与跨域响应头， ZapLoggerMiddleware 输出结构化访问日志，TranslateMiddleware 注入多语言本地化器。分组 中间件按访问控制语义固化为 views.AccessControl 的五条具名链（Public 无鉴权 / Login 凭据签发 / Authenticated 仅认证无租户 / Tenant 普通租户 / SystemTenant 固定 system），全部在本函数内定序， 业务域只按名引用。租户链的顺序即语义：租户提取 → 租户校验（存在性 / 暂停）→ 认证（凭据在 租户范围内校验自身可用性）→ 授权（路径 web:{FullPath} + HTTP 方法 + 租户）。 与请求无关的静态依赖（含配置实例、限流器工厂、认证器聚合器、RBAC 策略引擎）一律在注册期经 views.Deps 注入，处理器以 views.Bind 绑定、请求期零查找；数据库依赖只经 DBDeps.Database(c) 取绑定请求上下文的会话。
 
 ## 统一错误与公共端点
 

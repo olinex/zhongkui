@@ -29,10 +29,10 @@ import (
 type KnowledgeDocument struct {
 	gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
 
-	// Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-	Namespace coremodel.Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-	// NamespaceName 所属命名空间名称，多租户隔离字段
-	NamespaceName string `gorm:"type:VARCHAR(32);index:idx_knowledge_documents_namespace"`
+	// Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+	Tenant coremodel.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+	// TenantName 所属租户名称，多租户隔离字段
+	TenantName string `gorm:"type:VARCHAR(32);index:idx_knowledge_documents_tenant"`
 	// Title 文档标题，便于在文档列表中识别
 	Title string `gorm:"type:VARCHAR(256)"`
 	// Content 文档正文内容，经 crypto 序列化器加密存储
@@ -73,12 +73,12 @@ func (d *KnowledgeDocument) ObjectCryptoKey() ([]byte, error) {
 type KnowledgeChunk struct {
 	database.BaseModel // 内嵌基础模型，包含 ID、CreatedAt、UpdatedAt 字段（表无 deleted_at 列）
 
-	// Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-	Namespace coremodel.Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
+	// Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+	Tenant coremodel.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
 	// DocumentID 所属知识文档 ID，文档删除时分块级联删除
-	DocumentID uint `gorm:"type:INT;index:idx_knowledge_chunks_namespace_document,priority:2"`
-	// NamespaceName 所属命名空间名称，多租户隔离字段，与 DocumentID 组成复合索引
-	NamespaceName string `gorm:"type:VARCHAR(32);index:idx_knowledge_chunks_namespace_document,priority:1"`
+	DocumentID uint `gorm:"type:INT;index:idx_knowledge_chunks_tenant_document,priority:2"`
+	// TenantName 所属租户名称，多租户隔离字段，与 DocumentID 组成复合索引
+	TenantName string `gorm:"type:VARCHAR(32);index:idx_knowledge_chunks_tenant_document,priority:1"`
 	// ChunkIndex 分块在文档内的序号，从 0 开始
 	ChunkIndex int `gorm:"type:INT"`
 	// HeadingPath 分块所属的标题路径（如 "## 简介 / 架构"），用于引用溯源，经 crypto 序列化器加密存储

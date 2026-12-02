@@ -9,7 +9,7 @@ TagEventRuleVersion 表示标签事件规则的历史版本快照。
 规则内容变更（更新/回滚）前，将当前内容以新版本号快照入库；
 版本号按规则内 1..N 递增，同一规则最多保留 MaxTagEventRuleVersions 条历史版本。
 除规则头字段外，全部条件业务字段以 JSON 文本（Conditions）快照，
-供回滚时重建规则及其条件集合；快照同时记录所属命名空间，保证数据可溯源与隔离。
+供回滚时重建规则及其条件集合；快照同时记录所属租户，保证数据可溯源与隔离。
 
 ## 归属域
 
@@ -22,8 +22,8 @@ TagEventRuleVersion 表示标签事件规则的历史版本快照。
 | id | uint | 否 | - | 主键 |
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
-| namespace | core.Namespace | 是 | - | Namespace 所属命名空间的关联模型，用于多租户隔离 |
-| namespace_name | VARCHAR(32) | 是 | - | NamespaceName 快照时所属命名空间名称 |
+| tenant | core.Tenant | 是 | - | Tenant 所属租户的关联模型，用于多租户隔离 |
+| tenant_name | VARCHAR(32) | 是 | - | TenantName 快照时所属租户名称 |
 | rule_id | INT | 是 | - | RuleID 所属标签事件规则的 ID，删除规则时级联删除其历史版本 |
 | version | INT | 是 | - | Version 规则内的递增版本号，从 1 开始 |
 | name | VARCHAR(255) | 是 | - | Name 快照时的规则名称 |
@@ -38,7 +38,7 @@ TagEventRuleVersion 表示标签事件规则的历史版本快照。
 - 唯一索引：`rule_id`
 - 唯一索引：`version`
 - 普通索引：`rule_id`
-- 外键：`namespace`（foreignKey:NamespaceName；references:Name）
+- 外键：`tenant`（foreignKey:TenantName；references:Name）
 
 ## 相关参考
 

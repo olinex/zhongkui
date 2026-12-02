@@ -24,8 +24,8 @@ import (
 
 // RetrieveOptions 是 Retriever.Retrieve 的实现专属调用参数，经 retriever.Option 注入。
 type RetrieveOptions struct {
-	// NamespaceName 限定检索的命名空间（多租户隔离）
-	NamespaceName string
+	// TenantName 限定检索的租户（多租户隔离）
+	TenantName string
 	// DocIDs 限定检索的文档 ID 列表，为空表示不限定
 	DocIDs []uint
 	// Format 限定检索的知识文档格式分区（如 native_api / schema / capability / generated），
@@ -41,10 +41,10 @@ type RetrieveOptions struct {
 	Weights retrieval.FusionWeights
 }
 
-// WithNamespace 设置检索命名空间。
-func WithNamespace(namespaceName string) retriever.Option {
+// WithTenant 设置检索租户。
+func WithTenant(tenantName string) retriever.Option {
 	return retriever.WrapImplSpecificOptFn(func(o *RetrieveOptions) {
-		o.NamespaceName = namespaceName
+		o.TenantName = tenantName
 	})
 }
 
@@ -275,12 +275,12 @@ func toSchemaDocuments(results []*retrieval.RetrievalResult) []*schema.Document 
 			ID:      r.DocumentID,
 			Content: r.Content,
 			MetaData: map[string]any{
-				"documentID":    r.DocumentID,
-				"namespaceName": r.NamespaceName,
-				"title":         r.Title,
-				"chunkIndex":    r.ChunkIndex,
-				"score":         r.Score,
-				"complete":      r.Complete,
+				"documentID": r.DocumentID,
+				"tenantName": r.TenantName,
+				"title":      r.Title,
+				"chunkIndex": r.ChunkIndex,
+				"score":      r.Score,
+				"complete":   r.Complete,
 			},
 		})
 	}
