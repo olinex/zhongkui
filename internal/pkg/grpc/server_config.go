@@ -180,6 +180,14 @@ func (k *KeepaliveServerConfig) ToOptions() (g.ServerOption, g.ServerOption) {
 	return g.KeepaliveParams(params), g.KeepaliveEnforcementPolicy(policy)
 }
 
+// ReflectionServerConfig 定义 gRPC 反射服务（Server Reflection）的开关。
+// 反射会向任何能连上端口的客户端暴露完整的服务与方法清单，生产默认关闭；
+// 本地调试或需要 grpcurl 自省时可显式开启。
+type ReflectionServerConfig struct {
+	// Enabled 指示是否注册 gRPC 反射服务，默认 false。
+	Enabled bool `mapstructure:"enabled" default:"false" comment:"启用 gRPC 反射服务（暴露服务清单，生产建议关闭）"`
+}
+
 // HealthServerConfig 定义gRPC服务器的健康检查服务配置。
 // 这启用gRPC健康检查协议，允许外部系统监控服务器健康状态。
 type HealthServerConfig struct {
@@ -201,6 +209,10 @@ type ReporterFeedbackConfig struct {
 	// 该配置项本身就是租约值：默认 60s，取值范围 1s~1h（由 binding 约束）。
 	// 采集端请求里的 timeoutSeconds 不再决定服务端租约，避免客户端任意延长状态存活时间。
 	LeaseDuration time.Duration `mapstructure:"leaseDuration" default:"60s" binding:"min=1s,max=1h" comment:"Feedback 状态在 etcd 中的租约时长（默认 60s，取值范围 1s~1h；采集端请求中的 timeoutSeconds 不再生效）"`
+
+	// TaskTimeout 是 Feedback 投递的 pcap 解析任务在队列中的最长执行时间。
+	// 超时后 asynq 会取消任务上下文，避免异常任务无限占用 worker 槽位。
+	TaskTimeout time.Duration `mapstructure:"taskTimeout" default:"30m" binding:"min=1m,max=24h" comment:"pcap 解析任务最长执行时间（默认 30m，取值范围 1m~24h）"`
 }
 
 // ServerConfig 是gRPC服务器的主要配置结构。
@@ -218,6 +230,9 @@ type ServerConfig struct {
 
 	// Feedback 是 Reporter 服务端的状态反馈配置（仅 Reporter 服务使用）。
 	Feedback ReporterFeedbackConfig `mapstructure:"feedback" comment:"采集状态反馈（Feedback）配置"`
+
+	// Reflection 是 gRPC 反射服务的开关配置。
+	Reflection ReflectionServerConfig `mapstructure:"reflection" comment:"gRPC 反射服务配置"`
 
 	// 保活配置用于连接管理和健康监控。
 	// 控制连接超时、ping间隔和连接生命周期。

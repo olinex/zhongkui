@@ -536,7 +536,7 @@ sudo systemctl start zk-web zk-worker zk-grpc
 | `migrate up` 报 vector 相关错误 | PostgreSQL 未安装 pgvector；按 2.1 安装后在目标库执行 `CREATE EXTENSION IF NOT EXISTS vector` |
 | 大字段/快照写入失败 | S3 桶不存在或凭据错误；确认 `bucket` 已创建、`endpoint` 不含 `http://` |
 | `aws s3 mb` 报 `InvalidLocationConstraint` | AWS CLI 带了与服务端不一致的 region；命令加 `--region us-east-1`（RustFS/MinIO），并检查 `AWS_REGION` / `AWS_DEFAULT_REGION` |
-| 登录后立即掉线 | `[api.auth.cookie].domain` 与浏览器地址不一致；改为实际域名或 IP |
+| 登录后立即掉线 | `[api.auth.cookie].domain` 与浏览器地址不一致（留空为 host-only，通常最省心）；HTTPS 部署时 `secure` 必须为 `true`；确认反向代理未改写 Host |
 | 只有 web 健康检查可用 | worker/grpc 健康端口冲突；确认 19090/19091/19092 各不相同 |
 | 浏览器页面正常但接口 502 | 检查 `/etc/nginx/conf.d/zhongkui.conf` 是否由 `deploys/binary/nginx.conf.template` 生成，且 `/api/` 已反代到 `127.0.0.1:8080` |
 | 采集端无数据 | 检查网卡、capability、access-key 与 `[capture.resource]`；见[采集架构](../../generated/explanation/capture-architecture.md) |

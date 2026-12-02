@@ -121,8 +121,8 @@ func (m *Migrator) init() error {
 	if m.cfg.Driver != "clickhouse" {
 		return nil
 	}
-	// 因为 gorm 自动创建的 goose_db_version 存在兼容性问题，要确保ClickHouse数据库有表
-	// TODO: 等待后续版本修复
+	// ClickHouse 的 goose_db_version 需由本包显式建表：gorm 自动建出的表结构与
+	// goose 期望的版本表不一致（缺少 is_applied 等列），直接复用会导致版本读取失败。
 	if err := m.ensureVersionTable(); err != nil {
 		return errors.WithStack(err)
 	}

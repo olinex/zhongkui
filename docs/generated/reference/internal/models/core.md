@@ -666,29 +666,24 @@ type Capturer struct {
 ```
 
 <a name="Capturer.CreateWithConfig"></a>
-### func \(\*Capturer\) [CreateWithConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/capturer.go#L125>)
+### func \(\*Capturer\) [CreateWithConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/capturer.go#L124>)
 
 ```go
 func (c *Capturer) CreateWithConfig(db *database.DB, client *etcd.EtcdClient, cfg *reporter_v1.Config) error
 ```
 
-CreateWithConfig 创建采集器记录并存储其配置到 etcd 该方法在一个数据库事务中执行，确保数据库记录和 etcd 配置的一致性 参数:
+CreateWithConfig 创建采集器记录并存储其配置到 etcd 顺序为「先落库、后写 etcd」：etcd 配置只有在采集器记录存在时才有意义，因此写 etcd 失败时 删除刚创建的记录作为补偿，避免留下“库内无采集器、etcd 却有孤儿配置”的不一致状态。 反过来若进程在两次写之间崩溃，会留下一条没有配置的采集器记录，但该记录不可被采集端使用， 重试创建时由唯一约束暴露，属于可收敛的失败形态。 参数:
 
-- db: 数据库连接实例
+- db: 数据库连接实例（可携带请求上下文）
 - client: etcd 客户端实例
 - cfg: reporter 配置对象
 
 返回:
 
-- error: 创建过程中的错误，包括数据库操作错误和 etcd 操作错误
-
-注意:
-
-- 当前实现存在潜在的一致性问题：etcd Put 操作成功后，数据库事务可能因程序崩溃而回滚
-- 后续需要使用 saga 模式来保证跨系统的事务一致性
+- error: 落库、序列化或 etcd 写入失败时返回错误；补偿删除失败时错误信息同时包含两侧原因
 
 <a name="Capturer.DeleteWithConfig"></a>
-### func \(\*Capturer\) [DeleteWithConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/capturer.go#L181>)
+### func \(\*Capturer\) [DeleteWithConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/capturer.go#L186>)
 
 ```go
 func (c *Capturer) DeleteWithConfig(db *database.DB, client *etcd.EtcdClient) error
@@ -709,7 +704,7 @@ DeleteWithConfig 删除采集器记录及其在 etcd 中的配置 该方法在�
 - 与 CreateWithConfig 类似，存在跨系统事务一致性问题
 
 <a name="Capturer.GetConfig"></a>
-### func \(\*Capturer\) [GetConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/capturer.go#L211>)
+### func \(\*Capturer\) [GetConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/capturer.go#L216>)
 
 ```go
 func (c *Capturer) GetConfig(ctx context.Context, client *etcd.EtcdClient) (*reporter_v1.Config, error)
@@ -731,7 +726,7 @@ GetConfig 从 etcd 获取采集器的配置 该方法查询 etcd 中存储的采
 - 该方法仅从 etcd 读取配置，不涉及数据库操作
 
 <a name="Capturer.GetStatusList"></a>
-### func \(\*Capturer\) [GetStatusList](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/capturer.go#L242>)
+### func \(\*Capturer\) [GetStatusList](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/capturer.go#L247>)
 
 ```go
 func (c *Capturer) GetStatusList(ctx context.Context, client *etcd.EtcdClient) ([]*reporter_v1.Status, error)
@@ -763,7 +758,7 @@ func (m *Capturer) TableName() string
 TableName 返回 Capturer 对应的数据库表名。
 
 <a name="Capturer.UpdateConfig"></a>
-### func \(\*Capturer\) [UpdateConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/capturer.go#L155>)
+### func \(\*Capturer\) [UpdateConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/capturer.go#L160>)
 
 ```go
 func (c *Capturer) UpdateConfig(ctx context.Context, client *etcd.EtcdClient, cfg *reporter_v1.Config) error

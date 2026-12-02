@@ -50,9 +50,10 @@ type Config struct {
 	Source string `mapstructure:"source" default:"config" binding:"oneof=config kms" comment:"主密钥来源：config（配置文件）或 kms（密钥管理服务）"`
 
 	// ParentSecretKey 主密钥（仅当 Source="config" 时有效）
-	// 这是用于派生子密钥的根密钥，应妥善保管
-	// 生产环境强烈建议使用 KMS 而非此字段
-	ParentSecretKey string `mapstructure:"parent_secret_key" comment:"主密钥明文值（仅当 source 为 config 时使用）"`
+	// 这是用于派生子密钥的根密钥，应妥善保管。
+	// source=config 时必填，且须满足 secretKey 标签的强度要求（≥32 字节随机值、
+	// 不能是配置模板占位值）；source=kms 时不校验本字段。
+	ParentSecretKey string `mapstructure:"parent_secret_key" binding:"required_if=Source config,secretKey" comment:"主密钥明文值（仅当 source 为 config 时使用）"`
 
 	// PasswordBookPath 密码本文件路径
 	// 密码本是一个固定大小（65536 字节）的随机数据文件，用于提供密钥派生的盐值

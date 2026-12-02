@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"sync/atomic"
+	"time"
 
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
@@ -51,6 +52,119 @@ var allowLoopback atomic.Bool
 // 显式开关。它会削弱守卫能力，因此只能出现在 _test.go 中，生产代码不得调用。
 func AllowLoopbackForTest() {
 	allowLoopback.Store(true)
+}
+
+// CheckMetadataAddress 校验目标 URL 不指向云元数据等链路本地地址。
+//
+// 与 CheckURL 的区别：这里只拦截链路本地（含 169.254.169.254）、未指定、组播与广播地址，
+// 放行环回与私网。LLM 端点与 MCP 服务器通常就部署在 VPC / 集群内，若沿用 Webhook 的全私网
+// 拒绝策略会把正常部署一并拦死；而元数据地址在任何部署形态下都不该被业务出网访问。
+//
+// 参数:
+//   - ctx: 调用方上下文，用于约束 DNS 解析
+//   - raw: 待校验的 URL
+//
+// 返回值:
+//   - error: URL 非法、scheme 非 http/https 或解析结果命中元数据地址类别时返回错误
+func CheckMetadataAddress(ctx context.Context, raw string) error {
+	target, err := url.Parse(raw)
+	if err != nil {
+		return errors.New("egress: invalid url")
+	}
+	switch target.Scheme {
+	case base.SchemeHTTP, base.SchemeHTTPS:
+	default:
+		return errors.Newf("egress: unsupported url scheme %q", target.Scheme)
+	}
+	host := target.Hostname()
+	if host == "" {
+		return errors.New("egress: url has no host")
+	}
+	ips, err := lookupIPs(ctx, host)
+	if err != nil {
+		return err
+	}
+	for _, ip := range ips {
+		if restrictedMetadata(ip) {
+			return &addressNotAllowedError{ip: ip}
+		}
+	}
+	return nil
+}
+
+// MetadataGuardedDialContext 返回只拦截元数据地址的拨号函数：解析结果命中链路本地等类别即拒绝，
+// 其余地址（含环回与私网）按校验过的 IP 建连，兼顾 VPC 内模型/工具服务器与 DNS 重绑定防护。
+//
+// 参数:
+//   - dialer: 承载超时与保活参数的底层拨号器
+func MetadataGuardedDialContext(dialer *net.Dialer) func(ctx context.Context, network, address string) (net.Conn, error) {
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(address)
+		if err != nil {
+			return nil, errors.Wrapf(err, "egress: invalid dial address %q", address)
+		}
+		ips, err := lookupIPs(ctx, host)
+		if err != nil {
+			return nil, err
+		}
+		for _, ip := range ips {
+			if restrictedMetadata(ip) {
+				return nil, &addressNotAllowedError{ip: ip}
+			}
+		}
+		var lastErr error
+		for _, ip := range ips {
+			conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+			if err == nil {
+				return conn, nil
+			}
+			lastErr = err
+		}
+		return nil, errors.Wrapf(lastErr, "egress: dial %s", net.JoinHostPort(host, port))
+	}
+}
+
+// restrictedMetadata 判定地址是否属于「任何部署形态下都不应被业务访问」的类别。
+func restrictedMetadata(ip net.IP) bool {
+	switch {
+	case ip == nil:
+		return true
+	case ip.IsLinkLocalUnicast():
+		// 169.254/16（含云元数据 169.254.169.254）、fe80::/10
+		return true
+	case ip.IsUnspecified():
+		return true
+	case ip.IsMulticast():
+		return true
+	case ip.Equal(net.IPv4bcast):
+		return true
+	}
+	return false
+}
+
+// NewMetadataGuardedClient 返回仅拦截元数据地址的 HTTP 客户端，供 LLM / MCP 等「允许访问
+// VPC 内私网服务」的出网场景使用。timeout 为整请求超时（非正数表示不限制，适用于长连接流）。
+//
+// 与 NewClient 的差别只在地址策略：这里放行环回与私网，但仍拒绝链路本地（云元数据）等地址，
+// 并在拨号阶段按校验过的 IP 建连，避免 DNS 重绑定把请求导向元数据端点。
+//
+// 参数:
+//   - timeout: 整请求超时；非正数表示不施加整体超时
+func NewMetadataGuardedClient(timeout time.Duration) *http.Client {
+	dialer := &net.Dialer{KeepAlive: 30 * time.Second}
+	if timeout > 0 {
+		dialer.Timeout = timeout
+	}
+	return &http.Client{
+		Transport: &http.Transport{
+			DialContext:         MetadataGuardedDialContext(dialer),
+			MaxIdleConns:        32,
+			MaxIdleConnsPerHost: 8,
+			IdleConnTimeout:     90 * time.Second,
+			TLSHandshakeTimeout: 10 * time.Second,
+		},
+		Timeout: timeout,
+	}
 }
 
 // CheckURL 校验待出网的 URL 是否允许访问。

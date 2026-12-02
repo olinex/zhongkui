@@ -67,7 +67,7 @@ REDIS_IMAGE="${REDIS_IMAGE:-$(mirror_image redis:8.2.1)}"
 ETCD_IMAGE="${ETCD_IMAGE:-$(mirror_image quay.io/coreos/etcd:v3.6.5)}"
 CLICKHOUSE_IMAGE="${CLICKHOUSE_IMAGE:-$(mirror_image clickhouse:25.3.3)}"
 POSTGRES_IMAGE="${POSTGRES_IMAGE:-$(mirror_image pgvector/pgvector:pg17)}"
-RUSTFS_IMAGE="${RUSTFS_IMAGE:-$(mirror_image rustfs/rustfs:latest)}"
+RUSTFS_IMAGE="${RUSTFS_IMAGE:-$(mirror_image rustfs/rustfs@sha256:41fe89380f4120a337790c02af192c3fe7bb55c3edc2e6e9357b487b47c6ab21)}"
 
 # 返回镜像对应的环境变量名，用于拉取失败时提示覆盖方式
 image_var() {

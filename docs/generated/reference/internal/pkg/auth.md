@@ -7,19 +7,21 @@
 - [Constants](<#constants>)
 - [Variables](<#variables>)
 - [func AllDomains\(\) \[\]string](<#AllDomains>)
+- [func DigestBody\(body \[\]byte\) string](<#DigestBody>)
+- [func FeedbackChecksumPayload\(msg \*reporter\_v1.FeedbackRequest\) \(\[\]byte, error\)](<#FeedbackChecksumPayload>)
 - [func HTTPRequestMethod\(method, path string\) string](<#HTTPRequestMethod>)
-- [func SignHTTPAccessKey\(secret, accessKeyID, httpMethod, path string, timestampMs int64\) \(string, error\)](<#SignHTTPAccessKey>)
+- [func SignHTTPAccessKey\(secret, accessKeyID, httpMethod, path, bodyDigest string, timestampMs int64\) \(string, error\)](<#SignHTTPAccessKey>)
 - [func ValidateDomains\(domains \[\]string\) error](<#ValidateDomains>)
-- [func VerifyAccessKeySignature\(secret string, token \*AccessKeyToken\) \(bool, error\)](<#VerifyAccessKeySignature>)
+- [func VerifyAccessKeySignature\(secret string, token \*AccessKeyToken, bodyDigest string\) \(bool, error\)](<#VerifyAccessKeySignature>)
 - [type AccessKey](<#AccessKey>)
 - [type AccessKeyPool](<#AccessKeyPool>)
 - [type AccessKeyToken](<#AccessKeyToken>)
-  - [func NewAccessKeyToken\(secret, accessKeyID, method string, timestampMs int64\) \(\*AccessKeyToken, error\)](<#NewAccessKeyToken>)
+  - [func NewAccessKeyToken\(secret, accessKeyID, method, bodyDigest string, timestampMs int64\) \(\*AccessKeyToken, error\)](<#NewAccessKeyToken>)
   - [func ParseAccessKeyToken\(raw string\) \(\*AccessKeyToken, error\)](<#ParseAccessKeyToken>)
   - [func \(t \*AccessKeyToken\) String\(\) string](<#AccessKeyToken.String>)
 - [type Principal](<#Principal>)
-  - [func AuthenticateAccessKey\(ctx context.Context, pool AccessKeyPool, rawToken, expectedMethod string\) \(\*Principal, error\)](<#AuthenticateAccessKey>)
-  - [func AuthenticateAccessKeyForDomain\(ctx context.Context, pool AccessKeyPool, rawToken, expectedMethod, domain string\) \(\*Principal, error\)](<#AuthenticateAccessKeyForDomain>)
+  - [func AuthenticateAccessKey\(ctx context.Context, pool AccessKeyPool, rawToken, expectedMethod, bodyDigest string\) \(\*Principal, error\)](<#AuthenticateAccessKey>)
+  - [func AuthenticateAccessKeyForDomain\(ctx context.Context, pool AccessKeyPool, rawToken, expectedMethod, domain, bodyDigest string\) \(\*Principal, error\)](<#AuthenticateAccessKeyForDomain>)
   - [func \(p \*Principal\) HasDomain\(domain string\) bool](<#Principal.HasDomain>)
   - [func \(p \*Principal\) HasTenant\(tenant string\) bool](<#Principal.HasTenant>)
 
@@ -87,7 +89,7 @@ var (
 ```
 
 <a name="AllDomains"></a>
-## func [AllDomains](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L52>)
+## func [AllDomains](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L57>)
 
 ```go
 func AllDomains() []string
@@ -95,8 +97,35 @@ func AllDomains() []string
 
 AllDomains 返回全部合法的可用领域取值。
 
+<a name="DigestBody"></a>
+## func [DigestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L222>)
+
+```go
+func DigestBody(body []byte) string
+```
+
+DigestBody 返回请求体的 SHA\-256 十六进制摘要，作为访问密钥签名原文的 bodyDigest 段。 无请求体（如 gRPC 流建立阶段）传 nil 得到空串。
+
+<a name="FeedbackChecksumPayload"></a>
+## func [FeedbackChecksumPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/reporter_checksum.go#L22>)
+
+```go
+func FeedbackChecksumPayload(msg *reporter_v1.FeedbackRequest) ([]byte, error)
+```
+
+FeedbackChecksumPayload 返回 FeedbackRequest 的待签名原文：先清空 checksum，再做确定性 proto 编码。清空 checksum 是为了避免「签名包含签名自身」的递归；确定性编码保证同一消息 在两端的字节序列一致，不受 map 字段遍历顺序影响。
+
+参数:
+
+- msg: 待签名的 Feedback 消息
+
+返回值:
+
+- \[\]byte: 可直接交给 HMAC\-SHA256 的原文
+- error: 消息为 nil 或编码失败时返回错误
+
 <a name="HTTPRequestMethod"></a>
-## func [HTTPRequestMethod](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L237>)
+## func [HTTPRequestMethod](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L255>)
 
 ```go
 func HTTPRequestMethod(method, path string) string
@@ -105,16 +134,16 @@ func HTTPRequestMethod(method, path string) string
 HTTPRequestMethod 返回 Web 接口层令牌使用的方法标识，把 HTTP 方法与路径绑定在一起， 避免签名被复用到其他接口。
 
 <a name="SignHTTPAccessKey"></a>
-## func [SignHTTPAccessKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L243>)
+## func [SignHTTPAccessKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L261>)
 
 ```go
-func SignHTTPAccessKey(secret, accessKeyID, httpMethod, path string, timestampMs int64) (string, error)
+func SignHTTPAccessKey(secret, accessKeyID, httpMethod, path, bodyDigest string, timestampMs int64) (string, error)
 ```
 
 SignHTTPAccessKey 为一次 Web 接口调用签发 X\-Access\-Key 请求头取值。 与 gRPC 的 AccessKeySecretPerRPCCredentials 共用同一令牌格式与签名原文。
 
 <a name="ValidateDomains"></a>
-## func [ValidateDomains](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L59>)
+## func [ValidateDomains](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L64>)
 
 ```go
 func ValidateDomains(domains []string) error
@@ -123,16 +152,16 @@ func ValidateDomains(domains []string) error
 ValidateDomains 校验领域取值是否合法。 只校验取值本身：空切片返回 nil（是否需要非空由调用方决定，例如创建访问密钥时必须显式指定）， 出现未知领域时返回 ErrAccessKeyDomainInvalid。
 
 <a name="VerifyAccessKeySignature"></a>
-## func [VerifyAccessKeySignature](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L258>)
+## func [VerifyAccessKeySignature](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L278>)
 
 ```go
-func VerifyAccessKeySignature(secret string, token *AccessKeyToken) (bool, error)
+func VerifyAccessKeySignature(secret string, token *AccessKeyToken, bodyDigest string) (bool, error)
 ```
 
-VerifyAccessKeySignature 校验令牌签名与令牌内容是否匹配。
+VerifyAccessKeySignature 校验令牌签名与令牌内容是否匹配。 bodyDigest 必须与签发时使用的摘要一致，否则视为签名不匹配。
 
 <a name="AccessKey"></a>
-## type [AccessKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L101-L114>)
+## type [AccessKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L106-L119>)
 
 AccessKey 表示单个访问密钥的只读视图。
 
@@ -154,7 +183,7 @@ type AccessKey interface {
 ```
 
 <a name="AccessKeyPool"></a>
-## type [AccessKeyPool](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L117-L124>)
+## type [AccessKeyPool](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L122-L129>)
 
 AccessKeyPool 定义访问密钥的查询与状态维护能力。
 
@@ -170,7 +199,7 @@ type AccessKeyPool interface {
 ```
 
 <a name="AccessKeyToken"></a>
-## type [AccessKeyToken](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L160-L171>)
+## type [AccessKeyToken](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L167-L178>)
 
 AccessKeyToken 是访问密钥签名令牌的解析结果，格式与 gRPC 协议一致。
 
@@ -190,16 +219,16 @@ type AccessKeyToken struct {
 ```
 
 <a name="NewAccessKeyToken"></a>
-### func [NewAccessKeyToken](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L215>)
+### func [NewAccessKeyToken](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L233>)
 
 ```go
-func NewAccessKeyToken(secret, accessKeyID, method string, timestampMs int64) (*AccessKeyToken, error)
+func NewAccessKeyToken(secret, accessKeyID, method, bodyDigest string, timestampMs int64) (*AccessKeyToken, error)
 ```
 
-NewAccessKeyToken 为一次请求签发访问密钥签名令牌（含自动生成 nonce）。 method 是方法标识：gRPC 传完整方法名，Web 用 HTTPRequestMethod 生成。
+NewAccessKeyToken 为一次请求签发访问密钥签名令牌（含自动生成 nonce）。 method 是方法标识：gRPC 传完整方法名，Web 用 HTTPRequestMethod 生成； bodyDigest 是 DigestBody 的结果，无请求体时传空串。
 
 <a name="ParseAccessKeyToken"></a>
-### func [ParseAccessKeyToken](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L187>)
+### func [ParseAccessKeyToken](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L194>)
 
 ```go
 func ParseAccessKeyToken(raw string) (*AccessKeyToken, error)
@@ -208,7 +237,7 @@ func ParseAccessKeyToken(raw string) (*AccessKeyToken, error)
 ParseAccessKeyToken 解析访问密钥签名令牌。 签名值内部含冒号，因此使用 strings.SplitN\(raw, ":", 5\)，仅切出固定五段。
 
 <a name="AccessKeyToken.String"></a>
-### func \(\*AccessKeyToken\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L174>)
+### func \(\*AccessKeyToken\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L181>)
 
 ```go
 func (t *AccessKeyToken) String() string
@@ -217,12 +246,14 @@ func (t *AccessKeyToken) String() string
 String 将令牌格式化为请求头取值形式。
 
 <a name="Principal"></a>
-## type [Principal](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L128-L135>)
+## type [Principal](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L133-L142>)
 
-Principal 是一次访问密钥认证成功后的凭据主体。 除密钥所属用户外还携带密钥的可用领域与生效租户，供各服务适配器在进入业务处理前做门禁。
+Principal 是一次访问密钥认证成功后的凭据主体。 除密钥所属用户外还携带密钥标识、可用领域与生效租户，供各服务适配器在进入业务处理前做门禁。
 
 ```go
 type Principal struct {
+    // KeyID 是本次认证使用的访问密钥标识，流式接口据此取回密钥以校验逐消息签名。
+    KeyID string
     // UserID 是密钥所属用户的统一标识。
     UserID string
     // Domains 是密钥的可用领域，取值见 DomainWeb / DomainReporter。
@@ -233,10 +264,10 @@ type Principal struct {
 ```
 
 <a name="AuthenticateAccessKey"></a>
-### func [AuthenticateAccessKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L282-L286>)
+### func [AuthenticateAccessKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L302-L306>)
 
 ```go
-func AuthenticateAccessKey(ctx context.Context, pool AccessKeyPool, rawToken, expectedMethod string) (*Principal, error)
+func AuthenticateAccessKey(ctx context.Context, pool AccessKeyPool, rawToken, expectedMethod, bodyDigest string) (*Principal, error)
 ```
 
 AuthenticateAccessKey 执行访问密钥签名鉴权的完整校验流程，gRPC 与 Web 接口层共用。
@@ -256,10 +287,10 @@ AuthenticateAccessKey 执行访问密钥签名鉴权的完整校验流程，gRPC
 - error: 失败时返回上面的原因哨兵，调用方据此映射具体错误码
 
 <a name="AuthenticateAccessKeyForDomain"></a>
-### func [AuthenticateAccessKeyForDomain](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L349-L353>)
+### func [AuthenticateAccessKeyForDomain](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L371-L375>)
 
 ```go
-func AuthenticateAccessKeyForDomain(ctx context.Context, pool AccessKeyPool, rawToken, expectedMethod, domain string) (*Principal, error)
+func AuthenticateAccessKeyForDomain(ctx context.Context, pool AccessKeyPool, rawToken, expectedMethod, domain, bodyDigest string) (*Principal, error)
 ```
 
 AuthenticateAccessKeyForDomain 先按 AuthenticateAccessKey 完成签名鉴权，再校验密钥的可用领域 是否覆盖当前服务。领域鉴权与用户权限体系不在一个层面，属 access key 特有：这里只判断「该凭据能否 进入当前服务」，通过后由各服务自身的用户权限逻辑（RBAC / 资源归属）继续授权。
@@ -273,6 +304,7 @@ domain 为空时不做领域校验（保持通用性，适用于尚未区分领�
 - rawToken: 请求携带的签名令牌原文
 - expectedMethod: 期望的方法标识（gRPC 完整方法名 / Web 的 "METHOD path"）
 - domain: 当前服务要求的领域，取值见 DomainWeb / DomainReporter
+- bodyDigest: 请求体摘要；gRPC 流建立阶段拿不到消息体时传空串
 
 返回值：
 
@@ -280,7 +312,7 @@ domain 为空时不做领域校验（保持通用性，适用于尚未区分领�
 - error: 认证失败返回 AuthenticateAccessKey 的原因哨兵，领域不匹配返回 ErrAccessKeyDomainForbidden
 
 <a name="Principal.HasDomain"></a>
-### func \(\*Principal\) [HasDomain](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L138>)
+### func \(\*Principal\) [HasDomain](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L145>)
 
 ```go
 func (p *Principal) HasDomain(domain string) bool
@@ -289,7 +321,7 @@ func (p *Principal) HasDomain(domain string) bool
 HasDomain 报告主体是否具备指定领域，nil receiver 或领域列表为空时返回 false。
 
 <a name="Principal.HasTenant"></a>
-### func \(\*Principal\) [HasTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L152>)
+### func \(\*Principal\) [HasTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/auth/access_key.go#L159>)
 
 ```go
 func (p *Principal) HasTenant(tenant string) bool

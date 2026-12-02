@@ -1,11 +1,8 @@
 import type { AxiosPromise } from "axios";
-import { current_base_url, getJwtHeader, request } from "./base";
+import { current_base_url, request } from "./base";
 
 import { useAppStore } from "@/stores/app";
-import { localManager } from "@/stores/local";
 import { HttpHeader } from "@/types";
-
-import { X_JWT_HEADER_NAME } from "./@types/base";
 
 import type { SearchIn } from "@/components/@types/table";
 import type { FlexIDs } from "./@types/admin";
@@ -35,21 +32,15 @@ import type {
 
 // ---- 知识库文档 ----
 export function knowledgeDocumentListGet(data: SearchIn): AxiosPromise {
-  return request.post("/ai/doc/list", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/ai/doc/list", data);
 }
 
 export function knowledgeDocumentListOptions(): AxiosPromise {
-  return request.options("/ai/doc/list", {
-    headers: getJwtHeader(),
-  });
+  return request.options("/ai/doc/list");
 }
 
 export function knowledgeDocumentCreate(data: KnowledgeDocumentCreateIn): AxiosPromise {
-  return request.post("/ai/doc/create", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/ai/doc/create", data);
 }
 
 // knowledgeDocumentUpload 导入文档原件：以 multipart/form-data 提交，字段 title 可选（缺省取
@@ -57,96 +48,52 @@ export function knowledgeDocumentCreate(data: KnowledgeDocumentCreateIn): AxiosP
 // 须最后 append file（与 apis/datasource.ts 的 buildCreateForm 范式一致）；出参 data 为
 // KnowledgeDocumentUploadOut（新建文档 id 与 pending 状态）。
 export function knowledgeDocumentUpload(formData: FormData): AxiosPromise {
-  return request.post("/ai/doc/upload", formData, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/ai/doc/upload", formData);
 }
 
 export function knowledgeDocumentDetailGet(id: number): AxiosPromise {
-  return request.post(
-    `/ai/doc/${id}/get`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/ai/doc/${id}/get`, {});
 }
 
 export function knowledgeDocumentUpdate(id: number, data: KnowledgeDocumentUpdateIn): AxiosPromise {
-  return request.post(`/ai/doc/${id}/update`, data, {
-    headers: getJwtHeader(),
-  });
+  return request.post(`/ai/doc/${id}/update`, data);
 }
 
 export function knowledgeDocumentDelete(ids: FlexIDs): AxiosPromise {
-  return request.post(
-    "/ai/doc/delete",
-    { ids },
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post("/ai/doc/delete", { ids });
 }
 
 export function knowledgeDocumentReindex(id: number): AxiosPromise {
-  return request.post(
-    `/ai/doc/${id}/reindex`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/ai/doc/${id}/reindex`, {});
 }
 
 // 知识库文档分块明细：读取该文档分块并返回索引摘要与逐块明细（读路径不要求 AI 能力已启用）
 export function knowledgeDocumentChunksGet(id: number): AxiosPromise {
-  return request.post(
-    `/ai/doc/${id}/chunks`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/ai/doc/${id}/chunks`, {});
 }
 
 // 系统租户知识库文档列表：系统内置租户的只读接口，数据范围恒为系统租户
 // （不取自客户端租户），供知识库页「系统知识库（只读）」视图读取列表。
 export function knowledgeSystemDocumentListGet(data: SearchIn): AxiosPromise {
-  return request.post("/ai/doc/system/list", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/ai/doc/system/list", data);
 }
 
 // 系统租户知识库文档列表参数：与列表接口同源的只读接口，供「系统知识库（只读）」
 // 视图预取筛选项 / 字段元信息，数据范围恒为系统租户。
 export function knowledgeSystemDocumentListOptions(): AxiosPromise {
-  return request.options("/ai/doc/system/list", {
-    headers: getJwtHeader(),
-  });
+  return request.options("/ai/doc/system/list");
 }
 
 // 系统租户知识库文档详情：系统内置租户的只读接口，数据范围恒为系统租户，
 // 供引用溯源详情页读取来源文档正文。
 export function knowledgeSystemDocumentDetailGet(id: number): AxiosPromise {
-  return request.post(
-    `/ai/doc/system/${id}/get`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/ai/doc/system/${id}/get`, {});
 }
 
 // 系统租户知识库文档分块明细：系统内置租户的只读接口，数据范围恒为系统租户，
 // 供引用溯源详情页读取来源文档分块明细。
 export function knowledgeSystemDocumentChunksGet(id: number): AxiosPromise {
-  return request.post(
-    `/ai/doc/system/${id}/chunks`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/ai/doc/system/${id}/chunks`, {});
 }
 
 // knowledgeDocumentDownload 下载导入文档原件：响应为二进制流（不走 getResponse 的 JSON 成功
@@ -158,7 +105,6 @@ export function knowledgeDocumentDownload(id: number): AxiosPromise {
     {},
     {
       headers: {
-        ...getJwtHeader(),
         Accept: "application/octet-stream",
       },
       responseType: "blob",
@@ -168,24 +114,12 @@ export function knowledgeDocumentDownload(id: number): AxiosPromise {
 
 // 检索试运行参数默认值（来自后端 [llm].rerank 配置，供前端对话框预填展示）
 export function knowledgeRetrievalOptions(): AxiosPromise {
-  return request.post(
-    "/ai/retrieval/options",
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post("/ai/retrieval/options", {});
 }
 
 // ---- AI 会话 ----
 export function agentSessionListGet(): AxiosPromise {
-  return request.post(
-    "/ai/session/list",
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post("/ai/session/list", {});
 }
 
 // agentSessionCreate 创建会话：后端会据首个问题同步调用 LLM 生成会话主题，
@@ -193,7 +127,6 @@ export function agentSessionListGet(): AxiosPromise {
 // 请求被中止后 getResponse 无成功/失败回调可触发，前端既不建流也无提示（会话已在后端创建）。
 export function agentSessionCreate(data: AgentSessionCreateIn): AxiosPromise {
   return request.post("/ai/session/create", data, {
-    headers: getJwtHeader(),
     timeout: 60000,
   });
 }
@@ -202,7 +135,6 @@ export function agentSessionCreate(data: AgentSessionCreateIn): AxiosPromise {
 // 该接口在后端单轮调用 LLM，故显式覆盖 axios 实例的全局短超时（60s），避免模型响应稍慢被误判失败。
 export function agentPromptOptimize(data: AgentPromptOptimizeIn): AxiosPromise {
   return request.post("/ai/prompt/optimize", data, {
-    headers: getJwtHeader(),
     timeout: 60000,
   });
 }
@@ -210,168 +142,98 @@ export function agentPromptOptimize(data: AgentPromptOptimizeIn): AxiosPromise {
 // agentSessionBranch 以某轮对话为结尾分支出新会话：把该轮及之前的全部消息复制到新会话，
 // 出参 data 为新建的会话项，前端据其切换到新会话。
 export function agentSessionBranch(id: number, data: AgentSessionBranchIn): AxiosPromise {
-  return request.post(`/ai/session/${id}/branch`, data, {
-    headers: getJwtHeader(),
-  });
+  return request.post(`/ai/session/${id}/branch`, data);
 }
 
 export function agentSessionDetailGet(id: number): AxiosPromise {
-  return request.post(
-    `/ai/session/${id}/get`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/ai/session/${id}/get`, {});
 }
 
 export function agentSessionRename(id: number, data: AgentSessionRenameIn): AxiosPromise {
-  return request.post(`/ai/session/${id}/rename`, data, {
-    headers: getJwtHeader(),
-  });
+  return request.post(`/ai/session/${id}/rename`, data);
 }
 
 // agentSessionValveSet 更新单个会话的审核阀门：返回更新后的会话项（与 rename 同风格）
 export function agentSessionValveSet(id: number, data: AgentSessionValveIn): AxiosPromise {
-  return request.post(`/ai/session/${id}/valve`, data, {
-    headers: getJwtHeader(),
-  });
+  return request.post(`/ai/session/${id}/valve`, data);
 }
 
 export function agentSessionDelete(id: number): AxiosPromise {
-  return request.post(
-    `/ai/session/${id}/delete`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/ai/session/${id}/delete`, {});
 }
 
 export function agentMessageListGet(id: number): AxiosPromise {
-  return request.post(
-    `/ai/session/${id}/messages`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/ai/session/${id}/messages`, {});
 }
 
 // agentMessageTruncate 从某一轮用户消息起截断会话消息：删除该轮提问（按其用户在会话内的序号定位）
 // 及其之后的全部消息。供「回退 / 删除到某一轮对话」使用。
 export function agentMessageTruncate(id: number, data: AgentMessageTruncateIn): AxiosPromise {
-  return request.post(`/ai/session/${id}/messages/truncate`, data, {
-    headers: getJwtHeader(),
-  });
+  return request.post(`/ai/session/${id}/messages/truncate`, data);
 }
 
 // ---- 长期记忆 ----
 export function agentMemoryListGet(data: SearchIn): AxiosPromise {
-  return request.post("/ai/memory/list", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/ai/memory/list", data);
 }
 
 export function agentMemoryListOptions(): AxiosPromise {
-  return request.options("/ai/memory/list", {
-    headers: getJwtHeader(),
-  });
+  return request.options("/ai/memory/list");
 }
 
 export function agentMemoryDetailGet(id: number): AxiosPromise {
-  return request.post(
-    `/ai/memory/${id}/get`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/ai/memory/${id}/get`, {});
 }
 
 export function agentMemoryDelete(ids: FlexIDs): AxiosPromise {
-  return request.post(
-    "/ai/memory/delete",
-    { ids },
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post("/ai/memory/delete", { ids });
 }
 
 export function agentMemoryStatusSet(id: number, data: AgentMemoryStatusIn): AxiosPromise {
-  return request.post(`/ai/memory/${id}/status`, data, {
-    headers: getJwtHeader(),
-  });
+  return request.post(`/ai/memory/${id}/status`, data);
 }
 
 // ---- AI 技能 ----
 export function agentSkillListGet(data: SearchIn): AxiosPromise {
-  return request.post("/ai/skill/list", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/ai/skill/list", data);
 }
 
 export function agentSkillListOptions(): AxiosPromise {
-  return request.options("/ai/skill/list", {
-    headers: getJwtHeader(),
-  });
+  return request.options("/ai/skill/list");
 }
 
 // agentSkillOptionsGet 拉取聊天框技能选择器选项：合并跨租户内置技能与当前租户已启用技能
 export function agentSkillOptionsGet(): AxiosPromise {
-  return request.post("/ai/skill/options", {}, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/ai/skill/options", {});
 }
 
 export function agentSkillDetailGet(id: number): AxiosPromise {
-  return request.post(
-    `/ai/skill/${id}/get`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/ai/skill/${id}/get`, {});
 }
 
 // agentSkillCreate 创建技能：周期能力、输入字段与固定参数随请求一次落库。
 export function agentSkillCreate(data: AgentSkillCreateIn): AxiosPromise {
-  return request.post("/ai/skill/create", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/ai/skill/create", data);
 }
 
 // agentSkillUpdate 更新技能：全部定义字段整体覆盖。
 export function agentSkillUpdate(id: number, data: AgentSkillUpdateIn): AxiosPromise {
-  return request.post(`/ai/skill/${id}/update`, data, {
-    headers: getJwtHeader(),
-  });
+  return request.post(`/ai/skill/${id}/update`, data);
 }
 
 export function agentSkillDelete(ids: FlexIDs): AxiosPromise {
-  return request.post(
-    "/ai/skill/delete",
-    { ids },
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post("/ai/skill/delete", { ids });
 }
 
 export function agentSkillStatusSet(id: number, data: AgentSkillStatusIn): AxiosPromise {
-  return request.post(`/ai/skill/${id}/status`, data, {
-    headers: getJwtHeader(),
-  });
+  return request.post(`/ai/skill/${id}/status`, data);
 }
 
 // ---- AI 状态 ----
 // agentStatusGet 查询 AI 助手状态；显式传入 sessionID 时请求体携带该会话 ID，
 // 后端据此在出参中回带该会话的在途运行态（AgentStatusOut.liveRun，无在途运行时为 null）。
 export function agentStatusGet(sessionID?: number): AxiosPromise {
-  return request.post("/ai/status", sessionID ? { sessionID } : {}, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/ai/status", sessionID ? { sessionID } : {});
 }
 
 // ---- 流式响应（SSE，原生 fetch 实现）----
@@ -461,8 +323,9 @@ function streamSSE(
           // 租户可能包含非 ASCII 字符，请求头仅允许 Latin-1，故先 URL 编码
           // （与 base.ts 拦截器行为一致，后端 TenantResolveMiddleware 会相应解码）。
           [HttpHeader.TENANT]: encodeURIComponent(store.tenant),
-          [X_JWT_HEADER_NAME]: localManager.getJwt() || "",
         },
+        // 认证凭据在 HttpOnly Cookie 中：跨源请求需显式携带 Cookie（同源时浏览器默认携带）
+        credentials: "include",
         body: method === "POST" ? JSON.stringify(body) : undefined,
       });
       if (!rsp.ok) {
@@ -529,9 +392,7 @@ export function agentInteractionReopen(
   sessionID: number,
   data: AgentInteractionReopenIn,
 ): AxiosPromise {
-  return request.post(`/ai/agent/${sessionID}/interaction/reopen`, data, {
-    headers: getJwtHeader(),
-  });
+  return request.post(`/ai/agent/${sessionID}/interaction/reopen`, data);
 }
 
 // ---- 领域事件流（SSE）----
@@ -566,8 +427,9 @@ function streamAssistantSSE(
           [HttpHeader.ACCEPT_LANGUAGE]: store.language,
           [HttpHeader.CONTENT_LANGUAGE]: store.language,
           [HttpHeader.TENANT]: encodeURIComponent(store.tenant),
-          [X_JWT_HEADER_NAME]: localManager.getJwt() || "",
         },
+        // 认证凭据在 HttpOnly Cookie 中：跨源请求需显式携带 Cookie（同源时浏览器默认携带）
+        credentials: "include",
         body: method === "POST" ? JSON.stringify(body) : undefined,
       });
       if (rsp.status === 204) {
@@ -703,13 +565,7 @@ export function assistantCompactStream(
 }
 
 export function agentAbort(sessionID: number): AxiosPromise {
-  return request.post(
-    `/ai/agent/${sessionID}/abort`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/ai/agent/${sessionID}/abort`, {});
 }
 
 // knowledgeRetrievalDryRunStream 启动 POST /ai/retrieval/dry-run 的 SSE 流式检索试运行，

@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"time"
@@ -33,6 +35,8 @@ import (
 const defaultConfigHeader = `# zhongkui 默认配置文件
 # 本文件由 ` + "`zki create default-config`" + ` 依据配置结构体自动生成，字段与注释随代码结构同步，
 # 标记为 <...> 的占位值请替换为实际值后再启动服务。
+# 注意：crypto.parent_secret_key 每次生成为新的随机值，请立即备份；重新生成配置会得到新密钥，
+# 已加密的历史数据将无法解密。
 `
 
 // defaultConfig 是生成默认配置文件所用的根结构体。
@@ -91,6 +95,16 @@ type namedGrpcClientConfig struct {
 	Reporter grpc.ClientConfig `mapstructure:"reporter"`
 }
 
+// randomParentSecretKey 生成 32 字节随机主密钥的十六进制表示（64 字符）。
+// 生成失败说明系统熵源不可用，属于无法继续的启动期错误，直接 panic 暴露。
+func randomParentSecretKey() string {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		panic("cannot generate crypto parent secret key: " + err.Error())
+	}
+	return hex.EncodeToString(buf)
+}
+
 // newDefaultConfig 构造默认配置实例。
 //
 // 先由结构体 default 标签补齐全部默认值，再覆盖少量常用值：覆盖必须放在默认值之后，
@@ -99,15 +113,17 @@ func newDefaultConfig() *defaultConfig {
 	cfg := &defaultConfig{}
 	_ = defaults.Set(cfg)
 
-	// crypto
+	// crypto：主密钥直接生成随机值，避免把模板占位符带到运行环境
 	cfg.Crypto.Source = "config"
-	cfg.Crypto.ParentSecretKey = "<your-32-byte-secret-key>"
+	cfg.Crypto.ParentSecretKey = randomParentSecretKey()
 	cfg.Crypto.PasswordBookPath = "certs/password-book.bin"
 
 	// api
 	cfg.API.FrontendBaseURL = "http://127.0.0.1:8000"
 	cfg.API.InternalBaseURL = "http://127.0.0.1:8080"
-	cfg.API.Auth.Cookie.Domain = "127.0.0.1"
+	// Cookie 采用 host-only：不写死开发域名，由实际访问主机决定作用域，
+	// 使 localhost 与 127.0.0.1 两种开发入口都能正常携带令牌。
+	cfg.API.Auth.Cookie.Domain = ""
 	cfg.API.Secure.CORS.AllowOrigins = []string{"http://127.0.0.1:8000", "http://localhost:8000"}
 
 	// capture

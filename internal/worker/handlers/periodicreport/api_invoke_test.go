@@ -39,7 +39,7 @@ func TestAPIInvoker_SignsRequest(t *testing.T) {
 			signErr = err
 		} else {
 			var ok bool
-			ok, signErr = authpkg.VerifyAccessKeySignature(secret, token)
+			ok, signErr = authpkg.VerifyAccessKeySignature(secret, token, authpkg.DigestBody(body))
 			if signErr == nil && !ok {
 				signErr = fmt.Errorf("signature does not match")
 			}

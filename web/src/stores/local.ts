@@ -1,5 +1,3 @@
-import Cookies from "js-cookie";
-
 import { SupportLanguage } from "@/types";
 import { match as matchLocale } from "@formatjs/intl-localematcher";
 
@@ -9,8 +7,6 @@ export const LIGHT_THEME: string = "light";
 
 const TENANT_KEY: string = "tenant";
 export const DEFAULT_NAMESAPCE: string = "default";
-
-const JWT_KEY: string = "jwtoken";
 
 // 侧边栏固定展开偏好（true 时导航抽屉固定展开，不随鼠标悬停收起）
 const NAV_PINNED_KEY: string = "nav-pinned";
@@ -164,22 +160,6 @@ export const localManager = {
   // 清除某会话的待发提问队列（会话删除时调用，避免留下孤儿记录）
   clearAgentQueue(sessionID: number): void {
     localStorage.removeItem(`${AGENT_QUEUE_KEY_PREFIX}${sessionID}`);
-  },
-
-  getJwt(): string | void {
-    // 优先读取 localStorage 中的令牌，其次回退到 Cookie。
-    // Cookie 受主机作用域限制（如 localhost 与 127.0.0.1 互不可见），
-    // 而 localStorage 与页面源一致，可跨主机部署场景下可靠读取
-    return localStorage.getItem(JWT_KEY) || Cookies.get(JWT_KEY);
-  },
-
-  setJwt(jwt: string): void {
-    localStorage.setItem(JWT_KEY, jwt);
-  },
-
-  removeJwt(): void {
-    localStorage.removeItem(JWT_KEY);
-    Cookies.remove(JWT_KEY);
   },
 
   getLanguage(): SupportLanguage {

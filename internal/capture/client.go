@@ -69,6 +69,7 @@ import (
 	"github.com/pterm/pterm"
 	"zhongkuisec.com/zhongkui/internal/capture/totel"
 	"zhongkuisec.com/zhongkui/internal/capture/wire"
+	"zhongkuisec.com/zhongkui/internal/pkg/auth"
 	"zhongkuisec.com/zhongkui/internal/pkg/errgroupx"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
@@ -106,6 +107,10 @@ type CaptureClient struct {
 	// 通过gRPC流实现实时配置更新和状态同步
 	client reporter_v1.ReporterServiceClient
 
+	// signer 流消息签名器：Feedback 是客户端流，鉴权只覆盖方法名，
+	// 每条消息需再用访问密钥签名一次以覆盖消息体；为 nil 时视为装配错误。
+	signer MessageSigner
+
 	// s3 S3客户端，用于与S3兼容的对象存储服务进行交互
 	// 负责将压缩后的数据包文件上传到对象存储，并设置过期时间
 	// 支持多区域、多桶配置，确保数据持久性和可用性
@@ -123,6 +128,13 @@ type CaptureClient struct {
 
 	// statsInterval 统计信息打印间隔，仅在 stats 不为 nil 时生效
 	statsInterval time.Duration
+}
+
+// MessageSigner 为流式消息提供签名能力。
+// 生产实现是 *grpc.Client：它持有访问密钥明文，并用同一密钥为每条 Feedback 消息计算 HMAC。
+type MessageSigner interface {
+	// SignMessage 返回 payload 的 HMAC-SHA256 签名（带算法前缀）。
+	SignMessage(payload []byte) ([]byte, error)
 }
 
 // NewCaptureClient 创建新的抓包客户端实例，初始化所有必要组件和通道
@@ -154,11 +166,12 @@ type CaptureClient struct {
 //	s3Client := s3.NewS3Client(config)
 //	cfg := capture.LoadConfig()
 //	client := capture.NewCaptureClient(logger, grpcClient, s3Client, cfg)
-func NewCaptureClient(logger *logging.Logger, client reporter_v1.ReporterServiceClient, s3 *s3.S3Client, cfg *Config) *CaptureClient {
+func NewCaptureClient(logger *logging.Logger, client reporter_v1.ReporterServiceClient, signer MessageSigner, s3 *s3.S3Client, cfg *Config) *CaptureClient {
 	totel.InitMetrics()
 	return &CaptureClient{
 		logger: logger,
 		client: client,
+		signer: signer,
 		s3:     s3,
 		cfg:    cfg,
 	}
@@ -642,7 +655,7 @@ func (cc *CaptureClient) feedback(ctx context.Context, sessionID serializer.HexU
 		}
 
 		snapshot := mutex.snapshot()
-		err := stream.Send(&reporter_v1.FeedbackRequest{
+		request := &reporter_v1.FeedbackRequest{
 			Timestamp: n.ts.UnixMilli(),
 			Resource:  cc.cfg.Resource.ToGRPC(),
 			SessionId: sessionID.String(),
@@ -654,7 +667,22 @@ func (cc *CaptureClient) feedback(ctx context.Context, sessionID serializer.HexU
 			TimeoutSeconds: int64(cc.cfg.Feedback.TolerateIntervalTimeout().Seconds()),
 			Uploaded:       uploaded,
 			SecretKey:      n.cryptoKey,
-		})
+		}
+		// 逐消息签名：流建立时的鉴权只覆盖方法名，消息体必须由每条消息自己的 checksum 覆盖，
+		// 否则中间人可在同一流内篡改 uploaded/secret_key 等字段。
+		if cc.signer == nil {
+			return errors.New("capture: feedback message signer is not configured")
+		}
+		payload, signErr := auth.FeedbackChecksumPayload(request)
+		if signErr != nil {
+			return errors.WithStack(signErr)
+		}
+		checksum, signErr := cc.signer.SignMessage(payload)
+		if signErr != nil {
+			return errors.WithStack(signErr)
+		}
+		request.Checksum = checksum
+		err := stream.Send(request)
 		if err != nil {
 			cc.logger.Ctx(ctx).Warnf("feedback stream error: %v", err)
 			if _, closeErr := stream.CloseAndRecv(); closeErr != nil {

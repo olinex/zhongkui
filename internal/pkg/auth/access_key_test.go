@@ -157,10 +157,10 @@ func TestAuthenticateAccessKey(t *testing.T) {
 		pool := &fakeAccessKeyPool{key: key}
 
 		Convey("签名合法时返回用户标识、领域与租户", func() {
-			token, err := NewAccessKeyToken(key.secret, "ak-1", method, now.UnixMilli())
+			token, err := NewAccessKeyToken(key.secret, "ak-1", method, "", now.UnixMilli())
 			So(err, ShouldBeNil)
 
-			principal, err := AuthenticateAccessKey(context.Background(), pool, token.String(), method)
+			principal, err := AuthenticateAccessKey(context.Background(), pool, token.String(), method, "")
 			So(err, ShouldBeNil)
 			So(principal, ShouldNotBeNil)
 			So(principal.UserID, ShouldEqual, "user-1")
@@ -172,10 +172,10 @@ func TestAuthenticateAccessKey(t *testing.T) {
 		})
 
 		Convey("签名不匹配时返回 ErrAccessKeySignatureInvalid 且不返回主体", func() {
-			token, err := NewAccessKeyToken("wrong-secret", "ak-1", method, now.UnixMilli())
+			token, err := NewAccessKeyToken("wrong-secret", "ak-1", method, "", now.UnixMilli())
 			So(err, ShouldBeNil)
 
-			principal, err := AuthenticateAccessKey(context.Background(), pool, token.String(), method)
+			principal, err := AuthenticateAccessKey(context.Background(), pool, token.String(), method, "")
 			So(principal, ShouldBeNil)
 			So(err, ShouldEqual, ErrAccessKeySignatureInvalid)
 		})
@@ -195,29 +195,29 @@ func TestAuthenticateAccessKeyForDomain(t *testing.T) {
 			domains: []string{DomainWeb},
 		}
 		pool := &fakeAccessKeyPool{key: webOnlyKey}
-		token, err := NewAccessKeyToken(webOnlyKey.secret, "ak-1", method, now.UnixMilli())
+		token, err := NewAccessKeyToken(webOnlyKey.secret, "ak-1", method, "", now.UnixMilli())
 		So(err, ShouldBeNil)
 
 		Convey("领域匹配时通过", func() {
-			principal, err := AuthenticateAccessKeyForDomain(context.Background(), pool, token.String(), method, DomainWeb)
+			principal, err := AuthenticateAccessKeyForDomain(context.Background(), pool, token.String(), method, DomainWeb, "")
 			So(err, ShouldBeNil)
 			So(principal.UserID, ShouldEqual, "user-1")
 		})
 
 		Convey("领域不匹配时返回 ErrAccessKeyDomainForbidden", func() {
-			principal, err := AuthenticateAccessKeyForDomain(context.Background(), pool, token.String(), method, DomainReporter)
+			principal, err := AuthenticateAccessKeyForDomain(context.Background(), pool, token.String(), method, DomainReporter, "")
 			So(principal, ShouldBeNil)
 			So(err, ShouldEqual, ErrAccessKeyDomainForbidden)
 		})
 
 		Convey("领域为空时不校验领域", func() {
-			principal, err := AuthenticateAccessKeyForDomain(context.Background(), pool, token.String(), method, "")
+			principal, err := AuthenticateAccessKeyForDomain(context.Background(), pool, token.String(), method, "", "")
 			So(err, ShouldBeNil)
 			So(principal.UserID, ShouldEqual, "user-1")
 		})
 
 		Convey("认证失败时优先返回认证错误", func() {
-			principal, err := AuthenticateAccessKeyForDomain(context.Background(), pool, "malformed-token", method, DomainWeb)
+			principal, err := AuthenticateAccessKeyForDomain(context.Background(), pool, "malformed-token", method, DomainWeb, "")
 			So(principal, ShouldBeNil)
 			So(err, ShouldEqual, ErrAccessKeyTokenMalformed)
 		})

@@ -35,6 +35,7 @@
 - [type Client](<#Client>)
   - [func NewClient\(cfg \*ClientConfig, extraOpts ...g.DialOption\) \(\*Client, error\)](<#NewClient>)
   - [func \(c \*Client\) Shutdown\(\) error](<#Client.Shutdown>)
+  - [func \(c \*Client\) SignMessage\(payload \[\]byte\) \(\[\]byte, error\)](<#Client.SignMessage>)
 - [type ClientConfig](<#ClientConfig>)
   - [func ExtractClientConfig\(viper \*viper.Viper, validate \*validator.Validate, name string\) \(\*ClientConfig, error\)](<#ExtractClientConfig>)
   - [func \(c \*ClientConfig\) ToOptions\(\) \(lis string, options \[\]g.DialOption, err error\)](<#ClientConfig.ToOptions>)
@@ -43,6 +44,7 @@
   - [func \(k \*KeepaliveClientConfig\) ToOption\(\) g.DialOption](<#KeepaliveClientConfig.ToOption>)
 - [type KeepaliveServerConfig](<#KeepaliveServerConfig>)
   - [func \(k \*KeepaliveServerConfig\) ToOptions\(\) \(g.ServerOption, g.ServerOption\)](<#KeepaliveServerConfig.ToOptions>)
+- [type ReflectionServerConfig](<#ReflectionServerConfig>)
 - [type ReporterFeedbackConfig](<#ReporterFeedbackConfig>)
 - [type Server](<#Server>)
   - [func NewServer\(authenticators map\[string\]Authenticator, cfg \*ServerConfig, extraOpts ...g.ServerOption\) \(\*Server, error\)](<#NewServer>)
@@ -155,7 +157,7 @@ DescribeClientConfig 生成gRPC客户端设置的配置描述。 用于配置选
 - config.ConfigDescriptions: 配置选项的结构化描述，包含字段名称、类型、默认值和说明
 
 <a name="DescribeServerConfig"></a>
-## func [DescribeServerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L277>)
+## func [DescribeServerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L292>)
 
 ```go
 func DescribeServerConfig(names ...string) config.ConfigDescriptions
@@ -313,7 +315,7 @@ GetRequestMetadata 实现 PerRPCCredentials 接口，生成请求的认证元数
 - error: 错误信息，如果生成过程中出现错误
 
 <a name="AccessKeySecretPerRPCCredentials.RequireTransportSecurity"></a>
-### func \(\*AccessKeySecretPerRPCCredentials\) [RequireTransportSecurity](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/credentials.go#L101>)
+### func \(\*AccessKeySecretPerRPCCredentials\) [RequireTransportSecurity](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/credentials.go#L103>)
 
 ```go
 func (pc *AccessKeySecretPerRPCCredentials) RequireTransportSecurity() bool
@@ -462,7 +464,7 @@ ToOptions 将身份验证配置转换为gRPC拦截器选项。 创建身份验�
 - error: 路由器注册期间遇到的任何错误
 
 <a name="AuthWrapperPerRPCCredentials"></a>
-## type [AuthWrapperPerRPCCredentials](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/credentials.go#L107-L110>)
+## type [AuthWrapperPerRPCCredentials](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/credentials.go#L109-L112>)
 
 AuthWrapperPerRPCCredentials 是一个包装器，用于在现有 PerRPCCredentials 基础上添加认证协议标识 主要用于在认证头中添加协议类型信息，便于服务器端识别认证方式
 
@@ -473,7 +475,7 @@ type AuthWrapperPerRPCCredentials struct {
 ```
 
 <a name="NewAuthWrapperPerRPCCredentials"></a>
-### func [NewAuthWrapperPerRPCCredentials](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/credentials.go#L118>)
+### func [NewAuthWrapperPerRPCCredentials](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/credentials.go#L120>)
 
 ```go
 func NewAuthWrapperPerRPCCredentials(protocol string, inner credentials.PerRPCCredentials) *AuthWrapperPerRPCCredentials
@@ -487,7 +489,7 @@ NewAuthWrapperPerRPCCredentials 创建并返回一个新的 AuthWrapperPerRPCCre
 返回值: \*AuthWrapperPerRPCCredentials 实例
 
 <a name="AuthWrapperPerRPCCredentials.GetRequestMetadata"></a>
-### func \(\*AuthWrapperPerRPCCredentials\) [GetRequestMetadata](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/credentials.go#L134>)
+### func \(\*AuthWrapperPerRPCCredentials\) [GetRequestMetadata](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/credentials.go#L136>)
 
 ```go
 func (a *AuthWrapperPerRPCCredentials) GetRequestMetadata(ctx context.Context, uri ...string) (map[string]string, error)
@@ -504,7 +506,7 @@ GetRequestMetadata 实现 PerRPCCredentials 接口，生成请求的认证元数
 - error: 错误信息，如果生成过程中出现错误
 
 <a name="AuthWrapperPerRPCCredentials.RequireTransportSecurity"></a>
-### func \(\*AuthWrapperPerRPCCredentials\) [RequireTransportSecurity](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/credentials.go#L154>)
+### func \(\*AuthWrapperPerRPCCredentials\) [RequireTransportSecurity](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/credentials.go#L156>)
 
 ```go
 func (a *AuthWrapperPerRPCCredentials) RequireTransportSecurity() bool
@@ -552,18 +554,19 @@ type BaseConfig struct {
 ```
 
 <a name="Client"></a>
-## type [Client](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/client.go#L14-L16>)
+## type [Client](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/client.go#L15-L21>)
 
 Client 是gRPC客户端连接的类型别名。 它是对google.golang.org/grpc.ClientConn的包装，提供与gRPC服务器的连接。 通过该连接可以调用远程服务的方法。
 
 ```go
 type Client struct {
     *g.ClientConn
+    // contains filtered or unexported fields
 }
 ```
 
 <a name="NewClient"></a>
-### func [NewClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/client.go#L56>)
+### func [NewClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/client.go#L75>)
 
 ```go
 func NewClient(cfg *ClientConfig, extraOpts ...g.DialOption) (*Client, error)
@@ -607,13 +610,22 @@ defer client.Close()
 ```
 
 <a name="Client.Shutdown"></a>
-### func \(\*Client\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/client.go#L78>)
+### func \(\*Client\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/client.go#L101>)
 
 ```go
 func (c *Client) Shutdown() error
 ```
 
 Shutdown 关闭底层 gRPC 连接。
+
+<a name="Client.SignMessage"></a>
+### func \(\*Client\) [SignMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/client.go#L26>)
+
+```go
+func (c *Client) SignMessage(payload []byte) ([]byte, error)
+```
+
+SignMessage 用访问密钥对消息做 HMAC\-SHA256 签名，返回带算法前缀的签名字符串。 供客户端流式接口（如 reporter Feedback）逐条消息计算完整性摘要：流建立时的访问密钥签名 只能覆盖方法名，无法覆盖后续消息体，故需要在消息层面再签一次。
 
 <a name="ClientConfig"></a>
 ## type [ClientConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/client_config.go#L249-L274>)
@@ -686,7 +698,7 @@ ToOptions 将完整的客户端配置转换为gRPC连接选项和监听地址。
 - err: 配置转换过程中发生的错误，如TLS证书加载失败或JSON序列化错误
 
 <a name="HealthServerConfig"></a>
-## type [HealthServerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L185-L194>)
+## type [HealthServerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L193-L202>)
 
 HealthServerConfig 定义gRPC服务器的健康检查服务配置。 这启用gRPC健康检查协议，允许外部系统监控服务器健康状态。
 
@@ -797,8 +809,20 @@ ToOptions 将保活配置转换为gRPC ServerOptions。 创建两个选项：一
 - g.ServerOption: 保活参数选项（时间、超时、连接年龄/空闲设置）
 - g.ServerOption: 强制执行策略选项（最短时间、无流时允许）
 
+<a name="ReflectionServerConfig"></a>
+## type [ReflectionServerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L186-L189>)
+
+ReflectionServerConfig 定义 gRPC 反射服务（Server Reflection）的开关。 反射会向任何能连上端口的客户端暴露完整的服务与方法清单，生产默认关闭； 本地调试或需要 grpcurl 自省时可显式开启。
+
+```go
+type ReflectionServerConfig struct {
+    // Enabled 指示是否注册 gRPC 反射服务，默认 false。
+    Enabled bool `mapstructure:"enabled" default:"false" comment:"启用 gRPC 反射服务（暴露服务清单，生产建议关闭）"`
+}
+```
+
 <a name="ReporterFeedbackConfig"></a>
-## type [ReporterFeedbackConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L198-L204>)
+## type [ReporterFeedbackConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L206-L216>)
 
 ReporterFeedbackConfig 定义 Reporter 服务端状态反馈（Feedback）流的运行时参数， 挂载在 \`grpc.server.reporter.feedback\` 下：它与该服务的传输 / 认证配置同属装配参数。
 
@@ -809,6 +833,10 @@ type ReporterFeedbackConfig struct {
     // 该配置项本身就是租约值：默认 60s，取值范围 1s~1h（由 binding 约束）。
     // 采集端请求里的 timeoutSeconds 不再决定服务端租约，避免客户端任意延长状态存活时间。
     LeaseDuration time.Duration `mapstructure:"leaseDuration" default:"60s" binding:"min=1s,max=1h" comment:"Feedback 状态在 etcd 中的租约时长（默认 60s，取值范围 1s~1h；采集端请求中的 timeoutSeconds 不再生效）"`
+
+    // TaskTimeout 是 Feedback 投递的 pcap 解析任务在队列中的最长执行时间。
+    // 超时后 asynq 会取消任务上下文，避免异常任务无限占用 worker 槽位。
+    TaskTimeout time.Duration `mapstructure:"taskTimeout" default:"30m" binding:"min=1m,max=24h" comment:"pcap 解析任务最长执行时间（默认 30m，取值范围 1m~24h）"`
 }
 ```
 
@@ -916,7 +944,7 @@ func (s *Server) Stop()
 Stop 立即停止gRPC服务器 与GracefulStop不同，Stop会立即中断所有活动连接 该方法包装了底层gRPC服务器的Stop方法
 
 <a name="ServerConfig"></a>
-## type [ServerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L208-L229>)
+## type [ServerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L220-L244>)
 
 ServerConfig 是gRPC服务器的主要配置结构。 将所有配置方面：网络、TLS、身份验证、保活和健康检查组合成一个全面的配置。
 
@@ -935,6 +963,9 @@ type ServerConfig struct {
     // Feedback 是 Reporter 服务端的状态反馈配置（仅 Reporter 服务使用）。
     Feedback ReporterFeedbackConfig `mapstructure:"feedback" comment:"采集状态反馈（Feedback）配置"`
 
+    // Reflection 是 gRPC 反射服务的开关配置。
+    Reflection ReflectionServerConfig `mapstructure:"reflection" comment:"gRPC 反射服务配置"`
+
     // 保活配置用于连接管理和健康监控。
     // 控制连接超时、ping间隔和连接生命周期。
     Keepalive KeepaliveServerConfig `mapstructure:"keepalive" comment:"保活连接管理配置 (ref: https://pkg.go.dev/google.golang.org/grpc/keepalive#ServerParameters)"`
@@ -946,7 +977,7 @@ type ServerConfig struct {
 ```
 
 <a name="ExtractServerConfig"></a>
-### func [ExtractServerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L292>)
+### func [ExtractServerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L307>)
 
 ```go
 func ExtractServerConfig(viper *viper.Viper, validate *validator.Validate, name string) (*ServerConfig, error)
@@ -965,7 +996,7 @@ ExtractServerConfig 从Viper配置源提取gRPC服务器配置。 此函数从Vi
 - error: 配置提取或解组期间遇到的任何错误
 
 <a name="ServerConfig.ToOptions"></a>
-### func \(\*ServerConfig\) [ToOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L243>)
+### func \(\*ServerConfig\) [ToOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L258>)
 
 ```go
 func (c *ServerConfig) ToOptions(authenticators map[string]Authenticator) (lis net.Listener, options []g.ServerOption, err error)

@@ -66,21 +66,21 @@ func LoadPasswordBookFromFile(path string) (*PasswordBook, error) {
 	return &PasswordBook{data: data}, nil
 }
 
-// LoadPasswordBook 加载密码本，支持回退到内置默认密码本。
+// LoadPasswordBook 加载密码本：显式配置路径时严格按文件加载，只有未配置路径才回退内置密码本。
 //
 // 加载逻辑：
-//  1. 如果 path 不为空，尝试从文件加载
-//  2. 如果文件加载成功，返回文件密码本
-//  3. 如果文件不存在（os.IsNotExist），回退到内置密码本
-//  4. 如果文件存在但读取失败（如大小不匹配），返回错误
-//  5. 如果 path 为空，直接使用内置密码本
+//  1. path 不为空：从文件加载，文件缺失、不可读或大小不符一律返回错误（fail closed）
+//  2. path 为空：使用内置密码本并打印警告（仅开发便利）
+//
+// 显式路径必须失败关闭：内置密码本随源码公开，若在文件缺失时静默回退，
+// 生产环境会在不报错的情况下退化为“公开盐值 + 配置主密钥”，字段级加密形同虚设。
 //
 // 参数：
 //   - path: 密码本文件路径，为空时使用内置默认密码本
 //
 // 返回值：
 //   - *PasswordBook: 加载的密码本实例
-//   - error: 加载失败时返回错误
+//   - error: 文件不存在、大小不匹配或其他读取错误时返回错误
 //
 // 注意：
 //   - 使用内置密码本时会输出警告信息到 stderr
@@ -88,13 +88,10 @@ func LoadPasswordBookFromFile(path string) (*PasswordBook, error) {
 func LoadPasswordBook(path string) (*PasswordBook, error) {
 	if path != "" {
 		pb, err := LoadPasswordBookFromFile(path)
-		if err == nil {
-			return pb, nil
-		}
-		// 如果文件不存在，回退到内置密码本
-		if _, statErr := os.Stat(path); !os.IsNotExist(statErr) {
+		if err != nil {
 			return nil, errors.WithStack(err)
 		}
+		return pb, nil
 	}
 
 	pb, err := loadEmbeddedPasswordBook()

@@ -1,17 +1,10 @@
 import axios, { AxiosError, type AxiosPromise, HttpStatusCode } from "axios";
 
 import { useAppStore } from "@/stores/app";
-import { localManager } from "@/stores/local";
 import { HttpHeader } from "@/types";
 import { mitter } from "@/utils/mitter";
 
-import {
-  type BaseHeaders,
-  type ErrorResponse,
-  Status,
-  type SuccessResponse,
-  X_JWT_HEADER_NAME,
-} from "./@types/base";
+import { type BaseHeaders, type ErrorResponse, Status, type SuccessResponse } from "./@types/base";
 import consola from "consola";
 
 export const current_base_url = (): string => {
@@ -47,7 +40,9 @@ export const AUTH_FAILED_EVENT: string = "base:auth-failed";
 
 export const request = axios.create({
   baseURL: current_base_url(),
-  timeout: 1000,
+  // 全局默认 15s：原 1s 会让稍慢的列表/统计接口误报超时；个别长耗时接口（如登录生成会话主题）
+  // 仍按调用点显式覆盖更长的超时。
+  timeout: 15000,
   withCredentials: true,
   headers: {
     [HttpHeader.ACCEPT]: "application/json",
@@ -97,12 +92,6 @@ request.interceptors.response.use(
     return Promise.reject(err);
   },
 );
-
-export function getJwtHeader(): Record<string, string> {
-  return {
-    [X_JWT_HEADER_NAME]: localManager.getJwt() || "",
-  };
-}
 
 export async function getResponse<Data>(
   request: AxiosPromise,

@@ -1,5 +1,5 @@
 import type { AxiosPromise } from "axios";
-import { getJwtHeader, request } from "./base";
+import { request } from "./base";
 import type {
   PeriodicReportFeedListIn,
   PeriodicReportPlanCreateIn,
@@ -12,116 +12,67 @@ import type {
 
 // ---- 报告技能选项 ----
 export function periodicReportSkillOptionsGet(): AxiosPromise {
-  return request.post(
-    "/ai/periodic-report/skill/options",
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post("/ai/periodic-report/skill/options", {});
 }
 
 // ---- 报告计划 ----
 export function periodicReportPlanListGet(data: PeriodicReportPlanListIn): AxiosPromise {
-  return request.post("/ai/periodic-report/plan/list", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/ai/periodic-report/plan/list", data);
 }
 
 // 报告计划列表 OPTIONS：下发表头/筛选项/排序字段与字段投影白名单，供通用列表页自省
 export function periodicReportPlanListOptions(): AxiosPromise {
-  return request.options("/ai/periodic-report/plan/list", {
-    headers: getJwtHeader(),
-  });
+  return request.options("/ai/periodic-report/plan/list");
 }
 
 export function periodicReportPlanCreate(data: PeriodicReportPlanCreateIn): AxiosPromise {
-  return request.post("/ai/periodic-report/plan/create", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/ai/periodic-report/plan/create", data);
 }
 
-export function periodicReportPlanUpdate(id: number, data: PeriodicReportPlanUpdateIn): AxiosPromise {
-  return request.post(`/ai/periodic-report/plan/${id}/update`, data, {
-    headers: getJwtHeader(),
-  });
+export function periodicReportPlanUpdate(
+  id: number,
+  data: PeriodicReportPlanUpdateIn,
+): AxiosPromise {
+  return request.post(`/ai/periodic-report/plan/${id}/update`, data);
 }
 
 export function periodicReportPlanToggle(id: number, enabled: boolean): AxiosPromise {
-  return request.post(
-    `/ai/periodic-report/plan/${id}/toggle`,
-    { enabled },
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/ai/periodic-report/plan/${id}/toggle`, { enabled });
 }
 
 export function periodicReportPlanDelete(id: number): AxiosPromise {
-  return request.post(
-    `/ai/periodic-report/plan/${id}/delete`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/ai/periodic-report/plan/${id}/delete`, {});
 }
 
 export function periodicReportPlanRun(id: number): AxiosPromise {
-  return request.post(
-    `/ai/periodic-report/plan/${id}/run`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/ai/periodic-report/plan/${id}/run`, {});
 }
 
 // ---- 报告运行记录 ----
 export function periodicReportRunListGet(data: PeriodicReportRunListIn): AxiosPromise {
-  return request.post("/ai/periodic-report/run/list", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/ai/periodic-report/run/list", data);
 }
 
 export function periodicReportRunDetailGet(id: number): AxiosPromise {
-  return request.post(
-    `/ai/periodic-report/run/${id}/get`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/ai/periodic-report/run/${id}/get`, {});
 }
 
 export function periodicReportRunDelete(id: number): AxiosPromise {
-  return request.post(
-    `/ai/periodic-report/run/${id}/delete`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/ai/periodic-report/run/${id}/delete`, {});
 }
 
 // ---- 关注计划 ----
 export function periodicReportWatchListGet(data: PeriodicReportWatchListIn): AxiosPromise {
-  return request.post("/ai/periodic-report/watch/list", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/ai/periodic-report/watch/list", data);
 }
 
 export function periodicReportWatchSet(data: PeriodicReportWatchSetIn): AxiosPromise {
-  return request.post("/ai/periodic-report/watch/set", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/ai/periodic-report/watch/set", data);
 }
 
 // ---- 报告信息流 ----
 export function periodicReportFeedListGet(data: PeriodicReportFeedListIn): AxiosPromise {
-  return request.post("/ai/periodic-report/feed/list", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/ai/periodic-report/feed/list", data);
 }
 
 // periodicReportEnvelopeContent 按统一信封契约从运行记录正文提取 Markdown：后端存的是

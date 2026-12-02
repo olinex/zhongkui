@@ -9,7 +9,7 @@
 - [func DescribeConfig\(\) config.ConfigDescriptions](<#DescribeConfig>)
 - [func ParseObjectKey\(objectKey string\) \(tenant, name, version string, timestamp time.Time, sessionID serializer.HexUUID, ok bool\)](<#ParseObjectKey>)
 - [type CaptureClient](<#CaptureClient>)
-  - [func NewCaptureClient\(logger \*logging.Logger, client reporter\_v1.ReporterServiceClient, s3 \*s3.S3Client, cfg \*Config\) \*CaptureClient](<#NewCaptureClient>)
+  - [func NewCaptureClient\(logger \*logging.Logger, client reporter\_v1.ReporterServiceClient, signer MessageSigner, s3 \*s3.S3Client, cfg \*Config\) \*CaptureClient](<#NewCaptureClient>)
   - [func \(cc \*CaptureClient\) EnableStats\(interval time.Duration\)](<#CaptureClient.EnableStats>)
   - [func \(cc \*CaptureClient\) Run\(ctx context.Context, sessionID serializer.HexUUID\) \(err error\)](<#CaptureClient.Run>)
   - [func \(cc \*CaptureClient\) Shutdown\(\) error](<#CaptureClient.Shutdown>)
@@ -24,6 +24,7 @@
   - [func ExtractConfig\(v \*viper.Viper, validate \*validator.Validate\) \(\*Config, error\)](<#ExtractConfig>)
 - [type FeedbackConfig](<#FeedbackConfig>)
   - [func \(c \*FeedbackConfig\) TolerateIntervalTimeout\(\) time.Duration](<#FeedbackConfig.TolerateIntervalTimeout>)
+- [type MessageSigner](<#MessageSigner>)
 - [type UploadConfig](<#UploadConfig>)
 - [type WatchConfig](<#WatchConfig>)
   - [func \(c \*WatchConfig\) TolerateIntervalTimeout\(\) time.Duration](<#WatchConfig.TolerateIntervalTimeout>)
@@ -116,7 +117,7 @@ ParseObjectKey("pcap/prod/network-capture/v1.0/1745012345678_550e8400-e29b-41d4-
 ```
 
 <a name="CaptureClient"></a>
-## type [CaptureClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/client.go#L94-L126>)
+## type [CaptureClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/client.go#L95-L131>)
 
 CaptureClient 抓包客户端，负责管理与远程服务器的通信、监控配置变化、执行数据包捕获和上传 该结构体是整个抓包系统的核心组件，负责： 1. 与远程Reporter服务建立gRPC连接，监控配置变化 2. 根据配置启动/停止数据包捕获任务 3. 管理数据包的上传流程（导出、压缩、上传到S3） 4. 定期向服务器发送状态反馈，维持连接健康状态 5. 实现重试机制，确保在网络波动或服务暂时不可用时的可靠性
 
@@ -129,10 +130,10 @@ type CaptureClient struct {
 ```
 
 <a name="NewCaptureClient"></a>
-### func [NewCaptureClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/client.go#L157>)
+### func [NewCaptureClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/client.go#L169>)
 
 ```go
-func NewCaptureClient(logger *logging.Logger, client reporter_v1.ReporterServiceClient, s3 *s3.S3Client, cfg *Config) *CaptureClient
+func NewCaptureClient(logger *logging.Logger, client reporter_v1.ReporterServiceClient, signer MessageSigner, s3 *s3.S3Client, cfg *Config) *CaptureClient
 ```
 
 NewCaptureClient 创建新的抓包客户端实例，初始化所有必要组件和通道 该函数是CaptureClient的主要构造函数，负责： 1. 初始化客户端核心组件（日志、gRPC客户端、S3客户端、配置） 2. 创建状态管理器和通信通道 3. 设置合理的通道容量，避免在高负载场景下发生阻塞
@@ -165,7 +166,7 @@ client := capture.NewCaptureClient(logger, grpcClient, s3Client, cfg)
 ```
 
 <a name="CaptureClient.EnableStats"></a>
-### func \(\*CaptureClient\) [EnableStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/client.go#L174>)
+### func \(\*CaptureClient\) [EnableStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/client.go#L187>)
 
 ```go
 func (cc *CaptureClient) EnableStats(interval time.Duration)
@@ -180,7 +181,7 @@ interval - 统计信息打印间隔，例如 5*time.Second 表示每 5 秒打印
 ```
 
 <a name="CaptureClient.Run"></a>
-### func \(\*CaptureClient\) [Run](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/client.go#L731>)
+### func \(\*CaptureClient\) [Run](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/client.go#L759>)
 
 ```go
 func (cc *CaptureClient) Run(ctx context.Context, sessionID serializer.HexUUID) (err error)
@@ -189,7 +190,7 @@ func (cc *CaptureClient) Run(ctx context.Context, sessionID serializer.HexUUID) 
 Run 启动抓包客户端的全部子任务：配置监听（watch）、状态反馈（feedback）、数据包上传 （upload）与可选的统计打印，任一子任务返回错误或上下文取消时整体退出。
 
 <a name="CaptureClient.Shutdown"></a>
-### func \(\*CaptureClient\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/client.go#L794>)
+### func \(\*CaptureClient\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/client.go#L822>)
 
 ```go
 func (cc *CaptureClient) Shutdown() error
@@ -352,6 +353,18 @@ func (c *FeedbackConfig) TolerateIntervalTimeout() time.Duration
 ```
 
 TolerateIntervalTimeout 计算允许的超时间隔，基于基础间隔和容差比率 返回值：允许的最大超时时间，计算公式：IntervalTimeout \* \(1 \+ TolerateRatio\) 示例：如果IntervalTimeout=5s，TolerateRatio=3，则返回20s
+
+<a name="MessageSigner"></a>
+## type [MessageSigner](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/client.go#L135-L138>)
+
+MessageSigner 为流式消息提供签名能力。 生产实现是 \*grpc.Client：它持有访问密钥明文，并用同一密钥为每条 Feedback 消息计算 HMAC。
+
+```go
+type MessageSigner interface {
+    // SignMessage 返回 payload 的 HMAC-SHA256 签名（带算法前缀）。
+    SignMessage(payload []byte) ([]byte, error)
+}
+```
 
 <a name="UploadConfig"></a>
 ## type [UploadConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/config.go#L70-L100>)

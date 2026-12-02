@@ -27,6 +27,7 @@ func newCaptureClientProvider(i do.Injector) (*capture.CaptureClient, error) {
 		return capture.NewCaptureClient(
 			logger,
 			reporter_v1.NewReporterServiceClient(grpcClient),
+			grpcClient,
 			s3,
 			cfg,
 		), nil

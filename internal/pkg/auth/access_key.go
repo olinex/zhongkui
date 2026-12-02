@@ -8,13 +8,18 @@
 //
 //	accessKeyID:timestampMs:nonce:base64(method):signature
 //
-// 待签名原文为 timestampMs/nonce/method/body，其中 body 当前为空字符串（与 gRPC 协议一致）。
+// 待签名原文为 timestampMs/nonce/method/bodyDigest：bodyDigest 是请求体的
+// SHA-256 十六进制摘要，把签名内容与请求体绑定起来，防止篡改请求体后复用同一签名。
+// gRPC 的 Feedback 是客户端流，鉴权发生在流建立时拿不到消息体，此时 bodyDigest 传空串，
+// 由逐消息 checksum 覆盖流内载荷（见 reporter 服务）。
 package auth
 
 import (
 	// 标准库
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"slices"
 	"strconv"
@@ -124,8 +129,10 @@ type AccessKeyPool interface {
 }
 
 // Principal 是一次访问密钥认证成功后的凭据主体。
-// 除密钥所属用户外还携带密钥的可用领域与生效租户，供各服务适配器在进入业务处理前做门禁。
+// 除密钥所属用户外还携带密钥标识、可用领域与生效租户，供各服务适配器在进入业务处理前做门禁。
 type Principal struct {
+	// KeyID 是本次认证使用的访问密钥标识，流式接口据此取回密钥以校验逐消息签名。
+	KeyID string
 	// UserID 是密钥所属用户的统一标识。
 	UserID string
 	// Domains 是密钥的可用领域，取值见 DomainWeb / DomainReporter。
@@ -210,15 +217,26 @@ func ParseAccessKeyToken(raw string) (*AccessKeyToken, error) {
 	}, nil
 }
 
+// DigestBody 返回请求体的 SHA-256 十六进制摘要，作为访问密钥签名原文的 bodyDigest 段。
+// 无请求体（如 gRPC 流建立阶段）传 nil 得到空串。
+func DigestBody(body []byte) string {
+	if len(body) == 0 {
+		return ""
+	}
+	sum := sha256.Sum256(body)
+	return hex.EncodeToString(sum[:])
+}
+
 // NewAccessKeyToken 为一次请求签发访问密钥签名令牌（含自动生成 nonce）。
-// method 是方法标识：gRPC 传完整方法名，Web 用 HTTPRequestMethod 生成。
-func NewAccessKeyToken(secret, accessKeyID, method string, timestampMs int64) (*AccessKeyToken, error) {
+// method 是方法标识：gRPC 传完整方法名，Web 用 HTTPRequestMethod 生成；
+// bodyDigest 是 DigestBody 的结果，无请求体时传空串。
+func NewAccessKeyToken(secret, accessKeyID, method, bodyDigest string, timestampMs int64) (*AccessKeyToken, error) {
 	nonce, err := crypto.GenerateRandomString(AccessKeyNonceLength)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
 	sig, err := signature.NewHMACSHA256Signaturer(secret).Sign(
-		accessKeySignPayload(timestampMs, nonce, method),
+		accessKeySignPayload(timestampMs, nonce, method, bodyDigest),
 	)
 	if err != nil {
 		return nil, errors.WithStack(err)
@@ -240,28 +258,30 @@ func HTTPRequestMethod(method, path string) string {
 
 // SignHTTPAccessKey 为一次 Web 接口调用签发 X-Access-Key 请求头取值。
 // 与 gRPC 的 AccessKeySecretPerRPCCredentials 共用同一令牌格式与签名原文。
-func SignHTTPAccessKey(secret, accessKeyID, httpMethod, path string, timestampMs int64) (string, error) {
-	token, err := NewAccessKeyToken(secret, accessKeyID, HTTPRequestMethod(httpMethod, path), timestampMs)
+func SignHTTPAccessKey(secret, accessKeyID, httpMethod, path, bodyDigest string, timestampMs int64) (string, error) {
+	token, err := NewAccessKeyToken(secret, accessKeyID, HTTPRequestMethod(httpMethod, path), bodyDigest, timestampMs)
 	if err != nil {
 		return "", errors.WithStack(err)
 	}
 	return token.String(), nil
 }
 
-// accessKeySignPayload 构造待签名原文，与 gRPC 既有协议一致：timestampMs/nonce/method/body。
-// body 当前恒为空字符串（与 gRPC 客户端实现保持一致）。
-func accessKeySignPayload(timestampMs int64, nonce, method string) string {
-	return fmt.Sprintf("%s/%s/%s/%s", strconv.FormatInt(timestampMs, 10), nonce, method, "")
+// accessKeySignPayload 构造待签名原文：timestampMs/nonce/method/bodyDigest。
+// bodyDigest 为空表示认证时拿不到请求体（gRPC 客户端流），与旧协议的
+// “空 body 段”保持相同的字符串形态，但签名语义已明确为“无请求体可绑定”。
+func accessKeySignPayload(timestampMs int64, nonce, method, bodyDigest string) string {
+	return fmt.Sprintf("%s/%s/%s/%s", strconv.FormatInt(timestampMs, 10), nonce, method, bodyDigest)
 }
 
 // VerifyAccessKeySignature 校验令牌签名与令牌内容是否匹配。
-func VerifyAccessKeySignature(secret string, token *AccessKeyToken) (bool, error) {
+// bodyDigest 必须与签发时使用的摘要一致，否则视为签名不匹配。
+func VerifyAccessKeySignature(secret string, token *AccessKeyToken, bodyDigest string) (bool, error) {
 	if token == nil {
 		return false, ErrAccessKeyTokenMalformed
 	}
 	return signature.NewHMACSHA256Signaturer(secret).Check(
 		token.Signature,
-		accessKeySignPayload(token.TimestampMs, token.Nonce, token.Method),
+		accessKeySignPayload(token.TimestampMs, token.Nonce, token.Method, bodyDigest),
 	)
 }
 
@@ -282,7 +302,7 @@ func VerifyAccessKeySignature(secret string, token *AccessKeyToken) (bool, error
 func AuthenticateAccessKey(
 	ctx context.Context,
 	pool AccessKeyPool,
-	rawToken, expectedMethod string,
+	rawToken, expectedMethod, bodyDigest string,
 ) (*Principal, error) {
 	if pool == nil {
 		return nil, ErrAccessKeyInternal
@@ -313,7 +333,7 @@ func AuthenticateAccessKey(
 	if expiredAt := key.ExpiredAt(); expiredAt != nil && expiredAt.Before(requestTime) {
 		return nil, ErrAccessKeyExpired
 	}
-	valid, err := VerifyAccessKeySignature(key.Secret(), token)
+	valid, err := VerifyAccessKeySignature(key.Secret(), token, bodyDigest)
 	if err != nil {
 		return nil, ErrAccessKeyInternal
 	}
@@ -324,6 +344,7 @@ func AuthenticateAccessKey(
 		return nil, ErrAccessKeyInternal
 	}
 	return &Principal{
+		KeyID:   token.AccessKeyID,
 		UserID:  key.UserID(),
 		Domains: key.Domains(),
 		Tenants: key.Tenants(),
@@ -342,6 +363,7 @@ func AuthenticateAccessKey(
 //   - rawToken: 请求携带的签名令牌原文
 //   - expectedMethod: 期望的方法标识（gRPC 完整方法名 / Web 的 "METHOD path"）
 //   - domain: 当前服务要求的领域，取值见 DomainWeb / DomainReporter
+//   - bodyDigest: 请求体摘要；gRPC 流建立阶段拿不到消息体时传空串
 //
 // 返回值：
 //   - *Principal: 认证且领域匹配时返回凭据主体
@@ -349,9 +371,9 @@ func AuthenticateAccessKey(
 func AuthenticateAccessKeyForDomain(
 	ctx context.Context,
 	pool AccessKeyPool,
-	rawToken, expectedMethod, domain string,
+	rawToken, expectedMethod, domain, bodyDigest string,
 ) (*Principal, error) {
-	principal, err := AuthenticateAccessKey(ctx, pool, rawToken, expectedMethod)
+	principal, err := AuthenticateAccessKey(ctx, pool, rawToken, expectedMethod, bodyDigest)
 	if err != nil {
 		return nil, err
 	}

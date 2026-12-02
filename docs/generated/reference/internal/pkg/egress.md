@@ -7,9 +7,12 @@
 - [Constants](<#constants>)
 - [Variables](<#variables>)
 - [func AllowLoopbackForTest\(\)](<#AllowLoopbackForTest>)
+- [func CheckMetadataAddress\(ctx context.Context, raw string\) error](<#CheckMetadataAddress>)
 - [func CheckURL\(ctx context.Context, raw string\) error](<#CheckURL>)
 - [func DescribeConfig\(names ...string\) config.ConfigDescriptions](<#DescribeConfig>)
+- [func MetadataGuardedDialContext\(dialer \*net.Dialer\) func\(ctx context.Context, network, address string\) \(net.Conn, error\)](<#MetadataGuardedDialContext>)
 - [func NewClient\(cfg Config\) \*http.Client](<#NewClient>)
+- [func NewMetadataGuardedClient\(timeout time.Duration\) \*http.Client](<#NewMetadataGuardedClient>)
 - [type Config](<#Config>)
   - [func DefaultConfig\(\) Config](<#DefaultConfig>)
   - [func ExtractConfig\(v \*viper.Viper, validate \*validator.Validate\) \(\*Config, error\)](<#ExtractConfig>)
@@ -32,7 +35,7 @@ var ErrAddressNotAllowed = errors.New("egress: target address is not allowed")
 ```
 
 <a name="AllowLoopbackForTest"></a>
-## func [AllowLoopbackForTest](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/egress/egress.go#L52>)
+## func [AllowLoopbackForTest](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/egress/egress.go#L53>)
 
 ```go
 func AllowLoopbackForTest()
@@ -40,8 +43,28 @@ func AllowLoopbackForTest()
 
 AllowLoopbackForTest 放行环回地址，供测试访问本机（httptest）服务。 守卫默认一律拒绝环回地址；仓库内的端到端测试需要真实投递到本机端口，故保留这一进程内 显式开关。它会削弱守卫能力，因此只能出现在 \_test.go 中，生产代码不得调用。
 
+<a name="CheckMetadataAddress"></a>
+## func [CheckMetadataAddress](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/egress/egress.go#L69>)
+
+```go
+func CheckMetadataAddress(ctx context.Context, raw string) error
+```
+
+CheckMetadataAddress 校验目标 URL 不指向云元数据等链路本地地址。
+
+与 CheckURL 的区别：这里只拦截链路本地（含 169.254.169.254）、未指定、组播与广播地址， 放行环回与私网。LLM 端点与 MCP 服务器通常就部署在 VPC / 集群内，若沿用 Webhook 的全私网 拒绝策略会把正常部署一并拦死；而元数据地址在任何部署形态下都不该被业务出网访问。
+
+参数:
+
+- ctx: 调用方上下文，用于约束 DNS 解析
+- raw: 待校验的 URL
+
+返回值:
+
+- error: URL 非法、scheme 非 http/https 或解析结果命中元数据地址类别时返回错误
+
 <a name="CheckURL"></a>
-## func [CheckURL](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/egress/egress.go#L63>)
+## func [CheckURL](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/egress/egress.go#L177>)
 
 ```go
 func CheckURL(ctx context.Context, raw string) error
@@ -71,8 +94,21 @@ DescribeConfig 返回出网守卫配置项的元描述列表，供配置文件�
 
 - config.ConfigDescriptions: 配置项描述集合
 
+<a name="MetadataGuardedDialContext"></a>
+## func [MetadataGuardedDialContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/egress/egress.go#L100>)
+
+```go
+func MetadataGuardedDialContext(dialer *net.Dialer) func(ctx context.Context, network, address string) (net.Conn, error)
+```
+
+MetadataGuardedDialContext 返回只拦截元数据地址的拨号函数：解析结果命中链路本地等类别即拒绝， 其余地址（含环回与私网）按校验过的 IP 建连，兼顾 VPC 内模型/工具服务器与 DNS 重绑定防护。
+
+参数:
+
+- dialer: 承载超时与保活参数的底层拨号器
+
 <a name="NewClient"></a>
-## func [NewClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/egress/egress.go#L96>)
+## func [NewClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/egress/egress.go#L210>)
 
 ```go
 func NewClient(cfg Config) *http.Client
@@ -87,6 +123,21 @@ NewClient 依据配置返回带出网守卫的 HTTP 客户端。 Transport 在�
 返回:
 
 - \*http.Client: 已挂载守卫拨号器的客户端
+
+<a name="NewMetadataGuardedClient"></a>
+## func [NewMetadataGuardedClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/egress/egress.go#L153>)
+
+```go
+func NewMetadataGuardedClient(timeout time.Duration) *http.Client
+```
+
+NewMetadataGuardedClient 返回仅拦截元数据地址的 HTTP 客户端，供 LLM / MCP 等「允许访问 VPC 内私网服务」的出网场景使用。timeout 为整请求超时（非正数表示不限制，适用于长连接流）。
+
+与 NewClient 的差别只在地址策略：这里放行环回与私网，但仍拒绝链路本地（云元数据）等地址， 并在拨号阶段按校验过的 IP 建连，避免 DNS 重绑定把请求导向元数据端点。
+
+参数:
+
+- timeout: 整请求超时；非正数表示不施加整体超时
 
 <a name="Config"></a>
 ## type [Config](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/egress/config.go#L29-L47>)

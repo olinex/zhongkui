@@ -13,7 +13,7 @@
 | `api.auth.accessKeyCount` | `uint` | `3` | 每个用户允许创建的访问密钥（AccessKey）最大数量 |
 | `api.auth.audience` | `slice` | `["web"]` | JWT 目标受众列表（aud 声明），限定令牌接收方 |
 | `api.auth.cookie` | `struct` | `-` | JWT 令牌的 Cookie 存储配置 |
-| `api.auth.cookie.domain` | `string` | `localhost` | Cookie 作用域名，限制 Cookie 仅在指定域名下发送 |
+| `api.auth.cookie.domain` | `string` | `-` | Cookie 作用域名，限制 Cookie 仅在指定域名下发送；空串表示 host-only |
 | `api.auth.cookie.httpOnly` | `bool` | `true` | 是否禁止 JavaScript 访问 Cookie，防止 XSS 攻击窃取令牌 |
 | `api.auth.cookie.name` | `string` | `jwtoken` | Cookie 名称，用于识别 JWT 令牌 Cookie |
 | `api.auth.cookie.path` | `string` | `/` | Cookie 作用路径，限制 Cookie 仅在指定路径下发送 |
@@ -22,6 +22,7 @@
 | `api.auth.headerName` | `string` | `X-Jwtoken` | 携带 JWT 令牌的 HTTP 请求头名称 |
 | `api.auth.issuer` | `string` | `zhongkui` | JWT 签发者标识（iss 声明），用于区分令牌来源 |
 | `api.auth.subject` | `string` | `api` | JWT 主题标识（sub 声明），标识令牌用途 |
+| `api.auth.tokenMaxLifetime` | `int64` | `168h` | 会话绝对有效期（自首次登录起算），超时后必须重新登录 |
 | `api.auth.tokenPrefix` | `string` | `Bearer:` | 令牌传输前缀，类似 Authorization 头的 Bearer 方案 |
 | `api.auth.tokenRefreshTimeout` | `int64` | `24h` | JWT 令牌刷新超时时间，超时后必须重新登录 |
 | `api.auth.tokenTimeout` | `int64` | `1h` | JWT 令牌有效时长，过期后需重新签发或刷新 |
@@ -37,7 +38,7 @@
 | `api.passwordReset.tokenTTL` | `int64` | `30m` | 重置密码令牌有效时长，过期后需重新申请 |
 | `api.port` | `int` | `8080` | HTTP 服务监听端口号 |
 | `api.secure` | `struct` | `-` | HTTP 安全响应头配置 |
-| `api.secure.contentSecurityPolicy` | `string` | `default-src 'self'; connect-src *; font-src *; script-src-elem * 'unsafe-inline'; img-src * data:; style-src * 'unsafe-inline';` | 内容安全策略（CSP），控制可加载的资源来源，防御 XSS 与代码注入 |
+| `api.secure.contentSecurityPolicy` | `string` | `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'` | 内容安全策略（CSP），控制可加载的资源来源，防御 XSS 与代码注入 |
 | `api.secure.contentTypeOptions` | `string` | `nosniff` | 防止 MIME 类型嗅探，nosniff 强制使用声明的 Content-Type |
 | `api.secure.cors` | `struct` | `-` | 跨域资源共享（CORS）策略配置 |
 | `api.secure.cors.allowCredentials` | `bool` | `true` | 是否允许跨域请求携带凭证（Cookie、HTTP 认证等） |
@@ -116,6 +117,7 @@
 | `grpc.server.{reporter}.baseconfig.port` | `int` | `8081` | gRPC 服务器/客户端端口号 (ref: https://pkg.go.dev/google.golang.org/grpc#Server) |
 | `grpc.server.{reporter}.feedback` | `struct` | `-` | 采集状态反馈（Feedback）配置 |
 | `grpc.server.{reporter}.feedback.leaseDuration` | `int64` | `60s` | Feedback 状态在 etcd 中的租约时长（默认 60s，取值范围 1s~1h；采集端请求中的 timeoutSeconds 不再生效） |
+| `grpc.server.{reporter}.feedback.taskTimeout` | `int64` | `30m` | pcap 解析任务最长执行时间（默认 30m，取值范围 1m~24h） |
 | `grpc.server.{reporter}.health` | `struct` | `-` | gRPC 健康协议的健康检查配置 (ref: https://github.com/grpc/grpc-go/blob/master/health/server.go) |
 | `grpc.server.{reporter}.health.enabled` | `bool` | `true` | 启用 gRPC 健康检查服务 (ref: https://github.com/grpc/grpc-go/blob/master/health/server.go) |
 | `grpc.server.{reporter}.health.serviceName` | `string` | `healthcheck` | 健康检查的服务名称 (ref: https://github.com/grpc/grpc-go/blob/master/health/server.go) |
@@ -127,6 +129,8 @@
 | `grpc.server.{reporter}.keepalive.permitWithoutStream` | `bool` | `true` | 没有活动流时是否允许保活 ping (ref: https://pkg.go.dev/google.golang.org/grpc/keepalive#EnforcementPolicy-PermitWithoutStream) |
 | `grpc.server.{reporter}.keepalive.time` | `int64` | `30s` | 服务器 ping 间隔，每隔 Time 时长发送保活 ping (ref: https://pkg.go.dev/google.golang.org/grpc/keepalive#ServerParameters-Time) |
 | `grpc.server.{reporter}.keepalive.timeout` | `int64` | `5s` | 保活 ping 超时时间，无响应则关闭连接 (ref: https://pkg.go.dev/google.golang.org/grpc/keepalive#ServerParameters-Timeout) |
+| `grpc.server.{reporter}.reflection` | `struct` | `-` | gRPC 反射服务配置 |
+| `grpc.server.{reporter}.reflection.enabled` | `bool` | `false` | 启用 gRPC 反射服务（暴露服务清单，生产建议关闭） |
 | `grpc.server.{reporter}.tls` | `struct` | `-` | TLS 安全连接配置 (ref: https://pkg.go.dev/google.golang.org/grpc/credentials#NewServerTLSFromCert) |
 | `grpc.server.{reporter}.tls.cert` | `string` | `-` | 内联 PEM 编码证书内容，不能与 CertFilePath 同时使用 (ref: https://pkg.go.dev/google.golang.org/grpc/credentials#NewServerTLSFromCert) |
 | `grpc.server.{reporter}.tls.certFilePath` | `string` | `-` | PEM 编码证书文件路径，不能与 Cert 同时使用 (ref: https://pkg.go.dev/google.golang.org/grpc/credentials#NewServerTLSFromCert) |

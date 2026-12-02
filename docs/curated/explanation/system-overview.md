@@ -109,3 +109,14 @@ zhongkui 是一个多租户的网络流量采集与分析平台：采集端抓�
 - [异步任务与队列](../../generated/explanation/async-worker.md)
 - [管理端分层与视图 In/Out 解耦](../../generated/explanation/manager-layering.md)
 - [依赖注入与生命周期](../../generated/explanation/dependency-injection.md)
+
+## 8. 首版能力边界（Known Limitations）
+
+- **ARP 解析未实现**：`internal/models/network` 保留 ARP 模型占位，当前不产出 ARP 层字段，标签规则无法按 ARP 维度匹配。
+- **TLS 应用层不解析**：`decodeTLS` 跳过 TLS 层，只保留到传输层；TLS 内层的 HTTP 请求不会被还原为 HTTP 模型，相关规则只能匹配五元组等网络层字段。
+- **应用层模型构建为占位**：`builder.go` 的应用层构建返回 nil，抓包落库不包含应用层模型；需要应用层字段时请以 HTTP 传输模型为准。
+- **出网守卫只拦截元数据地址**：LLM 端点与 MCP 服务器允许访问私网/环回地址（常见于 VPC 与集群内部署），但链路本地地址（含云元数据）一律拒绝，且在拨号阶段按校验过的 IP 建连，避免 DNS 重绑定绕过；Webhook 仍使用更严格的「全私网拒绝」策略。
+- **访问密钥请求体上限 8 MiB**：访问密钥签名需要覆盖请求体摘要，超限请求会被拒绝；大文件上传应使用浏览器登录态（HttpOnly Cookie）通道。
+- **限流降级为单实例计数**：Redis 不可用时登录/找回密码改用进程内固定窗口计数，多实例部署下各节点独立计数（仍受同一阈值约束，不会退化为不限流）；同时 `/readyz` 会因 Redis 不可达而失败，编排层应停止向该实例转发新流量。
+- **文档站 CSP 单独放宽**：VitePress 需要内联脚本完成主题与搜索初始化，`/docs/` 的 `script-src` 保留 `'unsafe-inline'`；控制台页面仍使用严格同源 CSP，二者作用域互不影响。高安全部署建议把文档站放到独立域名或端口，避免与控制台共享会话 Cookie。
+

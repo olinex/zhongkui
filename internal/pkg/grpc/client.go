@@ -5,6 +5,7 @@ package grpc
 
 import (
 	g "google.golang.org/grpc"
+	"zhongkuisec.com/zhongkui/internal/pkg/crypto/signature"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
@@ -13,6 +14,24 @@ import (
 // 通过该连接可以调用远程服务的方法。
 type Client struct {
 	*g.ClientConn
+	// authSecret 是访问密钥明文：客户端流式接口需要在建连后对逐条消息签名，
+	// 而 PerRPCCredentials 只在调用发起时可用，故在此保留一份用于消息签名。
+	// 认证未启用时为空串。
+	authSecret string
+}
+
+// SignMessage 用访问密钥对消息做 HMAC-SHA256 签名，返回带算法前缀的签名字符串。
+// 供客户端流式接口（如 reporter Feedback）逐条消息计算完整性摘要：流建立时的访问密钥签名
+// 只能覆盖方法名，无法覆盖后续消息体，故需要在消息层面再签一次。
+func (c *Client) SignMessage(payload []byte) ([]byte, error) {
+	if c == nil || c.authSecret == "" {
+		return nil, errors.New("grpc: access key secret is unavailable for message signing")
+	}
+	signed, err := signature.NewHMACSHA256Signaturer(c.authSecret).Sign(string(payload))
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	return []byte(signed), nil
 }
 
 // NewClient 根据给定的配置创建一个新的gRPC客户端连接。
@@ -71,7 +90,11 @@ func NewClient(cfg *ClientConfig, extraOpts ...g.DialOption) (*Client, error) {
 	}
 
 	// 返回成功创建的客户端连接
-	return &Client{conn}, nil
+	client := &Client{ClientConn: conn}
+	if cfg != nil && cfg.Auth.Enabled {
+		client.authSecret = cfg.Auth.AccessKeySecret
+	}
+	return client, nil
 }
 
 // Shutdown 关闭底层 gRPC 连接。
