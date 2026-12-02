@@ -5,6 +5,7 @@ package docconv
 
 import (
 	// 标准库
+	"bytes"
 	"context"
 	"io"
 	"path/filepath"
@@ -77,4 +78,44 @@ func Convert(ctx context.Context, format Format, r io.ReaderAt, size int64) (str
 	default:
 		return "", errors.Newf("docconv: unsupported document format %q", format)
 	}
+}
+
+// MagicHeadBytes 是格式魔数校验建议读取的文件头长度。
+const MagicHeadBytes = 4096
+
+// pdfMagic 是 PDF 文件头魔数。
+var pdfMagic = []byte("%PDF-")
+
+// zipMagic 是 ZIP 文件头魔数；DOCX 本质是 ZIP 容器。
+var zipMagic = []byte("PK\x03\x04")
+
+// ValidateMagic 按文档格式校验文件头魔数，用于在解析器接触内容前拒绝伪装成合法格式的任意字节。
+// 扩展名只决定“尝试按哪种格式解析”，魔数才决定“内容是否真的是该格式”；两者都通过后仍由
+// Convert 做结构解析。
+//
+// 参数:
+//   - format: Detect 识别出的文档格式
+//   - head: 文件头部字节（建议不少于 MagicHeadBytes，不足时按实际长度判断）
+//
+// 返回值:
+//   - error: 魔数不匹配、纯文本含 NUL 字节或格式不受支持时返回英文错误
+func ValidateMagic(format Format, head []byte) error {
+	switch format {
+	case FormatPDF:
+		if !bytes.HasPrefix(head, pdfMagic) {
+			return errors.New("docconv: pdf magic mismatch")
+		}
+	case FormatDocx:
+		if !bytes.HasPrefix(head, zipMagic) {
+			return errors.New("docconv: docx magic mismatch")
+		}
+	case FormatMarkdown, FormatTxt:
+		// 纯文本必须是 UTF-8：NUL 字节通常意味着二进制内容或 UTF-16 编码，均不属于支持的文本格式。
+		if bytes.IndexByte(head, 0x00) >= 0 {
+			return errors.New("docconv: plain text contains NUL byte")
+		}
+	default:
+		return errors.Newf("docconv: unsupported document format %q", format)
+	}
+	return nil
 }

@@ -115,7 +115,7 @@ imagePullSecrets:
 
 ## 4. 创建加密 Secret（安装前必须存在）
 
-Chart 不创建密码本。先生成密码本、主密钥与（可选的）Reporter TLS 证书，再一次性创建 Secret：
+Chart 不创建密码本。先生成密码本与主密钥，再创建 Secret：
 
 ```bash
 # 1. 密码本：65536 字节随机数据
@@ -125,22 +125,17 @@ openssl rand 65536 > password-book.bin
 PARENT_SECRET_KEY="$(openssl rand -hex 32)"
 echo "$PARENT_SECRET_KEY" > parent-secret-key.txt
 
-# 3. Reporter TLS 证书（可选；grpc.tls.enabled=true 时需要）
-#    DNS 名必须与 grpc.tls.domain 一致，默认 zhongkui-grpc
-openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
-  -keyout reporter-key.pem -out reporter-cert.pem \
-  -subj "/CN=zhongkui-grpc" \
-  -addext "subjectAltName=DNS:zhongkui-grpc"
-
-# 4. 创建 Secret
+# 3. 创建 Secret
 kubectl -n zhongkui create secret generic zhongkui-crypto \
   --from-file=password-book.bin \
-  --from-file=reporter-cert.pem \
-  --from-file=reporter-key.pem \
   --from-literal=parent-secret-key="$PARENT_SECRET_KEY"
 ```
 
 > 请同时备份 `password-book.bin`、`parent-secret-key.txt` 与数据库备份。密码本与主密钥一旦用于加密就不能更换，否则历史密文无法解密。
+
+Reporter gRPC TLS 默认开启，证书由 Chart 自动生成到 Secret `<fullname>-grpc-tls`（升级时通过 lookup 复用，不会换证）。
+如需使用自有证书，把 `grpc.tls.autoGenerate` 设为 `false`，并用 `grpc.tls.existingSecret` 指向包含
+`ca.crt` / `reporter-cert.pem` / `reporter-key.pem` 的 Secret；证书 DNS 名须与 `grpc.tls.domain` 一致（默认 `<fullname>-grpc`）。
 
 ## 5. 准备 values 文件
 
@@ -198,14 +193,20 @@ web:
 grpc:
   enabled: true
   tls:
-    enabled: false
+    enabled: true
+    # 默认由 Chart 生成自签证书；使用自有证书时改为 false 并指定 existingSecret
+    autoGenerate: true
 ```
+
+> `config.redis.cachePassword` 必须设置（或显式声明 `config.redis.allowEmptyPassword: true`），
+> 否则 Chart 会拒绝渲染。`grpc.tls.enabled` 默认 `true`。
 
 说明：
 
 - `config.database.*`、S3、Redis、SMTP 口令会进入 Chart 渲染的 Secret，不写入 ConfigMap。
 - `crypto.existingSecret` 默认 `zhongkui-crypto`，对应第 4 步。
-- `cookieDomain` 必须与 Ingress 域名一致；HTTPS 时 `cookieSecure: true`。
+- `cookieDomain` 必须与 Ingress 域名一致（留空则为 host-only）；令牌只经 HttpOnly Cookie 下发，HTTPS 时 `cookieSecure` 应为 `true`（Chart 默认已开启）。
+- 会话绝对有效期由 `api.auth.tokenMaxLifetime`（默认 168h）控制，滑动刷新不会无限续期。
 - `internalBaseURL` 由 Chart 自动设置为 `http://<fullname>-api:8080`，无需手工填写。
 
 ## 6. 安装

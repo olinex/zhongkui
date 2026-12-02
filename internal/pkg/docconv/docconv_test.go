@@ -115,3 +115,64 @@ func mustBuildDocx(documentXML string) []byte {
 	So(zw.Close(), ShouldBeNil)
 	return buf.Bytes()
 }
+
+func TestValidateMagic(t *testing.T) {
+	Convey("ValidateMagic 只接受与格式匹配的文件头", t, func() {
+		Convey("PDF", func() {
+			So(ValidateMagic(FormatPDF, []byte("%PDF-1.7\n...")), ShouldBeNil)
+			So(ValidateMagic(FormatPDF, []byte("PK\x03\x04")), ShouldNotBeNil)
+			So(ValidateMagic(FormatPDF, nil), ShouldNotBeNil)
+		})
+
+		Convey("DOCX", func() {
+			So(ValidateMagic(FormatDocx, []byte("PK\x03\x04rest")), ShouldBeNil)
+			So(ValidateMagic(FormatDocx, []byte("%PDF-")), ShouldNotBeNil)
+		})
+
+		Convey("Markdown/TXT", func() {
+			So(ValidateMagic(FormatMarkdown, []byte("# title\n")), ShouldBeNil)
+			So(ValidateMagic(FormatTxt, []byte("plain text")), ShouldBeNil)
+			So(ValidateMagic(FormatTxt, []byte("bin\x00ary")), ShouldNotBeNil)
+		})
+
+		Convey("unsupported format fails closed", func() {
+			So(ValidateMagic(Format("exe"), []byte("MZ")), ShouldNotBeNil)
+		})
+	})
+}
+
+func TestLimitedReaderRejectsOverflow(t *testing.T) {
+	Convey("limitedReader 超限时报错而非静默截断", t, func() {
+		r := &limitedReader{r: strings.NewReader("abcdef"), remaining: 3}
+		buf := make([]byte, 8)
+		total := 0
+		var gotErr error
+		for i := 0; i < 5; i++ {
+			n, err := r.Read(buf)
+			total += n
+			if err != nil {
+				gotErr = err
+				break
+			}
+		}
+		So(gotErr, ShouldEqual, errDocxPartTooLarge)
+		So(total, ShouldEqual, 3)
+	})
+
+	Convey("恰好等于上限时正常到达 EOF", t, func() {
+		r := &limitedReader{r: strings.NewReader("abc"), remaining: 3}
+		buf := make([]byte, 8)
+		total := 0
+		var gotErr error
+		for i := 0; i < 5; i++ {
+			n, err := r.Read(buf)
+			total += n
+			if err != nil {
+				gotErr = err
+				break
+			}
+		}
+		So(gotErr, ShouldNotBeNil)
+		So(total, ShouldEqual, 3)
+	})
+}

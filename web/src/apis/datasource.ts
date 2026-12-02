@@ -1,6 +1,6 @@
 import type { AxiosPromise } from "axios";
 import { HttpStatusCode } from "axios";
-import { getJwtHeader, request } from "./base";
+import { request } from "./base";
 
 import type { FilterByOption, HeaderOption, SearchOptionsOut } from "@/components/@types/table";
 import type {
@@ -14,13 +14,7 @@ import { BackendDataType, SearchAction } from "@/types";
 
 // ---- 第三方数据源类型枚举 ----
 export function datasourceTypesGet(): AxiosPromise {
-  return request.post(
-    "/datasource/types",
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post("/datasource/types", {});
 }
 
 // ---- 第三方数据源（租户化，归属当前请求租户）----
@@ -46,9 +40,7 @@ function buildCreateForm(
 }
 
 export function datasourceListGet(data: DatasourceSearchIn): AxiosPromise {
-  return request.post("/datasource/list", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/datasource/list", data);
 }
 
 // 本地组装列表搜索选项（与后端 OPTIONS 契约一致），确保展示 name / config（密文）等列表列，
@@ -97,19 +89,11 @@ export function datasourceListOptions(): AxiosPromise {
 }
 
 export function datasourceCreate(data: DatasourceCreateIn, file: File | null = null): AxiosPromise {
-  return request.post("/datasource/create", buildCreateForm(data, file), {
-    headers: getJwtHeader(),
-  });
+  return request.post("/datasource/create", buildCreateForm(data, file));
 }
 
 export function datasourceDetailGet(id: number): AxiosPromise {
-  return request.post(
-    `/datasource/${id}/get`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/datasource/${id}/get`, {});
 }
 
 export function datasourceUpdate(
@@ -130,35 +114,21 @@ export function datasourceUpdate(
         return form;
       })()
     : data;
-  return request.post(`/datasource/${id}/update`, payload, {
-    headers: getJwtHeader(),
-  });
+  return request.post(`/datasource/${id}/update`, payload);
 }
 
 export function datasourceBatchDelete(ids: number[]): AxiosPromise {
-  return request.post(
-    "/datasource/delete",
-    { ids },
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post("/datasource/delete", { ids });
 }
 
 export function datasourceBatchSetEnabled(enabled: boolean, ids: number[]): AxiosPromise {
-  return request.post(
-    `/datasource/${enabled ? "enable" : "disable"}`,
-    { ids },
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/datasource/${enabled ? "enable" : "disable"}`, { ids });
 }
 
 // ---- 预检（测试连接 / 自省表结构）----
 // datasourceTest 测试数据源联通性：config 为配置明文 JSON 文本，出参 data.success 表明连接结果
 export function datasourceTest(data: DatasourceTestIn): AxiosPromise {
-  return request.post("/datasource/test", data, { headers: getJwtHeader() });
+  return request.post("/datasource/test", data);
 }
 
 // datasourceIntrospect 自省数据源表结构：sqlite_file 类型以 multipart/form-data 提交（附 .db 文件），
@@ -176,5 +146,5 @@ export function datasourceIntrospect(
         return form;
       })()
     : data;
-  return request.post("/datasource/introspect", payload, { headers: getJwtHeader() });
+  return request.post("/datasource/introspect", payload);
 }

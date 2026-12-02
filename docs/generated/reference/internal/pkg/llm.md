@@ -160,7 +160,7 @@ func (c *AgenticClient) Stream(ctx context.Context, messages []*schema.AgenticMe
 Stream 执行一次流式调用，返回 AgenticMessage 流；读取器由调用方负责关闭。
 
 <a name="ChatClient"></a>
-## type [ChatClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L42-L45>)
+## type [ChatClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L43-L46>)
 
 ChatClient 包装 eino OpenAI 兼容对话模型（eino\-ext components/model/openai）， 提供流式（Stream）与非流式（Generate）两种生成方式。调用 Stream 时 eino\-ext 底层请求 固定携带 stream:true，无需额外配置。温度与 maxTokens 在每次调用时以 eino model.Option 注入。超时经自定义 HTTPClient 注入：见 newChatHTTPClient，非流式 Generate 以调用方 context 施加整请求超时，流式 Stream 仅以响应头超时约束首字节、整体时长交由调用方 context 约束。
 
@@ -173,7 +173,7 @@ type ChatClient struct {
 ```
 
 <a name="NewChatClient"></a>
-### func [NewChatClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L136>)
+### func [NewChatClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L140>)
 
 ```go
 func NewChatClient(ctx context.Context, cfg ModelConfig) (*ChatClient, error)
@@ -182,7 +182,7 @@ func NewChatClient(ctx context.Context, cfg ModelConfig) (*ChatClient, error)
 NewChatClient 依据模型端点配置快照构造 ChatClient。 要求 baseURL/apiKey/model 均非空，否则返回英文错误（不允许静默降级）。
 
 <a name="ChatClient.Generate"></a>
-### func \(\*ChatClient\) [Generate](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L50>)
+### func \(\*ChatClient\) [Generate](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L51>)
 
 ```go
 func (c *ChatClient) Generate(ctx context.Context, messages []*schema.Message, opts ...model.Option) (*schema.Message, error)
@@ -191,7 +191,7 @@ func (c *ChatClient) Generate(ctx context.Context, messages []*schema.Message, o
 Generate 以非流式方式生成回复，调用时注入温度与 maxTokens。以模型超时给 context 施加 整请求截止时间，超时为正数时才生效；命中超时且启用了 TimeoutRetry 时按策略逐次放宽截止时间重试。
 
 <a name="ChatClient.ModelName"></a>
-### func \(\*ChatClient\) [ModelName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L130>)
+### func \(\*ChatClient\) [ModelName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L134>)
 
 ```go
 func (c *ChatClient) ModelName() string
@@ -200,7 +200,7 @@ func (c *ChatClient) ModelName() string
 ModelName 返回底层供应商模型名（如 gpt\-4o\-mini），供 dry\-run 元信息等展示场景使用。
 
 <a name="ChatClient.RequestOptions"></a>
-### func \(\*ChatClient\) [RequestOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L104>)
+### func \(\*ChatClient\) [RequestOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L105>)
 
 ```go
 func (c *ChatClient) RequestOptions(thinking string) []model.Option
@@ -211,7 +211,7 @@ RequestOptions 依据会话的思考模式开关（"on" 开启 / "off" 关闭 / 
 注意 eino 的 WithExtraFields（einoopenai.WithExtraFields）是「替换」语义而非「合并」语义： 同一次请求内多次调用只有最后一个生效，因此必须把 ExtraBody 与思考字段合并为一个 map 后单次 调用；thinking 为空或未知取值时不注入思考字段。合并结果为空时返回空切片（不注入任何高级字段）。
 
 <a name="ChatClient.Stream"></a>
-### func \(\*ChatClient\) [Stream](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L64>)
+### func \(\*ChatClient\) [Stream](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L65>)
 
 ```go
 func (c *ChatClient) Stream(ctx context.Context, messages []*schema.Message, opts ...model.Option) (*schema.StreamReader[*schema.Message], error)
@@ -255,7 +255,7 @@ func DescribeChunk(content string) []ChunkUnitKind
 DescribeChunk 复用本包的行级 markdown 解析识别分块正文包含的结构单元类型：去重后按 chunkUnitKindValues 的声明顺序稳定返回；无单元时返回空切片（而非 nil）。识别只针对正文， 标题单元不参与（见 mdUnitKindToChunkUnitKind）。
 
 <a name="EmbedClient"></a>
-## type [EmbedClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L157-L160>)
+## type [EmbedClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L161-L164>)
 
 EmbedClient 包装 eino OpenAI 兼容向量化模型（eino\-ext components/embedding/openai）， 实现 eino embedding.Embedder 接口，可直接注入 eino 检索链路。
 
@@ -266,7 +266,7 @@ type EmbedClient struct {
 ```
 
 <a name="NewEmbedClient"></a>
-### func [NewEmbedClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L223>)
+### func [NewEmbedClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L227>)
 
 ```go
 func NewEmbedClient(ctx context.Context, cfg ModelConfig) (*EmbedClient, error)
@@ -275,7 +275,7 @@ func NewEmbedClient(ctx context.Context, cfg ModelConfig) (*EmbedClient, error)
 NewEmbedClient 依据模型端点配置快照构造 EmbedClient。 要求 baseURL/apiKey/model 均非空，否则返回英文错误（不允许静默降级）。
 
 <a name="EmbedClient.EmbedStrings"></a>
-### func \(\*EmbedClient\) [EmbedStrings](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L171>)
+### func \(\*EmbedClient\) [EmbedStrings](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L175>)
 
 ```go
 func (e *EmbedClient) EmbedStrings(ctx context.Context, texts []string, opts ...embedding.Option) ([][]float64, error)
@@ -284,7 +284,7 @@ func (e *EmbedClient) EmbedStrings(ctx context.Context, texts []string, opts ...
 EmbedStrings 批量向量化文本，返回与输入顺序一致的向量列表。超过 embedBatchSize 时按批切分 逐批提交再顺序拼接，规避供应商的单请求条数上限。
 
 <a name="EmbedClient.EmbedStringsWithUsage"></a>
-### func \(\*EmbedClient\) [EmbedStringsWithUsage](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L194>)
+### func \(\*EmbedClient\) [EmbedStringsWithUsage](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L198>)
 
 ```go
 func (e *EmbedClient) EmbedStringsWithUsage(ctx context.Context, texts []string, opts ...embedding.Option) ([][]float64, embedding.TokenUsage, error)
@@ -293,7 +293,7 @@ func (e *EmbedClient) EmbedStringsWithUsage(ctx context.Context, texts []string,
 EmbedStringsWithUsage 与 EmbedStrings 行为一致（含按 embedBatchSize 切批与顺序拼接），并额外 返回本次调用累计的 token 用量：经上下文级 eino 回调（callbacks.InitCallbacks 注入，不写进程级 全局回调）汇总底层向量化组件在每批结束时上报的 embedding.CallbackOutput.TokenUsage，多批自动 累加；供应商未返回用量时为零值。
 
 <a name="EmbedClient.ModelName"></a>
-### func \(\*EmbedClient\) [ModelName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L217>)
+### func \(\*EmbedClient\) [ModelName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L221>)
 
 ```go
 func (e *EmbedClient) ModelName() string

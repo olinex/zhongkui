@@ -60,6 +60,31 @@ app.kubernetes.io/component: {{ .component }}
 {{- end -}}
 
 {{/*
+gRPC TLS Secret 名称：优先使用外部预置 Secret，其次 Chart 自动生成的 Secret
+*/}}
+{{- define "zhongkui.grpcTLSSecretName" -}}
+{{- if .Values.grpc.tls.existingSecret -}}
+{{- .Values.grpc.tls.existingSecret -}}
+{{- else if .Values.grpc.tls.secretName -}}
+{{- .Values.grpc.tls.secretName -}}
+{{- else -}}
+{{- printf "%s-grpc-tls" (include "zhongkui.fullname" .) -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+安全默认值校验：证书来源与 Redis 口令必须显式选择，避免“默认即不安全”
+*/}}
+{{- define "zhongkui.validateSecurity" -}}
+{{- if and .Values.grpc.enabled .Values.grpc.tls.enabled (not .Values.grpc.tls.autoGenerate) (not .Values.grpc.tls.existingSecret) -}}
+{{- fail "grpc.tls.enabled 需要 grpc.tls.autoGenerate=true（Chart 自动生成自签证书）或 grpc.tls.existingSecret 指定已有 Secret" -}}
+{{- end -}}
+{{- if and (eq (toString .Values.config.redis.cachePassword) "") (not .Values.config.redis.allowEmptyPassword) -}}
+{{- fail "config.redis.cachePassword 不能为空；如确认使用无口令 Redis，请显式设置 config.redis.allowEmptyPassword=true" -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 镜像：tag 为空时取 Chart.appVersion，保证 OCI 安装锁定到对应发布版本
 */}}
 {{- define "zhongkui.coreImage" -}}
@@ -75,8 +100,10 @@ app.kubernetes.io/component: {{ .component }}
 敏感值以占位符写入，运行时由 ZKI_* 环境变量覆盖。
 */}}
 {{- define "zhongkui.config" -}}
+{{- include "zhongkui.validateSecurity" . -}}
 {{- $fullname := include "zhongkui.fullname" . -}}
 {{- $cryptoMount := .Values.crypto.mountPath -}}
+{{- $tlsMount := "/var/lib/zhongkui/grpc-tls" -}}
 {{- $tlsEnabled := .Values.grpc.tls.enabled -}}
 {{- $tlsDomain := default (printf "%s-grpc" $fullname) .Values.grpc.tls.domain -}}
 [crypto]
@@ -107,6 +134,8 @@ audience = ['web']
 tokenPrefix = 'Bearer:'
 tokenTimeout = '1h0m0s'
 tokenRefreshTimeout = '24h0m0s'
+# 会话绝对有效期：自首次登录起算，超时后必须重新登录
+tokenMaxLifetime = '168h0m0s'
 headerName = 'X-Jwtoken'
 accessKeyCount = 3
 
@@ -115,7 +144,7 @@ name = 'jwtoken'
 domain = {{ .Values.config.api.cookieDomain | toJson }}
 path = '/'
 secure = {{ .Values.config.api.cookieSecure }}
-httpOnly = false
+httpOnly = true
 sameSite = 'lax'
 
 [api.login]
@@ -124,7 +153,7 @@ rateLimitWindow = '1m0s'
 
 [api.secure]
 frameOptions = 'DENY'
-contentSecurityPolicy = "default-src 'self'; connect-src *; font-src *; script-src-elem * 'unsafe-inline'; img-src * data:; style-src * 'unsafe-inline';"
+contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 xssProtection = '1; mode=block'
 strictTransportSecurity = 'max-age=31536000; includeSubDomains; preload'
 referrerPolicy = 'strict-origin'
@@ -462,8 +491,8 @@ enabled = {{ $tlsEnabled }}
 cert = ''
 key = ''
 {{- if $tlsEnabled }}
-certFilePath = {{ printf "%s/reporter-cert.pem" $cryptoMount | toJson }}
-keyFilePath = {{ printf "%s/reporter-key.pem" $cryptoMount | toJson }}
+certFilePath = {{ printf "%s/reporter-cert.pem" $tlsMount | toJson }}
+keyFilePath = {{ printf "%s/reporter-key.pem" $tlsMount | toJson }}
 {{- else }}
 certFilePath = ''
 keyFilePath = ''
@@ -485,8 +514,13 @@ permitWithoutStream = true
 enabled = true
 serviceName = 'healthcheck'
 
+[grpc.server.reporter.reflection]
+enabled = false
+
 [grpc.server.reporter.feedback]
 leaseDuration = '1m0s'
+# pcap 解析任务最长执行时间
+taskTimeout = '30m0s'
 
 [grpc.client.reporter]
 host = {{ printf "%s-grpc" $fullname | toJson }}
@@ -498,7 +532,7 @@ enabled = {{ $tlsEnabled }}
 domain = {{ $tlsDomain | toJson }}
 cert = ''
 {{- if $tlsEnabled }}
-certFilePath = {{ printf "%s/reporter-cert.pem" $cryptoMount | toJson }}
+certFilePath = {{ printf "%s/reporter-cert.pem" $tlsMount | toJson }}
 {{- else }}
 certFilePath = ''
 {{- end }}
@@ -689,17 +723,35 @@ OTel 环境变量（仅 otel.enabled=true 时注入）
     items:
       - key: {{ .Values.crypto.passwordBookFile }}
         path: {{ .Values.crypto.passwordBookFile }}
-      {{- if .Values.grpc.tls.enabled }}
-      - key: reporter-cert.pem
-        path: reporter-cert.pem
-      - key: reporter-key.pem
-        path: reporter-key.pem
-      {{- end }}
 {{- end -}}
 
 {{- define "zhongkui.cryptoVolumeMount" -}}
 - name: crypto
   mountPath: {{ .Values.crypto.mountPath }}
+  readOnly: true
+{{- end -}}
+
+{{/*
+gRPC TLS 证书卷：与密码本分离，来源可为 Chart 自动生成的 Secret 或外部预置 Secret
+*/}}
+{{- define "zhongkui.grpcTLSVolume" -}}
+- name: grpc-tls
+  secret:
+    secretName: {{ include "zhongkui.grpcTLSSecretName" . }}
+    items:
+      # ca.crt 仅用于运维核对，缺失不阻断挂载；证书与私钥缺失会让 Pod 直接失败
+      - key: ca.crt
+        path: ca.crt
+        optional: true
+      - key: reporter-cert.pem
+        path: reporter-cert.pem
+      - key: reporter-key.pem
+        path: reporter-key.pem
+{{- end -}}
+
+{{- define "zhongkui.grpcTLSVolumeMount" -}}
+- name: grpc-tls
+  mountPath: /var/lib/zhongkui/grpc-tls
   readOnly: true
 {{- end -}}
 

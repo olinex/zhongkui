@@ -23,6 +23,7 @@ import (
 	"github.com/cloudwego/eino/schema"
 
 	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/pkg/egress"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 )
@@ -118,11 +119,14 @@ func (c *ChatClient) RequestOptions(thinking string) []model.Option {
 // （非流式 Generate 另有整请求超时）。t 非正数时不施加任何超时。
 func newChatHTTPClient(timeout time.Duration) *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
+	dialer := &net.Dialer{KeepAlive: 30 * time.Second}
 	if timeout > 0 {
-		transport.DialContext = (&net.Dialer{Timeout: timeout, KeepAlive: 30 * time.Second}).DialContext
+		dialer.Timeout = timeout
 		transport.TLSHandshakeTimeout = timeout
 		transport.ResponseHeaderTimeout = timeout
 	}
+	// 只拦截云元数据等链路本地地址：LLM 端点常部署在 VPC 内，不能沿用 Webhook 的全私网拒绝策略。
+	transport.DialContext = egress.MetadataGuardedDialContext(dialer)
 	return &http.Client{Transport: transport}
 }
 

@@ -4,13 +4,23 @@
 
 ## Index
 
+- [Constants](<#constants>)
 - [func Convert\(ctx context.Context, format Format, r io.ReaderAt, size int64\) \(string, error\)](<#Convert>)
+- [func ValidateMagic\(format Format, head \[\]byte\) error](<#ValidateMagic>)
 - [type Format](<#Format>)
   - [func Detect\(filename string\) \(Format, error\)](<#Detect>)
 
 
+## Constants
+
+<a name="MagicHeadBytes"></a>MagicHeadBytes 是格式魔数校验建议读取的文件头长度。
+
+```go
+const MagicHeadBytes = 4096
+```
+
 <a name="Convert"></a>
-## func [Convert](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/docconv/docconv.go#L66>)
+## func [Convert](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/docconv/docconv.go#L67>)
 
 ```go
 func Convert(ctx context.Context, format Format, r io.ReaderAt, size int64) (string, error)
@@ -18,8 +28,26 @@ func Convert(ctx context.Context, format Format, r io.ReaderAt, size int64) (str
 
 Convert 把 r 中 size 字节的文档按 format 转换为 Markdown 文本：markdown/txt 原样返回（去 BOM、 清洗非法 UTF\-8），docx 解析 word/document.xml 转 ATX 标题与 GFM 管道表，pdf 逐页抽取文本。
 
+<a name="ValidateMagic"></a>
+## func [ValidateMagic](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/docconv/docconv.go#L102>)
+
+```go
+func ValidateMagic(format Format, head []byte) error
+```
+
+ValidateMagic 按文档格式校验文件头魔数，用于在解析器接触内容前拒绝伪装成合法格式的任意字节。 扩展名只决定“尝试按哪种格式解析”，魔数才决定“内容是否真的是该格式”；两者都通过后仍由 Convert 做结构解析。
+
+参数:
+
+- format: Detect 识别出的文档格式
+- head: 文件头部字节（建议不少于 MagicHeadBytes，不足时按实际长度判断）
+
+返回值:
+
+- error: 魔数不匹配、纯文本含 NUL 字节或格式不受支持时返回英文错误
+
 <a name="Format"></a>
-## type [Format](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/docconv/docconv.go#L18>)
+## type [Format](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/docconv/docconv.go#L19>)
 
 Format 是文档格式的取值类型，其字符串取值即落库值。
 
@@ -57,7 +85,7 @@ const (
 ```
 
 <a name="Detect"></a>
-### func [Detect](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/docconv/docconv.go#L48>)
+### func [Detect](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/docconv/docconv.go#L49>)
 
 ```go
 func Detect(filename string) (Format, error)

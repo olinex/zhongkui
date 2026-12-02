@@ -54,6 +54,9 @@ spec:
           volumeMounts:
             {{- include "zhongkui.configVolumeMount" . | nindent 12 }}
             {{- include "zhongkui.cryptoVolumeMount" . | nindent 12 }}
+            {{- if .Values.grpc.tls.enabled }}
+            {{- include "zhongkui.grpcTLSVolumeMount" . | nindent 12 }}
+            {{- end }}
             - name: bpf
               mountPath: /sys/fs/bpf
           resources:
@@ -61,6 +64,9 @@ spec:
       volumes:
         {{- include "zhongkui.configVolume" . | nindent 8 }}
         {{- include "zhongkui.cryptoVolume" . | nindent 8 }}
+        {{- if .Values.grpc.tls.enabled }}
+        {{- include "zhongkui.grpcTLSVolume" . | nindent 8 }}
+        {{- end }}
         - name: bpf
           hostPath:
             path: {{ .Values.capture.hostPath }}

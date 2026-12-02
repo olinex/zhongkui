@@ -131,6 +131,13 @@ Composite indexes / unique constraints use `uq`/`idx` prefix:
 - **已接受的残留明文**：全文检索列 `tsvector`（`search`）、向量列 `embedding`、`title` 保持明文可检索语义，不得写入需加密的正文；业务 Out 直接返回明文字段，无需注册 `plaintextModels`（后者仅用于前端持有密文时的 RBAC 解密查看）。
 - **checkpoint 负载加密**：`agent_checkpoints.payload` 为 eino 引擎现场的加密列（crypto 序列化器），与 `agent_runs` 的业务挂起元数据成对存在；新架构下不存在运行事件表。
 
+### 认证与密钥加载安全基线（Security Baseline）
+
+- **密钥加载失败关闭**：显式配置的 `crypto.password_book_path` 缺失、不可读或大小不符必须启动失败，禁止回退内置密码本；主密钥强度由配置结构体 `binding:"required_if=Source config,secretKey"` 在 `config.ExtractConfig` 阶段校验（≥32 字节、拒绝模板占位值），不得在 provider 内另行实现强度判断。
+- **认证凭据只走 HttpOnly Cookie**：登录 / 刷新响应不得返回 JWT 明文，前端不得把令牌写入 localStorage / sessionStorage 或注入 `X-Jwtoken`；退出登录由服务端下发过期 Cookie。需要脚本可读的会话信息（用户标识、过期时间）由授权信息接口下发。
+- **Access Key 签名必须覆盖请求体摘要**：`SignHTTPAccessKey` 的 `bodyDigest` 由 `auth.DigestBody` 生成，服务端 `AuthenticateAccessKey` 同口径校验；新增签名调用点必须同步服务端校验，gRPC 客户端流须对每条消息计算 checksum。
+- **静态站点安全头与 API 同源约束**：`deploys/binary/nginx.conf.template` 必须保留 CSP / XFO / nosniff 等响应头；控制台页面 `script-src` 只允许 `'self'`，VitePress 文档站单独放宽并注明原因。
+
 ### AI 回合生命周期与连接解耦（TurnLoop）
 
 - **脱管上下文 + 禁止 gin 逃逸**：每个会话由 `turns.Manager`（`internal/ai/turns/manager.go`）持有一个 `adk.TurnLoop[*ChatItem, M]`；`New` 以 `context.WithoutCancel(ctx)` 派生进程级上下文，`genericSessionLoop.start` 在独立 goroutine 中 `loop.Run(detached)`。运行上下文只承载普通 `context.Context`，**禁止持有 `*gin.Context`**（handler 返回后不可再用）。浏览器断开（关抽屉 / 刷新 / 断网）只 detach SSE 订阅，回合继续执行；`turns.Manager` 经 `Deps.Agents()` 在使用时解析当前 `agentkit.Runtime`，跨配置热重载存活。

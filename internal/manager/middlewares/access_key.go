@@ -1,6 +1,11 @@
 package middlewares
 
 import (
+	// 标准库
+	"bytes"
+	"io"
+	"net/http"
+
 	// 第三方
 	"github.com/gin-gonic/gin"
 
@@ -12,6 +17,11 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
+
+// accessKeyMaxBodyBytes 是访问密钥请求体的上限（8 MiB）。
+// 签名必须覆盖请求体摘要，而摘要计算发生在鉴权阶段，只能先缓冲请求体再还原给处理器；
+// 为避免大文件上传把内存打满，超过该上限的请求直接拒绝：大文件上传应走 JWT Cookie 通道。
+const accessKeyMaxBodyBytes = 8 << 20
 
 // AccessKeyAuthenticator 使用 X-Access-Key 请求头完成访问密钥签名鉴权。
 // 令牌解析、方法比对、防重放、密钥状态、签名校验与可用领域门禁统一委托 internal/pkg/auth 的共享实现，
@@ -64,11 +74,17 @@ func (a *AccessKeyAuthenticator) AuthenticateRequest(c *gin.Context, tenant stri
 		return nil, response.ErrBadAccessKey
 	}
 	ctx := c.Request.Context()
+	// 请求体摘要参与签名：先有界读取并还原请求体，再交给处理器，
+	// 使同一签名无法被复用到被篡改的请求体上。
+	bodyDigest, codeErr := accessKeyBodyDigest(c)
+	if codeErr != nil {
+		return nil, codeErr
+	}
 	// 令牌的方法标识把 HTTP 方法与路径绑定在一起，签发侧复用 auth.SignHTTPAccessKey。
 	expectedMethod := authpkg.HTTPRequestMethod(c.Request.Method, c.Request.URL.Path)
 	// 领域门禁与签名校验同属凭据层：Web 服务只接受可用领域含 web 的密钥
 	principal, err := authpkg.AuthenticateAccessKeyForDomain(
-		ctx, a.keys, c.GetHeader(authpkg.AccessKeyHeaderName), expectedMethod, authpkg.DomainWeb,
+		ctx, a.keys, c.GetHeader(authpkg.AccessKeyHeaderName), expectedMethod, authpkg.DomainWeb, bodyDigest,
 	)
 	if err != nil {
 		// 凭据本身有效、只是不允许用于当前服务：与「密钥无效」区分开，返回 403
@@ -93,4 +109,25 @@ func (a *AccessKeyAuthenticator) AuthenticateRequest(c *gin.Context, tenant stri
 		return nil, response.ErrBadAccessKey
 	}
 	return &user, nil
+}
+
+// accessKeyBodyDigest 有界读取请求体、计算摘要并还原请求体，供签名校验与后续处理器共用。
+//
+// 摘要必须覆盖请求体，否则攻击者可在时间窗内用同一签名提交任意内容；而摘要计算发生在处理器
+// 之前，只能先缓冲再还原。为限制内存占用，超过 accessKeyMaxBodyBytes 的请求直接拒绝。
+func accessKeyBodyDigest(c *gin.Context) (string, *response.CodeError) {
+	if c.Request.Body == nil || c.Request.Body == http.NoBody {
+		return "", nil
+	}
+	body, err := io.ReadAll(io.LimitReader(c.Request.Body, accessKeyMaxBodyBytes+1))
+	if err != nil {
+		GetLogger(c).Warnf(c, nil, "cannot read access key request body, cause: %v", err)
+		return "", response.ErrBadAccessKey
+	}
+	if len(body) > accessKeyMaxBodyBytes {
+		GetLogger(c).Warnf(c, nil, "access key request body exceeds %d bytes", accessKeyMaxBodyBytes)
+		return "", response.ErrBadAccessKey
+	}
+	c.Request.Body = io.NopCloser(bytes.NewReader(body))
+	return authpkg.DigestBody(body), nil
 }

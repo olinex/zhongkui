@@ -38,6 +38,9 @@ type UserClaims struct {
 	// 注意：不含 pwdFP 的令牌一律被拒绝，持有此类令牌的用户需重新登录一次以换取
 	// 带指纹的新令牌。
 	PwdFP string `json:"pwdFP"`
+	// AuthTime 是会话首次登录的时间戳（秒）。滑动刷新会重新签发 exp，但 AuthTime 原样继承，
+	// 用于执行会话绝对有效期（TokenMaxLifetime），避免令牌被无限续期。
+	AuthTime int64 `json:"authTime"`
 }
 
 // JwtAuthenticator JWT 认证器
@@ -65,16 +68,6 @@ func NewJwtAuthenticator(cfg *config.AuthConfig, db *database.DB, kd *key.KeyDer
 		db:  db,
 		kd:  kd,
 	}
-}
-
-// hasPrefix 检查令牌是否包含配置的前缀
-// 参数:
-//   - token: 待检查的令牌字符串
-//
-// 返回:
-//   - bool: 如果令牌以配置的前缀开头返回 true，否则返回 false
-func (j *JwtAuthenticator) hasPrefix(token string) bool {
-	return strings.HasPrefix(token, j.cfg.TokenPrefix)
 }
 
 // removePrefix 移除令牌中的前缀
@@ -169,18 +162,17 @@ func passwordFingerprint(user *core.User) (string, bool) {
 	return hex.EncodeToString(sum[:16]), true
 }
 
-// getPureToken 从 Gin 上下文中获取纯净的令牌（移除前缀）
-// 参数:
-//   - c: Gin 上下文
-//
-// 返回:
-//   - string: 纯净的令牌字符串
+// getPureToken 从 Gin 上下文中获取纯净的令牌（移除前缀）。
+// 优先读配置的请求头（供自动化客户端与旧版调用方使用），其次回退到 HttpOnly Cookie：
+// 浏览器侧只依赖 Cookie，脚本无法读取令牌，降低 XSS 造成长期凭据泄露的风险。
 func (j *JwtAuthenticator) getPureToken(c *gin.Context) string {
-	if temp := c.GetHeader(j.cfg.HeaderName); j.hasPrefix(temp) {
+	if temp := c.GetHeader(j.cfg.HeaderName); temp != "" {
 		return j.removePrefix(temp)
-	} else {
-		return temp
 	}
+	if cookie, err := c.Cookie(j.cfg.Cookie.Name); err == nil {
+		return j.removePrefix(cookie)
+	}
+	return ""
 }
 
 // Parse 解析 JWT 令牌
@@ -204,6 +196,20 @@ func (j *JwtAuthenticator) Parse(token string) (*jwt.Token, *UserClaims, error) 
 		}
 	}, j.parserOptions()...)
 	return jToken, &claims, errors.WithStack(err)
+}
+
+// claimsCtxName 是解析后的 JWT 声明在 Gin 上下文中的键名。
+const claimsCtxName = "jwt-claims"
+
+// TokenClaims 返回当前请求已通过认证的 JWT 声明；未经 JWT 认证（如 Access Key）时返回 nil。
+// 供会话信息类接口下发准确的过期时间，避免前端重新解析令牌（令牌已不在脚本可读的位置）。
+func TokenClaims(c *gin.Context) *UserClaims {
+	value, ok := c.Get(claimsCtxName)
+	if !ok {
+		return nil
+	}
+	claims, _ := value.(*UserClaims)
+	return claims
 }
 
 // Authenticate 认证用户请求
@@ -235,6 +241,8 @@ func (j *JwtAuthenticator) Authenticate(c *gin.Context) *core.User {
 		GetLogger(c).Debugf(c, nil, "jwt authenticate failed cause: credential fingerprint mismatch")
 		return nil
 	}
+	// 写入上下文：供会话信息接口下发准确的过期时间，前端无需也无法再解析令牌。
+	c.Set(claimsCtxName, claims)
 	return &user
 }
 
@@ -293,6 +301,53 @@ func (j *JwtAuthenticator) AuthenticateRequest(c *gin.Context, tenant string) (*
 //   - string: 生成的 JWT 令牌字符串（包含前缀）
 //   - *CodeError: 生成过程中出现的错误
 func (j *JwtAuthenticator) Sign(user *core.User) (string, *response.CodeError) {
+	token, _, codeErr := j.SignSession(user)
+	return token, codeErr
+}
+
+// SignSession 在 Sign 的基础上额外返回令牌过期时间，供 HTTP 响应告知前端续期时机。
+//
+// 首次登录时 AuthTime 取当前时间；滑动刷新路径不经过本方法，而是复用原令牌的 AuthTime。
+//
+// 参数:
+//   - user: 用户对象（需携带密码列密文以计算凭据指纹）
+//
+// 返回:
+//   - string: 生成的 JWT 令牌字符串（包含前缀）
+//   - time.Time: 令牌过期时间
+//   - *CodeError: 生成过程中出现的错误
+func (j *JwtAuthenticator) SignSession(user *core.User) (string, time.Time, *response.CodeError) {
+	return j.SignSessionWithAuthTime(user, time.Now().Unix())
+}
+
+// SignSessionWithAuthTime 以指定的会话起始时间签发令牌，返回令牌、过期时间与错误。
+//
+// 供「资料 / 邮箱变更后需要换发令牌，但不得延长会话绝对有效期」的场景使用：
+// 调用方从当前 JWT 声明取 AuthTime 传入，保证换发后的令牌仍受 TokenMaxLifetime 约束。
+// authTime 非正数时按当前时间处理（如 Access Key 调用等无会话起始时间的场景）。
+//
+// 参数:
+//   - user: 用户对象（需携带密码列密文以计算凭据指纹）
+//   - authTime: 会话首次登录时间（秒）
+//
+// 返回:
+//   - string: 生成的 JWT 令牌字符串（包含前缀）
+//   - time.Time: 令牌过期时间
+//   - *CodeError: 生成过程中出现的错误
+func (j *JwtAuthenticator) SignSessionWithAuthTime(user *core.User, authTime int64) (string, time.Time, *response.CodeError) {
+	now := time.Now()
+	if authTime <= 0 {
+		authTime = now.Unix()
+	}
+	token, codeErr := j.signWithAuthTime(user, authTime)
+	if codeErr != nil {
+		return "", time.Time{}, codeErr
+	}
+	return token, now.Add(j.cfg.TokenTimeout), nil
+}
+
+// signWithAuthTime 以指定的会话起始时间签发令牌。
+func (j *JwtAuthenticator) signWithAuthTime(user *core.User, authTime int64) (string, *response.CodeError) {
 	fingerprint, ok := passwordFingerprint(user)
 	if !ok {
 		return "", response.CreateAccidentError(errors.New("jwt sign refused: user password cipher is unavailable"))
@@ -303,12 +358,12 @@ func (j *JwtAuthenticator) Sign(user *core.User) (string, *response.CodeError) {
 		NickleName:       user.NickleName,
 		Email:            user.Email,
 		PwdFP:            fingerprint,
+		AuthTime:         authTime,
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS512, claims)
 	if cryptoKey, err := j.cfg.ExtractCryptoKey(j.kd); err != nil {
 		return "", response.CreateAccidentError(err)
 	} else if tokenStr, err := token.SignedString(cryptoKey); err != nil {
-		// TODO: 记录日志
 		return "", response.ErrJwtBadToken
 	} else {
 		return j.appendPrefix(tokenStr), nil
@@ -335,36 +390,63 @@ func (j *JwtAuthenticator) parseWithoutTimeValidation(token string) (*jwt.Token,
 }
 
 // Refresh 刷新 JWT 令牌
-// 检查当前令牌是否有效且在可刷新时间范围内，返回新令牌或原令牌
+// 检查当前令牌是否有效且在可刷新时间范围内，返回新令牌
 // 参数:
 //   - c: Gin 上下文
 //
 // 返回:
-//   - string: 新的或原始的 JWT 令牌字符串
+//   - string: 新的 JWT 令牌字符串
 //   - *CodeError: 刷新过程中出现的错误
 func (j *JwtAuthenticator) Refresh(c *gin.Context) (string, *response.CodeError) {
+	token, _, codeErr := j.RefreshSession(c)
+	return token, codeErr
+}
+
+// RefreshSession 刷新 JWT 令牌并返回新的过期时间。
+//
+// 刷新窗口内一律重新签发（滑动过期），但 AuthTime 从旧令牌继承并执行绝对有效期：
+// 即使持续访问，超过 TokenMaxLifetime 也必须重新登录。
+//
+// 参数:
+//   - c: Gin 上下文
+//
+// 返回:
+//   - string: 新的 JWT 令牌字符串
+//   - time.Time: 新令牌过期时间
+//   - *CodeError: 刷新过程中出现的错误
+func (j *JwtAuthenticator) RefreshSession(c *gin.Context) (string, time.Time, *response.CodeError) {
 	// 使用不校验时间声明的解析，否则过期令牌会在解析阶段被拒绝，
 	// 导致"过期后在刷新窗口内重新签发"的分支永远不可达
 	token, claims, err := j.parseWithoutTimeValidation(j.getPureToken(c))
 	if err != nil ||
 		!token.Valid ||
-		!j.managable(claims) {
-		return "", response.ErrJwtBadToken
+		!j.managable(claims) ||
+		claims.ExpiresAt == nil {
+		return "", time.Time{}, response.ErrJwtBadToken
 	}
 	now := time.Now()
 	if now.Sub(claims.ExpiresAt.Time) > j.cfg.TokenRefreshTimeout {
-		return "", response.ErrJwtTimeoutToken
+		return "", time.Time{}, response.ErrJwtTimeoutToken
+	}
+	// 绝对有效期：AuthTime 缺失的历史令牌以签发时间兜底，避免绕过上限。
+	authTime := claims.AuthTime
+	if authTime <= 0 && claims.IssuedAt != nil {
+		authTime = claims.IssuedAt.Time.Unix()
+	}
+	if j.cfg.TokenMaxLifetime > 0 && authTime > 0 &&
+		now.Sub(time.Unix(authTime, 0)) > j.cfg.TokenMaxLifetime {
+		return "", time.Time{}, response.ErrJwtTimeoutToken
 	}
 	// 刷新同样校验用户存在且启用：停用或删除后不得再签发新令牌
 	user := core.User{}
 	if err := j.db.Where("active = ?", true).Take(&user, &core.User{UnionID: claims.UnionID}).Error; err != nil || user.ID == 0 {
-		return "", response.ErrJwtBadToken
+		return "", time.Time{}, response.ErrJwtBadToken
 	}
 	// 刷新前复核凭据指纹：改密后旧令牌不得再续期，否则「改密即撤销」只对未过期的
 	// access token 生效，攻击者仍可在刷新窗口内把它无限续期，撤销形同虚设
 	fingerprint, ok := passwordFingerprint(&user)
 	if !ok || claims.PwdFP != fingerprint {
-		return "", response.ErrJwtBadToken
+		return "", time.Time{}, response.ErrJwtBadToken
 	}
 	// 在刷新窗口内一律重新签发（滑动过期）。前端在令牌剩余寿命的 90% 处触发刷新，
 	// 若此处对未过期令牌原样返回，exp 不会延后，前端按「剩余寿命 × 0.9」重排的续期
@@ -372,7 +454,11 @@ func (j *JwtAuthenticator) Refresh(c *gin.Context) (string, *response.CodeError)
 	// 401 而被强制登出（进而卸载 AI 抽屉、中止在途 SSE 流）。
 	// 直接用刚从库里加载的 user 签发：它同时带着最新昵称/邮箱与密码列密文，
 	// 若像以往那样仅用声明里的字段重建 User，就会丢掉凭据指纹而签出必被拒的令牌。
-	return j.Sign(&user)
+	newToken, codeErr := j.signWithAuthTime(&user, authTime)
+	if codeErr != nil {
+		return "", time.Time{}, codeErr
+	}
+	return newToken, now.Add(j.cfg.TokenTimeout), nil
 }
 
 // TokenCookieInject 将令牌注入到 Cookie 中
@@ -390,6 +476,25 @@ func (j *JwtAuthenticator) TokenCookieInject(c *gin.Context, token string) {
 		j.cfg.Cookie.Name,
 		token,
 		int(j.cfg.TokenRefreshTimeout.Seconds()),
+		j.cfg.Cookie.Path,
+		j.cfg.Cookie.Domain,
+		j.cfg.Cookie.Secure,
+		j.cfg.Cookie.HttpOnly,
+	)
+}
+
+// ClearTokenCookie 清除令牌 Cookie。
+// 令牌只存在于 HttpOnly Cookie 中，前端无法通过脚本删除，退出登录必须由服务端下发
+// 一个 MaxAge=-1 的同名 Cookie；其余属性与注入时一致，否则浏览器不会覆盖原 Cookie。
+//
+// 参数:
+//   - c: Gin 上下文
+func (j *JwtAuthenticator) ClearTokenCookie(c *gin.Context) {
+	c.SetSameSite(j.cfg.Cookie.SameSiteMode())
+	c.SetCookie(
+		j.cfg.Cookie.Name,
+		"",
+		-1,
 		j.cfg.Cookie.Path,
 		j.cfg.Cookie.Domain,
 		j.cfg.Cookie.Secure,

@@ -48,17 +48,22 @@
   - [func NewJwtAuthenticator\(cfg \*config.AuthConfig, db \*database.DB, kd \*key.KeyDerivation\) \*JwtAuthenticator](<#NewJwtAuthenticator>)
   - [func \(j \*JwtAuthenticator\) Authenticate\(c \*gin.Context\) \*core.User](<#JwtAuthenticator.Authenticate>)
   - [func \(j \*JwtAuthenticator\) AuthenticateRequest\(c \*gin.Context, tenant string\) \(\*core.User, \*response.CodeError\)](<#JwtAuthenticator.AuthenticateRequest>)
+  - [func \(j \*JwtAuthenticator\) ClearTokenCookie\(c \*gin.Context\)](<#JwtAuthenticator.ClearTokenCookie>)
   - [func \(j \*JwtAuthenticator\) Match\(c \*gin.Context\) bool](<#JwtAuthenticator.Match>)
   - [func \(j \*JwtAuthenticator\) Name\(\) string](<#JwtAuthenticator.Name>)
   - [func \(j \*JwtAuthenticator\) Parse\(token string\) \(\*jwt.Token, \*UserClaims, error\)](<#JwtAuthenticator.Parse>)
   - [func \(j \*JwtAuthenticator\) Refresh\(c \*gin.Context\) \(string, \*response.CodeError\)](<#JwtAuthenticator.Refresh>)
+  - [func \(j \*JwtAuthenticator\) RefreshSession\(c \*gin.Context\) \(string, time.Time, \*response.CodeError\)](<#JwtAuthenticator.RefreshSession>)
   - [func \(j \*JwtAuthenticator\) Sign\(user \*core.User\) \(string, \*response.CodeError\)](<#JwtAuthenticator.Sign>)
+  - [func \(j \*JwtAuthenticator\) SignSession\(user \*core.User\) \(string, time.Time, \*response.CodeError\)](<#JwtAuthenticator.SignSession>)
+  - [func \(j \*JwtAuthenticator\) SignSessionWithAuthTime\(user \*core.User, authTime int64\) \(string, time.Time, \*response.CodeError\)](<#JwtAuthenticator.SignSessionWithAuthTime>)
   - [func \(j \*JwtAuthenticator\) TokenCookieInject\(c \*gin.Context, token string\)](<#JwtAuthenticator.TokenCookieInject>)
 - [type RateLimiterFactory](<#RateLimiterFactory>)
   - [func NewRateLimiterFactory\(cfg \*config.Config, client \*redis.Client\) \*RateLimiterFactory](<#NewRateLimiterFactory>)
   - [func \(f \*RateLimiterFactory\) Allow\(c \*gin.Context, name RateLimiterName, dimension string\) \(bool, error\)](<#RateLimiterFactory.Allow>)
 - [type RateLimiterName](<#RateLimiterName>)
 - [type UserClaims](<#UserClaims>)
+  - [func TokenClaims\(c \*gin.Context\) \*UserClaims](<#TokenClaims>)
 
 
 ## Constants
@@ -533,7 +538,7 @@ r.Use(ZapLoggerMiddleware(logger))
 ```
 
 <a name="AccessKeyAuthenticator"></a>
-## type [AccessKeyAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L20-L25>)
+## type [AccessKeyAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L30-L35>)
 
 AccessKeyAuthenticator 使用 X\-Access\-Key 请求头完成访问密钥签名鉴权。 令牌解析、方法比对、防重放、密钥状态、签名校验与可用领域门禁统一委托 internal/pkg/auth 的共享实现， 本类型只负责声明 Web 服务要求的领域（auth.DomainWeb）、把 Web 请求的方法标识传入共享鉴权、 在租户范围内校验密钥的租户绑定，最后按用户标识加载用户。
 
@@ -544,7 +549,7 @@ type AccessKeyAuthenticator struct {
 ```
 
 <a name="NewAccessKeyAuthenticator"></a>
-### func [NewAccessKeyAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L37>)
+### func [NewAccessKeyAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L47>)
 
 ```go
 func NewAccessKeyAuthenticator(keys *core.AccessKeyPool, db *database.DB) *AccessKeyAuthenticator
@@ -560,7 +565,7 @@ NewAccessKeyAuthenticator 创建访问密钥认证器。 参数:
 - \*AccessKeyAuthenticator: 新创建的认证器实例
 
 <a name="AccessKeyAuthenticator.AuthenticateRequest"></a>
-### func \(\*AccessKeyAuthenticator\) [AuthenticateRequest](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L62>)
+### func \(\*AccessKeyAuthenticator\) [AuthenticateRequest](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L72>)
 
 ```go
 func (a *AccessKeyAuthenticator) AuthenticateRequest(c *gin.Context, tenant string) (*core.User, *response.CodeError)
@@ -579,7 +584,7 @@ AuthenticateRequest 认证当前请求，满足 CredentialAuthenticator 接口�
 - \*response.CodeError: 认证失败时返回 response.ErrBadAccessKey； 密钥可用领域不覆盖 Web 服务时返回 response.ErrAccessKeyDomainForbidden； 密钥未绑定当前租户时返回 response.ErrAccessKeyTenantForbidden
 
 <a name="AccessKeyAuthenticator.Match"></a>
-### func \(\*AccessKeyAuthenticator\) [Match](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L47>)
+### func \(\*AccessKeyAuthenticator\) [Match](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L57>)
 
 ```go
 func (a *AccessKeyAuthenticator) Match(c *gin.Context) bool
@@ -588,7 +593,7 @@ func (a *AccessKeyAuthenticator) Match(c *gin.Context) bool
 Match 报告当前请求是否携带访问密钥签名令牌。
 
 <a name="AccessKeyAuthenticator.Name"></a>
-### func \(\*AccessKeyAuthenticator\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L42>)
+### func \(\*AccessKeyAuthenticator\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/access_key.go#L52>)
 
 ```go
 func (a *AccessKeyAuthenticator) Name() string
@@ -764,7 +769,7 @@ type CredentialAuthenticator interface {
 ```
 
 <a name="JwtAuthenticator"></a>
-## type [JwtAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L45-L52>)
+## type [JwtAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L48-L55>)
 
 JwtAuthenticator JWT 认证器 负责 JWT 令牌的创建、验证、刷新和管理
 
@@ -775,7 +780,7 @@ type JwtAuthenticator struct {
 ```
 
 <a name="NewJwtAuthenticator"></a>
-### func [NewJwtAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L62>)
+### func [NewJwtAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L65>)
 
 ```go
 func NewJwtAuthenticator(cfg *config.AuthConfig, db *database.DB, kd *key.KeyDerivation) *JwtAuthenticator
@@ -792,7 +797,7 @@ NewJwtAuthenticator 创建新的 JWT 认证器实例 参数:
 - \*JwtAuthenticator: 新创建的认证器实例
 
 <a name="JwtAuthenticator.Authenticate"></a>
-### func \(\*JwtAuthenticator\) [Authenticate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L216>)
+### func \(\*JwtAuthenticator\) [Authenticate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L222>)
 
 ```go
 func (j *JwtAuthenticator) Authenticate(c *gin.Context) *core.User
@@ -807,7 +812,7 @@ Authenticate 认证用户请求 从请求中提取令牌，验证有效性，并
 - \*core.User: 认证成功的用户对象，认证失败返回 nil
 
 <a name="JwtAuthenticator.AuthenticateRequest"></a>
-### func \(\*JwtAuthenticator\) [AuthenticateRequest](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L266>)
+### func \(\*JwtAuthenticator\) [AuthenticateRequest](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L274>)
 
 ```go
 func (j *JwtAuthenticator) AuthenticateRequest(c *gin.Context, tenant string) (*core.User, *response.CodeError)
@@ -827,8 +832,21 @@ AuthenticateRequest 认证当前请求，满足 CredentialAuthenticator 接口�
 - \*core.User: 认证成功的用户对象
 - \*response.CodeError: 认证失败返回 response.ErrJwtBadToken；不属于该租户返回 response.ErrTenantMembershipRequired
 
+<a name="JwtAuthenticator.ClearTokenCookie"></a>
+### func \(\*JwtAuthenticator\) [ClearTokenCookie](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L492>)
+
+```go
+func (j *JwtAuthenticator) ClearTokenCookie(c *gin.Context)
+```
+
+ClearTokenCookie 清除令牌 Cookie。 令牌只存在于 HttpOnly Cookie 中，前端无法通过脚本删除，退出登录必须由服务端下发 一个 MaxAge=\-1 的同名 Cookie；其余属性与注入时一致，否则浏览器不会覆盖原 Cookie。
+
+参数:
+
+- c: Gin 上下文
+
 <a name="JwtAuthenticator.Match"></a>
-### func \(\*JwtAuthenticator\) [Match](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L247>)
+### func \(\*JwtAuthenticator\) [Match](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L255>)
 
 ```go
 func (j *JwtAuthenticator) Match(c *gin.Context) bool
@@ -837,7 +855,7 @@ func (j *JwtAuthenticator) Match(c *gin.Context) bool
 Match 报告当前请求是否携带 JWT 令牌。
 
 <a name="JwtAuthenticator.Name"></a>
-### func \(\*JwtAuthenticator\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L242>)
+### func \(\*JwtAuthenticator\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L250>)
 
 ```go
 func (j *JwtAuthenticator) Name() string
@@ -846,7 +864,7 @@ func (j *JwtAuthenticator) Name() string
 Name 返回本认证器的名称，用于日志与可观测性。
 
 <a name="JwtAuthenticator.Parse"></a>
-### func \(\*JwtAuthenticator\) [Parse](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L195>)
+### func \(\*JwtAuthenticator\) [Parse](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L187>)
 
 ```go
 func (j *JwtAuthenticator) Parse(token string) (*jwt.Token, *UserClaims, error)
@@ -863,23 +881,44 @@ Parse 解析 JWT 令牌 使用配置的密钥验证令牌签名，并校验 iss 
 - error: 解析过程中出现的错误
 
 <a name="JwtAuthenticator.Refresh"></a>
-### func \(\*JwtAuthenticator\) [Refresh](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L345>)
+### func \(\*JwtAuthenticator\) [Refresh](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L400>)
 
 ```go
 func (j *JwtAuthenticator) Refresh(c *gin.Context) (string, *response.CodeError)
 ```
 
-Refresh 刷新 JWT 令牌 检查当前令牌是否有效且在可刷新时间范围内，返回新令牌或原令牌 参数:
+Refresh 刷新 JWT 令牌 检查当前令牌是否有效且在可刷新时间范围内，返回新令牌 参数:
 
 - c: Gin 上下文
 
 返回:
 
-- string: 新的或原始的 JWT 令牌字符串
+- string: 新的 JWT 令牌字符串
+- \*CodeError: 刷新过程中出现的错误
+
+<a name="JwtAuthenticator.RefreshSession"></a>
+### func \(\*JwtAuthenticator\) [RefreshSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L417>)
+
+```go
+func (j *JwtAuthenticator) RefreshSession(c *gin.Context) (string, time.Time, *response.CodeError)
+```
+
+RefreshSession 刷新 JWT 令牌并返回新的过期时间。
+
+刷新窗口内一律重新签发（滑动过期），但 AuthTime 从旧令牌继承并执行绝对有效期： 即使持续访问，超过 TokenMaxLifetime 也必须重新登录。
+
+参数:
+
+- c: Gin 上下文
+
+返回:
+
+- string: 新的 JWT 令牌字符串
+- time.Time: 新令牌过期时间
 - \*CodeError: 刷新过程中出现的错误
 
 <a name="JwtAuthenticator.Sign"></a>
-### func \(\*JwtAuthenticator\) [Sign](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L295>)
+### func \(\*JwtAuthenticator\) [Sign](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L303>)
 
 ```go
 func (j *JwtAuthenticator) Sign(user *core.User) (string, *response.CodeError)
@@ -896,8 +935,51 @@ Sign 为用户创建 JWT 令牌 根据用户信息生成包含声明的 JWT 令�
 - string: 生成的 JWT 令牌字符串（包含前缀）
 - \*CodeError: 生成过程中出现的错误
 
+<a name="JwtAuthenticator.SignSession"></a>
+### func \(\*JwtAuthenticator\) [SignSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L319>)
+
+```go
+func (j *JwtAuthenticator) SignSession(user *core.User) (string, time.Time, *response.CodeError)
+```
+
+SignSession 在 Sign 的基础上额外返回令牌过期时间，供 HTTP 响应告知前端续期时机。
+
+首次登录时 AuthTime 取当前时间；滑动刷新路径不经过本方法，而是复用原令牌的 AuthTime。
+
+参数:
+
+- user: 用户对象（需携带密码列密文以计算凭据指纹）
+
+返回:
+
+- string: 生成的 JWT 令牌字符串（包含前缀）
+- time.Time: 令牌过期时间
+- \*CodeError: 生成过程中出现的错误
+
+<a name="JwtAuthenticator.SignSessionWithAuthTime"></a>
+### func \(\*JwtAuthenticator\) [SignSessionWithAuthTime](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L337>)
+
+```go
+func (j *JwtAuthenticator) SignSessionWithAuthTime(user *core.User, authTime int64) (string, time.Time, *response.CodeError)
+```
+
+SignSessionWithAuthTime 以指定的会话起始时间签发令牌，返回令牌、过期时间与错误。
+
+供「资料 / 邮箱变更后需要换发令牌，但不得延长会话绝对有效期」的场景使用： 调用方从当前 JWT 声明取 AuthTime 传入，保证换发后的令牌仍受 TokenMaxLifetime 约束。 authTime 非正数时按当前时间处理（如 Access Key 调用等无会话起始时间的场景）。
+
+参数:
+
+- user: 用户对象（需携带密码列密文以计算凭据指纹）
+- authTime: 会话首次登录时间（秒）
+
+返回:
+
+- string: 生成的 JWT 令牌字符串（包含前缀）
+- time.Time: 令牌过期时间
+- \*CodeError: 生成过程中出现的错误
+
 <a name="JwtAuthenticator.TokenCookieInject"></a>
-### func \(\*JwtAuthenticator\) [TokenCookieInject](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L387>)
+### func \(\*JwtAuthenticator\) [TokenCookieInject](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L473>)
 
 ```go
 func (j *JwtAuthenticator) TokenCookieInject(c *gin.Context, token string)
@@ -911,7 +993,7 @@ TokenCookieInject 将令牌注入到 Cookie 中
 - token: JWT 令牌字符串
 
 <a name="RateLimiterFactory"></a>
-## type [RateLimiterFactory](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/ratelimit.go#L48-L51>)
+## type [RateLimiterFactory](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/ratelimit.go#L49-L56>)
 
 RateLimiterFactory 是具名限流器的工厂与容器：装配期按场景清单从配置生成固定窗口限流器， 作为注册期静态依赖注入视图层（views.Deps.RateLimiterFactory），处理器以场景名调用 Allow。
 
@@ -924,7 +1006,7 @@ type RateLimiterFactory struct {
 ```
 
 <a name="NewRateLimiterFactory"></a>
-### func [NewRateLimiterFactory](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/ratelimit.go#L64>)
+### func [NewRateLimiterFactory](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/ratelimit.go#L69>)
 
 ```go
 func NewRateLimiterFactory(cfg *config.Config, client *redis.Client) *RateLimiterFactory
@@ -944,7 +1026,7 @@ NewRateLimiterFactory 依据管理端配置与缓存客户端装配全部已登�
 注意: 配置缺失或非法（次数上限或窗口时长不为正）按装配错误直接 panic（fail fast）—— 限流属纵深防御，与其在运行期静默退化为不限流，不如在启动期暴露配置错误。
 
 <a name="RateLimiterFactory.Allow"></a>
-### func \(\*RateLimiterFactory\) [Allow](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/ratelimit.go#L92>)
+### func \(\*RateLimiterFactory\) [Allow](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/ratelimit.go#L103>)
 
 ```go
 func (f *RateLimiterFactory) Allow(c *gin.Context, name RateLimiterName, dimension string) (bool, error)
@@ -953,6 +1035,8 @@ func (f *RateLimiterFactory) Allow(c *gin.Context, name RateLimiterName, dimensi
 Allow 以「场景名 \+ 维度键」为计数键判定本次请求是否放行。
 
 键由本函数统一拼成 \{场景\}:\{维度\}，调用方只需给出维度内的区分值（如 "ip:..."、"account:..."）， 因此不同场景的计数空间天然隔离，新增场景不必再自行约定键前缀。
+
+Redis 访问失败时自动降级到进程内限流器并返回 nil 错误：限流属纵深防御，缓存故障不应让所有人 失去登录能力；降级期间各实例独立计数，只能抑制单节点暴力尝试。降级告警按场景只记录一次， 避免缓存长时间不可用时刷屏。
 
 参数:
 
@@ -963,10 +1047,10 @@ Allow 以「场景名 \+ 维度键」为计数键判定本次请求是否放行�
 返回值:
 
 - bool: true 表示未超限可放行
-- error: 场景未登记或 Redis 访问失败；此时是否放行由调用方按业务取舍决定
+- error: 场景未登记时返回错误；Redis 失败已由本地限流器兜底，不再向上返回
 
 <a name="RateLimiterName"></a>
-## type [RateLimiterName](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/ratelimit.go#L16>)
+## type [RateLimiterName](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/ratelimit.go#L17>)
 
 RateLimiterName 标识一个限流场景。场景是限流器的唯一身份：配置来源、Redis 键空间前缀 与调用方取用方式都按场景名索引，因此新增一种需要限流的场景只需在 rateLimiterSpecs 中 登记「场景名 → 配置读数」一行，无需再新增中间件类型、上下文键或 Get 函数。
 
@@ -988,7 +1072,7 @@ const (
 ```
 
 <a name="UserClaims"></a>
-## type [UserClaims](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L25-L41>)
+## type [UserClaims](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L25-L44>)
 
 UserClaims 自定义 JWT 声明结构 继承 jwt.RegisteredClaims 标准声明，并添加用户相关字段
 
@@ -1009,5 +1093,17 @@ type UserClaims struct {
     // 注意：不含 pwdFP 的令牌一律被拒绝，持有此类令牌的用户需重新登录一次以换取
     // 带指纹的新令牌。
     PwdFP string `json:"pwdFP"`
+    // AuthTime 是会话首次登录的时间戳（秒）。滑动刷新会重新签发 exp，但 AuthTime 原样继承，
+    // 用于执行会话绝对有效期（TokenMaxLifetime），避免令牌被无限续期。
+    AuthTime int64 `json:"authTime"`
 }
 ```
+
+<a name="TokenClaims"></a>
+### func [TokenClaims](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/middlewares/jwt.go#L206>)
+
+```go
+func TokenClaims(c *gin.Context) *UserClaims
+```
+
+TokenClaims 返回当前请求已通过认证的 JWT 声明；未经 JWT 认证（如 Access Key）时返回 nil。 供会话信息类接口下发准确的过期时间，避免前端重新解析令牌（令牌已不在脚本可读的位置）。

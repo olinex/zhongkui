@@ -45,7 +45,7 @@ x-zhongkui-volumes: &zhongkui-volumes
   - zhongkui-data:/data
 
 x-zhongkui-service: &zhongkui-service
-  image: "${ZKI_CORE_IMAGE}:${ZKI_VERSION}"
+  image: "${ZKI_CORE_IMAGE}:${ZKI_VERSION:?请在 .env 中固定发布 tag（例如 v0.1.0）}"
   restart: unless-stopped
   volumes: *zhongkui-volumes
 
@@ -129,7 +129,8 @@ services:
       retries: 30
 
   rustfs:
-    image: "${IMAGE_REGISTRY:-docker.io}/rustfs/rustfs:latest"
+    # 固定到发布时核验过的镜像 digest：避免 :latest 在任意时刻被替换成未审计内容
+    image: "${RUSTFS_IMAGE:-rustfs/rustfs@sha256:41fe89380f4120a337790c02af192c3fe7bb55c3edc2e6e9357b487b47c6ab21}"
     restart: unless-stopped
     command: ["/data"]
     environment:
@@ -180,7 +181,7 @@ services:
 
   # 一次性生成密码本与 Reporter TLS 证书，并修正数据卷属主
   zhongkui-init:
-    image: "${ZKI_CORE_IMAGE}:${ZKI_VERSION}"
+    image: "${ZKI_CORE_IMAGE}:${ZKI_VERSION:?请在 .env 中固定发布 tag（例如 v0.1.0）}"
     user: "0:0"
     restart: "no"
     entrypoint: ["/bin/sh", "-c"]
@@ -265,7 +266,7 @@ services:
         condition: service_completed_successfully
 
   zhongkui-web:
-    image: "${ZKI_WEB_IMAGE}:${ZKI_VERSION}"
+    image: "${ZKI_WEB_IMAGE}:${ZKI_VERSION:?请在 .env 中固定发布 tag（例如 v0.1.0）}"
     restart: unless-stopped
     environment:
       ZKI_API_UPSTREAM: "http://zhongkui-api:8080"
@@ -278,7 +279,7 @@ services:
   # 可选：采集端（仅 Linux；主机网络 + CAP_NET_RAW/CAP_NET_ADMIN）
   zhongkui-capture:
     profiles: ["capture"]
-    image: "${ZKI_CORE_IMAGE}:${ZKI_VERSION}"
+    image: "${ZKI_CORE_IMAGE}:${ZKI_VERSION:?请在 .env 中固定发布 tag（例如 v0.1.0）}"
     restart: unless-stopped
     network_mode: host
     cap_add:
@@ -298,7 +299,7 @@ services:
   # 可选：本地 OTel Collector（debug 导出，日志即数据）
   otel-collector:
     profiles: ["otel"]
-    image: "${IMAGE_REGISTRY:-docker.io}/otel/opentelemetry-collector-contrib:latest"
+    image: "${OTEL_COLLECTOR_IMAGE:-otel/opentelemetry-collector-contrib:0.115.1}"
     restart: unless-stopped
     command: ["--config=/etc/otelcol-contrib/config.yaml"]
     volumes:

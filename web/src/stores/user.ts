@@ -1,48 +1,50 @@
 import { Enforcer, newEnforcer, newModelFromString, StringAdapter } from "casbin";
 import consola from "consola";
-import { jwtDecode, type JwtPayload } from "jwt-decode";
 import { DateTime, Duration } from "luxon";
 import { defineStore } from "pinia";
 
 import { getResponse } from "@/apis/base";
-import { authorizationInfoGet, jwtRefresh, tenantSet } from "@/apis/user";
+import {
+  authorizationInfoGet,
+  jwtRefresh,
+  signOut as signOutRequest,
+  tenantSet,
+} from "@/apis/user";
 import { arrayToCsv } from "@/utils/base";
 
 import { useAppStore } from "./app";
 import { localManager, DEFAULT_NAMESAPCE } from "./local";
 
 import type { Emitter } from "mitt";
-import type { UserTokenOut } from "@/apis/@types/user";
+import type { UserSessionOut } from "@/apis/@types/user";
 // USER_REFRESH_EVENT 令牌刷新事件的名称，用于跨组件通知重新拉取令牌。
 const USER_REFRESH_EVENT: string = "base:jwt-token-refresh";
 // ZERO_DATETIME 零值时间，作为未加载令牌时的初始过期时间。
 const ZERO_DATETIME: DateTime = DateTime.fromSeconds(0);
 
-// JwtClaims JWT 载荷中本系统额外使用的声明字段。
-interface JwtClaims extends JwtPayload {
-  unionID: string;
-  nickleName: string;
-  email: string;
-}
-
-// AuthorizationInfo 后端下发的授权信息：RBAC 模型、策略集合与可见租户。
+// AuthorizationInfo 后端下发的授权信息：RBAC 模型、策略集合、可见租户与当前用户信息。
+// 令牌只存在于 HttpOnly Cookie，脚本无法解析，故用户信息与过期时间一并由接口下发。
 interface AuthorizationInfo {
   model: string;
   policies: string[][];
   tenants: string[];
   // currentTenant 服务端记录的用户最近选择的租户，空串表示尚未选择
   currentTenant: string;
+  user: {
+    unionID: string;
+    nickleName: string;
+    email: string;
+  };
+  // expiresAt / issuedAt 服务端令牌声明；Access Key 调用等无 JWT 场景下可缺省
+  expiresAt?: string;
+  issuedAt?: string;
 }
 
 export const useUserStore = defineStore("user", {
   state: () => ({
     // 元数据字段
     initial: false,
-    issuer: "",
-    subject: "",
-    audience: [] as Array<string>,
     expiresAt: ZERO_DATETIME,
-    notBefore: ZERO_DATETIME,
     issuedAt: ZERO_DATETIME,
     // 自定义字段
     exists: false,
@@ -67,11 +69,7 @@ export const useUserStore = defineStore("user", {
     // clear 重置会话状态为未登录的初始值。
     clear() {
       this.initial = false;
-      this.issuer = "";
-      this.subject = "";
-      this.audience = [];
       this.expiresAt = ZERO_DATETIME;
-      this.notBefore = ZERO_DATETIME;
       this.issuedAt = ZERO_DATETIME;
       this.exists = false;
       this.unionID = "";
@@ -81,36 +79,24 @@ export const useUserStore = defineStore("user", {
       this.currentTenant = "";
       this.enforcer = null;
     },
-    // load 从本地令牌解析用户信息，并拉取授权信息构建 RBAC 执行器。
+    // load 拉取授权信息与当前用户信息并构建 RBAC 执行器。
+    // 认证凭据只存在于 HttpOnly Cookie，脚本无法读取令牌，用户信息与过期时间均由接口下发。
     async load() {
-      const jwt = localManager.getJwt();
-      if (!jwt) {
-        this.clear();
-        return;
-      }
-      const payload = jwtDecode<JwtClaims>(jwt);
-      if (!payload) {
-        this.clear();
-        return;
-      }
       await getResponse<AuthorizationInfo>(
         authorizationInfoGet(),
         async (rsp) => {
-          this.issuer = payload.iss || "";
-          this.subject = payload.sub || "";
-          this.audience = (payload.aud as Array<string>) || [];
-          this.expiresAt = DateTime.fromSeconds(payload.exp || 0);
-          this.notBefore = DateTime.fromSeconds(payload.nbf || 0);
-          this.issuedAt = DateTime.fromSeconds(payload.iat || 0);
+          const info = rsp.data;
           this.exists = true;
-          this.unionID = payload.unionID;
-          this.nickleName = payload.nickleName;
-          this.email = payload.email;
+          this.unionID = info.user?.unionID || "";
+          this.nickleName = info.user?.nickleName || "";
+          this.email = info.user?.email || "";
+          this.expiresAt = info.expiresAt ? DateTime.fromISO(info.expiresAt) : ZERO_DATETIME;
+          this.issuedAt = info.issuedAt ? DateTime.fromISO(info.issuedAt) : ZERO_DATETIME;
           this.initial = true;
-          this.tenants = rsp.data.tenants;
-          this.currentTenant = rsp.data.currentTenant;
-          const model = newModelFromString(rsp.data.model);
-          const adapter = new StringAdapter(arrayToCsv(rsp.data.policies));
+          this.tenants = info.tenants;
+          this.currentTenant = info.currentTenant;
+          const model = newModelFromString(info.model);
+          const adapter = new StringAdapter(arrayToCsv(info.policies));
           this.enforcer = await newEnforcer(model, adapter);
           consola.info("user loaded");
         },
@@ -121,17 +107,12 @@ export const useUserStore = defineStore("user", {
       );
     },
     // refresh 刷新 JWT 令牌并重新加载用户信息；auto 为真时按过期时间自动续期。
+    // 刷新接口只返回新的过期时间，令牌本身由服务端写入 HttpOnly Cookie。
     async refresh(auto: boolean) {
-      const jwt = localManager.getJwt();
-      if (!jwt) {
-        this.clear();
-        return;
-      }
-      await getResponse<UserTokenOut>(
+      await getResponse<UserSessionOut>(
         jwtRefresh(),
         async (rsp) => {
-          // 持久化刷新后的令牌，避免依赖受主机作用域限制的 Cookie
-          localManager.setJwt(rsp.data.token);
+          this.expiresAt = DateTime.fromISO(rsp.data.expiresAt);
           await this.load();
           if (!this.valid || !auto) {
             return;
@@ -146,15 +127,11 @@ export const useUserStore = defineStore("user", {
       );
     },
     // ensureValid 确保当前会话有效，供路由守卫在切换页面时调用。
-    // 令牌已过期但本地仍持有会话时，先尝试刷新恢复（滑动过期），
-    // 刷新失败仅返回 false，不主动清除本地令牌与初始化状态，
+    // 过期后先尝试刷新恢复（滑动过期）；刷新失败仅返回 false，不主动清除会话状态，
     // 避免瞬时网络异常导致用户被强制登出。
     async ensureValid(): Promise<boolean> {
       if (this.valid) {
         return true;
-      }
-      if (!localManager.getJwt()) {
-        return false;
       }
       await this.refresh(false);
       return this.valid;
@@ -178,10 +155,17 @@ export const useUserStore = defineStore("user", {
         },
       );
     },
-    // signOut 清除本地令牌并重置会话状态。
+    // signOut 退出登录：先复位本地会话，再请求服务端清除 HttpOnly Cookie。
+    // 令牌不在脚本可读位置，必须由服务端下发过期 Cookie 才能删除。
     signOut() {
-      localManager.removeJwt();
       this.clear();
+      void getResponse(
+        signOutRequest(),
+        async () => {},
+        async (rsp) => {
+          consola.warn(`code: ${rsp.code} - ${rsp.summary}`);
+        },
+      );
     },
     // init 初始化会话：已加载则直接返回，否则加载并按需安排自动续期。
     async init() {

@@ -72,7 +72,7 @@ func (a *apiInvoker) Invoke(ctx context.Context, method, path string, params jso
 		body = []byte("{}")
 	}
 	timestampMs := time.Now().UnixMilli()
-	token, err := authpkg.SignHTTPAccessKey(a.secret, a.accessKeyID, method, path, timestampMs)
+	token, err := authpkg.SignHTTPAccessKey(a.secret, a.accessKeyID, method, path, authpkg.DigestBody(body), timestampMs)
 	if err != nil {
 		return "", errors.WithStack(err)
 	}

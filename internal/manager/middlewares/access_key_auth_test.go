@@ -2,8 +2,10 @@ package middlewares
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -181,6 +183,11 @@ func setupAccessKeyTestRouter(auth *accessKeyTestAuth, allowAnonymous bool, tena
 		}
 		c.String(http.StatusOK, user.UnionID.String())
 	})
+	// POST 路由用于验证“签名覆盖请求体摘要”：处理器回显实际收到的请求体。
+	r.POST("/api/v1/test", func(c *gin.Context) {
+		body, _ := io.ReadAll(c.Request.Body)
+		c.String(http.StatusOK, string(body))
+	})
 	return r
 }
 
@@ -212,8 +219,7 @@ func TestAccessKeyAuthentication(t *testing.T) {
 			key := createAccessKeyTestKey(t, db, user, true, nil)
 
 			token, err := authpkg.SignHTTPAccessKey(
-				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", time.Now().UnixMilli(),
-			)
+				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", "", time.Now().UnixMilli())
 			So(err, ShouldBeNil)
 
 			w := sendAccessKeyRequest(setupAccessKeyTestRouter(auth, false), token)
@@ -227,8 +233,7 @@ func TestAccessKeyAuthentication(t *testing.T) {
 			key := createAccessKeyTestKey(t, db, user, true, nil)
 
 			token, err := authpkg.SignHTTPAccessKey(
-				key.Secret()+"tampered", key.AccessKeyID, http.MethodGet, "/api/v1/test", time.Now().UnixMilli(),
-			)
+				key.Secret()+"tampered", key.AccessKeyID, http.MethodGet, "/api/v1/test", "", time.Now().UnixMilli())
 			So(err, ShouldBeNil)
 
 			w := sendAccessKeyRequest(setupAccessKeyTestRouter(auth, false), token)
@@ -240,8 +245,7 @@ func TestAccessKeyAuthentication(t *testing.T) {
 			_, auth := newAccessKeyTestEnv(t)
 
 			token, err := authpkg.SignHTTPAccessKey(
-				"any-secret", "missing-access-key", http.MethodGet, "/api/v1/test", time.Now().UnixMilli(),
-			)
+				"any-secret", "missing-access-key", http.MethodGet, "/api/v1/test", "", time.Now().UnixMilli())
 			So(err, ShouldBeNil)
 
 			w := sendAccessKeyRequest(setupAccessKeyTestRouter(auth, false), token)
@@ -255,8 +259,7 @@ func TestAccessKeyAuthentication(t *testing.T) {
 			key := createAccessKeyTestKey(t, db, user, false, nil)
 
 			token, err := authpkg.SignHTTPAccessKey(
-				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", time.Now().UnixMilli(),
-			)
+				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", "", time.Now().UnixMilli())
 			So(err, ShouldBeNil)
 
 			w := sendAccessKeyRequest(setupAccessKeyTestRouter(auth, false), token)
@@ -271,8 +274,7 @@ func TestAccessKeyAuthentication(t *testing.T) {
 			key := createAccessKeyTestKey(t, db, user, true, &expiredAt)
 
 			token, err := authpkg.SignHTTPAccessKey(
-				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", time.Now().UnixMilli(),
-			)
+				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", "", time.Now().UnixMilli())
 			So(err, ShouldBeNil)
 
 			w := sendAccessKeyRequest(setupAccessKeyTestRouter(auth, false), token)
@@ -286,8 +288,7 @@ func TestAccessKeyAuthentication(t *testing.T) {
 			key := createAccessKeyTestKey(t, db, user, true, nil)
 
 			token, err := authpkg.SignHTTPAccessKey(
-				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", time.Now().UnixMilli(),
-			)
+				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", "", time.Now().UnixMilli())
 			So(err, ShouldBeNil)
 
 			router := setupAccessKeyTestRouter(auth, false)
@@ -305,8 +306,7 @@ func TestAccessKeyAuthentication(t *testing.T) {
 			key := createAccessKeyTestKey(t, db, user, true, nil)
 
 			token, err := authpkg.SignHTTPAccessKey(
-				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", time.Now().UnixMilli(),
-			)
+				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", "", time.Now().UnixMilli())
 			So(err, ShouldBeNil)
 
 			// 停用账号后旧访问密钥必须立即失效，无需等待令牌过期
@@ -327,8 +327,7 @@ func TestAccessKeyAuthentication(t *testing.T) {
 			}
 
 			token, err := authpkg.SignHTTPAccessKey(
-				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", time.Now().UnixMilli(),
-			)
+				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", "", time.Now().UnixMilli())
 			So(err, ShouldBeNil)
 
 			w := sendAccessKeyRequest(setupAccessKeyTestRouter(auth, false), token)
@@ -342,8 +341,7 @@ func TestAccessKeyAuthentication(t *testing.T) {
 			key := createAccessKeyTestKey(t, db, user, true, nil)
 
 			token, err := authpkg.SignHTTPAccessKey(
-				key.Secret()+"tampered", key.AccessKeyID, http.MethodGet, "/api/v1/test", time.Now().UnixMilli(),
-			)
+				key.Secret()+"tampered", key.AccessKeyID, http.MethodGet, "/api/v1/test", "", time.Now().UnixMilli())
 			So(err, ShouldBeNil)
 
 			w := sendAccessKeyRequest(setupAccessKeyTestRouter(auth, true), token)
@@ -357,8 +355,7 @@ func TestAccessKeyAuthentication(t *testing.T) {
 			key := createAccessKeyTestKeyWithDomains(t, db, user, []string{authpkg.DomainWeb, authpkg.DomainReporter})
 
 			token, err := authpkg.SignHTTPAccessKey(
-				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", time.Now().UnixMilli(),
-			)
+				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", "", time.Now().UnixMilli())
 			So(err, ShouldBeNil)
 
 			w := sendAccessKeyRequest(setupAccessKeyTestRouter(auth, false), token)
@@ -372,8 +369,7 @@ func TestAccessKeyAuthentication(t *testing.T) {
 			key := createAccessKeyTestKeyWithDomains(t, db, user, []string{authpkg.DomainReporter})
 
 			token, err := authpkg.SignHTTPAccessKey(
-				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", time.Now().UnixMilli(),
-			)
+				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", "", time.Now().UnixMilli())
 			So(err, ShouldBeNil)
 
 			// 凭据本身有效，只是不允许用于 Web 服务：与「密钥无效」区分，返回 403 而非 401
@@ -395,8 +391,7 @@ func TestAccessKeyAuthentication(t *testing.T) {
 			}
 
 			token, err := authpkg.SignHTTPAccessKey(
-				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", time.Now().UnixMilli(),
-			)
+				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", "", time.Now().UnixMilli())
 			So(err, ShouldBeNil)
 
 			w := sendAccessKeyRequest(setupAccessKeyTestRouter(auth, false), token)
@@ -410,8 +405,7 @@ func TestAccessKeyAuthentication(t *testing.T) {
 			key := createAccessKeyTestKey(t, db, user, true, nil)
 
 			token, err := authpkg.SignHTTPAccessKey(
-				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", time.Now().UnixMilli(),
-			)
+				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", "", time.Now().UnixMilli())
 			So(err, ShouldBeNil)
 
 			w := sendAccessKeyRequest(setupAccessKeyTestRouter(auth, false, base.DefaultTenant), token)
@@ -425,8 +419,7 @@ func TestAccessKeyAuthentication(t *testing.T) {
 			key := createAccessKeyTestKey(t, db, user, true, nil)
 
 			token, err := authpkg.SignHTTPAccessKey(
-				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", time.Now().UnixMilli(),
-			)
+				key.Secret(), key.AccessKeyID, http.MethodGet, "/api/v1/test", "", time.Now().UnixMilli())
 			So(err, ShouldBeNil)
 
 			// 密钥只绑定 default，请求却落在另一个租户：凭据有效但范围不覆盖
@@ -570,6 +563,50 @@ func TestJwtAuthenticationWithoutAccessKeyHeader(t *testing.T) {
 			req.Header.Set(authpkg.AccessKeyHeaderName, "not-a-valid-token")
 			setupAccessKeyTestRouter(auth, false).ServeHTTP(w, req)
 
+			So(w.Code, ShouldEqual, http.StatusUnauthorized)
+			So(accessKeyResponseCode(w), ShouldEqual, float64(response.CodeBadAccessKey))
+		})
+	})
+}
+
+// sendAccessKeyPostRequest 构造并发送一次带请求体与 X-Access-Key 的 POST 请求。
+func sendAccessKeyPostRequest(router *gin.Engine, token, body string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/test", strings.NewReader(body))
+	req.Header.Set(authpkg.AccessKeyHeaderName, token)
+	router.ServeHTTP(w, req)
+	return w
+}
+
+// TestAccessKeyBodyDigest 验证签名覆盖请求体摘要：请求体被替换后同一签名不再有效。
+func TestAccessKeyBodyDigest(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	Convey("访问密钥签名覆盖请求体", t, func() {
+		db, auth := newAccessKeyTestEnv(t)
+		user := createAccessKeyTestUser(t, db, "ak-body-digest")
+		key := createAccessKeyTestKey(t, db, user, true, nil)
+		router := setupAccessKeyTestRouter(auth, false)
+
+		sign := func(body string) string {
+			t.Helper()
+			token, err := authpkg.SignHTTPAccessKey(
+				key.Secret(), key.AccessKeyID, http.MethodPost, "/api/v1/test",
+				authpkg.DigestBody([]byte(body)), time.Now().UnixMilli())
+			So(err, ShouldBeNil)
+			return token
+		}
+
+		Convey("请求体与签名一致时通过并原样交给处理器", func() {
+			body := `{"region":"cn"}`
+			w := sendAccessKeyPostRequest(router, sign(body), body)
+			So(w.Code, ShouldEqual, http.StatusOK)
+			So(w.Body.String(), ShouldEqual, body)
+		})
+
+		Convey("请求体被替换时拒绝", func() {
+			token := sign(`{"region":"cn"}`)
+			w := sendAccessKeyPostRequest(router, token, `{"region":"us"}`)
 			So(w.Code, ShouldEqual, http.StatusUnauthorized)
 			So(accessKeyResponseCode(w), ShouldEqual, float64(response.CodeBadAccessKey))
 		})

@@ -79,7 +79,7 @@ var (
 ```
 
 <a name="DescribeConfig"></a>
-## func [DescribeConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/config.go#L80>)
+## func [DescribeConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/config.go#L81>)
 
 ```go
 func DescribeConfig() config.ConfigDescriptions
@@ -104,7 +104,7 @@ InitGlobalKeyDerivation 初始化全局唯一的密钥派生器实例。
 - passwordBook: 密码本
 
 <a name="Config"></a>
-## type [Config](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/config.go#L44-L65>)
+## type [Config](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/config.go#L44-L66>)
 
 Config 定义密钥管理相关的配置项。
 
@@ -130,9 +130,10 @@ type Config struct {
     Source string `mapstructure:"source" default:"config" binding:"oneof=config kms" comment:"主密钥来源：config（配置文件）或 kms（密钥管理服务）"`
 
     // ParentSecretKey 主密钥（仅当 Source="config" 时有效）
-    // 这是用于派生子密钥的根密钥，应妥善保管
-    // 生产环境强烈建议使用 KMS 而非此字段
-    ParentSecretKey string `mapstructure:"parent_secret_key" comment:"主密钥明文值（仅当 source 为 config 时使用）"`
+    // 这是用于派生子密钥的根密钥，应妥善保管。
+    // source=config 时必填，且须满足 secretKey 标签的强度要求（≥32 字节随机值、
+    // 不能是配置模板占位值）；source=kms 时不校验本字段。
+    ParentSecretKey string `mapstructure:"parent_secret_key" binding:"required_if=Source config,secretKey" comment:"主密钥明文值（仅当 source 为 config 时使用）"`
 
     // PasswordBookPath 密码本文件路径
     // 密码本是一个固定大小（65536 字节）的随机数据文件，用于提供密钥派生的盐值
@@ -146,7 +147,7 @@ type Config struct {
 ```
 
 <a name="ExtractConfig"></a>
-### func [ExtractConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/config.go#L92>)
+### func [ExtractConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/config.go#L93>)
 
 ```go
 func ExtractConfig(viper *viper.Viper, validate *validator.Validate) (*Config, error)
@@ -216,7 +217,7 @@ GetSecretKey 返回配置文件中的主密钥。
 - error: 主密钥为空时返回错误
 
 <a name="KMSConfig"></a>
-## type [KMSConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/config.go#L71-L77>)
+## type [KMSConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/config.go#L72-L78>)
 
 KMSConfig 定义通过外部命令从 KMS 获取主密钥的配置。
 
@@ -416,15 +417,14 @@ type PasswordBook struct {
 func LoadPasswordBook(path string) (*PasswordBook, error)
 ```
 
-LoadPasswordBook 加载密码本，支持回退到内置默认密码本。
+LoadPasswordBook 加载密码本：显式配置路径时严格按文件加载，只有未配置路径才回退内置密码本。
 
 加载逻辑：
 
-1. 如果 path 不为空，尝试从文件加载
-2. 如果文件加载成功，返回文件密码本
-3. 如果文件不存在（os.IsNotExist），回退到内置密码本
-4. 如果文件存在但读取失败（如大小不匹配），返回错误
-5. 如果 path 为空，直接使用内置密码本
+1. path 不为空：从文件加载，文件缺失、不可读或大小不符一律返回错误（fail closed）
+2. path 为空：使用内置密码本并打印警告（仅开发便利）
+
+显式路径必须失败关闭：内置密码本随源码公开，若在文件缺失时静默回退， 生产环境会在不报错的情况下退化为“公开盐值 \+ 配置主密钥”，字段级加密形同虚设。
 
 参数：
 
@@ -433,7 +433,7 @@ LoadPasswordBook 加载密码本，支持回退到内置默认密码本。
 返回值：
 
 - \*PasswordBook: 加载的密码本实例
-- error: 加载失败时返回错误
+- error: 文件不存在、大小不匹配或其他读取错误时返回错误
 
 注意：
 

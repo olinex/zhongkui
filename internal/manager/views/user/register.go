@@ -27,7 +27,7 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 		)
 		// 密码登录元信息
 		views.RegisterApi(userGroup, "/password/login", "密码登录 - 使用用户名密码进行登录认证",
-			views.WithMethod(http.MethodPost, views.WithBodyInput[UserPasswordLoginIn](), views.WithBodyOutput[UserTokenOut]()),
+			views.WithMethod(http.MethodPost, views.WithBodyInput[UserPasswordLoginIn](), views.WithBodyOutput[UserSessionOut]()),
 		)
 		// 忘记密码 - 未登录态提交账号名与邮箱，校验一致后发送带重置链接的邮件
 		userGroup.POST(
@@ -59,7 +59,16 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 			access.Login.Then(views.Bind(deps, UserSelfJwtRefresh))...,
 		)
 		// JWT令牌刷新元信息
-		views.RegisterApi(userGroup, "/jwt/refresh", "JWT令牌刷新", views.WithMethod(http.MethodPost, views.WithBodyOutput[UserTokenOut]()))
+		views.RegisterApi(userGroup, "/jwt/refresh", "JWT令牌刷新", views.WithMethod(http.MethodPost, views.WithBodyOutput[UserSessionOut]()))
+
+		// 退出登录 - 清除 HttpOnly Cookie 中的令牌（令牌可能已失效，故不做认证）
+		userGroup.POST(
+			"/sign-out",
+			access.Public.Then(views.Bind(deps, UserSignOut))...,
+		)
+		// 退出登录元信息
+		views.RegisterApi(userGroup, "/sign-out", "退出登录 - 清除 HttpOnly Cookie 中的令牌",
+			views.WithMethod(http.MethodPost))
 	}
 
 	{

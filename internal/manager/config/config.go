@@ -37,8 +37,10 @@ const (
 type CookieConfig struct {
 	// Name 是 Cookie 的名称，客户端和服务端通过此名称识别 JWT 令牌 Cookie
 	Name string `mapstructure:"name" default:"jwtoken" comment:"Cookie 名称，用于识别 JWT 令牌 Cookie"`
-	// Domain 是 Cookie 的作用域名，限制 Cookie 只在指定域名下发送
-	Domain string `mapstructure:"domain" default:"localhost" comment:"Cookie 作用域名，限制 Cookie 仅在指定域名下发送"`
+	// Domain 是 Cookie 的作用域名，限制 Cookie 只在指定域名下发送。
+	// 默认空串表示 host-only：Cookie 仅回传给写入它的主机，由实际部署域名（反向代理）决定，
+	// 避免把 localhost 之类的开发域名带进生产导致令牌永远不被回传。
+	Domain string `mapstructure:"domain" default:"" comment:"Cookie 作用域名，限制 Cookie 仅在指定域名下发送；空串表示 host-only"`
 	// Path 是 Cookie 的作用路径，限制 Cookie 只在指定路径下发送
 	Path string `mapstructure:"path" default:"/" comment:"Cookie 作用路径，限制 Cookie 仅在指定路径下发送"`
 	// Secure 控制是否仅通过 HTTPS 协议发送 Cookie，
@@ -87,6 +89,9 @@ type AuthConfig struct {
 	// TokenRefreshTimeout 是 JWT 令牌的刷新超时时间，
 	// 令牌在此时间后无法再刷新，必须重新认证登录
 	TokenRefreshTimeout time.Duration `mapstructure:"tokenRefreshTimeout" default:"24h" comment:"JWT 令牌刷新超时时间，超时后必须重新登录"`
+	// TokenMaxLifetime 是会话的绝对有效期：从首次登录（authTime 声明）起算，
+	// 无论期间如何滑动刷新，超过该时长一律要求重新登录，避免令牌被长期续期。
+	TokenMaxLifetime time.Duration `mapstructure:"tokenMaxLifetime" default:"168h" comment:"会话绝对有效期（自首次登录起算），超时后必须重新登录"`
 	// HeaderName 是携带 JWT 令牌的 HTTP 请求头名称，
 	// 客户端需要在此请求头中传递令牌以完成身份认证
 	HeaderName string `mapstructure:"headerName" default:"X-Jwtoken" comment:"携带 JWT 令牌的 HTTP 请求头名称"`
@@ -168,8 +173,10 @@ type SecureConfig struct {
 	XFrameOptions string `mapstructure:"frameOptions" default:"DENY" comment:"是否允许页面嵌入 iframe，DENY 禁止，SAMEORIGIN 仅允许同源"`
 	// ContentSecurityPolicy 定义内容安全策略（CSP），
 	// 控制页面可以加载哪些来源的资源（脚本、样式、图片、字体等），
-	// 是防御 XSS 和代码注入攻击的最有效手段之一
-	ContentSecurityPolicy string `mapstructure:"contentSecurityPolicy" default:"default-src 'self'; connect-src *; font-src *; script-src-elem * 'unsafe-inline'; img-src * data:; style-src * 'unsafe-inline';" comment:"内容安全策略（CSP），控制可加载的资源来源，防御 XSS 与代码注入"`
+	// 是防御 XSS 和代码注入攻击的最有效手段之一。
+	// 默认只允许同源脚本与同源连接；样式保留 'unsafe-inline' 是因为 Vue 过渡与 mermaid
+	// 会写入内联 style，图片放行 data:/blob: 以支持导出与预览。
+	ContentSecurityPolicy string `mapstructure:"contentSecurityPolicy" default:"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" comment:"内容安全策略（CSP），控制可加载的资源来源，防御 XSS 与代码注入"`
 	// XXSSProtection 控制浏览器内置的 XSS 过滤器行为，
 	// "1; mode=block" 表示启用过滤并在检测到攻击时阻止页面渲染
 	XXSSProtection string `mapstructure:"xssProtection" default:"1; mode=block" comment:"浏览器内置 XSS 过滤器行为，1; mode=block 表示检测到攻击时阻止渲染"`

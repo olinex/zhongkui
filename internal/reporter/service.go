@@ -20,6 +20,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/auth"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
+	"zhongkuisec.com/zhongkui/internal/pkg/crypto/signature"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
@@ -72,8 +73,12 @@ type ReporterService struct {
 	db *database.DB
 	// rbac RBAC 执行器，用于校验凭据所属用户在采集器租户的权限。
 	rbac *casbin.SyncedEnforcer
+	// keys 访问密钥池，Feedback 流据此按凭据主体取回密钥，校验逐消息 checksum。
+	keys auth.AccessKeyPool
 	// feedbackLease 是 Feedback 状态写入 etcd 的租约时长（来自 [reporter.feedback].leaseDuration）。
 	feedbackLease time.Duration
+	// feedbackTaskTimeout 是 pcap 解析任务的最长执行时间（来自 [reporter.feedback].taskTimeout）。
+	feedbackTaskTimeout time.Duration
 }
 
 // NewReportService 从依赖注入器装配并注册上报服务。
@@ -94,7 +99,10 @@ func NewReportService(i do.Injector) (*ReporterService, error) {
 		logger:        logger,
 		db:            provider.MustInvokeCoreDatabase(i),
 		rbac:          provider.MustInvokeRbac(i),
+		keys:          provider.MustInvokeAccessKeyPool(i),
 		feedbackLease: cfg.Feedback.LeaseDuration,
+		// 任务超时由配置控制：卡死任务在超时后被 asynq 取消，不再无限占用 worker
+		feedbackTaskTimeout: cfg.Feedback.TaskTimeout,
 	}
 	reporter_v1.RegisterReporterServiceServer(grpcServer, srv)
 	return srv, nil
@@ -520,6 +528,40 @@ func (srv *ReporterService) Watch(req *reporter_v1.WatchRequest, stream g.Server
 	}
 }
 
+// verifyFeedbackChecksum 校验单条 FeedbackRequest 的 HMAC 摘要。
+//
+// gRPC 的鉴权发生在流建立阶段（只能绑定方法名），无法覆盖之后的消息体；因此客户端用同一
+// 访问密钥对每条消息的确定性编码再签一次，服务端按凭据主体取回密钥逐条校验。校验失败
+// 直接终止流，避免被篡改的 uploaded / secret_key 等字段进入后续处理。
+func (srv *ReporterService) verifyFeedbackChecksum(ctx context.Context, request *reporter_v1.FeedbackRequest) error {
+	principal, err := grpc.ExtractPrincipal(ctx)
+	if err != nil || principal == nil || principal.KeyID == "" {
+		return status.Error(codes.Unauthenticated, "missing principal")
+	}
+	if srv.keys == nil {
+		return status.Error(codes.Internal, "access key pool is unavailable")
+	}
+	key, err := srv.keys.GetKey(ctx, principal.KeyID)
+	if err != nil {
+		return status.Error(codes.Internal, "failed to load access key")
+	}
+	if key == nil {
+		return status.Error(codes.Unauthenticated, "access key not found")
+	}
+	payload, err := auth.FeedbackChecksumPayload(request)
+	if err != nil {
+		return status.Error(codes.Internal, "failed to build feedback checksum payload")
+	}
+	ok, err := signature.NewHMACSHA256Signaturer(key.Secret()).Check(string(request.GetChecksum()), string(payload))
+	if err != nil {
+		return status.Error(codes.Internal, "failed to verify feedback checksum")
+	}
+	if !ok {
+		return status.Error(codes.PermissionDenied, "feedback checksum mismatch")
+	}
+	return nil
+}
+
 // Feedback 实现 gRPC 客户端流式接口，用于接收客户端的反馈信息
 // 该方法处理客户端发送的状态报告，并触发相应的后续处理流程：
 //  1. 状态存储：将客户端状态存储到 etcd 中，支持带租约的自动过期
@@ -571,6 +613,11 @@ func (srv *ReporterService) Feedback(stream g.ClientStreamingServer[reporter_v1.
 		if err != nil {
 			// 接收请求时发生错误
 			return errors.WithStack(err)
+		}
+
+		// 逐消息校验：流建立时的访问密钥签名只覆盖方法名，消息体由每条消息的 checksum 覆盖。
+		if err := srv.verifyFeedbackChecksum(ctx, request); err != nil {
+			return err
 		}
 
 		// 记录接收到的反馈请求
@@ -657,10 +704,9 @@ func (srv *ReporterService) Feedback(stream g.ClientStreamingServer[reporter_v1.
 			return errors.WithStack(err)
 		}
 
-		// TODO: 任务的超时设置，后续作为动态配置，存储至 etcd
-		// 提交异步处理任务到工作流管道
-		// Retention(time.Hour): 任务在队列中保留1小时，确保被处理
-		_, err = srv.pClient.EnqueueContext(ctx, task, asynq.Retention(time.Hour))
+		// 提交异步处理任务到工作流管道：Retention 保证任务在被消费前保留 1 小时，
+		// Timeout 约束单次执行时长，避免异常任务长期占用 worker 槽位。
+		_, err = srv.pClient.EnqueueContext(ctx, task, asynq.Retention(time.Hour), asynq.Timeout(srv.feedbackTaskTimeout))
 		if err != nil {
 			return errors.WithStack(err)
 		}

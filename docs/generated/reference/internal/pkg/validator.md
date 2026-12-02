@@ -38,6 +38,7 @@
 - [func IsSHA256\(value string\) bool](<#IsSHA256>)
 - [func IsSlug\(value string\) bool](<#IsSlug>)
 - [func IsStrictValidFileName\(value string\) bool](<#IsStrictValidFileName>)
+- [func IsStrongSecretKey\(v string\) bool](<#IsStrongSecretKey>)
 - [func IsTrimmed\(value string\) bool](<#IsTrimmed>)
 - [func IsUUID\(value string\) bool](<#IsUUID>)
 - [func IsValidAlphanumSpecial\(value, specialChars string\) bool](<#IsValidAlphanumSpecial>)
@@ -68,6 +69,7 @@
 - [func ValidateJSONObject\(fl validator.FieldLevel\) bool](<#ValidateJSONObject>)
 - [func ValidateLtCurrentTime\(fl validator.FieldLevel\) bool](<#ValidateLtCurrentTime>)
 - [func ValidateNotBlank\(fl validator.FieldLevel\) bool](<#ValidateNotBlank>)
+- [func ValidateSecretKey\(fl validator.FieldLevel\) bool](<#ValidateSecretKey>)
 - [func ValidateStrictFileName\(fl validator.FieldLevel\) bool](<#ValidateStrictFileName>)
 - [func ValidateStrongPassword\(fl validator.FieldLevel\) bool](<#ValidateStrongPassword>)
 - [func ValidateTrimmed\(fl validator.FieldLevel\) bool](<#ValidateTrimmed>)
@@ -108,6 +110,8 @@ const (
     TagTrimmed = "trimmed"
     // TagNotBlank 非空白字符串标签（去首尾空白后非空）
     TagNotBlank = "notBlank"
+    // TagSecretKey 主密钥强度标签（长度、占位符与重复字符检查，空值交由 required_if 判定）
+    TagSecretKey = "secretKey"
     // TagBPF BPF 过滤表达式标签（经 libpcap 编译校验）
     TagBPF = "bpf"
 )
@@ -144,6 +148,12 @@ const (
     // 验证规则：检查时间字段的值是否在当前时间之前（过去时间）
     TagLesserThanCurrentTime = "ltCurrentTime"
 )
+```
+
+<a name="SecretKeyMinLength"></a>SecretKeyMinLength 是主密钥的最小字节长度：HKDF\-SHA256 的输出强度以输入密钥材料为上限， 短于 32 字节的主密钥无法提供 256 位安全性。
+
+```go
+const SecretKeyMinLength = 32
 ```
 
 <a name="TagCron"></a>TagCron 是 cron 表达式合法性校验的 binding 标签名。
@@ -243,7 +253,7 @@ func Funcs() map[string]validator.Func
 Funcs 返回全部自定义校验规则的登记表（tag → 校验函数），是自定义规则的唯一登记处： provider 用它把规则注册到全局校验器并为每个 tag 挂本地化文案，测试用它注册到自己的校验器。 集中登记可避免各调用方重复抄写 tag 清单——漏抄某项会让该 tag 在对应场景被判为未注册规则， 表现为绑定失败而非编译错误。
 
 <a name="GenerateStrongPassword"></a>
-## func [GenerateStrongPassword](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L160>)
+## func [GenerateStrongPassword](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L162>)
 
 ```go
 func GenerateStrongPassword(length int) (string, error)
@@ -272,7 +282,7 @@ func GetTranslator(lang *base.Language) ut.Translator
 GetTranslator 从通用翻译器中获取指定语言的翻译器。
 
 <a name="IsBase32"></a>
-## func [IsBase32](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L383>)
+## func [IsBase32](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L385>)
 
 ```go
 func IsBase32(value string) bool
@@ -281,7 +291,7 @@ func IsBase32(value string) bool
 IsBase32 判断字符串是否为合法的 Base32 编码。
 
 <a name="IsBase64"></a>
-## func [IsBase64](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L391>)
+## func [IsBase64](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L393>)
 
 ```go
 func IsBase64(value string) bool
@@ -290,7 +300,7 @@ func IsBase64(value string) bool
 IsBase64 判断字符串是否为合法的 Base64 编码。
 
 <a name="IsBool"></a>
-## func [IsBool](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L321>)
+## func [IsBool](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L323>)
 
 ```go
 func IsBool(value string) bool
@@ -299,7 +309,7 @@ func IsBool(value string) bool
 IsBool 判断字符串是否为布尔字面量 true / false（不区分大小写）。
 
 <a name="IsCodeISO15924"></a>
-## func [IsCodeISO15924](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L487>)
+## func [IsCodeISO15924](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L489>)
 
 ```go
 func IsCodeISO15924(value string) bool
@@ -308,7 +318,7 @@ func IsCodeISO15924(value string) bool
 IsCodeISO15924 判断字符串是否为合法的 ISO 15924 文字代码（alpha\-4/名称）。
 
 <a name="IsCodesFilenameExtension"></a>
-## func [IsCodesFilenameExtension](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L507>)
+## func [IsCodesFilenameExtension](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L509>)
 
 ```go
 func IsCodesFilenameExtension(value string) bool
@@ -317,7 +327,7 @@ func IsCodesFilenameExtension(value string) bool
 IsCodesFilenameExtension 判断字符串是否为已知的文件扩展名。
 
 <a name="IsCodesISO31661"></a>
-## func [IsCodesISO31661](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L453>)
+## func [IsCodesISO31661](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L455>)
 
 ```go
 func IsCodesISO31661(value string) bool
@@ -326,7 +336,7 @@ func IsCodesISO31661(value string) bool
 IsCodesISO31661 判断字符串是否为合法的 ISO 3166\-1 国家/地区代码（alpha\-2/alpha\-3/名称）。
 
 <a name="IsCodesISO4217"></a>
-## func [IsCodesISO4217](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L477>)
+## func [IsCodesISO4217](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L479>)
 
 ```go
 func IsCodesISO4217(value string) bool
@@ -335,7 +345,7 @@ func IsCodesISO4217(value string) bool
 IsCodesISO4217 判断字符串是否为合法的 ISO 4217 货币代码（alpha\-3/名称）。
 
 <a name="IsCodesISO6392"></a>
-## func [IsCodesISO6392](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L465>)
+## func [IsCodesISO6392](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L467>)
 
 ```go
 func IsCodesISO6392(value string) bool
@@ -344,7 +354,7 @@ func IsCodesISO6392(value string) bool
 IsCodesISO6392 判断字符串是否为合法的 ISO 639\-2 语言代码（alpha\-2/alpha\-3/名称）。
 
 <a name="IsCodesRFC1766"></a>
-## func [IsCodesRFC1766](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L497>)
+## func [IsCodesRFC1766](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L499>)
 
 ```go
 func IsCodesRFC1766(value string) bool
@@ -353,7 +363,7 @@ func IsCodesRFC1766(value string) bool
 IsCodesRFC1766 判断字符串是否为合法的 RFC 1766 语言标签。
 
 <a name="IsCodesRFC4646"></a>
-## func [IsCodesRFC4646](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L502>)
+## func [IsCodesRFC4646](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L504>)
 
 ```go
 func IsCodesRFC4646(value string) bool
@@ -362,7 +372,7 @@ func IsCodesRFC4646(value string) bool
 IsCodesRFC4646 判断字符串是否为合法的 RFC 4646 语言标签。
 
 <a name="IsDate"></a>
-## func [IsDate](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L399>)
+## func [IsDate](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L401>)
 
 ```go
 func IsDate(value string) bool
@@ -371,7 +381,7 @@ func IsDate(value string) bool
 IsDate 判断字符串是否为支持的日期格式（YYYY\-MM\-DD、YYYY\-MM、MM\-DD\-YYYY、DD.MM.YYYY）。
 
 <a name="IsDatetime"></a>
-## func [IsDatetime](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L436>)
+## func [IsDatetime](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L438>)
 
 ```go
 func IsDatetime(value string) bool
@@ -380,7 +390,7 @@ func IsDatetime(value string) bool
 IsDatetime 判断字符串是否为支持的日期时间格式（以 \- 或 \_ 分隔的多种变体）。
 
 <a name="IsFloat"></a>
-## func [IsFloat](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L335>)
+## func [IsFloat](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L337>)
 
 ```go
 func IsFloat(value string) bool
@@ -389,7 +399,7 @@ func IsFloat(value string) bool
 IsFloat 判断字符串是否可解析为浮点数。
 
 <a name="IsHex"></a>
-## func [IsHex](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L367>)
+## func [IsHex](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L369>)
 
 ```go
 func IsHex(value string) bool
@@ -398,7 +408,7 @@ func IsHex(value string) bool
 IsHex 判断字符串是否为十六进制串。
 
 <a name="IsInt"></a>
-## func [IsInt](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L327>)
+## func [IsInt](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L329>)
 
 ```go
 func IsInt(value string) bool
@@ -407,7 +417,7 @@ func IsInt(value string) bool
 IsInt 判断字符串是否可解析为整数。
 
 <a name="IsMD5"></a>
-## func [IsMD5](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L343>)
+## func [IsMD5](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L345>)
 
 ```go
 func IsMD5(value string) bool
@@ -416,7 +426,7 @@ func IsMD5(value string) bool
 IsMD5 判断字符串是否为 32 位十六进制 MD5 摘要。
 
 <a name="IsNotBlank"></a>
-## func [IsNotBlank](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L687>)
+## func [IsNotBlank](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L689>)
 
 ```go
 func IsNotBlank(value string) bool
@@ -425,7 +435,7 @@ func IsNotBlank(value string) bool
 IsNotBlank 判断字符串去除首尾空白后是否非空；纯空白（含空串）视为空白。 与 trimmed 的区别：trimmed 拒绝任何首尾空白（须由前端先行去除），notBlank 只要求内容 里存在非空白字符，允许正文类字段保留有语义的缩进与换行。
 
 <a name="IsNull"></a>
-## func [IsNull](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L315>)
+## func [IsNull](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L317>)
 
 ```go
 func IsNull(value string) bool
@@ -434,7 +444,7 @@ func IsNull(value string) bool
 IsNull 判断字符串是否为 null / nil（不区分大小写）。
 
 <a name="IsSHA1"></a>
-## func [IsSHA1](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L351>)
+## func [IsSHA1](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L353>)
 
 ```go
 func IsSHA1(value string) bool
@@ -443,7 +453,7 @@ func IsSHA1(value string) bool
 IsSHA1 判断字符串是否为 40 位十六进制 SHA1 摘要。
 
 <a name="IsSHA256"></a>
-## func [IsSHA256](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L359>)
+## func [IsSHA256](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L361>)
 
 ```go
 func IsSHA256(value string) bool
@@ -452,7 +462,7 @@ func IsSHA256(value string) bool
 IsSHA256 判断字符串是否为 64 位十六进制 SHA256 摘要。
 
 <a name="IsSlug"></a>
-## func [IsSlug](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L512>)
+## func [IsSlug](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L514>)
 
 ```go
 func IsSlug(value string) bool
@@ -461,7 +471,7 @@ func IsSlug(value string) bool
 IsSlug 判断字符串是否为 slug 格式（小写字母数字，以 \- 或 \_ 连接）。
 
 <a name="IsStrictValidFileName"></a>
-## func [IsStrictValidFileName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L275>)
+## func [IsStrictValidFileName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L277>)
 
 ```go
 func IsStrictValidFileName(value string) bool
@@ -469,8 +479,19 @@ func IsStrictValidFileName(value string) bool
 
 IsStrictValidFileName 在 IsValidFileName 基础上施加更严格的规则：不含控制字符、 不以连字符开头且不含空格。
 
+<a name="IsStrongSecretKey"></a>
+## func [IsStrongSecretKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L769>)
+
+```go
+func IsStrongSecretKey(v string) bool
+```
+
+IsStrongSecretKey 判断主密钥是否满足最低强度要求：非空时长度不小于 SecretKeyMinLength、不是模板占位值、且不是同一字符重复。
+
+空值返回 true：字段是否必填由 binding 里的 required\_if 负责， 本函数只回答“已给出的取值是否足够强”，避免两个判断互相覆盖。
+
 <a name="IsTrimmed"></a>
-## func [IsTrimmed](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L680>)
+## func [IsTrimmed](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L682>)
 
 ```go
 func IsTrimmed(value string) bool
@@ -479,7 +500,7 @@ func IsTrimmed(value string) bool
 IsTrimmed 判断字符串首尾是否均无空白字符。空白由前端输入框负责去除（见 AGENTS.md 前端约定）， 后端只做判定、不做静默裁剪——静默裁剪会让「前端已提交的原值」与「实际落库值」不一致， 排查时看不到用户真正输入了什么。空字符串视为已去空白（是否允许为空由 required 决定）。
 
 <a name="IsUUID"></a>
-## func [IsUUID](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L375>)
+## func [IsUUID](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L377>)
 
 ```go
 func IsUUID(value string) bool
@@ -488,7 +509,7 @@ func IsUUID(value string) bool
 IsUUID 判断字符串是否符合标准 UUID 格式。
 
 <a name="IsValidAlphanumSpecial"></a>
-## func [IsValidAlphanumSpecial](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L522>)
+## func [IsValidAlphanumSpecial](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L524>)
 
 ```go
 func IsValidAlphanumSpecial(value, specialChars string) bool
@@ -515,7 +536,7 @@ func IsValidCronSpec(expr string) bool
 IsValidCronSpec 判断 cron 表达式是否合法：去除首尾空白后必须非空，且能被 robfig/cron 的 标准解析器接受（支持 5 段标准 cron 与 @daily 等描述符，不支持带秒的 6 段表达式）。 该函数不依赖校验器实例，是纯函数。
 
 <a name="IsValidDirPath"></a>
-## func [IsValidDirPath](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L302>)
+## func [IsValidDirPath](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L304>)
 
 ```go
 func IsValidDirPath(value string) bool
@@ -524,7 +545,7 @@ func IsValidDirPath(value string) bool
 IsValidDirPath 判断字符串是否为合法目录路径（非空且不含 NUL 字符）。
 
 <a name="IsValidEnum"></a>
-## func [IsValidEnum](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L615>)
+## func [IsValidEnum](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L617>)
 
 ```go
 func IsValidEnum(className, value string) bool
@@ -533,7 +554,7 @@ func IsValidEnum(className, value string) bool
 IsValidEnum 判断 value 是否为指定枚举类（enum 注册表的类名）的合法取值。值空间唯一来源是 internal/pkg/enum 注册表，调用方一律以 \`binding:"enum=\<类名\>"\` 引用，禁止就地书写枚举字面量 或 switch 分支。按条目的 Value 严格匹配，与「数据库字段存储 value、不可存 key」的约定一致： In 结构体的入参语义即即将落库的取值，接受 key 会让展示键被写进数据库。 className 未注册属编程缺陷（标签参数写错），此时 panic 而非返回 false——静默地把所有入参判为 非法会让缺陷伪装成用户的输入问题。
 
 <a name="IsValidFileName"></a>
-## func [IsValidFileName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L250>)
+## func [IsValidFileName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L252>)
 
 ```go
 func IsValidFileName(value string) bool
@@ -542,7 +563,7 @@ func IsValidFileName(value string) bool
 IsValidFileName 判断字符串是否为合法文件名：按当前操作系统选择 Windows 或 Unix 规则。
 
 <a name="IsValidHTTPURL"></a>
-## func [IsValidHTTPURL](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L628>)
+## func [IsValidHTTPURL](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L630>)
 
 ```go
 func IsValidHTTPURL(value string) bool
@@ -551,7 +572,7 @@ func IsValidHTTPURL(value string) bool
 IsValidHTTPURL 判断字符串是否为绝对的 http / https URL（scheme 与 host 均非空）。空字符串、 相对路径、其他 scheme（file / ftp / ws 等）一律不合法；字段可选时以 \`omitempty\` 放行空值。
 
 <a name="IsValidJSONObject"></a>
-## func [IsValidJSONObject](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L642>)
+## func [IsValidJSONObject](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L644>)
 
 ```go
 func IsValidJSONObject(value string) bool
@@ -560,7 +581,7 @@ func IsValidJSONObject(value string) bool
 IsValidJSONObject 判断字符串是否为「所有值均为字符串的 JSON 对象」文本，用于承载嵌套在字符串 字段里的结构化配置（如请求头）。空字符串不合法；字段可选时以 \`omitempty\` 放行空值。 字面量 null 反序列化到 map 不报错但得到 nil map，故须显式排除，否则「null」会被当成合法对象。
 
 <a name="IsValidJSONTypedValue"></a>
-## func [IsValidJSONTypedValue](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L655>)
+## func [IsValidJSONTypedValue](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L657>)
 
 ```go
 func IsValidJSONTypedValue(typeName string, value any) bool
@@ -569,7 +590,7 @@ func IsValidJSONTypedValue(typeName string, value any) bool
 IsValidJSONTypedValue 按声明的类型名校验一个已解码的 JSON 值：value 须来自 encoding/json 对 值的解码（数字为 float64、对象为 map\[string\]any、数组为 \[\]any、布尔为 bool、字符串为 string）。 「动态 schema → 值」的校验无法经结构体 binding 标签表达，故在此提供通用能力，避免调用方就地 堆砌 if\-else：string/int/bool/object/array 五类做基本类型判定，int 额外要求无小数部分；未知 类型名一律判为不合法（fail closed，目录侧已由 fail\-fast 保证只登记已知类型）。
 
 <a name="IsValidStrongPassword"></a>
-## func [IsValidStrongPassword](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L128>)
+## func [IsValidStrongPassword](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L130>)
 
 ```go
 func IsValidStrongPassword(value string) bool
@@ -578,7 +599,7 @@ func IsValidStrongPassword(value string) bool
 IsValidStrongPassword 判断字符串是否符合强密码要求（至少包含一位数字、一个大写字母、 一个小写字母和一个特殊字符，长度不少于 6）。
 
 <a name="IsValidUnixFileName"></a>
-## func [IsValidUnixFileName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L233>)
+## func [IsValidUnixFileName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L235>)
 
 ```go
 func IsValidUnixFileName(value string) bool
@@ -587,7 +608,7 @@ func IsValidUnixFileName(value string) bool
 IsValidUnixFileName 判断字符串是否为合法的 Unix 文件名（排除非法字符并限制长度）。
 
 <a name="IsValidWindowsFileName"></a>
-## func [IsValidWindowsFileName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L204>)
+## func [IsValidWindowsFileName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L206>)
 
 ```go
 func IsValidWindowsFileName(value string) bool
@@ -596,7 +617,7 @@ func IsValidWindowsFileName(value string) bool
 IsValidWindowsFileName 判断字符串是否为合法的 Windows 文件名（排除保留设备名、 非法字符、以空格或点结尾以及超长的情况）。
 
 <a name="IsYearQuarter"></a>
-## func [IsYearQuarter](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L420>)
+## func [IsYearQuarter](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L422>)
 
 ```go
 func IsYearQuarter(value string) bool
@@ -605,7 +626,7 @@ func IsYearQuarter(value string) bool
 IsYearQuarter 判断字符串是否为年季格式（YYYY\-Q\[1\-4\]）。
 
 <a name="IsYearWeek"></a>
-## func [IsYearWeek](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L428>)
+## func [IsYearWeek](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L430>)
 
 ```go
 func IsYearWeek(value string) bool
@@ -684,7 +705,7 @@ func StripJSONFence(content string) string
 StripJSONFence 去除可能包裹的 \`\`\`json / \`\`\` 代码围栏与前后空白，返回裸 JSON 文本； 该函数是 JSON 围栏剥离的唯一实现，供对象解码与任意 JSON 载荷解析复用。
 
 <a name="ValidateAlphanumSpecial"></a>
-## func [ValidateAlphanumSpecial](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L547>)
+## func [ValidateAlphanumSpecial](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L549>)
 
 ```go
 func ValidateAlphanumSpecial(fl validator.FieldLevel) bool
@@ -711,7 +732,7 @@ func ValidateCronSpec(fl validator.FieldLevel) bool
 ValidateCronSpec 是 \`cron\` 标签的校验函数：仅接受字符串字段，非法或非字符串均返回 false。
 
 <a name="ValidateDirPath"></a>
-## func [ValidateDirPath](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L601>)
+## func [ValidateDirPath](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L603>)
 
 ```go
 func ValidateDirPath(fl validator.FieldLevel) bool
@@ -720,7 +741,7 @@ func ValidateDirPath(fl validator.FieldLevel) bool
 ValidateDirPath 是 dirpath 标签的验证函数。
 
 <a name="ValidateEnum"></a>
-## func [ValidateEnum](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L704>)
+## func [ValidateEnum](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L706>)
 
 ```go
 func ValidateEnum(fl validator.FieldLevel) bool
@@ -729,7 +750,7 @@ func ValidateEnum(fl validator.FieldLevel) bool
 ValidateEnum 是 enum 标签的验证函数，标签参数为 enum 注册表的类名，例如 \`binding:"enum=mcpTransport"\`。
 
 <a name="ValidateFileName"></a>
-## func [ValidateFileName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L583>)
+## func [ValidateFileName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L585>)
 
 ```go
 func ValidateFileName(fl validator.FieldLevel) bool
@@ -768,7 +789,7 @@ type Event struct {
 ```
 
 <a name="ValidateHTTPURL"></a>
-## func [ValidateHTTPURL](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L713>)
+## func [ValidateHTTPURL](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L715>)
 
 ```go
 func ValidateHTTPURL(fl validator.FieldLevel) bool
@@ -777,7 +798,7 @@ func ValidateHTTPURL(fl validator.FieldLevel) bool
 ValidateHTTPURL 是 httpUrl 标签的验证函数。
 
 <a name="ValidateJSONObject"></a>
-## func [ValidateJSONObject](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L722>)
+## func [ValidateJSONObject](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L724>)
 
 ```go
 func ValidateJSONObject(fl validator.FieldLevel) bool
@@ -816,7 +837,7 @@ type User struct {
 ```
 
 <a name="ValidateNotBlank"></a>
-## func [ValidateNotBlank](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L740>)
+## func [ValidateNotBlank](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L742>)
 
 ```go
 func ValidateNotBlank(fl validator.FieldLevel) bool
@@ -824,8 +845,17 @@ func ValidateNotBlank(fl validator.FieldLevel) bool
 
 ValidateNotBlank 是 notBlank 标签的验证函数。
 
+<a name="ValidateSecretKey"></a>
+## func [ValidateSecretKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L790>)
+
+```go
+func ValidateSecretKey(fl validator.FieldLevel) bool
+```
+
+ValidateSecretKey 是 secretKey 标签的验证函数。
+
 <a name="ValidateStrictFileName"></a>
-## func [ValidateStrictFileName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L592>)
+## func [ValidateStrictFileName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L594>)
 
 ```go
 func ValidateStrictFileName(fl validator.FieldLevel) bool
@@ -834,7 +864,7 @@ func ValidateStrictFileName(fl validator.FieldLevel) bool
 ValidateStrictFileName 是 strictFileName 标签的验证函数。
 
 <a name="ValidateStrongPassword"></a>
-## func [ValidateStrongPassword](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L556>)
+## func [ValidateStrongPassword](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L558>)
 
 ```go
 func ValidateStrongPassword(fl validator.FieldLevel) bool
@@ -843,7 +873,7 @@ func ValidateStrongPassword(fl validator.FieldLevel) bool
 ValidateStrongPassword 是 strongPassword 标签的验证函数。
 
 <a name="ValidateTrimmed"></a>
-## func [ValidateTrimmed](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L731>)
+## func [ValidateTrimmed](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L733>)
 
 ```go
 func ValidateTrimmed(fl validator.FieldLevel) bool
@@ -852,7 +882,7 @@ func ValidateTrimmed(fl validator.FieldLevel) bool
 ValidateTrimmed 是 trimmed 标签的验证函数。
 
 <a name="ValidateUnixFileName"></a>
-## func [ValidateUnixFileName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L574>)
+## func [ValidateUnixFileName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L576>)
 
 ```go
 func ValidateUnixFileName(fl validator.FieldLevel) bool
@@ -861,7 +891,7 @@ func ValidateUnixFileName(fl validator.FieldLevel) bool
 ValidateUnixFileName 是 unixFileName 标签的验证函数。
 
 <a name="ValidateWindowsFileName"></a>
-## func [ValidateWindowsFileName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L565>)
+## func [ValidateWindowsFileName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/string.go#L567>)
 
 ```go
 func ValidateWindowsFileName(fl validator.FieldLevel) bool

@@ -60,7 +60,16 @@ grpc:
     type: ClusterIP
     port: 8081
   tls:
-    enabled: false
+    # 默认开启：采集端凭据与上报数据不允许明文传输
+    enabled: true
+    # 未提供 existingSecret 时由 Chart 生成自签证书（升级时通过 lookup 复用，不会换证）
+    autoGenerate: true
+    # 已有证书 Secret（需包含 ca.crt / reporter-cert.pem / reporter-key.pem）
+    existingSecret: ""
+    # 自动生成证书的 Secret 名称；为空时使用 {{fullname}}-grpc-tls
+    secretName: ""
+    # 自签证书有效期（天）
+    validityDays: 3650
     # 为空时使用 {{fullname}}-grpc
     domain: ""
 
@@ -99,7 +108,7 @@ config:
   api:
     frontendBaseURL: "http://zhongkui.example.com"
     cookieDomain: "zhongkui.example.com"
-    cookieSecure: false
+    cookieSecure: true
     corsAllowOrigins:
       - "http://zhongkui.example.com"
     trustedProxies: []
@@ -117,6 +126,8 @@ config:
     cachePassword: ""
     pipelineAddr: "redis:6379"
     pipelinePassword: ""
+    # 无口令 Redis 需要显式确认：默认 false，缓存口令为空时 Chart 直接报错
+    allowEmptyPassword: false
   etcd:
     endpoints:
       - "etcd:2379"
@@ -182,7 +193,8 @@ otelCollector:
   enabled: false
   image:
     repository: otel/opentelemetry-collector-contrib
-    tag: latest
+    # 固定版本，避免 :latest 在任意时刻被替换
+    tag: 0.115.1
     pullPolicy: IfNotPresent
   replicas: 1
   resources: {}

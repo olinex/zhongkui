@@ -1,6 +1,6 @@
 import { HttpStatusCode } from "axios";
 import type { AxiosPromise } from "axios";
-import { getJwtHeader, request } from "./base";
+import { request } from "./base";
 
 import type {
   NotificationChannelCreateIn,
@@ -33,217 +33,117 @@ import { BackendDataType, SearchAction } from "@/types";
 
 // ---- 通知渠道类型 ----
 export function notificationChannelTypesGet(): AxiosPromise {
-  return request.post(
-    "/notification/channel/types",
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post("/notification/channel/types", {});
 }
 
 // ---- 通知渠道（租户化，归属当前请求租户）----
 export function notificationChannelListGet(data: NotificationChannelSearchIn): AxiosPromise {
-  return request.post("/notification/channel/list", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/notification/channel/list", data);
 }
 
 export function notificationChannelListOptions(): AxiosPromise {
-  return request.options("/notification/channel/list", {
-    headers: getJwtHeader(),
-  });
+  return request.options("/notification/channel/list");
 }
 
 export function notificationChannelCreate(data: NotificationChannelCreateIn): AxiosPromise {
-  return request.post("/notification/channel/create", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/notification/channel/create", data);
 }
 
 export function notificationChannelDetailGet(id: number): AxiosPromise {
-  return request.post(
-    `/notification/channel/${id}/get`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/notification/channel/${id}/get`, {});
 }
 
 export function notificationChannelUpdate(
   id: number,
   data: NotificationChannelUpdateIn,
 ): AxiosPromise {
-  return request.post(`/notification/channel/${id}/update`, data, {
-    headers: getJwtHeader(),
-  });
+  return request.post(`/notification/channel/${id}/update`, data);
 }
 
 export function notificationChannelBatchDelete(ids: number[]): AxiosPromise {
-  return request.post(
-    "/notification/channel/delete",
-    { ids },
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post("/notification/channel/delete", { ids });
 }
 
 export function notificationChannelBatchSetEnabled(enabled: boolean, ids: number[]): AxiosPromise {
-  return request.post(
-    `/notification/channel/${enabled ? "enable" : "disable"}`,
-    { ids },
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/notification/channel/${enabled ? "enable" : "disable"}`, { ids });
 }
 
 // ---- 通知目标（租户化，归属当前请求租户）----
 export function notificationTargetListGet(data: NotificationTargetSearchIn): AxiosPromise {
-  return request.post("/notification/target/list", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/notification/target/list", data);
 }
 
 export function notificationTargetListOptions(): AxiosPromise {
-  return request.options("/notification/target/list", {
-    headers: getJwtHeader(),
-  });
+  return request.options("/notification/target/list");
 }
 
 export function notificationTargetCreate(data: NotificationTargetCreateIn): AxiosPromise {
-  return request.post("/notification/target/create", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/notification/target/create", data);
 }
 
 export function notificationTargetDetailGet(id: number): AxiosPromise {
-  return request.post(
-    `/notification/target/${id}/get`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/notification/target/${id}/get`, {});
 }
 
 export function notificationTargetUpdate(
   id: number,
   data: NotificationTargetUpdateIn,
 ): AxiosPromise {
-  return request.post(`/notification/target/${id}/update`, data, {
-    headers: getJwtHeader(),
-  });
+  return request.post(`/notification/target/${id}/update`, data);
 }
 
 export function notificationTargetBatchDelete(ids: number[]): AxiosPromise {
-  return request.post(
-    "/notification/target/delete",
-    { ids },
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post("/notification/target/delete", { ids });
 }
 
 export function notificationTargetBatchSetEnabled(enabled: boolean, ids: number[]): AxiosPromise {
-  return request.post(
-    `/notification/target/${enabled ? "enable" : "disable"}`,
-    { ids },
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/notification/target/${enabled ? "enable" : "disable"}`, { ids });
 }
 
 export function notificationTargetTestSend(id: number): AxiosPromise {
-  return request.post(
-    `/notification/target/${id}/test-send`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/notification/target/${id}/test-send`, {});
 }
 
 // ---- 通知分组（租户化，归属当前请求租户）----
 export function notificationGroupListGet(data: NotificationGroupSearchIn): AxiosPromise {
-  return request.post("/notification/group/list", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/notification/group/list", data);
 }
 
 export function notificationGroupListOptions(): AxiosPromise {
-  return request.options("/notification/group/list", {
-    headers: getJwtHeader(),
-  });
+  return request.options("/notification/group/list");
 }
 
 export function notificationGroupDetailGet(id: number): AxiosPromise {
-  return request.post(
-    `/notification/group/${id}/get`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/notification/group/${id}/get`, {});
 }
 
 export function notificationGroupCreate(data: NotificationGroupCreateIn): AxiosPromise {
-  return request.post("/notification/group/create", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/notification/group/create", data);
 }
 
 export function notificationGroupUpdate(id: number, data: NotificationGroupUpdateIn): AxiosPromise {
-  return request.post(`/notification/group/${id}/update`, data, {
-    headers: getJwtHeader(),
-  });
+  return request.post(`/notification/group/${id}/update`, data);
 }
 
 export function notificationGroupBatchDelete(ids: number[]): AxiosPromise {
-  return request.post(
-    "/notification/group/delete",
-    { ids },
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post("/notification/group/delete", { ids });
 }
 
 export function notificationGroupSetDefault(id: number): AxiosPromise {
-  return request.post(
-    `/notification/group/${id}/set-default`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/notification/group/${id}/set-default`, {});
 }
 
 // ---- 通知记录（租户化，归属当前请求租户）----
 export function notificationRecordListGet(data: NotificationRecordSearchIn): AxiosPromise {
-  return request.post("/notification/record/list", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/notification/record/list", data);
 }
 
 export function notificationRecordListOptions(): AxiosPromise {
-  return request.options("/notification/record/list", {
-    headers: getJwtHeader(),
-  });
+  return request.options("/notification/record/list");
 }
 
 export function notificationRecordDetailGet(id: number): AxiosPromise {
-  return request.post(
-    `/notification/record/${id}/get`,
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post(`/notification/record/${id}/get`, {});
 }
 
 // ---- 通知模板（租户化，归属当前请求租户）----
@@ -251,21 +151,13 @@ export function notificationRecordDetailGet(id: number): AxiosPromise {
 // 仅编辑器语言提示与变量补全所需，不承载枚举值集合；
 // 事件枚举值经统一枚举接口 notificationEvent 类获取（出参 NotificationTemplateEventMetaOut）。
 export function notificationTemplateEventsMetaGet(): AxiosPromise {
-  return request.post(
-    "/notification/template/events/meta",
-    {},
-    {
-      headers: getJwtHeader(),
-    },
-  );
+  return request.post("/notification/template/events/meta", {});
 }
 
 // search-table 以通用 SearchIn（filterBy 对象）提交过滤条件；后端模板列表接口已接入
 // 统一搜索基座（BuildSearchQuery / ListMetaGinHandler），直接透传即可。
 export function notificationTemplateListGet(data: SearchIn): AxiosPromise {
-  return request.post("/notification/template/list", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/notification/template/list", data);
 }
 
 // 后端 /template/list OPTIONS 虽已接入 ListMetaGinHandler（提供静态搜索选项），但模板的
@@ -337,41 +229,29 @@ export async function notificationTemplateListOptions(): Promise<AxiosPromise> {
 }
 
 export function notificationTemplateCreate(data: NotificationTemplateCreateIn): AxiosPromise {
-  return request.post("/notification/template/create", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/notification/template/create", data);
 }
 
 export function notificationTemplateUpdate(data: NotificationTemplateUpdateIn): AxiosPromise {
-  return request.post("/notification/template/update", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/notification/template/update", data);
 }
 
 export function notificationTemplateRestoreDefault(
   data: NotificationTemplateRestoreDefaultIn,
 ): AxiosPromise {
-  return request.post("/notification/template/restore-default", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/notification/template/restore-default", data);
 }
 
 export function notificationTemplateRenderTest(
   data: NotificationTemplateRenderTestIn,
 ): AxiosPromise {
-  return request.post("/notification/template/render-test", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/notification/template/render-test", data);
 }
 
 export function notificationTemplateValidate(data: NotificationTemplateValidateIn): AxiosPromise {
-  return request.post("/notification/template/validate", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/notification/template/validate", data);
 }
 
 export function notificationTemplateDryRun(data: NotificationTemplateDryRunIn): AxiosPromise {
-  return request.post("/notification/template/dry-run", data, {
-    headers: getJwtHeader(),
-  });
+  return request.post("/notification/template/dry-run", data);
 }

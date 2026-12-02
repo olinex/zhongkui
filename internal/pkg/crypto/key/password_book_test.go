@@ -151,14 +151,11 @@ func TestLoadPasswordBook_ValidFile(t *testing.T) {
 	}
 }
 
-func TestLoadPasswordBook_NonexistentFile_FallsBackToEmbedded(t *testing.T) {
-	// 文件不存在时，应回退到内置密码本
+func TestLoadPasswordBook_NonexistentFile_ReturnsError(t *testing.T) {
+	// 显式配置的路径不存在时必须失败关闭，不得回退到随源码公开的内置密码本
 	pb, err := LoadPasswordBook("/nonexistent/path/password_book.bin")
-	if err != nil {
-		t.Fatalf("LoadPasswordBook() returned error: %v", err)
-	}
-	if pb.Len() != PasswordBookSize {
-		t.Fatalf("Len() returned %d, want %d", pb.Len(), PasswordBookSize)
+	if err == nil {
+		t.Fatalf("LoadPasswordBook() expected error for nonexistent file, got password book with length %d", pb.Len())
 	}
 }
 

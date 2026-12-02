@@ -15,6 +15,10 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
+// maxPDFPages 是单文档解析的页数上限：逐页抽取是 CPU 密集型操作，页数异常大的 PDF
+// 会长时间占用 worker 槽位，必须在进入逐页循环前拒绝。
+const maxPDFPages = 2000
+
 // convertPDF 逐页抽取 PDF 文本并拼装为 Markdown：单页直接返回该页文本；多页每页以 `## Page N`
 // 标题起首（N 从 1 起，标题后空一行）；空文本页跳过标题但保留页码序号。
 func convertPDF(r io.ReaderAt, size int64) (string, error) {
@@ -25,6 +29,9 @@ func convertPDF(r io.ReaderAt, size int64) (string, error) {
 	pages := reader.NumPage()
 	if pages <= 0 {
 		return "", nil
+	}
+	if pages > maxPDFPages {
+		return "", errors.Newf("docconv: pdf page count %d exceeds limit %d", pages, maxPDFPages)
 	}
 	texts := make([]string, 0, pages)
 	for i := 1; i <= pages; i++ {

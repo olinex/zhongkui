@@ -110,37 +110,42 @@ type Capturer struct {
 }
 
 // CreateWithConfig 创建采集器记录并存储其配置到 etcd
-// 该方法在一个数据库事务中执行，确保数据库记录和 etcd 配置的一致性
+// 顺序为「先落库、后写 etcd」：etcd 配置只有在采集器记录存在时才有意义，因此写 etcd 失败时
+// 删除刚创建的记录作为补偿，避免留下“库内无采集器、etcd 却有孤儿配置”的不一致状态。
+// 反过来若进程在两次写之间崩溃，会留下一条没有配置的采集器记录，但该记录不可被采集端使用，
+// 重试创建时由唯一约束暴露，属于可收敛的失败形态。
 // 参数:
-//   - db: 数据库连接实例
+//   - db: 数据库连接实例（可携带请求上下文）
 //   - client: etcd 客户端实例
 //   - cfg: reporter 配置对象
 //
 // 返回:
-//   - error: 创建过程中的错误，包括数据库操作错误和 etcd 操作错误
-//
-// 注意:
-//   - 当前实现存在潜在的一致性问题：etcd Put 操作成功后，数据库事务可能因程序崩溃而回滚
-//   - 后续需要使用 saga 模式来保证跨系统的事务一致性
+//   - error: 落库、序列化或 etcd 写入失败时返回错误；补偿删除失败时错误信息同时包含两侧原因
 func (c *Capturer) CreateWithConfig(db *database.DB, client *etcd.EtcdClient, cfg *reporter_v1.Config) error {
-	return db.Transaction(func(tx *database.DB) error {
-		key := ReporterConfigKey(&reporter_v1.Resource{
-			Tenant:  c.TenantName,
-			Name:    c.Name,
-			Version: c.Version,
-		})
-		if bytes, err := ReporterConfigMarshalAsBytes(cfg); err != nil {
-			return errors.WithStack(err)
-		} else if err = tx.Create(c).Error; err != nil {
-			return errors.WithStack(err)
-			// TODO: 事实上，这里的 Put 操作成功后，tx.Create 也有可能因为程序崩溃而回滚。
-			// 而此时 Put 成功，而 Capturer 记录却不存在，这是不一致的状态。
-			// 而事实上光靠事务是无法完全保证完整性，后续要使用 saga 模式来保证。
-		} else if _, err = client.Put(tx.Statement.Context, key, string(bytes)); err != nil {
-			return errors.WithStack(err)
-		}
-		return nil
+	key := ReporterConfigKey(&reporter_v1.Resource{
+		Tenant:  c.TenantName,
+		Name:    c.Name,
+		Version: c.Version,
 	})
+	payload, err := ReporterConfigMarshalAsBytes(cfg)
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	if err := db.Create(c).Error; err != nil {
+		return errors.WithStack(err)
+	}
+	ctx := db.Statement.Context
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if _, err := client.Put(ctx, key, string(payload)); err != nil {
+		// 补偿删除：etcd 写失败时撤回库内记录，避免配置与采集器记录脱节
+		if delErr := db.Delete(&Capturer{}, c.ID).Error; delErr != nil {
+			return errors.Newf("capturer config put failed: %v; rollback capturer record failed: %v", err, delErr)
+		}
+		return errors.WithStack(err)
+	}
+	return nil
 }
 
 // UpdateConfig 更新采集器的配置到 etcd

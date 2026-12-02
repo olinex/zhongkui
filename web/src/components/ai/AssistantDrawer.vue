@@ -1154,7 +1154,7 @@ import type {
   RetrievalResult,
   ToolRequestPayload,
 } from "@/apis/@types/ai";
-import { apiRequestURL, getJwtHeader, getResponse, getSimpleResponse, request } from "@/apis/base";
+import { apiRequestURL, getResponse, getSimpleResponse, request } from "@/apis/base";
 import { useAgentRunStore, type RunState } from "@/stores/agentRun";
 import { useAppStore } from "@/stores/app";
 import { localManager } from "@/stores/local";
@@ -4395,7 +4395,6 @@ const executeApiInvoke = async (call: PendingCallState): Promise<void> => {
       method: args.method,
       data: args.params ?? {},
       // 与其余业务请求一致携带当前用户 JWT：能力调用以用户自身身份执行，后端鉴权照常生效。
-      headers: getJwtHeader(),
       // 平台列表接口可能超过全局 1s 超时；能力调用给足 60s（如 ai.skill.create 会在后端同步
       // 调用 LLM 评审正文），仍由后端鉴权与响应上限兜底。
       timeout: 60_000,

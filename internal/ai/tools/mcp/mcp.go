@@ -7,7 +7,6 @@ package mcp
 import (
 	// 标准库
 	"context"
-	"net/http"
 	"strings"
 	"time"
 
@@ -21,6 +20,7 @@ import (
 	// 项目内部
 
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
+	"zhongkuisec.com/zhongkui/internal/pkg/egress"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/version"
 )
@@ -45,8 +45,13 @@ func Dial(ctx context.Context, cfg ConnConfig) (client.MCPClient, error) {
 	if strings.TrimSpace(cfg.URL) == "" {
 		return nil, errors.New("mcp: server url must be non-empty")
 	}
+	// 先校验传输方式与必填项，再做出网地址校验：非法传输方式应优先得到明确的适配层错误。
 	cli, err := newClient(cfg)
 	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	// 只拦截云元数据等链路本地地址：MCP 服务器通常就在集群/VPC 内，不能按 Webhook 的全私网拒绝。
+	if err := egress.CheckMetadataAddress(ctx, cfg.URL); err != nil {
 		return nil, errors.WithStack(err)
 	}
 	if err := cli.Start(ctx); err != nil {
@@ -79,6 +84,8 @@ func newClient(cfg ConnConfig) (*client.Client, error) {
 		if len(cfg.Headers) > 0 {
 			options = append(options, transport.WithHTTPHeaders(cfg.Headers))
 		}
+		// 拨号层守卫：按校验过的 IP 建连，防止 DNS 重绑定把已通过预检的域名解析到元数据地址。
+		options = append(options, transport.WithHTTPBasicClient(egress.NewMetadataGuardedClient(cfg.Timeout)))
 		if cfg.Timeout > 0 {
 			options = append(options, transport.WithHTTPTimeout(cfg.Timeout))
 		}
@@ -88,9 +95,7 @@ func newClient(cfg ConnConfig) (*client.Client, error) {
 		if len(cfg.Headers) > 0 {
 			options = append(options, transport.WithHeaders(cfg.Headers))
 		}
-		if cfg.Timeout > 0 {
-			options = append(options, transport.WithHTTPClient(&http.Client{Timeout: cfg.Timeout}))
-		}
+		options = append(options, transport.WithHTTPClient(egress.NewMetadataGuardedClient(cfg.Timeout)))
 		return client.NewSSEMCPClient(cfg.URL, options...)
 	default:
 		return nil, errors.Newf("mcp: unsupported transport %q, only streamable_http and sse are supported", string(cfg.Transport))

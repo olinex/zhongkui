@@ -1,8 +1,5 @@
 import { AxiosHeaders, type RawAxiosRequestHeaders } from "axios";
 
-// X_JWT_HEADER_NAME 携带 JWT 的请求头名称。
-export const X_JWT_HEADER_NAME: string = "X-Jwtoken";
-
 // BaseResponse 接口响应的公共基础结构（统一状态码与摘要）。
 export interface BaseResponse {
   code: number;
