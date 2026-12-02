@@ -81,6 +81,7 @@ var RootCmd = &cobra.Command{
 
 		provider.InjectOtelShutdowner(ctx, i)
 		provider.InjectHealthServer(ctx, i)
+		provider.InjectHealthManager(i)
 		provider.InjectCommand(i, cmd)
 		provider.InjectViper(i)
 		provider.InjectKeyDerivation(i)

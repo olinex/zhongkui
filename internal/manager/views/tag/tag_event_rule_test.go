@@ -54,24 +54,23 @@ func createTagEventRuleRawDB(t *testing.T) *database.DB {
 
 // registerTagEventRuleTestRoutes 注册标签事件规则管理路由（与 router.go 的注册保持一致），
 // dry-run 需要 raw 库中间件注入 tag_summings 查询连接。
-func registerTagEventRuleTestRoutes(r *gin.Engine, rawDB *database.DB) {
-	rawDatabaseMiddleware := middlewares.RawDatabaseMiddleware(rawDB)
+func registerTagEventRuleTestRoutes(r *gin.Engine, deps views.Deps) {
 	admin := r.Group("/tag-event")
 	{
-		admin.POST("/tag-event-rule/list", TagEventRuleListGet)
+		admin.POST("/tag-event-rule/list", views.Bind(deps, TagEventRuleListGet))
 		admin.OPTIONS("/tag-event-rule/list", views.ListMetaGinHandler[*views.TagEventRuleListGetSearchIn, *TagEventRuleListOut]())
-		admin.POST("/tag-event-rule/create", TagEventRuleCreate)
-		admin.POST("/tag-event-rule/:id/get", TagEventRuleDetailGet)
-		admin.POST("/tag-event-rule/:id/update", TagEventRuleUpdate)
-		admin.POST("/tag-event-rule/delete", TagEventRuleBatchDelete)
-		admin.POST("/tag-event-rule/enable", TagEventRuleBatchSetEnabled(true))
-		admin.POST("/tag-event-rule/disable", TagEventRuleBatchSetEnabled(false))
+		admin.POST("/tag-event-rule/create", views.Bind(deps, TagEventRuleCreate))
+		admin.POST("/tag-event-rule/:id/get", views.Bind(deps, TagEventRuleDetailGet))
+		admin.POST("/tag-event-rule/:id/update", views.Bind(deps, TagEventRuleUpdate))
+		admin.POST("/tag-event-rule/delete", views.Bind(deps, TagEventRuleBatchDelete))
+		admin.POST("/tag-event-rule/enable", views.Bind(deps, TagEventRuleBatchSetEnabled(true)))
+		admin.POST("/tag-event-rule/disable", views.Bind(deps, TagEventRuleBatchSetEnabled(false)))
 		admin.POST("/tag-event-rule/validate", TagEventRuleValidate)
-		admin.POST("/tag-event-rule/dry-run", rawDatabaseMiddleware, TagEventRuleDryRun)
-		admin.POST("/tag-event-rule/:id/version/list", TagEventRuleVersionList)
-		admin.POST("/tag-event-rule/:id/version/:version/rollback", TagEventRuleVersionRollback)
-		admin.POST("/record/close", TagEventRecordBatchClose)
-		admin.POST("/record/hit/records", rawDatabaseMiddleware, TagEventRecordHitRecordsGet)
+		admin.POST("/tag-event-rule/dry-run", views.Bind(deps, TagEventRuleDryRun))
+		admin.POST("/tag-event-rule/:id/version/list", views.Bind(deps, TagEventRuleVersionList))
+		admin.POST("/tag-event-rule/:id/version/:version/rollback", views.Bind(deps, TagEventRuleVersionRollback))
+		admin.POST("/record/close", views.Bind(deps, TagEventRecordBatchClose))
+		admin.POST("/record/hit/records", views.Bind(deps, TagEventRecordHitRecordsGet))
 	}
 }
 
@@ -87,16 +86,13 @@ func setupTagEventRuleTestRouterWithNamespace(db, rawDB *database.DB, namespace 
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newTagRuleTestLogger()))
-	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
-		c.Next()
-	})
 	// 模拟生产环境 NamespaceMiddleware：固定注入指定命名空间
 	r.Use(func(c *gin.Context) {
 		c.Set(middlewares.NamespaceCtxName, namespace)
 		c.Next()
 	})
-	registerTagEventRuleTestRoutes(r, rawDB)
+	// 核心库与 raw 库经注册期依赖注入，与生产装配一致
+	registerTagEventRuleTestRoutes(r, views.Deps{Core: views.NewDBDeps(db), Raw: views.NewDBDeps(rawDB)})
 	return r
 }
 

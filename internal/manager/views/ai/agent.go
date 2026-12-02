@@ -35,8 +35,8 @@ import (
 )
 
 // requireAiEnabled 获取已启用的 AI 组件；功能未启用时以 400 + 本地化错误中断请求并返回 nil。
-func requireAiEnabled(c *gin.Context) *ai.Components {
-	comps := middlewares.GetAi(c)
+func requireAiEnabled(c *gin.Context, deps views.Deps) *ai.Components {
+	comps := deps.Ai.Current()
 	if !comps.Enabled() {
 		response.CreateBadBodyMessageError("aiFeatureDisabled").AbortWithGinH(c)
 		return nil
@@ -403,12 +403,12 @@ func agentMessageText(m *modelsai.AgentMessage) string {
 // 字段经校验后作为该会话的归属落库（缺省 knowledge）；可选审核阀门字段经校验后作为该会话的
 // 审核阀门落库（缺省经 defaults 库以 each 兜底）；三类字段的非法取值均以 400 + 英文错误拒绝
 // （不静默回落）。
-func AgentSessionCreate(c *gin.Context) {
+func AgentSessionCreate(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -457,17 +457,17 @@ func AgentSessionCreate(c *gin.Context) {
 		return
 	}
 	session = updated
-	response.SimpleOK.AbortWithGinW(c, newAgentSessionItemOut(session, middlewares.GetAiRuntime(c).Snapshot(), 0, interactionSnapshot(c, comps, session)))
+	response.SimpleOK.AbortWithGinW(c, newAgentSessionItemOut(session, deps.Ai.Snapshot(), 0, interactionSnapshot(c, comps, session)))
 }
 
 // AgentSessionListGet 处理获取 AI 助手会话列表的请求。
 // 仅返回当前命名空间内的会话，按更新时间倒序（最近活跃在前）。
-func AgentSessionListGet(c *gin.Context) {
+func AgentSessionListGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -494,19 +494,19 @@ func AgentSessionListGet(c *gin.Context) {
 	}
 	out := make(AgentSessionListOut, 0, len(sessions))
 	for _, s := range sessions {
-		out = append(out, newAgentSessionItemOut(s, middlewares.GetAiRuntime(c).Snapshot(), contextTokens[s.ID], interactionSnapshot(c, comps, s)))
+		out = append(out, newAgentSessionItemOut(s, deps.Ai.Snapshot(), contextTokens[s.ID], interactionSnapshot(c, comps, s)))
 	}
 	response.SimpleOK.AbortWithGinW(c, out)
 }
 
 // AgentSessionDetailGet 处理获取 AI 助手会话详情的请求。
 // 会话不存在或不属于当前命名空间时返回 404。
-func AgentSessionDetailGet(c *gin.Context) {
+func AgentSessionDetailGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -527,17 +527,17 @@ func AgentSessionDetailGet(c *gin.Context) {
 	if err != nil {
 		contextTokens = 0
 	}
-	response.SimpleOK.AbortWithGinW(c, newAgentSessionItemOut(session, middlewares.GetAiRuntime(c).Snapshot(), contextTokens, interactionSnapshot(c, comps, session)))
+	response.SimpleOK.AbortWithGinW(c, newAgentSessionItemOut(session, deps.Ai.Snapshot(), contextTokens, interactionSnapshot(c, comps, session)))
 }
 
 // AgentSessionRename 处理重命名 AI 助手会话的请求。
 // 会话不存在或不属于当前命名空间时返回 404。
-func AgentSessionRename(c *gin.Context) {
+func AgentSessionRename(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -564,7 +564,7 @@ func AgentSessionRename(c *gin.Context) {
 // 依次校验命名空间、会话 ID、AI 功能与会话归属（404 语义同其它接口，避免泄露资源存在性），
 // 绑定请求体（阀门取值经 enum=reviewValve 绑定标签校验，非法取值以 400 拒绝、不落库），
 // 随后更新该会话的审核阀门并返回更新后的会话项（与详情/列表出参同构）。
-func AgentSessionValveSet(c *gin.Context) {
+func AgentSessionValveSet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -573,7 +573,7 @@ func AgentSessionValveSet(c *gin.Context) {
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -599,17 +599,17 @@ func AgentSessionValveSet(c *gin.Context) {
 	if err != nil {
 		contextTokens = 0
 	}
-	response.SimpleOK.AbortWithGinW(c, newAgentSessionItemOut(updated, middlewares.GetAiRuntime(c).Snapshot(), contextTokens, interactionSnapshot(c, comps, updated)))
+	response.SimpleOK.AbortWithGinW(c, newAgentSessionItemOut(updated, deps.Ai.Snapshot(), contextTokens, interactionSnapshot(c, comps, updated)))
 }
 
 // AgentSessionDelete 处理删除 AI 助手会话的请求。
 // 会话不存在或不属于当前命名空间时返回 404；删除会话时其消息在同一事务内级联删除。
-func AgentSessionDelete(c *gin.Context) {
+func AgentSessionDelete(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -647,12 +647,12 @@ func AgentSessionDelete(c *gin.Context) {
 // 暂停 / 已锁定 可发起，运行中 / 等待中 → 409+1306）→ 绑定请求体 → 解析边界 seq（消息不存在 →
 // 本地化 404）→ 读未摘要消息并选出折叠集合 → 构造 SSE 写手并同步执行压缩。所有可能返回 JSON 错误的
 // 步骤都在写出 SSE 响应头之前完成。
-func AgentSessionCompact(c *gin.Context) {
+func AgentSessionCompact(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -742,11 +742,11 @@ type AgentPromptOptimizeOut struct {
 // 单轮、非流式的轻量能力：以参数 agent.promptOptimizeSystemPrompt 驱动 flash 档位模型把当前诉求
 // 改写为更清晰、更易被正确理解的提问，成功时回传改写文本供前端整体替换输入框。依次校验命名空间与
 // AI 功能；绑定请求体后诉求裁剪为空返回 400（本地化），模型调用失败或返回空内容以统一错误封套返回。
-func AgentPromptOptimize(c *gin.Context) {
+func AgentPromptOptimize(c *gin.Context, deps views.Deps) {
 	if _, ok := middlewares.RequireNamespace(c); !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -766,12 +766,12 @@ func AgentPromptOptimize(c *gin.Context) {
 
 // AgentMessageListGet 处理获取 AI 助手会话消息列表的请求。
 // 会话不存在或不属于当前命名空间时返回 404；消息按创建时间升序返回（与对话顺序一致）。
-func AgentMessageListGet(c *gin.Context) {
+func AgentMessageListGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -830,12 +830,12 @@ func AgentMessageListGet(c *gin.Context) {
 // 截断同时作废该会话的挂起现场（见 store）；内存中的回合再显式中止一次，作为「读取事实」与「执行截断」
 // 之间竞态窗口的兜底（并发发送可能恰在守卫判定后启动一次回合）——否则客户端刷新 / 重开抽屉时会探测到
 // 这个仍在「运行中」的回合并续播已删除的内容。中止为尽力而为，失败不影响截断结果。
-func AgentMessageTruncate(c *gin.Context) {
+func AgentMessageTruncate(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -883,12 +883,12 @@ func AgentMessageTruncate(c *gin.Context) {
 // 新会话（新会话归属同一命名空间与属主，标题为空时沿用源会话标题），源会话不受影响。依次校验
 // 命名空间、AI 功能、属主与会话归属（会话不存在 / 归属不符返回 404，避免泄露资源存在性），
 // 绑定请求体后调用 service；目标用户消息不存在（序号越界）同样返回 404，避免泄露会话内容细节。
-func AgentSessionBranch(c *gin.Context) {
+func AgentSessionBranch(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -917,7 +917,7 @@ func AgentSessionBranch(c *gin.Context) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	response.SimpleOK.AbortWithGinW(c, newAgentSessionItemOut(branched, middlewares.GetAiRuntime(c).Snapshot(), 0, interactionSnapshot(c, comps, branched)))
+	response.SimpleOK.AbortWithGinW(c, newAgentSessionItemOut(branched, deps.Ai.Snapshot(), 0, interactionSnapshot(c, comps, branched)))
 }
 
 // AgentStatusGet 处理获取 AI 助手状态的请求（不强制启用，始终 200）。
@@ -925,7 +925,7 @@ func AgentSessionBranch(c *gin.Context) {
 // 未启用时给出明确原因（按请求语言本地化）。启用时额外查询数据库 knowledge_chunks.embedding 与
 // agent_memories.embedding 两列的实际维度并与绑定模型维度对比，不一致时提示风险；请求体携带
 // 可选 SessionID 时再附上该会话当前回合状态快照（供刷新后前端发现在跑 / 挂起待输入）。
-func AgentStatusGet(c *gin.Context) {
+func AgentStatusGet(c *gin.Context, deps views.Deps) {
 	// 请求体可选：无会话 ID 时保持零值（不查询任何会话），全程不因缺体而失败。
 	var in AgentStatusIn
 	// 请求体可选：仅忽略「未携带请求体」；格式非法或类型错误必须按 400 返回，不能静默当作零值。
@@ -933,7 +933,7 @@ func AgentStatusGet(c *gin.Context) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	rt := middlewares.GetAiRuntime(c)
+	rt := deps.Ai
 	snap := rt.Snapshot()
 	comps := rt.Current()
 	out := AgentStatusOut{Enabled: rt.Enabled(), Reason: snap.DisabledReason(middlewares.GetLanguage(c))}
@@ -982,7 +982,7 @@ func AgentStatusGet(c *gin.Context) {
 	out.CompactThresholdRatio = snap.Params().Float("session.compactThresholdRatio")
 	out.MaxUserTurns = snap.Params().Int("session.maxUserTurns")
 	if out.Enabled {
-		db := middlewares.GetCoreDatabase(c)
+		db := deps.Core.Database(c)
 		// 维度自检覆盖两列受治理的向量列：knowledge_chunks.embedding 与 agent_memories.embedding；
 		// 任一列可读且与绑定模型维度不一致即报出 dimensionMismatch（读不出时交由迁移建列）。
 		if n, found, err := llminfra.ChunkEmbeddingDimension(c, db); err == nil && found && n != out.EmbeddingDimensions {

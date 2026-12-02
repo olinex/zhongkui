@@ -81,6 +81,7 @@
 1106 = "Too many requests, please try again later"
 1107 = "Invalid or expired access key"
 1108 = "This access key is not allowed for the current service"
+1109 = "This access key is not bound to the current namespace"
 1200 = "Tag Rule Validation Failed"
 1201 = "Tag Event Rule Validation Failed"
 1202 = "Tag Rule Runtime Validation Failed"
@@ -105,6 +106,8 @@
 1408 = "The target namespace is reserved and cannot own new objects"
 1409 = "The namespace is suspended; its data is retained and access resumes after reactivation"
 1410 = "The invitation code is invalid: it does not exist, has been used, revoked or expired, or is issued to another account"
+1411 = "This endpoint is only available in the required namespace"
+1412 = "The current account does not belong to this namespace"
 
 [error]
 emptyUrlParam = "The url param `%s` is nil or empty"
@@ -539,6 +542,9 @@ other = "validity period of the access key from now (0 means never expires)"
 [flag.create.access-key.domain]
 other = "domains the access key may be used for (web for the management Web API, reporter for the capture client upload service; repeatable, prompted when omitted)"
 
+[flag.create.access-key.namespace]
+other = "namespaces where the access key takes effect (repeatable, prompted when omitted)"
+
 [flag.create.access-key.timeout]
 other = "database operation timeout"
 
@@ -714,6 +720,9 @@ other = "Please enter the validity TTL (e.g. 8760h, 0 means never expires)"
 
 ["cli.input.prompt.createAccessKeyInput.Domains"]
 other = "Please enter the available domains (web for management API, reporter for capturer reporting)"
+
+["cli.input.prompt.createAccessKeyInput.Namespaces"]
+other = "Please enter the effective namespaces (comma separated, e.g. default,acme)"
 
 ["cli.input.prompt.createUserInput.Superuser"]
 other = "Create this user as a superuser?"
@@ -1007,6 +1016,15 @@ other = "  Domains:         [[.Value]]"
 
 [cli.user.access-key-domain-invalid]
 other = "invalid access key domain: [[.Value]] (valid values: [[.Valid]])"
+
+[cli.user.access-key-namespaces]
+other = "  Namespaces:      [[.Value]]"
+
+[cli.user.access-key-namespace-required]
+other = "at least one namespace must be specified for the access key"
+
+[cli.user.access-key-namespace-not-found]
+other = "the namespace to bind the access key does not exist: [[.Namespace]]"
 
 [cli.user.access-key-expired-at]
 other = "  ExpiredAt:       [[.Value]]"

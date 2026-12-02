@@ -27,8 +27,8 @@ type FeaturesListGetOut []FeatureOut
 // 读取注入的功能开关注册表并以视图层独立输出结构逐项映射返回（不可用原因按请求语言
 // 本地化），前端据此刻画功能入口的可用性：功能关闭时相关入口不隐藏而是置为不可用态，
 // 并在用户进入功能页时引导其前往开通入口。
-func FeaturesListGet(c *gin.Context) {
-	registry := middlewares.GetFeatureRegistry(c)
+func FeaturesListGet(c *gin.Context, deps Deps) {
+	registry := deps.FeatureRegistry
 	items := registry.List(middlewares.GetLanguage(c))
 	out := make(FeaturesListGetOut, 0, len(items))
 	for _, item := range items {

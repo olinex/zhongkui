@@ -80,6 +80,7 @@ const (
     CodeTooManyRequests             = 1106 // 1106: 请求过于频繁（命中公共接口限流）
     CodeBadAccessKey                = 1107 // 1107: 访问密钥无效或已过期
     CodeAccessKeyDomainForbidden    = 1108 // 1108: 访问密钥不允许用于当前服务（可用领域不覆盖）
+    CodeAccessKeyNamespaceForbidden = 1109 // 1109: 访问密钥未绑定当前命名空间（密钥范围不覆盖）
 
     // 1200-1299 标签
     CodeTagRuleInvalid            = 1200 // 1200: 标签规则校验失败（语法/契约/组级冲突）
@@ -99,17 +100,19 @@ const (
     CodeAgentInteractionBusy  = 1306 // 1306: 当前交互状态不允许该操作
 
     // 1400-1499 平台与运维
-    CodeFrontendConfigConflict     = 1400 // 1400: 前端配置更新冲突（上传的哈希或版本号与服务端不一致）
-    CodeFrontendConfigSyncDisabled = 1401 // 1401: 前端配置同步未开启（拒绝接收配置上传）
-    CodeNotificationSendFailed     = 1402 // 1402: 通知发送失败（test-send 等实际投递动作未成功）
-    CodeSchedulerTaskInvalid       = 1403 // 1403: 定时任务配置非法（cronSpec 与 interval 未满足互斥要求、任务已存在或不存在等）
-    CodeLlmBindingIncompatible     = 1404 // 1404: 档位绑定与系统当前配置不兼容（如向量维度与知识库索引维度不符）
-    CodeSystemNamespaceProtected   = 1405 // 1405: 内置系统命名空间受保护，禁止删除
-    CodePrivilegeEscalationDenied  = 1406 // 1406: 拒绝越权（不得修改自身关系 / 授予超出自身权限的角色或模板）
-    CodeProtectedAccount           = 1407 // 1407: 账号或内置对象受保护（最后一名超级管理员、内置角色 / 用户组）
-    CodeReservedNamespace          = 1408 // 1408: 目标命名空间为保留命名空间，禁止在该命名空间创建归属对象
-    CodeNamespaceSuspended         = 1409 // 1409: 命名空间已暂停，请求被拒绝（数据保留，恢复后可用）
-    CodeInvitationInvalid          = 1410 // 1410: 邀请码无效（不存在 / 已使用 / 已撤销 / 已过期 / 受邀账号不符）
+    CodeFrontendConfigConflict      = 1400 // 1400: 前端配置更新冲突（上传的哈希或版本号与服务端不一致）
+    CodeFrontendConfigSyncDisabled  = 1401 // 1401: 前端配置同步未开启（拒绝接收配置上传）
+    CodeNotificationSendFailed      = 1402 // 1402: 通知发送失败（test-send 等实际投递动作未成功）
+    CodeSchedulerTaskInvalid        = 1403 // 1403: 定时任务配置非法（cronSpec 与 interval 未满足互斥要求、任务已存在或不存在等）
+    CodeLlmBindingIncompatible      = 1404 // 1404: 档位绑定与系统当前配置不兼容（如向量维度与知识库索引维度不符）
+    CodeSystemNamespaceProtected    = 1405 // 1405: 内置系统命名空间受保护，禁止删除
+    CodePrivilegeEscalationDenied   = 1406 // 1406: 拒绝越权（不得修改自身关系 / 授予超出自身权限的角色或模板）
+    CodeProtectedAccount            = 1407 // 1407: 账号或内置对象受保护（最后一名超级管理员、内置角色 / 用户组）
+    CodeReservedNamespace           = 1408 // 1408: 目标命名空间为保留命名空间，禁止在该命名空间创建归属对象
+    CodeNamespaceSuspended          = 1409 // 1409: 命名空间已暂停，请求被拒绝（数据保留，恢复后可用）
+    CodeInvitationInvalid           = 1410 // 1410: 邀请码无效（不存在 / 已使用 / 已撤销 / 已过期 / 受邀账号不符）
+    CodeNamespaceMismatch           = 1411 // 1411: 接口只允许在指定命名空间下调用（固定命名空间不符）
+    CodeNamespaceMembershipRequired = 1412 // 1412: 账号不属于当前请求的命名空间
 )
 ```
 
@@ -156,10 +159,16 @@ var (
     ErrBadAccessKey = CreateCodeError(http.StatusUnauthorized, CodeBadAccessKey, nil)
     // ErrAccessKeyDomainForbidden 表示访问密钥不允许用于当前服务（凭据有效，但可用领域不覆盖本服务）
     ErrAccessKeyDomainForbidden = CreateCodeError(http.StatusForbidden, CodeAccessKeyDomainForbidden, nil)
+    // ErrAccessKeyNamespaceForbidden 表示访问密钥未绑定当前请求的命名空间（凭据有效，但密钥范围不覆盖该租户）
+    ErrAccessKeyNamespaceForbidden = CreateCodeError(http.StatusForbidden, CodeAccessKeyNamespaceForbidden, nil)
     // ErrNampspaceDoesNotExist 表示请求指定的命名空间不存在
     ErrNampspaceDoesNotExist = CreateCodeError(http.StatusBadRequest, CodeNamespaceNotExist, nil)
     // ErrNamespaceSuspended 表示请求指定的命名空间已暂停，禁止访问
     ErrNamespaceSuspended = CreateCodeError(http.StatusForbidden, CodeNamespaceSuspended, nil)
+    // ErrNamespaceMismatch 表示接口只允许在指定命名空间下调用（请求携带的命名空间与固定值不符）
+    ErrNamespaceMismatch = CreateCodeError(http.StatusForbidden, CodeNamespaceMismatch, nil)
+    // ErrNamespaceMembershipRequired 表示认证主体不属于当前请求的命名空间
+    ErrNamespaceMembershipRequired = CreateCodeError(http.StatusForbidden, CodeNamespaceMembershipRequired, nil)
     // ErrInvitationInvalid 表示邀请码不可用（不存在 / 已使用 / 已撤销 / 已过期 / 受邀账号不符）
     ErrInvitationInvalid = CreateCodeError(http.StatusBadRequest, CodeInvitationInvalid, nil)
     // ErrAuthorizeBlankFullPath 表示授权时请求路径为空
@@ -430,7 +439,7 @@ CreateCodeError 创建一个新的 CodeError 实例 这是所有错误构造的�
 - \*CodeError: 新创建的错误实例
 
 <a name="CreateKnowledgeDocumentNotFoundError"></a>
-### func [CreateKnowledgeDocumentNotFoundError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/codes.go#L181>)
+### func [CreateKnowledgeDocumentNotFoundError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/codes.go#L190>)
 
 ```go
 func CreateKnowledgeDocumentNotFoundError(id uint) *CodeError
@@ -457,7 +466,7 @@ CreateLlmBindingIncompatibleError 创建一个档位绑定与系统配置不兼�
 - \*CodeError: HTTP 状态码为 400，业务码为 CodeLlmBindingIncompatible 的错误实例
 
 <a name="CreateLlmModelBoundError"></a>
-### func [CreateLlmModelBoundError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/codes.go#L186>)
+### func [CreateLlmModelBoundError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/codes.go#L195>)
 
 ```go
 func CreateLlmModelBoundError(name string) *CodeError
@@ -466,7 +475,7 @@ func CreateLlmModelBoundError(name string) *CodeError
 CreateLlmModelBoundError 表示 LLM 模型已绑定档位、须先解绑才能删除；name 为模型名。
 
 <a name="CreateNotificationChannelBuiltinError"></a>
-### func [CreateNotificationChannelBuiltinError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/codes.go#L191>)
+### func [CreateNotificationChannelBuiltinError](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/response/codes.go#L200>)
 
 ```go
 func CreateNotificationChannelBuiltinError(name string) *CodeError

@@ -4,8 +4,8 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
+	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/pkg/pipeline"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
@@ -84,7 +84,7 @@ func etlSchedulerTaskInToConfig(in EtlSchedulerTaskIn) pipeline.SchedulerTaskCon
 //
 // 路由: POST /api/v1/etl/scheduler/task/create
 // 请求体: EtlSchedulerTaskIn
-func EtlSchedulerTaskCreate(c *gin.Context) {
+func EtlSchedulerTaskCreate(c *gin.Context, deps views.Deps) {
 	var in EtlSchedulerTaskIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
@@ -93,7 +93,7 @@ func EtlSchedulerTaskCreate(c *gin.Context) {
 	if !validateSchedulerSchedule(c, in.CronSpec, in.Interval) {
 		return
 	}
-	client := middlewares.GetEtcdClient(c)
+	client := deps.Etcd
 	configs, err := pipeline.LoadSchedulerTaskConfigs(c, client)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -115,7 +115,7 @@ func EtlSchedulerTaskCreate(c *gin.Context) {
 //
 // 路由: POST /api/v1/etl/scheduler/task/update
 // 请求体: EtlSchedulerTaskIn
-func EtlSchedulerTaskUpdate(c *gin.Context) {
+func EtlSchedulerTaskUpdate(c *gin.Context, deps views.Deps) {
 	var in EtlSchedulerTaskIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
@@ -124,7 +124,7 @@ func EtlSchedulerTaskUpdate(c *gin.Context) {
 	if !validateSchedulerSchedule(c, in.CronSpec, in.Interval) {
 		return
 	}
-	client := middlewares.GetEtcdClient(c)
+	client := deps.Etcd
 	configs, err := pipeline.LoadSchedulerTaskConfigs(c, client)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -146,13 +146,13 @@ func EtlSchedulerTaskUpdate(c *gin.Context) {
 //
 // 路由: POST /api/v1/etl/scheduler/task/toggle
 // 请求体: EtlSchedulerTaskToggleIn
-func EtlSchedulerTaskToggle(c *gin.Context) {
+func EtlSchedulerTaskToggle(c *gin.Context, deps views.Deps) {
 	var in EtlSchedulerTaskToggleIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	client := middlewares.GetEtcdClient(c)
+	client := deps.Etcd
 	configs, err := pipeline.LoadSchedulerTaskConfigs(c, client)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -176,13 +176,13 @@ func EtlSchedulerTaskToggle(c *gin.Context) {
 //
 // 路由: POST /api/v1/etl/scheduler/task/delete
 // 请求体: EtlSchedulerTaskKeyIn
-func EtlSchedulerTaskDelete(c *gin.Context) {
+func EtlSchedulerTaskDelete(c *gin.Context, deps views.Deps) {
 	var in EtlSchedulerTaskKeyIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	client := middlewares.GetEtcdClient(c)
+	client := deps.Etcd
 	configs, err := pipeline.LoadSchedulerTaskConfigs(c, client)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -204,13 +204,13 @@ func EtlSchedulerTaskDelete(c *gin.Context) {
 //
 // 路由: POST /api/v1/etl/scheduler/task/run
 // 请求体: EtlSchedulerTaskKeyIn
-func EtlSchedulerTaskRun(c *gin.Context) {
+func EtlSchedulerTaskRun(c *gin.Context, deps views.Deps) {
 	var in EtlSchedulerTaskKeyIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	client := middlewares.GetEtcdClient(c)
+	client := deps.Etcd
 	configs, err := pipeline.LoadSchedulerTaskConfigs(c, client)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -221,7 +221,7 @@ func EtlSchedulerTaskRun(c *gin.Context) {
 		response.CreateSchedulerTaskError("schedulerTaskUpdateNotExist", in.TypeName).AbortWithGinH(c)
 		return
 	}
-	enq := middlewares.GetPipelineClient(c)
+	enq := deps.PipelineClient
 	if err := pipeline.EnqueueSchedulerTaskNow(c, enq, in.TypeName, cfg); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return

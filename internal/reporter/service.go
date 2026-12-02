@@ -112,6 +112,8 @@ type policyEnforce func(sub, obj, act, nsp string) (bool, error)
 // 二者不在同一层：前者在 gRPC 认证器里按 access key 的可用领域判定，后者必须回到用户权限体系，
 // 以凭据所属用户在采集器所属命名空间执行 RBAC，与 Web 接口一样按「object = grpc:{FullMethod} +
 // action = INVOKE」授权。租户流量采集者角色（*/traffic-collector）即由这两个权限点组成。
+// 此外 access key 自身绑定的命名空间构成额外上限：密钥未绑定采集器所属命名空间时直接拒绝，
+// 使「凭据范围」与「用户权限」取交集。
 //
 // 授权失败一律以 gRPC 状态码返回，且不向客户端泄露查库或策略引擎的内部错误细节。
 //
@@ -126,7 +128,7 @@ type policyEnforce func(sub, obj, act, nsp string) (bool, error)
 // 返回值：
 //   - *core.Capturer: 授权通过时返回库内采集器（后续构造 etcd 键与载荷只能用它）
 //   - error: 主体缺失（Unauthenticated）、资源非法（InvalidArgument）、采集器不存在（NotFound）、
-//     无权限或策略执行失败（PermissionDenied）、查库失败（Internal）
+//     密钥未绑定该命名空间或无权限（PermissionDenied）、查库失败（Internal）
 func authorizeCapturer(
 	ctx context.Context,
 	principal *auth.Principal,
@@ -150,6 +152,11 @@ func authorizeCapturer(
 	}
 	if capturer == nil {
 		return nil, status.Error(codes.NotFound, "capturer not found")
+	}
+	// 访问密钥的命名空间上限先于用户权限生效：密钥未绑定该租户时，即使主体在该租户有 RBAC 权限也拒绝。
+	// 二者是交集关系——前者限定「这把凭据能进哪些租户」，后者限定「这个人能做什么」。
+	if !principal.HasNamespace(capturer.NamespaceName) {
+		return nil, status.Error(codes.PermissionDenied, "access key is not scoped to the resource namespace")
 	}
 	if allowed, err := enforce(
 		principal.UserID,

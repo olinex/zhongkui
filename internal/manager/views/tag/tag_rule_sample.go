@@ -91,7 +91,7 @@ func invalidTagRuleSampleInputError(err error) *response.CodeError {
 
 // TagRuleSampleListGet 处理获取标签规则样例列表的请求。
 // 支持分页、排序与过滤（时间/名称/目标模型）；仅返回当前命名空间内的样例。
-func TagRuleSampleListGet(c *gin.Context) {
+func TagRuleSampleListGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -106,7 +106,7 @@ func TagRuleSampleListGet(c *gin.Context) {
 		return
 	}
 	var items []*TagRuleSampleListOut
-	db := middlewares.GetCoreDatabase(c).Model(&tag.TagRuleSample{}).Where("namespace_name = ?", namespace)
+	db := deps.Core.Database(c).Model(&tag.TagRuleSample{}).Where("namespace_name = ?", namespace)
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -129,7 +129,7 @@ func TagRuleSampleListGet(c *gin.Context) {
 // 创建前校验目标模型已注册（未注册直接拒绝，避免死样例），并将输入文档
 // 反序列化为目标模型实例验证（与规则运行期样例校验的反序列化路径一致），
 // 失败拒绝落库；通过后输入文档序列化为 JSONB 落库。
-func TagRuleSampleCreate(c *gin.Context) {
+func TagRuleSampleCreate(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -171,7 +171,7 @@ func TagRuleSampleCreate(c *gin.Context) {
 	} else if len(keys) > 0 {
 		uid := serializer.NewHexUUIDv4().String()
 		var copyErr error
-		rollback, copyErr = CopySampleS3Objects(c, middlewares.GetS3Client(c), in.Model, in.Input, uid)
+		rollback, copyErr = CopySampleS3Objects(c, deps.S3, in.Model, in.Input, uid)
 		if copyErr != nil {
 			if rollback != nil {
 				rollback()
@@ -203,7 +203,7 @@ func TagRuleSampleCreate(c *gin.Context) {
 		Description:   in.Description,
 		Input:         datatypes.JSON(raw),
 	}
-	if err := middlewares.GetCoreDatabase(c).WithContext(c).Create(instance).Error; err != nil {
+	if err := deps.Core.Database(c).Create(instance).Error; err != nil {
 		if rollback != nil {
 			rollback()
 		}
@@ -215,7 +215,7 @@ func TagRuleSampleCreate(c *gin.Context) {
 
 // TagRuleSampleDetailGet 处理获取标签规则样例详情的请求。
 // 返回样例完整内容，输入文档反序列化为 map 后输出；仅允许访问当前命名空间内的样例。
-func TagRuleSampleDetailGet(c *gin.Context) {
+func TagRuleSampleDetailGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -225,7 +225,7 @@ func TagRuleSampleDetailGet(c *gin.Context) {
 		return
 	}
 	instance := tag.TagRuleSample{}
-	if err := middlewares.GetCoreDatabase(c).WithContext(c).
+	if err := deps.Core.Database(c).
 		Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
@@ -248,7 +248,7 @@ func TagRuleSampleDetailGet(c *gin.Context) {
 // TagRuleSampleUpdate 处理更新标签规则样例的请求。
 // 样例的 Model 与 Input 创建后不可变，仅允许调整 Name 与 Description；
 // 落库仅写 name/description 两列，不触碰 model/input。仅允许更新当前命名空间内的样例。
-func TagRuleSampleUpdate(c *gin.Context) {
+func TagRuleSampleUpdate(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -263,8 +263,8 @@ func TagRuleSampleUpdate(c *gin.Context) {
 		return
 	}
 	instance := tag.TagRuleSample{}
-	db := middlewares.GetCoreDatabase(c)
-	if err := db.WithContext(c).Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	db := deps.Core.Database(c)
+	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -272,7 +272,7 @@ func TagRuleSampleUpdate(c *gin.Context) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	if err := db.WithContext(c).Model(&tag.TagRuleSample{}).Where("id = ?", instance.ID).Updates(map[string]any{
+	if err := db.Model(&tag.TagRuleSample{}).Where("id = ?", instance.ID).Updates(map[string]any{
 		"name":        in.Name,
 		"description": in.Description,
 	}).Error; err != nil {
@@ -293,7 +293,7 @@ type TagRuleSampleBatchIn struct {
 // 逐条复用原 tagRuleSampleDelete 的 S3 body 清理 + 删除语义；
 // 样例不存在（或不属于当前命名空间）视为成功跳过（幂等）。
 // 删除后若该模型后续触发懒供给，缺失的系统样例（default 等）会被重新生成。
-func TagRuleSampleBatchDelete(c *gin.Context) {
+func TagRuleSampleBatchDelete(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -307,12 +307,12 @@ func TagRuleSampleBatchDelete(c *gin.Context) {
 	if !views.ValidFlexLen(c, ids) {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	views.BatchExecute(c, ids,
 		func(id uint64) string { return strconv.FormatUint(id, 10) },
 		func(id uint64) error {
 			instance := tag.TagRuleSample{}
-			if err := db.WithContext(c).Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+			if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
 					return nil // 不存在视为成功跳过
 				}
@@ -325,11 +325,11 @@ func TagRuleSampleBatchDelete(c *gin.Context) {
 				if err := json.Unmarshal(instance.Input, &input); err != nil {
 					return errors.WithStack(err)
 				}
-				if err := DeleteSampleS3Objects(c, middlewares.GetS3Client(c), instance.Model, input); err != nil {
+				if err := DeleteSampleS3Objects(c, deps.S3, instance.Model, input); err != nil {
 					return errors.WithStack(err)
 				}
 			}
-			return db.WithContext(c).Where("id = ?", instance.ID).Delete(&tag.TagRuleSample{}).Error
+			return db.Where("id = ?", instance.ID).Delete(&tag.TagRuleSample{}).Error
 		},
 	)
 }

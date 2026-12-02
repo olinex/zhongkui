@@ -54,7 +54,6 @@ func setupCapturerTestRouter() *gin.Engine {
 func setupCapturerTestRouterWithDB(db *database.DB) *gin.Engine {
 	r := setupCapturerTestRouter()
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
 		c.Set(middlewares.NamespaceCtxName, middlewares.DefaultNamespace)
 		c.Next()
 	})
@@ -65,8 +64,6 @@ func setupCapturerTestRouterWithDB(db *database.DB) *gin.Engine {
 func setupCapturerTestRouterWithDBAndEtcd(db *database.DB, etcdClient *etcd.EtcdClient) *gin.Engine {
 	r := setupCapturerTestRouter()
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
-		c.Set(middlewares.EtcdCtxName, etcdClient)
 		c.Set(middlewares.NamespaceCtxName, middlewares.DefaultNamespace)
 		c.Next()
 	})
@@ -486,7 +483,7 @@ func TestCapturerListGet_Handler(t *testing.T) {
 
 		Convey("无请求体时应返回 400 参数错误（JSON 解析失败不是 ValidationErrors）", func() {
 			r := setupCapturerTestRouterWithDB(db)
-			r.POST("/api/v1/admin/capturer/list", CapturerListGet)
+			r.POST("/api/v1/admin/capturer/list", views.Bind(newAdminTestDeps(db, nil), CapturerListGet))
 
 			w := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/capturer/list", nil)
@@ -496,7 +493,7 @@ func TestCapturerListGet_Handler(t *testing.T) {
 
 		Convey("空 JSON 对象应成功返回空列表", func() {
 			r := setupCapturerTestRouterWithDB(db)
-			r.POST("/api/v1/admin/capturer/list", CapturerListGet)
+			r.POST("/api/v1/admin/capturer/list", views.Bind(newAdminTestDeps(db, nil), CapturerListGet))
 
 			body := `{}`
 			w := httptest.NewRecorder()
@@ -514,7 +511,7 @@ func TestCapturerListGet_Handler(t *testing.T) {
 
 		Convey("带分页参数的请求应成功返回结果", func() {
 			r := setupCapturerTestRouterWithDB(db)
-			r.POST("/api/v1/admin/capturer/list", CapturerListGet)
+			r.POST("/api/v1/admin/capturer/list", views.Bind(newAdminTestDeps(db, nil), CapturerListGet))
 
 			body := `{"page":1,"pageSize":10}`
 			w := httptest.NewRecorder()
@@ -553,7 +550,7 @@ func TestCapturerDetailGet_Handler(t *testing.T) {
 
 		Convey("无效的 ID 参数应返回 400 错误", func() {
 			r := setupCapturerTestRouterWithDBAndEtcd(db, etcdClient)
-			r.GET("/api/v1/admin/capturer/:id/get", CapturerDetailGet)
+			r.GET("/api/v1/admin/capturer/:id/get", views.Bind(newAdminTestDeps(db, etcdClient), CapturerDetailGet))
 
 			w := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/capturer/abc/get", nil)
@@ -564,7 +561,7 @@ func TestCapturerDetailGet_Handler(t *testing.T) {
 
 		Convey("不存在的 ID 应返回 404 资源不存在", func() {
 			r := setupCapturerTestRouterWithDBAndEtcd(db, etcdClient)
-			r.GET("/api/v1/admin/capturer/:id/get", CapturerDetailGet)
+			r.GET("/api/v1/admin/capturer/:id/get", views.Bind(newAdminTestDeps(db, etcdClient), CapturerDetailGet))
 
 			w := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/capturer/99999/get", nil)
@@ -591,7 +588,7 @@ func TestCapturerUpdate_Handler(t *testing.T) {
 
 		Convey("无效的 ID 参数应返回 400 错误", func() {
 			r := setupCapturerTestRouterWithDBAndEtcd(db, etcdClient)
-			r.POST("/api/v1/admin/capturer/:id/update", CapturerUpdate)
+			r.POST("/api/v1/admin/capturer/:id/update", views.Bind(newAdminTestDeps(db, etcdClient), CapturerUpdate))
 
 			body := `{"device":"eth0","snapLen":65535,"timeout":30000,"bpfExpr":"tcp port 80"}`
 			w := httptest.NewRecorder()
@@ -604,7 +601,7 @@ func TestCapturerUpdate_Handler(t *testing.T) {
 
 		Convey("超时时长超过 24 小时上限应返回 400 参数错误", func() {
 			r := setupCapturerTestRouterWithDBAndEtcd(db, etcdClient)
-			r.POST("/api/v1/admin/capturer/:id/update", CapturerUpdate)
+			r.POST("/api/v1/admin/capturer/:id/update", views.Bind(newAdminTestDeps(db, etcdClient), CapturerUpdate))
 
 			body := `{"device":"eth0","snapLen":65535,"timeout":86400001,"bpfExpr":"tcp port 80"}`
 			w := httptest.NewRecorder()
@@ -617,7 +614,7 @@ func TestCapturerUpdate_Handler(t *testing.T) {
 
 		Convey("非法 BPF 表达式应返回 400 参数错误（libpcap 兜底校验）", func() {
 			r := setupCapturerTestRouterWithDBAndEtcd(db, etcdClient)
-			r.POST("/api/v1/admin/capturer/:id/update", CapturerUpdate)
+			r.POST("/api/v1/admin/capturer/:id/update", views.Bind(newAdminTestDeps(db, etcdClient), CapturerUpdate))
 
 			body := `{"device":"eth0","snapLen":65535,"timeout":30000,"bpfExpr":"tcp port 70000"}`
 			w := httptest.NewRecorder()
@@ -630,7 +627,7 @@ func TestCapturerUpdate_Handler(t *testing.T) {
 
 		Convey("不存在的 ID 应返回 404 资源不存在", func() {
 			r := setupCapturerTestRouterWithDBAndEtcd(db, etcdClient)
-			r.POST("/api/v1/admin/capturer/:id/update", CapturerUpdate)
+			r.POST("/api/v1/admin/capturer/:id/update", views.Bind(newAdminTestDeps(db, etcdClient), CapturerUpdate))
 
 			body := `{"device":"eth0","snapLen":65535,"timeout":30000,"bpfExpr":"tcp port 80"}`
 			w := httptest.NewRecorder()
@@ -643,7 +640,7 @@ func TestCapturerUpdate_Handler(t *testing.T) {
 
 		Convey("无请求体时应返回 400 参数错误（JSON 解析失败不是 ValidationErrors）", func() {
 			r := setupCapturerTestRouterWithDBAndEtcd(db, etcdClient)
-			r.POST("/api/v1/admin/capturer/:id/update", CapturerUpdate)
+			r.POST("/api/v1/admin/capturer/:id/update", views.Bind(newAdminTestDeps(db, etcdClient), CapturerUpdate))
 
 			w := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/capturer/1/update", nil)
@@ -660,8 +657,6 @@ func setupCapturerTestRouterWithNamespace(db *database.DB, etcdClient *etcd.Etcd
 	// 让 gin.Context 的 Deadline/Done 回退到请求上下文，使带超时的请求能中断下游 etcd 调用。
 	r.ContextWithFallback = true
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
-		c.Set(middlewares.EtcdCtxName, etcdClient)
 		c.Set(middlewares.NamespaceCtxName, namespace)
 		c.Next()
 	})
@@ -719,7 +714,7 @@ func TestCapturerDetailGet_NamespaceIsolation(t *testing.T) {
 		otherID := insertCapturerTestRecord(t, db, "capturer-other", "sniffer", "v1.0.0")
 		sameID := insertCapturerTestRecord(t, db, middlewares.DefaultNamespace, "sniffer", "v1.0.0")
 		r := setupCapturerTestRouterWithNamespace(db, etcdClient, middlewares.DefaultNamespace)
-		r.GET("/api/v1/admin/capturer/:id/get", CapturerDetailGet)
+		r.GET("/api/v1/admin/capturer/:id/get", views.Bind(newAdminTestDeps(db, etcdClient), CapturerDetailGet))
 
 		Convey("跨命名空间的 ID 应返回 404", func() {
 			w := httptest.NewRecorder()
@@ -757,7 +752,7 @@ func TestCapturerUpdate_NamespaceIsolation(t *testing.T) {
 		otherID := insertCapturerTestRecord(t, db, "capturer-other", "sniffer", "v1.0.0")
 		sameID := insertCapturerTestRecord(t, db, middlewares.DefaultNamespace, "sniffer", "v1.0.0")
 		r := setupCapturerTestRouterWithNamespace(db, etcdClient, middlewares.DefaultNamespace)
-		r.POST("/api/v1/admin/capturer/:id/update", CapturerUpdate)
+		r.POST("/api/v1/admin/capturer/:id/update", views.Bind(newAdminTestDeps(db, etcdClient), CapturerUpdate))
 		body := `{"device":"eth9","snapLen":65535,"timeout":30000,"bpfExpr":"tcp port 8080","enabled":true}`
 
 		Convey("跨命名空间的 ID 应返回 404", func() {
@@ -798,7 +793,7 @@ func TestCapturerBatchDelete_NamespaceIsolation(t *testing.T) {
 		otherID := insertCapturerTestRecord(t, db, "capturer-other", "sniffer", "v1.0.0")
 		sameID := insertCapturerTestRecord(t, db, middlewares.DefaultNamespace, "sniffer", "v1.0.0")
 		r := setupCapturerTestRouterWithNamespace(db, etcdClient, middlewares.DefaultNamespace)
-		r.POST("/api/v1/admin/capturer/delete", CapturerBatchDelete)
+		r.POST("/api/v1/admin/capturer/delete", views.Bind(newAdminTestDeps(db, etcdClient), CapturerBatchDelete))
 
 		Convey("跨命名空间的 ID 应幂等跳过且记录保留", func() {
 			w := httptest.NewRecorder()

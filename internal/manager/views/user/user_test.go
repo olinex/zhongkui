@@ -26,6 +26,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/manager/features"
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	resp "zhongkuisec.com/zhongkui/internal/manager/response"
+	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/auth"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
@@ -141,14 +142,16 @@ func injectLoggerMiddleware(logger *logging.Logger) gin.HandlerFunc {
 	return middlewares.ZapLoggerMiddleware(logger)
 }
 
-func setupUserSelfTestRouterWithDB(db *database.DB) *gin.Engine {
+// newUserTestDeps 构造用户域测试的注册期依赖（核心库），供以 views.Bind 注册路由，
+// 与生产装配一致；请求作用域绑定由 deps.Core.Database(c) 保证。
+func newUserTestDeps(db *database.DB) views.Deps {
+	return views.Deps{Core: views.NewDBDeps(db)}
+}
+
+func setupUserSelfTestRouterWithDB(_ *database.DB) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
-	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
-		c.Next()
-	})
 	return r
 }
 
@@ -180,6 +183,15 @@ func setupUserSelfTestRouterWithFullDeps(db *database.DB, user *core.User) *gin.
 
 func uintToStr(id uint) string {
 	return strconv.FormatUint(uint64(id), 10)
+}
+
+// seedAccessKeyNamespaceMembership 为测试用户在默认命名空间登记成员关系，并加载命名空间缓存，
+// 使访问密钥创建 / 更新时的「命名空间存在 + 操作者有成员关系」校验得以通过。
+func seedAccessKeyNamespaceMembership(db *database.DB, user *core.User) {
+	core.Cache.SetDB(db)
+	So(core.Cache.Load(context.Background()), ShouldBeNil)
+	policy := core.NewUserPolicy(user.UnionID, "group:test/access-key", base.DefaultNamespace)
+	So(db.Create(policy).Error, ShouldBeNil)
 }
 
 func TestUserProfileChangeIn_Struct(t *testing.T) {
@@ -428,7 +440,7 @@ func TestUserPasswordLogin(t *testing.T) {
 			c.Set(middlewares.AuthCtxName, middlewares.NewAuthenticator(authenticator))
 			c.Next()
 		})
-		r.POST("/api/v1/user/password/login", UserPasswordLogin)
+		r.POST("/api/v1/user/password/login", views.Bind(newUserTestDeps(db), UserPasswordLogin))
 
 		Convey("应成功登录并返回令牌", func() {
 			createTestUserInDB(db, "loginuser", "登录用户", "login@example.com", "Str0ngP@ss", true)
@@ -536,7 +548,7 @@ func TestUserPasswordLogin(t *testing.T) {
 				c.Set(middlewares.AuthCtxName, middlewares.NewAuthenticator(authenticator))
 				c.Next()
 			})
-			r2.POST("/api/v1/user/password/login", UserPasswordLogin)
+			r2.POST("/api/v1/user/password/login", views.Bind(newUserTestDeps(db), UserPasswordLogin))
 
 			post := func(remoteAddr, username string) *httptest.ResponseRecorder {
 				body, _ := json.Marshal(map[string]any{"username": username, "password": "Str0ngP@ss"})
@@ -568,7 +580,7 @@ func TestUserPasswordLogin(t *testing.T) {
 				c.Set(middlewares.AuthCtxName, middlewares.NewAuthenticator(authenticator))
 				c.Next()
 			})
-			r2.POST("/api/v1/user/password/login", UserPasswordLogin)
+			r2.POST("/api/v1/user/password/login", views.Bind(newUserTestDeps(db), UserPasswordLogin))
 
 			post := func(remoteAddr, username string) *httptest.ResponseRecorder {
 				body, _ := json.Marshal(map[string]any{"username": username, "password": "Str0ngP@ss"})
@@ -596,7 +608,7 @@ func TestUserSelfPasswordReset(t *testing.T) {
 		})
 		user := createTestUserInDB(db, "resetuser", "重置用户", "reset@example.com", "OldP@ssw0rd", true)
 		r := setupUserSelfTestRouterWithDBAndUser(db, user)
-		r.POST("/api/v1/user/self/password/reset", UserSelfPasswordReset)
+		r.POST("/api/v1/user/self/password/reset", views.Bind(newUserTestDeps(db), UserSelfPasswordReset))
 
 		Convey("应成功重置密码", func() {
 			reqBody := map[string]any{
@@ -658,7 +670,7 @@ func TestUserSelfProfileChange(t *testing.T) {
 		})
 		user := createTestUserInDB(db, "profileuser", "原始昵称", "original@example.com", "Str0ngP@ss", true)
 		r := setupUserSelfTestRouterWithFullDeps(db, user)
-		r.POST("/api/v1/user/self/profile/change", UserSelfProfileChange)
+		r.POST("/api/v1/user/self/profile/change", views.Bind(newUserTestDeps(db), UserSelfProfileChange))
 
 		Convey("仅修改昵称应成功且不需要口令", func() {
 			reqBody := map[string]any{
@@ -724,7 +736,7 @@ func TestUserSelfEmailChange(t *testing.T) {
 		})
 		user := createTestUserInDB(db, "emailuser", "邮箱用户", "before@example.com", "Str0ngP@ss", true)
 		r := setupUserSelfTestRouterWithFullDeps(db, user)
-		r.POST("/api/v1/user/self/email/change", UserSelfEmailChange)
+		r.POST("/api/v1/user/self/email/change", views.Bind(newUserTestDeps(db), UserSelfEmailChange))
 
 		post := func(body map[string]any) *httptest.ResponseRecorder {
 			raw, _ := json.Marshal(body)
@@ -800,7 +812,7 @@ func TestUserSelfJwtRefresh(t *testing.T) {
 			c.Set(middlewares.AuthCtxName, middlewares.NewAuthenticator(authenticator))
 			c.Next()
 		})
-		r.POST("/api/v1/user/jwt/refresh", UserSelfJwtRefresh)
+		r.POST("/api/v1/user/jwt/refresh", views.Bind(newUserTestDeps(db), UserSelfJwtRefresh))
 
 		Convey("应返回错误当请求中没有有效JWT时", func() {
 			w := httptest.NewRecorder()
@@ -878,7 +890,7 @@ func TestUserSelfAuthorizationInfoGet(t *testing.T) {
 
 		r := setupUserSelfTestRouterWithDBAndUser(db, user)
 		r.Use(injectLoggerMiddleware(loggingLogger))
-		r.POST("/api/v1/user/self/authorization-info/get", UserSelfAuthorizationInfoGet)
+		r.POST("/api/v1/user/self/authorization-info/get", views.Bind(newUserTestDeps(db), UserSelfAuthorizationInfoGet))
 
 		Convey("应成功获取授权信息", func() {
 			group := &core.Group{
@@ -961,7 +973,7 @@ func TestUserSelfAccessKeyListGet(t *testing.T) {
 
 		r := setupUserSelfTestRouterWithDBAndUser(db, user)
 		r.Use(injectLoggerMiddleware(loggingLogger))
-		r.POST("/api/v1/user/self/access-key/list", UserSelfAccessKeyListGet)
+		r.POST("/api/v1/user/self/access-key/list", views.Bind(newUserTestDeps(db), UserSelfAccessKeyListGet))
 
 		Convey("应返回空列表当用户没有访问密钥时", func() {
 			w := httptest.NewRecorder()
@@ -980,11 +992,11 @@ func TestUserSelfAccessKeyListGet(t *testing.T) {
 		})
 
 		Convey("应返回用户的所有访问密钥", func() {
-			key1, err := core.NewAccessKey(user, base.DefaultNamespace, true, "第一个密钥描述内容", nil, []string{auth.DomainWeb})
+			key1, err := core.NewAccessKey(user, true, "第一个密钥描述内容", nil, []string{auth.DomainWeb}, []string{base.DefaultNamespace})
 			So(err, ShouldBeNil)
 			db.Create(key1)
 
-			key2, err := core.NewAccessKey(user, base.DefaultNamespace, false, "第二个密钥描述内容", nil, []string{auth.DomainWeb})
+			key2, err := core.NewAccessKey(user, false, "第二个密钥描述内容", nil, []string{auth.DomainWeb}, []string{base.DefaultNamespace})
 			So(err, ShouldBeNil)
 			db.Create(key2)
 
@@ -1022,15 +1034,17 @@ func TestUserSelfAccessKeyCreate(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		user := createTestUserInDB(db, "akcreateuser", "创建密钥用户", "akcreate@example.com", "Str0ngP@ss", true)
+		seedAccessKeyNamespaceMembership(db, user)
 
 		r := setupUserSelfTestRouterWithFullDeps(db, user)
-		r.POST("/api/v1/user/self/access-key/create", UserSelfAccessKeyCreate)
+		r.POST("/api/v1/user/self/access-key/create", views.Bind(newUserTestDeps(db), UserSelfAccessKeyCreate))
 
 		Convey("应成功创建访问密钥", func() {
 			reqBody := map[string]any{
 				"enabled":     true,
 				"description": "新创建的访问密钥描述",
 				"domains":     []string{"web"},
+				"namespaces":  []string{"default"},
 			}
 			body, _ := json.Marshal(reqBody)
 
@@ -1062,6 +1076,7 @@ func TestUserSelfAccessKeyCreate(t *testing.T) {
 				"enabled":     true,
 				"description": "采集端专用访问密钥",
 				"domains":     []string{"reporter"},
+				"namespaces":  []string{"default"},
 			}
 			body, _ := json.Marshal(reqBody)
 
@@ -1126,7 +1141,7 @@ func TestUserSelfAccessKeyCreate(t *testing.T) {
 
 		Convey("应返回错误当访问密钥数量超过限制时", func() {
 			for i := 0; i < 3; i++ {
-				key, err := core.NewAccessKey(user, base.DefaultNamespace, true, "已有密钥描述内容填充", nil, []string{auth.DomainWeb})
+				key, err := core.NewAccessKey(user, true, "已有密钥描述内容填充", nil, []string{auth.DomainWeb}, []string{base.DefaultNamespace})
 				So(err, ShouldBeNil)
 				db.Create(key)
 			}
@@ -1135,6 +1150,7 @@ func TestUserSelfAccessKeyCreate(t *testing.T) {
 				"enabled":     true,
 				"description": "超额密钥描述内容",
 				"domains":     []string{"web"},
+				"namespaces":  []string{"default"},
 			}
 			body, _ := json.Marshal(reqBody)
 
@@ -1157,6 +1173,7 @@ func TestUserSelfAccessKeyCreate(t *testing.T) {
 				"enabled":     true,
 				"description": "带过期时间的密钥描述",
 				"domains":     []string{"web"},
+				"namespaces":  []string{"default"},
 				"expiredAt":   expiredAt,
 			}
 			body, _ := json.Marshal(reqBody)
@@ -1180,9 +1197,10 @@ func TestUserSelfAccessKeyUpdate(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		user := createTestUserInDB(db, "akupduser", "更新领域用户", "akupd@example.com", "Str0ngP@ss", true)
+		seedAccessKeyNamespaceMembership(db, user)
 
 		r := setupUserSelfTestRouterWithFullDeps(db, user)
-		r.POST("/api/v1/user/self/access-key/:id/update", UserSelfAccessKeyUpdate)
+		r.POST("/api/v1/user/self/access-key/:id/update", views.Bind(newUserTestDeps(db), UserSelfAccessKeyUpdate))
 
 		// doUpdate 以指定请求体调用更新接口，返回响应记录器
 		doUpdate := func(id uint, reqBody map[string]any) *httptest.ResponseRecorder {
@@ -1195,11 +1213,11 @@ func TestUserSelfAccessKeyUpdate(t *testing.T) {
 		}
 
 		Convey("应成功把可用领域改为 reporter 并即时落库", func() {
-			key, err := core.NewAccessKey(user, base.DefaultNamespace, true, "待调整领域的密钥描述", nil, []string{auth.DomainWeb})
+			key, err := core.NewAccessKey(user, true, "待调整领域的密钥描述", nil, []string{auth.DomainWeb}, []string{base.DefaultNamespace})
 			So(err, ShouldBeNil)
 			So(db.Create(key).Error, ShouldBeNil)
 
-			w := doUpdate(key.ID, map[string]any{"domains": []string{"reporter"}})
+			w := doUpdate(key.ID, map[string]any{"domains": []string{"reporter"}, "namespaces": []string{"default"}})
 			So(w.Code, ShouldEqual, http.StatusOK)
 
 			var response map[string]any
@@ -1217,11 +1235,11 @@ func TestUserSelfAccessKeyUpdate(t *testing.T) {
 		})
 
 		Convey("应支持多领域并对重复取值去重", func() {
-			key, err := core.NewAccessKey(user, base.DefaultNamespace, true, "多领域密钥的描述内容", nil, []string{auth.DomainWeb})
+			key, err := core.NewAccessKey(user, true, "多领域密钥的描述内容", nil, []string{auth.DomainWeb}, []string{base.DefaultNamespace})
 			So(err, ShouldBeNil)
 			So(db.Create(key).Error, ShouldBeNil)
 
-			w := doUpdate(key.ID, map[string]any{"domains": []string{"web", "reporter", "web"}})
+			w := doUpdate(key.ID, map[string]any{"domains": []string{"web", "reporter", "web"}, "namespaces": []string{"default"}})
 			So(w.Code, ShouldEqual, http.StatusOK)
 
 			var reloaded core.AccessKey
@@ -1230,11 +1248,11 @@ func TestUserSelfAccessKeyUpdate(t *testing.T) {
 		})
 
 		Convey("应拒绝空的可用领域", func() {
-			key, err := core.NewAccessKey(user, base.DefaultNamespace, true, "空领域密钥的描述内容", nil, []string{auth.DomainWeb})
+			key, err := core.NewAccessKey(user, true, "空领域密钥的描述内容", nil, []string{auth.DomainWeb}, []string{base.DefaultNamespace})
 			So(err, ShouldBeNil)
 			So(db.Create(key).Error, ShouldBeNil)
 
-			So(doUpdate(key.ID, map[string]any{"domains": []string{}}).Code, ShouldEqual, http.StatusBadRequest)
+			So(doUpdate(key.ID, map[string]any{"domains": []string{}, "namespaces": []string{"default"}}).Code, ShouldEqual, http.StatusBadRequest)
 			// 校验失败不得改动既有领域
 			var reloaded core.AccessKey
 			So(db.First(&reloaded, key.ID).Error, ShouldBeNil)
@@ -1242,20 +1260,20 @@ func TestUserSelfAccessKeyUpdate(t *testing.T) {
 		})
 
 		Convey("应拒绝非法可用领域", func() {
-			key, err := core.NewAccessKey(user, base.DefaultNamespace, true, "非法领域密钥的描述", nil, []string{auth.DomainWeb})
+			key, err := core.NewAccessKey(user, true, "非法领域密钥的描述", nil, []string{auth.DomainWeb}, []string{base.DefaultNamespace})
 			So(err, ShouldBeNil)
 			So(db.Create(key).Error, ShouldBeNil)
 
-			So(doUpdate(key.ID, map[string]any{"domains": []string{"unknown"}}).Code, ShouldEqual, http.StatusBadRequest)
+			So(doUpdate(key.ID, map[string]any{"domains": []string{"unknown"}, "namespaces": []string{"default"}}).Code, ShouldEqual, http.StatusBadRequest)
 		})
 
 		Convey("不得修改他人密钥（按不存在处理）", func() {
 			other := createTestUserInDB(db, "akupdother", "他人密钥用户", "akupdother@example.com", "Str0ngP@ss", true)
-			key, err := core.NewAccessKey(other, base.DefaultNamespace, true, "他人密钥的描述内容", nil, []string{auth.DomainWeb})
+			key, err := core.NewAccessKey(other, true, "他人密钥的描述内容", nil, []string{auth.DomainWeb}, []string{base.DefaultNamespace})
 			So(err, ShouldBeNil)
 			So(db.Create(key).Error, ShouldBeNil)
 
-			So(doUpdate(key.ID, map[string]any{"domains": []string{"reporter"}}).Code, ShouldEqual, http.StatusNotFound)
+			So(doUpdate(key.ID, map[string]any{"domains": []string{"reporter"}, "namespaces": []string{"default"}}).Code, ShouldEqual, http.StatusNotFound)
 
 			var reloaded core.AccessKey
 			So(db.First(&reloaded, key.ID).Error, ShouldBeNil)
@@ -1275,10 +1293,10 @@ func TestUserSelfAccessKeyRemove(t *testing.T) {
 		user := createTestUserInDB(db, "akrmuser", "删除密钥用户", "akrm@example.com", "Str0ngP@ss", true)
 
 		r := setupUserSelfTestRouterWithDBAndUser(db, user)
-		r.POST("/api/v1/user/self/access-key/:id/remove", UserSelfAccessKeyRemove)
+		r.POST("/api/v1/user/self/access-key/:id/remove", views.Bind(newUserTestDeps(db), UserSelfAccessKeyRemove))
 
 		Convey("应成功删除访问密钥", func() {
-			key, err := core.NewAccessKey(user, base.DefaultNamespace, true, "待删除的密钥描述", nil, []string{auth.DomainWeb})
+			key, err := core.NewAccessKey(user, true, "待删除的密钥描述", nil, []string{auth.DomainWeb}, []string{base.DefaultNamespace})
 			So(err, ShouldBeNil)
 			db.Create(key)
 
@@ -1322,11 +1340,11 @@ func TestUserSelfAccessKeyEnabled(t *testing.T) {
 		user := createTestUserInDB(db, "akenableuser", "启用密钥用户", "akenable@example.com", "Str0ngP@ss", true)
 
 		r := setupUserSelfTestRouterWithDBAndUser(db, user)
-		r.POST("/api/v1/user/self/access-key/:id/activate", UserSelfAccessKeyEnabled(true))
-		r.POST("/api/v1/user/self/access-key/:id/deactivate", UserSelfAccessKeyEnabled(false))
+		r.POST("/api/v1/user/self/access-key/:id/activate", views.Bind(newUserTestDeps(db), UserSelfAccessKeyEnabled(true)))
+		r.POST("/api/v1/user/self/access-key/:id/deactivate", views.Bind(newUserTestDeps(db), UserSelfAccessKeyEnabled(false)))
 
 		Convey("应成功启用访问密钥", func() {
-			key, err := core.NewAccessKey(user, base.DefaultNamespace, false, "待启用密钥描述内容", nil, []string{auth.DomainWeb})
+			key, err := core.NewAccessKey(user, false, "待启用密钥描述内容", nil, []string{auth.DomainWeb}, []string{base.DefaultNamespace})
 			So(err, ShouldBeNil)
 			db.Create(key)
 
@@ -1347,7 +1365,7 @@ func TestUserSelfAccessKeyEnabled(t *testing.T) {
 		})
 
 		Convey("应成功禁用访问密钥", func() {
-			key, err := core.NewAccessKey(user, base.DefaultNamespace, true, "待禁用密钥描述内容", nil, []string{auth.DomainWeb})
+			key, err := core.NewAccessKey(user, true, "待禁用密钥描述内容", nil, []string{auth.DomainWeb}, []string{base.DefaultNamespace})
 			So(err, ShouldBeNil)
 			db.Create(key)
 
@@ -1417,9 +1435,9 @@ func TestUserSelfFrontendConfig(t *testing.T) {
 
 		r := setupUserSelfTestRouterWithDBAndUser(db, user)
 		r.Use(injectLoggerMiddleware(loggingLogger))
-		r.POST("/api/v1/user/self/frontend-config/get", UserSelfFrontendConfigGet)
-		r.POST("/api/v1/user/self/frontend-config/sync", UserSelfFrontendConfigSync)
-		r.POST("/api/v1/user/self/frontend-config/sync-enabled/set", UserSelfFrontendConfigSyncEnabledSet)
+		r.POST("/api/v1/user/self/frontend-config/get", views.Bind(newUserTestDeps(db), UserSelfFrontendConfigGet))
+		r.POST("/api/v1/user/self/frontend-config/sync", views.Bind(newUserTestDeps(db), UserSelfFrontendConfigSync))
+		r.POST("/api/v1/user/self/frontend-config/sync-enabled/set", views.Bind(newUserTestDeps(db), UserSelfFrontendConfigSyncEnabledSet))
 
 		Convey("未同步过时 get 应返回默认空状态", func() {
 			w := httptest.NewRecorder()
@@ -1607,11 +1625,9 @@ func newTestRateLimiterFactory(t *testing.T, loginLimit, passwordResetLimit int)
 // setupPasswordResetRouter 创建一个用于密码重置接口（forgot/reset）的测试引擎，
 // 注入核心数据库、日志、功能开关注册表（由 [smtp] 配置派生）、项目级配置、假 pipeline 投递客户端
 // 与含「忘记密码申请」场景的限流器工厂。
-func setupPasswordResetRouter(db *database.DB, enq *fakePipelineEnqueuer, mailCfg *mail.Config, rateLimiters *middlewares.RateLimiterFactory) *gin.Engine {
+func setupPasswordResetRouter(db *database.DB, enq *fakePipelineEnqueuer, mailCfg *mail.Config, rateLimiters *middlewares.RateLimiterFactory) (*gin.Engine, views.Deps) {
 	r := setupUserSelfTestRouterWithDB(db)
 	r.Use(injectLoggerMiddleware(createTestLoggingLogger()))
-	r.Use(middlewares.PipelineClientMiddleware(newFakePipelineClient(enq)))
-	r.Use(middlewares.FeatureRegistryMiddleware(features.NewRegistry(features.PasswordReset(mail.NewSender(mailCfg, createTestLoggingLogger(), message.NewPool())))))
 	r.Use(rateLimiters.Middleware())
 	r.Use(func(c *gin.Context) {
 		c.Set(config.ConfigCtxName, &config.Config{
@@ -1620,7 +1636,13 @@ func setupPasswordResetRouter(db *database.DB, enq *fakePipelineEnqueuer, mailCf
 		})
 		c.Next()
 	})
-	return r
+	// 核心库 / 管道投递客户端 / 功能开关注册表经注册期依赖注入，与生产装配一致
+	deps := views.Deps{
+		Core:            views.NewDBDeps(db),
+		PipelineClient:  newFakePipelineClient(enq),
+		FeatureRegistry: features.NewRegistry(features.PasswordReset(mail.NewSender(mailCfg, createTestLoggingLogger(), message.NewPool()))),
+	}
+	return r, deps
 }
 
 func TestUserPasswordForgot(t *testing.T) {
@@ -1634,13 +1656,13 @@ func TestUserPasswordForgot(t *testing.T) {
 		user := createTestUserInDB(db, "forgotuser", "忘记密码用户", "forgot@example.com", "OldP@ssw0rd", true)
 		enq := &fakePipelineEnqueuer{}
 		enabledCfg := &mail.Config{Enabled: true, Host: "smtp.example.com", From: "no-reply@example.com"}
-		r := setupPasswordResetRouter(db, enq, enabledCfg, newTestRateLimiterFactory(t, 10, 5))
-		r.POST("/api/v1/user/password/forgot", UserPasswordForgot)
+		r, deps := setupPasswordResetRouter(db, enq, enabledCfg, newTestRateLimiterFactory(t, 10, 5))
+		r.POST("/api/v1/user/password/forgot", views.Bind(deps, UserPasswordForgot))
 
 		Convey("SMTP 未启用时返回 400 CodePasswordResetUnavailable", func() {
 			disabledCfg := &mail.Config{Enabled: false}
-			r2 := setupPasswordResetRouter(db, enq, disabledCfg, newTestRateLimiterFactory(t, 10, 5))
-			r2.POST("/api/v1/user/password/forgot", UserPasswordForgot)
+			r2, deps2 := setupPasswordResetRouter(db, enq, disabledCfg, newTestRateLimiterFactory(t, 10, 5))
+			r2.POST("/api/v1/user/password/forgot", views.Bind(deps2, UserPasswordForgot))
 
 			body, _ := json.Marshal(map[string]any{"username": user.Username, "email": user.Email})
 			w := httptest.NewRecorder()
@@ -1704,8 +1726,8 @@ func TestUserPasswordForgot(t *testing.T) {
 			// 限流维度为请求来源地址：上限设为 2，同一来源（httptest 默认 RemoteAddr 相同）
 			// 连续提交 3 个「互不相同」的账号名 / 邮箱组合，第三次仍应被拒绝。
 			// 若限流维度仍是「账号名 + 邮箱」，三次各为新键皆会放行——本用例即该维度的回归证明。
-			r2 := setupPasswordResetRouter(db, enq, enabledCfg, newTestRateLimiterFactory(t, 10, 2))
-			r2.POST("/api/v1/user/password/forgot", UserPasswordForgot)
+			r2, deps2 := setupPasswordResetRouter(db, enq, enabledCfg, newTestRateLimiterFactory(t, 10, 2))
+			r2.POST("/api/v1/user/password/forgot", views.Bind(deps2, UserPasswordForgot))
 
 			post := func(username, email string) int {
 				body, _ := json.Marshal(map[string]any{"username": username, "email": email})
@@ -1734,8 +1756,8 @@ func TestUserPasswordForgot(t *testing.T) {
 
 		Convey("不同来源地址各自独立计数，互不影响", func() {
 			// 上限设为 1：同一来源第二次提交即超限，而另一来源仍可正常申请
-			r2 := setupPasswordResetRouter(db, enq, enabledCfg, newTestRateLimiterFactory(t, 10, 1))
-			r2.POST("/api/v1/user/password/forgot", UserPasswordForgot)
+			r2, deps2 := setupPasswordResetRouter(db, enq, enabledCfg, newTestRateLimiterFactory(t, 10, 1))
+			r2.POST("/api/v1/user/password/forgot", views.Bind(deps2, UserPasswordForgot))
 
 			post := func(remoteAddr, username, email string) int {
 				body, _ := json.Marshal(map[string]any{"username": username, "email": email})
@@ -1765,8 +1787,8 @@ func TestUserPasswordResetByToken(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		user := createTestUserInDB(db, "resettokenuser", "令牌重置用户", "resettoken@example.com", "OldP@ssw0rd", true)
-		r := setupPasswordResetRouter(db, &fakePipelineEnqueuer{}, &mail.Config{Enabled: true, Host: "smtp.example.com", From: "no-reply@example.com"}, newTestRateLimiterFactory(t, 10, 5))
-		r.POST("/api/v1/user/password/reset", UserPasswordResetByToken)
+		r, deps := setupPasswordResetRouter(db, &fakePipelineEnqueuer{}, &mail.Config{Enabled: true, Host: "smtp.example.com", From: "no-reply@example.com"}, newTestRateLimiterFactory(t, 10, 5))
+		r.POST("/api/v1/user/password/reset", views.Bind(deps, UserPasswordResetByToken))
 
 		// 生成有效令牌并入库；仅哈希入库
 		createReset := func(token string, expiredAt time.Time, used bool) {

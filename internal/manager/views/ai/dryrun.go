@@ -11,6 +11,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/ai/knowledge"
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
+	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/pkg/sse"
 )
 
@@ -64,8 +65,8 @@ type RetrievalOptionsOut struct {
 // RetrievalOptions 处理检索试运行参数默认值请求：从 AI 运行时参数解析器（当前 AI 组件
 // 携带的参数解析器，即注册表默认值叠加 agent_params 覆盖值）读取 retrieval.* 键，
 // 返回 topK/candidates/fusion/weights 默认值供前端对话框预填展示。
-func RetrievalOptions(c *gin.Context) {
-	comps := requireAiEnabled(c)
+func RetrievalOptions(c *gin.Context, deps views.Deps) {
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
@@ -87,12 +88,12 @@ func RetrievalOptions(c *gin.Context) {
 // 完成，失败仍以普通 JSON 错误响应；writer 就绪后阶段事件以 stage 事件、模型增量以
 // 带 stage 的 delta 事件实时推送，成功以 done 事件（完整结果含 meta）收尾，致命
 // 错误以 error 事件结束。
-func RetrievalDryRunStream(c *gin.Context) {
+func RetrievalDryRunStream(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
 	}
-	comps := requireAiEnabled(c)
+	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}

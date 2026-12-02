@@ -187,7 +187,7 @@ func loadRolePermissions(db *database.DB, roleIDs []uint) (map[uint][]RolePermis
 
 // RoleListGet 处理角色列表查询请求，按请求命名空间过滤归属，并返回关联的权限模板。
 // system 命名空间只返回归属 system 的角色；租户命名空间返回本租户与共享角色。
-func RoleListGet(c *gin.Context) {
+func RoleListGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -203,7 +203,7 @@ func RoleListGet(c *gin.Context) {
 		return
 	}
 
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	// 按请求命名空间限定可见归属：system 只见 system 角色，租户见本租户与共享角色
 	scoped := db.Model(&core.Role{})
 	if namespace == base.SystemNamespace {
@@ -248,7 +248,7 @@ func RoleListGet(c *gin.Context) {
 // 请求可同时携带权限模板列表：创建与模板关联在同一事务内完成（全有或全无），
 // 免去「先建空角色、再逐个添加模板」的两步操作。
 // 新角色尚无用户组引用，故无需重新物化，也无需广播策略变更。
-func RoleCreate(c *gin.Context) {
+func RoleCreate(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -275,7 +275,7 @@ func RoleCreate(c *gin.Context) {
 		return
 	}
 
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	enforcer := middlewares.GetRbacPolicy(c)
 	if err := rbac.WithWriteLock(func() error {
 		return db.Transaction(func(tx *database.DB) error {
@@ -382,7 +382,7 @@ func resolveRoleTemplatesForCreate(
 }
 
 // RoleDetailGet 处理角色详情查询请求，返回角色基本信息与其权限模板。
-func RoleDetailGet(c *gin.Context) {
+func RoleDetailGet(c *gin.Context, deps views.Deps) {
 	name, ok := views.GetRawParam(c, "name")
 	if !ok {
 		return
@@ -392,7 +392,7 @@ func RoleDetailGet(c *gin.Context) {
 		return
 	}
 
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	role, err := findRoleByName(db, namespace, name)
 	if err != nil {
 		abortWithRbacError(c, rbacLookupError(err))
@@ -420,7 +420,7 @@ func RoleDetailGet(c *gin.Context) {
 }
 
 // RoleUpdate 处理角色描述更新请求；内置角色不可修改，角色名不可修改。
-func RoleUpdate(c *gin.Context) {
+func RoleUpdate(c *gin.Context, deps views.Deps) {
 	name, ok := views.GetRawParam(c, "name")
 	if !ok {
 		return
@@ -436,7 +436,7 @@ func RoleUpdate(c *gin.Context) {
 		return
 	}
 
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	role, err := findRoleByName(db, namespace, name)
 	if err != nil {
 		abortWithRbacError(c, rbacLookupError(err))
@@ -460,7 +460,7 @@ func RoleUpdate(c *gin.Context) {
 // RoleBatchDelete 批量删除角色。
 // 内置角色拒绝删除；删除前记录受影响用户组，删除后（外键级联清理 role_permissions / group_roles）
 // 对受影响用户组重新物化。
-func RoleBatchDelete(c *gin.Context) {
+func RoleBatchDelete(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -476,7 +476,7 @@ func RoleBatchDelete(c *gin.Context) {
 		return
 	}
 
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	enforcer := middlewares.GetRbacPolicy(c)
 	// changed 标记本批是否真的产生了策略变更，整批结束后据此只广播一次。
 	changed := false
@@ -521,26 +521,27 @@ func RoleBatchDelete(c *gin.Context) {
 	)
 	// DB 已提交且本地已物化：广播通知其它副本重载策略，失败仅告警降级。
 	if changed {
-		middlewares.BroadcastRbacChange(c, "role-delete")
+		middlewares.BroadcastRbacChange(c, deps.RbacSync, "role-delete")
 	}
 }
 
 // RolePermissionAdd 为角色添加权限模板，写入 role_permissions 后重新物化关联用户组。
-func RolePermissionAdd(c *gin.Context) {
-	addRolePermission(c, true)
+func RolePermissionAdd(c *gin.Context, deps views.Deps) {
+	addRolePermission(c, deps, true)
 }
 
 // RolePermissionRemove 从角色移除权限模板，删除 role_permissions 后重新物化关联用户组。
-func RolePermissionRemove(c *gin.Context) {
-	addRolePermission(c, false)
+func RolePermissionRemove(c *gin.Context, deps views.Deps) {
+	addRolePermission(c, deps, false)
 }
 
 // addRolePermission 处理角色权限模板的增删共用逻辑。
 //
 // 参数:
 //   - c: Gin 上下文
+//   - deps: 注册期静态依赖
 //   - add: true 表示添加，false 表示移除
-func addRolePermission(c *gin.Context, add bool) {
+func addRolePermission(c *gin.Context, deps views.Deps, add bool) {
 	name, ok := views.GetRawParam(c, "name")
 	if !ok {
 		return
@@ -561,7 +562,7 @@ func addRolePermission(c *gin.Context, add bool) {
 		return
 	}
 
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	enforcer := middlewares.GetRbacPolicy(c)
 	if err := rbac.WithWriteLock(func() error {
 		role, err := findRoleByName(db, namespace, name)
@@ -603,6 +604,6 @@ func addRolePermission(c *gin.Context, add bool) {
 	}
 
 	// DB 已提交且本地已物化：广播通知其它副本重载策略，失败仅告警降级。
-	middlewares.BroadcastRbacChange(c, "role-permission")
+	middlewares.BroadcastRbacChange(c, deps.RbacSync, "role-permission")
 	response.SimpleOK.AbortWithGinH(c)
 }

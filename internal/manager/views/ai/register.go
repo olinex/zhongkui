@@ -24,24 +24,15 @@ import (
 func RegisterRoutes(ctx *views.RegisterContext) {
 	aiGroup := ctx.V1Group.Group(
 		"/ai",
-		ctx.Authenticator,     // 认证器注入
-		ctx.ForceAuthenticate, // 强制JWT认证
-		ctx.Policy,            // RBAC策略引擎
-		ctx.Namespace,         // 命名空间隔离
-		ctx.Authorize,         // 权限验证（web:{FullPath} + HTTP 方法动态授权）
-		ctx.CoreDatabase,      // 核心库连接（知识库文档/会话持久化）
-		ctx.FeatureRegistry,   // 功能开关注册表
-		ctx.Ai,                // AI 助手组件（RAG 知识库 + Agent）
-		ctx.S3,                // S3 客户端（知识库原件读写）
-		ctx.ObjectCache,       // 对象缓存（原件加密上传/下载/清理）
-		ctx.PipelineClient,    // 管道投递客户端（解析任务与报告计划任务入队）
+		// 统一访问控制链：命名空间提取 → 租户校验 → 认证（租户范围内）→ RBAC → 授权
+		ctx.TenantChain...,
 	)
 
 	// ========== 知识库文档：/api/v1/ai/doc ==========
 	// 知识库文档 CRUD 与重新索引；文档为命名空间级资源，落库后经 Knowledge 切块向量化。
 	docGroup := aiGroup.Group("/doc")
 	// 知识库文档列表查询 - 支持分页、搜索、排序与创建/更新时间过滤。
-	docGroup.POST("/list", KnowledgeDocumentListGet)
+	docGroup.POST("/list", views.Bind(ctx.Deps, KnowledgeDocumentListGet))
 	// 知识库文档列表元信息
 	views.RegisterListApi[*views.KnowledgeDocumentListGetSearchIn, *KnowledgeDocumentListOut](docGroup, "/list", "知识库文档列表查询 - 支持分页、搜索、排序与创建/更新时间过滤。",
 		views.WithCapability(views.CapabilityMeta{
@@ -54,15 +45,15 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 创建知识库文档 - 落库后切块向量化（AI 未启用时文档保留，可稍后重新索引）
-	docGroup.POST("/create", KnowledgeDocumentCreate)
+	docGroup.POST("/create", views.Bind(ctx.Deps, KnowledgeDocumentCreate))
 	// 创建知识库文档元信息
 	views.RegisterApi(docGroup, "/create", "创建知识库文档 - 落库后切块向量化（AI 未启用时文档保留，可稍后重新索引）", views.WithMethod(http.MethodPost, views.WithBodyInput[KnowledgeDocumentCreateIn]()))
 	// 导入知识库文档 - multipart 上传原件（流式加密存 S3）后投递异步解析任务
-	docGroup.POST("/upload", KnowledgeDocumentUpload)
+	docGroup.POST("/upload", views.Bind(ctx.Deps, KnowledgeDocumentUpload))
 	// 导入知识库文档元信息（multipart 输入无法用结构体描述，仅登记请求方法与出参）
 	views.RegisterApi(docGroup, "/upload", "导入知识库文档 - multipart 上传原件（流式加密存 S3）后投递异步解析任务", views.WithMethod(http.MethodPost, views.WithBodyOutput[KnowledgeDocumentUploadOut]()))
 	// 按文档 ID 查询当前命名空间内某篇知识库文档的完整信息。
-	docGroup.POST("/:id/get", KnowledgeDocumentDetailGet)
+	docGroup.POST("/:id/get", views.Bind(ctx.Deps, KnowledgeDocumentDetailGet))
 	// 知识库文档详情元信息
 	views.RegisterApi(docGroup, "/:id/get", "按文档 ID 查询当前命名空间内某篇知识库文档的完整信息。",
 		views.WithMethod(http.MethodPost, views.WithBodyOutput[KnowledgeDocumentDetailOut]()),
@@ -76,19 +67,19 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 更新知识库文档 - 更新标题/正文并触发重新索引
-	docGroup.POST("/:id/update", KnowledgeDocumentUpdate)
+	docGroup.POST("/:id/update", views.Bind(ctx.Deps, KnowledgeDocumentUpdate))
 	// 更新知识库文档元信息
 	views.RegisterApi(docGroup, "/:id/update", "更新知识库文档 - 更新标题/正文并触发重新索引", views.WithMethod(http.MethodPost, views.WithBodyInput[KnowledgeDocumentUpdateIn]()))
 	// 批量删除知识库文档 - 删除文档及其分块索引
-	docGroup.POST("/delete", KnowledgeDocumentBatchDelete)
+	docGroup.POST("/delete", views.Bind(ctx.Deps, KnowledgeDocumentBatchDelete))
 	// 批量删除知识库文档元信息
 	views.RegisterApi(docGroup, "/delete", "批量删除知识库文档 - 删除文档及其分块索引", views.WithMethod(http.MethodPost, views.WithBodyInput[KnowledgeDocumentBatchIn](), views.WithBodyOutput[views.BatchResultOut]()))
 	// 重新索引知识库文档 - 按最新内容重建分块与向量索引
-	docGroup.POST("/:id/reindex", KnowledgeDocumentReindex)
+	docGroup.POST("/:id/reindex", views.Bind(ctx.Deps, KnowledgeDocumentReindex))
 	// 重新索引知识库文档元信息
 	views.RegisterApi(docGroup, "/:id/reindex", "重新索引知识库文档 - 按最新内容重建分块与向量索引", views.WithMethod(http.MethodPost, views.WithBodyOutput[KnowledgeDocumentReindexOut]()))
 	// 知识库文档分块明细 - 聚合索引摘要（分块统计/切片参数/向量维度/索引新鲜度）与逐块明细
-	docGroup.POST("/:id/chunks", KnowledgeDocumentChunksGet)
+	docGroup.POST("/:id/chunks", views.Bind(ctx.Deps, KnowledgeDocumentChunksGet))
 	// 知识库文档分块明细元信息
 	views.RegisterApi(docGroup, "/:id/chunks", "知识库文档分块明细 - 聚合索引摘要（分块统计/切片参数/向量维度/索引新鲜度）与逐块明细",
 		views.WithMethod(http.MethodPost, views.WithBodyOutput[KnowledgeDocumentChunksOut]()),
@@ -102,7 +93,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 下载知识库文档原件 - 解密 S3 原件以附件流式返回（二进制流，不经统一 JSON 响应封装）
-	docGroup.POST("/:id/download", KnowledgeDocumentDownload)
+	docGroup.POST("/:id/download", views.Bind(ctx.Deps, KnowledgeDocumentDownload))
 	// 下载知识库文档原件元信息（二进制流响应不适配结构体元信息，仅登记请求方法）
 	views.RegisterApi(docGroup, "/:id/download", "下载知识库文档原件 - 解密 S3 原件以附件流式返回（二进制流，不经统一 JSON 响应封装）",
 		views.WithMethod(http.MethodPost),
@@ -120,7 +111,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 	// 系统命名空间承载代码声明的公开共享知识，对前端以只读方式开放；不提供任何写方法。
 	systemGroup := docGroup.Group("/system")
 	// 系统命名空间知识库文档列表查询 - 只读，数据范围恒为内置系统命名空间。
-	systemGroup.POST("/list", KnowledgeSystemDocumentListGet)
+	systemGroup.POST("/list", views.Bind(ctx.Deps, KnowledgeSystemDocumentListGet))
 	// 系统命名空间知识库文档列表元信息
 	views.RegisterListApi[*views.KnowledgeDocumentListGetSearchIn, *KnowledgeDocumentListOut](systemGroup, "/list", "系统命名空间知识库文档列表查询 - 只读，数据范围恒为内置系统命名空间",
 		views.WithCapability(views.CapabilityMeta{
@@ -133,7 +124,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 系统命名空间知识库文档详情 - 只读。
-	systemGroup.POST("/:id/get", KnowledgeSystemDocumentDetailGet)
+	systemGroup.POST("/:id/get", views.Bind(ctx.Deps, KnowledgeSystemDocumentDetailGet))
 	// 系统命名空间知识库文档详情元信息
 	views.RegisterApi(systemGroup, "/:id/get", "系统命名空间知识库文档详情 - 只读",
 		views.WithMethod(http.MethodPost, views.WithBodyOutput[KnowledgeDocumentDetailOut]()),
@@ -147,7 +138,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 系统命名空间知识库文档分块明细 - 只读。
-	systemGroup.POST("/:id/chunks", KnowledgeSystemDocumentChunksGet)
+	systemGroup.POST("/:id/chunks", views.Bind(ctx.Deps, KnowledgeSystemDocumentChunksGet))
 	// 系统命名空间知识库文档分块明细元信息
 	views.RegisterApi(systemGroup, "/:id/chunks", "系统命名空间知识库文档分块明细 - 只读",
 		views.WithMethod(http.MethodPost, views.WithBodyOutput[KnowledgeDocumentChunksOut]()),
@@ -163,7 +154,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 
 	// ========== 知识库检索试运行：/api/v1/ai/retrieval ==========
 	// 知识库 RAG dry-run（SSE 流式）：混合检索 → 生成回答 → RAGAS 风格量化评估
-	aiGroup.POST("/retrieval/dry-run", RetrievalDryRunStream)
+	aiGroup.POST("/retrieval/dry-run", views.Bind(ctx.Deps, RetrievalDryRunStream))
 	// 知识库检索试运行元信息（SSE 流式：仅注册请求体输入）
 	views.RegisterApi(aiGroup, "/retrieval/dry-run", "知识库 RAG dry-run（SSE 流式）：混合检索 → 生成回答 → RAGAS 风格量化评估",
 		views.WithMethod(http.MethodPost, views.WithBodyInput[DryRunIn]()),
@@ -177,7 +168,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 知识库检索试运行参数默认值（来自行为参数注册表，供前端对话框预填）
-	aiGroup.POST("/retrieval/options", RetrievalOptions)
+	aiGroup.POST("/retrieval/options", views.Bind(ctx.Deps, RetrievalOptions))
 	views.RegisterApi(aiGroup, "/retrieval/options", "知识库检索试运行参数默认值（来自行为参数注册表，供前端对话框预填）",
 		views.WithMethod(http.MethodPost, views.WithBodyOutput[RetrievalOptionsOut]()),
 		views.WithCapability(views.CapabilityMeta{
@@ -194,7 +185,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 	// AI 助手会话的创建/列表/详情/重命名/删除与消息查询；会话为命名空间级资源。
 	sessionGroup := aiGroup.Group("/session")
 	// 查询当前命名空间内的 AI 助手会话列表，按最近更新时间倒序。
-	sessionGroup.POST("/list", AgentSessionListGet)
+	sessionGroup.POST("/list", views.Bind(ctx.Deps, AgentSessionListGet))
 	views.RegisterApi(sessionGroup, "/list", "查询当前命名空间内的 AI 助手会话列表，按最近更新时间倒序。",
 		views.WithMethod(http.MethodPost, views.WithBodyOutput[AgentSessionListOut]()),
 		views.WithCapability(views.CapabilityMeta{
@@ -207,11 +198,11 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 创建会话
-	sessionGroup.POST("/create", AgentSessionCreate)
+	sessionGroup.POST("/create", views.Bind(ctx.Deps, AgentSessionCreate))
 	// 创建会话元信息
 	views.RegisterApi(sessionGroup, "/create", "创建会话", views.WithMethod(http.MethodPost, views.WithBodyInput[AgentSessionCreateIn]()))
 	// 会话详情查询
-	sessionGroup.POST("/:id/get", AgentSessionDetailGet)
+	sessionGroup.POST("/:id/get", views.Bind(ctx.Deps, AgentSessionDetailGet))
 	// 会话详情元信息
 	views.RegisterApi(sessionGroup, "/:id/get", "会话详情查询",
 		views.WithMethod(http.MethodPost, views.WithBodyOutput[AgentSessionItemOut]()),
@@ -225,17 +216,17 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 重命名会话
-	sessionGroup.POST("/:id/rename", AgentSessionRename)
+	sessionGroup.POST("/:id/rename", views.Bind(ctx.Deps, AgentSessionRename))
 	// 重命名会话元信息
 	views.RegisterApi(sessionGroup, "/:id/rename", "重命名会话", views.WithMethod(http.MethodPost, views.WithBodyInput[AgentSessionRenameIn]()))
 	// 更新会话审核阀门 - 校验会话归属与阀门枚举合法性后落库
-	sessionGroup.POST("/:id/valve", AgentSessionValveSet)
+	sessionGroup.POST("/:id/valve", views.Bind(ctx.Deps, AgentSessionValveSet))
 	// 更新会话审核阀门元信息
 	views.RegisterApi(sessionGroup, "/:id/valve", "更新会话审核阀门", views.WithMethod(http.MethodPost, views.WithBodyInput[AgentSessionValveIn](), views.WithBodyOutput[AgentSessionItemOut]()))
 	// 删除会话 - 消息、长期记忆与挂起运行现场在同一事务内级联删除
-	sessionGroup.POST("/:id/delete", AgentSessionDelete)
+	sessionGroup.POST("/:id/delete", views.Bind(ctx.Deps, AgentSessionDelete))
 	// 会话消息列表查询 - 按创建时间升序
-	sessionGroup.POST("/:id/messages", AgentMessageListGet)
+	sessionGroup.POST("/:id/messages", views.Bind(ctx.Deps, AgentMessageListGet))
 	// 会话消息列表元信息
 	views.RegisterApi(sessionGroup, "/:id/messages", "会话消息列表查询 - 按创建时间升序",
 		views.WithMethod(http.MethodPost, views.WithBodyOutput[AgentMessageListOut]()),
@@ -249,15 +240,15 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 从某一轮用户消息起截断会话消息 - 删除该轮提问及其之后的全部消息（回退 / 删除）
-	sessionGroup.POST("/:id/messages/truncate", AgentMessageTruncate)
+	sessionGroup.POST("/:id/messages/truncate", views.Bind(ctx.Deps, AgentMessageTruncate))
 	// 截断会话消息元信息
 	views.RegisterApi(sessionGroup, "/:id/messages/truncate", "从某一轮用户消息起截断会话消息 - 删除该轮提问及其之后的全部消息（回退 / 删除）", views.WithMethod(http.MethodPost, views.WithBodyInput[AgentMessageTruncateIn]()))
 	// 以某一轮用户消息为结尾创建会话分支 - 把该轮及其之前的全部消息复制到新会话
-	sessionGroup.POST("/:id/branch", AgentSessionBranch)
+	sessionGroup.POST("/:id/branch", views.Bind(ctx.Deps, AgentSessionBranch))
 	// 会话分支元信息
 	views.RegisterApi(sessionGroup, "/:id/branch", "以某一轮用户消息为结尾创建会话分支 - 把该轮及其之前的全部消息复制到新会话", views.WithMethod(http.MethodPost, views.WithBodyInput[AgentSessionBranchIn](), views.WithBodyOutput[AgentSessionItemOut]()))
 	// 压缩会话上下文并抽取长期记忆（message.compress SSE）- 折叠未摘要消息进滚动摘要并按开关抽取长期记忆
-	sessionGroup.POST("/:id/compact", AgentSessionCompact)
+	sessionGroup.POST("/:id/compact", views.Bind(ctx.Deps, AgentSessionCompact))
 	// 压缩会话上下文元信息（message.compress SSE：仅注册请求体输入）
 	views.RegisterApi(sessionGroup, "/:id/compact", "压缩会话上下文并抽取长期记忆（message.compress SSE 流式进度，可选 assistantMessageID 指定折叠边界）", views.WithMethod(http.MethodPost, views.WithBodyInput[AgentSessionCompactIn]()))
 
@@ -266,7 +257,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 	// 不在管理端新增或修改。
 	memoryGroup := aiGroup.Group("/memory")
 	// 记忆列表查询 - 支持分页、keyword/agentKind/kind/status 与创建/更新时间过滤及字段投影
-	memoryGroup.POST("/list", AgentMemoryListGet)
+	memoryGroup.POST("/list", views.Bind(ctx.Deps, AgentMemoryListGet))
 	// 记忆列表元信息
 	views.RegisterListApi[*views.AgentMemoryListGetSearchIn, *AgentMemoryListOut](memoryGroup, "/list", "记忆列表查询 - 支持分页、keyword/agentKind/kind/status 与创建/更新时间过滤及字段投影",
 		views.WithCapability(views.CapabilityMeta{
@@ -279,7 +270,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 记忆详情查询
-	memoryGroup.POST("/:id/get", AgentMemoryDetailGet)
+	memoryGroup.POST("/:id/get", views.Bind(ctx.Deps, AgentMemoryDetailGet))
 	// 记忆详情元信息
 	views.RegisterApi(memoryGroup, "/:id/get", "记忆详情查询",
 		views.WithMethod(http.MethodPost, views.WithBodyOutput[AgentMemoryDetailOut]()),
@@ -293,11 +284,11 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 批量删除记忆 - 软删除
-	memoryGroup.POST("/delete", AgentMemoryBatchDelete)
+	memoryGroup.POST("/delete", views.Bind(ctx.Deps, AgentMemoryBatchDelete))
 	// 批量删除记忆元信息
 	views.RegisterApi(memoryGroup, "/delete", "批量删除记忆 - 软删除", views.WithMethod(http.MethodPost, views.WithBodyInput[AgentMemoryBatchIn](), views.WithBodyOutput[views.BatchResultOut]()))
 	// 启停记忆 - active/archived
-	memoryGroup.POST("/:id/status", AgentMemorySetStatus)
+	memoryGroup.POST("/:id/status", views.Bind(ctx.Deps, AgentMemorySetStatus))
 	// 启停记忆元信息
 	views.RegisterApi(memoryGroup, "/:id/status", "启停记忆 - active/archived", views.WithMethod(http.MethodPost, views.WithBodyInput[AgentMemoryStatusIn]()))
 
@@ -306,7 +297,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 	// 列表不返回正文，由 Agent 运行时按需装配。
 	skillGroup := aiGroup.Group("/skill")
 	// 技能列表查询 - 支持分页、keyword/enabled 与创建/更新时间过滤及字段投影
-	skillGroup.POST("/list", AgentSkillListGet)
+	skillGroup.POST("/list", views.Bind(ctx.Deps, AgentSkillListGet))
 	// 技能列表元信息
 	views.RegisterListApi[*views.AgentSkillListGetSearchIn, *AgentSkillListOut](skillGroup, "/list", "技能列表查询 - 支持分页、keyword/enabled 与创建/更新时间过滤及字段投影",
 		views.WithCapability(views.CapabilityMeta{
@@ -319,7 +310,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 技能选择器选项 - 合并内置技能与当前命名空间已启用技能（不返回正文）
-	skillGroup.POST("/options", AgentSkillOptionsGet)
+	skillGroup.POST("/options", views.Bind(ctx.Deps, AgentSkillOptionsGet))
 	// 技能选择器选项元信息：只读合并结果，供 AI 助手在推荐或复用技能前确认可用技能；
 	// 不返回技能正文，因此与技能列表同属可安全调用的只读能力。
 	views.RegisterApi(skillGroup, "/options", "技能选择器选项 - 合并内置技能与当前命名空间已启用技能",
@@ -334,7 +325,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 创建技能 - 名称在同命名空间内唯一，新建默认启用；周期能力、输入字段与固定参数由用户提交
-	skillGroup.POST("/create", AgentSkillCreate)
+	skillGroup.POST("/create", views.Bind(ctx.Deps, AgentSkillCreate))
 	// 创建技能元信息：写入能力，供 AI 在「技能共创」流程中经 api_invoke 在用户审批后创建技能；
 	// 名称在同命名空间内唯一，新建默认启用，周期能力、输入字段与固定参数随创建一次写入。
 	views.RegisterApi(skillGroup, "/create", "创建技能 - 名称在同命名空间内唯一，新建默认启用，周期能力、输入字段与固定参数由用户提交；周期技能须含 nowTime 输入字段及 timeOffset / timeWindow 固定参数",
@@ -349,7 +340,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 技能详情查询 - 含解密后的技能正文
-	skillGroup.POST("/:id/get", AgentSkillDetailGet)
+	skillGroup.POST("/:id/get", views.Bind(ctx.Deps, AgentSkillDetailGet))
 	// 技能详情元信息
 	views.RegisterApi(skillGroup, "/:id/get", "技能详情查询 - 含解密后的技能正文",
 		views.WithMethod(http.MethodPost, views.WithBodyOutput[AgentSkillDetailOut]()),
@@ -363,17 +354,17 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 更新技能 - 名称/描述/正文整体覆盖
-	skillGroup.POST("/:id/update", AgentSkillUpdate)
+	skillGroup.POST("/:id/update", views.Bind(ctx.Deps, AgentSkillUpdate))
 	// 更新技能元信息（不开放给 api_invoke：AI 侧只允许创建，创建必须一次成功）
 	views.RegisterApi(skillGroup, "/:id/update", "更新技能 - 名称/描述/正文与周期能力、输入字段、固定参数整体覆盖；周期技能须含 nowTime 输入字段及 timeOffset / timeWindow 固定参数",
 		views.WithMethod(http.MethodPost, views.WithBodyInput[AgentSkillUpdateIn](), views.WithBodyOutput[AgentSkillDetailOut]()))
 	// 批量删除技能 - 软删除
-	skillGroup.POST("/delete", AgentSkillBatchDelete)
+	skillGroup.POST("/delete", views.Bind(ctx.Deps, AgentSkillBatchDelete))
 	// 批量删除技能元信息
 	views.RegisterApi(skillGroup, "/delete", "批量删除技能 - 软删除",
 		views.WithMethod(http.MethodPost, views.WithBodyInput[AgentSkillBatchIn](), views.WithBodyOutput[views.BatchResultOut]()))
 	// 启停技能 - 停用的技能不参与运行时装配
-	skillGroup.POST("/:id/status", AgentSkillSetEnabled)
+	skillGroup.POST("/:id/status", views.Bind(ctx.Deps, AgentSkillSetEnabled))
 	// 启停技能元信息
 	views.RegisterApi(skillGroup, "/:id/status", "启停技能 - 停用的技能不参与运行时装配",
 		views.WithMethod(http.MethodPost, views.WithBodyInput[AgentSkillStatusIn]()))
@@ -383,7 +374,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 	// 关注关系、信息流查询；计划由 periodic-report:plan:dispatch 分发器按 next_run_at 定时投递。
 	periodicReportGroup := aiGroup.Group("/periodic-report")
 	// 可作为报告来源的技能选项 - 仅返回可周期执行且含时间窗口字段的已启用自定义技能
-	periodicReportGroup.POST("/skill/options", PeriodicReportSkillOptionsGet)
+	periodicReportGroup.POST("/skill/options", views.Bind(ctx.Deps, PeriodicReportSkillOptionsGet))
 	// 报告技能选项元信息
 	views.RegisterApi(periodicReportGroup, "/skill/options", "可作为报告来源的技能选项 - 仅返回可周期执行且含时间窗口字段的已启用自定义技能",
 		views.WithMethod(http.MethodPost, views.WithBodyOutput[PeriodicReportSkillOptionListOut]()),
@@ -397,7 +388,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 报告计划列表查询 - 支持 keyword / enabled 与创建/更新时间过滤及分页
-	periodicReportGroup.POST("/plan/list", PeriodicReportPlanListGet)
+	periodicReportGroup.POST("/plan/list", views.Bind(ctx.Deps, PeriodicReportPlanListGet))
 	// 报告计划列表元信息
 	views.RegisterListApi[*views.PeriodicReportPlanListGetSearchIn, *PeriodicReportPlanListOut](periodicReportGroup, "/plan/list", "报告计划列表查询 - 支持 keyword / enabled 与创建/更新时间过滤及分页",
 		views.WithCapability(views.CapabilityMeta{
@@ -410,7 +401,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 创建报告计划 - 校验技能资格与 cron 后落库
-	periodicReportGroup.POST("/plan/create", PeriodicReportPlanCreate)
+	periodicReportGroup.POST("/plan/create", views.Bind(ctx.Deps, PeriodicReportPlanCreate))
 	// 创建报告计划元信息：写入能力，供「周期报告技能共创」完成技能后经 api_invoke 在用户审批后
 	// 把技能排入周期计划；未登记能力时模型在能力地图中看不到该入口，api_invoke 也无法调用。
 	views.RegisterApi(periodicReportGroup, "/plan/create", "创建报告计划 - 校验技能资格与 cron 后落库",
@@ -425,22 +416,22 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 更新报告计划 - 可编辑字段整体覆盖，下次执行时间交由分发器重算
-	periodicReportGroup.POST("/plan/:id/update", PeriodicReportPlanUpdate)
+	periodicReportGroup.POST("/plan/:id/update", views.Bind(ctx.Deps, PeriodicReportPlanUpdate))
 	// 更新报告计划元信息
 	views.RegisterApi(periodicReportGroup, "/plan/:id/update", "更新报告计划 - 可编辑字段整体覆盖，下次执行时间交由分发器重算",
 		views.WithMethod(http.MethodPost, views.WithBodyInput[PeriodicReportPlanUpdateIn](), views.WithBodyOutput[PeriodicReportPlanItemOut]()))
 	// 启停报告计划 - 停用后不再按 cron 触发
-	periodicReportGroup.POST("/plan/:id/toggle", PeriodicReportPlanToggle)
+	periodicReportGroup.POST("/plan/:id/toggle", views.Bind(ctx.Deps, PeriodicReportPlanToggle))
 	// 启停报告计划元信息
 	views.RegisterApi(periodicReportGroup, "/plan/:id/toggle", "启停报告计划 - 停用后不再按 cron 触发",
 		views.WithMethod(http.MethodPost, views.WithBodyInput[PeriodicReportPlanToggleIn](), views.WithBodyOutput[PeriodicReportPlanItemOut]()))
 	// 删除报告计划 - 软删除计划
-	periodicReportGroup.POST("/plan/:id/delete", PeriodicReportPlanDelete)
+	periodicReportGroup.POST("/plan/:id/delete", views.Bind(ctx.Deps, PeriodicReportPlanDelete))
 	// 删除报告计划元信息
 	views.RegisterApi(periodicReportGroup, "/plan/:id/delete", "删除报告计划 - 软删除计划",
 		views.WithMethod(http.MethodPost))
 	// 立即执行报告计划 - 跳过 cron 直接投递一条生成任务（已到期计划返回 400）
-	periodicReportGroup.POST("/plan/:id/run", PeriodicReportPlanRun)
+	periodicReportGroup.POST("/plan/:id/run", views.Bind(ctx.Deps, PeriodicReportPlanRun))
 	// 立即执行报告计划元信息：写入能力，创建计划后由用户确认立即试用一次，运行产物按真实数据生成
 	views.RegisterApi(periodicReportGroup, "/plan/:id/run", "立即执行报告计划 - 跳过 cron 直接投递一条生成任务（已到期计划返回 400）",
 		views.WithMethod(http.MethodPost),
@@ -454,7 +445,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 报告运行记录列表查询 - 可按计划 / 状态过滤并分页
-	periodicReportGroup.POST("/run/list", PeriodicReportRunListGet)
+	periodicReportGroup.POST("/run/list", views.Bind(ctx.Deps, PeriodicReportRunListGet))
 	// 报告运行记录列表元信息
 	views.RegisterListApi[*views.PeriodicReportRunListGetSearchIn, *PeriodicReportRunListOut](periodicReportGroup, "/run/list", "报告运行记录列表查询 - 可按计划 / 状态过滤并分页",
 		views.WithCapability(views.CapabilityMeta{
@@ -467,7 +458,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 报告运行详情查询 - 含报告正文（对象缺失返回 404）
-	periodicReportGroup.POST("/run/:id/get", PeriodicReportRunDetailGet)
+	periodicReportGroup.POST("/run/:id/get", views.Bind(ctx.Deps, PeriodicReportRunDetailGet))
 	// 报告运行详情元信息
 	views.RegisterApi(periodicReportGroup, "/run/:id/get", "报告运行详情查询 - 含报告正文（对象缺失返回 404）",
 		views.WithMethod(http.MethodPost, views.WithBodyOutput[PeriodicReportRunDetailOut]()),
@@ -481,12 +472,12 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 删除报告运行记录 - 一并删除报告对象；运行中与已结束的记录均可删除
-	periodicReportGroup.POST("/run/:id/delete", PeriodicReportRunDelete)
+	periodicReportGroup.POST("/run/:id/delete", views.Bind(ctx.Deps, PeriodicReportRunDelete))
 	// 删除报告运行记录元信息
 	views.RegisterApi(periodicReportGroup, "/run/:id/delete", "删除报告运行记录 - 一并删除报告对象；运行中与已结束的记录均可删除",
 		views.WithMethod(http.MethodPost))
 	// 关注计划候选列表 - 分页返回可关注计划，并回填当前用户关注状态
-	periodicReportGroup.POST("/watch/list", PeriodicReportWatchListGet)
+	periodicReportGroup.POST("/watch/list", views.Bind(ctx.Deps, PeriodicReportWatchListGet))
 	// 关注计划候选列表元信息
 	views.RegisterApi(periodicReportGroup, "/watch/list", "关注计划候选列表 - 分页返回可关注计划，并回填当前用户关注状态",
 		views.WithMethod(http.MethodPost, views.WithBodyInput[views.PeriodicReportWatchListGetSearchIn](), views.WithBodyOutput[PeriodicReportWatchListOut]()),
@@ -500,12 +491,12 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 		}),
 	)
 	// 设置计划关注状态 - 幂等关注 / 取消关注
-	periodicReportGroup.POST("/watch/set", PeriodicReportWatchSet)
+	periodicReportGroup.POST("/watch/set", views.Bind(ctx.Deps, PeriodicReportWatchSet))
 	// 设置计划关注状态元信息
 	views.RegisterApi(periodicReportGroup, "/watch/set", "设置计划关注状态 - 幂等关注 / 取消关注",
 		views.WithMethod(http.MethodPost, views.WithBodyInput[PeriodicReportWatchSetIn]()))
 	// 报告中心信息流查询 - 仅返回关注计划的成功运行记录
-	periodicReportGroup.POST("/feed/list", PeriodicReportFeedListGet)
+	periodicReportGroup.POST("/feed/list", views.Bind(ctx.Deps, PeriodicReportFeedListGet))
 	// 报告中心信息流元信息
 	views.RegisterListApi[*views.PeriodicReportFeedListGetSearchIn, *PeriodicReportFeedListOut](periodicReportGroup, "/feed/list", "报告中心信息流查询 - 仅返回关注计划的成功运行记录",
 		views.WithCapability(views.CapabilityMeta{
@@ -523,30 +514,30 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 	// 连接解耦，刷新后经 render 重建历史、经 events?after= 续接实时增量。
 	// 同 path 的 GET/POST 元信息必须合并进单次 RegisterApi（其内部只注册一次 OPTIONS，重复注册同一
 	// path 的 OPTIONS 会使 gin 抛出路由冲突 panic）。
-	aiGroup.POST("/agent/:sessionID/chat", AgentChat)
+	aiGroup.POST("/agent/:sessionID/chat", views.Bind(ctx.Deps, AgentChat))
 	// 启动（或抢占）一轮对话元信息（SSE：仅注册请求体输入）
 	views.RegisterApi(aiGroup, "/agent/:sessionID/chat", "启动或抢占一轮 AI 助手对话（SSE）", views.WithMethod(http.MethodPost, views.WithBodyInput[AgentChatIn]()))
-	aiGroup.GET("/agent/:sessionID/render", AgentRender)
+	aiGroup.GET("/agent/:sessionID/render", views.Bind(ctx.Deps, AgentRender))
 	// 历史回放元信息（SSE：回放历史快照与挂起交互后结束）
 	views.RegisterApi(aiGroup, "/agent/:sessionID/render", "回放会话的历史快照与当前挂起交互（SSE）", views.WithMethod(http.MethodGet))
-	aiGroup.POST("/agent/:sessionID/action", AgentAction)
+	aiGroup.POST("/agent/:sessionID/action", views.Bind(ctx.Deps, AgentAction))
 	// 审批 / 问卷动作元信息（SSE：仅注册请求体输入）
 	views.RegisterApi(aiGroup, "/agent/:sessionID/action", "提交审批 / 问卷动作并续跑（SSE）", views.WithMethod(http.MethodPost, views.WithBodyInput[contract.ActionRequest]()))
-	aiGroup.POST("/agent/:sessionID/interaction/reopen", AgentInteractionReopen)
+	aiGroup.POST("/agent/:sessionID/interaction/reopen", views.Bind(ctx.Deps, AgentInteractionReopen))
 	// 重新审批 / 重新回答元信息（回退到该次交互的待处理状态，不重跑整轮回答）
 	views.RegisterApi(aiGroup, "/agent/:sessionID/interaction/reopen", "回退到某次审批 / 问卷交互的待处理状态（可重新决策 / 作答，不重跑整轮回答）", views.WithMethod(http.MethodPost, views.WithBodyInput[AgentInteractionReopenIn]()))
-	aiGroup.GET("/agent/:sessionID/events", AgentEvents)
+	aiGroup.GET("/agent/:sessionID/events", views.Bind(ctx.Deps, AgentEvents))
 	// 运行中重连订阅元信息（SSE：?after= 指定回放起点）
 	views.RegisterApi(aiGroup, "/agent/:sessionID/events", "运行中重连订阅后续事件（SSE，?after= 指定回放起点）", views.WithMethod(http.MethodGet))
-	aiGroup.POST("/agent/:sessionID/abort", AgentAbort)
+	aiGroup.POST("/agent/:sessionID/abort", views.Bind(ctx.Deps, AgentAbort))
 	// 中止当前回合元信息
 	views.RegisterApi(aiGroup, "/agent/:sessionID/abort", "中止当前回合（下发 turn.completed(cancelled) 并作废挂起现场）", views.WithMethod(http.MethodPost, views.WithBodyOutput[AgentCancelOut]()))
 	// 提示词优化 - 把当前诉求改写为更清晰、更易被正确理解的提问（单轮、非流式）
-	aiGroup.POST("/prompt/optimize", AgentPromptOptimize)
+	aiGroup.POST("/prompt/optimize", views.Bind(ctx.Deps, AgentPromptOptimize))
 	// 提示词优化元信息
 	views.RegisterApi(aiGroup, "/prompt/optimize", "优化用户提问的提示词 - 把当前诉求改写为更清晰、更易被正确理解的提问（单轮、非流式）", views.WithMethod(http.MethodPost, views.WithBodyInput[AgentPromptOptimizeIn](), views.WithBodyOutput[AgentPromptOptimizeOut]()))
 	// 查询 AI 助手运行状态：是否启用、各档位绑定模型与可用性、生效参数覆盖数量，可选附指定会话的回合状态快照。
-	aiGroup.POST("/status", AgentStatusGet)
+	aiGroup.POST("/status", views.Bind(ctx.Deps, AgentStatusGet))
 	views.RegisterApi(aiGroup, "/status", "查询 AI 助手运行状态：是否启用、各档位绑定模型与可用性、生效参数覆盖数量，可选附指定会话的回合状态快照。",
 		views.WithMethod(http.MethodPost, views.WithBodyInput[AgentStatusIn](), views.WithBodyOutput[AgentStatusOut]()),
 		views.WithCapability(views.CapabilityMeta{

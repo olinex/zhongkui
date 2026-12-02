@@ -36,38 +36,37 @@ func createNotificationChannelTestDB(t *testing.T) *database.DB {
 }
 
 // registerNotificationChannelTestRoutes 注册通知渠道管理路由（与 router.go 的注册保持一致）。
-func registerNotificationChannelTestRoutes(r *gin.Engine) {
+// 静态依赖经 views.Bind 在注册期注入，与生产装配一致。
+func registerNotificationChannelTestRoutes(r *gin.Engine, deps views.Deps) {
 	group := r.Group("/notification/channel")
 	{
-		group.POST("/list", NotificationChannelListGet)
+		group.POST("/list", views.Bind(deps, NotificationChannelListGet))
 		group.OPTIONS("/list", views.ListMetaGinHandler[*views.NotificationChannelListGetSearchIn, *NotificationChannelListOut]())
-		group.POST("/create", NotificationChannelCreate)
-		group.POST("/:id/get", NotificationChannelDetailGet)
-		group.POST("/:id/update", NotificationChannelUpdate)
-		group.POST("/delete", NotificationChannelBatchDelete)
-		group.POST("/enable", NotificationChannelBatchSetEnabled(true))
-		group.POST("/disable", NotificationChannelBatchSetEnabled(false))
+		group.POST("/create", views.Bind(deps, NotificationChannelCreate))
+		group.POST("/:id/get", views.Bind(deps, NotificationChannelDetailGet))
+		group.POST("/:id/update", views.Bind(deps, NotificationChannelUpdate))
+		group.POST("/delete", views.Bind(deps, NotificationChannelBatchDelete))
+		group.POST("/enable", views.Bind(deps, NotificationChannelBatchSetEnabled(true)))
+		group.POST("/disable", views.Bind(deps, NotificationChannelBatchSetEnabled(false)))
 		group.POST("/types", NotificationChannelTypesGet)
 	}
 }
 
 // setupNotificationChannelTestRouterWithNamespace 创建测试路由引擎，注入 i18n、日志、
 // 数据库与指定命名空间，用于验证多租户隔离。
+// 核心库经注册期依赖注入（请求作用域绑定由 deps.Core.Database(c) 保证），
+// 与生产装配一致，不再向上下文塞数据库连接。
 func setupNotificationChannelTestRouterWithNamespace(db *database.DB, namespace string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newTagRuleTestLogger()))
-	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
-		c.Next()
-	})
 	// 模拟生产环境 NamespaceMiddleware：固定注入指定命名空间
 	r.Use(func(c *gin.Context) {
 		c.Set(middlewares.NamespaceCtxName, namespace)
 		c.Next()
 	})
-	registerNotificationChannelTestRoutes(r)
+	registerNotificationChannelTestRoutes(r, views.Deps{Core: views.NewDBDeps(db)})
 	return r
 }
 

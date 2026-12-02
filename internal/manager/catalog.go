@@ -40,22 +40,9 @@ func newOfflineRegisterContext() (*gin.Engine, *views.RegisterContext) {
 		V1Group:           engine.Group("/api/v1"),
 		Authenticator:     noopMiddleware,
 		ForceAuthenticate: noopMiddleware,
-		Policy:            noopMiddleware,
-		RbacSync:          noopMiddleware,
-		Authorize:         noopMiddleware,
-		CoreDatabase:      noopMiddleware,
-		RawDatabase:       noopMiddleware,
-		S3:                noopMiddleware,
-		ObjectCache:       noopMiddleware,
-		Etcd:              noopMiddleware,
-		Namespace:         noopMiddleware,
-		PipelineInspector: noopMiddleware,
-		PipelineClient:    noopMiddleware,
-		TagRuleEngine:     noopMiddleware,
-		FeatureRegistry:   noopMiddleware,
-		MessagePool:       noopMiddleware,
-		SQLiteVTabPools:   noopMiddleware,
-		Ai:                noopMiddleware,
+		// 离线装配只需占位：租户链与固定 system 链各 6 个空操作中间件（与在线装配顺序一致）
+		TenantChain:       views.NewChain(noopMiddleware, noopMiddleware, noopMiddleware, noopMiddleware, noopMiddleware, noopMiddleware),
+		SystemTenantChain: views.NewChain(noopMiddleware, noopMiddleware, noopMiddleware, noopMiddleware, noopMiddleware, noopMiddleware),
 	}
 	return engine, rc
 }
@@ -64,7 +51,7 @@ func newOfflineRegisterContext() (*gin.Engine, *views.RegisterContext) {
 // 装配（CollectApiCatalog）必须共用本函数，新增/移除视图域只改此处，避免两份清单漂移。
 func registerViewRoutes(rc *views.RegisterContext) {
 	// 全局功能开关列表（公共接口，无需认证）：仅输出，无请求体。
-	rc.V1Group.POST("/features/list", rc.FeatureRegistry, views.FeaturesListGet)
+	rc.V1Group.POST("/features/list", views.Bind(rc.Deps, views.FeaturesListGet))
 	views.RegisterApi(rc.V1Group, "/features/list", "查询全部功能开关（key + 是否启用）",
 		views.WithMethod(http.MethodPost, views.WithBodyOutput[views.FeaturesListGetOut]()),
 		views.WithCapability(views.CapabilityMeta{

@@ -56,6 +56,7 @@ var RootCmd = &cobra.Command{
 
         provider.InjectOtelShutdowner(ctx, i)
         provider.InjectHealthServer(ctx, i)
+        provider.InjectHealthManager(i)
         provider.InjectCommand(i, cmd)
         provider.InjectViper(i)
         provider.InjectKeyDerivation(i)
@@ -143,7 +144,7 @@ var RootCmd = &cobra.Command{
 ```
 
 <a name="Execute"></a>
-## func [Execute](<https://gitee.com/olinex/zhongkui/blob/master/internal/cmd/root.go#L179>)
+## func [Execute](<https://gitee.com/olinex/zhongkui/blob/master/internal/cmd/root.go#L180>)
 
 ```go
 func Execute()

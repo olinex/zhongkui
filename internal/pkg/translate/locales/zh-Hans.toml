@@ -81,6 +81,7 @@
 1106 = "请求过于频繁，请稍后再试"
 1107 = "访问密钥无效或已过期"
 1108 = "该访问密钥不允许用于当前服务"
+1109 = "该访问密钥未绑定当前命名空间"
 1200 = "标签规则校验失败"
 1201 = "标签事件规则校验失败"
 1202 = "标签规则运行期校验失败"
@@ -105,6 +106,8 @@
 1408 = "目标命名空间为保留命名空间，禁止创建归属对象"
 1409 = "命名空间已暂停，数据保留，恢复后可继续使用"
 1410 = "邀请码不可用：不存在、已使用、已撤销、已过期或不属于当前账号"
+1411 = "该接口只允许在指定命名空间下调用"
+1412 = "当前账号不属于该命名空间"
 
 [error]
 emptyUrlParam = "URL参数`%s`不应为空"
@@ -264,6 +267,9 @@ other = "请输入有效期 TTL（如 8760h，0 表示永不过期）"
 
 ["cli.input.prompt.createAccessKeyInput.Domains"]
 other = "请输入可用领域（web 为管理端 API，reporter 为采集端上报）"
+
+["cli.input.prompt.createAccessKeyInput.Namespaces"]
+other = "请输入生效的命名空间（逗号分隔，如 default,acme）"
 
 ["cli.input.prompt.createUserInput.Superuser"]
 other = "是否为超级管理员？"
@@ -596,6 +602,15 @@ other = "  Domains:         [[.Value]]"
 
 [cli.user.access-key-domain-invalid]
 other = "访问密钥的可用领域取值非法：[[.Value]]（可选值：[[.Valid]]）"
+
+[cli.user.access-key-namespaces]
+other = "  Namespaces:      [[.Value]]"
+
+[cli.user.access-key-namespace-required]
+other = "必须为访问密钥指定至少一个生效的命名空间"
+
+[cli.user.access-key-namespace-not-found]
+other = "访问密钥要绑定的命名空间不存在：[[.Namespace]]"
 
 [cli.user.access-key-expired-at]
 other = "  ExpiredAt:       [[.Value]]"
@@ -1763,6 +1778,9 @@ other = "访问密钥自当前时刻起的有效期（0 表示永不过期）"
 
 [flag.create.access-key.domain]
 other = "访问密钥的可用领域（web 为管理端 Web API，reporter 为采集端上报服务，可重复传参；未指定时交互输入）"
+
+[flag.create.access-key.namespace]
+other = "访问密钥生效的命名空间（可重复传参；未指定时交互输入）"
 
 [flag.create.access-key.timeout]
 other = "数据库操作超时时间"

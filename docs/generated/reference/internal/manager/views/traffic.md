@@ -4,13 +4,13 @@
 
 ## Index
 
-- [func HttpTransportDetailGet\(c \*gin.Context\)](<#HttpTransportDetailGet>)
-- [func HttpTransportListGet\(c \*gin.Context\)](<#HttpTransportListGet>)
-- [func HttpTransportStackListGet\(c \*gin.Context\)](<#HttpTransportStackListGet>)
-- [func Ipv4TcpDetailGet\(c \*gin.Context\)](<#Ipv4TcpDetailGet>)
-- [func Ipv4TcpListGet\(c \*gin.Context\)](<#Ipv4TcpListGet>)
-- [func Ipv6TcpDetailGet\(c \*gin.Context\)](<#Ipv6TcpDetailGet>)
-- [func Ipv6TcpListGet\(c \*gin.Context\)](<#Ipv6TcpListGet>)
+- [func HttpTransportDetailGet\(c \*gin.Context, deps views.Deps\)](<#HttpTransportDetailGet>)
+- [func HttpTransportListGet\(c \*gin.Context, deps views.Deps\)](<#HttpTransportListGet>)
+- [func HttpTransportStackListGet\(c \*gin.Context, deps views.Deps\)](<#HttpTransportStackListGet>)
+- [func Ipv4TcpDetailGet\(c \*gin.Context, deps views.Deps\)](<#Ipv4TcpDetailGet>)
+- [func Ipv4TcpListGet\(c \*gin.Context, deps views.Deps\)](<#Ipv4TcpListGet>)
+- [func Ipv6TcpDetailGet\(c \*gin.Context, deps views.Deps\)](<#Ipv6TcpDetailGet>)
+- [func Ipv6TcpListGet\(c \*gin.Context, deps views.Deps\)](<#Ipv6TcpListGet>)
 - [func RegisterRoutes\(ctx \*views.RegisterContext\)](<#RegisterRoutes>)
 - [type HttpTransportDetailGetIn](<#HttpTransportDetailGetIn>)
 - [type HttpTransportListGetListItemOut](<#HttpTransportListGetListItemOut>)
@@ -28,7 +28,7 @@
 ## func [HttpTransportDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L835>)
 
 ```go
-func HttpTransportDetailGet(c *gin.Context)
+func HttpTransportDetailGet(c *gin.Context, deps views.Deps)
 ```
 
 HttpTransportDetailGet 处理 HTTP 传输详情查询请求 以中间件命名空间 \+ id 精确定位单条记录；列表投影后行详情/收藏样例/堆栈下钻等 消费方经此接口补齐全量字段
@@ -37,7 +37,7 @@ HttpTransportDetailGet 处理 HTTP 传输详情查询请求 以中间件命名�
 ## func [HttpTransportListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L472>)
 
 ```go
-func HttpTransportListGet(c *gin.Context)
+func HttpTransportListGet(c *gin.Context, deps views.Deps)
 ```
 
 HttpTransportListGet 处理 HTTP 传输列表查询请求 通过 HttpTransportListGetSearchIn 应用过滤、排序与分页，查询 raw 库（ClickHouse）中的传输数据， 以局部扫描容器承载 gorm 模型与 total 列，再映射为独立 Out 结构（含全部字段）
@@ -46,7 +46,7 @@ HttpTransportListGet 处理 HTTP 传输列表查询请求 通过 HttpTransportLi
 ## func [HttpTransportStackListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L529>)
 
 ```go
-func HttpTransportStackListGet(c *gin.Context)
+func HttpTransportStackListGet(c *gin.Context, deps views.Deps)
 ```
 
 HttpTransportStackListGet 处理 HTTP 传输关联网络堆栈列表查询请求 以 HttpTransport 携带的 traceId（\+ namespace/sessionId/时间范围）为键， 查询 raw 库（ClickHouse）中该 TCP 流的全部 NetworkStack 记录； 前端借助 HttpTransport.AppTailer 的 payload offset 与记录的 payloadStartOffset/payloadEndOffset 相交，定位请求/响应各自的数据包。
@@ -55,7 +55,7 @@ HttpTransportStackListGet 处理 HTTP 传输关联网络堆栈列表查询请求
 ## func [Ipv4TcpDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_ipv4_tcp.go#L365>)
 
 ```go
-func Ipv4TcpDetailGet(c *gin.Context)
+func Ipv4TcpDetailGet(c *gin.Context, deps views.Deps)
 ```
 
 Ipv4TcpDetailGet 处理 IPv4 TCP 包详情查询请求 以中间件命名空间 \+ id 精确定位单条记录；列表投影后行详情/收藏样例/堆栈下钻等 消费方经此接口补齐全量字段
@@ -64,7 +64,7 @@ Ipv4TcpDetailGet 处理 IPv4 TCP 包详情查询请求 以中间件命名空间 
 ## func [Ipv4TcpListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_ipv4_tcp.go#L193>)
 
 ```go
-func Ipv4TcpListGet(c *gin.Context)
+func Ipv4TcpListGet(c *gin.Context, deps views.Deps)
 ```
 
 Ipv4TcpListGet 处理 IPv4 TCP 包列表查询请求 通过 Ipv4TcpListGetSearchIn 应用过滤、排序与分页，查询 raw 库（ClickHouse）中的包数据， 以局部扫描容器承载 gorm 模型与 total 列，再映射为独立 Out 结构（含全部字段）
@@ -73,7 +73,7 @@ Ipv4TcpListGet 处理 IPv4 TCP 包列表查询请求 通过 Ipv4TcpListGetSearch
 ## func [Ipv6TcpDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_ipv6_tcp.go#L301>)
 
 ```go
-func Ipv6TcpDetailGet(c *gin.Context)
+func Ipv6TcpDetailGet(c *gin.Context, deps views.Deps)
 ```
 
 Ipv6TcpDetailGet 处理 IPv6 TCP 包详情查询请求 以中间件命名空间 \+ id 精确定位单条记录；列表投影后行详情/收藏样例/堆栈下钻等 消费方经此接口补齐全量字段
@@ -82,7 +82,7 @@ Ipv6TcpDetailGet 处理 IPv6 TCP 包详情查询请求 以中间件命名空间 
 ## func [Ipv6TcpListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_ipv6_tcp.go#L160>)
 
 ```go
-func Ipv6TcpListGet(c *gin.Context)
+func Ipv6TcpListGet(c *gin.Context, deps views.Deps)
 ```
 
 Ipv6TcpListGet 处理 IPv6 TCP 包列表查询请求 通过 Ipv6TcpListGetSearchIn 应用过滤、排序与分页，查询 raw 库（ClickHouse）中的包数据， 以局部扫描容器承载 gorm 模型与 total 列，再映射为独立 Out 结构（含全部字段）

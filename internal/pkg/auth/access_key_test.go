@@ -10,11 +10,12 @@ import (
 
 // fakeAccessKey 是 AccessKey 接口的测试实现。
 type fakeAccessKey struct {
-	userID    string
-	enabled   bool
-	secret    string
-	expiredAt *time.Time
-	domains   []string
+	userID     string
+	enabled    bool
+	secret     string
+	expiredAt  *time.Time
+	domains    []string
+	namespaces []string
 }
 
 // UserID 返回密钥所属用户标识。
@@ -31,6 +32,9 @@ func (f *fakeAccessKey) ExpiredAt() *time.Time { return f.expiredAt }
 
 // Domains 返回密钥可用领域。
 func (f *fakeAccessKey) Domains() []string { return f.domains }
+
+// Namespaces 返回密钥生效的命名空间。
+func (f *fakeAccessKey) Namespaces() []string { return f.namespaces }
 
 // fakeAccessKeyPool 是 AccessKeyPool 接口的测试实现，记录最后访问时间的更新次数。
 type fakeAccessKeyPool struct {
@@ -112,6 +116,31 @@ func TestPrincipalHasDomain(t *testing.T) {
 	})
 }
 
+// TestPrincipalHasNamespace 验证凭据主体的命名空间上限判定（空集失败关闭）。
+func TestPrincipalHasNamespace(t *testing.T) {
+	Convey("Principal.HasNamespace 命名空间判定", t, func() {
+		principal := &Principal{UserID: "user-1", Namespaces: []string{"tenant-a"}}
+
+		Convey("命中命名空间时返回 true", func() {
+			So(principal.HasNamespace("tenant-a"), ShouldBeTrue)
+		})
+
+		Convey("未命中命名空间时返回 false", func() {
+			So(principal.HasNamespace("tenant-b"), ShouldBeFalse)
+			So(principal.HasNamespace(""), ShouldBeFalse)
+		})
+
+		Convey("命名空间为空集时一律返回 false", func() {
+			So((&Principal{UserID: "user-2"}).HasNamespace("tenant-a"), ShouldBeFalse)
+		})
+
+		Convey("nil receiver 返回 false", func() {
+			var nilPrincipal *Principal
+			So(nilPrincipal.HasNamespace("tenant-a"), ShouldBeFalse)
+		})
+	})
+}
+
 // TestAuthenticateAccessKey 验证认证成功后返回的用户标识与可用领域，且签名校验行为不变。
 func TestAuthenticateAccessKey(t *testing.T) {
 	const method = "/test.Service/Method"
@@ -119,14 +148,15 @@ func TestAuthenticateAccessKey(t *testing.T) {
 
 	Convey("AuthenticateAccessKey 返回凭据主体", t, func() {
 		key := &fakeAccessKey{
-			userID:  "user-1",
-			enabled: true,
-			secret:  "test-secret",
-			domains: []string{DomainWeb, DomainReporter},
+			userID:     "user-1",
+			enabled:    true,
+			secret:     "test-secret",
+			domains:    []string{DomainWeb, DomainReporter},
+			namespaces: []string{"tenant-a"},
 		}
 		pool := &fakeAccessKeyPool{key: key}
 
-		Convey("签名合法时返回用户标识与领域", func() {
+		Convey("签名合法时返回用户标识、领域与命名空间", func() {
 			token, err := NewAccessKeyToken(key.secret, "ak-1", method, now.UnixMilli())
 			So(err, ShouldBeNil)
 
@@ -136,6 +166,8 @@ func TestAuthenticateAccessKey(t *testing.T) {
 			So(principal.UserID, ShouldEqual, "user-1")
 			So(principal.Domains, ShouldResemble, []string{DomainWeb, DomainReporter})
 			So(principal.HasDomain(DomainReporter), ShouldBeTrue)
+			So(principal.Namespaces, ShouldResemble, []string{"tenant-a"})
+			So(principal.HasNamespace("tenant-a"), ShouldBeTrue)
 			So(pool.updatedTimes, ShouldEqual, 1)
 		})
 

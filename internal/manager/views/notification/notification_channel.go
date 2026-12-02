@@ -139,7 +139,7 @@ func NotificationChannelTypesGet(c *gin.Context) {
 // NotificationChannelListGet 处理获取通知渠道列表的请求。
 // 支持分页、排序与过滤（时间/名称/类型/启用状态），仅返回当前命名空间内的渠道。
 // 查询按 gorm 模型扫描（config 经 crypto 序列化器读取），再映射为接口层 Out 结构。
-func NotificationChannelListGet(c *gin.Context) {
+func NotificationChannelListGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -158,7 +158,7 @@ func NotificationChannelListGet(c *gin.Context) {
 		core.NotificationChannel
 		utils.BaseTotalOut
 	}
-	db := middlewares.GetCoreDatabase(c).Model(&core.NotificationChannel{}).Where("namespace_name = ?", namespace)
+	db := deps.Core.Database(c).Model(&core.NotificationChannel{}).Where("namespace_name = ?", namespace)
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -187,7 +187,7 @@ func NotificationChannelListGet(c *gin.Context) {
 
 // NotificationChannelCreate 处理创建通知渠道的请求。
 // 创建前校验渠道类型必须为 message.Types() 中已注册的类型；渠道归属当前请求命名空间。
-func NotificationChannelCreate(c *gin.Context) {
+func NotificationChannelCreate(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -224,7 +224,7 @@ func NotificationChannelCreate(c *gin.Context) {
 		Config:        serializer.NewCrypto([]byte(in.Config)),
 		Description:   in.Description,
 	}
-	if err := middlewares.GetCoreDatabase(c).WithContext(c).Create(instance).Error; err != nil {
+	if err := deps.Core.Database(c).Create(instance).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
@@ -233,7 +233,7 @@ func NotificationChannelCreate(c *gin.Context) {
 
 // NotificationChannelDetailGet 处理获取通知渠道详情的请求。
 // 仅允许访问当前命名空间内的渠道，不存在时返回 404。
-func NotificationChannelDetailGet(c *gin.Context) {
+func NotificationChannelDetailGet(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -243,7 +243,7 @@ func NotificationChannelDetailGet(c *gin.Context) {
 		return
 	}
 	instance := core.NotificationChannel{}
-	if err := middlewares.GetCoreDatabase(c).WithContext(c).
+	if err := deps.Core.Database(c).
 		Where("id = ? AND namespace_name = ?", id, namespace).
 		First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -258,7 +258,7 @@ func NotificationChannelDetailGet(c *gin.Context) {
 
 // NotificationChannelUpdate 处理更新通知渠道的请求。
 // 渠道名称与类型不可变，仅更新启用状态、配置与描述；仅允许更新当前命名空间内的渠道。
-func NotificationChannelUpdate(c *gin.Context) {
+func NotificationChannelUpdate(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -267,9 +267,9 @@ func NotificationChannelUpdate(c *gin.Context) {
 	if !ok {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	instance := core.NotificationChannel{}
-	if err := db.WithContext(c).Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -307,7 +307,7 @@ func NotificationChannelUpdate(c *gin.Context) {
 // NotificationChannelBatchDelete 批量删除通知渠道。
 // 逐条复用原 notificationChannelDelete 语义；渠道不存在（或不属于当前命名空间）
 // 视为成功跳过（幂等）。
-func NotificationChannelBatchDelete(c *gin.Context) {
+func NotificationChannelBatchDelete(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return
@@ -321,12 +321,12 @@ func NotificationChannelBatchDelete(c *gin.Context) {
 	if !views.ValidFlexLen(c, ids) {
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	views.BatchExecute(c, ids,
 		func(id uint64) string { return strconv.FormatUint(id, 10) },
 		func(id uint64) error {
 			instance := core.NotificationChannel{}
-			if err := db.WithContext(c).Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+			if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
 					return nil // 不存在视为成功跳过
 				}
@@ -336,7 +336,7 @@ func NotificationChannelBatchDelete(c *gin.Context) {
 				// 占位符渠道为系统固定数据，禁止删除
 				return response.CreateNotificationChannelBuiltinError(instance.Name)
 			}
-			return db.WithContext(c).Where("id = ? AND namespace_name = ?", instance.ID, namespace).Delete(&core.NotificationChannel{}).Error
+			return db.Where("id = ? AND namespace_name = ?", instance.ID, namespace).Delete(&core.NotificationChannel{}).Error
 		},
 	)
 }
@@ -344,8 +344,8 @@ func NotificationChannelBatchDelete(c *gin.Context) {
 // NotificationChannelBatchSetEnabled 批量启用/停用通知渠道。
 // 逐条复用原 notificationChannelSetEnabled 语义：幂等短路（已处于目标状态直接成功）+ Update；
 // 渠道不存在（或不属于当前命名空间）视为成功跳过（幂等）。
-func NotificationChannelBatchSetEnabled(enabled bool) gin.HandlerFunc {
-	return func(c *gin.Context) {
+func NotificationChannelBatchSetEnabled(enabled bool) views.HandlerFunc {
+	return func(c *gin.Context, deps views.Deps) {
 		namespace, ok := middlewares.RequireNamespace(c)
 		if !ok {
 			return
@@ -359,12 +359,12 @@ func NotificationChannelBatchSetEnabled(enabled bool) gin.HandlerFunc {
 		if !views.ValidFlexLen(c, ids) {
 			return
 		}
-		db := middlewares.GetCoreDatabase(c)
+		db := deps.Core.Database(c)
 		views.BatchExecute(c, ids,
 			func(id uint64) string { return strconv.FormatUint(id, 10) },
 			func(id uint64) error {
 				instance := core.NotificationChannel{}
-				if err := db.WithContext(c).Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+				if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
 					if errors.Is(err, gorm.ErrRecordNotFound) {
 						return nil // 不存在视为成功跳过
 					}
@@ -373,7 +373,7 @@ func NotificationChannelBatchSetEnabled(enabled bool) gin.HandlerFunc {
 				if instance.Enabled == enabled {
 					return nil // 幂等短路
 				}
-				return db.WithContext(c).Model(&core.NotificationChannel{}).
+				return db.Model(&core.NotificationChannel{}).
 					Where("id = ? AND namespace_name = ?", instance.ID, namespace).
 					Update("enabled", enabled).Error
 			},

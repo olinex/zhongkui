@@ -68,10 +68,10 @@ type LlmBindingSetIn struct {
 // 槽位可用性以 AI 运行时快照为权威（含「模型被禁用」「类型不符」的判定），
 // 绑定记录 ID 取自 llm_bindings；整体可用性与不可用原因取快照的判定结果
 // （不可用原因按请求语言本地化）；另附带知识库索引列当前维度，供运维绑定前预知目标维度。
-func LlmBindingListGet(c *gin.Context) {
-	snap := middlewares.GetAiRuntime(c).Snapshot()
+func LlmBindingListGet(c *gin.Context, deps views.Deps) {
+	snap := deps.Ai.Snapshot()
 	infos := snap.Slots()
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	var bindings []aimodel.LlmBinding
 	if err := db.Find(&bindings).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -120,7 +120,7 @@ func LlmBindingListGet(c *gin.Context) {
 // embedding 槽位额外做一次真实维度兼容性校验（探测端点实际输出维度与
 // knowledge_chunks.embedding 列维度是否兼容，不兼容即 400 拒绝、不写绑定），通过后把
 // 已验证维度写回模型记录（后端管理的只读缓存）；成功后在提交后置动作中重建运行时并广播变更。
-func LlmBindingSet(c *gin.Context) {
+func LlmBindingSet(c *gin.Context, deps views.Deps) {
 	raw, ok := views.GetRawParam(c, "slot")
 	if !ok {
 		return
@@ -139,7 +139,7 @@ func LlmBindingSet(c *gin.Context) {
 		response.CreateBadBodyMessageError("llmBindingModelIDInvalid").AbortWithGinH(c)
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	instance := aimodel.LlmModel{}
 	if err := db.First(&instance, in.ModelID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -165,7 +165,7 @@ func LlmBindingSet(c *gin.Context) {
 			response.CreateAccidentError(err).AbortWithGinH(c)
 			return
 		}
-		verified, err := verifyEmbeddingCompat(c, cfg)
+		verified, err := verifyEmbeddingCompat(c, deps, cfg)
 		if err != nil {
 			// 维度不兼容属于「请求体合法、冲突在于系统当前索引维度」的配置性拒绝，
 			// 用专门的业务码（并附含修复步骤的详情）；端点不可达 / 凭据无效等错误
@@ -202,14 +202,14 @@ func LlmBindingSet(c *gin.Context) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	afterConfigWrite(c, change.ChangeKindBinding, string(slot))
+	afterConfigWrite(c, deps, change.ChangeKindBinding, string(slot))
 	response.SimpleOK.AbortWithGinH(c)
 }
 
 // LlmBindingUnbind 处理解绑档位的请求。
 // 删除该槽位的绑定记录（不存在时视为已解绑，幂等）；成功后在提交后置动作中重建运行时
 // 并广播变更。
-func LlmBindingUnbind(c *gin.Context) {
+func LlmBindingUnbind(c *gin.Context, deps views.Deps) {
 	raw, ok := views.GetRawParam(c, "slot")
 	if !ok {
 		return
@@ -219,10 +219,10 @@ func LlmBindingUnbind(c *gin.Context) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	if err := middlewares.GetCoreDatabase(c).Where("slot = ?", string(slot)).Delete(&aimodel.LlmBinding{}).Error; err != nil {
+	if err := deps.Core.Database(c).Where("slot = ?", string(slot)).Delete(&aimodel.LlmBinding{}).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	afterConfigWrite(c, change.ChangeKindBinding, string(slot))
+	afterConfigWrite(c, deps, change.ChangeKindBinding, string(slot))
 	response.SimpleOK.AbortWithGinH(c)
 }

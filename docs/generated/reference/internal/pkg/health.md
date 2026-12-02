@@ -8,6 +8,10 @@
 - [func DescribeConfig\(\) config.ConfigDescriptions](<#DescribeConfig>)
 - [type Config](<#Config>)
   - [func ExtractConfig\(v \*viper.Viper, validate \*validator.Validate\) \(\*Config, error\)](<#ExtractConfig>)
+- [type Manager](<#Manager>)
+  - [func NewManager\(cfg \*Config, client \*etcd.EtcdClient, dependencies \*status.Registry\) \*Manager](<#NewManager>)
+  - [func \(m \*Manager\) Dependencies\(ctx context.Context\) \[\]status.Status](<#Manager.Dependencies>)
+  - [func \(m \*Manager\) Services\(ctx context.Context\) \(\[\]ServiceInfo, error\)](<#Manager.Services>)
 - [type RegistryConfig](<#RegistryConfig>)
 - [type Server](<#Server>)
   - [func NewServer\(cfg \*Config, reg \*status.Registry, etcdClient \*etcd.EtcdClient\) \*Server](<#NewServer>)
@@ -67,6 +71,44 @@ func ExtractConfig(v *viper.Viper, validate *validator.Validate) (*Config, error
 ```
 
 ExtractConfig 从 Viper 实例中提取并校验健康探针配置。
+
+<a name="Manager"></a>
+## type [Manager](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/manager.go#L21-L28>)
+
+Manager 是健康观测的查询入口：封装 etcd 服务目录查询与依赖探测登记表， 供管理端运维接口消费。配置、etcd 客户端与登记表均在装配期注入， 调用方只表达「要什么」，不感知 etcd 键布局与具体探测实现。
+
+```go
+type Manager struct {
+    // contains filtered or unexported fields
+}
+```
+
+<a name="NewManager"></a>
+### func [NewManager](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/manager.go#L31>)
+
+```go
+func NewManager(cfg *Config, client *etcd.EtcdClient, dependencies *status.Registry) *Manager
+```
+
+NewManager 由装配层用配置、etcd 客户端与探测登记表构造健康管理器。
+
+<a name="Manager.Dependencies"></a>
+### func \(\*Manager\) [Dependencies](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/manager.go#L56>)
+
+```go
+func (m *Manager) Dependencies(ctx context.Context) []status.Status
+```
+
+Dependencies 触发一次全量外部依赖探测并返回结果（顺序与登记表注册顺序一致）。
+
+<a name="Manager.Services"></a>
+### func \(\*Manager\) [Services](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/manager.go#L37>)
+
+```go
+func (m *Manager) Services(ctx context.Context) ([]ServiceInfo, error)
+```
+
+Services 读取 etcd 服务目录，返回当前在线的服务实例状态。 单条记录反序列化失败视为脏数据，跳过而不影响其余实例。
 
 <a name="RegistryConfig"></a>
 ## type [RegistryConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/config.go#L25-L33>)

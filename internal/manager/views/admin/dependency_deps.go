@@ -3,13 +3,12 @@ package admin
 import (
 	// 第三方
 	"github.com/gin-gonic/gin"
-	"github.com/samber/do/v2"
 
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/manager/response"
+	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 	"zhongkuisec.com/zhongkui/internal/pkg/status"
-	"zhongkuisec.com/zhongkui/internal/provider"
 )
 
 // DependencyItemOut 单个外部依赖状态输出项。
@@ -50,20 +49,12 @@ func newDependencyItemOut(st status.Status) DependencyItemOut {
 	}
 }
 
-// DependencyListGet 处理依赖状态列表请求；返回全量外部依赖状态。
-// 由于需访问注入器构造探测注册表，返回 gin.HandlerFunc 闭包。
-func DependencyListGet(i do.Injector) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		reg, err := provider.NewDependencyRegistry(c, i)
-		if err != nil {
-			response.CreateAccidentError(err).AbortWithGinH(c)
-			return
-		}
-		results := reg.Run(c)
-		out := make([]DependencyItemOut, 0, len(results))
-		for _, st := range results {
-			out = append(out, newDependencyItemOut(st))
-		}
-		response.SimpleOK.AbortWithGinW(c, DependencyListOut{Items: out})
+// DependencyListGet 处理依赖状态列表请求；经健康管理器触发全量依赖探测。
+func DependencyListGet(c *gin.Context, deps views.Deps) {
+	results := deps.Health.Dependencies(c)
+	out := make([]DependencyItemOut, 0, len(results))
+	for _, st := range results {
+		out = append(out, newDependencyItemOut(st))
 	}
+	response.SimpleOK.AbortWithGinW(c, DependencyListOut{Items: out})
 }

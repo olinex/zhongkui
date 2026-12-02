@@ -12,6 +12,7 @@ import (
 
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
+	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/manager/views/utils"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -37,7 +38,7 @@ type UserSelfInvitationRedeemOut struct {
 // 兑换是一次性动作：先以条件更新抢占邀请（used_at 为空才成功），再写成员关系；
 // 成员关系写入失败时回滚抢占，使邀请仍可重试。
 // 兑换成功后把当前命名空间切到邀请所属命名空间，免去登录后还要手动切换。
-func UserSelfInvitationRedeem(c *gin.Context) {
+func UserSelfInvitationRedeem(c *gin.Context, deps views.Deps) {
 	var in UserSelfInvitationRedeemIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
@@ -48,7 +49,7 @@ func UserSelfInvitationRedeem(c *gin.Context) {
 		codeErr.AbortWithGinH(c)
 		return
 	}
-	db := middlewares.GetCoreDatabase(c)
+	db := deps.Core.Database(c)
 	enforcer := middlewares.GetRbacPolicy(c)
 
 	var invitation core.NamespaceInvitation
@@ -66,7 +67,9 @@ func UserSelfInvitationRedeem(c *gin.Context) {
 		return
 	}
 	// 邀请所属命名空间已暂停时不允许兑换：否则兑换成功的账号立刻处处 1409，
-	// 表现为「邀请码坏了」而不是「租户已暂停」
+	// 表现为「邀请码坏了」而不是「租户已暂停」。
+	// 注意这里校验的是「资源自带的命名空间」，不是当前请求所属命名空间（本接口为账号级路由，
+	// 不经过 Namespace/Tenant 中间件），因此不能改为信任中间件结果。
 	if status, ok := core.NamespaceStatus(invitation.NamespaceName); !ok {
 		response.ErrInvitationInvalid.AbortWithGinH(c)
 		return
@@ -125,7 +128,7 @@ func UserSelfInvitationRedeem(c *gin.Context) {
 	}
 
 	// 成员关系变更：广播通知其它副本重载策略
-	middlewares.BroadcastRbacChange(c, "invitation-redeem")
+	middlewares.BroadcastRbacChange(c, deps.RbacSync, "invitation-redeem")
 	response.SimpleOK.AbortWithGinW(c, UserSelfInvitationRedeemOut{
 		Namespace: invitation.NamespaceName,
 		GroupName: group.Name,

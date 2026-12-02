@@ -16,6 +16,7 @@ import (
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
+	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/message"
@@ -28,14 +29,14 @@ func createNotificationTemplateTestDB(t *testing.T) *database.DB {
 }
 
 // registerNotificationTemplateTestRoutes 注册通知模板管理路由（与 router.go 的注册保持一致）。
-func registerNotificationTemplateTestRoutes(admin *gin.RouterGroup) {
+func registerNotificationTemplateTestRoutes(admin *gin.RouterGroup, deps views.Deps) {
 	group := admin.Group("/notification/template")
 	{
-		group.POST("/list", NotificationTemplateListGet)
-		group.POST("/create", NotificationTemplateCreate)
-		group.POST("/update", NotificationTemplateUpdate)
-		group.POST("/restore-default", NotificationTemplateRestoreDefault)
-		group.POST("/render-test", NotificationTemplateRenderTest)
+		group.POST("/list", views.Bind(deps, NotificationTemplateListGet))
+		group.POST("/create", views.Bind(deps, NotificationTemplateCreate))
+		group.POST("/update", views.Bind(deps, NotificationTemplateUpdate))
+		group.POST("/restore-default", views.Bind(deps, NotificationTemplateRestoreDefault))
+		group.POST("/render-test", views.Bind(deps, NotificationTemplateRenderTest))
 	}
 }
 
@@ -45,17 +46,16 @@ func setupNotificationTemplateTestRouter(db *database.DB, namespace string) *gin
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newTagRuleTestLogger()))
-	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
-		c.Next()
-	})
 	// 模拟生产环境 NamespaceMiddleware：固定注入指定命名空间
 	r.Use(func(c *gin.Context) {
 		c.Set(middlewares.NamespaceCtxName, namespace)
 		c.Next()
 	})
-	r.Use(middlewares.MessagePoolMiddleware(message.NewPool()))
-	registerNotificationTemplateTestRoutes(r.Group(""))
+	// 核心库与消息池经注册期依赖注入，与生产装配一致
+	registerNotificationTemplateTestRoutes(r.Group(""), views.Deps{
+		Core:        views.NewDBDeps(db),
+		MessagePool: message.NewPool(),
+	})
 	return r
 }
 

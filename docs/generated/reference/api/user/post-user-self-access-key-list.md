@@ -24,7 +24,11 @@
 | accessKeySecret | string | - | - | - | - |
 | description | string | - | - | - | - |
 | domains | []string | - | - | - | - |
+| namespaces | []string | - | - | - | - |
 | expiredAt | time.Time | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | lastAccessAt | time.Time | - | - | - | - |
 
 ## 响应示例
@@ -36,6 +40,7 @@
   "accessKeySecret": "<accessKeySecret>",
   "description": "string",
   "domains": ["string"],
+  "namespaces": ["string"],
   "expiredAt": "1970-01-01T00:00:00Z",
   "lastAccessAt": "1970-01-01T00:00:00Z"
 }

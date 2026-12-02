@@ -7,6 +7,11 @@ func (m *AccessKey) TableName() string {
 	return "access_keys"
 }
 
+// TableName 返回 AccessKeyNamespace 对应的数据库表名。
+func (m *AccessKeyNamespace) TableName() string {
+	return "access_key_namespaces"
+}
+
 // TableName 返回 Capturer 对应的数据库表名。
 func (m *Capturer) TableName() string {
 	return "capturers"

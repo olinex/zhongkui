@@ -13,6 +13,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/ai/change"
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
+	"zhongkuisec.com/zhongkui/internal/manager/views"
 	aimodel "zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	pkgllm "zhongkuisec.com/zhongkui/internal/pkg/llm"
@@ -23,8 +24,8 @@ import (
 // 与判定规则见该函数），本函数只负责取列维度：列不可用时返回按请求语言本地化的 400 拒绝，
 // 其余探测与判定失败转成错误。二者同为「绑定 embedding 档位」的前置校验：不兼容时由调用方
 // 以 400 拒绝请求。
-func verifyEmbeddingCompat(c *gin.Context, cfg pkgllm.ModelConfig) (int, error) {
-	db := middlewares.GetCoreDatabase(c)
+func verifyEmbeddingCompat(c *gin.Context, deps views.Deps, cfg pkgllm.ModelConfig) (int, error) {
+	db := deps.Core.Database(c)
 	colDim, found, err := llminfra.ChunkEmbeddingDimension(c, db)
 	if err != nil {
 		return 0, errors.WithStack(err)
@@ -74,11 +75,11 @@ func modelConfigOf(m *aimodel.LlmModel) (pkgllm.ModelConfig, error) {
 // 先整体重建本进程的 AI 运行时（配置立即生效），再经 etcd 广播变更事件通知其他
 // manager 实例失效本地快照。两步均为 best-effort：失败仅记录告警，不阻断已提交的业务
 // 变更（DB 已提交；重建失败时运行时按 AI 运行时约定保留上一可用快照）。
-func afterConfigWrite(c *gin.Context, kind change.ChangeKind, name string) {
-	if err := middlewares.GetAiRuntime(c).Invalidate(c); err != nil {
+func afterConfigWrite(c *gin.Context, deps views.Deps, kind change.ChangeKind, name string) {
+	if err := deps.Ai.Invalidate(c); err != nil {
 		middlewares.GetLogger(c).Warnf(c, nil, "ai runtime rebuild failed after %s write, name=%s, err=%v", kind, name, err)
 	}
-	if err := change.BroadcastChange(c, middlewares.GetEtcdClient(c), &change.ChangeEvent{Kind: kind, Name: name}); err != nil {
+	if err := change.BroadcastChange(c, deps.Etcd, &change.ChangeEvent{Kind: kind, Name: name}); err != nil {
 		middlewares.GetLogger(c).Warnf(c, nil, "broadcast ai change failed, kind=%s, name=%s, err=%v", kind, name, err)
 	}
 }

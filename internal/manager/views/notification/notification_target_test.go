@@ -67,19 +67,19 @@ func insertTestNamespace(db *database.DB, name string) {
 }
 
 // registerNotificationTargetTestRoutes 注册通知目标管理路由（与 router.go 的注册保持一致）。
-func registerNotificationTargetTestRoutes(r *gin.Engine) {
+func registerNotificationTargetTestRoutes(r *gin.Engine, deps views.Deps) {
 	admin := r.Group("/notification/target")
 	{
-		admin.POST("/list", NotificationTargetListGet)
+		admin.POST("/list", views.Bind(deps, NotificationTargetListGet))
 		admin.OPTIONS("/list", views.ListMetaGinHandler[*views.NotificationTargetListGetSearchIn, *NotificationTargetListOut]())
-		admin.POST("/create", NotificationTargetCreate)
-		admin.POST("/:id/get", NotificationTargetDetailGet)
-		admin.POST("/:id/update", NotificationTargetUpdate)
-		admin.POST("/delete", NotificationTargetBatchDelete)
-		admin.POST("/enable", NotificationTargetBatchSetEnabled(true))
-		admin.POST("/disable", NotificationTargetBatchSetEnabled(false))
-		admin.POST("/:id/test-send", NotificationTargetTestSend)
-		admin.POST("/:id/send", NotificationTargetSend)
+		admin.POST("/create", views.Bind(deps, NotificationTargetCreate))
+		admin.POST("/:id/get", views.Bind(deps, NotificationTargetDetailGet))
+		admin.POST("/:id/update", views.Bind(deps, NotificationTargetUpdate))
+		admin.POST("/delete", views.Bind(deps, NotificationTargetBatchDelete))
+		admin.POST("/enable", views.Bind(deps, NotificationTargetBatchSetEnabled(true)))
+		admin.POST("/disable", views.Bind(deps, NotificationTargetBatchSetEnabled(false)))
+		admin.POST("/:id/test-send", views.Bind(deps, NotificationTargetTestSend))
+		admin.POST("/:id/send", views.Bind(deps, NotificationTargetSend))
 	}
 }
 
@@ -89,17 +89,13 @@ func setupNotificationTargetTestRouter(db *database.DB, namespace string) *gin.E
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newTagRuleTestLogger()))
-	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
-		c.Next()
-	})
 	// 模拟生产环境 NamespaceMiddleware：固定注入指定命名空间
 	r.Use(func(c *gin.Context) {
 		c.Set(middlewares.NamespaceCtxName, namespace)
 		c.Next()
 	})
-	r.Use(middlewares.MessagePoolMiddleware(message.NewPool()))
-	registerNotificationTargetTestRoutes(r)
+	// 核心库与消息池经注册期依赖注入，与生产装配一致
+	registerNotificationTargetTestRoutes(r, views.Deps{Core: views.NewDBDeps(db), MessagePool: message.NewPool()})
 	return r
 }
 
@@ -523,22 +519,18 @@ func newFakePipelineClient(f *fakePipelineEnqueuer) *pipeline.Client {
 }
 
 // setupNotificationTargetSendRouter 创建用于 /send 路由的测试引擎，
-// 与 setupNotificationTargetTestRouter 一致，但追加注入假 pipeline 投递客户端中间件。
+// 与 setupNotificationTargetTestRouter 一致，但以注册期依赖注入假 pipeline 投递客户端。
 func setupNotificationTargetSendRouter(db *database.DB, namespace string, enq *fakePipelineEnqueuer) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newTagRuleTestLogger()))
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
-		c.Next()
-	})
-	r.Use(func(c *gin.Context) {
 		c.Set(middlewares.NamespaceCtxName, namespace)
 		c.Next()
 	})
-	r.Use(middlewares.PipelineClientMiddleware(newFakePipelineClient(enq)))
-	r.POST("/notification/target/:id/send", NotificationTargetSend)
+	deps := views.Deps{Core: views.NewDBDeps(db), PipelineClient: newFakePipelineClient(enq)}
+	r.POST("/notification/target/:id/send", views.Bind(deps, NotificationTargetSend))
 	return r
 }
 

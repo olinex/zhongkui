@@ -250,11 +250,34 @@ func (j *JwtAuthenticator) Match(c *gin.Context) bool {
 
 // AuthenticateRequest 认证当前请求，满足 CredentialAuthenticator 接口：
 // 令牌缺失或非法时统一返回 response.ErrJwtBadToken，由聚合器终止请求。
-func (j *JwtAuthenticator) AuthenticateRequest(c *gin.Context) (*core.User, *response.CodeError) {
-	if user := j.Authenticate(c); user != nil {
-		return user, nil
+//
+// 租户范围门禁与凭据校验同层：租户级路由（namespace 非空）要求账号在该命名空间具备成员关系
+// （g 行，含 "*" 通配），否则以 response.ErrNamespaceMembershipRequired 拒绝。认证期只回答
+// 「账号能否进入该租户」，具体接口能否调用仍由 Authorize 的 p 行判定，两者取交集。
+//
+// 参数:
+//   - c: Gin 上下文
+//   - namespace: 本次请求所属的租户命名空间；空串表示账号级路由，不做租户范围判定
+//
+// 返回:
+//   - *core.User: 认证成功的用户对象
+//   - *response.CodeError: 认证失败返回 response.ErrJwtBadToken；不属于该命名空间返回
+//     response.ErrNamespaceMembershipRequired
+func (j *JwtAuthenticator) AuthenticateRequest(c *gin.Context, namespace string) (*core.User, *response.CodeError) {
+	user := j.Authenticate(c)
+	if user == nil {
+		return nil, response.ErrJwtBadToken
 	}
-	return nil, response.ErrJwtBadToken
+	if namespace != "" {
+		member, err := core.IsNamespaceMember(j.db, user.UnionID.String(), namespace)
+		if err != nil {
+			return nil, response.CreateAccidentError(err)
+		}
+		if !member {
+			return nil, response.ErrNamespaceMembershipRequired
+		}
+	}
+	return user, nil
 }
 
 // Sign 为用户创建 JWT 令牌

@@ -41,27 +41,23 @@ func setupTagRuleSampleTestRouterWithNamespace(db *database.DB, namespace string
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newTagRuleTestLogger()))
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.CoreDatabaseCtxName, db)
-		c.Next()
-	})
-	r.Use(func(c *gin.Context) {
 		c.Set(middlewares.NamespaceCtxName, namespace)
 		c.Next()
 	})
-	registerTagRuleSampleTestRoutes(r)
+	registerTagRuleSampleTestRoutes(r, views.Deps{Core: views.NewDBDeps(db)})
 	return r
 }
 
 // registerTagRuleSampleTestRoutes 注册标签规则样例管理路由（与 router.go 的注册保持一致）。
-func registerTagRuleSampleTestRoutes(r *gin.Engine) {
+func registerTagRuleSampleTestRoutes(r *gin.Engine, deps views.Deps) {
 	admin := r.Group("/tag-event")
 	{
-		admin.POST("/tag-rule-sample/list", TagRuleSampleListGet)
+		admin.POST("/tag-rule-sample/list", views.Bind(deps, TagRuleSampleListGet))
 		admin.OPTIONS("/tag-rule-sample/list", views.ListMetaGinHandler[*views.TagRuleSampleListGetSearchIn, *TagRuleSampleListOut]())
-		admin.POST("/tag-rule-sample/create", TagRuleSampleCreate)
-		admin.POST("/tag-rule-sample/:id/get", TagRuleSampleDetailGet)
-		admin.POST("/tag-rule-sample/:id/update", TagRuleSampleUpdate)
-		admin.POST("/tag-rule-sample/delete", TagRuleSampleBatchDelete)
+		admin.POST("/tag-rule-sample/create", views.Bind(deps, TagRuleSampleCreate))
+		admin.POST("/tag-rule-sample/:id/get", views.Bind(deps, TagRuleSampleDetailGet))
+		admin.POST("/tag-rule-sample/:id/update", views.Bind(deps, TagRuleSampleUpdate))
+		admin.POST("/tag-rule-sample/delete", views.Bind(deps, TagRuleSampleBatchDelete))
 	}
 }
 

@@ -12,7 +12,17 @@ import (
 	"golang.org/x/text/language"
 
 	"zhongkuisec.com/zhongkui/internal/manager/response"
+	"zhongkuisec.com/zhongkui/internal/manager/views"
+	"zhongkuisec.com/zhongkui/internal/pkg/database"
+	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
 )
+
+// newAdminTestDeps 构造 admin 域的注册期依赖（核心库 / etcd / RBAC 同步器），
+// 供测试以 views.Bind 注册路由，与生产装配一致。
+// etcd 为 nil 表示测试环境无 etcd（写路径按降级语义处理）；同步器留 nil 表示不广播。
+func newAdminTestDeps(db *database.DB, etcdClient *etcd.EtcdClient) views.Deps {
+	return views.Deps{Core: views.NewDBDeps(db), Etcd: etcdClient}
+}
 
 // frontendConfigHash 计算前端配置内容的 SHA-256 十六进制摘要
 // 与 user 子包的实现保持一致，供前端配置重置测试构造种子用户使用
