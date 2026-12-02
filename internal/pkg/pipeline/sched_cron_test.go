@@ -106,8 +106,7 @@ func TestComputeCronTriggers(t *testing.T) {
 
 // TestSchedulerTaskConfigBacklogDefault 验证积压补投开关的默认值与显式声明语义。
 // 任务配置在导入 etcd 前会经 defaults.Set 补默认值：默认值必须与零值一致，
-// 否则配置文件中显式声明的 false 会被当成零值覆盖回默认值（历史上因此导致
-// backlog 关闭的任务在 worker 启动时仍补投大量历史任务）。
+// 否则配置文件中显式声明的 false 会被当成零值覆盖回默认值。
 func TestSchedulerTaskConfigBacklogDefault(t *testing.T) {
 	Convey("BacklogEnabled 默认关闭且显式声明不被覆盖", t, func() {
 		var cfg SchedulerTaskConfig

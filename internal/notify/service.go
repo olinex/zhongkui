@@ -323,7 +323,7 @@ func (s *Service) resolveTemplate(ctx context.Context, namespace string, event, 
 }
 
 // renderFuncs 构造按目标语言渲染通知模板的自定义函数映射，注入三个语义互斥的模板函数，
-// 避免原先被过度重载的单函数 t 造成的歧义：
+// 避免单函数 t 过度重载造成的歧义：
 //   - T "<i18n键>"：对完整 i18n 键直接翻译（translate.Localize），缺失键回退为键本身；
 //   - TenumKey "<类名>" "<key>"：按枚举 key 经 enum.<类名>.<key> 翻译 label，未注册类
 //     或未命中 key 时回退 key 本身；

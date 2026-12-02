@@ -148,7 +148,7 @@ func (s *Store) SetSessionStatus(ctx context.Context, id uint, namespaceName str
 	return session, nil
 }
 
-// DeleteSession 在同一事务内以真实（硬）删除移除会话及其从属数据：会话行不再软删除，连同其消息、
+// DeleteSession 在同一事务内以真实（硬）删除移除会话及其从属数据：会话行连同其消息、
 // 持久化交互、压缩检查点、长期记忆与挂起运行现场一并整行删除。会话对各子表均为真 FK
 // （ON DELETE CASCADE），但不依赖数据库是否强制外键（如 sqlite 默认关闭），仍显式清理：先删持久化
 // 交互与消息、压缩检查点，再删长期记忆（agent_memories）与挂起运行现场（agent_runs），最后经

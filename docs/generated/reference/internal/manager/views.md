@@ -23,6 +23,7 @@
 - [func RegisterListApi\[M utils.SearcherIn, N utils.TotalOut\]\(group \*gin.RouterGroup, path, description string, opts ...MetadataOption\)](<#RegisterListApi>)
 - [func StructMetaGinHandler\(opts ...MetadataOption\) gin.HandlerFunc](<#StructMetaGinHandler>)
 - [func ValidFlexLen\[T any\]\(c \*gin.Context, items \[\]T\) bool](<#ValidFlexLen>)
+- [type AccessControl](<#AccessControl>)
 - [type AgentMemoryListGetFilterBy](<#AgentMemoryListGetFilterBy>)
 - [type AgentMemoryListGetOrderBy](<#AgentMemoryListGetOrderBy>)
 - [type AgentMemoryListGetSearchIn](<#AgentMemoryListGetSearchIn>)
@@ -65,8 +66,7 @@
   - [func \(s \*CapturerListGetSearchIn\) ResolveSelectColumns\(\) \[\]string](<#CapturerListGetSearchIn.ResolveSelectColumns>)
 - [type Chain](<#Chain>)
   - [func NewChain\(handlers ...gin.HandlerFunc\) Chain](<#NewChain>)
-  - [func \(c Chain\) Append\(handlers ...gin.HandlerFunc\) Chain](<#Chain.Append>)
-  - [func \(c Chain\) Handlers\(\) \[\]gin.HandlerFunc](<#Chain.Handlers>)
+  - [func \(c Chain\) Then\(handler gin.HandlerFunc\) Chain](<#Chain.Then>)
 - [type DBDeps](<#DBDeps>)
   - [func NewDBDeps\(db \*database.DB\) DBDeps](<#NewDBDeps>)
   - [func \(d DBDeps\) Database\(c \*gin.Context\) \*database.DB](<#DBDeps.Database>)
@@ -308,7 +308,6 @@
   - [func \(s \*RbacPolicyTemplateListGetSearchIn\) GetOrderBy\(\) \[\]utils.OrderByItem](<#RbacPolicyTemplateListGetSearchIn.GetOrderBy>)
   - [func \(s \*RbacPolicyTemplateListGetSearchIn\) KeywordFields\(\) \[\]utils.KeywordField](<#RbacPolicyTemplateListGetSearchIn.KeywordFields>)
   - [func \(s \*RbacPolicyTemplateListGetSearchIn\) ResolveSelectColumns\(\) \[\]string](<#RbacPolicyTemplateListGetSearchIn.ResolveSelectColumns>)
-- [type RegisterContext](<#RegisterContext>)
 - [type RoleListGetFilterBy](<#RoleListGetFilterBy>)
 - [type RoleListGetOrderBy](<#RoleListGetOrderBy>)
 - [type RoleListGetSearchIn](<#RoleListGetSearchIn>)
@@ -619,6 +618,33 @@ func ValidFlexLen[T any](c *gin.Context, items []T) bool
 ```
 
 validFlexLen 校验批量标识符列表长度（1..maxBatchItems）。 长度非法时以 400 中断请求并返回 false。
+
+<a name="AccessControl"></a>
+## type [AccessControl](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/access.go#L11-L29>)
+
+AccessControl 是访问控制链的注册期集合。链的顺序即语义，全部在 RouteRegister 内定义。
+
+```go
+type AccessControl struct {
+    // Public 无鉴权链（空链）：公共接口不挂任何认证 / 授权中间件，
+    // 处理器自行处理「未登录」语义（如忘记密码、凭邮件令牌重置密码）。
+    Public Chain
+    // Login 凭据签发链：只注入认证器聚合器，不校验请求凭据。
+    // 登录与令牌刷新依赖上下文中的聚合器取回 JWT 认证器签发新令牌。
+    Login Chain
+    // Authenticated 仅认证链（无租户范围）：注入认证器并强制认证，
+    // 不解析命名空间、不做 RBAC 授权。账号级接口（/user/self、/admin/enum）使用。
+    Authenticated Chain
+
+    // Tenant 租户路由的标准访问控制链：
+    // 命名空间提取 → 租户校验 → 认证器注入 → 强制认证 → RBAC 策略注入 → 授权。
+    // 顺序即语义：租户必须先于认证确定，凭据才能在正确的租户范围内鉴权。
+    Tenant Chain
+    // SystemTenant 与 Tenant 同构，但命名空间固定为内置 system，
+    // 供语义上只能在 system 下执行的平台级接口使用。
+    SystemTenant Chain
+}
+```
 
 <a name="AgentMemoryListGetFilterBy"></a>
 ## type [AgentMemoryListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L274-L285>)
@@ -1090,7 +1116,7 @@ func (s *CapturerListGetSearchIn) ResolveSelectColumns() []string
 <a name="Chain"></a>
 ## type [Chain](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/chain.go#L9>)
 
-Chain 是中间件链的组合单元。它只是 \[\]gin.HandlerFunc 的具名类型，便于以 Append 语义复用 前缀链：同一个前缀（如租户访问控制链）可被多个路由组各自追加领域中间件，互不影响。
+Chain 是中间件链的具名切片类型。存在的意义是把「顺序即语义」的访问控制链 （如租户链）作为一个整体类型传递，避免注册函数散落裸切片。
 
 ```go
 type Chain []gin.HandlerFunc
@@ -1113,42 +1139,29 @@ NewChain 用给定中间件（按执行顺序）创建一条链。
 
 - Chain: 新建的中间件链
 
-<a name="Chain.Append"></a>
-### func \(Chain\) [Append](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/chain.go#L30>)
+<a name="Chain.Then"></a>
+### func \(Chain\) [Then](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/chain.go#L31>)
 
 ```go
-func (c Chain) Append(handlers ...gin.HandlerFunc) Chain
+func (c Chain) Then(handler gin.HandlerFunc) Chain
 ```
 
-Append 返回「当前链 \+ handlers」的新链，不修改原链。 复制而非原地 append：前缀链可能被多个路由组共享，原地追加会因底层数组复用互相污染。
+Then 把处理函数接到链尾，返回「链 \+ 处理函数」的新链；调用方展开后交给 gin.RouterGroup.POST / GET（如 \`access.Login.Then\(handler\)...\`）。 用于「单条路由挂链」的场景（登录 / 刷新令牌），避免在各域重复拼装中间件。
 
 参数:
 
-- handlers: 追加到链尾的中间件（按执行顺序）
+- handler: 链尾的处理函数
 
 返回值:
 
-- Chain: 追加后的新链；原链保持不变
-
-<a name="Chain.Handlers"></a>
-### func \(Chain\) [Handlers](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/chain.go#L44>)
-
-```go
-func (c Chain) Handlers() []gin.HandlerFunc
-```
-
-Handlers 返回链的底层切片副本。调用方通常直接对 Chain 展开（\`chain...\`）， 需要显式切片形态时（如存入结构体字段为 \[\]gin.HandlerFunc）使用本方法。
-
-返回值:
-
-- \[\]gin.HandlerFunc: 中间件切片副本
+- Chain: 链 \+ 处理函数；原链保持不变
 
 <a name="DBDeps"></a>
-## type [DBDeps](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/deps.go#L64-L66>)
+## type [DBDeps](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/deps.go#L63-L66>)
 
 DBDeps 是数据库（GORM）连接的注册期依赖，核心库与 raw 库共用同一契约。
 
-连接本身是进程级静态资源，但每次使用都必须绑定当前请求上下文（取消 / 超时 / trace 透传）， 故不直接暴露 \*database.DB，而是只经 Database\(c\) 取用：把「请求作用域绑定」收敛到唯一入口， 避免 handler 拿到共享连接后漏掉 WithContext\(c\)。每次调用都返回绑定当前请求上下文的新会话， 与历史上「从请求上下文取连接再 WithContext」的语义完全一致。
+连接本身是进程级静态资源，但每次使用都必须绑定当前请求上下文（取消 / 超时 / trace 透传）， 故不直接暴露 \*database.DB，而是只经 Database\(c\) 取用：把「请求作用域绑定」收敛到唯一入口， 避免 handler 拿到共享连接后漏掉 WithContext\(c\)。每次调用都返回绑定当前请求上下文的新会话。
 
 ```go
 type DBDeps struct {
@@ -1286,7 +1299,7 @@ func (s *DatasourceListGetSearchIn) ResolveSelectColumns() []string
 <a name="Deps"></a>
 ## type [Deps](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/deps.go#L25-L56>)
 
-Deps 是路由注册期注入给 handler 的静态依赖集合。 由装配层（manager/router.go）在构造 RegisterContext 时填充；离线目录装配取零值， 因此 handler 工厂内不得在构造期解引用依赖（只允许在请求处理中读取）。
+Deps 是路由注册期注入给 handler 的静态依赖集合。 由装配层（manager/router.go）在路由注册时填充；离线目录装配取零值， 因此 handler 工厂内不得在构造期解引用依赖（只允许在请求处理中读取）。
 
 ```go
 type Deps struct {
@@ -3851,35 +3864,6 @@ func (s *RbacPolicyTemplateListGetSearchIn) ResolveSelectColumns() []string
 ```
 
 
-
-<a name="RegisterContext"></a>
-## type [RegisterContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/context.go#L14-L34>)
-
-RegisterContext 路由注册上下文。
-
-```go
-type RegisterContext struct {
-    // Engine 全局 Gin 引擎。
-    Engine *gin.Engine
-    // V1Group /api/v1 API 版本路由组。
-    V1Group *gin.RouterGroup
-    // Deps 注册期注入给 handler 的静态依赖集合（装配层填充；离线装配为零值）。
-    Deps Deps
-
-    // TenantChain 租户路由的标准访问控制链：
-    // 命名空间提取 → 租户校验 → 认证器注入 → 强制认证 → RBAC 策略注入 → 授权。
-    // 顺序即语义：租户必须先于认证确定，凭据才能在正确的租户范围内鉴权。
-    TenantChain Chain
-    // SystemTenantChain 与 TenantChain 同构，但命名空间固定为内置 system，
-    // 供语义上只能在 system 下执行的平台级接口使用。
-    SystemTenantChain Chain
-
-    // Authenticator 认证器中间件，将认证器实例注入请求上下文。
-    Authenticator gin.HandlerFunc
-    // ForceAuthenticate 强制认证中间件，要求请求必须通过受支持的凭据认证。
-    ForceAuthenticate gin.HandlerFunc
-}
-```
 
 <a name="RoleListGetFilterBy"></a>
 ## type [RoleListGetFilterBy](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/search.go#L12592-L12600>)

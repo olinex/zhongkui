@@ -797,7 +797,7 @@ AuthenticateMiddleware 认证中间件：按注册顺序选择第一个匹配的
 func (a *Authenticator) AuthenticatorMiddleware() gin.HandlerFunc
 ```
 
-AuthenticatorMiddleware 把统一鉴权聚合器注入请求上下文，供后续处理器通过 GetAuth 取用。 需要签发 JWT 的处理器经 GetJWT 从聚合器中取回 JWT 认证器，不再单独注入第二份实例。
+AuthenticatorMiddleware 把统一鉴权聚合器注入请求上下文，供后续处理器通过 GetAuth 取用。 需要签发 JWT 的处理器经 GetJWT 从聚合器中取回 JWT 认证器。
 
 返回:
 
@@ -848,7 +848,7 @@ type JwtAuthenticator struct {
 func GetJWT(c *gin.Context) *JwtAuthenticator
 ```
 
-GetJWT 从请求上下文中的统一鉴权聚合器里取回 JWT 认证器，供登录 / 刷新等需要签发令牌的 处理器使用。JWT 实例不再单独注入上下文，始终由聚合器这一份注册实例派生。 参数:
+GetJWT 从请求上下文中的统一鉴权聚合器里取回 JWT 认证器，供登录 / 刷新等需要签发令牌的 处理器使用。JWT 实例统一由聚合器这一份注册实例派生。 参数:
 
 - c: Gin 上下文
 
@@ -1106,8 +1106,8 @@ type UserClaims struct {
     // （每次加密都使用新的随机 nonce），携带旧指纹的令牌随即失效，从而在没有任何服务端
     // 会话表的前提下获得令牌撤销能力。
     //
-    // 注意：该声明是必需的 BREAKING 变更——升级后历史令牌（不含 pwdFP）一律被拒绝，
-    // 所有用户需要重新登录一次以换取带指纹的新令牌。
+    // 注意：不含 pwdFP 的令牌一律被拒绝，持有此类令牌的用户需重新登录一次以换取
+    // 带指纹的新令牌。
     PwdFP string `json:"pwdFP"`
 }
 ```

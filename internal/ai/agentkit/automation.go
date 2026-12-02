@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 )
 
-// Automation 是无人值守运行上下文：只在周期报告等后台运行中注入，使工具层不再依赖前端交互。
+// Automation 是无人值守运行上下文：只在周期报告等后台运行中注入，使工具层不依赖前端交互。
 //
 // 它携带回调函数，不可 gob 序列化，因此不得放入 agentkit.Request、turns.ChatItem 或任何会写入
 // checkpoint 的结构；它只通过 context 在单次运行内传递。

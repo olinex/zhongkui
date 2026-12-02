@@ -1,9 +1,9 @@
 // Package huginn 提供 p0f 风格的被动指纹识别能力（huginn-net 的纯 Go 移植）。
 //
 // 本包将上游 huginn-net（Rust）的签名库解析、索引匹配引擎与观测值提取逻辑
-// 以纯 Go 重写，对外保持与原 cgo 绑定完全一致的 API（TCPFingerprint /
+// 以纯 Go 实现，对外提供 API（TCPFingerprint /
 // HTTPFingerprint 与 AnalyzeTCPIPv4/AnalyzeTCPIPv6/AnalyzeHTTPRequest/
-// AnalyzeHTTPResponse），不再依赖 Rust 工具链与 FFI 静态库。
+// AnalyzeHTTPResponse），不依赖 Rust 工具链与 FFI 静态库。
 //
 // 数据文件 p0f.fp（上游基础签名库）与 p0f.local.fp（本地定制签名）随包内嵌，
 // 两者拼接后加载，与上游 ffi 的 include_str 行为一致。

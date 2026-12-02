@@ -132,7 +132,7 @@ type SkillInputFieldIn struct {
 
 // AgentSkillCreateIn 定义创建 AI 技能的请求输入。
 // 名称须非空、首尾无空白且不超过 64 个字符；描述不超过 256 个字符；正文须含非空白内容且
-// 不超过 32768 个字符。上述约束统一由 binding 校验，存储层不再重复校验。
+// 不超过 32768 个字符。上述约束统一由 binding 校验。
 type AgentSkillCreateIn struct {
 	// Name 技能名称，必填（1..64 个字符，首尾不能有空白）
 	Name string `json:"name" binding:"required,trimmed,max=64"`

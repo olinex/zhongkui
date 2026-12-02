@@ -760,7 +760,7 @@ const itemUpdateAction = editForm.handleSubmit(async (values) => {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const getSchedulerActions = (item: Record<string, any>): ItemActions => {
-  // 行操作：修改/立即执行/删除（启停改为列表内联开关）
+  // 行操作：修改/立即执行/删除（启停为列表内联开关）
   const actions: ItemActions = {
     edit: () => openEditDialogAction(item as InspectorSchedulerListItem),
     run: () => runConfirmRef.value?.open(item),

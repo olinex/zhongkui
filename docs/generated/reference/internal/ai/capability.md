@@ -20,7 +20,7 @@
 func MapMarkdown(items []Capability) string
 ```
 
-MapMarkdown 生成能力地图，用于人类文档投影与 RAG 能力分区的整体索引；不再常驻模型上下文。 调用方需按业务域分组并稳定排序（见 views.CapabilityItems），本函数只负责渲染；无能力时返回空串。
+MapMarkdown 生成能力地图，用于人类文档投影与 RAG 能力分区的整体索引，不进入模型上下文。 调用方需按业务域分组并稳定排序（见 views.CapabilityItems），本函数只负责渲染；无能力时返回空串。
 
 <a name="Access"></a>
 ## type [Access](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/capability/capability.go#L11>)

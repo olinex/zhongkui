@@ -264,7 +264,7 @@ func TestSessionTopicFallback_UTF8Boundary(t *testing.T) {
 }
 
 // failingContextTokensSessions 是读取压缩前占用必然失败的会话存储替身：消息读取正常，但
-// ContextTokens 返回错误，用于验证 Compact 不再吞掉度量读取错误。
+// ContextTokens 返回错误，用于验证 Compact 会返回度量读取错误。
 type failingContextTokensSessions struct{}
 
 // ListMessagesAfter 返回一条待折叠消息，使 Compact 继续到 ContextTokens 读取。

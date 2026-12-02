@@ -45,7 +45,7 @@ type CryptoTag struct {
 
 // HashTag 摘要字段标签内容（hash 标签解析结果）。
 // 摘要算法在代码层固定为 HMAC-SHA256（见 DigestForField / HashKeyForField），
-// 标签只声明密钥派生参数，不再重复 mode，避免与代码中的固定算法漂移。
+// 标签只声明密钥派生参数，不携带 mode，避免与代码中的固定算法漂移。
 type HashTag struct {
 	// Offset 派生密钥的偏移量
 	Offset int `tag:"offset"`

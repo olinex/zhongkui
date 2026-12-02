@@ -199,9 +199,9 @@ func TestHttpDetectorDetect(t *testing.T) {
 
 // TestHttpDetectorExtractKeepAliveSequential 验证 Extract 在 keep-alive 长连接上的顺序消费语义：
 // 共享 bufio 中连续排布的多个请求/响应，每次 Extract 恰好消费一对，后续数据不丢失。
-// 回归：huginn 指纹接入曾用 bufio.NewReader(recordingReader) 二次包裹共享 reader，
-// 内层 bufio 会把随后的请求/响应字节超读并滞留于临时 buffer，导致下一次 Extract 读到 EOF、
-// 请求-响应配对错位，最终触发 ringbuffer 5s 读超时（context deadline exceeded）。
+// 约束：不得在共享 reader 外层再包 bufio.Reader——内层 bufio 会把随后的请求/响应字节
+// 超读并滞留于临时 buffer，导致下一次 Extract 读到 EOF、请求-响应配对错位，最终触发
+// ringbuffer 5s 读超时（context deadline exceeded）。
 func TestHttpDetectorExtractKeepAliveSequential(t *testing.T) {
 	Convey("Test Extract on keep-alive stream with sequential messages", t, func() {
 		detector := &HttpDetector{}

@@ -72,7 +72,7 @@ func TestInlineNextStepsFilterSplitsMultibyteSafely(t *testing.T) {
 	}
 }
 
-// TestNormalizeNextSteps 测试归一化：去空白 / 去重 / 最多保留 3 条 / 首条标记为最推荐，且不再做
+// TestNormalizeNextSteps 测试归一化：去空白 / 去重 / 最多保留 3 条 / 首条标记为最推荐，且不做
 // 长度截断（取值原样保留，长度合法性交由 contract.NextStep 的 binding 标签经 validator.Check 判定）。
 func TestNormalizeNextSteps(t *testing.T) {
 	items := []contract.NextStep{
@@ -98,7 +98,7 @@ func TestNormalizeNextSteps(t *testing.T) {
 	}
 }
 
-// TestNormalizeNextStepsReturnsViolation 测试超长 / 缺字段的条目不再被本地截断或静默丢弃，而是返回
+// TestNormalizeNextStepsReturnsViolation 测试超长 / 缺字段的条目不被本地截断或静默丢弃，而是返回
 // 错误供调用方回传模型重新生成。
 func TestNormalizeNextStepsReturnsViolation(t *testing.T) {
 	overlong := func(n int) string { return strings.Repeat("字", n) }

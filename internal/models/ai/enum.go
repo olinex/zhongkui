@@ -134,7 +134,7 @@ const (
 
 // SessionStatus 是 Agent 会话状态的标识：活跃（active）与归档（archived），取值与
 // agent_sessions.status 列的取值一致（与长期记忆状态 MemoryStatus 是不同概念，勿混用）。
-// 此处只声明类型与取值常量，不注册枚举类：会话状态原本就不是前端下拉的枚举类。
+// 此处只声明类型与取值常量，不注册枚举类：会话状态不是前端下拉的枚举类。
 type SessionStatus string
 
 // 会话状态常量。
@@ -160,7 +160,7 @@ const (
 
 // MessageRole 是 Agent 会话消息角色的标识：用户（user）、助手（assistant）与系统（system），
 // 取值与 agent_messages.role 列的取值一致。此处只声明类型与取值常量，不注册枚举类：消息角色
-// 原本就不是前端下拉的枚举类。
+// 不是前端下拉的枚举类。
 type MessageRole string
 
 // 消息角色常量。
@@ -248,7 +248,7 @@ const (
 var AllSlots = []Slot{SlotFlash, SlotStandard, SlotAdvanced, SlotEmbedding}
 
 // ParseSlot 解析并校验档位取值（忽略首尾空白；不区分大小写）：四个固定档位均为合法取值，
-// 其余取值返回英文错误。档位清单与取值规范化只在本包声明，调用方不再各自校验并拼错误文案。
+// 其余取值返回英文错误。档位清单与取值规范化只在本包声明，调用方不各自校验并拼错误文案。
 func ParseSlot(value Slot) (Slot, error) {
 	slot := Slot(strings.ToLower(strings.TrimSpace(string(value))))
 	for _, known := range AllSlots {
@@ -293,7 +293,7 @@ func slotNames(slots []Slot) string {
 }
 
 // InvalidChatSlotError 返回「对话档位取值不合法」的英文错误，枚举文案与档位清单同源；供
-// 视图层在 ParseChatSlot 返回 false 时直接使用，各处不再重复拼写档位枚举。
+// 视图层在 ParseChatSlot 返回 false 时直接使用，各处不重复拼写档位枚举。
 func InvalidChatSlotError(value Slot) error {
 	return chatSlotError("invalid chat slot", value)
 }
@@ -428,7 +428,7 @@ func AllAgentKinds() []AgentKind {
 }
 
 // ParseAgentKind 解析并校验 Agent 类型取值：空串取缺省值 knowledge；非空但不在取值空间内的
-// 取值返回英文错误；合法取值原样返回。取值清单只在 internal/models/ai 声明，调用方不再各自
+// 取值返回英文错误；合法取值原样返回。取值清单只在 internal/models/ai 声明，调用方不各自
 // 校验并拼错误文案。
 func ParseAgentKind(raw AgentKind) (AgentKind, error) {
 	if raw == "" {
@@ -536,7 +536,7 @@ func AllMemoryStatuses() []MemoryStatus {
 }
 
 // ParseMemoryKind 解析并校验记忆类别：空串取缺省值 fact；非空但不在取值空间内的取值返回英文
-// 错误；合法取值原样返回。取值清单只在 internal/models/ai 声明，调用方不再各自校验并拼错误文案。
+// 错误；合法取值原样返回。取值清单只在 internal/models/ai 声明，调用方不各自校验并拼错误文案。
 func ParseMemoryKind(raw MemoryKind) (MemoryKind, error) {
 	if raw == "" {
 		return MemoryKindFact, nil

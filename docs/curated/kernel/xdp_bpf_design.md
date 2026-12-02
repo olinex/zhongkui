@@ -221,7 +221,7 @@ func getsockoptRaw(fd, level, opt int, val unsafe.Pointer, vallen *uint32) error
 
 ### 6.1 设计动机
 
-传统方案（已废弃）：
+不采用的方案：
 
 ```
 pcap filter → cBPF → cbpfc.ToC() → clang exec → eBPF .o → LoadCollectionSpec
@@ -232,7 +232,7 @@ pcap filter → cBPF → cbpfc.ToC() → clang exec → eBPF .o → LoadCollecti
 2. `exec.Command` 启动外部进程开销大，不适合频繁热更新
 3. 源码级 C 模板（`xdp_filter_kern.c`）维护和调试复杂
 
-新方案：
+现行方案：
 
 ```
 pcap filter → cBPF → Go asm 指令转换 → CollectionSpec → LoadAndAssign
@@ -475,7 +475,7 @@ SetBPFFilter("tcp port 80")
 - 优化方向：如果上层保证在下一帧覆盖前消费完毕，可直接引用 UMEM 切片
 
 ### 8.5 macOS 交叉编译
-- `go vet` 在 macOS 上报 `go:embed` 错误（bpf 模板文件已废弃但 LSP 缓存未清）
+- `go vet` 在 macOS 上报 `go:embed` 错误（LSP 缓存未清导致的误报，清缓存后消失）
 - `GOOS=linux go build` 因 gopacket/pcap CGo 依赖 libpcap 无法交叉编译
 - 实际编译在 Linux 机器上进行即可
 

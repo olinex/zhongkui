@@ -4,7 +4,7 @@
 
 ## Index
 
-- [func RegisterRoutes\(ctx \*views.RegisterContext\)](<#RegisterRoutes>)
+- [func RegisterRoutes\(group \*gin.RouterGroup, deps views.Deps, access views.AccessControl\)](<#RegisterRoutes>)
 - [func UserPasswordForgot\(c \*gin.Context, deps views.Deps\)](<#UserPasswordForgot>)
 - [func UserPasswordLogin\(c \*gin.Context, deps views.Deps\)](<#UserPasswordLogin>)
 - [func UserPasswordResetByToken\(c \*gin.Context, deps views.Deps\)](<#UserPasswordResetByToken>)
@@ -45,10 +45,10 @@
 
 
 <a name="RegisterRoutes"></a>
-## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/register.go#L13>)
+## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/register.go#L15>)
 
 ```go
-func RegisterRoutes(ctx *views.RegisterContext)
+func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl)
 ```
 
 RegisterRoutes 注册 /api/v1/user 用户接口路由。 用户相关接口，包括公共接口和个人接口。

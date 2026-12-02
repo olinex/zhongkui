@@ -88,8 +88,7 @@ func TestCollectApiCatalogDeterministic(t *testing.T) {
 // TestCollectApiCatalogNoStaleEntries 校验目录中不存在陈旧条目：
 // 每条 (method, path) 都能在离线注册出的 gin 路由表中找到对应注册。
 func TestCollectApiCatalogNoStaleEntries(t *testing.T) {
-	engine, rc := newOfflineRegisterContext()
-	registerViewRoutes(rc)
+	engine := registerOfflineViewRoutes()
 
 	type routeKey struct {
 		method string

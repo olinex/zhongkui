@@ -75,8 +75,8 @@ func tagEventRecordHitPath() string {
 }
 
 // TestTagEventRecordHitRecords 标签事件记录命中条件原始数据反查全链路。
-// 入参由前端从详情透传（model/ids/createdAtFrom/createdAtTo），后端不再回查命中明细归属，
-// 直接按模型、ID 列表与 created_at 范围查询 raw 库；时间范围贴近检测窗口 [now-5m, now]，
+// 入参由前端从详情透传（model/ids/createdAtFrom/createdAtTo），后端按模型、ID 列表与
+// created_at 范围直接查询 raw 库；时间范围贴近检测窗口 [now-5m, now]，
 // 上界由后端 +1 分钟余量补偿分钟桶边界。
 func TestTagEventRecordHitRecords(t *testing.T) {
 	Convey("测试标签事件记录命中条件原始数据反查", t, func() {

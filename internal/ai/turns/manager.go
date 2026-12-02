@@ -231,7 +231,7 @@ func (m *Manager) watchLoop(state *sessionState, loop sessionLoop) {
 	go func() {
 		loop.Wait()
 		// 检查点的清理归 TurnLoop 所有：正常收敛时其 cleanup 删除已加载的键，挂起 / 停止时另存新现场。
-		// 此处不再重复删除——否则本轮清理可能晚于「重新审批」写回的挂起快照，把刚恢复的现场删掉。
+		// 此处不另行删除——否则本轮清理可能晚于「重新审批」写回的挂起快照，把刚恢复的现场删掉。
 		var current *turnStream
 		state.mu.Lock()
 		if state.loop == loop {
@@ -555,7 +555,7 @@ func (m *Manager) Chat(ctx context.Context, in ChatInput) (*Stream, error) {
 		return nil, errors.WithStack(err)
 	}
 	// 只在本次运行的 context 上携带无人值守上下文：新建与复用循环都经同一个 ctx 启动，
-	// 前端聊天不传 Automation 时行为保持不变。
+	// 前端聊天传入的 Automation 为空时，工具层按常规交互路径处理。
 	ctx = agentkit.WithAutomation(ctx, in.Automation)
 	rt := m.runtime()
 	if rt == nil {
@@ -661,7 +661,7 @@ func (m *Manager) Action(ctx context.Context, in ActionInput) (*Stream, error) {
 	if err := contract.ValidateActionRequest(in.Action); err != nil {
 		return nil, errors.WithStack(err)
 	}
-	// /action 只接受审批与问卷提交：下一步发送统一走 /chat（chat.send 不再经 /action）。
+	// /action 只接受审批与问卷提交；下一步发送（chat.send）统一走 /chat。
 	if in.Action.Action == contract.ActionChatSend {
 		return nil, contract.ErrInvalidAction
 	}

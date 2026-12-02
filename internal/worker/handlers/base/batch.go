@@ -53,8 +53,7 @@ func NewBatchHandler(
 
 // Do 执行批量任务处理。
 // 依次执行 preE 前置钩子、数据处理链（etl.Chain）与 postE 后置钩子。
-// 数据处理链内部使用 etl.Pipeline 以原生 channel + errgroup 编排三个阶段，
-// 不再依赖 rxgo 响应式算子。
+// 数据处理链内部使用 etl.Pipeline 以原生 channel + errgroup 编排三个阶段。
 func (w *BatchHandler) Do(ctx context.Context, task etl.Task) (err error) {
 	taskType := task.Type()
 	ctx, span := totel.StartBatchTaskSpan(ctx, taskType)

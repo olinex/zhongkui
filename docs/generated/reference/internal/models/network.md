@@ -876,7 +876,7 @@ type HttpFingerprint struct {
 <a name="HttpRequestBody"></a>
 ## type [HttpRequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L860-L870>)
 
-HttpRequestBody 表示HTTP请求正文信息 包含HTTP请求的方法、主体内容和时间信息，头部字段已迁移至 HttpRequestHeaders
+HttpRequestBody 表示HTTP请求正文信息 包含HTTP请求的方法与主体内容，头部字段见 HttpRequestHeaders
 
 ```go
 type HttpRequestBody struct {
@@ -1104,7 +1104,7 @@ NewHttpRequestHeaders 从 HTTP 请求构建请求头宽表模型，涉敏头（�
 <a name="HttpResponseBody"></a>
 ## type [HttpResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L960-L968>)
 
-HttpResponseBody 表示HTTP响应正文信息 包含HTTP响应的主体内容和时间信息，头部字段已迁移至 HttpResponseHeaders
+HttpResponseBody 表示HTTP响应正文信息 包含HTTP响应的主体内容，头部字段见 HttpResponseHeaders
 
 ```go
 type HttpResponseBody struct {
@@ -2365,7 +2365,7 @@ type LinkMeta struct {
 <a name="LinkSlots"></a>
 ## type [LinkSlots](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/link_slots.go#L10-L43>)
 
-LinkSlots 表示链路层的通用槽位 上层模型不再绑定具体链路协议，链路头信息以 link\_1～link\_16 承载； 槽位含义由 LinkMeta.LinkType 决定，未使用的槽位保持空串。
+LinkSlots 表示链路层的通用槽位 上层模型不绑定具体链路协议，链路头信息以 link\_1～link\_16 承载； 槽位含义由 LinkMeta.LinkType 决定，未使用的槽位保持空串。
 
 数据库映射:
 

@@ -156,7 +156,7 @@ InputFieldAcceptsJSON 判断原始 JSON 值是否符合技能输入字段类型�
 func InvalidChatSlotError(value Slot) error
 ```
 
-InvalidChatSlotError 返回「对话档位取值不合法」的英文错误，枚举文案与档位清单同源；供 视图层在 ParseChatSlot 返回 false 时直接使用，各处不再重复拼写档位枚举。
+InvalidChatSlotError 返回「对话档位取值不合法」的英文错误，枚举文案与档位清单同源；供 视图层在 ParseChatSlot 返回 false 时直接使用，各处不重复拼写档位枚举。
 
 <a name="MergeParameters"></a>
 ## func [MergeParameters](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L324>)
@@ -440,7 +440,7 @@ AllAgentKinds 返回全部 Agent 类型的副本，声明顺序即枚举类条�
 func ParseAgentKind(raw AgentKind) (AgentKind, error)
 ```
 
-ParseAgentKind 解析并校验 Agent 类型取值：空串取缺省值 knowledge；非空但不在取值空间内的 取值返回英文错误；合法取值原样返回。取值清单只在 internal/models/ai 声明，调用方不再各自 校验并拼错误文案。
+ParseAgentKind 解析并校验 Agent 类型取值：空串取缺省值 knowledge；非空但不在取值空间内的 取值返回英文错误；合法取值原样返回。取值清单只在 internal/models/ai 声明，调用方不各自 校验并拼错误文案。
 
 <a name="AgentMemory"></a>
 ## type [AgentMemory](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/memory.go#L22-L54>)
@@ -564,7 +564,7 @@ TableName 返回 AgentMessage 对应的数据库表名。
 <a name="AgentParam"></a>
 ## type [AgentParam](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L102-L113>)
 
-AgentParam 表示一条 Agent 行为参数记录：出厂值（DefaultValue）由 migrate fixture 注入、 只读，当前生效值（Value）可由管理接口或直接改库调整。表内每个注册表键恒有且仅有一条 记录，参数键、类型、分组与说明由代码内参数注册表声明（注册表不再持有任何出厂值）。 对应表为 agent\_params。
+AgentParam 表示一条 Agent 行为参数记录：出厂值（DefaultValue）由 migrate fixture 注入、 只读，当前生效值（Value）可由管理接口或直接改库调整。表内每个注册表键恒有且仅有一条 记录，参数键、类型、分组与说明由代码内参数注册表声明。 对应表为 agent\_params。
 
 ```go
 type AgentParam struct {
@@ -737,7 +737,7 @@ type AgentSession struct {
     UserID uint `gorm:"type:BIGINT;not null"`
     // Title 会话标题，默认取首条用户消息的摘要，可由用户重命名
     Title string `gorm:"type:VARCHAR(256)"`
-    // TargetModel 会话缺省档位（列名沿用历史命名）：取值 flash/standard/advanced，空表示按
+    // TargetModel 会话缺省档位：取值 flash/standard/advanced，空表示按
     // 参数 agent.defaultSlot 解析；生成请求未显式指定档位时使用该档位
     TargetModel Slot `gorm:"type:VARCHAR(255)"`
     // Status 会话状态（如 active/archived），默认 active
@@ -1053,7 +1053,7 @@ TableName 返回 LlmBinding 对应的数据库表名。
 <a name="LlmModel"></a>
 ## type [LlmModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L28-L74>)
 
-LlmModel 表示一个注册到平台的 LLM 模型端点（chat 或 embedding），是 LLM 配置的 唯一事实来源（不再来自配置文件）。Name 为全局唯一的本地标识，供档位绑定与运维 识别使用；Kind 区分为对话模型（chat）与向量模型（embedding）。APIKey 以加密形式 落库（crypto serializer，BYTEA 列），明文经 APIKeyData\(\) 获取。对应表为 llm\_models。
+LlmModel 表示一个注册到平台的 LLM 模型端点（chat 或 embedding），是 LLM 配置的 唯一事实来源。Name 为全局唯一的本地标识，供档位绑定与运维 识别使用；Kind 区分为对话模型（chat）与向量模型（embedding）。APIKey 以加密形式 落库（crypto serializer，BYTEA 列），明文经 APIKeyData\(\) 获取。对应表为 llm\_models。
 
 ```go
 type LlmModel struct {
@@ -1247,7 +1247,7 @@ AllMemoryKinds 返回全部记忆类别的副本，声明顺序即枚举类条�
 func ParseMemoryKind(raw MemoryKind) (MemoryKind, error)
 ```
 
-ParseMemoryKind 解析并校验记忆类别：空串取缺省值 fact；非空但不在取值空间内的取值返回英文 错误；合法取值原样返回。取值清单只在 internal/models/ai 声明，调用方不再各自校验并拼错误文案。
+ParseMemoryKind 解析并校验记忆类别：空串取缺省值 fact；非空但不在取值空间内的取值返回英文 错误；合法取值原样返回。取值清单只在 internal/models/ai 声明，调用方不各自校验并拼错误文案。
 
 <a name="MemoryStatus"></a>
 ## type [MemoryStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L196>)
@@ -1290,7 +1290,7 @@ ParseMemoryStatus 解析并校验记忆状态：空串或不在取值空间内�
 <a name="MessageRole"></a>
 ## type [MessageRole](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L164>)
 
-MessageRole 是 Agent 会话消息角色的标识：用户（user）、助手（assistant）与系统（system）， 取值与 agent\_messages.role 列的取值一致。此处只声明类型与取值常量，不注册枚举类：消息角色 原本就不是前端下拉的枚举类。
+MessageRole 是 Agent 会话消息角色的标识：用户（user）、助手（assistant）与系统（system）， 取值与 agent\_messages.role 列的取值一致。此处只声明类型与取值常量，不注册枚举类：消息角色 不是前端下拉的枚举类。
 
 ```go
 type MessageRole string
@@ -1501,7 +1501,7 @@ const (
 <a name="SessionStatus"></a>
 ## type [SessionStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L138>)
 
-SessionStatus 是 Agent 会话状态的标识：活跃（active）与归档（archived），取值与 agent\_sessions.status 列的取值一致（与长期记忆状态 MemoryStatus 是不同概念，勿混用）。 此处只声明类型与取值常量，不注册枚举类：会话状态原本就不是前端下拉的枚举类。
+SessionStatus 是 Agent 会话状态的标识：活跃（active）与归档（archived），取值与 agent\_sessions.status 列的取值一致（与长期记忆状态 MemoryStatus 是不同概念，勿混用）。 此处只声明类型与取值常量，不注册枚举类：会话状态不是前端下拉的枚举类。
 
 ```go
 type SessionStatus string
@@ -1672,7 +1672,7 @@ ParseChatSlot 解析并校验对话档位取值（忽略首尾空白；不区分
 func ParseSlot(value Slot) (Slot, error)
 ```
 
-ParseSlot 解析并校验档位取值（忽略首尾空白；不区分大小写）：四个固定档位均为合法取值， 其余取值返回英文错误。档位清单与取值规范化只在本包声明，调用方不再各自校验并拼错误文案。
+ParseSlot 解析并校验档位取值（忽略首尾空白；不区分大小写）：四个固定档位均为合法取值， 其余取值返回英文错误。档位清单与取值规范化只在本包声明，调用方不各自校验并拼错误文案。
 
 <a name="ResolveSlot"></a>
 ### func [ResolveSlot](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L331>)

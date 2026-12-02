@@ -22,7 +22,7 @@ import (
 )
 
 // LlmModel 表示一个注册到平台的 LLM 模型端点（chat 或 embedding），是 LLM 配置的
-// 唯一事实来源（不再来自配置文件）。Name 为全局唯一的本地标识，供档位绑定与运维
+// 唯一事实来源。Name 为全局唯一的本地标识，供档位绑定与运维
 // 识别使用；Kind 区分为对话模型（chat）与向量模型（embedding）。APIKey 以加密形式
 // 落库（crypto serializer，BYTEA 列），明文经 APIKeyData() 获取。对应表为 llm_models。
 type LlmModel struct {
@@ -97,7 +97,7 @@ type LlmBinding struct {
 
 // AgentParam 表示一条 Agent 行为参数记录：出厂值（DefaultValue）由 migrate fixture 注入、
 // 只读，当前生效值（Value）可由管理接口或直接改库调整。表内每个注册表键恒有且仅有一条
-// 记录，参数键、类型、分组与说明由代码内参数注册表声明（注册表不再持有任何出厂值）。
+// 记录，参数键、类型、分组与说明由代码内参数注册表声明。
 // 对应表为 agent_params。
 type AgentParam struct {
 	database.BaseModel // 内嵌基础模型，包含 ID、CreatedAt、UpdatedAt 字段（表无 deleted_at 列）

@@ -2,7 +2,7 @@
 // 向量化（Embedding）客户端封装、模型与档位（flash / standard / advanced / embedding）的
 // 取值契约与解析、Markdown 结构感知切片，以及 embedding 端点的维度探测。本包与 GORM /
 // 具体持久化模型解耦，仅依赖 stdlib 与 internal/pkg 内共享包；LLM 端点配置的唯一事实来源
-// 是数据库模型注册表（见 ModelConfig），不再来自配置文件。
+// 是数据库模型注册表（见 ModelConfig）。
 package llm
 
 import (
@@ -45,7 +45,7 @@ type ChatClient struct {
 }
 
 // Generate 以非流式方式生成回复，调用时注入温度与 maxTokens。以模型超时给 context 施加
-// 整请求截止时间（等价于原 http.Client.Timeout），超时为正数时才生效；命中超时且启用了
+// 整请求截止时间，超时为正数时才生效；命中超时且启用了
 // TimeoutRetry 时按策略逐次放宽截止时间重试。
 func (c *ChatClient) Generate(ctx context.Context, messages []*schema.Message, opts ...model.Option) (*schema.Message, error) {
 	opts = append([]model.Option{

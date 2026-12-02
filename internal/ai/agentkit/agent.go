@@ -252,7 +252,7 @@ func newHandlers[M adk.MessageType](r *Runtime, retry bool) []adk.TypedChatModel
 
 // adkIterationCeiling 是交给 ADK 的生成循环上界：ADK 的剩余轮数随检查点跨挂起累计，会把同一次
 // 用户提问内的多轮人工审批也算进额度，导致「只有一轮对话、交互较多」时误触上限。实际工具轮数
-// 改由 RunOptions 在每次 run 段内单独计数（见 maxToolRounds），故这里只保留一个足够大的硬上界。
+// 由 RunOptions 在每次 run 段内单独计数（见 maxToolRounds），这里只保留一个足够大的硬上界。
 const adkIterationCeiling = 1 << 20
 
 // maxIterations 返回 ADK 的生成循环硬上界；真正的工具轮数约束由 RunOptions 施加。

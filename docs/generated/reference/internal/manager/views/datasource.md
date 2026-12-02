@@ -13,7 +13,7 @@
 - [func DatasourceTest\(c \*gin.Context\)](<#DatasourceTest>)
 - [func DatasourceTypeConfigGet\(c \*gin.Context\)](<#DatasourceTypeConfigGet>)
 - [func DatasourceUpdate\(c \*gin.Context, deps views.Deps\)](<#DatasourceUpdate>)
-- [func RegisterRoutes\(ctx \*views.RegisterContext\)](<#RegisterRoutes>)
+- [func RegisterRoutes\(group \*gin.RouterGroup, deps views.Deps, access views.AccessControl\)](<#RegisterRoutes>)
 - [type DatasourceBatchIn](<#DatasourceBatchIn>)
 - [type DatasourceCreateIn](<#DatasourceCreateIn>)
 - [type DatasourceDetailOut](<#DatasourceDetailOut>)
@@ -109,13 +109,13 @@ func DatasourceUpdate(c *gin.Context, deps views.Deps)
 DatasourceUpdate 处理更新第三方数据源信息的请求。 数据源名称与类型不可变，仅更新启用状态、配置与描述；仅允许更新当前命名空间内 的数据源。更新启用状态下先经 pools.Register 校验并覆盖注册裸名 vtable（DB 失败 时用原配置恢复注册）；停用状态下直接落库后注销 vtable（best\-effort）。
 
 <a name="RegisterRoutes"></a>
-## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/datasource/register.go#L17>)
+## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/datasource/register.go#L19>)
 
 ```go
-func RegisterRoutes(ctx *views.RegisterContext)
+func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl)
 ```
 
-RegisterRoutes 注册 /api/v1/datasource 第三方数据源通用管理接口。 第三方数据源（Redis / MySQL）把外部数据暴露为按命名空间隔离的 SQLite vtable，属于通用 能力（当前由标签事件消费）。数据源归属请求命名空间，注册为所在命名空间池（vtab.Pools） 内的裸名 vtable，供 rego 规则经 sqlite.query 直接引用。 认证 / RBAC / 命名空间等公共中间件挂在父组上继承；核心库、etcd 客户端与 SQLite vtable 池持有者等静态依赖改由 views.Bind 在注册期注入，不再挂载注入中间件。
+RegisterRoutes 注册 /api/v1/datasource 第三方数据源通用管理接口。 第三方数据源（Redis / MySQL）把外部数据暴露为按命名空间隔离的 SQLite vtable，属于通用 能力（当前由标签事件消费）。数据源归属请求命名空间，注册为所在命名空间池（vtab.Pools） 内的裸名 vtable，供 rego 规则经 sqlite.query 直接引用。 认证 / RBAC / 命名空间等公共中间件挂在父组上继承；核心库、etcd 客户端与 SQLite vtable 池持有者等静态依赖经 views.Bind 在注册期注入。
 
 <a name="DatasourceBatchIn"></a>
 ## type [DatasourceBatchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/datasource/datasource.go#L83-L86>)

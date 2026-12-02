@@ -41,7 +41,7 @@ func (s S3Crypto) String() string {
 }
 
 // MarshalJSON 将 S3Crypto 序列化为对象键字符串；零值输出空字符串，
-// 与改造前「字段直接存对象键字符串」的 JSON 契约保持一致。
+// 使 JSON 表示与列内存储的对象键字符串一致。
 func (s S3Crypto) MarshalJSON() ([]byte, error) {
 	return json.Marshal(s.key)
 }
@@ -71,7 +71,7 @@ func (s *S3Crypto) UnmarshalJSON(data []byte) error {
 type S3CryptoSerializer struct{}
 
 // validateTag 校验字段类型为 serializer.S3Crypto 且携带 s3crypto 标签，并解析 offset/length。
-// 对象内容固定使用 zstd + AES-GCM 管道，标签不再携带 mode，避免与代码中的固定算法漂移。
+// 对象内容固定使用 zstd + AES-GCM 管道，标签不携带 mode，避免与代码中的固定算法漂移。
 func (ss S3CryptoSerializer) validateTag(field *schema.Field) (crypto.S3CryptoTag, error) {
 	if err := validateFieldBinding(field, crypto.S3CryptoTagKey, s3CryptoFieldType); err != nil {
 		return crypto.S3CryptoTag{}, errors.WithStack(err)

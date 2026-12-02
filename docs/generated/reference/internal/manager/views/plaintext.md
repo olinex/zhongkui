@@ -6,7 +6,7 @@
 
 - [func CryptoPlaintextGet\(c \*gin.Context\)](<#CryptoPlaintextGet>)
 - [func FieldPermissionObject\(typeKey, field string\) \(object string, ok bool\)](<#FieldPermissionObject>)
-- [func RegisterRoutes\(ctx \*views.RegisterContext\)](<#RegisterRoutes>)
+- [func RegisterRoutes\(group \*gin.RouterGroup, deps views.Deps, access views.AccessControl\)](<#RegisterRoutes>)
 - [func S3PlaintextGet\(c \*gin.Context, deps views.Deps\)](<#S3PlaintextGet>)
 - [type CryptoPlaintextIn](<#CryptoPlaintextIn>)
 - [type S3PlaintextIn](<#S3PlaintextIn>)
@@ -33,10 +33,10 @@ FieldPermissionObject 按模型类型键 \+ 字段 json 名返回明文查看权
 供标签规则 dry\-run 等持有 tagengine 类型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）与字段 json 名 （来自秘密表的键）的调用方定位数据层权限点：crypto 字段返回 plaintext:crypto:\{注册名\}:\{字段\}，s3 字段返回 plaintext:s3:\{注册名\}:\{字段\}。 字段类别判定与 CryptoPlaintextGet / S3PlaintextGet 一致（crypto.ModeForField / crypto.S3CryptoKeyForField）；模型未注册或字段不可判定时返回 ok=false。
 
 <a name="RegisterRoutes"></a>
-## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/plaintext/register.go#L15>)
+## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/plaintext/register.go#L17>)
 
 ```go
-func RegisterRoutes(ctx *views.RegisterContext)
+func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl)
 ```
 
 RegisterRoutes 注册 /api/v1/plaintext 通用明文查看接口路由。 全局通用接口：解密加密字段密文 / 读取 S3 body 明文，响应原始字节流。 权限点 object = plaintext:\{crypto|s3\}:\{model\}:\{field\}，action = READ（规范见 internal/pkg/base/consts.go）。 新增模型的加密/S3 字段：RegisterPlaintextModel 注册模型 \+ 补模板种子即可，无需新增接口。

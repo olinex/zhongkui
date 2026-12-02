@@ -396,7 +396,7 @@
                 :spin="dryRunRunning && stage.status === 'start'"
               >
                 <!-- 阶段元信息（模型 / 耗时 / Token / 失败原因）不在标题行常驻：长文本会挤占阶段标题，
-                     改为 info 图标按需 hover 展示（见 AGENTS.md「展开面板标题区」）；无内容时不渲染图标 -->
+                     故以 info 图标按需 hover 展示（见 AGENTS.md「展开面板标题区」）；无内容时不渲染图标 -->
                 <template #actions>
                   <v-tooltip
                     v-if="stageMetaLinesOf(stage).length > 0"
@@ -1490,7 +1490,7 @@ const appendStageDelta = (stage: EvalStage, delta: string): void => {
 const STAGE_META_TOOLTIP_MAX_WIDTH = 360;
 
 // stageMetaLinesOf 阶段元信息明细（逐行一项）：模型、耗时、输入/输出/合计 Token 与失败原因。
-// 这里是调用信息的唯一落点（原「调用元信息」列表的字段均已并入）；由标题行的 info 图标以 tooltip
+// 这里是调用信息的唯一落点；由标题行的 info 图标以 tooltip
 // 按需展示，不在标题行常驻，避免长文本挤占阶段标题。无内容时返回空数组（据此决定是否渲染图标）。
 // 模型名随阶段事件下发（stage.model），运行中即可展示，无需等待汇总。
 // 每项统一为「标签: 值」，与失败原因的写法保持一致，明细读起来段落清晰、不依赖标点猜测字段边界。

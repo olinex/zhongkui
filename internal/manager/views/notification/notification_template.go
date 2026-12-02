@@ -357,7 +357,7 @@ func NotificationTemplateUpdate(c *gin.Context, deps views.Deps) {
 }
 
 // NotificationTemplateRestoreDefault 恢复整个事件在该命名空间下的模板为内置默认。
-// 删除该事件在该命名空间的全部持久化模板行即可：默认标题/正文不再落库，渲染时若该
+// 删除该事件在该命名空间的全部持久化模板行即可：默认标题/正文不落库，渲染时若该
 // 命名空间无对应模板行，将自动回退到翻译包 i18n 键 notify.<template>.title/.content。
 func NotificationTemplateRestoreDefault(c *gin.Context, deps views.Deps) {
 	namespace, ok := middlewares.RequireNamespace(c)

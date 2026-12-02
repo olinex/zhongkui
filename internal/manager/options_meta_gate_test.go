@@ -29,8 +29,7 @@ const viewsPackageMarker = "internal/manager/views."
 
 // TestOptionsRoutesAreMetadataOnly 校验 OPTIONS 路由只能是接口元信息路由。
 func TestOptionsRoutesAreMetadataOnly(t *testing.T) {
-	engine, rc := newOfflineRegisterContext()
-	registerViewRoutes(rc)
+	engine := registerOfflineViewRoutes()
 
 	optionsRoutes := make(map[string]struct{})
 	for _, route := range engine.Routes() {

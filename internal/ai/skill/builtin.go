@@ -2,7 +2,7 @@
 // 注册信息（名称、明文描述、启停）由 migrate fixture 注入 agent_skills 表的系统命名空间行，
 // 代码侧（BuiltinSkills）只承载按名对齐的技能正文，二者漂移由守卫测试拦截。内置技能跨命名
 // 空间恒可用、不落租户表；命名空间级自定义技能仍由本包的 Store 持久化。内置与自定义技能
-// 都以 agent_skills 行 ID 表达一次选择，不再区分引用前缀。
+// 都以 agent_skills 行 ID 表达一次选择。
 package skill
 
 import (

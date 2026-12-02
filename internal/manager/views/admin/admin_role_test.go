@@ -80,8 +80,7 @@ func TestRoleCreateWithPermissions(t *testing.T) {
 }
 
 // TestDetailEmptyCollectionsAreArrays 守卫详情接口的集合字段恒为数组：角色权限、用户组角色、
-// 用户成员关系在为空时必须下发 `[]` 而非 `null`，否则前端把详情直接绑定到表格时整页崩溃
-// （曾出现 `TypeError: Cannot read properties of null (reading 'map')`）。
+// 用户成员关系在为空时必须下发 `[]` 而非 `null`，否则前端把详情直接绑定到表格时整页崩溃。
 func TestDetailEmptyCollectionsAreArrays(t *testing.T) {
 	Convey("详情中的空集合恒为数组", t, func() {
 		db := testdb.Core(t)

@@ -50,8 +50,8 @@ func defaultObjectCacheMemDir() string {
 }
 
 // objectBackend 抽象底层「加密对象存储」的读/写/删，使 ObjectCache 不直接依赖具体 *S3Client：
-// 生产实现为 s3Backend（经 Zkcn 管道加解密读写 S3）；S3 未配置时以 disabledBackend 空对象替代
-// 原先散落在各方法里的 nil client 判断；测试可注入内存实现。
+// 生产实现为 s3Backend（经 Zkcn 管道加解密读写 S3）；S3 未配置时以 disabledBackend 空对象替代，
+// 各方法无需判断 nil client；测试可注入内存实现。
 type objectBackend interface {
 	Store(ctx context.Context, objectKey string, r io.Reader, cryptoKey []byte) error
 	Fetch(ctx context.Context, objectKey string, cryptoKey []byte) (io.ReadCloser, error)
@@ -134,7 +134,7 @@ type cacheEntry struct {
 }
 
 // NewObjectCache 以 S3 客户端与 Config 的通用对象缓存项构建对象缓存。缓存默认值（内存目录、
-// 内存优先阈值、本地缓存 TTL）统一由 Config 的 default tag 经 defaults 库注入，不再手写分支；
+// 内存优先阈值、本地缓存 TTL）统一由 Config 的 default tag 经 defaults 库注入；
 // 内存目录为空时按平台默认，不可写时回退磁盘缓存目录。client 为 nil 表示 S3 未启用，此时注入
 // disabledBackend 空对象，Store/Materialize/Open/Remove 统一返回「S3 未配置」错误。
 func NewObjectCache(client *S3Client, cfg Config) *ObjectCache {

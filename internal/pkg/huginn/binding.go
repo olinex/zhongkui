@@ -1,7 +1,7 @@
 // Package huginn 提供 Huginn Net 的 Go 绑定。
 // 本文件为纯 Go 实现：将原始 IP/TCP 包或 HTTP/1.x 头字节送入观测值提取
 // （observe_tcp.go / observe_http.go），在全局 p0f 签名库（database.go）中
-// 匹配并渲染为与原 cgo 绑定完全一致的 JSON 契约。
+// 匹配并渲染为与上游 ffi 一致的 JSON 契约。
 //
 // 契约对齐上游 ffi（ffi/src/lib.rs）：
 //   - 空输入、无法解析、TCP 无握手包或签名库不可用时返回 (nil, nil)（对应 NULL）；

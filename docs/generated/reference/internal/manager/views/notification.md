@@ -35,7 +35,7 @@
 - [func NotificationTemplateRestoreDefault\(c \*gin.Context, deps views.Deps\)](<#NotificationTemplateRestoreDefault>)
 - [func NotificationTemplateUpdate\(c \*gin.Context, deps views.Deps\)](<#NotificationTemplateUpdate>)
 - [func NotificationTemplateValidate\(c \*gin.Context\)](<#NotificationTemplateValidate>)
-- [func RegisterRoutes\(ctx \*views.RegisterContext\)](<#RegisterRoutes>)
+- [func RegisterRoutes\(group \*gin.RouterGroup, deps views.Deps, access views.AccessControl\)](<#RegisterRoutes>)
 - [type NotificationChannelBatchIn](<#NotificationChannelBatchIn>)
 - [type NotificationChannelCreateIn](<#NotificationChannelCreateIn>)
 - [type NotificationChannelDetailOut](<#NotificationChannelDetailOut>)
@@ -336,7 +336,7 @@ NotificationTemplateRenderTest 渲染模板预览（render\-test）。 按事件
 func NotificationTemplateRestoreDefault(c *gin.Context, deps views.Deps)
 ```
 
-NotificationTemplateRestoreDefault 恢复整个事件在该命名空间下的模板为内置默认。 删除该事件在该命名空间的全部持久化模板行即可：默认标题/正文不再落库，渲染时若该 命名空间无对应模板行，将自动回退到翻译包 i18n 键 notify.\<template\>.title/.content。
+NotificationTemplateRestoreDefault 恢复整个事件在该命名空间下的模板为内置默认。 删除该事件在该命名空间的全部持久化模板行即可：默认标题/正文不落库，渲染时若该 命名空间无对应模板行，将自动回退到翻译包 i18n 键 notify.\<template\>.title/.content。
 
 <a name="NotificationTemplateUpdate"></a>
 ## func [NotificationTemplateUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_template.go#L309>)
@@ -357,13 +357,13 @@ func NotificationTemplateValidate(c *gin.Context)
 NotificationTemplateValidate 处理模板语法校验请求。 分别按 Go text/template 语法解析编辑器内尚未保存的标题/正文，标题与正文各自返回 是否合法及错误信息；语法校验失败不视为 HTTP 错误（恒 200），便于编辑器反复调用。
 
 <a name="RegisterRoutes"></a>
-## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/register.go#L14>)
+## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/register.go#L16>)
 
 ```go
-func RegisterRoutes(ctx *views.RegisterContext)
+func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl)
 ```
 
-RegisterRoutes 注册 /api/v1/notification 通知管理接口路由。 通知分类下的渠道 / 目标 / 组 / 发送记录管理，与标签事件同级的独立分类。 认证 / RBAC / 命名空间等公共中间件挂在父组上继承；核心库、消息池与投递客户端等 静态依赖改由 views.Bind 在注册期注入，不再挂载注入中间件。
+RegisterRoutes 注册 /api/v1/notification 通知管理接口路由。 通知分类下的渠道 / 目标 / 组 / 发送记录管理，与标签事件同级的独立分类。 认证 / RBAC / 命名空间等公共中间件挂在父组上继承；核心库、消息池与投递客户端等 静态依赖经 views.Bind 在注册期注入。
 
 <a name="NotificationChannelBatchIn"></a>
 ## type [NotificationChannelBatchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_channel.go#L81-L84>)

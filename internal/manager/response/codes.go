@@ -184,7 +184,7 @@ func createMessageError(statusCode, code int, msgID string, args ...any) *CodeEr
 // 这些拒绝既要能作为单条接口的错误响应，也要能作为批量动作（views.BatchResultOut）
 // 的逐条失败明细：批量汇总时业务码与本地化摘要由 views.BatchExecute 经
 // AsCodeError 取用，故状态码与业务码在此集中声明，调用方只表达业务事实（文档 ID、
-// 模型名等），不再自行拼装错误。
+// 模型名等）。
 
 // CreateKnowledgeDocumentNotFoundError 表示知识库文档不存在；id 为文档主键，按请求语言本地化。
 func CreateKnowledgeDocumentNotFoundError(id uint) *CodeError {

@@ -3,6 +3,8 @@ package notification
 import (
 	"net/http"
 
+	"github.com/gin-gonic/gin"
+
 	"zhongkuisec.com/zhongkui/internal/ai/capability"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 )
@@ -10,12 +12,12 @@ import (
 // RegisterRoutes 注册 /api/v1/notification 通知管理接口路由。
 // 通知分类下的渠道 / 目标 / 组 / 发送记录管理，与标签事件同级的独立分类。
 // 认证 / RBAC / 命名空间等公共中间件挂在父组上继承；核心库、消息池与投递客户端等
-// 静态依赖改由 views.Bind 在注册期注入，不再挂载注入中间件。
-func RegisterRoutes(ctx *views.RegisterContext) {
-	notificationGroup := ctx.V1Group.Group(
+// 静态依赖经 views.Bind 在注册期注入。
+func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl) {
+	notificationGroup := group.Group(
 		"/notification", // 通知接口路径前缀
 		// 统一访问控制链：命名空间提取 → 租户校验 → 认证（租户范围内）→ RBAC → 授权
-		ctx.TenantChain...,
+		access.Tenant...,
 	)
 
 	// ========== 通知渠道：/api/v1/notification/channel ==========
@@ -37,7 +39,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			}),
 		)
 		// 通知渠道列表查询 - 支持分页、搜索和排序
-		channelGroup.POST("/list", views.Bind(ctx.Deps, NotificationChannelListGet))
+		channelGroup.POST("/list", views.Bind(deps, NotificationChannelListGet))
 		// 通知渠道列表自省信息
 		views.RegisterListApi[*views.NotificationChannelListGetSearchIn, *NotificationChannelListOut](channelGroup, "/list", "通知渠道列表查询 - 支持分页、搜索和排序",
 			views.WithCapability(views.CapabilityMeta{
@@ -50,11 +52,11 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			}),
 		)
 		// 创建通知渠道
-		channelGroup.POST("/create", views.Bind(ctx.Deps, NotificationChannelCreate))
+		channelGroup.POST("/create", views.Bind(deps, NotificationChannelCreate))
 		// 创建通知渠道元信息
 		views.RegisterApi(channelGroup, "/create", "创建通知渠道", views.WithMethod(http.MethodPost, views.WithBodyInput[NotificationChannelCreateIn]()))
 		// 通知渠道详情查询
-		channelGroup.POST("/:id/get", views.Bind(ctx.Deps, NotificationChannelDetailGet))
+		channelGroup.POST("/:id/get", views.Bind(deps, NotificationChannelDetailGet))
 		// 通知渠道详情元信息
 		views.RegisterApi(channelGroup, "/:id/get", "通知渠道详情查询",
 			views.WithMethod(http.MethodPost, views.WithBodyOutput[NotificationChannelDetailOut]()),
@@ -68,23 +70,23 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			}),
 		)
 		// 通知渠道信息更新 - 更新启用状态/配置/描述（名称与类型不可变）
-		channelGroup.POST("/:id/update", views.Bind(ctx.Deps, NotificationChannelUpdate))
+		channelGroup.POST("/:id/update", views.Bind(deps, NotificationChannelUpdate))
 		// 通知渠道信息更新元信息
 		views.RegisterApi(channelGroup, "/:id/update", "通知渠道信息更新 - 更新启用状态/配置/描述（名称与类型不可变）", views.WithMethod(http.MethodPost, views.WithBodyInput[NotificationChannelUpdateIn]()))
 		// 删除通知渠道 - 批量删除
-		channelGroup.POST("/delete", views.Bind(ctx.Deps, NotificationChannelBatchDelete))
+		channelGroup.POST("/delete", views.Bind(deps, NotificationChannelBatchDelete))
 		// 删除通知渠道元信息
 		views.RegisterApi(channelGroup, "/delete", "删除通知渠道 - 批量删除",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[NotificationChannelBatchIn](), views.WithBodyOutput[views.BatchResultOut]()),
 		)
 		// 启用通知渠道 - 批量启用
-		channelGroup.POST("/enable", views.Bind(ctx.Deps, NotificationChannelBatchSetEnabled(true)))
+		channelGroup.POST("/enable", views.Bind(deps, NotificationChannelBatchSetEnabled(true)))
 		// 启用通知渠道元信息
 		views.RegisterApi(channelGroup, "/enable", "启用通知渠道 - 批量启用",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[NotificationChannelBatchIn](), views.WithBodyOutput[views.BatchResultOut]()),
 		)
 		// 停用通知渠道 - 批量停用
-		channelGroup.POST("/disable", views.Bind(ctx.Deps, NotificationChannelBatchSetEnabled(false)))
+		channelGroup.POST("/disable", views.Bind(deps, NotificationChannelBatchSetEnabled(false)))
 		// 停用通知渠道元信息
 		views.RegisterApi(channelGroup, "/disable", "停用通知渠道 - 批量停用",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[NotificationChannelBatchIn](), views.WithBodyOutput[views.BatchResultOut]()),
@@ -96,7 +98,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 	{
 		targetGroup := notificationGroup.Group("/target")
 		// 通知目标列表查询 - 支持分页、搜索和排序（含所属渠道信息）
-		targetGroup.POST("/list", views.Bind(ctx.Deps, NotificationTargetListGet))
+		targetGroup.POST("/list", views.Bind(deps, NotificationTargetListGet))
 		views.RegisterListApi[*views.NotificationTargetListGetSearchIn, *NotificationTargetListOut](targetGroup, "/list", "通知目标列表查询 - 支持分页、搜索和排序（含所属渠道信息）",
 			views.WithCapability(views.CapabilityMeta{
 				ID:        "notification.target.list",
@@ -108,10 +110,10 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			}),
 		)
 		// 创建通知目标 - 类型由所选渠道派生
-		targetGroup.POST("/create", views.Bind(ctx.Deps, NotificationTargetCreate))
+		targetGroup.POST("/create", views.Bind(deps, NotificationTargetCreate))
 		views.RegisterApi(targetGroup, "/create", "创建通知目标 - 类型由所选渠道派生", views.WithMethod(http.MethodPost, views.WithBodyInput[NotificationTargetCreateIn]()))
 		// 通知目标详情查询
-		targetGroup.POST("/:id/get", views.Bind(ctx.Deps, NotificationTargetDetailGet))
+		targetGroup.POST("/:id/get", views.Bind(deps, NotificationTargetDetailGet))
 		views.RegisterApi(targetGroup, "/:id/get", "通知目标详情查询",
 			views.WithMethod(http.MethodPost, views.WithBodyOutput[NotificationTargetDetailOut]()),
 			views.WithCapability(views.CapabilityMeta{
@@ -124,26 +126,26 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			}),
 		)
 		// 通知目标信息更新 - 更新启用状态/配置/语言/描述（名称与渠道不可变）
-		targetGroup.POST("/:id/update", views.Bind(ctx.Deps, NotificationTargetUpdate))
+		targetGroup.POST("/:id/update", views.Bind(deps, NotificationTargetUpdate))
 		views.RegisterApi(targetGroup, "/:id/update", "通知目标信息更新 - 更新启用状态/配置/语言/描述（名称与渠道不可变）", views.WithMethod(http.MethodPost, views.WithBodyInput[NotificationTargetUpdateIn]()))
 		// 通知目标测试发送 - 按目标偏好语言渲染测试消息并实际投递
-		targetGroup.POST("/:id/test-send", views.Bind(ctx.Deps, NotificationTargetTestSend))
+		targetGroup.POST("/:id/test-send", views.Bind(deps, NotificationTargetTestSend))
 		views.RegisterApi(targetGroup, "/:id/test-send", "通知目标测试发送 - 按目标偏好语言渲染测试消息并实际投递", views.WithMethod(http.MethodPost, views.WithBodyOutput[NotificationTargetTestSendOut]()))
 		// 向单个通知目标发送通知（投递 notify:send:target 异步任务，复用通知全链路）
-		targetGroup.POST("/:id/send", views.Bind(ctx.Deps, NotificationTargetSend))
+		targetGroup.POST("/:id/send", views.Bind(deps, NotificationTargetSend))
 		views.RegisterApi(targetGroup, "/:id/send", "向单个通知目标发送通知（投递 notify:send:target 异步任务，复用通知全链路）", views.WithMethod(http.MethodPost, views.WithBodyInput[NotificationTargetSendIn](), views.WithBodyOutput[NotificationTargetSendOut]()))
 		// 删除通知目标 - 批量删除
-		targetGroup.POST("/delete", views.Bind(ctx.Deps, NotificationTargetBatchDelete))
+		targetGroup.POST("/delete", views.Bind(deps, NotificationTargetBatchDelete))
 		views.RegisterApi(targetGroup, "/delete", "删除通知目标 - 批量删除",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[NotificationTargetBatchIn](), views.WithBodyOutput[views.BatchResultOut]()),
 		)
 		// 启用通知目标 - 批量启用
-		targetGroup.POST("/enable", views.Bind(ctx.Deps, NotificationTargetBatchSetEnabled(true)))
+		targetGroup.POST("/enable", views.Bind(deps, NotificationTargetBatchSetEnabled(true)))
 		views.RegisterApi(targetGroup, "/enable", "启用通知目标 - 批量启用",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[NotificationTargetBatchIn](), views.WithBodyOutput[views.BatchResultOut]()),
 		)
 		// 停用通知目标 - 批量停用
-		targetGroup.POST("/disable", views.Bind(ctx.Deps, NotificationTargetBatchSetEnabled(false)))
+		targetGroup.POST("/disable", views.Bind(deps, NotificationTargetBatchSetEnabled(false)))
 		views.RegisterApi(targetGroup, "/disable", "停用通知目标 - 批量停用",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[NotificationTargetBatchIn](), views.WithBodyOutput[views.BatchResultOut]()),
 		)
@@ -154,7 +156,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 	{
 		groupGroup := notificationGroup.Group("/group")
 		// 通知组列表查询 - 支持分页、搜索和排序（含目标计数）
-		groupGroup.POST("/list", views.Bind(ctx.Deps, NotificationGroupListGet))
+		groupGroup.POST("/list", views.Bind(deps, NotificationGroupListGet))
 		views.RegisterListApi[*views.NotificationGroupListGetSearchIn, *NotificationGroupListOut](groupGroup, "/list", "通知组列表查询 - 支持分页、搜索和排序（含目标计数）",
 			views.WithCapability(views.CapabilityMeta{
 				ID:        "notification.group.list",
@@ -166,10 +168,10 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			}),
 		)
 		// 创建通知组 - 可标记为命名空间默认组
-		groupGroup.POST("/create", views.Bind(ctx.Deps, NotificationGroupCreate))
+		groupGroup.POST("/create", views.Bind(deps, NotificationGroupCreate))
 		views.RegisterApi(groupGroup, "/create", "创建通知组 - 可标记为命名空间默认组", views.WithMethod(http.MethodPost, views.WithBodyInput[NotificationGroupCreateIn]()))
 		// 通知组详情查询 - 含已绑定目标列表
-		groupGroup.POST("/:id/get", views.Bind(ctx.Deps, NotificationGroupDetailGet))
+		groupGroup.POST("/:id/get", views.Bind(deps, NotificationGroupDetailGet))
 		views.RegisterApi(groupGroup, "/:id/get", "通知组详情查询 - 含已绑定目标列表",
 			views.WithMethod(http.MethodPost, views.WithBodyOutput[NotificationGroupDetailOut]()),
 			views.WithCapability(views.CapabilityMeta{
@@ -182,13 +184,13 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			}),
 		)
 		// 通知组信息更新 - 仅更新描述
-		groupGroup.POST("/:id/update", views.Bind(ctx.Deps, NotificationGroupUpdate))
+		groupGroup.POST("/:id/update", views.Bind(deps, NotificationGroupUpdate))
 		views.RegisterApi(groupGroup, "/:id/update", "通知组信息更新 - 仅更新描述", views.WithMethod(http.MethodPost, views.WithBodyInput[NotificationGroupUpdateIn]()))
 		// 设置默认通知组
-		groupGroup.POST("/:id/set-default", views.Bind(ctx.Deps, NotificationGroupSetDefault))
+		groupGroup.POST("/:id/set-default", views.Bind(deps, NotificationGroupSetDefault))
 		views.RegisterApi(groupGroup, "/:id/set-default", "设置默认通知组", views.WithMethod(http.MethodPost))
 		// 删除通知组 - 批量删除
-		groupGroup.POST("/delete", views.Bind(ctx.Deps, NotificationGroupBatchDelete))
+		groupGroup.POST("/delete", views.Bind(deps, NotificationGroupBatchDelete))
 		views.RegisterApi(groupGroup, "/delete", "删除通知组 - 批量删除",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[NotificationGroupBatchIn](), views.WithBodyOutput[views.BatchResultOut]()),
 		)
@@ -199,7 +201,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 	{
 		templateGroup := notificationGroup.Group("/template")
 		// 通知模板列表查询 - 支持事件/来源/语言/渠道类型过滤与分页
-		templateGroup.POST("/list", views.Bind(ctx.Deps, NotificationTemplateListGet))
+		templateGroup.POST("/list", views.Bind(deps, NotificationTemplateListGet))
 		// 通知模板列表元信息
 		views.RegisterListApi[*views.NotificationTemplateListGetSearchIn, *NotificationTemplateListOut](templateGroup, "/list", "通知模板列表查询 - 支持事件/来源/语言/渠道类型过滤与分页",
 			views.WithCapability(views.CapabilityMeta{
@@ -225,19 +227,19 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			}),
 		)
 		// 创建通知模板（用户覆盖模板，source=override）
-		templateGroup.POST("/create", views.Bind(ctx.Deps, NotificationTemplateCreate))
+		templateGroup.POST("/create", views.Bind(deps, NotificationTemplateCreate))
 		// 创建通知模板元信息
 		views.RegisterApi(templateGroup, "/create", "创建通知模板（用户覆盖模板，source=override）", views.WithMethod(http.MethodPost, views.WithBodyInput[NotificationTemplateCreateIn]()))
 		// 更新通知模板（标题/正文/描述，强制 source=override）
-		templateGroup.POST("/update", views.Bind(ctx.Deps, NotificationTemplateUpdate))
+		templateGroup.POST("/update", views.Bind(deps, NotificationTemplateUpdate))
 		// 更新通知模板元信息
 		views.RegisterApi(templateGroup, "/update", "更新通知模板（标题/正文/描述，强制 source=override）", views.WithMethod(http.MethodPost, views.WithBodyInput[NotificationTemplateUpdateIn]()))
 		// 恢复事件模板为内置默认（整事件重置）
-		templateGroup.POST("/restore-default", views.Bind(ctx.Deps, NotificationTemplateRestoreDefault))
+		templateGroup.POST("/restore-default", views.Bind(deps, NotificationTemplateRestoreDefault))
 		// 恢复默认元信息
 		views.RegisterApi(templateGroup, "/restore-default", "恢复事件模板为内置默认（整事件重置）", views.WithMethod(http.MethodPost, views.WithBodyInput[NotificationTemplateRestoreDefaultIn]()))
 		// 模板渲染预览（render-test）
-		templateGroup.POST("/render-test", views.Bind(ctx.Deps, NotificationTemplateRenderTest))
+		templateGroup.POST("/render-test", views.Bind(deps, NotificationTemplateRenderTest))
 		// 模板渲染预览元信息
 		views.RegisterApi(templateGroup, "/render-test", "模板渲染预览（render-test）",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[NotificationTemplateRenderTestIn](), views.WithBodyOutput[NotificationTemplateRenderTestOut]()),
@@ -285,7 +287,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 	{
 		recordGroup := notificationGroup.Group("/record")
 		// 通知记录列表查询 - 支持分页、搜索和排序（状态/事件/渠道/时间过滤）
-		recordGroup.POST("/list", views.Bind(ctx.Deps, NotificationRecordListGet))
+		recordGroup.POST("/list", views.Bind(deps, NotificationRecordListGet))
 		// 通知记录列表元信息
 		views.RegisterListApi[*views.NotificationRecordListGetSearchIn, *NotificationRecordListOut](recordGroup, "/list", "通知记录列表查询 - 支持分页、搜索和排序（状态/事件/渠道/时间过滤）",
 			views.WithCapability(views.CapabilityMeta{
@@ -298,7 +300,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			}),
 		)
 		// 通知记录详情查询 - 含 payload/error/messageId/notifiedAt
-		recordGroup.POST("/:id/get", views.Bind(ctx.Deps, NotificationRecordDetailGet))
+		recordGroup.POST("/:id/get", views.Bind(deps, NotificationRecordDetailGet))
 		// 通知记录详情元信息
 		views.RegisterApi(recordGroup, "/:id/get", "通知记录详情查询 - 含 payload/error/messageId/notifiedAt",
 			views.WithMethod(http.MethodPost, views.WithBodyOutput[NotificationRecordDetailOut]()),

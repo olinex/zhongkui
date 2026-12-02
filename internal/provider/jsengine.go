@@ -13,7 +13,7 @@ import (
 )
 
 // newJSEngineProvider 构建进程内唯一的 JS 运行时：构造后立即 Start，执行各包在 init 阶段
-// 登记的注入项（例如 mermaid 的官方 bundle），使首次工具调用不再承担加载延迟。加载失败视为
+// 登记的注入项（例如 mermaid 的官方 bundle），使首次工具调用无需承担加载延迟。加载失败视为
 // 启动期缺陷，由调用方（MustInvokeJSEngine）中止启动。引擎实现 Shutdowner，容器关闭时由
 // samber/do 统一中断执行并释放 VM。
 func newJSEngineProvider(ctx context.Context) do.Provider[*jsengine.Engine] {

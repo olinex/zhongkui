@@ -136,7 +136,7 @@ func TestEventDetectHandler_PersistEvents(t *testing.T) {
 		So(db.Create(ruleA).Error, ShouldBeNil)
 		ruleB := &tag.TagEventRule{NamespaceName: "default", Name: "rule-b", Enabled: true}
 		So(db.Create(ruleB).Error, ShouldBeNil)
-		// 构造不含 client 的处理器：编译期即证明检测处理器不再有任何任务投递能力
+		// 构造不含 client 的处理器：编译期即证明检测处理器不具备任何任务投递能力
 		handler := &EventDetectHandler{coreDB: db, logger: logger}
 
 		detectedAt := time.Date(2026, 8, 11, 9, 5, 0, 0, time.UTC)

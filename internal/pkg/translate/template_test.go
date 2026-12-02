@@ -9,7 +9,7 @@ import (
 
 // TestNotifyDefaultRaw 验证 notify 默认模板经 Localize 在 [[ / ]] 数据定界符下
 // “原样透出原始模板串”（含 {{...}}），缺失键回退返回键本身，nil 语言回退默认语言。
-// 这是 renderI18nDefault 取原始模板串的实现依据——不再存在整表复制的 rawByLang 冗余映射。
+// 这是 renderI18nDefault 取原始模板串的实现依据。
 func TestNotifyDefaultRaw(t *testing.T) {
 	convey.Convey("Test Notify Default Raw", t, func() {
 		zhLang, err := base.ParseLanguage("zh-Hans")
