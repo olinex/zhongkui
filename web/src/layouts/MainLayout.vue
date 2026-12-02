@@ -44,7 +44,7 @@
                 </template>
                 <!--
                   父级标识跟随全部子项的标识语义：全部子项功能不可用 → 锁定标识，全部子项受
-                  命名空间影响 → 命名空间标识（两者同时命中时锁定优先，见 navBadgeOf）。
+                  租户影响 → 租户标识（两者同时命中时锁定优先，见 navBadgeOf）。
                   声明 #append 会接管 Vuetify 默认注入的展开箭头，故此处以不指定 icon 的 v-icon
                   继承父级 VListGroup 经 defaults 注入的 appendIcon（即展开/收起箭头），
                   避免重复声明箭头图标及其展开态映射
@@ -71,7 +71,7 @@
               <template v-if="isChildUnavailable(parent, child)" #title>
                 <span class="on-surface-variant">{{ $t(child.title) }}</span>
               </template>
-              <!-- 子项标识：功能不可用（锁定）优先于受命名空间影响，两者同时命中时只展示锁定 -->
+              <!-- 子项标识：功能不可用（锁定）优先于受租户影响，两者同时命中时只展示锁定 -->
               <template v-if="childBadge(parent, child)" #append>
                 <nav-badge :kind="childBadge(parent, child)" />
               </template>
@@ -133,17 +133,17 @@ const isChildUnavailable = (parent: NavGroup, child: NavChild): boolean => {
   return !!key && !featuresStore.isEnable(key);
 };
 
-// childBadge 子项标识：功能不可用优先于受命名空间影响（规则见 navBadgeOf）
+// childBadge 子项标识：功能不可用优先于受租户影响（规则见 navBadgeOf）
 const childBadge = (parent: NavGroup, child: NavChild): NavBadgeKind | undefined =>
-  navBadgeOf(isChildUnavailable(parent, child), !!child.namespaceScoped);
+  navBadgeOf(isChildUnavailable(parent, child), !!child.tenantScoped);
 
 // groupBadge 父级标识：仅在**全部**子项命中同一语义时才跟随展示——部分子项不可用、或部分子项
-// 与命名空间无关时，父级标识会以偏概全，故此时不展示。判定基于该分组当前可见（已按权限过滤）
+// 与租户无关时，父级标识会以偏概全，故此时不展示。判定基于该分组当前可见（已按权限过滤）
 // 的子项，即用户实际看到的子项；两类语义同时命中时锁定优先（与子项共用 navBadgeOf）
 const groupBadge = (parent: NavGroup): NavBadgeKind | undefined =>
   navBadgeOf(
     parent.childrens.every((child) => isChildUnavailable(parent, child)),
-    parent.childrens.every((child) => !!child.namespaceScoped),
+    parent.childrens.every((child) => !!child.tenantScoped),
   );
 
 const props = defineProps({

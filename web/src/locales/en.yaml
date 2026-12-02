@@ -4,7 +4,7 @@ navbar:
     user: User
     role: Role
     group: User Group
-    namespace: Namespace
+    tenant: Tenant
     capturer: Capturer
     systemStatus: System Status
     llmConfig: LLM Config
@@ -42,7 +42,7 @@ navbar:
   # Sidebar badge tooltips: the space left of the drawer (~6-7 CJK chars) caps their length,
   # so they only state *what* the badge means and never carry the backend reason
   # (long copy wraps or gets flipped to the other side)
-  namespaceScoped: Namespace
+  tenantScoped: Tenant
   featureUnavailable: Unavailable
   pin: Pin sidebar
   unpin: Unpin sidebar
@@ -189,7 +189,7 @@ model:
     name: Notification Template
     field:
       id: ID
-      namespaceName: Namespace
+      tenantName: Tenant
       event: Event
       channelType: Channel Type
       language: Language
@@ -249,7 +249,7 @@ model:
       specifyPassword: Specify Password
       passwordResetNotice: Please securely inform the target user of the new password
       frontendConfigSyncEnabled: Enable Frontend Config Sync
-      ownerNamespace: Owner Namespace
+      ownerTenant: Owner Tenant
   role:
     name: Role
     field:
@@ -260,7 +260,7 @@ model:
       updatedAt: Updated At
       updatedAtTime: Updated At Time
       updatedAtDate: Updated At Date
-      ownerNamespace: Owner Namespace
+      ownerTenant: Owner Tenant
       name: Name
       description: Description
       builtin: Builtin Role
@@ -273,7 +273,7 @@ model:
   policy:
     name: Policy
     field:
-      namespace: Namespace
+      tenant: Tenant
       name: Name
       target: Target
       action: Action
@@ -293,13 +293,13 @@ model:
       updatedAt: Updated At
       updatedAtTime: Updated At Time
       updatedAtDate: Updated At Date
-      ownerNamespace: Owner Namespace
+      ownerTenant: Owner Tenant
       name: Name
       description: Description
       builtin: Builtin Group
       roles: Linked Roles
-  namespace:
-    name: Namespace
+  tenant:
+    name: Tenant
     field:
       id: ID
       createdAt: Created At
@@ -313,6 +313,24 @@ model:
       status: Status
       invite: Also generate an admin invitation code
       invitationCode: Invitation Code
+      invitedUnionID: Invitee Account
+      expiresAt: Expires At
+  tenantInvitation:
+    field:
+      id: ID
+      createdAt: Created At
+      createdAtTime: Created At Time
+      createdAtDate: Created At Date
+      updatedAt: Updated At
+      updatedAtTime: Updated At Time
+      updatedAtDate: Updated At Date
+      code: Invitation Code
+      groupName: User Group
+      invitedUnionID: Invitee Account
+      expiresAt: Expires At
+      usedAt: Redeemed At
+      usedByUnionID: Redeemed By
+      revokedAt: Revoked At
   capturer:
     name: Capturer
     field:
@@ -324,7 +342,7 @@ model:
       updatedAtTime: Updated At Time
       updatedAtDate: Updated At Date
       name: Name
-      namespace: Namespace
+      tenant: Tenant
       version: Version
       device: Device
       bpfExpr: BPF Expression
@@ -353,6 +371,7 @@ model:
       accessKeyID: Access Key ID
       accessKeySecret: Access Key Secret
       domains: Domains
+      tenants: Enforced Tenants
     domain:
       web: Management Web API
       reporter: Capture Client Upload
@@ -361,7 +380,7 @@ model:
     field:
       id: ID
       title: Title
-      namespaceName: Namespace
+      tenantName: Tenant
       content: Content
       chunkCount: Chunks
       format: Format
@@ -407,7 +426,7 @@ model:
       updatedAt: Updated At
       updatedAtTime: Updated At Time
       updatedAtDate: Updated At Date
-      namespaceName: Namespace
+      tenantName: Tenant
       sessionID: Source Session
   agentSkill:
     name: Skill
@@ -673,7 +692,7 @@ model:
       suppressWindow: Suppress Window (minutes)
       notification: Notification Method
     content:
-      notificationDefault: Use namespace default notification group
+      notificationDefault: Use tenant default notification group
       notificationGroup: Notification Group
       notificationTarget: Notification Target
   datasource:
@@ -790,7 +809,7 @@ model:
     name: IPv4 TCP
     field:
       # Base audit columns
-      namespace: Namespace
+      tenant: Tenant
       timestamp: Capture Time
       createdAt: Ingestion Time
       sessionID: Session ID
@@ -867,7 +886,7 @@ model:
     field:
       id: ID
       # Base audit columns
-      namespace: Namespace
+      tenant: Tenant
       timestamp: Capture Time
       createdAt: Ingestion Time
       sessionID: Session ID
@@ -940,7 +959,7 @@ model:
     field:
       id: ID
       # Base audit columns
-      namespace: Namespace
+      tenant: Tenant
       timestamp: Capture Time
       createdAt: Ingestion Time
       sessionID: Session ID
@@ -1153,7 +1172,7 @@ model:
   networkStack:
     name: Network Stack
     field:
-      namespace: Namespace
+      tenant: Tenant
       timestamp: Capture Time
       createdAt: Ingestion Time
       sessionID: Session ID
@@ -1487,6 +1506,7 @@ action:
   remove: Remove
   join: Join
   leave: Leave
+  revoke: Revoke
   copy: Copy
   archive: Archive
   cancel: Cancel
@@ -1564,10 +1584,10 @@ action:
   sync: Sync Tools
 guide:
   title: Third-party Data Query
-  subtitle: Third-party datasources registered in this namespace, plus runnable query samples
+  subtitle: Third-party datasources registered in this tenant, plus runnable query samples
   datasource: Datasource Cheatsheet
   columns: columns
-  datasourceEmpty: No datasource registered in this namespace yet
+  datasourceEmpty: No datasource registered in this tenant yet
   insertSelect: Insert SELECT
   clickInsertColumn: Click to insert table.column
   samples: Scenarios
@@ -1594,8 +1614,11 @@ title:
   emailChange: Sign-in Email
   frontendConfigSync: Frontend Config Sync
   accessKey: Access Key
-  namespaceInvitation: Join a Tenant
-  accessKeyDomains: Edit Domains
+  tenantInvitation: Join a Tenant
+  invitationCreate: Invite Member
+  invitationList: Invitations
+  invitationCode: Invitation Code
+  accessKeyScope: Edit Tenants & Domains
   secretOnce: Access Key Created
   aiKnowledge: Knowledge Base
   aiMemory: Memory
@@ -1606,7 +1629,7 @@ title:
   userAdmin: Admin - User
   roleAdmin: Admin - Role
   groupAdmin: Admin - User Group
-  namespaceAdmin: Admin - Namespace
+  tenantAdmin: Admin - Tenant
   capturerAdmin: Admin - Capturer
   systemStatus: Admin - System Status
   llmConfigAdmin: Admin - LLM Config
@@ -1646,7 +1669,7 @@ home:
     selectPlans: Choose Plans to Follow
     loadMore: Load More
     viewDetail: View Details
-    noPlans: No periodic report plans available to follow in this namespace
+    noPlans: No periodic report plans available to follow in this tenant
   quickStart:
     self: Quick Start
     addGroup: New Group
@@ -1662,6 +1685,16 @@ home:
     dropHere: Drop here
     defaultGroup: Default
 page:
+  userAdmin:
+    invitationTip: The code lets an existing account join a user group in this tenant. Share it over a trusted channel; after redeeming it under Profile → Join a Tenant, that account switches to this tenant.
+    invitedUnionIDHint: Leave empty to let anyone with the code redeem it; fill in the invitee's UnionID to restrict redemption to that account (the invitee can copy their uid from the profile page)
+    anyAccount: Anyone with the code
+    emptyInvitations: No invitations yet
+    pending: Pending
+    used: Redeemed
+    revoked: Revoked
+    expired: Expired
+    neverExpires: Never expires
   featureUnavailable:
     title: "{feature} is not activated yet"
     hint: This feature is currently unavailable. Complete the setup on its activation page first.
@@ -1856,12 +1889,12 @@ page:
     importFileHint: Supports Markdown / TXT / PDF / DOCX, up to 64 MB per file
     importedContentReadOnly: The content is parsed from the imported source and is read-only; only the title can be changed
     parseError: Parse Error
-    scopeCurrent: Current namespace
+    scopeCurrent: Current tenant
     scopeSystem: System knowledge base
     scopeSystemHint: System knowledge is code-declared shared knowledge, read-only for viewing
     documentUnreadable: This knowledge document does not exist or is out of readable scope
   aiSkill:
-    scopeHint: Builtin skills are code-declared global capabilities and can only be enabled or disabled; custom skills are isolated by namespace
+    scopeHint: Builtin skills are code-declared global capabilities and can only be enabled or disabled; custom skills are isolated by tenant
     builtinReadonly: Builtin skills are maintained by code and cannot be edited or deleted
     create: Create Skill
     edit: Edit Skill
@@ -1924,7 +1957,7 @@ page:
   llmModelAdmin:
     baseURLHint: OpenAI-compatible base URL of the provider (e.g. https://dashscope.aliyuncs.com/compatible-mode/v1)
     apiKeyKeepHint: The key is never echoed in plaintext; leave blank to keep the existing key
-    scopeHint: The model registry is global configuration and is not isolated per namespace
+    scopeHint: The model registry is global configuration and is not isolated per tenant
     dimensionsHint: The vector dimensions are probed by the backend when an embedding slot is bound; to change the index dimensions, contact the operations team to run the server-side command
     extraBodyHint: 'A JSON object merged into every request for this model (e.g. {''{"top_k": 20}''}); leave blank to add nothing'
     thinkingHint: "Takes effect only when the field name and both on/off values are provided; leave blank to disable it for this model"
@@ -1950,24 +1983,24 @@ page:
       sanitize: Entry-count and byte caps applied before business data reaches the model
     defaultValue: "Default: {value}"
   mcpServerAdmin:
-    scopeHint: The MCP server registry is global configuration and is not scoped by namespace
+    scopeHint: The MCP server registry is global configuration and is not scoped by tenant
     urlHint: MCP endpoint address (http / https)
     # The braces of the JSON example must be wrapped in vue-i18n's literal syntax {'...'};
     # bare braces are read as an interpolation placeholder and fail the build (code 2)
     headersHint: 'Headers are entered as JSON object text (e.g. {''{"Authorization":"Bearer xxx"}''}); every value must be a string. Stored encrypted'
     headersKeepHint: Headers are never echoed in plaintext; leave blank to keep the current credentials
   llmToolAdmin:
-    scopeHint: The tool registry is global configuration and is not scoped by namespace; builtin tools are maintained by the system and cannot be deleted
+    scopeHint: The tool registry is global configuration and is not scoped by tenant; builtin tools are maintained by the system and cannot be deleted
     builtinReadonly: Builtin tools are maintained by the system and cannot be deleted
 profile:
   pageSubtitle: Manage your account details, access keys and password security
   infoSubtitle: Update your nickname, then click "Update" to save
   emailSubtitle: Your sign-in email is a password-recovery credential; changing it requires your current password
   accessKeySubtitle: Access keys enable programmatic API access; keep them safe after creation
-  namespaceInvitationSubtitle: Redeem an invitation code to join another tenant without leaving your current account
-  namespaceInvitationHint: The code is issued by the tenant administrator; redeeming adds you to the specified group and switches your current namespace
-  namespaceInvitationRedeemed: "Joined {namespace} as {group}"
-  accessKeyDomainsHint: "Domains decide which services the key can be used for: the management Web API and capture client uploads. Changes take effect immediately"
+  tenantInvitationSubtitle: Redeem an invitation code to join another tenant without leaving your current account
+  tenantInvitationHint: The code is issued by the tenant administrator; redeeming adds you to the specified group and switches your current tenant
+  tenantInvitationRedeemed: "Joined {tenant} as {group}"
+  accessKeyScopeHint: "Enforced tenants decide which tenants the key can be used in; domains decide which services it can be used for: the management Web API and capture client uploads. Changes take effect immediately"
   secretOnceTip: The secret is shown only once at creation. It cannot be viewed again after closing, so copy and store it securely now
   passwordSubtitle: Change your sign-in password. Prefer a strong password and rotate it regularly
   emptyAccessKeys: No access keys yet
@@ -2011,8 +2044,8 @@ notice:
   printReady: 'Print view opened; choose "Save as PDF" in the print dialog'
   printBlocked: The print view was blocked by the browser; allow this site to open new windows and try again
   deleteConfirm: "Confirm deleting {category} {key}?"
-  namespaceStatusConfirm: "Confirm changing the status of namespace {key}? While suspended, its members cannot sign in or manage it, but capture reporting and data processing continue (preserving on-site evidence); everything resumes after reactivation."
-  namespaceInvitationHint: "Hand this code to the first administrator of the new tenant. They redeem it on their profile page to join the tenant-admin group. The code is shown only once."
+  tenantStatusConfirm: "Confirm changing the status of tenant {key}? While suspended, its members cannot sign in or manage it, but capture reporting and data processing continue (preserving on-site evidence); everything resumes after reactivation."
+  tenantInvitationHint: "Hand this code to the first administrator of the new tenant. They redeem it on their profile page to join the tenant-admin group. The code is shown only once."
   archiveConfirm: "Confirm archiving {category} {key}?"
   cancelConfirm: "Confirm canceling {category} {key}?"
   runConfirm: "Confirm running {category} {key}?"

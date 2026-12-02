@@ -38,7 +38,7 @@ var eventTemplateSpecs = map[string]EventTemplateSpec{
 		Channels:  []string{"*"},
 		Languages: []base.Language{base.LangSimplifiedChinese, base.LangEnglish},
 		SampleParams: map[string]any{
-			"Namespace":     "示例命名空间",
+			"Tenant":        "示例租户",
 			"RuleName":      "示例规则名",
 			"DetectedAt":    "2026-01-01T00:00:00Z",
 			"DetectedAtFmt": "2026-01-01 00:00:00 UTC",

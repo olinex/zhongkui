@@ -1,7 +1,7 @@
 // 本文件声明「内置技能」的代码注册表，与内置工具的链路同构：内置技能的
-// 注册信息（名称、明文描述、启停）由 migrate fixture 注入 agent_skills 表的系统命名空间行，
+// 注册信息（名称、明文描述、启停）由 migrate fixture 注入 agent_skills 表的系统租户行，
 // 代码侧（BuiltinSkills）只承载按名对齐的技能正文，二者漂移由守卫测试拦截。内置技能跨命名
-// 空间恒可用、不落租户表；命名空间级自定义技能仍由本包的 Store 持久化。内置与自定义技能
+// 空间恒可用、不落租户表；租户级自定义技能仍由本包的 Store 持久化。内置与自定义技能
 // 都以 agent_skills 行 ID 表达一次选择。
 package skill
 
@@ -21,7 +21,7 @@ const builtinSkillNameExpr = `[a-z][a-z0-9_]*`
 // builtinSkillNamePattern 校验内置技能名称须整串匹配 builtinSkillNameExpr。
 var builtinSkillNamePattern = regexp.MustCompile(`^` + builtinSkillNameExpr + `$`)
 
-// BuiltinSkill 是一条内置技能的代码侧定义：Name 与 agent_skills 系统命名空间注册行对齐，
+// BuiltinSkill 是一条内置技能的代码侧定义：Name 与 agent_skills 系统租户注册行对齐，
 // Content 是模型指引正文（Markdown 文本，不落库）。展示描述以数据库行的明文 description 为准。
 type BuiltinSkill struct {
 	// Name 与 agent_skills 注册行对齐的稳定键（snake_case、全局唯一）
@@ -31,7 +31,7 @@ type BuiltinSkill struct {
 }
 
 // BuiltinSkills 是全部内置技能的代码侧正文注册表。新增内置技能时需同时在此追加一条
-// BuiltinSkill 并在 002_fixtures.sql 的 agent_skills 系统命名空间出厂段追加对应注册行，
+// BuiltinSkill 并在 002_fixtures.sql 的 agent_skills 系统租户出厂段追加对应注册行，
 // 二者由守卫测试双向校验。当前登记「周期报告技能共创」与「风险标签 Rego 规则共创」技能，
 // 正文分别见 builtin_periodic_report_cocreate.go 与 builtin_risk_tag_rego_rule.go。
 var BuiltinSkills = []BuiltinSkill{

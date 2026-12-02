@@ -2,8 +2,8 @@
 //
 // 该包独立于 `internal/manager` 根包，供根包与 `internal/manager/middlewares`
 // 共同引用，避免根包（router.go）→ middlewares → 根包 的导入环。
-// 涵盖服务监听地址、命名空间、认证、安全策略等配置项，
-// 并提供配置提取、描述生成及 Gin 中间件注入等功能。
+// 涵盖服务监听地址、租户、认证、安全策略等配置项，并提供配置提取与描述生成。
+// 配置实例在装配期解析后经 views.Deps 注入视图层，不经请求上下文传递。
 package config
 
 import (
@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/spf13/viper"
@@ -30,10 +29,6 @@ const (
 	// CryptoKeyLength 是派生子密钥（CryptoKey）的字节长度（对应 AES-256）。
 	CryptoKeyLength = 32
 )
-
-// ConfigCtxName 是配置对象在 Gin 上下文中存储时使用的键名，
-// 用于 ConfigMiddleware 注入和 GetConfig 提取配置。
-const ConfigCtxName = "config"
 
 // CookieConfig 定义了 JWT 令牌在 Cookie 中的存储配置。
 //
@@ -129,18 +124,18 @@ func (a *AuthConfig) ToJwtRegisterClaims() jwt.RegisteredClaims {
 	}
 }
 
-// NamespaceConfig 定义了多命名空间（多租户）的识别配置。
+// TenantConfig 定义了多租户的识别配置。
 //
-// 在多租户架构中，请求需要携带命名空间标识以区分不同的租户环境。
-// 该结构体定义了从 HTTP 请求头、查询参数和 Cookie 三种途径获取命名空间标识的键名，
-// 中间件会按优先级依次检查这些途径来解析当前请求所属的命名空间。
-type NamespaceConfig struct {
-	// HeaderName 是携带命名空间标识的 HTTP 请求头名称
-	HeaderName string `mapstructure:"headerName" default:"X-Namespace" comment:"携带命名空间标识的 HTTP 请求头名称"`
-	// QueryName 是携带命名空间标识的 URL 查询参数名称
-	QueryName string `mapstructure:"queryName" default:"namespace" comment:"携带命名空间标识的 URL 查询参数名称"`
-	// CookieName 是携带命名空间标识的 Cookie 名称
-	CookieName string `mapstructure:"namespace" default:"namespace" comment:"携带命名空间标识的 Cookie 名称"`
+// 在多租户架构中，请求需要携带租户标识以区分不同的租户环境。
+// 该结构体定义了从 HTTP 请求头、查询参数和 Cookie 三种途径获取租户标识的键名，
+// 中间件会按优先级依次检查这些途径来解析当前请求所属的租户。
+type TenantConfig struct {
+	// HeaderName 是携带租户标识的 HTTP 请求头名称
+	HeaderName string `mapstructure:"headerName" default:"X-Tenant" comment:"携带租户标识的 HTTP 请求头名称"`
+	// QueryName 是携带租户标识的 URL 查询参数名称
+	QueryName string `mapstructure:"queryName" default:"tenant" comment:"携带租户标识的 URL 查询参数名称"`
+	// CookieName 是携带租户标识的 Cookie 名称
+	CookieName string `mapstructure:"tenant" default:"tenant" comment:"携带租户标识的 Cookie 名称"`
 }
 
 // CORSConfig 定义了跨域资源共享（CORS）策略配置。
@@ -156,7 +151,7 @@ type CORSConfig struct {
 	AllowCredentials bool `mapstructure:"allowCredentials" default:"true" comment:"是否允许跨域请求携带凭证（Cookie、HTTP 认证等）"`
 	// AllowHeaders 是允许的跨域请求头列表，
 	// 客户端在预检请求（OPTIONS）中声明的自定义请求头必须在此列表中
-	AllowHeaders []string `mapstructure:"allowHeaders" default:"[\"Content-Type\", \"Content-Length\", \"Accept\", \"Accept-Encoding\", \"X-CSRF-Token\", \"Authorization\", \"Cache-Control\", \"X-Jwtoken\", \"X-Namespace\"]" comment:"允许的跨域请求头列表，需在预检请求中声明"`
+	AllowHeaders []string `mapstructure:"allowHeaders" default:"[\"Content-Type\", \"Content-Length\", \"Accept\", \"Accept-Encoding\", \"X-CSRF-Token\", \"Authorization\", \"Cache-Control\", \"X-Jwtoken\", \"X-Tenant\"]" comment:"允许的跨域请求头列表，需在预检请求中声明"`
 	// AllowMethods 是允许的跨域 HTTP 方法列表，
 	// 不在列表中的方法将被浏览器拒绝
 	AllowMethods []string `mapstructure:"allowMethods" default:"[\"GET\", \"POST\", \"PUT\", \"DELETE\", \"OPTIONS\"]" comment:"允许的跨域 HTTP 方法列表"`
@@ -216,8 +211,8 @@ type Config struct {
 	// 元素按网段类型解析（裸地址补 /32 或 /128，掩码外的位归一化为零），
 	// 非法网段在配置提取阶段即报错，使启动失败而非带病运行
 	TrustedProxies []serializer.CIDR `mapstructure:"trustedProxies" default:"[]" comment:"受信代理 IP / 网段列表，默认空表示不信任任何代理（ClientIP 退化为 TCP 对端地址），反向代理部署时须显式填入代理网段"`
-	// Namespace 是多命名空间（多租户）识别配置
-	Namespace NamespaceConfig `mapstructure:"namespace" comment:"多命名空间（多租户）识别配置"`
+	// Tenant 是多租户识别配置
+	Tenant TenantConfig `mapstructure:"tenant" comment:"多租户识别配置"`
 	// Auth 是 JWT 认证相关配置
 	Auth AuthConfig `mapstructure:"auth" comment:"JWT 认证相关配置"`
 	// Secure 是 HTTP 安全响应头配置
@@ -250,41 +245,6 @@ type PasswordResetConfig struct {
 	RateLimit int `mapstructure:"rateLimit" default:"5" comment:"同一请求来源地址在窗口内允许提交的忘记密码申请次数上限"`
 	// RateLimitWindow 是限流窗口时长，窗口届满后计数自动清零重新起算
 	RateLimitWindow time.Duration `mapstructure:"rateLimitWindow" default:"1h" comment:"忘记密码申请限流窗口时长"`
-}
-
-// ConfigMiddleware 创建一个将配置注入 Gin 上下文的中间件。
-//
-// 该中间件在每次请求处理前将 Config 对象存入 Gin 上下文中，
-// 键名为 ConfigCtxName（"config"），后续处理器可通过 GetConfig 提取使用。
-//
-// 参数：
-//   - cfg: 需要注入到上下文的配置对象指针
-//
-// 返回值：
-//   - gin.HandlerFunc: 可直接注册到 Gin 路由的中间件函数
-func ConfigMiddleware(cfg *Config) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		c.Set(ConfigCtxName, cfg)
-		c.Next()
-	}
-}
-
-// GetConfig 从 Gin 上下文中提取 API 管理层配置。
-//
-// 该函数从 Gin 上下文中读取由 ConfigMiddleware 注入的配置对象。
-// 如果上下文中不存在配置对象（通常意味着缺少 ConfigMiddleware 注册），
-// 将触发 panic，因为这属于程序初始化阶段的严重错误。
-//
-// 参数：
-//   - c: Gin 请求上下文
-//
-// 返回值：
-//   - *Config: 上下文中的配置对象指针
-func GetConfig(c *gin.Context) *Config {
-	if cfg, ok := c.Get(ConfigCtxName); ok {
-		return cfg.(*Config)
-	}
-	panic("config does not exists")
 }
 
 // ExtractConfig 从 Viper 实例中提取并校验 API 管理层的配置。

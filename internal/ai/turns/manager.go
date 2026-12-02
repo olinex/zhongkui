@@ -318,7 +318,7 @@ func (m *Manager) ReopenInteraction(ctx context.Context, in ReopenInteractionInp
 	if in.SessionID == 0 {
 		return errors.New("turns: session id is required")
 	}
-	sess, err := m.deps.Sessions.GetSession(ctx, in.SessionID, in.NamespaceName, in.UserID)
+	sess, err := m.deps.Sessions.GetSession(ctx, in.SessionID, in.TenantName, in.UserID)
 	if err != nil {
 		return errors.WithStack(err)
 	}
@@ -550,7 +550,7 @@ func (m *Manager) Chat(ctx context.Context, in ChatInput) (*Stream, error) {
 		return nil, ErrNoQuery
 	}
 
-	sess, err := m.deps.Sessions.GetSession(ctx, in.SessionID, in.NamespaceName, in.UserID)
+	sess, err := m.deps.Sessions.GetSession(ctx, in.SessionID, in.TenantName, in.UserID)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -577,7 +577,7 @@ func (m *Manager) Chat(ctx context.Context, in ChatInput) (*Stream, error) {
 	item := ChatItem{
 		Query:            in.Query,
 		UserID:           sess.UserID,
-		NamespaceName:    sess.NamespaceName,
+		TenantName:       sess.TenantName,
 		DocIDs:           append([]uint(nil), in.DocIDs...),
 		BusinessDataJSON: string(businessJSON),
 		Thinking:         in.Thinking,
@@ -666,7 +666,7 @@ func (m *Manager) Action(ctx context.Context, in ActionInput) (*Stream, error) {
 		return nil, contract.ErrInvalidAction
 	}
 
-	sess, err := m.deps.Sessions.GetSession(ctx, in.SessionID, in.NamespaceName, in.UserID)
+	sess, err := m.deps.Sessions.GetSession(ctx, in.SessionID, in.TenantName, in.UserID)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -675,7 +675,7 @@ func (m *Manager) Action(ctx context.Context, in ActionInput) (*Stream, error) {
 	if rt == nil {
 		return nil, errors.New("turns: agent runtime is not configured")
 	}
-	run, err := m.deps.Sessions.ClaimAgentRun(ctx, sess.ID, sess.NamespaceName, sess.UserID)
+	run, err := m.deps.Sessions.ClaimAgentRun(ctx, sess.ID, sess.TenantName, sess.UserID)
 	if err != nil {
 		if errors.Is(err, contract.ErrAgentRunNotFound) || errors.Is(err, contract.ErrAgentRunConsumed) {
 			return nil, ErrNoPendingRun
@@ -720,10 +720,10 @@ func (m *Manager) Action(ctx context.Context, in ActionInput) (*Stream, error) {
 	}
 
 	item := ChatItem{
-		UserID:        sess.UserID,
-		NamespaceName: sess.NamespaceName,
-		Slot:          slot,
-		InterruptID:   actionInterruptID(in.Action, pending),
+		UserID:      sess.UserID,
+		TenantName:  sess.TenantName,
+		Slot:        slot,
+		InterruptID: actionInterruptID(in.Action, pending),
 		Action: &TurnAction{
 			Kind:    in.Action.Action,
 			Targets: targets,
@@ -836,8 +836,8 @@ func (m *Manager) streamFor(stream *turnStream) *Stream {
 
 // Events 返回给定索引之后的当前轮次缓冲区重放内容以及一个
 // 实时订阅。无在途回合时返回 nil，由视图层返回 204。
-func (m *Manager) Events(ctx context.Context, sessionID, userID uint, namespaceName string, after int) (*Stream, error) {
-	if _, err := m.deps.Sessions.GetSession(ctx, sessionID, namespaceName, userID); err != nil {
+func (m *Manager) Events(ctx context.Context, sessionID, userID uint, tenantName string, after int) (*Stream, error) {
+	if _, err := m.deps.Sessions.GetSession(ctx, sessionID, tenantName, userID); err != nil {
 		return nil, errors.WithStack(err)
 	}
 	state := m.peekState(sessionID)
@@ -871,8 +871,8 @@ func (m *Manager) Events(ctx context.Context, sessionID, userID uint, namespaceN
 
 // Abort 立即停止活跃循环，并用一张 cancelled 卡片关闭
 // 轮次流。
-func (m *Manager) Abort(ctx context.Context, sessionID, userID uint, namespaceName string) error {
-	sess, err := m.deps.Sessions.GetSession(ctx, sessionID, namespaceName, userID)
+func (m *Manager) Abort(ctx context.Context, sessionID, userID uint, tenantName string) error {
+	sess, err := m.deps.Sessions.GetSession(ctx, sessionID, tenantName, userID)
 	if err != nil {
 		return errors.WithStack(err)
 	}
@@ -926,8 +926,8 @@ func (m *Manager) Abort(ctx context.Context, sessionID, userID uint, namespaceNa
 }
 
 // State 返回会话推导出的生命周期状态。
-func (m *Manager) State(ctx context.Context, sessionID, userID uint, namespaceName string) (State, error) {
-	sess, err := m.deps.Sessions.GetSession(ctx, sessionID, namespaceName, userID)
+func (m *Manager) State(ctx context.Context, sessionID, userID uint, tenantName string) (State, error) {
+	sess, err := m.deps.Sessions.GetSession(ctx, sessionID, tenantName, userID)
 	if err != nil {
 		return State{}, errors.WithStack(err)
 	}
@@ -938,7 +938,7 @@ func (m *Manager) State(ctx context.Context, sessionID, userID uint, namespaceNa
 	ids := splitInterruptIDs(pending)
 
 	userTurns := 0
-	if count, err := m.deps.Sessions.CountUserTurns(ctx, sess.ID, sess.NamespaceName, sess.UserID); err == nil {
+	if count, err := m.deps.Sessions.CountUserTurns(ctx, sess.ID, sess.TenantName, sess.UserID); err == nil {
 		userTurns = count
 	}
 

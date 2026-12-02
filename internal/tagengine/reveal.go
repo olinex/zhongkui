@@ -1,10 +1,10 @@
 // 本文件实现规则内 crypto.reveal 引用的静态提取与授权范围计算。
 //
 // 为什么需要静态提取：crypto.reveal 的解密能力不能只由「规则写权限」决定，
-// 否则任意能保存规则的用户都能读取本命名空间内全部敏感字段明文（含 S3 正文），
+// 否则任意能保存规则的用户都能读取本租户内全部敏感字段明文（含 S3 正文），
 // 绕过 plaintext:{crypto|s3}:{model}:{field} 字段级明文权限。做法是：
 //  1. 写入期从 Rego 源码中提取 crypto.reveal 显式声明的字段名，逐字段按操作人
-//     在规则所属命名空间的明文查看权限授权，授权结果落库（TagRule.RevealFields）；
+//     在规则所属租户的明文查看权限授权，授权结果落库（TagRule.RevealFields）；
 //  2. 求值期（含后台识别）只允许解密已落库集合内的字段，未声明 / 未授权的字段
 //     一律拒绝，存量规则的声明集合为空即 fail-closed。
 //
@@ -115,7 +115,7 @@ func RevealScope(fields []string) map[string]struct{} {
 }
 
 // MergeRevealFields 返回多组规则声明的 crypto.reveal 字段并集（去重升序）。
-// 规则组即「命名空间 + 目标模型」，组内声明在写入期均已按同一命名空间授权，
+// 规则组即「租户 + 目标模型」，组内声明在写入期均已按同一租户授权，
 // 求值期以并集作为该组的解密范围。
 func MergeRevealFields(ruleFields [][]string) []string {
 	set := make(map[string]struct{})

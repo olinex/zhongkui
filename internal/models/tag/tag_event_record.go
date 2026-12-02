@@ -37,10 +37,10 @@ const (
 type TagEventRecord struct {
 	database.BaseModel
 
-	// Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-	Namespace core.Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-	// NamespaceName 命名空间名称，多租户隔离字段
-	NamespaceName string `gorm:"column:namespace_name;type:VARCHAR(32)"`
+	// Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+	Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+	// TenantName 租户名称，多租户隔离字段
+	TenantName string `gorm:"column:tenant_name;type:VARCHAR(32)"`
 	// RuleID 所属标签事件规则 ID
 	RuleID uint `gorm:"column:rule_id;type:INT;index"`
 	// TagEventRule 所属标签事件规则，规则删除时事件级联删除

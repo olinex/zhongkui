@@ -176,7 +176,7 @@ func (r *Reassembler[P]) buildTailer(ctx context.Context) (tailer *detectors.App
 //
 // 参数:
 //   - ctx: 上下文对象，用于传递取消信号和超时控制
-//   - meta: 基础元数据，包含命名空间、捕获器名称、版本号等系统信息
+//   - meta: 基础元数据，包含租户、捕获器名称、版本号等系统信息
 //
 // 返回值:
 //   - any: 成功时返回构建的应用层对象，失败时返回AppUnknown或nil
@@ -276,7 +276,7 @@ func (r *Reassembler[P]) extractApplication(ctx context.Context, meta *n.BaseMet
 //
 // 参数:
 //   - ctx: 上下文对象，用于传递取消信号和超时控制
-//   - meta: 基础元数据，包含命名空间、捕获器名称、版本号等系统信息
+//   - meta: 基础元数据，包含租户、捕获器名称、版本号等系统信息
 //   - dstChan: 目标通道，用于发送成功提取的应用层对象
 //
 // 返回值:

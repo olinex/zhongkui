@@ -1,4 +1,4 @@
-// Package admin 提供管理域（用户 / 分组 / RBAC / 命名空间 / 采集器 / 服务 / 依赖）的 API 处理器
+// Package admin 提供管理域（用户 / 分组 / RBAC / 租户 / 采集器 / 服务 / 依赖）的 API 处理器
 // 与视图 In/Out 结构体。
 //
 // 本文件（admin_capturer.go）定义了抓包器管理相关的 API 路由处理器，
@@ -73,8 +73,8 @@ func (cc *CapturerConfigIn) ToGRPC() *reporter_v1.Config {
 }
 
 // CapturerCreateIn 定义创建抓包器的请求输入结构。
-// 包含抓包器的标识信息（名称、版本）和配置参数；所属命名空间由 X-Namespace 中间件注入。
-// 名称与版本联合命名空间组成唯一索引，确保同一命名空间下不存在重复的抓包器。
+// 包含抓包器的标识信息（名称、版本）和配置参数；所属租户由 X-Tenant 中间件注入。
+// 名称与版本联合租户组成唯一索引，确保同一租户下不存在重复的抓包器。
 type CapturerCreateIn struct {
 	// Name 抓包器名称，长度限制 3~32 字符。
 	Name string `json:"name" viper:"name" prompt:"请输入抓包器名称" binding:"required,min=3,max=32"`
@@ -89,13 +89,13 @@ type CapturerCreateIn struct {
 //
 // 嵌入字段说明：
 //   - utils.BaseItemOut: 提供 ID、CreatedAt、UpdatedAt 三个公共审计字段
-//   - NamespaceName:     所属命名空间名称
+//   - TenantName:     所属租户名称
 //   - Name:              抓包器名称
 //   - Version:           抓包器版本号
 type CapturerBaseDetailOut struct {
 	utils.BaseItemOut
-	// NamespaceName 所属命名空间名称。
-	NamespaceName string `json:"namespace"`
+	// TenantName 所属租户名称。
+	TenantName string `json:"tenant"`
 	// Name 抓包器名称。
 	Name string `json:"name"`
 	// Version 抓包器版本号。
@@ -145,13 +145,13 @@ func CapturerListGet(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	// 命名空间是唯一数据隔离依据：只取自 X-Namespace 中间件，列表固定按该命名空间裁剪
-	namespace, ok := middlewares.RequireNamespace(c)
+	// 租户是唯一数据隔离依据：只取自 X-Tenant 中间件，列表固定按该租户裁剪
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
 	var items []*CapturerListOut
-	db := deps.Core.Database(c).Model(&core.Capturer{}).Where("namespace_name = ?", namespace)
+	db := deps.Core.Database(c).Model(&core.Capturer{}).Where("tenant_name = ?", tenant)
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -177,14 +177,14 @@ func CapturerListGet(c *gin.Context, deps views.Deps) {
 //
 // 处理流程：
 //  1. 从 URL 路径中解析抓包器 ID
-//  2. 按「ID + 当前请求命名空间」查询抓包器元数据记录
+//  2. 按「ID + 当前请求租户」查询抓包器元数据记录
 //  3. 从 etcd 中获取抓包器的运行配置
 //  4. 组装 CapturerDetailOut（含元数据 + 配置）并返回
 //
 // 错误处理：
 //   - ID 解析失败 → 400 URL 参数错误（由 getUint64Param 处理）
-//   - 命名空间缺失 → 命名空间不存在错误（由 RequireNamespace 中断）
-//   - 记录不存在或不属于当前命名空间 → 404 资源不存在
+//   - 租户缺失 → 租户不存在错误（由 RequireTenant 中断）
+//   - 记录不存在或不属于当前租户 → 404 资源不存在
 //   - 数据库查询失败 → 500 意外错误
 //   - etcd 配置获取失败 → 500 意外错误
 func CapturerDetailGet(c *gin.Context, deps views.Deps) {
@@ -192,14 +192,14 @@ func CapturerDetailGet(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	// 命名空间是唯一数据隔离依据：跨命名空间的 ID 一律按不存在处理，不泄露其存在性
-	namespace, ok := middlewares.RequireNamespace(c)
+	// 租户是唯一数据隔离依据：跨租户的 ID 一律按不存在处理，不泄露其存在性
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
 	db := deps.Core.Database(c)
 	instance := core.Capturer{}
-	if err := db.First(&instance, "id = ? AND namespace_name = ?", id, namespace).Error; err != nil {
+	if err := db.First(&instance, "id = ? AND tenant_name = ?", id, tenant).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -219,9 +219,9 @@ func CapturerDetailGet(c *gin.Context, deps views.Deps) {
 					CreatedAt: instance.CreatedAt,
 					UpdatedAt: instance.UpdatedAt,
 				},
-				NamespaceName: instance.NamespaceName,
-				Name:          instance.Name,
-				Version:       instance.Version,
+				TenantName: instance.TenantName,
+				Name:       instance.Name,
+				Version:    instance.Version,
 			},
 			Config: CapturerConfigIn{
 				Device:  config.Device,
@@ -238,11 +238,11 @@ func CapturerDetailGet(c *gin.Context, deps views.Deps) {
 // CapturerCreate 处理创建抓包器的请求。
 //
 // 请求方式：POST
-// 请求体：CapturerCreateIn（名称、版本和配置参数；命名空间取自 X-Namespace 中间件）
+// 请求体：CapturerCreateIn（名称、版本和配置参数；租户取自 X-Tenant 中间件）
 //
 // 处理流程：
 //  1. 设置默认值并绑定/验证 JSON 请求体
-//  2. 构造 core.Capturer 实例（命名空间取自中间件，含名称、版本）
+//  2. 构造 core.Capturer 实例（租户取自中间件，含名称、版本）
 //  3. 调用 CreateWithConfig 在数据库事务中同时创建数据库记录和 etcd 配置
 //  4. 成功后返回 200 OK
 //
@@ -264,16 +264,16 @@ func CapturerCreate(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
 	db := deps.Core.Database(c)
 	client := deps.Etcd
 	instance := core.Capturer{
-		NamespaceName: namespace,
-		Name:          in.Name,
-		Version:       in.Version,
+		TenantName: tenant,
+		Name:       in.Name,
+		Version:    in.Version,
 	}
 	if err := instance.CreateWithConfig(db, client, in.Config.ToGRPC()); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -291,19 +291,19 @@ func CapturerCreate(c *gin.Context, deps views.Deps) {
 // 处理流程：
 //  1. 从 URL 路径中解析抓包器 ID
 //  2. 绑定并验证 JSON 请求体到配置结构
-//  3. 按「ID + 当前请求命名空间」查询抓包器记录（确保存在且属于本命名空间）
+//  3. 按「ID + 当前请求租户」查询抓包器记录（确保存在且属于本租户）
 //  4. 调用 UpdateConfig 更新 etcd 中的配置
 //  5. 成功后返回 200 OK
 //
 // 注意：
 //   - 该接口仅更新 etcd 中的配置，不修改数据库记录
-//   - 如需修改抓包器的标识信息（命名空间/名称/版本），需删除后重新创建
+//   - 如需修改抓包器的标识信息（租户/名称/版本），需删除后重新创建
 //
 // 错误处理：
 //   - ID 解析失败 → 400 URL 参数错误
 //   - 请求体绑定/验证失败 → 400 请求体错误
-//   - 命名空间缺失 → 命名空间不存在错误（由 RequireNamespace 中断）
-//   - 记录不存在或不属于当前命名空间 → 404 资源不存在
+//   - 租户缺失 → 租户不存在错误（由 RequireTenant 中断）
+//   - 记录不存在或不属于当前租户 → 404 资源不存在
 //   - 数据库查询失败 → 500 意外错误
 //   - etcd 配置更新失败 → 500 意外错误
 func CapturerUpdate(c *gin.Context, deps views.Deps) {
@@ -316,14 +316,14 @@ func CapturerUpdate(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	// 命名空间是唯一数据隔离依据：跨命名空间的 ID 一律按不存在处理，禁止修改其设备/BPF/启停配置
-	namespace, ok := middlewares.RequireNamespace(c)
+	// 租户是唯一数据隔离依据：跨租户的 ID 一律按不存在处理，禁止修改其设备/BPF/启停配置
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
 	db := deps.Core.Database(c)
 	instance := core.Capturer{}
-	if err := db.First(&instance, "id = ? AND namespace_name = ?", id, namespace).Error; err != nil {
+	if err := db.First(&instance, "id = ? AND tenant_name = ?", id, tenant).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -348,7 +348,7 @@ type CapturerBatchDeleteIn struct {
 
 // CapturerBatchDelete 批量删除抓包器。
 // 逐条复用原 capturerDelete 的 DeleteWithConfig 语义（数据库事务删除记录 + etcd 配置同步）；
-// 抓包器不存在、或不属于当前请求命名空间，均视为成功跳过（幂等）。
+// 抓包器不存在、或不属于当前请求租户，均视为成功跳过（幂等）。
 //
 // 请求方式：POST
 // 请求体：CapturerBatchDeleteIn（批量抓包器 ID）
@@ -356,7 +356,7 @@ type CapturerBatchDeleteIn struct {
 // 错误处理：
 //   - 请求体绑定失败 → 400 请求体错误
 //   - 批量长度非法 → 400 请求体错误
-//   - 命名空间缺失 → 命名空间不存在错误（由 RequireNamespace 中断）
+//   - 租户缺失 → 租户不存在错误（由 RequireTenant 中断）
 //   - 单条删除失败（数据库或 etcd 错误）→ 记入失败明细，不中断其他条目
 func CapturerBatchDelete(c *gin.Context, deps views.Deps) {
 	var in CapturerBatchDeleteIn
@@ -368,8 +368,8 @@ func CapturerBatchDelete(c *gin.Context, deps views.Deps) {
 	if !views.ValidFlexLen(c, ids) {
 		return
 	}
-	// 命名空间是唯一数据隔离依据：跨命名空间的 ID 定位不到记录，按「不存在」成功跳过
-	namespace, ok := middlewares.RequireNamespace(c)
+	// 租户是唯一数据隔离依据：跨租户的 ID 定位不到记录，按「不存在」成功跳过
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -379,9 +379,9 @@ func CapturerBatchDelete(c *gin.Context, deps views.Deps) {
 		func(id uint64) string { return strconv.FormatUint(id, 10) },
 		func(id uint64) error {
 			var instance core.Capturer
-			if err := db.First(&instance, "id = ? AND namespace_name = ?", id, namespace).Error; err != nil {
+			if err := db.First(&instance, "id = ? AND tenant_name = ?", id, tenant).Error; err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
-					// 不存在或不属于当前命名空间：视为成功跳过
+					// 不存在或不属于当前租户：视为成功跳过
 					return nil
 				}
 				return errors.WithStack(err)
@@ -393,7 +393,7 @@ func CapturerBatchDelete(c *gin.Context, deps views.Deps) {
 
 // capturerStatusItem 内部聚合载体：一个采集器资源的最新在线会话。
 type capturerStatusItem struct {
-	namespace     string
+	tenant        string
 	name          string
 	version       string
 	sessionID     string
@@ -406,8 +406,8 @@ type capturerStatusItem struct {
 // CapturerStatusItemOut 单个采集器资源运行状态输出项。
 // 字段为基本类型，逐字段映射自 etcd 中解析出的会话状态，不引用模型层结构体。
 type CapturerStatusItemOut struct {
-	// Namespace 命名空间
-	Namespace string `json:"namespace"`
+	// Tenant 租户
+	Tenant string `json:"tenant"`
 	// Name 采集器名称
 	Name string `json:"name"`
 	// Version 版本号
@@ -433,7 +433,7 @@ type CapturerStatusListOut struct {
 // newCapturerStatusItemOut 将内部聚合项逐字段转换为视图层独立输出项。
 func newCapturerStatusItemOut(item capturerStatusItem) CapturerStatusItemOut {
 	return CapturerStatusItemOut{
-		Namespace:     item.namespace,
+		Tenant:        item.tenant,
 		Name:          item.name,
 		Version:       item.version,
 		SessionID:     item.sessionID,
@@ -457,9 +457,9 @@ func statusKeyOf(st reporter_v1.StatusType) string {
 // CapturerStatusListGet 处理采集器运行状态列表请求：读取 etcd 中 reporter 前缀下的
 // 在线会话键，按资源聚合最新会话并返回列表；etcd 客户端经注册期依赖注入。
 //
-// 键格式：{GlobalPrefix}/reporter/{namespace}/{name}/{version}/sts/{sessionID}，
+// 键格式：{GlobalPrefix}/reporter/{tenant}/{name}/{version}/sts/{sessionID}，
 // 值为 proto 序列化的 reporter_v1.FeedbackRequest（带租约，离线即过期消失）。
-// 仅保留每个资源（namespace/name/version）中 timestamp 最大的一条会话。
+// 仅保留每个资源（tenant/name/version）中 timestamp 最大的一条会话。
 func CapturerStatusListGet(c *gin.Context, deps views.Deps) {
 	ctx, cancel := context.WithTimeout(c, 5*time.Second)
 	defer cancel()
@@ -476,7 +476,7 @@ func CapturerStatusListGet(c *gin.Context, deps views.Deps) {
 		if !ok {
 			continue
 		}
-		key := item.namespace + "/" + item.name + "/" + item.version
+		key := item.tenant + "/" + item.name + "/" + item.version
 		if prev, exists := latest[key]; !exists || item.lastSeen.After(prev.lastSeen) {
 			latest[key] = item
 		}
@@ -491,7 +491,7 @@ func CapturerStatusListGet(c *gin.Context, deps views.Deps) {
 }
 
 // parseReporterStatusKey 解析单个状态键并反序列化状态值。
-// 键去掉 core.ReporterEtcdPrefix 后须为 {namespace}/{name}/{version}/sts/{sessionID}
+// 键去掉 core.ReporterEtcdPrefix 后须为 {tenant}/{name}/{version}/sts/{sessionID}
 // 五段结构（跳过 cfg 配置键），值按 reporter_v1.FeedbackRequest 解析以取得
 // timestamp / session_id / status。
 func parseReporterStatusKey(key string, value []byte) (capturerStatusItem, bool) {
@@ -508,7 +508,7 @@ func parseReporterStatusKey(key string, value []byte) (capturerStatusItem, bool)
 		return capturerStatusItem{}, false
 	}
 	return capturerStatusItem{
-		namespace:     segments[0],
+		tenant:        segments[0],
 		name:          segments[1],
 		version:       segments[2],
 		sessionID:     segments[4],
@@ -519,7 +519,7 @@ func parseReporterStatusKey(key string, value []byte) (capturerStatusItem, bool)
 	}, true
 }
 
-// sortCapturerStatusItems 按 namespace → name → version 稳定排序列表。
+// sortCapturerStatusItems 按 tenant → name → version 稳定排序列表。
 func sortCapturerStatusItems(items []CapturerStatusItemOut) {
 	for i := 1; i < len(items); i++ {
 		for j := i; j > 0 && capturerStatusLess(items[j], items[j-1]); j-- {
@@ -528,10 +528,10 @@ func sortCapturerStatusItems(items []CapturerStatusItemOut) {
 	}
 }
 
-// capturerStatusLess 比较两个输出项的字典序（namespace → name → version）。
+// capturerStatusLess 比较两个输出项的字典序（tenant → name → version）。
 func capturerStatusLess(a, b CapturerStatusItemOut) bool {
-	if a.Namespace != b.Namespace {
-		return a.Namespace < b.Namespace
+	if a.Tenant != b.Tenant {
+		return a.Tenant < b.Tenant
 	}
 	if a.Name != b.Name {
 		return a.Name < b.Name

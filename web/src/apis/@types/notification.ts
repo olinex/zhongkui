@@ -316,7 +316,7 @@ export interface NotificationTemplateEventMetaOut {
 // NotificationTemplateItem 通知模板列表项
 export interface NotificationTemplateItem {
   id: number;
-  namespaceName: string;
+  tenantName: string;
   event: string;
   channelType: string;
   language: string;

@@ -28,8 +28,8 @@ import (
 type NotificationTemplateItemOut struct {
 	// Id 模板 ID
 	Id uint `json:"id"`
-	// NamespaceName 命名空间名称
-	NamespaceName string `json:"namespaceName"`
+	// TenantName 租户名称
+	TenantName string `json:"tenantName"`
 	// Event 事件类型键
 	Event string `json:"event"`
 	// ChannelType 渠道类型键
@@ -83,7 +83,7 @@ type NotificationTemplateUpdateIn struct {
 }
 
 // NotificationTemplateRestoreDefaultIn 定义恢复默认模板的请求输入结构。
-// 语义：将整个事件在命名空间下的模板重置为代码内置默认（删除全部该事件行后重新种子化）。
+// 语义：将整个事件在租户下的模板重置为代码内置默认（删除全部该事件行后重新种子化）。
 type NotificationTemplateRestoreDefaultIn struct {
 	// Event 事件类型键，必填，恢复该事件全部模板为默认
 	Event string `json:"event" binding:"required"`
@@ -198,9 +198,9 @@ var notificationTemplateRenderLogger = func() *logging.Logger {
 
 // NotificationTemplateListGet 处理获取通知模板列表的请求。
 // 基于统一搜索基座 BuildSearchQuery 支持分页、排序与多字段过滤（事件/来源/语言/渠道类型/
-// 创建/更新时间），仅返回当前命名空间内的模板。
+// 创建/更新时间），仅返回当前租户内的模板。
 func NotificationTemplateListGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -216,7 +216,7 @@ func NotificationTemplateListGet(c *gin.Context, deps views.Deps) {
 	var items []*NotificationTemplateListOut
 	if query, err := utils.BuildSearchCountQuery(
 		deps.Core.Database(c).Model(&core.NotificationTemplate{}).
-			Where("namespace_name = ?", namespace), &in); err != nil {
+			Where("tenant_name = ?", tenant), &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	} else if err := query.Find(&items).Error; err != nil {
@@ -236,10 +236,10 @@ func NotificationTemplateListGet(c *gin.Context, deps views.Deps) {
 
 // NotificationTemplateCreate 处理创建通知模板的请求。
 // 校验事件为注册表已知事件、渠道类型/语言在支持范围内（否则 400），
-// 同一命名空间下 (event, channel_type, language) 已存在时返回 400；
+// 同一租户下 (event, channel_type, language) 已存在时返回 400；
 // 新建模板来源强制为 override。
 func NotificationTemplateCreate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -275,8 +275,8 @@ func NotificationTemplateCreate(c *gin.Context, deps views.Deps) {
 	db := deps.Core.Database(c)
 	var conflict int64
 	if err := db.Model(&core.NotificationTemplate{}).
-		Where("namespace_name = ? AND event = ? AND channel_type = ? AND language = ?",
-			namespace, in.Event, in.ChannelType, in.Language).
+		Where("tenant_name = ? AND event = ? AND channel_type = ? AND language = ?",
+			tenant, in.Event, in.ChannelType, in.Language).
 		Count(&conflict).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -287,14 +287,14 @@ func NotificationTemplateCreate(c *gin.Context, deps views.Deps) {
 		return
 	}
 	instance := &core.NotificationTemplate{
-		NamespaceName: namespace,
-		Event:         in.Event,
-		ChannelType:   in.ChannelType,
-		Language:      in.Language.String(),
-		Title:         in.Title,
-		Content:       in.Content,
-		Source:        core.TemplateSourceOverride,
-		Description:   in.Description,
+		TenantName:  tenant,
+		Event:       in.Event,
+		ChannelType: in.ChannelType,
+		Language:    in.Language.String(),
+		Title:       in.Title,
+		Content:     in.Content,
+		Source:      core.TemplateSourceOverride,
+		Description: in.Description,
 	}
 	if err := db.Create(instance).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -304,10 +304,10 @@ func NotificationTemplateCreate(c *gin.Context, deps views.Deps) {
 }
 
 // NotificationTemplateUpdate 处理更新通知模板的请求。
-// 按 (id, namespace) 定位行，不存在返回 404；标题/正文为空返回 400；
+// 按 (id, tenant) 定位行，不存在返回 404；标题/正文为空返回 400；
 // 更新标题/正文/描述并强制 Source=override（覆盖内置默认）。
 func NotificationTemplateUpdate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -334,7 +334,7 @@ func NotificationTemplateUpdate(c *gin.Context, deps views.Deps) {
 	}
 	db := deps.Core.Database(c)
 	instance := core.NotificationTemplate{}
-	if err := db.Where("id = ? AND namespace_name = ?", in.Id, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND tenant_name = ?", in.Id, tenant).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -343,7 +343,7 @@ func NotificationTemplateUpdate(c *gin.Context, deps views.Deps) {
 		return
 	}
 	if err := db.Model(&core.NotificationTemplate{}).
-		Where("id = ? AND namespace_name = ?", instance.ID, namespace).
+		Where("id = ? AND tenant_name = ?", instance.ID, tenant).
 		Updates(map[string]any{
 			"title":       in.Title,
 			"content":     in.Content,
@@ -356,11 +356,11 @@ func NotificationTemplateUpdate(c *gin.Context, deps views.Deps) {
 	response.SimpleOK.AbortWithGinH(c)
 }
 
-// NotificationTemplateRestoreDefault 恢复整个事件在该命名空间下的模板为内置默认。
-// 删除该事件在该命名空间的全部持久化模板行即可：默认标题/正文不落库，渲染时若该
-// 命名空间无对应模板行，将自动回退到翻译包 i18n 键 notify.<template>.title/.content。
+// NotificationTemplateRestoreDefault 恢复整个事件在该租户下的模板为内置默认。
+// 删除该事件在该租户的全部持久化模板行即可：默认标题/正文不落库，渲染时若该
+// 租户无对应模板行，将自动回退到翻译包 i18n 键 notify.<template>.title/.content。
 func NotificationTemplateRestoreDefault(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -370,7 +370,7 @@ func NotificationTemplateRestoreDefault(c *gin.Context, deps views.Deps) {
 		return
 	}
 	db := deps.Core.Database(c)
-	if err := db.Where("namespace_name = ? AND event = ?", namespace, in.Event).
+	if err := db.Where("tenant_name = ? AND event = ?", tenant, in.Event).
 		Delete(&core.NotificationTemplate{}).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -379,10 +379,10 @@ func NotificationTemplateRestoreDefault(c *gin.Context, deps views.Deps) {
 }
 
 // NotificationTemplateRenderTest 渲染模板预览（render-test）。
-// 按事件在命名空间下解析持久化模板并渲染标题/正文；缺省渠道使用 "*"、缺省语言使用
+// 按事件在租户下解析持久化模板并渲染标题/正文；缺省渠道使用 "*"、缺省语言使用
 // 平台默认语言。渲染失败（未知事件、模板非法等）以 400 + 具体原因返回。
 func NotificationTemplateRenderTest(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -402,7 +402,7 @@ func NotificationTemplateRenderTest(c *gin.Context, deps views.Deps) {
 		lang = *base.DefaultLanguage
 	}
 	service := notify.NewService(deps.Core.Database(c), notificationTemplateRenderLogger, deps.MessagePool)
-	rendered, err := service.RenderPreview(c, namespace, in.Event, channelType, lang.String(), in.Params)
+	rendered, err := service.RenderPreview(c, tenant, in.Event, channelType, lang.String(), in.Params)
 	if err != nil {
 		// 渲染失败（未知事件、模板非法）作为正常业务错误返回，details 携带具体原因
 		notificationTestSendFailed(c, err)

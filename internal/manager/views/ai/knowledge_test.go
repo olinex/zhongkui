@@ -16,18 +16,18 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
-// seedImportedDocument 在测试命名空间内插入一份「导入文档」行（带 S3 原件键），返回其 ID。
+// seedImportedDocument 在测试租户内插入一份「导入文档」行（带 S3 原件键），返回其 ID。
 func seedImportedDocument(t *testing.T, db *database.DB, status string) uint {
 	t.Helper()
 	doc := &ai.KnowledgeDocument{
-		NamespaceName: knowledgeTestNamespace,
-		Title:         "imported",
-		Content:       serializer.NewCrypto([]byte("parsed body")),
-		Format:        string(docconv.FormatMarkdown),
-		Status:        status,
-		OriginalName:  "notes.md",
-		ObjectKey:     serializer.NewS3Crypto("knowledge/" + knowledgeTestNamespace + "/1.markdown"),
-		SizeBytes:     11,
+		TenantName:   knowledgeTestTenant,
+		Title:        "imported",
+		Content:      serializer.NewCrypto([]byte("parsed body")),
+		Format:       string(docconv.FormatMarkdown),
+		Status:       status,
+		OriginalName: "notes.md",
+		ObjectKey:    serializer.NewS3Crypto("knowledge/" + knowledgeTestTenant + "/1.markdown"),
+		SizeBytes:    11,
 	}
 	if err := db.Create(doc).Error; err != nil {
 		t.Fatalf("seed imported document: %v", err)
@@ -35,11 +35,11 @@ func seedImportedDocument(t *testing.T, db *database.DB, status string) uint {
 	return doc.ID
 }
 
-// countNamespaceDocuments 统计测试命名空间内的文档行数。
-func countNamespaceDocuments(db *database.DB) int64 {
+// countTenantDocuments 统计测试租户内的文档行数。
+func countTenantDocuments(db *database.DB) int64 {
 	var count int64
 	if err := db.Model(&ai.KnowledgeDocument{}).
-		Where("namespace_name = ?", knowledgeTestNamespace).Count(&count).Error; err != nil {
+		Where("tenant_name = ?", knowledgeTestTenant).Count(&count).Error; err != nil {
 		panic("failed to count knowledge documents: " + err.Error())
 	}
 	return count
@@ -64,25 +64,25 @@ func TestKnowledgeDocumentUpload(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		rt := newDisabledAiRuntime(t, db)
-		r := newKnowledgeTestRouter(db, knowledgeTestNamespace, rt)
+		r := newKnowledgeTestRouter(db, knowledgeTestTenant, rt)
 
 		Convey("不支持的扩展名返回 400 且不落库", func() {
 			w := doKnowledgeUploadRequest(r, "/ai/doc/upload", "notes.xyz", "", []byte("body"), -1)
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
-			So(countNamespaceDocuments(db), ShouldEqual, 0)
+			So(countTenantDocuments(db), ShouldEqual, 0)
 		})
 
 		Convey("超出体积上限返回 400 且不落库", func() {
 			w := doKnowledgeUploadRequest(r, "/ai/doc/upload", "notes.md", "", []byte("body"), maxUploadBytes+1)
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
-			So(countNamespaceDocuments(db), ShouldEqual, 0)
+			So(countTenantDocuments(db), ShouldEqual, 0)
 		})
 
 		Convey("合法 markdown 但 AI 未启用返回 400 且不落库", func() {
 			w := doKnowledgeUploadRequest(r, "/ai/doc/upload", "notes.md", "My Notes", []byte("# Hello"), -1)
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
 			So(w.Body.String(), ShouldContainSubstring, "ai feature is disabled")
-			So(countNamespaceDocuments(db), ShouldEqual, 0)
+			So(countTenantDocuments(db), ShouldEqual, 0)
 		})
 	})
 }
@@ -96,7 +96,7 @@ func TestKnowledgeDocumentUpdateImported(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		rt := newDisabledAiRuntime(t, db)
-		r := newKnowledgeTestRouter(db, knowledgeTestNamespace, rt)
+		r := newKnowledgeTestRouter(db, knowledgeTestTenant, rt)
 		id := seedImportedDocument(t, db, string(ai.KnowledgeDocStatusReady))
 
 		Convey("携带非空正文被拒绝且不落库", func() {
@@ -135,7 +135,7 @@ func TestKnowledgeDocumentReindexGuard(t *testing.T) {
 
 		Convey("AI 未启用时返回 400", func() {
 			rt := newDisabledAiRuntime(t, db)
-			r := newKnowledgeTestRouter(db, knowledgeTestNamespace, rt)
+			r := newKnowledgeTestRouter(db, knowledgeTestTenant, rt)
 			id := seedImportedDocument(t, db, string(ai.KnowledgeDocStatusReady))
 
 			w := doKnowledgeJSONRequest(r, http.MethodPost, knowledgeDocPath(id, "/reindex"), nil)
@@ -145,7 +145,7 @@ func TestKnowledgeDocumentReindexGuard(t *testing.T) {
 
 		Convey("导入文档处于 pending/parsing 时拒绝重复投递", func() {
 			rt := newEnabledAiRuntime(t, db)
-			r := newKnowledgeTestRouter(db, knowledgeTestNamespace, rt)
+			r := newKnowledgeTestRouter(db, knowledgeTestTenant, rt)
 			pendingID := seedImportedDocument(t, db, string(ai.KnowledgeDocStatusPending))
 			parsingID := seedImportedDocument(t, db, string(ai.KnowledgeDocStatusParsing))
 

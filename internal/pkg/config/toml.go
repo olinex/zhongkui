@@ -72,7 +72,7 @@ func (t *tomlTable) empty() bool {
 
 func (t *tomlTable) render(buf *bytes.Buffer, root bool) {
 	if !root {
-		// 仅作命名空间的中间表（自身无标量）不输出空表头
+		// 仅作租户的中间表（自身无标量）不输出空表头
 		if len(t.lines) == 0 {
 			for _, sub := range t.tables {
 				buf.WriteString("\n")

@@ -12,14 +12,14 @@
 - [type CreateInput](<#CreateInput>)
 - [type Store](<#Store>)
   - [func NewStore\(db \*database.DB\) \(\*Store, error\)](<#NewStore>)
-  - [func \(s \*Store\) Create\(ctx context.Context, namespace string, in CreateInput\) \(\*modelsai.AgentSkill, error\)](<#Store.Create>)
-  - [func \(s \*Store\) Delete\(ctx context.Context, namespace string, ids \[\]uint\) error](<#Store.Delete>)
-  - [func \(s \*Store\) Get\(ctx context.Context, namespace string, id uint\) \(\*modelsai.AgentSkill, error\)](<#Store.Get>)
+  - [func \(s \*Store\) Create\(ctx context.Context, tenant string, in CreateInput\) \(\*modelsai.AgentSkill, error\)](<#Store.Create>)
+  - [func \(s \*Store\) Delete\(ctx context.Context, tenant string, ids \[\]uint\) error](<#Store.Delete>)
+  - [func \(s \*Store\) Get\(ctx context.Context, tenant string, id uint\) \(\*modelsai.AgentSkill, error\)](<#Store.Get>)
   - [func \(s \*Store\) GetByID\(ctx context.Context, id uint\) \(\*modelsai.AgentSkill, error\)](<#Store.GetByID>)
   - [func \(s \*Store\) IsBuiltinSkill\(ctx context.Context, id uint\) \(bool, error\)](<#Store.IsBuiltinSkill>)
   - [func \(s \*Store\) ListEnabledBuiltinSkills\(ctx context.Context\) \(\[\]modelsai.AgentSkill, error\)](<#Store.ListEnabledBuiltinSkills>)
-  - [func \(s \*Store\) SetEnabled\(ctx context.Context, namespace string, id uint, enabled bool\) error](<#Store.SetEnabled>)
-  - [func \(s \*Store\) Update\(ctx context.Context, namespace string, id uint, in UpdateInput\) \(\*modelsai.AgentSkill, error\)](<#Store.Update>)
+  - [func \(s \*Store\) SetEnabled\(ctx context.Context, tenant string, id uint, enabled bool\) error](<#Store.SetEnabled>)
+  - [func \(s \*Store\) Update\(ctx context.Context, tenant string, id uint, in UpdateInput\) \(\*modelsai.AgentSkill, error\)](<#Store.Update>)
 - [type UpdateInput](<#UpdateInput>)
 
 
@@ -29,16 +29,16 @@
 
 ```go
 var (
-    // ErrSkillNotFound 技能不存在或不属于给定命名空间
+    // ErrSkillNotFound 技能不存在或不属于给定租户
     ErrSkillNotFound = errors.New("skill: skill not found")
-    // ErrSkillNameExists 同一命名空间下已存在同名的未删除技能
-    ErrSkillNameExists = errors.New("skill: skill name already exists in the namespace")
+    // ErrSkillNameExists 同一租户下已存在同名的未删除技能
+    ErrSkillNameExists = errors.New("skill: skill name already exists in the tenant")
     // ErrEmptySkillIDs 批量删除时未提供任何技能 ID
     ErrEmptySkillIDs = errors.New("skill: empty skill ids")
 )
 ```
 
-<a name="BuiltinSkills"></a>BuiltinSkills 是全部内置技能的代码侧正文注册表。新增内置技能时需同时在此追加一条 BuiltinSkill 并在 002\_fixtures.sql 的 agent\_skills 系统命名空间出厂段追加对应注册行， 二者由守卫测试双向校验。当前登记「周期报告技能共创」与「风险标签 Rego 规则共创」技能， 正文分别见 builtin\_periodic\_report\_cocreate.go 与 builtin\_risk\_tag\_rego\_rule.go。
+<a name="BuiltinSkills"></a>BuiltinSkills 是全部内置技能的代码侧正文注册表。新增内置技能时需同时在此追加一条 BuiltinSkill 并在 002\_fixtures.sql 的 agent\_skills 系统租户出厂段追加对应注册行， 二者由守卫测试双向校验。当前登记「周期报告技能共创」与「风险标签 Rego 规则共创」技能， 正文分别见 builtin\_periodic\_report\_cocreate.go 与 builtin\_risk\_tag\_rego\_rule.go。
 
 ```go
 var BuiltinSkills = []BuiltinSkill{
@@ -68,7 +68,7 @@ ValidateInputFields 校验技能输入字段声明：字段名非空，类型只
 <a name="BuiltinSkill"></a>
 ## type [BuiltinSkill](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/skill/builtin.go#L26-L31>)
 
-BuiltinSkill 是一条内置技能的代码侧定义：Name 与 agent\_skills 系统命名空间注册行对齐， Content 是模型指引正文（Markdown 文本，不落库）。展示描述以数据库行的明文 description 为准。
+BuiltinSkill 是一条内置技能的代码侧定义：Name 与 agent\_skills 系统租户注册行对齐， Content 是模型指引正文（Markdown 文本，不落库）。展示描述以数据库行的明文 description 为准。
 
 ```go
 type BuiltinSkill struct {
@@ -113,7 +113,7 @@ type CreateInput struct {
 <a name="Store"></a>
 ## type [Store](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/skill/store.go#L75-L78>)
 
-Store 提供 AI 技能（AgentSkill）的持久化 CRUD，全部操作基于 GORM（database.DB）。 所有读写都以命名空间为隔离维度，正文仅在详情与创建/更新结果中返回；列表查询由视图层 统一经 utils.BuildSearchCountQuery 完成，存储层不承担搜索与分页。
+Store 提供 AI 技能（AgentSkill）的持久化 CRUD，全部操作基于 GORM（database.DB）。 所有读写都以租户为隔离维度，正文仅在详情与创建/更新结果中返回；列表查询由视图层 统一经 utils.BuildSearchCountQuery 完成，存储层不承担搜索与分页。
 
 ```go
 type Store struct {
@@ -134,28 +134,28 @@ NewStore 构造 Store；db 为空时返回英文错误。
 ### func \(\*Store\) [Create](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/skill/store.go#L91>)
 
 ```go
-func (s *Store) Create(ctx context.Context, namespace string, in CreateInput) (*modelsai.AgentSkill, error)
+func (s *Store) Create(ctx context.Context, tenant string, in CreateInput) (*modelsai.AgentSkill, error)
 ```
 
-Create 在给定命名空间下创建一条启用的技能；同命名空间下已存在同名未删除技能时返回 ErrSkillNameExists。输入字段的必填、长度、空白与周期 nowTime 契约由视图层校验完成， 本方法只做落库。
+Create 在给定租户下创建一条启用的技能；同租户下已存在同名未删除技能时返回 ErrSkillNameExists。输入字段的必填、长度、空白与周期 nowTime 契约由视图层校验完成， 本方法只做落库。
 
 <a name="Store.Delete"></a>
 ### func \(\*Store\) [Delete](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/skill/store.go#L194>)
 
 ```go
-func (s *Store) Delete(ctx context.Context, namespace string, ids []uint) error
+func (s *Store) Delete(ctx context.Context, tenant string, ids []uint) error
 ```
 
-Delete 软删除给定命名空间下的若干技能；ids 为空时返回 ErrEmptySkillIDs。
+Delete 软删除给定租户下的若干技能；ids 为空时返回 ErrEmptySkillIDs。
 
 <a name="Store.Get"></a>
 ### func \(\*Store\) [Get](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/skill/store.go#L132>)
 
 ```go
-func (s *Store) Get(ctx context.Context, namespace string, id uint) (*modelsai.AgentSkill, error)
+func (s *Store) Get(ctx context.Context, tenant string, id uint) (*modelsai.AgentSkill, error)
 ```
 
-Get 按 ID 查询给定命名空间下的一条自定义技能（含解密后的正文）；未找到时返回 ErrSkillNotFound。 内置技能不属于任何租户命名空间，故一律按不存在处理（其读取走内置专用方法）。
+Get 按 ID 查询给定租户下的一条自定义技能（含解密后的正文）；未找到时返回 ErrSkillNotFound。 内置技能不属于任何租户，故一律按不存在处理（其读取走内置专用方法）。
 
 <a name="Store.GetByID"></a>
 ### func \(\*Store\) [GetByID](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/skill/store.go#L243>)
@@ -188,19 +188,19 @@ ListEnabledBuiltinSkills 返回全部已启用的内置技能注册行（按 id 
 ### func \(\*Store\) [SetEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/skill/store.go#L208>)
 
 ```go
-func (s *Store) SetEnabled(ctx context.Context, namespace string, id uint, enabled bool) error
+func (s *Store) SetEnabled(ctx context.Context, tenant string, id uint, enabled bool) error
 ```
 
-SetEnabled 设置一条技能的启停状态：内置技能可按 ID 全局启停，自定义技能须归属给定命名空间； 技能不存在或自定义技能跨命名空间时返回 ErrSkillNotFound。
+SetEnabled 设置一条技能的启停状态：内置技能可按 ID 全局启停，自定义技能须归属给定租户； 技能不存在或自定义技能跨租户时返回 ErrSkillNotFound。
 
 <a name="Store.Update"></a>
 ### func \(\*Store\) [Update](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/skill/store.go#L150>)
 
 ```go
-func (s *Store) Update(ctx context.Context, namespace string, id uint, in UpdateInput) (*modelsai.AgentSkill, error)
+func (s *Store) Update(ctx context.Context, tenant string, id uint, in UpdateInput) (*modelsai.AgentSkill, error)
 ```
 
-Update 更新给定命名空间下的一条技能并返回更新后的技能（含解密后的正文）：先按 ID 确保 技能存在且归属该命名空间；改为同命名空间下已存在的其他技能名称时返回 ErrSkillNameExists。 名称、描述、正文与周期能力、输入字段、固定参数按整体覆盖落库，显式刷新 updated\_at。 输入字段的必填、长度、空白与周期 nowTime 契约由视图层校验完成。
+Update 更新给定租户下的一条技能并返回更新后的技能（含解密后的正文）：先按 ID 确保 技能存在且归属该租户；改为同租户下已存在的其他技能名称时返回 ErrSkillNameExists。 名称、描述、正文与周期能力、输入字段、固定参数按整体覆盖落库，显式刷新 updated\_at。 输入字段的必填、长度、空白与周期 nowTime 契约由视图层校验完成。
 
 <a name="UpdateInput"></a>
 ## type [UpdateInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/skill/store.go#L57-L70>)

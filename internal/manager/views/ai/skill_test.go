@@ -23,15 +23,15 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 )
 
-// newSkillTestRouter 创建 AI 技能测试路由引擎，注入 i18n、日志、核心库、命名空间、当前用户
+// newSkillTestRouter 创建 AI 技能测试路由引擎，注入 i18n、日志、核心库、租户、当前用户
 // 与 AI 运行时（需为启用态，requireAiEnabled 才放行）。
-func newSkillTestRouter(db *database.DB, namespace string, rt *ai.Runtime) *gin.Engine {
+func newSkillTestRouter(db *database.DB, tenant string, rt *ai.Runtime) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newKnowledgeTestLogger()))
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, namespace)
+		c.Set(middlewares.TenantCtxName, tenant)
 		user := &core.User{}
 		user.ID = sessionTestUserID
 		c.Set(middlewares.UserCtxName, user)
@@ -89,12 +89,12 @@ func TestAgentSkillCRUD(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := newSkillTestRouter(db, knowledgeTestNamespace, newEnabledAiRuntime(t, db))
+		r := newSkillTestRouter(db, knowledgeTestTenant, newEnabledAiRuntime(t, db))
 
 		Convey("创建成功返回详情并加密落库", func() {
 			out := createTestSkill(t, r, "triager", "按五元组排查", "先看五元组")
 			So(out.ID, ShouldBeGreaterThan, 0)
-			So(out.NamespaceName, ShouldEqual, knowledgeTestNamespace)
+			So(out.TenantName, ShouldEqual, knowledgeTestTenant)
 			So(out.Name, ShouldEqual, "triager")
 			So(out.Description, ShouldEqual, "按五元组排查")
 			So(out.Content, ShouldEqual, "先看五元组")
@@ -102,7 +102,7 @@ func TestAgentSkillCRUD(t *testing.T) {
 
 			var row modelsai.AgentSkill
 			So(db.Where("id = ?", out.ID).First(&row).Error, ShouldBeNil)
-			So(row.NamespaceName, ShouldEqual, knowledgeTestNamespace)
+			So(row.TenantName, ShouldEqual, knowledgeTestTenant)
 			// 读取经 crypto 序列化器解密，应还原明文
 			So(string(row.Content.Value()), ShouldEqual, "先看五元组")
 		})
@@ -115,7 +115,7 @@ func TestAgentSkillCRUD(t *testing.T) {
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
 			var count int64
 			So(db.Model(&modelsai.AgentSkill{}).
-				Where("namespace_name = ? AND name = ?", knowledgeTestNamespace, "duplicate").
+				Where("tenant_name = ? AND name = ?", knowledgeTestTenant, "duplicate").
 				Count(&count).Error, ShouldBeNil)
 			So(count, ShouldEqual, 1)
 		})
@@ -185,7 +185,7 @@ func TestAgentSkillCRUD(t *testing.T) {
 
 			var count int64
 			So(db.Model(&modelsai.AgentSkill{}).
-				Where("namespace_name = ?", knowledgeTestNamespace).Count(&count).Error, ShouldBeNil)
+				Where("tenant_name = ?", knowledgeTestTenant).Count(&count).Error, ShouldBeNil)
 			So(count, ShouldEqual, 0)
 		})
 	})
@@ -199,7 +199,7 @@ func TestAgentSkillDefinitionFields(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := newSkillTestRouter(db, knowledgeTestNamespace, newEnabledAiRuntime(t, db))
+		r := newSkillTestRouter(db, knowledgeTestTenant, newEnabledAiRuntime(t, db))
 
 		w := doKnowledgeJSONRequest(r, http.MethodPost, "/ai/skill/create", map[string]any{
 			"name":            "fixed-output",
@@ -306,7 +306,7 @@ func TestAgentSkillCreateInputValidation(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := newSkillTestRouter(db, knowledgeTestNamespace, newEnabledAiRuntime(t, db))
+		r := newSkillTestRouter(db, knowledgeTestTenant, newEnabledAiRuntime(t, db))
 
 		cases := []struct {
 			name string
@@ -344,7 +344,7 @@ func TestAgentSkillListFilterAndProjection(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := newSkillTestRouter(db, knowledgeTestNamespace, newEnabledAiRuntime(t, db))
+		r := newSkillTestRouter(db, knowledgeTestTenant, newEnabledAiRuntime(t, db))
 		alpha := createTestSkill(t, r, "alpha", "第一位", "正文 alpha")
 		createTestSkill(t, r, "beta", "第二位", "正文 beta")
 		gamma := createTestSkill(t, r, "gamma", "第三位", "正文 gamma")
@@ -413,46 +413,46 @@ type skillListData struct {
 }
 
 // TestAgentSkillOptionsMergeBuiltinAndEnabledCustom 校验选择器选项接口：内置技能在前且跨命名
-// 空间恒可用，自定义技能只含当前命名空间已启用项，且均以统一引用表达。
+// 空间恒可用，自定义技能只含当前租户已启用项，且均以统一引用表达。
 func TestAgentSkillOptionsMergeBuiltinAndEnabledCustom(t *testing.T) {
 	Convey("技能选项合并内置与已启用自定义技能", t, func() {
 		db := createKnowledgeTestDB(t)
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := newSkillTestRouter(db, knowledgeTestNamespace, newEnabledAiRuntime(t, db))
+		r := newSkillTestRouter(db, knowledgeTestTenant, newEnabledAiRuntime(t, db))
 
 		// 技能列表用例只关心选择器语义，这里直接写库模拟一条已启用的技能行。
 		enabled := modelsai.AgentSkill{
-			NamespaceName: knowledgeTestNamespace,
-			Source:        modelsai.SkillSourceCustom,
-			Name:          "option-enabled",
-			Description:   "启用技能",
-			Enabled:       true,
+			TenantName:  knowledgeTestTenant,
+			Source:      modelsai.SkillSourceCustom,
+			Name:        "option-enabled",
+			Description: "启用技能",
+			Enabled:     true,
 		}
 		So(db.Create(&enabled).Error, ShouldBeNil)
 		disabled := modelsai.AgentSkill{
-			NamespaceName: knowledgeTestNamespace,
-			Source:        modelsai.SkillSourceCustom,
-			Name:          "option-disabled",
-			Description:   "停用技能",
-			Enabled:       true,
+			TenantName:  knowledgeTestTenant,
+			Source:      modelsai.SkillSourceCustom,
+			Name:        "option-disabled",
+			Description: "停用技能",
+			Enabled:     true,
 		}
 		So(db.Create(&disabled).Error, ShouldBeNil)
 		statusResp := doKnowledgeJSONRequest(r, http.MethodPost, skillPath(disabled.ID, "/status"), map[string]any{"enabled": false})
 		So(statusResp.Code, ShouldEqual, http.StatusOK)
 
-		// 内置技能注册行由 fixture 注入系统命名空间；测试内直接写库模拟出厂行，并追加代码正文。
+		// 内置技能注册行由 fixture 注入系统租户；测试内直接写库模拟出厂行，并追加代码正文。
 		for _, row := range []modelsai.AgentSkill{
-			{NamespaceName: base.SystemNamespace, Source: modelsai.SkillSourceBuiltin, Name: "option_builtin", Description: "内置说明"},
-			{NamespaceName: base.SystemNamespace, Source: modelsai.SkillSourceBuiltin, Name: "option_builtin_disabled", Description: "不应出现"},
+			{TenantName: base.SystemTenant, Source: modelsai.SkillSourceBuiltin, Name: "option_builtin", Description: "内置说明"},
+			{TenantName: base.SystemTenant, Source: modelsai.SkillSourceBuiltin, Name: "option_builtin_disabled", Description: "不应出现"},
 		} {
 			row := row
 			So(db.Create(&row).Error, ShouldBeNil)
 		}
 		// enabled 的 gorm default:true 会在 Create 时替换零值，故停用状态单独更新落库。
 		So(db.Model(&modelsai.AgentSkill{}).
-			Where("namespace_name = ? AND name = ?", base.SystemNamespace, "option_builtin_disabled").
+			Where("tenant_name = ? AND name = ?", base.SystemTenant, "option_builtin_disabled").
 			Update("enabled", false).Error, ShouldBeNil)
 		original := append([]skillstore.BuiltinSkill(nil), skillstore.BuiltinSkills...)
 		defer func() { skillstore.BuiltinSkills = original }()
@@ -462,7 +462,7 @@ func TestAgentSkillOptionsMergeBuiltinAndEnabledCustom(t *testing.T) {
 		)
 
 		var builtinRow modelsai.AgentSkill
-		So(db.Where("namespace_name = ? AND name = ?", base.SystemNamespace, "option_builtin").
+		So(db.Where("tenant_name = ? AND name = ?", base.SystemTenant, "option_builtin").
 			First(&builtinRow).Error, ShouldBeNil)
 
 		w := doKnowledgeJSONRequest(r, http.MethodPost, "/ai/skill/options", nil)
@@ -490,13 +490,13 @@ func TestAgentSkillBuiltinReadonlyAndEnabled(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := newSkillTestRouter(db, knowledgeTestNamespace, newEnabledAiRuntime(t, db))
+		r := newSkillTestRouter(db, knowledgeTestTenant, newEnabledAiRuntime(t, db))
 
 		row := modelsai.AgentSkill{
-			NamespaceName: base.SystemNamespace,
-			Source:        modelsai.SkillSourceBuiltin,
-			Name:          "readonly_builtin",
-			Description:   "内置只读技能",
+			TenantName:  base.SystemTenant,
+			Source:      modelsai.SkillSourceBuiltin,
+			Name:        "readonly_builtin",
+			Description: "内置只读技能",
 		}
 		So(db.Create(&row).Error, ShouldBeNil)
 		original := append([]skillstore.BuiltinSkill(nil), skillstore.BuiltinSkills...)

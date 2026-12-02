@@ -17,12 +17,12 @@ import (
 func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl) {
 	plaintextGroup := group.Group(
 		"/plaintext", // 明文查看接口路径前缀
-		// 统一访问控制链：命名空间提取 → 租户校验 → 认证（租户范围内）→ RBAC → 授权。
+		// 统一访问控制链：租户提取 → 租户校验 → 认证（租户范围内）→ RBAC → 授权。
 		// S3 客户端等静态依赖由 views.Bind 在注册期注入。
 		access.Tenant...,
 	)
 	// 加密字段明文解密 - 请求携带模型注册名 + 字段 + base64 密文，按字段权限点静态授权后返回明文
-	plaintextGroup.POST("/crypto", CryptoPlaintextGet)
+	plaintextGroup.POST("/crypto", views.Bind(deps, CryptoPlaintextGet))
 	// 加密字段明文解密元信息
 	views.RegisterApi(plaintextGroup, "/crypto", "加密字段明文解密 - 请求携带模型注册名 + 字段 + base64 密文，按字段权限点静态授权后返回明文",
 		views.WithMethod(http.MethodPost, views.WithBodyInput[CryptoPlaintextIn]()),

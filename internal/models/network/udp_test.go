@@ -127,7 +127,7 @@ func TestPacketIPv4UDP_Basic(t *testing.T) {
 					PacketLink: PacketLink{
 						AsPacket: AsPacket{
 							BaseMeta: BaseMeta{
-								Namespace: "test-namespace",
+								Tenant:    "test-tenant",
 								Capture:   "test-capture",
 								Version:   "1",
 								SessionID: serializer.HexUUID{0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF, 0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF},
@@ -169,7 +169,7 @@ func TestPacketIPv4UDP_Basic(t *testing.T) {
 				},
 			}
 
-			So(packet.Namespace, ShouldEqual, "test-namespace")
+			So(packet.Tenant, ShouldEqual, "test-tenant")
 			So(packet.Capture, ShouldEqual, "test-capture")
 			So(packet.IPv4Src.String(), ShouldEqual, "192.168.1.100")
 			So(packet.IPv4Dst.String(), ShouldEqual, "192.168.1.1")
@@ -212,7 +212,7 @@ func TestPacketIPv6UDP_Basic(t *testing.T) {
 					PacketLink: PacketLink{
 						AsPacket: AsPacket{
 							BaseMeta: BaseMeta{
-								Namespace: "ipv6-test",
+								Tenant:    "ipv6-test",
 								Capture:   "ipv6-capture",
 								Version:   "1",
 								SessionID: serializer.HexUUID{0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0x00},
@@ -242,7 +242,7 @@ func TestPacketIPv6UDP_Basic(t *testing.T) {
 				},
 			}
 
-			So(packet.Namespace, ShouldEqual, "ipv6-test")
+			So(packet.Tenant, ShouldEqual, "ipv6-test")
 			So(packet.Capture, ShouldEqual, "ipv6-capture")
 			So(packet.IPv6Src.String(), ShouldEqual, "2001:db8::1")
 			So(packet.IPv6Dst.String(), ShouldEqual, "2001:db8::2")

@@ -1,5 +1,5 @@
 import type { SearchIn } from "@/components/@types/table";
-import type { NormalModelOut } from "@/types";
+import type { BaseModelOut, NormalModelOut } from "@/types";
 
 // RolePermission 角色关联的权限模板条目。
 export interface RolePermission extends NormalModelOut {
@@ -10,14 +10,14 @@ export interface RolePermission extends NormalModelOut {
 
 // GroupRole 用户组关联的角色条目。
 export interface GroupRole extends NormalModelOut {
-  ownerNamespace: string;
+  ownerTenant: string;
   name: string;
   builtin: boolean;
 }
 
 // Role 角色详情：归属、名称、描述、内置标记与权限模板。
 export interface Role extends NormalModelOut {
-  ownerNamespace: string;
+  ownerTenant: string;
   name: string;
   description: string;
   builtin: boolean;
@@ -70,14 +70,42 @@ export interface RolePermissionIn {
   action: string;
 }
 
-export interface NamespaceUpdateIn {
+export interface TenantUpdateIn {
   description: string;
 }
 
-export interface NamespaceCreateIn extends NamespaceUpdateIn {
+export interface TenantCreateIn extends TenantUpdateIn {
   name: string;
   // invite 是否在开通时同时生成一条租户管理员邀请码；生成的码在创建响应中一次性返回
   invite?: boolean;
+}
+
+// InvitationCreateIn 签发租户邀请的入参。
+export interface InvitationCreateIn {
+  /** 兑换后加入的用户组名，按当前租户解析 */
+  groupName: string;
+  /** 指定受邀账号的 UnionID；留空表示「持码即可兑换」 */
+  invitedUnionID?: string;
+  /** 过期时间（ISO 8601）；留空表示永不过期 */
+  expiresAt?: string;
+}
+
+export interface InvitationCreateOut {
+  /** 兑换码，仅在签发响应中返回，需人工转达给受邀者 */
+  code: string;
+}
+
+// InvitationOut 单条租户邀请：兑换码对管理员可见（需人工转达），不做遮蔽。
+export interface InvitationOut extends BaseModelOut {
+  code: string;
+  groupName: string;
+  /** 指定受邀账号；为空表示持码即可兑换 */
+  invitedUnionID: string;
+  expiresAt: string | null;
+  usedAt: string | null;
+  /** 实际兑换的账号；未兑换为空 */
+  usedByUnionID: string;
+  revokedAt: string | null;
 }
 
 export interface CapturerConfigIn {
@@ -90,7 +118,7 @@ export interface CapturerConfigIn {
 }
 
 export interface CapturerCreateIn {
-  namespace: string;
+  tenant: string;
   name: string;
   version: string;
   config: CapturerConfigIn;
@@ -98,7 +126,7 @@ export interface CapturerCreateIn {
 
 // CapturerStatusItemOut 单个采集器资源运行状态项。
 export interface CapturerStatusItemOut {
-  namespace: string;
+  tenant: string;
   name: string;
   version: string;
   sessionID: string;
@@ -180,7 +208,7 @@ export interface TagEventRuleCreateIn {
   /** suppressWindow 以纳秒为单位（前端按分钟换算） */
   suppressWindow: number;
   enabled: boolean;
-  /** notificationGroupID 规则绑定的通知组 ID，缺省表示未绑定（使用命名空间默认组） */
+  /** notificationGroupID 规则绑定的通知组 ID，缺省表示未绑定（使用租户默认组） */
   notificationGroupID?: number;
   /** notificationTargetID 规则直绑的通知目标 ID，缺省表示未直绑目标；与通知组互斥 */
   notificationTargetID?: number;
@@ -193,7 +221,7 @@ export interface TagEventRuleUpdateIn {
   /** suppressWindow 以纳秒为单位（前端按分钟换算） */
   suppressWindow: number;
   enabled: boolean;
-  /** notificationGroupID 规则绑定的通知组 ID，缺省表示未绑定（使用命名空间默认组） */
+  /** notificationGroupID 规则绑定的通知组 ID，缺省表示未绑定（使用租户默认组） */
   notificationGroupID?: number;
   /** notificationTargetID 规则直绑的通知目标 ID，缺省表示未直绑目标；与通知组互斥 */
   notificationTargetID?: number;

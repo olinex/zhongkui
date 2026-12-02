@@ -11,22 +11,22 @@ import (
 )
 
 // RegisterRoutes 注册 /api/v1/datasource 第三方数据源通用管理接口。
-// 第三方数据源（Redis / MySQL）把外部数据暴露为按命名空间隔离的 SQLite vtable，属于通用
-// 能力（当前由标签事件消费）。数据源归属请求命名空间，注册为所在命名空间池（vtab.Pools）
+// 第三方数据源（Redis / MySQL）把外部数据暴露为按租户隔离的 SQLite vtable，属于通用
+// 能力（当前由标签事件消费）。数据源归属请求租户，注册为所在租户池（vtab.Pools）
 // 内的裸名 vtable，供 rego 规则经 sqlite.query 直接引用。
-// 认证 / RBAC / 命名空间等公共中间件挂在父组上继承；核心库、etcd 客户端与 SQLite vtable
+// 认证 / RBAC / 租户等公共中间件挂在父组上继承；核心库、etcd 客户端与 SQLite vtable
 // 池持有者等静态依赖经 views.Bind 在注册期注入。
 func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl) {
 	dsGroup := group.Group(
 		"/datasource", // 第三方数据源接口路径前缀
-		// 统一访问控制链：命名空间提取 → 租户校验 → 认证（租户范围内）→ RBAC → 授权
+		// 统一访问控制链：租户提取 → 租户校验 → 认证（租户范围内）→ RBAC → 授权
 		access.Tenant...,
 	)
 
 	// ========== 第三方数据源：/api/v1/datasource ==========
 	// 第三方数据源（Redis / MySQL）动态配置管理（增删改查、启停）。
-	// 每个数据源注册为所在命名空间池的裸名 vtable {name}，供 rego 规则经 sqlite.query
-	// 直接引用；数据按命名空间隔离（每命名空间独立 SQLitePool，连接池 Key 带命名空间维度）。
+	// 每个数据源注册为所在租户池的裸名 vtable {name}，供 rego 规则经 sqlite.query
+	// 直接引用；数据按租户隔离（每租户独立 SQLitePool，连接池 Key 带租户维度）。
 	{
 		// 第三方数据源类型枚举 - 返回 redis / mysql 类型及各自配置字段 schema，供前端动态渲染
 		dsGroup.POST("/types", DatasourceTypeConfigGet)
@@ -55,10 +55,10 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 				Invokable: true,
 			}),
 		)
-		// 创建第三方数据源 - 注册 vtable 校验配置后落库（归属当前请求命名空间）
+		// 创建第三方数据源 - 注册 vtable 校验配置后落库（归属当前请求租户）
 		dsGroup.POST("/create", views.Bind(deps, DatasourceCreate))
 		// 创建第三方数据源元信息
-		views.RegisterApi(dsGroup, "/create", "创建第三方数据源 - 注册 vtable 校验配置后落库（归属当前请求命名空间）", views.WithMethod(http.MethodPost, views.WithBodyInput[DatasourceCreateIn]()))
+		views.RegisterApi(dsGroup, "/create", "创建第三方数据源 - 注册 vtable 校验配置后落库（归属当前请求租户）", views.WithMethod(http.MethodPost, views.WithBodyInput[DatasourceCreateIn]()))
 		// 测试第三方数据源连接 - 预检连通性，不落库不注册 vtable，失败原因放 body 返回
 		dsGroup.POST("/test", DatasourceTest)
 		// 测试第三方数据源连接元信息

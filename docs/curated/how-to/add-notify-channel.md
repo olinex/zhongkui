@@ -8,7 +8,7 @@
 
 **适用角色**：研发、开源贡献者。普通使用者（运维/安全运营）只需按[教程第 6 章：接入告警渠道](../tutorials/06-alert-channel.md)配置已有渠道、目标与通知组，无需阅读本文。
 
-本文件定义消息事件模板注册表（event template registry）。注册表仅声明每个事件 （Event）支持的模板键（Template）、渠道类型（Channels）与语言（Languages）等元数据， 不承载具体标题/正文内容——各语言默认模板标题/正文位于翻译包 i18n 键 `notify.{template}.title` / `notify.{template}.content`（见 internal/pkg/translate/locales）。 发送消息渲染时，若命名空间下无对应持久化模板行，回退到该 i18n 默认模板。
+本文件定义消息事件模板注册表（event template registry）。注册表仅声明每个事件 （Event）支持的模板键（Template）、渠道类型（Channels）与语言（Languages）等元数据， 不承载具体标题/正文内容——各语言默认模板标题/正文位于翻译包 i18n 键 `notify.{template}.title` / `notify.{template}.content`（见 internal/pkg/translate/locales）。 发送消息渲染时，若租户下无对应持久化模板行，回退到该 i18n 默认模板。
 
 包内文件分工：template.go（事件模板注册表与元信息）、service.go（通知服务、渲染与发送去重）、 enum.go（把通知事件注册为枚举类 notificationEvent）。
 
@@ -72,7 +72,7 @@ var eventTemplateSpecs = map[string]EventTemplateSpec{
 Service.renderMessage 按目标语言与渠道类型渲染消息：
 
 1. 以 msg.Template 查注册表（TemplateSpecOf），命中得事件与规格；
-2. 先按 (命名空间, 事件, 渠道, 语言) 解析持久化模板行（resolveTemplate：渠道/语言的精确 匹配优先于 "*" 通配），命中则用其 Title/Content；
+2. 先按 (租户, 事件, 渠道, 语言) 解析持久化模板行（resolveTemplate：渠道/语言的精确 匹配优先于 "*" 通配），命中则用其 Title/Content；
 3. 无持久化行时回退 i18n 默认模板（renderI18nDefault，键 `notify.{template}.title/.content`）。
 
 两者都不可用则报错，由 sendOne 记录失败。
@@ -90,7 +90,7 @@ Service 以 `notification_records` 的唯一索引 (`event_type`, `event_id`, `t
 
 ## 七、模板解析与持久化约定
 
-持久化模板行 core.NotificationTemplate 以 (namespace_name, event, channel_type, language) 复合唯一，`channel_type` 与 `language` 支持 "*" 通配，`source` 区分内置默认（default）与 用户覆盖（override）。内置默认模板不物化落库：`notification_templates` 仅承载命名空间 维度的覆盖行，"恢复默认"即删除该事件行，渲染自动回退 i18n 默认。
+持久化模板行 core.NotificationTemplate 以 (tenant_name, event, channel_type, language) 复合唯一，`channel_type` 与 `language` 支持 "*" 通配，`source` 区分内置默认（default）与 用户覆盖（override）。内置默认模板不物化落库：`notification_templates` 仅承载租户 维度的覆盖行，"恢复默认"即删除该事件行，渲染自动回退 i18n 默认。
 
 `resolveTemplate` 的解析优先级由高到低：(事件, 渠道, 语言) → (事件, 渠道, "*") → (事件, "*", 语言) → (事件, "*", "*")；总分并列时优先精确渠道而非精确语言，仍平局按 模板行 ID 升序，保证确定性。
 

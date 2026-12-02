@@ -3,7 +3,7 @@
 > 分类：解释 · 来源：`zhongkuisec.com/zhongkui/internal/pkg/sqlitevtab/vtab` · 角色：研发 · 适用场景：需要理解数据源插件体系内部机制时阅读。
 > 说明数据源插件体系与 sqlite 虚拟表机制的配合方式。
 
-Package vtab 是「数据源插件体系 + sqlite vtable」的落地层：在通用设施 internal/pkg/sqlitevtab（负责 vtable 适配、schema 声明、下推与只读执行）之上，提供可直接 复用的各类型数据源实现、前端配置驱动的统一注册，以及按命名空间隔离的 vtable 池持有者 Pools。 每个第三方数据源行对应一张 sqlite vtable，注册后即可被 rego 规则经 sqlite.query 以裸名查询。
+Package vtab 是「数据源插件体系 + sqlite vtable」的落地层：在通用设施 internal/pkg/sqlitevtab（负责 vtable 适配、schema 声明、下推与只读执行）之上，提供可直接 复用的各类型数据源实现、前端配置驱动的统一注册，以及按租户隔离的 vtable 池持有者 Pools。 每个第三方数据源行对应一张 sqlite vtable，注册后即可被 rego 规则经 sqlite.query 以裸名查询。
 
 ## 插件化注册机制
 
@@ -11,15 +11,15 @@ Package vtab 是「数据源插件体系 + sqlite vtable」的落地层：在通
 
 当前支持的类型：redis（按 Config.Struct 暴露 string / hash / list / set / zset 之一）、mysql、 postgres、clickhouse（各以一张业务表为一张 vtable）、sqlite_file（前端上传 .db 文件）、etcd （key/value）、mongo（一个集合）。表型数据源（mysql / postgres / clickhouse / sqlite_file）与 mongo 的 schema 必须在配置中完整提供（前端经 /datasource/introspect 自省或手动填写，见各自的 `*Config.Schema`），注册时不自动自省；redis 与 etcd 的结构固定，由实现直接给出。
 
-## 注册与命名空间隔离
+## 注册与租户隔离
 
-注册统一入口是 Pools.Register(namespace, name, typ, cfgJSON)，内部经 registerInto 收敛为一条 固定管线：校验本地名（合法 SQL 标识符）→ 按类型解码配置（先补默认值再反序列化，单一解析点 decodeDatasourceConfig）→ 委托插件的 Register 建立按命名空间隔离的连接池并构造数据源 → 取回 schema → 以裸名注册到该命名空间的 SQLitePool。因此建立与注销逻辑一致且可测。
+注册统一入口是 Pools.Register(tenant, name, typ, cfgJSON)，内部经 registerInto 收敛为一条 固定管线：校验本地名（合法 SQL 标识符）→ 按类型解码配置（先补默认值再反序列化，单一解析点 decodeDatasourceConfig）→ 委托插件的 Register 建立按租户隔离的连接池并构造数据源 → 取回 schema → 以裸名注册到该租户的 SQLitePool。因此建立与注销逻辑一致且可测。
 
-隔离维度是命名空间：Pools 为每个 namespace 独立持有一个 SQLitePool，同一外部实例在不同命名 空间下派生不同连接池，凭据与连接互不串扰；vtable 以裸名（{name}）注册到各自命名空间的池， 消除了 rego 规则里冗余的 {namespace}__ 前缀，并规避了 SQL 保留关键字与命名冲突的边界问题 （由 sqlitevtab 的 validateDatasourceName 兜底校验保留字）。Pools 自身不持有数据库引用：扫描 已启用数据源并由 Pools.Register 恢复注册，由外部的 datasource.Reload 驱动，避免循环依赖。
+隔离维度是租户：Pools 为每个 tenant 独立持有一个 SQLitePool，同一外部实例在不同命名 空间下派生不同连接池，凭据与连接互不串扰；vtable 以裸名（{name}）注册到各自租户的池， 消除了 rego 规则里冗余的 {tenant}__ 前缀，并规避了 SQL 保留关键字与命名冲突的边界问题 （由 sqlitevtab 的 validateDatasourceName 兜底校验保留字）。Pools 自身不持有数据库引用：扫描 已启用数据源并由 Pools.Register 恢复注册，由外部的 datasource.Reload 驱动，避免循环依赖。
 
 ## 预检
 
-落库注册之前，视图层可先调用两个纯校验函数（precheck.go）：TestConn 按类型建立连接并校验 连通性（redis 经 Ping、mysql/postgres/clickhouse 经 PingContext、etcd 经 MemberList、mongo 经 Ping(Primary)；sqlite_file 无网络连接，返回不支持），IntrospectSchema 建立连接后解析目标表结构 并映射为列定义（列名 + 类型键），供前端在创建数据源时展示与补全。二者复用与注册相同的配置 解码与数据源逻辑，但既不落库也不注册 vtable，命名空间固定为空串，故其临时连接池不与真实注册 的命名空间池串扰。另有 ValidateConfigJSON 只做解码级（含类型一致性）校验：停用数据源时仍需 拒绝非法配置落库，但不希望触发建连自省，故与 Register 分离。
+落库注册之前，视图层可先调用两个纯校验函数（precheck.go）：TestConn 按类型建立连接并校验 连通性（redis 经 Ping、mysql/postgres/clickhouse 经 PingContext、etcd 经 MemberList、mongo 经 Ping(Primary)；sqlite_file 无网络连接，返回不支持），IntrospectSchema 建立连接后解析目标表结构 并映射为列定义（列名 + 类型键），供前端在创建数据源时展示与补全。二者复用与注册相同的配置 解码与数据源逻辑，但既不落库也不注册 vtable，租户固定为空串，故其临时连接池不与真实注册 的租户池串扰。另有 ValidateConfigJSON 只做解码级（含类型一致性）校验：停用数据源时仍需 拒绝非法配置落库，但不希望触发建连自省，故与 Register 分离。
 
 ## 与 sqlitevtab 的配合
 
@@ -27,4 +27,4 @@ Package vtab 是「数据源插件体系 + sqlite vtable」的落地层：在通
 
 ## 生命周期与枚举
 
-Pools 实现 do.ShutdownerWithContextAndError，供 samber/do 在优雅关闭阶段驱动其名下全部 SQLitePool 关闭；sqlite_file 数据源的原件经通用 S3 对象缓存加密留存（StoreSQLiteObject / RemoveSQLiteObject，对象键由命名空间 + 数据源名派生），S3 未启用时注册报「需要启用 S3」。 enum.go 把数据源类型（datasourceType，取值空间实时取自插件注册表）与 redis 结构类型 （datasourceStruct）注册为枚举类，供前端取用而无需自行声明字面量。
+Pools 实现 do.ShutdownerWithContextAndError，供 samber/do 在优雅关闭阶段驱动其名下全部 SQLitePool 关闭；sqlite_file 数据源的原件经通用 S3 对象缓存加密留存（StoreSQLiteObject / RemoveSQLiteObject，对象键由租户 + 数据源名派生），S3 未启用时注册报「需要启用 S3」。 enum.go 把数据源类型（datasourceType，取值空间实时取自插件注册表）与 redis 结构类型 （datasourceStruct）注册为枚举类，供前端取用而无需自行声明字面量。

@@ -22,7 +22,7 @@
 | updatedAt | time.Time | - | - | - | - |
 | deletedAt | time.Time | - | - | - | - |
 | unionID | serializer.HexUUID | - | - | - | - |
-| ownerNamespace | string | - | - | - | - |
+| ownerTenant | string | - | - | - | - |
 | nickleName | string | - | - | - | - |
 | username | string | - | - | - | - |
 | email | string | - | - | - | - |
@@ -41,7 +41,7 @@
 | createdAt | time.Time | - | - | - | - |
 | updatedAt | time.Time | - | - | - | - |
 | name | string | - | - | - | - |
-| namespace | string | - | - | - | - |
+| tenant | string | - | - | - | - |
 
 ## 响应示例
 
@@ -50,7 +50,7 @@
   "groups": [
     {
       "name": "string",
-      "namespace": "string"
+      "tenant": "string"
     }
   ]
 }

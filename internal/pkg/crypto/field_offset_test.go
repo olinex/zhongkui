@@ -145,7 +145,7 @@ func countTagKinds(hasCrypto, hasHash, hasS3Crypto bool) int {
 	return count
 }
 
-// checkOffset 校验单个字段的 offset 边界，并维护 crypto/hash/s3crypto 三类标签共享的全局唯一命名空间。
+// checkOffset 校验单个字段的 offset 边界，并维护 crypto/hash/s3crypto 三类标签共享的全局唯一租户。
 func checkOffset(t *testing.T, where, tagKey string, offset, length int, owner map[int]string) {
 	t.Helper()
 	span := offset + max(key.MinKeyLength, length)

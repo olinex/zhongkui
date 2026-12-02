@@ -65,7 +65,7 @@ func (k *Knowledge) IndexDocument(ctx context.Context, doc *ai.KnowledgeDocument
 
 // indexDocument 是 IndexDocument 的实现体，同时返回本次向量化的 token 用量（contract.EmbedUsage）：
 // 逐块计算索引文本后经 embedStringsWithUsage 向量化，其余切片、hash 计算与事务落库逻辑与
-// IndexDocument 完全一致。供需要上报用量的同步链路（ReindexNamespace、SyncGeneratedDocs）复用。
+// IndexDocument 完全一致。供需要上报用量的同步链路（ReindexTenant、SyncGeneratedDocs）复用。
 func (k *Knowledge) indexDocument(ctx context.Context, doc *ai.KnowledgeDocument) (contract.EmbedUsage, error) {
 	if doc == nil {
 		return contract.EmbedUsage{}, errors.New("knowledge: nil document")
@@ -75,7 +75,7 @@ func (k *Knowledge) indexDocument(ctx context.Context, doc *ai.KnowledgeDocument
 		ID:      strconv.FormatUint(uint64(doc.ID), 10),
 		Content: plaintext,
 		MetaData: map[string]any{
-			"namespace":  doc.NamespaceName,
+			"tenant":     doc.TenantName,
 			"documentID": strconv.FormatUint(uint64(doc.ID), 10),
 			"title":      doc.Title,
 		},
@@ -110,12 +110,12 @@ func (k *Knowledge) indexDocument(ctx context.Context, doc *ai.KnowledgeDocument
 			path, _ := c.MetaData["headingPath"].(string)
 			// 标题路径与正文经 crypto 序列化器加密落库（Create 走结构体路径，序列化器生效）
 			chunk := &ai.KnowledgeChunk{
-				DocumentID:    doc.ID,
-				NamespaceName: doc.NamespaceName,
-				ChunkIndex:    i,
-				HeadingPath:   serializer.NewCrypto([]byte(path)),
-				Content:       serializer.NewCrypto([]byte(c.Content)),
-				Embedding:     retrieval.ToFloat32(vectors[i]),
+				DocumentID:  doc.ID,
+				TenantName:  doc.TenantName,
+				ChunkIndex:  i,
+				HeadingPath: serializer.NewCrypto([]byte(path)),
+				Content:     serializer.NewCrypto([]byte(c.Content)),
+				Embedding:   retrieval.ToFloat32(vectors[i]),
 			}
 			if err := tx.Create(chunk).Error; err != nil {
 				return errors.WithStack(err)
@@ -145,21 +145,21 @@ func (k *Knowledge) Reindex(ctx context.Context, doc *ai.KnowledgeDocument) erro
 	return k.IndexDocument(ctx, doc)
 }
 
-// ReindexNamespace 以当前 embedding 模型为准，重建命名空间下全部知识文档的分块与向量索引：
+// ReindexTenant 以当前 embedding 模型为准，重建租户下全部知识文档的分块与向量索引：
 // 逐篇读取文档正文（经 crypto 序列化器解密）后复用 indexDocument 重新切片、向量化与落库，
 // 供更换 embedding 模型（维度或语义变化）后让 knowledge_chunks 与当前模型对齐。仅处理未软删除
 // 的文档，不改文档正文；返回实际重建的文档篇数，中途失败即返回该错误（已处理的文档不回滚，
 // 再次执行按同一全集继续收敛）。report 为进度上报入口（为 nil 时不上报）：查询文档后上报一次
 // Start(文档总数)，每篇成功后上报一次 Step（Action=contract.SyncActionReindex，含标题、耗时与 token 用量），
-// 结束（含提前失败）时经 defer 上报一次 Finish。namespaceName 为空时返回英文错误。
-func (k *Knowledge) ReindexNamespace(ctx context.Context, namespaceName string, report contract.SyncReporter) (int, error) {
-	if strings.TrimSpace(namespaceName) == "" {
-		return 0, errors.New("knowledge: empty namespace for reindex")
+// 结束（含提前失败）时经 defer 上报一次 Finish。tenantName 为空时返回英文错误。
+func (k *Knowledge) ReindexTenant(ctx context.Context, tenantName string, report contract.SyncReporter) (int, error) {
+	if strings.TrimSpace(tenantName) == "" {
+		return 0, errors.New("knowledge: empty tenant for reindex")
 	}
 	var docs []ai.KnowledgeDocument
 	if err := k.db.WithContext(ctx).
-		Select("id", "namespace_name", "title", "content").
-		Where("namespace_name = ?", namespaceName).
+		Select("id", "tenant_name", "title", "content").
+		Where("tenant_name = ?", tenantName).
 		Find(&docs).Error; err != nil {
 		return 0, errors.WithStack(err)
 	}

@@ -5,7 +5,7 @@
 // 与当前生效值（value），参数类值的唯一来源是数据库而非代码；MCP 服务器注册表登记远程 MCP
 // 端点（headers 以密文落库，首版仅支持 streamable_http / sse 两种远程传输），工具注册表登记
 // Agent 可调用的工具（内置工具由代码内注册表声明、MCP 工具由所属服务器同步而来），二者共同
-// 决定运行期可装配的工具集合。五者均为全局配置，不按命名空间隔离。
+// 决定运行期可装配的工具集合。五者均为全局配置，不按租户隔离。
 //
 // 模型档位枚举（llmSlot）的取值空间 Slot / AllSlots 与本包同源（见 enum.go），其类名与
 // search.toml 字段绑定的引用一致；LlmBinding.Slot 即以此为类型。包内文档注释见 document.go。
@@ -118,7 +118,7 @@ type AgentParam struct {
 // 头，是一个 JSON 对象字符串，以加密形式落库（crypto serializer，BYTEA 列），明文经
 // HeadersData() 获取。本表有意不出现 command / args / env 列——首版不支持 stdio 本地
 // 进程，这是从 schema 层杜绝「管理员配置任意本地命令执行」。对应表为 mcp_servers，属全局
-// 配置，不按命名空间隔离。
+// 配置，不按租户隔离。
 type McpServer struct {
 	gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
 
@@ -153,7 +153,7 @@ func (m *McpServer) HeadersData() []byte {
 // 描述文案来自 i18n（Description 行为空），其入参 schema 由代码内注册表声明；MCP 工具的
 // 入参 schema 实时取自所属服务器的 tools/list，Description 仅作列表展示缓存。一致性约束：
 // source='mcp' 当且仅当 McpServerID IS NOT NULL，由视图层与服务层校验；工具真正的入参
-// schema 不落库，运行时按来源实时获取。对应表为 llm_tools，属全局配置，不按命名空间隔离。
+// schema 不落库，运行时按来源实时获取。对应表为 llm_tools，属全局配置，不按租户隔离。
 type LlmTool struct {
 	gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
 

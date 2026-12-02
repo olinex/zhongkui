@@ -27,12 +27,12 @@ const (
 var ErrSQLitePoolNotActivated = errors.New("tagengine: sqlite pool not activated")
 
 // poolCtxKey 是 sqlite 连接池在 context 中存储键的私有类型，避免与其他库的
-// context.WithValue 键冲突。池按命名空间解析后由引擎在求值前经 WithDatasourcePool
-// 绑定到 ctx，builtin 每次调用时读取该 ctx 值；并发求值各命名空间用各自 ctx 隔离。
+// context.WithValue 键冲突。池按租户解析后由引擎在求值前经 WithDatasourcePool
+// 绑定到 ctx，builtin 每次调用时读取该 ctx 值；并发求值各租户用各自 ctx 隔离。
 type poolCtxKey struct{}
 
 // WithDatasourcePool 返回一个绑定了 sqlite 连接池的 ctx，供求值路径（引擎 Recognize、
-// 视图 dry-run/样例校验）在调用 sqlite.query 前关联正确的命名空间池。
+// 视图 dry-run/样例校验）在调用 sqlite.query 前关联正确的租户池。
 func WithDatasourcePool(ctx context.Context, pool *sqlitevtab.SQLitePool) context.Context {
 	return context.WithValue(ctx, poolCtxKey{}, pool)
 }

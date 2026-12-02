@@ -1,6 +1,6 @@
 // 本文件定义长期记忆模型，承载会话级的可复用记忆：每条记忆携带向量化表示
 // （Embedding）与全文检索表示（Search），支持向量相似度与关键词混合检索，并
-// 记录来源会话、内容摘要（Hash）与召回统计。记忆按「命名空间 + 属主用户 + Agent
+// 记录来源会话、内容摘要（Hash）与召回统计。记忆按「租户 + 属主用户 + Agent
 // 类型 + 来源会话」隔离，仅在其来源会话内可见。记忆正文经 crypto 序列化器加密存储
 // （列类型 BYTEA），内容摘要为带密钥的 HMAC-SHA256，均避免明文落库。
 package ai
@@ -17,22 +17,22 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
-// AgentMemory 表示一条长期记忆，按「命名空间 + 属主用户 + Agent 类型 + 来源会话」归属与隔离，
+// AgentMemory 表示一条长期记忆，按「租户 + 属主用户 + Agent 类型 + 来源会话」归属与隔离，
 // 仅在其来源会话内可见。对应表为 agent_memories。
 type AgentMemory struct {
 	gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
 
-	// Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-	Namespace coremodel.Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-	// NamespaceName 所属命名空间名称，多租户隔离字段，与 UserID、AgentKind、SessionID 组成复合索引
-	NamespaceName string `gorm:"type:VARCHAR(32);index:idx_agent_memories_namespace_kind,priority:1;uniqueIndex:uq_agent_memories_scope_hash,priority:1"`
-	// UserID 数据属主用户 ID（users.id），用于跨用户隔离，与 NamespaceName、AgentKind、SessionID 组成复合索引
-	UserID uint `gorm:"type:BIGINT;not null;index:idx_agent_memories_namespace_kind,priority:2;uniqueIndex:uq_agent_memories_scope_hash,priority:2"`
-	// AgentKind 所属 Agent 类型（如 knowledge/rego），与 NamespaceName、UserID、SessionID 组成复合索引
-	AgentKind AgentKind `gorm:"type:VARCHAR(32);index:idx_agent_memories_namespace_kind,priority:3;uniqueIndex:uq_agent_memories_scope_hash,priority:3"`
+	// Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+	Tenant coremodel.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+	// TenantName 所属租户名称，多租户隔离字段，与 UserID、AgentKind、SessionID 组成复合索引
+	TenantName string `gorm:"type:VARCHAR(32);index:idx_agent_memories_tenant_kind,priority:1;uniqueIndex:uq_agent_memories_scope_hash,priority:1"`
+	// UserID 数据属主用户 ID（users.id），用于跨用户隔离，与 TenantName、AgentKind、SessionID 组成复合索引
+	UserID uint `gorm:"type:BIGINT;not null;index:idx_agent_memories_tenant_kind,priority:2;uniqueIndex:uq_agent_memories_scope_hash,priority:2"`
+	// AgentKind 所属 Agent 类型（如 knowledge/rego），与 TenantName、UserID、SessionID 组成复合索引
+	AgentKind AgentKind `gorm:"type:VARCHAR(32);index:idx_agent_memories_tenant_kind,priority:3;uniqueIndex:uq_agent_memories_scope_hash,priority:3"`
 	// SessionID 来源会话 ID（真外键，无哨兵值，随会话级联删除），检索与唯一性均以它为隔离维度
 	// （记忆只在来源会话内可见，不手动新增）
-	SessionID uint `gorm:"type:BIGINT;index:idx_agent_memories_namespace_kind,priority:4;uniqueIndex:uq_agent_memories_scope_hash,priority:4"`
+	SessionID uint `gorm:"type:BIGINT;index:idx_agent_memories_tenant_kind,priority:4;uniqueIndex:uq_agent_memories_scope_hash,priority:4"`
 	// Kind 记忆类别（fact/preference/decision/artifact），默认 fact
 	Kind MemoryKind `gorm:"type:VARCHAR(16)"`
 	// Title 一句话标题，便于在记忆列表中识别

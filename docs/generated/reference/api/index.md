@@ -25,7 +25,7 @@
 - [`POST /api/v1/admin/group/list`](./admin/post-admin-group-list.md) — 用户组列表查询 - 获取所有用户组信息
 - [`POST /api/v1/admin/invitation/:id/revoke`](./admin/post-admin-invitation-id-revoke.md) — 撤销邀请 - 置撤销时间并保留审计痕迹
 - [`POST /api/v1/admin/invitation/create`](./admin/post-admin-invitation-create.md) — 签发邀请 - 生成一次性兑换码
-- [`POST /api/v1/admin/invitation/list`](./admin/post-admin-invitation-list.md) — 邀请列表 - 当前命名空间的邀请（按创建时间倒序）
+- [`POST /api/v1/admin/invitation/list`](./admin/post-admin-invitation-list.md) — 邀请列表 - 当前租户的邀请（支持分页、排序、过滤与字段投影）
 - [`POST /api/v1/admin/llm/binding/:slot/set`](./admin/post-admin-llm-binding-slot-set.md) — 绑定档位 - 校验模型存在、已启用且类型与档位匹配后写入（重复绑定覆盖为最新模型）
 - [`POST /api/v1/admin/llm/binding/:slot/unbind`](./admin/post-admin-llm-binding-slot-unbind.md) — 解绑档位 - 删除该槽位绑定记录（不存在时幂等成功）
 - [`POST /api/v1/admin/llm/binding/list`](./admin/post-admin-llm-binding-list.md) — 档位绑定列表 - 返回四个槽位的绑定摘要、槽位可用性与 AI 能力整体可用性
@@ -48,24 +48,24 @@
 - [`POST /api/v1/admin/llm/tool/delete`](./admin/post-admin-llm-tool-delete.md) — 批量删除工具 - 批内含内置工具则整批拒绝
 - [`POST /api/v1/admin/llm/tool/list`](./admin/post-admin-llm-tool-list.md) — 工具列表查询 - 支持分页、排序与过滤（时间/名称/来源/启用状态）
 - [`POST /api/v1/admin/llm/tool/set-enabled`](./admin/post-admin-llm-tool-set-enabled.md) — 批量启用/停用工具 - 按 id 统一写入目标启用状态
-- [`POST /api/v1/admin/namespace/:name/get`](./admin/post-admin-namespace-name-get.md) — 命名空间详情查询 - 根据名称获取命名空间详细信息
-- [`POST /api/v1/admin/namespace/:name/status`](./admin/post-admin-namespace-name-status.md) — 命名空间生命周期状态 - 暂停或恢复命名空间（数据保留，恢复后立即可用）
-- [`POST /api/v1/admin/namespace/:name/update`](./admin/post-admin-namespace-name-update.md) — 命名空间信息更新 - 更新命名空间配置
-- [`POST /api/v1/admin/namespace/create`](./admin/post-admin-namespace-create.md) — 创建命名空间 - 创建新的命名空间（创建者自动加入该租户的 tenant-admin，可选生成管理员邀请码）
-- [`POST /api/v1/admin/namespace/delete`](./admin/post-admin-namespace-delete.md) — 删除命名空间 - 批量删除指定的命名空间
-- [`POST /api/v1/admin/namespace/list`](./admin/post-admin-namespace-list.md) — 命名空间列表查询 - 获取所有命名空间信息
 - [`POST /api/v1/admin/rbac-policy-template/list`](./admin/post-admin-rbac-policy-template-list.md) — RBAC策略模板列表查询 - 获取所有可用的权限策略模板
 - [`POST /api/v1/admin/role/:name/get`](./admin/post-admin-role-name-get.md) — 角色详情查询 - 返回角色基本信息与权限模板
 - [`POST /api/v1/admin/role/:name/permission/add`](./admin/post-admin-role-name-permission-add.md) — 角色添加权限模板 - 写入后重新物化关联用户组
 - [`POST /api/v1/admin/role/:name/permission/remove`](./admin/post-admin-role-name-permission-remove.md) — 角色移除权限模板 - 删除后重新物化关联用户组
 - [`POST /api/v1/admin/role/:name/update`](./admin/post-admin-role-name-update.md) — 角色信息更新 - 仅更新描述，角色名不可修改
-- [`POST /api/v1/admin/role/create`](./admin/post-admin-role-create.md) — 创建角色 - 创建归属请求命名空间的角色
+- [`POST /api/v1/admin/role/create`](./admin/post-admin-role-create.md) — 创建角色 - 创建归属请求租户的角色
 - [`POST /api/v1/admin/role/delete`](./admin/post-admin-role-delete.md) — 删除角色 - 批量删除指定的角色
-- [`POST /api/v1/admin/role/list`](./admin/post-admin-role-list.md) — 角色列表查询 - 按归属命名空间返回本命名空间与共享角色
+- [`POST /api/v1/admin/role/list`](./admin/post-admin-role-list.md) — 角色列表查询 - 按归属租户返回本租户与共享角色
 - [`POST /api/v1/admin/service/list`](./admin/post-admin-service-list.md) — 读取 etcd 服务目录，向用户呈现各类服务的整体运行状态
+- [`POST /api/v1/admin/tenant/:name/get`](./admin/post-admin-tenant-name-get.md) — 租户详情查询 - 根据名称获取租户详细信息
+- [`POST /api/v1/admin/tenant/:name/status`](./admin/post-admin-tenant-name-status.md) — 租户生命周期状态 - 暂停或恢复租户（数据保留，恢复后立即可用）
+- [`POST /api/v1/admin/tenant/:name/update`](./admin/post-admin-tenant-name-update.md) — 租户信息更新 - 更新租户配置
+- [`POST /api/v1/admin/tenant/create`](./admin/post-admin-tenant-create.md) — 创建租户 - 创建新的租户（创建者自动加入该租户的 tenant-admin，可选生成管理员邀请码）
+- [`POST /api/v1/admin/tenant/delete`](./admin/post-admin-tenant-delete.md) — 删除租户 - 批量删除指定的租户
+- [`POST /api/v1/admin/tenant/list`](./admin/post-admin-tenant-list.md) — 租户列表查询 - 获取所有租户信息
 - [`POST /api/v1/admin/user/:unionID/frontend-config/reset`](./admin/post-admin-user-unionID-frontend-config-reset.md) — 重置用户前端配置 - 清空指定用户保存的前端页面配置
 - [`POST /api/v1/admin/user/:unionID/get`](./admin/post-admin-user-unionID-get.md) — 用户详情查询 - 根据unionID获取用户详细信息
-- [`POST /api/v1/admin/user/:unionID/join-group`](./admin/post-admin-user-unionID-join-group.md) — 用户加入用户组 - 将用户添加到指定用户组（成员关系命名空间为请求命名空间）
+- [`POST /api/v1/admin/user/:unionID/join-group`](./admin/post-admin-user-unionID-join-group.md) — 用户加入用户组 - 将用户添加到指定用户组（成员关系租户为请求租户）
 - [`POST /api/v1/admin/user/:unionID/leave-group`](./admin/post-admin-user-unionID-leave-group.md) — 用户离开用户组 - 将用户从指定用户组移除
 - [`POST /api/v1/admin/user/:unionID/password/reset`](./admin/post-admin-user-unionID-password-reset.md) — 管理员重置用户密码 - 强制重置指定用户的登录密码，可指定新密码或随机生成
 - [`POST /api/v1/admin/user/:unionID/update`](./admin/post-admin-user-unionID-update.md) — 用户信息更新 - 更新用户基本信息
@@ -83,15 +83,15 @@
 - [`GET /api/v1/ai/agent/:sessionID/render`](./ai/get-ai-agent-sessionID-render.md) — 回放会话的历史快照与当前挂起交互（SSE）
 - [`POST /api/v1/ai/doc/:id/chunks`](./ai/post-ai-doc-id-chunks.md) — 知识库文档分块明细 - 聚合索引摘要（分块统计/切片参数/向量维度/索引新鲜度）与逐块明细
 - [`POST /api/v1/ai/doc/:id/download`](./ai/post-ai-doc-id-download.md) — 下载知识库文档原件 - 解密 S3 原件以附件流式返回（二进制流，不经统一 JSON 响应封装）
-- [`POST /api/v1/ai/doc/:id/get`](./ai/post-ai-doc-id-get.md) — 按文档 ID 查询当前命名空间内某篇知识库文档的完整信息。
+- [`POST /api/v1/ai/doc/:id/get`](./ai/post-ai-doc-id-get.md) — 按文档 ID 查询当前租户内某篇知识库文档的完整信息。
 - [`POST /api/v1/ai/doc/:id/reindex`](./ai/post-ai-doc-id-reindex.md) — 重新索引知识库文档 - 按最新内容重建分块与向量索引
 - [`POST /api/v1/ai/doc/:id/update`](./ai/post-ai-doc-id-update.md) — 更新知识库文档 - 更新标题/正文并触发重新索引
 - [`POST /api/v1/ai/doc/create`](./ai/post-ai-doc-create.md) — 创建知识库文档 - 落库后切块向量化（AI 未启用时文档保留，可稍后重新索引）
 - [`POST /api/v1/ai/doc/delete`](./ai/post-ai-doc-delete.md) — 批量删除知识库文档 - 删除文档及其分块索引
 - [`POST /api/v1/ai/doc/list`](./ai/post-ai-doc-list.md) — 知识库文档列表查询 - 支持分页、搜索、排序与创建/更新时间过滤。
-- [`POST /api/v1/ai/doc/system/:id/chunks`](./ai/post-ai-doc-system-id-chunks.md) — 系统命名空间知识库文档分块明细 - 只读
-- [`POST /api/v1/ai/doc/system/:id/get`](./ai/post-ai-doc-system-id-get.md) — 系统命名空间知识库文档详情 - 只读
-- [`POST /api/v1/ai/doc/system/list`](./ai/post-ai-doc-system-list.md) — 系统命名空间知识库文档列表查询 - 只读，数据范围恒为内置系统命名空间
+- [`POST /api/v1/ai/doc/system/:id/chunks`](./ai/post-ai-doc-system-id-chunks.md) — 系统租户知识库文档分块明细 - 只读
+- [`POST /api/v1/ai/doc/system/:id/get`](./ai/post-ai-doc-system-id-get.md) — 系统租户知识库文档详情 - 只读
+- [`POST /api/v1/ai/doc/system/list`](./ai/post-ai-doc-system-list.md) — 系统租户知识库文档列表查询 - 只读，数据范围恒为内置系统租户
 - [`POST /api/v1/ai/doc/upload`](./ai/post-ai-doc-upload.md) — 导入知识库文档 - multipart 上传原件（流式加密存 S3）后投递异步解析任务
 - [`POST /api/v1/ai/memory/:id/get`](./ai/post-ai-memory-id-get.md) — 记忆详情查询
 - [`POST /api/v1/ai/memory/:id/status`](./ai/post-ai-memory-id-status.md) — 启停记忆 - active/archived
@@ -121,20 +121,20 @@
 - [`POST /api/v1/ai/session/:id/rename`](./ai/post-ai-session-id-rename.md) — 重命名会话
 - [`POST /api/v1/ai/session/:id/valve`](./ai/post-ai-session-id-valve.md) — 更新会话审核阀门
 - [`POST /api/v1/ai/session/create`](./ai/post-ai-session-create.md) — 创建会话
-- [`POST /api/v1/ai/session/list`](./ai/post-ai-session-list.md) — 查询当前命名空间内的 AI 助手会话列表，按最近更新时间倒序。
+- [`POST /api/v1/ai/session/list`](./ai/post-ai-session-list.md) — 查询当前租户内的 AI 助手会话列表，按最近更新时间倒序。
 - [`POST /api/v1/ai/skill/:id/get`](./ai/post-ai-skill-id-get.md) — 技能详情查询 - 含解密后的技能正文
 - [`POST /api/v1/ai/skill/:id/status`](./ai/post-ai-skill-id-status.md) — 启停技能 - 停用的技能不参与运行时装配
 - [`POST /api/v1/ai/skill/:id/update`](./ai/post-ai-skill-id-update.md) — 更新技能 - 名称/描述/正文与周期能力、输入字段、固定参数整体覆盖；周期技能须含 nowTime 输入字段及 timeOffset / timeWindow 固定参数
-- [`POST /api/v1/ai/skill/create`](./ai/post-ai-skill-create.md) — 创建技能 - 名称在同命名空间内唯一，新建默认启用，周期能力、输入字段与固定参数由用户提交；周期技能须含 nowTime 输入字段及 timeOffset / timeWindow 固定参数
+- [`POST /api/v1/ai/skill/create`](./ai/post-ai-skill-create.md) — 创建技能 - 名称在同租户内唯一，新建默认启用，周期能力、输入字段与固定参数由用户提交；周期技能须含 nowTime 输入字段及 timeOffset / timeWindow 固定参数
 - [`POST /api/v1/ai/skill/delete`](./ai/post-ai-skill-delete.md) — 批量删除技能 - 软删除
 - [`POST /api/v1/ai/skill/list`](./ai/post-ai-skill-list.md) — 技能列表查询 - 支持分页、keyword/enabled 与创建/更新时间过滤及字段投影
-- [`POST /api/v1/ai/skill/options`](./ai/post-ai-skill-options.md) — 技能选择器选项 - 合并内置技能与当前命名空间已启用技能
+- [`POST /api/v1/ai/skill/options`](./ai/post-ai-skill-options.md) — 技能选择器选项 - 合并内置技能与当前租户已启用技能
 - [`POST /api/v1/ai/status`](./ai/post-ai-status.md) — 查询 AI 助手运行状态：是否启用、各档位绑定模型与可用性、生效参数覆盖数量，可选附指定会话的回合状态快照。
 ### 数据源
 
 - [`POST /api/v1/datasource/:id/get`](./datasource/post-datasource-id-get.md) — 第三方数据源详情查询 - 根据ID获取数据源完整信息
 - [`POST /api/v1/datasource/:id/update`](./datasource/post-datasource-id-update.md) — 更新第三方数据源 - 更新启用状态/配置/描述（名称不可变），覆盖注册相应 vtable
-- [`POST /api/v1/datasource/create`](./datasource/post-datasource-create.md) — 创建第三方数据源 - 注册 vtable 校验配置后落库（归属当前请求命名空间）
+- [`POST /api/v1/datasource/create`](./datasource/post-datasource-create.md) — 创建第三方数据源 - 注册 vtable 校验配置后落库（归属当前请求租户）
 - [`POST /api/v1/datasource/delete`](./datasource/post-datasource-delete.md) — 删除第三方数据源 - 批量删除并注销相应 vtable
 - [`POST /api/v1/datasource/disable`](./datasource/post-datasource-disable.md) — 停用第三方数据源 - 批量停用并注销相应 vtable
 - [`POST /api/v1/datasource/enable`](./datasource/post-datasource-enable.md) — 启用第三方数据源 - 批量启用并注册相应 vtable
@@ -179,7 +179,7 @@
 - [`POST /api/v1/notification/group/:id/get`](./notification/post-notification-group-id-get.md) — 通知组详情查询 - 含已绑定目标列表
 - [`POST /api/v1/notification/group/:id/set-default`](./notification/post-notification-group-id-set-default.md) — 设置默认通知组
 - [`POST /api/v1/notification/group/:id/update`](./notification/post-notification-group-id-update.md) — 通知组信息更新 - 仅更新描述
-- [`POST /api/v1/notification/group/create`](./notification/post-notification-group-create.md) — 创建通知组 - 可标记为命名空间默认组
+- [`POST /api/v1/notification/group/create`](./notification/post-notification-group-create.md) — 创建通知组 - 可标记为租户默认组
 - [`POST /api/v1/notification/group/delete`](./notification/post-notification-group-delete.md) — 删除通知组 - 批量删除
 - [`POST /api/v1/notification/group/list`](./notification/post-notification-group-list.md) — 通知组列表查询 - 支持分页、搜索和排序（含目标计数）
 - [`POST /api/v1/notification/record/:id/get`](./notification/post-notification-record-id-get.md) — 通知记录详情查询 - 含 payload/error/messageId/notifiedAt
@@ -208,7 +208,7 @@
 ### tag-event
 
 - [`POST /api/v1/tag-event/record/:id/get`](./tag-event/post-tag-event-record-id-get.md) — 标签事件记录详情 - 返回事件基础信息、命中明细与关联发送记录
-- [`POST /api/v1/tag-event/record/close`](./tag-event/post-tag-event-record-close.md) — 批量关闭标签事件记录 - 将当前命名空间下未关闭的事件记录置为 closed
+- [`POST /api/v1/tag-event/record/close`](./tag-event/post-tag-event-record-close.md) — 批量关闭标签事件记录 - 将当前租户下未关闭的事件记录置为 closed
 - [`POST /api/v1/tag-event/record/hit/records`](./tag-event/post-tag-event-record-hit-records.md) — 命中条件原始数据反查 - 前端透传命中明细的模型、原始记录 ID 列表与入库时间范围
 - [`POST /api/v1/tag-event/record/list`](./tag-event/post-tag-event-record-list.md) — 标签事件记录列表 - 支持分页、搜索、排序与筛选
 - [`POST /api/v1/tag-event/tag-event-rule/:id/get`](./tag-event/post-tag-event-tag-event-rule-id-get.md) — 标签事件规则详情查询 - 根据ID获取规则详细信息
@@ -224,14 +224,14 @@
 - [`POST /api/v1/tag-event/tag-event-rule/validate`](./tag-event/post-tag-event-tag-event-rule-validate.md) — 标签事件规则表达式校验 - 校验条件表达式语法，返回精炼后的标准表达式或错误消息
 - [`POST /api/v1/tag-event/tag-rule-sample/:id/get`](./tag-event/post-tag-event-tag-rule-sample-id-get.md) — 标签规则样例详情查询 - 根据ID获取样例完整信息
 - [`POST /api/v1/tag-event/tag-rule-sample/:id/update`](./tag-event/post-tag-event-tag-rule-sample-id-update.md) — 标签规则样例信息更新 - 仅允许更新样例名称与说明（model/input 不可变）
-- [`POST /api/v1/tag-event/tag-rule-sample/create`](./tag-event/post-tag-event-tag-rule-sample-create.md) — 创建标签规则样例 - 创建新的验证样例（归属当前请求命名空间，model/input 创建后不可变）
+- [`POST /api/v1/tag-event/tag-rule-sample/create`](./tag-event/post-tag-event-tag-rule-sample-create.md) — 创建标签规则样例 - 创建新的验证样例（归属当前请求租户，model/input 创建后不可变）
 - [`POST /api/v1/tag-event/tag-rule-sample/delete`](./tag-event/post-tag-event-tag-rule-sample-delete.md) — 删除标签规则样例 - 批量删除指定样例
 - [`POST /api/v1/tag-event/tag-rule-sample/list`](./tag-event/post-tag-event-tag-rule-sample-list.md) — 标签规则样例列表查询 - 支持分页、搜索和排序
 - [`POST /api/v1/tag-event/tag-rule/:id/get`](./tag-event/post-tag-event-tag-rule-id-get.md) — 标签规则详情查询 - 根据ID获取规则详细信息
 - [`POST /api/v1/tag-event/tag-rule/:id/update`](./tag-event/post-tag-event-tag-rule-id-update.md) — 标签规则信息更新 - 更新规则描述/内容/启用状态
 - [`POST /api/v1/tag-event/tag-rule/:id/version/:version/rollback`](./tag-event/post-tag-event-tag-rule-id-version-version-rollback.md) — 标签规则回滚 - 将规则回滚到指定历史版本
 - [`POST /api/v1/tag-event/tag-rule/:id/version/list`](./tag-event/post-tag-event-tag-rule-id-version-list.md) — 标签规则版本列表 - 获取规则的全部历史版本
-- [`POST /api/v1/tag-event/tag-rule/create`](./tag-event/post-tag-event-tag-rule-create.md) — 创建标签规则 - 创建新的标签识别规则（归属当前请求命名空间）
+- [`POST /api/v1/tag-event/tag-rule/create`](./tag-event/post-tag-event-tag-rule-create.md) — 创建标签规则 - 创建新的标签识别规则（归属当前请求租户）
 - [`POST /api/v1/tag-event/tag-rule/delete`](./tag-event/post-tag-event-tag-rule-delete.md) — 删除标签规则 - 批量删除规则及其全部历史版本
 - [`POST /api/v1/tag-event/tag-rule/disable`](./tag-event/post-tag-event-tag-rule-disable.md) — 停用标签规则 - 批量停用规则
 - [`POST /api/v1/tag-event/tag-rule/enable`](./tag-event/post-tag-event-tag-rule-enable.md) — 启用标签规则 - 批量启用规则
@@ -239,18 +239,18 @@
 - [`POST /api/v1/tag-event/tag-rule/group/dry-run`](./tag-event/post-tag-event-tag-rule-group-dry-run.md) — 标签规则规则组 dry-run - 对一组候选规则评估 JSON 输入文档，输出逐规则与合并标签
 - [`POST /api/v1/tag-event/tag-rule/list`](./tag-event/post-tag-event-tag-rule-list.md) — 标签规则列表查询 - 支持分页、搜索和排序
 - [`POST /api/v1/tag-event/tag-rule/model/metadata`](./tag-event/post-tag-event-tag-rule-model-metadata.md) — 标签规则目标模型元信息 - 返回输入文档字段元信息，供 Rego 编辑器补全与字段面板
-- [`POST /api/v1/tag-event/tag-rule/model/samples`](./tag-event/post-tag-event-tag-rule-model-samples.md) — 标签规则目标模型样例 - 返回当前命名空间下的系统样例列表，缺失时懒供给
+- [`POST /api/v1/tag-event/tag-rule/model/samples`](./tag-event/post-tag-event-tag-rule-model-samples.md) — 标签规则目标模型样例 - 返回当前租户下的系统样例列表，缺失时懒供给
 - [`POST /api/v1/tag-event/tag-rule/single/dry-run`](./tag-event/post-tag-event-tag-rule-single-dry-run.md) — 标签规则单规则 dry-run - 对一条候选规则评估 JSON 输入文档，输出运行细节
-- [`POST /api/v1/tag-event/tag-rule/sqlite/meta`](./tag-event/post-tag-event-tag-rule-sqlite-meta.md) — 标签规则 sqlite 语句元信息 - 返回当前命名空间已注册数据源 schema，供 Rego 编辑器 SQL 补全/提示
+- [`POST /api/v1/tag-event/tag-rule/sqlite/meta`](./tag-event/post-tag-event-tag-rule-sqlite-meta.md) — 标签规则 sqlite 语句元信息 - 返回当前租户已注册数据源 schema，供 Rego 编辑器 SQL 补全/提示
 - [`POST /api/v1/tag-event/tag-rule/validate`](./tag-event/post-tag-event-tag-rule-validate.md) — 标签规则语法校验 - 校验 Rego 源码语法与契约，返回带行列号的错误
 ### 流量
 
-- [`POST /api/v1/traffic/http-transport/detail`](./traffic/post-traffic-http-transport-detail.md) — 行详情查询 - 按中间件命名空间 + id 返回单条全字段记录
+- [`POST /api/v1/traffic/http-transport/detail`](./traffic/post-traffic-http-transport-detail.md) — 行详情查询 - 按中间件租户 + id 返回单条全字段记录
 - [`POST /api/v1/traffic/http-transport/list`](./traffic/post-traffic-http-transport-list.md) — 流量列表查询 - 分页查询 HTTP 传输全字段
 - [`POST /api/v1/traffic/http-transport/stack/list`](./traffic/post-traffic-http-transport-stack-list.md) — 关联网络堆栈列表查询 - 以 HttpTransport 的 traceId 分页查询组成该 TCP 流的网络堆栈
-- [`POST /api/v1/traffic/ipv4-tcp/detail`](./traffic/post-traffic-ipv4-tcp-detail.md) — 行详情查询 - 按中间件命名空间 + id 返回单条全字段记录
+- [`POST /api/v1/traffic/ipv4-tcp/detail`](./traffic/post-traffic-ipv4-tcp-detail.md) — 行详情查询 - 按中间件租户 + id 返回单条全字段记录
 - [`POST /api/v1/traffic/ipv4-tcp/list`](./traffic/post-traffic-ipv4-tcp-list.md) — 流量列表查询 - 分页查询 IPv4 TCP 包全字段
-- [`POST /api/v1/traffic/ipv6-tcp/detail`](./traffic/post-traffic-ipv6-tcp-detail.md) — 行详情查询 - 按中间件命名空间 + id 返回单条全字段记录
+- [`POST /api/v1/traffic/ipv6-tcp/detail`](./traffic/post-traffic-ipv6-tcp-detail.md) — 行详情查询 - 按中间件租户 + id 返回单条全字段记录
 - [`POST /api/v1/traffic/ipv6-tcp/list`](./traffic/post-traffic-ipv6-tcp-list.md) — 流量列表查询 - 分页查询 IPv6 TCP 包全字段
 ### 用户
 
@@ -264,12 +264,12 @@
 - [`POST /api/v1/user/self/access-key/:id/update`](./user/post-user-self-access-key-id-update.md) — 更新访问密钥可用领域 - 调整密钥可用于哪些对外服务
 - [`POST /api/v1/user/self/access-key/create`](./user/post-user-self-access-key-create.md) — 创建访问密钥 - 为用户创建新的访问密钥
 - [`POST /api/v1/user/self/access-key/list`](./user/post-user-self-access-key-list.md) — 访问密钥列表获取 - 获取用户的所有访问密钥
-- [`POST /api/v1/user/self/authorization-info/get`](./user/post-user-self-authorization-info-get.md) — 授权信息获取 - 获取用户的RBAC权限和可访问的命名空间
+- [`POST /api/v1/user/self/authorization-info/get`](./user/post-user-self-authorization-info-get.md) — 授权信息获取 - 获取用户的RBAC权限和可访问的租户
 - [`POST /api/v1/user/self/email/change`](./user/post-user-self-email-change.md) — 登录邮箱变更 - 校验当前口令后改绑邮箱并轮换令牌
 - [`POST /api/v1/user/self/frontend-config/get`](./user/post-user-self-frontend-config-get.md) — 前端配置查询 - 获取当前用户保存的前端页面配置
 - [`POST /api/v1/user/self/frontend-config/sync`](./user/post-user-self-frontend-config-sync.md) — 前端配置同步 - 上传当前用户的前端页面配置（乐观锁并发校验）
 - [`POST /api/v1/user/self/frontend-config/sync-enabled/set`](./user/post-user-self-frontend-config-sync-enabled-set.md) — 前端配置同步开关 - 设置当前用户是否开启前端配置同步
-- [`POST /api/v1/user/self/invitation/redeem`](./user/post-user-self-invitation-redeem.md) — 邀请兑换 - 凭邀请码把当前账号加入邀请所属命名空间与用户组
-- [`POST /api/v1/user/self/namespace/set`](./user/post-user-self-namespace-set.md) — 当前命名空间设置 - 记录用户最近选择的命名空间（登录后落地页的权威来源）
+- [`POST /api/v1/user/self/invitation/redeem`](./user/post-user-self-invitation-redeem.md) — 邀请兑换 - 凭邀请码把当前账号加入邀请所属租户与用户组
 - [`POST /api/v1/user/self/password/reset`](./user/post-user-self-password-reset.md) — 密码重置 - 用户修改自己的登录密码
 - [`POST /api/v1/user/self/profile/change`](./user/post-user-self-profile-change.md) — 个人资料修改 - 仅更新昵称（邮箱变更走独立接口）
+- [`POST /api/v1/user/self/tenant/set`](./user/post-user-self-tenant-set.md) — 当前租户设置 - 记录用户最近选择的租户（登录后落地页的权威来源）

@@ -10,7 +10,7 @@ Agent 面向的工具名，全局唯一（uq_llm_tools_name）。Source 取 buil
 描述文案来自 i18n（Description 行为空），其入参 schema 由代码内注册表声明；MCP 工具的
 入参 schema 实时取自所属服务器的 tools/list，Description 仅作列表展示缓存。一致性约束：
 source='mcp' 当且仅当 McpServerID IS NOT NULL，由视图层与服务层校验；工具真正的入参
-schema 不落库，运行时按来源实时获取。对应表为 llm_tools，属全局配置，不按命名空间隔离。
+schema 不落库，运行时按来源实时获取。对应表为 llm_tools，属全局配置，不按租户隔离。
 
 ## 归属域
 

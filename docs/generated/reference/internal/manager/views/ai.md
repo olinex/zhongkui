@@ -156,7 +156,7 @@ AgentAction 处理审批 / 问卷动作的请求（SSE，路由 POST /agent/:ses
 func AgentChat(c *gin.Context, deps views.Deps)
 ```
 
-AgentChat 处理启动（或抢占）一轮对话的请求（SSE，路由 POST /agent/:sessionID/chat）。 校验命名空间 / AI 功能 / 属主 / 会话归属后，按会话锁定状态拒绝已达轮次上限的会话；请求可选指定 本轮技能（SkillID），非 0 时须存在、属于当前命名空间且已启用，否则以 400 拒绝（绝不静默忽略）； 随后把请求装配为 turns.ChatInput 交给 turns.Manager.Chat，运行在独立 goroutine 中执行，本接口只 负责订阅并转发事件。客户端断开只 detach 订阅，回合继续执行并写入会话缓冲。
+AgentChat 处理启动（或抢占）一轮对话的请求（SSE，路由 POST /agent/:sessionID/chat）。 校验租户 / AI 功能 / 属主 / 会话归属后，按会话锁定状态拒绝已达轮次上限的会话；请求可选指定 本轮技能（SkillID），非 0 时须存在、属于当前租户且已启用，否则以 400 拒绝（绝不静默忽略）； 随后把请求装配为 turns.ChatInput 交给 turns.Manager.Chat，运行在独立 goroutine 中执行，本接口只 负责订阅并转发事件。客户端断开只 detach 订阅，回合继续执行并写入会话缓冲。
 
 <a name="AgentEvents"></a>
 ## func [AgentEvents](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/agent_stream.go#L225>)
@@ -174,7 +174,7 @@ AgentEvents 处理运行中重连订阅的请求（SSE，路由 GET /agent/:sess
 func AgentInteractionReopen(c *gin.Context, deps views.Deps)
 ```
 
-AgentInteractionReopen 处理「重新审批 / 重新回答」请求（路由 POST /agent/:sessionID/interaction/reopen）。 与「重新提问」不同，这里不重跑整轮回答：把会话回退到该次交互挂起的状态——删除该交互之后的回答与 更晚交互、把交互重置为待处理、并以挂起时的图现场重建现场，使前端刷新后重新展示批准 / 拒绝按钮 或待作答问卷，用户可重选决策 / 重新作答。依次校验命名空间 / AI 功能 / 属主 / 会话归属（404 语义同 详情接口）→ 交互状态守卫（仅 \`运行中\` 以 409 \+ 1306 拒绝；\`暂停\` / \`已锁定\` / \`等待中\` 放行）→ 绑定请求体 → 执行回退。目标交互不可回退（快照缺失 / 回退点已被摘要覆盖）返回 404，避免泄露现场 存在性。
+AgentInteractionReopen 处理「重新审批 / 重新回答」请求（路由 POST /agent/:sessionID/interaction/reopen）。 与「重新提问」不同，这里不重跑整轮回答：把会话回退到该次交互挂起的状态——删除该交互之后的回答与 更晚交互、把交互重置为待处理、并以挂起时的图现场重建现场，使前端刷新后重新展示批准 / 拒绝按钮 或待作答问卷，用户可重选决策 / 重新作答。依次校验租户 / AI 功能 / 属主 / 会话归属（404 语义同 详情接口）→ 交互状态守卫（仅 \`运行中\` 以 409 \+ 1306 拒绝；\`暂停\` / \`已锁定\` / \`等待中\` 放行）→ 绑定请求体 → 执行回退。目标交互不可回退（快照缺失 / 回退点已被摘要覆盖）返回 404，避免泄露现场 存在性。
 
 <a name="AgentMemoryBatchDelete"></a>
 ## func [AgentMemoryBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/memory.go#L216>)
@@ -183,7 +183,7 @@ AgentInteractionReopen 处理「重新审批 / 重新回答」请求（路由 PO
 func AgentMemoryBatchDelete(c *gin.Context, deps views.Deps)
 ```
 
-AgentMemoryBatchDelete 批量软删除长期记忆。 逐条按 \(id, namespace\) 确认记忆存在（不存在记录失败明细），再软删；返回批量结果汇总。
+AgentMemoryBatchDelete 批量软删除长期记忆。 逐条按 \(id, tenant\) 确认记忆存在（不存在记录失败明细），再软删；返回批量结果汇总。
 
 <a name="AgentMemoryDetailGet"></a>
 ## func [AgentMemoryDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/memory.go#L185>)
@@ -192,7 +192,7 @@ AgentMemoryBatchDelete 批量软删除长期记忆。 逐条按 \(id, namespace\
 func AgentMemoryDetailGet(c *gin.Context, deps views.Deps)
 ```
 
-AgentMemoryDetailGet 处理长期记忆详情查询的请求。 记忆不存在或不属于当前命名空间时返回 404。
+AgentMemoryDetailGet 处理长期记忆详情查询的请求。 记忆不存在或不属于当前租户时返回 404。
 
 <a name="AgentMemoryListGet"></a>
 ## func [AgentMemoryListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/memory.go#L129>)
@@ -201,7 +201,7 @@ AgentMemoryDetailGet 处理长期记忆详情查询的请求。 记忆不存在�
 func AgentMemoryListGet(c *gin.Context, deps views.Deps)
 ```
 
-AgentMemoryListGet 处理长期记忆列表查询的请求。 仅返回当前命名空间内属于当前用户的记忆，支持分页、keyword/agentKind/kind/status 过滤、排序与 字段投影；查询构建与总数统计统一委托 utils.BuildSearchCountQuery，视图层不自写过滤 SQL。
+AgentMemoryListGet 处理长期记忆列表查询的请求。 仅返回当前租户内属于当前用户的记忆，支持分页、keyword/agentKind/kind/status 过滤、排序与 字段投影；查询构建与总数统计统一委托 utils.BuildSearchCountQuery，视图层不自写过滤 SQL。
 
 <a name="AgentMemorySetStatus"></a>
 ## func [AgentMemorySetStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/memory.go#L254>)
@@ -210,7 +210,7 @@ AgentMemoryListGet 处理长期记忆列表查询的请求。 仅返回当前命
 func AgentMemorySetStatus(c *gin.Context, deps views.Deps)
 ```
 
-AgentMemorySetStatus 处理启停长期记忆的请求。 记忆不存在或不属于当前命名空间时返回 404；目标状态经枚举校验（active/archived）。
+AgentMemorySetStatus 处理启停长期记忆的请求。 记忆不存在或不属于当前租户时返回 404；目标状态经枚举校验（active/archived）。
 
 <a name="AgentMessageListGet"></a>
 ## func [AgentMessageListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/agent.go#L769>)
@@ -219,7 +219,7 @@ AgentMemorySetStatus 处理启停长期记忆的请求。 记忆不存在或不�
 func AgentMessageListGet(c *gin.Context, deps views.Deps)
 ```
 
-AgentMessageListGet 处理获取 AI 助手会话消息列表的请求。 会话不存在或不属于当前命名空间时返回 404；消息按创建时间升序返回（与对话顺序一致）。
+AgentMessageListGet 处理获取 AI 助手会话消息列表的请求。 会话不存在或不属于当前租户时返回 404；消息按创建时间升序返回（与对话顺序一致）。
 
 <a name="AgentMessageTruncate"></a>
 ## func [AgentMessageTruncate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/agent.go#L833>)
@@ -237,7 +237,7 @@ AgentMessageTruncate 处理从某一轮用户消息起截断会话消息的请�
 func AgentPromptOptimize(c *gin.Context, deps views.Deps)
 ```
 
-AgentPromptOptimize 处理优化用户提问的请求（路由 POST /prompt/optimize）。 单轮、非流式的轻量能力：以参数 agent.promptOptimizeSystemPrompt 驱动 flash 档位模型把当前诉求 改写为更清晰、更易被正确理解的提问，成功时回传改写文本供前端整体替换输入框。依次校验命名空间与 AI 功能；绑定请求体后诉求裁剪为空返回 400（本地化），模型调用失败或返回空内容以统一错误封套返回。
+AgentPromptOptimize 处理优化用户提问的请求（路由 POST /prompt/optimize）。 单轮、非流式的轻量能力：以参数 agent.promptOptimizeSystemPrompt 驱动 flash 档位模型把当前诉求 改写为更清晰、更易被正确理解的提问，成功时回传改写文本供前端整体替换输入框。依次校验租户与 AI 功能；绑定请求体后诉求裁剪为空返回 400（本地化），模型调用失败或返回空内容以统一错误封套返回。
 
 <a name="AgentRender"></a>
 ## func [AgentRender](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/agent_stream.go#L98>)
@@ -255,7 +255,7 @@ AgentRender 处理会话历史回放的请求（SSE，路由 GET /agent/:session
 func AgentSessionBranch(c *gin.Context, deps views.Deps)
 ```
 
-AgentSessionBranch 处理以某一轮对话为结尾创建会话分支的请求（路由 POST /session/:id/branch）。 供前端「分支」使用：以第 UserMessageIndex 轮用户提问为结尾，把该轮及其之前的全部消息复制到 新会话（新会话归属同一命名空间与属主，标题为空时沿用源会话标题），源会话不受影响。依次校验 命名空间、AI 功能、属主与会话归属（会话不存在 / 归属不符返回 404，避免泄露资源存在性）， 绑定请求体后调用 service；目标用户消息不存在（序号越界）同样返回 404，避免泄露会话内容细节。
+AgentSessionBranch 处理以某一轮对话为结尾创建会话分支的请求（路由 POST /session/:id/branch）。 供前端「分支」使用：以第 UserMessageIndex 轮用户提问为结尾，把该轮及其之前的全部消息复制到 新会话（新会话归属同一租户与属主，标题为空时沿用源会话标题），源会话不受影响。依次校验 租户、AI 功能、属主与会话归属（会话不存在 / 归属不符返回 404，避免泄露资源存在性）， 绑定请求体后调用 service；目标用户消息不存在（序号越界）同样返回 404，避免泄露会话内容细节。
 
 <a name="AgentSessionCompact"></a>
 ## func [AgentSessionCompact](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/agent.go#L650>)
@@ -264,7 +264,7 @@ AgentSessionBranch 处理以某一轮对话为结尾创建会话分支的请求�
 func AgentSessionCompact(c *gin.Context, deps views.Deps)
 ```
 
-AgentSessionCompact 处理压缩 AI 助手会话上下文并抽取长期记忆的请求（SSE，路由 POST /session/:id/compact）。 口径：入参以选中的助手回答为折叠边界——折叠「当前滚动摘要游标 summary\_upto\_seq（下界）之后、到该 助手回答 seq（上界）为止」的尚未摘要消息并把游标推进到该答案，更晚的消息保持原文；边界为 0 时折叠 全部尚未摘要消息（全量语义）。压缩进度以 message.compress 事件下发：开始（running）、 摘要增量（draft）与完成 / 失败；失败仅降级为「未产生摘要」，不中断 SSE。 处理顺序严格：校验命名空间 / AI 功能 / 属主 / 会话归属（404 语义同详情接口）→ 交互状态守卫（仅 暂停 / 已锁定 可发起，运行中 / 等待中 → 409\+1306）→ 绑定请求体 → 解析边界 seq（消息不存在 → 本地化 404）→ 读未摘要消息并选出折叠集合 → 构造 SSE 写手并同步执行压缩。所有可能返回 JSON 错误的 步骤都在写出 SSE 响应头之前完成。
+AgentSessionCompact 处理压缩 AI 助手会话上下文并抽取长期记忆的请求（SSE，路由 POST /session/:id/compact）。 口径：入参以选中的助手回答为折叠边界——折叠「当前滚动摘要游标 summary\_upto\_seq（下界）之后、到该 助手回答 seq（上界）为止」的尚未摘要消息并把游标推进到该答案，更晚的消息保持原文；边界为 0 时折叠 全部尚未摘要消息（全量语义）。压缩进度以 message.compress 事件下发：开始（running）、 摘要增量（draft）与完成 / 失败；失败仅降级为「未产生摘要」，不中断 SSE。 处理顺序严格：校验租户 / AI 功能 / 属主 / 会话归属（404 语义同详情接口）→ 交互状态守卫（仅 暂停 / 已锁定 可发起，运行中 / 等待中 → 409\+1306）→ 绑定请求体 → 解析边界 seq（消息不存在 → 本地化 404）→ 读未摘要消息并选出折叠集合 → 构造 SSE 写手并同步执行压缩。所有可能返回 JSON 错误的 步骤都在写出 SSE 响应头之前完成。
 
 <a name="AgentSessionCreate"></a>
 ## func [AgentSessionCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/agent.go#L406>)
@@ -273,7 +273,7 @@ AgentSessionCompact 处理压缩 AI 助手会话上下文并抽取长期记忆�
 func AgentSessionCreate(c *gin.Context, deps views.Deps)
 ```
 
-AgentSessionCreate 处理创建 AI 助手会话的请求。 新会话归属当前请求命名空间，初始状态为 active；会话主题由首个用户问题经 LLM 生成，失败时 按其截断兜底，绝不阻断创建。可选档位字段经校验后作为该会话的缺省档位落库，可选 Agent 类型 字段经校验后作为该会话的归属落库（缺省 knowledge）；可选审核阀门字段经校验后作为该会话的 审核阀门落库（缺省经 defaults 库以 each 兜底）；三类字段的非法取值均以 400 \+ 英文错误拒绝 （不静默回落）。
+AgentSessionCreate 处理创建 AI 助手会话的请求。 新会话归属当前请求租户，初始状态为 active；会话主题由首个用户问题经 LLM 生成，失败时 按其截断兜底，绝不阻断创建。可选档位字段经校验后作为该会话的缺省档位落库，可选 Agent 类型 字段经校验后作为该会话的归属落库（缺省 knowledge）；可选审核阀门字段经校验后作为该会话的 审核阀门落库（缺省经 defaults 库以 each 兜底）；三类字段的非法取值均以 400 \+ 英文错误拒绝 （不静默回落）。
 
 <a name="AgentSessionDelete"></a>
 ## func [AgentSessionDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/agent.go#L607>)
@@ -282,7 +282,7 @@ AgentSessionCreate 处理创建 AI 助手会话的请求。 新会话归属当�
 func AgentSessionDelete(c *gin.Context, deps views.Deps)
 ```
 
-AgentSessionDelete 处理删除 AI 助手会话的请求。 会话不存在或不属于当前命名空间时返回 404；删除会话时其消息在同一事务内级联删除。
+AgentSessionDelete 处理删除 AI 助手会话的请求。 会话不存在或不属于当前租户时返回 404；删除会话时其消息在同一事务内级联删除。
 
 <a name="AgentSessionDetailGet"></a>
 ## func [AgentSessionDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/agent.go#L504>)
@@ -291,7 +291,7 @@ AgentSessionDelete 处理删除 AI 助手会话的请求。 会话不存在或�
 func AgentSessionDetailGet(c *gin.Context, deps views.Deps)
 ```
 
-AgentSessionDetailGet 处理获取 AI 助手会话详情的请求。 会话不存在或不属于当前命名空间时返回 404。
+AgentSessionDetailGet 处理获取 AI 助手会话详情的请求。 会话不存在或不属于当前租户时返回 404。
 
 <a name="AgentSessionListGet"></a>
 ## func [AgentSessionListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/agent.go#L465>)
@@ -300,7 +300,7 @@ AgentSessionDetailGet 处理获取 AI 助手会话详情的请求。 会话不�
 func AgentSessionListGet(c *gin.Context, deps views.Deps)
 ```
 
-AgentSessionListGet 处理获取 AI 助手会话列表的请求。 仅返回当前命名空间内的会话，按更新时间倒序（最近活跃在前）。
+AgentSessionListGet 处理获取 AI 助手会话列表的请求。 仅返回当前租户内的会话，按更新时间倒序（最近活跃在前）。
 
 <a name="AgentSessionRename"></a>
 ## func [AgentSessionRename](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/agent.go#L535>)
@@ -309,7 +309,7 @@ AgentSessionListGet 处理获取 AI 助手会话列表的请求。 仅返回当�
 func AgentSessionRename(c *gin.Context, deps views.Deps)
 ```
 
-AgentSessionRename 处理重命名 AI 助手会话的请求。 会话不存在或不属于当前命名空间时返回 404。
+AgentSessionRename 处理重命名 AI 助手会话的请求。 会话不存在或不属于当前租户时返回 404。
 
 <a name="AgentSessionValveSet"></a>
 ## func [AgentSessionValveSet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/agent.go#L567>)
@@ -318,7 +318,7 @@ AgentSessionRename 处理重命名 AI 助手会话的请求。 会话不存在�
 func AgentSessionValveSet(c *gin.Context, deps views.Deps)
 ```
 
-AgentSessionValveSet 处理更新 AI 助手会话审核阀门的请求（路由 /session/:id/valve）。 依次校验命名空间、会话 ID、AI 功能与会话归属（404 语义同其它接口，避免泄露资源存在性）， 绑定请求体（阀门取值经 enum=reviewValve 绑定标签校验，非法取值以 400 拒绝、不落库）， 随后更新该会话的审核阀门并返回更新后的会话项（与详情/列表出参同构）。
+AgentSessionValveSet 处理更新 AI 助手会话审核阀门的请求（路由 /session/:id/valve）。 依次校验租户、会话 ID、AI 功能与会话归属（404 语义同其它接口，避免泄露资源存在性）， 绑定请求体（阀门取值经 enum=reviewValve 绑定标签校验，非法取值以 400 拒绝、不落库）， 随后更新该会话的审核阀门并返回更新后的会话项（与详情/列表出参同构）。
 
 <a name="AgentSkillBatchDelete"></a>
 ## func [AgentSkillBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/skill.go#L516>)
@@ -327,7 +327,7 @@ AgentSessionValveSet 处理更新 AI 助手会话审核阀门的请求（路由 
 func AgentSkillBatchDelete(c *gin.Context, deps views.Deps)
 ```
 
-AgentSkillBatchDelete 批量软删除 AI 技能。 逐条按 \(id, namespace\) 确认技能存在（不存在记录失败明细），再软删；返回批量结果汇总。
+AgentSkillBatchDelete 批量软删除 AI 技能。 逐条按 \(id, tenant\) 确认技能存在（不存在记录失败明细），再软删；返回批量结果汇总。
 
 <a name="AgentSkillCreate"></a>
 ## func [AgentSkillCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/skill.go#L374>)
@@ -336,7 +336,7 @@ AgentSkillBatchDelete 批量软删除 AI 技能。 逐条按 \(id, namespace\) �
 func AgentSkillCreate(c *gin.Context, deps views.Deps)
 ```
 
-AgentSkillCreate 处理创建 AI 技能的请求。 新建技能默认启用；周期能力、输入字段与固定参数由用户提交，周期技能必须包含 nowTime 输入字段， 且固定参数必须包含 timeOffset 与 timeWindow（timeWindow 须大于 0）。 同命名空间下已存在同名技能返回 400（aiSkillNameExists）。名称 / 描述 / 正文与输入字段结构的 必填、长度与空白约束由 binding 统一校验。
+AgentSkillCreate 处理创建 AI 技能的请求。 新建技能默认启用；周期能力、输入字段与固定参数由用户提交，周期技能必须包含 nowTime 输入字段， 且固定参数必须包含 timeOffset 与 timeWindow（timeWindow 须大于 0）。 同租户下已存在同名技能返回 400（aiSkillNameExists）。名称 / 描述 / 正文与输入字段结构的 必填、长度与空白约束由 binding 统一校验。
 
 <a name="AgentSkillDetailGet"></a>
 ## func [AgentSkillDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/skill.go#L335>)
@@ -345,7 +345,7 @@ AgentSkillCreate 处理创建 AI 技能的请求。 新建技能默认启用；�
 func AgentSkillDetailGet(c *gin.Context, deps views.Deps)
 ```
 
-AgentSkillDetailGet 处理 AI 技能详情查询的请求。 技能不存在或不属于当前命名空间时返回 404。
+AgentSkillDetailGet 处理 AI 技能详情查询的请求。 技能不存在或不属于当前租户时返回 404。
 
 <a name="AgentSkillListGet"></a>
 ## func [AgentSkillListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/skill.go#L225>)
@@ -354,7 +354,7 @@ AgentSkillDetailGet 处理 AI 技能详情查询的请求。 技能不存在或�
 func AgentSkillListGet(c *gin.Context, deps views.Deps)
 ```
 
-AgentSkillListGet 处理 AI 技能列表查询的请求。 返回当前命名空间的自定义技能与全局内置技能（内置技能由代码注册表声明、fixture 注入注册行， 跨命名空间可见但只读），支持分页、keyword / source / enabled 过滤、排序与字段投影；与项目其它 列表接口一致，查询构建与总数统计统一委托 utils.BuildSearchCountQuery，视图层不自写过滤 SQL。 列表不返回加密正文；只读语义由 source='builtin' 直接表达。
+AgentSkillListGet 处理 AI 技能列表查询的请求。 返回当前租户的自定义技能与全局内置技能（内置技能由代码注册表声明、fixture 注入注册行， 跨租户可见但只读），支持分页、keyword / source / enabled 过滤、排序与字段投影；与项目其它 列表接口一致，查询构建与总数统计统一委托 utils.BuildSearchCountQuery，视图层不自写过滤 SQL。 列表不返回加密正文；只读语义由 source='builtin' 直接表达。
 
 <a name="AgentSkillOptionsGet"></a>
 ## func [AgentSkillOptionsGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/skill.go#L287>)
@@ -363,7 +363,7 @@ AgentSkillListGet 处理 AI 技能列表查询的请求。 返回当前命名空
 func AgentSkillOptionsGet(c *gin.Context, deps views.Deps)
 ```
 
-AgentSkillOptionsGet 处理技能选择器选项查询的请求。 先返回 agent\_skills 中位于系统命名空间且已启用的内置技能注册行（按 id 升序，即 fixture 注入顺序；代码侧正文缺失的行按编程缺陷跳过），再返回当前命名空间已启用的自定义技能（按创建 时间倒序）。本接口只服务聊天框选择器，不返回技能正文；管理页仍走 AgentSkillListGet，内置 技能按 source='builtin' 在管理列表可见且只读。
+AgentSkillOptionsGet 处理技能选择器选项查询的请求。 先返回 agent\_skills 中位于系统租户且已启用的内置技能注册行（按 id 升序，即 fixture 注入顺序；代码侧正文缺失的行按编程缺陷跳过），再返回当前租户已启用的自定义技能（按创建 时间倒序）。本接口只服务聊天框选择器，不返回技能正文；管理页仍走 AgentSkillListGet，内置 技能按 source='builtin' 在管理列表可见且只读。
 
 <a name="AgentSkillSetEnabled"></a>
 ## func [AgentSkillSetEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/skill.go#L562>)
@@ -372,7 +372,7 @@ AgentSkillOptionsGet 处理技能选择器选项查询的请求。 先返回 age
 func AgentSkillSetEnabled(c *gin.Context, deps views.Deps)
 ```
 
-AgentSkillSetEnabled 处理启停 AI 技能的请求。 技能不存在或不属于当前命名空间时返回 404；停用的技能不参与运行时装配。
+AgentSkillSetEnabled 处理启停 AI 技能的请求。 技能不存在或不属于当前租户时返回 404；停用的技能不参与运行时装配。
 
 <a name="AgentSkillUpdate"></a>
 ## func [AgentSkillUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/skill.go#L416>)
@@ -381,7 +381,7 @@ AgentSkillSetEnabled 处理启停 AI 技能的请求。 技能不存在或不属
 func AgentSkillUpdate(c *gin.Context, deps views.Deps)
 ```
 
-AgentSkillUpdate 处理更新 AI 技能的请求。 按 \(id, namespace\) 定位技能，不存在返回 404；其余写入错误与创建同口径映射。名称、描述、 正文与周期能力、输入字段、固定参数全部整体覆盖，周期技能同样必须包含 nowTime 输入字段， 且固定参数必须包含 timeOffset 与 timeWindow（timeWindow 须大于 0）。
+AgentSkillUpdate 处理更新 AI 技能的请求。 按 \(id, tenant\) 定位技能，不存在返回 404；其余写入错误与创建同口径映射。名称、描述、 正文与周期能力、输入字段、固定参数全部整体覆盖，周期技能同样必须包含 nowTime 输入字段， 且固定参数必须包含 timeOffset 与 timeWindow（timeWindow 须大于 0）。
 
 <a name="AgentStatusGet"></a>
 ## func [AgentStatusGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/agent.go#L928>)
@@ -399,7 +399,7 @@ AgentStatusGet 处理获取 AI 助手状态的请求（不强制启用，始终 
 func KnowledgeDocumentBatchDelete(c *gin.Context, deps views.Deps)
 ```
 
-KnowledgeDocumentBatchDelete 批量删除知识库文档。 逐条按 \(id, namespace\) 确认文档存在（不存在记录失败明细），再经知识库索引删除 文档及其分块；AI 功能未启用时直接删除文档行（无索引可清理）。导入文档（含 ObjectKey） 在删除行/索引后同步清理 S3 原件，失败计入批量失败明细（不静默忽略），保证「DB 行 ↔ S3 原件」共存亡。
+KnowledgeDocumentBatchDelete 批量删除知识库文档。 逐条按 \(id, tenant\) 确认文档存在（不存在记录失败明细），再经知识库索引删除 文档及其分块；AI 功能未启用时直接删除文档行（无索引可清理）。导入文档（含 ObjectKey） 在删除行/索引后同步清理 S3 原件，失败计入批量失败明细（不静默忽略），保证「DB 行 ↔ S3 原件」共存亡。
 
 <a name="KnowledgeDocumentChunksGet"></a>
 ## func [KnowledgeDocumentChunksGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/knowledge.go#L601>)
@@ -408,7 +408,7 @@ KnowledgeDocumentBatchDelete 批量删除知识库文档。 逐条按 \(id, name
 func KnowledgeDocumentChunksGet(c *gin.Context, deps views.Deps)
 ```
 
-KnowledgeDocumentChunksGet 处理获取知识库文档分块明细的请求。 按 \(id, namespace\) 定位文档（不存在返回 404），随后读取该文档分块并聚合构建摘要： 分块统计、切片参数、向量模型与维度、索引新鲜度均在此给出。读路径不依赖 AI 能力是否启用 （未启用时文档通常未索引，返回空分块与 indexed=false）。
+KnowledgeDocumentChunksGet 处理获取知识库文档分块明细的请求。 按 \(id, tenant\) 定位文档（不存在返回 404），随后读取该文档分块并聚合构建摘要： 分块统计、切片参数、向量模型与维度、索引新鲜度均在此给出。读路径不依赖 AI 能力是否启用 （未启用时文档通常未索引，返回空分块与 indexed=false）。
 
 <a name="KnowledgeDocumentCreate"></a>
 ## func [KnowledgeDocumentCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/knowledge.go#L226>)
@@ -426,7 +426,7 @@ KnowledgeDocumentCreate 处理创建知识库文档的请求。 先落库保存�
 func KnowledgeDocumentDetailGet(c *gin.Context, deps views.Deps)
 ```
 
-KnowledgeDocumentDetailGet 处理获取知识库文档详情的请求。 仅允许访问当前命名空间内的文档，不存在时返回 404。
+KnowledgeDocumentDetailGet 处理获取知识库文档详情的请求。 仅允许访问当前租户内的文档，不存在时返回 404。
 
 <a name="KnowledgeDocumentDownload"></a>
 ## func [KnowledgeDocumentDownload](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/knowledge.go#L881>)
@@ -435,7 +435,7 @@ KnowledgeDocumentDetailGet 处理获取知识库文档详情的请求。 仅允�
 func KnowledgeDocumentDownload(c *gin.Context, deps views.Deps)
 ```
 
-KnowledgeDocumentDownload 处理下载知识库文档原件的请求。 按 \(id, namespace\) 定位文档：不存在或非导入文档（ObjectKey 为空）返回 404。经 ObjectCache.Open 取明文读取流并流式拷贝到响应，不整文件缓冲、不落地。响应设置 Content\-Disposition（RFC 5987 编码原始文件名）与按格式的 Content\-Type。 该接口返回二进制流，不经 views.StructMetaGinHandler 的统一 JSON 响应封装：统一响应会把 结果包成 \{code,data\} JSON，破坏二进制内容与下载文件名，故照 plaintext.S3PlaintextGet 的 既有先例直接写响应体（不改变框架响应语义，因为此接口无 JSON 出参）。
+KnowledgeDocumentDownload 处理下载知识库文档原件的请求。 按 \(id, tenant\) 定位文档：不存在或非导入文档（ObjectKey 为空）返回 404。经 ObjectCache.Open 取明文读取流并流式拷贝到响应，不整文件缓冲、不落地。响应设置 Content\-Disposition（RFC 5987 编码原始文件名）与按格式的 Content\-Type。 该接口返回二进制流，不经 views.StructMetaGinHandler 的统一 JSON 响应封装：统一响应会把 结果包成 \{code,data\} JSON，破坏二进制内容与下载文件名，故照 plaintext.S3PlaintextGet 的 既有先例直接写响应体（不改变框架响应语义，因为此接口无 JSON 出参）。
 
 <a name="KnowledgeDocumentListGet"></a>
 ## func [KnowledgeDocumentListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/knowledge.go#L154>)
@@ -444,7 +444,7 @@ KnowledgeDocumentDownload 处理下载知识库文档原件的请求。 按 \(id
 func KnowledgeDocumentListGet(c *gin.Context, deps views.Deps)
 ```
 
-KnowledgeDocumentListGet 处理获取知识库文档列表的请求。 基于统一搜索基座 BuildSearchCountQuery 支持分页、排序与过滤（标题/创建/更新时间）， 仅返回当前命名空间内的文档。
+KnowledgeDocumentListGet 处理获取知识库文档列表的请求。 基于统一搜索基座 BuildSearchCountQuery 支持分页、排序与过滤（标题/创建/更新时间）， 仅返回当前租户内的文档。
 
 <a name="KnowledgeDocumentReindex"></a>
 ## func [KnowledgeDocumentReindex](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/knowledge.go#L467>)
@@ -453,7 +453,7 @@ KnowledgeDocumentListGet 处理获取知识库文档列表的请求。 基于统
 func KnowledgeDocumentReindex(c *gin.Context, deps views.Deps)
 ```
 
-KnowledgeDocumentReindex 处理重新索引知识库文档的请求。 按 \(id, namespace\) 定位文档（不存在 404）。按来源区分语义：
+KnowledgeDocumentReindex 处理重新索引知识库文档的请求。 按 \(id, tenant\) 定位文档（不存在 404）。按来源区分语义：
 
 - 导入文档（ObjectKey 非空）：置 pending \+ 清空 parse\_error，异步投递解析任务重新下载 原件解析并重建索引，接口立即返回（chunkCount/hash 为当前值）；文档已在 pending/parsing 时返回 400，避免重复投递。
 - 手动录入文档：同步切块向量化并返回最新分块数与内容摘要（status 为 ready）。
@@ -465,7 +465,7 @@ KnowledgeDocumentReindex 处理重新索引知识库文档的请求。 按 \(id,
 func KnowledgeDocumentUpdate(c *gin.Context, deps views.Deps)
 ```
 
-KnowledgeDocumentUpdate 处理更新知识库文档的请求。 按 \(id, namespace\) 定位文档，不存在返回 404。按来源区分语义：
+KnowledgeDocumentUpdate 处理更新知识库文档的请求。 按 \(id, tenant\) 定位文档，不存在返回 404。按来源区分语义：
 
 - 导入文档（ObjectKey 非空）：仅允许改标题，且标题变更不触发重新解析；请求携带非空 content 时显式返回 400（正文只读，不静默忽略）。
 - 手动录入文档：标题/正文均可改，正文变更后同步重建索引（AI 未启用时仅更新文档）。
@@ -486,7 +486,7 @@ KnowledgeDocumentUpload 处理导入知识库文档（multipart/form\-data）的
 func KnowledgeSystemDocumentChunksGet(c *gin.Context, deps views.Deps)
 ```
 
-KnowledgeSystemDocumentChunksGet 处理获取系统命名空间知识库文档分块明细的请求。 与 KnowledgeDocumentChunksGet 同构，数据范围恒为内置系统命名空间（base.SystemNamespace）， 不存在时返回 404；纯只读接口。
+KnowledgeSystemDocumentChunksGet 处理获取系统租户知识库文档分块明细的请求。 与 KnowledgeDocumentChunksGet 同构，数据范围恒为内置系统租户（base.SystemTenant）， 不存在时返回 404；纯只读接口。
 
 <a name="KnowledgeSystemDocumentDetailGet"></a>
 ## func [KnowledgeSystemDocumentDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/knowledge.go#L305>)
@@ -495,7 +495,7 @@ KnowledgeSystemDocumentChunksGet 处理获取系统命名空间知识库文档�
 func KnowledgeSystemDocumentDetailGet(c *gin.Context, deps views.Deps)
 ```
 
-KnowledgeSystemDocumentDetailGet 处理获取系统命名空间知识库文档详情的请求。 与 KnowledgeDocumentDetailGet 同构，数据范围恒为内置系统命名空间（base.SystemNamespace）， 不存在时返回 404；纯只读接口。
+KnowledgeSystemDocumentDetailGet 处理获取系统租户知识库文档详情的请求。 与 KnowledgeDocumentDetailGet 同构，数据范围恒为内置系统租户（base.SystemTenant）， 不存在时返回 404；纯只读接口。
 
 <a name="KnowledgeSystemDocumentListGet"></a>
 ## func [KnowledgeSystemDocumentListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/knowledge.go#L192>)
@@ -504,7 +504,7 @@ KnowledgeSystemDocumentDetailGet 处理获取系统命名空间知识库文档�
 func KnowledgeSystemDocumentListGet(c *gin.Context, deps views.Deps)
 ```
 
-KnowledgeSystemDocumentListGet 处理获取系统命名空间知识库文档列表的请求。 与 KnowledgeDocumentListGet 同构，唯一区别是数据范围恒为内置系统命名空间 （base.SystemNamespace），不取自客户端命名空间，故为纯只读接口。
+KnowledgeSystemDocumentListGet 处理获取系统租户知识库文档列表的请求。 与 KnowledgeDocumentListGet 同构，唯一区别是数据范围恒为内置系统租户 （base.SystemTenant），不取自客户端租户，故为纯只读接口。
 
 <a name="PeriodicReportFeedListGet"></a>
 ## func [PeriodicReportFeedListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/periodicreport.go#L932>)
@@ -531,7 +531,7 @@ PeriodicReportPlanCreate 处理创建报告计划的请求。 校验与落库由
 func PeriodicReportPlanDelete(c *gin.Context, deps views.Deps)
 ```
 
-PeriodicReportPlanDelete 处理删除报告计划的请求。 按 \(id, namespace\) 定位并软删除计划，分发器不再选取已删除计划。
+PeriodicReportPlanDelete 处理删除报告计划的请求。 按 \(id, tenant\) 定位并软删除计划，分发器不再选取已删除计划。
 
 <a name="PeriodicReportPlanListGet"></a>
 ## func [PeriodicReportPlanListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/periodicreport.go#L431>)
@@ -540,7 +540,7 @@ PeriodicReportPlanDelete 处理删除报告计划的请求。 按 \(id, namespac
 func PeriodicReportPlanListGet(c *gin.Context, deps views.Deps)
 ```
 
-PeriodicReportPlanListGet 处理报告计划列表查询的请求。 仅返回当前命名空间内的计划，支持 keyword（计划名称模糊）与 enabled 过滤、排序、分页与字段投影； 查询构建与总数统计统一委托 utils.BuildSearchCountQuery。skillName 不落库，按 skill\_id 第二趟批量回填。
+PeriodicReportPlanListGet 处理报告计划列表查询的请求。 仅返回当前租户内的计划，支持 keyword（计划名称模糊）与 enabled 过滤、排序、分页与字段投影； 查询构建与总数统计统一委托 utils.BuildSearchCountQuery。skillName 不落库，按 skill\_id 第二趟批量回填。
 
 <a name="PeriodicReportPlanRun"></a>
 ## func [PeriodicReportPlanRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/periodicreport.go#L636>)
@@ -558,7 +558,7 @@ PeriodicReportPlanRun 处理立即执行报告计划的请求。 计划不存在
 func PeriodicReportPlanToggle(c *gin.Context, deps views.Deps)
 ```
 
-PeriodicReportPlanToggle 处理启停报告计划的请求。 按 \(id, namespace\) 定位计划，不存在返回 404；启用时清空下次执行时间，交由分发器重新计算。
+PeriodicReportPlanToggle 处理启停报告计划的请求。 按 \(id, tenant\) 定位计划，不存在返回 404；启用时清空下次执行时间，交由分发器重新计算。
 
 <a name="PeriodicReportPlanUpdate"></a>
 ## func [PeriodicReportPlanUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/periodicreport.go#L535>)
@@ -567,7 +567,7 @@ PeriodicReportPlanToggle 处理启停报告计划的请求。 按 \(id, namespac
 func PeriodicReportPlanUpdate(c *gin.Context, deps views.Deps)
 ```
 
-PeriodicReportPlanUpdate 处理更新报告计划的请求。 按 \(id, namespace\) 定位计划，不存在返回 404；更新会清空下次执行时间，交由分发器重新计算。
+PeriodicReportPlanUpdate 处理更新报告计划的请求。 按 \(id, tenant\) 定位计划，不存在返回 404；更新会清空下次执行时间，交由分发器重新计算。
 
 <a name="PeriodicReportRunDelete"></a>
 ## func [PeriodicReportRunDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/periodicreport.go#L779>)
@@ -576,7 +576,7 @@ PeriodicReportPlanUpdate 处理更新报告计划的请求。 按 \(id, namespac
 func PeriodicReportRunDelete(c *gin.Context, deps views.Deps)
 ```
 
-PeriodicReportRunDelete 处理删除报告运行记录的请求。 按 \(id, namespace\) 定位记录：先删除对象存储中的报告正文（对象已不存在视为已删除），再软删除 运行记录。运行中与已结束的记录都允许删除；删除后生成任务的结果不再回写该记录。
+PeriodicReportRunDelete 处理删除报告运行记录的请求。 按 \(id, tenant\) 定位记录：先删除对象存储中的报告正文（对象已不存在视为已删除），再软删除 运行记录。运行中与已结束的记录都允许删除；删除后生成任务的结果不再回写该记录。
 
 <a name="PeriodicReportRunDetailGet"></a>
 ## func [PeriodicReportRunDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/periodicreport.go#L724>)
@@ -585,7 +585,7 @@ PeriodicReportRunDelete 处理删除报告运行记录的请求。 按 \(id, nam
 func PeriodicReportRunDetailGet(c *gin.Context, deps views.Deps)
 ```
 
-PeriodicReportRunDetailGet 处理报告运行详情查询的请求。 运行记录不存在或跨命名空间返回 404；无产出时正文为空；对象缺失返回 404 （periodicReportRunObjectMissing），其余读取失败返回意外错误。
+PeriodicReportRunDetailGet 处理报告运行详情查询的请求。 运行记录不存在或跨租户返回 404；无产出时正文为空；对象缺失返回 404 （periodicReportRunObjectMissing），其余读取失败返回意外错误。
 
 <a name="PeriodicReportRunListGet"></a>
 ## func [PeriodicReportRunListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/periodicreport.go#L671>)
@@ -594,7 +594,7 @@ PeriodicReportRunDetailGet 处理报告运行详情查询的请求。 运行记�
 func PeriodicReportRunListGet(c *gin.Context, deps views.Deps)
 ```
 
-PeriodicReportRunListGet 处理报告运行记录列表查询的请求。 仅返回当前命名空间内的运行记录，支持 planID / status 过滤、排序、分页与字段投影； 查询构建与总数统计统一委托 utils.BuildSearchCountQuery。
+PeriodicReportRunListGet 处理报告运行记录列表查询的请求。 仅返回当前租户内的运行记录，支持 planID / status 过滤、排序、分页与字段投影； 查询构建与总数统计统一委托 utils.BuildSearchCountQuery。
 
 <a name="PeriodicReportSkillOptionsGet"></a>
 ## func [PeriodicReportSkillOptionsGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/periodicreport.go#L404>)
@@ -603,7 +603,7 @@ PeriodicReportRunListGet 处理报告运行记录列表查询的请求。 仅返
 func PeriodicReportSkillOptionsGet(c *gin.Context, deps views.Deps)
 ```
 
-PeriodicReportSkillOptionsGet 处理报告技能选项查询的请求。 只返回当前命名空间内可周期执行的自定义技能（含时间窗口字段），供前端渲染计划创建表单。
+PeriodicReportSkillOptionsGet 处理报告技能选项查询的请求。 只返回当前租户内可周期执行的自定义技能（含时间窗口字段），供前端渲染计划创建表单。
 
 <a name="PeriodicReportWatchListGet"></a>
 ## func [PeriodicReportWatchListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/periodicreport.go#L822>)
@@ -612,7 +612,7 @@ PeriodicReportSkillOptionsGet 处理报告技能选项查询的请求。 只返�
 func PeriodicReportWatchListGet(c *gin.Context, deps views.Deps)
 ```
 
-PeriodicReportWatchListGet 处理关注计划候选列表查询的请求。 仅返回当前命名空间内的报告计划，支持 keyword / enabled 过滤、排序、分页与字段投影； 查询构建与总数统计统一委托 utils.BuildSearchCountQuery。watched 不落库，按当前用户的 关注关系第二趟回填。
+PeriodicReportWatchListGet 处理关注计划候选列表查询的请求。 仅返回当前租户内的报告计划，支持 keyword / enabled 过滤、排序、分页与字段投影； 查询构建与总数统计统一委托 utils.BuildSearchCountQuery。watched 不落库，按当前用户的 关注关系第二趟回填。
 
 <a name="PeriodicReportWatchSet"></a>
 ## func [PeriodicReportWatchSet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/periodicreport.go#L901>)
@@ -621,7 +621,7 @@ PeriodicReportWatchListGet 处理关注计划候选列表查询的请求。 仅�
 func PeriodicReportWatchSet(c *gin.Context, deps views.Deps)
 ```
 
-PeriodicReportWatchSet 处理设置计划关注状态的请求。 关注时校验计划属于当前命名空间（不存在 404）；幂等设置，重复关注不会重复插入。
+PeriodicReportWatchSet 处理设置计划关注状态的请求。 关注时校验计划属于当前租户（不存在 404）；幂等设置，重复关注不会重复插入。
 
 <a name="RegisterRoutes"></a>
 ## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/register.go#L26>)
@@ -630,7 +630,7 @@ PeriodicReportWatchSet 处理设置计划关注状态的请求。 关注时校�
 func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl)
 ```
 
-RegisterRoutes 注册 /api/v1/ai AI 助手（RAG \+ Agent）接口。 分组挂认证/授权/命名空间/核心库/功能开关/AI 组件/S3/对象缓存/管道投递客户端中间件；子组：
+RegisterRoutes 注册 /api/v1/ai AI 助手（RAG \+ Agent）接口。 分组挂认证/授权/租户/核心库/功能开关/AI 组件/S3/对象缓存/管道投递客户端中间件；子组：
 
 - /doc 知识库文档 CRUD/list/reindex/chunks \+ 导入上传/原件下载
 - /session Agent 会话 create/list/get/rename/valve/delete/messages
@@ -691,7 +691,7 @@ type AgentChatIn struct {
     // agent.defaultSlot 参数
     Slot string `json:"slot"`
     // SkillID 本轮选用的技能 ID（内置与自定义统一），可选；为 0 表示不注入技能指引，
-    // 非 0 时须存在且已启用（自定义技能还须属于当前命名空间）
+    // 非 0 时须存在且已启用（自定义技能还须属于当前租户）
     SkillID uint `json:"skillID"`
 }
 ```
@@ -761,8 +761,8 @@ AgentMemoryDetailOut 定义长期记忆详情的输出结构。
 type AgentMemoryDetailOut struct {
     // ID 记忆 ID
     ID  uint `json:"id"`
-    // NamespaceName 所属命名空间
-    NamespaceName string `json:"namespaceName"`
+    // TenantName 所属租户
+    TenantName string `json:"tenantName"`
     // AgentKind 记忆所属 Agent 类型（knowledge/rego）
     AgentKind string `json:"agentKind"`
     // SessionID 来源会话 ID（记忆按会话隔离，仅在来源会话内可见）
@@ -1111,11 +1111,11 @@ AgentSkillDetailOut 定义 AI 技能详情的输出结构（含解密后的技�
 type AgentSkillDetailOut struct {
     // ID 技能 ID
     ID  uint `json:"id"`
-    // NamespaceName 所属命名空间
-    NamespaceName string `json:"namespaceName"`
+    // TenantName 所属租户
+    TenantName string `json:"tenantName"`
     // Source 技能来源：custom | builtin；builtin 只读（可启停）
     Source string `json:"source"`
-    // Name 技能名称（同一命名空间内唯一）
+    // Name 技能名称（同一租户内唯一）
     Name string `json:"name"`
     // Description 技能描述，便于在列表中识别技能用途
     Description string `json:"description"`
@@ -1145,7 +1145,7 @@ AgentSkillItemOut 定义 AI 技能列表项的输出结构（独立于模型层�
 type AgentSkillItemOut struct {
     // ID 技能 ID
     ID  uint `json:"id"`
-    // Name 技能名称（同一命名空间内唯一；内置技能为全局名称）
+    // Name 技能名称（同一租户内唯一；内置技能为全局名称）
     Name string `json:"name"`
     // Source 技能来源：custom | builtin；builtin 由代码注册表声明，只读（可启停）
     Source string `json:"source"`
@@ -1187,7 +1187,7 @@ type AgentSkillListOut struct {
 <a name="AgentSkillOptionListOut"></a>
 ## type [AgentSkillOptionListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/skill.go#L87-L90>)
 
-AgentSkillOptionListOut 定义技能选择器选项列表输出：内置技能在前、当前命名空间已启用 自定义技能在后；不返回技能正文。
+AgentSkillOptionListOut 定义技能选择器选项列表输出：内置技能在前、当前租户已启用 自定义技能在后；不返回技能正文。
 
 ```go
 type AgentSkillOptionListOut struct {
@@ -1516,8 +1516,8 @@ type KnowledgeDocumentItemOut struct {
     ID  uint `json:"id"`
     // Title 文档标题
     Title string `json:"title"`
-    // NamespaceName 文档所属命名空间名（供前端按来源命名空间溯源跳转）
-    NamespaceName string `json:"namespaceName"`
+    // TenantName 文档所属租户名（供前端按来源租户溯源跳转）
+    TenantName string `json:"tenantName"`
     // ChunkCount 文档被切分的知识分块数量
     ChunkCount int `json:"chunkCount"`
     // Format 文档来源格式（取值为 documentFormat 枚举类的值：markdown/txt/pdf/docx）

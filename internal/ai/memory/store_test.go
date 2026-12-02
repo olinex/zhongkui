@@ -113,18 +113,18 @@ func TestNormalizeMemoryContent(t *testing.T) {
 }
 
 // TestMemoryWrite_ValidationErrors 测试写入的入参校验（db/embed 未就绪即应被拦下，说明校验先于
-// 落库与向量化）：空命名空间、空会话、空正文、非法 Agent 类型、非法记忆类别均返回英文错误。
+// 落库与向量化）：空租户、空会话、空正文、非法 Agent 类型、非法记忆类别均返回英文错误。
 func TestMemoryWrite_ValidationErrors(t *testing.T) {
 	store := &Store{}
 	cases := []struct {
 		name string
 		in   tools.MemoryWriteInput
 	}{
-		{name: "空命名空间", in: tools.MemoryWriteInput{NamespaceName: "  ", SessionID: 1, Content: "内容"}},
-		{name: "空会话", in: tools.MemoryWriteInput{NamespaceName: "default", Content: "内容"}},
-		{name: "空正文", in: tools.MemoryWriteInput{NamespaceName: "default", SessionID: 1, Content: "   \n"}},
-		{name: "非法 Agent 类型", in: tools.MemoryWriteInput{NamespaceName: "default", SessionID: 1, AgentKind: ai.AgentKind("unknown"), Content: "内容"}},
-		{name: "非法记忆类别", in: tools.MemoryWriteInput{NamespaceName: "default", SessionID: 1, Kind: ai.MemoryKind("bogus"), Content: "内容"}},
+		{name: "空租户", in: tools.MemoryWriteInput{TenantName: "  ", SessionID: 1, Content: "内容"}},
+		{name: "空会话", in: tools.MemoryWriteInput{TenantName: "default", Content: "内容"}},
+		{name: "空正文", in: tools.MemoryWriteInput{TenantName: "default", SessionID: 1, Content: "   \n"}},
+		{name: "非法 Agent 类型", in: tools.MemoryWriteInput{TenantName: "default", SessionID: 1, AgentKind: ai.AgentKind("unknown"), Content: "内容"}},
+		{name: "非法记忆类别", in: tools.MemoryWriteInput{TenantName: "default", SessionID: 1, Kind: ai.MemoryKind("bogus"), Content: "内容"}},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {

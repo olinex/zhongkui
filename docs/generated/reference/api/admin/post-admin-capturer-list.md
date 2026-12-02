@@ -190,7 +190,7 @@
 | id | uint | - | - | - | - |
 | createdAt | time.Time | - | - | - | - |
 | updatedAt | time.Time | - | - | - | - |
-| namespace | string | - | - | - | - |
+| tenant | string | - | - | - | - |
 | name | string | - | - | - | - |
 | version | string | - | - | - | - |
 

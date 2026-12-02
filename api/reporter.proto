@@ -33,7 +33,7 @@ enum StatusType {
 }
 
 message Resource {
-  string namespace = 1;
+  string tenant = 1;
   string name      = 2;
   string version   = 3;
 }
@@ -42,7 +42,8 @@ message Config {
   string device   = 1;
   uint32 snap_len = 2;
   bool   promisc  = 3;
-  int32  timeout  = 4;
+  // timeout 读超时时间，单位为纳秒（与 Go time.Duration 一致）。
+  int64  timeout  = 4;
   string bpf_expr = 5;
   bool   enabled  = 6;
 }

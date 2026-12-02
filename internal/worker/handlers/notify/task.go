@@ -25,12 +25,12 @@ import (
 )
 
 const (
-	// SendGroupTask 通用通知组发送任务类型，载荷为 SendGroupInput（命名空间 + 通知组 +
+	// SendGroupTask 通用通知组发送任务类型，载荷为 SendGroupInput（租户 + 通知组 +
 	// 事件引用 + 消息）。与事件类型解耦：标签事件及其他事件源均可投递该任务，由 worker
 	// 消费后先解析为逐目标直投再扇出投递，最终经渠道基座发送。
 	SendGroupTask = "notify:send:group"
 
-	// SendTargetTask 单目标直投任务类型，载荷为 SendTargetInput（命名空间 + 目标 ID + 事件引用 + 消息）。
+	// SendTargetTask 单目标直投任务类型，载荷为 SendTargetInput（租户 + 目标 ID + 事件引用 + 消息）。
 	// 不经过通知组，直接投递单个目标，由 worker 消费后经渠道基座发送。
 	SendTargetTask = "notify:send:target"
 )
@@ -82,12 +82,12 @@ func (h *SendGroupHandler) Do(ctx context.Context, task etl.Task) error {
 	}
 	targets, err := h.service.ResolveGroupTargets(ctx, input)
 	if err != nil {
-		h.logger.Ctx(ctx).Errorf("notify: resolve group targets failed (namespace=%s groupID=%v event=%s/%d): %v",
-			input.Namespace, input.GroupID, input.EventType, input.EventID, err)
+		h.logger.Ctx(ctx).Errorf("notify: resolve group targets failed (tenant=%s groupID=%v event=%s/%d): %v",
+			input.Tenant, input.GroupID, input.EventType, input.EventID, err)
 		return errors.WithStack(err)
 	}
-	h.logger.Ctx(ctx).Infof("notify: fan out %d send:target tasks (namespace=%s groupID=%v event=%s/%d)",
-		len(targets), input.Namespace, input.GroupID, input.EventType, input.EventID)
+	h.logger.Ctx(ctx).Infof("notify: fan out %d send:target tasks (tenant=%s groupID=%v event=%s/%d)",
+		len(targets), input.Tenant, input.GroupID, input.EventType, input.EventID)
 	var enqueueErr error
 	for _, target := range targets {
 		t, err := NewSendTargetTask(target)
@@ -142,8 +142,8 @@ func (h *SendTargetHandler) Do(ctx context.Context, task etl.Task) error {
 		return errors.WithStack(err)
 	}
 	if err := h.service.SendToTarget(ctx, input); err != nil {
-		h.logger.Ctx(ctx).Errorf("notify: send-to-target failed (namespace=%s targetID=%d event=%s/%d): %v",
-			input.Namespace, input.TargetID, input.EventType, input.EventID, err)
+		h.logger.Ctx(ctx).Errorf("notify: send-to-target failed (tenant=%s targetID=%d event=%s/%d): %v",
+			input.Tenant, input.TargetID, input.EventType, input.EventID, err)
 		return errors.WithStack(err)
 	}
 	return nil

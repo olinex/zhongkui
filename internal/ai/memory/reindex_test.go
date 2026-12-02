@@ -9,8 +9,8 @@ import (
 	"zhongkuisec.com/zhongkui/internal/ai/aitest"
 )
 
-// TestMemoryStoreReindexEmbeddings_EmptyNamespace 测试命名空间为空（含纯空白）时返回英文错误。
-func TestMemoryStoreReindexEmbeddings_EmptyNamespace(t *testing.T) {
+// TestMemoryStoreReindexEmbeddings_EmptyTenant 测试租户为空（含纯空白）时返回英文错误。
+func TestMemoryStoreReindexEmbeddings_EmptyTenant(t *testing.T) {
 	store, err := NewStore(aitest.NewKnowledgeDB(t), aitest.StubEmbedder{}, testParams(t, nil), nil)
 	if err != nil {
 		t.Fatalf("NewMemoryStore error = %v", err)
@@ -26,8 +26,8 @@ func TestMemoryStoreReindexEmbeddings_EmptyNamespace(t *testing.T) {
 	}
 }
 
-// TestMemoryStoreReindexEmbeddings_UnknownNamespace 测试不存在的命名空间返回 (0, nil)。
-func TestMemoryStoreReindexEmbeddings_UnknownNamespace(t *testing.T) {
+// TestMemoryStoreReindexEmbeddings_UnknownTenant 测试不存在的租户返回 (0, nil)。
+func TestMemoryStoreReindexEmbeddings_UnknownTenant(t *testing.T) {
 	store, err := NewStore(aitest.NewKnowledgeDB(t), aitest.StubEmbedder{}, testParams(t, nil), nil)
 	if err != nil {
 		t.Fatalf("NewMemoryStore error = %v", err)
@@ -41,7 +41,7 @@ func TestMemoryStoreReindexEmbeddings_UnknownNamespace(t *testing.T) {
 	}
 }
 
-// TestMemoryStoreReindexEmbeddings_ReportsEmptyRun 校验记忆重嵌入在未知命名空间（零记忆）下仍
+// TestMemoryStoreReindexEmbeddings_ReportsEmptyRun 校验记忆重嵌入在未知租户（零记忆）下仍
 // 上报一次 Start(0)、一次 Finish 且零个 Step。
 func TestMemoryStoreReindexEmbeddings_ReportsEmptyRun(t *testing.T) {
 	store, err := NewStore(aitest.NewKnowledgeDB(t), aitest.StubEmbedder{}, testParams(t, nil), nil)

@@ -107,7 +107,7 @@ import {
 
 const props = withDefaults(
   defineProps<{
-    /** 当前命名空间已注册数据源（表名 + 列），取自 /sqlite/meta，同 RegoEditor 的 sqlite-datasources */
+    /** 当前租户已注册数据源（表名 + 列），取自 /sqlite/meta，同 RegoEditor 的 sqlite-datasources */
     datasources: SqliteDatasourceMeta[];
     /** 输入模型字段元信息，用于为场景样例挑选一个示例 input.<字段> */
     fields?: InputFieldMeta[];

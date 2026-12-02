@@ -18,7 +18,7 @@ import type {
   TagRuleValidateIn,
 } from "./@types/admin";
 
-// ---- 标签识别规则（命名空间化，归属当前请求命名空间）----
+// ---- 标签识别规则（租户化，归属当前请求租户）----
 export function tagRuleListGet(data: SearchIn): AxiosPromise {
   return request.post("/tag-event/tag-rule/list", data, { headers: getJwtHeader() });
 }
@@ -129,7 +129,7 @@ export function tagRuleVersionRollback(id: number, version: number): AxiosPromis
   });
 }
 
-// ---- 标签规则样例（命名空间化，归属当前请求命名空间）----
+// ---- 标签规则样例（租户化，归属当前请求租户）----
 export function tagRuleSampleCreate(data: TagRuleSampleCreateIn): AxiosPromise {
   return request.post("/tag-event/tag-rule-sample/create", data, {
     headers: getJwtHeader(),
@@ -174,7 +174,7 @@ export function tagRuleSampleDelete(ids: FlexIDs): AxiosPromise {
   );
 }
 
-// ---- 标签事件规则（命名空间化，归属当前请求命名空间）----
+// ---- 标签事件规则（租户化，归属当前请求租户）----
 export function tagEventRuleListGet(data: SearchIn): AxiosPromise {
   return request.post("/tag-event/tag-event-rule/list", data, {
     headers: getJwtHeader(),
@@ -257,7 +257,7 @@ export function tagEventRuleVersionRollback(id: number, version: number): AxiosP
   });
 }
 
-// ---- 标签事件记录（命名空间化，归属当前请求命名空间）----
+// ---- 标签事件记录（租户化，归属当前请求租户）----
 export function tagEventRecordListGet(data: SearchIn): AxiosPromise {
   return request.post("/tag-event/record/list", data, {
     headers: getJwtHeader(),

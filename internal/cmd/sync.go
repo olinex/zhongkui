@@ -38,9 +38,9 @@ var syncCmd = &cobra.Command{
 }
 
 // syncDocsCmd 从源码注释同步生成文档到 RAG：叙述页（包注释自动生成）落 format=generated，
-// 幂等同步到内置系统命名空间（base.SystemNamespace）：按内容 hash 差异计划新增、更新正文变化的
+// 幂等同步到内置系统租户（base.SystemTenant）：按内容 hash 差异计划新增、更新正文变化的
 // 条目、删除已下线条目，正文未变的条目零写入，只读写该分区、不触碰人工文档。叙述页是代码声明的
-// 公开共享数据，对所有命名空间的检索可见，与 sync apis 的语义一致，故无需运维指定命名空间。
+// 公开共享数据，对所有租户的检索可见，与 sync apis 的语义一致，故无需运维指定租户。
 // 走常规工具箱以取得数据库与 embedding；不复用 create docs 的离线注入器。
 var syncDocsCmd = &cobra.Command{
 	Use:   "docs",
@@ -65,21 +65,21 @@ var syncDocsCmd = &cobra.Command{
 			return
 		}
 		model := embeddingModelName(rt)
-		if err := rt.Current().Knowledge.SyncGeneratedDocs(ctx, base.SystemNamespace, docconv.FormatGenerated, narrativeDocs, newSyncProgress(base.SystemNamespace, model)); err != nil {
+		if err := rt.Current().Knowledge.SyncGeneratedDocs(ctx, base.SystemTenant, docconv.FormatGenerated, narrativeDocs, newSyncProgress(base.SystemTenant, model)); err != nil {
 			pterm.Error.Println(translate.T("cli.sync.docs.failed", map[string]any{"Err": err}))
 			return
 		}
 		pterm.Success.Println(translate.T("cli.sync.docs.done", map[string]any{
-			"Namespace":  base.SystemNamespace,
+			"Tenant":     base.SystemTenant,
 			"Narratives": len(narrativeDocs),
 		}))
 	},
 }
 
 // syncApisCmd 把注册期声明的原生接口目录（单行用途 + 入参/出参元信息）渲染为知识文档，
-// 幂等同步到内置系统命名空间（base.SystemNamespace）的 native_api 分区：新增、更新正文变化的
+// 幂等同步到内置系统租户（base.SystemTenant）的 native_api 分区：新增、更新正文变化的
 // 条目、删除已下线或已退出 RAG 的条目，正文未变的条目零写入。接口目录是代码声明的公开共享
-// 数据，对所有命名空间的检索可见，故无需运维指定命名空间。目录经离线装配取得（无需 DB /
+// 数据，对所有租户的检索可见，故无需运维指定租户。目录经离线装配取得（无需 DB /
 // Redis / Etcd），但写库与向量化仍走常规工具箱以取得数据库与 embedding；只读写 native_api
 // 分区，不触碰其余分区。
 var syncApisCmd = &cobra.Command{
@@ -100,19 +100,19 @@ var syncApisCmd = &cobra.Command{
 			apiDocs = append(apiDocs, knowledge.GeneratedKnowledgeDoc{Key: doc.Title, Title: doc.Title, Content: doc.Content})
 		}
 		model := embeddingModelName(rt)
-		if err := rt.Current().Knowledge.SyncGeneratedDocs(ctx, base.SystemNamespace, docconv.FormatNativeApi, apiDocs, newSyncProgress(base.SystemNamespace, model)); err != nil {
+		if err := rt.Current().Knowledge.SyncGeneratedDocs(ctx, base.SystemTenant, docconv.FormatNativeApi, apiDocs, newSyncProgress(base.SystemTenant, model)); err != nil {
 			pterm.Error.Println(translate.T("cli.sync.apis.failed", map[string]any{"Err": err}))
 			return
 		}
 		pterm.Success.Println(translate.T("cli.sync.apis.done", map[string]any{
-			"Namespace": base.SystemNamespace,
-			"Apis":      len(apiDocs),
+			"Tenant": base.SystemTenant,
+			"Apis":   len(apiDocs),
 		}))
 	},
 }
 
 // syncSchemaCmd 从模型声明与迁移脚本同步数据表知识到 RAG：每张已迁移表一篇，落 format=schema，
-// 幂等同步到内置系统命名空间（base.SystemNamespace）。标题为稳定去重键；正文与数据表参考页同源，
+// 幂等同步到内置系统租户（base.SystemTenant）。标题为稳定去重键；正文与数据表参考页同源，
 // 只读写 schema 分区，不触碰人工文档、接口、能力与叙述页分区。
 var syncSchemaCmd = &cobra.Command{
 	Use:   "schema",
@@ -137,21 +137,21 @@ var syncSchemaCmd = &cobra.Command{
 			return
 		}
 		model := embeddingModelName(rt)
-		if err := rt.Current().Knowledge.SyncGeneratedDocs(ctx, base.SystemNamespace, docconv.FormatSchema, tableDocs, newSyncProgress(base.SystemNamespace, model)); err != nil {
+		if err := rt.Current().Knowledge.SyncGeneratedDocs(ctx, base.SystemTenant, docconv.FormatSchema, tableDocs, newSyncProgress(base.SystemTenant, model)); err != nil {
 			pterm.Error.Println(translate.T("cli.sync.schema.failed", map[string]any{"Err": err}))
 			return
 		}
 		pterm.Success.Println(translate.T("cli.sync.schema.done", map[string]any{
-			"Namespace": base.SystemNamespace,
-			"Tables":    len(tableDocs),
+			"Tenant": base.SystemTenant,
+			"Tables": len(tableDocs),
 		}))
 	},
 }
 
 // syncCapabilitiesCmd 从视图层能力声明同步能力知识到 RAG：一篇整体能力地图 + 每条能力一篇明细，
-// 落 format=capability，幂等同步到内置系统命名空间（base.SystemNamespace）。标题为稳定去重键；
+// 落 format=capability，幂等同步到内置系统租户（base.SystemTenant）。标题为稳定去重键；
 // 只读写 capability 分区，不触碰其余分区。能力由视图层随接口声明提供，属于代码声明的公开共享
-// 数据，故无需运维指定命名空间。
+// 数据，故无需运维指定租户。
 var syncCapabilitiesCmd = &cobra.Command{
 	Use:   "capabilities",
 	Short: "cmd.sync.capabilities.short",
@@ -169,12 +169,12 @@ var syncCapabilitiesCmd = &cobra.Command{
 			capDocs = append(capDocs, knowledge.GeneratedKnowledgeDoc{Key: doc.Title, Title: doc.Title, Content: doc.Content})
 		}
 		model := embeddingModelName(rt)
-		if err := rt.Current().Knowledge.SyncGeneratedDocs(ctx, base.SystemNamespace, docconv.FormatCapability, capDocs, newSyncProgress(base.SystemNamespace, model)); err != nil {
+		if err := rt.Current().Knowledge.SyncGeneratedDocs(ctx, base.SystemTenant, docconv.FormatCapability, capDocs, newSyncProgress(base.SystemTenant, model)); err != nil {
 			pterm.Error.Println(translate.T("cli.sync.capabilities.failed", map[string]any{"Err": err}))
 			return
 		}
 		pterm.Success.Println(translate.T("cli.sync.capabilities.done", map[string]any{
-			"Namespace":    base.SystemNamespace,
+			"Tenant":       base.SystemTenant,
 			"Capabilities": len(capDocs),
 		}))
 	},
@@ -210,9 +210,9 @@ var syncRbacCmd = &cobra.Command{
 	},
 }
 
-// syncEmbeddingsCmd 以当前 embedding 模型为准，重算指定命名空间下的向量表示（知识库文档经
+// syncEmbeddingsCmd 以当前 embedding 模型为准，重算指定租户下的向量表示（知识库文档经
 // Reindex 重建分块与向量，长期记忆重算 embedding 列）。用于更换 embedding 模型（维度或语义
-// 变化）后让既有内容与当前模型对齐；不改正文、不改全文检索列，不触碰其它命名空间。走常规
+// 变化）后让既有内容与当前模型对齐；不改正文、不改全文检索列，不触碰其它租户。走常规
 // 工具箱以取得数据库与 embedding。列维度变更请先执行 sync embedding-dimensions。
 var syncEmbeddingsCmd = &cobra.Command{
 	Use:   "embeddings",
@@ -221,9 +221,9 @@ var syncEmbeddingsCmd = &cobra.Command{
 	Run: func(cmd *cobra.Command, args []string) {
 		ctx, i := cmdToolBox(cmd)
 		v := provider.MustInvokeViper(i)
-		namespace := strings.TrimSpace(v.GetString("namespace"))
-		if namespace == "" {
-			pterm.Error.Println(translate.T("cli.sync.embeddings.no-namespace", nil))
+		tenant := strings.TrimSpace(v.GetString("tenant"))
+		if tenant == "" {
+			pterm.Error.Println(translate.T("cli.sync.embeddings.no-tenant", nil))
 			return
 		}
 		rt := provider.MustInvokeAi(ctx, i)
@@ -233,18 +233,18 @@ var syncEmbeddingsCmd = &cobra.Command{
 		}
 		model := embeddingModelName(rt)
 		comps := rt.Current()
-		docs, err := comps.Knowledge.ReindexNamespace(ctx, namespace, newSyncProgress(namespace, model))
+		docs, err := comps.Knowledge.ReindexTenant(ctx, tenant, newSyncProgress(tenant, model))
 		if err != nil {
 			pterm.Error.Println(translate.T("cli.sync.embeddings.failed", map[string]any{"Err": err}))
 			return
 		}
-		memories, err := comps.Memory.ReindexEmbeddings(ctx, namespace, newSyncProgress(namespace, model))
+		memories, err := comps.Memory.ReindexEmbeddings(ctx, tenant, newSyncProgress(tenant, model))
 		if err != nil {
 			pterm.Error.Println(translate.T("cli.sync.embeddings.failed", map[string]any{"Err": err}))
 			return
 		}
 		pterm.Success.Println(translate.T("cli.sync.embeddings.done", map[string]any{
-			"Namespace": namespace,
+			"Tenant":    tenant,
 			"Documents": docs,
 			"Memories":  memories,
 		}))
@@ -371,6 +371,6 @@ func schemaKnowledgeDocs(projectRoot string) ([]knowledge.GeneratedKnowledgeDoc,
 }
 
 func init() {
-	syncEmbeddingsCmd.Flags().String("namespace", "", "flag.sync.namespace")
+	syncEmbeddingsCmd.Flags().String("tenant", "", "flag.sync.tenant")
 	syncEmbeddingDimensionsCmd.Flags().Int("dimensions", 0, "flag.sync.embedding-dimensions.dimensions")
 }

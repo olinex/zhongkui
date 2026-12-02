@@ -37,7 +37,7 @@ func latestCompactionBefore(tx *gorm.DB, sessionID, userID uint, beforeSeq uint6
 // 取值与是否展示无关——是否回显交由读取侧按 reason 决定）。
 // 摘要经 crypto 序列化器加密落库，故会话更新必须以「结构体 + Select」写这两列、不触碰其它字段
 // （避免并发改写会话标题/档位等；map 形式会绕过序列化器把明文直写库）；检查点同样是密文列，走
-// Create 结构体路径加密。session 必须带有 ID / UserID / NamespaceName（调用点均持有已加载的会话）。
+// Create 结构体路径加密。session 必须带有 ID / UserID / TenantName（调用点均持有已加载的会话）。
 func (s *Store) UpdateSummaryAndCheckpoint(ctx context.Context, session *ai.AgentSession, summary string, uptoSeq uint, reason string, metrics contract.CompactionMetrics) error {
 	if session == nil {
 		return errors.New("session store: nil session")
@@ -54,15 +54,15 @@ func (s *Store) UpdateSummaryAndCheckpoint(ctx context.Context, session *ai.Agen
 			return errors.WithStack(err)
 		}
 		checkpoint := &ai.AgentSessionCompaction{
-			NamespaceName: session.NamespaceName,
-			SessionID:     session.ID,
-			UserID:        session.UserID,
-			UptoSeq:       uint64(uptoSeq),
-			Summary:       serializer.NewCrypto([]byte(summary)),
-			Reason:        reason,
-			TokensBefore:  metrics.TokensBefore,
-			FoldedCount:   metrics.FoldedCount,
-			TokensAfter:   metrics.TokensAfter,
+			TenantName:   session.TenantName,
+			SessionID:    session.ID,
+			UserID:       session.UserID,
+			UptoSeq:      uint64(uptoSeq),
+			Summary:      serializer.NewCrypto([]byte(summary)),
+			Reason:       reason,
+			TokensBefore: metrics.TokensBefore,
+			FoldedCount:  metrics.FoldedCount,
+			TokensAfter:  metrics.TokensAfter,
 		}
 		if err := tx.Create(checkpoint).Error; err != nil {
 			return errors.WithStack(err)

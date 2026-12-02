@@ -162,7 +162,7 @@ func (s *Store) RewindToInteraction(ctx context.Context, sessionID, userID, inte
 			return errors.WithStack(err)
 		}
 		run := &ai.AgentRun{
-			NamespaceName:    target.NamespaceName,
+			TenantName:       target.TenantName,
 			UserID:           userID,
 			SessionID:        sessionID,
 			Status:           ai.AgentRunStatusPending,

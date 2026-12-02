@@ -1,6 +1,6 @@
 import type { NormalModelOut } from "@/types";
 
-// ---- 标签识别规则（标签事件命名空间化）----
+// ---- 标签识别规则（标签事件租户化）----
 export interface TagRuleBaseDetailOut extends NormalModelOut {
   name: string;
   description: string;
@@ -118,7 +118,7 @@ export interface TagRuleSqliteMetaOut {
   datasources: TagRuleSqliteDatasourceOut[];
 }
 
-// ---- 标签事件规则（标签事件命名空间化）----
+// ---- 标签事件规则（标签事件租户化）----
 export interface TagEventRuleConditionOut extends NormalModelOut {
   model: string;
   dimension: string;
@@ -142,7 +142,7 @@ export interface TagEventRuleBaseDetailOut extends NormalModelOut {
 }
 
 export interface TagEventRuleDetailOut extends TagEventRuleBaseDetailOut {
-  /** notificationGroupID 规则绑定的通知组 ID，null 表示未绑定（使用命名空间默认组）。仅详情返回 */
+  /** notificationGroupID 规则绑定的通知组 ID，null 表示未绑定（使用租户默认组）。仅详情返回 */
   notificationGroupID: number | null;
   /** notificationTargetID 规则直绑的通知目标 ID，null 表示未直绑目标。仅详情返回 */
   notificationTargetID: number | null;
@@ -185,7 +185,7 @@ export interface TagEventHitOut {
 }
 
 export interface TagEventOut {
-  namespace: string;
+  tenant: string;
   ruleID: number;
   ruleName: string;
   matchAll: boolean;

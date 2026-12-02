@@ -69,7 +69,7 @@ type TagEventRuleConditionIn struct {
 }
 
 // TagEventRuleCreateIn 定义创建标签事件规则的请求输入结构。
-// 命名空间取自请求上下文，规则名无需在命名空间内唯一（条件维度进一步区分触发语义）。
+// 租户取自请求上下文，规则名无需在租户内唯一（条件维度进一步区分触发语义）。
 type TagEventRuleCreateIn struct {
 	// Name 规则名称，必填，长度 1~255
 	Name string `json:"name" binding:"required,min=1,max=255"`
@@ -81,7 +81,7 @@ type TagEventRuleCreateIn struct {
 	SuppressWindow serializer.DurationNS `json:"suppressWindow" default:"3600000000000" binding:"min=0,max=604800000000000"`
 	// Enabled 是否启用，默认启用
 	Enabled bool `json:"enabled" default:"true"`
-	// NotificationGroupID 规则绑定的通知组 ID，nil 表示未绑定（使用命名空间默认组）。
+	// NotificationGroupID 规则绑定的通知组 ID，nil 表示未绑定（使用租户默认组）。
 	// 与 NotificationTargetID 互斥，二者至多一个非 nil；通知目标优先级高于通知组。
 	NotificationGroupID *uint `json:"notificationGroupID"`
 	// NotificationTargetID 规则直绑的通知目标 ID，nil 表示未直绑目标。
@@ -102,7 +102,7 @@ type TagEventRuleUpdateIn struct {
 	SuppressWindow serializer.DurationNS `json:"suppressWindow" binding:"min=0,max=604800000000000"`
 	// Enabled 是否启用
 	Enabled bool `json:"enabled"`
-	// NotificationGroupID 规则绑定的通知组 ID，nil 表示未绑定（使用命名空间默认组）。
+	// NotificationGroupID 规则绑定的通知组 ID，nil 表示未绑定（使用租户默认组）。
 	// 与 NotificationTargetID 互斥，二者至多一个非 nil。
 	NotificationGroupID *uint `json:"notificationGroupID"`
 	// NotificationTargetID 规则直绑的通知目标 ID，nil 表示未直绑目标。与 NotificationGroupID 互斥。
@@ -155,7 +155,7 @@ type TagEventRuleBaseDetailOut struct {
 // 在基础详情之上附加全部条件与版本统计信息。
 type TagEventRuleDetailOut struct {
 	TagEventRuleBaseDetailOut
-	// NotificationGroupID 规则绑定的通知组 ID，nil 表示未绑定（使用命名空间默认组）。
+	// NotificationGroupID 规则绑定的通知组 ID，nil 表示未绑定（使用租户默认组）。
 	// 仅详情返回，列表不展示。
 	NotificationGroupID *uint `json:"notificationGroupID"`
 	// NotificationTargetID 规则直绑的通知目标 ID，nil 表示未直绑目标。仅详情返回，列表不展示。
@@ -239,9 +239,9 @@ type TagEventRuleDryRunOut struct {
 }
 
 // TagEventRuleListGet 处理获取标签事件规则列表的请求。
-// 支持分页、排序与过滤（时间/名称/匹配策略/启用状态），仅返回当前命名空间内的规则。
+// 支持分页、排序与过滤（时间/名称/匹配策略/启用状态），仅返回当前租户内的规则。
 func TagEventRuleListGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -255,7 +255,7 @@ func TagEventRuleListGet(c *gin.Context, deps views.Deps) {
 		return
 	}
 	var items []*TagEventRuleListOut
-	db := deps.Core.Database(c).Model(&tag.TagEventRule{}).Where("namespace_name = ?", namespace)
+	db := deps.Core.Database(c).Model(&tag.TagEventRule{}).Where("tenant_name = ?", tenant)
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -275,9 +275,9 @@ func TagEventRuleListGet(c *gin.Context, deps views.Deps) {
 }
 
 // TagEventRuleDetailGet 处理获取标签事件规则详情的请求。
-// 返回规则的完整内容（含全部条件）与最新历史版本号、版本总数；仅允许访问当前命名空间内的规则。
+// 返回规则的完整内容（含全部条件）与最新历史版本号、版本总数；仅允许访问当前租户内的规则。
 func TagEventRuleDetailGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -287,7 +287,7 @@ func TagEventRuleDetailGet(c *gin.Context, deps views.Deps) {
 	}
 	db := deps.Core.Database(c)
 	instance := tag.TagEventRule{}
-	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -306,7 +306,7 @@ func TagEventRuleDetailGet(c *gin.Context, deps views.Deps) {
 		MaxVersion   uint  `gorm:"column:max_version"`
 	}
 	if err := db.Model(&tag.TagEventRuleVersion{}).
-		Where("rule_id = ? AND namespace_name = ?", instance.ID, namespace).
+		Where("rule_id = ? AND tenant_name = ?", instance.ID, tenant).
 		Select("COUNT(*) AS version_count, COALESCE(MAX(version), 0) AS max_version").
 		Scan(&stat).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -328,9 +328,9 @@ func TagEventRuleDetailGet(c *gin.Context, deps views.Deps) {
 }
 
 // TagEventRuleCreate 处理创建标签事件规则的请求。
-// 创建前逐条件校验表达式语法；规则归属当前请求命名空间，条件在同一事务内随规则一并落库。
+// 创建前逐条件校验表达式语法；规则归属当前请求租户，条件在同一事务内随规则一并落库。
 func TagEventRuleCreate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -343,11 +343,11 @@ func TagEventRuleCreate(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	if !validateTagEventRuleNotification(c, deps, namespace, in.NotificationGroupID, in.NotificationTargetID) {
+	if !validateTagEventRuleNotification(c, deps, tenant, in.NotificationGroupID, in.NotificationTargetID) {
 		return
 	}
 	instance := &tag.TagEventRule{
-		NamespaceName:        namespace,
+		TenantName:           tenant,
 		Name:                 in.Name,
 		Description:          in.Description,
 		MatchAll:             in.MatchAll,
@@ -382,9 +382,9 @@ func TagEventRuleCreate(c *gin.Context, deps views.Deps) {
 
 // TagEventRuleUpdate 处理更新标签事件规则的请求。
 // 更新前先将当前内容（含全部条件）快照为新版本；随后逐条件校验并重建条件集合。
-// 仅允许更新当前命名空间内的规则。
+// 仅允许更新当前租户内的规则。
 func TagEventRuleUpdate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -394,7 +394,7 @@ func TagEventRuleUpdate(c *gin.Context, deps views.Deps) {
 	}
 	db := deps.Core.Database(c)
 	instance := tag.TagEventRule{}
-	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -407,7 +407,7 @@ func TagEventRuleUpdate(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	if !validateTagEventRuleNotification(c, deps, namespace, in.NotificationGroupID, in.NotificationTargetID) {
+	if !validateTagEventRuleNotification(c, deps, tenant, in.NotificationGroupID, in.NotificationTargetID) {
 		return
 	}
 	// 构造候选内容用于校验
@@ -431,7 +431,7 @@ func TagEventRuleUpdate(c *gin.Context, deps views.Deps) {
 		if err := snapshotTagEventRuleVersion(tx, &instance, currentConds); err != nil {
 			return errors.WithStack(err)
 		}
-		if err := tx.Model(&tag.TagEventRule{}).Where("id = ? AND namespace_name = ?", instance.ID, namespace).Updates(map[string]any{
+		if err := tx.Model(&tag.TagEventRule{}).Where("id = ? AND tenant_name = ?", instance.ID, tenant).Updates(map[string]any{
 			"description":            candidate.Description,
 			"match_all":              candidate.MatchAll,
 			"suppress_window":        candidate.SuppressWindow,
@@ -451,7 +451,7 @@ func TagEventRuleUpdate(c *gin.Context, deps views.Deps) {
 		if err := tx.Create(&newConds).Error; err != nil {
 			return errors.WithStack(err)
 		}
-		return pruneTagEventRuleVersions(tx, instance.ID, namespace)
+		return pruneTagEventRuleVersions(tx, instance.ID, tenant)
 	}); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -468,9 +468,9 @@ type TagEventRuleBatchIn struct {
 
 // TagEventRuleBatchDelete 批量删除标签事件规则。
 // 逐条复用原 tagEventRuleDelete 的事务级联（条件 + 版本）语义；
-// 规则不存在（或不属于当前命名空间）视为成功跳过（幂等）。
+// 规则不存在（或不属于当前租户）视为成功跳过（幂等）。
 func TagEventRuleBatchDelete(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -488,7 +488,7 @@ func TagEventRuleBatchDelete(c *gin.Context, deps views.Deps) {
 		func(id uint64) string { return strconv.FormatUint(id, 10) },
 		func(id uint64) error {
 			instance := tag.TagEventRule{}
-			if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+			if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
 					return nil // 不存在视为成功跳过
 				}
@@ -499,10 +499,10 @@ func TagEventRuleBatchDelete(c *gin.Context, deps views.Deps) {
 				if err := tx.Where("tag_event_rule_id = ?", instance.ID).Delete(&tag.TagEventCondition{}).Error; err != nil {
 					return errors.WithStack(err)
 				}
-				if err := tx.Where("rule_id = ? AND namespace_name = ?", instance.ID, namespace).Delete(&tag.TagEventRuleVersion{}).Error; err != nil {
+				if err := tx.Where("rule_id = ? AND tenant_name = ?", instance.ID, tenant).Delete(&tag.TagEventRuleVersion{}).Error; err != nil {
 					return errors.WithStack(err)
 				}
-				return tx.Where("id = ? AND namespace_name = ?", instance.ID, namespace).Delete(&tag.TagEventRule{}).Error
+				return tx.Where("id = ? AND tenant_name = ?", instance.ID, tenant).Delete(&tag.TagEventRule{}).Error
 			})
 		},
 	)
@@ -510,11 +510,11 @@ func TagEventRuleBatchDelete(c *gin.Context, deps views.Deps) {
 
 // TagEventRuleBatchSetEnabled 批量启用/停用标签事件规则。
 // 逐条复用原 tagEventRuleSetEnabled 语义：幂等短路（已处于目标状态直接成功）+ Update；
-// 规则不存在（或不属于当前命名空间）视为成功跳过（幂等）。
+// 规则不存在（或不属于当前租户）视为成功跳过（幂等）。
 // 事件规则不涉及引擎编译，直接更新启用状态。
 func TagEventRuleBatchSetEnabled(enabled bool) views.HandlerFunc {
 	return func(c *gin.Context, deps views.Deps) {
-		namespace, ok := middlewares.RequireNamespace(c)
+		tenant, ok := middlewares.RequireTenant(c)
 		if !ok {
 			return
 		}
@@ -532,7 +532,7 @@ func TagEventRuleBatchSetEnabled(enabled bool) views.HandlerFunc {
 			func(id uint64) string { return strconv.FormatUint(id, 10) },
 			func(id uint64) error {
 				instance := tag.TagEventRule{}
-				if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+				if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 					if errors.Is(err, gorm.ErrRecordNotFound) {
 						return nil // 不存在视为成功跳过
 					}
@@ -542,7 +542,7 @@ func TagEventRuleBatchSetEnabled(enabled bool) views.HandlerFunc {
 					return nil // 幂等短路
 				}
 				return db.Model(&tag.TagEventRule{}).
-					Where("id = ? AND namespace_name = ?", instance.ID, namespace).
+					Where("id = ? AND tenant_name = ?", instance.ID, tenant).
 					Update("enabled", enabled).Error
 			},
 		)
@@ -569,9 +569,9 @@ func TagEventRuleValidate(c *gin.Context) {
 }
 
 // TagEventRuleVersionList 处理获取标签事件规则历史版本列表的请求。
-// 返回该规则的全部历史版本，按版本号倒序；仅允许访问当前命名空间内的规则版本。
+// 返回该规则的全部历史版本，按版本号倒序；仅允许访问当前租户内的规则版本。
 func TagEventRuleVersionList(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -580,10 +580,10 @@ func TagEventRuleVersionList(c *gin.Context, deps views.Deps) {
 		return
 	}
 	db := deps.Core.Database(c)
-	// 确认规则存在且属于当前命名空间
+	// 确认规则存在且属于当前租户
 	var count int64
 	if err := db.Model(&tag.TagEventRule{}).
-		Where("id = ? AND namespace_name = ?", id, namespace).Count(&count).Error; err != nil {
+		Where("id = ? AND tenant_name = ?", id, tenant).Count(&count).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
@@ -593,7 +593,7 @@ func TagEventRuleVersionList(c *gin.Context, deps views.Deps) {
 	}
 	var records []*tag.TagEventRuleVersion
 	if err := db.Model(&tag.TagEventRuleVersion{}).
-		Where("rule_id = ? AND namespace_name = ?", id, namespace).
+		Where("rule_id = ? AND tenant_name = ?", id, tenant).
 		Order("version DESC").
 		Find(&records).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -627,9 +627,9 @@ func TagEventRuleVersionList(c *gin.Context, deps views.Deps) {
 // TagEventRuleVersionRollback 处理标签事件规则回滚的请求。
 // 将规则回滚到指定历史版本：回滚前先快照当前内容，再从目标版本解析并校验条件，
 // 校验通过后落库并重建条件集合。
-// 仅允许回滚当前命名空间内的规则。
+// 仅允许回滚当前租户内的规则。
 func TagEventRuleVersionRollback(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -645,7 +645,7 @@ func TagEventRuleVersionRollback(c *gin.Context, deps views.Deps) {
 	}
 	db := deps.Core.Database(c)
 	instance := tag.TagEventRule{}
-	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -655,7 +655,7 @@ func TagEventRuleVersionRollback(c *gin.Context, deps views.Deps) {
 	}
 	target := tag.TagEventRuleVersion{}
 	if err := db.
-		Where("rule_id = ? AND version = ? AND namespace_name = ?", id, version, namespace).
+		Where("rule_id = ? AND version = ? AND tenant_name = ?", id, version, tenant).
 		First(&target).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
@@ -703,7 +703,7 @@ func TagEventRuleVersionRollback(c *gin.Context, deps views.Deps) {
 		if err := snapshotTagEventRuleVersion(tx, &instance, currentConds); err != nil {
 			return errors.WithStack(err)
 		}
-		if err := tx.Model(&tag.TagEventRule{}).Where("id = ? AND namespace_name = ?", instance.ID, namespace).Updates(map[string]any{
+		if err := tx.Model(&tag.TagEventRule{}).Where("id = ? AND tenant_name = ?", instance.ID, tenant).Updates(map[string]any{
 			"name":            candidate.Name,
 			"match_all":       candidate.MatchAll,
 			"suppress_window": candidate.SuppressWindow,
@@ -720,7 +720,7 @@ func TagEventRuleVersionRollback(c *gin.Context, deps views.Deps) {
 		if err := tx.Create(&newConds).Error; err != nil {
 			return errors.WithStack(err)
 		}
-		return pruneTagEventRuleVersions(tx, instance.ID, namespace)
+		return pruneTagEventRuleVersions(tx, instance.ID, tenant)
 	}); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -732,7 +732,7 @@ func TagEventRuleVersionRollback(c *gin.Context, deps views.Deps) {
 // 针对一条候选规则（不落库），先逐条件校验表达式，再于指定时间点执行一次事件检测；
 // 仅将启用条件映射为 DetectionCondition 参与检测，禁用或空条件时直接返回空事件列表。
 func TagEventRuleDryRun(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -775,7 +775,7 @@ func TagEventRuleDryRun(c *gin.Context, deps views.Deps) {
 			MatchAll:      in.MatchAll,
 			ConditionID:   uint(index + 1),
 			ConditionName: cond.Name,
-			Namespace:     namespace,
+			Tenant:        tenant,
 			Model:         cond.Model,
 			Dimension:     cond.Dimension,
 			Item:          cond.Item,
@@ -837,7 +837,7 @@ func newTagEventRuleConditionOut(cond *tag.TagEventCondition) TagEventRuleCondit
 }
 
 // newTagEventRuleConditions 将请求输入的条件列表转换为标签事件条件模型列表。
-// 归属字段（TagEventRuleID）由调用方在落库前填充；命名空间随所属规则承载，条件不冗余存储。
+// 归属字段（TagEventRuleID）由调用方在落库前填充；租户随所属规则承载，条件不冗余存储。
 func newTagEventRuleConditions(in []*TagEventRuleConditionIn) []*tag.TagEventCondition {
 	conds := make([]*tag.TagEventCondition, 0, len(in))
 	for _, cond := range in {
@@ -875,10 +875,10 @@ func validateTagEventRuleConditions(c *gin.Context, conds []*TagEventRuleConditi
 
 // validateTagEventRuleNotification 校验规则的通知绑定：
 //   - 通知组与通知目标互斥，二者至多设置一个；
-//   - 指定的通知组/通知目标必须归属于当前命名空间。
+//   - 指定的通知组/通知目标必须归属于当前租户。
 //
-// 校验通过返回 true。不设置任何绑定是合法的（表示使用命名空间默认组）。
-func validateTagEventRuleNotification(c *gin.Context, deps views.Deps, namespace string, groupID, targetID *uint) bool {
+// 校验通过返回 true。不设置任何绑定是合法的（表示使用租户默认组）。
+func validateTagEventRuleNotification(c *gin.Context, deps views.Deps, tenant string, groupID, targetID *uint) bool {
 	if groupID != nil && targetID != nil {
 		response.CreateBadBodyMessageError("tagEventRuleNotifyMutuallyExclusive").AbortWithGinH(c)
 		return false
@@ -887,24 +887,24 @@ func validateTagEventRuleNotification(c *gin.Context, deps views.Deps, namespace
 	if groupID != nil {
 		var count int64
 		if err := db.Model(&core.NotificationGroup{}).
-			Where("id = ? AND namespace_name = ?", *groupID, namespace).Count(&count).Error; err != nil {
+			Where("id = ? AND tenant_name = ?", *groupID, tenant).Count(&count).Error; err != nil {
 			response.CreateAccidentError(err).AbortWithGinH(c)
 			return false
 		}
 		if count == 0 {
-			response.CreateBadBodyMessageError("tagEventRuleNotifyGroupNotFound", *groupID, namespace).AbortWithGinH(c)
+			response.CreateBadBodyMessageError("tagEventRuleNotifyGroupNotFound", *groupID, tenant).AbortWithGinH(c)
 			return false
 		}
 	}
 	if targetID != nil {
 		var count int64
 		if err := db.Model(&core.NotificationTarget{}).
-			Where("id = ? AND namespace_name = ?", *targetID, namespace).Count(&count).Error; err != nil {
+			Where("id = ? AND tenant_name = ?", *targetID, tenant).Count(&count).Error; err != nil {
 			response.CreateAccidentError(err).AbortWithGinH(c)
 			return false
 		}
 		if count == 0 {
-			response.CreateBadBodyMessageError("tagEventRuleNotifyTargetNotFound", *targetID, namespace).AbortWithGinH(c)
+			response.CreateBadBodyMessageError("tagEventRuleNotifyTargetNotFound", *targetID, tenant).AbortWithGinH(c)
 			return false
 		}
 	}
@@ -959,11 +959,11 @@ func unmarshalConditions(text string) ([]*TagEventRuleConditionOut, error) {
 }
 
 // snapshotTagEventRuleVersion 在事务内将规则当前内容（含全部条件）快照为一条新版本记录。
-// 版本号 = COALESCE(MAX(version), 0) + 1，按规则与命名空间隔离；条件序列化失败返回错误。
+// 版本号 = COALESCE(MAX(version), 0) + 1，按规则与租户隔离；条件序列化失败返回错误。
 func snapshotTagEventRuleVersion(tx *database.DB, rule *tag.TagEventRule, conds []*tag.TagEventCondition) error {
 	var maxVersion uint
 	if err := tx.Model(&tag.TagEventRuleVersion{}).
-		Where("rule_id = ? AND namespace_name = ?", rule.ID, rule.NamespaceName).
+		Where("rule_id = ? AND tenant_name = ?", rule.ID, rule.TenantName).
 		Select("COALESCE(MAX(version), 0)").
 		Scan(&maxVersion).Error; err != nil {
 		return errors.WithStack(err)
@@ -974,7 +974,7 @@ func snapshotTagEventRuleVersion(tx *database.DB, rule *tag.TagEventRule, conds 
 	}
 	version := &tag.TagEventRuleVersion{
 		RuleID:         rule.ID,
-		NamespaceName:  rule.NamespaceName,
+		TenantName:     rule.TenantName,
 		Version:        maxVersion + 1,
 		Name:           rule.Name,
 		MatchAll:       rule.MatchAll,
@@ -986,10 +986,10 @@ func snapshotTagEventRuleVersion(tx *database.DB, rule *tag.TagEventRule, conds 
 }
 
 // pruneTagEventRuleVersions 裁剪规则的历史版本，仅保留最新 MaxTagEventRuleVersions 条。
-func pruneTagEventRuleVersions(tx *database.DB, ruleID uint, namespace string) error {
+func pruneTagEventRuleVersions(tx *database.DB, ruleID uint, tenant string) error {
 	var versions []uint
 	if err := tx.Model(&tag.TagEventRuleVersion{}).
-		Where("rule_id = ? AND namespace_name = ?", ruleID, namespace).
+		Where("rule_id = ? AND tenant_name = ?", ruleID, tenant).
 		Order("version DESC").
 		Offset(tag.MaxTagEventRuleVersions).
 		Pluck("version", &versions).Error; err != nil {
@@ -998,12 +998,12 @@ func pruneTagEventRuleVersions(tx *database.DB, ruleID uint, namespace string) e
 	if len(versions) == 0 {
 		return nil
 	}
-	return tx.Where("rule_id = ? AND namespace_name = ? AND version IN ?", ruleID, namespace, versions).
+	return tx.Where("rule_id = ? AND tenant_name = ? AND version IN ?", ruleID, tenant, versions).
 		Delete(&tag.TagEventRuleVersion{}).Error
 }
 
 // loadTagEventRuleConditions 加载规则下的全部条件，按 ID 升序返回。
-// 条件与规则为多对一关系，命名空间经规则（调用方已按命名空间加载）限定，无需再过滤。
+// 条件与规则为多对一关系，租户经规则（调用方已按租户加载）限定，无需再过滤。
 func loadTagEventRuleConditions(db *database.DB, ruleID uint) ([]*tag.TagEventCondition, error) {
 	var conds []*tag.TagEventCondition
 	if err := db.Where("tag_event_rule_id = ?", ruleID).

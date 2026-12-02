@@ -24,9 +24,9 @@ const rrfK = 60
 type RetrievalResult struct {
 	// DocumentID 所属知识文档 ID（字符串形式）
 	DocumentID string `json:"documentID"`
-	// NamespaceName 所属知识文档所在的命名空间名（检索范围为调用方命名空间 + 内置系统命名空间，
+	// TenantName 所属知识文档所在的租户名（检索范围为调用方租户 + 内置系统租户，
 	// 同一文档 ID 可能在两者同时存在，故需据此消歧）
-	NamespaceName string `json:"namespaceName"`
+	TenantName string `json:"tenantName"`
 	// Title 所属文档标题
 	Title string `json:"title"`
 	// ChunkIndex 分块在文档内的序号
@@ -269,8 +269,8 @@ func ToRetrievalResults(docs []*schema.Document) []RetrievalResult {
 			if v, ok := d.MetaData["documentID"].(string); ok {
 				r.DocumentID = v
 			}
-			if v, ok := d.MetaData["namespaceName"].(string); ok {
-				r.NamespaceName = v
+			if v, ok := d.MetaData["tenantName"].(string); ok {
+				r.TenantName = v
 			}
 			if v, ok := d.MetaData["title"].(string); ok {
 				r.Title = v
@@ -299,12 +299,12 @@ func RowsToResults(rows []struct {
 	out := make([]*RetrievalResult, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, &RetrievalResult{
-			DocumentID:    strconv.FormatUint(uint64(row.DocumentID), 10),
-			NamespaceName: row.NamespaceName,
-			Title:         row.Title,
-			ChunkIndex:    row.ChunkIndex,
-			Content:       strings.TrimSpace(string(row.HeadingPath.Value()) + "\n" + string(row.Content.Value())),
-			Score:         row.Score,
+			DocumentID: strconv.FormatUint(uint64(row.DocumentID), 10),
+			TenantName: row.TenantName,
+			Title:      row.Title,
+			ChunkIndex: row.ChunkIndex,
+			Content:    strings.TrimSpace(string(row.HeadingPath.Value()) + "\n" + string(row.Content.Value())),
+			Score:      row.Score,
 		})
 	}
 	return out

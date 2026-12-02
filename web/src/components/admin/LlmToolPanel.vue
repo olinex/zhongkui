@@ -1,5 +1,5 @@
 <template>
-  <!-- 作用域提醒：注册表为全局配置，常驻于列表上方，避免用户误认为随命名空间隔离 -->
+  <!-- 作用域提醒：注册表为全局配置，常驻于列表上方，避免用户误认为随租户隔离 -->
   <div class="px-4 pt-4">
     <v-alert type="info">
       {{ $t("page.llmToolAdmin.scopeHint") }}

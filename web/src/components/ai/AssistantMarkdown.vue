@@ -189,7 +189,7 @@ const CITATION_MARKER = /\[(\d+)\](?!\()/g;
 
 // annotateCitations 把正文中的 [n] 改写为指向第 n 条引用的站内链接：编号越界（常见于模型复用
 // 历史轮次正文里的旧 [n]）时直接移除该标注，避免正文出现当前消息没有对应来源的假引用；历史消息
-// 缺失命名空间（无法溯源）时保持原文，避免产生死链
+// 缺失租户（无法溯源）时保持原文，避免产生死链
 const annotateCitations = (text: string, citations: RetrievalResult[]): string => {
   if (!text || citations.length === 0) {
     return text;
@@ -206,10 +206,10 @@ const annotateCitations = (text: string, citations: RetrievalResult[]): string =
         if (!citation) {
           return "";
         }
-        if (!citation.namespaceName) {
+        if (!citation.tenantName) {
           return match;
         }
-        const href = knowledgeDocumentHref(citation.documentID, citation.namespaceName);
+        const href = knowledgeDocumentHref(citation.documentID, citation.tenantName);
         return `[${number}](${href}${CITE_FRAGMENT}${number})`;
       });
     })
@@ -218,7 +218,7 @@ const annotateCitations = (text: string, citations: RetrievalResult[]): string =
 
 const rendered = computed(() => annotateCitations(props.content, props.citations));
 
-// SVG_NS SVG 命名空间：向克隆出的图表注入样式时按 SVG 规则创建节点。
+// SVG_NS SVG 租户：向克隆出的图表注入样式时按 SVG 规则创建节点。
 const SVG_NS = "http://www.w3.org/2000/svg";
 // PNG_SCALE 导出图片的像素倍率：2 倍在高分屏与放大查看时仍清晰。
 const PNG_SCALE = 2;

@@ -52,7 +52,7 @@ func TestRbacPolicy_Struct(t *testing.T) {
 func TestGroupKey(t *testing.T) {
 	convey.Convey("Test GroupKey function", t, func() {
 		convey.Convey("Should build system group node", func() {
-			convey.So(GroupKey(base.SystemNamespace, base.AdminGroup), convey.ShouldEqual, "group:system/admin")
+			convey.So(GroupKey(base.SystemTenant, base.AdminGroup), convey.ShouldEqual, "group:system/admin")
 		})
 
 		convey.Convey("Should build tenant group node", func() {
@@ -140,7 +140,7 @@ func TestNewUserPolicy(t *testing.T) {
 			convey.So(policy.V0, convey.ShouldEqual, "00000000-0000-0000-0000-000000000000")
 		})
 
-		convey.Convey("Should handle empty group and namespace", func() {
+		convey.Convey("Should handle empty group and tenant", func() {
 			unionID := serializer.NewHexUUIDv4()
 			policy := NewUserPolicy(unionID, "", "")
 
@@ -149,16 +149,16 @@ func TestNewUserPolicy(t *testing.T) {
 			convey.So(policy.V2, convey.ShouldEqual, "")
 		})
 
-		convey.Convey("Should handle built-in namespace", func() {
+		convey.Convey("Should handle built-in tenant", func() {
 			unionID := serializer.NewHexUUIDv4()
-			groupKey := GroupKey(base.SystemNamespace, base.DefaultGroup)
-			nsp := base.SystemNamespace
+			groupKey := GroupKey(base.SystemTenant, base.DefaultGroup)
+			nsp := base.SystemTenant
 
 			policy := NewUserPolicy(unionID, groupKey, nsp)
 
 			convey.So(policy, convey.ShouldNotBeNil)
 			convey.So(policy.V1, convey.ShouldEqual, "group:system/default")
-			convey.So(policy.V2, convey.ShouldEqual, base.SystemNamespace)
+			convey.So(policy.V2, convey.ShouldEqual, base.SystemTenant)
 		})
 	})
 }
@@ -197,7 +197,7 @@ func TestNewRbacPolicyTemplate(t *testing.T) {
 		convey.Convey("Should create policy template with correct values", func() {
 			target := "/api/users"
 			action := "read"
-			scope := base.ScopeNamespace
+			scope := base.ScopeTenant
 
 			template := NewRbacPolicyTemplate(target, action, scope)
 
@@ -219,7 +219,7 @@ func TestNewRbacPolicyTemplate(t *testing.T) {
 		convey.Convey("Should handle long target names within limit", func() {
 			// 创建接近长度限制的目标名
 			longTarget := "/api/" + string(make([]byte, 500)) + "/resource"
-			template := NewRbacPolicyTemplate(longTarget, "write", base.ScopeNamespace)
+			template := NewRbacPolicyTemplate(longTarget, "write", base.ScopeTenant)
 
 			convey.So(template, convey.ShouldNotBeNil)
 			convey.So(len(template.Target), convey.ShouldBeGreaterThan, 500)
@@ -240,7 +240,7 @@ func TestNewRbacPolicyTemplate(t *testing.T) {
 
 			for _, tc := range testCases {
 				convey.Convey(tc.name, func() {
-					template := NewRbacPolicyTemplate(tc.target, tc.action, base.ScopeNamespace)
+					template := NewRbacPolicyTemplate(tc.target, tc.action, base.ScopeTenant)
 
 					convey.So(template, convey.ShouldNotBeNil)
 					convey.So(template.Target, convey.ShouldEqual, tc.target)
@@ -262,7 +262,7 @@ func TestRbacPolicy_FieldMapping(t *testing.T) {
 			convey.So(policy.V0, convey.ShouldEqual, "group:system/admin") // group node
 			convey.So(policy.V1, convey.ShouldEqual, "/api/users")         // target object
 			convey.So(policy.V2, convey.ShouldEqual, "read")               // action
-			convey.So(policy.V3, convey.ShouldEqual, "*")                  // namespace
+			convey.So(policy.V3, convey.ShouldEqual, "*")                  // tenant
 			convey.So(policy.V4, convey.ShouldEqual, "")                   // reserved (no effect column)
 		})
 
@@ -274,7 +274,7 @@ func TestRbacPolicy_FieldMapping(t *testing.T) {
 			convey.So(policy.Ptype, convey.ShouldEqual, "g")
 			convey.So(policy.V0, convey.ShouldEqual, unionID.String())     // user union id
 			convey.So(policy.V1, convey.ShouldEqual, "group:system/admin") // group node
-			convey.So(policy.V2, convey.ShouldEqual, "*")                  // namespace
+			convey.So(policy.V2, convey.ShouldEqual, "*")                  // tenant
 			convey.So(policy.V3, convey.ShouldEqual, "")                   // blank for group type
 		})
 	})
@@ -294,9 +294,9 @@ func TestRbacPolicy_Integration(t *testing.T) {
 			groupPolicy3 := NewGroupPolicy("group:tenant-a/admin", "/api/admin", "*", "tenant-a")
 
 			// 创建策略模板
-			template1 := NewRbacPolicyTemplate("/api/users", "read", base.ScopeNamespace)
-			template2 := NewRbacPolicyTemplate("/api/users", "write", base.ScopeNamespace)
-			template3 := NewRbacPolicyTemplate("/api/admin", "admin", base.ScopeNamespace)
+			template1 := NewRbacPolicyTemplate("/api/users", "read", base.ScopeTenant)
+			template2 := NewRbacPolicyTemplate("/api/users", "write", base.ScopeTenant)
+			template3 := NewRbacPolicyTemplate("/api/admin", "admin", base.ScopeTenant)
 
 			// 验证所有对象都被正确创建
 			convey.So(userPolicy, convey.ShouldNotBeNil)

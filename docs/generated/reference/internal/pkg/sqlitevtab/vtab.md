@@ -16,7 +16,7 @@
 - [func DatasourceTypeKeys\(\) \[\]string](<#DatasourceTypeKeys>)
 - [func IsDatasourceTypeRegistered\(typ string\) bool](<#IsDatasourceTypeRegistered>)
 - [func RegisterDatasourceType\(p DatasourcePlugin\)](<#RegisterDatasourceType>)
-- [func SQLiteObjectKey\(namespace, name string\) string](<#SQLiteObjectKey>)
+- [func SQLiteObjectKey\(tenant, name string\) string](<#SQLiteObjectKey>)
 - [func TestConn\(ctx context.Context, typ string, cfgData \[\]byte\) error](<#TestConn>)
 - [func UnregisterDatasourceType\(typ string\)](<#UnregisterDatasourceType>)
 - [func ValidateConfigJSON\(typ string, cfgData \[\]byte\) error](<#ValidateConfigJSON>)
@@ -86,7 +86,7 @@
   - [func NewRedisListDatasource\(pool \*RedisPool\) \*RedisListDatasource](<#NewRedisListDatasource>)
   - [func \(d \*RedisListDatasource\) Open\(ctx context.Context, pushdown \[\]sqlitevtab.Constraint\) \(sqlitevtab.Rows, error\)](<#RedisListDatasource.Open>)
 - [type RedisPool](<#RedisPool>)
-  - [func NewRedisPool\(opts \*redis.Options, namespace string\) \*RedisPool](<#NewRedisPool>)
+  - [func NewRedisPool\(opts \*redis.Options, tenant string\) \*RedisPool](<#NewRedisPool>)
   - [func \(p \*RedisPool\) Acquire\(ctx context.Context\) \(\*redis.Client, error\)](<#RedisPool.Acquire>)
   - [func \(p \*RedisPool\) Close\(ctx context.Context\)](<#RedisPool.Close>)
   - [func \(p \*RedisPool\) Release\(ctx context.Context, c \*redis.Client\)](<#RedisPool.Release>)
@@ -237,7 +237,7 @@ RegisterDatasourceType 注册一种数据源类型；重复 Key 时 panic。
 ## func [SQLiteObjectKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/sqlite_file.go#L54>)
 
 ```go
-func SQLiteObjectKey(namespace, name string) string
+func SQLiteObjectKey(tenant, name string) string
 ```
 
 SQLiteObjectKey 计算 sqlite 数据源在 S3 中的对象键。数据源 name 不可变，故对象键在 配置生命周期内稳定，创建时写入、更新时覆盖、删除时清理。对象键语义随类型而定，其它 数据源接入时应各自派生专属键。
@@ -276,7 +276,7 @@ ValidateConfigJSON 仅校验配置 JSON 与数据源类型的结构一致性（�
 func ValidateLocalName(name string) error
 ```
 
-ValidateLocalName 校验数据源的本地 name：合法 SQL 标识符。vtable 以裸名注册到各自 命名空间的池，本地名不受 "\_\_"/尾下划线约束；SQLite 保留关键字由 RegisterDatasource 的 validateDatasourceName 兜底校验。
+ValidateLocalName 校验数据源的本地 name：合法 SQL 标识符。vtable 以裸名注册到各自 租户的池，本地名不受 "\_\_"/尾下划线约束；SQLite 保留关键字由 RegisterDatasource 的 validateDatasourceName 兜底校验。
 
 <a name="ClickHouseConfig"></a>
 ## type [ClickHouseConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/clickhouse.go#L33-L48>)
@@ -295,8 +295,8 @@ type ClickHouseConfig struct {
     Password string
     // DBName 默认数据库名；本实例下的 vtable 查询均限定于该库。
     DBName string
-    // Namespace 数据源所属命名空间，仅参与连接池 Key 派生（不参与 DSN）。
-    Namespace string
+    // Tenant 数据源所属租户，仅参与连接池 Key 派生（不参与 DSN）。
+    Tenant string
     // DialTimeout 建连超时，默认 5s。
     DialTimeout time.Duration `default:"5s"`
 }
@@ -426,8 +426,8 @@ type DatasourcePlugin interface {
     // IntrospectSchema 解析目标表结构并返回列定义；sqlite_file 场景要求传入前端上传的
     // 明文文件流（io.Reader），其余类型忽略该参数。
     IntrospectSchema(ctx context.Context, cfg any, file io.Reader) ([]DatasourceColumn, error)
-    // Register 在指定命名空间池上按配置建立连接池并构造数据源，返回 vtable 数据源。
-    Register(ctx context.Context, pool *sqlitevtab.SQLitePool, store *s3.ObjectCache, namespace, name string, cfg any) (sqlitevtab.Datasource, error)
+    // Register 在指定租户池上按配置建立连接池并构造数据源，返回 vtable 数据源。
+    Register(ctx context.Context, pool *sqlitevtab.SQLitePool, store *s3.ObjectCache, tenant, name string, cfg any) (sqlitevtab.Datasource, error)
     // ValidateConfig 校验配置 JSON 与数据源类型的结构一致性（不建连、不注册）。
     ValidateConfig(cfg any) error
 }
@@ -455,8 +455,8 @@ type EtcdConfig struct {
     Username string
     // Password 密码（可选）。
     Password string
-    // Namespace 数据源所属命名空间，仅参与连接池 Key 派生（不参与端点寻址）。
-    Namespace string
+    // Tenant 数据源所属租户，仅参与连接池 Key 派生（不参与端点寻址）。
+    Tenant string
 }
 ```
 
@@ -583,8 +583,8 @@ type MongoConfig struct {
     DB  string
     // Collection 集合名。
     Collection string
-    // Namespace 数据源所属命名空间，仅参与连接池 Key 派生（不参与寻址）。
-    Namespace string
+    // Tenant 数据源所属租户，仅参与连接池 Key 派生（不参与寻址）。
+    Tenant string
 }
 ```
 
@@ -681,9 +681,9 @@ type MySQLConfig struct {
     Password string
     // DBName 默认数据库名；本实例下的 vtable 查询均限定于该库。
     DBName string
-    // Namespace 数据源所属命名空间。仅参与连接池 Key 派生（不参与 DSN），
-    // 用于按命名空间隔离连接会话：同一实例在不同命名空间下派生不同 Key、绝不共用连接。
-    Namespace string
+    // Tenant 数据源所属租户。仅参与连接池 Key 派生（不参与 DSN），
+    // 用于按租户隔离连接会话：同一实例在不同租户下派生不同 Key、绝不共用连接。
+    Tenant string
 }
 ```
 
@@ -773,7 +773,7 @@ type MySQLTableConfig struct {
 <a name="Pools"></a>
 ## type [Pools](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/pools.go#L28-L35>)
 
-Pools 是按命名空间持有 SQLitePool 的进程级持有者。粒度：namespace → \*SQLitePool。 并发安全：Pool 在读锁命中快速返回，未命中时进入写锁临界区内 double\-check 建池， 防止并发首建泄漏重复池。另持有 objectStore（可为 nil）：sqlite\_file 数据源注册时的 S3 对象拉取/解密与删除时的对象清理经它完成。
+Pools 是按租户持有 SQLitePool 的进程级持有者。粒度：tenant → \*SQLitePool。 并发安全：Pool 在读锁命中快速返回，未命中时进入写锁临界区内 double\-check 建池， 防止并发首建泄漏重复池。另持有 objectStore（可为 nil）：sqlite\_file 数据源注册时的 S3 对象拉取/解密与删除时的对象清理经它完成。
 
 ```go
 type Pools struct {
@@ -797,7 +797,7 @@ NewPools 创建 Pools 持有者，并在构造期注入通用的 S3 对象缓存
 func (p *Pools) Close(ctx context.Context)
 ```
 
-Close 关闭全部命名空间池（幂等）。实现对 Pools 的所有权清理。
+Close 关闭全部租户池（幂等）。实现对 Pools 的所有权清理。
 
 <a name="Pools.Pool"></a>
 ### func \(\*Pools\) [Pool](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/pools.go#L85>)
@@ -806,7 +806,7 @@ Close 关闭全部命名空间池（幂等）。实现对 Pools 的所有权清�
 func (p *Pools) Pool(ns string) *sqlitevtab.SQLitePool
 ```
 
-Pool 返回指定命名空间的 SQLitePool，不存在则惰性创建（写锁内 double\-check）。 返回的 \*SQLitePool 已就绪可注册/查询；命名空间应为布尔非空（空命名空间由调用方 （engine/视图层）归一化）。
+Pool 返回指定租户的 SQLitePool，不存在则惰性创建（写锁内 double\-check）。 返回的 \*SQLitePool 已就绪可注册/查询；租户应为布尔非空（空租户由调用方 （engine/视图层）归一化）。
 
 <a name="Pools.Register"></a>
 ### func \(\*Pools\) [Register](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/pools.go#L104>)
@@ -815,7 +815,7 @@ Pool 返回指定命名空间的 SQLitePool，不存在则惰性创建（写锁�
 func (p *Pools) Register(ctx context.Context, ns, name, typ string, cfgData []byte) error
 ```
 
-Register 在指定命名空间的池上以裸名注册一张 vtable。配置解析/建连接池逻辑见 registerInto；注册成功后该命名空间的规则即可经 sqlite.query 以裸 name 查询。
+Register 在指定租户的池上以裸名注册一张 vtable。配置解析/建连接池逻辑见 registerInto；注册成功后该租户的规则即可经 sqlite.query 以裸 name 查询。
 
 <a name="Pools.RemoveSQLiteObject"></a>
 ### func \(\*Pools\) [RemoveSQLiteObject](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/pools.go#L69>)
@@ -824,7 +824,7 @@ Register 在指定命名空间的池上以裸名注册一张 vtable。配置解�
 func (p *Pools) RemoveSQLiteObject(ctx context.Context, ns, name string) error
 ```
 
-RemoveSQLiteObject 删除指定命名空间\+数据源名对应 S3 对象的加密副本并失效本地缓存。 数据源删除/注销后调用，实现对象与配置共存亡。store 未注入或 S3 未配置时返回 ErrSQLiteStoreNotInjected。
+RemoveSQLiteObject 删除指定租户\+数据源名对应 S3 对象的加密副本并失效本地缓存。 数据源删除/注销后调用，实现对象与配置共存亡。store 未注入或 S3 未配置时返回 ErrSQLiteStoreNotInjected。
 
 <a name="Pools.Shutdown"></a>
 ### func \(\*Pools\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/pools.go#L140>)
@@ -842,7 +842,7 @@ Shutdown 实现 do.ShutdownerWithContextAndError，供 samber/do 在优雅关闭
 func (p *Pools) StoreSQLiteObject(ctx context.Context, ns, name string, r io.Reader) error
 ```
 
-StoreSQLiteObject 把命名空间\+数据源名对应 S3 对象的明文读取流流式加密上传并失效旧缓存。 sqlite\_file 数据源创建/更新时调用；store 未注入或 S3 未配置时返回 ErrSQLiteStoreNotInjected。
+StoreSQLiteObject 把租户\+数据源名对应 S3 对象的明文读取流流式加密上传并失效旧缓存。 sqlite\_file 数据源创建/更新时调用；store 未注入或 S3 未配置时返回 ErrSQLiteStoreNotInjected。
 
 <a name="Pools.Unregister"></a>
 ### func \(\*Pools\) [Unregister](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/pools.go#L114>)
@@ -851,7 +851,7 @@ StoreSQLiteObject 把命名空间\+数据源名对应 S3 对象的明文读取�
 func (p *Pools) Unregister(ctx context.Context, ns, name string) error
 ```
 
-Unregister 从指定命名空间的池上注销一张 vtable（裸名）。命名空间池不存在或其下 该数据源未注册时幂等忽略。
+Unregister 从指定租户的池上注销一张 vtable（裸名）。租户池不存在或其下 该数据源未注册时幂等忽略。
 
 <a name="PostgresConfig"></a>
 ## type [PostgresConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/postgres.go#L43-L57>)
@@ -870,9 +870,9 @@ type PostgresConfig struct {
     Password string
     // DBName 默认数据库名；本实例下的 vtable 查询均限定于该库。
     DBName string
-    // Namespace 数据源所属命名空间。仅参与连接池 Key 派生（不参与 DSN），用于按命名
-    // 空间隔离连接会话：同一实例在不同命名空间下派生不同 Key、绝不共用连接。
-    Namespace string
+    // Tenant 数据源所属租户。仅参与连接池 Key 派生（不参与 DSN），用于按命名
+    // 空间隔离连接会话：同一实例在不同租户下派生不同 Key、绝不共用连接。
+    Tenant string
 }
 ```
 
@@ -1052,10 +1052,10 @@ type RedisPool struct {
 ### func [NewRedisPool](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/redis.go#L99>)
 
 ```go
-func NewRedisPool(opts *redis.Options, namespace string) *RedisPool
+func NewRedisPool(opts *redis.Options, tenant string) *RedisPool
 ```
 
-NewRedisPool 注入一份 redis 实例配置并返回其池句柄，连接池 Key 含命名空间维度。 client 惰性创建（借出时才建立），构造本身不触发网络连接。 命名空间维度用于按命名空间隔离连接会话：同一实例在不同命名空间下派生不同 Key、 绝不共用连接（隔离连接与凭据）。redis vtable 接入必须归属命名空间，故仅提供此带 命名空间的构造器。
+NewRedisPool 注入一份 redis 实例配置并返回其池句柄，连接池 Key 含租户维度。 client 惰性创建（借出时才建立），构造本身不触发网络连接。 租户维度用于按租户隔离连接会话：同一实例在不同租户下派生不同 Key、 绝不共用连接（隔离连接与凭据）。redis vtable 接入必须归属租户，故仅提供此带 租户的构造器。
 
 <a name="RedisPool.Acquire"></a>
 ### func \(\*RedisPool\) [Acquire](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/redis.go#L116>)
@@ -1180,8 +1180,8 @@ SQLiteFileConfig 描述一个 SQLite 文件实例的接入配置。 Path 是通�
 type SQLiteFileConfig struct {
     // Path 已 Materialize 的数据库明文文件绝对路径，如 /dev/shm/…sqlite；查询限定于该文件。
     Path string
-    // Namespace 数据源所属命名空间，仅参与连接池 Key 派生（不参与连接串）。
-    Namespace string
+    // Tenant 数据源所属租户，仅参与连接池 Key 派生（不参与连接串）。
+    Tenant string
 }
 ```
 
@@ -1246,7 +1246,7 @@ NewSQLiteFilePool 注入一个 SQLite 文件实例并返回其池句柄。db 惰
 <a name="SQLiteFileTableConfig"></a>
 ## type [SQLiteFileTableConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L182-L188>)
 
-SQLiteFileTableConfig 描述一个 SQLite 文件业务表数据源的前端配置。 .db 文件由前端上传、经 S3 对象存储加密持久化（对象键由命名空间\+数据源名派生，见 SQLiteObjectKey）；Table 为该文件内要暴露的表，注册时经 PRAGMA table\_info 自省。
+SQLiteFileTableConfig 描述一个 SQLite 文件业务表数据源的前端配置。 .db 文件由前端上传、经 S3 对象存储加密持久化（对象键由租户\+数据源名派生，见 SQLiteObjectKey）；Table 为该文件内要暴露的表，注册时经 PRAGMA table\_info 自省。
 
 ```go
 type SQLiteFileTableConfig struct {

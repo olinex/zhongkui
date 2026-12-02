@@ -21,7 +21,7 @@ User 表示系统用户实体
 | updated_at | time.Time | 是 | - | 更新时间 |
 | deleted_at | *time.Time | 是 | - | 软删除时间 |
 | union_id | UUID | 是 | - | UnionID 是用户的全局唯一标识符 使用 HexUUID 类型存储，确保在整个系统中的唯一性 |
-| owner_namespace | VARCHAR(64) | 是 | - | OwnerNamespace 是账号归属命名空间 system 表示平台账号，租户命名空间表示由该租户管理的账号；账号归属与成员关系相互独立 |
+| owner_tenant | VARCHAR(64) | 是 | - | OwnerTenant 是账号归属租户 system 表示平台账号，租户表示由该租户管理的账号；账号归属与成员关系相互独立 |
 | nickle_name | VARCHAR(64) | 是 | - | NickleName 是用户的昵称 用于显示和个性化标识，长度限制为 64 个字符 |
 | username | VARCHAR(64) | 是 | - | Username 是用户的登录用户名 必须唯一，用于用户登录认证，长度限制为 64 个字符 |
 | password | BYTEA | 是 | - | Password 是用户的加密密码 使用 bcrypt 算法加密后，再通过 AES-GCM 加密存储 |
@@ -31,14 +31,14 @@ User 表示系统用户实体
 | frontend_config_hash | CHAR(64) | 是 | - | FrontendConfigHash 是前端配置内容的 SHA-256 十六进制摘要 配合 FrontendConfigVersion 实现跨浏览器端更新时的乐观锁并发校验 |
 | frontend_config_version | BIGINT | 是 | - | FrontendConfigVersion 是前端配置的版本号 每次成功同步递增 1，用于检测多浏览器端登录时的更新竞态 |
 | frontend_config_sync_enabled | BOOLEAN | 是 | - | FrontendConfigSyncEnabled 表示是否开启前端配置同步 由用户个人资料页的开关控制，关闭时后端拒绝接收配置上传 |
-| current_namespace | VARCHAR(32) | 是 | - | CurrentNamespace 是用户最近选择的命名空间，NULL 表示尚未选择。 登录后前端优先落在该命名空间（其次才是可见集合里的 default / 首个可用项）， 它是服务端权威来源，不依赖可关闭的前端配置同步。 列上带 REFERENCES namespaces(name) ON DELETE SET NULL：租户被删除时偏好自动清空， 故字段为指针（用 NULL 表达「无偏好」，区别于空串）。读取侧仍按可见集合校正——租户可能只是被 暂停，或被移出成员关系。 |
+| current_tenant | VARCHAR(32) | 是 | - | CurrentTenant 是用户最近选择的租户，NULL 表示尚未选择。 登录后前端优先落在该租户（其次才是可见集合里的 default / 首个可用项）， 它是服务端权威来源，不依赖可关闭的前端配置同步。 列上带 REFERENCES tenants(name) ON DELETE SET NULL：租户被删除时偏好自动清空， 故字段为指针（用 NULL 表达「无偏好」，区别于空串）。读取侧仍按可见集合校正——租户可能只是被 暂停，或被移出成员关系。 |
 
 ## 索引与外键
 
 - 主键：`id`
 - 唯一索引：`username`
 - 唯一索引：`email`
-- 普通索引：`owner_namespace`
+- 普通索引：`owner_tenant`
 
 ## 相关参考
 

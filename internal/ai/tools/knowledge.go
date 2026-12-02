@@ -1,10 +1,10 @@
 // Package tools 提供 AI 助手内置工具（builtin tools）的实现注册表：按工具名解析为 eino
 // tool.BaseTool 并注入 DB / 日志等运行期依赖；工具元信息与出厂种子在别处声明，本包只承载实现。
 //
-// 本文件实现内置工具 knowledge_search：Agent 在工具循环中按需对当前命名空间的知识库做一次语义
+// 本文件实现内置工具 knowledge_search：Agent 在工具循环中按需对当前租户的知识库做一次语义
 // 检索，可依据上一轮结果改写查询多次调用，从而由模型自行编排检索时机与查询语句。工具本身无状态：
 // 检索器接口 KnowledgeSearcher 与命中条目 KnowledgeHit 声明在本包，由 internal/ai 适配实现
-// （internal/ai 单向依赖本包，故接口与类型必须留在本包内以避免导入环）；命名空间与文档限定由适配
+// （internal/ai 单向依赖本包，故接口与类型必须留在本包内以避免导入环）；租户与文档限定由适配
 // 器持有，模型入参只有 query，无法越权改变租户范围。检索器与单条内容截断长度经 ctx 注入，取不到
 // 时工具返回英文错误。参数 schema 由 eino 的 tool/utils.InferTool 按入参结构体推导。
 
@@ -57,9 +57,9 @@ type KnowledgeHit struct {
 }
 
 // KnowledgeSearcher 是知识检索器接口：由上层（internal/ai）的适配器实现，
-// 内部调用 Retriever.Retrieve（命名空间与文档限定由适配器持有，模型入参不参与）。
+// 内部调用 Retriever.Retrieve（租户与文档限定由适配器持有，模型入参不参与）。
 type KnowledgeSearcher interface {
-	// Search 按查询语句与可选分区过滤检索当前运行命名空间的知识库并返回命中条目。
+	// Search 按查询语句与可选分区过滤检索当前运行租户的知识库并返回命中条目。
 	Search(ctx context.Context, query string, format docconv.Format) ([]KnowledgeHit, error)
 }
 
@@ -85,7 +85,7 @@ func knowledgeRuntimeFrom(ctx context.Context) (KnowledgeRuntime, bool) {
 }
 
 // knowledgeSearchArgs 是 knowledge_search 的 JSON 入参形态：query 必填，format 可选（限定知识
-// 分区），命名空间、文档限定与 topK 等均不暴露给模型。
+// 分区），租户、文档限定与 topK 等均不暴露给模型。
 type knowledgeSearchArgs struct {
 	// Query 检索查询语句（必填，去空白后非空）
 	Query string `json:"query" jsonschema_description:"用于检索知识库的查询语句，必须非空。"`
@@ -128,7 +128,7 @@ var knowledgeSearchTool = mustInferTool(
 		"请在相应位置标注 [citation]（多处来源写作 [1][2]），编号只能取自该字段。"+
 		"需要查询平台原生接口的用途、入参或出参字段时，传 format=native_api；"+
 		"查询已迁移数据表时传 format=schema；查询平台能力地图与能力明细时传 format=capability。"+
-		"检索范围（命名空间与文档）由本次运行固定，调用无法改变。",
+		"检索范围（租户与文档）由本次运行固定，调用无法改变。",
 	func(ctx context.Context, in knowledgeSearchArgs) (knowledgeSearchResult, error) {
 		query := strings.TrimSpace(in.Query)
 		if query == "" {

@@ -1,34 +1,42 @@
 <template>
   <main-layout current-nav="admin">
     <template #body>
-      <search-table
-        ref="searchTableRef"
-        :list-request="userListGet"
-        :options-request="userListOptions"
-        :actions="getActions"
-        :batch-actions="getBatchActions"
-        :create="openCreateDialogAction"
-        :perms="{
-          create: Perm.admin.user.create,
-          actions: {
-            resetPassword: Perm.admin.user.resetPassword,
-            resetFrontendConfig: Perm.admin.user.resetFrontendConfig,
-            activate: Perm.admin.user.activate,
-            deactivate: Perm.admin.user.deactivate,
-          },
-        }"
-        :project-fields="projectFields"
-        model-name="user"
-      >
-        <!-- 启用列：开关即时写入，写入期间按行显示 loading 并禁用，失败回退，
-             避免重复切换同一行 -->
-        <template #cell-active="{ item }">
-          <enabled-switch-cell
-            v-model="item.active"
-            :request="(enabled: boolean) => userSetActive(item.unionID, enabled)"
-          />
+      <!-- 账号治理分两个 tab：用户（本租户可见账号与其成员关系）、邀请记录（签发/撤销租户邀请） -->
+      <tab-view v-model="activeTab" :items="tabs">
+        <template #users>
+          <search-table
+            ref="searchTableRef"
+            :list-request="userListGet"
+            :options-request="userListOptions"
+            :actions="getActions"
+            :batch-actions="getBatchActions"
+            :create="openCreateDialogAction"
+            :perms="{
+              create: Perm.admin.user.create,
+              actions: {
+                resetPassword: Perm.admin.user.resetPassword,
+                resetFrontendConfig: Perm.admin.user.resetFrontendConfig,
+                activate: Perm.admin.user.activate,
+                deactivate: Perm.admin.user.deactivate,
+              },
+            }"
+            :project-fields="projectFields"
+            model-name="user"
+          >
+            <!-- 启用列：开关即时写入，写入期间按行显示 loading 并禁用，失败回退，
+                 避免重复切换同一行 -->
+            <template #cell-active="{ item }">
+              <enabled-switch-cell
+                v-model="item.active"
+                :request="(enabled: boolean) => userSetActive(item.unionID, enabled)"
+              />
+            </template>
+          </search-table>
         </template>
-      </search-table>
+        <template #invitations>
+          <invitation-panel />
+        </template>
+      </tab-view>
       <confirm-dialog
         ref="batchConfirmRef"
         :title="$t('model.user.name')"
@@ -266,6 +274,7 @@ import { Perm } from "@/perms";
 import type { BatchActions, ItemActions, TableHeader } from "@/components/@types/table";
 import TempEditableDialog from "@/components/forms/TempEditableDialog.vue";
 import { useAppStore } from "@/stores/app";
+import { useUserStore } from "@/stores/user";
 import type { UserDetailOut } from "./@types";
 import type { BatchResultOut, UserPasswordResetOut } from "@/apis/@types/admin";
 import i18n from "@/utils/i18n";
@@ -273,6 +282,19 @@ import { BackendDataType, SearchAction } from "@/types";
 import { useForm } from "vee-validate";
 import { adminResetPasswordSchema, changeProfileSchema, createUserSchema } from "@/schemas/user";
 import { vuetifyCfg } from "@/utils/form";
+
+// tabs 账号治理的两个面板：用户（默认）与邀请记录。
+// 邀请记录按 invitation/list 权限裁剪——无该权限的账号看不到该面板，而不是看到空表；
+// 面板内的签发改由 invitation/create 权限控制。
+const activeTab = ref("users");
+const tabs = computed(() => {
+  const items = [{ key: "users", label: i18n.global.t("model.user.name") }];
+  const userStore = useUserStore();
+  if (userStore.can(Perm.admin.invitation.list.obj, Perm.admin.invitation.list.act)) {
+    items.push({ key: "invitations", label: i18n.global.t("title.invitationList") });
+  }
+  return items;
+});
 
 const { defineField, handleSubmit, meta, resetForm } = useForm({
   validationSchema: changeProfileSchema,
@@ -300,8 +322,8 @@ const createDialogRef = useTemplateRef("createDialogRef");
 const editDialogRef = useTemplateRef("editDialogRef");
 const userPolicyHeaders: Array<TableHeader> = [
   {
-    key: "namespace",
-    title: i18n.global.t("model.policy.field.namespace"),
+    key: "tenant",
+    title: i18n.global.t("model.policy.field.tenant"),
     align: "start",
     type: BackendDataType.STRING,
     sortable: false,
@@ -593,7 +615,7 @@ const resetPasswordSubmit = resetPasswordForm.handleSubmit(async () => {
 });
 
 // refreshUserGroups 重新拉取用户详情并回填当前编辑弹窗的成员关系。
-// 加入 / 移出接口只返回操作结果，成员关系的命名空间由后端按用户组归属推导，
+// 加入 / 移出接口只返回操作结果，成员关系的租户由后端按用户组归属推导，
 // 故以详情接口的结果为准，避免前端拼装出与后端不一致的成员行。
 const refreshUserGroups = async (
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

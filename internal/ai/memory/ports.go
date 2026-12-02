@@ -14,9 +14,9 @@ import (
 // 会话持久化实现。
 type Sessions interface {
 	// ListMessagesAfter 读取会话内序号大于 afterSeq 的消息
-	ListMessagesAfter(ctx context.Context, sessionID uint, namespaceName string, userID uint, afterSeq uint) ([]*ai.AgentMessage, error)
+	ListMessagesAfter(ctx context.Context, sessionID uint, tenantName string, userID uint, afterSeq uint) ([]*ai.AgentMessage, error)
 	// ContextTokens 读取会话上下文已测得的 token 总量
-	ContextTokens(ctx context.Context, sessionID uint, namespaceName string, userID uint) (int, error)
+	ContextTokens(ctx context.Context, sessionID uint, tenantName string, userID uint) (int, error)
 	// UpdateSummaryAndCheckpoint 写回滚动摘要并推进摘要游标
 	UpdateSummaryAndCheckpoint(ctx context.Context, session *ai.AgentSession, summary string, uptoSeq uint, reason string, metrics contract.CompactionMetrics) error
 }

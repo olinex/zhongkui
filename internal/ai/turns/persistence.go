@@ -25,14 +25,14 @@ func (l *genericSessionLoop[M]) appendUserMessage(ctx context.Context, sess *mod
 		return nil, errors.WithStack(err)
 	}
 	row := &modelsai.AgentMessage{
-		SessionID:     sess.ID,
-		NamespaceName: sess.NamespaceName,
-		UserID:        sess.UserID,
-		Role:          modelsai.MessageRoleUser,
-		MessageKind:   msgops.APIModeOf[M](),
-		Payload:       serializer.NewCrypto(payload),
-		SkillID:       modelsai.SkillIDColumn(item.SkillID),
-		SkillName:     item.SkillName,
+		SessionID:   sess.ID,
+		TenantName:  sess.TenantName,
+		UserID:      sess.UserID,
+		Role:        modelsai.MessageRoleUser,
+		MessageKind: msgops.APIModeOf[M](),
+		Payload:     serializer.NewCrypto(payload),
+		SkillID:     modelsai.SkillIDColumn(item.SkillID),
+		SkillName:   item.SkillName,
 	}
 	return l.deps.Sessions.AppendNativeMessage(ctx, row)
 }
@@ -70,12 +70,12 @@ func (l *genericSessionLoop[M]) persistIntermediates(ctx context.Context, sess *
 			continue
 		}
 		row := &modelsai.AgentMessage{
-			SessionID:     sess.ID,
-			NamespaceName: sess.NamespaceName,
-			UserID:        sess.UserID,
-			Role:          persistedRole[M](msg),
-			MessageKind:   msgops.APIModeOf[M](),
-			Payload:       serializer.NewCrypto(payload),
+			SessionID:   sess.ID,
+			TenantName:  sess.TenantName,
+			UserID:      sess.UserID,
+			Role:        persistedRole[M](msg),
+			MessageKind: msgops.APIModeOf[M](),
+			Payload:     serializer.NewCrypto(payload),
 		}
 		if i == lastAssistantIdx {
 			row.Phase = phase
@@ -106,13 +106,13 @@ func (l *genericSessionLoop[M]) ensureAnchor(ctx context.Context, sess *modelsai
 	// 锚点不携带原生内容：它只把挂起的交互/运行绑定到一条 assistant 记录上，
 	// 因此历史重放会跳过它。
 	row := &modelsai.AgentMessage{
-		SessionID:     sess.ID,
-		NamespaceName: sess.NamespaceName,
-		UserID:        sess.UserID,
-		Role:          modelsai.MessageRoleAssistant,
-		MessageKind:   msgops.APIModeOf[M](),
-		Payload:       serializer.NewCrypto(nil),
-		Phase:         modelsai.AgentRunPhaseSuspended,
+		SessionID:   sess.ID,
+		TenantName:  sess.TenantName,
+		UserID:      sess.UserID,
+		Role:        modelsai.MessageRoleAssistant,
+		MessageKind: msgops.APIModeOf[M](),
+		Payload:     serializer.NewCrypto(nil),
+		Phase:       modelsai.AgentRunPhaseSuspended,
 	}
 	appended, err := l.deps.Sessions.AppendNativeMessage(ctx, row)
 	if err != nil {
@@ -136,13 +136,13 @@ func (l *genericSessionLoop[M]) persistInteractions(ctx context.Context, sess *m
 			continue
 		}
 		row := &modelsai.AgentInteraction{
-			SessionID:     sess.ID,
-			NamespaceName: sess.NamespaceName,
-			UserID:        sess.UserID,
-			MessageID:     messageID,
-			Kind:          interactionKind(interaction.Kind),
-			Status:        interactionStatus(interaction),
-			Payload:       serializer.NewCrypto(payload),
+			SessionID:  sess.ID,
+			TenantName: sess.TenantName,
+			UserID:     sess.UserID,
+			MessageID:  messageID,
+			Kind:       interactionKind(interaction.Kind),
+			Status:     interactionStatus(interaction),
+			Payload:    serializer.NewCrypto(payload),
 		}
 		if _, err := l.deps.Sessions.AppendInteraction(ctx, row); err != nil {
 			l.warnf(ctx, "turns: append interaction failed: %v", err)
@@ -164,7 +164,7 @@ func (l *genericSessionLoop[M]) saveSuspendedRun(ctx context.Context, sess *mode
 		citations = nil
 	}
 	run := &modelsai.AgentRun{
-		NamespaceName:    sess.NamespaceName,
+		TenantName:       sess.TenantName,
 		UserID:           sess.UserID,
 		SessionID:        sess.ID,
 		Status:           modelsai.AgentRunStatusPending,

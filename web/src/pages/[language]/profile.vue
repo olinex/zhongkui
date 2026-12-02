@@ -15,7 +15,9 @@
         >
           <template #body>
             <v-form>
-              <v-row density="compact">
+              <!-- 开关与日期字段同行：居中在行上声明（与 LLM 模型 / MCP 服务面板同一「开关 + 字段」组合一致）；
+                   若只在开关列上声明 align-self-center，字段列仍按拉伸铺满行高，开关会比字段控件低 8px -->
+              <v-row density="compact" class="align-center">
                 <v-col cols="9">
                   <datetime-field
                     v-model="expiredAt"
@@ -23,7 +25,7 @@
                     :label="$t('model.accessKey.field.expiredAt')"
                   />
                 </v-col>
-                <v-col cols="3" class="align-self-center">
+                <v-col cols="3">
                   <v-switch
                     v-model="enabled"
                     v-bind="enabledProps"
@@ -46,6 +48,19 @@
                   />
                 </v-col>
               </v-row>
+              <!-- 生效租户：密钥的权限上限，只在勾选租户内可用；可选项为本人成员范围内的租户 -->
+              <v-row density="compact">
+                <v-col cols="12">
+                  <v-select
+                    v-model="tenants"
+                    v-bind="tenantsProps"
+                    :items="availableTenants"
+                    :label="$t('model.accessKey.field.tenants')"
+                    multiple
+                    chips
+                  />
+                </v-col>
+              </v-row>
               <v-row density="compact">
                 <v-col cols="12">
                   <v-textarea
@@ -60,22 +75,29 @@
           </template>
         </temp-editable-dialog>
 
-        <!-- 修改可用领域：领域决定密钥能用于哪些对外服务，调整后立即生效 -->
+        <!-- 修改租户与领域：两者都是密钥的可用范围，调整后立即生效（后端为整体替换语义） -->
         <temp-editable-dialog
-          ref="editDomainsDialogRef"
-          :title="$t('title.accessKeyDomains')"
-          :confirm-disabled="editDomains.length === 0"
+          ref="editScopeDialogRef"
+          :title="$t('title.accessKeyScope')"
+          :confirm-disabled="editDomains.length === 0 || editTenants.length === 0"
           prepend-icon="mdi-shield-edit-outline"
           force-editable
-          @confirm="accessKeyDomainsUpdateAction"
+          @confirm="accessKeyScopeUpdateAction"
         >
           <template #body>
+            <v-select
+              v-model="editTenants"
+              :items="availableTenants"
+              :label="$t('model.accessKey.field.tenants')"
+              :hint="$t('profile.accessKeyScopeHint')"
+              persistent-hint
+              multiple
+              chips
+            />
             <v-select
               v-model="editDomains"
               :items="domainOptions"
               :label="$t('model.accessKey.field.domains')"
-              :hint="$t('profile.accessKeyDomainsHint')"
-              persistent-hint
               item-title="title"
               item-value="value"
               multiple
@@ -262,14 +284,14 @@
                 <v-expansion-panel eager>
                   <expansion-panel-title
                     icon="mdi-account-plus-outline"
-                    :title="$t('title.namespaceInvitation')"
-                    :subtitle="$t('profile.namespaceInvitationSubtitle')"
+                    :title="$t('title.tenantInvitation')"
+                    :subtitle="$t('profile.tenantInvitationSubtitle')"
                   />
                   <v-expansion-panel-text>
                     <v-text-field
                       v-model="invitationCodeInput"
-                      :label="$t('model.namespace.field.invitationCode')"
-                      :hint="$t('profile.namespaceInvitationHint')"
+                      :label="$t('model.tenant.field.invitationCode')"
+                      :hint="$t('profile.tenantInvitationHint')"
                       persistent-hint
                       clearable
                     />
@@ -331,7 +353,7 @@
                             <v-btn
                               variant="text"
                               prepend-icon="mdi-shield-edit-outline"
-                              @click="openEditDomainsDialogAction(key)"
+                              @click="openEditScopeDialogAction(key)"
                             >
                               {{ $t("action.edit") }}
                             </v-btn>
@@ -349,6 +371,21 @@
                             class="text-body-medium on-surface-variant mt-2"
                           >
                             {{ key.description }}
+                          </div>
+                          <!-- 生效租户独占一行：密钥只在这些租户内可用（权限上限） -->
+                          <div
+                            v-if="(key.tenants ?? []).length > 0"
+                            class="d-flex flex-wrap ga-2 mt-2"
+                          >
+                            <v-chip
+                              v-for="tenant in key.tenants ?? []"
+                              :key="tenant"
+                              density="compact"
+                              color="primary"
+                              prepend-icon="mdi-alpha-n-box-outline"
+                            >
+                              {{ tenant }}
+                            </v-chip>
                           </div>
                           <!-- 可用领域独占一行：决定该密钥能用于哪些对外服务（管理端 Web / 采集端上报） -->
                           <div
@@ -518,7 +555,7 @@ const appStore = useAppStore();
 const userStore = useUserStore();
 const configSyncStore = useConfigSyncStore();
 const createAccessDialogRef = useTemplateRef("createAccessDialogRef");
-const editDomainsDialogRef = useTemplateRef("editDomainsDialogRef");
+const editScopeDialogRef = useTemplateRef("editScopeDialogRef");
 const confirmDialogRef = useTemplateRef("confirmDialogRef");
 
 const profileForm = useForm({
@@ -555,6 +592,7 @@ const [newPasswordAgain, newPasswordAgainProps] = pwdResetForm.defineField(
 const [enabled, enabledProps] = accessKeyCreateForm.defineField("enabled", vuetifyCfg);
 const [description, descriptionProps] = accessKeyCreateForm.defineField("description", vuetifyCfg);
 const [domains, domainsProps] = accessKeyCreateForm.defineField("domains", vuetifyCfg);
+const [tenants, tenantsProps] = accessKeyCreateForm.defineField("tenants", vuetifyCfg);
 const [expiredAt, expiredAtProps] = accessKeyCreateForm.defineField("expiredAt", vuetifyCfg);
 
 // domainOptions 是可用领域的多选项：取值与后端领域清单一致（web / reporter），
@@ -563,6 +601,10 @@ const domainOptions = computed(() => [
   { value: "web", title: i18n.global.t("model.accessKey.domain.web") },
   { value: "reporter", title: i18n.global.t("model.accessKey.domain.reporter") },
 ]);
+
+// availableTenants 是可选为生效租户的租户清单：与顶部租户切换器同源（本人成员范围内的可见租户）；
+// 后端会再校验存在性与成员关系，超范围的选择会被拒绝。
+const availableTenants = ref([] as string[]);
 
 const accessKeys = ref([] as accessKeyOut[]);
 
@@ -573,6 +615,7 @@ const createdAccessKeySecret = ref("");
 
 onMounted(() => {
   accessKeyListGetAction();
+  availableTenantsGetAction();
 });
 
 const goBack = () => {
@@ -590,12 +633,14 @@ const openConfirmDialogAction = (key: accessKeyOut) => {
 };
 
 const openCreateAccessDialogAction = () => {
-  // 打开动作里原子复位全部字段：默认启用、不限过期时间、描述与领域留空（领域必须手动选择）
+  // 打开动作里原子复位全部字段：默认启用、不限过期时间、描述与领域留空（领域必须手动选择）；
+  // 生效租户默认取当前租户，用户可按成员范围改选，不提供「不限租户」的隐式默认
   const defaults = {
     enabled: true,
     expiredAt: null,
     description: "",
     domains: [],
+    tenants: [appStore.tenant],
   };
   accessKeyCreateForm.resetForm({ values: defaults });
   createAccessDialogRef.value?.open(defaults);
@@ -609,23 +654,25 @@ const accessKeyDomainLabel = (domain: string): string => {
   return label === key ? domain : label;
 };
 
-// 可用领域编辑态：editingAccessKey 指向正在编辑的行，editDomains 为弹窗内的临时勾选值
+// 可用范围编辑态：editingAccessKey 指向正在编辑的行，editTenants / editDomains 为弹窗内的临时勾选值
 const editingAccessKey = ref<accessKeyOut | null>(null);
+const editTenants = ref<string[]>([]);
 const editDomains = ref<string[]>([]);
 
-const openEditDomainsDialogAction = (key: accessKeyOut) => {
+const openEditScopeDialogAction = (key: accessKeyOut) => {
   editingAccessKey.value = key;
+  editTenants.value = [...(key.tenants ?? [])];
   editDomains.value = [...(key.domains ?? [])];
-  editDomainsDialogRef.value?.open({});
+  editScopeDialogRef.value?.open({});
 };
 
-const accessKeyDomainsUpdateAction = async (): Promise<void> => {
+const accessKeyScopeUpdateAction = async (): Promise<void> => {
   const key = editingAccessKey.value;
   if (key === null) {
     return;
   }
   await getResponse<accessKeyOut>(
-    accessKeyUpdate(key.id, { domains: editDomains.value }),
+    accessKeyUpdate(key.id, { domains: editDomains.value, tenants: editTenants.value }),
     async (rsp) => {
       // 就地替换该行（返回体为该密钥最新状态），避免整表刷新
       const index = accessKeys.value.findIndex((item) => item.id === key.id);
@@ -741,6 +788,11 @@ const accessKeyListGetAction = async () => {
   );
 };
 
+// availableTenantsGetAction 拉取可选为生效租户的租户清单：供创建与编辑弹窗的租户多选使用
+const availableTenantsGetAction = async () => {
+  availableTenants.value = await userStore.getAvailableTenants();
+};
+
 const configSyncEnabledChange = async (enabled: boolean | null): Promise<void> => {
   await configSyncStore.setEnabled(enabled === true);
 };
@@ -751,6 +803,7 @@ const accessKeyCreateAction = accessKeyCreateForm.handleSubmit(async (values): P
       enabled: values.enabled,
       description: values.description,
       domains: (values.domains ?? []) as string[],
+      tenants: (values.tenants ?? []) as string[],
       expiredAt: values.expiredAt,
     }),
     async (rsp) => {
@@ -797,7 +850,7 @@ const accessKeyRemoveAction = async (key: accessKeyOut): Promise<void> => {
 };
 
 // ---- 邀请码兑换 ----
-// 兑换成功后立即刷新授权快照：新加入的命名空间要出现在右上角切换器中，
+// 兑换成功后立即刷新授权快照：新加入的租户要出现在右上角切换器中，
 // 否则用户会以为兑换没生效
 const invitationCodeInput = ref("");
 const redeemingInvitation = ref(false);
@@ -808,14 +861,14 @@ const redeemInvitationAction = async (): Promise<void> => {
     return;
   }
   redeemingInvitation.value = true;
-  await getResponse<{ namespace: string; groupName: string }>(
+  await getResponse<{ tenant: string; groupName: string }>(
     invitationRedeem(code),
     async (rsp) => {
       invitationCodeInput.value = "";
       await userStore.refreshAuthorization();
       appStore.notify({
-        text: i18n.global.t("profile.namespaceInvitationRedeemed", {
-          namespace: rsp.data.namespace,
+        text: i18n.global.t("profile.tenantInvitationRedeemed", {
+          tenant: rsp.data.tenant,
           group: rsp.data.groupName,
         }),
         timeout: 5000,

@@ -104,9 +104,9 @@ func newTestReassemblerWithHandshakeWithoutBuffer(_ *testing.T, sessionID byte) 
 	serverAddr := net.ParseIP("10.0.0.1")
 
 	meta := &n.BaseMeta{
-		Namespace: "test-ns",
-		Capture:   "test-cap",
-		Version:   "1.0",
+		Tenant:  "test-ns",
+		Capture: "test-cap",
+		Version: "1.0",
 		SessionID: [16]byte{0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF,
 			0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF},
 	}

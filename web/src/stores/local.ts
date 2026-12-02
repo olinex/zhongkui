@@ -7,7 +7,7 @@ const THEME_STORAGE_KEY: string = "theme";
 export const DARK_THEME: string = "dark";
 export const LIGHT_THEME: string = "light";
 
-const NAMESPACE_KEY: string = "namespace";
+const TENANT_KEY: string = "tenant";
 export const DEFAULT_NAMESAPCE: string = "default";
 
 const JWT_KEY: string = "jwtoken";
@@ -54,11 +54,11 @@ export const localManager = {
     }
   },
 
-  getNamespace(): string {
-    return localStorage.getItem(NAMESPACE_KEY) || DEFAULT_NAMESAPCE;
+  getTenant(): string {
+    return localStorage.getItem(TENANT_KEY) || DEFAULT_NAMESAPCE;
   },
-  setNamespace(namespace: string) {
-    localStorage.setItem(NAMESPACE_KEY, namespace);
+  setTenant(tenant: string) {
+    localStorage.setItem(TENANT_KEY, tenant);
   },
 
   getNavPinned(): boolean {

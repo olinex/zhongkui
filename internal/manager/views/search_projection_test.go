@@ -39,7 +39,7 @@ func searchProjectionCases() []projectionCase {
 		{"UserListGet", &views.UserListGetSearchIn{}, &admin.UserListOut{}},
 		{"RbacPolicyTemplateListGet", &views.RbacPolicyTemplateListGetSearchIn{}, &admin.RbacPolicyTemplateListOut{}},
 		{"GroupListGet", &views.GroupListGetSearchIn{}, &admin.GroupListOut{}},
-		{"NamespaceListGet", &views.NamespaceListGetSearchIn{}, &admin.NamespaceListOut{}},
+		{"TenantListGet", &views.TenantListGetSearchIn{}, &admin.TenantListOut{}},
 		{"CapturerListGet", &views.CapturerListGetSearchIn{}, &admin.CapturerListOut{}},
 		{"TagRuleListGet", &views.TagRuleListGetSearchIn{}, &tag.TagRuleListOut{}},
 		{"TagRuleSampleListGet", &views.TagRuleSampleListGetSearchIn{}, &tag.TagRuleSampleListOut{}},
@@ -152,12 +152,12 @@ func TestResolveSelectColumns(t *testing.T) {
 }
 
 // TestTrafficDetailInBinding 校验三个流量行详情接口的入参绑定契约：
-// 仅 id 必填；命名空间由 X-Namespace 中间件注入，请求体中的同名字段被忽略。
+// 仅 id 必填；租户由 X-Tenant 中间件注入，请求体中的同名字段被忽略。
 func TestTrafficDetailInBinding(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	convey.Convey("携带被忽略的 namespace 时应绑定成功", t, func() {
-		body := `{"namespace":"tenant-b","id":"0c0a2b3c4d5e6f708192a3b4c5d6e7f8"}`
+	convey.Convey("携带被忽略的 tenant 时应绑定成功", t, func() {
+		body := `{"tenant":"tenant-b","id":"0c0a2b3c4d5e6f708192a3b4c5d6e7f8"}`
 
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		c.Request = httptest.NewRequest(http.MethodPost, "/", bytes.NewBufferString(body))
@@ -169,7 +169,7 @@ func TestTrafficDetailInBinding(t *testing.T) {
 	})
 
 	convey.Convey("缺失 id 应绑定失败", t, func() {
-		body := `{"namespace":"default"}`
+		body := `{"tenant":"default"}`
 
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		c.Request = httptest.NewRequest(http.MethodPost, "/", bytes.NewBufferString(body))
@@ -179,7 +179,7 @@ func TestTrafficDetailInBinding(t *testing.T) {
 		convey.So(c.ShouldBindBodyWithJSON(&in), convey.ShouldNotBeNil)
 	})
 
-	convey.Convey("仅提供 id 应绑定成功（命名空间来自中间件）", t, func() {
+	convey.Convey("仅提供 id 应绑定成功（租户来自中间件）", t, func() {
 		body := `{"id":"0c0a2b3c4d5e6f708192a3b4c5d6e7f8"}`
 
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())

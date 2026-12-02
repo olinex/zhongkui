@@ -29,19 +29,19 @@ func createUserTestDB(t *testing.T) *database.DB {
 	return testdb.Core(t)
 }
 
-// setupUserTestRouterWithActor 创建带有数据库、命名空间与当前操作者的测试路由引擎
-func setupUserTestRouterWithActor(db *database.DB, namespace string, actor *core.User) *gin.Engine {
+// setupUserTestRouterWithActor 创建带有数据库、租户与当前操作者的测试路由引擎。
+// 策略引擎经 views.Deps（newAdminTestDeps）注入，不再经中间件放入请求上下文。
+func setupUserTestRouterWithActor(db *database.DB, tenant string, actor *core.User) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, namespace)
+		c.Set(middlewares.TenantCtxName, tenant)
 		if actor != nil {
 			c.Set(middlewares.UserCtxName, actor)
 		}
 		c.Next()
 	})
-	r.Use(middlewares.RbacPolicyMiddleware(newTestRbacEnforcer(db)))
 	return r
 }
 
@@ -54,7 +54,7 @@ func TestUserGroupIn_Struct(t *testing.T) {
 		data, err := json.Marshal(in)
 		So(err, ShouldBeNil)
 		So(string(data), ShouldContainSubstring, `"groupName":"audit"`)
-		So(string(data), ShouldNotContainSubstring, `"namespace"`)
+		So(string(data), ShouldNotContainSubstring, `"tenant"`)
 	})
 }
 
@@ -65,18 +65,18 @@ func TestUserBaseDetailOut_Struct(t *testing.T) {
 			BaseSoftDeleteItemOut: utils.BaseSoftDeleteItemOut{
 				BaseItemOut: utils.BaseItemOut{ID: 1001, CreatedAt: time.Now(), UpdatedAt: time.Now()},
 			},
-			UnionID:        serializer.NewHexUUIDv4(),
-			OwnerNamespace: base.DefaultNamespace,
-			NickleName:     "测试用户",
-			Username:       "testuser",
-			Email:          "test@example.com",
-			Active:         true,
+			UnionID:     serializer.NewHexUUIDv4(),
+			OwnerTenant: base.DefaultTenant,
+			NickleName:  "测试用户",
+			Username:    "testuser",
+			Email:       "test@example.com",
+			Active:      true,
 		}
-		So(detail.OwnerNamespace, ShouldEqual, base.DefaultNamespace)
+		So(detail.OwnerTenant, ShouldEqual, base.DefaultTenant)
 
 		data, err := json.Marshal(detail)
 		So(err, ShouldBeNil)
-		So(string(data), ShouldContainSubstring, `"ownerNamespace":"default"`)
+		So(string(data), ShouldContainSubstring, `"ownerTenant":"default"`)
 	})
 }
 
@@ -92,7 +92,7 @@ func TestUserDetailOut_Struct(t *testing.T) {
 				Active:     true,
 			},
 			Groups: []UserRbacPolicyDetailOut{
-				{V1: core.GroupKey(base.DefaultNamespace, "audit"), V2: base.DefaultNamespace},
+				{V1: core.GroupKey(base.DefaultTenant, "audit"), V2: base.DefaultTenant},
 			},
 		}
 		So(len(detail.Groups), ShouldEqual, 1)
@@ -104,12 +104,12 @@ func TestUserListOut_Struct(t *testing.T) {
 	Convey("测试 UserListOut 结构体", t, func() {
 		item := UserListOut{
 			UserBaseDetailOut: UserBaseDetailOut{
-				UnionID:        serializer.NewHexUUIDv4(),
-				OwnerNamespace: base.DefaultNamespace,
-				NickleName:     "赵六",
-				Username:       "zhaoliu",
-				Email:          "zhaoliu@example.com",
-				Active:         true,
+				UnionID:     serializer.NewHexUUIDv4(),
+				OwnerTenant: base.DefaultTenant,
+				NickleName:  "赵六",
+				Username:    "zhaoliu",
+				Email:       "zhaoliu@example.com",
+				Active:      true,
 			},
 			BaseTotalOut: utils.BaseTotalOut{Total: 150},
 		}
@@ -135,17 +135,17 @@ func TestUserCreateIn_Struct(t *testing.T) {
 	})
 }
 
-// TestUserCreate 测试创建用户时写入账号归属命名空间。
+// TestUserCreate 测试创建用户时写入账号归属租户。
 func TestUserCreate(t *testing.T) {
 	Convey("测试 UserCreate 函数", t, func() {
 		db := createUserTestDB(t)
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := setupUserTestRouterWithActor(db, base.DefaultNamespace, nil)
+		r := setupUserTestRouterWithActor(db, base.DefaultTenant, nil)
 		r.POST("/api/v1/admin/user/create", views.Bind(newAdminTestDeps(db, nil), UserCreate))
 
-		Convey("应写入账号归属命名空间且默认激活", func() {
+		Convey("应写入账号归属租户且默认激活", func() {
 			body := []byte(`{"username":"newuser","password":"Str0ngP@ssw0rd","nickleName":"新用户昵称测试","email":"new@example.com"}`)
 			w := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/user/create", bytes.NewReader(body))
@@ -155,7 +155,7 @@ func TestUserCreate(t *testing.T) {
 
 			var created core.User
 			So(db.First(&created, "username = ?", "newuser").Error, ShouldBeNil)
-			So(created.OwnerNamespace, ShouldEqual, base.DefaultNamespace)
+			So(created.OwnerTenant, ShouldEqual, base.DefaultTenant)
 			So(created.Active, ShouldBeTrue)
 		})
 
@@ -170,30 +170,30 @@ func TestUserCreate(t *testing.T) {
 	})
 }
 
-// TestUserDetailGet 测试用户详情可见性与成员关系命名空间过滤。
+// TestUserDetailGet 测试用户详情可见性与成员关系租户过滤。
 func TestUserDetailGet(t *testing.T) {
 	Convey("测试 UserDetailGet 函数", t, func() {
 		db := createUserTestDB(t)
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		actor := &core.User{UnionID: serializer.NewHexUUIDv4(), OwnerNamespace: base.SystemNamespace}
-		r := setupUserTestRouterWithActor(db, base.DefaultNamespace, actor)
+		actor := &core.User{UnionID: serializer.NewHexUUIDv4(), OwnerTenant: base.SystemTenant}
+		r := setupUserTestRouterWithActor(db, base.DefaultTenant, actor)
 		r.POST("/api/v1/admin/user/:unionID/get", views.Bind(newAdminTestDeps(db, nil), UserDetailGet))
 
-		Convey("归属本命名空间的用户可见，且只返回本命名空间成员关系", func() {
+		Convey("归属本租户的用户可见，且只返回本租户成员关系", func() {
 			target := &core.User{
-				UnionID:        serializer.NewHexUUIDv4(),
-				OwnerNamespace: base.DefaultNamespace,
-				NickleName:     "测试用户详情",
-				Username:       "userdetail",
-				Password:       serializer.NewCrypto([]byte("hashed_password")),
-				Email:          "detail@example.com",
-				Active:         true,
+				UnionID:     serializer.NewHexUUIDv4(),
+				OwnerTenant: base.DefaultTenant,
+				NickleName:  "测试用户详情",
+				Username:    "userdetail",
+				Password:    serializer.NewCrypto([]byte("hashed_password")),
+				Email:       "detail@example.com",
+				Active:      true,
 			}
 			db.Create(target)
-			db.Create(core.NewUserPolicy(target.UnionID, core.GroupKey(base.DefaultNamespace, "audit"), base.DefaultNamespace))
-			db.Create(core.NewUserPolicy(target.UnionID, core.GroupKey(base.SystemNamespace, "audit"), base.SystemNamespace))
+			db.Create(core.NewUserPolicy(target.UnionID, core.GroupKey(base.DefaultTenant, "audit"), base.DefaultTenant))
+			db.Create(core.NewUserPolicy(target.UnionID, core.GroupKey(base.SystemTenant, "audit"), base.SystemTenant))
 
 			w := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/user/"+target.UnionID.String()+"/get", nil)
@@ -204,20 +204,20 @@ func TestUserDetailGet(t *testing.T) {
 				Data UserDetailOut `json:"data"`
 			}
 			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
-			So(resp.Data.OwnerNamespace, ShouldEqual, base.DefaultNamespace)
+			So(resp.Data.OwnerTenant, ShouldEqual, base.DefaultTenant)
 			So(len(resp.Data.Groups), ShouldEqual, 1)
-			So(resp.Data.Groups[0].V2, ShouldEqual, base.DefaultNamespace)
+			So(resp.Data.Groups[0].V2, ShouldEqual, base.DefaultTenant)
 		})
 
-		Convey("其他命名空间且无成员关系的用户不可见", func() {
+		Convey("其他租户且无成员关系的用户不可见", func() {
 			target := &core.User{
-				UnionID:        serializer.NewHexUUIDv4(),
-				OwnerNamespace: base.SystemNamespace,
-				NickleName:     "不可见用户",
-				Username:       "invisible",
-				Password:       serializer.NewCrypto([]byte("hashed_password")),
-				Email:          "invisible@example.com",
-				Active:         true,
+				UnionID:     serializer.NewHexUUIDv4(),
+				OwnerTenant: base.SystemTenant,
+				NickleName:  "不可见用户",
+				Username:    "invisible",
+				Password:    serializer.NewCrypto([]byte("hashed_password")),
+				Email:       "invisible@example.com",
+				Active:      true,
 			}
 			db.Create(target)
 
@@ -229,26 +229,26 @@ func TestUserDetailGet(t *testing.T) {
 	})
 }
 
-// TestUserSetActive 测试批量启停用户附加归属命名空间条件。
+// TestUserSetActive 测试批量启停用户附加归属租户条件。
 func TestUserSetActive(t *testing.T) {
 	Convey("测试 UserBatchSetActive 函数", t, func() {
 		db := createUserTestDB(t)
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		actor := &core.User{UnionID: serializer.NewHexUUIDv4(), OwnerNamespace: base.DefaultNamespace}
-		r := setupUserTestRouterWithActor(db, base.DefaultNamespace, actor)
+		actor := &core.User{UnionID: serializer.NewHexUUIDv4(), OwnerTenant: base.DefaultTenant}
+		r := setupUserTestRouterWithActor(db, base.DefaultTenant, actor)
 		r.POST("/api/v1/admin/user/deactivate", views.Bind(newAdminTestDeps(db, nil), UserBatchSetActive(false)))
 
-		Convey("应停用归属本命名空间的用户", func() {
+		Convey("应停用归属本租户的用户", func() {
 			target := &core.User{
-				UnionID:        serializer.NewHexUUIDv4(),
-				OwnerNamespace: base.DefaultNamespace,
-				NickleName:     "待禁用用户",
-				Username:       "activeuser",
-				Password:       serializer.NewCrypto([]byte("hashed_password")),
-				Email:          "active@example.com",
-				Active:         true,
+				UnionID:     serializer.NewHexUUIDv4(),
+				OwnerTenant: base.DefaultTenant,
+				NickleName:  "待禁用用户",
+				Username:    "activeuser",
+				Password:    serializer.NewCrypto([]byte("hashed_password")),
+				Email:       "active@example.com",
+				Active:      true,
 			}
 			db.Create(target)
 
@@ -275,26 +275,26 @@ func TestUserBatchSetActiveFailureReason(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		// 操作者非超级管理员，目标为超级管理员：账号级操作被拒绝
-		actor := &core.User{UnionID: serializer.NewHexUUIDv4(), OwnerNamespace: base.DefaultNamespace}
+		actor := &core.User{UnionID: serializer.NewHexUUIDv4(), OwnerTenant: base.DefaultTenant}
 		target := &core.User{
-			UnionID:        serializer.NewHexUUIDv4(),
-			OwnerNamespace: base.DefaultNamespace,
-			NickleName:     "超级管理员",
-			Username:       "superuser",
-			Password:       serializer.NewCrypto([]byte("hashed_password")),
-			Email:          "superuser@example.com",
-			Active:         true,
+			UnionID:     serializer.NewHexUUIDv4(),
+			OwnerTenant: base.DefaultTenant,
+			NickleName:  "超级管理员",
+			Username:    "superuser",
+			Password:    serializer.NewCrypto([]byte("hashed_password")),
+			Email:       "superuser@example.com",
+			Active:      true,
 		}
 		So(db.Create(target).Error, ShouldBeNil)
 		// enforcer 在路由装配时加载策略，故成员关系须先于路由创建
 		So(db.Create(&core.RbacPolicy{
 			Ptype: base.GroupLabel,
 			V0:    target.UnionID.String(),
-			V1:    core.GroupKey(base.SystemNamespace, base.SuperuserGroup),
+			V1:    core.GroupKey(base.SystemTenant, base.SuperuserGroup),
 			V2:    base.WideMatchLabel,
 		}).Error, ShouldBeNil)
 
-		r := setupUserTestRouterWithActor(db, base.DefaultNamespace, actor)
+		r := setupUserTestRouterWithActor(db, base.DefaultTenant, actor)
 		r.POST("/api/v1/admin/user/deactivate", views.Bind(newAdminTestDeps(db, nil), UserBatchSetActive(false)))
 
 		w := httptest.NewRecorder()
@@ -328,10 +328,10 @@ func TestUserFrontendConfigReset(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		actor := &core.User{UnionID: serializer.NewHexUUIDv4(), OwnerNamespace: base.DefaultNamespace}
+		actor := &core.User{UnionID: serializer.NewHexUUIDv4(), OwnerTenant: base.DefaultTenant}
 		target := &core.User{
 			UnionID:                   serializer.NewHexUUIDv4(),
-			OwnerNamespace:            base.DefaultNamespace,
+			OwnerTenant:               base.DefaultTenant,
 			NickleName:                "重置配置用户",
 			Username:                  "fcresetuser",
 			Password:                  serializer.NewCrypto([]byte("hashedpassword")),
@@ -344,7 +344,7 @@ func TestUserFrontendConfigReset(t *testing.T) {
 		}
 		So(db.Create(target).Error, ShouldBeNil)
 
-		r := setupUserTestRouterWithActor(db, base.DefaultNamespace, actor)
+		r := setupUserTestRouterWithActor(db, base.DefaultTenant, actor)
 		r.POST("/api/v1/admin/user/:unionID/frontend-config/reset", views.Bind(newAdminTestDeps(db, nil), UserFrontendConfigReset))
 
 		Convey("应清空配置并保留同步开关", func() {

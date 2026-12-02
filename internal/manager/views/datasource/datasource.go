@@ -25,11 +25,11 @@ import (
 )
 
 // DatasourceCreateIn 定义创建第三方数据源的请求输入结构。
-// 命名空间取自请求上下文，数据源名称在同一命名空间内唯一（本地身份）；类型必须为
+// 租户取自请求上下文，数据源名称在同一租户内唯一（本地身份）；类型必须为
 // vtab 支持的类型（redis / mysql / postgres / clickhouse / sqlite_file / etcd / mongo）
 // 之一；Config 为连接配置的 JSON 文本，结构随类型不同而不同。
 type DatasourceCreateIn struct {
-	// Name 数据源名称，必填，长度 1~128；注册为该命名空间池内的裸名 vtable
+	// Name 数据源名称，必填，长度 1~128；注册为该租户池内的裸名 vtable
 	Name string `json:"name" binding:"required,min=1,max=128"`
 	// Type 数据源类型键，必填，长度 1~16，必须为支持的类型之一
 	Type string `json:"type" binding:"required,max=16"`
@@ -57,7 +57,7 @@ type DatasourceUpdateIn struct {
 // Name 同时是该数据源注册为 vtable 后 rego 可引用的裸名。
 type DatasourceDetailOut struct {
 	utils.BaseItemOut
-	// Name 数据源名称（命名空间内本地身份），即 rego 引用的裸名 vtable
+	// Name 数据源名称（租户内本地身份），即 rego 引用的裸名 vtable
 	Name string `json:"name"`
 	// Type 数据源类型键（redis 或 mysql）
 	Type string `json:"type"`
@@ -154,10 +154,10 @@ func DatasourceTypeConfigGet(c *gin.Context) {
 }
 
 // DatasourceListGet 处理获取第三方数据源列表的请求。
-// 支持分页、排序与过滤（时间/名称/类型/启用状态），仅返回当前命名空间内的数据源。
+// 支持分页、排序与过滤（时间/名称/类型/启用状态），仅返回当前租户内的数据源。
 // 查询按 gorm 模型扫描（config 经 crypto 序列化器读取），再映射为接口层 Out 结构。
 func DatasourceListGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -175,7 +175,7 @@ func DatasourceListGet(c *gin.Context, deps views.Deps) {
 		core.Datasource
 		utils.BaseTotalOut
 	}
-	db := deps.Core.Database(c).Model(&core.Datasource{}).Where("namespace_name = ?", namespace)
+	db := deps.Core.Database(c).Model(&core.Datasource{}).Where("tenant_name = ?", tenant)
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -203,14 +203,14 @@ func DatasourceListGet(c *gin.Context, deps views.Deps) {
 }
 
 // DatasourceCreate 处理创建第三方数据源的请求。
-// 创建前先经 pools.Register 校验配置并在当前命名空间池注册为裸名 vtable（MySQL 注册期间
+// 创建前先经 pools.Register 校验配置并在当前租户池注册为裸名 vtable（MySQL 注册期间
 // 自省一次表结构），成功后再落库；落库失败则回滚注销刚注册的 vtable，保证内存池与 DB 一致。
 // sqlite_file 类型以 multipart/form-data 提交：.db 文件先经 S3 加密上传（Store），随后
 // Register 依赖 Materialize 从 S3 拉取解密建表；任一环节失败都清理已上传对象与已注册
 // vtable，保证「S3 对象 ↔ 配置」共存亡、不泄露无归属文件。
-// 数据源归属当前请求命名空间。
+// 数据源归属当前请求租户。
 func DatasourceCreate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -268,15 +268,15 @@ func DatasourceCreate(c *gin.Context, deps views.Deps) {
 	}
 	pools := deps.SQLiteVTabPools
 	// sqlite_file：先把 .db 文件加密上传到 S3，再由 Register 的 Materialize 拉取建表；
-	// 后续注册/落库任一失败都要清理该对象（对象键由命名空间+数据源名派生，随配置共存亡）。
+	// 后续注册/落库任一失败都要清理该对象（对象键由租户+数据源名派生，随配置共存亡）。
 	objectKey := ""
 	if in.Type == vtab.DatasourceTypeSQLiteFile {
 		if file == nil {
 			response.CreateBadBodyMessageError("datasourceSqliteFileRequired").AbortWithGinH(c)
 			return
 		}
-		objectKey = vtab.SQLiteObjectKey(namespace, in.Name)
-		if err := pools.StoreSQLiteObject(c, namespace, in.Name, file); err != nil {
+		objectKey = vtab.SQLiteObjectKey(tenant, in.Name)
+		if err := pools.StoreSQLiteObject(c, tenant, in.Name, file); err != nil {
 			if errors.Is(err, vtab.ErrSQLiteStoreNotInjected) {
 				response.CreateBadBodyMessageError("datasourceSqliteS3Required").AbortWithGinH(c)
 			} else {
@@ -286,43 +286,43 @@ func DatasourceCreate(c *gin.Context, deps views.Deps) {
 		}
 	}
 	// 先注册（即校验）：配置非法或建数据源自省失败时在此报错，不落库
-	if err := pools.Register(c, namespace, in.Name, in.Type, []byte(in.Config)); err != nil {
+	if err := pools.Register(c, tenant, in.Name, in.Type, []byte(in.Config)); err != nil {
 		if objectKey != "" {
-			warnDatasourcePoolRollback(c, "remove sqlite object", in.Name, pools.RemoveSQLiteObject(c, namespace, in.Name))
+			warnDatasourcePoolRollback(c, "remove sqlite object", in.Name, pools.RemoveSQLiteObject(c, tenant, in.Name))
 		}
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
 	instance := &core.Datasource{
-		NamespaceName: namespace,
-		Name:          in.Name,
-		Type:          in.Type,
-		Enabled:       in.Enabled,
-		Config:        serializer.NewCrypto([]byte(in.Config)),
-		Description:   in.Description,
+		TenantName:  tenant,
+		Name:        in.Name,
+		Type:        in.Type,
+		Enabled:     in.Enabled,
+		Config:      serializer.NewCrypto([]byte(in.Config)),
+		Description: in.Description,
 	}
 	if err := deps.Core.Database(c).Create(instance).Error; err != nil {
 		// 落库失败时回滚已注册的 vtable 与已上传的 S3 对象，保持内存池/对象与 DB 一致
-		warnDatasourcePoolRollback(c, "unregister", in.Name, pools.Unregister(c, namespace, in.Name))
+		warnDatasourcePoolRollback(c, "unregister", in.Name, pools.Unregister(c, tenant, in.Name))
 		if objectKey != "" {
-			warnDatasourcePoolRollback(c, "remove sqlite object", in.Name, pools.RemoveSQLiteObject(c, namespace, in.Name))
+			warnDatasourcePoolRollback(c, "remove sqlite object", in.Name, pools.RemoveSQLiteObject(c, tenant, in.Name))
 		}
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
 	// 停用创建的数据源不常驻 vtable：注册仅为校验配置，落库成功后按启用状态收敛注册器
 	if !in.Enabled {
-		warnDatasourcePoolRollback(c, "unregister", in.Name, pools.Unregister(c, namespace, in.Name))
+		warnDatasourcePoolRollback(c, "unregister", in.Name, pools.Unregister(c, tenant, in.Name))
 	}
 	// 广播变更事件，通知 worker 等消费进程同步本地 vtable 池（best-effort）
-	broadcastDatasourceChange(c, deps, namespace, in.Name)
+	broadcastDatasourceChange(c, deps, tenant, in.Name)
 	response.SimpleOK.AbortWithGinH(c)
 }
 
 // DatasourceDetailGet 处理获取第三方数据源详情的请求。
-// 仅允许访问当前命名空间内的数据源，不存在时返回 404。
+// 仅允许访问当前租户内的数据源，不存在时返回 404。
 func DatasourceDetailGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -332,7 +332,7 @@ func DatasourceDetailGet(c *gin.Context, deps views.Deps) {
 	}
 	instance := core.Datasource{}
 	if err := deps.Core.Database(c).
-		Where("id = ? AND namespace_name = ?", id, namespace).
+		Where("id = ? AND tenant_name = ?", id, tenant).
 		First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
@@ -345,11 +345,11 @@ func DatasourceDetailGet(c *gin.Context, deps views.Deps) {
 }
 
 // DatasourceUpdate 处理更新第三方数据源信息的请求。
-// 数据源名称与类型不可变，仅更新启用状态、配置与描述；仅允许更新当前命名空间内
+// 数据源名称与类型不可变，仅更新启用状态、配置与描述；仅允许更新当前租户内
 // 的数据源。更新启用状态下先经 pools.Register 校验并覆盖注册裸名 vtable（DB 失败
 // 时用原配置恢复注册）；停用状态下直接落库后注销 vtable（best-effort）。
 func DatasourceUpdate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -359,7 +359,7 @@ func DatasourceUpdate(c *gin.Context, deps views.Deps) {
 	}
 	db := deps.Core.Database(c)
 	instance := core.Datasource{}
-	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -407,7 +407,7 @@ func DatasourceUpdate(c *gin.Context, deps views.Deps) {
 	// sqlite_file 且提供了新的 .db 文件：先加密上传覆盖同一对象键，再走 Register 的
 	// Materialize 以新文件重注册；上传失败即中止（对象键稳定，未造成无归属残留）。
 	if instance.Type == vtab.DatasourceTypeSQLiteFile && file != nil {
-		if err := pools.StoreSQLiteObject(c, namespace, instance.Name, file); err != nil {
+		if err := pools.StoreSQLiteObject(c, tenant, instance.Name, file); err != nil {
 			if errors.Is(err, vtab.ErrSQLiteStoreNotInjected) {
 				response.CreateBadBodyMessageError("datasourceSqliteS3Required").AbortWithGinH(c)
 			} else {
@@ -418,7 +418,7 @@ func DatasourceUpdate(c *gin.Context, deps views.Deps) {
 	}
 	if in.Enabled {
 		// 启用/保持启用：先注册新配置（即校验），成功后落库
-		if err := pools.Register(c, namespace, instance.Name, instance.Type, []byte(in.Config)); err != nil {
+		if err := pools.Register(c, tenant, instance.Name, instance.Type, []byte(in.Config)); err != nil {
 			response.CreateBadBodyError(err).AbortWithGinH(c)
 			return
 		}
@@ -434,15 +434,15 @@ func DatasourceUpdate(c *gin.Context, deps views.Deps) {
 		Description: in.Description,
 	}
 	if err := db.Model(&core.Datasource{}).
-		Where("id = ? AND namespace_name = ?", instance.ID, namespace).
+		Where("id = ? AND tenant_name = ?", instance.ID, tenant).
 		Select("enabled", "config", "description").
 		Updates(&update).Error; err != nil {
 		// 落库失败：恢复注册状态（启用用原配置覆盖注册，停用则注销）
 		if in.Enabled {
 			if instance.Enabled {
-				warnDatasourcePoolRollback(c, "register", instance.Name, pools.Register(c, namespace, instance.Name, instance.Type, instance.ConfigData()))
+				warnDatasourcePoolRollback(c, "register", instance.Name, pools.Register(c, tenant, instance.Name, instance.Type, instance.ConfigData()))
 			} else {
-				warnDatasourcePoolRollback(c, "unregister", instance.Name, pools.Unregister(c, namespace, instance.Name))
+				warnDatasourcePoolRollback(c, "unregister", instance.Name, pools.Unregister(c, tenant, instance.Name))
 			}
 		}
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -450,18 +450,18 @@ func DatasourceUpdate(c *gin.Context, deps views.Deps) {
 	}
 	// 落库成功后，按目标启用状态收敛注册器（启用已注册/停用已注销）
 	if !in.Enabled {
-		warnDatasourcePoolRollback(c, "unregister", instance.Name, pools.Unregister(c, namespace, instance.Name))
+		warnDatasourcePoolRollback(c, "unregister", instance.Name, pools.Unregister(c, tenant, instance.Name))
 	}
 	// 广播变更事件，通知 worker 等消费进程同步本地 vtable 池（best-effort）
-	broadcastDatasourceChange(c, deps, namespace, instance.Name)
+	broadcastDatasourceChange(c, deps, tenant, instance.Name)
 	response.SimpleOK.AbortWithGinH(c)
 }
 
 // DatasourceBatchDelete 批量删除第三方数据源。
 // 逐条先删库再注销裸名 vtable（best-effort，忽略未注册）；数据源不存在
-// （或不属于当前命名空间）视为成功跳过（幂等）。
+// （或不属于当前租户）视为成功跳过（幂等）。
 func DatasourceBatchDelete(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -480,28 +480,28 @@ func DatasourceBatchDelete(c *gin.Context, deps views.Deps) {
 		func(id uint64) string { return strconv.FormatUint(id, 10) },
 		func(id uint64) error {
 			instance := core.Datasource{}
-			if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+			if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
 					return nil // 不存在视为成功跳过
 				}
 				return errors.WithStack(err)
 			}
-			if err := db.Where("id = ? AND namespace_name = ?", instance.ID, namespace).Delete(&core.Datasource{}).Error; err != nil {
+			if err := db.Where("id = ? AND tenant_name = ?", instance.ID, tenant).Delete(&core.Datasource{}).Error; err != nil {
 				return errors.WithStack(err)
 			}
 			// 先删库再注销 vtable（best-effort，忽略未注册）
-			if err := pools.Unregister(c, namespace, instance.Name); err != nil {
+			if err := pools.Unregister(c, tenant, instance.Name); err != nil {
 				return errors.WithStack(err)
 			}
 			// sqlite_file：注销后清理其 S3 加密对象，避免无归属文件泄露（对象与配置共存亡）
 			if instance.Type == vtab.DatasourceTypeSQLiteFile {
-				if err := pools.RemoveSQLiteObject(c, namespace, instance.Name); err != nil &&
+				if err := pools.RemoveSQLiteObject(c, tenant, instance.Name); err != nil &&
 					!errors.Is(err, vtab.ErrSQLiteStoreNotInjected) {
 					return errors.WithStack(err)
 				}
 			}
 			// 广播变更事件，通知 worker 等消费进程同步本地 vtable 池（best-effort）
-			broadcastDatasourceChange(c, deps, namespace, instance.Name)
+			broadcastDatasourceChange(c, deps, tenant, instance.Name)
 			return nil
 		},
 	)
@@ -510,10 +510,10 @@ func DatasourceBatchDelete(c *gin.Context, deps views.Deps) {
 // DatasourceBatchSetEnabled 批量启用/停用第三方数据源。
 // 启用：先 pools.Register（即校验）落库前注册 vtable，DB 失败则回滚注销；
 // 停用：先落库再注销 vtable（best-effort）。逐条幂等（已处于目标状态直接成功）；
-// 数据源不存在（或不属于当前命名空间）视为成功跳过。
+// 数据源不存在（或不属于当前租户）视为成功跳过。
 func DatasourceBatchSetEnabled(enabled bool) views.HandlerFunc {
 	return func(c *gin.Context, deps views.Deps) {
-		namespace, ok := middlewares.RequireNamespace(c)
+		tenant, ok := middlewares.RequireTenant(c)
 		if !ok {
 			return
 		}
@@ -532,7 +532,7 @@ func DatasourceBatchSetEnabled(enabled bool) views.HandlerFunc {
 			func(id uint64) string { return strconv.FormatUint(id, 10) },
 			func(id uint64) error {
 				instance := core.Datasource{}
-				if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+				if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 					if errors.Is(err, gorm.ErrRecordNotFound) {
 						return nil // 不存在视为成功跳过
 					}
@@ -543,30 +543,30 @@ func DatasourceBatchSetEnabled(enabled bool) views.HandlerFunc {
 				}
 				if enabled {
 					// 先注册（即校验），DB 更新失败则回滚注销
-					if err := pools.Register(c, namespace, instance.Name, instance.Type, instance.ConfigData()); err != nil {
+					if err := pools.Register(c, tenant, instance.Name, instance.Type, instance.ConfigData()); err != nil {
 						return errors.WithStack(err)
 					}
 					if err := db.Model(&core.Datasource{}).
-						Where("id = ? AND namespace_name = ?", instance.ID, namespace).
+						Where("id = ? AND tenant_name = ?", instance.ID, tenant).
 						Update("enabled", true).Error; err != nil {
-						warnDatasourcePoolRollback(c, "unregister", instance.Name, pools.Unregister(c, namespace, instance.Name))
+						warnDatasourcePoolRollback(c, "unregister", instance.Name, pools.Unregister(c, tenant, instance.Name))
 						return errors.WithStack(err)
 					}
 					// 广播变更事件，通知 worker 等消费进程同步本地 vtable 池（best-effort）
-					broadcastDatasourceChange(c, deps, namespace, instance.Name)
+					broadcastDatasourceChange(c, deps, tenant, instance.Name)
 					return nil
 				}
 				// 停用：先落库再注销 vtable（best-effort，忽略未注册）
 				if err := db.Model(&core.Datasource{}).
-					Where("id = ? AND namespace_name = ?", instance.ID, namespace).
+					Where("id = ? AND tenant_name = ?", instance.ID, tenant).
 					Update("enabled", false).Error; err != nil {
 					return errors.WithStack(err)
 				}
-				if err := pools.Unregister(c, namespace, instance.Name); err != nil {
+				if err := pools.Unregister(c, tenant, instance.Name); err != nil {
 					return errors.WithStack(err)
 				}
 				// 广播变更事件，通知 worker 等消费进程同步本地 vtable 池（best-effort）
-				broadcastDatasourceChange(c, deps, namespace, instance.Name)
+				broadcastDatasourceChange(c, deps, tenant, instance.Name)
 				return nil
 			},
 		)
@@ -575,10 +575,10 @@ func DatasourceBatchSetEnabled(enabled bool) views.HandlerFunc {
 
 // broadcastDatasourceChange 写路径后置动作：广播数据源变更事件通知其他进程。
 // 本进程的本地池已在写路径收敛，广播仅服务跨进程热同步（worker 等消费进程的
-// Watcher 按 (Namespace, Name) 从 DB 重读并同步各自本地 vtable 池）；
+// Watcher 按 (Tenant, Name) 从 DB 重读并同步各自本地 vtable 池）；
 // 广播失败仅记录告警，不阻断已提交的数据源变更。
-func broadcastDatasourceChange(c *gin.Context, deps views.Deps, namespace, name string) {
-	if err := datasource.BroadcastChange(c, deps.Etcd, namespace, name); err != nil {
+func broadcastDatasourceChange(c *gin.Context, deps views.Deps, tenant, name string) {
+	if err := datasource.BroadcastChange(c, deps.Etcd, tenant, name); err != nil {
 		middlewares.GetLogger(c).Warnf(c, nil, "broadcast datasource change failed, name=%s, err=%v", name, err)
 	}
 }

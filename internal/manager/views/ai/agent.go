@@ -44,10 +44,10 @@ func requireAiEnabled(c *gin.Context, deps views.Deps) *ai.Components {
 	return comps
 }
 
-// getOwnedAgentSession 按 ID 查询 AI 助手会话并校验其属于给定命名空间与属主用户：
-// 会话不存在（ErrSessionNotFound）、命名空间不符或属主不符时以 404 中断请求并返回 nil。
-func getOwnedAgentSession(c *gin.Context, comps *ai.Components, sessionID uint, namespace string, userID uint) *modelsai.AgentSession {
-	session, err := comps.Sessions.GetSession(c, sessionID, namespace, userID)
+// getOwnedAgentSession 按 ID 查询 AI 助手会话并校验其属于给定租户与属主用户：
+// 会话不存在（ErrSessionNotFound）、租户不符或属主不符时以 404 中断请求并返回 nil。
+func getOwnedAgentSession(c *gin.Context, comps *ai.Components, sessionID uint, tenant string, userID uint) *modelsai.AgentSession {
+	session, err := comps.Sessions.GetSession(c, sessionID, tenant, userID)
 	if err != nil {
 		if errors.Is(err, sessionstore.ErrSessionNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
@@ -214,7 +214,7 @@ type AgentChatIn struct {
 	// agent.defaultSlot 参数
 	Slot string `json:"slot"`
 	// SkillID 本轮选用的技能 ID（内置与自定义统一），可选；为 0 表示不注入技能指引，
-	// 非 0 时须存在且已启用（自定义技能还须属于当前命名空间）
+	// 非 0 时须存在且已启用（自定义技能还须属于当前租户）
 	SkillID uint `json:"skillID"`
 }
 
@@ -398,13 +398,13 @@ func agentMessageText(m *modelsai.AgentMessage) string {
 }
 
 // AgentSessionCreate 处理创建 AI 助手会话的请求。
-// 新会话归属当前请求命名空间，初始状态为 active；会话主题由首个用户问题经 LLM 生成，失败时
+// 新会话归属当前请求租户，初始状态为 active；会话主题由首个用户问题经 LLM 生成，失败时
 // 按其截断兜底，绝不阻断创建。可选档位字段经校验后作为该会话的缺省档位落库，可选 Agent 类型
 // 字段经校验后作为该会话的归属落库（缺省 knowledge）；可选审核阀门字段经校验后作为该会话的
 // 审核阀门落库（缺省经 defaults 库以 each 兜底）；三类字段的非法取值均以 400 + 英文错误拒绝
 // （不静默回落）。
 func AgentSessionCreate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -445,13 +445,13 @@ func AgentSessionCreate(c *gin.Context, deps views.Deps) {
 	if comps.Memory != nil {
 		topic = comps.Memory.GenerateTopic(c, query)
 	}
-	session, err := comps.Sessions.CreateSession(c, namespace, topic, slot, agentKind, userID)
+	session, err := comps.Sessions.CreateSession(c, tenant, topic, slot, agentKind, userID)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
 	// 会话初始审核阀门按请求落库：缺省值 each（逐一审核）已由 defaults 库在绑定前填充，此处必为合法取值。
-	updated, err := comps.Sessions.UpdateSessionValve(c, session.ID, namespace, userID, modelsai.ReviewValve(in.ReviewValve))
+	updated, err := comps.Sessions.UpdateSessionValve(c, session.ID, tenant, userID, modelsai.ReviewValve(in.ReviewValve))
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -461,9 +461,9 @@ func AgentSessionCreate(c *gin.Context, deps views.Deps) {
 }
 
 // AgentSessionListGet 处理获取 AI 助手会话列表的请求。
-// 仅返回当前命名空间内的会话，按更新时间倒序（最近活跃在前）。
+// 仅返回当前租户内的会话，按更新时间倒序（最近活跃在前）。
 func AgentSessionListGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -475,7 +475,7 @@ func AgentSessionListGet(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	sessions, err := comps.Sessions.ListSessions(c, namespace, userID, 0, 0)
+	sessions, err := comps.Sessions.ListSessions(c, tenant, userID, 0, 0)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -487,7 +487,7 @@ func AgentSessionListGet(c *gin.Context, deps views.Deps) {
 	// 上下文占用取「末次真实测量与更晚的压缩后估算中更晚者」（见 sessionstore.Store.ContextUsage），
 	// 使压缩后尚无生成落定的会话不再显示压缩前的高占用。该度量是列表展示的一部分，故取失败与
 	// 会话列表查询同等对待——以意外错误中断，绝不静默降级为 0（静默归零会被读成「占用已清空」）。
-	contextTokens, err := comps.Sessions.ContextUsageBySession(c, namespace, userID, sessionIDs)
+	contextTokens, err := comps.Sessions.ContextUsageBySession(c, tenant, userID, sessionIDs)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -500,9 +500,9 @@ func AgentSessionListGet(c *gin.Context, deps views.Deps) {
 }
 
 // AgentSessionDetailGet 处理获取 AI 助手会话详情的请求。
-// 会话不存在或不属于当前命名空间时返回 404。
+// 会话不存在或不属于当前租户时返回 404。
 func AgentSessionDetailGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -518,12 +518,12 @@ func AgentSessionDetailGet(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	session := getOwnedAgentSession(c, comps, uint(id), namespace, userID)
+	session := getOwnedAgentSession(c, comps, uint(id), tenant, userID)
 	if session == nil {
 		return
 	}
 	// 上下文占用取失败（含无助手消息）按 0 处理，不因此失败请求。
-	contextTokens, err := comps.Sessions.ContextUsage(c, session.ID, namespace, userID)
+	contextTokens, err := comps.Sessions.ContextUsage(c, session.ID, tenant, userID)
 	if err != nil {
 		contextTokens = 0
 	}
@@ -531,9 +531,9 @@ func AgentSessionDetailGet(c *gin.Context, deps views.Deps) {
 }
 
 // AgentSessionRename 处理重命名 AI 助手会话的请求。
-// 会话不存在或不属于当前命名空间时返回 404。
+// 会话不存在或不属于当前租户时返回 404。
 func AgentSessionRename(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -550,10 +550,10 @@ func AgentSessionRename(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	if session := getOwnedAgentSession(c, comps, in.ID, namespace, userID); session == nil {
+	if session := getOwnedAgentSession(c, comps, in.ID, tenant, userID); session == nil {
 		return
 	}
-	if _, err := comps.Sessions.RenameSession(c, in.ID, namespace, userID, in.Title); err != nil {
+	if _, err := comps.Sessions.RenameSession(c, in.ID, tenant, userID, in.Title); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
@@ -561,11 +561,11 @@ func AgentSessionRename(c *gin.Context, deps views.Deps) {
 }
 
 // AgentSessionValveSet 处理更新 AI 助手会话审核阀门的请求（路由 /session/:id/valve）。
-// 依次校验命名空间、会话 ID、AI 功能与会话归属（404 语义同其它接口，避免泄露资源存在性），
+// 依次校验租户、会话 ID、AI 功能与会话归属（404 语义同其它接口，避免泄露资源存在性），
 // 绑定请求体（阀门取值经 enum=reviewValve 绑定标签校验，非法取值以 400 拒绝、不落库），
 // 随后更新该会话的审核阀门并返回更新后的会话项（与详情/列表出参同构）。
 func AgentSessionValveSet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -581,7 +581,7 @@ func AgentSessionValveSet(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	if session := getOwnedAgentSession(c, comps, uint(sessionID), namespace, userID); session == nil {
+	if session := getOwnedAgentSession(c, comps, uint(sessionID), tenant, userID); session == nil {
 		return
 	}
 	var in AgentSessionValveIn
@@ -589,13 +589,13 @@ func AgentSessionValveSet(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	updated, err := comps.Sessions.UpdateSessionValve(c, uint(sessionID), namespace, userID, modelsai.ReviewValve(in.ReviewValve))
+	updated, err := comps.Sessions.UpdateSessionValve(c, uint(sessionID), tenant, userID, modelsai.ReviewValve(in.ReviewValve))
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
 	// 上下文占用取失败（含无助手消息）按 0 处理，不因此失败请求。
-	contextTokens, err := comps.Sessions.ContextUsage(c, updated.ID, namespace, userID)
+	contextTokens, err := comps.Sessions.ContextUsage(c, updated.ID, tenant, userID)
 	if err != nil {
 		contextTokens = 0
 	}
@@ -603,9 +603,9 @@ func AgentSessionValveSet(c *gin.Context, deps views.Deps) {
 }
 
 // AgentSessionDelete 处理删除 AI 助手会话的请求。
-// 会话不存在或不属于当前命名空间时返回 404；删除会话时其消息在同一事务内级联删除。
+// 会话不存在或不属于当前租户时返回 404；删除会话时其消息在同一事务内级联删除。
 func AgentSessionDelete(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -621,7 +621,7 @@ func AgentSessionDelete(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	if session := getOwnedAgentSession(c, comps, uint(id), namespace, userID); session == nil {
+	if session := getOwnedAgentSession(c, comps, uint(id), tenant, userID); session == nil {
 		return
 	}
 	// 会话删除前先停掉并遗忘其 TurnLoop，避免循环在删除后仍有产出。
@@ -630,7 +630,7 @@ func AgentSessionDelete(c *gin.Context, deps views.Deps) {
 			middlewares.GetLogger(c).Warnf(c, nil, "ai session delete: stop turn session %d failed: %v", id, err)
 		}
 	}
-	if err := comps.Sessions.DeleteSession(c, uint(id), namespace, userID); err != nil {
+	if err := comps.Sessions.DeleteSession(c, uint(id), tenant, userID); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
@@ -643,12 +643,12 @@ func AgentSessionDelete(c *gin.Context, deps views.Deps) {
 // 助手回答 seq（上界）为止」的尚未摘要消息并把游标推进到该答案，更晚的消息保持原文；边界为 0 时折叠
 // 全部尚未摘要消息（全量语义）。压缩进度以 message.compress 事件下发：开始（running）、
 // 摘要增量（draft）与完成 / 失败；失败仅降级为「未产生摘要」，不中断 SSE。
-// 处理顺序严格：校验命名空间 / AI 功能 / 属主 / 会话归属（404 语义同详情接口）→ 交互状态守卫（仅
+// 处理顺序严格：校验租户 / AI 功能 / 属主 / 会话归属（404 语义同详情接口）→ 交互状态守卫（仅
 // 暂停 / 已锁定 可发起，运行中 / 等待中 → 409+1306）→ 绑定请求体 → 解析边界 seq（消息不存在 →
 // 本地化 404）→ 读未摘要消息并选出折叠集合 → 构造 SSE 写手并同步执行压缩。所有可能返回 JSON 错误的
 // 步骤都在写出 SSE 响应头之前完成。
 func AgentSessionCompact(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -668,7 +668,7 @@ func AgentSessionCompact(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	session := getOwnedAgentSession(c, comps, uint(id), namespace, userID)
+	session := getOwnedAgentSession(c, comps, uint(id), tenant, userID)
 	if session == nil {
 		return
 	}
@@ -685,7 +685,7 @@ func AgentSessionCompact(c *gin.Context, deps views.Deps) {
 	// 折叠上界：AssistantMessageID > 0 时按助手消息 ID 定位其 seq；为 0 时保持全量语义（uptoSeq=0）。
 	var uptoSeq uint64
 	if in.AssistantMessageID > 0 {
-		seq, err := comps.Sessions.AssistantSeqAtMessage(c, session.ID, namespace, userID, in.AssistantMessageID)
+		seq, err := comps.Sessions.AssistantSeqAtMessage(c, session.ID, tenant, userID, in.AssistantMessageID)
 		if err != nil {
 			if errors.Is(err, sessionstore.ErrMessageNotFound) {
 				response.ErrDefaultPageNotFound.AbortWithGinH(c)
@@ -697,7 +697,7 @@ func AgentSessionCompact(c *gin.Context, deps views.Deps) {
 		uptoSeq = seq
 	}
 	// 下界 = 当前 summary_upto_seq（只取尚未摘要消息），上界 = 选中的助手回答 seq。
-	messages, err := comps.Sessions.ListMessagesAfter(c, session.ID, namespace, userID, session.SummaryUptoSeq)
+	messages, err := comps.Sessions.ListMessagesAfter(c, session.ID, tenant, userID, session.SummaryUptoSeq)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -740,10 +740,10 @@ type AgentPromptOptimizeOut struct {
 
 // AgentPromptOptimize 处理优化用户提问的请求（路由 POST /prompt/optimize）。
 // 单轮、非流式的轻量能力：以参数 agent.promptOptimizeSystemPrompt 驱动 flash 档位模型把当前诉求
-// 改写为更清晰、更易被正确理解的提问，成功时回传改写文本供前端整体替换输入框。依次校验命名空间与
+// 改写为更清晰、更易被正确理解的提问，成功时回传改写文本供前端整体替换输入框。依次校验租户与
 // AI 功能；绑定请求体后诉求裁剪为空返回 400（本地化），模型调用失败或返回空内容以统一错误封套返回。
 func AgentPromptOptimize(c *gin.Context, deps views.Deps) {
-	if _, ok := middlewares.RequireNamespace(c); !ok {
+	if _, ok := middlewares.RequireTenant(c); !ok {
 		return
 	}
 	comps := requireAiEnabled(c, deps)
@@ -765,9 +765,9 @@ func AgentPromptOptimize(c *gin.Context, deps views.Deps) {
 }
 
 // AgentMessageListGet 处理获取 AI 助手会话消息列表的请求。
-// 会话不存在或不属于当前命名空间时返回 404；消息按创建时间升序返回（与对话顺序一致）。
+// 会话不存在或不属于当前租户时返回 404；消息按创建时间升序返回（与对话顺序一致）。
 func AgentMessageListGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -783,10 +783,10 @@ func AgentMessageListGet(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	if session := getOwnedAgentSession(c, comps, uint(id), namespace, userID); session == nil {
+	if session := getOwnedAgentSession(c, comps, uint(id), tenant, userID); session == nil {
 		return
 	}
-	messages, err := comps.Sessions.ListMessages(c, uint(id), namespace, userID, 0, 0)
+	messages, err := comps.Sessions.ListMessages(c, uint(id), tenant, userID, 0, 0)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -831,7 +831,7 @@ func AgentMessageListGet(c *gin.Context, deps views.Deps) {
 // 之间竞态窗口的兜底（并发发送可能恰在守卫判定后启动一次回合）——否则客户端刷新 / 重开抽屉时会探测到
 // 这个仍在「运行中」的回合并续播已删除的内容。中止为尽力而为，失败不影响截断结果。
 func AgentMessageTruncate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -847,7 +847,7 @@ func AgentMessageTruncate(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	session := getOwnedAgentSession(c, comps, uint(id), namespace, userID)
+	session := getOwnedAgentSession(c, comps, uint(id), tenant, userID)
 	if session == nil {
 		return
 	}
@@ -871,7 +871,7 @@ func AgentMessageTruncate(c *gin.Context, deps views.Deps) {
 	}
 	// 竞态兜底：截断已作废挂起现场；内存回合再中止一次，避免其继续写回已删除的回合。
 	if comps.Turns != nil {
-		if err := comps.Turns.Abort(c.Request.Context(), uint(id), userID, namespace); err != nil {
+		if err := comps.Turns.Abort(c.Request.Context(), uint(id), userID, tenant); err != nil {
 			middlewares.GetLogger(c).Warnf(c, nil, "ai session truncate: abort turn session %d failed: %v", id, err)
 		}
 	}
@@ -880,11 +880,11 @@ func AgentMessageTruncate(c *gin.Context, deps views.Deps) {
 
 // AgentSessionBranch 处理以某一轮对话为结尾创建会话分支的请求（路由 POST /session/:id/branch）。
 // 供前端「分支」使用：以第 UserMessageIndex 轮用户提问为结尾，把该轮及其之前的全部消息复制到
-// 新会话（新会话归属同一命名空间与属主，标题为空时沿用源会话标题），源会话不受影响。依次校验
-// 命名空间、AI 功能、属主与会话归属（会话不存在 / 归属不符返回 404，避免泄露资源存在性），
+// 新会话（新会话归属同一租户与属主，标题为空时沿用源会话标题），源会话不受影响。依次校验
+// 租户、AI 功能、属主与会话归属（会话不存在 / 归属不符返回 404，避免泄露资源存在性），
 // 绑定请求体后调用 service；目标用户消息不存在（序号越界）同样返回 404，避免泄露会话内容细节。
 func AgentSessionBranch(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -900,7 +900,7 @@ func AgentSessionBranch(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	if session := getOwnedAgentSession(c, comps, uint(id), namespace, userID); session == nil {
+	if session := getOwnedAgentSession(c, comps, uint(id), tenant, userID); session == nil {
 		return
 	}
 	var in AgentSessionBranchIn
@@ -994,15 +994,15 @@ func AgentStatusGet(c *gin.Context, deps views.Deps) {
 		}
 	}
 	// 指定会话且 AI 已启用时附上该会话当前回合状态快照（供刷新后前端发现「在跑 / 待输入」）；
-	// 状态按 (namespace, user_id) 作用域隔离：未认证（GetUser 失败）时跳过，不泄露他人会话。
+	// 状态按 (tenant, user_id) 作用域隔离：未认证（GetUser 失败）时跳过，不泄露他人会话。
 	if out.Enabled && in.SessionID != 0 && comps.Turns != nil && comps.Sessions != nil {
 		if user, codeErr := middlewares.GetUser(c); codeErr == nil {
-			namespace, nsErr := middlewares.GetNamespace(c)
+			tenant, nsErr := middlewares.GetTenant(c)
 			// 先解出会话再取状态：交互五项须由 interactionSnapshot 推导，而事实装配需要会话本体；
 			// 取不到会话（不存在 / 归属不符 / 已删除）时不附快照——避免给出空状态。
 			if nsErr == nil {
-				if session, serr := comps.Sessions.GetSession(c.Request.Context(), in.SessionID, namespace, user.ID); serr == nil {
-					if st, err := comps.Turns.State(c.Request.Context(), in.SessionID, user.ID, namespace); err == nil {
+				if session, serr := comps.Sessions.GetSession(c.Request.Context(), in.SessionID, tenant, user.ID); serr == nil {
+					if st, err := comps.Turns.State(c.Request.Context(), in.SessionID, user.ID, tenant); err == nil {
 						out.LiveRun = newAgentLiveRunOut(st, interactionSnapshot(c, comps, session))
 					}
 				}

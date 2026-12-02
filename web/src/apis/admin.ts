@@ -11,8 +11,9 @@ import type {
   GroupCreateIn,
   GroupRoleIn,
   GroupUpdateIn,
-  NamespaceCreateIn,
-  NamespaceUpdateIn,
+  InvitationCreateIn,
+  TenantCreateIn,
+  TenantUpdateIn,
   RoleCreateIn,
   RolePermissionIn,
   RoleUpdateIn,
@@ -175,26 +176,26 @@ export function rolePermissionRemove(name: string, data: RolePermissionIn): Axio
   });
 }
 
-// 命名空间
-export function namespaceListGet(data: SearchIn): AxiosPromise {
-  return request.post("/admin/namespace/list", data, {
+// 租户
+export function tenantListGet(data: SearchIn): AxiosPromise {
+  return request.post("/admin/tenant/list", data, {
     headers: getJwtHeader(),
   });
 }
 
-export function namespaceListOptions(): AxiosPromise {
-  return request.options("/admin/namespace/list", { headers: getJwtHeader() });
+export function tenantListOptions(): AxiosPromise {
+  return request.options("/admin/tenant/list", { headers: getJwtHeader() });
 }
 
-export function namespaceDetailGet(name: string): AxiosPromise {
-  return request.post(`/admin/namespace/${name}/get`, null, {
+export function tenantDetailGet(name: string): AxiosPromise {
+  return request.post(`/admin/tenant/${name}/get`, null, {
     headers: getJwtHeader(),
   });
 }
 
-export function namespaceDelete(names: FlexNames): AxiosPromise {
+export function tenantDelete(names: FlexNames): AxiosPromise {
   return request.post(
-    "/admin/namespace/delete",
+    "/admin/tenant/delete",
     { names },
     {
       headers: getJwtHeader(),
@@ -202,22 +203,22 @@ export function namespaceDelete(names: FlexNames): AxiosPromise {
   );
 }
 
-export function namespaceCreate(data: NamespaceCreateIn): AxiosPromise {
-  return request.post("/admin/namespace/create", data, {
+export function tenantCreate(data: TenantCreateIn): AxiosPromise {
+  return request.post("/admin/tenant/create", data, {
     headers: getJwtHeader(),
   });
 }
 
-export function namespaceUpdate(name: string, data: NamespaceUpdateIn): AxiosPromise {
-  return request.post(`/admin/namespace/${name}/update`, data, {
+export function tenantUpdate(name: string, data: TenantUpdateIn): AxiosPromise {
+  return request.post(`/admin/tenant/${name}/update`, data, {
     headers: getJwtHeader(),
   });
 }
 
-// namespaceStatusSet 设置命名空间生命周期状态（active 恢复 / suspended 暂停）。
-export function namespaceStatusSet(name: string, status: string): AxiosPromise {
+// tenantStatusSet 设置租户生命周期状态（active 恢复 / suspended 暂停）。
+export function tenantStatusSet(name: string, status: string): AxiosPromise {
   return request.post(
-    `/admin/namespace/${name}/status`,
+    `/admin/tenant/${name}/status`,
     { status },
     {
       headers: getJwtHeader(),
@@ -279,16 +280,16 @@ export function capturerDelete(ids: FlexIDs): AxiosPromise {
   );
 }
 
-// 命名空间邀请
-export function invitationListGet(): AxiosPromise {
-  return request.post("/admin/invitation/list", null, { headers: getJwtHeader() });
+// 租户邀请
+export function invitationListGet(data: SearchIn): AxiosPromise {
+  return request.post("/admin/invitation/list", data, { headers: getJwtHeader() });
 }
 
-export function invitationCreate(data: {
-  groupName: string;
-  invitedUnionID?: string;
-  expiresAt?: string;
-}): AxiosPromise {
+export function invitationListOptions(): AxiosPromise {
+  return request.options("/admin/invitation/list", { headers: getJwtHeader() });
+}
+
+export function invitationCreate(data: InvitationCreateIn): AxiosPromise {
   return request.post("/admin/invitation/create", data, { headers: getJwtHeader() });
 }
 

@@ -21,8 +21,8 @@ TagEventRecord 表示一条标签事件记录，由标签事件规则（TagEvent
 | id | uint | 否 | - | 主键 |
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
-| namespace | core.Namespace | 是 | - | Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除） |
-| namespace_name | VARCHAR(32) | 是 | - | NamespaceName 命名空间名称，多租户隔离字段 |
+| tenant | core.Tenant | 是 | - | Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除） |
+| tenant_name | VARCHAR(32) | 是 | - | TenantName 租户名称，多租户隔离字段 |
 | rule_id | INT | 是 | - | RuleID 所属标签事件规则 ID |
 | tag_event_rule | TagEventRule | 是 | - | TagEventRule 所属标签事件规则，规则删除时事件级联删除 |
 | rule_name | VARCHAR(255) | 是 | - | RuleName 规则名称快照 |
@@ -36,7 +36,7 @@ TagEventRecord 表示一条标签事件记录，由标签事件规则（TagEvent
 
 - 主键：`id`
 - 普通索引：`rule_id`
-- 外键：`namespace`（foreignKey:NamespaceName；references:Name）
+- 外键：`tenant`（foreignKey:TenantName；references:Name）
 - 外键：`tag_event_rule`（foreignKey:RuleID；references:ID）
 - 外键：`hits`（foreignKey:TagEventRecordID）
 

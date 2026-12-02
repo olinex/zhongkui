@@ -256,7 +256,7 @@ func (r *Runtime) RecallMemories(ctx context.Context, req Request) []contract.Me
 		r.warnf(ctx, "agentkit: long-term memory retrieval skipped, invalid agent kind: %v", err)
 		return nil
 	}
-	hits, err := r.memory.Recall(ctx, req.NamespaceName, agentKind, req.SessionID, req.UserID, req.Query)
+	hits, err := r.memory.Recall(ctx, req.TenantName, agentKind, req.SessionID, req.UserID, req.Query)
 	if err != nil {
 		r.warnf(ctx, "agentkit: long-term memory retrieval failed, skipping the memory section: %v", err)
 		return nil

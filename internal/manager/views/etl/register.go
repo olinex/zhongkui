@@ -16,12 +16,12 @@ import (
 // 提供ETL（Extract-Transform-Load）任务管道的监控和管理功能。
 func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl) {
 	// 创建ETL接口组
-	// ETL 为全局资源（无命名空间隔离需求），认证链挂载后命名空间中间件
-	// 在无请求头/查询参数/Cookie 时回落默认命名空间 "default"，授权按该命名空间执行。
+	// ETL 为全局资源（无租户隔离需求），认证链挂载后租户中间件
+	// 在无请求头/查询参数/Cookie 时回落默认租户 "default"，授权按该租户执行。
 	etlGroup := group.Group(
 		"/etl", // ETL 接口路径前缀
-		// ETL 是全局资源（队列 / 任务 / 定时任务不按命名空间过滤），固定在内置 system 命名空间：
-		// 显式携带其他命名空间直接阻断，后续认证与 RBAC 均在 system 范围内判定。
+		// ETL 是全局资源（队列 / 任务 / 定时任务不按租户过滤），固定在内置 system 租户：
+		// 显式携带其他租户直接阻断，后续认证与 RBAC 均在 system 范围内判定。
 		access.SystemTenant...,
 	)
 	{

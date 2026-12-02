@@ -133,7 +133,7 @@ func TestExtensibleLinkLayerRegistration(t *testing.T) {
 				AsPacket: AsPacket{
 					BaseMeta: BaseMeta{
 						SessionID: b.SessionID,
-						Namespace: b.Source.Namespace,
+						Tenant:    b.Source.Tenant,
 						Capture:   b.Source.Name,
 						Version:   b.Source.Version,
 					},
@@ -183,9 +183,9 @@ func TestExtensibleLinkLayerRegistration(t *testing.T) {
 	packet := gopacket.NewPacket(data, fakeLinkLayerType, gopacket.Default)
 	sessionID := serializer.NewHexUUIDv4()
 	source := reporter_v1.ResourceRaw{
-		Namespace: "fake-namespace",
-		Name:      "fake-capturer",
-		Version:   "v1.0.0",
+		Tenant:  "fake-tenant",
+		Name:    "fake-capturer",
+		Version: "v1.0.0",
 	}
 
 	builder := NewPacketModelBuilderWithLinkType(packet, sessionID, source, layers.LinkTypeEthernet)
@@ -224,8 +224,8 @@ func TestExtensibleLinkLayerRegistration(t *testing.T) {
 	if string(fake.Payload) != payload {
 		t.Errorf("model.Payload = %q, want %q", fake.Payload, payload)
 	}
-	if fake.Namespace != source.Namespace || fake.Capture != source.Name || fake.Version != source.Version {
-		t.Errorf("model metadata = %+v, want namespace=%s capture=%s version=%s", fake.BaseMeta, source.Namespace, source.Name, source.Version)
+	if fake.Tenant != source.Tenant || fake.Capture != source.Name || fake.Version != source.Version {
+		t.Errorf("model metadata = %+v, want tenant=%s capture=%s version=%s", fake.BaseMeta, source.Tenant, source.Name, source.Version)
 	}
 	if fake.SessionID != sessionID {
 		t.Errorf("model.SessionID = %v, want %v", fake.SessionID, sessionID)

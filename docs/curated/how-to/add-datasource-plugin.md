@@ -8,7 +8,7 @@
 
 **适用角色**：研发、开源贡献者。普通使用者（安全运营/运维）只需按[教程第 7 章：第三方数据源查询](../tutorials/07-datasource-query.md)登记已有类型的数据源，无需阅读本文。
 
-命名空间隔离：每个命名空间独立持有自己的 SQLitePool（vtab.Pools），vtable 以裸名 （{name}）注册到对应命名空间的池，rego 规则直接引用裸名；连接池 Key 仍含命名空间 维度，不同命名空间即使链接同一外部实例也不复用连接。
+租户隔离：每个租户独立持有自己的 SQLitePool（vtab.Pools），vtable 以裸名 （{name}）注册到对应租户的池，rego 规则直接引用裸名；连接池 Key 仍含租户 维度，不同租户即使链接同一外部实例也不复用连接。
 
 数据源插件体系把「外部数据源类型」与「宿主」解耦：新增一种类型只需实现 vtab.DatasourcePlugin 接口并在该类型所在文件的 init() 中自注册，宿主无需改动任何 按类型分发的 switch 或数据源清单。
 
@@ -23,7 +23,7 @@ type DatasourcePlugin interface {
 	ConfigType() reflect.Type
 	TestConn(ctx context.Context, cfg any) error
 	IntrospectSchema(ctx context.Context, cfg any, file io.Reader) ([]DatasourceColumn, error)
-	Register(ctx context.Context, pool *sqlitevtab.SQLitePool, store *s3.ObjectCache, namespace, name string, cfg any) (sqlitevtab.Datasource, error)
+	Register(ctx context.Context, pool *sqlitevtab.SQLitePool, store *s3.ObjectCache, tenant, name string, cfg any) (sqlitevtab.Datasource, error)
 	ValidateConfig(cfg any) error
 }
 ```
@@ -34,7 +34,7 @@ type DatasourcePlugin interface {
 - NewConfig / ConfigType：返回该类型配置指针与反射类型，供 default 标签填充、JSON 反序列化，以及管理端 /datasource/types 经 views.GetStructFields 反射表单 schema；
 - TestConn：仅建连探活（不做注册/自省），供管理端「测试连接」；
 - IntrospectSchema：建连后解析目标表结构并映射为 []DatasourceColumn{Name, Type}， 供管理端「自省表结构」；`sqlite_file` 场景经 file 参数接收上传的 .db 流；
-- Register：在指定命名空间池上建连接池并构造 sqlitevtab.Datasource（真正落注册）；
+- Register：在指定租户池上建连接池并构造 sqlitevtab.Datasource（真正落注册）；
 - ValidateConfig：仅做配置 JSON 与类型的解码级一致性校验（不建连、不注册）。
 
 数据源本身还须满足 internal/pkg/sqlitevtab 的 Datasource 超集契约：Open 依据下推约束 返回行游标（Rows），尽力在数据源头过滤，但结果必须是真实匹配行的超集——sqlite 侧会以 Omit=false 复查每个返回行，漏行无法被复查找回。
@@ -59,12 +59,12 @@ vtab/ 下每种类型拆成 `{type}.go`（连接池层 + DatasourcePlugin 实现
 
 ```
 pools := vtab.NewPools(store)                     // store 为可选的 S3 对象缓存（sqlite_file 用）
-			pools.Register(ctx, ns, name, typ, cfgData)       // 以裸名注册到 ns 命名空间的池
+			pools.Register(ctx, ns, name, typ, cfgData)       // 以裸名注册到 ns 租户的池
 			pools.Unregister(ctx, ns, name)                   // 幂等注销（未注册也返回 nil）
 
-	  - 每个命名空间独立持有 `*sqlitevtab.SQLitePool`，vtable 以裸名 {name} 注册，rego 规则
-    直接引用裸名，无需 `{namespace}__` 前缀；
-		  - 连接池 Key 含命名空间维度，不同命名空间即使连同一外部实例也不复用连接（隔离凭据）；
+	  - 每个租户独立持有 `*sqlitevtab.SQLitePool`，vtable 以裸名 {name} 注册，rego 规则
+    直接引用裸名，无需 `{tenant}__` 前缀；
+		  - 连接池 Key 含租户维度，不同租户即使连同一外部实例也不复用连接（隔离凭据）；
 		  - 数据源 name 必须是合法 SQL 标识符（vtab.ValidateLocalName）；
 		  - 预检（precheck.go）不落库、不注册：vtab.TestConn 建连探活、vtab.IntrospectSchema
 		    解析列定义、vtab.ValidateConfigJSON 仅解码校验。三者与 Register 共用同一
@@ -74,15 +74,15 @@ pools := vtab.NewPools(store)                     // store 为可选的 S3 对�
 启动重载与热同步：
 
 - 启动期由 datasource.Reload(ctx, db, pools) 扫描 enabled=true 的数据源逐个注册；
-- 写路径（DatasourceCreate / Update / Delete / Enable / Disable）在 DB 提交后调用 datasource.BroadcastChange 向 etcd 广播 (Namespace, Name)；
+- 写路径（DatasourceCreate / Update / Delete / Enable / Disable）在 DB 提交后调用 datasource.BroadcastChange 向 etcd 广播 (Tenant, Name)；
 - 其他进程的 datasource.Watcher 收到事件后经 datasource.SyncOne 精准同步本地池 （记录不存在或停用则 Unregister），负载解析失败时回退全量 Reload。
 
 ## 五、管理端 datasource 视图的字段要求
 
 模型 core.Datasource 的字段约束：
 
-- NamespaceName：命名空间，与 Name 组成唯一索引 `uq_datasources_namespace_name`；
-- Name：命名空间内唯一，注册为该命名空间池内的裸名 vtable；
+- TenantName：租户，与 Name 组成唯一索引 `uq_datasources_tenant_name`；
+- Name：租户内唯一，注册为该租户池内的裸名 vtable；
 - Type：类型键，取值来自 `vtab.DatasourceType*` 常量（模型层不重复定义）；
 - Enabled：禁用的数据源不注册 vtable；
 - Config：连接配置 JSON，经 serializer.Crypto 加密落库（BYTEA），明文经 ConfigData()；

@@ -1,7 +1,7 @@
 // 报告中心视图层：周期性报告计划、运行记录、关注关系与信息流的 HTTP 接口。
 // 全部 In/Out 结构独立定义并按字段显式映射，不引用 internal/models 结构体；计划与运行记录的
 // 写入、单条读取与名称回填委托 internal/ai/reports/periodic 领域层，列表查询统一复用 views 搜索契约
-// （utils.BuildSearchCountQuery + 字段投影），视图层只负责绑定、命名空间隔离与任务投递。
+// （utils.BuildSearchCountQuery + 字段投影），视图层只负责绑定、租户隔离与任务投递。
 package ai
 
 import (
@@ -400,9 +400,9 @@ func newPeriodicReportPlanInput(in PeriodicReportPlanCreateIn) periodic.PlanInpu
 }
 
 // PeriodicReportSkillOptionsGet 处理报告技能选项查询的请求。
-// 只返回当前命名空间内可周期执行的自定义技能（含时间窗口字段），供前端渲染计划创建表单。
+// 只返回当前租户内可周期执行的自定义技能（含时间窗口字段），供前端渲染计划创建表单。
 func PeriodicReportSkillOptionsGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -413,7 +413,7 @@ func PeriodicReportSkillOptionsGet(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	rows, err := store.EligibleSkills(c, namespace)
+	rows, err := store.EligibleSkills(c, tenant)
 	if err != nil {
 		abortPeriodicReportError(c, err)
 		return
@@ -426,10 +426,10 @@ func PeriodicReportSkillOptionsGet(c *gin.Context, deps views.Deps) {
 }
 
 // PeriodicReportPlanListGet 处理报告计划列表查询的请求。
-// 仅返回当前命名空间内的计划，支持 keyword（计划名称模糊）与 enabled 过滤、排序、分页与字段投影；
+// 仅返回当前租户内的计划，支持 keyword（计划名称模糊）与 enabled 过滤、排序、分页与字段投影；
 // 查询构建与总数统计统一委托 utils.BuildSearchCountQuery。skillName 不落库，按 skill_id 第二趟批量回填。
 func PeriodicReportPlanListGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -455,7 +455,7 @@ func PeriodicReportPlanListGet(c *gin.Context, deps views.Deps) {
 		utils.BaseTotalOut
 	}
 	db := deps.Core.Database(c).Model(&modelsai.PeriodicReportPlan{}).
-		Where("namespace_name = ?", namespace)
+		Where("tenant_name = ?", tenant)
 	query, err := utils.BuildSearchCountQuery(db, &in)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -493,7 +493,7 @@ func PeriodicReportPlanListGet(c *gin.Context, deps views.Deps) {
 // PeriodicReportPlanCreate 处理创建报告计划的请求。
 // 校验与落库由领域层完成；下次执行时间留空，由分发器按 cron 计算。
 func PeriodicReportPlanCreate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -517,7 +517,7 @@ func PeriodicReportPlanCreate(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	plan, err := store.CreatePlan(c, namespace, userID, newPeriodicReportPlanInput(in))
+	plan, err := store.CreatePlan(c, tenant, userID, newPeriodicReportPlanInput(in))
 	if err != nil {
 		abortPeriodicReportError(c, err)
 		return
@@ -531,9 +531,9 @@ func PeriodicReportPlanCreate(c *gin.Context, deps views.Deps) {
 }
 
 // PeriodicReportPlanUpdate 处理更新报告计划的请求。
-// 按 (id, namespace) 定位计划，不存在返回 404；更新会清空下次执行时间，交由分发器重新计算。
+// 按 (id, tenant) 定位计划，不存在返回 404；更新会清空下次执行时间，交由分发器重新计算。
 func PeriodicReportPlanUpdate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -557,7 +557,7 @@ func PeriodicReportPlanUpdate(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	plan, err := store.UpdatePlan(c, namespace, uint(id), newPeriodicReportPlanInput(PeriodicReportPlanCreateIn(in)))
+	plan, err := store.UpdatePlan(c, tenant, uint(id), newPeriodicReportPlanInput(PeriodicReportPlanCreateIn(in)))
 	if err != nil {
 		abortPeriodicReportError(c, err)
 		return
@@ -571,9 +571,9 @@ func PeriodicReportPlanUpdate(c *gin.Context, deps views.Deps) {
 }
 
 // PeriodicReportPlanToggle 处理启停报告计划的请求。
-// 按 (id, namespace) 定位计划，不存在返回 404；启用时清空下次执行时间，交由分发器重新计算。
+// 按 (id, tenant) 定位计划，不存在返回 404；启用时清空下次执行时间，交由分发器重新计算。
 func PeriodicReportPlanToggle(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -593,7 +593,7 @@ func PeriodicReportPlanToggle(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	plan, err := store.SetPlanEnabled(c, namespace, uint(id), in.Enabled)
+	plan, err := store.SetPlanEnabled(c, tenant, uint(id), in.Enabled)
 	if err != nil {
 		abortPeriodicReportError(c, err)
 		return
@@ -607,9 +607,9 @@ func PeriodicReportPlanToggle(c *gin.Context, deps views.Deps) {
 }
 
 // PeriodicReportPlanDelete 处理删除报告计划的请求。
-// 按 (id, namespace) 定位并软删除计划，分发器不再选取已删除计划。
+// 按 (id, tenant) 定位并软删除计划，分发器不再选取已删除计划。
 func PeriodicReportPlanDelete(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -624,7 +624,7 @@ func PeriodicReportPlanDelete(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	if _, err := store.DeletePlan(c, namespace, uint(id)); err != nil {
+	if _, err := store.DeletePlan(c, tenant, uint(id)); err != nil {
 		abortPeriodicReportError(c, err)
 		return
 	}
@@ -634,7 +634,7 @@ func PeriodicReportPlanDelete(c *gin.Context, deps views.Deps) {
 // PeriodicReportPlanRun 处理立即执行报告计划的请求。
 // 计划不存在返回 404；计划已过期返回 400（periodicReportPlanExpired）；否则立即投递一条生成任务。
 func PeriodicReportPlanRun(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -649,7 +649,7 @@ func PeriodicReportPlanRun(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	plan, err := store.GetPlan(c, namespace, uint(id))
+	plan, err := store.GetPlan(c, tenant, uint(id))
 	if err != nil {
 		abortPeriodicReportError(c, err)
 		return
@@ -666,10 +666,10 @@ func PeriodicReportPlanRun(c *gin.Context, deps views.Deps) {
 }
 
 // PeriodicReportRunListGet 处理报告运行记录列表查询的请求。
-// 仅返回当前命名空间内的运行记录，支持 planID / status 过滤、排序、分页与字段投影；
+// 仅返回当前租户内的运行记录，支持 planID / status 过滤、排序、分页与字段投影；
 // 查询构建与总数统计统一委托 utils.BuildSearchCountQuery。
 func PeriodicReportRunListGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -691,7 +691,7 @@ func PeriodicReportRunListGet(c *gin.Context, deps views.Deps) {
 		utils.BaseTotalOut
 	}
 	db := deps.Core.Database(c).Model(&modelsai.PeriodicReportRun{}).
-		Where("namespace_name = ?", namespace)
+		Where("tenant_name = ?", tenant)
 	query, err := utils.BuildSearchCountQuery(db, &in)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -719,10 +719,10 @@ func PeriodicReportRunListGet(c *gin.Context, deps views.Deps) {
 }
 
 // PeriodicReportRunDetailGet 处理报告运行详情查询的请求。
-// 运行记录不存在或跨命名空间返回 404；无产出时正文为空；对象缺失返回 404
+// 运行记录不存在或跨租户返回 404；无产出时正文为空；对象缺失返回 404
 // （periodicReportRunObjectMissing），其余读取失败返回意外错误。
 func PeriodicReportRunDetailGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -737,7 +737,7 @@ func PeriodicReportRunDetailGet(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	run, err := store.GetRun(c, namespace, uint(id))
+	run, err := store.GetRun(c, tenant, uint(id))
 	if err != nil {
 		abortPeriodicReportError(c, err)
 		return
@@ -774,10 +774,10 @@ func PeriodicReportRunDetailGet(c *gin.Context, deps views.Deps) {
 }
 
 // PeriodicReportRunDelete 处理删除报告运行记录的请求。
-// 按 (id, namespace) 定位记录：先删除对象存储中的报告正文（对象已不存在视为已删除），再软删除
+// 按 (id, tenant) 定位记录：先删除对象存储中的报告正文（对象已不存在视为已删除），再软删除
 // 运行记录。运行中与已结束的记录都允许删除；删除后生成任务的结果不再回写该记录。
 func PeriodicReportRunDelete(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -792,7 +792,7 @@ func PeriodicReportRunDelete(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	run, err := store.GetRun(c, namespace, uint(id))
+	run, err := store.GetRun(c, tenant, uint(id))
 	if err != nil {
 		abortPeriodicReportError(c, err)
 		return
@@ -816,11 +816,11 @@ func PeriodicReportRunDelete(c *gin.Context, deps views.Deps) {
 }
 
 // PeriodicReportWatchListGet 处理关注计划候选列表查询的请求。
-// 仅返回当前命名空间内的报告计划，支持 keyword / enabled 过滤、排序、分页与字段投影；
+// 仅返回当前租户内的报告计划，支持 keyword / enabled 过滤、排序、分页与字段投影；
 // 查询构建与总数统计统一委托 utils.BuildSearchCountQuery。watched 不落库，按当前用户的
 // 关注关系第二趟回填。
 func PeriodicReportWatchListGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -844,7 +844,7 @@ func PeriodicReportWatchListGet(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	planIDs, err := store.ListWatchedPlanIDs(c, namespace, userID)
+	planIDs, err := store.ListWatchedPlanIDs(c, tenant, userID)
 	if err != nil {
 		abortPeriodicReportError(c, err)
 		return
@@ -859,7 +859,7 @@ func PeriodicReportWatchListGet(c *gin.Context, deps views.Deps) {
 		utils.BaseTotalOut
 	}
 	db := deps.Core.Database(c).Model(&modelsai.PeriodicReportPlan{}).
-		Where("namespace_name = ?", namespace)
+		Where("tenant_name = ?", tenant)
 	query, err := utils.BuildSearchCountQuery(db, &in)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -897,9 +897,9 @@ func PeriodicReportWatchListGet(c *gin.Context, deps views.Deps) {
 }
 
 // PeriodicReportWatchSet 处理设置计划关注状态的请求。
-// 关注时校验计划属于当前命名空间（不存在 404）；幂等设置，重复关注不会重复插入。
+// 关注时校验计划属于当前租户（不存在 404）；幂等设置，重复关注不会重复插入。
 func PeriodicReportWatchSet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -919,7 +919,7 @@ func PeriodicReportWatchSet(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	if err := store.SetWatch(c, namespace, userID, in.PlanID, in.Watched); err != nil {
+	if err := store.SetWatch(c, tenant, userID, in.PlanID, in.Watched); err != nil {
 		abortPeriodicReportError(c, err)
 		return
 	}
@@ -930,7 +930,7 @@ func PeriodicReportWatchSet(c *gin.Context, deps views.Deps) {
 // 只返回当前用户关注计划的成功运行记录，支持排序、分页与字段投影；查询构建与总数统计统一委托
 // utils.BuildSearchCountQuery。planName 按 plan_id 第二趟批量回填，未关注任何计划时直接返回空列表。
 func PeriodicReportFeedListGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -954,7 +954,7 @@ func PeriodicReportFeedListGet(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	planIDs, err := store.ListWatchedPlanIDs(c, namespace, userID)
+	planIDs, err := store.ListWatchedPlanIDs(c, tenant, userID)
 	if err != nil {
 		abortPeriodicReportError(c, err)
 		return
@@ -969,8 +969,8 @@ func PeriodicReportFeedListGet(c *gin.Context, deps views.Deps) {
 		utils.BaseTotalOut
 	}
 	db := deps.Core.Database(c).Model(&modelsai.PeriodicReportRun{}).
-		Where("namespace_name = ? AND plan_id IN ? AND status = ?",
-			namespace, planIDs, modelsai.PeriodicReportRunStatusSuccess)
+		Where("tenant_name = ? AND plan_id IN ? AND status = ?",
+			tenant, planIDs, modelsai.PeriodicReportRunStatusSuccess)
 	query, err := utils.BuildSearchCountQuery(db, &in)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -979,7 +979,7 @@ func PeriodicReportFeedListGet(c *gin.Context, deps views.Deps) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	names, err := store.PlanNamesByIDs(c, namespace, planIDs)
+	names, err := store.PlanNamesByIDs(c, tenant, planIDs)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return

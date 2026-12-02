@@ -34,9 +34,9 @@ import (
 
 var (
 	source reporter_v1.ResourceRaw = reporter_v1.ResourceRaw{
-		Namespace: "default",
-		Name:      "test",
-		Version:   "v1",
+		Tenant:  "default",
+		Name:    "test",
+		Version: "v1",
 	}
 	// SessionID 测试用例共用的会话标识，用于构造带会话归属的资源原始数据。
 	SessionID serializer.HexUUID = serializer.NewHexUUIDv4()

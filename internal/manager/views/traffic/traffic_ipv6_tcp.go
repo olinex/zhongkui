@@ -20,12 +20,12 @@ import (
 // 独立扁平结构体，逐一镜像 network.PacketIPv6TCP 的全部顶层 json 字段
 // （payload 已转存 S3，单条返回字节量可控），BaseTotalOut 承接 COUNT(*) OVER() 的总数
 type Ipv6TcpListGetListItemOut struct {
-	// ID 行全局唯一标识，供行详情接口按 namespace + id 定位
+	// ID 行全局唯一标识，供行详情接口按 tenant + id 定位
 	ID serializer.HexUUID `json:"id"`
 	utils.BaseTotalOut
 	// ---- BaseMeta ----
-	// Namespace 命名空间
-	Namespace string `json:"namespace"`
+	// Tenant 租户
+	Tenant string `json:"tenant"`
 	// Capture 抓包器
 	Capture string `json:"capture"`
 	// Version 抓包器版本
@@ -171,14 +171,14 @@ func Ipv6TcpListGet(c *gin.Context, deps views.Deps) {
 		return
 	}
 
-	// 命名空间是唯一数据隔离依据：只取自 X-Namespace 中间件，请求体中的同名字段被忽略
-	namespace, ok := middlewares.RequireNamespace(c)
+	// 租户是唯一数据隔离依据：只取自 X-Tenant 中间件，请求体中的同名字段被忽略
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
 
-	// 获取 raw 库（ClickHouse）连接并指定查询模型，基础查询固定附加命名空间过滤
-	db := deps.Raw.Database(c).Model(&network.PacketIPv6TCP{}).Where("namespace = ?", namespace)
+	// 获取 raw 库（ClickHouse）连接并指定查询模型，基础查询固定附加租户过滤
+	db := deps.Raw.Database(c).Model(&network.PacketIPv6TCP{}).Where("tenant = ?", tenant)
 
 	// 先以轻量 count 统计总数：ClickHouse 只扫过滤列与 granule 标记，
 	// 避免 COUNT(*) OVER() 窗口函数在 LIMIT 前物化全部命中行的所有列（payload/layer_stack 等宽列）。
@@ -216,7 +216,7 @@ func newIpv6TcpListGetListItemOut(p *network.PacketIPv6TCP) *Ipv6TcpListGetListI
 		// RowMeta
 		ID: p.ID,
 		// BaseMeta
-		Namespace: p.Namespace,
+		Tenant:    p.Tenant,
 		Capture:   p.Capture,
 		Version:   p.Version,
 		SessionID: p.SessionID,
@@ -289,14 +289,14 @@ func newIpv6TcpListGetListItemOut(p *network.PacketIPv6TCP) *Ipv6TcpListGetListI
 }
 
 // Ipv6TcpDetailGetIn IPv6 TCP 包详情查询入参
-// 按中间件命名空间 + 行唯一 ID 精确查询单条 IPv6 TCP 包记录
+// 按中间件租户 + 行唯一 ID 精确查询单条 IPv6 TCP 包记录
 type Ipv6TcpDetailGetIn struct {
 	// ID 行全局唯一标识
 	ID serializer.HexUUID `json:"id" binding:"required"`
 }
 
 // Ipv6TcpDetailGet 处理 IPv6 TCP 包详情查询请求
-// 以中间件命名空间 + id 精确定位单条记录；列表投影后行详情/收藏样例/堆栈下钻等
+// 以中间件租户 + id 精确定位单条记录；列表投影后行详情/收藏样例/堆栈下钻等
 // 消费方经此接口补齐全量字段
 func Ipv6TcpDetailGet(c *gin.Context, deps views.Deps) {
 	var in Ipv6TcpDetailGetIn
@@ -304,13 +304,13 @@ func Ipv6TcpDetailGet(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
 	db := deps.Raw.Database(c).Model(&network.PacketIPv6TCP{})
 	var row network.PacketIPv6TCP
-	if err := db.Where("namespace = ? AND id = ?", namespace, in.ID).Take(&row).Error; err != nil {
+	if err := db.Where("tenant = ? AND id = ?", tenant, in.ID).Take(&row).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return

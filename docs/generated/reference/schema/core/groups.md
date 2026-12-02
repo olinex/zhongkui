@@ -20,17 +20,17 @@ Group 表示系统中的用户组实体。
 | id | uint | 否 | - | 主键 |
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
-| owner_namespace | VARCHAR(64) | 是 | - | OwnerNamespace 是用户组归属命名空间 system 表示平台系统用户组，* 表示共享内置用户组，其余为租户命名空间 |
-| name | VARCHAR(32) | 是 | - | Name 是组名称，在归属命名空间内唯一，最大长度为32个字符，不能为空 |
+| owner_tenant | VARCHAR(64) | 是 | - | OwnerTenant 是用户组归属租户 system 表示平台系统用户组，* 表示共享内置用户组，其余为租户 |
+| name | VARCHAR(32) | 是 | - | Name 是组名称，在归属租户内唯一，最大长度为32个字符，不能为空 |
 | description | VARCHAR(256) | 是 | - | Description 是组的可选描述信息，最大长度为256个字符 |
 | builtin | BOOLEAN | 是 | - | Builtin 表示是否为内置用户组，内置组不可删除、改名或修改角色关联 |
 
 ## 索引与外键
 
 - 主键：`id`
-- 唯一索引：`owner_namespace`
+- 唯一索引：`owner_tenant`
 - 唯一索引：`name`
-- 普通索引：`owner_namespace`
+- 普通索引：`owner_tenant`
 
 ## 相关参考
 

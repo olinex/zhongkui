@@ -36,7 +36,7 @@ import (
 
 const (
 	// reporterWatchObject 是 Watch 接口的权限点（object = grpc:{FullMethod}），
-	// 与 Web 接口一致按「接口 + 动作」授权：凭据所属用户必须在采集器所属命名空间具备该权限点。
+	// 与 Web 接口一致按「接口 + 动作」授权：凭据所属用户必须在采集器所属租户具备该权限点。
 	reporterWatchObject = base.GrpcPrefix + ":" + reporter_v1.ReporterService_Watch_FullMethodName
 	// reporterFeedbackObject 是 Feedback 接口的权限点（object = grpc:{FullMethod}）。
 	reporterFeedbackObject = base.GrpcPrefix + ":" + reporter_v1.ReporterService_Feedback_FullMethodName
@@ -68,9 +68,9 @@ type ReporterService struct {
 	pClient *pipeline.Client
 	// logger 结构化日志记录器。
 	logger *logging.Logger
-	// db core 数据库，用于按 (namespace, name, version) 查询库内采集器。
+	// db core 数据库，用于按 (tenant, name, version) 查询库内采集器。
 	db *database.DB
-	// rbac RBAC 执行器，用于校验凭据所属用户在采集器命名空间的权限。
+	// rbac RBAC 执行器，用于校验凭据所属用户在采集器租户的权限。
 	rbac *casbin.SyncedEnforcer
 	// feedbackLease 是 Feedback 状态写入 etcd 的租约时长（来自 [reporter.feedback].leaseDuration）。
 	feedbackLease time.Duration
@@ -101,18 +101,18 @@ func NewReportService(i do.Injector) (*ReporterService, error) {
 }
 
 // capturerLookup 按资源三元组查询库内采集器，函数型依赖便于单测注入。
-type capturerLookup func(ctx context.Context, namespace, name, version string) (*core.Capturer, error)
+type capturerLookup func(ctx context.Context, tenant, name, version string) (*core.Capturer, error)
 
-// policyEnforce 执行 RBAC 校验（主体、权限点、动作、命名空间），函数型依赖便于单测注入。
+// policyEnforce 执行 RBAC 校验（主体、权限点、动作、租户），函数型依赖便于单测注入。
 type policyEnforce func(sub, obj, act, nsp string) (bool, error)
 
 // authorizeCapturer 执行采集器的资源级授权，成功时返回库内采集器。
 //
-// 领域门禁只决定「这把凭据能否进 reporter 服务」，这里才决定「能否操作该命名空间下的采集器」，
+// 领域门禁只决定「这把凭据能否进 reporter 服务」，这里才决定「能否操作该租户下的采集器」，
 // 二者不在同一层：前者在 gRPC 认证器里按 access key 的可用领域判定，后者必须回到用户权限体系，
-// 以凭据所属用户在采集器所属命名空间执行 RBAC，与 Web 接口一样按「object = grpc:{FullMethod} +
+// 以凭据所属用户在采集器所属租户执行 RBAC，与 Web 接口一样按「object = grpc:{FullMethod} +
 // action = INVOKE」授权。租户流量采集者角色（*/traffic-collector）即由这两个权限点组成。
-// 此外 access key 自身绑定的命名空间构成额外上限：密钥未绑定采集器所属命名空间时直接拒绝，
+// 此外 access key 自身绑定的租户构成额外上限：密钥未绑定采集器所属租户时直接拒绝，
 // 使「凭据范围」与「用户权限」取交集。
 //
 // 授权失败一律以 gRPC 状态码返回，且不向客户端泄露查库或策略引擎的内部错误细节。
@@ -128,7 +128,7 @@ type policyEnforce func(sub, obj, act, nsp string) (bool, error)
 // 返回值：
 //   - *core.Capturer: 授权通过时返回库内采集器（后续构造 etcd 键与载荷只能用它）
 //   - error: 主体缺失（Unauthenticated）、资源非法（InvalidArgument）、采集器不存在（NotFound）、
-//     密钥未绑定该命名空间或无权限（PermissionDenied）、查库失败（Internal）
+//     密钥未绑定该租户或无权限（PermissionDenied）、查库失败（Internal）
 func authorizeCapturer(
 	ctx context.Context,
 	principal *auth.Principal,
@@ -140,29 +140,29 @@ func authorizeCapturer(
 	if principal == nil {
 		return nil, status.Error(codes.Unauthenticated, "missing principal")
 	}
-	if res == nil || res.GetNamespace() == "" || res.GetName() == "" || res.GetVersion() == "" {
-		return nil, status.Error(codes.InvalidArgument, "resource namespace, name and version are required")
+	if res == nil || res.GetTenant() == "" || res.GetName() == "" || res.GetVersion() == "" {
+		return nil, status.Error(codes.InvalidArgument, "resource tenant, name and version are required")
 	}
 	if lookup == nil || enforce == nil {
 		return nil, status.Error(codes.Internal, "capturer authorization is not configured")
 	}
-	capturer, err := lookup(ctx, res.GetNamespace(), res.GetName(), res.GetVersion())
+	capturer, err := lookup(ctx, res.GetTenant(), res.GetName(), res.GetVersion())
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, status.Error(codes.Internal, "failed to load capturer")
 	}
 	if capturer == nil {
 		return nil, status.Error(codes.NotFound, "capturer not found")
 	}
-	// 访问密钥的命名空间上限先于用户权限生效：密钥未绑定该租户时，即使主体在该租户有 RBAC 权限也拒绝。
+	// 访问密钥的租户上限先于用户权限生效：密钥未绑定该租户时，即使主体在该租户有 RBAC 权限也拒绝。
 	// 二者是交集关系——前者限定「这把凭据能进哪些租户」，后者限定「这个人能做什么」。
-	if !principal.HasNamespace(capturer.NamespaceName) {
-		return nil, status.Error(codes.PermissionDenied, "access key is not scoped to the resource namespace")
+	if !principal.HasTenant(capturer.TenantName) {
+		return nil, status.Error(codes.PermissionDenied, "access key is not scoped to the resource tenant")
 	}
 	if allowed, err := enforce(
 		principal.UserID,
 		object,
 		base.ActionInvoke,
-		capturer.NamespaceName,
+		capturer.TenantName,
 	); err != nil || !allowed {
 		return nil, status.Error(codes.PermissionDenied, "permission denied")
 	}
@@ -182,14 +182,14 @@ func (srv *ReporterService) authorizeResource(
 	return authorizeCapturer(ctx, principal, res, object, srv.findCapturer, srv.enforcePolicy)
 }
 
-// findCapturer 按 (namespace, name, version) 查询库内采集器，未命中时返回 gorm.ErrRecordNotFound。
+// findCapturer 按 (tenant, name, version) 查询库内采集器，未命中时返回 gorm.ErrRecordNotFound。
 func (srv *ReporterService) findCapturer(
 	ctx context.Context,
-	namespace, name, version string,
+	tenant, name, version string,
 ) (*core.Capturer, error) {
 	capturer := &core.Capturer{}
 	err := srv.db.WithContext(ctx).
-		Where("namespace_name = ? AND name = ? AND version = ?", namespace, name, version).
+		Where("tenant_name = ? AND name = ? AND version = ?", tenant, name, version).
 		First(capturer).Error
 	if err != nil {
 		return nil, err
@@ -197,7 +197,7 @@ func (srv *ReporterService) findCapturer(
 	return capturer, nil
 }
 
-// enforcePolicy 以凭据所属用户在采集器所属命名空间执行 RBAC 校验。
+// enforcePolicy 以凭据所属用户在采集器所属租户执行 RBAC 校验。
 func (srv *ReporterService) enforcePolicy(sub, obj, act, nsp string) (bool, error) {
 	return srv.rbac.Enforce(sub, obj, act, nsp)
 }
@@ -245,7 +245,7 @@ func sameResource(res *reporter_v1.Resource, capturer *core.Capturer) bool {
 	if res == nil || capturer == nil {
 		return false
 	}
-	return res.GetNamespace() == capturer.NamespaceName &&
+	return res.GetTenant() == capturer.TenantName &&
 		res.GetName() == capturer.Name &&
 		res.GetVersion() == capturer.Version
 }
@@ -320,9 +320,9 @@ func (srv *ReporterService) Watch(req *reporter_v1.WatchRequest, stream g.Server
 
 	// etcd 键一律用库内采集器的三元组构造：请求里的 Resource 只是「想监听谁」的声明，不可信。
 	key := core.ReporterConfigKey(&reporter_v1.Resource{
-		Namespace: capturer.NamespaceName,
-		Name:      capturer.Name,
-		Version:   capturer.Version,
+		Tenant:  capturer.TenantName,
+		Name:    capturer.Name,
+		Version: capturer.Version,
 	})
 	ctx, span := totel.StartWatchSpan(ctx, key)
 	defer totel.EndSpan(span, &err)
@@ -592,11 +592,11 @@ func (srv *ReporterService) Feedback(stream g.ClientStreamingServer[reporter_v1.
 			return status.Error(codes.PermissionDenied, "resource does not match the authorized capturer")
 		}
 
-		// 状态键与 pcap 载荷一律取库内采集器字段，忽略请求 Resource 中的声明，防止跨命名空间写入。
+		// 状态键与 pcap 载荷一律取库内采集器字段，忽略请求 Resource 中的声明，防止跨租户写入。
 		resource := &reporter_v1.Resource{
-			Namespace: capturer.NamespaceName,
-			Name:      capturer.Name,
-			Version:   capturer.Version,
+			Tenant:  capturer.TenantName,
+			Name:    capturer.Name,
+			Version: capturer.Version,
 		}
 
 		// 租约管理：为第一个请求创建租约，后续请求续租
@@ -648,7 +648,7 @@ func (srv *ReporterService) Feedback(stream g.ClientStreamingServer[reporter_v1.
 		task, err := pcap.NewPcapS3ObjectTask(&pcap.PcapS3Object{
 			SessionID: request.GetSessionId(),
 			Timestamp: time.UnixMilli(request.GetTimestamp()),
-			Namespace: capturer.NamespaceName,
+			Tenant:    capturer.TenantName,
 			Name:      capturer.Name,
 			Version:   capturer.Version,
 			SecretKey: request.GetSecretKey(),

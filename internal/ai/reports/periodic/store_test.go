@@ -16,12 +16,12 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 )
 
-// 测试专用命名空间，与迁移种子的 default 隔离。
+// 测试专用租户，与迁移种子的 default 隔离。
 const (
-	// periodicReportTestNamespace 报告领域层测试的主命名空间。
-	periodicReportTestNamespace = "periodicreporttest"
-	// periodicReportOtherNamespace 跨命名空间隔离用例的另一个命名空间。
-	periodicReportOtherNamespace = "periodicreporttest2"
+	// periodicReportTestTenant 报告领域层测试的主租户。
+	periodicReportTestTenant = "periodicreporttest"
+	// periodicReportOtherTenant 跨租户隔离用例的另一个租户。
+	periodicReportOtherTenant = "periodicreporttest2"
 )
 
 // periodicReportTestInputFields 是可周期执行技能的输入字段 JSON：含运行时注入的 nowTime、一个必填
@@ -54,19 +54,19 @@ func (f *fakeRemover) Remove(_ context.Context, objectKey string, _ []byte) erro
 }
 
 // newReportTestStore 返回共享 PostgreSQL 测试库上的报告存储，并在测试事务内确保测试专用
-// 命名空间与可选择技能存在（满足外键约束并支撑资格校验）。
+// 租户与可选择技能存在（满足外键约束并支撑资格校验）。
 func newReportTestStore(t *testing.T) (*Store, *database.DB) {
 	t.Helper()
 	db := testdb.Core(t)
-	for _, name := range []string{periodicReportTestNamespace, periodicReportOtherNamespace} {
+	for _, name := range []string{periodicReportTestTenant, periodicReportOtherTenant} {
 		if err := db.Exec(
-			`INSERT INTO namespaces (name, description, created_by) VALUES (?, ?, '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
-			name, "report domain test namespace",
+			`INSERT INTO tenants (name, description, created_by) VALUES (?, ?, '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
+			name, "report domain test tenant",
 		).Error; err != nil {
-			t.Fatalf("seed namespace %q: %v", name, err)
+			t.Fatalf("seed tenant %q: %v", name, err)
 		}
 	}
-	seedEligibleSkill(t, db, periodicReportTestNamespace, "periodic-report-skill")
+	seedEligibleSkill(t, db, periodicReportTestTenant, "periodic-report-skill")
 	// periodic_report_plans.user_id 为 users(id) 外键，测试计划统一使用属主 1，先确保该用户存在。
 	if err := db.Exec(
 		`INSERT INTO users (id, union_id, nickle_name, username, password, email)
@@ -82,21 +82,21 @@ func newReportTestStore(t *testing.T) (*Store, *database.DB) {
 	return store, db
 }
 
-// seedEligibleSkill 在给定命名空间下插入一条启用且可周期执行的自定义技能，返回其 ID。
-func seedEligibleSkill(t *testing.T, db *database.DB, namespace, name string) uint {
+// seedEligibleSkill 在给定租户下插入一条启用且可周期执行的自定义技能，返回其 ID。
+func seedEligibleSkill(t *testing.T, db *database.DB, tenant, name string) uint {
 	t.Helper()
-	return seedSkillWithFields(t, db, namespace, name, true, true, periodicReportTestInputFields, periodicReportTestFixedFields)
+	return seedSkillWithFields(t, db, tenant, name, true, true, periodicReportTestInputFields, periodicReportTestFixedFields)
 }
 
-// seedSkillWithFields 在给定命名空间下插入一条指定启停、周期能力、输入字段与固定参数的技能，
+// seedSkillWithFields 在给定租户下插入一条指定启停、周期能力、输入字段与固定参数的技能，
 // 返回其 ID。
-func seedSkillWithFields(t *testing.T, db *database.DB, namespace, name string, enabled, periodicCapable bool, inputFields, fixedFields string) uint {
+func seedSkillWithFields(t *testing.T, db *database.DB, tenant, name string, enabled, periodicCapable bool, inputFields, fixedFields string) uint {
 	t.Helper()
 	var id uint
 	if err := db.Raw(
-		`INSERT INTO agent_skills (namespace_name, source, name, description, content, enabled, periodic_capable, input_fields, fixed_fields)
+		`INSERT INTO agent_skills (tenant_name, source, name, description, content, enabled, periodic_capable, input_fields, fixed_fields)
 		 VALUES (?, 'custom', ?, '', NULL, ?, ?, ?::jsonb, ?::jsonb) RETURNING id`,
-		namespace, name, enabled, periodicCapable, inputFields, fixedFields,
+		tenant, name, enabled, periodicCapable, inputFields, fixedFields,
 	).Scan(&id).Error; err != nil {
 		t.Fatalf("seed skill %q: %v", name, err)
 	}
@@ -118,8 +118,8 @@ func defaultPlanInput(skillID uint) PlanInput {
 // TestCreatePlan_Success 测试合法输入可创建启用的计划并保存技能名称快照与保留天数。
 func TestCreatePlan_Success(t *testing.T) {
 	store, _ := newReportTestStore(t)
-	skillID := seedEligibleSkill(t, store.db, periodicReportTestNamespace, "periodic-report-skill-2")
-	plan, err := store.CreatePlan(context.Background(), periodicReportTestNamespace, 1, defaultPlanInput(skillID))
+	skillID := seedEligibleSkill(t, store.db, periodicReportTestTenant, "periodic-report-skill-2")
+	plan, err := store.CreatePlan(context.Background(), periodicReportTestTenant, 1, defaultPlanInput(skillID))
 	if err != nil {
 		t.Fatalf("CreatePlan error = %v", err)
 	}
@@ -134,8 +134,8 @@ func TestCreatePlan_Success(t *testing.T) {
 		t.Errorf("CreatePlan() skillName=%q retention=%d, want %q and 90",
 			names[plan.SkillID], plan.RetentionDays, "periodic-report-skill-2")
 	}
-	if plan.NamespaceName != periodicReportTestNamespace || plan.UserID != 1 {
-		t.Errorf("CreatePlan() namespace=%q userID=%d, want %q and 1", plan.NamespaceName, plan.UserID, periodicReportTestNamespace)
+	if plan.TenantName != periodicReportTestTenant || plan.UserID != 1 {
+		t.Errorf("CreatePlan() tenant=%q userID=%d, want %q and 1", plan.TenantName, plan.UserID, periodicReportTestTenant)
 	}
 	var values map[string]json.RawMessage
 	if err := json.Unmarshal(plan.InputValues, &values); err != nil {
@@ -149,7 +149,7 @@ func TestCreatePlan_Success(t *testing.T) {
 // TestCreatePlan_RejectsInvalidInput 测试非法 cron、必填输入缺失与偏置键/类型非法都被拒绝。
 func TestCreatePlan_RejectsInvalidInput(t *testing.T) {
 	store, _ := newReportTestStore(t)
-	skillID := seedEligibleSkill(t, store.db, periodicReportTestNamespace, "periodic-report-skill-3")
+	skillID := seedEligibleSkill(t, store.db, periodicReportTestTenant, "periodic-report-skill-3")
 	cases := []struct {
 		// name 用例名称
 		name string
@@ -173,7 +173,7 @@ func TestCreatePlan_RejectsInvalidInput(t *testing.T) {
 	for _, tc := range cases {
 		in := defaultPlanInput(skillID)
 		tc.mutate(&in)
-		if _, err := store.CreatePlan(context.Background(), periodicReportTestNamespace, 1, in); !errors.Is(err, tc.want) {
+		if _, err := store.CreatePlan(context.Background(), periodicReportTestTenant, 1, in); !errors.Is(err, tc.want) {
 			t.Errorf("%s: CreatePlan error = %v, want %v", tc.name, err, tc.want)
 		}
 	}
@@ -182,7 +182,7 @@ func TestCreatePlan_RejectsInvalidInput(t *testing.T) {
 // TestCreatePlan_MixedTypeBias 测试数字、布尔、字符串混合偏置成功落库且保留原始 JSON 类型。
 func TestCreatePlan_MixedTypeBias(t *testing.T) {
 	store, _ := newReportTestStore(t)
-	skillID := seedEligibleSkill(t, store.db, periodicReportTestNamespace, "periodic-report-skill-mixed")
+	skillID := seedEligibleSkill(t, store.db, periodicReportTestTenant, "periodic-report-skill-mixed")
 	in := defaultPlanInput(skillID)
 	in.InputValues = map[string]json.RawMessage{
 		"region":     planRaw(`"cn"`),
@@ -191,7 +191,7 @@ func TestCreatePlan_MixedTypeBias(t *testing.T) {
 		"note":       planRaw(`"重点看高危事件"`),
 		"timeWindow": planRaw(`"48h"`),
 	}
-	plan, err := store.CreatePlan(context.Background(), periodicReportTestNamespace, 1, in)
+	plan, err := store.CreatePlan(context.Background(), periodicReportTestTenant, 1, in)
 	if err != nil {
 		t.Fatalf("CreatePlan error = %v", err)
 	}
@@ -217,15 +217,15 @@ func TestCreatePlan_MixedTypeBias(t *testing.T) {
 // 技能才会进入计划选项。
 func TestEligibleSkills_FiltersIneligible(t *testing.T) {
 	store, _ := newReportTestStore(t)
-	valid := seedEligibleSkill(t, store.db, periodicReportTestNamespace, "eligible-valid")
-	missingFixed := seedSkillWithFields(t, store.db, periodicReportTestNamespace, "eligible-missing-fixed",
+	valid := seedEligibleSkill(t, store.db, periodicReportTestTenant, "eligible-valid")
+	missingFixed := seedSkillWithFields(t, store.db, periodicReportTestTenant, "eligible-missing-fixed",
 		true, true, periodicReportTestInputFields, `{}`)
-	missingNowTime := seedSkillWithFields(t, store.db, periodicReportTestNamespace, "eligible-missing-nowtime",
+	missingNowTime := seedSkillWithFields(t, store.db, periodicReportTestTenant, "eligible-missing-nowtime",
 		true, true, `[{"name":"region","type":"string","required":true,"description":"区域"}]`, periodicReportTestFixedFields)
-	invalidWindow := seedSkillWithFields(t, store.db, periodicReportTestNamespace, "eligible-invalid-window",
+	invalidWindow := seedSkillWithFields(t, store.db, periodicReportTestTenant, "eligible-invalid-window",
 		true, true, periodicReportTestInputFields, `{"timeOffset":"0s","timeWindow":"0s"}`)
 
-	rows, err := store.EligibleSkills(context.Background(), periodicReportTestNamespace)
+	rows, err := store.EligibleSkills(context.Background(), periodicReportTestTenant)
 	if err != nil {
 		t.Fatalf("EligibleSkills error = %v", err)
 	}
@@ -247,35 +247,35 @@ func TestEligibleSkills_FiltersIneligible(t *testing.T) {
 	}
 }
 
-// TestGetPlan_CrossNamespace 测试跨命名空间读取计划按不存在处理。
-func TestGetPlan_CrossNamespace(t *testing.T) {
+// TestGetPlan_CrossTenant 测试跨租户读取计划按不存在处理。
+func TestGetPlan_CrossTenant(t *testing.T) {
 	store, _ := newReportTestStore(t)
-	skillID := seedEligibleSkill(t, store.db, periodicReportTestNamespace, "periodic-report-skill-4")
-	plan, err := store.CreatePlan(context.Background(), periodicReportTestNamespace, 1, defaultPlanInput(skillID))
+	skillID := seedEligibleSkill(t, store.db, periodicReportTestTenant, "periodic-report-skill-4")
+	plan, err := store.CreatePlan(context.Background(), periodicReportTestTenant, 1, defaultPlanInput(skillID))
 	if err != nil {
 		t.Fatalf("CreatePlan error = %v", err)
 	}
-	if _, err := store.GetPlan(context.Background(), periodicReportOtherNamespace, plan.ID); !errors.Is(err, ErrPlanNotFound) {
-		t.Errorf("GetPlan cross namespace error = %v, want ErrPlanNotFound", err)
+	if _, err := store.GetPlan(context.Background(), periodicReportOtherTenant, plan.ID); !errors.Is(err, ErrPlanNotFound) {
+		t.Errorf("GetPlan cross tenant error = %v, want ErrPlanNotFound", err)
 	}
 }
 
 // TestSetPlanEnabled 测试启停切换后读回的状态与最新行一致。
 func TestSetPlanEnabled(t *testing.T) {
 	store, _ := newReportTestStore(t)
-	skillID := seedEligibleSkill(t, store.db, periodicReportTestNamespace, "periodic-report-skill-5")
-	plan, err := store.CreatePlan(context.Background(), periodicReportTestNamespace, 1, defaultPlanInput(skillID))
+	skillID := seedEligibleSkill(t, store.db, periodicReportTestTenant, "periodic-report-skill-5")
+	plan, err := store.CreatePlan(context.Background(), periodicReportTestTenant, 1, defaultPlanInput(skillID))
 	if err != nil {
 		t.Fatalf("CreatePlan error = %v", err)
 	}
-	disabled, err := store.SetPlanEnabled(context.Background(), periodicReportTestNamespace, plan.ID, false)
+	disabled, err := store.SetPlanEnabled(context.Background(), periodicReportTestTenant, plan.ID, false)
 	if err != nil {
 		t.Fatalf("SetPlanEnabled(false) error = %v", err)
 	}
 	if disabled.Enabled {
 		t.Error("SetPlanEnabled(false).Enabled = true, want false")
 	}
-	enabled, err := store.SetPlanEnabled(context.Background(), periodicReportTestNamespace, plan.ID, true)
+	enabled, err := store.SetPlanEnabled(context.Background(), periodicReportTestTenant, plan.ID, true)
 	if err != nil {
 		t.Fatalf("SetPlanEnabled(true) error = %v", err)
 	}
@@ -287,27 +287,27 @@ func TestSetPlanEnabled(t *testing.T) {
 // TestCreateRunIfAbsent_Idempotent 测试同一计划同一触发点的重复投递只落一条运行记录。
 func TestCreateRunIfAbsent_Idempotent(t *testing.T) {
 	store, _ := newReportTestStore(t)
-	skillID := seedEligibleSkill(t, store.db, periodicReportTestNamespace, "periodic-report-skill-6")
-	plan, err := store.CreatePlan(context.Background(), periodicReportTestNamespace, 1, defaultPlanInput(skillID))
+	skillID := seedEligibleSkill(t, store.db, periodicReportTestTenant, "periodic-report-skill-6")
+	plan, err := store.CreatePlan(context.Background(), periodicReportTestTenant, 1, defaultPlanInput(skillID))
 	if err != nil {
 		t.Fatalf("CreatePlan error = %v", err)
 	}
 	triggerAt := time.Now().Truncate(time.Second)
 	first := &modelsai.PeriodicReportRun{
-		NamespaceName: periodicReportTestNamespace,
-		PlanID:        plan.ID,
-		TriggerAt:     triggerAt,
-		Status:        modelsai.PeriodicReportRunStatusRunning,
+		TenantName: periodicReportTestTenant,
+		PlanID:     plan.ID,
+		TriggerAt:  triggerAt,
+		Status:     modelsai.PeriodicReportRunStatusRunning,
 	}
 	created, err := store.CreateRunIfAbsent(context.Background(), first)
 	if err != nil || !created {
 		t.Fatalf("CreateRunIfAbsent(first) = (%v, %v), want (true, nil)", created, err)
 	}
 	second := &modelsai.PeriodicReportRun{
-		NamespaceName: periodicReportTestNamespace,
-		PlanID:        plan.ID,
-		TriggerAt:     triggerAt,
-		Status:        modelsai.PeriodicReportRunStatusRunning,
+		TenantName: periodicReportTestTenant,
+		PlanID:     plan.ID,
+		TriggerAt:  triggerAt,
+		Status:     modelsai.PeriodicReportRunStatusRunning,
 	}
 	created, err = store.CreateRunIfAbsent(context.Background(), second)
 	if err != nil {
@@ -326,39 +326,39 @@ func TestCreateRunIfAbsent_Idempotent(t *testing.T) {
 func TestSetWatch(t *testing.T) {
 	store, _ := newReportTestStore(t)
 	ctx := context.Background()
-	skillID := seedEligibleSkill(t, store.db, periodicReportTestNamespace, "periodic-report-skill-7")
-	plan, err := store.CreatePlan(ctx, periodicReportTestNamespace, 1, defaultPlanInput(skillID))
+	skillID := seedEligibleSkill(t, store.db, periodicReportTestTenant, "periodic-report-skill-7")
+	plan, err := store.CreatePlan(ctx, periodicReportTestTenant, 1, defaultPlanInput(skillID))
 	if err != nil {
 		t.Fatalf("CreatePlan error = %v", err)
 	}
-	if err := store.SetWatch(ctx, periodicReportTestNamespace, 1, plan.ID, true); err != nil {
+	if err := store.SetWatch(ctx, periodicReportTestTenant, 1, plan.ID, true); err != nil {
 		t.Fatalf("SetWatch(true) error = %v", err)
 	}
-	if err := store.SetWatch(ctx, periodicReportTestNamespace, 1, plan.ID, true); err != nil {
+	if err := store.SetWatch(ctx, periodicReportTestTenant, 1, plan.ID, true); err != nil {
 		t.Fatalf("SetWatch(true) twice error = %v", err)
 	}
-	ids, err := store.ListWatchedPlanIDs(ctx, periodicReportTestNamespace, 1)
+	ids, err := store.ListWatchedPlanIDs(ctx, periodicReportTestTenant, 1)
 	if err != nil || len(ids) != 1 {
 		t.Fatalf("ListWatchedPlanIDs = %v, err = %v, want one plan", ids, err)
 	}
-	if err := store.SetWatch(ctx, periodicReportTestNamespace, 1, plan.ID, false); err != nil {
+	if err := store.SetWatch(ctx, periodicReportTestTenant, 1, plan.ID, false); err != nil {
 		t.Fatalf("SetWatch(false) error = %v", err)
 	}
-	if ids, err := store.ListWatchedPlanIDs(ctx, periodicReportTestNamespace, 1); err != nil || len(ids) != 0 {
+	if ids, err := store.ListWatchedPlanIDs(ctx, periodicReportTestTenant, 1); err != nil || len(ids) != 0 {
 		t.Errorf("ListWatchedPlanIDs after cancel = %v, err = %v, want empty", ids, err)
 	}
 }
 
-// TestSetWatch_CrossNamespace 测试关注不属于该命名空间的计划被拒绝。
-func TestSetWatch_CrossNamespace(t *testing.T) {
+// TestSetWatch_CrossTenant 测试关注不属于该租户的计划被拒绝。
+func TestSetWatch_CrossTenant(t *testing.T) {
 	store, _ := newReportTestStore(t)
-	skillID := seedEligibleSkill(t, store.db, periodicReportTestNamespace, "periodic-report-skill-8")
-	plan, err := store.CreatePlan(context.Background(), periodicReportTestNamespace, 1, defaultPlanInput(skillID))
+	skillID := seedEligibleSkill(t, store.db, periodicReportTestTenant, "periodic-report-skill-8")
+	plan, err := store.CreatePlan(context.Background(), periodicReportTestTenant, 1, defaultPlanInput(skillID))
 	if err != nil {
 		t.Fatalf("CreatePlan error = %v", err)
 	}
-	if err := store.SetWatch(context.Background(), periodicReportOtherNamespace, 1, plan.ID, true); !errors.Is(err, ErrPlanNotFound) {
-		t.Errorf("SetWatch cross namespace error = %v, want ErrPlanNotFound", err)
+	if err := store.SetWatch(context.Background(), periodicReportOtherTenant, 1, plan.ID, true); !errors.Is(err, ErrPlanNotFound) {
+		t.Errorf("SetWatch cross tenant error = %v, want ErrPlanNotFound", err)
 	}
 }
 
@@ -366,19 +366,19 @@ func TestSetWatch_CrossNamespace(t *testing.T) {
 func TestCleanup(t *testing.T) {
 	store, db := newReportTestStore(t)
 	ctx := context.Background()
-	skillID := seedEligibleSkill(t, store.db, periodicReportTestNamespace, "periodic-report-skill-9")
+	skillID := seedEligibleSkill(t, store.db, periodicReportTestTenant, "periodic-report-skill-9")
 	now := time.Now()
 
 	in := defaultPlanInput(skillID)
 	in.RetentionDays = 1
-	planA, err := store.CreatePlan(ctx, periodicReportTestNamespace, 1, in)
+	planA, err := store.CreatePlan(ctx, periodicReportTestTenant, 1, in)
 	if err != nil {
 		t.Fatalf("CreatePlan(planA) error = %v", err)
 	}
 	expiresAt := now.Add(-time.Hour)
 	expiredInput := defaultPlanInput(skillID)
 	expiredInput.ExpiresAt = &expiresAt
-	planB, err := store.CreatePlan(ctx, periodicReportTestNamespace, 1, expiredInput)
+	planB, err := store.CreatePlan(ctx, periodicReportTestTenant, 1, expiredInput)
 	if err != nil {
 		t.Fatalf("CreatePlan(planB) error = %v", err)
 	}
@@ -399,11 +399,11 @@ func TestCleanup(t *testing.T) {
 	runs := make([]*modelsai.PeriodicReportRun, 0, len(statuses))
 	for i, tc := range statuses {
 		run := &modelsai.PeriodicReportRun{
-			NamespaceName: periodicReportTestNamespace,
-			PlanID:        planA.ID,
-			TriggerAt:     now.Add(time.Duration(i) * time.Minute),
-			Status:        tc.status,
-			ObjectKey:     serializer.NewS3Crypto(tc.objectKey),
+			TenantName: periodicReportTestTenant,
+			PlanID:     planA.ID,
+			TriggerAt:  now.Add(time.Duration(i) * time.Minute),
+			Status:     tc.status,
+			ObjectKey:  serializer.NewS3Crypto(tc.objectKey),
 		}
 		if _, err := store.CreateRunIfAbsent(ctx, run); err != nil {
 			t.Fatalf("CreateRunIfAbsent(%s) error = %v", tc.objectKey, err)
@@ -424,18 +424,18 @@ func TestCleanup(t *testing.T) {
 	if result.ExpiredPlans != 1 || result.RemovedObjects != 1 || result.RemovedRuns != 1 {
 		t.Errorf("Cleanup result = %+v, want ExpiredPlans=1 RemovedObjects=1 RemovedRuns=1", result)
 	}
-	disabled, err := store.GetPlan(ctx, periodicReportTestNamespace, planB.ID)
+	disabled, err := store.GetPlan(ctx, periodicReportTestTenant, planB.ID)
 	if err != nil {
 		t.Fatalf("GetPlan(planB) error = %v", err)
 	}
 	if disabled.Enabled {
 		t.Error("Cleanup left the expired plan enabled, want disabled")
 	}
-	if _, err := store.GetRun(ctx, periodicReportTestNamespace, runs[0].ID); !errors.Is(err, ErrRunNotFound) {
+	if _, err := store.GetRun(ctx, periodicReportTestTenant, runs[0].ID); !errors.Is(err, ErrRunNotFound) {
 		t.Errorf("cleaned success run error = %v, want ErrRunNotFound", err)
 	}
 	for _, idx := range []int{1, 2, 3} {
-		if _, err := store.GetRun(ctx, periodicReportTestNamespace, runs[idx].ID); err != nil {
+		if _, err := store.GetRun(ctx, periodicReportTestTenant, runs[idx].ID); err != nil {
 			t.Errorf("run %s should be retained, got error %v", statuses[idx].objectKey, err)
 		}
 	}
@@ -445,8 +445,8 @@ func TestCleanup(t *testing.T) {
 func TestUpdatePlan_ResetsNextRunAt(t *testing.T) {
 	store, db := newReportTestStore(t)
 	ctx := context.Background()
-	skillID := seedEligibleSkill(t, store.db, periodicReportTestNamespace, "periodic-report-skill-10")
-	plan, err := store.CreatePlan(ctx, periodicReportTestNamespace, 1, defaultPlanInput(skillID))
+	skillID := seedEligibleSkill(t, store.db, periodicReportTestTenant, "periodic-report-skill-10")
+	plan, err := store.CreatePlan(ctx, periodicReportTestTenant, 1, defaultPlanInput(skillID))
 	if err != nil {
 		t.Fatalf("CreatePlan error = %v", err)
 	}
@@ -454,14 +454,14 @@ func TestUpdatePlan_ResetsNextRunAt(t *testing.T) {
 	if err := db.Exec(`UPDATE periodic_report_plans SET next_run_at = ? WHERE id = ?`, next, plan.ID).Error; err != nil {
 		t.Fatalf("seed next_run_at: %v", err)
 	}
-	updated, err := store.UpdatePlan(ctx, periodicReportTestNamespace, plan.ID, defaultPlanInput(skillID))
+	updated, err := store.UpdatePlan(ctx, periodicReportTestTenant, plan.ID, defaultPlanInput(skillID))
 	if err != nil {
 		t.Fatalf("UpdatePlan error = %v", err)
 	}
 	if updated.NextRunAt != nil {
 		t.Fatalf("UpdatePlan().NextRunAt = %v, want nil", updated.NextRunAt)
 	}
-	reloaded, err := store.GetPlan(ctx, periodicReportTestNamespace, plan.ID)
+	reloaded, err := store.GetPlan(ctx, periodicReportTestTenant, plan.ID)
 	if err != nil {
 		t.Fatalf("GetPlan error = %v", err)
 	}
@@ -474,8 +474,8 @@ func TestUpdatePlan_ResetsNextRunAt(t *testing.T) {
 func TestSetPlanEnabled_ResetsNextRunAt(t *testing.T) {
 	store, db := newReportTestStore(t)
 	ctx := context.Background()
-	skillID := seedEligibleSkill(t, store.db, periodicReportTestNamespace, "periodic-report-skill-11")
-	plan, err := store.CreatePlan(ctx, periodicReportTestNamespace, 1, defaultPlanInput(skillID))
+	skillID := seedEligibleSkill(t, store.db, periodicReportTestTenant, "periodic-report-skill-11")
+	plan, err := store.CreatePlan(ctx, periodicReportTestTenant, 1, defaultPlanInput(skillID))
 	if err != nil {
 		t.Fatalf("CreatePlan error = %v", err)
 	}
@@ -483,14 +483,14 @@ func TestSetPlanEnabled_ResetsNextRunAt(t *testing.T) {
 	if err := db.Exec(`UPDATE periodic_report_plans SET next_run_at = ? WHERE id = ?`, next, plan.ID).Error; err != nil {
 		t.Fatalf("seed next_run_at: %v", err)
 	}
-	disabled, err := store.SetPlanEnabled(ctx, periodicReportTestNamespace, plan.ID, false)
+	disabled, err := store.SetPlanEnabled(ctx, periodicReportTestTenant, plan.ID, false)
 	if err != nil {
 		t.Fatalf("SetPlanEnabled(false) error = %v", err)
 	}
 	if disabled.NextRunAt == nil {
 		t.Fatalf("SetPlanEnabled(false).NextRunAt = nil, want retained %v", next)
 	}
-	enabled, err := store.SetPlanEnabled(ctx, periodicReportTestNamespace, plan.ID, true)
+	enabled, err := store.SetPlanEnabled(ctx, periodicReportTestTenant, plan.ID, true)
 	if err != nil {
 		t.Fatalf("SetPlanEnabled(true) error = %v", err)
 	}
@@ -503,29 +503,29 @@ func TestSetPlanEnabled_ResetsNextRunAt(t *testing.T) {
 func TestListDispatchablePlans(t *testing.T) {
 	store, db := newReportTestStore(t)
 	ctx := context.Background()
-	skillID := seedEligibleSkill(t, store.db, periodicReportTestNamespace, "periodic-report-skill-12")
+	skillID := seedEligibleSkill(t, store.db, periodicReportTestTenant, "periodic-report-skill-12")
 	now := time.Now().Truncate(time.Second)
 
-	pending, err := store.CreatePlan(ctx, periodicReportTestNamespace, 1, defaultPlanInput(skillID))
+	pending, err := store.CreatePlan(ctx, periodicReportTestTenant, 1, defaultPlanInput(skillID))
 	if err != nil {
 		t.Fatalf("CreatePlan(pending) error = %v", err)
 	}
-	due, err := store.CreatePlan(ctx, periodicReportTestNamespace, 1, defaultPlanInput(skillID))
+	due, err := store.CreatePlan(ctx, periodicReportTestTenant, 1, defaultPlanInput(skillID))
 	if err != nil {
 		t.Fatalf("CreatePlan(due) error = %v", err)
 	}
-	future, err := store.CreatePlan(ctx, periodicReportTestNamespace, 1, defaultPlanInput(skillID))
+	future, err := store.CreatePlan(ctx, periodicReportTestTenant, 1, defaultPlanInput(skillID))
 	if err != nil {
 		t.Fatalf("CreatePlan(future) error = %v", err)
 	}
-	disabled, err := store.CreatePlan(ctx, periodicReportTestNamespace, 1, defaultPlanInput(skillID))
+	disabled, err := store.CreatePlan(ctx, periodicReportTestTenant, 1, defaultPlanInput(skillID))
 	if err != nil {
 		t.Fatalf("CreatePlan(disabled) error = %v", err)
 	}
 	expiresAt := now.Add(-time.Hour)
 	expiredInput := defaultPlanInput(skillID)
 	expiredInput.ExpiresAt = &expiresAt
-	expired, err := store.CreatePlan(ctx, periodicReportTestNamespace, 1, expiredInput)
+	expired, err := store.CreatePlan(ctx, periodicReportTestTenant, 1, expiredInput)
 	if err != nil {
 		t.Fatalf("CreatePlan(expired) error = %v", err)
 	}
@@ -541,7 +541,7 @@ func TestListDispatchablePlans(t *testing.T) {
 			t.Fatalf("seed next_run_at for plan %d: %v", id, err)
 		}
 	}
-	if _, err := store.SetPlanEnabled(ctx, periodicReportTestNamespace, disabled.ID, false); err != nil {
+	if _, err := store.SetPlanEnabled(ctx, periodicReportTestTenant, disabled.ID, false); err != nil {
 		t.Fatalf("SetPlanEnabled(false) error = %v", err)
 	}
 
@@ -567,8 +567,8 @@ func TestListDispatchablePlans(t *testing.T) {
 func TestSetNextRunAtIfUnchanged(t *testing.T) {
 	store, db := newReportTestStore(t)
 	ctx := context.Background()
-	skillID := seedEligibleSkill(t, store.db, periodicReportTestNamespace, "periodic-report-skill-13")
-	plan, err := store.CreatePlan(ctx, periodicReportTestNamespace, 1, defaultPlanInput(skillID))
+	skillID := seedEligibleSkill(t, store.db, periodicReportTestTenant, "periodic-report-skill-13")
+	plan, err := store.CreatePlan(ctx, periodicReportTestTenant, 1, defaultPlanInput(skillID))
 	if err != nil {
 		t.Fatalf("CreatePlan error = %v", err)
 	}
@@ -588,7 +588,7 @@ func TestSetNextRunAtIfUnchanged(t *testing.T) {
 	if ok {
 		t.Fatal("SetNextRunAtIfUnchanged(miss) = true, want false")
 	}
-	reloaded, err := store.GetPlan(ctx, periodicReportTestNamespace, plan.ID)
+	reloaded, err := store.GetPlan(ctx, periodicReportTestTenant, plan.ID)
 	if err != nil {
 		t.Fatalf("GetPlan error = %v", err)
 	}

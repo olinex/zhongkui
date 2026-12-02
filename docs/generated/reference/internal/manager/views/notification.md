@@ -84,7 +84,7 @@
 func NotificationChannelBatchDelete(c *gin.Context, deps views.Deps)
 ```
 
-NotificationChannelBatchDelete 批量删除通知渠道。 逐条复用原 notificationChannelDelete 语义；渠道不存在（或不属于当前命名空间） 视为成功跳过（幂等）。
+NotificationChannelBatchDelete 批量删除通知渠道。 逐条复用原 notificationChannelDelete 语义；渠道不存在（或不属于当前租户） 视为成功跳过（幂等）。
 
 <a name="NotificationChannelBatchSetEnabled"></a>
 ## func [NotificationChannelBatchSetEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_channel.go#L347>)
@@ -93,7 +93,7 @@ NotificationChannelBatchDelete 批量删除通知渠道。 逐条复用原 notif
 func NotificationChannelBatchSetEnabled(enabled bool) views.HandlerFunc
 ```
 
-NotificationChannelBatchSetEnabled 批量启用/停用通知渠道。 逐条复用原 notificationChannelSetEnabled 语义：幂等短路（已处于目标状态直接成功）\+ Update； 渠道不存在（或不属于当前命名空间）视为成功跳过（幂等）。
+NotificationChannelBatchSetEnabled 批量启用/停用通知渠道。 逐条复用原 notificationChannelSetEnabled 语义：幂等短路（已处于目标状态直接成功）\+ Update； 渠道不存在（或不属于当前租户）视为成功跳过（幂等）。
 
 <a name="NotificationChannelCreate"></a>
 ## func [NotificationChannelCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_channel.go#L190>)
@@ -102,7 +102,7 @@ NotificationChannelBatchSetEnabled 批量启用/停用通知渠道。 逐条复�
 func NotificationChannelCreate(c *gin.Context, deps views.Deps)
 ```
 
-NotificationChannelCreate 处理创建通知渠道的请求。 创建前校验渠道类型必须为 message.Types\(\) 中已注册的类型；渠道归属当前请求命名空间。
+NotificationChannelCreate 处理创建通知渠道的请求。 创建前校验渠道类型必须为 message.Types\(\) 中已注册的类型；渠道归属当前请求租户。
 
 <a name="NotificationChannelDetailGet"></a>
 ## func [NotificationChannelDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_channel.go#L236>)
@@ -111,7 +111,7 @@ NotificationChannelCreate 处理创建通知渠道的请求。 创建前校验�
 func NotificationChannelDetailGet(c *gin.Context, deps views.Deps)
 ```
 
-NotificationChannelDetailGet 处理获取通知渠道详情的请求。 仅允许访问当前命名空间内的渠道，不存在时返回 404。
+NotificationChannelDetailGet 处理获取通知渠道详情的请求。 仅允许访问当前租户内的渠道，不存在时返回 404。
 
 <a name="NotificationChannelListGet"></a>
 ## func [NotificationChannelListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_channel.go#L142>)
@@ -120,7 +120,7 @@ NotificationChannelDetailGet 处理获取通知渠道详情的请求。 仅允�
 func NotificationChannelListGet(c *gin.Context, deps views.Deps)
 ```
 
-NotificationChannelListGet 处理获取通知渠道列表的请求。 支持分页、排序与过滤（时间/名称/类型/启用状态），仅返回当前命名空间内的渠道。 查询按 gorm 模型扫描（config 经 crypto 序列化器读取），再映射为接口层 Out 结构。
+NotificationChannelListGet 处理获取通知渠道列表的请求。 支持分页、排序与过滤（时间/名称/类型/启用状态），仅返回当前租户内的渠道。 查询按 gorm 模型扫描（config 经 crypto 序列化器读取），再映射为接口层 Out 结构。
 
 <a name="NotificationChannelTypesGet"></a>
 ## func [NotificationChannelTypesGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_channel.go#L121>)
@@ -138,7 +138,7 @@ NotificationChannelTypesGet 处理获取通知渠道类型枚举的请求。 返
 func NotificationChannelUpdate(c *gin.Context, deps views.Deps)
 ```
 
-NotificationChannelUpdate 处理更新通知渠道的请求。 渠道名称与类型不可变，仅更新启用状态、配置与描述；仅允许更新当前命名空间内的渠道。
+NotificationChannelUpdate 处理更新通知渠道的请求。 渠道名称与类型不可变，仅更新启用状态、配置与描述；仅允许更新当前租户内的渠道。
 
 <a name="NotificationGroupBatchDelete"></a>
 ## func [NotificationGroupBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_group.go#L367>)
@@ -147,7 +147,7 @@ NotificationChannelUpdate 处理更新通知渠道的请求。 渠道名称与�
 func NotificationGroupBatchDelete(c *gin.Context, deps views.Deps)
 ```
 
-NotificationGroupBatchDelete 批量删除通知目标组。 逐条复用事务删除语义：先显式删除组目标关联行，再删除组本身；组不存在（或不属于当前命名空间） 视为成功跳过（幂等）。
+NotificationGroupBatchDelete 批量删除通知目标组。 逐条复用事务删除语义：先显式删除组目标关联行，再删除组本身；组不存在（或不属于当前租户） 视为成功跳过（幂等）。
 
 <a name="NotificationGroupCreate"></a>
 ## func [NotificationGroupCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_group.go#L260>)
@@ -156,7 +156,7 @@ NotificationGroupBatchDelete 批量删除通知目标组。 逐条复用事务�
 func NotificationGroupCreate(c *gin.Context, deps views.Deps)
 ```
 
-NotificationGroupCreate 处理创建通知目标组的请求。 组归属当前请求命名空间；若标记为默认组，则在事务内先取消命名空间内其他组的 默认标记，再创建新组（IsDefault=true 语义：新默认组替换旧默认组）。
+NotificationGroupCreate 处理创建通知目标组的请求。 组归属当前请求租户；若标记为默认组，则在事务内先取消租户内其他组的 默认标记，再创建新组（IsDefault=true 语义：新默认组替换旧默认组）。
 
 <a name="NotificationGroupDetailGet"></a>
 ## func [NotificationGroupDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_group.go#L171>)
@@ -165,7 +165,7 @@ NotificationGroupCreate 处理创建通知目标组的请求。 组归属当前�
 func NotificationGroupDetailGet(c *gin.Context, deps views.Deps)
 ```
 
-NotificationGroupDetailGet 处理获取通知目标组详情的请求。 返回组的业务字段与绑定目标列表（含关联渠道名称/类型）； 仅允许访问当前命名空间内的组。
+NotificationGroupDetailGet 处理获取通知目标组详情的请求。 返回组的业务字段与绑定目标列表（含关联渠道名称/类型）； 仅允许访问当前租户内的组。
 
 <a name="NotificationGroupListGet"></a>
 ## func [NotificationGroupListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_group.go#L108>)
@@ -174,7 +174,7 @@ NotificationGroupDetailGet 处理获取通知目标组详情的请求。 返回�
 func NotificationGroupListGet(c *gin.Context, deps views.Deps)
 ```
 
-NotificationGroupListGet 处理获取通知目标组列表的请求。 支持分页、排序与过滤（时间/名称/默认标记），仅返回当前命名空间内的组， 并以单条聚合查询填充各组的目标计数。
+NotificationGroupListGet 处理获取通知目标组列表的请求。 支持分页、排序与过滤（时间/名称/默认标记），仅返回当前租户内的组， 并以单条聚合查询填充各组的目标计数。
 
 <a name="NotificationGroupSetDefault"></a>
 ## func [NotificationGroupSetDefault](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_group.go#L405>)
@@ -183,7 +183,7 @@ NotificationGroupListGet 处理获取通知目标组列表的请求。 支持分
 func NotificationGroupSetDefault(c *gin.Context, deps views.Deps)
 ```
 
-NotificationGroupSetDefault 设置指定通知组为命名空间的默认组。 事务内先取消命名空间内其他组的默认标记，再将该组置为默认；仅允许操作当前命名空间内的组。
+NotificationGroupSetDefault 设置指定通知组为租户的默认组。 事务内先取消租户内其他组的默认标记，再将该组置为默认；仅允许操作当前租户内的组。
 
 <a name="NotificationGroupUpdate"></a>
 ## func [NotificationGroupUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_group.go#L315>)
@@ -192,7 +192,7 @@ NotificationGroupSetDefault 设置指定通知组为命名空间的默认组。 
 func NotificationGroupUpdate(c *gin.Context, deps views.Deps)
 ```
 
-NotificationGroupUpdate 处理更新通知目标组的请求。 更新描述字段；若请求携带 targetIds 则同步整集替换绑定目标（缺省保持既有绑定不变）； 仅允许更新当前命名空间内的组。
+NotificationGroupUpdate 处理更新通知目标组的请求。 更新描述字段；若请求携带 targetIds 则同步整集替换绑定目标（缺省保持既有绑定不变）； 仅允许更新当前租户内的组。
 
 <a name="NotificationRecordDetailGet"></a>
 ## func [NotificationRecordDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_record.go#L161>)
@@ -201,7 +201,7 @@ NotificationGroupUpdate 处理更新通知目标组的请求。 更新描述字�
 func NotificationRecordDetailGet(c *gin.Context, deps views.Deps)
 ```
 
-NotificationRecordDetailGet 处理获取通知记录详情的请求。 返回记录的完整发送内容；仅允许访问当前命名空间内的记录； 目标名称与渠道名称尽力补全（相关记录可能已删除，缺失置空字符串）。
+NotificationRecordDetailGet 处理获取通知记录详情的请求。 返回记录的完整发送内容；仅允许访问当前租户内的记录； 目标名称与渠道名称尽力补全（相关记录可能已删除，缺失置空字符串）。
 
 <a name="NotificationRecordListGet"></a>
 ## func [NotificationRecordListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_record.go#L90>)
@@ -210,7 +210,7 @@ NotificationRecordDetailGet 处理获取通知记录详情的请求。 返回记
 func NotificationRecordListGet(c *gin.Context, deps views.Deps)
 ```
 
-NotificationRecordListGet 处理获取通知记录列表的请求。 支持分页、排序与过滤（时间/状态/事件类型/渠道类型），仅返回当前命名空间内的记录； 列表批量补全目标名称（尽力而为，缺失置空字符串）。
+NotificationRecordListGet 处理获取通知记录列表的请求。 支持分页、排序与过滤（时间/状态/事件类型/渠道类型），仅返回当前租户内的记录； 列表批量补全目标名称（尽力而为，缺失置空字符串）。
 
 <a name="NotificationTargetBatchDelete"></a>
 ## func [NotificationTargetBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L383>)
@@ -219,7 +219,7 @@ NotificationRecordListGet 处理获取通知记录列表的请求。 支持分�
 func NotificationTargetBatchDelete(c *gin.Context, deps views.Deps)
 ```
 
-NotificationTargetBatchDelete 批量删除通知目标。 目标不存在（或不属于当前命名空间）视为成功跳过（幂等）。
+NotificationTargetBatchDelete 批量删除通知目标。 目标不存在（或不属于当前租户）视为成功跳过（幂等）。
 
 <a name="NotificationTargetBatchSetEnabled"></a>
 ## func [NotificationTargetBatchSetEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L416>)
@@ -228,7 +228,7 @@ NotificationTargetBatchDelete 批量删除通知目标。 目标不存在（或�
 func NotificationTargetBatchSetEnabled(enabled bool) views.HandlerFunc
 ```
 
-NotificationTargetBatchSetEnabled 批量启用/停用通知目标。 幂等短路（已处于目标状态直接成功）\+ Update；目标不存在（或不属于当前命名空间）视为成功跳过。
+NotificationTargetBatchSetEnabled 批量启用/停用通知目标。 幂等短路（已处于目标状态直接成功）\+ Update；目标不存在（或不属于当前租户）视为成功跳过。
 
 <a name="NotificationTargetCreate"></a>
 ## func [NotificationTargetCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L265>)
@@ -237,7 +237,7 @@ NotificationTargetBatchSetEnabled 批量启用/停用通知目标。 幂等短�
 func NotificationTargetCreate(c *gin.Context, deps views.Deps)
 ```
 
-NotificationTargetCreate 处理创建通知目标的请求。 校验所选渠道属于当前命名空间（不存在则返回 404）；目标 Type 由渠道类型键派生并快照入库。
+NotificationTargetCreate 处理创建通知目标的请求。 校验所选渠道属于当前租户（不存在则返回 404）；目标 Type 由渠道类型键派生并快照入库。
 
 <a name="NotificationTargetDetailGet"></a>
 ## func [NotificationTargetDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L308>)
@@ -246,7 +246,7 @@ NotificationTargetCreate 处理创建通知目标的请求。 校验所选渠道
 func NotificationTargetDetailGet(c *gin.Context, deps views.Deps)
 ```
 
-NotificationTargetDetailGet 处理获取通知目标详情的请求。 返回目标全部字段并附带所属渠道信息；仅允许访问当前命名空间内的目标。
+NotificationTargetDetailGet 处理获取通知目标详情的请求。 返回目标全部字段并附带所属渠道信息；仅允许访问当前租户内的目标。
 
 <a name="NotificationTargetListGet"></a>
 ## func [NotificationTargetListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L176>)
@@ -255,7 +255,7 @@ NotificationTargetDetailGet 处理获取通知目标详情的请求。 返回目
 func NotificationTargetListGet(c *gin.Context, deps views.Deps)
 ```
 
-NotificationTargetListGet 处理获取通知目标列表的请求。 支持分页、排序与过滤（时间/名称/渠道/类型/启用状态/语言），仅返回当前命名空间内的目标； 按 gorm 模型扫描（config 经 crypto 序列化器读取）再映射为接口层 Out 结构， 第二趟按渠道 ID 批量加载所属渠道信息（ChannelName/ChannelType/ChannelEnabled）回填。
+NotificationTargetListGet 处理获取通知目标列表的请求。 支持分页、排序与过滤（时间/名称/渠道/类型/启用状态/语言），仅返回当前租户内的目标； 按 gorm 模型扫描（config 经 crypto 序列化器读取）再映射为接口层 Out 结构， 第二趟按渠道 ID 批量加载所属渠道信息（ChannelName/ChannelType/ChannelEnabled）回填。
 
 <a name="NotificationTargetSend"></a>
 ## func [NotificationTargetSend](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L536>)
@@ -264,7 +264,7 @@ NotificationTargetListGet 处理获取通知目标列表的请求。 支持分�
 func NotificationTargetSend(c *gin.Context, deps views.Deps)
 ```
 
-NotificationTargetSend 处理"向单个通知目标发送"的请求。 按 \(id, namespace\) 预加载渠道校验目标存在且属于当前命名空间（缺失 404）， 目标或所属渠道被禁用时返回 400 \+ CodeNotificationSendFailed（详情为可本地化文案）， 通过后组装 notify.SendTargetInput 并投递 notify:send:target 异步任务（投递失败 500）。
+NotificationTargetSend 处理"向单个通知目标发送"的请求。 按 \(id, tenant\) 预加载渠道校验目标存在且属于当前租户（缺失 404）， 目标或所属渠道被禁用时返回 400 \+ CodeNotificationSendFailed（详情为可本地化文案）， 通过后组装 notify.SendTargetInput 并投递 notify:send:target 异步任务（投递失败 500）。
 
 <a name="NotificationTargetTestSend"></a>
 ## func [NotificationTargetTestSend](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_target.go#L461>)
@@ -282,7 +282,7 @@ NotificationTargetTestSend 处理通知目标 test\-send（测试发送）的请
 func NotificationTargetUpdate(c *gin.Context, deps views.Deps)
 ```
 
-NotificationTargetUpdate 处理更新通知目标的请求。 仅更新启用状态、目标配置、消息语言与描述；目标名称与所属渠道不可变。 仅允许更新当前命名空间内的目标。
+NotificationTargetUpdate 处理更新通知目标的请求。 仅更新启用状态、目标配置、消息语言与描述；目标名称与所属渠道不可变。 仅允许更新当前租户内的目标。
 
 <a name="NotificationTemplateCreate"></a>
 ## func [NotificationTemplateCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_template.go#L241>)
@@ -291,7 +291,7 @@ NotificationTargetUpdate 处理更新通知目标的请求。 仅更新启用状
 func NotificationTemplateCreate(c *gin.Context, deps views.Deps)
 ```
 
-NotificationTemplateCreate 处理创建通知模板的请求。 校验事件为注册表已知事件、渠道类型/语言在支持范围内（否则 400）， 同一命名空间下 \(event, channel\_type, language\) 已存在时返回 400； 新建模板来源强制为 override。
+NotificationTemplateCreate 处理创建通知模板的请求。 校验事件为注册表已知事件、渠道类型/语言在支持范围内（否则 400）， 同一租户下 \(event, channel\_type, language\) 已存在时返回 400； 新建模板来源强制为 override。
 
 <a name="NotificationTemplateDryRun"></a>
 ## func [NotificationTemplateDryRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_template.go#L447>)
@@ -318,7 +318,7 @@ NotificationTemplateEventsMetaGet 处理获取通知事件精简元数据的请�
 func NotificationTemplateListGet(c *gin.Context, deps views.Deps)
 ```
 
-NotificationTemplateListGet 处理获取通知模板列表的请求。 基于统一搜索基座 BuildSearchQuery 支持分页、排序与多字段过滤（事件/来源/语言/渠道类型/ 创建/更新时间），仅返回当前命名空间内的模板。
+NotificationTemplateListGet 处理获取通知模板列表的请求。 基于统一搜索基座 BuildSearchQuery 支持分页、排序与多字段过滤（事件/来源/语言/渠道类型/ 创建/更新时间），仅返回当前租户内的模板。
 
 <a name="NotificationTemplateRenderTest"></a>
 ## func [NotificationTemplateRenderTest](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_template.go#L384>)
@@ -327,7 +327,7 @@ NotificationTemplateListGet 处理获取通知模板列表的请求。 基于统
 func NotificationTemplateRenderTest(c *gin.Context, deps views.Deps)
 ```
 
-NotificationTemplateRenderTest 渲染模板预览（render\-test）。 按事件在命名空间下解析持久化模板并渲染标题/正文；缺省渠道使用 "\*"、缺省语言使用 平台默认语言。渲染失败（未知事件、模板非法等）以 400 \+ 具体原因返回。
+NotificationTemplateRenderTest 渲染模板预览（render\-test）。 按事件在租户下解析持久化模板并渲染标题/正文；缺省渠道使用 "\*"、缺省语言使用 平台默认语言。渲染失败（未知事件、模板非法等）以 400 \+ 具体原因返回。
 
 <a name="NotificationTemplateRestoreDefault"></a>
 ## func [NotificationTemplateRestoreDefault](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_template.go#L362>)
@@ -336,7 +336,7 @@ NotificationTemplateRenderTest 渲染模板预览（render\-test）。 按事件
 func NotificationTemplateRestoreDefault(c *gin.Context, deps views.Deps)
 ```
 
-NotificationTemplateRestoreDefault 恢复整个事件在该命名空间下的模板为内置默认。 删除该事件在该命名空间的全部持久化模板行即可：默认标题/正文不落库，渲染时若该 命名空间无对应模板行，将自动回退到翻译包 i18n 键 notify.\<template\>.title/.content。
+NotificationTemplateRestoreDefault 恢复整个事件在该租户下的模板为内置默认。 删除该事件在该租户的全部持久化模板行即可：默认标题/正文不落库，渲染时若该 租户无对应模板行，将自动回退到翻译包 i18n 键 notify.\<template\>.title/.content。
 
 <a name="NotificationTemplateUpdate"></a>
 ## func [NotificationTemplateUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_template.go#L309>)
@@ -345,7 +345,7 @@ NotificationTemplateRestoreDefault 恢复整个事件在该命名空间下的模
 func NotificationTemplateUpdate(c *gin.Context, deps views.Deps)
 ```
 
-NotificationTemplateUpdate 处理更新通知模板的请求。 按 \(id, namespace\) 定位行，不存在返回 404；标题/正文为空返回 400； 更新标题/正文/描述并强制 Source=override（覆盖内置默认）。
+NotificationTemplateUpdate 处理更新通知模板的请求。 按 \(id, tenant\) 定位行，不存在返回 404；标题/正文为空返回 400； 更新标题/正文/描述并强制 Source=override（覆盖内置默认）。
 
 <a name="NotificationTemplateValidate"></a>
 ## func [NotificationTemplateValidate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_template.go#L423>)
@@ -363,7 +363,7 @@ NotificationTemplateValidate 处理模板语法校验请求。 分别按 Go text
 func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl)
 ```
 
-RegisterRoutes 注册 /api/v1/notification 通知管理接口路由。 通知分类下的渠道 / 目标 / 组 / 发送记录管理，与标签事件同级的独立分类。 认证 / RBAC / 命名空间等公共中间件挂在父组上继承；核心库、消息池与投递客户端等 静态依赖经 views.Bind 在注册期注入。
+RegisterRoutes 注册 /api/v1/notification 通知管理接口路由。 通知分类下的渠道 / 目标 / 组 / 发送记录管理，与标签事件同级的独立分类。 认证 / RBAC / 租户等公共中间件挂在父组上继承；核心库、消息池与投递客户端等 静态依赖经 views.Bind 在注册期注入。
 
 <a name="NotificationChannelBatchIn"></a>
 ## type [NotificationChannelBatchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_channel.go#L81-L84>)
@@ -380,7 +380,7 @@ type NotificationChannelBatchIn struct {
 <a name="NotificationChannelCreateIn"></a>
 ## type [NotificationChannelCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_channel.go#L30-L41>)
 
-NotificationChannelCreateIn 定义创建通知渠道的请求输入结构。 命名空间取自请求上下文，渠道名称在同一命名空间内唯一；渠道类型必须为 message.Types\(\) 中已注册的类型之一；Config 为渠道级配置的 JSON 文本。
+NotificationChannelCreateIn 定义创建通知渠道的请求输入结构。 租户取自请求上下文，渠道名称在同一租户内唯一；渠道类型必须为 message.Types\(\) 中已注册的类型之一；Config 为渠道级配置的 JSON 文本。
 
 ```go
 type NotificationChannelCreateIn struct {
@@ -458,7 +458,7 @@ type NotificationChannelTypeOut struct {
     // Name 渠道类型显示名称（当前为类型键本身）
     Name string `json:"name"`
     // Placeholder 是否为「占位符」渠道：渠道级配置无字段（如 webhook），仅标明目标类型，
-    // 作为固定数据随命名空间自动种子化，前端应隐藏其创建入口且不可删除
+    // 作为固定数据随租户自动种子化，前端应隐藏其创建入口且不可删除
     Placeholder bool `json:"placeholder"`
     // Config 该类型的渠道级 / 目标级配置 schema
     Config NotificationChannelTypeConfigSchema `json:"config"`
@@ -508,17 +508,17 @@ type NotificationGroupBatchIn struct {
 <a name="NotificationGroupCreateIn"></a>
 ## type [NotificationGroupCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_group.go#L25-L35>)
 
-NotificationGroupCreateIn 定义创建通知目标组的请求输入结构。 组名在命名空间内唯一（由唯一索引保证），命名空间取自请求上下文。
+NotificationGroupCreateIn 定义创建通知目标组的请求输入结构。 组名在租户内唯一（由唯一索引保证），租户取自请求上下文。
 
 ```go
 type NotificationGroupCreateIn struct {
     // Name 组名称，必填，长度 1~128
     Name string `json:"name" binding:"required,min=1,max=128"`
-    // IsDefault 是否为命名空间默认组，默认 false
+    // IsDefault 是否为租户默认组，默认 false
     IsDefault bool `json:"isDefault" default:"false"`
     // Description 组描述，最长 256 字符
     Description string `json:"description" binding:"max=256"`
-    // TargetIDs 创建时随组绑定的目标 ID 列表（可选，均须属于当前命名空间），
+    // TargetIDs 创建时随组绑定的目标 ID 列表（可选，均须属于当前租户），
     // 缺省或空表示不绑定；在创建事务内完成绑定，保证组与关联原子落库
     TargetIDs []uint64 `json:"targetIDs"`
 }
@@ -534,7 +534,7 @@ type NotificationGroupDetailOut struct {
     utils.BaseItemOut
     // Name 组名称
     Name string `json:"name"`
-    // IsDefault 是否为命名空间默认组
+    // IsDefault 是否为租户默认组
     IsDefault bool `json:"isDefault"`
     // Description 组描述
     Description string `json:"description"`
@@ -553,7 +553,7 @@ type NotificationGroupListOut struct {
     utils.BaseItemOut
     // Name 组名称
     Name string `json:"name"`
-    // IsDefault 是否为命名空间默认组
+    // IsDefault 是否为租户默认组
     IsDefault bool `json:"isDefault"`
     // Description 组描述
     Description string `json:"description"`
@@ -689,7 +689,7 @@ NotificationTargetCreateIn 定义创建通知目标的请求输入结构。 Type
 
 ```go
 type NotificationTargetCreateIn struct {
-    // Name 目标名称，必填，长度 1~128（同一命名空间内唯一）
+    // Name 目标名称，必填，长度 1~128（同一租户内唯一）
     Name string `json:"name" binding:"required,min=1,max=128"`
     // ChannelID 目标所属的通知渠道 ID，必填
     ChannelID uint `json:"channelID" binding:"required"`
@@ -958,8 +958,8 @@ NotificationTemplateItemOut 定义通知模板列表的输出项结构。 字段
 type NotificationTemplateItemOut struct {
     // Id 模板 ID
     Id  uint `json:"id"`
-    // NamespaceName 命名空间名称
-    NamespaceName string `json:"namespaceName"`
+    // TenantName 租户名称
+    TenantName string `json:"tenantName"`
     // Event 事件类型键
     Event string `json:"event"`
     // ChannelType 渠道类型键
@@ -1030,7 +1030,7 @@ type NotificationTemplateRenderTestOut struct {
 <a name="NotificationTemplateRestoreDefaultIn"></a>
 ## type [NotificationTemplateRestoreDefaultIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/notification/notification_template.go#L87-L92>)
 
-NotificationTemplateRestoreDefaultIn 定义恢复默认模板的请求输入结构。 语义：将整个事件在命名空间下的模板重置为代码内置默认（删除全部该事件行后重新种子化）。
+NotificationTemplateRestoreDefaultIn 定义恢复默认模板的请求输入结构。 语义：将整个事件在租户下的模板重置为代码内置默认（删除全部该事件行后重新种子化）。
 
 ```go
 type NotificationTemplateRestoreDefaultIn struct {

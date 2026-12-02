@@ -13,7 +13,6 @@ import (
 	"github.com/hibiken/asynq"
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
-	"zhongkuisec.com/zhongkui/internal/manager/config"
 	"zhongkuisec.com/zhongkui/internal/manager/features"
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
@@ -98,36 +97,36 @@ type UserPasswordResetByTokenIn struct {
 }
 
 // UserAccessKeyCreateIn 定义创建访问密钥的输入结构体
-// 包含访问密钥的启用状态、描述、可用领域、生效命名空间和过期时间
+// 包含访问密钥的启用状态、描述、可用领域、生效租户和过期时间
 type UserAccessKeyCreateIn struct {
 	Enabled     bool     `json:"enabled" default:"true"`                                   // 是否启用，默认为true
 	Description string   `json:"description" binding:"required,min=6,max=256"`             // 描述，必填，6-256个字符
 	Domains     []string `json:"domains" binding:"required,min=1,dive,oneof=web reporter"` // 可用领域，必填，至少一个，取值 web / reporter
-	// Namespaces 生效的命名空间，必填至少一个：密钥只在这些命名空间内可用（最小权限上限）
-	Namespaces []string   `json:"namespaces" binding:"required,min=1,max=16,dive,min=1,max=32"`
-	ExpiredAt  *time.Time `json:"expiredAt" default:"-" binding:"omitempty,gtCurrentTime"` // 过期时间，可选，需晚于当前时间
+	// Tenants 生效的租户，必填至少一个：密钥只在这些租户内可用（最小权限上限）
+	Tenants   []string   `json:"tenants" binding:"required,min=1,max=16,dive,min=1,max=32"`
+	ExpiredAt *time.Time `json:"expiredAt" default:"-" binding:"omitempty,gtCurrentTime"` // 过期时间，可选，需晚于当前时间
 }
 
 // UserAccessKeyUpdateIn 定义更新访问密钥的输入结构体。
-// 允许调整可用领域与生效命名空间：密钥 ID / Secret 由创建时生成，过期时间在创建时确定，均不支持修改。
-// 命名空间为整体替换语义，且同样必填至少一个，避免更新后退化为「不受命名空间约束」。
+// 允许调整可用领域与生效租户：密钥 ID / Secret 由创建时生成，过期时间在创建时确定，均不支持修改。
+// 租户为整体替换语义，且同样必填至少一个，避免更新后退化为「不受租户约束」。
 type UserAccessKeyUpdateIn struct {
 	// Domains 可用领域，必填至少一个，取值 web / reporter
 	Domains []string `json:"domains" binding:"required,min=1,dive,oneof=web reporter"`
-	// Namespaces 生效的命名空间，必填至少一个，整体替换原绑定
-	Namespaces []string `json:"namespaces" binding:"required,min=1,max=16,dive,min=1,max=32"`
+	// Tenants 生效的租户，必填至少一个，整体替换原绑定
+	Tenants []string `json:"tenants" binding:"required,min=1,max=16,dive,min=1,max=32"`
 }
 
 // AuthorizationInfoOut 定义用户授权信息的输出结构体
-// 只包含 RBAC 模型、策略行与用户可访问的命名空间：角色不参与鉴权，故不返回角色数据
+// 只包含 RBAC 模型、策略行与用户可访问的租户：角色不参与鉴权，故不返回角色数据
 type AuthorizationInfoOut struct {
-	Model      string     `json:"model"`      // RBAC模型名称
-	Policies   [][]string `json:"policies"`   // 策略行：g 行 4 列，p 行 6 列
-	Namespaces []string   `json:"namespaces"` // 用户可访问的命名空间列表
-	// CurrentNamespace 用户最近选择的命名空间（服务端权威来源）；为空表示尚未选择
+	Model    string     `json:"model"`    // RBAC模型名称
+	Policies [][]string `json:"policies"` // 策略行：g 行 4 列，p 行 6 列
+	Tenants  []string   `json:"tenants"`  // 用户可访问的租户列表
+	// CurrentTenant 用户最近选择的租户（服务端权威来源）；为空表示尚未选择
 	// （库内该列为 NULL：从未选择，或所选租户已被删除由外键 SET NULL 清空），
-	// 前端据此决定登录后落在哪个租户，避免落到无权限的命名空间逐个接口 403
-	CurrentNamespace string `json:"currentNamespace"`
+	// 前端据此决定登录后落在哪个租户，避免落到无权限的租户逐个接口 403
+	CurrentTenant string `json:"currentTenant"`
 }
 
 // UserAccessKeyOut 定义访问密钥的输出结构体
@@ -140,7 +139,7 @@ type UserAccessKeyOut struct {
 	AccessKeySecret string     `json:"accessKeySecret,omitempty"` // 访问密钥Secret，仅创建响应返回一次
 	Description     string     `json:"description"`               // 描述信息
 	Domains         []string   `json:"domains"`                   // 可用领域
-	Namespaces      []string   `json:"namespaces"`                // 生效的命名空间（密钥权限上限）
+	Tenants         []string   `json:"tenants"`                   // 生效的租户（密钥权限上限）
 	ExpiredAt       *time.Time `json:"expiredAt"`                 // 过期时间
 	LastAccessAt    *time.Time `json:"lastAccessAt"`              // 最后访问时间
 }
@@ -191,7 +190,7 @@ func UserPasswordLogin(c *gin.Context, deps views.Deps) {
 		return
 	}
 	logger := middlewares.GetLogger(c)
-	limiters := middlewares.GetRateLimiterFactory(c)
+	limiters := deps.RateLimiterFactory
 	for _, dimension := range []string{
 		"ip:" + rateLimitDimension(c.ClientIP()),
 		"account:" + rateLimitDimension(strings.ToLower(strings.TrimSpace(in.Username))),
@@ -208,7 +207,7 @@ func UserPasswordLogin(c *gin.Context, deps views.Deps) {
 	err := deps.Core.Database(c).Take(&user, &core.User{Username: in.Username, Active: true}).Error
 	// 验证密码
 	passwordValid := user.Password != nil && crypto.CheckPassword(user.Password.Value(), in.Password)
-	auth := middlewares.GetJWT(c)
+	auth := deps.Auth.JWT()
 	// 检查登录是否成功
 	if err != nil || user.ID == 0 || !passwordValid {
 		response.ErrUsernamePasswordCheckFailed.AbortWithGinH(c)
@@ -258,7 +257,7 @@ func UserPasswordForgot(c *gin.Context, deps views.Deps) {
 	// 按组合计数永不触发；来源地址才是能对枚举总量形成约束的请求侧常量。
 	// Redis 故障时限流不可用，此处选择放行而非拒绝——限流属纵深防御，不应因缓存故障阻断正常的
 	// 密码找回；即使放行，防枚举的统一响应与日志留痕仍然生效。
-	if allowed, err := middlewares.GetRateLimiterFactory(c).
+	if allowed, err := deps.RateLimiterFactory.
 		Allow(c, middlewares.RateLimiterPasswordReset, "ip:"+rateLimitDimension(c.ClientIP())); err != nil {
 		logger.Warnf(c, nil, "password reset rate limiter unavailable, allow the request, cause: %v", err)
 	} else if !allowed {
@@ -282,7 +281,7 @@ func UserPasswordForgot(c *gin.Context, deps views.Deps) {
 		return
 	}
 	sum := sha256.Sum256([]byte(token))
-	cfg := config.GetConfig(c)
+	cfg := deps.Config
 	reset := core.UserPasswordReset{
 		UserID:    user.ID,
 		Email:     user.Email,
@@ -451,7 +450,7 @@ func UserSelfProfileChange(c *gin.Context, deps views.Deps) {
 	}
 	// 更新内存中的用户信息并刷新JWT令牌（令牌含昵称声明，需保持与库内一致）
 	current.NickleName = in.NickleName
-	auth := middlewares.GetJWT(c)
+	auth := deps.Auth.JWT()
 	if token, err := auth.Sign(&current); err != nil {
 		err.AbortWithGinH(c)
 		return
@@ -520,7 +519,7 @@ func UserSelfEmailChange(c *gin.Context, deps views.Deps) {
 	}
 	// 邮箱已变更：令牌含 email 声明，需重新签发并注入 Cookie
 	current.Email = in.Email
-	auth := middlewares.GetJWT(c)
+	auth := deps.Auth.JWT()
 	token, codeErr := auth.Sign(&current)
 	if codeErr != nil {
 		codeErr.AbortWithGinH(c)
@@ -534,7 +533,7 @@ func UserSelfEmailChange(c *gin.Context, deps views.Deps) {
 // 路由：POST /api/v1/user/jwt/refresh（豁免强制认证与授权，用过期 access token 换发）
 // 功能：刷新当前用户的JWT令牌
 func UserSelfJwtRefresh(c *gin.Context, deps views.Deps) {
-	auth := middlewares.GetJWT(c)
+	auth := deps.Auth.JWT()
 	// 刷新令牌
 	newToken, codeErr := auth.Refresh(c)
 	if codeErr != nil {
@@ -548,8 +547,8 @@ func UserSelfJwtRefresh(c *gin.Context, deps views.Deps) {
 
 // UserSelfAuthorizationInfoGet 获取用户授权信息
 // 路由：POST /api/v1/user/self/authorization-info/get
-// 功能：返回当前用户的成员关系（g 行）、所属用户组的权限策略（p 行）与可访问的命名空间。
-// 前端 can(obj, act) 以当前命名空间对该结果执行 enforce，角色不参与鉴权故不下发。
+// 功能：返回当前用户的成员关系（g 行）、所属用户组的权限策略（p 行）与可访问的租户。
+// 前端 can(obj, act) 以当前租户对该结果执行 enforce，角色不参与鉴权故不下发。
 func UserSelfAuthorizationInfoGet(c *gin.Context, deps views.Deps) {
 	// 从上下文中获取当前用户
 	user, codeErr := middlewares.GetUser(c)
@@ -560,10 +559,10 @@ func UserSelfAuthorizationInfoGet(c *gin.Context, deps views.Deps) {
 	logger := middlewares.GetLogger(c)
 	db := deps.Core.Database(c)
 
-	// 单条 SQL 完成：取用户 g 行、按成员组取 p 行、按是否持有 "*" 关系决定命名空间全集，
+	// 单条 SQL 完成：取用户 g 行、按成员组取 p 行、按是否持有 "*" 关系决定租户全集，
 	// 并用 PostgreSQL json_agg 直接产出前端 Casbin StringAdapter 所需的 [][]string 形状。
 	// 视图层不做去重、排序或逐行结构转换。
-	// 命名空间集合只取 active：已暂停的租户不得进入可见集合，否则切换器仍会展示它，
+	// 租户集合只取 active：已暂停的租户不得进入可见集合，否则切换器仍会展示它，
 	// 用户点进去只会得到 1409（租户已暂停），表现为「权限坏了」而不是「租户已停用」。
 	const query = `
 WITH memberships AS (
@@ -586,21 +585,21 @@ SELECT
     (SELECT COALESCE(json_agg(policy_json ORDER BY ord, ptype, v0, v1, v2), '[]'::json)
        FROM policy_rows) AS policies,
     (SELECT COALESCE(json_agg(name ORDER BY name), '[]'::json)
-       FROM namespaces
+       FROM tenants
       WHERE (EXISTS (SELECT 1 FROM memberships WHERE nsp = ?)
          OR name IN (SELECT nsp FROM memberships WHERE nsp <> ?))
         AND status = ?
-    ) AS namespaces`
+    ) AS tenants`
 	var row struct {
-		Policies   string
-		Namespaces string
+		Policies string
+		Tenants  string
 	}
 	if err := db.Raw(query,
 		base.GroupLabel, user.UnionID.String(), // memberships
 		base.PolicyLabel,                       // 成员组的 p 行
 		base.GroupLabel, user.UnionID.String(), // 用户自身的 g 行
-		base.WideMatchLabel, base.WideMatchLabel, // 持有 "*" 时返回全部命名空间
-		core.NamespaceStatusActive, // 只返回处于正常可用状态的命名空间
+		base.WideMatchLabel, base.WideMatchLabel, // 持有 "*" 时返回全部租户
+		core.TenantStatusActive, // 只返回处于正常可用状态的租户
 	).Scan(&row).Error; err != nil {
 		logger.Errorf(c, nil, "bad authorization info, cause: %v", err)
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -609,16 +608,16 @@ SELECT
 
 	out := AuthorizationInfoOut{Model: base.RbacModel}
 	// 库内为 NULL 时下发空串：前端以「空串 = 尚未选择」判定，无需区分 NULL
-	if user.CurrentNamespace != nil {
-		out.CurrentNamespace = *user.CurrentNamespace
+	if user.CurrentTenant != nil {
+		out.CurrentTenant = *user.CurrentTenant
 	}
 	if err := json.Unmarshal([]byte(row.Policies), &out.Policies); err != nil {
 		logger.Errorf(c, nil, "bad authorization policies, cause: %v", err)
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	if err := json.Unmarshal([]byte(row.Namespaces), &out.Namespaces); err != nil {
-		logger.Errorf(c, nil, "bad authorization namespaces, cause: %v", err)
+	if err := json.Unmarshal([]byte(row.Tenants), &out.Tenants); err != nil {
+		logger.Errorf(c, nil, "bad authorization tenants, cause: %v", err)
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
@@ -648,14 +647,14 @@ func UserSelfAccessKeyListGet(c *gin.Context, deps views.Deps) {
 		return
 	}
 
-	// 一次取全命名空间绑定，避免逐条查询
+	// 一次取全租户绑定，避免逐条查询
 	keyIDs := make([]uint, 0, len(keys))
 	for _, key := range keys {
 		keyIDs = append(keyIDs, key.ID)
 	}
-	bindings, err := core.NamespaceNamesOfAccessKeys(db, keyIDs)
+	bindings, err := core.TenantNamesOfAccessKeys(db, keyIDs)
 	if err != nil {
-		logger.Errorf(c, nil, "bad access key namespaces, cause: %v", err)
+		logger.Errorf(c, nil, "bad access key tenants, cause: %v", err)
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
@@ -674,7 +673,7 @@ func UserSelfAccessKeyListGet(c *gin.Context, deps views.Deps) {
 			AccessKeyID:  key.AccessKeyID,
 			Description:  key.Description,
 			Domains:      key.Domains(),
-			Namespaces:   bindings[key.ID],
+			Tenants:      bindings[key.ID],
 			ExpiredAt:    key.RawExpiredAt,
 			LastAccessAt: key.LastAccessAt,
 		})
@@ -709,17 +708,17 @@ func UserSelfAccessKeyCreate(c *gin.Context, deps views.Deps) {
 
 	db := deps.Core.Database(c)
 	logger := middlewares.GetLogger(c)
-	// 绑定命名空间不得超出操作者自身的成员范围，否则等于借密钥把权限外扩到无权租户
-	namespaces := utils.Unique(in.Namespaces)
-	if codeErr := ensureNamespacesGrantable(db, user.UnionID, namespaces); codeErr != nil {
+	// 绑定租户不得超出操作者自身的成员范围，否则等于借密钥把权限外扩到无权租户
+	tenants := utils.Unique(in.Tenants)
+	if codeErr := ensureTenantsGrantable(db, user.UnionID, tenants); codeErr != nil {
 		codeErr.AbortWithGinH(c)
 		return
 	}
-	// 创建新的访问密钥对象：可用领域与生效命名空间均由前端显式选择（web / reporter、具体租户），不提供隐式默认
-	key, err := core.NewAccessKey(user, in.Enabled, in.Description, in.ExpiredAt, in.Domains, namespaces)
+	// 创建新的访问密钥对象：可用领域与生效租户均由前端显式选择（web / reporter、具体租户），不提供隐式默认
+	key, err := core.NewAccessKey(user, in.Enabled, in.Description, in.ExpiredAt, in.Domains, tenants)
 	if err != nil {
 		if errors.Is(err, auth.ErrAccessKeyDomainRequired) || errors.Is(err, auth.ErrAccessKeyDomainInvalid) ||
-			errors.Is(err, auth.ErrAccessKeyNamespaceRequired) || errors.Is(err, auth.ErrAccessKeyNamespaceNotFound) {
+			errors.Is(err, auth.ErrAccessKeyTenantRequired) || errors.Is(err, auth.ErrAccessKeyTenantNotFound) {
 			response.CreateBadBodyError(err).AbortWithGinH(c)
 			return
 		}
@@ -729,7 +728,7 @@ func UserSelfAccessKeyCreate(c *gin.Context, deps views.Deps) {
 	}
 
 	// 获取配置信息
-	cfg := config.GetConfig(c)
+	cfg := deps.Config
 
 	// 使用复用方法在事务中创建访问密钥
 	if err := key.CreateWithLimit(db, int(cfg.Auth.AccessKeyCount)); err != nil {
@@ -753,17 +752,17 @@ func UserSelfAccessKeyCreate(c *gin.Context, deps views.Deps) {
 		AccessKeySecret: key.Secret(),
 		Description:     key.Description,
 		Domains:         key.Domains(),
-		Namespaces:      key.Namespaces(),
+		Tenants:         key.Tenants(),
 		ExpiredAt:       key.RawExpiredAt,
 		LastAccessAt:    key.LastAccessAt,
 	})
 }
 
-// UserSelfAccessKeyUpdate 更新访问密钥的可用领域与生效命名空间
+// UserSelfAccessKeyUpdate 更新访问密钥的可用领域与生效租户
 // 路由：POST /api/v1/user/self/access-key/:id/update
-// 功能：调整指定访问密钥的可用领域（web / reporter）与生效命名空间（整体替换）。
+// 功能：调整指定访问密钥的可用领域（web / reporter）与生效租户（整体替换）。
 //
-// 领域决定凭据可用于哪些对外服务（管理端 Web API / 采集端上报），命名空间决定凭据能在哪些租户内使用。
+// 领域决定凭据可用于哪些对外服务（管理端 Web API / 采集端上报），租户决定凭据能在哪些租户内使用。
 // 认证侧每次请求都从数据库读取密钥与绑定，故更新后立即生效，无需清理缓存。查询与更新都以 user_id 收敛，
 // 他人的密钥一律按不存在处理，避免泄露密钥是否存在。
 func UserSelfAccessKeyUpdate(c *gin.Context, deps views.Deps) {
@@ -787,7 +786,7 @@ func UserSelfAccessKeyUpdate(c *gin.Context, deps views.Deps) {
 	}
 	// 去重：绑定校验只保证取值合法，重复项会让 JSONB 数组与绑定表出现冗余元素
 	domains := utils.Unique(in.Domains)
-	namespaces := utils.Unique(in.Namespaces)
+	tenants := utils.Unique(in.Tenants)
 	// 领域取值在模型层再校验一次，与创建路径的口径保持一致
 	if err := auth.ValidateDomains(domains); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
@@ -805,7 +804,7 @@ func UserSelfAccessKeyUpdate(c *gin.Context, deps views.Deps) {
 		return
 	}
 	// 与创建同口径：绑定集合不得超出操作者自身的成员范围
-	if codeErr := ensureNamespacesGrantable(db, user.UnionID, namespaces); codeErr != nil {
+	if codeErr := ensureTenantsGrantable(db, user.UnionID, tenants); codeErr != nil {
 		codeErr.AbortWithGinH(c)
 		return
 	}
@@ -815,8 +814,8 @@ func UserSelfAccessKeyUpdate(c *gin.Context, deps views.Deps) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	// 命名空间为整体替换语义（内部先清后插，同一事务）
-	if err := key.ReplaceNamespaces(db, namespaces); err != nil {
+	// 租户为整体替换语义（内部先清后插，同一事务）
+	if err := key.ReplaceTenants(db, tenants); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
@@ -832,36 +831,36 @@ func UserSelfAccessKeyUpdate(c *gin.Context, deps views.Deps) {
 		AccessKeyID:  key.AccessKeyID,
 		Description:  key.Description,
 		Domains:      key.Domains(),
-		Namespaces:   key.Namespaces(),
+		Tenants:      key.Tenants(),
 		ExpiredAt:    key.RawExpiredAt,
 		LastAccessAt: key.LastAccessAt,
 	})
 }
 
-// ensureNamespacesGrantable 校验所选命名空间存在，且操作者在其中都具备成员关系（含 "*" 超级管理员）。
-// 访问密钥是权限上限，若允许绑定到自己无权的命名空间，就会绕过 RBAC 把权限外扩到其他租户；
+// ensureTenantsGrantable 校验所选租户存在，且操作者在其中都具备成员关系（含 "*" 超级管理员）。
+// 访问密钥是权限上限，若允许绑定到自己无权的租户，就会绕过 RBAC 把权限外扩到其他租户；
 // 因此创建与更新都必须先做这道校验，运行期 RBAC 仍在此基础上继续生效（两者取交集）。
 //
 // 参数:
 //   - db: 核心数据库连接
 //   - unionID: 操作者用户标识
-//   - namespaces: 待绑定的命名空间集合
+//   - tenants: 待绑定的租户集合
 //
 // 返回:
-//   - *response.CodeError: 未指定命名空间返回参数错误，命名空间不存在返回 ErrNampspaceDoesNotExist，
-//     存在无权命名空间时返回 response.ErrPrivilegeEscalationDenied，查询失败返回意外错误
-func ensureNamespacesGrantable(db *database.DB, unionID serializer.HexUUID, namespaces []string) *response.CodeError {
-	if len(namespaces) == 0 {
-		return response.CreateBadBodyError(auth.ErrAccessKeyNamespaceRequired)
+//   - *response.CodeError: 未指定租户返回参数错误，租户不存在返回 ErrTenantDoesNotExist，
+//     存在无权租户时返回 response.ErrPrivilegeEscalationDenied，查询失败返回意外错误
+func ensureTenantsGrantable(db *database.DB, unionID serializer.HexUUID, tenants []string) *response.CodeError {
+	if len(tenants) == 0 {
+		return response.CreateBadBodyError(auth.ErrAccessKeyTenantRequired)
 	}
-	// 先校验存在性：绑定表对 namespaces(name) 有外键，未命中会让落库以 500 收场
-	for _, namespace := range namespaces {
-		if !core.NamespaceExist(namespace) {
-			return response.ErrNampspaceDoesNotExist
+	// 先校验存在性：绑定表对 tenants(name) 有外键，未命中会让落库以 500 收场
+	for _, tenant := range tenants {
+		if !core.TenantExist(tenant) {
+			return response.ErrTenantDoesNotExist
 		}
 	}
-	// 成员关系判定与认证期同源（含 "*" 通配），一次查询覆盖全部命名空间
-	member, err := core.IsNamespaceMember(db, unionID.String(), namespaces...)
+	// 成员关系判定与认证期同源（含 "*" 通配），一次查询覆盖全部租户
+	member, err := core.IsTenantMember(db, unionID.String(), tenants...)
 	if err != nil {
 		return response.CreateAccidentError(err)
 	}
@@ -928,13 +927,13 @@ func UserSelfAccessKeyEnabled(enabled bool) views.HandlerFunc {
 			response.CreateAccidentError(err).AbortWithGinH(c)
 			return
 		}
-		// 回填命名空间绑定，保持与列表 / 其他写接口的出参一致
-		bindings, err := core.NamespaceNamesOfAccessKeys(db, []uint{key.ID})
+		// 回填租户绑定，保持与列表 / 其他写接口的出参一致
+		bindings, err := core.TenantNamesOfAccessKeys(db, []uint{key.ID})
 		if err != nil {
 			response.CreateAccidentError(err).AbortWithGinH(c)
 			return
 		}
-		key.NamespaceNames = bindings[key.ID]
+		key.TenantNames = bindings[key.ID]
 
 		// 返回更新后的访问密钥信息（与列表一致：不回显 secret）
 		response.SimpleOK.AbortWithGinW(c, UserAccessKeyOut{
@@ -947,7 +946,7 @@ func UserSelfAccessKeyEnabled(enabled bool) views.HandlerFunc {
 			AccessKeyID:  key.AccessKeyID,
 			Description:  key.Description,
 			Domains:      key.Domains(),
-			Namespaces:   key.Namespaces(),
+			Tenants:      key.Tenants(),
 			ExpiredAt:    key.RawExpiredAt,
 			LastAccessAt: key.LastAccessAt,
 		})

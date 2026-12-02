@@ -23,8 +23,8 @@ NotificationRecord 表示一条通知发送记录，记录某事件（EventID）
 | id | uint | 否 | - | 主键 |
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
-| namespace | Namespace | 是 | - | Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除） |
-| namespace_name | VARCHAR(32) | 是 | - | NamespaceName 命名空间名称，多租户隔离字段 |
+| tenant | Tenant | 是 | - | Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除） |
+| tenant_name | VARCHAR(32) | 是 | - | TenantName 租户名称，多租户隔离字段 |
 | event_type | VARCHAR(32) | 是 | - | EventType 事件类型，标识 EventID 指向的事件类型，当前仅标签事件 tag_event， 与 EventID、TargetID 组合唯一（event_id 在不同事件类型间不全局唯一） |
 | event_id | BIGINT | 是 | - | EventID 触发通知的标签事件 ID |
 | group_id | INT | 是 | - | GroupID 发送时所属的通知组 ID，0 表示未绑定组 |
@@ -43,9 +43,9 @@ NotificationRecord 表示一条通知发送记录，记录某事件（EventID）
 - 唯一索引：`event_type`
 - 唯一索引：`event_id`
 - 唯一索引：`target_id`
-- 普通索引：`namespace_name`
+- 普通索引：`tenant_name`
 - 普通索引：`channel_id`
-- 外键：`namespace`（foreignKey:NamespaceName；references:Name）
+- 外键：`tenant`（foreignKey:TenantName；references:Name）
 
 ## 相关参考
 

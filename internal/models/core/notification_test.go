@@ -29,27 +29,27 @@ func newNotificationTestDB(t *testing.T) *database.DB {
 // notification_group_targets.group_id / target_id 现为外键，插入关联前父行必须存在。
 func seedNotificationGroupTargetParents(db *database.DB) {
 	_ = db.Exec(
-		`INSERT INTO notification_channels (id, namespace_name, name, type)
+		`INSERT INTO notification_channels (id, tenant_name, name, type)
 		 VALUES (1, 'default', 'test-channel', 'email') ON CONFLICT DO NOTHING`,
 	).Error
 	_ = db.Exec(
-		`INSERT INTO notification_targets (id, namespace_name, name, channel_id, type)
+		`INSERT INTO notification_targets (id, tenant_name, name, channel_id, type)
 		 VALUES (2, 'default', 'test-target', 1, 'email') ON CONFLICT DO NOTHING`,
 	).Error
 	_ = db.Exec(
-		`INSERT INTO notification_groups (id, namespace_name, name)
+		`INSERT INTO notification_groups (id, tenant_name, name)
 		 VALUES (1, 'default', 'test-group-a'), (3, 'default', 'test-group-b') ON CONFLICT DO NOTHING`,
 	).Error
 }
 
-// ensureTestNamespace 确保指定名称的命名空间在测试库中存在（幂等）。
+// ensureTestTenant 确保指定名称的租户在测试库中存在（幂等）。
 // 注意不能使用 GORM 的 FirstOrCreate：其内部 Create 在独立事务中执行，
 // 后续语句在同一事务内看不到该行，导致父键/外键校验失败（PostgreSQL 下报
-// xxx_namespace_name_fkey）。此处用 Count + Create 保证在同一事务内可见。
-func ensureTestNamespace(db *database.DB, name string) {
+// xxx_tenant_name_fkey）。此处用 Count + Create 保证在同一事务内可见。
+func ensureTestTenant(db *database.DB, name string) {
 	var count int64
-	if db.Model(&Namespace{}).Where("name = ?", name).Count(&count).Error == nil && count == 0 {
-		_ = db.Create(&Namespace{Name: name}).Error
+	if db.Model(&Tenant{}).Where("name = ?", name).Count(&count).Error == nil && count == 0 {
+		_ = db.Create(&Tenant{Name: name}).Error
 	}
 }
 
@@ -69,10 +69,10 @@ func isUniqueViolation(err error) bool {
 // 以满足 notification_targets.channel_id 的外键约束。
 func seedNotificationChannel(db *database.DB) uint {
 	channel := &NotificationChannel{
-		NamespaceName: "default",
-		Name:          "parent-channel",
-		Type:          "email",
-		Enabled:       true,
+		TenantName: "default",
+		Name:       "parent-channel",
+		Type:       "email",
+		Enabled:    true,
 	}
 	convey.So(db.Create(channel).Error, convey.ShouldBeNil)
 	return channel.ID
@@ -115,15 +115,15 @@ func TestNotificationChannel_Struct(t *testing.T) {
 					CreatedAt: now.Add(-time.Hour),
 					UpdatedAt: now,
 				},
-				NamespaceName: "default",
-				Name:          "alert-email",
-				Type:          "email",
-				Enabled:       true,
-				Config:        serializer.NewCrypto([]byte(`{"smtp":{"host":"smtp.example.com"}}`)),
-				Description:   "发送告警邮件",
+				TenantName:  "default",
+				Name:        "alert-email",
+				Type:        "email",
+				Enabled:     true,
+				Config:      serializer.NewCrypto([]byte(`{"smtp":{"host":"smtp.example.com"}}`)),
+				Description: "发送告警邮件",
 			}
 			convey.So(channel.ID, convey.ShouldEqual, 1)
-			convey.So(channel.NamespaceName, convey.ShouldEqual, "default")
+			convey.So(channel.TenantName, convey.ShouldEqual, "default")
 			convey.So(channel.Name, convey.ShouldEqual, "alert-email")
 			convey.So(channel.Type, convey.ShouldEqual, "email")
 			convey.So(channel.Enabled, convey.ShouldBeTrue)
@@ -131,19 +131,19 @@ func TestNotificationChannel_Struct(t *testing.T) {
 			convey.So(channel.Description, convey.ShouldEqual, "发送告警邮件")
 		})
 
-		convey.Convey("gorm tag 应包含唯一索引 uq_notification_channels_namespace_name", func() {
+		convey.Convey("gorm tag 应包含唯一索引 uq_notification_channels_tenant_name", func() {
 			typ := reflect.TypeOf(NotificationChannel{})
-			for _, name := range []string{"NamespaceName", "Name"} {
+			for _, name := range []string{"TenantName", "Name"} {
 				field, ok := typ.FieldByName(name)
 				convey.So(ok, convey.ShouldBeTrue)
-				convey.So(field.Tag.Get("gorm"), convey.ShouldContainSubstring, "uniqueIndex:uq_notification_channels_namespace_name")
+				convey.So(field.Tag.Get("gorm"), convey.ShouldContainSubstring, "uniqueIndex:uq_notification_channels_tenant_name")
 			}
 		})
 
-		convey.Convey("gorm tag 应包含命名空间普通索引 idx_notification_channels_namespace", func() {
-			field, ok := reflect.TypeOf(NotificationChannel{}).FieldByName("NamespaceName")
+		convey.Convey("gorm tag 应包含租户普通索引 idx_notification_channels_tenant", func() {
+			field, ok := reflect.TypeOf(NotificationChannel{}).FieldByName("TenantName")
 			convey.So(ok, convey.ShouldBeTrue)
-			convey.So(field.Tag.Get("gorm"), convey.ShouldContainSubstring, "index:idx_notification_channels_namespace")
+			convey.So(field.Tag.Get("gorm"), convey.ShouldContainSubstring, "index:idx_notification_channels_tenant")
 		})
 	})
 }
@@ -151,14 +151,14 @@ func TestNotificationChannel_Struct(t *testing.T) {
 // TestNotificationChannel_UniqueConstraint 测试 notification_channels 表的唯一约束
 func TestNotificationChannel_UniqueConstraint(t *testing.T) {
 	convey.Convey("测试 NotificationChannel 唯一约束", t, func() {
-		convey.Convey("同一命名空间下相同 name 的渠道应插入失败", func() {
+		convey.Convey("同一租户下相同 name 的渠道应插入失败", func() {
 			db := newNotificationTestDB(t)
-			ensureTestNamespace(db, "default")
+			ensureTestTenant(db, "default")
 			base := NotificationChannel{
-				NamespaceName: "default",
-				Name:          "alert-email",
-				Type:          "email",
-				Enabled:       true,
+				TenantName: "default",
+				Name:       "alert-email",
+				Type:       "email",
+				Enabled:    true,
 			}
 			convey.So(db.Create(&base).Error, convey.ShouldBeNil)
 
@@ -166,24 +166,24 @@ func TestNotificationChannel_UniqueConstraint(t *testing.T) {
 			dup.ID = 0
 			err := db.Create(&dup).Error
 			convey.So(err, convey.ShouldNotBeNil)
-			convey.So(strings.Contains(err.Error(), "uq_notification_channels_namespace_name"), convey.ShouldBeTrue)
+			convey.So(strings.Contains(err.Error(), "uq_notification_channels_tenant_name"), convey.ShouldBeTrue)
 		})
 
-		convey.Convey("不同命名空间下相同 name 的渠道应插入成功", func() {
+		convey.Convey("不同租户下相同 name 的渠道应插入成功", func() {
 			db := newNotificationTestDB(t)
-			ensureTestNamespace(db, "default")
+			ensureTestTenant(db, "default")
 			base := NotificationChannel{
-				NamespaceName: "default",
-				Name:          "alert-email",
-				Type:          "email",
-				Enabled:       true,
+				TenantName: "default",
+				Name:       "alert-email",
+				Type:       "email",
+				Enabled:    true,
 			}
 			convey.So(db.Create(&base).Error, convey.ShouldBeNil)
 
 			other := base
 			other.ID = 0
-			other.NamespaceName = "tenant-b"
-			ensureTestNamespace(db, "tenant-b")
+			other.TenantName = "tenant-b"
+			ensureTestTenant(db, "tenant-b")
 			convey.So(db.Create(&other).Error, convey.ShouldBeNil)
 		})
 	})
@@ -194,15 +194,15 @@ func TestNotificationTarget_Struct(t *testing.T) {
 	convey.Convey("测试 NotificationTarget 结构体", t, func() {
 		convey.Convey("应该正确初始化所有字段", func() {
 			target := &NotificationTarget{
-				NamespaceName: "default",
-				Name:          "ops-email",
-				ChannelID:     3,
-				Type:          "email",
-				Enabled:       true,
-				Config:        serializer.NewCrypto([]byte(`{"to":"ops@example.com"}`)),
-				Description:   "运维告警邮箱",
+				TenantName:  "default",
+				Name:        "ops-email",
+				ChannelID:   3,
+				Type:        "email",
+				Enabled:     true,
+				Config:      serializer.NewCrypto([]byte(`{"to":"ops@example.com"}`)),
+				Description: "运维告警邮箱",
 			}
-			convey.So(target.NamespaceName, convey.ShouldEqual, "default")
+			convey.So(target.TenantName, convey.ShouldEqual, "default")
 			convey.So(target.Name, convey.ShouldEqual, "ops-email")
 			convey.So(target.ChannelID, convey.ShouldEqual, 3)
 			convey.So(target.Type, convey.ShouldEqual, "email")
@@ -211,19 +211,19 @@ func TestNotificationTarget_Struct(t *testing.T) {
 			convey.So(target.Description, convey.ShouldEqual, "运维告警邮箱")
 		})
 
-		convey.Convey("gorm tag 应包含唯一索引 uq_notification_targets_namespace_name", func() {
+		convey.Convey("gorm tag 应包含唯一索引 uq_notification_targets_tenant_name", func() {
 			typ := reflect.TypeOf(NotificationTarget{})
-			for _, name := range []string{"NamespaceName", "Name"} {
+			for _, name := range []string{"TenantName", "Name"} {
 				field, ok := typ.FieldByName(name)
 				convey.So(ok, convey.ShouldBeTrue)
-				convey.So(field.Tag.Get("gorm"), convey.ShouldContainSubstring, "uniqueIndex:uq_notification_targets_namespace_name")
+				convey.So(field.Tag.Get("gorm"), convey.ShouldContainSubstring, "uniqueIndex:uq_notification_targets_tenant_name")
 			}
 		})
 
-		convey.Convey("gorm tag 应包含命名空间普通索引 idx_notification_targets_namespace", func() {
-			field, ok := reflect.TypeOf(NotificationTarget{}).FieldByName("NamespaceName")
+		convey.Convey("gorm tag 应包含租户普通索引 idx_notification_targets_tenant", func() {
+			field, ok := reflect.TypeOf(NotificationTarget{}).FieldByName("TenantName")
 			convey.So(ok, convey.ShouldBeTrue)
-			convey.So(field.Tag.Get("gorm"), convey.ShouldContainSubstring, "index:idx_notification_targets_namespace")
+			convey.So(field.Tag.Get("gorm"), convey.ShouldContainSubstring, "index:idx_notification_targets_tenant")
 		})
 
 		convey.Convey("gorm tag 应包含 channel_id 普通索引 idx_notification_targets_channel_id", func() {
@@ -237,16 +237,16 @@ func TestNotificationTarget_Struct(t *testing.T) {
 // TestNotificationTarget_UniqueConstraint 测试 notification_targets 表的唯一约束
 func TestNotificationTarget_UniqueConstraint(t *testing.T) {
 	convey.Convey("测试 NotificationTarget 唯一约束", t, func() {
-		convey.Convey("同一命名空间下相同 name 的目标应插入失败", func() {
+		convey.Convey("同一租户下相同 name 的目标应插入失败", func() {
 			db := newNotificationTestDB(t)
-			ensureTestNamespace(db, "default")
+			ensureTestTenant(db, "default")
 			parentChannelID := seedNotificationChannel(db)
 			base := NotificationTarget{
-				NamespaceName: "default",
-				Name:          "ops-email",
-				ChannelID:     parentChannelID,
-				Type:          "email",
-				Enabled:       true,
+				TenantName: "default",
+				Name:       "ops-email",
+				ChannelID:  parentChannelID,
+				Type:       "email",
+				Enabled:    true,
 			}
 			convey.So(db.Create(&base).Error, convey.ShouldBeNil)
 
@@ -257,23 +257,23 @@ func TestNotificationTarget_UniqueConstraint(t *testing.T) {
 			convey.So(isUniqueViolation(err), convey.ShouldBeTrue)
 		})
 
-		convey.Convey("不同命名空间下相同 name 的目标应插入成功", func() {
+		convey.Convey("不同租户下相同 name 的目标应插入成功", func() {
 			db := newNotificationTestDB(t)
-			ensureTestNamespace(db, "default")
+			ensureTestTenant(db, "default")
 			parentChannelID := seedNotificationChannel(db)
 			base := NotificationTarget{
-				NamespaceName: "default",
-				Name:          "ops-email",
-				ChannelID:     parentChannelID,
-				Type:          "email",
-				Enabled:       true,
+				TenantName: "default",
+				Name:       "ops-email",
+				ChannelID:  parentChannelID,
+				Type:       "email",
+				Enabled:    true,
 			}
 			convey.So(db.Create(&base).Error, convey.ShouldBeNil)
 
 			other := base
 			other.ID = 0
-			other.NamespaceName = "tenant-b"
-			ensureTestNamespace(db, "tenant-b")
+			other.TenantName = "tenant-b"
+			ensureTestTenant(db, "tenant-b")
 			convey.So(db.Create(&other).Error, convey.ShouldBeNil)
 		})
 	})
@@ -284,23 +284,23 @@ func TestNotificationGroup_Struct(t *testing.T) {
 	convey.Convey("测试 NotificationGroup 结构体", t, func() {
 		convey.Convey("应该正确初始化所有字段", func() {
 			group := &NotificationGroup{
-				NamespaceName: "default",
-				Name:          "default-group",
-				IsDefault:     true,
-				Description:   "默认通知组",
+				TenantName:  "default",
+				Name:        "default-group",
+				IsDefault:   true,
+				Description: "默认通知组",
 			}
-			convey.So(group.NamespaceName, convey.ShouldEqual, "default")
+			convey.So(group.TenantName, convey.ShouldEqual, "default")
 			convey.So(group.Name, convey.ShouldEqual, "default-group")
 			convey.So(group.IsDefault, convey.ShouldBeTrue)
 			convey.So(group.Description, convey.ShouldEqual, "默认通知组")
 		})
 
-		convey.Convey("gorm tag 应包含唯一索引 uq_notification_groups_namespace_name", func() {
+		convey.Convey("gorm tag 应包含唯一索引 uq_notification_groups_tenant_name", func() {
 			typ := reflect.TypeOf(NotificationGroup{})
-			for _, name := range []string{"NamespaceName", "Name"} {
+			for _, name := range []string{"TenantName", "Name"} {
 				field, ok := typ.FieldByName(name)
 				convey.So(ok, convey.ShouldBeTrue)
-				convey.So(field.Tag.Get("gorm"), convey.ShouldContainSubstring, "uniqueIndex:uq_notification_groups_namespace_name")
+				convey.So(field.Tag.Get("gorm"), convey.ShouldContainSubstring, "uniqueIndex:uq_notification_groups_tenant_name")
 			}
 		})
 
@@ -315,11 +315,11 @@ func TestNotificationGroup_Struct(t *testing.T) {
 // TestNotificationGroup_UniqueConstraint 测试 notification_groups 表的唯一约束
 func TestNotificationGroup_UniqueConstraint(t *testing.T) {
 	convey.Convey("测试 NotificationGroup 唯一约束", t, func() {
-		convey.Convey("同一命名空间下相同 name 的组应插入失败", func() {
+		convey.Convey("同一租户下相同 name 的组应插入失败", func() {
 			db := newNotificationTestDB(t)
 			base := NotificationGroup{
-				NamespaceName: "default",
-				Name:          "group-a",
+				TenantName: "default",
+				Name:       "group-a",
 			}
 			convey.So(db.Create(&base).Error, convey.ShouldBeNil)
 
@@ -330,18 +330,18 @@ func TestNotificationGroup_UniqueConstraint(t *testing.T) {
 			convey.So(isUniqueViolation(err), convey.ShouldBeTrue)
 		})
 
-		convey.Convey("不同命名空间下相同 name 的组应插入成功", func() {
+		convey.Convey("不同租户下相同 name 的组应插入成功", func() {
 			db := newNotificationTestDB(t)
-			ensureTestNamespace(db, "tenant-b")
+			ensureTestTenant(db, "tenant-b")
 			base := NotificationGroup{
-				NamespaceName: "default",
-				Name:          "group-a",
+				TenantName: "default",
+				Name:       "group-a",
 			}
 			convey.So(db.Create(&base).Error, convey.ShouldBeNil)
 
 			other := base
 			other.ID = 0
-			other.NamespaceName = "tenant-b"
+			other.TenantName = "tenant-b"
 			convey.So(db.Create(&other).Error, convey.ShouldBeNil)
 		})
 	})
@@ -423,18 +423,18 @@ func TestNotificationRecord_Struct(t *testing.T) {
 					CreatedAt: now.Add(-time.Hour),
 					UpdatedAt: now,
 				},
-				NamespaceName: "default",
-				EventID:       42,
-				GroupID:       5,
-				TargetID:      9,
-				ChannelID:     7,
-				ChannelType:   "email",
-				Status:        RecordStatusPending,
-				MessageID:     "msg-1",
-				Payload:       `{"title":"alert"}`,
+				TenantName:  "default",
+				EventID:     42,
+				GroupID:     5,
+				TargetID:    9,
+				ChannelID:   7,
+				ChannelType: "email",
+				Status:      RecordStatusPending,
+				MessageID:   "msg-1",
+				Payload:     `{"title":"alert"}`,
 			}
 			convey.So(record.ID, convey.ShouldEqual, 1)
-			convey.So(record.NamespaceName, convey.ShouldEqual, "default")
+			convey.So(record.TenantName, convey.ShouldEqual, "default")
 			convey.So(record.EventID, convey.ShouldEqual, 42)
 			convey.So(record.GroupID, convey.ShouldEqual, 5)
 			convey.So(record.TargetID, convey.ShouldEqual, 9)
@@ -467,10 +467,10 @@ func TestNotificationRecord_Struct(t *testing.T) {
 			convey.So(field.Tag.Get("gorm"), convey.ShouldContainSubstring, "index:idx_notification_records_channel_id")
 		})
 
-		convey.Convey("gorm tag 应包含 namespace+created_at 组合索引 idx_notification_records_namespace_created_at", func() {
-			field, ok := reflect.TypeOf(NotificationRecord{}).FieldByName("NamespaceName")
+		convey.Convey("gorm tag 应包含 tenant+created_at 组合索引 idx_notification_records_tenant_created_at", func() {
+			field, ok := reflect.TypeOf(NotificationRecord{}).FieldByName("TenantName")
 			convey.So(ok, convey.ShouldBeTrue)
-			convey.So(field.Tag.Get("gorm"), convey.ShouldContainSubstring, "index:idx_notification_records_namespace_created_at")
+			convey.So(field.Tag.Get("gorm"), convey.ShouldContainSubstring, "index:idx_notification_records_tenant_created_at")
 		})
 	})
 }
@@ -481,12 +481,12 @@ func TestNotificationRecord_UniqueConstraint(t *testing.T) {
 		convey.Convey("同一 event_id + target_id 的重复记录应插入失败", func() {
 			db := newNotificationTestDB(t)
 			base := NotificationRecord{
-				NamespaceName: "default",
-				EventID:       42,
-				TargetID:      9,
-				ChannelID:     7,
-				ChannelType:   "email",
-				Status:        RecordStatusSuccess,
+				TenantName:  "default",
+				EventID:     42,
+				TargetID:    9,
+				ChannelID:   7,
+				ChannelType: "email",
+				Status:      RecordStatusSuccess,
 			}
 			convey.So(db.Create(&base).Error, convey.ShouldBeNil)
 
@@ -500,12 +500,12 @@ func TestNotificationRecord_UniqueConstraint(t *testing.T) {
 		convey.Convey("不同 target_id 的相同 event_id 记录应插入成功", func() {
 			db := newNotificationTestDB(t)
 			base := NotificationRecord{
-				NamespaceName: "default",
-				EventID:       42,
-				TargetID:      9,
-				ChannelID:     7,
-				ChannelType:   "email",
-				Status:        RecordStatusSuccess,
+				TenantName:  "default",
+				EventID:     42,
+				TargetID:    9,
+				ChannelID:   7,
+				ChannelType: "email",
+				Status:      RecordStatusSuccess,
 			}
 			convey.So(db.Create(&base).Error, convey.ShouldBeNil)
 

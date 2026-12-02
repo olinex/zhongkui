@@ -659,7 +659,7 @@ const getActions = (item: Record<string, any>): ItemActions => {
   const actions: ItemActions = {
     edit: detailGetAction,
   };
-  // 占位符渠道（如 webhook）为系统固定数据，随命名空间种子化，前端隐藏删除入口
+  // 占位符渠道（如 webhook）为系统固定数据，随租户种子化，前端隐藏删除入口
   if (!channelStore.channelTypeMap[item.type]?.placeholder) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     actions.delete = (i: Record<string, any>) => {

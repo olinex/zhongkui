@@ -158,9 +158,9 @@ func ExtractPacketFromPcap(ctx context.Context, task etl.Task, channel chan<- an
 			channel <- &PcapItem{
 				SessionID: sessionID,
 				Source: reporter_v1.ResourceRaw{
-					Namespace: obj.Namespace,
-					Name:      obj.Name,
-					Version:   obj.Version,
+					Tenant:  obj.Tenant,
+					Name:    obj.Name,
+					Version: obj.Version,
 				},
 				LinkType: linkType,
 				Packet:   packet,

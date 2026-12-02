@@ -33,10 +33,10 @@ Chart 渲染的资源：
 | Deployment/Service | `zhongkui-otel-collector` | 可选内置 OTel Collector |
 | Ingress | `zhongkui` | 可选 |
 
-先创建命名空间（后续命令都使用 `zhongkui`）：
+先创建租户（后续命令都使用 `zhongkui`）：
 
 ```bash
-kubectl create namespace zhongkui
+kubectl create tenant zhongkui
 ```
 
 ## 2. 准备外部依赖
@@ -228,13 +228,13 @@ helm show values oci://zhongkui-cn-beijing.cr.volces.com/open-source/charts/zhon
 helm upgrade --install zhongkui \
   oci://zhongkui-cn-beijing.cr.volces.com/open-source/charts/zhongkui \
   --version 1.2.3 \
-  -n zhongkui --create-namespace \
+  -n zhongkui --create-tenant \
   -f values-prod.yaml
 ```
 
 > 需要固定镜像 tag 时显式传 `--set image.tag=v1.2.3 --set webImage.tag=v1.2.3`；为空时默认使用 Chart 的 `appVersion`。
 >
-> 开发调试可改用源码目录：`helm upgrade --install zhongkui deploys/helm/zhongkui -n zhongkui --create-namespace -f values-prod.yaml`。
+> 开发调试可改用源码目录：`helm upgrade --install zhongkui deploys/helm/zhongkui -n zhongkui --create-tenant -f values-prod.yaml`。
 
 安装顺序：
 
@@ -294,7 +294,7 @@ kubectl -n zhongkui exec -it deploy/zhongkui-api -- \
 
 kubectl -n zhongkui exec -it deploy/zhongkui-api -- \
   zki --config /etc/zhongkui/config.toml create capturer \
-  --namespace default --name test --version v1d \
+  --tenant default --name test --version v1d \
   --device eth0 --snap-len 1600 --promisc --enabled
 ```
 
@@ -306,7 +306,7 @@ config:
     accessKeyID: "<ACCESS_KEY_ID>"
     accessKeySecret: "<ACCESS_KEY_SECRET>"
   capture:
-    namespace: default
+    tenant: default
     name: test
     version: v1d
 
@@ -385,7 +385,7 @@ helm rollback zhongkui <REVISION> -n zhongkui
 | 症状 | 检查与处理 |
 | --- | --- |
 | 安装卡在 pre-install | `kubectl logs job/zhongkui-migrate`；多为 DSN 错误、数据库不可达或 pgvector 缺失 |
-| Pod 报 `secret "zhongkui-crypto" not found` | 第 4 步未执行或命名空间不一致 |
+| Pod 报 `secret "zhongkui-crypto" not found` | 第 4 步未执行或租户不一致 |
 | Pod 报 `password book` 相关错误 | Secret 中缺少 `password-book.bin`，或 `crypto.passwordBookFile` 名称不一致 |
 | `readyz` 返回 503 | `kubectl describe pod` 查看依赖项；检查 DSN、Redis、etcd、S3 连通性 |
 | Ingress 502 | `ZKI_API_UPSTREAM` 指向的 Service 名/端口错误；默认 `zhongkui-api:8080` |

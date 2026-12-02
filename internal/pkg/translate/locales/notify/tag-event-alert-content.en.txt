@@ -3,7 +3,7 @@
 ────────────────────────────────────────
 
 Event rule  : {{.RuleName}}
-Namespace   : {{.Namespace}}
+Tenant   : {{.Tenant}}
 Detected at : {{if .DetectedAtFmt}}{{.DetectedAtFmt}}{{else}}{{.DetectedAt}}{{end}}
 
 Hit details ({{if .Hits}}{{len .Hits}}{{else}}0{{end}}):

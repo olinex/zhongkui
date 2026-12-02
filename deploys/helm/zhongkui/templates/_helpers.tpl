@@ -95,10 +95,10 @@ frontendBaseURL = {{ .Values.config.api.frontendBaseURL | toJson }}
 internalBaseURL = {{ printf "http://%s-api:%v" $fullname .Values.api.service.port | toJson }}
 trustedProxies = {{ .Values.config.api.trustedProxies | toJson }}
 
-[api.namespace]
-headerName = 'X-Namespace'
-queryName = 'namespace'
-namespace = 'namespace'
+[api.tenant]
+headerName = 'X-Tenant'
+queryName = 'tenant'
+tenant = 'tenant'
 
 [api.auth]
 issuer = 'zhongkui'
@@ -134,7 +134,7 @@ permissionsPolicy = 'geolocation=(),midi=(),sync-xhr=(),microphone=(),camera=(),
 [api.secure.cors]
 allowOrigins = {{ .Values.config.api.corsAllowOrigins | toJson }}
 allowCredentials = true
-allowHeaders = ['Content-Type', 'Content-Length', 'Accept', 'Accept-Encoding', 'X-CSRF-Token', 'Authorization', 'Cache-Control', 'X-Jwtoken', 'X-Namespace']
+allowHeaders = ['Content-Type', 'Content-Length', 'Accept', 'Accept-Encoding', 'X-CSRF-Token', 'Authorization', 'Cache-Control', 'X-Jwtoken', 'X-Tenant']
 allowMethods = ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']
 
 [api.passwordReset]
@@ -143,7 +143,7 @@ rateLimit = 5
 rateLimitWindow = '1h0m0s'
 
 [capture.resource]
-namespace = {{ .Values.config.capture.namespace | toJson }}
+tenant = {{ .Values.config.capture.tenant | toJson }}
 name = {{ .Values.config.capture.name | toJson }}
 version = {{ .Values.config.capture.version | toJson }}
 

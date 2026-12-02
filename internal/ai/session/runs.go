@@ -27,24 +27,24 @@ func (s *Store) SaveAgentRun(ctx context.Context, run *modelsai.AgentRun) error 
 	return nil
 }
 
-// ClaimAgentRun 认领一次恢复请求对应的运行现场：以（会话 ID、命名空间、属主用户）为查询条件，优先
+// ClaimAgentRun 认领一次恢复请求对应的运行现场：以（会话 ID、租户、属主用户）为查询条件，优先
 // 取该会话最新的 pending 现场，无 pending 时再取最新一行用于区分「不存在 / 已消费」——回退（reanswer）
 // 会把较早的问卷现场重置为 pending 并把更晚的现场置为已消费，故必须按状态优先而非单纯按 id 取最新，
 // 否则会认领到已消费的现场。归属不符的行在查询阶段即被过滤，表现为「不存在」；随后校验状态，通过后
 // 原子置为 consumed（并发双提交只有一方成功）并返回该现场。挂起现场不设过期：无大模型调用在跑即无
 // 生命周期需要管理，只要会话未删除，任何时间都可恢复。失败类别见包级哨兵
 // ErrAgentRunNotFound / ErrAgentRunConsumed，供上层映射业务码。
-func (s *Store) ClaimAgentRun(ctx context.Context, sessionID uint, namespaceName string, userID uint) (*modelsai.AgentRun, error) {
-	scope := "session_id = ? AND namespace_name = ? AND user_id = ?"
+func (s *Store) ClaimAgentRun(ctx context.Context, sessionID uint, tenantName string, userID uint) (*modelsai.AgentRun, error) {
+	scope := "session_id = ? AND tenant_name = ? AND user_id = ?"
 	var run modelsai.AgentRun
 	err := s.db.WithContext(ctx).
-		Where(scope+" AND status = ?", sessionID, namespaceName, userID, modelsai.AgentRunStatusPending).
+		Where(scope+" AND status = ?", sessionID, tenantName, userID, modelsai.AgentRunStatusPending).
 		Order("id DESC").
 		First(&run).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		// 无 pending 现场：取最新一行只为区分「已消费 / 不存在」，不参与认领。
 		err = s.db.WithContext(ctx).
-			Where(scope, sessionID, namespaceName, userID).
+			Where(scope, sessionID, tenantName, userID).
 			Order("id DESC").
 			First(&run).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {

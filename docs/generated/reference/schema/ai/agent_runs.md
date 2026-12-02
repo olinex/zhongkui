@@ -27,8 +27,8 @@ eino 直接序列化 graphState，续跑优先按 checkpoint_id 恢复图现场�
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
 | deleted_at | *time.Time | 是 | - | 软删除时间 |
-| namespace | core.Namespace | 是 | - | Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除） |
-| namespace_name | VARCHAR(32) | 是 | - | NamespaceName 所属命名空间名称，多租户隔离字段 |
+| tenant | core.Tenant | 是 | - | Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除） |
+| tenant_name | VARCHAR(32) | 是 | - | TenantName 所属租户名称，多租户隔离字段 |
 | user_id | BIGINT | 否 | - | UserID 数据属主用户 ID（users.id），用于跨用户隔离 |
 | session_id | BIGINT | 是 | - | SessionID 所属会话 ID（真外键，随会话级联删除，无哨兵值），恢复请求据此校验运行现场归属 |
 | status | VARCHAR(16) | 是 | - | Status 运行现场状态，取值来自枚举类 agentRunStatus（pending/consumed） |
@@ -41,7 +41,7 @@ eino 直接序列化 graphState，续跑优先按 checkpoint_id 恢复图现场�
 ## 索引与外键
 
 - 主键：`id`
-- 外键：`namespace`（foreignKey:NamespaceName；references:Name）
+- 外键：`tenant`（foreignKey:TenantName；references:Name）
 
 ## 相关参考
 

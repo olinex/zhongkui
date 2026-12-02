@@ -43,7 +43,7 @@ export enum CustomCode {
   CodeTimeoutJwtToken = 1006,
   CodeAuthorizeBlankFullPath = 1007,
   CodeAuthorizeFailed = 1008,
-  CodeNamespaceNotExist = 1009,
+  CodeTenantNotExist = 1009,
   // 业务错误码
   CodeUsernamePasswordCheckFailed = 1100,
   CodeOldPasswordCheckFailed = 1101,

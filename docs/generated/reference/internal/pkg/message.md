@@ -51,7 +51,7 @@ const (
 func IsPlaceholderType(typ string) bool
 ```
 
-IsPlaceholderType 判断某渠道类型是否为「占位符」渠道。 占位符渠道的渠道级配置结构体字段数为 0（如 webhook：WebhookChannelConfig 为空对象）， 仅用于标明通知目标的类型，不承载任何渠道级参数。这类渠道作为固定数据随命名空间 自动种子化，前端不可创建、不可删除。
+IsPlaceholderType 判断某渠道类型是否为「占位符」渠道。 占位符渠道的渠道级配置结构体字段数为 0（如 webhook：WebhookChannelConfig 为空对象）， 仅用于标明通知目标的类型，不承载任何渠道级参数。这类渠道作为固定数据随租户 自动种子化，前端不可创建、不可删除。
 
 <a name="PlaceholderTypes"></a>
 ## func [PlaceholderTypes](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/schema.go#L47>)
@@ -60,7 +60,7 @@ IsPlaceholderType 判断某渠道类型是否为「占位符」渠道。 占位�
 func PlaceholderTypes() []string
 ```
 
-PlaceholderTypes 返回所有已注册的占位符渠道类型键（升序）。 用于命名空间创建时自动种子化占位渠道，以及迁移脚本补充既有命名空间缺位数据。
+PlaceholderTypes 返回所有已注册的占位符渠道类型键（升序）。 用于租户创建时自动种子化占位渠道，以及迁移脚本补充既有租户缺位数据。
 
 <a name="RegisterChannel"></a>
 ## func [RegisterChannel](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L115>)

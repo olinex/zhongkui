@@ -40,15 +40,15 @@ func registerNotificationTemplateTestRoutes(admin *gin.RouterGroup, deps views.D
 	}
 }
 
-// setupNotificationTemplateTestRouter 创建测试路由引擎，注入指定命名空间。
-func setupNotificationTemplateTestRouter(db *database.DB, namespace string) *gin.Engine {
+// setupNotificationTemplateTestRouter 创建测试路由引擎，注入指定租户。
+func setupNotificationTemplateTestRouter(db *database.DB, tenant string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newTagRuleTestLogger()))
-	// 模拟生产环境 NamespaceMiddleware：固定注入指定命名空间
+	// 模拟生产环境 TenantResolveMiddleware：固定注入指定租户
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, namespace)
+		c.Set(middlewares.TenantCtxName, tenant)
 		c.Next()
 	})
 	// 核心库与消息池经注册期依赖注入，与生产装配一致
@@ -103,26 +103,26 @@ func TestNotificationTemplateList(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		ns := middlewares.DefaultNamespace
+		ns := middlewares.DefaultTenant
 		r := setupNotificationTemplateTestRouter(db, ns)
 		// 手工创建默认模板行（source=default，zh-Hans 与 en 两行），模拟历史落库数据以验证列表过滤
 		So(db.Create(&core.NotificationTemplate{
-			NamespaceName: ns,
-			Event:         core.EventTypeTagEventRecord,
-			ChannelType:   "*",
-			Language:      "zh-Hans",
-			Title:         "标签事件告警: {{.RuleName}}",
-			Content:       "命名空间: {{.Namespace}}\n事件规则: {{.RuleName}}",
-			Source:        core.TemplateSourceDefault,
+			TenantName:  ns,
+			Event:       core.EventTypeTagEventRecord,
+			ChannelType: "*",
+			Language:    "zh-Hans",
+			Title:       "标签事件告警: {{.RuleName}}",
+			Content:     "租户: {{.Tenant}}\n事件规则: {{.RuleName}}",
+			Source:      core.TemplateSourceDefault,
 		}).Error, ShouldBeNil)
 		So(db.Create(&core.NotificationTemplate{
-			NamespaceName: ns,
-			Event:         core.EventTypeTagEventRecord,
-			ChannelType:   "*",
-			Language:      "en",
-			Title:         "Tag Event Alert: {{.RuleName}}",
-			Content:       "Namespace: {{.Namespace}}\nEvent rule: {{.RuleName}}",
-			Source:        core.TemplateSourceDefault,
+			TenantName:  ns,
+			Event:       core.EventTypeTagEventRecord,
+			ChannelType: "*",
+			Language:    "en",
+			Title:       "Tag Event Alert: {{.RuleName}}",
+			Content:     "Tenant: {{.Tenant}}\nEvent rule: {{.RuleName}}",
+			Source:      core.TemplateSourceDefault,
 		}).Error, ShouldBeNil)
 
 		Convey("默认列表返回全部默认模板行", func() {
@@ -189,7 +189,7 @@ func TestNotificationTemplateCreate(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		ns := middlewares.DefaultNamespace
+		ns := middlewares.DefaultTenant
 		r := setupNotificationTemplateTestRouter(db, ns)
 
 		createBody := func() map[string]any {
@@ -207,7 +207,7 @@ func TestNotificationTemplateCreate(t *testing.T) {
 			w := doNotificationTemplateRequest(r, http.MethodPost, "/notification/template/create", createBody())
 			So(w.Code, ShouldEqual, http.StatusOK)
 			var template core.NotificationTemplate
-			So(db.Where("namespace_name = ? AND language = ?", ns, "en").First(&template).Error, ShouldBeNil)
+			So(db.Where("tenant_name = ? AND language = ?", ns, "en").First(&template).Error, ShouldBeNil)
 			So(template.Event, ShouldEqual, core.EventTypeTagEventRecord)
 			So(template.Title, ShouldContainSubstring, "Tag Event Alert")
 			So(template.Source, ShouldEqual, core.TemplateSourceOverride)
@@ -247,21 +247,21 @@ func TestNotificationTemplateUpdate(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		ns := middlewares.DefaultNamespace
+		ns := middlewares.DefaultTenant
 		r := setupNotificationTemplateTestRouter(db, ns)
 		// 手工创建一条默认模板行供更新测试
 		So(db.Create(&core.NotificationTemplate{
-			NamespaceName: ns,
-			Event:         core.EventTypeTagEventRecord,
-			ChannelType:   "*",
-			Language:      "zh-Hans",
-			Title:         "标签事件告警: {{.RuleName}}",
-			Content:       "命名空间: {{.Namespace}}",
-			Source:        core.TemplateSourceDefault,
+			TenantName:  ns,
+			Event:       core.EventTypeTagEventRecord,
+			ChannelType: "*",
+			Language:    "zh-Hans",
+			Title:       "标签事件告警: {{.RuleName}}",
+			Content:     "租户: {{.Tenant}}",
+			Source:      core.TemplateSourceDefault,
 		}).Error, ShouldBeNil)
 
 		var defaultTmpl core.NotificationTemplate
-		So(db.Where("namespace_name = ? AND language = ?", ns, "zh-Hans").First(&defaultTmpl).Error, ShouldBeNil)
+		So(db.Where("tenant_name = ? AND language = ?", ns, "zh-Hans").First(&defaultTmpl).Error, ShouldBeNil)
 		So(defaultTmpl.Source, ShouldEqual, core.TemplateSourceDefault)
 
 		Convey("更新标题/正文/描述并强制 override", func() {
@@ -300,17 +300,17 @@ func TestNotificationTemplateRestoreDefault(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		ns := middlewares.DefaultNamespace
+		ns := middlewares.DefaultTenant
 		r := setupNotificationTemplateTestRouter(db, ns)
 		// 手工创建一条 override 模板行，验证恢复默认会将其删除
 		So(db.Create(&core.NotificationTemplate{
-			NamespaceName: ns,
-			Event:         core.EventTypeTagEventRecord,
-			ChannelType:   "*",
-			Language:      "en",
-			Title:         "CUSTOM TITLE {{.RuleName}}",
-			Content:       "custom content",
-			Source:        core.TemplateSourceOverride,
+			TenantName:  ns,
+			Event:       core.EventTypeTagEventRecord,
+			ChannelType: "*",
+			Language:    "en",
+			Title:       "CUSTOM TITLE {{.RuleName}}",
+			Content:     "custom content",
+			Source:      core.TemplateSourceOverride,
 		}).Error, ShouldBeNil)
 
 		w := doNotificationTemplateRequest(r, http.MethodPost, "/notification/template/restore-default", map[string]any{
@@ -321,13 +321,13 @@ func TestNotificationTemplateRestoreDefault(t *testing.T) {
 
 		// 恢复后该事件全部持久化模板行被删除，渲染回退到 i18n 默认（不再落库）
 		var count int64
-		So(db.Model(&core.NotificationTemplate{}).Where("namespace_name = ? AND event = ?",
+		So(db.Model(&core.NotificationTemplate{}).Where("tenant_name = ? AND event = ?",
 			ns, core.EventTypeTagEventRecord).Count(&count).Error, ShouldBeNil)
 		So(count, ShouldEqual, 0)
 
 		// 无 override 残留
 		var overrideCount int64
-		So(db.Model(&core.NotificationTemplate{}).Where("namespace_name = ? AND event = ? AND source = ?",
+		So(db.Model(&core.NotificationTemplate{}).Where("tenant_name = ? AND event = ? AND source = ?",
 			ns, core.EventTypeTagEventRecord, core.TemplateSourceOverride).Count(&overrideCount).Error, ShouldBeNil)
 		So(overrideCount, ShouldEqual, 0)
 	})
@@ -342,13 +342,13 @@ func TestNotificationTemplateRenderTest(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		ns := middlewares.DefaultNamespace
+		ns := middlewares.DefaultTenant
 		r := setupNotificationTemplateTestRouter(db, ns)
 
 		Convey("成功路径：按默认语言渲染内置 i18n 默认模板", func() {
 			w := doNotificationTemplateRequest(r, http.MethodPost, "/notification/template/render-test", map[string]any{
 				"event":  core.EventTypeTagEventRecord,
-				"params": map[string]any{"RuleName": "告警规则", "Namespace": ns},
+				"params": map[string]any{"RuleName": "告警规则", "Tenant": ns},
 			})
 			So(w.Code, ShouldEqual, http.StatusOK)
 			var resp struct {
@@ -378,13 +378,13 @@ func TestNotificationTemplateRenderTest(t *testing.T) {
 		Convey("非法模板返回 400 + CodeNotificationSendFailed", func() {
 			// 插入一条非法的 en 覆盖模板（无需先删默认行，默认模板已不再落库）
 			So(db.Create(&core.NotificationTemplate{
-				NamespaceName: ns,
-				Event:         core.EventTypeTagEventRecord,
-				ChannelType:   "*",
-				Language:      "en",
-				Title:         "bad {{template syntax", // 非法 Go 模板，渲染失败
-				Content:       "content",
-				Source:        core.TemplateSourceOverride,
+				TenantName:  ns,
+				Event:       core.EventTypeTagEventRecord,
+				ChannelType: "*",
+				Language:    "en",
+				Title:       "bad {{template syntax", // 非法 Go 模板，渲染失败
+				Content:     "content",
+				Source:      core.TemplateSourceOverride,
 			}).Error, ShouldBeNil)
 
 			w := doNotificationTemplateRequest(r, http.MethodPost, "/notification/template/render-test", map[string]any{

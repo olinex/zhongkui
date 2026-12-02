@@ -31,10 +31,6 @@
 | `api.login` | `struct` | `-` | 密码登录限流配置 |
 | `api.login.rateLimit` | `int` | `10` | 同一来源地址 / 账号名在窗口内允许提交的登录次数上限 |
 | `api.login.rateLimitWindow` | `int64` | `1m` | 密码登录限流窗口时长 |
-| `api.namespace` | `struct` | `-` | 多命名空间（多租户）识别配置 |
-| `api.namespace.headerName` | `string` | `X-Namespace` | 携带命名空间标识的 HTTP 请求头名称 |
-| `api.namespace.namespace` | `string` | `namespace` | 携带命名空间标识的 Cookie 名称 |
-| `api.namespace.queryName` | `string` | `namespace` | 携带命名空间标识的 URL 查询参数名称 |
 | `api.passwordReset` | `struct` | `-` | 密码重置配置 |
 | `api.passwordReset.rateLimit` | `int` | `5` | 同一请求来源地址在窗口内允许提交的忘记密码申请次数上限 |
 | `api.passwordReset.rateLimitWindow` | `int64` | `1h` | 忘记密码申请限流窗口时长 |
@@ -45,7 +41,7 @@
 | `api.secure.contentTypeOptions` | `string` | `nosniff` | 防止 MIME 类型嗅探，nosniff 强制使用声明的 Content-Type |
 | `api.secure.cors` | `struct` | `-` | 跨域资源共享（CORS）策略配置 |
 | `api.secure.cors.allowCredentials` | `bool` | `true` | 是否允许跨域请求携带凭证（Cookie、HTTP 认证等） |
-| `api.secure.cors.allowHeaders` | `slice` | `["Content-Type", "Content-Length", "Accept", "Accept-Encoding", "X-CSRF-Token", "Authorization", "Cache-Control", "X-Jwtoken", "X-Namespace"]` | 允许的跨域请求头列表，需在预检请求中声明 |
+| `api.secure.cors.allowHeaders` | `slice` | `["Content-Type", "Content-Length", "Accept", "Accept-Encoding", "X-CSRF-Token", "Authorization", "Cache-Control", "X-Jwtoken", "X-Tenant"]` | 允许的跨域请求头列表，需在预检请求中声明 |
 | `api.secure.cors.allowMethods` | `slice` | `["GET", "POST", "PUT", "DELETE", "OPTIONS"]` | 允许的跨域 HTTP 方法列表 |
 | `api.secure.cors.allowOrigins` | `slice` | `["http://127.0.0.1:8000", "http://localhost:8000"]` | 允许的跨域请求来源地址列表，* 表示允许所有来源（不推荐生产使用） |
 | `api.secure.frameOptions` | `string` | `DENY` | 是否允许页面嵌入 iframe，DENY 禁止，SAMEORIGIN 仅允许同源 |
@@ -53,6 +49,10 @@
 | `api.secure.referrerPolicy` | `string` | `strict-origin` | HTTP Referer 请求头的发送策略 |
 | `api.secure.strictTransportSecurity` | `string` | `max-age=31536000; includeSubDomains; preload` | 强制浏览器仅通过 HTTPS 访问，HSTS 策略 |
 | `api.secure.xssProtection` | `string` | `1; mode=block` | 浏览器内置 XSS 过滤器行为，1; mode=block 表示检测到攻击时阻止渲染 |
+| `api.tenant` | `struct` | `-` | 多租户识别配置 |
+| `api.tenant.headerName` | `string` | `X-Tenant` | 携带租户标识的 HTTP 请求头名称 |
+| `api.tenant.queryName` | `string` | `tenant` | 携带租户标识的 URL 查询参数名称 |
+| `api.tenant.tenant` | `string` | `tenant` | 携带租户标识的 Cookie 名称 |
 | `api.trustedProxies` | `slice` | `[]` | 受信代理 IP / 网段列表，默认空表示不信任任何代理（ClientIP 退化为 TCP 对端地址），反向代理部署时须显式填入代理网段 |
 | `crypto.kms` | `struct` | `-` | KMS 主密钥获取配置（仅当 source 为 kms 时生效） |
 | `crypto.kms.command` | `slice` | `-` | 获取主密钥的外部命令（argv 形式，标准输出为主密钥明文，仅当 source 为 kms 时使用） |

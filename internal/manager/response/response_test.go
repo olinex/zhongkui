@@ -32,7 +32,7 @@ code.1005 = "bad jwt token"
 code.1006 = "timeout jwt token"
 code.1007 = "authorize blank full path"
 code.1008 = "authorize failed"
-code.1009 = "namespace not exist"
+code.1009 = "tenant not exist"
 code.1010 = "cannot delete cause relate record"
 code.200 = "ok"
 code.400 = "bad request"
@@ -71,7 +71,7 @@ func TestErrorCodeConstants(t *testing.T) {
 			So(CodeTimeoutJwtToken, ShouldEqual, 1006)
 			So(CodeAuthorizeBlankFullPath, ShouldEqual, 1007)
 			So(CodeAuthorizeFailed, ShouldEqual, 1008)
-			So(CodeNamespaceNotExist, ShouldEqual, 1009)
+			So(CodeTenantNotExist, ShouldEqual, 1009)
 			So(CodeCannotDeleteCauseRelateRecord, ShouldEqual, 1010)
 		})
 	})
@@ -89,9 +89,9 @@ func TestErrorCodeConstants(t *testing.T) {
 			So(CodeAgentRunNotFound, ShouldEqual, 1300)
 			So(CodeAgentInteractionBusy, ShouldEqual, 1306)
 			So(CodeLlmBindingIncompatible, ShouldEqual, 1404)
-			So(CodeSystemNamespaceProtected, ShouldEqual, 1405)
-			So(CodeNamespaceMismatch, ShouldEqual, 1411)
-			So(CodeNamespaceMembershipRequired, ShouldEqual, 1412)
+			So(CodeSystemTenantProtected, ShouldEqual, 1405)
+			So(CodeTenantMismatch, ShouldEqual, 1411)
+			So(CodeTenantMembershipRequired, ShouldEqual, 1412)
 		})
 	})
 }

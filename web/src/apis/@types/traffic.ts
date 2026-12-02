@@ -5,7 +5,7 @@ export type TrafficType = "ipv4-tcp" | "ipv6-tcp" | "http-transport";
 // 表头默认列出常用审计字段，其余字段（密文/S3 对象键/指纹细项等）经索引签名访问，
 // 供行详情对话框直接展示，无需再发起详情请求
 export interface TrafficListItem {
-  namespace: string;
+  tenant: string;
   timestamp: string;
   createdAt: string;
   sessionID: string;
@@ -74,7 +74,7 @@ export interface TrafficListOut {
 // TCP 包载荷在所属方向字节流中的 [start, end) 区间，用于与 HttpTransport.AppTailer
 // 的 Client/Server*PayloadOffset 相交定位请求/响应包
 export interface NetworkStackListItem {
-  namespace: string;
+  tenant: string;
   timestamp: string;
   createdAt: string;
   sessionID: string;
@@ -116,7 +116,7 @@ export interface PlaintextS3In {
   object_key: string;
 }
 
-// TrafficDetailIn 流量行详情查询入参（命名空间由 X-Namespace 请求头确定，按 id 获取单条全字段记录）
+// TrafficDetailIn 流量行详情查询入参（租户由 X-Tenant 请求头确定，按 id 获取单条全字段记录）
 export interface TrafficDetailIn {
   id: string;
 }

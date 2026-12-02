@@ -103,7 +103,7 @@ func newTestEnforcer(adapter *fakeAdapter) *casbin.SyncedEnforcer {
 	return enforcer
 }
 
-// testPolicy 返回一条测试用 p 行（v0..v3 依次为组键、目标、动作、命名空间）。
+// testPolicy 返回一条测试用 p 行（v0..v3 依次为组键、目标、动作、租户）。
 func testPolicy() []string {
 	return []string{base.PolicyLabel, "group:*/tenant-admin", "user", "read", base.WideMatchLabel}
 }

@@ -17,31 +17,31 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/testdb"
 )
 
-// tagRuleSampleTestNamespace 标签规则样例测试专用命名空间，
-// 与迁移种子的 default 命名空间 HttpTransport 基线样例（002_fixtures.sql）隔离，
+// tagRuleSampleTestTenant 标签规则样例测试专用租户，
+// 与迁移种子的 default 租户 HttpTransport 基线样例（002_fixtures.sql）隔离，
 // 使列表全量计数类断言不受基线数据影响。
-const tagRuleSampleTestNamespace = "tag-rule-sample-test"
+const tagRuleSampleTestTenant = "tag-rule-sample-test"
 
 // createTagRuleSampleTestDB 返回共享 PostgreSQL 测试库（testdb.Core 迁移并清空全部业务表）。
 func createTagRuleSampleTestDB(t *testing.T) *database.DB {
 	return testdb.Core(t)
 }
 
-// setupTagRuleSampleTestRouter 创建测试路由引擎，注入 i18n、日志、数据库与命名空间中间件
-// （模拟生产环境 NamespaceMiddleware：固定使用 default 命名空间）。
+// setupTagRuleSampleTestRouter 创建测试路由引擎，注入 i18n、日志、数据库与租户中间件
+// （模拟生产环境 TenantResolveMiddleware：固定使用 default 租户）。
 func setupTagRuleSampleTestRouter(db *database.DB) *gin.Engine {
-	return setupTagRuleSampleTestRouterWithNamespace(db, middlewares.DefaultNamespace)
+	return setupTagRuleSampleTestRouterWithTenant(db, middlewares.DefaultTenant)
 }
 
-// setupTagRuleSampleTestRouterWithNamespace 创建测试路由引擎，注入 i18n、日志、
-// 数据库与指定命名空间，用于多命名空间隔离场景。
-func setupTagRuleSampleTestRouterWithNamespace(db *database.DB, namespace string) *gin.Engine {
+// setupTagRuleSampleTestRouterWithTenant 创建测试路由引擎，注入 i18n、日志、
+// 数据库与指定租户，用于多租户隔离场景。
+func setupTagRuleSampleTestRouterWithTenant(db *database.DB, tenant string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newTagRuleTestLogger()))
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, namespace)
+		c.Set(middlewares.TenantCtxName, tenant)
 		c.Next()
 	})
 	registerTagRuleSampleTestRoutes(r, views.Deps{Core: views.NewDBDeps(db)})
@@ -83,9 +83,9 @@ func TestTagRuleSampleCreateAndDetail(t *testing.T) {
 				"name":        "sample-a",
 				"description": "test sample",
 				"input": map[string]any{
-					"namespace": "default",
-					"method":    "POST",
-					"path":      "/login",
+					"tenant": "default",
+					"method": "POST",
+					"path":   "/login",
 				},
 			})
 			So(w.Code, ShouldEqual, http.StatusOK)
@@ -169,7 +169,7 @@ func TestTagRuleSampleCreateAndDetail(t *testing.T) {
 				"input": map[string]any{"method": "GET"},
 			}
 			So(doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule-sample/create", body).Code, ShouldEqual, http.StatusOK)
-			// 重名撞唯一索引 uq_tag_rule_samples_namespace_name_model_name，按仓库惯例经 500 意外错误返回
+			// 重名撞唯一索引 uq_tag_rule_samples_tenant_name_model_name，按仓库惯例经 500 意外错误返回
 			So(doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule-sample/create", body).Code, ShouldEqual, http.StatusInternalServerError)
 		})
 	})
@@ -186,7 +186,7 @@ func TestTagRuleSampleUpdateImmutability(t *testing.T) {
 		})
 		r := setupTagRuleSampleTestRouter(db)
 
-		input := map[string]any{"namespace": "default", "method": "POST", "path": "/login"}
+		input := map[string]any{"tenant": "default", "method": "POST", "path": "/login"}
 		w := doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule-sample/create", map[string]any{
 			"model": tagRuleModel,
 			"name":  "sample-up",
@@ -292,11 +292,11 @@ func TestTagRuleSampleList(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := setupTagRuleSampleTestRouterWithNamespace(db, tagRuleSampleTestNamespace)
-		// tag_rule_samples.namespace_name 为 namespaces(name) 外键，测试专用命名空间需先落库。
+		r := setupTagRuleSampleTestRouterWithTenant(db, tagRuleSampleTestTenant)
+		// tag_rule_samples.tenant_name 为 tenants(name) 外键，测试专用租户需先落库。
 		So(db.Exec(
-			`INSERT INTO namespaces (name, created_by) VALUES (?, '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
-			tagRuleSampleTestNamespace,
+			`INSERT INTO tenants (name, created_by) VALUES (?, '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
+			tagRuleSampleTestTenant,
 		).Error, ShouldBeNil)
 
 		Convey("列表返回全部样例且可按模型过滤", func() {

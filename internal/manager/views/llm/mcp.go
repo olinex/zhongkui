@@ -148,7 +148,7 @@ type McpServerSyncOut struct {
 }
 
 // McpServerListGet 处理获取 MCP 服务器注册表列表的请求。
-// 支持分页、排序与过滤（时间/名称/传输方式/启用状态）；注册表为全局配置，不按命名空间隔离。
+// 支持分页、排序与过滤（时间/名称/传输方式/启用状态）；注册表为全局配置，不按租户隔离。
 // 查询按 gorm 模型扫描（headers 经 crypto 序列化器读取），再映射为接口层 Out 结构并做字段投影；
 // headers 出参为密文，不出现在任何投影项的明文位置。
 func McpServerListGet(c *gin.Context, deps views.Deps) {

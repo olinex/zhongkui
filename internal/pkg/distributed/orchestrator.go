@@ -57,7 +57,7 @@ type Orchestrator[Handler ClusterHandler[Item], Item any] struct {
 //   - logger: 结构化日志实例
 //   - config: 集群运行时配置（虚拟节点数、通道大小、轮询及持久化间隔等）
 //   - handler: 业务处理器实现，负责 Poll（拉取数据）和 Start（消费数据）
-//   - name: 集群名称，同一集群的实例共享命名空间
+//   - name: 集群名称，同一集群的实例共享租户
 func NewOrchestrator[Handler ClusterHandler[Item], Item any](
 	client *etcd.EtcdClient,
 	logger *logging.Logger,

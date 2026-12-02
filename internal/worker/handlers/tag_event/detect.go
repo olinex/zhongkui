@@ -112,8 +112,8 @@ func (h *EventDetectHandler) loadConditions(ctx context.Context) ([]tagengine.De
 			SuppressWindow: row.TagEventRule.SuppressWindow,
 			ConditionID:    row.ID,
 			ConditionName:  row.Name,
-			// 命名空间由所属规则承载（条件与规则多对一，条件自身不冗余存储）
-			Namespace:  row.TagEventRule.NamespaceName,
+			// 租户由所属规则承载（条件与规则多对一，条件自身不冗余存储）
+			Tenant:     row.TagEventRule.TenantName,
 			Model:      row.Model,
 			Dimension:  row.Dimension,
 			Item:       row.Item,
@@ -156,13 +156,13 @@ func toEventModel(ev *tagengine.TagEventRecord) *tag.TagEventRecord {
 		})
 	}
 	return &tag.TagEventRecord{
-		NamespaceName: ev.Namespace,
-		RuleID:        ev.RuleID,
-		RuleName:      ev.RuleName,
-		MatchAll:      ev.MatchAll,
-		DedupKey:      DedupKey(ev),
-		Status:        tag.EventStatusPending,
-		DetectedAt:    ev.DetectedAt,
-		Hits:          hits,
+		TenantName: ev.Tenant,
+		RuleID:     ev.RuleID,
+		RuleName:   ev.RuleName,
+		MatchAll:   ev.MatchAll,
+		DedupKey:   DedupKey(ev),
+		Status:     tag.EventStatusPending,
+		DetectedAt: ev.DetectedAt,
+		Hits:       hits,
 	}
 }

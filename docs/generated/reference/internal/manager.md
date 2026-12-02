@@ -39,7 +39,7 @@ func CollectCapabilities() []capability.Capability
 CollectCapabilities 离线装配全部视图域并返回视图层声明的能力快照；供 CLI（能力知识同步） 与文档投影使用，保证与在线路由声明同源。
 
 <a name="RouteRegister"></a>
-## func [RouteRegister](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/router.go#L108>)
+## func [RouteRegister](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/router.go#L109>)
 
 ```go
 func RouteRegister(ctx context.Context, i do.Injector) error

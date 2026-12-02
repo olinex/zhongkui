@@ -17,7 +17,7 @@
 //
 // ## 路由装配
 //
-// RouteRegister 是装配入口，其顺序本身即隐含约束：先初始化命名空间缓存（core.Cache.SetDB 后
+// RouteRegister 是装配入口，其顺序本身即隐含约束：先初始化租户缓存（core.Cache.SetDB 后
 // Load，使多租户隔离在首个请求前就绪），再经 datasourcepkg.Reload 依据已启用数据源恢复 SQLite
 // 虚拟表注册（保证重启后 rego sqlite.query 立即可查），随后从注入器取用视图层所需的静态依赖
 // （核心库与 raw 库 / etcd / S3 / ObjectCache / Pipeline / TagEngine / FeatureRegistry /
@@ -30,14 +30,15 @@
 // ## 中间件分层
 //
 // 中间件分两级，作用域不同。全局链对所有请求生效，顺序即执行顺序：gin.Recovery 兜底 panic，
-// OtelMiddleware 记录追踪与指标，ConfigMiddleware 注入配置，SecureHeaders / CORS 设置安全与跨域
-// 响应头，ZapLoggerMiddleware 输出结构化访问日志，TranslateMiddleware 注入多语言本地化器。分组
+// OtelMiddleware 记录追踪与指标，SecureHeaders / CORS 设置安全与跨域响应头，
+// ZapLoggerMiddleware 输出结构化访问日志，TranslateMiddleware 注入多语言本地化器。分组
 // 中间件按访问控制语义固化为 views.AccessControl 的五条具名链（Public 无鉴权 / Login 凭据签发 /
 // Authenticated 仅认证无租户 / Tenant 普通租户 / SystemTenant 固定 system），全部在本函数内定序，
-// 业务域只按名引用。租户链的顺序即语义：命名空间提取 → 租户校验（存在性 / 暂停）→ 认证（凭据在
-// 租户范围内校验自身可用性）→ RBAC 策略注入 → 授权（路径 web:{FullPath} + HTTP 方法 + 命名空间）。
-// 与请求无关的静态依赖在注册期经 views.Deps 注入，处理器以 views.Bind 绑定、请求期零查找；数据库
-// 依赖只经 DBDeps.Database(c) 取绑定请求上下文的会话。
+// 业务域只按名引用。租户链的顺序即语义：租户提取 → 租户校验（存在性 / 暂停）→ 认证（凭据在
+// 租户范围内校验自身可用性）→ 授权（路径 web:{FullPath} + HTTP 方法 + 租户）。
+// 与请求无关的静态依赖（含配置实例、限流器工厂、认证器聚合器、RBAC 策略引擎）一律在注册期经
+// views.Deps 注入，处理器以 views.Bind 绑定、请求期零查找；数据库依赖只经 DBDeps.Database(c)
+// 取绑定请求上下文的会话。
 //
 // ## 统一错误与公共端点
 //
@@ -115,7 +116,7 @@ func RouteRegister(ctx context.Context, i do.Injector) error {
 	objCache := provider.MustInvokeObjectCache(i)
 	healthManager := provider.MustInvokeHealthManager(i)
 
-	// 初始化命名空间缓存：设置数据库引用并预加载全量命名空间
+	// 初始化租户缓存：设置数据库引用并预加载全量租户
 	core.Cache.SetDB(coreDB)
 	if err := core.Cache.Load(ctx); err != nil {
 		return errors.WithStack(err)
@@ -167,8 +168,6 @@ func RouteRegister(ctx context.Context, i do.Injector) error {
 	engine.Use(gin.Recovery())
 	// OtelMiddleware - OTEL中间件，用于记录请求跟踪和指标
 	engine.Use(middlewares.OtelMiddleware())
-	// ConfigMiddleware - 配置中间件，将应用程序配置注入到请求上下文
-	engine.Use(config.ConfigMiddleware(cfg))
 	// SecureHeadersMiddleware - 安全响应头中间件，设置CSP、HSTS等安全头
 	engine.Use(middlewares.SecureHeadersMiddleware(&cfg.Secure))
 	// CORSHeadersMiddleware - CORS跨域中间件，处理跨域请求
@@ -181,27 +180,24 @@ func RouteRegister(ctx context.Context, i do.Injector) error {
 	// 点段会被浏览器或反向代理在发出/转发前折叠，使「申请访问的端点」与「实际执行的端点」
 	// 不一致；API 边界只接受规范路径，故在任何限流与鉴权之前直接以 400 失败。
 	engine.Use(middlewares.CanonicalPathMiddleware())
-	// RateLimiterFactory - 具名限流器工厂：全部限流场景统一在此装配并注入上下文，
-	// 处理器按场景名取用（新增场景只需在工厂的场景清单登记，无需新增中间件与上下文键）
-	engine.Use(middlewares.NewRateLimiterFactory(cfg, cacheRedis).Middleware())
+	// RateLimiterFactory - 具名限流器工厂（进程级单例）：全部限流场景统一在此装配，
+	// 作为注册期静态依赖注入视图层（views.Deps.RateLimiterFactory），不再经请求上下文传递
+	rateLimiterFactory := middlewares.NewRateLimiterFactory(cfg, cacheRedis)
 
 	// ==================== 分组中间件配置 ====================
 	// 以下中间件将根据路由分组选择性应用，提供细粒度的访问控制和功能支持
 
-	// Authenticator - 统一鉴权聚合器注入中间件，供处理器取用聚合器与 JWT 认证器
-	authenticatorMiddleware := authenticator.AuthenticatorMiddleware()
 	// ForceAuthenticate - 强制认证中间件，要求请求必须通过受支持的凭据认证
 	forceAuthenticateMiddleware := authenticator.AuthenticateMiddleware(false)
-	// Policy - RBAC策略中间件，将策略引擎注入请求上下文
-	policyMiddleware := middlewares.RbacPolicyMiddleware(rbac)
 	// Authorize - 权限验证中间件：基于请求路径（web:{FullPath}）+ HTTP 方法
-	// 动态授权，权限点由 rbac_policy_templates 模板校验合法范围、用户组策略生效
-	authorizeMiddleware := middlewares.RbacPolicyAuthorizeMiddleware()
-	// Namespace - 命名空间提取中间件（只解析请求来源，不做校验）
-	namespaceMiddleware := middlewares.NamespaceMiddleware(&cfg.Namespace)
-	// SystemNamespace - 固定到 system 的命名空间中间件，供平台级接口（LLM 配置 / ETL）使用
-	systemNamespaceMiddleware := middlewares.FixedNamespaceMiddleware(&cfg.Namespace, base.SystemNamespace)
-	// Tenant - 租户校验中间件，命名空间必须存在且处于 active（须在 Namespace 之后）
+	// 动态授权，权限点由 rbac_policy_templates 模板校验合法范围、用户组策略生效。
+	// 策略引擎作为注册期静态依赖在构造时注入（见 views.Deps.Rbac），不经请求上下文传递。
+	authorizeMiddleware := middlewares.RbacPolicyAuthorizeMiddleware(rbac)
+	// Tenant - 租户提取中间件（只解析请求来源，不做校验）
+	resolveTenantMiddleware := middlewares.TenantResolveMiddleware(&cfg.Tenant)
+	// SystemTenant - 固定到 system 的租户中间件，供平台级接口（LLM 配置 / ETL）使用
+	systemTenantResolveMiddleware := middlewares.FixedTenantResolveMiddleware(&cfg.Tenant, base.SystemTenant)
+	// Tenant - 租户校验中间件，租户必须存在且处于 active（须在 Tenant 之后）
 	tenantMiddleware := middlewares.TenantMiddleware()
 
 	// ==================== 默认错误处理 ====================
@@ -228,28 +224,25 @@ func RouteRegister(ctx context.Context, i do.Injector) error {
 	// 访问控制链全部在本函数内定序，业务域只按名引用（见 views.AccessControl）。
 	// 无鉴权链：公共接口（忘记密码 / 凭邮件令牌重置密码 / 功能开关）不挂任何中间件
 	publicChain := views.NewChain()
-	// 凭据签发链：只注入认证器聚合器，不校验请求凭据；登录与令牌刷新据此取回 JWT 认证器
-	loginChain := views.NewChain(authenticatorMiddleware)
-	// 仅认证链（无租户范围）：注入认证器并强制认证，不解析命名空间、不做 RBAC 授权，
-	// 供账号级接口（/user/self、/admin/enum）使用
-	authenticatedChain := views.NewChain(authenticatorMiddleware, forceAuthenticateMiddleware)
-	// 租户路由的标准访问控制链：命名空间提取 → 租户校验 → 认证器注入 → 强制认证 →
-	// RBAC 策略注入 → 授权。顺序即语义：租户必须先于认证确定，凭据才能在正确的租户范围内鉴权。
+	// 凭据签发链：不校验请求凭据；登录与令牌刷新经注册期依赖（views.Deps.Auth）取 JWT 认证器
+	loginChain := views.NewChain()
+	// 仅认证链（无租户范围）：强制认证，不解析租户、不做 RBAC 授权，
+	// 供账号级接口（/user/self、/admin/enum）使用。需要读写策略或签发令牌的处理器
+	// 直接经 views.Deps 取（Rbac / Auth），无需额外的注入链。
+	authenticatedChain := views.NewChain(forceAuthenticateMiddleware)
+	// 租户路由的标准访问控制链：租户提取 → 租户校验 → 强制认证 → 授权。
+	// 顺序即语义：租户必须先于认证确定，凭据才能在正确的租户范围内鉴权。
 	tenantChain := views.NewChain(
-		namespaceMiddleware,
+		resolveTenantMiddleware,
 		tenantMiddleware,
-		authenticatorMiddleware,
 		forceAuthenticateMiddleware,
-		policyMiddleware,
 		authorizeMiddleware,
 	)
-	// 平台级接口（admin/llm、etl）固定 system 命名空间，其余顺序与租户链完全一致
+	// 平台级接口（admin/llm、etl）固定 system 租户，其余顺序与租户链完全一致
 	systemTenantChain := views.NewChain(
-		systemNamespaceMiddleware,
+		systemTenantResolveMiddleware,
 		tenantMiddleware,
-		authenticatorMiddleware,
 		forceAuthenticateMiddleware,
-		policyMiddleware,
 		authorizeMiddleware,
 	)
 
@@ -258,20 +251,24 @@ func RouteRegister(ctx context.Context, i do.Injector) error {
 	v1Group := engine.Group("/api/v1")
 	// 注册期静态依赖：与请求无关的进程级资源，处理器经 views.Bind 在注册期取值，请求期零查找
 	deps := views.Deps{
-		PipelineInspector: inspector,
-		PipelineClient:    pipelineClient,
-		Etcd:              etcd,
-		S3:                s3Client,
-		Core:              views.NewDBDeps(coreDB),
-		Raw:               views.NewDBDeps(rawDB),
-		MessagePool:       messagePool,
-		SQLiteVTabPools:   sqliteVTabPools,
-		TagRuleEngine:     tagEngine,
-		RbacSync:          rbacSync,
-		FeatureRegistry:   featureRegistry,
-		Ai:                aiRuntime,
-		ObjectCache:       objCache,
-		Health:            healthManager,
+		PipelineInspector:  inspector,
+		PipelineClient:     pipelineClient,
+		Etcd:               etcd,
+		S3:                 s3Client,
+		Core:               views.NewDBDeps(coreDB),
+		Raw:                views.NewDBDeps(rawDB),
+		MessagePool:        messagePool,
+		SQLiteVTabPools:    sqliteVTabPools,
+		TagRuleEngine:      tagEngine,
+		RbacSync:           rbacSync,
+		Rbac:               rbac,
+		Config:             cfg,
+		Auth:               authenticator,
+		RateLimiterFactory: rateLimiterFactory,
+		FeatureRegistry:    featureRegistry,
+		Ai:                 aiRuntime,
+		ObjectCache:        objCache,
+		Health:             healthManager,
 	}
 	// 访问控制策略：五条具名链，各业务域按接口语义选择
 	access := views.AccessControl{

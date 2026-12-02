@@ -85,10 +85,10 @@ type notificationChannelRow struct {
 }
 
 // NotificationRecordListGet 处理获取通知记录列表的请求。
-// 支持分页、排序与过滤（时间/状态/事件类型/渠道类型），仅返回当前命名空间内的记录；
+// 支持分页、排序与过滤（时间/状态/事件类型/渠道类型），仅返回当前租户内的记录；
 // 列表批量补全目标名称（尽力而为，缺失置空字符串）。
 func NotificationRecordListGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -102,7 +102,7 @@ func NotificationRecordListGet(c *gin.Context, deps views.Deps) {
 		return
 	}
 	var items []*NotificationRecordListOut
-	db := deps.Core.Database(c).Model(&core.NotificationRecord{}).Where("namespace_name = ?", namespace)
+	db := deps.Core.Database(c).Model(&core.NotificationRecord{}).Where("tenant_name = ?", tenant)
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -110,7 +110,7 @@ func NotificationRecordListGet(c *gin.Context, deps views.Deps) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	enrichNotificationRecordListTargetNames(c, deps.Core.Database(c), namespace, items)
+	enrichNotificationRecordListTargetNames(c, deps.Core.Database(c), tenant, items)
 	// 字段投影：按请求 fields 投影，未指定时回退全部白名单字段（封装于 utils.ProjectSearchItems）
 	var total uint
 	if len(items) > 0 {
@@ -124,7 +124,7 @@ func NotificationRecordListGet(c *gin.Context, deps views.Deps) {
 
 // enrichNotificationRecordListTargetNames 批量补全通知记录列表的目标名称。
 // 一次性收集全部去重目标 ID 查询目标表，缺失（目标已删除）的名称保持空字符串。
-func enrichNotificationRecordListTargetNames(c *gin.Context, db *gorm.DB, namespace string, items []*NotificationRecordListOut) {
+func enrichNotificationRecordListTargetNames(c *gin.Context, db *gorm.DB, tenant string, items []*NotificationRecordListOut) {
 	targetIDs := make([]uint, 0, len(items))
 	seen := make(map[uint]bool)
 	for _, item := range items {
@@ -141,7 +141,7 @@ func enrichNotificationRecordListTargetNames(c *gin.Context, db *gorm.DB, namesp
 	var targets []*notificationTargetRow
 	if err := db.Model(&core.NotificationTarget{}).
 		Select("id, name").
-		Where("namespace_name = ? AND id IN ?", namespace, targetIDs).
+		Where("tenant_name = ? AND id IN ?", tenant, targetIDs).
 		Find(&targets).Error; err != nil {
 		// 补全为尽力而为：查询失败仅记录，不中断列表响应，目标名称保持空字符串
 		middlewares.GetLogger(c).Warnf(c, nil, "enrich notification record target names failed, err=%v", err)
@@ -156,10 +156,10 @@ func enrichNotificationRecordListTargetNames(c *gin.Context, db *gorm.DB, namesp
 }
 
 // NotificationRecordDetailGet 处理获取通知记录详情的请求。
-// 返回记录的完整发送内容；仅允许访问当前命名空间内的记录；
+// 返回记录的完整发送内容；仅允许访问当前租户内的记录；
 // 目标名称与渠道名称尽力补全（相关记录可能已删除，缺失置空字符串）。
 func NotificationRecordDetailGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -169,7 +169,7 @@ func NotificationRecordDetailGet(c *gin.Context, deps views.Deps) {
 	}
 	db := deps.Core.Database(c)
 	instance := core.NotificationRecord{}
-	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -178,8 +178,8 @@ func NotificationRecordDetailGet(c *gin.Context, deps views.Deps) {
 		return
 	}
 	out := newNotificationRecordDetailOut(&instance)
-	out.TargetName = loadNotificationTargetName(c, db, namespace, instance.TargetID)
-	out.ChannelName = loadNotificationChannelName(c, db, namespace, instance.ChannelID)
+	out.TargetName = loadNotificationTargetName(c, db, tenant, instance.TargetID)
+	out.ChannelName = loadNotificationChannelName(c, db, tenant, instance.ChannelID)
 	response.SimpleOK.AbortWithGinW(c, out)
 }
 
@@ -207,14 +207,14 @@ func newNotificationRecordDetailOut(record *core.NotificationRecord) Notificatio
 
 // loadNotificationTargetName 尽力补全通知目标名称。
 // 目标已删除或查询失败时返回空字符串，不中断主请求。
-func loadNotificationTargetName(c *gin.Context, db *gorm.DB, namespace string, targetID uint) string {
+func loadNotificationTargetName(c *gin.Context, db *gorm.DB, tenant string, targetID uint) string {
 	if targetID == 0 {
 		return ""
 	}
 	target := notificationTargetRow{}
 	if err := db.Model(&core.NotificationTarget{}).
 		Select("id, name").
-		Where("namespace_name = ? AND id = ?", namespace, targetID).
+		Where("tenant_name = ? AND id = ?", tenant, targetID).
 		First(&target).Error; err != nil {
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			middlewares.GetLogger(c).Warnf(c, nil, "load notification target name failed, target=%d, err=%v", targetID, err)
@@ -226,14 +226,14 @@ func loadNotificationTargetName(c *gin.Context, db *gorm.DB, namespace string, t
 
 // loadNotificationChannelName 尽力补全通知渠道名称。
 // 渠道已删除或查询失败时返回空字符串，不中断主请求。
-func loadNotificationChannelName(c *gin.Context, db *gorm.DB, namespace string, channelID uint) string {
+func loadNotificationChannelName(c *gin.Context, db *gorm.DB, tenant string, channelID uint) string {
 	if channelID == 0 {
 		return ""
 	}
 	channel := notificationChannelRow{}
 	if err := db.Model(&core.NotificationChannel{}).
 		Select("id, name").
-		Where("namespace_name = ? AND id = ?", namespace, channelID).
+		Where("tenant_name = ? AND id = ?", tenant, channelID).
 		First(&channel).Error; err != nil {
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			middlewares.GetLogger(c).Warnf(c, nil, "load notification channel name failed, channel=%d, err=%v", channelID, err)

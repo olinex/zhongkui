@@ -27,9 +27,9 @@ func newTestCaptureClient(t *testing.T, dumpDir string) *CaptureClient {
 	return &CaptureClient{
 		cfg: &Config{
 			Resource: reporter_v1.ResourceRaw{
-				Namespace: "test",
-				Name:      "test-capture",
-				Version:   "v1.0.0",
+				Tenant:  "test",
+				Name:    "test-capture",
+				Version: "v1.0.0",
 			},
 			Upload: UploadConfig{
 				DumpDir: dumpDir,

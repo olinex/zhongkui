@@ -58,7 +58,7 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | id | uint | - | - | - | - |
-| namespaceName | string | - | - | - | - |
+| tenantName | string | - | - | - | - |
 | source | string | - | - | - | - |
 | name | string | - | - | - | - |
 | description | string | - | - | - | - |
@@ -87,7 +87,7 @@
 ```json
 {
   "id": 0,
-  "namespaceName": "string",
+  "tenantName": "string",
   "source": "string",
   "name": "string",
   "description": "string",

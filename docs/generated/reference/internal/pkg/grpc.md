@@ -96,13 +96,13 @@ const (
 )
 ```
 
-<a name="ClientPrefix"></a>ClientPrefix 是gRPC客户端设置的配置前缀。 用于在配置系统中为gRPC客户端配置命名空间。
+<a name="ClientPrefix"></a>ClientPrefix 是gRPC客户端设置的配置前缀。 用于在配置系统中为gRPC客户端配置租户。
 
 ```go
 const ClientPrefix = "grpc.client"
 ```
 
-<a name="ServerPrefix"></a>ServerPrefix 是gRPC服务器设置的配置前缀。 用于在配置系统中为gRPC服务器配置命名空间。
+<a name="ServerPrefix"></a>ServerPrefix 是gRPC服务器设置的配置前缀。 用于在配置系统中为gRPC服务器配置租户。
 
 ```go
 const ServerPrefix = "grpc.server"

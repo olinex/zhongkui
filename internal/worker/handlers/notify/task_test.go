@@ -71,7 +71,7 @@ func TestNewSendGroupTask(t *testing.T) {
 		convey.Convey("合法输入编码成功且类型为 notify:send:group", func() {
 			gid := uint(1)
 			task, err := NewSendGroupTask(notifybase.SendGroupInput{
-				Namespace: "default",
+				Tenant:    "default",
 				GroupID:   &gid,
 				EventType: "tag_event_record",
 				EventID:   42,
@@ -82,7 +82,7 @@ func TestNewSendGroupTask(t *testing.T) {
 			convey.So(task.Type(), convey.ShouldEqual, SendGroupTask)
 			var decoded notifybase.SendGroupInput
 			convey.So(json.Unmarshal(task.Payload(), &decoded), convey.ShouldBeNil)
-			convey.So(decoded.Namespace, convey.ShouldEqual, "default")
+			convey.So(decoded.Tenant, convey.ShouldEqual, "default")
 			convey.So(decoded.GroupID, convey.ShouldNotBeNil)
 			convey.So(decoded.EventType, convey.ShouldEqual, "tag_event_record")
 			convey.So(decoded.EventID, convey.ShouldEqual, 42)
@@ -90,28 +90,28 @@ func TestNewSendGroupTask(t *testing.T) {
 			convey.So(decoded.Message.Params["RuleName"], convey.ShouldEqual, "r")
 		})
 
-		convey.Convey("缺失命名空间返回错误", func() {
+		convey.Convey("缺失租户返回错误", func() {
 			_, err := NewSendGroupTask(notifybase.SendGroupInput{EventType: "tag_event_record", EventID: 1})
 			convey.So(err, convey.ShouldNotBeNil)
 		})
 
 		convey.Convey("缺失事件类型返回错误", func() {
-			_, err := NewSendGroupTask(notifybase.SendGroupInput{Namespace: "default", EventID: 1})
+			_, err := NewSendGroupTask(notifybase.SendGroupInput{Tenant: "default", EventID: 1})
 			convey.So(err, convey.ShouldNotBeNil)
 		})
 
 		convey.Convey("缺失消息模板返回错误", func() {
-			_, err := NewSendGroupTask(notifybase.SendGroupInput{Namespace: "default", EventType: "tag_event_record", EventID: 1, Message: message.Message{Params: map[string]any{"RuleName": "r"}}})
+			_, err := NewSendGroupTask(notifybase.SendGroupInput{Tenant: "default", EventType: "tag_event_record", EventID: 1, Message: message.Message{Params: map[string]any{"RuleName": "r"}}})
 			convey.So(err, convey.ShouldNotBeNil)
 		})
 
 		convey.Convey("缺失事件 ID 返回错误", func() {
-			_, err := NewSendGroupTask(notifybase.SendGroupInput{Namespace: "default", EventType: "tag_event_record", Message: message.Message{Template: notifybase.TemplateTagEventAlert}})
+			_, err := NewSendGroupTask(notifybase.SendGroupInput{Tenant: "default", EventType: "tag_event_record", Message: message.Message{Template: notifybase.TemplateTagEventAlert}})
 			convey.So(err, convey.ShouldNotBeNil)
 		})
 
 		convey.Convey("缺失消息返回错误", func() {
-			_, err := NewSendGroupTask(notifybase.SendGroupInput{Namespace: "default", EventType: "tag_event_record", EventID: 1})
+			_, err := NewSendGroupTask(notifybase.SendGroupInput{Tenant: "default", EventType: "tag_event_record", EventID: 1})
 			convey.So(err, convey.ShouldNotBeNil)
 		})
 	})
@@ -122,7 +122,7 @@ func TestNewSendTargetTask(t *testing.T) {
 	convey.Convey("NewSendTargetTask 编码单目标直投任务", t, func() {
 		convey.Convey("合法输入编码成功、类型为 notify:send:target 且 TargetID 往返一致", func() {
 			task, err := NewSendTargetTask(notifybase.SendTargetInput{
-				Namespace: "default",
+				Tenant:    "default",
 				EventType: "tag_event_record",
 				EventID:   42,
 				TargetID:  7,
@@ -133,14 +133,14 @@ func TestNewSendTargetTask(t *testing.T) {
 			convey.So(task.Type(), convey.ShouldEqual, SendTargetTask)
 			var decoded notifybase.SendTargetInput
 			convey.So(json.Unmarshal(task.Payload(), &decoded), convey.ShouldBeNil)
-			convey.So(decoded.Namespace, convey.ShouldEqual, "default")
+			convey.So(decoded.Tenant, convey.ShouldEqual, "default")
 			convey.So(decoded.EventType, convey.ShouldEqual, "tag_event_record")
 			convey.So(decoded.EventID, convey.ShouldEqual, 42)
 			convey.So(decoded.TargetID, convey.ShouldEqual, 7)
 			convey.So(decoded.Message.Template, convey.ShouldEqual, notifybase.TemplateTagEventAlert)
 		})
 
-		convey.Convey("缺失命名空间返回错误", func() {
+		convey.Convey("缺失租户返回错误", func() {
 			_, err := NewSendTargetTask(notifybase.SendTargetInput{
 				EventType: "tag_event_record", EventID: 1, TargetID: 1,
 				Message: message.Message{Template: notifybase.TemplateTagEventAlert},
@@ -150,7 +150,7 @@ func TestNewSendTargetTask(t *testing.T) {
 
 		convey.Convey("缺失事件类型返回错误", func() {
 			_, err := NewSendTargetTask(notifybase.SendTargetInput{
-				Namespace: "default", EventID: 1, TargetID: 1,
+				Tenant: "default", EventID: 1, TargetID: 1,
 				Message: message.Message{Template: notifybase.TemplateTagEventAlert},
 			})
 			convey.So(err, convey.ShouldNotBeNil)
@@ -158,7 +158,7 @@ func TestNewSendTargetTask(t *testing.T) {
 
 		convey.Convey("缺失目标 ID 返回错误", func() {
 			_, err := NewSendTargetTask(notifybase.SendTargetInput{
-				Namespace: "default", EventType: "tag_event_record", EventID: 1,
+				Tenant: "default", EventType: "tag_event_record", EventID: 1,
 				Message: message.Message{Template: notifybase.TemplateTagEventAlert},
 			})
 			convey.So(err, convey.ShouldNotBeNil)
@@ -190,7 +190,7 @@ func TestSendGroupHandler_Do(t *testing.T) {
 			convey.So(err, convey.ShouldNotBeNil)
 		})
 
-		convey.Convey("缺失命名空间或事件类型返回错误", func() {
+		convey.Convey("缺失租户或事件类型返回错误", func() {
 			err := handler.Do(context.Background(), &fakeETLTask{typ: SendGroupTask, payload: []byte(`{"eventID":1}`)})
 			convey.So(err, convey.ShouldNotBeNil)
 		})
@@ -229,23 +229,23 @@ func newTestService(db *database.DB) *notifybase.Service {
 	return notifybase.NewService(db, logger, message.NewPool())
 }
 
-// ensureTestNamespace 确保命名空间在测试库中存在（FirstOrCreate 幂等创建），
-// 以满足 notification_* 表上 namespace_name 的外键约束。
-func ensureTestNamespace(db *database.DB, namespace string) {
-	db.FirstOrCreate(&core.Namespace{Name: namespace})
+// ensureTestTenant 确保租户在测试库中存在（FirstOrCreate 幂等创建），
+// 以满足 notification_* 表上 tenant_name 的外键约束。
+func ensureTestTenant(db *database.DB, tenant string) {
+	db.FirstOrCreate(&core.Tenant{Name: tenant})
 }
 
-// seedWebhook 在指定命名空间下构造一个启用状态的 webhook 渠道、目标与默认通知组，
+// seedWebhook 在指定租户下构造一个启用状态的 webhook 渠道、目标与默认通知组，
 // 并将目标加入该组；返回组与目标实体（含 ID）。
-func seedWebhook(t *testing.T, db *database.DB, namespace, url string) (*core.NotificationGroup, *core.NotificationTarget) {
+func seedWebhook(t *testing.T, db *database.DB, tenant, url string) (*core.NotificationGroup, *core.NotificationTarget) {
 	t.Helper()
-	ensureTestNamespace(db, namespace)
+	ensureTestTenant(db, tenant)
 	channel := &core.NotificationChannel{
-		NamespaceName: namespace,
-		Name:          "webhook-channel",
-		Type:          message.TypeWebhook,
-		Enabled:       true,
-		Config:        serializer.NewCrypto([]byte(`{}`)),
+		TenantName: tenant,
+		Name:       "webhook-channel",
+		Type:       message.TypeWebhook,
+		Enabled:    true,
+		Config:     serializer.NewCrypto([]byte(`{}`)),
 	}
 	if err := db.Create(channel).Error; err != nil {
 		t.Fatal("failed to create channel: " + err.Error())
@@ -255,20 +255,20 @@ func seedWebhook(t *testing.T, db *database.DB, namespace, url string) (*core.No
 		"headers": map[string]string{"X-Token": "secret"},
 	})
 	target := &core.NotificationTarget{
-		NamespaceName: namespace,
-		Name:          "webhook-target",
-		ChannelID:     channel.ID,
-		Type:          message.TypeWebhook,
-		Enabled:       true,
-		Config:        serializer.NewCrypto(targetCfg),
+		TenantName: tenant,
+		Name:       "webhook-target",
+		ChannelID:  channel.ID,
+		Type:       message.TypeWebhook,
+		Enabled:    true,
+		Config:     serializer.NewCrypto(targetCfg),
 	}
 	if err := db.Create(target).Error; err != nil {
 		t.Fatal("failed to create target: " + err.Error())
 	}
 	group := &core.NotificationGroup{
-		NamespaceName: namespace,
-		Name:          "default-group",
-		IsDefault:     true,
+		TenantName: tenant,
+		Name:       "default-group",
+		IsDefault:  true,
 	}
 	if err := db.Create(group).Error; err != nil {
 		t.Fatal("failed to create group: " + err.Error())
@@ -279,17 +279,17 @@ func seedWebhook(t *testing.T, db *database.DB, namespace, url string) (*core.No
 	return group, target
 }
 
-// seedWebhookTarget 在给定命名空间下新建一个启用 webhook 渠道与目标，并将目标加入指定
-// 通知组；渠道/目标名称以组 ID 与序号保证同命名空间内唯一。返回目标实体（含 ID）。
-func seedWebhookTarget(t *testing.T, db *database.DB, namespace, url string, groupID uint, seq int) *core.NotificationTarget {
+// seedWebhookTarget 在给定租户下新建一个启用 webhook 渠道与目标，并将目标加入指定
+// 通知组；渠道/目标名称以组 ID 与序号保证同租户内唯一。返回目标实体（含 ID）。
+func seedWebhookTarget(t *testing.T, db *database.DB, tenant, url string, groupID uint, seq int) *core.NotificationTarget {
 	t.Helper()
-	ensureTestNamespace(db, namespace)
+	ensureTestTenant(db, tenant)
 	channel := &core.NotificationChannel{
-		NamespaceName: namespace,
-		Name:          fmt.Sprintf("webhook-channel-%d-%d", groupID, seq),
-		Type:          message.TypeWebhook,
-		Enabled:       true,
-		Config:        serializer.NewCrypto([]byte(`{}`)),
+		TenantName: tenant,
+		Name:       fmt.Sprintf("webhook-channel-%d-%d", groupID, seq),
+		Type:       message.TypeWebhook,
+		Enabled:    true,
+		Config:     serializer.NewCrypto([]byte(`{}`)),
 	}
 	if err := db.Create(channel).Error; err != nil {
 		t.Fatal("failed to create channel: " + err.Error())
@@ -299,12 +299,12 @@ func seedWebhookTarget(t *testing.T, db *database.DB, namespace, url string, gro
 		"headers": map[string]string{"X-Token": "secret"},
 	})
 	target := &core.NotificationTarget{
-		NamespaceName: namespace,
-		Name:          fmt.Sprintf("webhook-target-%d-%d", groupID, seq),
-		ChannelID:     channel.ID,
-		Type:          message.TypeWebhook,
-		Enabled:       true,
-		Config:        serializer.NewCrypto(targetCfg),
+		TenantName: tenant,
+		Name:       fmt.Sprintf("webhook-target-%d-%d", groupID, seq),
+		ChannelID:  channel.ID,
+		Type:       message.TypeWebhook,
+		Enabled:    true,
+		Config:     serializer.NewCrypto(targetCfg),
 	}
 	if err := db.Create(target).Error; err != nil {
 		t.Fatal("failed to create target: " + err.Error())
@@ -320,7 +320,7 @@ func seedWebhookTarget(t *testing.T, db *database.DB, namespace, url string, gro
 func testMessage() message.Message {
 	return message.Message{
 		Template: notifybase.TemplateTagEventAlert,
-		Params:   map[string]any{"Namespace": "default", "RuleName": "alert-rule", "DetectedAt": "2026-01-01T00:00:00Z"},
+		Params:   map[string]any{"Tenant": "default", "RuleName": "alert-rule", "DetectedAt": "2026-01-01T00:00:00Z"},
 	}
 }
 
@@ -344,7 +344,7 @@ func TestSendGroupHandler_Full(t *testing.T) {
 		handler := &SendGroupHandler{service: newTestService(db), client: client, logger: logger}
 		gid := group.ID
 		payload, _ := json.Marshal(notifybase.SendGroupInput{
-			Namespace: "default",
+			Tenant:    "default",
 			GroupID:   &gid,
 			EventType: core.EventTypeTagEventRecord,
 			EventID:   200,
@@ -361,7 +361,7 @@ func TestSendGroupHandler_Full(t *testing.T) {
 			convey.So(task.Type(), convey.ShouldEqual, SendTargetTask)
 			var in notifybase.SendTargetInput
 			convey.So(json.Unmarshal(task.Payload(), &in), convey.ShouldBeNil)
-			convey.So(in.Namespace, convey.ShouldEqual, "default")
+			convey.So(in.Tenant, convey.ShouldEqual, "default")
 			convey.So(in.EventType, convey.ShouldEqual, core.EventTypeTagEventRecord)
 			convey.So(in.EventID, convey.ShouldEqual, 200)
 			gotIDs = append(gotIDs, in.TargetID)
@@ -388,7 +388,7 @@ func TestSendTargetHandler_Full(t *testing.T) {
 		_, target := seedWebhook(t, db, "default", srv.URL)
 		handler := &SendTargetHandler{service: newTestService(db)}
 		payload, _ := json.Marshal(notifybase.SendTargetInput{
-			Namespace: "default",
+			Tenant:    "default",
 			EventType: core.EventTypeTagEventRecord,
 			EventID:   300,
 			TargetID:  target.ID,

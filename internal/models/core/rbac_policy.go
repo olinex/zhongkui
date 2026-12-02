@@ -7,26 +7,26 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
-// IsNamespaceMember 报告用户是否在给定的全部命名空间都具备成员关系（g 行），
-// "*" 视为通配全部命名空间。仅做租户归属判定，不做接口权限判定（后者由 Casbin 的 p 行完成）；
-// 认证期（单个命名空间）与写路径（批量命名空间）共用本函数，保证「账号能否进入该租户」只有一处口径。
+// IsTenantMember 报告用户是否在给定的全部租户都具备成员关系（g 行），
+// "*" 视为通配全部租户。仅做租户归属判定，不做接口权限判定（后者由 Casbin 的 p 行完成）；
+// 认证期（单个租户）与写路径（批量租户）共用本函数，保证「账号能否进入该租户」只有一处口径。
 //
-// 一次查询取回用户全部成员关系命名空间后在内存中判定覆盖，避免按命名空间逐个查库。
+// 一次查询取回用户全部成员关系租户后在内存中判定覆盖，避免按租户逐个查库。
 //
 // 参数:
 //   - db: 核心数据库连接
 //   - unionID: 用户统一标识
-//   - namespaces: 目标命名空间集合；为空（或含空串）时恒为 false（失败关闭）
+//   - tenants: 目标租户集合；为空（或含空串）时恒为 false（失败关闭）
 //
 // 返回:
-//   - bool: 全部目标命名空间都被成员关系覆盖（或持有 "*"）时为 true
+//   - bool: 全部目标租户都被成员关系覆盖（或持有 "*"）时为 true
 //   - error: 查询失败
-func IsNamespaceMember(db *database.DB, unionID string, namespaces ...string) (bool, error) {
-	if len(namespaces) == 0 {
+func IsTenantMember(db *database.DB, unionID string, tenants ...string) (bool, error) {
+	if len(tenants) == 0 {
 		return false, nil
 	}
 	var granted []string
-	// 成员关系即 g 行：v2 为成员关系所属命名空间，"*" 表示全部命名空间
+	// 成员关系即 g 行：v2 为成员关系所属租户，"*" 表示全部租户
 	if err := db.Model(&RbacPolicy{}).
 		Where("ptype = ? AND v0 = ?", base.GroupLabel, unionID).
 		Distinct("v2").
@@ -34,30 +34,30 @@ func IsNamespaceMember(db *database.DB, unionID string, namespaces ...string) (b
 		return false, errors.WithStack(err)
 	}
 	allowed := make(map[string]struct{}, len(granted))
-	for _, namespace := range granted {
-		allowed[namespace] = struct{}{}
+	for _, tenant := range granted {
+		allowed[tenant] = struct{}{}
 	}
-	// 通配成员关系对任意命名空间成立，直接放行（空串属非法输入，仍拒绝）
+	// 通配成员关系对任意租户成立，直接放行（空串属非法输入，仍拒绝）
 	if _, wide := allowed[base.WideMatchLabel]; wide {
-		for _, namespace := range namespaces {
-			if namespace == "" {
+		for _, tenant := range tenants {
+			if tenant == "" {
 				return false, nil
 			}
 		}
 		return true, nil
 	}
-	for _, namespace := range namespaces {
-		if _, ok := allowed[namespace]; namespace == "" || !ok {
+	for _, tenant := range tenants {
+		if _, ok := allowed[tenant]; tenant == "" || !ok {
 			return false, nil
 		}
 	}
 	return true, nil
 }
 
-// GroupKey 返回用户组节点键，格式为 group:<owner_namespace>/<name>。
+// GroupKey 返回用户组节点键，格式为 group:<owner_tenant>/<name>。
 //
 // 参数:
-//   - owner: 用户组归属命名空间（system 表示平台系统用户组，* 表示共享内置用户组）
+//   - owner: 用户组归属租户（system 表示平台系统用户组，* 表示共享内置用户组）
 //   - name: 用户组名称
 func GroupKey(owner, name string) string {
 	return "group:" + owner + "/" + name
@@ -75,22 +75,22 @@ type RbacPolicy struct {
 	Ptype string `gorm:"type:CHAR(1)"`
 
 	// V0 策略的第一个参数
-	// 当Ptype='p'时：表示用户组节点（group:<owner_namespace>/<name>）
+	// 当Ptype='p'时：表示用户组节点（group:<owner_tenant>/<name>）
 	// 当Ptype='g'时：表示用户联合ID(user union id)
 	V0 string `gorm:"type:VARCHAR(128)"`
 
 	// V1 策略的第二个参数
 	// 当Ptype='p'时：表示目标对象名(target object name)
-	// 当Ptype='g'时：表示用户组节点（group:<owner_namespace>/<name>）
+	// 当Ptype='g'时：表示用户组节点（group:<owner_tenant>/<name>）
 	V1 string `gorm:"type:VARCHAR(512)"`
 
 	// V2 策略的第三个参数
 	// 当Ptype='p'时：表示操作名(action name)
-	// 当Ptype='g'时：表示命名空间(namespace)
+	// 当Ptype='g'时：表示租户(tenant)
 	V2 string `gorm:"type:VARCHAR(64)"`
 
 	// V3 策略的第四个参数
-	// 当Ptype='p'时：表示命名空间(namespace)
+	// 当Ptype='p'时：表示租户(tenant)
 	// 当Ptype='g'时：留空
 	V3 string `gorm:"type:VARCHAR(64)"`
 
@@ -104,13 +104,13 @@ type RbacPolicy struct {
 }
 
 // NewGroupPolicy 创建新的权限策略实例
-// 策略定义了一个用户组对特定目标对象在指定命名空间下的操作权限
+// 策略定义了一个用户组对特定目标对象在指定租户下的操作权限
 //
 // 参数:
-//   - groupKey: 用户组节点（group:<owner_namespace>/<name>），表示拥有权限的用户组
+//   - groupKey: 用户组节点（group:<owner_tenant>/<name>），表示拥有权限的用户组
 //   - target: 目标对象名，表示被访问的资源
 //   - action: 操作名，表示对资源的操作类型
-//   - nsp: 命名空间，"*" 表示在任意命名空间生效
+//   - nsp: 租户，"*" 表示在任意租户生效
 //
 // 返回:
 //   - *RbacPolicy: 新创建的权限策略实例
@@ -125,12 +125,12 @@ func NewGroupPolicy(groupKey, target, action, nsp string) *RbacPolicy {
 }
 
 // NewUserPolicy 创建新的用户策略实例
-// 用户策略定义了用户与用户组节点在特定命名空间下的成员关系
+// 用户策略定义了用户与用户组节点在特定租户下的成员关系
 //
 // 参数:
 //   - unionID: 用户联合ID，唯一标识用户
-//   - groupKey: 用户组节点（group:<owner_namespace>/<name>）
-//   - nsp: 成员关系命名空间，系统用户组使用 "*"
+//   - groupKey: 用户组节点（group:<owner_tenant>/<name>）
+//   - nsp: 成员关系租户，系统用户组使用 "*"
 //
 // 返回:
 //   - *RbacPolicy: 新创建的用户策略实例
@@ -157,7 +157,7 @@ type RbacPolicyTemplate struct {
 	// 最大长度64字符，与Target字段共同构成唯一索引
 	Action string `gorm:"type:VARCHAR(64)"`
 
-	// Scope 适用范围，取值 system（平台接口权限点）或 namespace（租户 / 业务接口权限点）
+	// Scope 适用范围，取值 system（平台接口权限点）或 tenant（租户 / 业务接口权限点）
 	Scope string `gorm:"type:VARCHAR(16)"`
 }
 
@@ -166,7 +166,7 @@ type RbacPolicyTemplate struct {
 // 参数:
 //   - target: 目标对象名，表示被访问的资源
 //   - action: 操作名，表示对资源的操作类型
-//   - scope: 适用范围（system / namespace）
+//   - scope: 适用范围（system / tenant）
 //
 // 返回:
 //   - *RbacPolicyTemplate: 新创建的策略模板实例

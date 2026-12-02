@@ -16,7 +16,7 @@ import (
 
 // recogModel 标签识别测试用的本地结构体，其类型键经 TypeKey 计算作为规则 Model。
 type recogModel struct {
-	Namespace string `json:"namespace"`
+	Tenant    string `json:"tenant"`
 	Method    string `json:"method"`
 	UserAgent string `json:"user_agent"`
 }
@@ -30,11 +30,11 @@ func setupEngine(t *testing.T) (*tagengine.Engine, *database.DB) {
 		t.Fatal(err)
 	}
 	db := testdb.Core(t)
-	// tag_rules.namespace_name 现为 namespaces(name) 外键；命名空间隔离用例使用 tenant-b。
+	// tag_rules.tenant_name 现为 tenants(name) 外键；租户隔离用例使用 tenant-b。
 	if err := db.Exec(
-		`INSERT INTO namespaces (name, description, created_by) VALUES ('tenant-b', '', '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
+		`INSERT INTO tenants (name, description, created_by) VALUES ('tenant-b', '', '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
 	).Error; err != nil {
-		t.Fatalf("seed tenant-b namespace: %v", err)
+		t.Fatalf("seed tenant-b tenant: %v", err)
 	}
 	return tagengine.NewEngine(db, logger, nil), db
 }
@@ -47,11 +47,11 @@ func insertRule(t *testing.T, db *database.DB, name, rego string) {
 		t.Fatal(err)
 	}
 	rule := &tag.TagRule{
-		NamespaceName: "default",
-		Name:          name,
-		Model:         targetType,
-		Rego:          rego,
-		Enabled:       true,
+		TenantName: "default",
+		Name:       name,
+		Model:      targetType,
+		Rego:       rego,
+		Enabled:    true,
 	}
 	if err := db.Create(rule).Error; err != nil {
 		t.Fatal(err)
@@ -74,13 +74,13 @@ tags contains "web_request" if {
 }`)
 
 		Convey("命中多条规则时返回去重排序后的标签集合", func() {
-			result, err := engine.Recognize(context.Background(), &recogModel{Namespace: "default", Method: "GET", UserAgent: "curl/8.0"})
+			result, err := engine.Recognize(context.Background(), &recogModel{Tenant: "default", Method: "GET", UserAgent: "curl/8.0"})
 			So(err, ShouldBeNil)
 			So(result, ShouldResemble, []string{"automation", "web_request"})
 		})
 
 		Convey("无规则命中时返回空标签集合与 nil 错误", func() {
-			result, err := engine.Recognize(context.Background(), &recogModel{Namespace: "default", Method: "POST", UserAgent: "firefox/120"})
+			result, err := engine.Recognize(context.Background(), &recogModel{Tenant: "default", Method: "POST", UserAgent: "firefox/120"})
 			So(err, ShouldBeNil)
 			So(result, ShouldBeEmpty)
 		})
@@ -93,7 +93,7 @@ func TestEngine_NoRules(t *testing.T) {
 		engine, _ := setupEngine(t)
 
 		Convey("空库应返回空标签集合与 nil 错误", func() {
-			result, err := engine.Recognize(context.Background(), &recogModel{Namespace: "default", Method: "GET"})
+			result, err := engine.Recognize(context.Background(), &recogModel{Tenant: "default", Method: "GET"})
 			So(err, ShouldBeNil)
 			So(result, ShouldBeEmpty)
 		})
@@ -112,7 +112,7 @@ tags contains "old" if {
 
 		Convey("规则更新后未失效缓存仍返回旧结果，失效后返回新结果", func() {
 			// 预热缓存
-			first, err := engine.Recognize(context.Background(), &recogModel{Namespace: "default", Method: "GET"})
+			first, err := engine.Recognize(context.Background(), &recogModel{Tenant: "default", Method: "GET"})
 			So(err, ShouldBeNil)
 			So(first, ShouldResemble, []string{"old"})
 
@@ -125,7 +125,7 @@ tags contains "new" if {
 				t.Fatal(err)
 			}
 			// 未失效缓存：仍命中旧规则
-			cached, err := engine.Recognize(context.Background(), &recogModel{Namespace: "default", Method: "GET"})
+			cached, err := engine.Recognize(context.Background(), &recogModel{Tenant: "default", Method: "GET"})
 			So(err, ShouldBeNil)
 			So(cached, ShouldResemble, []string{"old"})
 
@@ -133,7 +133,7 @@ tags contains "new" if {
 			targetType, err := tagengine.TypeKey(&recogModel{})
 			So(err, ShouldBeNil)
 			engine.Invalidate("default", targetType)
-			fresh, err := engine.Recognize(context.Background(), &recogModel{Namespace: "default", Method: "GET"})
+			fresh, err := engine.Recognize(context.Background(), &recogModel{Tenant: "default", Method: "GET"})
 			So(err, ShouldBeNil)
 			So(fresh, ShouldResemble, []string{"new"})
 		})
@@ -156,7 +156,7 @@ tags contains "miss_tag" if {
 }`)
 
 		Convey("返回命中的标签与规则详情，未命中规则标签为空", func() {
-			result, err := engine.RecognizeWithDetail(context.Background(), &recogModel{Namespace: "default", Method: "GET"})
+			result, err := engine.RecognizeWithDetail(context.Background(), &recogModel{Tenant: "default", Method: "GET"})
 			So(err, ShouldBeNil)
 			So(result.Tags, ShouldResemble, []string{"hit_tag"})
 			So(result.Rules, ShouldContainKey, "r-hit")
@@ -183,8 +183,8 @@ func TestEngine_UnsupportedTarget(t *testing.T) {
 // recogModelB 标签识别测试用的另一个目标结构体，其类型键与 recogModel 不同，
 // 用于验证引擎按目标类型键分组隔离规则。
 type recogModelB struct {
-	Namespace string `json:"namespace"`
-	Method    string `json:"method"`
+	Tenant string `json:"tenant"`
+	Method string `json:"method"`
 }
 
 // TestEngine_SeparateGroups 验证引擎按目标类型键分组隔离规则。
@@ -199,30 +199,30 @@ tags contains "recog_tag" if {
 		targetTypeB, err := tagengine.TypeKey(&recogModelB{})
 		So(err, ShouldBeNil)
 		So(db.Create(&tag.TagRule{
-			NamespaceName: "default",
-			Name:          "recogb-rule",
-			Model:         targetTypeB,
-			Rego:          "package zki\n\ntags contains \"recogb_tag\" if {\n    input.method == \"GET\"\n}",
-			Enabled:       true,
+			TenantName: "default",
+			Name:       "recogb-rule",
+			Model:      targetTypeB,
+			Rego:       "package zki\n\ntags contains \"recogb_tag\" if {\n    input.method == \"GET\"\n}",
+			Enabled:    true,
 		}).Error, ShouldBeNil)
 
 		Convey("不同目标类型分组互不影响", func() {
-			result, err := engine.Recognize(context.Background(), &recogModel{Namespace: "default", Method: "GET"})
+			result, err := engine.Recognize(context.Background(), &recogModel{Tenant: "default", Method: "GET"})
 			So(err, ShouldBeNil)
 			So(result, ShouldResemble, []string{"recog_tag"})
 
-			result, err = engine.Recognize(context.Background(), &recogModelB{Namespace: "default", Method: "GET"})
+			result, err = engine.Recognize(context.Background(), &recogModelB{Tenant: "default", Method: "GET"})
 			So(err, ShouldBeNil)
 			So(result, ShouldResemble, []string{"recogb_tag"})
 		})
 	})
 }
 
-// TestEngine_NamespaceIsolation 验证识别引擎按命名空间隔离加载与失效规则：
-// 同一目标类型下，不同命名空间的目标实例只命中本命名空间的规则，
-// 缓存失效也只影响指定命名空间的分组。
-func TestEngine_NamespaceIsolation(t *testing.T) {
-	Convey("Test Engine NamespaceIsolation", t, func() {
+// TestEngine_TenantIsolation 验证识别引擎按租户隔离加载与失效规则：
+// 同一目标类型下，不同租户的目标实例只命中本租户的规则，
+// 缓存失效也只影响指定租户的分组。
+func TestEngine_TenantIsolation(t *testing.T) {
+	Convey("Test Engine TenantIsolation", t, func() {
 		engine, db := setupEngine(t)
 		targetType, err := tagengine.TypeKey(&recogModel{})
 		So(err, ShouldBeNil)
@@ -232,58 +232,58 @@ tags contains "default_tag" if {
     input.method == "GET"
 }`)
 		So(db.Create(&tag.TagRule{
-			NamespaceName: "tenant-b",
-			Name:          "ns-b",
-			Model:         targetType,
-			Rego:          "package zki\n\ntags contains \"tenant_b_tag\" if {\n    input.method == \"GET\"\n}",
-			Enabled:       true,
+			TenantName: "tenant-b",
+			Name:       "ns-b",
+			Model:      targetType,
+			Rego:       "package zki\n\ntags contains \"tenant_b_tag\" if {\n    input.method == \"GET\"\n}",
+			Enabled:    true,
 		}).Error, ShouldBeNil)
 
-		Convey("default 目标只命中 default 命名空间规则", func() {
-			result, err := engine.Recognize(context.Background(), &recogModel{Namespace: "default", Method: "GET"})
+		Convey("default 目标只命中 default 租户规则", func() {
+			result, err := engine.Recognize(context.Background(), &recogModel{Tenant: "default", Method: "GET"})
 			So(err, ShouldBeNil)
 			So(result, ShouldResemble, []string{"default_tag"})
 		})
 
-		Convey("tenant-b 目标只命中 tenant-b 命名空间规则", func() {
-			result, err := engine.Recognize(context.Background(), &recogModel{Namespace: "tenant-b", Method: "GET"})
+		Convey("tenant-b 目标只命中 tenant-b 租户规则", func() {
+			result, err := engine.Recognize(context.Background(), &recogModel{Tenant: "tenant-b", Method: "GET"})
 			So(err, ShouldBeNil)
 			So(result, ShouldResemble, []string{"tenant_b_tag"})
 		})
 
-		Convey("未显式设置命名空间的目标回退到 default 命名空间规则", func() {
+		Convey("未显式设置租户的目标回退到 default 租户规则", func() {
 			result, err := engine.Recognize(context.Background(), &recogModel{Method: "GET"})
 			So(err, ShouldBeNil)
 			So(result, ShouldResemble, []string{"default_tag"})
 		})
 
-		Convey("失效指定命名空间分组不影响其他命名空间缓存", func() {
-			// 预热两个命名空间分组缓存
-			_, err := engine.Recognize(context.Background(), &recogModel{Namespace: "default", Method: "GET"})
+		Convey("失效指定租户分组不影响其他租户缓存", func() {
+			// 预热两个租户分组缓存
+			_, err := engine.Recognize(context.Background(), &recogModel{Tenant: "default", Method: "GET"})
 			So(err, ShouldBeNil)
-			_, err = engine.Recognize(context.Background(), &recogModel{Namespace: "tenant-b", Method: "GET"})
+			_, err = engine.Recognize(context.Background(), &recogModel{Tenant: "tenant-b", Method: "GET"})
 			So(err, ShouldBeNil)
 
-			// 同时修改两个命名空间的规则，但仅失效 tenant-b 分组
+			// 同时修改两个租户的规则，但仅失效 tenant-b 分组
 			if err := db.Model(&tag.TagRule{}).
-				Where("namespace_name = ? AND name = ?", "tenant-b", "ns-b").
+				Where("tenant_name = ? AND name = ?", "tenant-b", "ns-b").
 				Update("rego", "package zki\n\ntags contains \"tenant_b_new\" if {\n    input.method == \"GET\"\n}").Error; err != nil {
 				t.Fatal(err)
 			}
 			if err := db.Model(&tag.TagRule{}).
-				Where("namespace_name = ? AND name = ?", "default", "ns-default").
+				Where("tenant_name = ? AND name = ?", "default", "ns-default").
 				Update("rego", "package zki\n\ntags contains \"default_new\" if {\n    input.method == \"GET\"\n}").Error; err != nil {
 				t.Fatal(err)
 			}
 			engine.Invalidate("tenant-b", targetType)
 
 			// tenant-b 分组被失效，重新加载命中新规则
-			fresh, err := engine.Recognize(context.Background(), &recogModel{Namespace: "tenant-b", Method: "GET"})
+			fresh, err := engine.Recognize(context.Background(), &recogModel{Tenant: "tenant-b", Method: "GET"})
 			So(err, ShouldBeNil)
 			So(fresh, ShouldResemble, []string{"tenant_b_new"})
 
-			// default 分组缓存未被失效，仍命中旧规则（证明失效按命名空间隔离）
-			cached, err := engine.Recognize(context.Background(), &recogModel{Namespace: "default", Method: "GET"})
+			// default 分组缓存未被失效，仍命中旧规则（证明失效按租户隔离）
+			cached, err := engine.Recognize(context.Background(), &recogModel{Tenant: "default", Method: "GET"})
 			So(err, ShouldBeNil)
 			So(cached, ShouldResemble, []string{"default_tag"})
 		})

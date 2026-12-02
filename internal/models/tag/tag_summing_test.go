@@ -18,7 +18,7 @@ func TestTagSumming_Struct(t *testing.T) {
 			tags := []string{"login_failed", "suspicious_ip"}
 
 			summing := &TagSumming{
-				Namespace: "default",
+				Tenant:    "default",
 				Minute:    now,
 				Model:     "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
 				Dimension: "fpTcpClientSig",
@@ -28,7 +28,7 @@ func TestTagSumming_Struct(t *testing.T) {
 			}
 			summing.Tags = tags
 
-			convey.So(summing.Namespace, convey.ShouldEqual, "default")
+			convey.So(summing.Tenant, convey.ShouldEqual, "default")
 			convey.So(summing.Minute, convey.ShouldResemble, now)
 			convey.So(summing.Model, convey.ShouldEqual, "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport")
 			convey.So(summing.Dimension, convey.ShouldEqual, "fpTcpClientSig")
@@ -41,7 +41,7 @@ func TestTagSumming_Struct(t *testing.T) {
 		convey.Convey("零值结构体应该有合理的默认值", func() {
 			summing := &TagSumming{}
 
-			convey.So(summing.Namespace, convey.ShouldBeEmpty)
+			convey.So(summing.Tenant, convey.ShouldBeEmpty)
 			convey.So(summing.Minute.IsZero(), convey.ShouldBeTrue)
 			convey.So(summing.Model, convey.ShouldBeEmpty)
 			convey.So(summing.Dimension, convey.ShouldBeEmpty)
@@ -91,7 +91,7 @@ func TestTagSumming_JSONSerialization(t *testing.T) {
 		convey.Convey("应该正确序列化为 JSON", func() {
 			now := time.Date(2024, 1, 15, 10, 30, 0, 0, time.UTC)
 			summing := &TagSumming{
-				Namespace: "default",
+				Tenant:    "default",
 				Minute:    now,
 				Model:     "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
 				Dimension: "fpTcpClientSig",
@@ -102,7 +102,7 @@ func TestTagSumming_JSONSerialization(t *testing.T) {
 
 			data, err := json.Marshal(summing)
 			convey.So(err, convey.ShouldBeNil)
-			convey.So(string(data), convey.ShouldContainSubstring, `"namespace"`)
+			convey.So(string(data), convey.ShouldContainSubstring, `"tenant"`)
 			convey.So(string(data), convey.ShouldContainSubstring, `"minute"`)
 			convey.So(string(data), convey.ShouldContainSubstring, `"model"`)
 			convey.So(string(data), convey.ShouldContainSubstring, `"dimension"`)
@@ -113,7 +113,7 @@ func TestTagSumming_JSONSerialization(t *testing.T) {
 
 		convey.Convey("应该正确从 JSON 反序列化", func() {
 			jsonStr := `{
-				"namespace": "default",
+				"tenant": "default",
 				"minute": "2024-01-15T10:30:00Z",
 				"model": "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
 				"dimension": "fpTcpClientSig",
@@ -126,7 +126,7 @@ func TestTagSumming_JSONSerialization(t *testing.T) {
 			var summing TagSumming
 			err := json.Unmarshal([]byte(jsonStr), &summing)
 			convey.So(err, convey.ShouldBeNil)
-			convey.So(summing.Namespace, convey.ShouldEqual, "default")
+			convey.So(summing.Tenant, convey.ShouldEqual, "default")
 			convey.So(summing.Model, convey.ShouldEqual, "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport")
 			convey.So(summing.Dimension, convey.ShouldEqual, "fpTcpClientSig")
 			convey.So(summing.Item, convey.ShouldEqual, "s0:120:0:1")
@@ -162,20 +162,20 @@ func TestTagSumming_JSONSerialization(t *testing.T) {
 // TestTagSumming_FieldConstraints 测试 TagSumming 的字段约束
 func TestTagSumming_FieldConstraints(t *testing.T) {
 	convey.Convey("测试 TagSumming 字段约束", t, func() {
-		convey.Convey("应该支持不同的命名空间", func() {
+		convey.Convey("应该支持不同的租户", func() {
 			testCases := []struct {
-				name      string
-				namespace string
+				name   string
+				tenant string
 			}{
-				{"默认命名空间", "default"},
-				{"自定义命名空间", "tenant-b"},
-				{"空命名空间", ""},
+				{"默认租户", "default"},
+				{"自定义租户", "tenant-b"},
+				{"空租户", ""},
 			}
 
 			for _, tc := range testCases {
 				convey.Convey(tc.name, func() {
-					summing := &TagSumming{Namespace: tc.namespace}
-					convey.So(summing.Namespace, convey.ShouldEqual, tc.namespace)
+					summing := &TagSumming{Tenant: tc.tenant}
+					convey.So(summing.Tenant, convey.ShouldEqual, tc.tenant)
 				})
 			}
 		})

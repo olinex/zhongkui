@@ -18,11 +18,11 @@ import (
 // 为 0——它不构成一次测量，故跳过并回落到更早的末次测量（与前端占用环「取最近一条带用量的助手
 // 消息」的口径一致）；若无任何可用测量（无助手消息，或全部助手消息都未记下用量）返回 0，不视为
 // 错误。注意 0 的含义是「尚无测量」，不是「占用为 0」。
-func (s *Store) ContextTokens(ctx context.Context, sessionID uint, namespaceName string, userID uint) (int, error) {
+func (s *Store) ContextTokens(ctx context.Context, sessionID uint, tenantName string, userID uint) (int, error) {
 	var msg ai.AgentMessage
 	err := s.db.WithContext(ctx).
 		Select("prompt_tokens").
-		Where("session_id = ? AND namespace_name = ? AND user_id = ? AND role = ? AND prompt_tokens > 0", sessionID, namespaceName, userID, ai.MessageRoleAssistant).
+		Where("session_id = ? AND tenant_name = ? AND user_id = ? AND role = ? AND prompt_tokens > 0", sessionID, tenantName, userID, ai.MessageRoleAssistant).
 		Order("seq DESC").
 		First(&msg).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -50,8 +50,8 @@ type contextUsageRow struct {
 // （会话列表 / 详情 / 前端的占用指示），ContextTokens 服务压缩前的度量基线——压缩基线必须始终取
 // 真实测量，绝不能用上一次的估算去度量下一次压缩，否则估算偏差会逐次累积。
 // 会话既无测量也无估算时返回 0，含义同 ContextTokens：表示「尚无测量」，不是「占用为 0」。
-func (s *Store) ContextUsage(ctx context.Context, sessionID uint, namespaceName string, userID uint) (int, error) {
-	usage, err := s.ContextUsageBySession(ctx, namespaceName, userID, []uint{sessionID})
+func (s *Store) ContextUsage(ctx context.Context, sessionID uint, tenantName string, userID uint) (int, error) {
+	usage, err := s.ContextUsageBySession(ctx, tenantName, userID, []uint{sessionID})
 	if err != nil {
 		return 0, errors.WithStack(err)
 	}
@@ -63,15 +63,15 @@ func (s *Store) ContextUsage(ctx context.Context, sessionID uint, namespaceName 
 // 查询批量取回（避免逐会话查询的 N+1），再在 Go 侧按落库时间合并——取舍规则只在此一处实现，单会话
 // 口径即本方法的单元素特例。无可用值的会话不出现在结果中（调用方缺省为 0），sessionIDs 为空时返回
 // 空 map。
-func (s *Store) ContextUsageBySession(ctx context.Context, namespaceName string, userID uint, sessionIDs []uint) (map[uint]int, error) {
+func (s *Store) ContextUsageBySession(ctx context.Context, tenantName string, userID uint, sessionIDs []uint) (map[uint]int, error) {
 	if len(sessionIDs) == 0 {
 		return map[uint]int{}, nil
 	}
-	measured, err := s.latestMeasuredUsage(ctx, namespaceName, userID, sessionIDs)
+	measured, err := s.latestMeasuredUsage(ctx, tenantName, userID, sessionIDs)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	estimated, err := s.latestEstimatedUsage(ctx, namespaceName, userID, sessionIDs)
+	estimated, err := s.latestEstimatedUsage(ctx, tenantName, userID, sessionIDs)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -94,7 +94,7 @@ func (s *Store) ContextUsageBySession(ctx context.Context, namespaceName string,
 // latestMeasuredUsage 批量取每个会话的末次真实测量：最近一条「有用量记录」的助手消息（prompt_tokens
 // > 0，按 seq 取最新）的输入 token 数与其落库时间，口径同 ContextTokens；无可用测量的会话不出现在
 // 结果中。
-func (s *Store) latestMeasuredUsage(ctx context.Context, namespaceName string, userID uint, sessionIDs []uint) (map[uint]contextUsageRow, error) {
+func (s *Store) latestMeasuredUsage(ctx context.Context, tenantName string, userID uint, sessionIDs []uint) (map[uint]contextUsageRow, error) {
 	var rows []struct {
 		SessionID uint
 		Tokens    int
@@ -106,11 +106,11 @@ FROM agent_messages m
 JOIN (
     SELECT session_id, MAX(seq) AS max_seq
     FROM agent_messages
-    WHERE namespace_name = ? AND user_id = ? AND role = ? AND prompt_tokens > 0 AND session_id IN ?
+    WHERE tenant_name = ? AND user_id = ? AND role = ? AND prompt_tokens > 0 AND session_id IN ?
     GROUP BY session_id
 ) latest ON m.session_id = latest.session_id AND m.seq = latest.max_seq
-WHERE m.namespace_name = ? AND m.user_id = ? AND m.role = ?
-`, namespaceName, userID, ai.MessageRoleAssistant, sessionIDs, namespaceName, userID, ai.MessageRoleAssistant).Scan(&rows).Error
+WHERE m.tenant_name = ? AND m.user_id = ? AND m.role = ?
+`, tenantName, userID, ai.MessageRoleAssistant, sessionIDs, tenantName, userID, ai.MessageRoleAssistant).Scan(&rows).Error
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -124,7 +124,7 @@ WHERE m.namespace_name = ? AND m.user_id = ? AND m.role = ?
 // latestEstimatedUsage 批量取每个会话最近一次压缩推进的即时估算：最近一条 tokens_after > 0 的压缩
 // 检查点（按 id 取最新）的估算 token 数与其落库时间；无估算的会话（含只有静默滚动推进的会话）不
 // 出现在结果中。
-func (s *Store) latestEstimatedUsage(ctx context.Context, namespaceName string, userID uint, sessionIDs []uint) (map[uint]contextUsageRow, error) {
+func (s *Store) latestEstimatedUsage(ctx context.Context, tenantName string, userID uint, sessionIDs []uint) (map[uint]contextUsageRow, error) {
 	var rows []struct {
 		SessionID uint
 		Tokens    int
@@ -136,11 +136,11 @@ FROM agent_session_compactions c
 JOIN (
     SELECT session_id, MAX(id) AS max_id
     FROM agent_session_compactions
-    WHERE namespace_name = ? AND user_id = ? AND tokens_after > 0 AND session_id IN ?
+    WHERE tenant_name = ? AND user_id = ? AND tokens_after > 0 AND session_id IN ?
     GROUP BY session_id
 ) latest ON c.session_id = latest.session_id AND c.id = latest.max_id
-WHERE c.namespace_name = ? AND c.user_id = ?
-`, namespaceName, userID, sessionIDs, namespaceName, userID).Scan(&rows).Error
+WHERE c.tenant_name = ? AND c.user_id = ?
+`, tenantName, userID, sessionIDs, tenantName, userID).Scan(&rows).Error
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -158,10 +158,10 @@ WHERE c.namespace_name = ? AND c.user_id = ?
 // 会话锁定不需要写任何状态列：它是 StateOf 的全函数推导结果（UserTurns >= MaxUserTurns 且无在途活动 /
 // 挂起现场时即为 locked），因此本方法只如实读数，调用方（视图层事实装配）据此推导，回滚删除若干条提问
 // 后有效轮次自然下降，状态即自然回到 paused——「派生即解锁」，不存在额外的解锁写路径。
-func (s *Store) CountUserTurns(ctx context.Context, sessionID uint, namespaceName string, userID uint) (int, error) {
+func (s *Store) CountUserTurns(ctx context.Context, sessionID uint, tenantName string, userID uint) (int, error) {
 	var count int64
 	if err := s.db.WithContext(ctx).Model(&ai.AgentMessage{}).
-		Where("session_id = ? AND namespace_name = ? AND user_id = ? AND role = ?", sessionID, namespaceName, userID, ai.MessageRoleUser).
+		Where("session_id = ? AND tenant_name = ? AND user_id = ? AND role = ?", sessionID, tenantName, userID, ai.MessageRoleUser).
 		Count(&count).Error; err != nil {
 		return 0, errors.WithStack(err)
 	}

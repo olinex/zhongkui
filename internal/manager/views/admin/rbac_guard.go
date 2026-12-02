@@ -27,7 +27,7 @@ import (
 func isSuperuser(enforcer *casbin.SyncedEnforcer, unionID string) bool {
 	ok, err := enforcer.HasGroupingPolicy(
 		unionID,
-		core.GroupKey(base.SystemNamespace, base.SuperuserGroup),
+		core.GroupKey(base.SystemTenant, base.SuperuserGroup),
 		base.WideMatchLabel,
 	)
 	return err == nil && ok
@@ -35,7 +35,7 @@ func isSuperuser(enforcer *casbin.SyncedEnforcer, unionID string) bool {
 
 // reservedRoleOrGroupNames 是内置角色 / 用户组名称，租户侧禁止创建同名对象。
 //
-// 内置对象分别归属 system 与共享 "*"，但在请求命名空间内按名称解析时本命名空间优先；
+// 内置对象分别归属 system 与共享 "*"，但在请求租户内按名称解析时本租户优先；
 // 若允许租户创建同名对象，会遮蔽内置对象并造成管理语义歧义。
 var reservedRoleOrGroupNames = map[string]struct{}{
 	base.SuperuserGroup:          {},
@@ -78,33 +78,33 @@ func ensureNotSelfModification(actor, targetUnionID string) *response.CodeError 
 	return nil
 }
 
-// ensureGroupAssignable 校验目标用户组是否允许在请求命名空间内被操作（关联角色、增删成员）。
+// ensureGroupAssignable 校验目标用户组是否允许在请求租户内被操作（关联角色、增删成员）。
 //
 // 规则:
-//   - system 命名空间仅允许操作归属 system 的平台用户组；
-//   - 租户命名空间允许操作归属本租户的用户组与归属 * 的共享内置用户组；
+//   - system 租户仅允许操作归属 system 的平台用户组；
+//   - 租户允许操作归属本租户的用户组与归属 * 的共享内置用户组；
 //   - 其他归属（含 tenant 操作 system 组、操作其他租户组）一律拒绝。
 //
 // 参数:
 //   - group: 目标用户组
-//   - namespace: 请求命名空间
+//   - tenant: 请求租户
 //
 // 返回值:
 //   - *response.CodeError: 不允许时返回越权错误，否则返回 nil
-func ensureGroupAssignable(group *core.Group, namespace string) *response.CodeError {
+func ensureGroupAssignable(group *core.Group, tenant string) *response.CodeError {
 	if group == nil {
 		return response.ErrPrivilegeEscalationDenied
 	}
-	if namespace == base.SystemNamespace {
-		if group.OwnerNamespace != base.SystemNamespace {
+	if tenant == base.SystemTenant {
+		if group.OwnerTenant != base.SystemTenant {
 			return response.ErrPrivilegeEscalationDenied
 		}
 		return nil
 	}
-	switch group.OwnerNamespace {
-	case base.SystemNamespace:
+	switch group.OwnerTenant {
+	case base.SystemTenant:
 		return response.ErrPrivilegeEscalationDenied
-	case base.WideMatchLabel, namespace:
+	case base.WideMatchLabel, tenant:
 		return nil
 	default:
 		return response.ErrPrivilegeEscalationDenied
@@ -114,8 +114,8 @@ func ensureGroupAssignable(group *core.Group, namespace string) *response.CodeEr
 // ensureCanLinkRoleToGroup 校验用户组关联角色的归属合法性与权限包含性。
 //
 // 归属规则: system 用户组只能关联 system 角色；共享用户组只能关联共享角色；
-// 租户用户组可关联同命名空间角色或共享角色。
-// 包含性: 操作者必须具备该角色全部权限模板（按角色归属的物化命名空间判定）。
+// 租户用户组可关联同租户角色或共享角色。
+// 包含性: 操作者必须具备该角色全部权限模板（按角色归属的物化租户判定）。
 //
 // 参数:
 //   - db: 数据库连接
@@ -136,7 +136,7 @@ func ensureCanLinkRoleToGroup(
 	if group == nil || role == nil {
 		return response.ErrPrivilegeEscalationDenied
 	}
-	if !roleLinkableByGroup(group.OwnerNamespace, role.OwnerNamespace) {
+	if !roleLinkableByGroup(group.OwnerTenant, role.OwnerTenant) {
 		return response.ErrPrivilegeEscalationDenied
 	}
 
@@ -148,7 +148,7 @@ func ensureCanLinkRoleToGroup(
 		Scan(&templates).Error; err != nil {
 		return response.CreateAccidentError(err)
 	}
-	nsp := rbac.MaterializeNamespace(group.OwnerNamespace)
+	nsp := rbac.MaterializeTenant(group.OwnerTenant)
 	for _, template := range templates {
 		if ok, err := enforcer.Enforce(actor, template.Target, template.Action, nsp); err != nil || !ok {
 			return response.ErrPrivilegeEscalationDenied
@@ -160,15 +160,15 @@ func ensureCanLinkRoleToGroup(
 // roleLinkableByGroup 判断用户组归属与角色归属是否允许关联。
 //
 // 参数:
-//   - groupOwner: 用户组归属命名空间
-//   - roleOwner: 角色归属命名空间
+//   - groupOwner: 用户组归属租户
+//   - roleOwner: 角色归属租户
 //
 // 返回值:
 //   - bool: 允许关联返回 true
 func roleLinkableByGroup(groupOwner, roleOwner string) bool {
 	switch groupOwner {
-	case base.SystemNamespace:
-		return roleOwner == base.SystemNamespace
+	case base.SystemTenant:
+		return roleOwner == base.SystemTenant
 	case base.WideMatchLabel:
 		return roleOwner == base.WideMatchLabel
 	default:
@@ -178,8 +178,8 @@ func roleLinkableByGroup(groupOwner, roleOwner string) bool {
 
 // ensureCanAddUserToGroup 校验把目标用户加入目标用户组是否允许。
 //
-// 规则: 目标用户必须在请求命名空间可见（归属该命名空间或已存在命名空间内的成员关系）；
-// 用户组必须归属该命名空间或为共享内置组；操作者必须具备该用户组当前全部 p 行权限。
+// 规则: 目标用户必须在请求租户可见（归属该租户或已存在租户内的成员关系）；
+// 用户组必须归属该租户或为共享内置组；操作者必须具备该用户组当前全部 p 行权限。
 //
 // 参数:
 //   - db: 数据库连接
@@ -187,7 +187,7 @@ func roleLinkableByGroup(groupOwner, roleOwner string) bool {
 //   - actor: 操作者 UnionID
 //   - target: 目标用户
 //   - group: 目标用户组
-//   - namespace: 请求命名空间
+//   - tenant: 请求租户
 //
 // 返回值:
 //   - *response.CodeError: 不允许时返回越权错误，否则返回 nil
@@ -197,18 +197,18 @@ func ensureCanAddUserToGroup(
 	actor string,
 	target *core.User,
 	group *core.Group,
-	namespace string,
+	tenant string,
 ) *response.CodeError {
 	if target == nil || group == nil {
 		return response.ErrPrivilegeEscalationDenied
 	}
-	if !userVisibleInNamespace(db, target, namespace) {
+	if !userVisibleInTenant(db, target, tenant) {
 		return response.ErrPrivilegeEscalationDenied
 	}
-	if err := ensureGroupAssignable(group, namespace); err != nil {
+	if err := ensureGroupAssignable(group, tenant); err != nil {
 		return err
 	}
-	return ensureCanGrantGroup(db, enforcer, actor, group, namespace)
+	return ensureCanGrantGroup(db, enforcer, actor, group, tenant)
 }
 
 // ensureCanGrantGroup 校验操作者是否具备该用户组当前全部 p 行权限。
@@ -221,7 +221,7 @@ func ensureCanAddUserToGroup(
 //   - enforcer: Casbin 策略引擎
 //   - actor: 操作者 UnionID
 //   - group: 目标用户组
-//   - namespace: 请求命名空间（用于按命名空间执行 Enforce）
+//   - tenant: 请求租户（用于按租户执行 Enforce）
 //
 // 返回值:
 //   - *response.CodeError: 不具备该组全部权限时返回越权错误，否则返回 nil
@@ -230,18 +230,18 @@ func ensureCanGrantGroup(
 	enforcer *casbin.SyncedEnforcer,
 	actor string,
 	group *core.Group,
-	namespace string,
+	tenant string,
 ) *response.CodeError {
 	if group == nil {
 		return response.ErrPrivilegeEscalationDenied
 	}
 	policies := make([]core.RbacPolicy, 0)
-	if err := db.Where("ptype = ? AND v0 = ?", base.PolicyLabel, core.GroupKey(group.OwnerNamespace, group.Name)).
+	if err := db.Where("ptype = ? AND v0 = ?", base.PolicyLabel, core.GroupKey(group.OwnerTenant, group.Name)).
 		Find(&policies).Error; err != nil {
 		return response.CreateAccidentError(err)
 	}
 	for _, policy := range policies {
-		if ok, err := enforcer.Enforce(actor, policy.V1, policy.V2, namespace); err != nil || !ok {
+		if ok, err := enforcer.Enforce(actor, policy.V1, policy.V2, tenant); err != nil || !ok {
 			return response.ErrPrivilegeEscalationDenied
 		}
 	}
@@ -250,8 +250,8 @@ func ensureCanGrantGroup(
 
 // ensureCanGrantTemplate 校验向角色增删权限模板是否允许。
 //
-// 规则: system / 共享角色只读；租户角色只能包含 scope=namespace 的模板；
-// 操作者必须具备该模板权限（按角色归属的物化命名空间判定）。
+// 规则: system / 共享角色只读；租户角色只能包含 scope=tenant 的模板；
+// 操作者必须具备该模板权限（按角色归属的物化租户判定）。
 // 增与删对称适用：减权会让持该角色全部用户失去该权限点，破坏性与授予等价，
 // 故同样要求操作者自身持有该模板，避免仅持「角色管理」权限者清空任意角色的权限集。
 //
@@ -272,13 +272,13 @@ func ensureCanGrantTemplate(
 	if role == nil || template == nil {
 		return response.ErrPrivilegeEscalationDenied
 	}
-	if role.Builtin || role.OwnerNamespace == base.SystemNamespace || role.OwnerNamespace == base.WideMatchLabel {
+	if role.Builtin || role.OwnerTenant == base.SystemTenant || role.OwnerTenant == base.WideMatchLabel {
 		return response.ErrProtectedAccount
 	}
-	if template.Scope != base.ScopeNamespace {
+	if template.Scope != base.ScopeTenant {
 		return response.ErrPrivilegeEscalationDenied
 	}
-	nsp := rbac.MaterializeNamespace(role.OwnerNamespace)
+	nsp := rbac.MaterializeTenant(role.OwnerTenant)
 	if ok, err := enforcer.Enforce(actor, template.Target, template.Action, nsp); err != nil || !ok {
 		return response.ErrPrivilegeEscalationDenied
 	}
@@ -329,20 +329,20 @@ func ensureNotSelfDeactivation(c *gin.Context, targetUnionID string) *response.C
 	return nil
 }
 
-// ensureNotLastGroupAdmin 在停用账号或移除成员关系前，保证目标用户组在指定命名空间
+// ensureNotLastGroupAdmin 在停用账号或移除成员关系前，保证目标用户组在指定租户
 // 仍留有启用的成员。
 //
-// 仅当目标用户当前是该用户组的成员（g 行存在于该命名空间）时才统计启用成员数，
+// 仅当目标用户当前是该用户组的成员（g 行存在于该租户）时才统计启用成员数，
 // 统计结果不大于 1 时拒绝操作，避免把最后一个管理员移出租户导致无人可治理。
 //
 // 参数:
 //   - db: 数据库连接
 //   - unionID: 目标用户 UnionID
-//   - groupKey: 用户组节点（group:<owner_namespace>/<name>）
-//   - nsp: 成员关系命名空间（系统组为 "*"，共享组为租户命名空间）
+//   - groupKey: 用户组节点（group:<owner_tenant>/<name>）
+//   - nsp: 成员关系租户（系统组为 "*"，共享组为租户）
 //
 // 返回值:
-//   - *response.CodeError: 目标为该命名空间最后一名启用管理员时返回保护错误，否则返回 nil
+//   - *response.CodeError: 目标为该租户最后一名启用管理员时返回保护错误，否则返回 nil
 func ensureNotLastGroupAdmin(db *database.DB, unionID, groupKey, nsp string) *response.CodeError {
 	var membership int64
 	if err := db.Model(&core.RbacPolicy{}).
@@ -370,7 +370,7 @@ func ensureNotLastGroupAdmin(db *database.DB, unionID, groupKey, nsp string) *re
 
 // ensureNotLastSuperuser 在移除成员关系或停用账号前，保证系统仍有启用的超级管理员。
 //
-// 系统用户组的成员关系物化在 "*"，故按该命名空间统计。
+// 系统用户组的成员关系物化在 "*"，故按该租户统计。
 //
 // 参数:
 //   - db: 数据库连接
@@ -382,29 +382,29 @@ func ensureNotLastSuperuser(db *database.DB, unionID string) *response.CodeError
 	return ensureNotLastGroupAdmin(
 		db,
 		unionID,
-		core.GroupKey(base.SystemNamespace, base.SuperuserGroup),
+		core.GroupKey(base.SystemTenant, base.SuperuserGroup),
 		base.WideMatchLabel,
 	)
 }
 
-// ensureNotLastTenantAdmin 在停用账号或移除成员关系前，保证该命名空间仍有启用的租户管理员。
+// ensureNotLastTenantAdmin 在停用账号或移除成员关系前，保证该租户仍有启用的租户管理员。
 //
-// 共享内置组 tenant-admin 的成员关系按租户命名空间绑定（g 行 v2=命名空间），
-// 故按请求命名空间统计；租户把自己锁死后只能由平台超管救援，故与超管同等保护。
+// 共享内置组 tenant-admin 的成员关系按租户绑定（g 行 v2=租户），
+// 故按请求租户统计；租户把自己锁死后只能由平台超管救援，故与超管同等保护。
 //
 // 参数:
 //   - db: 数据库连接
 //   - unionID: 目标用户 UnionID
-//   - namespace: 请求命名空间
+//   - tenant: 请求租户
 //
 // 返回值:
-//   - *response.CodeError: 目标为该命名空间最后一名启用租户管理员时返回保护错误，否则返回 nil
-func ensureNotLastTenantAdmin(db *database.DB, unionID, namespace string) *response.CodeError {
+//   - *response.CodeError: 目标为该租户最后一名启用租户管理员时返回保护错误，否则返回 nil
+func ensureNotLastTenantAdmin(db *database.DB, unionID, tenant string) *response.CodeError {
 	return ensureNotLastGroupAdmin(
 		db,
 		unionID,
 		core.GroupKey(base.WideMatchLabel, base.TenantAdminGroup),
-		namespace,
+		tenant,
 	)
 }
 
@@ -422,79 +422,79 @@ func ensureBuiltinProtected(builtin bool) *response.CodeError {
 	return nil
 }
 
-// userVisibleInNamespace 判断用户是否在指定命名空间可见：
-// 归属该命名空间，或已在该命名空间存在成员关系。
+// userVisibleInTenant 判断用户是否在指定租户可见：
+// 归属该租户，或已在该租户存在成员关系。
 //
 // 参数:
 //   - db: 数据库连接
 //   - user: 目标用户
-//   - namespace: 请求命名空间
+//   - tenant: 请求租户
 //
 // 返回值:
 //   - bool: 可见返回 true
-func userVisibleInNamespace(db *database.DB, user *core.User, namespace string) bool {
+func userVisibleInTenant(db *database.DB, user *core.User, tenant string) bool {
 	if user == nil {
 		return false
 	}
-	if user.OwnerNamespace == namespace {
+	if user.OwnerTenant == tenant {
 		return true
 	}
 	var count int64
 	if err := db.Model(&core.RbacPolicy{}).
-		Where("ptype = ? AND v0 = ? AND v2 = ?", base.GroupLabel, user.UnionID.String(), namespace).
+		Where("ptype = ? AND v0 = ? AND v2 = ?", base.GroupLabel, user.UnionID.String(), tenant).
 		Count(&count).Error; err != nil {
 		return false
 	}
 	return count > 0
 }
 
-// membershipNamespace 返回成员关系 g 行的命名空间：
-// system 用户组的成员关系恒为 "*"（在任意命名空间生效），其余用户组使用请求命名空间。
+// membershipTenant 返回成员关系 g 行的租户：
+// system 用户组的成员关系恒为 "*"（在任意租户生效），其余用户组使用请求租户。
 //
 // 参数:
 //   - group: 目标用户组
-//   - namespace: 请求命名空间
+//   - tenant: 请求租户
 //
 // 返回值:
-//   - string: 成员关系命名空间
-func membershipNamespace(group *core.Group, namespace string) string {
-	if group != nil && group.OwnerNamespace == base.SystemNamespace {
+//   - string: 成员关系租户
+func membershipTenant(group *core.Group, tenant string) string {
+	if group != nil && group.OwnerTenant == base.SystemTenant {
 		return base.WideMatchLabel
 	}
-	return namespace
+	return tenant
 }
 
-// resolveRoleOwner 返回在指定请求命名空间下可解析的角色归属优先级：
-// 请求命名空间本身优先，其次共享角色 "*"；system 命名空间只解析 system 角色。
+// resolveRoleOwner 返回在指定请求租户下可解析的角色归属优先级：
+// 请求租户本身优先，其次共享角色 "*"；system 租户只解析 system 角色。
 //
 // 参数:
-//   - namespace: 请求命名空间
+//   - tenant: 请求租户
 //
 // 返回值:
 //   - []string: 按优先级排列的候选归属
-func resolveRoleOwner(namespace string) []string {
-	if namespace == base.SystemNamespace {
-		return []string{base.SystemNamespace}
+func resolveRoleOwner(tenant string) []string {
+	if tenant == base.SystemTenant {
+		return []string{base.SystemTenant}
 	}
-	return []string{namespace, base.WideMatchLabel}
+	return []string{tenant, base.WideMatchLabel}
 }
 
-// findRoleByName 在请求命名空间下按名称解析角色（本命名空间优先，其次共享角色）。
+// findRoleByName 在请求租户下按名称解析角色（本租户优先，其次共享角色）。
 //
 // 参数:
 //   - db: 数据库连接
-//   - namespace: 请求命名空间
+//   - tenant: 请求租户
 //   - name: 角色名称
 //
 // 返回值:
 //   - *core.Role: 命中的角色
 //   - error: 未命中或查询失败时返回错误
-func findRoleByName(db *database.DB, namespace, name string) (*core.Role, error) {
+func findRoleByName(db *database.DB, tenant, name string) (*core.Role, error) {
 	var role core.Role
-	// 单次查询完成「本命名空间优先、共享角色兜底」：WHERE 收窄到候选归属，
-	// 再按是否命中请求命名空间排序取首行，避免按候选归属逐个回库（N 次往返）。
-	err := db.Where("owner_namespace IN ? AND name = ?", resolveRoleOwner(namespace), name).
-		Order(gorm.Expr("owner_namespace = ? DESC", namespace)).
+	// 单次查询完成「本租户优先、共享角色兜底」：WHERE 收窄到候选归属，
+	// 再按是否命中请求租户排序取首行，避免按候选归属逐个回库（N 次往返）。
+	err := db.Where("owner_tenant IN ? AND name = ?", resolveRoleOwner(tenant), name).
+		Order(gorm.Expr("owner_tenant = ? DESC", tenant)).
 		Take(&role).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {

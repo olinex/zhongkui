@@ -302,7 +302,7 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | id | serializer.HexUUID | - | - | - | - |
-| namespace | string | - | - | - | - |
+| tenant | string | - | - | - | - |
 | capture | string | - | - | - | - |
 | version | string | - | - | - | - |
 | sessionID | serializer.HexUUID | - | - | - | - |
@@ -401,7 +401,7 @@
 ```json
 {
   "id": "",
-  "namespace": "string",
+  "tenant": "string",
   "capture": "string",
   "version": "string",
   "sessionID": "",
@@ -422,13 +422,13 @@
   "link3": "string",
   "link4": "string",
   "link5": "string",
-  "link6": "string"
+  "link6": "string",
+  "link7": "string"
 }
 ```
 
 ```json
 {
-  "link7": "string",
   "link8": "string",
   "link9": "string",
   "link10": "string",
@@ -450,13 +450,13 @@
   "srcPort": 0,
   "dstPort": 0,
   "seq": 0,
-  "ack": 0
+  "ack": 0,
+  "dataOffset": 0
 }
 ```
 
 ```json
 {
-  "dataOffset": 0,
   "bitFin": false,
   "bitSyn": false,
   "bitRst": false,

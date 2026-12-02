@@ -260,7 +260,7 @@ func (i *IPv4Headers) DstAddr() net.IP {
 //   - 复合排序键，优化常见查询模式
 //
 // 查询优化:
-//   - 排序键包含namespace、capture、version、session_id、link_type等维度
+//   - 排序键包含tenant、capture、version、session_id、link_type等维度
 //   - 支持按源/目的IP、协议类型、链路槽位等字段快速过滤
 //   - 时间戳分区支持高效的时间范围查询
 //

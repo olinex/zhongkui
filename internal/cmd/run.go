@@ -98,7 +98,7 @@ var workerCmd = &cobra.Command{
 			return
 		}
 		aiRuntime.SetCapabilities(manager.CollectCapabilities())
-		// 与 web 进程一致，启动时重载第三方数据源：扫描已启用数据源注册为各命名空间的
+		// 与 web 进程一致，启动时重载第三方数据源：扫描已启用数据源注册为各租户的
 		// SQLite vtable，保证 worker 进程内 sqlite.query 可按裸名查询。缺失该步骤时
 		// 规则中的第三方数据源查询全部失败（no such table），标签识别报错后透传、
 		// 真实运行无法命中标签（试运行走 web 进程故正常）。

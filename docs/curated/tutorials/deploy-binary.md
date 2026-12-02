@@ -447,7 +447,7 @@ sudo -u zki zki --config /etc/zhongkui/config.toml create access-key \
 
 # 创建采集器记录；device 与 BPF 表达式按真实网卡与流量调整
 sudo -u zki zki --config /etc/zhongkui/config.toml create capturer \
-  --namespace default --name test --version v1d \
+  --tenant default --name test --version v1d \
   --device eth0 --bpf-expr 'tcp port 80 or tcp port 443' \
   --snap-len 1600 --read-timeout 5000 --promisc --enabled
 ```

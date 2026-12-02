@@ -165,7 +165,7 @@ String 将 NotFactor 序列化为标准化的字符串表示
 <a name="TagEventCondition"></a>
 ## type [TagEventCondition](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L118-L142>)
 
-TagEventCondition 表示标签事件条件，是标签事件规则（TagEventRule）中单条触发条件的判定逻辑。 在时间窗口（Window）内，若标签组合表达式（Expression）的命中次数达到阈值（Threshold）， 则触发该条件对应的事件。 Expression 为标签标识符的布尔组合（AND / OR / NOT / 括号），其中的标签由 TagRule 识别产生，与具体标签维度（risk / asset / behavior）解耦。 条件与规则为多对一关系，命名空间由所属 TagEventRule 承载，条件自身不冗余存储。 例如: "在5分钟内，如果标签A和标签B同时出现超过3次，则触发事件"
+TagEventCondition 表示标签事件条件，是标签事件规则（TagEventRule）中单条触发条件的判定逻辑。 在时间窗口（Window）内，若标签组合表达式（Expression）的命中次数达到阈值（Threshold）， 则触发该条件对应的事件。 Expression 为标签标识符的布尔组合（AND / OR / NOT / 括号），其中的标签由 TagRule 识别产生，与具体标签维度（risk / asset / behavior）解耦。 条件与规则为多对一关系，租户由所属 TagEventRule 承载，条件自身不冗余存储。 例如: "在5分钟内，如果标签A和标签B同时出现超过3次，则触发事件"
 
 ```go
 type TagEventCondition struct {
@@ -222,10 +222,10 @@ TagEventRecord 表示一条标签事件记录，由标签事件规则（TagEvent
 type TagEventRecord struct {
     database.BaseModel
 
-    // Namespace 所属的命名空间实体，用于 GORM 关联（foreignKey:NamespaceName;references:Name；级联删除）
-    Namespace core.Namespace `gorm:"foreignKey:NamespaceName;references:Name;onDelete:CASCADE"`
-    // NamespaceName 命名空间名称，多租户隔离字段
-    NamespaceName string `gorm:"column:namespace_name;type:VARCHAR(32)"`
+    // Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
+    Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
+    // TenantName 租户名称，多租户隔离字段
+    TenantName string `gorm:"column:tenant_name;type:VARCHAR(32)"`
     // RuleID 所属标签事件规则 ID
     RuleID uint `gorm:"column:rule_id;type:INT;index"`
     // TagEventRule 所属标签事件规则，规则删除时事件级联删除
@@ -303,22 +303,22 @@ TableName 返回 TagEventRecordHit 对应的数据库表名。
 <a name="TagEventRule"></a>
 ## type [TagEventRule](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L162-L185>)
 
-TagEventRule 表示标签事件规则，是基于已识别标签的高层次识别规则。 由一条或多条标签事件条件（TagEventCondition）组成，条件中的标签来自 TagRule 的识别结果，因此该规则与具体标签维度（risk / asset / behavior）无关。 规则归属命名空间（NamespaceName），不同租户的事件规则相互隔离。 例如: "登录失败"、"异常访问"、"高风险操作"等事件判定
+TagEventRule 表示标签事件规则，是基于已识别标签的高层次识别规则。 由一条或多条标签事件条件（TagEventCondition）组成，条件中的标签来自 TagRule 的识别结果，因此该规则与具体标签维度（risk / asset / behavior）无关。 规则归属租户（TenantName），不同租户的事件规则相互隔离。 例如: "登录失败"、"异常访问"、"高风险操作"等事件判定
 
 ```go
 type TagEventRule struct {
     database.BaseModel
-    // Namespace 所属命名空间的关联模型，用于多租户隔离
-    Namespace core.Namespace `gorm:"foreignKey:NamespaceName;references:Name"`
-    // NamespaceName 所属命名空间名称
-    NamespaceName string `gorm:"column:namespace_name;type:VARCHAR(32)"`
+    // Tenant 所属租户的关联模型，用于多租户隔离
+    Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name"`
+    // TenantName 所属租户名称
+    TenantName string `gorm:"column:tenant_name;type:VARCHAR(32)"`
     // Name 规则名称
     Name string `gorm:"column:name;type:VARCHAR(255)"`
     // Enabled 是否启用该规则
     Enabled bool `gorm:"type:BOOLEAN"`
     // MatchAll 是否要求规则下所有条件均命中才触发事件；为 false（默认）时任一条件命中即触发
     MatchAll bool `gorm:"column:match_all;type:BOOLEAN;default:false"`
-    // NotificationGroupID 规则绑定的通知组 ID，nil 表示未绑定，此时使用命名空间默认通知组；
+    // NotificationGroupID 规则绑定的通知组 ID，nil 表示未绑定，此时使用租户默认通知组；
     // 通知组删除时置空（ON DELETE SET NULL）
     NotificationGroupID *uint `gorm:"column:notification_group_id;type:INT;constraint:OnUpdate:CASCADE,OnDelete:SET NULL;"`
     // NotificationTargetID 规则直绑的通知目标 ID，nil 表示未直绑目标；用于向单个目标直接发送通知而无需建组。
@@ -344,15 +344,15 @@ TableName 返回 TagEventRule 对应的数据库表名。
 <a name="TagEventRuleVersion"></a>
 ## type [TagEventRuleVersion](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule_version.go#L18-L39>)
 
-TagEventRuleVersion 表示标签事件规则的历史版本快照。 规则内容变更（更新/回滚）前，将当前内容以新版本号快照入库； 版本号按规则内 1..N 递增，同一规则最多保留 MaxTagEventRuleVersions 条历史版本。 除规则头字段外，全部条件业务字段以 JSON 文本（Conditions）快照， 供回滚时重建规则及其条件集合；快照同时记录所属命名空间，保证数据可溯源与隔离。
+TagEventRuleVersion 表示标签事件规则的历史版本快照。 规则内容变更（更新/回滚）前，将当前内容以新版本号快照入库； 版本号按规则内 1..N 递增，同一规则最多保留 MaxTagEventRuleVersions 条历史版本。 除规则头字段外，全部条件业务字段以 JSON 文本（Conditions）快照， 供回滚时重建规则及其条件集合；快照同时记录所属租户，保证数据可溯源与隔离。
 
 ```go
 type TagEventRuleVersion struct {
     database.BaseModel
-    // Namespace 所属命名空间的关联模型，用于多租户隔离
-    Namespace core.Namespace `gorm:"foreignKey:NamespaceName;references:Name"`
-    // NamespaceName 快照时所属命名空间名称
-    NamespaceName string `gorm:"type:VARCHAR(32)"`
+    // Tenant 所属租户的关联模型，用于多租户隔离
+    Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name"`
+    // TenantName 快照时所属租户名称
+    TenantName string `gorm:"type:VARCHAR(32)"`
     // RuleID 所属标签事件规则的 ID，删除规则时级联删除其历史版本
     RuleID uint `gorm:"column:rule_id;type:INT;index;uniqueIndex:uq_tag_event_rule_versions_rule_id_version;constraint:OnUpdate:CASCADE,OnDelete:CASCADE;"`
     // Version 规则内的递增版本号，从 1 开始
@@ -383,28 +383,28 @@ TableName 返回 TagEventRuleVersion 对应的数据库表名。
 <a name="TagRule"></a>
 ## type [TagRule](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_rule.go#L14-L36>)
 
-TagRule 表示标签识别规则。 每条规则绑定一个目标模型类型键（Model）， 通过 Rego 源码声明在何种条件下为结构体实例打上标签。 规则归属命名空间（NamespaceName），不同租户的规则相互隔离。
+TagRule 表示标签识别规则。 每条规则绑定一个目标模型类型键（Model）， 通过 Rego 源码声明在何种条件下为结构体实例打上标签。 规则归属租户（TenantName），不同租户的规则相互隔离。
 
 ```go
 type TagRule struct {
     database.BaseModel
-    // Namespace 所属命名空间的关联模型，用于多租户隔离
-    Namespace core.Namespace `gorm:"foreignKey:NamespaceName;references:Name"`
-    // NamespaceName 所属命名空间名称，同一命名空间内的规则分组唯一
-    NamespaceName string `gorm:"type:VARCHAR(32);uniqueIndex:uq_tag_rules_namespace_name_model_name"`
+    // Tenant 所属租户的关联模型，用于多租户隔离
+    Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name"`
+    // TenantName 所属租户名称，同一租户内的规则分组唯一
+    TenantName string `gorm:"type:VARCHAR(32);uniqueIndex:uq_tag_rules_tenant_name_model_name"`
     // Model 目标模型类型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
     // 取值须为全局注册表（internal/tagengine）中已登记的可打标模型
-    Model string `gorm:"type:VARCHAR(255);uniqueIndex:uq_tag_rules_namespace_name_model_name"`
-    // Name 规则名称，同一分组（namespace_name + model）内唯一
-    Name string `gorm:"type:VARCHAR(128);uniqueIndex:uq_tag_rules_namespace_name_model_name"`
+    Model string `gorm:"type:VARCHAR(255);uniqueIndex:uq_tag_rules_tenant_name_model_name"`
+    // Name 规则名称，同一分组（tenant_name + model）内唯一
+    Name string `gorm:"type:VARCHAR(128);uniqueIndex:uq_tag_rules_tenant_name_model_name"`
     // Description 规则描述，说明规则意图
     Description string `gorm:"type:VARCHAR(512)"`
     // Rego Rego 规则源码，遵循 package zki + tags contains 契约
     Rego string `gorm:"type:TEXT"`
     // RevealFields 规则内 crypto.reveal(field) 显式声明的字段名集合（与 Rego 源码同步维护）。
-    // 写入时按操作人在规则所属命名空间持有的 plaintext:{crypto|s3}:{model}:{field} READ
+    // 写入时按操作人在规则所属租户持有的 plaintext:{crypto|s3}:{model}:{field} READ
     // 逐字段授权，求值时只允许解密该集合内的字段：规则不能凭「规则写权限」读取明文，
-    // 命名空间与字段权限在写入期一次性锁定，求值期（含后台识别）按集合 fail-closed。
+    // 租户与字段权限在写入期一次性锁定，求值期（含后台识别）按集合 fail-closed。
     RevealFields datatypes.JSONSlice[string] `gorm:"column:reveal_fields;type:JSONB;not null;default:'[]'"`
     // Enabled 是否启用，引擎只读取启用规则
     Enabled bool `gorm:"type:BOOLEAN;default:true"`
@@ -423,19 +423,19 @@ TableName 返回 TagRule 对应的数据库表名。
 <a name="TagRuleSample"></a>
 ## type [TagRuleSample](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_rule_sample.go#L15-L29>)
 
-TagRuleSample 表示标签识别规则的验证样例数据。 存储目标模型实例的 JSON 序列化文档（可反序列化回目标类型）， 供规则运行期合法性校验（第二层）使用：将规则组作用于样例输入， 任一样例评估报错即判定规则运行期不合法。 样例归属命名空间（NamespaceName），与标签规则同租户隔离，按 \(命名空间, 模型, 名称\) 唯一索引。
+TagRuleSample 表示标签识别规则的验证样例数据。 存储目标模型实例的 JSON 序列化文档（可反序列化回目标类型）， 供规则运行期合法性校验（第二层）使用：将规则组作用于样例输入， 任一样例评估报错即判定规则运行期不合法。 样例归属租户（TenantName），与标签规则同租户隔离，按 \(租户, 模型, 名称\) 唯一索引。
 
 ```go
 type TagRuleSample struct {
     database.BaseModel
-    // Namespace 所属命名空间的关联模型，用于多租户隔离
-    Namespace core.Namespace `gorm:"foreignKey:NamespaceName;references:Name"`
-    // NamespaceName 所属命名空间名称，同一命名空间内按 (模型, 名称) 唯一
-    NamespaceName string `gorm:"type:VARCHAR(32);uniqueIndex:uq_tag_rule_samples_namespace_name_model_name"`
+    // Tenant 所属租户的关联模型，用于多租户隔离
+    Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name"`
+    // TenantName 所属租户名称，同一租户内按 (模型, 名称) 唯一
+    TenantName string `gorm:"type:VARCHAR(32);uniqueIndex:uq_tag_rule_samples_tenant_name_model_name"`
     // Model 目标模型类型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）
-    Model string `gorm:"type:VARCHAR(255);uniqueIndex:uq_tag_rule_samples_namespace_name_model_name"`
-    // Name 样例名称，同一命名空间同一模型内唯一
-    Name string `gorm:"type:VARCHAR(128);uniqueIndex:uq_tag_rule_samples_namespace_name_model_name"`
+    Model string `gorm:"type:VARCHAR(255);uniqueIndex:uq_tag_rule_samples_tenant_name_model_name"`
+    // Name 样例名称，同一租户同一模型内唯一
+    Name string `gorm:"type:VARCHAR(128);uniqueIndex:uq_tag_rule_samples_tenant_name_model_name"`
     // Input 样例输入文档（目标模型实例的 JSON 序列化）
     Input datatypes.JSON `gorm:"type:JSONB"`
     // Description 样例说明
@@ -455,15 +455,15 @@ TableName 返回 TagRuleSample 对应的数据库表名。
 <a name="TagRuleVersion"></a>
 ## type [TagRuleVersion](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_rule_version.go#L16-L34>)
 
-TagRuleVersion 表示标签识别规则的历史版本快照。 规则内容变更（更新/回滚）前，将当前内容以新版本号快照入库； 版本号按规则内 1..N 递增，同一规则最多保留 MaxTagRuleVersions 条历史版本。 快照同时记录所属命名空间，保证跨命名空间访问时数据可溯源与隔离。
+TagRuleVersion 表示标签识别规则的历史版本快照。 规则内容变更（更新/回滚）前，将当前内容以新版本号快照入库； 版本号按规则内 1..N 递增，同一规则最多保留 MaxTagRuleVersions 条历史版本。 快照同时记录所属租户，保证跨租户访问时数据可溯源与隔离。
 
 ```go
 type TagRuleVersion struct {
     database.BaseModel
-    // Namespace 所属命名空间的关联模型，用于多租户隔离
-    Namespace core.Namespace `gorm:"foreignKey:NamespaceName;references:Name"`
-    // NamespaceName 快照时所属命名空间名称
-    NamespaceName string `gorm:"type:VARCHAR(32)"`
+    // Tenant 所属租户的关联模型，用于多租户隔离
+    Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name"`
+    // TenantName 快照时所属租户名称
+    TenantName string `gorm:"type:VARCHAR(32)"`
     // RuleID 所属规则的 ID，删除规则时级联删除其历史版本
     RuleID uint `gorm:"column:rule_id;type:INT;index;uniqueIndex:uq_tag_rule_versions_rule_id_version;constraint:OnUpdate:CASCADE,OnDelete:CASCADE;"`
     // Version 规则内的递增版本号，从 1 开始
@@ -495,7 +495,7 @@ TagSumming 表示标签聚合统计模型，对应 ClickHouse 中的 SummingMerg
 
 聚合维度:
 
-- namespace: 命名空间，多租户隔离的首要分组维度
+- tenant: 租户，多租户隔离的首要分组维度
 - minute: 按分钟对齐的时间窗口
 - model: 目标模型类型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）， 标识标签由哪个模型的识别规则产出，与 TagRule.Model 取值一致
 - dimension: 标签维度类型（如 "fpTcpClientSig"、"fpTcpServerSig"）
@@ -516,8 +516,8 @@ TagSumming 表示标签聚合统计模型，对应 ClickHouse 中的 SummingMerg
 ```go
 type TagSumming struct {
     network.TagsMeta
-    // Namespace 命名空间，多租户隔离字段，聚合时按命名空间分组
-    Namespace string `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"namespace"`
+    // Tenant 租户，多租户隔离字段，聚合时按租户分组
+    Tenant string `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"tenant"`
     // Minute 聚合时间窗口的起始时间（分钟对齐），使用 DateTime64(6) 精度
     Minute time.Time `gorm:"type:DateTime64(6, 'UTC') CODEC(DoubleDelta, ZSTD(3))" json:"minute"`
     // Model 目标模型类型键，标识标签由哪个模型的识别规则产出（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）

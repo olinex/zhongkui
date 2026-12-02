@@ -1,6 +1,6 @@
 // 一致性设计：
-//   - 样例归属命名空间（与标签规则同租户隔离），所有 handler 读取请求命名空间并按
-//     namespace_name 过滤；创建时写入当前请求命名空间；
+//   - 样例归属租户（与标签规则同租户隔离），所有 handler 读取请求租户并按
+//     tenant_name 过滤；创建时写入当前请求租户；
 //   - 样例的 Model 与 Input 创建后不可变，更新仅允许调整 Name 与 Description
 //     （DTO 不暴露 Model/Input，落库仅写 name/description 两列，双重保证）；
 //   - 创建时校验目标模型已注册（tagengine.IsRegistered），未注册返回 400 + 1203。
@@ -28,7 +28,7 @@ import (
 )
 
 // TagRuleSampleCreateIn 定义创建标签规则样例的请求输入结构。
-// 样例归属当前请求命名空间（经命名空间中间件解析）；model 必须是已注册的目标模型类型键
+// 样例归属当前请求租户（经租户中间件解析）；model 必须是已注册的目标模型类型键
 // （如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）。
 type TagRuleSampleCreateIn struct {
 	// Model 目标模型类型键
@@ -90,9 +90,9 @@ func invalidTagRuleSampleInputError(err error) *response.CodeError {
 }
 
 // TagRuleSampleListGet 处理获取标签规则样例列表的请求。
-// 支持分页、排序与过滤（时间/名称/目标模型）；仅返回当前命名空间内的样例。
+// 支持分页、排序与过滤（时间/名称/目标模型）；仅返回当前租户内的样例。
 func TagRuleSampleListGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -106,7 +106,7 @@ func TagRuleSampleListGet(c *gin.Context, deps views.Deps) {
 		return
 	}
 	var items []*TagRuleSampleListOut
-	db := deps.Core.Database(c).Model(&tag.TagRuleSample{}).Where("namespace_name = ?", namespace)
+	db := deps.Core.Database(c).Model(&tag.TagRuleSample{}).Where("tenant_name = ?", tenant)
 	if query, err := utils.BuildSearchCountQuery(db, &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -130,7 +130,7 @@ func TagRuleSampleListGet(c *gin.Context, deps views.Deps) {
 // 反序列化为目标模型实例验证（与规则运行期样例校验的反序列化路径一致），
 // 失败拒绝落库；通过后输入文档序列化为 JSONB 落库。
 func TagRuleSampleCreate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -176,7 +176,7 @@ func TagRuleSampleCreate(c *gin.Context, deps views.Deps) {
 			if rollback != nil {
 				rollback()
 			}
-			// 对象级授权失败（对象键不归属当前命名空间）等已构造 CodeError 的情形直接透传，
+			// 对象级授权失败（对象键不归属当前租户）等已构造 CodeError 的情形直接透传，
 			// 保留其状态码（404 不泄露对象键存在性）；源对象过期按输入不合法拒绝；其余为意外错误
 			if codeErr, ok := copyErr.(*response.CodeError); ok {
 				codeErr.AbortWithGinH(c)
@@ -197,11 +197,11 @@ func TagRuleSampleCreate(c *gin.Context, deps views.Deps) {
 		return
 	}
 	instance := &tag.TagRuleSample{
-		NamespaceName: namespace,
-		Model:         in.Model,
-		Name:          in.Name,
-		Description:   in.Description,
-		Input:         datatypes.JSON(raw),
+		TenantName:  tenant,
+		Model:       in.Model,
+		Name:        in.Name,
+		Description: in.Description,
+		Input:       datatypes.JSON(raw),
 	}
 	if err := deps.Core.Database(c).Create(instance).Error; err != nil {
 		if rollback != nil {
@@ -214,9 +214,9 @@ func TagRuleSampleCreate(c *gin.Context, deps views.Deps) {
 }
 
 // TagRuleSampleDetailGet 处理获取标签规则样例详情的请求。
-// 返回样例完整内容，输入文档反序列化为 map 后输出；仅允许访问当前命名空间内的样例。
+// 返回样例完整内容，输入文档反序列化为 map 后输出；仅允许访问当前租户内的样例。
 func TagRuleSampleDetailGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -226,7 +226,7 @@ func TagRuleSampleDetailGet(c *gin.Context, deps views.Deps) {
 	}
 	instance := tag.TagRuleSample{}
 	if err := deps.Core.Database(c).
-		Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+		Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -247,9 +247,9 @@ func TagRuleSampleDetailGet(c *gin.Context, deps views.Deps) {
 
 // TagRuleSampleUpdate 处理更新标签规则样例的请求。
 // 样例的 Model 与 Input 创建后不可变，仅允许调整 Name 与 Description；
-// 落库仅写 name/description 两列，不触碰 model/input。仅允许更新当前命名空间内的样例。
+// 落库仅写 name/description 两列，不触碰 model/input。仅允许更新当前租户内的样例。
 func TagRuleSampleUpdate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -264,7 +264,7 @@ func TagRuleSampleUpdate(c *gin.Context, deps views.Deps) {
 	}
 	instance := tag.TagRuleSample{}
 	db := deps.Core.Database(c)
-	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -291,10 +291,10 @@ type TagRuleSampleBatchIn struct {
 
 // TagRuleSampleBatchDelete 批量删除标签规则样例。
 // 逐条复用原 tagRuleSampleDelete 的 S3 body 清理 + 删除语义；
-// 样例不存在（或不属于当前命名空间）视为成功跳过（幂等）。
+// 样例不存在（或不属于当前租户）视为成功跳过（幂等）。
 // 删除后若该模型后续触发懒供给，缺失的系统样例（default 等）会被重新生成。
 func TagRuleSampleBatchDelete(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -312,7 +312,7 @@ func TagRuleSampleBatchDelete(c *gin.Context, deps views.Deps) {
 		func(id uint64) string { return strconv.FormatUint(id, 10) },
 		func(id uint64) error {
 			instance := tag.TagRuleSample{}
-			if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+			if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
 					return nil // 不存在视为成功跳过
 				}

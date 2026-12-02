@@ -14,13 +14,13 @@ const MaxTagEventRuleVersions = 30
 // 规则内容变更（更新/回滚）前，将当前内容以新版本号快照入库；
 // 版本号按规则内 1..N 递增，同一规则最多保留 MaxTagEventRuleVersions 条历史版本。
 // 除规则头字段外，全部条件业务字段以 JSON 文本（Conditions）快照，
-// 供回滚时重建规则及其条件集合；快照同时记录所属命名空间，保证数据可溯源与隔离。
+// 供回滚时重建规则及其条件集合；快照同时记录所属租户，保证数据可溯源与隔离。
 type TagEventRuleVersion struct {
 	database.BaseModel
-	// Namespace 所属命名空间的关联模型，用于多租户隔离
-	Namespace core.Namespace `gorm:"foreignKey:NamespaceName;references:Name"`
-	// NamespaceName 快照时所属命名空间名称
-	NamespaceName string `gorm:"type:VARCHAR(32)"`
+	// Tenant 所属租户的关联模型，用于多租户隔离
+	Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name"`
+	// TenantName 快照时所属租户名称
+	TenantName string `gorm:"type:VARCHAR(32)"`
 	// RuleID 所属标签事件规则的 ID，删除规则时级联删除其历史版本
 	RuleID uint `gorm:"column:rule_id;type:INT;index;uniqueIndex:uq_tag_event_rule_versions_rule_id_version;constraint:OnUpdate:CASCADE,OnDelete:CASCADE;"`
 	// Version 规则内的递增版本号，从 1 开始

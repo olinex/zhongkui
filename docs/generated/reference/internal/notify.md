@@ -22,7 +22,7 @@
 - [type SendTargetInput](<#SendTargetInput>)
 - [type Service](<#Service>)
   - [func NewService\(coreDB \*database.DB, logger \*logging.Logger, pool \*message.Pool\) \*Service](<#NewService>)
-  - [func \(s \*Service\) RenderPreview\(ctx context.Context, namespace, event string, channelType, lang string, params map\[string\]any\) \(\*message.RenderedMessage, error\)](<#Service.RenderPreview>)
+  - [func \(s \*Service\) RenderPreview\(ctx context.Context, tenant, event string, channelType, lang string, params map\[string\]any\) \(\*message.RenderedMessage, error\)](<#Service.RenderPreview>)
   - [func \(s \*Service\) ResolveGroupTargets\(ctx context.Context, in SendGroupInput\) \(\[\]SendTargetInput, error\)](<#Service.ResolveGroupTargets>)
   - [func \(s \*Service\) SendToTarget\(ctx context.Context, in SendTargetInput\) error](<#Service.SendToTarget>)
 
@@ -173,9 +173,9 @@ SendGroupInput 一次向通知组发送的请求，为 notify:send:group 任务�
 
 ```go
 type SendGroupInput struct {
-    // Namespace 命名空间，通知组与目标均限定在该命名空间内（必填）
-    Namespace string `json:"namespace" binding:"required"`
-    // GroupID 通知组 ID；nil 表示使用命名空间默认通知组（无默认组则跳过）
+    // Tenant 租户，通知组与目标均限定在该租户内（必填）
+    Tenant string `json:"tenant" binding:"required"`
+    // GroupID 通知组 ID；nil 表示使用租户默认通知组（无默认组则跳过）
     GroupID *uint `json:"groupID"`
     // EventType 事件类型键（如 tag_event），与 EventID、TargetID 组合唯一定位通知记录（必填）
     EventType string `json:"eventType" binding:"required"`
@@ -189,12 +189,12 @@ type SendGroupInput struct {
 <a name="SendTargetInput"></a>
 ## type [SendTargetInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/notify/service.go#L79-L90>)
 
-SendTargetInput 一次不经通知组、直接投递单个目标的通知发送请求，为 notify:send:target 任务载荷的持久化形态。TargetID 唯一指定目标（限定在命名空间内）。
+SendTargetInput 一次不经通知组、直接投递单个目标的通知发送请求，为 notify:send:target 任务载荷的持久化形态。TargetID 唯一指定目标（限定在租户内）。
 
 ```go
 type SendTargetInput struct {
-    // Namespace 命名空间，目标限定在该命名空间内（必填）
-    Namespace string `json:"namespace" binding:"required"`
+    // Tenant 租户，目标限定在该租户内（必填）
+    Tenant string `json:"tenant" binding:"required"`
     // EventType 事件类型键（如 tag_event），与 EventID、TargetID 组合唯一定位通知记录（必填）
     EventType string `json:"eventType" binding:"required"`
     // EventID 触发通知的事件 ID（必填，须为非零值；0 会使同类型事件折叠到同一条记录，破坏幂等去重）
@@ -230,10 +230,10 @@ NewService 创建通用通知服务。
 ### func \(\*Service\) [RenderPreview](<https://gitee.com/olinex/zhongkui/blob/master/internal/notify/service.go#L451>)
 
 ```go
-func (s *Service) RenderPreview(ctx context.Context, namespace, event string, channelType, lang string, params map[string]any) (*message.RenderedMessage, error)
+func (s *Service) RenderPreview(ctx context.Context, tenant, event string, channelType, lang string, params map[string]any) (*message.RenderedMessage, error)
 ```
 
-RenderPreview 按事件在指定命名空间下渲染模板预览（供管理端 render\-test 使用）， 直接以事件类型键驱动，不经过目标/消息结构。事件无对应规格时返回描述性错误；存在 持久化模板行时经 renderTemplateText 渲染并回传错误详情（管理端据此返回 400）；无 持久化行时回退到规格默认（renderSpecDefault，注册表内置默认）。lang 空或非法时 归一化到平台默认语言。
+RenderPreview 按事件在指定租户下渲染模板预览（供管理端 render\-test 使用）， 直接以事件类型键驱动，不经过目标/消息结构。事件无对应规格时返回描述性错误；存在 持久化模板行时经 renderTemplateText 渲染并回传错误详情（管理端据此返回 400）；无 持久化行时回退到规格默认（renderSpecDefault，注册表内置默认）。lang 空或非法时 归一化到平台默认语言。
 
 <a name="Service.ResolveGroupTargets"></a>
 ### func \(\*Service\) [ResolveGroupTargets](<https://gitee.com/olinex/zhongkui/blob/master/internal/notify/service.go#L97>)
@@ -242,7 +242,7 @@ RenderPreview 按事件在指定命名空间下渲染模板预览（供管理端
 func (s *Service) ResolveGroupTargets(ctx context.Context, in SendGroupInput) ([]SendTargetInput, error)
 ```
 
-ResolveGroupTargets 解析通知组（显式指定或命名空间默认）并将组内容量分解为逐目标直投 入参列表，供上层编排器为每个目标投递一条 notify:send:target 任务。 流程：解析通知组 \-\> 加载组内启用且所属渠道启用的目标；无组或无目标时记录日志并返回 空列表（不视为错误）。每个目标映射为一个 SendTargetInput（透传命名空间、事件引用与 消息，仅补充 TargetID）。
+ResolveGroupTargets 解析通知组（显式指定或租户默认）并将组内容量分解为逐目标直投 入参列表，供上层编排器为每个目标投递一条 notify:send:target 任务。 流程：解析通知组 \-\> 加载组内启用且所属渠道启用的目标；无组或无目标时记录日志并返回 空列表（不视为错误）。每个目标映射为一个 SendTargetInput（透传租户、事件引用与 消息，仅补充 TargetID）。
 
 <a name="Service.SendToTarget"></a>
 ### func \(\*Service\) [SendToTarget](<https://gitee.com/olinex/zhongkui/blob/master/internal/notify/service.go#L536>)

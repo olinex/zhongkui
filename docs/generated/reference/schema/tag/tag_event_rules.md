@@ -8,7 +8,7 @@
 TagEventRule 表示标签事件规则，是基于已识别标签的高层次识别规则。
 由一条或多条标签事件条件（TagEventCondition）组成，条件中的标签来自
 TagRule 的识别结果，因此该规则与具体标签维度（risk / asset / behavior）无关。
-规则归属命名空间（NamespaceName），不同租户的事件规则相互隔离。
+规则归属租户（TenantName），不同租户的事件规则相互隔离。
 例如: "登录失败"、"异常访问"、"高风险操作"等事件判定
 
 ## 归属域
@@ -22,12 +22,12 @@ TagRule 的识别结果，因此该规则与具体标签维度（risk / asset / 
 | id | uint | 否 | - | 主键 |
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
-| namespace | core.Namespace | 是 | - | Namespace 所属命名空间的关联模型，用于多租户隔离 |
-| namespace_name | VARCHAR(32) | 是 | - | NamespaceName 所属命名空间名称 |
+| tenant | core.Tenant | 是 | - | Tenant 所属租户的关联模型，用于多租户隔离 |
+| tenant_name | VARCHAR(32) | 是 | - | TenantName 所属租户名称 |
 | name | VARCHAR(255) | 是 | - | Name 规则名称 |
 | enabled | BOOLEAN | 是 | - | Enabled 是否启用该规则 |
 | match_all | BOOLEAN | 是 | false | MatchAll 是否要求规则下所有条件均命中才触发事件；为 false（默认）时任一条件命中即触发 |
-| notification_group_id | INT | 是 | - | NotificationGroupID 规则绑定的通知组 ID，nil 表示未绑定，此时使用命名空间默认通知组； 通知组删除时置空（ON DELETE SET NULL） |
+| notification_group_id | INT | 是 | - | NotificationGroupID 规则绑定的通知组 ID，nil 表示未绑定，此时使用租户默认通知组； 通知组删除时置空（ON DELETE SET NULL） |
 | notification_target_id | INT | 是 | - | NotificationTargetID 规则直绑的通知目标 ID，nil 表示未直绑目标；用于向单个目标直接发送通知而无需建组。 通知目标删除时置空（ON DELETE SET NULL） |
 | suppress_window | BIGINT | 是 | - | SuppressWindow 规则级抑制窗口（纳秒），同一事件键在此窗口内不重复告警；0 表示不抑制（每个事件都告警） 显式零值必须原样落库，故模型不设 default tag（业务默认 1 小时由 API 输入层 defaults 填充） |
 | description | VARCHAR(256) | 是 | - | Description 规则描述 |
@@ -35,7 +35,7 @@ TagRule 的识别结果，因此该规则与具体标签维度（risk / asset / 
 ## 索引与外键
 
 - 主键：`id`
-- 外键：`namespace`（foreignKey:NamespaceName；references:Name）
+- 外键：`tenant`（foreignKey:TenantName；references:Name）
 
 ## 相关参考
 

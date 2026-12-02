@@ -25,19 +25,19 @@ func TestRoleCreateWithPermissions(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 
-		actor := &core.User{UnionID: serializer.NewHexUUIDv4(), OwnerNamespace: base.DefaultNamespace}
+		actor := &core.User{UnionID: serializer.NewHexUUIDv4(), OwnerTenant: base.DefaultTenant}
 		// 权限模板由迁移种子化（002_fixtures.sql）：取三条租户模板，前两条授予操作者、第三条不授予
 		templates := make([]core.RbacPolicyTemplate, 0, 3)
-		So(db.Where("scope = ?", base.ScopeNamespace).Order("id").Limit(3).Find(&templates).Error, ShouldBeNil)
+		So(db.Where("scope = ?", base.ScopeTenant).Order("id").Limit(3).Find(&templates).Error, ShouldBeNil)
 		So(len(templates), ShouldEqual, 3)
 		first, second, denied := templates[0], templates[1], templates[2]
 		// 操作者经用户组持有模板权限（鉴权链：用户 → 用户组 → p 行），enforcer 在路由装配时加载策略
-		groupKey := core.GroupKey(base.DefaultNamespace, "role-test")
-		So(db.Create(core.NewUserPolicy(actor.UnionID, groupKey, base.DefaultNamespace)).Error, ShouldBeNil)
-		So(db.Create(core.NewGroupPolicy(groupKey, first.Target, first.Action, base.DefaultNamespace)).Error, ShouldBeNil)
-		So(db.Create(core.NewGroupPolicy(groupKey, second.Target, second.Action, base.DefaultNamespace)).Error, ShouldBeNil)
+		groupKey := core.GroupKey(base.DefaultTenant, "role-test")
+		So(db.Create(core.NewUserPolicy(actor.UnionID, groupKey, base.DefaultTenant)).Error, ShouldBeNil)
+		So(db.Create(core.NewGroupPolicy(groupKey, first.Target, first.Action, base.DefaultTenant)).Error, ShouldBeNil)
+		So(db.Create(core.NewGroupPolicy(groupKey, second.Target, second.Action, base.DefaultTenant)).Error, ShouldBeNil)
 
-		r := setupUserTestRouterWithActor(db, base.DefaultNamespace, actor)
+		r := setupUserTestRouterWithActor(db, base.DefaultTenant, actor)
 		r.POST("/api/v1/admin/role/create", views.Bind(newAdminTestDeps(db, nil), RoleCreate))
 
 		post := func(body string) *httptest.ResponseRecorder {
@@ -56,7 +56,7 @@ func TestRoleCreateWithPermissions(t *testing.T) {
 			So(w.Code, ShouldEqual, http.StatusOK)
 
 			var role core.Role
-			So(db.First(&role, "owner_namespace = ? AND name = ?", base.DefaultNamespace, "auditor").Error, ShouldBeNil)
+			So(db.First(&role, "owner_tenant = ? AND name = ?", base.DefaultTenant, "auditor").Error, ShouldBeNil)
 			links := make([]core.RolePermission, 0)
 			So(db.Where("role_id = ?", role.ID).Order("template_id").Find(&links).Error, ShouldBeNil)
 			So(len(links), ShouldEqual, 2)
@@ -72,7 +72,7 @@ func TestRoleCreateWithPermissions(t *testing.T) {
 
 			var count int64
 			So(db.Model(&core.Role{}).
-				Where("owner_namespace = ? AND name = ?", base.DefaultNamespace, "denied").
+				Where("owner_tenant = ? AND name = ?", base.DefaultTenant, "denied").
 				Count(&count).Error, ShouldBeNil)
 			So(count, ShouldEqual, 0)
 		})
@@ -87,7 +87,7 @@ func TestDetailEmptyCollectionsAreArrays(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		r := setupGroupTestRouter(db, base.DefaultNamespace)
+		r := setupGroupTestRouter(db, base.DefaultTenant)
 		r.POST("/api/v1/admin/role/:name/get", views.Bind(newAdminTestDeps(db, nil), RoleDetailGet))
 		r.POST("/api/v1/admin/group/:name/get", views.Bind(newAdminTestDeps(db, nil), GroupDetailGet))
 		r.POST("/api/v1/admin/user/:unionID/get", views.Bind(newAdminTestDeps(db, nil), UserDetailGet))
@@ -102,8 +102,8 @@ func TestDetailEmptyCollectionsAreArrays(t *testing.T) {
 
 		Convey("角色无权限模板时 permissions 为空数组", func() {
 			So(db.Create(&core.Role{
-				OwnerNamespace: base.DefaultNamespace,
-				Name:           "empty-role",
+				OwnerTenant: base.DefaultTenant,
+				Name:        "empty-role",
 			}).Error, ShouldBeNil)
 
 			w := post("/api/v1/admin/role/empty-role/get")
@@ -114,8 +114,8 @@ func TestDetailEmptyCollectionsAreArrays(t *testing.T) {
 
 		Convey("用户组无关联角色时 roles 为空数组", func() {
 			So(db.Create(&core.Group{
-				OwnerNamespace: base.DefaultNamespace,
-				Name:           "empty-group",
+				OwnerTenant: base.DefaultTenant,
+				Name:        "empty-group",
 			}).Error, ShouldBeNil)
 
 			w := post("/api/v1/admin/group/empty-group/get")
@@ -126,13 +126,13 @@ func TestDetailEmptyCollectionsAreArrays(t *testing.T) {
 
 		Convey("用户无成员关系时 groups 为空数组", func() {
 			user := &core.User{
-				UnionID:        serializer.NewHexUUIDv4(),
-				OwnerNamespace: base.DefaultNamespace,
-				NickleName:     "无组成员",
-				Username:       "nogroups",
-				Password:       serializer.NewCrypto([]byte("hashed_password")),
-				Email:          "nogroups@example.com",
-				Active:         true,
+				UnionID:     serializer.NewHexUUIDv4(),
+				OwnerTenant: base.DefaultTenant,
+				NickleName:  "无组成员",
+				Username:    "nogroups",
+				Password:    serializer.NewCrypto([]byte("hashed_password")),
+				Email:       "nogroups@example.com",
+				Active:      true,
 			}
 			So(db.Create(user).Error, ShouldBeNil)
 

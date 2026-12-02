@@ -202,7 +202,7 @@ func TestKnowledgeSearch_Format(t *testing.T) {
 }
 
 // TestKnowledgeSearch_Info 覆盖 Info：工具名为 knowledge_search；参数 schema 中 query 存在、类型
-// 为 string 且必填；format 可选且枚举限定四类生成分区；不存在 namespace / docIDs / topK 之类越权入参。
+// 为 string 且必填；format 可选且枚举限定四类生成分区；不存在 tenant / docIDs / topK 之类越权入参。
 func TestKnowledgeSearch_Info(t *testing.T) {
 	info, err := knowledgeSearchTool.Info(context.Background())
 	if err != nil {
@@ -245,7 +245,7 @@ func TestKnowledgeSearch_Info(t *testing.T) {
 	if !required {
 		t.Errorf("schema required = %v, want query required", js.Required)
 	}
-	for _, forbidden := range []string{"namespace", "docIDs", "topK", "top_k", "docs"} {
+	for _, forbidden := range []string{"tenant", "docIDs", "topK", "top_k", "docs"} {
 		if _, ok := js.Properties.Get(forbidden); ok {
 			t.Errorf("property %q is present, want only query/format exposed", forbidden)
 		}

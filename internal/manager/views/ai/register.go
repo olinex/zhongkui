@@ -11,7 +11,7 @@ import (
 )
 
 // RegisterRoutes 注册 /api/v1/ai AI 助手（RAG + Agent）接口。
-// 分组挂认证/授权/命名空间/核心库/功能开关/AI 组件/S3/对象缓存/管道投递客户端中间件；子组：
+// 分组挂认证/授权/租户/核心库/功能开关/AI 组件/S3/对象缓存/管道投递客户端中间件；子组：
 //   - /doc    知识库文档 CRUD/list/reindex/chunks + 导入上传/原件下载
 //   - /session  Agent 会话 create/list/get/rename/valve/delete/messages
 //   - /memory  长期记忆 create/list(get/update)/delete/status
@@ -26,12 +26,12 @@ import (
 func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl) {
 	aiGroup := group.Group(
 		"/ai",
-		// 统一访问控制链：命名空间提取 → 租户校验 → 认证（租户范围内）→ RBAC → 授权
+		// 统一访问控制链：租户提取 → 租户校验 → 认证（租户范围内）→ RBAC → 授权
 		access.Tenant...,
 	)
 
 	// ========== 知识库文档：/api/v1/ai/doc ==========
-	// 知识库文档 CRUD 与重新索引；文档为命名空间级资源，落库后经 Knowledge 切块向量化。
+	// 知识库文档 CRUD 与重新索引；文档为租户级资源，落库后经 Knowledge 切块向量化。
 	docGroup := aiGroup.Group("/doc")
 	// 知识库文档列表查询 - 支持分页、搜索、排序与创建/更新时间过滤。
 	docGroup.POST("/list", views.Bind(deps, KnowledgeDocumentListGet))
@@ -54,10 +54,10 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 	docGroup.POST("/upload", views.Bind(deps, KnowledgeDocumentUpload))
 	// 导入知识库文档元信息（multipart 输入无法用结构体描述，仅登记请求方法与出参）
 	views.RegisterApi(docGroup, "/upload", "导入知识库文档 - multipart 上传原件（流式加密存 S3）后投递异步解析任务", views.WithMethod(http.MethodPost, views.WithBodyOutput[KnowledgeDocumentUploadOut]()))
-	// 按文档 ID 查询当前命名空间内某篇知识库文档的完整信息。
+	// 按文档 ID 查询当前租户内某篇知识库文档的完整信息。
 	docGroup.POST("/:id/get", views.Bind(deps, KnowledgeDocumentDetailGet))
 	// 知识库文档详情元信息
-	views.RegisterApi(docGroup, "/:id/get", "按文档 ID 查询当前命名空间内某篇知识库文档的完整信息。",
+	views.RegisterApi(docGroup, "/:id/get", "按文档 ID 查询当前租户内某篇知识库文档的完整信息。",
 		views.WithMethod(http.MethodPost, views.WithBodyOutput[KnowledgeDocumentDetailOut]()),
 		views.WithCapability(views.CapabilityMeta{
 			ID:        "ai.knowledge.detail",
@@ -109,26 +109,26 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 		}),
 	)
 
-	// ========== 系统命名空间知识库（只读）：/api/v1/ai/doc/system ==========
-	// 系统命名空间承载代码声明的公开共享知识，对前端以只读方式开放；不提供任何写方法。
+	// ========== 系统租户知识库（只读）：/api/v1/ai/doc/system ==========
+	// 系统租户承载代码声明的公开共享知识，对前端以只读方式开放；不提供任何写方法。
 	systemGroup := docGroup.Group("/system")
-	// 系统命名空间知识库文档列表查询 - 只读，数据范围恒为内置系统命名空间。
+	// 系统租户知识库文档列表查询 - 只读，数据范围恒为内置系统租户。
 	systemGroup.POST("/list", views.Bind(deps, KnowledgeSystemDocumentListGet))
-	// 系统命名空间知识库文档列表元信息
-	views.RegisterListApi[*views.KnowledgeDocumentListGetSearchIn, *KnowledgeDocumentListOut](systemGroup, "/list", "系统命名空间知识库文档列表查询 - 只读，数据范围恒为内置系统命名空间",
+	// 系统租户知识库文档列表元信息
+	views.RegisterListApi[*views.KnowledgeDocumentListGetSearchIn, *KnowledgeDocumentListOut](systemGroup, "/list", "系统租户知识库文档列表查询 - 只读，数据范围恒为内置系统租户",
 		views.WithCapability(views.CapabilityMeta{
 			ID:        "ai.knowledge.system.list",
 			Domain:    "ai",
-			Intent:    "查看系统命名空间的共享知识文档",
+			Intent:    "查看系统租户的共享知识文档",
 			Entities:  []string{"knowledge_documents"},
 			Access:    capability.AccessRead,
 			Invokable: true,
 		}),
 	)
-	// 系统命名空间知识库文档详情 - 只读。
+	// 系统租户知识库文档详情 - 只读。
 	systemGroup.POST("/:id/get", views.Bind(deps, KnowledgeSystemDocumentDetailGet))
-	// 系统命名空间知识库文档详情元信息
-	views.RegisterApi(systemGroup, "/:id/get", "系统命名空间知识库文档详情 - 只读",
+	// 系统租户知识库文档详情元信息
+	views.RegisterApi(systemGroup, "/:id/get", "系统租户知识库文档详情 - 只读",
 		views.WithMethod(http.MethodPost, views.WithBodyOutput[KnowledgeDocumentDetailOut]()),
 		views.WithCapability(views.CapabilityMeta{
 			ID:        "ai.knowledge.system.detail",
@@ -139,10 +139,10 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 			Invokable: true,
 		}),
 	)
-	// 系统命名空间知识库文档分块明细 - 只读。
+	// 系统租户知识库文档分块明细 - 只读。
 	systemGroup.POST("/:id/chunks", views.Bind(deps, KnowledgeSystemDocumentChunksGet))
-	// 系统命名空间知识库文档分块明细元信息
-	views.RegisterApi(systemGroup, "/:id/chunks", "系统命名空间知识库文档分块明细 - 只读",
+	// 系统租户知识库文档分块明细元信息
+	views.RegisterApi(systemGroup, "/:id/chunks", "系统租户知识库文档分块明细 - 只读",
 		views.WithMethod(http.MethodPost, views.WithBodyOutput[KnowledgeDocumentChunksOut]()),
 		views.WithCapability(views.CapabilityMeta{
 			ID:        "ai.knowledge.system.chunks",
@@ -184,16 +184,16 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 	)
 
 	// ========== Agent 会话：/api/v1/ai/session ==========
-	// AI 助手会话的创建/列表/详情/重命名/删除与消息查询；会话为命名空间级资源。
+	// AI 助手会话的创建/列表/详情/重命名/删除与消息查询；会话为租户级资源。
 	sessionGroup := aiGroup.Group("/session")
-	// 查询当前命名空间内的 AI 助手会话列表，按最近更新时间倒序。
+	// 查询当前租户内的 AI 助手会话列表，按最近更新时间倒序。
 	sessionGroup.POST("/list", views.Bind(deps, AgentSessionListGet))
-	views.RegisterApi(sessionGroup, "/list", "查询当前命名空间内的 AI 助手会话列表，按最近更新时间倒序。",
+	views.RegisterApi(sessionGroup, "/list", "查询当前租户内的 AI 助手会话列表，按最近更新时间倒序。",
 		views.WithMethod(http.MethodPost, views.WithBodyOutput[AgentSessionListOut]()),
 		views.WithCapability(views.CapabilityMeta{
 			ID:        "ai.session.list",
 			Domain:    "ai",
-			Intent:    "查看当前命名空间的 AI 会话列表",
+			Intent:    "查看当前租户的 AI 会话列表",
 			Entities:  []string{"agent_sessions"},
 			Access:    capability.AccessRead,
 			Invokable: true,
@@ -295,7 +295,7 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 	views.RegisterApi(memoryGroup, "/:id/status", "启停记忆 - active/archived", views.WithMethod(http.MethodPost, views.WithBodyInput[AgentMemoryStatusIn]()))
 
 	// ========== 技能：/api/v1/ai/skill ==========
-	// AI 技能的命名空间级管理接口（创建 / 列表 / 详情 / 更新 / 批量删除 / 启停）；技能正文加密落库，
+	// AI 技能的租户级管理接口（创建 / 列表 / 详情 / 更新 / 批量删除 / 启停）；技能正文加密落库，
 	// 列表不返回正文，由 Agent 运行时按需装配。
 	skillGroup := aiGroup.Group("/skill")
 	// 技能列表查询 - 支持分页、keyword/enabled 与创建/更新时间过滤及字段投影
@@ -311,11 +311,11 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 			Invokable: true,
 		}),
 	)
-	// 技能选择器选项 - 合并内置技能与当前命名空间已启用技能（不返回正文）
+	// 技能选择器选项 - 合并内置技能与当前租户已启用技能（不返回正文）
 	skillGroup.POST("/options", views.Bind(deps, AgentSkillOptionsGet))
 	// 技能选择器选项元信息：只读合并结果，供 AI 助手在推荐或复用技能前确认可用技能；
 	// 不返回技能正文，因此与技能列表同属可安全调用的只读能力。
-	views.RegisterApi(skillGroup, "/options", "技能选择器选项 - 合并内置技能与当前命名空间已启用技能",
+	views.RegisterApi(skillGroup, "/options", "技能选择器选项 - 合并内置技能与当前租户已启用技能",
 		views.WithMethod(http.MethodPost, views.WithBodyOutput[AgentSkillOptionListOut]()),
 		views.WithCapability(views.CapabilityMeta{
 			ID:        "ai.skill.options",
@@ -326,11 +326,11 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 			Invokable: true,
 		}),
 	)
-	// 创建技能 - 名称在同命名空间内唯一，新建默认启用；周期能力、输入字段与固定参数由用户提交
+	// 创建技能 - 名称在同租户内唯一，新建默认启用；周期能力、输入字段与固定参数由用户提交
 	skillGroup.POST("/create", views.Bind(deps, AgentSkillCreate))
 	// 创建技能元信息：写入能力，供 AI 在「技能共创」流程中经 api_invoke 在用户审批后创建技能；
-	// 名称在同命名空间内唯一，新建默认启用，周期能力、输入字段与固定参数随创建一次写入。
-	views.RegisterApi(skillGroup, "/create", "创建技能 - 名称在同命名空间内唯一，新建默认启用，周期能力、输入字段与固定参数由用户提交；周期技能须含 nowTime 输入字段及 timeOffset / timeWindow 固定参数",
+	// 名称在同租户内唯一，新建默认启用，周期能力、输入字段与固定参数随创建一次写入。
+	views.RegisterApi(skillGroup, "/create", "创建技能 - 名称在同租户内唯一，新建默认启用，周期能力、输入字段与固定参数由用户提交；周期技能须含 nowTime 输入字段及 timeOffset / timeWindow 固定参数",
 		views.WithMethod(http.MethodPost, views.WithBodyInput[AgentSkillCreateIn](), views.WithBodyOutput[AgentSkillDetailOut]()),
 		views.WithCapability(views.CapabilityMeta{
 			ID:        "ai.skill.create",
@@ -372,7 +372,7 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 		views.WithMethod(http.MethodPost, views.WithBodyInput[AgentSkillStatusIn]()))
 
 	// ========== 周期性报告：/api/v1/ai/periodic-report ==========
-	// 周期性报告计划的命名空间级管理接口（技能选项 / 计划 CRUD / 启停 / 立即执行）与运行记录、
+	// 周期性报告计划的租户级管理接口（技能选项 / 计划 CRUD / 启停 / 立即执行）与运行记录、
 	// 关注关系、信息流查询；计划由 periodic-report:plan:dispatch 分发器按 next_run_at 定时投递。
 	periodicReportGroup := aiGroup.Group("/periodic-report")
 	// 可作为报告来源的技能选项 - 仅返回可周期执行且含时间窗口字段的已启用自定义技能

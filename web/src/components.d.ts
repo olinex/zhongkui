@@ -46,6 +46,7 @@ declare module 'vue' {
     GoTemplateEditor: typeof import('./components/forms/GoTemplateEditor.vue')['default']
     HexStringChip: typeof import('./components/base/HexStringChip.vue')['default']
     InnerEditTable: typeof import('./components/table/InnerEditTable.vue')['default']
+    InvitationPanel: typeof import('./components/admin/InvitationPanel.vue')['default']
     JsonChip: typeof import('./components/base/JsonChip.vue')['default']
     JsonEditor: typeof import('./components/forms/JsonEditor.vue')['default']
     JsonViewer: typeof import('./components/base/JsonViewer.vue')['default']

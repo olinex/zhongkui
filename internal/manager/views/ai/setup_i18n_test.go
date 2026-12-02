@@ -40,8 +40,8 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 )
 
-// knowledgeTestNamespace 知识库视图测试专用命名空间，与迁移种子的 default 隔离。
-const knowledgeTestNamespace = "aitest"
+// knowledgeTestTenant 知识库视图测试专用租户，与迁移种子的 default 隔离。
+const knowledgeTestTenant = "aitest"
 
 // TestMain 初始化全局 KeyDerivation（crypto serializer 落库/读取所需）与 Gin binding
 // 自定义验证规则。本测试包自包含（基座 views 包的 TestMain 未被子包继承）。
@@ -79,7 +79,7 @@ code.1000 = "unknown error"
 code.1002 = "bad body"
 code.1003 = "bad query"
 code.1004 = "bad url param"
-code.1009 = "namespace not exist"
+code.1009 = "tenant not exist"
 code.1302 = "no live run"
 code.1303 = "live run expired"
 code.1304 = "live run forbidden"
@@ -120,13 +120,13 @@ func setupI18nMiddleware() gin.HandlerFunc {
 }
 
 // createKnowledgeTestDB 返回共享 PostgreSQL 测试库（testdb.Core 事务隔离）并确保测试专用
-// 命名空间存在（满足 knowledge_documents.namespace_name 外键约束）。
+// 租户存在（满足 knowledge_documents.tenant_name 外键约束）。
 func createKnowledgeTestDB(t *testing.T) *database.DB {
 	t.Helper()
 	db := testdb.Core(t)
-	ns := core.Namespace{Name: knowledgeTestNamespace}
-	if err := db.Where(core.Namespace{Name: knowledgeTestNamespace}).FirstOrCreate(&ns).Error; err != nil {
-		t.Fatalf("seed knowledge test namespace: %v", err)
+	ns := core.Tenant{Name: knowledgeTestTenant}
+	if err := db.Where(core.Tenant{Name: knowledgeTestTenant}).FirstOrCreate(&ns).Error; err != nil {
+		t.Fatalf("seed knowledge test tenant: %v", err)
 	}
 	// agent_sessions / periodic_report_plans 的 user_id 为 users(id) 外键；视图测试统一使用属主 1，
 	// 先确保该用户存在，避免在全新测试库上触发外键失败。
@@ -194,16 +194,16 @@ func newAiTestDeps(db *database.DB, rt *ai.Runtime) views.Deps {
 	return views.Deps{Core: views.NewDBDeps(db), Ai: rt}
 }
 
-// newKnowledgeTestRouter 创建知识库文档测试路由引擎，注入 i18n、日志、核心库、命名空间、
+// newKnowledgeTestRouter 创建知识库文档测试路由引擎，注入 i18n、日志、核心库、租户、
 // AI 运行时、对象缓存与管道投递客户端。对象缓存与管道客户端以类型化 nil 注入：被测分支均在
 // 触达它们之前返回，故无需真实 S3/asynq。
-func newKnowledgeTestRouter(db *database.DB, namespace string, rt *ai.Runtime) *gin.Engine {
+func newKnowledgeTestRouter(db *database.DB, tenant string, rt *ai.Runtime) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(middlewares.ZapLoggerMiddleware(newKnowledgeTestLogger()))
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, namespace)
+		c.Set(middlewares.TenantCtxName, tenant)
 		c.Next()
 	})
 	group := r.Group("/ai/doc")

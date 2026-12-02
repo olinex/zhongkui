@@ -89,7 +89,7 @@ func RetrievalOptions(c *gin.Context, deps views.Deps) {
 // 带 stage 的 delta 事件实时推送，成功以 done 事件（完整结果含 meta）收尾，致命
 // 错误以 error 事件结束。
 func RetrievalDryRunStream(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -102,7 +102,7 @@ func RetrievalDryRunStream(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	opts := []retriever.Option{knowledge.WithNamespace(namespace)}
+	opts := []retriever.Option{knowledge.WithTenant(tenant)}
 	if len(in.DocIDs) > 0 {
 		opts = append(opts, knowledge.WithDocIDs(in.DocIDs))
 	}

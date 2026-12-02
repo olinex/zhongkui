@@ -20,10 +20,10 @@ frontendBaseURL = 'http://localhost'
 internalBaseURL = 'http://127.0.0.1:8080'
 trustedProxies = ['172.16.0.0/12']
 
-[api.namespace]
-headerName = 'X-Namespace'
-queryName = 'namespace'
-namespace = 'namespace'
+[api.tenant]
+headerName = 'X-Tenant'
+queryName = 'tenant'
+tenant = 'tenant'
 
 [api.auth]
 issuer = 'zhongkui'
@@ -55,7 +55,7 @@ permissionsPolicy = 'geolocation=(),midi=(),sync-xhr=(),microphone=(),camera=(),
 [api.secure.cors]
 allowOrigins = ['http://localhost']
 allowCredentials = true
-allowHeaders = ['Content-Type', 'Content-Length', 'Accept', 'Accept-Encoding', 'X-CSRF-Token', 'Authorization', 'Cache-Control', 'X-Jwtoken', 'X-Namespace']
+allowHeaders = ['Content-Type', 'Content-Length', 'Accept', 'Accept-Encoding', 'X-CSRF-Token', 'Authorization', 'Cache-Control', 'X-Jwtoken', 'X-Tenant']
 allowMethods = ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']
 
 [api.passwordReset]
@@ -76,7 +76,7 @@ idleConnTimeout = '30s'
 keepAlive = '30s'
 
 [capture.resource]
-namespace = 'default'
+tenant = 'default'
 name = 'test'
 version = 'v1d'
 

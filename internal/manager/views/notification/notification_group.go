@@ -21,15 +21,15 @@ import (
 )
 
 // NotificationGroupCreateIn 定义创建通知目标组的请求输入结构。
-// 组名在命名空间内唯一（由唯一索引保证），命名空间取自请求上下文。
+// 组名在租户内唯一（由唯一索引保证），租户取自请求上下文。
 type NotificationGroupCreateIn struct {
 	// Name 组名称，必填，长度 1~128
 	Name string `json:"name" binding:"required,min=1,max=128"`
-	// IsDefault 是否为命名空间默认组，默认 false
+	// IsDefault 是否为租户默认组，默认 false
 	IsDefault bool `json:"isDefault" default:"false"`
 	// Description 组描述，最长 256 字符
 	Description string `json:"description" binding:"max=256"`
-	// TargetIDs 创建时随组绑定的目标 ID 列表（可选，均须属于当前命名空间），
+	// TargetIDs 创建时随组绑定的目标 ID 列表（可选，均须属于当前租户），
 	// 缺省或空表示不绑定；在创建事务内完成绑定，保证组与关联原子落库
 	TargetIDs []uint64 `json:"targetIDs"`
 }
@@ -71,7 +71,7 @@ type NotificationGroupDetailOut struct {
 	utils.BaseItemOut
 	// Name 组名称
 	Name string `json:"name"`
-	// IsDefault 是否为命名空间默认组
+	// IsDefault 是否为租户默认组
 	IsDefault bool `json:"isDefault"`
 	// Description 组描述
 	Description string `json:"description"`
@@ -85,7 +85,7 @@ type NotificationGroupListOut struct {
 	utils.BaseItemOut
 	// Name 组名称
 	Name string `json:"name"`
-	// IsDefault 是否为命名空间默认组
+	// IsDefault 是否为租户默认组
 	IsDefault bool `json:"isDefault"`
 	// Description 组描述
 	Description string `json:"description"`
@@ -103,10 +103,10 @@ type NotificationGroupBatchIn struct {
 }
 
 // NotificationGroupListGet 处理获取通知目标组列表的请求。
-// 支持分页、排序与过滤（时间/名称/默认标记），仅返回当前命名空间内的组，
+// 支持分页、排序与过滤（时间/名称/默认标记），仅返回当前租户内的组，
 // 并以单条聚合查询填充各组的目标计数。
 func NotificationGroupListGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -121,7 +121,7 @@ func NotificationGroupListGet(c *gin.Context, deps views.Deps) {
 	}
 	db := deps.Core.Database(c)
 	var items []*NotificationGroupListOut
-	if query, err := utils.BuildSearchCountQuery(db.Model(&core.NotificationGroup{}).Where("namespace_name = ?", namespace), &in); err != nil {
+	if query, err := utils.BuildSearchCountQuery(db.Model(&core.NotificationGroup{}).Where("tenant_name = ?", tenant), &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	} else if err := query.Find(&items).Error; err != nil {
@@ -167,9 +167,9 @@ func NotificationGroupListGet(c *gin.Context, deps views.Deps) {
 
 // NotificationGroupDetailGet 处理获取通知目标组详情的请求。
 // 返回组的业务字段与绑定目标列表（含关联渠道名称/类型）；
-// 仅允许访问当前命名空间内的组。
+// 仅允许访问当前租户内的组。
 func NotificationGroupDetailGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -179,7 +179,7 @@ func NotificationGroupDetailGet(c *gin.Context, deps views.Deps) {
 	}
 	db := deps.Core.Database(c)
 	instance := core.NotificationGroup{}
-	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -199,7 +199,7 @@ func NotificationGroupDetailGet(c *gin.Context, deps views.Deps) {
 			targetIDs = append(targetIDs, link.TargetID)
 		}
 		var targets []*core.NotificationTarget
-		if err := db.Where("namespace_name = ? AND id IN ?", namespace, targetIDs).Find(&targets).Error; err != nil {
+		if err := db.Where("tenant_name = ? AND id IN ?", tenant, targetIDs).Find(&targets).Error; err != nil {
 			response.CreateAccidentError(err).AbortWithGinH(c)
 			return
 		}
@@ -213,7 +213,7 @@ func NotificationGroupDetailGet(c *gin.Context, deps views.Deps) {
 		channelByID := map[uint]*core.NotificationChannel{}
 		if len(channelIDs) > 0 {
 			var channels []*core.NotificationChannel
-			if err := db.Where("namespace_name = ? AND id IN ?", namespace, channelIDs).Find(&channels).Error; err != nil {
+			if err := db.Where("tenant_name = ? AND id IN ?", tenant, channelIDs).Find(&channels).Error; err != nil {
 				response.CreateAccidentError(err).AbortWithGinH(c)
 				return
 			}
@@ -255,10 +255,10 @@ func NotificationGroupDetailGet(c *gin.Context, deps views.Deps) {
 }
 
 // NotificationGroupCreate 处理创建通知目标组的请求。
-// 组归属当前请求命名空间；若标记为默认组，则在事务内先取消命名空间内其他组的
+// 组归属当前请求租户；若标记为默认组，则在事务内先取消租户内其他组的
 // 默认标记，再创建新组（IsDefault=true 语义：新默认组替换旧默认组）。
 func NotificationGroupCreate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -272,17 +272,17 @@ func NotificationGroupCreate(c *gin.Context, deps views.Deps) {
 		return
 	}
 	instance := &core.NotificationGroup{
-		NamespaceName: namespace,
-		Name:          in.Name,
-		IsDefault:     in.IsDefault,
-		Description:   in.Description,
+		TenantName:  tenant,
+		Name:        in.Name,
+		IsDefault:   in.IsDefault,
+		Description: in.Description,
 	}
 	db := deps.Core.Database(c)
 	// 事务内完成默认标记维护、组创建与目标绑定，保证组及其关联原子落库
 	if err := db.Transaction(func(tx *database.DB) error {
 		if in.IsDefault {
-			// 设置新默认组需先取消其他组的默认标记，保证命名空间内至多一个默认组
-			if err := tx.Model(&core.NotificationGroup{}).Where("namespace_name = ?", namespace).
+			// 设置新默认组需先取消其他组的默认标记，保证租户内至多一个默认组
+			if err := tx.Model(&core.NotificationGroup{}).Where("tenant_name = ?", tenant).
 				Update("is_default", false).Error; err != nil {
 				return errors.WithStack(err)
 			}
@@ -292,14 +292,14 @@ func NotificationGroupCreate(c *gin.Context, deps views.Deps) {
 		}
 		// 创建时随组绑定目标（可选）
 		if len(in.TargetIDs) > 0 {
-			if err := replaceNotificationGroupTargetsTx(tx, namespace, instance.ID, in.TargetIDs); err != nil {
+			if err := replaceNotificationGroupTargetsTx(tx, tenant, instance.ID, in.TargetIDs); err != nil {
 				return errors.WithStack(err)
 			}
 		}
 		return nil
 	}); err != nil {
 		if errors.Is(err, errNotificationGroupTargetInvalid) {
-			// 目标缺失或跨命名空间：返回 400 且详情为可本地化文案，不透出内部哨兵错误
+			// 目标缺失或跨租户：返回 400 且详情为可本地化文案，不透出内部哨兵错误
 			response.CreateBadBodyMessageError("notificationGroupTargetInvalid").AbortWithGinH(c)
 			return
 		}
@@ -311,9 +311,9 @@ func NotificationGroupCreate(c *gin.Context, deps views.Deps) {
 
 // NotificationGroupUpdate 处理更新通知目标组的请求。
 // 更新描述字段；若请求携带 targetIds 则同步整集替换绑定目标（缺省保持既有绑定不变）；
-// 仅允许更新当前命名空间内的组。
+// 仅允许更新当前租户内的组。
 func NotificationGroupUpdate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -328,7 +328,7 @@ func NotificationGroupUpdate(c *gin.Context, deps views.Deps) {
 	}
 	db := deps.Core.Database(c)
 	instance := core.NotificationGroup{}
-	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -338,20 +338,20 @@ func NotificationGroupUpdate(c *gin.Context, deps views.Deps) {
 	}
 	if err := db.Transaction(func(tx *database.DB) error {
 		if err := tx.Model(&core.NotificationGroup{}).
-			Where("id = ? AND namespace_name = ?", instance.ID, namespace).
+			Where("id = ? AND tenant_name = ?", instance.ID, tenant).
 			Updates(map[string]any{"description": in.Description}).Error; err != nil {
 			return errors.WithStack(err)
 		}
 		// 编辑时若携带 targetIds 则整集替换绑定目标（缺省不改动既有绑定）
 		if in.TargetIDs != nil {
-			if err := replaceNotificationGroupTargetsTx(tx, namespace, instance.ID, *in.TargetIDs); err != nil {
+			if err := replaceNotificationGroupTargetsTx(tx, tenant, instance.ID, *in.TargetIDs); err != nil {
 				return errors.WithStack(err)
 			}
 		}
 		return nil
 	}); err != nil {
 		if errors.Is(err, errNotificationGroupTargetInvalid) {
-			// 目标缺失或跨命名空间：返回 400 且详情为可本地化文案，不透出内部哨兵错误
+			// 目标缺失或跨租户：返回 400 且详情为可本地化文案，不透出内部哨兵错误
 			response.CreateBadBodyMessageError("notificationGroupTargetInvalid").AbortWithGinH(c)
 			return
 		}
@@ -362,10 +362,10 @@ func NotificationGroupUpdate(c *gin.Context, deps views.Deps) {
 }
 
 // NotificationGroupBatchDelete 批量删除通知目标组。
-// 逐条复用事务删除语义：先显式删除组目标关联行，再删除组本身；组不存在（或不属于当前命名空间）
+// 逐条复用事务删除语义：先显式删除组目标关联行，再删除组本身；组不存在（或不属于当前租户）
 // 视为成功跳过（幂等）。
 func NotificationGroupBatchDelete(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -383,7 +383,7 @@ func NotificationGroupBatchDelete(c *gin.Context, deps views.Deps) {
 		func(id uint64) string { return strconv.FormatUint(id, 10) },
 		func(id uint64) error {
 			instance := core.NotificationGroup{}
-			if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+			if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
 					return nil // 不存在视为成功跳过
 				}
@@ -394,16 +394,16 @@ func NotificationGroupBatchDelete(c *gin.Context, deps views.Deps) {
 				if err := tx.Where("group_id = ?", instance.ID).Delete(&core.NotificationGroupTarget{}).Error; err != nil {
 					return errors.WithStack(err)
 				}
-				return tx.Where("id = ? AND namespace_name = ?", instance.ID, namespace).Delete(&core.NotificationGroup{}).Error
+				return tx.Where("id = ? AND tenant_name = ?", instance.ID, tenant).Delete(&core.NotificationGroup{}).Error
 			})
 		},
 	)
 }
 
-// NotificationGroupSetDefault 设置指定通知组为命名空间的默认组。
-// 事务内先取消命名空间内其他组的默认标记，再将该组置为默认；仅允许操作当前命名空间内的组。
+// NotificationGroupSetDefault 设置指定通知组为租户的默认组。
+// 事务内先取消租户内其他组的默认标记，再将该组置为默认；仅允许操作当前租户内的组。
 func NotificationGroupSetDefault(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -413,7 +413,7 @@ func NotificationGroupSetDefault(c *gin.Context, deps views.Deps) {
 	}
 	db := deps.Core.Database(c)
 	instance := core.NotificationGroup{}
-	if err := db.Where("id = ? AND namespace_name = ?", id, namespace).First(&instance).Error; err != nil {
+	if err := db.Where("id = ? AND tenant_name = ?", id, tenant).First(&instance).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
@@ -422,12 +422,12 @@ func NotificationGroupSetDefault(c *gin.Context, deps views.Deps) {
 		return
 	}
 	if err := db.Transaction(func(tx *database.DB) error {
-		if err := tx.Model(&core.NotificationGroup{}).Where("namespace_name = ?", namespace).
+		if err := tx.Model(&core.NotificationGroup{}).Where("tenant_name = ?", tenant).
 			Update("is_default", false).Error; err != nil {
 			return errors.WithStack(err)
 		}
 		return tx.Model(&core.NotificationGroup{}).
-			Where("id = ? AND namespace_name = ?", instance.ID, namespace).
+			Where("id = ? AND tenant_name = ?", instance.ID, tenant).
 			Update("is_default", true).Error
 	}); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -436,18 +436,18 @@ func NotificationGroupSetDefault(c *gin.Context, deps views.Deps) {
 	response.SimpleOK.AbortWithGinH(c)
 }
 
-// errNotificationGroupTargetInvalid 通知组绑定的目标 ID 不全部属于当前命名空间。
+// errNotificationGroupTargetInvalid 通知组绑定的目标 ID 不全部属于当前租户。
 // 由 replaceNotificationGroupTargetsTx 返回，调用方映射为 400 业务错误。
-var errNotificationGroupTargetInvalid = errors.New("notification group target not in namespace")
+var errNotificationGroupTargetInvalid = errors.New("notification group target not in tenant")
 
 // replaceNotificationGroupTargetsTx 在事务内整集替换通知组的绑定目标集合。
-// 目标 ID 全部必须属于当前命名空间，否则返回 errNotificationGroupTargetInvalid 且不产生任何写入；
+// 目标 ID 全部必须属于当前租户，否则返回 errNotificationGroupTargetInvalid 且不产生任何写入；
 // 空列表表示解绑全部既有目标。该逻辑被创建/编辑/设置目标三个入口复用，保证语义一致。
-func replaceNotificationGroupTargetsTx(tx *database.DB, namespace string, groupID uint, targetIds []uint64) error {
+func replaceNotificationGroupTargetsTx(tx *database.DB, tenant string, groupID uint, targetIds []uint64) error {
 	if len(targetIds) == 0 {
 		return tx.Where("group_id = ?", groupID).Delete(&core.NotificationGroupTarget{}).Error
 	}
-	// 去重：同一命名空间内一组目标不重复绑定（与唯一索引语义一致）
+	// 去重：同一租户内一组目标不重复绑定（与唯一索引语义一致）
 	seen := make(map[uint64]struct{}, len(targetIds))
 	dedup := make([]uint64, 0, len(targetIds))
 	for _, tid := range targetIds {
@@ -458,7 +458,7 @@ func replaceNotificationGroupTargetsTx(tx *database.DB, namespace string, groupI
 		dedup = append(dedup, tid)
 	}
 	var found []*core.NotificationTarget
-	if err := tx.Where("namespace_name = ? AND id IN ?", namespace, dedup).Find(&found).Error; err != nil {
+	if err := tx.Where("tenant_name = ? AND id IN ?", tenant, dedup).Find(&found).Error; err != nil {
 		return errors.WithStack(err)
 	}
 	if len(found) != len(dedup) {

@@ -133,11 +133,11 @@ type KnowledgeRuntime struct {
 <a name="KnowledgeSearcher"></a>
 ## type [KnowledgeSearcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/tools/knowledge.go#L61-L64>)
 
-KnowledgeSearcher 是知识检索器接口：由上层（internal/ai）的适配器实现， 内部调用 Retriever.Retrieve（命名空间与文档限定由适配器持有，模型入参不参与）。
+KnowledgeSearcher 是知识检索器接口：由上层（internal/ai）的适配器实现， 内部调用 Retriever.Retrieve（租户与文档限定由适配器持有，模型入参不参与）。
 
 ```go
 type KnowledgeSearcher interface {
-    // Search 按查询语句与可选分区过滤检索当前运行命名空间的知识库并返回命中条目。
+    // Search 按查询语句与可选分区过滤检索当前运行租户的知识库并返回命中条目。
     Search(ctx context.Context, query string, format docconv.Format) ([]KnowledgeHit, error)
 }
 ```
@@ -151,8 +151,8 @@ MemoryRuntime 是 memory\_write 运行期所需的上下文快照：写入器与
 type MemoryRuntime struct {
     // Writer 记忆写入器（nil 时工具返回英文错误）
     Writer MemoryWriter
-    // NamespaceName 本次运行所属命名空间
-    NamespaceName string
+    // TenantName 本次运行所属租户
+    TenantName string
     // AgentKind 本次运行所属 Agent 类型
     AgentKind aimodel.AgentKind
     // SessionID 本次运行的来源会话 ID
@@ -169,8 +169,8 @@ MemoryWriteInput 是 memory\_write 工具交给写入器的入参，字段即落
 
 ```go
 type MemoryWriteInput struct {
-    // NamespaceName 所属命名空间
-    NamespaceName string
+    // TenantName 所属租户
+    TenantName string
     // AgentKind 所属 Agent 类型
     AgentKind aimodel.AgentKind
     // SessionID 来源会话 ID，必须非 0：记忆按会话隔离，只在来源会话内可见

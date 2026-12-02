@@ -129,7 +129,7 @@ func TestExtractConfig(t *testing.T) {
 			v := viper.New()
 
 			// 设置配置值
-			v.Set("capture.resource.namespace", "test-namespace")
+			v.Set("capture.resource.tenant", "test-tenant")
 			v.Set("capture.resource.name", "test-name")
 			v.Set("capture.resource.version", "v1.0.0")
 
@@ -153,7 +153,7 @@ func TestExtractConfig(t *testing.T) {
 			So(config, ShouldNotBeNil)
 
 			// 验证Resource
-			So(config.Resource.Namespace, ShouldEqual, "test-namespace")
+			So(config.Resource.Tenant, ShouldEqual, "test-tenant")
 			So(config.Resource.Name, ShouldEqual, "test-name")
 			So(config.Resource.Version, ShouldEqual, "v1.0.0")
 
@@ -244,9 +244,9 @@ func TestConfig_Integration(t *testing.T) {
 			// 创建完整的配置对象
 			config := &Config{
 				Resource: reporter_v1.ResourceRaw{
-					Namespace: "production",
-					Name:      "network-capture",
-					Version:   "v2.1.0",
+					Tenant:  "production",
+					Name:    "network-capture",
+					Version: "v2.1.0",
 				},
 				Watch: WatchConfig{
 					IntervalTimeout: 45 * time.Second,

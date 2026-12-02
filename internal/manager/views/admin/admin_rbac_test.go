@@ -32,7 +32,7 @@ func setupRbacTestRouterWithDB(db *database.DB) *gin.Engine {
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
 	r.Use(func(c *gin.Context) {
-		c.Set(middlewares.NamespaceCtxName, base.DefaultNamespace)
+		c.Set(middlewares.TenantCtxName, base.DefaultTenant)
 		c.Next()
 	})
 	return r
@@ -42,9 +42,9 @@ func setupRbacTestRouterWithDB(db *database.DB) *gin.Engine {
 func TestRbacPolicyTemplateListGet(t *testing.T) {
 	db := createRbacTestDB(t)
 	testTemplates := []*core.RbacPolicyTemplate{
-		core.NewRbacPolicyTemplate("user", "read", base.ScopeNamespace),
-		core.NewRbacPolicyTemplate("user", "write", base.ScopeNamespace),
-		core.NewRbacPolicyTemplate("document", "read", base.ScopeNamespace),
+		core.NewRbacPolicyTemplate("user", "read", base.ScopeTenant),
+		core.NewRbacPolicyTemplate("user", "write", base.ScopeTenant),
+		core.NewRbacPolicyTemplate("document", "read", base.ScopeTenant),
 	}
 	for _, template := range testTemplates {
 		if err := db.Create(template).Error; err != nil {
@@ -77,14 +77,14 @@ func TestRbacPolicyTemplateListGet(t *testing.T) {
 }
 
 // TestRbacPolicyTemplateListKeywordIsolation 验证关键词检索不会突破 scope 固定条件：
-// 关键字同时命中 system 与 namespace 模板时，只返回 namespace 模板；旧客户端携带
+// 关键字同时命中 system 与 tenant 模板时，只返回 tenant 模板；旧客户端携带
 // greedy 时也不放宽（未知字段被忽略）。
 func TestRbacPolicyTemplateListKeywordIsolation(t *testing.T) {
 	db := createRbacTestDB(t)
 	Convey("关键词检索不突破 RBAC 模板 scope 约束", t, func() {
 		templates := []*core.RbacPolicyTemplate{
-			core.NewRbacPolicyTemplate("web:/api/v1/admin/role/create", "POST", base.ScopeNamespace),
-			core.NewRbacPolicyTemplate("web:/api/v1/admin/namespace/create", "POST", base.ScopeSystem),
+			core.NewRbacPolicyTemplate("web:/api/v1/admin/role/create", "POST", base.ScopeTenant),
+			core.NewRbacPolicyTemplate("web:/api/v1/admin/tenant/create", "POST", base.ScopeSystem),
 		}
 		for _, template := range templates {
 			// 迁移种子已覆盖同名模板，用 FirstOrCreate 避免重复插入违反唯一约束
@@ -123,8 +123,8 @@ func TestRbacPolicyTemplateListKeywordIsolation(t *testing.T) {
 		items := result["items"].([]map[string]any)
 		So(items, ShouldNotBeEmpty)
 		for _, item := range items {
-			So(item["scope"], ShouldEqual, base.ScopeNamespace)
-			So(item["target"], ShouldNotEqual, "web:/api/v1/admin/namespace/create")
+			So(item["scope"], ShouldEqual, base.ScopeTenant)
+			So(item["target"], ShouldNotEqual, "web:/api/v1/admin/tenant/create")
 		}
 
 		// 旧客户端仍传真贪心标志：不得因此带出 system 模板
@@ -147,8 +147,8 @@ func TestUserRbacPolicyDetailOut(t *testing.T) {
 				CreatedAt: time.Now(),
 				UpdatedAt: time.Now(),
 			},
-			V1: core.GroupKey(base.DefaultNamespace, "audit"),
-			V2: base.DefaultNamespace,
+			V1: core.GroupKey(base.DefaultTenant, "audit"),
+			V2: base.DefaultTenant,
 		}
 		So(policy.V1, ShouldEqual, "group:default/audit")
 
@@ -157,7 +157,7 @@ func TestUserRbacPolicyDetailOut(t *testing.T) {
 		var result map[string]any
 		So(json.Unmarshal(data, &result), ShouldBeNil)
 		So(result["name"], ShouldEqual, "group:default/audit")
-		So(result["namespace"], ShouldEqual, base.DefaultNamespace)
+		So(result["tenant"], ShouldEqual, base.DefaultTenant)
 	})
 }
 
@@ -183,13 +183,13 @@ func TestRoleListOut_Struct(t *testing.T) {
 	Convey("测试RoleListOut结构体", t, func() {
 		out := RoleListOut{
 			RoleBaseDetailOut: RoleBaseDetailOut{
-				BaseItemOut:    utils.BaseItemOut{ID: 1},
-				OwnerNamespace: base.DefaultNamespace,
-				Name:           "auditor",
-				Builtin:        false,
+				BaseItemOut: utils.BaseItemOut{ID: 1},
+				OwnerTenant: base.DefaultTenant,
+				Name:        "auditor",
+				Builtin:     false,
 			},
 			Permissions: []RolePermissionDetailOut{
-				{Target: "web:/api/v1/traffic/http-transport/list", Action: "POST", Scope: base.ScopeNamespace},
+				{Target: "web:/api/v1/traffic/http-transport/list", Action: "POST", Scope: base.ScopeTenant},
 			},
 			BaseTotalOut: utils.BaseTotalOut{Total: 3},
 		}

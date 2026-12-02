@@ -77,7 +77,7 @@ func (c *capturer) filePath(ts time.Time) string {
 // 构建唯一的对象存储键名
 func (c *capturer) objectKey(ts time.Time) string {
 	return BuildObjectKey(
-		c.resource.Namespace,
+		c.resource.Tenant,
 		c.resource.Name,
 		c.resource.Version,
 		ts,

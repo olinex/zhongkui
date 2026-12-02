@@ -41,14 +41,14 @@ type eventEnqueuer interface {
 // 编译期断言：确保 EventSuppressHandler 实现了 etl.Handler 接口。
 var _ etl.Handler = (*EventSuppressHandler)(nil)
 
-// DedupKey 计算标签事件的抑制指纹：namespace + rule_id + 排序后的命中分组 (model|dimension|item) 串联后取 SHA-256 十六进制。
+// DedupKey 计算标签事件的抑制指纹：tenant + rule_id + 排序后的命中分组 (model|dimension|item) 串联后取 SHA-256 十六进制。
 func DedupKey(ev *tagengine.TagEventRecord) string {
 	keys := make([]string, 0, len(ev.Hits))
 	for _, hit := range ev.Hits {
 		keys = append(keys, hit.Model+":"+hit.Dimension+":"+hit.Item)
 	}
 	sort.Strings(keys)
-	raw := ev.Namespace + "$" + strconv.FormatUint(uint64(ev.RuleID), 10) + "$" + strings.Join(keys, "#")
+	raw := ev.Tenant + "$" + strconv.FormatUint(uint64(ev.RuleID), 10) + "$" + strings.Join(keys, "#")
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])
 }
@@ -291,7 +291,7 @@ WHERE p.rn = 1`,
 // 为每个事件构造一条通知发送任务：规则直绑通知目标时构建单目标直接发送任务
 // （notify:send:target，指向 NotificationTargetID）；否则构建通知组发送任务
 // （notify:send:group）。事件规则既未绑定目标也未绑定通知组时 GroupID 传 nil，
-// 由 notify 服务解析命名空间默认组。
+// 由 notify 服务解析租户默认组。
 // 返回空列表（如事件已全部被删除）时调用方应跳过投递。
 func buildSendTasks(db *database.DB, eventIDs []uint) ([]*asynq.Task, error) {
 	var events []*tag.TagEventRecord
@@ -308,7 +308,7 @@ func buildSendTasks(db *database.DB, eventIDs []uint) ([]*asynq.Task, error) {
 		var err error
 		if ev.TagEventRule.NotificationTargetID != nil {
 			task, err = notifyhandler.NewSendTargetTask(notify.SendTargetInput{
-				Namespace: ev.NamespaceName,
+				Tenant:    ev.TenantName,
 				TargetID:  *ev.TagEventRule.NotificationTargetID,
 				EventType: core.EventTypeTagEventRecord,
 				EventID:   ev.ID,
@@ -316,7 +316,7 @@ func buildSendTasks(db *database.DB, eventIDs []uint) ([]*asynq.Task, error) {
 			})
 		} else {
 			task, err = notifyhandler.NewSendGroupTask(notify.SendGroupInput{
-				Namespace: ev.NamespaceName,
+				Tenant:    ev.TenantName,
 				GroupID:   ev.TagEventRule.NotificationGroupID,
 				EventType: core.EventTypeTagEventRecord,
 				EventID:   ev.ID,
@@ -353,7 +353,7 @@ func buildEventMessage(ev *tag.TagEventRecord) message.Message {
 	return message.Message{
 		Template: notify.TemplateTagEventAlert,
 		Params: map[string]any{
-			"Namespace":     ev.NamespaceName,
+			"Tenant":        ev.TenantName,
 			"RuleName":      ev.RuleName,
 			"DetectedAt":    ev.DetectedAt.Format(time.RFC3339),
 			"DetectedAtFmt": ev.DetectedAt.Format("2006-01-02 15:04:05 MST"),

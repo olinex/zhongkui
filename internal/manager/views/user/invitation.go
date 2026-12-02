@@ -1,6 +1,6 @@
-// 个人端的命名空间邀请兑换：凭邀请码把自己加入指定用户组。
+// 个人端的租户邀请兑换：凭邀请码把自己加入指定用户组。
 // 只影响「我」自己的成员关系，故挂在仅需认证的 /user/self 分组下，不挂授权中间件——
-// 受邀账号在兑换前本来就没有该命名空间的任何权限。
+// 受邀账号在兑换前本来就没有该租户的任何权限。
 
 package user
 
@@ -19,7 +19,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/rbac"
 )
 
-// UserSelfInvitationRedeemIn 定义兑换命名空间邀请的请求体。
+// UserSelfInvitationRedeemIn 定义兑换租户邀请的请求体。
 type UserSelfInvitationRedeemIn struct {
 	// Code 邀请码
 	Code string `json:"code" binding:"required,min=1,max=64"`
@@ -27,17 +27,17 @@ type UserSelfInvitationRedeemIn struct {
 
 // UserSelfInvitationRedeemOut 定义兑换成功后的响应体。
 type UserSelfInvitationRedeemOut struct {
-	// Namespace 加入的命名空间
-	Namespace string `json:"namespace"`
+	// Tenant 加入的租户
+	Tenant string `json:"tenant"`
 	// GroupName 加入的用户组名
 	GroupName string `json:"groupName"`
 }
 
-// UserSelfInvitationRedeem 兑换命名空间邀请，把自己加入邀请指定的用户组。
+// UserSelfInvitationRedeem 兑换租户邀请，把自己加入邀请指定的用户组。
 //
 // 兑换是一次性动作：先以条件更新抢占邀请（used_at 为空才成功），再写成员关系；
 // 成员关系写入失败时回滚抢占，使邀请仍可重试。
-// 兑换成功后把当前命名空间切到邀请所属命名空间，免去登录后还要手动切换。
+// 兑换成功后把当前租户切到邀请所属租户，免去登录后还要手动切换。
 func UserSelfInvitationRedeem(c *gin.Context, deps views.Deps) {
 	var in UserSelfInvitationRedeemIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
@@ -50,9 +50,9 @@ func UserSelfInvitationRedeem(c *gin.Context, deps views.Deps) {
 		return
 	}
 	db := deps.Core.Database(c)
-	enforcer := middlewares.GetRbacPolicy(c)
+	enforcer := deps.Rbac
 
-	var invitation core.NamespaceInvitation
+	var invitation core.TenantInvitation
 	if err := db.First(&invitation, "code = ?", in.Code).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrInvitationInvalid.AbortWithGinH(c)
@@ -66,20 +66,20 @@ func UserSelfInvitationRedeem(c *gin.Context, deps views.Deps) {
 		response.ErrInvitationInvalid.AbortWithGinH(c)
 		return
 	}
-	// 邀请所属命名空间已暂停时不允许兑换：否则兑换成功的账号立刻处处 1409，
+	// 邀请所属租户已暂停时不允许兑换：否则兑换成功的账号立刻处处 1409，
 	// 表现为「邀请码坏了」而不是「租户已暂停」。
-	// 注意这里校验的是「资源自带的命名空间」，不是当前请求所属命名空间（本接口为账号级路由，
-	// 不经过 Namespace/Tenant 中间件），因此不能改为信任中间件结果。
-	if status, ok := core.NamespaceStatus(invitation.NamespaceName); !ok {
+	// 注意这里校验的是「资源自带的租户」，不是当前请求所属租户（本接口为账号级路由，
+	// 不经过 Tenant/Tenant 中间件），因此不能改为信任中间件结果。
+	if status, ok := core.TenantStatus(invitation.TenantName); !ok {
 		response.ErrInvitationInvalid.AbortWithGinH(c)
 		return
-	} else if status != core.NamespaceStatusActive {
-		response.ErrNamespaceSuspended.AbortWithGinH(c)
+	} else if status != core.TenantStatusActive {
+		response.ErrTenantSuspended.AbortWithGinH(c)
 		return
 	}
-	// 用户组在兑换时按邀请所属命名空间重新解析：组被删除或改了归属时邀请自然失效，
+	// 用户组在兑换时按邀请所属租户重新解析：组被删除或改了归属时邀请自然失效，
 	// 不做「创建时快照组主键」的绑定，避免错绑
-	group, err := utils.FindGroupByName(db, invitation.NamespaceName, invitation.GroupName)
+	group, err := utils.FindGroupByName(db, invitation.TenantName, invitation.GroupName)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.ErrInvitationInvalid.AbortWithGinH(c)
@@ -91,7 +91,7 @@ func UserSelfInvitationRedeem(c *gin.Context, deps views.Deps) {
 
 	if err := rbac.WithWriteLock(func() error {
 		// 抢占邀请：条件更新保证并发兑换只有一个成功
-		claim := db.Model(&core.NamespaceInvitation{}).
+		claim := db.Model(&core.TenantInvitation{}).
 			Where("id = ? AND used_at IS NULL AND revoked_at IS NULL", invitation.ID).
 			Updates(map[string]any{
 				"used_at":          now,
@@ -104,17 +104,17 @@ func UserSelfInvitationRedeem(c *gin.Context, deps views.Deps) {
 			return response.ErrInvitationInvalid
 		}
 
-		groupKey := core.GroupKey(group.OwnerNamespace, group.Name)
-		if _, err := enforcer.AddGroupingPolicy(user.UnionID.String(), groupKey, invitation.NamespaceName); err != nil {
+		groupKey := core.GroupKey(group.OwnerTenant, group.Name)
+		if _, err := enforcer.AddGroupingPolicy(user.UnionID.String(), groupKey, invitation.TenantName); err != nil {
 			// 成员关系写入失败：回滚抢占，使邀请仍可重试
-			db.Model(&core.NamespaceInvitation{}).
+			db.Model(&core.TenantInvitation{}).
 				Where("id = ?", invitation.ID).
 				Updates(map[string]any{"used_at": nil, "used_by_union_id": nil})
 			return errors.WithStack(err)
 		}
-		// 顺手把当前命名空间切到邀请所属租户，登录后即可直接使用
+		// 顺手把当前租户切到邀请所属租户，登录后即可直接使用
 		if err := db.Model(&core.User{}).Where("id = ?", user.ID).
-			Update("current_namespace", invitation.NamespaceName).Error; err != nil {
+			Update("current_tenant", invitation.TenantName).Error; err != nil {
 			return errors.WithStack(err)
 		}
 		return nil
@@ -130,7 +130,7 @@ func UserSelfInvitationRedeem(c *gin.Context, deps views.Deps) {
 	// 成员关系变更：广播通知其它副本重载策略
 	middlewares.BroadcastRbacChange(c, deps.RbacSync, "invitation-redeem")
 	response.SimpleOK.AbortWithGinW(c, UserSelfInvitationRedeemOut{
-		Namespace: invitation.NamespaceName,
+		Tenant:    invitation.TenantName,
 		GroupName: group.Name,
 	})
 }

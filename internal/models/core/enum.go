@@ -18,14 +18,14 @@ var notificationSourceValues = []string{TemplateSourceDefault, TemplateSourceOve
 // 下拉的展示顺序。
 var notificationRecordStatusValues = []string{RecordStatusPending, RecordStatusSuccess, RecordStatusFailed}
 
-// namespaceStatusValues 是 namespaceStatus 枚举类的取值空间，取自命名空间生命周期状态常量
-// （NamespaceStatusActive / NamespaceStatusSuspended），声明顺序即枚举类条目顺序与前端下拉的展示顺序。
-var namespaceStatusValues = []string{NamespaceStatusActive, NamespaceStatusSuspended}
+// tenantStatusValues 是 tenantStatus 枚举类的取值空间，取自租户生命周期状态常量
+// （TenantStatusActive / TenantStatusSuspended），声明顺序即枚举类条目顺序与前端下拉的展示顺序。
+var tenantStatusValues = []string{TenantStatusActive, TenantStatusSuspended}
 
-// init 注册枚举类 notificationSource / notificationRecordStatus / namespaceStatus
+// init 注册枚举类 notificationSource / notificationRecordStatus / tenantStatus
 // （取值空间固定，条目在注册时快照）。
 func init() {
 	enum.Register(enum.Type{Name: "notificationSource", Entries: enum.EntriesOf(notificationSourceValues)})
 	enum.Register(enum.Type{Name: "notificationRecordStatus", Entries: enum.EntriesOf(notificationRecordStatusValues)})
-	enum.Register(enum.Type{Name: "namespaceStatus", Entries: enum.EntriesOf(namespaceStatusValues)})
+	enum.Register(enum.Type{Name: "tenantStatus", Entries: enum.EntriesOf(tenantStatusValues)})
 }

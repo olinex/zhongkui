@@ -9,7 +9,7 @@ TagSumming 表示标签聚合统计模型，对应 ClickHouse 中的 SummingMerg
 该模型用于按分钟粒度聚合风险标签的命中次数，支持风险趋势分析和实时监控。
 
 聚合维度:
-  - namespace: 命名空间，多租户隔离的首要分组维度
+  - tenant: 租户，多租户隔离的首要分组维度
   - minute: 按分钟对齐的时间窗口
   - model:  目标模型类型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
     标识标签由哪个模型的识别规则产出，与 TagRule.Model 取值一致
@@ -35,7 +35,7 @@ TagSumming 表示标签聚合统计模型，对应 ClickHouse 中的 SummingMerg
 | 列 | 类型 | 可空 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
 | （嵌入） | network.TagsMeta | - | - | 嵌入字段，字段列见对应类型定义 |
-| namespace | LowCardinality(String) CODEC(ZSTD(3)) | 否 | - | Namespace 命名空间，多租户隔离字段，聚合时按命名空间分组 |
+| tenant | LowCardinality(String) CODEC(ZSTD(3)) | 否 | - | Tenant 租户，多租户隔离字段，聚合时按租户分组 |
 | minute | DateTime64(6, 'UTC') CODEC(DoubleDelta, ZSTD(3)) | 否 | - | Minute 聚合时间窗口的起始时间（分钟对齐），使用 DateTime64(6) 精度 |
 | model | String CODEC(ZSTD(3)) | 否 | - | Model 目标模型类型键，标识标签由哪个模型的识别规则产出（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport） |
 | dimension | String CODEC(ZSTD(3)) | 否 | - | Dimension 标签维度类型，标识标签命中的指纹维度（如 "fpTcpClientSig"、"fpTcpServerSig"） |

@@ -279,7 +279,7 @@ func CreateTagRuleSampleInputError(msgID string, args ...any) *CodeError {
 }
 
 // CreateTagRuleRevealForbiddenError 创建一个标签规则解密字段未授权的 CodeError
-// 用于「规则通过 crypto.reveal 引用了敏感字段，但操作人在规则所属命名空间没有该字段
+// 用于「规则通过 crypto.reveal 引用了敏感字段，但操作人在规则所属租户没有该字段
 // 明文查看权限」的拒绝场景：用 400 + CodeTagRuleRevealForbidden，详情经 DetailContext
 // 按请求语言本地化，供前端直接展示是哪个字段缺权限。
 // msgID 对应的键须在 en.toml / zh-Hans.toml 的 [error] 表中齐备，参数为字段名。

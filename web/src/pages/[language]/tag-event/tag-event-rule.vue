@@ -781,8 +781,8 @@ const onDimensionChange = (cond: ConditionDraft, value: string | null): void => 
 };
 
 // ---- 通知方式（规则绑定通知组/通知目标）----
-// 命名空间默认通知组（__default__）与直投目标互斥，二者至多由一个编码字符串决定：
-//   __default__ ：不绑定（后端使用命名空间默认组）
+// 租户默认通知组（__default__）与直投目标互斥，二者至多由一个编码字符串决定：
+//   __default__ ：不绑定（后端使用租户默认组）
 //   group:<id>  ：绑定指定通知组
 //   target:<id> ：绑定指定通知目标（优先级高于通知组）
 const DEFAULT_DELIVERY = "__default__";
@@ -1148,7 +1148,7 @@ const detailGetAction = async (item: Record<string, any>): Promise<void> => {
           enabled: rsp.data.enabled,
         },
       });
-      // 回填通知方式：直投目标优先，其次通知组，否则命名空间默认组
+      // 回填通知方式：直投目标优先，其次通知组，否则租户默认组
       editNotificationDelivery.value =
         rsp.data.notificationTargetID != null
           ? `target:${rsp.data.notificationTargetID}`

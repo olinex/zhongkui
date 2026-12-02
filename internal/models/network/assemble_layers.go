@@ -70,7 +70,7 @@ func (b *ModelBuilder) newAsPacket() AsPacket {
 	return AsPacket{
 		BaseMeta: BaseMeta{
 			SessionID: b.SessionID,
-			Namespace: b.Source.Namespace,
+			Tenant:    b.Source.Tenant,
 			Capture:   b.Source.Name,
 			Version:   b.Source.Version,
 		},

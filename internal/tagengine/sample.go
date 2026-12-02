@@ -52,16 +52,16 @@ func NewTargetInstance(typeKey string) (any, error) {
 }
 
 // ValidateGroupRuntime 对候选规则组执行运行期样例校验（第二层合法性）。
-// 依据组内规则的目标模型类型键（model）与所属命名空间（NamespaceName，缺失回退
-// base.DefaultNamespace）从 tag_rule_samples 表读取全部验证样例，
+// 依据组内规则的目标模型类型键（model）与所属租户（TenantName，缺失回退
+// base.DefaultTenant）从 tag_rule_samples 表读取全部验证样例，
 // 将每条样例 JSON 反序列化为目标模型实例，经 BuildInput 构建输入文档后
 // 以组级合并查询（与引擎 Recognize 的评估方式一致）逐一评估；
 // 任一样例反序列化失败或评估报错，即认为规则运行期不合法，返回对应错误列表。
-// 样例按命名空间隔离：仅使用与规则组同命名空间的样例做校验。
+// 样例按租户隔离：仅使用与规则组同租户的样例做校验。
 // 返回值语义：
 //   - 规则组为空：返回 nil, nil（无校验对象）；
 //   - 目标模型未注册：返回 nil, ErrModelNotRegistered（无法校验）；
-//   - 该模型在该命名空间下无样例数据：返回 nil, ErrSampleNotProvisioned（降级，由调用方决定是否放行）；
+//   - 该模型在该租户下无样例数据：返回 nil, ErrSampleNotProvisioned（降级，由调用方决定是否放行）；
 //   - 正常校验：返回出错样例列表（空表示全部通过）与 nil 错误。
 func ValidateGroupRuntime(ctx context.Context, db *database.DB, rules []*tag.TagRule) ([]SampleRuntimeError, error) {
 	if len(rules) == 0 {
@@ -71,13 +71,13 @@ func ValidateGroupRuntime(ctx context.Context, db *database.DB, rules []*tag.Tag
 	if !ok {
 		return nil, errors.WithStack(ErrModelNotRegistered)
 	}
-	namespace := rules[0].NamespaceName
-	if namespace == "" {
-		namespace = base.DefaultNamespace
+	tenant := rules[0].TenantName
+	if tenant == "" {
+		tenant = base.DefaultTenant
 	}
 	var samples []*tag.TagRuleSample
 	if err := db.WithContext(ctx).Model(&tag.TagRuleSample{}).
-		Where("namespace_name = ? AND model = ?", namespace, rules[0].Model).
+		Where("tenant_name = ? AND model = ?", tenant, rules[0].Model).
 		Find(&samples).Error; err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -91,10 +91,10 @@ func ValidateGroupRuntime(ctx context.Context, db *database.DB, rules []*tag.Tag
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	// 与识别路径同一套安全边界：对象键须属于规则组命名空间，
+	// 与识别路径同一套安全边界：对象键须属于规则组租户，
 	// crypto.reveal 仅允许组内规则已声明的字段（写入期已按操作人权限授权）。
 	// 两者都必须在 WithSensitiveTarget 之前绑定（敏感字段上下文会固化当前 ctx）。
-	evalBase := WithS3ObjectAuthorizer(ctx, NamespaceObjectAuthorizer(namespace))
+	evalBase := WithS3ObjectAuthorizer(ctx, TenantObjectAuthorizer(tenant))
 	evalBase = WithRevealFieldScope(evalBase, group.RevealFields())
 	// 基于注册目标的类型新建目标实例（指针自动解引用，兼容值类型注册）
 	issues := make([]SampleRuntimeError, 0, len(samples))

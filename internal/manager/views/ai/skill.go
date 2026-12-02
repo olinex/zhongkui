@@ -39,7 +39,7 @@ type SkillInputFieldOut struct {
 type AgentSkillItemOut struct {
 	// ID 技能 ID
 	ID uint `json:"id"`
-	// Name 技能名称（同一命名空间内唯一；内置技能为全局名称）
+	// Name 技能名称（同一租户内唯一；内置技能为全局名称）
 	Name string `json:"name"`
 	// Source 技能来源：custom | builtin；builtin 由代码注册表声明，只读（可启停）
 	Source string `json:"source"`
@@ -82,7 +82,7 @@ type AgentSkillOptionOut struct {
 	Description string `json:"description"`
 }
 
-// AgentSkillOptionListOut 定义技能选择器选项列表输出：内置技能在前、当前命名空间已启用
+// AgentSkillOptionListOut 定义技能选择器选项列表输出：内置技能在前、当前租户已启用
 // 自定义技能在后；不返回技能正文。
 type AgentSkillOptionListOut struct {
 	// Items 合并后的技能选项
@@ -93,11 +93,11 @@ type AgentSkillOptionListOut struct {
 type AgentSkillDetailOut struct {
 	// ID 技能 ID
 	ID uint `json:"id"`
-	// NamespaceName 所属命名空间
-	NamespaceName string `json:"namespaceName"`
+	// TenantName 所属租户
+	TenantName string `json:"tenantName"`
 	// Source 技能来源：custom | builtin；builtin 只读（可启停）
 	Source string `json:"source"`
-	// Name 技能名称（同一命名空间内唯一）
+	// Name 技能名称（同一租户内唯一）
 	Name string `json:"name"`
 	// Description 技能描述，便于在列表中识别技能用途
 	Description string `json:"description"`
@@ -203,7 +203,7 @@ func newAgentSkillDetailOut(m *modelsai.AgentSkill) (AgentSkillDetailOut, error)
 	}
 	return AgentSkillDetailOut{
 		ID:              m.ID,
-		NamespaceName:   m.NamespaceName,
+		TenantName:      m.TenantName,
 		Source:          string(m.Source),
 		Name:            m.Name,
 		Description:     m.Description,
@@ -218,12 +218,12 @@ func newAgentSkillDetailOut(m *modelsai.AgentSkill) (AgentSkillDetailOut, error)
 }
 
 // AgentSkillListGet 处理 AI 技能列表查询的请求。
-// 返回当前命名空间的自定义技能与全局内置技能（内置技能由代码注册表声明、fixture 注入注册行，
-// 跨命名空间可见但只读），支持分页、keyword / source / enabled 过滤、排序与字段投影；与项目其它
+// 返回当前租户的自定义技能与全局内置技能（内置技能由代码注册表声明、fixture 注入注册行，
+// 跨租户可见但只读），支持分页、keyword / source / enabled 过滤、排序与字段投影；与项目其它
 // 列表接口一致，查询构建与总数统计统一委托 utils.BuildSearchCountQuery，视图层不自写过滤 SQL。
 // 列表不返回加密正文；只读语义由 source='builtin' 直接表达。
 func AgentSkillListGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -244,8 +244,8 @@ func AgentSkillListGet(c *gin.Context, deps views.Deps) {
 		deps.Core.Database(c).Model(&modelsai.AgentSkill{}).
 			// 可见性整体加括号：外层还会 AND 过滤条件，裸 OR 会被优先级破坏，
 			// 使内置技能分支绕过关键词过滤。
-			Where("(source = ? OR (namespace_name = ? AND source = ?))",
-				modelsai.SkillSourceBuiltin, namespace, modelsai.SkillSourceCustom), &in); err != nil {
+			Where("(source = ? OR (tenant_name = ? AND source = ?))",
+				modelsai.SkillSourceBuiltin, tenant, modelsai.SkillSourceCustom), &in); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	} else if err := query.Find(&items).Error; err != nil {
@@ -280,12 +280,12 @@ func AgentSkillListGet(c *gin.Context, deps views.Deps) {
 }
 
 // AgentSkillOptionsGet 处理技能选择器选项查询的请求。
-// 先返回 agent_skills 中位于系统命名空间且已启用的内置技能注册行（按 id 升序，即 fixture
-// 注入顺序；代码侧正文缺失的行按编程缺陷跳过），再返回当前命名空间已启用的自定义技能（按创建
+// 先返回 agent_skills 中位于系统租户且已启用的内置技能注册行（按 id 升序，即 fixture
+// 注入顺序；代码侧正文缺失的行按编程缺陷跳过），再返回当前租户已启用的自定义技能（按创建
 // 时间倒序）。本接口只服务聊天框选择器，不返回技能正文；管理页仍走 AgentSkillListGet，内置
 // 技能按 source='builtin' 在管理列表可见且只读。
 func AgentSkillOptionsGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -314,7 +314,7 @@ func AgentSkillOptionsGet(c *gin.Context, deps views.Deps) {
 	var rows []*modelsai.AgentSkill
 	if err := deps.Core.Database(c).Model(&modelsai.AgentSkill{}).
 		Select("id", "name", "description").
-		Where("namespace_name = ? AND source = ? AND enabled = ?", namespace, modelsai.SkillSourceCustom, true).
+		Where("tenant_name = ? AND source = ? AND enabled = ?", tenant, modelsai.SkillSourceCustom, true).
 		Order("created_at DESC").
 		Find(&rows).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -331,9 +331,9 @@ func AgentSkillOptionsGet(c *gin.Context, deps views.Deps) {
 }
 
 // AgentSkillDetailGet 处理 AI 技能详情查询的请求。
-// 技能不存在或不属于当前命名空间时返回 404。
+// 技能不存在或不属于当前租户时返回 404。
 func AgentSkillDetailGet(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -349,7 +349,7 @@ func AgentSkillDetailGet(c *gin.Context, deps views.Deps) {
 		response.CreateAccidentError(errors.New("ai: the skill store is not assembled")).AbortWithGinH(c)
 		return
 	}
-	item, err := comps.Skills.Get(c, namespace, uint(id))
+	item, err := comps.Skills.Get(c, tenant, uint(id))
 	if err != nil {
 		if errors.Is(err, skill.ErrSkillNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
@@ -369,10 +369,10 @@ func AgentSkillDetailGet(c *gin.Context, deps views.Deps) {
 // AgentSkillCreate 处理创建 AI 技能的请求。
 // 新建技能默认启用；周期能力、输入字段与固定参数由用户提交，周期技能必须包含 nowTime 输入字段，
 // 且固定参数必须包含 timeOffset 与 timeWindow（timeWindow 须大于 0）。
-// 同命名空间下已存在同名技能返回 400（aiSkillNameExists）。名称 / 描述 / 正文与输入字段结构的
+// 同租户下已存在同名技能返回 400（aiSkillNameExists）。名称 / 描述 / 正文与输入字段结构的
 // 必填、长度与空白约束由 binding 统一校验。
 func AgentSkillCreate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -389,7 +389,7 @@ func AgentSkillCreate(c *gin.Context, deps views.Deps) {
 	if !validateSkillDefinition(c, in.PeriodicCapable, inputFields, in.FixedFields) {
 		return
 	}
-	item, err := comps.Skills.Create(c, namespace, skill.CreateInput{
+	item, err := comps.Skills.Create(c, tenant, skill.CreateInput{
 		Name:            in.Name,
 		Description:     strings.TrimSpace(in.Description),
 		Content:         in.Content,
@@ -410,11 +410,11 @@ func AgentSkillCreate(c *gin.Context, deps views.Deps) {
 }
 
 // AgentSkillUpdate 处理更新 AI 技能的请求。
-// 按 (id, namespace) 定位技能，不存在返回 404；其余写入错误与创建同口径映射。名称、描述、
+// 按 (id, tenant) 定位技能，不存在返回 404；其余写入错误与创建同口径映射。名称、描述、
 // 正文与周期能力、输入字段、固定参数全部整体覆盖，周期技能同样必须包含 nowTime 输入字段，
 // 且固定参数必须包含 timeOffset 与 timeWindow（timeWindow 须大于 0）。
 func AgentSkillUpdate(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -448,7 +448,7 @@ func AgentSkillUpdate(c *gin.Context, deps views.Deps) {
 	if !validateSkillDefinition(c, in.PeriodicCapable, inputFields, in.FixedFields) {
 		return
 	}
-	item, err := comps.Skills.Update(c, namespace, uint(id), skill.UpdateInput{
+	item, err := comps.Skills.Update(c, tenant, uint(id), skill.UpdateInput{
 		Name:            in.Name,
 		Description:     strings.TrimSpace(in.Description),
 		Content:         in.Content,
@@ -512,9 +512,9 @@ func abortSkillWriteError(c *gin.Context, err error) {
 }
 
 // AgentSkillBatchDelete 批量软删除 AI 技能。
-// 逐条按 (id, namespace) 确认技能存在（不存在记录失败明细），再软删；返回批量结果汇总。
+// 逐条按 (id, tenant) 确认技能存在（不存在记录失败明细），再软删；返回批量结果汇总。
 func AgentSkillBatchDelete(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -546,21 +546,21 @@ func AgentSkillBatchDelete(c *gin.Context, deps views.Deps) {
 	views.BatchExecute(c, ids,
 		func(id uint) string { return strconv.FormatUint(uint64(id), 10) },
 		func(id uint) error {
-			if _, err := comps.Skills.Get(c, namespace, id); err != nil {
+			if _, err := comps.Skills.Get(c, tenant, id); err != nil {
 				if errors.Is(err, skill.ErrSkillNotFound) {
 					return errors.Newf("skill %d not found", id)
 				}
 				return errors.WithStack(err)
 			}
-			return comps.Skills.Delete(c, namespace, []uint{id})
+			return comps.Skills.Delete(c, tenant, []uint{id})
 		},
 	)
 }
 
 // AgentSkillSetEnabled 处理启停 AI 技能的请求。
-// 技能不存在或不属于当前命名空间时返回 404；停用的技能不参与运行时装配。
+// 技能不存在或不属于当前租户时返回 404；停用的技能不参与运行时装配。
 func AgentSkillSetEnabled(c *gin.Context, deps views.Deps) {
-	namespace, ok := middlewares.RequireNamespace(c)
+	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
@@ -577,7 +577,7 @@ func AgentSkillSetEnabled(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	if err := comps.Skills.SetEnabled(c, namespace, uint(id), in.Enabled); err != nil {
+	if err := comps.Skills.SetEnabled(c, tenant, uint(id), in.Enabled); err != nil {
 		if errors.Is(err, skill.ErrSkillNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return

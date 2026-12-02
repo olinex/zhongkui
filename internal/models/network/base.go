@@ -115,14 +115,14 @@ type BaseMeta struct {
 	// WARN：gorm 的 clickhouse driver 有着严重的 bug
 	// 在进行FindInBatches时， 若返回的数据数量超过 batchSize，会根据主键排序
 	// 若此时表没有主键， 会导致报错 primary key required，因此 clickhouse 表必须设置一个伪主键，且不能是联合主键
-	Namespace string             `gorm:"type:LowCardinality(String) CODEC(ZSTD(3));primaryKey" json:"namespace"` // 命名空间名称
-	Capture   string             `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"capture"`              // 抓包实例标识
-	Version   string             `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"version"`              // 数据版本
-	SessionID serializer.HexUUID `gorm:"type:UUID CODEC(ZSTD(3))" json:"sessionID"`                              // 会话唯一标识
+	Tenant    string             `gorm:"type:LowCardinality(String) CODEC(ZSTD(3));primaryKey" json:"tenant"` // 租户名称
+	Capture   string             `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"capture"`           // 抓包实例标识
+	Version   string             `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"version"`           // 数据版本
+	SessionID serializer.HexUUID `gorm:"type:UUID CODEC(ZSTD(3))" json:"sessionID"`                           // 会话唯一标识
 }
 
 // RowMeta 行唯一标识元数据
-// 为流量数据行提供全局唯一 ID，供行详情接口按 namespace + id 定位单行
+// 为流量数据行提供全局唯一 ID，供行详情接口按 tenant + id 定位单行
 type RowMeta struct {
 	ID serializer.HexUUID `gorm:"type:UUID CODEC(ZSTD(3))" json:"id"` // 全局唯一 ID
 }

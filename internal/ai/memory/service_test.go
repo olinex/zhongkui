@@ -102,7 +102,7 @@ func TestSummarize_Advances(t *testing.T) {
 	mem := newTestMemory(t, aitest.NewSessionDB(t), chat, aitest.StubEmbedder{}, map[string]string{
 		"memory.summarySystemPrompt": "summary system prompt",
 	})
-	session := &ai.AgentSession{NamespaceName: "default", Summary: encTestValue("old summary"), SummaryUptoSeq: 3}
+	session := &ai.AgentSession{TenantName: "default", Summary: encTestValue("old summary"), SummaryUptoSeq: 3}
 	evicted := []*ai.AgentMessage{
 		{Seq: 4, Role: ai.MessageRoleUser, Content: encTestValue("u")},
 		{Seq: 5, Role: ai.MessageRoleAssistant, Content: encTestValue("a")},
@@ -162,7 +162,7 @@ func TestSummarize_Errors(t *testing.T) {
 // 等于最终摘要（游标同 Summarize）；回调返回错误时立即中止并透传该错误。
 func TestSummarizeStream_DeltasAndCallbackError(t *testing.T) {
 	ctx := context.Background()
-	session := &ai.AgentSession{NamespaceName: "default", Summary: encTestValue("old summary"), SummaryUptoSeq: 3}
+	session := &ai.AgentSession{TenantName: "default", Summary: encTestValue("old summary"), SummaryUptoSeq: 3}
 	evicted := []*ai.AgentMessage{
 		{Seq: 4, Role: ai.MessageRoleUser, Content: encTestValue("u")},
 		{Seq: 5, Role: ai.MessageRoleAssistant, Content: encTestValue("a")},
@@ -287,7 +287,7 @@ func (failingContextTokensSessions) UpdateSummaryAndCheckpoint(_ context.Context
 func TestCompact_ContextTokensErrorPropagates(t *testing.T) {
 	mem := &Service{sessions: failingContextTokensSessions{}}
 	result, err := mem.Compact(context.Background(), &ai.AgentSession{
-		Model: gorm.Model{ID: 1}, NamespaceName: "default", UserID: 1,
+		Model: gorm.Model{ID: 1}, TenantName: "default", UserID: 1,
 	})
 	if err == nil {
 		t.Fatal("Compact() error = nil, want the ContextTokens failure to propagate")
@@ -314,7 +314,7 @@ func TestCompact_ExtractionFailureOnlyWarnings(t *testing.T) {
 		t.Fatalf("CreateSession error = %v", err)
 	}
 	if _, err := store.AppendMessage(ctx, &ai.AgentMessage{
-		SessionID: session.ID, NamespaceName: "default", UserID: session.UserID, Role: ai.MessageRoleUser, Content: encTestValue("u1"),
+		SessionID: session.ID, TenantName: "default", UserID: session.UserID, Role: ai.MessageRoleUser, Content: encTestValue("u1"),
 	}); err != nil {
 		t.Fatalf("AppendMessage error = %v", err)
 	}
@@ -347,7 +347,7 @@ func TestCompact_ExtractionFailureOnlyWarnings(t *testing.T) {
 	if got := chat.gotInputs[1][0].Content; got != "ep" {
 		t.Errorf("extraction system prompt = %q, want the configured prompt", got)
 	}
-	got, err := store.GetSession(ctx, session.ID, session.NamespaceName, session.UserID)
+	got, err := store.GetSession(ctx, session.ID, session.TenantName, session.UserID)
 	if err != nil {
 		t.Fatalf("GetSession error = %v", err)
 	}
@@ -371,7 +371,7 @@ func TestCompact_DisabledSkipsExtraction(t *testing.T) {
 		t.Fatalf("CreateSession error = %v", err)
 	}
 	if _, err := store.AppendMessage(ctx, &ai.AgentMessage{
-		SessionID: session.ID, NamespaceName: "default", UserID: session.UserID, Role: ai.MessageRoleUser, Content: encTestValue("u1"),
+		SessionID: session.ID, TenantName: "default", UserID: session.UserID, Role: ai.MessageRoleUser, Content: encTestValue("u1"),
 	}); err != nil {
 		t.Fatalf("AppendMessage error = %v", err)
 	}
@@ -438,7 +438,7 @@ func TestCompact_SummaryFailure(t *testing.T) {
 		t.Fatalf("CreateSession error = %v", err)
 	}
 	if _, err := store.AppendMessage(ctx, &ai.AgentMessage{
-		SessionID: session.ID, NamespaceName: "default", UserID: session.UserID, Role: ai.MessageRoleUser, Content: encTestValue("u1"),
+		SessionID: session.ID, TenantName: "default", UserID: session.UserID, Role: ai.MessageRoleUser, Content: encTestValue("u1"),
 	}); err != nil {
 		t.Fatalf("AppendMessage error = %v", err)
 	}
@@ -447,7 +447,7 @@ func TestCompact_SummaryFailure(t *testing.T) {
 	if err == nil || result != nil {
 		t.Errorf("Compact() = (%+v, %v), want (nil, error)", result, err)
 	}
-	got, gerr := store.GetSession(ctx, session.ID, session.NamespaceName, session.UserID)
+	got, gerr := store.GetSession(ctx, session.ID, session.TenantName, session.UserID)
 	if gerr != nil {
 		t.Fatalf("GetSession error = %v", gerr)
 	}
@@ -467,7 +467,7 @@ func memoryIDsForUser(t *testing.T, db *database.DB, userID uint) []uint {
 	return ids
 }
 
-// TestMemoryStore_CrossUserIsolation 测试长期记忆的跨用户隔离：同一命名空间下，用户只可见、
+// TestMemoryStore_CrossUserIsolation 测试长期记忆的跨用户隔离：同一租户下，用户只可见、
 // 可改、可删属于自己的记忆；对他人记忆的详情、启停一律视为不存在（ErrMemoryNotFound），
 // 删除他人记忆不生效。
 func TestMemoryStore_CrossUserIsolation(t *testing.T) {
@@ -477,12 +477,12 @@ func TestMemoryStore_CrossUserIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewMemoryStore error = %v", err)
 	}
-	// 同一命名空间下，用户 1 与用户 2 各有一条长期记忆。
-	if err := db.Exec("INSERT INTO agent_memories (session_id, namespace_name, user_id, agent_kind, status) VALUES (?, ?, ?, ?, ?)",
+	// 同一租户下，用户 1 与用户 2 各有一条长期记忆。
+	if err := db.Exec("INSERT INTO agent_memories (session_id, tenant_name, user_id, agent_kind, status) VALUES (?, ?, ?, ?, ?)",
 		1, "default", testUserID, ai.AgentKindKnowledge, ai.MemoryStatusActive).Error; err != nil {
 		t.Fatalf("inserting the owner memory error = %v", err)
 	}
-	if err := db.Exec("INSERT INTO agent_memories (session_id, namespace_name, user_id, agent_kind, status) VALUES (?, ?, ?, ?, ?)",
+	if err := db.Exec("INSERT INTO agent_memories (session_id, tenant_name, user_id, agent_kind, status) VALUES (?, ?, ?, ?, ?)",
 		2, "default", testOtherUserID, ai.AgentKindKnowledge, ai.MemoryStatusActive).Error; err != nil {
 		t.Fatalf("inserting the other user memory error = %v", err)
 	}
