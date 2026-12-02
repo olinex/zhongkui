@@ -218,8 +218,8 @@
           "owner": "@olinex"
         },
         {
-          "title": "第 13 章：租户、用户、权限与用户组",
-          "summary": "创建租户与用户，用用户组和 RBAC 策略完成多租户隔离与授权。",
+          "title": "第 13 章：租户、用户、角色、权限与用户组",
+          "summary": "创建租户与用户，用角色、用户组和 RBAC 策略完成多租户隔离与授权，并用邀请码引入已有账号。",
           "output": "curated/tutorials/13-tenant-user-permission.md",
           "category": "教程",
           "group": "教程",

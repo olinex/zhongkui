@@ -1683,7 +1683,7 @@ home:
     defaultGroup: 默认
 page:
   userAdmin:
-    invitationTip: 邀请码用于让已有账号加入本租户的指定用户组；请通过可信渠道转达，对方在个人资料页「加入租户」兑换后会自动切换到本租户
+    invitationTip: 邀请码用于让已有账号加入本租户的指定用户组；请通过可信渠道转达，对方在个人资料页「加入租户」兑换后即成为本租户成员
     invitedUnionIDHint: 留空表示持码即可兑换；填写受邀账号的 UnionID 后仅该账号可兑换（对方可在个人资料页复制 uid）
     anyAccount: 持码即可兑换
     emptyInvitations: 暂无邀请记录
@@ -1995,7 +1995,7 @@ profile:
   emailSubtitle: 登录邮箱是找回密码的凭据，变更需先校验当前口令
   accessKeySubtitle: 访问密钥用于以程序化方式调用 API，创建后请妥善保存
   tenantInvitationSubtitle: 凭邀请码加入其他租户，账号归属不变
-  tenantInvitationHint: 邀请码由租户管理员签发，兑换后你会加入指定用户组并切换到该租户
+  tenantInvitationHint: 邀请码由租户管理员签发，兑换后你会加入指定用户组，该租户随后出现在右上角租户切换器中
   tenantInvitationRedeemed: "已加入 {tenant}，用户组 {group}"
   accessKeyScopeHint: 生效租户决定密钥能在哪些租户内使用，可用领域决定密钥能用于哪些对外服务：管理端 Web API 与采集端上报；调整后立即生效
   secretOnceTip: 密钥仅在创建时显示这一次，关闭后无法再次查看，请立即复制并妥善保存
@@ -2041,7 +2041,7 @@ notice:
   printReady: 已打开打印视图，请在打印对话框中选择「另存为 PDF」
   printBlocked: 打印视图被浏览器拦截，请允许本站打开新窗口后重试
   deleteConfirm: "确认删除 {category} {key} 吗？"
-  tenantStatusConfirm: "确认变更租户 {key} 的状态？暂停后该租户成员无法登录与管理，但采集端上报与数据处理继续进行（保留现场证据），恢复后即可继续使用。"
+  tenantStatusConfirm: "确认变更租户 {key} 的状态？暂停后该租户成员无法进入该租户操作（登录本身不受影响），但采集端上报与数据处理继续进行（保留现场证据），恢复后即可继续使用。"
   tenantInvitationHint: "把该邀请码转达给新租户的首个管理员，对方在个人资料页兑换即可加入 tenant-admin 组。邀请码仅在本次展示。"
   archiveConfirm: "确认归档 {category} {key} 吗？"
   cancelConfirm: "确认取消 {category} {key} 吗？"

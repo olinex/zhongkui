@@ -121,7 +121,7 @@ go run cmd/zki/main.go describe deps    # 探测数据库、Redis、etcd、S3 �
 
 **处理**：
 
-- 换 embedding 模型：先在「LLM 配置 → 档位绑定」解绑 `embedding` 档位，再执行 `zki sync embedding-dimensions --dimensions <n>` 重建向量列，最后执行 `zki sync embeddings --tenant <ns>` 重嵌入并重新绑定。
+- 换 embedding 模型：先在「LLM 配置 → 档位绑定」解绑 `embedding` 档位，再执行 `zki sync embedding-dimensions --dimensions <n>` 重建向量列，最后执行 `zki sync embeddings --tenant <租户>` 重嵌入并重新绑定。
 - 仅内容变更：重跑对应 `zki sync` 子命令，正文未变的条目零写入。
 - 运行时链路见[LLM Agent + RAG 设计](../../generated/explanation/agent-rag-design.md)。
 
