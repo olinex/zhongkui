@@ -12,6 +12,13 @@
 | --- | --- | --- | --- |
 | 租户 | tenant | 租户边界；配置、数据、AI 知识都按租户隔离 | `internal/models/core/tenant.go` |
 | 系统租户 | system tenant | 内置公共知识区，存放接口目录与生成文档，所有租户只读可见，禁止删除 | `internal/pkg/base` |
+| 租户暂停 | tenant suspension | 租户状态 `suspended`：管理端请求在鉴权前被拒（错误码 1409），采集与后台处理继续 | `internal/models/core/tenant.go` |
+| 归属租户 | owner tenant | 账号创建时确定的归属，用于账号级操作与归属租户的账号治理可见范围；加入其他租户不改变归属 | `internal/models/core/user.go` |
+| 当前租户 | current tenant | 请求所属租户：`X-Tenant` 请求头 → 查询参数 `tenant` → Cookie `tenant`，均未携带时回落 `default` | `internal/manager/middlewares/tenant_resolve.go` |
+| 成员关系 | membership | 用户与用户组之间带租户维度的多对多关系（Casbin 的 `g` 行），是进入租户并取得权限的唯一途径；`system` 归属用户组的成员关系记为 `*`，对全部租户生效 | `internal/models/core/rbac_policy.go` |
+| 租户邀请 | tenant invitation | 把已有账号加入租户指定用户组的一次性凭据；兑换后写成员关系，账号归属不变 | `internal/models/core/invitation.go` |
+| 邀请码 | invitation code | 32 字符随机兑换码，一次性、可撤销、可设过期；管理员列表可见以便人工转达 | `internal/manager/views/admin/admin_invitation.go` |
+| 生效租户 | access key tenant | 访问密钥可使用的租户集合；调用未绑定的租户返回错误码 1109 | `internal/models/core/access_key.go` |
 | 权限模板 | policy template | 一个可授权点（形如 `web:/api/... POST`），按 `scope` 区分平台与租户 | `internal/models/core/rbac_policy.go` |
 | 角色 | role | 一组权限模板的集合，只在写入期用于生成用户组的策略行，不参与运行时鉴权 | `internal/models/core/role.go` |
 | 用户组 | group | 授权主体（Casbin 的 `sub`），由成员关系与关联角色组成 | `internal/models/core/group.go` |

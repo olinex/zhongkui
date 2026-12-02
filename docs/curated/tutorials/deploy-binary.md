@@ -441,9 +441,9 @@ OTEL_PROVIDER=stdout
 
 ```bash
 # 记录输出的 access-key-id / access-key-secret，填入配置的 [grpc.client.reporter.auth]
-# 采集端必须用 reporter 领域；Web 端自助创建的密钥只有 web 领域，Reporter 会拒绝
+# 采集端必须用 reporter 领域与采集器所属租户；只含 web 领域的密钥会被 Reporter 拒绝
 sudo -u zki zki --config /etc/zhongkui/config.toml create access-key \
-  -u zkadmin -d "capture client" --domain reporter --enabled --ttl 8760h
+  -u zkadmin -d "capture client" --domain reporter --tenant default --enabled --ttl 8760h
 
 # 创建采集器记录；device 与 BPF 表达式按真实网卡与流量调整
 sudo -u zki zki --config /etc/zhongkui/config.toml create capturer \
