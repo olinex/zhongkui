@@ -64,7 +64,7 @@ func (h *Hash) UnmarshalJSON(data []byte) error {
 type HashSerializer struct{}
 
 // validateTag 校验字段类型为 serializer.Hash 且携带 hash 标签，并解析 offset/length。
-// 摘要算法固定为 HMAC-SHA256，标签不再携带 mode，避免与代码中的固定算法漂移。
+// 摘要算法固定为 HMAC-SHA256，标签不携带 mode，避免与代码中的固定算法漂移。
 func (hs HashSerializer) validateTag(field *schema.Field) (crypto.HashTag, error) {
 	if err := validateFieldBinding(field, crypto.HashTagKey, hashFieldType); err != nil {
 		return crypto.HashTag{}, errors.WithStack(err)

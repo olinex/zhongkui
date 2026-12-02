@@ -77,7 +77,7 @@ func (a *Authenticator) JWT() *JwtAuthenticator {
 }
 
 // AuthenticatorMiddleware 把统一鉴权聚合器注入请求上下文，供后续处理器通过 GetAuth 取用。
-// 需要签发 JWT 的处理器经 GetJWT 从聚合器中取回 JWT 认证器，不再单独注入第二份实例。
+// 需要签发 JWT 的处理器经 GetJWT 从聚合器中取回 JWT 认证器。
 //
 // 返回:
 //   - gin.HandlerFunc: Gin 中间件函数
@@ -196,7 +196,7 @@ func GetAuth(c *gin.Context) *Authenticator {
 }
 
 // GetJWT 从请求上下文中的统一鉴权聚合器里取回 JWT 认证器，供登录 / 刷新等需要签发令牌的
-// 处理器使用。JWT 实例不再单独注入上下文，始终由聚合器这一份注册实例派生。
+// 处理器使用。JWT 实例统一由聚合器这一份注册实例派生。
 // 参数:
 //   - c: Gin 上下文
 //

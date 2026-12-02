@@ -213,7 +213,7 @@ DecodeObjectLenient 先剥离单层 \`\`\`json / \`\`\` 代码块围栏，再按
 func DecodeOptionalObject(raw string, dst any) (present bool, err error)
 ```
 
-DecodeOptionalObject 解析可选的裸 JSON 对象：去首尾空白后为空或字面量 null 视为未提供， 返回 present=false 且不修改 dst；否则按 DecodeObject 的严格规则解析并返回 present=true。 该函数统一「空值 / null 等价于未提供」的对象解析语义，调用方不再各自书写字符串判断。
+DecodeOptionalObject 解析可选的裸 JSON 对象：去首尾空白后为空或字面量 null 视为未提供， 返回 present=false 且不修改 dst；否则按 DecodeObject 的严格规则解析并返回 present=true。 该函数统一「空值 / null 等价于未提供」的对象解析语义，调用方不各自书写字符串判断。
 
 <a name="DecodeOptionalValue"></a>
 ## func [DecodeOptionalValue](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/json.go#L111>)

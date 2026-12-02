@@ -1,6 +1,6 @@
 // Package migrate 封装基于 goose 的数据库迁移执行器，并提供模型与数据库结构的比对校验
 // （check）、结构差异比对（diff）与迁移演练（dry-run）。迁移脚本经 embed 打包进二进制，
-// 运行时不再读取磁盘上的 SQL 文件。
+// 运行时只读内嵌副本。
 //
 // 新增一次迁移的分步清单见 docs/curated/how-to/write-migration.md；本包注释只描述执行器、
 // 校验与演练的职责边界。

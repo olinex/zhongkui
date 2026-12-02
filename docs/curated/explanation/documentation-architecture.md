@@ -5,7 +5,7 @@
 > 依据：`internal/docs`、`internal/manager/views/catalog.go`
 > 范围：仓库文档、文档生成流水线、AI 上下文、开源门面与文档治理
 > 结论：现有「注释抽取 + Diátaxis」机制可靠，但缺少信息架构、事实与意图的分工、面向 AI 的结构化上下文。本方案在其上补三层——大纲、事实投影、AI 能力层——并把开源门面与质量门禁纳入同一条流水线。全部文档以 Markdown 为唯一载体，中文为权威语言。
-> 迁移说明：本页已迁移至 `docs/curated/explanation/`，由人持有并审校，生成器不会覆盖。
+> 维护方式：本页由人持有并审校，生成器不会覆盖。
 > 进度：P0 已完成；P1 的 VitePress 站点与五类参考投影（接口/数据表/枚举/配置/CLI）已落地，链接与模板守卫待补齐；P2 的能力声明与按需能力检索、`knowledge_search` 分区过滤（接口详情复用 `native_api` RAG）、只读 `api_invoke`、`schema`/`capability` RAG 分区与 `zki sync` 均已落地；P3 待执行。
 
 ## 1. 背景与问题
@@ -452,20 +452,3 @@ type Entry struct {
 | `--check` 误报 | 生成必须确定性排序、无时间戳、无随机 map 遍历 |
 | 双平台 CI 漂移 | `scripts/ci.sh` 为唯一入口；工作流只转调，不写检查逻辑 |
 
-## 9. 迁移映射
-
-| 现有条目 | 现位置 | 目标位置 |
-| --- | --- | --- |
-| `tutorials/linux-dev`（原 `internal/cmd` 包注释） | `docs/tutorials/` | `docs/curated/tutorials/`（策展重写） |
-| `tutorials/first-alert`（`internal/tagengine` 包注释） | `docs/tutorials/` | `docs/curated/tutorials/`（策展重写） |
-| `how-to/add-datasource-plugin` | `docs/how-to/` | `docs/curated/how-to/` |
-| `how-to/add-notify-channel` | `docs/how-to/` | `docs/curated/how-to/` |
-| `how-to/write-migration` | `docs/how-to/` | `docs/curated/how-to/` |
-| `how-to/add-enum-class` | `docs/how-to/` | `docs/curated/how-to/` |
-| `how-to/frontend-add-page` | `docs/how-to/` | `docs/curated/how-to/` |
-| `explanation/capture-architecture` 等 9 篇生成页 | `docs/explanation/` | `docs/generated/explanation/` |
-| `explanation/frontend-design-system`、`frontend-feature-flags`、`agent-architecture`、本页 | `docs/explanation/` | `docs/curated/explanation/` |
-| `kernel/xdp_bpf_design` | `docs/kernel/` | `docs/curated/kernel/` |
-| 102 篇包符号参考 | `docs/reference/internal/` | `docs/generated/reference/internal/` |
-
-新增页面：`curated/explanation/system-overview`、`curated/explanation/domain-model`、`curated/explanation/glossary`、`curated/how-to/troubleshooting`、`curated/capabilities/*`、`generated/reference/api/*`、`generated/reference/schema/*`、`generated/reference/enums`、`generated/reference/config`、`generated/reference/cli`、`curated/adr/*`。

@@ -88,7 +88,7 @@ const deleteConfirmRef = useTemplateRef("deleteConfirmRef");
 // projectFields 字段投影：行操作依赖 id/title/status 恒定投影，避免用户隐藏对应列后行操作失效
 const projectFields = (visible: string[]): string[] => ["id", "title", "status", ...visible];
 
-// 记忆由 Agent 运行期按会话生成，管理端不提供新增/编辑，仅保留删除；启停已改为状态列内联开关。
+// 记忆由 Agent 运行期按会话生成，管理端不提供新增/编辑，仅保留删除；启停为状态列内联开关。
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const getActions = (item: Record<string, any>): ItemActions => {
   return {

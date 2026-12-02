@@ -58,7 +58,7 @@
 - [func PeriodicReportSkillOptionsGet\(c \*gin.Context, deps views.Deps\)](<#PeriodicReportSkillOptionsGet>)
 - [func PeriodicReportWatchListGet\(c \*gin.Context, deps views.Deps\)](<#PeriodicReportWatchListGet>)
 - [func PeriodicReportWatchSet\(c \*gin.Context, deps views.Deps\)](<#PeriodicReportWatchSet>)
-- [func RegisterRoutes\(ctx \*views.RegisterContext\)](<#RegisterRoutes>)
+- [func RegisterRoutes\(group \*gin.RouterGroup, deps views.Deps, access views.AccessControl\)](<#RegisterRoutes>)
 - [func RetrievalDryRunStream\(c \*gin.Context, deps views.Deps\)](<#RetrievalDryRunStream>)
 - [func RetrievalOptions\(c \*gin.Context, deps views.Deps\)](<#RetrievalOptions>)
 - [type AgentCancelOut](<#AgentCancelOut>)
@@ -624,10 +624,10 @@ func PeriodicReportWatchSet(c *gin.Context, deps views.Deps)
 PeriodicReportWatchSet 处理设置计划关注状态的请求。 关注时校验计划属于当前命名空间（不存在 404）；幂等设置，重复关注不会重复插入。
 
 <a name="RegisterRoutes"></a>
-## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/register.go#L24>)
+## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/register.go#L26>)
 
 ```go
-func RegisterRoutes(ctx *views.RegisterContext)
+func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl)
 ```
 
 RegisterRoutes 注册 /api/v1/ai AI 助手（RAG \+ Agent）接口。 分组挂认证/授权/命名空间/核心库/功能开关/AI 组件/S3/对象缓存/管道投递客户端中间件；子组：
@@ -963,8 +963,8 @@ AgentSessionCompactIn 定义会话压缩的请求输入。
 ```go
 type AgentSessionCompactIn struct {
     // AssistantMessageID 折叠边界的助手消息 ID：折叠该助手回答及其之前的尚未摘要消息（下界为当前
-    // 滚动摘要游标 summary_upto_seq）；为 0 时保持全量语义（折叠全部尚未摘要消息）。口径由「第 N 轮
-    // 用户提问」改为「以助手回答为边界」，故入参按消息 ID 而非用户消息序号定位。
+    // 滚动摘要游标 summary_upto_seq）；为 0 时保持全量语义（折叠全部尚未摘要消息）。折叠边界以助手
+    // 回答为准，故入参按消息 ID 定位。
     AssistantMessageID uint `json:"assistantMessageID"`
 }
 ```
@@ -1083,7 +1083,7 @@ type AgentSkillBatchIn struct {
 <a name="AgentSkillCreateIn"></a>
 ## type [AgentSkillCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/ai/skill.go#L136-L149>)
 
-AgentSkillCreateIn 定义创建 AI 技能的请求输入。 名称须非空、首尾无空白且不超过 64 个字符；描述不超过 256 个字符；正文须含非空白内容且 不超过 32768 个字符。上述约束统一由 binding 校验，存储层不再重复校验。
+AgentSkillCreateIn 定义创建 AI 技能的请求输入。 名称须非空、首尾无空白且不超过 64 个字符；描述不超过 256 个字符；正文须含非空白内容且 不超过 32768 个字符。上述约束统一由 binding 校验。
 
 ```go
 type AgentSkillCreateIn struct {

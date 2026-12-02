@@ -154,7 +154,7 @@ func buildAssistantSnapshots[M adk.MessageType](
 	userIndex := 0
 
 	// 交互按锚点消息归组：随该消息所在行之后追加，保持与实时流一致的块顺序
-	// （多轮问卷 / 审批不再被统一堆到消息末尾）。
+	// （多轮问卷 / 审批不被统一堆到消息末尾）。
 	byAnchor := make(map[uint][]contract.Interaction)
 	for _, interaction := range interactions {
 		if interaction.Status == contract.InteractionCancelled || interaction.MessageID == 0 {

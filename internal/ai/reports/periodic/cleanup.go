@@ -37,8 +37,8 @@ type CleanupResult struct {
 	RemovedRuns int
 }
 
-// Cleanup 执行到期计划停用与超期报告清理：先把到期计划停用（不再需要清理调度配置，分发器
-// 只挑选启用的计划），再对全部计划按保留天数清理已结束的运行记录（先删对象、再删本次运行的
+// Cleanup 执行到期计划停用与超期报告清理：先把到期计划停用（分发器只挑选启用的计划，
+// 无需清理调度配置），再对全部计划按保留天数清理已结束的运行记录（先删对象、再删本次运行的
 // 独立会话、最后软删记录；对象或会话删除失败时保留记录待下轮）。单项失败不中断整体流程，
 // 最终返回首个错误；perPlanLimit 非正时取默认上限。
 func (s *Store) Cleanup(ctx context.Context, now time.Time, objects ObjectRemover, sessions SessionRemover, perPlanLimit int) (CleanupResult, error) {

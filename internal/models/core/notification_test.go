@@ -79,7 +79,7 @@ func seedNotificationChannel(db *database.DB) uint {
 }
 
 // TestNotification_TableName 测试 GORM 默认命名策略生成的表名与迁移 SQL 的
-// notification_* 表名一致（模型不再显式声明 TableName，由默认命名策略保证）。
+// notification_* 表名一致（模型不显式声明 TableName，由默认命名策略保证）。
 func TestNotification_TableName(t *testing.T) {
 	convey.Convey("通知模型使用 GORM 默认命名，表名与迁移 SQL 一致", t, func() {
 		db := newNotificationTestDB(t)

@@ -28,7 +28,7 @@
 - [func NamespaceStatusSet\(c \*gin.Context, deps views.Deps\)](<#NamespaceStatusSet>)
 - [func NamespaceUpdate\(c \*gin.Context, deps views.Deps\)](<#NamespaceUpdate>)
 - [func RbacPolicyTemplateListGet\(c \*gin.Context, deps views.Deps\)](<#RbacPolicyTemplateListGet>)
-- [func RegisterRoutes\(ctx \*views.RegisterContext\)](<#RegisterRoutes>)
+- [func RegisterRoutes\(group \*gin.RouterGroup, deps views.Deps, access views.AccessControl\)](<#RegisterRoutes>)
 - [func RoleBatchDelete\(c \*gin.Context, deps views.Deps\)](<#RoleBatchDelete>)
 - [func RoleCreate\(c \*gin.Context, deps views.Deps\)](<#RoleCreate>)
 - [func RoleDetailGet\(c \*gin.Context, deps views.Deps\)](<#RoleDetailGet>)
@@ -593,10 +593,10 @@ RbacPolicyTemplateListGet 获取RBAC策略模板列表 这是一个HTTP GET处�
 返回值: 无，通过Gin上下文返回HTTP响应
 
 <a name="RegisterRoutes"></a>
-## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/register.go#L14>)
+## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/register.go#L16>)
 
 ```go
-func RegisterRoutes(ctx *views.RegisterContext)
+func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl)
 ```
 
 RegisterRoutes 注册 /api/v1/admin 管理接口路由。 管理接口需要完整的认证和授权，用于系统管理和配置。

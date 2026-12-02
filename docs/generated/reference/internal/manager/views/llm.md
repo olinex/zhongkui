@@ -26,7 +26,7 @@
 - [func McpServerSync\(c \*gin.Context, deps views.Deps\)](<#McpServerSync>)
 - [func McpServerTest\(c \*gin.Context, deps views.Deps\)](<#McpServerTest>)
 - [func McpServerUpdate\(c \*gin.Context, deps views.Deps\)](<#McpServerUpdate>)
-- [func RegisterRoutes\(ctx \*views.RegisterContext\)](<#RegisterRoutes>)
+- [func RegisterRoutes\(group \*gin.RouterGroup, deps views.Deps, access views.AccessControl\)](<#RegisterRoutes>)
 - [type LlmBindingListOut](<#LlmBindingListOut>)
 - [type LlmBindingSetIn](<#LlmBindingSetIn>)
 - [type LlmModelBatchIn](<#LlmModelBatchIn>)
@@ -254,13 +254,13 @@ func McpServerUpdate(c *gin.Context, deps views.Deps)
 McpServerUpdate 处理更新 MCP 服务器端点的请求。 传输方式允许修改；headers 留空表示沿用原凭据（Select 不含 headers 列）；其余字段按整表单全量 校验后落库，成功后重建运行时并广播变更。
 
 <a name="RegisterRoutes"></a>
-## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/llm/register.go#L30>)
+## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/llm/register.go#L33>)
 
 ```go
-func RegisterRoutes(ctx *views.RegisterContext)
+func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl)
 ```
 
-RegisterRoutes 注册 /api/v1/admin/llm AI 助手 admin 配置接口。 认证 / RBAC / 核心库 / 命名空间 / etcd 等公共中间件挂在分组上继承；需 Ai 中间件提供 AI 运行时（校验档位可用性、执行端点连通性测试）。
+RegisterRoutes 注册 /api/v1/admin/llm AI 助手 admin 配置接口。 认证 / RBAC / 核心库 / 命名空间 / etcd 等公共中间件挂在分组上继承；LLM 配置等静态依赖 经 views.Deps 在注册期注入。
 
 <a name="LlmBindingListOut"></a>
 ## type [LlmBindingListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/llm/binding.go#L48-L59>)

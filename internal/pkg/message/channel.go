@@ -51,7 +51,7 @@ type Message struct {
 }
 
 // RenderedMessage 渲染完成的具体通知消息（标题 + 正文），由 Service 依据目标语言
-// 渲染 Message 后传入渠道；渠道负责将其投递，不再关心模板与参数。
+// 渲染 Message 后传入渠道；渠道只负责投递，不关心模板与参数。
 type RenderedMessage struct {
 	// Title 消息标题
 	Title string `json:"title"`

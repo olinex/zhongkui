@@ -116,6 +116,11 @@ domain = {{ .Values.config.api.cookieDomain | toJson }}
 path = '/'
 secure = {{ .Values.config.api.cookieSecure }}
 httpOnly = false
+sameSite = 'lax'
+
+[api.login]
+rateLimit = 10
+rateLimitWindow = '1m0s'
 
 [api.secure]
 frameOptions = 'DENY'
@@ -480,6 +485,9 @@ permitWithoutStream = true
 enabled = true
 serviceName = 'healthcheck'
 
+[grpc.server.reporter.feedback]
+leaseDuration = '1m0s'
+
 [grpc.client.reporter]
 host = {{ printf "%s-grpc" $fullname | toJson }}
 port = {{ .Values.grpc.service.port }}
@@ -505,6 +513,14 @@ accessKeySecret = '<CHANGE_ME>'
 time = '1m0s'
 timeout = '20s'
 permitWithoutStream = true
+
+[egress]
+requestTimeout = '10s'
+dialTimeout = '10s'
+tlsHandshakeTimeout = '10s'
+responseHeaderTimeout = '10s'
+idleConnTimeout = '30s'
+keepAlive = '30s'
 
 [s3]
 endpoint = {{ .Values.config.s3.endpoint | toJson }}

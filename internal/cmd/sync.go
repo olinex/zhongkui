@@ -279,8 +279,8 @@ func runReconcileEmbeddingCmd(cmd *cobra.Command, args []string) {
 }
 
 // reconcileCoreAISchema 按运维显式指定的目标维度重建 knowledge_chunks.embedding 与
-// agent_memories.embedding 两列：目标维度只来自 --dimensions（不再是模型注册表/配置声明的维度），
-// 必须先校验为正整数；若 embedding 槽位已绑定模型且其维度与目标维度不同（维度未知也视为不同），
+// agent_memories.embedding 两列：目标维度只来自 --dimensions 且必须先校验为正整数；
+// 若 embedding 槽位已绑定模型且其维度与目标维度不同（维度未知也视为不同），
 // 则拒绝并在错误中提示先解绑（拒绝规则保证了真正重建时 embedding 槽位必然未绑定，故无需广播
 // 运行时失效）；通过校验后执行两列维度的实际变更（ALTER TYPE、清空旧向量、重建 HNSW 索引），
 // 完成后需重新索引知识库文档、记忆向量需重新积累。

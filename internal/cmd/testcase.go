@@ -2,7 +2,7 @@
 // 并负责参数解析、调用内部服务与终端输出。
 //
 // 使用者的部署与操作步骤见 docs/curated/tutorials 与 docs/curated/how-to；本包注释只描述
-// 包职责与边界，不再承载教程正文。
+// 包职责与边界。
 package cmd
 
 import (

@@ -973,7 +973,7 @@ type TagEventRecordHit struct {
 <a name="Target"></a>
 ## type [Target](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L32-L39>)
 
-Target 表示一个已注册的可打标目标模型。 目标模型在全局注册表中登记后，其类型键（pkgpath.TypeName 完整路径） 方可作为 TagRule.Model / TagSumming.Model / TagEventCondition.Model 等 模型字段的合法取值；展示 label 不再由注册表人工维护，统一经 tagRuleModel 枚举类（Key 取 ModelKey，见 enum.go）按 enum.tagRuleModel.\<ModelKey\> 推导。 每个目标模型必须具有唯一 ID 字段且类型为 serializer.HexUUID（共享类型锚点）， 与 ClickHouse tag\_summings.ids（Array\(UUID\)）列类型保持一致，保证打标结果 跨模型统一以 UUID 锚定数据行。
+Target 表示一个已注册的可打标目标模型。 目标模型在全局注册表中登记后，其类型键（pkgpath.TypeName 完整路径） 方可作为 TagRule.Model / TagSumming.Model / TagEventCondition.Model 等 模型字段的合法取值；展示 label 统一经 tagRuleModel 枚举类（Key 取 ModelKey， 见 enum.go）按 enum.tagRuleModel.\<ModelKey\> 推导。 每个目标模型必须具有唯一 ID 字段且类型为 serializer.HexUUID（共享类型锚点）， 与 ClickHouse tag\_summings.ids（Array\(UUID\)）列类型保持一致，保证打标结果 跨模型统一以 UUID 锚定数据行。
 
 ```go
 type Target struct {

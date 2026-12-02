@@ -209,7 +209,7 @@ func readFirstFlow(reader pcapPacketReader) (clientPort, serverPort layers.TCPPo
 //     buildHttpFingerprint（与 NewHttpTransport 生产代码一致）。
 //
 // 支持真实抓包：多流 pcap 仅分析首条完整流（由首个 SYN 包锁定客户端/服务端端口），
-// 客户端端口不再依赖合成夹具的固定值；其余流被忽略。
+// 客户端端口取自握手包，不依赖合成夹具的固定值；其余流被忽略。
 func analyzeFingerprintPcap(t *testing.T, path string) pcapFingerprintResult {
 	t.Helper()
 	reader, closeReader := openPcapReader(t, path)

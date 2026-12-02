@@ -195,8 +195,8 @@ type AgentSessionBranchIn struct {
 // AgentSessionCompactIn 定义会话压缩的请求输入。
 type AgentSessionCompactIn struct {
 	// AssistantMessageID 折叠边界的助手消息 ID：折叠该助手回答及其之前的尚未摘要消息（下界为当前
-	// 滚动摘要游标 summary_upto_seq）；为 0 时保持全量语义（折叠全部尚未摘要消息）。口径由「第 N 轮
-	// 用户提问」改为「以助手回答为边界」，故入参按消息 ID 而非用户消息序号定位。
+	// 滚动摘要游标 summary_upto_seq）；为 0 时保持全量语义（折叠全部尚未摘要消息）。折叠边界以助手
+	// 回答为准，故入参按消息 ID 定位。
 	AssistantMessageID uint `json:"assistantMessageID"`
 }
 

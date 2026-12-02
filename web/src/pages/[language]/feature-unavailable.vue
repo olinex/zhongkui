@@ -26,7 +26,7 @@
           </v-btn>
         </template>
       </v-empty-state>
-      <!-- 功能有开通入口但当前用户无开通权限：不再引导其前往无权访问的页面，改为提示联系管理员 -->
+      <!-- 功能有开通入口但当前用户无开通权限：提示联系管理员，不引导其前往无权访问的页面 -->
       <p v-if="needsAdmin" class="text-body-medium on-surface-variant text-center mt-4">
         {{ $t("page.featureUnavailable.contactAdmin") }}
       </p>

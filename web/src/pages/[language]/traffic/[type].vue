@@ -727,7 +727,7 @@ const loadSearchOptions = async (): Promise<void> => {
       filterHeaderMeta.value = rsp.data.filterBy
         .filter((item) => !EXCLUDED_FILTER_FIELDS.has(item.name))
         .map((cur) => {
-          // 链路类型改为可读下拉：选项来自前端链路类型表，提交值仍为数值 linkType
+          // 链路类型为可读下拉：选项来自前端链路类型表，提交值仍为数值 linkType
           if (cur.name === "linkType") {
             return {
               name: cur.name,

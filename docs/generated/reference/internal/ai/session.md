@@ -292,7 +292,7 @@ DeleteMessage 硬删除一条消息行（按消息 ID 定位，并限定命名�
 func (s *Store) DeleteSession(ctx context.Context, id uint, namespaceName string, userID uint) error
 ```
 
-DeleteSession 在同一事务内以真实（硬）删除移除会话及其从属数据：会话行不再软删除，连同其消息、 持久化交互、压缩检查点、长期记忆与挂起运行现场一并整行删除。会话对各子表均为真 FK （ON DELETE CASCADE），但不依赖数据库是否强制外键（如 sqlite 默认关闭），仍显式清理：先删持久化 交互与消息、压缩检查点，再删长期记忆（agent\_memories）与挂起运行现场（agent\_runs），最后经 Unscoped 硬删会话本身（消息/交互/检查点本就无 deleted\_at 列为硬删；记忆与运行现场亦经 Unscoped 硬删）。
+DeleteSession 在同一事务内以真实（硬）删除移除会话及其从属数据：会话行连同其消息、 持久化交互、压缩检查点、长期记忆与挂起运行现场一并整行删除。会话对各子表均为真 FK （ON DELETE CASCADE），但不依赖数据库是否强制外键（如 sqlite 默认关闭），仍显式清理：先删持久化 交互与消息、压缩检查点，再删长期记忆（agent\_memories）与挂起运行现场（agent\_runs），最后经 Unscoped 硬删会话本身（消息/交互/检查点本就无 deleted\_at 列为硬删；记忆与运行现场亦经 Unscoped 硬删）。
 
 <a name="Store.GetMessage"></a>
 ### func \(\*Store\) [GetMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/messages.go#L63>)
@@ -499,7 +499,7 @@ TruncateMessagesFromUserMessage 截断会话消息：删除会话内第 userMess
 func (s *Store) UpdateAssistantMessage(ctx context.Context, msg *ai.AgentMessage) error
 ```
 
-UpdateAssistantMessage 原地更新一条已落库的助手消息（按消息 ID 定位，并限定属主用户），供运行 途中把阶段性落库的那一行继续累积正文，以及运行终结时写入生命周期终态阶段（phase：done / failed / cancelled / suspended）。不重分配 seq，故消息在会话内的顺序与只读游标不变。必须用「结构体 \+ Select」 写这几列（正文 / 草稿 / 引用为密文列，走 crypto 序列化器；map 形式会绕过序列化器把明文直写库，见 UpdateSummaryAndCheckpoint）。思考 / 问卷 / 授权清单不再有对应列，展示事实由事件块与 agent\_interactions 承载。msg 为空或 ID 为 0 时返回英文错误；目标消息不存在（含归属不符）时返回 ErrMessageNotFound。
+UpdateAssistantMessage 原地更新一条已落库的助手消息（按消息 ID 定位，并限定属主用户），供运行 途中把阶段性落库的那一行继续累积正文，以及运行终结时写入生命周期终态阶段（phase：done / failed / cancelled / suspended）。不重分配 seq，故消息在会话内的顺序与只读游标不变。必须用「结构体 \+ Select」 写这几列（正文 / 草稿 / 引用为密文列，走 crypto 序列化器；map 形式会绕过序列化器把明文直写库，见 UpdateSummaryAndCheckpoint）。思考 / 问卷 / 授权清单不对应消息列，展示事实由事件块与 agent\_interactions 承载。msg 为空或 ID 为 0 时返回英文错误；目标消息不存在（含归属不符）时返回 ErrMessageNotFound。
 
 <a name="Store.UpdateInteractionStatus"></a>
 ### func \(\*Store\) [UpdateInteractionStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/session/interactions.go#L79>)

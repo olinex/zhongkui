@@ -43,14 +43,18 @@ type SearchOptions struct {
 // （为空表示全部白名单列，动作取字段缺省动作）。组内条件以 OR 连接，
 // 但整体与 filterBy 及调用方固定条件之间恒为 AND。
 type KeywordQuery struct {
-	Value  string               `json:"value" mapstructure:"value" binding:"max=256"`
+	// Value 搜索关键字，最长 256 字符
+	Value string `json:"value" mapstructure:"value" binding:"max=256"`
+	// Fields 限定的「列 + 动作」条件，为空表示全部白名单列，最多 32 项
 	Fields []*KeywordFieldQuery `json:"fields" mapstructure:"fields" binding:"max=32,dive"`
 }
 
 // KeywordFieldQuery 关键词 OR 组中的单个条件：Name 为白名单列名，Action 为该列允许的过滤动作
 // （缺省取字段缺省动作；未在字段 actions 中声明的动作会被忽略）。
 type KeywordFieldQuery struct {
-	Name   string `json:"name" mapstructure:"name" binding:"required,max=64"`
+	// Name 白名单列名
+	Name string `json:"name" mapstructure:"name" binding:"required,max=64"`
+	// Action 该列允许的过滤动作，留空取字段缺省动作
 	Action string `json:"action" mapstructure:"action" binding:"omitempty,max=16"`
 }
 
@@ -58,8 +62,11 @@ type KeywordFieldQuery struct {
 // Name 为请求侧字段名（camelCase），Column 为数据库列名，Actions 为该列允许的过滤动作；
 // 由生成器从支持包含匹配的 string 类型过滤字段派生。
 type KeywordField struct {
-	Name    string
-	Column  string
+	// Name 请求侧字段名（camelCase）
+	Name string
+	// Column 数据库列名
+	Column string
+	// Actions 该列允许的过滤动作集合
 	Actions []string
 }
 

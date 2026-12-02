@@ -251,13 +251,13 @@ func MustInvokeViper(i do.Injector) *viper.Viper { ... }
 ### 长期记忆（Long-Term Memory）
 
 - **隔离维度固定为「命名空间 + 属主用户 + Agent 类型 + 来源会话」**：`agent_memories` 的记忆只在同属主、同来源会话内可见，跨越用户或会话互不检索。唯一索引 `uq_agent_memories_scope_hash` 与检索索引 `idx_agent_memories_namespace_kind` 均须包含 `user_id` 与 `session_id`；存储层的精确去重、语义合并与向量/关键词两路检索的 Where 及 `ON CONFLICT` 目标列一律含 `user_id`，禁止只按 namespace + agent_kind 过滤。
-- **无会话运行不生成记忆**：无会话运行（`session_id` 为空）时 `MemoryStore.Write` 拒绝写入、`Retrieve` 直接返回空、Agent 不注入记忆运行时（`memoryToolContext` 原样返回 ctx）也不检索；`session_id` 已是真外键（`ON DELETE CASCADE`），数据库拒绝悬空引用（不再有 `session_id = 0` 哨兵），避免落进任何会话都检索不到的孤儿桶。
+- **无会话运行不生成记忆**：无会话运行（`session_id` 为空）时 `MemoryStore.Write` 拒绝写入、`Retrieve` 直接返回空、Agent 不注入记忆运行时（`memoryToolContext` 原样返回 ctx）也不检索；`session_id` 是真外键（`ON DELETE CASCADE`），数据库拒绝悬空引用，避免落进任何会话都检索不到的孤儿桶。
 - **管理端不提供新增/编辑**：记忆由 Agent 运行期经 `memory_write` 工具生成，管理接口仅保留列表 / 详情 / 删除 / 启停，`AgentMemoryCreateIn` / `AgentMemoryUpdateIn` 及其路由、RBAC 权限点与前端入口一律不得存在。
 - **检索去重复用知识库文本 n-gram（4-gram Jaccard、阈值 `memory.dedupeThreshold`）**；写入去重是 sha256 精确去重 + pgvector 余弦语义合并，两者语义不同，禁止混用。
 
 ### 上下文压缩（Context Compaction）
 
-- **容量口径按档位区分**：token 容量随绑定模型走，取自模型注册表 `llm_models.context_tokens`（创建 / 编辑 **chat** 模型时由用户提供，必填正整数；embedding 模型不涉及、留 0），**不再是 agent 参数**；agent 经运行时快照按当前有效档位读取该容量（`Snapshot.SlotContextLimit`，绑定不可用 / 非对话档位为 0，即关闭占用展示与自动压缩）。触发比例仍为参数 `session.compactThresholdRatio`；会话占用取该会话**最近一条有用量记录的助手消息的真实 `PromptTokens`**（无助手消息为 0）——这是**自动压缩与压缩前度量的基线口径**（`ContextTokens`），展示口径另见下「压缩后占用」条；占用比例 = 占用 / **当前有效档位**容量，有效档位按既有解析规则（显式 `slot` → 会话 `target_model` → `agent.defaultSlot`）。
+- **容量口径按档位区分**：token 容量随绑定模型走，取自模型注册表 `llm_models.context_tokens`（创建 / 编辑 **chat** 模型时由用户提供，必填正整数；embedding 模型不涉及、留 0），不放在 agent 参数中；agent 经运行时快照按当前有效档位读取该容量（`Snapshot.SlotContextLimit`，绑定不可用 / 非对话档位为 0，即关闭占用展示与自动压缩）。触发比例仍为参数 `session.compactThresholdRatio`；会话占用取该会话**最近一条有用量记录的助手消息的真实 `PromptTokens`**（无助手消息为 0）——这是**自动压缩与压缩前度量的基线口径**（`ContextTokens`），展示口径另见下「压缩后占用」条；占用比例 = 占用 / **当前有效档位**容量，有效档位按既有解析规则（显式 `slot` → 会话 `target_model` → `agent.defaultSlot`）。
 - **占用比例随档位变化**：切换档位即按新档位容量重算比例；前端容量取自 `AgentStatusOut.slots[].contextTokenLimit`，切换不额外请求。
 - **自动触发条件**：`turns.Manager` 在 `GenInput` 持久化本轮用户消息**之前**按有效档位感知占用；容量 >0 且 `占用/容量 >= compactThresholdRatio` 时**强制推进滚动摘要**（折叠窗口外、尚未被摘要覆盖的全部消息，忽略 `memory.summaryMinEvictedMessages` 下限），并把 `summary_upto_seq` 推进到折叠上界；失败仅告警、绝不中断生成。
 - **压缩呈现**：自动 / 手动压缩都以 `message.compress` 事件流式更新同一条助手消息的压缩块（进行中增量 → `压缩前 … · 已折叠 N 条`），压缩后占用由 `tokens_after` 估算即刻带回（见下「压缩后占用」条）；手动压缩端点 `/ai/session/:id/compact` 直接输出 SSE。静默滚动无实时块，仅在刷新 / 重进会话时随历史回显。
@@ -267,14 +267,14 @@ func MustInvokeViper(i do.Injector) *viper.Viper { ... }
 - **手动压缩端点**：`POST /ai/session/:id/compact` 为 **SSE 流式**（请求体可选 `assistantMessageID` 指定折叠边界，不传保持全量语义），正常以流 EOF 收敛；越界 / 助手消息不存在沿用既有本地化 404（`ErrMessageNotFound` 语义）；摘要以脱管上下文（`context.WithoutCancel`）完成并落库，**客户端断连不影响持久化**。
 - **复用既有滚动摘要**：压缩即前缀折叠（`agent_sessions.summary` + `summary_upto_seq`）；摘要流式生成由 flash 档位模型 `Stream` 逐块产出。压缩**不删除**消息，只前移上下文起点；每次推进摘要（静默滚动或压缩）在同一事务内追加一条**压缩检查点**（表 `agent_session_compactions`，`summary` 经 crypto 加密、随会话与命名空间级联删除）。
 - **回滚感知的 start bound**：`TruncateMessagesFromUserMessage` 在删除消息的同一事务内，若截断点落在已压缩区间（`summary_upto_seq ≥` 截断起始 seq），恢复「`upto_seq` < 截断起始 seq」的最近检查点的摘要与游标，并作废 `upto_seq ≥` 截断点的检查点；无可用检查点时清空摘要、`summary_upto_seq` 置 0；压缩期间抽取的长期记忆**不受**回滚影响。
-- **会话删除为真实（硬）删除**：`DeleteSession` 经 `Unscoped` 硬删会话行，连同消息 / 交互 / 压缩检查点 / 长期记忆 / 挂起元数据 / checkpoint 一并整行删除（不再软删除）。
+- **会话删除为真实（硬）删除**：`DeleteSession` 经 `Unscoped` 硬删会话行，连同消息 / 交互 / 压缩检查点 / 长期记忆 / 挂起元数据 / checkpoint 一并整行删除。
 
 ### RAG 检索（内置工具编排）
 
-- **会话内检索改为内置工具**：不存在图内固定检索节点（旧五节点 `compose.Graph` 已随旧 agent 包删除），会话内的知识检索一律由内置工具 `knowledge_search` 按需发起——调用时机与查询语句由模型自行编排，可依上一轮结果改写查询多次调用。新增任何「模型按需取数」的能力都走同一范式（内置工具 + ADK 工具循环），不得回退为固定编排节点。
+- **会话内检索由内置工具发起**：不存在图内固定检索节点，会话内的知识检索一律由内置工具 `knowledge_search` 按需发起——调用时机与查询语句由模型自行编排，可依上一轮结果改写查询多次调用。新增任何「模型按需取数」的能力都走同一范式（内置工具 + ADK 工具循环），不得改用固定编排节点。
 - **工具入参仅 `query`**：`knowledge_search` 的入参 schema 只暴露 `query`（必填）；命名空间（`turns.ChatInput` / `agentkit.Request.NamespaceName`）与文档限定（`Request.DocIDs`）由本次回合上下文经 `tools.WithKnowledgeRuntime` 注入到 `internal/ai` 侧适配器（`knowledge.Searcher`），模型入参**不得**携带或改变租户/文档范围——这是多租户安全边界，topK / 融合 / 权重等沿用 `retrieval.*` 参数，模型同样不可越权。
 - **引用经采集器回传**：工具命中由运行期知识采集器（`internal/ai/knowledge/collector.go` 的 `Collector`，在 `turns` 构造回合上下文时创建、互斥锁保护）累积，回合收敛时由 `OnAgentEvents` 取 `binding.collector.Snapshot()` 写入运行结果（实时 `message.citations` 与 `agent_runs.citations` 同源）；禁止在工具 goroutine 内直接写共享状态。模型未调用工具时引用为空。
-- **参数治理**：单条命中内容截断沿用 `agent.retrievedDocSnippetLimit`（语义为 `knowledge_search` 单条命中截断长度）；`agent.retrievalSectionTitle` 已删除，用户消息不再内嵌检索知识段（只由业务数据段 + 提问段拼成）。
+- **参数治理**：单条命中内容截断沿用 `agent.retrievedDocSnippetLimit`（语义为 `knowledge_search` 单条命中截断长度）；用户消息只由业务数据段 + 提问段拼成，不内嵌检索知识段。
 - **父子索引（small-to-big，父块 = 整篇文档）**：`Retriever.Retrieve` 在重排得最终 TopK 后调用 `expandDocuments`——按 `document_id` 取回命中分块所属文档的整篇检索文本（`loadDocFullTexts`，按 `chunk_index` 升序拼接「标题路径 + 正文」），同文档仅保留首条命中并替换为整篇全文、标记 `RetrievalResult.Complete=true`，同文档其余命中删除。展开发生在重排之后：向量 / 关键词 / 重排都作用于语义聚焦的小分块，仅最终返回内容提升为整篇，无需改 schema 或通用分块器（表格的原子性保留）。
   - **整篇展开预算 `retrieval.expandDocLimit`**（rune 数，默认 26000）：按结果顺序**逐篇累计**展开，单篇超过该值或累计后超出该值的文档**退回分块**而非截断整篇；非正数关闭展开。默认值取「覆盖全部 199 篇生成文档（最大者 `http-transport/list` 约 25042 rune）」，与 `agent.maxToolResultBytes` 量级配套——若调低，须同步核验 `agent.maxToolResultBytes` 仍能容纳「整篇展开 + 其余分块命中」的工具结果 JSON，否则会在 `agentkit/middleware_tool.go` 处被二次截断成非法 JSON。
   - **`Complete` 表达「不再截断」**：为 true 时消费方一律原样返回、不做片段截断——`internal/ai/tools/knowledge.go` 的 `knowledge_search`（`hit.Complete` 时不走 `truncateSnippet`）、`internal/ai/knowledge/evaluate.go` 的 `evalSnippet` 均据此豁免 `SnippetLimit`。`Complete` 经 `schema.Document.MetaData` 与 `ToRetrievalResults` 往返，但**不参与线序列化**（`json:"-"`），前端契约不变。
@@ -291,16 +291,16 @@ func MustInvokeViper(i do.Injector) *viper.Viper { ... }
 ### 内置技能（Builtin Skills）
 
 - **`agent_skills` 注册行 + 代码正文、跨命名空间**：内置技能是 `agent_skills` 表中 `source='builtin'`、固定落在 `base.SystemNamespace` 的注册行——`name` / 明文 `description` / `enabled` 由 `002_fixtures.sql` 注入，`content` 为 NULL，技能正文由 `internal/ai/skill/builtin.go` 的 `BuiltinSkills` 代码注册表按 `name` 提供；与内置工具「`llm_tools` 注册行 + 代码实现」的组织方式同构。`source` 取值 `custom | builtin`（枚举类 `agentSkillSource`）。当前代码注册表登记了「周期报告技能共创」技能 `periodic_report_cocreate`（正文见 `internal/ai/skill/builtin_periodic_report_cocreate.go`，只覆盖日报/周报/月报类报告技能，涵盖周期与时间窗口、数据取数契约、指标口径、满分 100 的评分标准与最终创建指引；不承担通用技能共创）与「风险标签 Rego 规则共创」技能 `risk_tag_rego_rule`（正文见 `internal/ai/skill/builtin_risk_tag_rego_rule.go`，覆盖风险场景澄清、模型字段与数据能力核对、Rego 契约、validate 与 dry-run 验证、满分 100 的评分标准与审批后创建；不承担标签事件规则或通用 Rego 咨询）；新增内置技能必须同时追加一条 `BuiltinSkill` 与一条 fixture 注册行。`agent_skills.description` 为明文列，`content` 仍为加密列（内置行为 NULL）。
-- **统一技能选择 `skillID`**：内置与自定义技能都落在 `agent_skills` 并有行 ID，聊天请求与选择器一律用 `skillID` 表达一次选择，不再使用任何 `builtin:<name>` / `custom:<id>` 引用前缀。`AgentChatIn.skillID` 非 0 时技能须存在且启用（自定义技能还须属于当前命名空间），内置正文按行的 `name` 取自代码注册表。
+- **统一技能选择 `skillID`**：内置与自定义技能都落在 `agent_skills` 并有行 ID，聊天请求与选择器一律用 `skillID` 表达一次选择，不使用任何 `builtin:<name>` / `custom:<id>` 引用前缀。`AgentChatIn.skillID` 非 0 时技能须存在且启用（自定义技能还须属于当前命名空间），内置正文按行的 `name` 取自代码注册表。
 - **技能按轮次锚定、不绑定会话**：技能归属「一轮用户提问」而非 `agent_sessions`——同一会话的后续轮次可换用其他技能，也可不选技能。`turns` 在追加用户消息时把本轮 `SkillID` 与 `SkillName` 快照写入该行 `agent_messages.skill_id/skill_name`（仅用户消息有值），`turn.started` 的 `userMessage`、`/render` 的 `snapshot.message` 与消息列表出参一并回传，前端用户气泡据同一字段展示本轮技能（即时气泡与刷新后的历史气泡同源）。`skill_id` 可空且带外键 `REFERENCES agent_skills(id) ON DELETE SET NULL`——未选技能以 NULL 表达（模型层用 `*uint`，`ai.SkillIDColumn` / `ai.SkillIDFromColumn` 在 0 与 NULL 间转换），技能常规删除为软删除故历史引用保持；`skill_name` 是写入时的名称快照而非实时关联，技能后续重命名 / 停用 / 删除不影响历史展示；会话内不得再引入任何「整会话唯一技能」字段，也不得以 0 充当「无技能」外键值。
 - **技能写入能力与参数完整性**：AI 侧开放 `ai.skill.create`（写入）与 `ai.skill.detail`（只读），不开放 `ai.skill.update`——创建必须一次成功，不允许用更新接口补救半截正文。`periodicCapable`（是否可周期执行）、`inputFields`（输入字段）与 `fixedFields`（固定字段 / 固定参数）均由用户或调用方直接填写，平台不做模型评审：创建与更新接口整体覆盖这三个字段，并对周期技能强制要求「必须且只能有一个 `name=nowTime`、`type=date` 的输入字段」，同时要求固定参数包含 `timeOffset` 与 `timeWindow`。`api_invoke` 参数统一要求顶层 `complete: true`（与 `capability` / `params` / `pathParams` 同级），由模型在全部字段完整输出后置位；`prepareApiInvokeCall` 先 `json.Unmarshal` 原入参（截断参数会直接解析失败），再在能力 / 路径 / params 校验通过后检查该标志，缺失或为 false 时返回可回灌的错误文本，模型须重新发起同一能力的完整调用，平台不会挂起或执行半截参数。JSON 对象键序无语义，不得用正则假设 `complete` 位于参数末尾。不要假设 client 工具参数有固定字符上限：eino 会在内存中拼接完整流式参数后才进入工具；若模型提前结束，同一流中不存在后续 token，只能靠完整性标志识别并重试，不能靠「再组装一次」恢复。
-- **管理语义对齐内置工具**：技能列表同时返回当前命名空间的自定义技能与全局内置技能，内置行以 `source='builtin'` 直接表达只读语义（不再下发独立 readonly 字段）；内置技能可启停（`/:id/status`），但编辑（`/:id/update`）与批量删除（`/delete`）对内置行一律拒绝（删除为整批拒绝），前端不提供内置行的编辑/删除入口。前端来源列经 `enumLabelOf(agentSkillSource)` 渲染并以锁形图标标识只读。
+- **管理语义对齐内置工具**：技能列表同时返回当前命名空间的自定义技能与全局内置技能，内置行以 `source='builtin'` 直接表达只读语义（不下发独立 readonly 字段）；内置技能可启停（`/:id/status`），但编辑（`/:id/update`）与批量删除（`/delete`）对内置行一律拒绝（删除为整批拒绝），前端不提供内置行的编辑/删除入口。前端来源列经 `enumLabelOf(agentSkillSource)` 渲染并以锁形图标标识只读。
 - **单点装配与守卫**：内置技能以注册行（名称 / 明文描述 / 启停）为准、正文取自代码注册表，二者合入既有 `turns.ChatInput` 技能文本字段，复用「当前技能」提示词段，不改 `turns` / `agentkit` 契约；`validateBuiltinSkills` 在 `init` 期 fail-fast，`internal/ai/skill/builtin_test.go` 守卫代码注册表，`builtin_fixture_test.go` 双向守卫「代码注册表名 ↔ 系统命名空间 fixture 行名」，防止只加一侧。
 - **选择器合并语义**：`POST /api/v1/ai/skill/options` 先返回 `source='builtin'` 且已启用的注册行（`id` 升序，即 fixture 注入顺序），再返回当前命名空间已启用的自定义技能（`created_at` 倒序），不返回正文；停用的内置技能既不可选也不注入。
 
 ### 注释生成文档入 RAG（generated 分区）
 
-- **仅由命令行全量扫库更新、禁止人工维护**：叙述页由代码注释派生（`internal/docs` 的 `Registry()` 自动生成条目，经 `internal/docs.GeneratedNarrativeDocuments` 渲染），禁止人工维护第二份说明；运行期不再隐式写库，仅由 `zki sync docs` 走常规工具箱（DB + embedding）全量扫库同步，只入 RAG 不落盘（与「自省注入的知识库不可被随意修改」的既有约定一致）。
+- **仅由命令行全量扫库更新、禁止人工维护**：叙述页由代码注释派生（`internal/docs` 的 `Registry()` 自动生成条目，经 `internal/docs.GeneratedNarrativeDocuments` 渲染），禁止人工维护第二份说明；运行期不隐式写库，仅由 `zki sync docs` 走常规工具箱（DB + embedding）全量扫库同步，只入 RAG 不落盘（与「自省注入的知识库不可被随意修改」的既有约定一致）。
 - **固定写内置系统命名空间**：叙述页与原生接口目录同属代码声明的公开共享数据，`zki sync docs` 与 `zki sync apis` 一致，固定同步至 `base.SystemNamespace`（无 `--namespace` 参数），经 `base.NamespaceScope` 对所有命名空间的检索可见。
 - **分区隔离**：叙述页落在 `format='generated'`（`docconv.FormatGenerated`）的专用知识域，与人工业务文档分区隔离；同步（`SyncGeneratedDocs`，接收调用方传入的文档集与目标 format）只读写该分区，不得影响人工文档。
 - **幂等同步**：按新增 / 更新 / 删除差异计划幂等执行——正文未变的条目零写入（不重复向量化），条目下线即清理，连续两次执行且源码未变时第二次不产生任何写入。
@@ -313,20 +313,20 @@ func MustInvokeViper(i do.Injector) *viper.Viper { ... }
 - **fail-fast**：helper 的 `description`（单行中文用途，取自该接口处理器注释）去空白后为空即 panic；声明缺失用途的接口不允许进入 RAG。
 - **声明内容**：helper 在向 gin 注册 OPTIONS 元信息路由的同时，把「完整路径（`group.BasePath()` + 相对路径）、各方法入参 / 出参元信息、单行用途、RAG 开关」记入进程内注册表，键为 `(HTTP 方法, 完整路径)`，重复登记以最后一次为准，导出按（路径, 方法）确定性排序。
 - **RAG 开关**：`WithRagEnabled(bool)` 逐接口控制，缺省纳入；声明为不纳入的接口从同步文档集排除，下次同步时其 `native_api` 分区条目被幂等删除。
-- **离线装配**：[catalog.go](file:///Users/olin/Documents/workspace/golang/zhongkui/internal/manager/catalog.go) 的 `CollectApiCatalog()` / `CollectApiKnowledgeDocs()` 以空操作中间件构造最小 `views.RegisterContext`，在无 DB / Redis / Etcd 环境下取得与生产一致的目录；在线装配（`RouteRegister`）与离线装配必须共用同一份域注册清单 `registerViewRoutes(rc)`，新增 / 移除视图域只改该函数，避免两份清单漂移。
+- **离线装配**：[catalog.go](file:///Users/olin/Documents/workspace/golang/zhongkui/internal/manager/catalog.go) 的 `CollectApiCatalog()` / `CollectApiKnowledgeDocs()` 以 `/api/v1` 组 + 空操作访问控制链（`views.AccessControl`）完成最小注册，在无 DB / Redis / Etcd 环境下取得与生产一致的目录；在线装配（`RouteRegister`）与离线装配必须共用同一份域注册清单 `registerViewRoutes(v1, deps, access)`，新增 / 移除视图域只改该函数，避免两份清单漂移。
 - **RAG 分区**：接口知识落在专用分区 `docconv.FormatNativeApi`（值 `native_api`，已登记进 `documentFormat` 枚举并具备中英 label，见 [docconv.go](file:///Users/olin/Documents/workspace/golang/zhongkui/internal/pkg/docconv/docconv.go)），与叙述页分区 `generated` 及人工文档严格隔离；同步只读写本分区。
 - **子命令**：`zki sync apis`（[sync.go](file:///Users/olin/Documents/workspace/golang/zhongkui/internal/cmd/sync.go)）把注册期声明的接口目录渲染为 Markdown 知识文档后，复用 `Knowledge.SyncGeneratedDocs` 幂等同步到内置系统命名空间（`base.SystemNamespace`）的 `native_api` 分区——接口目录是代码声明的公开共享数据，故**不需要** `--namespace`；AI 运行时未启用时以本地化错误终止，不触碰数据；正文未变零写入，接口下线或退出 RAG 即清理。
 - **文档渲染形态（检索可读性约束）**：`renderApiKnowledgeDoc` 段落顺序固定为「用途 / 请求 / 请求示例 / 请求头入参 / 入参 / 响应头出参 / 出参 / 响应示例」，四类结构体节各自自包含（同一节内某类型只定义一次，跨节各自重复，便于分块检索时无需依赖整篇展开即可读到本节的类型定义）。每节渲染为「顶层字段表 + 具名嵌套类型子节」：子节标题为 `### <字段路径>（<类型全名>）`，字段路径对切片/数组追加 `[]`、map 追加 `{}`（如 `options[]`），递归展开深度上限 `nestedSectionMaxDepth`；`time.Time` 等标量结构体不展开，类型名集合防环。枚举列内联该枚举类全部取值（`<类名>：<值1>、<值2>`，未注册时退化为仅类名）；`Enum` / `EnumType` 与 `default` 均取自既有标签，不新增标签。
 - **示例生成必须确定性**：[catalog_example.go](file:///Users/olin/Documents/workspace/golang/zhongkui/internal/manager/views/catalog_example.go) 的 `BuildJSONExample` 逐字节幂等——示例正文参与文档内容摘要（HMAC-SHA256）比对，用 map 组装对象（遍历顺序随机）会导致每次同步都判定「内容已变更」而全量重嵌入。一律按结构体字段声明顺序手工拼装；取值只用类型化占位，不臆造业务样例——枚举字段取枚举类首个 value、有 `default` 标签取该默认值（注意 `utils.ParseScalar` 整数返回 `int`、浮点返回 `float64`，两者都要处理）、字符串 `"string"`、数值 `0`、布尔 `false`、`time.Time` 固定字面量、对象递归展开、数组取单元素示例；深度上限 `jsonExampleMaxDepth` + 类型名集合防环。
 - **预算分页（分块可读性约束）**：字段表与示例代码块按预算切分，使单个分块即可读到完整内容、无需依赖整篇展开——`writeFieldTable` 逐行累积，超 `fieldTableMaxRunes`（480 rune，含表头预算）即另起一张表（重复表头，保证每张表自包含）；`writeExampleSection` 经 `splitJSONExampleBlocks` 在顶层字段边界分组，每组收口为独立合法 JSON 对象且 ≤ `exampleBlockMaxRunes`（480 rune）。两处常量与切分逻辑须保持确定性（同一输入逐字节幂等）。已知不足：单个顶层 key 包裹巨型嵌套数组（如 `{"items":[...]}`）时无法在示例层继续拆分，此类示例依赖整篇展开交付。
-- **接口详情走 RAG**：接口目录经 `zki sync apis` 进入 `native_api` 分区后，模型查询接口用途与字段统一走 `knowledge_search` 的 `format=native_api`；不再维护第二份接口快照或专用描述工具。
+- **接口详情走 RAG**：接口目录经 `zki sync apis` 进入 `native_api` 分区后，模型查询接口用途与字段统一走 `knowledge_search` 的 `format=native_api`；不维护第二份接口快照或专用描述工具。
 
 ### AI 能力地图（capability）
 
 - **唯一声明点**：能力在视图层随接口声明，经 `views.WithCapability(...)` 写入接口目录；`views.CapabilityItems()` 从同一份目录派生能力快照。新增能力只改对应视图域的 `RegisterApi` / `RegisterListApi` 调用，禁止在提示词、前端或其他包另维护第二份清单。
-- **引用天然同源**：能力的 method/path 直接取自接口声明，不再手写；`internal/manager/catalog_capability_test.go` 强制校验 ID 唯一、字段齐备、访问性质合法，以及与接口目录一致。
+- **引用天然同源**：能力的 method/path 直接取自接口声明，不手写；`internal/manager/catalog_capability_test.go` 强制校验 ID 唯一、字段齐备、访问性质合法，以及与接口目录一致。
 - **只读优先、写入须审批**：能力地图以 `AccessRead` 为主；敏感、诊断或仅用于编辑器辅助的只读接口标为 `Invokable=false`（可被检索知晓但 `api_invoke` 拒绝）。写入能力只有在「客户端工具挂起 + 用户审批卡片」链路就绪后，才可标为 `AccessWrite` 且 `Invokable=true`；当前 `ai.skill.create`（技能创建）与 `tag.rule.create`（标签规则创建）按此登记，`tag.rule.validate` / `tag.rule.dry-run` / `tag.rule.model.metadata` / `tag.rule.functions` / `tag.rule.sqlite.meta` 因「风险标签 Rego 规则共创」需要闭环验证而开放为可调用只读能力，新增写能力或开放编辑器辅助接口须逐个评审。
-- **按需检索**：能力地图与每条能力明细经 `zki sync capabilities` 写入 `capability` 分区；模型判断平台能力时调用 `knowledge_search` 并传 `format=capability`。整张地图不再作为 system message 常驻，系统提示只附加一句固定的能力发现指引（`agentCapabilityHint`）。
+- **按需检索**：能力地图与每条能力明细经 `zki sync capabilities` 写入 `capability` 分区；模型判断平台能力时调用 `knowledge_search` 并传 `format=capability`。整张地图不作为 system message 常驻，系统提示只附加一句固定的能力发现指引（`agentCapabilityHint`）。
 - **运行期白名单**：`manager.RouteRegister` 在 `registerViewRoutes` 之后经 `Runtime.SetCapabilities` 注入能力快照，仅供 `api_invoke` 做可调用白名单校验（`Invokable` 单点决定，只读与写入能力均按此判定），不进入模型上下文。
 - **人机同源**：`zki create docs` 经 `manager.CollectCapabilities()` 生成 `docs/generated/reference/capability-map.md`，内容与 `capability` 分区的整体地图同源，禁止另写一份能力说明。
 - **能力知识分区**：`capability.KnowledgeDocs(manager.CollectCapabilities())` 生成「一篇整体地图 + 每条能力一篇明细」，`zki sync capabilities` 只写 `docconv.FormatCapability`（值 `capability`）分区；标题即稳定去重键，不得人工维护第二份能力说明。
@@ -340,10 +340,10 @@ func MustInvokeViper(i do.Injector) *viper.Viper { ... }
 - **物化不变量**：用户组的 `p` 行必须等于其关联角色权限模板的并集；系统组（`owner_namespace=system`）与共享组（`*`）物化在 `nsp="*"`，租户组物化在其归属命名空间。关联 / 取消角色、角色增删模板、角色 / 用户组删除都必须触发重新物化，差量幂等。
 - **单一写入口**：`p` / `g` 行一律经 Casbin 引擎写入；`p` 行只由物化服务（`admin` 包 `reconcile*` / `ReconcileAllGroups`）写入，禁止直接改表。新建用户只写 `users` 行，成员关系由调用方经引擎分配。
 - **创建即赋权**：`role/create` 可同时提交 `permissions`（`target` + `action` 列表），角色行与 `role_permissions` 在同一事务内写入，任一模板不存在或不可授予（同「防提权不变量」）即整体回滚；新角色尚无用户组引用，故创建不需要重新物化、也不需要广播策略变更。前端新建角色弹窗直接内嵌权限模板编辑，不要求「先建空角色再逐个添加」。
-- **仅认证路由不挂载授权**：`Authorize` 内不得按路径开“仅认证”例外；`/user/self` 与 `/admin/enum` 在注册时使用不含授权中间件的分组，仅认证接口不得注册权限模板。`OPTIONS` 元信息请求按「方法 + 登记」放行：只有经 `views.RegisterApi` / `RegisterListApi` 登记到 `internal/manager/metaroute` 的路径，`Authorize` 才直接返回通过；未登记的 `OPTIONS` 与其他请求一样走完整鉴权（fail-closed），避免把业务处理器挂到 `OPTIONS` 上绕过授权。CORS 预检则由 `secure.go` 的 CORS 中间件在进入业务分组前终止。
+- **仅认证路由不挂载授权**：`Authorize` 内不得按路径开“仅认证”例外；`/user/self` 与 `/admin/enum` 在注册时使用 `AccessControl.Authenticated` 链（不含授权中间件），仅认证接口不得注册权限模板。`OPTIONS` 元信息请求按「方法 + 登记」放行：只有经 `views.RegisterApi` / `RegisterListApi` 登记到 `internal/manager/metaroute` 的路径，`Authorize` 才直接返回通过；未登记的 `OPTIONS` 与其他请求一样走完整鉴权（fail-closed），避免把业务处理器挂到 `OPTIONS` 上绕过授权。CORS 预检则由 `secure.go` 的 CORS 中间件在进入业务分组前终止。
 - **命名空间来源与优先级**：当前命名空间按 HTTP 请求头（`X-Namespace`）→ 查询参数（默认 `namespace`）→ Cookie（默认 `namespace`）的顺序解析，请求头优先；请求体与列表筛选元信息不得承载当前命名空间。解析（`NamespaceMiddleware`）与校验（`TenantMiddleware`）分离：前者只提取，后者判定存在性与生命周期。
-- **租户路由访问控制链**：租户路由必须复用 `views.RegisterContext.TenantChain`（固定 system 的平台接口用 `SystemTenantChain`），以 `views.Chain.Append(域中间件...)` 追加本域依赖后展开传给 `gin.RouterGroup.Group`，禁止在 `register.go` 手写这组中间件或另造组合方法。链顺序固定为「命名空间提取 → 租户校验 → 认证（凭据在租户范围内自检）→ RBAC 策略注入 → 授权」。语义上只能在某个命名空间下执行的平台接口（`/admin/llm`（即 llm 域）、`etl`）使用 `SystemTenantChain`（其前缀为 `FixedNamespaceMiddleware`）：请求显式携带其他命名空间时在提取层直接以 `1411` 阻断，未携带则注入 `system`。
-- **视图依赖边界（注册期注入试点）**：与请求无关的静态依赖（数据库 / S3 / etcd / 管道 / 标签引擎 / AI 运行时等）以 `views.Deps` 在路由注册期注入，handler 用 `views.Bind(ctx.Deps, handler)` 绑定，请求期不再从上下文查找；请求级事实（用户 / 命名空间 / 租户状态 / 日志器 / 本地化器 / RBAC 引擎）仍经 `middlewares.GetXxx(c)` 取，两类不得混用。视图层全部业务域（`etl`、`plaintext`、`notification`、`datasource`、`tag`、`admin`、`ai`、`traffic`、`llm`、`user`）及全局 `features/list` 均已迁移；配置实例与依赖注入容器同属静态依赖，但不得以容器形式进入视图层：由 provider 层在启动期解析配置、构造探测登记表并组装领域管理器（如 `Deps.Health` 封装服务目录查询与依赖探测），视图层只消费成品实例，不得持有 viper 或 `do.Injector` 做请求期动态解析。新迁移的域复用同一 `views.Deps`，禁止再为静态依赖新增注入中间件。数据库依赖（`Deps.Core` 核心库 / `Deps.Raw` raw 库，类型均为 `views.DBDeps`）必须以 `DBDeps.Database(c)` 取用——它每次派生绑定当前请求上下文的会话；handler 不得直接持有 `*database.DB` 再自行 `WithContext`，以免漏绑定导致查询不随请求取消。静态依赖一律经 `Deps` 注入后，为数据库 / 管道 / 标签引擎 / 功能开关 / 消息池 / SQLite vtable 池等静态依赖注入请求上下文的中间件已全部移除，不得再新增。RBAC 策略同步器同样属静态依赖（`Deps.RbacSync`）：管理端写路径提交后把同步器显式传给 `middlewares.BroadcastRbacChange(c, sync, reason)`（`sync` 为 nil 时跳过广播），因此不再有「策略同步器注入」中间件；与请求绑定的只有 `*casbin.SyncedEnforcer`（`GetRbacPolicy`，由链注入、授权中间件消费）。
+- **访问控制链单一装配点**：全部鉴权链路固化为 `views.AccessControl` 的五条具名链，且只在 `manager.RouteRegister` 内定序——`Public`（无鉴权：公共接口）、`Login`（凭据签发：仅注入认证器，登录 / 刷新令牌）、`Authenticated`（仅认证、无租户：`/user/self`、`/admin/enum`）、`Tenant`（普通租户）、`SystemTenant`（固定 system 的平台接口）。业务域只按名引用（`group.Group(path, access.Tenant...)`；单条路由用 `access.Login.Then(handler)...`），禁止在 `register.go` 手写中间件、直接引用裸中间件实例或另造组合方法。租户链顺序固定为「命名空间提取 → 租户校验 → 认证（凭据在租户范围内自检）→ RBAC 策略注入 → 授权」。语义上只能在某个命名空间下执行的平台接口（`/admin/llm`（即 llm 域）、`etl`）使用 `SystemTenant`（其前缀为 `FixedNamespaceMiddleware`）：请求显式携带其他命名空间时在提取层直接以 `1411` 阻断，未携带则注入 `system`。超级管理员不单独成链：超管能力由 Casbin 通配模板（`*`）表达，平台级接口仍走 `SystemTenant` 的 RBAC 判定。
+- **视图依赖边界（注册期注入试点）**：与请求无关的静态依赖（数据库 / S3 / etcd / 管道 / 标签引擎 / AI 运行时等）以 `views.Deps` 在路由注册期注入，handler 用 `views.Bind(deps, handler)` 绑定，请求期直接使用；请求级事实（用户 / 命名空间 / 租户状态 / 日志器 / 本地化器 / RBAC 引擎）仍经 `middlewares.GetXxx(c)` 取，两类不得混用。视图层全部业务域（`etl`、`plaintext`、`notification`、`datasource`、`tag`、`admin`、`ai`、`traffic`、`llm`、`user`）及全局 `features/list` 共用同一 `views.Deps`；配置实例与依赖注入容器同属静态依赖，但不得以容器形式进入视图层：由 provider 层在启动期解析配置、构造探测登记表并组装领域管理器（如 `Deps.Health` 封装服务目录查询与依赖探测），视图层只消费成品实例，不得持有 viper 或 `do.Injector` 做请求期动态解析。禁止为静态依赖新增注入中间件。数据库依赖（`Deps.Core` 核心库 / `Deps.Raw` raw 库，类型均为 `views.DBDeps`）必须以 `DBDeps.Database(c)` 取用——它每次派生绑定当前请求上下文的会话；handler 不得直接持有 `*database.DB` 再自行 `WithContext`，以免漏绑定导致查询不随请求取消。不得为数据库 / 管道 / 标签引擎 / 功能开关 / 消息池 / SQLite vtable 池等静态依赖新增注入请求上下文的中间件。RBAC 策略同步器同样属静态依赖（`Deps.RbacSync`）：管理端写路径提交后把同步器显式传给 `middlewares.BroadcastRbacChange(c, sync, reason)`（`sync` 为 nil 时跳过广播）；与请求绑定的只有 `*casbin.SyncedEnforcer`（`GetRbacPolicy`，由链注入、授权中间件消费）。
 - **system 是平台命名空间**：平台用户组 / 角色归属 `system`，其 `p` 行与成员关系使用 `*`；`system` 不出现在命名空间管理列表与租户用户的切换器中，且禁止删除。`*` 只是匹配器通配值，不是命名空间。
 - **暂停（suspended）只停管理端，不停采集**：命名空间生命周期状态为 `active` / `suspended`，判定点是 `TenantMiddleware`（`NamespaceMiddleware` 只做提取）——`suspended` 时该命名空间的 HTTP 请求在认证之前按 `1409` 拒绝，并同时从 `authorization-info` 的可见集合与切换器中消失（`system` / `default` 不可暂停）。该拦截**不覆盖** gRPC Reporter（`Watch` / `Feedback` 只经访问密钥领域、访问密钥命名空间绑定与 RBAC，见 `reporter.authorizeCapturer`）、采集端与 pcap / 标签事件 / 通知等 worker：暂停期间采集与数据处理继续进行，用于保留现场证据。若将来需要「暂停即停采」，必须在 reporter 入口或 etcd 采集配置侧另加判定，不得假设现有状态字段已覆盖这些链路。
 - **owner_namespace 与多命名空间**：`users.owner_namespace` 决定账号级操作归属；`groups` / `roles.owner_namespace` 取 `system`、租户命名空间或 `*`（共享内置）。账号归属与成员关系分离，用户可同时属于多个命名空间的用户组，权限按请求命名空间生效。
@@ -462,7 +462,7 @@ func MustInvokeViper(i do.Injector) *viper.Viper { ... }
 - **统一枚举接口**：`POST /admin/enum/get`（按 `{type, lang}` 返回单类条目）与 `POST /admin/enum/list`（按 `lang` 返回全量类条目），出参条目均为 `{key, value, label}`，label 跟随请求语言。前端按（枚举类, 语言）组合缓存（`stores/enums.ts`），仅后端进程重启才可能更新，页面间不重复请求。
 - **前端消费契约**：类名常量集中在 `utils/enums.ts` 的 `EnumClass`；`enumFieldTypeOfMeta` 从 meta `bodyOutput` 取字段 `enumType`，`ensureEnum` / `enumEntriesOf` / `enumLabelOf`（value/key 双解析优先 value）/ `enumOptionsOf` 统一经枚举 store；表头/筛选（SearchTable.vue、AdaptiveCell.vue）与页面下拉一律按 `enumType` 定位枚举类，禁止手工维护选项字面量。通知模板 `t` 函数类感知：`t "<类名>" <key|value>` 优先按 value 匹配再按 key 匹配，经 `enum.<类名>.<key>` 渲染 label。
 - **目标模型枚举（tagRuleModel）**：Key 为 `tagengine.ModelKey` 推导的短展示键（camelCase，如 `httpTransport`），Value 为完整类型键（数据库存储语义，驱动 `WHERE model = ?` 匹配 tag_summings）；`TagEventRecordHit.Model` 落库存**完整类型键（value）**（`toEventHit` 直存 `hit.Model`、不做 value→key 预转换，与 `TagRule.Model` / `TagSumming.Model` / `TagEventCondition.Model` 一致），展示 label 由消费方经 `tagRuleModel` 枚举类按 `enum.tagRuleModel.<ModelKey>` 推导，通知模板 `t "tagRuleModel" .Model` 与展示经同一枚举类收敛；S3 明文查看接口的模型 `switch` 经 `tagengine.ModelKey` 幂等匹配（兼容完整类型键/枚举键两种入参）。禁止 snake_case 与完整类型键作为展示键双写。
-- **前端禁止声明枚举字面量**：枚举的取值集合、默认值与展示文案**一律由后端接口返回**，前端不得在任何文件中书写枚举取值数组或取值常量——包括 `const SLOT_ORDER = ["flash", "standard", "advanced", "embedding"]`（取值集合）与 `const DEFAULT_SLOT = "standard"`（默认值）这类形式。理由：字面量一旦落在前端就会与后端注册表/参数配置漂移（曾出现助手页把默认档位写死 `standard`，运维把参数 `agent.defaultSlot` 改为 `advanced` 后该页仍按 `standard` 生成）。取值集合与默认值经接口下发（搜索类走 `enumType` / 参数类走 `options` + `enumType` / 状态类走 `defaultSlot` 等），选项文案经 `enum.<类名>.<key>` 渲染，需要固定展示顺序时以接口返回顺序为准，前端不再自行排序。
+- **前端禁止声明枚举字面量**：枚举的取值集合、默认值与展示文案**一律由后端接口返回**，前端不得在任何文件中书写枚举取值数组或取值常量——包括 `const SLOT_ORDER = ["flash", "standard", "advanced", "embedding"]`（取值集合）与 `const DEFAULT_SLOT = "standard"`（默认值）这类形式。理由：字面量一旦落在前端就会与后端注册表/参数配置漂移。取值集合与默认值经接口下发（搜索类走 `enumType` / 参数类走 `options` + `enumType` / 状态类走 `defaultSlot` 等），选项文案经 `enum.<类名>.<key>` 渲染，需要固定展示顺序时以接口返回顺序为准，前端不自行排序。
 - **参数注册表的枚举取值**：参数注册表（`internal/ai` 的 `ParamSpec`）中取值空间属于某个枚举类的参数，必须同时声明 `Options`（封闭取值清单：可选项与写入校验的唯一来源，由枚举/业务注册表**派生**得出，禁止重复书写字面量）与 `EnumType`（枚举类名，仅供消费方按 `enum.<类名>.<key>` 渲染 label）；`param/list` 出参带 `enumType`，前端据此经枚举 store 渲染下拉项文案，未声明 `EnumType` 时字面量本身即文案（如 `retrieval.fusion`）。枚举类名与取值清单的一致性由 `internal/manager/views/llm/param_enum_test.go` 的守卫测试兜底。
 
 ### 字段校验标签（validator 自定义 tag）
@@ -492,7 +492,7 @@ func MustInvokeViper(i do.Injector) *viper.Viper { ... }
 - **目录按来源隔离（硬边界）**：`docs/generated/` 只由生成器写入，每个文件首行带 `DO NOT EDIT`；`docs/curated/` 只由人写入（AI 起草的初稿也归此目录）。生成器只能写 `docs/generated/`、`docs/index.md`、`docs/nav.json`，路径白名单与「覆盖前校验生成标记」由 `internal/docs/export.go` 的 `writeGenerated` 强制；CI 在生成后要求 `git diff --exit-code -- docs/curated` 为空。
 - **文档入口**：`zki create docs` 生成 `docs/index.md`（总目录 + 阅读路径 + 按角色索引）与 `docs/nav.json`（站点侧边栏与链接检查的机器可读大纲），链接相对 `docs/` 书写；项目根 `README.md` 是手写产品门面，生成器禁止写入；文档只维护中文，不提供英文版本。
 - **策展文档（AI 起草 + 人审校）**：`docs/curated/**` 每页必须带三行元信息头——`> 状态：草稿（AI 起草）` 或 `> 状态：已校对`、`> 责任人：@账号`、`> 依据：` 反引号包裹的仓库相对路径；状态为「已校对」且责任人明确才可合并。页面必须从 `docs/templates/` 的模板起草，模板中的「起草须知」必须在定稿前删除。策展页只写意图与取舍：字段表、接口签名、枚举取值、命令参数表一律链接生成页，禁止复制。
-- **单一事实来源**：概念与任务正文不再由 package 注释承载。package 注释只写「包职责 / 文件分工 / 边界 / 不变量」，任务步骤写入 `docs/curated/`；生成条目由注册表声明并在 `docs/generated/explanation/` 落盘，禁止手改。
+- **单一事实来源**：概念与任务正文写在 `docs/curated/`，package 注释只写「包职责 / 文件分工 / 边界 / 不变量」；生成条目由注册表声明并在 `docs/generated/explanation/` 落盘，禁止手改。
 - **投影页（Projection）**：正文由调用方按单一事实来源渲染，导出器只落盘并套用统一页头（分类固定为参考），输出必须位于 `generated/` 下；投影页不入 RAG；`Options.Projections` 为空时导出行为与不传时一致。
 - **每个包至多一条叙述条目**：同一包的 package 注释只对应一篇叙述页，避免同包多页内容重复、被 RAG 重复索引。
 - **导出与漂移检查**：`zki create docs`（`internal/cmd/docs.go`）一次导出叙述页、参考页、参考索引、`docs/index.md` 与 `docs/nav.json`；`zki create docs --check` 导出到临时目录并逐文件比对生成域，任何缺失、多余或内容不同都以非零退出（`scripts/check.sh docs`）。**抽取或生成失败不得静默**：出错必须经 `pterm.Error` 报错并返回错误使命令非零退出。
@@ -533,8 +533,8 @@ func MustInvokeViper(i do.Injector) *viper.Viper { ... }
 ### 数据源插件体系（Datasource）
 
 - **插件自注册**：新增数据源类型实现 `vtab.DatasourcePlugin` 并在该类型所在文件的 `init()` 调 `vtab.RegisterDatasourceType` 自注册（重复 Key panic，启动期快速失败），禁止按类型分发 switch 或维护平行类型清单。
-- **类型键唯一来源**：类型键常量（`DatasourceTypeRedis` 等，见 `internal/pkg/sqlitevtab/vtab/register.go`）是 `Datasource.Type` 的唯一来源，模型层不再复定义。
-- **schema 必填与预检边界**：表型数据源（mysql / postgres / clickhouse / sqlite_file）与 mongo 的 `schema` 必填，注册期不再自动自省；redis / etcd 结构固定由实现给出。`/datasource/test`、`/datasource/introspect` 为纯预检——不落库、不注册 vtable，失败置响应体而非 HTTP 5xx。
+- **类型键唯一来源**：类型键常量（`DatasourceTypeRedis` 等，见 `internal/pkg/sqlitevtab/vtab/register.go`）是 `Datasource.Type` 的唯一来源，模型层不重复定义。
+- **schema 必填与预检边界**：表型数据源（mysql / postgres / clickhouse / sqlite_file）与 mongo 的 `schema` 必填，注册期不做自动自省；redis / etcd 结构固定由实现给出。`/datasource/test`、`/datasource/introspect` 为纯预检——不落库、不注册 vtable，失败置响应体而非 HTTP 5xx。
 - **重载以存库 config 为准**：`Reload` / `SyncOne` 以存库 config 重调 `Pools.Register`；存量缺 `schema` 的行重载必然失败，需重建。
 - **命名空间隔离与池化**：每个命名空间独立 `SQLitePool`，vtable 以裸名 `{name}` 注册、凭据不串扰；第三方连接经 `internal/pkg/resourcepool` 句柄池化、取数即还，池 Key 不含密码。
 - **超集契约**：表型下推仅为优化，返回必须是真实匹配行的超集（由 sqlite 逐行复查）。
@@ -567,7 +567,7 @@ func MustInvokeViper(i do.Injector) *viper.Viper { ... }
 - **后端投影**：searcher 实现 `utils.FieldProjector`（`GetFields()` + `ResolveSelectColumns()`）；`BuildSearchDataQuery` 在解析出非空列时 `Select(columns...)`（count 不受影响），`BuildSearchQuery` 投影时在投影列尾追加 `COUNT(*) OVER() AS total` 以保持 total 契约。
 - **`ResolveSelectColumns` 语义**：`GetFields()` 为空 → 返回 nil（不投影）；白名单（`search.toml` 的 `selectFields`）为空 → 返回空列；否则按白名单解析（未知字段静默忽略、去重，白名单含 `id` 时恒含 `id`）。
 - **`selectFields` 完整性**：`search.toml` 中全部 `ListGet` 类型必须配置（fieldName 为 Out 的 JSON 键、column 为数据库列、含 `id`；`NetworkStackListGet` 无 `id`），且须覆盖该类型 Out 的全部 JSON 键，由视图层完整性测试（反射 `GetOptions().Fields` 与 Out 键集合双向比对）fail-closed 兜底。
-- **同行列禁止循环回填**：列表项字段凡取自**本行**的数据库列，必须写进该类型 `selectFields` 由 SQL 直接选列；禁止在 handler 中 `Find` 后用 `for` 循环为每条 item 赋值。原因：`ResolveSelectColumns` 会按白名单裁剪 `Select`，漏配的列不会被查出，循环补值不仅掩盖漏配，还常把「假定值」（如调用方命名空间）当真值返回。此前 `KnowledgeDocumentListGet.namespaceName` 即此误（漏配白名单 + 循环回填调用方命名空间），已改为白名单选列。
+- **同行列禁止循环回填**：列表项字段凡取自**本行**的数据库列，必须写进该类型 `selectFields` 由 SQL 直接选列；禁止在 handler 中 `Find` 后用 `for` 循环为每条 item 赋值。原因：`ResolveSelectColumns` 会按白名单裁剪 `Select`，漏配的列不会被查出，循环补值不仅掩盖漏配，还常把「假定值」（如调用方命名空间）当真值返回。
 - **跨行 / 聚合补全（允许，占位列）**：字段值不在本行（关联表名称、关联表聚合计数，如 `channelName`、`targetCount`）时，允许 handler 第二趟批量补全：去重外键 → 一次性 `IN` 查询 / `GROUP BY` 聚合 → map 回填，禁止逐条查询（N+1）。此类字段仍须在 `selectFields` 声明，`column` 取本表**真实存在**的列作占位（如 `channelName -> channel_id`、`targetCount -> id`），并在 `search.toml` 邻近处加注释说明「由处理器第二趟回填」。
 - **输出形态**：投影路径经 `utils.ProjectSearchItems[T]` / `utils.ProjectItemFields` 产出 `utils.SearchProjectedOut{total, items []map[string]any}`（每项键 = 请求字段 ∩ 白名单 ∪ `id`）；`SearchOptions.Fields` 经 `OPTIONS` 自省下发。
 - **流量三类型的 `id` 与详情**：`HttpTransport` / `PacketIPv4TCP` / `PacketIPv6TCP` 新增 `id`（`serializer.HexUUID`，写路径生成）；行详情 / 收藏样例 / 堆栈下钻改走 `POST /traffic/{type}/detail`（入参 `{namespace, id}`，未命中 404）拉全字段。
@@ -576,10 +576,10 @@ func MustInvokeViper(i do.Injector) *viper.Viper { ... }
 
 ### 列表关键词检索与安全边界
 
-- **条件恒 AND**：`filterBy` 的每一项、顶层 `keyword` 的 OR 组、handler 固定在 builder 上的安全 / 业务条件（命名空间、归属、用户、scope 等），三者之间恒为 AND。禁止任何“把 `filterBy` 平铺成 OR”的实现——宽条件会挤出窄条件，等于越权（历史 `greedy` 模式即此缺陷，已废弃）。
+- **条件恒 AND**：`filterBy` 的每一项、顶层 `keyword` 的 OR 组、handler 固定在 builder 上的安全 / 业务条件（命名空间、归属、用户、scope 等），三者之间恒为 AND。禁止任何“把 `filterBy` 平铺成 OR”的实现——宽条件会挤出窄条件，等于越权。
 - **关键词入参**：多列关键词检索统一走顶层 `keyword: {value, fields: [{name, action}]}`——每个 OR 条件自带动作；`fields` 为空表示全部白名单列（各取缺省动作）。由 `utils.injectKeywordGroup` 生成**单个带括号的 OR 组**再 AND 到既有条件；`name` 与 `action` 都必须命中该接口白名单（未知列、未在字段 `actions` 中声明的动作均静默忽略，与 `fields` 投影一致），`value` 去空白后为空则不注入条件。
 - **白名单来源**：可检索列由 `search.toml` 的 `filterByFields` 自动派生——仅收录 `fieldType = "string"` 且动作含 `ctn`/`ictn` 的字段，并把该字段声明的 `actions` 一并生成（`search-generate` 生成 `KeywordFields()` 与 `SearchOptions.KeywordFields`）；`fts`（tsvector 列）与仅 `eq` 的枚举 / 状态字符串不进入自由文本检索；关键词缺省动作为 `ctn`，仅声明 `ictn` 时回退 `ictn`。
-- **禁用 `greedy`**：生成的 `SearchIn` 不再有 `greedy` 字段；旧客户端携带该键会被 JSON 绑定忽略（fail-safe：搜索失效但不放宽范围），新增接口不得再引入同类“客户端可触发的 OR”契约。
+- **禁用 `greedy`**：生成的 `SearchIn` 不含 `greedy` 字段；携带该键的请求会被 JSON 绑定忽略（fail-safe：搜索失效但不放宽范围），新增接口不得再引入同类“客户端可触发的 OR”契约。
 - **安全条件写法**：安全 / 业务边界只能加在 builder 上（`db.Where(...)`），不得写入 `filterBy`；任何含 `OR` 的 `Where` 片段必须自身加括号（如 `Where("(a = ? OR b = ?)", ...)`），否则与外层 AND 组合时会被 SQL 优先级破坏（先例：`userVisibilitySQL`、`AgentSkillListGet` 可见性条件曾因裸 OR 导致过滤失效甚至详情命中错误用户）。
 - **回归测试**：`internal/pkg/utils/search_test.go` 的 `TestKeywordGroupSQL` 断言 SQL 形状；列表接口的隔离用例（命中他租户 / 他人数据必须 0 行，且携带 `greedy` 结果不变）覆盖 `admin_rbac_test.go`、`admin_group_test.go`、`ai/memory_test.go`，新增列表接口应补同类用例。
 
@@ -663,7 +663,7 @@ import type { App } from "vue";
 - 不设模型组层级：同属一个业务域的数据类型（如流量审计的 ipv4-tcp / ipv6-tcp / http-transport）是三个独立模型实体 `model.ipv4Tcp` / `model.ipv6Tcp` / `model.httpTransport`，与 `user`、`tagEventCondition` 等同级，各自含完整 `name` + `field` 子结构；组名（如 `traffic`）不得作为 model 下的中间层，页面级通用标签（如时间范围筛选）归入 `model.__base.field`
 - 字段键命名：一律与 API JSON 字段名对齐，采用开头小写驼峰命名法（`createdAt`、`sessionId`、`ipv4Src`、`reqHdrUserAgent`）；网络模型（`internal/models/network` 下 PacketIPv4TCP / PacketIPv6TCP / HttpTransport 等）的 Go json tag、前端语言包字段键、权限点模板（`plaintext:{crypto|s3}:{model}:{field}`）与明文查看接口的 field 参数必须使用同一套 camelCase 键，仅数据库列名（gorm `column` tag、ClickHouse SQL、`search.toml` 的 `column`）保留 snake_case
 - 块内可用 `# 注释` 对字段分组（如 `# ---- 列设置全量字段（默认隐藏）----`）
-- 禁止裸键：`model.<entity>` 下不得出现脱离 name/field/type 子结构的孤立键（曾出现 `model.network.httpTransport` 裸键，已并入 `model.httpTransport`）
+- 禁止裸键：`model.<entity>` 下不得出现脱离 name/field/type 子结构的孤立键（如 `model.network.httpTransport` 应写作 `model.httpTransport`）
 - 中英文语言文件结构必须一一对应，新增/删除/重命名键需同步维护
 
 ### Pinia Stores
@@ -756,7 +756,7 @@ export const useAppStore = defineStore("app", {
 - `vite-plugin-vuetify` **延迟注入**组件样式，注入位置在 `styles/main.scss` 之后；因此外层用**单个** `.zk-*` 类去覆盖 Vuetify 组件类（与 `.v-container` / `.v-card` 等同为单类权重）**不可靠**——同权重下后者胜出，声明会被静默吞掉。
 - 一律写成 `.v-application .zk-xxx`（现有先例：`.v-application .v-card`、`.v-application .zk-page-container`）。
 - 反例：`.zk-page-container { max-width: 1440px }` 会被 `.v-container` 的媒体查询 `max-width`（1280 / 1920 / 2560px）覆盖，令牌在视口 ≥ 1920px 时静默失效。
-- **例外——对话框 / 浮层内部禁止带 `.v-application` 前缀**：`VDialog` 内容经 `v-overlay-container` 挂载到 `body` 下，**不在 `.v-application` 祖先链内**，带前缀的选择器会完全不匹配（曾出现 `.v-application .zk-dialog-toolbar …` 静默失效，且同一原因导致对话框 `.v-card` 拿不到全局 hairline 描边）。这类规则改以**严格高于目标 Vuetify 规则的选择器权重**取胜，与注入顺序无关：如 `.zk-dialog-toolbar .v-toolbar__content`（0-2-0）覆盖 `.v-toolbar__content`（0-1-0）、`.zk-dialog-toolbar .v-toolbar__content > .v-toolbar-title`（0-3-0）覆盖 Vuetify 同构规则（0-2-0）。
+- **例外——对话框 / 浮层内部禁止带 `.v-application` 前缀**：`VDialog` 内容经 `v-overlay-container` 挂载到 `body` 下，**不在 `.v-application` 祖先链内**，带前缀的选择器会完全不匹配（该前缀会使对话框工具栏样式与全局 hairline 描边同时静默失效）。这类规则改以**严格高于目标 Vuetify 规则的选择器权重**取胜，与注入顺序无关：如 `.zk-dialog-toolbar .v-toolbar__content`（0-2-0）覆盖 `.v-toolbar__content`（0-1-0）、`.zk-dialog-toolbar .v-toolbar__content > .v-toolbar-title`（0-3-0）覆盖 Vuetify 同构规则（0-2-0）。
 
 量化边界：
 

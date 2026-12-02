@@ -364,7 +364,7 @@ func (l *genericSessionLoop[M]) genResume(ctx context.Context, _ *adk.TurnLoop[*
 }
 
 // agentRunOptions 为每次 agent run（新提问 / 审批续跑）生成独立的工具轮数闸门：
-// ADK 的剩余轮数会随检查点跨挂起累计，审批次数会把额度耗尽；改为每个 run 段重新计数后，
+// ADK 的剩余轮数会随检查点跨挂起累计，审批次数会把额度耗尽；因此每个 run 段重新计数，
 // 人工交互不消耗工具轮额度，纯自主循环仍受 agent.maxToolRounds 约束。
 func (l *genericSessionLoop[M]) agentRunOptions() []adk.AgentRunOption {
 	if rt := l.deps.Agents(); rt != nil {

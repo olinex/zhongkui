@@ -10,7 +10,7 @@ import (
 
 // 提示词模板与随模板注入的固定段落集中声明于此：可编辑提示词正文、业务现场、会话摘要、
 // 长期记忆与历史消息一律作为模板变量注入，代码侧的固定段落（能力发现指引、来源标注约定、
-// 内联下一步约定）只在模板内按条件出现。模板由 eino 的 GoTemplate 渲染，调用处不再以字符串
+// 内联下一步约定）只在模板内按条件出现。模板由 eino 的 GoTemplate 渲染，调用处不以字符串
 // 拼接方式组装消息；注入的变量值不会被二次解析，故管理员编辑的提示词即使包含 JSON 花括号也
 // 不会被误当作模板语法。
 const (
@@ -26,7 +26,7 @@ const (
 	agentQuestionSectionTitle = "## 用户提问"
 
 	// agentCapabilityHint 是随系统提示一并注入的能力发现指引：能力知识位于 capability 分区，
-	// 不再把整张能力地图常驻上下文。
+	// 整张能力地图不常驻上下文。
 	agentCapabilityHint = "判断平台是否具备某项能力、或用户意图对应哪个原生接口时，调用 knowledge_search 并传 format=capability；需要接口的精确入参、出参与字段含义时，传 format=native_api。"
 
 	// agentCitationHint 是随系统提示一并注入的来源标注约定：knowledge_search 每条命中带

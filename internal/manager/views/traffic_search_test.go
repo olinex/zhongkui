@@ -84,7 +84,7 @@ func TestIpv4TcpListGetSearchInBinding(t *testing.T) {
 		convey.So(c.ShouldBindBodyWithJSON(&in), convey.ShouldNotBeNil)
 	})
 
-	convey.Convey("请求体中的 namespace 不再作为过滤字段", t, func() {
+	convey.Convey("请求体中的 namespace 不作为过滤字段", t, func() {
 		body := `{
 			"page": 1,
 			"pageSize": 10,
@@ -109,7 +109,7 @@ func TestIpv4TcpListGetSearchInBinding(t *testing.T) {
 
 // TestNetworkStackListGetSearchInBinding 验证 HTTP 传输关联网络堆栈列表请求体与后端契约的一致性：
 // createdAt 与 traceId（流关联键）必填；timestamp 选填；sessionId/cli2Srv 为可选过滤项；
-// 当前命名空间由 X-Namespace 请求头注入，不再是搜索过滤字段。
+// 当前命名空间由 X-Namespace 请求头注入，不作为搜索过滤字段。
 func TestNetworkStackListGetSearchInBinding(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 

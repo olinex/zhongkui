@@ -101,7 +101,7 @@ func insertRevealRule(t *testing.T, db *database.DB, name, rego string) {
 }
 
 // insertRevealRuleWithFields 插入规则并显式指定已授权的 crypto.reveal 字段声明，
-// 用于模拟「历史规则未声明字段」等 fail-closed 场景。
+// 用于模拟「规则未声明字段」等 fail-closed 场景。
 func insertRevealRuleWithFields(t *testing.T, db *database.DB, name, rego string, fields []string) {
 	t.Helper()
 	rule := &tag.TagRule{
@@ -221,13 +221,13 @@ func TestRevealS3ObjectAuthorizer(t *testing.T) {
 }
 
 // TestRevealFieldScope 验证识别期只允许解密规则已声明的字段：
-// 历史规则（无声明）即使调用 crypto.reveal 也取不到明文，且不发起 S3 读取。
+// 未声明字段的规则即使调用 crypto.reveal 也取不到明文，且不发起 S3 读取。
 func TestRevealFieldScope(t *testing.T) {
 	Convey("crypto.reveal 的规则声明范围", t, func() {
 		Convey("未声明字段不可解密", func() {
 			loader := &fakeObjectLoader{contents: map[string]string{"default.body-key": "content"}}
 			engine, db := newRevealEngine(t, loader.load, 1024)
-			// 模拟历史规则：源码含 crypto.reveal，但声明集合为空（未经写入期授权）
+			// 模拟存量规则：源码含 crypto.reveal，但声明集合为空（未经写入期授权）
 			insertRevealRuleWithFields(t, db, "legacy", `package zki
 
 tags contains "legacy" if {

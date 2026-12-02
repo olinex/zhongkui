@@ -1,11 +1,11 @@
-// 本文件提供视图层通用的中间件链组合工具：把「公共访问控制链」与「各域追加的依赖中间件」
-// 以不可变拼接的方式组合，直接展开传给 gin.RouterGroup.Group，避免为每种组合单独包装方法。
+// 本文件提供视图层通用的中间件链类型：把访问控制中间件按语义顺序固定为一条链，
+// 各业务域注册路由时直接展开传给 gin.RouterGroup.Group。
 package views
 
 import "github.com/gin-gonic/gin"
 
-// Chain 是中间件链的组合单元。它只是 []gin.HandlerFunc 的具名类型，便于以 Append 语义复用
-// 前缀链：同一个前缀（如租户访问控制链）可被多个路由组各自追加领域中间件，互不影响。
+// Chain 是中间件链的具名切片类型。存在的意义是把「顺序即语义」的访问控制链
+// （如租户链）作为一个整体类型传递，避免注册函数散落裸切片。
 type Chain []gin.HandlerFunc
 
 // NewChain 用给定中间件（按执行顺序）创建一条链。
@@ -19,28 +19,17 @@ func NewChain(handlers ...gin.HandlerFunc) Chain {
 	return Chain(append([]gin.HandlerFunc(nil), handlers...))
 }
 
-// Append 返回「当前链 + handlers」的新链，不修改原链。
-// 复制而非原地 append：前缀链可能被多个路由组共享，原地追加会因底层数组复用互相污染。
+// Then 把处理函数接到链尾，返回「链 + 处理函数」的新链；调用方展开后交给
+// gin.RouterGroup.POST / GET（如 `access.Login.Then(handler)...`）。
+// 用于「单条路由挂链」的场景（登录 / 刷新令牌），避免在各域重复拼装中间件。
 //
 // 参数:
-//   - handlers: 追加到链尾的中间件（按执行顺序）
+//   - handler: 链尾的处理函数
 //
 // 返回值:
-//   - Chain: 追加后的新链；原链保持不变
-func (c Chain) Append(handlers ...gin.HandlerFunc) Chain {
-	if len(handlers) == 0 {
-		return c
-	}
-	next := make(Chain, 0, len(c)+len(handlers))
-	next = append(next, c...)
-	return append(next, handlers...)
-}
-
-// Handlers 返回链的底层切片副本。调用方通常直接对 Chain 展开（`chain...`），
-// 需要显式切片形态时（如存入结构体字段为 []gin.HandlerFunc）使用本方法。
-//
-// 返回值:
-//   - []gin.HandlerFunc: 中间件切片副本
-func (c Chain) Handlers() []gin.HandlerFunc {
-	return append([]gin.HandlerFunc(nil), c...)
+//   - Chain: 链 + 处理函数；原链保持不变
+func (c Chain) Then(handler gin.HandlerFunc) Chain {
+	sequence := make(Chain, 0, len(c)+1)
+	sequence = append(sequence, c...)
+	return append(sequence, handler)
 }

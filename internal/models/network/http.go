@@ -856,7 +856,7 @@ func NewHttpResponseHeaders(resp *http.Response) *HttpResponseHeaders {
 }
 
 // HttpRequestBody 表示HTTP请求正文信息
-// 包含HTTP请求的方法、主体内容和时间信息，头部字段已迁移至 HttpRequestHeaders
+// 包含HTTP请求的方法与主体内容，头部字段见 HttpRequestHeaders
 type HttpRequestBody struct {
 	// Method HTTP请求方法，如GET、POST、PUT、DELETE等
 	Method string `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"method"`
@@ -956,7 +956,7 @@ func NewHttpRequestBody(ctx context.Context, client *s3.S3Client, req *http.Requ
 }
 
 // HttpResponseBody 表示HTTP响应正文信息
-// 包含HTTP响应的主体内容和时间信息，头部字段已迁移至 HttpResponseHeaders
+// 包含HTTP响应的主体内容，头部字段见 HttpResponseHeaders
 type HttpResponseBody struct {
 	// RspBody 响应主体在 S3 中的对象键（经 s3crypto 序列化器封装），空值表示内容为空
 	RspBody serializer.S3Crypto `gorm:"type:String CODEC(ZSTD(3));serializer:s3crypto" json:"rspBody" s3crypto:"offset=61087,length=32"`

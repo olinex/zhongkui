@@ -374,7 +374,7 @@ type TagEventRecordHitRecordsOut struct {
 
 // TagEventRecordHitRecordsGet 处理标签事件记录命中条件原始数据反查的请求。
 // 入参由前端从标签事件详情透传（详情接口已校验事件记录归属当前命名空间），
-// 后端不再回查 TagEventRecordHit 与 TagEventRecord，仅按模型与 ID 列表从 raw 库查询明细行。
+// 后端仅按模型与 ID 列表从 raw 库查询明细行。
 // 查询附带 created_at 范围预筛：http_transports 按 toStartOfHour(created_at) 分区，
 // 时间范围限定后 ClickHouse 仅扫描命中分区，避免全表扫描。
 // 未知/未注册模型的命中返回空列表（200，命中模型为历史快照，目标模型注册表可能已变更）。

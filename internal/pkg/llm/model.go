@@ -23,7 +23,7 @@ const (
 )
 
 // ParseModelKind 解析并校验模型类型取值（忽略首尾空白；不区分大小写）：仅 chat / embedding
-// 为合法取值，其余取值返回英文错误。类型清单与取值规范化只在本包声明，调用方不再各自校验。
+// 为合法取值，其余取值返回英文错误。类型清单与取值规范化只在本包声明，调用方不各自校验。
 func ParseModelKind(value ModelKind) (ModelKind, error) {
 	switch kind := ModelKind(strings.ToLower(strings.TrimSpace(string(value)))); kind {
 	case ModelKindChat, ModelKindEmbedding:
@@ -48,7 +48,7 @@ const (
 
 // ParseAPIMode 解析并规范化接口形态取值（忽略首尾空白；不区分大小写）：空串取缺省值 chat（与
 // llm_models.api_mode 列默认值一致），chat / responses 合法，其余取值返回英文错误。形态清单与
-// 取值规范化只在本包声明，调用方不再各自校验并拼错误文案。
+// 取值规范化只在本包声明，调用方不各自校验并拼错误文案。
 func ParseAPIMode(value APIMode) (APIMode, error) {
 	mode := APIMode(strings.ToLower(strings.TrimSpace(string(value))))
 	switch mode {
@@ -75,7 +75,7 @@ func ValidateAPIMode(kind ModelKind, mode APIMode) error {
 }
 
 // ModelConfig 是一个模型端点的运行时配置快照，由 ai 运行时从模型注册表（llm_models）
-// 与档位绑定（llm_bindings）组装而来，是 LLM 接入配置的唯一事实来源（不再来自配置文件）。
+// 与档位绑定（llm_bindings）组装而来，是 LLM 接入配置的唯一事实来源。
 // 完整形状规则声明在视图层入口 In 结构体；本类型只保留构造客户端所需的端点三要素标签，
 // 供 validateEndpoint 在运行时边界 fail fast。
 type ModelConfig struct {

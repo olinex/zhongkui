@@ -7,7 +7,7 @@
 - [Variables](<#variables>)
 - [func CopySampleS3Objects\(c \*gin.Context, client \*s3.S3Client, model string, input map\[string\]any, uid string\) \(cleanup func\(\), err error\)](<#CopySampleS3Objects>)
 - [func DeleteSampleS3Objects\(ctx context.Context, client \*s3.S3Client, model string, input map\[string\]any\) error](<#DeleteSampleS3Objects>)
-- [func RegisterRoutes\(ctx \*views.RegisterContext\)](<#RegisterRoutes>)
+- [func RegisterRoutes\(group \*gin.RouterGroup, deps views.Deps, access views.AccessControl\)](<#RegisterRoutes>)
 - [func SampleBodyObjectKeys\(model string, input map\[string\]any\) \(map\[string\]string, error\)](<#SampleBodyObjectKeys>)
 - [func TagEventRecordBatchClose\(c \*gin.Context, deps views.Deps\)](<#TagEventRecordBatchClose>)
 - [func TagEventRecordDetailGet\(c \*gin.Context, deps views.Deps\)](<#TagEventRecordDetailGet>)
@@ -124,13 +124,13 @@ func DeleteSampleS3Objects(ctx context.Context, client *s3.S3Client, model strin
 DeleteSampleS3Objects 删除样例引用的 S3 body 对象。 仅删除样例专属前缀（s3.SamplePrefix）下的副本：input 由请求写入，可能被篡改成他人的 真实流量正文对象键，若不限制前缀，删除样例即可删掉任意对象（含其它租户正文）。 非该前缀的对象键直接跳过（不删除），保持「不存在即成功」的幂等语义。
 
 <a name="RegisterRoutes"></a>
-## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/register.go#L19>)
+## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/register.go#L22>)
 
 ```go
-func RegisterRoutes(ctx *views.RegisterContext)
+func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl)
 ```
 
-RegisterRoutes 注册 /api/v1/tag\-event 标签事件接口路由。 标签事件分类下的规则管理，与流量审计同级的独立分类； 后续标签事件记录、告警配置、告警记录等功能均在此分类下扩展。 认证 / RBAC / 命名空间等公共中间件挂在父组上继承；核心库 / raw 库 / S3 / SQLite vtable 池 / 标签引擎等静态依赖改由 views.Bind 在注册期注入，不再挂载注入中间件。
+RegisterRoutes 注册 /api/v1/tag\-event 标签事件接口路由。 标签事件分类下的规则管理，与流量审计同级的独立分类； 后续标签事件记录、告警配置、告警记录等功能均在此分类下扩展。 认证 / RBAC / 命名空间等公共中间件挂在父组上继承；核心库 / raw 库 / S3 / SQLite vtable 池 / 标签引擎等静态依赖经 views.Bind 在注册期注入。
 
 <a name="SampleBodyObjectKeys"></a>
 ## func [SampleBodyObjectKeys](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/s3_sample.go#L44>)
@@ -166,7 +166,7 @@ TagEventRecordDetailGet 处理获取标签事件记录详情的请求。 仅允�
 func TagEventRecordHitRecordsGet(c *gin.Context, deps views.Deps)
 ```
 
-TagEventRecordHitRecordsGet 处理标签事件记录命中条件原始数据反查的请求。 入参由前端从标签事件详情透传（详情接口已校验事件记录归属当前命名空间）， 后端不再回查 TagEventRecordHit 与 TagEventRecord，仅按模型与 ID 列表从 raw 库查询明细行。 查询附带 created\_at 范围预筛：http\_transports 按 toStartOfHour\(created\_at\) 分区， 时间范围限定后 ClickHouse 仅扫描命中分区，避免全表扫描。 未知/未注册模型的命中返回空列表（200，命中模型为历史快照，目标模型注册表可能已变更）。
+TagEventRecordHitRecordsGet 处理标签事件记录命中条件原始数据反查的请求。 入参由前端从标签事件详情透传（详情接口已校验事件记录归属当前命名空间）， 后端仅按模型与 ID 列表从 raw 库查询明细行。 查询附带 created\_at 范围预筛：http\_transports 按 toStartOfHour\(created\_at\) 分区， 时间范围限定后 ClickHouse 仅扫描命中分区，避免全表扫描。 未知/未注册模型的命中返回空列表（200，命中模型为历史快照，目标模型注册表可能已变更）。
 
 <a name="TagEventRecordListGet"></a>
 ## func [TagEventRecordListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/tag/tag_event_record.go#L122>)

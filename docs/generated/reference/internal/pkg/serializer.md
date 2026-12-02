@@ -1685,7 +1685,7 @@ Key 返回 S3 对象键；零值返回空字符串。
 func (s S3Crypto) MarshalJSON() ([]byte, error)
 ```
 
-MarshalJSON 将 S3Crypto 序列化为对象键字符串；零值输出空字符串， 与改造前「字段直接存对象键字符串」的 JSON 契约保持一致。
+MarshalJSON 将 S3Crypto 序列化为对象键字符串；零值输出空字符串， 使 JSON 表示与列内存储的对象键字符串一致。
 
 <a name="S3Crypto.String"></a>
 ### func \(S3Crypto\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/s3crypto.go#L39>)

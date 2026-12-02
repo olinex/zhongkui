@@ -216,7 +216,7 @@ func validateHeartbeatSeconds(seconds int32) error {
 }
 
 // leaseSeconds 返回 Feedback 租约的秒数：租约时长来自 [reporter.feedback].leaseDuration，
-// 由配置校验保证落在 1s~1h，故这里不再对客户端声明值做夹取。
+// 由配置校验保证落在 1s~1h，故这里不对客户端声明值做夹取。
 func (srv *ReporterService) leaseSeconds() int64 {
 	return int64(srv.feedbackLease / time.Second)
 }
