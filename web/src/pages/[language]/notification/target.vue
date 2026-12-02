@@ -441,7 +441,7 @@ const parseObjectValue = (raw: string): Record<string, unknown> | null => {
 };
 
 // 校验动态配置：返回「字段名 -> 错误文案」映射（无错误字段不在映射中），
-// 供各配置输入框以 error-messages 就地展示，替代原先的单条 alert 告警。
+// 供各配置输入框以 error-messages 就地展示。
 const validateConfig = (
   channelType: string,
   schema: NotificationChannelTypeField[],

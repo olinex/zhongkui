@@ -51,7 +51,7 @@ var eventTemplateSpecs = map[string]EventTemplateSpec{
 }
 
 // EventTemplateSpec 描述一个事件（Event）的默认通知模板元信息规格。
-// 标题/正文默认内容不再挂在此处：已迁至 i18n 语言文件（键 notify.<template>.title/.content，
+// 标题/正文默认内容位于 i18n 语言文件（键 notify.<template>.title/.content，
 // 见 internal/pkg/translate），发送渲染时若持久化模板行缺位，回退按该键查找。
 // 事件类型键（Event key）由注册表 map 的键承载，故本结构体不重复声明 Event 字段。
 type EventTemplateSpec struct {

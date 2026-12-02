@@ -7,9 +7,9 @@ Package vtab 是「数据源插件体系 + sqlite vtable」的落地层：在通
 
 ## 插件化注册机制
 
-数据源类型以 DatasourcePlugin 接口描述：类型键（Key）、前端配置的构造与反射（NewConfig / ConfigType）、连通性探活（TestConn）、表结构自省（IntrospectSchema）与带参注册（Register）， 另有不做连接的配置校验（ValidateConfig）。实现集中在各类型自己的 `.go` 文件内，并经 init 期 RegisterDatasourceType 自注册进进程级、并发安全的插件注册表。由此，新增一种数据源类型只需 实现该接口并自注册，即可被 registerInto / TestConn / IntrospectSchema / ValidateConfigJSON 统一驱动，无需再改动任何按类型分发的 switch 或维护一份平行的类型清单；DatasourceTypes / DatasourceTypeKeys 供枚举与诊断，UnregisterDatasourceType 供测试清理。类型键常量 （DatasourceTypeRedis 等）是 Datasource.Type 的唯一来源，模型层不再复定义。
+数据源类型以 DatasourcePlugin 接口描述：类型键（Key）、前端配置的构造与反射（NewConfig / ConfigType）、连通性探活（TestConn）、表结构自省（IntrospectSchema）与带参注册（Register）， 另有不做连接的配置校验（ValidateConfig）。实现集中在各类型自己的 `.go` 文件内，并经 init 期 RegisterDatasourceType 自注册进进程级、并发安全的插件注册表。由此，新增一种数据源类型只需 实现该接口并自注册，即可被 registerInto / TestConn / IntrospectSchema / ValidateConfigJSON 统一驱动，无需再改动任何按类型分发的 switch 或维护一份平行的类型清单；DatasourceTypes / DatasourceTypeKeys 供枚举与诊断，UnregisterDatasourceType 供测试清理。类型键常量 （DatasourceTypeRedis 等）是 Datasource.Type 的唯一来源，模型层不重复定义。
 
-当前支持的类型：redis（按 Config.Struct 暴露 string / hash / list / set / zset 之一）、mysql、 postgres、clickhouse（各以一张业务表为一张 vtable）、sqlite_file（前端上传 .db 文件）、etcd （key/value）、mongo（一个集合）。表型数据源（mysql / postgres / clickhouse / sqlite_file）与 mongo 的 schema 必须在配置中完整提供（前端经 /datasource/introspect 自省或手动填写，见各自的 `*Config.Schema`），注册时不再自动自省；redis 与 etcd 的结构固定，由实现直接给出。
+当前支持的类型：redis（按 Config.Struct 暴露 string / hash / list / set / zset 之一）、mysql、 postgres、clickhouse（各以一张业务表为一张 vtable）、sqlite_file（前端上传 .db 文件）、etcd （key/value）、mongo（一个集合）。表型数据源（mysql / postgres / clickhouse / sqlite_file）与 mongo 的 schema 必须在配置中完整提供（前端经 /datasource/introspect 自省或手动填写，见各自的 `*Config.Schema`），注册时不自动自省；redis 与 etcd 的结构固定，由实现直接给出。
 
 ## 注册与命名空间隔离
 

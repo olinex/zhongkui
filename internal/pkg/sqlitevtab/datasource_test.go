@@ -55,9 +55,6 @@ func TestValidateSchema(t *testing.T) {
 	})
 }
 
-// TestStaticDatasource 参考数据源的行迭代与 EOF 语义已随实现迁移至
-// vtab 子包（vtab/static_test.go）。
-
 // testStaticDatasource 测试用静态数据源：忽略下推约束、返回全部行。
 // 符合 Datasource 契约（过滤结果只需是真实匹配行的超集，正确性由 sqlite 侧
 // Omit=false 复查兜底），供池/vtable 行为测试复用，避免内部测试包因引用

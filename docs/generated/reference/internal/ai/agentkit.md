@@ -157,7 +157,7 @@ WithRunContext 在 Runner.Run 之前把运行上下文注入 ctx。GenModelInput
 <a name="Automation"></a>
 ## type [Automation](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/agentkit/automation.go#L12-L16>)
 
-Automation 是无人值守运行上下文：只在周期报告等后台运行中注入，使工具层不再依赖前端交互。
+Automation 是无人值守运行上下文：只在周期报告等后台运行中注入，使工具层不依赖前端交互。
 
 它携带回调函数，不可 gob 序列化，因此不得放入 agentkit.Request、turns.ChatItem 或任何会写入 checkpoint 的结构；它只通过 context 在单次运行内传递。
 
@@ -588,7 +588,7 @@ func (r *Runtime) CompressSession(ctx context.Context, session *modelsai.AgentSe
 
 CompressSession 执行一次流式上下文压缩：把 evicted 折叠进滚动摘要并落库，按需抽取长期记忆， 过程经 report 依次上报 compress\_start / compress\_delta / compress\_done。失败仅告警（上报 foldedCount=0 的 compress\_done），不返回错误、不推进游标。reason 取 auto / manual。 slot 为本次运行的有效档位，为空时依次回退到会话档位 session.TargetModel 与参数 agent.defaultSlot，据此取该档位的上下文容量。
 
-旧实现从会话存储读取压缩前占用作为度量；agentkit 的 Deps 不持有会话存储，故此签名版本以 tokensBefore=0 记录度量，需要真实占用时使用 CompressSessionWithMetrics。
+agentkit 的 Deps 不持有会话存储，读不到压缩前占用，故本方法以 tokensBefore=0 记录度量； 需要真实占用时使用 CompressSessionWithMetrics。
 
 <a name="Runtime.CompressSessionWithMetrics"></a>
 ### func \(\*Runtime\) [CompressSessionWithMetrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/agentkit/compaction.go#L109>)

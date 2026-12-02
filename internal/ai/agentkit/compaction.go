@@ -98,8 +98,8 @@ func (r *Runtime) RefreshSummaryWithMetrics(ctx context.Context, session *models
 // slot 为本次运行的有效档位，为空时依次回退到会话档位 session.TargetModel 与参数
 // agent.defaultSlot，据此取该档位的上下文容量。
 //
-// 旧实现从会话存储读取压缩前占用作为度量；agentkit 的 Deps 不持有会话存储，故此签名版本以
-// tokensBefore=0 记录度量，需要真实占用时使用 CompressSessionWithMetrics。
+// agentkit 的 Deps 不持有会话存储，读不到压缩前占用，故本方法以 tokensBefore=0 记录度量；
+// 需要真实占用时使用 CompressSessionWithMetrics。
 func (r *Runtime) CompressSession(ctx context.Context, session *modelsai.AgentSession, evicted []*modelsai.AgentMessage, reason string, slot modelsai.Slot, report contract.CompressReporter) *contract.CompactResult {
 	return r.CompressSessionWithMetrics(ctx, session, evicted, reason, slot,
 		contract.CompactionMetrics{TokensBefore: 0, FoldedCount: len(evicted)}, report)

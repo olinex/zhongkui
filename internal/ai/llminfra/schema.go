@@ -52,7 +52,7 @@ func ReconcileEmbeddingColumn(ctx context.Context, db *gorm.DB, dimensions int) 
 }
 
 // reconcileVectorColumns 是多列校准内核：按清单逐列判定并在维度不一致时改动该列；任一列出错
-// 即返回该错误（此前已完成的列不回滚），reconciled 表示至少一列被改动过。表/列不存在时该列
+// 即返回该错误（已完成的列不回滚），reconciled 表示至少一列被改动过。表/列不存在时该列
 // 静默跳过。
 func reconcileVectorColumns(
 	ctx context.Context,

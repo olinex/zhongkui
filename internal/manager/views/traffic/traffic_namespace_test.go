@@ -369,7 +369,7 @@ func TestHttpTransportNamespaceIsolation(t *testing.T) {
 	})
 }
 
-// TestTrafficListSearchInRejectsNamespaceFilter 静态断言：流量列表搜索类型不再暴露 namespace 过滤项。
+// TestTrafficListSearchInRejectsNamespaceFilter 静态断言：流量列表搜索类型不暴露 namespace 过滤项。
 func TestTrafficListSearchInRejectsNamespaceFilter(t *testing.T) {
 	Convey("流量列表搜索类型不包含 namespace 过滤项", t, func() {
 		var ipv4 views.Ipv4TcpListGetSearchIn

@@ -181,7 +181,7 @@ var RegexOperations = []string{regexOpTest, regexOpReplace}
 ```
 
 <a name="BuildSearchCondQuery"></a>
-## func [BuildSearchCondQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L394>)
+## func [BuildSearchCondQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L401>)
 
 ```go
 func BuildSearchCondQuery(db *database.DB, searcher SearcherIn) (*database.DB, error)
@@ -194,7 +194,7 @@ BuildSearchCondQuery 构建仅含过滤条件的查询前缀（无排序/分页/
 以独立 Session 隔离构建链：GORM 的 clone:0 实例上 Where 会原地追加条件， 若调用方复用同一 db 实例先后构建 count 与 data 两条链，条件会被重复注入。
 
 <a name="BuildSearchCountQuery"></a>
-## func [BuildSearchCountQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L410>)
+## func [BuildSearchCountQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L417>)
 
 ```go
 func BuildSearchCountQuery(db *database.DB, searcher SearcherIn) (*database.DB, error)
@@ -203,7 +203,7 @@ func BuildSearchCountQuery(db *database.DB, searcher SearcherIn) (*database.DB, 
 BuildSearchCountQuery 构建合并搜索查询（过滤 \+ 字段投影 \+ 排序 \+ 分页）。 单查询同时返回行数据与总数列（SELECT 恒含 COUNT\(\*\) OVER\(\) AS total）， 供 PostgreSQL 等无窗口函数物化问题的列表接口使用。
 
 <a name="BuildSearchDataQuery"></a>
-## func [BuildSearchDataQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L430>)
+## func [BuildSearchDataQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L437>)
 
 ```go
 func BuildSearchDataQuery(db *database.DB, searcher SearcherIn) (*database.DB, error)
@@ -430,7 +430,7 @@ func ParseScalar(kind ScalarKind, literal string) (any, error)
 ParseScalar 把文本字面量按 kind 解析为强类型值（string→string、int→int、 float→float64、bool→bool）。数值与布尔类型先修剪首尾空白（宽容直接手改库内数据的情形）， 字符串类型不修剪；解析失败或 kind 未知时返回英文错误。
 
 <a name="ProcessJSON"></a>
-## func [ProcessJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/data.go#L75>)
+## func [ProcessJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/data.go#L74>)
 
 ```go
 func ProcessJSON(operation, text, path string, indent int) (any, error)
@@ -439,7 +439,7 @@ func ProcessJSON(operation, text, path string, indent int) (any, error)
 ProcessJSON 按 operation（validate / format / minify / query）处理 JSON 文本并返回对应结果 （JSONValidateResult / JSONTextResult / JSONQueryResult）。operation 先去除首尾空白；操作非法、 format 缩进越界、非法 JSON 或非法查询路径时返回英文错误（工具名前缀由适配器补齐）。indent 为 0 时取 DefaultJSONIndent。validate 对非法文本不视为失败，而是返回 Valid=false 与错误文本。
 
 <a name="ProjectItemFields"></a>
-## func [ProjectItemFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L627>)
+## func [ProjectItemFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L634>)
 
 ```go
 func ProjectItemFields(out any, fields []string) map[string]any
@@ -448,7 +448,7 @@ func ProjectItemFields(out any, fields []string) map[string]any
 ProjectItemFields 按 JSON 键从列表输出项结构体中提取字段值，返回投影 map \- 仅提取 fields 命中的 JSON 键；不强制包含 "id" 字段（前端未请求时不输出） \- 跳过 json:"\-" 字段与未知键；支持匿名嵌入结构体字段展开 \- 反射字段索引按 reflect.Type 缓存（sync.Map），避免重复遍历
 
 <a name="ProjectSearchItems"></a>
-## func [ProjectSearchItems](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L663>)
+## func [ProjectSearchItems](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L670>)
 
 ```go
 func ProjectSearchItems[T any](rows []T, searcher ProjectorSearcher, newOut func(*T) any) []map[string]any
@@ -457,7 +457,7 @@ func ProjectSearchItems[T any](rows []T, searcher ProjectorSearcher, newOut func
 ProjectSearchItems 将行列表按请求字段投影为 map 项列表 rows: 查询行（模型行或 Out 结构体）；searcher: 搜索入参（提供请求字段与投影白名单） newOut: 全字段映射函数（行 → 列表 Out，可为恒等函数） 请求字段为空时回退到全部白名单字段（GetOptions\(\).Fields）， 保证前端未指定 fields 时默认返回白名单全集，视图层无需自行判断。
 
 <a name="RunDatetimeCalc"></a>
-## func [RunDatetimeCalc](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/datetime.go#L98>)
+## func [RunDatetimeCalc](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/datetime.go#L97>)
 
 ```go
 func RunDatetimeCalc(in DatetimeCalcInput) (any, error)
@@ -466,7 +466,7 @@ func RunDatetimeCalc(in DatetimeCalcInput) (any, error)
 RunDatetimeCalc 按 operation 分派 datetime\_calc 的各操作，返回 DatetimePointResult（now / convert / add）或 DatetimeDiffResult（diff）。operation 非法时返回英文错误（工具名前缀由适配器补齐）。
 
 <a name="RunRegex"></a>
-## func [RunRegex](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/text.go#L77>)
+## func [RunRegex](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/text.go#L76>)
 
 ```go
 func RunRegex(operation, pattern, text, replacement string, global bool) (any, error)
@@ -499,7 +499,7 @@ Unique 按出现顺序返回 values 去重后的切片；nil 输入返回空切�
 - \[\]T: 去重后的切片，保持首次出现的顺序
 
 <a name="BaseConvertResult"></a>
-## type [BaseConvertResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/math.go#L263-L268>)
+## type [BaseConvertResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/math.go#L262-L267>)
 
 BaseConvertResult 是进制转换成功时返回的载荷。
 
@@ -513,7 +513,7 @@ type BaseConvertResult struct {
 ```
 
 <a name="ConvertBase"></a>
-### func [ConvertBase](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/math.go#L273>)
+### func [ConvertBase](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/math.go#L272>)
 
 ```go
 func ConvertBase(value string, fromBase, toBase int) (BaseConvertResult, error)
@@ -522,7 +522,7 @@ func ConvertBase(value string, fromBase, toBase int) (BaseConvertResult, error)
 ConvertBase 把 value（fromBase 进制下的整数表示，可带前导负号）转换为 toBase 进制并返回 BaseConvertResult。fromBase / toBase 须在 2..36 之间；value 去空白后为空或对源进制非法时 返回英文错误。
 
 <a name="BaseItemOut"></a>
-## type [BaseItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L453-L457>)
+## type [BaseItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L460-L464>)
 
 BaseItemOut 定义了基础输出项结构 包含所有实体共有的字段
 
@@ -535,7 +535,7 @@ type BaseItemOut struct {
 ```
 
 <a name="BaseSoftDeleteItemOut"></a>
-## type [BaseSoftDeleteItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L461-L464>)
+## type [BaseSoftDeleteItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L468-L471>)
 
 BaseSoftDeleteItemOut 定义了软删除基础输出项结构 在 BaseItemOut 基础上添加了删除时间字段
 
@@ -547,7 +547,7 @@ type BaseSoftDeleteItemOut struct {
 ```
 
 <a name="BaseTotalOut"></a>
-## type [BaseTotalOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L468-L470>)
+## type [BaseTotalOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L475-L477>)
 
 BaseTotalOut 定义了基础总数输出结构 用于嵌入到其他输出结构中
 
@@ -558,7 +558,7 @@ type BaseTotalOut struct {
 ```
 
 <a name="BaseTotalOut.GetTotal"></a>
-### func \(\*BaseTotalOut\) [GetTotal](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L474>)
+### func \(\*BaseTotalOut\) [GetTotal](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L481>)
 
 ```go
 func (o *BaseTotalOut) GetTotal() uint
@@ -567,7 +567,7 @@ func (o *BaseTotalOut) GetTotal() uint
 GetTotal 获取总数 返回值：总数
 
 <a name="CSVParseResult"></a>
-## type [CSVParseResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/data.go#L224-L237>)
+## type [CSVParseResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/data.go#L223-L236>)
 
 CSVParseResult 是 ParseCSV 成功时返回的载荷：header / rows 无数据时为空数组而非 null；rowCount 为数据行数（不含表头），columnCount 为列数。
 
@@ -589,7 +589,7 @@ type CSVParseResult struct {
 ```
 
 <a name="ParseCSV"></a>
-### func [ParseCSV](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/data.go#L242>)
+### func [ParseCSV](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/data.go#L241>)
 
 ```go
 func ParseCSV(text, delimiter string, hasHeader bool) (CSVParseResult, error)
@@ -598,7 +598,7 @@ func ParseCSV(text, delimiter string, hasHeader bool) (CSVParseResult, error)
 ParseCSV 用 delimiter（为空时取 DefaultCSVDelimiter，须为单个字符）解析 CSV 文本，按 hasHeader 决定首行是否作为表头，返回 CSVParseResult。分隔符非单字符或 CSV 语法非法（如引号不闭合）时返回 英文错误（工具名前缀由适配器补齐）。
 
 <a name="DatetimeCalcInput"></a>
-## type [DatetimeCalcInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/datetime.go#L77-L94>)
+## type [DatetimeCalcInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/datetime.go#L76-L93>)
 
 DatetimeCalcInput 汇集 datetime\_calc 的全部入参，供 RunDatetimeCalc 按 operation 分派。
 
@@ -624,7 +624,7 @@ type DatetimeCalcInput struct {
 ```
 
 <a name="DatetimeDiffResult"></a>
-## type [DatetimeDiffResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/datetime.go#L67-L74>)
+## type [DatetimeDiffResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/datetime.go#L66-L73>)
 
 DatetimeDiffResult 是 diff 返回的载荷：两个时间点之差。
 
@@ -640,7 +640,7 @@ type DatetimeDiffResult struct {
 ```
 
 <a name="DatetimePointResult"></a>
-## type [DatetimePointResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/datetime.go#L41-L64>)
+## type [DatetimePointResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/datetime.go#L40-L63>)
 
 DatetimePointResult 是 now / convert / add 返回的载荷：一个时间点在目标时区下的各字段拆解，便于 模型直接引用。
 
@@ -672,7 +672,7 @@ type DatetimePointResult struct {
 ```
 
 <a name="EncodeConvertResult"></a>
-## type [EncodeConvertResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/encoding.go#L126-L133>)
+## type [EncodeConvertResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/encoding.go#L125-L132>)
 
 EncodeConvertResult 是 EncodeConvert 成功时返回的载荷。
 
@@ -688,7 +688,7 @@ type EncodeConvertResult struct {
 ```
 
 <a name="EncodeConvert"></a>
-### func [EncodeConvert](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/encoding.go#L138>)
+### func [EncodeConvert](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/encoding.go#L137>)
 
 ```go
 func EncodeConvert(scheme, operation, text string) (EncodeConvertResult, error)
@@ -714,7 +714,7 @@ type EnumOption struct {
 ```
 
 <a name="FieldProjector"></a>
-## type [FieldProjector](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L103-L106>)
+## type [FieldProjector](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L110-L113>)
 
 FieldProjector 可选接口：列表请求支持字段投影 实现此接口的类型可指定查询返回的字段列表
 
@@ -726,7 +726,7 @@ type FieldProjector interface {
 ```
 
 <a name="FilterByItem"></a>
-## type [FilterByItem](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L82-L87>)
+## type [FilterByItem](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L89-L94>)
 
 FilterByItem 定义了过滤项的接口 实现此接口的类型可以提供过滤所需的字段信息
 
@@ -766,7 +766,7 @@ type FilterByOptionItem struct {
 ```
 
 <a name="HashResult"></a>
-## type [HashResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/encoding.go#L48-L55>)
+## type [HashResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/encoding.go#L47-L54>)
 
 HashResult 是 Hash 成功时返回的载荷：摘要的十六进制与小写 base64 两种表示。
 
@@ -782,7 +782,7 @@ type HashResult struct {
 ```
 
 <a name="Hash"></a>
-### func [Hash](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/encoding.go#L59>)
+### func [Hash](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/encoding.go#L58>)
 
 ```go
 func Hash(input, algorithm string) (HashResult, error)
@@ -791,7 +791,7 @@ func Hash(input, algorithm string) (HashResult, error)
 Hash 对 UTF\-8 文本 input 以 algorithm 指定的算法计算摘要并返回 HashResult。algorithm 先去除首尾 空白；算法越界或文本为空时返回英文错误（工具名前缀由适配器补齐）。
 
 <a name="JSONQueryResult"></a>
-## type [JSONQueryResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/data.go#L60-L69>)
+## type [JSONQueryResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/data.go#L59-L68>)
 
 JSONQueryResult 是 json 工具 query 操作返回的载荷：命中时 value 为任意 JSON 值（未命中时省略）。 Value 用 json.RawMessage 承载，以便正确区分「未命中」（省略）与命中且值为 null / 0 / false / "" 等零值（仍需输出）。
 
@@ -809,7 +809,7 @@ type JSONQueryResult struct {
 ```
 
 <a name="JSONTextResult"></a>
-## type [JSONTextResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/data.go#L50-L55>)
+## type [JSONTextResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/data.go#L49-L54>)
 
 JSONTextResult 是 json 工具 format / minify 操作返回的载荷。
 
@@ -823,7 +823,7 @@ type JSONTextResult struct {
 ```
 
 <a name="JSONValidateResult"></a>
-## type [JSONValidateResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/data.go#L40-L47>)
+## type [JSONValidateResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/data.go#L39-L46>)
 
 JSONValidateResult 是 json 工具 validate 操作返回的载荷：合法时 error 省略。
 
@@ -839,7 +839,7 @@ type JSONValidateResult struct {
 ```
 
 <a name="JsonDiffEntry"></a>
-## type [JsonDiffEntry](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/text.go#L167-L176>)
+## type [JsonDiffEntry](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/text.go#L166-L175>)
 
 JsonDiffEntry 是单条差异：路径、类型与两侧取值。added 的左值与 removed 的右值为 null。
 
@@ -857,7 +857,7 @@ type JsonDiffEntry struct {
 ```
 
 <a name="JsonDiffResult"></a>
-## type [JsonDiffResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/text.go#L179-L186>)
+## type [JsonDiffResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/text.go#L178-L185>)
 
 JsonDiffResult 是 json\_diff 返回的载荷：differences 按路径确定性排列（无差异时为空数组）。
 
@@ -873,7 +873,7 @@ type JsonDiffResult struct {
 ```
 
 <a name="DiffJSON"></a>
-### func [DiffJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/text.go#L190>)
+### func [DiffJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/text.go#L189>)
 
 ```go
 func DiffJSON(left, right string) (JsonDiffResult, error)
@@ -882,44 +882,51 @@ func DiffJSON(left, right string) (JsonDiffResult, error)
 DiffJSON 比较两段 JSON 文本的结构化差异：对象按键比较（缺失 / 新增 / 值变），数组按下标比较（长度 差视为新增 / 删除），标量直接比较。任一侧非法 JSON 时返回英文错误（工具名前缀由适配器补齐）。
 
 <a name="KeywordField"></a>
-## type [KeywordField](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L60-L64>)
+## type [KeywordField](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L64-L71>)
 
 KeywordField 一个可参与关键词检索的白名单列。 Name 为请求侧字段名（camelCase），Column 为数据库列名，Actions 为该列允许的过滤动作； 由生成器从支持包含匹配的 string 类型过滤字段派生。
 
 ```go
 type KeywordField struct {
-    Name    string
-    Column  string
+    // Name 请求侧字段名（camelCase）
+    Name string
+    // Column 数据库列名
+    Column string
+    // Actions 该列允许的过滤动作集合
     Actions []string
 }
 ```
 
 <a name="KeywordFieldQuery"></a>
-## type [KeywordFieldQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L52-L55>)
+## type [KeywordFieldQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L54-L59>)
 
 KeywordFieldQuery 关键词 OR 组中的单个条件：Name 为白名单列名，Action 为该列允许的过滤动作 （缺省取字段缺省动作；未在字段 actions 中声明的动作会被忽略）。
 
 ```go
 type KeywordFieldQuery struct {
-    Name   string `json:"name" mapstructure:"name" binding:"required,max=64"`
+    // Name 白名单列名
+    Name string `json:"name" mapstructure:"name" binding:"required,max=64"`
+    // Action 该列允许的过滤动作，留空取字段缺省动作
     Action string `json:"action" mapstructure:"action" binding:"omitempty,max=16"`
 }
 ```
 
 <a name="KeywordQuery"></a>
-## type [KeywordQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L45-L48>)
+## type [KeywordQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L45-L50>)
 
 KeywordQuery 一次多列关键词检索的请求：Value 为关键字，Fields 为限定的「列 \+ 动作」列表 （为空表示全部白名单列，动作取字段缺省动作）。组内条件以 OR 连接， 但整体与 filterBy 及调用方固定条件之间恒为 AND。
 
 ```go
 type KeywordQuery struct {
-    Value  string               `json:"value" mapstructure:"value" binding:"max=256"`
+    // Value 搜索关键字，最长 256 字符
+    Value string `json:"value" mapstructure:"value" binding:"max=256"`
+    // Fields 限定的「列 + 动作」条件，为空表示全部白名单列，最多 32 项
     Fields []*KeywordFieldQuery `json:"fields" mapstructure:"fields" binding:"max=32,dive"`
 }
 ```
 
 <a name="LinearSystemSolution"></a>
-## type [LinearSystemSolution](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/equation.go#L413-L424>)
+## type [LinearSystemSolution](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/equation.go#L412-L423>)
 
 LinearSystemSolution 是线性方程组求解成功时返回的载荷：SolutionType 取 unique|infinite|none； unique 给 solution，infinite 给 particular 与 nullspace，none 时各向量为空。
 
@@ -939,7 +946,7 @@ type LinearSystemSolution struct {
 ```
 
 <a name="SolveLinearSystem"></a>
-### func [SolveLinearSystem](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/equation.go#L429>)
+### func [SolveLinearSystem](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/equation.go#L428>)
 
 ```go
 func SolveLinearSystem(a [][]float64, b []float64, tolerance float64) (LinearSystemSolution, error)
@@ -948,7 +955,7 @@ func SolveLinearSystem(a [][]float64, b []float64, tolerance float64) (LinearSys
 SolveLinearSystem 求解线性方程组 a x = b。a 为系数矩阵（按行给出，必须为方阵），b 为常数列 向量。返回解的类型（unique / infinite / none）、矩阵 A 的秩，以及相应的解向量、特解与零空间基 向量。容差非正、矩阵为空 / 非方阵或 b 长度不符时返回英文错误。
 
 <a name="MathEvalResult"></a>
-## type [MathEvalResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/math.go#L108-L113>)
+## type [MathEvalResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/math.go#L107-L112>)
 
 MathEvalResult 是表达式求值成功时返回的载荷：result 为求值结果（数字统一为 float64， 布尔保持 bool），expression 为原表达式。
 
@@ -962,7 +969,7 @@ type MathEvalResult struct {
 ```
 
 <a name="EvalMathExpression"></a>
-### func [EvalMathExpression](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/math.go#L118>)
+### func [EvalMathExpression](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/math.go#L117>)
 
 ```go
 func EvalMathExpression(expression string) (MathEvalResult, error)
@@ -971,7 +978,7 @@ func EvalMathExpression(expression string) (MathEvalResult, error)
 EvalMathExpression 对单个算术/逻辑表达式求值并返回 MathEvalResult。表达式先去除首尾空白， 为空则返回错误；语法非法、求值失败或结果类型不可序列化时返回英文错误。结果中的 expression 为去空白后的表达式。
 
 <a name="NonlinearSolution"></a>
-## type [NonlinearSolution](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/equation.go#L901-L910>)
+## type [NonlinearSolution](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/equation.go#L900-L909>)
 
 NonlinearSolution 是非线性方程组求解成功时返回的载荷：solution 为变量名到解的映射，residual 为各方程绝对值残差的最大值，converged 表示是否在迭代上限内收敛。
 
@@ -989,7 +996,7 @@ type NonlinearSolution struct {
 ```
 
 <a name="SolveNonlinearSystem"></a>
-### func [SolveNonlinearSystem](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/equation.go#L916>)
+### func [SolveNonlinearSystem](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/equation.go#L915>)
 
 ```go
 func SolveNonlinearSystem(equations []string, variables []string, initial []float64, tolerance float64, maxIterations int) (NonlinearSolution, error)
@@ -998,7 +1005,7 @@ func SolveNonlinearSystem(equations []string, variables []string, initial []floa
 SolveNonlinearSystem 求解非线性方程组 F\(x\)=0（牛顿\-拉夫逊法，雅可比矩阵用中心差分数值近似）。 equations 每项为约定等于 0 的表达式，variables 给出变量名，initial 给出迭代初值；三者长度必须 一致。容差非正、迭代上限小于 1、任一入参为空、长度不一致、变量名为空或重名、表达式非法时返回 英文错误；雅可比奇异返回英文错误；迭代上限内未收敛不报错，仅将 converged 置为 false。
 
 <a name="OrderByItem"></a>
-## type [OrderByItem](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L74-L78>)
+## type [OrderByItem](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L81-L85>)
 
 OrderByItem 定义了排序项的接口 实现此接口的类型可以提供排序所需的字段信息
 
@@ -1011,7 +1018,7 @@ type OrderByItem interface {
 ```
 
 <a name="PolynomialRoot"></a>
-## type [PolynomialRoot](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/equation.go#L75-L84>)
+## type [PolynomialRoot](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/equation.go#L74-L83>)
 
 PolynomialRoot 是多项式求根输出中的单个根：实部 / 虚部、可精确表达时的有理数串与重数。
 
@@ -1029,7 +1036,7 @@ type PolynomialRoot struct {
 ```
 
 <a name="PolynomialSolution"></a>
-## type [PolynomialSolution](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/equation.go#L87-L92>)
+## type [PolynomialSolution](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/equation.go#L86-L91>)
 
 PolynomialSolution 是多项式求根成功时返回的载荷。
 
@@ -1043,7 +1050,7 @@ type PolynomialSolution struct {
 ```
 
 <a name="SolvePolynomial"></a>
-### func [SolvePolynomial](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/equation.go#L103>)
+### func [SolvePolynomial](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/equation.go#L102>)
 
 ```go
 func SolvePolynomial(coefficients []float64, tolerance float64, maxIterations int) (PolynomialSolution, error)
@@ -1052,7 +1059,7 @@ func SolvePolynomial(coefficients []float64, tolerance float64, maxIterations in
 SolvePolynomial 求一元多项式 P\(x\)=0 的全部根。coefficients 从最高次到最低次排列；去掉前导零 系数得到真实次数后，若系数可表示为整数则用有理根定理精确提取有理根（含重数）并对约化多项式用 Durand–Kerner 求复根。容差非正、迭代上限小于 1、系数为空 / 全零或次数小于 1 时返回英文错误。
 
 <a name="ProjectorSearcher"></a>
-## type [ProjectorSearcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L111-L114>)
+## type [ProjectorSearcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L118-L121>)
 
 ProjectorSearcher 字段投影搜索入参 组合 SearcherIn 与 FieldProjector，为 ProjectSearchItems 的入参契约： 列表接口入参必须同时具备搜索参数与字段投影能力。
 
@@ -1064,7 +1071,7 @@ type ProjectorSearcher interface {
 ```
 
 <a name="RegexMatch"></a>
-## type [RegexMatch](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/text.go#L41-L50>)
+## type [RegexMatch](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/text.go#L40-L49>)
 
 RegexMatch 是 test 操作返回的单条匹配：文本、起始字节位置、捕获组与命名捕获组。
 
@@ -1082,7 +1089,7 @@ type RegexMatch struct {
 ```
 
 <a name="RegexReplaceResult"></a>
-## type [RegexReplaceResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/text.go#L65-L72>)
+## type [RegexReplaceResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/text.go#L64-L71>)
 
 RegexReplaceResult 是 regex 在 operation 为 replace 时返回的载荷。
 
@@ -1098,7 +1105,7 @@ type RegexReplaceResult struct {
 ```
 
 <a name="RegexTestResult"></a>
-## type [RegexTestResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/text.go#L53-L62>)
+## type [RegexTestResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/text.go#L52-L61>)
 
 RegexTestResult 是 regex 在 operation 为 test 时返回的载荷。
 
@@ -1116,7 +1123,7 @@ type RegexTestResult struct {
 ```
 
 <a name="RootFindEntry"></a>
-## type [RootFindEntry](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/equation.go#L729-L736>)
+## type [RootFindEntry](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/equation.go#L728-L735>)
 
 RootFindEntry 是求根输出中的单个根：根的近似值、该点的函数值与所用方法。
 
@@ -1132,7 +1139,7 @@ type RootFindEntry struct {
 ```
 
 <a name="RootFindSolution"></a>
-## type [RootFindSolution](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/equation.go#L739-L742>)
+## type [RootFindSolution](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/equation.go#L738-L741>)
 
 RootFindSolution 是求根成功时返回的载荷：roots 按根值升序排列，无根时为空数组。
 
@@ -1144,7 +1151,7 @@ type RootFindSolution struct {
 ```
 
 <a name="FindRoots"></a>
-### func [FindRoots](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/equation.go#L749>)
+### func [FindRoots](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/equation.go#L748>)
 
 ```go
 func FindRoots(expression string, interval *[2]float64, initial *float64, tolerance float64, maxIterations int) (RootFindSolution, error)
@@ -1191,7 +1198,7 @@ type SearchOptions struct {
 ```
 
 <a name="SearchOut"></a>
-## type [SearchOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L483-L486>)
+## type [SearchOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L490-L493>)
 
 SearchOut 定义了搜索输出结构 M: 实现了 TotalOut 接口的类型
 
@@ -1203,7 +1210,7 @@ type SearchOut[M TotalOut] struct {
 ```
 
 <a name="NewSearchOut"></a>
-### func [NewSearchOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L491>)
+### func [NewSearchOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L498>)
 
 ```go
 func NewSearchOut[M TotalOut](items []M) *SearchOut[M]
@@ -1212,7 +1219,7 @@ func NewSearchOut[M TotalOut](items []M) *SearchOut[M]
 NewSearchOut 创建新的搜索输出对象 items: 查询结果列表 返回值：搜索输出对象指针
 
 <a name="SearchProjectedOut"></a>
-## type [SearchProjectedOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L679-L682>)
+## type [SearchProjectedOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L686-L689>)
 
 SearchProjectedOut 定义了投影搜索输出结构（items 为字段投影 map）
 
@@ -1224,7 +1231,7 @@ type SearchProjectedOut struct {
 ```
 
 <a name="NewSearchProjectedOut"></a>
-### func [NewSearchProjectedOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L687>)
+### func [NewSearchProjectedOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L694>)
 
 ```go
 func NewSearchProjectedOut(total uint, items []map[string]any) *SearchProjectedOut
@@ -1233,7 +1240,7 @@ func NewSearchProjectedOut(total uint, items []map[string]any) *SearchProjectedO
 NewSearchProjectedOut 创建投影搜索输出对象 total: 总记录数；items: 字段投影项列表 返回值：投影搜索输出对象指针
 
 <a name="SearcherIn"></a>
-## type [SearcherIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L91-L99>)
+## type [SearcherIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L98-L106>)
 
 SearcherIn 定义了搜索输入参数的接口 实现此接口的类型可以提供搜索所需的所有参数
 
@@ -1250,7 +1257,7 @@ type SearcherIn interface {
 ```
 
 <a name="TextStatsResult"></a>
-## type [TextStatsResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/text.go#L303-L316>)
+## type [TextStatsResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/text.go#L302-L315>)
 
 TextStatsResult 是 text\_stats 返回的载荷，覆盖字符、单词、行与段落的统计。
 
@@ -1272,7 +1279,7 @@ type TextStatsResult struct {
 ```
 
 <a name="StatsText"></a>
-### func [StatsText](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/text.go#L320>)
+### func [StatsText](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/text.go#L319>)
 
 ```go
 func StatsText(text string) (TextStatsResult, error)
@@ -1281,7 +1288,7 @@ func StatsText(text string) (TextStatsResult, error)
 StatsText 统计一段文本的字符数、去空白字符数、UTF\-8 字节数、词数、行数与段落数。字符数按 Unicode 码点（rune）计，行数按 \\n 计，段落按连续空行分隔的非空块计；空文本各项均为 0。
 
 <a name="TotalOut"></a>
-## type [TotalOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L447-L449>)
+## type [TotalOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/search.go#L454-L456>)
 
 TotalOut 定义了获取总数的接口 实现此接口的类型可以提供查询结果的总数
 
@@ -1292,7 +1299,7 @@ type TotalOut interface {
 ```
 
 <a name="URLParseResult"></a>
-## type [URLParseResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/data.go#L294-L313>)
+## type [URLParseResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/data.go#L293-L312>)
 
 URLParseResult 是 ParseURL 成功时返回的载荷：query 为参数名到值的映射（无参数时为空对象而非 null）。
 
@@ -1320,7 +1327,7 @@ type URLParseResult struct {
 ```
 
 <a name="ParseURL"></a>
-### func [ParseURL](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/data.go#L317>)
+### func [ParseURL](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/data.go#L316>)
 
 ```go
 func ParseURL(raw string) (URLParseResult, error)
@@ -1329,7 +1336,7 @@ func ParseURL(raw string) (URLParseResult, error)
 ParseURL 用标准库 net/url 把 raw 拆解为结构化字段并返回 URLParseResult。raw 去空白后为空或非法 时返回英文错误（工具名前缀由适配器补齐）。
 
 <a name="UUIDResult"></a>
-## type [UUIDResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/encoding.go#L180-L185>)
+## type [UUIDResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/encoding.go#L179-L184>)
 
 UUIDResult 是 GenerateUUID 成功时返回的载荷：UUIDs 为生成结果（至少一个，因而恒非空）。
 
@@ -1343,7 +1350,7 @@ type UUIDResult struct {
 ```
 
 <a name="GenerateUUID"></a>
-### func [GenerateUUID](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/encoding.go#L190>)
+### func [GenerateUUID](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/encoding.go#L189>)
 
 ```go
 func GenerateUUID(version string, count int) (UUIDResult, error)
@@ -1352,7 +1359,7 @@ func GenerateUUID(version string, count int) (UUIDResult, error)
 GenerateUUID 按 version（"4" 或 "7"）生成 count 个 UUID 并返回 UUIDResult。version 先去除首尾 空白，为空则取 DefaultUUIDVersion；版本越界、数量越界（不在 1..100）或生成失败时返回英文错误 （工具名前缀由适配器补齐）。
 
 <a name="UnitConvertResult"></a>
-## type [UnitConvertResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/math.go#L164-L173>)
+## type [UnitConvertResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/math.go#L163-L172>)
 
 UnitConvertResult 是单位换算成功时返回的载荷。
 
@@ -1370,7 +1377,7 @@ type UnitConvertResult struct {
 ```
 
 <a name="ConvertUnit"></a>
-### func [ConvertUnit](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/math.go#L177>)
+### func [ConvertUnit](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/math.go#L176>)
 
 ```go
 func ConvertUnit(value float64, from, to string) (UnitConvertResult, error)

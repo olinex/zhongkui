@@ -11,7 +11,7 @@
 - [func Ipv4TcpListGet\(c \*gin.Context, deps views.Deps\)](<#Ipv4TcpListGet>)
 - [func Ipv6TcpDetailGet\(c \*gin.Context, deps views.Deps\)](<#Ipv6TcpDetailGet>)
 - [func Ipv6TcpListGet\(c \*gin.Context, deps views.Deps\)](<#Ipv6TcpListGet>)
-- [func RegisterRoutes\(ctx \*views.RegisterContext\)](<#RegisterRoutes>)
+- [func RegisterRoutes\(group \*gin.RouterGroup, deps views.Deps, access views.AccessControl\)](<#RegisterRoutes>)
 - [type HttpTransportDetailGetIn](<#HttpTransportDetailGetIn>)
 - [type HttpTransportListGetListItemOut](<#HttpTransportListGetListItemOut>)
   - [func NewHttpTransportListGetListItemOut\(p \*network.HttpTransport\) \*HttpTransportListGetListItemOut](<#NewHttpTransportListGetListItemOut>)
@@ -88,13 +88,13 @@ func Ipv6TcpListGet(c *gin.Context, deps views.Deps)
 Ipv6TcpListGet 处理 IPv6 TCP 包列表查询请求 通过 Ipv6TcpListGetSearchIn 应用过滤、排序与分页，查询 raw 库（ClickHouse）中的包数据， 以局部扫描容器承载 gorm 模型与 total 列，再映射为独立 Out 结构（含全部字段）
 
 <a name="RegisterRoutes"></a>
-## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/register.go#L26>)
+## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/register.go#L28>)
 
 ```go
-func RegisterRoutes(ctx *views.RegisterContext)
+func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl)
 ```
 
-RegisterRoutes 注册 /api/v1/traffic 原始流量审计接口路由到共享注册上下文。
+RegisterRoutes 注册 /api/v1/traffic 原始流量审计接口路由。
 
 <a name="HttpTransportDetailGetIn"></a>
 ## type [HttpTransportDetailGetIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L827-L830>)

@@ -228,7 +228,7 @@ func writeExampleSection(b *strings.Builder, heading string, meta *StructMeta) {
 
 // splitJSONExampleBlocks 把 JSON 示例拆分为若干合法 JSON 对象文本：不超过 exampleBlockMaxRunes 时
 // 原样返回单块；否则按顶层字段边界分组，每组用花括号收口为一个独立对象。顶层字段行以两空格缩进加
-// 引号起始（嵌套内容缩进更深），故分组边界可稳定识别；单条顶层字段自身超限时独占一块（不再细分）。
+// 引号起始（嵌套内容缩进更深），故分组边界可稳定识别；单条顶层字段自身超限时独占一块。
 // 输出对同一输入逐字节确定。
 func splitJSONExampleBlocks(example string) []string {
 	if utf8.RuneCountInString(example) <= exampleBlockMaxRunes {
@@ -300,7 +300,7 @@ const nestedSectionMaxDepth = 6
 // writeNestedSections 为字段引用的具名嵌套结构体写出「### 字段路径（类型）」子节并递归其字段。
 // path 为从顶层字段累积而来的字段路径（如 layerStack[].tcpOptions），写入标题后经检索前置的
 // headingPath 携带，使子节分块自包含。类型已在本节定义、达到深度上限或结构体无可展示字段时
-// 不再产出；类型名集合用于防环。
+// 不产出子节；类型名集合用于防环。
 func writeNestedSections(b *strings.Builder, path string, field *FieldMeta, depth int, seen map[string]bool) {
 	t, ok := NestedStructType(field)
 	if !ok || depth >= nestedSectionMaxDepth {

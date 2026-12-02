@@ -96,7 +96,7 @@ func (s *Store) AssistantSeqAtMessage(ctx context.Context, sessionID uint, names
 // 途中把阶段性落库的那一行继续累积正文，以及运行终结时写入生命周期终态阶段（phase：done / failed /
 // cancelled / suspended）。不重分配 seq，故消息在会话内的顺序与只读游标不变。必须用「结构体 + Select」
 // 写这几列（正文 / 草稿 / 引用为密文列，走 crypto 序列化器；map 形式会绕过序列化器把明文直写库，见
-// UpdateSummaryAndCheckpoint）。思考 / 问卷 / 授权清单不再有对应列，展示事实由事件块与
+// UpdateSummaryAndCheckpoint）。思考 / 问卷 / 授权清单不对应消息列，展示事实由事件块与
 // agent_interactions 承载。msg 为空或 ID 为 0 时返回英文错误；目标消息不存在（含归属不符）时返回
 // ErrMessageNotFound。
 func (s *Store) UpdateAssistantMessage(ctx context.Context, msg *ai.AgentMessage) error {

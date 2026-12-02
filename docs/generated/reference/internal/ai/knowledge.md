@@ -466,7 +466,7 @@ ReindexNamespace 以当前 embedding 模型为准，重建命名空间下全部�
 func (k *Knowledge) SyncGeneratedDocs(ctx context.Context, namespaceName string, format docconv.Format, docs []GeneratedKnowledgeDoc, report contract.SyncReporter) error
 ```
 
-SyncGeneratedDocs 以传入的生成文档集为准，幂等同步指定命名空间下 format 分区的文档：新增文档集 中新出现的条目、更新正文变化的条目、删除库中已有但文档集已移除的条目；正文未变的条目原样保留 （不重复向量化、不产生重复条目）。文档集由调用方从注释抽取模型派生后传入，本方法不再自行派生。 全程逐条幂等，任一步失败即返回错误（已成功处理的条目不回滚，下次触发按同一差异计划继续收敛）。 report 为进度上报入口（为 nil 时不上报）：计划构建后上报一次 Start\(计划总条数\)，每条成功后上报 一次 Step（含动作、标题、耗时与 token 用量），结束（含提前失败）时经 defer 上报一次 Finish。 namespaceName 为空时返回英文错误。
+SyncGeneratedDocs 以传入的生成文档集为准，幂等同步指定命名空间下 format 分区的文档：新增文档集 中新出现的条目、更新正文变化的条目、删除库中已有但文档集已移除的条目；正文未变的条目原样保留 （不重复向量化、不产生重复条目）。文档集由调用方从注释抽取模型派生后传入，本方法不自行派生。 全程逐条幂等，任一步失败即返回错误（已成功处理的条目不回滚，下次触发按同一差异计划继续收敛）。 report 为进度上报入口（为 nil 时不上报）：计划构建后上报一次 Start\(计划总条数\)，每条成功后上报 一次 Step（含动作、标题、耗时与 token 用量），结束（含提前失败）时经 defer 上报一次 Finish。 namespaceName 为空时返回英文错误。
 
 <a name="RetrieveOptions"></a>
 ## type [RetrieveOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/ai/knowledge/retriever.go#L26-L42>)

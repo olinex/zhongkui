@@ -149,20 +149,19 @@ func (s *Store) BranchSessionFromUserMessage(ctx context.Context, sessionID, use
 			newTitle = title
 		}
 
-		// 用单条 CTE 完成原本串行的「定位分支上界 → 插入新会话 → 逐条复制消息 → 回写 message_seq」。
-		// 之所以值得这样合并：逐条复制消息原先是最多 N 次 INSERT，是这里唯一随消息数增长的 SQL，
-		// 改成 INSERT ... SELECT + ROW_NUMBER() 后一次成型，SQL 次数由 N 次降为常数次；整段仍在同一
-		// 事务内执行，对并发与回滚的语义与逐条复制完全等价。
+		// 用单条 CTE 完成「定位分支上界 → 插入新会话 → 复制消息 → 回写 message_seq」四步。
+		// 消息复制走 INSERT ... SELECT + ROW_NUMBER() 一次成型，SQL 次数为常数次、不随消息条数增长；
+		// 整段在同一事务内执行，分支创建要么全成要么全不成。
 		//   anchor：作为分支结尾的第 userMessageIndex 条用户消息（仅计 role=user、按 seq 升序）。
 		//   bounds：anchor_seq 为该消息 seq（序号越界时为 NULL），upper_seq 为「下一条用户消息」的
 		//           seq（不存在则为 NULL，代表复制到会话末尾）；seq 从 1 起，故 NULL 可安全充当「无上界」。
-		//   new_session：插入新会话，message_seq 用与 copied 相同的 where 谓词计数一次算好，省掉原先
-		//           末尾的一次 UPDATE；anchor_seq 为 NULL 时 WHERE 过滤成立即插入 0 行，外层读到空行
+		//   new_session：插入新会话，message_seq 用与 copied 相同的 where 谓词计数一次算出，无需末尾
+		//           再执行一次 UPDATE；anchor_seq 为 NULL 时 WHERE 过滤成立即插入 0 行，外层读到空行
 		//           即可判定序号越界。
 		//   copied：按 seq 升序把范围内消息复制进新会话，seq 用 ROW_NUMBER() 从 1 连续重编号；
 		//           message_kind/payload 与 content/draft_json/citations_json 均为原样搬运，原生消息
 		//           载荷与正文一并保留（密文列直接搬字节，无需解密再加密）。
-		// 源会话的软删除（deleted_at IS NULL）已由上面的 GORM First 过滤，CTE 内不再重复判断。
+		// 源会话的软删除（deleted_at IS NULL）已由上面的 GORM First 过滤，CTE 内无需重复判断。
 		row := tx.Raw(`
 WITH anchor AS (
     SELECT seq FROM agent_messages

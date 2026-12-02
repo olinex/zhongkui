@@ -188,7 +188,7 @@ func (s *Store) Write(ctx context.Context, in tools.MemoryWriteInput) (*ai.Agent
 			return s.reload(tx, namespaceName, in.UserID, nearest.ID, &out)
 		}
 
-		// 3) 新增：唯一索引并发冲突时不报错（DoNothing），改为反查既有行并刷新（同一 hash 即同一
+		// 3) 新增：唯一索引并发冲突时不报错（DoNothing），转而反查既有行并刷新（同一 hash 即同一
 		// 规范化正文），与上面两条刷新路径共用同一字段载体与序列化链路。
 		if err := tx.Clauses(clause.OnConflict{
 			Columns: []clause.Column{

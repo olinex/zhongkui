@@ -21,22 +21,23 @@
 // Load，使多租户隔离在首个请求前就绪），再经 datasourcepkg.Reload 依据已启用数据源恢复 SQLite
 // 虚拟表注册（保证重启后 rego sqlite.query 立即可查），随后从注入器取用视图层所需的静态依赖
 // （核心库与 raw 库 / etcd / S3 / ObjectCache / Pipeline / TagEngine / FeatureRegistry /
-// MessagePool / AI 运行时等）与领域管理器（如健康管理器，由 provider 层装配），最后构造
-// views.RegisterContext 并逐个调用子包的 RegisterRoutes。RegisterContext 把全局引擎、/api/v1
-// 版本组、访问控制链、认证中间件与静态依赖集合（views.Deps）聚合为一个可复用的注册句柄，
-// 使每个业务子包都能在自身目录内完成自己域内的路由声明，避免路由散落在包外，也让「新增一个业务域」
-// 退化为新增一个 views 子包并在 RouteRegister 中挂一行。
+// MessagePool / AI 运行时等）与领域管理器（如健康管理器，由 provider 层装配），最后以三参数
+// 逐个调用子包的 RegisterRoutes：/api/v1 挂载点、静态依赖集合（views.Deps）与访问控制策略
+// （views.AccessControl）。三者分属传输层 / 业务依赖层 / 安全策略层，不合并为单一注册上下文，
+// 子包因此拿不到与自身职责无关的能力（如全局 Gin 引擎）；每个业务域在自己的目录内完成路由声明，
+// 让「新增一个业务域」退化为新增一个 views 子包并在 registerViewRoutes 中挂一行。
 //
 // ## 中间件分层
 //
 // 中间件分两级，作用域不同。全局链对所有请求生效，顺序即执行顺序：gin.Recovery 兜底 panic，
 // OtelMiddleware 记录追踪与指标，ConfigMiddleware 注入配置，SecureHeaders / CORS 设置安全与跨域
 // 响应头，ZapLoggerMiddleware 输出结构化访问日志，TranslateMiddleware 注入多语言本地化器。分组
-// 中间件由 views.RegisterContext 的 TenantChain（或固定 system 的 SystemTenantChain）统一组装，
-// 顺序即语义：命名空间提取 → 租户校验（存在性 / 暂停）→ 认证（凭据在租户范围内校验自身可用性）→
-// RBAC 策略注入 → 授权（路径 web:{FullPath} + HTTP 方法 + 命名空间）。与请求无关的静态依赖在
-// 注册期经 views.Deps 注入，处理器以 views.Bind 绑定、请求期零查找；数据库依赖只经
-// DBDeps.Database(c) 取绑定请求上下文的会话，不再有依赖注入中间件。
+// 中间件按访问控制语义固化为 views.AccessControl 的五条具名链（Public 无鉴权 / Login 凭据签发 /
+// Authenticated 仅认证无租户 / Tenant 普通租户 / SystemTenant 固定 system），全部在本函数内定序，
+// 业务域只按名引用。租户链的顺序即语义：命名空间提取 → 租户校验（存在性 / 暂停）→ 认证（凭据在
+// 租户范围内校验自身可用性）→ RBAC 策略注入 → 授权（路径 web:{FullPath} + HTTP 方法 + 命名空间）。
+// 与请求无关的静态依赖在注册期经 views.Deps 注入，处理器以 views.Bind 绑定、请求期零查找；数据库
+// 依赖只经 DBDeps.Database(c) 取绑定请求上下文的会话。
 //
 // ## 统一错误与公共端点
 //
@@ -224,9 +225,16 @@ func RouteRegister(ctx context.Context, i do.Injector) error {
 	// ==================== API路由注册 ====================
 	// 以下部分注册所有业务API路由，按照功能模块进行分组
 
+	// 访问控制链全部在本函数内定序，业务域只按名引用（见 views.AccessControl）。
+	// 无鉴权链：公共接口（忘记密码 / 凭邮件令牌重置密码 / 功能开关）不挂任何中间件
+	publicChain := views.NewChain()
+	// 凭据签发链：只注入认证器聚合器，不校验请求凭据；登录与令牌刷新据此取回 JWT 认证器
+	loginChain := views.NewChain(authenticatorMiddleware)
+	// 仅认证链（无租户范围）：注入认证器并强制认证，不解析命名空间、不做 RBAC 授权，
+	// 供账号级接口（/user/self、/admin/enum）使用
+	authenticatedChain := views.NewChain(authenticatorMiddleware, forceAuthenticateMiddleware)
 	// 租户路由的标准访问控制链：命名空间提取 → 租户校验 → 认证器注入 → 强制认证 →
 	// RBAC 策略注入 → 授权。顺序即语义：租户必须先于认证确定，凭据才能在正确的租户范围内鉴权。
-	// 各域在此基础上 Append 自己的数据库 / S3 / etcd 等依赖（见 views.Chain）。
 	tenantChain := views.NewChain(
 		namespaceMiddleware,
 		tenantMiddleware,
@@ -247,35 +255,37 @@ func RouteRegister(ctx context.Context, i do.Injector) error {
 
 	// 创建API版本根路径组：/api/v1
 	// 所有业务API都挂载在此路径下，便于版本管理和路由组织
-	rc := &views.RegisterContext{
-		Engine:  engine,
-		V1Group: engine.Group("/api/v1"),
-		Deps: views.Deps{
-			PipelineInspector: inspector,
-			PipelineClient:    pipelineClient,
-			Etcd:              etcd,
-			S3:                s3Client,
-			Core:              views.NewDBDeps(coreDB),
-			Raw:               views.NewDBDeps(rawDB),
-			MessagePool:       messagePool,
-			SQLiteVTabPools:   sqliteVTabPools,
-			TagRuleEngine:     tagEngine,
-			RbacSync:          rbacSync,
-			FeatureRegistry:   featureRegistry,
-			Ai:                aiRuntime,
-			ObjectCache:       objCache,
-			Health:            healthManager,
-		},
-		Authenticator:     authenticatorMiddleware,
-		ForceAuthenticate: forceAuthenticateMiddleware,
-		TenantChain:       tenantChain,
-		SystemTenantChain: systemTenantChain,
+	v1Group := engine.Group("/api/v1")
+	// 注册期静态依赖：与请求无关的进程级资源，处理器经 views.Bind 在注册期取值，请求期零查找
+	deps := views.Deps{
+		PipelineInspector: inspector,
+		PipelineClient:    pipelineClient,
+		Etcd:              etcd,
+		S3:                s3Client,
+		Core:              views.NewDBDeps(coreDB),
+		Raw:               views.NewDBDeps(rawDB),
+		MessagePool:       messagePool,
+		SQLiteVTabPools:   sqliteVTabPools,
+		TagRuleEngine:     tagEngine,
+		RbacSync:          rbacSync,
+		FeatureRegistry:   featureRegistry,
+		Ai:                aiRuntime,
+		ObjectCache:       objCache,
+		Health:            healthManager,
+	}
+	// 访问控制策略：五条具名链，各业务域按接口语义选择
+	access := views.AccessControl{
+		Public:        publicChain,
+		Login:         loginChain,
+		Authenticated: authenticatedChain,
+		Tenant:        tenantChain,
+		SystemTenant:  systemTenantChain,
 	}
 
 	// ==================== 全局功能开关端点与业务路由 ====================
 	// 全局功能开关端点（/features/list，公共接口）与全部视图域路由统一由 registerViewRoutes
 	// 注册，使在线装配与离线接口目录装配（CollectApiCatalog）共用同一份域注册清单。
-	registerViewRoutes(rc)
+	registerViewRoutes(v1Group, deps, access)
 	// 能力声明随路由注册写入接口目录，此处把同一份快照注入 AI 运行时，仅供 api_invoke
 	// 白名单校验；能力发现走 knowledge_search 的 capability 分区，不常驻模型上下文。
 	aiRuntime.SetCapabilities(views.CapabilityItems())

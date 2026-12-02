@@ -50,8 +50,8 @@ type CookieConfig struct {
 	// 开启后 HTTP 请求不会携带此 Cookie，防止令牌在未加密连接中泄露
 	Secure bool `mapstructure:"secure" default:"false" comment:"是否仅通过 HTTPS 发送 Cookie，防止令牌在未加密连接中泄露"`
 	// HttpOnly 控制是否禁止 JavaScript 访问此 Cookie，
-	// 开启后可有效防止 XSS 攻击窃取令牌；默认开启，历史默认值为 false 会让任何脚本注入
-	// 直接读取到长期有效的令牌，与「令牌一旦泄露即可持续续期」叠加后危害被放大
+	// 开启后可有效防止 XSS 攻击窃取令牌；默认开启：脚本注入一旦读取到长期有效的令牌，
+	// 与「令牌一旦泄露即可持续续期」叠加后危害被放大
 	HttpOnly bool `mapstructure:"httpOnly" default:"true" comment:"是否禁止 JavaScript 访问 Cookie，防止 XSS 攻击窃取令牌"`
 	// SameSite 控制 Cookie 的跨站携带策略：lax（默认，跨站子请求不携带，顶级导航携带）
 	// 或 strict（任何跨站请求都不携带）。不提供 none：令牌 Cookie 无需跨站读取，而 none

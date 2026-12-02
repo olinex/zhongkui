@@ -38,9 +38,9 @@
 //
 // ## RAG 检索
 //
-// 会话内的检索不再由图内固定节点执行，而是由内置工具 knowledge_search 按需发起（模型自行
+// 会话内的检索由内置工具 knowledge_search 按需发起（模型自行
 // 决定时机与查询、可多次调用；命名空间与文档限定由运行上下文注入，模型入参只有 query）；
-// Retriever.DryRun 与检索试运行链路保持不变。
+// 图内不设固定的检索节点；Retriever.DryRun 与检索试运行链路不经工具编排。
 //
 // Retriever.Retrieve 走「向量路 + 关键词路」双通道：向量路按 embedding 的余弦距离（<=>）召回，
 // 关键词路按 tsvector 全文检索（@@ plainto_tsquery）；两路结果经 RRF（fuseRRF，rrfK = 60）或
@@ -79,7 +79,7 @@
 // 降级为 warning、对应指标置 0，绝不中断整条链路（`suggestions` 阶段即使回答生成失败也执行）；指标为自研轻量
 // 实现。DryRun 不落库、不经工具编排（评估对象是确定性检索管线本身）。
 //
-// MCP 工具装配：首版仅支持远程传输 `streamable_http` 与 `sse`，不支持 stdio 本地进程（schema 层无
+// MCP 工具装配：仅支持远程传输 `streamable_http` 与 `sse`，不支持 stdio 本地进程（schema 层无
 // command/args/env）；单个 MCP 服务器的连接/握手/工具清单失败只跳过该服务器的工具并告警，不使快照重建
 // 失败（区别于「配置非法」的整包回退）；快照持有 MCP 会话关闭句柄，`Invalidate` 替换后须关闭旧快照连接。
 //

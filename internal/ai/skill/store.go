@@ -5,8 +5,7 @@
 // 除命名空间级自定义技能外，本包另承载内置技能：内置技能是 agent_skills 中 source='builtin'
 // 的注册行（固定落在系统命名空间，名称 / 明文描述 / 启停由 migrate fixture 注入，正文为空），
 // 技能正文由代码注册表 BuiltinSkills 按名提供（见 builtin.go），与内置工具的组织方式同构。
-// 内置技能跨命名空间恒可用、不落租户表。两者都由视图层统一以 agent_skills 行 ID 选择，
-// 不再区分引用前缀。
+// 内置技能跨命名空间恒可用、不落租户表。两者都由视图层统一以 agent_skills 行 ID 选择。
 package skill
 
 import (

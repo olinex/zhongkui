@@ -148,8 +148,6 @@ export interface AgentSessionValveIn {
   reviewValve: string;
 }
 // 会话压缩请求体（AgentSessionCompactIn）：assistantMessageID 为折叠边界（按助手回答定位）。
-// 契约口径依赖后端 Task 8（按助手回答边界的上下文压缩）：边界改以助手消息 ID 表示，
-// 原「第 N 轮用户提问」口径（userMessageIndex）不再用于压缩边界。
 export interface AgentSessionCompactIn {
   // 折叠边界的助手消息 ID（会话消息列表出参的 id）；0 或缺省表示全量压缩（折叠全部未摘要消息）
   assistantMessageID?: number;
@@ -478,7 +476,7 @@ export interface AgentSessionBranchIn {
 }
 
 // 启动一轮对话的请求体（AgentChatIn）：POST /agent/:sessionID/chat，
-// 语义与旧的生成流请求体一致（query 必填，其余为可选上下文）。
+// 字段语义与 `AgentStreamIn` 一致（query 必填，其余为可选上下文）。
 export interface AgentChatIn extends AgentStreamIn {
   // 本轮对话选用的技能 ID（内置与自定义统一，可选），后端据此把技能正文装配进系统提示；
   // 未选技能时不携带该字段

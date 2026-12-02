@@ -30,10 +30,10 @@ func NewBatchHandler(bufferCount int, bufferTimeout time.Duration, extract etl.T
 NewBatchHandler 创建一个新的批量任务处理器。 bufferCount 指定缓冲区大小，bufferTimeout 指定缓冲区超时时间， extract 是数据提取函数，transforms 是数据转换函数列表，loads 是数据加载函数列表。
 
 <a name="BatchHandler.Do"></a>
-### func \(\*BatchHandler\) [Do](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/base/batch.go#L58>)
+### func \(\*BatchHandler\) [Do](<https://gitee.com/olinex/zhongkui/blob/master/internal/worker/handlers/base/batch.go#L57>)
 
 ```go
 func (w *BatchHandler) Do(ctx context.Context, task etl.Task) (err error)
 ```
 
-Do 执行批量任务处理。 依次执行 preE 前置钩子、数据处理链（etl.Chain）与 postE 后置钩子。 数据处理链内部使用 etl.Pipeline 以原生 channel \+ errgroup 编排三个阶段， 不再依赖 rxgo 响应式算子。
+Do 执行批量任务处理。 依次执行 preE 前置钩子、数据处理链（etl.Chain）与 postE 后置钩子。 数据处理链内部使用 etl.Pipeline 以原生 channel \+ errgroup 编排三个阶段。

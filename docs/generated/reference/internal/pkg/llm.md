@@ -101,7 +101,7 @@ const (
 func ParseAPIMode(value APIMode) (APIMode, error)
 ```
 
-ParseAPIMode 解析并规范化接口形态取值（忽略首尾空白；不区分大小写）：空串取缺省值 chat（与 llm\_models.api\_mode 列默认值一致），chat / responses 合法，其余取值返回英文错误。形态清单与 取值规范化只在本包声明，调用方不再各自校验并拼错误文案。
+ParseAPIMode 解析并规范化接口形态取值（忽略首尾空白；不区分大小写）：空串取缺省值 chat（与 llm\_models.api\_mode 列默认值一致），chat / responses 合法，其余取值返回英文错误。形态清单与 取值规范化只在本包声明，调用方不各自校验并拼错误文案。
 
 <a name="AgenticClient"></a>
 ## type [AgenticClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/agentic.go#L17-L22>)
@@ -188,7 +188,7 @@ NewChatClient 依据模型端点配置快照构造 ChatClient。 要求 baseURL/
 func (c *ChatClient) Generate(ctx context.Context, messages []*schema.Message, opts ...model.Option) (*schema.Message, error)
 ```
 
-Generate 以非流式方式生成回复，调用时注入温度与 maxTokens。以模型超时给 context 施加 整请求截止时间（等价于原 http.Client.Timeout），超时为正数时才生效；命中超时且启用了 TimeoutRetry 时按策略逐次放宽截止时间重试。
+Generate 以非流式方式生成回复，调用时注入温度与 maxTokens。以模型超时给 context 施加 整请求截止时间，超时为正数时才生效；命中超时且启用了 TimeoutRetry 时按策略逐次放宽截止时间重试。
 
 <a name="ChatClient.ModelName"></a>
 ### func \(\*ChatClient\) [ModelName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L130>)
@@ -338,7 +338,7 @@ Transform 对每个输入文档执行 markdown 结构感知切片，返回切片
 <a name="ModelConfig"></a>
 ## type [ModelConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/model.go#L81-L117>)
 
-ModelConfig 是一个模型端点的运行时配置快照，由 ai 运行时从模型注册表（llm\_models） 与档位绑定（llm\_bindings）组装而来，是 LLM 接入配置的唯一事实来源（不再来自配置文件）。 完整形状规则声明在视图层入口 In 结构体；本类型只保留构造客户端所需的端点三要素标签， 供 validateEndpoint 在运行时边界 fail fast。
+ModelConfig 是一个模型端点的运行时配置快照，由 ai 运行时从模型注册表（llm\_models） 与档位绑定（llm\_bindings）组装而来，是 LLM 接入配置的唯一事实来源。 完整形状规则声明在视图层入口 In 结构体；本类型只保留构造客户端所需的端点三要素标签， 供 validateEndpoint 在运行时边界 fail fast。
 
 ```go
 type ModelConfig struct {
@@ -407,7 +407,7 @@ const (
 func ParseModelKind(value ModelKind) (ModelKind, error)
 ```
 
-ParseModelKind 解析并校验模型类型取值（忽略首尾空白；不区分大小写）：仅 chat / embedding 为合法取值，其余取值返回英文错误。类型清单与取值规范化只在本包声明，调用方不再各自校验。
+ParseModelKind 解析并校验模型类型取值（忽略首尾空白；不区分大小写）：仅 chat / embedding 为合法取值，其余取值返回英文错误。类型清单与取值规范化只在本包声明，调用方不各自校验。
 
 <a name="TimeoutRetryPolicy"></a>
 ## type [TimeoutRetryPolicy](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/retry.go#L15-L22>)

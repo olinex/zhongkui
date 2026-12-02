@@ -25,7 +25,7 @@ type AgentSession struct {
 	UserID uint `gorm:"type:BIGINT;not null"`
 	// Title 会话标题，默认取首条用户消息的摘要，可由用户重命名
 	Title string `gorm:"type:VARCHAR(256)"`
-	// TargetModel 会话缺省档位（列名沿用历史命名）：取值 flash/standard/advanced，空表示按
+	// TargetModel 会话缺省档位：取值 flash/standard/advanced，空表示按
 	// 参数 agent.defaultSlot 解析；生成请求未显式指定档位时使用该档位
 	TargetModel Slot `gorm:"type:VARCHAR(255)"`
 	// Status 会话状态（如 active/archived），默认 active

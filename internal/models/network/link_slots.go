@@ -1,7 +1,7 @@
 package network
 
 // LinkSlots 表示链路层的通用槽位
-// 上层模型不再绑定具体链路协议，链路头信息以 link_1～link_16 承载；
+// 上层模型不绑定具体链路协议，链路头信息以 link_1～link_16 承载；
 // 槽位含义由 LinkMeta.LinkType 决定，未使用的槽位保持空串。
 //
 // 数据库映射:

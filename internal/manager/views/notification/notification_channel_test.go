@@ -54,8 +54,7 @@ func registerNotificationChannelTestRoutes(r *gin.Engine, deps views.Deps) {
 
 // setupNotificationChannelTestRouterWithNamespace 创建测试路由引擎，注入 i18n、日志、
 // 数据库与指定命名空间，用于验证多租户隔离。
-// 核心库经注册期依赖注入（请求作用域绑定由 deps.Core.Database(c) 保证），
-// 与生产装配一致，不再向上下文塞数据库连接。
+// 核心库经注册期依赖注入（请求作用域绑定由 deps.Core.Database(c) 保证），与生产装配一致。
 func setupNotificationChannelTestRouterWithNamespace(db *database.DB, namespace string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()

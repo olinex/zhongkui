@@ -267,8 +267,7 @@ func TestUserSetActive(t *testing.T) {
 }
 
 // TestUserBatchSetActiveFailureReason 锁定批量停用的失败明细结构：
-// 受保护账号的拒绝原因以 {code, summary, details} 结构化下发，
-// 而非投递内部错误文本（曾返回 "code=1407"）。
+// 受保护账号的拒绝原因以 {code, summary, details} 结构化下发，而非投递内部错误文本。
 func TestUserBatchSetActiveFailureReason(t *testing.T) {
 	Convey("停用超级管理员时返回结构化失败原因", t, func() {
 		db := createUserTestDB(t)

@@ -8,7 +8,7 @@ import (
 )
 
 // inputFieldRule 是技能输入字段的校验视图：字段名必填、类型限定在约定的取值集合。
-// 校验规则只在此声明，模型层 SkillInputField 仅承载数据，不再携带 binding 标签。
+// 校验规则只在此声明，模型层 SkillInputField 仅承载数据，不携带 binding 标签。
 type inputFieldRule struct {
 	// Name 字段名称，作为报告计划 inputValues 中的键
 	Name string `json:"name" binding:"notBlank"`

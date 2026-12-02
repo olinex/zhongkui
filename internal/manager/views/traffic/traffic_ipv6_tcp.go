@@ -171,7 +171,7 @@ func Ipv6TcpListGet(c *gin.Context, deps views.Deps) {
 		return
 	}
 
-	// 命名空间是唯一数据隔离依据：只取自 X-Namespace 中间件，请求体中的同名字段不再参与定位
+	// 命名空间是唯一数据隔离依据：只取自 X-Namespace 中间件，请求体中的同名字段被忽略
 	namespace, ok := middlewares.RequireNamespace(c)
 	if !ok {
 		return

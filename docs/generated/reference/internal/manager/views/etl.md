@@ -23,7 +23,7 @@
 - [func EtlSchedulerTaskRun\(c \*gin.Context, deps views.Deps\)](<#EtlSchedulerTaskRun>)
 - [func EtlSchedulerTaskToggle\(c \*gin.Context, deps views.Deps\)](<#EtlSchedulerTaskToggle>)
 - [func EtlSchedulerTaskUpdate\(c \*gin.Context, deps views.Deps\)](<#EtlSchedulerTaskUpdate>)
-- [func RegisterRoutes\(ctx \*views.RegisterContext\)](<#RegisterRoutes>)
+- [func RegisterRoutes\(group \*gin.RouterGroup, deps views.Deps, access views.AccessControl\)](<#RegisterRoutes>)
 - [type ETLPipelineInspectorBaseTaskIn](<#ETLPipelineInspectorBaseTaskIn>)
 - [type ETLPipelineInspectorDailyStatIn](<#ETLPipelineInspectorDailyStatIn>)
 - [type ETLPipelineInspectorQueueListOut](<#ETLPipelineInspectorQueueListOut>)
@@ -281,10 +281,10 @@ EtlSchedulerTaskUpdate 更新一个已存在的定时任务配置。 先校验�
 路由: POST /api/v1/etl/scheduler/task/update 请求体: EtlSchedulerTaskIn
 
 <a name="RegisterRoutes"></a>
-## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/register.go#L15>)
+## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/etl/register.go#L17>)
 
 ```go
-func RegisterRoutes(ctx *views.RegisterContext)
+func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl)
 ```
 
 RegisterRoutes 注册 /api/v1/etl ETL管道监控接口路由。 提供ETL（Extract\-Transform\-Load）任务管道的监控和管理功能。

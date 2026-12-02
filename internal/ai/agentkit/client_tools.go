@@ -83,7 +83,7 @@ func (t *apiInvokeTool) Info(_ context.Context) (*schema.ToolInfo, error) {
 
 // InvokableRun 首次调用校验并规范化入参后挂起；续跑时按 ToolResumeResult 回灌结果。
 func (t *apiInvokeTool) InvokableRun(ctx context.Context, argumentsInJSON string, _ ...tool.Option) (string, error) {
-	// 后台无人值守：没有前端可审批与执行，改由服务端回调执行并回灌结果，不产生挂起。
+	// 后台无人值守：没有前端可审批与执行，由服务端回调执行并回灌结果，不产生挂起。
 	if automation, ok := AutomationFrom(ctx); ok {
 		return t.invokeUnattended(ctx, automation, argumentsInJSON), nil
 	}

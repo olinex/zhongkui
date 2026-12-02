@@ -992,8 +992,6 @@ flowchart TD
 | `uq_agent_memories_scope_hash` | 同一范围下记忆内容不重复 |
 | HNSW 向量索引 / GIN 全文索引 | 向量检索、关键词检索的性能 |
 
-> 旧 `uq_agent_message_blocks_message_seq` / `uq_agent_live_runs_running` / `uq_agent_run_events_run_seq` 已随对应表删除，不再存在。
-
 ### 11.5 错误哨兵与业务码
 
 | 错误 | 含义 | HTTP / 业务码 |

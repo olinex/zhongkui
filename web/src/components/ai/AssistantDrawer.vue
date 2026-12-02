@@ -102,7 +102,7 @@
 
       <!-- 消息区：提问轨由 assistant-question-rail 自行绝对定位在抽屉左缘（整高、不随正文滚动），
            故这里只有滚动正文；ps-6(24px) 让出 8px 轨 + 8px 间隙，余量 8px 与全抽屉的 8px
-           内边距观感一致（左缘拖拽手柄已改为贴到抽屉外侧，不再占这里的横向空间）
+           内边距观感一致（左缘拖拽手柄贴到抽屉外侧，不占这里的横向空间）
            没有提问时轨道不渲染，左内边距仍保留（值不足以按提问数变化） -->
       <div v-if="!sessionListMode" class="assistant-conversation d-flex flex-grow-1 min-h-0">
         <assistant-question-rail

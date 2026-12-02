@@ -312,7 +312,7 @@ ParseCryptoTag 解析 crypto 标签字符串为 CryptoTag。
 <a name="HashTag"></a>
 ## type [HashTag](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/field.go#L49-L54>)
 
-HashTag 摘要字段标签内容（hash 标签解析结果）。 摘要算法在代码层固定为 HMAC\-SHA256（见 DigestForField / HashKeyForField）， 标签只声明密钥派生参数，不再重复 mode，避免与代码中的固定算法漂移。
+HashTag 摘要字段标签内容（hash 标签解析结果）。 摘要算法在代码层固定为 HMAC\-SHA256（见 DigestForField / HashKeyForField）， 标签只声明密钥派生参数，不携带 mode，避免与代码中的固定算法漂移。
 
 ```go
 type HashTag struct {

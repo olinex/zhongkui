@@ -55,7 +55,7 @@ func TestInputMeta(t *testing.T) {
 			So(meta, ShouldNotBeNil)
 			So(meta.Type, ShouldEqual, "string")
 			So(meta.GoType, ShouldContainSubstring, "string")
-			// 描述不再由源码注释提取：tagengine 层标注 i18n 消息键，Description 由接口层翻译后填充
+			// 描述由接口层按 DescriptionKey 翻译后填充：tagengine 层只标注 i18n 消息键，故此处为空
 			So(meta.DescriptionKey, ShouldEqual, "input."+httpTransportType+".method")
 			So(meta.Description, ShouldBeEmpty)
 		})

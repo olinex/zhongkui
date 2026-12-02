@@ -259,7 +259,7 @@ Shutdown 关闭全部渠道资源池并销毁存活连接，实现 do.Shutdowner
 <a name="RenderedMessage"></a>
 ## type [RenderedMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L55-L62>)
 
-RenderedMessage 渲染完成的具体通知消息（标题 \+ 正文），由 Service 依据目标语言 渲染 Message 后传入渠道；渠道负责将其投递，不再关心模板与参数。
+RenderedMessage 渲染完成的具体通知消息（标题 \+ 正文），由 Service 依据目标语言 渲染 Message 后传入渠道；渠道只负责投递，不关心模板与参数。
 
 ```go
 type RenderedMessage struct {

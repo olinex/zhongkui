@@ -12,13 +12,13 @@
 // 实现该接口并自注册，即可被 registerInto / TestConn / IntrospectSchema / ValidateConfigJSON
 // 统一驱动，无需再改动任何按类型分发的 switch 或维护一份平行的类型清单；DatasourceTypes /
 // DatasourceTypeKeys 供枚举与诊断，UnregisterDatasourceType 供测试清理。类型键常量
-// （DatasourceTypeRedis 等）是 Datasource.Type 的唯一来源，模型层不再复定义。
+// （DatasourceTypeRedis 等）是 Datasource.Type 的唯一来源，模型层不重复定义。
 //
 // 当前支持的类型：redis（按 Config.Struct 暴露 string / hash / list / set / zset 之一）、mysql、
 // postgres、clickhouse（各以一张业务表为一张 vtable）、sqlite_file（前端上传 .db 文件）、etcd
 // （key/value）、mongo（一个集合）。表型数据源（mysql / postgres / clickhouse / sqlite_file）与
 // mongo 的 schema 必须在配置中完整提供（前端经 /datasource/introspect 自省或手动填写，见各自的
-// `*Config.Schema`），注册时不再自动自省；redis 与 etcd 的结构固定，由实现直接给出。
+// `*Config.Schema`），注册时不自动自省；redis 与 etcd 的结构固定，由实现直接给出。
 //
 // ## 注册与命名空间隔离
 //
@@ -131,7 +131,7 @@ type MySQLTableConfig struct {
 	// Table 要暴露的业务表名
 	Table string `json:"table" binding:"required"`
 	// Schema 列定义（**必填**）。注册时要求完整列定义，由前端经 /datasource/introspect
-	// 自省（SHOW COLUMNS）或手动提供；后端注册不再自动自省。适用于需主动控制列名的场景。
+	// 自省（SHOW COLUMNS）或手动提供；后端注册不自动自省。适用于需主动控制列名的场景。
 	Schema []DatasourceColumn `json:"schema" form:"kind=columns"`
 }
 
@@ -152,7 +152,7 @@ type PostgresTableConfig struct {
 	// Table 要暴露的业务表名
 	Table string `json:"table" binding:"required"`
 	// Schema 列定义（**必填**），同 MySQLTableConfig.Schema 语义：注册时要求完整列定义，
-	// 由前端自省或手动提供，后端不再自动自省。
+	// 由前端自省或手动提供，后端不自动自省。
 	Schema []DatasourceColumn `json:"schema" form:"kind=columns"`
 }
 
@@ -172,7 +172,7 @@ type ClickHouseTableConfig struct {
 	// Table 要暴露的业务表名
 	Table string `json:"table" binding:"required"`
 	// Schema 列定义（**必填**），同 MySQLTableConfig.Schema 语义：注册时要求完整列定义，
-	// 由前端自省或手动提供，后端不再自动自省。
+	// 由前端自省或手动提供，后端不自动自省。
 	Schema []DatasourceColumn `json:"schema" form:"kind=columns"`
 }
 
@@ -183,7 +183,7 @@ type SQLiteFileTableConfig struct {
 	// Table 要暴露的业务表名
 	Table string `json:"table" binding:"required"`
 	// Schema 列定义（**必填**），同 MySQLTableConfig.Schema 语义：注册时要求完整列定义，
-	// 由前端自省或手动提供，后端不再自动自省。
+	// 由前端自省或手动提供，后端不自动自省。
 	Schema []DatasourceColumn `json:"schema" form:"kind=columns"`
 }
 
@@ -267,7 +267,7 @@ func columnValueType(typ string) (sqlitevtab.ValueType, error) {
 }
 
 // ValidateLocalName 校验数据源的本地 name：合法 SQL 标识符。vtable 以裸名注册到各自
-// 命名空间的池，故不再需要 scoped 名场景下的 "__"/尾下划线约束；SQLite 保留关键字由
+// 命名空间的池，本地名不受 "__"/尾下划线约束；SQLite 保留关键字由
 // RegisterDatasource 的 validateDatasourceName 兜底校验。
 func ValidateLocalName(name string) error {
 	if !localNamePattern.MatchString(name) {
@@ -299,8 +299,8 @@ func redisDatasourceFactory(pool *RedisPool, structType string) (sqlitevtab.Data
 // pool（该 pool 已由调用方 Pools.Register 解析为当前命名空间的池）。注册成功后 vtable
 // 即可经 sqlite.query 以裸名查询。校验由 ValidateLocalName（本地名）+ RegisterDatasource
 // （裸名/schema）+ 各构造器承担；表型数据源（mysql/postgres/clickhouse/sqlite_file）要求
-// config 必须带完整 schema（由前端经 /datasource/introspect 自省或手动提供），注册时不再
-// 自动自省。
+// config 必须带完整 schema（由前端经 /datasource/introspect 自省或手动提供），
+// 注册时不自动自省。
 func registerInto(ctx context.Context, pool *sqlitevtab.SQLitePool, store *s3.ObjectCache, namespace, name, typ string, cfgData []byte) error {
 	if err := ValidateLocalName(name); err != nil {
 		return errors.WithStack(err)

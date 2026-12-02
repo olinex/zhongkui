@@ -21,7 +21,7 @@ Package ai 是 AI 助手（RAG + Agent）的完整实现层：知识库索引与
 
 ## RAG 检索
 
-会话内的检索不再由图内固定节点执行，而是由内置工具 knowledge_search 按需发起（模型自行 决定时机与查询、可多次调用；命名空间与文档限定由运行上下文注入，模型入参只有 query）； Retriever.DryRun 与检索试运行链路保持不变。
+会话内的检索由内置工具 knowledge_search 按需发起（模型自行 决定时机与查询、可多次调用；命名空间与文档限定由运行上下文注入，模型入参只有 query）； 图内不设固定的检索节点；Retriever.DryRun 与检索试运行链路不经工具编排。
 
 Retriever.Retrieve 走「向量路 + 关键词路」双通道：向量路按 embedding 的余弦距离（<=>）召回， 关键词路按 tsvector 全文检索（@@ plainto_tsquery）；两路结果经 RRF（fuseRRF，rrfK = 60）或 加权（fuseWeighted）融合，随后按内容做 4-gram Jaccard 相似度去重（dedupeSimilarResults， 阈值 0.8，保留排序更靠前者），再经重排与 topK 截断返回。去重只拦截内容实质相同的分块，不影响 分块接缝处的正常重叠。DryRun 提供不落库的检索预览；命中后异步回写 `use_count` / `last_used_at` （TouchUsage），失败仅告警不影响检索结果。Knowledge.IndexDocument 按 knowledge.chunking.size / overlap 切块并向量化，Reindex 重建、DeleteDocument 清理，BuildChunkOverview 为分块明细页 汇总概览。
 
@@ -39,7 +39,7 @@ session.Store 持久化会话与消息（创建 / 重命名 / 启停 / 删除、
 
 检索试运行（`Retriever.DryRun`）以 SSE 流式上报：`contract.EvalReporter` 为函数类型别名（非单方法接口），逐阶段 上报 `start`/`done`/`failed` 与增量 `delta`，并汇总各次调用耗时与 token（`DryRunMeta`）；除一次确定性检索外 有 `answer` / `chunkRelevance` / `claims` / `reverseQuestions` / `suggestions` 五个 LLM 阶段，任一阶段失败一律 降级为 warning、对应指标置 0，绝不中断整条链路（`suggestions` 阶段即使回答生成失败也执行）；指标为自研轻量 实现。DryRun 不落库、不经工具编排（评估对象是确定性检索管线本身）。
 
-MCP 工具装配：首版仅支持远程传输 `streamable_http` 与 `sse`，不支持 stdio 本地进程（schema 层无 command/args/env）；单个 MCP 服务器的连接/握手/工具清单失败只跳过该服务器的工具并告警，不使快照重建 失败（区别于「配置非法」的整包回退）；快照持有 MCP 会话关闭句柄，`Invalidate` 替换后须关闭旧快照连接。
+MCP 工具装配：仅支持远程传输 `streamable_http` 与 `sse`，不支持 stdio 本地进程（schema 层无 command/args/env）；单个 MCP 服务器的连接/握手/工具清单失败只跳过该服务器的工具并告警，不使快照重建 失败（区别于「配置非法」的整包回退）；快照持有 MCP 会话关闭句柄，`Invalidate` 替换后须关闭旧快照连接。
 
 会话短主题由 `Memory.GenerateTopic` 依据首条用户消息生成并写入 `agent_sessions.title`（只生成一次）， 生成失败回退为按 64 字节截断（`SessionTopicFallback`）且绝不阻断会话创建。
 

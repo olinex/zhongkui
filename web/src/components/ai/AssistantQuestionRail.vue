@@ -117,8 +117,8 @@ const pickBottom = (): void => {
 
 <style scoped>
 /* 轨列：与抽屉左缘的拖拽手柄同宽（--zk-space-2）、同高（inset-block: 0，延伸到抽屉底部）。
-   inset-inline-start 与全抽屉 8px 的内边距（头部 pa-2 等）取齐；左缘拖拽手柄已改为贴到
-   抽屉外侧（placement="outside"），故不再需要为它的命中条让位。
+   inset-inline-start 与全抽屉 8px 的内边距（头部 pa-2 等）取齐；左缘拖拽手柄贴到
+   抽屉外侧（placement="outside"），故无需为它的命中条让位。
    绝对定位的包含块是 .assistant-drawer（position: relative），故不参与消息区布局、
    不随正文滚动；消息区左内边距由 .assistant-messages 的 ps-6 让出（见 AssistantDrawer） */
 .assistant-question-rail {

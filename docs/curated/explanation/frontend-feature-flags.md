@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/manager/features/features.go`、`internal/manager/middlewares/feature_registry.go`
+> 依据：`internal/manager/features/features.go`
 
 zhongkui 的某些能力依赖运行期条件才能启用（如 AI 助手需要先注册 LLM 模型并绑定档位、密码重置依赖系统 SMTP）。这些能力由后端的**功能注册表**统一裁决可用性，前端据此决定入口呈现。本文解释这套开关从后端流到 UI 的完整链路，以及为什么「不可用」也要展示出来。
 

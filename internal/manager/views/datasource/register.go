@@ -4,6 +4,8 @@ package datasource
 import (
 	"net/http"
 
+	"github.com/gin-gonic/gin"
+
 	"zhongkuisec.com/zhongkui/internal/ai/capability"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 )
@@ -13,12 +15,12 @@ import (
 // 能力（当前由标签事件消费）。数据源归属请求命名空间，注册为所在命名空间池（vtab.Pools）
 // 内的裸名 vtable，供 rego 规则经 sqlite.query 直接引用。
 // 认证 / RBAC / 命名空间等公共中间件挂在父组上继承；核心库、etcd 客户端与 SQLite vtable
-// 池持有者等静态依赖改由 views.Bind 在注册期注入，不再挂载注入中间件。
-func RegisterRoutes(ctx *views.RegisterContext) {
-	dsGroup := ctx.V1Group.Group(
+// 池持有者等静态依赖经 views.Bind 在注册期注入。
+func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl) {
+	dsGroup := group.Group(
 		"/datasource", // 第三方数据源接口路径前缀
 		// 统一访问控制链：命名空间提取 → 租户校验 → 认证（租户范围内）→ RBAC → 授权
-		ctx.TenantChain...,
+		access.Tenant...,
 	)
 
 	// ========== 第三方数据源：/api/v1/datasource ==========
@@ -41,7 +43,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			}),
 		)
 		// 第三方数据源列表查询 - 支持分页、搜索和排序
-		dsGroup.POST("/list", views.Bind(ctx.Deps, DatasourceListGet))
+		dsGroup.POST("/list", views.Bind(deps, DatasourceListGet))
 		// 第三方数据源列表自省信息 - 返回搜索选项、表格列与出参结构体定义
 		views.RegisterListApi[*views.DatasourceListGetSearchIn, *DatasourceListOut](dsGroup, "/list", "第三方数据源列表查询 - 支持分页、搜索和排序",
 			views.WithCapability(views.CapabilityMeta{
@@ -54,7 +56,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			}),
 		)
 		// 创建第三方数据源 - 注册 vtable 校验配置后落库（归属当前请求命名空间）
-		dsGroup.POST("/create", views.Bind(ctx.Deps, DatasourceCreate))
+		dsGroup.POST("/create", views.Bind(deps, DatasourceCreate))
 		// 创建第三方数据源元信息
 		views.RegisterApi(dsGroup, "/create", "创建第三方数据源 - 注册 vtable 校验配置后落库（归属当前请求命名空间）", views.WithMethod(http.MethodPost, views.WithBodyInput[DatasourceCreateIn]()))
 		// 测试第三方数据源连接 - 预检连通性，不落库不注册 vtable，失败原因放 body 返回
@@ -86,7 +88,7 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			}),
 		)
 		// 第三方数据源详情查询 - 根据ID获取数据源完整信息
-		dsGroup.POST("/:id/get", views.Bind(ctx.Deps, DatasourceDetailGet))
+		dsGroup.POST("/:id/get", views.Bind(deps, DatasourceDetailGet))
 		// 第三方数据源详情元信息
 		views.RegisterApi(dsGroup, "/:id/get", "第三方数据源详情查询 - 根据ID获取数据源完整信息",
 			views.WithMethod(http.MethodPost, views.WithBodyOutput[DatasourceDetailOut]()),
@@ -100,23 +102,23 @@ func RegisterRoutes(ctx *views.RegisterContext) {
 			}),
 		)
 		// 更新第三方数据源 - 更新启用状态/配置/描述（名称不可变），覆盖注册相应 vtable
-		dsGroup.POST("/:id/update", views.Bind(ctx.Deps, DatasourceUpdate))
+		dsGroup.POST("/:id/update", views.Bind(deps, DatasourceUpdate))
 		// 更新第三方数据源元信息
 		views.RegisterApi(dsGroup, "/:id/update", "更新第三方数据源 - 更新启用状态/配置/描述（名称不可变），覆盖注册相应 vtable", views.WithMethod(http.MethodPost, views.WithBodyInput[DatasourceUpdateIn]()))
 		// 删除第三方数据源 - 批量删除并注销相应 vtable
-		dsGroup.POST("/delete", views.Bind(ctx.Deps, DatasourceBatchDelete))
+		dsGroup.POST("/delete", views.Bind(deps, DatasourceBatchDelete))
 		// 删除第三方数据源元信息
 		views.RegisterApi(dsGroup, "/delete", "删除第三方数据源 - 批量删除并注销相应 vtable",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[DatasourceBatchIn](), views.WithBodyOutput[views.BatchResultOut]()),
 		)
 		// 启用第三方数据源 - 批量启用并注册相应 vtable
-		dsGroup.POST("/enable", views.Bind(ctx.Deps, DatasourceBatchSetEnabled(true)))
+		dsGroup.POST("/enable", views.Bind(deps, DatasourceBatchSetEnabled(true)))
 		// 启用第三方数据源元信息
 		views.RegisterApi(dsGroup, "/enable", "启用第三方数据源 - 批量启用并注册相应 vtable",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[DatasourceBatchIn](), views.WithBodyOutput[views.BatchResultOut]()),
 		)
 		// 停用第三方数据源 - 批量停用并注销相应 vtable
-		dsGroup.POST("/disable", views.Bind(ctx.Deps, DatasourceBatchSetEnabled(false)))
+		dsGroup.POST("/disable", views.Bind(deps, DatasourceBatchSetEnabled(false)))
 		// 停用第三方数据源元信息
 		views.RegisterApi(dsGroup, "/disable", "停用第三方数据源 - 批量停用并注销相应 vtable",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[DatasourceBatchIn](), views.WithBodyOutput[views.BatchResultOut]()),

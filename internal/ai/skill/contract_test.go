@@ -8,8 +8,8 @@ import (
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
 )
 
-// TestValidateInputFields 测试输入字段声明校验：合法类型通过，空名称、已移除的 timeWindow
-// 与未知类型被拒绝。
+// TestValidateInputFields 测试输入字段声明校验：合法类型通过，空名称、非法 timeWindow
+// 取值与未知类型被拒绝。
 func TestValidateInputFields(t *testing.T) {
 	valid := []modelsai.SkillInputField{
 		{Name: modelsai.SkillInputFieldNameNowTime, Type: modelsai.SkillInputFieldTypeDate},

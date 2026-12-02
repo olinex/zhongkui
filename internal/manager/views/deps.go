@@ -1,6 +1,6 @@
-// 本文件定义视图层 handler 的「注册期依赖」契约：与请求无关的静态依赖在路由注册时注入，
-// 请求期不再从上下文查找；请求级事实（用户 / 命名空间 / 租户状态 / 日志器 / 本地化器 / RBAC
-// 引擎）仍经 middlewares.GetXxx(c) 从请求上下文取，两者边界不得混用。
+// 本文件定义视图层 handler 的「注册期依赖」契约：与请求无关的静态依赖在路由注册时注入、
+// 请求期直接使用；请求级事实（用户 / 命名空间 / 租户状态 / 日志器 / 本地化器 / RBAC
+// 引擎）经 middlewares.GetXxx(c) 从请求上下文取，两者边界不得混用。
 package views
 
 import (
@@ -20,7 +20,7 @@ import (
 )
 
 // Deps 是路由注册期注入给 handler 的静态依赖集合。
-// 由装配层（manager/router.go）在构造 RegisterContext 时填充；离线目录装配取零值，
+// 由装配层（manager/router.go）在路由注册时填充；离线目录装配取零值，
 // 因此 handler 工厂内不得在构造期解引用依赖（只允许在请求处理中读取）。
 type Deps struct {
 	// PipelineInspector 异步任务队列检查器（ETL 监控：服务器 / 队列 / 任务）。
@@ -59,9 +59,9 @@ type Deps struct {
 //
 // 连接本身是进程级静态资源，但每次使用都必须绑定当前请求上下文（取消 / 超时 / trace 透传），
 // 故不直接暴露 *database.DB，而是只经 Database(c) 取用：把「请求作用域绑定」收敛到唯一入口，
-// 避免 handler 拿到共享连接后漏掉 WithContext(c)。每次调用都返回绑定当前请求上下文的新会话，
-// 与历史上「从请求上下文取连接再 WithContext」的语义完全一致。
+// 避免 handler 拿到共享连接后漏掉 WithContext(c)。每次调用都返回绑定当前请求上下文的新会话。
 type DBDeps struct {
+	// db 进程级数据库连接，只经 Database(c) 派生绑定请求上下文的会话。
 	db *database.DB
 }
 

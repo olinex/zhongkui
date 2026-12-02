@@ -1879,7 +1879,6 @@ other = "@notify/tag-event-alert-content.zh-Hans.txt"
 # =============================================================================
 # 枚举 label 键（后端单源，前端消费）
 # 统一为 enum.<类名>.<key>：label 按 key 翻译，value（数据库存储值）不作为键组成部分；
-# 旧键 model.<实体>.option.<字段>.<值> 中「同值多实体重复」的条目已合并到同一 enum 类。
 # 类名与 key 由类所属的包定义：取值空间固定的类由其取值空间的归属包就地声明并注册，
 # 业务注册表来源的类由所属业务包（message / notify / vtab / tagengine，经
 # enum.RegisterSource 注册）声明；

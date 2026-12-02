@@ -299,7 +299,7 @@ func TestAgentSkillDefinitionFields(t *testing.T) {
 }
 
 // TestAgentSkillCreateInputValidation 校验技能创建的名称 / 描述 / 正文约束统一由视图层
-// binding 承担（存储层不再重复校验），并确认描述去空白后落库、正文原样保留。
+// binding 承担，并确认描述去空白后落库、正文原样保留。
 func TestAgentSkillCreateInputValidation(t *testing.T) {
 	Convey("技能创建输入 binding 校验", t, func() {
 		db := createKnowledgeTestDB(t)

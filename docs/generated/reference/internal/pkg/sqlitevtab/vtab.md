@@ -276,7 +276,7 @@ ValidateConfigJSON 仅校验配置 JSON 与数据源类型的结构一致性（�
 func ValidateLocalName(name string) error
 ```
 
-ValidateLocalName 校验数据源的本地 name：合法 SQL 标识符。vtable 以裸名注册到各自 命名空间的池，故不再需要 scoped 名场景下的 "\_\_"/尾下划线约束；SQLite 保留关键字由 RegisterDatasource 的 validateDatasourceName 兜底校验。
+ValidateLocalName 校验数据源的本地 name：合法 SQL 标识符。vtable 以裸名注册到各自 命名空间的池，本地名不受 "\_\_"/尾下划线约束；SQLite 保留关键字由 RegisterDatasource 的 validateDatasourceName 兜底校验。
 
 <a name="ClickHouseConfig"></a>
 ## type [ClickHouseConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/clickhouse.go#L33-L48>)
@@ -380,7 +380,7 @@ type ClickHouseTableConfig struct {
     // Table 要暴露的业务表名
     Table string `json:"table" binding:"required"`
     // Schema 列定义（**必填**），同 MySQLTableConfig.Schema 语义：注册时要求完整列定义，
-    // 由前端自省或手动提供，后端不再自动自省。
+    // 由前端自省或手动提供，后端不自动自省。
     Schema []DatasourceColumn `json:"schema" form:"kind=columns"`
 }
 ```
@@ -765,7 +765,7 @@ type MySQLTableConfig struct {
     // Table 要暴露的业务表名
     Table string `json:"table" binding:"required"`
     // Schema 列定义（**必填**）。注册时要求完整列定义，由前端经 /datasource/introspect
-    // 自省（SHOW COLUMNS）或手动提供；后端注册不再自动自省。适用于需主动控制列名的场景。
+    // 自省（SHOW COLUMNS）或手动提供；后端注册不自动自省。适用于需主动控制列名的场景。
     Schema []DatasourceColumn `json:"schema" form:"kind=columns"`
 }
 ```
@@ -954,7 +954,7 @@ type PostgresTableConfig struct {
     // Table 要暴露的业务表名
     Table string `json:"table" binding:"required"`
     // Schema 列定义（**必填**），同 MySQLTableConfig.Schema 语义：注册时要求完整列定义，
-    // 由前端自省或手动提供，后端不再自动自省。
+    // 由前端自省或手动提供，后端不自动自省。
     Schema []DatasourceColumn `json:"schema" form:"kind=columns"`
 }
 ```
@@ -1253,7 +1253,7 @@ type SQLiteFileTableConfig struct {
     // Table 要暴露的业务表名
     Table string `json:"table" binding:"required"`
     // Schema 列定义（**必填**），同 MySQLTableConfig.Schema 语义：注册时要求完整列定义，
-    // 由前端自省或手动提供，后端不再自动自省。
+    // 由前端自省或手动提供，后端不自动自省。
     Schema []DatasourceColumn `json:"schema" form:"kind=columns"`
 }
 ```
