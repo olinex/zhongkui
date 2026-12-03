@@ -38,6 +38,9 @@ ARG PNPM_VERSION=10.34.9
 ARG VITE_ZHONGKUI_BASE_URL=/api/v1
 ARG VITE_DOCS_URL=/docs/
 ARG DOCS_BASE=/docs/
+# 文档站对外地址（协议 + 域名，如 https://example.com）：设置后才会生成 sitemap.xml，
+# 留空则不产出，避免把错误域名写进搜索引擎。
+ARG DOCS_SITE_URL=
 ARG DOCS_CONSOLE_URL=/console
 # 控制台构建标识：展示在页面右下角，用于把线上页面与 tag / commit 对应；
 # 未注入时前端回落到 web/build.config.ts 的默认值（dev / unknown）。
@@ -128,6 +131,7 @@ FROM deps AS build
 ARG VITE_ZHONGKUI_BASE_URL
 ARG VITE_DOCS_URL
 ARG DOCS_BASE
+ARG DOCS_SITE_URL
 ARG DOCS_CONSOLE_URL
 ARG VITE_BUILD_TAG
 ARG VITE_BUILD_COMMIT
@@ -151,6 +155,7 @@ COPY . .
 ENV VITE_ZHONGKUI_BASE_URL=${VITE_ZHONGKUI_BASE_URL} \
     VITE_DOCS_URL=${VITE_DOCS_URL} \
     DOCS_BASE=${DOCS_BASE} \
+    DOCS_SITE_URL=${DOCS_SITE_URL} \
     DOCS_CONSOLE_URL=${DOCS_CONSOLE_URL} \
     VITE_BUILD_TAG=${VITE_BUILD_TAG} \
     VITE_BUILD_COMMIT=${VITE_BUILD_COMMIT} \
