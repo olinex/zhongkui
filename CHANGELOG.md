@@ -3,6 +3,14 @@
 本文件记录面向用户的显著变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.0.0-alpha.2] - 2026-12-03
+
+### 修复
+
+- web 镜像新增 `DOCS_SITE_URL` 构建参数：`deploys/containers/web.Dockerfile` 补齐 `ARG` / `ENV` 声明，`scripts/image.sh` 的 web 目标按同名环境变量透传，容器构建同样能生成 `sitemap.xml`；未设置时仍不产出，避免写入错误域名。
+- `scripts/chart-publish.sh` 兼容不可写 `HOME`（如 CI 容器常见的 `HOME=/nonexistent`）：自动把 Helm 缓存、配置与数据目录指向可写缓存目录，并在 `--push` 成功后回读 OCI 制品校验 `version` 与 `appVersion`。
+- `scripts/gitflow.sh` 在 UTF-8 locale 下 `$version` 紧跟全角标点会被并入变量名，`release finish` 创建标签后以 `unbound variable` 中断；改用 `${var}` 界定变量边界。
+
 ## [1.0.0-alpha.1] - 2026-12-02
 
 首个面向 alpha 阶段的预发布版本。接口、数据模型与配置在 `v1.0.0` 之前仍可能发生破坏性变更。
@@ -56,5 +64,6 @@
 - 文档体系：`docs/generated/` 与 `docs/curated/` 来源隔离，提供 VitePress 站点。
 - 版本管理：SemVer + annotated tag，`make release` 统一发布流程。
 
+[1.0.0-alpha.2]: https://gitee.com/olinex/zhongkui/releases/tag/v1.0.0-alpha.2
 [1.0.0-alpha.1]: https://gitee.com/olinex/zhongkui/releases/tag/v1.0.0-alpha.1
 [0.0.0-alpha.1]: https://gitee.com/olinex/zhongkui/releases/tag/v0.0.0-alpha.1
