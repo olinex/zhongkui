@@ -23,6 +23,11 @@
 #     HELM_REGISTRY_USERNAME / HELM_REGISTRY_PASSWORD
 #                         同时设置时，推送前自动 helm registry login（密码经 stdin 传入）
 #
+# CI 容器常见 HOME=/nonexistent（不可写），helm 启动时会 mkdir 失败
+# （mkdir /nonexistent: permission denied）。脚本检测到 HOME 不可写时，
+# 自动把 HELM_CACHE_HOME / HELM_CONFIG_HOME / HELM_DATA_HOME 指向缓存目录。
+# 推送成功后脚本会用同一份环境拉取远端 Chart 校验版本，无需额外步骤。
+#
 # 版本映射（与镜像、二进制制品保持一致）：
 #   Chart version  1.2.3   去掉 v 前缀，Helm 要求 SemVer
 #   appVersion     v1.2.3  与镜像 tag 一致；values.yaml 中 image.tag 为空时取该值
@@ -40,6 +45,24 @@ die() {
 
 info() {
 	echo "$*"
+}
+
+# setup_helm_dirs 保证 helm 的缓存/配置/数据目录可写
+# CI 常以 HOME=/nonexistent 的非 root 用户运行，helm 会在访问仓库前先 mkdir 失败
+setup_helm_dirs() {
+	if [ -n "${HOME:-}" ] && [ -d "$HOME" ] && [ -w "$HOME" ]; then
+		return 0
+	fi
+	local base="${HELM_CACHE_DIR:-${TMPDIR:-/tmp}/zhongkui-helm}"
+	mkdir -p "$base/cache" "$base/config" "$base/data" ||
+		die "创建 Helm 目录失败: $base"
+	export HELM_CACHE_HOME="${HELM_CACHE_HOME:-$base/cache}"
+	export HELM_CONFIG_HOME="${HELM_CONFIG_HOME:-$base/config}"
+	export HELM_DATA_HOME="${HELM_DATA_HOME:-$base/data}"
+	# helm 3 仍会读取 XDG_*，一并指向可写目录
+	export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$base/cache}"
+	export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$base/config}"
+	export XDG_DATA_HOME="${XDG_DATA_HOME:-$base/data}"
 }
 
 usage() {
@@ -134,6 +157,23 @@ login_if_needed() {
 		die "helm registry login 失败，请检查凭据与仓库地址"
 }
 
+# verify_published 从 OCI 仓库回读 Chart，确认版本号与推送内容一致
+verify_published() {
+	local ref="${OCI_REPO#oci://}/zhongkui:${CHART_VERSION}" meta got
+	info "校验 OCI 制品: oci://$ref"
+	meta=$("$HELM" show chart "oci://$ref" 2>&1) || {
+		printf '%s\n' "$meta" >&2
+		die "读取 OCI Chart 元信息失败: oci://$ref"
+	}
+	got=$(printf '%s\n' "$meta" | awk '$1 == "version:" { print $2; exit }')
+	[ "$got" = "$CHART_VERSION" ] ||
+		die "OCI 制品 version 不一致：期望 $CHART_VERSION，实际 ${got:-空}"
+	got=$(printf '%s\n' "$meta" | awk '$1 == "appVersion:" { print $2; exit }')
+	[ "$got" = "$VERSION" ] ||
+		die "OCI 制品 appVersion 不一致：期望 $VERSION，实际 ${got:-空}"
+	info "校验通过：version=$CHART_VERSION appVersion=$VERSION"
+}
+
 VERSION=""
 PUSH=0
 for arg in "$@"; do
@@ -164,6 +204,7 @@ OCI_REPO="${HELM_OCI_REPO:-oci://zhongkui-cn-beijing.cr.volces.com/open-source/c
 OCI_REPO="${OCI_REPO%/}"
 
 [ -d "$CHART_DIR" ] || die "缺少 Chart 目录: $CHART_DIR"
+setup_helm_dirs
 ensure_helm
 
 mkdir -p dist || exit 1
@@ -188,4 +229,5 @@ login_if_needed
 	die "helm push 失败；请检查仓库权限或先执行 helm registry login ${OCI_REPO#oci://}"
 
 info "已推送 ${OCI_REPO}/zhongkui:${CHART_VERSION}"
+verify_published
 info "用户安装：helm install zhongkui ${OCI_REPO}/zhongkui --version ${CHART_VERSION} -n zhongkui --create-namespace"

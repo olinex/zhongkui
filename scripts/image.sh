@@ -178,6 +178,11 @@ web)
 		--build-arg VITE_BUILD_TAG="$VERSION"
 		--build-arg VITE_BUILD_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 	)
+	# 文档站对外地址：只有传入时才生成 sitemap.xml。
+	# 允许从环境变量透传，CI 直接设置 DOCS_SITE_URL 即可生效。
+	if [ -n "${DOCS_SITE_URL:-}" ]; then
+		build_args+=(--build-arg DOCS_SITE_URL="$DOCS_SITE_URL")
+	fi
 	;;
 esac
 
