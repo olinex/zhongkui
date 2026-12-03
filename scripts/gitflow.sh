@@ -810,7 +810,7 @@ create_release_tag() {
 	info "执行 scripts/ci.sh"
 	scripts/ci.sh
 	git tag -a "$version" -m "zhongkui $version"
-	info "已创建标签 $version；推送: git push $REMOTE $version"
+	info "已创建标签 ${version}；推送: git push ${REMOTE} ${version}"
 }
 
 # finalize_release 在 release/hotfix 已合入基线分支后创建标签：
