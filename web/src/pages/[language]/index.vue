@@ -311,8 +311,8 @@
             }}
           </template>
         </confirm-dialog>
-        <!-- 备案信息：仅构建期注入备案号时渲染，内网部署整块不出现 -->
-        <filing-records class="mt-6" />
+        <!-- 备案信息：固定于页面左下角，未配置备案号时整块不渲染 -->
+        <filing-records />
       </v-container>
     </v-main>
   </v-layout>

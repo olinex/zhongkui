@@ -7,6 +7,12 @@
 
 首个面向 alpha 阶段的预发布版本。接口、数据模型与配置在 `v1.0.0` 之前仍可能发生破坏性变更。
 
+### 新增
+
+- 文档站与控制台支持展示 ICP、公安备案信息：备案号与查询链接由构建期环境变量注入（文档站 `DOCS_ICP_NUMBER` / `DOCS_ICP_URL` / `DOCS_POLICE_NUMBER` / `DOCS_POLICE_URL`，控制台 `VITE_ICP_NUMBER` / `VITE_ICP_URL` / `VITE_POLICE_NUMBER` / `VITE_POLICE_URL`），未配置时整块不渲染，适配内网部署。
+- 文档站左侧导航支持收起 / 展开，状态保存在浏览器本地，收起后正文区自动铺满。
+- 文档站支持生成 `sitemap.xml`：设置 `DOCS_SITE_URL` 后按页面结构自动生成，URL 自动补上 `DOCS_BASE` 子路径前缀。
+
 ### 安全
 
 - 主密钥与密码本改为失败关闭：显式配置的密码本缺失、主密钥短于 32 字节或为模板占位值时启动失败，不再静默回退到随源码公开的内置密码本。
@@ -26,6 +32,8 @@
 - **破坏性**：`X-Access-Key` 签名原文由 `timestamp/nonce/method/body` 改为 `timestamp/nonce/method/bodyDigest`，旧客户端需同步升级。
 - **破坏性**：`reporter.v1.FeedbackRequest` 新增 `checksum` 字段，服务端强制校验，采集端与服务端需同版本升级。
 - 授权信息接口新增当前用户信息、令牌过期时间与签发时间，供前端在无法解析令牌时恢复会话。
+- `web/.env.development` 与 `docs/.env.development` 默认注入示例备案号，本地 `pnpm dev` 即可看到页脚备案信息；生产构建仍只在显式传入环境变量时展示。
+- `deploys/containers/web.Dockerfile` 新增备案相关构建参数（`VITE_ICP_*`、`DOCS_ICP_*`），默认空值即不展示。
 
 ## [0.0.0-alpha.1] - 2026-11-15
 

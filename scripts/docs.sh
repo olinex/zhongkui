@@ -22,11 +22,6 @@ set -uo pipefail
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)
 DOCS_DIR="$ROOT_DIR/docs"
 
-# 本地预览（dev）默认注入的示例备案号：让页脚备案条在本地即可见，
-# 与构建产物无关——build 仍只在显式传入环境变量时才展示备案信息。
-DEMO_ICP_NUMBER="京ICP备2026000000号-1"
-DEMO_POLICE_NUMBER="京公网安备11000000000000号"
-
 usage() {
 	sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
 }
@@ -44,16 +39,7 @@ if ! command -v pnpm >/dev/null 2>&1; then
 fi
 
 case "${1:-}" in
-dev)
-	# 本地预览自动注入备案号：未设置时用示例值，显式传入真实值则覆盖，
-	# 显式置空（如 DOCS_ICP_NUMBER=）表示本次预览不展示该条目。
-	[ -n "${DOCS_ICP_NUMBER+x}" ] || DOCS_ICP_NUMBER="$DEMO_ICP_NUMBER"
-	[ -n "${DOCS_POLICE_NUMBER+x}" ] || DOCS_POLICE_NUMBER="$DEMO_POLICE_NUMBER"
-	export DOCS_ICP_NUMBER DOCS_POLICE_NUMBER
-	cd "$DOCS_DIR" || exit 1
-	pnpm "$@"
-	;;
-install | build | preview)
+install | dev | build | preview)
 	cd "$DOCS_DIR" || exit 1
 	pnpm "$@"
 	;;
