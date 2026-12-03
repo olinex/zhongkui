@@ -35,6 +35,10 @@
 - `web/.env.development` 与 `docs/.env.development` 默认注入示例备案号，本地 `pnpm dev` 即可看到页脚备案信息；生产构建仍只在显式传入环境变量时展示。
 - `deploys/containers/web.Dockerfile` 新增备案相关构建参数（`VITE_ICP_*`、`DOCS_ICP_*`），默认空值即不展示。
 
+### 修复
+
+- `scripts/gitflow.sh` 的 `release finish` / `hotfix finish` 不再只按提交血缘判断合入：Gitee 使用 Squash 或 Rebase 合并会重写提交 SHA，重复执行时始终停在“创建 PR”一步。现改为先按 patch-id 比较、再按改动内容比对，合并后可正常创建标签。
+
 ## [0.0.0-alpha.1] - 2026-11-15
 
 首个内部测试版本，完成「采集 → 结构化 → 打标 → 窗口统计 → 风险告警 → 通知」闭环。

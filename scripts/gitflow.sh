@@ -226,6 +226,33 @@ hotfix_has_work() {
 	[ "$(git rev-list --count "${start}..refs/heads/$1")" -gt 0 ]
 }
 
+# branch_merged_into 判断分支是否已合入目标分支，兼容平台侧的三种合并方式：
+#   1. 合并提交 / fast-forward：分支尖端是目标分支祖先，直接命中；
+#   2. Rebase / cherry-pick 合并：提交被重写，按 patch-id 比较（git cherry 无 '+' 行）；
+#   3. Squash 合并：多个提交压成一个新 SHA，逐提交的 patch-id 必然失配，只能退化为
+#      内容比对——分支相对分叉点改动过的每个文件，在目标分支上内容完全一致即视为已合入。
+# 内容比对仅用于合并后立刻重跑 finish 的场景；若目标分支随后又改动同名文件会判为未合入，
+# 误判方向保守（最多让人手工打标签），不会把未合并的改动当成已发布。
+branch_merged_into() {
+	local branch="$1" target="$2" pending changed path
+	if git merge-base --is-ancestor "refs/heads/$branch" "$target"; then
+		return 0
+	fi
+	pending=$(git cherry "$target" "refs/heads/$branch" 2>/dev/null || true)
+	if [ -n "$pending" ] && ! printf '%s\n' "$pending" | grep -q '^+'; then
+		info "分支 ${branch} 的提交已按补丁进入 ${target}（rebase / cherry-pick 合并）"
+		return 0
+	fi
+	changed=$(git diff --name-only "$(git merge-base "$target" "refs/heads/$branch" 2>/dev/null || true)" \
+		"refs/heads/$branch" 2>/dev/null || true)
+	[ -n "$changed" ] || return 1
+	while IFS= read -r path; do
+		git diff --quiet "$target" "refs/heads/$branch" -- "$path" || return 1
+	done <<<"$changed"
+	info "分支 ${branch} 的改动内容已全部进入 ${target}（squash 合并）"
+	return 0
+}
+
 # resolve_base_branch 把 --base 入参规范化成远程确实存在的分支名（允许带 <remote>/ 前缀）。
 # 只接受分支：从历史 tag 起补丁需要 support 分支承载，不属于当前单线模型的范畴。
 resolve_base_branch() {
@@ -705,8 +732,7 @@ hotfix_finish() {
 		warn "分支 ${branch} 自创建以来没有新提交，请先提交修复（基线 ${base}）"
 		return 0
 	fi
-	if branch_exists_local "$branch" &&
-		git merge-base --is-ancestor "refs/heads/$branch" "$REMOTE/$base"; then
+	if branch_exists_local "$branch" && branch_merged_into "$branch" "$REMOTE/$base"; then
 		merged=1
 	fi
 	if [ "$merged" -eq 0 ]; then
@@ -843,8 +869,7 @@ release_finish() {
 	fi
 	branch_exists_local "$branch" || branch_exists_remote "$branch" ||
 		die "找不到分支 ${branch}，且标签 $version 不存在"
-	if branch_exists_local "$branch" &&
-		git merge-base --is-ancestor "refs/heads/$branch" "$REMOTE/$MASTER"; then
+	if branch_exists_local "$branch" && branch_merged_into "$branch" "$REMOTE/$MASTER"; then
 		merged=1
 	fi
 	if [ "$merged" -eq 0 ]; then
