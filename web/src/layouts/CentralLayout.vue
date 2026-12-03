@@ -9,8 +9,8 @@
         <div class="zk-centered-surface">
           <slot name="body" />
         </div>
-        <!-- 备案信息：仅在构建期注入备案号时渲染；无备案时整块不出现，不占位 -->
-        <filing-records class="pt-3" />
+        <!-- 备案信息：固定于页面左下角，未配置备案号时整块不渲染 -->
+        <filing-records />
       </div>
       <slot name="append" />
     </v-main>

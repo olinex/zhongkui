@@ -1,11 +1,12 @@
 <template>
   <!-- 备案信息：仅在构建期注入了备案号（VITE_ICP_NUMBER / VITE_POLICE_NUMBER）时渲染。
-       项目可能部署在内网，此时没有备案号，整块不出现，也不留占位。 -->
-  <div v-if="records.length > 0" class="d-flex flex-wrap justify-center ga-2">
+       与构建标识一样固定在页面底部，常态极淡、悬停加深，不参与页面排版；
+       项目可能部署在内网，未注入备案号时整块不出现，也不留占位。 -->
+  <div v-if="records.length > 0" class="filing-records zk-filing-records">
     <a
       v-for="record in records"
       :key="record.labelKey"
-      class="zk-hint filing-link"
+      class="filing-link"
       :href="record.url"
       target="_blank"
       rel="noopener noreferrer"
@@ -54,8 +55,26 @@ if (policeNumber) {
 </script>
 
 <style scoped>
-/* 仅补充可点击提示：颜色与字号来自 .zk-hint 外壳类，此处只加下划线与偏移。 */
+/* 固定在页面左下角，与右下角的构建标识对称；左侧让开导航抽屉，
+   抽屉宽度由 Vuetify 在 v-main 上发布的 --v-layout-left 给出，故本组件需挂在 v-main 内。 */
+.filing-records {
+  position: fixed;
+  left: calc(var(--v-layout-left, 0px) + var(--zk-space-3));
+  bottom: var(--zk-space-1);
+  z-index: var(--zk-z-tooltip);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--zk-space-1) var(--zk-space-3);
+  max-width: calc(100vw - var(--v-layout-left, 0px) - var(--zk-space-6));
+}
+
+/* 可点击提示：颜色与字号来自 .zk-filing-records 外壳类，此处只补充悬停下划线 */
 .filing-link {
+  text-decoration: none;
+}
+
+.filing-link:hover,
+.filing-link:focus-visible {
   text-decoration: underline;
   text-underline-offset: 2px;
 }

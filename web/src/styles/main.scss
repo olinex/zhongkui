@@ -276,6 +276,25 @@ html {
   opacity: var(--zk-opacity-build-stamp-hover);
 }
 
+// 备案信息：与构建标识同处页面底部的极淡技术信息（左下角，位置由组件给出）。
+// 常态沿用构建标识的低不透明度，悬停 / 键盘聚焦时加深提示可点击；
+// 链接显式继承容器色，否则会落回浏览器默认的链接蓝，与「极淡」相悖。
+.zk-filing-records {
+  font-size: var(--zk-font-size-caption);
+  color: rgb(var(--v-theme-on-surface-variant));
+  opacity: var(--zk-opacity-build-stamp);
+  transition: opacity var(--zk-transition-fast);
+
+  a {
+    color: inherit;
+  }
+}
+
+.zk-filing-records:hover,
+.zk-filing-records:focus-within {
+  opacity: var(--zk-opacity-build-stamp-hover);
+}
+
 // ---------------------------------------------------------------------------
 // 编辑器外壳（CodeMirror 族）
 // 三个编辑器（Rego / Go 模板 / 标签表达式）与两个 DryRun 面板共同引用。

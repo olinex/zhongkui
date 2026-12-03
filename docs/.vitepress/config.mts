@@ -36,6 +36,21 @@ interface NavFile {
 }
 
 const configDir = path.dirname(fileURLToPath(import.meta.url));
+
+// 载入 docs/.env.<mode>（与 web 的 .env.development 对齐）：VitePress 的配置在 Node 端执行，
+// 不会像浏览器侧那样自动读取 .env 文件，故用 Node 内置能力显式载入，
+// 使直接执行 `pnpm dev` 也能拿到本地默认值（如示例备案号）。
+// 模式判定与 Vite 一致：build 为 production，其余按 development；已存在的同名环境变量优先，
+// 因此 CI / 镜像构建仍可用环境变量覆盖。
+const docsRoot = path.resolve(configDir, "..");
+const envFile = path.resolve(
+  docsRoot,
+  `.env.${process.env.NODE_ENV === "production" ? "production" : "development"}`,
+);
+if (fs.existsSync(envFile)) {
+  process.loadEnvFile(envFile);
+}
+
 const nav = JSON.parse(
   fs.readFileSync(path.resolve(configDir, "../nav.json"), "utf8"),
 ) as NavFile;
