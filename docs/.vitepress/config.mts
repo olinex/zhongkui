@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitepress";
 import type { DefaultTheme } from "vitepress";
-import type { VersionSwitcherConfig } from "./theme/types";
+import type { FilingConfig, FilingRecord, VersionSwitcherConfig } from "./theme/types";
 
 // 文档站点直接以 docs/ 为根：nav.json 与 index.md 均由 zki create docs 生成，
 // 侧边栏只从 nav.json 读取，避免在站点配置里维护第二份导航清单。
@@ -125,12 +125,74 @@ function resolveVersionSwitcher(): VersionSwitcherConfig {
   };
 }
 
+// 备案信息（ICP / 公安备案）：只在构建期通过环境变量注入了备案号时才渲染页脚条目。
+// 项目可能部署在内网，此时既不需要备案号，也不展示任何占位内容——DOCS_ICP_NUMBER 等
+// 变量为空时 records 为空数组，主题据此整块不渲染。
+const ICP_QUERY_URL = "https://beian.miit.gov.cn/";
+// 公安备案查询地址以备案号中的数字部分作为 code 参数
+const POLICE_QUERY_PREFIX = "https://beian.mps.gov.cn/#/query/webSearch?code=";
+
+// queryURL 取环境变量里的查询链接：缺省或不是 http(s) 时回落官方查询入口，
+// 避免把非法配置渲染成点不开的链接。
+function queryURL(value: string | undefined, fallback: string): string {
+  const url = (value || "").trim();
+  return /^https?:\/\//i.test(url) ? url : fallback;
+}
+
+// resolveFiling 把环境变量解析为页脚备案条目：备案号为空即视为该条目未配置，整条丢弃。
+function resolveFiling(): FilingConfig {
+  const records: FilingRecord[] = [];
+
+  const icpNumber = (process.env.DOCS_ICP_NUMBER || "").trim();
+  if (icpNumber) {
+    records.push({
+      label: "ICP 备案号",
+      number: icpNumber,
+      url: queryURL(process.env.DOCS_ICP_URL, ICP_QUERY_URL),
+    });
+  }
+
+  const policeNumber = (process.env.DOCS_POLICE_NUMBER || "").trim();
+  if (policeNumber) {
+    const code = policeNumber.replace(/\D/g, "");
+    records.push({
+      label: "公安备案号",
+      number: policeNumber,
+      url: queryURL(process.env.DOCS_POLICE_URL, `${POLICE_QUERY_PREFIX}${code}`),
+    });
+  }
+
+  return { records };
+}
+
+// 站点对外地址（协议 + 域名，如 https://example.com），用于生成 sitemap。
+// 未设置时不产出 sitemap，避免把错误域名写进搜索引擎。
+const siteOrigin = (process.env.DOCS_SITE_URL || "").trim().replace(/\/+$/, "");
+// 部署子路径：VitePress 生成的 sitemap 路径不含 base，需在此补上，
+// 保证 sitemap 中的 URL 与实际访问地址一致（如 /docs/curated/...）。
+const basePath = (process.env.DOCS_BASE || "/").replace(/\/+$/, "");
+const sitemapConfig = siteOrigin
+  ? {
+      sitemap: {
+        hostname: siteOrigin,
+        // item.url 是不带前导斜杠的页面相对路径，拼接时统一补成「base + / + 路径」。
+        transformItems: (items: any[]) =>
+          items.map((item) => ({
+            ...item,
+            url: `${basePath}/${item.url.replace(/^\/+/, "")}`,
+          })),
+      },
+    }
+  : {};
+
 export default defineConfig({
   lang: "zh-CN",
   title: "zhongkui 文档",
   description: "网络流量采集、标签计算与风险告警平台",
   // 部署到子路径时通过 DOCS_BASE 覆盖，例如 DOCS_BASE=/zhongkui/ scripts/docs.sh build
   base: process.env.DOCS_BASE || "/",
+  // sitemap 由 VitePress 按页面结构自动生成，文档站无需在别处维护 URL 清单。
+  ...sitemapConfig,
   cleanUrls: true,
   // 镜像构建上下文不含 .git，无法读取提交时间，通过 DOCS_LAST_UPDATED=false 关闭
   lastUpdated: process.env.DOCS_LAST_UPDATED !== "false",
@@ -159,7 +221,9 @@ export default defineConfig({
       message: "Apache-2.0 许可",
       copyright: "Copyright 2026 The zhongkui Authors",
     },
-    // 版本切换是主题扩展字段（类型见 .vitepress/theme/types.ts），故整体断言为默认主题配置。
+    // 版本切换与备案信息是主题扩展字段（类型见 .vitepress/theme/types.ts），
+    // 故整体断言为默认主题配置。
     versionSwitcher: resolveVersionSwitcher(),
+    filing: resolveFiling(),
   } as DefaultTheme.Config,
 });

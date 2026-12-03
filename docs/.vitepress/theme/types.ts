@@ -1,4 +1,20 @@
-// 版本切换相关类型：由 docs/.vitepress/config.mts（构建期注入）与主题组件共用。
+// 站点构建期配置的类型：由 docs/.vitepress/config.mts（构建期注入）与主题组件共用。
+
+// FilingRecord 是一条备案信息：备案号与其查询链接。
+export interface FilingRecord {
+  // Label 是备案类型名称，直接展示在链接前，如「ICP 备案号」。
+  label: string;
+  // Number 是备案号原文，如「京ICP备2026000000号-1」。
+  number: string;
+  // URL 是该备案的查询链接；未单独配置时回落官方查询入口。
+  url: string;
+}
+
+// FilingConfig 是构建期注入到 themeConfig.filing 的备案信息。
+// 项目可能部署在内网，未注入备案号时 Records 为空，主题不渲染该区块、也不展示占位。
+export interface FilingConfig {
+  records: FilingRecord[];
+}
 
 // VersionSwitcherConfig 是构建期注入到 themeConfig.versionSwitcher 的开关与地址配置。
 export interface VersionSwitcherConfig {
