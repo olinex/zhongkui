@@ -2248,6 +2248,11 @@ validation:
     min: "{path} field must have at least {min} items"
     max: "{path} field must have less than or equal to {max} items"
     length: "{path} must have {length} items"
+# Footer filing records: rendered only when filing numbers are injected at build time.
+# The separator lives in the message so each locale keeps its own punctuation.
+footer:
+  icp: "ICP filing: "
+  police: "Public security filing: "
 # Notification channel/target config field labels. These keys are returned by the
 # backend /notification/channel/types endpoint and rendered via $t(f.label).
 notify:

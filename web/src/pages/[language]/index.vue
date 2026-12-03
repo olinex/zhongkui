@@ -311,6 +311,8 @@
             }}
           </template>
         </confirm-dialog>
+        <!-- 备案信息：仅构建期注入备案号时渲染，内网部署整块不出现 -->
+        <filing-records class="mt-6" />
       </v-container>
     </v-main>
   </v-layout>

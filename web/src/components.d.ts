@@ -43,6 +43,7 @@ declare module 'vue' {
     EncryptedValueCell: typeof import('./components/table/EncryptedValueCell.vue')['default']
     ExpansionPanelTitle: typeof import('./components/base/ExpansionPanelTitle.vue')['default']
     ExpressionField: typeof import('./components/forms/ExpressionField.vue')['default']
+    FilingRecords: typeof import('./components/base/FilingRecords.vue')['default']
     GoTemplateEditor: typeof import('./components/forms/GoTemplateEditor.vue')['default']
     HexStringChip: typeof import('./components/base/HexStringChip.vue')['default']
     InnerEditTable: typeof import('./components/table/InnerEditTable.vue')['default']

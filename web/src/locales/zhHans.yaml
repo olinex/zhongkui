@@ -2244,6 +2244,11 @@ validation:
     min: "{path}必须至少有{min}项"
     max: "{path}必须至多有{max}项"
     length: "{path}必须有{length}项"
+# 页脚备案信息：仅构建期注入了备案号时展示，未配置（内网部署）不渲染。
+# 冒号随文案给出，避免在模板里写死全角标点影响英文界面
+footer:
+  icp: "ICP 备案号："
+  police: "公安备案号："
 # 通知渠道/目标配置字段标签：由后端 /notification/channel/types 返回 key，前端 $t(f.label) 渲染
 notify:
   channel:
