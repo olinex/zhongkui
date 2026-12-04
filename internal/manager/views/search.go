@@ -2778,6 +2778,48 @@ func (i *httpVersionHttpTransportListGetFilterByItem) GetValue() any {
 	return i.Value
 }
 
+type rspStatusCodeHttpTransportListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq neq lt lte gt gte"`
+	Value  uint16 `mapstructure:"value" binding:""`
+}
+
+func (i *rspStatusCodeHttpTransportListGetFilterByItem) GetName() string {
+	return "rspStatusCode"
+}
+
+func (i *rspStatusCodeHttpTransportListGetFilterByItem) GetColumn() string {
+	return "rsp_status_code"
+}
+
+func (i *rspStatusCodeHttpTransportListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *rspStatusCodeHttpTransportListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type tcpStreamIDHttpTransportListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq"`
+	Value  string `mapstructure:"value" binding:""`
+}
+
+func (i *tcpStreamIDHttpTransportListGetFilterByItem) GetName() string {
+	return "tcpStreamID"
+}
+
+func (i *tcpStreamIDHttpTransportListGetFilterByItem) GetColumn() string {
+	return "tcp_stream_id"
+}
+
+func (i *tcpStreamIDHttpTransportListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *tcpStreamIDHttpTransportListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
 type HttpTransportListGetFilterBy struct {
 	TimestampFrom *timestampFromHttpTransportListGetFilterByItem `mapstructure:"timestampFrom"`
 	TimestampTo   *timestampToHttpTransportListGetFilterByItem   `mapstructure:"timestampTo"`
@@ -2793,6 +2835,8 @@ type HttpTransportListGetFilterBy struct {
 	Path          *pathHttpTransportListGetFilterByItem          `mapstructure:"path"`
 	FileExt       *fileExtHttpTransportListGetFilterByItem       `mapstructure:"fileExt"`
 	HttpVersion   *httpVersionHttpTransportListGetFilterByItem   `mapstructure:"httpVersion"`
+	RspStatusCode *rspStatusCodeHttpTransportListGetFilterByItem `mapstructure:"rspStatusCode"`
+	TcpStreamID   *tcpStreamIDHttpTransportListGetFilterByItem   `mapstructure:"tcpStreamID"`
 }
 
 type HttpTransportListGetSearchIn struct {
@@ -2868,6 +2912,12 @@ func (s *HttpTransportListGetSearchIn) GetFilterBy() map[string]utils.FilterByIt
 	if s.FilterBy.HttpVersion != nil {
 		items["httpVersion"] = s.FilterBy.HttpVersion
 	}
+	if s.FilterBy.RspStatusCode != nil {
+		items["rspStatusCode"] = s.FilterBy.RspStatusCode
+	}
+	if s.FilterBy.TcpStreamID != nil {
+		items["tcpStreamID"] = s.FilterBy.TcpStreamID
+	}
 	return items
 }
 
@@ -2924,6 +2974,26 @@ func (s *HttpTransportListGetSearchIn) ResolveSelectColumns() []string {
 			add("http_version")
 		case "streamIndex":
 			add("stream_index")
+		case "tcpStreamID":
+			add("tcp_stream_id")
+		case "rspStatusCode":
+			add("rsp_status_code")
+		case "rspStatusText":
+			add("rsp_status_text")
+		case "rspHttpVersion":
+			add("rsp_http_version")
+		case "requestTimestamp":
+			add("request_timestamp")
+		case "reqDurationMs":
+			add("req_duration_ms")
+		case "rspDurationMs":
+			add("rsp_duration_ms")
+		case "ttfbMs":
+			add("ttfb_ms")
+		case "durationMs":
+			add("duration_ms")
+		case "timingValid":
+			add("timing_valid")
 		case "fpTcpClientOs":
 			add("fp_tcp_client_os")
 		case "fpTcpClientOsQuality":
@@ -3078,6 +3148,12 @@ func (s *HttpTransportListGetSearchIn) ResolveSelectColumns() []string {
 			add("req_hdr_want_content_digest")
 		case "reqHdrWantReprDigest":
 			add("req_hdr_want_repr_digest")
+		case "reqHdrContentDigest":
+			add("req_hdr_content_digest")
+		case "reqHdrReprDigest":
+			add("req_hdr_repr_digest")
+		case "reqHdrDigest":
+			add("req_hdr_digest")
 		case "reqHdrUpgradeInsecureRequests":
 			add("req_hdr_upgrade_insecure_requests")
 		case "reqHdrDate":
@@ -3090,6 +3166,26 @@ func (s *HttpTransportListGetSearchIn) ResolveSelectColumns() []string {
 			add("req_hdr_priority")
 		case "reqHdrAltUsed":
 			add("req_hdr_alt_used")
+		case "reqHdrXForwardedFor":
+			add("req_hdr_x_forwarded_for")
+		case "reqHdrXRealIp":
+			add("req_hdr_x_real_ip")
+		case "reqHdrXForwardedProto":
+			add("req_hdr_x_forwarded_proto")
+		case "reqHdrXForwardedHost":
+			add("req_hdr_x_forwarded_host")
+		case "reqHdrXForwardedPort":
+			add("req_hdr_x_forwarded_port")
+		case "reqHdrXRequestId":
+			add("req_hdr_x_request_id")
+		case "reqHdrXCorrelationId":
+			add("req_hdr_x_correlation_id")
+		case "reqHdrTraceparent":
+			add("req_hdr_traceparent")
+		case "reqHdrTracestate":
+			add("req_hdr_tracestate")
+		case "reqHdrBaggage":
+			add("req_hdr_baggage")
 		case "rspBody":
 			add("rsp_body")
 		case "rspBodyHash":
@@ -3242,6 +3338,22 @@ func (s *HttpTransportListGetSearchIn) ResolveSelectColumns() []string {
 			add("rsp_hdr_alt_svc")
 		case "rspHdrPriority":
 			add("rsp_hdr_priority")
+		case "rspHdrXRequestId":
+			add("rsp_hdr_x_request_id")
+		case "rspHdrXCorrelationId":
+			add("rsp_hdr_x_correlation_id")
+		case "rspHdrTraceparent":
+			add("rsp_hdr_traceparent")
+		case "rspHdrTracestate":
+			add("rsp_hdr_tracestate")
+		case "rspHdrXCache":
+			add("rsp_hdr_x_cache")
+		case "rspHdrCfRay":
+			add("rsp_hdr_cf_ray")
+		case "rspHdrXRunTime":
+			add("rsp_hdr_x_run_time")
+		case "rspHdrContentMd5":
+			add("rsp_hdr_content_md5")
 		case "fpHttpBrowser":
 			add("fp_http_browser")
 		case "fpHttpBrowserQuality":
@@ -3398,6 +3510,25 @@ func (s *HttpTransportListGetSearchIn) GetOptions() *utils.SearchOptions {
 					"eq",
 				},
 			},
+			{
+				Name: "rspStatusCode",
+				Type: "uint16",
+				Actions: []string{
+					"eq",
+					"neq",
+					"lt",
+					"lte",
+					"gt",
+					"gte",
+				},
+			},
+			{
+				Name: "tcpStreamID",
+				Type: "string",
+				Actions: []string{
+					"eq",
+				},
+			},
 		},
 		Fields: []string{
 			"id",
@@ -3417,6 +3548,16 @@ func (s *HttpTransportListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"ipVersion",
 			"httpVersion",
 			"streamIndex",
+			"tcpStreamID",
+			"rspStatusCode",
+			"rspStatusText",
+			"rspHttpVersion",
+			"requestTimestamp",
+			"reqDurationMs",
+			"rspDurationMs",
+			"ttfbMs",
+			"durationMs",
+			"timingValid",
 			"fpTcpClientOs",
 			"fpTcpClientOsQuality",
 			"fpTcpClientSig",
@@ -3494,12 +3635,25 @@ func (s *HttpTransportListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"reqHdrSecChPrefersReducedTransparency",
 			"reqHdrWantContentDigest",
 			"reqHdrWantReprDigest",
+			"reqHdrContentDigest",
+			"reqHdrReprDigest",
+			"reqHdrDigest",
 			"reqHdrUpgradeInsecureRequests",
 			"reqHdrDate",
 			"reqHdrLink",
 			"reqHdrUpgrade",
 			"reqHdrPriority",
 			"reqHdrAltUsed",
+			"reqHdrXForwardedFor",
+			"reqHdrXRealIp",
+			"reqHdrXForwardedProto",
+			"reqHdrXForwardedHost",
+			"reqHdrXForwardedPort",
+			"reqHdrXRequestId",
+			"reqHdrXCorrelationId",
+			"reqHdrTraceparent",
+			"reqHdrTracestate",
+			"reqHdrBaggage",
 			"rspBody",
 			"rspBodyHash",
 			"rspBodyLength",
@@ -3576,6 +3730,14 @@ func (s *HttpTransportListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"rspHdrUpgrade",
 			"rspHdrAltSvc",
 			"rspHdrPriority",
+			"rspHdrXRequestId",
+			"rspHdrXCorrelationId",
+			"rspHdrTraceparent",
+			"rspHdrTracestate",
+			"rspHdrXCache",
+			"rspHdrCfRay",
+			"rspHdrXRunTime",
+			"rspHdrContentMd5",
 			"fpHttpBrowser",
 			"fpHttpBrowserQuality",
 			"fpHttpServer",

@@ -434,12 +434,15 @@ func NewHttpTransport(
 	hBase.ServerPort = streamMeta.ServerPort
 	hBase.ServerISN = streamMeta.ServerISN
 	hBase.StreamIndex = streamIndex
+	// TCP 流标识与逐包表同算法，供会话记录按流回查逐包数据
+	hBase.TCPStreamID = n.TCPStreamID(streamMeta.ClientAddr, streamMeta.ServerAddr, streamMeta.ClientPort, streamMeta.ServerPort)
 	if streamMeta.ClientAddr.To4() != nil {
 		hBase.IPVersion = layers.IPProtocolIPv4
 	} else {
 		hBase.IPVersion = layers.IPProtocolIPv6
 	}
 	var uri *n.HttpURI
+	var responseLine *n.HttpResponseLine
 	var requestBody *n.HttpRequestBody
 	var requestHeaders *n.HttpRequestHeaders
 	var responseBody *n.HttpResponseBody
@@ -466,6 +469,7 @@ func NewHttpTransport(
 			if err != nil {
 				return errors.WithStack(err)
 			}
+			responseLine = n.NewHttpResponseLine(response)
 		}
 		responseHeaders = n.NewHttpResponseHeaders(response)
 		return nil
@@ -475,6 +479,9 @@ func NewHttpTransport(
 	}
 	if uri == nil {
 		uri = &n.HttpURI{}
+	}
+	if responseLine == nil {
+		responseLine = &n.HttpResponseLine{}
 	}
 	if requestBody == nil {
 		requestBody = &n.HttpRequestBody{}
@@ -496,6 +503,19 @@ func NewHttpTransport(
 	tcpFP := buildTcpFingerprint(streamMeta)
 	// Http 指纹分析：使用 Extract 阶段捕获的原始头字节
 	httpFP := buildHttpFingerprint(streamMeta, request)
+	// 时序推导：由组包阶段记录的双向起止时间戳计算请求/响应耗时与 TTFB；
+	// 任一侧窗口无法定位到具体 TCP 包时标记为无效，避免把不可用样本写成 0ms。
+	timing := n.NewHttpTiming(
+		tailer.ClientStartTimestamp,
+		tailer.ClientEndTimestamp,
+		tailer.ServerStartTimestamp,
+		tailer.ServerEndTimestamp,
+		tailer.ClientValid && tailer.ServerValid,
+	)
+	// 客户端首字节时间缺失时回退到流起始时间，避免 DateTime64(6) 写入 Go 零值时间越界
+	if timing.RequestTimestamp.IsZero() {
+		timing.RequestTimestamp = streamMeta.Timestamp
+	}
 	transport = &n.HttpTransport{
 		// 行详情接口依赖非空的全局唯一 ID，构造时即生成，落库路径无需再补
 		RowMeta: n.RowMeta{
@@ -512,6 +532,8 @@ func NewHttpTransport(
 		TcpFingerprint:      tcpFP,
 		HttpBase:            hBase,
 		HttpURI:             *uri,
+		HttpResponseLine:    *responseLine,
+		HttpTiming:          timing,
 		HttpRequestBody:     *requestBody,
 		HttpRequestHeaders:  *requestHeaders,
 		HttpResponseBody:    *responseBody,

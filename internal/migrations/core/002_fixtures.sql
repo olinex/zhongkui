@@ -1029,5 +1029,10 @@ WHERE target LIKE 'plaintext:%' OR target LIKE 'api:%' OR target = '*';
 DELETE FROM groups WHERE builtin = true;
 DELETE FROM roles WHERE builtin = true;
 
--- 租户（system / default 均由本文件种入，故一并清理；其余租户由管理接口创建）
-DELETE FROM tenants WHERE name IN ('system', 'default');
+-- 租户（system / default 均由本文件种入，故一并清理；其余租户由管理接口创建）。
+-- users.owner_tenant 为 ON DELETE RESTRICT：账号是运行期数据，回滚 fixtures 不得连带删除，
+-- 因此只清理没有任何账号归属的种子租户；被保留的租户在再次 up 时由 ON CONFLICT 幂等跳过，
+-- 待 001 的 Down 先删 users 再删 tenants 时彻底移除。
+DELETE FROM tenants AS t
+WHERE t.name IN ('system', 'default')
+  AND NOT EXISTS (SELECT 1 FROM users AS u WHERE u.owner_tenant = t.name);

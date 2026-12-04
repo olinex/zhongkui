@@ -109,7 +109,7 @@ type AppProtocol string
 ```
 
 <a name="AppProtocolDetector"></a>
-## type [AppProtocolDetector](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L118-L141>)
+## type [AppProtocolDetector](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L122-L145>)
 
 AppProtocolDetector 应用层协议推测器接口。 用于推测数据包中的应用层协议类型，并判断数据是否完整。
 
@@ -141,7 +141,7 @@ type AppProtocolDetector interface {
 ```
 
 <a name="AppTailer"></a>
-## type [AppTailer](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L100-L111>)
+## type [AppTailer](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L100-L115>)
 
 AppTailer 记录一条流在提取阶段消费的客户端/服务端数据量、偏移与时间戳。
 
@@ -157,11 +157,15 @@ type AppTailer struct {
     ServerStartPayloadOffset, ServerEndPayloadOffset uint64
     // ServerStartTimestamp、ServerEndTimestamp 为服务端方向的起始/结束时间戳。
     ServerStartTimestamp, ServerEndTimestamp time.Time
+    // ClientValid、ServerValid 表示该方向起止时间戳能否可靠定位到具体 TCP 包。
+    // 写侧刚把数据刷入缓冲区、载荷边界记账尚未追加时可能无法定位，此时为 false，
+    // 消费方应把基于时间戳派生的延迟标记为未知，而不是当作 0 使用。
+    ClientValid, ServerValid bool
 }
 ```
 
 <a name="BuildTailer"></a>
-## type [BuildTailer](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L114>)
+## type [BuildTailer](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L118>)
 
 BuildTailer 是构建 AppTailer 的回调，供组装阶段取用流的消费偏移信息。
 

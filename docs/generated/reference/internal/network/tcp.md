@@ -15,7 +15,7 @@
   - [func NewRouter\[P TCPPacket\]\(maxReassemblerSize, maxOutOrderPacketSize int, noticeTimeout time.Duration\) Router\[P\]](<#NewRouter>)
   - [func \(r \*Router\[P\]\) Run\(ctx context.Context, logger \*logging.Logger, srcChan \<\-chan P, dstChan chan\<\- any\) error](<#Router[P].Run>)
 - [type Side](<#Side>)
-  - [func \(s \*Side\[P\]\) UpdateComsumed\(\) \(consumed uint64, startPayloadOffset, endPayloadOffset uint64, startTimestamp, endTimestamp time.Time\)](<#Side[P].UpdateComsumed>)
+  - [func \(s \*Side\[P\]\) UpdateComsumed\(\) \(consumed, startPayloadOffset, endPayloadOffset uint64, startTimestamp, endTimestamp time.Time, ok bool\)](<#Side[P].UpdateComsumed>)
 - [type TCPPacket](<#TCPPacket>)
 - [type TCPState](<#TCPState>)
 
@@ -220,7 +220,7 @@ Run 启动路由器的主循环，处理来自源通道的TCP数据包。 这是
 3. 每个重组器节点有自己的清理逻辑，确保资源释放
 
 <a name="Side"></a>
-## type [Side](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/side.go#L102-L170>)
+## type [Side](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/side.go#L123-L195>)
 
 Side 表示TCP流的一端（客户端或服务端），包含该端的连接状态、缓冲区和数据。 该结构体使用泛型设计，支持不同类型的TCP数据包实现，如IPv4 TCP和IPv6 TCP。 Side负责管理TCP连接的状态转换、序列号跟踪、乱序包缓冲和数据包重组等功能， 是TCP流重组和状态管理的核心组件。
 
@@ -247,13 +247,25 @@ type Side[P TCPPacket] struct {
 ```
 
 <a name="Side[P].UpdateComsumed"></a>
-### func \(\*Side\[P\]\) [UpdateComsumed](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/side.go#L435>)
+### func \(\*Side\[P\]\) [UpdateComsumed](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/side.go#L486>)
 
 ```go
-func (s *Side[P]) UpdateComsumed() (consumed uint64, startPayloadOffset, endPayloadOffset uint64, startTimestamp, endTimestamp time.Time)
+func (s *Side[P]) UpdateComsumed() (consumed, startPayloadOffset, endPayloadOffset uint64, startTimestamp, endTimestamp time.Time, ok bool)
 ```
 
-UpdateComsumed 记账自上次调用以来已被消费（读取器取走）的字节数， 返回本次消费量、段的起止载荷偏移与起止时间戳；无可可靠计算的消费量时返回 0。
+UpdateComsumed 记账自上次调用以来已被消费（读取器取走）的字节数， 返回本次消费量、段的起止载荷偏移与起止时间戳，以及时间戳能否可靠定位（ok）。
+
+消费量由读取侧精确计数推导：
+
+```
+consumedTotal = 已从环形缓冲区读入 bufio 的字节数(pulled) - 仍滞留于 bufio 的字节数(Buffered)
+```
+
+该口径只依赖读取侧自身状态，不依赖写侧的 Written 记账，因此不会受 「数据已 Flush 进环形缓冲区、但 Written 尚未更新」这一并发窗口影响， 也不会出现旧实现的降级快照（消费量记 0 且不推进 Readed，导致下一条消息的窗口 把当前消息一并吞入，令耗时被放大、请求时间戳前移）。
+
+段边界取实际读取位置，可能落在某个 TCP 包载荷的中间，不向上取整为包边界； 起止时间戳分别取自首个/末个被消费字节所在的 TCP 包。
+
+ok 表示起止时间戳能否定位到具体 TCP 包：写侧刚把数据 Flush 进缓冲区、但载荷边界 记账（PayloadOffsets/CaptureTimestampOffsets）尚未追加时，末字节可能暂时找不到所属包， 此时 ok=false，调用方应把派生延迟标记为未知，而不是当作 0 使用。
 
 <a name="TCPPacket"></a>
 ## type [TCPPacket](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/packet.go#L22-L112>)
@@ -355,7 +367,7 @@ type TCPPacket interface {
 ```
 
 <a name="TCPState"></a>
-## type [TCPState](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/side.go#L19>)
+## type [TCPState](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/side.go#L40>)
 
 TCPState 表示TCP连接的状态，遵循标准TCP状态机。 该枚举类型定义了TCP连接生命周期中的关键状态，用于跟踪和管理TCP连接的建立、数据传输和终止过程。 状态转换遵循RFC 793定义的TCP状态机规范，确保TCP协议的可靠性和正确性。
 

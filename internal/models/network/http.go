@@ -14,9 +14,12 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/gopacket/gopacket/layers"
 	"gorm.io/datatypes"
+	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto/combine"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -73,7 +76,7 @@ func parseInt64(s string) int64 {
 //   - "gzip": 使用 gzip.NewReader 解压请求体
 //   - 其他: 返回原始请求体，不做解压处理
 func decompressRequestBody(req *http.Request) (io.ReadCloser, error) {
-	switch req.Header.Get("Content-Encoding") {
+	switch headerValue(req.Header, base.HdrContentEncoding) {
 	case "gzip":
 		return gzip.NewReader(req.Body)
 	default:
@@ -95,7 +98,7 @@ func decompressRequestBody(req *http.Request) (io.ReadCloser, error) {
 //   - "gzip": 使用 gzip.NewReader 解压响应体
 //   - 其他: 返回原始响应体，不做解压处理
 func decompressResponseBody(resp *http.Response) (io.ReadCloser, error) {
-	switch resp.Header.Get("Content-Encoding") {
+	switch headerValue(resp.Header, base.HdrContentEncoding) {
 	case "gzip":
 		return gzip.NewReader(resp.Body)
 	default:
@@ -124,6 +127,85 @@ type HttpBase struct {
 	HttpVersion string `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"httpVersion"`
 	// StreamIndex 流索引，用于标识当前HTTP请求或响应的流
 	StreamIndex uint32 `gorm:"type:UInt32 CODEC(ZSTD(3))" json:"streamIndex"`
+	// TCPStreamID TCP 流标识，与逐包表 tcp_stream_id 同算法双向一致，用于按流关联逐包表
+	TCPStreamID string `gorm:"column:tcp_stream_id;type:FixedString(16) CODEC(ZSTD(3))" json:"tcpStreamID"`
+}
+
+// HttpResponseLine 表示HTTP响应行信息
+// 承载响应状态行（状态码/原因短语/协议版本），补齐此前仅存请求行而缺失的响应状态语义。
+// 响应缺失时字段保持零值，状态码 0 即表示未捕获到响应。
+type HttpResponseLine struct {
+	// RspStatusCode 响应状态码，如 200、404、500
+	RspStatusCode uint16 `gorm:"column:rsp_status_code;type:UInt16 CODEC(ZSTD(3))" json:"rspStatusCode"`
+	// RspStatusText 响应原因短语，如 OK、Not Found
+	RspStatusText string `gorm:"column:rsp_status_text;type:LowCardinality(String) CODEC(ZSTD(3))" json:"rspStatusText"`
+	// RspHttpVersion 响应协议版本，如 HTTP/1.0、HTTP/1.1，可与请求版本不同（协议降级）
+	RspHttpVersion string `gorm:"column:rsp_http_version;type:LowCardinality(String) CODEC(ZSTD(3))" json:"rspHttpVersion"`
+}
+
+// NewHttpResponseLine 从 HTTP 响应构建响应行信息，响应为 nil 时返回零值结构。
+func NewHttpResponseLine(resp *http.Response) *HttpResponseLine {
+	if resp == nil {
+		return &HttpResponseLine{}
+	}
+	return &HttpResponseLine{
+		RspStatusCode:  uint16(resp.StatusCode),
+		RspStatusText:  strings.TrimSpace(strings.TrimPrefix(resp.Status, strconv.Itoa(resp.StatusCode))),
+		RspHttpVersion: resp.Proto,
+	}
+}
+
+// HttpTiming 表示HTTP事务的时序与延迟信息
+// 由组包阶段的客户端/服务端起止时间戳推导，落库为可直接聚合与排序的毫秒级延迟列，
+// 避免查询期对时间戳做运算而无法命中排序键。
+//
+// 口径说明:
+//   - 起止时间戳取「本次消息首个/末个被消费字节所在 TCP 包」的捕获时间，
+//     即消息窗口，而不是整条 TCP 流的首尾时间：keep-alive 连接上的每条消息各自独立计时
+//   - 时间粒度为 TCP 包级：单包消息的发送耗时天然为 0；同一包承载多条消息时各消息起止时间相同
+//   - TimingValid=false 表示起止时间戳无法可靠定位到具体 TCP 包（写侧刚刷入数据、
+//     载荷边界记账尚未追加），此时四个耗时字段无意义，0 仅为占位，不可当作真实 0ms 统计
+//   - 双向捕获时间戳乱序导致差值为负时按 0 处理，负值不落库
+type HttpTiming struct {
+	// RequestTimestamp 请求起始时刻，取客户端方向首个请求字节所在 TCP 包的捕获时间
+	RequestTimestamp time.Time `gorm:"column:request_timestamp;type:DateTime64(6, 'UTC') CODEC(DoubleDelta, ZSTD(3))" json:"requestTimestamp"`
+	// ReqDurationMs 请求发送耗时（客户端方向消息窗口的起止时间差，毫秒）
+	ReqDurationMs float64 `gorm:"column:req_duration_ms;type:Float64 CODEC(ZSTD(3))" json:"reqDurationMs"`
+	// RspDurationMs 响应发送耗时（服务端方向消息窗口的起止时间差，毫秒）
+	RspDurationMs float64 `gorm:"column:rsp_duration_ms;type:Float64 CODEC(ZSTD(3))" json:"rspDurationMs"`
+	// TTFBMs 首字节延迟，服务端首个字节所在包的时刻减去客户端末字节所在包的时刻（毫秒）
+	TTFBMs float64 `gorm:"column:ttfb_ms;type:Float64 CODEC(ZSTD(3))" json:"ttfbMs"`
+	// DurationMs 事务总耗时，服务端末字节所在包的时刻减去客户端首字节所在包的时刻（毫秒）
+	DurationMs float64 `gorm:"column:duration_ms;type:Float64 CODEC(ZSTD(3))" json:"durationMs"`
+	// TimingValid 耗时字段是否有效；false 时四个耗时字段仅为 0 占位，不参与统计
+	TimingValid bool `gorm:"column:timing_valid;type:Bool" json:"timingValid"`
+}
+
+// NewHttpTiming 依据客户端/服务端方向的起止时间戳推导请求/响应耗时、TTFB 与事务总耗时。
+// valid 为 false（任一侧时间戳无法定位）时只保留请求起始时刻，四个耗时字段留 0 并由
+// TimingValid 标记为不可用；时间戳为零值或差值为负时对应耗时记 0。
+func NewHttpTiming(clientStart, clientEnd, serverStart, serverEnd time.Time, valid bool) HttpTiming {
+	timing := HttpTiming{
+		RequestTimestamp: clientStart,
+		TimingValid:      valid,
+	}
+	if !valid {
+		return timing
+	}
+	millis := func(from, to time.Time) float64 {
+		if from.IsZero() || to.IsZero() {
+			return 0
+		}
+		if d := to.Sub(from); d > 0 {
+			return float64(d.Microseconds()) / 1000
+		}
+		return 0
+	}
+	timing.ReqDurationMs = millis(clientStart, clientEnd)
+	timing.RspDurationMs = millis(serverStart, serverEnd)
+	timing.TTFBMs = millis(clientEnd, serverStart)
+	timing.DurationMs = millis(clientStart, serverEnd)
+	return timing
 }
 
 // HttpURI 表示HTTP URI信息
@@ -169,8 +251,13 @@ func NewHttpURI(req *http.Request) (*HttpURI, error) {
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
+	// 重建完整 URL 时需带上原始查询串，否则 url 与 path 完全相同、查询参数只存在于 queries
+	target := uri.Path
+	if uri.RawQuery != "" {
+		target = target + "?" + uri.RawQuery
+	}
 	return &HttpURI{
-		URL:      fmt.Sprintf(`%s://%s%s`, scheme, host, uri.Path),
+		URL:      fmt.Sprintf(`%s://%s%s`, scheme, host, target),
 		Scheme:   scheme,
 		Host:     host,
 		Path:     uri.Path,
@@ -221,6 +308,9 @@ type HttpTLS struct {
 //   - HTTP 请求流量分析和监控
 //   - 安全审计与入侵检测
 //   - Web 应用性能分析与调试
+//
+// 多值头处理:
+//   - 同名头的多条取值以换行符 "\n" 合并存储（字段值不可能包含换行），可按换行无损切分回逐条取值
 type HttpRequestHeaders struct {
 	// ======================== 认证 (Authentication) ========================
 
@@ -304,6 +394,29 @@ type HttpRequestHeaders struct {
 	ReqHdrForwarded string `gorm:"column:req_hdr_forwarded;type:String CODEC(ZSTD(3))" json:"reqHdrForwarded"`
 	// ReqHdrVia 代理链信息，由代理（正向和反向代理）添加，记录请求经过的中间节点
 	ReqHdrVia string `gorm:"column:req_hdr_via;type:String CODEC(ZSTD(3))" json:"reqHdrVia"`
+
+	// ======================== 代理链与追踪 (Proxy Chain & Tracing) ========================
+
+	// ReqHdrXForwardedFor 代理链客户端 IP 列表，经代理/网关转发后真实客户端 IP 只保留在该头
+	ReqHdrXForwardedFor string `gorm:"column:req_hdr_x_forwarded_for;type:String CODEC(ZSTD(3))" json:"reqHdrXForwardedFor"`
+	// ReqHdrXRealIP 真实客户端 IP，Nginx 等网关常用，用于还原代理后的来源地址
+	ReqHdrXRealIP string `gorm:"column:req_hdr_x_real_ip;type:String CODEC(ZSTD(3))" json:"reqHdrXRealIp"`
+	// ReqHdrXForwardedProto 代理链记录的原始协议方案（http/https）
+	ReqHdrXForwardedProto string `gorm:"column:req_hdr_x_forwarded_proto;type:LowCardinality(String) CODEC(ZSTD(3))" json:"reqHdrXForwardedProto"`
+	// ReqHdrXForwardedHost 代理链记录的原始 Host
+	ReqHdrXForwardedHost string `gorm:"column:req_hdr_x_forwarded_host;type:String CODEC(ZSTD(3))" json:"reqHdrXForwardedHost"`
+	// ReqHdrXForwardedPort 代理链记录的原始端口
+	ReqHdrXForwardedPort string `gorm:"column:req_hdr_x_forwarded_port;type:String CODEC(ZSTD(3))" json:"reqHdrXForwardedPort"`
+	// ReqHdrXRequestID 请求唯一标识，用于与业务日志、网关日志关联
+	ReqHdrXRequestID string `gorm:"column:req_hdr_x_request_id;type:String CODEC(ZSTD(3))" json:"reqHdrXRequestId"`
+	// ReqHdrXCorrelationID 关联标识，用于跨服务串联同一业务请求
+	ReqHdrXCorrelationID string `gorm:"column:req_hdr_x_correlation_id;type:String CODEC(ZSTD(3))" json:"reqHdrXCorrelationId"`
+	// ReqHdrTraceparent W3C Trace Context 父级追踪上下文
+	ReqHdrTraceparent string `gorm:"column:req_hdr_traceparent;type:String CODEC(ZSTD(3))" json:"reqHdrTraceparent"`
+	// ReqHdrTracestate W3C Trace Context 供应商追踪状态
+	ReqHdrTracestate string `gorm:"column:req_hdr_tracestate;type:String CODEC(ZSTD(3))" json:"reqHdrTracestate"`
+	// ReqHdrBaggage W3C Baggage 跨服务透传的业务上下文
+	ReqHdrBaggage string `gorm:"column:req_hdr_baggage;type:String CODEC(ZSTD(3))" json:"reqHdrBaggage"`
 
 	// ======================== 范围请求 (Range Requests) ========================
 
@@ -394,6 +507,12 @@ type HttpRequestHeaders struct {
 	ReqHdrWantContentDigest string `gorm:"column:req_hdr_want_content_digest;type:String CODEC(ZSTD(3))" json:"reqHdrWantContentDigest"`
 	// ReqHdrWantReprDigest 期望表示摘要，表达希望使用 Repr-Digest 标头接收表示形式的校验摘要
 	ReqHdrWantReprDigest string `gorm:"column:req_hdr_want_repr_digest;type:String CODEC(ZSTD(3))" json:"reqHdrWantReprDigest"`
+	// ReqHdrContentDigest 请求内容摘要，提供请求消息字节流的校验摘要（RFC 9530）
+	ReqHdrContentDigest string `gorm:"column:req_hdr_content_digest;type:String CODEC(ZSTD(3))" json:"reqHdrContentDigest"`
+	// ReqHdrReprDigest 请求表示摘要，提供请求表示形式的校验摘要（RFC 9530）
+	ReqHdrReprDigest string `gorm:"column:req_hdr_repr_digest;type:String CODEC(ZSTD(3))" json:"reqHdrReprDigest"`
+	// ReqHdrDigest 旧版摘要头（RFC 3230），部分客户端与网关仍在使用
+	ReqHdrDigest string `gorm:"column:req_hdr_digest;type:String CODEC(ZSTD(3))" json:"reqHdrDigest"`
 
 	// ======================== 安全 (Security) ========================
 
@@ -419,93 +538,124 @@ func newCrypto(s string) *serializer.Crypto {
 	return serializer.NewCrypto([]byte(s))
 }
 
+// headerValue 读取同名头的全部取值，多条取值统一以换行符 "\n" 拼接，
+// 避免 Header.Get 只取首值而截断多值头（Set-Cookie、Warning、Link、WWW-Authenticate 等）。
+// 选换行作为存储分隔符的依据是 HTTP 字段值禁止裸 CR/LF（RFC 9110 §5.5），
+// 即字段值本身不可能包含换行，合并结果可无损切分回逐条取值；
+// 代价是该列不再是 RFC 9110 §5.3 的「逗号合并值」，回填 http.Header 前须先按换行切分
+// （net/http 写出头时会把换行替换为空格）。
+func headerValue(h http.Header, key string) string {
+	values := h.Values(key)
+	switch len(values) {
+	case 0:
+		return ""
+	case 1:
+		return values[0]
+	}
+	return strings.Join(values, "\n")
+}
+
 // NewHttpRequestHeaders 从 HTTP 请求构建请求头宽表模型，涉敏头（凭据、Cookie、WebSocket 握手密钥）以 Crypto 加密存储。
 func NewHttpRequestHeaders(req *http.Request) *HttpRequestHeaders {
 	return &HttpRequestHeaders{
 		// 认证（加密存储）
-		ReqHdrAuthorization:      newCrypto(req.Header.Get("Authorization")),
-		ReqHdrProxyAuthorization: newCrypto(req.Header.Get("Proxy-Authorization")),
+		ReqHdrAuthorization:      newCrypto(headerValue(req.Header, base.HdrAuthorization)),
+		ReqHdrProxyAuthorization: newCrypto(headerValue(req.Header, base.HdrProxyAuthorization)),
 		// 缓存
-		ReqHdrCacheControl: req.Header.Get("Cache-Control"),
+		ReqHdrCacheControl: headerValue(req.Header, base.HdrCacheControl),
 		// 条件请求
-		ReqHdrIfMatch:           req.Header.Get("If-Match"),
-		ReqHdrIfNoneMatch:       req.Header.Get("If-None-Match"),
-		ReqHdrIfModifiedSince:   req.Header.Get("If-Modified-Since"),
-		ReqHdrIfUnmodifiedSince: req.Header.Get("If-Unmodified-Since"),
-		ReqHdrIfRange:           req.Header.Get("If-Range"),
+		ReqHdrIfMatch:           headerValue(req.Header, base.HdrIfMatch),
+		ReqHdrIfNoneMatch:       headerValue(req.Header, base.HdrIfNoneMatch),
+		ReqHdrIfModifiedSince:   headerValue(req.Header, base.HdrIfModifiedSince),
+		ReqHdrIfUnmodifiedSince: headerValue(req.Header, base.HdrIfUnmodifiedSince),
+		ReqHdrIfRange:           headerValue(req.Header, base.HdrIfRange),
 		// 连接管理
-		ReqHdrConnection: req.Header.Get("Connection"),
-		ReqHdrKeepAlive:  req.Header.Get("Keep-Alive"),
+		ReqHdrConnection: headerValue(req.Header, base.HdrConnection),
+		ReqHdrKeepAlive:  headerValue(req.Header, base.HdrKeepAlive),
 		// 内容协商
-		ReqHdrAccept:         req.Header.Get("Accept"),
-		ReqHdrAcceptEncoding: req.Header.Get("Accept-Encoding"),
-		ReqHdrAcceptLanguage: req.Header.Get("Accept-Language"),
+		ReqHdrAccept:         headerValue(req.Header, base.HdrAccept),
+		ReqHdrAcceptEncoding: headerValue(req.Header, base.HdrAcceptEncoding),
+		ReqHdrAcceptLanguage: headerValue(req.Header, base.HdrAcceptLanguage),
 		// 控制
-		ReqHdrExpect:      req.Header.Get("Expect"),
-		ReqHdrMaxForwards: parseInt32(req.Header.Get("Max-Forwards")),
+		ReqHdrExpect:      headerValue(req.Header, base.HdrExpect),
+		ReqHdrMaxForwards: parseInt32(headerValue(req.Header, base.HdrMaxForwards)),
 		// Cookie（加密存储）
-		ReqHdrCookie: newCrypto(req.Header.Get("Cookie")),
+		ReqHdrCookie: newCrypto(headerValue(req.Header, base.HdrCookie)),
 		// CORS
-		ReqHdrOrigin:                      req.Header.Get("Origin"),
-		ReqHdrAccessControlRequestHeaders: req.Header.Get("Access-Control-Request-Headers"),
-		ReqHdrAccessControlRequestMethod:  req.Header.Get("Access-Control-Request-Method"),
+		ReqHdrOrigin:                      headerValue(req.Header, base.HdrOrigin),
+		ReqHdrAccessControlRequestHeaders: headerValue(req.Header, base.HdrAccessControlRequestHeaders),
+		ReqHdrAccessControlRequestMethod:  headerValue(req.Header, base.HdrAccessControlRequestMethod),
 		// 消息主体
-		ReqHdrContentType:     req.Header.Get("Content-Type"),
+		ReqHdrContentType:     headerValue(req.Header, base.HdrContentType),
 		ReqHdrContentLength:   req.ContentLength,
-		ReqHdrContentEncoding: req.Header.Get("Content-Encoding"),
-		ReqHdrContentLanguage: req.Header.Get("Content-Language"),
+		ReqHdrContentEncoding: headerValue(req.Header, base.HdrContentEncoding),
+		ReqHdrContentLanguage: headerValue(req.Header, base.HdrContentLanguage),
 		// 代理
-		ReqHdrForwarded: req.Header.Get("Forwarded"),
-		ReqHdrVia:       req.Header.Get("Via"),
+		ReqHdrForwarded: headerValue(req.Header, base.HdrForwarded),
+		ReqHdrVia:       headerValue(req.Header, base.HdrVia),
+		// 代理链与追踪
+		ReqHdrXForwardedFor:   headerValue(req.Header, base.HdrXForwardedFor),
+		ReqHdrXRealIP:         headerValue(req.Header, base.HdrXRealIP),
+		ReqHdrXForwardedProto: headerValue(req.Header, base.HdrXForwardedProto),
+		ReqHdrXForwardedHost:  headerValue(req.Header, base.HdrXForwardedHost),
+		ReqHdrXForwardedPort:  headerValue(req.Header, base.HdrXForwardedPort),
+		ReqHdrXRequestID:      headerValue(req.Header, base.HdrXRequestID),
+		ReqHdrXCorrelationID:  headerValue(req.Header, base.HdrXCorrelationID),
+		ReqHdrTraceparent:     headerValue(req.Header, base.HdrTraceparent),
+		ReqHdrTracestate:      headerValue(req.Header, base.HdrTracestate),
+		ReqHdrBaggage:         headerValue(req.Header, base.HdrBaggage),
 		// 范围请求
-		ReqHdrRange: req.Header.Get("Range"),
+		ReqHdrRange: headerValue(req.Header, base.HdrRange),
 		// 请求上下文
-		ReqHdrFrom:           req.Header.Get("From"),
+		ReqHdrFrom:           headerValue(req.Header, base.HdrFrom),
 		ReqHdrHost:           req.Host,
 		ReqHdrReferer:        req.Referer(),
-		ReqHdrReferrerPolicy: req.Header.Get("Referrer-Policy"),
+		ReqHdrReferrerPolicy: headerValue(req.Header, base.HdrReferrerPolicy),
 		ReqHdrUserAgent:      req.UserAgent(),
 		// 传输编码
-		ReqHdrTE:               req.Header.Get("TE"),
-		ReqHdrTransferEncoding: req.Header.Get("Transfer-Encoding"),
-		ReqHdrTrailer:          req.Header.Get("Trailer"),
+		ReqHdrTE:               headerValue(req.Header, base.HdrTE),
+		ReqHdrTransferEncoding: headerValue(req.Header, base.HdrTransferEncoding),
+		ReqHdrTrailer:          headerValue(req.Header, base.HdrTrailer),
 		// WebSocket（加密存储）
-		ReqHdrSecWebSocketKey:        newCrypto(req.Header.Get("Sec-WebSocket-Key")),
-		ReqHdrSecWebSocketVersion:    req.Header.Get("Sec-WebSocket-Version"),
-		ReqHdrSecWebSocketProtocol:   req.Header.Get("Sec-WebSocket-Protocol"),
-		ReqHdrSecWebSocketExtensions: req.Header.Get("Sec-WebSocket-Extensions"),
+		ReqHdrSecWebSocketKey:        newCrypto(headerValue(req.Header, base.HdrSecWebSocketKey)),
+		ReqHdrSecWebSocketVersion:    headerValue(req.Header, base.HdrSecWebSocketVersion),
+		ReqHdrSecWebSocketProtocol:   headerValue(req.Header, base.HdrSecWebSocketProtocol),
+		ReqHdrSecWebSocketExtensions: headerValue(req.Header, base.HdrSecWebSocketExtensions),
 		// Fetch 元数据
-		ReqHdrSecFetchSite:                   req.Header.Get("Sec-Fetch-Site"),
-		ReqHdrSecFetchMode:                   req.Header.Get("Sec-Fetch-Mode"),
-		ReqHdrSecFetchUser:                   req.Header.Get("Sec-Fetch-User"),
-		ReqHdrSecFetchDest:                   req.Header.Get("Sec-Fetch-Dest"),
-		ReqHdrSecPurpose:                     req.Header.Get("Sec-Purpose"),
-		ReqHdrServiceWorkerNavigationPreload: req.Header.Get("Service-Worker-Navigation-Preload"),
+		ReqHdrSecFetchSite:                   headerValue(req.Header, base.HdrSecFetchSite),
+		ReqHdrSecFetchMode:                   headerValue(req.Header, base.HdrSecFetchMode),
+		ReqHdrSecFetchUser:                   headerValue(req.Header, base.HdrSecFetchUser),
+		ReqHdrSecFetchDest:                   headerValue(req.Header, base.HdrSecFetchDest),
+		ReqHdrSecPurpose:                     headerValue(req.Header, base.HdrSecPurpose),
+		ReqHdrServiceWorkerNavigationPreload: headerValue(req.Header, base.HdrServiceWorkerNavigationPreload),
 		// 客户端提示
-		ReqHdrSecCHUA:                         req.Header.Get("Sec-CH-UA"),
-		ReqHdrSecCHUAArch:                     req.Header.Get("Sec-CH-UA-Arch"),
-		ReqHdrSecCHUABitness:                  req.Header.Get("Sec-CH-UA-Bitness"),
-		ReqHdrSecCHUAFullVersion:              req.Header.Get("Sec-CH-UA-Full-Version"),
-		ReqHdrSecCHUAFullVersionList:          req.Header.Get("Sec-CH-UA-Full-Version-List"),
-		ReqHdrSecCHUAMobile:                   req.Header.Get("Sec-CH-UA-Mobile"),
-		ReqHdrSecCHUAModel:                    req.Header.Get("Sec-CH-UA-Model"),
-		ReqHdrSecCHUAPlatform:                 req.Header.Get("Sec-CH-UA-Platform"),
-		ReqHdrSecCHUAPlatformVersion:          req.Header.Get("Sec-CH-UA-Platform-Version"),
-		ReqHdrSecCHUAWoW64:                    req.Header.Get("Sec-CH-UA-WoW64"),
-		ReqHdrSecCHPrefersColorScheme:         req.Header.Get("Sec-CH-Prefers-Color-Scheme"),
-		ReqHdrSecCHPrefersReducedMotion:       req.Header.Get("Sec-CH-Prefers-Reduced-Motion"),
-		ReqHdrSecCHPrefersReducedTransparency: req.Header.Get("Sec-CH-Prefers-Reduced-Transparency"),
+		ReqHdrSecCHUA:                         headerValue(req.Header, base.HdrSecCHUA),
+		ReqHdrSecCHUAArch:                     headerValue(req.Header, base.HdrSecCHUAArch),
+		ReqHdrSecCHUABitness:                  headerValue(req.Header, base.HdrSecCHUABitness),
+		ReqHdrSecCHUAFullVersion:              headerValue(req.Header, base.HdrSecCHUAFullVersion),
+		ReqHdrSecCHUAFullVersionList:          headerValue(req.Header, base.HdrSecCHUAFullVersionList),
+		ReqHdrSecCHUAMobile:                   headerValue(req.Header, base.HdrSecCHUAMobile),
+		ReqHdrSecCHUAModel:                    headerValue(req.Header, base.HdrSecCHUAModel),
+		ReqHdrSecCHUAPlatform:                 headerValue(req.Header, base.HdrSecCHUAPlatform),
+		ReqHdrSecCHUAPlatformVersion:          headerValue(req.Header, base.HdrSecCHUAPlatformVersion),
+		ReqHdrSecCHUAWoW64:                    headerValue(req.Header, base.HdrSecCHUAWoW64),
+		ReqHdrSecCHPrefersColorScheme:         headerValue(req.Header, base.HdrSecCHPrefersColorScheme),
+		ReqHdrSecCHPrefersReducedMotion:       headerValue(req.Header, base.HdrSecCHPrefersReducedMotion),
+		ReqHdrSecCHPrefersReducedTransparency: headerValue(req.Header, base.HdrSecCHPrefersReducedTransparency),
 		// 摘要
-		ReqHdrWantContentDigest: req.Header.Get("Want-Content-Digest"),
-		ReqHdrWantReprDigest:    req.Header.Get("Want-Repr-Digest"),
+		ReqHdrWantContentDigest: headerValue(req.Header, base.HdrWantContentDigest),
+		ReqHdrWantReprDigest:    headerValue(req.Header, base.HdrWantReprDigest),
+		ReqHdrContentDigest:     headerValue(req.Header, base.HdrContentDigest),
+		ReqHdrReprDigest:        headerValue(req.Header, base.HdrReprDigest),
+		ReqHdrDigest:            headerValue(req.Header, base.HdrDigest),
 		// 安全
-		ReqHdrUpgradeInsecureRequests: req.Header.Get("Upgrade-Insecure-Requests"),
+		ReqHdrUpgradeInsecureRequests: headerValue(req.Header, base.HdrUpgradeInsecureRequests),
 		// 其他
-		ReqHdrDate:     req.Header.Get("Date"),
-		ReqHdrLink:     req.Header.Get("Link"),
-		ReqHdrUpgrade:  req.Header.Get("Upgrade"),
-		ReqHdrPriority: req.Header.Get("Priority"),
-		ReqHdrAltUsed:  req.Header.Get("Alt-Used"),
+		ReqHdrDate:     headerValue(req.Header, base.HdrDate),
+		ReqHdrLink:     headerValue(req.Header, base.HdrLink),
+		ReqHdrUpgrade:  headerValue(req.Header, base.HdrUpgrade),
+		ReqHdrPriority: headerValue(req.Header, base.HdrPriority),
+		ReqHdrAltUsed:  headerValue(req.Header, base.HdrAltUsed),
 	}
 }
 
@@ -540,6 +690,9 @@ func NewHttpRequestHeaders(req *http.Request) *HttpRequestHeaders {
 //   - HTTP 响应流量分析和监控
 //   - 安全策略审计（CSP、HSTS、CORS 等）
 //   - Web 应用性能分析与缓存策略优化
+//
+// 多值头处理:
+//   - 同名头的多条取值以换行符 "\n" 合并存储（字段值不可能包含换行），可按换行无损切分回逐条取值
 type HttpResponseHeaders struct {
 	// ======================== 认证 (Authentication) ========================
 
@@ -731,6 +884,25 @@ type HttpResponseHeaders struct {
 	// RspHdrAttributionReportingRegisterTrigger 归因报告注册触发器，用于注册归因触发器
 	RspHdrAttributionReportingRegisterTrigger string `gorm:"column:rsp_hdr_attribution_reporting_register_trigger;type:String CODEC(ZSTD(3))" json:"rspHdrAttributionReportingRegisterTrigger"`
 
+	// ======================== 追踪与运维 (Tracing & Operations) ========================
+
+	// RspHdrXRequestID 响应侧请求唯一标识，通常回显请求头中的同名值
+	RspHdrXRequestID string `gorm:"column:rsp_hdr_x_request_id;type:String CODEC(ZSTD(3))" json:"rspHdrXRequestId"`
+	// RspHdrXCorrelationID 响应侧关联标识，用于跨服务串联同一业务请求
+	RspHdrXCorrelationID string `gorm:"column:rsp_hdr_x_correlation_id;type:String CODEC(ZSTD(3))" json:"rspHdrXCorrelationId"`
+	// RspHdrTraceparent W3C Trace Context 追踪上下文，由服务端生成或继承
+	RspHdrTraceparent string `gorm:"column:rsp_hdr_traceparent;type:String CODEC(ZSTD(3))" json:"rspHdrTraceparent"`
+	// RspHdrTracestate W3C Trace Context 供应商追踪状态
+	RspHdrTracestate string `gorm:"column:rsp_hdr_tracestate;type:String CODEC(ZSTD(3))" json:"rspHdrTracestate"`
+	// RspHdrXCache 缓存命中状态，如 HIT、MISS、BYPASS，由 CDN/反向代理注入
+	RspHdrXCache string `gorm:"column:rsp_hdr_x_cache;type:LowCardinality(String) CODEC(ZSTD(3))" json:"rspHdrXCache"`
+	// RspHdrCfRay Cloudflare 请求标识，可用于向 CDN 侧追溯
+	RspHdrCfRay string `gorm:"column:rsp_hdr_cf_ray;type:String CODEC(ZSTD(3))" json:"rspHdrCfRay"`
+	// RspHdrXRunTime 框架注入的请求处理耗时，如 0.045
+	RspHdrXRunTime string `gorm:"column:rsp_hdr_x_run_time;type:String CODEC(ZSTD(3))" json:"rspHdrXRunTime"`
+	// RspHdrContentMD5 响应体的 MD5 摘要（Base64），用于完整性校验
+	RspHdrContentMD5 string `gorm:"column:rsp_hdr_content_md5;type:String CODEC(ZSTD(3))" json:"rspHdrContentMd5"`
+
 	// ======================== 其他 (Other) ========================
 
 	// RspHdrDate 消息创建日期和时间
@@ -759,99 +931,108 @@ type HttpResponseHeaders struct {
 func NewHttpResponseHeaders(resp *http.Response) *HttpResponseHeaders {
 	return &HttpResponseHeaders{
 		// 认证（加密存储）
-		RspHdrWWWAuthenticate:   newCrypto(resp.Header.Get("WWW-Authenticate")),
-		RspHdrProxyAuthenticate: newCrypto(resp.Header.Get("Proxy-Authenticate")),
+		RspHdrWWWAuthenticate:   newCrypto(headerValue(resp.Header, base.HdrWWWAuthenticate)),
+		RspHdrProxyAuthenticate: newCrypto(headerValue(resp.Header, base.HdrProxyAuthenticate)),
 		// 缓存
-		RspHdrAge:           parseInt64(resp.Header.Get("Age")),
-		RspHdrCacheControl:  resp.Header.Get("Cache-Control"),
-		RspHdrClearSiteData: resp.Header.Get("Clear-Site-Data"),
-		RspHdrExpires:       resp.Header.Get("Expires"),
-		RspHdrNoVarySearch:  resp.Header.Get("No-Vary-Search"),
+		RspHdrAge:           parseInt64(headerValue(resp.Header, base.HdrAge)),
+		RspHdrCacheControl:  headerValue(resp.Header, base.HdrCacheControl),
+		RspHdrClearSiteData: headerValue(resp.Header, base.HdrClearSiteData),
+		RspHdrExpires:       headerValue(resp.Header, base.HdrExpires),
+		RspHdrNoVarySearch:  headerValue(resp.Header, base.HdrNoVarySearch),
 		// 条件请求
-		RspHdrLastModified: resp.Header.Get("Last-Modified"),
-		RspHdrETag:         resp.Header.Get("ETag"),
-		RspHdrVary:         resp.Header.Get("Vary"),
+		RspHdrLastModified: headerValue(resp.Header, base.HdrLastModified),
+		RspHdrETag:         headerValue(resp.Header, base.HdrETag),
+		RspHdrVary:         headerValue(resp.Header, base.HdrVary),
 		// 连接管理
-		RspHdrConnection: resp.Header.Get("Connection"),
-		RspHdrKeepAlive:  resp.Header.Get("Keep-Alive"),
+		RspHdrConnection: headerValue(resp.Header, base.HdrConnection),
+		RspHdrKeepAlive:  headerValue(resp.Header, base.HdrKeepAlive),
 		// 内容协商
-		RspHdrAcceptPatch: resp.Header.Get("Accept-Patch"),
-		RspHdrAcceptPost:  resp.Header.Get("Accept-Post"),
+		RspHdrAcceptPatch: headerValue(resp.Header, base.HdrAcceptPatch),
+		RspHdrAcceptPost:  headerValue(resp.Header, base.HdrAcceptPost),
 		// Cookie（加密存储）
-		RspHdrSetCookie: newCrypto(resp.Header.Get("Set-Cookie")),
+		RspHdrSetCookie: newCrypto(headerValue(resp.Header, base.HdrSetCookie)),
 		// CORS
-		RspHdrAccessControlAllowCredentials: resp.Header.Get("Access-Control-Allow-Credentials"),
-		RspHdrAccessControlAllowHeaders:     resp.Header.Get("Access-Control-Allow-Headers"),
-		RspHdrAccessControlAllowMethods:     resp.Header.Get("Access-Control-Allow-Methods"),
-		RspHdrAccessControlAllowOrigin:      resp.Header.Get("Access-Control-Allow-Origin"),
-		RspHdrAccessControlExposeHeaders:    resp.Header.Get("Access-Control-Expose-Headers"),
-		RspHdrAccessControlMaxAge:           parseInt64(resp.Header.Get("Access-Control-Max-Age")),
-		RspHdrTimingAllowOrigin:             resp.Header.Get("Timing-Allow-Origin"),
+		RspHdrAccessControlAllowCredentials: headerValue(resp.Header, base.HdrAccessControlAllowCredentials),
+		RspHdrAccessControlAllowHeaders:     headerValue(resp.Header, base.HdrAccessControlAllowHeaders),
+		RspHdrAccessControlAllowMethods:     headerValue(resp.Header, base.HdrAccessControlAllowMethods),
+		RspHdrAccessControlAllowOrigin:      headerValue(resp.Header, base.HdrAccessControlAllowOrigin),
+		RspHdrAccessControlExposeHeaders:    headerValue(resp.Header, base.HdrAccessControlExposeHeaders),
+		RspHdrAccessControlMaxAge:           parseInt64(headerValue(resp.Header, base.HdrAccessControlMaxAge)),
+		RspHdrTimingAllowOrigin:             headerValue(resp.Header, base.HdrTimingAllowOrigin),
 		// 下载
-		RspHdrContentDisposition: resp.Header.Get("Content-Disposition"),
+		RspHdrContentDisposition: headerValue(resp.Header, base.HdrContentDisposition),
 		// 摘要
-		RspHdrContentDigest: resp.Header.Get("Content-Digest"),
-		RspHdrReprDigest:    resp.Header.Get("Repr-Digest"),
+		RspHdrContentDigest: headerValue(resp.Header, base.HdrContentDigest),
+		RspHdrReprDigest:    headerValue(resp.Header, base.HdrReprDigest),
 		// 消息主体
-		RspHdrContentType:     resp.Header.Get("Content-Type"),
+		RspHdrContentType:     headerValue(resp.Header, base.HdrContentType),
 		RspHdrContentLength:   resp.ContentLength,
-		RspHdrContentEncoding: resp.Header.Get("Content-Encoding"),
-		RspHdrContentLanguage: resp.Header.Get("Content-Language"),
-		RspHdrContentLocation: resp.Header.Get("Content-Location"),
+		RspHdrContentEncoding: headerValue(resp.Header, base.HdrContentEncoding),
+		RspHdrContentLanguage: headerValue(resp.Header, base.HdrContentLanguage),
+		RspHdrContentLocation: headerValue(resp.Header, base.HdrContentLocation),
 		// 代理
-		RspHdrForwarded: resp.Header.Get("Forwarded"),
-		RspHdrVia:       resp.Header.Get("Via"),
+		RspHdrForwarded: headerValue(resp.Header, base.HdrForwarded),
+		RspHdrVia:       headerValue(resp.Header, base.HdrVia),
 		// 范围请求
-		RspHdrAcceptRanges: resp.Header.Get("Accept-Ranges"),
-		RspHdrContentRange: resp.Header.Get("Content-Range"),
+		RspHdrAcceptRanges: headerValue(resp.Header, base.HdrAcceptRanges),
+		RspHdrContentRange: headerValue(resp.Header, base.HdrContentRange),
 		// 重定向
-		RspHdrLocation: resp.Header.Get("Location"),
-		RspHdrRefresh:  resp.Header.Get("Refresh"),
+		RspHdrLocation: headerValue(resp.Header, base.HdrLocation),
+		RspHdrRefresh:  headerValue(resp.Header, base.HdrRefresh),
 		// 响应上下文
-		RspHdrAllow:  resp.Header.Get("Allow"),
-		RspHdrServer: resp.Header.Get("Server"),
+		RspHdrAllow:  headerValue(resp.Header, base.HdrAllow),
+		RspHdrServer: headerValue(resp.Header, base.HdrServer),
 		// 安全
-		RspHdrCrossOriginEmbedderPolicy:       resp.Header.Get("Cross-Origin-Embedder-Policy"),
-		RspHdrCrossOriginOpenerPolicy:         resp.Header.Get("Cross-Origin-Opener-Policy"),
-		RspHdrCrossOriginResourcePolicy:       resp.Header.Get("Cross-Origin-Resource-Policy"),
-		RspHdrContentSecurityPolicy:           resp.Header.Get("Content-Security-Policy"),
-		RspHdrContentSecurityPolicyReportOnly: resp.Header.Get("Content-Security-Policy-Report-Only"),
-		RspHdrExpectCT:                        resp.Header.Get("Expect-CT"),
-		RspHdrPermissionsPolicy:               resp.Header.Get("Permissions-Policy"),
-		RspHdrStrictTransportSecurity:         resp.Header.Get("Strict-Transport-Security"),
-		RspHdrXContentTypeOptions:             resp.Header.Get("X-Content-Type-Options"),
-		RspHdrXFrameOptions:                   resp.Header.Get("X-Frame-Options"),
-		RspHdrXPermittedCrossDomainPolicies:   resp.Header.Get("X-Permitted-Cross-Domain-Policies"),
-		RspHdrXPoweredBy:                      resp.Header.Get("X-Powered-By"),
-		RspHdrXXSSProtection:                  resp.Header.Get("X-XSS-Protection"),
+		RspHdrCrossOriginEmbedderPolicy:       headerValue(resp.Header, base.HdrCrossOriginEmbedderPolicy),
+		RspHdrCrossOriginOpenerPolicy:         headerValue(resp.Header, base.HdrCrossOriginOpenerPolicy),
+		RspHdrCrossOriginResourcePolicy:       headerValue(resp.Header, base.HdrCrossOriginResourcePolicy),
+		RspHdrContentSecurityPolicy:           headerValue(resp.Header, base.HdrContentSecurityPolicy),
+		RspHdrContentSecurityPolicyReportOnly: headerValue(resp.Header, base.HdrContentSecurityPolicyReportOnly),
+		RspHdrExpectCT:                        headerValue(resp.Header, base.HdrExpectCT),
+		RspHdrPermissionsPolicy:               headerValue(resp.Header, base.HdrPermissionsPolicy),
+		RspHdrStrictTransportSecurity:         headerValue(resp.Header, base.HdrStrictTransportSecurity),
+		RspHdrXContentTypeOptions:             headerValue(resp.Header, base.HdrXContentTypeOptions),
+		RspHdrXFrameOptions:                   headerValue(resp.Header, base.HdrXFrameOptions),
+		RspHdrXPermittedCrossDomainPolicies:   headerValue(resp.Header, base.HdrXPermittedCrossDomainPolicies),
+		RspHdrXPoweredBy:                      headerValue(resp.Header, base.HdrXPoweredBy),
+		RspHdrXXSSProtection:                  headerValue(resp.Header, base.HdrXXssProtection),
 		// 服务器发送事件
-		RspHdrReportingEndpoints: resp.Header.Get("Reporting-Endpoints"),
-		RspHdrReportTo:           resp.Header.Get("Report-To"),
+		RspHdrReportingEndpoints: headerValue(resp.Header, base.HdrReportingEndpoints),
+		RspHdrReportTo:           headerValue(resp.Header, base.HdrReportTo),
 		// 传输编码
-		RspHdrTransferEncoding: resp.Header.Get("Transfer-Encoding"),
-		RspHdrTrailer:          resp.Header.Get("Trailer"),
+		RspHdrTransferEncoding: headerValue(resp.Header, base.HdrTransferEncoding),
+		RspHdrTrailer:          headerValue(resp.Header, base.HdrTrailer),
 		// WebSocket（加密存储）
-		RspHdrSecWebSocketAccept:     newCrypto(resp.Header.Get("Sec-WebSocket-Accept")),
-		RspHdrSecWebSocketProtocol:   resp.Header.Get("Sec-WebSocket-Protocol"),
-		RspHdrSecWebSocketExtensions: resp.Header.Get("Sec-WebSocket-Extensions"),
+		RspHdrSecWebSocketAccept:     newCrypto(headerValue(resp.Header, base.HdrSecWebSocketAccept)),
+		RspHdrSecWebSocketProtocol:   headerValue(resp.Header, base.HdrSecWebSocketProtocol),
+		RspHdrSecWebSocketExtensions: headerValue(resp.Header, base.HdrSecWebSocketExtensions),
 		// 客户端提示
-		RspHdrAcceptCH:   resp.Header.Get("Accept-CH"),
-		RspHdrCriticalCH: resp.Header.Get("Critical-CH"),
+		RspHdrAcceptCH:   headerValue(resp.Header, base.HdrAcceptCH),
+		RspHdrCriticalCH: headerValue(resp.Header, base.HdrCriticalCH),
 		// 归因报告
-		RspHdrAttributionReportingEligible:        resp.Header.Get("Attribution-Reporting-Eligible"),
-		RspHdrAttributionReportingRegisterSource:  resp.Header.Get("Attribution-Reporting-Register-Source"),
-		RspHdrAttributionReportingRegisterTrigger: resp.Header.Get("Attribution-Reporting-Register-Trigger"),
+		RspHdrAttributionReportingEligible:        headerValue(resp.Header, base.HdrAttributionReportingEligible),
+		RspHdrAttributionReportingRegisterSource:  headerValue(resp.Header, base.HdrAttributionReportingRegisterSource),
+		RspHdrAttributionReportingRegisterTrigger: headerValue(resp.Header, base.HdrAttributionReportingRegisterTrigger),
+		// 追踪与运维
+		RspHdrXRequestID:     headerValue(resp.Header, base.HdrXRequestID),
+		RspHdrXCorrelationID: headerValue(resp.Header, base.HdrXCorrelationID),
+		RspHdrTraceparent:    headerValue(resp.Header, base.HdrTraceparent),
+		RspHdrTracestate:     headerValue(resp.Header, base.HdrTracestate),
+		RspHdrXCache:         headerValue(resp.Header, base.HdrXCache),
+		RspHdrCfRay:          headerValue(resp.Header, base.HdrCFRay),
+		RspHdrXRunTime:       headerValue(resp.Header, base.HdrXRunTime),
+		RspHdrContentMD5:     headerValue(resp.Header, base.HdrContentMD5),
 		// 其他
-		RspHdrDate:                 resp.Header.Get("Date"),
-		RspHdrLink:                 resp.Header.Get("Link"),
-		RspHdrRetryAfter:           resp.Header.Get("Retry-After"),
-		RspHdrServerTiming:         resp.Header.Get("Server-Timing"),
-		RspHdrServiceWorker:        resp.Header.Get("Service-Worker"),
-		RspHdrServiceWorkerAllowed: resp.Header.Get("Service-Worker-Allowed"),
-		RspHdrSourceMap:            resp.Header.Get("SourceMap"),
-		RspHdrUpgrade:              resp.Header.Get("Upgrade"),
-		RspHdrAltSvc:               resp.Header.Get("Alt-Svc"),
-		RspHdrPriority:             resp.Header.Get("Priority"),
+		RspHdrDate:                 headerValue(resp.Header, base.HdrDate),
+		RspHdrLink:                 headerValue(resp.Header, base.HdrLink),
+		RspHdrRetryAfter:           headerValue(resp.Header, base.HdrRetryAfter),
+		RspHdrServerTiming:         headerValue(resp.Header, base.HdrServerTiming),
+		RspHdrServiceWorker:        headerValue(resp.Header, base.HdrServiceWorker),
+		RspHdrServiceWorkerAllowed: headerValue(resp.Header, base.HdrServiceWorkerAllowed),
+		RspHdrSourceMap:            headerValue(resp.Header, base.HdrSourceMap),
+		RspHdrUpgrade:              headerValue(resp.Header, base.HdrUpgrade),
+		RspHdrAltSvc:               headerValue(resp.Header, base.HdrAltSvc),
+		RspHdrPriority:             headerValue(resp.Header, base.HdrPriority),
 	}
 }
 
@@ -1037,15 +1218,20 @@ type HttpFingerprint struct {
 //
 // 结构组成:
 //   - BaseMeta:             基础元数据，包含租户、捕获器、版本和会话ID
-//   - FusedMeta:            融合元数据，包含帧堆栈信息
-//   - HttpBase:             HTTP基础信息，包含客户端/服务器IP端口和协议版本
+//   - TimestampMeta:        时间元数据，包含采集时间与入库时间
+//   - TraceMeta:            跟踪元数据，包含链路追踪 ID
+//   - HttpBase:             HTTP基础信息，包含客户端/服务器IP端口、协议版本与 TCP 流标识
 //   - TcpFingerprint:       TCP指纹信息，包含客户端/服务端OS、签名与MTU特征
 //   - HttpURI:              HTTP URI信息，包含URL的各个组成部分
-//   - HttpRequestBody:      HTTP请求正文信息，包含请求方法、主体和时间信息
+//   - HttpResponseLine:     HTTP响应行信息，包含响应状态码、原因短语与响应协议版本
+//   - HttpTiming:           HTTP时序信息，包含请求/响应耗时、TTFB 与事务总耗时
+//   - HttpRequestBody:      HTTP请求正文信息，包含请求方法、主体和长度信息
 //   - HttpRequestHeaders:   HTTP请求头信息，以宽表形式存储所有标准请求头字段
-//   - HttpResponse:         HTTP响应正文信息，包含响应主体和时间信息
+//   - HttpResponseBody:     HTTP响应正文信息，包含响应主体和长度信息
 //   - HttpResponseHeaders:  HTTP响应头信息，以宽表形式存储所有标准响应头字段
 //   - HttpFingerprint:      Http指纹信息，包含浏览器、服务端与设备类别猜测
+//   - AppTailer:            应用层尾部信息，包含双向消费字节数与载荷偏移
+//   - TagsMeta:             风险标签元数据
 //
 // 使用场景:
 //   - HTTP流量分析和监控
@@ -1067,6 +1253,10 @@ type HttpTransport struct {
 	TcpFingerprint
 	// HttpURI HTTP请求URI信息
 	HttpURI
+	// HttpResponseLine HTTP响应行信息
+	HttpResponseLine
+	// HttpTiming HTTP时序与延迟信息
+	HttpTiming
 	// HttpRequestBody HTTP请求正文信息
 	HttpRequestBody
 	// HttpRequestHeaders HTTP请求头信息

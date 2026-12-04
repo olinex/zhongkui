@@ -53,6 +53,7 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| tcpStreamID | string | - | - | - | - |
 | fpTcpClientOs | string | - | - | - | - |
 | fpTcpClientOsQuality | float64 | - | - | - | - |
 | fpTcpClientSig | string | - | - | - | - |
@@ -61,22 +62,34 @@
 | fpTcpServerSig | string | - | - | - | - |
 | fpTcpMtu | uint16 | - | - | - | - |
 | url | string | - | - | - | - |
-| scheme | string | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| scheme | string | - | - | - | - |
 | host | string | - | - | - | - |
 | path | string | - | - | - | - |
 | fileExt | string | - | - | - | - |
 | queries | datatypes.JSON | - | - | - | - |
 | fragment | string | - | - | - | - |
-| method | string | - | - | httpMethod：GET、POST、PUT、DELETE、PATCH、HEAD、OPTIONS、TRACE、CONNECT | - |
-| reqBody | string | - | - | - | - |
-| reqBodyHash | string | - | - | - | - |
-| reqBodyLength | int64 | - | - | - | - |
+| rspStatusCode | uint16 | - | - | - | - |
+| rspStatusText | string | - | - | - | - |
+| rspHttpVersion | string | - | - | - | - |
+| requestTimestamp | time.Time | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| reqDurationMs | float64 | - | - | - | - |
+| rspDurationMs | float64 | - | - | - | - |
+| ttfbMs | float64 | - | - | - | - |
+| durationMs | float64 | - | - | - | - |
+| timingValid | bool | - | - | - | - |
+| method | string | - | - | httpMethod：GET、POST、PUT、DELETE、PATCH、HEAD、OPTIONS、TRACE、CONNECT | - |
+| reqBody | string | - | - | - | - |
+| reqBodyHash | string | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
+| reqBodyLength | int64 | - | - | - | - |
 | reqHdrAuthorization | serializer.Crypto | - | - | - | - |
 | reqHdrProxyAuthorization | serializer.Crypto | - | - | - | - |
 | reqHdrCacheControl | string | - | - | - | - |
@@ -111,25 +124,38 @@
 | reqHdrContentLanguage | string | - | - | - | - |
 | reqHdrForwarded | string | - | - | - | - |
 | reqHdrVia | string | - | - | - | - |
+| reqHdrXForwardedFor | string | - | - | - | - |
+| reqHdrXRealIp | string | - | - | - | - |
+| reqHdrXForwardedProto | string | - | - | - | - |
+| reqHdrXForwardedHost | string | - | - | - | - |
+| reqHdrXForwardedPort | string | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
+| reqHdrXRequestId | string | - | - | - | - |
+| reqHdrXCorrelationId | string | - | - | - | - |
+| reqHdrTraceparent | string | - | - | - | - |
+| reqHdrTracestate | string | - | - | - | - |
+| reqHdrBaggage | string | - | - | - | - |
 | reqHdrRange | string | - | - | - | - |
 | reqHdrFrom | string | - | - | - | - |
 | reqHdrHost | string | - | - | - | - |
 | reqHdrReferer | string | - | - | - | - |
-| reqHdrReferrerPolicy | string | - | - | - | - |
-| reqHdrUserAgent | string | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| reqHdrReferrerPolicy | string | - | - | - | - |
+| reqHdrUserAgent | string | - | - | - | - |
 | reqHdrTe | string | - | - | - | - |
 | reqHdrTransferEncoding | string | - | - | - | - |
 | reqHdrTrailer | string | - | - | - | - |
 | reqHdrSecWebsocketKey | serializer.Crypto | - | - | - | - |
 | reqHdrSecWebsocketVersion | string | - | - | - | - |
 | reqHdrSecWebsocketProtocol | string | - | - | - | - |
-| reqHdrSecWebsocketExtensions | string | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| reqHdrSecWebsocketExtensions | string | - | - | - | - |
 | reqHdrSecFetchSite | string | - | - | - | - |
 | reqHdrSecFetchMode | string | - | - | - | - |
 | reqHdrSecFetchUser | string | - | - | - | - |
@@ -137,162 +163,179 @@
 | reqHdrSecPurpose | string | - | - | - | - |
 | reqHdrServiceWorkerNavigationPreload | string | - | - | - | - |
 | reqHdrSecChUa | string | - | - | - | - |
-| reqHdrSecChUaArch | string | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| reqHdrSecChUaArch | string | - | - | - | - |
 | reqHdrSecChUaBitness | string | - | - | - | - |
 | reqHdrSecChUaFullVersion | string | - | - | - | - |
 | reqHdrSecChUaFullVersionList | string | - | - | - | - |
 | reqHdrSecChUaMobile | string | - | - | - | - |
 | reqHdrSecChUaModel | string | - | - | - | - |
 | reqHdrSecChUaPlatform | string | - | - | - | - |
-| reqHdrSecChUaPlatformVersion | string | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| reqHdrSecChUaPlatformVersion | string | - | - | - | - |
 | reqHdrSecChUaWow64 | string | - | - | - | - |
 | reqHdrSecChPrefersColorScheme | string | - | - | - | - |
 | reqHdrSecChPrefersReducedMotion | string | - | - | - | - |
 | reqHdrSecChPrefersReducedTransparency | string | - | - | - | - |
 | reqHdrWantContentDigest | string | - | - | - | - |
 | reqHdrWantReprDigest | string | - | - | - | - |
-| reqHdrUpgradeInsecureRequests | string | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| reqHdrContentDigest | string | - | - | - | - |
+| reqHdrReprDigest | string | - | - | - | - |
+| reqHdrDigest | string | - | - | - | - |
+| reqHdrUpgradeInsecureRequests | string | - | - | - | - |
 | reqHdrDate | string | - | - | - | - |
 | reqHdrLink | string | - | - | - | - |
 | reqHdrUpgrade | string | - | - | - | - |
 | reqHdrPriority | string | - | - | - | - |
 | reqHdrAltUsed | string | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | rspBody | string | - | - | - | - |
 | rspBodyHash | string | - | - | - | - |
 | rspBodyLength | int64 | - | - | - | - |
 | rspHdrWwwAuthenticate | serializer.Crypto | - | - | - | - |
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
 | rspHdrProxyAuthenticate | serializer.Crypto | - | - | - | - |
 | rspHdrAge | int64 | - | - | - | - |
 | rspHdrCacheControl | string | - | - | - | - |
 | rspHdrClearSiteData | string | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | rspHdrExpires | string | - | - | - | - |
 | rspHdrNoVarySearch | string | - | - | - | - |
 | rspHdrLastModified | string | - | - | - | - |
 | rspHdrEtag | string | - | - | - | - |
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
 | rspHdrVary | string | - | - | - | - |
 | rspHdrConnection | string | - | - | - | - |
 | rspHdrKeepAlive | string | - | - | - | - |
 | rspHdrAcceptPatch | string | - | - | - | - |
 | rspHdrAcceptPost | string | - | - | - | - |
-| rspHdrSetCookie | serializer.Crypto | - | - | - | - |
-| rspHdrAccessControlAllowCredentials | string | - | - | - | - |
-| rspHdrAccessControlAllowHeaders | string | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| rspHdrSetCookie | serializer.Crypto | - | - | - | - |
+| rspHdrAccessControlAllowCredentials | string | - | - | - | - |
+| rspHdrAccessControlAllowHeaders | string | - | - | - | - |
 | rspHdrAccessControlAllowMethods | string | - | - | - | - |
 | rspHdrAccessControlAllowOrigin | string | - | - | - | - |
 | rspHdrAccessControlExposeHeaders | string | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | rspHdrAccessControlMaxAge | int64 | - | - | - | - |
 | rspHdrTimingAllowOrigin | string | - | - | - | - |
 | rspHdrContentDisposition | string | - | - | - | - |
 | rspHdrContentDigest | string | - | - | - | - |
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
 | rspHdrReprDigest | string | - | - | - | - |
 | rspHdrContentType | string | - | - | - | - |
 | rspHdrContentLength | int64 | - | - | - | - |
 | rspHdrContentEncoding | string | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | rspHdrContentLanguage | string | - | - | - | - |
 | rspHdrContentLocation | string | - | - | - | - |
 | rspHdrForwarded | string | - | - | - | - |
 | rspHdrVia | string | - | - | - | - |
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
 | rspHdrAcceptRanges | string | - | - | - | - |
 | rspHdrContentRange | string | - | - | - | - |
 | rspHdrLocation | string | - | - | - | - |
 | rspHdrRefresh | string | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | rspHdrAllow | string | - | - | - | - |
 | rspHdrServer | string | - | - | - | - |
 | rspHdrCrossOriginEmbedderPolicy | string | - | - | - | - |
 | rspHdrCrossOriginOpenerPolicy | string | - | - | - | - |
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
 | rspHdrCrossOriginResourcePolicy | string | - | - | - | - |
 | rspHdrContentSecurityPolicy | string | - | - | - | - |
 | rspHdrContentSecurityPolicyReportOnly | string | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | rspHdrExpectCt | string | - | - | - | - |
 | rspHdrPermissionsPolicy | string | - | - | - | - |
 | rspHdrStrictTransportSecurity | string | - | - | - | - |
 | rspHdrXContentTypeOptions | string | - | - | - | - |
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
 | rspHdrXFrameOptions | string | - | - | - | - |
 | rspHdrXPermittedCrossDomainPolicies | string | - | - | - | - |
 | rspHdrXPoweredBy | string | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | rspHdrXXssProtection | string | - | - | - | - |
 | rspHdrReportingEndpoints | string | - | - | - | - |
 | rspHdrReportTo | string | - | - | - | - |
 | rspHdrTransferEncoding | string | - | - | - | - |
 | rspHdrTrailer | string | - | - | - | - |
+| rspHdrSecWebsocketAccept | serializer.Crypto | - | - | - | - |
+| rspHdrSecWebsocketProtocol | string | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| rspHdrSecWebsocketAccept | serializer.Crypto | - | - | - | - |
-| rspHdrSecWebsocketProtocol | string | - | - | - | - |
 | rspHdrSecWebsocketExtensions | string | - | - | - | - |
 | rspHdrAcceptCh | string | - | - | - | - |
 | rspHdrCriticalCh | string | - | - | - | - |
 | rspHdrAttributionReportingEligible | string | - | - | - | - |
 | rspHdrAttributionReportingRegisterSource | string | - | - | - | - |
+| rspHdrAttributionReportingRegisterTrigger | string | - | - | - | - |
+| rspHdrDate | string | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| rspHdrAttributionReportingRegisterTrigger | string | - | - | - | - |
-| rspHdrDate | string | - | - | - | - |
 | rspHdrLink | string | - | - | - | - |
 | rspHdrRetryAfter | string | - | - | - | - |
 | rspHdrServerTiming | string | - | - | - | - |
 | rspHdrServiceWorker | string | - | - | - | - |
 | rspHdrServiceWorkerAllowed | string | - | - | - | - |
 | rspHdrSourceMap | string | - | - | - | - |
+| rspHdrUpgrade | string | - | - | - | - |
+| rspHdrAltSvc | string | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| rspHdrUpgrade | string | - | - | - | - |
-| rspHdrAltSvc | string | - | - | - | - |
 | rspHdrPriority | string | - | - | - | - |
+| rspHdrXRequestId | string | - | - | - | - |
+| rspHdrXCorrelationId | string | - | - | - | - |
+| rspHdrTraceparent | string | - | - | - | - |
+| rspHdrTracestate | string | - | - | - | - |
+| rspHdrXCache | string | - | - | - | - |
+| rspHdrCfRay | string | - | - | - | - |
+| rspHdrXRunTime | string | - | - | - | - |
+| rspHdrContentMd5 | string | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | fpHttpBrowser | string | - | - | - | - |
 | fpHttpBrowserQuality | float64 | - | - | - | - |
 | fpHttpServer | string | - | - | - | - |
 | fpHttpServerQuality | float64 | - | - | - | - |
 | fpHttpLanguage | string | - | - | - | - |
 | fpDeviceGuess | string | - | - | - | - |
+| clientConsumed | uint64 | - | - | - | - |
+| clientStartPayloadOffset | uint64 | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| clientConsumed | uint64 | - | - | - | - |
-| clientStartPayloadOffset | uint64 | - | - | - | - |
 | clientEndPayloadOffset | uint64 | - | - | - | - |
 | clientStartTimestamp | time.Time | - | - | - | - |
 | clientEndTimestamp | time.Time | - | - | - | - |
 | serverConsumed | uint64 | - | - | - | - |
 | serverStartPayloadOffset | uint64 | - | - | - | - |
 | serverEndPayloadOffset | uint64 | - | - | - | - |
+| serverStartTimestamp | time.Time | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| serverStartTimestamp | time.Time | - | - | - | - |
 | serverEndTimestamp | time.Time | - | - | - | - |
 | tags | []string | - | - | - | - |
 
@@ -317,14 +360,15 @@
   "ipVersion": 0,
   "httpVersion": "HTTP/1.0",
   "streamIndex": 0,
+  "tcpStreamID": "string",
   "fpTcpClientOs": "string",
-  "fpTcpClientOsQuality": 0,
-  "fpTcpClientSig": "string"
+  "fpTcpClientOsQuality": 0
 }
 ```
 
 ```json
 {
+  "fpTcpClientSig": "string",
   "fpTcpServerOs": "string",
   "fpTcpServerOsQuality": 0,
   "fpTcpServerSig": "string",
@@ -336,6 +380,20 @@
   "fileExt": "string",
   "queries": "",
   "fragment": "string",
+  "rspStatusCode": 0,
+  "rspStatusText": "string",
+  "rspHttpVersion": "string",
+  "requestTimestamp": "1970-01-01T00:00:00Z",
+  "reqDurationMs": 0,
+  "rspDurationMs": 0,
+  "ttfbMs": 0
+}
+```
+
+```json
+{
+  "durationMs": 0,
+  "timingValid": false,
   "method": "GET",
   "reqBody": "string",
   "reqBodyHash": "string",
@@ -343,18 +401,18 @@
   "reqHdrAuthorization": {},
   "reqHdrProxyAuthorization": {},
   "reqHdrCacheControl": "string",
-  "reqHdrIfMatch": "string"
-}
-```
-
-```json
-{
+  "reqHdrIfMatch": "string",
   "reqHdrIfNoneMatch": "string",
   "reqHdrIfModifiedSince": "string",
   "reqHdrIfUnmodifiedSince": "string",
   "reqHdrIfRange": "string",
   "reqHdrConnection": "string",
-  "reqHdrKeepAlive": "string",
+  "reqHdrKeepAlive": "string"
+}
+```
+
+```json
+{
   "reqHdrAccept": "string",
   "reqHdrAcceptEncoding": "string",
   "reqHdrAcceptLanguage": "string",
@@ -362,32 +420,42 @@
   "reqHdrMaxForwards": 0,
   "reqHdrCookie": {},
   "reqHdrOrigin": "string",
-  "reqHdrAccessControlRequestHeaders": "string"
-}
-```
-
-```json
-{
+  "reqHdrAccessControlRequestHeaders": "string",
   "reqHdrAccessControlRequestMethod": "string",
   "reqHdrContentType": "string",
   "reqHdrContentLength": 0,
   "reqHdrContentEncoding": "string",
   "reqHdrContentLanguage": "string",
-  "reqHdrForwarded": "string",
-  "reqHdrVia": "string",
-  "reqHdrRange": "string",
-  "reqHdrFrom": "string",
-  "reqHdrHost": "string",
-  "reqHdrReferer": "string",
-  "reqHdrReferrerPolicy": "string",
-  "reqHdrUserAgent": "string",
-  "reqHdrTe": "string",
-  "reqHdrTransferEncoding": "string"
+  "reqHdrForwarded": "string"
 }
 ```
 
 ```json
 {
+  "reqHdrVia": "string",
+  "reqHdrXForwardedFor": "string",
+  "reqHdrXRealIp": "string",
+  "reqHdrXForwardedProto": "string",
+  "reqHdrXForwardedHost": "string",
+  "reqHdrXForwardedPort": "string",
+  "reqHdrXRequestId": "string",
+  "reqHdrXCorrelationId": "string",
+  "reqHdrTraceparent": "string",
+  "reqHdrTracestate": "string",
+  "reqHdrBaggage": "string",
+  "reqHdrRange": "string",
+  "reqHdrFrom": "string",
+  "reqHdrHost": "string",
+  "reqHdrReferer": "string"
+}
+```
+
+```json
+{
+  "reqHdrReferrerPolicy": "string",
+  "reqHdrUserAgent": "string",
+  "reqHdrTe": "string",
+  "reqHdrTransferEncoding": "string",
   "reqHdrTrailer": "string",
   "reqHdrSecWebsocketKey": {},
   "reqHdrSecWebsocketVersion": "string",
@@ -396,16 +464,16 @@
   "reqHdrSecFetchSite": "string",
   "reqHdrSecFetchMode": "string",
   "reqHdrSecFetchUser": "string",
-  "reqHdrSecFetchDest": "string",
-  "reqHdrSecPurpose": "string",
-  "reqHdrServiceWorkerNavigationPreload": "string",
-  "reqHdrSecChUa": "string",
-  "reqHdrSecChUaArch": "string"
+  "reqHdrSecFetchDest": "string"
 }
 ```
 
 ```json
 {
+  "reqHdrSecPurpose": "string",
+  "reqHdrServiceWorkerNavigationPreload": "string",
+  "reqHdrSecChUa": "string",
+  "reqHdrSecChUaArch": "string",
   "reqHdrSecChUaBitness": "string",
   "reqHdrSecChUaFullVersion": "string",
   "reqHdrSecChUaFullVersionList": "string",
@@ -413,22 +481,30 @@
   "reqHdrSecChUaModel": "string",
   "reqHdrSecChUaPlatform": "string",
   "reqHdrSecChUaPlatformVersion": "string",
-  "reqHdrSecChUaWow64": "string",
-  "reqHdrSecChPrefersColorScheme": "string",
-  "reqHdrSecChPrefersReducedMotion": "string",
-  "reqHdrSecChPrefersReducedTransparency": "string"
+  "reqHdrSecChUaWow64": "string"
 }
 ```
 
 ```json
 {
+  "reqHdrSecChPrefersColorScheme": "string",
+  "reqHdrSecChPrefersReducedMotion": "string",
+  "reqHdrSecChPrefersReducedTransparency": "string",
   "reqHdrWantContentDigest": "string",
   "reqHdrWantReprDigest": "string",
+  "reqHdrContentDigest": "string",
+  "reqHdrReprDigest": "string",
+  "reqHdrDigest": "string",
   "reqHdrUpgradeInsecureRequests": "string",
   "reqHdrDate": "string",
   "reqHdrLink": "string",
   "reqHdrUpgrade": "string",
-  "reqHdrPriority": "string",
+  "reqHdrPriority": "string"
+}
+```
+
+```json
+{
   "reqHdrAltUsed": "string",
   "rspBody": "string",
   "rspBodyHash": "string",
@@ -436,12 +512,7 @@
   "rspHdrWwwAuthenticate": {},
   "rspHdrProxyAuthenticate": {},
   "rspHdrAge": 0,
-  "rspHdrCacheControl": "string"
-}
-```
-
-```json
-{
+  "rspHdrCacheControl": "string",
   "rspHdrClearSiteData": "string",
   "rspHdrExpires": "string",
   "rspHdrNoVarySearch": "string",
@@ -449,34 +520,34 @@
   "rspHdrEtag": "string",
   "rspHdrVary": "string",
   "rspHdrConnection": "string",
-  "rspHdrKeepAlive": "string",
-  "rspHdrAcceptPatch": "string",
-  "rspHdrAcceptPost": "string",
-  "rspHdrSetCookie": {},
-  "rspHdrAccessControlAllowCredentials": "string",
-  "rspHdrAccessControlAllowHeaders": "string"
+  "rspHdrKeepAlive": "string"
 }
 ```
 
 ```json
 {
+  "rspHdrAcceptPatch": "string",
+  "rspHdrAcceptPost": "string",
+  "rspHdrSetCookie": {},
+  "rspHdrAccessControlAllowCredentials": "string",
+  "rspHdrAccessControlAllowHeaders": "string",
   "rspHdrAccessControlAllowMethods": "string",
   "rspHdrAccessControlAllowOrigin": "string",
   "rspHdrAccessControlExposeHeaders": "string",
   "rspHdrAccessControlMaxAge": 0,
   "rspHdrTimingAllowOrigin": "string",
-  "rspHdrContentDisposition": "string",
-  "rspHdrContentDigest": "string",
-  "rspHdrReprDigest": "string",
-  "rspHdrContentType": "string",
-  "rspHdrContentLength": 0,
-  "rspHdrContentEncoding": "string",
-  "rspHdrContentLanguage": "string"
+  "rspHdrContentDisposition": "string"
 }
 ```
 
 ```json
 {
+  "rspHdrContentDigest": "string",
+  "rspHdrReprDigest": "string",
+  "rspHdrContentType": "string",
+  "rspHdrContentLength": 0,
+  "rspHdrContentEncoding": "string",
+  "rspHdrContentLanguage": "string",
   "rspHdrContentLocation": "string",
   "rspHdrForwarded": "string",
   "rspHdrVia": "string",
@@ -484,71 +555,84 @@
   "rspHdrContentRange": "string",
   "rspHdrLocation": "string",
   "rspHdrRefresh": "string",
-  "rspHdrAllow": "string",
-  "rspHdrServer": "string",
-  "rspHdrCrossOriginEmbedderPolicy": "string",
-  "rspHdrCrossOriginOpenerPolicy": "string",
-  "rspHdrCrossOriginResourcePolicy": "string",
-  "rspHdrContentSecurityPolicy": "string"
+  "rspHdrAllow": "string"
 }
 ```
 
 ```json
 {
+  "rspHdrServer": "string",
+  "rspHdrCrossOriginEmbedderPolicy": "string",
+  "rspHdrCrossOriginOpenerPolicy": "string",
+  "rspHdrCrossOriginResourcePolicy": "string",
+  "rspHdrContentSecurityPolicy": "string",
   "rspHdrContentSecurityPolicyReportOnly": "string",
   "rspHdrExpectCt": "string",
   "rspHdrPermissionsPolicy": "string",
   "rspHdrStrictTransportSecurity": "string",
   "rspHdrXContentTypeOptions": "string",
-  "rspHdrXFrameOptions": "string",
+  "rspHdrXFrameOptions": "string"
+}
+```
+
+```json
+{
   "rspHdrXPermittedCrossDomainPolicies": "string",
   "rspHdrXPoweredBy": "string",
   "rspHdrXXssProtection": "string",
   "rspHdrReportingEndpoints": "string",
   "rspHdrReportTo": "string",
-  "rspHdrTransferEncoding": "string"
-}
-```
-
-```json
-{
+  "rspHdrTransferEncoding": "string",
   "rspHdrTrailer": "string",
   "rspHdrSecWebsocketAccept": {},
   "rspHdrSecWebsocketProtocol": "string",
   "rspHdrSecWebsocketExtensions": "string",
   "rspHdrAcceptCh": "string",
-  "rspHdrCriticalCh": "string",
-  "rspHdrAttributionReportingEligible": "string",
-  "rspHdrAttributionReportingRegisterSource": "string",
-  "rspHdrAttributionReportingRegisterTrigger": "string",
-  "rspHdrDate": "string",
-  "rspHdrLink": "string",
-  "rspHdrRetryAfter": "string"
+  "rspHdrCriticalCh": "string"
 }
 ```
 
 ```json
 {
+  "rspHdrAttributionReportingEligible": "string",
+  "rspHdrAttributionReportingRegisterSource": "string",
+  "rspHdrAttributionReportingRegisterTrigger": "string",
+  "rspHdrDate": "string",
+  "rspHdrLink": "string",
+  "rspHdrRetryAfter": "string",
   "rspHdrServerTiming": "string",
   "rspHdrServiceWorker": "string",
   "rspHdrServiceWorkerAllowed": "string",
   "rspHdrSourceMap": "string",
   "rspHdrUpgrade": "string",
   "rspHdrAltSvc": "string",
-  "rspHdrPriority": "string",
+  "rspHdrPriority": "string"
+}
+```
+
+```json
+{
+  "rspHdrXRequestId": "string",
+  "rspHdrXCorrelationId": "string",
+  "rspHdrTraceparent": "string",
+  "rspHdrTracestate": "string",
+  "rspHdrXCache": "string",
+  "rspHdrCfRay": "string",
+  "rspHdrXRunTime": "string",
+  "rspHdrContentMd5": "string",
   "fpHttpBrowser": "string",
   "fpHttpBrowserQuality": 0,
   "fpHttpServer": "string",
   "fpHttpServerQuality": 0,
   "fpHttpLanguage": "string",
   "fpDeviceGuess": "string",
-  "clientConsumed": 0,
-  "clientStartPayloadOffset": 0
+  "clientConsumed": 0
 }
 ```
 
 ```json
 {
+  "clientStartPayloadOffset": 0,
   "clientEndPayloadOffset": 0,
   "clientStartTimestamp": "1970-01-01T00:00:00Z",
   "clientEndTimestamp": "1970-01-01T00:00:00Z",

@@ -264,18 +264,41 @@ func TestSideUpdateComsumed(t *testing.T) {
 			defer fixture.rsmCancel()
 			defer fixture.rsm.Close()
 
-			consumed, startOff, endOff, startTs, endTs := fixture.rsm.client.UpdateComsumed()
+			consumed, startOff, endOff, startTs, endTs, _ := fixture.rsm.client.UpdateComsumed()
 			So(consumed, ShouldEqual, uint64(0))
 			So(startOff, ShouldEqual, uint64(0))
 			So(endOff, ShouldEqual, uint64(0))
 			So(startTs, ShouldEqual, endTs)
 		})
 
+		Convey("Consumed is derived from read-side counting, independent of Written accounting", func() {
+			client, _, cancel, _ := makeSideWithPayload(0x3C)
+			defer cancel()
+
+			// 直接写入环形缓冲区但不更新 Written/PayloadOffsets，
+			// 模拟「数据已 Flush、写侧记账尚未追加」的并发窗口：
+			// 旧实现会因 remained > Written-Readed 降级为消费量 0，新实现仍应精确记账 5 字节。
+			if _, err := client.brw.Write([]byte("hello")); err != nil {
+				panic("write buffer failed: " + err.Error())
+			}
+			if err := client.brw.Flush(); err != nil {
+				panic("flush buffer failed: " + err.Error())
+			}
+			drainReader(client.brw.Reader, 5)
+
+			consumed, startOff, endOff, _, _, valid := client.UpdateComsumed()
+			So(consumed, ShouldEqual, uint64(5))
+			So(startOff, ShouldEqual, uint64(0))
+			So(endOff, ShouldEqual, uint64(5))
+			// 末字节所属包的载荷边界尚未记账，时间戳无法定位，valid 必须为 false（不得静默当 0 使用）
+			So(valid, ShouldBeFalse)
+		})
+
 		Convey("Data written but none read, consumed stays 0", func() {
 			client, _, cancel, _ := makeSideWithPayload(0x31, []byte("hello world"))
 			defer cancel()
 
-			consumed, startOff, endOff, _, _ := client.UpdateComsumed()
+			consumed, startOff, endOff, _, _, _ := client.UpdateComsumed()
 			So(consumed, ShouldEqual, uint64(0))
 			So(startOff, ShouldEqual, uint64(0))
 			// 未读取，startOffset == endOffset，落入同一区间
@@ -289,7 +312,7 @@ func TestSideUpdateComsumed(t *testing.T) {
 			read := drainReader(client.brw.Reader, 5)
 			So(read, ShouldEqual, 5)
 
-			consumed, startOff, endOff, startTs, endTs := client.UpdateComsumed()
+			consumed, startOff, endOff, startTs, endTs, _ := client.UpdateComsumed()
 			So(consumed, ShouldEqual, uint64(5))
 			// 段边界即实际字节偏移：段为 [0, 5)
 			So(startOff, ShouldEqual, uint64(0))
@@ -305,7 +328,7 @@ func TestSideUpdateComsumed(t *testing.T) {
 			// 读取全部数据
 			drainReader(client.brw.Reader, totalWritten)
 
-			consumed, _, endOff, _, _ := client.UpdateComsumed()
+			consumed, _, endOff, _, _, _ := client.UpdateComsumed()
 			So(consumed, ShouldEqual, uint64(totalWritten))
 			// endOff 应指向最后写入数据的区间右边界
 			So(endOff, ShouldEqual, uint64(totalWritten))
@@ -317,11 +340,11 @@ func TestSideUpdateComsumed(t *testing.T) {
 
 			drainReader(client.brw.Reader, 5)
 
-			consumed1, _, _, _, _ := client.UpdateComsumed()
+			consumed1, _, _, _, _, _ := client.UpdateComsumed()
 			So(consumed1, ShouldEqual, uint64(5))
 
 			// 第二次调用，未读取新数据
-			consumed2, startOff2, endOff2, startTs2, endTs2 := client.UpdateComsumed()
+			consumed2, startOff2, endOff2, startTs2, endTs2, _ := client.UpdateComsumed()
 			So(consumed2, ShouldEqual, uint64(0))
 			So(startOff2, ShouldEqual, endOff2)
 			So(startTs2, ShouldEqual, endTs2)
@@ -345,7 +368,7 @@ func TestSideUpdateComsumed(t *testing.T) {
 			// 读取 8 字节，跨越"hello"（5字节）和" world"的前 3 字节
 			drainReader(client.brw.Reader, 8)
 
-			consumed, startOff, endOff, startTs, endTs := client.UpdateComsumed()
+			consumed, startOff, endOff, startTs, endTs, _ := client.UpdateComsumed()
 			So(consumed, ShouldEqual, uint64(8))
 			// 段边界即实际字节偏移，与包边界无关：段为 [0, 8)
 			So(startOff, ShouldEqual, uint64(0))
@@ -356,7 +379,7 @@ func TestSideUpdateComsumed(t *testing.T) {
 			// 再读剩余 5 字节
 			drainReader(client.brw.Reader, totalWritten-8)
 
-			consumed2, startOff2, endOff2, _, _ := client.UpdateComsumed()
+			consumed2, startOff2, endOff2, _, _, _ := client.UpdateComsumed()
 			So(consumed2, ShouldEqual, uint64(5))
 			So(startOff2, ShouldEqual, uint64(8))
 			So(endOff2, ShouldEqual, uint64(totalWritten))
@@ -373,7 +396,7 @@ func TestSideUpdateComsumed(t *testing.T) {
 			// 读 5 字节，段 [0, 5) 恰好消费完第一个数据包，结束偏移等于包边界 5
 			drainReader(client.brw.Reader, 5)
 
-			consumed, startOff, endOff, _, _ := client.UpdateComsumed()
+			consumed, startOff, endOff, _, _, _ := client.UpdateComsumed()
 			So(consumed, ShouldEqual, uint64(5))
 			So(startOff, ShouldEqual, uint64(0))
 			So(endOff, ShouldEqual, uint64(5))
@@ -386,7 +409,7 @@ func TestSideUpdateComsumed(t *testing.T) {
 
 			drainReader(client.brw.Reader, totalWritten)
 
-			consumed, startOff, endOff, _, _ := client.UpdateComsumed()
+			consumed, startOff, endOff, _, _, _ := client.UpdateComsumed()
 			So(consumed, ShouldEqual, uint64(totalWritten))
 			So(startOff, ShouldEqual, uint64(0))
 			So(endOff, ShouldEqual, uint64(totalWritten))
@@ -401,12 +424,12 @@ func TestSideUpdateComsumed(t *testing.T) {
 
 			// 读 6 字节，段 [0, 6) 跨越两个包：首字节在"first"，末字节在"second"
 			drainReader(client.brw.Reader, 6)
-			_, _, _, startTs, endTs := client.UpdateComsumed()
+			_, _, _, startTs, endTs, _ := client.UpdateComsumed()
 			So(startTs.Before(endTs), ShouldBeTrue)
 
 			// 读剩余 5 字节，段 [6, 11) 完全落在"second"内，起止时间戳相等
 			drainReader(client.brw.Reader, 5)
-			_, _, _, startTs2, endTs2 := client.UpdateComsumed()
+			_, _, _, startTs2, endTs2, _ := client.UpdateComsumed()
 			So(startTs2.Equal(endTs2), ShouldBeTrue)
 		})
 
@@ -419,13 +442,13 @@ func TestSideUpdateComsumed(t *testing.T) {
 
 			// 段 [0, 5)：起止均落在"aaaaa"包内
 			drainReader(client.brw.Reader, 5)
-			_, _, _, startTs1, endTs1 := client.UpdateComsumed()
+			_, _, _, startTs1, endTs1, _ := client.UpdateComsumed()
 			So(startTs1.Equal(endTs1), ShouldBeTrue)
 
 			// 段 [5, 10)：起始偏移 5 恰为包边界，应归属"bbbbb"包（到达时间晚于"aaaaa"），
 			// 而非向上取整到前一个包"aaaaa"。
 			drainReader(client.brw.Reader, 5)
-			_, _, _, startTs2, endTs2 := client.UpdateComsumed()
+			_, _, _, startTs2, endTs2, _ := client.UpdateComsumed()
 			So(startTs2.Equal(endTs2), ShouldBeTrue)
 			So(endTs1.Before(startTs2), ShouldBeTrue)
 		})

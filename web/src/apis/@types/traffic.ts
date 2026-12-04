@@ -51,6 +51,15 @@ export interface TrafficListItem {
   clientPort?: number | null;
   serverPort?: number | null;
   httpVersion?: string | null;
+  rspStatusCode?: number | null;
+  rspStatusText?: string | null;
+  rspHttpVersion?: string | null;
+  requestTimestamp?: string | null;
+  reqDurationMs?: number | null;
+  rspDurationMs?: number | null;
+  ttfbMs?: number | null;
+  durationMs?: number | null;
+  timingValid?: boolean | null;
   reqBodyLength?: number | null;
   rspBodyLength?: number | null;
   fpTcpClientOs?: string | null;

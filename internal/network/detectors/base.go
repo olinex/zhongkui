@@ -108,6 +108,10 @@ type AppTailer struct {
 	ServerStartPayloadOffset, ServerEndPayloadOffset uint64
 	// ServerStartTimestamp、ServerEndTimestamp 为服务端方向的起始/结束时间戳。
 	ServerStartTimestamp, ServerEndTimestamp time.Time
+	// ClientValid、ServerValid 表示该方向起止时间戳能否可靠定位到具体 TCP 包。
+	// 写侧刚把数据刷入缓冲区、载荷边界记账尚未追加时可能无法定位，此时为 false，
+	// 消费方应把基于时间戳派生的延迟标记为未知，而不是当作 0 使用。
+	ClientValid, ServerValid bool
 }
 
 // BuildTailer 是构建 AppTailer 的回调，供组装阶段取用流的消费偏移信息。

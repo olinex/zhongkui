@@ -61,6 +61,8 @@ type HttpTransportListGetListItemOut struct {
 	HttpVersion string `json:"httpVersion"`
 	// StreamIndex 流索引
 	StreamIndex uint32 `json:"streamIndex"`
+	// TCPStreamID TCP 流标识，与逐包表 tcp_stream_id 一致
+	TCPStreamID string `json:"tcpStreamID"`
 	// ---- TcpFingerprint ----
 	// ClientOS 客户端操作系统
 	ClientOS string `json:"fpTcpClientOs"`
@@ -91,6 +93,26 @@ type HttpTransportListGetListItemOut struct {
 	Queries datatypes.JSON `json:"queries"`
 	// Fragment 片段标识符
 	Fragment string `json:"fragment"`
+	// ---- HttpResponseLine ----
+	// RspStatusCode 响应状态码
+	RspStatusCode uint16 `json:"rspStatusCode"`
+	// RspStatusText 响应原因短语
+	RspStatusText string `json:"rspStatusText"`
+	// RspHttpVersion 响应协议版本
+	RspHttpVersion string `json:"rspHttpVersion"`
+	// ---- HttpTiming ----
+	// RequestTimestamp 请求起始时刻
+	RequestTimestamp time.Time `json:"requestTimestamp"`
+	// ReqDurationMs 请求发送耗时（毫秒）
+	ReqDurationMs float64 `json:"reqDurationMs"`
+	// RspDurationMs 响应发送耗时（毫秒）
+	RspDurationMs float64 `json:"rspDurationMs"`
+	// TTFBMs 首字节延迟（毫秒）
+	TTFBMs float64 `json:"ttfbMs"`
+	// DurationMs 事务总耗时（毫秒）
+	DurationMs float64 `json:"durationMs"`
+	// TimingValid 耗时字段是否有效
+	TimingValid bool `json:"timingValid"`
 	// ---- HttpRequestBody ----
 	// Method HTTP 请求方法
 	Method string `json:"method"`
@@ -151,6 +173,26 @@ type HttpTransportListGetListItemOut struct {
 	ReqHdrForwarded string `json:"reqHdrForwarded"`
 	// ReqHdrVia 代理链信息
 	ReqHdrVia string `json:"reqHdrVia"`
+	// ReqHdrXForwardedFor 代理链客户端 IP 列表
+	ReqHdrXForwardedFor string `json:"reqHdrXForwardedFor"`
+	// ReqHdrXRealIP 真实客户端 IP
+	ReqHdrXRealIP string `json:"reqHdrXRealIp"`
+	// ReqHdrXForwardedProto 代理链原始协议方案
+	ReqHdrXForwardedProto string `json:"reqHdrXForwardedProto"`
+	// ReqHdrXForwardedHost 代理链原始 Host
+	ReqHdrXForwardedHost string `json:"reqHdrXForwardedHost"`
+	// ReqHdrXForwardedPort 代理链原始端口
+	ReqHdrXForwardedPort string `json:"reqHdrXForwardedPort"`
+	// ReqHdrXRequestID 请求唯一标识
+	ReqHdrXRequestID string `json:"reqHdrXRequestId"`
+	// ReqHdrXCorrelationID 业务关联标识
+	ReqHdrXCorrelationID string `json:"reqHdrXCorrelationId"`
+	// ReqHdrTraceparent W3C 追踪上下文
+	ReqHdrTraceparent string `json:"reqHdrTraceparent"`
+	// ReqHdrTracestate W3C 供应商追踪状态
+	ReqHdrTracestate string `json:"reqHdrTracestate"`
+	// ReqHdrBaggage W3C Baggage 业务上下文
+	ReqHdrBaggage string `json:"reqHdrBaggage"`
 	// ReqHdrRange 范围请求
 	ReqHdrRange string `json:"reqHdrRange"`
 	// ReqHdrFrom 发送者邮箱
@@ -219,6 +261,12 @@ type HttpTransportListGetListItemOut struct {
 	ReqHdrWantContentDigest string `json:"reqHdrWantContentDigest"`
 	// ReqHdrWantReprDigest 期望表示摘要
 	ReqHdrWantReprDigest string `json:"reqHdrWantReprDigest"`
+	// ReqHdrContentDigest 请求内容摘要
+	ReqHdrContentDigest string `json:"reqHdrContentDigest"`
+	// ReqHdrReprDigest 请求表示摘要
+	ReqHdrReprDigest string `json:"reqHdrReprDigest"`
+	// ReqHdrDigest 旧版摘要头
+	ReqHdrDigest string `json:"reqHdrDigest"`
 	// ReqHdrUpgradeInsecureRequests 升级不安全请求
 	ReqHdrUpgradeInsecureRequests string `json:"reqHdrUpgradeInsecureRequests"`
 	// ReqHdrDate 消息创建日期和时间
@@ -385,6 +433,22 @@ type HttpTransportListGetListItemOut struct {
 	RspHdrAltSvc string `json:"rspHdrAltSvc"`
 	// RspHdrPriority 资源优先级
 	RspHdrPriority string `json:"rspHdrPriority"`
+	// RspHdrXRequestID 响应侧请求唯一标识
+	RspHdrXRequestID string `json:"rspHdrXRequestId"`
+	// RspHdrXCorrelationID 响应侧业务关联标识
+	RspHdrXCorrelationID string `json:"rspHdrXCorrelationId"`
+	// RspHdrTraceparent 响应侧 W3C 追踪上下文
+	RspHdrTraceparent string `json:"rspHdrTraceparent"`
+	// RspHdrTracestate 响应侧 W3C 供应商追踪状态
+	RspHdrTracestate string `json:"rspHdrTracestate"`
+	// RspHdrXCache 缓存命中状态
+	RspHdrXCache string `json:"rspHdrXCache"`
+	// RspHdrCfRay Cloudflare 请求标识
+	RspHdrCfRay string `json:"rspHdrCfRay"`
+	// RspHdrXRunTime 框架注入的处理耗时
+	RspHdrXRunTime string `json:"rspHdrXRunTime"`
+	// RspHdrContentMD5 响应体 MD5 摘要
+	RspHdrContentMD5 string `json:"rspHdrContentMd5"`
 	// ---- HttpFingerprint ----
 	// Browser 浏览器指纹
 	Browser string `json:"fpHttpBrowser"`
@@ -604,6 +668,7 @@ func NewHttpTransportListGetListItemOut(p *network.HttpTransport) *HttpTransport
 		IPVersion:   p.IPVersion,
 		HttpVersion: p.HttpVersion,
 		StreamIndex: p.StreamIndex,
+		TCPStreamID: p.TCPStreamID,
 		// TcpFingerprint
 		ClientOS:        p.ClientOS,
 		ClientOSQuality: p.ClientOSQuality,
@@ -620,6 +685,17 @@ func NewHttpTransportListGetListItemOut(p *network.HttpTransport) *HttpTransport
 		FileExt:  p.FileExt,
 		Queries:  p.Queries,
 		Fragment: p.Fragment,
+		// HttpResponseLine
+		RspStatusCode:  p.RspStatusCode,
+		RspStatusText:  p.RspStatusText,
+		RspHttpVersion: p.RspHttpVersion,
+		// HttpTiming
+		RequestTimestamp: p.RequestTimestamp,
+		ReqDurationMs:    p.ReqDurationMs,
+		RspDurationMs:    p.RspDurationMs,
+		TTFBMs:           p.TTFBMs,
+		DurationMs:       p.DurationMs,
+		TimingValid:      p.TimingValid,
 		// HttpRequestBody
 		Method:  p.Method,
 		ReqBody: p.ReqBody.Key(),
@@ -652,6 +728,16 @@ func NewHttpTransportListGetListItemOut(p *network.HttpTransport) *HttpTransport
 		ReqHdrContentLanguage:                 p.ReqHdrContentLanguage,
 		ReqHdrForwarded:                       p.ReqHdrForwarded,
 		ReqHdrVia:                             p.ReqHdrVia,
+		ReqHdrXForwardedFor:                   p.ReqHdrXForwardedFor,
+		ReqHdrXRealIP:                         p.ReqHdrXRealIP,
+		ReqHdrXForwardedProto:                 p.ReqHdrXForwardedProto,
+		ReqHdrXForwardedHost:                  p.ReqHdrXForwardedHost,
+		ReqHdrXForwardedPort:                  p.ReqHdrXForwardedPort,
+		ReqHdrXRequestID:                      p.ReqHdrXRequestID,
+		ReqHdrXCorrelationID:                  p.ReqHdrXCorrelationID,
+		ReqHdrTraceparent:                     p.ReqHdrTraceparent,
+		ReqHdrTracestate:                      p.ReqHdrTracestate,
+		ReqHdrBaggage:                         p.ReqHdrBaggage,
 		ReqHdrRange:                           p.ReqHdrRange,
 		ReqHdrFrom:                            p.ReqHdrFrom,
 		ReqHdrHost:                            p.ReqHdrHost,
@@ -686,6 +772,9 @@ func NewHttpTransportListGetListItemOut(p *network.HttpTransport) *HttpTransport
 		ReqHdrSecCHPrefersReducedTransparency: p.ReqHdrSecCHPrefersReducedTransparency,
 		ReqHdrWantContentDigest:               p.ReqHdrWantContentDigest,
 		ReqHdrWantReprDigest:                  p.ReqHdrWantReprDigest,
+		ReqHdrContentDigest:                   p.ReqHdrContentDigest,
+		ReqHdrReprDigest:                      p.ReqHdrReprDigest,
+		ReqHdrDigest:                          p.ReqHdrDigest,
 		ReqHdrUpgradeInsecureRequests:         p.ReqHdrUpgradeInsecureRequests,
 		ReqHdrDate:                            p.ReqHdrDate,
 		ReqHdrLink:                            p.ReqHdrLink,
@@ -771,6 +860,14 @@ func NewHttpTransportListGetListItemOut(p *network.HttpTransport) *HttpTransport
 		RspHdrUpgrade:                             p.RspHdrUpgrade,
 		RspHdrAltSvc:                              p.RspHdrAltSvc,
 		RspHdrPriority:                            p.RspHdrPriority,
+		RspHdrXRequestID:                          p.RspHdrXRequestID,
+		RspHdrXCorrelationID:                      p.RspHdrXCorrelationID,
+		RspHdrTraceparent:                         p.RspHdrTraceparent,
+		RspHdrTracestate:                          p.RspHdrTracestate,
+		RspHdrXCache:                              p.RspHdrXCache,
+		RspHdrCfRay:                               p.RspHdrCfRay,
+		RspHdrXRunTime:                            p.RspHdrXRunTime,
+		RspHdrContentMD5:                          p.RspHdrContentMD5,
 		// HttpFingerprint
 		Browser:        p.Browser,
 		BrowserQuality: p.BrowserQuality,

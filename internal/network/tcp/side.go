@@ -3,7 +3,9 @@ package tcp
 import (
 	"bufio"
 	"context"
+	"io"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/smallnest/ringbuffer"
@@ -12,6 +14,25 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
+
+// countingReader 包装环形缓冲区的读取端，累计已读入 bufio 的字节数。
+// 该计数只由解析协程推进，与 bufio.Reader.Buffered() 组合即可精确推导应用层已消费字节数，
+// 不再依赖写侧 Written 与缓冲区占用的间接差值，避免并发追加时的记账降级。
+type countingReader struct {
+	// reader 环形缓冲区的读取端
+	reader io.Reader
+	// pulled 已从环形缓冲区读入 bufio 的累计字节数
+	pulled *atomic.Uint64
+}
+
+// Read 读取底层数据并累计已读字节数。
+func (r *countingReader) Read(p []byte) (int, error) {
+	read, err := r.reader.Read(p)
+	if read > 0 {
+		r.pulled.Add(uint64(read))
+	}
+	return read, err
+}
 
 // TCPState 表示TCP连接的状态，遵循标准TCP状态机。
 // 该枚举类型定义了TCP连接生命周期中的关键状态，用于跟踪和管理TCP连接的建立、数据传输和终止过程。
@@ -109,6 +130,10 @@ type Side[P TCPPacket] struct {
 	// Readed 已读取数据的偏移量
 	Readed uint64
 
+	// pulled 已从环形缓冲区读入 bufio 的累计字节数（仅解析协程推进），
+	// 与 brw.Reader.Buffered() 组合用于精确推导已消费字节数
+	pulled *atomic.Uint64
+
 	// PayloadOffsets 已读取数据的偏移量列表
 	PayloadOffsets []uint64
 
@@ -192,23 +217,28 @@ func newSides[P TCPPacket](ctx context.Context, logger *logging.Logger, first P,
 		WithTimeout(timeout).
 		SetBlocking(true)
 	reader, writer := buffer.Pipe()
+	clientPulled := new(atomic.Uint64)
 	clientSide = &Side[P]{
 		tailerMu:                sync.Mutex{},
 		Written:                 0,
 		Readed:                  0,
+		pulled:                  clientPulled,
 		PayloadOffsets:          make([]uint64, 0, 32),
 		CaptureTimestampOffsets: make([]time.Time, 0, 32),
 		logger:                  logger,
 		rb:                      buffer,
-		brw:                     bufio.NewReadWriter(bufio.NewReaderSize(reader, BufferSize), bufio.NewWriterSize(writer, BufferSize)),
-		dstChan:                 dstChan,
-		traceID:                 traceID,
-		cli2Srv:                 true,
-		state:                   StateSynSent,
-		isn:                     seq,
-		fingerprint:             first.TcpFingerprint(),
-		expectedSeq:             seq + 1,
-		maxOutOrderPacketSize:   maxOutOrderPacketSize,
+		brw: bufio.NewReadWriter(
+			bufio.NewReaderSize(&countingReader{reader: reader, pulled: clientPulled}, BufferSize),
+			bufio.NewWriterSize(writer, BufferSize),
+		),
+		dstChan:               dstChan,
+		traceID:               traceID,
+		cli2Srv:               true,
+		state:                 StateSynSent,
+		isn:                   seq,
+		fingerprint:           first.TcpFingerprint(),
+		expectedSeq:           seq + 1,
+		maxOutOrderPacketSize: maxOutOrderPacketSize,
 	}
 	if err := clientSide.appendPacket(ctx, first); err != nil {
 		return nil, nil, errors.WithStack(err)
@@ -218,22 +248,27 @@ func newSides[P TCPPacket](ctx context.Context, logger *logging.Logger, first P,
 		WithTimeout(timeout).
 		SetBlocking(true)
 	reader, writer = buffer.Pipe()
+	serverPulled := new(atomic.Uint64)
 	serverSide = &Side[P]{
 		tailerMu:                sync.Mutex{},
 		Written:                 0,
 		Readed:                  0,
+		pulled:                  serverPulled,
 		PayloadOffsets:          make([]uint64, 0, 32),
 		CaptureTimestampOffsets: make([]time.Time, 0, 32),
 		logger:                  logger,
 		rb:                      buffer,
-		brw:                     bufio.NewReadWriter(bufio.NewReaderSize(reader, BufferSize), bufio.NewWriterSize(writer, BufferSize)),
-		dstChan:                 dstChan,
-		traceID:                 traceID,
-		cli2Srv:                 false,
-		state:                   StateListen,
-		isn:                     0,
-		expectedSeq:             0,
-		maxOutOrderPacketSize:   maxOutOrderPacketSize,
+		brw: bufio.NewReadWriter(
+			bufio.NewReaderSize(&countingReader{reader: reader, pulled: serverPulled}, BufferSize),
+			bufio.NewWriterSize(writer, BufferSize),
+		),
+		dstChan:               dstChan,
+		traceID:               traceID,
+		cli2Srv:               false,
+		state:                 StateListen,
+		isn:                   0,
+		expectedSeq:           0,
+		maxOutOrderPacketSize: maxOutOrderPacketSize,
 	}
 	return
 }
@@ -431,41 +466,46 @@ func (s *Side[P]) findIndex(offset uint64) int {
 }
 
 // UpdateComsumed 记账自上次调用以来已被消费（读取器取走）的字节数，
-// 返回本次消费量、段的起止载荷偏移与起止时间戳；无可可靠计算的消费量时返回 0。
-func (s *Side[P]) UpdateComsumed() (consumed uint64, startPayloadOffset, endPayloadOffset uint64, startTimestamp, endTimestamp time.Time) {
+// 返回本次消费量、段的起止载荷偏移与起止时间戳，以及时间戳能否可靠定位（ok）。
+//
+// 消费量由读取侧精确计数推导：
+//
+//	consumedTotal = 已从环形缓冲区读入 bufio 的字节数(pulled) - 仍滞留于 bufio 的字节数(Buffered)
+//
+// 该口径只依赖读取侧自身状态，不依赖写侧的 Written 记账，因此不会受
+// 「数据已 Flush 进环形缓冲区、但 Written 尚未更新」这一并发窗口影响，
+// 也不会出现旧实现的降级快照（消费量记 0 且不推进 Readed，导致下一条消息的窗口
+// 把当前消息一并吞入，令耗时被放大、请求时间戳前移）。
+//
+// 段边界取实际读取位置，可能落在某个 TCP 包载荷的中间，不向上取整为包边界；
+// 起止时间戳分别取自首个/末个被消费字节所在的 TCP 包。
+//
+// ok 表示起止时间戳能否定位到具体 TCP 包：写侧刚把数据 Flush 进缓冲区、但载荷边界
+// 记账（PayloadOffsets/CaptureTimestampOffsets）尚未追加时，末字节可能暂时找不到所属包，
+// 此时 ok=false，调用方应把派生延迟标记为未知，而不是当作 0 使用。
+func (s *Side[P]) UpdateComsumed() (consumed, startPayloadOffset, endPayloadOffset uint64, startTimestamp, endTimestamp time.Time, ok bool) {
+	// 读取侧计数与 bufio 滞留量同源，二者差值即累计消费量；只由解析协程推进，无需加锁。
+	consumedTotal := s.pulled.Load() - uint64(s.brw.Reader.Buffered())
 	s.tailerMu.Lock()
 	defer s.tailerMu.Unlock()
-	startReaded := s.Readed
-	// 段的起止偏移即实际读取位置，可能落在某个 TCP 包载荷的中间，
-	// 不能向上取整为 PayloadOffsets 中的包边界值。
-	startPayloadOffset = startReaded
-	if startIndex := s.findIndex(startReaded); startIndex >= 0 {
+	startPayloadOffset = s.Readed
+	consumed = consumedTotal - s.Readed
+	s.Readed = consumedTotal
+	endPayloadOffset = consumedTotal
+	if startIndex := s.findIndex(startPayloadOffset); startIndex >= 0 {
 		startTimestamp = s.CaptureTimestampOffsets[startIndex]
 	}
-	remained := uint64(s.brw.Reader.Buffered() + s.rb.Length())
-	// 并发安全：appendPacket 先将数据 Flush 进 ring buffer，随后才在 tailerMu 下更新 Written，
-	// 因此 UpdateComsumed 可能观测到 remained 大于已记账的未消费量 (Written-Readed)。
-	// 此时无法可靠计算本次消费量，置 0 提前返回，避免 consumed 下溢破坏 Readed，
-	// 进而触发 findIndex 返回 -1 导致 PayloadOffsets[-1] 越界 panic。
-	if available := s.Written - s.Readed; remained > available {
-		endPayloadOffset = s.Readed
-		endTimestamp = startTimestamp
-		return 0, startPayloadOffset, endPayloadOffset, startTimestamp, endTimestamp
-	}
-	consumed = (s.Written - s.Readed) - remained
-	s.Readed += consumed
-	endReaded := s.Readed
-	endPayloadOffset = endReaded
-	if endReaded > startReaded {
-		// 段的最后一个字节偏移为 endReaded-1，据此定位结束时间戳对应的包；
-		// 若段恰好以包边界结束，endReaded 本身已不属于本段，不能直接用于查包。
-		if endIndex := s.findIndex(endReaded - 1); endIndex >= 0 {
+	if consumed > 0 {
+		// 段的最后一个字节偏移为 consumedTotal-1，据此定位结束时间戳对应的包；
+		// 若段恰好以包边界结束，consumedTotal 本身已不属于本段，不能直接用于查包。
+		if endIndex := s.findIndex(consumedTotal - 1); endIndex >= 0 {
 			endTimestamp = s.CaptureTimestampOffsets[endIndex]
 		}
 	} else {
 		endTimestamp = startTimestamp
 	}
-	return consumed, startPayloadOffset, endPayloadOffset, startTimestamp, endTimestamp
+	ok = !startTimestamp.IsZero() && !endTimestamp.IsZero()
+	return consumed, startPayloadOffset, endPayloadOffset, startTimestamp, endTimestamp, ok
 }
 
 // handshakeWithSecondSynAck 处理TCP三次握手的第二个SYN-ACK包。

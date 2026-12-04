@@ -153,10 +153,10 @@ func (r *Reassembler[P]) isCompleted() bool {
 }
 
 func (r *Reassembler[P]) buildTailer(ctx context.Context) (tailer *detectors.AppTailer, err error) {
-	ClientConsumed, clientStartPayloadOffset, clientEndPayloadOffset, clientStartTimestamp, clientEndTimestamp := r.client.UpdateComsumed()
-	serverConsumed, serverStartPayloadOffset, serverEndPayloadOffset, serverStartTimestamp, serverEndTimestamp := r.server.UpdateComsumed()
+	clientConsumed, clientStartPayloadOffset, clientEndPayloadOffset, clientStartTimestamp, clientEndTimestamp, clientValid := r.client.UpdateComsumed()
+	serverConsumed, serverStartPayloadOffset, serverEndPayloadOffset, serverStartTimestamp, serverEndTimestamp, serverValid := r.server.UpdateComsumed()
 	return &detectors.AppTailer{
-		ClientConsumed:           ClientConsumed,
+		ClientConsumed:           clientConsumed,
 		ServerConsumed:           serverConsumed,
 		ClientStartPayloadOffset: clientStartPayloadOffset,
 		ClientEndPayloadOffset:   clientEndPayloadOffset,
@@ -166,6 +166,8 @@ func (r *Reassembler[P]) buildTailer(ctx context.Context) (tailer *detectors.App
 		ServerEndPayloadOffset:   serverEndPayloadOffset,
 		ServerStartTimestamp:     serverStartTimestamp,
 		ServerEndTimestamp:       serverEndTimestamp,
+		ClientValid:              clientValid,
+		ServerValid:              serverValid,
 	}, nil
 }
 

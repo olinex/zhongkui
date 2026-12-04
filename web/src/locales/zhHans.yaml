@@ -973,6 +973,15 @@ model:
       clientPort: 客户端端口
       serverPort: 服务端端口
       httpVersion: HTTP 版本
+      rspStatusCode: 响应状态码
+      rspStatusText: 响应状态短语
+      rspHttpVersion: 响应 HTTP 版本
+      requestTimestamp: 请求时间
+      reqDurationMs: 请求耗时（毫秒）
+      rspDurationMs: 响应耗时（毫秒）
+      ttfbMs: 首字节延迟（毫秒）
+      durationMs: 事务总耗时（毫秒）
+      timingValid: 耗时是否有效
       reqBodyLength: 请求体长度
       rspBodyLength: 响应体长度
       # HTTP 指纹
@@ -1052,6 +1061,16 @@ model:
       reqHdrContentLanguage: 请求头 Content-Language
       reqHdrForwarded: 请求头 Forwarded
       reqHdrVia: 请求头 Via
+      reqHdrXForwardedFor: 请求头 X-Forwarded-For
+      reqHdrXRealIp: 请求头 X-Real-IP
+      reqHdrXForwardedProto: 请求头 X-Forwarded-Proto
+      reqHdrXForwardedHost: 请求头 X-Forwarded-Host
+      reqHdrXForwardedPort: 请求头 X-Forwarded-Port
+      reqHdrXRequestId: 请求头 X-Request-ID
+      reqHdrXCorrelationId: 请求头 X-Correlation-ID
+      reqHdrTraceparent: 请求头 Traceparent
+      reqHdrTracestate: 请求头 Tracestate
+      reqHdrBaggage: 请求头 Baggage
       reqHdrRange: 请求头 Range
       reqHdrFrom: 请求头 From
       reqHdrHost: 请求头 Host
@@ -1086,6 +1105,9 @@ model:
       reqHdrSecChPrefersReducedTransparency: 请求头 Sec-CH-Prefers-Reduced-Transparency
       reqHdrWantContentDigest: 请求头 Want-Content-Digest
       reqHdrWantReprDigest: 请求头 Want-Repr-Digest
+      reqHdrContentDigest: 请求头 Content-Digest
+      reqHdrReprDigest: 请求头 Repr-Digest
+      reqHdrDigest: 请求头 Digest
       reqHdrUpgradeInsecureRequests: 请求头 Upgrade-Insecure-Requests
       reqHdrDate: 请求头 Date
       reqHdrLink: 请求头 Link
@@ -1166,6 +1188,14 @@ model:
       rspHdrUpgrade: 响应头 Upgrade
       rspHdrAltSvc: 响应头 Alt-Svc
       rspHdrPriority: 响应头 Priority
+      rspHdrXRequestId: 响应头 X-Request-ID
+      rspHdrXCorrelationId: 响应头 X-Correlation-ID
+      rspHdrTraceparent: 响应头 Traceparent
+      rspHdrTracestate: 响应头 Tracestate
+      rspHdrXCache: 响应头 X-Cache
+      rspHdrCfRay: 响应头 CF-Ray
+      rspHdrXRunTime: 响应头 X-Runtime
+      rspHdrContentMd5: 响应头 Content-MD5
   networkStack:
     name: 网络堆栈
     field:

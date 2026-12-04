@@ -2015,7 +2015,8 @@ column = "payload"
 
 # 原始流量审计 - HTTP 传输
 # 过滤字段：created_at 必填，timestamp 选填；租户由中间件从 X-Tenant 注入并作为基础过滤条件，
-# 不在搜索类型中暴露；可选 client/server IP 与端口、请求行/URI 与 HTTP 版本低基数字段。
+# 不在搜索类型中暴露；可选 client/server IP 与端口、请求行/URI 与 HTTP 版本低基数字段、
+# 响应状态码（rspStatusCode）与 TCP 流标识（tcpStreamID）。
 [HttpTransportListGet]
 [[HttpTransportListGet.orderByFields]]
 fieldName = "timestamp"
@@ -2124,6 +2125,20 @@ column = "http_version"
 binding = ""
 actions = ["eq"]
 
+[[HttpTransportListGet.filterByFields]]
+fieldName = "rspStatusCode"
+fieldType = "uint16"
+column = "rsp_status_code"
+binding = ""
+actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
+
+[[HttpTransportListGet.filterByFields]]
+fieldName = "tcpStreamID"
+fieldType = "string"
+column = "tcp_stream_id"
+binding = ""
+actions = ["eq"]
+
 
 [[HttpTransportListGet.selectFields]]
 fieldName = "id"
@@ -2176,6 +2191,36 @@ column = "http_version"
 [[HttpTransportListGet.selectFields]]
 fieldName = "streamIndex"
 column = "stream_index"
+[[HttpTransportListGet.selectFields]]
+fieldName = "tcpStreamID"
+column = "tcp_stream_id"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspStatusCode"
+column = "rsp_status_code"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspStatusText"
+column = "rsp_status_text"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspHttpVersion"
+column = "rsp_http_version"
+[[HttpTransportListGet.selectFields]]
+fieldName = "requestTimestamp"
+column = "request_timestamp"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqDurationMs"
+column = "req_duration_ms"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspDurationMs"
+column = "rsp_duration_ms"
+[[HttpTransportListGet.selectFields]]
+fieldName = "ttfbMs"
+column = "ttfb_ms"
+[[HttpTransportListGet.selectFields]]
+fieldName = "durationMs"
+column = "duration_ms"
+[[HttpTransportListGet.selectFields]]
+fieldName = "timingValid"
+column = "timing_valid"
 [[HttpTransportListGet.selectFields]]
 fieldName = "fpTcpClientOs"
 column = "fp_tcp_client_os"
@@ -2408,6 +2453,15 @@ column = "req_hdr_want_content_digest"
 fieldName = "reqHdrWantReprDigest"
 column = "req_hdr_want_repr_digest"
 [[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrContentDigest"
+column = "req_hdr_content_digest"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrReprDigest"
+column = "req_hdr_repr_digest"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrDigest"
+column = "req_hdr_digest"
+[[HttpTransportListGet.selectFields]]
 fieldName = "reqHdrUpgradeInsecureRequests"
 column = "req_hdr_upgrade_insecure_requests"
 [[HttpTransportListGet.selectFields]]
@@ -2425,6 +2479,36 @@ column = "req_hdr_priority"
 [[HttpTransportListGet.selectFields]]
 fieldName = "reqHdrAltUsed"
 column = "req_hdr_alt_used"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrXForwardedFor"
+column = "req_hdr_x_forwarded_for"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrXRealIp"
+column = "req_hdr_x_real_ip"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrXForwardedProto"
+column = "req_hdr_x_forwarded_proto"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrXForwardedHost"
+column = "req_hdr_x_forwarded_host"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrXForwardedPort"
+column = "req_hdr_x_forwarded_port"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrXRequestId"
+column = "req_hdr_x_request_id"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrXCorrelationId"
+column = "req_hdr_x_correlation_id"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrTraceparent"
+column = "req_hdr_traceparent"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrTracestate"
+column = "req_hdr_tracestate"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrBaggage"
+column = "req_hdr_baggage"
 [[HttpTransportListGet.selectFields]]
 fieldName = "rspBody"
 column = "rsp_body"
@@ -2653,6 +2737,30 @@ column = "rsp_hdr_alt_svc"
 [[HttpTransportListGet.selectFields]]
 fieldName = "rspHdrPriority"
 column = "rsp_hdr_priority"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspHdrXRequestId"
+column = "rsp_hdr_x_request_id"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspHdrXCorrelationId"
+column = "rsp_hdr_x_correlation_id"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspHdrTraceparent"
+column = "rsp_hdr_traceparent"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspHdrTracestate"
+column = "rsp_hdr_tracestate"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspHdrXCache"
+column = "rsp_hdr_x_cache"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspHdrCfRay"
+column = "rsp_hdr_cf_ray"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspHdrXRunTime"
+column = "rsp_hdr_x_run_time"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspHdrContentMd5"
+column = "rsp_hdr_content_md5"
 [[HttpTransportListGet.selectFields]]
 fieldName = "fpHttpBrowser"
 column = "fp_http_browser"

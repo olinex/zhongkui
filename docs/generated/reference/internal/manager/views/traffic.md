@@ -25,7 +25,7 @@
 
 
 <a name="HttpTransportDetailGet"></a>
-## func [HttpTransportDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L835>)
+## func [HttpTransportDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L932>)
 
 ```go
 func HttpTransportDetailGet(c *gin.Context, deps views.Deps)
@@ -34,7 +34,7 @@ func HttpTransportDetailGet(c *gin.Context, deps views.Deps)
 HttpTransportDetailGet 处理 HTTP 传输详情查询请求 以中间件租户 \+ id 精确定位单条记录；列表投影后行详情/收藏样例/堆栈下钻等 消费方经此接口补齐全量字段
 
 <a name="HttpTransportListGet"></a>
-## func [HttpTransportListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L472>)
+## func [HttpTransportListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L536>)
 
 ```go
 func HttpTransportListGet(c *gin.Context, deps views.Deps)
@@ -43,7 +43,7 @@ func HttpTransportListGet(c *gin.Context, deps views.Deps)
 HttpTransportListGet 处理 HTTP 传输列表查询请求 通过 HttpTransportListGetSearchIn 应用过滤、排序与分页，查询 raw 库（ClickHouse）中的传输数据， 以局部扫描容器承载 gorm 模型与 total 列，再映射为独立 Out 结构（含全部字段）
 
 <a name="HttpTransportStackListGet"></a>
-## func [HttpTransportStackListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L529>)
+## func [HttpTransportStackListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L593>)
 
 ```go
 func HttpTransportStackListGet(c *gin.Context, deps views.Deps)
@@ -97,7 +97,7 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 RegisterRoutes 注册 /api/v1/traffic 原始流量审计接口路由。
 
 <a name="HttpTransportDetailGetIn"></a>
-## type [HttpTransportDetailGetIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L827-L830>)
+## type [HttpTransportDetailGetIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L924-L927>)
 
 HttpTransportDetailGetIn HTTP 传输详情查询入参 按中间件租户 \+ 行唯一 ID 精确查询单条 HTTP 传输记录
 
@@ -109,7 +109,7 @@ type HttpTransportDetailGetIn struct {
 ```
 
 <a name="HttpTransportListGetListItemOut"></a>
-## type [HttpTransportListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L24-L425>)
+## type [HttpTransportListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L24-L489>)
 
 HttpTransportListGetListItemOut HTTP 传输列表输出项 独立扁平结构体，逐一镜像 network.HttpTransport 的全部顶层 json 字段 （body 已转存 S3，单条返回字节量可控），BaseTotalOut 承接 COUNT\(\*\) OVER\(\) 的总数
 
@@ -154,6 +154,8 @@ type HttpTransportListGetListItemOut struct {
     HttpVersion string `json:"httpVersion"`
     // StreamIndex 流索引
     StreamIndex uint32 `json:"streamIndex"`
+    // TCPStreamID TCP 流标识，与逐包表 tcp_stream_id 一致
+    TCPStreamID string `json:"tcpStreamID"`
     // ---- TcpFingerprint ----
     // ClientOS 客户端操作系统
     ClientOS string `json:"fpTcpClientOs"`
@@ -184,6 +186,26 @@ type HttpTransportListGetListItemOut struct {
     Queries datatypes.JSON `json:"queries"`
     // Fragment 片段标识符
     Fragment string `json:"fragment"`
+    // ---- HttpResponseLine ----
+    // RspStatusCode 响应状态码
+    RspStatusCode uint16 `json:"rspStatusCode"`
+    // RspStatusText 响应原因短语
+    RspStatusText string `json:"rspStatusText"`
+    // RspHttpVersion 响应协议版本
+    RspHttpVersion string `json:"rspHttpVersion"`
+    // ---- HttpTiming ----
+    // RequestTimestamp 请求起始时刻
+    RequestTimestamp time.Time `json:"requestTimestamp"`
+    // ReqDurationMs 请求发送耗时（毫秒）
+    ReqDurationMs float64 `json:"reqDurationMs"`
+    // RspDurationMs 响应发送耗时（毫秒）
+    RspDurationMs float64 `json:"rspDurationMs"`
+    // TTFBMs 首字节延迟（毫秒）
+    TTFBMs float64 `json:"ttfbMs"`
+    // DurationMs 事务总耗时（毫秒）
+    DurationMs float64 `json:"durationMs"`
+    // TimingValid 耗时字段是否有效
+    TimingValid bool `json:"timingValid"`
     // ---- HttpRequestBody ----
     // Method HTTP 请求方法
     Method string `json:"method"`
@@ -244,6 +266,26 @@ type HttpTransportListGetListItemOut struct {
     ReqHdrForwarded string `json:"reqHdrForwarded"`
     // ReqHdrVia 代理链信息
     ReqHdrVia string `json:"reqHdrVia"`
+    // ReqHdrXForwardedFor 代理链客户端 IP 列表
+    ReqHdrXForwardedFor string `json:"reqHdrXForwardedFor"`
+    // ReqHdrXRealIP 真实客户端 IP
+    ReqHdrXRealIP string `json:"reqHdrXRealIp"`
+    // ReqHdrXForwardedProto 代理链原始协议方案
+    ReqHdrXForwardedProto string `json:"reqHdrXForwardedProto"`
+    // ReqHdrXForwardedHost 代理链原始 Host
+    ReqHdrXForwardedHost string `json:"reqHdrXForwardedHost"`
+    // ReqHdrXForwardedPort 代理链原始端口
+    ReqHdrXForwardedPort string `json:"reqHdrXForwardedPort"`
+    // ReqHdrXRequestID 请求唯一标识
+    ReqHdrXRequestID string `json:"reqHdrXRequestId"`
+    // ReqHdrXCorrelationID 业务关联标识
+    ReqHdrXCorrelationID string `json:"reqHdrXCorrelationId"`
+    // ReqHdrTraceparent W3C 追踪上下文
+    ReqHdrTraceparent string `json:"reqHdrTraceparent"`
+    // ReqHdrTracestate W3C 供应商追踪状态
+    ReqHdrTracestate string `json:"reqHdrTracestate"`
+    // ReqHdrBaggage W3C Baggage 业务上下文
+    ReqHdrBaggage string `json:"reqHdrBaggage"`
     // ReqHdrRange 范围请求
     ReqHdrRange string `json:"reqHdrRange"`
     // ReqHdrFrom 发送者邮箱
@@ -312,6 +354,12 @@ type HttpTransportListGetListItemOut struct {
     ReqHdrWantContentDigest string `json:"reqHdrWantContentDigest"`
     // ReqHdrWantReprDigest 期望表示摘要
     ReqHdrWantReprDigest string `json:"reqHdrWantReprDigest"`
+    // ReqHdrContentDigest 请求内容摘要
+    ReqHdrContentDigest string `json:"reqHdrContentDigest"`
+    // ReqHdrReprDigest 请求表示摘要
+    ReqHdrReprDigest string `json:"reqHdrReprDigest"`
+    // ReqHdrDigest 旧版摘要头
+    ReqHdrDigest string `json:"reqHdrDigest"`
     // ReqHdrUpgradeInsecureRequests 升级不安全请求
     ReqHdrUpgradeInsecureRequests string `json:"reqHdrUpgradeInsecureRequests"`
     // ReqHdrDate 消息创建日期和时间
@@ -478,6 +526,22 @@ type HttpTransportListGetListItemOut struct {
     RspHdrAltSvc string `json:"rspHdrAltSvc"`
     // RspHdrPriority 资源优先级
     RspHdrPriority string `json:"rspHdrPriority"`
+    // RspHdrXRequestID 响应侧请求唯一标识
+    RspHdrXRequestID string `json:"rspHdrXRequestId"`
+    // RspHdrXCorrelationID 响应侧业务关联标识
+    RspHdrXCorrelationID string `json:"rspHdrXCorrelationId"`
+    // RspHdrTraceparent 响应侧 W3C 追踪上下文
+    RspHdrTraceparent string `json:"rspHdrTraceparent"`
+    // RspHdrTracestate 响应侧 W3C 供应商追踪状态
+    RspHdrTracestate string `json:"rspHdrTracestate"`
+    // RspHdrXCache 缓存命中状态
+    RspHdrXCache string `json:"rspHdrXCache"`
+    // RspHdrCfRay Cloudflare 请求标识
+    RspHdrCfRay string `json:"rspHdrCfRay"`
+    // RspHdrXRunTime 框架注入的处理耗时
+    RspHdrXRunTime string `json:"rspHdrXRunTime"`
+    // RspHdrContentMD5 响应体 MD5 摘要
+    RspHdrContentMD5 string `json:"rspHdrContentMd5"`
     // ---- HttpFingerprint ----
     // Browser 浏览器指纹
     Browser string `json:"fpHttpBrowser"`
@@ -519,7 +583,7 @@ type HttpTransportListGetListItemOut struct {
 ```
 
 <a name="NewHttpTransportListGetListItemOut"></a>
-### func [NewHttpTransportListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L583>)
+### func [NewHttpTransportListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L647>)
 
 ```go
 func NewHttpTransportListGetListItemOut(p *network.HttpTransport) *HttpTransportListGetListItemOut
@@ -861,7 +925,7 @@ type LayerInfoOut struct {
 ```
 
 <a name="NetworkStackListGetListItemOut"></a>
-## type [NetworkStackListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L430-L467>)
+## type [NetworkStackListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L494-L531>)
 
 NetworkStackListGetListItemOut 网络堆栈列表输出项 独立扁平结构体，逐一镜像 network.NetworkStack 的全部顶层 json 字段 （含载荷字节偏移），BaseTotalOut 承接 COUNT\(\*\) OVER\(\) 的总数
 

@@ -9,6 +9,7 @@
 - [func RegisterTypedAssembler\[H any\]\(level LayerLevel, layerType gopacket.LayerType, header func\(LayerStack\) \(H, bool\), build func\(\*ModelBuilder, H\) any, prototypes func\(\) \[\]any\)](<#RegisterTypedAssembler>)
 - [func RegisterTypedDecoder\[L gopacket.Layer\]\(decode func\(DecodeContext, L\) \(DecodeResult, error\)\)](<#RegisterTypedDecoder>)
 - [func RegisterTypedFamilyLayerDecoders\(layerTypes \[\]gopacket.LayerType, decode func\(DecodeContext, gopacket.Layer\) \(DecodeResult, error\)\)](<#RegisterTypedFamilyLayerDecoders>)
+- [func TCPStreamID\(clientIP, serverIP net.IP, clientPort, serverPort layers.TCPPort\) string](<#TCPStreamID>)
 - [type AppTailer](<#AppTailer>)
 - [type AsPacket](<#AsPacket>)
 - [type BaseMeta](<#BaseMeta>)
@@ -47,7 +48,11 @@
   - [func NewHttpResponseBody\(ctx context.Context, client \*s3.S3Client, resp \*http.Response, tenant string\) \(\*HttpResponseBody, error\)](<#NewHttpResponseBody>)
 - [type HttpResponseHeaders](<#HttpResponseHeaders>)
   - [func NewHttpResponseHeaders\(resp \*http.Response\) \*HttpResponseHeaders](<#NewHttpResponseHeaders>)
+- [type HttpResponseLine](<#HttpResponseLine>)
+  - [func NewHttpResponseLine\(resp \*http.Response\) \*HttpResponseLine](<#NewHttpResponseLine>)
 - [type HttpTLS](<#HttpTLS>)
+- [type HttpTiming](<#HttpTiming>)
+  - [func NewHttpTiming\(clientStart, clientEnd, serverStart, serverEnd time.Time, valid bool\) HttpTiming](<#NewHttpTiming>)
 - [type HttpTransport](<#HttpTransport>)
   - [func \(m \*HttpTransport\) TableName\(\) string](<#HttpTransport.TableName>)
 - [type HttpURI](<#HttpURI>)
@@ -260,8 +265,17 @@ func RegisterTypedFamilyLayerDecoders(layerTypes []gopacket.LayerType, decode fu
 
 RegisterTypedFamilyLayerDecoders 以同一解码函数注册一组协议族的解码器 适用于协议族包含多个具体 Layer 类型（如 802.11 的多种数据帧变体）的场景， 协议类型由调用方显式给出；同一协议类型重复注册会在启动期 panic
 
+<a name="TCPStreamID"></a>
+## func [TCPStreamID](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L48>)
+
+```go
+func TCPStreamID(clientIP, serverIP net.IP, clientPort, serverPort layers.TCPPort) string
+```
+
+TCPStreamID 依据客户端/服务端地址与端口计算双向一致的 TCP 流标识。 与逐包表 PacketIPv4TCP / PacketIPv6TCP 的 tcp\_stream\_id 使用同一算法与同一 IP 字节口径 （IPv4 取 4 字节，IPv6 取 16 字节），使会话表可按流与逐包表直接关联。
+
 <a name="AppTailer"></a>
-## type [AppTailer](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L418-L439>)
+## type [AppTailer](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L431-L452>)
 
 AppTailer 表示应用层的尾部信息 包含客户端和服务器端的已消耗字节数、数据偏移量、时间戳等信息
 
@@ -824,7 +838,7 @@ const (
 ```
 
 <a name="HttpBase"></a>
-## type [HttpBase](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L108-L127>)
+## type [HttpBase](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L111-L132>)
 
 HttpBase 表示HTTP基本信息 包含HTTP通信的基础网络连接信息，用于标识通信的端点和协议版本
 
@@ -848,11 +862,13 @@ type HttpBase struct {
     HttpVersion string `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"httpVersion"`
     // StreamIndex 流索引，用于标识当前HTTP请求或响应的流
     StreamIndex uint32 `gorm:"type:UInt32 CODEC(ZSTD(3))" json:"streamIndex"`
+    // TCPStreamID TCP 流标识，与逐包表 tcp_stream_id 同算法双向一致，用于按流关联逐包表
+    TCPStreamID string `gorm:"column:tcp_stream_id;type:FixedString(16) CODEC(ZSTD(3))" json:"tcpStreamID"`
 }
 ```
 
 <a name="HttpFingerprint"></a>
-## type [HttpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1019-L1032>)
+## type [HttpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1200-L1213>)
 
 HttpFingerprint 表示 HttpTransport 上的 Http 指纹与设备类别猜测。
 
@@ -874,7 +890,7 @@ type HttpFingerprint struct {
 ```
 
 <a name="HttpRequestBody"></a>
-## type [HttpRequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L860-L870>)
+## type [HttpRequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1041-L1051>)
 
 HttpRequestBody 表示HTTP请求正文信息 包含HTTP请求的方法与主体内容，头部字段见 HttpRequestHeaders
 
@@ -893,7 +909,7 @@ type HttpRequestBody struct {
 ```
 
 <a name="NewHttpRequestBody"></a>
-### func [NewHttpRequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L931>)
+### func [NewHttpRequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1112>)
 
 ```go
 func NewHttpRequestBody(ctx context.Context, client *s3.S3Client, req *http.Request, tenant string) (*HttpRequestBody, error)
@@ -902,7 +918,7 @@ func NewHttpRequestBody(ctx context.Context, client *s3.S3Client, req *http.Requ
 NewHttpRequestBody 构建HTTP请求正文信息 将解压后的请求体上传至 S3，并以内容摘要作为对象键实现去重存储。 摘要密钥与 S3 加密密钥均由请求正文字段的标签就地派生，与落库序列化器同源。
 
 <a name="HttpRequestHeaders"></a>
-## type [HttpRequestHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L224-L415>)
+## type [HttpRequestHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L314-L534>)
 
 HttpRequestHeaders 表示HTTP请求头信息 包含所有标准HTTP请求头字段，参考 MDN HTTP Headers 文档标准 \(https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Reference/Headers\) 该结构体以大宽表形式定义，每个字段对应一个标准HTTP请求头
 
@@ -933,6 +949,10 @@ HttpRequestHeaders 表示HTTP请求头信息 包含所有标准HTTP请求头字�
 - HTTP 请求流量分析和监控
 - 安全审计与入侵检测
 - Web 应用性能分析与调试
+
+多值头处理:
+
+- 同名头的多条取值以换行符 "\\n" 合并存储（字段值不可能包含换行），可按换行无损切分回逐条取值
 
 ```go
 type HttpRequestHeaders struct {
@@ -999,6 +1019,27 @@ type HttpRequestHeaders struct {
     ReqHdrForwarded string `gorm:"column:req_hdr_forwarded;type:String CODEC(ZSTD(3))" json:"reqHdrForwarded"`
     // ReqHdrVia 代理链信息，由代理（正向和反向代理）添加，记录请求经过的中间节点
     ReqHdrVia string `gorm:"column:req_hdr_via;type:String CODEC(ZSTD(3))" json:"reqHdrVia"`
+
+    // ReqHdrXForwardedFor 代理链客户端 IP 列表，经代理/网关转发后真实客户端 IP 只保留在该头
+    ReqHdrXForwardedFor string `gorm:"column:req_hdr_x_forwarded_for;type:String CODEC(ZSTD(3))" json:"reqHdrXForwardedFor"`
+    // ReqHdrXRealIP 真实客户端 IP，Nginx 等网关常用，用于还原代理后的来源地址
+    ReqHdrXRealIP string `gorm:"column:req_hdr_x_real_ip;type:String CODEC(ZSTD(3))" json:"reqHdrXRealIp"`
+    // ReqHdrXForwardedProto 代理链记录的原始协议方案（http/https）
+    ReqHdrXForwardedProto string `gorm:"column:req_hdr_x_forwarded_proto;type:LowCardinality(String) CODEC(ZSTD(3))" json:"reqHdrXForwardedProto"`
+    // ReqHdrXForwardedHost 代理链记录的原始 Host
+    ReqHdrXForwardedHost string `gorm:"column:req_hdr_x_forwarded_host;type:String CODEC(ZSTD(3))" json:"reqHdrXForwardedHost"`
+    // ReqHdrXForwardedPort 代理链记录的原始端口
+    ReqHdrXForwardedPort string `gorm:"column:req_hdr_x_forwarded_port;type:String CODEC(ZSTD(3))" json:"reqHdrXForwardedPort"`
+    // ReqHdrXRequestID 请求唯一标识，用于与业务日志、网关日志关联
+    ReqHdrXRequestID string `gorm:"column:req_hdr_x_request_id;type:String CODEC(ZSTD(3))" json:"reqHdrXRequestId"`
+    // ReqHdrXCorrelationID 关联标识，用于跨服务串联同一业务请求
+    ReqHdrXCorrelationID string `gorm:"column:req_hdr_x_correlation_id;type:String CODEC(ZSTD(3))" json:"reqHdrXCorrelationId"`
+    // ReqHdrTraceparent W3C Trace Context 父级追踪上下文
+    ReqHdrTraceparent string `gorm:"column:req_hdr_traceparent;type:String CODEC(ZSTD(3))" json:"reqHdrTraceparent"`
+    // ReqHdrTracestate W3C Trace Context 供应商追踪状态
+    ReqHdrTracestate string `gorm:"column:req_hdr_tracestate;type:String CODEC(ZSTD(3))" json:"reqHdrTracestate"`
+    // ReqHdrBaggage W3C Baggage 跨服务透传的业务上下文
+    ReqHdrBaggage string `gorm:"column:req_hdr_baggage;type:String CODEC(ZSTD(3))" json:"reqHdrBaggage"`
 
     // ReqHdrRange 范围请求，指示服务器应返回文档的哪一部分，用于断点续传和大文件分片下载
     ReqHdrRange string `gorm:"column:req_hdr_range;type:String CODEC(ZSTD(3))" json:"reqHdrRange"`
@@ -1075,6 +1116,12 @@ type HttpRequestHeaders struct {
     ReqHdrWantContentDigest string `gorm:"column:req_hdr_want_content_digest;type:String CODEC(ZSTD(3))" json:"reqHdrWantContentDigest"`
     // ReqHdrWantReprDigest 期望表示摘要，表达希望使用 Repr-Digest 标头接收表示形式的校验摘要
     ReqHdrWantReprDigest string `gorm:"column:req_hdr_want_repr_digest;type:String CODEC(ZSTD(3))" json:"reqHdrWantReprDigest"`
+    // ReqHdrContentDigest 请求内容摘要，提供请求消息字节流的校验摘要（RFC 9530）
+    ReqHdrContentDigest string `gorm:"column:req_hdr_content_digest;type:String CODEC(ZSTD(3))" json:"reqHdrContentDigest"`
+    // ReqHdrReprDigest 请求表示摘要，提供请求表示形式的校验摘要（RFC 9530）
+    ReqHdrReprDigest string `gorm:"column:req_hdr_repr_digest;type:String CODEC(ZSTD(3))" json:"reqHdrReprDigest"`
+    // ReqHdrDigest 旧版摘要头（RFC 3230），部分客户端与网关仍在使用
+    ReqHdrDigest string `gorm:"column:req_hdr_digest;type:String CODEC(ZSTD(3))" json:"reqHdrDigest"`
 
     // ReqHdrUpgradeInsecureRequests 升级不安全请求，向服务器发送信号表达客户端偏好加密和身份验证的响应
     ReqHdrUpgradeInsecureRequests string `gorm:"column:req_hdr_upgrade_insecure_requests;type:LowCardinality(String) CODEC(ZSTD(3))" json:"reqHdrUpgradeInsecureRequests"`
@@ -1093,7 +1140,7 @@ type HttpRequestHeaders struct {
 ```
 
 <a name="NewHttpRequestHeaders"></a>
-### func [NewHttpRequestHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L423>)
+### func [NewHttpRequestHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L559>)
 
 ```go
 func NewHttpRequestHeaders(req *http.Request) *HttpRequestHeaders
@@ -1102,7 +1149,7 @@ func NewHttpRequestHeaders(req *http.Request) *HttpRequestHeaders
 NewHttpRequestHeaders 从 HTTP 请求构建请求头宽表模型，涉敏头（凭据、Cookie、WebSocket 握手密钥）以 Crypto 加密存储。
 
 <a name="HttpResponseBody"></a>
-## type [HttpResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L960-L968>)
+## type [HttpResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1141-L1149>)
 
 HttpResponseBody 表示HTTP响应正文信息 包含HTTP响应的主体内容，头部字段见 HttpResponseHeaders
 
@@ -1119,7 +1166,7 @@ type HttpResponseBody struct {
 ```
 
 <a name="NewHttpResponseBody"></a>
-### func [NewHttpResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L973>)
+### func [NewHttpResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1154>)
 
 ```go
 func NewHttpResponseBody(ctx context.Context, client *s3.S3Client, resp *http.Response, tenant string) (*HttpResponseBody, error)
@@ -1128,7 +1175,7 @@ func NewHttpResponseBody(ctx context.Context, client *s3.S3Client, resp *http.Re
 NewHttpResponseBody 构建HTTP响应正文信息 将解压后的响应体上传至 S3，并以内容摘要作为对象键实现去重存储。 摘要密钥与 S3 加密密钥均由响应正文字段的标签就地派生，与落库序列化器同源。
 
 <a name="HttpResponseHeaders"></a>
-## type [HttpResponseHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L543-L756>)
+## type [HttpResponseHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L696-L928>)
 
 HttpResponseHeaders 表示HTTP响应头信息 包含所有标准HTTP响应头字段，参考 MDN HTTP Headers 文档标准 \(https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Reference/Headers\) 该结构体以大宽表形式定义，每个字段对应一个标准HTTP响应头
 
@@ -1160,6 +1207,10 @@ HttpResponseHeaders 表示HTTP响应头信息 包含所有标准HTTP响应头字
 - HTTP 响应流量分析和监控
 - 安全策略审计（CSP、HSTS、CORS 等）
 - Web 应用性能分析与缓存策略优化
+
+多值头处理:
+
+- 同名头的多条取值以换行符 "\\n" 合并存储（字段值不可能包含换行），可按换行无损切分回逐条取值
 
 ```go
 type HttpResponseHeaders struct {
@@ -1314,6 +1365,23 @@ type HttpResponseHeaders struct {
     // RspHdrAttributionReportingRegisterTrigger 归因报告注册触发器，用于注册归因触发器
     RspHdrAttributionReportingRegisterTrigger string `gorm:"column:rsp_hdr_attribution_reporting_register_trigger;type:String CODEC(ZSTD(3))" json:"rspHdrAttributionReportingRegisterTrigger"`
 
+    // RspHdrXRequestID 响应侧请求唯一标识，通常回显请求头中的同名值
+    RspHdrXRequestID string `gorm:"column:rsp_hdr_x_request_id;type:String CODEC(ZSTD(3))" json:"rspHdrXRequestId"`
+    // RspHdrXCorrelationID 响应侧关联标识，用于跨服务串联同一业务请求
+    RspHdrXCorrelationID string `gorm:"column:rsp_hdr_x_correlation_id;type:String CODEC(ZSTD(3))" json:"rspHdrXCorrelationId"`
+    // RspHdrTraceparent W3C Trace Context 追踪上下文，由服务端生成或继承
+    RspHdrTraceparent string `gorm:"column:rsp_hdr_traceparent;type:String CODEC(ZSTD(3))" json:"rspHdrTraceparent"`
+    // RspHdrTracestate W3C Trace Context 供应商追踪状态
+    RspHdrTracestate string `gorm:"column:rsp_hdr_tracestate;type:String CODEC(ZSTD(3))" json:"rspHdrTracestate"`
+    // RspHdrXCache 缓存命中状态，如 HIT、MISS、BYPASS，由 CDN/反向代理注入
+    RspHdrXCache string `gorm:"column:rsp_hdr_x_cache;type:LowCardinality(String) CODEC(ZSTD(3))" json:"rspHdrXCache"`
+    // RspHdrCfRay Cloudflare 请求标识，可用于向 CDN 侧追溯
+    RspHdrCfRay string `gorm:"column:rsp_hdr_cf_ray;type:String CODEC(ZSTD(3))" json:"rspHdrCfRay"`
+    // RspHdrXRunTime 框架注入的请求处理耗时，如 0.045
+    RspHdrXRunTime string `gorm:"column:rsp_hdr_x_run_time;type:String CODEC(ZSTD(3))" json:"rspHdrXRunTime"`
+    // RspHdrContentMD5 响应体的 MD5 摘要（Base64），用于完整性校验
+    RspHdrContentMD5 string `gorm:"column:rsp_hdr_content_md5;type:String CODEC(ZSTD(3))" json:"rspHdrContentMd5"`
+
     // RspHdrDate 消息创建日期和时间
     RspHdrDate string `gorm:"column:rsp_hdr_date;type:String CODEC(ZSTD(3))" json:"rspHdrDate"`
     // RspHdrLink 链接关系，提供在 HTTP 标头中序列化链接的方法，语义上等同于 HTML <link> 元素
@@ -1338,7 +1406,7 @@ type HttpResponseHeaders struct {
 ```
 
 <a name="NewHttpResponseHeaders"></a>
-### func [NewHttpResponseHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L759>)
+### func [NewHttpResponseHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L931>)
 
 ```go
 func NewHttpResponseHeaders(resp *http.Response) *HttpResponseHeaders
@@ -1346,8 +1414,33 @@ func NewHttpResponseHeaders(resp *http.Response) *HttpResponseHeaders
 
 NewHttpResponseHeaders 从 HTTP 响应构建响应头宽表模型，涉敏头（认证质询、Set\-Cookie、WebSocket 握手接受）以 Crypto 加密存储。
 
+<a name="HttpResponseLine"></a>
+## type [HttpResponseLine](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L137-L144>)
+
+HttpResponseLine 表示HTTP响应行信息 承载响应状态行（状态码/原因短语/协议版本），补齐此前仅存请求行而缺失的响应状态语义。 响应缺失时字段保持零值，状态码 0 即表示未捕获到响应。
+
+```go
+type HttpResponseLine struct {
+    // RspStatusCode 响应状态码，如 200、404、500
+    RspStatusCode uint16 `gorm:"column:rsp_status_code;type:UInt16 CODEC(ZSTD(3))" json:"rspStatusCode"`
+    // RspStatusText 响应原因短语，如 OK、Not Found
+    RspStatusText string `gorm:"column:rsp_status_text;type:LowCardinality(String) CODEC(ZSTD(3))" json:"rspStatusText"`
+    // RspHttpVersion 响应协议版本，如 HTTP/1.0、HTTP/1.1，可与请求版本不同（协议降级）
+    RspHttpVersion string `gorm:"column:rsp_http_version;type:LowCardinality(String) CODEC(ZSTD(3))" json:"rspHttpVersion"`
+}
+```
+
+<a name="NewHttpResponseLine"></a>
+### func [NewHttpResponseLine](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L147>)
+
+```go
+func NewHttpResponseLine(resp *http.Response) *HttpResponseLine
+```
+
+NewHttpResponseLine 从 HTTP 响应构建响应行信息，响应为 nil 时返回零值结构。
+
 <a name="HttpTLS"></a>
-## type [HttpTLS](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L185-L192>)
+## type [HttpTLS](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L272-L279>)
 
 HttpTLS 表示TLS安全认证信息 包含HTTPS连接的安全传输层协议（TLS）相关信息
 
@@ -1362,23 +1455,66 @@ type HttpTLS struct {
 }
 ```
 
+<a name="HttpTiming"></a>
+## type [HttpTiming](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L169-L182>)
+
+HttpTiming 表示HTTP事务的时序与延迟信息 由组包阶段的客户端/服务端起止时间戳推导，落库为可直接聚合与排序的毫秒级延迟列， 避免查询期对时间戳做运算而无法命中排序键。
+
+口径说明:
+
+- 起止时间戳取「本次消息首个/末个被消费字节所在 TCP 包」的捕获时间， 即消息窗口，而不是整条 TCP 流的首尾时间：keep\-alive 连接上的每条消息各自独立计时
+- 时间粒度为 TCP 包级：单包消息的发送耗时天然为 0；同一包承载多条消息时各消息起止时间相同
+- TimingValid=false 表示起止时间戳无法可靠定位到具体 TCP 包（写侧刚刷入数据、 载荷边界记账尚未追加），此时四个耗时字段无意义，0 仅为占位，不可当作真实 0ms 统计
+- 双向捕获时间戳乱序导致差值为负时按 0 处理，负值不落库
+
+```go
+type HttpTiming struct {
+    // RequestTimestamp 请求起始时刻，取客户端方向首个请求字节所在 TCP 包的捕获时间
+    RequestTimestamp time.Time `gorm:"column:request_timestamp;type:DateTime64(6, 'UTC') CODEC(DoubleDelta, ZSTD(3))" json:"requestTimestamp"`
+    // ReqDurationMs 请求发送耗时（客户端方向消息窗口的起止时间差，毫秒）
+    ReqDurationMs float64 `gorm:"column:req_duration_ms;type:Float64 CODEC(ZSTD(3))" json:"reqDurationMs"`
+    // RspDurationMs 响应发送耗时（服务端方向消息窗口的起止时间差，毫秒）
+    RspDurationMs float64 `gorm:"column:rsp_duration_ms;type:Float64 CODEC(ZSTD(3))" json:"rspDurationMs"`
+    // TTFBMs 首字节延迟，服务端首个字节所在包的时刻减去客户端末字节所在包的时刻（毫秒）
+    TTFBMs float64 `gorm:"column:ttfb_ms;type:Float64 CODEC(ZSTD(3))" json:"ttfbMs"`
+    // DurationMs 事务总耗时，服务端末字节所在包的时刻减去客户端首字节所在包的时刻（毫秒）
+    DurationMs float64 `gorm:"column:duration_ms;type:Float64 CODEC(ZSTD(3))" json:"durationMs"`
+    // TimingValid 耗时字段是否有效；false 时四个耗时字段仅为 0 占位，不参与统计
+    TimingValid bool `gorm:"column:timing_valid;type:Bool" json:"timingValid"`
+}
+```
+
+<a name="NewHttpTiming"></a>
+### func [NewHttpTiming](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L187>)
+
+```go
+func NewHttpTiming(clientStart, clientEnd, serverStart, serverEnd time.Time, valid bool) HttpTiming
+```
+
+NewHttpTiming 依据客户端/服务端方向的起止时间戳推导请求/响应耗时、TTFB 与事务总耗时。 valid 为 false（任一侧时间戳无法定位）时只保留请求起始时刻，四个耗时字段留 0 并由 TimingValid 标记为不可用；时间戳为零值或差值为负时对应耗时记 0。
+
 <a name="HttpTransport"></a>
-## type [HttpTransport](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1055-L1084>)
+## type [HttpTransport](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1241-L1274>)
 
 HttpTransport 表示HTTP传输层信息 完整的HTTP传输数据模型，组合了所有HTTP相关的元数据和内容信息 该结构体对应数据库中的http\_transport表，用于存储完整的HTTP会话数据
 
 结构组成:
 
 - BaseMeta: 基础元数据，包含租户、捕获器、版本和会话ID
-- FusedMeta: 融合元数据，包含帧堆栈信息
-- HttpBase: HTTP基础信息，包含客户端/服务器IP端口和协议版本
+- TimestampMeta: 时间元数据，包含采集时间与入库时间
+- TraceMeta: 跟踪元数据，包含链路追踪 ID
+- HttpBase: HTTP基础信息，包含客户端/服务器IP端口、协议版本与 TCP 流标识
 - TcpFingerprint: TCP指纹信息，包含客户端/服务端OS、签名与MTU特征
 - HttpURI: HTTP URI信息，包含URL的各个组成部分
-- HttpRequestBody: HTTP请求正文信息，包含请求方法、主体和时间信息
+- HttpResponseLine: HTTP响应行信息，包含响应状态码、原因短语与响应协议版本
+- HttpTiming: HTTP时序信息，包含请求/响应耗时、TTFB 与事务总耗时
+- HttpRequestBody: HTTP请求正文信息，包含请求方法、主体和长度信息
 - HttpRequestHeaders: HTTP请求头信息，以宽表形式存储所有标准请求头字段
-- HttpResponse: HTTP响应正文信息，包含响应主体和时间信息
+- HttpResponseBody: HTTP响应正文信息，包含响应主体和长度信息
 - HttpResponseHeaders: HTTP响应头信息，以宽表形式存储所有标准响应头字段
 - HttpFingerprint: Http指纹信息，包含浏览器、服务端与设备类别猜测
+- AppTailer: 应用层尾部信息，包含双向消费字节数与载荷偏移
+- TagsMeta: 风险标签元数据
 
 使用场景:
 
@@ -1403,6 +1539,10 @@ type HttpTransport struct {
     TcpFingerprint
     // HttpURI HTTP请求URI信息
     HttpURI
+    // HttpResponseLine HTTP响应行信息
+    HttpResponseLine
+    // HttpTiming HTTP时序与延迟信息
+    HttpTiming
     // HttpRequestBody HTTP请求正文信息
     HttpRequestBody
     // HttpRequestHeaders HTTP请求头信息
@@ -1430,7 +1570,7 @@ func (m *HttpTransport) TableName() string
 TableName 返回 HttpTransport 对应的数据库表名。
 
 <a name="HttpURI"></a>
-## type [HttpURI](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L131-L146>)
+## type [HttpURI](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L213-L228>)
 
 HttpURI 表示HTTP URI信息 包含HTTP请求的统一资源标识符（URI）的各个组成部分
 
@@ -1454,7 +1594,7 @@ type HttpURI struct {
 ```
 
 <a name="NewHttpURI"></a>
-### func [NewHttpURI](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L152>)
+### func [NewHttpURI](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L234>)
 
 ```go
 func NewHttpURI(req *http.Request) (*HttpURI, error)
@@ -2957,7 +3097,7 @@ func (m *PacketIPv4) TableName() string
 TableName 返回 PacketIPv4 对应的数据库表名。
 
 <a name="PacketIPv4TCP"></a>
-## type [PacketIPv4TCP](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L260-L268>)
+## type [PacketIPv4TCP](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L273-L281>)
 
 PacketIPv4TCP 表示IPv4 TCP数据包 组合了PacketIPv4和TCPHeaders，表示完整的IPv4 TCP数据包信息 包含以太网层、IPv4层和TCP层的所有头部信息
 
@@ -2974,7 +3114,7 @@ type PacketIPv4TCP struct {
 ```
 
 <a name="PacketIPv4TCP.CaptureTimestamp"></a>
-### func \(\*PacketIPv4TCP\) [CaptureTimestamp](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L272>)
+### func \(\*PacketIPv4TCP\) [CaptureTimestamp](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L285>)
 
 ```go
 func (p *PacketIPv4TCP) CaptureTimestamp() time.Time
@@ -2983,7 +3123,7 @@ func (p *PacketIPv4TCP) CaptureTimestamp() time.Time
 CaptureTimestamp 返回数据包的捕获时间戳 时间戳用于记录数据包的捕获时间，用于后续的分析和处理
 
 <a name="PacketIPv4TCP.FrameInfo"></a>
-### func \(\*PacketIPv4TCP\) [FrameInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L312>)
+### func \(\*PacketIPv4TCP\) [FrameInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L325>)
 
 ```go
 func (p *PacketIPv4TCP) FrameInfo() *FrameInfo
@@ -2992,7 +3132,7 @@ func (p *PacketIPv4TCP) FrameInfo() *FrameInfo
 FrameInfo 返回帧信息 提供对数据包时间戳和协议层堆栈信息的访问接口 返回值: 包含时间戳和层堆栈的FrameInfo结构
 
 <a name="PacketIPv4TCP.GetPayload"></a>
-### func \(\*PacketIPv4TCP\) [GetPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L329>)
+### func \(\*PacketIPv4TCP\) [GetPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L342>)
 
 ```go
 func (p *PacketIPv4TCP) GetPayload() []byte
@@ -3001,7 +3141,7 @@ func (p *PacketIPv4TCP) GetPayload() []byte
 GetPayload 返回TCP数据包的载荷数据 从加密存储的 Payload 字段中获取解密后的原始载荷字节
 
 <a name="PacketIPv4TCP.IngestedAt"></a>
-### func \(\*PacketIPv4TCP\) [IngestedAt](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L278>)
+### func \(\*PacketIPv4TCP\) [IngestedAt](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L291>)
 
 ```go
 func (p *PacketIPv4TCP) IngestedAt() time.Time
@@ -3010,7 +3150,7 @@ func (p *PacketIPv4TCP) IngestedAt() time.Time
 IngestedAt 返回数据包的入库时间戳 入库时间标识数据包写入数据库的时间，用于分布式编排器推进消费水位
 
 <a name="PacketIPv4TCP.Meta"></a>
-### func \(\*PacketIPv4TCP\) [Meta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L305>)
+### func \(\*PacketIPv4TCP\) [Meta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L318>)
 
 ```go
 func (p *PacketIPv4TCP) Meta() *BaseMeta
@@ -3019,7 +3159,7 @@ func (p *PacketIPv4TCP) Meta() *BaseMeta
 Meta 返回基础元数据 提供对数据包基础元数据的访问接口 返回值: 指向BaseMeta结构的指针
 
 <a name="PacketIPv4TCP.NetworkFrame"></a>
-### func \(\*PacketIPv4TCP\) [NetworkFrame](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L323>)
+### func \(\*PacketIPv4TCP\) [NetworkFrame](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L336>)
 
 ```go
 func (p *PacketIPv4TCP) NetworkFrame() NetworkFrame
@@ -3028,7 +3168,7 @@ func (p *PacketIPv4TCP) NetworkFrame() NetworkFrame
 NetworkFrame 返回数据包的网络层帧信息 将数据包的网络层堆栈展平为NetworkStack记录列表，用于记录数据包的捕获上下文。 每条记录的 Seq、TraceID、Direction 与载荷字节偏移（PayloadStart/EndOffset） 由TCP流侧在数据包进入缓冲区时补充设置。
 
 <a name="PacketIPv4TCP.StreamID"></a>
-### func \(\*PacketIPv4TCP\) [StreamID](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L296>)
+### func \(\*PacketIPv4TCP\) [StreamID](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L309>)
 
 ```go
 func (p *PacketIPv4TCP) StreamID() string
@@ -3046,7 +3186,7 @@ func (m *PacketIPv4TCP) TableName() string
 TableName 返回 PacketIPv4TCP 对应的数据库表名。
 
 <a name="PacketIPv4TCP.TcpFingerprint"></a>
-### func \(\*PacketIPv4TCP\) [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L285>)
+### func \(\*PacketIPv4TCP\) [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L298>)
 
 ```go
 func (p *PacketIPv4TCP) TcpFingerprint() *PacketTCPFingerprint
@@ -3125,7 +3265,7 @@ func (m *PacketIPv6) TableName() string
 TableName 返回 PacketIPv6 对应的数据库表名。
 
 <a name="PacketIPv6TCP"></a>
-## type [PacketIPv6TCP](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L339-L348>)
+## type [PacketIPv6TCP](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L352-L361>)
 
 PacketIPv6TCP 表示IPv6 TCP数据包 组合了PacketIPv6和TCPHeaders，表示完整的IPv6 TCP数据包信息 包含以太网层、IPv6层和TCP层的所有头部信息
 
@@ -3143,7 +3283,7 @@ type PacketIPv6TCP struct {
 ```
 
 <a name="PacketIPv6TCP.CaptureTimestamp"></a>
-### func \(\*PacketIPv6TCP\) [CaptureTimestamp](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L352>)
+### func \(\*PacketIPv6TCP\) [CaptureTimestamp](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L365>)
 
 ```go
 func (p *PacketIPv6TCP) CaptureTimestamp() time.Time
@@ -3152,7 +3292,7 @@ func (p *PacketIPv6TCP) CaptureTimestamp() time.Time
 CaptureTimestamp 返回数据包的捕获时间戳 时间戳用于记录数据包的捕获时间，用于后续的分析和处理
 
 <a name="PacketIPv6TCP.FrameInfo"></a>
-### func \(\*PacketIPv6TCP\) [FrameInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L392>)
+### func \(\*PacketIPv6TCP\) [FrameInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L405>)
 
 ```go
 func (p *PacketIPv6TCP) FrameInfo() *FrameInfo
@@ -3161,7 +3301,7 @@ func (p *PacketIPv6TCP) FrameInfo() *FrameInfo
 FrameInfo 返回帧信息 提供对数据包时间戳和协议层堆栈信息的访问接口 返回值: 包含时间戳和层堆栈的FrameInfo结构
 
 <a name="PacketIPv6TCP.GetPayload"></a>
-### func \(\*PacketIPv6TCP\) [GetPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L409>)
+### func \(\*PacketIPv6TCP\) [GetPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L422>)
 
 ```go
 func (p *PacketIPv6TCP) GetPayload() []byte
@@ -3170,7 +3310,7 @@ func (p *PacketIPv6TCP) GetPayload() []byte
 GetPayload 返回TCP数据包的载荷数据 从加密存储的 Payload 字段中获取解密后的原始载荷字节
 
 <a name="PacketIPv6TCP.IngestedAt"></a>
-### func \(\*PacketIPv6TCP\) [IngestedAt](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L358>)
+### func \(\*PacketIPv6TCP\) [IngestedAt](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L371>)
 
 ```go
 func (p *PacketIPv6TCP) IngestedAt() time.Time
@@ -3179,7 +3319,7 @@ func (p *PacketIPv6TCP) IngestedAt() time.Time
 IngestedAt 返回数据包的入库时间戳 入库时间标识数据包写入数据库的时间，用于分布式编排器推进消费水位
 
 <a name="PacketIPv6TCP.Meta"></a>
-### func \(\*PacketIPv6TCP\) [Meta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L385>)
+### func \(\*PacketIPv6TCP\) [Meta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L398>)
 
 ```go
 func (p *PacketIPv6TCP) Meta() *BaseMeta
@@ -3188,7 +3328,7 @@ func (p *PacketIPv6TCP) Meta() *BaseMeta
 Meta 返回基础元数据 提供对数据包基础元数据的访问接口 返回值: 指向BaseMeta结构的指针
 
 <a name="PacketIPv6TCP.NetworkFrame"></a>
-### func \(\*PacketIPv6TCP\) [NetworkFrame](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L403>)
+### func \(\*PacketIPv6TCP\) [NetworkFrame](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L416>)
 
 ```go
 func (p *PacketIPv6TCP) NetworkFrame() NetworkFrame
@@ -3197,7 +3337,7 @@ func (p *PacketIPv6TCP) NetworkFrame() NetworkFrame
 NetworkFrame 返回数据包的网络层帧信息 将数据包的网络层堆栈展平为NetworkStack记录列表，用于记录数据包的捕获上下文。 每条记录的 Seq、TraceID、Direction 与载荷字节偏移（PayloadStart/EndOffset） 由TCP流侧在数据包进入缓冲区时补充设置。
 
 <a name="PacketIPv6TCP.StreamID"></a>
-### func \(\*PacketIPv6TCP\) [StreamID](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L376>)
+### func \(\*PacketIPv6TCP\) [StreamID](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L389>)
 
 ```go
 func (p *PacketIPv6TCP) StreamID() string
@@ -3215,7 +3355,7 @@ func (m *PacketIPv6TCP) TableName() string
 TableName 返回 PacketIPv6TCP 对应的数据库表名。
 
 <a name="PacketIPv6TCP.TcpFingerprint"></a>
-### func \(\*PacketIPv6TCP\) [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L365>)
+### func \(\*PacketIPv6TCP\) [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L378>)
 
 ```go
 func (p *PacketIPv6TCP) TcpFingerprint() *PacketTCPFingerprint
@@ -3377,7 +3517,7 @@ func (m *PacketPPP) TableName() string
 TableName 返回 PacketPPP 对应的数据库表名。
 
 <a name="PacketTCPFingerprint"></a>
-## type [PacketTCPFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L246-L255>)
+## type [PacketTCPFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L259-L268>)
 
 PacketTCPFingerprint 表示单条 TCP 包记录上的被动指纹识别结果（p0f 风格）。 描述该数据包发送端（源地址）的 OS / MTU 等特征，由 pcap 导入阶段计算并落库。
 
@@ -3477,7 +3617,7 @@ func NewSNAPHeaders(snap *layers.SNAP) *SNAPHeaders
 NewSNAPHeaders 从 gopacket SNAP 层创建 SNAPHeaders
 
 <a name="TCPHeaders"></a>
-## type [TCPHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L117-L154>)
+## type [TCPHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L130-L167>)
 
 TCPHeaders 表示TCP协议头部信息 包含TCP协议头部的所有字段，用于存储和操作TCP数据包头部信息 支持数据库存储和JSON序列化，使用GORM标签定义数据库字段属性
 
@@ -3523,7 +3663,7 @@ type TCPHeaders struct {
 ```
 
 <a name="NewTCPHeaders"></a>
-### func [NewTCPHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L221>)
+### func [NewTCPHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L234>)
 
 ```go
 func NewTCPHeaders(tcp *layers.TCP) *TCPHeaders
@@ -3532,7 +3672,7 @@ func NewTCPHeaders(tcp *layers.TCP) *TCPHeaders
 NewTCPHeaders 从gopacket TCP层创建TCPHeaders 将底层gopacket库解析的TCP头部信息转换为应用层的TCPHeaders结构 参数tcp: gopacket库解析的TCP层对象，包含原始TCP头部信息 返回值: 新创建的TCPHeaders指针，包含所有TCP头部字段
 
 <a name="TCPHeaders.AckNum"></a>
-### func \(\*TCPHeaders\) [AckNum](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L178>)
+### func \(\*TCPHeaders\) [AckNum](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L191>)
 
 ```go
 func (t *TCPHeaders) AckNum() uint32
@@ -3541,7 +3681,7 @@ func (t *TCPHeaders) AckNum() uint32
 AckNum 返回确认号 确认号表示期望接收的下一个字节的序列号 返回值: 32位无符号整数确认号
 
 <a name="TCPHeaders.DstPort"></a>
-### func \(\*TCPHeaders\) [DstPort](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L164>)
+### func \(\*TCPHeaders\) [DstPort](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L177>)
 
 ```go
 func (t *TCPHeaders) DstPort() layers.TCPPort
@@ -3550,7 +3690,7 @@ func (t *TCPHeaders) DstPort() layers.TCPPort
 DstPort 返回目的端口号 返回值: 目的端口号，layers.TCPPort类型
 
 <a name="TCPHeaders.IsAck"></a>
-### func \(\*TCPHeaders\) [IsAck](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L199>)
+### func \(\*TCPHeaders\) [IsAck](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L212>)
 
 ```go
 func (t *TCPHeaders) IsAck() bool
@@ -3559,7 +3699,7 @@ func (t *TCPHeaders) IsAck() bool
 IsAck 判断是否为ACK包 ACK包用于确认数据接收，不包含SYN或FIN标志 返回值: true表示是ACK包（SYN=0, ACK=1, FIN=0）
 
 <a name="TCPHeaders.IsFin"></a>
-### func \(\*TCPHeaders\) [IsFin](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L206>)
+### func \(\*TCPHeaders\) [IsFin](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L219>)
 
 ```go
 func (t *TCPHeaders) IsFin() bool
@@ -3568,7 +3708,7 @@ func (t *TCPHeaders) IsFin() bool
 IsFin 判断是否为FIN包 FIN包用于关闭TCP连接，表示发送方完成数据发送 返回值: true表示是FIN包（FIN=1）
 
 <a name="TCPHeaders.IsRst"></a>
-### func \(\*TCPHeaders\) [IsRst](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L213>)
+### func \(\*TCPHeaders\) [IsRst](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L226>)
 
 ```go
 func (t *TCPHeaders) IsRst() bool
@@ -3577,7 +3717,7 @@ func (t *TCPHeaders) IsRst() bool
 IsRst 判断是否为RST包 RST包用于立即终止TCP连接，通常表示异常情况 返回值: true表示是RST包（RST=1）
 
 <a name="TCPHeaders.IsSyn"></a>
-### func \(\*TCPHeaders\) [IsSyn](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L185>)
+### func \(\*TCPHeaders\) [IsSyn](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L198>)
 
 ```go
 func (t *TCPHeaders) IsSyn() bool
@@ -3586,7 +3726,7 @@ func (t *TCPHeaders) IsSyn() bool
 IsSyn 判断是否为SYN包 SYN包用于建立TCP连接，同步序列号 返回值: true表示是SYN包（SYN=1, ACK=0, FIN=0）
 
 <a name="TCPHeaders.IsSynAck"></a>
-### func \(\*TCPHeaders\) [IsSynAck](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L192>)
+### func \(\*TCPHeaders\) [IsSynAck](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L205>)
 
 ```go
 func (t *TCPHeaders) IsSynAck() bool
@@ -3595,7 +3735,7 @@ func (t *TCPHeaders) IsSynAck() bool
 IsSynAck 判断是否为SYN\-ACK包 SYN\-ACK包用于响应SYN包，确认连接建立 返回值: true表示是SYN\-ACK包（SYN=1, ACK=1）
 
 <a name="TCPHeaders.SeqNum"></a>
-### func \(\*TCPHeaders\) [SeqNum](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L171>)
+### func \(\*TCPHeaders\) [SeqNum](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L184>)
 
 ```go
 func (t *TCPHeaders) SeqNum() uint32
@@ -3604,7 +3744,7 @@ func (t *TCPHeaders) SeqNum() uint32
 SeqNum 返回序列号 序列号用于标识TCP数据段在数据流中的位置 返回值: 32位无符号整数序列号
 
 <a name="TCPHeaders.SrcPort"></a>
-### func \(\*TCPHeaders\) [SrcPort](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L158>)
+### func \(\*TCPHeaders\) [SrcPort](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L171>)
 
 ```go
 func (t *TCPHeaders) SrcPort() layers.TCPPort
@@ -3613,7 +3753,7 @@ func (t *TCPHeaders) SrcPort() layers.TCPPort
 SrcPort 返回源端口号 返回值: 源端口号，layers.TCPPort类型
 
 <a name="TCPOption"></a>
-## type [TCPOption](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L48-L52>)
+## type [TCPOption](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L61-L65>)
 
 TCPOption 表示TCP协议选项 TCP选项用于在TCP连接建立和通信过程中传递额外信息 每个TCP选项包含类型、长度和数据三个部分
 
@@ -3626,7 +3766,7 @@ type TCPOption struct {
 ```
 
 <a name="TCPOptions"></a>
-## type [TCPOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L56>)
+## type [TCPOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L69>)
 
 TCPOptions 表示TCP选项列表 用于存储多个TCP选项，支持数据库序列化和反序列化
 
@@ -3635,7 +3775,7 @@ type TCPOptions []TCPOption
 ```
 
 <a name="NewTCPOptions"></a>
-### func [NewTCPOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L62>)
+### func [NewTCPOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L75>)
 
 ```go
 func NewTCPOptions(options []layers.TCPOption) TCPOptions
@@ -3644,7 +3784,7 @@ func NewTCPOptions(options []layers.TCPOption) TCPOptions
 NewTCPOptions 从gopacket TCP选项创建TCPOptions 将底层gopacket库的TCP选项转换为应用层的TCPOptions结构 参数options: gopacket库解析的原始TCP选项列表 返回值: 转换后的TCPOptions结构
 
 <a name="TCPOptions.Scan"></a>
-### func \(\*TCPOptions\) [Scan](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L89>)
+### func \(\*TCPOptions\) [Scan](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L102>)
 
 ```go
 func (o *TCPOptions) Scan(value any) error
@@ -3653,7 +3793,7 @@ func (o *TCPOptions) Scan(value any) error
 Scan 实现数据库反序列化接口 从数据库读取数据并反序列化为TCPOptions结构 参数value: 从数据库读取的原始值，可以是\[\]byte或string类型 返回值error: 反序列化过程中的错误
 
 <a name="TCPOptions.Value"></a>
-### func \(TCPOptions\) [Value](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L78>)
+### func \(TCPOptions\) [Value](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L91>)
 
 ```go
 func (o TCPOptions) Value() (driver.Value, error)
@@ -3675,7 +3815,7 @@ type TagsMeta struct {
 ```
 
 <a name="TcpFingerprint"></a>
-## type [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1001-L1016>)
+## type [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1182-L1197>)
 
 TcpFingerprint 表示 HttpTransport 上的 TCP 指纹（客户端/服务端）， 来源于 pcap 导入阶段写入 tcp 包表的指纹，经组包器 StreamMeta 透传填充。
 

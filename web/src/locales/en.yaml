@@ -976,6 +976,15 @@ model:
       clientPort: Client Port
       serverPort: Server Port
       httpVersion: HTTP Version
+      rspStatusCode: Response Status Code
+      rspStatusText: Response Status Text
+      rspHttpVersion: Response HTTP Version
+      requestTimestamp: Request Time
+      reqDurationMs: Request Duration (ms)
+      rspDurationMs: Response Duration (ms)
+      ttfbMs: Time To First Byte (ms)
+      durationMs: Transaction Duration (ms)
+      timingValid: Timing Valid
       reqBodyLength: Request Body Length
       rspBodyLength: Response Body Length
       # HTTP fingerprint
@@ -1055,6 +1064,16 @@ model:
       reqHdrContentLanguage: Request Header Content-Language
       reqHdrForwarded: Request Header Forwarded
       reqHdrVia: Request Header Via
+      reqHdrXForwardedFor: Request Header X-Forwarded-For
+      reqHdrXRealIp: Request Header X-Real-IP
+      reqHdrXForwardedProto: Request Header X-Forwarded-Proto
+      reqHdrXForwardedHost: Request Header X-Forwarded-Host
+      reqHdrXForwardedPort: Request Header X-Forwarded-Port
+      reqHdrXRequestId: Request Header X-Request-ID
+      reqHdrXCorrelationId: Request Header X-Correlation-ID
+      reqHdrTraceparent: Request Header Traceparent
+      reqHdrTracestate: Request Header Tracestate
+      reqHdrBaggage: Request Header Baggage
       reqHdrRange: Request Header Range
       reqHdrFrom: Request Header From
       reqHdrHost: Request Header Host
@@ -1089,6 +1108,9 @@ model:
       reqHdrSecChPrefersReducedTransparency: Request Header Sec-CH-Prefers-Reduced-Transparency
       reqHdrWantContentDigest: Request Header Want-Content-Digest
       reqHdrWantReprDigest: Request Header Want-Repr-Digest
+      reqHdrContentDigest: Request Header Content-Digest
+      reqHdrReprDigest: Request Header Repr-Digest
+      reqHdrDigest: Request Header Digest
       reqHdrUpgradeInsecureRequests: Request Header Upgrade-Insecure-Requests
       reqHdrDate: Request Header Date
       reqHdrLink: Request Header Link
@@ -1169,6 +1191,14 @@ model:
       rspHdrUpgrade: Response Header Upgrade
       rspHdrAltSvc: Response Header Alt-Svc
       rspHdrPriority: Response Header Priority
+      rspHdrXRequestId: Response Header X-Request-ID
+      rspHdrXCorrelationId: Response Header X-Correlation-ID
+      rspHdrTraceparent: Response Header Traceparent
+      rspHdrTracestate: Response Header Tracestate
+      rspHdrXCache: Response Header X-Cache
+      rspHdrCfRay: Response Header CF-Ray
+      rspHdrXRunTime: Response Header X-Runtime
+      rspHdrContentMd5: Response Header Content-MD5
   networkStack:
     name: Network Stack
     field:
