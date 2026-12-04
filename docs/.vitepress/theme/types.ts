@@ -16,6 +16,15 @@ export interface FilingConfig {
   records: FilingRecord[];
 }
 
+// BuildInfo 是与一次构建对应的版本 tag 与 git commit，构建期注入到 themeConfig.buildInfo。
+// 与控制台页面角落的构建标识同源（同一次镜像构建注入同一组值），供线上排障时核对产物版本。
+export interface BuildInfo {
+  // Tag 是构建 tag，如 v1.2.3；未注入时为 dev。
+  tag: string;
+  // Commit 是 git commit（短哈希）；未注入时为 unknown。
+  commit: string;
+}
+
 // VersionSwitcherConfig 是构建期注入到 themeConfig.versionSwitcher 的开关与地址配置。
 export interface VersionSwitcherConfig {
   // Enabled 为 false 时主题不渲染版本下拉框，也不请求清单。

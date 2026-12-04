@@ -153,6 +153,8 @@ command -v pnpm >/dev/null 2>&1 || die "未找到 pnpm，请先运行 scripts/in
 		DOCS_BASE=/docs/ \
 			DOCS_CONSOLE_URL=/console \
 			DOCS_LAST_UPDATED=false \
+			VITE_BUILD_TAG="$VERSION" \
+			VITE_BUILD_COMMIT="$COMMIT" \
 			pnpm build
 ) || die "文档站构建失败"
 
