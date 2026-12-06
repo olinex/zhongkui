@@ -2480,6 +2480,9 @@ column = "req_hdr_priority"
 fieldName = "reqHdrAltUsed"
 column = "req_hdr_alt_used"
 [[HttpTransportListGet.selectFields]]
+fieldName = "reqExtraHeaders"
+column = "req_extra_headers"
+[[HttpTransportListGet.selectFields]]
 fieldName = "reqHdrXForwardedFor"
 column = "req_hdr_x_forwarded_for"
 [[HttpTransportListGet.selectFields]]
@@ -2762,6 +2765,9 @@ column = "rsp_hdr_x_run_time"
 fieldName = "rspHdrContentMd5"
 column = "rsp_hdr_content_md5"
 [[HttpTransportListGet.selectFields]]
+fieldName = "rspExtraHeaders"
+column = "rsp_extra_headers"
+[[HttpTransportListGet.selectFields]]
 fieldName = "fpHttpBrowser"
 column = "fp_http_browser"
 [[HttpTransportListGet.selectFields]]
@@ -2779,6 +2785,18 @@ column = "fp_http_language"
 [[HttpTransportListGet.selectFields]]
 fieldName = "fpDeviceGuess"
 column = "fp_device_guess"
+[[HttpTransportListGet.selectFields]]
+fieldName = "apiID"
+column = "api_id"
+[[HttpTransportListGet.selectFields]]
+fieldName = "api"
+column = "api"
+[[HttpTransportListGet.selectFields]]
+fieldName = "apiConfidence"
+column = "api_confidence"
+[[HttpTransportListGet.selectFields]]
+fieldName = "apiBatch"
+column = "api_batch"
 [[HttpTransportListGet.selectFields]]
 fieldName = "clientConsumed"
 column = "client_consumed"

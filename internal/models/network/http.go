@@ -1036,6 +1036,229 @@ func NewHttpResponseHeaders(resp *http.Response) *HttpResponseHeaders {
 	}
 }
 
+// HttpExtraHeaders 表示宽表列未覆盖的剩余 HTTP 头部信息
+// 宽表按 MDN 标准头逐列提取，标准之外的自定义头（X-*、厂商头、私有头等）此前直接丢弃；
+// 本结构以加密 JSON 对象全量留存这些剩余头，明文为「头名 -> 全部取值」的映射（保留多值与顺序），
+// 形如 {"X-Trace-Id":["a","b"]}。
+// 自定义头同样可能携带凭据（X-Api-Key、X-Auth-Token 等），故与宽表涉敏头一致按字段级密钥加密存储，
+// 明文只能经明文查看链路解密；该列只服务详情展示与取证回溯，不建索引、不参与过滤与聚合。
+type HttpExtraHeaders struct {
+	// ReqExtraHeaders 请求头中宽表未覆盖的剩余头，明文为 JSON 对象文本，加密存储；无剩余头时为空值
+	ReqExtraHeaders *serializer.Crypto `gorm:"column:req_extra_headers;type:String CODEC(ZSTD(3));serializer:crypto" json:"reqExtraHeaders" crypto:"mode=\"aes-gcm\",offset=65472,length=32"`
+	// RspExtraHeaders 响应头中宽表未覆盖的剩余头，明文为 JSON 对象文本，加密存储；无剩余头时为空值
+	RspExtraHeaders *serializer.Crypto `gorm:"column:rsp_extra_headers;type:String CODEC(ZSTD(3));serializer:crypto" json:"rspExtraHeaders" crypto:"mode=\"aes-gcm\",offset=65504,length=32"`
+}
+
+// requestHeaderColumns 宽表 HttpRequestHeaders 已提取的请求头名集合。
+// 与 NewHttpRequestHeaders 中的字段一一对应：新增宽表列时必须同步补充，
+// 否则该头会同时落进宽表列与 req_extra_headers，形成重复存储。
+var requestHeaderColumns = headerColumnSet(
+	base.HdrAuthorization,
+	base.HdrProxyAuthorization,
+	base.HdrCacheControl,
+	base.HdrIfMatch,
+	base.HdrIfNoneMatch,
+	base.HdrIfModifiedSince,
+	base.HdrIfUnmodifiedSince,
+	base.HdrIfRange,
+	base.HdrConnection,
+	base.HdrKeepAlive,
+	base.HdrAccept,
+	base.HdrAcceptEncoding,
+	base.HdrAcceptLanguage,
+	base.HdrExpect,
+	base.HdrMaxForwards,
+	base.HdrCookie,
+	base.HdrOrigin,
+	base.HdrAccessControlRequestHeaders,
+	base.HdrAccessControlRequestMethod,
+	base.HdrContentType,
+	base.HdrContentLength,
+	base.HdrContentEncoding,
+	base.HdrContentLanguage,
+	base.HdrForwarded,
+	base.HdrVia,
+	base.HdrXForwardedFor,
+	base.HdrXRealIP,
+	base.HdrXForwardedProto,
+	base.HdrXForwardedHost,
+	base.HdrXForwardedPort,
+	base.HdrXRequestID,
+	base.HdrXCorrelationID,
+	base.HdrTraceparent,
+	base.HdrTracestate,
+	base.HdrBaggage,
+	base.HdrRange,
+	base.HdrFrom,
+	base.HdrHost,
+	base.HdrReferer,
+	base.HdrReferrerPolicy,
+	base.HdrUserAgent,
+	base.HdrTE,
+	base.HdrTransferEncoding,
+	base.HdrTrailer,
+	base.HdrSecWebSocketKey,
+	base.HdrSecWebSocketVersion,
+	base.HdrSecWebSocketProtocol,
+	base.HdrSecWebSocketExtensions,
+	base.HdrSecFetchSite,
+	base.HdrSecFetchMode,
+	base.HdrSecFetchUser,
+	base.HdrSecFetchDest,
+	base.HdrSecPurpose,
+	base.HdrServiceWorkerNavigationPreload,
+	base.HdrSecCHUA,
+	base.HdrSecCHUAArch,
+	base.HdrSecCHUABitness,
+	base.HdrSecCHUAFullVersion,
+	base.HdrSecCHUAFullVersionList,
+	base.HdrSecCHUAMobile,
+	base.HdrSecCHUAModel,
+	base.HdrSecCHUAPlatform,
+	base.HdrSecCHUAPlatformVersion,
+	base.HdrSecCHUAWoW64,
+	base.HdrSecCHPrefersColorScheme,
+	base.HdrSecCHPrefersReducedMotion,
+	base.HdrSecCHPrefersReducedTransparency,
+	base.HdrWantContentDigest,
+	base.HdrWantReprDigest,
+	base.HdrContentDigest,
+	base.HdrReprDigest,
+	base.HdrDigest,
+	base.HdrUpgradeInsecureRequests,
+	base.HdrDate,
+	base.HdrLink,
+	base.HdrUpgrade,
+	base.HdrPriority,
+	base.HdrAltUsed,
+)
+
+// responseHeaderColumns 宽表 HttpResponseHeaders 已提取的响应头名集合。
+// 同步要求同 requestHeaderColumns：新增宽表列时必须在此补充对应头名。
+var responseHeaderColumns = headerColumnSet(
+	base.HdrWWWAuthenticate,
+	base.HdrProxyAuthenticate,
+	base.HdrAge,
+	base.HdrCacheControl,
+	base.HdrClearSiteData,
+	base.HdrExpires,
+	base.HdrNoVarySearch,
+	base.HdrLastModified,
+	base.HdrETag,
+	base.HdrVary,
+	base.HdrConnection,
+	base.HdrKeepAlive,
+	base.HdrAcceptPatch,
+	base.HdrAcceptPost,
+	base.HdrSetCookie,
+	base.HdrAccessControlAllowCredentials,
+	base.HdrAccessControlAllowHeaders,
+	base.HdrAccessControlAllowMethods,
+	base.HdrAccessControlAllowOrigin,
+	base.HdrAccessControlExposeHeaders,
+	base.HdrAccessControlMaxAge,
+	base.HdrTimingAllowOrigin,
+	base.HdrContentDisposition,
+	base.HdrContentDigest,
+	base.HdrReprDigest,
+	base.HdrContentType,
+	base.HdrContentLength,
+	base.HdrContentEncoding,
+	base.HdrContentLanguage,
+	base.HdrContentLocation,
+	base.HdrForwarded,
+	base.HdrVia,
+	base.HdrAcceptRanges,
+	base.HdrContentRange,
+	base.HdrLocation,
+	base.HdrRefresh,
+	base.HdrAllow,
+	base.HdrServer,
+	base.HdrCrossOriginEmbedderPolicy,
+	base.HdrCrossOriginOpenerPolicy,
+	base.HdrCrossOriginResourcePolicy,
+	base.HdrContentSecurityPolicy,
+	base.HdrContentSecurityPolicyReportOnly,
+	base.HdrExpectCT,
+	base.HdrPermissionsPolicy,
+	base.HdrStrictTransportSecurity,
+	base.HdrXContentTypeOptions,
+	base.HdrXFrameOptions,
+	base.HdrXPermittedCrossDomainPolicies,
+	base.HdrXPoweredBy,
+	base.HdrXXssProtection,
+	base.HdrReportingEndpoints,
+	base.HdrReportTo,
+	base.HdrTransferEncoding,
+	base.HdrTrailer,
+	base.HdrSecWebSocketAccept,
+	base.HdrSecWebSocketProtocol,
+	base.HdrSecWebSocketExtensions,
+	base.HdrAcceptCH,
+	base.HdrCriticalCH,
+	base.HdrAttributionReportingEligible,
+	base.HdrAttributionReportingRegisterSource,
+	base.HdrAttributionReportingRegisterTrigger,
+	base.HdrXRequestID,
+	base.HdrXCorrelationID,
+	base.HdrTraceparent,
+	base.HdrTracestate,
+	base.HdrXCache,
+	base.HdrCFRay,
+	base.HdrXRunTime,
+	base.HdrContentMD5,
+	base.HdrDate,
+	base.HdrLink,
+	base.HdrRetryAfter,
+	base.HdrServerTiming,
+	base.HdrServiceWorker,
+	base.HdrServiceWorkerAllowed,
+	base.HdrSourceMap,
+	base.HdrUpgrade,
+	base.HdrAltSvc,
+	base.HdrPriority,
+)
+
+// headerColumnSet 把头名常量列表转为规范化头名集合，供剩余头提取做差集。
+// 请求与响应的头名常量遵循 RFC 9110 拼写，规范化后可覆盖 net/http 解析出的同名键。
+func headerColumnSet(names ...string) map[string]struct{} {
+	set := make(map[string]struct{}, len(names))
+	for _, name := range names {
+		set[http.CanonicalHeaderKey(name)] = struct{}{}
+	}
+	return set
+}
+
+// NewHttpRequestExtraHeaders 提取请求头中未被宽表覆盖的剩余头，以字段级密钥加密后存储。
+func NewHttpRequestExtraHeaders(h http.Header) *serializer.Crypto {
+	return newCrypto(extraHeadersJSON(h, requestHeaderColumns))
+}
+
+// NewHttpResponseExtraHeaders 提取响应头中未被宽表覆盖的剩余头，以字段级密钥加密后存储。
+func NewHttpResponseExtraHeaders(h http.Header) *serializer.Crypto {
+	return newCrypto(extraHeadersJSON(h, responseHeaderColumns))
+}
+
+// extraHeadersJSON 返回 h 中未被 covered 覆盖的头，序列化为 JSON 对象文本（加密前的明文）。
+// 键统一为规范化头名，同名的多条取值按原顺序保留；h 为 nil 或无剩余头时返回空串，
+// 由加密序列化器按空值处理，避免为「无剩余头」的绝大多数请求写入无意义的加密块。
+func extraHeadersJSON(h http.Header, covered map[string]struct{}) string {
+	extra := make(map[string][]string)
+	for name, values := range h {
+		canonical := http.CanonicalHeaderKey(name)
+		if _, ok := covered[canonical]; ok {
+			continue
+		}
+		extra[canonical] = append(extra[canonical], values...)
+	}
+	if len(extra) == 0 {
+		return ""
+	}
+	// map[string][]string 仅含字符串与切片，序列化不会失败
+	data, _ := json.Marshal(extra)
+	return string(data)
+}
+
 // HttpRequestBody 表示HTTP请求正文信息
 // 包含HTTP请求的方法与主体内容，头部字段见 HttpRequestHeaders
 type HttpRequestBody struct {
@@ -1212,6 +1435,21 @@ type HttpFingerprint struct {
 	DeviceGuess string `gorm:"column:fp_device_guess;type:String CODEC(ZSTD(3))" json:"fpDeviceGuess"`
 }
 
+// ApiMeta 表示 HTTP 流量的 API 归属信息，由 API 识别引擎在入库前回填。
+// 未识别到 API 时 Api、ApiID 为空、ApiConfidence 为 0，
+// 但 ApiBatch 仍记录本次识别所依据的 API 树批次，便于排查“为何未识别”。
+// API 的 HTTP 方法与流量自身的 Method 恒等（方法层为精确匹配），故不重复存储。
+type ApiMeta struct {
+	// ApiID 识别到的 API 方法节点唯一标识，未识别时为空
+	ApiID serializer.HexUUID `gorm:"column:api_id;type:FixedString(16) CODEC(ZSTD(3))" json:"apiID"`
+	// Api 识别到的 API 路径模板（含端点），如 /api.example.com:443/users/<int>
+	Api string `gorm:"column:api;type:String CODEC(ZSTD(3))" json:"api"`
+	// ApiConfidence 识别置信度（0~1 之间），未识别时为 0
+	ApiConfidence float64 `gorm:"column:api_confidence;type:Float64 CODEC(ZSTD(3))" json:"apiConfidence"`
+	// ApiBatch 本次识别所依据的 API 树批次号，用于把流量行关联到 http_api_nodes / http_api_meta
+	ApiBatch uint32 `gorm:"column:api_batch;type:UInt32 CODEC(ZSTD(3))" json:"apiBatch"`
+}
+
 // HttpTransport 表示HTTP传输层信息
 // 完整的HTTP传输数据模型，组合了所有HTTP相关的元数据和内容信息
 // 该结构体对应数据库中的http_transport表，用于存储完整的HTTP会话数据
@@ -1229,7 +1467,9 @@ type HttpFingerprint struct {
 //   - HttpRequestHeaders:   HTTP请求头信息，以宽表形式存储所有标准请求头字段
 //   - HttpResponseBody:     HTTP响应正文信息，包含响应主体和长度信息
 //   - HttpResponseHeaders:  HTTP响应头信息，以宽表形式存储所有标准响应头字段
+//   - HttpExtraHeaders:     宽表未覆盖的剩余请求/响应头，以 JSON 对象全量留存
 //   - HttpFingerprint:      Http指纹信息，包含浏览器、服务端与设备类别猜测
+//   - ApiMeta:              API 识别结果，包含 API 归属与识别所依据的树批次
 //   - AppTailer:            应用层尾部信息，包含双向消费字节数与载荷偏移
 //   - TagsMeta:             风险标签元数据
 //
@@ -1265,8 +1505,12 @@ type HttpTransport struct {
 	HttpResponseBody
 	// HttpResponseHeaders HTTP响应头信息
 	HttpResponseHeaders
+	// HttpExtraHeaders 宽表未覆盖的剩余 HTTP 头部信息
+	HttpExtraHeaders
 	// HttpFingerprint Http指纹信息
 	HttpFingerprint
+	// ApiMeta API 识别结果
+	ApiMeta
 	// AppTailer 应用层尾部信息
 	AppTailer
 	// TagsMeta 风险标签元数据

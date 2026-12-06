@@ -1,0 +1,447 @@
+// Package apitree 提供了 HTTP API 树结构的构建与分析功能。
+// 本文件定义了 API 树的顶层结构（Tree）及其核心操作方法，包括：
+//   - 从通道构建 API 树
+//   - 批量追加 HTTP 流量数据
+//   - 匹配流量到已有 API
+//   - 遍历生成节点和 API 元信息
+//
+// API 树的层级结构为：
+//
+//	根节点(ROOT) -> 租户节点(TENANT) -> 端点节点(ENDPOINT) -> 段节点(SEGMENT) -> 方法节点(METHOD) -> 状态码节点(STATUS_CODE)
+//
+// 状态码节点之下是三类名称集合节点：URL 查询参数名(QUERY)、请求头名(REQ_HEADER)、响应头名(RSP_HEADER)。
+// 租户节点是根节点下的一级分区：每个租户拥有并只访问自己的子树，
+// 任意一层匹配失败即视为未识别，不跨租户回退。
+//
+// API 树的核心能力：
+//  1. 随着流量的不断积累自行成长，归纳出更加精准的 API
+//  2. 为每一条 HTTP 流量赋予其所归属的 API 模板字符串和置信度
+//  3. 树结构可导入/导出：head 快照持久化到 PostgreSQL，历史批次写入 ClickHouse
+//  4. TODO：用户可反馈节点归纳是否正确，强制排除或锁定某个 API，避免自动归纳导致的 API 丢失和噪音再现
+package http
+
+import (
+	"math/big"
+	"strconv"
+	"strings"
+	"time"
+
+	"zhongkuisec.com/zhongkui/internal/models/api"
+	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+)
+
+// convertBatch 将时间转换为小时批次号。
+// 批次号取 Unix 小时数，与 http_api_meta / http_api_nodes 表的
+// TTL 表达式 toDateTime(batch * 3600) 保持一致，便于按批次过期清理；
+// 该编码可逆（见 convertBatchToTime），保证从数据库加载的树能还原批次。
+func convertBatch(now time.Time) uint32 {
+	return uint32(now.Unix() / 3600)
+}
+
+// convertBatchToTime 将小时批次号还原为批次起始时间（UTC，整点）。
+func convertBatchToTime(batch uint32) time.Time {
+	return time.Unix(int64(batch)*3600, 0).UTC()
+}
+
+// BatchOf 返回给定时间所属的小时批次号。
+// 与树的批次号编码一致，供调用方按时间定位批次（如按触发时刻确定学习目标批次）。
+func BatchOf(now time.Time) uint32 {
+	return convertBatch(now)
+}
+
+// BatchTime 返回批次号对应的批次起始时间（UTC 整点）。
+func BatchTime(batch uint32) time.Time {
+	return convertBatchToTime(batch)
+}
+
+// Tree 是 HTTP API 识别树的最顶层容器结构。
+// 它持有一棵以 Node 为节点的树，用于组织、归纳和匹配 HTTP 流量数据。
+//
+// Tree 提供了以下核心能力：
+//   - 构建与还原：通过 NewTree 创建空树，或通过 NewFromChan 从数据库中还原已有树
+//   - 流量学习：通过 AppendTransports 批量追加流量数据，树会自动归纳和合并相似节点
+//   - 流量匹配：通过 MatchTransport 将单条流量匹配到树中已有的 API，返回相似度和置信度
+//   - 数据导出：通过 GenerateNode 和 GenerateApiMeta 遍历树的所有节点或 API 元信息
+type Tree struct {
+	// batch 是当前树数据所属的批次时间，批次号由该时间按小时精度换算而来。
+	batch time.Time
+	// root 是 API 树的根节点，是整棵树的入口。
+	// 根节点的类型为 N_ROOT，深度为 0，无父节点。
+	root *Node
+}
+
+// NewTree 创建并返回一棵空的 API 树。
+// 树仅包含一个新创建的根节点，根节点的创建时间为传入的当前时间；
+// 租户节点及其下游节点由后续追加的流量按租户逐个创建。
+//
+// 返回值：
+//   - *Tree: 新创建的 API 树实例
+func NewTree(now time.Time) *Tree {
+	return &Tree{
+		batch: now,
+		root:  newRootNode(now),
+	}
+}
+
+// NewFromChan 从通道中按序读取节点元数据，重建 API 树。
+// 该方法用于从数据库（PostgreSQL head 快照）中还原之前持久化的 API 树。
+//
+// 通道必须按照树的中序遍历顺序返回节点的元数据（NodeMeta），
+// 即先返回父节点，再返回子节点，同层节点按任意顺序返回。
+// 重建算法基于每个节点的 Depth 字段来确定父子关系：
+//   - 如果当前节点的深度等于前一节点深度+1，则当前节点是前一节点的子节点
+//   - 如果当前节点的深度小于等于前一节点深度，则向上回溯到正确深度的祖先节点
+//   - 如果当前节点的深度比前一节点深度大超过1（跳级），则返回错误
+//
+// 租户节点与其它节点一样按 Depth 还原，因此快照往返后租户分区保持不变。
+//
+// 参数：
+//   - c: 按中序遍历顺序返回节点元数据的只读通道
+//
+// 返回值：
+//   - *Tree: 从通道数据重建的 API 树实例
+//   - error: 当通道中的节点深度关系不合法时返回错误
+func NewFromChan(c <-chan NodeMeta) (*Tree, error) {
+	rootNode := &Node{
+		NodeMeta: <-c,
+	}
+	prevNode := rootNode
+	for meta := range c {
+		currentNode := &Node{NodeMeta: meta}
+		if step := prevNode.Depth - meta.Depth; step >= 0 {
+			for i := 0; int64(i) <= step; i++ {
+				prevNode = prevNode.Parent
+			}
+		} else if step < -1 {
+			return nil, errors.Newf(
+				`current node %s must be the child of node %s`,
+				currentNode.ID.String(),
+				prevNode.ID.String(),
+			)
+		}
+		prevNode.setChild(currentNode)
+		prevNode = currentNode
+	}
+	return &Tree{
+		root: rootNode,
+	}, nil
+}
+
+// Batch 返回当前树数据所属的批次号。
+// 批次号由树内部的批次时间按小时精度换算得到（年*1000+月 -> *100+日 -> *100+时），
+// 用于标识树数据在数据库中的存储批次，每次 Handle 后会推进到下一个批次。
+//
+// 返回值：
+//   - uint32: 当前树的批次号
+func (t *Tree) Batch() uint32 {
+	return convertBatch(t.batch)
+}
+
+// Merge 立即执行一次全树归并，并刷新各节点的聚类特征。
+// AppendTransports 只在累计到 AppendMergeInterval 条流量时归并，
+// 学习流程在追加结束后需调用本方法，确保导出的节点携带最新聚类特征
+// （匹配时的相似度判定依赖这些特征）。
+func (t *Tree) Merge(cfg *CompareSimilarityConfig) error {
+	if cfg == nil {
+		return errors.New("compare similarity config cannot be nil")
+	}
+	return t.root.merge(cfg)
+}
+
+// matchTransport 尝试通过流量数据匹配 API 树中已有的节点。
+// 该方法只能通过根节点调用。
+//
+// 匹配流程：
+//  1. 在根节点的子节点中按流量租户匹配租户节点，未命中即视为未识别，不回退到其它租户
+//  2. 从 URL 提取端点（endpoint），在租户节点的子节点中匹配端点节点
+//  3. 将 URL Path 按斜杠分隔为段，逐段匹配段节点
+//  4. 匹配 HTTP 方法节点
+//  5. 匹配响应状态码节点
+//  6. 从状态码节点开始，创建一个完整的输入节点，计算其聚类特征，
+//     与树中已有的状态码节点进行相似度比较
+//
+// 租户为空的流量无法归因到任何租户子树，直接返回零值。
+//
+// 返回值：
+//   - node:       匹配到的状态码节点
+//   - similarity: 相似度分数（0~1 之间的浮点数）
+//   - same:       是否判定为相同 API
+//   - err:        错误信息
+func (t *Tree) matchTransport(tran *Transport, cfg *CompareSimilarityConfig) (node *Node, similarity *big.Float, same bool, err error) {
+	if tran.Tenant == "" {
+		return
+	}
+	var endpoint string
+	endpoint, err = ExtractHttpEndpoint(tran.UrlParsed)
+	if err != nil {
+		return
+	}
+	prevNode := t.root
+	if _, _, currentNode := prevNode.matchChild(N_TENANT, tran.Tenant); currentNode == nil {
+		return
+	} else {
+		prevNode = currentNode
+	}
+	if _, _, currentNode := prevNode.matchChild(N_ENDPOINT, endpoint); currentNode == nil {
+		return
+	} else {
+		prevNode = currentNode
+	}
+	if purePath := strings.Trim(tran.UrlParsed.Path, "/"); purePath != "" {
+		segments := strings.SplitSeq(purePath, "/")
+		for segment := range segments {
+			if _, _, currentNode := prevNode.matchChild(N_SEGMENT, segment); currentNode == nil {
+				return
+			} else {
+				prevNode = currentNode
+			}
+		}
+	}
+	if _, _, currentNode := prevNode.matchChild(N_METHOD, tran.Method); currentNode == nil {
+		return
+	} else {
+		prevNode = currentNode
+	}
+	if _, _, currentNode := prevNode.matchChild(N_RSP_STATUS_CODE, strconv.FormatUint(tran.StatusCode, 10)); currentNode == nil {
+		return
+	} else {
+		var inputStatusCodeNode *Node
+		inputStatusCodeNode, err = newFullRspStatusCodeNode(
+			prevNode,
+			tran.StatusCode,
+			time.Now(),
+			paramNames(tran.UrlParsed.Query()),
+			tran.ReqHeaderNames,
+			tran.RspHeaderNames,
+		)
+		if err != nil {
+			return
+		}
+		// 状态码节点走匹配口径（结构 + 名称集合覆盖度），不读取累计聚类特征，
+		// 因此既不修改快照树，也不依赖 merge 是否已经跑过。
+		similarity, same = currentNode.compare(inputStatusCodeNode, cfg)
+		node = currentNode
+		return
+	}
+}
+
+// MatchTransport 尝试将一条 HTTP 流量匹配到 API 树中已有的 API。
+//
+// 匹配流程：
+//  1. 从根节点出发，按租户 -> 端点 -> 路径段 -> HTTP 方法 -> 状态码的层级逐级匹配
+//  2. 如果在任意层级匹配失败（含租户不在树中），返回的 meta 为 nil，similarity 为 0，same 为 false
+//  3. 如果在状态码层级匹配成功，会基于当前流量构建一个完整的状态码子树，
+//     计算其与树中已有状态码节点的加权相似度
+//
+// 返回值：
+//   - meta:       匹配到的 API 元信息（包含 API 路径模板、方法、状态码等），匹配失败时为 nil
+//   - similarity: 相似度分数（0~1 之间的 big.Float），值越大表示匹配度越高
+//   - same:       是否判定为相同 API（相似度 >= 置信度阈值时为 true）
+//   - err:        错误信息
+func (t *Tree) MatchTransport(tran *Transport, cfg *CompareSimilarityConfig) (meta *api.HttpApiMeta, similarity *big.Float, same bool, err error) {
+	var node *Node
+	node, similarity, same, err = t.matchTransport(
+		tran,
+		cfg,
+	)
+	if err != nil {
+		return
+	}
+	if node == nil {
+		return
+	}
+	meta, err = node.Parent.apiMeta(t.Batch())
+	return
+}
+
+// appendTransport 将流量数据添加至 API 树内。
+// 该方法只能通过根节点调用。
+//
+// 添加流程：
+//  1. 匹配或创建租户节点
+//  2. 提取端点，在租户节点下匹配或创建端点节点
+//  3. 逐段匹配或创建段节点
+//  4. 匹配或创建方法节点
+//  5. 匹配或创建状态码节点
+//  6. 匹配或创建查询参数名集合节点
+//  7. 匹配或创建请求头名集合节点
+//  8. 匹配或创建响应头名集合节点
+//
+// 租户为空的流量不符合数据规范，直接跳过、不创建任何节点（包括租户节点）。
+//
+// 状态码节点下的参数类子节点只有名称集合节点：变体是参数名/头名，
+// 不引入具体取值，避免取值波动污染相似度特征。
+//
+// 对于已存在的节点，会调用 setVariant 更新命中信息和变体位图。
+func (t *Tree) appendTransport(tran *Transport) error {
+	if tran.Tenant == "" {
+		return nil
+	}
+	endpoint, err := ExtractHttpEndpoint(tran.UrlParsed)
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	prevNode := t.root
+	if _, rawStr, node := prevNode.matchChild(N_TENANT, tran.Tenant); node == nil {
+		tenantNode := newTenantNode(prevNode, tran.Tenant, tran.ReqTime)
+		if err := prevNode.setChild(tenantNode); err != nil {
+			return errors.WithStack(err)
+		}
+		prevNode = tenantNode
+	} else {
+		node.setVariant(rawStr, tran.ReqTime)
+		prevNode = node
+	}
+	if _, rawStr, node := prevNode.matchChild(N_ENDPOINT, endpoint); node == nil {
+		endpointNode := newEndpointNode(prevNode, endpoint, tran.ReqTime)
+		if err := prevNode.setChild(endpointNode); err != nil {
+			return errors.WithStack(err)
+		}
+		prevNode = endpointNode
+	} else {
+		node.setVariant(rawStr, tran.ReqTime)
+		prevNode = node
+	}
+	if purePath := strings.Trim(tran.UrlParsed.Path, "/"); purePath != "" {
+		segments := strings.SplitSeq(purePath, "/")
+		for segment := range segments {
+			if _, rawStr, node := prevNode.matchChild(N_SEGMENT, segment); node == nil {
+				segmentNode := newSegmentNode(prevNode, V_FIX, segment, tran.ReqTime, 1)
+				if err := prevNode.setChild(segmentNode); err != nil {
+					return errors.WithStack(err)
+				}
+				prevNode = segmentNode
+			} else {
+				node.setVariant(rawStr, tran.ReqTime)
+				prevNode = node
+			}
+		}
+	}
+	if _, rawStr, node := prevNode.matchChild(N_METHOD, tran.Method); node == nil {
+		methodNode := newMethodNode(prevNode, tran.Method, tran.ReqTime)
+		if err := prevNode.setChild(methodNode); err != nil {
+			return errors.WithStack(err)
+		}
+		prevNode = methodNode
+	} else {
+		node.setVariant(rawStr, tran.ReqTime)
+		prevNode = node
+	}
+	if _, rawStr, node := prevNode.matchChild(N_RSP_STATUS_CODE, strconv.FormatUint(tran.StatusCode, 10)); node == nil {
+		statusCodeNode := newRspStatusCodeNode(prevNode, tran.StatusCode, tran.ReqTime)
+		if err := prevNode.setChild(statusCodeNode); err != nil {
+			return errors.WithStack(err)
+		}
+		prevNode = statusCodeNode
+	} else {
+		node.setVariant(rawStr, tran.ReqTime)
+		prevNode = node
+	}
+	if err := prevNode.upsertNameSet(N_QUERY, ANY_QUERIES, paramNames(tran.UrlParsed.Query()), tran.ReqTime); err != nil {
+		return errors.WithStack(err)
+	}
+	if err := prevNode.upsertNameSet(N_REQ_HEADER, ANY_REQ_HEADERS, tran.ReqHeaderNames, tran.ReqTime); err != nil {
+		return errors.WithStack(err)
+	}
+	if err := prevNode.upsertNameSet(N_RSP_HEADER, ANY_RSP_HEADERS, tran.RspHeaderNames, tran.ReqTime); err != nil {
+		return errors.WithStack(err)
+	}
+	return nil
+}
+
+// AppendTransports 从通道中批量读取 HTTP 流量数据并追加到 API 树中。
+// 每条流量会被添加到其租户子树中对应的节点路径上，若节点不存在则自动创建；
+// 租户为空的流量直接跳过，不建任何节点。
+//
+// 在追加过程中，方法会：
+//  1. 先调用 clearChildTimeout 清除超过超时时间且命中次数低于阈值的过期节点，
+//     避免嗅探流量不断创建新节点导致树无限膨胀
+//  2. 每处理 AppendMergeInterval 条流量后，触发一次 merge 操作，
+//     将相似的段节点合并，归纳出更加精准的 API 路径模板
+//
+// 参数：
+//   - c:   提供流量数据的只读通道
+//   - cfg: 相似度比较配置，控制合并行为和清理策略
+//
+// 返回值：
+//   - error: 追加过程中遇到的任何错误
+func (t *Tree) AppendTransports(c <-chan *Transport, cfg *CompareSimilarityConfig) error {
+	var interval uint64 = 0
+	if err := t.root.clearChildTimeout(cfg); err != nil {
+		return errors.WithStack(err)
+	}
+	for tran := range c {
+		interval += 1
+		if interval > cfg.AppendMergeInterval {
+			interval = 0
+			if err := t.root.merge(cfg); err != nil {
+				return errors.WithStack(err)
+			}
+		}
+		if err := t.appendTransport(tran); err != nil {
+			return errors.WithStack(err)
+		}
+	}
+	return nil
+}
+
+// GenerateNode 遍历 API 树的所有节点并通过通道输出。
+// 节点按照 currentFirstWalk（当前节点优先）的顺序生成，
+// 即先输出父节点，再输出子节点。
+//
+// 该方法通常用于将 API 树的节点数据持久化到数据库（如 ClickHouse）。
+// 调用方负责在读取完毕后关闭通道。
+//
+// 参数：
+//   - c: 用于输出节点的只写通道
+//
+// 返回值：
+//   - error: 遍历过程中遇到的任何错误
+func (t *Tree) GenerateNode(c chan<- *Node) error {
+	return t.root.currentFirstWalk(func(n *Node) (bool, error) {
+		c <- n
+		return false, nil
+	})
+}
+
+// GenerateApiMeta 遍历 API 树中所有方法节点，生成 API 元信息并通过通道输出。
+// 只有类型为 N_METHOD 的节点才会生成 ApiMeta，因为每个方法节点对应一个独立的 API。
+//
+// 输出的 ApiMeta 包含：
+//   - ID: 方法节点的唯一标识
+//   - Method: HTTP 方法名（如 GET、POST）
+//   - Tenant: 该 API 所属租户
+//   - Api: 完整的 API 路径模板（如 "/api/<int>/users"），不包含租户段
+//   - Hits: 命中次数
+//   - StatusCodes: 该 API 的所有响应状态码列表
+//   - CreateTime/LastHitTime: 创建和最后命中时间
+//
+// 方法在遍历完成后会自动关闭通道。
+//
+// 参数：
+//   - c: 用于输出 API 元信息的只写通道
+//
+// 返回值：
+//   - error: 遍历过程中遇到的任何错误
+func (t *Tree) GenerateApiMeta(c chan<- *api.HttpApiMeta) error {
+	defer close(c)
+	batch := t.Batch()
+	return t.root.currentFirstWalk(func(n *Node) (bool, error) {
+		if n.NType != N_METHOD {
+			return false, nil
+		}
+		meta, err := n.apiMeta(batch)
+		if err != nil {
+			return true, errors.WithStack(err)
+		}
+		c <- meta
+		return true, nil
+	})
+}
+
+// SetBatch 将树的批次时间设置为给定时间。
+// 批次号由该时间按小时换算，用于把一次学习结果显式落到目标批次
+// （如加载上一批次树后，把本次追加学习的结果写回下一批次）。
+func (t *Tree) SetBatch(now time.Time) {
+	t.batch = now
+}

@@ -73,6 +73,10 @@ func CoreModels() []any {
 		&aimodel.PeriodicReportPlan{},
 		&aimodel.PeriodicReportRun{},
 		&aimodel.PeriodicReportPlanWatch{},
+		&apimodel.HttpApiMetaHead{},
+		&apimodel.HttpApiNodeHead{},
+		&apimodel.HttpApiMetaHeadStaging{},
+		&apimodel.HttpApiNodeHeadStaging{},
 	}
 }
 

@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS tenants (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    name VARCHAR(32) NOT NULL UNIQUE,
+    name VARCHAR(32) NOT NULL UNIQUE CHECK (name <> ''),
     description VARCHAR(256),
     -- 生命周期状态：active（正常可用）/ suspended（已暂停，请求在鉴权前被拒绝）。
     -- 停用是可逆的租户级停用：数据保留，恢复后立即可用。只登记这两态——归档与保留期
@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS users (
     -- 租户被删除时由 ON DELETE SET NULL 自动清空，避免账号残留一个已不存在的偏好。
     -- 用 SET NULL 而非 RESTRICT：偏好不应阻止租户删除；用 SET NULL 而非 CASCADE：
     -- 级联删除会连带删掉账号。
-    current_tenant VARCHAR(32) REFERENCES tenants (name) ON DELETE SET NULL
+    current_tenant VARCHAR(32) REFERENCES tenants (name) ON DELETE SET NULL CHECK (current_tenant IS NULL OR current_tenant <> '')
 );
 
 COMMENT ON COLUMN users.id IS 'the primary key of the user';
@@ -88,8 +88,8 @@ CREATE TABLE IF NOT EXISTS tenant_invitations (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     tenant_name VARCHAR(32) NOT NULL REFERENCES tenants (name) ON DELETE CASCADE,
-    code VARCHAR(64) NOT NULL UNIQUE,
-    group_name VARCHAR(32) NOT NULL,
+    code VARCHAR(64) NOT NULL UNIQUE CHECK (code <> ''),
+    group_name VARCHAR(32) NOT NULL CHECK (group_name <> ''),
     invited_union_id UUID,
     expires_at TIMESTAMPTZ,
     used_at TIMESTAMPTZ,
@@ -138,8 +138,8 @@ CREATE TABLE IF NOT EXISTS groups (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    owner_tenant VARCHAR(64) NOT NULL DEFAULT 'system',
-    name VARCHAR(32) NOT NULL,
+    owner_tenant VARCHAR(64) NOT NULL DEFAULT 'system' CHECK (owner_tenant <> ''),
+    name VARCHAR(32) NOT NULL CHECK (name <> ''),
     description VARCHAR(256),
     builtin BOOLEAN NOT NULL DEFAULT false
 );
@@ -281,8 +281,8 @@ CREATE TABLE IF NOT EXISTS roles (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    owner_tenant VARCHAR(64) NOT NULL DEFAULT 'system',
-    name VARCHAR(32) NOT NULL,
+    owner_tenant VARCHAR(64) NOT NULL DEFAULT 'system' CHECK (owner_tenant <> ''),
+    name VARCHAR(32) NOT NULL CHECK (name <> ''),
     description VARCHAR(256) NOT NULL DEFAULT '',
     builtin BOOLEAN NOT NULL DEFAULT false
 );
@@ -1384,7 +1384,101 @@ COMMENT ON COLUMN periodic_report_plan_watches.user_id IS 'the watching user id'
 COMMENT ON COLUMN periodic_report_plan_watches.tenant_name IS 'the tenant the watched periodic report plan belongs to';
 COMMENT ON COLUMN periodic_report_plan_watches.plan_id IS 'the watched periodic report plan id';
 
+-- ---------------------------------------------------------------------------
+-- API 树 head 快照
+-- head 只保留最新一份完整树与元信息。学习流程在单事务内 DELETE + 批量 INSERT
+-- 原子替换，读方在 REPEATABLE READ 只读事务中获得一致快照，写入不会阻塞读取。
+-- 历史批次表（http_api_nodes / http_api_meta）仍留在 ClickHouse raw 库。
+-- variants 用 BYTEA：位图原始字节可能包含 0x00，不能用 TEXT。
+-- status_codes 用 JSONB：GORM 会把 []int64 展开成逐个占位符，无法直接编码为 BIGINT[]。
+CREATE TABLE IF NOT EXISTS http_api_nodes_head (
+    batch INTEGER NOT NULL,
+    id UUID NOT NULL,
+    parent UUID NOT NULL,
+    sequence INTEGER NOT NULL,
+    n_type BIGINT NOT NULL,
+    v_type BIGINT NOT NULL,
+    key TEXT NOT NULL,
+    depth BIGINT NOT NULL,
+    hits BIGINT NOT NULL,
+    variants BYTEA NOT NULL,
+    create_time TIMESTAMPTZ NOT NULL,
+    last_hit_time TIMESTAMPTZ NOT NULL,
+    childs_popularity_n TEXT NOT NULL,
+    childs_popularity_line_sum TEXT NOT NULL,
+    childs_popularity_square_sum TEXT NOT NULL,
+    childs_dispersion_n TEXT NOT NULL,
+    childs_dispersion_line_sum TEXT NOT NULL,
+    childs_dispersion_square_sum TEXT NOT NULL,
+    childs_concentration_n TEXT NOT NULL,
+    childs_concentration_line_sum TEXT NOT NULL,
+    childs_concentration_square_sum TEXT NOT NULL
+);
+
+COMMENT ON COLUMN http_api_nodes_head.batch IS 'the hour batch the API node belongs to';
+COMMENT ON COLUMN http_api_nodes_head.id IS 'the id of the API node';
+COMMENT ON COLUMN http_api_nodes_head.parent IS 'the parent id of the API node';
+COMMENT ON COLUMN http_api_nodes_head.sequence IS 'the preorder sequence of the API node, used to rebuild the tree';
+COMMENT ON COLUMN http_api_nodes_head.n_type IS 'the node type of the API node';
+COMMENT ON COLUMN http_api_nodes_head.v_type IS 'the value type of the API node';
+COMMENT ON COLUMN http_api_nodes_head.key IS 'the key of the API node';
+COMMENT ON COLUMN http_api_nodes_head.depth IS 'the depth of the API node in the tree';
+COMMENT ON COLUMN http_api_nodes_head.hits IS 'the hit count of the API node';
+COMMENT ON COLUMN http_api_nodes_head.variants IS 'the bitmap bytes of the API node variants';
+COMMENT ON COLUMN http_api_nodes_head.create_time IS 'the time the API node is created';
+COMMENT ON COLUMN http_api_nodes_head.last_hit_time IS 'the time of the last hit of the API node';
+COMMENT ON COLUMN http_api_nodes_head.childs_popularity_n IS 'the count of the children popularity statistics of the node';
+COMMENT ON COLUMN http_api_nodes_head.childs_popularity_line_sum IS 'the line sum of the children popularity statistics of the node';
+COMMENT ON COLUMN http_api_nodes_head.childs_popularity_square_sum IS 'the square sum of the children popularity statistics of the node';
+COMMENT ON COLUMN http_api_nodes_head.childs_dispersion_n IS 'the count of the children dispersion statistics of the node';
+COMMENT ON COLUMN http_api_nodes_head.childs_dispersion_line_sum IS 'the line sum of the children dispersion statistics of the node';
+COMMENT ON COLUMN http_api_nodes_head.childs_dispersion_square_sum IS 'the square sum of the children dispersion statistics of the node';
+COMMENT ON COLUMN http_api_nodes_head.childs_concentration_n IS 'the count of the children concentration statistics of the node';
+COMMENT ON COLUMN http_api_nodes_head.childs_concentration_line_sum IS 'the line sum of the children concentration statistics of the node';
+COMMENT ON COLUMN http_api_nodes_head.childs_concentration_square_sum IS 'the square sum of the children concentration statistics of the node';
+
+-- sequence 为 LoadToTree 的前序遍历顺序；batch 为 HeadBatch 取最新批次的条件。
+CREATE INDEX IF NOT EXISTS idx_http_api_nodes_head_sequence ON http_api_nodes_head (sequence);
+CREATE INDEX IF NOT EXISTS idx_http_api_nodes_head_batch ON http_api_nodes_head (batch);
+
+CREATE TABLE IF NOT EXISTS http_api_meta_head (
+    batch INTEGER NOT NULL,
+    tenant VARCHAR(64) NOT NULL CHECK (tenant <> ''),
+    id UUID NOT NULL,
+    method VARCHAR(16) NOT NULL CHECK (method <> ''),
+    api TEXT NOT NULL CHECK (api <> ''),
+    hits BIGINT NOT NULL,
+    status_codes JSONB NOT NULL,
+    create_time TIMESTAMPTZ NOT NULL,
+    last_hit_time TIMESTAMPTZ NOT NULL
+);
+
+COMMENT ON COLUMN http_api_meta_head.batch IS 'the hour batch the API meta belongs to';
+COMMENT ON COLUMN http_api_meta_head.tenant IS 'the tenant the API meta belongs to';
+COMMENT ON COLUMN http_api_meta_head.id IS 'the id of the API meta';
+COMMENT ON COLUMN http_api_meta_head.method IS 'the HTTP method of the API';
+COMMENT ON COLUMN http_api_meta_head.api IS 'the API path';
+COMMENT ON COLUMN http_api_meta_head.hits IS 'the hit count of the API';
+COMMENT ON COLUMN http_api_meta_head.status_codes IS 'the response status codes of the API, stored as a JSON array';
+COMMENT ON COLUMN http_api_meta_head.create_time IS 'the time the API meta is created';
+COMMENT ON COLUMN http_api_meta_head.last_hit_time IS 'the time of the last hit of the API';
+
+CREATE INDEX IF NOT EXISTS idx_http_api_meta_head_batch ON http_api_meta_head (batch);
+CREATE INDEX IF NOT EXISTS idx_http_api_meta_head_api ON http_api_meta_head (api);
+
+-- staging 与 head 同构：写入期间读方只访问 head，staging 没有读者，可安全先 TRUNCATE；
+-- 写完后用一个只含 ALTER TABLE RENAME 的短事务交换两张表，读者最多被阻塞毫秒级。
+-- 交换后 staging 中保存上一份快照，随即清空以释放磁盘，因此不会产生 dead tuple 碎片。
+CREATE TABLE IF NOT EXISTS http_api_nodes_head_staging (LIKE http_api_nodes_head INCLUDING ALL);
+CREATE TABLE IF NOT EXISTS http_api_meta_head_staging (LIKE http_api_meta_head INCLUDING ALL);
+
 -- +goose Down
+-- API 树 head 快照（创建于 Up 末尾，先于其它表删除）。
+DROP TABLE IF EXISTS http_api_nodes_head_staging;
+DROP TABLE IF EXISTS http_api_meta_head_staging;
+DROP TABLE IF EXISTS http_api_meta_head;
+DROP TABLE IF EXISTS http_api_nodes_head;
+
 -- 旧架构残留表（已从当前 schema 移除，见 docs/curated/explanation/agent-architecture.md）：
 -- 早期版本创建的开发库可能仍保留这些表，且其外键指向 agent_messages / agent_live_runs /
 -- agent_sessions / agent_skills / users / tenants；不先删除会使后续 DROP TABLE 因

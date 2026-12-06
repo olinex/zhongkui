@@ -34,6 +34,8 @@
 - [tools 参考](internal/ai/tools.md) — 来源 `zhongkuisec.com/zhongkui/internal/ai/tools`
 - [mcp 参考](internal/ai/tools/mcp.md) — 来源 `zhongkuisec.com/zhongkui/internal/ai/tools/mcp`
 - [turns 参考](internal/ai/turns.md) — 来源 `zhongkuisec.com/zhongkui/internal/ai/turns`
+- [http 参考](internal/apitree/http.md) — 来源 `zhongkuisec.com/zhongkui/internal/apitree/http`
+- [recognizer 参考](internal/apitree/recognizer.md) — 来源 `zhongkuisec.com/zhongkui/internal/apitree/recognizer`
 - [bench 参考](internal/benchmark/capture.md) — 来源 `zhongkuisec.com/zhongkui/internal/benchmark/capture`
 - [capture 参考](internal/capture.md) — 来源 `zhongkuisec.com/zhongkui/internal/capture`
 - [totel 参考](internal/capture/totel.md) — 来源 `zhongkuisec.com/zhongkui/internal/capture/totel`
@@ -130,6 +132,7 @@
 - [totel 参考](internal/reporter/totel.md) — 来源 `zhongkuisec.com/zhongkui/internal/reporter/totel`
 - [tagengine 参考](internal/tagengine.md) — 来源 `zhongkuisec.com/zhongkui/internal/tagengine`
 - [worker 参考](internal/worker.md) — 来源 `zhongkuisec.com/zhongkui/internal/worker`
+- [apitree 参考](internal/worker/handlers/apitree.md) — 来源 `zhongkuisec.com/zhongkui/internal/worker/handlers/apitree`
 - [base 参考](internal/worker/handlers/base.md) — 来源 `zhongkuisec.com/zhongkui/internal/worker/handlers/base`
 - [knowledge 参考](internal/worker/handlers/knowledge.md) — 来源 `zhongkuisec.com/zhongkui/internal/worker/handlers/knowledge`
 - [mail 参考](internal/worker/handlers/mail.md) — 来源 `zhongkuisec.com/zhongkui/internal/worker/handlers/mail`

@@ -195,7 +195,7 @@
 
 
 <a name="Capitalize"></a>
-## func [Capitalize](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L182>)
+## func [Capitalize](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L190>)
 
 ```go
 func Capitalize(s string) string
@@ -1234,7 +1234,7 @@ func NewNilHexUUIDv4() HexUUID
 NewNilHexUUIDv4 返回一个全零（nil）的 HexUUID。
 
 <a name="HexUUID.GormDBDataType"></a>
-### func \(HexUUID\) [GormDBDataType](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L125>)
+### func \(HexUUID\) [GormDBDataType](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L133>)
 
 ```go
 func (h HexUUID) GormDBDataType(db *database.DB, field *schema.Field) string
@@ -1306,7 +1306,7 @@ func (h HexUUID) Value() (driver.Value, error)
 Value 实现 driver.Valuer，返回 UUID 字符串以写入数据库。
 
 <a name="HexUUIDs"></a>
-## type [HexUUIDs](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L140>)
+## type [HexUUIDs](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L148>)
 
 HexUUIDs 是 HexUUID 的切片类型，实现 sql.Scanner 与 driver.Valuer， 用于 ClickHouse Array\(UUID\)（驱动返回 \[\]uuid.UUID）与 PostgreSQL JSONB （JSON 数组文本）之间的双向转换；JSON 序列化行为与 \[\]HexUUID 完全一致 （元素各自按 UUID 字符串编码）。
 
@@ -1315,7 +1315,7 @@ type HexUUIDs []HexUUID
 ```
 
 <a name="HexUUIDs.GormDataType"></a>
-### func \(HexUUIDs\) [GormDataType](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L177>)
+### func \(HexUUIDs\) [GormDataType](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L185>)
 
 ```go
 func (HexUUIDs) GormDataType() string
@@ -1324,7 +1324,7 @@ func (HexUUIDs) GormDataType() string
 GormDataType 实现 GormDataTypeInterface，返回 string 占位类型， 使 GORM 不将该字段当作关联关系解析（切片字段默认会被当作 has\-many 关联尝试解析）； 实际列类型由字段 gorm tag 的 type 显式指定（如 Array\(UUID\) / JSONB）。
 
 <a name="HexUUIDs.Scan"></a>
-### func \(\*HexUUIDs\) [Scan](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L144>)
+### func \(\*HexUUIDs\) [Scan](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L152>)
 
 ```go
 func (h *HexUUIDs) Scan(value any) error
@@ -1333,7 +1333,7 @@ func (h *HexUUIDs) Scan(value any) error
 Scan 实现 sql.Scanner，支持 ClickHouse Array\(UUID\)（\[\]uuid.UUID）、 JSON 数组文本（\[\]byte / string，如 PostgreSQL JSONB 经驱动返回）与 nil。
 
 <a name="HexUUIDs.Value"></a>
-### func \(HexUUIDs\) [Value](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L166>)
+### func \(HexUUIDs\) [Value](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L174>)
 
 ```go
 func (h HexUUIDs) Value() (driver.Value, error)

@@ -25,7 +25,7 @@
 
 
 <a name="HttpTransportDetailGet"></a>
-## func [HttpTransportDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L932>)
+## func [HttpTransportDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L954>)
 
 ```go
 func HttpTransportDetailGet(c *gin.Context, deps views.Deps)
@@ -34,7 +34,7 @@ func HttpTransportDetailGet(c *gin.Context, deps views.Deps)
 HttpTransportDetailGet 处理 HTTP 传输详情查询请求 以中间件租户 \+ id 精确定位单条记录；列表投影后行详情/收藏样例/堆栈下钻等 消费方经此接口补齐全量字段
 
 <a name="HttpTransportListGet"></a>
-## func [HttpTransportListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L536>)
+## func [HttpTransportListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L550>)
 
 ```go
 func HttpTransportListGet(c *gin.Context, deps views.Deps)
@@ -43,7 +43,7 @@ func HttpTransportListGet(c *gin.Context, deps views.Deps)
 HttpTransportListGet 处理 HTTP 传输列表查询请求 通过 HttpTransportListGetSearchIn 应用过滤、排序与分页，查询 raw 库（ClickHouse）中的传输数据， 以局部扫描容器承载 gorm 模型与 total 列，再映射为独立 Out 结构（含全部字段）
 
 <a name="HttpTransportStackListGet"></a>
-## func [HttpTransportStackListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L593>)
+## func [HttpTransportStackListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L607>)
 
 ```go
 func HttpTransportStackListGet(c *gin.Context, deps views.Deps)
@@ -97,7 +97,7 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 RegisterRoutes 注册 /api/v1/traffic 原始流量审计接口路由。
 
 <a name="HttpTransportDetailGetIn"></a>
-## type [HttpTransportDetailGetIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L924-L927>)
+## type [HttpTransportDetailGetIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L946-L949>)
 
 HttpTransportDetailGetIn HTTP 传输详情查询入参 按中间件租户 \+ 行唯一 ID 精确查询单条 HTTP 传输记录
 
@@ -109,7 +109,7 @@ type HttpTransportDetailGetIn struct {
 ```
 
 <a name="HttpTransportListGetListItemOut"></a>
-## type [HttpTransportListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L24-L489>)
+## type [HttpTransportListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L24-L503>)
 
 HttpTransportListGetListItemOut HTTP 传输列表输出项 独立扁平结构体，逐一镜像 network.HttpTransport 的全部顶层 json 字段 （body 已转存 S3，单条返回字节量可控），BaseTotalOut 承接 COUNT\(\*\) OVER\(\) 的总数
 
@@ -542,6 +542,11 @@ type HttpTransportListGetListItemOut struct {
     RspHdrXRunTime string `json:"rspHdrXRunTime"`
     // RspHdrContentMD5 响应体 MD5 摘要
     RspHdrContentMD5 string `json:"rspHdrContentMd5"`
+    // ---- HttpExtraHeaders ----
+    // ReqExtraHeaders 宽表未覆盖的请求头（加密存储，明文为 JSON 对象：头名 -> 全部取值）
+    ReqExtraHeaders *serializer.Crypto `json:"reqExtraHeaders" form:"kind=crypto"`
+    // RspExtraHeaders 宽表未覆盖的响应头（加密存储，明文为 JSON 对象：头名 -> 全部取值）
+    RspExtraHeaders *serializer.Crypto `json:"rspExtraHeaders" form:"kind=crypto"`
     // ---- HttpFingerprint ----
     // Browser 浏览器指纹
     Browser string `json:"fpHttpBrowser"`
@@ -555,6 +560,15 @@ type HttpTransportListGetListItemOut struct {
     Language string `json:"fpHttpLanguage"`
     // DeviceGuess 设备类别猜测
     DeviceGuess string `json:"fpDeviceGuess"`
+    // ---- ApiMeta ----
+    // ApiID 识别到的 API 方法节点唯一标识，未识别时为空
+    ApiID serializer.HexUUID `json:"apiID"`
+    // Api 识别到的 API 路径模板（含端点），未识别时为空
+    Api string `json:"api"`
+    // ApiConfidence 识别置信度（0~1），未识别时为 0
+    ApiConfidence float64 `json:"apiConfidence"`
+    // ApiBatch 识别所依据的 API 树批次，用于关联 http_api_nodes / http_api_meta
+    ApiBatch uint32 `json:"apiBatch"`
     // ---- AppTailer ----
     // ClientConsumed 客户端方向已消费字节数
     ClientConsumed uint64 `json:"clientConsumed"`
@@ -583,7 +597,7 @@ type HttpTransportListGetListItemOut struct {
 ```
 
 <a name="NewHttpTransportListGetListItemOut"></a>
-### func [NewHttpTransportListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L647>)
+### func [NewHttpTransportListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L661>)
 
 ```go
 func NewHttpTransportListGetListItemOut(p *network.HttpTransport) *HttpTransportListGetListItemOut
@@ -925,7 +939,7 @@ type LayerInfoOut struct {
 ```
 
 <a name="NetworkStackListGetListItemOut"></a>
-## type [NetworkStackListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L494-L531>)
+## type [NetworkStackListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L508-L545>)
 
 NetworkStackListGetListItemOut 网络堆栈列表输出项 独立扁平结构体，逐一镜像 network.NetworkStack 的全部顶层 json 字段 （含载荷字节偏移），BaseTotalOut 承接 COUNT\(\*\) OVER\(\) 的总数
 

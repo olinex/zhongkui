@@ -135,7 +135,7 @@ var ErrSampleNotProvisioned = errors.New("no validation samples provisioned for 
 ```
 
 <a name="AllDimensions"></a>
-## func [AllDimensions](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L153>)
+## func [AllDimensions](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L154>)
 
 ```go
 func AllDimensions() []string
@@ -195,7 +195,7 @@ func DescribeConfig() config.ConfigDescriptions
 DescribeConfig 返回标签引擎配置的结构化描述信息。
 
 <a name="Dimensions"></a>
-## func [Dimensions](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L142>)
+## func [Dimensions](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L143>)
 
 ```go
 func Dimensions(typeKey string) []string
@@ -213,7 +213,7 @@ func EnsureModelSamples(ctx context.Context, db *database.DB, tenant, typeKey st
 EnsureModelSamples 确保目标模型在指定租户下已有系统样例，无样例时懒供给并落库， 返回最新样例列表。 懒供给内容：模型零值实例经 BuildInput 得到的输入文档 JSON，作为 name="default" 的样例； 模型有预置样例（如 HttpTransport 的 http\-example）时一并供给。 每个租户各自懒供给，样例归属租户，租户间相互隔离。 并发幂等：插入遇唯一约束冲突（uq\_tag\_rule\_samples\_tenant\_name\_model\_name）时 忽略错误后重查，保证不重复。 未注册模型返回 ErrModelNotRegistered。
 
 <a name="IsRegistered"></a>
-## func [IsRegistered](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L125>)
+## func [IsRegistered](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L126>)
 
 ```go
 func IsRegistered(typeKey string) bool
@@ -240,7 +240,7 @@ func MergeRevealFields(ruleFields [][]string) []string
 MergeRevealFields 返回多组规则声明的 crypto.reveal 字段并集（去重升序）。 规则组即「租户 \+ 目标模型」，组内声明在写入期均已按同一租户授权， 求值期以并集作为该组的解密范围。
 
 <a name="ModelKey"></a>
-## func [ModelKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L112>)
+## func [ModelKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L113>)
 
 ```go
 func ModelKey(typeKey string) string
@@ -249,7 +249,7 @@ func ModelKey(typeKey string) string
 ModelKey 返回目标模型类型键的短展示键（camelCase），作为该模型枚举 Option.Key 的唯一来源。 取类型键（pkgpath.TypeName）末段并将首字母转小写（如 …HttpTransport → httpTransport）； 对已是枚举键的输入幂等（不含 \`.\` 时回退原串再转小驼峰），因此可安全处理 完整类型键 / 枚举键两种入参。与前端 modelTypeKeyToI18nKey 保持同一推导规则，前后端单源一致。
 
 <a name="MustTypeKey"></a>
-## func [MustTypeKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L100>)
+## func [MustTypeKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L101>)
 
 ```go
 func MustTypeKey(target any) string
@@ -267,7 +267,7 @@ func NewTargetInstance(typeKey string) (any, error)
 NewTargetInstance 基于类型键创建目标模型的新实例（指针）。 供样例反序列化等复用注册目标类型信息的场景使用；未注册模型返回 ErrModelNotRegistered。
 
 <a name="Register"></a>
-## func [Register](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L63>)
+## func [Register](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L64>)
 
 ```go
 func Register(target Target)
@@ -294,7 +294,7 @@ func TranslateExpression(expr string) (clause.Expression, error)
 TranslateExpression 将标签组合布尔表达式翻译为 GORM clause 表达式树。 每个标签标识符转换为 clause.Expr\{SQL: "has\(tags, ?\)", Vars: \[label\]\}， AND/OR/NOT/括号分别由 clause.And/clause.Or/clause.Not 与嵌套表达式表达， 括号渲染与参数绑定均由 GORM 负责，无需手工拼接 SQL 片段。
 
 <a name="TypeKey"></a>
-## func [TypeKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L85>)
+## func [TypeKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L86>)
 
 ```go
 func TypeKey(target any) (string, error)
@@ -303,7 +303,7 @@ func TypeKey(target any) (string, error)
 TypeKey 计算目标模型实例的类型键。 类型键格式为 pkgpath.TypeName（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）， 作为数据库规则的模型分组标识（TagRule.Model 等模型字段的取值）。 指针自动解引用。可打标模型须在全局注册表（见 registry.go）中登记。
 
 <a name="TypeKeys"></a>
-## func [TypeKeys](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L172>)
+## func [TypeKeys](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L173>)
 
 ```go
 func TypeKeys() []string
@@ -987,7 +987,7 @@ type Target struct {
 ```
 
 <a name="TargetInfo"></a>
-### func [TargetInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L131>)
+### func [TargetInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L132>)
 
 ```go
 func TargetInfo(typeKey string) (*Target, bool)

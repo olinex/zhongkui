@@ -28,7 +28,11 @@
 ### api
 
 - [`http_api_meta`](./api/http_api_meta.md) — HttpApiMeta 表示接口访问的元信息聚合记录。
+- [`http_api_meta_head`](./api/http_api_meta_head.md) — HttpApiMetaHead 是 API 元信息在 PostgreSQL 中的 head 快照记录。
+- [`http_api_meta_head_staging`](./api/http_api_meta_head_staging.md) — HttpApiMetaHeadStaging 是 HttpApiMetaHead 的写入缓冲区，结构与 head 完全一致。
 - [`http_api_nodes`](./api/http_api_nodes.md) — HttpApiNode 表示接口路径按分段构建的节点树中的单个节点记录。
+- [`http_api_nodes_head`](./api/http_api_nodes_head.md) — HttpApiNodeHead 是 API 树节点在 PostgreSQL 中的 head 快照记录。
+- [`http_api_nodes_head_staging`](./api/http_api_nodes_head_staging.md) — HttpApiNodeHeadStaging 是 HttpApiNodeHead 的写入缓冲区，结构与 head 完全一致。
 ### core
 
 - [`access_key_tenants`](./core/access_key_tenants.md) — AccessKeyTenant 表示访问密钥与租户的绑定关系（多对多）。
@@ -53,7 +57,7 @@
 - [`users`](./core/users.md) — User 表示系统用户实体 该结构体映射到数据库中的用户表，包含用户的基本信息和认证凭据
 ### network
 
-- [`http_transports`](./network/http_transports.md) — HttpTransport 表示HTTP传输层信息 完整的HTTP传输数据模型，组合了所有HTTP相关的元数据和内容信息 该结构体对应数据库中的http_transport表，用于存储完整的HTTP会话数据  结构组成:   - BaseMeta:             基础元数据，包含租户、捕获器、版本和会话ID   - TimestampMeta:        时间元数据，包含采集时间与入库时间   - TraceMeta:            跟踪元数据，包含链路追踪 ID   - HttpBase:             HTTP基础信息，包含客户端/服务器IP端口、协议版本与 TCP 流标识   - TcpFingerprint:       TCP指纹信息，包含客户端/服务端OS、签名与MTU特征   - HttpURI:              HTTP URI信息，包含URL的各个组成部分   - HttpResponseLine:     HTTP响应行信息，包含响应状态码、原因短语与响应协议版本   - HttpTiming:           HTTP时序信息，包含请求/响应耗时、TTFB 与事务总耗时   - HttpRequestBody:      HTTP请求正文信息，包含请求方法、主体和长度信息   - HttpRequestHeaders:   HTTP请求头信息，以宽表形式存储所有标准请求头字段   - HttpResponseBody:     HTTP响应正文信息，包含响应主体和长度信息   - HttpResponseHeaders:  HTTP响应头信息，以宽表形式存储所有标准响应头字段   - HttpFingerprint:      Http指纹信息，包含浏览器、服务端与设备类别猜测   - AppTailer:            应用层尾部信息，包含双向消费字节数与载荷偏移   - TagsMeta:             风险标签元数据  使用场景:   - HTTP流量分析和监控   - Web应用性能分析   - API调用追踪和调试   - 安全审计和入侵检测
+- [`http_transports`](./network/http_transports.md) — HttpTransport 表示HTTP传输层信息 完整的HTTP传输数据模型，组合了所有HTTP相关的元数据和内容信息 该结构体对应数据库中的http_transport表，用于存储完整的HTTP会话数据  结构组成:   - BaseMeta:             基础元数据，包含租户、捕获器、版本和会话ID   - TimestampMeta:        时间元数据，包含采集时间与入库时间   - TraceMeta:            跟踪元数据，包含链路追踪 ID   - HttpBase:             HTTP基础信息，包含客户端/服务器IP端口、协议版本与 TCP 流标识   - TcpFingerprint:       TCP指纹信息，包含客户端/服务端OS、签名与MTU特征   - HttpURI:              HTTP URI信息，包含URL的各个组成部分   - HttpResponseLine:     HTTP响应行信息，包含响应状态码、原因短语与响应协议版本   - HttpTiming:           HTTP时序信息，包含请求/响应耗时、TTFB 与事务总耗时   - HttpRequestBody:      HTTP请求正文信息，包含请求方法、主体和长度信息   - HttpRequestHeaders:   HTTP请求头信息，以宽表形式存储所有标准请求头字段   - HttpResponseBody:     HTTP响应正文信息，包含响应主体和长度信息   - HttpResponseHeaders:  HTTP响应头信息，以宽表形式存储所有标准响应头字段   - HttpExtraHeaders:     宽表未覆盖的剩余请求/响应头，以 JSON 对象全量留存   - HttpFingerprint:      Http指纹信息，包含浏览器、服务端与设备类别猜测   - ApiMeta:              API 识别结果，包含 API 归属与识别所依据的树批次   - AppTailer:            应用层尾部信息，包含双向消费字节数与载荷偏移   - TagsMeta:             风险标签元数据  使用场景:   - HTTP流量分析和监控   - Web应用性能分析   - API调用追踪和调试   - 安全审计和入侵检测
 - [`network_stacks`](./network/network_stacks.md) — NetworkStack 表示网络协议栈中的一个帧，包含协议类型、头部信息等。
 - [`packet_dot11s`](./network/packet_dot11s.md) — PacketDot11 表示 IEEE 802.11 链路层数据包 组合链路无关基座与 802.11 链路头部，用于存储无法继续解析内层协议的无线帧； RadioTap / Prism 首层的抓包同样装配为本模型，其抓包头保留在 layer_stack 中。
 - [`packet_ethernets`](./network/packet_ethernets.md) — PacketEthernet 表示完整的以太网数据包 该结构体组合了链路无关基座 PacketLink 与 EthernetHeaders 以太网头部信息， 用于存储和分析原始的网络数据包。

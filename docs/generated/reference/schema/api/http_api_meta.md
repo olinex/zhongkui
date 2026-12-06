@@ -16,6 +16,7 @@ HttpApiMeta 表示接口访问的元信息聚合记录。
 | 列 | 类型 | 可空 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
 | batch | UInt32 CODEC(ZSTD(3)) | 否 | - | Batch 写入批号，标识同一次写入的数据批次 |
+| tenant | LowCardinality(String) CODEC(ZSTD(3)) | 否 | - | Tenant 该 API 所属租户 |
 | id | FixedString(16) CODEC(ZSTD(3)) | 否 | - | ID 接口的唯一标识（UUID） |
 | method | LowCardinality(String) CODEC(ZSTD(3)) | 否 | - | Method HTTP 请求方法（如 GET、POST） |
 | api | String CODEC(ZSTD(3)) | 否 | - | Api 接口路径 |

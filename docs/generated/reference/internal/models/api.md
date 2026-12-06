@@ -7,8 +7,16 @@
 - [Constants](<#constants>)
 - [type HttpApiMeta](<#HttpApiMeta>)
   - [func \(m \*HttpApiMeta\) TableName\(\) string](<#HttpApiMeta.TableName>)
+- [type HttpApiMetaHead](<#HttpApiMetaHead>)
+  - [func \(m \*HttpApiMetaHead\) TableName\(\) string](<#HttpApiMetaHead.TableName>)
+- [type HttpApiMetaHeadStaging](<#HttpApiMetaHeadStaging>)
+  - [func \(m \*HttpApiMetaHeadStaging\) TableName\(\) string](<#HttpApiMetaHeadStaging.TableName>)
 - [type HttpApiNode](<#HttpApiNode>)
   - [func \(m \*HttpApiNode\) TableName\(\) string](<#HttpApiNode.TableName>)
+- [type HttpApiNodeHead](<#HttpApiNodeHead>)
+  - [func \(m \*HttpApiNodeHead\) TableName\(\) string](<#HttpApiNodeHead.TableName>)
+- [type HttpApiNodeHeadStaging](<#HttpApiNodeHeadStaging>)
+  - [func \(m \*HttpApiNodeHeadStaging\) TableName\(\) string](<#HttpApiNodeHeadStaging.TableName>)
 
 
 ## Constants
@@ -22,7 +30,7 @@ const (
 ```
 
 <a name="HttpApiMeta"></a>
-## type [HttpApiMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/http.go#L17-L34>)
+## type [HttpApiMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/http.go#L18-L37>)
 
 HttpApiMeta 表示接口访问的元信息聚合记录。
 
@@ -30,6 +38,8 @@ HttpApiMeta 表示接口访问的元信息聚合记录。
 type HttpApiMeta struct {
     // Batch 写入批号，标识同一次写入的数据批次
     Batch uint32 `gorm:"type:UInt32 CODEC(ZSTD(3))"`
+    // Tenant 该 API 所属租户
+    Tenant string `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))"`
     // ID 接口的唯一标识（UUID）
     ID  serializer.HexUUID `gorm:"type:FixedString(16) CODEC(ZSTD(3))"`
     // Method HTTP 请求方法（如 GET、POST）
@@ -48,7 +58,7 @@ type HttpApiMeta struct {
 ```
 
 <a name="HttpApiMeta.TableName"></a>
-### func \(\*HttpApiMeta\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/table_name.go#L6>)
+### func \(\*HttpApiMeta\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/table_name.go#L8>)
 
 ```go
 func (m *HttpApiMeta) TableName() string
@@ -56,8 +66,65 @@ func (m *HttpApiMeta) TableName() string
 
 TableName 返回 HttpApiMeta 对应的数据库表名。
 
+<a name="HttpApiMetaHead"></a>
+## type [HttpApiMetaHead](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/head.go#L12-L31>)
+
+HttpApiMetaHead 是 API 元信息在 PostgreSQL 中的 head 快照记录。 head 只保存最新一份完整快照，是停机恢复时元信息的权威来源。 与 ClickHouse 历史批次模型 HttpApiMeta 列语义一致，仅存储类型不同。
+
+```go
+type HttpApiMetaHead struct {
+    // Batch 写入批号，标识同一次写入的数据批次
+    Batch uint32 `gorm:"type:integer"`
+    // Tenant 该 API 所属租户
+    Tenant string `gorm:"type:varchar(64)"`
+    // ID 接口的唯一标识（UUID）
+    ID  serializer.HexUUID `gorm:"type:uuid"`
+    // Method HTTP 请求方法（如 GET、POST）
+    Method string `gorm:"type:varchar(16)"`
+    // Api 接口路径
+    Api string `gorm:"type:text"`
+    // Hits 命中次数
+    Hits int64 `gorm:"type:bigint"`
+    // StatusCodes 响应的状态码列表（JSON 数组）
+    StatusCodes []int64 `gorm:"type:jsonb;serializer:json"`
+    // CreateTime 记录首次创建时间
+    CreateTime time.Time `gorm:"type:timestamptz"`
+    // LastHitTime 最近一次命中时间
+    LastHitTime time.Time `gorm:"type:timestamptz"`
+}
+```
+
+<a name="HttpApiMetaHead.TableName"></a>
+### func \(\*HttpApiMetaHead\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/table_name.go#L18>)
+
+```go
+func (m *HttpApiMetaHead) TableName() string
+```
+
+TableName 返回 HttpApiMetaHead 对应的数据库表名（PostgreSQL head 快照）。
+
+<a name="HttpApiMetaHeadStaging"></a>
+## type [HttpApiMetaHeadStaging](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/head.go#L85-L87>)
+
+HttpApiMetaHeadStaging 是 HttpApiMetaHead 的写入缓冲区，结构与 head 完全一致。 学习流程先清空本表并写入完整快照，再与 head 交换表名，读者永远看不到写了一半的快照。 该类型用于 migrate check 的结构声明，运行期写入复用 HttpApiMetaHead 记录。
+
+```go
+type HttpApiMetaHeadStaging struct {
+    HttpApiMetaHead
+}
+```
+
+<a name="HttpApiMetaHeadStaging.TableName"></a>
+### func \(\*HttpApiMetaHeadStaging\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/table_name.go#L28>)
+
+```go
+func (m *HttpApiMetaHeadStaging) TableName() string
+```
+
+TableName 返回 HttpApiMetaHeadStaging 对应的数据库表名（head 写入缓冲区）。
+
 <a name="HttpApiNode"></a>
-## type [HttpApiNode](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/http.go#L37-L80>)
+## type [HttpApiNode](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/http.go#L40-L83>)
 
 HttpApiNode 表示接口路径按分段构建的节点树中的单个节点记录。
 
@@ -109,10 +176,91 @@ type HttpApiNode struct {
 ```
 
 <a name="HttpApiNode.TableName"></a>
-### func \(\*HttpApiNode\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/table_name.go#L11>)
+### func \(\*HttpApiNode\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/table_name.go#L13>)
 
 ```go
 func (m *HttpApiNode) TableName() string
 ```
 
 TableName 返回 HttpApiNode 对应的数据库表名。
+
+<a name="HttpApiNodeHead"></a>
+## type [HttpApiNodeHead](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/head.go#L37-L80>)
+
+HttpApiNodeHead 是 API 树节点在 PostgreSQL 中的 head 快照记录。 head 只保存最新一份完整树，是停机恢复时重建 API 树的唯一权威来源。 Variants 以 BYTEA 保存变体位图的原始字节（可能包含 0x00，不能用 TEXT）； Childs\* 以十进制大整数字符串保存。
+
+```go
+type HttpApiNodeHead struct {
+    // Batch 写入批号，标识同一次写入的数据批次
+    Batch uint32 `gorm:"type:integer"`
+    // ID 节点的唯一标识（UUID）
+    ID  serializer.HexUUID `gorm:"type:uuid"`
+    // Parent 父节点的唯一标识（UUID）
+    Parent serializer.HexUUID `gorm:"type:uuid"`
+    // Sequence 前序遍历序号，用于按序还原树结构
+    Sequence uint32 `gorm:"type:integer"`
+    // NType 节点类型
+    NType int64 `gorm:"type:bigint"`
+    // VType 节点值的类型
+    VType int64 `gorm:"type:bigint"`
+    // Key 节点键名（路径分段）
+    Key string `gorm:"type:text"`
+    // Depth 节点在树中的深度
+    Depth int64 `gorm:"type:bigint"`
+    // Hits 节点命中次数
+    Hits int64 `gorm:"type:bigint"`
+    // Variants 该节点的变体位图原始字节
+    Variants []byte `gorm:"type:bytea"`
+    // CreateTime 节点首次创建时间
+    CreateTime time.Time `gorm:"type:timestamptz"`
+    // LastHitTime 节点最近一次命中时间
+    LastHitTime time.Time `gorm:"type:timestamptz"`
+    // ChildsPopularityN 子节点热度统计的样本数
+    ChildsPopularityN string `gorm:"type:text"`
+    // ChildsPopularityLineSum 子节点热度统计的线性和
+    ChildsPopularityLineSum string `gorm:"type:text"`
+    // ChildsPopularitySquareSum 子节点热度统计的平方和
+    ChildsPopularitySquareSum string `gorm:"type:text"`
+    // ChildsDispersionN 子节点离散度统计的样本数
+    ChildsDispersionN string `gorm:"type:text"`
+    // ChildsDispersionLineSum 子节点离散度统计的线性和
+    ChildsDispersionLineSum string `gorm:"type:text"`
+    // ChildsDispersionSquareSum 子节点离散度统计的平方和
+    ChildsDispersionSquareSum string `gorm:"type:text"`
+    // ChildsConcentrationN 子节点集中度统计的样本数
+    ChildsConcentrationN string `gorm:"type:text"`
+    // ChildsConcentrationLineSum 子节点集中度统计的线性和
+    ChildsConcentrationLineSum string `gorm:"type:text"`
+    // ChildsConcentrationSquareSum 子节点集中度统计的平方和
+    ChildsConcentrationSquareSum string `gorm:"type:text"`
+}
+```
+
+<a name="HttpApiNodeHead.TableName"></a>
+### func \(\*HttpApiNodeHead\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/table_name.go#L23>)
+
+```go
+func (m *HttpApiNodeHead) TableName() string
+```
+
+TableName 返回 HttpApiNodeHead 对应的数据库表名（PostgreSQL head 快照）。
+
+<a name="HttpApiNodeHeadStaging"></a>
+## type [HttpApiNodeHeadStaging](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/head.go#L92-L94>)
+
+HttpApiNodeHeadStaging 是 HttpApiNodeHead 的写入缓冲区，结构与 head 完全一致。 学习流程先清空本表并写入完整树，再与 head 交换表名，读者永远看不到写了一半的树。 该类型用于 migrate check 的结构声明，运行期写入复用 HttpApiNodeHead 记录。
+
+```go
+type HttpApiNodeHeadStaging struct {
+    HttpApiNodeHead
+}
+```
+
+<a name="HttpApiNodeHeadStaging.TableName"></a>
+### func \(\*HttpApiNodeHeadStaging\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/table_name.go#L33>)
+
+```go
+func (m *HttpApiNodeHeadStaging) TableName() string
+```
+
+TableName 返回 HttpApiNodeHeadStaging 对应的数据库表名（head 写入缓冲区）。

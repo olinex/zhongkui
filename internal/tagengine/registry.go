@@ -50,6 +50,7 @@ var targets = []Target{
 		Dimensions: []string{
 			"fpTcpClientSig",
 			"fpTcpServerSig",
+			"api",
 		},
 	},
 }

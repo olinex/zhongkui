@@ -325,6 +325,7 @@
 
 | Key | 存储值 | 展示名 |
 | --- | --- | --- |
+| `api` | `api` | API 路径 |
 | `fpTcpClientSig` | `fpTcpClientSig` | 客户端指纹签名 |
 | `fpTcpServerSig` | `fpTcpServerSig` | 服务端指纹签名 |
 
@@ -339,6 +340,7 @@
 | Key | 存储值 | 展示名 |
 | --- | --- | --- |
 | `ai:doc:parse` | `ai:doc:parse` | 知识文档导入解析 |
+| `apitree:http:learn` | `apitree:http:learn` | API 树批次学习 |
 | `mail:send` | `mail:send` | 系统级邮件直发 |
 | `network:pcapimport` | `network:pcapimport` | PCAP 抓包文件导入 |
 | `notify:send:group` | `notify:send:group` | 通知组发送 |

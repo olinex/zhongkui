@@ -6,6 +6,7 @@
 
 - [Constants](<#constants>)
 - [func CoreModels\(\) \[\]any](<#CoreModels>)
+- [func DescribeApiRecognizerConfig\(\) config.ConfigDescriptions](<#DescribeApiRecognizerConfig>)
 - [func DescribeCryptoConfig\(\) config.ConfigDescriptions](<#DescribeCryptoConfig>)
 - [func DescribeDatabaseConfig\(\) config.ConfigDescriptions](<#DescribeDatabaseConfig>)
 - [func DescribeEgressConfig\(\) config.ConfigDescriptions](<#DescribeEgressConfig>)
@@ -22,7 +23,10 @@
 - [func GetScope\(ctx context.Context\) \*do.Scope](<#GetScope>)
 - [func InjectAccessKeyPool\(i do.Injector\)](<#InjectAccessKeyPool>)
 - [func InjectAi\(ctx context.Context, i do.Injector\)](<#InjectAi>)
+- [func InjectApiLearner\(i do.Injector\)](<#InjectApiLearner>)
 - [func InjectApiLogger\(i do.Injector\)](<#InjectApiLogger>)
+- [func InjectApiRecognizer\(i do.Injector\)](<#InjectApiRecognizer>)
+- [func InjectApiSnapshotRefresher\(i do.Injector\)](<#InjectApiSnapshotRefresher>)
 - [func InjectCacheRedis\(i do.Injector\)](<#InjectCacheRedis>)
 - [func InjectCaptureClient\(i do.Injector\)](<#InjectCaptureClient>)
 - [func InjectCaptureLogger\(i do.Injector\)](<#InjectCaptureLogger>)
@@ -64,7 +68,10 @@
 - [func InjectViper\(i do.Injector\)](<#InjectViper>)
 - [func InvokeAccessKeyPool\(i do.Injector\) \(\*coremodel.AccessKeyPool, error\)](<#InvokeAccessKeyPool>)
 - [func InvokeAi\(ctx context.Context, i do.Injector\) \(\*ai.Runtime, error\)](<#InvokeAi>)
+- [func InvokeApiLearner\(i do.Injector\) \(\*recognizer.Learner, error\)](<#InvokeApiLearner>)
 - [func InvokeApiLogger\(i do.Injector\) \(\*logging.Logger, error\)](<#InvokeApiLogger>)
+- [func InvokeApiRecognizer\(i do.Injector\) \(\*recognizer.Recognizer, error\)](<#InvokeApiRecognizer>)
+- [func InvokeApiSnapshotRefresher\(i do.Injector\) \(\*recognizer.SnapshotRefresher, error\)](<#InvokeApiSnapshotRefresher>)
 - [func InvokeCacheRedis\(i do.Injector\) \(\*redis.Client, error\)](<#InvokeCacheRedis>)
 - [func InvokeCaptureClient\(i do.Injector\) \(\*capture.CaptureClient, error\)](<#InvokeCaptureClient>)
 - [func InvokeCaptureLogger\(i do.Injector\) \(\*logging.Logger, error\)](<#InvokeCaptureLogger>)
@@ -107,7 +114,9 @@
 - [func Models\(dbName string\) \[\]any](<#Models>)
 - [func MustInvokeAccessKeyPool\(i do.Injector\) \*coremodel.AccessKeyPool](<#MustInvokeAccessKeyPool>)
 - [func MustInvokeAi\(ctx context.Context, i do.Injector\) \*ai.Runtime](<#MustInvokeAi>)
+- [func MustInvokeApiLearner\(i do.Injector\) \*recognizer.Learner](<#MustInvokeApiLearner>)
 - [func MustInvokeApiLogger\(i do.Injector\) \*logging.Logger](<#MustInvokeApiLogger>)
+- [func MustInvokeApiRecognizer\(i do.Injector\) \*recognizer.Recognizer](<#MustInvokeApiRecognizer>)
 - [func MustInvokeCacheRedis\(i do.Injector\) \*redis.Client](<#MustInvokeCacheRedis>)
 - [func MustInvokeCaptureClient\(i do.Injector\) \*capture.CaptureClient](<#MustInvokeCaptureClient>)
 - [func MustInvokeCaptureLogger\(i do.Injector\) \*logging.Logger](<#MustInvokeCaptureLogger>)
@@ -258,6 +267,15 @@ func CoreModels() []any
 
 CoreModels 返回 core 数据库的全部打标模型清单，供迁移一致性检查使用。
 
+<a name="DescribeApiRecognizerConfig"></a>
+## func [DescribeApiRecognizerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L110>)
+
+```go
+func DescribeApiRecognizerConfig() config.ConfigDescriptions
+```
+
+DescribeApiRecognizerConfig 返回 API 识别运行时配置项的元描述列表。
+
 <a name="DescribeCryptoConfig"></a>
 ## func [DescribeCryptoConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/crypto.go#L45>)
 
@@ -268,7 +286,7 @@ func DescribeCryptoConfig() config.ConfigDescriptions
 DescribeCryptoConfig 返回加密密钥相关配置项描述。
 
 <a name="DescribeDatabaseConfig"></a>
-## func [DescribeDatabaseConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L190>)
+## func [DescribeDatabaseConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L194>)
 
 ```go
 func DescribeDatabaseConfig() config.ConfigDescriptions
@@ -402,6 +420,15 @@ func InjectAi(ctx context.Context, i do.Injector)
 
 InjectAi 向依赖注入器注册 AI 助手运行时 provider。
 
+<a name="InjectApiLearner"></a>
+## func [InjectApiLearner](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L85>)
+
+```go
+func InjectApiLearner(i do.Injector)
+```
+
+InjectApiLearner 向依赖注入器注册 API 树学习器 provider。
+
 <a name="InjectApiLogger"></a>
 ## func [InjectApiLogger](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/logger.go#L80>)
 
@@ -410,6 +437,24 @@ func InjectApiLogger(i do.Injector)
 ```
 
 InjectApiLogger 向依赖注入器注册 API 日志器 provider。
+
+<a name="InjectApiRecognizer"></a>
+## func [InjectApiRecognizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L70>)
+
+```go
+func InjectApiRecognizer(i do.Injector)
+```
+
+InjectApiRecognizer 向依赖注入器注册 API 识别器 provider。
+
+<a name="InjectApiSnapshotRefresher"></a>
+## func [InjectApiSnapshotRefresher](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L100>)
+
+```go
+func InjectApiSnapshotRefresher(i do.Injector)
+```
+
+InjectApiSnapshotRefresher 向依赖注入器注册快照刷新器 provider。
 
 <a name="InjectCacheRedis"></a>
 ## func [InjectCacheRedis](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/redis.go#L46>)
@@ -448,7 +493,7 @@ func InjectCommand(i do.Injector, cmd *cobra.Command)
 InjectCommand 向依赖注入器注册给定的 cobra 命令。
 
 <a name="InjectCoreDatabase"></a>
-## func [InjectCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L136>)
+## func [InjectCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L140>)
 
 ```go
 func InjectCoreDatabase(i do.Injector)
@@ -673,7 +718,7 @@ func InjectPipelineServer(ctx context.Context, i do.Injector)
 InjectPipelineServer 向依赖注入器注册流水线服务端 provider。
 
 <a name="InjectRawDatabase"></a>
-## func [InjectRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L141>)
+## func [InjectRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L145>)
 
 ```go
 func InjectRawDatabase(i do.Injector)
@@ -780,6 +825,15 @@ func InvokeAi(ctx context.Context, i do.Injector) (*ai.Runtime, error)
 
 InvokeAi 从依赖注入器解析 AI 助手运行时，错误在调用方处理。
 
+<a name="InvokeApiLearner"></a>
+## func [InvokeApiLearner](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L90>)
+
+```go
+func InvokeApiLearner(i do.Injector) (*recognizer.Learner, error)
+```
+
+InvokeApiLearner 从依赖注入器解析 API 树学习器，错误交由调用方处理。
+
 <a name="InvokeApiLogger"></a>
 ## func [InvokeApiLogger](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/logger.go#L115>)
 
@@ -788,6 +842,24 @@ func InvokeApiLogger(i do.Injector) (*logging.Logger, error)
 ```
 
 InvokeApiLogger 从依赖注入器解析 API 日志器，错误交由调用方处理。
+
+<a name="InvokeApiRecognizer"></a>
+## func [InvokeApiRecognizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L75>)
+
+```go
+func InvokeApiRecognizer(i do.Injector) (*recognizer.Recognizer, error)
+```
+
+InvokeApiRecognizer 从依赖注入器解析 API 识别器，错误交由调用方处理。
+
+<a name="InvokeApiSnapshotRefresher"></a>
+## func [InvokeApiSnapshotRefresher](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L105>)
+
+```go
+func InvokeApiSnapshotRefresher(i do.Injector) (*recognizer.SnapshotRefresher, error)
+```
+
+InvokeApiSnapshotRefresher 从依赖注入器解析快照刷新器，错误交由调用方处理。
 
 <a name="InvokeCacheRedis"></a>
 ## func [InvokeCacheRedis](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/redis.go#L56>)
@@ -826,7 +898,7 @@ func InvokeCommand(i do.Injector) (*cobra.Command, error)
 InvokeCommand 从依赖注入器解析 cobra 命令。
 
 <a name="InvokeCoreDatabase"></a>
-## func [InvokeCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L146>)
+## func [InvokeCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L150>)
 
 ```go
 func InvokeCoreDatabase(i do.Injector) (*database.DB, error)
@@ -835,7 +907,7 @@ func InvokeCoreDatabase(i do.Injector) (*database.DB, error)
 InvokeCoreDatabase 从依赖注入器解析 core 数据库，错误交由调用方处理。
 
 <a name="InvokeDatabase"></a>
-## func [InvokeDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L166>)
+## func [InvokeDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L170>)
 
 ```go
 func InvokeDatabase(i do.Injector, dbName string) (*database.DB, error)
@@ -1051,7 +1123,7 @@ func InvokePipelineTaskRegistry(i do.Injector) (etl.HandlerFuncs, error)
 InvokePipelineTaskRegistry 从依赖注入器解析流水线任务注册表，错误交由调用方处理。
 
 <a name="InvokeRawDatabase"></a>
-## func [InvokeRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L156>)
+## func [InvokeRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L160>)
 
 ```go
 func InvokeRawDatabase(i do.Injector) (*database.DB, error)
@@ -1141,7 +1213,7 @@ func InvokeViper(i do.Injector) (*viper.Viper, error)
 InvokeViper 从依赖注入器解析 Viper 配置实例，错误由调用方处理。
 
 <a name="Models"></a>
-## func [Models](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L124>)
+## func [Models](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L128>)
 
 ```go
 func Models(dbName string) []any
@@ -1167,6 +1239,15 @@ func MustInvokeAi(ctx context.Context, i do.Injector) *ai.Runtime
 
 MustInvokeAi 从依赖注入器解析 AI 助手运行时；失败时 panic（仅用于启动关键依赖）。
 
+<a name="MustInvokeApiLearner"></a>
+## func [MustInvokeApiLearner](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L95>)
+
+```go
+func MustInvokeApiLearner(i do.Injector) *recognizer.Learner
+```
+
+MustInvokeApiLearner 从依赖注入器解析 API 树学习器，失败时 panic。
+
 <a name="MustInvokeApiLogger"></a>
 ## func [MustInvokeApiLogger](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/logger.go#L150>)
 
@@ -1175,6 +1256,15 @@ func MustInvokeApiLogger(i do.Injector) *logging.Logger
 ```
 
 MustInvokeApiLogger 从依赖注入器解析 API 日志器，失败时 panic。
+
+<a name="MustInvokeApiRecognizer"></a>
+## func [MustInvokeApiRecognizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L80>)
+
+```go
+func MustInvokeApiRecognizer(i do.Injector) *recognizer.Recognizer
+```
+
+MustInvokeApiRecognizer 从依赖注入器解析 API 识别器，失败时 panic。
 
 <a name="MustInvokeCacheRedis"></a>
 ## func [MustInvokeCacheRedis](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/redis.go#L61>)
@@ -1204,7 +1294,7 @@ func MustInvokeCaptureLogger(i do.Injector) *logging.Logger
 MustInvokeCaptureLogger 从依赖注入器解析抓包日志器，失败时 panic。
 
 <a name="MustInvokeCoreDatabase"></a>
-## func [MustInvokeCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L151>)
+## func [MustInvokeCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L155>)
 
 ```go
 func MustInvokeCoreDatabase(i do.Injector) *database.DB
@@ -1213,7 +1303,7 @@ func MustInvokeCoreDatabase(i do.Injector) *database.DB
 MustInvokeCoreDatabase 从依赖注入器解析 core 数据库，失败时 panic。
 
 <a name="MustInvokeDatabase"></a>
-## func [MustInvokeDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L178>)
+## func [MustInvokeDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L182>)
 
 ```go
 func MustInvokeDatabase(i do.Injector, dbName string) *database.DB
@@ -1420,7 +1510,7 @@ func MustInvokePipelineTaskRegistry(i do.Injector) etl.HandlerFuncs
 MustInvokePipelineTaskRegistry 从依赖注入器解析流水线任务注册表，失败时 panic。
 
 <a name="MustInvokeRawDatabase"></a>
-## func [MustInvokeRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L161>)
+## func [MustInvokeRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L165>)
 
 ```go
 func MustInvokeRawDatabase(i do.Injector) *database.DB
@@ -1546,7 +1636,7 @@ func NewCaptureLogger() do.Provider[*logging.Logger]
 NewCaptureLogger 返回构建抓包日志器的 provider 工厂。
 
 <a name="NewCoreDatabase"></a>
-## func [NewCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L114>)
+## func [NewCoreDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L118>)
 
 ```go
 func NewCoreDatabase() do.Provider[*database.DB]
@@ -1740,7 +1830,7 @@ func NewPipelineTaskRegistry() do.Provider[etl.HandlerFuncs]
 NewPipelineTaskRegistry 返回构建流水线任务注册表的 provider 工厂。
 
 <a name="NewRawDatabase"></a>
-## func [NewRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L119>)
+## func [NewRawDatabase](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L123>)
 
 ```go
 func NewRawDatabase() do.Provider[*database.DB]
@@ -1794,7 +1884,7 @@ func NewS3() do.Provider[*s3.S3Client]
 NewS3 返回 S3 客户端的依赖注入 provider 工厂。
 
 <a name="RawModels"></a>
-## func [RawModels](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L82>)
+## func [RawModels](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/database.go#L86>)
 
 ```go
 func RawModels() []any

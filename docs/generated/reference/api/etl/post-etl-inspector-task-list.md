@@ -34,7 +34,7 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| type | string | - | omitempty,enum=taskType | taskType：ai:doc:parse、mail:send、network:pcapimport、notify:send:group、notify:send:target、periodic-report:plan:dispatch、periodic-report:plan:run、periodic-report:run:cleanup、tag:event:cleanup、tag:event:detect、tag:event:suppress | - |
+| type | string | - | omitempty,enum=taskType | taskType：ai:doc:parse、apitree:http:learn、mail:send、network:pcapimport、notify:send:group、notify:send:target、periodic-report:plan:dispatch、periodic-report:plan:run、periodic-report:run:cleanup、tag:event:cleanup、tag:event:detect、tag:event:suppress | - |
 | group | string | - | - | - | - |
 
 ## 出参

@@ -90,6 +90,8 @@ func NewPacketProcessor[P tcp.TCPPacket](
 		return nil, errors.WithStack(err)
 	} else if tagEngine, err := provider.InvokeTagEngine(injector); err != nil {
 		return nil, errors.WithStack(err)
+	} else if apiRecognizer, err := provider.InvokeApiRecognizer(injector); err != nil {
+		return nil, errors.WithStack(err)
 	} else {
 		clusterCfg := &distributed.ClusterConfig{
 			VNodeCount:   param.VNodeCount,
@@ -99,7 +101,7 @@ func NewPacketProcessor[P tcp.TCPPacket](
 			SaveInterval: param.SaveInterval,
 			ReplayWindow: param.ReplayWindow,
 		}
-		handler := newFlowClusterHandler[P](db, logger, param, tagEngine)
+		handler := newFlowClusterHandler[P](db, logger, param, tagEngine, apiRecognizer)
 		return &PacketProcessor[P]{
 			logger: logger,
 			orch: distributed.NewOrchestrator(

@@ -1019,7 +1019,7 @@ other = "  Domains:         [[.Value]]"
 other = "invalid access key domain: [[.Value]] (valid values: [[.Valid]])"
 
 [cli.user.access-key-tenants]
-other = "  Tenants:      [[.Value]]"
+other = "  Tenants:         [[.Value]]"
 
 [cli.user.access-key-tenant-required]
 other = "at least one tenant must be specified for the access key"
@@ -2172,6 +2172,8 @@ other = "Protocol upgrade"
 other = "Resource priority"
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.req_hdr_alt_used"]
 other = "Alternative service in use"
+["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.req_extra_headers"]
+other = "Request headers not covered by the wide table columns"
 
 # ---- HttpResponseBody ----
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.rsp_body"]
@@ -2328,6 +2330,8 @@ other = "Protocol upgrade"
 other = "Alternative service"
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.rsp_hdr_priority"]
 other = "Resource priority"
+["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.rsp_extra_headers"]
+other = "Response headers not covered by the wide table columns"
 
 # ---- HttpFingerprint ----
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.fp_http_browser"]
@@ -2493,6 +2497,9 @@ other = "Client Fingerprint Signature"
 
 [enum.tagEventDimension.fpTcpServerSig]
 other = "Server Fingerprint Signature"
+
+[enum.tagEventDimension.api]
+other = "API Path"
 
 # Decryptable sensitive field kind (enum class sensitiveKind)
 [enum.sensitiveKind.crypto]
@@ -3396,6 +3403,9 @@ other = "PCAP capture file import"
 
 [enum.taskType."tag:event:detect"]
 other = "Tag event detection"
+
+[enum.taskType."apitree:http:learn"]
+other = "API tree batch learning"
 
 [enum.taskType."tag:event:suppress"]
 other = "Tag event suppression evaluation"

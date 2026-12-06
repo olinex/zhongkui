@@ -109,6 +109,14 @@ func (h *HexUUID) Scan(value any) error {
 			*h = HexUUID(datatypes.NewNilBinUUID())
 			return nil
 		}
+		// ClickHouse 的 FixedString(16) 列按字符串返回 16 字节二进制 UUID，
+		// 长度恰为 16 时直接按二进制还原，其余按 UUID 字符串解析。
+		if len(v) == 16 {
+			var raw [16]byte
+			copy(raw[:], v)
+			*h = HexUUID(datatypes.BinUUID(raw))
+			return nil
+		}
 		u, err := uuid.Parse(v)
 		if err != nil {
 			return errors.WithStack(err)

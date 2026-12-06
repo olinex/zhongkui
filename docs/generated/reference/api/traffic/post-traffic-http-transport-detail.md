@@ -315,27 +315,33 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| reqExtraHeaders | serializer.Crypto | - | - | - | - |
+| rspExtraHeaders | serializer.Crypto | - | - | - | - |
 | fpHttpBrowser | string | - | - | - | - |
 | fpHttpBrowserQuality | float64 | - | - | - | - |
 | fpHttpServer | string | - | - | - | - |
 | fpHttpServerQuality | float64 | - | - | - | - |
 | fpHttpLanguage | string | - | - | - | - |
 | fpDeviceGuess | string | - | - | - | - |
-| clientConsumed | uint64 | - | - | - | - |
-| clientStartPayloadOffset | uint64 | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| apiID | serializer.HexUUID | - | - | - | - |
+| api | string | - | - | - | - |
+| apiConfidence | float64 | - | - | - | - |
+| apiBatch | uint32 | - | - | - | - |
+| clientConsumed | uint64 | - | - | - | - |
+| clientStartPayloadOffset | uint64 | - | - | - | - |
 | clientEndPayloadOffset | uint64 | - | - | - | - |
 | clientStartTimestamp | time.Time | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | clientEndTimestamp | time.Time | - | - | - | - |
 | serverConsumed | uint64 | - | - | - | - |
 | serverStartPayloadOffset | uint64 | - | - | - | - |
 | serverEndPayloadOffset | uint64 | - | - | - | - |
 | serverStartTimestamp | time.Time | - | - | - | - |
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
 | serverEndTimestamp | time.Time | - | - | - | - |
 | tags | []string | - | - | - | - |
 
@@ -620,18 +626,24 @@
   "rspHdrCfRay": "string",
   "rspHdrXRunTime": "string",
   "rspHdrContentMd5": "string",
+  "reqExtraHeaders": {},
+  "rspExtraHeaders": {},
   "fpHttpBrowser": "string",
   "fpHttpBrowserQuality": 0,
   "fpHttpServer": "string",
   "fpHttpServerQuality": 0,
   "fpHttpLanguage": "string",
-  "fpDeviceGuess": "string",
-  "clientConsumed": 0
+  "fpDeviceGuess": "string"
 }
 ```
 
 ```json
 {
+  "apiID": "",
+  "api": "string",
+  "apiConfidence": 0,
+  "apiBatch": 0,
+  "clientConsumed": 0,
   "clientStartPayloadOffset": 0,
   "clientEndPayloadOffset": 0,
   "clientStartTimestamp": "1970-01-01T00:00:00Z",

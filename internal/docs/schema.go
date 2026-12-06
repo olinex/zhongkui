@@ -24,7 +24,8 @@ import (
 )
 
 // migratedTablePattern 从迁移脚本中提取 CREATE TABLE 的表名。
-var migratedTablePattern = regexp.MustCompile(`(?im)^\s*CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+[` + "`" + `"]?([A-Za-z0-9_]+)[` + "`" + `"]?\s*\(`)
+// 同时兼容显式列定义（CREATE TABLE t (...)）与复制同构表（CREATE TABLE t AS other）两种写法。
+var migratedTablePattern = regexp.MustCompile(`(?im)^\s*CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+[` + "`" + `"]?([A-Za-z0-9_]+)[` + "`" + `"]?\s*(?:\(|\bAS\b)`)
 
 // schemaField 是数据表页面中的一行字段。
 type schemaField struct {

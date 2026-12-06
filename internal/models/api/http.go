@@ -1,5 +1,6 @@
-// Package api 定义接口访问统计的持久化模型（ClickHouse 表结构映射），
-// 涵盖接口访问元信息聚合记录与接口路径节点树的存储结构。
+// Package api 定义接口访问统计的持久化模型：
+//   - http.go：ClickHouse 历史批次模型（接口访问元信息聚合记录与接口路径节点树）；
+//   - head.go：PostgreSQL head 快照模型（最新一份元信息与树节点快照，含 staging）。
 package api
 
 import (
@@ -17,6 +18,8 @@ const (
 type HttpApiMeta struct {
 	// Batch 写入批号，标识同一次写入的数据批次
 	Batch uint32 `gorm:"type:UInt32 CODEC(ZSTD(3))"`
+	// Tenant 该 API 所属租户
+	Tenant string `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))"`
 	// ID 接口的唯一标识（UUID）
 	ID serializer.HexUUID `gorm:"type:FixedString(16) CODEC(ZSTD(3))"`
 	// Method HTTP 请求方法（如 GET、POST）

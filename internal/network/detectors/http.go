@@ -447,6 +447,9 @@ func NewHttpTransport(
 	var requestHeaders *n.HttpRequestHeaders
 	var responseBody *n.HttpResponseBody
 	var responseHeaders *n.HttpResponseHeaders
+	// 宽表未覆盖的剩余头以加密 JSON 文本留存（可能含自定义凭据）；无请求/响应时保持空值
+	requestExtraHeaders := n.NewHttpRequestExtraHeaders(nil)
+	responseExtraHeaders := n.NewHttpResponseExtraHeaders(nil)
 	wg, ctx := errgroupx.WithContext(ctx)
 	wg.GoNamed("req-build", func() error {
 		if request != nil {
@@ -459,6 +462,7 @@ func NewHttpTransport(
 				return errors.WithStack(err)
 			}
 			requestHeaders = n.NewHttpRequestHeaders(request)
+			requestExtraHeaders = n.NewHttpRequestExtraHeaders(request.Header)
 			hBase.HttpVersion = request.Proto
 		}
 		return nil
@@ -470,6 +474,7 @@ func NewHttpTransport(
 				return errors.WithStack(err)
 			}
 			responseLine = n.NewHttpResponseLine(response)
+			responseExtraHeaders = n.NewHttpResponseExtraHeaders(response.Header)
 		}
 		responseHeaders = n.NewHttpResponseHeaders(response)
 		return nil
@@ -495,6 +500,7 @@ func NewHttpTransport(
 	if responseHeaders == nil {
 		responseHeaders = &n.HttpResponseHeaders{}
 	}
+	// 响应状态码随响应行落库（无响应时为 0）
 	tailer, err := buildTailer(ctx)
 	if err != nil {
 		return nil, errors.WithStack(err)
@@ -538,7 +544,11 @@ func NewHttpTransport(
 		HttpRequestHeaders:  *requestHeaders,
 		HttpResponseBody:    *responseBody,
 		HttpResponseHeaders: *responseHeaders,
-		HttpFingerprint:     httpFP,
+		HttpExtraHeaders: n.HttpExtraHeaders{
+			ReqExtraHeaders: requestExtraHeaders,
+			RspExtraHeaders: responseExtraHeaders,
+		},
+		HttpFingerprint: httpFP,
 		AppTailer: n.AppTailer{
 			ClientConsumed:           tailer.ClientConsumed,
 			ClientStartPayloadOffset: tailer.ClientStartPayloadOffset,

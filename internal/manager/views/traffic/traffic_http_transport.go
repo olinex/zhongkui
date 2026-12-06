@@ -449,6 +449,11 @@ type HttpTransportListGetListItemOut struct {
 	RspHdrXRunTime string `json:"rspHdrXRunTime"`
 	// RspHdrContentMD5 响应体 MD5 摘要
 	RspHdrContentMD5 string `json:"rspHdrContentMd5"`
+	// ---- HttpExtraHeaders ----
+	// ReqExtraHeaders 宽表未覆盖的请求头（加密存储，明文为 JSON 对象：头名 -> 全部取值）
+	ReqExtraHeaders *serializer.Crypto `json:"reqExtraHeaders" form:"kind=crypto"`
+	// RspExtraHeaders 宽表未覆盖的响应头（加密存储，明文为 JSON 对象：头名 -> 全部取值）
+	RspExtraHeaders *serializer.Crypto `json:"rspExtraHeaders" form:"kind=crypto"`
 	// ---- HttpFingerprint ----
 	// Browser 浏览器指纹
 	Browser string `json:"fpHttpBrowser"`
@@ -462,6 +467,15 @@ type HttpTransportListGetListItemOut struct {
 	Language string `json:"fpHttpLanguage"`
 	// DeviceGuess 设备类别猜测
 	DeviceGuess string `json:"fpDeviceGuess"`
+	// ---- ApiMeta ----
+	// ApiID 识别到的 API 方法节点唯一标识，未识别时为空
+	ApiID serializer.HexUUID `json:"apiID"`
+	// Api 识别到的 API 路径模板（含端点），未识别时为空
+	Api string `json:"api"`
+	// ApiConfidence 识别置信度（0~1），未识别时为 0
+	ApiConfidence float64 `json:"apiConfidence"`
+	// ApiBatch 识别所依据的 API 树批次，用于关联 http_api_nodes / http_api_meta
+	ApiBatch uint32 `json:"apiBatch"`
 	// ---- AppTailer ----
 	// ClientConsumed 客户端方向已消费字节数
 	ClientConsumed uint64 `json:"clientConsumed"`
@@ -868,6 +882,9 @@ func NewHttpTransportListGetListItemOut(p *network.HttpTransport) *HttpTransport
 		RspHdrCfRay:                               p.RspHdrCfRay,
 		RspHdrXRunTime:                            p.RspHdrXRunTime,
 		RspHdrContentMD5:                          p.RspHdrContentMD5,
+		// HttpExtraHeaders
+		ReqExtraHeaders: p.ReqExtraHeaders,
+		RspExtraHeaders: p.RspExtraHeaders,
 		// HttpFingerprint
 		Browser:        p.Browser,
 		BrowserQuality: p.BrowserQuality,
@@ -875,6 +892,11 @@ func NewHttpTransportListGetListItemOut(p *network.HttpTransport) *HttpTransport
 		ServerQuality:  p.ServerQuality,
 		Language:       p.Language,
 		DeviceGuess:    p.DeviceGuess,
+		// ApiMeta
+		ApiID:         p.ApiID,
+		Api:           p.Api,
+		ApiConfidence: p.ApiConfidence,
+		ApiBatch:      p.ApiBatch,
 		// AppTailer
 		ClientConsumed:           p.ClientConsumed,
 		ClientStartPayloadOffset: p.ClientStartPayloadOffset,

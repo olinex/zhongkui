@@ -605,7 +605,7 @@ other = "  Domains:         [[.Value]]"
 other = "访问密钥的可用领域取值非法：[[.Value]]（可选值：[[.Valid]]）"
 
 [cli.user.access-key-tenants]
-other = "  Tenants:      [[.Value]]"
+other = "  Tenants:         [[.Value]]"
 
 [cli.user.access-key-tenant-required]
 other = "必须为访问密钥指定至少一个生效的租户"
@@ -1247,6 +1247,8 @@ other = "协议升级"
 other = "资源优先级"
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.req_hdr_alt_used"]
 other = "使用的替代服务"
+["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.req_extra_headers"]
+other = "宽表未覆盖的剩余请求头"
 
 # ---- HttpResponseBody ----
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.rsp_body"]
@@ -1403,6 +1405,8 @@ other = "协议升级"
 other = "替代服务"
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.rsp_hdr_priority"]
 other = "资源优先级"
+["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.rsp_extra_headers"]
+other = "宽表未覆盖的剩余响应头"
 
 # ---- HttpFingerprint ----
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.fp_http_browser"]
@@ -1978,6 +1982,9 @@ other = "客户端指纹签名"
 
 [enum.tagEventDimension.fpTcpServerSig]
 other = "服务端指纹签名"
+
+[enum.tagEventDimension.api]
+other = "API 路径"
 
 # 敏感字段可解密类型（枚举类 sensitiveKind）
 [enum.sensitiveKind.crypto]
@@ -2872,6 +2879,9 @@ other = "PCAP 抓包文件导入"
 
 [enum.taskType."tag:event:detect"]
 other = "标签事件检测"
+
+[enum.taskType."apitree:http:learn"]
+other = "API 树批次学习"
 
 [enum.taskType."tag:event:suppress"]
 other = "标签事件抑制评估"

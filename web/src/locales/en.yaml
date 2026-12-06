@@ -971,6 +971,11 @@ model:
       method: Request Method
       host: Host
       path: Path
+      # API recognition
+      api: API Path Template
+      apiID: API ID
+      apiConfidence: API Recognition Confidence
+      apiBatch: API Tree Batch
       clientIp: Client IP
       serverIp: Server IP
       clientPort: Client Port
@@ -1117,6 +1122,7 @@ model:
       reqHdrUpgrade: Request Header Upgrade
       reqHdrPriority: Request Header Priority
       reqHdrAltUsed: Request Header Alt-Used
+      reqExtraHeaders: Request Headers (not covered by wide table)
       # Response headers
       rspHdrWwwAuthenticate: Response Header WWW-Authenticate
       rspHdrProxyAuthenticate: Response Header Proxy-Authenticate
@@ -1199,6 +1205,7 @@ model:
       rspHdrCfRay: Response Header CF-Ray
       rspHdrXRunTime: Response Header X-Runtime
       rspHdrContentMd5: Response Header Content-MD5
+      rspExtraHeaders: Response Headers (not covered by wide table)
   networkStack:
     name: Network Stack
     field:

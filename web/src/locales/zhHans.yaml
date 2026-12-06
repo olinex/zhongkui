@@ -968,6 +968,11 @@ model:
       method: 请求方法
       host: 主机
       path: 路径
+      # API 识别
+      api: API 路径模板
+      apiID: API 标识
+      apiConfidence: API 识别置信度
+      apiBatch: API 树批次
       clientIp: 客户端 IP
       serverIp: 服务端 IP
       clientPort: 客户端端口
@@ -1114,6 +1119,7 @@ model:
       reqHdrUpgrade: 请求头 Upgrade
       reqHdrPriority: 请求头 Priority
       reqHdrAltUsed: 请求头 Alt-Used
+      reqExtraHeaders: 请求头（宽表未覆盖）
       # 响应头
       rspHdrWwwAuthenticate: 响应头 WWW-Authenticate
       rspHdrProxyAuthenticate: 响应头 Proxy-Authenticate
@@ -1196,6 +1202,7 @@ model:
       rspHdrCfRay: 响应头 CF-Ray
       rspHdrXRunTime: 响应头 X-Runtime
       rspHdrContentMd5: 响应头 Content-MD5
+      rspExtraHeaders: 响应头（宽表未覆盖）
   networkStack:
     name: 网络堆栈
     field:

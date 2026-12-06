@@ -3166,6 +3166,8 @@ func (s *HttpTransportListGetSearchIn) ResolveSelectColumns() []string {
 			add("req_hdr_priority")
 		case "reqHdrAltUsed":
 			add("req_hdr_alt_used")
+		case "reqExtraHeaders":
+			add("req_extra_headers")
 		case "reqHdrXForwardedFor":
 			add("req_hdr_x_forwarded_for")
 		case "reqHdrXRealIp":
@@ -3354,6 +3356,8 @@ func (s *HttpTransportListGetSearchIn) ResolveSelectColumns() []string {
 			add("rsp_hdr_x_run_time")
 		case "rspHdrContentMd5":
 			add("rsp_hdr_content_md5")
+		case "rspExtraHeaders":
+			add("rsp_extra_headers")
 		case "fpHttpBrowser":
 			add("fp_http_browser")
 		case "fpHttpBrowserQuality":
@@ -3366,6 +3370,14 @@ func (s *HttpTransportListGetSearchIn) ResolveSelectColumns() []string {
 			add("fp_http_language")
 		case "fpDeviceGuess":
 			add("fp_device_guess")
+		case "apiID":
+			add("api_id")
+		case "api":
+			add("api")
+		case "apiConfidence":
+			add("api_confidence")
+		case "apiBatch":
+			add("api_batch")
 		case "clientConsumed":
 			add("client_consumed")
 		case "clientStartPayloadOffset":
@@ -3644,6 +3656,7 @@ func (s *HttpTransportListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"reqHdrUpgrade",
 			"reqHdrPriority",
 			"reqHdrAltUsed",
+			"reqExtraHeaders",
 			"reqHdrXForwardedFor",
 			"reqHdrXRealIp",
 			"reqHdrXForwardedProto",
@@ -3738,12 +3751,17 @@ func (s *HttpTransportListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"rspHdrCfRay",
 			"rspHdrXRunTime",
 			"rspHdrContentMd5",
+			"rspExtraHeaders",
 			"fpHttpBrowser",
 			"fpHttpBrowserQuality",
 			"fpHttpServer",
 			"fpHttpServerQuality",
 			"fpHttpLanguage",
 			"fpDeviceGuess",
+			"apiID",
+			"api",
+			"apiConfidence",
+			"apiBatch",
 			"clientConsumed",
 			"clientStartPayloadOffset",
 			"clientEndPayloadOffset",

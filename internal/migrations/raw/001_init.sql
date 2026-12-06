@@ -827,6 +827,8 @@ CREATE TABLE IF NOT EXISTS http_transports (
 	rsp_hdr_cf_ray String COMMENT 'the CF-Ray header identifying the Cloudflare request' CODEC(ZSTD(3)),
 	rsp_hdr_x_run_time String COMMENT 'the X-Runtime header reporting the request processing time injected by the framework' CODEC(ZSTD(3)),
 	rsp_hdr_content_md5 String COMMENT 'the Content-MD5 header carrying the Base64 MD5 digest of the response body' CODEC(ZSTD(3)),
+	req_extra_headers String COMMENT 'the encrypted request headers not covered by the wide table columns, plaintext is a JSON object mapping header name to all values' CODEC(ZSTD(3)),
+	rsp_extra_headers String COMMENT 'the encrypted response headers not covered by the wide table columns, plaintext is a JSON object mapping header name to all values' CODEC(ZSTD(3)),
 	client_consumed UInt64 COMMENT 'the bytes consumed by the client side' CODEC(ZSTD(3)),
 	client_start_payload_offset UInt64 COMMENT 'the start payload offset consumed by the client' CODEC(ZSTD(3)),
 	client_end_payload_offset UInt64 COMMENT 'the end payload offset consumed by the client' CODEC(ZSTD(3)),
@@ -856,6 +858,10 @@ CREATE TABLE IF NOT EXISTS http_transports (
 	fp_http_server_quality Float64 COMMENT 'the match quality of the guessed server' CODEC(ZSTD(3)),
 	fp_http_language String COMMENT 'the guessed language from the HTTP fingerprint' CODEC(ZSTD(3)),
 	fp_device_guess String COMMENT 'the guessed device category from the HTTP fingerprint' CODEC(ZSTD(3)),
+	api_id FixedString(16) COMMENT 'the id of the API method node the transport is recognized as, empty when not recognized' CODEC(ZSTD(3)),
+	api String COMMENT 'the API path template (with endpoint) the transport is recognized as, empty when not recognized' CODEC(ZSTD(3)),
+	api_confidence Float64 COMMENT 'the recognition confidence between 0 and 1, 0 when not recognized' CODEC(ZSTD(3)),
+	api_batch UInt32 COMMENT 'the API tree batch used by the recognition, for correlation with http_api_nodes and http_api_meta' CODEC(ZSTD(3)),
 	tags Array(String) COMMENT 'the deduplicated and sorted risk tags of the transport',
 	INDEX idx_http_transports_id id TYPE bloom_filter(0.01) GRANULARITY 4,
 	INDEX idx_http_transports_client_ip client_ip TYPE bloom_filter(0.02) GRANULARITY 4,
@@ -884,13 +890,17 @@ TTL toDateTime(created_at) + INTERVAL 180 DAY DELETE;
 
 CREATE TABLE IF NOT EXISTS http_api_meta (
 	batch UInt32 COMMENT 'the hour batch the API meta belongs to' CODEC(ZSTD(3)),
+	tenant LowCardinality(String) COMMENT 'the tenant the API meta belongs to' CODEC(ZSTD(3)),
 	id FixedString(16) COMMENT 'the id of the API meta' CODEC(ZSTD(3)),
 	method LowCardinality(String) COMMENT 'the HTTP method of the API' CODEC(ZSTD(3)),
 	api String COMMENT 'the API path' CODEC(ZSTD(3)),
 	hits UInt64 COMMENT 'the hit count of the API' CODEC(ZSTD(3)),
 	status_codes Array(UInt64) COMMENT 'the array of the status codes of the API' CODEC(ZSTD(3)),
 	create_time DateTime64(6, 'UTC') COMMENT 'the time the API meta is created' CODEC(DoubleDelta, ZSTD(3)),
-	last_hit_time DateTime64(6, 'UTC') COMMENT 'the time of the last hit of the API' CODEC(DoubleDelta, ZSTD(3))
+	last_hit_time DateTime64(6, 'UTC') COMMENT 'the time of the last hit of the API' CODEC(DoubleDelta, ZSTD(3)),
+	CONSTRAINT ck_http_api_meta_tenant_not_empty CHECK tenant != '',
+	CONSTRAINT ck_http_api_meta_method_not_empty CHECK method != '',
+	CONSTRAINT ck_http_api_meta_api_not_empty CHECK api != ''
 ) ENGINE = MergeTree()
 ORDER BY (api, method, status_codes)
 PARTITION BY batch
@@ -923,6 +933,11 @@ ORDER BY (sequence)
 PARTITION BY batch
 TTL toDateTime(batch * 3600) + INTERVAL 24 HOUR DELETE;
 
+-- API 树 head 快照（http_api_meta_head / http_api_nodes_head）及其 staging 已迁移到
+-- PostgreSQL（见 internal/migrations/core/001_init.sql）。既有部署中的物理表
+-- 与数据保留，供后续人工搬运；全新安装不再创建这些遗留表。历史批次表
+-- http_api_meta / http_api_nodes 仍留在本库，保持 24 小时 TTL。
+
 CREATE TABLE IF NOT EXISTS tag_summings (
 	tenant LowCardinality(String) COMMENT 'the tenant of the aggregation, the primary multi-tenant grouping dimension' CODEC(ZSTD(3)),
 	minute DateTime64(6, 'UTC') COMMENT 'the minute aligned start time of the aggregation window' CODEC(DoubleDelta, ZSTD(3)),
@@ -937,11 +952,13 @@ ORDER BY (tenant, minute, model, dimension, item, tags)
 PARTITION BY toStartOfHour(minute)
 TTL toDateTime(minute) + INTERVAL 72 HOUR DELETE;
 
--- Tag aggregation materialized view: aggregates HttpTransport tag hit counts by tenant + minute + target model + fingerprint dimension + fingerprint value + tag combination
+-- Tag aggregation materialized view: aggregates HttpTransport tag hit counts by tenant + minute + target model + dimension + value + tag combination
 -- tenant is passed through from http_transports.tenant to isolate tenant aggregations
--- dimension/item are expanded from the client/server fingerprint columns: dimension is the camelCase field identifier
--- (fpTcpClientSig/fpTcpServerSig, matching the gorm JSON field names), item is the field value
--- rows with empty fingerprint values are filtered before the ARRAY JOIN expansion (arrayFilter applies to the tuple array)
+-- dimension/item are expanded from the client/server fingerprint columns and the API recognition result: dimension is the
+-- camelCase field identifier (fpTcpClientSig/fpTcpServerSig/api, matching the gorm JSON field names), item is the field value
+-- (for api the item is the request method concatenated with the API path template, e.g. "GET /api.example.com:443/users/<int>")
+-- rows with empty fingerprint values and rows without a recognized API are filtered before the ARRAY JOIN expansion
+-- (arrayFilter applies to the tuple array)
 -- rows with no tags after deduplication are excluded to avoid meaningless empty-tag statistics
 -- ids collects the original http_transports IDs under each aggregation group; it has the same length as cnt and is
 -- concatenated during merges, preserving traceability from aggregations back to original records
@@ -960,7 +977,8 @@ SELECT
 FROM http_transports
 ARRAY JOIN arrayFilter(x -> x.2 != '', [
 	('fpTcpClientSig', fp_tcp_client_sig),
-	('fpTcpServerSig', fp_tcp_server_sig)
+	('fpTcpServerSig', fp_tcp_server_sig),
+	('api', if(api = '', '', concat(method, ' ', api)))
 ]) AS sig
 WHERE length(tags) > 0
 GROUP BY tenant, minute, model, dimension, item, tags;

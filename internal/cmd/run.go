@@ -133,9 +133,15 @@ var workerCmd = &cobra.Command{
 			pterm.Error.Println(err.Error())
 			return
 		}
+		apiSnapshotRefresher, err := provider.InvokeApiSnapshotRefresher(i)
+		if err != nil {
+			pterm.Error.Println(err.Error())
+			return
+		}
 		// 统一服务生命周期：任务队列 Server、etcd 选举 Scheduler、
-		// 分布式常驻 Processor、标签识别引擎（监听规则变更）与数据源变更
-		// Watcher（同步 web 进程数据源增删改/启停到本地 vtable 池）均通过
+		// 分布式常驻 Processor、标签识别引擎（监听规则变更）、数据源变更
+		// Watcher（同步 web 进程数据源增删改/启停到本地 vtable 池）与
+		// API 快照刷新器（监听快照变更事件并加载最新 API 树）均通过
 		// runtime.Group 编排启动与关闭，Redis 队列故障不再连带影响流式处理器。
 		// 单个处理器创建失败仅记录并跳过。
 		healthService, err := provider.NewHealthService(ctx, i, provider.HealthServiceNameWorker)
@@ -147,6 +153,7 @@ var workerCmd = &cobra.Command{
 			healthService,
 			tagEngine,
 			datasourceWatcher,
+			apiSnapshotRefresher,
 			runtime.NewPipelineService(server),
 			runtime.NewElectionService(scheduler),
 		}
