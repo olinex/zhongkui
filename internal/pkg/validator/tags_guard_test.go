@@ -1,6 +1,7 @@
 package validator
 
 import (
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -12,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/go-playground/validator/v10"
 )
 
 // bindingBuiltinTags 是 go-playground/validator 的内置 tag 白名单。
@@ -134,6 +137,7 @@ var bindingBuiltinTags = map[string]struct{}{
 	"btc_addr_bech32":         {},
 	"oneof":                   {},
 	"oneofci":                 {},
+	"unique":                  {},
 }
 
 // TestBindingTagsRegistered 扫描 internal 下全部 Go 文件的 binding 标签，
@@ -240,6 +244,36 @@ func TestBindingTagsRegistered(t *testing.T) {
 	})
 	for _, u := range unknown {
 		t.Errorf("%s:%d %s: binding tag %q is not registered in validator.Funcs() and is not a go-playground built-in", u.relPath, u.line, u.fieldName, u.tagName)
+	}
+}
+
+// TestBindingUniqueRegistered 验证 unique 是 go-playground 的内置校验器，
+// 且全局绑定校验器按预期语义工作：重复项必须产出 tag=unique 的校验错误，
+// 而不是因未注册校验函数而 panic。该用例锁定 bindingBuiltinTags 中 unique 条目的存在依据，
+// 避免后续被误判为自定义 tag 或被人为改写成不同语义。
+func TestBindingUniqueRegistered(t *testing.T) {
+	type uniqueProbe struct {
+		Dimensions []string `binding:"unique"`
+	}
+
+	// 未注册的 tag 会让 validator 直接 panic，这里显式转成可读的测试失败
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("binding tag unique is not recognized by the validator: %v", r)
+		}
+	}()
+
+	if err := Validate.Struct(uniqueProbe{Dimensions: []string{"api", "fpTcpClientSig"}}); err != nil {
+		t.Fatalf("unique should accept distinct dimensions, got %v", err)
+	}
+
+	err := Validate.Struct(uniqueProbe{Dimensions: []string{"api", "api"}})
+	var verrs validator.ValidationErrors
+	if !errors.As(err, &verrs) {
+		t.Fatalf("duplicate dimensions should fail validation, got %v", err)
+	}
+	if len(verrs) != 1 || verrs[0].Tag() != "unique" {
+		t.Fatalf("duplicate dimensions should fail with tag unique, got %v", verrs)
 	}
 }
 
