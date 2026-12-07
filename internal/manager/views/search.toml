@@ -2112,6 +2112,13 @@ binding = ""
 actions = ["eq"]
 
 [[HttpTransportListGet.filterByFields]]
+fieldName = "api"
+fieldType = "string"
+column = "api"
+binding = ""
+actions = ["eq"]
+
+[[HttpTransportListGet.filterByFields]]
 fieldName = "fileExt"
 fieldType = "string"
 column = "file_ext"
@@ -4952,3 +4959,108 @@ typeName = "ETLPipelineInspectorTaskListIn"
 [[enums.fields]]
 field = "type"
 set = "taskType"
+
+# ApiMetaListGet
+
+# API 元信息列表（API 聚合页：/api/v1/traffic/api-meta/list）
+# 只返回当前租户在 http_api_meta_head 中的 head 快照记录（租户过滤由处理器固定附加），
+# 支持 ID / 方法 / 路径 / 命中次数 / 创建时间 / 最近命中时间筛选与排序，投影白名单见 selectFields。
+# id 等值筛选供 API 树节点点击后精确定位对应元信息并高亮。
+[ApiMetaListGet]
+
+[[ApiMetaListGet.orderByFields]]
+fieldName = "hits"
+column = "hits"
+
+[[ApiMetaListGet.orderByFields]]
+fieldName = "createTime"
+column = "create_time"
+
+[[ApiMetaListGet.orderByFields]]
+fieldName = "lastHitTime"
+column = "last_hit_time"
+
+[[ApiMetaListGet.filterByFields]]
+fieldName = "id"
+fieldType = "string"
+column = "id"
+binding = ""
+actions = ["eq"]
+
+[[ApiMetaListGet.filterByFields]]
+fieldName = "method"
+fieldType = "string"
+column = "method"
+binding = ""
+actions = ["eq", "neq"]
+
+[[ApiMetaListGet.filterByFields]]
+fieldName = "api"
+fieldType = "string"
+column = "api"
+binding = ""
+actions = ["eq", "neq", "pfx", "sfx", "ctn", "nctn", "ictn", "inctn"]
+
+[[ApiMetaListGet.filterByFields]]
+fieldName = "hits"
+fieldType = "int64"
+column = "hits"
+binding = ""
+actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
+
+[[ApiMetaListGet.filterByFields]]
+fieldName = "createTime"
+fieldType = "time.Time"
+column = "create_time"
+binding = ""
+actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
+
+[[ApiMetaListGet.filterByFields]]
+fieldName = "lastHitTime"
+fieldType = "time.Time"
+column = "last_hit_time"
+binding = ""
+actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
+
+[[ApiMetaListGet.selectFields]]
+fieldName = "id"
+column = "id"
+
+[[ApiMetaListGet.selectFields]]
+fieldName = "tenant"
+column = "tenant"
+
+[[ApiMetaListGet.selectFields]]
+fieldName = "method"
+column = "method"
+
+[[ApiMetaListGet.selectFields]]
+fieldName = "api"
+column = "api"
+
+[[ApiMetaListGet.selectFields]]
+fieldName = "hits"
+column = "hits"
+
+[[ApiMetaListGet.selectFields]]
+fieldName = "statusCodes"
+column = "status_codes"
+
+[[ApiMetaListGet.selectFields]]
+fieldName = "batch"
+column = "batch"
+
+[[ApiMetaListGet.selectFields]]
+fieldName = "createTime"
+column = "create_time"
+
+[[ApiMetaListGet.selectFields]]
+fieldName = "lastHitTime"
+column = "last_hit_time"
+
+# API 元信息列表输出项的 method 字段绑定 httpMethod 枚举类（方法取值空间固定）
+[[enums]]
+typeName = "ApiMetaListOut"
+[[enums.fields]]
+field = "method"
+set = "httpMethod"

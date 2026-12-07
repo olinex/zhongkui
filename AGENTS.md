@@ -46,17 +46,17 @@ import (
 
 ### Naming Conventions
 
-| Category | Style | Example |
-|----------|-------|---------|
-| Exported types/functions | PascalCase | `JwtAuthenticator`, `GetUser` |
-| Unexported functions | camelCase | `filePath`, `newViperProvider` |
-| Constructor functions | `NewXxx` | `NewJwtAuthenticator` |
-| Getter functions | `GetXxx` | `GetUser`, `GetTenant` |
-| Receiver variables | Single lowercase letter of type | `(j *JwtAuthenticator)`, `(u *User)` |
-| Package-level constants/variables | UpperCamelCase | `AnonymousUsername`, `RateLimiterLogin`, `Prefix` |
-| Package-level error sentinels | `Err` prefix | `ErrUserNotExist`, `ErrJwtBadToken` |
-| Package-level zero-value variables | camelCase | `anonymous` |
-| 标识符 `ID` 后缀 | 全大写 `ID`（Go 字段 / json tag / 前端标识符一致） | `DocumentID`、json `documentID`、前端 `documentID`、`sessionID` |
+| Category                           | Style                                              | Example                                                         |
+| ---------------------------------- | -------------------------------------------------- | --------------------------------------------------------------- |
+| Exported types/functions           | PascalCase                                         | `JwtAuthenticator`, `GetUser`                                   |
+| Unexported functions               | camelCase                                          | `filePath`, `newViperProvider`                                  |
+| Constructor functions              | `NewXxx`                                           | `NewJwtAuthenticator`                                           |
+| Getter functions                   | `GetXxx`                                           | `GetUser`, `GetTenant`                                          |
+| Receiver variables                 | Single lowercase letter of type                    | `(j *JwtAuthenticator)`, `(u *User)`                            |
+| Package-level constants/variables  | UpperCamelCase                                     | `AnonymousUsername`, `RateLimiterLogin`, `Prefix`               |
+| Package-level error sentinels      | `Err` prefix                                       | `ErrUserNotExist`, `ErrJwtBadToken`                             |
+| Package-level zero-value variables | camelCase                                          | `anonymous`                                                     |
+| 标识符 `ID` 后缀                   | 全大写 `ID`（Go 字段 / json tag / 前端标识符一致） | `DocumentID`、json `documentID`、前端 `documentID`、`sessionID` |
 
 - **`ID` 后缀前后端一致**：凡是「标识符」语义的字段与变量，后缀一律全大写 `ID`——Go 结构体字段 `DocumentID`、其 json tag `documentID`、前端 TS / 模板标识符 `documentID` 三者同名同构，禁止出现 `documentId` / `docId` 这类小写 `d` 写法（`Id` 仅允许作为外部官方 API 的既有拼写，如 Vue 的 `useId`）。
 
@@ -109,10 +109,10 @@ type UserClaims struct {
 
 Composite indexes / unique constraints use `uq`/`idx` prefix:
 
-| Index type | Format | Example |
-|-----------|--------|---------|
+| Index type                | Format                           | Example                                 |
+| ------------------------- | -------------------------------- | --------------------------------------- |
 | Unique index / constraint | `uq_{table}_{column1}_{column2}` | `uq_capturers_tenant_name_name_version` |
-| Regular index | `idx_{table}_{column}` | `idx_tag_rule_versions_rule_id` |
+| Regular index             | `idx_{table}_{column}`           | `idx_tag_rule_versions_rule_id`         |
 
 - PostgreSQL 中索引名 schema 级唯一，必须带表名，否则跨表同名索引报 `relation already exists`
 - 列顺序必须与 SQL migration 定义一致；GORM 组合索引列按结构体字段声明顺序生成，字段顺序须对齐（如 `uq_tag_rules_tenant_name_model_name` 要求 `TenantName` 先于 `Model` 先于 `Name`）
@@ -158,25 +158,25 @@ Composite indexes / unique constraints use `uq`/`idx` prefix:
 
 `internal/ai` 按职责拆分为单向依赖的子包，根包只承担运行时装配（`Runtime` / `Components` / 探活入口），不得再承载领域逻辑：
 
-| 包 | 职责 | 允许依赖 |
-| --- | --- | --- |
-| `internal/ai` | 运行时装配（`Runtime` / `Components`）与探活入口 | 以下全部 |
-| `internal/ai/contract` | 跨能力共享的线协议与值对象（无行为）及其枚举注册 | `internal/models`、`internal/pkg` |
-| `internal/ai/port` | 跨包小接口（`Embedder` / `ChatResolver` / `ChatGenerator` / `ChatModelNamer`）与向量化用量助手 | eino、`contract`、`internal/models`、`internal/pkg` |
-| `internal/ai/config` | 行为参数与工具元信息注册表 | `contract`、`internal/pkg` |
-| `internal/ai/llmconfig` | LLM 运行配置读取与快照（模型/绑定/参数）及工具装配（含 MCP 拨号与降级） | `contract`、`config`、`llminfra`、`internal/ai/tools`（含 `mcp`）、`internal/models`、`internal/pkg` |
-| `internal/ai/change` | 配置变更事件负载、etcd 广播与监听器构造 | `internal/pkg/etcd`、`internal/pkg/logging`、`internal/pkg/errors` |
-| `internal/ai/llminfra` | LLM 基础设施（探活、embedding 维度校准与兼容、MCP 探活） | `contract`、`port`、`internal/pkg/llm`、`internal/pkg/database`、`internal/ai/tools/mcp` |
-| `internal/ai/retrieval` | 检索结果类型与融合/去重/排序算法 | eino/schema、`internal/models`、`internal/pkg` |
-| `internal/ai/audit` | 审核分级策略与批量评估器 | `contract`、`config`、`port`、`internal/models` |
-| `internal/ai/interaction` | 交互状态派生与操作守卫 | `internal/models`、`internal/pkg` |
-| `internal/ai/session` | 会话聚合持久化（会话/原生消息/交互/挂起元数据/压缩检查点/回滚分叉） | `contract`、`internal/models`、`internal/pkg` |
-| `internal/ai/knowledge` | 知识索引、混合检索、整篇展开、dry-run 评估、分块概览、检索适配器 | `retrieval`、`contract`、`config`、`port`、`internal/ai/tools`（仅契约） |
-| `internal/ai/memory` | 长期记忆存储/检索、摘要与压缩、主题与抽取 | `retrieval`、`contract`、`config`、`port`、`internal/ai/tools`（仅契约）、`internal/models` |
-| `internal/ai/msgops` | 泛型消息构造/提取/规范化（`*schema.Message` ⇄ `*schema.AgenticMessage`） | eino/schema、`internal/pkg` |
-| `agentkit` | ADK Agent / Runner、middleware、client 工具、checkpoint、压缩/指标/下一步/提示词优化 | eino、eino-ext、`contract`、`config`、`audit`、`retrieval`、`knowledge`、`capability`、`internal/ai/tools`、`internal/models`、`internal/pkg` |
-| `internal/ai/assistant` | AI 助手 SSE 事件协议（信封 / 内容块 / 回合载荷与事件构造器） | `contract`、`retrieval`、`internal/models` |
-| `internal/ai/turns` | TurnLoop 会话驱动、抢占/中止、事件缓冲、checkpoint 续跑 | `agentkit`、`assistant`、`msgops`、`knowledge`、`contract`、`config`、`session`、`internal/models`、`internal/pkg` |
+| 包                        | 职责                                                                                           | 允许依赖                                                                                                                                      |
+| ------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `internal/ai`             | 运行时装配（`Runtime` / `Components`）与探活入口                                               | 以下全部                                                                                                                                      |
+| `internal/ai/contract`    | 跨能力共享的线协议与值对象（无行为）及其枚举注册                                               | `internal/models`、`internal/pkg`                                                                                                             |
+| `internal/ai/port`        | 跨包小接口（`Embedder` / `ChatResolver` / `ChatGenerator` / `ChatModelNamer`）与向量化用量助手 | eino、`contract`、`internal/models`、`internal/pkg`                                                                                           |
+| `internal/ai/config`      | 行为参数与工具元信息注册表                                                                     | `contract`、`internal/pkg`                                                                                                                    |
+| `internal/ai/llmconfig`   | LLM 运行配置读取与快照（模型/绑定/参数）及工具装配（含 MCP 拨号与降级）                        | `contract`、`config`、`llminfra`、`internal/ai/tools`（含 `mcp`）、`internal/models`、`internal/pkg`                                          |
+| `internal/ai/change`      | 配置变更事件负载、etcd 广播与监听器构造                                                        | `internal/pkg/etcd`、`internal/pkg/logging`、`internal/pkg/errors`                                                                            |
+| `internal/ai/llminfra`    | LLM 基础设施（探活、embedding 维度校准与兼容、MCP 探活）                                       | `contract`、`port`、`internal/pkg/llm`、`internal/pkg/database`、`internal/ai/tools/mcp`                                                      |
+| `internal/ai/retrieval`   | 检索结果类型与融合/去重/排序算法                                                               | eino/schema、`internal/models`、`internal/pkg`                                                                                                |
+| `internal/ai/audit`       | 审核分级策略与批量评估器                                                                       | `contract`、`config`、`port`、`internal/models`                                                                                               |
+| `internal/ai/interaction` | 交互状态派生与操作守卫                                                                         | `internal/models`、`internal/pkg`                                                                                                             |
+| `internal/ai/session`     | 会话聚合持久化（会话/原生消息/交互/挂起元数据/压缩检查点/回滚分叉）                            | `contract`、`internal/models`、`internal/pkg`                                                                                                 |
+| `internal/ai/knowledge`   | 知识索引、混合检索、整篇展开、dry-run 评估、分块概览、检索适配器                               | `retrieval`、`contract`、`config`、`port`、`internal/ai/tools`（仅契约）                                                                      |
+| `internal/ai/memory`      | 长期记忆存储/检索、摘要与压缩、主题与抽取                                                      | `retrieval`、`contract`、`config`、`port`、`internal/ai/tools`（仅契约）、`internal/models`                                                   |
+| `internal/ai/msgops`      | 泛型消息构造/提取/规范化（`*schema.Message` ⇄ `*schema.AgenticMessage`）                       | eino/schema、`internal/pkg`                                                                                                                   |
+| `agentkit`                | ADK Agent / Runner、middleware、client 工具、checkpoint、压缩/指标/下一步/提示词优化           | eino、eino-ext、`contract`、`config`、`audit`、`retrieval`、`knowledge`、`capability`、`internal/ai/tools`、`internal/models`、`internal/pkg` |
+| `internal/ai/assistant`   | AI 助手 SSE 事件协议（信封 / 内容块 / 回合载荷与事件构造器）                                   | `contract`、`retrieval`、`internal/models`                                                                                                    |
+| `internal/ai/turns`       | TurnLoop 会话驱动、抢占/中止、事件缓冲、checkpoint 续跑                                        | `agentkit`、`assistant`、`msgops`、`knowledge`、`contract`、`config`、`session`、`internal/models`、`internal/pkg`                            |
 
 硬性约束：
 
@@ -217,7 +217,7 @@ func MustInvokeViper(i do.Injector) *viper.Viper { ... }
 - 命令树字段即翻译键本身：所有命令的 `Short`/`Long`/`Example` 与 flag usage **必须**写成 i18n key（`cmd.<path>.short|long|example`、`flag.<path>.<name>`），禁止在代码中硬编码任何语言的字面量文案；`Use` 字段保持命令名/语法不变
 - 翻译统一接入 go-i18n（`internal/pkg/translate`）：运行文案用 `cli.<topic>` 键；代码中一律调用 `translate.T(key, data)`（缺失时返回 key 本身），禁止自定义带 fallback 的翻译辅助函数（已移除 `cliT`）
 - go-i18n 数据定界符约定：translate 层全局注入 `[[ / ]]` 定界符（`localize.go` 的 `dataDelimParser`），普通翻译消息的数据占位符统一写作 `[[.X]]`；`{{ }}` 仅用于 text/template 渲染的 notify.* 模板正文（其源串不含 `[[`，go-i18n fast-path 原样透出）。新增带数据占位的翻译文案必须用 `[[.X]]`，勿用 `{{.X}}`
-- 回退语言固定为 `zh-Hans`：`locales/zh-Hans.toml` 必须覆盖全部 cmd.*/flag.*/cli.* 键；`locales/en.toml` 维护英文翻译，未命中时经 go-i18n 回退到 zh-Hans；两个文件都缺失时返回 key 本身
+- 回退语言固定为 `zh-Hans`：`locales/zh-Hans.toml` 必须覆盖全部 cmd._/flag._/cli.* 键；`locales/en.toml` 维护英文翻译，未命中时经 go-i18n 回退到 zh-Hans；两个文件都缺失时返回 key 本身
 - 键完整性由 `internal/cmd/i18n_test.go` 的 `TestCommandTreeKeysComplete` 兜底：遍历命令树断言每个 Short/Long/Example/flag usage 在 zh-Hans 下可解析（解析结果不等于 key），新增命令/标志必须同步补翻译文件
 - `prompt:"..."` 标签提示由 `internal/pkg/cliinput` 按 `cli.input.prompt.<StructName>.<FieldName>` 经 `internal/pkg/translate` 的 `T` 函数翻译，中文文案维护在 `locales/zh-Hans.toml`、英文在 `en.toml`；cliinput 内部固定键为 `cli.input.prompt.confirm-suffix` / `cli.input.prompt.comma-separated-suffix` / `cli.input.mismatch`（前缀常量 `CliI18nPrefix`）
 - 语言切换：环境变量 `ZKI_LANG`（`en` / `zh-Hans`，默认 `zh-Hans`），统一由 `internal/pkg/base/environments.go` 的 `GlobalEnv.Lang`（`GlobalPrefix` 为 `zki` + `split_words:"true"` 映射为 `ZKI_LANG`）提供，CLI 经 `base.Env.Lang` 读取
@@ -463,7 +463,7 @@ func MustInvokeViper(i do.Injector) *viper.Viper { ... }
 - **声明与注册一律在取值空间的归属包**：每个枚举类的唯一注册点落在**取值空间的归属包**——即该取值空间的定义处，声明形态两类：
   - 取值空间固定的枚举：取值空间就地声明在该包内（类型化取值常量 + 取值序列），并在包内 `init()` 经 `enum.EntriesOf` + `enum.Register` 在注册时快照条目；若包内已有该取值空间的常量/清单（如 `base.SupportLanguages`、`base.ScopeSystem`、`core.TemplateSource*`、`tag.EventStatus*`、`vtab.redisKind*`、`ai.AllSlots`），则**直接复用**为条目来源，不重复声明常量。当前归属：`language` / `templateScope` → `internal/pkg/base`；`httpMethod` / `httpVersion` → `internal/models/network`；`notificationSource` / `notificationRecordStatus` → `internal/models/core`；`tagAlertStatus` → `internal/models/tag`；`datasourceStruct` → `internal/pkg/sqlitevtab/vtab`；`llmModelKind` / `llmAPIMode` / `chunkUnitKind` → `internal/pkg/llm`；`llmSlot`（取值空间 `Slot` / `AllSlots`）→ `internal/models/ai`；`llmToolSource` → `internal/models/ai`；`agentKind` / `agentRunStatus` / `memoryKind` / `memoryStatus` → `internal/models/ai`；`mcpTransport` → `internal/ai/tools/mcp`；`evalStage` / `evalStageStatus` → `internal/ai/contract`；`diagnosisCategory` → `internal/ai/knowledge`。**禁止**任何集中的纯声明包（如曾经的 `internal/enums`）：类必须与它的取值空间同包，跨层共用类由消费方 import 归属包引用其常量。
   - 业务注册表来源（channelType / notificationEvent / datasourceType / tagRuleModel / tagEventDimension）：值空间随业务注册表在代码内固定，由**所属业务包**（message / notify / vtab / tagengine）经 `enum.RegisterSource(类名, func() []enum.Entry)` 声明条目来源——条目不在注册时快照，而在每次读取（`Get` / `List`）时从业务注册表实时派生，避免包内多 `init()` 的文件顺序影响条目完整性；与 `/channel/types`、`/template/events`、`/datasource/types`、tagengine 注册表共用单一来源。视图层不再组装任何枚举类。
-- **归属判据是取值空间的拥有者，而非存储位置**：*被模型列存储 ≠ 归 model*。取值空间仅作为某个模型列的值域存在时，归该模型包（如 `knowledgeDocStatus` → `internal/models/ai`、`notificationRecordStatus` → `internal/models/core`、`tagAlertStatus` → `internal/models/tag`）；若该词汇由某个非 model 子系统定义或使用（如 `documentFormat` 由 `internal/pkg/docconv` 的 `Format` 定义、`mcpTransport` 由 `internal/ai/tools/mcp` 的传输实现使用），则归该子系统所属包，**不得**因「存在同名模型列」而迁入 model——后者会迫使 `internal/pkg` 反向依赖 `models`，或就地重复声明常量造成定义漂移。编排层（`internal/worker`、`internal/manager`）不设枚举注册点：记录的生命周期状态是持久化行的值域，归其模型包，驱动状态迁移的 handler/view 只是消费方。
+- **归属判据是取值空间的拥有者，而非存储位置**：_被模型列存储 ≠ 归 model_。取值空间仅作为某个模型列的值域存在时，归该模型包（如 `knowledgeDocStatus` → `internal/models/ai`、`notificationRecordStatus` → `internal/models/core`、`tagAlertStatus` → `internal/models/tag`）；若该词汇由某个非 model 子系统定义或使用（如 `documentFormat` 由 `internal/pkg/docconv` 的 `Format` 定义、`mcpTransport` 由 `internal/ai/tools/mcp` 的传输实现使用），则归该子系统所属包，**不得**因「存在同名模型列」而迁入 model——后者会迫使 `internal/pkg` 反向依赖 `models`，或就地重复声明常量造成定义漂移。编排层（`internal/worker`、`internal/manager`）不设枚举注册点：记录的生命周期状态是持久化行的值域，归其模型包，驱动状态迁移的 handler/view 只是消费方。
 - **字段与枚举类绑定**：`search.toml` `[[enums]]` 仅作「结构体类型 + 字段 JSON 名 → 枚举类名」绑定引用（`type` / `field` / `set`），`search-generate` 生成进视图层 `enum_bindings.go` 的 `enumBindings`（绑定视图层结构体字段名，属视图层关注点），meta.go 反射输出 `FieldMeta.EnumType`；运行时字段（如 `NotificationTemplateCreateIn.event`）经 `views.AddEnumBinding(typeName, field, className)`（`enum_registry.go`）在模块 `init()` 补充。`set` 类名仅为引用，不携带可选项——可选项唯一来源是 enum 注册表。
 - **i18n label 键**：统一前缀 `enum.<类名>.<key>`（如 `enum.notificationEvent.tag_event_record`、`enum.httpMethod.GET`），只允许经 **key** 翻译 label，禁止经 value 翻译；中英文 `zh-Hans.toml` / `en.toml` 结构一一对应，新增枚举条目（含注册表来源的新渠道/事件）必须同步补两语言键，未命中回退显示 key 本身。**禁止**任何 `model.*.option.*` 平铺或分组键。键完整性由 `internal/manager/views/enum_i18n_test.go` 的 `TestEnumClassesHaveBilingualLabels` 兜底：遍历 `enum.List()` 断言每个类每个条目的 label 键在每种支持语言下均可解析（解析结果不等于 key），新增枚举类/条目必须同步补两语言翻译文件。
 - **统一枚举接口**：`POST /admin/enum/get`（按 `{type, lang}` 返回单类条目）与 `POST /admin/enum/list`（按 `lang` 返回全量类条目），出参条目均为 `{key, value, label}`，label 跟随请求语言。前端按（枚举类, 语言）组合缓存（`stores/enums.ts`），仅后端进程重启才可能更新，页面间不重复请求。
@@ -600,14 +600,14 @@ Vue 3.5 (Composition API) + Vuetify 3 (Material Design 3) + Pinia + vue-i18n + v
 
 ### File Naming
 
-| Category | Style | Example |
-|----------|-------|---------|
-| Vue components | PascalCase | `AppHeader.vue`, `TempEditableDialog.vue` |
-| Page components | lowercase-hyphen | `user.vue`, `task.vue` |
-| TypeScript utilities | camelCase | `base.ts`, `i18n.ts` |
-| Stores | camelCase | `app.ts`, `user.ts` |
-| API modules | camelCase | `admin.ts`, `base.ts` |
-| Type definition files | `@types/` dir | `@types/admin.ts` |
+| Category              | Style            | Example                                   |
+| --------------------- | ---------------- | ----------------------------------------- |
+| Vue components        | PascalCase       | `AppHeader.vue`, `TempEditableDialog.vue` |
+| Page components       | lowercase-hyphen | `user.vue`, `task.vue`                    |
+| TypeScript utilities  | camelCase        | `base.ts`, `i18n.ts`                      |
+| Stores                | camelCase        | `app.ts`, `user.ts`                       |
+| API modules           | camelCase        | `admin.ts`, `base.ts`                     |
+| Type definition files | `@types/` dir    | `@types/admin.ts`                         |
 
 ### Script Setup
 
@@ -711,28 +711,28 @@ export const useAppStore = defineStore("app", {
 
 本文件是前端设计系统的**唯一信任源**（完整口径与不变式见文末「单一信任源（Single Source of Truth）」一节）。下列源文件是规范的**实现载体**：
 
-| 载体 | 职责 |
-|------|------|
-| `web/src/plugins/vuetify.ts` | 主题色（`theme.colors`）与组件默认值（`defaults`） |
-| `web/src/styles/tokens.scss` | 设计令牌：字体 / 字号 / 字重 / 间距 / 圆角 / 边框 / 高度 / 宽度 / 阴影 |
-| `web/src/styles/main.scss` | 全局样式与 `.zk-*` 复用外壳类 |
-| `web/src/styles/settings.scss` | Vuetify SASS 覆写（`$border-radius-root` / `$body-font-family` 等） |
-| `web/src/components/base/AppDialog.vue` | 对话框骨架 |
-| `web/src/components/base/ExpansionPanelTitle.vue` | 展开面板标题区骨架 |
-| `web/src/components/base/ResizeHandle.vue` | 可拖拽边框手柄（握把视觉 + 指针拖拽逻辑） |
-| `web/src/utils/editorHighlight.ts` | 编辑器语法高亮配色 |
-| `web/src/utils/chartTheme.ts` | 图表主题合成 |
-| `web/src/utils/mermaidTheme.ts` | 助手 Markdown 内 mermaid 图表主题、强调节点配色与判断节点连线吸附 |
-| `web/src/layouts/{MainLayout,CentralLayout}.vue`、`web/src/components/base/AppHeader.vue` | 布局骨架 |
+| 载体                                                                                      | 职责                                                                   |
+| ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `web/src/plugins/vuetify.ts`                                                              | 主题色（`theme.colors`）与组件默认值（`defaults`）                     |
+| `web/src/styles/tokens.scss`                                                              | 设计令牌：字体 / 字号 / 字重 / 间距 / 圆角 / 边框 / 高度 / 宽度 / 阴影 |
+| `web/src/styles/main.scss`                                                                | 全局样式与 `.zk-*` 复用外壳类                                          |
+| `web/src/styles/settings.scss`                                                            | Vuetify SASS 覆写（`$border-radius-root` / `$body-font-family` 等）    |
+| `web/src/components/base/AppDialog.vue`                                                   | 对话框骨架                                                             |
+| `web/src/components/base/ExpansionPanelTitle.vue`                                         | 展开面板标题区骨架                                                     |
+| `web/src/components/base/ResizeHandle.vue`                                                | 可拖拽边框手柄（握把视觉 + 指针拖拽逻辑）                              |
+| `web/src/utils/editorHighlight.ts`                                                        | 编辑器语法高亮配色                                                     |
+| `web/src/utils/chartTheme.ts`                                                             | 图表主题合成                                                           |
+| `web/src/utils/mermaidTheme.ts`                                                           | 助手 Markdown 内 mermaid 图表主题、强调节点配色与判断节点连线吸附      |
+| `web/src/layouts/{MainLayout,CentralLayout}.vue`、`web/src/components/base/AppHeader.vue` | 布局骨架                                                               |
 
 样式按**四层**组织，上层只能引用下层，禁止越层就地造值：
 
-| 层 | 位置 | 职责 | 允许内容 |
-|----|------|------|----------|
-| 1 令牌层 | `web/src/styles/tokens.scss` | **唯一数值来源** | `$zk-*`（SASS）+ `--zk-*`（CSS 变量）双导出：字体族、字号档位、字重、控件高度、工具栏高度、表格行高、4px 间距栅格、圆角四档、hairline 边框、对话框宽度四档、容器宽度、内容尺寸约束、可拖拽握把、编辑器外壳、面板表面透明度、z-index、过渡时长、阴影 |
-| 2 主题层 | `web/src/plugins/vuetify.ts` | **唯一颜色来源** + 组件默认值 | `theme.colors`（导出为 `--v-theme-*`）+ `defaults`（组件 `variant` / `density` / `rounded` / `elevation` / `maxWidth`） |
-| 3 外壳层 | `web/src/styles/main.scss` | 跨组件复用外观 | `.zk-*` 复用类 + Vuetify / CodeMirror 内部类覆盖 |
-| 4 组件层 | `*.vue` 的 `<style scoped>` | **仅**布局定位 | flex / grid、尺寸约束、溢出、定位 |
+| 层       | 位置                         | 职责                          | 允许内容                                                                                                                                                                                                                                            |
+| -------- | ---------------------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 令牌层 | `web/src/styles/tokens.scss` | **唯一数值来源**              | `$zk-*`（SASS）+ `--zk-*`（CSS 变量）双导出：字体族、字号档位、字重、控件高度、工具栏高度、表格行高、4px 间距栅格、圆角四档、hairline 边框、对话框宽度四档、容器宽度、内容尺寸约束、可拖拽握把、编辑器外壳、面板表面透明度、z-index、过渡时长、阴影 |
+| 2 主题层 | `web/src/plugins/vuetify.ts` | **唯一颜色来源** + 组件默认值 | `theme.colors`（导出为 `--v-theme-*`）+ `defaults`（组件 `variant` / `density` / `rounded` / `elevation` / `maxWidth`）                                                                                                                             |
+| 3 外壳层 | `web/src/styles/main.scss`   | 跨组件复用外观                | `.zk-*` 复用类 + Vuetify / CodeMirror 内部类覆盖                                                                                                                                                                                                    |
+| 4 组件层 | `*.vue` 的 `<style scoped>`  | **仅**布局定位                | flex / grid、尺寸约束、溢出、定位                                                                                                                                                                                                                   |
 
 要改视觉先改对应的唯一来源：
 
@@ -744,17 +744,17 @@ export const useAppStore = defineStore("app", {
 
 外壳层（`main.scss`）的 `.zk-*` 类按用途分组，下表为职责摘要，**完整清单以 `styles/main.scss` 为准**：
 
-| 族 | 类 | 职责 |
-|----|-----|------|
-| 边框 | `.zk-hairline` / `-top` / `-right` / `-bottom` | 四边或单边 1px hairline 分隔 |
-| 面板 | `.zk-panel`（+ `--subtle`）、`.zk-code-preview`、`.zk-interactive-card`、`.zk-tabs-embedded` | 表面容器（hairline + `radius-md`）；弱化面板用 `on-surface` 6% 底 + `radius-sm`（代码块、键值行、预览）；可点卡片 hover 转 `primary` 描边；嵌入标签页压平内层 `v-card` |
-| 排版 | `.zk-section-title` / `.zk-section-subtitle` / `.zk-editor-title` / `.zk-hint` / `.zk-error-text` / `.zk-label-caps` / `.zk-mono-emphasis` / `.zk-metric` / `.zk-step-badge` | 区块标题、次级标题（主标题旁的同级弱化标题，如对话框标题后的实体名）、编辑器标题、提示、字段错误、分组标签、技术标识强调、指标值、步骤徽标 |
-| 编辑器 | `.zk-editor`（+ `.is-error`）/ `.zk-editor-header` | CodeMirror 外壳（主题感知 hairline + `radius-sm`）与标题行 |
-| 请求态 | `.zk-request-loading` / `.zk-request-spinner` | `v-request` 加载态：隐藏按钮原内容并注入 spinner 覆盖层 |
-| 布局 | `.zk-page-container` / `.zk-centered-layout` / `.zk-centered-surface` / `.zk-filter-form` / `.zk-breadcrumbs` / `.zk-refresh-group` | 页面容器、居中骨架、筛选表单（压掉空提示区以保持单行）、面包屑（兼任页面上方顶隙、居中于 AppBar 与内容表面之间）、刷新分体按钮组 |
-| 交互态 | `.zk-drag-over` / `.zk-row-hover` / `.zk-row-selected` | 拖拽悬停行、可点击行悬停（primary 6%）、常驻选中行（展开面板为「描边盒 + 盒内平铺条目」，盒由外层容器提供，见「展开面板族」） |
-| AI 对话 | `.zk-chat-bubble`（+ `--user` / `--assistant`）、`.zk-chat-composer`（+ `--blocked`）、`.zk-chat-composer-status`（+ `--locked`）、`.zk-chat-queue-item` / `-text`、`.zk-chat-actions`（+ `--persistent`）、`.zk-chat-next-step`（+ `--disabled`）/ `-main`、`.zk-chat-compress--failed`、`.zk-chat-citation-index` / `-link` / `-ref` / `-citations-toggle`、`.zk-chat-parallel`、`.zk-chat-nav-btn` / `-count`、`.zk-chat-session-row` / `-main`、`.zk-chat-option`（+ `--disabled`）、`.zk-chat-markdown`、`.zk-chat-slot` / `-valve` / `-usage-percent` / `-composer-input` | AI 助手会话区：气泡、输入区与待发队列、消息操作行、推荐下一步、引用 / 压缩 / 并行调用、块间跳读、会话列表行、问卷选项、Markdown 预览 |
-| 网络栈对比 | `.zk-stack-packet`（+ `-request` / `-response`）、`.zk-stack-header`（+ `-primary` / `-secondary`）、`.zk-stack-compare-header` / `-empty`、`.zk-clause-card` | 包卡片（灰色左侧标记条）、协议头摘要 chip、两列对齐占位、筛选子句卡片 |
+| 族         | 类                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | 职责                                                                                                                                                                   |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 边框       | `.zk-hairline` / `-top` / `-right` / `-bottom`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | 四边或单边 1px hairline 分隔                                                                                                                                           |
+| 面板       | `.zk-panel`（+ `--subtle`）、`.zk-code-preview`、`.zk-interactive-card`、`.zk-tabs-embedded`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | 表面容器（hairline + `radius-md`）；弱化面板用 `on-surface` 6% 底 + `radius-sm`（代码块、键值行、预览）；可点卡片 hover 转 `primary` 描边；嵌入标签页压平内层 `v-card` |
+| 排版       | `.zk-section-title` / `.zk-section-subtitle` / `.zk-editor-title` / `.zk-hint` / `.zk-error-text` / `.zk-label-caps` / `.zk-mono-emphasis` / `.zk-metric` / `.zk-step-badge`                                                                                                                                                                                                                                                                                                                                                                                                    | 区块标题、次级标题（主标题旁的同级弱化标题，如对话框标题后的实体名）、编辑器标题、提示、字段错误、分组标签、技术标识强调、指标值、步骤徽标                             |
+| 编辑器     | `.zk-editor`（+ `.is-error`）/ `.zk-editor-header`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | CodeMirror 外壳（主题感知 hairline + `radius-sm`）与标题行                                                                                                             |
+| 请求态     | `.zk-request-loading` / `.zk-request-spinner`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `v-request` 加载态：隐藏按钮原内容并注入 spinner 覆盖层                                                                                                                |
+| 布局       | `.zk-page-container` / `.zk-centered-layout` / `.zk-centered-surface` / `.zk-filter-form` / `.zk-breadcrumbs` / `.zk-refresh-group`                                                                                                                                                                                                                                                                                                                                                                                                                                             | 页面容器、居中骨架、筛选表单（压掉空提示区以保持单行）、面包屑（兼任页面上方顶隙、居中于 AppBar 与内容表面之间）、刷新分体按钮组                                       |
+| 交互态     | `.zk-drag-over` / `.zk-row-hover` / `.zk-row-selected`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | 拖拽悬停行、可点击行悬停（primary 6%）、常驻选中行（展开面板为「描边盒 + 盒内平铺条目」，盒由外层容器提供，见「展开面板族」）                                          |
+| AI 对话    | `.zk-chat-bubble`（+ `--user` / `--assistant`）、`.zk-chat-composer`（+ `--blocked`）、`.zk-chat-composer-status`（+ `--locked`）、`.zk-chat-queue-item` / `-text`、`.zk-chat-actions`（+ `--persistent`）、`.zk-chat-next-step`（+ `--disabled`）/ `-main`、`.zk-chat-compress--failed`、`.zk-chat-citation-index` / `-link` / `-ref` / `-citations-toggle`、`.zk-chat-parallel`、`.zk-chat-nav-btn` / `-count`、`.zk-chat-session-row` / `-main`、`.zk-chat-option`（+ `--disabled`）、`.zk-chat-markdown`、`.zk-chat-slot` / `-valve` / `-usage-percent` / `-composer-input` | AI 助手会话区：气泡、输入区与待发队列、消息操作行、推荐下一步、引用 / 压缩 / 并行调用、块间跳读、会话列表行、问卷选项、Markdown 预览                                   |
+| 网络栈对比 | `.zk-stack-packet`（+ `-request` / `-response`）、`.zk-stack-header`（+ `-primary` / `-secondary`）、`.zk-stack-compare-header` / `-empty`、`.zk-clause-card`                                                                                                                                                                                                                                                                                                                                                                                                                   | 包卡片（灰色左侧标记条）、协议头摘要 chip、两列对齐占位、筛选子句卡片                                                                                                  |
 
 同文件还注册非 `.zk-` 辅助：`.font-mono`、CodeMirror tooltip 覆写（`.cm-tooltip` / `.cm-function-info`）与示例 / 函数悬停块（`.cm-sample-hover*` / `.cm-function-hover*`）。
 
@@ -770,7 +770,7 @@ export const useAppStore = defineStore("app", {
 - 颜色只取 `rgb(var(--v-theme-*))` 或 `--zk-*`，不得出现 hex / `rgb(数字…)` / `grey-*`
 - 圆角只有四档：`--zk-radius-sm`(4px) / `--zk-radius-md`(6px) / `--zk-radius-lg`(12px) / `--zk-radius-pill`
 - 间距只走 4px 栅格（`--zk-space-1..6` = 4/8/12/16/24/32px）；Vuetify 密度工具类（如 `pa-4` / `pa-md-6`）映射同一节奏（`pa-4` = 16px、`pa-md-6` = 24px），自定义 margin / padding 一律取令牌，禁止自由像素值
-- 字号只取令牌档位：`--zk-font-size-caption`(12px) / `body`(14px) / `subtitle`(16px) / `title`(20px) / `heading`(24px)；字重只取 `--zk-font-weight-regular|medium|semibold`（400/500/600）
+- 字号只取令牌档位：`--zk-font-size-micro`(11px) / `caption`(12px) / `body`(14px) / `subtitle`(16px) / `title`(20px) / `heading`(24px)；字重只取 `--zk-font-weight-regular|medium|semibold`（400/500/600）
 - 对话框宽度只有 `sm` / `md` / `lg` / `xl` 四档（`--zk-dialog-width-sm|md|lg|xl`）
 - 控件高度、工具栏高度、表格行高一律取令牌（`--zk-control-height-compact|default`、`--zk-toolbar-height-compact`、`--zk-table-row-height-compact`、`--zk-table-header-height-compact`、`--zk-panel-title-height-compact`）
 - 边框一律用 hairline 令牌（`--zk-hairline-width` / `--zk-hairline-opacity`，亮色主题强化值 `--zk-hairline-opacity-strong`）或 `.zk-hairline*` 外壳类
@@ -825,99 +825,108 @@ export const useAppStore = defineStore("app", {
 
 **颜色的唯一来源是 `web/src/plugins/vuetify.ts` 的 Vuetify 主题**，一律经 `rgb(var(--v-theme-*))` 消费；令牌层（`tokens.scss`）刻意**不定义任何颜色**，以保证亮 / 暗两套主题始终同步。
 
-| Token | Light | Dark | 用途 |
-|-------|-------|------|------|
-| `background` | `#E6EAF0` | `#0E1116` | 页面底色（亮色刻意压暗，让白色表面浮起） |
-| `surface` | `#FFFFFF` | `#151A21` | 卡片 / sheet / AppBar / tooltip 背景 |
-| `surface-variant` | `#E2E7EF` | `#1D242E` | tooltip 描边、次级表面 |
-| `primary` | `#2563EB` | `#3B82F6` | 主操作、选中、导航激活态 |
-| `secondary` | `#64748B` | `#94A3B8` | 次操作、中性强调 |
-| `success` | `#16A34A` | `#22C55E` | 成功状态 |
-| `warning` | `#D97706` | `#FBBF24` | 警告状态 |
-| `error` | `#DC2626` | `#EF4444` | 错误 / 破坏性状态 |
-| `info` | `#0891B2` | `#22D3EE` | 信息状态 |
-| `border` | `#D5DCE7` | `#262E3A` | 自定义色，供 `color="border"` 使用（输入框 / chip / badge 填充） |
-| `outline` | `#B4C0D2` | `#37404F` | 自定义色，供 `color="outline"` 使用 |
-| `on-background` | `#1F2937` | `#E5E7EB` | `background` 上的主文本 |
-| `on-surface` | `#1F2937` | `#E6E8EC` | `surface` 上的主文本 |
-| `on-surface-variant` | `#4B5563` | `#9CA3AF` | 次级文本（说明、表头） |
-| `on-primary` | `#FFFFFF` | `#FFFFFF` | `primary` 上的文本 / 图标 |
-| `on-secondary` | `#FFFFFF` | `#0F172A` | `secondary` 上的文本 / 图标 |
-| `on-success` | `#FFFFFF` | `#052E16` | `success` 上的文本 / 图标 |
-| `on-warning` | `#FFFFFF` | `#422006` | `warning` 上的文本 / 图标 |
-| `on-error` | `#FFFFFF` | `#FFFFFF` | `error` 上的文本 / 图标 |
-| `on-info` | `#FFFFFF` | `#083344` | `info` 上的文本 / 图标 |
+| Token                | Light     | Dark      | 用途                                                             |
+| -------------------- | --------- | --------- | ---------------------------------------------------------------- |
+| `background`         | `#E6EAF0` | `#0E1116` | 页面底色（亮色刻意压暗，让白色表面浮起）                         |
+| `surface`            | `#FFFFFF` | `#151A21` | 卡片 / sheet / AppBar / tooltip 背景                             |
+| `surface-variant`    | `#E2E7EF` | `#1D242E` | tooltip 描边、次级表面                                           |
+| `primary`            | `#2563EB` | `#3B82F6` | 主操作、选中、导航激活态                                         |
+| `secondary`          | `#64748B` | `#94A3B8` | 次操作、中性强调                                                 |
+| `success`            | `#16A34A` | `#22C55E` | 成功状态                                                         |
+| `warning`            | `#D97706` | `#FBBF24` | 警告状态                                                         |
+| `error`              | `#DC2626` | `#EF4444` | 错误 / 破坏性状态                                                |
+| `info`               | `#0891B2` | `#22D3EE` | 信息状态                                                         |
+| `border`             | `#D5DCE7` | `#262E3A` | 自定义色，供 `color="border"` 使用（输入框 / chip / badge 填充） |
+| `outline`            | `#B4C0D2` | `#37404F` | 自定义色，供 `color="outline"` 使用                              |
+| `on-background`      | `#1F2937` | `#E5E7EB` | `background` 上的主文本                                          |
+| `on-surface`         | `#1F2937` | `#E6E8EC` | `surface` 上的主文本                                             |
+| `on-surface-variant` | `#4B5563` | `#9CA3AF` | 次级文本（说明、表头）                                           |
+| `on-primary`         | `#FFFFFF` | `#FFFFFF` | `primary` 上的文本 / 图标                                        |
+| `on-secondary`       | `#FFFFFF` | `#0F172A` | `secondary` 上的文本 / 图标                                      |
+| `on-success`         | `#FFFFFF` | `#052E16` | `success` 上的文本 / 图标                                        |
+| `on-warning`         | `#FFFFFF` | `#422006` | `warning` 上的文本 / 图标                                        |
+| `on-error`           | `#FFFFFF` | `#FFFFFF` | `error` 上的文本 / 图标                                          |
+| `on-info`            | `#FFFFFF` | `#083344` | `info` 上的文本 / 图标                                           |
 
 **边框与描边**：主题额外注册了 `border` / `outline` 两个自定义色，仅用于 `color="border"` / `color="outline"` 场景；**分隔线与卡片描边禁止硬编码 hex**，一律用 `on-surface` 半透明 tint（与 Vuetify 自身的 border-opacity 语义一致）：
 
 ```scss
-border: var(--zk-hairline-width) solid rgb(var(--v-theme-on-surface), var(--zk-hairline-opacity));
+border: var(--zk-hairline-width) solid
+  rgb(var(--v-theme-on-surface), var(--zk-hairline-opacity));
 ```
 
-| Hairline 令牌 | 值 | 用途 |
-|---------------|-----|------|
-| `--zk-hairline-width` | 1px | 分隔线、卡片 / 抽屉 / AppBar 描边 |
-| `--zk-hairline-opacity` | 0.12 | 主值，暗色主题使用 |
+| Hairline 令牌                  | 值   | 用途                                   |
+| ------------------------------ | ---- | -------------------------------------- |
+| `--zk-hairline-width`          | 1px  | 分隔线、卡片 / 抽屉 / AppBar 描边      |
+| `--zk-hairline-opacity`        | 0.12 | 主值，暗色主题使用                     |
 | `--zk-hairline-opacity-strong` | 0.16 | 亮色主题强化值，让白卡片与浅灰页底分离 |
 
 外壳层已注册 `.zk-hairline` / `.zk-hairline-top` / `.zk-hairline-right` / `.zk-hairline-bottom` 与全局 `.v-card` 规则，可复用场景不必重述边框。
 
 **对比度**：文本颜色只取 `on-surface`（主文本）与 `on-surface-variant`（次级 / 说明文本），两者在各自主题的 `surface` 上均满足 WCAG AAA（≥ 4.5:1）：
 
-| 颜色 | 亮色（`surface` `#FFFFFF`） | 暗色（`surface` `#151A21`） |
-|------|------------------------------|------------------------------|
-| `on-surface`（主文本） | ≈ 14:1 | ≈ 14:1 |
-| `on-surface-variant`（次级 / 说明文本） | ≈ 7.5:1 | ≈ 7.0:1 |
+| 颜色                                    | 亮色（`surface` `#FFFFFF`） | 暗色（`surface` `#151A21`） |
+| --------------------------------------- | --------------------------- | --------------------------- |
+| `on-surface`（主文本）                  | ≈ 14:1                      | ≈ 14:1                      |
+| `on-surface-variant`（次级 / 说明文本） | ≈ 7.5:1                     | ≈ 7.0:1                     |
 
 ### 字号与排版（Typography）
 
 字体栈定义在 `tokens.scss`（`$zk-font-family` / `$zk-font-mono`，导出为 `--zk-font-family` / `--zk-font-mono`）：
 
 ```scss
-$zk-font-family: "Roboto", "PingFang SC", "Hiragino Sans GB",
-  "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, "Segoe UI",
+$zk-font-family:
+  "Roboto",
+  "PingFang SC",
+  "Hiragino Sans GB",
+  "Microsoft YaHei",
+  "Noto Sans SC",
+  system-ui,
+  -apple-system,
+  "Segoe UI",
   sans-serif;
 
-$zk-font-mono: ui-monospace, "SF Mono", sfmono-regular, menlo, consolas,
-  "Liberation Mono", monospace;
+$zk-font-mono:
+  ui-monospace, "SF Mono", sfmono-regular, menlo, consolas, "Liberation Mono",
+  monospace;
 ```
 
 `styles/settings.scss` 把同一字体族接到 Vuetify 的 `$body-font-family` / `$heading-font-family`，全部组件自动继承。
 
 **字号档位**（禁止在组件里写裸 `font-size`）：
 
-| 令牌 | 值 | 角色 |
-|------|-----|------|
-| `--zk-font-size-caption` | 0.75rem (12px) | 提示、表头、时间戳与次级元信息 |
-| `--zk-font-size-body` | 0.875rem (14px) | 正文、表格单元格、字段标签 |
-| `--zk-font-size-subtitle` | 1rem (16px) | 区块标题（`.zk-section-title`） |
-| `--zk-font-size-title` | 1.25rem (20px) | 块标题 |
-| `--zk-font-size-heading` | 1.5rem (24px) | 页面标题 |
-| `--zk-editor-font-size` | 0.8125rem (13px) | CodeMirror 编辑器正文 |
+| 令牌                      | 值               | 角色                            |
+| ------------------------- | ---------------- | ------------------------------- |
+| `--zk-font-size-caption`  | 0.75rem (12px)   | 提示、表头、时间戳与次级元信息  |
+| `--zk-font-size-body`     | 0.875rem (14px)  | 正文、表格单元格、字段标签      |
+| `--zk-font-size-subtitle` | 1rem (16px)      | 区块标题（`.zk-section-title`） |
+| `--zk-font-size-title`    | 1.25rem (20px)   | 块标题                          |
+| `--zk-font-size-heading`  | 1.5rem (24px)    | 页面标题                        |
+| `--zk-editor-font-size`   | 0.8125rem (13px) | CodeMirror 编辑器正文           |
 
 **字重**：`--zk-font-weight-regular`(400) / `--zk-font-weight-medium`(500) / `--zk-font-weight-semibold`(600)。
 
 **控件与 chrome 高度**：
 
-| 令牌 | 值 | 用途 |
-|------|-----|------|
-| `--zk-control-height-compact` | 40px | 输入控件，`density="compact"`（全站默认） |
-| `--zk-control-height-default` | 48px | 输入控件，`density="default"` |
-| `--zk-toolbar-height-compact` | 48px | 紧凑工具栏（对话框标题栏） |
-| `--zk-table-row-height-compact` | 36px | 紧凑数据表行高 |
-| `--zk-table-header-height-compact` | 40px | 紧凑数据表表头高 |
+| 令牌                               | 值   | 用途                                      |
+| ---------------------------------- | ---- | ----------------------------------------- |
+| `--zk-control-height-compact`      | 40px | 输入控件，`density="compact"`（全站默认） |
+| `--zk-control-height-default`      | 48px | 输入控件，`density="default"`             |
+| `--zk-toolbar-height-compact`      | 48px | 紧凑工具栏（对话框标题栏）                |
+| `--zk-table-row-height-compact`    | 36px | 紧凑数据表行高                            |
+| `--zk-table-header-height-compact` | 40px | 紧凑数据表表头高                          |
 
 **已由 `main.scss` 集中承载的排版规则**（页面不得重复声明）：
 
-| 场景 | 取值 | 位置 |
-|------|------|------|
-| 正文基线 | body 字号 + `font-variant-numeric: tabular-nums` | `main.scss` `body` |
-| 数据表表头 | caption 字号、600、uppercase、`letter-spacing: 0.05em`、`on-surface-variant` | `main.scss` `.v-data-table th` |
-| 区块标题 | `.zk-section-title`（subtitle + 600 + `on-surface`） | `main.scss` |
-| 提示文本 | `.zk-hint`（caption + `on-surface-variant`） | `main.scss` |
-| 字段错误文本 | `.zk-error-text`（caption + `error`） | `main.scss` |
-| 分组标签 | `.zk-label-caps`（caption + 600 + uppercase + `on-surface-variant`） | `main.scss` |
-| 技术性取值 | `.font-mono`（等宽栈 + tabular numerals） | `main.scss` |
+| 场景         | 取值                                                                         | 位置                           |
+| ------------ | ---------------------------------------------------------------------------- | ------------------------------ |
+| 正文基线     | body 字号 + `font-variant-numeric: tabular-nums`                             | `main.scss` `body`             |
+| 数据表表头   | caption 字号、600、uppercase、`letter-spacing: 0.05em`、`on-surface-variant` | `main.scss` `.v-data-table th` |
+| 区块标题     | `.zk-section-title`（subtitle + 600 + `on-surface`）                         | `main.scss`                    |
+| 提示文本     | `.zk-hint`（caption + `on-surface-variant`）                                 | `main.scss`                    |
+| 字段错误文本 | `.zk-error-text`（caption + `error`）                                        | `main.scss`                    |
+| 分组标签     | `.zk-label-caps`（caption + 600 + uppercase + `on-surface-variant`）         | `main.scss`                    |
+| 技术性取值   | `.font-mono`（等宽栈 + tabular numerals）                                    | `main.scss`                    |
 
 行高跟随 Vuetify 组件默认值，不另立一套 line-height scale。
 
@@ -935,12 +944,12 @@ $zk-font-mono: ui-monospace, "SF Mono", sfmono-regular, menlo, consolas,
 
 圆角**只有四档**（`tokens.scss`），`8px` 之类一律违规，须就近取令牌：
 
-| 令牌 | 值 | 典型用途 |
-|------|-----|----------|
-| `$zk-radius-sm` / `--zk-radius-sm` | 4px | 小元素、代码块、滚动条滑块、编辑器外壳 |
-| `$zk-radius-md` / `--zk-radius-md` | 6px | 输入控件、按钮、面板（同时是 Vuetify `$border-radius-root`） |
-| `$zk-radius-lg` / `--zk-radius-lg` | 12px | 卡片、对话框 |
-| `$zk-radius-pill` / `--zk-radius-pill` | 999px | 胶囊（badge、计数标记、步骤徽标） |
+| 令牌                                   | 值    | 典型用途                                                     |
+| -------------------------------------- | ----- | ------------------------------------------------------------ |
+| `$zk-radius-sm` / `--zk-radius-sm`     | 4px   | 小元素、代码块、滚动条滑块、编辑器外壳                       |
+| `$zk-radius-md` / `--zk-radius-md`     | 6px   | 输入控件、按钮、面板（同时是 Vuetify `$border-radius-root`） |
+| `$zk-radius-lg` / `--zk-radius-lg`     | 12px  | 卡片、对话框                                                 |
+| `$zk-radius-pill` / `--zk-radius-pill` | 999px | 胶囊（badge、计数标记、步骤徽标）                            |
 
 - Vuetify 根圆角在 `styles/settings.scss` 覆写为 **6px**（`$border-radius-root: 6px`），所有输入框与按钮自动继承。
 - 卡片经 `main.scss` 的全局 `.v-card` 规则渲染为 **12px**。
@@ -950,7 +959,8 @@ $zk-font-mono: ui-monospace, "SF Mono", sfmono-regular, menlo, consolas,
 
 ```scss
 .v-application .v-card {
-  border: var(--zk-hairline-width) solid rgb(var(--v-theme-on-surface), var(--zk-hairline-opacity));
+  border: var(--zk-hairline-width) solid
+    rgb(var(--v-theme-on-surface), var(--zk-hairline-opacity));
   border-radius: var(--zk-radius-lg);
 }
 ```
@@ -959,9 +969,9 @@ $zk-font-mono: ui-monospace, "SF Mono", sfmono-regular, menlo, consolas,
 
 仅菜单 / 气泡 / 拖拽浮层这类罕见的抬升层使用阴影令牌（按暗色主题调校）：
 
-| 令牌 | 值 |
-|------|-----|
-| `$zk-shadow-sm` | `0 1px 2px rgb(0 0 0 / 20%), 0 1px 3px rgb(0 0 0 / 30%)` |
+| 令牌            | 值                                                        |
+| --------------- | --------------------------------------------------------- |
+| `$zk-shadow-sm` | `0 1px 2px rgb(0 0 0 / 20%), 0 1px 3px rgb(0 0 0 / 30%)`  |
 | `$zk-shadow-md` | `0 2px 4px rgb(0 0 0 / 24%), 0 4px 12px rgb(0 0 0 / 32%)` |
 
 优先 `$zk-shadow-sm`；禁止在同一元素叠加多层阴影。
@@ -996,7 +1006,13 @@ $zk-font-mono: ui-monospace, "SF Mono", sfmono-regular, menlo, consolas,
 正例：
 
 ```vue
-<app-dialog v-model="visible" size="md" :title="$t('...')" icon="mdi-pencil" persistent>
+<app-dialog
+  v-model="visible"
+  size="md"
+  :title="$t('...')"
+  icon="mdi-pencil"
+  persistent
+>
   <v-text-field v-model="name" :label="$t('...')" />
   <template #footer>
     <v-btn variant="text" @click="visible = false">{{ $t("action.cancel") }}</v-btn>
@@ -1022,23 +1038,23 @@ $zk-font-mono: ui-monospace, "SF Mono", sfmono-regular, menlo, consolas,
 
 **组件默认值清单**（`plugins/vuetify.ts` 的 `defaults` 对象逐项对应；用法处禁止重复声明）：
 
-| 组件 | 默认值 | 约定 |
-|------|--------|------|
-| `VField` / `VTextField` / `VSelect` / `VAutocomplete` / `VCombobox` / `VTextarea` / `VNumberInput` / `VFileInput` | `variant: "outlined"`, `density: "compact"` | 输入族统一 outlined + compact |
-| `VSwitch` | `size: "small"`, `inset: true` | 开关统一 small 内嵌轨道形态 |
-| `VDataTable` / `VDataTableServer` | `density: "compact"` | 表格恒为紧凑 |
-| `VDialog` | `rounded: "lg"`, `maxWidth: "var(--zk-dialog-width-md)"` | 12px 圆角，默认 `md` 宽度档 |
-| `VCard` | `elevation: 0` | 扁平 + hairline 描边的表面 |
-| `VToolbar` | `density: "compact"`, `elevation: 0` | 工具栏紧凑且扁平 |
-| `VAppBar` | `elevation: 0` | AppBar 扁平（分隔线来自 `.zk-hairline-bottom`） |
-| `VBtn` | `density: "compact"` | 按钮紧凑（`variant="text"` 由用法处声明，用于图标 / 三级操作） |
-| `VChip` | `size: "small"`, `variant: "tonal"` | chip 共享同一 small tonal 基线 |
-| `VList` / `VListItem` | `density: "compact"` | 导航列表紧凑 |
-| `VExpansionPanels` | `variant: "accordion"`, `density: "compact"` | 展开面板恒为手风琴式且紧凑 |
-| `VTabs` | `density: "compact"` | 标签栏紧凑 |
-| `VAlert` | `variant: "tonal"`, `density: "compact"` | 提示为紧凑 tonal，禁止高饱和色块 |
-| `VSnackbar` | `location: "top"` | 提示条出现在顶部 |
-| `VMenu` | `rounded: "md"` | 菜单与对话框同族圆角（6px） |
+| 组件                                                                                                              | 默认值                                                   | 约定                                                           |
+| ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------- |
+| `VField` / `VTextField` / `VSelect` / `VAutocomplete` / `VCombobox` / `VTextarea` / `VNumberInput` / `VFileInput` | `variant: "outlined"`, `density: "compact"`              | 输入族统一 outlined + compact                                  |
+| `VSwitch`                                                                                                         | `size: "small"`, `inset: true`                           | 开关统一 small 内嵌轨道形态                                    |
+| `VDataTable` / `VDataTableServer`                                                                                 | `density: "compact"`                                     | 表格恒为紧凑                                                   |
+| `VDialog`                                                                                                         | `rounded: "lg"`, `maxWidth: "var(--zk-dialog-width-md)"` | 12px 圆角，默认 `md` 宽度档                                    |
+| `VCard`                                                                                                           | `elevation: 0`                                           | 扁平 + hairline 描边的表面                                     |
+| `VToolbar`                                                                                                        | `density: "compact"`, `elevation: 0`                     | 工具栏紧凑且扁平                                               |
+| `VAppBar`                                                                                                         | `elevation: 0`                                           | AppBar 扁平（分隔线来自 `.zk-hairline-bottom`）                |
+| `VBtn`                                                                                                            | `density: "compact"`                                     | 按钮紧凑（`variant="text"` 由用法处声明，用于图标 / 三级操作） |
+| `VChip`                                                                                                           | `size: "small"`, `variant: "tonal"`                      | chip 共享同一 small tonal 基线                                 |
+| `VList` / `VListItem`                                                                                             | `density: "compact"`                                     | 导航列表紧凑                                                   |
+| `VExpansionPanels`                                                                                                | `variant: "accordion"`, `density: "compact"`             | 展开面板恒为手风琴式且紧凑                                     |
+| `VTabs`                                                                                                           | `density: "compact"`                                     | 标签栏紧凑                                                     |
+| `VAlert`                                                                                                          | `variant: "tonal"`, `density: "compact"`                 | 提示为紧凑 tonal，禁止高饱和色块                               |
+| `VSnackbar`                                                                                                       | `location: "top"`                                        | 提示条出现在顶部                                               |
+| `VMenu`                                                                                                           | `rounded: "md"`                                          | 菜单与对话框同族圆角（6px）                                    |
 
 附加规则：
 
@@ -1049,27 +1065,27 @@ $zk-font-mono: ui-monospace, "SF Mono", sfmono-regular, menlo, consolas,
 
 **`AppDialog` 骨架**：`web/src/components/base/AppDialog.vue` = `VDialog` + `VCard` + 紧凑工具栏（图标 + 标题 + 关闭图标按钮）+ `VDivider` + 可滚动 `VCardText` + 可选右对齐页脚；组件自身无 `<style>` 块。
 
-| Prop | 类型 | 默认 | 含义 |
-|------|------|------|------|
-| `modelValue` | `boolean` | —（必填） | 打开状态（`v-model`） |
-| `title` | `string` | —（必填） | 工具栏标题 |
-| `subtitle` | `string` | `undefined` | 可选次级标题，紧随主标题（`.zk-section-subtitle`：同字号、降字重、`on-surface-variant`）。承载「视图名 + 实体名」这类双标题场景，实体名过长时随标题行整体截断，主标题始终完整可读 |
-| `icon` | `string` | `undefined` | 可选前置 `mdi-*` 图标 |
-| `size` | `"sm" \| "md" \| "lg" \| "xl"` | `"md"` | 宽度档 |
-| `persistent` | `boolean` | `false` | 点击遮罩 / ESC 不关闭 |
-| `scrollable` | `boolean` | `true` | 主体独立滚动，标题栏与页脚固定 |
-| `loading` | `boolean` | `false` | 标题旁的进度指示 |
+| Prop         | 类型                           | 默认        | 含义                                                                                                                                                                              |
+| ------------ | ------------------------------ | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `modelValue` | `boolean`                      | —（必填）   | 打开状态（`v-model`）                                                                                                                                                             |
+| `title`      | `string`                       | —（必填）   | 工具栏标题                                                                                                                                                                        |
+| `subtitle`   | `string`                       | `undefined` | 可选次级标题，紧随主标题（`.zk-section-subtitle`：同字号、降字重、`on-surface-variant`）。承载「视图名 + 实体名」这类双标题场景，实体名过长时随标题行整体截断，主标题始终完整可读 |
+| `icon`       | `string`                       | `undefined` | 可选前置 `mdi-*` 图标                                                                                                                                                             |
+| `size`       | `"sm" \| "md" \| "lg" \| "xl"` | `"md"`      | 宽度档                                                                                                                                                                            |
+| `persistent` | `boolean`                      | `false`     | 点击遮罩 / ESC 不关闭                                                                                                                                                             |
+| `scrollable` | `boolean`                      | `true`      | 主体独立滚动，标题栏与页脚固定                                                                                                                                                    |
+| `loading`    | `boolean`                      | `false`     | 标题旁的进度指示                                                                                                                                                                  |
 
 插槽：`default`（主体）、`footer`（操作行）、`header-append`（工具栏追加内容，位于 loading 指示器之前）。
 
 宽度档——组件把 `size` 映射为同名令牌，页面永不书写 `max-width`：
 
-| `size` | 令牌 | 值 |
-|--------|------|-----|
-| `sm` | `--zk-dialog-width-sm` | 560px |
-| `md` | `--zk-dialog-width-md` | 760px |
-| `lg` | `--zk-dialog-width-lg` | 900px |
-| `xl` | `--zk-dialog-width-xl` | 1100px |
+| `size` | 令牌                   | 值     |
+| ------ | ---------------------- | ------ |
+| `sm`   | `--zk-dialog-width-sm` | 560px  |
+| `md`   | `--zk-dialog-width-md` | 760px  |
+| `lg`   | `--zk-dialog-width-lg` | 900px  |
+| `xl`   | `--zk-dialog-width-xl` | 1100px |
 
 **发起后端请求的按钮统一走 `v-request`**：主流程按钮（登录、各 CRUD 提交、批量动作、确认框确认）一律 `v-request="handler"`，禁止裸 `@click`；纯导航 / 纯前端按钮不得加。指令接管点击：pending 期禁用并注入 `.zk-request-loading` spinner，`finally` 复位；只管理 DOM 层、不吞 handler 错误；handler 必须返回 Promise（同步逻辑包 `async`）。全局注册于 `plugins/index.ts`，实现见 `web/src/directives/request.ts`。
 
@@ -1081,17 +1097,18 @@ $zk-font-mono: ui-monospace, "SF Mono", sfmono-regular, menlo, consolas,
 
 文本颜色只允许取自 Vuetify 主题 tokens（`web/src/plugins/vuetify.ts` 的 `--v-theme-*` 或对应 `text-*` 工具类）。按文字角色选用「字号 + 颜色」组合，确保 light/dark 双主题下对比达标。
 
-| 角色 Role | 字号 Size | 颜色 Color | 字重 | 典型场景 |
-|-----------|-----------|-----------|------|----------|
-| 页面/区块标题 | `text-h6`（16px） | `text-on-surface` | 600 | 卡片/区块标题、对话框标题 |
-| 正文 / 单元格 / 字段值 | 默认 body（0.875rem/14px） | `text-on-surface` | 400 | 表格单元格、长文本 |
-| 表单字段标签（field label） | 默认 body（0.875rem/14px） | `text-on-surface` | 500 | `v-text-field` / `v-select` 的 label |
-| 表头 / 列名 | `text-caption`（0.75rem） | `text-on-surface-variant` | 600 + uppercase | `.v-data-table th` |
-| 次要说明 / 表单提示（hint/描述） | `text-caption`（0.75rem） | `text-on-surface-variant` | 400 | 表单 helper 提示、区块说明（如 SchemaEditor 提示） |
-| 弱化辅助文本（时间戳、副标题） | `text-caption`（0.75rem） | `text-on-surface-variant` | 400 | 时间戳、元信息、面包屑 |
-| 禁用态 | 继承 | Vuetify disabled 态 | — | disabled 控件文字 |
+| 角色 Role                        | 字号 Size                          | 颜色 Color                | 字重            | 典型场景                                           |
+| -------------------------------- | ---------------------------------- | ------------------------- | --------------- | -------------------------------------------------- |
+| 页面/区块标题                    | `text-h6`（16px）                  | `text-on-surface`         | 600             | 卡片/区块标题、对话框标题                          |
+| 正文 / 单元格 / 字段值           | 默认 body（0.875rem/14px）         | `text-on-surface`         | 400             | 表格单元格、长文本                                 |
+| 表单字段标签（field label）      | 默认 body（0.875rem/14px）         | `text-on-surface`         | 500             | `v-text-field` / `v-select` 的 label               |
+| 表头 / 列名                      | `text-caption`（0.75rem）          | `text-on-surface-variant` | 600 + uppercase | `.v-data-table th`                                 |
+| 次要说明 / 表单提示（hint/描述） | `text-caption`（0.75rem）          | `text-on-surface-variant` | 400             | 表单 helper 提示、区块说明（如 SchemaEditor 提示） |
+| 弱化辅助文本（时间戳、副标题）   | `text-caption`（0.75rem）          | `text-on-surface-variant` | 400             | 时间戳、元信息、面包屑                             |
+| 极次要技术标识（非交互）         | `.zk-text-micro`（0.6875rem/11px） | `text-on-surface-variant` | 400             | 树行右侧 API 路径等                                |
+| 禁用态                           | 继承                               | Vuetify disabled 态       | —               | disabled 控件文字                                  |
 
-上表中的字号档位同时以令牌形式导出（`--zk-font-size-caption|body|subtitle|title|heading`）。**各主题色值（含 hex）与对比度数字见本文件「色板与主题（Color Palette）」一节。**
+上表中的字号档位同时以令牌形式导出（`--zk-font-size-micro|caption|body|subtitle|title|heading`）。**各主题色值（含 hex）与对比度数字见本文件「色板与主题（Color Palette）」一节。**
 
 硬性规则：
 
@@ -1162,6 +1179,7 @@ $zk-font-mono: ui-monospace, "SF Mono", sfmono-regular, menlo, consolas,
 - **内容区**：`<v-main class="d-flex mb-6">` 包裹 `<v-container class="px-4 px-md-6 pt-0 pb-4 pb-md-6 zk-page-container">`。`.zk-page-container` 把内容上限压在 **`--zk-container-max-width`（1440px）** 并水平居中；页面内容放在 `rounded="lg"` 的 `v-sheet` 中（12px，与全局 `.v-card` 圆角对齐，避免圆角卡片嵌在直角容器里留下月牙形空底）。**容器显式 `pt-0`**：Vuetify `.v-container` 默认带 16px 全向内边距，不清零顶部会让面包屑上距被顶到 24px、下距仅 8px 而显得偏低；清零后该顶隙完全由容器首个元素（面包屑 `.zk-breadcrumbs`）的上下对称 `padding-block` 承担，使面包屑垂直居中于 AppBar 与内容表面之间、带高与内容区左侧的对齐留白同值 40px（容器 `px-md-6` 24px + 卡片 `px-4` 16px，即行高 16px + `padding-block` 各 12px）、不再单独占据一整行——页面不得给面包屑追加 `mb-*`（会重新把内容表面推下去一行）。页面不得自行内联 `max-width`，也不得改动容器内边距。认证页、错误页与功能不可用说明页改用 `CentralLayout`（见「组件与变体约定 · 全屏居中页骨架」）。
 - **AppBar**（`AppHeader.vue`）：扁平（`elevation="0"`），与页面内容之间由 `.zk-hairline-bottom` 外壳类分隔。工具栏按钮用 `variant="text"`。**两侧按钮簇由容器统一间距**：`.v-toolbar__prepend` 与 `.v-toolbar__append` 内的按钮间隔统一为 `--zk-space-3`（12px），由 `main.scss` 对 `.v-application .v-app-bar` 下的这两个容器声明 `gap` 实现——Vuetify 的这两个簇虽是 flex 容器但未设 `gap`，簇内按钮之间没有任何默认间距（默认外边距只作用于 `.v-toolbar__content > .v-btn:first-child / :last-child`），此前靠各按钮零散的 `mr-2` 撑开，导致右侧末尾按钮缺外边距、左侧 logo 与租户切换按钮完全贴合。故顶栏按钮一律不得自行声明 `mr-*` / `ml-*` 来调间距，新增控件直接受益于容器 `gap`。
 - **数据表页脚**：每页数目下拉（`.v-data-table-footer__items-per-page .v-select`）比常规紧凑控件再压一档，高度统一为 `--zk-control-height-dense`（32px）——由 `main.scss` 覆写 `--v-input-control-height`，SearchTable / 原生 `v-data-table` / InnerEditTable 共用；页面与组件不得就地调整该控件高度。
+- **列表租户列默认隐藏**：列表数据已按当前租户隔离时，`tenant` 列默认隐藏（表头 `defaultVisible: false`），用户仍可在列设置中手动开启；跨租户的系统级列表（如系统状态）保留该列。
 - **全局 focus**：`:focus-visible` 渲染 2px `primary` 描边 + 2px offset（`main.scss`），禁止抑制或替换。
 - **表单 / 列表页组装顺序**：每个列表页依次由 `TabView`（标签栏）→ 筛选行 → `ActionButtonGroup` → `SearchTable` 组成：
   - 标签栏独占页面 sheet 顶部一行。
@@ -1207,7 +1225,7 @@ $zk-font-mono: ui-monospace, "SF Mono", sfmono-regular, menlo, consolas,
 ```ts
 const chartTheme = useChartTheme();
 const option = computed(() =>
-  withChartTheme({ /* 页面专属 series、xAxis、yAxis 等 */ }, chartTheme.value),
+  withChartTheme({/* 页面专属 series、xAxis、yAxis 等 */}, chartTheme.value),
 );
 ```
 
@@ -1215,13 +1233,13 @@ const option = computed(() =>
 
 **文本、网格与 tooltip**：
 
-| 元素 | 颜色来源 |
-|------|----------|
-| 文本（标题、轴标签、tooltip 文本） | `textColor` = `on-surface`（回退 `on-background`） |
-| 图例 / 弱化标签 | `subTextColor` = `on-surface-variant` |
-| 网格 / 轴线 / 分割线 | `gridColor` = 文本色 12% 透明度（`rgba(..., 0.12)`） |
-| tooltip 背景 | `tooltipBg` = `surface` |
-| tooltip 描边 | `tooltipBorder` = `surface-variant` |
+| 元素                               | 颜色来源                                             |
+| ---------------------------------- | ---------------------------------------------------- |
+| 文本（标题、轴标签、tooltip 文本） | `textColor` = `on-surface`（回退 `on-background`）   |
+| 图例 / 弱化标签                    | `subTextColor` = `on-surface-variant`                |
+| 网格 / 轴线 / 分割线               | `gridColor` = 文本色 12% 透明度（`rgba(..., 0.12)`） |
+| tooltip 背景                       | `tooltipBg` = `surface`                              |
+| tooltip 描边                       | `tooltipBorder` = `surface-variant`                  |
 
 ### 补充禁令（Additional Prohibitions）
 

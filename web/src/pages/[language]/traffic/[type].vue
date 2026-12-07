@@ -12,6 +12,7 @@
         :query="submitQuery"
         :build-filter="buildFilter"
         :default-order-by="defaultOrderBy"
+        :initial-filter-by="apiDeepLinkFilter"
         :row-click="openDetail"
         :project-fields="projectFields"
         :storage-key="`traffic:${type}`"
@@ -136,6 +137,32 @@ watch(
   },
   { immediate: true },
 );
+
+// apiDeepLinkFilter 深链初始筛选：从 API 元信息行跳转时，以 API 路径模板 + 请求方法
+// 精确定位对应 HTTP 传输；仅在 http-transport 类型下生效，无参数时返回空数组
+const apiDeepLinkFilter = computed((): FilterItem[] => {
+  if (type.value !== "http-transport") {
+    return [];
+  }
+  const apiPath = typeof route.query.api === "string" ? route.query.api : "";
+  const method = typeof route.query.method === "string" ? route.query.method : "";
+  const filters: FilterItem[] = [];
+  if (apiPath) {
+    filters.push({
+      field: { value: "api", title: i18n.global.t("model.httpTransport.field.api") },
+      action: { value: SearchAction.EQUAL, title: i18n.global.t("option.search.eq") },
+      value: { value: apiPath, title: apiPath },
+    });
+  }
+  if (method) {
+    filters.push({
+      field: { value: "method", title: i18n.global.t("model.httpTransport.field.method") },
+      action: { value: SearchAction.EQUAL, title: i18n.global.t("option.search.eq") },
+      value: { value: method, title: method },
+    });
+  }
+  return filters;
+});
 
 const appStore = useAppStore();
 const searchTableRef = useTemplateRef("searchTableRef");
@@ -579,9 +606,10 @@ const actionsHeader: TableHeader = {
 };
 
 const headers = computed((): Array<TableHeader> => {
-  // 常用审计字段默认展示；其余全量模型字段在列设置菜单中罗列并默认隐藏
+  // 常用审计字段默认展示；租户由当前全局租户隔离，列默认隐藏（可在列设置中开启）；
+  // 其余全量模型字段在列设置菜单中罗列并默认隐藏
   const common: Array<TableHeader> = [
-    h("tenant"),
+    h("tenant", undefined, false),
     { ...h("timestamp", BackendDataType.DATETIME), sortable: true },
     h("createdAt", BackendDataType.DATETIME),
     h("sessionID", BackendDataType.UUID),

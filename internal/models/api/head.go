@@ -13,9 +13,9 @@ type HttpApiMetaHead struct {
 	// Batch 写入批号，标识同一次写入的数据批次
 	Batch uint32 `gorm:"type:integer"`
 	// Tenant 该 API 所属租户
-	Tenant string `gorm:"type:varchar(64)"`
-	// ID 接口的唯一标识（UUID）
-	ID serializer.HexUUID `gorm:"type:uuid"`
+	Tenant string `gorm:"type:varchar(64);uniqueIndex:uq_http_api_meta_head_tenant_id"`
+	// ID 接口的唯一标识（UUID）；与租户组成唯一索引，供标签统计按 id 点查元信息
+	ID serializer.HexUUID `gorm:"type:uuid;uniqueIndex:uq_http_api_meta_head_tenant_id"`
 	// Method HTTP 请求方法（如 GET、POST）
 	Method string `gorm:"type:varchar(16)"`
 	// Api 接口路径
@@ -33,10 +33,12 @@ type HttpApiMetaHead struct {
 // HttpApiNodeHead 是 API 树节点在 PostgreSQL 中的 head 快照记录。
 // head 只保存最新一份完整树，是停机恢复时重建 API 树的唯一权威来源。
 // Variants 以 BYTEA 保存变体位图的原始字节（可能包含 0x00，不能用 TEXT）；
-// Childs* 以十进制大整数字符串保存。
+// Childs* 统计值以十进制大整数字符串保存（直接子节点数量以 BIGINT 保存）。
 type HttpApiNodeHead struct {
 	// Batch 写入批号，标识同一次写入的数据批次
 	Batch uint32 `gorm:"type:integer"`
+	// Tenant 节点所属租户：根节点为空字符串，租户节点及其后代为租户名
+	Tenant string `gorm:"type:varchar(64)"`
 	// ID 节点的唯一标识（UUID）
 	ID serializer.HexUUID `gorm:"type:uuid"`
 	// Parent 父节点的唯一标识（UUID）
@@ -51,6 +53,9 @@ type HttpApiNodeHead struct {
 	Key string `gorm:"type:text"`
 	// Depth 节点在树中的深度
 	Depth int64 `gorm:"type:bigint"`
+	// ChildsCount 直接子节点的数量；快照写入时按内存树计算并固化，
+	// 为 0 即叶子节点
+	ChildsCount int64 `gorm:"type:bigint"`
 	// Hits 节点命中次数
 	Hits int64 `gorm:"type:bigint"`
 	// Variants 该节点的变体位图原始字节

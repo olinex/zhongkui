@@ -54,6 +54,7 @@ declare module 'vue-router/auto-routes' {
     'Tag Event Rule List': RouteRecordInfo<'Tag Event Rule List', '/:language/tag-event/tag-event-rule', { language: ParamValue<true> }, { language: ParamValue<false> }>,
     'Tag Rule List': RouteRecordInfo<'Tag Rule List', '/:language/tag-event/tag-rule', { language: ParamValue<true> }, { language: ParamValue<false> }>,
     'Traffic List': RouteRecordInfo<'Traffic List', '/:language/traffic/:type', { language: ParamValue<true>, type: ParamValue<true> }, { language: ParamValue<false>, type: ParamValue<false> }>,
+    'Traffic Api Aggregation': RouteRecordInfo<'Traffic Api Aggregation', '/:language/traffic/api-aggregation', { language: ParamValue<true> }, { language: ParamValue<false> }>,
     '404 Wide Match': RouteRecordInfo<'404 Wide Match', '/:path(.*)', { path: ParamValue<true> }, { path: ParamValue<false> }>,
   }
 }

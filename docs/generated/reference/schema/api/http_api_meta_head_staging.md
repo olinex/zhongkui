@@ -19,7 +19,7 @@ HttpApiMetaHeadStaging 是 HttpApiMetaHead 的写入缓冲区，结构与 head �
 | --- | --- | --- | --- | --- |
 | batch | integer | 是 | - | Batch 写入批号，标识同一次写入的数据批次 |
 | tenant | varchar(64) | 是 | - | Tenant 该 API 所属租户 |
-| id | uuid | 是 | - | ID 接口的唯一标识（UUID） |
+| id | uuid | 是 | - | ID 接口的唯一标识（UUID）；与租户组成唯一索引，供标签统计按 id 点查元信息 |
 | method | varchar(16) | 是 | - | Method HTTP 请求方法（如 GET、POST） |
 | api | text | 是 | - | Api 接口路径 |
 | hits | bigint | 是 | - | Hits 命中次数 |
@@ -29,7 +29,8 @@ HttpApiMetaHeadStaging 是 HttpApiMetaHead 的写入缓冲区，结构与 head �
 
 ## 索引与外键
 
-未声明主键、索引或外键。
+- 唯一索引：`tenant`
+- 唯一索引：`id`
 
 ## 相关参考
 

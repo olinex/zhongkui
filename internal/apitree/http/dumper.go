@@ -302,5 +302,7 @@ func nodeMetaFromRow(data *api.HttpApiNodeHead) (NodeMeta, error) {
 			LineSum:   childsConcentrationLS,
 			SquareSum: childsConcentrationSS,
 		},
+		CreateTime:  data.CreateTime,
+		LastHitTime: data.LastHitTime,
 	}, nil
 }

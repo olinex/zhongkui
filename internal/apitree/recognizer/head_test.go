@@ -120,6 +120,41 @@ func TestDumpHeadAtomicallyReplacesSnapshot(t *testing.T) {
 		So(nodes, ShouldBeGreaterThan, uint32(0))
 		So(metas, ShouldBeGreaterThan, uint32(0))
 
+		// 快照写入时按前序深度计算租户：根为空串，租户节点及其后代均为该租户名；
+		// childs_count 同样按内存树固化为直接子节点数量
+		var rootRow struct {
+			Tenant      string
+			ChildsCount int64
+		}
+		So(core.WithContext(ctx).
+			Table((&api.HttpApiNodeHead{}).TableName()).
+			Select("tenant", "childs_count").
+			Where("n_type = ?", apithttp.N_ROOT).
+			Take(&rootRow).Error, ShouldBeNil)
+		So(rootRow.Tenant, ShouldEqual, "")
+		So(rootRow.ChildsCount, ShouldEqual, 1)
+
+		var tenantRow struct {
+			Key         string
+			Tenant      string
+			ChildsCount int64
+		}
+		So(core.WithContext(ctx).
+			Table((&api.HttpApiNodeHead{}).TableName()).
+			Select("key", "tenant", "childs_count").
+			Where("n_type = ?", apithttp.N_TENANT).
+			Take(&tenantRow).Error, ShouldBeNil)
+		So(tenantRow.Key, ShouldEqual, testTenant)
+		So(tenantRow.Tenant, ShouldEqual, testTenant)
+		So(tenantRow.ChildsCount, ShouldEqual, 1)
+
+		var descendantCount int64
+		So(core.WithContext(ctx).
+			Table((&api.HttpApiNodeHead{}).TableName()).
+			Where("tenant = ? AND n_type NOT IN ?", testTenant, []int64{int64(apithttp.N_ROOT), int64(apithttp.N_TENANT)}).
+			Count(&descendantCount).Error, ShouldBeNil)
+		So(descendantCount, ShouldBeGreaterThan, int64(0))
+
 		secondAt := firstAt.Add(time.Hour)
 		second := buildTestTree(t, cfg, secondAt, "/orders/456")
 		_, _, err = second.DumpHead(ctx, core, cfg.BatchSize)
@@ -267,5 +302,39 @@ func TestHeadSnapshotTenantIsolation(t *testing.T) {
 			Order("tenant").
 			Pluck("tenant", &tenantNames).Error, ShouldBeNil)
 		So(tenantNames, ShouldResemble, []string{"tenant-a", "tenant-b"})
+	})
+}
+
+// TestHeadSnapshotRestoresNodeTimes 验证 head 快照往返保留节点时间：
+// 每次从 head 重建树必须还原创建时间与最近命中时间，
+// 否则加载后的节点时间为零值，界面会展示 0001-01-01 这类无意义日期。
+func TestHeadSnapshotRestoresNodeTimes(t *testing.T) {
+	Convey("head 快照往返保留节点时间", t, func() {
+		core := testdb.Core(t)
+		cfg := runtimeTestConfig(t)
+		ctx := context.Background()
+
+		at := time.Now().UTC().Truncate(time.Hour).Add(-2 * time.Hour)
+		tree := buildTestTree(t, cfg, at, "/users/123")
+		_, _, err := tree.DumpHead(ctx, core, cfg.BatchSize)
+		So(err, ShouldBeNil)
+
+		loaded, _, err := apithttp.LoadToTree(ctx, core, cfg.BatchSize)
+		So(err, ShouldBeNil)
+		So(loaded, ShouldNotBeNil)
+
+		nodeChan := make(chan *apithttp.Node, 100)
+		So(loaded.GenerateNode(nodeChan), ShouldBeNil)
+		close(nodeChan)
+		checked := 0
+		for node := range nodeChan {
+			if node.NType != apithttp.N_METHOD {
+				continue
+			}
+			checked++
+			So(node.CreateTime.Equal(at), ShouldBeTrue)
+			So(node.LastHitTime.Equal(at), ShouldBeTrue)
+		}
+		So(checked, ShouldBeGreaterThan, 0)
 	})
 }

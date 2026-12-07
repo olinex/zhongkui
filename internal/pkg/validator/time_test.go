@@ -244,3 +244,74 @@ func TestCompareWithCurrentTime(t *testing.T) {
 		})
 	})
 }
+
+// TestValidateMaxTimeSpan 测试 maxTimeSpan 标签的验证功能：
+// 参数格式为「参照字段名 空格 最大跨度」，校验字段与参照字段的跨度不超过上限。
+func TestValidateMaxTimeSpan(t *testing.T) {
+	Convey("Test maxTimeSpan validation", t, func() {
+		validate := newTestValidate()
+
+		type TestStruct struct {
+			TimestampFrom time.Time `binding:"required"`
+			TimestampTo   time.Time `binding:"required,gtfield=TimestampFrom,maxTimeSpan=TimestampFrom 720h"`
+		}
+
+		Convey("跨度在上限内应通过", func() {
+			from := time.Now()
+			So(validate.Struct(TestStruct{TimestampFrom: from, TimestampTo: from.Add(time.Hour)}), ShouldBeNil)
+		})
+
+		Convey("跨度恰好等于上限应通过", func() {
+			from := time.Now()
+			So(validate.Struct(TestStruct{TimestampFrom: from, TimestampTo: from.Add(720 * time.Hour)}), ShouldBeNil)
+		})
+
+		Convey("*time.Time 字段同样按时间比较", func() {
+			type PtrStruct struct {
+				TimestampFrom time.Time  `binding:"required"`
+				TimestampTo   *time.Time `binding:"required,maxTimeSpan=TimestampFrom 720h"`
+			}
+			from := time.Now()
+			to := from.Add(721 * time.Hour)
+			err := validate.Struct(PtrStruct{TimestampFrom: from, TimestampTo: &to})
+			So(err, ShouldNotBeNil)
+			So(err.Error(), ShouldContainSubstring, "maxTimeSpan")
+		})
+
+		Convey("跨度超过上限应失败", func() {
+			from := time.Now()
+			err := validate.Struct(TestStruct{TimestampFrom: from, TimestampTo: from.Add(721 * time.Hour)})
+			So(err, ShouldNotBeNil)
+			So(err.Error(), ShouldContainSubstring, "maxTimeSpan")
+		})
+
+		Convey("参照字段缺失应失败", func() {
+			type MissingRef struct {
+				TimestampTo time.Time `binding:"maxTimeSpan=TimestampFrom 720h"`
+			}
+			err := validate.Struct(MissingRef{TimestampTo: time.Now()})
+			So(err, ShouldNotBeNil)
+			So(err.Error(), ShouldContainSubstring, "maxTimeSpan")
+		})
+
+		Convey("参数格式非法应失败", func() {
+			type BadParam struct {
+				TimestampFrom time.Time `binding:"required"`
+				TimestampTo   time.Time `binding:"maxTimeSpan=TimestampFrom"` // 缺少跨度
+			}
+			err := validate.Struct(BadParam{TimestampFrom: time.Now(), TimestampTo: time.Now()})
+			So(err, ShouldNotBeNil)
+			So(err.Error(), ShouldContainSubstring, "maxTimeSpan")
+		})
+
+		Convey("非时间类型字段应失败", func() {
+			type NotTime struct {
+				TimestampFrom time.Time `binding:"required"`
+				TimestampTo   string    `binding:"maxTimeSpan=TimestampFrom 720h"`
+			}
+			err := validate.Struct(NotTime{TimestampFrom: time.Now(), TimestampTo: "not a time"})
+			So(err, ShouldNotBeNil)
+			So(err.Error(), ShouldContainSubstring, "maxTimeSpan")
+		})
+	})
+}

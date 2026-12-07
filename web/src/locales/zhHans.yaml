@@ -32,6 +32,7 @@ navbar:
     ipv4Tcp: IPv4 TCP
     ipv6Tcp: IPv6 TCP
     httpTransport: HTTP 传输
+    apiAggregation: API 聚合
   tagEvent:
     self: 标签事件
     tagRule: 标签规则
@@ -1473,6 +1474,20 @@ model:
         outgoing: 发出（Outgoing）
         loopback: 回环（Loopback）
         fastroute: 快速路由（Fastroute）
+  apiMeta:
+    name: API 元信息
+    field:
+      id: ID
+      tenant: 租户
+      method: 请求方法
+      api: API
+      hits: 命中次数
+      statusCodes: 响应状态码
+      batch: 学习批次
+      createTime: 创建时间
+      lastHitTime: 最近命中时间
+  apiNode:
+    name: API 树
 chart:
   title:
     queueSize: 管道大小
@@ -1571,6 +1586,8 @@ action:
   viewPlaintext: 查看明文
   viewRecords: 查看原始数据
   viewDetail: 查看详情
+  viewTransports: 查看 HTTP 传输
+  tagStats: 标签统计
   viewStack: 查看网络堆栈
   viewInput: 查看 input
   fullscreen: 全屏编辑
@@ -1634,6 +1651,94 @@ guide:
     valueDesc: 用 rows[0].列 读取 SQL 结果的字段值
     aggregate: 聚合统计
     aggregateDesc: 用 COUNT(DISTINCT) / SUM / AVG 统计第三方数据
+# API 聚合页面：API 树工具栏、空状态与节点行文案
+apiAggregation:
+  treeRefresh: 刷新
+  treeEmpty: 暂无 API 树数据
+  treeLoadFailed: 加载失败
+  nodeHits: 命中次数
+  nodeLastHit: 最近命中
+  nodeCreateTime: 创建时间
+  nodeDepth: 节点深度
+  # metrics 统计指标说明：desc 通俗解释 + formula 计算公式，展示在指标旁的悬浮提示中
+  metrics:
+    hits:
+      desc: 该节点累计被多少条流量命中，越大说明这个 API 或路径越常被访问。
+      formula: 命中次数 = 该节点累计命中的流量条数
+    childsCount:
+      desc: 该节点下一层的直接下级数量，为 0 表示它是叶子节点，没有下级。
+      formula: 直接子节点数 = 直属子节点个数
+    variantDispersion:
+      desc: 节点取值的变化程度：越小说明反复出现相同的值，越大说明取值越分散；名称集合节点一次请求可带多个名称，可超过 100%。
+      formula: 变体离散度 = 不同取值数 ÷ 命中次数
+    sample:
+      desc: 参与统计的后代节点数量（含所有层级），样本越大统计结果越可信。
+      formula: 统计样本 = 后代节点总数
+    popularityMean:
+      desc: 后代节点的平均访问热度，越大说明该分支整体越常被访问。
+      formula: 平均热度 = Σ(节点深度 × 命中次数) ÷ 统计样本
+    popularitySpread:
+      desc: 后代热度的差异程度：越小越均匀，越大说明只有少数分支热、其余冷清。
+      formula: 热度离散度 = 热度标准差 ÷ 平均热度
+    concentrationMean:
+      desc: 后代节点取值的平均丰富程度，越大说明路径或参数的取值越多样。
+      formula: 平均多样性 = Σ(节点深度 × 变体数) ÷ 统计样本
+    concentrationSpread:
+      desc: 后代取值丰富度的差异程度：越小越一致，越大说明各分支差异明显。
+      formula: 多样性离散度 = 多样性标准差 ÷ 平均多样性
+  # batch 树行右侧的批量按层展开 / 收起：一次点击对整棵子树多显示或少显示一层
+  batchExpand: 批量展开一层
+  batchCollapse: 批量收起一层
+  batchLimitReached: 批量加载已达 {limit} 个节点上限，请继续按层手动展开
+  # nodeKey 内置集合节点的展示名：替换 __QUERIES__ / __REQ_HEADERS__ / __RSP_HEADERS__
+  nodeKey:
+    queries: 查询参数名集合
+    reqHeaders: 请求头名集合
+    rspHeaders: 响应头名集合
+  # detail 节点明细右侧栏
+  detailTitle: 节点明细
+  detailChildsCount: 直接子节点数
+  detailVariantDispersion: 变体离散度
+  detailParentID: 父节点 ID
+  # viewMeta 方法节点明细栏跳转到 API 元信息列表的按钮
+  viewMeta: 查看 API 元信息
+  # tagStats API 元信息标签统计弹窗：标签词云 + 时序热力图
+  tagStats:
+    title: 标签统计
+    rangeLabel: 统计时间范围
+    rangeHint: 标签统计仅保留最近 30 天数据，时间跨度不超过 30 天
+    rangeInvalid: 请选择完整的统计时间范围，且开始时间早于结束时间
+    rangeTooLong: 时间跨度不能超过 {days} 天
+    tagCloudTitle: 标签词云
+    topN: 展示数量
+    heatmapTitle: 标签命中热度
+    allTags: 全部标签
+    total: 命中 {count} 次
+    empty: 该时间范围内没有标签命中记录
+    loadFailed: 加载失败
+    retry: 重试
+  # childStats 节点明细栏的子节点统计区块（基于 BIRCH 聚类特征的可读摘要）
+  childStats:
+    title: 后代节点统计
+    sample: 统计样本
+    popularityMean: 平均热度
+    popularitySpread: 热度离散度
+    concentrationMean: 平均多样性
+    concentrationSpread: 多样性离散度
+    spreadUniform: 均匀
+    spreadBalanced: 较均匀
+    spreadDispersed: 分散
+  # nodeType 节点类型名：key 与后端 nType（1~9）一一对应
+  nodeType:
+    root: 根节点
+    tenant: 租户节点
+    endpoint: 端点
+    segment: 路径段
+    method: 请求方法
+    query: 查询参数
+    reqHeader: 请求头
+    statusCode: 响应状态码
+    rspHeader: 响应头
 title:
   zk: Zhong Kui
   home: 首页
@@ -1687,6 +1792,7 @@ title:
   taskEtl: 数据处理 - 任务
   traffic: 流量审计 - 列表
   trafficDetail: 流量审计 - 详情
+  apiAggregation: 流量审计 - API 聚合
   dryRunTags: 标签结果
   dryRunRules: 规则明细
   dryRunRuleTags: 命中 {count} 个标签

@@ -1393,6 +1393,9 @@ COMMENT ON COLUMN periodic_report_plan_watches.plan_id IS 'the watched periodic 
 -- status_codes 用 JSONB：GORM 会把 []int64 展开成逐个占位符，无法直接编码为 BIGINT[]。
 CREATE TABLE IF NOT EXISTS http_api_nodes_head (
     batch INTEGER NOT NULL,
+    -- tenant 是该节点所属租户：根节点为空字符串，租户节点及其后代为租户名。
+    -- 直接冗余在每一行，使租户隔离校验与子节点查询都变成等值过滤，无需沿 parent 链回溯。
+    tenant VARCHAR(64) NOT NULL,
     id UUID NOT NULL,
     parent UUID NOT NULL,
     sequence INTEGER NOT NULL,
@@ -1400,6 +1403,9 @@ CREATE TABLE IF NOT EXISTS http_api_nodes_head (
     v_type BIGINT NOT NULL,
     key TEXT NOT NULL,
     depth BIGINT NOT NULL,
+    -- childs_count 是该节点直接子节点的数量；快照写入时按内存树计算并固化，
+    -- 使子节点查询无需再执行 EXISTS 或二次回填查询，为 0 即叶子节点。
+    childs_count BIGINT NOT NULL,
     hits BIGINT NOT NULL,
     variants BYTEA NOT NULL,
     create_time TIMESTAMPTZ NOT NULL,
@@ -1416,6 +1422,7 @@ CREATE TABLE IF NOT EXISTS http_api_nodes_head (
 );
 
 COMMENT ON COLUMN http_api_nodes_head.batch IS 'the hour batch the API node belongs to';
+COMMENT ON COLUMN http_api_nodes_head.tenant IS 'the tenant the API node belongs to; empty for the root node';
 COMMENT ON COLUMN http_api_nodes_head.id IS 'the id of the API node';
 COMMENT ON COLUMN http_api_nodes_head.parent IS 'the parent id of the API node';
 COMMENT ON COLUMN http_api_nodes_head.sequence IS 'the preorder sequence of the API node, used to rebuild the tree';
@@ -1423,6 +1430,7 @@ COMMENT ON COLUMN http_api_nodes_head.n_type IS 'the node type of the API node';
 COMMENT ON COLUMN http_api_nodes_head.v_type IS 'the value type of the API node';
 COMMENT ON COLUMN http_api_nodes_head.key IS 'the key of the API node';
 COMMENT ON COLUMN http_api_nodes_head.depth IS 'the depth of the API node in the tree';
+COMMENT ON COLUMN http_api_nodes_head.childs_count IS 'the number of direct children of the API node, computed at snapshot time';
 COMMENT ON COLUMN http_api_nodes_head.hits IS 'the hit count of the API node';
 COMMENT ON COLUMN http_api_nodes_head.variants IS 'the bitmap bytes of the API node variants';
 COMMENT ON COLUMN http_api_nodes_head.create_time IS 'the time the API node is created';
@@ -1438,8 +1446,15 @@ COMMENT ON COLUMN http_api_nodes_head.childs_concentration_line_sum IS 'the line
 COMMENT ON COLUMN http_api_nodes_head.childs_concentration_square_sum IS 'the square sum of the children concentration statistics of the node';
 
 -- sequence 为 LoadToTree 的前序遍历顺序；batch 为 HeadBatch 取最新批次的条件。
+-- tenant 前缀的两个索引服务 API 聚合页的树懒加载：
+--   - (tenant, parent, sequence)：按租户取某父节点的直接子节点，并按 sequence 有序返回；
+--   - (n_type, key)：首层加载时定位当前租户的租户节点（n_type = N_TENANT, key = 租户名）。
 CREATE INDEX IF NOT EXISTS idx_http_api_nodes_head_sequence ON http_api_nodes_head (sequence);
 CREATE INDEX IF NOT EXISTS idx_http_api_nodes_head_batch ON http_api_nodes_head (batch);
+CREATE INDEX IF NOT EXISTS idx_http_api_nodes_head_tenant_parent_sequence
+    ON http_api_nodes_head (tenant, parent, sequence);
+CREATE INDEX IF NOT EXISTS idx_http_api_nodes_head_type_key
+    ON http_api_nodes_head (n_type, key);
 
 CREATE TABLE IF NOT EXISTS http_api_meta_head (
     batch INTEGER NOT NULL,
@@ -1465,6 +1480,9 @@ COMMENT ON COLUMN http_api_meta_head.last_hit_time IS 'the time of the last hit 
 
 CREATE INDEX IF NOT EXISTS idx_http_api_meta_head_batch ON http_api_meta_head (batch);
 CREATE INDEX IF NOT EXISTS idx_http_api_meta_head_api ON http_api_meta_head (api);
+-- 标签统计接口按「tenant 等值 + id 等值」点查元信息以解析标签聚合维度值，唯一索引避免快照表顺序扫描；
+-- staging 由下方 LIKE ... INCLUDING ALL 继承同名索引，交换表名后读路径仍可用。
+CREATE UNIQUE INDEX IF NOT EXISTS uq_http_api_meta_head_tenant_id ON http_api_meta_head (tenant, id);
 
 -- staging 与 head 同构：写入期间读方只访问 head，staging 没有读者，可安全先 TRUNCATE；
 -- 写完后用一个只含 ALTER TABLE RENAME 的短事务交换两张表，读者最多被阻塞毫秒级。

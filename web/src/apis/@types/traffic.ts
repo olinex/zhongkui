@@ -129,3 +129,114 @@ export interface PlaintextS3In {
 export interface TrafficDetailIn {
   id: string;
 }
+
+// ApiMetaItem API 元信息列表项（POST /traffic/api-meta/list 返回）
+// 对应后端 http_api_meta_head 快照，按 X-Tenant 请求头做租户隔离
+export interface ApiMetaItem {
+  id: string;
+  tenant: string;
+  method: string;
+  api: string;
+  hits: number;
+  // statusCodes 该 API 出现过的响应状态码集合（JSON 数组），快照未记录时为 null
+  statusCodes: number[] | null;
+  batch: number;
+  createTime: string;
+  lastHitTime: string;
+}
+
+// ApiTreeFeatureStat 子节点统计特征的可读摘要
+// 后端把快照中的样本数 / 线性和 / 平方和换算为均值与标准差，前端据此展示分布语义
+export interface ApiTreeFeatureStat {
+  // n 参与统计的后代节点数
+  n: number;
+  // mean 特征均值
+  mean: number;
+  // std 特征标准差
+  std: number;
+}
+
+// ApiTreeNodeStats 子节点统计特征
+// popularity 为 depth * hits 聚合的热度，concentration 为 depth * 变体数聚合的值多样性
+export interface ApiTreeNodeStats {
+  popularity: ApiTreeFeatureStat;
+  concentration: ApiTreeFeatureStat;
+}
+
+// ApiTreeNode API 树节点（POST /traffic/api-tree/children 返回）
+// 对应后端 http_api_nodes_head 快照，首层为当前租户的端点层（隐藏 ROOT 与租户节点）
+export interface ApiTreeNode {
+  id: string;
+  parent: string;
+  // nType 节点类型：1 根 / 2 租户 / 3 端点 / 4 路径段 / 5 方法 / 6 查询参数 / 7 请求头 /
+  // 8 响应状态码 / 9 响应头
+  nType: number;
+  vType: number;
+  // key 节点键值：固定值节点即值本身（如端点 "api.example.com:443"），否则为值类型标签
+  key: string;
+  depth: number;
+  hits: number;
+  // variants 节点出现过的不同取值数量（变体位图置位数），固定值节点为 0
+  variants: number;
+  // variantDispersion 变体离散度（变体数 / 命中次数），固定值节点为 0；
+  // 名称集合节点一次命中可引入多个名称，可大于 1
+  variantDispersion: number;
+  createTime: string;
+  lastHitTime: string;
+  // childsCount 直接子节点数量：为 0 即叶子节点，前端据此决定是否展示展开入口
+  childsCount: number;
+  // stats 子节点统计特征；无后代节点时缺省
+  stats?: ApiTreeNodeStats;
+}
+
+// ApiTreeChildrenIn API 树子节点查询入参
+// parentID 缺省或为空时返回当前租户首层（端点层），否则返回该父节点的直接子节点
+export interface ApiTreeChildrenIn {
+  parentID?: string;
+}
+
+// ApiTreeChildrenOut API 树子节点响应
+export interface ApiTreeChildrenOut {
+  children: ApiTreeNode[];
+}
+
+// ApiMetaTagCount 单个标签及其命中次数（POST /traffic/api-meta/tag-stats 的 cloud.tags 元素）
+export interface ApiMetaTagCount {
+  tag: string;
+  count: number;
+}
+
+// ApiMetaTagCloudOut 标签词云结果：按命中次数降序，数量由入参 limit 决定
+export interface ApiMetaTagCloudOut {
+  tags: ApiMetaTagCount[];
+}
+
+// ApiMetaTagBucket 热力图单个时间桶：start 为桶起点（UTC），count 为命中次数
+export interface ApiMetaTagBucket {
+  start: string;
+  count: number;
+}
+
+// ApiMetaTagHeatmapOut 时序热力图结果：稀疏时间桶序列（只含命中的桶）与统计窗口内的命中总数
+export interface ApiMetaTagHeatmapOut {
+  tag: string;
+  bucketMinutes: number;
+  total: number;
+  buckets: ApiMetaTagBucket[];
+}
+
+// ApiMetaTagStatsIn 标签统计查询入参：词云与热力图一次返回；元信息由 id 唯一确定；
+// limit 为词云 TopN（1~200），tag 指定热力图聚焦的标签，为空表示汇总全部标签
+export interface ApiMetaTagStatsIn {
+  id: string;
+  timestampFrom: string;
+  timestampTo: string;
+  tag?: string;
+  limit: number;
+}
+
+// ApiMetaTagStatsOut 标签统计响应：词云与热力图由同一次查询返回
+export interface ApiMetaTagStatsOut {
+  cloud: ApiMetaTagCloudOut;
+  heatmap: ApiMetaTagHeatmapOut;
+}

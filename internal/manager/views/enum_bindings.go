@@ -78,4 +78,7 @@ var enumBindings = map[string]map[string]string{
 	"ETLPipelineInspectorTaskListIn": {
 		"type": "taskType",
 	},
+	"ApiMetaListOut": {
+		"method": "httpMethod",
+	},
 }

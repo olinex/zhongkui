@@ -144,7 +144,7 @@ endpoint, err := ExtractHttpEndpoint(parsed)
 ```
 
 <a name="HeadBatch"></a>
-## func [HeadBatch](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/head.go#L156>)
+## func [HeadBatch](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/head.go#L174>)
 
 ```go
 func HeadBatch(ctx context.Context, db *database.DB) (batch uint32, has bool, err error)

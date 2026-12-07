@@ -251,6 +251,11 @@ html {
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
+// 极次要技术标识：比 caption 再小一档，用于树行右侧 API 路径等非交互信息
+.zk-text-micro {
+  font-size: var(--zk-font-size-micro);
+}
+
 // 字段级错误文本（替代各编辑器内重复的 12px + error 色声明）
 .zk-error-text {
   font-size: var(--zk-font-size-caption);
@@ -601,6 +606,27 @@ html {
   letter-spacing: 0.03em;
   text-transform: uppercase;
   color: rgb(var(--v-theme-on-surface-variant));
+}
+
+// 只读键值行：左标签、右值；值允许长 ID 换行并可复制。
+// 节点明细与子节点统计摘要共用，替代组件内重复的 label / value 布局。
+.zk-kv-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--zk-space-4);
+  padding-block: var(--zk-space-1);
+  font-size: var(--zk-font-size-body);
+  user-select: text;
+}
+
+.zk-kv-label {
+  flex: 0 0 auto;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+
+.zk-kv-value {
+  overflow-wrap: anywhere;
+  text-align: right;
 }
 
 // 技术标识符强调文本（数据源表名等）：等宽 + 半粗 + 主色。

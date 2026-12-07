@@ -6,6 +6,9 @@
 以下按业务域列出平台已登记的原生接口。判断用户需求涉及哪个业务对象时以此为准；不要编造未列出的接口或字段，也不要假设接口已被执行。需要精确入参、出参与字段含义时，调用 knowledge_search 并传 format=native_api。
 
 ## 流量
+- 查看当前租户已识别的 API 元信息列表 → `POST /api/v1/traffic/api-meta/list`（只读；可调用：是；实体：http_api_meta_head）
+- 查看某个 API 元信息在时间窗口内的标签分布与命中时序热度 → `POST /api/v1/traffic/api-meta/tag-stats`（只读；可调用：是；实体：tag_summings）
+- 按父节点懒加载 API 树的子节点 → `POST /api/v1/traffic/api-tree/children`（只读；可调用：是；实体：http_api_nodes_head）
 - 查看单条 HTTP 流量的全字段详情 → `POST /api/v1/traffic/http-transport/detail`（只读；可调用：是；实体：http_transports）
 - 查看单条 IPv4 TCP 流量的全字段详情 → `POST /api/v1/traffic/ipv4-tcp/detail`（只读；可调用：是；实体：packet_ipv4_tcps）
 - 查询 IPv4 TCP 流量列表 → `POST /api/v1/traffic/ipv4-tcp/list`（只读；可调用：是；实体：packet_ipv4_tcps）

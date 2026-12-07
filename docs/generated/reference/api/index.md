@@ -245,6 +245,9 @@
 - [`POST /api/v1/tag-event/tag-rule/validate`](./tag-event/post-tag-event-tag-rule-validate.md) — 标签规则语法校验 - 校验 Rego 源码语法与契约，返回带行列号的错误
 ### 流量
 
+- [`POST /api/v1/traffic/api-meta/list`](./traffic/post-traffic-api-meta-list.md) — API 元信息列表查询 - 分页查询当前租户在 head 快照中的 API 元信息
+- [`POST /api/v1/traffic/api-meta/tag-stats`](./traffic/post-traffic-api-meta-tag-stats.md) — API 元信息标签统计 - 一次返回标签词云与标签命中次数时序热力图
+- [`POST /api/v1/traffic/api-tree/children`](./traffic/post-traffic-api-tree-children.md) — API 树子节点查询 - 按父节点懒加载当前租户子树下的直接子节点并标记是否仍有子节点
 - [`POST /api/v1/traffic/http-transport/detail`](./traffic/post-traffic-http-transport-detail.md) — 行详情查询 - 按中间件租户 + id 返回单条全字段记录
 - [`POST /api/v1/traffic/http-transport/list`](./traffic/post-traffic-http-transport-list.md) — 流量列表查询 - 分页查询 HTTP 传输全字段
 - [`POST /api/v1/traffic/http-transport/stack/list`](./traffic/post-traffic-http-transport-stack-list.md) — 关联网络堆栈列表查询 - 以 HttpTransport 的 traceId 分页查询组成该 TCP 流的网络堆栈

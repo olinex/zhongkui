@@ -140,4 +140,54 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 			}),
 		)
 	}
+
+	// ========== API 元信息：/api/v1/traffic/api-meta ==========
+	{
+		apiMetaGroup := trafficGroup.Group("/api-meta")
+		// API 元信息列表查询 - 分页查询当前租户已识别的 API 元信息
+		apiMetaGroup.POST("/list", views.Bind(deps, ApiMetaListGet))
+		// API 元信息列表元信息
+		views.RegisterListApi[*views.ApiMetaListGetSearchIn, *ApiMetaListOut](apiMetaGroup, "/list", "API 元信息列表查询 - 分页查询当前租户在 head 快照中的 API 元信息",
+			views.WithCapability(views.CapabilityMeta{
+				ID:        "traffic.api-meta.list",
+				Domain:    "traffic",
+				Intent:    "查看当前租户已识别的 API 元信息列表",
+				Entities:  []string{"http_api_meta_head"},
+				Access:    capability.AccessRead,
+				Invokable: true,
+			}),
+		)
+		// 标签统计 - 一次请求返回标签词云与命中热度时序（同一次聚合扫描）
+		apiMetaGroup.POST("/tag-stats", views.Bind(deps, ApiMetaTagStatsGet))
+		views.RegisterApi(apiMetaGroup, "/tag-stats", "API 元信息标签统计 - 一次返回标签词云与标签命中次数时序热力图",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[ApiMetaTagStatsIn](), views.WithBodyOutput[ApiMetaTagStatsOut]()),
+			views.WithCapability(views.CapabilityMeta{
+				ID:        "traffic.api-meta.tag-stats",
+				Domain:    "traffic",
+				Intent:    "查看某个 API 元信息在时间窗口内的标签分布与命中时序热度",
+				Entities:  []string{"tag_summings"},
+				Access:    capability.AccessRead,
+				Invokable: true,
+			}),
+		)
+	}
+
+	// ========== API 树：/api/v1/traffic/api-tree ==========
+	{
+		apiTreeGroup := trafficGroup.Group("/api-tree")
+		// API 树子节点查询 - 按父节点懒加载当前租户子树下的直接子节点
+		apiTreeGroup.POST("/children", views.Bind(deps, ApiTreeChildrenGet))
+		// API 树子节点元信息
+		views.RegisterApi(apiTreeGroup, "/children", "API 树子节点查询 - 按父节点懒加载当前租户子树下的直接子节点并标记是否仍有子节点",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[ApiTreeChildrenIn](), views.WithBodyOutput[ApiTreeChildrenOut]()),
+			views.WithCapability(views.CapabilityMeta{
+				ID:        "traffic.api-tree.children",
+				Domain:    "traffic",
+				Intent:    "按父节点懒加载 API 树的子节点",
+				Entities:  []string{"http_api_nodes_head"},
+				Access:    capability.AccessRead,
+				Invokable: true,
+			}),
+		)
+	}
 }

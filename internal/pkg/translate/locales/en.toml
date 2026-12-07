@@ -195,6 +195,7 @@ notBlank = "The field must not be blank"
 secretKey = "The field must be a random secret of at least 32 bytes and must not use a placeholder value from the configuration templates"
 gtCurrentTime = "The field must be a time later than the current time"
 ltCurrentTime = "The field must be a time earlier than the current time"
+maxTimeSpan = "The field's time span from the reference time field must not exceed the allowed maximum"
 cron = "The field must be a valid cron expression (5-field standard cron or descriptors such as @daily)"
 bpf = "Field must be a valid BPF filter expression (e.g. tcp port 80)"
 

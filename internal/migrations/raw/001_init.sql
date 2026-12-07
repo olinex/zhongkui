@@ -950,7 +950,7 @@ CREATE TABLE IF NOT EXISTS tag_summings (
 ) ENGINE = SummingMergeTree()
 ORDER BY (tenant, minute, model, dimension, item, tags)
 PARTITION BY toStartOfHour(minute)
-TTL toDateTime(minute) + INTERVAL 72 HOUR DELETE;
+TTL toDateTime(minute) + INTERVAL 30 DAY DELETE;
 
 -- Tag aggregation materialized view: aggregates HttpTransport tag hit counts by tenant + minute + target model + dimension + value + tag combination
 -- tenant is passed through from http_transports.tenant to isolate tenant aggregations

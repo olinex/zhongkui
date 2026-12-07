@@ -76,9 +76,9 @@ type HttpApiMetaHead struct {
     // Batch 写入批号，标识同一次写入的数据批次
     Batch uint32 `gorm:"type:integer"`
     // Tenant 该 API 所属租户
-    Tenant string `gorm:"type:varchar(64)"`
-    // ID 接口的唯一标识（UUID）
-    ID  serializer.HexUUID `gorm:"type:uuid"`
+    Tenant string `gorm:"type:varchar(64);uniqueIndex:uq_http_api_meta_head_tenant_id"`
+    // ID 接口的唯一标识（UUID）；与租户组成唯一索引，供标签统计按 id 点查元信息
+    ID  serializer.HexUUID `gorm:"type:uuid;uniqueIndex:uq_http_api_meta_head_tenant_id"`
     // Method HTTP 请求方法（如 GET、POST）
     Method string `gorm:"type:varchar(16)"`
     // Api 接口路径
@@ -104,7 +104,7 @@ func (m *HttpApiMetaHead) TableName() string
 TableName 返回 HttpApiMetaHead 对应的数据库表名（PostgreSQL head 快照）。
 
 <a name="HttpApiMetaHeadStaging"></a>
-## type [HttpApiMetaHeadStaging](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/head.go#L85-L87>)
+## type [HttpApiMetaHeadStaging](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/head.go#L90-L92>)
 
 HttpApiMetaHeadStaging 是 HttpApiMetaHead 的写入缓冲区，结构与 head 完全一致。 学习流程先清空本表并写入完整快照，再与 head 交换表名，读者永远看不到写了一半的快照。 该类型用于 migrate check 的结构声明，运行期写入复用 HttpApiMetaHead 记录。
 
@@ -185,14 +185,16 @@ func (m *HttpApiNode) TableName() string
 TableName 返回 HttpApiNode 对应的数据库表名。
 
 <a name="HttpApiNodeHead"></a>
-## type [HttpApiNodeHead](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/head.go#L37-L80>)
+## type [HttpApiNodeHead](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/head.go#L37-L85>)
 
-HttpApiNodeHead 是 API 树节点在 PostgreSQL 中的 head 快照记录。 head 只保存最新一份完整树，是停机恢复时重建 API 树的唯一权威来源。 Variants 以 BYTEA 保存变体位图的原始字节（可能包含 0x00，不能用 TEXT）； Childs\* 以十进制大整数字符串保存。
+HttpApiNodeHead 是 API 树节点在 PostgreSQL 中的 head 快照记录。 head 只保存最新一份完整树，是停机恢复时重建 API 树的唯一权威来源。 Variants 以 BYTEA 保存变体位图的原始字节（可能包含 0x00，不能用 TEXT）； Childs\* 统计值以十进制大整数字符串保存（直接子节点数量以 BIGINT 保存）。
 
 ```go
 type HttpApiNodeHead struct {
     // Batch 写入批号，标识同一次写入的数据批次
     Batch uint32 `gorm:"type:integer"`
+    // Tenant 节点所属租户：根节点为空字符串，租户节点及其后代为租户名
+    Tenant string `gorm:"type:varchar(64)"`
     // ID 节点的唯一标识（UUID）
     ID  serializer.HexUUID `gorm:"type:uuid"`
     // Parent 父节点的唯一标识（UUID）
@@ -207,6 +209,9 @@ type HttpApiNodeHead struct {
     Key string `gorm:"type:text"`
     // Depth 节点在树中的深度
     Depth int64 `gorm:"type:bigint"`
+    // ChildsCount 直接子节点的数量；快照写入时按内存树计算并固化，
+    // 为 0 即叶子节点
+    ChildsCount int64 `gorm:"type:bigint"`
     // Hits 节点命中次数
     Hits int64 `gorm:"type:bigint"`
     // Variants 该节点的变体位图原始字节
@@ -246,7 +251,7 @@ func (m *HttpApiNodeHead) TableName() string
 TableName 返回 HttpApiNodeHead 对应的数据库表名（PostgreSQL head 快照）。
 
 <a name="HttpApiNodeHeadStaging"></a>
-## type [HttpApiNodeHeadStaging](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/head.go#L92-L94>)
+## type [HttpApiNodeHeadStaging](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/head.go#L97-L99>)
 
 HttpApiNodeHeadStaging 是 HttpApiNodeHead 的写入缓冲区，结构与 head 完全一致。 学习流程先清空本表并写入完整树，再与 head 交换表名，读者永远看不到写了一半的树。 该类型用于 migrate check 的结构声明，运行期写入复用 HttpApiNodeHead 记录。
 

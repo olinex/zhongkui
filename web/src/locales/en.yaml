@@ -32,6 +32,7 @@ navbar:
     ipv4Tcp: IPv4 TCP
     ipv6Tcp: IPv6 TCP
     httpTransport: HTTP Transport
+    apiAggregation: API Aggregation
   tagEvent:
     self: Tag Events
     tagRule: Tag Rule
@@ -1476,6 +1477,20 @@ model:
         outgoing: Outgoing
         loopback: Loopback
         fastroute: Fastroute
+  apiMeta:
+    name: API Metadata
+    field:
+      id: ID
+      tenant: Tenant
+      method: Method
+      api: API
+      hits: Hits
+      statusCodes: Status Codes
+      batch: Batch
+      createTime: Created At
+      lastHitTime: Last Hit At
+  apiNode:
+    name: API Tree
 chart:
   title:
     queueSize: Queue Size
@@ -1580,6 +1595,8 @@ action:
   viewPlaintext: View Plaintext
   viewRecords: View Raw Records
   viewDetail: View Details
+  viewTransports: View HTTP Transports
+  tagStats: Tag Statistics
   viewStack: View Network Stack
   viewInput: View input
   fullscreen: Fullscreen edit
@@ -1637,6 +1654,94 @@ guide:
     valueDesc: Read a field of the SQL result row via rows[0].column
     aggregate: Aggregation
     aggregateDesc: Aggregate third-party data with COUNT(DISTINCT) / SUM / AVG
+# API aggregation page: API tree toolbar, empty state and node row copy
+apiAggregation:
+  treeRefresh: Refresh
+  treeEmpty: No API tree data
+  treeLoadFailed: Failed to load
+  nodeHits: Hits
+  nodeLastHit: Last Hit
+  nodeCreateTime: Created At
+  nodeDepth: Depth
+  # metrics statistic explanations: desc = plain-language meaning, formula = calculation
+  metrics:
+    hits:
+      desc: Total traffic hits on this node; higher values mean the API or path is visited more often.
+      formula: Hits = cumulative number of matched traffic records
+    childsCount:
+      desc: Number of direct children of this node; 0 means it is a leaf with no descendants.
+      formula: Direct children = count of immediate child nodes
+    variantDispersion:
+      desc: How much the node's values vary. Lower means the same values repeat; higher means values are more scattered. Name-set nodes can carry multiple names per request and may exceed 100%.
+      formula: Variant dispersion = distinct values ÷ hits
+    sample:
+      desc: Number of descendant nodes included in the statistics (all levels); larger samples are more reliable.
+      formula: Samples = total descendant nodes
+    popularityMean:
+      desc: Average traffic popularity of descendants; higher means the branch is visited more often.
+      formula: Avg. popularity = Σ(node depth × hits) ÷ samples
+    popularitySpread:
+      desc: How much descendant popularity differs; lower is more even, higher means only a few branches are hot.
+      formula: Popularity spread = popularity std ÷ avg. popularity
+    concentrationMean:
+      desc: Average value richness of descendants; higher means path or parameter values are more diverse.
+      formula: Avg. diversity = Σ(node depth × variants) ÷ samples
+    concentrationSpread:
+      desc: How much descendant value richness differs; lower is more consistent, higher means branches differ widely.
+      formula: Diversity spread = diversity std ÷ avg. diversity
+  # batch batch expand / collapse one level of the whole subtree from a tree row
+  batchExpand: Expand One Level
+  batchCollapse: Collapse One Level
+  batchLimitReached: Batch loading stopped at {limit} nodes; expand the remaining levels manually
+  # nodeKey display names for built-in collection nodes replacing __QUERIES__ / __REQ_HEADERS__ / __RSP_HEADERS__
+  nodeKey:
+    queries: Query Param Names
+    reqHeaders: Request Header Names
+    rspHeaders: Response Header Names
+  # detail right-side node detail drawer
+  detailTitle: Node Details
+  detailChildsCount: Direct Children
+  detailVariantDispersion: Variant Dispersion
+  detailParentID: Parent ID
+  # viewMeta button in the method node drawer: jump to the API metadata list
+  viewMeta: View API Metadata
+  # tagStats API metadata tag statistics dialog: tag cloud + time-series heatmap
+  tagStats:
+    title: Tag Statistics
+    rangeLabel: Time Range
+    rangeHint: Tag statistics only keep the latest 30 days, and the span cannot exceed 30 days
+    rangeInvalid: Select a complete time range with the start earlier than the end
+    rangeTooLong: Time span cannot exceed {days} days
+    tagCloudTitle: Tag Cloud
+    topN: Top N
+    heatmapTitle: Tag Hit Heatmap
+    allTags: All Tags
+    total: "{count} hits"
+    empty: No tag hits in this time range
+    loadFailed: Failed to load
+    retry: Retry
+  # childStats child statistics block in the node detail drawer (readable summary of BIRCH cluster features)
+  childStats:
+    title: Descendant Statistics
+    sample: Samples
+    popularityMean: Avg. Popularity
+    popularitySpread: Popularity Spread
+    concentrationMean: Avg. Diversity
+    concentrationSpread: Diversity Spread
+    spreadUniform: Even
+    spreadBalanced: Fairly Even
+    spreadDispersed: Dispersed
+  # nodeType node type names: keys map 1:1 to the backend nType (1~9)
+  nodeType:
+    root: Root
+    tenant: Tenant
+    endpoint: Endpoint
+    segment: Path Segment
+    method: Method
+    query: Query Params
+    reqHeader: Request Header
+    statusCode: Status Code
+    rspHeader: Response Header
 title:
   zk: Zhong Kui
   home: Home Page
@@ -1690,6 +1795,7 @@ title:
   taskEtl: ETL - Task
   traffic: Traffic Audit - List
   trafficDetail: Traffic Audit - Detail
+  apiAggregation: Traffic Audit - API Aggregation
   dryRunTags: Tag Results
   dryRunRules: Rule Details
   dryRunRuleTags: Matched {count} tags

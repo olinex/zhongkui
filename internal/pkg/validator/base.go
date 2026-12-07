@@ -55,6 +55,7 @@ func Funcs() map[string]validator.Func {
 		TagSecretKey:              ValidateSecretKey,
 		TagGreaterThanCurrentTime: ValidateGtCurrentTime,
 		TagLesserThanCurrentTime:  ValidateLtCurrentTime,
+		TagMaxTimeSpan:            ValidateMaxTimeSpan,
 		TagCron:                   ValidateCronSpec,
 		TagBPF:                    ValidateBPF,
 	}

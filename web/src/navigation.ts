@@ -106,6 +106,14 @@ export const navigationGroups: NavGroup[] = [
         tenantScoped: true,
         perm: Perm.traffic.httpTransport.list,
       },
+      {
+        title: "navbar.traffic.apiAggregation",
+        icon: "mdi-graph-outline",
+        routeName: "Traffic Api Aggregation",
+        tenantScoped: true,
+        // API 元信息与 API 树分属两个权限点：任一命中即可见入口
+        perm: [Perm.traffic.apiAggregation.metaList, Perm.traffic.apiAggregation.treeChildren],
+      },
     ],
   },
   {

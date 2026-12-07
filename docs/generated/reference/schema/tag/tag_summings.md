@@ -23,7 +23,7 @@ TagSumming 表示标签聚合统计模型，对应 ClickHouse 中的 SummingMerg
 表引擎特性:
   - 使用 SummingMergeTree 引擎，自动合并相同排序键的行并累加数值列
   - 按小时分区，便于数据过期管理和查询优化
-  - 设置 72 小时 TTL，超期数据自动清理
+  - 设置 30 天 TTL，超期数据自动清理
   - 使用 DoubleDelta 编码压缩时间列，ZSTD(3) 压缩其他列
 
 ## 归属域

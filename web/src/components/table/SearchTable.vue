@@ -71,7 +71,10 @@
           <v-skeleton-loader :type="`table-row@${pageSize}`" />
         </template>
         <template #item="{ index, item, internalItem, isSelected, toggleSelect }">
-          <tr class="text-no-wrap" :class="{ 'row-clickable': !!rowClick }">
+          <tr
+            class="text-no-wrap"
+            :class="{ 'row-clickable': !!rowClick, 'row-highlight': highlightRow?.(item) }"
+          >
             <td
               v-if="effectiveBatchActions"
               class="v-data-table-column--fixed v-data-table-column--last-fixed"
@@ -225,13 +228,16 @@ function extractTableHeaders(out: SearchOptionsOut): Array<TableHeader> {
     // 展示语义 kind（如 json）直接从同一份自省取用，不重复声明
     const fieldMeta = fieldMetaOfMeta((out as MetaOut).meta, hdr.name);
     const enumType = hdr.enumType ?? fieldMeta?.enumType;
+    // tenant 列默认隐藏：列表数据已按当前租户隔离，租户字段无需默认占用列位；
+    // 仍可在列设置中手动开启
+    const defaultVisible = hdr.name === "tenant" ? false : hdr.defaultVisible;
     const header: TableHeader = {
       key: hdr.name,
       title: i18n.global.t(`model.${props.modelName}.field.${hdr.name}`),
       type: hdr.type,
       align: align,
       sortable: out.orderBy.includes(hdr.name),
-      defaultVisible: hdr.defaultVisible,
+      defaultVisible,
     };
     if (enumType) {
       header.enumType = enumType;
@@ -356,11 +362,24 @@ const props = defineProps({
     type: Array as PropType<SortItem[]>,
     default: () => [],
   },
+  // initialFilterBy 初始筛选条件：页面深链进入时在首次查询前预置条件
+  // （如流量页从 API 元信息行跳转时按 API 路径 + 方法筛选）
+  initialFilterBy: {
+    type: Array as PropType<FilterItem[]>,
+    default: () => [],
+  },
   // 行点击回调：提供后表格行可点击（hover 高亮 + pointer 光标），用于行详情下钻
   rowClick: {
     // 表格行的值类型不固定。
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     type: Function as PropType<(item: Record<string, any>) => void>,
+    default: undefined,
+  },
+  // 行高亮判定：返回 true 的行叠加高亮底色，用于从其它视图定位某条记录（如 API 树点击）
+  highlightRow: {
+    // 表格行的值类型不固定。
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    type: Function as PropType<(item: Record<string, any>) => boolean>,
     default: undefined,
   },
 });
@@ -383,7 +402,7 @@ const page = ref(1);
 const pageSize = ref(10);
 // 默认排序克隆自 props.defaultOrderBy，避免列表排序时原地改写传入数组
 const orderBy = ref([...(props.defaultOrderBy ?? [])]);
-const filterBy = ref([] as FilterItem[]);
+const filterBy = ref([...(props.initialFilterBy ?? [])]);
 // 服务端响应条目为动态结构。
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const items = ref([] as Record<string, any>[]);
@@ -686,5 +705,10 @@ defineExpose({
 /* 行可点击（rowClick）时展示 pointer 光标，提示可下钻行详情 */
 .row-clickable {
   cursor: pointer;
+}
+
+/* 行高亮：从其它视图（如 API 树节点）定位到本列表时叠加主题色浅底，便于快速识别 */
+.row-highlight {
+  background-color: rgb(var(--v-theme-primary), 0.1);
 }
 </style>

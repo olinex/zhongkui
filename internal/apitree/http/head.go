@@ -42,7 +42,23 @@ func (t *Tree) DumpHead(ctx context.Context, db *database.DB, batchSize int) (no
 		if err := truncateTables(tx, nodesStaging, metasStaging); err != nil {
 			return err
 		}
+		// tenantByDepth 记录前序遍历中「当前路径」每个深度所属的租户。
+		// dumpNodes 按前序顺序调用 buildNode，父节点一定先于子节点处理，故子节点可直接
+		// 继承 depth-1 的租户；同一深度的兄弟子树会覆盖该值，O(1) 即可得到每行租户，
+		// 无需额外遍历或全量映射。
+		tenantByDepth := make(map[int64]string)
 		buildNode := func(node *Node, sequence uint32) *api.HttpApiNodeHead {
+			tenant := ""
+			switch node.NType {
+			case N_ROOT:
+				// 根节点不属于任何租户
+			case N_TENANT:
+				tenant = node.Key
+			default:
+				tenant = tenantByDepth[node.Depth-1]
+			}
+			tenantByDepth[node.Depth] = tenant
+
 			// 空位图的 ToBytes 返回 nil，BYTEA NOT NULL 不接受 NULL，显式转为空切片
 			variants := node.Variants.ToBytes()
 			if variants == nil {
@@ -50,6 +66,7 @@ func (t *Tree) DumpHead(ctx context.Context, db *database.DB, batchSize int) (no
 			}
 			return &api.HttpApiNodeHead{
 				Batch:                        t.Batch(),
+				Tenant:                       tenant,
 				ID:                           node.ID,
 				Parent:                       parentID(node),
 				Sequence:                     sequence,
@@ -57,6 +74,7 @@ func (t *Tree) DumpHead(ctx context.Context, db *database.DB, batchSize int) (no
 				VType:                        node.VType,
 				Key:                          node.Key,
 				Depth:                        node.Depth,
+				ChildsCount:                  int64(len(node.Childs)),
 				Hits:                         node.Hits,
 				Variants:                     variants,
 				CreateTime:                   node.CreateTime,

@@ -195,6 +195,7 @@ notBlank = "字段不能为空白字符"
 secretKey = "字段须为至少 32 字节的随机密钥，且不能使用配置模板中的占位值"
 gtCurrentTime = "字段必须晚于当前时间"
 ltCurrentTime = "字段必须早于当前时间"
+maxTimeSpan = "字段与参照时间字段的跨度不能超过允许上限"
 cron = "字段须为合法的 cron 表达式（支持 5 段标准 cron 或 @daily 等描述符）"
 bpf = "字段须为合法的 BPF 过滤表达式（如 tcp port 80）"
 

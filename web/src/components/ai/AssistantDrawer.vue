@@ -4,7 +4,8 @@
     location="right"
     temporary
     :width="drawerWidth"
-    :class="{ 'assistant-drawer--resizing': drawerResizing }"
+    class="assistant-drawer-drawer"
+    :class="{ 'assistant-drawer-resizing': drawerResizing }"
   >
     <div class="assistant-drawer d-flex flex-column h-100">
       <!-- 左缘拖拽手柄：向左拖动即增宽（抽屉贴右缘），握把样式与通用手柄组件一致。
@@ -5046,6 +5047,13 @@ onUnmounted(() => {
    （styles/main.scss 的 .zk-chat-*）与 Vuetify 工具类承载，本块只保留
    flex / grid、尺寸约束、溢出与定位。 */
 
+/* 抽屉挂载在应用根层，但绝对定位基准仍是随内容增高的 v-application__wrap；
+   固定到视口，避免长页面滚动后抽屉随文档移动、内容停在页面顶部。
+   顶部偏移与高度仍沿用 Vuetify 布局计算值（应用栏下方到视口底部）。 */
+.assistant-drawer-drawer {
+  position: fixed !important;
+}
+
 /* 抽屉内容容器撑满可用高度，供消息区独立滚动；同时作为左缘拖拽手柄的定位基准 */
 .assistant-drawer {
   position: relative;
@@ -5054,7 +5062,7 @@ onUnmounted(() => {
 
 /* 拖拽期间关闭抽屉自身的 width 过渡：Vuetify 默认给 width 0.2s 过渡，每帧写入的宽度
    都被动画追赶，表现为拖动不跟手、松手后还要再滑一段才落位 */
-.assistant-drawer--resizing {
+.assistant-drawer-resizing {
   transition: none;
 }
 

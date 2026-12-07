@@ -7,6 +7,8 @@ import type { SearchIn } from "@/components/@types/table";
 import { fieldRenderTypeOfMeta } from "@/utils/meta";
 import { HTTP_TRANSPORT_MODEL_KEY } from "@/utils/rego";
 import type {
+  ApiMetaTagStatsIn,
+  ApiTreeChildrenIn,
   PlaintextCryptoIn,
   PlaintextS3In,
   TrafficDetailIn,
@@ -135,4 +137,26 @@ export function plaintextS3Get(data: PlaintextS3In): AxiosPromise {
     },
     responseType: "arraybuffer",
   });
+}
+
+// apiMetaListGet API 元信息列表（分页 + 排序 + 过滤）
+// 数据来源为 http_api_meta_head 快照，仅返回 X-Tenant 请求头对应租户的记录
+export function apiMetaListGet(data: SearchIn): AxiosPromise {
+  return request.post("/traffic/api-meta/list", data);
+}
+
+// apiMetaListOptions API 元信息列表元信息（可过滤字段 / 可排序字段），供 SearchTable 自省
+export function apiMetaListOptions(): AxiosPromise {
+  return request.options("/traffic/api-meta/list");
+}
+
+// apiTreeChildren API 树子节点懒加载：parentID 缺省或为空时返回当前租户首层（端点层），
+// 否则返回该父节点的直接子节点，并以 childsCount 给出直接子节点数量
+export function apiTreeChildren(data: ApiTreeChildrenIn): AxiosPromise {
+  return request.post("/traffic/api-tree/children", data);
+}
+
+// apiMetaTagStats API 元信息标签统计：一次请求返回标签词云与标签命中次数时序热力图
+export function apiMetaTagStats(data: ApiMetaTagStatsIn): AxiosPromise {
+  return request.post("/traffic/api-meta/tag-stats", data);
 }

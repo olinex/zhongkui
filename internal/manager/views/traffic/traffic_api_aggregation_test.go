@@ -1,0 +1,396 @@
+package traffic
+
+import (
+	// 标准库
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	// 第三方
+	"github.com/gin-gonic/gin"
+	"github.com/kelindar/bitmap"
+	. "github.com/smartystreets/goconvey/convey"
+
+	// 项目内部
+	apithttp "zhongkuisec.com/zhongkui/internal/apitree/http"
+	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
+	"zhongkuisec.com/zhongkui/internal/manager/response"
+	"zhongkuisec.com/zhongkui/internal/manager/views"
+	"zhongkuisec.com/zhongkui/internal/models/api"
+	"zhongkuisec.com/zhongkui/internal/pkg/database"
+	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
+	"zhongkuisec.com/zhongkui/internal/pkg/testdb"
+)
+
+// apiAggregationTestNodes 汇总测试用例构造的 API 树节点 ID，便于按语义引用。
+type apiAggregationTestNodes struct {
+	// Root 根节点
+	Root serializer.HexUUID
+	// TenantA 租户 A 的租户节点
+	TenantA serializer.HexUUID
+	// TenantB 租户 B 的租户节点
+	TenantB serializer.HexUUID
+	// EndpointA 租户 A 下的端点节点（有子节点）
+	EndpointA serializer.HexUUID
+	// MethodA 端点 A 下的方法节点（叶子）
+	MethodA serializer.HexUUID
+	// EndpointA2 租户 A 下的第二个端点节点（叶子）
+	EndpointA2 serializer.HexUUID
+	// EndpointB 租户 B 下的端点节点
+	EndpointB serializer.HexUUID
+}
+
+// insertApiNodeHead 向 http_api_nodes_head 落一条节点行。
+// 该表所有列均为 NOT NULL 且无默认值，因此除业务字段外还需填充 variants 与全部
+// childs_* 统计列的空值；tenant 与生产快照一致：根节点为空串，其余节点为租户名；
+// childsCount 与生产快照一致：由内存树中直接子节点的数量决定。
+func insertApiNodeHead(db *database.DB, id serializer.HexUUID, tenant string, parent serializer.HexUUID, sequence uint32, nType, depth int64, key string, childsCount int64) {
+	now := time.Now().UTC()
+	node := &api.HttpApiNodeHead{
+		Batch:                        1,
+		Tenant:                       tenant,
+		ID:                           id,
+		Parent:                       parent,
+		Sequence:                     sequence,
+		NType:                        nType,
+		VType:                        apithttp.V_FIX,
+		Key:                          key,
+		Depth:                        depth,
+		ChildsCount:                  childsCount,
+		Hits:                         0,
+		Variants:                     []byte{},
+		CreateTime:                   now,
+		LastHitTime:                  now,
+		ChildsPopularityN:            "0",
+		ChildsPopularityLineSum:      "0",
+		ChildsPopularitySquareSum:    "0",
+		ChildsDispersionN:            "0",
+		ChildsDispersionLineSum:      "0",
+		ChildsDispersionSquareSum:    "0",
+		ChildsConcentrationN:         "0",
+		ChildsConcentrationLineSum:   "0",
+		ChildsConcentrationSquareSum: "0",
+	}
+	if err := db.Create(node).Error; err != nil {
+		panic("failed to insert api node head: " + err.Error())
+	}
+}
+
+// insertApiMetaHead 向 http_api_meta_head 落一条 API 元信息行。
+func insertApiMetaHead(db *database.DB, id serializer.HexUUID, tenant, method, apiPath string, hits int64) {
+	now := time.Now().UTC()
+	row := &api.HttpApiMetaHead{
+		Batch:       1,
+		Tenant:      tenant,
+		ID:          id,
+		Method:      method,
+		Api:         apiPath,
+		Hits:        hits,
+		StatusCodes: []int64{200},
+		CreateTime:  now,
+		LastHitTime: now,
+	}
+	if err := db.Create(row).Error; err != nil {
+		panic("failed to insert api meta head: " + err.Error())
+	}
+}
+
+// seedApiTreeHead 构造一棵包含两个租户子树的 head 快照。
+func seedApiTreeHead(db *database.DB) apiAggregationTestNodes {
+	nodes := apiAggregationTestNodes{
+		Root:       serializer.NewHexUUIDv4(),
+		TenantA:    serializer.NewHexUUIDv4(),
+		TenantB:    serializer.NewHexUUIDv4(),
+		EndpointA:  serializer.NewHexUUIDv4(),
+		MethodA:    serializer.NewHexUUIDv4(),
+		EndpointA2: serializer.NewHexUUIDv4(),
+		EndpointB:  serializer.NewHexUUIDv4(),
+	}
+	nilUUID := serializer.NewNilHexUUIDv4()
+	insertApiNodeHead(db, nodes.Root, "", nilUUID, 0, apithttp.N_ROOT, 0, "", 2)
+	insertApiNodeHead(db, nodes.TenantA, "tenant-a", nodes.Root, 1, apithttp.N_TENANT, 1, "tenant-a", 2)
+	insertApiNodeHead(db, nodes.TenantB, "tenant-b", nodes.Root, 2, apithttp.N_TENANT, 1, "tenant-b", 1)
+	insertApiNodeHead(db, nodes.EndpointA, "tenant-a", nodes.TenantA, 2, apithttp.N_ENDPOINT, 2, "api.example.com:443", 1)
+	insertApiNodeHead(db, nodes.MethodA, "tenant-a", nodes.EndpointA, 3, apithttp.N_METHOD, 3, "GET", 0)
+	insertApiNodeHead(db, nodes.EndpointA2, "tenant-a", nodes.TenantA, 4, apithttp.N_ENDPOINT, 2, "web.example.com:443", 0)
+	insertApiNodeHead(db, nodes.EndpointB, "tenant-b", nodes.TenantB, 3, apithttp.N_ENDPOINT, 2, "b.example.com:443", 0)
+	return nodes
+}
+
+// setupApiAggregationTestRouter 创建 API 聚合接口测试引擎。
+// 租户直接写入上下文，聚焦处理器自身的租户隔离逻辑（租户解析由其它中间件用例覆盖）。
+func setupApiAggregationTestRouter(db *database.DB, tenant string) *gin.Engine {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set(response.LocalizerCtxName, newTrafficTestLocalizer())
+		c.Set(response.TranslatorCtxName, newTrafficTestTranslator())
+		c.Set(middlewares.TenantCtxName, tenant)
+		c.Next()
+	})
+	deps := views.Deps{Core: views.NewDBDeps(db)}
+	r.POST("/traffic/api-meta/list", views.Bind(deps, ApiMetaListGet))
+	r.POST("/traffic/api-tree/children", views.Bind(deps, ApiTreeChildrenGet))
+	return r
+}
+
+// doApiAggregationRequest 发送一次 API 聚合接口请求。
+func doApiAggregationRequest(r *gin.Engine, path string, body any) *httptest.ResponseRecorder {
+	data, err := json.Marshal(body)
+	if err != nil {
+		panic("failed to marshal api aggregation test body: " + err.Error())
+	}
+	req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(data))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
+}
+
+// decodeApiTreeChildren 解析子节点响应中的 children 列表。
+func decodeApiTreeChildren(w *httptest.ResponseRecorder) []*ApiTreeNodeOut {
+	var resp struct {
+		Data struct {
+			Children []*ApiTreeNodeOut `json:"children"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		panic("failed to decode api tree children response: " + err.Error())
+	}
+	return resp.Data.Children
+}
+
+// decodeApiMetaList 解析元信息列表响应中的总数与条目。
+func decodeApiMetaList(w *httptest.ResponseRecorder) (uint, []map[string]any) {
+	var resp struct {
+		Data struct {
+			Total uint             `json:"total"`
+			Items []map[string]any `json:"items"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		panic("failed to decode api meta list response: " + err.Error())
+	}
+	return resp.Data.Total, resp.Data.Items
+}
+
+// TestApiTreeChildrenGet 覆盖 API 树懒加载接口的租户隔离与 childsCount 判定：
+// 首层只返回当前租户的端点节点（不出现 ROOT / 租户节点），跨租户父节点返回空列表。
+func TestApiTreeChildrenGet(t *testing.T) {
+	Convey("测试 API 树子节点接口", t, func() {
+		db := testdb.Core(t)
+		nodes := seedApiTreeHead(db)
+		r := setupApiAggregationTestRouter(db, "tenant-a")
+
+		Convey("首层只返回当前租户的直接子节点", func() {
+			w := doApiAggregationRequest(r, "/traffic/api-tree/children", map[string]any{})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			children := decodeApiTreeChildren(w)
+			So(children, ShouldHaveLength, 2)
+			So(children[0].ID, ShouldEqual, nodes.EndpointA)
+			So(children[0].NType, ShouldEqual, apithttp.N_ENDPOINT)
+			So(children[1].ID, ShouldEqual, nodes.EndpointA2)
+			for _, child := range children {
+				So(child.Parent, ShouldEqual, nodes.TenantA)
+				So(child.ID, ShouldNotEqual, nodes.Root)
+				So(child.NType, ShouldNotEqual, apithttp.N_TENANT)
+			}
+		})
+
+		Convey("childsCount 反映直接子节点数量", func() {
+			w := doApiAggregationRequest(r, "/traffic/api-tree/children", map[string]any{})
+			children := decodeApiTreeChildren(w)
+			byID := make(map[serializer.HexUUID]*ApiTreeNodeOut, len(children))
+			for _, child := range children {
+				byID[child.ID] = child
+			}
+			So(byID[nodes.EndpointA].ChildsCount, ShouldEqual, 1)
+			So(byID[nodes.EndpointA2].ChildsCount, ShouldEqual, 0)
+		})
+
+		Convey("展开节点只返回其直接子节点", func() {
+			w := doApiAggregationRequest(r, "/traffic/api-tree/children", map[string]any{"parentID": nodes.EndpointA.String()})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			children := decodeApiTreeChildren(w)
+			So(children, ShouldHaveLength, 1)
+			So(children[0].ID, ShouldEqual, nodes.MethodA)
+			So(children[0].Depth, ShouldEqual, 3)
+			So(children[0].ChildsCount, ShouldEqual, 0)
+		})
+
+		Convey("跨租户父节点返回空列表", func() {
+			w := doApiAggregationRequest(r, "/traffic/api-tree/children", map[string]any{"parentID": nodes.EndpointB.String()})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			So(decodeApiTreeChildren(w), ShouldBeEmpty)
+		})
+
+		Convey("ROOT 节点不在租户子树内", func() {
+			w := doApiAggregationRequest(r, "/traffic/api-tree/children", map[string]any{"parentID": nodes.Root.String()})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			So(decodeApiTreeChildren(w), ShouldBeEmpty)
+		})
+
+		Convey("当前租户无租户节点时返回空列表", func() {
+			otherRouter := setupApiAggregationTestRouter(db, "tenant-c")
+			w := doApiAggregationRequest(otherRouter, "/traffic/api-tree/children", map[string]any{})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			So(decodeApiTreeChildren(w), ShouldBeEmpty)
+		})
+	})
+}
+
+// TestApiTreeNodeStats 覆盖子节点聚类特征的可读换算：
+// 样本数 / 线性和 / 平方和应还原为均值与标准差；无后代或原始值损坏时返回 nil。
+func TestApiTreeNodeStats(t *testing.T) {
+	Convey("测试子节点统计特征换算", t, func() {
+		Convey("热度与值多样性换算为均值与标准差", func() {
+			// 热度取值 1、3：均值 2、标准差 1；多样性取值 2、4：均值 3、标准差 1
+			stats := apiTreeNodeStats(&api.HttpApiNodeHead{
+				ChildsPopularityN:            "2",
+				ChildsPopularityLineSum:      "4",
+				ChildsPopularitySquareSum:    "10",
+				ChildsConcentrationN:         "2",
+				ChildsConcentrationLineSum:   "6",
+				ChildsConcentrationSquareSum: "20",
+			})
+			So(stats, ShouldNotBeNil)
+			So(stats.Popularity.N, ShouldEqual, 2)
+			So(stats.Popularity.Mean, ShouldAlmostEqual, 2, 0.0001)
+			So(stats.Popularity.Std, ShouldAlmostEqual, 1, 0.0001)
+			So(stats.Concentration.N, ShouldEqual, 2)
+			So(stats.Concentration.Mean, ShouldAlmostEqual, 3, 0.0001)
+			So(stats.Concentration.Std, ShouldAlmostEqual, 1, 0.0001)
+		})
+
+		Convey("无后代节点时返回 nil", func() {
+			So(apiTreeNodeStats(&api.HttpApiNodeHead{
+				ChildsPopularityN:            "0",
+				ChildsPopularityLineSum:      "0",
+				ChildsPopularitySquareSum:    "0",
+				ChildsConcentrationN:         "0",
+				ChildsConcentrationLineSum:   "0",
+				ChildsConcentrationSquareSum: "0",
+			}), ShouldBeNil)
+		})
+
+		Convey("原始统计值损坏时返回 nil", func() {
+			So(apiTreeNodeStats(&api.HttpApiNodeHead{
+				ChildsPopularityN:            "not-a-number",
+				ChildsPopularityLineSum:      "0",
+				ChildsPopularitySquareSum:    "0",
+				ChildsConcentrationN:         "0",
+				ChildsConcentrationLineSum:   "0",
+				ChildsConcentrationSquareSum: "0",
+			}), ShouldBeNil)
+		})
+	})
+}
+
+// TestApiMetaListGet 覆盖 API 元信息列表接口的租户隔离与分页总数。
+func TestApiMetaListGet(t *testing.T) {
+	Convey("测试 API 元信息列表接口", t, func() {
+		db := testdb.Core(t)
+		ids := make([]serializer.HexUUID, 0, 11)
+		for i := 0; i < 11; i++ {
+			id := serializer.NewHexUUIDv4()
+			ids = append(ids, id)
+			insertApiMetaHead(db, id, "tenant-a", "GET", "/a", int64(i))
+		}
+		for i := 0; i < 2; i++ {
+			insertApiMetaHead(db, serializer.NewHexUUIDv4(), "tenant-b", "POST", "/b", int64(i))
+		}
+		r := setupApiAggregationTestRouter(db, "tenant-a")
+
+		Convey("只返回当前租户数据且总数只统计当前租户", func() {
+			w := doApiAggregationRequest(r, "/traffic/api-meta/list", map[string]any{"page": 1, "pageSize": 10})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			total, items := decodeApiMetaList(w)
+			So(total, ShouldEqual, 11)
+			So(items, ShouldHaveLength, 10)
+			for _, item := range items {
+				So(item["tenant"], ShouldEqual, "tenant-a")
+			}
+		})
+
+		Convey("第二页返回剩余条目且总数不变", func() {
+			w := doApiAggregationRequest(r, "/traffic/api-meta/list", map[string]any{"page": 2, "pageSize": 10})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			total, items := decodeApiMetaList(w)
+			So(total, ShouldEqual, 11)
+			So(items, ShouldHaveLength, 1)
+			So(items[0]["tenant"], ShouldEqual, "tenant-a")
+		})
+
+		Convey("按 id 等值过滤精确返回唯一记录（树节点点击定位）", func() {
+			body := map[string]any{
+				"page":     1,
+				"pageSize": 10,
+				"filterBy": map[string]any{
+					"id": map[string]any{"action": "eq", "value": ids[0].String()},
+				},
+			}
+			w := doApiAggregationRequest(r, "/traffic/api-meta/list", body)
+			So(w.Code, ShouldEqual, http.StatusOK)
+			total, items := decodeApiMetaList(w)
+			So(total, ShouldEqual, 1)
+			So(items, ShouldHaveLength, 1)
+			So(items[0]["id"], ShouldEqual, ids[0].String())
+		})
+
+		Convey("请求体伪造 tenant 过滤不改变数据范围", func() {
+			body := map[string]any{
+				"page":     1,
+				"pageSize": 10,
+				"filterBy": map[string]any{
+					"tenant": map[string]any{"action": "eq", "value": "tenant-b"},
+				},
+			}
+			w := doApiAggregationRequest(r, "/traffic/api-meta/list", body)
+			So(w.Code, ShouldEqual, http.StatusOK)
+			total, items := decodeApiMetaList(w)
+			So(total, ShouldEqual, 11)
+			for _, item := range items {
+				So(item["tenant"], ShouldEqual, "tenant-a")
+			}
+		})
+	})
+}
+
+// TestVariantStats 覆盖节点自身变体离散度的计算口径：
+// 变体数取变体位图的置位数，离散度 = 变体数 / 命中次数；固定值节点取值恒定，不参与统计。
+func TestVariantStats(t *testing.T) {
+	Convey("变体离散度计算", t, func() {
+		variants := make(bitmap.Bitmap, 0, 1)
+		variants.Set(1)
+		variants.Set(1000)
+
+		row := &api.HttpApiNodeHead{VType: apithttp.V_STRING, Hits: 4, Variants: variants.ToBytes()}
+		count, dispersion := variantStats(row)
+		So(count, ShouldEqual, 2)
+		So(dispersion, ShouldEqual, 0.5)
+
+		Convey("固定值节点不统计变体", func() {
+			fixed := &api.HttpApiNodeHead{VType: apithttp.V_FIX, Hits: 4, Variants: variants.ToBytes()}
+			count, dispersion := variantStats(fixed)
+			So(count, ShouldEqual, 0)
+			So(dispersion, ShouldEqual, 0)
+		})
+
+		Convey("名称集合节点一次命中可引入多个变体，离散度可大于 1", func() {
+			nameSet := &api.HttpApiNodeHead{VType: apithttp.V_STRING, Hits: 1, Variants: variants.ToBytes()}
+			count, dispersion := variantStats(nameSet)
+			So(count, ShouldEqual, 2)
+			So(dispersion, ShouldEqual, 2)
+		})
+
+		Convey("无命中的节点离散度为 0", func() {
+			empty := &api.HttpApiNodeHead{VType: apithttp.V_STRING}
+			count, dispersion := variantStats(empty)
+			So(count, ShouldEqual, 0)
+			So(dispersion, ShouldEqual, 0)
+		})
+	})
+}

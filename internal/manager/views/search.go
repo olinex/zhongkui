@@ -1019,6 +1019,408 @@ func (s *AgentSkillListGetSearchIn) GetOptions() *utils.SearchOptions {
 	}
 }
 
+type hitsApiMetaListGetOrderByItem int
+
+func (i *hitsApiMetaListGetOrderByItem) GetName() string {
+	return "hits"
+}
+
+func (i *hitsApiMetaListGetOrderByItem) GetColumn() string {
+	return "hits"
+}
+
+func (i *hitsApiMetaListGetOrderByItem) GetOrder() string {
+	if *i == 1 {
+		return "ASC"
+	} else {
+		return "DESC"
+	}
+}
+
+type createTimeApiMetaListGetOrderByItem int
+
+func (i *createTimeApiMetaListGetOrderByItem) GetName() string {
+	return "createTime"
+}
+
+func (i *createTimeApiMetaListGetOrderByItem) GetColumn() string {
+	return "create_time"
+}
+
+func (i *createTimeApiMetaListGetOrderByItem) GetOrder() string {
+	if *i == 1 {
+		return "ASC"
+	} else {
+		return "DESC"
+	}
+}
+
+type lastHitTimeApiMetaListGetOrderByItem int
+
+func (i *lastHitTimeApiMetaListGetOrderByItem) GetName() string {
+	return "lastHitTime"
+}
+
+func (i *lastHitTimeApiMetaListGetOrderByItem) GetColumn() string {
+	return "last_hit_time"
+}
+
+func (i *lastHitTimeApiMetaListGetOrderByItem) GetOrder() string {
+	if *i == 1 {
+		return "ASC"
+	} else {
+		return "DESC"
+	}
+}
+
+type ApiMetaListGetOrderBy struct {
+	Name  string `mapstructure:"name" binding:"required,oneof=hits createTime lastHitTime"`
+	Order int    `mapstructure:"order" binding:"oneof=1 -1"`
+}
+type idApiMetaListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq"`
+	Value  string `mapstructure:"value" binding:""`
+}
+
+func (i *idApiMetaListGetFilterByItem) GetName() string {
+	return "id"
+}
+
+func (i *idApiMetaListGetFilterByItem) GetColumn() string {
+	return "id"
+}
+
+func (i *idApiMetaListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *idApiMetaListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type methodApiMetaListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq neq"`
+	Value  string `mapstructure:"value" binding:""`
+}
+
+func (i *methodApiMetaListGetFilterByItem) GetName() string {
+	return "method"
+}
+
+func (i *methodApiMetaListGetFilterByItem) GetColumn() string {
+	return "method"
+}
+
+func (i *methodApiMetaListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *methodApiMetaListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type apiApiMetaListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq neq pfx sfx ctn nctn ictn inctn"`
+	Value  string `mapstructure:"value" binding:""`
+}
+
+func (i *apiApiMetaListGetFilterByItem) GetName() string {
+	return "api"
+}
+
+func (i *apiApiMetaListGetFilterByItem) GetColumn() string {
+	return "api"
+}
+
+func (i *apiApiMetaListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *apiApiMetaListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type hitsApiMetaListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq neq lt lte gt gte"`
+	Value  int64  `mapstructure:"value" binding:""`
+}
+
+func (i *hitsApiMetaListGetFilterByItem) GetName() string {
+	return "hits"
+}
+
+func (i *hitsApiMetaListGetFilterByItem) GetColumn() string {
+	return "hits"
+}
+
+func (i *hitsApiMetaListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *hitsApiMetaListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type createTimeApiMetaListGetFilterByItem struct {
+	Action string    `mapstructure:"action" binding:"required,oneof=eq neq lt lte gt gte"`
+	Value  time.Time `mapstructure:"value" binding:""`
+}
+
+func (i *createTimeApiMetaListGetFilterByItem) GetName() string {
+	return "createTime"
+}
+
+func (i *createTimeApiMetaListGetFilterByItem) GetColumn() string {
+	return "create_time"
+}
+
+func (i *createTimeApiMetaListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *createTimeApiMetaListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type lastHitTimeApiMetaListGetFilterByItem struct {
+	Action string    `mapstructure:"action" binding:"required,oneof=eq neq lt lte gt gte"`
+	Value  time.Time `mapstructure:"value" binding:""`
+}
+
+func (i *lastHitTimeApiMetaListGetFilterByItem) GetName() string {
+	return "lastHitTime"
+}
+
+func (i *lastHitTimeApiMetaListGetFilterByItem) GetColumn() string {
+	return "last_hit_time"
+}
+
+func (i *lastHitTimeApiMetaListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *lastHitTimeApiMetaListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type ApiMetaListGetFilterBy struct {
+	Id          *idApiMetaListGetFilterByItem          `mapstructure:"id"`
+	Method      *methodApiMetaListGetFilterByItem      `mapstructure:"method"`
+	Api         *apiApiMetaListGetFilterByItem         `mapstructure:"api"`
+	Hits        *hitsApiMetaListGetFilterByItem        `mapstructure:"hits"`
+	CreateTime  *createTimeApiMetaListGetFilterByItem  `mapstructure:"createTime"`
+	LastHitTime *lastHitTimeApiMetaListGetFilterByItem `mapstructure:"lastHitTime"`
+}
+
+type ApiMetaListGetSearchIn struct {
+	Pagination
+	Keyword  *utils.KeywordQuery     `mapstructure:"keyword"`
+	OrderBy  []ApiMetaListGetOrderBy `mapstructure:"orderBy"`
+	FilterBy *ApiMetaListGetFilterBy `mapstructure:"filterBy"`
+	Fields   []string                `mapstructure:"fields"`
+}
+
+func (s *ApiMetaListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *ApiMetaListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "api", Column: "api", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"sfx",
+			"ctn",
+			"nctn",
+			"ictn",
+			"inctn",
+		}},
+	}
+}
+
+func (s *ApiMetaListGetSearchIn) GetOrderBy() []utils.OrderByItem {
+	items := make([]utils.OrderByItem, 0)
+	if s.OrderBy == nil {
+		return items
+	}
+	for _, ord := range s.OrderBy {
+		switch ord.Name {
+		case "hits":
+			item := hitsApiMetaListGetOrderByItem(ord.Order)
+			items = append(items, &item)
+		case "createTime":
+			item := createTimeApiMetaListGetOrderByItem(ord.Order)
+			items = append(items, &item)
+		case "lastHitTime":
+			item := lastHitTimeApiMetaListGetOrderByItem(ord.Order)
+			items = append(items, &item)
+		}
+	}
+	return items
+}
+
+func (s *ApiMetaListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
+	items := make(map[string]utils.FilterByItem)
+	if s.FilterBy == nil {
+		return items
+	}
+	if s.FilterBy.Id != nil {
+		items["id"] = s.FilterBy.Id
+	}
+	if s.FilterBy.Method != nil {
+		items["method"] = s.FilterBy.Method
+	}
+	if s.FilterBy.Api != nil {
+		items["api"] = s.FilterBy.Api
+	}
+	if s.FilterBy.Hits != nil {
+		items["hits"] = s.FilterBy.Hits
+	}
+	if s.FilterBy.CreateTime != nil {
+		items["createTime"] = s.FilterBy.CreateTime
+	}
+	if s.FilterBy.LastHitTime != nil {
+		items["lastHitTime"] = s.FilterBy.LastHitTime
+	}
+	return items
+}
+
+func (s *ApiMetaListGetSearchIn) GetFields() []string {
+	return s.Fields
+}
+
+func (s *ApiMetaListGetSearchIn) ResolveSelectColumns() []string {
+	if len(s.Fields) == 0 {
+		return nil
+	}
+	columns := make([]string, 0, len(s.Fields))
+	seen := make(map[string]struct{}, len(s.Fields))
+	add := func(column string) {
+		if _, dup := seen[column]; dup {
+			return
+		}
+		seen[column] = struct{}{}
+		columns = append(columns, column)
+	}
+	for _, name := range s.Fields {
+		switch name {
+		case "id":
+			add("id")
+		case "tenant":
+			add("tenant")
+		case "method":
+			add("method")
+		case "api":
+			add("api")
+		case "hits":
+			add("hits")
+		case "statusCodes":
+			add("status_codes")
+		case "batch":
+			add("batch")
+		case "createTime":
+			add("create_time")
+		case "lastHitTime":
+			add("last_hit_time")
+		}
+	}
+	return columns
+}
+
+func (s *ApiMetaListGetSearchIn) GetOptions() *utils.SearchOptions {
+	return &utils.SearchOptions{
+		OrderBy: []string{
+			"hits",
+			"createTime",
+			"lastHitTime",
+		},
+		FilterBy: []*utils.FilterByOption{
+			{
+				Name: "id",
+				Type: "string",
+				Actions: []string{
+					"eq",
+				},
+			},
+			{
+				Name: "method",
+				Type: "string",
+				Actions: []string{
+					"eq",
+					"neq",
+				},
+			},
+			{
+				Name: "api",
+				Type: "string",
+				Actions: []string{
+					"eq",
+					"neq",
+					"pfx",
+					"sfx",
+					"ctn",
+					"nctn",
+					"ictn",
+					"inctn",
+				},
+			},
+			{
+				Name: "hits",
+				Type: "int64",
+				Actions: []string{
+					"eq",
+					"neq",
+					"lt",
+					"lte",
+					"gt",
+					"gte",
+				},
+			},
+			{
+				Name: "createTime",
+				Type: "time.Time",
+				Actions: []string{
+					"eq",
+					"neq",
+					"lt",
+					"lte",
+					"gt",
+					"gte",
+				},
+			},
+			{
+				Name: "lastHitTime",
+				Type: "time.Time",
+				Actions: []string{
+					"eq",
+					"neq",
+					"lt",
+					"lte",
+					"gt",
+					"gte",
+				},
+			},
+		},
+		Fields: []string{
+			"id",
+			"tenant",
+			"method",
+			"api",
+			"hits",
+			"statusCodes",
+			"batch",
+			"createTime",
+			"lastHitTime",
+		},
+		KeywordFields: []string{
+			"api",
+		},
+	}
+}
+
 type createdAtCapturerListGetOrderByItem int
 
 func (i *createdAtCapturerListGetOrderByItem) GetName() string {
@@ -2736,6 +3138,27 @@ func (i *pathHttpTransportListGetFilterByItem) GetValue() any {
 	return i.Value
 }
 
+type apiHttpTransportListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq"`
+	Value  string `mapstructure:"value" binding:""`
+}
+
+func (i *apiHttpTransportListGetFilterByItem) GetName() string {
+	return "api"
+}
+
+func (i *apiHttpTransportListGetFilterByItem) GetColumn() string {
+	return "api"
+}
+
+func (i *apiHttpTransportListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *apiHttpTransportListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
 type fileExtHttpTransportListGetFilterByItem struct {
 	Action string `mapstructure:"action" binding:"required,oneof=eq"`
 	Value  string `mapstructure:"value" binding:""`
@@ -2833,6 +3256,7 @@ type HttpTransportListGetFilterBy struct {
 	Method        *methodHttpTransportListGetFilterByItem        `mapstructure:"method"`
 	Host          *hostHttpTransportListGetFilterByItem          `mapstructure:"host"`
 	Path          *pathHttpTransportListGetFilterByItem          `mapstructure:"path"`
+	Api           *apiHttpTransportListGetFilterByItem           `mapstructure:"api"`
 	FileExt       *fileExtHttpTransportListGetFilterByItem       `mapstructure:"fileExt"`
 	HttpVersion   *httpVersionHttpTransportListGetFilterByItem   `mapstructure:"httpVersion"`
 	RspStatusCode *rspStatusCodeHttpTransportListGetFilterByItem `mapstructure:"rspStatusCode"`
@@ -2905,6 +3329,9 @@ func (s *HttpTransportListGetSearchIn) GetFilterBy() map[string]utils.FilterByIt
 	}
 	if s.FilterBy.Path != nil {
 		items["path"] = s.FilterBy.Path
+	}
+	if s.FilterBy.Api != nil {
+		items["api"] = s.FilterBy.Api
 	}
 	if s.FilterBy.FileExt != nil {
 		items["fileExt"] = s.FilterBy.FileExt
@@ -3503,6 +3930,13 @@ func (s *HttpTransportListGetSearchIn) GetOptions() *utils.SearchOptions {
 			},
 			{
 				Name: "path",
+				Type: "string",
+				Actions: []string{
+					"eq",
+				},
+			},
+			{
+				Name: "api",
 				Type: "string",
 				Actions: []string{
 					"eq",

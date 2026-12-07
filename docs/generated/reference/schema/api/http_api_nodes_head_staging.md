@@ -18,6 +18,7 @@ HttpApiNodeHeadStaging 是 HttpApiNodeHead 的写入缓冲区，结构与 head �
 | 列 | 类型 | 可空 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
 | batch | integer | 是 | - | Batch 写入批号，标识同一次写入的数据批次 |
+| tenant | varchar(64) | 是 | - | Tenant 节点所属租户：根节点为空字符串，租户节点及其后代为租户名 |
 | id | uuid | 是 | - | ID 节点的唯一标识（UUID） |
 | parent | uuid | 是 | - | Parent 父节点的唯一标识（UUID） |
 | sequence | integer | 是 | - | Sequence 前序遍历序号，用于按序还原树结构 |
@@ -25,6 +26,7 @@ HttpApiNodeHeadStaging 是 HttpApiNodeHead 的写入缓冲区，结构与 head �
 | v_type | bigint | 是 | - | VType 节点值的类型 |
 | key | text | 是 | - | Key 节点键名（路径分段） |
 | depth | bigint | 是 | - | Depth 节点在树中的深度 |
+| childs_count | bigint | 是 | - | ChildsCount 直接子节点的数量；快照写入时按内存树计算并固化， 为 0 即叶子节点 |
 | hits | bigint | 是 | - | Hits 节点命中次数 |
 | variants | bytea | 是 | - | Variants 该节点的变体位图原始字节 |
 | create_time | timestamptz | 是 | - | CreateTime 节点首次创建时间 |

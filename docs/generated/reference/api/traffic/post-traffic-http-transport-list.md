@@ -85,6 +85,10 @@
       "action": "string",
       "value": "string"
     },
+    "api": {
+      "action": "string",
+      "value": "string"
+    },
     "fileExt": {
       "action": "string",
       "value": "string"
@@ -165,11 +169,12 @@
 | method | views.methodHttpTransportListGetFilterByItem | - | - | - | - |
 | host | views.hostHttpTransportListGetFilterByItem | - | - | - | - |
 | path | views.pathHttpTransportListGetFilterByItem | - | - | - | - |
+| api | views.apiHttpTransportListGetFilterByItem | - | - | - | - |
 | fileExt | views.fileExtHttpTransportListGetFilterByItem | - | - | - | - |
-| httpVersion | views.httpVersionHttpTransportListGetFilterByItem | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| httpVersion | views.httpVersionHttpTransportListGetFilterByItem | - | - | - | - |
 | rspStatusCode | views.rspStatusCodeHttpTransportListGetFilterByItem | - | - | - | - |
 | tcpStreamID | views.tcpStreamIDHttpTransportListGetFilterByItem | - | - | - | - |
 
@@ -251,6 +256,13 @@
 | value | string | - | - | - | - |
 
 ### filterBy.path（views.pathHttpTransportListGetFilterByItem）
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
+| action | string | 是 | required,oneof=eq | - | - |
+| value | string | - | - | - | - |
+
+### filterBy.api（views.apiHttpTransportListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
