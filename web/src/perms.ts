@@ -178,11 +178,21 @@ export const Perm = {
       detail: web("/traffic/http-transport/detail"),
       stackList: web("/traffic/http-transport/stack/list"),
     },
-    // API 聚合：API 元信息列表、标签统计与 API 树懒加载（均为只读）
+    // API 聚合：API 元信息列表、标签统计、页面汇总与 API 树懒加载（均为只读）
     apiAggregation: {
       metaList: web("/traffic/api-meta/list"),
       tagStats: web("/traffic/api-meta/tag-stats"),
+      summary: web("/traffic/api-meta/summary"),
       treeChildren: web("/traffic/api-tree/children"),
+    },
+    // 通用维度聚合：维度列表与维度汇总（只读，指纹及其它维度页复用）
+    dimension: {
+      list: web("/traffic/dimension/list"),
+      summary: web("/traffic/dimension/summary"),
+    },
+    // 设备指纹：单签名标签统计（只读）
+    fingerprint: {
+      stats: web("/traffic/fingerprint/tag-stats"),
     },
   },
   // 通知管理

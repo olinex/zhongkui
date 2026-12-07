@@ -33,6 +33,7 @@ navbar:
     ipv6Tcp: IPv6 TCP
     httpTransport: HTTP 传输
     apiAggregation: API 聚合
+    fingerprint: 设备指纹
   tagEvent:
     self: 标签事件
     tagRule: 标签规则
@@ -1488,6 +1489,13 @@ model:
       lastHitTime: 最近命中时间
   apiNode:
     name: API 树
+  fingerprintSignature:
+    name: 指纹签名
+    field:
+      item: 指纹签名
+      hits: 命中次数
+      firstSeen: 首次出现时间
+      lastSeen: 最近出现时间
 chart:
   title:
     queueSize: 管道大小
@@ -1702,6 +1710,21 @@ apiAggregation:
   detailParentID: 父节点 ID
   # viewMeta 方法节点明细栏跳转到 API 元信息列表的按钮
   viewMeta: 查看 API 元信息
+  # summary 顶部汇总卡片：基于 API 元信息 head 快照的页面级统计
+  summary:
+    title: API 聚合汇总
+    hint: 统计口径为 API 元信息 head 快照；活跃指最近 24 小时内命中过的 API
+    loadFailed: 汇总加载失败
+    retry: 重试
+    totalApis: API 总数
+    totalHits: 命中总次数
+    avgHits: 平均命中次数
+    maxHits: 单 API 最高命中
+    activeApis: 活跃 API
+    methodsCovered: 覆盖 {count} 种请求方法
+    avgHitsPerApi: 平均 {count} 次/API
+    maxHitsPerApi: 单 API 最高 {count} 次
+    activeShare: 占比 {pct}
   # tagStats API 元信息标签统计弹窗：标签词云 + 时序热力图
   tagStats:
     title: 标签统计
@@ -1739,6 +1762,32 @@ apiAggregation:
     reqHeader: 请求头
     statusCode: 响应状态码
     rspHeader: 响应头
+# 设备指纹页面：客户端 / 服务端指纹签名聚合、顶部汇总卡片与单签名标签统计弹窗
+fingerprint:
+  # tab 两个维度的分页入口
+  tab:
+    client: 客户端指纹签名
+    server: 服务端指纹签名
+  # summary 顶部汇总卡片
+  summary:
+    title: 指纹签名汇总
+    hint: 仅统计最近 180 天内命中过风险标签的流量
+    loadFailed: 汇总加载失败
+    retry: 重试
+    totalSignatures: 签名总数
+    totalHits: 命中总次数
+    clientHits: 客户端命中
+    serverHits: 服务端命中
+    clientSignatures: 客户端 {count} 个
+    serverSignatures: 服务端 {count} 个
+    clientHitsCount: 客户端 {count} 次
+    serverHitsCount: 服务端 {count} 次
+    signaturesUnit: "{count} 个签名"
+    share: 占比 {ratio}
+  # tagStats 单签名标签统计弹窗
+  tagStats:
+    title: 指纹签名标签统计
+    empty: 该时间范围内该指纹签名没有标签命中记录
 title:
   zk: Zhong Kui
   home: 首页
@@ -1793,6 +1842,7 @@ title:
   traffic: 流量审计 - 列表
   trafficDetail: 流量审计 - 详情
   apiAggregation: 流量审计 - API 聚合
+  fingerprint: 流量审计 - 设备指纹
   dryRunTags: 标签结果
   dryRunRules: 规则明细
   dryRunRuleTags: 命中 {count} 个标签

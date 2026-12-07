@@ -90,6 +90,7 @@ func RawModels() []any {
 		&apimodel.HttpApiMeta{},
 		&apimodel.HttpApiNode{},
 		&tagmodel.TagSumming{},
+		&tagmodel.DimensionSumming{},
 	)
 }
 

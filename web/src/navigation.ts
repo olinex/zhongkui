@@ -111,8 +111,24 @@ export const navigationGroups: NavGroup[] = [
         icon: "mdi-graph-outline",
         routeName: "Traffic Api Aggregation",
         tenantScoped: true,
-        // API 元信息与 API 树分属两个权限点：任一命中即可见入口
-        perm: [Perm.traffic.apiAggregation.metaList, Perm.traffic.apiAggregation.treeChildren],
+        // API 元信息列表、页面汇总与 API 树分属不同权限点：任一命中即可见入口
+        perm: [
+          Perm.traffic.apiAggregation.metaList,
+          Perm.traffic.apiAggregation.treeChildren,
+          Perm.traffic.apiAggregation.summary,
+        ],
+      },
+      {
+        title: "navbar.traffic.fingerprint",
+        icon: "mdi-fingerprint",
+        routeName: "Traffic Fingerprint",
+        tenantScoped: true,
+        // 维度列表、汇总与标签统计分属三个权限点：任一命中即可见入口
+        perm: [
+          Perm.traffic.dimension.list,
+          Perm.traffic.fingerprint.stats,
+          Perm.traffic.dimension.summary,
+        ],
       },
     ],
   },

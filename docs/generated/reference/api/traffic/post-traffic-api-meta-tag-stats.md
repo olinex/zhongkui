@@ -38,32 +38,32 @@ API 元信息标签统计 - 一次返回标签词云与标签命中次数时序�
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| cloud | traffic.ApiMetaTagCloudOut | - | - | - | - |
-| heatmap | traffic.ApiMetaTagHeatmapOut | - | - | - | - |
+| cloud | traffic.TagCloudOut | - | - | - | - |
+| heatmap | traffic.TagHeatmapOut | - | - | - | - |
 
-### cloud（traffic.ApiMetaTagCloudOut）
+### cloud（traffic.TagCloudOut）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| tags | []traffic.ApiMetaTagCountOut | - | - | - | - |
+| tags | []traffic.TagCountOut | - | - | - | - |
 
-### cloud.tags[]（[]traffic.ApiMetaTagCountOut）
+### cloud.tags[]（[]traffic.TagCountOut）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | tag | string | - | - | - | - |
 | count | int64 | - | - | - | - |
 
-### heatmap（traffic.ApiMetaTagHeatmapOut）
+### heatmap（traffic.TagHeatmapOut）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | tag | string | - | - | - | - |
 | bucketMinutes | int | - | - | - | - |
 | total | int64 | - | - | - | - |
-| buckets | []traffic.ApiMetaTagBucketOut | - | - | - | - |
+| buckets | []traffic.TagBucketOut | - | - | - | - |
 
-### heatmap.buckets[]（[]traffic.ApiMetaTagBucketOut）
+### heatmap.buckets[]（[]traffic.TagBucketOut）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |

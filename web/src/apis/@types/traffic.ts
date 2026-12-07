@@ -1,3 +1,5 @@
+import type { FilterByItem, SearchIn } from "@/components/@types/table";
+
 // TrafficType 流量审计支持的数据类型（对应后端 /api/v1/traffic/{type} 路由段）
 export type TrafficType = "ipv4-tcp" | "ipv6-tcp" | "http-transport";
 
@@ -225,18 +227,94 @@ export interface ApiMetaTagHeatmapOut {
   buckets: ApiMetaTagBucket[];
 }
 
-// ApiMetaTagStatsIn 标签统计查询入参：词云与热力图一次返回；元信息由 id 唯一确定；
-// limit 为词云 TopN（1~200），tag 指定热力图聚焦的标签，为空表示汇总全部标签
-export interface ApiMetaTagStatsIn {
-  id: string;
+// TagStatsQuery 标签统计弹窗的公共查询参数：时间范围（UTC）由弹窗给出，
+// limit 为词云 TopN（1~200），tag 指定热力图聚焦的标签，为空表示汇总全部标签；
+// 统计对象（API 元信息 / 指纹签名）由调用方在请求闭包中补齐
+export interface TagStatsQuery {
   timestampFrom: string;
   timestampTo: string;
   tag?: string;
   limit: number;
 }
 
+// ApiMetaTagStatsIn 标签统计查询入参：词云与热力图一次返回；元信息由 id 唯一确定
+export interface ApiMetaTagStatsIn extends TagStatsQuery {
+  id: string;
+}
+
 // ApiMetaTagStatsOut 标签统计响应：词云与热力图由同一次查询返回
 export interface ApiMetaTagStatsOut {
+  cloud: ApiMetaTagCloudOut;
+  heatmap: ApiMetaTagHeatmapOut;
+}
+
+// ApiMetaSummaryOut API 聚合页面级汇总：基于 API 元信息 head 快照统计
+// totalApis 为 API 总数，totalHits 为累计命中总次数，avgHits / maxHits 为单 API 的平均 / 最高命中次数；
+// activeApis 为 activeWindowHours 小时（默认 24 小时）内命中过的 API 数量
+export interface ApiMetaSummaryOut {
+  // totalApis API 总数（元信息 head 快照中的 API 条数）
+  totalApis: number;
+  // totalHits 累计命中总次数
+  totalHits: number;
+  // avgHits 单 API 平均命中次数（一位小数）
+  avgHits: number;
+  // maxHits 单 API 最高命中次数
+  maxHits: number;
+  // methodCount 覆盖的请求方法种类数
+  methodCount: number;
+  // activeApis 活跃窗口内命中过的 API 数量
+  activeApis: number;
+  // activeWindowHours 活跃统计窗口（小时）
+  activeWindowHours: number;
+}
+
+// FingerprintDimension 设备指纹维度：客户端 / 服务端 TCP 被动指纹签名
+export type FingerprintDimension = "fpTcpClientSig" | "fpTcpServerSig";
+
+// DimensionListIn 通用维度聚合列表入参：标准搜索参数，filterBy 中必带维度等值条件
+export type DimensionListIn = SearchIn & {
+  filterBy: Record<string, FilterByItem> & { dimension: FilterByItem };
+};
+
+// DimensionListItem 通用维度聚合列表项（按维度值 item 分组聚合）
+export interface DimensionListItem {
+  // item 维度取值（指纹签名串、API 方法 + 路径模板等）
+  item: string;
+  // hits 命中次数（SUM(hits)）
+  hits: number;
+  // firstSeen 首次命中时间（MIN(first_minute)）
+  firstSeen: string;
+  // lastSeen 最近命中时间（MAX(last_minute)）
+  lastSeen: string;
+}
+
+// DimensionSummaryIn 通用维度汇总入参：dimensions 为空表示全部已注册维度
+export interface DimensionSummaryIn {
+  dimensions?: string[];
+}
+
+// DimensionSummaryItem 单个维度的汇总计数
+export interface DimensionSummaryItem {
+  dimension: string;
+  // items 该维度下去重后的维度值数量
+  items: number;
+  // hits 该维度下的命中次数
+  hits: number;
+}
+
+// DimensionSummaryOut 通用维度汇总响应
+export interface DimensionSummaryOut {
+  items: DimensionSummaryItem[];
+}
+
+// FingerprintTagStatsIn 单个指纹签名的标签统计入参：维度 + 签名串唯一确定统计对象
+export interface FingerprintTagStatsIn extends TagStatsQuery {
+  dimension: FingerprintDimension;
+  item: string;
+}
+
+// FingerprintTagStatsOut 指纹签名标签统计响应：结构与 API 元信息标签统计一致
+export interface FingerprintTagStatsOut {
   cloud: ApiMetaTagCloudOut;
   heatmap: ApiMetaTagHeatmapOut;
 }

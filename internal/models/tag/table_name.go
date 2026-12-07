@@ -46,3 +46,8 @@ func (m *TagRuleVersion) TableName() string {
 func (m *TagSumming) TableName() string {
 	return "tag_summings"
 }
+
+// TableName 返回 DimensionSumming 对应的数据库表名。
+func (m *DimensionSumming) TableName() string {
+	return "dimension_summings"
+}

@@ -33,6 +33,7 @@ navbar:
     ipv6Tcp: IPv6 TCP
     httpTransport: HTTP Transport
     apiAggregation: API Aggregation
+    fingerprint: Device Fingerprints
   tagEvent:
     self: Tag Events
     tagRule: Tag Rule
@@ -1491,6 +1492,13 @@ model:
       lastHitTime: Last Hit At
   apiNode:
     name: API Tree
+  fingerprintSignature:
+    name: Fingerprint Signature
+    field:
+      item: Signature
+      hits: Hits
+      firstSeen: First Seen
+      lastSeen: Last Seen
 chart:
   title:
     queueSize: Queue Size
@@ -1705,6 +1713,21 @@ apiAggregation:
   detailParentID: Parent ID
   # viewMeta button in the method node drawer: jump to the API metadata list
   viewMeta: View API Metadata
+  # summary top summary cards: page-level statistics based on the API metadata head snapshot
+  summary:
+    title: API Aggregation Summary
+    hint: Counted from the API metadata head snapshot; active means hit within the last 24 hours
+    loadFailed: Failed to load summary
+    retry: Retry
+    totalApis: Total APIs
+    totalHits: Total Hits
+    avgHits: Avg. Hits
+    maxHits: Top API Hits
+    activeApis: Active APIs
+    methodsCovered: "{count} request methods covered"
+    avgHitsPerApi: "{count} hits per API on average"
+    maxHitsPerApi: "Top API {count} hits"
+    activeShare: "Share {pct}"
   # tagStats API metadata tag statistics dialog: tag cloud + time-series heatmap
   tagStats:
     title: Tag Statistics
@@ -1742,6 +1765,33 @@ apiAggregation:
     reqHeader: Request Header
     statusCode: Status Code
     rspHeader: Response Header
+# Device fingerprint page: client / server fingerprint signature aggregation, summary cards
+# and the per-signature tag statistics dialog
+fingerprint:
+  # tab entries for the two dimensions
+  tab:
+    client: Client Fingerprint Signatures
+    server: Server Fingerprint Signatures
+  # summary top summary cards
+  summary:
+    title: Fingerprint Summary
+    hint: Only traffic that hit risk tags within the last 180 days is counted
+    loadFailed: Failed to load summary
+    retry: Retry
+    totalSignatures: Total Signatures
+    totalHits: Total Hits
+    clientHits: Client Hits
+    serverHits: Server Hits
+    clientSignatures: "{count} client signatures"
+    serverSignatures: "{count} server signatures"
+    clientHitsCount: "{count} client hits"
+    serverHitsCount: "{count} server hits"
+    signaturesUnit: "{count} signatures"
+    share: "Share {ratio}"
+  # tagStats per-signature tag statistics dialog
+  tagStats:
+    title: Fingerprint Signature Tag Statistics
+    empty: No tag hits for this fingerprint signature within the selected range
 title:
   zk: Zhong Kui
   home: Home Page
@@ -1796,6 +1846,7 @@ title:
   traffic: Traffic Audit - List
   trafficDetail: Traffic Audit - Detail
   apiAggregation: Traffic Audit - API Aggregation
+  fingerprint: Traffic Audit - Device Fingerprints
   dryRunTags: Tag Results
   dryRunRules: Rule Details
   dryRunRuleTags: Matched {count} tags

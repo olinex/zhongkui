@@ -12,6 +12,9 @@
 - [type BoolExpr](<#BoolExpr>)
   - [func ParseBoolExpr\(expr string\) \(\*BoolExpr, error\)](<#ParseBoolExpr>)
   - [func \(e \*BoolExpr\) String\(\) string](<#BoolExpr.String>)
+- [type Dimension](<#Dimension>)
+- [type DimensionSumming](<#DimensionSumming>)
+  - [func \(m \*DimensionSumming\) TableName\(\) string](<#DimensionSumming.TableName>)
 - [type NotFactor](<#NotFactor>)
   - [func \(f \*NotFactor\) String\(\) string](<#NotFactor.String>)
 - [type TagEventCondition](<#TagEventCondition>)
@@ -140,6 +143,63 @@ func (e *BoolExpr) String() string
 ```
 
 String 将 BoolExpr 序列化为标准化的字符串表示 去除多余的空格，使用统一的格式
+
+<a name="Dimension"></a>
+## type [Dimension](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/enum.go#L20>)
+
+Dimension 标签维度类型：tag\_summings.dimension 的存储值。 维度取值为可打标目标模型的字段标识（camelCase，与 ClickHouse 物化视图展开列一致）。
+
+```go
+type Dimension string
+```
+
+<a name="DimensionAPI"></a>
+
+```go
+const (
+    // DimensionAPI 以 API 元信息作为标签聚合维度；维度值为「请求方法 + 空格 + API 路径模板」。
+    DimensionAPI Dimension = "api"
+    // DimensionFPTcpClientSig 客户端 TCP 被动指纹签名维度。
+    DimensionFPTcpClientSig Dimension = "fpTcpClientSig"
+    // DimensionFPTcpServerSig 服务端 TCP 被动指纹签名维度。
+    DimensionFPTcpServerSig Dimension = "fpTcpServerSig"
+)
+```
+
+<a name="DimensionSumming"></a>
+## type [DimensionSumming](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/dimension_summing.go#L12-L29>)
+
+DimensionSumming 表示按天聚合的通用维度汇总模型，对应 ClickHouse 的 AggregatingMergeTree 表。 数据源为 tag\_summings：按 租户 \+ 模型 \+ 维度 \+ 维度值 \+ 天 聚合命中次数与首末命中时间， 覆盖全部维度（当前为指纹签名与 API，未来新增维度无需改表），保留 180 天。 该模型不包含标签明细与原始记录 ID，只服务列表 / 汇总类只读查询，避免读取分钟级明细大表。
+
+```go
+type DimensionSumming struct {
+    // Tenant 租户，多租户隔离字段
+    Tenant string `gorm:"column:tenant;type:LowCardinality(String)" json:"tenant"`
+    // Model 目标模型类型键
+    Model string `gorm:"column:model;type:String" json:"model"`
+    // Dimension 维度类型（如 fpTcpClientSig / fpTcpServerSig / api）
+    Dimension string `gorm:"column:dimension;type:String" json:"dimension"`
+    // Item 维度取值（如指纹签名串、API 路径模板）
+    Item string `gorm:"column:item;type:String" json:"item"`
+    // Day 按天对齐的聚合桶
+    Day time.Time `gorm:"column:day;type:Date" json:"day"`
+    // Hits 当天该维度值的命中次数之和
+    Hits uint64 `gorm:"column:hits;type:SimpleAggregateFunction(sum, UInt64)" json:"hits"`
+    // FirstMinute 当天该维度值的首次命中时间（分钟精度）
+    FirstMinute time.Time `gorm:"column:first_minute;type:SimpleAggregateFunction(min, DateTime64(6, 'UTC'))" json:"firstMinute"`
+    // LastMinute 当天该维度值的最近命中时间（分钟精度）
+    LastMinute time.Time `gorm:"column:last_minute;type:SimpleAggregateFunction(max, DateTime64(6, 'UTC'))" json:"lastMinute"`
+}
+```
+
+<a name="DimensionSumming.TableName"></a>
+### func \(\*DimensionSumming\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/table_name.go#L51>)
+
+```go
+func (m *DimensionSumming) TableName() string
+```
+
+TableName 返回 DimensionSumming 对应的数据库表名。
 
 <a name="NotFactor"></a>
 ## type [NotFactor](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L70-L73>)
@@ -509,7 +569,7 @@ TagSumming 表示标签聚合统计模型，对应 ClickHouse 中的 SummingMerg
 表引擎特性:
 
 - 使用 SummingMergeTree 引擎，自动合并相同排序键的行并累加数值列
-- 按小时分区，便于数据过期管理和查询优化
+- 按天分区，30 天保留窗口下活跃分区数有界，避免小时分区带来的 part 膨胀
 - 设置 30 天 TTL，超期数据自动清理
 - 使用 DoubleDelta 编码压缩时间列，ZSTD\(3\) 压缩其他列
 

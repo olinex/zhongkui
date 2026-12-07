@@ -938,6 +938,8 @@ TTL toDateTime(batch * 3600) + INTERVAL 24 HOUR DELETE;
 -- 与数据保留，供后续人工搬运；全新安装不再创建这些遗留表。历史批次表
 -- http_api_meta / http_api_nodes 仍留在本库，保持 24 小时 TTL。
 
+-- tag_summings is partitioned by day: with a 30-day TTL the active partition count stays
+-- bounded (~31), avoiding the part explosion caused by hourly partitions over the same window.
 CREATE TABLE IF NOT EXISTS tag_summings (
 	tenant LowCardinality(String) COMMENT 'the tenant of the aggregation, the primary multi-tenant grouping dimension' CODEC(ZSTD(3)),
 	minute DateTime64(6, 'UTC') COMMENT 'the minute aligned start time of the aggregation window' CODEC(DoubleDelta, ZSTD(3)),
@@ -949,7 +951,7 @@ CREATE TABLE IF NOT EXISTS tag_summings (
 	ids Array(UUID) COMMENT 'the record id list of the aggregation group, collected by the materialized view via groupArray(id), concatenated on SummingMergeTree merges'
 ) ENGINE = SummingMergeTree()
 ORDER BY (tenant, minute, model, dimension, item, tags)
-PARTITION BY toStartOfHour(minute)
+PARTITION BY toDate(minute)
 TTL toDateTime(minute) + INTERVAL 30 DAY DELETE;
 
 -- Tag aggregation materialized view: aggregates HttpTransport tag hit counts by tenant + minute + target model + dimension + value + tag combination
@@ -983,6 +985,41 @@ ARRAY JOIN arrayFilter(x -> x.2 != '', [
 WHERE length(tags) > 0
 GROUP BY tenant, minute, model, dimension, item, tags;
 
+-- Generic dimension rollup: daily aggregates of tag_summings for every dimension
+-- (fingerprints, api and future dimensions), retained for 180 days.
+-- It deliberately excludes the tag array and the per-hit ids so that the row size
+-- stays small and list / summary queries never touch the minute-level detail table.
+CREATE TABLE IF NOT EXISTS dimension_summings (
+	tenant LowCardinality(String) COMMENT 'the tenant the aggregation belongs to' CODEC(ZSTD(3)),
+	model String COMMENT 'the target model type key, e.g. zhongkuisec.com/zhongkui/internal/models/network.HttpTransport' CODEC(ZSTD(3)),
+	dimension String COMMENT 'the dimension type, e.g. fpTcpClientSig / fpTcpServerSig / api' CODEC(ZSTD(3)),
+	item String COMMENT 'the concrete value of the dimension' CODEC(ZSTD(3)),
+	day Date COMMENT 'the day aligned bucket of the aggregation' CODEC(ZSTD(3)),
+	hits SimpleAggregateFunction(sum, UInt64) COMMENT 'the summed hit count of the dimension value on that day',
+	first_minute SimpleAggregateFunction(min, DateTime64(6, 'UTC')) COMMENT 'the earliest hit minute of the dimension value on that day',
+	last_minute SimpleAggregateFunction(max, DateTime64(6, 'UTC')) COMMENT 'the latest hit minute of the dimension value on that day'
+) ENGINE = AggregatingMergeTree()
+ORDER BY (tenant, model, dimension, item, day)
+PARTITION BY toYYYYMMDD(day)
+TTL day + INTERVAL 180 DAY DELETE;
+
+-- One row per (tenant, model, dimension, item, day) after merges. The view reacts only to
+-- inserts of tag_summings; TTL deletion of the source does not rewrite this table.
+CREATE MATERIALIZED VIEW IF NOT EXISTS tag_summings_2_dimension_summings_mv
+TO dimension_summings
+AS
+SELECT
+	tenant,
+	model,
+	dimension,
+	item,
+	toDate(minute) AS day,
+	toUInt64(sum(cnt)) AS hits,
+	min(minute) AS first_minute,
+	max(minute) AS last_minute
+FROM tag_summings
+GROUP BY tenant, model, dimension, item, day;
+
 -- +goose Down
 DROP TABLE IF EXISTS packet_ethernets;
 DROP TABLE IF EXISTS packet_linux_slls;
@@ -1000,4 +1037,6 @@ DROP TABLE IF EXISTS http_transports;
 DROP TABLE IF EXISTS http_api_meta;
 DROP TABLE IF EXISTS http_api_nodes;
 DROP VIEW IF EXISTS http_transports_2_tag_summings_mv;
+DROP VIEW IF EXISTS tag_summings_2_dimension_summings_mv;
 DROP TABLE IF EXISTS tag_summings;
+DROP TABLE IF EXISTS dimension_summings;

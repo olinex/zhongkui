@@ -1977,7 +1977,7 @@ other = "纯文本"
 [enum.tagRuleModel.httpTransport]
 other = "HTTP 传输"
 
-# 标签事件维度（枚举类 tagEventDimension，来源 tagengine 各模型登记的合法维度取值）
+# 标签事件维度（枚举类 tagEventDimension，来源 models/tag 的维度常量）
 [enum.tagEventDimension.fpTcpClientSig]
 other = "客户端指纹签名"
 

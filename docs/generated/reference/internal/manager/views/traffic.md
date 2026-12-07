@@ -5,8 +5,12 @@
 ## Index
 
 - [func ApiMetaListGet\(c \*gin.Context, deps views.Deps\)](<#ApiMetaListGet>)
+- [func ApiMetaSummaryGet\(c \*gin.Context, deps views.Deps\)](<#ApiMetaSummaryGet>)
 - [func ApiMetaTagStatsGet\(c \*gin.Context, deps views.Deps\)](<#ApiMetaTagStatsGet>)
 - [func ApiTreeChildrenGet\(c \*gin.Context, deps views.Deps\)](<#ApiTreeChildrenGet>)
+- [func DimensionListGet\(c \*gin.Context, deps views.Deps\)](<#DimensionListGet>)
+- [func DimensionSummaryGet\(c \*gin.Context, deps views.Deps\)](<#DimensionSummaryGet>)
+- [func FingerprintTagStatsGet\(c \*gin.Context, deps views.Deps\)](<#FingerprintTagStatsGet>)
 - [func HttpTransportDetailGet\(c \*gin.Context, deps views.Deps\)](<#HttpTransportDetailGet>)
 - [func HttpTransportListGet\(c \*gin.Context, deps views.Deps\)](<#HttpTransportListGet>)
 - [func HttpTransportStackListGet\(c \*gin.Context, deps views.Deps\)](<#HttpTransportStackListGet>)
@@ -16,10 +20,7 @@
 - [func Ipv6TcpListGet\(c \*gin.Context, deps views.Deps\)](<#Ipv6TcpListGet>)
 - [func RegisterRoutes\(group \*gin.RouterGroup, deps views.Deps, access views.AccessControl\)](<#RegisterRoutes>)
 - [type ApiMetaListOut](<#ApiMetaListOut>)
-- [type ApiMetaTagBucketOut](<#ApiMetaTagBucketOut>)
-- [type ApiMetaTagCloudOut](<#ApiMetaTagCloudOut>)
-- [type ApiMetaTagCountOut](<#ApiMetaTagCountOut>)
-- [type ApiMetaTagHeatmapOut](<#ApiMetaTagHeatmapOut>)
+- [type ApiMetaSummaryOut](<#ApiMetaSummaryOut>)
 - [type ApiMetaTagStatsIn](<#ApiMetaTagStatsIn>)
 - [type ApiMetaTagStatsOut](<#ApiMetaTagStatsOut>)
 - [type ApiTreeChildrenIn](<#ApiTreeChildrenIn>)
@@ -27,6 +28,12 @@
 - [type ApiTreeFeatureStatOut](<#ApiTreeFeatureStatOut>)
 - [type ApiTreeNodeOut](<#ApiTreeNodeOut>)
 - [type ApiTreeNodeStatsOut](<#ApiTreeNodeStatsOut>)
+- [type DimensionListOut](<#DimensionListOut>)
+- [type DimensionSummaryIn](<#DimensionSummaryIn>)
+- [type DimensionSummaryItemOut](<#DimensionSummaryItemOut>)
+- [type DimensionSummaryOut](<#DimensionSummaryOut>)
+- [type FingerprintTagStatsIn](<#FingerprintTagStatsIn>)
+- [type FingerprintTagStatsOut](<#FingerprintTagStatsOut>)
 - [type HttpTransportDetailGetIn](<#HttpTransportDetailGetIn>)
 - [type HttpTransportListGetListItemOut](<#HttpTransportListGetListItemOut>)
   - [func NewHttpTransportListGetListItemOut\(p \*network.HttpTransport\) \*HttpTransportListGetListItemOut](<#NewHttpTransportListGetListItemOut>)
@@ -36,11 +43,16 @@
 - [type Ipv6TcpListGetListItemOut](<#Ipv6TcpListGetListItemOut>)
 - [type LayerInfoOut](<#LayerInfoOut>)
 - [type NetworkStackListGetListItemOut](<#NetworkStackListGetListItemOut>)
+- [type TagBucketOut](<#TagBucketOut>)
+- [type TagCloudOut](<#TagCloudOut>)
+- [type TagCountOut](<#TagCountOut>)
+- [type TagHeatmapOut](<#TagHeatmapOut>)
+- [type TagStatsOut](<#TagStatsOut>)
 - [type TcpOptionOut](<#TcpOptionOut>)
 
 
 <a name="ApiMetaListGet"></a>
-## func [ApiMetaListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L56>)
+## func [ApiMetaListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L57>)
 
 ```go
 func ApiMetaListGet(c *gin.Context, deps views.Deps)
@@ -48,23 +60,59 @@ func ApiMetaListGet(c *gin.Context, deps views.Deps)
 
 ApiMetaListGet 处理 API 元信息列表查询请求。 数据源为 core 库的 http\_api\_meta\_head（head 快照），支持分页、排序与过滤。 租户是唯一数据隔离依据：只取自 X\-Tenant 中间件，与搜索条件恒为 AND， 请求体中的任何筛选参数都无法覆盖该约束。
 
+<a name="ApiMetaSummaryGet"></a>
+## func [ApiMetaSummaryGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L141>)
+
+```go
+func ApiMetaSummaryGet(c *gin.Context, deps views.Deps)
+```
+
+ApiMetaSummaryGet 处理 API 聚合页面级汇总查询，供前端头部汇总卡片使用，无需请求体。 只发一条 PostgreSQL 聚合查询：总数、命中总量、均值、最大值、方法数与活跃数在同一行返回。 租户条件固定附加在 WHERE 中，请求方无法覆盖；无数据时聚合仍返回一行，各计数为 0。
+
 <a name="ApiMetaTagStatsGet"></a>
-## func [ApiMetaTagStatsGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_tag_stats.go#L136>)
+## func [ApiMetaTagStatsGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_tag_stats.go#L74>)
 
 ```go
 func ApiMetaTagStatsGet(c *gin.Context, deps views.Deps)
 ```
 
-ApiMetaTagStatsGet 处理 API 元信息标签统计查询：词云与时序热力图由同一次扫描产出。 数据源为 raw 库 tag\_summings：dimension='api'、item 由元信息解析；标签经 ARRAY JOIN 展开后 按「时间桶 × 标签」聚合，词云对标签跨桶求和、热力图对桶跨标签求和，两侧口径统一为标签命中次数。 时间桶由跨度自适应选择；只返回确有命中的桶，稠密网格由前端按展示需要补 0。
+ApiMetaTagStatsGet 处理 API 元信息标签统计查询：词云与时序热力图由同一次扫描产出。 数据源为 raw 库 tag\_summings：dimension='api'、item 由元信息解析；标签经 ARRAY JOIN 展开后 按「时间桶 × 标签」聚合（扫描与组装见 traffic\_tag.go），词云对标签跨桶求和、热力图对桶跨标签求和， 两侧口径统一为标签命中次数。时间桶由跨度自适应选择；只返回确有命中的桶，稠密网格由前端按展示需要补 0。
 
 <a name="ApiTreeChildrenGet"></a>
-## func [ApiTreeChildrenGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L225>)
+## func [ApiTreeChildrenGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L307>)
 
 ```go
 func ApiTreeChildrenGet(c *gin.Context, deps views.Deps)
 ```
 
 ApiTreeChildrenGet 处理 API 树子节点懒加载请求。 数据源为 core 库的 http\_api\_nodes\_head（head 快照）。每行都带所属租户（tenant）， 子节点查询直接以 tenant = 当前租户做等值过滤：跨租户 parentID 自然返回空列表， 无需沿 parent 链回溯。ParentID 为空时先定位当前租户的租户节点，以其 ID 作为首层父节点。
+
+<a name="DimensionListGet"></a>
+## func [DimensionListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_dimension.go#L57>)
+
+```go
+func DimensionListGet(c *gin.Context, deps views.Deps)
+```
+
+DimensionListGet 处理通用维度聚合列表查询请求。 数据源为 raw 库 dimension\_summings（由 tag\_summings 按 租户 \+ 模型 \+ 维度 \+ 维度值 \+ 天 预聚合， 保留 180 天）：先按 租户 \+ 模型 \+ 维度 \+ 保留窗口 过滤并依维度值 item 分组聚合出 命中次数与首末命中时间，再以该派生表为外层复用统一搜索条件（过滤 / 关键词 / 排序 / 分页）与字段投影。 维度取值须为已注册维度，由必选过滤字段 FilterBy.Dimension 给出（绑定阶段 oneof 校验）， 指纹 / API 等页面只是同一接口的不同 dimension 调用。 租户是唯一数据隔离依据：只取自 X\-Tenant 中间件，与搜索条件恒为 AND， 请求体中的任何筛选参数都无法覆盖或放宽该约束。
+
+<a name="DimensionSummaryGet"></a>
+## func [DimensionSummaryGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_dimension.go#L162>)
+
+```go
+func DimensionSummaryGet(c *gin.Context, deps views.Deps)
+```
+
+DimensionSummaryGet 处理通用维度汇总查询。 只发一条对 dimension\_summings 的按维度分组聚合：维度值数用 uniqExact\(item\) 去重计数、 命中次数为 SUM\(hits\)，并固定附加当前租户、HttpTransport 模型与 180 天保留窗口条件。 未指定 dimensions 时汇总全部已注册维度；无数据时返回空列表，不视为错误。
+
+<a name="FingerprintTagStatsGet"></a>
+## func [FingerprintTagStatsGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_fingerprint.go#L48>)
+
+```go
+func FingerprintTagStatsGet(c *gin.Context, deps views.Deps)
+```
+
+FingerprintTagStatsGet 处理指纹签名标签统计查询：词云与时序热力图由同一次扫描产出。 数据源为 raw 库 tag\_summings：dimension 取请求维度、item 取签名串；标签经 ARRAY JOIN 展开后 按「时间桶 × 标签」聚合（扫描与组装见 traffic\_tag.go，与 API 元信息标签统计共用）， 词云对标签跨桶求和、热力图对桶跨标签求和，两侧口径统一为标签命中次数。 该接口保留分钟级标签明细（dimension\_summings 不含标签），因此仍受 tag\_summings 30 天保留窗口限制。
 
 <a name="HttpTransportDetailGet"></a>
 ## func [HttpTransportDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L954>)
@@ -139,7 +187,7 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 RegisterRoutes 注册 /api/v1/traffic 原始流量审计接口路由。
 
 <a name="ApiMetaListOut"></a>
-## type [ApiMetaListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L30-L50>)
+## type [ApiMetaListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L31-L51>)
 
 ApiMetaListOut 定义 API 元信息列表的输出项结构。 独立扁平结构体，字段与 search.toml 的 ApiMetaListGet.selectFields 投影白名单一一对应， 保证 GORM 可从 tenant / method / api / hits / status\_codes / batch / create\_time / last\_hit\_time 列直接扫描；BaseTotalOut 承接 COUNT\(\*\) OVER\(\) 的总数。
 
@@ -167,66 +215,32 @@ type ApiMetaListOut struct {
 }
 ```
 
-<a name="ApiMetaTagBucketOut"></a>
-## type [ApiMetaTagBucketOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_tag_stats.go#L60-L65>)
+<a name="ApiMetaSummaryOut"></a>
+## type [ApiMetaSummaryOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L105-L120>)
 
-ApiMetaTagBucketOut 定义热力图单个时间桶的命中次数。
-
-```go
-type ApiMetaTagBucketOut struct {
-    // Start 时间桶起始时刻（UTC，按桶大小对齐）
-    Start time.Time `json:"start"`
-    // Count 该时间桶内的命中次数
-    Count int64 `json:"count"`
-}
-```
-
-<a name="ApiMetaTagCloudOut"></a>
-## type [ApiMetaTagCloudOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_tag_stats.go#L54-L57>)
-
-ApiMetaTagCloudOut 定义标签词云查询的结果。
+ApiMetaSummaryOut 定义 API 聚合页面级汇总的输出结构。 统计口径与列表接口一致：只统计当前租户在 core 库 head 快照中的 API 元信息。
 
 ```go
-type ApiMetaTagCloudOut struct {
-    // Tags 标签及其命中次数，按命中次数降序，数量由入参 limit 决定（1~200）
-    Tags []ApiMetaTagCountOut `json:"tags"`
-}
-```
-
-<a name="ApiMetaTagCountOut"></a>
-## type [ApiMetaTagCountOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_tag_stats.go#L46-L51>)
-
-ApiMetaTagCountOut 定义单个标签的命中次数。
-
-```go
-type ApiMetaTagCountOut struct {
-    // Tag 标签名
-    Tag string `json:"tag"`
-    // Count 该标签在统计窗口内的命中次数
-    Count int64 `json:"count"`
-}
-```
-
-<a name="ApiMetaTagHeatmapOut"></a>
-## type [ApiMetaTagHeatmapOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_tag_stats.go#L70-L79>)
-
-ApiMetaTagHeatmapOut 定义标签时序热力图查询的结果。 桶为稀疏序列：只返回窗口内确有命中的时间桶，未命中的桶由调用方按展示需要补 0。 未指定标签时按全部标签的命中次数求和，与词云各标签计数之和口径一致。
-
-```go
-type ApiMetaTagHeatmapOut struct {
-    // Tag 本次统计的标签；为空表示全部标签汇总
-    Tag string `json:"tag"`
-    // BucketMinutes 时间桶大小（分钟）：≤6h 为 5，≤24h 为 15，≤7d 为 60，其余为 240
-    BucketMinutes int `json:"bucketMinutes"`
-    // Total 统计窗口内的标签命中次数总和（指定标签时为该标签的命中次数）
-    Total int64 `json:"total"`
-    // Buckets 稀疏时间桶序列，只含命中的桶，按时间升序
-    Buckets []ApiMetaTagBucketOut `json:"buckets"`
+type ApiMetaSummaryOut struct {
+    // TotalApis API 总数
+    TotalApis int64 `json:"totalApis"`
+    // TotalHits 全部 API 的命中总次数
+    TotalHits int64 `json:"totalHits"`
+    // AvgHits 平均每条 API 的命中次数，无数据时为 0
+    AvgHits float64 `json:"avgHits"`
+    // MaxHits 单条 API 的最大命中次数
+    MaxHits int64 `json:"maxHits"`
+    // MethodCount 出现过的 HTTP 方法数量（去重）
+    MethodCount int64 `json:"methodCount"`
+    // ActiveApis 最近 ActiveWindowHours 小时内有命中的 API 数量
+    ActiveApis int64 `json:"activeApis"`
+    // ActiveWindowHours 活跃统计窗口（小时）
+    ActiveWindowHours int `json:"activeWindowHours"`
 }
 ```
 
 <a name="ApiMetaTagStatsIn"></a>
-## type [ApiMetaTagStatsIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_tag_stats.go#L32-L43>)
+## type [ApiMetaTagStatsIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_tag_stats.go#L30-L41>)
 
 ApiMetaTagStatsIn 定义 API 元信息标签统计查询的入参：一次请求同时取回标签词云与时序热力图。 元信息由 ID 唯一确定，服务端据此解析请求方法与 API 路径模板，不接受客户端自报值。
 
@@ -246,21 +260,21 @@ type ApiMetaTagStatsIn struct {
 ```
 
 <a name="ApiMetaTagStatsOut"></a>
-## type [ApiMetaTagStatsOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_tag_stats.go#L82-L87>)
+## type [ApiMetaTagStatsOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_tag_stats.go#L44-L49>)
 
 ApiMetaTagStatsOut 定义 API 元信息标签统计查询的输出结构：词云与时序热力图一次返回。
 
 ```go
 type ApiMetaTagStatsOut struct {
     // Cloud 标签词云
-    Cloud ApiMetaTagCloudOut `json:"cloud"`
+    Cloud TagCloudOut `json:"cloud"`
     // Heatmap 标签时序热力图
-    Heatmap ApiMetaTagHeatmapOut `json:"heatmap"`
+    Heatmap TagHeatmapOut `json:"heatmap"`
 }
 ```
 
 <a name="ApiTreeChildrenIn"></a>
-## type [ApiTreeChildrenIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L99-L102>)
+## type [ApiTreeChildrenIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L181-L184>)
 
 ApiTreeChildrenIn 定义 API 树子节点查询的入参。 ParentID 缺省或为空表示查询当前租户子树的首层节点（租户节点的直接子节点，即端点层）。
 
@@ -272,7 +286,7 @@ type ApiTreeChildrenIn struct {
 ```
 
 <a name="ApiTreeChildrenOut"></a>
-## type [ApiTreeChildrenOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L160-L163>)
+## type [ApiTreeChildrenOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L242-L245>)
 
 ApiTreeChildrenOut 定义 API 树子节点查询的输出结构。
 
@@ -284,7 +298,7 @@ type ApiTreeChildrenOut struct {
 ```
 
 <a name="ApiTreeFeatureStatOut"></a>
-## type [ApiTreeFeatureStatOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L107-L114>)
+## type [ApiTreeFeatureStatOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L189-L196>)
 
 ApiTreeFeatureStatOut 描述单个子节点统计特征的人类可读摘要。 快照只保存样本数、线性和与平方和，直接展示不可读； 此处按均值 = 线性和 / 样本数、标准差 = sqrt\(平方和 / 样本数 \- 均值²\) 换算。
 
@@ -300,7 +314,7 @@ type ApiTreeFeatureStatOut struct {
 ```
 
 <a name="ApiTreeNodeOut"></a>
-## type [ApiTreeNodeOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L129-L157>)
+## type [ApiTreeNodeOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L211-L239>)
 
 ApiTreeNodeOut 定义 API 树节点的输出结构。 仅暴露前端渲染所需字段；childsCount 是快照固化的直接子节点数量， 前端据此判断是否展示展开入口，并可展示下级规模，避免为空节点渲染无意义的展开按钮。
 
@@ -337,7 +351,7 @@ type ApiTreeNodeOut struct {
 ```
 
 <a name="ApiTreeNodeStatsOut"></a>
-## type [ApiTreeNodeStatsOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L119-L124>)
+## type [ApiTreeNodeStatsOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L201-L206>)
 
 ApiTreeNodeStatsOut 汇总节点的子节点统计特征。 热度按 depth \* hits 聚合、值多样性按 depth \* 变体数聚合，二者都覆盖全部后代节点， 用于 API 归并时的相似度计算；类型分布（dispersion）是类型哈希，对用户无直观语义，故不对外暴露。
 
@@ -347,6 +361,101 @@ type ApiTreeNodeStatsOut struct {
     Popularity ApiTreeFeatureStatOut `json:"popularity"`
     // Concentration 子节点值多样性（depth * 变体数聚合）
     Concentration ApiTreeFeatureStatOut `json:"concentration"`
+}
+```
+
+<a name="DimensionListOut"></a>
+## type [DimensionListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_dimension.go#L37-L47>)
+
+DimensionListOut 定义通用维度聚合列表的输出项结构。 字段与 search.toml 的 DimensionListGet.selectFields 投影白名单一一对应， 列名取自 dimension\_summings 按维度值分组的派生表别名（item / hits / first\_seen / last\_seen）； BaseTotalOut 承接列表总数。
+
+```go
+type DimensionListOut struct {
+    utils.BaseTotalOut
+    // Item 维度取值（如指纹签名串、API 方法 + 路径模板）
+    Item string `json:"item" gorm:"column:item"`
+    // Hits 命中次数（SUM(hits)）
+    Hits int64 `json:"hits" gorm:"column:hits"`
+    // FirstSeen 首次命中时间（MIN(first_minute)）
+    FirstSeen time.Time `json:"firstSeen" gorm:"column:first_seen"`
+    // LastSeen 最近命中时间（MAX(last_minute)）
+    LastSeen time.Time `json:"lastSeen" gorm:"column:last_seen"`
+}
+```
+
+<a name="DimensionSummaryIn"></a>
+## type [DimensionSummaryIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_dimension.go#L127-L130>)
+
+DimensionSummaryIn 定义通用维度汇总查询的入参。 Dimensions 为空表示汇总全部已注册维度；指定时由绑定阶段的 oneof 限定为已注册维度， unique 拒绝重复项，最多 64 项。
+
+```go
+type DimensionSummaryIn struct {
+    // Dimensions 需要汇总的维度列表（如 fpTcpClientSig / fpTcpServerSig / api）
+    Dimensions []string `json:"dimensions" binding:"max=64,unique,dive,oneof=api fpTcpClientSig fpTcpServerSig"`
+}
+```
+
+<a name="DimensionSummaryItemOut"></a>
+## type [DimensionSummaryItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_dimension.go#L133-L140>)
+
+DimensionSummaryItemOut 定义单个维度的汇总计数。
+
+```go
+type DimensionSummaryItemOut struct {
+    // Dimension 维度类型
+    Dimension string `json:"dimension"`
+    // Items 该维度下去重后的维度值数量（uniqExact(item)）
+    Items int64 `json:"items"`
+    // Hits 该维度下的命中次数（SUM(hits)）
+    Hits int64 `json:"hits"`
+}
+```
+
+<a name="DimensionSummaryOut"></a>
+## type [DimensionSummaryOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_dimension.go#L143-L146>)
+
+DimensionSummaryOut 定义通用维度汇总的输出结构：按维度返回维度值数量与命中次数。
+
+```go
+type DimensionSummaryOut struct {
+    // Items 各维度的汇总项，按维度取值升序；无数据的维度不返回
+    Items []DimensionSummaryItemOut `json:"items"`
+}
+```
+
+<a name="FingerprintTagStatsIn"></a>
+## type [FingerprintTagStatsIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_fingerprint.go#L18-L31>)
+
+FingerprintTagStatsIn 定义指纹签名标签统计查询的入参：一次请求同时取回标签词云与时序热力图。 签名串由前端从列表行带入，服务端按 租户 \+ 维度 \+ 签名 等值过滤，租户条件不可覆盖。
+
+```go
+type FingerprintTagStatsIn struct {
+    // Dimension 指纹签名维度，仅允许 fpTcpClientSig（客户端）与 fpTcpServerSig（服务端）
+    Dimension string `json:"dimension" binding:"required,oneof=fpTcpClientSig fpTcpServerSig"`
+    // Item 指纹签名串，对应 tag_summings.item，长度上限 1024
+    Item string `json:"item" binding:"required,max=1024"`
+    // TimestampFrom 统计起始时间（含）
+    TimestampFrom time.Time `json:"timestampFrom" binding:"required"`
+    // TimestampTo 统计结束时间（含）：必须晚于起始时间，且跨度不超过 tag_summings 的保留窗口 30 天
+    TimestampTo time.Time `json:"timestampTo" binding:"required,gtfield=TimestampFrom,maxTimeSpan=TimestampFrom 720h"`
+    // Tag 热力图聚焦的标签；为空表示汇总全部标签。词云始终返回 TopN，不受该字段影响
+    Tag string `json:"tag"`
+    // Limit 词云返回的标签数量上限（TopN），取值 1~200
+    Limit int `json:"limit" binding:"required,min=1,max=200"`
+}
+```
+
+<a name="FingerprintTagStatsOut"></a>
+## type [FingerprintTagStatsOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_fingerprint.go#L36-L41>)
+
+FingerprintTagStatsOut 定义指纹签名标签统计查询的输出结构：词云与时序热力图一次返回， 结构与 API 元信息标签统计同构（共用 traffic\_tag.go 的标签统计输出）， 统计对象由「元信息解析出的 API」换成「指纹签名」。
+
+```go
+type FingerprintTagStatsOut struct {
+    // Cloud 标签词云
+    Cloud TagCloudOut `json:"cloud"`
+    // Heatmap 标签时序热力图
+    Heatmap TagHeatmapOut `json:"heatmap"`
 }
 ```
 
@@ -1235,6 +1344,78 @@ type NetworkStackListGetListItemOut struct {
     PayloadStartOffset uint64 `json:"payloadStartOffset"`
     // PayloadEndOffset 该帧所在 TCP 包的载荷结束偏移（字节，独占）
     PayloadEndOffset uint64 `json:"payloadEndOffset"`
+}
+```
+
+<a name="TagBucketOut"></a>
+## type [TagBucketOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_tag.go#L39-L44>)
+
+TagBucketOut 定义热力图单个时间桶的命中次数。
+
+```go
+type TagBucketOut struct {
+    // Start 时间桶起始时刻（UTC，按桶大小对齐）
+    Start time.Time `json:"start"`
+    // Count 该时间桶内的命中次数
+    Count int64 `json:"count"`
+}
+```
+
+<a name="TagCloudOut"></a>
+## type [TagCloudOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_tag.go#L33-L36>)
+
+TagCloudOut 定义标签词云查询的结果。
+
+```go
+type TagCloudOut struct {
+    // Tags 标签及其命中次数，按命中次数降序，数量由入参 limit 决定（1~200）
+    Tags []TagCountOut `json:"tags"`
+}
+```
+
+<a name="TagCountOut"></a>
+## type [TagCountOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_tag.go#L25-L30>)
+
+TagCountOut 定义单个标签的命中次数。
+
+```go
+type TagCountOut struct {
+    // Tag 标签名
+    Tag string `json:"tag"`
+    // Count 该标签在统计窗口内的命中次数
+    Count int64 `json:"count"`
+}
+```
+
+<a name="TagHeatmapOut"></a>
+## type [TagHeatmapOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_tag.go#L49-L58>)
+
+TagHeatmapOut 定义标签时序热力图查询的结果。 桶为稀疏序列：只返回窗口内确有命中的时间桶，未命中的桶由调用方按展示需要补 0。 未指定标签时按全部标签的命中次数求和，与词云各标签计数之和口径一致。
+
+```go
+type TagHeatmapOut struct {
+    // Tag 本次统计的标签；为空表示全部标签汇总
+    Tag string `json:"tag"`
+    // BucketMinutes 时间桶大小（分钟）：≤6h 为 5，≤24h 为 15，≤7d 为 60，其余为 240
+    BucketMinutes int `json:"bucketMinutes"`
+    // Total 统计窗口内的标签命中次数总和（指定标签时为该标签的命中次数）
+    Total int64 `json:"total"`
+    // Buckets 稀疏时间桶序列，只含命中的桶，按时间升序
+    Buckets []TagBucketOut `json:"buckets"`
+}
+```
+
+<a name="TagStatsOut"></a>
+## type [TagStatsOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_tag.go#L61-L66>)
+
+TagStatsOut 定义标签统计查询的输出结构：词云与时序热力图一次返回。
+
+```go
+type TagStatsOut struct {
+    // Cloud 标签词云
+    Cloud TagCloudOut `json:"cloud"`
+    // Heatmap 标签时序热力图
+    Heatmap TagHeatmapOut `json:"heatmap"`
 }
 ```
 

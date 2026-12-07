@@ -2491,8 +2491,8 @@ other = "Plain text"
 [enum.tagRuleModel.httpTransport]
 other = "HTTP Transport"
 
-# Tag event dimension (enum class tagEventDimension, from the legal dimension values
-# registered on each tagengine target model)
+# Tag event dimension (enum class tagEventDimension, from the dimension constants
+# declared in models/tag)
 [enum.tagEventDimension.fpTcpClientSig]
 other = "Client Fingerprint Signature"
 

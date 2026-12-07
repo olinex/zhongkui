@@ -8,6 +8,11 @@
           { key: 'tree', label: $t('model.apiNode.name') },
         ]"
       >
+        <!-- 汇总作为 tab 容器的 header 与列表共享同一卡片表面，避免两卡片之间露出页面底色 -->
+        <template #header>
+          <api-aggregation-summary-cards />
+        </template>
+
         <!-- API 元信息：只读列表，不提供创建 / 行操作入口；
              从方法节点明细栏跳转后，本表按 id 精确过滤并高亮对应行 -->
         <template #meta>
@@ -35,7 +40,12 @@
       <api-tree-node-detail v-model="detailOpen" :node="detailNode" @view-meta="locateMeta" />
 
       <!-- 标签统计详情：词云 + 时序热力图，按行统计单条 API 元信息 -->
-      <api-meta-tag-stats-dialog v-model="tagStatsOpen" :meta="tagStatsMeta" />
+      <api-meta-tag-stats-dialog
+        v-model="tagStatsOpen"
+        :title="$t('apiAggregation.tagStats.title')"
+        :subtitle="tagStatsSubtitle"
+        :stats-request="apiMetaTagStatsRequest"
+      />
     </template>
   </main-layout>
 </template>
@@ -49,10 +59,11 @@ meta:
 </route>
 
 <script setup lang="ts">
+import type { AxiosPromise } from "axios";
 import type { SortItem } from "vuetify/lib/components/VDataTable/composables/sort.mjs";
 
-import { apiMetaListGet, apiMetaListOptions } from "@/apis/traffic";
-import type { ApiMetaItem, ApiTreeNode } from "@/apis/@types/traffic";
+import { apiMetaListGet, apiMetaListOptions, apiMetaTagStats } from "@/apis/traffic";
+import type { ApiMetaItem, ApiTreeNode, TagStatsQuery } from "@/apis/@types/traffic";
 import type { ItemActions } from "@/components/@types/table";
 import type { FilterItem } from "@/components/forms/ExpressionField.vue";
 import { SearchAction } from "@/types";
@@ -64,6 +75,16 @@ const router = useRouter();
 // tagStatsOpen / tagStatsMeta 标签统计弹窗状态：按行打开，一次只统计一条元信息
 const tagStatsOpen = ref(false);
 const tagStatsMeta = ref<ApiMetaItem | null>(null);
+
+// tagStatsSubtitle 标签统计弹窗副标题：请求方法 + API 路径模板，明确当前统计对象
+const tagStatsSubtitle = computed<string>(() =>
+  tagStatsMeta.value ? `${tagStatsMeta.value.method} ${tagStatsMeta.value.api}` : "",
+);
+
+// apiMetaTagStatsRequest 标签统计请求：以当前行的元信息 ID 补全统计对象，
+// 时间范围 / 聚焦标签 / 词云 TopN 由通用标签统计弹窗给出
+const apiMetaTagStatsRequest = (query: TagStatsQuery): AxiosPromise =>
+  apiMetaTagStats({ id: tagStatsMeta.value?.id ?? "", ...query });
 
 // metaRowActions API 元信息行操作：
 // 「查看 HTTP 传输」跳转到 HTTP 传输列表，以 API 路径模板 + 请求方法作为初始筛选条件；

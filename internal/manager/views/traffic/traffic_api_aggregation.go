@@ -2,6 +2,7 @@ package traffic
 
 import (
 	// 标准库
+	"fmt"
 	"time"
 
 	// 第三方
@@ -92,6 +93,87 @@ func ApiMetaListGet(c *gin.Context, deps views.Deps) {
 		return *o
 	})
 	response.SimpleOK.AbortWithGinW(c, utils.NewSearchProjectedOut(total, projected))
+}
+
+// apiSummaryActiveWindowHours 是汇总中「活跃 API」的统计窗口（小时）。
+// 活跃口径：http_api_meta_head.last_hit_time 不早于「当前 UTC 时间减 N 小时」即视为近期仍有命中，
+// 计入 activeApis；更早命中的 API 视为沉寂，只计入总数与命中总量，不计入活跃数。
+const apiSummaryActiveWindowHours = 24
+
+// ApiMetaSummaryOut 定义 API 聚合页面级汇总的输出结构。
+// 统计口径与列表接口一致：只统计当前租户在 core 库 head 快照中的 API 元信息。
+type ApiMetaSummaryOut struct {
+	// TotalApis API 总数
+	TotalApis int64 `json:"totalApis"`
+	// TotalHits 全部 API 的命中总次数
+	TotalHits int64 `json:"totalHits"`
+	// AvgHits 平均每条 API 的命中次数，无数据时为 0
+	AvgHits float64 `json:"avgHits"`
+	// MaxHits 单条 API 的最大命中次数
+	MaxHits int64 `json:"maxHits"`
+	// MethodCount 出现过的 HTTP 方法数量（去重）
+	MethodCount int64 `json:"methodCount"`
+	// ActiveApis 最近 ActiveWindowHours 小时内有命中的 API 数量
+	ActiveApis int64 `json:"activeApis"`
+	// ActiveWindowHours 活跃统计窗口（小时）
+	ActiveWindowHours int `json:"activeWindowHours"`
+}
+
+// apiMetaSummaryRow 是 API 元信息汇总查询的单行聚合结果。
+type apiMetaSummaryRow struct {
+	// TotalApis API 总数（COUNT(*)）
+	TotalApis int64 `gorm:"column:total_apis"`
+	// TotalHits 命中总次数（SUM(hits)）
+	TotalHits int64 `gorm:"column:total_hits"`
+	// AvgHits 平均命中次数（AVG(hits)）
+	AvgHits float64 `gorm:"column:avg_hits"`
+	// MaxHits 最大命中次数（MAX(hits)）
+	MaxHits int64 `gorm:"column:max_hits"`
+	// MethodCount HTTP 方法数量（COUNT(DISTINCT method)）
+	MethodCount int64 `gorm:"column:method_count"`
+	// ActiveApis 活跃窗口内有命中的 API 数量（COUNT(*) FILTER (WHERE last_hit_time >= 截止时间)）
+	ActiveApis int64 `gorm:"column:active_apis"`
+}
+
+// ApiMetaSummaryGet 处理 API 聚合页面级汇总查询，供前端头部汇总卡片使用，无需请求体。
+// 只发一条 PostgreSQL 聚合查询：总数、命中总量、均值、最大值、方法数与活跃数在同一行返回。
+// 租户条件固定附加在 WHERE 中，请求方无法覆盖；无数据时聚合仍返回一行，各计数为 0。
+func ApiMetaSummaryGet(c *gin.Context, deps views.Deps) {
+	tenant, ok := middlewares.RequireTenant(c)
+	if !ok {
+		return
+	}
+
+	// 活跃窗口截止时间按 UTC 计算，避免受服务器本地时区影响
+	activeSince := time.Now().UTC().Add(-apiSummaryActiveWindowHours * time.Hour)
+
+	// 表名来自模型声明，其余条件全部走占位符绑定
+	query := fmt.Sprintf(`
+SELECT
+  COUNT(*) AS total_apis,
+  COALESCE(SUM(hits), 0) AS total_hits,
+  COALESCE(AVG(hits), 0) AS avg_hits,
+  COALESCE(MAX(hits), 0) AS max_hits,
+  COUNT(DISTINCT method) AS method_count,
+  COUNT(*) FILTER (WHERE last_hit_time >= ?) AS active_apis
+FROM %s
+WHERE tenant = ?`, (&api.HttpApiMetaHead{}).TableName())
+
+	var row apiMetaSummaryRow
+	if err := deps.Core.Database(c).Raw(query, activeSince, tenant).Scan(&row).Error; err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
+
+	response.SimpleOK.AbortWithGinW(c, ApiMetaSummaryOut{
+		TotalApis:         row.TotalApis,
+		TotalHits:         row.TotalHits,
+		AvgHits:           row.AvgHits,
+		MaxHits:           row.MaxHits,
+		MethodCount:       row.MethodCount,
+		ActiveApis:        row.ActiveApis,
+		ActiveWindowHours: apiSummaryActiveWindowHours,
+	})
 }
 
 // ApiTreeChildrenIn 定义 API 树子节点查询的入参。

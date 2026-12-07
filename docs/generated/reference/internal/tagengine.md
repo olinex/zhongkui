@@ -6,13 +6,13 @@
 
 - [Constants](<#constants>)
 - [Variables](<#variables>)
-- [func AllDimensions\(\) \[\]string](<#AllDimensions>)
+- [func AllDimensions\(\) \[\]tag.Dimension](<#AllDimensions>)
 - [func BindSensitiveInput\(ctx context.Context, typeKey string, input map\[string\]any\) \(context.Context, map\[string\]any\)](<#BindSensitiveInput>)
 - [func BindSensitiveInputFiltered\(ctx context.Context, typeKey string, input map\[string\]any, allow func\(field string\) bool\) \(context.Context, map\[string\]any\)](<#BindSensitiveInputFiltered>)
 - [func BuildDetectionQuery\(db \*gorm.DB, conds \[\]DetectionCondition, now time.Time\) \(string, \[\]any, error\)](<#BuildDetectionQuery>)
 - [func BuildInput\(target any\) \(map\[string\]any, error\)](<#BuildInput>)
 - [func DescribeConfig\(\) config.ConfigDescriptions](<#DescribeConfig>)
-- [func Dimensions\(typeKey string\) \[\]string](<#Dimensions>)
+- [func Dimensions\(typeKey string\) \[\]tag.Dimension](<#Dimensions>)
 - [func EnsureModelSamples\(ctx context.Context, db \*database.DB, tenant, typeKey string\) \(\[\]\*tag.TagRuleSample, error\)](<#EnsureModelSamples>)
 - [func IsRegistered\(typeKey string\) bool](<#IsRegistered>)
 - [func ListModelSamples\(ctx context.Context, db \*database.DB, tenant, typeKey string\) \(\[\]\*tag.TagRuleSample, error\)](<#ListModelSamples>)
@@ -138,10 +138,10 @@ var ErrSampleNotProvisioned = errors.New("no validation samples provisioned for 
 ## func [AllDimensions](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L154>)
 
 ```go
-func AllDimensions() []string
+func AllDimensions() []tag.Dimension
 ```
 
-AllDimensions 返回全部已注册目标模型的合法标签维度取值（snake\_case 列名）的 跨模型去重并集，按取值升序排序。供本包注册 tagEventDimension 枚举类条目 （见 enum.go，Key/Value 均取维度取值，数据库存储语义）与参数校验使用；维度展示 label 不在 此输出，统一经 tagEventDimension 枚举类按 enum.tagEventDimension.\<取值\> 本地化。
+AllDimensions 返回全部已注册目标模型的合法标签维度取值的 跨模型去重并集，按取值升序排序。供接口层参数校验使用；维度展示 label 不在 此输出，统一经 tagEventDimension 枚举类按 enum.tagEventDimension.\<取值\> 本地化 （枚举类与维度常量同源，见 models/tag 的 Dimension）。
 
 <a name="BindSensitiveInput"></a>
 ## func [BindSensitiveInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/sensitive_builtin.go#L215>)
@@ -198,10 +198,10 @@ DescribeConfig 返回标签引擎配置的结构化描述信息。
 ## func [Dimensions](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L143>)
 
 ```go
-func Dimensions(typeKey string) []string
+func Dimensions(typeKey string) []tag.Dimension
 ```
 
-Dimensions 返回已注册模型合法标签维度取值列表（snake\_case 列名， 对应 tag\_summings.dimension 的存储值），未注册模型返回 nil。 供接口层作为 dimension 下拉选择的数据源，保证前后端维度配置同步。
+Dimensions 返回已注册模型合法标签维度取值列表，未注册模型返回 nil。 供接口层作为 dimension 下拉选择的数据源，保证前后端维度配置同步。
 
 <a name="EnsureModelSamples"></a>
 ## func [EnsureModelSamples](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/samples.go#L88>)
@@ -213,7 +213,7 @@ func EnsureModelSamples(ctx context.Context, db *database.DB, tenant, typeKey st
 EnsureModelSamples 确保目标模型在指定租户下已有系统样例，无样例时懒供给并落库， 返回最新样例列表。 懒供给内容：模型零值实例经 BuildInput 得到的输入文档 JSON，作为 name="default" 的样例； 模型有预置样例（如 HttpTransport 的 http\-example）时一并供给。 每个租户各自懒供给，样例归属租户，租户间相互隔离。 并发幂等：插入遇唯一约束冲突（uq\_tag\_rule\_samples\_tenant\_name\_model\_name）时 忽略错误后重查，保证不重复。 未注册模型返回 ErrModelNotRegistered。
 
 <a name="IsRegistered"></a>
-## func [IsRegistered](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L126>)
+## func [IsRegistered](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L127>)
 
 ```go
 func IsRegistered(typeKey string) bool
@@ -240,7 +240,7 @@ func MergeRevealFields(ruleFields [][]string) []string
 MergeRevealFields 返回多组规则声明的 crypto.reveal 字段并集（去重升序）。 规则组即「租户 \+ 目标模型」，组内声明在写入期均已按同一租户授权， 求值期以并集作为该组的解密范围。
 
 <a name="ModelKey"></a>
-## func [ModelKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L113>)
+## func [ModelKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L114>)
 
 ```go
 func ModelKey(typeKey string) string
@@ -249,7 +249,7 @@ func ModelKey(typeKey string) string
 ModelKey 返回目标模型类型键的短展示键（camelCase），作为该模型枚举 Option.Key 的唯一来源。 取类型键（pkgpath.TypeName）末段并将首字母转小写（如 …HttpTransport → httpTransport）； 对已是枚举键的输入幂等（不含 \`.\` 时回退原串再转小驼峰），因此可安全处理 完整类型键 / 枚举键两种入参。与前端 modelTypeKeyToI18nKey 保持同一推导规则，前后端单源一致。
 
 <a name="MustTypeKey"></a>
-## func [MustTypeKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L101>)
+## func [MustTypeKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L102>)
 
 ```go
 func MustTypeKey(target any) string
@@ -267,7 +267,7 @@ func NewTargetInstance(typeKey string) (any, error)
 NewTargetInstance 基于类型键创建目标模型的新实例（指针）。 供样例反序列化等复用注册目标类型信息的场景使用；未注册模型返回 ErrModelNotRegistered。
 
 <a name="Register"></a>
-## func [Register](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L64>)
+## func [Register](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L65>)
 
 ```go
 func Register(target Target)
@@ -294,7 +294,7 @@ func TranslateExpression(expr string) (clause.Expression, error)
 TranslateExpression 将标签组合布尔表达式翻译为 GORM clause 表达式树。 每个标签标识符转换为 clause.Expr\{SQL: "has\(tags, ?\)", Vars: \[label\]\}， AND/OR/NOT/括号分别由 clause.And/clause.Or/clause.Not 与嵌套表达式表达， 括号渲染与参数绑定均由 GORM 负责，无需手工拼接 SQL 片段。
 
 <a name="TypeKey"></a>
-## func [TypeKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L86>)
+## func [TypeKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L87>)
 
 ```go
 func TypeKey(target any) (string, error)
@@ -971,7 +971,7 @@ type TagEventRecordHit struct {
 ```
 
 <a name="Target"></a>
-## type [Target](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L32-L39>)
+## type [Target](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L33-L40>)
 
 Target 表示一个已注册的可打标目标模型。 目标模型在全局注册表中登记后，其类型键（pkgpath.TypeName 完整路径） 方可作为 TagRule.Model / TagSumming.Model / TagEventCondition.Model 等 模型字段的合法取值；展示 label 统一经 tagRuleModel 枚举类（Key 取 ModelKey， 见 enum.go）按 enum.tagRuleModel.\<ModelKey\> 推导。 每个目标模型必须具有唯一 ID 字段且类型为 serializer.HexUUID（共享类型锚点）， 与 ClickHouse tag\_summings.ids（Array\(UUID\)）列类型保持一致，保证打标结果 跨模型统一以 UUID 锚定数据行。
 
@@ -979,15 +979,15 @@ Target 表示一个已注册的可打标目标模型。 目标模型在全局注
 type Target struct {
     // Type 目标模型的零值实例（指针），用于计算类型键（如 *network.HttpTransport）
     Type any
-    // Dimensions 该模型合法标签维度取值列表（snake_case 列名，对应
-    // tag_summings.dimension 的存储值，须与 ClickHouse 物化视图的展开列保持一致）。
+    // Dimensions 该模型合法标签维度取值列表（对应 tag_summings.dimension 的存储值，
+    // 须与 ClickHouse 物化视图的展开列保持一致）。
     // 未登记任何维度的模型不参与标签维度统计，dimension 下拉不出选项。
-    Dimensions []string
+    Dimensions []tag.Dimension
 }
 ```
 
 <a name="TargetInfo"></a>
-### func [TargetInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L132>)
+### func [TargetInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/registry.go#L133>)
 
 ```go
 func TargetInfo(typeKey string) (*Target, bool)

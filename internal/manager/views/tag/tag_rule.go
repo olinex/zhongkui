@@ -89,10 +89,10 @@ func localizeInputFields(lc *i18n.Localizer, fields []tagengine.InputFieldMeta) 
 // 仅返回 dimension 取值本身（Value，即 snake_case 列名）；展示 label 由前端统一经
 // tagEventDimension 枚举类按 enum.tagEventDimension.<取值> 翻译（与详情列/通知模板一致），
 // 未命中时由前端回退展示取值。
-func localizeDimensionOptions(dims []string) []TagRuleModelDimensionOut {
+func localizeDimensionOptions(dims []tag.Dimension) []TagRuleModelDimensionOut {
 	out := make([]TagRuleModelDimensionOut, 0, len(dims))
 	for _, d := range dims {
-		out = append(out, TagRuleModelDimensionOut{Value: d})
+		out = append(out, TagRuleModelDimensionOut{Value: string(d)})
 	}
 	return out
 }

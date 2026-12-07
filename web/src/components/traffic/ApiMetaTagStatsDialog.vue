@@ -1,8 +1,8 @@
 <template>
   <app-dialog
     v-model="opened"
-    :title="$t('apiAggregation.tagStats.title')"
-    :subtitle="metaLabel"
+    :title="dialogTitle"
+    :subtitle="subtitle"
     icon="mdi-tag-multiple"
     size="lg"
     :loading="cloudLoading || heatmapLoading"
@@ -48,7 +48,7 @@
           </div>
         </v-alert>
         <v-alert v-else-if="cloudItems.length === 0" type="info" variant="tonal" density="compact">
-          {{ $t("apiAggregation.tagStats.empty") }}
+          {{ emptyLabel }}
         </v-alert>
         <word-cloud-chart v-else :items="cloudItems" @select="onSelectTag" />
       </div>
@@ -57,7 +57,13 @@
       <div>
         <div class="d-flex flex-wrap align-center ga-2 mb-2">
           <span class="zk-label-caps">{{ $t("apiAggregation.tagStats.heatmapTitle") }}</span>
-          <v-chip v-if="selectedTag" size="x-small" variant="tonal" closable @click:close="clearTag">
+          <v-chip
+            v-if="selectedTag"
+            size="x-small"
+            variant="tonal"
+            closable
+            @click:close="clearTag"
+          >
             {{ selectedTag }}
           </v-chip>
           <span v-else class="zk-hint">{{ $t("apiAggregation.tagStats.allTags") }}</span>
@@ -71,13 +77,8 @@
         <v-alert v-else-if="heatmapError" type="error" variant="tonal" density="compact">
           {{ heatmapError }}
         </v-alert>
-        <v-alert
-          v-else-if="!heatmapChartData"
-          type="info"
-          variant="tonal"
-          density="compact"
-        >
-          {{ $t("apiAggregation.tagStats.empty") }}
+        <v-alert v-else-if="!heatmapChartData" type="info" variant="tonal" density="compact">
+          {{ emptyLabel }}
         </v-alert>
         <div v-else class="d-flex justify-center">
           <heatmap-chart
@@ -92,15 +93,15 @@
 </template>
 
 <script setup lang="ts" name="api-meta-tag-stats">
+import type { AxiosPromise } from "axios";
 import { DateTime } from "luxon";
 
 import type {
-  ApiMetaItem,
   ApiMetaTagHeatmapOut,
   ApiMetaTagStatsOut,
+  TagStatsQuery,
 } from "@/apis/@types/traffic";
 import { getResponse } from "@/apis/base";
-import { apiMetaTagStats } from "@/apis/traffic";
 import i18n from "@/utils/i18n";
 
 // DEFAULT_RANGE_HOURS 打开弹窗时的默认统计窗口：最近 24 小时
@@ -117,12 +118,26 @@ interface TagCloudItem {
   value: number;
 }
 
-const props = defineProps<{
-  // modelValue 弹窗开关
-  modelValue: boolean;
-  // meta 当前统计的 API 元信息行；为空时不加载
-  meta: ApiMetaItem | null;
-}>();
+const props = withDefaults(
+  defineProps<{
+    // modelValue 弹窗开关
+    modelValue: boolean;
+    // title 弹窗标题；缺省沿用 API 聚合页既有文案，兼容旧调用
+    title?: string;
+    // subtitle 副标题：当前统计对象的可读标识（API 方法 + 路径模板 / 指纹签名）
+    subtitle?: string;
+    // statsRequest 统计请求：时间范围 / 聚焦标签 / TopN 由弹窗给出，
+    // 统计对象（API 元信息 ID / 指纹维度与签名）由调用方在闭包中补齐
+    statsRequest: (query: TagStatsQuery) => AxiosPromise;
+    // emptyText 无数据时的空状态文案；缺省沿用标签统计通用文案
+    emptyText?: string;
+  }>(),
+  {
+    title: undefined,
+    subtitle: "",
+    emptyText: undefined,
+  },
+);
 
 const emits = defineEmits<{
   "update:modelValue": [value: boolean];
@@ -133,9 +148,14 @@ const opened = computed<boolean>({
   set: (value) => emits("update:modelValue", value),
 });
 
-// metaLabel 弹窗副标题：请求方法 + API 路径模板，明确当前统计对象
-const metaLabel = computed<string>(() =>
-  props.meta ? `${props.meta.method} ${props.meta.api}` : "",
+// dialogTitle 弹窗标题：调用方未指定时回退 API 聚合页文案
+const dialogTitle = computed<string>(
+  () => props.title || i18n.global.t("apiAggregation.tagStats.title"),
+);
+
+// emptyLabel 空状态文案：调用方可按统计对象定制，缺省沿用标签统计通用文案
+const emptyLabel = computed<string>(
+  () => props.emptyText || i18n.global.t("apiAggregation.tagStats.empty"),
 );
 
 // range 统计时间范围；未选完整时为 null
@@ -179,16 +199,17 @@ const rangeError = computed<string>(() => {
   return "";
 });
 
-// baseParams 公共查询参数：元信息 ID + UTC 时间范围
-const baseParams = (): { id: string; timestampFrom: string; timestampTo: string } | null => {
-  if (!props.meta || !range.value) {
+// baseParams 公共查询参数：仅时间范围，统计对象由调用方的 statsRequest 闭包补齐
+const baseParams = (): TagStatsQuery | null => {
+  if (!range.value) {
     return null;
   }
   const [from, to] = range.value;
   return {
-    id: props.meta.id,
     timestampFrom: from.toUTC().toISO() ?? "",
     timestampTo: to.toUTC().toISO() ?? "",
+    tag: selectedTag.value || undefined,
+    limit: cloudLimit.value,
   };
 };
 
@@ -220,7 +241,7 @@ const loadStats = async (heatmapOnly = false): Promise<void> => {
     heatmapError.value = text;
   };
   await getResponse<ApiMetaTagStatsOut>(
-    apiMetaTagStats({ ...params, tag: selectedTag.value || undefined, limit: cloudLimit.value }),
+    props.statsRequest(params),
     async (rsp) => {
       if (seq !== loadSeq) {
         return;
@@ -367,9 +388,9 @@ const heatmapChartData = computed<{
   };
 });
 
-// 打开弹窗或切换元信息：重置标签与时间范围后加载两个区块
+// 打开弹窗或切换统计对象（副标题变化）：重置标签与时间范围后加载两个区块
 watch(
-  () => [props.modelValue, props.meta?.id] as const,
+  () => [props.modelValue, props.subtitle] as const,
   ([open]) => {
     if (!open) {
       loadSeq += 1;
@@ -392,7 +413,7 @@ watch(
 watch(
   range,
   () => {
-    if (suppressRangeReload || !props.modelValue || !props.meta) {
+    if (suppressRangeReload || !props.modelValue) {
       return;
     }
     selectedTag.value = "";

@@ -1,0 +1,218 @@
+package traffic
+
+import (
+	// 标准库
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	// 第三方
+	"github.com/creasty/defaults"
+	"github.com/gin-gonic/gin"
+
+	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
+	"zhongkuisec.com/zhongkui/internal/manager/response"
+	"zhongkuisec.com/zhongkui/internal/manager/views"
+	"zhongkuisec.com/zhongkui/internal/models/tag"
+	"zhongkuisec.com/zhongkui/internal/pkg/utils"
+	"zhongkuisec.com/zhongkui/internal/tagengine"
+)
+
+// dimensionSummaryRetentionDays 通用维度汇总表 dimension_summings 的保留窗口（天），
+// 与 001_init.sql 中 dimension_summings 的 TTL 保持一致；查询侧显式按该窗口过滤，
+// 避免 TTL 异步删除期间读到已过期的桶。
+const dimensionSummaryRetentionDays = 180
+
+// dimensionSummarySince 返回维度汇总查询的起始日（UTC，按天对齐）。
+func dimensionSummarySince() time.Time {
+	return time.Now().UTC().AddDate(0, 0, -dimensionSummaryRetentionDays)
+}
+
+// DimensionListOut 定义通用维度聚合列表的输出项结构。
+// 字段与 search.toml 的 DimensionListGet.selectFields 投影白名单一一对应，
+// 列名取自 dimension_summings 按维度值分组的派生表别名（item / hits / first_seen / last_seen）；
+// BaseTotalOut 承接列表总数。
+type DimensionListOut struct {
+	utils.BaseTotalOut
+	// Item 维度取值（如指纹签名串、API 方法 + 路径模板）
+	Item string `json:"item" gorm:"column:item"`
+	// Hits 命中次数（SUM(hits)）
+	Hits int64 `json:"hits" gorm:"column:hits"`
+	// FirstSeen 首次命中时间（MIN(first_minute)）
+	FirstSeen time.Time `json:"firstSeen" gorm:"column:first_seen"`
+	// LastSeen 最近命中时间（MAX(last_minute)）
+	LastSeen time.Time `json:"lastSeen" gorm:"column:last_seen"`
+}
+
+// DimensionListGet 处理通用维度聚合列表查询请求。
+// 数据源为 raw 库 dimension_summings（由 tag_summings 按 租户 + 模型 + 维度 + 维度值 + 天 预聚合，
+// 保留 180 天）：先按 租户 + 模型 + 维度 + 保留窗口 过滤并依维度值 item 分组聚合出
+// 命中次数与首末命中时间，再以该派生表为外层复用统一搜索条件（过滤 / 关键词 / 排序 / 分页）与字段投影。
+// 维度取值须为已注册维度，由必选过滤字段 FilterBy.Dimension 给出（绑定阶段 oneof 校验），
+// 指纹 / API 等页面只是同一接口的不同 dimension 调用。
+// 租户是唯一数据隔离依据：只取自 X-Tenant 中间件，与搜索条件恒为 AND，
+// 请求体中的任何筛选参数都无法覆盖或放宽该约束。
+func DimensionListGet(c *gin.Context, deps views.Deps) {
+	// 租户是唯一数据隔离依据：只取自 X-Tenant 中间件，请求体中的同名字段被忽略
+	tenant, ok := middlewares.RequireTenant(c)
+	if !ok {
+		return
+	}
+
+	// 初始化通用维度列表搜索参数：dimension 为必选过滤字段，默认值（分页等）在此统一设置
+	var in views.DimensionListGetSearchIn
+	if err := defaults.Set(&in); err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
+
+	// 绑定并验证 JSON 请求体
+	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
+		response.CreateBadBodyError(err).AbortWithGinH(c)
+		return
+	}
+
+	// 默认按命中次数倒序：未指定排序时仍给出稳定顺序，避免分页结果随引擎返回顺序漂移
+	if len(in.OrderBy) == 0 {
+		in.OrderBy = append(in.OrderBy, views.DimensionListGetOrderBy{Name: "hits", Order: -1})
+	}
+
+	// 维度由必选过滤字段给出（FilterBy.Dimension，绑定阶段已用 oneof 限定为已注册维度）
+	dimension := in.FilterBy.Dimension.Value
+
+	// 子查询：在 180 天保留窗口内按 租户 + 模型 + 维度 过滤后依维度值分组，
+	// 聚合命中次数与首末命中时间；维度先于聚合过滤，避免对其余维度做无用分组
+	raw := deps.Raw.Database(c)
+	sub := raw.Table((&tag.DimensionSumming{}).TableName()).
+		Select("dimension, item, SUM(hits) AS hits, MIN(first_minute) AS first_seen, MAX(last_minute) AS last_seen").
+		Where("tenant = ? AND model = ? AND dimension = ? AND day >= ?", tenant, tagSummingsModel, dimension, dimensionSummarySince()).
+		Group("dimension, item")
+
+	// 外层以聚合派生表为数据源：过滤 / 关键词 / 排序 / 分页与字段投影均作用于派生表列
+	outer := raw.Table("(?) AS dim", sub)
+
+	// 先以轻量 count 统计维度值总数：ClickHouse 只需扫描聚合子查询的过滤列与 granule 标记，
+	// 避免窗口函数在 LIMIT 前物化全部命中分组
+	var total int64
+	if countQuery, err := utils.BuildSearchCondQuery(outer, &in); err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	} else if err := countQuery.Count(&total).Error; err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
+
+	// 再查询当前页数据：排序与分页在派生表上执行，只物化当前页维度值分组
+	var rows []DimensionListOut
+	if dataQuery, err := utils.BuildSearchDataQuery(outer, &in); err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	} else if err := dataQuery.Find(&rows).Error; err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
+
+	// 字段投影：按请求 fields 投影，未指定时回退全部白名单字段（封装于 utils.ProjectSearchItems）
+	projected := utils.ProjectSearchItems(rows, &in, func(o *DimensionListOut) any {
+		return o
+	})
+	response.SimpleOK.AbortWithGinW(c, utils.NewSearchProjectedOut(uint(total), projected))
+}
+
+// DimensionSummaryIn 定义通用维度汇总查询的入参。
+// Dimensions 为空表示汇总全部已注册维度；指定时由绑定阶段的 oneof 限定为已注册维度，
+// unique 拒绝重复项，最多 64 项。
+type DimensionSummaryIn struct {
+	// Dimensions 需要汇总的维度列表（如 fpTcpClientSig / fpTcpServerSig / api）
+	Dimensions []string `json:"dimensions" binding:"max=64,unique,dive,oneof=api fpTcpClientSig fpTcpServerSig"`
+}
+
+// DimensionSummaryItemOut 定义单个维度的汇总计数。
+type DimensionSummaryItemOut struct {
+	// Dimension 维度类型
+	Dimension string `json:"dimension"`
+	// Items 该维度下去重后的维度值数量（uniqExact(item)）
+	Items int64 `json:"items"`
+	// Hits 该维度下的命中次数（SUM(hits)）
+	Hits int64 `json:"hits"`
+}
+
+// DimensionSummaryOut 定义通用维度汇总的输出结构：按维度返回维度值数量与命中次数。
+type DimensionSummaryOut struct {
+	// Items 各维度的汇总项，按维度取值升序；无数据的维度不返回
+	Items []DimensionSummaryItemOut `json:"items"`
+}
+
+// dimensionSummaryRow 通用维度汇总查询的单行结果：维度、去重维度值数量与命中次数。
+type dimensionSummaryRow struct {
+	// Dimension 维度类型
+	Dimension string `gorm:"column:dimension"`
+	// Items 该维度下去重后的维度值数量
+	Items int64 `gorm:"column:items"`
+	// Hits 该维度下的命中次数
+	Hits int64 `gorm:"column:hits"`
+}
+
+// DimensionSummaryGet 处理通用维度汇总查询。
+// 只发一条对 dimension_summings 的按维度分组聚合：维度值数用 uniqExact(item) 去重计数、
+// 命中次数为 SUM(hits)，并固定附加当前租户、HttpTransport 模型与 180 天保留窗口条件。
+// 未指定 dimensions 时汇总全部已注册维度；无数据时返回空列表，不视为错误。
+func DimensionSummaryGet(c *gin.Context, deps views.Deps) {
+	tenant, ok := middlewares.RequireTenant(c)
+	if !ok {
+		return
+	}
+
+	var in DimensionSummaryIn
+	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
+		response.CreateBadBodyError(err).AbortWithGinH(c)
+		return
+	}
+
+	// 维度已由绑定阶段的 oneof 校验；未指定时取全部已注册维度
+	dimensions := in.Dimensions
+	if len(dimensions) == 0 {
+		for _, dimension := range tagengine.AllDimensions() {
+			dimensions = append(dimensions, string(dimension))
+		}
+	}
+	if len(dimensions) == 0 {
+		response.SimpleOK.AbortWithGinW(c, DimensionSummaryOut{Items: []DimensionSummaryItemOut{}})
+		return
+	}
+
+	// 表名取自模型；维度已由 oneof 限定，其余条件全部走占位符绑定
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(dimensions)), ",")
+	query := fmt.Sprintf(`
+SELECT dimension, uniqExact(item) AS items, SUM(hits) AS hits
+FROM %s
+WHERE tenant = ? AND model = ? AND dimension IN (%s) AND day >= ?
+GROUP BY dimension`, (&tag.DimensionSumming{}).TableName(), placeholders)
+
+	args := make([]any, 0, len(dimensions)+3)
+	args = append(args, tenant, tagSummingsModel)
+	for _, dimension := range dimensions {
+		args = append(args, dimension)
+	}
+	args = append(args, dimensionSummarySince())
+
+	rows := make([]dimensionSummaryRow, 0)
+	if err := deps.Raw.Database(c).Raw(query, args...).Scan(&rows).Error; err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
+
+	// 按维度取值升序输出，保证前端映射稳定
+	sort.Slice(rows, func(i, j int) bool { return rows[i].Dimension < rows[j].Dimension })
+	out := DimensionSummaryOut{Items: make([]DimensionSummaryItemOut, 0, len(rows))}
+	for _, row := range rows {
+		out.Items = append(out.Items, DimensionSummaryItemOut{
+			Dimension: row.Dimension,
+			Items:     row.Items,
+			Hits:      row.Hits,
+		})
+	}
+	response.SimpleOK.AbortWithGinW(c, out)
+}

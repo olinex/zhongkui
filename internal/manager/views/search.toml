@@ -5058,6 +5058,82 @@ column = "create_time"
 fieldName = "lastHitTime"
 column = "last_hit_time"
 
+# DimensionListGet
+
+# 通用维度聚合列表（设备指纹页与 API 聚合页共用：/api/v1/traffic/dimension/list）
+# 数据源为 raw 库 dimension_summings：先按 租户 + 模型 + 维度 过滤，再依维度值（item）分组聚合出
+# 命中次数与首次 / 最近命中时间，派生表列别名为 item / hits / first_seen / last_seen；
+# 排序、过滤与投影均以该派生表列为准，投影白名单见 selectFields。
+# 命名保持与具体业务解耦，后续其它维度列表可复用同一套搜索配置。
+[DimensionListGet]
+
+# 维度为必选过滤字段：与分页 / 排序 / 其它筛选同处搜索入参，由 FilterBy 派生
+# （required 使生成的 FilterBy.Dimension 为值类型并带 binding:"required"），
+# 取值用 oneof 限定为已注册维度（与 models/tag 的 Dimension 常量一致），未知维度返回 400
+[[DimensionListGet.filterByFields]]
+fieldName = "dimension"
+fieldType = "string"
+column = "dimension"
+binding = "oneof=api fpTcpClientSig fpTcpServerSig"
+required = true
+actions = ["eq"]
+
+[[DimensionListGet.orderByFields]]
+fieldName = "hits"
+column = "hits"
+
+[[DimensionListGet.orderByFields]]
+fieldName = "firstSeen"
+column = "first_seen"
+
+[[DimensionListGet.orderByFields]]
+fieldName = "lastSeen"
+column = "last_seen"
+
+[[DimensionListGet.filterByFields]]
+fieldName = "item"
+fieldType = "string"
+column = "item"
+binding = ""
+actions = ["eq", "neq", "pfx", "ipfx", "sfx", "isfx", "ctn", "ictn"]
+
+[[DimensionListGet.filterByFields]]
+fieldName = "hits"
+fieldType = "int64"
+column = "hits"
+binding = ""
+actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
+
+[[DimensionListGet.filterByFields]]
+fieldName = "firstSeen"
+fieldType = "time.Time"
+column = "first_seen"
+binding = ""
+actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
+
+[[DimensionListGet.filterByFields]]
+fieldName = "lastSeen"
+fieldType = "time.Time"
+column = "last_seen"
+binding = ""
+actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
+
+[[DimensionListGet.selectFields]]
+fieldName = "item"
+column = "item"
+
+[[DimensionListGet.selectFields]]
+fieldName = "hits"
+column = "hits"
+
+[[DimensionListGet.selectFields]]
+fieldName = "firstSeen"
+column = "first_seen"
+
+[[DimensionListGet.selectFields]]
+fieldName = "lastSeen"
+column = "last_seen"
+
 # API 元信息列表输出项的 method 字段绑定 httpMethod 枚举类（方法取值空间固定）
 [[enums]]
 typeName = "ApiMetaListOut"

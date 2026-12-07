@@ -9,6 +9,8 @@ import { HTTP_TRANSPORT_MODEL_KEY } from "@/utils/rego";
 import type {
   ApiMetaTagStatsIn,
   ApiTreeChildrenIn,
+  DimensionListIn,
+  FingerprintTagStatsIn,
   PlaintextCryptoIn,
   PlaintextS3In,
   TrafficDetailIn,
@@ -159,4 +161,38 @@ export function apiTreeChildren(data: ApiTreeChildrenIn): AxiosPromise {
 // apiMetaTagStats API 元信息标签统计：一次请求返回标签词云与标签命中次数时序热力图
 export function apiMetaTagStats(data: ApiMetaTagStatsIn): AxiosPromise {
   return request.post("/traffic/api-meta/tag-stats", data);
+}
+
+// apiMetaSummary API 聚合页面级汇总：API 总数、命中总次数、平均 / 最高命中与活跃 API 数量
+// 统计口径为 http_api_meta_head 快照，无请求体（租户由 X-Tenant 请求头固定附加）
+export function apiMetaSummary(): AxiosPromise {
+  return request.post("/traffic/api-meta/summary", {});
+}
+
+// dimensionListGet 通用维度聚合列表（按维度值分组，分页 + 排序 + 过滤）
+// 维度是必选过滤条件（filterBy.dimension 等值），指纹页传客户端 / 服务端维度，未来其它维度页复用同一接口
+export function dimensionListGet(data: DimensionListIn): AxiosPromise {
+  return request.post("/traffic/dimension/list", data);
+}
+
+// dimensionListOptions 通用维度列表元信息（可过滤 / 可排序字段），各维度共用。
+// dimension 是接口的必选过滤字段、由页面按当前 tab 固定注入，这里从筛选字段中剔除，
+// 避免它以用户可编辑的筛选项出现（用户改动会被页面注入值覆盖，产生误导）。
+export async function dimensionListOptions(): AxiosPromise {
+  const rsp = await request.options("/traffic/dimension/list");
+  const options = rsp.data?.data as MetaOut | undefined;
+  if (options) {
+    options.filterBy = options.filterBy.filter((item) => item.name !== "dimension");
+  }
+  return rsp;
+}
+
+// fingerprintTagStats 单个指纹签名的标签统计：一次请求返回标签词云与命中次数时序热力图
+export function fingerprintTagStats(data: FingerprintTagStatsIn): AxiosPromise {
+  return request.post("/traffic/fingerprint/tag-stats", data);
+}
+
+// dimensionSummary 通用维度汇总：按维度返回维度值数量与命中总次数
+export function dimensionSummary(dimensions: string[]): AxiosPromise {
+  return request.post("/traffic/dimension/summary", { dimensions });
 }

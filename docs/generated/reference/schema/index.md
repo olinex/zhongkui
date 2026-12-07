@@ -72,6 +72,7 @@
 - [`packet_ppps`](./network/packet_ppps.md) — PacketPPP 表示 PPP 链路层数据包 组合链路无关基座与 PPP 链路头部，用于存储无法继续解析内层协议的 PPP 帧
 ### tag
 
+- [`dimension_summings`](./tag/dimension_summings.md) — DimensionSumming 表示按天聚合的通用维度汇总模型，对应 ClickHouse 的 AggregatingMergeTree 表。
 - [`tag_event_conditions`](./tag/tag_event_conditions.md) — TagEventCondition 表示标签事件条件，是标签事件规则（TagEventRule）中单条触发条件的判定逻辑。
 - [`tag_event_record_hits`](./tag/tag_event_record_hits.md) — TagEventRecordHit 表示一条标签事件记录的一条命中明细，记录某条事件条件 （TagEventCondition）在时间窗口内对特定维度值的命中统计。
 - [`tag_event_records`](./tag/tag_event_records.md) — TagEventRecord 表示一条标签事件记录，由标签事件规则（TagEventRule）触发产生。

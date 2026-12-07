@@ -79,8 +79,14 @@ func insertApiNodeHead(db *database.DB, id serializer.HexUUID, tenant string, pa
 	}
 }
 
-// insertApiMetaHead 向 http_api_meta_head 落一条 API 元信息行。
+// insertApiMetaHead 向 http_api_meta_head 落一条 API 元信息行，最近命中时间取当前时间。
 func insertApiMetaHead(db *database.DB, id serializer.HexUUID, tenant, method, apiPath string, hits int64) {
+	insertApiMetaHeadAt(db, id, tenant, method, apiPath, hits, time.Now().UTC())
+}
+
+// insertApiMetaHeadAt 向 http_api_meta_head 落一条指定最近命中时间的元信息行，
+// 用于构造活跃窗口内外的数据。
+func insertApiMetaHeadAt(db *database.DB, id serializer.HexUUID, tenant, method, apiPath string, hits int64, lastHitTime time.Time) {
 	now := time.Now().UTC()
 	row := &api.HttpApiMetaHead{
 		Batch:       1,
@@ -91,7 +97,7 @@ func insertApiMetaHead(db *database.DB, id serializer.HexUUID, tenant, method, a
 		Hits:        hits,
 		StatusCodes: []int64{200},
 		CreateTime:  now,
-		LastHitTime: now,
+		LastHitTime: lastHitTime,
 	}
 	if err := db.Create(row).Error; err != nil {
 		panic("failed to insert api meta head: " + err.Error())
@@ -133,6 +139,7 @@ func setupApiAggregationTestRouter(db *database.DB, tenant string) *gin.Engine {
 	})
 	deps := views.Deps{Core: views.NewDBDeps(db)}
 	r.POST("/traffic/api-meta/list", views.Bind(deps, ApiMetaListGet))
+	r.POST("/traffic/api-meta/summary", views.Bind(deps, ApiMetaSummaryGet))
 	r.POST("/traffic/api-tree/children", views.Bind(deps, ApiTreeChildrenGet))
 	return r
 }
@@ -355,6 +362,75 @@ func TestApiMetaListGet(t *testing.T) {
 			for _, item := range items {
 				So(item["tenant"], ShouldEqual, "tenant-a")
 			}
+		})
+	})
+}
+
+// decodeApiMetaSummary 解析元信息汇总响应。
+func decodeApiMetaSummary(w *httptest.ResponseRecorder) ApiMetaSummaryOut {
+	var resp struct {
+		Data ApiMetaSummaryOut `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		panic("failed to decode api meta summary response: " + err.Error())
+	}
+	return resp.Data
+}
+
+// TestApiMetaSummaryGet 覆盖 API 元信息汇总接口的租户隔离、聚合口径与活跃窗口判定：
+// 各计数只统计当前租户；活跃数只计入最近 24 小时内有命中的 API；无数据时全部为 0。
+func TestApiMetaSummaryGet(t *testing.T) {
+	Convey("测试 API 元信息汇总接口", t, func() {
+		db := testdb.Core(t)
+		r := setupApiAggregationTestRouter(db, "tenant-a")
+		now := time.Now().UTC()
+		methods := []string{"GET", "POST", "PUT"}
+
+		// 当前租户 11 条（hits 0..10：总次数 55、均值 5、最大值 10、方法数 3）；
+		// 偶数下标的最近命中时间在活跃窗口内，奇数下标早于 24 小时，用于区分活跃口径。
+		for i := 0; i < 11; i++ {
+			lastHit := now
+			if i%2 == 1 {
+				lastHit = now.Add(-25 * time.Hour)
+			}
+			insertApiMetaHeadAt(db, serializer.NewHexUUIDv4(), "tenant-a", methods[i%len(methods)], "/a", int64(i), lastHit)
+		}
+		// 其它租户数据带更大的命中次数与额外方法，一旦泄漏会同时破坏各计数
+		for i := 0; i < 3; i++ {
+			insertApiMetaHead(db, serializer.NewHexUUIDv4(), "tenant-b", "DELETE", "/b", 100)
+		}
+
+		Convey("只统计当前租户且聚合口径正确", func() {
+			w := doApiAggregationRequest(r, "/traffic/api-meta/summary", map[string]any{})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			out := decodeApiMetaSummary(w)
+			So(out.TotalApis, ShouldEqual, 11)
+			So(out.TotalHits, ShouldEqual, 55)
+			So(out.AvgHits, ShouldAlmostEqual, 5, 0.0001)
+			So(out.MaxHits, ShouldEqual, 10)
+			So(out.MethodCount, ShouldEqual, 3)
+			So(out.ActiveWindowHours, ShouldEqual, 24)
+		})
+
+		Convey("活跃数只计入最近 24 小时内有命中的 API", func() {
+			w := doApiAggregationRequest(r, "/traffic/api-meta/summary", map[string]any{})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			out := decodeApiMetaSummary(w)
+			So(out.ActiveApis, ShouldEqual, 6)
+		})
+
+		Convey("无数据时各计数为 0", func() {
+			emptyRouter := setupApiAggregationTestRouter(db, "tenant-c")
+			w := doApiAggregationRequest(emptyRouter, "/traffic/api-meta/summary", map[string]any{})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			out := decodeApiMetaSummary(w)
+			So(out.TotalApis, ShouldEqual, 0)
+			So(out.TotalHits, ShouldEqual, 0)
+			So(out.AvgHits, ShouldEqual, 0)
+			So(out.MaxHits, ShouldEqual, 0)
+			So(out.MethodCount, ShouldEqual, 0)
+			So(out.ActiveApis, ShouldEqual, 0)
+			So(out.ActiveWindowHours, ShouldEqual, 24)
 		})
 	})
 }

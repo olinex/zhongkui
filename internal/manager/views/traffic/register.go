@@ -170,6 +170,72 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 				Invokable: true,
 			}),
 		)
+		// 页面级汇总 - 头部汇总卡片：API 总数、命中总次数、均值 / 最大值与方法数、活跃 API 数
+		apiMetaGroup.POST("/summary", views.Bind(deps, ApiMetaSummaryGet))
+		// 页面级汇总元信息
+		views.RegisterApi(apiMetaGroup, "/summary", "API 元信息页面级汇总 - 返回当前租户 API 总数、命中总次数、平均 / 最大命中次数、HTTP 方法数与最近 24 小时内活跃的 API 数",
+			views.WithMethod(http.MethodPost, views.WithBodyOutput[ApiMetaSummaryOut]()),
+			views.WithCapability(views.CapabilityMeta{
+				ID:        "traffic.api-meta.summary",
+				Domain:    "traffic",
+				Intent:    "查看当前租户 API 元信息的页面级汇总（总数、命中、活跃数）",
+				Entities:  []string{"http_api_meta_head"},
+				Access:    capability.AccessRead,
+				Invokable: true,
+			}),
+		)
+	}
+
+	// ========== 通用维度聚合：/api/v1/traffic/dimension ==========
+	{
+		dimensionGroup := trafficGroup.Group("/dimension")
+		// 通用维度聚合列表 - 按维度分页查询当前租户的维度值命中统计（指纹 / API 共用同一接口）
+		dimensionGroup.POST("/list", views.Bind(deps, DimensionListGet))
+		// 通用维度聚合列表元信息：显式声明 POST 入参，使自省元信息包含必填 dimension
+		views.RegisterListApi[*views.DimensionListGetSearchIn, *DimensionListOut](dimensionGroup, "/list", "通用维度聚合列表 - 按维度分页查询当前租户的维度值命中统计",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[views.DimensionListGetSearchIn](), views.WithBodyOutput[*DimensionListOut]()),
+			views.WithCapability(views.CapabilityMeta{
+				ID:        "traffic.dimension.list",
+				Domain:    "traffic",
+				Intent:    "查询当前租户某个维度下按维度值聚合的命中次数与首次 / 最近命中时间",
+				Entities:  []string{"dimension_summings"},
+				Access:    capability.AccessRead,
+				Invokable: true,
+			}),
+		)
+		// 通用维度汇总 - 按维度返回维度值数量与命中总次数
+		dimensionGroup.POST("/summary", views.Bind(deps, DimensionSummaryGet))
+		// 通用维度汇总元信息
+		views.RegisterApi(dimensionGroup, "/summary", "通用维度汇总 - 按维度返回维度值数量与命中总次数，未指定维度时汇总全部已注册维度",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[DimensionSummaryIn](), views.WithBodyOutput[DimensionSummaryOut]()),
+			views.WithCapability(views.CapabilityMeta{
+				ID:        "traffic.dimension.summary",
+				Domain:    "traffic",
+				Intent:    "查看当前租户各维度的维度值数量与命中总次数分布",
+				Entities:  []string{"dimension_summings"},
+				Access:    capability.AccessRead,
+				Invokable: true,
+			}),
+		)
+	}
+
+	// ========== 设备指纹：/api/v1/traffic/fingerprint ==========
+	{
+		fingerprintGroup := trafficGroup.Group("/fingerprint")
+		// 指纹签名标签统计 - 一次请求返回标签词云与命中热度时序（同一次聚合扫描）
+		fingerprintGroup.POST("/tag-stats", views.Bind(deps, FingerprintTagStatsGet))
+		// 指纹签名标签统计元信息
+		views.RegisterApi(fingerprintGroup, "/tag-stats", "设备指纹签名标签统计 - 一次返回某个签名的标签词云与标签命中次数时序热力图",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[FingerprintTagStatsIn](), views.WithBodyOutput[FingerprintTagStatsOut]()),
+			views.WithCapability(views.CapabilityMeta{
+				ID:        "traffic.fingerprint.stats",
+				Domain:    "traffic",
+				Intent:    "查看某个指纹签名在时间窗口内的标签分布与命中时序热度",
+				Entities:  []string{"tag_summings"},
+				Access:    capability.AccessRead,
+				Invokable: true,
+			}),
+		)
 	}
 
 	// ========== API 树：/api/v1/traffic/api-tree ==========

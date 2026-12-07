@@ -2423,6 +2423,355 @@ func (s *DatasourceListGetSearchIn) GetOptions() *utils.SearchOptions {
 	}
 }
 
+type hitsDimensionListGetOrderByItem int
+
+func (i *hitsDimensionListGetOrderByItem) GetName() string {
+	return "hits"
+}
+
+func (i *hitsDimensionListGetOrderByItem) GetColumn() string {
+	return "hits"
+}
+
+func (i *hitsDimensionListGetOrderByItem) GetOrder() string {
+	if *i == 1 {
+		return "ASC"
+	} else {
+		return "DESC"
+	}
+}
+
+type firstSeenDimensionListGetOrderByItem int
+
+func (i *firstSeenDimensionListGetOrderByItem) GetName() string {
+	return "firstSeen"
+}
+
+func (i *firstSeenDimensionListGetOrderByItem) GetColumn() string {
+	return "first_seen"
+}
+
+func (i *firstSeenDimensionListGetOrderByItem) GetOrder() string {
+	if *i == 1 {
+		return "ASC"
+	} else {
+		return "DESC"
+	}
+}
+
+type lastSeenDimensionListGetOrderByItem int
+
+func (i *lastSeenDimensionListGetOrderByItem) GetName() string {
+	return "lastSeen"
+}
+
+func (i *lastSeenDimensionListGetOrderByItem) GetColumn() string {
+	return "last_seen"
+}
+
+func (i *lastSeenDimensionListGetOrderByItem) GetOrder() string {
+	if *i == 1 {
+		return "ASC"
+	} else {
+		return "DESC"
+	}
+}
+
+type DimensionListGetOrderBy struct {
+	Name  string `mapstructure:"name" binding:"required,oneof=hits firstSeen lastSeen"`
+	Order int    `mapstructure:"order" binding:"oneof=1 -1"`
+}
+type dimensionDimensionListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq"`
+	Value  string `mapstructure:"value" binding:"oneof=api fpTcpClientSig fpTcpServerSig"`
+}
+
+func (i *dimensionDimensionListGetFilterByItem) GetName() string {
+	return "dimension"
+}
+
+func (i *dimensionDimensionListGetFilterByItem) GetColumn() string {
+	return "dimension"
+}
+
+func (i *dimensionDimensionListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *dimensionDimensionListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type itemDimensionListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq neq pfx ipfx sfx isfx ctn ictn"`
+	Value  string `mapstructure:"value" binding:""`
+}
+
+func (i *itemDimensionListGetFilterByItem) GetName() string {
+	return "item"
+}
+
+func (i *itemDimensionListGetFilterByItem) GetColumn() string {
+	return "item"
+}
+
+func (i *itemDimensionListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *itemDimensionListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type hitsDimensionListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq neq lt lte gt gte"`
+	Value  int64  `mapstructure:"value" binding:""`
+}
+
+func (i *hitsDimensionListGetFilterByItem) GetName() string {
+	return "hits"
+}
+
+func (i *hitsDimensionListGetFilterByItem) GetColumn() string {
+	return "hits"
+}
+
+func (i *hitsDimensionListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *hitsDimensionListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type firstSeenDimensionListGetFilterByItem struct {
+	Action string    `mapstructure:"action" binding:"required,oneof=eq neq lt lte gt gte"`
+	Value  time.Time `mapstructure:"value" binding:""`
+}
+
+func (i *firstSeenDimensionListGetFilterByItem) GetName() string {
+	return "firstSeen"
+}
+
+func (i *firstSeenDimensionListGetFilterByItem) GetColumn() string {
+	return "first_seen"
+}
+
+func (i *firstSeenDimensionListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *firstSeenDimensionListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type lastSeenDimensionListGetFilterByItem struct {
+	Action string    `mapstructure:"action" binding:"required,oneof=eq neq lt lte gt gte"`
+	Value  time.Time `mapstructure:"value" binding:""`
+}
+
+func (i *lastSeenDimensionListGetFilterByItem) GetName() string {
+	return "lastSeen"
+}
+
+func (i *lastSeenDimensionListGetFilterByItem) GetColumn() string {
+	return "last_seen"
+}
+
+func (i *lastSeenDimensionListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *lastSeenDimensionListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type DimensionListGetFilterBy struct {
+	Dimension dimensionDimensionListGetFilterByItem  `mapstructure:"dimension" binding:"required"`
+	Item      *itemDimensionListGetFilterByItem      `mapstructure:"item"`
+	Hits      *hitsDimensionListGetFilterByItem      `mapstructure:"hits"`
+	FirstSeen *firstSeenDimensionListGetFilterByItem `mapstructure:"firstSeen"`
+	LastSeen  *lastSeenDimensionListGetFilterByItem  `mapstructure:"lastSeen"`
+}
+
+type DimensionListGetSearchIn struct {
+	Pagination
+	Keyword  *utils.KeywordQuery       `mapstructure:"keyword"`
+	OrderBy  []DimensionListGetOrderBy `mapstructure:"orderBy"`
+	FilterBy DimensionListGetFilterBy  `mapstructure:"filterBy"`
+	Fields   []string                  `mapstructure:"fields"`
+}
+
+func (s *DimensionListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *DimensionListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "item", Column: "item", Actions: []string{
+			"eq",
+			"neq",
+			"pfx",
+			"ipfx",
+			"sfx",
+			"isfx",
+			"ctn",
+			"ictn",
+		}},
+	}
+}
+
+func (s *DimensionListGetSearchIn) GetOrderBy() []utils.OrderByItem {
+	items := make([]utils.OrderByItem, 0)
+	if s.OrderBy == nil {
+		return items
+	}
+	for _, ord := range s.OrderBy {
+		switch ord.Name {
+		case "hits":
+			item := hitsDimensionListGetOrderByItem(ord.Order)
+			items = append(items, &item)
+		case "firstSeen":
+			item := firstSeenDimensionListGetOrderByItem(ord.Order)
+			items = append(items, &item)
+		case "lastSeen":
+			item := lastSeenDimensionListGetOrderByItem(ord.Order)
+			items = append(items, &item)
+		}
+	}
+	return items
+}
+
+func (s *DimensionListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
+	items := make(map[string]utils.FilterByItem)
+	items["dimension"] = &s.FilterBy.Dimension
+	if s.FilterBy.Item != nil {
+		items["item"] = s.FilterBy.Item
+	}
+	if s.FilterBy.Hits != nil {
+		items["hits"] = s.FilterBy.Hits
+	}
+	if s.FilterBy.FirstSeen != nil {
+		items["firstSeen"] = s.FilterBy.FirstSeen
+	}
+	if s.FilterBy.LastSeen != nil {
+		items["lastSeen"] = s.FilterBy.LastSeen
+	}
+	return items
+}
+
+func (s *DimensionListGetSearchIn) GetFields() []string {
+	return s.Fields
+}
+
+func (s *DimensionListGetSearchIn) ResolveSelectColumns() []string {
+	if len(s.Fields) == 0 {
+		return nil
+	}
+	columns := make([]string, 0, len(s.Fields))
+	seen := make(map[string]struct{}, len(s.Fields))
+	add := func(column string) {
+		if _, dup := seen[column]; dup {
+			return
+		}
+		seen[column] = struct{}{}
+		columns = append(columns, column)
+	}
+	for _, name := range s.Fields {
+		switch name {
+		case "item":
+			add("item")
+		case "hits":
+			add("hits")
+		case "firstSeen":
+			add("first_seen")
+		case "lastSeen":
+			add("last_seen")
+		}
+	}
+	return columns
+}
+
+func (s *DimensionListGetSearchIn) GetOptions() *utils.SearchOptions {
+	return &utils.SearchOptions{
+		OrderBy: []string{
+			"hits",
+			"firstSeen",
+			"lastSeen",
+		},
+		FilterBy: []*utils.FilterByOption{
+			{
+				Name: "dimension",
+				Type: "string",
+				Actions: []string{
+					"eq",
+				},
+			},
+			{
+				Name: "item",
+				Type: "string",
+				Actions: []string{
+					"eq",
+					"neq",
+					"pfx",
+					"ipfx",
+					"sfx",
+					"isfx",
+					"ctn",
+					"ictn",
+				},
+			},
+			{
+				Name: "hits",
+				Type: "int64",
+				Actions: []string{
+					"eq",
+					"neq",
+					"lt",
+					"lte",
+					"gt",
+					"gte",
+				},
+			},
+			{
+				Name: "firstSeen",
+				Type: "time.Time",
+				Actions: []string{
+					"eq",
+					"neq",
+					"lt",
+					"lte",
+					"gt",
+					"gte",
+				},
+			},
+			{
+				Name: "lastSeen",
+				Type: "time.Time",
+				Actions: []string{
+					"eq",
+					"neq",
+					"lt",
+					"lte",
+					"gt",
+					"gte",
+				},
+			},
+		},
+		Fields: []string{
+			"item",
+			"hits",
+			"firstSeen",
+			"lastSeen",
+		},
+		KeywordFields: []string{
+			"item",
+		},
+	}
+}
+
 type createdAtGroupListGetOrderByItem int
 
 func (i *createdAtGroupListGetOrderByItem) GetName() string {
