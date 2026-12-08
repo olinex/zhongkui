@@ -262,7 +262,7 @@ html {
   color: rgb(var(--v-theme-error));
 }
 
-// 构建标识：右下角的极淡技术标识（版本 tag + commit）。
+// 构建标识：页面页脚中的极淡技术标识（版本 tag + commit）。
 // 常态低不透明度避免抢夺注意力，悬停 / 键盘聚焦时加深，提示可点击复制；
 // 以按钮承载，需压掉浏览器默认外观。
 .zk-build-stamp {
@@ -281,7 +281,7 @@ html {
   opacity: var(--zk-opacity-build-stamp-hover);
 }
 
-// 备案信息：与构建标识同处页面底部的极淡技术信息（左下角，位置由组件给出）。
+// 备案信息：与构建标识同处页面页脚的极淡技术信息（左侧，位置由 PageFooter 给出）。
 // 常态沿用构建标识的低不透明度，悬停 / 键盘聚焦时加深提示可点击；
 // 链接显式继承容器色，否则会落回浏览器默认的链接蓝，与「极淡」相悖。
 .zk-filing-records {
@@ -697,6 +697,13 @@ html {
   margin-inline: auto;
 }
 
+// 页面主区：至少撑满一屏，配合 PageFooter 的 margin-top: auto 把页脚压到页面底部。
+// v-main 自带 app bar / 底部导航的上下 padding，min-height 取 100dvh 即可：
+// 内容不足一屏时页脚贴视口底，内容超高时自然回到内容末尾。
+.zk-page-main {
+  min-height: 100dvh;
+}
+
 // ---------------------------------------------------------------------------
 // 居中表面（认证 / 错误页）
 // ---------------------------------------------------------------------------
@@ -704,10 +711,10 @@ html {
 // 重置成功）与错误页（401 / 404）共用同一套尺寸与滚动行为 —— 页面只提供内容，
 // 宽度与高度由骨架统一给定。
 
-// 居中骨架：横向 align-items 居中，纵向走 flex 主轴居中。
-// 纵向之所以不用 align-items: center，是因为交叉轴居中不会收缩超高内容 ——
-// 内容会同时向上下两端溢出，顶部被裁出可视区且无法滚动到；走主轴则可在
-// 内容超高时收缩，把溢出交给表面自己的滚动条。
+// 居中骨架：纵向分两段——主体占据页脚之外的剩余高度并居中，页脚静态贴底。
+// 主体内部走 flex 居中而非给交叉轴 align-items: center，是因为交叉轴居中不会收缩
+// 超高内容 —— 内容会同时向上下两端溢出，顶部被裁出可视区且无法滚动到；走主轴则
+// 可在内容超高时收缩，把溢出交给表面自己的滚动条。
 // 高度必须与内容无关，否则会与父级形成循环：v-main 是 `flex: 1 0 auto`，
 // 且祖先 `.v-application__wrap` 只有 `min-height`（可被内容撑高），所以
 // 内容变高 → v-main 变高 → 子元素 `height: 100%` 跟着变高 → 永不收缩、
@@ -719,20 +726,35 @@ html {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   height: calc(100dvh - var(--v-layout-top, 0px) - var(--v-layout-bottom, 0px));
   padding: var(--zk-space-4);
 }
 
+// 居中主体：占满页脚之外的剩余高度，卡片在其中垂直居中；
+// min-height: 0 允许内容超高时收缩，把溢出交给表面自身滚动。
+.zk-centered-body {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;
+}
+
 // 居中表面：固定宽度上限，不随视口放大；窄屏退化为「100% - 骨架内边距」。
-// flex 项默认 min-height: auto（= 内容高度）不会收缩，置 0 后才允许沿主轴收缩到
-// 可视区内，进而由自身滚动承载超出部分，页面整体不滚动。
-// 高度上限即父容器内容盒，无需百分比 max-height（避免依赖父级高度可解析）。
+// 高度上限取主体内容盒，超高时由自身滚动承载，页面整体不滚动。
 .zk-centered-surface {
   width: 100%;
   max-width: var(--zk-centered-surface-width);
+  max-height: 100%;
   min-height: 0;
   overflow-y: auto;
+}
+
+// 骨架页脚：横向铺满，静态落在骨架底部
+.zk-centered-footer {
+  flex: 0 0 auto;
+  align-self: stretch;
 }
 
 // ---------------------------------------------------------------------------

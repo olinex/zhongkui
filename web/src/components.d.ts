@@ -74,6 +74,7 @@ declare module 'vue' {
     NavBadge: typeof import('./components/base/NavBadge.vue')['default']
     NetworkStackDialog: typeof import('./components/detail/NetworkStackDialog.vue')['default']
     NetworkStackHeader: typeof import('./components/detail/NetworkStackHeader.vue')['default']
+    PageFooter: typeof import('./components/base/PageFooter.vue')['default']
     PasswordField: typeof import('./components/forms/PasswordField.vue')['default']
     PieChart: typeof import('./components/charts/PieChart.vue')['default']
     PlaintextDialog: typeof import('./components/detail/PlaintextDialog.vue')['default']

@@ -1,7 +1,7 @@
 <template>
   <v-layout>
     <app-header />
-    <v-main class="d-flex mb-6">
+    <v-main class="d-flex flex-column zk-page-main">
       <v-container class="pa-4 pa-md-6 zk-page-container">
         <temp-editable-dialog
           ref="createAccessDialogRef"
@@ -507,9 +507,9 @@
             </div>
           </v-col>
         </v-row>
-        <!-- 备案信息：固定于页面左下角，未配置备案号时整块不渲染 -->
-        <filing-records />
       </v-container>
+      <!-- 页脚：备案信息与构建标识静态贴底，不再跟随视口 -->
+      <page-footer class="px-4 px-md-6 pb-4 zk-page-container" />
     </v-main>
   </v-layout>
 </template>
