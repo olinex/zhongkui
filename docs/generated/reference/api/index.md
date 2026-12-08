@@ -255,6 +255,8 @@
 - [`POST /api/v1/traffic/http-transport/detail`](./traffic/post-traffic-http-transport-detail.md) — 行详情查询 - 按中间件租户 + id 返回单条全字段记录
 - [`POST /api/v1/traffic/http-transport/list`](./traffic/post-traffic-http-transport-list.md) — 流量列表查询 - 分页查询 HTTP 传输全字段
 - [`POST /api/v1/traffic/http-transport/stack/list`](./traffic/post-traffic-http-transport-stack-list.md) — 关联网络堆栈列表查询 - 以 HttpTransport 的 traceId 分页查询组成该 TCP 流的网络堆栈
+- [`POST /api/v1/traffic/http2-transport/detail`](./traffic/post-traffic-http2-transport-detail.md) — 行详情查询 - 按中间件租户 + id 返回单条明文 HTTP/2 流全字段记录
+- [`POST /api/v1/traffic/http2-transport/list`](./traffic/post-traffic-http2-transport-list.md) — 流量列表查询 - 分页查询明文 HTTP/2 流全字段
 - [`POST /api/v1/traffic/ipv4-tcp/detail`](./traffic/post-traffic-ipv4-tcp-detail.md) — 行详情查询 - 按中间件租户 + id 返回单条全字段记录
 - [`POST /api/v1/traffic/ipv4-tcp/list`](./traffic/post-traffic-ipv4-tcp-list.md) — 流量列表查询 - 分页查询 IPv4 TCP 包全字段
 - [`POST /api/v1/traffic/ipv6-tcp/detail`](./traffic/post-traffic-ipv6-tcp-detail.md) — 行详情查询 - 按中间件租户 + id 返回单条全字段记录

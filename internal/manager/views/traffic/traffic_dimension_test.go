@@ -13,6 +13,7 @@ import (
 	. "github.com/smartystreets/goconvey/convey"
 
 	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/models/tag"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
@@ -108,27 +109,35 @@ func TestDimensionList(t *testing.T) {
 		seedDimensionSumming(rawDB, "tenant-a", tag.DimensionAPI, "GET /api.example.com:443/users/<int>", base.Add(-4*time.Minute), []string{"C"}, 9)
 		// tenant-b 同名同维度值，用于验证租户隔离
 		seedDimensionSumming(rawDB, "tenant-b", tag.DimensionFPTcpClientSig, "sig-shared", base.Add(-2*time.Minute), []string{"A"}, 100)
+		// tenant-a h2 模型：与 h1 同维度同维度值，用于验证 model 缺省等价 h1、显式 h2 时不混入 h1
+		seedDimensionSummingWithModel(rawDB, "tenant-a", http2TagModel, tag.DimensionFPTcpClientSig, "sig-shared", base.Add(-6*time.Minute), []string{"H"}, 11)
 
 		r := setupDimensionTestRouter(rawDB, "tenant-a")
 		// dimensionFilter 必选维度过滤条件：维度以 FilterBy.dimension 传递，动作为等值
 		dimensionFilter := func(dimension tag.Dimension) map[string]any {
 			return map[string]any{"action": "eq", "value": string(dimension)}
 		}
-		// listBody 以必选维度过滤为默认条件的列表请求体
+		// listBody 以必选维度 + 必选模型过滤为默认条件的列表请求体
 		listBody := func(dimension tag.Dimension, extra map[string]any) map[string]any {
 			body := map[string]any{
 				"page":     1,
 				"pageSize": 20,
-				"filterBy": map[string]any{"dimension": dimensionFilter(dimension)},
+				"filterBy": map[string]any{
+					"dimension": dimensionFilter(dimension),
+					"model":     map[string]any{"action": "eq", "value": tagSummingsModel},
+				},
 			}
 			for key, value := range extra {
 				body[key] = value
 			}
 			return body
 		}
-		// listBodyWithFilters 在必选维度过滤之外追加其它筛选条件的列表请求体
+		// listBodyWithFilters 在必选维度 / 模型过滤之外追加其它筛选条件的列表请求体
 		listBodyWithFilters := func(dimension tag.Dimension, filters map[string]any, extra map[string]any) map[string]any {
-			merged := map[string]any{"dimension": dimensionFilter(dimension)}
+			merged := map[string]any{
+				"dimension": dimensionFilter(dimension),
+				"model":     map[string]any{"action": "eq", "value": tagSummingsModel},
+			}
 			for key, value := range filters {
 				merged[key] = value
 			}
@@ -288,6 +297,36 @@ func TestDimensionList(t *testing.T) {
 			So(resp.Items[0]["item"], ShouldEqual, "sig-active")
 			So(dimensionItemHits(t, resp.Items[0]), ShouldEqual, 2)
 		})
+
+		Convey("缺少必选 model 按绑定校验拒绝（400）", func() {
+			w := doTrafficPost(r, dimensionListPath, map[string]any{
+				"page":     1,
+				"pageSize": 20,
+				"filterBy": map[string]any{"dimension": dimensionFilter(tag.DimensionFPTcpClientSig)},
+			})
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			So(decodeResponseCode(w), ShouldEqual, response.CodeBadBody)
+		})
+
+		Convey("filterBy.model 等值过滤只统计 h2 维度值，不混入 h1", func() {
+			w := doTrafficPost(r, dimensionListPath, listBodyWithFilters(tag.DimensionFPTcpClientSig, map[string]any{
+				"model": map[string]any{"action": "eq", "value": http2TagModel},
+			}, nil))
+			So(w.Code, ShouldEqual, http.StatusOK)
+			resp := decodeDimensionList(w)
+			So(resp.Total, ShouldEqual, 1)
+			So(resp.Items, ShouldHaveLength, 1)
+			So(resp.Items[0]["item"], ShouldEqual, "sig-shared")
+			So(dimensionItemHits(t, resp.Items[0]), ShouldEqual, 11)
+		})
+
+		Convey("未注册 model 按绑定校验拒绝（400）", func() {
+			w := doTrafficPost(r, dimensionListPath, listBodyWithFilters(tag.DimensionFPTcpClientSig, map[string]any{
+				"model": map[string]any{"action": "eq", "value": "unknown.Model"},
+			}, nil))
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			So(decodeResponseCode(w), ShouldEqual, response.CodeBadBody)
+		})
 	})
 }
 
@@ -309,6 +348,8 @@ func TestDimensionSummary(t *testing.T) {
 		seedDimensionSumming(rawDB, "tenant-a", tag.DimensionAPI, "POST /api.example.com:443/orders/<int>", base.Add(-4*time.Minute), []string{"D"}, 1)
 		// tenant-b 的数据不应计入 tenant-a 的汇总
 		seedDimensionSumming(rawDB, "tenant-b", tag.DimensionFPTcpClientSig, "sig-a", base.Add(-1*time.Minute), []string{"A"}, 100)
+		// tenant-a h2 模型：与 h1 同维度，用于验证 model 缺省等价 h1、显式 h2 时不混入 h1
+		seedDimensionSummingWithModel(rawDB, "tenant-a", http2TagModel, tag.DimensionFPTcpClientSig, "sig-h2", base.Add(-2*time.Minute), []string{"H"}, 6)
 
 		r := setupDimensionTestRouter(rawDB, "tenant-a")
 
@@ -398,6 +439,33 @@ func TestDimensionSummary(t *testing.T) {
 			So(out.Items, ShouldHaveLength, 1)
 			So(out.Items[0].Items, ShouldEqual, 1)
 			So(out.Items[0].Hits, ShouldEqual, 6)
+		})
+
+		Convey("缺省 model 等价显式 h1 模型", func() {
+			byDefault := doTrafficPost(r, dimensionSummaryPath, map[string]any{})
+			explicit := doTrafficPost(r, dimensionSummaryPath, map[string]any{"model": tagSummingsModel})
+			So(byDefault.Code, ShouldEqual, http.StatusOK)
+			So(explicit.Code, ShouldEqual, http.StatusOK)
+			So(decodeDimensionSummary(explicit).Items, ShouldResemble, decodeDimensionSummary(byDefault).Items)
+		})
+
+		Convey("显式 h2 model 只统计 h2 命中，不混入 h1", func() {
+			w := doTrafficPost(r, dimensionSummaryPath, map[string]any{
+				"model":      http2TagModel,
+				"dimensions": []string{string(tag.DimensionFPTcpClientSig)},
+			})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			out := decodeDimensionSummary(w)
+			So(out.Items, ShouldHaveLength, 1)
+			So(out.Items[0].Dimension, ShouldEqual, string(tag.DimensionFPTcpClientSig))
+			So(out.Items[0].Items, ShouldEqual, 1)
+			So(out.Items[0].Hits, ShouldEqual, 6)
+		})
+
+		Convey("未注册 model 按绑定校验拒绝（400）", func() {
+			w := doTrafficPost(r, dimensionSummaryPath, map[string]any{"model": "unknown.Model"})
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			So(decodeResponseCode(w), ShouldEqual, response.CodeBadBody)
 		})
 	})
 }

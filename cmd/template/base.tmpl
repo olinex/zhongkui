@@ -76,7 +76,7 @@ func (i *{{ .FieldName }}{{ $typeName }}FilterByItem) GetValue() any {
 
 type {{ $typeName }}FilterBy struct {
     {{- range $item.FilterByFields }}
-    {{- if .Required }}
+    {{- if .IsRequired }}
     {{ .FieldName | capitalize }} {{ .FieldName }}{{ $typeName }}FilterByItem `mapstructure:"{{ .FieldName }}" binding:"required"`
     {{- else }}
     {{ .FieldName | capitalize }} *{{ .FieldName }}{{ $typeName }}FilterByItem `mapstructure:"{{ .FieldName }}"`
@@ -116,9 +116,23 @@ func (s *{{ $typeName }}SearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *{{ $typeName }}SearchIn) GetOrderBy() []utils.OrderByItem {
     items := make([]utils.OrderByItem, 0)
+    {{- if $item.DefaultOrderBy }}
+    // 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+    {{- range $item.DefaultOrderBy }}
+    //   {{ .FieldName }}（优先级 {{ .Priority }}，{{ if eq .Order 1 }}升序{{ else }}降序{{ end }}）
+    {{- end }}
+    if len(s.OrderBy) == 0 {
+        {{- range $item.DefaultOrderBy }}
+        {{ .FieldName }}Default := {{ .FieldName }}{{ $typeName }}OrderByItem({{ .Order }})
+        items = append(items, &{{ .FieldName }}Default)
+        {{- end }}
+        return items
+    }
+    {{- else }}
     if s.OrderBy == nil {
         return items
     }
+    {{- end }}
     for _, ord := range s.OrderBy {
         switch ord.Name {
         {{- range $item.OrderByFields }}
@@ -139,7 +153,7 @@ func (s *{{ $typeName }}SearchIn) GetFilterBy() map[string]utils.FilterByItem {
     }
     {{- end }}
     {{- range $item.FilterByFields }}
-    {{- if .Required }}
+    {{- if .IsRequired }}
     items["{{ .FieldName }}"] = &s.FilterBy.{{ .FieldName | capitalize }}
     {{- else }}
     if s.FilterBy.{{ .FieldName | capitalize }} != nil {

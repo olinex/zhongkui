@@ -119,15 +119,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtLlmToolListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeLlmToolListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateLlmToolListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtLlmToolListGetFilterByItem | - | - | - | - |
-| updatedAtTime | views.updatedAtTimeLlmToolListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtLlmToolListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeLlmToolListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateLlmToolListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtLlmToolListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtDate | views.updatedAtDateLlmToolListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeLlmToolListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateLlmToolListGetFilterByItem | 是 | required | - | - |
 | name | views.nameLlmToolListGetFilterByItem | - | - | - | - |
 | source | views.sourceLlmToolListGetFilterByItem | - | - | - | - |
 | enabled | views.enabledLlmToolListGetFilterByItem | - | - | - | - |

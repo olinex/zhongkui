@@ -1977,6 +1977,9 @@ other = "纯文本"
 [enum.tagRuleModel.httpTransport]
 other = "HTTP 传输"
 
+[enum.tagRuleModel.http2Transport]
+other = "HTTP/2 传输"
+
 # 标签事件维度（枚举类 tagEventDimension，来源 models/tag 的维度常量）
 [enum.tagEventDimension.fpTcpClientSig]
 other = "客户端指纹签名"
@@ -2910,3 +2913,124 @@ other = "周期性报告生成"
 
 [enum.taskType."periodic-report:run:cleanup"]
 other = "周期性报告生命周期清理"
+
+# API 树节点类型（枚举类 apiNodeType，归属包 internal/apitree/http）
+# 前端按符号名取文案与颜色，结构性判断先经枚举条目把符号名解析为数值再比较。
+[enum.apiNodeType.root]
+other = "根节点"
+
+[enum.apiNodeType.tenant]
+other = "租户"
+
+[enum.apiNodeType.endpoint]
+other = "端点"
+
+[enum.apiNodeType.segment]
+other = "路径段"
+
+[enum.apiNodeType.protocol]
+other = "协议"
+
+[enum.apiNodeType.method]
+other = "方法"
+
+[enum.apiNodeType.query]
+other = "查询参数"
+
+[enum.apiNodeType.reqHeader]
+other = "请求头"
+
+[enum.apiNodeType.statusCode]
+other = "状态码"
+
+[enum.apiNodeType.rspHeader]
+other = "响应头"
+
+# API 树节点值类型（枚举类 apiValueType，归属包 internal/apitree/http）
+# label 与后端 MatchLabel 的标签输出逐字一致（如 "<fix>"、"<int>"），便于与 API 模板串对照。
+[enum.apiValueType.fix]
+other = "<fix>"
+
+[enum.apiValueType.md5]
+other = "<md5>"
+
+[enum.apiValueType.sha1]
+other = "<sha1>"
+
+[enum.apiValueType.sha256]
+other = "<sha256>"
+
+[enum.apiValueType.hex]
+other = "<hex>"
+
+[enum.apiValueType.uuid]
+other = "<uuid>"
+
+[enum.apiValueType.base32]
+other = "<base32>"
+
+[enum.apiValueType.base64]
+other = "<base64>"
+
+[enum.apiValueType.date]
+other = "<date>"
+
+[enum.apiValueType.datetime]
+other = "<datetime>"
+
+[enum.apiValueType.yearQuarter]
+other = "<year_quarter>"
+
+[enum.apiValueType.yearWeek]
+other = "<year_week>"
+
+[enum.apiValueType.country]
+other = "<country>"
+
+[enum.apiValueType.language]
+other = "<language>"
+
+[enum.apiValueType.currency]
+other = "<currency>"
+
+[enum.apiValueType.script]
+other = "<script>"
+
+[enum.apiValueType.locale]
+other = "<locale>"
+
+[enum.apiValueType.filenameExtension]
+other = "<filename_extension>"
+
+[enum.apiValueType.slug]
+other = "<slug>"
+
+[enum.apiValueType.empty]
+other = "<empty>"
+
+[enum.apiValueType.nil]
+other = "<nil>"
+
+[enum.apiValueType.bool]
+other = "<bool>"
+
+[enum.apiValueType.int]
+other = "<int>"
+
+[enum.apiValueType.float]
+other = "<float>"
+
+[enum.apiValueType.string]
+other = "<str>"
+
+[enum.apiValueType.unknown]
+other = "<unknown>"
+
+# API 协议标识（枚举类 apiProtocol，归属包 internal/apitree/http）
+# key 与 value 均为协议标识字符串（http1 / http2，即 protocol 列的存储值），
+# 是协议文案的单一来源：前端经枚举注册表解析，不再单独维护协议文案。
+[enum.apiProtocol.http1]
+other = "HTTP/1.x"
+
+[enum.apiProtocol.http2]
+other = "HTTP/2"

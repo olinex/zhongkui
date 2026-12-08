@@ -4,7 +4,8 @@
 //
 // API 树的层级结构为：
 //
-//	根节点(ROOT) -> 租户节点(TENANT) -> 端点节点(ENDPOINT) -> 段节点(SEGMENT) -> 方法节点(METHOD) -> 状态码节点(STATUS_CODE)
+//	根节点(ROOT) -> 租户节点(TENANT) -> 端点节点(ENDPOINT) -> 段节点(SEGMENT) -> 协议节点(PROTOCOL)
+//	-> 方法节点(METHOD) -> 状态码节点(STATUS_CODE)
 //
 // 状态码节点之下是三类名称集合节点：URL 查询参数名(QUERY)、请求头名(REQ_HEADER)、响应头名(RSP_HEADER)。
 package http
@@ -42,6 +43,10 @@ const (
 	N_ENDPOINT
 	// N_SEGMENT 表示路径段节点，对应 URL Path 按斜杠分隔后的每一段（如 "/users/123" 中的 "users" 和 "123"）。
 	N_SEGMENT
+	// N_PROTOCOL 表示协议节点，位于段节点与方法节点之间，键为协议标识（http1 / http2），值类型固定为 V_FIX。
+	// 协议是 API 身份的一部分：同一路径模板在两种协议下各自拥有独立的协议子树，
+	// 命中统计、状态码集合与归并结果互不混合；协议不匹配即视为未识别，不跨协议回退。
+	N_PROTOCOL
 	// N_METHOD 表示 HTTP 方法节点，对应请求方法（如 GET、POST、PUT 等）。
 	N_METHOD
 	// N_QUERY 表示 URL 查询参数名集合节点，其变体为 URL 中出现的查询参数名。
@@ -192,6 +197,23 @@ func newSegmentNode(parent *Node, vtype ValueType, segment string, now time.Time
 	}
 }
 
+// newProtocolNode 创建一个协议节点。
+// 协议节点位于段节点与方法节点之间，把「协议」并入 API 身份：
+// 同一路径模板在 HTTP/1.x 与 HTTP/2 下各自成为一个独立 API。
+// 协议节点的值类型为 V_FIX，Key 只能取 ProtocolHTTP1 或 ProtocolHTTP2，其值和值类型永远不会发生改变。
+//
+// 参数：
+//   - parent:   父节点（段节点，或路径为空时的端点节点）
+//   - protocol: 协议标识（ProtocolHTTP1 / ProtocolHTTP2）
+//   - now:      创建时间
+func newProtocolNode(parent *Node, protocol string, now time.Time) *Node {
+	return &Node{
+		NodeMeta: newNodeMeta(N_PROTOCOL, V_FIX, protocol, parent.Depth+1, 1, nil, now),
+		Parent:   parent,
+		Childs:   nil,
+	}
+}
+
 // newMethodNode 创建一个 HTTP 方法节点。
 // 方法节点的值类型为 V_FIX，其值和值类型永远不会发生改变。
 func newMethodNode(parent *Node, method string, now time.Time) *Node {
@@ -320,6 +342,7 @@ func (n *Node) getVariants() *bitmap.Bitmap {
 //   - N_ROOT：根节点无实际值
 //   - N_TENANT：租户名固定不变
 //   - N_ENDPOINT：端点值固定不变
+//   - N_PROTOCOL：协议标识固定不变
 //   - N_METHOD：方法值固定不变
 //   - N_RSP_STATUS_CODE：状态码值固定不变
 //   - N_SEGMENT 且 VType 为 V_FIX：固定路径段值不变
@@ -327,7 +350,7 @@ func (n *Node) setVariant(value string, hitTime time.Time) {
 	n.Hits += 1
 	n.LastHitTime = hitTime
 	switch n.NType {
-	case N_ROOT, N_TENANT, N_ENDPOINT, N_METHOD, N_RSP_STATUS_CODE:
+	case N_ROOT, N_TENANT, N_ENDPOINT, N_PROTOCOL, N_METHOD, N_RSP_STATUS_CODE:
 		return
 	case N_SEGMENT:
 		if n.VType == V_FIX {
@@ -396,7 +419,7 @@ func (n *Node) deleteChild(child *Node) error {
 //   - N_SEGMENT：优先尝试匹配固定值（V_FIX）的子节点，
 //     若不存在则识别 key 的值类型，查找值类型兼容的子节点
 //
-//   - N_ENDPOINT/N_TENANT/N_METHOD/N_RSP_STATUS_CODE：精确匹配字典键值
+//   - N_ENDPOINT/N_TENANT/N_PROTOCOL/N_METHOD/N_RSP_STATUS_CODE：精确匹配字典键值
 //
 //   - N_QUERY/N_REQ_HEADER/N_RSP_HEADER：以 V_STRING 类型精确匹配字典键值
 //
@@ -422,7 +445,7 @@ func (n *Node) matchChild(ntype NodeType, key string) (string, string, *Node) {
 			return mapKey, key, node
 		}
 		return "", "", nil
-	case N_ENDPOINT, N_TENANT, N_METHOD, N_RSP_STATUS_CODE:
+	case N_ENDPOINT, N_TENANT, N_PROTOCOL, N_METHOD, N_RSP_STATUS_CODE:
 		mapKey := getMapKey(ntype, V_FIX, key)
 		if node := n.getChild(mapKey); node == nil {
 			return "", "", nil
@@ -476,13 +499,16 @@ func (n *Node) matchLabel() string {
 //   - ID: 方法节点的唯一标识
 //   - Method: HTTP 方法名（如 GET、POST）
 //   - Tenant: 该 API 所属租户，取自父链上的租户节点
-//   - Api: 从端点节点到方法节点的完整 API 路径，不包含租户节点
+//   - Protocol: 该 API 所属协议，取自父链上协议节点的 Key（http1 / http2）
+//   - Api: 从端点节点到方法节点的完整 API 路径，不包含租户节点与协议节点
 //   - Hits: 命中次数
 //   - StatusCodes: 该 API 的所有响应状态码列表
 //   - CreateTime/LastHitTime: 创建和最后命中时间
 //
 // 租户节点只承担子树分区，不参与 API 路径模板：路径模板以端点为起点，
 // 租户信息单独放在 Tenant 字段，避免同一 API 因租户不同而模板不同。
+// 协议节点只承担协议隔离，同样不进入路径模板：Api 恒为「主机 + 路径模板」，
+// 协议以结构化字段 Protocol 单独下发，避免模板串里出现 http1/http2 字样。
 func (n *Node) apiMeta(batch uint32) (*api.HttpApiMeta, error) {
 	if n.NType != N_METHOD {
 		panic("api meta must get from method node")
@@ -502,10 +528,14 @@ func (n *Node) apiMeta(batch uint32) (*api.HttpApiMeta, error) {
 	parent := n.Parent
 	apiPath := ""
 	tenant := ""
+	protocol := ""
 	for parent != nil && !parent.isRoot() {
-		if parent.NType == N_TENANT {
+		switch parent.NType {
+		case N_TENANT:
 			tenant = parent.Key
-		} else {
+		case N_PROTOCOL:
+			protocol = parent.Key
+		default:
 			apiPath = fmt.Sprintf(`%s/%s`, parent.matchLabel(), apiPath)
 		}
 		parent = parent.Parent
@@ -513,6 +543,7 @@ func (n *Node) apiMeta(batch uint32) (*api.HttpApiMeta, error) {
 	return &api.HttpApiMeta{
 		Batch:       batch,
 		Tenant:      tenant,
+		Protocol:    protocol,
 		ID:          n.ID,
 		Method:      method,
 		Api:         apiPath,

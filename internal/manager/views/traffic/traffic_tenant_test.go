@@ -42,6 +42,7 @@ code.404 = "not found"
 code.500 = "internal server error"
 code.1002 = "bad body"
 code.1009 = "tenant not exist"
+code.1203 = "tag rule target model not registered"
 error.pageSize = "page size must be less than %d"
 `), "en.toml")
 	return i18n.NewLocalizer(bundle, "en")

@@ -119,15 +119,15 @@ MCP 服务器列表查询 - 支持分页、排序与过滤（时间/名称/传�
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtMcpServerListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeMcpServerListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateMcpServerListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtMcpServerListGetFilterByItem | - | - | - | - |
-| updatedAtTime | views.updatedAtTimeMcpServerListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtMcpServerListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeMcpServerListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateMcpServerListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtMcpServerListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtDate | views.updatedAtDateMcpServerListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeMcpServerListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateMcpServerListGetFilterByItem | 是 | required | - | - |
 | name | views.nameMcpServerListGetFilterByItem | - | - | - | - |
 | transport | views.transportMcpServerListGetFilterByItem | - | - | - | - |
 | enabled | views.enabledMcpServerListGetFilterByItem | - | - | - | - |

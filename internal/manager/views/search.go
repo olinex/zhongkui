@@ -272,23 +272,23 @@ func (i *statusAgentMemoryListGetFilterByItem) GetValue() any {
 }
 
 type AgentMemoryListGetFilterBy struct {
-	CreatedAt     *createdAtAgentMemoryListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeAgentMemoryListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateAgentMemoryListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtAgentMemoryListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeAgentMemoryListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateAgentMemoryListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Keyword       *keywordAgentMemoryListGetFilterByItem       `mapstructure:"keyword"`
-	AgentKind     *agentKindAgentMemoryListGetFilterByItem     `mapstructure:"agentKind"`
-	Kind          *kindAgentMemoryListGetFilterByItem          `mapstructure:"kind"`
-	Status        *statusAgentMemoryListGetFilterByItem        `mapstructure:"status"`
+	CreatedAt     createdAtAgentMemoryListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeAgentMemoryListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateAgentMemoryListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtAgentMemoryListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeAgentMemoryListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateAgentMemoryListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Keyword       *keywordAgentMemoryListGetFilterByItem      `mapstructure:"keyword"`
+	AgentKind     *agentKindAgentMemoryListGetFilterByItem    `mapstructure:"agentKind"`
+	Kind          *kindAgentMemoryListGetFilterByItem         `mapstructure:"kind"`
+	Status        *statusAgentMemoryListGetFilterByItem       `mapstructure:"status"`
 }
 
 type AgentMemoryListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery         `mapstructure:"keyword"`
 	OrderBy  []AgentMemoryListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *AgentMemoryListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy AgentMemoryListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                    `mapstructure:"fields"`
 }
 
@@ -304,7 +304,11 @@ func (s *AgentMemoryListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *AgentMemoryListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   updatedAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		updatedAtDefault := updatedAtAgentMemoryListGetOrderByItem(-1)
+		items = append(items, &updatedAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -322,27 +326,12 @@ func (s *AgentMemoryListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *AgentMemoryListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Keyword != nil {
 		items["keyword"] = s.FilterBy.Keyword
 	}
@@ -762,22 +751,22 @@ func (i *enabledAgentSkillListGetFilterByItem) GetValue() any {
 }
 
 type AgentSkillListGetFilterBy struct {
-	CreatedAt     *createdAtAgentSkillListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeAgentSkillListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateAgentSkillListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtAgentSkillListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeAgentSkillListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateAgentSkillListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Keyword       *keywordAgentSkillListGetFilterByItem       `mapstructure:"keyword"`
-	Source        *sourceAgentSkillListGetFilterByItem        `mapstructure:"source"`
-	Enabled       *enabledAgentSkillListGetFilterByItem       `mapstructure:"enabled"`
+	CreatedAt     createdAtAgentSkillListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeAgentSkillListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateAgentSkillListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtAgentSkillListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeAgentSkillListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateAgentSkillListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Keyword       *keywordAgentSkillListGetFilterByItem      `mapstructure:"keyword"`
+	Source        *sourceAgentSkillListGetFilterByItem       `mapstructure:"source"`
+	Enabled       *enabledAgentSkillListGetFilterByItem      `mapstructure:"enabled"`
 }
 
 type AgentSkillListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery        `mapstructure:"keyword"`
 	OrderBy  []AgentSkillListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *AgentSkillListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy AgentSkillListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                   `mapstructure:"fields"`
 }
 
@@ -798,7 +787,11 @@ func (s *AgentSkillListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *AgentSkillListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtAgentSkillListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -816,27 +809,12 @@ func (s *AgentSkillListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *AgentSkillListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Keyword != nil {
 		items["keyword"] = s.FilterBy.Keyword
 	}
@@ -1098,6 +1076,27 @@ func (i *idApiMetaListGetFilterByItem) GetValue() any {
 	return i.Value
 }
 
+type protocolApiMetaListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq neq"`
+	Value  string `mapstructure:"value" binding:"oneof=http1 http2"`
+}
+
+func (i *protocolApiMetaListGetFilterByItem) GetName() string {
+	return "protocol"
+}
+
+func (i *protocolApiMetaListGetFilterByItem) GetColumn() string {
+	return "protocol"
+}
+
+func (i *protocolApiMetaListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *protocolApiMetaListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
 type methodApiMetaListGetFilterByItem struct {
 	Action string `mapstructure:"action" binding:"required,oneof=eq neq"`
 	Value  string `mapstructure:"value" binding:""`
@@ -1205,6 +1204,7 @@ func (i *lastHitTimeApiMetaListGetFilterByItem) GetValue() any {
 
 type ApiMetaListGetFilterBy struct {
 	Id          *idApiMetaListGetFilterByItem          `mapstructure:"id"`
+	Protocol    *protocolApiMetaListGetFilterByItem    `mapstructure:"protocol"`
 	Method      *methodApiMetaListGetFilterByItem      `mapstructure:"method"`
 	Api         *apiApiMetaListGetFilterByItem         `mapstructure:"api"`
 	Hits        *hitsApiMetaListGetFilterByItem        `mapstructure:"hits"`
@@ -1243,7 +1243,11 @@ func (s *ApiMetaListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *ApiMetaListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   lastHitTime（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		lastHitTimeDefault := lastHitTimeApiMetaListGetOrderByItem(-1)
+		items = append(items, &lastHitTimeDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -1269,6 +1273,9 @@ func (s *ApiMetaListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	}
 	if s.FilterBy.Id != nil {
 		items["id"] = s.FilterBy.Id
+	}
+	if s.FilterBy.Protocol != nil {
+		items["protocol"] = s.FilterBy.Protocol
 	}
 	if s.FilterBy.Method != nil {
 		items["method"] = s.FilterBy.Method
@@ -1311,6 +1318,8 @@ func (s *ApiMetaListGetSearchIn) ResolveSelectColumns() []string {
 			add("id")
 		case "tenant":
 			add("tenant")
+		case "protocol":
+			add("protocol")
 		case "method":
 			add("method")
 		case "api":
@@ -1343,6 +1352,14 @@ func (s *ApiMetaListGetSearchIn) GetOptions() *utils.SearchOptions {
 				Type: "string",
 				Actions: []string{
 					"eq",
+				},
+			},
+			{
+				Name: "protocol",
+				Type: "string",
+				Actions: []string{
+					"eq",
+					"neq",
 				},
 			},
 			{
@@ -1407,6 +1424,7 @@ func (s *ApiMetaListGetSearchIn) GetOptions() *utils.SearchOptions {
 		Fields: []string{
 			"id",
 			"tenant",
+			"protocol",
 			"method",
 			"api",
 			"hits",
@@ -1630,21 +1648,21 @@ func (i *versionCapturerListGetFilterByItem) GetValue() any {
 }
 
 type CapturerListGetFilterBy struct {
-	CreatedAt     *createdAtCapturerListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeCapturerListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateCapturerListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtCapturerListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeCapturerListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateCapturerListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Name          *nameCapturerListGetFilterByItem          `mapstructure:"name"`
-	Version       *versionCapturerListGetFilterByItem       `mapstructure:"version"`
+	CreatedAt     createdAtCapturerListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeCapturerListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateCapturerListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtCapturerListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeCapturerListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateCapturerListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Name          *nameCapturerListGetFilterByItem         `mapstructure:"name"`
+	Version       *versionCapturerListGetFilterByItem      `mapstructure:"version"`
 }
 
 type CapturerListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery      `mapstructure:"keyword"`
 	OrderBy  []CapturerListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *CapturerListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy CapturerListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                 `mapstructure:"fields"`
 }
 
@@ -1693,7 +1711,11 @@ func (s *CapturerListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *CapturerListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtCapturerListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -1711,27 +1733,12 @@ func (s *CapturerListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *CapturerListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Name != nil {
 		items["name"] = s.FilterBy.Name
 	}
@@ -2148,22 +2155,22 @@ func (i *enabledDatasourceListGetFilterByItem) GetValue() any {
 }
 
 type DatasourceListGetFilterBy struct {
-	CreatedAt     *createdAtDatasourceListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeDatasourceListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateDatasourceListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtDatasourceListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeDatasourceListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateDatasourceListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Name          *nameDatasourceListGetFilterByItem          `mapstructure:"name"`
-	Type          *typeDatasourceListGetFilterByItem          `mapstructure:"type"`
-	Enabled       *enabledDatasourceListGetFilterByItem       `mapstructure:"enabled"`
+	CreatedAt     createdAtDatasourceListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeDatasourceListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateDatasourceListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtDatasourceListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeDatasourceListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateDatasourceListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Name          *nameDatasourceListGetFilterByItem         `mapstructure:"name"`
+	Type          *typeDatasourceListGetFilterByItem         `mapstructure:"type"`
+	Enabled       *enabledDatasourceListGetFilterByItem      `mapstructure:"enabled"`
 }
 
 type DatasourceListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery        `mapstructure:"keyword"`
 	OrderBy  []DatasourceListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *DatasourceListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy DatasourceListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                   `mapstructure:"fields"`
 }
 
@@ -2196,7 +2203,11 @@ func (s *DatasourceListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *DatasourceListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtDatasourceListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -2214,27 +2225,12 @@ func (s *DatasourceListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *DatasourceListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Name != nil {
 		items["name"] = s.FilterBy.Name
 	}
@@ -2483,7 +2479,7 @@ type DimensionListGetOrderBy struct {
 }
 type dimensionDimensionListGetFilterByItem struct {
 	Action string `mapstructure:"action" binding:"required,oneof=eq"`
-	Value  string `mapstructure:"value" binding:"oneof=api fpTcpClientSig fpTcpServerSig"`
+	Value  string `mapstructure:"value" binding:"required,oneof=api fpTcpClientSig fpTcpServerSig"`
 }
 
 func (i *dimensionDimensionListGetFilterByItem) GetName() string {
@@ -2499,6 +2495,27 @@ func (i *dimensionDimensionListGetFilterByItem) GetAction() string {
 }
 
 func (i *dimensionDimensionListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type modelDimensionListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq"`
+	Value  string `mapstructure:"value" binding:"required,enum=tagRuleModel"`
+}
+
+func (i *modelDimensionListGetFilterByItem) GetName() string {
+	return "model"
+}
+
+func (i *modelDimensionListGetFilterByItem) GetColumn() string {
+	return "model"
+}
+
+func (i *modelDimensionListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *modelDimensionListGetFilterByItem) GetValue() any {
 	return i.Value
 }
 
@@ -2588,6 +2605,7 @@ func (i *lastSeenDimensionListGetFilterByItem) GetValue() any {
 
 type DimensionListGetFilterBy struct {
 	Dimension dimensionDimensionListGetFilterByItem  `mapstructure:"dimension" binding:"required"`
+	Model     modelDimensionListGetFilterByItem      `mapstructure:"model" binding:"required"`
 	Item      *itemDimensionListGetFilterByItem      `mapstructure:"item"`
 	Hits      *hitsDimensionListGetFilterByItem      `mapstructure:"hits"`
 	FirstSeen *firstSeenDimensionListGetFilterByItem `mapstructure:"firstSeen"`
@@ -2625,7 +2643,11 @@ func (s *DimensionListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *DimensionListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   hits（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		hitsDefault := hitsDimensionListGetOrderByItem(-1)
+		items = append(items, &hitsDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -2647,6 +2669,7 @@ func (s *DimensionListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 func (s *DimensionListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
 	items["dimension"] = &s.FilterBy.Dimension
+	items["model"] = &s.FilterBy.Model
 	if s.FilterBy.Item != nil {
 		items["item"] = s.FilterBy.Item
 	}
@@ -2704,6 +2727,13 @@ func (s *DimensionListGetSearchIn) GetOptions() *utils.SearchOptions {
 		FilterBy: []*utils.FilterByOption{
 			{
 				Name: "dimension",
+				Type: "string",
+				Actions: []string{
+					"eq",
+				},
+			},
+			{
+				Name: "model",
 				Type: "string",
 				Actions: []string{
 					"eq",
@@ -2960,20 +2990,20 @@ func (i *nameGroupListGetFilterByItem) GetValue() any {
 }
 
 type GroupListGetFilterBy struct {
-	CreatedAt     *createdAtGroupListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeGroupListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateGroupListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtGroupListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeGroupListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateGroupListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Name          *nameGroupListGetFilterByItem          `mapstructure:"name"`
+	CreatedAt     createdAtGroupListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeGroupListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateGroupListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtGroupListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeGroupListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateGroupListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Name          *nameGroupListGetFilterByItem         `mapstructure:"name"`
 }
 
 type GroupListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery   `mapstructure:"keyword"`
 	OrderBy  []GroupListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *GroupListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy GroupListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string              `mapstructure:"fields"`
 }
 
@@ -3006,7 +3036,11 @@ func (s *GroupListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *GroupListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtGroupListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -3024,27 +3058,12 @@ func (s *GroupListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *GroupListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Name != nil {
 		items["name"] = s.FilterBy.Name
 	}
@@ -3210,6 +3229,852 @@ func (s *GroupListGetSearchIn) GetOptions() *utils.SearchOptions {
 		KeywordFields: []string{
 			"name",
 		},
+	}
+}
+
+type timestampHttp2TransportListGetOrderByItem int
+
+func (i *timestampHttp2TransportListGetOrderByItem) GetName() string {
+	return "timestamp"
+}
+
+func (i *timestampHttp2TransportListGetOrderByItem) GetColumn() string {
+	return "timestamp"
+}
+
+func (i *timestampHttp2TransportListGetOrderByItem) GetOrder() string {
+	if *i == 1 {
+		return "ASC"
+	} else {
+		return "DESC"
+	}
+}
+
+type Http2TransportListGetOrderBy struct {
+	Name  string `mapstructure:"name" binding:"required,oneof=timestamp"`
+	Order int    `mapstructure:"order" binding:"oneof=1 -1"`
+}
+type timestampFromHttp2TransportListGetFilterByItem struct {
+	Action string    `mapstructure:"action" binding:"required,oneof=gte"`
+	Value  time.Time `mapstructure:"value" binding:""`
+}
+
+func (i *timestampFromHttp2TransportListGetFilterByItem) GetName() string {
+	return "timestampFrom"
+}
+
+func (i *timestampFromHttp2TransportListGetFilterByItem) GetColumn() string {
+	return "timestamp"
+}
+
+func (i *timestampFromHttp2TransportListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *timestampFromHttp2TransportListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type timestampToHttp2TransportListGetFilterByItem struct {
+	Action string    `mapstructure:"action" binding:"required,oneof=lte"`
+	Value  time.Time `mapstructure:"value" binding:""`
+}
+
+func (i *timestampToHttp2TransportListGetFilterByItem) GetName() string {
+	return "timestampTo"
+}
+
+func (i *timestampToHttp2TransportListGetFilterByItem) GetColumn() string {
+	return "timestamp"
+}
+
+func (i *timestampToHttp2TransportListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *timestampToHttp2TransportListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type createdAtFromHttp2TransportListGetFilterByItem struct {
+	Action string    `mapstructure:"action" binding:"required,oneof=gte"`
+	Value  time.Time `mapstructure:"value" binding:"required"`
+}
+
+func (i *createdAtFromHttp2TransportListGetFilterByItem) GetName() string {
+	return "createdAtFrom"
+}
+
+func (i *createdAtFromHttp2TransportListGetFilterByItem) GetColumn() string {
+	return "created_at"
+}
+
+func (i *createdAtFromHttp2TransportListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *createdAtFromHttp2TransportListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type createdAtToHttp2TransportListGetFilterByItem struct {
+	Action string    `mapstructure:"action" binding:"required,oneof=lte"`
+	Value  time.Time `mapstructure:"value" binding:"required"`
+}
+
+func (i *createdAtToHttp2TransportListGetFilterByItem) GetName() string {
+	return "createdAtTo"
+}
+
+func (i *createdAtToHttp2TransportListGetFilterByItem) GetColumn() string {
+	return "created_at"
+}
+
+func (i *createdAtToHttp2TransportListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *createdAtToHttp2TransportListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type sessionIDHttp2TransportListGetFilterByItem struct {
+	Action string             `mapstructure:"action" binding:"required,oneof=eq neq"`
+	Value  serializer.HexUUID `mapstructure:"value" binding:""`
+}
+
+func (i *sessionIDHttp2TransportListGetFilterByItem) GetName() string {
+	return "sessionID"
+}
+
+func (i *sessionIDHttp2TransportListGetFilterByItem) GetColumn() string {
+	return "session_id"
+}
+
+func (i *sessionIDHttp2TransportListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *sessionIDHttp2TransportListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type clientIpHttp2TransportListGetFilterByItem struct {
+	Action string            `mapstructure:"action" binding:"required,oneof=eq neq"`
+	Value  serializer.IPAddr `mapstructure:"value" binding:""`
+}
+
+func (i *clientIpHttp2TransportListGetFilterByItem) GetName() string {
+	return "clientIp"
+}
+
+func (i *clientIpHttp2TransportListGetFilterByItem) GetColumn() string {
+	return "client_ip"
+}
+
+func (i *clientIpHttp2TransportListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *clientIpHttp2TransportListGetFilterByItem) GetValue() any {
+	return i.Value.String()
+}
+
+type serverIpHttp2TransportListGetFilterByItem struct {
+	Action string            `mapstructure:"action" binding:"required,oneof=eq neq"`
+	Value  serializer.IPAddr `mapstructure:"value" binding:""`
+}
+
+func (i *serverIpHttp2TransportListGetFilterByItem) GetName() string {
+	return "serverIp"
+}
+
+func (i *serverIpHttp2TransportListGetFilterByItem) GetColumn() string {
+	return "server_ip"
+}
+
+func (i *serverIpHttp2TransportListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *serverIpHttp2TransportListGetFilterByItem) GetValue() any {
+	return i.Value.String()
+}
+
+type clientPortHttp2TransportListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq neq lt lte gt gte"`
+	Value  uint16 `mapstructure:"value" binding:""`
+}
+
+func (i *clientPortHttp2TransportListGetFilterByItem) GetName() string {
+	return "clientPort"
+}
+
+func (i *clientPortHttp2TransportListGetFilterByItem) GetColumn() string {
+	return "client_port"
+}
+
+func (i *clientPortHttp2TransportListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *clientPortHttp2TransportListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type serverPortHttp2TransportListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq neq lt lte gt gte"`
+	Value  uint16 `mapstructure:"value" binding:""`
+}
+
+func (i *serverPortHttp2TransportListGetFilterByItem) GetName() string {
+	return "serverPort"
+}
+
+func (i *serverPortHttp2TransportListGetFilterByItem) GetColumn() string {
+	return "server_port"
+}
+
+func (i *serverPortHttp2TransportListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *serverPortHttp2TransportListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type methodHttp2TransportListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq"`
+	Value  string `mapstructure:"value" binding:""`
+}
+
+func (i *methodHttp2TransportListGetFilterByItem) GetName() string {
+	return "method"
+}
+
+func (i *methodHttp2TransportListGetFilterByItem) GetColumn() string {
+	return "method"
+}
+
+func (i *methodHttp2TransportListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *methodHttp2TransportListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type authorityHttp2TransportListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq"`
+	Value  string `mapstructure:"value" binding:""`
+}
+
+func (i *authorityHttp2TransportListGetFilterByItem) GetName() string {
+	return "authority"
+}
+
+func (i *authorityHttp2TransportListGetFilterByItem) GetColumn() string {
+	return "authority"
+}
+
+func (i *authorityHttp2TransportListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *authorityHttp2TransportListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type pathHttp2TransportListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq"`
+	Value  string `mapstructure:"value" binding:""`
+}
+
+func (i *pathHttp2TransportListGetFilterByItem) GetName() string {
+	return "path"
+}
+
+func (i *pathHttp2TransportListGetFilterByItem) GetColumn() string {
+	return "path"
+}
+
+func (i *pathHttp2TransportListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *pathHttp2TransportListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type apiHttp2TransportListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq"`
+	Value  string `mapstructure:"value" binding:""`
+}
+
+func (i *apiHttp2TransportListGetFilterByItem) GetName() string {
+	return "api"
+}
+
+func (i *apiHttp2TransportListGetFilterByItem) GetColumn() string {
+	return "api"
+}
+
+func (i *apiHttp2TransportListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *apiHttp2TransportListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type fileExtHttp2TransportListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq"`
+	Value  string `mapstructure:"value" binding:""`
+}
+
+func (i *fileExtHttp2TransportListGetFilterByItem) GetName() string {
+	return "fileExt"
+}
+
+func (i *fileExtHttp2TransportListGetFilterByItem) GetColumn() string {
+	return "file_ext"
+}
+
+func (i *fileExtHttp2TransportListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *fileExtHttp2TransportListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type rspStatusCodeHttp2TransportListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq neq lt lte gt gte"`
+	Value  uint16 `mapstructure:"value" binding:""`
+}
+
+func (i *rspStatusCodeHttp2TransportListGetFilterByItem) GetName() string {
+	return "rspStatusCode"
+}
+
+func (i *rspStatusCodeHttp2TransportListGetFilterByItem) GetColumn() string {
+	return "rsp_status_code"
+}
+
+func (i *rspStatusCodeHttp2TransportListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *rspStatusCodeHttp2TransportListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type tcpStreamIDHttp2TransportListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq"`
+	Value  string `mapstructure:"value" binding:""`
+}
+
+func (i *tcpStreamIDHttp2TransportListGetFilterByItem) GetName() string {
+	return "tcpStreamID"
+}
+
+func (i *tcpStreamIDHttp2TransportListGetFilterByItem) GetColumn() string {
+	return "tcp_stream_id"
+}
+
+func (i *tcpStreamIDHttp2TransportListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *tcpStreamIDHttp2TransportListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type Http2TransportListGetFilterBy struct {
+	TimestampFrom *timestampFromHttp2TransportListGetFilterByItem `mapstructure:"timestampFrom"`
+	TimestampTo   *timestampToHttp2TransportListGetFilterByItem   `mapstructure:"timestampTo"`
+	CreatedAtFrom createdAtFromHttp2TransportListGetFilterByItem  `mapstructure:"createdAtFrom" binding:"required"`
+	CreatedAtTo   createdAtToHttp2TransportListGetFilterByItem    `mapstructure:"createdAtTo" binding:"required"`
+	SessionID     *sessionIDHttp2TransportListGetFilterByItem     `mapstructure:"sessionID"`
+	ClientIp      *clientIpHttp2TransportListGetFilterByItem      `mapstructure:"clientIp"`
+	ServerIp      *serverIpHttp2TransportListGetFilterByItem      `mapstructure:"serverIp"`
+	ClientPort    *clientPortHttp2TransportListGetFilterByItem    `mapstructure:"clientPort"`
+	ServerPort    *serverPortHttp2TransportListGetFilterByItem    `mapstructure:"serverPort"`
+	Method        *methodHttp2TransportListGetFilterByItem        `mapstructure:"method"`
+	Authority     *authorityHttp2TransportListGetFilterByItem     `mapstructure:"authority"`
+	Path          *pathHttp2TransportListGetFilterByItem          `mapstructure:"path"`
+	Api           *apiHttp2TransportListGetFilterByItem           `mapstructure:"api"`
+	FileExt       *fileExtHttp2TransportListGetFilterByItem       `mapstructure:"fileExt"`
+	RspStatusCode *rspStatusCodeHttp2TransportListGetFilterByItem `mapstructure:"rspStatusCode"`
+	TcpStreamID   *tcpStreamIDHttp2TransportListGetFilterByItem   `mapstructure:"tcpStreamID"`
+}
+
+type Http2TransportListGetSearchIn struct {
+	Pagination
+	Keyword  *utils.KeywordQuery            `mapstructure:"keyword"`
+	OrderBy  []Http2TransportListGetOrderBy `mapstructure:"orderBy"`
+	FilterBy Http2TransportListGetFilterBy  `mapstructure:"filterBy"`
+	Fields   []string                       `mapstructure:"fields"`
+}
+
+func (s *Http2TransportListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *Http2TransportListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{}
+}
+
+func (s *Http2TransportListGetSearchIn) GetOrderBy() []utils.OrderByItem {
+	items := make([]utils.OrderByItem, 0)
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   timestamp（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		timestampDefault := timestampHttp2TransportListGetOrderByItem(-1)
+		items = append(items, &timestampDefault)
+		return items
+	}
+	for _, ord := range s.OrderBy {
+		switch ord.Name {
+		case "timestamp":
+			item := timestampHttp2TransportListGetOrderByItem(ord.Order)
+			items = append(items, &item)
+		}
+	}
+	return items
+}
+
+func (s *Http2TransportListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
+	items := make(map[string]utils.FilterByItem)
+	if s.FilterBy.TimestampFrom != nil {
+		items["timestampFrom"] = s.FilterBy.TimestampFrom
+	}
+	if s.FilterBy.TimestampTo != nil {
+		items["timestampTo"] = s.FilterBy.TimestampTo
+	}
+	items["createdAtFrom"] = &s.FilterBy.CreatedAtFrom
+	items["createdAtTo"] = &s.FilterBy.CreatedAtTo
+	if s.FilterBy.SessionID != nil {
+		items["sessionID"] = s.FilterBy.SessionID
+	}
+	if s.FilterBy.ClientIp != nil {
+		items["clientIp"] = s.FilterBy.ClientIp
+	}
+	if s.FilterBy.ServerIp != nil {
+		items["serverIp"] = s.FilterBy.ServerIp
+	}
+	if s.FilterBy.ClientPort != nil {
+		items["clientPort"] = s.FilterBy.ClientPort
+	}
+	if s.FilterBy.ServerPort != nil {
+		items["serverPort"] = s.FilterBy.ServerPort
+	}
+	if s.FilterBy.Method != nil {
+		items["method"] = s.FilterBy.Method
+	}
+	if s.FilterBy.Authority != nil {
+		items["authority"] = s.FilterBy.Authority
+	}
+	if s.FilterBy.Path != nil {
+		items["path"] = s.FilterBy.Path
+	}
+	if s.FilterBy.Api != nil {
+		items["api"] = s.FilterBy.Api
+	}
+	if s.FilterBy.FileExt != nil {
+		items["fileExt"] = s.FilterBy.FileExt
+	}
+	if s.FilterBy.RspStatusCode != nil {
+		items["rspStatusCode"] = s.FilterBy.RspStatusCode
+	}
+	if s.FilterBy.TcpStreamID != nil {
+		items["tcpStreamID"] = s.FilterBy.TcpStreamID
+	}
+	return items
+}
+
+func (s *Http2TransportListGetSearchIn) GetFields() []string {
+	return s.Fields
+}
+
+func (s *Http2TransportListGetSearchIn) ResolveSelectColumns() []string {
+	if len(s.Fields) == 0 {
+		return nil
+	}
+	columns := make([]string, 0, len(s.Fields))
+	seen := make(map[string]struct{}, len(s.Fields))
+	add := func(column string) {
+		if _, dup := seen[column]; dup {
+			return
+		}
+		seen[column] = struct{}{}
+		columns = append(columns, column)
+	}
+	for _, name := range s.Fields {
+		switch name {
+		case "id":
+			add("id")
+		case "tenant":
+			add("tenant")
+		case "capture":
+			add("capture")
+		case "version":
+			add("version")
+		case "sessionID":
+			add("session_id")
+		case "timestamp":
+			add("timestamp")
+		case "createdAt":
+			add("created_at")
+		case "traceID":
+			add("trace_id")
+		case "clientIp":
+			add("client_ip")
+		case "clientPort":
+			add("client_port")
+		case "clientIsn":
+			add("client_isn")
+		case "serverIp":
+			add("server_ip")
+		case "serverPort":
+			add("server_port")
+		case "serverIsn":
+			add("server_isn")
+		case "ipVersion":
+			add("ip_version")
+		case "tcpStreamID":
+			add("tcp_stream_id")
+		case "streamId":
+			add("stream_id")
+		case "parentStreamId":
+			add("parent_stream_id")
+		case "isPush":
+			add("is_push")
+		case "weight":
+			add("weight")
+		case "exclusive":
+			add("exclusive")
+		case "reqEndStream":
+			add("req_end_stream")
+		case "rspEndStream":
+			add("rsp_end_stream")
+		case "rstErrorCode":
+			add("rst_error_code")
+		case "goawayLastStreamId":
+			add("goaway_last_stream_id")
+		case "goawayErrorCode":
+			add("goaway_error_code")
+		case "method":
+			add("method")
+		case "scheme":
+			add("scheme")
+		case "authority":
+			add("authority")
+		case "path":
+			add("path")
+		case "url":
+			add("url")
+		case "queries":
+			add("queries")
+		case "fileExt":
+			add("file_ext")
+		case "reqHeaders":
+			add("req_headers")
+		case "reqTrailers":
+			add("req_trailers")
+		case "reqBody":
+			add("req_body")
+		case "reqBodyHash":
+			add("req_body_hash")
+		case "reqBodyLength":
+			add("req_body_length")
+		case "reqBodySkipped":
+			add("req_body_skipped")
+		case "rspStatusCode":
+			add("rsp_status_code")
+		case "rspHeaders":
+			add("rsp_headers")
+		case "rspTrailers":
+			add("rsp_trailers")
+		case "rspBody":
+			add("rsp_body")
+		case "rspBodyHash":
+			add("rsp_body_hash")
+		case "rspBodyLength":
+			add("rsp_body_length")
+		case "rspBodySkipped":
+			add("rsp_body_skipped")
+		case "reqStart":
+			add("req_start")
+		case "reqEnd":
+			add("req_end")
+		case "rspStart":
+			add("rsp_start")
+		case "rspEnd":
+			add("rsp_end")
+		case "reqDurationMs":
+			add("req_duration_ms")
+		case "rspDurationMs":
+			add("rsp_duration_ms")
+		case "ttfbMs":
+			add("ttfb_ms")
+		case "durationMs":
+			add("duration_ms")
+		case "timingValid":
+			add("timing_valid")
+		case "frameCount":
+			add("frame_count")
+		case "dataFrameCount":
+			add("data_frame_count")
+		case "headerBlockCount":
+			add("header_block_count")
+		case "clientSettings":
+			add("client_settings")
+		case "serverSettings":
+			add("server_settings")
+		case "apiID":
+			add("api_id")
+		case "api":
+			add("api")
+		case "apiConfidence":
+			add("api_confidence")
+		case "apiBatch":
+			add("api_batch")
+		case "fpTcpClientOs":
+			add("fp_tcp_client_os")
+		case "fpTcpClientOsQuality":
+			add("fp_tcp_client_os_quality")
+		case "fpTcpClientSig":
+			add("fp_tcp_client_sig")
+		case "fpTcpServerOs":
+			add("fp_tcp_server_os")
+		case "fpTcpServerOsQuality":
+			add("fp_tcp_server_os_quality")
+		case "fpTcpServerSig":
+			add("fp_tcp_server_sig")
+		case "fpTcpMtu":
+			add("fp_tcp_mtu")
+		case "tags":
+			add("tags")
+		}
+	}
+	return columns
+}
+
+func (s *Http2TransportListGetSearchIn) GetOptions() *utils.SearchOptions {
+	return &utils.SearchOptions{
+		OrderBy: []string{
+			"timestamp",
+		},
+		FilterBy: []*utils.FilterByOption{
+			{
+				Name: "timestampFrom",
+				Type: "time.Time",
+				Actions: []string{
+					"gte",
+				},
+			},
+			{
+				Name: "timestampTo",
+				Type: "time.Time",
+				Actions: []string{
+					"lte",
+				},
+			},
+			{
+				Name: "createdAtFrom",
+				Type: "time.Time",
+				Actions: []string{
+					"gte",
+				},
+			},
+			{
+				Name: "createdAtTo",
+				Type: "time.Time",
+				Actions: []string{
+					"lte",
+				},
+			},
+			{
+				Name: "sessionID",
+				Type: "serializer.HexUUID",
+				Actions: []string{
+					"eq",
+					"neq",
+				},
+			},
+			{
+				Name: "clientIp",
+				Type: "serializer.IPAddr",
+				Actions: []string{
+					"eq",
+					"neq",
+				},
+			},
+			{
+				Name: "serverIp",
+				Type: "serializer.IPAddr",
+				Actions: []string{
+					"eq",
+					"neq",
+				},
+			},
+			{
+				Name: "clientPort",
+				Type: "uint16",
+				Actions: []string{
+					"eq",
+					"neq",
+					"lt",
+					"lte",
+					"gt",
+					"gte",
+				},
+			},
+			{
+				Name: "serverPort",
+				Type: "uint16",
+				Actions: []string{
+					"eq",
+					"neq",
+					"lt",
+					"lte",
+					"gt",
+					"gte",
+				},
+			},
+			{
+				Name: "method",
+				Type: "string",
+				Actions: []string{
+					"eq",
+				},
+			},
+			{
+				Name: "authority",
+				Type: "string",
+				Actions: []string{
+					"eq",
+				},
+			},
+			{
+				Name: "path",
+				Type: "string",
+				Actions: []string{
+					"eq",
+				},
+			},
+			{
+				Name: "api",
+				Type: "string",
+				Actions: []string{
+					"eq",
+				},
+			},
+			{
+				Name: "fileExt",
+				Type: "string",
+				Actions: []string{
+					"eq",
+				},
+			},
+			{
+				Name: "rspStatusCode",
+				Type: "uint16",
+				Actions: []string{
+					"eq",
+					"neq",
+					"lt",
+					"lte",
+					"gt",
+					"gte",
+				},
+			},
+			{
+				Name: "tcpStreamID",
+				Type: "string",
+				Actions: []string{
+					"eq",
+				},
+			},
+		},
+		Fields: []string{
+			"id",
+			"tenant",
+			"capture",
+			"version",
+			"sessionID",
+			"timestamp",
+			"createdAt",
+			"traceID",
+			"clientIp",
+			"clientPort",
+			"clientIsn",
+			"serverIp",
+			"serverPort",
+			"serverIsn",
+			"ipVersion",
+			"tcpStreamID",
+			"streamId",
+			"parentStreamId",
+			"isPush",
+			"weight",
+			"exclusive",
+			"reqEndStream",
+			"rspEndStream",
+			"rstErrorCode",
+			"goawayLastStreamId",
+			"goawayErrorCode",
+			"method",
+			"scheme",
+			"authority",
+			"path",
+			"url",
+			"queries",
+			"fileExt",
+			"reqHeaders",
+			"reqTrailers",
+			"reqBody",
+			"reqBodyHash",
+			"reqBodyLength",
+			"reqBodySkipped",
+			"rspStatusCode",
+			"rspHeaders",
+			"rspTrailers",
+			"rspBody",
+			"rspBodyHash",
+			"rspBodyLength",
+			"rspBodySkipped",
+			"reqStart",
+			"reqEnd",
+			"rspStart",
+			"rspEnd",
+			"reqDurationMs",
+			"rspDurationMs",
+			"ttfbMs",
+			"durationMs",
+			"timingValid",
+			"frameCount",
+			"dataFrameCount",
+			"headerBlockCount",
+			"clientSettings",
+			"serverSettings",
+			"apiID",
+			"api",
+			"apiConfidence",
+			"apiBatch",
+			"fpTcpClientOs",
+			"fpTcpClientOsQuality",
+			"fpTcpClientSig",
+			"fpTcpServerOs",
+			"fpTcpServerOsQuality",
+			"fpTcpServerSig",
+			"fpTcpMtu",
+			"tags",
+		},
+		KeywordFields: []string{},
 	}
 }
 
@@ -3632,7 +4497,11 @@ func (s *HttpTransportListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *HttpTransportListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   timestamp（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		timestampDefault := timestampHttpTransportListGetOrderByItem(-1)
+		items = append(items, &timestampDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -4833,24 +5702,24 @@ func (i *revokedAtInvitationListGetFilterByItem) GetValue() any {
 }
 
 type InvitationListGetFilterBy struct {
-	CreatedAt     *createdAtInvitationListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeInvitationListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateInvitationListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtInvitationListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeInvitationListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateInvitationListGetFilterByItem `mapstructure:"updatedAtDate"`
-	GroupName     *groupNameInvitationListGetFilterByItem     `mapstructure:"groupName"`
-	Code          *codeInvitationListGetFilterByItem          `mapstructure:"code"`
-	ExpiresAt     *expiresAtInvitationListGetFilterByItem     `mapstructure:"expiresAt"`
-	UsedAt        *usedAtInvitationListGetFilterByItem        `mapstructure:"usedAt"`
-	RevokedAt     *revokedAtInvitationListGetFilterByItem     `mapstructure:"revokedAt"`
+	CreatedAt     createdAtInvitationListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeInvitationListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateInvitationListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtInvitationListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeInvitationListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateInvitationListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	GroupName     *groupNameInvitationListGetFilterByItem    `mapstructure:"groupName"`
+	Code          *codeInvitationListGetFilterByItem         `mapstructure:"code"`
+	ExpiresAt     expiresAtInvitationListGetFilterByItem     `mapstructure:"expiresAt" binding:"required"`
+	UsedAt        usedAtInvitationListGetFilterByItem        `mapstructure:"usedAt" binding:"required"`
+	RevokedAt     revokedAtInvitationListGetFilterByItem     `mapstructure:"revokedAt" binding:"required"`
 }
 
 type InvitationListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery        `mapstructure:"keyword"`
 	OrderBy  []InvitationListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *InvitationListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy InvitationListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                   `mapstructure:"fields"`
 }
 
@@ -4899,7 +5768,11 @@ func (s *InvitationListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *InvitationListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtInvitationListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -4917,42 +5790,21 @@ func (s *InvitationListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *InvitationListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.GroupName != nil {
 		items["groupName"] = s.FilterBy.GroupName
 	}
 	if s.FilterBy.Code != nil {
 		items["code"] = s.FilterBy.Code
 	}
-	if s.FilterBy.ExpiresAt != nil {
-		items["expiresAt"] = s.FilterBy.ExpiresAt
-	}
-	if s.FilterBy.UsedAt != nil {
-		items["usedAt"] = s.FilterBy.UsedAt
-	}
-	if s.FilterBy.RevokedAt != nil {
-		items["revokedAt"] = s.FilterBy.RevokedAt
-	}
+	items["expiresAt"] = &s.FilterBy.ExpiresAt
+	items["usedAt"] = &s.FilterBy.UsedAt
+	items["revokedAt"] = &s.FilterBy.RevokedAt
 	return items
 }
 
@@ -5603,7 +6455,11 @@ func (s *Ipv4TcpListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *Ipv4TcpListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   timestamp（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		timestampDefault := timestampIpv4TcpListGetOrderByItem(-1)
+		items = append(items, &timestampDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -6452,7 +7308,11 @@ func (s *Ipv6TcpListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *Ipv6TcpListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   timestamp（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		timestampDefault := timestampIpv6TcpListGetOrderByItem(-1)
+		items = append(items, &timestampDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -7097,22 +7957,22 @@ func (i *statusKnowledgeDocumentListGetFilterByItem) GetValue() any {
 }
 
 type KnowledgeDocumentListGetFilterBy struct {
-	CreatedAt     *createdAtKnowledgeDocumentListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeKnowledgeDocumentListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateKnowledgeDocumentListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtKnowledgeDocumentListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeKnowledgeDocumentListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateKnowledgeDocumentListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Title         *titleKnowledgeDocumentListGetFilterByItem         `mapstructure:"title"`
-	Format        *formatKnowledgeDocumentListGetFilterByItem        `mapstructure:"format"`
-	Status        *statusKnowledgeDocumentListGetFilterByItem        `mapstructure:"status"`
+	CreatedAt     createdAtKnowledgeDocumentListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeKnowledgeDocumentListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateKnowledgeDocumentListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtKnowledgeDocumentListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeKnowledgeDocumentListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateKnowledgeDocumentListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Title         *titleKnowledgeDocumentListGetFilterByItem        `mapstructure:"title"`
+	Format        *formatKnowledgeDocumentListGetFilterByItem       `mapstructure:"format"`
+	Status        *statusKnowledgeDocumentListGetFilterByItem       `mapstructure:"status"`
 }
 
 type KnowledgeDocumentListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery               `mapstructure:"keyword"`
 	OrderBy  []KnowledgeDocumentListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *KnowledgeDocumentListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy KnowledgeDocumentListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                          `mapstructure:"fields"`
 }
 
@@ -7145,7 +8005,11 @@ func (s *KnowledgeDocumentListGetSearchIn) KeywordFields() []utils.KeywordField 
 
 func (s *KnowledgeDocumentListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   updatedAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		updatedAtDefault := updatedAtKnowledgeDocumentListGetOrderByItem(-1)
+		items = append(items, &updatedAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -7163,27 +8027,12 @@ func (s *KnowledgeDocumentListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *KnowledgeDocumentListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Title != nil {
 		items["title"] = s.FilterBy.Title
 	}
@@ -7611,22 +8460,22 @@ func (i *enabledLlmModelListGetFilterByItem) GetValue() any {
 }
 
 type LlmModelListGetFilterBy struct {
-	CreatedAt     *createdAtLlmModelListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeLlmModelListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateLlmModelListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtLlmModelListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeLlmModelListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateLlmModelListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Name          *nameLlmModelListGetFilterByItem          `mapstructure:"name"`
-	Kind          *kindLlmModelListGetFilterByItem          `mapstructure:"kind"`
-	Enabled       *enabledLlmModelListGetFilterByItem       `mapstructure:"enabled"`
+	CreatedAt     createdAtLlmModelListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeLlmModelListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateLlmModelListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtLlmModelListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeLlmModelListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateLlmModelListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Name          *nameLlmModelListGetFilterByItem         `mapstructure:"name"`
+	Kind          *kindLlmModelListGetFilterByItem         `mapstructure:"kind"`
+	Enabled       *enabledLlmModelListGetFilterByItem      `mapstructure:"enabled"`
 }
 
 type LlmModelListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery      `mapstructure:"keyword"`
 	OrderBy  []LlmModelListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *LlmModelListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy LlmModelListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                 `mapstructure:"fields"`
 }
 
@@ -7659,7 +8508,11 @@ func (s *LlmModelListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *LlmModelListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtLlmModelListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -7677,27 +8530,12 @@ func (s *LlmModelListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *LlmModelListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Name != nil {
 		items["name"] = s.FilterBy.Name
 	}
@@ -8152,22 +8990,22 @@ func (i *enabledLlmToolListGetFilterByItem) GetValue() any {
 }
 
 type LlmToolListGetFilterBy struct {
-	CreatedAt     *createdAtLlmToolListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeLlmToolListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateLlmToolListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtLlmToolListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeLlmToolListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateLlmToolListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Name          *nameLlmToolListGetFilterByItem          `mapstructure:"name"`
-	Source        *sourceLlmToolListGetFilterByItem        `mapstructure:"source"`
-	Enabled       *enabledLlmToolListGetFilterByItem       `mapstructure:"enabled"`
+	CreatedAt     createdAtLlmToolListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeLlmToolListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateLlmToolListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtLlmToolListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeLlmToolListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateLlmToolListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Name          *nameLlmToolListGetFilterByItem         `mapstructure:"name"`
+	Source        *sourceLlmToolListGetFilterByItem       `mapstructure:"source"`
+	Enabled       *enabledLlmToolListGetFilterByItem      `mapstructure:"enabled"`
 }
 
 type LlmToolListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery     `mapstructure:"keyword"`
 	OrderBy  []LlmToolListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *LlmToolListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy LlmToolListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                `mapstructure:"fields"`
 }
 
@@ -8200,7 +9038,11 @@ func (s *LlmToolListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *LlmToolListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtLlmToolListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -8218,27 +9060,12 @@ func (s *LlmToolListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *LlmToolListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Name != nil {
 		items["name"] = s.FilterBy.Name
 	}
@@ -8660,22 +9487,22 @@ func (i *enabledMcpServerListGetFilterByItem) GetValue() any {
 }
 
 type McpServerListGetFilterBy struct {
-	CreatedAt     *createdAtMcpServerListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeMcpServerListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateMcpServerListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtMcpServerListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeMcpServerListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateMcpServerListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Name          *nameMcpServerListGetFilterByItem          `mapstructure:"name"`
-	Transport     *transportMcpServerListGetFilterByItem     `mapstructure:"transport"`
-	Enabled       *enabledMcpServerListGetFilterByItem       `mapstructure:"enabled"`
+	CreatedAt     createdAtMcpServerListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeMcpServerListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateMcpServerListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtMcpServerListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeMcpServerListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateMcpServerListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Name          *nameMcpServerListGetFilterByItem         `mapstructure:"name"`
+	Transport     *transportMcpServerListGetFilterByItem    `mapstructure:"transport"`
+	Enabled       *enabledMcpServerListGetFilterByItem      `mapstructure:"enabled"`
 }
 
 type McpServerListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery       `mapstructure:"keyword"`
 	OrderBy  []McpServerListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *McpServerListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy McpServerListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                  `mapstructure:"fields"`
 }
 
@@ -8708,7 +9535,11 @@ func (s *McpServerListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *McpServerListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtMcpServerListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -8726,27 +9557,12 @@ func (s *McpServerListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *McpServerListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Name != nil {
 		items["name"] = s.FilterBy.Name
 	}
@@ -9212,7 +10028,17 @@ func (s *NetworkStackListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *NetworkStackListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   timestamp（优先级 1，升序）
+	//   seq（优先级 2，升序）
+	//   level（优先级 3，升序）
+	if len(s.OrderBy) == 0 {
+		timestampDefault := timestampNetworkStackListGetOrderByItem(1)
+		items = append(items, &timestampDefault)
+		seqDefault := seqNetworkStackListGetOrderByItem(1)
+		items = append(items, &seqDefault)
+		levelDefault := levelNetworkStackListGetOrderByItem(1)
+		items = append(items, &levelDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -9623,22 +10449,22 @@ func (i *enabledNotificationChannelListGetFilterByItem) GetValue() any {
 }
 
 type NotificationChannelListGetFilterBy struct {
-	CreatedAt     *createdAtNotificationChannelListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeNotificationChannelListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateNotificationChannelListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtNotificationChannelListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeNotificationChannelListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateNotificationChannelListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Name          *nameNotificationChannelListGetFilterByItem          `mapstructure:"name"`
-	Type          *typeNotificationChannelListGetFilterByItem          `mapstructure:"type"`
-	Enabled       *enabledNotificationChannelListGetFilterByItem       `mapstructure:"enabled"`
+	CreatedAt     createdAtNotificationChannelListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeNotificationChannelListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateNotificationChannelListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtNotificationChannelListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeNotificationChannelListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateNotificationChannelListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Name          *nameNotificationChannelListGetFilterByItem         `mapstructure:"name"`
+	Type          *typeNotificationChannelListGetFilterByItem         `mapstructure:"type"`
+	Enabled       *enabledNotificationChannelListGetFilterByItem      `mapstructure:"enabled"`
 }
 
 type NotificationChannelListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery                 `mapstructure:"keyword"`
 	OrderBy  []NotificationChannelListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *NotificationChannelListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy NotificationChannelListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                            `mapstructure:"fields"`
 }
 
@@ -9671,7 +10497,11 @@ func (s *NotificationChannelListGetSearchIn) KeywordFields() []utils.KeywordFiel
 
 func (s *NotificationChannelListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtNotificationChannelListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -9689,27 +10519,12 @@ func (s *NotificationChannelListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *NotificationChannelListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Name != nil {
 		items["name"] = s.FilterBy.Name
 	}
@@ -10108,21 +10923,21 @@ func (i *isDefaultNotificationGroupListGetFilterByItem) GetValue() any {
 }
 
 type NotificationGroupListGetFilterBy struct {
-	CreatedAt     *createdAtNotificationGroupListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeNotificationGroupListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateNotificationGroupListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtNotificationGroupListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeNotificationGroupListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateNotificationGroupListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Name          *nameNotificationGroupListGetFilterByItem          `mapstructure:"name"`
-	IsDefault     *isDefaultNotificationGroupListGetFilterByItem     `mapstructure:"isDefault"`
+	CreatedAt     createdAtNotificationGroupListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeNotificationGroupListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateNotificationGroupListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtNotificationGroupListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeNotificationGroupListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateNotificationGroupListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Name          *nameNotificationGroupListGetFilterByItem         `mapstructure:"name"`
+	IsDefault     *isDefaultNotificationGroupListGetFilterByItem    `mapstructure:"isDefault"`
 }
 
 type NotificationGroupListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery               `mapstructure:"keyword"`
 	OrderBy  []NotificationGroupListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *NotificationGroupListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy NotificationGroupListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                          `mapstructure:"fields"`
 }
 
@@ -10155,7 +10970,11 @@ func (s *NotificationGroupListGetSearchIn) KeywordFields() []utils.KeywordField 
 
 func (s *NotificationGroupListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtNotificationGroupListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -10173,27 +10992,12 @@ func (s *NotificationGroupListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *NotificationGroupListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Name != nil {
 		items["name"] = s.FilterBy.Name
 	}
@@ -10599,22 +11403,22 @@ func (i *channelTypeNotificationRecordListGetFilterByItem) GetValue() any {
 }
 
 type NotificationRecordListGetFilterBy struct {
-	CreatedAt     *createdAtNotificationRecordListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeNotificationRecordListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateNotificationRecordListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtNotificationRecordListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeNotificationRecordListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateNotificationRecordListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Status        *statusNotificationRecordListGetFilterByItem        `mapstructure:"status"`
-	EventType     *eventTypeNotificationRecordListGetFilterByItem     `mapstructure:"eventType"`
-	ChannelType   *channelTypeNotificationRecordListGetFilterByItem   `mapstructure:"channelType"`
+	CreatedAt     createdAtNotificationRecordListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeNotificationRecordListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateNotificationRecordListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtNotificationRecordListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeNotificationRecordListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateNotificationRecordListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Status        *statusNotificationRecordListGetFilterByItem       `mapstructure:"status"`
+	EventType     *eventTypeNotificationRecordListGetFilterByItem    `mapstructure:"eventType"`
+	ChannelType   *channelTypeNotificationRecordListGetFilterByItem  `mapstructure:"channelType"`
 }
 
 type NotificationRecordListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery                `mapstructure:"keyword"`
 	OrderBy  []NotificationRecordListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *NotificationRecordListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy NotificationRecordListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                           `mapstructure:"fields"`
 }
 
@@ -10630,7 +11434,11 @@ func (s *NotificationRecordListGetSearchIn) KeywordFields() []utils.KeywordField
 
 func (s *NotificationRecordListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtNotificationRecordListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -10648,27 +11456,12 @@ func (s *NotificationRecordListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *NotificationRecordListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Status != nil {
 		items["status"] = s.FilterBy.Status
 	}
@@ -11124,24 +11917,24 @@ func (i *languageNotificationTargetListGetFilterByItem) GetValue() any {
 }
 
 type NotificationTargetListGetFilterBy struct {
-	CreatedAt     *createdAtNotificationTargetListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeNotificationTargetListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateNotificationTargetListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtNotificationTargetListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeNotificationTargetListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateNotificationTargetListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Name          *nameNotificationTargetListGetFilterByItem          `mapstructure:"name"`
-	ChannelID     *channelIDNotificationTargetListGetFilterByItem     `mapstructure:"channelID"`
-	Type          *typeNotificationTargetListGetFilterByItem          `mapstructure:"type"`
-	Enabled       *enabledNotificationTargetListGetFilterByItem       `mapstructure:"enabled"`
-	Language      *languageNotificationTargetListGetFilterByItem      `mapstructure:"language"`
+	CreatedAt     createdAtNotificationTargetListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeNotificationTargetListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateNotificationTargetListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtNotificationTargetListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeNotificationTargetListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateNotificationTargetListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Name          *nameNotificationTargetListGetFilterByItem         `mapstructure:"name"`
+	ChannelID     *channelIDNotificationTargetListGetFilterByItem    `mapstructure:"channelID"`
+	Type          *typeNotificationTargetListGetFilterByItem         `mapstructure:"type"`
+	Enabled       *enabledNotificationTargetListGetFilterByItem      `mapstructure:"enabled"`
+	Language      *languageNotificationTargetListGetFilterByItem     `mapstructure:"language"`
 }
 
 type NotificationTargetListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery                `mapstructure:"keyword"`
 	OrderBy  []NotificationTargetListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *NotificationTargetListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy NotificationTargetListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                           `mapstructure:"fields"`
 }
 
@@ -11174,7 +11967,11 @@ func (s *NotificationTargetListGetSearchIn) KeywordFields() []utils.KeywordField
 
 func (s *NotificationTargetListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtNotificationTargetListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -11192,27 +11989,12 @@ func (s *NotificationTargetListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *NotificationTargetListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Name != nil {
 		items["name"] = s.FilterBy.Name
 	}
@@ -11689,23 +12471,23 @@ func (i *channelTypeNotificationTemplateListGetFilterByItem) GetValue() any {
 }
 
 type NotificationTemplateListGetFilterBy struct {
-	CreatedAt     *createdAtNotificationTemplateListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeNotificationTemplateListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateNotificationTemplateListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtNotificationTemplateListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeNotificationTemplateListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateNotificationTemplateListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Event         *eventNotificationTemplateListGetFilterByItem         `mapstructure:"event"`
-	Source        *sourceNotificationTemplateListGetFilterByItem        `mapstructure:"source"`
-	Language      *languageNotificationTemplateListGetFilterByItem      `mapstructure:"language"`
-	ChannelType   *channelTypeNotificationTemplateListGetFilterByItem   `mapstructure:"channelType"`
+	CreatedAt     createdAtNotificationTemplateListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeNotificationTemplateListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateNotificationTemplateListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtNotificationTemplateListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeNotificationTemplateListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateNotificationTemplateListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Event         *eventNotificationTemplateListGetFilterByItem        `mapstructure:"event"`
+	Source        *sourceNotificationTemplateListGetFilterByItem       `mapstructure:"source"`
+	Language      *languageNotificationTemplateListGetFilterByItem     `mapstructure:"language"`
+	ChannelType   *channelTypeNotificationTemplateListGetFilterByItem  `mapstructure:"channelType"`
 }
 
 type NotificationTemplateListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery                  `mapstructure:"keyword"`
 	OrderBy  []NotificationTemplateListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *NotificationTemplateListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy NotificationTemplateListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                             `mapstructure:"fields"`
 }
 
@@ -11738,7 +12520,11 @@ func (s *NotificationTemplateListGetSearchIn) KeywordFields() []utils.KeywordFie
 
 func (s *NotificationTemplateListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtNotificationTemplateListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -11756,27 +12542,12 @@ func (s *NotificationTemplateListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *NotificationTemplateListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Event != nil {
 		items["event"] = s.FilterBy.Event
 	}
@@ -12045,7 +12816,11 @@ func (s *PeriodicReportFeedListGetSearchIn) KeywordFields() []utils.KeywordField
 
 func (s *PeriodicReportFeedListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   triggerAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		triggerAtDefault := triggerAtPeriodicReportFeedListGetOrderByItem(-1)
+		items = append(items, &triggerAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -12336,21 +13111,21 @@ func (i *enabledPeriodicReportPlanListGetFilterByItem) GetValue() any {
 }
 
 type PeriodicReportPlanListGetFilterBy struct {
-	CreatedAt     *createdAtPeriodicReportPlanListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimePeriodicReportPlanListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDatePeriodicReportPlanListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtPeriodicReportPlanListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimePeriodicReportPlanListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDatePeriodicReportPlanListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Keyword       *keywordPeriodicReportPlanListGetFilterByItem       `mapstructure:"keyword"`
-	Enabled       *enabledPeriodicReportPlanListGetFilterByItem       `mapstructure:"enabled"`
+	CreatedAt     createdAtPeriodicReportPlanListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimePeriodicReportPlanListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDatePeriodicReportPlanListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtPeriodicReportPlanListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimePeriodicReportPlanListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDatePeriodicReportPlanListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Keyword       *keywordPeriodicReportPlanListGetFilterByItem      `mapstructure:"keyword"`
+	Enabled       *enabledPeriodicReportPlanListGetFilterByItem      `mapstructure:"enabled"`
 }
 
 type PeriodicReportPlanListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery                `mapstructure:"keyword"`
 	OrderBy  []PeriodicReportPlanListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *PeriodicReportPlanListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy PeriodicReportPlanListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                           `mapstructure:"fields"`
 }
 
@@ -12371,7 +13146,11 @@ func (s *PeriodicReportPlanListGetSearchIn) KeywordFields() []utils.KeywordField
 
 func (s *PeriodicReportPlanListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtPeriodicReportPlanListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -12389,27 +13168,12 @@ func (s *PeriodicReportPlanListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *PeriodicReportPlanListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Keyword != nil {
 		items["keyword"] = s.FilterBy.Keyword
 	}
@@ -12716,7 +13480,11 @@ func (s *PeriodicReportRunListGetSearchIn) KeywordFields() []utils.KeywordField 
 
 func (s *PeriodicReportRunListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   triggerAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		triggerAtDefault := triggerAtPeriodicReportRunListGetOrderByItem(-1)
+		items = append(items, &triggerAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -12950,7 +13718,11 @@ func (s *PeriodicReportWatchListGetSearchIn) KeywordFields() []utils.KeywordFiel
 
 func (s *PeriodicReportWatchListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtPeriodicReportWatchListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -13265,21 +14037,21 @@ func (i *actionRbacPolicyTemplateListGetFilterByItem) GetValue() any {
 }
 
 type RbacPolicyTemplateListGetFilterBy struct {
-	CreatedAt     *createdAtRbacPolicyTemplateListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeRbacPolicyTemplateListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateRbacPolicyTemplateListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtRbacPolicyTemplateListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeRbacPolicyTemplateListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateRbacPolicyTemplateListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Target        *targetRbacPolicyTemplateListGetFilterByItem        `mapstructure:"target"`
-	Action        *actionRbacPolicyTemplateListGetFilterByItem        `mapstructure:"action"`
+	CreatedAt     createdAtRbacPolicyTemplateListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeRbacPolicyTemplateListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateRbacPolicyTemplateListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtRbacPolicyTemplateListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeRbacPolicyTemplateListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateRbacPolicyTemplateListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Target        *targetRbacPolicyTemplateListGetFilterByItem       `mapstructure:"target"`
+	Action        *actionRbacPolicyTemplateListGetFilterByItem       `mapstructure:"action"`
 }
 
 type RbacPolicyTemplateListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery                `mapstructure:"keyword"`
 	OrderBy  []RbacPolicyTemplateListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *RbacPolicyTemplateListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy RbacPolicyTemplateListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                           `mapstructure:"fields"`
 }
 
@@ -13328,7 +14100,11 @@ func (s *RbacPolicyTemplateListGetSearchIn) KeywordFields() []utils.KeywordField
 
 func (s *RbacPolicyTemplateListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtRbacPolicyTemplateListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -13346,27 +14122,12 @@ func (s *RbacPolicyTemplateListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *RbacPolicyTemplateListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Target != nil {
 		items["target"] = s.FilterBy.Target
 	}
@@ -13741,20 +14502,20 @@ func (i *nameRoleListGetFilterByItem) GetValue() any {
 }
 
 type RoleListGetFilterBy struct {
-	CreatedAt     *createdAtRoleListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeRoleListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateRoleListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtRoleListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeRoleListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateRoleListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Name          *nameRoleListGetFilterByItem          `mapstructure:"name"`
+	CreatedAt     createdAtRoleListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeRoleListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateRoleListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtRoleListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeRoleListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateRoleListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Name          *nameRoleListGetFilterByItem         `mapstructure:"name"`
 }
 
 type RoleListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery  `mapstructure:"keyword"`
 	OrderBy  []RoleListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *RoleListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy RoleListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string             `mapstructure:"fields"`
 }
 
@@ -13787,7 +14548,11 @@ func (s *RoleListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *RoleListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtRoleListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -13805,27 +14570,12 @@ func (s *RoleListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *RoleListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Name != nil {
 		items["name"] = s.FilterBy.Name
 	}
@@ -14305,25 +15055,25 @@ func (i *matchAllTagEventRecordListGetFilterByItem) GetValue() any {
 }
 
 type TagEventRecordListGetFilterBy struct {
-	CreatedAt      *createdAtTagEventRecordListGetFilterByItem      `mapstructure:"createdAt"`
-	CreatedAtTime  *createdAtTimeTagEventRecordListGetFilterByItem  `mapstructure:"createdAtTime"`
-	CreatedAtDate  *createdAtDateTagEventRecordListGetFilterByItem  `mapstructure:"createdAtDate"`
-	UpdatedAt      *updatedAtTagEventRecordListGetFilterByItem      `mapstructure:"updatedAt"`
-	UpdatedAtTime  *updatedAtTimeTagEventRecordListGetFilterByItem  `mapstructure:"updatedAtTime"`
-	UpdatedAtDate  *updatedAtDateTagEventRecordListGetFilterByItem  `mapstructure:"updatedAtDate"`
-	DetectedAt     *detectedAtTagEventRecordListGetFilterByItem     `mapstructure:"detectedAt"`
-	DetectedAtTime *detectedAtTimeTagEventRecordListGetFilterByItem `mapstructure:"detectedAtTime"`
-	DetectedAtDate *detectedAtDateTagEventRecordListGetFilterByItem `mapstructure:"detectedAtDate"`
-	RuleName       *ruleNameTagEventRecordListGetFilterByItem       `mapstructure:"ruleName"`
-	Status         *statusTagEventRecordListGetFilterByItem         `mapstructure:"status"`
-	MatchAll       *matchAllTagEventRecordListGetFilterByItem       `mapstructure:"matchAll"`
+	CreatedAt      createdAtTagEventRecordListGetFilterByItem      `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime  createdAtTimeTagEventRecordListGetFilterByItem  `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate  createdAtDateTagEventRecordListGetFilterByItem  `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt      updatedAtTagEventRecordListGetFilterByItem      `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime  updatedAtTimeTagEventRecordListGetFilterByItem  `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate  updatedAtDateTagEventRecordListGetFilterByItem  `mapstructure:"updatedAtDate" binding:"required"`
+	DetectedAt     detectedAtTagEventRecordListGetFilterByItem     `mapstructure:"detectedAt" binding:"required"`
+	DetectedAtTime detectedAtTimeTagEventRecordListGetFilterByItem `mapstructure:"detectedAtTime" binding:"required"`
+	DetectedAtDate detectedAtDateTagEventRecordListGetFilterByItem `mapstructure:"detectedAtDate" binding:"required"`
+	RuleName       *ruleNameTagEventRecordListGetFilterByItem      `mapstructure:"ruleName"`
+	Status         *statusTagEventRecordListGetFilterByItem        `mapstructure:"status"`
+	MatchAll       *matchAllTagEventRecordListGetFilterByItem      `mapstructure:"matchAll"`
 }
 
 type TagEventRecordListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery            `mapstructure:"keyword"`
 	OrderBy  []TagEventRecordListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *TagEventRecordListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy TagEventRecordListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                       `mapstructure:"fields"`
 }
 
@@ -14346,7 +15096,11 @@ func (s *TagEventRecordListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *TagEventRecordListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtTagEventRecordListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -14367,36 +15121,15 @@ func (s *TagEventRecordListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *TagEventRecordListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
-	if s.FilterBy.DetectedAt != nil {
-		items["detectedAt"] = s.FilterBy.DetectedAt
-	}
-	if s.FilterBy.DetectedAtTime != nil {
-		items["detectedAtTime"] = s.FilterBy.DetectedAtTime
-	}
-	if s.FilterBy.DetectedAtDate != nil {
-		items["detectedAtDate"] = s.FilterBy.DetectedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
+	items["detectedAt"] = &s.FilterBy.DetectedAt
+	items["detectedAtTime"] = &s.FilterBy.DetectedAtTime
+	items["detectedAtDate"] = &s.FilterBy.DetectedAtDate
 	if s.FilterBy.RuleName != nil {
 		items["ruleName"] = s.FilterBy.RuleName
 	}
@@ -14845,22 +15578,22 @@ func (i *matchAllTagEventRuleListGetFilterByItem) GetValue() any {
 }
 
 type TagEventRuleListGetFilterBy struct {
-	CreatedAt     *createdAtTagEventRuleListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeTagEventRuleListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateTagEventRuleListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtTagEventRuleListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeTagEventRuleListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateTagEventRuleListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Name          *nameTagEventRuleListGetFilterByItem          `mapstructure:"name"`
-	Enabled       *enabledTagEventRuleListGetFilterByItem       `mapstructure:"enabled"`
-	MatchAll      *matchAllTagEventRuleListGetFilterByItem      `mapstructure:"matchAll"`
+	CreatedAt     createdAtTagEventRuleListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeTagEventRuleListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateTagEventRuleListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtTagEventRuleListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeTagEventRuleListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateTagEventRuleListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Name          *nameTagEventRuleListGetFilterByItem         `mapstructure:"name"`
+	Enabled       *enabledTagEventRuleListGetFilterByItem      `mapstructure:"enabled"`
+	MatchAll      *matchAllTagEventRuleListGetFilterByItem     `mapstructure:"matchAll"`
 }
 
 type TagEventRuleListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery          `mapstructure:"keyword"`
 	OrderBy  []TagEventRuleListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *TagEventRuleListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy TagEventRuleListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                     `mapstructure:"fields"`
 }
 
@@ -14893,7 +15626,11 @@ func (s *TagEventRuleListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *TagEventRuleListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtTagEventRuleListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -14911,27 +15648,12 @@ func (s *TagEventRuleListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *TagEventRuleListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Name != nil {
 		items["name"] = s.FilterBy.Name
 	}
@@ -15350,22 +16072,22 @@ func (i *enabledTagRuleListGetFilterByItem) GetValue() any {
 }
 
 type TagRuleListGetFilterBy struct {
-	CreatedAt     *createdAtTagRuleListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeTagRuleListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateTagRuleListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtTagRuleListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeTagRuleListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateTagRuleListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Name          *nameTagRuleListGetFilterByItem          `mapstructure:"name"`
-	Model         *modelTagRuleListGetFilterByItem         `mapstructure:"model"`
-	Enabled       *enabledTagRuleListGetFilterByItem       `mapstructure:"enabled"`
+	CreatedAt     createdAtTagRuleListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeTagRuleListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateTagRuleListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtTagRuleListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeTagRuleListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateTagRuleListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Name          *nameTagRuleListGetFilterByItem         `mapstructure:"name"`
+	Model         *modelTagRuleListGetFilterByItem        `mapstructure:"model"`
+	Enabled       *enabledTagRuleListGetFilterByItem      `mapstructure:"enabled"`
 }
 
 type TagRuleListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery     `mapstructure:"keyword"`
 	OrderBy  []TagRuleListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *TagRuleListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy TagRuleListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                `mapstructure:"fields"`
 }
 
@@ -15398,7 +16120,11 @@ func (s *TagRuleListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *TagRuleListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtTagRuleListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -15416,27 +16142,12 @@ func (s *TagRuleListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *TagRuleListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Name != nil {
 		items["name"] = s.FilterBy.Name
 	}
@@ -15831,21 +16542,21 @@ func (i *modelTagRuleSampleListGetFilterByItem) GetValue() any {
 }
 
 type TagRuleSampleListGetFilterBy struct {
-	CreatedAt     *createdAtTagRuleSampleListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeTagRuleSampleListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateTagRuleSampleListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtTagRuleSampleListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeTagRuleSampleListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateTagRuleSampleListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Name          *nameTagRuleSampleListGetFilterByItem          `mapstructure:"name"`
-	Model         *modelTagRuleSampleListGetFilterByItem         `mapstructure:"model"`
+	CreatedAt     createdAtTagRuleSampleListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeTagRuleSampleListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateTagRuleSampleListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtTagRuleSampleListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeTagRuleSampleListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateTagRuleSampleListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Name          *nameTagRuleSampleListGetFilterByItem         `mapstructure:"name"`
+	Model         *modelTagRuleSampleListGetFilterByItem        `mapstructure:"model"`
 }
 
 type TagRuleSampleListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery           `mapstructure:"keyword"`
 	OrderBy  []TagRuleSampleListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *TagRuleSampleListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy TagRuleSampleListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string                      `mapstructure:"fields"`
 }
 
@@ -15878,7 +16589,11 @@ func (s *TagRuleSampleListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *TagRuleSampleListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtTagRuleSampleListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -15896,27 +16611,12 @@ func (s *TagRuleSampleListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *TagRuleSampleListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Name != nil {
 		items["name"] = s.FilterBy.Name
 	}
@@ -16277,20 +16977,20 @@ func (i *nameTenantListGetFilterByItem) GetValue() any {
 }
 
 type TenantListGetFilterBy struct {
-	CreatedAt     *createdAtTenantListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeTenantListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateTenantListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtTenantListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeTenantListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateTenantListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Name          *nameTenantListGetFilterByItem          `mapstructure:"name"`
+	CreatedAt     createdAtTenantListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeTenantListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateTenantListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtTenantListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeTenantListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateTenantListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Name          *nameTenantListGetFilterByItem         `mapstructure:"name"`
 }
 
 type TenantListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery    `mapstructure:"keyword"`
 	OrderBy  []TenantListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *TenantListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy TenantListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string               `mapstructure:"fields"`
 }
 
@@ -16323,7 +17023,11 @@ func (s *TenantListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *TenantListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtTenantListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -16341,27 +17045,12 @@ func (s *TenantListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *TenantListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Name != nil {
 		items["name"] = s.FilterBy.Name
 	}
@@ -16775,23 +17464,23 @@ func (i *emailUserListGetFilterByItem) GetValue() any {
 }
 
 type UserListGetFilterBy struct {
-	CreatedAt     *createdAtUserListGetFilterByItem     `mapstructure:"createdAt"`
-	CreatedAtTime *createdAtTimeUserListGetFilterByItem `mapstructure:"createdAtTime"`
-	CreatedAtDate *createdAtDateUserListGetFilterByItem `mapstructure:"createdAtDate"`
-	UpdatedAt     *updatedAtUserListGetFilterByItem     `mapstructure:"updatedAt"`
-	UpdatedAtTime *updatedAtTimeUserListGetFilterByItem `mapstructure:"updatedAtTime"`
-	UpdatedAtDate *updatedAtDateUserListGetFilterByItem `mapstructure:"updatedAtDate"`
-	Active        *activeUserListGetFilterByItem        `mapstructure:"active"`
-	Username      *usernameUserListGetFilterByItem      `mapstructure:"username"`
-	NickleName    *nickleNameUserListGetFilterByItem    `mapstructure:"nickleName"`
-	Email         *emailUserListGetFilterByItem         `mapstructure:"email"`
+	CreatedAt     createdAtUserListGetFilterByItem     `mapstructure:"createdAt" binding:"required"`
+	CreatedAtTime createdAtTimeUserListGetFilterByItem `mapstructure:"createdAtTime" binding:"required"`
+	CreatedAtDate createdAtDateUserListGetFilterByItem `mapstructure:"createdAtDate" binding:"required"`
+	UpdatedAt     updatedAtUserListGetFilterByItem     `mapstructure:"updatedAt" binding:"required"`
+	UpdatedAtTime updatedAtTimeUserListGetFilterByItem `mapstructure:"updatedAtTime" binding:"required"`
+	UpdatedAtDate updatedAtDateUserListGetFilterByItem `mapstructure:"updatedAtDate" binding:"required"`
+	Active        *activeUserListGetFilterByItem       `mapstructure:"active"`
+	Username      *usernameUserListGetFilterByItem     `mapstructure:"username"`
+	NickleName    *nickleNameUserListGetFilterByItem   `mapstructure:"nickleName"`
+	Email         *emailUserListGetFilterByItem        `mapstructure:"email"`
 }
 
 type UserListGetSearchIn struct {
 	Pagination
 	Keyword  *utils.KeywordQuery  `mapstructure:"keyword"`
 	OrderBy  []UserListGetOrderBy `mapstructure:"orderBy"`
-	FilterBy *UserListGetFilterBy `mapstructure:"filterBy"`
+	FilterBy UserListGetFilterBy  `mapstructure:"filterBy"`
 	Fields   []string             `mapstructure:"fields"`
 }
 
@@ -16856,7 +17545,11 @@ func (s *UserListGetSearchIn) KeywordFields() []utils.KeywordField {
 
 func (s *UserListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 	items := make([]utils.OrderByItem, 0)
-	if s.OrderBy == nil {
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   createdAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		createdAtDefault := createdAtUserListGetOrderByItem(-1)
+		items = append(items, &createdAtDefault)
 		return items
 	}
 	for _, ord := range s.OrderBy {
@@ -16874,27 +17567,12 @@ func (s *UserListGetSearchIn) GetOrderBy() []utils.OrderByItem {
 
 func (s *UserListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	items := make(map[string]utils.FilterByItem)
-	if s.FilterBy == nil {
-		return items
-	}
-	if s.FilterBy.CreatedAt != nil {
-		items["createdAt"] = s.FilterBy.CreatedAt
-	}
-	if s.FilterBy.CreatedAtTime != nil {
-		items["createdAtTime"] = s.FilterBy.CreatedAtTime
-	}
-	if s.FilterBy.CreatedAtDate != nil {
-		items["createdAtDate"] = s.FilterBy.CreatedAtDate
-	}
-	if s.FilterBy.UpdatedAt != nil {
-		items["updatedAt"] = s.FilterBy.UpdatedAt
-	}
-	if s.FilterBy.UpdatedAtTime != nil {
-		items["updatedAtTime"] = s.FilterBy.UpdatedAtTime
-	}
-	if s.FilterBy.UpdatedAtDate != nil {
-		items["updatedAtDate"] = s.FilterBy.UpdatedAtDate
-	}
+	items["createdAt"] = &s.FilterBy.CreatedAt
+	items["createdAtTime"] = &s.FilterBy.CreatedAtTime
+	items["createdAtDate"] = &s.FilterBy.CreatedAtDate
+	items["updatedAt"] = &s.FilterBy.UpdatedAt
+	items["updatedAtTime"] = &s.FilterBy.UpdatedAtTime
+	items["updatedAtDate"] = &s.FilterBy.UpdatedAtDate
 	if s.FilterBy.Active != nil {
 		items["active"] = s.FilterBy.Active
 	}

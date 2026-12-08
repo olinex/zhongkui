@@ -115,15 +115,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtCapturerListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeCapturerListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateCapturerListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtCapturerListGetFilterByItem | - | - | - | - |
-| updatedAtTime | views.updatedAtTimeCapturerListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtCapturerListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeCapturerListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateCapturerListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtCapturerListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtDate | views.updatedAtDateCapturerListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeCapturerListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateCapturerListGetFilterByItem | 是 | required | - | - |
 | name | views.nameCapturerListGetFilterByItem | - | - | - | - |
 | version | views.versionCapturerListGetFilterByItem | - | - | - | - |
 

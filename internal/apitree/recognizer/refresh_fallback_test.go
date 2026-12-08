@@ -57,7 +57,7 @@ func runFallbackScenario(t *testing.T, disableWatcher bool) {
 		return current != nil && current.Batch == secondBatch
 	}), ShouldBeTrue)
 
-	result, err := engine.Match(newMatchedTransport("/orders/456"))
+	result, err := engine.Match(HTTP1Input(newMatchedTransport("/orders/456")))
 	So(err, ShouldBeNil)
 	So(result.Api, ShouldContainSubstring, "/orders/456")
 	So(result.Batch, ShouldEqual, secondBatch)

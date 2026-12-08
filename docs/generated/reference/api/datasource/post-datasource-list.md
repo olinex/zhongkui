@@ -119,15 +119,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtDatasourceListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeDatasourceListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateDatasourceListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtDatasourceListGetFilterByItem | - | - | - | - |
-| updatedAtTime | views.updatedAtTimeDatasourceListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtDatasourceListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeDatasourceListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateDatasourceListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtDatasourceListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtDate | views.updatedAtDateDatasourceListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeDatasourceListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateDatasourceListGetFilterByItem | 是 | required | - | - |
 | name | views.nameDatasourceListGetFilterByItem | - | - | - | - |
 | type | views.typeDatasourceListGetFilterByItem | - | - | - | - |
 | enabled | views.enabledDatasourceListGetFilterByItem | - | - | - | - |

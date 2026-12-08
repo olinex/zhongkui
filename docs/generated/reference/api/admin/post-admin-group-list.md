@@ -111,15 +111,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtGroupListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeGroupListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateGroupListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtGroupListGetFilterByItem | - | - | - | - |
-| updatedAtTime | views.updatedAtTimeGroupListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtGroupListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeGroupListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateGroupListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtGroupListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtDate | views.updatedAtDateGroupListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeGroupListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateGroupListGetFilterByItem | 是 | required | - | - |
 | name | views.nameGroupListGetFilterByItem | - | - | - | - |
 
 ### filterBy.createdAt（views.createdAtGroupListGetFilterByItem）

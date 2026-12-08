@@ -119,15 +119,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtAgentSkillListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeAgentSkillListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateAgentSkillListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtAgentSkillListGetFilterByItem | - | - | - | - |
-| updatedAtTime | views.updatedAtTimeAgentSkillListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtAgentSkillListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeAgentSkillListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateAgentSkillListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtAgentSkillListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtDate | views.updatedAtDateAgentSkillListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeAgentSkillListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateAgentSkillListGetFilterByItem | 是 | required | - | - |
 | keyword | views.keywordAgentSkillListGetFilterByItem | - | - | - | - |
 | source | views.sourceAgentSkillListGetFilterByItem | - | - | - | - |
 | enabled | views.enabledAgentSkillListGetFilterByItem | - | - | - | - |

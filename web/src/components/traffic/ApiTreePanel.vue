@@ -43,7 +43,8 @@ import type { ApiTreeChildrenOut, ApiTreeNode } from "@/apis/@types/traffic";
 import { apiTreeChildren } from "@/apis/traffic";
 import { getResponse } from "@/apis/base";
 import { useAppStore } from "@/stores/app";
-import { NODE_TYPE_METHOD } from "@/utils/apitree";
+import { isMethodNodeType } from "@/utils/apitree";
+import { EnumClass, ensureEnum } from "@/utils/enums";
 import i18n from "@/utils/i18n";
 
 // PRELOAD_MIN 预加载下限：一次首层加载或手动展开后，若本次新增的可见节点不足该值，
@@ -166,7 +167,11 @@ const loadChildren = async (parent: ApiTreeNode): Promise<ApiTreeNode[] | null> 
 // 方法节点的下级归属 API 元信息、改由右侧明细栏按需展示，不参与树内预加载
 const enqueueExpandable = (nodes: ApiTreeNode[], level: number, queue: PreloadItem[]): void => {
   for (const node of nodes) {
-    if (node.childsCount > 0 && node.nType !== NODE_TYPE_METHOD && !cache.value.has(node.id)) {
+    if (
+      node.childsCount > 0 &&
+      !isMethodNodeType(node.nType) &&
+      !cache.value.has(node.id)
+    ) {
       queue.push({ node, level });
     }
   }
@@ -282,7 +287,7 @@ const expandLayer = async (node: ApiTreeNode): Promise<void> => {
   const targets = collectVisible(node).filter(
     (item) =>
       item.node.childsCount > 0 &&
-      item.node.nType !== NODE_TYPE_METHOD &&
+      !isMethodNodeType(item.node.nType) &&
       !expanded.value.has(item.node.id),
   );
   let loads = 0;
@@ -323,7 +328,10 @@ watch(
   },
 );
 
-onMounted(() => {
-  void loadRoot();
+onMounted(async () => {
+  // 节点类型 / 值类型的文案与数值取值空间均由后端枚举类下发：先预取两个枚举类，
+  // 避免首帧按原始数值渲染 chip，同时保证结构性判断能解析出「方法节点」等符号名对应的数值
+  await Promise.all([ensureEnum(EnumClass.apiNodeType), ensureEnum(EnumClass.apiValueType)]);
+  await loadRoot();
 });
 </script>

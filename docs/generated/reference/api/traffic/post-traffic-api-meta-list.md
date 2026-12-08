@@ -41,6 +41,10 @@ API 元信息列表查询 - 分页查询当前租户在 head 快照中的 API �
       "action": "string",
       "value": "string"
     },
+    "protocol": {
+      "action": "string",
+      "value": "string"
+    },
     "method": {
       "action": "string",
       "value": "string"
@@ -108,10 +112,14 @@ API 元信息列表查询 - 分页查询当前租户在 head 快照中的 API �
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | id | views.idApiMetaListGetFilterByItem | - | - | - | - |
+| protocol | views.protocolApiMetaListGetFilterByItem | - | - | - | - |
 | method | views.methodApiMetaListGetFilterByItem | - | - | - | - |
 | api | views.apiApiMetaListGetFilterByItem | - | - | - | - |
 | hits | views.hitsApiMetaListGetFilterByItem | - | - | - | - |
 | createTime | views.createTimeApiMetaListGetFilterByItem | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | lastHitTime | views.lastHitTimeApiMetaListGetFilterByItem | - | - | - | - |
 
 ### filterBy.id（views.idApiMetaListGetFilterByItem）
@@ -120,6 +128,13 @@ API 元信息列表查询 - 分页查询当前租户在 head 快照中的 API �
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq | - | - |
 | value | string | - | - | - | - |
+
+### filterBy.protocol（views.protocolApiMetaListGetFilterByItem）
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
+| action | string | 是 | required,oneof=eq neq | - | - |
+| value | string | - | oneof=http1 http2 | - | - |
 
 ### filterBy.method（views.methodApiMetaListGetFilterByItem）
 
@@ -162,6 +177,7 @@ API 元信息列表查询 - 分页查询当前租户在 head 快照中的 API �
 | --- | --- | --- | --- | --- | --- |
 | id | serializer.HexUUID | - | - | - | - |
 | tenant | string | - | - | - | - |
+| protocol | string | - | - | - | - |
 | method | string | - | - | httpMethod：GET、POST、PUT、DELETE、PATCH、HEAD、OPTIONS、TRACE、CONNECT | - |
 | api | string | - | - | - | - |
 | hits | int64 | - | - | - | - |
@@ -179,6 +195,7 @@ API 元信息列表查询 - 分页查询当前租户在 head 快照中的 API �
 {
   "id": "",
   "tenant": "string",
+  "protocol": "string",
   "method": "GET",
   "api": "string",
   "hits": 0,

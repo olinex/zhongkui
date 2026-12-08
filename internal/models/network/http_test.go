@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -145,6 +146,28 @@ func TestNewHttpURIFileExt(t *testing.T) {
 			So(err, ShouldBeNil)
 			So(uri.FileExt, ShouldEqual, "")
 		})
+	})
+}
+
+// TestHttpTLSRemoved 守卫断言：network 包中不再声明 HttpTLS 类型。
+// 平台不做 TLS 解密、只采集 TLS 终结侧的明文，TLS 字段与类型已整体删除；
+// 该类型从未被 HttpTransport 嵌入，也无表列与消费方，此处以源码扫描防止其被重新引入。
+func TestHttpTLSRemoved(t *testing.T) {
+	Convey("network 包不应再声明 HttpTLS", t, func() {
+		entries, err := os.ReadDir(".")
+		So(err, ShouldBeNil)
+		scanned := 0
+		for _, entry := range entries {
+			name := entry.Name()
+			if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			source, err := os.ReadFile(name)
+			So(err, ShouldBeNil)
+			scanned++
+			SoMsg("network 包不应再出现 HttpTLS", strings.Contains(string(source), "HttpTLS"), ShouldBeFalse)
+		}
+		So(scanned, ShouldBeGreaterThan, 0)
 	})
 }
 

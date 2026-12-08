@@ -119,15 +119,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtTagRuleListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeTagRuleListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateTagRuleListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtTagRuleListGetFilterByItem | - | - | - | - |
-| updatedAtTime | views.updatedAtTimeTagRuleListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtTagRuleListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeTagRuleListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateTagRuleListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtTagRuleListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtDate | views.updatedAtDateTagRuleListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeTagRuleListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateTagRuleListGetFilterByItem | 是 | required | - | - |
 | name | views.nameTagRuleListGetFilterByItem | - | - | - | - |
 | model | views.modelTagRuleListGetFilterByItem | - | - | - | - |
 | enabled | views.enabledTagRuleListGetFilterByItem | - | - | - | - |
@@ -204,7 +204,7 @@
 | updatedAt | time.Time | - | - | - | - |
 | name | string | - | - | - | - |
 | description | string | - | - | - | - |
-| model | string | - | - | tagRuleModel：zhongkuisec.com/zhongkui/internal/models/network.HttpTransport | - |
+| model | string | - | - | tagRuleModel：zhongkuisec.com/zhongkui/internal/models/network.Http2Transport、zhongkuisec.com/zhongkui/internal/models/network.HttpTransport | - |
 | enabled | bool | - | - | - | - |
 
 ## 响应示例

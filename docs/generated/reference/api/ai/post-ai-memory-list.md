@@ -123,15 +123,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtAgentMemoryListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeAgentMemoryListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateAgentMemoryListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtAgentMemoryListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtAgentMemoryListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeAgentMemoryListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateAgentMemoryListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtAgentMemoryListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimeAgentMemoryListGetFilterByItem | - | - | - | - |
-| updatedAtDate | views.updatedAtDateAgentMemoryListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeAgentMemoryListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateAgentMemoryListGetFilterByItem | 是 | required | - | - |
 | keyword | views.keywordAgentMemoryListGetFilterByItem | - | - | - | - |
 | agentKind | views.agentKindAgentMemoryListGetFilterByItem | - | - | - | - |
 | kind | views.kindAgentMemoryListGetFilterByItem | - | - | - | - |

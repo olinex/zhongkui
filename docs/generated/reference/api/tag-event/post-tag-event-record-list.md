@@ -131,21 +131,21 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtTagEventRecordListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeTagEventRecordListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateTagEventRecordListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtTagEventRecordListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtTagEventRecordListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeTagEventRecordListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateTagEventRecordListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtTagEventRecordListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimeTagEventRecordListGetFilterByItem | - | - | - | - |
-| updatedAtDate | views.updatedAtDateTagEventRecordListGetFilterByItem | - | - | - | - |
-| detectedAt | views.detectedAtTagEventRecordListGetFilterByItem | - | - | - | - |
-| detectedAtTime | views.detectedAtTimeTagEventRecordListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeTagEventRecordListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateTagEventRecordListGetFilterByItem | 是 | required | - | - |
+| detectedAt | views.detectedAtTagEventRecordListGetFilterByItem | 是 | required | - | - |
+| detectedAtTime | views.detectedAtTimeTagEventRecordListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| detectedAtDate | views.detectedAtDateTagEventRecordListGetFilterByItem | - | - | - | - |
+| detectedAtDate | views.detectedAtDateTagEventRecordListGetFilterByItem | 是 | required | - | - |
 | ruleName | views.ruleNameTagEventRecordListGetFilterByItem | - | - | - | - |
 | status | views.statusTagEventRecordListGetFilterByItem | - | - | - | - |
 | matchAll | views.matchAllTagEventRecordListGetFilterByItem | - | - | - | - |

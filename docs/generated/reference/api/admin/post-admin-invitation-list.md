@@ -127,23 +127,23 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtInvitationListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeInvitationListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateInvitationListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtInvitationListGetFilterByItem | - | - | - | - |
-| updatedAtTime | views.updatedAtTimeInvitationListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtInvitationListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeInvitationListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateInvitationListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtInvitationListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtDate | views.updatedAtDateInvitationListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeInvitationListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateInvitationListGetFilterByItem | 是 | required | - | - |
 | groupName | views.groupNameInvitationListGetFilterByItem | - | - | - | - |
 | code | views.codeInvitationListGetFilterByItem | - | - | - | - |
-| expiresAt | views.expiresAtInvitationListGetFilterByItem | - | - | - | - |
-| usedAt | views.usedAtInvitationListGetFilterByItem | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| revokedAt | views.revokedAtInvitationListGetFilterByItem | - | - | - | - |
+| expiresAt | views.expiresAtInvitationListGetFilterByItem | 是 | required | - | - |
+| usedAt | views.usedAtInvitationListGetFilterByItem | 是 | required | - | - |
+| revokedAt | views.revokedAtInvitationListGetFilterByItem | 是 | required | - | - |
 
 ### filterBy.createdAt（views.createdAtInvitationListGetFilterByItem）
 

@@ -556,6 +556,7 @@ func MustInvokeViper(i do.Injector) *viper.Viper { ... }
 - **流量审计只读**：独立路由组 `/api/v1/traffic`，只读查询 raw 库（ClickHouse），强制入库时间范围（`created_at` 分区裁剪），`timestamp` 采集时间选填；加密字段以 base64 密文、S3 body 以对象键返回，明文查看走 `/api/v1/plaintext/crypto` 与 `/api/v1/plaintext/s3`。
 - **网络堆栈定位**：`network_stacks` 的 `payloadStartOffset` / `payloadEndOffset` 与 `HttpTransport.AppTailer` 的方向 offset 相交；堆栈以 `traceId` 关联。
 - **ClickHouse 过滤走跳过索引**：高基数字段 `bloom_filter(0.02) GRANULARITY 4`，低基数字段 `set(N) GRANULARITY 1`；不扩展 `ORDER BY`。
+- **协议与目标模型一一映射**：`http1` 对应 `network.HttpTransport`、`http2` 对应 `network.Http2Transport`。接口入参已包含协议时，统计或查询的模型范围由协议推导，不得再暴露与之重复的 `model` 入参。
 
 ### 动作接口批量化（Batch Operations）
 

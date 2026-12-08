@@ -6,18 +6,20 @@
 
 - [Constants](<#constants>)
 - [func DescribeConfig\(\) config.ConfigDescriptions](<#DescribeConfig>)
-- [func TenantValid\(tenant string\) bool](<#TenantValid>)
-- [func ToTransport\(transport \*network.HttpTransport\) \(\*apithttp.Transport, error\)](<#ToTransport>)
+- [func ToTransport\(input Input\) \(\*apithttp.Transport, error\)](<#ToTransport>)
 - [type Config](<#Config>)
   - [func ExtractConfig\(viper \*viper.Viper, validate \*validator.Validate\) \(\*Config, error\)](<#ExtractConfig>)
   - [func \(c \*Config\) Similarity\(\) \*apithttp.CompareSimilarityConfig](<#Config.Similarity>)
+- [type Input](<#Input>)
+  - [func HTTP1Input\(transport \*network.HttpTransport\) Input](<#HTTP1Input>)
+  - [func HTTP2Input\(transport \*network.Http2Transport\) Input](<#HTTP2Input>)
 - [type Learner](<#Learner>)
   - [func NewLearner\(core, raw \*database.DB, logger \*logging.Logger, cfg \*Config, recognizer \*Recognizer, client \*etcd.EtcdClient\) \*Learner](<#NewLearner>)
   - [func \(l \*Learner\) Learn\(ctx context.Context, triggerAt time.Time\) error](<#Learner.Learn>)
 - [type Recognizer](<#Recognizer>)
   - [func New\(cfg \*Config\) \*Recognizer](<#New>)
   - [func \(r \*Recognizer\) Current\(\) \*Snapshot](<#Recognizer.Current>)
-  - [func \(r \*Recognizer\) Match\(transport \*network.HttpTransport\) \(Result, error\)](<#Recognizer.Match>)
+  - [func \(r \*Recognizer\) Match\(input Input\) \(Result, error\)](<#Recognizer.Match>)
   - [func \(r \*Recognizer\) Replace\(snapshot \*Snapshot\)](<#Recognizer.Replace>)
 - [type Result](<#Result>)
 - [type Snapshot](<#Snapshot>)
@@ -46,23 +48,14 @@ func DescribeConfig() config.ConfigDescriptions
 
 DescribeConfig 返回 API 识别运行时配置的结构化描述信息。
 
-<a name="TenantValid"></a>
-## func [TenantValid](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/convert.go#L161>)
-
-```go
-func TenantValid(tenant string) bool
-```
-
-TenantValid 判断租户名是否满足 API 树学习与匹配的前置条件。 空租户无法归因到任何租户子树，也违反 API 元信息表的非空约束； 实时匹配与批次学习两个顶层入口在调用树之前各校验一次，树内部不再重复判断。
-
 <a name="ToTransport"></a>
-## func [ToTransport](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/convert.go#L120>)
+## func [ToTransport](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/convert.go#L207>)
 
 ```go
-func ToTransport(transport *network.HttpTransport) (*apithttp.Transport, error)
+func ToTransport(input Input) (*apithttp.Transport, error)
 ```
 
-ToTransport 把持久化的 HTTP 流量模型转换为 API 识别引擎的流量输入。 学习与实时匹配共用本函数，保证同一条流量在两侧得到一致的树结构； 调用方必须先通过 TenantValid 校验租户非空，本函数不再重复判断； 请求体/响应体在落库模型中以 S3 对象键存储，无法还原为结构体， 引擎亦不为其建树，故不参与转换。
+ToTransport 把引擎输入转换为 API 树可直接消费的流量结构。 学习与实时匹配共用本函数，保证同一条流量在两侧得到一致的树结构； 租户由采集入口与数据库约束保证非空，本函数不再校验； 请求体/响应体在落库模型中以 S3 对象键存储，无法还原为结构体， 引擎亦不为其建树，故不参与转换。
 
 <a name="Config"></a>
 ## type [Config](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/config.go#L24-L53>)
@@ -120,10 +113,60 @@ func (c *Config) Similarity() *apithttp.CompareSimilarityConfig
 
 Similarity 按配置构建 API 树的相似度比较配置。
 
-<a name="Learner"></a>
-## type [Learner](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/learner.go#L26-L39>)
+<a name="Input"></a>
+## type [Input](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/convert.go#L122-L145>)
 
-Learner 按小时批次学习 API 树。 一次学习完成：加载 head 快照树 → 追加该窗口内入库的 HTTP 流量 → 合并归纳 → 原子替换 head 并追加历史批次 → 刷新本实例快照 → 广播快照变更事件。 Learner 只应由 etcd 选主成功的调度器实例调用，保证树数据单写。
+Input 是 API 识别引擎的最小输入：一条流量中参与建树与匹配的字段集合。 h1（http\_transports）与 h2（http2\_transports）的落库模型分别经 HTTP1Input / HTTP2Input 适配成本结构后进入同一套算法，匹配与学习两侧共用 ToTransport， 保证同一条流量在两侧得到一致的树结构。 协议是 API 身份的一部分：同一路径模板在 http1 与 http2 下成为两个独立 API， 协议节点匹配失败即视为未识别，不跨协议回退。
+
+```go
+type Input struct {
+    // Tenant 流量所属租户；租户由采集入口与数据库约束保证非空，引擎不再重复校验
+    Tenant string
+    // Protocol 流量所属协议标识，取 apithttp.ProtocolHTTP1 或 apithttp.ProtocolHTTP2
+    Protocol string
+    // Method HTTP 请求方法，如 GET、POST
+    Method string
+    // Scheme 请求协议方案（http / https），缺失时由适配函数按服务端端口回退推断
+    Scheme string
+    // Host 主机名或 IP，h2 取 :authority 伪头
+    Host string
+    // Path 请求路径（不含查询串），为空按 "/" 处理
+    Path string
+    // Queries 查询参数，nil 表示无查询参数
+    Queries url.Values
+    // StatusCode 响应状态码，0 表示无响应（无法参与状态码层匹配）
+    StatusCode uint64
+    // ReqHeaderNames 请求头名，参与建树的名称集合节点
+    ReqHeaderNames []string
+    // RspHeaderNames 响应头名，参与建树的名称集合节点
+    RspHeaderNames []string
+    // ReqTime 请求发生时间，用于记录节点创建时间与最后命中时间
+    ReqTime time.Time
+}
+```
+
+<a name="HTTP1Input"></a>
+### func [HTTP1Input](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/convert.go#L149>)
+
+```go
+func HTTP1Input(transport *network.HttpTransport) Input
+```
+
+HTTP1Input 把 HTTP/1.x 落库模型适配为引擎输入。 协议固定填 http1；请求/响应头名由头宽表的非空字符串字段派生，与学习窗口读取的列同源。
+
+<a name="HTTP2Input"></a>
+### func [HTTP2Input](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/convert.go#L173>)
+
+```go
+func HTTP2Input(transport *network.Http2Transport) Input
+```
+
+HTTP2Input 把明文 HTTP/2 落库模型适配为引擎输入。 协议固定填 http2；:authority 等价于 h1 的 Host，:scheme 缺失时按端口回退推断， 查询参数与 h1 同形（同名参数为数组的 JSON），按同一规则解析。 h2 的头/尾是任意键且可重复的有序 JSON 列，h1 的头宽表范式不成立，且学习侧读库拿不到明文头名， 为使学习与匹配两侧口径一致，头名不参与 h2 的建树特征。
+
+<a name="Learner"></a>
+## type [Learner](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/learner.go#L34-L48>)
+
+Learner 按小时批次学习 API 树。 一次学习完成：加载 head 快照树 → 依次追加该窗口内的 HTTP/1.x 与 HTTP/2 流量 → 合并归纳 → 原子替换 head 并追加历史批次 → 刷新本实例快照 → 广播快照变更事件。 Learner 只应由 etcd 选主成功的调度器实例调用，保证树数据单写。
 
 ```go
 type Learner struct {
@@ -132,7 +175,7 @@ type Learner struct {
 ```
 
 <a name="NewLearner"></a>
-### func [NewLearner](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/learner.go#L43-L49>)
+### func [NewLearner](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/learner.go#L52-L58>)
 
 ```go
 func NewLearner(core, raw *database.DB, logger *logging.Logger, cfg *Config, recognizer *Recognizer, client *etcd.EtcdClient) *Learner
@@ -141,7 +184,7 @@ func NewLearner(core, raw *database.DB, logger *logging.Logger, cfg *Config, rec
 NewLearner 创建 API 树学习器。 core 为 head 快照所在库（PostgreSQL），raw 为流量与历史批次所在库（ClickHouse）。
 
 <a name="Learner.Learn"></a>
-### func \(\*Learner\) [Learn](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/learner.go#L66>)
+### func \(\*Learner\) [Learn](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/learner.go#L75>)
 
 ```go
 func (l *Learner) Learn(ctx context.Context, triggerAt time.Time) error
@@ -149,10 +192,10 @@ func (l *Learner) Learn(ctx context.Context, triggerAt time.Time) error
 
 Learn 以 triggerAt 所在小时为目标批次执行一次学习。 head 快照已推进到目标批次或更晚时直接跳过（幂等，可安全重试）。
 
-树以 head 快照为唯一权威来源：直接加载 head，追加窗口内的流量， 合并归纳后原子替换 head；head 为空时从空树开始，不回放历史批次。 历史批次表只保留短期关联与审计用途，写入失败不影响本次学习结果。
+树以 head 快照为唯一权威来源：直接加载 head 并在此基础上继续学习，head 为空时从空树开始， 不回放历史批次；追加窗口内的流量、合并归纳后原子替换 head。 历史批次表只保留短期关联与审计用途，写入失败不影响本次学习结果。
 
 <a name="Recognizer"></a>
-## type [Recognizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/recognizer.go#L39-L44>)
+## type [Recognizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/recognizer.go#L38-L43>)
 
 Recognizer 持有当前 API 树快照，并把 HTTP 流量匹配到树中已有的 API。 匹配路径只读取快照，不加锁；快照由 SnapshotRefresher 原子替换。
 
@@ -163,7 +206,7 @@ type Recognizer struct {
 ```
 
 <a name="New"></a>
-### func [New](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/recognizer.go#L47>)
+### func [New](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/recognizer.go#L46>)
 
 ```go
 func New(cfg *Config) *Recognizer
@@ -172,7 +215,7 @@ func New(cfg *Config) *Recognizer
 New 按配置创建 API 识别器。
 
 <a name="Recognizer.Current"></a>
-### func \(\*Recognizer\) [Current](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/recognizer.go#L60>)
+### func \(\*Recognizer\) [Current](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/recognizer.go#L59>)
 
 ```go
 func (r *Recognizer) Current() *Snapshot
@@ -181,16 +224,16 @@ func (r *Recognizer) Current() *Snapshot
 Current 返回当前快照，未加载时返回 nil。
 
 <a name="Recognizer.Match"></a>
-### func \(\*Recognizer\) [Match](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/recognizer.go#L69>)
+### func \(\*Recognizer\) [Match](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/recognizer.go#L68>)
 
 ```go
-func (r *Recognizer) Match(transport *network.HttpTransport) (Result, error)
+func (r *Recognizer) Match(input Input) (Result, error)
 ```
 
-Match 把一条 HTTP 流量匹配到当前快照中的 API。 快照未加载、流量字段不足、树中无匹配或相似度低于阈值时返回未识别结果 （Batch 仍为快照批次）；仅当流量无法转换为引擎输入时返回错误。 无租户的流量无法归因到任何租户子树，直接返回未识别结果而不报错， 避免流水线对数据规范问题逐条告警。
+Match 把一条流量的最小输入匹配到当前快照中的 API。 输入由 h1 / h2 各自的适配函数（HTTP1Input / HTTP2Input）构造， 协议是 API 身份的一部分，树中无对应协议子树即视为未识别，不跨协议回退。 快照未加载、流量字段不足、树中无匹配或相似度低于阈值时返回未识别结果 （Batch 仍为快照批次）；仅当流量无法转换为引擎输入时返回错误。
 
 <a name="Recognizer.Replace"></a>
-### func \(\*Recognizer\) [Replace](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/recognizer.go#L55>)
+### func \(\*Recognizer\) [Replace](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/recognizer.go#L54>)
 
 ```go
 func (r *Recognizer) Replace(snapshot *Snapshot)
@@ -199,7 +242,7 @@ func (r *Recognizer) Replace(snapshot *Snapshot)
 Replace 原子替换当前快照。 传入 nil 表示清空快照（后续匹配一律返回未识别结果）。
 
 <a name="Result"></a>
-## type [Result](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/recognizer.go#L26-L35>)
+## type [Result](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/recognizer.go#L25-L34>)
 
 Result 是一条流量的 API 识别结果。 未识别时 ApiID/Api 为零值、Confidence 为 0，但 Batch 仍记录 本次识别所依据的快照批次，便于排查“为何未识别”。 识别到的 API 方法与流量自身的 Method 恒等，不再单独返回。
 
@@ -217,7 +260,7 @@ type Result struct {
 ```
 
 <a name="Snapshot"></a>
-## type [Snapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/recognizer.go#L15-L20>)
+## type [Snapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/recognizer.go#L14-L19>)
 
 Snapshot 是一份不可变的 API 树快照，由识别方原子读取、刷新方整体替换。 持有者约定：快照一旦发布不再被修改，刷新必须构造新的树后整体替换， 从而让匹配路径无锁读取，且不会观察到半更新的树。
 

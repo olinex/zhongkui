@@ -51,16 +51,11 @@ type DimensionListOut struct {
 // 保留 180 天）：先按 租户 + 模型 + 维度 + 保留窗口 过滤并依维度值 item 分组聚合出
 // 命中次数与首末命中时间，再以该派生表为外层复用统一搜索条件（过滤 / 关键词 / 排序 / 分页）与字段投影。
 // 维度取值须为已注册维度，由必选过滤字段 FilterBy.Dimension 给出（绑定阶段 oneof 校验），
-// 指纹 / API 等页面只是同一接口的不同 dimension 调用。
+// 模型范围由可选过滤字段 FilterBy.Model 给出（缺省 h1，未注册模型直接 400），
+// 指纹 / API 等页面只是同一接口的不同 dimension + model 调用。
 // 租户是唯一数据隔离依据：只取自 X-Tenant 中间件，与搜索条件恒为 AND，
 // 请求体中的任何筛选参数都无法覆盖或放宽该约束。
 func DimensionListGet(c *gin.Context, deps views.Deps) {
-	// 租户是唯一数据隔离依据：只取自 X-Tenant 中间件，请求体中的同名字段被忽略
-	tenant, ok := middlewares.RequireTenant(c)
-	if !ok {
-		return
-	}
-
 	// 初始化通用维度列表搜索参数：dimension 为必选过滤字段，默认值（分页等）在此统一设置
 	var in views.DimensionListGetSearchIn
 	if err := defaults.Set(&in); err != nil {
@@ -74,21 +69,27 @@ func DimensionListGet(c *gin.Context, deps views.Deps) {
 		return
 	}
 
-	// 默认按命中次数倒序：未指定排序时仍给出稳定顺序，避免分页结果随引擎返回顺序漂移
-	if len(in.OrderBy) == 0 {
-		in.OrderBy = append(in.OrderBy, views.DimensionListGetOrderBy{Name: "hits", Order: -1})
+	// 租户是唯一数据隔离依据：只取自 X-Tenant 中间件，请求体中的同名字段被忽略
+	tenant, ok := middlewares.RequireTenant(c)
+	if !ok {
+		return
 	}
+
+	// 统计模型范围：filterBy.model 为必选过滤字段（binding 已保证非空且已注册），
+	// 该条件同时作为派生表的统计范围，故外层过滤列必须由子查询投影出来
+	model := in.FilterBy.Model.Value
 
 	// 维度由必选过滤字段给出（FilterBy.Dimension，绑定阶段已用 oneof 限定为已注册维度）
 	dimension := in.FilterBy.Dimension.Value
 
 	// 子查询：在 180 天保留窗口内按 租户 + 模型 + 维度 过滤后依维度值分组，
-	// 聚合命中次数与首末命中时间；维度先于聚合过滤，避免对其余维度做无用分组
+	// 聚合命中次数与首末命中时间；维度先于聚合过滤，避免对其余维度做无用分组。
+	// model 只用于限定统计范围，同时投影进派生表，供外层 filterBy.model 条件引用（未声明投影时不含该列）
 	raw := deps.Raw.Database(c)
 	sub := raw.Table((&tag.DimensionSumming{}).TableName()).
-		Select("dimension, item, SUM(hits) AS hits, MIN(first_minute) AS first_seen, MAX(last_minute) AS last_seen").
-		Where("tenant = ? AND model = ? AND dimension = ? AND day >= ?", tenant, tagSummingsModel, dimension, dimensionSummarySince()).
-		Group("dimension, item")
+		Select("model, dimension, item, SUM(hits) AS hits, MIN(first_minute) AS first_seen, MAX(last_minute) AS last_seen").
+		Where("tenant = ? AND model = ? AND dimension = ? AND day >= ?", tenant, model, dimension, dimensionSummarySince()).
+		Group("model, dimension, item")
 
 	// 外层以聚合派生表为数据源：过滤 / 关键词 / 排序 / 分页与字段投影均作用于派生表列
 	outer := raw.Table("(?) AS dim", sub)
@@ -127,6 +128,9 @@ func DimensionListGet(c *gin.Context, deps views.Deps) {
 type DimensionSummaryIn struct {
 	// Dimensions 需要汇总的维度列表（如 fpTcpClientSig / fpTcpServerSig / api）
 	Dimensions []string `json:"dimensions" binding:"max=64,unique,dive,oneof=api fpTcpClientSig fpTcpServerSig"`
+	// Model 统计的模型范围（tagengine 注册的目标模型类型键），缺省由 default 标签回落 HttpTransport（h1）；
+	// 取值由 tagRuleModel 枚举类约束，未注册模型在绑定阶段直接 400
+	Model string `json:"model" binding:"omitempty,enum=tagRuleModel" default:"zhongkuisec.com/zhongkui/internal/models/network.HttpTransport"`
 }
 
 // DimensionSummaryItemOut 定义单个维度的汇总计数。
@@ -157,19 +161,28 @@ type dimensionSummaryRow struct {
 
 // DimensionSummaryGet 处理通用维度汇总查询。
 // 只发一条对 dimension_summings 的按维度分组聚合：维度值数用 uniqExact(item) 去重计数、
-// 命中次数为 SUM(hits)，并固定附加当前租户、HttpTransport 模型与 180 天保留窗口条件。
+// 命中次数为 SUM(hits)，并固定附加当前租户、可选模型范围（缺省 HttpTransport，即 h1）
+// 与 180 天保留窗口条件。
 // 未指定 dimensions 时汇总全部已注册维度；无数据时返回空列表，不视为错误。
 func DimensionSummaryGet(c *gin.Context, deps views.Deps) {
+	var in DimensionSummaryIn
+	// 先应用 default 标签（如 model 缺省 h1），再绑定请求体
+	if err := defaults.Set(&in); err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
+	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
+		response.CreateBadBodyError(err).AbortWithGinH(c)
+		return
+	}
+
 	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
 
-	var in DimensionSummaryIn
-	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
-		response.CreateBadBodyError(err).AbortWithGinH(c)
-		return
-	}
+	// 模型范围：未传时已由 default 标签回落 h1，未注册模型已在绑定阶段被 enum 校验拒绝
+	model := in.Model
 
 	// 维度已由绑定阶段的 oneof 校验；未指定时取全部已注册维度
 	dimensions := in.Dimensions
@@ -183,7 +196,7 @@ func DimensionSummaryGet(c *gin.Context, deps views.Deps) {
 		return
 	}
 
-	// 表名取自模型；维度已由 oneof 限定，其余条件全部走占位符绑定
+	// 表名取自模型；维度已由 oneof 限定，模型与其余条件全部走占位符绑定
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(dimensions)), ",")
 	query := fmt.Sprintf(`
 SELECT dimension, uniqExact(item) AS items, SUM(hits) AS hits
@@ -192,7 +205,7 @@ WHERE tenant = ? AND model = ? AND dimension IN (%s) AND day >= ?
 GROUP BY dimension`, (&tag.DimensionSumming{}).TableName(), placeholders)
 
 	args := make([]any, 0, len(dimensions)+3)
-	args = append(args, tenant, tagSummingsModel)
+	args = append(args, tenant, model)
 	for _, dimension := range dimensions {
 		args = append(args, dimension)
 	}

@@ -11,15 +11,32 @@ import (
 	"time"
 
 	// 项目内部
+	apithttp "zhongkuisec.com/zhongkui/internal/apitree/http"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 )
 
 const (
 	// tagSummingsTable 标签命中聚合表：按 租户 + 分钟 + 模型 + 维度 + 维度值 + 标签组合 汇总命中次数。
 	tagSummingsTable = "tag_summings"
-	// tagSummingsModel 标签聚合的模型键：标签统计只涉及 HTTP 传输产生的标签。
+	// tagSummingsModel 标签聚合的缺省模型键（HTTP/1.x 传输模型）：
+	// 统计入参未传 model 时由结构体 default 标签回落该值，
+	// dimension/list 的 filterBy.model 未传时同样以它作为统计范围；
+	// 保持既有调用方（h1 页面与指纹页）行为不变。
 	tagSummingsModel = "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport"
+	// tagSummingsModelHTTP2 明文 HTTP/2 流量对应的模型键：与 apithttp.ProtocolHTTP2 一一映射。
+	tagSummingsModelHTTP2 = "zhongkuisec.com/zhongkui/internal/models/network.Http2Transport"
 )
+
+// resolveProtocolTagModel 按协议推导统计的目标模型类型键（tagengine 注册的目标模型类型键）。
+// 协议与目标模型一一映射：http1 / 空协议 → HttpTransport，http2 → Http2Transport；
+// 空协议按 http1 处理，保持既有调用方（不传协议）的行为不变。
+// 协议取值的合法性由入参的 oneof 绑定校验保证，这里不再做拒绝分支。
+func resolveProtocolTagModel(protocol string) string {
+	if protocol == apithttp.ProtocolHTTP2 {
+		return tagSummingsModelHTTP2
+	}
+	return tagSummingsModel
+}
 
 // TagCountOut 定义单个标签的命中次数。
 type TagCountOut struct {
@@ -91,10 +108,12 @@ func tagBucketMinutes(from, to time.Time) int {
 
 // scanTagBuckets 按「租户 + 模型 + 维度 + 维度值 + 时间窗口」扫描标签聚合表，
 // 返回本次统计使用的时间桶大小与「时间桶 × 标签」命中行。
+// model 为 tagengine 注册的目标模型类型键（h1 / h2），由调用方按协议推导（见 resolveProtocolTagModel）后传入，
+// 使两种协议的标签统计互不混入。
 // 标签经 ARRAY JOIN 展开后按「时间桶 × 标签」聚合：词云对标签跨桶求和，
 // 热力图对桶跨标签求和，两侧共用同一份扫描结果，保证口径一致。
 // 桶大小只来自 tagBucketMinutes 的固定枚举，其余条件全部走占位符绑定。
-func scanTagBuckets(db *database.DB, tenant, dimension, item string, from, to time.Time) (int, []tagBucketTagRow, error) {
+func scanTagBuckets(db *database.DB, tenant, model, dimension, item string, from, to time.Time) (int, []tagBucketTagRow, error) {
 	bucket := tagBucketMinutes(from, to)
 	query := fmt.Sprintf(`
 SELECT toStartOfInterval(minute, INTERVAL %d MINUTE) AS bucket, tag, SUM(cnt) AS total
@@ -106,7 +125,7 @@ GROUP BY bucket, tag`, bucket, tagSummingsTable)
 
 	rows := make([]tagBucketTagRow, 0)
 	if err := db.Raw(query,
-		tenant, tagSummingsModel, dimension, item,
+		tenant, model, dimension, item,
 		database.ToUTCDatetime64(from, 6),
 		database.ToUTCDatetime64(to, 6),
 	).Scan(&rows).Error; err != nil {

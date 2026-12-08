@@ -16,7 +16,8 @@
 
 ```json
 {
-  "dimensions": ["string"]
+  "dimensions": ["string"],
+  "model": "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport"
 }
 ```
 
@@ -25,6 +26,7 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | dimensions | []string | - | max=64,unique,dive,oneof=api fpTcpClientSig fpTcpServerSig | - | - |
+| model | string | - | omitempty,enum=tagRuleModel | - | zhongkuisec.com/zhongkui/internal/models/network.HttpTransport |
 
 ## 出参
 

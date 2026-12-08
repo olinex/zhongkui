@@ -2491,6 +2491,9 @@ other = "Plain text"
 [enum.tagRuleModel.httpTransport]
 other = "HTTP Transport"
 
+[enum.tagRuleModel.http2Transport]
+other = "HTTP/2 Transport"
+
 # Tag event dimension (enum class tagEventDimension, from the dimension constants
 # declared in models/tag)
 [enum.tagEventDimension.fpTcpClientSig]
@@ -3434,3 +3437,127 @@ other = "Periodic report generation"
 
 [enum.taskType."periodic-report:run:cleanup"]
 other = "Periodic report lifecycle cleanup"
+
+# API tree node types (enum class apiNodeType, owned by internal/apitree/http).
+# The frontend resolves labels and colors by symbolic key, and resolves the key to
+# its numeric value before making structural comparisons.
+[enum.apiNodeType.root]
+other = "Root"
+
+[enum.apiNodeType.tenant]
+other = "Tenant"
+
+[enum.apiNodeType.endpoint]
+other = "Endpoint"
+
+[enum.apiNodeType.segment]
+other = "Path Segment"
+
+[enum.apiNodeType.protocol]
+other = "Protocol"
+
+[enum.apiNodeType.method]
+other = "Method"
+
+[enum.apiNodeType.query]
+other = "Query Parameters"
+
+[enum.apiNodeType.reqHeader]
+other = "Request Headers"
+
+[enum.apiNodeType.statusCode]
+other = "Status Code"
+
+[enum.apiNodeType.rspHeader]
+other = "Response Headers"
+
+# API tree node value types (enum class apiValueType, owned by internal/apitree/http).
+# Labels are identical to the backend MatchLabel output (e.g. "<fix>", "<int>") so that
+# they read the same as the API path template.
+[enum.apiValueType.fix]
+other = "<fix>"
+
+[enum.apiValueType.md5]
+other = "<md5>"
+
+[enum.apiValueType.sha1]
+other = "<sha1>"
+
+[enum.apiValueType.sha256]
+other = "<sha256>"
+
+[enum.apiValueType.hex]
+other = "<hex>"
+
+[enum.apiValueType.uuid]
+other = "<uuid>"
+
+[enum.apiValueType.base32]
+other = "<base32>"
+
+[enum.apiValueType.base64]
+other = "<base64>"
+
+[enum.apiValueType.date]
+other = "<date>"
+
+[enum.apiValueType.datetime]
+other = "<datetime>"
+
+[enum.apiValueType.yearQuarter]
+other = "<year_quarter>"
+
+[enum.apiValueType.yearWeek]
+other = "<year_week>"
+
+[enum.apiValueType.country]
+other = "<country>"
+
+[enum.apiValueType.language]
+other = "<language>"
+
+[enum.apiValueType.currency]
+other = "<currency>"
+
+[enum.apiValueType.script]
+other = "<script>"
+
+[enum.apiValueType.locale]
+other = "<locale>"
+
+[enum.apiValueType.filenameExtension]
+other = "<filename_extension>"
+
+[enum.apiValueType.slug]
+other = "<slug>"
+
+[enum.apiValueType.empty]
+other = "<empty>"
+
+[enum.apiValueType.nil]
+other = "<nil>"
+
+[enum.apiValueType.bool]
+other = "<bool>"
+
+[enum.apiValueType.int]
+other = "<int>"
+
+[enum.apiValueType.float]
+other = "<float>"
+
+[enum.apiValueType.string]
+other = "<str>"
+
+[enum.apiValueType.unknown]
+other = "<unknown>"
+
+# API protocol identifiers (enum class apiProtocol, owned by internal/apitree/http).
+# Both key and value are the identifier strings (http1 / http2, i.e. the values stored
+# in the protocol column); this is the single source of protocol labels, so the
+# frontend resolves them through the enum registry instead of keeping its own copy.
+[enum.apiProtocol.http1]
+other = "HTTP/1.x"
+
+[enum.apiProtocol.http2]
+other = "HTTP/2"

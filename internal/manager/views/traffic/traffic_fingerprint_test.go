@@ -17,13 +17,18 @@ import (
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
+	"zhongkuisec.com/zhongkui/internal/models/network"
 	"zhongkuisec.com/zhongkui/internal/models/tag"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/testdb"
+	"zhongkuisec.com/zhongkui/internal/tagengine"
 )
 
 // 设备指纹标签统计接口的测试路由。
 const fingerprintStatsPath = "/traffic/fingerprint/tag-stats"
+
+// http2TagModel 是明文 HTTP/2 传输模型的 tagengine 类型键，即统计接口 model 入参的 h2 取值。
+var http2TagModel = tagengine.MustTypeKey(&network.Http2Transport{})
 
 // newTrafficRawRouter 创建仅注入本地化与租户的空白测试引擎，供各只读接口测试按需绑定路由。
 func newTrafficRawRouter(tenant string) *gin.Engine {
@@ -59,12 +64,29 @@ func doTrafficPost(r *gin.Engine, path string, body any) *httptest.ResponseRecor
 	return w
 }
 
+// decodeResponseCode 解析响应的业务码，用于断言 400 业务错误的具体错误码。
+func decodeResponseCode(w *httptest.ResponseRecorder) int {
+	var resp struct {
+		Code int `json:"code"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		panic("failed to decode response code: " + err.Error())
+	}
+	return resp.Code
+}
+
 // seedDimensionSumming 向 raw 库 tag_summings 落一条聚合行，由物化视图同步写入 dimension_summings。
 func seedDimensionSumming(rawDB *database.DB, tenant string, dimension tag.Dimension, item string, minute time.Time, tags []string, cnt uint) {
+	seedDimensionSummingWithModel(rawDB, tenant, tagSummingsModel, dimension, item, minute, tags, cnt)
+}
+
+// seedDimensionSummingWithModel 向 raw 库 tag_summings 落一条指定模型键的聚合行，
+// 用于构造 h1 / h2 两个模型的维度与标签统计样本。
+func seedDimensionSummingWithModel(rawDB *database.DB, tenant, model string, dimension tag.Dimension, item string, minute time.Time, tags []string, cnt uint) {
 	row := &tag.TagSumming{
 		Tenant:    tenant,
 		Minute:    minute,
-		Model:     tagSummingsModel,
+		Model:     model,
 		Dimension: string(dimension),
 		Item:      item,
 		Cnt:       cnt,
@@ -104,6 +126,8 @@ func TestFingerprintTagStats(t *testing.T) {
 		seedDimensionSumming(rawDB, "tenant-a", tag.DimensionFPTcpServerSig, "sig-shared", from.Add(5*time.Minute), []string{"A"}, 50)
 		// tenant-b 同签名同维度，用于验证租户隔离
 		seedDimensionSumming(rawDB, "tenant-b", tag.DimensionFPTcpClientSig, "sig-shared", from.Add(5*time.Minute), []string{"A"}, 100)
+		// tenant-a h2 模型：与 h1 同维度同签名串，用于验证 model 缺省等价 h1、显式 h2 时不混入 h1
+		seedDimensionSummingWithModel(rawDB, "tenant-a", http2TagModel, tag.DimensionFPTcpClientSig, "sig-shared", from.Add(5*time.Minute), []string{"A"}, 7)
 
 		r := setupFingerprintTestRouter(rawDB, "tenant-a")
 		statsBody := func(extra map[string]any) map[string]any {
@@ -211,6 +235,31 @@ func TestFingerprintTagStats(t *testing.T) {
 				"timestampFrom": to.Add(-31 * 24 * time.Hour).Format(time.RFC3339),
 			}))
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
+		})
+
+		Convey("缺省 model 等价显式 h1 模型", func() {
+			byDefault := doTrafficPost(r, fingerprintStatsPath, statsBody(nil))
+			explicit := doTrafficPost(r, fingerprintStatsPath, statsBody(map[string]any{"model": tagSummingsModel}))
+			So(byDefault.Code, ShouldEqual, http.StatusOK)
+			So(explicit.Code, ShouldEqual, http.StatusOK)
+			So(decodeFingerprintStats(explicit).Cloud, ShouldResemble, decodeFingerprintStats(byDefault).Cloud)
+			So(decodeFingerprintStats(explicit).Heatmap.Total, ShouldEqual, decodeFingerprintStats(byDefault).Heatmap.Total)
+		})
+
+		Convey("显式 h2 model 只统计 h2 标签，不混入 h1", func() {
+			w := doTrafficPost(r, fingerprintStatsPath, statsBody(map[string]any{"model": http2TagModel}))
+			So(w.Code, ShouldEqual, http.StatusOK)
+			stats := decodeFingerprintStats(w)
+			So(stats.Cloud.Tags, ShouldHaveLength, 1)
+			So(stats.Cloud.Tags[0].Tag, ShouldEqual, "A")
+			So(stats.Cloud.Tags[0].Count, ShouldEqual, 7)
+			So(stats.Heatmap.Total, ShouldEqual, 7)
+		})
+
+		Convey("未注册 model 按绑定校验拒绝（400）", func() {
+			w := doTrafficPost(r, fingerprintStatsPath, statsBody(map[string]any{"model": "unknown.Model"}))
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			So(decodeResponseCode(w), ShouldEqual, response.CodeBadBody)
 		})
 	})
 }

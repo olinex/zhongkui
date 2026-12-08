@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"reflect"
 	"strings"
+	"time"
 
 	apithttp "zhongkuisec.com/zhongkui/internal/apitree/http"
 	"zhongkuisec.com/zhongkui/internal/models/network"
@@ -70,7 +71,7 @@ func gormColumnOf(field reflect.StructField) string {
 	return ""
 }
 
-// learnerQueryColumns 是批次学习窗口查询的列：匹配所需的基础字段 + 全部字符串头列。
+// learnerQueryColumns 是 h1 批次学习窗口查询的列：匹配所需的基础字段 + 全部字符串头列。
 // 头列由 headerColumns 从模型标签推导，与 headerNames 的头名集合同源；
 // 早期实现只硬编码了 6 个头列，学习侧的头名集合因此远少于实时匹配侧（内存全量头），
 // 同一 API 的相似度被结构性地压低。
@@ -112,52 +113,125 @@ func decodeQueries(raw []byte) url.Values {
 	return url.Values(queries)
 }
 
-// ToTransport 把持久化的 HTTP 流量模型转换为 API 识别引擎的流量输入。
-// 学习与实时匹配共用本函数，保证同一条流量在两侧得到一致的树结构；
-// 调用方必须先通过 TenantValid 校验租户非空，本函数不再重复判断；
-// 请求体/响应体在落库模型中以 S3 对象键存储，无法还原为结构体，
-// 引擎亦不为其建树，故不参与转换。
-func ToTransport(transport *network.HttpTransport) (*apithttp.Transport, error) {
+// Input 是 API 识别引擎的最小输入：一条流量中参与建树与匹配的字段集合。
+// h1（http_transports）与 h2（http2_transports）的落库模型分别经 HTTP1Input / HTTP2Input
+// 适配成本结构后进入同一套算法，匹配与学习两侧共用 ToTransport，
+// 保证同一条流量在两侧得到一致的树结构。
+// 协议是 API 身份的一部分：同一路径模板在 http1 与 http2 下成为两个独立 API，
+// 协议节点匹配失败即视为未识别，不跨协议回退。
+type Input struct {
+	// Tenant 流量所属租户；租户由采集入口与数据库约束保证非空，引擎不再重复校验
+	Tenant string
+	// Protocol 流量所属协议标识，取 apithttp.ProtocolHTTP1 或 apithttp.ProtocolHTTP2
+	Protocol string
+	// Method HTTP 请求方法，如 GET、POST
+	Method string
+	// Scheme 请求协议方案（http / https），缺失时由适配函数按服务端端口回退推断
+	Scheme string
+	// Host 主机名或 IP，h2 取 :authority 伪头
+	Host string
+	// Path 请求路径（不含查询串），为空按 "/" 处理
+	Path string
+	// Queries 查询参数，nil 表示无查询参数
+	Queries url.Values
+	// StatusCode 响应状态码，0 表示无响应（无法参与状态码层匹配）
+	StatusCode uint64
+	// ReqHeaderNames 请求头名，参与建树的名称集合节点
+	ReqHeaderNames []string
+	// RspHeaderNames 响应头名，参与建树的名称集合节点
+	RspHeaderNames []string
+	// ReqTime 请求发生时间，用于记录节点创建时间与最后命中时间
+	ReqTime time.Time
+}
+
+// HTTP1Input 把 HTTP/1.x 落库模型适配为引擎输入。
+// 协议固定填 http1；请求/响应头名由头宽表的非空字符串字段派生，与学习窗口读取的列同源。
+func HTTP1Input(transport *network.HttpTransport) Input {
 	if transport == nil {
-		return nil, errors.New("apitree recognizer: nil transport")
+		return Input{}
 	}
-	scheme := transport.Scheme
-	if scheme == "" {
-		// origin-form 请求可能缺少 scheme，按端口回退推断
-		if transport.ServerPort == 443 {
-			scheme = "https"
-		} else {
-			scheme = "http"
-		}
-	}
-	if transport.Host == "" {
-		return nil, errors.New("apitree recognizer: empty host, cannot recognize api")
-	}
-	path := transport.Path
-	if path == "" {
-		path = "/"
-	}
-	parsed, err := url.Parse(fmt.Sprintf(`%s://%s%s`, scheme, transport.Host, path))
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	if queries := decodeQueries(transport.Queries); len(queries) > 0 {
-		parsed.RawQuery = queries.Encode()
-	}
-	return &apithttp.Transport{
+	return Input{
 		Tenant:         transport.Tenant,
+		Protocol:       apithttp.ProtocolHTTP1,
 		Method:         transport.Method,
-		UrlParsed:      parsed,
+		Scheme:         inferScheme(transport.Scheme, uint16(transport.ServerPort)),
+		Host:           transport.Host,
+		Path:           transport.Path,
+		Queries:        decodeQueries(transport.Queries),
 		StatusCode:     uint64(transport.RspStatusCode),
 		ReqHeaderNames: headerNames(&transport.HttpRequestHeaders, reqHeaderNames),
 		RspHeaderNames: headerNames(&transport.HttpResponseHeaders, rspHeaderNames),
 		ReqTime:        transport.Timestamp,
-	}, nil
+	}
 }
 
-// TenantValid 判断租户名是否满足 API 树学习与匹配的前置条件。
-// 空租户无法归因到任何租户子树，也违反 API 元信息表的非空约束；
-// 实时匹配与批次学习两个顶层入口在调用树之前各校验一次，树内部不再重复判断。
-func TenantValid(tenant string) bool {
-	return tenant != ""
+// HTTP2Input 把明文 HTTP/2 落库模型适配为引擎输入。
+// 协议固定填 http2；:authority 等价于 h1 的 Host，:scheme 缺失时按端口回退推断，
+// 查询参数与 h1 同形（同名参数为数组的 JSON），按同一规则解析。
+// h2 的头/尾是任意键且可重复的有序 JSON 列，h1 的头宽表范式不成立，且学习侧读库拿不到明文头名，
+// 为使学习与匹配两侧口径一致，头名不参与 h2 的建树特征。
+func HTTP2Input(transport *network.Http2Transport) Input {
+	if transport == nil {
+		return Input{}
+	}
+	return Input{
+		Tenant:     transport.Tenant,
+		Protocol:   apithttp.ProtocolHTTP2,
+		Method:     transport.Method,
+		Scheme:     inferScheme(transport.Scheme, uint16(transport.ServerPort)),
+		Host:       transport.Authority,
+		Path:       transport.Path,
+		Queries:    decodeQueries(transport.Queries),
+		StatusCode: uint64(transport.RspStatusCode),
+		ReqTime:    transport.Timestamp,
+	}
+}
+
+// inferScheme 在流量缺少 scheme 时按端口回退推断：443 视为 https，其余视为 http。
+// origin-form 的 h1 请求与缺失 :scheme 伪头的 h2 流都可能为空。
+func inferScheme(scheme string, serverPort uint16) string {
+	if scheme != "" {
+		return scheme
+	}
+	if serverPort == 443 {
+		return "https"
+	}
+	return "http"
+}
+
+// ToTransport 把引擎输入转换为 API 树可直接消费的流量结构。
+// 学习与实时匹配共用本函数，保证同一条流量在两侧得到一致的树结构；
+// 租户由采集入口与数据库约束保证非空，本函数不再校验；
+// 请求体/响应体在落库模型中以 S3 对象键存储，无法还原为结构体，
+// 引擎亦不为其建树，故不参与转换。
+func ToTransport(input Input) (*apithttp.Transport, error) {
+	if input.Host == "" {
+		return nil, errors.New("apitree recognizer: empty host, cannot recognize api")
+	}
+	// scheme 的端口回退已在适配函数内完成，此处仅兜底空值
+	scheme := input.Scheme
+	if scheme == "" {
+		scheme = "http"
+	}
+	path := input.Path
+	if path == "" {
+		path = "/"
+	}
+	parsed, err := url.Parse(fmt.Sprintf(`%s://%s%s`, scheme, input.Host, path))
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	if len(input.Queries) > 0 {
+		parsed.RawQuery = input.Queries.Encode()
+	}
+	return &apithttp.Transport{
+		Tenant:         input.Tenant,
+		Protocol:       input.Protocol,
+		Method:         input.Method,
+		UrlParsed:      parsed,
+		StatusCode:     input.StatusCode,
+		ReqHeaderNames: input.ReqHeaderNames,
+		RspHeaderNames: input.RspHeaderNames,
+		ReqTime:        input.ReqTime,
+	}, nil
 }

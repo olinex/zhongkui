@@ -102,6 +102,7 @@ func (t *Tree) DumpHead(ctx context.Context, db *database.DB, batchSize int) (no
 			return &api.HttpApiMetaHead{
 				Batch:       meta.Batch,
 				Tenant:      meta.Tenant,
+				Protocol:    meta.Protocol,
 				ID:          meta.ID,
 				Method:      meta.Method,
 				Api:         meta.Api,

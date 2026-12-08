@@ -3,8 +3,8 @@
 //
 // RegisterRoutes 注册 /api/v1/traffic 原始流量审计接口路由。
 // 只读查询 raw 库（ClickHouse）中的原始流量数据。
-// 三种数据类型（ipv4-tcp / ipv6-tcp / http-transport）的数据结构与业务逻辑差异较大，
-// 拆分为三组独立路由各自演进；认证 / RBAC / raw 库 / S3 / 租户等公共中间件挂在父组上继承。
+// 四种数据类型（ipv4-tcp / ipv6-tcp / http-transport / http2-transport）的数据结构与业务逻辑差异较大，
+// 拆分为多组独立路由各自演进；认证 / RBAC / raw 库 / S3 / 租户等公共中间件挂在父组上继承。
 // 每组仅提供：
 //   - POST /list      分页查询流量全字段（payload/body 已转存 S3，单条返回字节量可控）
 //   - POST /detail    按中间件租户 + id 查询单条全字段记录（行详情/收藏样例/堆栈下钻用）
@@ -135,6 +135,38 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 				Domain:    "traffic",
 				Intent:    "查询某条流量关联的网络协议栈",
 				Entities:  []string{"network_stacks"},
+				Access:    capability.AccessRead,
+				Invokable: true,
+			}),
+		)
+	}
+
+	// ========== 明文 HTTP/2 流：/api/v1/traffic/http2-transport ==========
+	{
+		http2TransportGroup := trafficGroup.Group("/http2-transport")
+		// 流量列表查询 - 分页查询明文 HTTP/2 流全字段
+		http2TransportGroup.POST("/list", views.Bind(deps, Http2TransportListGet))
+		// 流量列表元信息
+		views.RegisterListApi[*views.Http2TransportListGetSearchIn, *Http2TransportListGetListItemOut](http2TransportGroup, "/list", "流量列表查询 - 分页查询明文 HTTP/2 流全字段",
+			views.WithCapability(views.CapabilityMeta{
+				ID:        "traffic.http2.list",
+				Domain:    "traffic",
+				Intent:    "查询明文 HTTP/2（h2c）流量列表（按时间、authority、路径、方法、状态码等筛选）",
+				Entities:  []string{"http2_transports"},
+				Access:    capability.AccessRead,
+				Invokable: true,
+			}),
+		)
+		// 行详情查询 - 按中间件租户 + id 返回单条全字段记录
+		http2TransportGroup.POST("/detail", views.Bind(deps, Http2TransportDetailGet))
+		// 行详情元信息
+		views.RegisterApi(http2TransportGroup, "/detail", "行详情查询 - 按中间件租户 + id 返回单条明文 HTTP/2 流全字段记录",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[Http2TransportDetailGetIn](), views.WithBodyOutput[Http2TransportListGetListItemOut]()),
+			views.WithCapability(views.CapabilityMeta{
+				ID:        "traffic.http2.detail",
+				Domain:    "traffic",
+				Intent:    "查看单条明文 HTTP/2 流的全字段详情",
+				Entities:  []string{"http2_transports"},
 				Access:    capability.AccessRead,
 				Invokable: true,
 			}),

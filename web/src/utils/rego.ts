@@ -18,6 +18,10 @@ export interface RegoValidationError {
 export const HTTP_TRANSPORT_MODEL_KEY =
   "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport";
 
+/** 明文 HTTP/2 传输输入文档所注册的模型类型键。 */
+export const HTTP2_TRANSPORT_MODEL_KEY =
+  "zhongkuisec.com/zhongkui/internal/models/network.Http2Transport";
+
 /** 编辑器自动补全提供的常用 Rego 关键字。 */
 export const REGO_KEYWORDS = [
   "package",

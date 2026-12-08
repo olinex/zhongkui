@@ -18,6 +18,7 @@
 {
   "dimension": "string",
   "item": "string",
+  "model": "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
   "timestampFrom": "1970-01-01T00:00:00Z",
   "timestampTo": "1970-01-01T00:00:00Z",
   "tag": "string",
@@ -31,7 +32,11 @@
 | --- | --- | --- | --- | --- | --- |
 | dimension | string | 是 | required,oneof=fpTcpClientSig fpTcpServerSig | - | - |
 | item | string | 是 | required,max=1024 | - | - |
+| model | string | - | omitempty,enum=tagRuleModel | - | zhongkuisec.com/zhongkui/internal/models/network.HttpTransport |
 | timestampFrom | time.Time | 是 | required | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | timestampTo | time.Time | 是 | required,gtfield=TimestampFrom,maxTimeSpan=TimestampFrom 720h | - | - |
 | tag | string | - | - | - | - |
 | limit | int | 是 | required,min=1,max=200 | - | - |

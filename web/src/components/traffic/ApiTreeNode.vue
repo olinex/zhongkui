@@ -18,6 +18,14 @@
       />
       <span v-else class="api-tree-placeholder" />
 
+      <!-- 协议层节点（http1 / http2）只做分组：以分组图标与路径段节点区分，
+           协议不属于 API 路径，也不对应任何流量记录 -->
+      <v-icon
+        v-if="isProtocol"
+        icon="mdi-layers-outline"
+        size="x-small"
+        class="api-tree-group-icon text-on-surface-variant"
+      />
       <span class="font-mono text-body-medium text-break">{{ displayKey }}</span>
       <v-chip size="x-small" variant="tonal" :color="typeColor">{{ typeLabel }}</v-chip>
       <v-chip
@@ -141,10 +149,11 @@
 <script setup lang="ts" name="api-tree-node">
 import type { ApiTreeNode } from "@/apis/@types/traffic";
 import {
-  NODE_TYPE_ENDPOINT,
-  NODE_TYPE_METHOD,
-  NODE_TYPE_SEGMENT,
-  VALUE_TYPE_FIX,
+  isEndpointNodeType,
+  isFixedValueType,
+  isMethodNodeType,
+  isProtocolNodeType,
+  isSegmentNodeType,
   nodeDisplayKey,
   nodeTypeColor,
   nodeTypeLabel,
@@ -178,7 +187,11 @@ const emits = defineEmits<{
 const TOOLTIP_MAX_WIDTH = 300;
 
 // isMethod 当前节点是否为方法节点：方法节点与元信息行一一对应。
-const isMethod = computed<boolean>(() => props.node.nType === NODE_TYPE_METHOD);
+const isMethod = computed<boolean>(() => isMethodNodeType(props.node.nType));
+
+// isProtocol 当前节点是否为协议层节点：协议层是 API 身份的分组层，
+// 展示上与路径段节点区分，且不参与 API 路径累加
+const isProtocol = computed<boolean>(() => isProtocolNodeType(props.node.nType));
 
 // displayKey 节点展示键：内置集合节点翻译为可读名称，其余节点直接展示 key
 const displayKey = computed<string>(() => nodeDisplayKey(props.node.key));
@@ -190,20 +203,24 @@ const typeColor = computed<string>(() => nodeTypeColor(props.node.nType));
 // valueTypeMeta 数据类型标签与展示色
 const valueTypeMeta = computed(() => valueTypeMetaOf(props.node.vType));
 
-// showValueType 固定值类型（V_FIX）的 key 即字面值，数据类型 chip 无额外信息量，省略展示
-const showValueType = computed<boolean>(() => props.node.vType !== VALUE_TYPE_FIX);
+// showValueType 固定值类型（fix）的 key 即字面值，数据类型 chip 无额外信息量，省略展示
+const showValueType = computed<boolean>(() => !isFixedValueType(props.node.vType));
 
 // apiSegmentLabel 路径段在 API 标识中的展示：固定段取原始值，动态段取值类型标签（与后端 matchLabel 一致）
 const apiSegmentLabel = computed<string>(() =>
-  props.node.vType === VALUE_TYPE_FIX ? props.node.key : valueTypeMetaOf(props.node.vType).label,
+  isFixedValueType(props.node.vType) ? props.node.key : valueTypeMetaOf(props.node.vType).label,
 );
 
-// childAPIPath 传给子节点的 API 路径（不含端点）：端点为起点，路径段逐级追加
+// childAPIPath 传给子节点的 API 路径（不含端点）：端点为起点，路径段逐级追加；
+// 协议层节点只是分组，协议不属于 API 路径，原样透传
 const childAPIPath = computed<string>(() => {
-  if (props.node.nType === NODE_TYPE_ENDPOINT) {
+  if (isProtocol.value) {
+    return props.apiPath;
+  }
+  if (isEndpointNodeType(props.node.nType)) {
     return "";
   }
-  if (props.node.nType === NODE_TYPE_SEGMENT) {
+  if (isSegmentNodeType(props.node.nType)) {
     return props.apiPath ? `${props.apiPath}/${apiSegmentLabel.value}` : apiSegmentLabel.value;
   }
   return props.apiPath;

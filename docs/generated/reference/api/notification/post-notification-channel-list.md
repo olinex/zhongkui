@@ -119,15 +119,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtNotificationChannelListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeNotificationChannelListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateNotificationChannelListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtNotificationChannelListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtNotificationChannelListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeNotificationChannelListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateNotificationChannelListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtNotificationChannelListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimeNotificationChannelListGetFilterByItem | - | - | - | - |
-| updatedAtDate | views.updatedAtDateNotificationChannelListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeNotificationChannelListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateNotificationChannelListGetFilterByItem | 是 | required | - | - |
 | name | views.nameNotificationChannelListGetFilterByItem | - | - | - | - |
 | type | views.typeNotificationChannelListGetFilterByItem | - | - | - | - |
 

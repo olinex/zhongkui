@@ -7,9 +7,11 @@
 //
 // API 树的层级结构为：
 //
-//	根节点(ROOT) -> 租户节点(TENANT) -> 端点节点(ENDPOINT) -> 段节点(SEGMENT) -> 方法节点(METHOD) -> 状态码节点(STATUS_CODE)
+//	根节点(ROOT) -> 租户节点(TENANT) -> 端点节点(ENDPOINT) -> 段节点(SEGMENT) -> 协议节点(PROTOCOL)
+//	-> 方法节点(METHOD) -> 状态码节点(STATUS_CODE)
 //
 // 状态码节点之下是三类名称集合节点：URL 查询参数名(QUERY)、请求头名(REQ_HEADER)、响应头名(RSP_HEADER)。
+// 协议节点把协议并入 API 身份：同一路径模板在 HTTP/1.x 与 HTTP/2 下各自成为独立 API。
 // 租户节点是根节点下的一级分区：每个租户拥有并只访问自己的子树，
 // 任意一层匹配失败即视为未识别，不跨租户回退。
 //
@@ -155,9 +157,10 @@ func (t *Tree) Merge(cfg *CompareSimilarityConfig) error {
 //  1. 在根节点的子节点中按流量租户匹配租户节点，未命中即视为未识别，不回退到其它租户
 //  2. 从 URL 提取端点（endpoint），在租户节点的子节点中匹配端点节点
 //  3. 将 URL Path 按斜杠分隔为段，逐段匹配段节点
-//  4. 匹配 HTTP 方法节点
-//  5. 匹配响应状态码节点
-//  6. 从状态码节点开始，创建一个完整的输入节点，计算其聚类特征，
+//  4. 在段节点下按流量协议匹配协议节点，未命中即视为未识别，不跨协议回退
+//  5. 匹配 HTTP 方法节点
+//  6. 匹配响应状态码节点
+//  7. 从状态码节点开始，创建一个完整的输入节点，计算其聚类特征，
 //     与树中已有的状态码节点进行相似度比较
 //
 // 租户为空的流量无法归因到任何租户子树，直接返回零值。
@@ -197,6 +200,11 @@ func (t *Tree) matchTransport(tran *Transport, cfg *CompareSimilarityConfig) (no
 			}
 		}
 	}
+	if _, _, currentNode := prevNode.matchChild(N_PROTOCOL, tran.protocolKey()); currentNode == nil {
+		return
+	} else {
+		prevNode = currentNode
+	}
 	if _, _, currentNode := prevNode.matchChild(N_METHOD, tran.Method); currentNode == nil {
 		return
 	} else {
@@ -228,8 +236,8 @@ func (t *Tree) matchTransport(tran *Transport, cfg *CompareSimilarityConfig) (no
 // MatchTransport 尝试将一条 HTTP 流量匹配到 API 树中已有的 API。
 //
 // 匹配流程：
-//  1. 从根节点出发，按租户 -> 端点 -> 路径段 -> HTTP 方法 -> 状态码的层级逐级匹配
-//  2. 如果在任意层级匹配失败（含租户不在树中），返回的 meta 为 nil，similarity 为 0，same 为 false
+//  1. 从根节点出发，按租户 -> 端点 -> 路径段 -> 协议 -> HTTP 方法 -> 状态码的层级逐级匹配
+//  2. 如果在任意层级匹配失败（含租户不在树中、树中无对应协议子树），返回的 meta 为 nil，similarity 为 0，same 为 false
 //  3. 如果在状态码层级匹配成功，会基于当前流量构建一个完整的状态码子树，
 //     计算其与树中已有状态码节点的加权相似度
 //
@@ -261,11 +269,12 @@ func (t *Tree) MatchTransport(tran *Transport, cfg *CompareSimilarityConfig) (me
 //  1. 匹配或创建租户节点
 //  2. 提取端点，在租户节点下匹配或创建端点节点
 //  3. 逐段匹配或创建段节点
-//  4. 匹配或创建方法节点
-//  5. 匹配或创建状态码节点
-//  6. 匹配或创建查询参数名集合节点
-//  7. 匹配或创建请求头名集合节点
-//  8. 匹配或创建响应头名集合节点
+//  4. 在最后一段下匹配或创建协议节点（路径为空时挂在端点节点下）
+//  5. 匹配或创建方法节点
+//  6. 匹配或创建状态码节点
+//  7. 匹配或创建查询参数名集合节点
+//  8. 匹配或创建请求头名集合节点
+//  9. 匹配或创建响应头名集合节点
 //
 // 租户为空的流量不符合数据规范，直接跳过、不创建任何节点（包括租户节点）。
 //
@@ -316,6 +325,16 @@ func (t *Tree) appendTransport(tran *Transport) error {
 				prevNode = node
 			}
 		}
+	}
+	if _, rawStr, node := prevNode.matchChild(N_PROTOCOL, tran.protocolKey()); node == nil {
+		protocolNode := newProtocolNode(prevNode, tran.protocolKey(), tran.ReqTime)
+		if err := prevNode.setChild(protocolNode); err != nil {
+			return errors.WithStack(err)
+		}
+		prevNode = protocolNode
+	} else {
+		node.setVariant(rawStr, tran.ReqTime)
+		prevNode = node
 	}
 	if _, rawStr, node := prevNode.matchChild(N_METHOD, tran.Method); node == nil {
 		methodNode := newMethodNode(prevNode, tran.Method, tran.ReqTime)
@@ -411,7 +430,8 @@ func (t *Tree) GenerateNode(c chan<- *Node) error {
 //   - ID: 方法节点的唯一标识
 //   - Method: HTTP 方法名（如 GET、POST）
 //   - Tenant: 该 API 所属租户
-//   - Api: 完整的 API 路径模板（如 "/api/<int>/users"），不包含租户段
+//   - Protocol: 该 API 所属协议（http1 / http2）
+//   - Api: 完整的 API 路径模板（如 "/api/<int>/users"），不包含租户段与协议段
 //   - Hits: 命中次数
 //   - StatusCodes: 该 API 的所有响应状态码列表
 //   - CreateTime/LastHitTime: 创建和最后命中时间

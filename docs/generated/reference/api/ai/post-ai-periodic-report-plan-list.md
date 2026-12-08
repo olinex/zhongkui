@@ -115,15 +115,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtPeriodicReportPlanListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimePeriodicReportPlanListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDatePeriodicReportPlanListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtPeriodicReportPlanListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtPeriodicReportPlanListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimePeriodicReportPlanListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDatePeriodicReportPlanListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtPeriodicReportPlanListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimePeriodicReportPlanListGetFilterByItem | - | - | - | - |
-| updatedAtDate | views.updatedAtDatePeriodicReportPlanListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimePeriodicReportPlanListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDatePeriodicReportPlanListGetFilterByItem | 是 | required | - | - |
 | keyword | views.keywordPeriodicReportPlanListGetFilterByItem | - | - | - | - |
 | enabled | views.enabledPeriodicReportPlanListGetFilterByItem | - | - | - | - |
 

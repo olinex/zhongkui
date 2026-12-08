@@ -1459,6 +1459,9 @@ CREATE INDEX IF NOT EXISTS idx_http_api_nodes_head_type_key
 CREATE TABLE IF NOT EXISTS http_api_meta_head (
     batch INTEGER NOT NULL,
     tenant VARCHAR(64) NOT NULL CHECK (tenant <> ''),
+    -- protocol 是该 API 所属协议标识（http1 / http2）：协议是 API 身份的一部分，
+    -- 同一路径模板在两种协议下各占一行，命中与状态码互不混合。
+    protocol VARCHAR(16) NOT NULL,
     id UUID NOT NULL,
     method VARCHAR(16) NOT NULL CHECK (method <> ''),
     api TEXT NOT NULL CHECK (api <> ''),
@@ -1470,9 +1473,10 @@ CREATE TABLE IF NOT EXISTS http_api_meta_head (
 
 COMMENT ON COLUMN http_api_meta_head.batch IS 'the hour batch the API meta belongs to';
 COMMENT ON COLUMN http_api_meta_head.tenant IS 'the tenant the API meta belongs to';
+COMMENT ON COLUMN http_api_meta_head.protocol IS 'the protocol of the API: http1 for HTTP/1.x and http2 for HTTP/2';
 COMMENT ON COLUMN http_api_meta_head.id IS 'the id of the API meta';
 COMMENT ON COLUMN http_api_meta_head.method IS 'the HTTP method of the API';
-COMMENT ON COLUMN http_api_meta_head.api IS 'the API path';
+COMMENT ON COLUMN http_api_meta_head.api IS 'the API path template (with endpoint, without protocol)';
 COMMENT ON COLUMN http_api_meta_head.hits IS 'the hit count of the API';
 COMMENT ON COLUMN http_api_meta_head.status_codes IS 'the response status codes of the API, stored as a JSON array';
 COMMENT ON COLUMN http_api_meta_head.create_time IS 'the time the API meta is created';
@@ -1481,8 +1485,10 @@ COMMENT ON COLUMN http_api_meta_head.last_hit_time IS 'the time of the last hit 
 CREATE INDEX IF NOT EXISTS idx_http_api_meta_head_batch ON http_api_meta_head (batch);
 CREATE INDEX IF NOT EXISTS idx_http_api_meta_head_api ON http_api_meta_head (api);
 -- 标签统计接口按「tenant 等值 + id 等值」点查元信息以解析标签聚合维度值，唯一索引避免快照表顺序扫描；
+-- protocol 进入唯一键是因为同一路径模板在两种协议下各有独立元信息（同一 id 属于唯一协议）。
 -- staging 由下方 LIKE ... INCLUDING ALL 继承同名索引，交换表名后读路径仍可用。
-CREATE UNIQUE INDEX IF NOT EXISTS uq_http_api_meta_head_tenant_id ON http_api_meta_head (tenant, id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_http_api_meta_head_tenant_protocol_id
+    ON http_api_meta_head (tenant, protocol, id);
 
 -- staging 与 head 同构：写入期间读方只访问 head，staging 没有读者，可安全先 TRUNCATE；
 -- 写完后用一个只含 ALTER TABLE RENAME 的短事务交换两张表，读者最多被阻塞毫秒级。

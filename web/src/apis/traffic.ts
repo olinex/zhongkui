@@ -5,7 +5,7 @@ import { BackendDataType } from "@/types";
 import type { FieldMeta, MetaOut } from "@/components/@types/meta";
 import type { SearchIn } from "@/components/@types/table";
 import { fieldRenderTypeOfMeta } from "@/utils/meta";
-import { HTTP_TRANSPORT_MODEL_KEY } from "@/utils/rego";
+import { HTTP2_TRANSPORT_MODEL_KEY, HTTP_TRANSPORT_MODEL_KEY } from "@/utils/rego";
 import type {
   ApiMetaTagStatsIn,
   ApiTreeChildrenIn,
@@ -83,6 +83,7 @@ export async function trafficFieldTypesOf(
 // 仅登记 tagengine 已注册模型，未登记类型不显示收藏入口
 export const TrafficModelKeys: Partial<Record<TrafficType, string>> = {
   "http-transport": HTTP_TRANSPORT_MODEL_KEY,
+  "http2-transport": HTTP2_TRANSPORT_MODEL_KEY,
 };
 
 // trafficTypeFromModelKey 目标模型类型键 → 流量类型（TrafficModelKeys 的逆映射）；
@@ -192,7 +193,8 @@ export function fingerprintTagStats(data: FingerprintTagStatsIn): AxiosPromise {
   return request.post("/traffic/fingerprint/tag-stats", data);
 }
 
-// dimensionSummary 通用维度汇总：按维度返回维度值数量与命中总次数
-export function dimensionSummary(dimensions: string[]): AxiosPromise {
-  return request.post("/traffic/dimension/summary", { dimensions });
+// dimensionSummary 通用维度汇总：按维度返回维度值数量与命中总次数；
+// model 为统计范围的目标模型类型键，h2 场景传 h2 模型键，h1 保持缺省不传
+export function dimensionSummary(dimensions: string[], model?: string): AxiosPromise {
+  return request.post("/traffic/dimension/summary", { dimensions, model });
 }

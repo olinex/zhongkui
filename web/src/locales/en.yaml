@@ -32,6 +32,7 @@ navbar:
     ipv4Tcp: IPv4 TCP
     ipv6Tcp: IPv6 TCP
     httpTransport: HTTP Transport
+    http2Transport: HTTP/2 Transport
     apiAggregation: API Aggregation
     fingerprint: Device Fingerprints
   tagEvent:
@@ -1208,6 +1209,90 @@ model:
       rspHdrXRunTime: Response Header X-Runtime
       rspHdrContentMd5: Response Header Content-MD5
       rspExtraHeaders: Response Headers (not covered by wide table)
+  http2Transport:
+    name: HTTP/2 Transport
+    field:
+      id: ID
+      # Base audit columns
+      tenant: Tenant
+      timestamp: Capture Time
+      createdAt: Ingestion Time
+      sessionID: Session ID
+      traceID: Trace ID
+      capture: Capturer
+      version: Version
+      # Connection level
+      clientIp: Client IP
+      clientPort: Client Port
+      clientIsn: Client Initial Sequence Number
+      serverIp: Server IP
+      serverPort: Server Port
+      serverIsn: Server Initial Sequence Number
+      ipVersion: IP Version
+      tcpStreamID: TCP Stream ID
+      # Stream level
+      streamId: Stream ID
+      parentStreamId: Parent Stream ID
+      isPush: Server Push
+      weight: Priority Weight
+      exclusive: Exclusive
+      reqEndStream: Request Ended
+      rspEndStream: Response Ended
+      rstErrorCode: RST_STREAM Error Code
+      goawayLastStreamId: GOAWAY Last Stream ID
+      goawayErrorCode: GOAWAY Error Code
+      # Request
+      method: Request Method
+      scheme: Scheme
+      authority: Authority
+      path: Path
+      url: Request URL
+      queries: Query Parameters
+      fileExt: File Extension
+      reqHeaders: Request Headers
+      reqTrailers: Request Trailers
+      reqBody: Request Body
+      reqBodyHash: Request Body Hash
+      reqBodyLength: Request Body Length
+      reqBodySkipped: Request Body Skipped
+      # Response
+      rspStatusCode: Response Status Code
+      rspHeaders: Response Headers
+      rspTrailers: Response Trailers
+      rspBody: Response Body
+      rspBodyHash: Response Body Hash
+      rspBodyLength: Response Body Length
+      rspBodySkipped: Response Body Skipped
+      # Timing
+      reqStart: Request Start Time
+      reqEnd: Request End Time
+      rspStart: Response Start Time
+      rspEnd: Response End Time
+      reqDurationMs: Request Duration (ms)
+      rspDurationMs: Response Duration (ms)
+      ttfbMs: Time To First Byte (ms)
+      durationMs: Transaction Duration (ms)
+      timingValid: Timing Valid
+      # Frame statistics
+      frameCount: Total Frames
+      dataFrameCount: DATA Frames
+      headerBlockCount: Header Blocks
+      clientSettings: Client SETTINGS Summary
+      serverSettings: Server SETTINGS Summary
+      # API recognition
+      api: API Path Template
+      apiID: API ID
+      apiConfidence: API Recognition Confidence
+      apiBatch: API Tree Batch
+      # TCP fingerprint
+      fpTcpClientOs: Client OS Fingerprint
+      fpTcpClientOsQuality: Client OS Fingerprint Confidence
+      fpTcpClientSig: Client Fingerprint Signature
+      fpTcpServerOs: Server OS Fingerprint
+      fpTcpServerOsQuality: Server OS Fingerprint Confidence
+      fpTcpServerSig: Server Fingerprint Signature
+      fpTcpMtu: TCP MTU
+      tags: Tags
   networkStack:
     name: Network Stack
     field:
@@ -1483,6 +1568,7 @@ model:
     field:
       id: ID
       tenant: Tenant
+      protocol: Protocol
       method: Method
       api: API
       hits: Hits
@@ -1754,17 +1840,6 @@ apiAggregation:
     spreadUniform: Even
     spreadBalanced: Fairly Even
     spreadDispersed: Dispersed
-  # nodeType node type names: keys map 1:1 to the backend nType (1~9)
-  nodeType:
-    root: Root
-    tenant: Tenant
-    endpoint: Endpoint
-    segment: Path Segment
-    method: Method
-    query: Query Params
-    reqHeader: Request Header
-    statusCode: Status Code
-    rspHeader: Response Header
 # Device fingerprint page: client / server fingerprint signature aggregation, summary cards
 # and the per-signature tag statistics dialog
 fingerprint:

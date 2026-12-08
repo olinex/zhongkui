@@ -67,6 +67,7 @@ import type { FingerprintDimension, TagStatsQuery } from "@/apis/@types/traffic"
 import type { ItemActions, SearchIn } from "@/components/@types/table";
 import { useAppStore } from "@/stores/app";
 import i18n from "@/utils/i18n";
+import { HTTP_TRANSPORT_MODEL_KEY } from "@/utils/rego";
 
 // FingerprintTab 两个 tab 的标识：客户端 / 服务端指纹签名
 type FingerprintTab = "client" | "server";
@@ -108,14 +109,18 @@ const defaultOrderBy: SortItem[] = [{ key: "hits", order: "desc" }];
 // projectFields 字段投影：列表仅返回可见列 + 行操作依赖的维度值字段（该列被隐藏时行操作仍可用）
 const projectFields = (visible: string[]): string[] => ["item", ...visible];
 
-// listRequestOf 列表请求包装：维度是接口的必选过滤字段，在统一查询载荷的
-// filterBy 中以等值条件注入各自维度（与页面上的其它筛选条件保持 AND）
+// listRequestOf 列表请求包装：维度与模型都是接口的必选过滤字段，在统一查询载荷的
+// filterBy 中以等值条件注入（与页面上的其它筛选条件保持 AND）
 const listRequestOf =
   (dimension: FingerprintDimension) =>
   (req: SearchIn): AxiosPromise =>
     dimensionListGet({
       ...req,
-      filterBy: { ...req.filterBy, dimension: { action: "eq", value: dimension } },
+      filterBy: {
+        ...req.filterBy,
+        dimension: { action: "eq", value: dimension },
+        model: { action: "eq", value: HTTP_TRANSPORT_MODEL_KEY },
+      },
     });
 
 // clientListRequest / serverListRequest 两个 tab 的列表请求，仅维度取值不同

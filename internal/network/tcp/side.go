@@ -508,6 +508,29 @@ func (s *Side[P]) UpdateComsumed() (consumed, startPayloadOffset, endPayloadOffs
 	return consumed, startPayloadOffset, endPayloadOffset, startTimestamp, endTimestamp, ok
 }
 
+// TimestampAt 返回该方向载荷字节偏移 offset 所在 TCP 包的捕获时间。
+// offset 等于流尾（最后一个载荷边界值）时返回最后一个包的捕获时间，因为该偏移紧随末包之后、
+// 语义上仍属于流尾时刻；offset 超出流尾或尚无载荷包时返回 false。
+// 供连接级探测器按帧/消息边界查询时序，只读，受 tailerMu 保护。
+func (s *Side[P]) TimestampAt(offset uint64) (time.Time, bool) {
+	s.tailerMu.Lock()
+	defer s.tailerMu.Unlock()
+	index := s.findIndex(offset)
+	if index < 0 || index >= len(s.CaptureTimestampOffsets) {
+		return time.Time{}, false
+	}
+	return s.CaptureTimestampOffsets[index], true
+}
+
+// ConsumedOffset 返回该方向「下一个待解析字节」在载荷流中的偏移，即已被解析器取走的字节数。
+//
+// 口径与 UpdateComsumed 一致：已从环形缓冲区读入 bufio 的累计字节数减去仍滞留于 bufio 的字节数，
+// 只依赖读取侧自身状态，不受写侧记账的并发窗口影响。连接级探测器用它把帧起始位置换算成
+// TimestampAt 的入参；读取仅由解析协程推进，无需加锁。
+func (s *Side[P]) ConsumedOffset() uint64 {
+	return s.pulled.Load() - uint64(s.brw.Reader.Buffered())
+}
+
 // handshakeWithSecondSynAck 处理TCP三次握手的第二个SYN-ACK包。
 // 该方法处理服务端对客户端SYN包的响应，验证SYN-ACK包的有效性并更新服务端状态。
 // 服务端进入SynReceived状态，设置ISN为SYN-ACK包的序列号，期望序列号为ISN+1。

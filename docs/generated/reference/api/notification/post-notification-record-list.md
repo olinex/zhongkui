@@ -119,15 +119,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtNotificationRecordListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeNotificationRecordListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateNotificationRecordListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtNotificationRecordListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtNotificationRecordListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeNotificationRecordListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateNotificationRecordListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtNotificationRecordListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimeNotificationRecordListGetFilterByItem | - | - | - | - |
-| updatedAtDate | views.updatedAtDateNotificationRecordListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeNotificationRecordListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateNotificationRecordListGetFilterByItem | 是 | required | - | - |
 | status | views.statusNotificationRecordListGetFilterByItem | - | - | - | - |
 | eventType | views.eventTypeNotificationRecordListGetFilterByItem | - | - | - | - |
 

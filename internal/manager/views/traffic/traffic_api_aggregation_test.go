@@ -104,6 +104,29 @@ func insertApiMetaHeadAt(db *database.DB, id serializer.HexUUID, tenant, method,
 	}
 }
 
+// insertApiMetaHeadWithProtocol 向 http_api_meta_head 落一条指定协议与命中次数的元信息行，
+// 用于构造同一 API 在两种协议下各有一条元信息的场景。
+func insertApiMetaHeadWithProtocol(
+	db *database.DB, id serializer.HexUUID, tenant, protocol, method, apiPath string, hits int64,
+) {
+	now := time.Now().UTC()
+	row := &api.HttpApiMetaHead{
+		Batch:       1,
+		Tenant:      tenant,
+		Protocol:    protocol,
+		ID:          id,
+		Method:      method,
+		Api:         apiPath,
+		Hits:        hits,
+		StatusCodes: []int64{200},
+		CreateTime:  now,
+		LastHitTime: now,
+	}
+	if err := db.Create(row).Error; err != nil {
+		panic("failed to insert api meta head: " + err.Error())
+	}
+}
+
 // seedApiTreeHead 构造一棵包含两个租户子树的 head 快照。
 func seedApiTreeHead(db *database.DB) apiAggregationTestNodes {
 	nodes := apiAggregationTestNodes{
@@ -431,6 +454,111 @@ func TestApiMetaSummaryGet(t *testing.T) {
 			So(out.MethodCount, ShouldEqual, 0)
 			So(out.ActiveApis, ShouldEqual, 0)
 			So(out.ActiveWindowHours, ShouldEqual, 24)
+		})
+	})
+}
+
+// TestApiTreeChildrenProtocolLayer 验证协议层节点可经树懒加载接口逐层返回：
+// 端点 → 段 → 协议 → 方法，协议节点的类型与键随行下发，前端据此渲染协议分组。
+func TestApiTreeChildrenProtocolLayer(t *testing.T) {
+	Convey("协议层节点可正常返回", t, func() {
+		db := testdb.Core(t)
+		nilUUID := serializer.NewNilHexUUIDv4()
+		rootID := serializer.NewHexUUIDv4()
+		tenantID := serializer.NewHexUUIDv4()
+		endpointID := serializer.NewHexUUIDv4()
+		segmentID := serializer.NewHexUUIDv4()
+		protocolID := serializer.NewHexUUIDv4()
+		methodID := serializer.NewHexUUIDv4()
+
+		insertApiNodeHead(db, rootID, "", nilUUID, 0, apithttp.N_ROOT, 0, "", 1)
+		insertApiNodeHead(db, tenantID, "tenant-a", rootID, 1, apithttp.N_TENANT, 1, "tenant-a", 1)
+		insertApiNodeHead(db, endpointID, "tenant-a", tenantID, 2, apithttp.N_ENDPOINT, 2, "api.example.com:443", 1)
+		insertApiNodeHead(db, segmentID, "tenant-a", endpointID, 3, apithttp.N_SEGMENT, 3, "users", 1)
+		insertApiNodeHead(db, protocolID, "tenant-a", segmentID, 4, apithttp.N_PROTOCOL, 4, apithttp.ProtocolHTTP2, 1)
+		insertApiNodeHead(db, methodID, "tenant-a", protocolID, 5, apithttp.N_METHOD, 5, "GET", 0)
+
+		r := setupApiAggregationTestRouter(db, "tenant-a")
+
+		Convey("段节点的直接子节点为协议节点", func() {
+			w := doApiAggregationRequest(r, "/traffic/api-tree/children", map[string]any{"parentID": segmentID.String()})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			children := decodeApiTreeChildren(w)
+			So(children, ShouldHaveLength, 1)
+			So(children[0].ID, ShouldEqual, protocolID)
+			So(children[0].NType, ShouldEqual, apithttp.N_PROTOCOL)
+			So(children[0].VType, ShouldEqual, apithttp.V_FIX)
+			So(children[0].Key, ShouldEqual, apithttp.ProtocolHTTP2)
+			So(children[0].ChildsCount, ShouldEqual, 1)
+		})
+
+		Convey("协议节点的直接子节点为方法节点", func() {
+			w := doApiAggregationRequest(r, "/traffic/api-tree/children", map[string]any{"parentID": protocolID.String()})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			children := decodeApiTreeChildren(w)
+			So(children, ShouldHaveLength, 1)
+			So(children[0].ID, ShouldEqual, methodID)
+			So(children[0].NType, ShouldEqual, apithttp.N_METHOD)
+			So(children[0].Key, ShouldEqual, "GET")
+		})
+	})
+}
+
+// TestApiMetaListProtocolFilter 覆盖 API 元信息列表的协议字段下发与协议过滤：
+// 同一 api 在 h1 / h2 下各有一条元信息，按 protocol 过滤只返回对应协议，非法取值 400。
+func TestApiMetaListProtocolFilter(t *testing.T) {
+	Convey("测试 API 元信息列表的协议过滤", t, func() {
+		db := testdb.Core(t)
+		h1ID := serializer.NewHexUUIDv4()
+		h2ID := serializer.NewHexUUIDv4()
+		apiPath := "/api.example.com:443/users/<int>"
+		insertApiMetaHeadWithProtocol(db, h1ID, "tenant-a", apithttp.ProtocolHTTP1, "GET", apiPath, 3)
+		insertApiMetaHeadWithProtocol(db, h2ID, "tenant-a", apithttp.ProtocolHTTP2, "GET", apiPath, 7)
+		r := setupApiAggregationTestRouter(db, "tenant-a")
+
+		Convey("Out 返回协议字段", func() {
+			w := doApiAggregationRequest(r, "/traffic/api-meta/list", map[string]any{"page": 1, "pageSize": 10})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			_, items := decodeApiMetaList(w)
+			So(items, ShouldHaveLength, 2)
+			protocols := map[string]bool{}
+			for _, item := range items {
+				value, ok := item["protocol"].(string)
+				So(ok, ShouldBeTrue)
+				protocols[value] = true
+			}
+			So(protocols[apithttp.ProtocolHTTP1], ShouldBeTrue)
+			So(protocols[apithttp.ProtocolHTTP2], ShouldBeTrue)
+		})
+
+		Convey("按协议过滤只返回该协议的元信息", func() {
+			body := map[string]any{
+				"page":     1,
+				"pageSize": 10,
+				"filterBy": map[string]any{
+					"protocol": map[string]any{"action": "eq", "value": apithttp.ProtocolHTTP2},
+				},
+			}
+			w := doApiAggregationRequest(r, "/traffic/api-meta/list", body)
+			So(w.Code, ShouldEqual, http.StatusOK)
+			total, items := decodeApiMetaList(w)
+			So(total, ShouldEqual, 1)
+			So(items, ShouldHaveLength, 1)
+			So(items[0]["id"], ShouldEqual, h2ID.String())
+			So(items[0]["protocol"], ShouldEqual, apithttp.ProtocolHTTP2)
+			So(items[0]["hits"], ShouldEqual, float64(7))
+		})
+
+		Convey("非法协议取值按绑定校验拒绝", func() {
+			body := map[string]any{
+				"page":     1,
+				"pageSize": 10,
+				"filterBy": map[string]any{
+					"protocol": map[string]any{"action": "eq", "value": "http3"},
+				},
+			}
+			w := doApiAggregationRequest(r, "/traffic/api-meta/list", body)
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
 		})
 	})
 }

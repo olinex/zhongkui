@@ -123,18 +123,21 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtUserListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeUserListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateUserListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtUserListGetFilterByItem | - | - | - | - |
-| updatedAtTime | views.updatedAtTimeUserListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtUserListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeUserListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateUserListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtUserListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtDate | views.updatedAtDateUserListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeUserListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateUserListGetFilterByItem | 是 | required | - | - |
 | active | views.activeUserListGetFilterByItem | - | - | - | - |
 | username | views.usernameUserListGetFilterByItem | - | - | - | - |
 | nickleName | views.nickleNameUserListGetFilterByItem | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | email | views.emailUserListGetFilterByItem | - | - | - | - |
 
 ### filterBy.createdAt（views.createdAtUserListGetFilterByItem）

@@ -32,6 +32,7 @@ navbar:
     ipv4Tcp: IPv4 TCP
     ipv6Tcp: IPv6 TCP
     httpTransport: HTTP 传输
+    http2Transport: HTTP/2 传输
     apiAggregation: API 聚合
     fingerprint: 设备指纹
   tagEvent:
@@ -1205,6 +1206,90 @@ model:
       rspHdrXRunTime: 响应头 X-Runtime
       rspHdrContentMd5: 响应头 Content-MD5
       rspExtraHeaders: 响应头（宽表未覆盖）
+  http2Transport:
+    name: HTTP/2 传输
+    field:
+      id: ID
+      # 基础审计列
+      tenant: 租户
+      timestamp: 采集时间
+      createdAt: 入库时间
+      sessionID: 会话 ID
+      traceID: 追踪 ID
+      capture: 采集器
+      version: 版本号
+      # 连接级
+      clientIp: 客户端 IP
+      clientPort: 客户端端口
+      clientIsn: 客户端初始序列号
+      serverIp: 服务端 IP
+      serverPort: 服务端端口
+      serverIsn: 服务端初始序列号
+      ipVersion: IP 版本
+      tcpStreamID: TCP 流 ID
+      # 流级
+      streamId: 流标识
+      parentStreamId: 父流标识
+      isPush: 是否服务端推送
+      weight: 优先级权重
+      exclusive: 是否独占
+      reqEndStream: 请求侧已结束
+      rspEndStream: 响应侧已结束
+      rstErrorCode: RST_STREAM 错误码
+      goawayLastStreamId: GOAWAY 最后流标识
+      goawayErrorCode: GOAWAY 错误码
+      # 请求
+      method: 请求方法
+      scheme: 协议方案
+      authority: 请求权威
+      path: 路径
+      url: 请求 URL
+      queries: 查询参数
+      fileExt: 文件扩展名
+      reqHeaders: 请求头
+      reqTrailers: 请求尾
+      reqBody: 请求体
+      reqBodyHash: 请求体哈希
+      reqBodyLength: 请求体长度
+      reqBodySkipped: 请求体是否跳过
+      # 响应
+      rspStatusCode: 响应状态码
+      rspHeaders: 响应头
+      rspTrailers: 响应尾
+      rspBody: 响应体
+      rspBodyHash: 响应体哈希
+      rspBodyLength: 响应体长度
+      rspBodySkipped: 响应体是否跳过
+      # 时序
+      reqStart: 请求开始时间
+      reqEnd: 请求结束时间
+      rspStart: 响应开始时间
+      rspEnd: 响应结束时间
+      reqDurationMs: 请求耗时（毫秒）
+      rspDurationMs: 响应耗时（毫秒）
+      ttfbMs: 首字节延迟（毫秒）
+      durationMs: 事务总耗时（毫秒）
+      timingValid: 耗时是否有效
+      # 帧统计
+      frameCount: 帧总数
+      dataFrameCount: DATA 帧数
+      headerBlockCount: 头块数量
+      clientSettings: 客户端 SETTINGS 摘要
+      serverSettings: 服务端 SETTINGS 摘要
+      # API 识别
+      api: API 路径模板
+      apiID: API 标识
+      apiConfidence: API 识别置信度
+      apiBatch: API 树批次
+      # TCP 指纹
+      fpTcpClientOs: 客户端 OS 指纹
+      fpTcpClientOsQuality: 客户端 OS 指纹置信度
+      fpTcpClientSig: 客户端指纹签名
+      fpTcpServerOs: 服务端 OS 指纹
+      fpTcpServerOsQuality: 服务端 OS 指纹置信度
+      fpTcpServerSig: 服务端指纹签名
+      fpTcpMtu: TCP MTU
+      tags: 标签
   networkStack:
     name: 网络堆栈
     field:
@@ -1480,6 +1565,7 @@ model:
     field:
       id: ID
       tenant: 租户
+      protocol: 协议
       method: 请求方法
       api: API
       hits: 命中次数
@@ -1751,17 +1837,6 @@ apiAggregation:
     spreadUniform: 均匀
     spreadBalanced: 较均匀
     spreadDispersed: 分散
-  # nodeType 节点类型名：key 与后端 nType（1~9）一一对应
-  nodeType:
-    root: 根节点
-    tenant: 租户节点
-    endpoint: 端点
-    segment: 路径段
-    method: 请求方法
-    query: 查询参数
-    reqHeader: 请求头
-    statusCode: 响应状态码
-    rspHeader: 响应头
 # 设备指纹页面：客户端 / 服务端指纹签名聚合、顶部汇总卡片与单签名标签统计弹窗
 fingerprint:
   # tab 两个维度的分页入口

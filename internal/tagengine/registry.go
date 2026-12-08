@@ -54,6 +54,16 @@ var targets = []Target{
 			tag.DimensionAPI,
 		},
 	},
+	{
+		// 明文 HTTP/2 流：维度展开与 h1 一致（客户端/服务端指纹签名 + API 路径模板），
+		// 对应 ClickHouse 物化视图 http2_transports_2_tag_summings_mv 的展开列。
+		Type: &network.Http2Transport{},
+		Dimensions: []tag.Dimension{
+			tag.DimensionFPTcpClientSig,
+			tag.DimensionFPTcpServerSig,
+			tag.DimensionAPI,
+		},
+	},
 }
 
 // Register 运行时注册一个可打标目标模型。

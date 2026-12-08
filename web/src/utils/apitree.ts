@@ -1,88 +1,98 @@
-// API 树节点展示辅助：集中节点类型 / 数据类型 / 内置键的文案与配色，
-// 供树节点行与右侧节点明细栏共用，避免两处维护同一份映射。
+// API 树节点展示辅助：节点类型 / 值类型的文案与取值空间由后端枚举类（apiNodeType / apiValueType）
+// 下发，前端只保留「符号名 → 展示色」与内置键文案，供树节点行与右侧节点明细栏共用。
+// 结构性判断（方法节点、名称集合节点、固定值类型）一律先把符号名解析为数值再比较，
+// 后端插入新常量（如协议层 N_PROTOCOL）导致的数值位移因此不需要改前端。
+import { EnumClass, enumKeyOf, enumLabelOf, enumValueOf } from "@/utils/enums";
 import i18n from "@/utils/i18n";
 
-// NODE_TYPE_METHOD 方法节点类型值：与后端 apitree N_METHOD(5) 一致。
-// 方法节点与 API 元信息一一对应，其后的状态码与名称集合都归属于同一条元信息。
-export const NODE_TYPE_METHOD = 5;
+// isNodeType 节点类型判断：由枚举条目把符号名解析为数值后与节点自身 nType 比较；
+// 枚举缓存尚未到达时解析不出数值，保守返回 false（不展开、不省略），
+// 缓存到达后读取的是响应式 store，引用处会自动重新求值校正。
+export function isNodeType(nType: number, key: string): boolean {
+  return enumValueOf(EnumClass.apiNodeType, key) === nType;
+}
 
-// NODE_TYPE_ENDPOINT / NODE_TYPE_SEGMENT 端点 / 路径段节点类型值：
-// 与后端 apitree N_ENDPOINT(3) / N_SEGMENT(4) 一致，用于在树内逐级累加 API 标识。
-export const NODE_TYPE_ENDPOINT = 3;
-export const NODE_TYPE_SEGMENT = 4;
+// isMethodNodeType 是否为方法节点：方法节点与 API 元信息一一对应，其后的状态码与名称集合
+// 都归属于同一条元信息，树内不再展开。
+export function isMethodNodeType(nType: number): boolean {
+  return isNodeType(nType, "method");
+}
 
-// NODE_TYPE_QUERY / NODE_TYPE_REQ_HEADER / NODE_TYPE_RSP_HEADER 名称集合节点类型值：
-// 与后端 N_QUERY(6) / N_REQ_HEADER(7) / N_RSP_HEADER(9) 一致。
-export const NODE_TYPE_QUERY = 6;
-export const NODE_TYPE_REQ_HEADER = 7;
-export const NODE_TYPE_RSP_HEADER = 9;
+// isEndpointNodeType 是否为端点节点：树内逐级累加 API 标识的起点。
+export function isEndpointNodeType(nType: number): boolean {
+  return isNodeType(nType, "endpoint");
+}
 
-// isTerminalNodeType 判断节点类型在结构上是否不可能有子节点：
-// 名称集合节点位于树的最底层，直接子节点数恒为 0，展示该字段没有信息量。
+// isSegmentNodeType 是否为路径段节点：API 标识按路径段逐级追加。
+export function isSegmentNodeType(nType: number): boolean {
+  return isNodeType(nType, "segment");
+}
+
+// isProtocolNodeType 是否为协议层节点：协议（http1 / http2）是 API 身份的一部分，
+// 在树中作为「端点 → 路径段 → 协议 → 方法」的分组层展示，不属于 API 路径，也不对应流量记录。
+export function isProtocolNodeType(nType: number): boolean {
+  return isNodeType(nType, "protocol");
+}
+
+// TERMINAL_NODE_TYPE_KEYS 名称集合节点的符号名：位于树的最底层，直接子节点数恒为 0，
+// 展示该字段没有信息量。
+const TERMINAL_NODE_TYPE_KEYS = ["query", "reqHeader", "rspHeader"];
+
+// isTerminalNodeType 判断节点类型在结构上是否不可能有子节点（名称集合节点）。
 export function isTerminalNodeType(nType: number): boolean {
-  return (
-    nType === NODE_TYPE_QUERY || nType === NODE_TYPE_REQ_HEADER || nType === NODE_TYPE_RSP_HEADER
-  );
+  return TERMINAL_NODE_TYPE_KEYS.some((key) => isNodeType(nType, key));
 }
 
-// VALUE_TYPE_FIX 固定值数据类型：与后端 apitree V_FIX(1) 一致。
-// 该类型节点的 key 即字面值，数据类型无额外信息量，展示层省略类型 chip。
-export const VALUE_TYPE_FIX = 1;
-
-// NodeTypeMeta 节点类型的文案键与展示色。
-interface NodeTypeMeta {
-  key: string;
-  color: string;
+// isFixedValueType 是否为固定值数据类型（fix）：该类型节点的 key 即字面值，
+// 数据类型无额外信息量，展示层省略类型 chip、API 标识直接取 key。
+export function isFixedValueType(vType: number): boolean {
+  return enumValueOf(EnumClass.apiValueType, "fix") === vType;
 }
 
-// NODE_TYPE_META nType → 文案键与展示色：与后端 N_ROOT(1) ~ N_RSP_HEADER(9) 一一对应。
-const NODE_TYPE_META: Record<number, NodeTypeMeta> = {
-  1: { key: "root", color: "grey" },
-  2: { key: "tenant", color: "deep-purple" },
-  3: { key: "endpoint", color: "blue" },
-  4: { key: "segment", color: "teal" },
-  5: { key: "method", color: "green" },
-  6: { key: "query", color: "orange" },
-  7: { key: "reqHeader", color: "amber" },
-  8: { key: "statusCode", color: "red" },
-  9: { key: "rspHeader", color: "brown" },
+// NODE_TYPE_COLORS 节点类型展示色：以枚举符号名为键（颜色不属于枚举语义，故仍在前端维护）；
+// 未登记符号名回退中性灰，新增节点类型只需后端注册枚举条目。
+const NODE_TYPE_COLORS: Record<string, string> = {
+  root: "grey",
+  tenant: "deep-purple",
+  endpoint: "blue",
+  segment: "teal",
+  protocol: "purple",
+  method: "green",
+  query: "orange",
+  reqHeader: "amber",
+  statusCode: "red",
+  rspHeader: "brown",
 };
 
-// ValueTypeMeta 数据类型的标签与展示色。
-interface ValueTypeMeta {
-  label: string;
-  color: string;
-}
-
-// VALUE_TYPE_META vType → 标签与展示色：标签与后端 MatchLabel 输出一致，
+// VALUE_TYPE_COLORS 值类型展示色：同样以枚举符号名为键，
 // 颜色按语义分组（固定值、哈希编码、时间、ISO 代码、基础类型等）。
-const VALUE_TYPE_META: Record<number, ValueTypeMeta> = {
-  1: { label: "<fix>", color: "grey" },
-  2: { label: "<md5>", color: "deep-purple" },
-  3: { label: "<sha1>", color: "deep-purple" },
-  4: { label: "<sha256>", color: "deep-purple" },
-  5: { label: "<hex>", color: "deep-purple" },
-  6: { label: "<uuid>", color: "deep-purple" },
-  7: { label: "<base32>", color: "deep-purple" },
-  8: { label: "<base64>", color: "deep-purple" },
-  9: { label: "<date>", color: "indigo" },
-  10: { label: "<datetime>", color: "indigo" },
-  11: { label: "<year_quarter>", color: "indigo" },
-  12: { label: "<year_week>", color: "indigo" },
-  13: { label: "<country>", color: "cyan" },
-  14: { label: "<language>", color: "cyan" },
-  15: { label: "<currency>", color: "cyan" },
-  16: { label: "<script>", color: "cyan" },
-  17: { label: "<locale>", color: "cyan" },
-  18: { label: "<filename_extension>", color: "teal" },
-  19: { label: "<slug>", color: "teal" },
-  1001: { label: "<empty>", color: "grey" },
-  1002: { label: "<nil>", color: "grey" },
-  1003: { label: "<bool>", color: "amber" },
-  1004: { label: "<int>", color: "orange" },
-  1005: { label: "<float>", color: "orange" },
-  1006: { label: "<str>", color: "blue-grey" },
-  1099: { label: "<unknown>", color: "grey" },
+const VALUE_TYPE_COLORS: Record<string, string> = {
+  fix: "grey",
+  md5: "deep-purple",
+  sha1: "deep-purple",
+  sha256: "deep-purple",
+  hex: "deep-purple",
+  uuid: "deep-purple",
+  base32: "deep-purple",
+  base64: "deep-purple",
+  date: "indigo",
+  datetime: "indigo",
+  yearQuarter: "indigo",
+  yearWeek: "indigo",
+  country: "cyan",
+  language: "cyan",
+  currency: "cyan",
+  script: "cyan",
+  locale: "cyan",
+  filenameExtension: "teal",
+  slug: "teal",
+  empty: "grey",
+  nil: "grey",
+  bool: "amber",
+  int: "orange",
+  float: "orange",
+  string: "blue-grey",
+  unknown: "grey",
 };
 
 // INTERNAL_KEY_LABELS 后端内置集合节点的占位键 → 文案键。
@@ -94,20 +104,32 @@ const INTERNAL_KEY_LABELS: Record<string, string> = {
   __RSP_HEADERS__: "rspHeaders",
 };
 
-// nodeTypeLabel 节点类型文案：未知类型回退原始数值，避免界面出现空白。
+// nodeTypeLabel 节点类型文案：经后端枚举类 apiNodeType 按数值解析（value 命中枚举条目），
+// 枚举缓存尚未到达或后端新增了前端未知的类型时回退原始数值，界面不出现空白。
 export function nodeTypeLabel(nType: number): string {
-  const meta = NODE_TYPE_META[nType];
-  return meta ? i18n.global.t(`apiAggregation.nodeType.${meta.key}`) : String(nType);
+  return enumLabelOf(EnumClass.apiNodeType, nType);
 }
 
-// nodeTypeColor 节点类型展示色：未知类型回退中性灰。
+// nodeTypeColor 节点类型展示色：先由枚举条目把数值还原为符号名，再按符号名取色；未知类型回退中性灰。
 export function nodeTypeColor(nType: number): string {
-  return NODE_TYPE_META[nType]?.color ?? "grey";
+  const key = enumKeyOf(EnumClass.apiNodeType, nType);
+  return (key ? NODE_TYPE_COLORS[key] : undefined) ?? "grey";
 }
 
-// valueTypeMetaOf 数据类型标签与展示色：未知 vType 回退原始数值。
+// ValueTypeMeta 数据类型的标签与展示色。
+interface ValueTypeMeta {
+  label: string;
+  color: string;
+}
+
+// valueTypeMetaOf 数据类型标签与展示色：标签取自后端枚举类 apiValueType（与后端 MatchLabel 输出一致），
+// 颜色按符号名取；未知 vType 回退原始数值。
 export function valueTypeMetaOf(vType: number): ValueTypeMeta {
-  return VALUE_TYPE_META[vType] ?? { label: String(vType), color: "grey" };
+  const key = enumKeyOf(EnumClass.apiValueType, vType);
+  return {
+    label: enumLabelOf(EnumClass.apiValueType, vType),
+    color: (key ? VALUE_TYPE_COLORS[key] : undefined) ?? "grey",
+  };
 }
 
 // nodeDisplayKey 节点展示键：内置集合节点翻译为可读名称，其余节点直接展示 key。

@@ -119,15 +119,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtTagEventRuleListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeTagEventRuleListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateTagEventRuleListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtTagEventRuleListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtTagEventRuleListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeTagEventRuleListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateTagEventRuleListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtTagEventRuleListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimeTagEventRuleListGetFilterByItem | - | - | - | - |
-| updatedAtDate | views.updatedAtDateTagEventRuleListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeTagEventRuleListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateTagEventRuleListGetFilterByItem | 是 | required | - | - |
 | name | views.nameTagEventRuleListGetFilterByItem | - | - | - | - |
 | enabled | views.enabledTagEventRuleListGetFilterByItem | - | - | - | - |
 | matchAll | views.matchAllTagEventRuleListGetFilterByItem | - | - | - | - |

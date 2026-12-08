@@ -226,14 +226,17 @@ func (s *routerStage[P]) Process(ctx context.Context, in <-chan any, out chan<- 
 }
 
 // loadBatch 将聚合批次按类型分发后并行批量写入 ClickHouse。
-// 对应原 BatchWriter 的 flush 语义：http / stack 两类产物并行落库。
+// 对应原 BatchWriter 的 flush 语义：http / http2 / stack 三类产物并行落库，互不影响。
 func (h *flowClusterHandler[P]) loadBatch(ctx context.Context, batch []any) error {
 	var transports []*network.HttpTransport
+	var h2Transports []*network.Http2Transport
 	var stacks []*network.NetworkStack
 	for _, item := range batch {
 		switch v := item.(type) {
 		case *network.HttpTransport:
 			transports = append(transports, v)
+		case *network.Http2Transport:
+			h2Transports = append(h2Transports, v)
 		case *network.NetworkStack:
 			stacks = append(stacks, v)
 		}
@@ -247,6 +250,16 @@ func (h *flowClusterHandler[P]) loadBatch(ctx context.Context, batch []any) erro
 				return errors.WithStack(err)
 			}
 			h.logger.Ctx(ctx).Debugf("flow load http flushed, batchSize=%d", len(transports))
+			return nil
+		})
+	}
+	if len(h2Transports) > 0 {
+		wg.GoNamed("http2", func() error {
+			if err := h.db.WithContext(ctx).Create(h2Transports).Error; err != nil {
+				h.logger.Ctx(ctx).Errorf("flow load http2 DB create failed, batchSize=%d, err=%v", len(h2Transports), err)
+				return errors.WithStack(err)
+			}
+			h.logger.Ctx(ctx).Debugf("flow load http2 flushed, batchSize=%d", len(h2Transports))
 			return nil
 		})
 	}

@@ -20,6 +20,8 @@ type HttpApiMeta struct {
 	Batch uint32 `gorm:"type:UInt32 CODEC(ZSTD(3))"`
 	// Tenant 该 API 所属租户
 	Tenant string `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))"`
+	// Protocol 该 API 所属协议标识（http1 / http2），协议是 API 身份的一部分
+	Protocol string `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))"`
 	// ID 接口的唯一标识（UUID）
 	ID serializer.HexUUID `gorm:"type:FixedString(16) CODEC(ZSTD(3))"`
 	// Method HTTP 请求方法（如 GET、POST）

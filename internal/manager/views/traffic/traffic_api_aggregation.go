@@ -26,7 +26,7 @@ import (
 
 // ApiMetaListOut 定义 API 元信息列表的输出项结构。
 // 独立扁平结构体，字段与 search.toml 的 ApiMetaListGet.selectFields 投影白名单一一对应，
-// 保证 GORM 可从 tenant / method / api / hits / status_codes / batch / create_time /
+// 保证 GORM 可从 tenant / protocol / method / api / hits / status_codes / batch / create_time /
 // last_hit_time 列直接扫描；BaseTotalOut 承接 COUNT(*) OVER() 的总数。
 type ApiMetaListOut struct {
 	utils.BaseTotalOut
@@ -34,9 +34,11 @@ type ApiMetaListOut struct {
 	ID serializer.HexUUID `json:"id"`
 	// Tenant 元信息所属租户
 	Tenant string `json:"tenant"`
+	// Protocol 元信息所属协议标识（http1 / http2），协议是 API 身份的一部分
+	Protocol string `json:"protocol"`
 	// Method HTTP 请求方法（如 GET、POST）
 	Method string `json:"method"`
-	// Api API 路径模板（含端点）
+	// Api API 路径模板（含端点），不含协议标识
 	Api string `json:"api"`
 	// Hits 命中次数
 	Hits int64 `json:"hits"`

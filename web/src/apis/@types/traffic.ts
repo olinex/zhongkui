@@ -1,7 +1,7 @@
 import type { FilterByItem, SearchIn } from "@/components/@types/table";
 
 // TrafficType 流量审计支持的数据类型（对应后端 /api/v1/traffic/{type} 路由段）
-export type TrafficType = "ipv4-tcp" | "ipv6-tcp" | "http-transport";
+export type TrafficType = "ipv4-tcp" | "ipv6-tcp" | "http-transport" | "http2-transport";
 
 // TrafficListItem 流量列表项（列表接口直接返回全部字段）
 // 表头默认列出常用审计字段，其余字段（密文/S3 对象键/指纹细项等）经索引签名访问，
@@ -69,6 +69,12 @@ export interface TrafficListItem {
   fpHttpBrowser?: string | null;
   fpHttpServer?: string | null;
   fpDeviceGuess?: string | null;
+  // http2-transport 字段（一条 h2 流一行）：authority 等价 h1 的 host，
+  // 头/尾为整块加密字段（密文经明文接口解密后按 JSON 展示），settings 为明文 JSON
+  scheme?: string | null;
+  authority?: string | null;
+  streamId?: number | null;
+  url?: string | null;
   // 其余全字段，键为模型字段 json 名
   [key: string]: unknown;
 }
@@ -137,6 +143,9 @@ export interface TrafficDetailIn {
 export interface ApiMetaItem {
   id: string;
   tenant: string;
+  // protocol 元信息所属协议标识（http1 / http2）：协议是 API 身份的一部分，
+  // 前端据此把标签统计限定到对应协议（统计模型由协议在后端推导，不单独传模型）
+  protocol: string;
   method: string;
   api: string;
   hits: number;
@@ -237,9 +246,11 @@ export interface TagStatsQuery {
   limit: number;
 }
 
-// ApiMetaTagStatsIn 标签统计查询入参：词云与热力图一次返回；元信息由 id 唯一确定
+// ApiMetaTagStatsIn 标签统计查询入参：词云与热力图一次返回；元信息由 id 唯一确定，
+// 协议与目标模型一一映射（http1 ↔ h1 模型、http2 ↔ h2 模型），统计范围由 protocol 推导，不再单独传模型
 export interface ApiMetaTagStatsIn extends TagStatsQuery {
   id: string;
+  protocol?: string;
 }
 
 // ApiMetaTagStatsOut 标签统计响应：词云与热力图由同一次查询返回
@@ -271,9 +282,11 @@ export interface ApiMetaSummaryOut {
 // FingerprintDimension 设备指纹维度：客户端 / 服务端 TCP 被动指纹签名
 export type FingerprintDimension = "fpTcpClientSig" | "fpTcpServerSig";
 
-// DimensionListIn 通用维度聚合列表入参：标准搜索参数，filterBy 中必带维度等值条件
+// DimensionListIn 通用维度聚合列表入参：标准搜索参数，filterBy 中必带维度与模型等值条件；
+// 统计模型范围 model 与 dimension 一样是 filterBy 中的必选过滤字段（tagengine 注册名，
+// h1 / h2 页面分别传对应模型键），后端不再提供缺省模型
 export type DimensionListIn = SearchIn & {
-  filterBy: Record<string, FilterByItem> & { dimension: FilterByItem };
+  filterBy: Record<string, FilterByItem> & { dimension: FilterByItem; model: FilterByItem };
 };
 
 // DimensionListItem 通用维度聚合列表项（按维度值 item 分组聚合）
@@ -288,9 +301,11 @@ export interface DimensionListItem {
   lastSeen: string;
 }
 
-// DimensionSummaryIn 通用维度汇总入参：dimensions 为空表示全部已注册维度
+// DimensionSummaryIn 通用维度汇总入参：dimensions 为空表示全部已注册维度；
+// model 为统计范围的目标模型类型键（tagengine 注册名），h2 传 h2 模型键，h1 缺省不传
 export interface DimensionSummaryIn {
   dimensions?: string[];
+  model?: string;
 }
 
 // DimensionSummaryItem 单个维度的汇总计数
@@ -307,10 +322,12 @@ export interface DimensionSummaryOut {
   items: DimensionSummaryItem[];
 }
 
-// FingerprintTagStatsIn 单个指纹签名的标签统计入参：维度 + 签名串唯一确定统计对象
+// FingerprintTagStatsIn 单个指纹签名的标签统计入参：维度 + 签名串唯一确定统计对象；
+// model 为统计范围的目标模型类型键（h2 场景传 h2 模型键，h1 保持缺省不传）
 export interface FingerprintTagStatsIn extends TagStatsQuery {
   dimension: FingerprintDimension;
   item: string;
+  model?: string;
 }
 
 // FingerprintTagStatsOut 指纹签名标签统计响应：结构与 API 元信息标签统计一致

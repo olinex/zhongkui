@@ -123,7 +123,7 @@ func TestSnapshotRefresherBroadcastRefresh(t *testing.T) {
 			current := engine.Current()
 			return current != nil && current.Batch == firstBatch
 		}), ShouldBeTrue)
-		result, err := engine.Match(newMatchedTransport("/users/123"))
+		result, err := engine.Match(HTTP1Input(newMatchedTransport("/users/123")))
 		So(err, ShouldBeNil)
 		So(result.Api, ShouldContainSubstring, "/users/123")
 		So(result.Batch, ShouldEqual, firstBatch)
@@ -138,7 +138,7 @@ func TestSnapshotRefresherBroadcastRefresh(t *testing.T) {
 			return current != nil && current.Batch == secondBatch
 		}), ShouldBeTrue)
 
-		orders, err := engine.Match(newMatchedTransport("/orders/456"))
+		orders, err := engine.Match(HTTP1Input(newMatchedTransport("/orders/456")))
 		So(err, ShouldBeNil)
 		So(orders.Api, ShouldContainSubstring, "/orders/456")
 		So(orders.Batch, ShouldEqual, secondBatch)

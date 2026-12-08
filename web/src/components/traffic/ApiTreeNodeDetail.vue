@@ -51,7 +51,7 @@
         <div class="d-flex flex-wrap align-center ga-2 mb-4">
           <v-chip size="small" variant="tonal" :color="typeColor">{{ typeLabel }}</v-chip>
           <v-chip
-            v-if="node.vType !== VALUE_TYPE_FIX"
+            v-if="!isFixedValueType(node.vType)"
             size="small"
             variant="outlined"
             :color="valueTypeMeta.color"
@@ -96,7 +96,7 @@
              不再作为树节点展示，统一收在明细栏内按「状态码 → 名称集合」分组展示 -->
         <template v-if="isMethod">
           <v-divider class="my-3" />
-          <div class="zk-label-caps">{{ $t("apiAggregation.nodeType.statusCode") }}</div>
+          <div class="zk-label-caps">{{ statusCodeLabel }}</div>
           <div v-if="statusLoading" class="d-flex justify-center py-4">
             <v-progress-circular indeterminate size="24" color="primary" />
           </div>
@@ -127,7 +127,7 @@
                         {{ nodeTypeLabel(item.nType) }}
                       </v-chip>
                       <v-chip
-                        v-if="item.vType !== VALUE_TYPE_FIX"
+                        v-if="!isFixedValueType(item.vType)"
                         size="x-small"
                         variant="outlined"
                         :color="nodeVTypeMeta(item).color"
@@ -172,8 +172,8 @@ import type { ApiTreeChildrenOut, ApiTreeNode } from "@/apis/@types/traffic";
 import { getResponse } from "@/apis/base";
 import { apiTreeChildren } from "@/apis/traffic";
 import {
-  NODE_TYPE_METHOD,
-  VALUE_TYPE_FIX,
+  isFixedValueType,
+  isMethodNodeType,
   isTerminalNodeType,
   nodeDisplayKey,
   nodeTypeColor,
@@ -181,6 +181,7 @@ import {
   valueTypeMetaOf,
   variantDispersionPercent,
 } from "@/utils/apitree";
+import { EnumClass, enumLabelOf } from "@/utils/enums";
 import i18n, { localeDatetimeFormat } from "@/utils/i18n";
 
 const props = defineProps<{
@@ -255,6 +256,9 @@ const typeColor = computed<string>(() => (props.node ? nodeTypeColor(props.node.
 const valueTypeMeta = computed(() =>
   props.node ? valueTypeMetaOf(props.node.vType) : { label: "", color: "grey" },
 );
+// statusCodeLabel 状态码分组标题：文案取自后端枚举类 apiNodeType 的符号名 statusCode，
+// 与树内节点 chip 同源，前端不再保留节点类型文案
+const statusCodeLabel = computed<string>(() => enumLabelOf(EnumClass.apiNodeType, "statusCode"));
 
 // formatTime 时间字段统一按当前语言格式化为可读文本。
 // Go 零值时间（0001-01-01）表示快照中缺失该时间，回退短横线，避免展示无意义日期。
@@ -290,7 +294,7 @@ const rowsOf = (node: ApiTreeNode, withRelations = true): DetailRow[] => {
     },
   ];
   // 非固定值节点补充自身变体离散度：固定值节点取值恒定，没有该指标
-  if (node.vType !== VALUE_TYPE_FIX) {
+  if (!isFixedValueType(node.vType)) {
     rows.push({
       label: i18n.global.t("apiAggregation.detailVariantDispersion"),
       value: `${variantDispersionPercent(node.variantDispersion)}%`,
@@ -338,7 +342,7 @@ const nodeVTypeMeta = (node: ApiTreeNode): { label: string; color: string } =>
 
 // isMethod 当前查看的是否为方法节点：方法节点的下级归属同一条 API 元信息，
 // 不再作为树节点展示，统一收在本栏内展示
-const isMethod = computed<boolean>(() => props.node?.nType === NODE_TYPE_METHOD);
+const isMethod = computed<boolean>(() => (props.node ? isMethodNodeType(props.node.nType) : false));
 
 // onViewMeta 跳转到 API 元信息列表：上抛方法节点 ID，由页面切换 tab 并定位高亮
 const onViewMeta = (): void => {
@@ -403,7 +407,7 @@ const loadMethodStatuses = async (method: ApiTreeNode): Promise<void> => {
 watch(
   [() => props.modelValue, () => props.node],
   ([opened, node]) => {
-    if (!opened || !node || node.nType !== NODE_TYPE_METHOD) {
+    if (!opened || !node || !isMethodNodeType(node.nType)) {
       loadSeq += 1;
       statusGroups.value = [];
       statusError.value = "";

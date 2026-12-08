@@ -115,15 +115,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtNotificationGroupListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeNotificationGroupListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateNotificationGroupListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtNotificationGroupListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtNotificationGroupListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeNotificationGroupListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateNotificationGroupListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtNotificationGroupListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimeNotificationGroupListGetFilterByItem | - | - | - | - |
-| updatedAtDate | views.updatedAtDateNotificationGroupListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeNotificationGroupListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateNotificationGroupListGetFilterByItem | 是 | required | - | - |
 | name | views.nameNotificationGroupListGetFilterByItem | - | - | - | - |
 | isDefault | views.isDefaultNotificationGroupListGetFilterByItem | - | - | - | - |
 

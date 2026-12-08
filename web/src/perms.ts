@@ -178,6 +178,11 @@ export const Perm = {
       detail: web("/traffic/http-transport/detail"),
       stackList: web("/traffic/http-transport/stack/list"),
     },
+    // 明文 HTTP/2（h2c）流量：只读列表与行详情（无网络堆栈下钻接口）
+    http2Transport: {
+      list: web("/traffic/http2-transport/list"),
+      detail: web("/traffic/http2-transport/detail"),
+    },
     // API 聚合：API 元信息列表、标签统计、页面汇总与 API 树懒加载（均为只读）
     apiAggregation: {
       metaList: web("/traffic/api-meta/list"),

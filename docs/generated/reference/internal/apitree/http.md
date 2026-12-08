@@ -55,6 +55,19 @@ const (
 )
 ```
 
+<a name="ProtocolHTTP1"></a>协议标识常量：API 树中协议节点的 Key 只能取这两个值。 它们是协议节点的取值空间，也是 HTTP/1.x 与 HTTP/2 两条采集链路的分界： 同一路径模板在两者下成为两个独立 API，命中与状态码互不混合。
+
+这两个常量同时是枚举类 apiProtocol 的取值来源（见 enum.go），协议标识的合法取值 由 apiProtocol 枚举类发布：后端按该枚举校验、文案按 key 翻译、前端经枚举注册表解析。 常量取值即 ClickHouse protocol 列的存储值，改动会破坏历史数据的可读性，不可更名。
+
+```go
+const (
+    // ProtocolHTTP1 是明文 HTTP/1.x 流量的协议标识。
+    ProtocolHTTP1 = "http1"
+    // ProtocolHTTP2 是明文 HTTP/2 流量的协议标识。
+    ProtocolHTTP2 = "http2"
+)
+```
+
 <a name="BITMAP_SIZE"></a>BITMAP\_SIZE 定义了位图的大小，用于 CalBitmapPosition 函数中 将 MD5 哈希值映射到有限的位图位置范围内。
 
 ```go
@@ -64,7 +77,7 @@ const (
 ```
 
 <a name="BatchOf"></a>
-## func [BatchOf](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L48>)
+## func [BatchOf](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L50>)
 
 ```go
 func BatchOf(now time.Time) uint32
@@ -73,7 +86,7 @@ func BatchOf(now time.Time) uint32
 BatchOf 返回给定时间所属的小时批次号。 与树的批次号编码一致，供调用方按时间定位批次（如按触发时刻确定学习目标批次）。
 
 <a name="BatchTime"></a>
-## func [BatchTime](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L53>)
+## func [BatchTime](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L55>)
 
 ```go
 func BatchTime(batch uint32) time.Time
@@ -144,7 +157,7 @@ endpoint, err := ExtractHttpEndpoint(parsed)
 ```
 
 <a name="HeadBatch"></a>
-## func [HeadBatch](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/head.go#L174>)
+## func [HeadBatch](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/head.go#L175>)
 
 ```go
 func HeadBatch(ctx context.Context, db *database.DB) (batch uint32, has bool, err error)
@@ -313,7 +326,7 @@ NewCompareSimilarityConfig 创建并返回一个新的 CompareSimilarityConfig �
 若任何校验不通过，将触发 panic。
 
 <a name="Node"></a>
-## type [Node](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/node.go#L116-L123>)
+## type [Node](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/node.go#L121-L128>)
 
 Node 是 HTTP 流量的 API 树节点。
 
@@ -331,7 +344,7 @@ type Node struct {
 ```
 
 <a name="Node.MapKey"></a>
-### func \(\*Node\) [MapKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/node.go#L446>)
+### func \(\*Node\) [MapKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/node.go#L469>)
 
 ```go
 func (n *Node) MapKey() string
@@ -340,7 +353,7 @@ func (n *Node) MapKey() string
 MapKey 返回节点的字典键值，格式为 "ntype:vtype:key"。 该键值用于在父节点的 Childs 映射中唯一标识一个子节点。 节点类型和值类型相同的节点会被归为同一组，从而支持合并和匹配。
 
 <a name="NodeMeta"></a>
-## type [NodeMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/node.go#L70-L110>)
+## type [NodeMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/node.go#L75-L115>)
 
 NodeMeta 包含节点的元数据信息，是 Node 结构体的嵌入部分。 这些字段记录了节点的身份标识、类型信息、统计指标以及聚类特征等。
 
@@ -389,7 +402,7 @@ type NodeMeta struct {
 ```
 
 <a name="NodeType"></a>
-## type [NodeType](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/node.go#L33>)
+## type [NodeType](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/node.go#L34>)
 
 NodeType 是节点类型的底层表示，使用 int64 作为基础类型。 不同的节点类型代表 HTTP 流量树中的不同层级和语义。
 
@@ -410,6 +423,10 @@ const (
     N_ENDPOINT
     // N_SEGMENT 表示路径段节点，对应 URL Path 按斜杠分隔后的每一段（如 "/users/123" 中的 "users" 和 "123"）。
     N_SEGMENT
+    // N_PROTOCOL 表示协议节点，位于段节点与方法节点之间，键为协议标识（http1 / http2），值类型固定为 V_FIX。
+    // 协议是 API 身份的一部分：同一路径模板在两种协议下各自拥有独立的协议子树，
+    // 命中统计、状态码集合与归并结果互不混合；协议不匹配即视为未识别，不跨协议回退。
+    N_PROTOCOL
     // N_METHOD 表示 HTTP 方法节点，对应请求方法（如 GET、POST、PUT 等）。
     N_METHOD
     // N_QUERY 表示 URL 查询参数名集合节点，其变体为 URL 中出现的查询参数名。
@@ -424,9 +441,9 @@ const (
 ```
 
 <a name="Transport"></a>
-## type [Transport](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/transport.go#L11-L27>)
+## type [Transport](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/transport.go#L25-L45>)
 
-Transport 表示一条待学习或待匹配的 HTTP 流量数据。 它是对原始请求/响应的抽象，API 树通过这些字段逐层构建节点： 租户 \-\> 端点 \-\> 路径段 \-\> 方法 \-\> 状态码 \-\> 查询参数名/请求头名/响应头名。
+Transport 表示一条待学习或待匹配的 HTTP 流量数据。 它是对原始请求/响应的抽象，API 树通过这些字段逐层构建节点： 租户 \-\> 端点 \-\> 路径段 \-\> 协议 \-\> 方法 \-\> 状态码 \-\> 查询参数名/请求头名/响应头名。
 
 ```go
 type Transport struct {
@@ -434,6 +451,10 @@ type Transport struct {
     // 根节点下先按租户精确匹配租户节点，不命中的租户不会回退到其它租户的子树。
     // 调用方必须保证其非空（识别与学习入口统一校验），树内部不再重复判断。
     Tenant string
+    // Protocol 是流量所属协议标识，取 ProtocolHTTP1 或 ProtocolHTTP2，不允许为空。
+    // HTTP/1.x 采集链路的适配层固定填 http1，HTTP/2 采集链路的适配层固定填 http2；
+    // 树按协议分批隔离，协议不匹配即视为未识别，不跨协议回退。
+    Protocol string
     // Method 是 HTTP 请求方法，如 GET、POST、PUT 等。
     Method string
     // UrlParsed 是解析后的请求 URL，用于提取端点、路径段和查询参数名。
@@ -449,7 +470,7 @@ type Transport struct {
 ```
 
 <a name="Tree"></a>
-## type [Tree](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L65-L71>)
+## type [Tree](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L67-L73>)
 
 Tree 是 HTTP API 识别树的最顶层容器结构。 它持有一棵以 Node 为节点的树，用于组织、归纳和匹配 HTTP 流量数据。
 
@@ -490,7 +511,7 @@ LoadToTree 从 head 快照表加载最新一份树。 head 表位于 PostgreSQL 
 - err: 读取数据、解析特征值或重建树时遇到的任何错误
 
 <a name="NewFromChan"></a>
-### func [NewFromChan](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L104>)
+### func [NewFromChan](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L106>)
 
 ```go
 func NewFromChan(c <-chan NodeMeta) (*Tree, error)
@@ -516,7 +537,7 @@ NewFromChan 从通道中按序读取节点元数据，重建 API 树。 该方�
 - error: 当通道中的节点深度关系不合法时返回错误
 
 <a name="NewTree"></a>
-### func [NewTree](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L79>)
+### func [NewTree](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L81>)
 
 ```go
 func NewTree(now time.Time) *Tree
@@ -529,7 +550,7 @@ NewTree 创建并返回一棵空的 API 树。 树仅包含一个新创建的根
 - \*Tree: 新创建的 API 树实例
 
 <a name="Tree.AppendTransports"></a>
-### func \(\*Tree\) [AppendTransports](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L368>)
+### func \(\*Tree\) [AppendTransports](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L387>)
 
 ```go
 func (t *Tree) AppendTransports(c <-chan *Transport, cfg *CompareSimilarityConfig) error
@@ -552,7 +573,7 @@ AppendTransports 从通道中批量读取 HTTP 流量数据并追加到 API 树�
 - error: 追加过程中遇到的任何错误
 
 <a name="Tree.Batch"></a>
-### func \(\*Tree\) [Batch](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L136>)
+### func \(\*Tree\) [Batch](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L138>)
 
 ```go
 func (t *Tree) Batch() uint32
@@ -633,7 +654,7 @@ DumpHead 通过 staging 表把整棵树原子替换为 head 快照。
 - err: 写入 staging 或交换表名时遇到的任何错误
 
 <a name="Tree.GenerateApiMeta"></a>
-### func \(\*Tree\) [GenerateApiMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L426>)
+### func \(\*Tree\) [GenerateApiMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L446>)
 
 ```go
 func (t *Tree) GenerateApiMeta(c chan<- *api.HttpApiMeta) error
@@ -646,7 +667,8 @@ GenerateApiMeta 遍历 API 树中所有方法节点，生成 API 元信息并通
 - ID: 方法节点的唯一标识
 - Method: HTTP 方法名（如 GET、POST）
 - Tenant: 该 API 所属租户
-- Api: 完整的 API 路径模板（如 "/api/\<int\>/users"），不包含租户段
+- Protocol: 该 API 所属协议（http1 / http2）
+- Api: 完整的 API 路径模板（如 "/api/\<int\>/users"），不包含租户段与协议段
 - Hits: 命中次数
 - StatusCodes: 该 API 的所有响应状态码列表
 - CreateTime/LastHitTime: 创建和最后命中时间
@@ -662,7 +684,7 @@ GenerateApiMeta 遍历 API 树中所有方法节点，生成 API 元信息并通
 - error: 遍历过程中遇到的任何错误
 
 <a name="Tree.GenerateNode"></a>
-### func \(\*Tree\) [GenerateNode](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L400>)
+### func \(\*Tree\) [GenerateNode](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L419>)
 
 ```go
 func (t *Tree) GenerateNode(c chan<- *Node) error
@@ -681,7 +703,7 @@ GenerateNode 遍历 API 树的所有节点并通过通道输出。 节点按照 
 - error: 遍历过程中遇到的任何错误
 
 <a name="Tree.MatchTransport"></a>
-### func \(\*Tree\) [MatchTransport](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L241>)
+### func \(\*Tree\) [MatchTransport](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L249>)
 
 ```go
 func (t *Tree) MatchTransport(tran *Transport, cfg *CompareSimilarityConfig) (meta *api.HttpApiMeta, similarity *big.Float, same bool, err error)
@@ -691,8 +713,8 @@ MatchTransport 尝试将一条 HTTP 流量匹配到 API 树中已有的 API。
 
 匹配流程：
 
-1. 从根节点出发，按租户 \-\> 端点 \-\> 路径段 \-\> HTTP 方法 \-\> 状态码的层级逐级匹配
-2. 如果在任意层级匹配失败（含租户不在树中），返回的 meta 为 nil，similarity 为 0，same 为 false
+1. 从根节点出发，按租户 \-\> 端点 \-\> 路径段 \-\> 协议 \-\> HTTP 方法 \-\> 状态码的层级逐级匹配
+2. 如果在任意层级匹配失败（含租户不在树中、树中无对应协议子树），返回的 meta 为 nil，similarity 为 0，same 为 false
 3. 如果在状态码层级匹配成功，会基于当前流量构建一个完整的状态码子树， 计算其与树中已有状态码节点的加权相似度
 
 返回值：
@@ -703,7 +725,7 @@ MatchTransport 尝试将一条 HTTP 流量匹配到 API 树中已有的 API。
 - err: 错误信息
 
 <a name="Tree.Merge"></a>
-### func \(\*Tree\) [Merge](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L144>)
+### func \(\*Tree\) [Merge](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L146>)
 
 ```go
 func (t *Tree) Merge(cfg *CompareSimilarityConfig) error
@@ -712,7 +734,7 @@ func (t *Tree) Merge(cfg *CompareSimilarityConfig) error
 Merge 立即执行一次全树归并，并刷新各节点的聚类特征。 AppendTransports 只在累计到 AppendMergeInterval 条流量时归并， 学习流程在追加结束后需调用本方法，确保导出的节点携带最新聚类特征 （匹配时的相似度判定依赖这些特征）。
 
 <a name="Tree.SetBatch"></a>
-### func \(\*Tree\) [SetBatch](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L445>)
+### func \(\*Tree\) [SetBatch](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/http/tree.go#L465>)
 
 ```go
 func (t *Tree) SetBatch(now time.Time)

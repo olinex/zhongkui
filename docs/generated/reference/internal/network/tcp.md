@@ -15,6 +15,8 @@
   - [func NewRouter\[P TCPPacket\]\(maxReassemblerSize, maxOutOrderPacketSize int, noticeTimeout time.Duration\) Router\[P\]](<#NewRouter>)
   - [func \(r \*Router\[P\]\) Run\(ctx context.Context, logger \*logging.Logger, srcChan \<\-chan P, dstChan chan\<\- any\) error](<#Router[P].Run>)
 - [type Side](<#Side>)
+  - [func \(s \*Side\[P\]\) ConsumedOffset\(\) uint64](<#Side[P].ConsumedOffset>)
+  - [func \(s \*Side\[P\]\) TimestampAt\(offset uint64\) \(time.Time, bool\)](<#Side[P].TimestampAt>)
   - [func \(s \*Side\[P\]\) UpdateComsumed\(\) \(consumed, startPayloadOffset, endPayloadOffset uint64, startTimestamp, endTimestamp time.Time, ok bool\)](<#Side[P].UpdateComsumed>)
 - [type TCPPacket](<#TCPPacket>)
 - [type TCPState](<#TCPState>)
@@ -48,7 +50,7 @@ const (
 ```
 
 <a name="InitMetrics"></a>
-## func [InitMetrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/otel.go#L68>)
+## func [InitMetrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/otel.go#L74>)
 
 ```go
 func InitMetrics()
@@ -57,7 +59,7 @@ func InitMetrics()
 InitMetrics 初始化 TCP 流重组的 OpenTelemetry 指标，仅执行一次。
 
 <a name="Reassembler"></a>
-## type [Reassembler](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/reassembler.go#L25-L45>)
+## type [Reassembler](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/reassembler.go#L25-L56>)
 
 Reassembler 表示一个TCP流重组器，用于从TCP数据包流中重组完整的应用层消息。 该结构体使用泛型设计，支持不同类型的TCP数据包实现，如IPv4 TCP和IPv6 TCP。 Reassembler 负责管理 TCP 连接的两端（客户端和服务端），处理三次握手、四次挥手、 乱序包重组及应用层协议识别等功能。
 
@@ -84,7 +86,7 @@ type Reassembler[P TCPPacket] struct {
 ```
 
 <a name="Reassembler[P].Close"></a>
-### func \(\*Reassembler\[P\]\) [Close](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/reassembler.go#L92>)
+### func \(\*Reassembler\[P\]\) [Close](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/reassembler.go#L120>)
 
 ```go
 func (r *Reassembler[P]) Close()
@@ -93,7 +95,7 @@ func (r *Reassembler[P]) Close()
 Close 关闭流并释放客户端与服务端两侧的缓冲区资源。
 
 <a name="Reassembler[P].Meta"></a>
-### func \(\*Reassembler\[P\]\) [Meta](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/reassembler.go#L76>)
+### func \(\*Reassembler\[P\]\) [Meta](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/reassembler.go#L88>)
 
 ```go
 func (r *Reassembler[P]) Meta() *detectors.StreamMeta
@@ -102,7 +104,7 @@ func (r *Reassembler[P]) Meta() *detectors.StreamMeta
 Meta 返回当前流的元数据，包含 TraceID、四元组、双方 ISN 与被动指纹等信息。
 
 <a name="Reassembler[P].String"></a>
-### func \(\*Reassembler\[P\]\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/reassembler.go#L98>)
+### func \(\*Reassembler\[P\]\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/reassembler.go#L126>)
 
 ```go
 func (r *Reassembler[P]) String() string
@@ -245,6 +247,26 @@ type Side[P TCPPacket] struct {
     // contains filtered or unexported fields
 }
 ```
+
+<a name="Side[P].ConsumedOffset"></a>
+### func \(\*Side\[P\]\) [ConsumedOffset](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/side.go#L530>)
+
+```go
+func (s *Side[P]) ConsumedOffset() uint64
+```
+
+ConsumedOffset 返回该方向「下一个待解析字节」在载荷流中的偏移，即已被解析器取走的字节数。
+
+口径与 UpdateComsumed 一致：已从环形缓冲区读入 bufio 的累计字节数减去仍滞留于 bufio 的字节数， 只依赖读取侧自身状态，不受写侧记账的并发窗口影响。连接级探测器用它把帧起始位置换算成 TimestampAt 的入参；读取仅由解析协程推进，无需加锁。
+
+<a name="Side[P].TimestampAt"></a>
+### func \(\*Side\[P\]\) [TimestampAt](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/side.go#L515>)
+
+```go
+func (s *Side[P]) TimestampAt(offset uint64) (time.Time, bool)
+```
+
+TimestampAt 返回该方向载荷字节偏移 offset 所在 TCP 包的捕获时间。 offset 等于流尾（最后一个载荷边界值）时返回最后一个包的捕获时间，因为该偏移紧随末包之后、 语义上仍属于流尾时刻；offset 超出流尾或尚无载荷包时返回 false。 供连接级探测器按帧/消息边界查询时序，只读，受 tailerMu 保护。
 
 <a name="Side[P].UpdateComsumed"></a>
 ### func \(\*Side\[P\]\) [UpdateComsumed](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/side.go#L486>)

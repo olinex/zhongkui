@@ -115,15 +115,15 @@ RBAC策略模板列表查询 - 获取所有可用的权限策略模板
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtRbacPolicyTemplateListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeRbacPolicyTemplateListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateRbacPolicyTemplateListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtRbacPolicyTemplateListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtRbacPolicyTemplateListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeRbacPolicyTemplateListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateRbacPolicyTemplateListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtRbacPolicyTemplateListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimeRbacPolicyTemplateListGetFilterByItem | - | - | - | - |
-| updatedAtDate | views.updatedAtDateRbacPolicyTemplateListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeRbacPolicyTemplateListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateRbacPolicyTemplateListGetFilterByItem | 是 | required | - | - |
 | target | views.targetRbacPolicyTemplateListGetFilterByItem | - | - | - | - |
 | action | views.actionRbacPolicyTemplateListGetFilterByItem | - | - | - | - |
 

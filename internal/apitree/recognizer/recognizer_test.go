@@ -46,15 +46,16 @@ func newTransport(at time.Time) *network.HttpTransport {
 	}
 }
 
-// TestToTransport 验证持久化流量到引擎输入的转换。
+// TestToTransport 验证持久化流量经适配函数到引擎输入的转换。
 func TestToTransport(t *testing.T) {
 	Convey("Test recognizer ToTransport", t, func() {
 		now := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
 
-		Convey("应还原 URL、查询参数、状态码与请求头", func() {
-			tran, err := recognizer.ToTransport(newTransport(now))
+		Convey("应还原 URL、查询参数、状态码、请求头与协议", func() {
+			tran, err := recognizer.ToTransport(recognizer.HTTP1Input(newTransport(now)))
 			So(err, ShouldBeNil)
 			So(tran.Tenant, ShouldEqual, testTenant)
+			So(tran.Protocol, ShouldEqual, apithttp.ProtocolHTTP1)
 			So(tran.Method, ShouldEqual, "GET")
 			So(tran.UrlParsed.Scheme, ShouldEqual, "https")
 			So(tran.UrlParsed.Host, ShouldEqual, "api.example.com")
@@ -65,18 +66,10 @@ func TestToTransport(t *testing.T) {
 			So(tran.ReqTime.Equal(now), ShouldBeTrue)
 		})
 
-		Convey("空租户由顶层入口校验，转换函数原样透传", func() {
-			row := newTransport(now)
-			row.Tenant = ""
-			tran, err := recognizer.ToTransport(row)
-			So(err, ShouldBeNil)
-			So(tran.Tenant, ShouldBeEmpty)
-		})
-
 		Convey("缺少 Host 时应返回错误", func() {
 			row := newTransport(now)
 			row.Host = ""
-			_, err := recognizer.ToTransport(row)
+			_, err := recognizer.ToTransport(recognizer.HTTP1Input(row))
 			So(err, ShouldNotBeNil)
 		})
 
@@ -84,7 +77,7 @@ func TestToTransport(t *testing.T) {
 			row := newTransport(now)
 			row.Scheme = ""
 			row.ServerPort = 443
-			tran, err := recognizer.ToTransport(row)
+			tran, err := recognizer.ToTransport(recognizer.HTTP1Input(row))
 			So(err, ShouldBeNil)
 			So(tran.UrlParsed.Scheme, ShouldEqual, "https")
 		})
@@ -94,7 +87,7 @@ func TestToTransport(t *testing.T) {
 			row.ReqHdrAccept = "application/json"
 			row.RspHdrContentType = "application/json"
 			row.RspHdrContentEncoding = "gzip"
-			tran, err := recognizer.ToTransport(row)
+			tran, err := recognizer.ToTransport(recognizer.HTTP1Input(row))
 			So(err, ShouldBeNil)
 			So(tran.ReqHeaderNames, ShouldContain, "UserAgent")
 			So(tran.ReqHeaderNames, ShouldContain, "Accept")
@@ -108,7 +101,7 @@ func TestToTransport(t *testing.T) {
 func loadLearnedSnapshot(t *testing.T, engine *recognizer.Recognizer, cfg *recognizer.Config, at time.Time) *apithttp.Tree {
 	t.Helper()
 	tree := apithttp.NewTree(at)
-	learned, err := recognizer.ToTransport(newTransport(at))
+	learned, err := recognizer.ToTransport(recognizer.HTTP1Input(newTransport(at)))
 	if err != nil {
 		t.Fatalf("to transport failed: %v", err)
 	}
@@ -133,7 +126,7 @@ func TestRecognizerMatch(t *testing.T) {
 		now := time.Now()
 
 		Convey("未加载快照时应返回空结果", func() {
-			result, err := engine.Match(newTransport(now))
+			result, err := engine.Match(recognizer.HTTP1Input(newTransport(now)))
 			So(err, ShouldBeNil)
 			So(result.Api, ShouldBeEmpty)
 			So(result.Batch, ShouldEqual, 0)
@@ -142,7 +135,7 @@ func TestRecognizerMatch(t *testing.T) {
 		Convey("加载快照后应命中已学习的 API", func() {
 			tree := loadLearnedSnapshot(t, engine, cfg, now)
 
-			result, err := engine.Match(newTransport(now))
+			result, err := engine.Match(recognizer.HTTP1Input(newTransport(now)))
 			So(err, ShouldBeNil)
 			So(result.Api, ShouldContainSubstring, "/users/1")
 			So(result.Confidence, ShouldBeGreaterThan, 0)
@@ -154,21 +147,10 @@ func TestRecognizerMatch(t *testing.T) {
 
 			row := newTransport(now)
 			row.Tenant = "tenant-b"
-			result, err := engine.Match(row)
+			result, err := engine.Match(recognizer.HTTP1Input(row))
 			So(err, ShouldBeNil)
 			So(result.Api, ShouldBeEmpty)
 			So(result.Confidence, ShouldEqual, 0)
-			So(result.Batch, ShouldEqual, tree.Batch())
-		})
-
-		Convey("无租户流量应返回未识别且不报错", func() {
-			tree := loadLearnedSnapshot(t, engine, cfg, now)
-
-			row := newTransport(now)
-			row.Tenant = ""
-			result, err := engine.Match(row)
-			So(err, ShouldBeNil)
-			So(result.Api, ShouldBeEmpty)
 			So(result.Batch, ShouldEqual, tree.Batch())
 		})
 
@@ -178,7 +160,7 @@ func TestRecognizerMatch(t *testing.T) {
 
 			row := newTransport(now)
 			row.Host = "unknown.example.com"
-			result, err := engine.Match(row)
+			result, err := engine.Match(recognizer.HTTP1Input(row))
 			So(err, ShouldBeNil)
 			So(result.Api, ShouldBeEmpty)
 			So(result.Batch, ShouldEqual, tree.Batch())
@@ -190,20 +172,11 @@ func TestRecognizerMatch(t *testing.T) {
 
 			row := newTransport(now)
 			row.RspStatusCode = 0
-			result, err := engine.Match(row)
+			result, err := engine.Match(recognizer.HTTP1Input(row))
 			So(err, ShouldBeNil)
 			So(result.Api, ShouldBeEmpty)
 			So(result.Batch, ShouldEqual, tree.Batch())
 		})
-	})
-}
-
-// TestTenantValid 验证租户前置校验的空值口径。
-// 学习与匹配入口都依赖该函数，树内部不再重复判断。
-func TestTenantValid(t *testing.T) {
-	Convey("Test recognizer TenantValid", t, func() {
-		So(recognizer.TenantValid(""), ShouldBeFalse)
-		So(recognizer.TenantValid("tenant-a"), ShouldBeTrue)
 	})
 }
 

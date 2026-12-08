@@ -888,9 +888,104 @@ ORDER BY (
 PARTITION BY toStartOfHour(created_at)
 TTL toDateTime(created_at) + INTERVAL 180 DAY DELETE;
 
+CREATE TABLE IF NOT EXISTS http2_transports (
+	id UUID COMMENT 'the globally unique id of the HTTP/2 stream' CODEC(ZSTD(3)),
+	tenant LowCardinality(String) COMMENT 'the tenant the HTTP/2 stream belongs to' CODEC(ZSTD(3)),
+	capture LowCardinality(String) COMMENT 'the name of the capturer' CODEC(ZSTD(3)),
+	version LowCardinality(String) COMMENT 'the version of the capturer' CODEC(ZSTD(3)),
+	session_id UUID COMMENT 'the session id of the HTTP/2 stream' CODEC(ZSTD(3)),
+	trace_id UUID COMMENT 'the trace id linking the HTTP/2 stream to its related records' CODEC(ZSTD(3)),
+	timestamp DateTime64(6, 'UTC') COMMENT 'the capture timestamp of the HTTP/2 stream' CODEC(DoubleDelta, ZSTD(3)),
+	created_at DateTime64(6, 'UTC') COMMENT 'the time the record is created' CODEC(DoubleDelta, ZSTD(3)),
+	client_ip IPv6 COMMENT 'the IP address of the HTTP/2 client',
+	client_port UInt16 COMMENT 'the source port of the HTTP/2 client' CODEC(ZSTD(3)),
+	client_isn UInt32 COMMENT 'the initial sequence number of the client TCP connection' CODEC(ZSTD(3)),
+	server_ip IPv6 COMMENT 'the IP address of the HTTP/2 server',
+	server_port UInt16 COMMENT 'the destination port of the HTTP/2 server' CODEC(ZSTD(3)),
+	server_isn UInt32 COMMENT 'the initial sequence number of the server TCP connection' CODEC(ZSTD(3)),
+	ip_version UInt8 COMMENT 'the IP protocol version of the connection' CODEC(ZSTD(3)),
+	tcp_stream_id FixedString(16) COMMENT 'the stream id of the TCP connection, shared with the packet tables' CODEC(ZSTD(3)),
+	stream_id UInt32 COMMENT 'the HTTP/2 stream identifier' CODEC(ZSTD(3)),
+	parent_stream_id UInt32 COMMENT 'the parent stream identifier of a server push stream, 0 for regular streams' CODEC(ZSTD(3)),
+	is_push Bool COMMENT 'whether the stream is created by a PUSH_PROMISE frame',
+	weight UInt8 COMMENT 'the stream weight recorded by the PRIORITY frame' CODEC(ZSTD(3)),
+	exclusive Bool COMMENT 'whether the stream is exclusive as recorded by the PRIORITY frame',
+	req_end_stream Bool COMMENT 'whether the request side ends with END_STREAM',
+	rsp_end_stream Bool COMMENT 'whether the response side ends with END_STREAM',
+	rst_error_code UInt32 COMMENT 'the error code carried by RST_STREAM, 0 when no RST_STREAM is captured' CODEC(ZSTD(3)),
+	goaway_last_stream_id UInt32 COMMENT 'the last stream id carried by GOAWAY, 0 when no GOAWAY is captured' CODEC(ZSTD(3)),
+	goaway_error_code UInt32 COMMENT 'the error code carried by GOAWAY, 0 when no GOAWAY is captured' CODEC(ZSTD(3)),
+	method LowCardinality(String) COMMENT 'the request method taken from the :method pseudo header' CODEC(ZSTD(3)),
+	scheme LowCardinality(String) COMMENT 'the request scheme taken from the :scheme pseudo header' CODEC(ZSTD(3)),
+	authority String COMMENT 'the request authority taken from the :authority pseudo header, equivalent to the h1 Host' CODEC(ZSTD(3)),
+	path String COMMENT 'the request path taken from the :path pseudo header without the query string' CODEC(ZSTD(3)),
+	url String COMMENT 'the full URL rebuilt from scheme, authority, path and query' CODEC(ZSTD(3)),
+	queries String COMMENT 'the query parameters of the request URL in JSON format' CODEC(ZSTD(3)),
+	file_ext LowCardinality(String) COMMENT 'the file extension of the request path without the dot, lowercased' CODEC(ZSTD(3)),
+	req_headers String COMMENT 'the encrypted request headers, plaintext is an ordered JSON array of [name, value] pairs keeping order and duplicates' CODEC(ZSTD(3)),
+	req_trailers String COMMENT 'the encrypted request trailers, plaintext is an ordered JSON array of [name, value] pairs keeping order and duplicates' CODEC(ZSTD(3)),
+	req_body String COMMENT 'the S3 object key of the request body' CODEC(ZSTD(3)),
+	req_body_hash String COMMENT 'the HMAC-SHA256 digest (hex) of the request body' CODEC(ZSTD(3)),
+	req_body_length Int64 COMMENT 'the real byte length of the request body' CODEC(ZSTD(3)),
+	req_body_skipped Bool COMMENT 'whether the request body is not stored in S3 because of the stream limit or a missing S3 client',
+	rsp_status_code UInt16 COMMENT 'the response status code taken from the :status pseudo header, 0 when no response is captured' CODEC(ZSTD(3)),
+	rsp_headers String COMMENT 'the encrypted response headers, plaintext is an ordered JSON array of [name, value] pairs keeping order and duplicates' CODEC(ZSTD(3)),
+	rsp_trailers String COMMENT 'the encrypted response trailers, plaintext is an ordered JSON array of [name, value] pairs keeping order and duplicates' CODEC(ZSTD(3)),
+	rsp_body String COMMENT 'the S3 object key of the response body' CODEC(ZSTD(3)),
+	rsp_body_hash String COMMENT 'the HMAC-SHA256 digest (hex) of the response body' CODEC(ZSTD(3)),
+	rsp_body_length Int64 COMMENT 'the real byte length of the response body' CODEC(ZSTD(3)),
+	rsp_body_skipped Bool COMMENT 'whether the response body is not stored in S3 because of the stream limit or a missing S3 client',
+	req_start DateTime64(6, 'UTC') COMMENT 'the capture timestamp of the first request frame' CODEC(DoubleDelta, ZSTD(3)),
+	req_end DateTime64(6, 'UTC') COMMENT 'the capture timestamp of the last request frame' CODEC(DoubleDelta, ZSTD(3)),
+	rsp_start DateTime64(6, 'UTC') COMMENT 'the capture timestamp of the first response frame' CODEC(DoubleDelta, ZSTD(3)),
+	rsp_end DateTime64(6, 'UTC') COMMENT 'the capture timestamp of the last response frame' CODEC(DoubleDelta, ZSTD(3)),
+	req_duration_ms Float64 COMMENT 'the milliseconds spent sending the request' CODEC(ZSTD(3)),
+	rsp_duration_ms Float64 COMMENT 'the milliseconds spent sending the response' CODEC(ZSTD(3)),
+	ttfb_ms Float64 COMMENT 'the time to first byte in milliseconds' CODEC(ZSTD(3)),
+	duration_ms Float64 COMMENT 'the total transaction duration in milliseconds' CODEC(ZSTD(3)),
+	timing_valid Bool COMMENT 'whether the timing fields are reliable; false means the four duration values are placeholders',
+	frame_count UInt32 COMMENT 'the frame count related to the stream in both directions' CODEC(ZSTD(3)),
+	data_frame_count UInt32 COMMENT 'the DATA frame count related to the stream in both directions' CODEC(ZSTD(3)),
+	header_block_count UInt32 COMMENT 'the header block count of the stream including CONTINUATION completions' CODEC(ZSTD(3)),
+	client_settings String COMMENT 'the JSON summary of the client SETTINGS frame, mapping parameter name to its raw values' CODEC(ZSTD(3)),
+	server_settings String COMMENT 'the JSON summary of the server SETTINGS frame, mapping parameter name to its raw values' CODEC(ZSTD(3)),
+	api_id FixedString(16) COMMENT 'the id of the API method node the stream is recognized as, empty when not recognized' CODEC(ZSTD(3)),
+	api String COMMENT 'the API path template (with endpoint) the stream is recognized as, empty when not recognized' CODEC(ZSTD(3)),
+	api_confidence Float64 COMMENT 'the recognition confidence between 0 and 1, 0 when not recognized' CODEC(ZSTD(3)),
+	api_batch UInt32 COMMENT 'the API tree batch used by the recognition, for correlation with http_api_nodes and http_api_meta' CODEC(ZSTD(3)),
+	fp_tcp_client_os String COMMENT 'the passive fingerprint guessed OS of the TCP client' CODEC(ZSTD(3)),
+	fp_tcp_client_os_quality Float64 COMMENT 'the match quality of the client OS fingerprint' CODEC(ZSTD(3)),
+	fp_tcp_client_sig String COMMENT 'the passive fingerprint signature of the TCP client' CODEC(ZSTD(3)),
+	fp_tcp_server_os String COMMENT 'the passive fingerprint guessed OS of the TCP server' CODEC(ZSTD(3)),
+	fp_tcp_server_os_quality Float64 COMMENT 'the match quality of the server OS fingerprint' CODEC(ZSTD(3)),
+	fp_tcp_server_sig String COMMENT 'the passive fingerprint signature of the TCP server' CODEC(ZSTD(3)),
+	fp_tcp_mtu UInt16 COMMENT 'the MTU derived from the TCP passive fingerprint' CODEC(ZSTD(3)),
+	tags Array(String) COMMENT 'the deduplicated and sorted risk tags of the stream',
+	INDEX idx_http2_transports_id id TYPE bloom_filter(0.01) GRANULARITY 4,
+	INDEX idx_http2_transports_client_ip client_ip TYPE bloom_filter(0.02) GRANULARITY 4,
+	INDEX idx_http2_transports_server_ip server_ip TYPE bloom_filter(0.02) GRANULARITY 4,
+	INDEX idx_http2_transports_tcp_stream_id tcp_stream_id TYPE bloom_filter(0.01) GRANULARITY 4,
+	INDEX idx_http2_transports_authority authority TYPE bloom_filter(0.02) GRANULARITY 4,
+	INDEX idx_http2_transports_path path TYPE bloom_filter(0.01) GRANULARITY 4,
+	INDEX idx_http2_transports_method method TYPE set(32) GRANULARITY 1,
+	INDEX idx_http2_transports_rsp_status_code rsp_status_code TYPE set(64) GRANULARITY 1
+) ENGINE = MergeTree()
+ORDER BY (
+	timestamp,
+	tenant,
+	client_port,
+	server_port,
+	ip_version,
+	client_ip,
+	server_ip
+)
+PARTITION BY toStartOfHour(created_at)
+TTL toDateTime(created_at) + INTERVAL 180 DAY DELETE;
+
 CREATE TABLE IF NOT EXISTS http_api_meta (
 	batch UInt32 COMMENT 'the hour batch the API meta belongs to' CODEC(ZSTD(3)),
 	tenant LowCardinality(String) COMMENT 'the tenant the API meta belongs to' CODEC(ZSTD(3)),
+	protocol LowCardinality(String) COMMENT 'the protocol of the API, http1 for HTTP/1.x and http2 for HTTP/2' CODEC(ZSTD(3)),
 	id FixedString(16) COMMENT 'the id of the API meta' CODEC(ZSTD(3)),
 	method LowCardinality(String) COMMENT 'the HTTP method of the API' CODEC(ZSTD(3)),
 	api String COMMENT 'the API path' CODEC(ZSTD(3)),
@@ -902,7 +997,7 @@ CREATE TABLE IF NOT EXISTS http_api_meta (
 	CONSTRAINT ck_http_api_meta_method_not_empty CHECK method != '',
 	CONSTRAINT ck_http_api_meta_api_not_empty CHECK api != ''
 ) ENGINE = MergeTree()
-ORDER BY (api, method, status_codes)
+ORDER BY (protocol, api, method, status_codes)
 PARTITION BY batch
 TTL toDateTime(batch * 3600) + INTERVAL 24 HOUR DELETE;
 
@@ -985,6 +1080,36 @@ ARRAY JOIN arrayFilter(x -> x.2 != '', [
 WHERE length(tags) > 0
 GROUP BY tenant, minute, model, dimension, item, tags;
 
+-- Tag aggregation materialized view for plaintext HTTP/2 streams: same structure as
+-- http_transports_2_tag_summings_mv, differing only in the source table and the model literal
+-- (zhongkuisec.com/zhongkui/internal/models/network.Http2Transport), so h1 and h2 tag hits stay
+-- in separate model groups of tag_summings and never mix in dimension / fingerprint / tag statistics.
+-- dimension/item are expanded from the client/server fingerprint columns and the API recognition result:
+-- for api the item is the request method concatenated with the API path template (h2 takes method from the
+-- :method pseudo header and api from the same recognition result as h1)
+-- rows with empty fingerprint values and rows without a recognized API are filtered before the ARRAY JOIN expansion
+-- rows with no tags after deduplication are excluded to avoid meaningless empty-tag statistics
+CREATE MATERIALIZED VIEW IF NOT EXISTS http2_transports_2_tag_summings_mv
+TO tag_summings
+AS
+SELECT
+	tenant,
+	toStartOfMinute(timestamp) AS minute,
+	'zhongkuisec.com/zhongkui/internal/models/network.Http2Transport' AS model,
+	sig.1 AS dimension,
+	sig.2 AS item,
+	arraySort(arrayDistinct(tags)) AS tags,
+	toUInt32(count()) AS cnt,
+	groupArray(id) AS ids
+FROM http2_transports
+ARRAY JOIN arrayFilter(x -> x.2 != '', [
+	('fpTcpClientSig', fp_tcp_client_sig),
+	('fpTcpServerSig', fp_tcp_server_sig),
+	('api', if(api = '', '', concat(method, ' ', api)))
+]) AS sig
+WHERE length(tags) > 0
+GROUP BY tenant, minute, model, dimension, item, tags;
+
 -- Generic dimension rollup: daily aggregates of tag_summings for every dimension
 -- (fingerprints, api and future dimensions), retained for 180 days.
 -- It deliberately excludes the tag array and the per-hit ids so that the row size
@@ -1034,9 +1159,11 @@ DROP TABLE IF EXISTS packet_ipv4_udps;
 DROP TABLE IF EXISTS packet_ipv6_udps;
 DROP TABLE IF EXISTS network_stacks;
 DROP TABLE IF EXISTS http_transports;
+DROP TABLE IF EXISTS http2_transports;
 DROP TABLE IF EXISTS http_api_meta;
 DROP TABLE IF EXISTS http_api_nodes;
 DROP VIEW IF EXISTS http_transports_2_tag_summings_mv;
+DROP VIEW IF EXISTS http2_transports_2_tag_summings_mv;
 DROP VIEW IF EXISTS tag_summings_2_dimension_summings_mv;
 DROP TABLE IF EXISTS tag_summings;
 DROP TABLE IF EXISTS dimension_summings;

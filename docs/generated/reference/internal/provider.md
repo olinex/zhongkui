@@ -358,7 +358,7 @@ func DescribeMailConfig() config.ConfigDescriptions
 DescribeMailConfig 返回系统邮件直发（\[smtp\]）配置的结构化描述信息（供 describe config 渲染）。
 
 <a name="DescribePipelineConfig"></a>
-## func [DescribePipelineConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L271>)
+## func [DescribePipelineConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L254>)
 
 ```go
 func DescribePipelineConfig() config.ConfigDescriptions
@@ -394,7 +394,7 @@ func DescribeTagEngineConfig() config.ConfigDescriptions
 DescribeTagEngineConfig 返回标签引擎配置项的元描述列表。
 
 <a name="GetScope"></a>
-## func [GetScope](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L34>)
+## func [GetScope](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L33>)
 
 ```go
 func GetScope(ctx context.Context) *do.Scope
@@ -646,7 +646,7 @@ func InjectOtelShutdowner(ctx context.Context, i do.Injector)
 InjectOtelShutdowner 向依赖注入器注册 OpenTelemetry 关闭器 provider。
 
 <a name="InjectPipelineClient"></a>
-## func [InjectPipelineClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L201>)
+## func [InjectPipelineClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L184>)
 
 ```go
 func InjectPipelineClient(i do.Injector)
@@ -655,7 +655,7 @@ func InjectPipelineClient(i do.Injector)
 InjectPipelineClient 向依赖注入器注册流水线客户端 provider（按需创建）。
 
 <a name="InjectPipelineInspector"></a>
-## func [InjectPipelineInspector](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L181>)
+## func [InjectPipelineInspector](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L164>)
 
 ```go
 func InjectPipelineInspector(i do.Injector)
@@ -673,7 +673,7 @@ func InjectPipelineLogger(i do.Injector)
 InjectPipelineLogger 向依赖注入器注册流水线日志器 provider。
 
 <a name="InjectPipelineProcessorFactoriesRegistry"></a>
-## func [InjectPipelineProcessorFactoriesRegistry](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L196>)
+## func [InjectPipelineProcessorFactoriesRegistry](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L179>)
 
 ```go
 func InjectPipelineProcessorFactoriesRegistry(i do.Injector)
@@ -691,7 +691,7 @@ func InjectPipelineRedis(i do.Injector)
 InjectPipelineRedis 向依赖注入器注册管道 Redis 客户端 provider。
 
 <a name="InjectPipelineRegistry"></a>
-## func [InjectPipelineRegistry](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L191>)
+## func [InjectPipelineRegistry](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L174>)
 
 ```go
 func InjectPipelineRegistry(i do.Injector)
@@ -700,7 +700,7 @@ func InjectPipelineRegistry(i do.Injector)
 InjectPipelineRegistry 向依赖注入器注册流水线任务注册表 provider。
 
 <a name="InjectPipelineScheduler"></a>
-## func [InjectPipelineScheduler](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L186>)
+## func [InjectPipelineScheduler](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L169>)
 
 ```go
 func InjectPipelineScheduler(ctx context.Context, i do.Injector)
@@ -709,7 +709,7 @@ func InjectPipelineScheduler(ctx context.Context, i do.Injector)
 InjectPipelineScheduler 向依赖注入器注册流水线调度器 provider。
 
 <a name="InjectPipelineServer"></a>
-## func [InjectPipelineServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L206>)
+## func [InjectPipelineServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L189>)
 
 ```go
 func InjectPipelineServer(ctx context.Context, i do.Injector)
@@ -1051,7 +1051,7 @@ func InvokeObjectCache(i do.Injector) (*s3.ObjectCache, error)
 InvokeObjectCache 取得共享的通用对象缓存实例。
 
 <a name="InvokePipelineClient"></a>
-## func [InvokePipelineClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L231>)
+## func [InvokePipelineClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L214>)
 
 ```go
 func InvokePipelineClient(i do.Injector) (*pipeline.Client, error)
@@ -1060,7 +1060,7 @@ func InvokePipelineClient(i do.Injector) (*pipeline.Client, error)
 InvokePipelineClient 从依赖注入器解析流水线客户端，错误交由调用方处理。
 
 <a name="InvokePipelineInspector"></a>
-## func [InvokePipelineInspector](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L211>)
+## func [InvokePipelineInspector](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L194>)
 
 ```go
 func InvokePipelineInspector(i do.Injector) (*pipeline.Inspector, error)
@@ -1078,7 +1078,7 @@ func InvokePipelineLogger(i do.Injector) (*logging.Logger, error)
 InvokePipelineLogger 从依赖注入器解析流水线日志器，错误交由调用方处理。
 
 <a name="InvokePipelineProcessorFactoriesRegistry"></a>
-## func [InvokePipelineProcessorFactoriesRegistry](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L226>)
+## func [InvokePipelineProcessorFactoriesRegistry](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L209>)
 
 ```go
 func InvokePipelineProcessorFactoriesRegistry(i do.Injector) (etl.ProcessorFactories, error)
@@ -1096,7 +1096,7 @@ func InvokePipelineRedis(i do.Injector) (*redis.Client, error)
 InvokePipelineRedis 从依赖注入器解析管道 Redis 客户端，错误交由调用方处理。
 
 <a name="InvokePipelineScheduler"></a>
-## func [InvokePipelineScheduler](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L216>)
+## func [InvokePipelineScheduler](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L199>)
 
 ```go
 func InvokePipelineScheduler(i do.Injector) (*etcd.Election, error)
@@ -1105,7 +1105,7 @@ func InvokePipelineScheduler(i do.Injector) (*etcd.Election, error)
 InvokePipelineScheduler 从依赖注入器解析流水线调度器，错误交由调用方处理。
 
 <a name="InvokePipelineServer"></a>
-## func [InvokePipelineServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L266>)
+## func [InvokePipelineServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L249>)
 
 ```go
 func InvokePipelineServer(i do.Injector) (*pipeline.Server, error)
@@ -1114,7 +1114,7 @@ func InvokePipelineServer(i do.Injector) (*pipeline.Server, error)
 InvokePipelineServer 从依赖注入器解析流水线服务端，错误交由调用方处理。
 
 <a name="InvokePipelineTaskRegistry"></a>
-## func [InvokePipelineTaskRegistry](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L221>)
+## func [InvokePipelineTaskRegistry](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L204>)
 
 ```go
 func InvokePipelineTaskRegistry(i do.Injector) (etl.HandlerFuncs, error)
@@ -1447,7 +1447,7 @@ func MustInvokeObjectCache(i do.Injector) *s3.ObjectCache
 MustInvokeObjectCache panic 版本取得共享的通用对象缓存实例。
 
 <a name="MustInvokePipelineClient"></a>
-## func [MustInvokePipelineClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L256>)
+## func [MustInvokePipelineClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L239>)
 
 ```go
 func MustInvokePipelineClient(i do.Injector) *pipeline.Client
@@ -1456,7 +1456,7 @@ func MustInvokePipelineClient(i do.Injector) *pipeline.Client
 MustInvokePipelineClient 从依赖注入器解析流水线客户端，失败时 panic。
 
 <a name="MustInvokePipelineInspector"></a>
-## func [MustInvokePipelineInspector](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L236>)
+## func [MustInvokePipelineInspector](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L219>)
 
 ```go
 func MustInvokePipelineInspector(i do.Injector) *pipeline.Inspector
@@ -1474,7 +1474,7 @@ func MustInvokePipelineLogger(i do.Injector) *logging.Logger
 MustInvokePipelineLogger 从依赖注入器解析流水线日志器，失败时 panic。
 
 <a name="MustInvokePipelineProcessorFactoriesRegistry"></a>
-## func [MustInvokePipelineProcessorFactoriesRegistry](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L251>)
+## func [MustInvokePipelineProcessorFactoriesRegistry](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L234>)
 
 ```go
 func MustInvokePipelineProcessorFactoriesRegistry(i do.Injector) etl.ProcessorFactories
@@ -1483,7 +1483,7 @@ func MustInvokePipelineProcessorFactoriesRegistry(i do.Injector) etl.ProcessorFa
 MustInvokePipelineProcessorFactoriesRegistry 从依赖注入器解析流水线处理器工厂注册表，失败时 panic。
 
 <a name="MustInvokePipelineScheduler"></a>
-## func [MustInvokePipelineScheduler](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L241>)
+## func [MustInvokePipelineScheduler](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L224>)
 
 ```go
 func MustInvokePipelineScheduler(i do.Injector) *etcd.Election
@@ -1492,7 +1492,7 @@ func MustInvokePipelineScheduler(i do.Injector) *etcd.Election
 MustInvokePipelineScheduler 从依赖注入器解析流水线调度器，失败时 panic。
 
 <a name="MustInvokePipelineServer"></a>
-## func [MustInvokePipelineServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L261>)
+## func [MustInvokePipelineServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L244>)
 
 ```go
 func MustInvokePipelineServer(i do.Injector) *pipeline.Server
@@ -1501,7 +1501,7 @@ func MustInvokePipelineServer(i do.Injector) *pipeline.Server
 MustInvokePipelineServer 从依赖注入器解析流水线服务端，失败时 panic。
 
 <a name="MustInvokePipelineTaskRegistry"></a>
-## func [MustInvokePipelineTaskRegistry](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L246>)
+## func [MustInvokePipelineTaskRegistry](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L229>)
 
 ```go
 func MustInvokePipelineTaskRegistry(i do.Injector) etl.HandlerFuncs
@@ -1758,7 +1758,7 @@ func NewOtelShutdowner(ctx context.Context) do.Provider[*OtelShutdowner]
 NewOtelShutdowner 返回 OpenTelemetry 关闭器的依赖注入 provider 工厂。
 
 <a name="NewPipelineClient"></a>
-## func [NewPipelineClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L171>)
+## func [NewPipelineClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L154>)
 
 ```go
 func NewPipelineClient() do.Provider[*pipeline.Client]
@@ -1767,7 +1767,7 @@ func NewPipelineClient() do.Provider[*pipeline.Client]
 NewPipelineClient 返回构建流水线客户端的 provider 工厂。
 
 <a name="NewPipelineInspector"></a>
-## func [NewPipelineInspector](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L151>)
+## func [NewPipelineInspector](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L134>)
 
 ```go
 func NewPipelineInspector() do.Provider[*pipeline.Inspector]
@@ -1785,7 +1785,7 @@ func NewPipelineLogger() do.Provider[*logging.Logger]
 NewPipelineLogger 返回构建流水线日志器的 provider 工厂。
 
 <a name="NewPipelineProcessorFactoriesRegistry"></a>
-## func [NewPipelineProcessorFactoriesRegistry](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L166>)
+## func [NewPipelineProcessorFactoriesRegistry](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L149>)
 
 ```go
 func NewPipelineProcessorFactoriesRegistry() do.Provider[etl.ProcessorFactories]
@@ -1803,7 +1803,7 @@ func NewPipelineRedis() do.Provider[*redis.Client]
 NewPipelineRedis 返回管道 Redis 客户端的 provider 工厂。
 
 <a name="NewPipelineScheduler"></a>
-## func [NewPipelineScheduler](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L156>)
+## func [NewPipelineScheduler](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L139>)
 
 ```go
 func NewPipelineScheduler(ctx context.Context) do.Provider[*etcd.Election]
@@ -1812,7 +1812,7 @@ func NewPipelineScheduler(ctx context.Context) do.Provider[*etcd.Election]
 NewPipelineScheduler 返回构建流水线调度器的 provider 工厂。
 
 <a name="NewPipelineServer"></a>
-## func [NewPipelineServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L176>)
+## func [NewPipelineServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L159>)
 
 ```go
 func NewPipelineServer(ctx context.Context) do.Provider[*pipeline.Server]
@@ -1821,7 +1821,7 @@ func NewPipelineServer(ctx context.Context) do.Provider[*pipeline.Server]
 NewPipelineServer 返回构建流水线服务端的 provider 工厂。
 
 <a name="NewPipelineTaskRegistry"></a>
-## func [NewPipelineTaskRegistry](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L161>)
+## func [NewPipelineTaskRegistry](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L144>)
 
 ```go
 func NewPipelineTaskRegistry() do.Provider[etl.HandlerFuncs]
@@ -1893,7 +1893,7 @@ func RawModels() []any
 RawModels 返回 raw 数据库的全部打标模型清单，供迁移一致性检查使用。 数据包模型由注册的装配器统一汇总（顺序稳定、已按运行时类型去重）， 新增链路层等协议模型无需再手工修改本清单。
 
 <a name="TaskContext"></a>
-## func [TaskContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L22>)
+## func [TaskContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/pipeline.go#L21>)
 
 ```go
 func TaskContext(ctx context.Context, i do.Injector) pipeline.ContextFunc

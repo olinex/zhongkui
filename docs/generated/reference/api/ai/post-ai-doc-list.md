@@ -119,15 +119,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtKnowledgeDocumentListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeKnowledgeDocumentListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateKnowledgeDocumentListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtKnowledgeDocumentListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtKnowledgeDocumentListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeKnowledgeDocumentListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateKnowledgeDocumentListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtKnowledgeDocumentListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimeKnowledgeDocumentListGetFilterByItem | - | - | - | - |
-| updatedAtDate | views.updatedAtDateKnowledgeDocumentListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeKnowledgeDocumentListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateKnowledgeDocumentListGetFilterByItem | 是 | required | - | - |
 | title | views.titleKnowledgeDocumentListGetFilterByItem | - | - | - | - |
 | format | views.formatKnowledgeDocumentListGetFilterByItem | - | - | - | - |
 

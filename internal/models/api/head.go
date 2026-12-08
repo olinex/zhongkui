@@ -13,9 +13,12 @@ type HttpApiMetaHead struct {
 	// Batch 写入批号，标识同一次写入的数据批次
 	Batch uint32 `gorm:"type:integer"`
 	// Tenant 该 API 所属租户
-	Tenant string `gorm:"type:varchar(64);uniqueIndex:uq_http_api_meta_head_tenant_id"`
-	// ID 接口的唯一标识（UUID）；与租户组成唯一索引，供标签统计按 id 点查元信息
-	ID serializer.HexUUID `gorm:"type:uuid;uniqueIndex:uq_http_api_meta_head_tenant_id"`
+	Tenant string `gorm:"type:varchar(64);uniqueIndex:uq_http_api_meta_head_tenant_protocol_id"`
+	// Protocol 该 API 所属协议标识（http1 / http2）；与租户、id 组成唯一索引，
+	// 使同一路径模板在两种协议下各有一条元信息
+	Protocol string `gorm:"type:varchar(16);uniqueIndex:uq_http_api_meta_head_tenant_protocol_id"`
+	// ID 接口的唯一标识（UUID）；与租户、协议组成唯一索引，供标签统计按 id 点查元信息
+	ID serializer.HexUUID `gorm:"type:uuid;uniqueIndex:uq_http_api_meta_head_tenant_protocol_id"`
 	// Method HTTP 请求方法（如 GET、POST）
 	Method string `gorm:"type:varchar(16)"`
 	// Api 接口路径

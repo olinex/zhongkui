@@ -123,15 +123,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtNotificationTemplateListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeNotificationTemplateListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateNotificationTemplateListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtNotificationTemplateListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtNotificationTemplateListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeNotificationTemplateListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateNotificationTemplateListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtNotificationTemplateListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimeNotificationTemplateListGetFilterByItem | - | - | - | - |
-| updatedAtDate | views.updatedAtDateNotificationTemplateListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeNotificationTemplateListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateNotificationTemplateListGetFilterByItem | 是 | required | - | - |
 | event | views.eventNotificationTemplateListGetFilterByItem | - | - | - | - |
 | source | views.sourceNotificationTemplateListGetFilterByItem | - | - | - | - |
 

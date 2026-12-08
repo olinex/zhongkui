@@ -107,6 +107,14 @@ export const navigationGroups: NavGroup[] = [
         perm: Perm.traffic.httpTransport.list,
       },
       {
+        title: "navbar.traffic.http2Transport",
+        icon: "mdi-web-sync",
+        routeName: "Traffic List",
+        params: { type: "http2-transport" },
+        tenantScoped: true,
+        perm: Perm.traffic.http2Transport.list,
+      },
+      {
         title: "navbar.traffic.apiAggregation",
         icon: "mdi-graph-outline",
         routeName: "Traffic Api Aggregation",

@@ -457,6 +457,59 @@ func TestSideUpdateComsumed(t *testing.T) {
 }
 
 // ---------------------------------------------------------------
+// TimestampAt 单元测试
+// ---------------------------------------------------------------
+
+// TestSideTimestampAt 测试 TimestampAt 的边界语义：
+// 正常偏移返回所属包的捕获时间，偏移等于流尾返回末包时间，越界或尚无载荷包返回 false。
+func TestSideTimestampAt(t *testing.T) {
+	Convey("Test TimestampAt boundaries", t, func() {
+		base := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+		side := &Side[*mockTCPPacket]{
+			PayloadOffsets: []uint64{0, 5, 10},
+			CaptureTimestampOffsets: []time.Time{
+				base.Add(-time.Second), // 握手空包（边界 0）
+				base,                   // 包 [0, 5)
+				base.Add(time.Second),  // 包 [5, 10)
+			},
+		}
+
+		Convey("offset inside a packet returns that packet timestamp", func() {
+			ts, ok := side.TimestampAt(0)
+			So(ok, ShouldBeTrue)
+			So(ts.Equal(base), ShouldBeTrue)
+
+			ts, ok = side.TimestampAt(4)
+			So(ok, ShouldBeTrue)
+			So(ts.Equal(base), ShouldBeTrue)
+
+			ts, ok = side.TimestampAt(5)
+			So(ok, ShouldBeTrue)
+			So(ts.Equal(base.Add(time.Second)), ShouldBeTrue)
+		})
+
+		Convey("offset at stream tail returns the last packet timestamp", func() {
+			ts, ok := side.TimestampAt(10)
+			So(ok, ShouldBeTrue)
+			So(ts.Equal(base.Add(time.Second)), ShouldBeTrue)
+		})
+
+		Convey("offset beyond stream tail returns false", func() {
+			ts, ok := side.TimestampAt(11)
+			So(ok, ShouldBeFalse)
+			So(ts.IsZero(), ShouldBeTrue)
+		})
+
+		Convey("no payload package returns false", func() {
+			empty := &Side[*mockTCPPacket]{}
+			ts, ok := empty.TimestampAt(0)
+			So(ok, ShouldBeFalse)
+			So(ts.IsZero(), ShouldBeTrue)
+		})
+	})
+}
+
+// ---------------------------------------------------------------
 // 帧记录即时输出单元测试
 // ---------------------------------------------------------------
 

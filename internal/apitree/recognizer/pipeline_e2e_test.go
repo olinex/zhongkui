@@ -84,7 +84,7 @@ func TestApiIdentificationEndToEnd(t *testing.T) {
 		recognized := newMatchedTransport("/users/123")
 		// 学习侧流量由 newStoredTransport 构造，租户为 default，识别侧必须同租户才能命中
 		recognized.Tenant = "default"
-		result, err := engine.Match(recognized)
+		result, err := engine.Match(HTTP1Input(recognized))
 		So(err, ShouldBeNil)
 		So(result.Api, ShouldEqual, metas[0].Api)
 		So(result.Batch, ShouldEqual, target)

@@ -19,13 +19,27 @@
           <search-table
             ref="metaTableRef"
             :list-request="apiMetaListGet"
-            :options-request="apiMetaListOptions"
+            :options-request="apiMetaListOptionsWithProtocol"
             :default-order-by="defaultOrderBy"
             :highlight-row="isHighlightRow"
             :actions="metaRowActions"
+            :project-fields="metaProjectFields"
             model-name="apiMeta"
             storage-key="traffic:api-meta"
-          />
+          >
+            <!-- 协议列：http1 / http2 的文案由后端 apiProtocol 枚举类下发，
+                 同一 api + method 的双协议元信息因此可直接区分，不做合并 -->
+            <template #cell-protocol="{ value }">
+              <v-chip
+                size="x-small"
+                variant="tonal"
+                :color="protocolColor(value)"
+                class="font-mono"
+              >
+                {{ protocolLabel(value) }}
+              </v-chip>
+            </template>
+          </search-table>
         </template>
 
         <template #tree>
@@ -64,9 +78,11 @@ import type { SortItem } from "vuetify/lib/components/VDataTable/composables/sor
 
 import { apiMetaListGet, apiMetaListOptions, apiMetaTagStats } from "@/apis/traffic";
 import type { ApiMetaItem, ApiTreeNode, TagStatsQuery } from "@/apis/@types/traffic";
+import type { MetaOut } from "@/components/@types/meta";
 import type { ItemActions } from "@/components/@types/table";
 import type { FilterItem } from "@/components/forms/ExpressionField.vue";
-import { SearchAction } from "@/types";
+import { BackendDataType, SearchAction } from "@/types";
+import { EnumClass, enumLabelOf, enumOptionsOf, ensureEnum } from "@/utils/enums";
 import i18n from "@/utils/i18n";
 
 const route = useRoute();
@@ -81,19 +97,71 @@ const tagStatsSubtitle = computed<string>(() =>
   tagStatsMeta.value ? `${tagStatsMeta.value.method} ${tagStatsMeta.value.api}` : "",
 );
 
-// apiMetaTagStatsRequest 标签统计请求：以当前行的元信息 ID 补全统计对象，
-// 时间范围 / 聚焦标签 / 词云 TopN 由通用标签统计弹窗给出
+// apiMetaTagStatsRequest 标签统计请求：以当前行的元信息 ID 与协议补全统计对象，
+// 时间范围 / 聚焦标签 / 词云 TopN 由通用标签统计弹窗给出。
+// 统计范围由协议推导（协议与目标模型一一映射）：传 http2 即统计 h2 模型，h1 不做额外限定
 const apiMetaTagStatsRequest = (query: TagStatsQuery): AxiosPromise =>
-  apiMetaTagStats({ id: tagStatsMeta.value?.id ?? "", ...query });
+  apiMetaTagStats({
+    id: tagStatsMeta.value?.id ?? "",
+    protocol: tagStatsMeta.value?.protocol,
+    ...query,
+  });
+
+// PROTOCOL_COLORS 协议展示色：h1 / h2 以不同色区分同一 api + method 的两行元信息
+const PROTOCOL_COLORS: Record<string, string> = {
+  http1: "blue-grey",
+  http2: "purple",
+};
+
+// protocolLabel 协议展示文案：经 apiProtocol 枚举解析（枚举未命中时回退原始取值，不出现空白）
+const protocolLabel = (value: unknown): string =>
+  enumLabelOf(EnumClass.apiProtocol, String(value ?? ""));
+
+// protocolColor 协议展示色：未知取值回退中性灰
+const protocolColor = (value: unknown): string => PROTOCOL_COLORS[String(value ?? "")] ?? "grey";
+
+// protocolOptions 协议筛选项：title 取枚举 label（已按当前语言翻译），
+// value 为后端接受的协议取值，随查询载荷写入 filterBy.protocol
+const protocolOptions = computed(() => enumOptionsOf(EnumClass.apiProtocol));
+
+// apiMetaListOptionsWithProtocol API 元信息列表元信息包装：后端把 protocol 声明为
+// 带 oneof=http1 http2 校验的字符串筛选字段（OPTIONS 不下发可选项），此处提升为枚举下拉，
+// 用户只能在 http1 / http2 之间选择，避免手输非法协议值被后端拒绝（400）。
+// 其余字段元信息保持后端下发原样，不做改写
+const apiMetaListOptionsWithProtocol = async (): Promise<AxiosPromise> => {
+  // 先确保协议枚举已按当前语言缓存，enumOptionsOf 才能立即返回完整选项
+  await ensureEnum(EnumClass.apiProtocol);
+  const rsp = await apiMetaListOptions();
+  const options = rsp.data?.data as MetaOut | undefined;
+  const protocolField = options?.filterBy.find((item) => item.name === "protocol");
+  if (protocolField) {
+    protocolField.type = BackendDataType.ENUM;
+    protocolField.options = protocolOptions.value;
+  }
+  return rsp;
+};
+
+// 协议列文案与协议筛选项均经枚举注册表解析，页面挂载时预取（缓存到达后自动刷新）
+onMounted(() => {
+  void ensureEnum(EnumClass.apiProtocol);
+});
+
+// metaProjectFields 字段投影：在可见列基础上始终携带 protocol——协议既决定行操作
+// 「查看 HTTP 传输」的目标视图，也决定标签统计的模型范围，隐藏协议列时仍需取到该字段
+const metaProjectFields = (visible: string[]): string[] => ["id", "protocol", ...visible];
 
 // metaRowActions API 元信息行操作：
-// 「查看 HTTP 传输」跳转到 HTTP 传输列表，以 API 路径模板 + 请求方法作为初始筛选条件；
+// 「查看 HTTP 传输」按元信息所属协议分派到对应流量视图（h2 → 明文 HTTP/2 传输列表，
+// h1 → HTTP 传输列表），两侧列表均支持 api / method 等值筛选，故以同一组条件精确定位传输记录；
 // 「标签统计」打开词云 + 时序热力图弹窗，按当前行的时间窗口内标签命中统计
 const metaRowActions = (item: Record<string, unknown>): ItemActions => ({
   viewTransports: () => {
     void router.push({
       name: "Traffic List",
-      params: { ...route.params, type: "http-transport" },
+      params: {
+        ...route.params,
+        type: item.protocol === "http2" ? "http2-transport" : "http-transport",
+      },
       query: {
         api: String(item.api ?? ""),
         method: String(item.method ?? ""),

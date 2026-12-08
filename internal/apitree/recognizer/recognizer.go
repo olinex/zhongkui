@@ -5,7 +5,6 @@ import (
 	"sync/atomic"
 
 	apithttp "zhongkuisec.com/zhongkui/internal/apitree/http"
-	"zhongkuisec.com/zhongkui/internal/models/network"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
@@ -61,26 +60,22 @@ func (r *Recognizer) Current() *Snapshot {
 	return r.snapshot.Load()
 }
 
-// Match 把一条 HTTP 流量匹配到当前快照中的 API。
+// Match 把一条流量的最小输入匹配到当前快照中的 API。
+// 输入由 h1 / h2 各自的适配函数（HTTP1Input / HTTP2Input）构造，
+// 协议是 API 身份的一部分，树中无对应协议子树即视为未识别，不跨协议回退。
 // 快照未加载、流量字段不足、树中无匹配或相似度低于阈值时返回未识别结果
 // （Batch 仍为快照批次）；仅当流量无法转换为引擎输入时返回错误。
-// 无租户的流量无法归因到任何租户子树，直接返回未识别结果而不报错，
-// 避免流水线对数据规范问题逐条告警。
-func (r *Recognizer) Match(transport *network.HttpTransport) (Result, error) {
+func (r *Recognizer) Match(input Input) (Result, error) {
 	snapshot := r.snapshot.Load()
 	if snapshot == nil || snapshot.Tree == nil {
 		return Result{}, nil
 	}
 	result := Result{Batch: snapshot.Batch}
-	if transport.RspStatusCode == 0 {
+	if input.StatusCode == 0 {
 		// 无响应状态码的流量无法参与状态码层匹配，直接视为未识别
 		return result, nil
 	}
-	if !TenantValid(transport.Tenant) {
-		// 无租户的流量无法参与租户层匹配，直接视为未识别
-		return result, nil
-	}
-	tran, err := ToTransport(transport)
+	tran, err := ToTransport(input)
 	if err != nil {
 		return result, err
 	}

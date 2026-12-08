@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/gopacket/gopacket/layers"
@@ -37,15 +38,24 @@ var _ AppProtocolDetector = (*HttpDetector)(nil)
 // 实现tcp.AppProtocolDetector接口，用于检测和提取TCP流中的HTTP协议数据
 // 该检测器负责识别HTTP请求和响应，解析HTTP协议头部，并构建完整的HTTP传输对象
 type HttpDetector struct {
-	// client S3 客户端，用于正文内容的存储与去重。
-	client *s3.S3Client
+	// client S3 客户端，用于正文内容的存储与去重；为空时跳过正文上传。
+	// 检测器在包初始化时注册、运行期只读，客户端由流水线启动阶段经 SetObjectClient 注入，
+	// 因此用原子指针保证注入与并发解析之间的可见性。
+	client atomic.Pointer[s3.S3Client]
 }
 
-// NewHttpDetector 创建 HTTP 协议检测器。
+// 包初始化注册时传 nil（此时尚无 S3 客户端）；流水线启动后会调用 SetObjectClient 注入真实客户端。
 func NewHttpDetector(client *s3.S3Client) *HttpDetector {
-	return &HttpDetector{
-		client: client,
-	}
+	d := &HttpDetector{}
+	d.SetObjectClient(client)
+	return d
+}
+
+// SetObjectClient 注入正文落库使用的 S3 客户端。
+// 探测器注册唯一且发生在包初始化，运行期只能通过本方法注入依赖，
+// 不得以重复注册的方式替换探测器实例；重复注入无副作用。
+func (s *HttpDetector) SetObjectClient(client *s3.S3Client) {
+	s.client.Store(client)
 }
 
 // isClient 判断给定的字节数据是否为HTTP客户端请求
@@ -283,7 +293,7 @@ func (s *HttpDetector) Build(
 	}
 	return NewHttpTransport(
 		ctx,
-		s.client,
+		s.client.Load(),
 		baseMeta,
 		streamMeta,
 		streamIndex,
@@ -564,3 +574,11 @@ func NewHttpTransport(
 	}
 	return transport, nil
 }
+
+// init 以缺省优先级注册 HTTP/1.x 探测器。
+// 注册点在包初始化阶段静态唯一，运行期只能注入依赖（见 SetObjectClient），不得重复注册。
+func init() {
+	RegisterAppProtocolDetector(AppHttp, NewHttpDetector(nil))
+}
+
+// NewHttpDetector 创建 HTTP 协议检测器，并以原子方式写入正文落库使用的 S3 客户端。

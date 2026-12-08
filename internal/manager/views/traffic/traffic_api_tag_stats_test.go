@@ -14,6 +14,7 @@ import (
 	. "github.com/smartystreets/goconvey/convey"
 
 	// 项目内部
+	apithttp "zhongkuisec.com/zhongkui/internal/apitree/http"
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
@@ -70,10 +71,16 @@ func decodeTagStats(w *httptest.ResponseRecorder) ApiMetaTagStatsOut {
 
 // seedTagSumming 向 raw 库 tag_summings 落一条聚合行。
 func seedTagSumming(rawDB *database.DB, tenant string, minute time.Time, tags []string, cnt uint) {
+	seedTagSummingWithModel(rawDB, tenant, tagSummingsModel, minute, tags, cnt)
+}
+
+// seedTagSummingWithModel 向 raw 库 tag_summings 落一条指定模型键的聚合行，
+// 用于构造 h1 / h2 两个模型的 API 维度标签统计样本。
+func seedTagSummingWithModel(rawDB *database.DB, tenant, model string, minute time.Time, tags []string, cnt uint) {
 	row := &tag.TagSumming{
 		Tenant:    tenant,
 		Minute:    minute,
-		Model:     tagSummingsModel,
+		Model:     model,
 		Dimension: tagAPIDimension,
 		Item:      "GET " + tagStatsTestAPI,
 		Cnt:       cnt,
@@ -106,6 +113,8 @@ func TestApiMetaTagStats(t *testing.T) {
 		seedTagSumming(rawDB, "tenant-a", from.Add(10*time.Minute), []string{"B"}, 1)
 		// tenant-b：同 API、同标签，用于验证租户隔离
 		seedTagSumming(rawDB, "tenant-b", from.Add(5*time.Minute), []string{"A"}, 100)
+		// tenant-a h2 模型：同 API、同标签，用于验证缺省协议按 h1 统计、不混入 h2 模型
+		seedTagSummingWithModel(rawDB, "tenant-a", http2TagModel, from.Add(5*time.Minute), []string{"A"}, 21)
 
 		r := setupTagStatsTestRouter(db, rawDB, "tenant-a")
 		rangeBody := func(extra map[string]any) map[string]any {
@@ -221,6 +230,59 @@ func TestApiMetaTagStats(t *testing.T) {
 				"timestampTo":   to.Format(time.RFC3339),
 				"limit":         50,
 			})
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+		})
+	})
+}
+
+// TestApiMetaTagStatsProtocolLocate 验证按 (protocol, id) 精确定位元信息：
+// 同一路径模板在 h1 / h2 下各有一条元信息，协议与元信息不符视为不存在（404），
+// 非法协议取值按绑定校验拒绝（400）；统计范围由协议推导（http2 即 h2 模型），不再接受 model 入参。
+func TestApiMetaTagStatsProtocolLocate(t *testing.T) {
+	Convey("测试 API 元信息标签统计的协议定位", t, func() {
+		db := testdb.Core(t)
+		rawDB := testdb.Raw(t)
+		now := time.Now().UTC().Truncate(5 * time.Minute)
+		from := now.Add(-20 * time.Minute)
+		to := now.Add(10 * time.Minute)
+
+		h1ID := serializer.NewHexUUIDv4()
+		h2ID := serializer.NewHexUUIDv4()
+		insertApiMetaHeadWithProtocol(db, h1ID, "tenant-a", apithttp.ProtocolHTTP1, "GET", tagStatsTestAPI, 2)
+		insertApiMetaHeadWithProtocol(db, h2ID, "tenant-a", apithttp.ProtocolHTTP2, "GET", tagStatsTestAPI, 5)
+
+		// 同一维度值下，两个模型的命中互不混合
+		seedTagSummingWithModel(rawDB, "tenant-a", tagSummingsModel, from.Add(5*time.Minute), []string{"A"}, 2)
+		seedTagSummingWithModel(rawDB, "tenant-a", http2TagModel, from.Add(5*time.Minute), []string{"A"}, 5)
+
+		r := setupTagStatsTestRouter(db, rawDB, "tenant-a")
+		body := func(protocol string) map[string]any {
+			return map[string]any{
+				"id":            h2ID.String(),
+				"protocol":      protocol,
+				"timestampFrom": from.Format(time.RFC3339),
+				"timestampTo":   to.Format(time.RFC3339),
+				"limit":         50,
+			}
+		}
+
+		Convey("协议为 http2 时统计 h2 模型，不混入 h1", func() {
+			w := doTagStatsRequest(r, body(apithttp.ProtocolHTTP2))
+			So(w.Code, ShouldEqual, http.StatusOK)
+			stats := decodeTagStats(w)
+			So(stats.Cloud.Tags, ShouldHaveLength, 1)
+			So(stats.Cloud.Tags[0].Tag, ShouldEqual, "A")
+			So(stats.Cloud.Tags[0].Count, ShouldEqual, 5)
+			So(stats.Heatmap.Total, ShouldEqual, 5)
+		})
+
+		Convey("协议与元信息不符时视为元信息不存在", func() {
+			w := doTagStatsRequest(r, body(apithttp.ProtocolHTTP1))
+			So(w.Code, ShouldEqual, http.StatusNotFound)
+		})
+
+		Convey("非法协议取值按绑定校验拒绝", func() {
+			w := doTagStatsRequest(r, body("http3"))
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
 		})
 	})

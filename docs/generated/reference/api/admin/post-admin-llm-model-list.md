@@ -119,15 +119,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtLlmModelListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeLlmModelListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateLlmModelListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtLlmModelListGetFilterByItem | - | - | - | - |
-| updatedAtTime | views.updatedAtTimeLlmModelListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtLlmModelListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeLlmModelListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateLlmModelListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtLlmModelListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtDate | views.updatedAtDateLlmModelListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeLlmModelListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateLlmModelListGetFilterByItem | 是 | required | - | - |
 | name | views.nameLlmModelListGetFilterByItem | - | - | - | - |
 | kind | views.kindLlmModelListGetFilterByItem | - | - | - | - |
 | enabled | views.enabledLlmModelListGetFilterByItem | - | - | - | - |

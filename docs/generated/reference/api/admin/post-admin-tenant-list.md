@@ -111,15 +111,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtTenantListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeTenantListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateTenantListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtTenantListGetFilterByItem | - | - | - | - |
-| updatedAtTime | views.updatedAtTimeTenantListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtTenantListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeTenantListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateTenantListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtTenantListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtDate | views.updatedAtDateTenantListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeTenantListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateTenantListGetFilterByItem | 是 | required | - | - |
 | name | views.nameTenantListGetFilterByItem | - | - | - | - |
 
 ### filterBy.createdAt（views.createdAtTenantListGetFilterByItem）

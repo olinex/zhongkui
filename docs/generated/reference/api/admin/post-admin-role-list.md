@@ -111,15 +111,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtRoleListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeRoleListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateRoleListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtRoleListGetFilterByItem | - | - | - | - |
-| updatedAtTime | views.updatedAtTimeRoleListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtRoleListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeRoleListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateRoleListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtRoleListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtDate | views.updatedAtDateRoleListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeRoleListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateRoleListGetFilterByItem | 是 | required | - | - |
 | name | views.nameRoleListGetFilterByItem | - | - | - | - |
 
 ### filterBy.createdAt（views.createdAtRoleListGetFilterByItem）

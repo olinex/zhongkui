@@ -56,6 +56,12 @@ var (
 	appExtractionErrorCounter metric.Int64Counter
 	// bytesWrittenCounter 统计写入缓冲区的字节数
 	bytesWrittenCounter metric.Int64Counter
+	// flowsDiscardedCounter 统计按策略丢弃的流数量，按丢弃原因标记（即命中协议名，如 encrypted）
+	flowsDiscardedCounter metric.Int64Counter
+	// h2ParseErrorCounter 统计 h2 连接降级次数（帧结构非法或 HPACK 解码失败）
+	h2ParseErrorCounter metric.Int64Counter
+	// streamsFlushedCounter 统计 h2 连接中按「无响应」收口的流数量，按原因标记（idle/eof/degraded）
+	streamsFlushedCounter metric.Int64Counter
 	// cleanupFlowsRemovedCounter 统计清理时移除的流数量（已完成/超时）
 	cleanupFlowsRemovedCounter metric.Int64Counter
 	// cleanupFlowsEvictedCounter 统计清理时因超出容量被驱逐的流数量
@@ -125,6 +131,27 @@ func initMetrics() {
 		"tcp.bytes.written",
 		metric.WithDescription("Total number of bytes written to reassembly buffers"),
 		metric.WithUnit("By"),
+	)
+	err = errors.Join(err, e)
+
+	flowsDiscardedCounter, e = meter.Int64Counter(
+		"tcp.flows.discarded",
+		metric.WithDescription("Total number of TCP flows discarded by policy (e.g. encrypted traffic)"),
+		metric.WithUnit("{flow}"),
+	)
+	err = errors.Join(err, e)
+
+	h2ParseErrorCounter, e = meter.Int64Counter(
+		"tcp.h2.parse_errors",
+		metric.WithDescription("Total number of degraded HTTP/2 connections (invalid frame or HPACK error)"),
+		metric.WithUnit("{connection}"),
+	)
+	err = errors.Join(err, e)
+
+	streamsFlushedCounter, e = meter.Int64Counter(
+		"tcp.h2.streams_flushed",
+		metric.WithDescription("Total number of HTTP/2 streams flushed without response (idle timeout, connection end or degradation)"),
+		metric.WithUnit("{stream}"),
 	)
 	err = errors.Join(err, e)
 
@@ -314,6 +341,35 @@ func recordAppExtractionError(ctx context.Context) {
 
 func recordBytesWritten(ctx context.Context, n int) {
 	bytesWrittenCounter.Add(ctx, int64(n))
+}
+
+// recordFlowDiscarded 记录一条按策略丢弃的流，reason 为丢弃原因（即命中协议名，如 encrypted）。
+func recordFlowDiscarded(ctx context.Context, reason string) {
+	if flowsDiscardedCounter == nil {
+		return
+	}
+	flowsDiscardedCounter.Add(ctx, 1,
+		metric.WithAttributes(attribute.String("tcp.discard.reason", reason)),
+	)
+}
+
+// recordH2ParseError 记录一条降级的 h2 连接（帧结构非法或 HPACK 解码失败）。
+func recordH2ParseError(ctx context.Context) {
+	if h2ParseErrorCounter == nil {
+		return
+	}
+	h2ParseErrorCounter.Add(ctx, 1)
+}
+
+// recordStreamsFlushed 记录一次按「无响应」收口的 h2 流数量。
+// reason 为冲刷原因：idle（单流空闲超时）、eof（连接结束）、degraded（连接降级）。
+func recordStreamsFlushed(ctx context.Context, reason detectors.FlushReason, count int) {
+	if count <= 0 || streamsFlushedCounter == nil {
+		return
+	}
+	streamsFlushedCounter.Add(ctx, int64(count),
+		metric.WithAttributes(attribute.String("tcp.flush.reason", string(reason))),
+	)
 }
 
 func recordCleanupFlowsRemoved(ctx context.Context, count int) {

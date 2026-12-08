@@ -11,9 +11,11 @@ import (
 )
 
 // apiStage 基于 API 识别引擎的 API 归属回填阶段。
-// 位于 tagStage 之后、批量聚合之前，仅处理 *network.HttpTransport：
-// 用内存 API 树快照为流量匹配 API，并把识别结果（API 路径模板、置信度、
-// 识别所依据的树批次）写入流量的 ApiMeta 字段，NetworkStack 等其余产物原样透传。
+// 位于 tagStage 之后、批量聚合之前，处理明文 HTTP 传输产物：*network.HttpTransport（h1）
+// 与 *network.Http2Transport（h2c）。两者先经各自的适配函数转换为识别引擎的最小输入
+// （协议分别固定为 http1 / http2），再由内存 API 树快照匹配 API，并把识别结果
+// （API 路径模板、置信度、识别所依据的树批次）写入各自的 ApiMeta 字段，
+// NetworkStack 等其余产物原样透传。
 // 识别为尽力而为（best-effort）：识别失败仅记录告警日志并透传，
 // 不中断流水线，避免 API 识别异常导致流量入库流程整体停止。
 type apiStage struct {
@@ -24,7 +26,7 @@ type apiStage struct {
 }
 
 // Process 实现 etl.Stage[any, any] 接口。
-// 消费 tagStage 产出的 any 项，HttpTransport 回填 API 归属后写入 out，
+// 消费 tagStage 产出的 any 项，HTTP 传输回填 API 归属后写入 out，
 // 其余类型透传，保持聚合产物类型不变。
 // ctx 取消视为正常退出返回 nil（与 routerStage / tagStage 的干净退出语义一致）。
 func (s *apiStage) Process(ctx context.Context, in <-chan any, out chan<- any) error {
@@ -37,8 +39,11 @@ func (s *apiStage) Process(ctx context.Context, in <-chan any, out chan<- any) e
 			if !ok {
 				return nil
 			}
-			if transport, ok := v.(*network.HttpTransport); ok {
-				s.recognize(ctx, transport)
+			switch transport := v.(type) {
+			case *network.HttpTransport:
+				s.recognize(ctx, recognizer.HTTP1Input(transport), &transport.ApiMeta)
+			case *network.Http2Transport:
+				s.recognize(ctx, recognizer.HTTP2Input(transport), &transport.ApiMeta)
 			}
 			select {
 			case out <- v:
@@ -49,23 +54,23 @@ func (s *apiStage) Process(ctx context.Context, in <-chan any, out chan<- any) e
 	}
 }
 
-// recognize 对单条 HttpTransport 执行 API 识别并回填 ApiMeta 字段。
+// recognize 对接入方的 ApiMeta 字段执行 API 识别并回填。
 // 识别失败时记录告警日志并保留原值，不中断流水线；
 // 未识别时仅回填识别所依据的树批次，其余字段保持空值。
-func (s *apiStage) recognize(ctx context.Context, transport *network.HttpTransport) {
+func (s *apiStage) recognize(ctx context.Context, input recognizer.Input, meta *network.ApiMeta) {
 	if s.recognizer == nil {
 		return
 	}
-	result, err := s.recognizer.Match(transport)
+	result, err := s.recognizer.Match(input)
 	if err != nil {
-		s.logger.Ctx(ctx).Warnf("flow api recognize failed, err=%v", err)
+		s.logger.Ctx(ctx).Warnf("flow api recognize failed, protocol=%s, err=%v", input.Protocol, err)
 		return
 	}
-	transport.ApiBatch = result.Batch
+	meta.ApiBatch = result.Batch
 	if result.Api == "" {
 		return
 	}
-	transport.ApiID = result.ApiID
-	transport.Api = result.Api
-	transport.ApiConfidence = result.Confidence
+	meta.ApiID = result.ApiID
+	meta.Api = result.Api
+	meta.ApiConfidence = result.Confidence
 }

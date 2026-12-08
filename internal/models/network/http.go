@@ -267,17 +267,6 @@ func NewHttpURI(req *http.Request) (*HttpURI, error) {
 	}, nil
 }
 
-// HttpTLS 表示TLS安全认证信息
-// 包含HTTPS连接的安全传输层协议（TLS）相关信息
-type HttpTLS struct {
-	// TLSVersion TLS协议版本，如TLS 1.0、TLS 1.1、TLS 1.2、TLS 1.3等
-	TLSVersion string
-	// TLSCipher 加密套件，协商使用的加密算法组合
-	TLSCipher string
-	// TLSEncrypted 是否启用TLS加密，标识连接是否使用HTTPS
-	TLSEncrypted bool
-}
-
 // HttpRequestHeaders 表示HTTP请求头信息
 // 包含所有标准HTTP请求头字段，参考 MDN HTTP Headers 文档标准
 // (https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Reference/Headers)

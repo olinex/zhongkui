@@ -41,6 +41,10 @@
       "action": "string",
       "value": "string"
     },
+    "model": {
+      "action": "string",
+      "value": "string"
+    },
     "item": {
       "action": "string",
       "value": "string"
@@ -57,7 +61,12 @@
       "action": "string",
       "value": "1970-01-01T00:00:00Z"
     }
-  },
+  }
+}
+```
+
+```json
+{
   "fields": ["string"]
 }
 ```
@@ -99,9 +108,13 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | dimension | views.dimensionDimensionListGetFilterByItem | 是 | required | - | - |
+| model | views.modelDimensionListGetFilterByItem | 是 | required | - | - |
 | item | views.itemDimensionListGetFilterByItem | - | - | - | - |
 | hits | views.hitsDimensionListGetFilterByItem | - | - | - | - |
 | firstSeen | views.firstSeenDimensionListGetFilterByItem | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | lastSeen | views.lastSeenDimensionListGetFilterByItem | - | - | - | - |
 
 ### filterBy.dimension（views.dimensionDimensionListGetFilterByItem）
@@ -109,7 +122,14 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq | - | - |
-| value | string | - | oneof=api fpTcpClientSig fpTcpServerSig | - | - |
+| value | string | 是 | required,oneof=api fpTcpClientSig fpTcpServerSig | - | - |
+
+### filterBy.model（views.modelDimensionListGetFilterByItem）
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
+| action | string | 是 | required,oneof=eq | - | - |
+| value | string | 是 | required,enum=tagRuleModel | - | - |
 
 ### filterBy.item（views.itemDimensionListGetFilterByItem）
 

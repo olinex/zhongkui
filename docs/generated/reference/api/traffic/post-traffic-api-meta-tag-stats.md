@@ -17,6 +17,7 @@ API 元信息标签统计 - 一次返回标签词云与标签命中次数时序�
 ```json
 {
   "id": "",
+  "protocol": "string",
   "timestampFrom": "1970-01-01T00:00:00Z",
   "timestampTo": "1970-01-01T00:00:00Z",
   "tag": "string",
@@ -29,6 +30,7 @@ API 元信息标签统计 - 一次返回标签词云与标签命中次数时序�
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | id | serializer.HexUUID | - | - | - | - |
+| protocol | string | - | omitempty,oneof=http1 http2 | - | - |
 | timestampFrom | time.Time | 是 | required | - | - |
 | timestampTo | time.Time | 是 | required,gtfield=TimestampFrom,maxTimeSpan=TimestampFrom 720h | - | - |
 | tag | string | - | - | - | - |

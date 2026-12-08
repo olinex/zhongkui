@@ -115,15 +115,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtTagRuleSampleListGetFilterByItem | - | - | - | - |
-| createdAtTime | views.createdAtTimeTagRuleSampleListGetFilterByItem | - | - | - | - |
-| createdAtDate | views.createdAtDateTagRuleSampleListGetFilterByItem | - | - | - | - |
-| updatedAt | views.updatedAtTagRuleSampleListGetFilterByItem | - | - | - | - |
+| createdAt | views.createdAtTagRuleSampleListGetFilterByItem | 是 | required | - | - |
+| createdAtTime | views.createdAtTimeTagRuleSampleListGetFilterByItem | 是 | required | - | - |
+| createdAtDate | views.createdAtDateTagRuleSampleListGetFilterByItem | 是 | required | - | - |
+| updatedAt | views.updatedAtTagRuleSampleListGetFilterByItem | 是 | required | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimeTagRuleSampleListGetFilterByItem | - | - | - | - |
-| updatedAtDate | views.updatedAtDateTagRuleSampleListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeTagRuleSampleListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateTagRuleSampleListGetFilterByItem | 是 | required | - | - |
 | name | views.nameTagRuleSampleListGetFilterByItem | - | - | - | - |
 | model | views.modelTagRuleSampleListGetFilterByItem | - | - | - | - |
 
@@ -190,7 +190,7 @@
 | id | uint | - | - | - | - |
 | createdAt | time.Time | - | - | - | - |
 | updatedAt | time.Time | - | - | - | - |
-| model | string | - | - | tagRuleModel：zhongkuisec.com/zhongkui/internal/models/network.HttpTransport | - |
+| model | string | - | - | tagRuleModel：zhongkuisec.com/zhongkui/internal/models/network.Http2Transport、zhongkuisec.com/zhongkui/internal/models/network.HttpTransport | - |
 | name | string | - | - | - | - |
 | description | string | - | - | - | - |
 

@@ -51,6 +51,25 @@ func insertHttpTransportRule(t *testing.T, db *database.DB, name, rego string) {
 	}
 }
 
+// insertHttp2TransportRule 插入一条针对 Http2Transport 目标模型的启用规则。
+func insertHttp2TransportRule(t *testing.T, db *database.DB, name, rego string) {
+	t.Helper()
+	model, err := tagengine.TypeKey(&network.Http2Transport{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := &tag.TagRule{
+		TenantName: "default",
+		Name:       name,
+		Model:      model,
+		Rego:       rego,
+		Enabled:    true,
+	}
+	if err := db.Create(rule).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
 // runStage 将 items 逐项送入 tagStage 并收集全部输出，验证阶段级行为。
 func runStage(ctx context.Context, s *tagStage, items ...any) ([]any, error) {
 	in := make(chan any, len(items))
@@ -109,6 +128,63 @@ func TestTagStage_Passthrough(t *testing.T) {
 			So(err, ShouldBeNil)
 			So(got, ShouldHaveLength, 1)
 			So(got[0], ShouldEqual, stack)
+		})
+	})
+}
+
+// TestTagStage_Http2 覆盖 h2 传输的打标行为：
+// 命中 h2 模型规则时写入 Tags；h1 规则不作用于 h2 行（模型分组隔离）；
+// 未命中时标签为空；混合批次中 h1 / h2 / 其余产物各自保持类型与原值。
+func TestTagStage_Http2(t *testing.T) {
+	Convey("Test TagStage Http2", t, func() {
+		stage, db := setupTagStage(t)
+		insertHttp2TransportRule(t, db, "h2-get", `package zki
+
+tags contains "h2_request" if {
+    input.method == "GET"
+}`)
+		// 同一条件但挂在 h1 模型下的规则：h2 行不应命中，验证规则按模型分组隔离
+		insertHttpTransportRule(t, db, "h1-get", `package zki
+
+tags contains "h1_request" if {
+    input.method == "GET"
+}`)
+
+		Convey("命中规则时写入 Http2Transport.Tags", func() {
+			transport := &network.Http2Transport{}
+			transport.Tenant = "default"
+			transport.Method = "GET"
+			got, err := runStage(context.Background(), stage, transport)
+			So(err, ShouldBeNil)
+			So(got, ShouldHaveLength, 1)
+			So(got[0], ShouldEqual, transport)
+			So(transport.Tags, ShouldResemble, []string{"h2_request"})
+		})
+
+		Convey("未命中规则时标签为空且不透传错误", func() {
+			transport := &network.Http2Transport{}
+			transport.Tenant = "default"
+			transport.Method = "POST"
+			_, err := runStage(context.Background(), stage, transport)
+			So(err, ShouldBeNil)
+			So(transport.Tags, ShouldBeEmpty)
+		})
+
+		Convey("混合批次：h1 与 h2 各按自身规则打标，其余产物透传", func() {
+			http1 := &network.HttpTransport{}
+			http1.Tenant = "default"
+			http1.Method = "GET"
+			http2 := &network.Http2Transport{}
+			http2.Tenant = "default"
+			http2.Method = "GET"
+			stack := &network.NetworkStack{}
+
+			got, err := runStage(context.Background(), stage, http1, http2, stack)
+			So(err, ShouldBeNil)
+			So(got, ShouldHaveLength, 3)
+			So(http1.Tags, ShouldResemble, []string{"h1_request"})
+			So(http2.Tags, ShouldResemble, []string{"h2_request"})
+			So(got[2], ShouldEqual, stack)
 		})
 	})
 }

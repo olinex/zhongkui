@@ -62,6 +62,59 @@
 | `custom` | `custom` | 自定义技能 |
 | `builtin` | `builtin` | 内置技能 |
 
+## apiNodeType
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `root` | `1` | 根节点 |
+| `tenant` | `2` | 租户 |
+| `endpoint` | `3` | 端点 |
+| `segment` | `4` | 路径段 |
+| `protocol` | `5` | 协议 |
+| `method` | `6` | 方法 |
+| `query` | `7` | 查询参数 |
+| `reqHeader` | `8` | 请求头 |
+| `statusCode` | `9` | 状态码 |
+| `rspHeader` | `10` | 响应头 |
+
+## apiProtocol
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `http1` | `http1` | HTTP/1.x |
+| `http2` | `http2` | HTTP/2 |
+
+## apiValueType
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `fix` | `1` | &lt;fix> |
+| `md5` | `2` | &lt;md5> |
+| `sha1` | `3` | &lt;sha1> |
+| `sha256` | `4` | &lt;sha256> |
+| `hex` | `5` | &lt;hex> |
+| `uuid` | `6` | &lt;uuid> |
+| `base32` | `7` | &lt;base32> |
+| `base64` | `8` | &lt;base64> |
+| `date` | `9` | &lt;date> |
+| `datetime` | `10` | &lt;datetime> |
+| `yearQuarter` | `11` | &lt;year_quarter> |
+| `yearWeek` | `12` | &lt;year_week> |
+| `country` | `13` | &lt;country> |
+| `language` | `14` | &lt;language> |
+| `currency` | `15` | &lt;currency> |
+| `script` | `16` | &lt;script> |
+| `locale` | `17` | &lt;locale> |
+| `filenameExtension` | `18` | &lt;filename_extension> |
+| `slug` | `19` | &lt;slug> |
+| `empty` | `1001` | &lt;empty> |
+| `nil` | `1002` | &lt;nil> |
+| `bool` | `1003` | &lt;bool> |
+| `int` | `1004` | &lt;int> |
+| `float` | `1005` | &lt;float> |
+| `string` | `1006` | &lt;str> |
+| `unknown` | `1099` | &lt;unknown> |
+
 ## auditLevel
 
 | Key | 存储值 | 展示名 |
@@ -333,6 +386,7 @@
 
 | Key | 存储值 | 展示名 |
 | --- | --- | --- |
+| `http2Transport` | `zhongkuisec.com/zhongkui/internal/models/network.Http2Transport` | HTTP/2 传输 |
 | `httpTransport` | `zhongkuisec.com/zhongkui/internal/models/network.HttpTransport` | HTTP 传输 |
 
 ## taskType
