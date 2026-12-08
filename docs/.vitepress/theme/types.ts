@@ -8,6 +8,9 @@ export interface FilingRecord {
   number: string;
   // URL 是该备案的查询链接；未单独配置时回落官方查询入口。
   url: string;
+  // Icon 是备案号前的徽标路径（站点绝对路径，渲染时经 withBase 拼接 base）；
+  // 公安备案按规范展示警方徽标，为空表示该项不需要徽标。
+  icon?: string;
 }
 
 // FilingConfig 是构建期注入到 themeConfig.filing 的备案信息。

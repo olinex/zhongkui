@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { useData } from "vitepress";
+import { useData, withBase } from "vitepress";
 import type { DefaultTheme } from "vitepress";
 import type { FilingConfig } from "./types";
 
@@ -23,7 +23,16 @@ const records = computed(
       target="_blank"
       rel="noopener noreferrer"
     >
-      {{ record.label }}：{{ record.number }}
+      <img
+        v-if="record.icon"
+        class="zk-filing-records__icon"
+        :src="withBase(record.icon)"
+        width="36"
+        height="40"
+        alt=""
+        aria-hidden="true"
+      />
+      <span>{{ record.label }}：{{ record.number }}</span>
     </a>
   </nav>
 </template>
@@ -39,9 +48,19 @@ const records = computed(
 }
 
 .zk-filing-records__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: inherit;
   text-decoration: none;
   transition: color 0.2s;
+}
+
+/* 警方徽标：随字号等比缩放，保持原始宽高比，不参与挤压 */
+.zk-filing-records__icon {
+  width: auto;
+  height: 1.5em;
+  flex: 0 0 auto;
 }
 
 .zk-filing-records__link:hover {

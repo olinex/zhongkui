@@ -174,6 +174,8 @@ function resolveFiling(): FilingConfig {
       label: "公安备案号",
       number: policeNumber,
       url: queryURL(process.env.DOCS_POLICE_URL, `${POLICE_QUERY_PREFIX}${code}`),
+      // 公安备案要求备案号前展示警方徽标；路径由主题经 withBase 拼接站点 base
+      icon: "/police.png",
     });
   }
 
