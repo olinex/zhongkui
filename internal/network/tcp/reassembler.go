@@ -445,6 +445,54 @@ func (r *Reassembler[P]) flushPending(
 	recordStreamsFlushed(ctx, reason, delivered)
 }
 
+// extractRemainingOnClose 在信号通道关闭后尽力提取缓冲区中剩余的完整消息。
+//
+// 信号通道容量有限，生产侧在通道满时会丢弃信号；尾部消息的数据虽已写入缓冲区，
+// 却不会再收到信号驱动，若收尾只冲刷连接级会话，这些消息会随流结束一起丢失。
+// 因此这里在收尾阶段主动排空一次：与常规路径一致，单条组装失败只记录日志并继续；
+// ctx 已取消时立即停止，避免向已停止的下游投递。
+func (r *Reassembler[P]) extractRemainingOnClose(
+	ctx context.Context,
+	meta *n.BaseMeta,
+	streamIndex *uint32,
+	dstChan chan<- any,
+) {
+	for {
+		batch, err := r.extractApplication(ctx)
+		// 空闲超时的流在批量提取内部即已收口，按会话累计值差分记录指标
+		r.reportIdleFlushed(ctx)
+		if err != nil {
+			if errors.Is(err, detectors.ErrDataIncomplete) {
+				return
+			}
+			// 收尾阶段不再向上传播错误：丢弃策略或解析失败都不影响已成形消息的交付
+			r.logger.Ctx(ctx).Warnf("%s final extraction failed: %v", r.String(), err)
+			return
+		}
+		// 无命中或无进展（连接级探测器本轮未成形新消息）时结束排空，
+		// 未收口的部分交由 flushPending 处理
+		if batch == nil || len(batch.items) == 0 {
+			return
+		}
+		for _, item := range batch.items {
+			app, bErr := r.buildApplication(ctx, meta, batch, *streamIndex, item)
+			if bErr != nil {
+				r.logger.Ctx(ctx).Warnf("%s final build failed: %v", r.String(), bErr)
+				continue
+			}
+			if app == nil {
+				continue
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case dstChan <- app:
+				*streamIndex++
+			}
+		}
+	}
+}
+
 // parse 解析TCP流中的应用层数据，将提取的应用层对象发送到目标通道。
 // 该方法是一个事件循环，监听信号通道和上下文取消信号，当收到信号时尝试从TCP流中
 // 提取应用层数据。它使用extractApplication方法进行实际的协议识别和数据提取，
@@ -470,8 +518,10 @@ func (r *Reassembler[P]) flushPending(
 //   - 每次收到信号都会尝试提取应用层数据，即使数据可能不完整
 //   - 一次信号可产出 0..N 条对象（连接级探测器批量产出），streamIndex 逐条递增；
 //     空批次不投递任何对象，也不阻塞下一次信号
-//   - 信号通道关闭（正常收尾/超时回收）时先冲刷未收口流再退出，避免「只收到请求侧」的流
-//     被永久丢弃；ctx 取消（强制 kill）时不冲刷，避免向已停止的下游发送
+//   - 信号通道关闭（正常收尾/超时回收）时先排空缓冲区中已到达的完整消息，
+//     再冲刷未收口流后退出：信号通道满时生产侧会丢弃信号，仅靠信号驱动会丢尾部消息；
+//     未收口的「只收到请求侧」流不会被永久丢弃；ctx 取消（强制 kill）时不做排空与冲刷，
+//     避免向已停止的下游发送
 //   - 应用层协议推测器可能需要在多个数据包到达后才能成功识别协议
 //   - NetworkStack帧记录已在Side.appendPacket中即时写入dstChan，无需在此刷新
 func (r *Reassembler[P]) parse(ctx context.Context, meta *n.BaseMeta, signalChan <-chan any, dstChan chan<- any) error {
@@ -485,7 +535,9 @@ func (r *Reassembler[P]) parse(ctx context.Context, meta *n.BaseMeta, signalChan
 			return nil
 		case _, ok := <-signalChan:
 			if !ok {
-				// 流结束（signalChan被关闭）：把仍未收口的流按无响应产出后正常退出
+				// 流结束（signalChan被关闭）：先取出缓冲区中剩余的完整消息，再把仍未收口的流
+				// 按无响应产出后正常退出
+				r.extractRemainingOnClose(ctx, meta, &streamIndex, dstChan)
 				r.flushPending(ctx, meta, &streamIndex, dstChan, detectors.FlushReasonEOF)
 				return nil
 			}

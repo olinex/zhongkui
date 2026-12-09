@@ -1,0 +1,10 @@
+{
+  "stream_id": 2,
+  "transaction_id": 11,
+  "client_addr": "192.0.2.1",
+  "client_port": 41003,
+  "server_addr": "192.0.2.2",
+  "server_port": 80,
+  "expected_request_hex": "474554202f636c3320485454502f312e310d0a486f73743a207777772e6578616d706c652e636f6d0d0a557365722d4167656e743a2073706c69742d6865616465722d6167656e740d0a0d0a",
+  "expected_response_hex": ""
+}

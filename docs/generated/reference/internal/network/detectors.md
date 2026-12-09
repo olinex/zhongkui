@@ -204,7 +204,7 @@ const AppEncrypted AppProtocol = "encrypted"
 
 ```go
 const (
-    // AppH2 表示明文 HTTP/2（h2c prior-knowledge）协议。
+    // AppH2 表示明文 HTTP/2（h2c）协议，包含 prior-knowledge 与 HTTP/1.1 Upgrade 两种入口。
     // 平台不做 TLS 解密，h2 只会出现在 TLS 终结侧回源链路显式启用 h2c 的场景（服务网格、gRPC 等）。
     AppH2 AppProtocol = "http2"
 )
@@ -471,7 +471,7 @@ func NewH2DetectorWithLimits(limits H2Limits) *H2Detector
 NewH2DetectorWithLimits 以显式资源上限创建 h2 探测器，零值字段回落到默认值，正文不落 S3。
 
 <a name="H2Detector.Build"></a>
-### func \(\*H2Detector\) [Build](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L287-L294>)
+### func \(\*H2Detector\) [Build](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L288-L295>)
 
 ```go
 func (d *H2Detector) Build(ctx context.Context, baseMeta *n.BaseMeta, streamMeta *StreamMeta, streamIndex uint32, clientPayload, serverPayload any, buildTailer BuildTailer) (app any, err error)
@@ -482,16 +482,16 @@ Build 把 h2 中间载荷组装为落库模型 network.Http2Transport。
 一条 TCP 流上的多条 h2 流各自调用一次 Build，streamIndex 逐条递增（仅记录在解析侧， h2 表不存 stream\_index 列）；时序取载荷携带的帧级时间戳，不使用流级 tailer 窗口—— 一次批量产出多条流时，tailer 窗口覆盖的是整批数据，按它计算会把同一窗口写进每一行。 buildTailer 与 serverPayload 为接口约定参数，h2 不使用。
 
 <a name="H2Detector.Detect"></a>
-### func \(\*H2Detector\) [Detect](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L259>)
+### func \(\*H2Detector\) [Detect](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L260>)
 
 ```go
 func (d *H2Detector) Detect(ctx context.Context, peek []byte, c2s bool) (ok bool, err error)
 ```
 
-Detect 判断当前方向的数据是否可能为 h2 连接：peek 是连接前言的严格前缀即命中。 前言分片到达时（peek 短于 24 字节且与前言前缀一致）同样判定命中， 由 ExtractBatch 返回 ErrDataIncomplete 等待后续数据，避免误判为非 h2。 服务端方向没有前言，此时通常不命中；连接级探测器只要任一方向命中即可进入提取。
+Detect 判断当前方向的数据是否可能为 h2 连接：peek 是连接前言的严格前缀， 或是一个 HTTP/1.1 Upgrade: h2c 升级请求（101 之后切换为 h2）即命中。 前言分片到达时（peek 短于 24 字节且与前言前缀一致）同样判定命中， 由 ExtractBatch 返回 ErrDataIncomplete 等待后续数据，避免误判为非 h2。 服务端方向没有前言，此时通常不命中；连接级探测器只要任一方向命中即可进入提取。
 
 <a name="H2Detector.Extract"></a>
-### func \(\*H2Detector\) [Extract](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L264-L267>)
+### func \(\*H2Detector\) [Extract](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L265-L268>)
 
 ```go
 func (d *H2Detector) Extract(ctx context.Context, clientReader, serverReader *bufio.Reader) (clientPayload, serverPayload any, err error)
@@ -500,7 +500,7 @@ func (d *H2Detector) Extract(ctx context.Context, clientReader, serverReader *bu
 Extract 恒返回错误：h2 必须走连接级批量提取（ExtractBatch），单条路径不可达。
 
 <a name="H2Detector.NewSession"></a>
-### func \(\*H2Detector\) [NewSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L274-L277>)
+### func \(\*H2Detector\) [NewSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L275-L278>)
 
 ```go
 func (d *H2Detector) NewSession(clientReader, serverReader *bufio.Reader, meta *StreamMeta) ConnectionDetector

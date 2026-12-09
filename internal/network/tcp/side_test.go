@@ -586,3 +586,120 @@ func TestSideFramesWriteToDstChan(t *testing.T) {
 		})
 	})
 }
+
+// makeOverlapSidePair 创建一个完成三次握手、双方缓冲区为空的 Side 对，
+// 并可先按序写入一段初始载荷，供部分重叠重传的用例复现「已收前缀 + 新增尾部」场景。
+func makeOverlapSidePair(sessionID byte, initial []byte) (client, server *Side[*mockTCPPacket], cancel context.CancelFunc) {
+	fixture := newTestReassemblerWithHandshakeWithoutBuffer(nil, sessionID)
+	client, server = fixture.rsm.client, fixture.rsm.server
+	if len(initial) > 0 {
+		pkt := newMockTCPPacketWithOptions(
+			withSeqNum(client.expectedSeq),
+			withPayload(initial),
+		)
+		if err := client.addPacket(fixture.rsmCtx, pkt, server); err != nil {
+			panic("addPacket failed: " + err.Error())
+		}
+	}
+	// 关闭服务端 writer，避免 ringbuffer goroutine 泄漏；客户端侧保持可用
+	server.bufferClose()
+	return client, server, fixture.rsmCancel
+}
+
+// TestSideAppendOverlappingTail 校验部分重叠重传的裁剪与追加语义：
+// 丢弃前缀中已接收的字节，仅把新增尾部追加进流；整段已收与空载荷按普通重传忽略；
+// 追加后继续排空已暂存的乱序包，保证尾部数据不丢。
+func TestSideAppendOverlappingTail(t *testing.T) {
+	InitMetrics()
+
+	Convey("Test appendOverlappingTail", t, func() {
+		payload := make([]byte, 300)
+		for i := range payload {
+			payload[i] = byte(i % 251)
+		}
+		ctx := context.Background()
+
+		Convey("部分重叠：丢弃已收前缀，仅追加新增尾部", func() {
+			client, server, cancel := makeOverlapSidePair(0x21, payload[:100])
+			defer cancel()
+			base := client.isn + 1
+			So(client.expectedSeq, ShouldEqual, base+100)
+
+			// seq=base+50 起 150 字节：前 50 字节与已收数据重叠，后 100 字节为新增
+			pkt := newMockTCPPacketWithOptions(
+				withSeqNum(base+50),
+				withPayload(payload[50:200]),
+			)
+			So(client.appendOverlappingTail(ctx, pkt, server), ShouldBeNil)
+
+			So(client.expectedSeq, ShouldEqual, base+200)
+			got, err := client.peekAll()
+			So(err, ShouldBeNil)
+			So(got, ShouldResemble, payload[:200])
+		})
+
+		Convey("整段已接收：按普通重传忽略", func() {
+			client, server, cancel := makeOverlapSidePair(0x22, payload[:100])
+			defer cancel()
+			base := client.isn + 1
+			before, err := client.peekAll()
+			So(err, ShouldBeNil)
+
+			pkt := newMockTCPPacketWithOptions(
+				withSeqNum(base),
+				withPayload(payload[:50]),
+			)
+			So(client.appendOverlappingTail(ctx, pkt, server), ShouldBeNil)
+
+			So(client.expectedSeq, ShouldEqual, base+100)
+			after, err := client.peekAll()
+			So(err, ShouldBeNil)
+			So(after, ShouldResemble, before)
+		})
+
+		Convey("空载荷重传：不改变期望序号与流内容", func() {
+			client, server, cancel := makeOverlapSidePair(0x23, payload[:100])
+			defer cancel()
+			base := client.isn + 1
+			before, err := client.peekAll()
+			So(err, ShouldBeNil)
+
+			pkt := newMockTCPPacketWithOptions(
+				withSeqNum(base+10),
+				withPayload(nil),
+			)
+			So(client.appendOverlappingTail(ctx, pkt, server), ShouldBeNil)
+
+			So(client.expectedSeq, ShouldEqual, base+100)
+			after, err := client.peekAll()
+			So(err, ShouldBeNil)
+			So(after, ShouldResemble, before)
+		})
+
+		Convey("追加尾部后继续排空已暂存的乱序包", func() {
+			client, server, cancel := makeOverlapSidePair(0x24, payload[:200])
+			defer cancel()
+			base := client.isn + 1
+
+			// 期望序号即将到达 base+250，此时暂存的 base+250 报文应被顺带排空
+			client.outOrderPackets = map[uint32]*mockTCPPacket{
+				base + 250: newMockTCPPacketWithOptions(
+					withSeqNum(base+250),
+					withPayload(payload[250:300]),
+				),
+			}
+
+			pkt := newMockTCPPacketWithOptions(
+				withSeqNum(base+150),
+				withPayload(payload[150:250]),
+			)
+			So(client.appendOverlappingTail(ctx, pkt, server), ShouldBeNil)
+
+			So(client.expectedSeq, ShouldEqual, base+300)
+			So(len(client.outOrderPackets), ShouldEqual, 0)
+			got, err := client.peekAll()
+			So(err, ShouldBeNil)
+			So(got, ShouldResemble, payload[:300])
+		})
+	})
+}

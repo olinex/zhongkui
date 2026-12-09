@@ -88,18 +88,21 @@ func (c *h2TestConn) writeServer(data []byte) {
 }
 
 // primeReader 触发一次底层填充，模拟重组器在进入提取前用 peekAll 把数据拉入 bufio 缓冲。
-// 解析器只消费已经到达 bufio 的字节，不会为等待数据阻塞读取。
-func (c *h2TestConn) primeReader(reader *bufio.Reader) {
-	if reader.Buffered() == 0 {
-		_, _ = reader.Peek(1)
+// 同时把 bufio 中已有的字节与底层缓冲剩余字节一起 Peek 出来，使多次 extract 之间
+// 新写入的数据也能在下一轮进入 bufio（解析器只消费已到达 bufio 的字节，不会阻塞读取）。
+func (c *h2TestConn) primeReader(reader *bufio.Reader, underlying *bytes.Buffer) {
+	want := reader.Buffered() + underlying.Len()
+	if want == 0 {
+		return
 	}
+	_, _ = reader.Peek(want)
 }
 
 // extract 触发一次批量提取并把产出转换为中间载荷。
 func (c *h2TestConn) extract() ([]*H2StreamPayload, error) {
 	c.t.Helper()
-	c.primeReader(c.clientReader)
-	c.primeReader(c.serverReader)
+	c.primeReader(c.clientReader, c.clientBuf)
+	c.primeReader(c.serverReader, c.serverBuf)
 	items, err := c.session.ExtractBatch(context.Background(), c.clientReader, c.serverReader)
 	payloads := make([]*H2StreamPayload, 0, len(items))
 	for _, item := range items {
@@ -196,6 +199,33 @@ func TestH2DetectorDetect(t *testing.T) {
 			ok, err := detector.Detect(context.Background(), trailing, true)
 			So(err, ShouldBeNil)
 			So(ok, ShouldBeTrue)
+		})
+
+		Convey("Should match h2c upgrade request", func() {
+			ok, err := detector.Detect(context.Background(), h2UpgradeRequestBytes(), true)
+			So(err, ShouldBeNil)
+			So(ok, ShouldBeTrue)
+		})
+
+		Convey("Should match fragmented h2c upgrade request", func() {
+			// 仅收到请求行与连接级升级头，头部尚未收全
+			partial := []byte("GET /robots.txt HTTP/1.1\r\nHost: nghttp2.org\r\nConnection: Upgrade\r\nUpgrade: h2c\r\n")
+			ok, err := detector.Detect(context.Background(), partial, true)
+			So(err, ShouldBeNil)
+			So(ok, ShouldBeTrue)
+		})
+
+		Convey("Should not match non-h2c upgrades", func() {
+			for _, peek := range [][]byte{
+				[]byte("GET / HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"),
+				[]byte("GET / HTTP/1.1\r\nHost: x\r\nUpgrade: h2c\r\n\r\n"),
+				[]byte("GET / HTTP/1.1\r\nHost: x\r\nConnection: keep-alive\r\nUpgrade: h2c\r\n\r\n"),
+				[]byte("GET / HTTP/1.1\r\nHost: x\r\n\r\n"),
+			} {
+				ok, err := detector.Detect(context.Background(), peek, true)
+				So(err, ShouldBeNil)
+				So(ok, ShouldBeFalse)
+			}
 		})
 
 		Convey("Should not match other protocols", func() {

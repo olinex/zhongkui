@@ -45,3 +45,7 @@ h2_frame.go 实现 h2 帧层：9 字节帧头、按方向累计的帧读取、�
 h2_hpack.go 实现 h2 头块拼接与 HPACK 解码：HEADERS 与 CONTINUATION 拼成完整头块后解码， 再把伪头与普通头拆分给流状态机。HPACK 动态表按方向独立，且必须按连接顺序解码。
 
 h2_stream.go 实现 h2 流表状态机：HEADERS 建流、DATA 追加正文、END_STREAM 收口、 RST_STREAM 标记异常、PUSH_PROMISE 记录推送关系，以及流级中间载荷成形。
+
+h2_upgrade.go 实现 h2c 的 HTTP/1.1 Upgrade 入口：识别带 Upgrade: h2c 的请求， 在服务端返回 101 Switching Protocols 后消费掉升级交换，并把升级请求映射为 h2 的 stream 1。
+
+与 prior-knowledge（连接一上来就是 PRI 前言）不同，Upgrade 形态的连接开头是普通的 HTTP/1.1 请求与 101 响应；只有确认 101 之后才消费数据，保证服务端拒绝升级时能完整 回退到 HTTP/1 探测器。

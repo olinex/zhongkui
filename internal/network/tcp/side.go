@@ -382,7 +382,13 @@ func (s *Side[P]) isCompleted() bool {
 //   - 该方法不处理乱序包，乱序包应由addPacket方法处理
 //   - 如果上下文被取消，方法将返回错误而不是阻塞
 func (s *Side[P]) appendPacket(ctx context.Context, packet P) error {
-	payload := packet.GetPayload()
+	return s.appendPayload(ctx, packet, packet.GetPayload())
+}
+
+// appendPayload 将指定载荷追加到该端，更新期望序列号并记录帧信息。
+// payload 由调用方指定，可在重叠重传时传入裁剪后的新增尾部，
+// 其余逻辑（帧记录、载荷边界记账、metric）与整包追加完全一致。
+func (s *Side[P]) appendPayload(ctx context.Context, packet P, payload []byte) error {
 	length := len(payload)
 	s.expectedSeq += uint32(length)
 	// 将数据包的网络层堆栈展平为NetworkStack记录并即时发送到目标管道，
@@ -391,7 +397,7 @@ func (s *Side[P]) appendPacket(ctx context.Context, packet P) error {
 	seq := uint32(len(s.PayloadOffsets))
 	// 载荷字节区间：包 i 的载荷区间为 (PayloadOffsets[i-1], PayloadOffsets[i]]，
 	// 起始偏移即前一包的累计字节数（第 0 包为 0），结束偏移为起始偏移加本包载荷长度，
-	// 与 appendPacket 末尾追加的 PayloadOffsets[seq] 边界一致；空载荷包区间为空。
+	// 与 appendPayload 末尾追加的 PayloadOffsets[seq] 边界一致；空载荷包区间为空。
 	var startOffset uint64
 	if seq > 0 {
 		startOffset = s.PayloadOffsets[seq-1]
@@ -748,7 +754,8 @@ func (s *Side[P]) addPacket(ctx context.Context, packet P, otherSide *Side[P]) (
 		s.logger.Ctx(ctx).Debugf("packet DROP(retransmit) cli2Srv=%v state=%d isn=%d, seq=%d expectedSeq=%d payloadLen=%d",
 			s.cli2Srv, s.state, s.isn, seq, s.expectedSeq, len(packet.GetPayload()))
 		recordRetransmit(ctx)
-		return nil
+		// 部分重叠：丢弃已收前缀，仅拼接新增尾部；整段已收时按普通重传忽略
+		return s.appendOverlappingTail(ctx, packet, otherSide)
 	} else if seqLess(s.expectedSeq, seq) {
 		s.logger.Ctx(ctx).Debugf("packet STASH(out-of-order) cli2Srv=%v state=%d isn=%d, seq=%d expectedSeq=%d payloadLen=%d",
 			s.cli2Srv, s.state, s.isn, seq, s.expectedSeq, len(packet.GetPayload()))
@@ -775,4 +782,26 @@ func (s *Side[P]) addPacket(ctx context.Context, packet P, otherSide *Side[P]) (
 		return errors.WithStack(err)
 	}
 	return nil
+}
+
+// appendOverlappingTail 处理序列号小于期望序号的「部分重叠」报文：
+// 丢弃前缀中已接收的字节，仅把新增尾部按序追加进流并触发重组。
+// 真实网络中存在「前缀重复、尾部带新数据」的重传段，整段丢弃会让后续报文缺字节；
+// 整段已被接收（含空载荷）或尾部无新增数据时按普通重传忽略。
+func (s *Side[P]) appendOverlappingTail(ctx context.Context, packet P, otherSide *Side[P]) error {
+	payload := packet.GetPayload()
+	end := packet.SeqNum() + uint32(len(payload))
+	// 整段已接收（含空载荷）：没有新增数据可拼接
+	if len(payload) == 0 || !seqLess(s.expectedSeq, end) {
+		return nil
+	}
+	skip := s.expectedSeq - packet.SeqNum()
+	// 防御性判断：期望序号已越过整段尾部时同样按重传忽略，避免切片越界
+	if skip >= uint32(len(payload)) {
+		return nil
+	}
+	if err := s.appendPayload(ctx, packet, payload[skip:]); err != nil {
+		return errors.WithStack(err)
+	}
+	return s.tryReassembly(ctx, otherSide)
 }

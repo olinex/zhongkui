@@ -34,7 +34,7 @@ import (
 )
 
 const (
-	// AppH2 表示明文 HTTP/2（h2c prior-knowledge）协议。
+	// AppH2 表示明文 HTTP/2（h2c）协议，包含 prior-knowledge 与 HTTP/1.1 Upgrade 两种入口。
 	// 平台不做 TLS 解密，h2 只会出现在 TLS 终结侧回源链路显式启用 h2c 的场景（服务网格、gRPC 等）。
 	AppH2 AppProtocol = "http2"
 	// h2Preface 是 HTTP/2 连接前言（RFC 9113 §3.4）：客户端在连接建立后立即发送，服务端不回送。
@@ -252,12 +252,13 @@ func (d *H2Detector) SetObjectClient(client *s3.S3Client) {
 	d.client.Store(client)
 }
 
-// Detect 判断当前方向的数据是否可能为 h2 连接：peek 是连接前言的严格前缀即命中。
+// Detect 判断当前方向的数据是否可能为 h2 连接：peek 是连接前言的严格前缀，
+// 或是一个 HTTP/1.1 Upgrade: h2c 升级请求（101 之后切换为 h2）即命中。
 // 前言分片到达时（peek 短于 24 字节且与前言前缀一致）同样判定命中，
 // 由 ExtractBatch 返回 ErrDataIncomplete 等待后续数据，避免误判为非 h2。
 // 服务端方向没有前言，此时通常不命中；连接级探测器只要任一方向命中即可进入提取。
 func (d *H2Detector) Detect(ctx context.Context, peek []byte, c2s bool) (ok bool, err error) {
-	return h2MatchPreface(peek), nil
+	return h2MatchPreface(peek) || h2MatchUpgradeRequest(peek), nil
 }
 
 // Extract 恒返回错误：h2 必须走连接级批量提取（ExtractBatch），单条路径不可达。
@@ -459,6 +460,8 @@ type h2Conn struct {
 	meta *StreamMeta
 	// preludeDone 连接前言是否已消费
 	preludeDone bool
+	// upgradeDone HTTP/1.1 Upgrade 交换是否已消费（stream 1 已由升级请求建立）
+	upgradeDone bool
 	// degraded 连接是否已降级（HPACK 失败或帧结构非法）
 	degraded bool
 	// degradeCause 降级原因，仅用于错误信息
@@ -531,11 +534,29 @@ func (c *h2Conn) ExtractBatch(ctx context.Context, clientReader, serverReader *b
 		return nil, newH2ParseError(c.degradeCause)
 	}
 	if !c.preludeDone {
+		// 非 prior-knowledge 连接：先尝试 h2c Upgrade（HTTP/1.1 请求 + 101）。
+		// 升级交换只有在 101 确认后才消费，被拒绝时返回 ErrProtocolMismatch 交由 HTTP/1 处理。
+		if !c.upgradeDone && !c.h2PrefaceStarted(clientReader) {
+			done, err := c.consumeUpgrade(clientReader, serverReader)
+			if err != nil {
+				return nil, err
+			}
+			if !done {
+				return nil, ErrDataIncomplete
+			}
+			c.upgradeDone = true
+		}
 		done, err := c.consumePreface(clientReader)
 		if err != nil {
 			return nil, err
 		}
 		if !done {
+			// 升级交换已消费（stream 1 已建）时不能用 ErrDataIncomplete：
+			// 重组器会按「数据不足」重建会话，丢掉已消费的字节与已建流。
+			// 这里返回空批次让粘性会话先建立，下一次信号继续消费前言。
+			if c.upgradeDone {
+				return nil, nil
+			}
 			return nil, ErrDataIncomplete
 		}
 		c.preludeDone = true
