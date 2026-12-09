@@ -88,8 +88,8 @@ func h2BuildPayload() *H2StreamPayload {
 	}
 }
 
-// decodeH2Headers 解密头/尾字段并解析为「[名称, 取值] 数组」，用于断言顺序与重复项。
-func decodeH2Headers(t *testing.T, encrypted *serializer.Crypto) [][2]string {
+// decodeH2Headers 解密头/尾字段并解析为「名称 → 取值数组」映射，用于断言同名头折叠。
+func decodeH2Headers(t *testing.T, encrypted *serializer.Crypto) map[string][]string {
 	t.Helper()
 	if encrypted == nil {
 		t.Fatal("头字段为 nil")
@@ -97,11 +97,11 @@ func decodeH2Headers(t *testing.T, encrypted *serializer.Crypto) [][2]string {
 	if len(encrypted.Value()) == 0 {
 		return nil
 	}
-	var pairs [][2]string
-	if err := json.Unmarshal(encrypted.Value(), &pairs); err != nil {
+	var headers map[string][]string
+	if err := json.Unmarshal(encrypted.Value(), &headers); err != nil {
 		t.Fatalf("头 JSON 解析失败: %v, 明文=%q", err, encrypted.Value())
 	}
-	return pairs
+	return headers
 }
 
 // TestH2BuildTransport 校验 H2StreamPayload 到 Http2Transport 的字段映射：
@@ -159,22 +159,20 @@ func TestH2BuildTransport(t *testing.T) {
 			So(transport.URL, ShouldEqual, "http://api.example.com:8080/v1/users?page=2")
 			So(string(transport.Queries), ShouldEqual, `{"page":["2"]}`)
 			So(transport.FileExt, ShouldEqual, "")
-			So(decodeH2Headers(t, transport.ReqHeaders), ShouldResemble, [][2]string{
-				{"accept", "*/*"},
-				{"x-trace-id", "a"},
-				{"x-trace-id", "b"},
+			So(decodeH2Headers(t, transport.ReqHeaders), ShouldResemble, map[string][]string{
+				"accept":     {"*/*"},
+				"x-trace-id": {"a", "b"},
 			})
-			So(decodeH2Headers(t, transport.ReqTrailers), ShouldResemble, [][2]string{
-				{"grpc-status", "0"},
+			So(decodeH2Headers(t, transport.ReqTrailers), ShouldResemble, map[string][]string{
+				"grpc-status": {"0"},
 			})
 		})
 
 		Convey("响应字段与有序头", func() {
 			So(transport.RspStatusCode, ShouldEqual, 201)
-			So(decodeH2Headers(t, transport.RspHeaders), ShouldResemble, [][2]string{
-				{"content-type", "application/json"},
-				{"set-cookie", "sid=1"},
-				{"set-cookie", "theme=dark"},
+			So(decodeH2Headers(t, transport.RspHeaders), ShouldResemble, map[string][]string{
+				"content-type": {"application/json"},
+				"set-cookie":   {"sid=1", "theme=dark"},
 			})
 			// 无响应尾时不产生明文，避免为空字段写入无意义的加密块
 			So(decodeH2Headers(t, transport.RspTrailers), ShouldBeNil)

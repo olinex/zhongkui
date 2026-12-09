@@ -5,7 +5,7 @@
 ## Index
 
 - [func ExtractLayerInfos\(packet gopacket.Packet, baseLevel LayerLevel\) \(currentLevel LayerLevel, stack LayerStack, payload \[\]byte\)](<#ExtractLayerInfos>)
-- [func NewHttp2Headers\(pairs \[\]\[2\]string\) \*serializer.Crypto](<#NewHttp2Headers>)
+- [func NewHttp2Headers\(headers map\[string\]\[\]string\) \*serializer.Crypto](<#NewHttp2Headers>)
 - [func NewHttp2Settings\(settings map\[string\]\[\]uint32\) string](<#NewHttp2Settings>)
 - [func NewHttpRequestExtraHeaders\(h http.Header\) \*serializer.Crypto](<#NewHttpRequestExtraHeaders>)
 - [func NewHttpResponseExtraHeaders\(h http.Header\) \*serializer.Crypto](<#NewHttpResponseExtraHeaders>)
@@ -251,12 +251,12 @@ ExtractLayerInfos 从数据包中提取网络层信息 该函数按层解码注�
 ## func [NewHttp2Headers](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L253>)
 
 ```go
-func NewHttp2Headers(pairs [][2]string) *serializer.Crypto
+func NewHttp2Headers(headers map[string][]string) *serializer.Crypto
 ```
 
-NewHttp2Headers 把有序头/尾字段序列化为 JSON 文本并加密存储。
+NewHttp2Headers 把头/尾字段序列化为 JSON 文本并加密存储。
 
-序列化形态为 \[\]\[2\]string，即「\[名称, 取值\] 的有序数组」：h2 头允许任意键与同名重复， 数组形态可无损保留到达顺序与重复项（对象形态会丢序并把同名头折叠成数组）。 返回值恒为非 nil 的 Crypto：无字段时明文为空串，由序列化器按空值写库， 避免为「无头/无尾」的绝大多数行写入无意义的加密块。
+序列化形态为 map\[string\]\[\]string：同名头折叠为取值数组，调用方与前端都无需 再把数组对转换成字典；空值写库时明文为空串，由序列化器按空值处理， 避免为「无头/无尾」的绝大多数行写入无意义的加密块。
 
 <a name="NewHttp2Settings"></a>
 ## func [NewHttp2Settings](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L268>)
@@ -912,7 +912,7 @@ const (
 ```
 
 <a name="Http2Connection"></a>
-## type [Http2Connection](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L30-L47>)
+## type [Http2Connection](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L31-L48>)
 
 Http2Connection 表示 h2 流所在的 TCP 连接信息。 连接级字段冗余到每条流上，使单条流的详情接口无需回查其他行即可展示五元组。
 
@@ -938,7 +938,7 @@ type Http2Connection struct {
 ```
 
 <a name="Http2FrameStats"></a>
-## type [Http2FrameStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L159-L170>)
+## type [Http2FrameStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L160-L171>)
 
 Http2FrameStats 表示 h2 流的帧统计与连接级 SETTINGS 摘要。
 
@@ -958,7 +958,7 @@ type Http2FrameStats struct {
 ```
 
 <a name="Http2Request"></a>
-## type [Http2Request](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L99-L120>)
+## type [Http2Request](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L100-L121>)
 
 Http2Request 表示 h2 流的请求侧信息：伪头映射、URL 重建结果、有序头/尾与正文。
 
@@ -978,9 +978,9 @@ type Http2Request struct {
     Queries datatypes.JSON `gorm:"column:queries;type:String CODEC(ZSTD(3))" json:"queries"`
     // FileExt 路径末段文件扩展名（小写、不含点号），非文件资源为空
     FileExt string `gorm:"column:file_ext;type:LowCardinality(String) CODEC(ZSTD(3))" json:"fileExt"`
-    // ReqHeaders 请求头，明文为「[名称, 取值] 的有序数组」JSON 文本，加密存储
+    // ReqHeaders 请求头，明文为「名称 → 取值数组」的 JSON 对象，加密存储
     ReqHeaders *serializer.Crypto `gorm:"column:req_headers;type:String CODEC(ZSTD(3));serializer:crypto" json:"reqHeaders" crypto:"mode=\"aes-gcm\",offset=13301,length=32"`
-    // ReqTrailers 请求尾，明文为「[名称, 取值] 的有序数组」JSON 文本，加密存储
+    // ReqTrailers 请求尾，明文为「名称 → 取值数组」的 JSON 对象，加密存储
     ReqTrailers *serializer.Crypto `gorm:"column:req_trailers;type:String CODEC(ZSTD(3));serializer:crypto" json:"reqTrailers" crypto:"mode=\"aes-gcm\",offset=13302,length=32"`
     // Http2RequestBody 请求正文信息
     Http2RequestBody
@@ -988,7 +988,7 @@ type Http2Request struct {
 ```
 
 <a name="Http2RequestBody"></a>
-## type [Http2RequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L75-L84>)
+## type [Http2RequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L76-L85>)
 
 Http2RequestBody 表示 h2 请求正文的持久化信息。 正文经 storeBody 写入 S3 内容寻址存储；超限被跳过或 S3 客户端缺失时只保留真实长度并标记 skipped。
 
@@ -1020,7 +1020,7 @@ length 是解析阶段统计的真实正文长度；skipped 表示正文因超�
 - client 为空（单元测试等无 S3 环境），此时上传不可用且不应报错。
 
 <a name="Http2Response"></a>
-## type [Http2Response](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L123-L132>)
+## type [Http2Response](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L124-L133>)
 
 Http2Response 表示 h2 流的响应侧信息：状态码、有序头/尾与正文。
 
@@ -1028,9 +1028,9 @@ Http2Response 表示 h2 流的响应侧信息：状态码、有序头/尾与正�
 type Http2Response struct {
     // RspStatusCode 响应状态码（:status 伪头），无响应为 0
     RspStatusCode uint16 `gorm:"column:rsp_status_code;type:UInt16 CODEC(ZSTD(3))" json:"rspStatusCode"`
-    // RspHeaders 响应头，明文为「[名称, 取值] 的有序数组」JSON 文本，加密存储
+    // RspHeaders 响应头，明文为「名称 → 取值数组」的 JSON 对象，加密存储
     RspHeaders *serializer.Crypto `gorm:"column:rsp_headers;type:String CODEC(ZSTD(3));serializer:crypto" json:"rspHeaders" crypto:"mode=\"aes-gcm\",offset=13303,length=32"`
-    // RspTrailers 响应尾，明文为「[名称, 取值] 的有序数组」JSON 文本，加密存储
+    // RspTrailers 响应尾，明文为「名称 → 取值数组」的 JSON 对象，加密存储
     RspTrailers *serializer.Crypto `gorm:"column:rsp_trailers;type:String CODEC(ZSTD(3));serializer:crypto" json:"rspTrailers" crypto:"mode=\"aes-gcm\",offset=13304,length=32"`
     // Http2ResponseBody 响应正文信息
     Http2ResponseBody
@@ -1038,7 +1038,7 @@ type Http2Response struct {
 ```
 
 <a name="Http2ResponseBody"></a>
-## type [Http2ResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L87-L96>)
+## type [Http2ResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L88-L97>)
 
 Http2ResponseBody 表示 h2 响应正文的持久化信息，语义与请求正文一致。
 
@@ -1065,7 +1065,7 @@ func NewHttp2ResponseBody(ctx context.Context, client *s3.S3Client, body []byte,
 NewHttp2ResponseBody 构建 h2 响应正文信息，语义与 NewHttp2RequestBody 完全对称。 摘要与对象键由响应侧字段（rsp\_body\_hash / rsp\_body）的标签就地派生， 与请求侧密钥不同源自不同的 offset，两侧正文不会共享同一把子密钥。
 
 <a name="Http2Stream"></a>
-## type [Http2Stream](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L50-L71>)
+## type [Http2Stream](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L51-L72>)
 
 Http2Stream 表示 h2 流级元信息：流标识、推送关系、优先级参数与异常终止原因。
 
@@ -1095,7 +1095,7 @@ type Http2Stream struct {
 ```
 
 <a name="Http2Timing"></a>
-## type [Http2Timing](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L137-L156>)
+## type [Http2Timing](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L138-L157>)
 
 Http2Timing 表示 h2 流的时序与延迟信息。 四个时间戳取该方向首帧首字节与末帧末字节所在 TCP 包的捕获时间， 耗时字段由它们推导，口径与 h1 的 HttpTiming 完全一致。
 
@@ -1123,7 +1123,7 @@ type Http2Timing struct {
 ```
 
 <a name="NewHttp2Timing"></a>
-### func [NewHttp2Timing](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L220>)
+### func [NewHttp2Timing](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L221>)
 
 ```go
 func NewHttp2Timing(reqStart, reqEnd, rspStart, rspEnd time.Time, valid bool) Http2Timing
@@ -1132,7 +1132,7 @@ func NewHttp2Timing(reqStart, reqEnd, rspStart, rspEnd time.Time, valid bool) Ht
 NewHttp2Timing 依据 h2 流的四个帧级时间戳推导请求/响应耗时、TTFB 与事务总耗时。 口径与 NewHttpTiming 一致：valid 为 false 时四个耗时字段留 0 并由 TimingValid 标记为不可用； 时间戳为零值或差值为负时对应耗时记 0，负值不落库。
 
 <a name="Http2Transport"></a>
-## type [Http2Transport](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L188-L215>)
+## type [Http2Transport](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L189-L216>)
 
 Http2Transport 表示明文 HTTP/2（h2c）一条流的完整落库模型，对应 http2\_transports 表。
 

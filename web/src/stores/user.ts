@@ -55,6 +55,9 @@ export const useUserStore = defineStore("user", {
     // currentTenant 服务端记录的用户最近选择的租户（登录后落地页的权威来源）
     currentTenant: "",
     enforcer: null as Enforcer | null,
+    // signingOut 是否正在退出登录：期间禁止重新拉取授权信息，避免旧 Cookie
+    // 尚未失效时把会话重新载入（表现为退出后又提示已登录）。
+    signingOut: false,
   }),
   getters: {
     timeout(): number {
@@ -82,6 +85,12 @@ export const useUserStore = defineStore("user", {
     // load 拉取授权信息与当前用户信息并构建 RBAC 执行器。
     // 认证凭据只存在于 HttpOnly Cookie，脚本无法读取令牌，用户信息与过期时间均由接口下发。
     async load() {
+      // 退出登录进行中：服务端 Cookie 可能尚未失效，此时拉取会把会话重新载入，
+      // 使登录页守卫误判为已登录。退出流程结束前一律视为未登录。
+      if (this.signingOut) {
+        this.clear();
+        return;
+      }
       await getResponse<AuthorizationInfo>(
         authorizationInfoGet(),
         async (rsp) => {
@@ -155,17 +164,31 @@ export const useUserStore = defineStore("user", {
         },
       );
     },
-    // signOut 退出登录：先复位本地会话，再请求服务端清除 HttpOnly Cookie。
+    // signOut 退出登录：请求服务端清除 HttpOnly Cookie，并复位本地会话。
     // 令牌不在脚本可读位置，必须由服务端下发过期 Cookie 才能删除。
-    signOut() {
+    //
+    // 调用方必须等待本方法完成后再跳转登录页：守卫的 init→load 若发生在服务端
+    // 清除 Cookie 之前，会把仍有效的会话重新载入，登录页随即被判定为「已登录」，
+    // 跳去已登录中转页，表现为退出失败。
+    async signOut(): Promise<void> {
+      if (this.signingOut) {
+        return;
+      }
+      this.signingOut = true;
+      // 立即复位本地会话：exists=false 使守卫放行登录页，也避免退出请求本身
+      // 收到 401 时再次触发全局退出逻辑。
       this.clear();
-      void getResponse(
-        signOutRequest(),
-        async () => {},
-        async (rsp) => {
-          consola.warn(`code: ${rsp.code} - ${rsp.summary}`);
-        },
-      );
+      try {
+        await getResponse(
+          signOutRequest(),
+          async () => {},
+          async (rsp) => {
+            consola.warn(`code: ${rsp.code} - ${rsp.summary}`);
+          },
+        );
+      } finally {
+        this.signingOut = false;
+      }
     },
     // init 初始化会话：已加载则直接返回，否则加载并按需安排自动续期。
     async init() {

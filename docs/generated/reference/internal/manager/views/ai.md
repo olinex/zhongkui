@@ -686,7 +686,7 @@ type AgentChatIn struct {
     // BusinessData 前端透传的当前业务现场（注入前经 SanitizeBusinessData 清洗限界）
     BusinessData map[string]any `json:"businessData"`
     // Thinking 思考模式，取 on/off，空表示不注入思考开关
-    Thinking string `json:"thinking" binding:"omitempty,oneof=on off"`
+    Thinking string `json:"thinking" binding:"omitempty,enum=thinkingMode"`
     // Slot 本次生成的显式档位（flash/standard/advanced），可选；为空时依次回退到会话档位与
     // agent.defaultSlot 参数
     Slot string `json:"slot"`
@@ -1958,7 +1958,7 @@ type SkillInputFieldIn struct {
     // Name 字段名称，必填（1..64 个字符，首尾不能有空白）
     Name string `json:"name" binding:"required,trimmed,max=64"`
     // Type 字段类型，取值为 date / number / string / enum / boolean
-    Type modelsai.SkillInputFieldType `json:"type" binding:"required,oneof=date number string enum boolean"`
+    Type modelsai.SkillInputFieldType `json:"type" binding:"required,enum=skillInputFieldType"`
     // Required 该字段是否必填
     Required bool `json:"required"`
     // Description 字段用途说明，可为空（不超过 256 个字符）

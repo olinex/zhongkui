@@ -250,8 +250,8 @@ type stubMatcher struct {
 }
 
 // Match 实现 apiMatcher，未预置的路径返回未识别结果（带批次号）。
-func (s stubMatcher) Match(t *network.HttpTransport) (recognizer.Result, error) {
-	if result, ok := s.results[t.Path]; ok {
+func (s stubMatcher) Match(input recognizer.Input) (recognizer.Result, error) {
+	if result, ok := s.results[input.Path]; ok {
 		return result, nil
 	}
 	return recognizer.Result{Batch: 42}, nil

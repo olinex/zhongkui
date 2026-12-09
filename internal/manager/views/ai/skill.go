@@ -123,7 +123,7 @@ type SkillInputFieldIn struct {
 	// Name 字段名称，必填（1..64 个字符，首尾不能有空白）
 	Name string `json:"name" binding:"required,trimmed,max=64"`
 	// Type 字段类型，取值为 date / number / string / enum / boolean
-	Type modelsai.SkillInputFieldType `json:"type" binding:"required,oneof=date number string enum boolean"`
+	Type modelsai.SkillInputFieldType `json:"type" binding:"required,enum=skillInputFieldType"`
 	// Required 该字段是否必填
 	Required bool `json:"required"`
 	// Description 字段用途说明，可为空（不超过 256 个字符）

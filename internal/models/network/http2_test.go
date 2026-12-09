@@ -11,24 +11,24 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto/key"
 )
 
-// TestNewHttp2Headers 校验头/尾 JSON 保留到达顺序与同名重复项，且空列表不产生明文。
+// TestNewHttp2Headers 校验头/尾 JSON 为「名称 → 取值数组」对象：同名头折叠为数组且保持取值顺序，
+// 且空映射不产生明文。
 func TestNewHttp2Headers(t *testing.T) {
-	pairs := [][2]string{
-		{"accept", "*/*"},
-		{"x-trace-id", "a"},
-		{"x-trace-id", "b"},
-		{"content-type", "application/grpc"},
+	headers := map[string][]string{
+		"accept":       {"*/*"},
+		"x-trace-id":   {"a", "b"},
+		"content-type": {"application/grpc"},
 	}
-	encrypted := NewHttp2Headers(pairs)
+	encrypted := NewHttp2Headers(headers)
 	if encrypted == nil {
 		t.Fatal("NewHttp2Headers 返回 nil")
 	}
-	var decoded [][2]string
+	var decoded map[string][]string
 	if err := json.Unmarshal(encrypted.Value(), &decoded); err != nil {
 		t.Fatalf("头 JSON 反序列化失败: %v, 明文=%q", err, encrypted.Value())
 	}
-	if !reflect.DeepEqual(decoded, pairs) {
-		t.Errorf("头 JSON = %v, want %v", decoded, pairs)
+	if !reflect.DeepEqual(decoded, headers) {
+		t.Errorf("头 JSON = %v, want %v", decoded, headers)
 	}
 
 	empty := NewHttp2Headers(nil)

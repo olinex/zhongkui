@@ -1559,8 +1559,8 @@ TenantStatusIn 设置租户生命周期状态的请求体。
 
 ```go
 type TenantStatusIn struct {
-    // Status 目标状态，只接受 active（恢复）与 suspended（暂停）。
-    Status string `json:"status" binding:"required,oneof=active suspended"`
+    // Status 目标状态，取值由 tenantStatus 枚举类限定：active（恢复）与 suspended（暂停）。
+    Status string `json:"status" binding:"required,enum=tenantStatus"`
 }
 ```
 

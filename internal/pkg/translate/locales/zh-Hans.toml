@@ -755,6 +755,9 @@ other = "技能"
 [cli.demo.count.http-transports]
 other = "HTTP 传输样例"
 
+[cli.demo.count.http2-transports]
+other = "HTTP/2 传输样例"
+
 [cli.demo.count.tcp-transports]
 other = "TCP 报文样例"
 
@@ -3235,3 +3238,113 @@ other = "HTTP/1.x"
 
 [enum.apiProtocol.http2]
 other = "HTTP/2"
+
+# 指纹标签统计维度（归属包 internal/models/tag）
+[enum.fingerprintDimension.fpTcpClientSig]
+other = "客户端指纹签名"
+
+[enum.fingerprintDimension.fpTcpServerSig]
+other = "服务端指纹签名"
+
+# 访问密钥可用领域（归属包 internal/pkg/auth）
+[enum.accessKeyDomain.web]
+other = "管理端 Web API"
+
+[enum.accessKeyDomain.reporter]
+other = "采集端上报服务"
+
+# 技能输入字段类型（归属包 internal/models/ai）
+[enum.skillInputFieldType.date]
+other = "日期"
+
+[enum.skillInputFieldType.number]
+other = "数字"
+
+[enum.skillInputFieldType.string]
+other = "文本"
+
+[enum.skillInputFieldType.enum]
+other = "枚举"
+
+[enum.skillInputFieldType.boolean]
+other = "布尔值"
+
+# 对话思考开关（归属包 internal/pkg/llm）
+[enum.thinkingMode.on]
+other = "开启"
+
+[enum.thinkingMode.off]
+other = "关闭"
+
+# 主密钥来源（归属包 internal/pkg/crypto/key）
+[enum.cryptoSource.config]
+other = "配置文件"
+
+[enum.cryptoSource.kms]
+other = "KMS"
+
+# Redis 连接类型（归属包 internal/pkg/redis）
+[enum.redisType.normal]
+other = "独立模式"
+
+[enum.redisType.sentinel]
+other = "Sentinel 哨兵模式"
+
+# 令牌 Cookie SameSite 策略（归属包 internal/manager/config）
+[enum.cookieSameSite.lax]
+other = "Lax"
+
+[enum.cookieSameSite.strict]
+other = "Strict"
+
+# ETL 任务状态（归属包 internal/manager/views/etl）
+[enum.pipelineTaskState.pending]
+other = "待处理"
+
+[enum.pipelineTaskState.active]
+other = "执行中"
+
+[enum.pipelineTaskState.aggregating]
+other = "聚合中"
+
+[enum.pipelineTaskState.scheduled]
+other = "已调度"
+
+[enum.pipelineTaskState.retry]
+other = "待重试"
+
+[enum.pipelineTaskState.archived]
+other = "已归档"
+
+[enum.pipelineTaskState.completed]
+other = "已完成"
+
+[enum.pipelineDeletableTaskState.pending]
+other = "待处理"
+
+[enum.pipelineDeletableTaskState.aggregating]
+other = "聚合中"
+
+[enum.pipelineDeletableTaskState.scheduled]
+other = "已调度"
+
+[enum.pipelineDeletableTaskState.retry]
+other = "待重试"
+
+[enum.pipelineDeletableTaskState.archived]
+other = "已归档"
+
+[enum.pipelineDeletableTaskState.completed]
+other = "已完成"
+
+[enum.pipelineRunnableTaskState.aggregating]
+other = "聚合中"
+
+[enum.pipelineRunnableTaskState.scheduled]
+other = "已调度"
+
+[enum.pipelineRunnableTaskState.retry]
+other = "待重试"
+
+[enum.pipelineRunnableTaskState.archived]
+other = "已归档"

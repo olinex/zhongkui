@@ -3,12 +3,12 @@ package config
 import (
 	"testing"
 
-	uv "github.com/go-playground/validator/v10"
 	"github.com/spf13/viper"
+	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 )
 
-// testValidate 测试用验证器实例（本包配置项无业务校验标签，仅用于满足 ExtractConfig 签名）。
-var testValidate = uv.New()
+// testValidate 使用项目统一校验器，确保 enum 等自定义标签在配置提取测试中已注册。
+var testValidate = validator.Validate
 
 // TestExtractConfig_TrustedProxiesDefault 测试未配置受信代理时默认取空列表：
 // 空列表表示不信任任何代理，ClientIP 退化为 TCP 对端地址。

@@ -375,9 +375,6 @@ model:
       accessKeySecret: Access Key Secret
       domains: Domains
       tenants: Enforced Tenants
-    domain:
-      web: Management Web API
-      reporter: Capture Client Upload
   aiDocument:
     name: Knowledge Document
     field:
@@ -1582,6 +1579,7 @@ model:
     name: Fingerprint Signature
     field:
       item: Signature
+      protocol: Protocol
       hits: Hits
       firstSeen: First Seen
       lastSeen: Last Seen
@@ -1850,7 +1848,7 @@ fingerprint:
   # summary top summary cards
   summary:
     title: Fingerprint Summary
-    hint: Only traffic that hit risk tags within the last 180 days is counted
+    hint: Only traffic that hit risk tags within the last 180 days is counted; both HTTP/1.x and HTTP/2 are included, and the same signature is counted separately per protocol
     loadFailed: Failed to load summary
     retry: Retry
     totalSignatures: Total Signatures

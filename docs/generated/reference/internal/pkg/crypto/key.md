@@ -127,7 +127,7 @@ type Config struct {
     //   - "config": 从配置文件的 ParentSecretKey 字段读取（不推荐用于生产）
     //   - "kms": 执行 KMS 命令获取（推荐用于生产环境）
     // 默认值："config"
-    Source string `mapstructure:"source" default:"config" binding:"oneof=config kms" comment:"主密钥来源：config（配置文件）或 kms（密钥管理服务）"`
+    Source string `mapstructure:"source" default:"config" binding:"enum=cryptoSource" comment:"主密钥来源：config（配置文件）或 kms（密钥管理服务）"`
 
     // ParentSecretKey 主密钥（仅当 Source="config" 时有效）
     // 这是用于派生子密钥的根密钥，应妥善保管。

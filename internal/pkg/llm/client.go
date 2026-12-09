@@ -83,9 +83,9 @@ func requestExtraFields(cfg ModelConfig, thinking string) map[string]any {
 	maps.Copy(merged, cfg.ExtraBody)
 	if cfg.ThinkingField != "" {
 		switch thinking {
-		case "on":
+		case ThinkingModeOn:
 			merged[cfg.ThinkingField] = cfg.ThinkingOnValue
-		case "off":
+		case ThinkingModeOff:
 			merged[cfg.ThinkingField] = cfg.ThinkingOffValue
 		}
 	}

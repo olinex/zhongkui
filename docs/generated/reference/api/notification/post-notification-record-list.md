@@ -119,15 +119,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtNotificationRecordListGetFilterByItem | 是 | required | - | - |
-| createdAtTime | views.createdAtTimeNotificationRecordListGetFilterByItem | 是 | required | - | - |
-| createdAtDate | views.createdAtDateNotificationRecordListGetFilterByItem | 是 | required | - | - |
-| updatedAt | views.updatedAtNotificationRecordListGetFilterByItem | 是 | required | - | - |
+| createdAt | views.createdAtNotificationRecordListGetFilterByItem | - | - | - | - |
+| createdAtTime | views.createdAtTimeNotificationRecordListGetFilterByItem | - | - | - | - |
+| createdAtDate | views.createdAtDateNotificationRecordListGetFilterByItem | - | - | - | - |
+| updatedAt | views.updatedAtNotificationRecordListGetFilterByItem | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimeNotificationRecordListGetFilterByItem | 是 | required | - | - |
-| updatedAtDate | views.updatedAtDateNotificationRecordListGetFilterByItem | 是 | required | - | - |
+| updatedAtTime | views.updatedAtTimeNotificationRecordListGetFilterByItem | - | - | - | - |
+| updatedAtDate | views.updatedAtDateNotificationRecordListGetFilterByItem | - | - | - | - |
 | status | views.statusNotificationRecordListGetFilterByItem | - | - | - | - |
 | eventType | views.eventTypeNotificationRecordListGetFilterByItem | - | - | - | - |
 
@@ -140,42 +140,42 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.createdAtTime（views.createdAtTimeNotificationRecordListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.createdAtDate（views.createdAtDateNotificationRecordListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.updatedAt（views.updatedAtNotificationRecordListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.updatedAtTime（views.updatedAtTimeNotificationRecordListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.updatedAtDate（views.updatedAtDateNotificationRecordListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.status（views.statusNotificationRecordListGetFilterByItem）
 

@@ -282,17 +282,18 @@ export interface ApiMetaSummaryOut {
 // FingerprintDimension 设备指纹维度：客户端 / 服务端 TCP 被动指纹签名
 export type FingerprintDimension = "fpTcpClientSig" | "fpTcpServerSig";
 
-// DimensionListIn 通用维度聚合列表入参：标准搜索参数，filterBy 中必带维度与模型等值条件；
-// 统计模型范围 model 与 dimension 一样是 filterBy 中的必选过滤字段（tagengine 注册名，
-// h1 / h2 页面分别传对应模型键），后端不再提供缺省模型
+// DimensionListIn 通用维度聚合列表入参：标准搜索参数，filterBy 中必带维度等值条件；
+// 协议 protocol（http1 / http2）为可选过滤字段，缺省同时统计两种协议
 export type DimensionListIn = SearchIn & {
-  filterBy: Record<string, FilterByItem> & { dimension: FilterByItem; model: FilterByItem };
+  filterBy: Record<string, FilterByItem> & { dimension: FilterByItem };
 };
 
-// DimensionListItem 通用维度聚合列表项（按维度值 item 分组聚合）
+// DimensionListItem 通用维度聚合列表项（按「协议 + 维度值」分组聚合）
 export interface DimensionListItem {
   // item 维度取值（指纹签名串、API 方法 + 路径模板等）
   item: string;
+  // protocol 该维度值所属协议（http1 / http2）；同一维度值在不同协议下是两行独立统计
+  protocol: string;
   // hits 命中次数（SUM(hits)）
   hits: number;
   // firstSeen 首次命中时间（MIN(first_minute)）
@@ -302,16 +303,16 @@ export interface DimensionListItem {
 }
 
 // DimensionSummaryIn 通用维度汇总入参：dimensions 为空表示全部已注册维度；
-// model 为统计范围的目标模型类型键（tagengine 注册名），h2 传 h2 模型键，h1 缺省不传
+// protocol 为协议范围（http1 / http2），缺省同时统计两种协议
 export interface DimensionSummaryIn {
   dimensions?: string[];
-  model?: string;
+  protocol?: string;
 }
 
 // DimensionSummaryItem 单个维度的汇总计数
 export interface DimensionSummaryItem {
   dimension: string;
-  // items 该维度下去重后的维度值数量
+  // items 该维度下按「协议 + 维度值」去重后的数量
   items: number;
   // hits 该维度下的命中次数
   hits: number;
@@ -323,11 +324,11 @@ export interface DimensionSummaryOut {
 }
 
 // FingerprintTagStatsIn 单个指纹签名的标签统计入参：维度 + 签名串唯一确定统计对象；
-// model 为统计范围的目标模型类型键（h2 场景传 h2 模型键，h1 保持缺省不传）
+// protocol 决定统计的目标模型（http1 / http2 一一映射，空值按 http1）
 export interface FingerprintTagStatsIn extends TagStatsQuery {
   dimension: FingerprintDimension;
   item: string;
-  model?: string;
+  protocol?: string;
 }
 
 // FingerprintTagStatsOut 指纹签名标签统计响应：结构与 API 元信息标签统计一致

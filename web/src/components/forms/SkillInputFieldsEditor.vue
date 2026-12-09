@@ -80,9 +80,14 @@
 <script setup lang="ts" name="skill-input-fields-editor">
 import type { AgentSkillInputFieldOut } from "@/apis/@types/ai";
 import i18n from "@/utils/i18n";
+import { EnumClass, ensureEnum, enumOptionsOf } from "@/utils/enums";
 
-// inputFieldTypes 是技能输入字段的类型取值空间，与后端 SkillInputFieldType 常量一致。
-const inputFieldTypes: string[] = ["date", "number", "string", "enum", "boolean"];
+// inputFieldTypes 的取值与文案均来自 skillInputFieldType 枚举类。
+const inputFieldTypes = computed(() => enumOptionsOf(EnumClass.skillInputFieldType));
+
+onMounted(() => {
+  void ensureEnum(EnumClass.skillInputFieldType);
+});
 
 // NOW_TIME_NAME nowTime 是周期技能的运行时注入字段：名字与类型固定，由周期开关自动增删。
 const NOW_TIME_NAME = "nowTime";

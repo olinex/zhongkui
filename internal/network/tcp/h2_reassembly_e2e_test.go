@@ -261,28 +261,27 @@ func (e *h2E2EEncoder) encode(t *testing.T, pairs ...[2]string) []byte {
 	return append([]byte(nil), e.buf.Bytes()...)
 }
 
-// h2E2EDecodeHeaders 把加密头字段的明文 JSON 解析为「[名称, 取值] 数组」。
-func h2E2EDecodeHeaders(t *testing.T, encrypted interface{ Value() []byte }) [][2]string {
+// h2E2EDecodeHeaders 把加密头字段的明文 JSON 解析为「名称 → 取值数组」映射。
+func h2E2EDecodeHeaders(t *testing.T, encrypted interface{ Value() []byte }) map[string][]string {
 	t.Helper()
 	plain := encrypted.Value()
 	if len(plain) == 0 {
 		return nil
 	}
-	var pairs [][2]string
-	if err := json.Unmarshal(plain, &pairs); err != nil {
+	var headers map[string][]string
+	if err := json.Unmarshal(plain, &headers); err != nil {
 		t.Fatalf("头 JSON 解析失败: %v, 明文=%q", err, plain)
 	}
-	return pairs
+	return headers
 }
 
-// h2E2EHeaderValue 返回头列表中首个同名头的取值，不存在时返回空串。
-func h2E2EHeaderValue(pairs [][2]string, name string) string {
-	for _, pair := range pairs {
-		if pair[0] == name {
-			return pair[1]
-		}
+// h2E2EHeaderValue 返回映射中首个同名头的取值，不存在时返回空串。
+func h2E2EHeaderValue(headers map[string][]string, name string) string {
+	values := headers[name]
+	if len(values) == 0 {
+		return ""
 	}
-	return ""
+	return values[0]
 }
 
 // startParse 启动解析协程并返回其结束信号通道。

@@ -49,6 +49,7 @@ var requiredCoreTenantTables = []string{
 // HTTP 传输以及标签与维度汇总表。
 var requiredRawTenantTables = []string{
 	"http_transports",
+	"http2_transports",
 	"packet_ethernets",
 	"packet_linux_slls",
 	"packet_linux_sll2s",

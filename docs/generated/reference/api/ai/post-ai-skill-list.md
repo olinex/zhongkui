@@ -119,15 +119,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtAgentSkillListGetFilterByItem | 是 | required | - | - |
-| createdAtTime | views.createdAtTimeAgentSkillListGetFilterByItem | 是 | required | - | - |
-| createdAtDate | views.createdAtDateAgentSkillListGetFilterByItem | 是 | required | - | - |
-| updatedAt | views.updatedAtAgentSkillListGetFilterByItem | 是 | required | - | - |
+| createdAt | views.createdAtAgentSkillListGetFilterByItem | - | - | - | - |
+| createdAtTime | views.createdAtTimeAgentSkillListGetFilterByItem | - | - | - | - |
+| createdAtDate | views.createdAtDateAgentSkillListGetFilterByItem | - | - | - | - |
+| updatedAt | views.updatedAtAgentSkillListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeAgentSkillListGetFilterByItem | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimeAgentSkillListGetFilterByItem | 是 | required | - | - |
-| updatedAtDate | views.updatedAtDateAgentSkillListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateAgentSkillListGetFilterByItem | - | - | - | - |
 | keyword | views.keywordAgentSkillListGetFilterByItem | - | - | - | - |
 | source | views.sourceAgentSkillListGetFilterByItem | - | - | - | - |
 | enabled | views.enabledAgentSkillListGetFilterByItem | - | - | - | - |
@@ -137,42 +137,42 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.createdAtTime（views.createdAtTimeAgentSkillListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.createdAtDate（views.createdAtDateAgentSkillListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.updatedAt（views.updatedAtAgentSkillListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.updatedAtTime（views.updatedAtTimeAgentSkillListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.updatedAtDate（views.updatedAtDateAgentSkillListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.keyword（views.keywordAgentSkillListGetFilterByItem）
 

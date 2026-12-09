@@ -27,7 +27,7 @@ type Config struct {
 	// - "normal": 单节点Redis连接
 	// - "sentinel": Redis Sentinel高可用连接
 	// 默认值: "normal"
-	Type string `mapstructure:"type" default:"normal" binding:"required,oneof=normal sentinel" comment:"Redis连接类型：'normal'用于独立Redis，'sentinel'用于Redis Sentinel (ref: https://pkg.go.dev/github.com/redis/go-redis/v9#NewClient)"`
+	Type string `mapstructure:"type" default:"normal" binding:"required,enum=redisType" comment:"Redis连接类型：'normal'用于独立Redis，'sentinel'用于Redis Sentinel (ref: https://pkg.go.dev/github.com/redis/go-redis/v9#NewClient)"`
 
 	// MasterName 指定Redis Sentinel中的主节点名称
 	// 仅在Type为"sentinel"时有效，用于Sentinel识别要连接的主节点

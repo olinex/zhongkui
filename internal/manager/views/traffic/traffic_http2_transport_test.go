@@ -87,9 +87,9 @@ func insertHttp2TransportRow(rawDB *database.DB, id serializer.HexUUID, tenant s
 			Path:      "/admin/users",
 			URL:       "https://api.example.com/admin/users",
 			Queries:   datatypes.JSON("{}"),
-			ReqHeaders: network.NewHttp2Headers([][2]string{
-				{":method", "GET"},
-				{"authorization", http2TestReqHeaderPlaintext},
+			ReqHeaders: network.NewHttp2Headers(map[string][]string{
+				":method":       {"GET"},
+				"authorization": {http2TestReqHeaderPlaintext},
 			}),
 			Http2RequestBody: network.Http2RequestBody{
 				ReqBody:       serializer.NewS3Crypto("body/request/" + tenant + ".req.bin"),
@@ -99,9 +99,9 @@ func insertHttp2TransportRow(rawDB *database.DB, id serializer.HexUUID, tenant s
 		},
 		Http2Response: network.Http2Response{
 			RspStatusCode: 200,
-			RspHeaders: network.NewHttp2Headers([][2]string{
-				{":status", "200"},
-				{"content-type", "application/json"},
+			RspHeaders: network.NewHttp2Headers(map[string][]string{
+				":status":      {"200"},
+				"content-type": {"application/json"},
 			}),
 			Http2ResponseBody: network.Http2ResponseBody{
 				RspBody:       serializer.NewS3Crypto("body/response/" + tenant + ".rsp.bin"),

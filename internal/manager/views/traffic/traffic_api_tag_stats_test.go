@@ -71,7 +71,7 @@ func decodeTagStats(w *httptest.ResponseRecorder) ApiMetaTagStatsOut {
 
 // seedTagSumming 向 raw 库 tag_summings 落一条聚合行。
 func seedTagSumming(rawDB *database.DB, tenant string, minute time.Time, tags []string, cnt uint) {
-	seedTagSummingWithModel(rawDB, tenant, tagSummingsModel, minute, tags, cnt)
+	seedTagSummingWithModel(rawDB, tenant, tagSummingsModelHTTP1, minute, tags, cnt)
 }
 
 // seedTagSummingWithModel 向 raw 库 tag_summings 落一条指定模型键的聚合行，
@@ -252,7 +252,7 @@ func TestApiMetaTagStatsProtocolLocate(t *testing.T) {
 		insertApiMetaHeadWithProtocol(db, h2ID, "tenant-a", apithttp.ProtocolHTTP2, "GET", tagStatsTestAPI, 5)
 
 		// 同一维度值下，两个模型的命中互不混合
-		seedTagSummingWithModel(rawDB, "tenant-a", tagSummingsModel, from.Add(5*time.Minute), []string{"A"}, 2)
+		seedTagSummingWithModel(rawDB, "tenant-a", tagSummingsModelHTTP1, from.Add(5*time.Minute), []string{"A"}, 2)
 		seedTagSummingWithModel(rawDB, "tenant-a", http2TagModel, from.Add(5*time.Minute), []string{"A"}, 5)
 
 		r := setupTagStatsTestRouter(db, rawDB, "tenant-a")

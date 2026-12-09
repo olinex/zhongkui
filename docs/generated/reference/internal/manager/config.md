@@ -233,7 +233,7 @@ type CookieConfig struct {
     // SameSite 控制 Cookie 的跨站携带策略：lax（默认，跨站子请求不携带，顶级导航携带）
     // 或 strict（任何跨站请求都不携带）。不提供 none：令牌 Cookie 无需跨站读取，而 none
     // 必须配合 Secure 且会让 CSRF 防护失效。
-    SameSite string `mapstructure:"sameSite" default:"lax" binding:"oneof=lax strict" comment:"令牌 Cookie 的 SameSite 属性：lax 跨站子请求不携带（默认），strict 任何跨站请求都不携带"`
+    SameSite string `mapstructure:"sameSite" default:"lax" binding:"enum=cookieSameSite" comment:"令牌 Cookie 的 SameSite 属性：lax 跨站子请求不携带（默认），strict 任何跨站请求都不携带"`
 }
 ```
 

@@ -159,6 +159,7 @@ import type {
 } from "../@types/table";
 import type { MetaOut } from "@/components/@types/meta";
 import { BackendDataType } from "@/types";
+import { useAppStore } from "@/stores/app";
 import { useUserStore } from "@/stores/user";
 
 async function getSearchResponse<Item>(
@@ -630,6 +631,15 @@ async function tableDataRefresh() {
       async (rsp) => {
         total.value = rsp.data.total;
         items.value = rsp.data.items;
+      },
+      // 列表查询失败必须显式提示：此前未传 failed 回调，后端返回 4xx/5xx 时
+      // getResponse 会静默吞掉错误，页面只表现为空白列表。
+      async (rsp) => {
+        useAppStore().notify({
+          text: rsp.summary,
+          timeout: 3000,
+          color: "error",
+        });
       },
     );
   } finally {

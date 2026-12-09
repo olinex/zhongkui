@@ -12,8 +12,8 @@ import (
 type inputFieldRule struct {
 	// Name 字段名称，作为报告计划 inputValues 中的键
 	Name string `json:"name" binding:"notBlank"`
-	// Type 字段类型，取值限制由 binding 的 oneof 规则声明
-	Type modelsai.SkillInputFieldType `json:"type" binding:"required,oneof=date number string enum boolean"`
+	// Type 字段类型，取值由 skillInputFieldType 枚举类限定
+	Type modelsai.SkillInputFieldType `json:"type" binding:"required,enum=skillInputFieldType"`
 	// Required 该字段是否必填
 	Required bool `json:"required"`
 	// Description 字段用途说明，可为空

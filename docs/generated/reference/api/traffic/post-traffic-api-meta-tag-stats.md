@@ -30,7 +30,7 @@ API 元信息标签统计 - 一次返回标签词云与标签命中次数时序�
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | id | serializer.HexUUID | - | - | - | - |
-| protocol | string | - | omitempty,oneof=http1 http2 | - | - |
+| protocol | string | - | omitempty,enum=apiProtocol | - | - |
 | timestampFrom | time.Time | 是 | required | - | - |
 | timestampTo | time.Time | 是 | required,gtfield=TimestampFrom,maxTimeSpan=TimestampFrom 720h | - | - |
 | tag | string | - | - | - | - |

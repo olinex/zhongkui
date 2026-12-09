@@ -4,9 +4,10 @@
 // 与 h1 的 http_transports 相比的两处结构性差异：
 //
 //   - 头/尾字段：h2 的头是任意键且可重复（RFC 9113 §8.2），h1 的宽表范式不成立。
-//     req_headers / rsp_headers / req_trailers / rsp_trailers 统一以「[名称, 取值] 的有序数组」
-//     JSON 全量留存（保留到达顺序与同名重复项），并整体加密存储：h2 无法像 h1 那样把
-//     Authorization / Cookie 等涉敏头拆成独立加密列，若按明文 JSON 落库会造成安全回退。
+//     req_headers / rsp_headers / req_trailers / rsp_trailers 统一以
+//     「名称 → 取值数组」的 JSON 对象全量留存（同名头折叠为数组），并整体加密存储：
+//     h2 无法像 h1 那样把 Authorization / Cookie 等涉敏头拆成独立加密列，
+//     若按明文 JSON 落库会造成安全回退。
 //   - 时序：以帧级捕获时间戳为准（req_start/req_end/rsp_start/rsp_end），
 //     由解析阶段按帧首/末字节所在 TCP 包的时刻记录，因此不再有 http_version 与 stream_index 列。
 package network
@@ -111,9 +112,9 @@ type Http2Request struct {
 	Queries datatypes.JSON `gorm:"column:queries;type:String CODEC(ZSTD(3))" json:"queries"`
 	// FileExt 路径末段文件扩展名（小写、不含点号），非文件资源为空
 	FileExt string `gorm:"column:file_ext;type:LowCardinality(String) CODEC(ZSTD(3))" json:"fileExt"`
-	// ReqHeaders 请求头，明文为「[名称, 取值] 的有序数组」JSON 文本，加密存储
+	// ReqHeaders 请求头，明文为「名称 → 取值数组」的 JSON 对象，加密存储
 	ReqHeaders *serializer.Crypto `gorm:"column:req_headers;type:String CODEC(ZSTD(3));serializer:crypto" json:"reqHeaders" crypto:"mode=\"aes-gcm\",offset=13301,length=32"`
-	// ReqTrailers 请求尾，明文为「[名称, 取值] 的有序数组」JSON 文本，加密存储
+	// ReqTrailers 请求尾，明文为「名称 → 取值数组」的 JSON 对象，加密存储
 	ReqTrailers *serializer.Crypto `gorm:"column:req_trailers;type:String CODEC(ZSTD(3));serializer:crypto" json:"reqTrailers" crypto:"mode=\"aes-gcm\",offset=13302,length=32"`
 	// Http2RequestBody 请求正文信息
 	Http2RequestBody
@@ -123,9 +124,9 @@ type Http2Request struct {
 type Http2Response struct {
 	// RspStatusCode 响应状态码（:status 伪头），无响应为 0
 	RspStatusCode uint16 `gorm:"column:rsp_status_code;type:UInt16 CODEC(ZSTD(3))" json:"rspStatusCode"`
-	// RspHeaders 响应头，明文为「[名称, 取值] 的有序数组」JSON 文本，加密存储
+	// RspHeaders 响应头，明文为「名称 → 取值数组」的 JSON 对象，加密存储
 	RspHeaders *serializer.Crypto `gorm:"column:rsp_headers;type:String CODEC(ZSTD(3));serializer:crypto" json:"rspHeaders" crypto:"mode=\"aes-gcm\",offset=13303,length=32"`
-	// RspTrailers 响应尾，明文为「[名称, 取值] 的有序数组」JSON 文本，加密存储
+	// RspTrailers 响应尾，明文为「名称 → 取值数组」的 JSON 对象，加密存储
 	RspTrailers *serializer.Crypto `gorm:"column:rsp_trailers;type:String CODEC(ZSTD(3));serializer:crypto" json:"rspTrailers" crypto:"mode=\"aes-gcm\",offset=13304,length=32"`
 	// Http2ResponseBody 响应正文信息
 	Http2ResponseBody
@@ -244,18 +245,17 @@ func NewHttp2Timing(reqStart, reqEnd, rspStart, rspEnd time.Time, valid bool) Ht
 	return timing
 }
 
-// NewHttp2Headers 把有序头/尾字段序列化为 JSON 文本并加密存储。
+// NewHttp2Headers 把头/尾字段序列化为 JSON 文本并加密存储。
 //
-// 序列化形态为 [][2]string，即「[名称, 取值] 的有序数组」：h2 头允许任意键与同名重复，
-// 数组形态可无损保留到达顺序与重复项（对象形态会丢序并把同名头折叠成数组）。
-// 返回值恒为非 nil 的 Crypto：无字段时明文为空串，由序列化器按空值写库，
+// 序列化形态为 map[string][]string：同名头折叠为取值数组，调用方与前端都无需
+// 再把数组对转换成字典；空值写库时明文为空串，由序列化器按空值处理，
 // 避免为「无头/无尾」的绝大多数行写入无意义的加密块。
-func NewHttp2Headers(pairs [][2]string) *serializer.Crypto {
-	if len(pairs) == 0 {
+func NewHttp2Headers(headers map[string][]string) *serializer.Crypto {
+	if len(headers) == 0 {
 		return serializer.NewCrypto(nil)
 	}
-	// [][2]string 仅含字符串，序列化不会失败
-	encoded, err := json.Marshal(pairs)
+	// map 仅含字符串，序列化不会失败
+	encoded, err := json.Marshal(headers)
 	if err != nil {
 		return serializer.NewCrypto(nil)
 	}

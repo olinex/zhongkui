@@ -190,42 +190,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[UserListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[UserListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[UserListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[UserListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[UserListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[UserListGet.filterByFields]]
@@ -363,42 +363,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RbacPolicyTemplateListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RbacPolicyTemplateListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RbacPolicyTemplateListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RbacPolicyTemplateListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RbacPolicyTemplateListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RbacPolicyTemplateListGet.filterByFields]]
@@ -485,42 +485,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[GroupListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[GroupListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[GroupListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[GroupListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[GroupListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[GroupListGet.filterByFields]]
@@ -590,42 +590,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RoleListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RoleListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RoleListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RoleListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RoleListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RoleListGet.filterByFields]]
@@ -694,42 +694,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TenantListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TenantListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TenantListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TenantListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TenantListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TenantListGet.filterByFields]]
@@ -793,42 +793,42 @@ column = "expires_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[InvitationListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[InvitationListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[InvitationListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[InvitationListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[InvitationListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[InvitationListGet.filterByFields]]
@@ -879,21 +879,21 @@ actions = [
 fieldName = "expiresAt"
 fieldType = "time.Time"
 column = "expires_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[InvitationListGet.filterByFields]]
 fieldName = "usedAt"
 fieldType = "time.Time"
 column = "used_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[InvitationListGet.filterByFields]]
 fieldName = "revokedAt"
 fieldType = "time.Time"
 column = "revoked_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[InvitationListGet.selectFields]]
@@ -943,42 +943,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[CapturerListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[CapturerListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[CapturerListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[CapturerListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[CapturerListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[CapturerListGet.filterByFields]]
@@ -1065,42 +1065,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleListGet.filterByFields]]
@@ -1183,42 +1183,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleSampleListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleSampleListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleSampleListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleSampleListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleSampleListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleSampleListGet.filterByFields]]
@@ -1290,42 +1290,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRuleListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRuleListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRuleListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRuleListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRuleListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRuleListGet.filterByFields]]
@@ -3358,42 +3358,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationChannelListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationChannelListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationChannelListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationChannelListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationChannelListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationChannelListGet.filterByFields]]
@@ -3479,42 +3479,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTargetListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTargetListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTargetListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTargetListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTargetListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTargetListGet.filterByFields]]
@@ -3631,42 +3631,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationGroupListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationGroupListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationGroupListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationGroupListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationGroupListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationGroupListGet.filterByFields]]
@@ -3743,42 +3743,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTemplateListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTemplateListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTemplateListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTemplateListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTemplateListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTemplateListGet.filterByFields]]
@@ -3874,42 +3874,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationRecordListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationRecordListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationRecordListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationRecordListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationRecordListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationRecordListGet.filterByFields]]
@@ -3995,63 +3995,63 @@ column = "detected_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRecordListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRecordListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRecordListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRecordListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRecordListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRecordListGet.filterByFields]]
 fieldName = "detectedAt"
 fieldType = "time.Time"
 column = "detected_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRecordListGet.filterByFields]]
 fieldName = "detectedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(detected_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRecordListGet.filterByFields]]
 fieldName = "detectedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(detected_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRecordListGet.filterByFields]]
@@ -4122,42 +4122,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[DatasourceListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[DatasourceListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[DatasourceListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[DatasourceListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[DatasourceListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[DatasourceListGet.filterByFields]]
@@ -4243,42 +4243,42 @@ default = -1
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[KnowledgeDocumentListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[KnowledgeDocumentListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[KnowledgeDocumentListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[KnowledgeDocumentListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[KnowledgeDocumentListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[KnowledgeDocumentListGet.filterByFields]]
@@ -4380,42 +4380,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmModelListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmModelListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmModelListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmModelListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmModelListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmModelListGet.filterByFields]]
@@ -4553,42 +4553,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[McpServerListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[McpServerListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[McpServerListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[McpServerListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[McpServerListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[McpServerListGet.filterByFields]]
@@ -4686,42 +4686,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmToolListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmToolListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmToolListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmToolListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmToolListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmToolListGet.filterByFields]]
@@ -4818,42 +4818,42 @@ default = -1
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentMemoryListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentMemoryListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentMemoryListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentMemoryListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentMemoryListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentMemoryListGet.filterByFields]]
@@ -4947,42 +4947,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentSkillListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentSkillListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentSkillListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentSkillListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentSkillListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentSkillListGet.filterByFields]]
@@ -5067,42 +5067,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[PeriodicReportPlanListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[PeriodicReportPlanListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[PeriodicReportPlanListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[PeriodicReportPlanListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[PeriodicReportPlanListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[PeriodicReportPlanListGet.filterByFields]]
@@ -5403,7 +5403,7 @@ actions = ["eq"]
 fieldName = "protocol"
 fieldType = "string"
 column = "protocol"
-binding = "oneof=http1 http2"
+binding = "enum=apiProtocol"
 actions = ["eq", "neq"]
 
 [[ApiMetaListGet.filterByFields]]
@@ -5483,34 +5483,32 @@ column = "last_hit_time"
 
 # DimensionListGet
 
-# 通用维度聚合列表（设备指纹页与 API 聚合页共用：/api/v1/traffic/dimension/list）
-# 数据源为 raw 库 dimension_summings：先按 租户 + 模型 + 维度 过滤，再依维度值（item）分组聚合出
-# 命中次数与首次 / 最近命中时间，派生表列别名为 item / hits / first_seen / last_seen；
+# 通用维度聚合列表（设备指纹页：/api/v1/traffic/dimension/list）
+# 数据源为 raw 库 dimension_summings：先按 租户 + 模型 + 维度 过滤，再依「模型 + 维度值（item）」分组聚合出
+# 命中次数与首次 / 最近命中时间，派生表列别名为 item / protocol / hits / first_seen / last_seen；
+# 模型在输出侧以 protocol（http1 / http2）表达，同一维度值在不同协议下是两行独立统计；
 # 排序、过滤与投影均以该派生表列为准，投影白名单见 selectFields。
 # 命名保持与具体业务解耦，后续其它维度列表可复用同一套搜索配置。
 [DimensionListGet]
 
 # 维度为必选过滤字段：与分页 / 排序 / 其它筛选同处搜索入参，由 FilterBy 派生
 # （binding 含 required 使生成的 FilterBy.Dimension 为值类型并带 binding:"required"），
-# 取值用 oneof 限定为已注册维度（与 models/tag 的 Dimension 常量一致），未知维度返回 400
+# 取值用 tagEventDimension 枚举类限定（与 models/tag 的 Dimension 常量同源），未知维度返回 400
 [[DimensionListGet.filterByFields]]
 fieldName = "dimension"
 fieldType = "string"
 column = "dimension"
-binding = "required,oneof=api fpTcpClientSig fpTcpServerSig"
+binding = "required,enum=tagEventDimension"
 actions = ["eq"]
 
-# 模型为必选过滤字段：取值是 tagengine 注册的目标模型类型键，调用方必须显式指定
-# （与维度一样在 binding 中声明 required，生成值类型 + binding:"required"），不存在"缺省 h1"的语义；
-# 取值空间由 enum=tagRuleModel 绑定校验（未注册在绑定阶段 400），故不在此声明 set；
-# 该列不进入 selectFields（Out 不含该列），仅用于限定派生表的统计模型范围
+# 协议为可选过滤字段：缺省同时统计 HTTP/1.x 与 HTTP/2（handler 据此推导模型集合），
+# 显式传值时只统计对应协议；协议与模型一一映射由 handler 完成，客户端不感知内部模型键。
+# 只允许 eq：neq 需要反向推导模型集合，语义与内部过滤条件容易冲突，故不开放
 [[DimensionListGet.filterByFields]]
-fieldName = "model"
+fieldName = "protocol"
 fieldType = "string"
-column = "model"
-# 取值必须是 tagengine 已注册的目标模型类型键（枚举类 tagRuleModel），非法值或缺省在绑定阶段直接 400
-binding = "required,enum=tagRuleModel"
-# 只允许 eq：handler 仅用该值决定统计的目标模型范围，neq 会与内部模型条件互斥而产生空结果
+column = "protocol"
+binding = "enum=apiProtocol"
 actions = ["eq"]
 
 [[DimensionListGet.orderByFields]]
@@ -5563,6 +5561,11 @@ actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
 fieldName = "item"
 column = "item"
 
+# 协议列：值由派生表按模型推导，绑定 apiProtocol 枚举后 OPTIONS 自动把它识别为协议下拉与可读文案
+[[DimensionListGet.selectFields]]
+fieldName = "protocol"
+column = "protocol"
+
 [[DimensionListGet.selectFields]]
 fieldName = "hits"
 column = "hits"
@@ -5574,6 +5577,14 @@ column = "first_seen"
 [[DimensionListGet.selectFields]]
 fieldName = "lastSeen"
 column = "last_seen"
+
+# 通用维度列表输出项的 protocol 字段绑定 apiProtocol 枚举类（http1 / http2）：
+# 既是表头的可读文案来源，也让 protocol 过滤字段在 OPTIONS 中自动变成枚举下拉
+[[enums]]
+typeName = "DimensionListOut"
+[[enums.fields]]
+field = "protocol"
+set = "apiProtocol"
 
 # API 元信息列表输出项的 method 字段绑定 httpMethod 枚举类（方法取值空间固定）
 [[enums]]

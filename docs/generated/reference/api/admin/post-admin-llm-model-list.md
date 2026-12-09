@@ -119,15 +119,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtLlmModelListGetFilterByItem | 是 | required | - | - |
-| createdAtTime | views.createdAtTimeLlmModelListGetFilterByItem | 是 | required | - | - |
-| createdAtDate | views.createdAtDateLlmModelListGetFilterByItem | 是 | required | - | - |
-| updatedAt | views.updatedAtLlmModelListGetFilterByItem | 是 | required | - | - |
+| createdAt | views.createdAtLlmModelListGetFilterByItem | - | - | - | - |
+| createdAtTime | views.createdAtTimeLlmModelListGetFilterByItem | - | - | - | - |
+| createdAtDate | views.createdAtDateLlmModelListGetFilterByItem | - | - | - | - |
+| updatedAt | views.updatedAtLlmModelListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeLlmModelListGetFilterByItem | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimeLlmModelListGetFilterByItem | 是 | required | - | - |
-| updatedAtDate | views.updatedAtDateLlmModelListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateLlmModelListGetFilterByItem | - | - | - | - |
 | name | views.nameLlmModelListGetFilterByItem | - | - | - | - |
 | kind | views.kindLlmModelListGetFilterByItem | - | - | - | - |
 | enabled | views.enabledLlmModelListGetFilterByItem | - | - | - | - |
@@ -137,42 +137,42 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.createdAtTime（views.createdAtTimeLlmModelListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.createdAtDate（views.createdAtDateLlmModelListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.updatedAt（views.updatedAtLlmModelListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.updatedAtTime（views.updatedAtTimeLlmModelListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.updatedAtDate（views.updatedAtDateLlmModelListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.name（views.nameLlmModelListGetFilterByItem）
 

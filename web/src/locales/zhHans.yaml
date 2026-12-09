@@ -374,9 +374,6 @@ model:
       accessKeySecret: 访问密钥Secret
       domains: 可用领域
       tenants: 生效租户
-    domain:
-      web: 管理端 Web API
-      reporter: 采集端上报
   aiDocument:
     name: 知识文档
     field:
@@ -1579,6 +1576,7 @@ model:
     name: 指纹签名
     field:
       item: 指纹签名
+      protocol: 协议
       hits: 命中次数
       firstSeen: 首次出现时间
       lastSeen: 最近出现时间
@@ -1846,7 +1844,7 @@ fingerprint:
   # summary 顶部汇总卡片
   summary:
     title: 指纹签名汇总
-    hint: 仅统计最近 180 天内命中过风险标签的流量
+    hint: 仅统计最近 180 天内命中过风险标签的流量；HTTP/1.x 与 HTTP/2 均计入，同一签名按协议分别计数
     loadFailed: 汇总加载失败
     retry: 重试
     totalSignatures: 签名总数

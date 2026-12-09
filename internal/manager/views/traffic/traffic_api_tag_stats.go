@@ -29,13 +29,13 @@ const (
 // 元信息由 (协议, ID) 唯一确定，服务端据此解析请求方法与 API 路径模板，不接受客户端自报值；
 // 统计范围由协议推导——协议与目标模型一一映射（http1 ↔ HttpTransport、http2 ↔ Http2Transport），
 // 故不再暴露与之重复的 model 入参。协议为空表示不限定协议（ID 本身已全局唯一），按 http1 统计；
-// 显式传入时按绑定校验限定为 http1 / http2。
+// 显式传入时由 apiProtocol 枚举类限定取值。
 type ApiMetaTagStatsIn struct {
 	// ID API 元信息唯一标识，对应 http_api_meta_head.id
 	ID serializer.HexUUID `json:"id"`
 	// Protocol 元信息所属协议标识（http1 / http2）；与 ID 一起精确定位元信息，
 	// 避免同一路径模板在两种协议下的两条元信息被混淆；同时决定统计的目标模型
-	Protocol string `json:"protocol" binding:"omitempty,oneof=http1 http2"`
+	Protocol string `json:"protocol" binding:"omitempty,enum=apiProtocol"`
 	// TimestampFrom 统计起始时间（含）
 	TimestampFrom time.Time `json:"timestampFrom" binding:"required"`
 	// TimestampTo 统计结束时间（含）：必须晚于起始时间，且跨度不超过 tag_summings 的保留窗口 30 天

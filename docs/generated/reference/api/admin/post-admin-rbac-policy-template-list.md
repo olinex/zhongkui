@@ -115,15 +115,15 @@ RBAC策略模板列表查询 - 获取所有可用的权限策略模板
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtRbacPolicyTemplateListGetFilterByItem | 是 | required | - | - |
-| createdAtTime | views.createdAtTimeRbacPolicyTemplateListGetFilterByItem | 是 | required | - | - |
-| createdAtDate | views.createdAtDateRbacPolicyTemplateListGetFilterByItem | 是 | required | - | - |
-| updatedAt | views.updatedAtRbacPolicyTemplateListGetFilterByItem | 是 | required | - | - |
+| createdAt | views.createdAtRbacPolicyTemplateListGetFilterByItem | - | - | - | - |
+| createdAtTime | views.createdAtTimeRbacPolicyTemplateListGetFilterByItem | - | - | - | - |
+| createdAtDate | views.createdAtDateRbacPolicyTemplateListGetFilterByItem | - | - | - | - |
+| updatedAt | views.updatedAtRbacPolicyTemplateListGetFilterByItem | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimeRbacPolicyTemplateListGetFilterByItem | 是 | required | - | - |
-| updatedAtDate | views.updatedAtDateRbacPolicyTemplateListGetFilterByItem | 是 | required | - | - |
+| updatedAtTime | views.updatedAtTimeRbacPolicyTemplateListGetFilterByItem | - | - | - | - |
+| updatedAtDate | views.updatedAtDateRbacPolicyTemplateListGetFilterByItem | - | - | - | - |
 | target | views.targetRbacPolicyTemplateListGetFilterByItem | - | - | - | - |
 | action | views.actionRbacPolicyTemplateListGetFilterByItem | - | - | - | - |
 
@@ -132,42 +132,42 @@ RBAC策略模板列表查询 - 获取所有可用的权限策略模板
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.createdAtTime（views.createdAtTimeRbacPolicyTemplateListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.createdAtDate（views.createdAtDateRbacPolicyTemplateListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.updatedAt（views.updatedAtRbacPolicyTemplateListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.updatedAtTime（views.updatedAtTimeRbacPolicyTemplateListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.updatedAtDate（views.updatedAtDateRbacPolicyTemplateListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.target（views.targetRbacPolicyTemplateListGetFilterByItem）
 

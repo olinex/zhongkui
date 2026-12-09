@@ -117,14 +117,13 @@ func TestDimensionList(t *testing.T) {
 		dimensionFilter := func(dimension tag.Dimension) map[string]any {
 			return map[string]any{"action": "eq", "value": string(dimension)}
 		}
-		// listBody 以必选维度 + 必选模型过滤为默认条件的列表请求体
+		// listBody 以必选维度为默认条件的列表请求体：不指定协议时同时统计 h1 + h2
 		listBody := func(dimension tag.Dimension, extra map[string]any) map[string]any {
 			body := map[string]any{
 				"page":     1,
 				"pageSize": 20,
 				"filterBy": map[string]any{
 					"dimension": dimensionFilter(dimension),
-					"model":     map[string]any{"action": "eq", "value": tagSummingsModel},
 				},
 			}
 			for key, value := range extra {
@@ -132,11 +131,10 @@ func TestDimensionList(t *testing.T) {
 			}
 			return body
 		}
-		// listBodyWithFilters 在必选维度 / 模型过滤之外追加其它筛选条件的列表请求体
+		// listBodyWithFilters 在必选维度过滤之外追加其它筛选条件的列表请求体
 		listBodyWithFilters := func(dimension tag.Dimension, filters map[string]any, extra map[string]any) map[string]any {
 			merged := map[string]any{
 				"dimension": dimensionFilter(dimension),
-				"model":     map[string]any{"action": "eq", "value": tagSummingsModel},
 			}
 			for key, value := range filters {
 				merged[key] = value
@@ -152,20 +150,27 @@ func TestDimensionList(t *testing.T) {
 			return body
 		}
 
-		Convey("客户端维度按维度值聚合命中次数与首末命中时间", func() {
+		Convey("客户端维度按协议与维度值独立聚合命中次数与首末命中时间", func() {
 			w := doTrafficPost(r, dimensionListPath, listBody(tag.DimensionFPTcpClientSig, nil))
 			So(w.Code, ShouldEqual, http.StatusOK)
 			resp := decodeDimensionList(w)
-			So(resp.Total, ShouldEqual, 2)
-			So(resp.Items, ShouldHaveLength, 2)
+			// h1 两个签名 + h2 一个签名：同名签名跨协议不合并
+			So(resp.Total, ShouldEqual, 3)
+			So(resp.Items, ShouldHaveLength, 3)
 
-			// 默认按 hits 倒序：sig-shared（2+3）在前，sig-other（1）在后
-			shared := resp.Items[0]
-			So(shared["item"], ShouldEqual, "sig-shared")
-			So(dimensionItemHits(t, shared), ShouldEqual, 5)
-			So(dimensionItemTime(t, shared, "firstSeen"), ShouldEqual, first)
-			So(dimensionItemTime(t, shared, "lastSeen"), ShouldEqual, last)
-			So(dimensionItemHits(t, resp.Items[1]), ShouldEqual, 1)
+			// 默认按 hits 倒序：h2 sig-shared（11）在前，其后是 h1 sig-shared（2+3）与 sig-other（1）
+			sharedH2 := resp.Items[0]
+			So(sharedH2["item"], ShouldEqual, "sig-shared")
+			So(sharedH2["protocol"], ShouldEqual, "http2")
+			So(dimensionItemHits(t, sharedH2), ShouldEqual, 11)
+			sharedH1 := resp.Items[1]
+			So(sharedH1["item"], ShouldEqual, "sig-shared")
+			So(sharedH1["protocol"], ShouldEqual, "http1")
+			So(dimensionItemHits(t, sharedH1), ShouldEqual, 5)
+			So(dimensionItemTime(t, sharedH1, "firstSeen"), ShouldEqual, first)
+			So(dimensionItemTime(t, sharedH1, "lastSeen"), ShouldEqual, last)
+			So(resp.Items[2]["protocol"], ShouldEqual, "http1")
+			So(dimensionItemHits(t, resp.Items[2]), ShouldEqual, 1)
 		})
 
 		Convey("服务端维度与客户端维度互不混淆", func() {
@@ -174,6 +179,7 @@ func TestDimensionList(t *testing.T) {
 			resp := decodeDimensionList(w)
 			So(resp.Total, ShouldEqual, 1)
 			So(resp.Items[0]["item"], ShouldEqual, "sig-shared")
+			So(resp.Items[0]["protocol"], ShouldEqual, "http1")
 			So(dimensionItemHits(t, resp.Items[0]), ShouldEqual, 7)
 		})
 
@@ -224,29 +230,39 @@ func TestDimensionList(t *testing.T) {
 			}))
 			So(w.Code, ShouldEqual, http.StatusOK)
 			resp := decodeDimensionList(w)
-			So(resp.Items, ShouldHaveLength, 2)
-			// 升序：sig-shared 最近命中 last，sig-other 最近命中 base-5m，故 sig-other 在前
-			So(resp.Items[0]["item"], ShouldEqual, "sig-other")
+			So(resp.Items, ShouldHaveLength, 3)
+			// 升序：h2 sig-shared 最近命中 base-6m，sig-other base-5m，h1 sig-shared base-1m
+			So(resp.Items[0]["item"], ShouldEqual, "sig-shared")
+			So(resp.Items[0]["protocol"], ShouldEqual, "http2")
+			So(resp.Items[1]["item"], ShouldEqual, "sig-other")
+			So(resp.Items[2]["protocol"], ShouldEqual, "http1")
 		})
 
-		Convey("关键词检索只作用于维度值列", func() {
+		Convey("关键词检索只作用于维度值列，同签名跨协议各返回一行", func() {
 			w := doTrafficPost(r, dimensionListPath, listBody(tag.DimensionFPTcpClientSig, map[string]any{
 				"keyword": map[string]any{"value": "shared"},
 			}))
 			So(w.Code, ShouldEqual, http.StatusOK)
 			resp := decodeDimensionList(w)
-			So(resp.Total, ShouldEqual, 1)
-			So(resp.Items[0]["item"], ShouldEqual, "sig-shared")
+			So(resp.Total, ShouldEqual, 2)
+			protocols := make([]string, 0, len(resp.Items))
+			for _, item := range resp.Items {
+				So(item["item"], ShouldEqual, "sig-shared")
+				protocols = append(protocols, item["protocol"].(string))
+			}
+			So(protocols, ShouldContain, "http1")
+			So(protocols, ShouldContain, "http2")
 		})
 
 		Convey("字段投影只返回请求字段", func() {
 			w := doTrafficPost(r, dimensionListPath, listBody(tag.DimensionFPTcpClientSig, map[string]any{
-				"fields": []string{"item"},
+				"fields": []string{"item", "protocol"},
 			}))
 			So(w.Code, ShouldEqual, http.StatusOK)
 			item := decodeDimensionList(w).Items[0]
-			So(item, ShouldHaveLength, 1)
+			So(item, ShouldHaveLength, 2)
 			So(item["item"], ShouldEqual, "sig-shared")
+			So(item["protocol"], ShouldEqual, "http2")
 		})
 
 		Convey("缺少维度过滤返回 400", func() {
@@ -298,31 +314,22 @@ func TestDimensionList(t *testing.T) {
 			So(dimensionItemHits(t, resp.Items[0]), ShouldEqual, 2)
 		})
 
-		Convey("缺少必选 model 按绑定校验拒绝（400）", func() {
-			w := doTrafficPost(r, dimensionListPath, map[string]any{
-				"page":     1,
-				"pageSize": 20,
-				"filterBy": map[string]any{"dimension": dimensionFilter(tag.DimensionFPTcpClientSig)},
-			})
-			So(w.Code, ShouldEqual, http.StatusBadRequest)
-			So(decodeResponseCode(w), ShouldEqual, response.CodeBadBody)
-		})
-
-		Convey("filterBy.model 等值过滤只统计 h2 维度值，不混入 h1", func() {
+		Convey("filterBy.protocol 等值过滤只统计 h2 维度值，不混入 h1", func() {
 			w := doTrafficPost(r, dimensionListPath, listBodyWithFilters(tag.DimensionFPTcpClientSig, map[string]any{
-				"model": map[string]any{"action": "eq", "value": http2TagModel},
+				"protocol": map[string]any{"action": "eq", "value": "http2"},
 			}, nil))
 			So(w.Code, ShouldEqual, http.StatusOK)
 			resp := decodeDimensionList(w)
 			So(resp.Total, ShouldEqual, 1)
 			So(resp.Items, ShouldHaveLength, 1)
 			So(resp.Items[0]["item"], ShouldEqual, "sig-shared")
+			So(resp.Items[0]["protocol"], ShouldEqual, "http2")
 			So(dimensionItemHits(t, resp.Items[0]), ShouldEqual, 11)
 		})
 
-		Convey("未注册 model 按绑定校验拒绝（400）", func() {
+		Convey("非法 protocol 按绑定校验拒绝（400）", func() {
 			w := doTrafficPost(r, dimensionListPath, listBodyWithFilters(tag.DimensionFPTcpClientSig, map[string]any{
-				"model": map[string]any{"action": "eq", "value": "unknown.Model"},
+				"protocol": map[string]any{"action": "eq", "value": "http3"},
 			}, nil))
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
 			So(decodeResponseCode(w), ShouldEqual, response.CodeBadBody)
@@ -348,8 +355,8 @@ func TestDimensionSummary(t *testing.T) {
 		seedDimensionSumming(rawDB, "tenant-a", tag.DimensionAPI, "POST /api.example.com:443/orders/<int>", base.Add(-4*time.Minute), []string{"D"}, 1)
 		// tenant-b 的数据不应计入 tenant-a 的汇总
 		seedDimensionSumming(rawDB, "tenant-b", tag.DimensionFPTcpClientSig, "sig-a", base.Add(-1*time.Minute), []string{"A"}, 100)
-		// tenant-a h2 模型：与 h1 同维度，用于验证 model 缺省等价 h1、显式 h2 时不混入 h1
-		seedDimensionSummingWithModel(rawDB, "tenant-a", http2TagModel, tag.DimensionFPTcpClientSig, "sig-h2", base.Add(-2*time.Minute), []string{"H"}, 6)
+		// tenant-a h2 模型：与 h1 使用同一签名串，用于验证同一签名跨协议被独立计数
+		seedDimensionSummingWithModel(rawDB, "tenant-a", http2TagModel, tag.DimensionFPTcpClientSig, "sig-a", base.Add(-2*time.Minute), []string{"H"}, 6)
 
 		r := setupDimensionTestRouter(rawDB, "tenant-a")
 
@@ -361,9 +368,10 @@ func TestDimensionSummary(t *testing.T) {
 			out := decodeDimensionSummary(w)
 			So(out.Items, ShouldHaveLength, 2)
 			// 按维度取值升序：fpTcpClientSig 在 fpTcpServerSig 之前
+			// 客户端维度缺省统计两种协议：h1 的 sig-a/sig-b 与 h2 的 sig-a 各计一个（协议 × 签名）
 			So(out.Items[0].Dimension, ShouldEqual, string(tag.DimensionFPTcpClientSig))
-			So(out.Items[0].Items, ShouldEqual, 2)
-			So(out.Items[0].Hits, ShouldEqual, 9)
+			So(out.Items[0].Items, ShouldEqual, 3)
+			So(out.Items[0].Hits, ShouldEqual, 15)
 			So(out.Items[1].Dimension, ShouldEqual, string(tag.DimensionFPTcpServerSig))
 			So(out.Items[1].Items, ShouldEqual, 1)
 			So(out.Items[1].Hits, ShouldEqual, 5)
@@ -400,8 +408,8 @@ func TestDimensionSummary(t *testing.T) {
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
 		})
 
-		Convey("已注册维度全部通过 oneof 校验", func() {
-			// oneof 白名单为字面量，须与 tagengine 注册维度保持一致，新增维度时此处会失败提醒同步
+		Convey("已注册维度全部通过 enum 校验", func() {
+			// tagEventDimension 由 models/tag 的维度常量注册，tagengine 也从同一组常量派生维度
 			values := make([]string, 0)
 			for _, dimension := range tagengine.AllDimensions() {
 				values = append(values, string(dimension))
@@ -441,17 +449,22 @@ func TestDimensionSummary(t *testing.T) {
 			So(out.Items[0].Hits, ShouldEqual, 6)
 		})
 
-		Convey("缺省 model 等价显式 h1 模型", func() {
-			byDefault := doTrafficPost(r, dimensionSummaryPath, map[string]any{})
-			explicit := doTrafficPost(r, dimensionSummaryPath, map[string]any{"model": tagSummingsModel})
-			So(byDefault.Code, ShouldEqual, http.StatusOK)
-			So(explicit.Code, ShouldEqual, http.StatusOK)
-			So(decodeDimensionSummary(explicit).Items, ShouldResemble, decodeDimensionSummary(byDefault).Items)
+		Convey("显式 protocol=http1 只统计 h1 命中，不混入 h2", func() {
+			w := doTrafficPost(r, dimensionSummaryPath, map[string]any{
+				"protocol":   "http1",
+				"dimensions": []string{string(tag.DimensionFPTcpClientSig)},
+			})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			out := decodeDimensionSummary(w)
+			So(out.Items, ShouldHaveLength, 1)
+			So(out.Items[0].Dimension, ShouldEqual, string(tag.DimensionFPTcpClientSig))
+			So(out.Items[0].Items, ShouldEqual, 2)
+			So(out.Items[0].Hits, ShouldEqual, 9)
 		})
 
-		Convey("显式 h2 model 只统计 h2 命中，不混入 h1", func() {
+		Convey("显式 protocol=http2 只统计 h2 命中，不混入 h1", func() {
 			w := doTrafficPost(r, dimensionSummaryPath, map[string]any{
-				"model":      http2TagModel,
+				"protocol":   "http2",
 				"dimensions": []string{string(tag.DimensionFPTcpClientSig)},
 			})
 			So(w.Code, ShouldEqual, http.StatusOK)
@@ -462,8 +475,8 @@ func TestDimensionSummary(t *testing.T) {
 			So(out.Items[0].Hits, ShouldEqual, 6)
 		})
 
-		Convey("未注册 model 按绑定校验拒绝（400）", func() {
-			w := doTrafficPost(r, dimensionSummaryPath, map[string]any{"model": "unknown.Model"})
+		Convey("非法 protocol 按绑定校验拒绝（400）", func() {
+			w := doTrafficPost(r, dimensionSummaryPath, map[string]any{"protocol": "http3"})
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
 			So(decodeResponseCode(w), ShouldEqual, response.CodeBadBody)
 		})

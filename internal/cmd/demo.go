@@ -42,6 +42,7 @@ var demoCountLabels = []struct {
 	{Key: "eventHits", Label: "cli.demo.count.event-hits"},
 	{Key: "skills", Label: "cli.demo.count.skills"},
 	{Key: "httpTransports", Label: "cli.demo.count.http-transports"},
+	{Key: "http2Transports", Label: "cli.demo.count.http2-transports"},
 	{Key: "tcpTransports", Label: "cli.demo.count.tcp-transports"},
 	{Key: "tcp6Transports", Label: "cli.demo.count.ipv6-tcp-transports"},
 	{Key: "networkStacks", Label: "cli.demo.count.network-stacks"},

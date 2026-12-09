@@ -194,7 +194,7 @@ export function fingerprintTagStats(data: FingerprintTagStatsIn): AxiosPromise {
 }
 
 // dimensionSummary 通用维度汇总：按维度返回维度值数量与命中总次数；
-// model 为统计范围的目标模型类型键，h2 场景传 h2 模型键，h1 保持缺省不传
-export function dimensionSummary(dimensions: string[], model?: string): AxiosPromise {
-  return request.post("/traffic/dimension/summary", { dimensions, model });
+// protocol 为协议范围（http1 / http2），缺省同时统计两种协议
+export function dimensionSummary(dimensions: string[], protocol?: string): AxiosPromise {
+  return request.post("/traffic/dimension/summary", { dimensions, protocol });
 }

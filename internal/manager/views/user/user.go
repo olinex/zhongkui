@@ -99,9 +99,9 @@ type UserPasswordResetByTokenIn struct {
 // UserAccessKeyCreateIn 定义创建访问密钥的输入结构体
 // 包含访问密钥的启用状态、描述、可用领域、生效租户和过期时间
 type UserAccessKeyCreateIn struct {
-	Enabled     bool     `json:"enabled" default:"true"`                                   // 是否启用，默认为true
-	Description string   `json:"description" binding:"required,min=6,max=256"`             // 描述，必填，6-256个字符
-	Domains     []string `json:"domains" binding:"required,min=1,dive,oneof=web reporter"` // 可用领域，必填，至少一个，取值 web / reporter
+	Enabled     bool     `json:"enabled" default:"true"`                                     // 是否启用，默认为true
+	Description string   `json:"description" binding:"required,min=6,max=256"`               // 描述，必填，6-256个字符
+	Domains     []string `json:"domains" binding:"required,min=1,dive,enum=accessKeyDomain"` // 可用领域，必填，至少一个，取值 web / reporter
 	// Tenants 生效的租户，必填至少一个：密钥只在这些租户内可用（最小权限上限）
 	Tenants   []string   `json:"tenants" binding:"required,min=1,max=16,dive,min=1,max=32"`
 	ExpiredAt *time.Time `json:"expiredAt" default:"-" binding:"omitempty,gtCurrentTime"` // 过期时间，可选，需晚于当前时间
@@ -112,7 +112,7 @@ type UserAccessKeyCreateIn struct {
 // 租户为整体替换语义，且同样必填至少一个，避免更新后退化为「不受租户约束」。
 type UserAccessKeyUpdateIn struct {
 	// Domains 可用领域，必填至少一个，取值 web / reporter
-	Domains []string `json:"domains" binding:"required,min=1,dive,oneof=web reporter"`
+	Domains []string `json:"domains" binding:"required,min=1,dive,enum=accessKeyDomain"`
 	// Tenants 生效的租户，必填至少一个，整体替换原绑定
 	Tenants []string `json:"tenants" binding:"required,min=1,max=16,dive,min=1,max=32"`
 }

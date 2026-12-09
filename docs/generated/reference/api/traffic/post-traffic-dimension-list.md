@@ -41,7 +41,7 @@
       "action": "string",
       "value": "string"
     },
-    "model": {
+    "protocol": {
       "action": "string",
       "value": "string"
     },
@@ -108,7 +108,7 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | dimension | views.dimensionDimensionListGetFilterByItem | 是 | required | - | - |
-| model | views.modelDimensionListGetFilterByItem | 是 | required | - | - |
+| protocol | views.protocolDimensionListGetFilterByItem | - | - | - | - |
 | item | views.itemDimensionListGetFilterByItem | - | - | - | - |
 | hits | views.hitsDimensionListGetFilterByItem | - | - | - | - |
 | firstSeen | views.firstSeenDimensionListGetFilterByItem | - | - | - | - |
@@ -122,14 +122,14 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq | - | - |
-| value | string | 是 | required,oneof=api fpTcpClientSig fpTcpServerSig | - | - |
+| value | string | 是 | required,enum=tagEventDimension | - | - |
 
-### filterBy.model（views.modelDimensionListGetFilterByItem）
+### filterBy.protocol（views.protocolDimensionListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq | - | - |
-| value | string | 是 | required,enum=tagRuleModel | - | - |
+| value | string | - | enum=apiProtocol | - | - |
 
 ### filterBy.item（views.itemDimensionListGetFilterByItem）
 
@@ -164,6 +164,7 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | item | string | - | - | - | - |
+| protocol | string | - | - | apiProtocol：http1、http2 | - |
 | hits | int64 | - | - | - | - |
 | firstSeen | time.Time | - | - | - | - |
 | lastSeen | time.Time | - | - | - | - |
@@ -173,6 +174,7 @@
 ```json
 {
   "item": "string",
+  "protocol": "http1",
   "hits": 0,
   "firstSeen": "1970-01-01T00:00:00Z",
   "lastSeen": "1970-01-01T00:00:00Z"

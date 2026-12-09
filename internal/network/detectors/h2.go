@@ -387,14 +387,14 @@ func newH2Transport(
 			URL:              payload.URL,
 			Queries:          datatypes.JSON(payload.Queries),
 			FileExt:          payload.FileExt,
-			ReqHeaders:       n.NewHttp2Headers(h2HeaderPairs(payload.ReqHeaders)),
-			ReqTrailers:      n.NewHttp2Headers(h2HeaderPairs(payload.ReqTrailers)),
+			ReqHeaders:       n.NewHttp2Headers(h2HeaderMap(payload.ReqHeaders)),
+			ReqTrailers:      n.NewHttp2Headers(h2HeaderMap(payload.ReqTrailers)),
 			Http2RequestBody: *reqBody,
 		},
 		Http2Response: n.Http2Response{
 			RspStatusCode:     uint16(min(payload.RspStatusCode, 0xffff)),
-			RspHeaders:        n.NewHttp2Headers(h2HeaderPairs(payload.RspHeaders)),
-			RspTrailers:       n.NewHttp2Headers(h2HeaderPairs(payload.RspTrailers)),
+			RspHeaders:        n.NewHttp2Headers(h2HeaderMap(payload.RspHeaders)),
+			RspTrailers:       n.NewHttp2Headers(h2HeaderMap(payload.RspTrailers)),
 			Http2ResponseBody: *rspBody,
 		},
 		Http2Timing: n.NewHttp2Timing(
@@ -425,17 +425,17 @@ func h2TimingFallback(at, streamStart time.Time) time.Time {
 	return at
 }
 
-// h2HeaderPairs 把有序 h2 头/尾列表转换为落库用的「[名称, 取值] 数组」，
-// 保留到达顺序与同名重复项。
-func h2HeaderPairs(headers []H2Header) [][2]string {
+// h2HeaderMap 把 h2 头/尾列表转换为落库用的「名称 → 取值数组」映射：
+// 同名头按到达顺序折叠进同一数组，不同名称之间的先后不再保留（落库口径为字典）。
+func h2HeaderMap(headers []H2Header) map[string][]string {
 	if len(headers) == 0 {
 		return nil
 	}
-	pairs := make([][2]string, 0, len(headers))
+	result := make(map[string][]string, len(headers))
 	for _, header := range headers {
-		pairs = append(pairs, [2]string{header.Name, header.Value})
+		result[header.Name] = append(result[header.Name], header.Value)
 	}
-	return pairs
+	return result
 }
 
 // h2MatchPreface 判断 peek 是否与连接前言一致或为其严格前缀。

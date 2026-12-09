@@ -25,4 +25,4 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| status | string | 是 | required,oneof=active suspended | - | - |
+| status | string | 是 | required,enum=tenantStatus | - | - |

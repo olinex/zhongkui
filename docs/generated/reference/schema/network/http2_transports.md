@@ -63,15 +63,15 @@ Http2Transport 表示明文 HTTP/2（h2c）一条流的完整落库模型，对�
 | url | String CODEC(ZSTD(3)) | 否 | - | URL 重建后的完整 URL |
 | queries | String CODEC(ZSTD(3)) | 否 | - | Queries 查询参数 JSON（同名参数以数组表达，与 h1 口径一致） |
 | file_ext | LowCardinality(String) CODEC(ZSTD(3)) | 否 | - | FileExt 路径末段文件扩展名（小写、不含点号），非文件资源为空 |
-| req_headers | String CODEC(ZSTD(3)) | 否 | - | ReqHeaders 请求头，明文为「[名称, 取值] 的有序数组」JSON 文本，加密存储 |
-| req_trailers | String CODEC(ZSTD(3)) | 否 | - | ReqTrailers 请求尾，明文为「[名称, 取值] 的有序数组」JSON 文本，加密存储 |
+| req_headers | String CODEC(ZSTD(3)) | 否 | - | ReqHeaders 请求头，明文为「名称 → 取值数组」的 JSON 对象，加密存储 |
+| req_trailers | String CODEC(ZSTD(3)) | 否 | - | ReqTrailers 请求尾，明文为「名称 → 取值数组」的 JSON 对象，加密存储 |
 | req_body | String CODEC(ZSTD(3)) | 否 | - | ReqBody 请求正文在 S3 中的对象键（经 s3crypto 序列化器封装），空值表示内容为空或未上传 |
 | req_body_hash | String CODEC(ZSTD(3)) | 否 | - | ReqBodyHash 请求正文内容的 HMAC-SHA256 摘要（hex 编码，带密钥防离线爆破）；跳过上传时为空 |
 | req_body_length | Int64 CODEC(ZSTD(3)) | 否 | - | ReqBodyLength 请求正文真实字节长度（正文被跳过时仍为真实长度） |
 | req_body_skipped | Bool | 否 | - | ReqBodySkipped 请求正文是否未写入 S3（超过单流上限或 S3 客户端缺失） |
 | rsp_status_code | UInt16 CODEC(ZSTD(3)) | 否 | - | RspStatusCode 响应状态码（:status 伪头），无响应为 0 |
-| rsp_headers | String CODEC(ZSTD(3)) | 否 | - | RspHeaders 响应头，明文为「[名称, 取值] 的有序数组」JSON 文本，加密存储 |
-| rsp_trailers | String CODEC(ZSTD(3)) | 否 | - | RspTrailers 响应尾，明文为「[名称, 取值] 的有序数组」JSON 文本，加密存储 |
+| rsp_headers | String CODEC(ZSTD(3)) | 否 | - | RspHeaders 响应头，明文为「名称 → 取值数组」的 JSON 对象，加密存储 |
+| rsp_trailers | String CODEC(ZSTD(3)) | 否 | - | RspTrailers 响应尾，明文为「名称 → 取值数组」的 JSON 对象，加密存储 |
 | rsp_body | String CODEC(ZSTD(3)) | 否 | - | RspBody 响应正文在 S3 中的对象键（经 s3crypto 序列化器封装），空值表示内容为空或未上传 |
 | rsp_body_hash | String CODEC(ZSTD(3)) | 否 | - | RspBodyHash 响应正文内容的 HMAC-SHA256 摘要（hex 编码，带密钥防离线爆破）；跳过上传时为空 |
 | rsp_body_length | Int64 CODEC(ZSTD(3)) | 否 | - | RspBodyLength 响应正文真实字节长度（正文被跳过时仍为真实长度） |

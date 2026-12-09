@@ -76,10 +76,11 @@ var coreTenantTables = []tenantTable{
 // rawTenantCleanTables 是 raw 库（ClickHouse）中按租户隔离、清理与审计时需要逐表处理的清单，
 // 覆盖全部报文表、协议栈、HTTP 传输与标签/维度汇总表。
 //
-// 与 seed_raw.go 的 rawTenantTables 不同：后者只包含演示样例实际写入的 5 张表，
+// 与 seed_raw.go 的 rawTenantTables 不同：后者只包含演示样例直接写入的表，
 // 本清单是清理与审计的完整口径，演示流量若经学习流程扩散到其它报文表也能一并清理。
 var rawTenantCleanTables = []string{
 	"http_transports",
+	"http2_transports",
 	"packet_ethernets",
 	"packet_linux_slls",
 	"packet_linux_sll2s",

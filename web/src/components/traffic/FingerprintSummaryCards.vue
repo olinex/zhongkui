@@ -7,7 +7,11 @@
       <span class="zk-label-caps">{{ $t("fingerprint.summary.title") }}</span>
       <v-spacer />
       <v-progress-circular v-if="loading" indeterminate size="16" color="primary" />
-      <v-tooltip location="top" :text="$t('fingerprint.summary.hint')" :max-width="TOOLTIP_MAX_WIDTH">
+      <v-tooltip
+        location="top"
+        :text="$t('fingerprint.summary.hint')"
+        :max-width="TOOLTIP_MAX_WIDTH"
+      >
         <template #activator="{ props: activatorProps }">
           <v-icon
             v-bind="activatorProps"
@@ -86,6 +90,8 @@ const sideOf = (dimension: string): DimensionSummaryItem =>
 
 const clientSide = computed<DimensionSummaryItem>(() => sideOf(CLIENT_DIMENSION));
 const serverSide = computed<DimensionSummaryItem>(() => sideOf(SERVER_DIMENSION));
+// totalSignatures 签名总数：客户端 + 服务端两个维度的「(协议, 签名)」去重计数之和；
+// 汇总接口缺省同时统计 HTTP/1.x 与 HTTP/2，同一签名在两种协议下各计一次（与列表独立统计口径一致）
 const totalSignatures = computed<number>(() => clientSide.value.items + serverSide.value.items);
 const totalHits = computed<number>(() => clientSide.value.hits + serverSide.value.hits);
 
@@ -130,8 +136,12 @@ const metrics = computed(() => {
       sub:
         data && totalHits.value > 0
           ? [
-              t("fingerprint.summary.clientHitsCount", { count: formatCount(clientSide.value.hits) }),
-              t("fingerprint.summary.serverHitsCount", { count: formatCount(serverSide.value.hits) }),
+              t("fingerprint.summary.clientHitsCount", {
+                count: formatCount(clientSide.value.hits),
+              }),
+              t("fingerprint.summary.serverHitsCount", {
+                count: formatCount(serverSide.value.hits),
+              }),
             ]
           : [],
     },

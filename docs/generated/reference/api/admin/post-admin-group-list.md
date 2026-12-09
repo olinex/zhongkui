@@ -111,15 +111,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtGroupListGetFilterByItem | 是 | required | - | - |
-| createdAtTime | views.createdAtTimeGroupListGetFilterByItem | 是 | required | - | - |
-| createdAtDate | views.createdAtDateGroupListGetFilterByItem | 是 | required | - | - |
-| updatedAt | views.updatedAtGroupListGetFilterByItem | 是 | required | - | - |
+| createdAt | views.createdAtGroupListGetFilterByItem | - | - | - | - |
+| createdAtTime | views.createdAtTimeGroupListGetFilterByItem | - | - | - | - |
+| createdAtDate | views.createdAtDateGroupListGetFilterByItem | - | - | - | - |
+| updatedAt | views.updatedAtGroupListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeGroupListGetFilterByItem | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimeGroupListGetFilterByItem | 是 | required | - | - |
-| updatedAtDate | views.updatedAtDateGroupListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateGroupListGetFilterByItem | - | - | - | - |
 | name | views.nameGroupListGetFilterByItem | - | - | - | - |
 
 ### filterBy.createdAt（views.createdAtGroupListGetFilterByItem）
@@ -127,42 +127,42 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.createdAtTime（views.createdAtTimeGroupListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.createdAtDate（views.createdAtDateGroupListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.updatedAt（views.updatedAtGroupListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.updatedAtTime（views.updatedAtTimeGroupListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.updatedAtDate（views.updatedAtDateGroupListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.name（views.nameGroupListGetFilterByItem）
 

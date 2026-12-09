@@ -60,6 +60,7 @@ func TestScaleCounts(t *testing.T) {
 	type expectations struct {
 		users         int
 		http          int
+		http2         int
 		tcp           int
 		tcp6          int
 		eventRecords  int
@@ -75,15 +76,16 @@ func TestScaleCounts(t *testing.T) {
 		periodicPlans int
 	}
 	cases := map[Scale]expectations{
-		ScaleSmall:  {6, 200, 60, 10, 30, 30, 4, 5, 3, 4, 2, 5, 3, 2, 2},
-		ScaleMedium: {8, 600, 200, 30, 60, 50, 5, 8, 4, 5, 3, 8, 4, 3, 2},
-		ScaleLarge:  {12, 1200, 400, 60, 120, 80, 6, 10, 5, 6, 4, 12, 6, 4, 3},
+		ScaleSmall:  {6, 200, 60, 60, 10, 30, 30, 4, 5, 3, 4, 2, 5, 3, 2, 2},
+		ScaleMedium: {8, 600, 200, 200, 30, 60, 50, 5, 8, 4, 5, 3, 8, 4, 3, 2},
+		ScaleLarge:  {12, 1200, 400, 400, 60, 120, 80, 6, 10, 5, 6, 4, 12, 6, 4, 3},
 	}
 	for scale, want := range cases {
 		plan := buildTestPlan(t, scale, 7)
 		checks := map[string]int{
 			"users":               want.users,
 			"httpTransports":      want.http,
+			"http2Transports":     want.http2,
 			"tcpTransports":       want.tcp,
 			"tcp6Transports":      want.tcp6,
 			"eventRecords":        want.eventRecords,
@@ -109,6 +111,54 @@ func TestScaleCounts(t *testing.T) {
 		}
 		if len(plan.Stacks) < want.http*20 || len(plan.Stacks) > want.http*40 {
 			t.Errorf("规模 %s 的网络协议栈记录数为 %d，与 %d 条传输的会话规模不匹配", scale, len(plan.Stacks), want.http)
+		}
+	}
+}
+
+// TestHTTP2TransportsRealistic 验证明文 HTTP/2 样例的字段自洽：h2c 使用 http 与 80/8080、
+// authority 与 URL 一致、流标识为奇数、时序可推导、头字段是有序键值对、样例落在演示时间跨度内。
+func TestHTTP2TransportsRealistic(t *testing.T) {
+	plan := buildTestPlan(t, ScaleMedium, 17)
+	if len(plan.HTTP2) != plan.Counts["http2Transports"] {
+		t.Fatalf("HTTP/2 条数 %d 与统计 %d 不一致", len(plan.HTTP2), plan.Counts["http2Transports"])
+	}
+	// demoTimestamps 以整点为基准向后铺 72 小时，最早一刻落在截断后的整点，故按整点比较。
+	from := testNow.Add(-httpHorizon).Truncate(time.Hour)
+	for i, row := range plan.HTTP2 {
+		if row.Scheme != "http" {
+			t.Fatalf("第 %d 条 HTTP/2 流的 scheme 为 %q，h2c 应为 http", i, row.Scheme)
+		}
+		if row.ServerPort != 80 && row.ServerPort != 8080 {
+			t.Fatalf("第 %d 条 HTTP/2 流的服务端端口为 %d，应为 80 或 8080", i, row.ServerPort)
+		}
+		if row.StreamID == 0 || row.StreamID%2 != 1 {
+			t.Fatalf("第 %d 条 HTTP/2 流的 streamId 为 %d，应为正奇数", i, row.StreamID)
+		}
+		parsed, err := url.Parse(row.URL)
+		if err != nil {
+			t.Fatalf("第 %d 条 HTTP/2 流的 URL 非法：%v", i, err)
+		}
+		if parsed.Scheme != row.Scheme || parsed.Host != row.Authority || parsed.Path != row.Path {
+			t.Fatalf("第 %d 条 HTTP/2 流的 URL 与 scheme/authority/path 不一致：%q", i, row.URL)
+		}
+		if row.Timestamp.Before(from) || row.Timestamp.After(testNow) {
+			t.Fatalf("第 %d 条 HTTP/2 流的采集时间 %s 超出演示时间跨度", i, row.Timestamp)
+		}
+		if !row.TimingValid || row.DurationMs < row.TTFBMs {
+			t.Fatalf("第 %d 条 HTTP/2 流的时序不自洽：%+v", i, row.Http2Timing)
+		}
+		if row.ReqBodyLength > 0 && !row.ReqBodySkipped {
+			t.Fatalf("第 %d 条 HTTP/2 流请求正文未上传时应标记 skipped", i)
+		}
+		var headers map[string][]string
+		if err := json.Unmarshal(row.ReqHeaders.Value(), &headers); err != nil || len(headers) == 0 {
+			t.Fatalf("第 %d 条 HTTP/2 流请求头不是名称到取值数组的映射：err=%v headers=%d", i, err, len(headers))
+		}
+		if len(row.Tags) == 0 {
+			t.Fatalf("第 %d 条 HTTP/2 流缺少标签", i)
+		}
+		if !row.ApiID.IsNil() || row.Api != "" {
+			t.Fatalf("第 %d 条 HTTP/2 流不应预置 API 归属", i)
 		}
 	}
 }

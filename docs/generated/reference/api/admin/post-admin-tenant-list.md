@@ -111,15 +111,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtTenantListGetFilterByItem | 是 | required | - | - |
-| createdAtTime | views.createdAtTimeTenantListGetFilterByItem | 是 | required | - | - |
-| createdAtDate | views.createdAtDateTenantListGetFilterByItem | 是 | required | - | - |
-| updatedAt | views.updatedAtTenantListGetFilterByItem | 是 | required | - | - |
+| createdAt | views.createdAtTenantListGetFilterByItem | - | - | - | - |
+| createdAtTime | views.createdAtTimeTenantListGetFilterByItem | - | - | - | - |
+| createdAtDate | views.createdAtDateTenantListGetFilterByItem | - | - | - | - |
+| updatedAt | views.updatedAtTenantListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeTenantListGetFilterByItem | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimeTenantListGetFilterByItem | 是 | required | - | - |
-| updatedAtDate | views.updatedAtDateTenantListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateTenantListGetFilterByItem | - | - | - | - |
 | name | views.nameTenantListGetFilterByItem | - | - | - | - |
 
 ### filterBy.createdAt（views.createdAtTenantListGetFilterByItem）
@@ -127,42 +127,42 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.createdAtTime（views.createdAtTimeTenantListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.createdAtDate（views.createdAtDateTenantListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.updatedAt（views.updatedAtTenantListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.updatedAtTime（views.updatedAtTimeTenantListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.updatedAtDate（views.updatedAtDateTenantListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.name（views.nameTenantListGetFilterByItem）
 

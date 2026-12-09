@@ -119,15 +119,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtTagEventRuleListGetFilterByItem | 是 | required | - | - |
-| createdAtTime | views.createdAtTimeTagEventRuleListGetFilterByItem | 是 | required | - | - |
-| createdAtDate | views.createdAtDateTagEventRuleListGetFilterByItem | 是 | required | - | - |
-| updatedAt | views.updatedAtTagEventRuleListGetFilterByItem | 是 | required | - | - |
+| createdAt | views.createdAtTagEventRuleListGetFilterByItem | - | - | - | - |
+| createdAtTime | views.createdAtTimeTagEventRuleListGetFilterByItem | - | - | - | - |
+| createdAtDate | views.createdAtDateTagEventRuleListGetFilterByItem | - | - | - | - |
+| updatedAt | views.updatedAtTagEventRuleListGetFilterByItem | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimeTagEventRuleListGetFilterByItem | 是 | required | - | - |
-| updatedAtDate | views.updatedAtDateTagEventRuleListGetFilterByItem | 是 | required | - | - |
+| updatedAtTime | views.updatedAtTimeTagEventRuleListGetFilterByItem | - | - | - | - |
+| updatedAtDate | views.updatedAtDateTagEventRuleListGetFilterByItem | - | - | - | - |
 | name | views.nameTagEventRuleListGetFilterByItem | - | - | - | - |
 | enabled | views.enabledTagEventRuleListGetFilterByItem | - | - | - | - |
 | matchAll | views.matchAllTagEventRuleListGetFilterByItem | - | - | - | - |
@@ -137,42 +137,42 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.createdAtTime（views.createdAtTimeTagEventRuleListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.createdAtDate（views.createdAtDateTagEventRuleListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.updatedAt（views.updatedAtTagEventRuleListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.updatedAtTime（views.updatedAtTimeTagEventRuleListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.updatedAtDate（views.updatedAtDateTagEventRuleListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.name（views.nameTagEventRuleListGetFilterByItem）
 

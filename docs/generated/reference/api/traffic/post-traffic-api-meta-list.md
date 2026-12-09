@@ -134,7 +134,7 @@ API 元信息列表查询 - 分页查询当前租户在 head 快照中的 API �
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq | - | - |
-| value | string | - | oneof=http1 http2 | - | - |
+| value | string | - | enum=apiProtocol | - | - |
 
 ### filterBy.method（views.methodApiMetaListGetFilterByItem）
 

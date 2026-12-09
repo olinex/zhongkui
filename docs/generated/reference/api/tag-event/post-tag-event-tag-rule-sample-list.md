@@ -115,15 +115,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtTagRuleSampleListGetFilterByItem | 是 | required | - | - |
-| createdAtTime | views.createdAtTimeTagRuleSampleListGetFilterByItem | 是 | required | - | - |
-| createdAtDate | views.createdAtDateTagRuleSampleListGetFilterByItem | 是 | required | - | - |
-| updatedAt | views.updatedAtTagRuleSampleListGetFilterByItem | 是 | required | - | - |
+| createdAt | views.createdAtTagRuleSampleListGetFilterByItem | - | - | - | - |
+| createdAtTime | views.createdAtTimeTagRuleSampleListGetFilterByItem | - | - | - | - |
+| createdAtDate | views.createdAtDateTagRuleSampleListGetFilterByItem | - | - | - | - |
+| updatedAt | views.updatedAtTagRuleSampleListGetFilterByItem | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimeTagRuleSampleListGetFilterByItem | 是 | required | - | - |
-| updatedAtDate | views.updatedAtDateTagRuleSampleListGetFilterByItem | 是 | required | - | - |
+| updatedAtTime | views.updatedAtTimeTagRuleSampleListGetFilterByItem | - | - | - | - |
+| updatedAtDate | views.updatedAtDateTagRuleSampleListGetFilterByItem | - | - | - | - |
 | name | views.nameTagRuleSampleListGetFilterByItem | - | - | - | - |
 | model | views.modelTagRuleSampleListGetFilterByItem | - | - | - | - |
 
@@ -132,42 +132,42 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.createdAtTime（views.createdAtTimeTagRuleSampleListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.createdAtDate（views.createdAtDateTagRuleSampleListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.updatedAt（views.updatedAtTagRuleSampleListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.updatedAtTime（views.updatedAtTimeTagRuleSampleListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.updatedAtDate（views.updatedAtDateTagRuleSampleListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.name（views.nameTagRuleSampleListGetFilterByItem）
 

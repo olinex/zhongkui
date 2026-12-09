@@ -18,7 +18,7 @@
 {
   "dimension": "string",
   "item": "string",
-  "model": "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
+  "protocol": "string",
   "timestampFrom": "1970-01-01T00:00:00Z",
   "timestampTo": "1970-01-01T00:00:00Z",
   "tag": "string",
@@ -30,15 +30,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| dimension | string | 是 | required,oneof=fpTcpClientSig fpTcpServerSig | - | - |
+| dimension | string | 是 | required,enum=fingerprintDimension | - | - |
 | item | string | 是 | required,max=1024 | - | - |
-| model | string | - | omitempty,enum=tagRuleModel | - | zhongkuisec.com/zhongkui/internal/models/network.HttpTransport |
+| protocol | string | - | omitempty,enum=apiProtocol | - | - |
 | timestampFrom | time.Time | 是 | required | - | - |
+| timestampTo | time.Time | 是 | required,gtfield=TimestampFrom,maxTimeSpan=TimestampFrom 720h | - | - |
+| tag | string | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| timestampTo | time.Time | 是 | required,gtfield=TimestampFrom,maxTimeSpan=TimestampFrom 720h | - | - |
-| tag | string | - | - | - | - |
 | limit | int | 是 | required,min=1,max=200 | - | - |
 
 ## 出参

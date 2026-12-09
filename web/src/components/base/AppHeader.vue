@@ -214,11 +214,13 @@ const gotoSignIn = () => {
   router.push({ name: "Sign In", params: { language: appStore.language } });
 };
 
-const signOut = () => {
+const signOut = async () => {
   try {
-    userStore.signOut();
-    useConfigSyncStore().reset();
+    // 等待服务端清除 HttpOnly Cookie，再离开当前页面：
+    // 否则登录页守卫会带着旧 Cookie 重新加载会话，误判为仍处于登录状态。
+    await userStore.signOut();
   } finally {
+    useConfigSyncStore().reset();
     // 无论状态清理是否异常，退出后都必须离开当前页面
     gotoSignIn();
   }

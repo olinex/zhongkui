@@ -18,11 +18,9 @@ import (
 const (
 	// tagSummingsTable 标签命中聚合表：按 租户 + 分钟 + 模型 + 维度 + 维度值 + 标签组合 汇总命中次数。
 	tagSummingsTable = "tag_summings"
-	// tagSummingsModel 标签聚合的缺省模型键（HTTP/1.x 传输模型）：
-	// 统计入参未传 model 时由结构体 default 标签回落该值，
-	// dimension/list 的 filterBy.model 未传时同样以它作为统计范围；
-	// 保持既有调用方（h1 页面与指纹页）行为不变。
-	tagSummingsModel = "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport"
+	// tagSummingsModelHTTP1 标签聚合的缺省模型键（HTTP/1.x 传输模型）：
+	// 指纹标签统计未传 protocol 时按它统计；协议与模型的映射见 resolveProtocolTagModel。
+	tagSummingsModelHTTP1 = "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport"
 	// tagSummingsModelHTTP2 明文 HTTP/2 流量对应的模型键：与 apithttp.ProtocolHTTP2 一一映射。
 	tagSummingsModelHTTP2 = "zhongkuisec.com/zhongkui/internal/models/network.Http2Transport"
 )
@@ -30,12 +28,12 @@ const (
 // resolveProtocolTagModel 按协议推导统计的目标模型类型键（tagengine 注册的目标模型类型键）。
 // 协议与目标模型一一映射：http1 / 空协议 → HttpTransport，http2 → Http2Transport；
 // 空协议按 http1 处理，保持既有调用方（不传协议）的行为不变。
-// 协议取值的合法性由入参的 oneof 绑定校验保证，这里不再做拒绝分支。
+// 协议取值的合法性由入参的 apiProtocol 枚举绑定校验保证，这里不再做拒绝分支。
 func resolveProtocolTagModel(protocol string) string {
 	if protocol == apithttp.ProtocolHTTP2 {
 		return tagSummingsModelHTTP2
 	}
-	return tagSummingsModel
+	return tagSummingsModelHTTP1
 }
 
 // TagCountOut 定义单个标签的命中次数。

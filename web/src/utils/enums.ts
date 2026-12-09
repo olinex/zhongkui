@@ -57,6 +57,9 @@ export const EnumClass = {
   // API 协议标识（归属 internal/apitree/http）：key 与 value 同为协议标识 http1 / http2，
   // 协议文案由后端枚举注册表下发，前端不维护本地文案副本
   apiProtocol: "apiProtocol",
+  // 访问密钥领域与技能输入字段类型（取值与文案均由后端枚举注册表下发）
+  accessKeyDomain: "accessKeyDomain",
+  skillInputFieldType: "skillInputFieldType",
 } as const;
 
 // currentLang 当前语言（i18n locale value，如 zh-Hans / en）

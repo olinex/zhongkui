@@ -37,6 +37,7 @@ const (
 // rawTenantTables 是 raw 库中按租户隔离、需要随租户一并清理的表。
 var rawTenantTables = []string{
 	"http_transports",
+	"http2_transports",
 	"packet_ipv4_tcps",
 	"packet_ipv6_tcps",
 	"network_stacks",
@@ -101,6 +102,9 @@ func writeRaw(ctx context.Context, raw *database.DB, p *Plan) error {
 	if err := insertRawBatches(ctx, raw, p.HTTP, "HTTP 传输", rawBatchSize); err != nil {
 		return err
 	}
+	if err := insertRawBatches(ctx, raw, p.HTTP2, "HTTP/2 传输", rawBatchSize); err != nil {
+		return err
+	}
 	if err := insertRawBatches(ctx, raw, p.TCP, "TCP 报文", rawBatchSize); err != nil {
 		return err
 	}
@@ -153,7 +157,7 @@ func collectAPITreeTransports(rows []*network.HttpTransport, now time.Time) ([]*
 		if row == nil || row.CreatedAt.Before(cutoff) {
 			continue
 		}
-		tran, err := recognizer.ToTransport(row)
+		tran, err := recognizer.ToTransport(recognizer.HTTP1Input(row))
 		if err != nil {
 			skipped++
 			continue
@@ -235,18 +239,19 @@ func rebuildAPITree(ctx context.Context, deps Deps, p *Plan, result *Result, now
 
 // apiMatcher 是 API 识别器的抽象，生产实现为 *recognizer.Recognizer。
 type apiMatcher interface {
-	Match(transport *network.HttpTransport) (recognizer.Result, error)
+	Match(input recognizer.Input) (recognizer.Result, error)
 }
 
 // fillAPIAttribution 用识别结果回填流量上的 API 归属字段，返回成功匹配的条数。
 // 未识别的流量保持空值（与入库阶段 apiStage 的语义一致：只记录识别所依据的批次）。
+// 落库模型经 HTTP1Input 适配为引擎输入，与学习侧共用同一套字段口径。
 func fillAPIAttribution(rows []*network.HttpTransport, matcher apiMatcher) (int, error) {
 	matched := 0
 	for _, row := range rows {
 		if row == nil {
 			continue
 		}
-		result, err := matcher.Match(row)
+		result, err := matcher.Match(recognizer.HTTP1Input(row))
 		if err != nil {
 			return matched, errors.Wrapf(err, "failed to identify API attribution for traffic %s", row.ID)
 		}

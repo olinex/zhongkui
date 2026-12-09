@@ -97,9 +97,9 @@ type Http2TransportListGetListItemOut struct {
 	Queries datatypes.JSON `json:"queries"`
 	// FileExt 文件扩展名
 	FileExt string `json:"fileExt"`
-	// ReqHeaders 请求头（加密存储，明文为「[名称, 取值] 的有序数组」JSON 文本）
+	// ReqHeaders 请求头（加密存储，明文为「名称 → 取值数组」JSON 对象）
 	ReqHeaders *serializer.Crypto `json:"reqHeaders" form:"kind=crypto"`
-	// ReqTrailers 请求尾（加密存储，明文为「[名称, 取值] 的有序数组」JSON 文本）
+	// ReqTrailers 请求尾（加密存储，明文为「名称 → 取值数组」JSON 对象）
 	ReqTrailers *serializer.Crypto `json:"reqTrailers" form:"kind=crypto"`
 	// ReqBody 请求正文（S3 对象键，空字符串表示内容为空或未上传）
 	ReqBody string `json:"reqBody" form:"kind=s3"`
@@ -112,9 +112,9 @@ type Http2TransportListGetListItemOut struct {
 	// ---- Http2Response ----
 	// RspStatusCode 响应状态码（:status 伪头），无响应为 0
 	RspStatusCode uint16 `json:"rspStatusCode"`
-	// RspHeaders 响应头（加密存储，明文为「[名称, 取值] 的有序数组」JSON 文本）
+	// RspHeaders 响应头（加密存储，明文为「名称 → 取值数组」JSON 对象）
 	RspHeaders *serializer.Crypto `json:"rspHeaders" form:"kind=crypto"`
-	// RspTrailers 响应尾（加密存储，明文为「[名称, 取值] 的有序数组」JSON 文本）
+	// RspTrailers 响应尾（加密存储，明文为「名称 → 取值数组」JSON 对象）
 	RspTrailers *serializer.Crypto `json:"rspTrailers" form:"kind=crypto"`
 	// RspBody 响应正文（S3 对象键，空字符串表示内容为空或未上传）
 	RspBody string `json:"rspBody" form:"kind=s3"`

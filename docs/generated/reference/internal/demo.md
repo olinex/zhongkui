@@ -46,7 +46,7 @@
 
 
 <a name="GenerateTenantName"></a>
-## func [GenerateTenantName](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L523>)
+## func [GenerateTenantName](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L526>)
 
 ```go
 func GenerateTenantName(now time.Time) string
@@ -55,7 +55,7 @@ func GenerateTenantName(now time.Time) string
 GenerateTenantName 依据时间生成演示租户名，形如 demo\-20261209\-1030，长度不超过 32。
 
 <a name="ListDemoTenants"></a>
-## func [ListDemoTenants](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/clean.go#L194>)
+## func [ListDemoTenants](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/clean.go#L195>)
 
 ```go
 func ListDemoTenants(ctx context.Context, core *database.DB) ([]string, error)
@@ -76,7 +76,7 @@ ListDemoTenants 列出 core 库中全部 demo\- 前缀的租户名称（按名�
 - error: 连接缺失或查询失败
 
 <a name="TenantNameValid"></a>
-## func [TenantNameValid](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L535>)
+## func [TenantNameValid](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L538>)
 
 ```go
 func TenantNameValid(name string) bool
@@ -87,7 +87,7 @@ TenantNameValid 校验演示租户名：demo\- 前缀、长度 3..32、仅小写
 名称形状直接复用租户创建接口的入参结构体与 validator 规则（长度、字符集、 可作为 URL 路径参数），本函数只额外补充演示数据自身的约定：demo\- 前缀、 前缀后至少一个字符、且全部小写。
 
 <a name="AIDocPlan"></a>
-## type [AIDocPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L400-L409>)
+## type [AIDocPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L402-L411>)
 
 AIDocPlan 知识库文档。
 
@@ -105,7 +105,7 @@ type AIDocPlan struct {
 ```
 
 <a name="AIMemoryPlan"></a>
-## type [AIMemoryPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L436-L447>)
+## type [AIMemoryPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L438-L449>)
 
 AIMemoryPlan AI 长期记忆。
 
@@ -125,7 +125,7 @@ type AIMemoryPlan struct {
 ```
 
 <a name="AIMessagePlan"></a>
-## type [AIMessagePlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L422-L433>)
+## type [AIMessagePlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L424-L435>)
 
 AIMessagePlan AI 会话消息。
 
@@ -145,7 +145,7 @@ type AIMessagePlan struct {
 ```
 
 <a name="AISessionPlan"></a>
-## type [AISessionPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L412-L419>)
+## type [AISessionPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L414-L421>)
 
 AISessionPlan AI 会话。
 
@@ -161,7 +161,7 @@ type AISessionPlan struct {
 ```
 
 <a name="AccessKeyPlan"></a>
-## type [AccessKeyPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L187-L200>)
+## type [AccessKeyPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L189-L202>)
 
 AccessKeyPlan 访问密钥。
 
@@ -183,7 +183,7 @@ type AccessKeyPlan struct {
 ```
 
 <a name="CapturerPlan"></a>
-## type [CapturerPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L203-L221>)
+## type [CapturerPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L205-L223>)
 
 CapturerPlan 采集器。
 
@@ -210,7 +210,7 @@ type CapturerPlan struct {
 ```
 
 <a name="ChannelPlan"></a>
-## type [ChannelPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L224-L235>)
+## type [ChannelPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L226-L237>)
 
 ChannelPlan 通知渠道。
 
@@ -246,7 +246,7 @@ type CleanResult struct {
 ```
 
 <a name="Cleanup"></a>
-### func [Cleanup](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/clean.go#L142>)
+### func [Cleanup](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/clean.go#L143>)
 
 ```go
 func Cleanup(ctx context.Context, deps Deps, tenant string) (*CleanResult, error)
@@ -272,7 +272,7 @@ Cleanup 清理一个演示租户留下的全部数据，并把各类删除条数
 - error: 参数非法、core 查询/删除失败或 RBAC 撤销失败
 
 <a name="DatasourcePlan"></a>
-## type [DatasourcePlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L292-L301>)
+## type [DatasourcePlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L294-L303>)
 
 DatasourcePlan 第三方数据源。
 
@@ -319,7 +319,7 @@ type Deps struct {
 ```
 
 <a name="EventConditionPlan"></a>
-## type [EventConditionPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L344-L363>)
+## type [EventConditionPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L346-L365>)
 
 EventConditionPlan 标签事件条件。
 
@@ -347,7 +347,7 @@ type EventConditionPlan struct {
 ```
 
 <a name="EventHitPlan"></a>
-## type [EventHitPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L378-L383>)
+## type [EventHitPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L380-L385>)
 
 EventHitPlan 事件命中明细。
 
@@ -361,7 +361,7 @@ type EventHitPlan struct {
 ```
 
 <a name="EventRecordPlan"></a>
-## type [EventRecordPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L366-L375>)
+## type [EventRecordPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L368-L377>)
 
 EventRecordPlan 标签事件记录。
 
@@ -379,7 +379,7 @@ type EventRecordPlan struct {
 ```
 
 <a name="EventRulePlan"></a>
-## type [EventRulePlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L326-L341>)
+## type [EventRulePlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L328-L343>)
 
 EventRulePlan 标签事件规则。
 
@@ -403,7 +403,7 @@ type EventRulePlan struct {
 ```
 
 <a name="GroupPlan"></a>
-## type [GroupPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L157-L164>)
+## type [GroupPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L159-L166>)
 
 GroupPlan 演示自建用户组。
 
@@ -419,7 +419,7 @@ type GroupPlan struct {
 ```
 
 <a name="MembershipPlan"></a>
-## type [MembershipPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L177-L184>)
+## type [MembershipPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L179-L186>)
 
 MembershipPlan 用户与用户组的成员关系。
 
@@ -435,7 +435,7 @@ type MembershipPlan struct {
 ```
 
 <a name="NotificationRecordPlan"></a>
-## type [NotificationRecordPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L268-L289>)
+## type [NotificationRecordPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L270-L291>)
 
 NotificationRecordPlan 通知发送记录。
 
@@ -479,7 +479,7 @@ type Options struct {
 ```
 
 <a name="PeriodicPlanPlan"></a>
-## type [PeriodicPlanPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L450-L467>)
+## type [PeriodicPlanPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L452-L469>)
 
 PeriodicPlanPlan 周期计划。
 
@@ -505,7 +505,7 @@ type PeriodicPlanPlan struct {
 ```
 
 <a name="Plan"></a>
-## type [Plan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L87-L142>)
+## type [Plan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L87-L144>)
 
 Plan 演示数据规划结果，覆盖全部待写入实体。
 
@@ -549,6 +549,8 @@ type Plan struct {
     Skills []SkillPlan
     // HTTP HTTP 传输样例。
     HTTP []*network.HttpTransport
+    // HTTP2 明文 HTTP/2（h2c）流样例。
+    HTTP2 []*network.Http2Transport
     // TCP TCP 报文样例（IPv4）。
     TCP []*network.PacketIPv4TCP
     // TCP6 IPv6 TCP 报文样例。
@@ -569,7 +571,7 @@ type Plan struct {
 ```
 
 <a name="BuildPlan"></a>
-### func [BuildPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L562>)
+### func [BuildPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L565>)
 
 ```go
 func BuildPlan(opts Options) (*Plan, error)
@@ -578,7 +580,7 @@ func BuildPlan(opts Options) (*Plan, error)
 BuildPlan 依据选项确定性地规划全部演示数据，并在返回前完成合法性校验。
 
 <a name="Plan.Validate"></a>
-### func \(\*Plan\) [Validate](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L2302>)
+### func \(\*Plan\) [Validate](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L2517>)
 
 ```go
 func (p *Plan) Validate() error
@@ -671,7 +673,7 @@ Seed 把一个演示租户及其全部演示数据写入 core 与 raw 库，并�
 - error: 校验失败、core 写入失败或已回滚的失败
 
 <a name="RolePlan"></a>
-## type [RolePlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L167-L174>)
+## type [RolePlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L169-L176>)
 
 RolePlan 演示自定义角色。
 
@@ -709,7 +711,7 @@ const (
 ```
 
 <a name="ParseScale"></a>
-### func [ParseScale](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L510>)
+### func [ParseScale](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L513>)
 
 ```go
 func ParseScale(s string) (Scale, error)
@@ -718,7 +720,7 @@ func ParseScale(s string) (Scale, error)
 ParseScale 解析规模取值：空串按 ScaleMedium。
 
 <a name="SkillPlan"></a>
-## type [SkillPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L386-L397>)
+## type [SkillPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L388-L399>)
 
 SkillPlan 自定义技能。
 
@@ -738,7 +740,7 @@ type SkillPlan struct {
 ```
 
 <a name="TagRulePlan"></a>
-## type [TagRulePlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L304-L313>)
+## type [TagRulePlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L306-L315>)
 
 TagRulePlan 标签识别规则。
 
@@ -756,7 +758,7 @@ type TagRulePlan struct {
 ```
 
 <a name="TagSamplePlan"></a>
-## type [TagSamplePlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L316-L323>)
+## type [TagSamplePlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L318-L325>)
 
 TagSamplePlan 标签规则验证样例。
 
@@ -772,7 +774,7 @@ type TagSamplePlan struct {
 ```
 
 <a name="TargetGroupPlan"></a>
-## type [TargetGroupPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L256-L265>)
+## type [TargetGroupPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L258-L267>)
 
 TargetGroupPlan 通知目标组。
 
@@ -790,7 +792,7 @@ type TargetGroupPlan struct {
 ```
 
 <a name="TargetPlan"></a>
-## type [TargetPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L238-L253>)
+## type [TargetPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L240-L255>)
 
 TargetPlan 通知目标。
 
@@ -814,7 +816,7 @@ type TargetPlan struct {
 ```
 
 <a name="UserPlan"></a>
-## type [UserPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L145-L154>)
+## type [UserPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/plan.go#L147-L156>)
 
 UserPlan 演示用户。
 

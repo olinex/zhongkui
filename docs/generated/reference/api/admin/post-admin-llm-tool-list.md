@@ -119,15 +119,15 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtLlmToolListGetFilterByItem | 是 | required | - | - |
-| createdAtTime | views.createdAtTimeLlmToolListGetFilterByItem | 是 | required | - | - |
-| createdAtDate | views.createdAtDateLlmToolListGetFilterByItem | 是 | required | - | - |
-| updatedAt | views.updatedAtLlmToolListGetFilterByItem | 是 | required | - | - |
+| createdAt | views.createdAtLlmToolListGetFilterByItem | - | - | - | - |
+| createdAtTime | views.createdAtTimeLlmToolListGetFilterByItem | - | - | - | - |
+| createdAtDate | views.createdAtDateLlmToolListGetFilterByItem | - | - | - | - |
+| updatedAt | views.updatedAtLlmToolListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeLlmToolListGetFilterByItem | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimeLlmToolListGetFilterByItem | 是 | required | - | - |
-| updatedAtDate | views.updatedAtDateLlmToolListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateLlmToolListGetFilterByItem | - | - | - | - |
 | name | views.nameLlmToolListGetFilterByItem | - | - | - | - |
 | source | views.sourceLlmToolListGetFilterByItem | - | - | - | - |
 | enabled | views.enabledLlmToolListGetFilterByItem | - | - | - | - |
@@ -137,42 +137,42 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.createdAtTime（views.createdAtTimeLlmToolListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.createdAtDate（views.createdAtDateLlmToolListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.updatedAt（views.updatedAtLlmToolListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.updatedAtTime（views.updatedAtTimeLlmToolListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.updatedAtDate（views.updatedAtDateLlmToolListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.name（views.nameLlmToolListGetFilterByItem）
 

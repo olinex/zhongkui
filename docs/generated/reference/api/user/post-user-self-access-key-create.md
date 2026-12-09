@@ -30,7 +30,7 @@
 | --- | --- | --- | --- | --- | --- |
 | enabled | bool | - | - | - | true |
 | description | string | 是 | required,min=6,max=256 | - | - |
-| domains | []string | 是 | required,min=1,dive,oneof=web reporter | - | - |
+| domains | []string | 是 | required,min=1,dive,enum=accessKeyDomain | - | - |
 | tenants | []string | 是 | required,min=1,max=16,dive,min=1,max=32 | - | - |
 | expiredAt | time.Time | - | omitempty,gtCurrentTime | - | - |
 

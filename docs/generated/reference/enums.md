@@ -7,6 +7,13 @@
 
 每个枚举类在取值空间的归属包内唯一注册；`Key` 用于 i18n 定位，`存储值` 是数据库中的实际取值。同一个类内 key 与 value 各自唯一，富枚举场景下两者可以不同。
 
+## accessKeyDomain
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `web` | `web` | 管理端 Web API |
+| `reporter` | `reporter` | 采集端上报服务 |
+
 ## agentInteractionState
 
 | Key | 存储值 | 展示名 |
@@ -141,6 +148,20 @@
 | `list` | `list` | 列表 |
 | `quote` | `quote` | 引用 |
 
+## cookieSameSite
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `lax` | `lax` | Lax |
+| `strict` | `strict` | Strict |
+
+## cryptoSource
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `config` | `config` | 配置文件 |
+| `kms` | `kms` | KMS |
+
 ## datasourceStruct
 
 | Key | 存储值 | 展示名 |
@@ -214,6 +235,13 @@
 | `start` | `start` | 进行中 |
 | `done` | `done` | 已完成 |
 | `failed` | `failed` | 失败 |
+
+## fingerprintDimension
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `fpTcpClientSig` | `fpTcpClientSig` | 客户端指纹签名 |
+| `fpTcpServerSig` | `fpTcpServerSig` | 服务端指纹签名 |
 
 ## httpMethod
 
@@ -350,6 +378,45 @@
 | `success` | `success` | 成功 |
 | `failed` | `failed` | 失败 |
 
+## pipelineDeletableTaskState
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `pending` | `pending` | 待处理 |
+| `aggregating` | `aggregating` | 聚合中 |
+| `scheduled` | `scheduled` | 已调度 |
+| `retry` | `retry` | 待重试 |
+| `archived` | `archived` | 已归档 |
+| `completed` | `completed` | 已完成 |
+
+## pipelineRunnableTaskState
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `aggregating` | `aggregating` | 聚合中 |
+| `scheduled` | `scheduled` | 已调度 |
+| `retry` | `retry` | 待重试 |
+| `archived` | `archived` | 已归档 |
+
+## pipelineTaskState
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `pending` | `pending` | 待处理 |
+| `active` | `active` | 执行中 |
+| `aggregating` | `aggregating` | 聚合中 |
+| `scheduled` | `scheduled` | 已调度 |
+| `retry` | `retry` | 待重试 |
+| `archived` | `archived` | 已归档 |
+| `completed` | `completed` | 已完成 |
+
+## redisType
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `normal` | `normal` | 独立模式 |
+| `sentinel` | `sentinel` | Sentinel 哨兵模式 |
+
 ## reviewValve
 
 | Key | 存储值 | 展示名 |
@@ -364,6 +431,16 @@
 | --- | --- | --- |
 | `crypto` | `crypto` | 列内加密字段 |
 | `s3crypto` | `s3crypto` | S3 加密对象字段 |
+
+## skillInputFieldType
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `date` | `date` | 日期 |
+| `number` | `number` | 数字 |
+| `string` | `string` | 文本 |
+| `enum` | `enum` | 枚举 |
+| `boolean` | `boolean` | 布尔值 |
 
 ## tagAlertStatus
 
@@ -419,3 +496,10 @@
 | --- | --- | --- |
 | `active` | `active` | 正常 |
 | `suspended` | `suspended` | 已暂停 |
+
+## thinkingMode
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `on` | `on` | 开启 |
+| `off` | `off` | 关闭 |

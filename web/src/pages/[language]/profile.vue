@@ -551,6 +551,7 @@ import router from "@/router";
 import type { accessKeyOut } from "@/apis/@types/user";
 import { DateTime } from "luxon";
 import { INVALID_PLACEHOLDER } from "@/utils/base";
+import { EnumClass, ensureEnum, enumLabelOf, enumOptionsOf } from "@/utils/enums";
 
 const route = useRoute();
 const appStore = useAppStore();
@@ -597,12 +598,9 @@ const [domains, domainsProps] = accessKeyCreateForm.defineField("domains", vueti
 const [tenants, tenantsProps] = accessKeyCreateForm.defineField("tenants", vuetifyCfg);
 const [expiredAt, expiredAtProps] = accessKeyCreateForm.defineField("expiredAt", vuetifyCfg);
 
-// domainOptions 是可用领域的多选项：取值与后端领域清单一致（web / reporter），
+// domainOptions 是可用领域的多选项：取值与文案均来自 accessKeyDomain 枚举类，
 // 由用户显式勾选，不默认把新密钥直接用于 Web。
-const domainOptions = computed(() => [
-  { value: "web", title: i18n.global.t("model.accessKey.domain.web") },
-  { value: "reporter", title: i18n.global.t("model.accessKey.domain.reporter") },
-]);
+const domainOptions = computed(() => enumOptionsOf(EnumClass.accessKeyDomain));
 
 // availableTenants 是可选为生效租户的租户清单：与顶部租户切换器同源（本人成员范围内的可见租户）；
 // 后端会再校验存在性与成员关系，超范围的选择会被拒绝。
@@ -616,6 +614,7 @@ const createdAccessKeyID = ref("");
 const createdAccessKeySecret = ref("");
 
 onMounted(() => {
+  void ensureEnum(EnumClass.accessKeyDomain);
   accessKeyListGetAction();
   availableTenantsGetAction();
 });
@@ -648,13 +647,9 @@ const openCreateAccessDialogAction = () => {
   createAccessDialogRef.value?.open(defaults);
 };
 
-// accessKeyDomainLabel 把领域取值翻译为展示名；未知取值原样展示，
-// 避免后端新增领域时页面出现空白或裸键名
-const accessKeyDomainLabel = (domain: string): string => {
-  const key = `model.accessKey.domain.${domain}`;
-  const label = i18n.global.t(key);
-  return label === key ? domain : label;
-};
+// accessKeyDomainLabel 把领域取值交给统一枚举注册表翻译；未命中时回退原始取值。
+const accessKeyDomainLabel = (domain: string): string =>
+  enumLabelOf(EnumClass.accessKeyDomain, domain);
 
 // 可用范围编辑态：editingAccessKey 指向正在编辑的行，editTenants / editDomains 为弹窗内的临时勾选值
 const editingAccessKey = ref<accessKeyOut | null>(null);

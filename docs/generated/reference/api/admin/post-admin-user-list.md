@@ -123,21 +123,18 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtUserListGetFilterByItem | 是 | required | - | - |
-| createdAtTime | views.createdAtTimeUserListGetFilterByItem | 是 | required | - | - |
-| createdAtDate | views.createdAtDateUserListGetFilterByItem | 是 | required | - | - |
-| updatedAt | views.updatedAtUserListGetFilterByItem | 是 | required | - | - |
+| createdAt | views.createdAtUserListGetFilterByItem | - | - | - | - |
+| createdAtTime | views.createdAtTimeUserListGetFilterByItem | - | - | - | - |
+| createdAtDate | views.createdAtDateUserListGetFilterByItem | - | - | - | - |
+| updatedAt | views.updatedAtUserListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeUserListGetFilterByItem | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimeUserListGetFilterByItem | 是 | required | - | - |
-| updatedAtDate | views.updatedAtDateUserListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateUserListGetFilterByItem | - | - | - | - |
 | active | views.activeUserListGetFilterByItem | - | - | - | - |
 | username | views.usernameUserListGetFilterByItem | - | - | - | - |
 | nickleName | views.nickleNameUserListGetFilterByItem | - | - | - | - |
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
 | email | views.emailUserListGetFilterByItem | - | - | - | - |
 
 ### filterBy.createdAt（views.createdAtUserListGetFilterByItem）
@@ -145,42 +142,42 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.createdAtTime（views.createdAtTimeUserListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.createdAtDate（views.createdAtDateUserListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.updatedAt（views.updatedAtUserListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.updatedAtTime（views.updatedAtTimeUserListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.updatedAtDate（views.updatedAtDateUserListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.active（views.activeUserListGetFilterByItem）
 

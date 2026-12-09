@@ -202,6 +202,9 @@ func init() {
 	registerPlaintextModel("ipv4-tcp", &network.PacketIPv4TCP{})
 	registerPlaintextModel("ipv6-tcp", &network.PacketIPv6TCP{})
 	registerPlaintextModel("http-transport", &network.HttpTransport{})
+	// 明文 HTTP/2 的头/尾是整块加密字段（reqHeaders / reqTrailers / rspHeaders / rspTrailers），
+	// 注册后方可经全局明文接口按「模型 + 字段」做数据层授权与解密。
+	registerPlaintextModel("http2-transport", &network.Http2Transport{})
 	// 通知渠道/目标配置含传输凭据，经 crypto 序列化器加密存储；明文查看经全局明文接口解密
 	registerPlaintextModel("notification-channel", &core.NotificationChannel{})
 	registerPlaintextModel("notification-target", &core.NotificationTarget{})

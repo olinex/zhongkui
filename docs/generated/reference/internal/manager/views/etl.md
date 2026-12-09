@@ -296,9 +296,9 @@ ETLPipelineInspectorBaseTaskIn 是任务查询的基础输入参数结构体 包
 
 ```go
 type ETLPipelineInspectorBaseTaskIn struct {
-    Queue string `json:"queue" binding:"required"`                                                                     // 队列名称（必须）
-    State string `json:"state" binding:"required,oneof=pending active aggregating scheduled retry archived completed"` // 任务状态（必须，只能是预定义值）
-    Group string `json:"group"`                                                                                        // 任务分组标识符（可选）
+    Queue string `json:"queue" binding:"required"`                        // 队列名称（必须）
+    State string `json:"state" binding:"required,enum=pipelineTaskState"` // 任务状态（必须，取值见 pipelineTaskState 枚举类）
+    Group string `json:"group"`                                           // 任务分组标识符（可选）
 }
 ```
 
@@ -367,9 +367,9 @@ ETLPipelineInspectorStateTaskDeleteIn 是删除特定状态任务的输入参数
 
 ```go
 type ETLPipelineInspectorStateTaskDeleteIn struct {
-    Queue string `json:"queue" binding:"required"`                                                              // 队列名称（必须）
-    State string `json:"state" binding:"required,oneof=pending aggregating scheduled retry archived completed"` // 任务状态（必须，只能是预定义值）
-    Group string `json:"group"`                                                                                 // 任务分组标识符（可选）
+    Queue string `json:"queue" binding:"required"`                                 // 队列名称（必须）
+    State string `json:"state" binding:"required,enum=pipelineDeletableTaskState"` // 任务状态（必须，取值见 pipelineDeletableTaskState 枚举类）
+    Group string `json:"group"`                                                    // 任务分组标识符（可选）
 }
 ```
 
@@ -380,9 +380,9 @@ ETLPipelineInspectorStateTaskRunIn 是运行特定状态任务的输入参数结
 
 ```go
 type ETLPipelineInspectorStateTaskRunIn struct {
-    Queue string `json:"queue" binding:"required"`                                            // 队列名称（必须）
-    State string `json:"state" binding:"required,oneof=aggregating scheduled retry archived"` // 任务状态（必须，只能是预定义值）
-    Group string `json:"group"`                                                               // 任务分组标识符（可选）
+    Queue string `json:"queue" binding:"required"`                                // 队列名称（必须）
+    State string `json:"state" binding:"required,enum=pipelineRunnableTaskState"` // 任务状态（必须，取值见 pipelineRunnableTaskState 枚举类）
+    Group string `json:"group"`                                                   // 任务分组标识符（可选）
 }
 ```
 
@@ -394,10 +394,10 @@ ETLPipelineInspectorTaskListIn 是任务列表查询的输入参数结构体 包
 ```go
 type ETLPipelineInspectorTaskListIn struct {
     views.Pagination        // 嵌入分页参数
-    Queue            string `json:"queue" binding:"required"`                                                                     // 队列名称（必须）
-    State            string `json:"state" binding:"required,oneof=pending active aggregating scheduled retry archived completed"` // 任务状态（必须，只能是预定义值）
-    Type             string `json:"type" binding:"omitempty,enum=taskType"`                                                       // 任务类型筛选（可选，取值见 taskType 枚举类）
-    Group            string `json:"group"`                                                                                        // 任务分组标识符（可选）
+    Queue            string `json:"queue" binding:"required"`                        // 队列名称（必须）
+    State            string `json:"state" binding:"required,enum=pipelineTaskState"` // 任务状态（必须，取值见 pipelineTaskState 枚举类）
+    Type             string `json:"type" binding:"omitempty,enum=taskType"`          // 任务类型筛选（可选，取值见 taskType 枚举类）
+    Group            string `json:"group"`                                           // 任务分组标识符（可选）
 }
 ```
 

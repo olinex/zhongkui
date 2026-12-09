@@ -123,6 +123,8 @@ type Plan struct {
 	Skills []SkillPlan
 	// HTTP HTTP 传输样例。
 	HTTP []*network.HttpTransport
+	// HTTP2 明文 HTTP/2（h2c）流样例。
+	HTTP2 []*network.Http2Transport
 	// TCP TCP 报文样例（IPv4）。
 	TCP []*network.PacketIPv4TCP
 	// TCP6 IPv6 TCP 报文样例。
@@ -480,6 +482,7 @@ type scaleShape struct {
 	notifications int
 	skills        int
 	http          int
+	http2         int
 	tcp           int
 	tcp6          int
 	aiDocs        int
@@ -492,17 +495,17 @@ var scaleShapes = map[Scale]scaleShape{
 	ScaleSmall: {
 		users: 6, groups: 2, accessKeys: 4, capturers: 2, datasources: 4,
 		tagRules: 4, tagSamples: 5, eventRules: 3, eventRecords: 30, notifications: 30,
-		skills: 2, http: 200, tcp: 60, tcp6: 10, aiDocs: 5, aiSessions: 3, periodicPlans: 2,
+		skills: 2, http: 200, http2: 60, tcp: 60, tcp6: 10, aiDocs: 5, aiSessions: 3, periodicPlans: 2,
 	},
 	ScaleMedium: {
 		users: 8, groups: 3, accessKeys: 5, capturers: 3, datasources: 5,
 		tagRules: 5, tagSamples: 8, eventRules: 4, eventRecords: 60, notifications: 50,
-		skills: 3, http: 600, tcp: 200, tcp6: 30, aiDocs: 8, aiSessions: 4, periodicPlans: 2,
+		skills: 3, http: 600, http2: 200, tcp: 200, tcp6: 30, aiDocs: 8, aiSessions: 4, periodicPlans: 2,
 	},
 	ScaleLarge: {
 		users: 12, groups: 3, accessKeys: 6, capturers: 4, datasources: 6,
 		tagRules: 6, tagSamples: 10, eventRules: 5, eventRecords: 120, notifications: 80,
-		skills: 4, http: 1200, tcp: 400, tcp6: 60, aiDocs: 12, aiSessions: 6, periodicPlans: 3,
+		skills: 4, http: 1200, http2: 400, tcp: 400, tcp6: 60, aiDocs: 12, aiSessions: 6, periodicPlans: 3,
 	},
 }
 
@@ -609,6 +612,9 @@ func BuildPlan(opts Options) (*Plan, error) {
 	plan.AIMemories = buildAIMemories(plan.AISessions)
 	plan.PeriodicPlans = buildPeriodicPlans(shape.periodicPlans)
 	if plan.HTTP, err = buildHTTPTransports(shape.http, tenant, plan.Capturers, producedTagNames(plan.TagRules), rng, now); err != nil {
+		return nil, err
+	}
+	if plan.HTTP2, err = buildHTTP2Transports(shape.http2, tenant, plan.Capturers, producedTagNames(plan.TagRules), rng, now); err != nil {
 		return nil, err
 	}
 	plan.TCP = buildTCPTransports(shape.tcp, plan.HTTP, plan.Capturers, rng, now)
@@ -1541,6 +1547,214 @@ func buildHTTPTransports(count int, tenant string, capturers []CapturerPlan, tag
 	return rows, nil
 }
 
+// buildHTTP2Transports 构造明文 HTTP/2（h2c）流样例。
+//
+// 采集链路只解码明文 h2，因此 scheme 固定为 http、服务端端口取 80 或 8080，
+// authority 在非默认端口时携带端口。一条流一行，连接级字段冗余到行上；
+// 头/尾按 h2 语义以「名称 → 取值数组」JSON 对象加密存储（复用 network.NewHttp2Headers，
+// 与线上解析器同源）；时序取请求/响应方向帧级首末时刻，耗时由 network.NewHttp2Timing 推导。
+func buildHTTP2Transports(count int, tenant string, capturers []CapturerPlan, tagNames []string, rng *rand.Rand, now time.Time) ([]*network.Http2Transport, error) {
+	if len(capturers) == 0 {
+		return nil, errors.New("demo data has no capturers, cannot build HTTP/2 transport samples")
+	}
+	sessions := make([]serializer.HexUUID, len(capturers))
+	for i, capturer := range capturers {
+		id, err := serializer.HexUUIDv4FromString(capturer.SessionID)
+		if err != nil {
+			return nil, errors.WithStack(err)
+		}
+		sessions[i] = id
+	}
+	timestamps := demoTimestamps(rng, now, count)
+	millis := func(v float64) time.Duration { return time.Duration(v * float64(time.Millisecond)) }
+
+	rows := make([]*network.Http2Transport, 0, count)
+	for i := 0; i < count; i++ {
+		endpoint := demoEndpoints[rng.Intn(len(demoEndpoints))]
+		timestamp := timestamps[i]
+
+		// h2c 为明文协议：端口取 80/8080，非默认端口写入 authority。
+		port := 8080
+		if i%4 == 0 {
+			port = 80
+		}
+		authority := endpoint.Host
+		if port != 80 {
+			authority = fmt.Sprintf("%s:%d", endpoint.Host, port)
+		}
+		rawURL := fmt.Sprintf("%s://%s%s", base.SchemeHTTP, authority, endpoint.Path)
+
+		ipv6 := rng.Intn(100) < 10
+		var clientIPText, serverIPText string
+		ipVersion := layers.IPProtocolIPv4
+		if ipv6 {
+			clientIPText = randomIPv6Client(rng)
+			serverIPText = randomIPv6Server(rng)
+			ipVersion = layers.IPProtocolIPv6
+		} else {
+			clientIPText = randomPrivateIPv4(rng)
+			serverIPText = randomDocumentIPv4(rng)
+		}
+		clientIP, err := serializer.NewIPAddr(clientIPText)
+		if err != nil {
+			return nil, errors.WithStack(err)
+		}
+		serverIP, err := serializer.NewIPAddr(serverIPText)
+		if err != nil {
+			return nil, errors.WithStack(err)
+		}
+
+		tags := selectHTTPTags(rng, endpoint.Tags, tagNames)
+		userAgent := chooseUserAgent(rng, tags)
+		clientPort := layers.TCPPort(32768 + rng.Intn(28231))
+		serverPort := layers.TCPPort(port)
+		traceID := serializer.NewHexUUIDv4()
+		requestID := serializer.NewHexUUIDv4().String()
+		traceHex := strings.ReplaceAll(traceID.String(), "-", "")
+
+		reqDuration := float64(1 + rng.Intn(18))
+		gap := float64(5 + rng.Intn(320))
+		rspDuration := float64(2 + rng.Intn(160))
+		reqStart := timestamp
+		reqEnd := reqStart.Add(millis(reqDuration))
+		rspStart := reqEnd.Add(millis(gap))
+		rspEnd := rspStart.Add(millis(rspDuration))
+
+		ingestDelay := time.Duration(1+rng.Intn(60)) * time.Second
+		createdAt := timestamp.Add(ingestDelay)
+		if createdAt.After(now) {
+			createdAt = timestamp
+		}
+
+		method := network.HTTPMethod(endpoint.Method)
+		hasReqBody := method == network.HTTPMethodPost || method == network.HTTPMethodPut || method == network.HTTPMethodPatch
+		var reqBodyLength, rspBodyLength int64
+		if hasReqBody {
+			reqBodyLength = int64(120 + rng.Intn(900))
+		}
+		if endpoint.ContentType != "" {
+			rspBodyLength = int64(320 + rng.Intn(1700))
+		}
+
+		reqHeaders := map[string][]string{
+			"accept":          {base.MediaTypeJSON},
+			"accept-encoding": {"gzip, br"},
+			"accept-language": {"zh-CN,zh;q=0.9,en;q=0.8"},
+			"user-agent":      {userAgent.UA},
+			"x-request-id":    {requestID},
+			"x-real-ip":       {clientIPText},
+			"x-forwarded-for": {clientIPText},
+			"traceparent":     {fmt.Sprintf("00-%s-%s-01", traceHex, traceHex[:16])},
+		}
+		if hasReqBody {
+			reqHeaders["content-type"] = []string{base.MediaTypeJSON}
+		}
+		contentType := endpoint.ContentType
+		if contentType == "" {
+			contentType = "text/plain"
+		}
+		rspHeaders := map[string][]string{
+			"content-type":           {contentType},
+			"date":                   {timestamp.Format(time.RFC1123)},
+			"server":                 {endpoint.Server},
+			"cache-control":          {"no-store"},
+			"x-content-type-options": {"nosniff"},
+			"traceparent":            {fmt.Sprintf("00-%s-%s-01", traceHex, traceHex[:16])},
+		}
+
+		dataFrames := uint32(0)
+		if hasReqBody {
+			dataFrames++
+		}
+		if rspBodyLength > 0 {
+			dataFrames++
+		}
+		frameCount := 3 + dataFrames + uint32(rng.Intn(3))
+
+		row := &network.Http2Transport{
+			RowMeta: network.RowMeta{ID: serializer.NewHexUUIDv4()},
+			BaseMeta: network.BaseMeta{
+				Tenant:    tenant,
+				Capture:   capturers[i%len(capturers)].Name,
+				Version:   capturers[i%len(capturers)].Version,
+				SessionID: sessions[i%len(capturers)],
+			},
+			TimestampMeta: network.TimestampMeta{Timestamp: timestamp, CreatedAt: createdAt},
+			TraceMeta:     network.TraceMeta{TraceID: traceID},
+			Http2Connection: network.Http2Connection{
+				ClientIP:    *clientIP,
+				ClientPort:  clientPort,
+				ClientISN:   rng.Uint32(),
+				ServerIP:    *serverIP,
+				ServerPort:  serverPort,
+				ServerISN:   rng.Uint32(),
+				IPVersion:   ipVersion,
+				TCPStreamID: network.TCPStreamID(net.IP(*clientIP), net.IP(*serverIP), clientPort, serverPort),
+			},
+			Http2Stream: network.Http2Stream{
+				// 客户端发起的流为奇数；同一连接内按序号递增取 1/3/5...
+				StreamID:     uint32(2*(i%9) + 1),
+				Weight:       16,
+				ReqEndStream: true,
+				RspEndStream: true,
+			},
+			Http2Request: network.Http2Request{
+				Method:      endpoint.Method,
+				Scheme:      base.SchemeHTTP,
+				Authority:   authority,
+				Path:        endpoint.Path,
+				URL:         rawURL,
+				Queries:     datatypes.JSON("{}"),
+				FileExt:     pathFileExt(endpoint.Path),
+				ReqHeaders:  network.NewHttp2Headers(reqHeaders),
+				ReqTrailers: network.NewHttp2Headers(nil),
+				Http2RequestBody: network.Http2RequestBody{
+					ReqBodyLength:  reqBodyLength,
+					ReqBodySkipped: reqBodyLength > 0,
+				},
+			},
+			Http2Response: network.Http2Response{
+				RspStatusCode: uint16(endpoint.Status),
+				RspHeaders:    network.NewHttp2Headers(rspHeaders),
+				RspTrailers:   network.NewHttp2Headers(nil),
+				Http2ResponseBody: network.Http2ResponseBody{
+					RspBodyLength:  rspBodyLength,
+					RspBodySkipped: rspBodyLength > 0,
+				},
+			},
+			Http2Timing: network.NewHttp2Timing(reqStart, reqEnd, rspStart, rspEnd, true),
+			Http2FrameStats: network.Http2FrameStats{
+				FrameCount:       frameCount,
+				DataFrameCount:   dataFrames,
+				HeaderBlockCount: 2,
+				ClientSettings: network.NewHttp2Settings(map[string][]uint32{
+					"HEADER_TABLE_SIZE":    {4096},
+					"ENABLE_PUSH":          {0},
+					"INITIAL_WINDOW_SIZE":  {65535},
+					"MAX_HEADER_LIST_SIZE": {262144},
+				}),
+				ServerSettings: network.NewHttp2Settings(map[string][]uint32{
+					"HEADER_TABLE_SIZE":      {4096},
+					"INITIAL_WINDOW_SIZE":    {65535},
+					"MAX_CONCURRENT_STREAMS": {100},
+				}),
+			},
+			TcpFingerprint: network.TcpFingerprint{
+				ClientOS:        demoClientOSs[rng.Intn(len(demoClientOSs))],
+				ClientOSQuality: 0.62 + float64(rng.Intn(30))/100,
+				ClientSig:       demoClientSignatures[rng.Intn(len(demoClientSignatures))],
+				ServerOS:        demoServerOSs[rng.Intn(len(demoServerOSs))],
+				ServerOSQuality: 0.66 + float64(rng.Intn(28))/100,
+				ServerSig:       demoServerSignatures[rng.Intn(len(demoServerSignatures))],
+				MTU:             1460,
+			},
+			TagsMeta: network.TagsMeta{Tags: tags},
+		}
+		rows = append(rows, row)
+	}
+	return rows, nil
+}
+
 // selectHTTPTags 选中本条流量的标签：优先使用端点天然关联的标签，保证 1~4 个、去重且有序。
 func selectHTTPTags(rng *rand.Rand, endpointTags, tagNames []string) []string {
 	allowed := make(map[string]struct{}, len(tagNames))
@@ -2226,6 +2440,7 @@ func (p *Plan) counts() map[string]int {
 		"eventHits":           hits,
 		"skills":              len(p.Skills),
 		"httpTransports":      len(p.HTTP),
+		"http2Transports":     len(p.HTTP2),
 		"tcpTransports":       len(p.TCP),
 		"tcp6Transports":      len(p.TCP6),
 		"networkStacks":       len(p.Stacks),
@@ -2374,6 +2589,9 @@ func (p *Plan) Validate() error {
 		return err
 	}
 	if err := validateHTTPTransports(p.HTTP, tagNames); err != nil {
+		return err
+	}
+	if err := validateHTTP2Transports(p.HTTP2, tagNames); err != nil {
 		return err
 	}
 	if err := validateTCPTransports(p.TCP); err != nil {
@@ -3102,6 +3320,121 @@ func validateHTTPTransports(rows []*network.HttpTransport, tagNames map[string]s
 		if !json.Valid(row.Queries) {
 			return errors.Newf("HTTP transport %d query params are not valid JSON", i)
 		}
+	}
+	return nil
+}
+
+// validateHTTP2Transports 逐条校验明文 HTTP/2 流样例的字段自洽性。
+func validateHTTP2Transports(rows []*network.Http2Transport, tagNames map[string]struct{}) error {
+	if len(rows) == 0 {
+		return errors.New("HTTP/2 transport samples must not be empty")
+	}
+	for i, row := range rows {
+		if row == nil {
+			return errors.Newf("HTTP/2 transport %d is nil", i)
+		}
+		if row.Tenant == "" || row.Capture == "" || row.Version == "" {
+			return errors.Newf("HTTP/2 transport %d is missing tenant, capture or version", i)
+		}
+		if row.Timestamp.IsZero() || row.CreatedAt.IsZero() {
+			return errors.Newf("HTTP/2 transport %d is missing a timestamp", i)
+		}
+		if row.CreatedAt.Before(row.Timestamp) {
+			return errors.Newf("HTTP/2 transport %d created time is before capture time", i)
+		}
+		if row.Scheme != base.SchemeHTTP {
+			return errors.Newf("HTTP/2 transport %d must use the cleartext http scheme, got %q", i, row.Scheme)
+		}
+		if row.Authority == "" || !strings.HasPrefix(row.Path, "/") {
+			return errors.Newf("HTTP/2 transport %d is missing authority or has an invalid path", i)
+		}
+		parsed, err := url.Parse(row.URL)
+		if err != nil {
+			return errors.Newf("HTTP/2 transport %d has an invalid URL %q: %v", i, row.URL, err)
+		}
+		if parsed.Scheme != row.Scheme || parsed.Host != row.Authority || parsed.Path != row.Path {
+			return errors.Newf("HTTP/2 transport %d URL does not match scheme, authority or path", i)
+		}
+		if row.ServerPort != 80 && row.ServerPort != 8080 {
+			return errors.Newf("HTTP/2 transport %d server port %d is not 80 or 8080", i, row.ServerPort)
+		}
+		if !validHTTPMethod(row.Method) {
+			return errors.Newf("HTTP/2 transport %d has an invalid method %q", i, row.Method)
+		}
+		if row.StreamID == 0 || row.StreamID%2 == 0 {
+			return errors.Newf("HTTP/2 transport %d stream ID %d must be a positive odd number", i, row.StreamID)
+		}
+		if !row.ReqEndStream || !row.RspEndStream {
+			return errors.Newf("HTTP/2 transport %d request and response must end with END_STREAM", i)
+		}
+		if !row.TimingValid {
+			return errors.Newf("HTTP/2 transport %d has timing marked as invalid", i)
+		}
+		if row.ReqDurationMs < 0 || row.RspDurationMs < 0 || row.TTFBMs < 0 || row.DurationMs < 0 {
+			return errors.Newf("HTTP/2 transport %d has a negative duration field", i)
+		}
+		if row.RspStart.Before(row.ReqEnd) || row.RspEnd.Before(row.RspStart) {
+			return errors.Newf("HTTP/2 transport %d timing timestamps are out of order", i)
+		}
+		if _, ok := demoStatusTexts[int(row.RspStatusCode)]; !ok {
+			return errors.Newf("HTTP/2 transport %d status code %d is not in the demo mapping", i, row.RspStatusCode)
+		}
+		if len(row.TCPStreamID) != 16 {
+			return errors.Newf("HTTP/2 transport %d has an invalid stream ID length: %q", i, row.TCPStreamID)
+		}
+		if row.FrameCount == 0 || row.HeaderBlockCount < 2 || row.DataFrameCount > row.FrameCount {
+			return errors.Newf("HTTP/2 transport %d frame statistics are inconsistent", i)
+		}
+		if err := validateHTTP2HeaderPairs(row.ReqHeaders, "request", i); err != nil {
+			return err
+		}
+		if err := validateHTTP2HeaderPairs(row.RspHeaders, "response", i); err != nil {
+			return err
+		}
+		if !json.Valid([]byte(row.ClientSettings)) || !json.Valid([]byte(row.ServerSettings)) {
+			return errors.Newf("HTTP/2 transport %d settings are not valid JSON", i)
+		}
+		if !json.Valid(row.Queries) {
+			return errors.Newf("HTTP/2 transport %d query params are not valid JSON", i)
+		}
+		if row.ReqBodyLength > 0 && !row.ReqBodySkipped {
+			return errors.Newf("HTTP/2 transport %d request body must be marked skipped when not stored", i)
+		}
+		if row.RspBodyLength > 0 && !row.RspBodySkipped {
+			return errors.Newf("HTTP/2 transport %d response body must be marked skipped when not stored", i)
+		}
+		if row.ReqBody.Key() != "" || row.RspBody.Key() != "" || row.ReqBodyHash.Digest() != "" || row.RspBodyHash.Digest() != "" {
+			return errors.Newf("HTTP/2 transport %d must not carry body storage keys or digests", i)
+		}
+		if len(row.Tags) == 0 || len(row.Tags) > httpMaxTags {
+			return errors.Newf("HTTP/2 transport %d tag count %d is not within 1~%d", i, len(row.Tags), httpMaxTags)
+		}
+		for j, name := range row.Tags {
+			if j > 0 && row.Tags[j-1] >= name {
+				return errors.Newf("HTTP/2 transport %d tags are not deduplicated and sorted: %v", i, row.Tags)
+			}
+			if _, ok := tagNames[name]; !ok {
+				return errors.Newf("HTTP/2 transport %d uses tag %q that the rules do not produce", i, name)
+			}
+		}
+		if !row.ApiID.IsNil() || row.Api != "" || row.ApiConfidence != 0 || row.ApiBatch != 0 {
+			return errors.Newf("HTTP/2 transport %d API attribution fields must be empty", i)
+		}
+	}
+	return nil
+}
+
+// validateHTTP2HeaderPairs 校验 h2 头字段：明文必须是「名称 → 取值数组」映射且非空。
+func validateHTTP2HeaderPairs(field *serializer.Crypto, side string, index int) error {
+	if field == nil {
+		return errors.Newf("HTTP/2 transport %d is missing %s headers", index, side)
+	}
+	var headers map[string][]string
+	if err := json.Unmarshal(field.Value(), &headers); err != nil {
+		return errors.Newf("HTTP/2 transport %d %s headers are not a valid header map: %v", index, side, err)
+	}
+	if len(headers) == 0 {
+		return errors.Newf("HTTP/2 transport %d %s headers must not be empty", index, side)
 	}
 	return nil
 }

@@ -30,7 +30,7 @@
 | page | uint | - | min=1,max=100 | - | 1 |
 | pageSize | uint | - | oneof=10 20 50 100 | - | 10 |
 | queue | string | 是 | required | - | - |
-| state | string | 是 | required,oneof=pending active aggregating scheduled retry archived completed | - | - |
+| state | string | 是 | required,enum=pipelineTaskState | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |

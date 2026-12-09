@@ -127,65 +127,65 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| createdAt | views.createdAtInvitationListGetFilterByItem | 是 | required | - | - |
-| createdAtTime | views.createdAtTimeInvitationListGetFilterByItem | 是 | required | - | - |
-| createdAtDate | views.createdAtDateInvitationListGetFilterByItem | 是 | required | - | - |
-| updatedAt | views.updatedAtInvitationListGetFilterByItem | 是 | required | - | - |
+| createdAt | views.createdAtInvitationListGetFilterByItem | - | - | - | - |
+| createdAtTime | views.createdAtTimeInvitationListGetFilterByItem | - | - | - | - |
+| createdAtDate | views.createdAtDateInvitationListGetFilterByItem | - | - | - | - |
+| updatedAt | views.updatedAtInvitationListGetFilterByItem | - | - | - | - |
+| updatedAtTime | views.updatedAtTimeInvitationListGetFilterByItem | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| updatedAtTime | views.updatedAtTimeInvitationListGetFilterByItem | 是 | required | - | - |
-| updatedAtDate | views.updatedAtDateInvitationListGetFilterByItem | 是 | required | - | - |
+| updatedAtDate | views.updatedAtDateInvitationListGetFilterByItem | - | - | - | - |
 | groupName | views.groupNameInvitationListGetFilterByItem | - | - | - | - |
 | code | views.codeInvitationListGetFilterByItem | - | - | - | - |
+| expiresAt | views.expiresAtInvitationListGetFilterByItem | - | - | - | - |
+| usedAt | views.usedAtInvitationListGetFilterByItem | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| expiresAt | views.expiresAtInvitationListGetFilterByItem | 是 | required | - | - |
-| usedAt | views.usedAtInvitationListGetFilterByItem | 是 | required | - | - |
-| revokedAt | views.revokedAtInvitationListGetFilterByItem | 是 | required | - | - |
+| revokedAt | views.revokedAtInvitationListGetFilterByItem | - | - | - | - |
 
 ### filterBy.createdAt（views.createdAtInvitationListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.createdAtTime（views.createdAtTimeInvitationListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.createdAtDate（views.createdAtDateInvitationListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.updatedAt（views.updatedAtInvitationListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.updatedAtTime（views.updatedAtTimeInvitationListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.updatedAtDate（views.updatedAtDateInvitationListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.groupName（views.groupNameInvitationListGetFilterByItem）
 
@@ -206,21 +206,21 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.usedAt（views.usedAtInvitationListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.revokedAt（views.revokedAtInvitationListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ## 出参
 

@@ -1211,6 +1211,9 @@ other = "Skills"
 [cli.demo.count.http-transports]
 other = "HTTP transports"
 
+[cli.demo.count.http2-transports]
+other = "HTTP/2 transports"
+
 [cli.demo.count.tcp-transports]
 other = "TCP packets"
 
@@ -3762,3 +3765,113 @@ other = "HTTP/1.x"
 
 [enum.apiProtocol.http2]
 other = "HTTP/2"
+
+# Fingerprint tag statistics dimensions (owned by internal/models/tag)
+[enum.fingerprintDimension.fpTcpClientSig]
+other = "Client fingerprint signature"
+
+[enum.fingerprintDimension.fpTcpServerSig]
+other = "Server fingerprint signature"
+
+# Access key domains (owned by internal/pkg/auth)
+[enum.accessKeyDomain.web]
+other = "Management Web API"
+
+[enum.accessKeyDomain.reporter]
+other = "Capture Reporter Service"
+
+# Skill input field types (owned by internal/models/ai)
+[enum.skillInputFieldType.date]
+other = "Date"
+
+[enum.skillInputFieldType.number]
+other = "Number"
+
+[enum.skillInputFieldType.string]
+other = "Text"
+
+[enum.skillInputFieldType.enum]
+other = "Enum"
+
+[enum.skillInputFieldType.boolean]
+other = "Boolean"
+
+# Assistant thinking mode (owned by internal/pkg/llm)
+[enum.thinkingMode.on]
+other = "On"
+
+[enum.thinkingMode.off]
+other = "Off"
+
+# Master key sources (owned by internal/pkg/crypto/key)
+[enum.cryptoSource.config]
+other = "Configuration file"
+
+[enum.cryptoSource.kms]
+other = "KMS"
+
+# Redis connection types (owned by internal/pkg/redis)
+[enum.redisType.normal]
+other = "Standalone"
+
+[enum.redisType.sentinel]
+other = "Sentinel"
+
+# Token cookie SameSite policies (owned by internal/manager/config)
+[enum.cookieSameSite.lax]
+other = "Lax"
+
+[enum.cookieSameSite.strict]
+other = "Strict"
+
+# ETL task states (owned by internal/manager/views/etl)
+[enum.pipelineTaskState.pending]
+other = "Pending"
+
+[enum.pipelineTaskState.active]
+other = "Active"
+
+[enum.pipelineTaskState.aggregating]
+other = "Aggregating"
+
+[enum.pipelineTaskState.scheduled]
+other = "Scheduled"
+
+[enum.pipelineTaskState.retry]
+other = "Retry"
+
+[enum.pipelineTaskState.archived]
+other = "Archived"
+
+[enum.pipelineTaskState.completed]
+other = "Completed"
+
+[enum.pipelineDeletableTaskState.pending]
+other = "Pending"
+
+[enum.pipelineDeletableTaskState.aggregating]
+other = "Aggregating"
+
+[enum.pipelineDeletableTaskState.scheduled]
+other = "Scheduled"
+
+[enum.pipelineDeletableTaskState.retry]
+other = "Retry"
+
+[enum.pipelineDeletableTaskState.archived]
+other = "Archived"
+
+[enum.pipelineDeletableTaskState.completed]
+other = "Completed"
+
+[enum.pipelineRunnableTaskState.aggregating]
+other = "Aggregating"
+
+[enum.pipelineRunnableTaskState.scheduled]
+other = "Scheduled"
+
+[enum.pipelineRunnableTaskState.retry]
+other = "Retry"
+
+[enum.pipelineRunnableTaskState.archived]
+other = "Archived"
