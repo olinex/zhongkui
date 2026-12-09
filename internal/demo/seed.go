@@ -66,7 +66,7 @@ func Seed(ctx context.Context, deps Deps, p *Plan) (*Result, error) {
 
 	seed, err := writeCore(ctx, deps.Core, p, now)
 	if err != nil {
-		return nil, errors.Wrapf(err, "写入演示租户 %q 的 core 数据失败", p.Tenant)
+		return nil, errors.Wrapf(err, "failed to write core data for demo tenant %q", p.Tenant)
 	}
 	mergeCounts(result.Counts, seed.written)
 	for _, warning := range seed.warnings {
@@ -102,13 +102,13 @@ func Seed(ctx context.Context, deps Deps, p *Plan) (*Result, error) {
 // 计划自身的约束由 Plan.Validate 复核，避免调用方绕过规划阶段直接构造计划。
 func validateSeedInput(deps Deps, p *Plan) error {
 	if p == nil {
-		return errors.New("演示数据计划为空")
+		return errors.New("demo plan is empty")
 	}
 	if deps.Core == nil {
-		return errors.New("演示数据注入缺少 core 数据库连接")
+		return errors.New("demo seeding requires a core database connection")
 	}
 	if deps.Raw == nil {
-		return errors.New("演示数据注入缺少 raw 数据库连接")
+		return errors.New("demo seeding requires a raw database connection")
 	}
 	return p.Validate()
 }
@@ -117,10 +117,10 @@ func validateSeedInput(deps Deps, p *Plan) error {
 func ensureTenantAbsent(ctx context.Context, db *database.DB, tenant string) error {
 	var count int64
 	if err := db.WithContext(ctx).Model(&core.Tenant{}).Where("name = ?", tenant).Count(&count).Error; err != nil {
-		return errors.Wrapf(err, "查询租户 %q 是否已存在失败", tenant)
+		return errors.Wrapf(err, "failed to query whether tenant %q exists", tenant)
 	}
 	if count > 0 {
-		return errors.Newf("演示租户 %q 已存在，请先清理该租户后再注入", tenant)
+		return errors.Newf("demo tenant %q already exists, clean it before seeding", tenant)
 	}
 	return nil
 }
@@ -129,7 +129,7 @@ func ensureTenantAbsent(ctx context.Context, db *database.DB, tenant string) err
 func abortSeed(ctx context.Context, deps Deps, tenant string, cause error, message string) (*Result, error) {
 	wrapped := errors.Wrapf(cause, "%s", message)
 	if rbErr := rollbackSeed(ctx, deps, tenant); rbErr != nil {
-		return nil, errors.Join(wrapped, errors.Wrapf(rbErr, "回滚演示租户 %q 失败", tenant))
+		return nil, errors.Join(wrapped, errors.Wrapf(rbErr, "failed to roll back demo tenant %q", tenant))
 	}
 	return nil, wrapped
 }
@@ -193,7 +193,7 @@ func selfBuiltGroupNames(ctx context.Context, db *database.DB, tenant string) ([
 	names := make([]string, 0)
 	if err := db.WithContext(ctx).Model(&core.Group{}).Where("owner_tenant = ?", tenant).
 		Order("id ASC").Pluck("name", &names).Error; err != nil {
-		return nil, errors.Wrapf(err, "查询租户 %q 的自建用户组失败", tenant)
+		return nil, errors.Wrapf(err, "failed to query custom groups for tenant %q", tenant)
 	}
 	return names, nil
 }
@@ -206,12 +206,12 @@ func rollbackRBAC(deps Deps, tenant string, groupNames []string) error {
 	}
 	var errs []error
 	if _, err := deps.Enforcer.RemoveFilteredGroupingPolicy(2, tenant); err != nil {
-		errs = append(errs, errors.Wrapf(err, "撤销租户 %q 的成员关系失败", tenant))
+		errs = append(errs, errors.Wrapf(err, "failed to revoke memberships for tenant %q", tenant))
 	}
 	for _, name := range groupNames {
 		rows, err := deps.Enforcer.GetFilteredPolicy(0, core.GroupKey(tenant, name))
 		if err != nil {
-			errs = append(errs, errors.Wrapf(err, "查询用户组 %q 的权限行失败", name))
+			errs = append(errs, errors.Wrapf(err, "failed to query permission rows for group %q", name))
 			continue
 		}
 		for _, row := range rows {
@@ -220,7 +220,7 @@ func rollbackRBAC(deps Deps, tenant string, groupNames []string) error {
 				params = append(params, value)
 			}
 			if _, err := deps.Enforcer.RemovePolicy(params...); err != nil {
-				errs = append(errs, errors.Wrapf(err, "撤销用户组 %q 的权限行失败", name))
+				errs = append(errs, errors.Wrapf(err, "failed to revoke permission rows for group %q", name))
 			}
 		}
 	}
@@ -234,7 +234,7 @@ func rollbackEtcd(ctx context.Context, deps Deps, tenant string) error {
 	}
 	prefix := core.ReporterEtcdPrefix + tenant + "/"
 	if _, err := deps.Etcd.Delete(ctx, prefix, clientv3.WithPrefix()); err != nil {
-		return errors.Wrapf(err, "删除 etcd 前缀 %q 失败", prefix)
+		return errors.Wrapf(err, "failed to delete etcd prefix %q", prefix)
 	}
 	return nil
 }
@@ -244,16 +244,16 @@ func rollbackEtcd(ctx context.Context, deps Deps, tenant string) error {
 func rollbackCore(ctx context.Context, db *database.DB, tenant string) []error {
 	var errs []error
 	if err := db.WithContext(ctx).Exec("DELETE FROM users WHERE owner_tenant = ?", tenant).Error; err != nil {
-		errs = append(errs, errors.Wrapf(err, "删除租户 %q 的用户失败", tenant))
+		errs = append(errs, errors.Wrapf(err, "failed to delete users of tenant %q", tenant))
 	}
 	if err := db.WithContext(ctx).Where("owner_tenant = ?", tenant).Delete(&core.Group{}).Error; err != nil {
-		errs = append(errs, errors.Wrapf(err, "删除租户 %q 的用户组失败", tenant))
+		errs = append(errs, errors.Wrapf(err, "failed to delete groups of tenant %q", tenant))
 	}
 	if err := db.WithContext(ctx).Where("owner_tenant = ?", tenant).Delete(&core.Role{}).Error; err != nil {
-		errs = append(errs, errors.Wrapf(err, "删除租户 %q 的角色失败", tenant))
+		errs = append(errs, errors.Wrapf(err, "failed to delete roles of tenant %q", tenant))
 	}
 	if err := db.WithContext(ctx).Where("name = ?", tenant).Delete(&core.Tenant{}).Error; err != nil {
-		errs = append(errs, errors.Wrapf(err, "删除租户 %q 失败", tenant))
+		errs = append(errs, errors.Wrapf(err, "failed to delete tenant %q", tenant))
 	}
 	return errs
 }

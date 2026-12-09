@@ -32,6 +32,29 @@ zhongkui 根命令
 | --- | --- | --- |
 | `--timeout` | 1m0s | 清空数据库的超时时间 |
 
+### zki clear demo
+
+清理演示租户及其全部演示数据
+
+删除 demo- 前缀的演示租户及其全部演示数据（core 元数据、RBAC 策略、etcd 采集器配置与状态、raw 库流量样例），逐个租户清理后执行审计，存在残留或清理失败时以非零状态退出。仅处理 demo- 前缀的租户，不触碰其它业务租户；执行前需输入随机校验串二次确认，自动化/CI 可用 --yes 显式跳过该确认。
+
+示例：
+
+```bash
+  zki clear demo --tenant demo-poc
+  zki clear demo --all
+  zki clear demo --all --yes
+```
+
+参数：
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--all` | false | 清理全部 demo- 前缀的演示租户（与 --tenant 互斥） |
+| `--tenant` | - | 要清理的演示租户名（必须为 demo- 前缀，与 --all 互斥） |
+| `--timeout` | 10m0s | 清理演示数据的超时时间 |
+| `--yes` | false | 跳过随机串二次确认（仅用于自动化，仍只允许清理 demo- 前缀租户） |
+
 ### zki clear etcd
 
 清除 etcd 缓存（抓包器配置、水印、调度器配置）
@@ -208,6 +231,28 @@ zhongkui 根命令
 | --- | --- | --- |
 | `-f, --force` | false | 强制覆盖已存在的目标文件 |
 | `-o, --output` | config.toml | 配置文件输出路径 |
+
+### zki create demo
+
+创建演示租户并注入演示数据
+
+创建一个 demo- 前缀的演示租户，并注入用户、用户组与角色、访问密钥、采集器、通知渠道/目标/组、数据源、标签规则与事件、技能、周期计划、知识库与 AI 会话，以及 HTTP/TCP 流量与网络协议栈样例。租户名默认按当前时间生成；可选依赖（etcd、RBAC 引擎、AI 运行时）不可用时跳过对应能力并在结果中说明。已存在的租户不会被覆盖，请先执行 zki clear demo 清理。
+
+示例：
+
+```bash
+  zki create demo
+  zki create demo --tenant demo-poc --scale small --seed 42
+```
+
+参数：
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--scale` | medium | 演示数据规模：small、medium、large |
+| `--seed` | 0 | 随机种子（0 表示使用当前时间的纳秒值，实际使用的种子会随结果输出以便复现） |
+| `--tenant` | - | 演示租户名（必须为 demo- 前缀，只含小写字母、数字与连字符；未指定时按当前时间生成 demo-&lt;yyyyMMdd-HHmm>） |
+| `--timeout` | 10m0s | 注入演示数据的超时时间 |
 
 ### zki create docs
 

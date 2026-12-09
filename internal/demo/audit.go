@@ -50,7 +50,7 @@ var rbacResidueChecks = []rbacResidueCheck{
 //   - error: core 连接缺失或 core 侧统计失败（此时无法判定是否干净）
 func Audit(ctx context.Context, deps Deps, tenant string) ([]Residue, error) {
 	if deps.Core == nil {
-		return nil, errors.New("演示数据残留审计缺少 core 数据库连接")
+		return nil, errors.New("demo residue audit requires a core database connection")
 	}
 	ctx = ensureContext(ctx)
 	residues := make([]Residue, 0)
@@ -58,7 +58,7 @@ func Audit(ctx context.Context, deps Deps, tenant string) ([]Residue, error) {
 	for _, target := range coreTenantTables {
 		count, err := countTenantRows(ctx, deps.Core, target.table, target.column+" = ?", tenant)
 		if err != nil {
-			return nil, errors.Wrapf(err, "统计 core 表 %s 的残留行数失败", target.table)
+			return nil, errors.Wrapf(err, "failed to count residual rows in core table %s", target.table)
 		}
 		if count > 0 {
 			residues = append(residues, Residue{
@@ -72,7 +72,7 @@ func Audit(ctx context.Context, deps Deps, tenant string) ([]Residue, error) {
 	for _, check := range rbacResidueChecks {
 		count, err := countTenantRows(ctx, deps.Core, "rbac_policies", "ptype = ? AND "+check.column+" = ?", check.ptype, tenant)
 		if err != nil {
-			return nil, errors.Wrapf(err, "统计 rbac_policies 的 %s 残留行数失败", check.ptype)
+			return nil, errors.Wrapf(err, "failed to count residual %s rows in rbac_policies", check.ptype)
 		}
 		if count > 0 {
 			residues = append(residues, Residue{

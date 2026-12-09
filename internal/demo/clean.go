@@ -141,10 +141,10 @@ var coreDeleteSteps = []coreDeleteStep{
 //   - error: 参数非法、core 查询/删除失败或 RBAC 撤销失败
 func Cleanup(ctx context.Context, deps Deps, tenant string) (*CleanResult, error) {
 	if deps.Core == nil {
-		return nil, errors.New("演示数据清理缺少 core 数据库连接")
+		return nil, errors.New("demo cleanup requires a core database connection")
 	}
 	if !TenantNameValid(tenant) {
-		return nil, errors.Newf("拒绝清理租户 %q：仅允许 demo- 前缀、且只含小写字母、数字与连字符的演示租户", tenant)
+		return nil, errors.Newf("refusing to clean tenant %q: only demo- tenants with lowercase letters, digits and hyphens are allowed", tenant)
 	}
 	ctx = ensureContext(ctx)
 
@@ -159,7 +159,7 @@ func Cleanup(ctx context.Context, deps Deps, tenant string) (*CleanResult, error
 	}
 	removedPolicies, err := cleanupRBAC(deps, tenant, groupNames)
 	if err != nil {
-		return nil, errors.Wrapf(err, "撤销租户 %q 的 RBAC 策略失败", tenant)
+		return nil, errors.Wrapf(err, "failed to revoke RBAC policies for tenant %q", tenant)
 	}
 	if deps.Enforcer != nil {
 		result.Removed["rbac_policies"] = removedPolicies
@@ -193,7 +193,7 @@ func Cleanup(ctx context.Context, deps Deps, tenant string) (*CleanResult, error
 //   - error: 连接缺失或查询失败
 func ListDemoTenants(ctx context.Context, core *database.DB) ([]string, error) {
 	if core == nil {
-		return nil, errors.New("列出演示租户缺少 core 数据库连接")
+		return nil, errors.New("listing demo tenants requires a core database connection")
 	}
 	ctx = ensureContext(ctx)
 	names := make([]string, 0)
@@ -202,7 +202,7 @@ func ListDemoTenants(ctx context.Context, core *database.DB) ([]string, error) {
 		Where("name LIKE ?", demoTenantPrefix+"%").
 		Order("name ASC").
 		Pluck("name", &names).Error; err != nil {
-		return nil, errors.Wrapf(err, "查询 %q 前缀的租户失败", demoTenantPrefix)
+		return nil, errors.Wrapf(err, "failed to query tenants with prefix %q", demoTenantPrefix)
 	}
 	return names, nil
 }
@@ -229,17 +229,17 @@ func cleanupRBAC(deps Deps, tenant string, groupNames []string) (int, error) {
 	err := rbac.WithWriteLock(func() error {
 		grouping, err := deps.Enforcer.GetFilteredGroupingPolicy(2, tenant)
 		if err != nil {
-			return errors.Wrapf(err, "查询租户 %q 的成员关系失败", tenant)
+			return errors.Wrapf(err, "failed to query memberships for tenant %q", tenant)
 		}
 		if _, err := deps.Enforcer.RemoveFilteredGroupingPolicy(2, tenant); err != nil {
-			return errors.Wrapf(err, "撤销租户 %q 的成员关系失败", tenant)
+			return errors.Wrapf(err, "failed to revoke memberships for tenant %q", tenant)
 		}
 		removed += len(grouping)
 
 		for _, name := range groupNames {
 			rows, err := deps.Enforcer.GetFilteredPolicy(0, core.GroupKey(tenant, name))
 			if err != nil {
-				return errors.Wrapf(err, "查询用户组 %q 的权限行失败", name)
+				return errors.Wrapf(err, "failed to query permission rows for group %q", name)
 			}
 			for _, row := range rows {
 				params := make([]interface{}, 0, len(row))
@@ -248,7 +248,7 @@ func cleanupRBAC(deps Deps, tenant string, groupNames []string) (int, error) {
 				}
 				ok, err := deps.Enforcer.RemovePolicy(params...)
 				if err != nil {
-					return errors.Wrapf(err, "撤销用户组 %q 的权限行失败", name)
+					return errors.Wrapf(err, "failed to revoke permission rows for group %q", name)
 				}
 				if ok {
 					removed++
@@ -305,7 +305,7 @@ func cleanupCoreTables(ctx context.Context, db *database.DB, tenant string, resu
 	for _, step := range coreDeleteSteps {
 		affected := db.WithContext(ctx).Exec(step.statement, tenant)
 		if affected.Error != nil {
-			return errors.Wrapf(affected.Error, "清理租户 %q 的 %s 失败", tenant, step.key)
+			return errors.Wrapf(affected.Error, "failed to clean tenant %q: %s", tenant, step.key)
 		}
 		result.Removed[step.key] = int(affected.RowsAffected)
 	}
@@ -334,18 +334,18 @@ func cleanupAPITreeHead(ctx context.Context, db *database.DB, tenant string, res
 		Table("http_api_nodes_head").
 		Where("tenant = ? AND depth = ?", tenant, apiTenantNodeDepth).
 		Count(&tenantNodes).Error; err != nil {
-		return errors.Wrapf(err, "统计租户 %q 的 API 树节点数失败", tenant)
+		return errors.Wrapf(err, "failed to count API tree nodes for tenant %q", tenant)
 	}
 
 	nodes := db.WithContext(ctx).Exec("DELETE FROM http_api_nodes_head WHERE tenant = ?", tenant)
 	if nodes.Error != nil {
-		return errors.Wrapf(nodes.Error, "删除租户 %q 的 API 树节点失败", tenant)
+		return errors.Wrapf(nodes.Error, "failed to delete API tree nodes for tenant %q", tenant)
 	}
 	result.Removed["http_api_nodes_head"] = int(nodes.RowsAffected)
 
 	metas := db.WithContext(ctx).Exec("DELETE FROM http_api_meta_head WHERE tenant = ?", tenant)
 	if metas.Error != nil {
-		return errors.Wrapf(metas.Error, "删除租户 %q 的 API 元信息失败", tenant)
+		return errors.Wrapf(metas.Error, "failed to delete API metadata for tenant %q", tenant)
 	}
 	result.Removed["http_api_meta_head"] = int(metas.RowsAffected)
 
@@ -357,7 +357,7 @@ func cleanupAPITreeHead(ctx context.Context, db *database.DB, tenant string, res
 		"UPDATE http_api_nodes_head SET childs_count = GREATEST(childs_count - ?, 0) WHERE tenant = '' AND depth = ?",
 		tenantNodes, apiRootDepth,
 	).Error; err != nil {
-		return errors.Wrapf(err, "修正租户 %q 的 API 树根节点子节点计数失败", tenant)
+		return errors.Wrapf(err, "failed to fix child count of the API tree root for tenant %q", tenant)
 	}
 	return nil
 }

@@ -515,7 +515,7 @@ func ParseScale(s string) (Scale, error) {
 	case ScaleSmall, ScaleMedium, ScaleLarge:
 		return normalized, nil
 	default:
-		return "", errors.Newf("未知的演示数据规模 %q", s)
+		return "", errors.Newf("unknown demo data scale %q", s)
 	}
 }
 
@@ -539,21 +539,21 @@ func TenantNameValid(name string) bool {
 // validateDemoTenant 校验演示租户名与描述是否符合租户创建接口的约束。
 func validateDemoTenant(name, description string) error {
 	if !strings.HasPrefix(name, demoTenantPrefix) {
-		return errors.Newf("租户名 %q 必须以 %q 为前缀", name, demoTenantPrefix)
+		return errors.Newf("tenant name %q must use the %q prefix", name, demoTenantPrefix)
 	}
 	if len(name) == len(demoTenantPrefix) {
-		return errors.Newf("租户名 %q 在前缀后还需至少一个字符", name)
+		return errors.Newf("tenant name %q needs at least one character after the prefix", name)
 	}
 	// 演示租户名会被写进 etcd 键与 URL 路径，统一小写以免同一租户出现大小写两种写法
 	if name != strings.ToLower(name) {
-		return errors.Newf("租户名 %q 只能包含小写字母", name)
+		return errors.Newf("tenant name %q must contain lowercase letters only", name)
 	}
 	in := admin.TenantCreateIn{
 		TenantUpdateIn: admin.TenantUpdateIn{Description: description},
 		Name:           name,
 	}
 	if err := validator.Check(&in); err != nil {
-		return errors.Newf("租户名或描述不符合创建约束（%s）", validator.Describe(err))
+		return errors.Newf("tenant name or description violates creation constraints (%s)", validator.Describe(err))
 	}
 	return nil
 }
@@ -574,7 +574,7 @@ func BuildPlan(opts Options) (*Plan, error) {
 		tenant = GenerateTenantName(now)
 	}
 	if !TenantNameValid(tenant) {
-		return nil, errors.Newf("演示租户名 %q 不合法：必须 demo- 前缀且只含小写字母、数字与连字符", tenant)
+		return nil, errors.Newf("invalid demo tenant name %q: must use the demo- prefix and contain only lowercase letters, digits and hyphens", tenant)
 	}
 	shape := scaleShapes[scale]
 	rng := rand.New(rand.NewSource(opts.Seed))
@@ -1178,7 +1178,7 @@ func buildAIDocs(count int) []AIDocPlan {
 // buildAISessions 构造 AI 会话：每会话 4~8 条消息，用户与助手交替。
 func buildAISessions(count, userCount int) ([]AISessionPlan, error) {
 	if userCount == 0 {
-		return nil, errors.New("演示数据缺少用户，无法构造 AI 会话")
+		return nil, errors.New("demo data has no users, cannot build AI sessions")
 	}
 	sessions := make([]AISessionPlan, 0, count)
 	for i := 0; i < count; i++ {
@@ -1314,7 +1314,7 @@ func demoTimestamps(rng *rand.Rand, now time.Time, count int) []time.Time {
 // buildHTTPTransports 构造 HTTP 传输样例，字段严格自洽。
 func buildHTTPTransports(count int, tenant string, capturers []CapturerPlan, tagNames []string, rng *rand.Rand, now time.Time) ([]*network.HttpTransport, error) {
 	if len(capturers) == 0 {
-		return nil, errors.New("演示数据缺少采集器，无法构造 HTTP 传输样例")
+		return nil, errors.New("demo data has no capturers, cannot build HTTP transport samples")
 	}
 	sessions := make([]serializer.HexUUID, len(capturers))
 	for i, capturer := range capturers {
@@ -1346,7 +1346,7 @@ func buildHTTPTransports(count int, tenant string, capturers []CapturerPlan, tag
 		}
 		host := endpoint.Host
 		if host == "" {
-			return nil, errors.Newf("第 %d 个演示端点缺少主机名", i)
+			return nil, errors.Newf("demo endpoint %d is missing a host name", i)
 		}
 		scheme := endpoint.Scheme
 		if scheme == "" {
@@ -2301,7 +2301,7 @@ func clip(s string, max int) string {
 // Validate 校验计划的真实性与合法性约束。
 func (p *Plan) Validate() error {
 	if p == nil {
-		return errors.New("演示数据计划为空")
+		return errors.New("demo plan is empty")
 	}
 	if err := validateDemoTenant(p.Tenant, p.Description); err != nil {
 		return err
@@ -2389,10 +2389,10 @@ func (p *Plan) Validate() error {
 	for key, want := range expected {
 		got, ok := p.Counts[key]
 		if !ok {
-			return errors.Newf("统计键 %q 缺失", key)
+			return errors.Newf("missing count key %q", key)
 		}
 		if got != want {
-			return errors.Newf("统计键 %q 不一致：Counts=%d，实际=%d", key, got, want)
+			return errors.Newf("count key %q mismatch: Counts=%d, actual=%d", key, got, want)
 		}
 	}
 	return nil
@@ -2404,7 +2404,7 @@ func (p *Plan) Validate() error {
 // Unicode 字母约束、邮箱格式、强密码规则），避免演示数据出现接口无法创建的账号。
 func validateUsers(users []UserPlan) error {
 	if len(users) == 0 {
-		return errors.New("演示用户不能为空")
+		return errors.New("demo users must not be empty")
 	}
 	usernames := make(map[string]struct{}, len(users))
 	emails := make(map[string]struct{}, len(users))
@@ -2414,14 +2414,14 @@ func validateUsers(users []UserPlan) error {
 			UserPasswordLoginIn: user.UserPasswordLoginIn{Username: u.Username, Password: u.Password},
 		}
 		if err := validator.Check(&in); err != nil {
-			return errors.Newf("第 %d 个用户不符合注册约束（%s）", i, validator.Describe(err))
+			return errors.Newf("user %d violates registration constraints (%s)", i, validator.Describe(err))
 		}
 		if _, ok := usernames[u.Username]; ok {
-			return errors.Newf("用户名 %q 重复", u.Username)
+			return errors.Newf("duplicate username %q", u.Username)
 		}
 		usernames[u.Username] = struct{}{}
 		if _, ok := emails[u.Email]; ok {
-			return errors.Newf("用户邮箱 %q 重复", u.Email)
+			return errors.Newf("duplicate user email %q", u.Email)
 		}
 		emails[u.Email] = struct{}{}
 	}
@@ -2437,14 +2437,14 @@ func validateRoles(roles []RolePlan, names map[string]struct{}) error {
 	}
 	for i, role := range roles {
 		if role.Name == "" {
-			return errors.Newf("第 %d 个角色名称为空", i)
+			return errors.Newf("role %d has an empty name", i)
 		}
 		if _, ok := names[role.Name]; ok {
-			return errors.Newf("角色名 %q 重复", role.Name)
+			return errors.Newf("duplicate role name %q", role.Name)
 		}
 		names[role.Name] = struct{}{}
 		if _, ok := allowedClone[role.CloneFrom]; !ok {
-			return errors.Newf("角色 %q 的克隆来源 %q 不合法：仅支持 tenant-ops / tenant-operation / tenant-report-reader", role.Name, role.CloneFrom)
+			return errors.Newf("role %q has invalid clone source %q: only tenant-ops / tenant-operation / tenant-report-reader are supported", role.Name, role.CloneFrom)
 		}
 	}
 	return nil
@@ -2454,18 +2454,18 @@ func validateRoles(roles []RolePlan, names map[string]struct{}) error {
 func validateGroups(groups []GroupPlan, roleNames, names map[string]struct{}) error {
 	for i, group := range groups {
 		if group.Name == "" {
-			return errors.Newf("第 %d 个用户组名称为空", i)
+			return errors.Newf("group %d has an empty name", i)
 		}
 		if _, ok := names[group.Name]; ok {
-			return errors.Newf("用户组名 %q 重复", group.Name)
+			return errors.Newf("duplicate group name %q", group.Name)
 		}
 		names[group.Name] = struct{}{}
 		if len(group.RoleNames) == 0 {
-			return errors.Newf("用户组 %q 未关联任何角色", group.Name)
+			return errors.Newf("group %q has no roles", group.Name)
 		}
 		for _, roleName := range group.RoleNames {
 			if _, ok := roleNames[roleName]; !ok {
-				return errors.Newf("用户组 %q 引用了不存在的角色 %q", group.Name, roleName)
+				return errors.Newf("group %q references unknown role %q", group.Name, roleName)
 			}
 		}
 	}
@@ -2481,27 +2481,27 @@ func validateMemberships(memberships []MembershipPlan, userCount int, groupNames
 	covered := make(map[string]struct{}, len(shared))
 	for i, membership := range memberships {
 		if membership.UserIndex < 0 || membership.UserIndex >= userCount {
-			return errors.Newf("第 %d 条成员关系的用户下标 %d 越界", i, membership.UserIndex)
+			return errors.Newf("membership %d has out-of-range user index %d", i, membership.UserIndex)
 		}
 		if membership.GroupName == "" {
-			return errors.Newf("第 %d 条成员关系的用户组名称为空", i)
+			return errors.Newf("membership %d has an empty group name", i)
 		}
 		switch membership.GroupOwner {
 		case "*":
 			if _, ok := shared[membership.GroupName]; !ok {
-				return errors.Newf("第 %d 条成员关系引用了未知共享组 %q", i, membership.GroupName)
+				return errors.Newf("membership %d references unknown shared group %q", i, membership.GroupName)
 			}
 			covered[membership.GroupName] = struct{}{}
 		case tenant:
 			if _, ok := groupNames[membership.GroupName]; !ok {
-				return errors.Newf("第 %d 条成员关系引用了不存在的自建组 %q", i, membership.GroupName)
+				return errors.Newf("membership %d references unknown custom group %q", i, membership.GroupName)
 			}
 		default:
-			return errors.Newf("第 %d 条成员关系的组归属 %q 不合法：仅支持 * 或 %q", i, membership.GroupOwner, tenant)
+			return errors.Newf("membership %d has invalid group owner %q: only * or %q are supported", i, membership.GroupOwner, tenant)
 		}
 	}
 	if len(covered) < 3 {
-		return errors.Newf("成员关系仅覆盖 %d 个共享内置组，至少需要 3 个", len(covered))
+		return errors.Newf("memberships cover only %d shared builtin groups, at least 3 are required", len(covered))
 	}
 	return nil
 }
@@ -2509,23 +2509,23 @@ func validateMemberships(memberships []MembershipPlan, userCount int, groupNames
 // validateAccessKeys 校验访问密钥的用户下标、领域、描述与三态覆盖。
 func validateAccessKeys(keys []AccessKeyPlan, userCount int) error {
 	if len(keys) == 0 {
-		return errors.New("访问密钥不能为空")
+		return errors.New("access keys must not be empty")
 	}
 	hasEnabled, hasDisabled, hasExpired := false, false, false
 	for i, key := range keys {
 		if key.UserIndex < 0 || key.UserIndex >= userCount {
-			return errors.Newf("第 %d 把访问密钥的用户下标 %d 越界", i, key.UserIndex)
+			return errors.Newf("access key %d has out-of-range user index %d", i, key.UserIndex)
 		}
 		if len(key.Domains) == 0 {
-			return errors.Newf("第 %d 把访问密钥未指定领域", i)
+			return errors.Newf("access key %d has no domains", i)
 		}
 		for _, domain := range key.Domains {
 			if domain != auth.DomainWeb && domain != auth.DomainReporter {
-				return errors.Newf("第 %d 把访问密钥的领域 %q 不合法：仅支持 web / reporter", i, domain)
+				return errors.Newf("access key %d has invalid domain %q: only web / reporter are supported", i, domain)
 			}
 		}
 		if utf8.RuneCountInString(key.Description) < 6 {
-			return errors.Newf("第 %d 把访问密钥的描述过短：%q", i, key.Description)
+			return errors.Newf("access key %d has a too-short description: %q", i, key.Description)
 		}
 		switch {
 		case key.Expired:
@@ -2537,7 +2537,7 @@ func validateAccessKeys(keys []AccessKeyPlan, userCount int) error {
 		}
 	}
 	if !hasEnabled || !hasDisabled || !hasExpired {
-		return errors.New("访问密钥未覆盖 enabled / disabled / expired 三态")
+		return errors.New("access keys do not cover all enabled / disabled / expired states")
 	}
 	return nil
 }
@@ -2545,25 +2545,25 @@ func validateAccessKeys(keys []AccessKeyPlan, userCount int) error {
 // validateCapturers 校验采集器字段与状态时间。
 func validateCapturers(capturers []CapturerPlan) error {
 	if len(capturers) == 0 {
-		return errors.New("采集器不能为空")
+		return errors.New("capturers must not be empty")
 	}
 	names := make(map[string]struct{}, len(capturers))
 	for i, capturer := range capturers {
 		if capturer.Name == "" || capturer.Version == "" || capturer.Device == "" {
-			return errors.Newf("第 %d 个采集器的名称/版本/网卡不能为空", i)
+			return errors.Newf("capturer %d must have a name, version and device", i)
 		}
 		if _, ok := names[capturer.Name]; ok {
-			return errors.Newf("采集器名称 %q 重复", capturer.Name)
+			return errors.Newf("duplicate capturer name %q", capturer.Name)
 		}
 		names[capturer.Name] = struct{}{}
 		if capturer.SnapLen == 0 {
-			return errors.Newf("采集器 %q 的快照长度不能为 0", capturer.Name)
+			return errors.Newf("capturer %q snapshot length must not be 0", capturer.Name)
 		}
 		if capturer.Timeout < 5*time.Second || capturer.Timeout > 30*time.Second {
-			return errors.Newf("采集器 %q 的超时 %s 不在 5~30s 之间", capturer.Name, capturer.Timeout)
+			return errors.Newf("capturer %q timeout %s is not within 5~30s", capturer.Name, capturer.Timeout)
 		}
 		if _, err := serializer.HexUUIDv4FromString(capturer.SessionID); err != nil {
-			return errors.Newf("采集器 %q 的会话 ID 非法：%s", capturer.Name, capturer.SessionID)
+			return errors.Newf("capturer %q has an invalid session ID: %s", capturer.Name, capturer.SessionID)
 		}
 	}
 	return nil
@@ -2572,20 +2572,20 @@ func validateCapturers(capturers []CapturerPlan) error {
 // validateChannels 校验渠道名称唯一、类型合法，并输出名称到类型的映射。
 func validateChannels(channels []ChannelPlan, types map[string]string) error {
 	if len(channels) == 0 {
-		return errors.New("通知渠道不能为空")
+		return errors.New("notification channels must not be empty")
 	}
 	for i, channel := range channels {
 		if channel.Name == "" {
-			return errors.Newf("第 %d 个通知渠道名称为空", i)
+			return errors.Newf("notification channel %d has an empty name", i)
 		}
 		if _, ok := types[channel.Name]; ok {
-			return errors.Newf("通知渠道名 %q 重复", channel.Name)
+			return errors.Newf("duplicate notification channel name %q", channel.Name)
 		}
 		if channel.Type != "email" && channel.Type != "webhook" {
-			return errors.Newf("通知渠道 %q 的类型 %q 不合法", channel.Name, channel.Type)
+			return errors.Newf("notification channel %q has an invalid type %q", channel.Name, channel.Type)
 		}
 		if !json.Valid([]byte(channel.ConfigJSON)) {
-			return errors.Newf("通知渠道 %q 的配置不是合法 JSON", channel.Name)
+			return errors.Newf("notification channel %q config is not valid JSON", channel.Name)
 		}
 		types[channel.Name] = channel.Type
 	}
@@ -2595,25 +2595,25 @@ func validateChannels(channels []ChannelPlan, types map[string]string) error {
 // validateTargets 校验通知目标名称、渠道引用与类型一致性。
 func validateTargets(targets []TargetPlan, channelTypes map[string]string, names map[string]struct{}) error {
 	if len(targets) == 0 {
-		return errors.New("通知目标不能为空")
+		return errors.New("notification targets must not be empty")
 	}
 	for i, target := range targets {
 		if target.Name == "" {
-			return errors.Newf("第 %d 个通知目标名称为空", i)
+			return errors.Newf("notification target %d has an empty name", i)
 		}
 		if _, ok := names[target.Name]; ok {
-			return errors.Newf("通知目标名 %q 重复", target.Name)
+			return errors.Newf("duplicate notification target name %q", target.Name)
 		}
 		names[target.Name] = struct{}{}
 		channelType, ok := channelTypes[target.ChannelName]
 		if !ok {
-			return errors.Newf("通知目标 %q 引用了不存在的渠道 %q", target.Name, target.ChannelName)
+			return errors.Newf("notification target %q references unknown channel %q", target.Name, target.ChannelName)
 		}
 		if channelType != target.Type {
-			return errors.Newf("通知目标 %q 的类型 %q 与渠道类型 %q 不一致", target.Name, target.Type, channelType)
+			return errors.Newf("notification target %q type %q does not match channel type %q", target.Name, target.Type, channelType)
 		}
 		if !json.Valid([]byte(target.ConfigJSON)) {
-			return errors.Newf("通知目标 %q 的配置不是合法 JSON", target.Name)
+			return errors.Newf("notification target %q config is not valid JSON", target.Name)
 		}
 	}
 	return nil
@@ -2622,31 +2622,31 @@ func validateTargets(targets []TargetPlan, channelTypes map[string]string, names
 // validateTargetGroups 校验目标组名称、默认组唯一与目标引用。
 func validateTargetGroups(groups []TargetGroupPlan, targetNames, names map[string]struct{}) error {
 	if len(groups) == 0 {
-		return errors.New("通知目标组不能为空")
+		return errors.New("notification target groups must not be empty")
 	}
 	defaultCount := 0
 	for i, group := range groups {
 		if group.Name == "" {
-			return errors.Newf("第 %d 个通知目标组名称为空", i)
+			return errors.Newf("notification target group %d has an empty name", i)
 		}
 		if _, ok := names[group.Name]; ok {
-			return errors.Newf("通知目标组名 %q 重复", group.Name)
+			return errors.Newf("duplicate notification target group name %q", group.Name)
 		}
 		names[group.Name] = struct{}{}
 		if group.IsDefault {
 			defaultCount++
 		}
 		if len(group.TargetNames) == 0 {
-			return errors.Newf("通知目标组 %q 未包含任何目标", group.Name)
+			return errors.Newf("notification target group %q contains no targets", group.Name)
 		}
 		for _, targetName := range group.TargetNames {
 			if _, ok := targetNames[targetName]; !ok {
-				return errors.Newf("通知目标组 %q 引用了不存在的目标 %q", group.Name, targetName)
+				return errors.Newf("notification target group %q references unknown target %q", group.Name, targetName)
 			}
 		}
 	}
 	if defaultCount != 1 {
-		return errors.Newf("通知目标组必须恰好有一个默认组，当前为 %d 个", defaultCount)
+		return errors.Newf("exactly one default notification target group is required, got %d", defaultCount)
 	}
 	return nil
 }
@@ -2654,25 +2654,25 @@ func validateTargetGroups(groups []TargetGroupPlan, targetNames, names map[strin
 // validateDatasources 校验数据源名称、类型与配置结构。
 func validateDatasources(sources []DatasourcePlan) error {
 	if len(sources) == 0 {
-		return errors.New("数据源不能为空")
+		return errors.New("datasources must not be empty")
 	}
 	names := make(map[string]struct{}, len(sources))
 	for i, source := range sources {
 		if source.Name == "" {
-			return errors.Newf("第 %d 个数据源名称为空", i)
+			return errors.Newf("datasource %d has an empty name", i)
 		}
 		if _, ok := names[source.Name]; ok {
-			return errors.Newf("数据源名 %q 重复", source.Name)
+			return errors.Newf("duplicate datasource name %q", source.Name)
 		}
 		names[source.Name] = struct{}{}
 		if source.Type != "redis" && source.Type != "mysql" {
-			return errors.Newf("数据源 %q 的类型 %q 不合法", source.Name, source.Type)
+			return errors.Newf("datasource %q has an invalid type %q", source.Name, source.Type)
 		}
 		if !json.Valid([]byte(source.ConfigJSON)) {
-			return errors.Newf("数据源 %q 的配置不是合法 JSON", source.Name)
+			return errors.Newf("datasource %q config is not valid JSON", source.Name)
 		}
 		if source.Description == "" {
-			return errors.Newf("数据源 %q 缺少描述", source.Name)
+			return errors.Newf("datasource %q is missing a description", source.Name)
 		}
 	}
 	return nil
@@ -2681,26 +2681,26 @@ func validateDatasources(sources []DatasourcePlan) error {
 // validateTagRules 校验标签规则名称唯一、Rego 合法（包名 zki 且产出 tags）。
 func validateTagRules(rules []TagRulePlan, tagNames map[string]struct{}) error {
 	if len(rules) == 0 {
-		return errors.New("标签规则不能为空")
+		return errors.New("tag rules must not be empty")
 	}
 	names := make(map[string]struct{}, len(rules))
 	for i, rule := range rules {
 		if rule.Name == "" {
-			return errors.Newf("第 %d 条标签规则名称为空", i)
+			return errors.Newf("tag rule %d has an empty name", i)
 		}
 		if _, ok := names[rule.Name]; ok {
-			return errors.Newf("标签规则名 %q 重复", rule.Name)
+			return errors.Newf("duplicate tag rule name %q", rule.Name)
 		}
 		names[rule.Name] = struct{}{}
 		if err := tagengine.ValidateRego(rule.Rego); err != nil {
-			return errors.Newf("标签规则 %q 的 Rego 非法：%v", rule.Name, err)
+			return errors.Newf("tag rule %q has invalid Rego: %v", rule.Name, err)
 		}
 		for _, name := range tagsOfRego(rule.Rego) {
 			tagNames[name] = struct{}{}
 		}
 	}
 	if len(tagNames) == 0 {
-		return errors.New("标签规则未产出任何标签")
+		return errors.New("tag rules produce no tags")
 	}
 	return nil
 }
@@ -2708,19 +2708,19 @@ func validateTagRules(rules []TagRulePlan, tagNames map[string]struct{}) error {
 // validateTagSamples 校验样例名称唯一、模型一致且输入为合法 JSON。
 func validateTagSamples(samples []TagSamplePlan) error {
 	if len(samples) == 0 {
-		return errors.New("标签样例不能为空")
+		return errors.New("tag samples must not be empty")
 	}
 	names := make(map[string]struct{}, len(samples))
 	for i, sample := range samples {
 		if sample.Name == "" {
-			return errors.Newf("第 %d 个标签样例名称为空", i)
+			return errors.Newf("tag sample %d has an empty name", i)
 		}
 		if _, ok := names[sample.Name]; ok {
-			return errors.Newf("标签样例名 %q 重复", sample.Name)
+			return errors.Newf("duplicate tag sample name %q", sample.Name)
 		}
 		names[sample.Name] = struct{}{}
 		if !json.Valid([]byte(sample.InputJSON)) {
-			return errors.Newf("标签样例 %q 的输入不是合法 JSON", sample.Name)
+			return errors.Newf("tag sample %q input is not valid JSON", sample.Name)
 		}
 	}
 	return nil
@@ -2729,46 +2729,46 @@ func validateTagSamples(samples []TagSamplePlan) error {
 // validateEventRules 校验事件规则名称、窗口、阈值、表达式标签与通知组引用。
 func validateEventRules(rules []EventRulePlan, tagNames, groupNames map[string]struct{}) error {
 	if len(rules) == 0 {
-		return errors.New("事件规则不能为空")
+		return errors.New("event rules must not be empty")
 	}
 	names := make(map[string]struct{}, len(rules))
 	for i, rule := range rules {
 		if rule.Name == "" {
-			return errors.Newf("第 %d 条事件规则名称为空", i)
+			return errors.Newf("event rule %d has an empty name", i)
 		}
 		if _, ok := names[rule.Name]; ok {
-			return errors.Newf("事件规则名 %q 重复", rule.Name)
+			return errors.Newf("duplicate event rule name %q", rule.Name)
 		}
 		names[rule.Name] = struct{}{}
 		if _, ok := groupNames[rule.TargetGroupName]; !ok {
-			return errors.Newf("事件规则 %q 引用了不存在的通知组 %q", rule.Name, rule.TargetGroupName)
+			return errors.Newf("event rule %q references unknown notification group %q", rule.Name, rule.TargetGroupName)
 		}
 		if rule.SuppressWindow < 0 {
-			return errors.Newf("事件规则 %q 的抑制窗口为负", rule.Name)
+			return errors.Newf("event rule %q has a negative suppression window", rule.Name)
 		}
 		if len(rule.Conditions) == 0 || len(rule.Conditions) > 2 {
-			return errors.Newf("事件规则 %q 的条件数量 %d 不在 1~2 之间", rule.Name, len(rule.Conditions))
+			return errors.Newf("event rule %q has %d conditions, not within 1~2", rule.Name, len(rule.Conditions))
 		}
 		for j, condition := range rule.Conditions {
 			if condition.Name == "" {
-				return errors.Newf("事件规则 %q 的第 %d 个条件名称为空", rule.Name, j)
+				return errors.Newf("event rule %q condition %d has an empty name", rule.Name, j)
 			}
 			if condition.Model != httpTransportModelKey {
-				return errors.Newf("事件规则 %q 的第 %d 个条件模型 %q 不合法", rule.Name, j, condition.Model)
+				return errors.Newf("event rule %q condition %d has an invalid model %q", rule.Name, j, condition.Model)
 			}
 			if condition.Window <= 0 {
-				return errors.Newf("事件规则 %q 的第 %d 个条件窗口必须为正", rule.Name, j)
+				return errors.Newf("event rule %q condition %d window must be positive", rule.Name, j)
 			}
 			if condition.Threshold <= 0 {
-				return errors.Newf("事件规则 %q 的第 %d 个条件阈值必须为正", rule.Name, j)
+				return errors.Newf("event rule %q condition %d threshold must be positive", rule.Name, j)
 			}
 			exprTags, err := expressionTags(condition.Expression)
 			if err != nil {
-				return errors.Newf("事件规则 %q 的第 %d 个条件表达式 %q 非法：%v", rule.Name, j, condition.Expression, err)
+				return errors.Newf("event rule %q condition %d has invalid expression %q: %v", rule.Name, j, condition.Expression, err)
 			}
 			for _, name := range exprTags {
 				if _, ok := tagNames[name]; !ok {
-					return errors.Newf("事件规则 %q 的第 %d 个条件引用了规则不会产出的标签 %q", rule.Name, j, name)
+					return errors.Newf("event rule %q condition %d references tag %q that the rules do not produce", rule.Name, j, name)
 				}
 			}
 		}
@@ -2811,30 +2811,30 @@ func expressionTags(expression string) ([]string, error) {
 // validateEventRecords 校验事件记录的规则下标、状态与命中明细。
 func validateEventRecords(records []EventRecordPlan, rules []EventRulePlan) error {
 	if len(records) == 0 {
-		return errors.New("事件记录不能为空")
+		return errors.New("event records must not be empty")
 	}
 	for i, record := range records {
 		if record.RuleIndex < 0 || record.RuleIndex >= len(rules) {
-			return errors.Newf("第 %d 条事件记录的规则下标 %d 越界", i, record.RuleIndex)
+			return errors.Newf("event record %d has out-of-range rule index %d", i, record.RuleIndex)
 		}
 		switch record.Status {
 		case tag.EventStatusPending, tag.EventStatusAlerting, tag.EventStatusSuppressed, tag.EventStatusClosed:
 		default:
-			return errors.Newf("第 %d 条事件记录的状态 %q 不合法", i, record.Status)
+			return errors.Newf("event record %d has an invalid status %q", i, record.Status)
 		}
 		if len(record.Hits) == 0 {
-			return errors.Newf("第 %d 条事件记录缺少命中明细", i)
+			return errors.Newf("event record %d is missing hit details", i)
 		}
 		rule := rules[record.RuleIndex]
 		for j, hit := range record.Hits {
 			if hit.ConditionIndex < 0 || hit.ConditionIndex >= len(rule.Conditions) {
-				return errors.Newf("第 %d 条事件记录的第 %d 条命中条件下标 %d 越界", i, j, hit.ConditionIndex)
+				return errors.Newf("event record %d hit %d has out-of-range condition index %d", i, j, hit.ConditionIndex)
 			}
 			if hit.Count < 0 {
-				return errors.Newf("第 %d 条事件记录的第 %d 条命中次数为负", i, j)
+				return errors.Newf("event record %d hit %d has a negative count", i, j)
 			}
 			if record.Status != tag.EventStatusSuppressed && hit.Count < int64(rule.Conditions[hit.ConditionIndex].Threshold) {
-				return errors.Newf("第 %d 条事件记录的第 %d 条命中次数 %d 低于阈值 %d", i, j, hit.Count, rule.Conditions[hit.ConditionIndex].Threshold)
+				return errors.Newf("event record %d hit %d count %d is below threshold %d", i, j, hit.Count, rule.Conditions[hit.ConditionIndex].Threshold)
 			}
 		}
 	}
@@ -2844,35 +2844,35 @@ func validateEventRecords(records []EventRecordPlan, rules []EventRulePlan) erro
 // validateNotificationRecords 校验通知记录的状态与引用完整性。
 func validateNotificationRecords(records []NotificationRecordPlan, eventRecords []EventRecordPlan, targetNames map[string]struct{}, channelTypes map[string]string) error {
 	if len(records) == 0 {
-		return errors.New("通知记录不能为空")
+		return errors.New("notification records must not be empty")
 	}
 	for i, record := range records {
 		if record.EventRecordIndex < -1 || record.EventRecordIndex >= len(eventRecords) {
-			return errors.Newf("第 %d 条通知记录的事件下标 %d 越界", i, record.EventRecordIndex)
+			return errors.Newf("notification record %d has out-of-range event index %d", i, record.EventRecordIndex)
 		}
 		if _, ok := targetNames[record.TargetName]; !ok {
-			return errors.Newf("第 %d 条通知记录引用了不存在的目标 %q", i, record.TargetName)
+			return errors.Newf("notification record %d references unknown target %q", i, record.TargetName)
 		}
 		channelType, ok := channelTypes[record.ChannelName]
 		if !ok {
-			return errors.Newf("第 %d 条通知记录引用了不存在的渠道 %q", i, record.ChannelName)
+			return errors.Newf("notification record %d references unknown channel %q", i, record.ChannelName)
 		}
 		if channelType != record.ChannelType {
-			return errors.Newf("第 %d 条通知记录的渠道类型 %q 与渠道 %q 的类型 %q 不一致", i, record.ChannelType, record.ChannelName, channelType)
+			return errors.Newf("notification record %d channel type %q does not match type %q of channel %q", i, record.ChannelType, record.ChannelName, channelType)
 		}
 		switch record.Status {
 		case "pending", "success", "failed":
 		default:
-			return errors.Newf("第 %d 条通知记录的状态 %q 不合法", i, record.Status)
+			return errors.Newf("notification record %d has an invalid status %q", i, record.Status)
 		}
 		if !json.Valid([]byte(record.Payload)) {
-			return errors.Newf("第 %d 条通知记录的负载不是合法 JSON", i)
+			return errors.Newf("notification record %d payload is not valid JSON", i)
 		}
 		if record.Status == "failed" && record.Err == "" {
-			return errors.Newf("第 %d 条通知记录为失败状态但缺少错误原因", i)
+			return errors.Newf("notification record %d is failed but has no error reason", i)
 		}
 		if record.CreatedOffset < 0 || record.NotifiedOffset < 0 {
-			return errors.Newf("第 %d 条通知记录的时间偏移不能为负", i)
+			return errors.Newf("notification record %d time offset must not be negative", i)
 		}
 	}
 	return nil
@@ -2881,26 +2881,26 @@ func validateNotificationRecords(records []NotificationRecordPlan, eventRecords 
 // validateSkills 校验技能名称唯一并输出名称到可周期执行的映射。
 func validateSkills(skills []SkillPlan, names map[string]bool) error {
 	if len(skills) == 0 {
-		return errors.New("技能不能为空")
+		return errors.New("skills must not be empty")
 	}
 	periodic := false
 	for i, skill := range skills {
 		if skill.Name == "" {
-			return errors.Newf("第 %d 个技能名称为空", i)
+			return errors.Newf("skill %d has an empty name", i)
 		}
 		if _, ok := names[skill.Name]; ok {
-			return errors.Newf("技能名 %q 重复", skill.Name)
+			return errors.Newf("duplicate skill name %q", skill.Name)
 		}
 		names[skill.Name] = skill.PeriodicCapable
 		if skill.Content == "" {
-			return errors.Newf("技能 %q 的内容不能为空", skill.Name)
+			return errors.Newf("skill %q content must not be empty", skill.Name)
 		}
 		if skill.PeriodicCapable {
 			periodic = true
 		}
 	}
 	if !periodic {
-		return errors.New("至少需要一个可周期执行的技能")
+		return errors.New("at least one periodic-capable skill is required")
 	}
 	return nil
 }
@@ -2908,24 +2908,24 @@ func validateSkills(skills []SkillPlan, names map[string]bool) error {
 // validatePeriodicPlans 校验周期计划引用与保留天数。
 func validatePeriodicPlans(plans []PeriodicPlanPlan, skills map[string]bool) error {
 	if len(plans) == 0 {
-		return errors.New("周期计划不能为空")
+		return errors.New("periodic plans must not be empty")
 	}
 	for i, plan := range plans {
 		if plan.Name == "" || plan.Cron == "" {
-			return errors.Newf("第 %d 个周期计划的名称或 Cron 为空", i)
+			return errors.Newf("periodic plan %d has an empty name or Cron", i)
 		}
 		capable, ok := skills[plan.SkillName]
 		if !ok {
-			return errors.Newf("周期计划 %q 引用了不存在的技能 %q", plan.Name, plan.SkillName)
+			return errors.Newf("periodic plan %q references unknown skill %q", plan.Name, plan.SkillName)
 		}
 		if !capable {
-			return errors.Newf("周期计划 %q 引用的技能 %q 不支持周期执行", plan.Name, plan.SkillName)
+			return errors.Newf("periodic plan %q references skill %q that is not periodic-capable", plan.Name, plan.SkillName)
 		}
 		if plan.RetentionDays < 30 || plan.RetentionDays > 90 {
-			return errors.Newf("周期计划 %q 的保留天数 %d 不在 30~90 之间", plan.Name, plan.RetentionDays)
+			return errors.Newf("periodic plan %q retention days %d is not within 30~90", plan.Name, plan.RetentionDays)
 		}
 		if !json.Valid([]byte(plan.InputValuesJSON)) {
-			return errors.Newf("周期计划 %q 的输入参数不是合法 JSON", plan.Name)
+			return errors.Newf("periodic plan %q input values are not valid JSON", plan.Name)
 		}
 	}
 	return nil
@@ -2934,19 +2934,19 @@ func validatePeriodicPlans(plans []PeriodicPlanPlan, skills map[string]bool) err
 // validateAIDocs 校验知识库文档标题唯一与内容长度。
 func validateAIDocs(docs []AIDocPlan) error {
 	if len(docs) == 0 {
-		return errors.New("知识库文档不能为空")
+		return errors.New("knowledge documents must not be empty")
 	}
 	titles := make(map[string]struct{}, len(docs))
 	for i, doc := range docs {
 		if doc.Title == "" {
-			return errors.Newf("第 %d 篇知识库文档标题为空", i)
+			return errors.Newf("knowledge document %d has an empty title", i)
 		}
 		if _, ok := titles[doc.Title]; ok {
-			return errors.Newf("知识库文档标题 %q 重复", doc.Title)
+			return errors.Newf("duplicate knowledge document title %q", doc.Title)
 		}
 		titles[doc.Title] = struct{}{}
 		if utf8.RuneCountInString(doc.Content) < 400 {
-			return errors.Newf("知识库文档 %q 的正文字数不足 400", doc.Title)
+			return errors.Newf("knowledge document %q has fewer than 400 characters", doc.Title)
 		}
 	}
 	return nil
@@ -2955,17 +2955,17 @@ func validateAIDocs(docs []AIDocPlan) error {
 // validateAISessions 校验会话用户下标、消息角色交替与条数。
 func validateAISessions(sessions []AISessionPlan, userCount int) error {
 	if len(sessions) == 0 {
-		return errors.New("AI 会话不能为空")
+		return errors.New("AI sessions must not be empty")
 	}
 	for i, session := range sessions {
 		if session.Title == "" {
-			return errors.Newf("第 %d 个 AI 会话标题为空", i)
+			return errors.Newf("AI session %d has an empty title", i)
 		}
 		if session.UserIndex < 0 || session.UserIndex >= userCount {
-			return errors.Newf("第 %d 个 AI 会话的用户下标 %d 越界", i, session.UserIndex)
+			return errors.Newf("AI session %d has out-of-range user index %d", i, session.UserIndex)
 		}
 		if len(session.Messages) < 4 || len(session.Messages) > 8 {
-			return errors.Newf("第 %d 个 AI 会话的消息条数 %d 不在 4~8 之间", i, len(session.Messages))
+			return errors.Newf("AI session %d has %d messages, not within 4~8", i, len(session.Messages))
 		}
 		for j, message := range session.Messages {
 			want := "user"
@@ -2973,10 +2973,10 @@ func validateAISessions(sessions []AISessionPlan, userCount int) error {
 				want = "assistant"
 			}
 			if message.Role != want {
-				return errors.Newf("第 %d 个 AI 会话第 %d 条消息的角色应为 %q，实际为 %q", i, j, want, message.Role)
+				return errors.Newf("AI session %d message %d role should be %q, got %q", i, j, want, message.Role)
 			}
 			if message.Content == "" {
-				return errors.Newf("第 %d 个 AI 会话第 %d 条消息内容为空", i, j)
+				return errors.Newf("AI session %d message %d has empty content", i, j)
 			}
 		}
 	}
@@ -2986,18 +2986,18 @@ func validateAISessions(sessions []AISessionPlan, userCount int) error {
 // validateAIMemories 校验记忆的会话下标与类别。
 func validateAIMemories(memories []AIMemoryPlan, sessionCount int) error {
 	if len(memories) == 0 {
-		return errors.New("AI 记忆不能为空")
+		return errors.New("AI memories must not be empty")
 	}
 	allowed := map[string]struct{}{"fact": {}, "preference": {}, "decision": {}, "artifact": {}}
 	for i, memory := range memories {
 		if memory.SessionIndex < 0 || memory.SessionIndex >= sessionCount {
-			return errors.Newf("第 %d 条 AI 记忆的会话下标 %d 越界", i, memory.SessionIndex)
+			return errors.Newf("AI memory %d has out-of-range session index %d", i, memory.SessionIndex)
 		}
 		if _, ok := allowed[memory.Kind]; !ok {
-			return errors.Newf("第 %d 条 AI 记忆的类别 %q 不合法", i, memory.Kind)
+			return errors.Newf("AI memory %d has an invalid kind %q", i, memory.Kind)
 		}
 		if memory.Title == "" || memory.Content == "" {
-			return errors.Newf("第 %d 条 AI 记忆的标题或内容为空", i)
+			return errors.Newf("AI memory %d has an empty title or content", i)
 		}
 	}
 	return nil
@@ -3006,36 +3006,36 @@ func validateAIMemories(memories []AIMemoryPlan, sessionCount int) error {
 // validateHTTPTransports 逐条校验 HTTP 传输样例的字段自洽性。
 func validateHTTPTransports(rows []*network.HttpTransport, tagNames map[string]struct{}) error {
 	if len(rows) == 0 {
-		return errors.New("HTTP 传输样例不能为空")
+		return errors.New("HTTP transport samples must not be empty")
 	}
 	for i, row := range rows {
 		if row == nil {
-			return errors.Newf("第 %d 条 HTTP 传输为空", i)
+			return errors.Newf("HTTP transport %d is nil", i)
 		}
 		if row.Tenant == "" || row.Capture == "" || row.Version == "" {
-			return errors.Newf("第 %d 条 HTTP 传输缺少租户/采集器/版本", i)
+			return errors.Newf("HTTP transport %d is missing tenant, capture or version", i)
 		}
 		if row.Timestamp.IsZero() || row.CreatedAt.IsZero() {
-			return errors.Newf("第 %d 条 HTTP 传输缺少时间戳", i)
+			return errors.Newf("HTTP transport %d is missing a timestamp", i)
 		}
 		if row.CreatedAt.Before(row.Timestamp) {
-			return errors.Newf("第 %d 条 HTTP 传输的入库时间早于采集时间", i)
+			return errors.Newf("HTTP transport %d created time is before capture time", i)
 		}
 		parsed, err := url.Parse(row.URL)
 		if err != nil {
-			return errors.Newf("第 %d 条 HTTP 传输的 URL %q 非法：%v", i, row.URL, err)
+			return errors.Newf("HTTP transport %d has an invalid URL %q: %v", i, row.URL, err)
 		}
 		if parsed.Scheme != row.Scheme {
-			return errors.Newf("第 %d 条 HTTP 传输的 URL 协议 %q 与 Scheme %q 不一致", i, parsed.Scheme, row.Scheme)
+			return errors.Newf("HTTP transport %d URL scheme %q does not match Scheme %q", i, parsed.Scheme, row.Scheme)
 		}
 		if row.Scheme != base.SchemeHTTP && row.Scheme != base.SchemeHTTPS {
-			return errors.Newf("第 %d 条 HTTP 传输的协议 %q 不合法", i, row.Scheme)
+			return errors.Newf("HTTP transport %d has an invalid protocol %q", i, row.Scheme)
 		}
 		if parsed.Hostname() != row.Host {
-			return errors.Newf("第 %d 条 HTTP 传输的 URL 主机 %q 与 Host %q 不一致", i, parsed.Hostname(), row.Host)
+			return errors.Newf("HTTP transport %d URL host %q does not match Host %q", i, parsed.Hostname(), row.Host)
 		}
 		if parsed.Path != row.Path {
-			return errors.Newf("第 %d 条 HTTP 传输的 URL 路径 %q 与 Path %q 不一致", i, parsed.Path, row.Path)
+			return errors.Newf("HTTP transport %d URL path %q does not match Path %q", i, parsed.Path, row.Path)
 		}
 		expectedPort := 443
 		if row.Scheme == base.SchemeHTTP {
@@ -3044,63 +3044,63 @@ func validateHTTPTransports(rows []*network.HttpTransport, tagNames map[string]s
 		if rawPort := parsed.Port(); rawPort != "" {
 			port, convErr := strconv.Atoi(rawPort)
 			if convErr != nil {
-				return errors.Newf("第 %d 条 HTTP 传输的 URL 端口 %q 非法", i, rawPort)
+				return errors.Newf("HTTP transport %d has an invalid URL port %q", i, rawPort)
 			}
 			expectedPort = port
 		}
 		if expectedPort != int(row.ServerPort) {
-			return errors.Newf("第 %d 条 HTTP 传输的服务端端口 %d 与 URL 推导端口 %d 不一致", i, row.ServerPort, expectedPort)
+			return errors.Newf("HTTP transport %d server port %d does not match port %d derived from the URL", i, row.ServerPort, expectedPort)
 		}
 		if row.Scheme == base.SchemeHTTPS && expectedPort != 443 {
-			return errors.Newf("第 %d 条 HTTPS 传输的端口 %d 不是 443", i, expectedPort)
+			return errors.Newf("HTTPS transport %d port %d is not 443", i, expectedPort)
 		}
 		if row.Scheme == base.SchemeHTTP && expectedPort != 80 && expectedPort != 8080 {
-			return errors.Newf("第 %d 条 HTTP 传输的端口 %d 不是 80 或 8080", i, expectedPort)
+			return errors.Newf("HTTP transport %d port %d is not 80 or 8080", i, expectedPort)
 		}
 		if !validHTTPMethod(row.Method) {
-			return errors.Newf("第 %d 条 HTTP 传输的方法 %q 不合法", i, row.Method)
+			return errors.Newf("HTTP transport %d has an invalid method %q", i, row.Method)
 		}
 		if !row.TimingValid {
-			return errors.Newf("第 %d 条 HTTP 传输的时序标记为不可用", i)
+			return errors.Newf("HTTP transport %d has timing marked as invalid", i)
 		}
 		if row.ReqDurationMs < 0 || row.RspDurationMs < 0 || row.TTFBMs < 0 || row.DurationMs < 0 {
-			return errors.Newf("第 %d 条 HTTP 传输存在负的耗时字段", i)
+			return errors.Newf("HTTP transport %d has a negative duration field", i)
 		}
 		if row.DurationMs < row.TTFBMs {
-			return errors.Newf("第 %d 条 HTTP 传输的总耗时 %v 小于首字节延迟 %v", i, row.DurationMs, row.TTFBMs)
+			return errors.Newf("HTTP transport %d total duration %v is less than TTFB %v", i, row.DurationMs, row.TTFBMs)
 		}
 		if row.ReqBodyLength != 0 || row.RspBodyLength != 0 {
-			return errors.Newf("第 %d 条 HTTP 传输的正文长度必须为 0", i)
+			return errors.Newf("HTTP transport %d body length must be 0", i)
 		}
 		if row.ReqBody.Key() != "" || row.RspBody.Key() != "" {
-			return errors.Newf("第 %d 条 HTTP 传输不应携带正文字段", i)
+			return errors.Newf("HTTP transport %d must not carry a body field", i)
 		}
 		if row.ReqBodyHash.Digest() != "" || row.RspBodyHash.Digest() != "" {
-			return errors.Newf("第 %d 条 HTTP 传输不应携带正文摘要", i)
+			return errors.Newf("HTTP transport %d must not carry a body digest", i)
 		}
 		statusText, ok := demoStatusTexts[int(row.RspStatusCode)]
 		if !ok {
-			return errors.Newf("第 %d 条 HTTP 传输的状态码 %d 不在演示映射表内", i, row.RspStatusCode)
+			return errors.Newf("HTTP transport %d status code %d is not in the demo mapping", i, row.RspStatusCode)
 		}
 		if row.RspStatusText != statusText {
-			return errors.Newf("第 %d 条 HTTP 传输的状态码 %d 与原因短语 %q 不匹配", i, row.RspStatusCode, row.RspStatusText)
+			return errors.Newf("HTTP transport %d status code %d does not match reason phrase %q", i, row.RspStatusCode, row.RspStatusText)
 		}
 		if len(row.Tags) == 0 || len(row.Tags) > httpMaxTags {
-			return errors.Newf("第 %d 条 HTTP 传输的标签数量 %d 不在 1~%d 之间", i, len(row.Tags), httpMaxTags)
+			return errors.Newf("HTTP transport %d tag count %d is not within 1~%d", i, len(row.Tags), httpMaxTags)
 		}
 		for j, name := range row.Tags {
 			if j > 0 && row.Tags[j-1] >= name {
-				return errors.Newf("第 %d 条 HTTP 传输的标签未去重排序：%v", i, row.Tags)
+				return errors.Newf("HTTP transport %d tags are not deduplicated and sorted: %v", i, row.Tags)
 			}
 			if _, ok := tagNames[name]; !ok {
-				return errors.Newf("第 %d 条 HTTP 传输使用了规则不会产出的标签 %q", i, name)
+				return errors.Newf("HTTP transport %d uses tag %q that the rules do not produce", i, name)
 			}
 		}
 		if !row.ApiID.IsNil() || row.Api != "" || row.ApiConfidence != 0 || row.ApiBatch != 0 {
-			return errors.Newf("第 %d 条 HTTP 传输的 API 识别字段必须留空", i)
+			return errors.Newf("HTTP transport %d API attribution fields must be empty", i)
 		}
 		if !json.Valid(row.Queries) {
-			return errors.Newf("第 %d 条 HTTP 传输的查询参数不是合法 JSON", i)
+			return errors.Newf("HTTP transport %d query params are not valid JSON", i)
 		}
 	}
 	return nil
@@ -3121,26 +3121,26 @@ func validHTTPMethod(method string) bool {
 // validateTCPTransports 校验 TCP 报文的地址、端口与流标识。
 func validateTCPTransports(rows []*network.PacketIPv4TCP) error {
 	if len(rows) == 0 {
-		return errors.New("TCP 报文样例不能为空")
+		return errors.New("TCP packet samples must not be empty")
 	}
 	for i, row := range rows {
 		if row == nil {
-			return errors.Newf("第 %d 条 TCP 报文为空", i)
+			return errors.Newf("TCP packet %d is nil", i)
 		}
 		if row.Tenant == "" || row.Capture == "" || row.Version == "" {
-			return errors.Newf("第 %d 条 TCP 报文缺少租户/采集器/版本", i)
+			return errors.Newf("TCP packet %d is missing tenant, capture or version", i)
 		}
 		if row.IPv4Src == nil || row.IPv4Dst == nil {
-			return errors.Newf("第 %d 条 TCP 报文缺少源/目的地址", i)
+			return errors.Newf("TCP packet %d is missing source or destination address", i)
 		}
 		if row.TCPSrcPort == 0 || row.TCPDstPort == 0 {
-			return errors.Newf("第 %d 条 TCP 报文的端口不能为 0", i)
+			return errors.Newf("TCP packet %d ports must not be 0", i)
 		}
 		if len(row.TCPStreamID) != 16 {
-			return errors.Newf("第 %d 条 TCP 报文的流标识长度非法：%q", i, row.TCPStreamID)
+			return errors.Newf("TCP packet %d has an invalid stream ID length: %q", i, row.TCPStreamID)
 		}
 		if row.Timestamp.IsZero() {
-			return errors.Newf("第 %d 条 TCP 报文缺少采集时间", i)
+			return errors.Newf("TCP packet %d is missing capture time", i)
 		}
 	}
 	return nil
@@ -3153,25 +3153,25 @@ func validateTCPTransports(rows []*network.PacketIPv4TCP) error {
 func validateTCP6Transports(rows []*network.PacketIPv6TCP) error {
 	for i, row := range rows {
 		if row == nil {
-			return errors.Newf("第 %d 条 IPv6 TCP 报文为空", i)
+			return errors.Newf("IPv6 TCP packet %d is nil", i)
 		}
 		if row.Tenant == "" || row.Capture == "" || row.Version == "" {
-			return errors.Newf("第 %d 条 IPv6 TCP 报文缺少租户/采集器/版本", i)
+			return errors.Newf("IPv6 TCP packet %d is missing tenant, capture or version", i)
 		}
 		if net.IP(row.IPv6Src).To16() == nil || net.IP(row.IPv6Dst).To16() == nil {
-			return errors.Newf("第 %d 条 IPv6 TCP 报文缺少源/目的地址", i)
+			return errors.Newf("IPv6 TCP packet %d is missing source or destination address", i)
 		}
 		if row.IPv6Version != 6 || row.IPv6NextHeader != layers.IPProtocolTCP {
-			return errors.Newf("第 %d 条 IPv6 TCP 报文的版本或上层协议非法", i)
+			return errors.Newf("IPv6 TCP packet %d has an invalid version or next header", i)
 		}
 		if row.TCPSrcPort == 0 || row.TCPDstPort == 0 {
-			return errors.Newf("第 %d 条 IPv6 TCP 报文的端口不能为 0", i)
+			return errors.Newf("IPv6 TCP packet %d ports must not be 0", i)
 		}
 		if len(row.TCPStreamID) != 16 {
-			return errors.Newf("第 %d 条 IPv6 TCP 报文的流标识长度非法：%q", i, row.TCPStreamID)
+			return errors.Newf("IPv6 TCP packet %d has an invalid stream ID length: %q", i, row.TCPStreamID)
 		}
 		if row.Timestamp.IsZero() || row.CreatedAt.Before(row.Timestamp) {
-			return errors.Newf("第 %d 条 IPv6 TCP 报文的采集时间或入库时间不合法", i)
+			return errors.Newf("IPv6 TCP packet %d has an invalid capture or created time", i)
 		}
 	}
 	return nil
@@ -3180,7 +3180,7 @@ func validateTCP6Transports(rows []*network.PacketIPv6TCP) error {
 // validateNetworkStacks 校验网络协议栈记录的层级顺序与头部 JSON。
 func validateNetworkStacks(stacks []*network.NetworkStack) error {
 	if len(stacks) == 0 {
-		return errors.New("网络协议栈不能为空")
+		return errors.New("network stacks must not be empty")
 	}
 	wantLevels := []network.LayerLevel{
 		network.LayerLevelLink,
@@ -3200,7 +3200,7 @@ func validateNetworkStacks(stacks []*network.NetworkStack) error {
 	for i := 0; i < len(stacks); {
 		first := stacks[i]
 		if first == nil {
-			return errors.Newf("第 %d 条网络协议栈记录为空", i)
+			return errors.Newf("network stack record %d is nil", i)
 		}
 		if first.TraceID != currentTrace {
 			currentTrace = first.TraceID
@@ -3209,13 +3209,13 @@ func validateNetworkStacks(stacks []*network.NetworkStack) error {
 		}
 		cli2Srv := first.Cli2Srv
 		if want := nextSeq[cli2Srv]; first.Seq != want {
-			return errors.Newf("方向 cli2Srv=%t 的包序号 %d 不连续，期望 %d", cli2Srv, first.Seq, want)
+			return errors.Newf("direction cli2Srv=%t packet sequence %d is not contiguous, expected %d", cli2Srv, first.Seq, want)
 		}
 		if first.PayloadEndOffset < first.PayloadStartOffset {
-			return errors.Newf("方向 cli2Srv=%t 第 %d 个包的载荷区间非法", cli2Srv, first.Seq)
+			return errors.Newf("direction cli2Srv=%t packet %d has an invalid payload range", cli2Srv, first.Seq)
 		}
 		if first.PayloadStartOffset != lastEnd[cli2Srv] {
-			return errors.Newf("方向 cli2Srv=%t 第 %d 个包的载荷起点 %d 与上一包结束 %d 不衔接",
+			return errors.Newf("direction cli2Srv=%t packet %d payload start %d does not connect to previous end %d",
 				cli2Srv, first.Seq, first.PayloadStartOffset, lastEnd[cli2Srv])
 		}
 		// 同一包的记录连续排列：链路 / 网络 / 传输三层
@@ -3226,30 +3226,30 @@ func validateNetworkStacks(stacks []*network.NetworkStack) error {
 			i++
 		}
 		if len(group) != 3 {
-			return errors.Newf("方向 cli2Srv=%t 第 %d 个包有 %d 层记录，期望 3 层", cli2Srv, first.Seq, len(group))
+			return errors.Newf("direction cli2Srv=%t packet %d has %d layer records, expected 3", cli2Srv, first.Seq, len(group))
 		}
 		for layerIndex, row := range group {
 			if row.Level != wantLevels[layerIndex] {
-				return errors.Newf("方向 cli2Srv=%t 第 %d 个包的第 %d 层为 %d，期望 %d",
+				return errors.Newf("direction cli2Srv=%t packet %d layer %d is %d, expected %d",
 					cli2Srv, first.Seq, layerIndex, row.Level, wantLevels[layerIndex])
 			}
 			if layerIndex == 1 {
 				// 网络层可能是 IPv4 或 IPv6
 				if row.Proto != layers.LayerTypeIPv4 && row.Proto != layers.LayerTypeIPv6 {
-					return errors.Newf("方向 cli2Srv=%t 第 %d 个包的网络层协议 %d 不正确", cli2Srv, first.Seq, row.Proto)
+					return errors.Newf("direction cli2Srv=%t packet %d has an incorrect network layer protocol %d", cli2Srv, first.Seq, row.Proto)
 				}
 			} else if layerIndex < 3 && row.Proto != wantProtos[layerIndex] {
-				return errors.Newf("方向 cli2Srv=%t 第 %d 个包的第 %d 层协议 %d 不正确",
+				return errors.Newf("direction cli2Srv=%t packet %d layer %d has an incorrect protocol %d",
 					cli2Srv, first.Seq, layerIndex, row.Proto)
 			}
 			if !json.Valid([]byte(row.Headers)) {
-				return errors.Newf("方向 cli2Srv=%t 第 %d 个包的第 %d 层头部不是合法 JSON", cli2Srv, first.Seq, layerIndex)
+				return errors.Newf("direction cli2Srv=%t packet %d layer %d headers are not valid JSON", cli2Srv, first.Seq, layerIndex)
 			}
 			if row.Timestamp.IsZero() || row.TraceID.IsNil() {
-				return errors.Newf("方向 cli2Srv=%t 第 %d 个包的第 %d 层缺少时间或追踪 ID", cli2Srv, first.Seq, layerIndex)
+				return errors.Newf("direction cli2Srv=%t packet %d layer %d is missing a timestamp or trace ID", cli2Srv, first.Seq, layerIndex)
 			}
 			if row.PayloadStartOffset != first.PayloadStartOffset || row.PayloadEndOffset != first.PayloadEndOffset {
-				return errors.Newf("方向 cli2Srv=%t 第 %d 个包的各层载荷区间不一致", cli2Srv, first.Seq)
+				return errors.Newf("direction cli2Srv=%t packet %d layers have inconsistent payload ranges", cli2Srv, first.Seq)
 			}
 		}
 		lastEnd[cli2Srv] = first.PayloadEndOffset
