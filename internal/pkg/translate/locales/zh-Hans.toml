@@ -620,6 +620,165 @@ other = "  ExpiredAt:       [[.Value]]"
 [cli.user.access-key-never-expires]
 other = "  ExpiredAt:       never"
 
+[cli.demo.tenant-invalid]
+other = "演示租户名 [[.Tenant]] 不合法：必须以 demo- 为前缀、全部小写，长度 3~32，且只含字母、数字、下划线与连字符"
+
+[cli.demo.scale-invalid]
+other = "演示数据规模 [[.Value]] 不合法（可选值：[[.Valid]]）：[[.Err]]"
+
+[cli.demo.creating]
+other = "正在为演示租户 [[.Tenant]] 注入数据（规模：[[.Scale]]）..."
+
+[cli.demo.create-success]
+other = "演示租户 [[.Tenant]] 创建完成（规模：[[.Scale]]）"
+
+[cli.demo.admin-username]
+other = "管理员用户名"
+
+[cli.demo.admin-password]
+other = "管理员密码"
+
+[cli.demo.seed-used]
+other = "本次使用的随机种子"
+
+[cli.demo.table-item]
+other = "项目"
+
+[cli.demo.table-value]
+other = "值"
+
+[cli.demo.table-category]
+other = "数据类别"
+
+[cli.demo.table-count]
+other = "数量"
+
+[cli.demo.table-table]
+other = "数据表/对象"
+
+[cli.demo.table-detail]
+other = "明细"
+
+[cli.demo.skipped-header]
+other = "已跳过 [[.Count]] 项能力："
+
+[cli.demo.skipped-item]
+other = "  - [[.Message]]"
+
+[cli.demo.warnings-header]
+other = "存在 [[.Count]] 条告警："
+
+[cli.demo.warning-item]
+other = "  - [[.Message]]"
+
+[cli.demo.select-one]
+other = "必须且只能指定一个清理目标：--tenant 或 --all"
+
+[cli.demo.no-tenants]
+other = "未发现任何 demo- 前缀的演示租户，无需清理"
+
+[cli.demo.clear-list-header]
+other = "即将清理 [[.Count]] 个演示租户："
+
+[cli.demo.clear-list-item]
+other = "  - [[.Tenant]]"
+
+[cli.demo.cleanup-done]
+other = "演示租户 [[.Tenant]] 清理完成"
+
+[cli.demo.cleanup-failed]
+other = "清理演示租户 [[.Tenant]] 失败：[[.Err]]"
+
+[cli.demo.audit-failed]
+other = "审计演示租户 [[.Tenant]] 失败：[[.Err]]"
+
+[cli.demo.audit-residue]
+other = "演示租户 [[.Tenant]] 清理后仍残留 [[.Count]] 项数据："
+
+[cli.demo.audit-passed]
+other = "演示租户 [[.Tenant]] 审计通过，无残留数据"
+
+[cli.demo.clear-complete]
+other = "演示数据清理完成，共处理 [[.Count]] 个租户"
+
+[cli.demo.count.users]
+other = "用户"
+
+[cli.demo.count.groups]
+other = "用户组"
+
+[cli.demo.count.roles]
+other = "角色"
+
+[cli.demo.count.memberships]
+other = "成员关系"
+
+[cli.demo.count.access-keys]
+other = "访问密钥"
+
+[cli.demo.count.capturers]
+other = "采集器"
+
+[cli.demo.count.channels]
+other = "通知渠道"
+
+[cli.demo.count.targets]
+other = "通知目标"
+
+[cli.demo.count.target-groups]
+other = "通知目标组"
+
+[cli.demo.count.notification-records]
+other = "通知记录"
+
+[cli.demo.count.datasources]
+other = "数据源"
+
+[cli.demo.count.tag-rules]
+other = "标签规则"
+
+[cli.demo.count.tag-samples]
+other = "标签样例"
+
+[cli.demo.count.event-rules]
+other = "事件规则"
+
+[cli.demo.count.event-records]
+other = "事件记录"
+
+[cli.demo.count.event-hits]
+other = "事件命中"
+
+[cli.demo.count.skills]
+other = "技能"
+
+[cli.demo.count.http-transports]
+other = "HTTP 传输样例"
+
+[cli.demo.count.tcp-transports]
+other = "TCP 报文样例"
+
+[cli.demo.count.ipv6-tcp-transports]
+other = "IPv6 TCP 报文样例"
+
+[cli.demo.count.network-stacks]
+other = "网络协议栈样例"
+
+[cli.demo.count.ai-docs]
+other = "知识库文档"
+
+[cli.demo.count.ai-sessions]
+other = "AI 会话"
+
+[cli.demo.count.ai-messages]
+other = "AI 消息"
+
+[cli.demo.count.ai-memories]
+other = "AI 长期记忆"
+
+[cli.demo.count.periodic-plans]
+other = "周期计划"
+
 [cli.tls.key-created]
 other = "TLS 密钥文件 [[.Path]] 已创建"
 
@@ -1539,6 +1698,15 @@ other = "清空所有数据库表（回滚所有迁移）"
 [cmd.clear.etcd.short]
 other = "清除 etcd 缓存（抓包器配置、水印、调度器配置）"
 
+[cmd.clear.demo.short]
+other = "清理演示租户及其全部演示数据"
+
+[cmd.clear.demo.long]
+other = "删除 demo- 前缀的演示租户及其全部演示数据（core 元数据、RBAC 策略、etcd 采集器配置与状态、raw 库流量样例），逐个租户清理后执行审计，存在残留或清理失败时以非零状态退出。仅处理 demo- 前缀的租户，不触碰其它业务租户；执行前需输入随机校验串二次确认，自动化/CI 可用 --yes 显式跳过该确认。"
+
+[cmd.clear.demo.example]
+other = "  zki clear demo --tenant demo-poc\n  zki clear demo --all\n  zki clear demo --all --yes"
+
 [cmd.migrate.short]
 other = "数据库迁移管理"
 
@@ -1619,6 +1787,15 @@ other = "生成默认 config.toml 配置文件"
 
 [cmd.create.default-config.long]
 other = "在指定路径生成一份包含常用默认值的 config.toml 模板文件；敏感字段（密码、密钥等）以 <...> 占位，需替换为实际值后再启动服务。"
+
+[cmd.create.demo.short]
+other = "创建演示租户并注入演示数据"
+
+[cmd.create.demo.long]
+other = "创建一个 demo- 前缀的演示租户，并注入用户、用户组与角色、访问密钥、采集器、通知渠道/目标/组、数据源、标签规则与事件、技能、周期计划、知识库与 AI 会话，以及 HTTP/TCP 流量与网络协议栈样例。租户名默认按当前时间生成；可选依赖（etcd、RBAC 引擎、AI 运行时）不可用时跳过对应能力并在结果中说明。已存在的租户不会被覆盖，请先执行 zki clear demo 清理。"
+
+[cmd.create.demo.example]
+other = "  zki create demo\n  zki create demo --tenant demo-poc --scale small --seed 42"
 
 [cmd.sync.short]
 other = "同步注释生成文档与 embedding 向量，并对齐 embedding 列维度"
@@ -1746,6 +1923,18 @@ other = "清空数据库的超时时间"
 [flag.clear.etcd.timeout]
 other = "清空 etcd 缓存的超时时间"
 
+[flag.clear.demo.tenant]
+other = "要清理的演示租户名（必须为 demo- 前缀，与 --all 互斥）"
+
+[flag.clear.demo.all]
+other = "清理全部 demo- 前缀的演示租户（与 --tenant 互斥）"
+
+[flag.clear.demo.yes]
+other = "跳过随机串二次确认（仅用于自动化，仍只允许清理 demo- 前缀租户）"
+
+[flag.clear.demo.timeout]
+other = "清理演示数据的超时时间"
+
 [flag.create.user.username]
 other = "新用户的用户名（至少 6 个字符）"
 
@@ -1853,6 +2042,18 @@ other = "配置文件输出路径"
 
 [flag.create.default-config.force]
 other = "强制覆盖已存在的目标文件"
+
+[flag.create.demo.tenant]
+other = "演示租户名（必须为 demo- 前缀，只含小写字母、数字与连字符；未指定时按当前时间生成 demo-<yyyyMMdd-HHmm>）"
+
+[flag.create.demo.scale]
+other = "演示数据规模：small、medium、large"
+
+[flag.create.demo.seed]
+other = "随机种子（0 表示使用当前时间的纳秒值，实际使用的种子会随结果输出以便复现）"
+
+[flag.create.demo.timeout]
+other = "注入演示数据的超时时间"
 
 [flag.completion.bash.no-descriptions]
 other = "禁用补全描述"
