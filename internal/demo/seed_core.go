@@ -152,7 +152,7 @@ func (w *coreWriter) writeTenant() error {
 		CreatedBy:   serializer.NewNilHexUUIDv4(),
 	}
 	if err := w.tx.Create(tenant).Error; err != nil {
-		return errors.Wrapf(err, "创建租户 %q 失败", tenant.Name)
+		return errors.Wrapf(err, "failed to create tenant %q", tenant.Name)
 	}
 	return nil
 }
@@ -168,7 +168,7 @@ func (w *coreWriter) writePlaceholderChannels() error {
 			Description: placeholderChannelDescription,
 		}
 		if err := w.tx.Create(channel).Error; err != nil {
-			return errors.Wrapf(err, "创建占位通知渠道 %q 失败", typ)
+			return errors.Wrapf(err, "failed to create placeholder notification channel %q", typ)
 		}
 	}
 	return nil
@@ -179,7 +179,7 @@ func (w *coreWriter) writeUsers() error {
 	for i, plan := range w.plan.Users {
 		hashed, err := crypto.HashPassword(plan.Password)
 		if err != nil {
-			return errors.Wrapf(err, "哈希第 %d 个演示用户的密码失败", i)
+			return errors.Wrapf(err, "failed to hash password of demo user %d", i)
 		}
 		user := &core.User{
 			UnionID:     serializer.NewHexUUIDv4(),
@@ -191,7 +191,7 @@ func (w *coreWriter) writeUsers() error {
 			Active:      true,
 		}
 		if err := w.tx.Create(user).Error; err != nil {
-			return errors.Wrapf(err, "创建用户 %q 失败", user.Username)
+			return errors.Wrapf(err, "failed to create user %q", user.Username)
 		}
 		w.seed.users = append(w.seed.users, user)
 	}
@@ -204,7 +204,7 @@ func (w *coreWriter) writeRoles() error {
 	for _, plan := range w.plan.Roles {
 		templateIDs, err := builtinRoleTemplates(w.tx, plan.CloneFrom)
 		if err != nil {
-			return errors.Wrapf(err, "读取内置角色 %q 的权限模板失败", plan.CloneFrom)
+			return errors.Wrapf(err, "failed to read permission templates of builtin role %q", plan.CloneFrom)
 		}
 		role := &core.Role{
 			OwnerTenant: w.plan.Tenant,
@@ -213,12 +213,12 @@ func (w *coreWriter) writeRoles() error {
 			Builtin:     false,
 		}
 		if err := w.tx.Create(role).Error; err != nil {
-			return errors.Wrapf(err, "创建角色 %q 失败", plan.Name)
+			return errors.Wrapf(err, "failed to create role %q", plan.Name)
 		}
 		for _, templateID := range templateIDs {
 			perm := &core.RolePermission{RoleID: role.ID, TemplateID: templateID}
 			if err := w.tx.Create(perm).Error; err != nil {
-				return errors.Wrapf(err, "为角色 %q 关联权限模板 %d 失败", plan.Name, templateID)
+				return errors.Wrapf(err, "failed to link role %q with permission template %d", plan.Name, templateID)
 			}
 		}
 		w.roles[plan.Name] = role
@@ -232,7 +232,7 @@ func builtinRoleTemplates(tx *database.DB, name string) ([]uint, error) {
 	var role core.Role
 	if err := tx.First(&role, "owner_tenant = ? AND name = ?", base.WideMatchLabel, name).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, errors.Newf("未找到内置共享角色 %q", name)
+			return nil, errors.Newf("builtin shared role %q not found", name)
 		}
 		return nil, errors.WithStack(err)
 	}
@@ -254,13 +254,13 @@ func (w *coreWriter) writeGroups() error {
 			Builtin:     false,
 		}
 		if err := w.tx.Create(group).Error; err != nil {
-			return errors.Wrapf(err, "创建用户组 %q 失败", plan.Name)
+			return errors.Wrapf(err, "failed to create group %q", plan.Name)
 		}
 		linked := make(map[string]struct{}, len(plan.RoleNames))
 		for _, roleName := range plan.RoleNames {
 			role, ok := w.roles[roleName]
 			if !ok {
-				return errors.Newf("用户组 %q 引用了未创建的角色 %q", plan.Name, roleName)
+				return errors.Newf("group %q references role %q that was not created", plan.Name, roleName)
 			}
 			if _, dup := linked[roleName]; dup {
 				continue
@@ -268,7 +268,7 @@ func (w *coreWriter) writeGroups() error {
 			linked[roleName] = struct{}{}
 			link := &core.GroupRole{GroupID: group.ID, RoleID: role.ID}
 			if err := w.tx.Create(link).Error; err != nil {
-				return errors.Wrapf(err, "为用户组 %q 关联角色 %q 失败", plan.Name, roleName)
+				return errors.Wrapf(err, "failed to link group %q with role %q", plan.Name, roleName)
 			}
 		}
 		w.seed.groups = append(w.seed.groups, group)
@@ -281,7 +281,7 @@ func (w *coreWriter) writeGroups() error {
 func (w *coreWriter) writeAccessKeys() error {
 	for i, plan := range w.plan.AccessKeys {
 		if plan.UserIndex < 0 || plan.UserIndex >= len(w.seed.users) {
-			return errors.Newf("第 %d 把访问密钥的用户下标 %d 越界", i, plan.UserIndex)
+			return errors.Newf("access key %d has out-of-range user index %d", i, plan.UserIndex)
 		}
 		var expiredAt *time.Time
 		if plan.Expired {
@@ -292,10 +292,10 @@ func (w *coreWriter) writeAccessKeys() error {
 			w.seed.users[plan.UserIndex], plan.Enabled, plan.Description, expiredAt, plan.Domains, []string{w.plan.Tenant},
 		)
 		if err != nil {
-			return errors.Wrapf(err, "构造第 %d 把访问密钥失败", i)
+			return errors.Wrapf(err, "failed to build access key %d", i)
 		}
 		if err := key.CreateWithLimit(w.tx, accessKeyLimit); err != nil {
-			return errors.Wrapf(err, "创建第 %d 把访问密钥失败", i)
+			return errors.Wrapf(err, "failed to create access key %d", i)
 		}
 		updates := map[string]interface{}{
 			"enabled":    plan.Enabled,
@@ -305,7 +305,7 @@ func (w *coreWriter) writeAccessKeys() error {
 			updates["last_access_at"] = w.now.Add(-plan.LastAccessOffset)
 		}
 		if err := w.tx.Model(&core.AccessKey{}).Where("id = ?", key.ID).Updates(updates).Error; err != nil {
-			return errors.Wrapf(err, "回填第 %d 把访问密钥的状态失败", i)
+			return errors.Wrapf(err, "failed to backfill access key %d state", i)
 		}
 		w.seed.written["accessKeys"]++
 	}
@@ -321,7 +321,7 @@ func (w *coreWriter) writeCapturers() error {
 			Version:    plan.Version,
 		}
 		if err := w.tx.Create(capturer).Error; err != nil {
-			return errors.Wrapf(err, "创建采集器 %q 失败", plan.Name)
+			return errors.Wrapf(err, "failed to create capturer %q", plan.Name)
 		}
 		w.seed.capturers = append(w.seed.capturers, capturer)
 		w.seed.written["capturers"]++
@@ -341,7 +341,7 @@ func (w *coreWriter) writeNotificationChannels() error {
 			Description: plan.Description,
 		}
 		if err := w.tx.Create(channel).Error; err != nil {
-			return errors.Wrapf(err, "创建通知渠道 %q 失败", plan.Name)
+			return errors.Wrapf(err, "failed to create notification channel %q", plan.Name)
 		}
 		w.channels[plan.Name] = channel
 		w.seed.written["channels"]++
@@ -354,7 +354,7 @@ func (w *coreWriter) writeNotificationTargets() error {
 	for _, plan := range w.plan.Targets {
 		channel, ok := w.channels[plan.ChannelName]
 		if !ok {
-			return errors.Newf("通知目标 %q 引用了未创建的渠道 %q", plan.Name, plan.ChannelName)
+			return errors.Newf("notification target %q references channel %q that was not created", plan.Name, plan.ChannelName)
 		}
 		target := &core.NotificationTarget{
 			TenantName:  w.plan.Tenant,
@@ -367,7 +367,7 @@ func (w *coreWriter) writeNotificationTargets() error {
 			Description: plan.Description,
 		}
 		if err := w.tx.Create(target).Error; err != nil {
-			return errors.Wrapf(err, "创建通知目标 %q 失败", plan.Name)
+			return errors.Wrapf(err, "failed to create notification target %q", plan.Name)
 		}
 		w.targets[plan.Name] = target
 		w.seed.written["targets"]++
@@ -385,13 +385,13 @@ func (w *coreWriter) writeNotificationGroups() error {
 			Description: plan.Description,
 		}
 		if err := w.tx.Create(group).Error; err != nil {
-			return errors.Wrapf(err, "创建通知组 %q 失败", plan.Name)
+			return errors.Wrapf(err, "failed to create notification group %q", plan.Name)
 		}
 		linked := make(map[uint]struct{}, len(plan.TargetNames))
 		for _, targetName := range plan.TargetNames {
 			target, ok := w.targets[targetName]
 			if !ok {
-				return errors.Newf("通知组 %q 引用了未创建的目标 %q", plan.Name, targetName)
+				return errors.Newf("notification group %q references target %q that was not created", plan.Name, targetName)
 			}
 			if _, dup := linked[target.ID]; dup {
 				continue
@@ -399,7 +399,7 @@ func (w *coreWriter) writeNotificationGroups() error {
 			linked[target.ID] = struct{}{}
 			link := &core.NotificationGroupTarget{GroupID: group.ID, TargetID: target.ID}
 			if err := w.tx.Create(link).Error; err != nil {
-				return errors.Wrapf(err, "把目标 %q 加入通知组 %q 失败", targetName, plan.Name)
+				return errors.Wrapf(err, "failed to add target %q to notification group %q", targetName, plan.Name)
 			}
 		}
 		w.targetGroups[plan.Name] = group
@@ -420,7 +420,7 @@ func (w *coreWriter) writeDatasources() error {
 			Description: plan.Description,
 		}
 		if err := w.tx.Create(source).Error; err != nil {
-			return errors.Wrapf(err, "创建数据源 %q 失败", plan.Name)
+			return errors.Wrapf(err, "failed to create datasource %q", plan.Name)
 		}
 		w.seed.written["datasources"]++
 	}
@@ -431,7 +431,7 @@ func (w *coreWriter) writeDatasources() error {
 func (w *coreWriter) writeTagRules() error {
 	for _, plan := range w.plan.TagRules {
 		if err := tagengine.ValidateRego(plan.Rego); err != nil {
-			return errors.Wrapf(err, "标签规则 %q 的 Rego 未通过校验", plan.Name)
+			return errors.Wrapf(err, "tag rule %q Rego failed validation", plan.Name)
 		}
 		rule := &tag.TagRule{
 			TenantName:   w.plan.Tenant,
@@ -443,7 +443,7 @@ func (w *coreWriter) writeTagRules() error {
 			Enabled:      plan.Enabled,
 		}
 		if err := w.tx.Create(rule).Error; err != nil {
-			return errors.Wrapf(err, "创建标签规则 %q 失败", plan.Name)
+			return errors.Wrapf(err, "failed to create tag rule %q", plan.Name)
 		}
 		w.seed.written["tagRules"]++
 	}
@@ -461,7 +461,7 @@ func (w *coreWriter) writeTagSamples() error {
 			Description: plan.Description,
 		}
 		if err := w.tx.Create(sample).Error; err != nil {
-			return errors.Wrapf(err, "创建标签样例 %q 失败", plan.Name)
+			return errors.Wrapf(err, "failed to create tag sample %q", plan.Name)
 		}
 		w.seed.written["tagSamples"]++
 	}
@@ -475,7 +475,7 @@ func (w *coreWriter) writeEventRules() error {
 	for i, plan := range w.plan.EventRules {
 		group, ok := w.targetGroups[plan.TargetGroupName]
 		if !ok {
-			return errors.Newf("事件规则 %q 引用了未创建的通知组 %q", plan.Name, plan.TargetGroupName)
+			return errors.Newf("event rule %q references notification group %q that was not created", plan.Name, plan.TargetGroupName)
 		}
 		rule := &tag.TagEventRule{
 			TenantName:          w.plan.Tenant,
@@ -487,7 +487,7 @@ func (w *coreWriter) writeEventRules() error {
 			Description:         plan.Description,
 		}
 		if err := w.tx.Create(rule).Error; err != nil {
-			return errors.Wrapf(err, "创建事件规则 %q 失败", plan.Name)
+			return errors.Wrapf(err, "failed to create event rule %q", plan.Name)
 		}
 		ids := make([]uint, 0, len(plan.Conditions))
 		for _, condition := range plan.Conditions {
@@ -504,7 +504,7 @@ func (w *coreWriter) writeEventRules() error {
 				Description:    condition.Description,
 			}
 			if err := w.tx.Create(row).Error; err != nil {
-				return errors.Wrapf(err, "创建事件规则 %q 的条件 %q 失败", plan.Name, condition.Name)
+				return errors.Wrapf(err, "failed to create event rule %q condition %q", plan.Name, condition.Name)
 			}
 			ids = append(ids, row.ID)
 		}
@@ -519,14 +519,14 @@ func (w *coreWriter) writeEventRules() error {
 func (w *coreWriter) writeEventRecords() error {
 	for i, plan := range w.plan.EventRecords {
 		if plan.RuleIndex < 0 || plan.RuleIndex >= len(w.plan.EventRules) {
-			return errors.Newf("第 %d 条事件记录的规则下标 %d 越界", i, plan.RuleIndex)
+			return errors.Newf("event record %d has out-of-range rule index %d", i, plan.RuleIndex)
 		}
 		rulePlan := w.plan.EventRules[plan.RuleIndex]
 		rule := w.eventRules[plan.RuleIndex]
 		hits := make([]tag.TagEventRecordHit, 0, len(plan.Hits))
 		for _, hit := range plan.Hits {
 			if hit.ConditionIndex < 0 || hit.ConditionIndex >= len(rulePlan.Conditions) {
-				return errors.Newf("第 %d 条事件记录的条件下标 %d 越界", i, hit.ConditionIndex)
+				return errors.Newf("event record %d has out-of-range condition index %d", i, hit.ConditionIndex)
 			}
 			condition := rulePlan.Conditions[hit.ConditionIndex]
 			hits = append(hits, tag.TagEventRecordHit{
@@ -552,7 +552,7 @@ func (w *coreWriter) writeEventRecords() error {
 			Hits:       hits,
 		}
 		if err := w.tx.Create(record).Error; err != nil {
-			return errors.Wrapf(err, "创建第 %d 条事件记录失败", i)
+			return errors.Wrapf(err, "failed to create event record %d", i)
 		}
 		w.seed.eventRecordIDs = append(w.seed.eventRecordIDs, record.ID)
 		w.seed.written["eventRecords"]++
@@ -570,16 +570,16 @@ func (w *coreWriter) writeNotificationRecords() error {
 	for i, plan := range w.plan.NotificationRecords {
 		target, ok := w.targets[plan.TargetName]
 		if !ok {
-			return errors.Newf("第 %d 条通知记录引用了未创建的目标 %q", i, plan.TargetName)
+			return errors.Newf("notification record %d references target %q that was not created", i, plan.TargetName)
 		}
 		channel, ok := w.channels[plan.ChannelName]
 		if !ok {
-			return errors.Newf("第 %d 条通知记录引用了未创建的渠道 %q", i, plan.ChannelName)
+			return errors.Newf("notification record %d references channel %q that was not created", i, plan.ChannelName)
 		}
 		var eventID uint
 		if plan.EventRecordIndex >= 0 {
 			if plan.EventRecordIndex >= len(w.seed.eventRecordIDs) {
-				return errors.Newf("第 %d 条通知记录的事件下标 %d 越界", i, plan.EventRecordIndex)
+				return errors.Newf("notification record %d has out-of-range event index %d", i, plan.EventRecordIndex)
 			}
 			eventID = w.seed.eventRecordIDs[plan.EventRecordIndex]
 		}
@@ -611,7 +611,7 @@ func (w *coreWriter) writeNotificationRecords() error {
 		record.CreatedAt = created
 		record.UpdatedAt = created
 		if err := w.tx.Create(record).Error; err != nil {
-			return errors.Wrapf(err, "创建第 %d 条通知记录失败", i)
+			return errors.Wrapf(err, "failed to create notification record %d", i)
 		}
 		w.seed.written["notificationRecords"]++
 	}
@@ -637,7 +637,7 @@ func (w *coreWriter) writeSkills() error {
 			FixedFields:     datatypes.JSON([]byte(emptyJSONObject)),
 		}
 		if err := w.tx.Create(skill).Error; err != nil {
-			return errors.Wrapf(err, "创建技能 %q 失败", plan.Name)
+			return errors.Wrapf(err, "failed to create skill %q", plan.Name)
 		}
 		w.skills[plan.Name] = skill
 		w.seed.written["skills"]++
@@ -648,13 +648,13 @@ func (w *coreWriter) writeSkills() error {
 // writePeriodicPlans 创建周期报告计划，属主取租户管理员，默认按计划停用。
 func (w *coreWriter) writePeriodicPlans() error {
 	if len(w.seed.users) == 0 {
-		return errors.New("演示数据缺少用户，无法创建周期计划")
+		return errors.New("demo data has no users, cannot create periodic plans")
 	}
 	owner := w.seed.users[0]
 	for _, plan := range w.plan.PeriodicPlans {
 		skill, ok := w.skills[plan.SkillName]
 		if !ok {
-			return errors.Newf("周期计划 %q 引用了未创建的技能 %q", plan.Name, plan.SkillName)
+			return errors.Newf("periodic plan %q references skill %q that was not created", plan.Name, plan.SkillName)
 		}
 		nextRun := w.now.Add(plan.NextRunOffset)
 		row := &modelsai.PeriodicReportPlan{
@@ -670,7 +670,7 @@ func (w *coreWriter) writePeriodicPlans() error {
 			NextRunAt:     &nextRun,
 		}
 		if err := w.tx.Create(row).Error; err != nil {
-			return errors.Wrapf(err, "创建周期计划 %q 失败", plan.Name)
+			return errors.Wrapf(err, "failed to create periodic plan %q", plan.Name)
 		}
 		w.seed.written["periodicPlans"]++
 	}
@@ -709,17 +709,17 @@ func writeRBAC(ctx context.Context, deps Deps, p *Plan, seed *coreSeed, result *
 	err := rbac.WithWriteLock(func() error {
 		for _, membership := range p.Memberships {
 			if membership.UserIndex < 0 || membership.UserIndex >= len(seed.users) {
-				return errors.Newf("成员关系的用户下标 %d 越界", membership.UserIndex)
+				return errors.Newf("membership has out-of-range user index %d", membership.UserIndex)
 			}
 			unionID := seed.users[membership.UserIndex].UnionID.String()
 			groupKey := core.GroupKey(membership.GroupOwner, membership.GroupName)
 			if _, err := deps.Enforcer.AddGroupingPolicy(unionID, groupKey, p.Tenant); err != nil {
-				return errors.Wrapf(err, "写入用户 %d 与用户组 %q 的成员关系失败", membership.UserIndex, membership.GroupName)
+				return errors.Wrapf(err, "failed to write membership of user %d in group %q", membership.UserIndex, membership.GroupName)
 			}
 		}
 		for _, group := range p.Groups {
 			if _, _, err := rbac.ReconcileGroupLocked(deps.Core.WithContext(ctx), deps.Enforcer, p.Tenant, group.Name); err != nil {
-				return errors.Wrapf(err, "物化用户组 %q 的权限行失败", group.Name)
+				return errors.Wrapf(err, "failed to materialize permission rows for group %q", group.Name)
 			}
 		}
 		return nil
@@ -733,7 +733,7 @@ func writeRBAC(ctx context.Context, deps Deps, p *Plan, seed *coreSeed, result *
 		return nil
 	}
 	if err := rbac.Broadcast(ctx, deps.Etcd, "demo-inject"); err != nil {
-		return errors.Wrapf(err, "广播 RBAC 变更失败")
+		return errors.Wrapf(err, "failed to broadcast RBAC changes")
 	}
 	return nil
 }
@@ -766,7 +766,7 @@ func capturerEtcdEntries(p *Plan) ([]capturerEtcdEntry, error) {
 		}
 		payload, err := core.ReporterConfigMarshalAsBytes(config)
 		if err != nil {
-			return nil, errors.Wrapf(err, "序列化采集器 %q 的配置失败", plan.Name)
+			return nil, errors.Wrapf(err, "failed to serialize config of capturer %q", plan.Name)
 		}
 		entries = append(entries, capturerEtcdEntry{
 			key:   core.ReporterConfigKey(resource),
@@ -789,7 +789,7 @@ func writeCapturerEtcd(ctx context.Context, deps Deps, p *Plan, result *Result) 
 	}
 	for _, entry := range entries {
 		if _, err := deps.Etcd.Put(ctx, entry.key, string(entry.value)); err != nil {
-			return errors.Wrapf(err, "写入采集器 etcd 配置 %q 失败", entry.key)
+			return errors.Wrapf(err, "failed to write etcd config for capturer %q", entry.key)
 		}
 	}
 	return nil

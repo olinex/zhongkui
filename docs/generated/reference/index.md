@@ -42,6 +42,7 @@
 - [wire 参考](internal/capture/wire.md) — 来源 `zhongkuisec.com/zhongkui/internal/capture/wire`
 - [cmd 参考](internal/cmd.md) — 来源 `zhongkuisec.com/zhongkui/internal/cmd`
 - [datasource 参考](internal/datasource.md) — 来源 `zhongkuisec.com/zhongkui/internal/datasource`
+- [demo 参考](internal/demo.md) — 来源 `zhongkuisec.com/zhongkui/internal/demo`
 - [docs 参考](internal/docs.md) — 来源 `zhongkuisec.com/zhongkui/internal/docs`
 - [commentlint 参考](internal/lint/commentlint.md) — 来源 `zhongkuisec.com/zhongkui/internal/lint/commentlint`
 - [configcheck 参考](internal/lint/configcheck.md) — 来源 `zhongkuisec.com/zhongkui/internal/lint/configcheck`

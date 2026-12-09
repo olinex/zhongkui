@@ -5,6 +5,7 @@
 ## Index
 
 - [Constants](<#constants>)
+- [func BroadcastSnapshotChange\(ctx context.Context, client \*etcd.EtcdClient, batch uint32\) error](<#BroadcastSnapshotChange>)
 - [func DescribeConfig\(\) config.ConfigDescriptions](<#DescribeConfig>)
 - [func ToTransport\(input Input\) \(\*apithttp.Transport, error\)](<#ToTransport>)
 - [type Config](<#Config>)
@@ -38,6 +39,15 @@
 ```go
 const Prefix = "apitree"
 ```
+
+<a name="BroadcastSnapshotChange"></a>
+## func [BroadcastSnapshotChange](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L93>)
+
+```go
+func BroadcastSnapshotChange(ctx context.Context, client *etcd.EtcdClient, batch uint32) error
+```
+
+BroadcastSnapshotChange 对外发布快照变更事件，供学习之外的写入方（如演示数据注入 直接重建 head 树）通知在线实例重载；失败由调用方降级为告警（周期轮询仍会兜底）。
 
 <a name="DescribeConfig"></a>
 ## func [DescribeConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/config.go#L89>)
@@ -288,7 +298,7 @@ type SnapshotChangeEvent struct {
 ```
 
 <a name="SnapshotRefresher"></a>
-## type [SnapshotRefresher](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L97-L114>)
+## type [SnapshotRefresher](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L103-L120>)
 
 SnapshotRefresher 把数据库中的最新 API 树同步到本实例的内存快照。
 
@@ -301,7 +311,7 @@ type SnapshotRefresher struct {
 ```
 
 <a name="NewSnapshotRefresher"></a>
-### func [NewSnapshotRefresher](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L118-L124>)
+### func [NewSnapshotRefresher](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L124-L130>)
 
 ```go
 func NewSnapshotRefresher(db *database.DB, logger *logging.Logger, cfg *Config, recognizer *Recognizer, client *etcd.EtcdClient) *SnapshotRefresher
@@ -310,7 +320,7 @@ func NewSnapshotRefresher(db *database.DB, logger *logging.Logger, cfg *Config, 
 NewSnapshotRefresher 创建快照刷新器。 db 为 head 快照所在库（core 库，PostgreSQL）。
 
 <a name="SnapshotRefresher.Name"></a>
-### func \(\*SnapshotRefresher\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L148>)
+### func \(\*SnapshotRefresher\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L154>)
 
 ```go
 func (r *SnapshotRefresher) Name() string
@@ -319,7 +329,7 @@ func (r *SnapshotRefresher) Name() string
 Name 返回服务名称。
 
 <a name="SnapshotRefresher.Shutdown"></a>
-### func \(\*SnapshotRefresher\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L178>)
+### func \(\*SnapshotRefresher\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L184>)
 
 ```go
 func (r *SnapshotRefresher) Shutdown(ctx context.Context) error
@@ -328,7 +338,7 @@ func (r *SnapshotRefresher) Shutdown(ctx context.Context) error
 Shutdown 停止快照同步，实际停止依赖 Start 的 ctx 取消。
 
 <a name="SnapshotRefresher.Start"></a>
-### func \(\*SnapshotRefresher\) [Start](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L155>)
+### func \(\*SnapshotRefresher\) [Start](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L161>)
 
 ```go
 func (r *SnapshotRefresher) Start(ctx context.Context) error

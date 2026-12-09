@@ -133,7 +133,7 @@ func insertRawBatches[T any](ctx context.Context, raw *database.DB, rows []T, la
 			return raw.WithContext(ctx).CreateInBatches(batch, len(batch)).Error
 		})
 		if err != nil {
-			return errors.Wrapf(err, "写入第 %d~%d 条 %s样例失败（共尝试 %d 次）", start+1, end, label, attempts)
+			return errors.Wrapf(err, "failed to write samples %d~%d of %s after %d attempts", start+1, end, label, attempts)
 		}
 	}
 	return nil
@@ -248,7 +248,7 @@ func fillAPIAttribution(rows []*network.HttpTransport, matcher apiMatcher) (int,
 		}
 		result, err := matcher.Match(row)
 		if err != nil {
-			return matched, errors.Wrapf(err, "识别流量 %s 的 API 归属失败", row.ID)
+			return matched, errors.Wrapf(err, "failed to identify API attribution for traffic %s", row.ID)
 		}
 		if result.Api == "" {
 			continue
@@ -320,7 +320,7 @@ func purgeRawTables(ctx context.Context, raw *database.DB, tenant string, tables
 		if _, err := retryOnMemoryPressure(ctx, func() error {
 			return raw.WithContext(ctx).Exec(statement, tenant).Error
 		}); err != nil {
-			errs = append(errs, errors.Wrapf(err, "清理 raw 表 %s 失败", table))
+			errs = append(errs, errors.Wrapf(err, "failed to clean raw table %s", table))
 		}
 	}
 	return errs

@@ -66,10 +66,10 @@ func writeKnowledgeDocs(ctx context.Context, deps Deps, p *Plan, comps *airuntim
 			Status:     string(modelsai.KnowledgeDocStatusReady),
 		}
 		if err := deps.Core.WithContext(ctx).Create(doc).Error; err != nil {
-			return errors.Wrapf(err, "创建知识库文档 %q 失败", plan.Title)
+			return errors.Wrapf(err, "failed to create knowledge document %q", plan.Title)
 		}
 		if err := comps.Knowledge.IndexDocument(ctx, doc); err != nil {
-			return errors.Wrapf(err, "为知识库文档 %q 建立索引失败", plan.Title)
+			return errors.Wrapf(err, "failed to index knowledge document %q", plan.Title)
 		}
 		result.Counts["aiDocs"]++
 		// 使用统计是展示用元数据，索引完成后按计划回填。
@@ -84,7 +84,7 @@ func writeKnowledgeDocs(ctx context.Context, deps Deps, p *Plan, comps *airuntim
 		}
 		if err := deps.Core.WithContext(ctx).Model(&modelsai.KnowledgeDocument{}).
 			Where("id = ?", doc.ID).Updates(updates).Error; err != nil {
-			return errors.Wrapf(err, "回填知识库文档 %q 的使用统计失败", plan.Title)
+			return errors.Wrapf(err, "failed to backfill usage stats for knowledge document %q", plan.Title)
 		}
 	}
 	return nil
@@ -96,14 +96,14 @@ func writeAISessions(ctx context.Context, deps Deps, p *Plan, seed *coreSeed, co
 	refs := make([]aiSessionRef, len(p.AISessions))
 	for i, plan := range p.AISessions {
 		if plan.UserIndex < 0 || plan.UserIndex >= len(seed.users) {
-			return nil, errors.Newf("第 %d 个 AI 会话的用户下标 %d 越界", i, plan.UserIndex)
+			return nil, errors.Newf("AI session %d has out-of-range user index %d", i, plan.UserIndex)
 		}
 		userID := seed.users[plan.UserIndex].ID
 		session, err := comps.Sessions.CreateSession(
 			ctx, p.Tenant, plan.Title, modelsai.SlotStandard, modelsai.AgentKindKnowledge, userID,
 		)
 		if err != nil {
-			return nil, errors.Wrapf(err, "创建 AI 会话 %q 失败", plan.Title)
+			return nil, errors.Wrapf(err, "failed to create AI session %q", plan.Title)
 		}
 		refs[i] = aiSessionRef{id: session.ID, userID: userID}
 		result.Counts["aiSessions"]++
@@ -136,12 +136,12 @@ func appendAIMessages(ctx context.Context, deps Deps, p *Plan, comps *airuntime.
 			message.ElapsedMs = plan.ElapsedMs
 		}
 		if _, err := comps.Sessions.AppendMessage(ctx, message); err != nil {
-			return errors.Wrapf(err, "追加会话第 %d 条消息失败", i)
+			return errors.Wrapf(err, "failed to append message %d to session", i)
 		}
 		created := now.Add(-plan.CreatedOffset).UTC()
 		if err := deps.Core.WithContext(ctx).Model(&modelsai.AgentMessage{}).
 			Where("id = ?", message.ID).UpdateColumn("created_at", created).Error; err != nil {
-			return errors.Wrapf(err, "调整会话第 %d 条消息的创建时间失败", i)
+			return errors.Wrapf(err, "failed to adjust created time of session message %d", i)
 		}
 		result.Counts["aiMessages"]++
 	}
@@ -154,7 +154,7 @@ func writeAIMemories(ctx context.Context, deps Deps, p *Plan, comps *airuntime.C
 	writer := comps.Memory.Writer()
 	for i, plan := range p.AIMemories {
 		if plan.SessionIndex < 0 || plan.SessionIndex >= len(sessions) {
-			return errors.Newf("第 %d 条 AI 记忆的会话下标 %d 越界", i, plan.SessionIndex)
+			return errors.Newf("AI memory %d has out-of-range session index %d", i, plan.SessionIndex)
 		}
 		session := sessions[plan.SessionIndex]
 		id, err := writer.WriteMemory(ctx, tools.MemoryWriteInput{
@@ -167,12 +167,12 @@ func writeAIMemories(ctx context.Context, deps Deps, p *Plan, comps *airuntime.C
 			Content:    plan.Content,
 		})
 		if err != nil {
-			return errors.Wrapf(err, "写入第 %d 条 AI 记忆失败", i)
+			return errors.Wrapf(err, "failed to write AI memory %d", i)
 		}
 		created := now.Add(-plan.CreatedOffset).UTC()
 		if err := deps.Core.WithContext(ctx).Model(&modelsai.AgentMemory{}).
 			Where("id = ?", id).UpdateColumn("created_at", created).Error; err != nil {
-			return errors.Wrapf(err, "调整第 %d 条 AI 记忆的创建时间失败", i)
+			return errors.Wrapf(err, "failed to adjust created time of AI memory %d", i)
 		}
 		result.Counts["aiMemories"]++
 	}
