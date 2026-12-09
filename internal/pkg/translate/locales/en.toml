@@ -291,6 +291,15 @@ other = "Truncate all database tables (rollback all migrations)"
 [cmd.clear.etcd.short]
 other = "Clear etcd cache (capturer configs, watermarks, scheduler configs)"
 
+[cmd.clear.demo.short]
+other = "Clear demo tenants and all their demo data"
+
+[cmd.clear.demo.long]
+other = "Delete demo- prefixed demo tenants and all their demo data (core metadata, RBAC policies, etcd capturer configs and status, raw traffic samples), then audit each tenant. Any residue or cleanup failure exits with a non-zero status. Only demo- prefixed tenants are touched; other business tenants are left intact. A random verification string must be typed before deletion; automation and CI can pass --yes to skip that prompt explicitly."
+
+[cmd.clear.demo.example]
+other = "  zki clear demo --tenant demo-poc\n  zki clear demo --all\n  zki clear demo --all --yes"
+
 [cmd.migrate.short]
 other = "Database migration management"
 
@@ -371,6 +380,15 @@ other = "Generate a default config.toml file"
 
 [cmd.create.default-config.long]
 other = "Create a config.toml template with common defaults at the specified path. Sensitive fields (passwords, secrets) are placeholders in <...> and must be replaced before starting the service."
+
+[cmd.create.demo.short]
+other = "Create a demo tenant and seed demo data"
+
+[cmd.create.demo.long]
+other = "Create a demo- prefixed demo tenant and seed users, groups and roles, access keys, capturers, notification channels/targets/groups, datasources, tag rules and events, skills, periodic plans, knowledge base and AI sessions, plus HTTP/TCP traffic and network stack samples. The tenant name is generated from the current time by default; unavailable optional dependencies (etcd, RBAC engine, AI runtime) skip the corresponding capabilities and are reported in the result. Existing tenants are never overwritten, run zki clear demo first."
+
+[cmd.create.demo.example]
+other = "  zki create demo\n  zki create demo --tenant demo-poc --scale small --seed 42"
 
 [cmd.sync.short]
 other = "Sync comment-generated docs and embedding vectors, and reconcile the embedding column dimension"
@@ -502,6 +520,18 @@ other = "timeout for clearing the database"
 [flag.clear.etcd.timeout]
 other = "timeout for clearing the etcd cache"
 
+[flag.clear.demo.tenant]
+other = "demo tenant to clear (must be demo- prefixed, mutually exclusive with --all)"
+
+[flag.clear.demo.all]
+other = "clear every demo- prefixed demo tenant (mutually exclusive with --tenant)"
+
+[flag.clear.demo.yes]
+other = "skip the random-string verification prompt (automation only; still limited to demo- prefixed tenants)"
+
+[flag.clear.demo.timeout]
+other = "timeout for clearing demo data"
+
 [flag.create.user.username]
 other = "username of the new user (at least 6 characters)"
 
@@ -612,6 +642,18 @@ other = "config file output path"
 
 [flag.create.default-config.force]
 other = "force overwrite existing target file"
+
+[flag.create.demo.tenant]
+other = "demo tenant name (must be demo- prefixed and contain only lowercase letters, digits and hyphens; generated as demo-<yyyyMMdd-HHmm> when omitted)"
+
+[flag.create.demo.scale]
+other = "demo data scale: small, medium, large"
+
+[flag.create.demo.seed]
+other = "random seed (0 uses the current time in nanoseconds; the actual seed is printed for reproducibility)"
+
+[flag.create.demo.timeout]
+other = "timeout for seeding demo data"
 
 [flag.completion.bash.no-descriptions]
 other = "disable completion descriptions"
@@ -1033,6 +1075,165 @@ other = "  ExpiredAt:       [[.Value]]"
 
 [cli.user.access-key-never-expires]
 other = "  ExpiredAt:       never"
+
+[cli.demo.tenant-invalid]
+other = "invalid demo tenant name [[.Tenant]]: must be demo- prefixed and all lowercase, 3..32 characters, and contain only letters, digits, underscores and hyphens"
+
+[cli.demo.scale-invalid]
+other = "invalid demo data scale [[.Value]] (valid: [[.Valid]]): [[.Err]]"
+
+[cli.demo.creating]
+other = "Seeding demo data for tenant [[.Tenant]] (scale: [[.Scale]])..."
+
+[cli.demo.create-success]
+other = "Demo tenant [[.Tenant]] created (scale: [[.Scale]])"
+
+[cli.demo.admin-username]
+other = "Admin username"
+
+[cli.demo.admin-password]
+other = "Admin password"
+
+[cli.demo.seed-used]
+other = "Random seed used"
+
+[cli.demo.table-item]
+other = "Item"
+
+[cli.demo.table-value]
+other = "Value"
+
+[cli.demo.table-category]
+other = "Category"
+
+[cli.demo.table-count]
+other = "Count"
+
+[cli.demo.table-table]
+other = "Table/Object"
+
+[cli.demo.table-detail]
+other = "Detail"
+
+[cli.demo.skipped-header]
+other = "[[.Count]] capabilities skipped:"
+
+[cli.demo.skipped-item]
+other = "  - [[.Message]]"
+
+[cli.demo.warnings-header]
+other = "[[.Count]] warning(s):"
+
+[cli.demo.warning-item]
+other = "  - [[.Message]]"
+
+[cli.demo.select-one]
+other = "exactly one cleanup target must be given: --tenant or --all"
+
+[cli.demo.no-tenants]
+other = "no demo- prefixed demo tenant found, nothing to clear"
+
+[cli.demo.clear-list-header]
+other = "About to clear [[.Count]] demo tenant(s):"
+
+[cli.demo.clear-list-item]
+other = "  - [[.Tenant]]"
+
+[cli.demo.cleanup-done]
+other = "Demo tenant [[.Tenant]] cleared"
+
+[cli.demo.cleanup-failed]
+other = "Failed to clear demo tenant [[.Tenant]]: [[.Err]]"
+
+[cli.demo.audit-failed]
+other = "Failed to audit demo tenant [[.Tenant]]: [[.Err]]"
+
+[cli.demo.audit-residue]
+other = "Demo tenant [[.Tenant]] still has [[.Count]] residual item(s) after cleanup:"
+
+[cli.demo.audit-passed]
+other = "Demo tenant [[.Tenant]] audit passed with no residue"
+
+[cli.demo.clear-complete]
+other = "Demo data cleanup complete, [[.Count]] tenant(s) processed"
+
+[cli.demo.count.users]
+other = "Users"
+
+[cli.demo.count.groups]
+other = "Groups"
+
+[cli.demo.count.roles]
+other = "Roles"
+
+[cli.demo.count.memberships]
+other = "Memberships"
+
+[cli.demo.count.access-keys]
+other = "Access keys"
+
+[cli.demo.count.capturers]
+other = "Capturers"
+
+[cli.demo.count.channels]
+other = "Notification channels"
+
+[cli.demo.count.targets]
+other = "Notification targets"
+
+[cli.demo.count.target-groups]
+other = "Notification target groups"
+
+[cli.demo.count.notification-records]
+other = "Notification records"
+
+[cli.demo.count.datasources]
+other = "Datasources"
+
+[cli.demo.count.tag-rules]
+other = "Tag rules"
+
+[cli.demo.count.tag-samples]
+other = "Tag samples"
+
+[cli.demo.count.event-rules]
+other = "Event rules"
+
+[cli.demo.count.event-records]
+other = "Event records"
+
+[cli.demo.count.event-hits]
+other = "Event hits"
+
+[cli.demo.count.skills]
+other = "Skills"
+
+[cli.demo.count.http-transports]
+other = "HTTP transports"
+
+[cli.demo.count.tcp-transports]
+other = "TCP packets"
+
+[cli.demo.count.ipv6-tcp-transports]
+other = "IPv6 TCP packets"
+
+[cli.demo.count.network-stacks]
+other = "Network stacks"
+
+[cli.demo.count.ai-docs]
+other = "Knowledge docs"
+
+[cli.demo.count.ai-sessions]
+other = "AI sessions"
+
+[cli.demo.count.ai-messages]
+other = "AI messages"
+
+[cli.demo.count.ai-memories]
+other = "AI memories"
+
+[cli.demo.count.periodic-plans]
+other = "Periodic plans"
 
 [cli.tls.key-created]
 other = "TLS key file [[.Path]] was created"

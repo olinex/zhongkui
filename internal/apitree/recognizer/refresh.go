@@ -88,6 +88,12 @@ func broadcastSnapshot(ctx context.Context, client *etcd.EtcdClient, batch uint3
 	})
 }
 
+// BroadcastSnapshotChange 对外发布快照变更事件，供学习之外的写入方（如演示数据注入
+// 直接重建 head 树）通知在线实例重载；失败由调用方降级为告警（周期轮询仍会兜底）。
+func BroadcastSnapshotChange(ctx context.Context, client *etcd.EtcdClient, batch uint32) error {
+	return broadcastSnapshot(ctx, client, batch)
+}
+
 // SnapshotRefresher 把数据库中的最新 API 树同步到本实例的内存快照。
 //
 // 触发路径有两条：学习完成后的 etcd 事件广播（低延迟）与周期兜底轮询（事件丢失兜底）。

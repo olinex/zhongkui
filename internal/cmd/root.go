@@ -256,6 +256,7 @@ func init() {
 	// clear
 	clearCmd.AddCommand(clearDatabaseCmd)
 	clearCmd.AddCommand(clearEtcdCmd)
+	clearCmd.AddCommand(clearDemoCmd)
 	RootCmd.AddCommand(clearCmd)
 	// migrate
 	migrateCmd.AddCommand(migrateUpCmd)
@@ -277,6 +278,7 @@ func init() {
 	createCmd.AddCommand(generateTestcaseCmd)
 	createCmd.AddCommand(createDocsCmd)
 	createCmd.AddCommand(createDefaultConfigCmd)
+	createCmd.AddCommand(createDemoCmd)
 	RootCmd.AddCommand(createCmd)
 	// sync
 	syncCmd.AddCommand(syncDocsCmd)
