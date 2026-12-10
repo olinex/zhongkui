@@ -107,14 +107,18 @@
       </v-btn>
       <v-menu>
         <template #activator="{ props }">
-          <v-btn
+          <!-- 账号菜单入口即用户头像：未上传自定义头像时展示 Identicon，
+               以原生 button 作根节点保留可点击与键盘可达性 -->
+          <user-avatar
             v-show="userStore.valid"
-            icon="mdi-dots-vertical"
-            variant="text"
+            v-bind="props"
+            tag="button"
+            type="button"
+            :size="32"
+            class="cursor-pointer"
             :title="$t('action.accountMenu')"
             :aria-label="$t('action.accountMenu')"
-            v-bind="props"
-          ></v-btn>
+          />
         </template>
         <v-list :lines="false" nav>
           <v-list-item v-show="!profileCurrent" @click="gotoProfile">

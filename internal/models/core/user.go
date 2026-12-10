@@ -1,6 +1,8 @@
 package core
 
 import (
+	"time"
+
 	"gorm.io/gorm"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
@@ -65,6 +67,12 @@ type User struct {
 	// 故字段为指针（用 NULL 表达「无偏好」，区别于空串）。读取侧仍按可见集合校正——租户可能只是被
 	// 暂停，或被移出成员关系。
 	CurrentTenant *string `gorm:"type:VARCHAR(32)"`
+
+	// AvatarUpdatedAt 是自定义头像的最后更新时间（与 user_avatars.updated_at 同值）。
+	// 认证中间件在每个受保护请求上都会加载整行 users，授权信息据此直接下发头像版本，
+	// 无需再查头像表；写入由头像上传 / 移除在同一事务内维护，两边保持同值。
+	// NULL 表示没有自定义头像。
+	AvatarUpdatedAt *time.Time `gorm:"type:TIMESTAMPTZ"`
 }
 
 // ResetPassword 重置用户密码

@@ -78,6 +78,10 @@ error.emptyUrlParam = "empty url param: %s"
 error.badUrlParam = "bad url param: %s"
 error.schedulerScheduleConflict = "cronSpec and interval are mutually exclusive, set only one"
 error.schedulerScheduleEmpty = "either cronSpec or interval must be set"
+error.avatarTooLarge = "the avatar exceeds the maximum size of %d bytes"
+error.avatarFileRequired = "multipart field file is required"
+error.avatarUnsupportedFormat = "unsupported avatar format (only PNG / JPEG / WebP are supported)"
+error.avatarInvalidImage = "the avatar image is invalid: it cannot be decoded, or its width or height exceeds the limit"
 `), "en.toml")
 	return i18n.NewLocalizer(bundle, "en")
 }

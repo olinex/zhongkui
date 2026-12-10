@@ -72,6 +72,11 @@ export interface accessKeyOut extends BaseModelOut {
   tenants?: string[];
 }
 
+/** 头像上传响应：updatedAt 为该头像行的最后更新时间（RFC3339），作为前端头像缓存版本 */
+export interface avatarOut {
+  updatedAt: string;
+}
+
 export interface FrontendConfigOut {
   syncEnabled: boolean;
   hash: string;

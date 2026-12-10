@@ -101,6 +101,8 @@
   - [func \(u \*User\) Create\(db \*database.DB\) error](<#User.Create>)
   - [func \(u \*User\) ResetPassword\(db \*database.DB, password string\) error](<#User.ResetPassword>)
   - [func \(m \*User\) TableName\(\) string](<#User.TableName>)
+- [type UserAvatar](<#UserAvatar>)
+  - [func \(m \*UserAvatar\) TableName\(\) string](<#UserAvatar.TableName>)
 - [type UserPasswordReset](<#UserPasswordReset>)
   - [func \(m \*UserPasswordReset\) TableName\(\) string](<#UserPasswordReset.TableName>)
 
@@ -1609,7 +1611,7 @@ func (m *TenantInvitation) TableName() string
 TableName 返回 TenantInvitation 对应的数据库表名。
 
 <a name="User"></a>
-## type [User](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/user.go#L13-L68>)
+## type [User](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/user.go#L15-L76>)
 
 User 表示系统用户实体 该结构体映射到数据库中的用户表，包含用户的基本信息和认证凭据
 
@@ -1669,11 +1671,17 @@ type User struct {
     // 故字段为指针（用 NULL 表达「无偏好」，区别于空串）。读取侧仍按可见集合校正——租户可能只是被
     // 暂停，或被移出成员关系。
     CurrentTenant *string `gorm:"type:VARCHAR(32)"`
+
+    // AvatarUpdatedAt 是自定义头像的最后更新时间（与 user_avatars.updated_at 同值）。
+    // 认证中间件在每个受保护请求上都会加载整行 users，授权信息据此直接下发头像版本，
+    // 无需再查头像表；写入由头像上传 / 移除在同一事务内维护，两边保持同值。
+    // NULL 表示没有自定义头像。
+    AvatarUpdatedAt *time.Time `gorm:"type:TIMESTAMPTZ"`
 }
 ```
 
 <a name="User.Create"></a>
-### func \(\*User\) [Create](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/user.go#L104>)
+### func \(\*User\) [Create](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/user.go#L112>)
 
 ```go
 func (u *User) Create(db *database.DB) error
@@ -1695,7 +1703,7 @@ Create 创建新用户记录。
 2. 用户与用户组的成员关系由调用方经 Casbin 引擎分配（AddGroupingPolicy）。
 
 <a name="User.ResetPassword"></a>
-### func \(\*User\) [ResetPassword](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/user.go#L84>)
+### func \(\*User\) [ResetPassword](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/user.go#L92>)
 
 ```go
 func (u *User) ResetPassword(db *database.DB, password string) error
@@ -1728,6 +1736,35 @@ func (m *User) TableName() string
 
 TableName 返回 User 对应的数据库表名。
 
+<a name="UserAvatar"></a>
+## type [UserAvatar](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/user_avatar.go#L11-L22>)
+
+UserAvatar 表示用户的自定义头像实体。 该结构体映射到数据库中的 user\_avatars 表：一个用户至多一行，重复上传覆盖同一行。 头像单独成表而非作为 users 的二进制列，是因为 JWT 认证中间件在每个受保护请求上 都会读取整行 users，二进制列会随每一次请求被读入内存。
+
+```go
+type UserAvatar struct {
+    // UserID 是头像所属用户的 ID，同时是本表主键（1:1 关系），外键级联删除
+    UserID uint `gorm:"type:BIGINT;primaryKey;autoIncrement:false"`
+    // Content 是头像的原始字节，体积由 SQL CHECK 约束限定在 1 字节至 256 KiB
+    Content []byte `gorm:"type:BYTEA;not null"`
+    // ContentType 是头像的内容类型（image/png、image/jpeg、image/webp），读取时原样回填响应头
+    ContentType string `gorm:"type:VARCHAR(64);not null"`
+    // CreatedAt 是头像首次上传的时间
+    CreatedAt time.Time `gorm:"type:TIMESTAMPTZ;not null"`
+    // UpdatedAt 是头像最后更新时间，作为前端判断是否需要重新拉取头像字节的版本标识
+    UpdatedAt time.Time `gorm:"type:TIMESTAMPTZ;not null"`
+}
+```
+
+<a name="UserAvatar.TableName"></a>
+### func \(\*UserAvatar\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L101>)
+
+```go
+func (m *UserAvatar) TableName() string
+```
+
+TableName 返回 UserAvatar 对应的数据库表名。
+
 <a name="UserPasswordReset"></a>
 ## type [UserPasswordReset](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/user_password_reset.go#L12-L25>)
 
@@ -1751,7 +1788,7 @@ type UserPasswordReset struct {
 ```
 
 <a name="UserPasswordReset.TableName"></a>
-### func \(\*UserPasswordReset\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L101>)
+### func \(\*UserPasswordReset\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L106>)
 
 ```go
 func (m *UserPasswordReset) TableName() string

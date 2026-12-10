@@ -1630,6 +1630,7 @@ action:
   reset: Reset
   create: Create
   update: Update
+  upload: Upload
   delete: Delete
   edit: Edit
   pinTop: Pin to Top
@@ -1875,6 +1876,7 @@ title:
   err401: Error - 401
   featureUnavailable: Feature Unavailable
   userProfile: User Profile
+  avatar: Avatar
   profileInfo: Profile Info
   emailChange: Sign-in Email
   frontendConfigSync: Frontend Config Sync
@@ -2262,6 +2264,9 @@ page:
 profile:
   pageSubtitle: Manage your account details, access keys and password security
   infoSubtitle: Update your nickname, then click "Update" to save
+  avatarSubtitle: You can upload a custom avatar; without one, a pattern generated from your user ID is shown
+  avatarHint: PNG / JPEG / WebP supported; the image is cropped to a centered square and compressed to within 256 KiB locally before upload
+  avatarFile: Avatar file
   emailSubtitle: Your sign-in email is a password-recovery credential; changing it requires your current password
   accessKeySubtitle: Access keys enable programmatic API access; keep them safe after creation
   tenantInvitationSubtitle: Redeem an invitation code to join another tenant without leaving your current account
@@ -2292,6 +2297,10 @@ notice:
   goodBye: Good Bye!
   profileUpdated: Profile updated successfully!
   emailChanged: Sign-in email updated successfully!
+  avatarUpdated: Avatar updated successfully!
+  avatarRemoved: Avatar removed!
+  avatarInvalidImage: Cannot read the selected image, please choose another one
+  avatarTooLarge: The image still exceeds the size limit after compression, please choose a smaller one
   passwordReset: Password reset successfully!
   frontendConfigSyncFailed: Frontend config sync failed, the last synced configuration has been restored
   missingParam: Missing a required parameter, cannot load the detail

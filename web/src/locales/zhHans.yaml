@@ -1627,6 +1627,7 @@ action:
   reset: 重置
   create: 创建
   update: 更新
+  upload: 上传
   delete: 删除
   edit: 修改
   pinTop: 置顶
@@ -1871,6 +1872,7 @@ title:
   err401: 错误 - 401
   featureUnavailable: 功能不可用
   userProfile: 用户个人资料
+  avatar: 头像
   profileInfo: 个人信息
   emailChange: 登录邮箱
   frontendConfigSync: 页面配置同步
@@ -2258,6 +2260,9 @@ page:
 profile:
   pageSubtitle: 管理你的账号信息、访问密钥与密码安全
   infoSubtitle: 修改昵称后点击「更新」保存
+  avatarSubtitle: 可选择自定义头像；未上传时展示由用户 ID 生成的图案
+  avatarHint: 支持 PNG / JPEG / WebP，上传前会在本地居中裁剪并压缩到 256 KiB 以内
+  avatarFile: 头像文件
   emailSubtitle: 登录邮箱是找回密码的凭据，变更需先校验当前口令
   accessKeySubtitle: 访问密钥用于以程序化方式调用 API，创建后请妥善保存
   tenantInvitationSubtitle: 凭邀请码加入其他租户，账号归属不变
@@ -2288,6 +2293,10 @@ notice:
   goodBye: 再见！
   profileUpdated: 个人资料更新成功！
   emailChanged: 登录邮箱变更成功！
+  avatarUpdated: 头像更新成功！
+  avatarRemoved: 头像已移除！
+  avatarInvalidImage: 无法读取所选图片，请更换一张
+  avatarTooLarge: 压缩后仍超过大小上限，请更换尺寸更小的图片
   passwordReset: 密码重置成功！
   frontendConfigSyncFailed: 前端配置同步失败，已恢复最近一次同步的配置
   missingParam: 缺少必要参数，无法加载详情

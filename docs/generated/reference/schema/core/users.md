@@ -32,6 +32,7 @@ User 表示系统用户实体
 | frontend_config_version | BIGINT | 是 | - | FrontendConfigVersion 是前端配置的版本号 每次成功同步递增 1，用于检测多浏览器端登录时的更新竞态 |
 | frontend_config_sync_enabled | BOOLEAN | 是 | - | FrontendConfigSyncEnabled 表示是否开启前端配置同步 由用户个人资料页的开关控制，关闭时后端拒绝接收配置上传 |
 | current_tenant | VARCHAR(32) | 是 | - | CurrentTenant 是用户最近选择的租户，NULL 表示尚未选择。 登录后前端优先落在该租户（其次才是可见集合里的 default / 首个可用项）， 它是服务端权威来源，不依赖可关闭的前端配置同步。 列上带 REFERENCES tenants(name) ON DELETE SET NULL：租户被删除时偏好自动清空， 故字段为指针（用 NULL 表达「无偏好」，区别于空串）。读取侧仍按可见集合校正——租户可能只是被 暂停，或被移出成员关系。 |
+| avatar_updated_at | TIMESTAMPTZ | 是 | - | AvatarUpdatedAt 是自定义头像的最后更新时间（与 user_avatars.updated_at 同值）。 认证中间件在每个受保护请求上都会加载整行 users，授权信息据此直接下发头像版本， 无需再查头像表；写入由头像上传 / 移除在同一事务内维护，两边保持同值。 NULL 表示没有自定义头像。 |
 
 ## 索引与外键
 

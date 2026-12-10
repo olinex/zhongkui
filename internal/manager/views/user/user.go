@@ -144,6 +144,9 @@ type AuthorizationUserOut struct {
 	NickleName string `json:"nickleName"`
 	// Email 用户邮箱
 	Email string `json:"email"`
+	// AvatarUpdatedAt 头像的更新时间：无头像时缺省，
+	// 前端以该字段判断是否需要再拉取 avatar/get 的头像字节
+	AvatarUpdatedAt *time.Time `json:"avatarUpdatedAt,omitempty"`
 }
 
 // UserAccessKeyOut 定义访问密钥的输出结构体
@@ -645,9 +648,10 @@ SELECT
 	out := AuthorizationInfoOut{
 		Model: base.RbacModel,
 		User: AuthorizationUserOut{
-			UnionID:    user.UnionID.String(),
-			NickleName: user.NickleName,
-			Email:      user.Email,
+			UnionID:         user.UnionID.String(),
+			NickleName:      user.NickleName,
+			Email:           user.Email,
+			AvatarUpdatedAt: user.AvatarUpdatedAt,
 		},
 	}
 	// 令牌只存在于 HttpOnly Cookie，前端无法解析载荷；过期/签发时间由本次请求的 JWT 声明确认。

@@ -29,6 +29,7 @@ func CoreModels() []any {
 	return []any{
 		&coremodel.User{},
 		&coremodel.UserPasswordReset{},
+		&coremodel.UserAvatar{},
 		&coremodel.Group{},
 		&coremodel.GroupRole{},
 		&coremodel.Tenant{},

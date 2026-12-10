@@ -6,6 +6,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -896,6 +901,7 @@ func TestUserSelfAuthorizationInfoGet(t *testing.T) {
 
 		Convey("应成功获取授权信息", func() {
 			group := &core.Group{
+				OwnerTenant: base.DefaultTenant,
 				Name:        "testgroup",
 				Description: "测试用户组",
 			}
@@ -939,6 +945,53 @@ func TestUserSelfAuthorizationInfoGet(t *testing.T) {
 			So(ok, ShouldBeTrue)
 			So(tenants, ShouldContain, base.DefaultTenant)
 			So(tenants, ShouldNotContain, base.SystemTenant)
+		})
+
+		Convey("无头像时不下发 avatarUpdatedAt", func() {
+			w := doAvatarPost(r, "/api/v1/user/self/authorization-info/get")
+			So(w.Code, ShouldEqual, http.StatusOK)
+
+			var response map[string]any
+			So(json.Unmarshal(w.Body.Bytes(), &response), ShouldBeNil)
+			data, ok := response["data"].(map[string]any)
+			So(ok, ShouldBeTrue)
+			userInfo, ok := data["user"].(map[string]any)
+			So(ok, ShouldBeTrue)
+			So(userInfo, ShouldNotContainKey, "avatarUpdatedAt")
+		})
+
+		Convey("有头像时下发与 users.avatar_updated_at 一致的 avatarUpdatedAt", func() {
+			now := time.Now()
+			So(db.Create(&core.UserAvatar{
+				UserID:      user.ID,
+				Content:     testAvatarImage(t, "image/png", 4, 4),
+				ContentType: "image/png",
+				CreatedAt:   now,
+				UpdatedAt:   now,
+			}).Error, ShouldBeNil)
+			// 授权信息只读 users 的冗余列，故此处同步写入并以库内读回值为准
+			So(db.Model(&core.User{}).Where("id = ?", user.ID).
+				UpdateColumn("avatar_updated_at", now).Error, ShouldBeNil)
+			var stored core.User
+			So(db.Take(&stored, "id = ?", user.ID).Error, ShouldBeNil)
+			So(stored.AvatarUpdatedAt, ShouldNotBeNil)
+			// 生产环境认证中间件按请求重读整行 users；测试把注入的用户对象同步为库内最新值
+			So(db.Take(user, "id = ?", user.ID).Error, ShouldBeNil)
+
+			w := doAvatarPost(r, "/api/v1/user/self/authorization-info/get")
+			So(w.Code, ShouldEqual, http.StatusOK)
+
+			var response map[string]any
+			So(json.Unmarshal(w.Body.Bytes(), &response), ShouldBeNil)
+			data, ok := response["data"].(map[string]any)
+			So(ok, ShouldBeTrue)
+			userInfo, ok := data["user"].(map[string]any)
+			So(ok, ShouldBeTrue)
+			updatedAt, ok := userInfo["avatarUpdatedAt"].(string)
+			So(ok, ShouldBeTrue)
+			parsed, err := time.Parse(time.RFC3339Nano, updatedAt)
+			So(err, ShouldBeNil)
+			So(parsed.UTC().Equal(stored.AvatarUpdatedAt.UTC()), ShouldBeTrue)
 		})
 
 		Convey("应返回空策略列表当用户没有用户组时", func() {
@@ -1874,4 +1927,257 @@ func TestUserPasswordResetByToken(t *testing.T) {
 func userPasswordResetTokenHash(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
+}
+
+// testAvatarImage 生成一张 width×height 的纯色图片字节。
+// 纯色使编码结果与像素数无关，便于构造「边长超限但体积很小」的用例。
+// format 取 image/png 或 image/jpeg，与落库的 content_type 口径一致。
+func testAvatarImage(t *testing.T, format string, width, height int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	for x := 0; x < width; x++ {
+		for y := 0; y < height; y++ {
+			img.Set(x, y, color.RGBA{R: 32, G: 160, B: 96, A: 255})
+		}
+	}
+	var buf bytes.Buffer
+	switch format {
+	case "image/png":
+		if err := png.Encode(&buf, img); err != nil {
+			t.Fatalf("failed to encode test png avatar: %v", err)
+		}
+	case "image/jpeg":
+		if err := jpeg.Encode(&buf, img, nil); err != nil {
+			t.Fatalf("failed to encode test jpeg avatar: %v", err)
+		}
+	default:
+		t.Fatalf("unsupported test avatar format %q", format)
+	}
+	return buf.Bytes()
+}
+
+// doAvatarUploadRequest 构造一次头像上传的 multipart/form-data 请求（file 为最后一个部分）。
+// content 为 nil 时不携带 file 字段；contentLength >= 0 时覆盖请求体的长度声明，
+// 用于触发基于 Content-Length 的早拒分支。
+func doAvatarUploadRequest(r *gin.Engine, content []byte, contentLength int64) *httptest.ResponseRecorder {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	if content != nil {
+		fw, err := mw.CreateFormFile("file", "avatar.png")
+		if err != nil {
+			panic("failed to create multipart file field: " + err.Error())
+		}
+		if _, err := fw.Write(content); err != nil {
+			panic("failed to write multipart file body: " + err.Error())
+		}
+	}
+	_ = mw.Close()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/user/self/avatar/upload", &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	if contentLength >= 0 {
+		req.ContentLength = contentLength
+	}
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
+}
+
+// doAvatarPost 执行一次无请求体的头像接口调用（读取 / 移除）。
+func doAvatarPost(r *gin.Engine, path string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, path, nil)
+	r.ServeHTTP(w, req)
+	return w
+}
+
+// avatarRowCount 返回用户的头像行数（1:1 旁表，正常至多一行）。
+func avatarRowCount(db *database.DB, userID uint) int64 {
+	var count int64
+	if err := db.Model(&core.UserAvatar{}).Where("user_id = ?", userID).Count(&count).Error; err != nil {
+		panic("failed to count avatar rows: " + err.Error())
+	}
+	return count
+}
+
+func TestUserSelfAvatarUpload(t *testing.T) {
+	Convey("测试 UserSelfAvatarUpload 函数", t, func() {
+		db := createUserSelfTestDB(t)
+		// goconvey 会为每个叶子重新执行外层 Convey 体，导致每次 new 一个未提交事务；
+		// 若不在此处及时回滚，多个叶子事务会在连接池上重叠持有行锁，引发 PostgreSQL 锁等待（单测挂死）。
+		Reset(func() {
+			So(db.Rollback().Error, ShouldBeNil)
+		})
+		user := createTestUserInDB(db, "avataruser", "头像用户", "avatar@example.com", "Str0ngP@ss", true)
+		r := setupUserSelfTestRouterWithDBAndUser(db, user)
+		r.Use(injectLoggerMiddleware(createTestLoggingLogger()))
+		r.POST("/api/v1/user/self/avatar/upload", views.Bind(newUserTestDeps(db), UserSelfAvatarUpload))
+
+		Convey("上传合法 PNG 应成功并落库", func() {
+			content := testAvatarImage(t, "image/png", 8, 8)
+			w := doAvatarUploadRequest(r, content, -1)
+			So(w.Code, ShouldEqual, http.StatusOK)
+
+			var rsp map[string]any
+			So(json.Unmarshal(w.Body.Bytes(), &rsp), ShouldBeNil)
+			data, ok := rsp["data"].(map[string]any)
+			So(ok, ShouldBeTrue)
+			So(data["updatedAt"], ShouldNotBeEmpty)
+
+			var avatar core.UserAvatar
+			So(db.Take(&avatar, "user_id = ?", user.ID).Error, ShouldBeNil)
+			So(avatar.ContentType, ShouldEqual, "image/png")
+			So(avatar.Content, ShouldResemble, content)
+
+			// 冗余版本列须与头像行同值：授权信息只读 users 即可拿到头像版本
+			var owner core.User
+			So(db.Take(&owner, "id = ?", user.ID).Error, ShouldBeNil)
+			So(owner.AvatarUpdatedAt, ShouldNotBeNil)
+			So(owner.AvatarUpdatedAt.UTC().Equal(avatar.UpdatedAt.UTC()), ShouldBeTrue)
+		})
+
+		Convey("上传合法 JPEG 应按嗅探结果记录内容类型", func() {
+			w := doAvatarUploadRequest(r, testAvatarImage(t, "image/jpeg", 8, 8), -1)
+			So(w.Code, ShouldEqual, http.StatusOK)
+
+			var avatar core.UserAvatar
+			So(db.Take(&avatar, "user_id = ?", user.ID).Error, ShouldBeNil)
+			So(avatar.ContentType, ShouldEqual, "image/jpeg")
+		})
+
+		Convey("超过体积上限应返回 400 且不落库", func() {
+			w := doAvatarUploadRequest(r, make([]byte, maxAvatarBytes+1), -1)
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			var rsp map[string]any
+			So(json.Unmarshal(w.Body.Bytes(), &rsp), ShouldBeNil)
+			So(rsp["details"], ShouldContainSubstring, "avatar")
+			So(avatarRowCount(db, user.ID), ShouldEqual, 0)
+		})
+
+		Convey("Content-Length 超过上限时应早拒且不落库", func() {
+			w := doAvatarUploadRequest(r, testAvatarImage(t, "image/png", 4, 4), maxAvatarBytes+multipartOverhead+1)
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			So(avatarRowCount(db, user.ID), ShouldEqual, 0)
+		})
+
+		Convey("缺少 file 字段应返回 400", func() {
+			w := doAvatarUploadRequest(r, nil, -1)
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			So(avatarRowCount(db, user.ID), ShouldEqual, 0)
+		})
+
+		Convey("非图片内容应返回 400 且不落库", func() {
+			w := doAvatarUploadRequest(r, []byte("this is definitely not an image"), -1)
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			var rsp map[string]any
+			So(json.Unmarshal(w.Body.Bytes(), &rsp), ShouldBeNil)
+			So(rsp["details"], ShouldContainSubstring, "avatar")
+			So(avatarRowCount(db, user.ID), ShouldEqual, 0)
+		})
+
+		Convey("仅有 PNG 文件头而无法解码时应返回 400", func() {
+			content := append([]byte("\x89PNG\r\n\x1a\n"), []byte("not a real png body")...)
+			w := doAvatarUploadRequest(r, content, -1)
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			So(avatarRowCount(db, user.ID), ShouldEqual, 0)
+		})
+
+		Convey("边长超过上限时应返回 400", func() {
+			w := doAvatarUploadRequest(r, testAvatarImage(t, "image/png", maxAvatarEdge+1, 1), -1)
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			So(avatarRowCount(db, user.ID), ShouldEqual, 0)
+		})
+
+		Convey("重复上传应覆盖同一行", func() {
+			first := testAvatarImage(t, "image/png", 4, 4)
+			So(doAvatarUploadRequest(r, first, -1).Code, ShouldEqual, http.StatusOK)
+			second := testAvatarImage(t, "image/jpeg", 4, 4)
+			So(doAvatarUploadRequest(r, second, -1).Code, ShouldEqual, http.StatusOK)
+
+			So(avatarRowCount(db, user.ID), ShouldEqual, 1)
+			var avatar core.UserAvatar
+			So(db.Take(&avatar, "user_id = ?", user.ID).Error, ShouldBeNil)
+			So(avatar.ContentType, ShouldEqual, "image/jpeg")
+			So(avatar.Content, ShouldResemble, second)
+
+			// 覆盖上传后冗余版本列随头像行一同前进
+			var owner core.User
+			So(db.Take(&owner, "id = ?", user.ID).Error, ShouldBeNil)
+			So(owner.AvatarUpdatedAt, ShouldNotBeNil)
+			So(owner.AvatarUpdatedAt.UTC().Equal(avatar.UpdatedAt.UTC()), ShouldBeTrue)
+		})
+	})
+}
+
+func TestUserSelfAvatarGet(t *testing.T) {
+	Convey("测试 UserSelfAvatarGet 函数", t, func() {
+		db := createUserSelfTestDB(t)
+		Reset(func() {
+			So(db.Rollback().Error, ShouldBeNil)
+		})
+		user := createTestUserInDB(db, "avatargetuser", "头像读取用户", "avatarget@example.com", "Str0ngP@ss", true)
+		r := setupUserSelfTestRouterWithDBAndUser(db, user)
+		r.Use(injectLoggerMiddleware(createTestLoggingLogger()))
+		r.POST("/api/v1/user/self/avatar/get", views.Bind(newUserTestDeps(db), UserSelfAvatarGet))
+
+		Convey("没有头像时应返回 404", func() {
+			w := doAvatarPost(r, "/api/v1/user/self/avatar/get")
+			So(w.Code, ShouldEqual, http.StatusNotFound)
+		})
+
+		Convey("已有头像时应返回原始字节与落库的内容类型", func() {
+			content := testAvatarImage(t, "image/png", 8, 8)
+			So(db.Create(&core.UserAvatar{
+				UserID:      user.ID,
+				Content:     content,
+				ContentType: "image/png",
+			}).Error, ShouldBeNil)
+
+			w := doAvatarPost(r, "/api/v1/user/self/avatar/get")
+			So(w.Code, ShouldEqual, http.StatusOK)
+			So(w.Header().Get("Content-Type"), ShouldEqual, "image/png")
+			So(w.Header().Get("Cache-Control"), ShouldEqual, "private, no-store")
+			So(w.Body.Bytes(), ShouldResemble, content)
+		})
+	})
+}
+
+func TestUserSelfAvatarRemove(t *testing.T) {
+	Convey("测试 UserSelfAvatarRemove 函数", t, func() {
+		db := createUserSelfTestDB(t)
+		Reset(func() {
+			So(db.Rollback().Error, ShouldBeNil)
+		})
+		user := createTestUserInDB(db, "avatarremoveuser", "头像移除用户", "avatarremove@example.com", "Str0ngP@ss", true)
+		r := setupUserSelfTestRouterWithDBAndUser(db, user)
+		r.Use(injectLoggerMiddleware(createTestLoggingLogger()))
+		r.POST("/api/v1/user/self/avatar/remove", views.Bind(newUserTestDeps(db), UserSelfAvatarRemove))
+		r.POST("/api/v1/user/self/avatar/get", views.Bind(newUserTestDeps(db), UserSelfAvatarGet))
+
+		Convey("移除后头像行消失且读取返回 404", func() {
+			now := time.Now()
+			So(db.Create(&core.UserAvatar{
+				UserID:      user.ID,
+				Content:     testAvatarImage(t, "image/png", 4, 4),
+				ContentType: "image/png",
+				CreatedAt:   now,
+				UpdatedAt:   now,
+			}).Error, ShouldBeNil)
+			So(db.Model(&core.User{}).Where("id = ?", user.ID).
+				UpdateColumn("avatar_updated_at", now).Error, ShouldBeNil)
+
+			So(doAvatarPost(r, "/api/v1/user/self/avatar/remove").Code, ShouldEqual, http.StatusOK)
+			So(avatarRowCount(db, user.ID), ShouldEqual, 0)
+			// 冗余版本列同步清空，避免授权信息继续下发已删除头像的版本
+			var owner core.User
+			So(db.Take(&owner, "id = ?", user.ID).Error, ShouldBeNil)
+			So(owner.AvatarUpdatedAt, ShouldBeNil)
+			So(doAvatarPost(r, "/api/v1/user/self/avatar/get").Code, ShouldEqual, http.StatusNotFound)
+		})
+
+		Convey("没有头像时移除仍应幂等成功", func() {
+			So(doAvatarPost(r, "/api/v1/user/self/avatar/remove").Code, ShouldEqual, http.StatusOK)
+			So(doAvatarPost(r, "/api/v1/user/self/avatar/remove").Code, ShouldEqual, http.StatusOK)
+			So(avatarRowCount(db, user.ID), ShouldEqual, 0)
+		})
+	})
 }

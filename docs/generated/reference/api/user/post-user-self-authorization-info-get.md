@@ -31,6 +31,7 @@
 | unionID | string | - | - | - | - |
 | nickleName | string | - | - | - | - |
 | email | string | - | - | - | - |
+| avatarUpdatedAt | time.Time | - | - | - | - |
 
 ## 响应示例
 
@@ -43,7 +44,8 @@
   "user": {
     "unionID": "string",
     "nickleName": "string",
-    "email": "string"
+    "email": "string",
+    "avatarUpdatedAt": "1970-01-01T00:00:00Z"
   },
   "expiresAt": "1970-01-01T00:00:00Z",
   "issuedAt": "1970-01-01T00:00:00Z"

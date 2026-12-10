@@ -178,6 +178,10 @@ sampleFieldNotString = "sample: field `%q` of model `%q` is not a string"
 tagEventRuleNotifyMutuallyExclusive = "notification group and notification target are mutually exclusive, set at most one"
 tagEventRuleNotifyGroupNotFound = "notification group %d does not exist in tenant %s"
 tagEventRuleNotifyTargetNotFound = "notification target %d does not exist in tenant %s"
+avatarTooLarge = "the avatar exceeds the maximum size of %d bytes"
+avatarFileRequired = "multipart field `file` is required"
+avatarUnsupportedFormat = "unsupported avatar format (only PNG / JPEG / WebP are supported)"
+avatarInvalidImage = "the avatar image is invalid: it cannot be decoded, or its width or height exceeds the limit"
 
 [validator]
 strongPassword = "The field must be a strong password (containing at least one lowercase letter, one uppercase letter, one number, and one special character @$!%*?& respectively)"

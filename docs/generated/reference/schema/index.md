@@ -53,6 +53,7 @@
 - [`roles`](./core/roles.md) — Role 表示角色实体。
 - [`tenant_invitations`](./core/tenant_invitations.md) — TenantInvitation 表示一条租户邀请。
 - [`tenants`](./core/tenants.md) — Tenant 表示租户模型，租户的名称不可修改
+- [`user_avatars`](./core/user_avatars.md) — UserAvatar 表示用户的自定义头像实体。
 - [`user_password_resets`](./core/user_password_resets.md) — UserPasswordReset 表示用户强制重置密码的记录实体 该结构体映射到数据库中的 user_password_resets 表， 存储用户"忘记密码"申请的令牌摘要、过期时间与使用状态。
 - [`users`](./core/users.md) — User 表示系统用户实体 该结构体映射到数据库中的用户表，包含用户的基本信息和认证凭据
 ### network

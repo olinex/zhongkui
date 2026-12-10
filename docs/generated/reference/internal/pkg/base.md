@@ -327,6 +327,12 @@ const (
     MediaTypeEventStream = "text/event-stream"
     // MediaTypeOctetStream 二进制流媒体类型（未知格式或原始字节下载的回退）。
     MediaTypeOctetStream = "application/octet-stream"
+    // MediaTypePNG PNG 图片媒体类型。
+    MediaTypePNG = "image/png"
+    // MediaTypeJPEG JPEG 图片媒体类型。
+    MediaTypeJPEG = "image/jpeg"
+    // MediaTypeWebP WebP 图片媒体类型。
+    MediaTypeWebP = "image/webp"
 )
 ```
 

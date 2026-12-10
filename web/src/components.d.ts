@@ -100,6 +100,7 @@ declare module 'vue' {
     TempEditableDialog: typeof import('./components/forms/TempEditableDialog.vue')['default']
     TimeField: typeof import('./components/forms/TimeField.vue')['default']
     TokenCountField: typeof import('./components/forms/TokenCountField.vue')['default']
+    UserAvatar: typeof import('./components/base/UserAvatar.vue')['default']
     UsualDaysField: typeof import('./components/forms/UsualDaysField.vue')['default']
     WordCloudChart: typeof import('./components/charts/WordCloudChart.vue')['default']
   }

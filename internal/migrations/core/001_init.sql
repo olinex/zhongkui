@@ -49,7 +49,10 @@ CREATE TABLE IF NOT EXISTS users (
     -- 租户被删除时由 ON DELETE SET NULL 自动清空，避免账号残留一个已不存在的偏好。
     -- 用 SET NULL 而非 RESTRICT：偏好不应阻止租户删除；用 SET NULL 而非 CASCADE：
     -- 级联删除会连带删掉账号。
-    current_tenant VARCHAR(32) REFERENCES tenants (name) ON DELETE SET NULL CHECK (current_tenant IS NULL OR current_tenant <> '')
+    current_tenant VARCHAR(32) REFERENCES tenants (name) ON DELETE SET NULL CHECK (current_tenant IS NULL OR current_tenant <> ''),
+    -- 头像版本：与 user_avatars.updated_at 同值，供授权信息随整行用户直接下发，
+    -- 避免为拿一个时间戳再查头像表；NULL 表示没有自定义头像。
+    avatar_updated_at TIMESTAMPTZ
 );
 
 COMMENT ON COLUMN users.id IS 'the primary key of the user';
@@ -68,11 +71,31 @@ COMMENT ON COLUMN users.frontend_config_hash IS 'the sha256 hex digest of the fr
 COMMENT ON COLUMN users.frontend_config_version IS 'the version of the frontend config, incremented on each successful sync';
 COMMENT ON COLUMN users.frontend_config_sync_enabled IS 'whether the frontend config sync is enabled by the user';
 COMMENT ON COLUMN users.current_tenant IS 'the last tenant the user selected, null means not chosen yet';
+COMMENT ON COLUMN users.avatar_updated_at IS 'the last update time of the custom avatar, mirrored from user_avatars.updated_at, null means no avatar';
 
 CREATE INDEX IF NOT EXISTS idx_users_owner_tenant ON users (owner_tenant);
 
 -- 外键的 SET NULL 动作需要按 current_tenant 反查引用行，索引避免删除租户时全表扫描
 CREATE INDEX IF NOT EXISTS idx_users_current_tenant ON users (current_tenant);
+
+-- 用户自定义头像：按 user_id 1:1 旁表保存二进制内容。
+-- 不把 BYTEA 列加到 users 上：认证中间件在每个受保护请求上都会读取整行 users，
+-- 头像字节会随每一次请求被读入内存；旁表让认证热路径保持轻量。
+-- 重复上传按主键冲突覆盖同一行，故 user_id 既是主键也是外键。
+CREATE TABLE IF NOT EXISTS user_avatars (
+    user_id BIGINT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    content BYTEA NOT NULL,
+    content_type VARCHAR(64) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CHECK (octet_length(content) BETWEEN 1 AND 262144)
+);
+
+COMMENT ON COLUMN user_avatars.user_id IS 'the user owning the avatar, primary key and cascade delete with the user';
+COMMENT ON COLUMN user_avatars.content IS 'the raw avatar bytes, at most 256 KiB';
+COMMENT ON COLUMN user_avatars.content_type IS 'the content type sniffed at upload time (image/png, image/jpeg, image/webp)';
+COMMENT ON COLUMN user_avatars.created_at IS 'the creation time of the avatar';
+COMMENT ON COLUMN user_avatars.updated_at IS 'the last update time of the avatar, used as the version of the avatar bytes';
 
 -- 租户邀请：把「已有账号」拉进某个租户指定用户组的凭据。
 -- 与「创建用户即绑定归属」互补——账号保持自己的 owner_tenant，跨租户协作通过成员关系完成，
@@ -1555,6 +1578,8 @@ DROP TABLE IF EXISTS access_keys;
 DROP TABLE IF EXISTS user_password_resets;
 DROP TABLE IF EXISTS capturers;
 DROP TABLE IF EXISTS datasources;
+-- user_avatars 内联外键引用 users，须先删引用方再删 users。
+DROP TABLE IF EXISTS user_avatars;
 -- users.owner_tenant 内联外键引用 tenants，须先删 users 再删 tenants。
 DROP TABLE IF EXISTS users;
 DROP TABLE IF EXISTS tenant_invitations;

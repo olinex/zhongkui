@@ -274,6 +274,9 @@
 - [`POST /api/v1/user/self/access-key/create`](./user/post-user-self-access-key-create.md) — 创建访问密钥 - 为用户创建新的访问密钥
 - [`POST /api/v1/user/self/access-key/list`](./user/post-user-self-access-key-list.md) — 访问密钥列表获取 - 获取用户的所有访问密钥
 - [`POST /api/v1/user/self/authorization-info/get`](./user/post-user-self-authorization-info-get.md) — 授权信息获取 - 获取用户的RBAC权限和可访问的租户
+- [`POST /api/v1/user/self/avatar/get`](./user/post-user-self-avatar-get.md) — 头像读取 - 返回当前用户头像的原始字节（Content-Type 取上传时落库的类型），无头像时 404
+- [`POST /api/v1/user/self/avatar/remove`](./user/post-user-self-avatar-remove.md) — 头像移除 - 删除当前用户头像（幂等，无论此前是否有头像均成功）
+- [`POST /api/v1/user/self/avatar/upload`](./user/post-user-self-avatar-upload.md) — 头像上传 - multipart 上传当前用户的自定义头像（PNG/JPEG/WebP，≤256KiB）
 - [`POST /api/v1/user/self/email/change`](./user/post-user-self-email-change.md) — 登录邮箱变更 - 校验当前口令后改绑邮箱并轮换令牌
 - [`POST /api/v1/user/self/frontend-config/get`](./user/post-user-self-frontend-config-get.md) — 前端配置查询 - 获取当前用户保存的前端页面配置
 - [`POST /api/v1/user/self/frontend-config/sync`](./user/post-user-self-frontend-config-sync.md) — 前端配置同步 - 上传当前用户的前端页面配置（乐观锁并发校验）

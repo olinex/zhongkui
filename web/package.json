@@ -39,6 +39,7 @@
     "core-js": "^3.46.0",
     "echarts": "^6.0.0",
     "html-to-image": "^1.11.13",
+    "jdenticon": "3.3.0",
     "jsonwebtoken": "^9.0.2",
     "luxon": "^3.7.2",
     "md-editor-v3": "^7.1.0",

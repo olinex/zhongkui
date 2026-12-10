@@ -97,6 +97,11 @@ func (m *User) TableName() string {
 	return "users"
 }
 
+// TableName 返回 UserAvatar 对应的数据库表名。
+func (m *UserAvatar) TableName() string {
+	return "user_avatars"
+}
+
 // TableName 返回 UserPasswordReset 对应的数据库表名。
 func (m *UserPasswordReset) TableName() string {
 	return "user_password_resets"

@@ -178,6 +178,10 @@ sampleFieldNotString = "样例：模型 `%q` 的字段 `%q` 不是字符串"
 tagEventRuleNotifyMutuallyExclusive = "通知组与通知目标互斥，二者至多设置一个"
 tagEventRuleNotifyGroupNotFound = "通知组 %d 在租户 %s 中不存在"
 tagEventRuleNotifyTargetNotFound = "通知目标 %d 在租户 %s 中不存在"
+avatarTooLarge = "头像超过大小上限 %d 字节"
+avatarFileRequired = "缺少 multipart 字段 `file`"
+avatarUnsupportedFormat = "不支持的头像格式（仅支持 PNG / JPEG / WebP）"
+avatarInvalidImage = "头像图片无效：内容无法解码，或宽高超过上限"
 
 [validator]
 strongPassword = "字段须为强密码（至少各包含一个小写字母/大写字母/数字/特殊字符@$!%*?&）"
