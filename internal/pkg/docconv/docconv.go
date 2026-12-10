@@ -1,6 +1,7 @@
 // Package docconv 提供通用文档转文本能力：把 PDF / DOCX / Markdown / TXT 文件解析为
 // Markdown 文本，供知识库（RAG）导入后复用 MarkdownChunker 的结构感知切片。本包只做
-// 「字节 → Markdown 文本」的无状态转换，不含任何业务逻辑，也不依赖 pkg 之外的模块。
+// 「字节 → Markdown 文本」的无状态转换，不含任何业务逻辑；除 eino 的文档类型与解析器
+// 接口外，不依赖 pkg 之外的模块。
 package docconv
 
 import (
