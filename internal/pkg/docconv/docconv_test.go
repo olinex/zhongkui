@@ -1,5 +1,6 @@
 // Package docconv（本文件）提供通用文档转文本的单测：覆盖扩展名识别、纯文本去 BOM、
-// DOCX 手工最小包的标题/正文/表格解析，以及 PDF 分页标题抽取。
+// DOCX 手工最小包的标题/正文/表格解析、PDF 分页标题抽取，以及 eino 解析器适配器的
+// 格式分发与魔数校验。
 package docconv
 
 import (
@@ -12,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	// 第三方
+	"github.com/cloudwego/eino/components/document/parser"
 	. "github.com/smartystreets/goconvey/convey"
 )
 
@@ -174,5 +176,58 @@ func TestLimitedReaderRejectsOverflow(t *testing.T) {
 		}
 		So(gotErr, ShouldNotBeNil)
 		So(total, ShouldEqual, 3)
+	})
+}
+
+func TestParser(t *testing.T) {
+	Convey("Parser 按 URI 识别格式并把整份文件转为单个文档", t, func() {
+		p := NewParser()
+		docs, err := p.Parse(context.Background(), strings.NewReader("\uFEFF# 标题\n"),
+			parser.WithURI("notes.md"), parser.WithExtraMeta(map[string]any{"tenant": "t1"}))
+		So(err, ShouldBeNil)
+		So(docs, ShouldHaveLength, 1)
+		// 去 BOM 等清洗能力与直接调用 Convert 一致
+		So(docs[0].Content, ShouldEqual, "# 标题\n")
+		// ExtraMeta 合并进 MetaData，并写入源 URI
+		So(docs[0].MetaData["tenant"], ShouldEqual, "t1")
+		So(docs[0].MetaData[parser.MetaKeySource], ShouldEqual, "notes.md")
+	})
+
+	Convey("DOCX 经适配器解析出 ATX 标题与管道表", t, func() {
+		const documentXML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Section One</w:t></w:r></w:p>
+    <w:tbl>
+      <w:tr><w:tc><w:p><w:r><w:t>Name</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Value</w:t></w:r></w:p></w:tc></w:tr>
+      <w:tr><w:tc><w:p><w:r><w:t>A</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>1</w:t></w:r></w:p></w:tc></w:tr>
+    </w:tbl>
+    <w:sectPr/>
+  </w:body>
+</w:document>`
+		data := mustBuildDocx(documentXML)
+
+		docs, err := NewParser().Parse(context.Background(), bytes.NewReader(data), parser.WithURI("spec.docx"))
+		So(err, ShouldBeNil)
+		So(docs, ShouldHaveLength, 1)
+		So(docs[0].Content, ShouldContainSubstring, "# Section One")
+		So(docs[0].Content, ShouldContainSubstring, "| Name | Value |")
+	})
+
+	Convey("URI 缺失或扩展名不受支持时报错", t, func() {
+		p := NewParser()
+		_, err := p.Parse(context.Background(), strings.NewReader("plain text"))
+		So(err, ShouldNotBeNil)
+		So(err.Error(), ShouldContainSubstring, "empty source uri")
+
+		_, err = p.Parse(context.Background(), strings.NewReader("plain text"), parser.WithURI("book.xlsx"))
+		So(err, ShouldNotBeNil)
+		So(err.Error(), ShouldContainSubstring, "unsupported document format")
+	})
+
+	Convey("魔数与格式不匹配时在解析前拒绝", t, func() {
+		_, err := NewParser().Parse(context.Background(), strings.NewReader("PK\x03\x04rest"), parser.WithURI("fake.pdf"))
+		So(err, ShouldNotBeNil)
+		So(err.Error(), ShouldContainSubstring, "pdf magic mismatch")
 	})
 }

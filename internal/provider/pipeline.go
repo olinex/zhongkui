@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/samber/do/v2"
-	"zhongkuisec.com/zhongkui/internal/network/detectors"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/config"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
@@ -33,18 +32,6 @@ func TaskContext(ctx context.Context, i do.Injector) pipeline.ContextFunc {
 // GetScope 从上下文中获取注入器实例。
 func GetScope(ctx context.Context) *do.Scope {
 	return ctx.Value(base.ContextScopeName).(*do.Scope)
-}
-
-func initDetectors(i do.Injector) error {
-	if client, err := InvokeS3(i); err != nil {
-		return errors.WithStack(err)
-	} else {
-		detectors.RegisterAppProtocolDetector(
-			detectors.AppHttp,
-			detectors.NewHttpDetector(client),
-		)
-		return nil
-	}
 }
 
 func newPipelineInspectorProvider() do.Provider[*pipeline.Inspector] {
@@ -87,8 +74,6 @@ func newPipelineTaskRegistryProvider() do.Provider[etl.HandlerFuncs] {
 			return nil, errors.WithStack(err)
 		} else if cfg, err := pipeline.ExtractConfig(viper, validator.Validate); err != nil {
 			return nil, errors.WithStack(err)
-		} else if err := initDetectors(i); err != nil {
-			return nil, errors.WithStack(err)
 		} else {
 			return etl.HandlerRegistry(cfg.Custom.Tasks), nil
 		}
@@ -100,8 +85,6 @@ func newPipelineProcessorFactoriesRegistryProvider() do.Provider[etl.ProcessorFa
 		if viper, err := InvokeViper(i); err != nil {
 			return nil, errors.WithStack(err)
 		} else if cfg, err := pipeline.ExtractConfig(viper, validator.Validate); err != nil {
-			return nil, errors.WithStack(err)
-		} else if err := initDetectors(i); err != nil {
 			return nil, errors.WithStack(err)
 		} else {
 			return etl.ProcessorFactoryRegistry(cfg.Custom.Processors), nil

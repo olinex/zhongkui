@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { useData } from "vitepress";
+import { useData, withBase } from "vitepress";
 import type { DefaultTheme } from "vitepress";
 import type { FilingConfig } from "./types";
 
@@ -12,8 +12,9 @@ const records = computed(
 </script>
 
 <template>
-  <!-- 备案信息：未注入备案号时 records 为空，整块不渲染（内网部署无备案信息，也不留占位）。 -->
-  <footer v-if="records.length > 0" class="zk-filing-records">
+  <!-- 备案信息：未注入备案号时 records 为空，整块不渲染（内网部署无备案信息，也不留占位）。
+       外框（边框 / 底色 / 内外间距）由布局底栏承载，这里只负责链接本身。 -->
+  <nav v-if="records.length > 0" class="zk-filing-records">
     <a
       v-for="record in records"
       :key="record.number"
@@ -22,38 +23,44 @@ const records = computed(
       target="_blank"
       rel="noopener noreferrer"
     >
-      {{ record.label }}：{{ record.number }}
+      <img
+        v-if="record.icon"
+        class="zk-filing-records__icon"
+        :src="withBase(record.icon)"
+        width="36"
+        height="40"
+        alt=""
+        aria-hidden="true"
+      />
+      <span>{{ record.label }}：{{ record.number }}</span>
     </a>
-  </footer>
+  </nav>
 </template>
 
 <style scoped>
-/* 站点底部备案条：靠右单行，窄屏自动换行。左侧导航栏是 position: fixed 且铺满视口高度，
-   居中的备案链接会被它压住，故一律靠右对齐、只占侧边栏右侧的可见区域。
-   颜色与字号全部取 VitePress 主题变量，明暗自动适配。 */
 .zk-filing-records {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: 4px 16px;
-  padding: 16px 24px;
-  border-top: 1px solid var(--vp-c-gutter);
-  background-color: var(--vp-c-bg);
   color: var(--vp-c-text-3);
   font-size: 12px;
   line-height: 20px;
 }
 
-@media (min-width: 768px) {
-  .zk-filing-records {
-    padding: 16px 32px;
-  }
-}
-
 .zk-filing-records__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: inherit;
   text-decoration: none;
   transition: color 0.2s;
+}
+
+/* 警方徽标：随字号等比缩放，保持原始宽高比，不参与挤压 */
+.zk-filing-records__icon {
+  width: auto;
+  height: 1.5em;
+  flex: 0 0 auto;
 }
 
 .zk-filing-records__link:hover {

@@ -1548,7 +1548,7 @@ ParseSkillInputFields 把技能行 input\_fields 列的 JSON 解码为输入字�
 <a name="SkillInputFieldType"></a>
 ## type [SkillInputFieldType](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L102>)
 
-SkillInputFieldType 是技能输入字段的类型标识：由用户填写，决定报告计划输入表单的控件 形态与计划 inputValues 中允许承载的 JSON 值类型。取值集合与命令边界 inputFieldRule 的 oneof 规则保持一致。
+SkillInputFieldType 是技能输入字段的类型标识：由用户填写，决定报告计划输入表单的控件 形态与计划 inputValues 中允许承载的 JSON 值类型。取值集合由 skillInputFieldType 枚举类统一注册，请求与运行期命令边界均以 enum 规则校验。
 
 ```go
 type SkillInputFieldType string

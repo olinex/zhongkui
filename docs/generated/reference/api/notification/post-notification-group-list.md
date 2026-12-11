@@ -132,42 +132,42 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.createdAtTime（views.createdAtTimeNotificationGroupListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.createdAtDate（views.createdAtDateNotificationGroupListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.updatedAt（views.updatedAtNotificationGroupListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | time.Time | 是 | required | - | - |
+| value | time.Time | - | - | - | - |
 
 ### filterBy.updatedAtTime（views.updatedAtTimeNotificationGroupListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.TimeOnly | 是 | required | - | - |
+| value | serializer.TimeOnly | - | - | - | - |
 
 ### filterBy.updatedAtDate（views.updatedAtDateNotificationGroupListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | action | string | 是 | required,oneof=eq neq nil lt lte gt gte | - | - |
-| value | serializer.DateOnly | 是 | required | - | - |
+| value | serializer.DateOnly | - | - | - | - |
 
 ### filterBy.name（views.nameNotificationGroupListGetFilterByItem）
 

@@ -18,10 +18,17 @@ const normalizeActionsHeader = (headers: Array<TableHeader>): Array<TableHeader>
   );
 };
 
+// COLUMN_CONFIG_VERSION 列配置结构版本：
+// v2 起租户隔离列表的 tenant 列改为默认隐藏。旧配置没有版本号，
+// 加载时移除 tenant 的可见记录，避免旧默认继续生效；用户重新勾选后会按 v2 持久化。
+const COLUMN_CONFIG_VERSION = 2;
+
 // 持久化的列配置：order 为全量可切换列顺序，visible 为可见列子集（顺序遵循 order）
 interface ColumnConfig {
   order: string[];
   visible: string[];
+  // version 配置结构版本，旧数据缺省视为 1
+  version: number;
 }
 
 // 过滤出字符串 key 数组，忽略脏数据
@@ -34,16 +41,20 @@ const loadColumnConfig = (storageKey: string): ColumnConfig => {
   try {
     const raw = localStorage.getItem(`${COLUMN_STORAGE_PREFIX}${storageKey}`);
     if (raw === null) {
-      return { order: [], visible: [] };
+      return { order: [], visible: [], version: COLUMN_CONFIG_VERSION };
     }
     const parsed: unknown = JSON.parse(raw);
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       const cfg = parsed as Partial<ColumnConfig>;
-      return { order: toKeys(cfg.order), visible: toKeys(cfg.visible) };
+      return {
+        order: toKeys(cfg.order),
+        visible: toKeys(cfg.visible),
+        version: typeof cfg.version === "number" ? cfg.version : 1,
+      };
     }
-    return { order: [], visible: [] };
+    return { order: [], visible: [], version: COLUMN_CONFIG_VERSION };
   } catch {
-    return { order: [], visible: [] };
+    return { order: [], visible: [], version: COLUMN_CONFIG_VERSION };
   }
 };
 
@@ -85,7 +96,18 @@ export function useColumnVisibility(
       const orderSet = new Set(savedOrder);
       const newKeys = keys.filter((key) => !orderSet.has(key));
       columnOrder.value = [...savedOrder, ...newKeys];
-      const savedVisible = saved.visible.filter((key) => keySet.has(key));
+      // v1 → v2 迁移：tenant 列改为默认隐藏，旧配置未记录显式选择，移除其可见状态；
+      // 仅对确实声明为默认隐藏的 tenant 表头生效，保留跨租户列表的默认可见行为
+      const savedVisible = saved.visible.filter((key) => {
+        if (!keySet.has(key)) {
+          return false;
+        }
+        if (saved.version < COLUMN_CONFIG_VERSION && key === "tenant") {
+          const hdr = hdrs.find((h) => h.key === key);
+          return hdr ? hdr.defaultVisible !== false : false;
+        }
+        return true;
+      });
       // 新增列中仅 defaultVisible !== false 的列默认可见（如列设置中的全量字段默认隐藏）
       const newVisible = newKeys.filter((key) => {
         const hdr = hdrs.find((h) => h.key === key);
@@ -101,6 +123,7 @@ export function useColumnVisibility(
     saveColumnConfig(toValue(storageKey), {
       order: columnOrder.value,
       visible: visibleKeys.value,
+      version: COLUMN_CONFIG_VERSION,
     });
     useConfigSyncStore().notifyLocalChange();
   });

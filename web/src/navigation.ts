@@ -106,6 +106,38 @@ export const navigationGroups: NavGroup[] = [
         tenantScoped: true,
         perm: Perm.traffic.httpTransport.list,
       },
+      {
+        title: "navbar.traffic.http2Transport",
+        icon: "mdi-web-sync",
+        routeName: "Traffic List",
+        params: { type: "http2-transport" },
+        tenantScoped: true,
+        perm: Perm.traffic.http2Transport.list,
+      },
+      {
+        title: "navbar.traffic.apiAggregation",
+        icon: "mdi-graph-outline",
+        routeName: "Traffic Api Aggregation",
+        tenantScoped: true,
+        // API 元信息列表、页面汇总与 API 树分属不同权限点：任一命中即可见入口
+        perm: [
+          Perm.traffic.apiAggregation.metaList,
+          Perm.traffic.apiAggregation.treeChildren,
+          Perm.traffic.apiAggregation.summary,
+        ],
+      },
+      {
+        title: "navbar.traffic.fingerprint",
+        icon: "mdi-fingerprint",
+        routeName: "Traffic Fingerprint",
+        tenantScoped: true,
+        // 维度列表、汇总与标签统计分属三个权限点：任一命中即可见入口
+        perm: [
+          Perm.traffic.dimension.list,
+          Perm.traffic.fingerprint.stats,
+          Perm.traffic.dimension.summary,
+        ],
+      },
     ],
   },
   {

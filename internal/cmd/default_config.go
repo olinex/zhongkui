@@ -11,6 +11,7 @@ import (
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 
+	"zhongkuisec.com/zhongkui/internal/apitree/recognizer"
 	"zhongkuisec.com/zhongkui/internal/capture"
 	managerconfig "zhongkuisec.com/zhongkui/internal/manager/config"
 	pkgconfig "zhongkuisec.com/zhongkui/internal/pkg/config"
@@ -56,6 +57,7 @@ type defaultConfig struct {
 	SMTP      mail.Config          `mapstructure:"smtp" comment:"系统层邮件直发配置"`
 	Health    health.Config        `mapstructure:"health" comment:"健康探针配置"`
 	TagEngine tagengine.Config     `mapstructure:"tagengine" comment:"标签识别引擎（Rego）配置"`
+	ApiTree   recognizer.Config    `mapstructure:"apitree" comment:"HTTP API 识别运行时配置"`
 }
 
 // namedLoggingConfig 对应按名称区分的多套日志配置（zap.<name>）。
@@ -234,6 +236,16 @@ func defaultSchedulerTasks() map[string]pipeline.SchedulerTaskConfig {
 			Enabled:      true,
 			Retention:    serializer.DurationNS(168 * time.Hour),
 			BacklogLimit: 100,
+		}),
+		// API 树批次学习：每小时后第 10 分钟学习上一个小时批次，同批次幂等可重试
+		"apitree:http:learn": taskWithDefaults(pipeline.SchedulerTaskConfig{
+			CronSpec:       "10 * * * *",
+			Timeout:        serializer.DurationNS(10 * time.Minute),
+			MaxRetry:       3,
+			Enabled:        true,
+			BacklogEnabled: true,
+			BacklogWindow:  serializer.DurationNS(6 * time.Hour),
+			BacklogLimit:   6,
 		}),
 	}
 }

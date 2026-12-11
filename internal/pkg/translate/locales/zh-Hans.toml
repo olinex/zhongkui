@@ -178,6 +178,10 @@ sampleFieldNotString = "样例：模型 `%q` 的字段 `%q` 不是字符串"
 tagEventRuleNotifyMutuallyExclusive = "通知组与通知目标互斥，二者至多设置一个"
 tagEventRuleNotifyGroupNotFound = "通知组 %d 在租户 %s 中不存在"
 tagEventRuleNotifyTargetNotFound = "通知目标 %d 在租户 %s 中不存在"
+avatarTooLarge = "头像超过大小上限 %d 字节"
+avatarFileRequired = "缺少 multipart 字段 `file`"
+avatarUnsupportedFormat = "不支持的头像格式（仅支持 PNG / JPEG / WebP）"
+avatarInvalidImage = "头像图片无效：内容无法解码，或宽高超过上限"
 
 [validator]
 strongPassword = "字段须为强密码（至少各包含一个小写字母/大写字母/数字/特殊字符@$!%*?&）"
@@ -195,6 +199,7 @@ notBlank = "字段不能为空白字符"
 secretKey = "字段须为至少 32 字节的随机密钥，且不能使用配置模板中的占位值"
 gtCurrentTime = "字段必须晚于当前时间"
 ltCurrentTime = "字段必须早于当前时间"
+maxTimeSpan = "字段与参照时间字段的跨度不能超过允许上限"
 cron = "字段须为合法的 cron 表达式（支持 5 段标准 cron 或 @daily 等描述符）"
 bpf = "字段须为合法的 BPF 过滤表达式（如 tcp port 80）"
 
@@ -605,7 +610,7 @@ other = "  Domains:         [[.Value]]"
 other = "访问密钥的可用领域取值非法：[[.Value]]（可选值：[[.Valid]]）"
 
 [cli.user.access-key-tenants]
-other = "  Tenants:      [[.Value]]"
+other = "  Tenants:         [[.Value]]"
 
 [cli.user.access-key-tenant-required]
 other = "必须为访问密钥指定至少一个生效的租户"
@@ -618,6 +623,168 @@ other = "  ExpiredAt:       [[.Value]]"
 
 [cli.user.access-key-never-expires]
 other = "  ExpiredAt:       never"
+
+[cli.demo.tenant-invalid]
+other = "演示租户名 [[.Tenant]] 不合法：必须以 demo- 为前缀、全部小写，长度 3~32，且只含字母、数字、下划线与连字符"
+
+[cli.demo.scale-invalid]
+other = "演示数据规模 [[.Value]] 不合法（可选值：[[.Valid]]）：[[.Err]]"
+
+[cli.demo.creating]
+other = "正在为演示租户 [[.Tenant]] 注入数据（规模：[[.Scale]]）..."
+
+[cli.demo.create-success]
+other = "演示租户 [[.Tenant]] 创建完成（规模：[[.Scale]]）"
+
+[cli.demo.admin-username]
+other = "管理员用户名"
+
+[cli.demo.admin-password]
+other = "管理员密码"
+
+[cli.demo.seed-used]
+other = "本次使用的随机种子"
+
+[cli.demo.table-item]
+other = "项目"
+
+[cli.demo.table-value]
+other = "值"
+
+[cli.demo.table-category]
+other = "数据类别"
+
+[cli.demo.table-count]
+other = "数量"
+
+[cli.demo.table-table]
+other = "数据表/对象"
+
+[cli.demo.table-detail]
+other = "明细"
+
+[cli.demo.skipped-header]
+other = "已跳过 [[.Count]] 项能力："
+
+[cli.demo.skipped-item]
+other = "  - [[.Message]]"
+
+[cli.demo.warnings-header]
+other = "存在 [[.Count]] 条告警："
+
+[cli.demo.warning-item]
+other = "  - [[.Message]]"
+
+[cli.demo.select-one]
+other = "必须且只能指定一个清理目标：--tenant 或 --all"
+
+[cli.demo.no-tenants]
+other = "未发现任何 demo- 前缀的演示租户，无需清理"
+
+[cli.demo.clear-list-header]
+other = "即将清理 [[.Count]] 个演示租户："
+
+[cli.demo.clear-list-item]
+other = "  - [[.Tenant]]"
+
+[cli.demo.cleanup-done]
+other = "演示租户 [[.Tenant]] 清理完成"
+
+[cli.demo.cleanup-failed]
+other = "清理演示租户 [[.Tenant]] 失败：[[.Err]]"
+
+[cli.demo.audit-failed]
+other = "审计演示租户 [[.Tenant]] 失败：[[.Err]]"
+
+[cli.demo.audit-residue]
+other = "演示租户 [[.Tenant]] 清理后仍残留 [[.Count]] 项数据："
+
+[cli.demo.audit-passed]
+other = "演示租户 [[.Tenant]] 审计通过，无残留数据"
+
+[cli.demo.clear-complete]
+other = "演示数据清理完成，共处理 [[.Count]] 个租户"
+
+[cli.demo.count.users]
+other = "用户"
+
+[cli.demo.count.groups]
+other = "用户组"
+
+[cli.demo.count.roles]
+other = "角色"
+
+[cli.demo.count.memberships]
+other = "成员关系"
+
+[cli.demo.count.access-keys]
+other = "访问密钥"
+
+[cli.demo.count.capturers]
+other = "采集器"
+
+[cli.demo.count.channels]
+other = "通知渠道"
+
+[cli.demo.count.targets]
+other = "通知目标"
+
+[cli.demo.count.target-groups]
+other = "通知目标组"
+
+[cli.demo.count.notification-records]
+other = "通知记录"
+
+[cli.demo.count.datasources]
+other = "数据源"
+
+[cli.demo.count.tag-rules]
+other = "标签规则"
+
+[cli.demo.count.tag-samples]
+other = "标签样例"
+
+[cli.demo.count.event-rules]
+other = "事件规则"
+
+[cli.demo.count.event-records]
+other = "事件记录"
+
+[cli.demo.count.event-hits]
+other = "事件命中"
+
+[cli.demo.count.skills]
+other = "技能"
+
+[cli.demo.count.http-transports]
+other = "HTTP 传输样例"
+
+[cli.demo.count.http2-transports]
+other = "HTTP/2 传输样例"
+
+[cli.demo.count.tcp-transports]
+other = "TCP 报文样例"
+
+[cli.demo.count.ipv6-tcp-transports]
+other = "IPv6 TCP 报文样例"
+
+[cli.demo.count.network-stacks]
+other = "网络协议栈样例"
+
+[cli.demo.count.ai-docs]
+other = "知识库文档"
+
+[cli.demo.count.ai-sessions]
+other = "AI 会话"
+
+[cli.demo.count.ai-messages]
+other = "AI 消息"
+
+[cli.demo.count.ai-memories]
+other = "AI 长期记忆"
+
+[cli.demo.count.periodic-plans]
+other = "周期计划"
 
 [cli.tls.key-created]
 other = "TLS 密钥文件 [[.Path]] 已创建"
@@ -1247,6 +1414,8 @@ other = "协议升级"
 other = "资源优先级"
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.req_hdr_alt_used"]
 other = "使用的替代服务"
+["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.req_extra_headers"]
+other = "宽表未覆盖的剩余请求头"
 
 # ---- HttpResponseBody ----
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.rsp_body"]
@@ -1403,6 +1572,8 @@ other = "协议升级"
 other = "替代服务"
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.rsp_hdr_priority"]
 other = "资源优先级"
+["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.rsp_extra_headers"]
+other = "宽表未覆盖的剩余响应头"
 
 # ---- HttpFingerprint ----
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.fp_http_browser"]
@@ -1534,6 +1705,15 @@ other = "清空所有数据库表（回滚所有迁移）"
 [cmd.clear.etcd.short]
 other = "清除 etcd 缓存（抓包器配置、水印、调度器配置）"
 
+[cmd.clear.demo.short]
+other = "清理演示租户及其全部演示数据"
+
+[cmd.clear.demo.long]
+other = "删除 demo- 前缀的演示租户及其全部演示数据（core 元数据、RBAC 策略、etcd 采集器配置与状态、raw 库流量样例），逐个租户清理后执行审计，存在残留或清理失败时以非零状态退出。仅处理 demo- 前缀的租户，不触碰其它业务租户；执行前需输入随机校验串二次确认，自动化/CI 可用 --yes 显式跳过该确认。"
+
+[cmd.clear.demo.example]
+other = "  zki clear demo --tenant demo-poc\n  zki clear demo --all\n  zki clear demo --all --yes"
+
 [cmd.migrate.short]
 other = "数据库迁移管理"
 
@@ -1614,6 +1794,15 @@ other = "生成默认 config.toml 配置文件"
 
 [cmd.create.default-config.long]
 other = "在指定路径生成一份包含常用默认值的 config.toml 模板文件；敏感字段（密码、密钥等）以 <...> 占位，需替换为实际值后再启动服务。"
+
+[cmd.create.demo.short]
+other = "创建演示租户并注入演示数据"
+
+[cmd.create.demo.long]
+other = "创建一个 demo- 前缀的演示租户，并注入用户、用户组与角色、访问密钥、采集器、通知渠道/目标/组、数据源、标签规则与事件、技能、周期计划、知识库与 AI 会话，以及 HTTP/TCP 流量与网络协议栈样例。租户名默认按当前时间生成；可选依赖（etcd、RBAC 引擎、AI 运行时）不可用时跳过对应能力并在结果中说明。已存在的租户不会被覆盖，请先执行 zki clear demo 清理。"
+
+[cmd.create.demo.example]
+other = "  zki create demo\n  zki create demo --tenant demo-poc --scale small --seed 42"
 
 [cmd.sync.short]
 other = "同步注释生成文档与 embedding 向量，并对齐 embedding 列维度"
@@ -1741,6 +1930,18 @@ other = "清空数据库的超时时间"
 [flag.clear.etcd.timeout]
 other = "清空 etcd 缓存的超时时间"
 
+[flag.clear.demo.tenant]
+other = "要清理的演示租户名（必须为 demo- 前缀，与 --all 互斥）"
+
+[flag.clear.demo.all]
+other = "清理全部 demo- 前缀的演示租户（与 --tenant 互斥）"
+
+[flag.clear.demo.yes]
+other = "跳过随机串二次确认（仅用于自动化，仍只允许清理 demo- 前缀租户）"
+
+[flag.clear.demo.timeout]
+other = "清理演示数据的超时时间"
+
 [flag.create.user.username]
 other = "新用户的用户名（至少 6 个字符）"
 
@@ -1848,6 +2049,18 @@ other = "配置文件输出路径"
 
 [flag.create.default-config.force]
 other = "强制覆盖已存在的目标文件"
+
+[flag.create.demo.tenant]
+other = "演示租户名（必须为 demo- 前缀，只含小写字母、数字与连字符；未指定时按当前时间生成 demo-<yyyyMMdd-HHmm>）"
+
+[flag.create.demo.scale]
+other = "演示数据规模：small、medium、large"
+
+[flag.create.demo.seed]
+other = "随机种子（0 表示使用当前时间的纳秒值，实际使用的种子会随结果输出以便复现）"
+
+[flag.create.demo.timeout]
+other = "注入演示数据的超时时间"
 
 [flag.completion.bash.no-descriptions]
 other = "禁用补全描述"
@@ -1972,12 +2185,18 @@ other = "纯文本"
 [enum.tagRuleModel.httpTransport]
 other = "HTTP 传输"
 
-# 标签事件维度（枚举类 tagEventDimension，来源 tagengine 各模型登记的合法维度取值）
+[enum.tagRuleModel.http2Transport]
+other = "HTTP/2 传输"
+
+# 标签事件维度（枚举类 tagEventDimension，来源 models/tag 的维度常量）
 [enum.tagEventDimension.fpTcpClientSig]
 other = "客户端指纹签名"
 
 [enum.tagEventDimension.fpTcpServerSig]
 other = "服务端指纹签名"
+
+[enum.tagEventDimension.api]
+other = "API 路径"
 
 # 敏感字段可解密类型（枚举类 sensitiveKind）
 [enum.sensitiveKind.crypto]
@@ -2873,6 +3092,9 @@ other = "PCAP 抓包文件导入"
 [enum.taskType."tag:event:detect"]
 other = "标签事件检测"
 
+[enum.taskType."apitree:http:learn"]
+other = "API 树批次学习"
+
 [enum.taskType."tag:event:suppress"]
 other = "标签事件抑制评估"
 
@@ -2899,3 +3121,234 @@ other = "周期性报告生成"
 
 [enum.taskType."periodic-report:run:cleanup"]
 other = "周期性报告生命周期清理"
+
+# API 树节点类型（枚举类 apiNodeType，归属包 internal/apitree/http）
+# 前端按符号名取文案与颜色，结构性判断先经枚举条目把符号名解析为数值再比较。
+[enum.apiNodeType.root]
+other = "根节点"
+
+[enum.apiNodeType.tenant]
+other = "租户"
+
+[enum.apiNodeType.endpoint]
+other = "端点"
+
+[enum.apiNodeType.segment]
+other = "路径段"
+
+[enum.apiNodeType.protocol]
+other = "协议"
+
+[enum.apiNodeType.method]
+other = "方法"
+
+[enum.apiNodeType.query]
+other = "查询参数"
+
+[enum.apiNodeType.reqHeader]
+other = "请求头"
+
+[enum.apiNodeType.statusCode]
+other = "状态码"
+
+[enum.apiNodeType.rspHeader]
+other = "响应头"
+
+# API 树节点值类型（枚举类 apiValueType，归属包 internal/apitree/http）
+# label 与后端 MatchLabel 的标签输出逐字一致（如 "<fix>"、"<int>"），便于与 API 模板串对照。
+[enum.apiValueType.fix]
+other = "<fix>"
+
+[enum.apiValueType.md5]
+other = "<md5>"
+
+[enum.apiValueType.sha1]
+other = "<sha1>"
+
+[enum.apiValueType.sha256]
+other = "<sha256>"
+
+[enum.apiValueType.hex]
+other = "<hex>"
+
+[enum.apiValueType.uuid]
+other = "<uuid>"
+
+[enum.apiValueType.base32]
+other = "<base32>"
+
+[enum.apiValueType.base64]
+other = "<base64>"
+
+[enum.apiValueType.date]
+other = "<date>"
+
+[enum.apiValueType.datetime]
+other = "<datetime>"
+
+[enum.apiValueType.yearQuarter]
+other = "<year_quarter>"
+
+[enum.apiValueType.yearWeek]
+other = "<year_week>"
+
+[enum.apiValueType.country]
+other = "<country>"
+
+[enum.apiValueType.language]
+other = "<language>"
+
+[enum.apiValueType.currency]
+other = "<currency>"
+
+[enum.apiValueType.script]
+other = "<script>"
+
+[enum.apiValueType.locale]
+other = "<locale>"
+
+[enum.apiValueType.filenameExtension]
+other = "<filename_extension>"
+
+[enum.apiValueType.slug]
+other = "<slug>"
+
+[enum.apiValueType.empty]
+other = "<empty>"
+
+[enum.apiValueType.nil]
+other = "<nil>"
+
+[enum.apiValueType.bool]
+other = "<bool>"
+
+[enum.apiValueType.int]
+other = "<int>"
+
+[enum.apiValueType.float]
+other = "<float>"
+
+[enum.apiValueType.string]
+other = "<str>"
+
+[enum.apiValueType.unknown]
+other = "<unknown>"
+
+# API 协议标识（枚举类 apiProtocol，归属包 internal/apitree/http）
+# key 与 value 均为协议标识字符串（http1 / http2，即 protocol 列的存储值），
+# 是协议文案的单一来源：前端经枚举注册表解析，不再单独维护协议文案。
+[enum.apiProtocol.http1]
+other = "HTTP/1.x"
+
+[enum.apiProtocol.http2]
+other = "HTTP/2"
+
+# 指纹标签统计维度（归属包 internal/models/tag）
+[enum.fingerprintDimension.fpTcpClientSig]
+other = "客户端指纹签名"
+
+[enum.fingerprintDimension.fpTcpServerSig]
+other = "服务端指纹签名"
+
+# 访问密钥可用领域（归属包 internal/pkg/auth）
+[enum.accessKeyDomain.web]
+other = "管理端 Web API"
+
+[enum.accessKeyDomain.reporter]
+other = "采集端上报服务"
+
+# 技能输入字段类型（归属包 internal/models/ai）
+[enum.skillInputFieldType.date]
+other = "日期"
+
+[enum.skillInputFieldType.number]
+other = "数字"
+
+[enum.skillInputFieldType.string]
+other = "文本"
+
+[enum.skillInputFieldType.enum]
+other = "枚举"
+
+[enum.skillInputFieldType.boolean]
+other = "布尔值"
+
+# 对话思考开关（归属包 internal/pkg/llm）
+[enum.thinkingMode.on]
+other = "开启"
+
+[enum.thinkingMode.off]
+other = "关闭"
+
+# 主密钥来源（归属包 internal/pkg/crypto/key）
+[enum.cryptoSource.config]
+other = "配置文件"
+
+[enum.cryptoSource.kms]
+other = "KMS"
+
+# Redis 连接类型（归属包 internal/pkg/redis）
+[enum.redisType.normal]
+other = "独立模式"
+
+[enum.redisType.sentinel]
+other = "Sentinel 哨兵模式"
+
+# 令牌 Cookie SameSite 策略（归属包 internal/manager/config）
+[enum.cookieSameSite.lax]
+other = "Lax"
+
+[enum.cookieSameSite.strict]
+other = "Strict"
+
+# ETL 任务状态（归属包 internal/manager/views/etl）
+[enum.pipelineTaskState.pending]
+other = "待处理"
+
+[enum.pipelineTaskState.active]
+other = "执行中"
+
+[enum.pipelineTaskState.aggregating]
+other = "聚合中"
+
+[enum.pipelineTaskState.scheduled]
+other = "已调度"
+
+[enum.pipelineTaskState.retry]
+other = "待重试"
+
+[enum.pipelineTaskState.archived]
+other = "已归档"
+
+[enum.pipelineTaskState.completed]
+other = "已完成"
+
+[enum.pipelineDeletableTaskState.pending]
+other = "待处理"
+
+[enum.pipelineDeletableTaskState.aggregating]
+other = "聚合中"
+
+[enum.pipelineDeletableTaskState.scheduled]
+other = "已调度"
+
+[enum.pipelineDeletableTaskState.retry]
+other = "待重试"
+
+[enum.pipelineDeletableTaskState.archived]
+other = "已归档"
+
+[enum.pipelineDeletableTaskState.completed]
+other = "已完成"
+
+[enum.pipelineRunnableTaskState.aggregating]
+other = "聚合中"
+
+[enum.pipelineRunnableTaskState.scheduled]
+other = "已调度"
+
+[enum.pipelineRunnableTaskState.retry]
+other = "待重试"
+
+[enum.pipelineRunnableTaskState.archived]
+other = "已归档"

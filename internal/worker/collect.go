@@ -69,6 +69,7 @@ import (
 
 	"github.com/samber/do/v2"
 	"zhongkuisec.com/zhongkui/internal/pkg/etl"
+	"zhongkuisec.com/zhongkui/internal/worker/handlers/apitree"
 	"zhongkuisec.com/zhongkui/internal/worker/handlers/knowledge"
 	"zhongkuisec.com/zhongkui/internal/worker/handlers/mail"
 	"zhongkuisec.com/zhongkui/internal/worker/handlers/notify"
@@ -114,6 +115,13 @@ var taskHandlerSpecs = []taskHandlerSpec{
 		typ: tag_event.TagEventCleanupTask,
 		newHandler: func(injector do.Injector) etl.Handler {
 			return tag_event.NewEventCleanupHandler(injector)
+		},
+	},
+	// API 树批次学习：按小时批次加载上一批次树，追加窗口内流量后写回新批次
+	{
+		typ: apitree.LearnTask,
+		newHandler: func(injector do.Injector) etl.Handler {
+			return apitree.NewLearnHandler(injector)
 		},
 	},
 	// 系统级邮件直发：按系统 smtp 配置直接向指定收件人投递，不经过数据库通知渠道/目标

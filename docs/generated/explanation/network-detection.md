@@ -13,9 +13,9 @@ base.go 定义了三件事：
 
 - AppProtocolDetector 接口：Detect 判断某段数据是否像该协议；Extract 从字节流中解析出协议对象； Build 把解析结果与流元信息组装为目标模型。三步分离，便于按协议渐进实现。
 - AppTailer 与 StreamMeta：StreamMeta 携带会话级元信息（TraceID、客户端/服务端地址与端口、 ISN、被动 TCP 指纹 PacketTCPFingerprint、时间戳），供 Build 阶段组装模型使用。
-- Detectors 注册表与 RegisterAppProtocolDetector：各协议在包初始化时登记，供重组器按数据特征选择。
+- 有序检测器注册表与 RegisterAppProtocolDetector：各协议在包初始化时登记，按显式优先级排序， 供重组器按数据特征确定性地选择检测器。
 
-目前内置 AppHttp（HTTP/1.0、HTTP/1.1）实现（http.go）：HttpDetector.Detect 先做最小长度判断， 再区分请求/响应方向；Extract 用 http.ReadRequest / http.ReadResponse 解析；Build 生成 network.HttpTransport，并回填 TCP 指纹与 HTTP 指纹。
+目前内置 AppHttp（HTTP/1.0、HTTP/1.1）实现（http.go）：HttpDetector.Detect 先做最小长度判断， 再区分请求/响应方向；Extract 用 http.ReadRequest / http.ReadResponse 解析；Build 生成 network.HttpTransport，并回填 TCP 指纹与 HTTP 指纹。后端应用层检测器只处理明文； 采集侧可按本地 NSS keylog 解密 TLS 流，并把明文 TCP 报文写入 pcap，无法解密的 TLS 流 在采集侧直接丢弃、不会上传。另内置 AppEncrypted（encrypted.go）：未启用采集侧解密时， 识别到达后端的 TLS 记录头并按策略丢弃。 明文 h2c 由 AppH2（h2.go 及 h2_frame/h2_hpack/h2_stream）实现：连接级探测器一次解析 产出 0..N 条流，按前言识别、帧层解析、HPACK 解码与流表状态机成形。
 
 ## 被动 TCP 指纹从哪来
 
@@ -28,3 +28,24 @@ base.go 定义了三件事：
 ## 从指纹到标签输入
 
 组包阶段把数据包透传为 HttpTransport：TCP 指纹落入 fpTcpClientSig / fpTcpServerSig， HTTP 指纹落入浏览器/服务器等字段。它们既是展示信息，也是标签引擎的输入——这正是 internal/tagengine 能按"客户端/服务端指纹签名"维度做窗口统计与告警的基础。
+
+h2.go 实现明文 HTTP/2（h2c prior-knowledge）连接级探测器的协议入口。
+
+解析分层：
+
+- h2_frame.go：9 字节帧头、帧载荷剥壳（填充/优先级）与各控制帧字段解析，以及按方向累计的 帧读取与捕获时间查询；
+- h2_hpack.go：HEADERS 与 CONTINUATION 的头块拼接、HPACK 解码、伪头映射与有序头列表；
+- h2_stream.go：流表状态机（建流、追加正文、收口、RST、推送）与中间载荷成形；
+- 本文件：前言识别、会话创建、批量提取主循环、资源上限与 Build 边界。
+
+探测器实例本身无状态：检测器注册表为全局共享，单流状态放在 NewSession 创建的 h2Conn 会话里；会话由重组器的「连接级探测器粘性选择」复用，一条 TCP 流一个会话。
+
+h2_frame.go 实现 h2 帧层：9 字节帧头、按方向累计的帧读取、帧载荷剥壳与 SETTINGS/GOAWAY 等控制帧的字段解析。
+
+h2_hpack.go 实现 h2 头块拼接与 HPACK 解码：HEADERS 与 CONTINUATION 拼成完整头块后解码， 再把伪头与普通头拆分给流状态机。HPACK 动态表按方向独立，且必须按连接顺序解码。
+
+h2_stream.go 实现 h2 流表状态机：HEADERS 建流、DATA 追加正文、END_STREAM 收口、 RST_STREAM 标记异常、PUSH_PROMISE 记录推送关系，以及流级中间载荷成形。
+
+h2_upgrade.go 实现 h2c 的 HTTP/1.1 Upgrade 入口：识别带 Upgrade: h2c 的请求， 在服务端返回 101 Switching Protocols 后消费掉升级交换，并把升级请求映射为 h2 的 stream 1。
+
+与 prior-knowledge（连接一上来就是 PRI 前言）不同，Upgrade 形态的连接开头是普通的 HTTP/1.1 请求与 101 响应；只有确认 101 之后才消费数据，保证服务端拒绝升级时能完整 回退到 HTTP/1 探测器。

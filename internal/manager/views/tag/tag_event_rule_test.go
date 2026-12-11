@@ -37,7 +37,7 @@ const tagEventRuleInvalidExpr = "admin AND ("
 const tagEventRuleWindow = 10 * time.Minute
 
 // tagEventRuleDryRunNow dry-run 测试的检测时间点（UTC），相对当前时刻向后偏移并分钟对齐。
-// raw 库 tag_summings 表带 72 小时 TTL，种子数据 minute 须落在当前时刻附近，
+// raw 库 tag_summings 表带 30 天 TTL，种子数据 minute 须落在当前时刻附近，
 // 否则插入即被 TTL 清除导致任何条件都不命中；dry-run 请求显式携带该时间，保证窗口边界确定性。
 var tagEventRuleDryRunNow = time.Now().UTC().Add(-2 * time.Minute).Truncate(time.Minute)
 

@@ -12,6 +12,7 @@
         :query="submitQuery"
         :build-filter="buildFilter"
         :default-order-by="defaultOrderBy"
+        :initial-filter-by="apiDeepLinkFilter"
         :row-click="openDetail"
         :project-fields="projectFields"
         :storage-key="`traffic:${type}`"
@@ -116,7 +117,12 @@ import type { ApiMeta, MetaOut } from "@/components/@types/meta";
 
 // 流量模型类型与路由段一一对应（/traffic/:type），侧边栏各模型入口分别携带 type 参数
 const isTrafficType = (value: unknown): value is TrafficType => {
-  return value === "ipv4-tcp" || value === "ipv6-tcp" || value === "http-transport";
+  return (
+    value === "ipv4-tcp" ||
+    value === "ipv6-tcp" ||
+    value === "http-transport" ||
+    value === "http2-transport"
+  );
 };
 
 const route = useRoute();
@@ -136,6 +142,39 @@ watch(
   },
   { immediate: true },
 );
+
+// typeKey 路由类型 → 翻译键类型段（ipv4-tcp → ipv4Tcp、http-transport → httpTransport、
+// http2-transport → http2Transport）
+const typeKey = computed(() => {
+  return type.value.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
+});
+
+// apiDeepLinkFilter 深链初始筛选：从 API 元信息行跳转时，以 API 路径模板 + 请求方法
+// 精确定位对应传输记录；h1 与 h2 的传输列表都支持 api / method 等值筛选，
+// 故两侧均生效，其余类型返回空数组
+const apiDeepLinkFilter = computed((): FilterItem[] => {
+  if (type.value !== "http-transport" && type.value !== "http2-transport") {
+    return [];
+  }
+  const apiPath = typeof route.query.api === "string" ? route.query.api : "";
+  const method = typeof route.query.method === "string" ? route.query.method : "";
+  const filters: FilterItem[] = [];
+  if (apiPath) {
+    filters.push({
+      field: { value: "api", title: modelFieldTitle(typeKey.value, "api") },
+      action: { value: SearchAction.EQUAL, title: i18n.global.t("option.search.eq") },
+      value: { value: apiPath, title: apiPath },
+    });
+  }
+  if (method) {
+    filters.push({
+      field: { value: "method", title: modelFieldTitle(typeKey.value, "method") },
+      action: { value: SearchAction.EQUAL, title: i18n.global.t("option.search.eq") },
+      value: { value: method, title: method },
+    });
+  }
+  return filters;
+});
 
 const appStore = useAppStore();
 const searchTableRef = useTemplateRef("searchTableRef");
@@ -305,6 +344,15 @@ const HTTP_EXTRA_KEYS = [
   "fileExt",
   "queries",
   "fragment",
+  "rspStatusText",
+  "rspHttpVersion",
+  "requestTimestamp",
+  "reqDurationMs",
+  "rspDurationMs",
+  "ttfbMs",
+  "durationMs",
+  "timingValid",
+  "tcpStreamID",
   "reqBody",
   "reqBodyHash",
   "reqHdrAuthorization",
@@ -366,12 +414,26 @@ const HTTP_EXTRA_KEYS = [
   "reqHdrSecChPrefersReducedTransparency",
   "reqHdrWantContentDigest",
   "reqHdrWantReprDigest",
+  "reqHdrContentDigest",
+  "reqHdrReprDigest",
+  "reqHdrDigest",
   "reqHdrUpgradeInsecureRequests",
   "reqHdrDate",
   "reqHdrLink",
   "reqHdrUpgrade",
   "reqHdrPriority",
   "reqHdrAltUsed",
+  "reqHdrXForwardedFor",
+  "reqHdrXRealIp",
+  "reqHdrXForwardedProto",
+  "reqHdrXForwardedHost",
+  "reqHdrXForwardedPort",
+  "reqHdrXRequestId",
+  "reqHdrXCorrelationId",
+  "reqHdrTraceparent",
+  "reqHdrTracestate",
+  "reqHdrBaggage",
+  "reqExtraHeaders",
   "rspBody",
   "rspBodyHash",
   "rspHdrWwwAuthenticate",
@@ -447,6 +509,15 @@ const HTTP_EXTRA_KEYS = [
   "rspHdrUpgrade",
   "rspHdrAltSvc",
   "rspHdrPriority",
+  "rspHdrXRequestId",
+  "rspHdrXCorrelationId",
+  "rspHdrTraceparent",
+  "rspHdrTracestate",
+  "rspHdrXCache",
+  "rspHdrCfRay",
+  "rspHdrXRunTime",
+  "rspHdrContentMd5",
+  "rspExtraHeaders",
   "clientConsumed",
   "clientStartPayloadOffset",
   "clientEndPayloadOffset",
@@ -468,10 +539,56 @@ const HTTP_EXTRA_KEYS = [
   "tags",
 ];
 
-// typeKey 路由类型 → 翻译键类型段（ipv4-tcp → ipv4Tcp、http-transport → httpTransport）
-const typeKey = computed(() => {
-  return type.value.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
-});
+// HTTP2_EXTRA_KEYS 明文 HTTP/2（h2c）流的非常用字段：h2 以有序头/尾替代 h1 的宽表头字段，
+// 并以流级字段（streamId / parentStreamId / isPush 等）与帧统计替代 http_version / stream_index
+const HTTP2_EXTRA_KEYS = [
+  "clientIsn",
+  "serverIsn",
+  "ipVersion",
+  "tcpStreamID",
+  "parentStreamId",
+  "isPush",
+  "weight",
+  "exclusive",
+  "reqEndStream",
+  "rspEndStream",
+  "rstErrorCode",
+  "goawayLastStreamId",
+  "goawayErrorCode",
+  "url",
+  "queries",
+  "fileExt",
+  "reqHeaders",
+  "reqTrailers",
+  "reqBody",
+  "reqBodyHash",
+  "reqBodySkipped",
+  "rspHeaders",
+  "rspTrailers",
+  "rspBody",
+  "rspBodyHash",
+  "rspBodySkipped",
+  "reqStart",
+  "reqEnd",
+  "rspStart",
+  "rspEnd",
+  "reqDurationMs",
+  "rspDurationMs",
+  "ttfbMs",
+  "durationMs",
+  "timingValid",
+  "frameCount",
+  "dataFrameCount",
+  "headerBlockCount",
+  "clientSettings",
+  "serverSettings",
+  "fpTcpClientOsQuality",
+  "fpTcpClientSig",
+  "fpTcpServerOsQuality",
+  "fpTcpServerSig",
+  "fpTcpMtu",
+  "tags",
+];
 
 // trafficFieldTitle 列标题：按当前流量类型取该类型独立字段翻译（model.<type>.field.<key>）；
 // 委托共享工具 modelFieldTitle，行为与统一标签解析保持一致
@@ -547,9 +664,10 @@ const actionsHeader: TableHeader = {
 };
 
 const headers = computed((): Array<TableHeader> => {
-  // 常用审计字段默认展示；其余全量模型字段在列设置菜单中罗列并默认隐藏
+  // 常用审计字段默认展示；租户由当前全局租户隔离，列默认隐藏（可在列设置中开启）；
+  // 其余全量模型字段在列设置菜单中罗列并默认隐藏
   const common: Array<TableHeader> = [
-    h("tenant"),
+    h("tenant", undefined, false),
     { ...h("timestamp", BackendDataType.DATETIME), sortable: true },
     h("createdAt", BackendDataType.DATETIME),
     h("sessionID", BackendDataType.UUID),
@@ -580,11 +698,16 @@ const headers = computed((): Array<TableHeader> => {
       h("method"),
       h("host"),
       h("path"),
+      h("api"),
+      h("apiID", BackendDataType.UUID),
+      h("apiConfidence", BackendDataType.FLOAT64),
+      h("apiBatch", BackendDataType.UINT32),
       h("clientIp"),
       h("serverIp"),
       h("clientPort", BackendDataType.UINT16),
       h("serverPort", BackendDataType.UINT16),
       h("httpVersion"),
+      h("rspStatusCode", BackendDataType.UINT16),
       h("reqBodyLength", BackendDataType.DECIMAL_BYTE),
       h("rspBodyLength", BackendDataType.DECIMAL_BYTE),
       h("fpTcpClientOs"),
@@ -594,6 +717,33 @@ const headers = computed((): Array<TableHeader> => {
       h("fpDeviceGuess"),
       ...commonTail,
       ...HTTP_EXTRA_KEYS.map((key) => h(key, undefined, false)),
+      actionsHeader,
+    ];
+  }
+  if (type.value === "http2-transport") {
+    return [
+      ...common,
+      h("traceID", BackendDataType.UUID),
+      h("method"),
+      h("scheme"),
+      h("authority"),
+      h("path"),
+      h("api"),
+      h("apiID", BackendDataType.UUID),
+      h("apiConfidence", BackendDataType.FLOAT64),
+      h("apiBatch", BackendDataType.UINT32),
+      h("clientIp"),
+      h("serverIp"),
+      h("clientPort", BackendDataType.UINT16),
+      h("serverPort", BackendDataType.UINT16),
+      h("streamId", BackendDataType.UINT32),
+      h("rspStatusCode", BackendDataType.UINT16),
+      h("reqBodyLength", BackendDataType.DECIMAL_BYTE),
+      h("rspBodyLength", BackendDataType.DECIMAL_BYTE),
+      h("fpTcpClientOs"),
+      h("fpTcpServerOs"),
+      ...commonTail,
+      ...HTTP2_EXTRA_KEYS.map((key) => h(key, undefined, false)),
       actionsHeader,
     ];
   }
@@ -873,7 +1023,8 @@ const rowActions = (item: Record<string, unknown>): ItemActions => {
   if (TrafficModelKeys[type.value]) {
     actions.favoriteSample = () => void favoriteSampleAction(item);
   }
-  // http-transport 携带 traceID 时提供网络堆栈下钻入口（前端按 payload offset 高亮请求/响应包）
+  // 网络堆栈下钻仅 h1 可用：堆栈接口按 http-transport 的 AppTailer payload offset 定位，
+  // h2 既无对应接口也无该组偏移字段，故只在 http-transport 下提供入口
   if (type.value === "http-transport" && item.traceID) {
     actions.viewStack = () => openStack(item);
   }

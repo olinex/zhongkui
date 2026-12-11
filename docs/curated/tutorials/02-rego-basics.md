@@ -35,7 +35,7 @@
 
 规则看到的 `input` 来自目标模型的输入文档。平台优先使用模型自定义的投影与脱敏逻辑，否则按 json tag 序列化为对象。
 
-当前常用的目标是 HTTP 流量模型，字段包括 `clientIp`、`serverPort`、`method`、`url`、`httpVersion`、`reqHdrUserAgent`、`fpTcpClientSig`、`fpTcpServerSig` 等。字段的完整清单以生成参考页为准，不要在规则里凭印象拼写字段名。
+当前常用的目标是 HTTP/1.1 流量模型，字段包括 `clientIp`、`serverPort`、`method`、`url`、`httpVersion`、`reqHdrUserAgent`、`fpTcpClientSig`、`fpTcpServerSig` 等。HTTP/2 使用独立的 `Http2Transport` 目标模型，字段以 `method`、`scheme`、`authority`、`path`、`url`、`reqHeaders`、`rspStatusCode`、`fpTcpClientSig` 等为主，没有 `httpVersion` 与 `streamIndex` 列。字段的完整清单以生成参考页为准，不要在规则里凭印象拼写字段名。
 
 加密字段不会出现在规则可见的输入文档中。规则需要明文时只能调用 `crypto.reveal("<json字段名>")`：Crypto 字段在运行期通常直接返回明文，只有拿到密文时才解密；S3Crypto 字段按对象键下载并解密，超过运行时大小上限会报错。一次求值内同一字段只解密一次。
 

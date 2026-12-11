@@ -562,7 +562,7 @@ func ParseMemoryStatus(raw MemoryStatus) (MemoryStatus, error) {
 
 // init 注册枚举类 knowledgeDocStatus / agentKind / agentRunStatus / agentRunPhase /
 // agentInteractionState / agentInteractionSubstate / memoryKind / memoryStatus / llmToolSource /
-// agentSkillSource / llmSlot / reviewValve（取值空间固定，条目在注册时快照）。agentKind 复用
+// agentSkillSource / llmSlot / reviewValve / skillInputFieldType（取值空间固定，条目在注册时快照）。agentKind 复用
 // agentKindValues，Agent 类型成员仍只在本文件一处声明；agentRunStatus 复用 agentRunStatusValues，
 // 运行现场状态成员仍只在本文件一处声明；agentRunPhase 复用 agentRunPhaseValues，运行生命周期
 // 阶段成员仍只在本文件一处声明；agentInteractionState / agentInteractionSubstate 复用本文件的
@@ -583,4 +583,5 @@ func init() {
 	enum.Register(enum.Type{Name: "agentSkillSource", Entries: enum.EntriesOf(skillSourceValues)})
 	enum.Register(enum.Type{Name: "llmSlot", Entries: enum.EntriesOf(AllSlots)})
 	enum.Register(enum.Type{Name: "reviewValve", Entries: enum.EntriesOf(reviewValveValues)})
+	enum.Register(enum.Type{Name: "skillInputFieldType", Entries: enum.EntriesOf(allSkillInputFieldTypes)})
 }

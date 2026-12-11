@@ -43,14 +43,14 @@ func seedNotificationGroupTargetParents(db *database.DB) {
 }
 
 // ensureTestTenant 确保指定名称的租户在测试库中存在（幂等）。
-// 注意不能使用 GORM 的 FirstOrCreate：其内部 Create 在独立事务中执行，
-// 后续语句在同一事务内看不到该行，导致父键/外键校验失败（PostgreSQL 下报
-// xxx_tenant_name_fkey）。此处用 Count + Create 保证在同一事务内可见。
+// 使用原生 INSERT 而非 GORM Create：Tenant.AfterCreate 会写入全局 Cache，而测试事务
+// 结束后数据行会回滚，缓存却不会回滚，从而污染后续用例（如 TestGlobalCache）。
+// 原生语句同样运行在当前测试事务内，满足同一事务内的外键可见性要求。
 func ensureTestTenant(db *database.DB, name string) {
-	var count int64
-	if db.Model(&Tenant{}).Where("name = ?", name).Count(&count).Error == nil && count == 0 {
-		_ = db.Create(&Tenant{Name: name}).Error
-	}
+	_ = db.Exec(
+		`INSERT INTO tenants (name, created_by) VALUES (?, '00000000-0000-0000-0000-000000000000') ON CONFLICT (name) DO NOTHING`,
+		name,
+	).Error
 }
 
 // isUniqueViolation 判断错误是否为数据库唯一约束冲突。

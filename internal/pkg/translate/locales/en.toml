@@ -178,6 +178,10 @@ sampleFieldNotString = "sample: field `%q` of model `%q` is not a string"
 tagEventRuleNotifyMutuallyExclusive = "notification group and notification target are mutually exclusive, set at most one"
 tagEventRuleNotifyGroupNotFound = "notification group %d does not exist in tenant %s"
 tagEventRuleNotifyTargetNotFound = "notification target %d does not exist in tenant %s"
+avatarTooLarge = "the avatar exceeds the maximum size of %d bytes"
+avatarFileRequired = "multipart field `file` is required"
+avatarUnsupportedFormat = "unsupported avatar format (only PNG / JPEG / WebP are supported)"
+avatarInvalidImage = "the avatar image is invalid: it cannot be decoded, or its width or height exceeds the limit"
 
 [validator]
 strongPassword = "The field must be a strong password (containing at least one lowercase letter, one uppercase letter, one number, and one special character @$!%*?& respectively)"
@@ -195,6 +199,7 @@ notBlank = "The field must not be blank"
 secretKey = "The field must be a random secret of at least 32 bytes and must not use a placeholder value from the configuration templates"
 gtCurrentTime = "The field must be a time later than the current time"
 ltCurrentTime = "The field must be a time earlier than the current time"
+maxTimeSpan = "The field's time span from the reference time field must not exceed the allowed maximum"
 cron = "The field must be a valid cron expression (5-field standard cron or descriptors such as @daily)"
 bpf = "Field must be a valid BPF filter expression (e.g. tcp port 80)"
 
@@ -290,6 +295,15 @@ other = "Truncate all database tables (rollback all migrations)"
 [cmd.clear.etcd.short]
 other = "Clear etcd cache (capturer configs, watermarks, scheduler configs)"
 
+[cmd.clear.demo.short]
+other = "Clear demo tenants and all their demo data"
+
+[cmd.clear.demo.long]
+other = "Delete demo- prefixed demo tenants and all their demo data (core metadata, RBAC policies, etcd capturer configs and status, raw traffic samples), then audit each tenant. Any residue or cleanup failure exits with a non-zero status. Only demo- prefixed tenants are touched; other business tenants are left intact. A random verification string must be typed before deletion; automation and CI can pass --yes to skip that prompt explicitly."
+
+[cmd.clear.demo.example]
+other = "  zki clear demo --tenant demo-poc\n  zki clear demo --all\n  zki clear demo --all --yes"
+
 [cmd.migrate.short]
 other = "Database migration management"
 
@@ -370,6 +384,15 @@ other = "Generate a default config.toml file"
 
 [cmd.create.default-config.long]
 other = "Create a config.toml template with common defaults at the specified path. Sensitive fields (passwords, secrets) are placeholders in <...> and must be replaced before starting the service."
+
+[cmd.create.demo.short]
+other = "Create a demo tenant and seed demo data"
+
+[cmd.create.demo.long]
+other = "Create a demo- prefixed demo tenant and seed users, groups and roles, access keys, capturers, notification channels/targets/groups, datasources, tag rules and events, skills, periodic plans, knowledge base and AI sessions, plus HTTP/TCP traffic and network stack samples. The tenant name is generated from the current time by default; unavailable optional dependencies (etcd, RBAC engine, AI runtime) skip the corresponding capabilities and are reported in the result. Existing tenants are never overwritten, run zki clear demo first."
+
+[cmd.create.demo.example]
+other = "  zki create demo\n  zki create demo --tenant demo-poc --scale small --seed 42"
 
 [cmd.sync.short]
 other = "Sync comment-generated docs and embedding vectors, and reconcile the embedding column dimension"
@@ -501,6 +524,18 @@ other = "timeout for clearing the database"
 [flag.clear.etcd.timeout]
 other = "timeout for clearing the etcd cache"
 
+[flag.clear.demo.tenant]
+other = "demo tenant to clear (must be demo- prefixed, mutually exclusive with --all)"
+
+[flag.clear.demo.all]
+other = "clear every demo- prefixed demo tenant (mutually exclusive with --tenant)"
+
+[flag.clear.demo.yes]
+other = "skip the random-string verification prompt (automation only; still limited to demo- prefixed tenants)"
+
+[flag.clear.demo.timeout]
+other = "timeout for clearing demo data"
+
 [flag.create.user.username]
 other = "username of the new user (at least 6 characters)"
 
@@ -611,6 +646,18 @@ other = "config file output path"
 
 [flag.create.default-config.force]
 other = "force overwrite existing target file"
+
+[flag.create.demo.tenant]
+other = "demo tenant name (must be demo- prefixed and contain only lowercase letters, digits and hyphens; generated as demo-<yyyyMMdd-HHmm> when omitted)"
+
+[flag.create.demo.scale]
+other = "demo data scale: small, medium, large"
+
+[flag.create.demo.seed]
+other = "random seed (0 uses the current time in nanoseconds; the actual seed is printed for reproducibility)"
+
+[flag.create.demo.timeout]
+other = "timeout for seeding demo data"
 
 [flag.completion.bash.no-descriptions]
 other = "disable completion descriptions"
@@ -1019,7 +1066,7 @@ other = "  Domains:         [[.Value]]"
 other = "invalid access key domain: [[.Value]] (valid values: [[.Valid]])"
 
 [cli.user.access-key-tenants]
-other = "  Tenants:      [[.Value]]"
+other = "  Tenants:         [[.Value]]"
 
 [cli.user.access-key-tenant-required]
 other = "at least one tenant must be specified for the access key"
@@ -1032,6 +1079,168 @@ other = "  ExpiredAt:       [[.Value]]"
 
 [cli.user.access-key-never-expires]
 other = "  ExpiredAt:       never"
+
+[cli.demo.tenant-invalid]
+other = "invalid demo tenant name [[.Tenant]]: must be demo- prefixed and all lowercase, 3..32 characters, and contain only letters, digits, underscores and hyphens"
+
+[cli.demo.scale-invalid]
+other = "invalid demo data scale [[.Value]] (valid: [[.Valid]]): [[.Err]]"
+
+[cli.demo.creating]
+other = "Seeding demo data for tenant [[.Tenant]] (scale: [[.Scale]])..."
+
+[cli.demo.create-success]
+other = "Demo tenant [[.Tenant]] created (scale: [[.Scale]])"
+
+[cli.demo.admin-username]
+other = "Admin username"
+
+[cli.demo.admin-password]
+other = "Admin password"
+
+[cli.demo.seed-used]
+other = "Random seed used"
+
+[cli.demo.table-item]
+other = "Item"
+
+[cli.demo.table-value]
+other = "Value"
+
+[cli.demo.table-category]
+other = "Category"
+
+[cli.demo.table-count]
+other = "Count"
+
+[cli.demo.table-table]
+other = "Table/Object"
+
+[cli.demo.table-detail]
+other = "Detail"
+
+[cli.demo.skipped-header]
+other = "[[.Count]] capabilities skipped:"
+
+[cli.demo.skipped-item]
+other = "  - [[.Message]]"
+
+[cli.demo.warnings-header]
+other = "[[.Count]] warning(s):"
+
+[cli.demo.warning-item]
+other = "  - [[.Message]]"
+
+[cli.demo.select-one]
+other = "exactly one cleanup target must be given: --tenant or --all"
+
+[cli.demo.no-tenants]
+other = "no demo- prefixed demo tenant found, nothing to clear"
+
+[cli.demo.clear-list-header]
+other = "About to clear [[.Count]] demo tenant(s):"
+
+[cli.demo.clear-list-item]
+other = "  - [[.Tenant]]"
+
+[cli.demo.cleanup-done]
+other = "Demo tenant [[.Tenant]] cleared"
+
+[cli.demo.cleanup-failed]
+other = "Failed to clear demo tenant [[.Tenant]]: [[.Err]]"
+
+[cli.demo.audit-failed]
+other = "Failed to audit demo tenant [[.Tenant]]: [[.Err]]"
+
+[cli.demo.audit-residue]
+other = "Demo tenant [[.Tenant]] still has [[.Count]] residual item(s) after cleanup:"
+
+[cli.demo.audit-passed]
+other = "Demo tenant [[.Tenant]] audit passed with no residue"
+
+[cli.demo.clear-complete]
+other = "Demo data cleanup complete, [[.Count]] tenant(s) processed"
+
+[cli.demo.count.users]
+other = "Users"
+
+[cli.demo.count.groups]
+other = "Groups"
+
+[cli.demo.count.roles]
+other = "Roles"
+
+[cli.demo.count.memberships]
+other = "Memberships"
+
+[cli.demo.count.access-keys]
+other = "Access keys"
+
+[cli.demo.count.capturers]
+other = "Capturers"
+
+[cli.demo.count.channels]
+other = "Notification channels"
+
+[cli.demo.count.targets]
+other = "Notification targets"
+
+[cli.demo.count.target-groups]
+other = "Notification target groups"
+
+[cli.demo.count.notification-records]
+other = "Notification records"
+
+[cli.demo.count.datasources]
+other = "Datasources"
+
+[cli.demo.count.tag-rules]
+other = "Tag rules"
+
+[cli.demo.count.tag-samples]
+other = "Tag samples"
+
+[cli.demo.count.event-rules]
+other = "Event rules"
+
+[cli.demo.count.event-records]
+other = "Event records"
+
+[cli.demo.count.event-hits]
+other = "Event hits"
+
+[cli.demo.count.skills]
+other = "Skills"
+
+[cli.demo.count.http-transports]
+other = "HTTP transports"
+
+[cli.demo.count.http2-transports]
+other = "HTTP/2 transports"
+
+[cli.demo.count.tcp-transports]
+other = "TCP packets"
+
+[cli.demo.count.ipv6-tcp-transports]
+other = "IPv6 TCP packets"
+
+[cli.demo.count.network-stacks]
+other = "Network stacks"
+
+[cli.demo.count.ai-docs]
+other = "Knowledge docs"
+
+[cli.demo.count.ai-sessions]
+other = "AI sessions"
+
+[cli.demo.count.ai-messages]
+other = "AI messages"
+
+[cli.demo.count.ai-memories]
+other = "AI memories"
+
+[cli.demo.count.periodic-plans]
+other = "Periodic plans"
 
 [cli.tls.key-created]
 other = "TLS key file [[.Path]] was created"
@@ -2172,6 +2381,8 @@ other = "Protocol upgrade"
 other = "Resource priority"
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.req_hdr_alt_used"]
 other = "Alternative service in use"
+["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.req_extra_headers"]
+other = "Request headers not covered by the wide table columns"
 
 # ---- HttpResponseBody ----
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.rsp_body"]
@@ -2328,6 +2539,8 @@ other = "Protocol upgrade"
 other = "Alternative service"
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.rsp_hdr_priority"]
 other = "Resource priority"
+["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.rsp_extra_headers"]
+other = "Response headers not covered by the wide table columns"
 
 # ---- HttpFingerprint ----
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.fp_http_browser"]
@@ -2486,13 +2699,19 @@ other = "Plain text"
 [enum.tagRuleModel.httpTransport]
 other = "HTTP Transport"
 
-# Tag event dimension (enum class tagEventDimension, from the legal dimension values
-# registered on each tagengine target model)
+[enum.tagRuleModel.http2Transport]
+other = "HTTP/2 Transport"
+
+# Tag event dimension (enum class tagEventDimension, from the dimension constants
+# declared in models/tag)
 [enum.tagEventDimension.fpTcpClientSig]
 other = "Client Fingerprint Signature"
 
 [enum.tagEventDimension.fpTcpServerSig]
 other = "Server Fingerprint Signature"
+
+[enum.tagEventDimension.api]
+other = "API Path"
 
 # Decryptable sensitive field kind (enum class sensitiveKind)
 [enum.sensitiveKind.crypto]
@@ -3397,6 +3616,9 @@ other = "PCAP capture file import"
 [enum.taskType."tag:event:detect"]
 other = "Tag event detection"
 
+[enum.taskType."apitree:http:learn"]
+other = "API tree batch learning"
+
 [enum.taskType."tag:event:suppress"]
 other = "Tag event suppression evaluation"
 
@@ -3423,3 +3645,237 @@ other = "Periodic report generation"
 
 [enum.taskType."periodic-report:run:cleanup"]
 other = "Periodic report lifecycle cleanup"
+
+# API tree node types (enum class apiNodeType, owned by internal/apitree/http).
+# The frontend resolves labels and colors by symbolic key, and resolves the key to
+# its numeric value before making structural comparisons.
+[enum.apiNodeType.root]
+other = "Root"
+
+[enum.apiNodeType.tenant]
+other = "Tenant"
+
+[enum.apiNodeType.endpoint]
+other = "Endpoint"
+
+[enum.apiNodeType.segment]
+other = "Path Segment"
+
+[enum.apiNodeType.protocol]
+other = "Protocol"
+
+[enum.apiNodeType.method]
+other = "Method"
+
+[enum.apiNodeType.query]
+other = "Query Parameters"
+
+[enum.apiNodeType.reqHeader]
+other = "Request Headers"
+
+[enum.apiNodeType.statusCode]
+other = "Status Code"
+
+[enum.apiNodeType.rspHeader]
+other = "Response Headers"
+
+# API tree node value types (enum class apiValueType, owned by internal/apitree/http).
+# Labels are identical to the backend MatchLabel output (e.g. "<fix>", "<int>") so that
+# they read the same as the API path template.
+[enum.apiValueType.fix]
+other = "<fix>"
+
+[enum.apiValueType.md5]
+other = "<md5>"
+
+[enum.apiValueType.sha1]
+other = "<sha1>"
+
+[enum.apiValueType.sha256]
+other = "<sha256>"
+
+[enum.apiValueType.hex]
+other = "<hex>"
+
+[enum.apiValueType.uuid]
+other = "<uuid>"
+
+[enum.apiValueType.base32]
+other = "<base32>"
+
+[enum.apiValueType.base64]
+other = "<base64>"
+
+[enum.apiValueType.date]
+other = "<date>"
+
+[enum.apiValueType.datetime]
+other = "<datetime>"
+
+[enum.apiValueType.yearQuarter]
+other = "<year_quarter>"
+
+[enum.apiValueType.yearWeek]
+other = "<year_week>"
+
+[enum.apiValueType.country]
+other = "<country>"
+
+[enum.apiValueType.language]
+other = "<language>"
+
+[enum.apiValueType.currency]
+other = "<currency>"
+
+[enum.apiValueType.script]
+other = "<script>"
+
+[enum.apiValueType.locale]
+other = "<locale>"
+
+[enum.apiValueType.filenameExtension]
+other = "<filename_extension>"
+
+[enum.apiValueType.slug]
+other = "<slug>"
+
+[enum.apiValueType.empty]
+other = "<empty>"
+
+[enum.apiValueType.nil]
+other = "<nil>"
+
+[enum.apiValueType.bool]
+other = "<bool>"
+
+[enum.apiValueType.int]
+other = "<int>"
+
+[enum.apiValueType.float]
+other = "<float>"
+
+[enum.apiValueType.string]
+other = "<str>"
+
+[enum.apiValueType.unknown]
+other = "<unknown>"
+
+# API protocol identifiers (enum class apiProtocol, owned by internal/apitree/http).
+# Both key and value are the identifier strings (http1 / http2, i.e. the values stored
+# in the protocol column); this is the single source of protocol labels, so the
+# frontend resolves them through the enum registry instead of keeping its own copy.
+[enum.apiProtocol.http1]
+other = "HTTP/1.x"
+
+[enum.apiProtocol.http2]
+other = "HTTP/2"
+
+# Fingerprint tag statistics dimensions (owned by internal/models/tag)
+[enum.fingerprintDimension.fpTcpClientSig]
+other = "Client fingerprint signature"
+
+[enum.fingerprintDimension.fpTcpServerSig]
+other = "Server fingerprint signature"
+
+# Access key domains (owned by internal/pkg/auth)
+[enum.accessKeyDomain.web]
+other = "Management Web API"
+
+[enum.accessKeyDomain.reporter]
+other = "Capture Reporter Service"
+
+# Skill input field types (owned by internal/models/ai)
+[enum.skillInputFieldType.date]
+other = "Date"
+
+[enum.skillInputFieldType.number]
+other = "Number"
+
+[enum.skillInputFieldType.string]
+other = "Text"
+
+[enum.skillInputFieldType.enum]
+other = "Enum"
+
+[enum.skillInputFieldType.boolean]
+other = "Boolean"
+
+# Assistant thinking mode (owned by internal/pkg/llm)
+[enum.thinkingMode.on]
+other = "On"
+
+[enum.thinkingMode.off]
+other = "Off"
+
+# Master key sources (owned by internal/pkg/crypto/key)
+[enum.cryptoSource.config]
+other = "Configuration file"
+
+[enum.cryptoSource.kms]
+other = "KMS"
+
+# Redis connection types (owned by internal/pkg/redis)
+[enum.redisType.normal]
+other = "Standalone"
+
+[enum.redisType.sentinel]
+other = "Sentinel"
+
+# Token cookie SameSite policies (owned by internal/manager/config)
+[enum.cookieSameSite.lax]
+other = "Lax"
+
+[enum.cookieSameSite.strict]
+other = "Strict"
+
+# ETL task states (owned by internal/manager/views/etl)
+[enum.pipelineTaskState.pending]
+other = "Pending"
+
+[enum.pipelineTaskState.active]
+other = "Active"
+
+[enum.pipelineTaskState.aggregating]
+other = "Aggregating"
+
+[enum.pipelineTaskState.scheduled]
+other = "Scheduled"
+
+[enum.pipelineTaskState.retry]
+other = "Retry"
+
+[enum.pipelineTaskState.archived]
+other = "Archived"
+
+[enum.pipelineTaskState.completed]
+other = "Completed"
+
+[enum.pipelineDeletableTaskState.pending]
+other = "Pending"
+
+[enum.pipelineDeletableTaskState.aggregating]
+other = "Aggregating"
+
+[enum.pipelineDeletableTaskState.scheduled]
+other = "Scheduled"
+
+[enum.pipelineDeletableTaskState.retry]
+other = "Retry"
+
+[enum.pipelineDeletableTaskState.archived]
+other = "Archived"
+
+[enum.pipelineDeletableTaskState.completed]
+other = "Completed"
+
+[enum.pipelineRunnableTaskState.aggregating]
+other = "Aggregating"
+
+[enum.pipelineRunnableTaskState.scheduled]
+other = "Scheduled"
+
+[enum.pipelineRunnableTaskState.retry]
+other = "Retry"
+
+[enum.pipelineRunnableTaskState.archived]
+other = "Archived"

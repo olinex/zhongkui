@@ -51,6 +51,27 @@ export function authorizationInfoGet(): AxiosPromise {
   return request.post("/user/self/authorization-info/get", null);
 }
 
+// avatarUpload 上传自定义头像：字段名固定为 file，且必须为最后一个 part（后端契约）。
+// 不手写 Content-Type：请求拦截器会清除实例默认的 JSON 类型，由浏览器补全 multipart 边界。
+export function avatarUpload(file: Blob): AxiosPromise {
+  const form = new FormData();
+  form.append("file", file, "avatar.jpg");
+  return request.post("/user/self/avatar/upload", form);
+}
+
+export function avatarRemove(): AxiosPromise {
+  return request.post("/user/self/avatar/remove", null);
+}
+
+// avatarGet 取当前用户头像的原始字节：响应体是图片而非 JSON，
+// 故指定 arraybuffer，避免 axios 按 JSON 解析成乱码。
+export function avatarGet(): AxiosPromise {
+  return request.post("/user/self/avatar/get", null, {
+    responseType: "arraybuffer",
+    headers: { Accept: "image/*" },
+  });
+}
+
 // tenantSet 记录当前用户选择的租户（登录后落地页的服务端权威来源）。
 export function tenantSet(tenant: string): AxiosPromise {
   return request.post("/user/self/tenant/set", { tenant });

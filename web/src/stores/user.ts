@@ -6,6 +6,7 @@ import { defineStore } from "pinia";
 import { getResponse } from "@/apis/base";
 import {
   authorizationInfoGet,
+  avatarGet,
   jwtRefresh,
   signOut as signOutRequest,
   tenantSet,
@@ -34,6 +35,8 @@ interface AuthorizationInfo {
     unionID: string;
     nickleName: string;
     email: string;
+    // avatarUpdatedAt 自定义头像行的最后更新时间；无头像时后端不下发该字段
+    avatarUpdatedAt?: string;
   };
   // expiresAt / issuedAt 服务端令牌声明；Access Key 调用等无 JWT 场景下可缺省
   expiresAt?: string;
@@ -54,7 +57,16 @@ export const useUserStore = defineStore("user", {
     tenants: [] as string[],
     // currentTenant 服务端记录的用户最近选择的租户（登录后落地页的权威来源）
     currentTenant: "",
+    // avatarUpdatedAt 自定义头像的版本（来自授权快照）；空串表示没有自定义头像
+    avatarUpdatedAt: "",
+    // avatarSrc 自定义头像的 ObjectURL；空串表示没有自定义头像，展示层回退 Identicon
+    avatarSrc: "",
+    // avatarLoadedVersion 已拉取头像对应的版本，用于避免令牌续期时重复下载同一张图
+    avatarLoadedVersion: "",
     enforcer: null as Enforcer | null,
+    // signingOut 是否正在退出登录：期间禁止重新拉取授权信息，避免旧 Cookie
+    // 尚未失效时把会话重新载入（表现为退出后又提示已登录）。
+    signingOut: false,
   }),
   getters: {
     timeout(): number {
@@ -77,11 +89,53 @@ export const useUserStore = defineStore("user", {
       this.email = "";
       this.tenants = [];
       this.currentTenant = "";
+      this.releaseAvatar();
+      this.avatarUpdatedAt = "";
       this.enforcer = null;
+    },
+    // releaseAvatar 释放当前头像的 ObjectURL 并清空缓存版本，避免内存泄漏。
+    releaseAvatar() {
+      if (this.avatarSrc) {
+        URL.revokeObjectURL(this.avatarSrc);
+      }
+      this.avatarSrc = "";
+      this.avatarLoadedVersion = "";
+    },
+    // loadAvatar 按授权快照中的头像版本拉取头像字节并转换为 ObjectURL。
+    //
+    // 版本未变且已有 ObjectURL 时直接返回：令牌续期会周期性触发 load()，
+    // 每次都重新下载图片既浪费带宽，也会让头像在切换瞬间闪动。
+    // 拉取失败（含无头像的 404）一律告警并清空：展示层据此回退 Identicon。
+    async loadAvatar() {
+      if (!this.avatarUpdatedAt) {
+        this.releaseAvatar();
+        return;
+      }
+      if (this.avatarLoadedVersion === this.avatarUpdatedAt && this.avatarSrc) {
+        return;
+      }
+      try {
+        // 直接取原始响应：响应体是图片字节而非统一 JSON 包装，不能用 getResponse
+        const rsp = await avatarGet();
+        const contentType = (rsp.headers["content-type"] as string) || "image/png";
+        const src = URL.createObjectURL(new Blob([rsp.data as ArrayBuffer], { type: contentType }));
+        this.releaseAvatar();
+        this.avatarSrc = src;
+        this.avatarLoadedVersion = this.avatarUpdatedAt;
+      } catch (err: unknown) {
+        consola.warn("avatar load failed", err);
+        this.releaseAvatar();
+      }
     },
     // load 拉取授权信息与当前用户信息并构建 RBAC 执行器。
     // 认证凭据只存在于 HttpOnly Cookie，脚本无法读取令牌，用户信息与过期时间均由接口下发。
     async load() {
+      // 退出登录进行中：服务端 Cookie 可能尚未失效，此时拉取会把会话重新载入，
+      // 使登录页守卫误判为已登录。退出流程结束前一律视为未登录。
+      if (this.signingOut) {
+        this.clear();
+        return;
+      }
       await getResponse<AuthorizationInfo>(
         authorizationInfoGet(),
         async (rsp) => {
@@ -90,6 +144,7 @@ export const useUserStore = defineStore("user", {
           this.unionID = info.user?.unionID || "";
           this.nickleName = info.user?.nickleName || "";
           this.email = info.user?.email || "";
+          this.avatarUpdatedAt = info.user?.avatarUpdatedAt || "";
           this.expiresAt = info.expiresAt ? DateTime.fromISO(info.expiresAt) : ZERO_DATETIME;
           this.issuedAt = info.issuedAt ? DateTime.fromISO(info.issuedAt) : ZERO_DATETIME;
           this.initial = true;
@@ -99,6 +154,8 @@ export const useUserStore = defineStore("user", {
           const adapter = new StringAdapter(arrayToCsv(info.policies));
           this.enforcer = await newEnforcer(model, adapter);
           consola.info("user loaded");
+          // 头像单独拉取：版本未变时 loadAvatar 直接复用已有 ObjectURL
+          await this.loadAvatar();
         },
         async (rsp) => {
           consola.warn(`code: ${rsp.code} - ${rsp.summary}`);
@@ -155,17 +212,31 @@ export const useUserStore = defineStore("user", {
         },
       );
     },
-    // signOut 退出登录：先复位本地会话，再请求服务端清除 HttpOnly Cookie。
+    // signOut 退出登录：请求服务端清除 HttpOnly Cookie，并复位本地会话。
     // 令牌不在脚本可读位置，必须由服务端下发过期 Cookie 才能删除。
-    signOut() {
+    //
+    // 调用方必须等待本方法完成后再跳转登录页：守卫的 init→load 若发生在服务端
+    // 清除 Cookie 之前，会把仍有效的会话重新载入，登录页随即被判定为「已登录」，
+    // 跳去已登录中转页，表现为退出失败。
+    async signOut(): Promise<void> {
+      if (this.signingOut) {
+        return;
+      }
+      this.signingOut = true;
+      // 立即复位本地会话：exists=false 使守卫放行登录页，也避免退出请求本身
+      // 收到 401 时再次触发全局退出逻辑。
       this.clear();
-      void getResponse(
-        signOutRequest(),
-        async () => {},
-        async (rsp) => {
-          consola.warn(`code: ${rsp.code} - ${rsp.summary}`);
-        },
-      );
+      try {
+        await getResponse(
+          signOutRequest(),
+          async () => {},
+          async (rsp) => {
+            consola.warn(`code: ${rsp.code} - ${rsp.summary}`);
+          },
+        );
+      } finally {
+        this.signingOut = false;
+      }
     },
     // init 初始化会话：已加载则直接返回，否则加载并按需安排自动续期。
     async init() {

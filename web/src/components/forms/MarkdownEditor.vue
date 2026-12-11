@@ -450,7 +450,7 @@ defineExpose({ focus: () => view.value?.focus() });
   padding: var(--zk-space-4);
 }
 
-/* 外壳与正文区在全屏下改为按剩余高度拉伸，不再使用固定高度 */
+/* 外壳与正文区在全屏下按剩余高度拉伸，不写死高度 */
 .markdown-editor-wrap.is-fullscreen .cm-field-shell {
   flex: 1 1 0;
   min-height: 0;

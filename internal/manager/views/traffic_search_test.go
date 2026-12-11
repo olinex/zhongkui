@@ -180,3 +180,52 @@ func TestNetworkStackListGetSearchInBinding(t *testing.T) {
 		convey.So(c.ShouldBindBodyWithJSON(&in), convey.ShouldNotBeNil)
 	})
 }
+
+// TestDimensionListGetSearchInDefaultOrderBy 校验由 search.toml 的 orderByFields.default 生成的缺省排序：
+// 未传 orderBy（nil 或空切片）时 GetOrderBy 返回缺省的 hits 降序，显式传 orderBy 时完全以请求为准。
+func TestDimensionListGetSearchInDefaultOrderBy(t *testing.T) {
+	cases := []struct {
+		name     string
+		orderBy  []DimensionListGetOrderBy
+		wantCols []string
+		wantOrds []string
+	}{
+		{"未传 orderBy 时使用缺省的 hits 降序", nil, []string{"hits"}, []string{"DESC"}},
+		{"orderBy 为空切片时同样使用缺省排序", []DimensionListGetOrderBy{}, []string{"hits"}, []string{"DESC"}},
+		{
+			"显式 orderBy 时以请求为准（不追加缺省排序）",
+			[]DimensionListGetOrderBy{{Name: "lastSeen", Order: 1}, {Name: "hits", Order: -1}},
+			[]string{"last_seen", "hits"},
+			[]string{"ASC", "DESC"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := &DimensionListGetSearchIn{OrderBy: tc.orderBy}
+			items := in.GetOrderBy()
+			if len(items) != len(tc.wantCols) {
+				t.Fatalf("GetOrderBy() 返回 %d 项，期望 %d 项", len(items), len(tc.wantCols))
+			}
+			for i, item := range items {
+				if got := item.GetColumn(); got != tc.wantCols[i] {
+					t.Errorf("第 %d 项排序列为 %q，期望 %q", i+1, got, tc.wantCols[i])
+				}
+				if got := item.GetOrder(); got != tc.wantOrds[i] {
+					t.Errorf("第 %d 项排序方向为 %q，期望 %q", i+1, got, tc.wantOrds[i])
+				}
+			}
+		})
+	}
+
+	// 各类流量列表同样声明了缺省排序：未传 orderBy 时按 timestamp 倒序还原时间轴
+	items := (&Ipv4TcpListGetSearchIn{}).GetOrderBy()
+	if len(items) != 1 {
+		t.Fatalf("未传 orderBy 时应产生 1 项缺省排序，实际 %d 项", len(items))
+	}
+	if got := items[0].GetColumn(); got != "timestamp" {
+		t.Errorf("缺省排序列为 %q，期望 %q", got, "timestamp")
+	}
+	if got := items[0].GetOrder(); got != "DESC" {
+		t.Errorf("缺省排序方向为 %q，期望 %q", got, "DESC")
+	}
+}

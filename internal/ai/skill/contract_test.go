@@ -30,8 +30,8 @@ func TestValidateInputFields(t *testing.T) {
 	}
 }
 
-// TestValidateInputFieldsAcceptsDeclaredTypes 遍历模型层声明的全部输入字段类型，确保 oneof
-// 校验集合与 SkillInputFieldType 取值空间不漂移：新增类型却漏改 oneof 时此测试失败。
+// TestValidateInputFieldsAcceptsDeclaredTypes 遍历模型层声明的全部输入字段类型，确保 enum
+// 校验与 SkillInputFieldType 取值空间不漂移：新增类型却未注册时此测试失败。
 func TestValidateInputFieldsAcceptsDeclaredTypes(t *testing.T) {
 	for _, typ := range modelsai.AllSkillInputFieldTypes() {
 		fields := []modelsai.SkillInputField{{Name: "field", Type: typ}}

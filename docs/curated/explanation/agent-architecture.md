@@ -698,7 +698,8 @@ flowchart TD
 ### 8.2 入库：文档是怎么变成可检索的
 
 ```text
-上传/创建的文档
+上传/创建的文档（Markdown / TXT / DOCX / PDF）
+   → DOCX / PDF 经 docconv 解析为 Markdown（校验文件头与解压上限）
    → 按 Markdown 标题层级切块（默认每块 800 字，块间重叠 100 字）
    → 每块拼上「标题路径 + 正文」作为索引文本
    → 批量调用 embedding 模型，把每块变成一串数字（向量）

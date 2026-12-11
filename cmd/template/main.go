@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"text/template"
 
@@ -21,11 +22,11 @@ var (
 	funcMaps template.FuncMap = template.FuncMap(map[string]any{
 		"join":       strings.Join,
 		"capitalize": serializer.Capitalize,
-		// hasRequired 判断过滤字段集合中是否存在必选字段（Required=true）。
+		// hasRequired 判断过滤字段集合中是否存在必选字段（binding 含 required）。
 		// 存在时生成的 SearchIn.FilterBy 为非指针值类型，使必选校验在请求省略 filterBy 时同样生效。
 		"hasRequired": func(fields []searchGenerateConfigFilterBy) bool {
 			for _, field := range fields {
-				if field.Required {
+				if field.IsRequired() {
 					return true
 				}
 			}
@@ -94,15 +95,30 @@ type searchGenerateConfigFilterBy struct {
 	Column    string   `toml:"column"`
 	Actions   []string `toml:"actions" validate:"required,oneof=eq neq pfx npfx ipfx inpfx sfx nsfx isfx insfx ctn nctn ictn inctn nil nnil lt lte gt gte"`
 	Binding   string   `toml:"binding" validate:"required"`
-	Required  bool     `toml:"required"` // 必选过滤字段：生成的 FilterBy 字段为非指针并带 binding:"required"
 	// TextValue 是否以文本形式传值：为 true 时生成的 GetValue 返回值的 String() 文本。
 	// 用于 ClickHouse 原生 IPv4/IPv6 类型列的字符串隐式比较（列存二进制，比较时自动提升/转换）
 	TextValue bool `toml:"textValue"`
 }
 
+// IsRequired 判断过滤字段是否为必选：由 binding 中的 required 标签表达，
+// 不单独声明 required 键。必选字段生成的 FilterBy 字段为非指针并带 binding:"required"。
+func (f searchGenerateConfigFilterBy) IsRequired() bool {
+	for _, tag := range strings.Split(f.Binding, ",") {
+		if strings.TrimSpace(tag) == "required" {
+			return true
+		}
+	}
+	return false
+}
+
 type searchGenerateConfigOrderBy struct {
 	FieldName string `toml:"fieldName" validate:"required"`
 	Column    string `toml:"column"`
+	// Default 缺省排序的优先级与方向：0 表示不参与缺省排序；正数升序、负数降序；
+	// 绝对值即排序优先级（1 最高），支持多级缺省排序，生成时按绝对值升序输出。
+	// 同一搜索类型内 |Default| 不得重复（1 与 -1 视为重复），校验由 validateOrderByDefaults
+	// 负责，违规时生成阶段报错退出（错误信息含搜索类型与冲突字段）。
+	Default int `toml:"default"`
 }
 
 // searchGenerateConfigSelect 定义字段投影（selectFields）配置。
@@ -120,6 +136,62 @@ type searchGenerateItem struct {
 	// KeywordFields 可参与关键词（多列 OR）检索的白名单列，由 FilterByFields 中
 	// fieldType 为 string 的字段派生，不作为 TOML 输入项。
 	KeywordFields []searchGenerateConfigKeyword
+}
+
+// searchGenerateDefaultOrderBy 模板渲染用的缺省排序项：
+// FieldName 为请求侧字段名，Order 为生成代码中排序方向编码（1 升序 / -1 降序），
+// Priority 为声明的优先级（即 |default|，1 最高）。
+type searchGenerateDefaultOrderBy struct {
+	FieldName string
+	Order     int
+	Priority  int
+}
+
+// DefaultOrderBy 解析本搜索类型的缺省排序项：取 OrderByFields 中 default 非 0 的字段，
+// 按 |default| 绝对值升序（优先级由高到低）返回；未声明缺省排序时返回空切片，
+// 生成的 GetOrderBy 保持「未指定排序即不排序」的原行为。
+func (i searchGenerateItem) DefaultOrderBy() []searchGenerateDefaultOrderBy {
+	defaults := make([]searchGenerateDefaultOrderBy, 0, len(i.OrderByFields))
+	for _, field := range i.OrderByFields {
+		if field.Default == 0 {
+			continue
+		}
+		order, priority := 1, field.Default
+		if field.Default < 0 {
+			order, priority = -1, -field.Default
+		}
+		defaults = append(defaults, searchGenerateDefaultOrderBy{
+			FieldName: field.FieldName,
+			Order:     order,
+			Priority:  priority,
+		})
+	}
+	sort.Slice(defaults, func(a, b int) bool {
+		return defaults[a].Priority < defaults[b].Priority
+	})
+	return defaults
+}
+
+// validateOrderByDefaults 校验缺省排序声明：同一搜索类型内 |default| 不得重复
+// （1 与 -1 视为重复，否则多级排序的先后顺序无法确定）。
+// 错误信息包含搜索类型与冲突字段，便于定位配置。
+func validateOrderByDefaults(typeName string, fields []searchGenerateConfigOrderBy) error {
+	declared := make(map[int]string, len(fields))
+	for _, field := range fields {
+		if field.Default == 0 {
+			continue
+		}
+		priority := field.Default
+		if priority < 0 {
+			priority = -priority
+		}
+		if name, dup := declared[priority]; dup {
+			return errors.Newf("search %s: duplicate default orderBy priority %d (%s, %s)",
+				typeName, priority, name, field.FieldName)
+		}
+		declared[priority] = field.FieldName
+	}
+	return nil
 }
 
 // searchGenerateConfigKeyword 关键词检索白名单列：FieldName 为请求侧字段名，Column 为数据库列名，
@@ -346,6 +418,12 @@ var searchGenerateCmd = &cobra.Command{
 					Column:    field.Column,
 					Actions:   field.Actions,
 				})
+			}
+			// 缺省排序（orderByFields.default）校验：优先级不可重复，违规直接终止生成。
+			// 缺省排序项本身由 searchGenerateItem.DefaultOrderBy 从 OrderByFields 解析，
+			// 不依赖 map 值回写。
+			if defaultErr := validateOrderByDefaults(fieldName, item.OrderByFields); defaultErr != nil {
+				panic(fmt.Sprintf("Invalid configs: %v", defaultErr))
 			}
 			// 回写派生结果：range 得到的是 map 值副本，不回写则模板拿不到 KeywordFields
 			cfg.Searchs[fieldName] = item

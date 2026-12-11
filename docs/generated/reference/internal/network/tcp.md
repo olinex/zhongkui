@@ -15,7 +15,9 @@
   - [func NewRouter\[P TCPPacket\]\(maxReassemblerSize, maxOutOrderPacketSize int, noticeTimeout time.Duration\) Router\[P\]](<#NewRouter>)
   - [func \(r \*Router\[P\]\) Run\(ctx context.Context, logger \*logging.Logger, srcChan \<\-chan P, dstChan chan\<\- any\) error](<#Router[P].Run>)
 - [type Side](<#Side>)
-  - [func \(s \*Side\[P\]\) UpdateComsumed\(\) \(consumed uint64, startPayloadOffset, endPayloadOffset uint64, startTimestamp, endTimestamp time.Time\)](<#Side[P].UpdateComsumed>)
+  - [func \(s \*Side\[P\]\) ConsumedOffset\(\) uint64](<#Side[P].ConsumedOffset>)
+  - [func \(s \*Side\[P\]\) TimestampAt\(offset uint64\) \(time.Time, bool\)](<#Side[P].TimestampAt>)
+  - [func \(s \*Side\[P\]\) UpdateComsumed\(\) \(consumed, startPayloadOffset, endPayloadOffset uint64, startTimestamp, endTimestamp time.Time, ok bool\)](<#Side[P].UpdateComsumed>)
 - [type TCPPacket](<#TCPPacket>)
 - [type TCPState](<#TCPState>)
 
@@ -48,7 +50,7 @@ const (
 ```
 
 <a name="InitMetrics"></a>
-## func [InitMetrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/otel.go#L68>)
+## func [InitMetrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/otel.go#L74>)
 
 ```go
 func InitMetrics()
@@ -57,7 +59,7 @@ func InitMetrics()
 InitMetrics 初始化 TCP 流重组的 OpenTelemetry 指标，仅执行一次。
 
 <a name="Reassembler"></a>
-## type [Reassembler](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/reassembler.go#L25-L45>)
+## type [Reassembler](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/reassembler.go#L25-L56>)
 
 Reassembler 表示一个TCP流重组器，用于从TCP数据包流中重组完整的应用层消息。 该结构体使用泛型设计，支持不同类型的TCP数据包实现，如IPv4 TCP和IPv6 TCP。 Reassembler 负责管理 TCP 连接的两端（客户端和服务端），处理三次握手、四次挥手、 乱序包重组及应用层协议识别等功能。
 
@@ -84,7 +86,7 @@ type Reassembler[P TCPPacket] struct {
 ```
 
 <a name="Reassembler[P].Close"></a>
-### func \(\*Reassembler\[P\]\) [Close](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/reassembler.go#L92>)
+### func \(\*Reassembler\[P\]\) [Close](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/reassembler.go#L120>)
 
 ```go
 func (r *Reassembler[P]) Close()
@@ -93,7 +95,7 @@ func (r *Reassembler[P]) Close()
 Close 关闭流并释放客户端与服务端两侧的缓冲区资源。
 
 <a name="Reassembler[P].Meta"></a>
-### func \(\*Reassembler\[P\]\) [Meta](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/reassembler.go#L76>)
+### func \(\*Reassembler\[P\]\) [Meta](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/reassembler.go#L88>)
 
 ```go
 func (r *Reassembler[P]) Meta() *detectors.StreamMeta
@@ -102,7 +104,7 @@ func (r *Reassembler[P]) Meta() *detectors.StreamMeta
 Meta 返回当前流的元数据，包含 TraceID、四元组、双方 ISN 与被动指纹等信息。
 
 <a name="Reassembler[P].String"></a>
-### func \(\*Reassembler\[P\]\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/reassembler.go#L98>)
+### func \(\*Reassembler\[P\]\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/reassembler.go#L126>)
 
 ```go
 func (r *Reassembler[P]) String() string
@@ -220,7 +222,7 @@ Run 启动路由器的主循环，处理来自源通道的TCP数据包。 这是
 3. 每个重组器节点有自己的清理逻辑，确保资源释放
 
 <a name="Side"></a>
-## type [Side](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/side.go#L102-L170>)
+## type [Side](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/side.go#L125-L197>)
 
 Side 表示TCP流的一端（客户端或服务端），包含该端的连接状态、缓冲区和数据。 该结构体使用泛型设计，支持不同类型的TCP数据包实现，如IPv4 TCP和IPv6 TCP。 Side负责管理TCP连接的状态转换、序列号跟踪、乱序包缓冲和数据包重组等功能， 是TCP流重组和状态管理的核心组件。
 
@@ -246,14 +248,46 @@ type Side[P TCPPacket] struct {
 }
 ```
 
-<a name="Side[P].UpdateComsumed"></a>
-### func \(\*Side\[P\]\) [UpdateComsumed](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/side.go#L435>)
+<a name="Side[P].ConsumedOffset"></a>
+### func \(\*Side\[P\]\) [ConsumedOffset](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/side.go#L538>)
 
 ```go
-func (s *Side[P]) UpdateComsumed() (consumed uint64, startPayloadOffset, endPayloadOffset uint64, startTimestamp, endTimestamp time.Time)
+func (s *Side[P]) ConsumedOffset() uint64
 ```
 
-UpdateComsumed 记账自上次调用以来已被消费（读取器取走）的字节数， 返回本次消费量、段的起止载荷偏移与起止时间戳；无可可靠计算的消费量时返回 0。
+ConsumedOffset 返回该方向「下一个待解析字节」在载荷流中的偏移，即已被解析器取走的字节数。
+
+口径与 UpdateComsumed 一致：已从环形缓冲区读入 bufio 的累计字节数减去仍滞留于 bufio 的字节数， 只依赖读取侧自身状态，不受写侧记账的并发窗口影响。连接级探测器用它把帧起始位置换算成 TimestampAt 的入参；读取仅由解析协程推进，无需加锁。
+
+<a name="Side[P].TimestampAt"></a>
+### func \(\*Side\[P\]\) [TimestampAt](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/side.go#L523>)
+
+```go
+func (s *Side[P]) TimestampAt(offset uint64) (time.Time, bool)
+```
+
+TimestampAt 返回该方向载荷字节偏移 offset 所在 TCP 包的捕获时间。 offset 等于流尾（最后一个载荷边界值）时返回最后一个包的捕获时间，因为该偏移紧随末包之后、 语义上仍属于流尾时刻；offset 超出流尾或尚无载荷包时返回 false。 供连接级探测器按帧/消息边界查询时序，只读，受 tailerMu 保护。
+
+<a name="Side[P].UpdateComsumed"></a>
+### func \(\*Side\[P\]\) [UpdateComsumed](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/side.go#L494>)
+
+```go
+func (s *Side[P]) UpdateComsumed() (consumed, startPayloadOffset, endPayloadOffset uint64, startTimestamp, endTimestamp time.Time, ok bool)
+```
+
+UpdateComsumed 记账自上次调用以来已被消费（读取器取走）的字节数， 返回本次消费量、段的起止载荷偏移与起止时间戳，以及时间戳能否可靠定位（ok）。
+
+消费量由读取侧精确计数推导：
+
+```
+consumedTotal = 已从环形缓冲区读入 bufio 的字节数(pulled) - 仍滞留于 bufio 的字节数(Buffered)
+```
+
+该口径只依赖读取侧自身状态，不依赖写侧的 Written 记账，因此不会受 「数据已 Flush 进环形缓冲区、但 Written 尚未更新」这一并发窗口影响：消费量始终是 读取侧的真实差值并据以推进 Readed；若在该窗口内降级为 0，下一条消息的窗口会把 当前消息一并吞入，令耗时被放大、请求时间戳前移。
+
+段边界取实际读取位置，可能落在某个 TCP 包载荷的中间，不向上取整为包边界； 起止时间戳分别取自首个/末个被消费字节所在的 TCP 包。
+
+ok 表示起止时间戳能否定位到具体 TCP 包：写侧刚把数据 Flush 进缓冲区、但载荷边界 记账（PayloadOffsets/CaptureTimestampOffsets）尚未追加时，末字节可能暂时找不到所属包， 此时 ok=false，调用方应把派生延迟标记为未知，而不是当作 0 使用。
 
 <a name="TCPPacket"></a>
 ## type [TCPPacket](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/packet.go#L22-L112>)
@@ -355,7 +389,7 @@ type TCPPacket interface {
 ```
 
 <a name="TCPState"></a>
-## type [TCPState](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/side.go#L19>)
+## type [TCPState](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/tcp/side.go#L42>)
 
 TCPState 表示TCP连接的状态，遵循标准TCP状态机。 该枚举类型定义了TCP连接生命周期中的关键状态，用于跟踪和管理TCP连接的建立、数据传输和终止过程。 状态转换遵循RFC 793定义的TCP状态机规范，确保TCP协议的可靠性和正确性。
 

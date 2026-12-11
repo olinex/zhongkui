@@ -12,6 +12,8 @@
 | --- | --- | --- |
 | `Tenant` | 租户边界，所有配置与数据的归属 | 创建后名称不可修改；内置系统租户受保护、禁止删除；状态分 `active` / `suspended` |
 | `User` | 登录主体，归属租户在创建时确定 | 创建、改密、停用；账号级操作只作用于归属当前租户的账号；归属租户同时决定账号治理的可见范围；成员关系可跨租户 |
+| `UserAvatar` | 用户头像 | 与用户一对一；未上传时按 `unionID` 生成默认 Identicon |
+| `UserPasswordReset` | 密码重置令牌 | 一次性、可过期；只保存令牌哈希，不保存明文 |
 | `TenantInvitation` | 把已有账号加入租户指定用户组的一次性凭据 | 签发 → 兑换 / 撤销 / 过期；兑换后记录兑换人与时间，撤销只标记不删行 |
 | `Role` / `RolePermission` | 一组权限模板的集合，写入期用于给用户组加减权限，不参与运行时鉴权 | 名称不可修改；内置角色只读 |
 | `Group` / `GroupRole` | 授权主体（Casbin 的 `sub`），一组用户 + 一组关联角色 | 权限行由「角色 → 权限模板」物化；内置组不可改角色关联 |
@@ -36,8 +38,10 @@
 | --- | --- | --- |
 | `Capturer` | 采集器实例的元数据 | 以租户 + 名称 + 版本标识；注册、心跳、下线 |
 | `Datasource` | 第三方数据源连接配置 | 归属租户；增删改经 etcd 广播热同步；凭据加密落库 |
-| `HttpTransport` 等网络模型 | 一次流量快照的结构化表示 | 由采集端生成，写入 raw 库；大字段落对象存储 |
+| `HttpTransport` / `Http2Transport` | HTTP/1.1 与 HTTP/2 一次交换的结构化表示 | 由采集端生成，写入 raw 库；h2 一条流一行，头/尾字段有序 JSON 加密存储；大字段落对象存储 |
 | `PacketMeta` / `BaseMeta` / `TagsMeta` 等 | 网络模型的公共元信息片段 | 作为模型字段被复用，不独立建表 |
+| `HttpApiMeta` / `HttpApiNode` | API 识别结果：API 元信息与 API 树节点 | head 快照持久化到 PostgreSQL，历史批次写入 ClickHouse；协议是 API 身份的一部分 |
+| `DimensionSumming` | 维度聚合（设备指纹、通用维度等） | 由 `tag_summings` 的物化视图写入，按协议 + 维度 + 维度值聚合 |
 
 流量实体是「读多写少、按时间增长」的数据：写入走 ClickHouse，查询按时间与维度过滤。加密字段在规则输入与查询展示中受脱敏约束。
 
@@ -50,6 +54,7 @@
 | `TagRule` | 一条 Rego 规则，绑定目标模型类型 | 归属租户；启停、编辑、删除 |
 | `TagRuleVersion` | 规则的历史版本快照 | 每次变更产生版本，可回滚 |
 | `TagEventRule` | 事件规则：窗口、条件、通知组 | 与标签规则配合，决定何时产生事件 |
+| `TagEventRuleVersion` | 事件规则的历史版本快照 | 每次变更产生版本，可回滚 |
 | `TagEventCondition` | 事件条件表达式 | 属于事件规则，随规则版本演进 |
 | `TagEventRecord` | 一次命中产生的事件记录 | 只追加；携带规则版本 |
 | `TagEventRecordHit` | 事件命中明细（哪些行命中） | 与事件记录一对多 |
@@ -87,7 +92,10 @@
 | `AgentSession` | 会话 | 归属用户与租户；可压缩、可归档 |
 | `AgentMessage` / `AgentMessageBlock` | 消息与结构化块 | 消息按轮次追加；块承载工具调用、审批、引用等 |
 | `AgentMemory` | 长期记忆 | 按租户隔离；可重嵌入 |
-| `KnowledgeDocument` / `KnowledgeChunk` | 知识库文档与分块 | 文档可加密；分块携带向量与全文检索列 |
+| `AgentSkill` | 可复用技能（内置共创技能与自定义技能） | 归属租户；可声明固定参数、输入字段与周期执行能力 |
+| `KnowledgeDocument` / `KnowledgeChunk` | 知识库文档与分块 | 文档可加密；支持 Markdown / TXT / DOCX / PDF 入库；分块携带向量与全文检索列 |
+| `PeriodicReportPlan` / `PeriodicReportRun` | 周期报告计划与运行记录 | 计划按 cron 调度技能；运行记录保留产出对象键、状态与历史 |
+| `PeriodicReportPlanWatch` | 用户对周期报告的订阅关系 | 按租户 + 用户 + 计划记录关注状态 |
 | `AgentRun` / `AgentRunEvent` | 一次运行的现场与事件流 | 支持挂起、审批、续跑、取消 |
 | `AgentSessionCompaction` | 会话压缩结果 | 旧消息被摘要替换，保留可追溯记录 |
 
@@ -105,11 +113,16 @@ Tenant 1 ── n Capturer
 Tenant 1 ── n Datasource
 Tenant 1 ── n TagRule 1 ── n TagRuleVersion
 Tenant 1 ── n TagEventRule 1 ── n TagEventCondition
+Tenant 1 ── n TagEventRule 1 ── n TagEventRuleVersion
+Tenant 1 ── n HttpApiMeta / HttpApiNode（协议 + 路径模板 + 方法）
+TagSumming 1 ── n DimensionSumming（物化视图展开）
 TagEventRule n ── 1 NotificationGroup
 TagEventRule 1 ── n TagEventRecord 1 ── n TagEventRecordHit
 NotificationGroup n ── n NotificationTarget n ── 1 NotificationChannel
 NotificationTarget 1 ── n NotificationRecord
 Tenant 1 ── n KnowledgeDocument 1 ── n KnowledgeChunk
+Tenant 1 ── n AgentSkill 1 ── n PeriodicReportPlan 1 ── n PeriodicReportRun
+PeriodicReportPlan n ── n User（订阅关系 PeriodicReportPlanWatch）
 User 1 ── n AgentSession 1 ── n AgentMessage 1 ── n AgentMessageBlock
 AgentSession 1 ── n AgentRun 1 ── n AgentRunEvent
 Tenant 1 ── n AgentMemory

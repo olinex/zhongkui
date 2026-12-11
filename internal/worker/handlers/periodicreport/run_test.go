@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/auth"
+	"zhongkuisec.com/zhongkui/internal/pkg/crypto/key"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/etl"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
@@ -163,9 +165,25 @@ func testAccessKey() *core.AccessKey {
 	}
 }
 
+var initPeriodicReportTestKeyOnce sync.Once
+
+// initPeriodicReportTestKeyDerivation 初始化全局密钥派生：报告运行会派生 object_key 的
+// 加密密钥，未初始化时运行会直接失败并跳过报告生成。
+func initPeriodicReportTestKeyDerivation() {
+	initPeriodicReportTestKeyOnce.Do(func() {
+		provider := key.NewConfigFileSecretKeyProvider("test-secret-key-for-unit-test")
+		book, err := key.LoadPasswordBook("")
+		if err != nil {
+			panic("failed to load password book: " + err.Error())
+		}
+		key.InitGlobalKeyDerivation(provider, book)
+	})
+}
+
 // periodicReportRunTestDB 返回共享测试库事务并确保测试租户存在。
 func periodicReportRunTestDB(t *testing.T) *database.DB {
 	t.Helper()
+	initPeriodicReportTestKeyDerivation()
 	db := testdb.Core(t)
 	for _, name := range []string{periodicReportHandlerTestTenant, periodicReportHandlerOtherTenant} {
 		if err := db.Exec(

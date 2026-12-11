@@ -42,8 +42,8 @@ ARG DOCS_BASE=/docs/
 # 留空则不产出，避免把错误域名写进搜索引擎。
 ARG DOCS_SITE_URL=
 ARG DOCS_CONSOLE_URL=/console
-# 控制台构建标识：展示在页面右下角，用于把线上页面与 tag / commit 对应；
-# 未注入时前端回落到 web/build.config.ts 的默认值（dev / unknown）。
+# 构建标识：控制台展示在页面右下角、文档站展示在页面底栏，用于把线上页面与 tag / commit 对应；
+# 两者共用同一组变量（同一次构建注入同一组值），未注入时回落到各自的默认值（dev / unknown）。
 ARG VITE_BUILD_TAG=dev
 ARG VITE_BUILD_COMMIT=unknown
 # 备案信息（控制台与文档站页脚）：留空则整块不渲染，内网部署无需设置。

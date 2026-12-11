@@ -8,10 +8,12 @@ import (
 	"crypto/md5"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,6 +21,7 @@ import (
 	"time"
 
 	. "github.com/smartystreets/goconvey/convey"
+	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto/key"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -142,6 +145,69 @@ func TestNewHttpURIFileExt(t *testing.T) {
 			uri, err := NewHttpURI(req)
 			So(err, ShouldBeNil)
 			So(uri.FileExt, ShouldEqual, "")
+		})
+	})
+}
+
+// TestHttpTLSRemoved 守卫断言：network 包不得声明 HttpTLS 类型。
+// HTTP 传输模型只承载明文应用层数据，不定义 TLS 版本、套件、证书或 SNI 等握手元数据字段；
+// 此处以源码扫描落实该模型边界。
+func TestHttpTLSRemoved(t *testing.T) {
+	Convey("network 包不应再声明 HttpTLS", t, func() {
+		entries, err := os.ReadDir(".")
+		So(err, ShouldBeNil)
+		scanned := 0
+		for _, entry := range entries {
+			name := entry.Name()
+			if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			source, err := os.ReadFile(name)
+			So(err, ShouldBeNil)
+			scanned++
+			SoMsg("network 包不应再出现 HttpTLS", strings.Contains(string(source), "HttpTLS"), ShouldBeFalse)
+		}
+		So(scanned, ShouldBeGreaterThan, 0)
+	})
+}
+
+// TestNewHttpExtraHeaders 验证剩余头只保留宽表未覆盖的头，并保留同名头的全部取值。
+func TestNewHttpExtraHeaders(t *testing.T) {
+	Convey("Test extra headers extraction", t, func() {
+		Convey("请求头：标准头归宽表，自定义头按多值原样留存", func() {
+			req := httptest.NewRequest(http.MethodGet, "http://example.com/", nil)
+			req.Header.Set(base.HdrUserAgent, "ua")
+			req.Header.Set(base.HdrAuthorization, "Bearer token")
+			req.Header.Add("X-Custom-Trace", "a")
+			req.Header.Add("X-Custom-Trace", "b")
+
+			extras := NewHttpRequestExtraHeaders(req.Header)
+			So(extras, ShouldNotBeNil)
+			var got map[string][]string
+			So(json.Unmarshal(extras.Value(), &got), ShouldBeNil)
+			So(got, ShouldNotContainKey, base.HdrUserAgent)
+			So(got, ShouldNotContainKey, base.HdrAuthorization)
+			So(got["X-Custom-Trace"], ShouldResemble, []string{"a", "b"})
+		})
+
+		Convey("响应头：仅宽表未覆盖的头进入剩余头", func() {
+			resp := &http.Response{Header: http.Header{}}
+			resp.Header.Set(base.HdrContentType, "application/json")
+			resp.Header.Set("X-Backend", "node-1")
+
+			extras := NewHttpResponseExtraHeaders(resp.Header)
+			So(extras, ShouldNotBeNil)
+			var got map[string][]string
+			So(json.Unmarshal(extras.Value(), &got), ShouldBeNil)
+			So(got, ShouldNotContainKey, base.HdrContentType)
+			So(got["X-Backend"], ShouldResemble, []string{"node-1"})
+		})
+
+		Convey("无剩余头或 header 为 nil 时明文为空，由加密序列化器按空值存储", func() {
+			So(NewHttpRequestExtraHeaders(nil).Value(), ShouldBeEmpty)
+			req := httptest.NewRequest(http.MethodGet, "http://example.com/", nil)
+			req.Header.Set(base.HdrUserAgent, "ua")
+			So(NewHttpRequestExtraHeaders(req.Header).Value(), ShouldBeEmpty)
 		})
 	})
 }

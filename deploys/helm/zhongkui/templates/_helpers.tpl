@@ -194,6 +194,19 @@ packetBufferSize = '95 MiB'
 packetCount = 1000000
 maxRetries = 5
 
+[capture.decrypt]
+# 解密依赖完整的 TCP 载荷；snapLen 过小导致单包截断时，对应 TLS 流会按透传或失败处理。
+enabled = false
+keylogFile = ''
+keylogArchiveGlob = ''
+keylogArchiveMaxFiles = 4
+keylogArchiveMaxBytes = '64MB'
+maxFlows = 4096
+maxPendingBytes = '1MB'
+maxBufferedBytes = '256MB'
+keyWaitTimeout = '10s'
+idleTimeout = '30s'
+
 [pipeline]
 concurrency = -1
 taskCheckInterval = '1s'
@@ -209,6 +222,20 @@ syncInterval = '1m0s'
 cursorCheckInterval = '1m0s'
 heartbeatInterval = '10s'
 forceFlush = true
+
+[pipeline.scheduler.tasks.'apitree:http:learn']
+cronSpec = '10 * * * *'
+interval = '0s'
+queue = 'default'
+timeout = '10m0s'
+maxRetry = 3
+enabled = true
+backlogEnabled = true
+backlogWindow = '6h0m0s'
+backlogLimit = 6
+retention = '1h0m0s'
+lookback = '5m0s'
+payload = {}
 
 [pipeline.scheduler.tasks.'periodic-report:plan:dispatch']
 cronSpec = ''
@@ -589,6 +616,22 @@ ttl = '15s'
 
 [tagengine]
 s3cryptoMaxBytes = 8388608
+
+[apitree]
+confidenceThreshold = 0.8
+popularityWeight = 0.33
+dispersionWeight = 0.33
+concentrationWeight = 0.34
+appendMergeInterval = 100
+hitsThreshold = 2
+childsThreshold = 5
+clearHitsThreshold = 1
+clearTimeout = '24h0m0s'
+batchSize = 10000
+refreshInterval = '5m0s'
+lockTtl = '30s'
+barrierTimeout = '1m0s'
+lockJitter = '2s'
 {{- end -}}
 
 {{/*

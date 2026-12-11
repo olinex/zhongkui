@@ -123,6 +123,24 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 		views.RegisterApi(selfGroup, "/email/change", "登录邮箱变更 - 校验当前口令后改绑邮箱并轮换令牌",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[UserSelfEmailChangeIn]()),
 		)
+		// 头像上传 - multipart 上传当前用户的自定义头像（PNG/JPEG/WebP，≤256KiB）
+		selfGroup.POST("/avatar/upload", views.Bind(deps, UserSelfAvatarUpload))
+		// 头像上传元信息（multipart 输入无法用结构体描述，仅登记请求方法与出参）
+		views.RegisterApi(selfGroup, "/avatar/upload", "头像上传 - multipart 上传当前用户的自定义头像（PNG/JPEG/WebP，≤256KiB）",
+			views.WithMethod(http.MethodPost, views.WithBodyOutput[UserAvatarOut]()),
+		)
+		// 头像读取 - 返回当前用户头像的原始字节，无头像时 404
+		selfGroup.POST("/avatar/get", views.Bind(deps, UserSelfAvatarGet))
+		// 头像读取元信息（响应体为原始字节，无法用结构体描述）
+		views.RegisterApi(selfGroup, "/avatar/get", "头像读取 - 返回当前用户头像的原始字节（Content-Type 取上传时落库的类型），无头像时 404",
+			views.WithMethod(http.MethodPost),
+		)
+		// 头像移除 - 删除当前用户头像，幂等
+		selfGroup.POST("/avatar/remove", views.Bind(deps, UserSelfAvatarRemove))
+		// 头像移除元信息
+		views.RegisterApi(selfGroup, "/avatar/remove", "头像移除 - 删除当前用户头像（幂等，无论此前是否有头像均成功）",
+			views.WithMethod(http.MethodPost),
+		)
 		// 访问密钥列表获取 - 获取用户的所有访问密钥
 		selfGroup.POST("/access-key/list", views.Bind(deps, UserSelfAccessKeyListGet))
 		// 访问密钥列表元信息

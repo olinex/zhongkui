@@ -27,5 +27,5 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | queue | string | 是 | required | - | - |
-| state | string | 是 | required,oneof=pending aggregating scheduled retry archived completed | - | - |
+| state | string | 是 | required,enum=pipelineDeletableTaskState | - | - |
 | group | string | - | - | - | - |

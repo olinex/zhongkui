@@ -34,6 +34,7 @@ $zk-font-mono:
 // ---------------------------------------------------------------------------
 // 排版 — 字号
 // 角色对照见 AGENTS.md「视觉层级与文本规范」角色表：
+//   micro    极次要技术标识（如树行右侧 API 路径）
 //   caption  次要说明 / 表头 / 弱化辅助文本
 //   body     正文 / 单元格 / 表单字段标签
 //   subtitle 次级区块标题
@@ -42,6 +43,7 @@ $zk-font-mono:
 // ---------------------------------------------------------------------------
 
 $zk-font-size-caption: 0.75rem; // 12px
+$zk-font-size-micro: 0.6875rem; // 11px
 $zk-font-size-body: 0.875rem; // 14px
 $zk-font-size-subtitle: 1rem; // 16px
 $zk-font-size-title: 1.25rem; // 20px
@@ -191,7 +193,7 @@ $zk-resize-grip-opacity: 0.24;
 //   editor-font-size           编辑器正文与 CodeMirror 内部文本字号
 //   editor-min-height          编辑器正文最小高度
 //   editor-body-height        编辑器正文固定高度（Markdown 编辑 / 预览、JSON 编辑器同高，
-//                              超出在区内纵向滚动；全屏模式下改为铺满视口）
+//                              超出在区内纵向滚动；全屏模式下铺满视口）
 //   editor-padding             编辑器外壳内边距
 //   editor-header-min-height   编辑器区块标题行最小高度（标题 + 校验状态图标）
 // ---------------------------------------------------------------------------
@@ -273,6 +275,7 @@ $zk-shadow-md:
   --zk-font-family: #{$zk-font-family};
   --zk-font-mono: #{$zk-font-mono};
   --zk-font-size-caption: #{$zk-font-size-caption};
+  --zk-font-size-micro: #{$zk-font-size-micro};
   --zk-font-size-body: #{$zk-font-size-body};
   --zk-font-size-subtitle: #{$zk-font-size-subtitle};
   --zk-font-size-title: #{$zk-font-size-title};

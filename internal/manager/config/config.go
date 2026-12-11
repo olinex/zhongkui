@@ -53,14 +53,14 @@ type CookieConfig struct {
 	// SameSite 控制 Cookie 的跨站携带策略：lax（默认，跨站子请求不携带，顶级导航携带）
 	// 或 strict（任何跨站请求都不携带）。不提供 none：令牌 Cookie 无需跨站读取，而 none
 	// 必须配合 Secure 且会让 CSRF 防护失效。
-	SameSite string `mapstructure:"sameSite" default:"lax" binding:"oneof=lax strict" comment:"令牌 Cookie 的 SameSite 属性：lax 跨站子请求不携带（默认），strict 任何跨站请求都不携带"`
+	SameSite string `mapstructure:"sameSite" default:"lax" binding:"enum=cookieSameSite" comment:"令牌 Cookie 的 SameSite 属性：lax 跨站子请求不携带（默认），strict 任何跨站请求都不携带"`
 }
 
 // SameSiteMode 返回 Cookie 的 SameSite 属性值。
 // 未配置或取值不在 lax/strict 内时按 lax 处理：配置提取阶段已校验取值，
 // 这里的兜底只用于直接构造 CookieConfig 的调用方（如测试）。
 func (c CookieConfig) SameSiteMode() http.SameSite {
-	if strings.EqualFold(strings.TrimSpace(c.SameSite), "strict") {
+	if strings.EqualFold(strings.TrimSpace(c.SameSite), sameSiteStrict) {
 		return http.SameSiteStrictMode
 	}
 	return http.SameSiteLaxMode

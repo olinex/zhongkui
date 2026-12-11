@@ -32,6 +32,9 @@ navbar:
     ipv4Tcp: IPv4 TCP
     ipv6Tcp: IPv6 TCP
     httpTransport: HTTP 传输
+    http2Transport: HTTP/2 传输
+    apiAggregation: API 聚合
+    fingerprint: 设备指纹
   tagEvent:
     self: 标签事件
     tagRule: 标签规则
@@ -371,9 +374,6 @@ model:
       accessKeySecret: 访问密钥Secret
       domains: 可用领域
       tenants: 生效租户
-    domain:
-      web: 管理端 Web API
-      reporter: 采集端上报
   aiDocument:
     name: 知识文档
     field:
@@ -968,11 +968,25 @@ model:
       method: 请求方法
       host: 主机
       path: 路径
+      # API 识别
+      api: API 路径模板
+      apiID: API 标识
+      apiConfidence: API 识别置信度
+      apiBatch: API 树批次
       clientIp: 客户端 IP
       serverIp: 服务端 IP
       clientPort: 客户端端口
       serverPort: 服务端端口
       httpVersion: HTTP 版本
+      rspStatusCode: 响应状态码
+      rspStatusText: 响应状态短语
+      rspHttpVersion: 响应 HTTP 版本
+      requestTimestamp: 请求时间
+      reqDurationMs: 请求耗时（毫秒）
+      rspDurationMs: 响应耗时（毫秒）
+      ttfbMs: 首字节延迟（毫秒）
+      durationMs: 事务总耗时（毫秒）
+      timingValid: 耗时是否有效
       reqBodyLength: 请求体长度
       rspBodyLength: 响应体长度
       # HTTP 指纹
@@ -1052,6 +1066,16 @@ model:
       reqHdrContentLanguage: 请求头 Content-Language
       reqHdrForwarded: 请求头 Forwarded
       reqHdrVia: 请求头 Via
+      reqHdrXForwardedFor: 请求头 X-Forwarded-For
+      reqHdrXRealIp: 请求头 X-Real-IP
+      reqHdrXForwardedProto: 请求头 X-Forwarded-Proto
+      reqHdrXForwardedHost: 请求头 X-Forwarded-Host
+      reqHdrXForwardedPort: 请求头 X-Forwarded-Port
+      reqHdrXRequestId: 请求头 X-Request-ID
+      reqHdrXCorrelationId: 请求头 X-Correlation-ID
+      reqHdrTraceparent: 请求头 Traceparent
+      reqHdrTracestate: 请求头 Tracestate
+      reqHdrBaggage: 请求头 Baggage
       reqHdrRange: 请求头 Range
       reqHdrFrom: 请求头 From
       reqHdrHost: 请求头 Host
@@ -1086,12 +1110,16 @@ model:
       reqHdrSecChPrefersReducedTransparency: 请求头 Sec-CH-Prefers-Reduced-Transparency
       reqHdrWantContentDigest: 请求头 Want-Content-Digest
       reqHdrWantReprDigest: 请求头 Want-Repr-Digest
+      reqHdrContentDigest: 请求头 Content-Digest
+      reqHdrReprDigest: 请求头 Repr-Digest
+      reqHdrDigest: 请求头 Digest
       reqHdrUpgradeInsecureRequests: 请求头 Upgrade-Insecure-Requests
       reqHdrDate: 请求头 Date
       reqHdrLink: 请求头 Link
       reqHdrUpgrade: 请求头 Upgrade
       reqHdrPriority: 请求头 Priority
       reqHdrAltUsed: 请求头 Alt-Used
+      reqExtraHeaders: 请求头（宽表未覆盖）
       # 响应头
       rspHdrWwwAuthenticate: 响应头 WWW-Authenticate
       rspHdrProxyAuthenticate: 响应头 Proxy-Authenticate
@@ -1166,6 +1194,99 @@ model:
       rspHdrUpgrade: 响应头 Upgrade
       rspHdrAltSvc: 响应头 Alt-Svc
       rspHdrPriority: 响应头 Priority
+      rspHdrXRequestId: 响应头 X-Request-ID
+      rspHdrXCorrelationId: 响应头 X-Correlation-ID
+      rspHdrTraceparent: 响应头 Traceparent
+      rspHdrTracestate: 响应头 Tracestate
+      rspHdrXCache: 响应头 X-Cache
+      rspHdrCfRay: 响应头 CF-Ray
+      rspHdrXRunTime: 响应头 X-Runtime
+      rspHdrContentMd5: 响应头 Content-MD5
+      rspExtraHeaders: 响应头（宽表未覆盖）
+  http2Transport:
+    name: HTTP/2 传输
+    field:
+      id: ID
+      # 基础审计列
+      tenant: 租户
+      timestamp: 采集时间
+      createdAt: 入库时间
+      sessionID: 会话 ID
+      traceID: 追踪 ID
+      capture: 采集器
+      version: 版本号
+      # 连接级
+      clientIp: 客户端 IP
+      clientPort: 客户端端口
+      clientIsn: 客户端初始序列号
+      serverIp: 服务端 IP
+      serverPort: 服务端端口
+      serverIsn: 服务端初始序列号
+      ipVersion: IP 版本
+      tcpStreamID: TCP 流 ID
+      # 流级
+      streamId: 流标识
+      parentStreamId: 父流标识
+      isPush: 是否服务端推送
+      weight: 优先级权重
+      exclusive: 是否独占
+      reqEndStream: 请求侧已结束
+      rspEndStream: 响应侧已结束
+      rstErrorCode: RST_STREAM 错误码
+      goawayLastStreamId: GOAWAY 最后流标识
+      goawayErrorCode: GOAWAY 错误码
+      # 请求
+      method: 请求方法
+      scheme: 协议方案
+      authority: 请求权威
+      path: 路径
+      url: 请求 URL
+      queries: 查询参数
+      fileExt: 文件扩展名
+      reqHeaders: 请求头
+      reqTrailers: 请求尾
+      reqBody: 请求体
+      reqBodyHash: 请求体哈希
+      reqBodyLength: 请求体长度
+      reqBodySkipped: 请求体是否跳过
+      # 响应
+      rspStatusCode: 响应状态码
+      rspHeaders: 响应头
+      rspTrailers: 响应尾
+      rspBody: 响应体
+      rspBodyHash: 响应体哈希
+      rspBodyLength: 响应体长度
+      rspBodySkipped: 响应体是否跳过
+      # 时序
+      reqStart: 请求开始时间
+      reqEnd: 请求结束时间
+      rspStart: 响应开始时间
+      rspEnd: 响应结束时间
+      reqDurationMs: 请求耗时（毫秒）
+      rspDurationMs: 响应耗时（毫秒）
+      ttfbMs: 首字节延迟（毫秒）
+      durationMs: 事务总耗时（毫秒）
+      timingValid: 耗时是否有效
+      # 帧统计
+      frameCount: 帧总数
+      dataFrameCount: DATA 帧数
+      headerBlockCount: 头块数量
+      clientSettings: 客户端 SETTINGS 摘要
+      serverSettings: 服务端 SETTINGS 摘要
+      # API 识别
+      api: API 路径模板
+      apiID: API 标识
+      apiConfidence: API 识别置信度
+      apiBatch: API 树批次
+      # TCP 指纹
+      fpTcpClientOs: 客户端 OS 指纹
+      fpTcpClientOsQuality: 客户端 OS 指纹置信度
+      fpTcpClientSig: 客户端指纹签名
+      fpTcpServerOs: 服务端 OS 指纹
+      fpTcpServerOsQuality: 服务端 OS 指纹置信度
+      fpTcpServerSig: 服务端指纹签名
+      fpTcpMtu: TCP MTU
+      tags: 标签
   networkStack:
     name: 网络堆栈
     field:
@@ -1436,6 +1557,29 @@ model:
         outgoing: 发出（Outgoing）
         loopback: 回环（Loopback）
         fastroute: 快速路由（Fastroute）
+  apiMeta:
+    name: API 元信息
+    field:
+      id: ID
+      tenant: 租户
+      protocol: 协议
+      method: 请求方法
+      api: API
+      hits: 命中次数
+      statusCodes: 响应状态码
+      batch: 学习批次
+      createTime: 创建时间
+      lastHitTime: 最近命中时间
+  apiNode:
+    name: API 树
+  fingerprintSignature:
+    name: 指纹签名
+    field:
+      item: 指纹签名
+      protocol: 协议
+      hits: 命中次数
+      firstSeen: 首次出现时间
+      lastSeen: 最近出现时间
 chart:
   title:
     queueSize: 管道大小
@@ -1483,6 +1627,7 @@ action:
   reset: 重置
   create: 创建
   update: 更新
+  upload: 上传
   delete: 删除
   edit: 修改
   pinTop: 置顶
@@ -1534,6 +1679,8 @@ action:
   viewPlaintext: 查看明文
   viewRecords: 查看原始数据
   viewDetail: 查看详情
+  viewTransports: 查看 HTTP 传输
+  tagStats: 标签统计
   viewStack: 查看网络堆栈
   viewInput: 查看 input
   fullscreen: 全屏编辑
@@ -1597,6 +1744,124 @@ guide:
     valueDesc: 用 rows[0].列 读取 SQL 结果的字段值
     aggregate: 聚合统计
     aggregateDesc: 用 COUNT(DISTINCT) / SUM / AVG 统计第三方数据
+# API 聚合页面：API 树工具栏、空状态与节点行文案
+apiAggregation:
+  treeRefresh: 刷新
+  treeEmpty: 暂无 API 树数据
+  treeLoadFailed: 加载失败
+  nodeHits: 命中次数
+  nodeLastHit: 最近命中
+  nodeCreateTime: 创建时间
+  nodeDepth: 节点深度
+  # metrics 统计指标说明：desc 通俗解释 + formula 计算公式，展示在指标旁的悬浮提示中
+  metrics:
+    hits:
+      desc: 该节点累计被多少条流量命中，越大说明这个 API 或路径越常被访问。
+      formula: 命中次数 = 该节点累计命中的流量条数
+    childsCount:
+      desc: 该节点下一层的直接下级数量，为 0 表示它是叶子节点，没有下级。
+      formula: 直接子节点数 = 直属子节点个数
+    variantDispersion:
+      desc: 节点取值的变化程度：越小说明反复出现相同的值，越大说明取值越分散；名称集合节点一次请求可带多个名称，可超过 100%。
+      formula: 变体离散度 = 不同取值数 ÷ 命中次数
+    sample:
+      desc: 参与统计的后代节点数量（含所有层级），样本越大统计结果越可信。
+      formula: 统计样本 = 后代节点总数
+    popularityMean:
+      desc: 后代节点的平均访问热度，越大说明该分支整体越常被访问。
+      formula: 平均热度 = Σ(节点深度 × 命中次数) ÷ 统计样本
+    popularitySpread:
+      desc: 后代热度的差异程度：越小越均匀，越大说明只有少数分支热、其余冷清。
+      formula: 热度离散度 = 热度标准差 ÷ 平均热度
+    concentrationMean:
+      desc: 后代节点取值的平均丰富程度，越大说明路径或参数的取值越多样。
+      formula: 平均多样性 = Σ(节点深度 × 变体数) ÷ 统计样本
+    concentrationSpread:
+      desc: 后代取值丰富度的差异程度：越小越一致，越大说明各分支差异明显。
+      formula: 多样性离散度 = 多样性标准差 ÷ 平均多样性
+  # batch 树行右侧的批量按层展开 / 收起：一次点击对整棵子树多显示或少显示一层
+  batchExpand: 批量展开一层
+  batchCollapse: 批量收起一层
+  batchLimitReached: 批量加载已达 {limit} 个节点上限，请继续按层手动展开
+  # nodeKey 内置集合节点的展示名：替换 __QUERIES__ / __REQ_HEADERS__ / __RSP_HEADERS__
+  nodeKey:
+    queries: 查询参数名集合
+    reqHeaders: 请求头名集合
+    rspHeaders: 响应头名集合
+  # detail 节点明细右侧栏
+  detailTitle: 节点明细
+  detailChildsCount: 直接子节点数
+  detailVariantDispersion: 变体离散度
+  detailParentID: 父节点 ID
+  # viewMeta 方法节点明细栏跳转到 API 元信息列表的按钮
+  viewMeta: 查看 API 元信息
+  # summary 顶部汇总卡片：基于 API 元信息 head 快照的页面级统计
+  summary:
+    title: API 聚合汇总
+    hint: 统计口径为 API 元信息 head 快照；活跃指最近 24 小时内命中过的 API
+    loadFailed: 汇总加载失败
+    retry: 重试
+    totalApis: API 总数
+    totalHits: 命中总次数
+    avgHits: 平均命中次数
+    maxHits: 单 API 最高命中
+    activeApis: 活跃 API
+    methodsCovered: 覆盖 {count} 种请求方法
+    avgHitsPerApi: 平均 {count} 次/API
+    maxHitsPerApi: 单 API 最高 {count} 次
+    activeShare: 占比 {pct}
+  # tagStats API 元信息标签统计弹窗：标签词云 + 时序热力图
+  tagStats:
+    title: 标签统计
+    rangeLabel: 统计时间范围
+    rangeHint: 标签统计仅保留最近 30 天数据，时间跨度不超过 30 天
+    rangeInvalid: 请选择完整的统计时间范围，且开始时间早于结束时间
+    rangeTooLong: 时间跨度不能超过 {days} 天
+    tagCloudTitle: 标签词云
+    topN: 展示数量
+    heatmapTitle: 标签命中热度
+    allTags: 全部标签
+    total: 命中 {count} 次
+    empty: 该时间范围内没有标签命中记录
+    loadFailed: 加载失败
+    retry: 重试
+  # childStats 节点明细栏的子节点统计区块（基于 BIRCH 聚类特征的可读摘要）
+  childStats:
+    title: 后代节点统计
+    sample: 统计样本
+    popularityMean: 平均热度
+    popularitySpread: 热度离散度
+    concentrationMean: 平均多样性
+    concentrationSpread: 多样性离散度
+    spreadUniform: 均匀
+    spreadBalanced: 较均匀
+    spreadDispersed: 分散
+# 设备指纹页面：客户端 / 服务端指纹签名聚合、顶部汇总卡片与单签名标签统计弹窗
+fingerprint:
+  # tab 两个维度的分页入口
+  tab:
+    client: 客户端指纹签名
+    server: 服务端指纹签名
+  # summary 顶部汇总卡片
+  summary:
+    title: 指纹签名汇总
+    hint: 仅统计最近 180 天内命中过风险标签的流量；HTTP/1.x 与 HTTP/2 均计入，同一签名按协议分别计数
+    loadFailed: 汇总加载失败
+    retry: 重试
+    totalSignatures: 签名总数
+    totalHits: 命中总次数
+    clientHits: 客户端命中
+    serverHits: 服务端命中
+    clientSignatures: 客户端 {count} 个
+    serverSignatures: 服务端 {count} 个
+    clientHitsCount: 客户端 {count} 次
+    serverHitsCount: 服务端 {count} 次
+    signaturesUnit: "{count} 个签名"
+    share: 占比 {ratio}
+  # tagStats 单签名标签统计弹窗
+  tagStats:
+    title: 指纹签名标签统计
+    empty: 该时间范围内该指纹签名没有标签命中记录
 title:
   zk: Zhong Kui
   home: 首页
@@ -1607,6 +1872,7 @@ title:
   err401: 错误 - 401
   featureUnavailable: 功能不可用
   userProfile: 用户个人资料
+  avatar: 头像
   profileInfo: 个人信息
   emailChange: 登录邮箱
   frontendConfigSync: 页面配置同步
@@ -1650,6 +1916,8 @@ title:
   taskEtl: 数据处理 - 任务
   traffic: 流量审计 - 列表
   trafficDetail: 流量审计 - 详情
+  apiAggregation: 流量审计 - API 聚合
+  fingerprint: 流量审计 - 设备指纹
   dryRunTags: 标签结果
   dryRunRules: 规则明细
   dryRunRuleTags: 命中 {count} 个标签
@@ -1992,6 +2260,9 @@ page:
 profile:
   pageSubtitle: 管理你的账号信息、访问密钥与密码安全
   infoSubtitle: 修改昵称后点击「更新」保存
+  avatarSubtitle: 可选择自定义头像；未上传时展示由用户 ID 生成的图案
+  avatarHint: 支持 PNG / JPEG / WebP，上传前会在本地居中裁剪并压缩到 256 KiB 以内
+  avatarFile: 头像文件
   emailSubtitle: 登录邮箱是找回密码的凭据，变更需先校验当前口令
   accessKeySubtitle: 访问密钥用于以程序化方式调用 API，创建后请妥善保存
   tenantInvitationSubtitle: 凭邀请码加入其他租户，账号归属不变
@@ -2022,6 +2293,10 @@ notice:
   goodBye: 再见！
   profileUpdated: 个人资料更新成功！
   emailChanged: 登录邮箱变更成功！
+  avatarUpdated: 头像更新成功！
+  avatarRemoved: 头像已移除！
+  avatarInvalidImage: 无法读取所选图片，请更换一张
+  avatarTooLarge: 压缩后仍超过大小上限，请更换尺寸更小的图片
   passwordReset: 密码重置成功！
   frontendConfigSyncFailed: 前端配置同步失败，已恢复最近一次同步的配置
   missingParam: 缺少必要参数，无法加载详情

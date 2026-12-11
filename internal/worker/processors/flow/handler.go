@@ -6,6 +6,7 @@ import (
 	"context"
 	"time"
 
+	"zhongkuisec.com/zhongkui/internal/apitree/recognizer"
 	"zhongkuisec.com/zhongkui/internal/models/network"
 	"zhongkuisec.com/zhongkui/internal/network/tcp"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
@@ -19,12 +20,13 @@ import (
 // flowClusterHandler 分片级别的 TCP 流处理器，实现 distributed.ClusterHandler 接口。
 // 负责从 ClickHouse 轮询数据包，经 TCP Router 重组 TCP 流后，
 // 将解析出的 HttpTransport / NetworkStack 批量写入 ClickHouse。
-// 内部处理链（提取 → 重组 → 打标签 → 批量加载）由 etl.Pipeline 统一编排。
+// 内部处理链（提取 → 重组 → 打标签 → 识别 API → 批量加载）由 etl.Pipeline 统一编排。
 type flowClusterHandler[P tcp.TCPPacket] struct {
-	db        *database.DB
-	logger    *logging.Logger
-	param     *Param
-	tagEngine *tagengine.Engine
+	db            *database.DB
+	logger        *logging.Logger
+	param         *Param
+	tagEngine     *tagengine.Engine
+	apiRecognizer *recognizer.Recognizer
 }
 
 func newFlowClusterHandler[P tcp.TCPPacket](
@@ -32,12 +34,14 @@ func newFlowClusterHandler[P tcp.TCPPacket](
 	logger *logging.Logger,
 	param *Param,
 	tagEngine *tagengine.Engine,
+	apiRecognizer *recognizer.Recognizer,
 ) *flowClusterHandler[P] {
 	return &flowClusterHandler[P]{
-		db:        db,
-		logger:    logger,
-		param:     param,
-		tagEngine: tagEngine,
+		db:            db,
+		logger:        logger,
+		param:         param,
+		tagEngine:     tagEngine,
+		apiRecognizer: apiRecognizer,
 	}
 }
 
@@ -112,8 +116,8 @@ func (h *flowClusterHandler[P]) Watermark(item P) time.Time {
 
 // Start 运行处理管道，阻塞直到 ctx 取消或 items 通道关闭。
 // 将 orchestrator 逐窗口投递的 items 通道适配为 etl.Pipeline 的数据源，
-// 依次经过 TCP 流重组（routerStage）、标签识别（tagStage）、批量聚合（etl.Buffer）
-// 与批量加载（loadBatch）。
+// 依次经过 TCP 流重组（routerStage）、标签识别（tagStage）、
+// API 识别（apiStage）、批量聚合（etl.Buffer）与批量加载（loadBatch）。
 // 聚合/flush/ctx 取消排空的语义由 Pipeline 统一兜底；
 // 背压策略为阻塞式：Router 或 Load 慢速时上游 Poll 同步退避。
 func (h *flowClusterHandler[P]) Start(ctx context.Context, items <-chan P) error {
@@ -146,6 +150,7 @@ func (h *flowClusterHandler[P]) Start(ctx context.Context, items <-chan P) error
 		[]etl.Stage[any, any]{
 			&routerStage[P]{logger: h.logger, param: h.param},
 			&tagStage{engine: h.tagEngine, logger: h.logger},
+			&apiStage{recognizer: h.apiRecognizer, logger: h.logger},
 		},
 		etl.Buffer[any](h.param.BatchSize, h.param.FlushInterval),
 		[]etl.LoadFunc[any]{h.loadBatch},
@@ -221,14 +226,17 @@ func (s *routerStage[P]) Process(ctx context.Context, in <-chan any, out chan<- 
 }
 
 // loadBatch 将聚合批次按类型分发后并行批量写入 ClickHouse。
-// 对应原 BatchWriter 的 flush 语义：http / stack 两类产物并行落库。
+// 对应原 BatchWriter 的 flush 语义：http / http2 / stack 三类产物并行落库，互不影响。
 func (h *flowClusterHandler[P]) loadBatch(ctx context.Context, batch []any) error {
 	var transports []*network.HttpTransport
+	var h2Transports []*network.Http2Transport
 	var stacks []*network.NetworkStack
 	for _, item := range batch {
 		switch v := item.(type) {
 		case *network.HttpTransport:
 			transports = append(transports, v)
+		case *network.Http2Transport:
+			h2Transports = append(h2Transports, v)
 		case *network.NetworkStack:
 			stacks = append(stacks, v)
 		}
@@ -242,6 +250,16 @@ func (h *flowClusterHandler[P]) loadBatch(ctx context.Context, batch []any) erro
 				return errors.WithStack(err)
 			}
 			h.logger.Ctx(ctx).Debugf("flow load http flushed, batchSize=%d", len(transports))
+			return nil
+		})
+	}
+	if len(h2Transports) > 0 {
+		wg.GoNamed("http2", func() error {
+			if err := h.db.WithContext(ctx).Create(h2Transports).Error; err != nil {
+				h.logger.Ctx(ctx).Errorf("flow load http2 DB create failed, batchSize=%d, err=%v", len(h2Transports), err)
+				return errors.WithStack(err)
+			}
+			h.logger.Ctx(ctx).Debugf("flow load http2 flushed, batchSize=%d", len(h2Transports))
 			return nil
 		})
 	}

@@ -8,12 +8,24 @@ export interface FilingRecord {
   number: string;
   // URL 是该备案的查询链接；未单独配置时回落官方查询入口。
   url: string;
+  // Icon 是备案号前的徽标路径（站点绝对路径，渲染时经 withBase 拼接 base）；
+  // 公安备案按规范展示警方徽标，为空表示该项不需要徽标。
+  icon?: string;
 }
 
 // FilingConfig 是构建期注入到 themeConfig.filing 的备案信息。
 // 项目可能部署在内网，未注入备案号时 Records 为空，主题不渲染该区块、也不展示占位。
 export interface FilingConfig {
   records: FilingRecord[];
+}
+
+// BuildInfo 是与一次构建对应的版本 tag 与 git commit，构建期注入到 themeConfig.buildInfo。
+// 与控制台页面角落的构建标识同源（同一次镜像构建注入同一组值），供线上排障时核对产物版本。
+export interface BuildInfo {
+  // Tag 是构建 tag，如 v1.2.3；未注入时为 dev。
+  tag: string;
+  // Commit 是 git commit（短哈希）；未注入时为 unknown。
+  commit: string;
 }
 
 // VersionSwitcherConfig 是构建期注入到 themeConfig.versionSwitcher 的开关与地址配置。

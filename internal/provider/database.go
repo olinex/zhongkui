@@ -29,6 +29,7 @@ func CoreModels() []any {
 	return []any{
 		&coremodel.User{},
 		&coremodel.UserPasswordReset{},
+		&coremodel.UserAvatar{},
 		&coremodel.Group{},
 		&coremodel.GroupRole{},
 		&coremodel.Tenant{},
@@ -73,6 +74,10 @@ func CoreModels() []any {
 		&aimodel.PeriodicReportPlan{},
 		&aimodel.PeriodicReportRun{},
 		&aimodel.PeriodicReportPlanWatch{},
+		&apimodel.HttpApiMetaHead{},
+		&apimodel.HttpApiNodeHead{},
+		&apimodel.HttpApiMetaHeadStaging{},
+		&apimodel.HttpApiNodeHeadStaging{},
 	}
 }
 
@@ -86,6 +91,7 @@ func RawModels() []any {
 		&apimodel.HttpApiMeta{},
 		&apimodel.HttpApiNode{},
 		&tagmodel.TagSumming{},
+		&tagmodel.DimensionSumming{},
 	)
 }
 

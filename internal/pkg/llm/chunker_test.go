@@ -144,7 +144,7 @@ func TestMarkdownChunker_Overlap(t *testing.T) {
 }
 
 // TestMarkdownChunker_NoOverlapAcrossHeading 测试标题硬边界处不施加重叠：上一节正文
-// 短于 overlap 时，不得整块复读到下一节开头。回归用例——曾把「说明」整段贴进「内容」块。
+// 短于 overlap 时，不得整块复读到下一节开头。回归用例：不得把「说明」整段贴进「内容」块。
 func TestMarkdownChunker_NoOverlapAcrossHeading(t *testing.T) {
 	content := strings.Join([]string{
 		"# 标题",

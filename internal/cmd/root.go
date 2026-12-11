@@ -104,6 +104,9 @@ var RootCmd = &cobra.Command{
 		provider.InjectEtcdClient(ctx, i)
 		provider.InjectRbacSync(ctx, i)
 		provider.InjectTagEngine(i)
+		provider.InjectApiRecognizer(i)
+		provider.InjectApiLearner(i)
+		provider.InjectApiSnapshotRefresher(i)
 		provider.InjectObjectCache(i)
 		provider.InjectSQLiteVTabPools(i)
 		provider.InjectDatasourceWatcher(i)
@@ -253,6 +256,7 @@ func init() {
 	// clear
 	clearCmd.AddCommand(clearDatabaseCmd)
 	clearCmd.AddCommand(clearEtcdCmd)
+	clearCmd.AddCommand(clearDemoCmd)
 	RootCmd.AddCommand(clearCmd)
 	// migrate
 	migrateCmd.AddCommand(migrateUpCmd)
@@ -274,6 +278,7 @@ func init() {
 	createCmd.AddCommand(generateTestcaseCmd)
 	createCmd.AddCommand(createDocsCmd)
 	createCmd.AddCommand(createDefaultConfigCmd)
+	createCmd.AddCommand(createDemoCmd)
 	RootCmd.AddCommand(createCmd)
 	// sync
 	syncCmd.AddCommand(syncDocsCmd)

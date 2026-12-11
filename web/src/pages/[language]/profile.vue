@@ -1,7 +1,7 @@
 <template>
   <v-layout>
     <app-header />
-    <v-main class="d-flex mb-6">
+    <v-main class="d-flex flex-column zk-page-main">
       <v-container class="pa-4 pa-md-6 zk-page-container">
         <temp-editable-dialog
           ref="createAccessDialogRef"
@@ -184,9 +184,7 @@
           <v-col cols="12" md="4" xl="3">
             <v-card class="profile-summary">
               <div class="text-center pa-6">
-                <v-avatar size="96" color="primary" variant="tonal" class="mx-auto mb-4">
-                  <v-img src="@/assets/logo-white.svg" cover />
-                </v-avatar>
+                <user-avatar :size="96" class="mx-auto mb-4" />
                 <div class="text-title-large font-weight-bold text-truncate">
                   {{ userStore.nickleName }}
                 </div>
@@ -234,6 +232,48 @@
                         prepend-icon="mdi-content-save-outline"
                       >
                         {{ $t("action.update") }}
+                      </v-btn>
+                    </div>
+                  </v-expansion-panel-text>
+                </v-expansion-panel>
+
+                <!-- 头像：上传前在浏览器内居中裁剪压缩，未上传时展示 Identicon -->
+                <v-expansion-panel eager>
+                  <expansion-panel-title
+                    icon="mdi-account-circle-outline"
+                    :title="$t('title.avatar')"
+                    :subtitle="$t('profile.avatarSubtitle')"
+                  />
+                  <v-expansion-panel-text>
+                    <div class="text-center mb-4">
+                      <user-avatar :size="96" />
+                    </div>
+                    <v-file-input
+                      v-model="avatarFile"
+                      accept="image/png,image/jpeg,image/webp"
+                      :label="$t('profile.avatarFile')"
+                      :hint="$t('profile.avatarHint')"
+                      persistent-hint
+                    />
+                    <div class="d-flex justify-end ga-2 pt-3">
+                      <v-btn
+                        color="primary"
+                        prepend-icon="mdi-upload-outline"
+                        :disabled="avatarFile === null"
+                        :loading="avatarUploading"
+                        @click="avatarUploadAction"
+                      >
+                        {{ $t("action.upload") }}
+                      </v-btn>
+                      <v-btn
+                        v-if="userStore.avatarUpdatedAt"
+                        color="error"
+                        variant="tonal"
+                        prepend-icon="mdi-delete-outline"
+                        :loading="avatarRemoving"
+                        @click="avatarRemoveAction"
+                      >
+                        {{ $t("action.remove") }}
                       </v-btn>
                     </div>
                   </v-expansion-panel-text>
@@ -507,9 +547,9 @@
             </div>
           </v-col>
         </v-row>
-        <!-- 备案信息：固定于页面左下角，未配置备案号时整块不渲染 -->
-        <filing-records />
       </v-container>
+      <!-- 页脚：备案信息与构建标识静态贴底，不再跟随视口 -->
+      <page-footer class="px-4 px-md-6 pb-4 zk-page-container" />
     </v-main>
   </v-layout>
 </template>
@@ -543,7 +583,10 @@ import {
   accessKeyRemove,
   accessKeyEnabled,
   invitationRedeem,
+  avatarUpload,
+  avatarRemove,
 } from "@/apis/user";
+import { AvatarPrepareError, prepareAvatarFile } from "@/utils/avatar";
 import i18n, { localeDatetimeFormat } from "@/utils/i18n";
 import { vuetifyCfg } from "@/utils/form";
 import { useAppStore } from "@/stores/app";
@@ -551,6 +594,7 @@ import router from "@/router";
 import type { accessKeyOut } from "@/apis/@types/user";
 import { DateTime } from "luxon";
 import { INVALID_PLACEHOLDER } from "@/utils/base";
+import { EnumClass, ensureEnum, enumLabelOf, enumOptionsOf } from "@/utils/enums";
 
 const route = useRoute();
 const appStore = useAppStore();
@@ -597,12 +641,9 @@ const [domains, domainsProps] = accessKeyCreateForm.defineField("domains", vueti
 const [tenants, tenantsProps] = accessKeyCreateForm.defineField("tenants", vuetifyCfg);
 const [expiredAt, expiredAtProps] = accessKeyCreateForm.defineField("expiredAt", vuetifyCfg);
 
-// domainOptions 是可用领域的多选项：取值与后端领域清单一致（web / reporter），
+// domainOptions 是可用领域的多选项：取值与文案均来自 accessKeyDomain 枚举类，
 // 由用户显式勾选，不默认把新密钥直接用于 Web。
-const domainOptions = computed(() => [
-  { value: "web", title: i18n.global.t("model.accessKey.domain.web") },
-  { value: "reporter", title: i18n.global.t("model.accessKey.domain.reporter") },
-]);
+const domainOptions = computed(() => enumOptionsOf(EnumClass.accessKeyDomain));
 
 // availableTenants 是可选为生效租户的租户清单：与顶部租户切换器同源（本人成员范围内的可见租户）；
 // 后端会再校验存在性与成员关系，超范围的选择会被拒绝。
@@ -616,6 +657,7 @@ const createdAccessKeyID = ref("");
 const createdAccessKeySecret = ref("");
 
 onMounted(() => {
+  void ensureEnum(EnumClass.accessKeyDomain);
   accessKeyListGetAction();
   availableTenantsGetAction();
 });
@@ -648,13 +690,9 @@ const openCreateAccessDialogAction = () => {
   createAccessDialogRef.value?.open(defaults);
 };
 
-// accessKeyDomainLabel 把领域取值翻译为展示名；未知取值原样展示，
-// 避免后端新增领域时页面出现空白或裸键名
-const accessKeyDomainLabel = (domain: string): string => {
-  const key = `model.accessKey.domain.${domain}`;
-  const label = i18n.global.t(key);
-  return label === key ? domain : label;
-};
+// accessKeyDomainLabel 把领域取值交给统一枚举注册表翻译；未命中时回退原始取值。
+const accessKeyDomainLabel = (domain: string): string =>
+  enumLabelOf(EnumClass.accessKeyDomain, domain);
 
 // 可用范围编辑态：editingAccessKey 指向正在编辑的行，editTenants / editDomains 为弹窗内的临时勾选值
 const editingAccessKey = ref<accessKeyOut | null>(null);
@@ -722,6 +760,79 @@ const profileChangeSubmit = profileForm.handleSubmit(async (values) => {
     },
   );
 });
+
+// ---- 头像 ----
+// avatarFile 选中的待上传文件；avatarUploading / avatarRemoving 各自独立展示动作进度
+const avatarFile = ref<File | null>(null);
+const avatarUploading = ref(false);
+const avatarRemoving = ref(false);
+
+// avatarUploadAction 上传头像：先在浏览器内居中裁剪压缩，压缩失败或仍超限只做本地提示、不发请求；
+// 上传成功后重新加载授权信息，摘要卡与顶部账号菜单随 avatarSrc 一并刷新（两处共用 UserAvatar）。
+const avatarUploadAction = async (): Promise<void> => {
+  const file = avatarFile.value;
+  if (file === null) {
+    return;
+  }
+  let prepared: Blob;
+  try {
+    prepared = await prepareAvatarFile(file);
+  } catch (err: unknown) {
+    const reason = err instanceof AvatarPrepareError ? err.reason : "invalid";
+    appStore.notify({
+      text: i18n.global.t(
+        reason === "too-large" ? "notice.avatarTooLarge" : "notice.avatarInvalidImage",
+      ),
+      timeout: 3000,
+      color: "error",
+    });
+    return;
+  }
+  avatarUploading.value = true;
+  await getSimpleResponse(
+    avatarUpload(prepared),
+    async () => {
+      appStore.notify({
+        text: i18n.global.t("notice.avatarUpdated"),
+        timeout: 3000,
+        color: "success",
+      });
+      avatarFile.value = null;
+      await userStore.load();
+    },
+    async (rsp) => {
+      appStore.notify({
+        text: rsp.summary,
+        timeout: 3000,
+        color: "error",
+      });
+    },
+  );
+  avatarUploading.value = false;
+};
+
+const avatarRemoveAction = async (): Promise<void> => {
+  avatarRemoving.value = true;
+  await getSimpleResponse(
+    avatarRemove(),
+    async () => {
+      appStore.notify({
+        text: i18n.global.t("notice.avatarRemoved"),
+        timeout: 3000,
+        color: "success",
+      });
+      await userStore.load();
+    },
+    async (rsp) => {
+      appStore.notify({
+        text: rsp.summary,
+        timeout: 3000,
+        color: "error",
+      });
+    },
+  );
+  avatarRemoving.value = false;
+};
 
 const emailChangeSubmit = emailForm.handleSubmit(async (values) => {
   await getSimpleResponse(

@@ -324,7 +324,7 @@ func NewMigratorFromDB(cfg *Config, db *sql.DB) (*Migrator, error)
 NewMigratorFromDB 复用已有的数据库连接创建迁移执行器。
 
 <a name="Migrator.Close"></a>
-### func \(\*Migrator\) [Close](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/migrate/migrate.go#L165>)
+### func \(\*Migrator\) [Close](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/migrate/migrate.go#L171>)
 
 ```go
 func (m *Migrator) Close() error
@@ -333,7 +333,7 @@ func (m *Migrator) Close() error
 Close 关闭底层数据库连接。
 
 <a name="Migrator.Down"></a>
-### func \(\*Migrator\) [Down](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/migrate/migrate.go#L188>)
+### func \(\*Migrator\) [Down](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/migrate/migrate.go#L194>)
 
 ```go
 func (m *Migrator) Down(ctx context.Context) error
@@ -342,7 +342,7 @@ func (m *Migrator) Down(ctx context.Context) error
 Down 回滚最近一次已应用的迁移。
 
 <a name="Migrator.DownTo"></a>
-### func \(\*Migrator\) [DownTo](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/migrate/migrate.go#L202>)
+### func \(\*Migrator\) [DownTo](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/migrate/migrate.go#L216>)
 
 ```go
 func (m *Migrator) DownTo(ctx context.Context, version int64) error
@@ -351,7 +351,7 @@ func (m *Migrator) DownTo(ctx context.Context, version int64) error
 DownTo 回滚至指定版本（仅向下）。
 
 <a name="Migrator.GetCurrentVersion"></a>
-### func \(\*Migrator\) [GetCurrentVersion](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/migrate/migrate.go#L216>)
+### func \(\*Migrator\) [GetCurrentVersion](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/migrate/migrate.go#L236>)
 
 ```go
 func (m *Migrator) GetCurrentVersion(ctx context.Context) (int64, error)
@@ -360,7 +360,7 @@ func (m *Migrator) GetCurrentVersion(ctx context.Context) (int64, error)
 GetCurrentVersion 返回数据库当前已应用的最新迁移版本。
 
 <a name="Migrator.Status"></a>
-### func \(\*Migrator\) [Status](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/migrate/migrate.go#L221>)
+### func \(\*Migrator\) [Status](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/migrate/migrate.go#L241>)
 
 ```go
 func (m *Migrator) Status(ctx context.Context) error
@@ -369,7 +369,7 @@ func (m *Migrator) Status(ctx context.Context) error
 Status 打印全部迁移文件的应用状态表格。
 
 <a name="Migrator.Up"></a>
-### func \(\*Migrator\) [Up](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/migrate/migrate.go#L170>)
+### func \(\*Migrator\) [Up](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/migrate/migrate.go#L176>)
 
 ```go
 func (m *Migrator) Up(ctx context.Context) error
@@ -378,7 +378,7 @@ func (m *Migrator) Up(ctx context.Context) error
 Up 执行全部未应用的迁移。
 
 <a name="Migrator.UpTo"></a>
-### func \(\*Migrator\) [UpTo](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/migrate/migrate.go#L179>)
+### func \(\*Migrator\) [UpTo](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/migrate/migrate.go#L185>)
 
 ```go
 func (m *Migrator) UpTo(ctx context.Context, version int64) error

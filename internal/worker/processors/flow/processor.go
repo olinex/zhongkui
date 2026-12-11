@@ -7,6 +7,7 @@ import (
 
 	"github.com/samber/do/v2"
 	"zhongkuisec.com/zhongkui/internal/models/network"
+	"zhongkuisec.com/zhongkui/internal/network/detectors"
 	"zhongkuisec.com/zhongkui/internal/network/tcp"
 	"zhongkuisec.com/zhongkui/internal/pkg/distributed"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -75,6 +76,8 @@ func NewIPv6PacketProcessorFactory(
 }
 
 // NewPacketProcessor 创建 TCP 流处理器。
+// 组包层负责向已静态注册的探测器注入 S3 客户端：探测器注册静态唯一地发生在 detectors 包的 init 中，
+// 此处只注入依赖、不注册也不替换探测器实例，重复注入无副作用（幂等）。
 func NewPacketProcessor[P tcp.TCPPacket](
 	ctx context.Context,
 	injector do.Injector,
@@ -86,9 +89,15 @@ func NewPacketProcessor[P tcp.TCPPacket](
 		return nil, errors.WithStack(err)
 	} else if logger, err := provider.InvokePipelineLogger(injector); err != nil {
 		return nil, errors.WithStack(err)
+	} else if s3Client, err := provider.InvokeS3(injector); err != nil {
+		return nil, errors.WithStack(err)
+	} else if err := detectors.InjectObjectClients(s3Client); err != nil {
+		return nil, errors.WithStack(err)
 	} else if param, err := etl.GetProcParam[Param](ctx); err != nil {
 		return nil, errors.WithStack(err)
 	} else if tagEngine, err := provider.InvokeTagEngine(injector); err != nil {
+		return nil, errors.WithStack(err)
+	} else if apiRecognizer, err := provider.InvokeApiRecognizer(injector); err != nil {
 		return nil, errors.WithStack(err)
 	} else {
 		clusterCfg := &distributed.ClusterConfig{
@@ -99,7 +108,7 @@ func NewPacketProcessor[P tcp.TCPPacket](
 			SaveInterval: param.SaveInterval,
 			ReplayWindow: param.ReplayWindow,
 		}
-		handler := newFlowClusterHandler[P](db, logger, param, tagEngine)
+		handler := newFlowClusterHandler[P](db, logger, param, tagEngine, apiRecognizer)
 		return &PacketProcessor[P]{
 			logger: logger,
 			orch: distributed.NewOrchestrator(

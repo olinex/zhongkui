@@ -391,6 +391,11 @@ func (x *xdpWire) LinkType() layers.LinkType {
 	return layers.LinkTypeEthernet
 }
 
+// SnapLen 返回配置的抓包快照长度。
+func (x *xdpWire) SnapLen() uint32 {
+	return x.snaplen
+}
+
 // SetBPFFilter 将过滤表达式编译为 eBPF 程序并重新挂载到网卡，优先使用 Native XDP，
 // 失败则回退到 Generic XDP。
 func (x *xdpWire) SetBPFFilter(expr string) error {

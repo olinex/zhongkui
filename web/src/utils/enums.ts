@@ -50,6 +50,16 @@ export const EnumClass = {
   periodicReportRunStatus: "periodicReportRunStatus",
   // 任务类型（归属 internal/worker）：取值空间为任务处理器注册表
   taskType: "taskType",
+  // API 树节点类型 / 节点值类型（归属 internal/apitree/http）：key 为符号名、value 为数值常量，
+  // 前端不硬编码数值，结构性判断经 enumValueOf 把符号名解析为数值后比较
+  apiNodeType: "apiNodeType",
+  apiValueType: "apiValueType",
+  // API 协议标识（归属 internal/apitree/http）：key 与 value 同为协议标识 http1 / http2，
+  // 协议文案由后端枚举注册表下发，前端不维护本地文案副本
+  apiProtocol: "apiProtocol",
+  // 访问密钥领域与技能输入字段类型（取值与文案均由后端枚举注册表下发）
+  accessKeyDomain: "accessKeyDomain",
+  skillInputFieldType: "skillInputFieldType",
 } as const;
 
 // currentLang 当前语言（i18n locale value，如 zh-Hans / en）
@@ -72,6 +82,32 @@ export const enumEntriesOf = (type: string): EnumEntryOut[] | undefined =>
 // 响应式：读取的是 store 响应式缓存，缓存到达后引用处自动刷新。
 export const enumLabelOf = (type: string, value: string | number | null | undefined): string =>
   useEnumsStore().labelOf(type, value, currentLang());
+
+// enumKeyOf 按 value 或 key 反查符号名（value 优先匹配，再 key）；未缓存或未命中返回 undefined。
+// 供「以符号名为键」的本地配置（如展示配色）使用：数值取值空间由后端枚举决定，前端不硬编码数值。
+export const enumKeyOf = (
+  type: string,
+  value: string | number | null | undefined,
+): string | undefined => {
+  const str = String(value ?? "");
+  const entries = useEnumsStore().entries(type, currentLang());
+  const entry = entries?.find((e) => e.value === str) ?? entries?.find((e) => e.key === str);
+  return entry?.key;
+};
+
+// enumValueOf 按符号名（key）解析枚举条目的数值（后端常量的十进制字符串）；未命中返回 undefined。
+// 结构性判断（如「是否方法节点」「值类型是否固定值」）据此比较，后端插入新常量导致的数值位移
+// 无需改前端；枚举缓存尚未到达时返回 undefined，调用方应保守处理并在缓存到达后重新求值。
+export const enumValueOf = (type: string, key: string): number | undefined => {
+  const entry = useEnumsStore()
+    .entries(type, currentLang())
+    ?.find((e) => e.key === key);
+  if (!entry) {
+    return undefined;
+  }
+  const numeric = Number(entry.value);
+  return Number.isFinite(numeric) ? numeric : undefined;
+};
 
 // enumOptionsOf 构造 v-select 下拉选项（value=枚举存储值，title=label）
 export const enumOptionsOf = (type: string): Array<{ title: string; value: string }> =>

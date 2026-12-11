@@ -411,7 +411,7 @@ export interface AgentNextStepsBlockPayload {
 }
 
 // 助手消息所承载的**一轮**问卷展示项（后端 AgentQuestionnaireOut）：仅用于「回退到助手待输入回合」
-// 的接口出参（消息列表出参的问卷已改由 questionnaire 块承载）。
+// 的接口出参（消息列表出参的问卷由 questionnaire 块承载）。
 export interface AgentMessageQuestionnaire {
   // 本轮问卷题目列表（每题含候选项与可选说明）
   questions: QuestionnaireQuestion[];

@@ -7,6 +7,13 @@
 
 每个枚举类在取值空间的归属包内唯一注册；`Key` 用于 i18n 定位，`存储值` 是数据库中的实际取值。同一个类内 key 与 value 各自唯一，富枚举场景下两者可以不同。
 
+## accessKeyDomain
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `web` | `web` | 管理端 Web API |
+| `reporter` | `reporter` | 采集端上报服务 |
+
 ## agentInteractionState
 
 | Key | 存储值 | 展示名 |
@@ -62,6 +69,59 @@
 | `custom` | `custom` | 自定义技能 |
 | `builtin` | `builtin` | 内置技能 |
 
+## apiNodeType
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `root` | `1` | 根节点 |
+| `tenant` | `2` | 租户 |
+| `endpoint` | `3` | 端点 |
+| `segment` | `4` | 路径段 |
+| `protocol` | `5` | 协议 |
+| `method` | `6` | 方法 |
+| `query` | `7` | 查询参数 |
+| `reqHeader` | `8` | 请求头 |
+| `statusCode` | `9` | 状态码 |
+| `rspHeader` | `10` | 响应头 |
+
+## apiProtocol
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `http1` | `http1` | HTTP/1.x |
+| `http2` | `http2` | HTTP/2 |
+
+## apiValueType
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `fix` | `1` | &lt;fix> |
+| `md5` | `2` | &lt;md5> |
+| `sha1` | `3` | &lt;sha1> |
+| `sha256` | `4` | &lt;sha256> |
+| `hex` | `5` | &lt;hex> |
+| `uuid` | `6` | &lt;uuid> |
+| `base32` | `7` | &lt;base32> |
+| `base64` | `8` | &lt;base64> |
+| `date` | `9` | &lt;date> |
+| `datetime` | `10` | &lt;datetime> |
+| `yearQuarter` | `11` | &lt;year_quarter> |
+| `yearWeek` | `12` | &lt;year_week> |
+| `country` | `13` | &lt;country> |
+| `language` | `14` | &lt;language> |
+| `currency` | `15` | &lt;currency> |
+| `script` | `16` | &lt;script> |
+| `locale` | `17` | &lt;locale> |
+| `filenameExtension` | `18` | &lt;filename_extension> |
+| `slug` | `19` | &lt;slug> |
+| `empty` | `1001` | &lt;empty> |
+| `nil` | `1002` | &lt;nil> |
+| `bool` | `1003` | &lt;bool> |
+| `int` | `1004` | &lt;int> |
+| `float` | `1005` | &lt;float> |
+| `string` | `1006` | &lt;str> |
+| `unknown` | `1099` | &lt;unknown> |
+
 ## auditLevel
 
 | Key | 存储值 | 展示名 |
@@ -87,6 +147,20 @@
 | `table` | `table` | 表格 |
 | `list` | `list` | 列表 |
 | `quote` | `quote` | 引用 |
+
+## cookieSameSite
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `lax` | `lax` | Lax |
+| `strict` | `strict` | Strict |
+
+## cryptoSource
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `config` | `config` | 配置文件 |
+| `kms` | `kms` | KMS |
 
 ## datasourceStruct
 
@@ -161,6 +235,13 @@
 | `start` | `start` | 进行中 |
 | `done` | `done` | 已完成 |
 | `failed` | `failed` | 失败 |
+
+## fingerprintDimension
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `fpTcpClientSig` | `fpTcpClientSig` | 客户端指纹签名 |
+| `fpTcpServerSig` | `fpTcpServerSig` | 服务端指纹签名 |
 
 ## httpMethod
 
@@ -297,6 +378,45 @@
 | `success` | `success` | 成功 |
 | `failed` | `failed` | 失败 |
 
+## pipelineDeletableTaskState
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `pending` | `pending` | 待处理 |
+| `aggregating` | `aggregating` | 聚合中 |
+| `scheduled` | `scheduled` | 已调度 |
+| `retry` | `retry` | 待重试 |
+| `archived` | `archived` | 已归档 |
+| `completed` | `completed` | 已完成 |
+
+## pipelineRunnableTaskState
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `aggregating` | `aggregating` | 聚合中 |
+| `scheduled` | `scheduled` | 已调度 |
+| `retry` | `retry` | 待重试 |
+| `archived` | `archived` | 已归档 |
+
+## pipelineTaskState
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `pending` | `pending` | 待处理 |
+| `active` | `active` | 执行中 |
+| `aggregating` | `aggregating` | 聚合中 |
+| `scheduled` | `scheduled` | 已调度 |
+| `retry` | `retry` | 待重试 |
+| `archived` | `archived` | 已归档 |
+| `completed` | `completed` | 已完成 |
+
+## redisType
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `normal` | `normal` | 独立模式 |
+| `sentinel` | `sentinel` | Sentinel 哨兵模式 |
+
 ## reviewValve
 
 | Key | 存储值 | 展示名 |
@@ -312,6 +432,16 @@
 | `crypto` | `crypto` | 列内加密字段 |
 | `s3crypto` | `s3crypto` | S3 加密对象字段 |
 
+## skillInputFieldType
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `date` | `date` | 日期 |
+| `number` | `number` | 数字 |
+| `string` | `string` | 文本 |
+| `enum` | `enum` | 枚举 |
+| `boolean` | `boolean` | 布尔值 |
+
 ## tagAlertStatus
 
 | Key | 存储值 | 展示名 |
@@ -325,6 +455,7 @@
 
 | Key | 存储值 | 展示名 |
 | --- | --- | --- |
+| `api` | `api` | API 路径 |
 | `fpTcpClientSig` | `fpTcpClientSig` | 客户端指纹签名 |
 | `fpTcpServerSig` | `fpTcpServerSig` | 服务端指纹签名 |
 
@@ -332,6 +463,7 @@
 
 | Key | 存储值 | 展示名 |
 | --- | --- | --- |
+| `http2Transport` | `zhongkuisec.com/zhongkui/internal/models/network.Http2Transport` | HTTP/2 传输 |
 | `httpTransport` | `zhongkuisec.com/zhongkui/internal/models/network.HttpTransport` | HTTP 传输 |
 
 ## taskType
@@ -339,6 +471,7 @@
 | Key | 存储值 | 展示名 |
 | --- | --- | --- |
 | `ai:doc:parse` | `ai:doc:parse` | 知识文档导入解析 |
+| `apitree:http:learn` | `apitree:http:learn` | API 树批次学习 |
 | `mail:send` | `mail:send` | 系统级邮件直发 |
 | `network:pcapimport` | `network:pcapimport` | PCAP 抓包文件导入 |
 | `notify:send:group` | `notify:send:group` | 通知组发送 |
@@ -363,3 +496,10 @@
 | --- | --- | --- |
 | `active` | `active` | 正常 |
 | `suspended` | `suspended` | 已暂停 |
+
+## thinkingMode
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `on` | `on` | 开启 |
+| `off` | `off` | 关闭 |

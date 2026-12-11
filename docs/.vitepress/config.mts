@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitepress";
 import type { DefaultTheme } from "vitepress";
-import type { FilingConfig, FilingRecord, VersionSwitcherConfig } from "./theme/types";
+import type { BuildInfo, FilingConfig, FilingRecord, VersionSwitcherConfig } from "./theme/types";
 
 // 文档站点直接以 docs/ 为根：nav.json 与 index.md 均由 zki create docs 生成，
 // 侧边栏只从 nav.json 读取，避免在站点配置里维护第二份导航清单。
@@ -174,10 +174,23 @@ function resolveFiling(): FilingConfig {
       label: "公安备案号",
       number: policeNumber,
       url: queryURL(process.env.DOCS_POLICE_URL, `${POLICE_QUERY_PREFIX}${code}`),
+      // 公安备案要求备案号前展示警方徽标；路径由主题经 withBase 拼接站点 base
+      icon: "/police.png",
     });
   }
 
   return { records };
+}
+
+// 构建标识（tag / commit）：与控制台共用 VITE_BUILD_* —— 同一次镜像构建（web.Dockerfile）
+// 已把这对变量注入到同一个编译环境，文档站不再单独引入一套变量，避免两处取值漂移。
+// 未注入时回落到与 web/build.config.ts 一致的默认值，保证产物里总能看到一组可读标识。
+// 展示见 .vitepress/theme/BuildStamp.vue。
+function resolveBuildInfo(): BuildInfo {
+  return {
+    tag: (process.env.VITE_BUILD_TAG || "").trim() || "dev",
+    commit: (process.env.VITE_BUILD_COMMIT || "").trim() || "unknown",
+  };
 }
 
 // 站点对外地址（协议 + 域名，如 https://example.com），用于生成 sitemap。
@@ -236,9 +249,10 @@ export default defineConfig({
       message: "Apache-2.0 许可",
       copyright: "Copyright 2026 The zhongkui Authors",
     },
-    // 版本切换与备案信息是主题扩展字段（类型见 .vitepress/theme/types.ts），
+    // 版本切换、备案信息与构建标识是主题扩展字段（类型见 .vitepress/theme/types.ts），
     // 故整体断言为默认主题配置。
     versionSwitcher: resolveVersionSwitcher(),
     filing: resolveFiling(),
+    buildInfo: resolveBuildInfo(),
   } as DefaultTheme.Config,
 });

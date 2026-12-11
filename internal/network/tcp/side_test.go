@@ -264,18 +264,41 @@ func TestSideUpdateComsumed(t *testing.T) {
 			defer fixture.rsmCancel()
 			defer fixture.rsm.Close()
 
-			consumed, startOff, endOff, startTs, endTs := fixture.rsm.client.UpdateComsumed()
+			consumed, startOff, endOff, startTs, endTs, _ := fixture.rsm.client.UpdateComsumed()
 			So(consumed, ShouldEqual, uint64(0))
 			So(startOff, ShouldEqual, uint64(0))
 			So(endOff, ShouldEqual, uint64(0))
 			So(startTs, ShouldEqual, endTs)
 		})
 
+		Convey("Consumed is derived from read-side counting, independent of Written accounting", func() {
+			client, _, cancel, _ := makeSideWithPayload(0x3C)
+			defer cancel()
+
+			// 直接写入环形缓冲区但不更新 Written/PayloadOffsets，
+			// 模拟「数据已 Flush、写侧记账尚未追加」的并发窗口：
+			// 即使 remained > Written-Readed，消费量也应精确记为 5 字节，不得降级为 0。
+			if _, err := client.brw.Write([]byte("hello")); err != nil {
+				panic("write buffer failed: " + err.Error())
+			}
+			if err := client.brw.Flush(); err != nil {
+				panic("flush buffer failed: " + err.Error())
+			}
+			drainReader(client.brw.Reader, 5)
+
+			consumed, startOff, endOff, _, _, valid := client.UpdateComsumed()
+			So(consumed, ShouldEqual, uint64(5))
+			So(startOff, ShouldEqual, uint64(0))
+			So(endOff, ShouldEqual, uint64(5))
+			// 末字节所属包的载荷边界尚未记账，时间戳无法定位，valid 必须为 false（不得静默当 0 使用）
+			So(valid, ShouldBeFalse)
+		})
+
 		Convey("Data written but none read, consumed stays 0", func() {
 			client, _, cancel, _ := makeSideWithPayload(0x31, []byte("hello world"))
 			defer cancel()
 
-			consumed, startOff, endOff, _, _ := client.UpdateComsumed()
+			consumed, startOff, endOff, _, _, _ := client.UpdateComsumed()
 			So(consumed, ShouldEqual, uint64(0))
 			So(startOff, ShouldEqual, uint64(0))
 			// 未读取，startOffset == endOffset，落入同一区间
@@ -289,7 +312,7 @@ func TestSideUpdateComsumed(t *testing.T) {
 			read := drainReader(client.brw.Reader, 5)
 			So(read, ShouldEqual, 5)
 
-			consumed, startOff, endOff, startTs, endTs := client.UpdateComsumed()
+			consumed, startOff, endOff, startTs, endTs, _ := client.UpdateComsumed()
 			So(consumed, ShouldEqual, uint64(5))
 			// 段边界即实际字节偏移：段为 [0, 5)
 			So(startOff, ShouldEqual, uint64(0))
@@ -305,7 +328,7 @@ func TestSideUpdateComsumed(t *testing.T) {
 			// 读取全部数据
 			drainReader(client.brw.Reader, totalWritten)
 
-			consumed, _, endOff, _, _ := client.UpdateComsumed()
+			consumed, _, endOff, _, _, _ := client.UpdateComsumed()
 			So(consumed, ShouldEqual, uint64(totalWritten))
 			// endOff 应指向最后写入数据的区间右边界
 			So(endOff, ShouldEqual, uint64(totalWritten))
@@ -317,11 +340,11 @@ func TestSideUpdateComsumed(t *testing.T) {
 
 			drainReader(client.brw.Reader, 5)
 
-			consumed1, _, _, _, _ := client.UpdateComsumed()
+			consumed1, _, _, _, _, _ := client.UpdateComsumed()
 			So(consumed1, ShouldEqual, uint64(5))
 
 			// 第二次调用，未读取新数据
-			consumed2, startOff2, endOff2, startTs2, endTs2 := client.UpdateComsumed()
+			consumed2, startOff2, endOff2, startTs2, endTs2, _ := client.UpdateComsumed()
 			So(consumed2, ShouldEqual, uint64(0))
 			So(startOff2, ShouldEqual, endOff2)
 			So(startTs2, ShouldEqual, endTs2)
@@ -345,7 +368,7 @@ func TestSideUpdateComsumed(t *testing.T) {
 			// 读取 8 字节，跨越"hello"（5字节）和" world"的前 3 字节
 			drainReader(client.brw.Reader, 8)
 
-			consumed, startOff, endOff, startTs, endTs := client.UpdateComsumed()
+			consumed, startOff, endOff, startTs, endTs, _ := client.UpdateComsumed()
 			So(consumed, ShouldEqual, uint64(8))
 			// 段边界即实际字节偏移，与包边界无关：段为 [0, 8)
 			So(startOff, ShouldEqual, uint64(0))
@@ -356,7 +379,7 @@ func TestSideUpdateComsumed(t *testing.T) {
 			// 再读剩余 5 字节
 			drainReader(client.brw.Reader, totalWritten-8)
 
-			consumed2, startOff2, endOff2, _, _ := client.UpdateComsumed()
+			consumed2, startOff2, endOff2, _, _, _ := client.UpdateComsumed()
 			So(consumed2, ShouldEqual, uint64(5))
 			So(startOff2, ShouldEqual, uint64(8))
 			So(endOff2, ShouldEqual, uint64(totalWritten))
@@ -373,7 +396,7 @@ func TestSideUpdateComsumed(t *testing.T) {
 			// 读 5 字节，段 [0, 5) 恰好消费完第一个数据包，结束偏移等于包边界 5
 			drainReader(client.brw.Reader, 5)
 
-			consumed, startOff, endOff, _, _ := client.UpdateComsumed()
+			consumed, startOff, endOff, _, _, _ := client.UpdateComsumed()
 			So(consumed, ShouldEqual, uint64(5))
 			So(startOff, ShouldEqual, uint64(0))
 			So(endOff, ShouldEqual, uint64(5))
@@ -386,7 +409,7 @@ func TestSideUpdateComsumed(t *testing.T) {
 
 			drainReader(client.brw.Reader, totalWritten)
 
-			consumed, startOff, endOff, _, _ := client.UpdateComsumed()
+			consumed, startOff, endOff, _, _, _ := client.UpdateComsumed()
 			So(consumed, ShouldEqual, uint64(totalWritten))
 			So(startOff, ShouldEqual, uint64(0))
 			So(endOff, ShouldEqual, uint64(totalWritten))
@@ -401,12 +424,12 @@ func TestSideUpdateComsumed(t *testing.T) {
 
 			// 读 6 字节，段 [0, 6) 跨越两个包：首字节在"first"，末字节在"second"
 			drainReader(client.brw.Reader, 6)
-			_, _, _, startTs, endTs := client.UpdateComsumed()
+			_, _, _, startTs, endTs, _ := client.UpdateComsumed()
 			So(startTs.Before(endTs), ShouldBeTrue)
 
 			// 读剩余 5 字节，段 [6, 11) 完全落在"second"内，起止时间戳相等
 			drainReader(client.brw.Reader, 5)
-			_, _, _, startTs2, endTs2 := client.UpdateComsumed()
+			_, _, _, startTs2, endTs2, _ := client.UpdateComsumed()
 			So(startTs2.Equal(endTs2), ShouldBeTrue)
 		})
 
@@ -419,17 +442,70 @@ func TestSideUpdateComsumed(t *testing.T) {
 
 			// 段 [0, 5)：起止均落在"aaaaa"包内
 			drainReader(client.brw.Reader, 5)
-			_, _, _, startTs1, endTs1 := client.UpdateComsumed()
+			_, _, _, startTs1, endTs1, _ := client.UpdateComsumed()
 			So(startTs1.Equal(endTs1), ShouldBeTrue)
 
 			// 段 [5, 10)：起始偏移 5 恰为包边界，应归属"bbbbb"包（到达时间晚于"aaaaa"），
 			// 而非向上取整到前一个包"aaaaa"。
 			drainReader(client.brw.Reader, 5)
-			_, _, _, startTs2, endTs2 := client.UpdateComsumed()
+			_, _, _, startTs2, endTs2, _ := client.UpdateComsumed()
 			So(startTs2.Equal(endTs2), ShouldBeTrue)
 			So(endTs1.Before(startTs2), ShouldBeTrue)
 		})
 
+	})
+}
+
+// ---------------------------------------------------------------
+// TimestampAt 单元测试
+// ---------------------------------------------------------------
+
+// TestSideTimestampAt 测试 TimestampAt 的边界语义：
+// 正常偏移返回所属包的捕获时间，偏移等于流尾返回末包时间，越界或尚无载荷包返回 false。
+func TestSideTimestampAt(t *testing.T) {
+	Convey("Test TimestampAt boundaries", t, func() {
+		base := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+		side := &Side[*mockTCPPacket]{
+			PayloadOffsets: []uint64{0, 5, 10},
+			CaptureTimestampOffsets: []time.Time{
+				base.Add(-time.Second), // 握手空包（边界 0）
+				base,                   // 包 [0, 5)
+				base.Add(time.Second),  // 包 [5, 10)
+			},
+		}
+
+		Convey("offset inside a packet returns that packet timestamp", func() {
+			ts, ok := side.TimestampAt(0)
+			So(ok, ShouldBeTrue)
+			So(ts.Equal(base), ShouldBeTrue)
+
+			ts, ok = side.TimestampAt(4)
+			So(ok, ShouldBeTrue)
+			So(ts.Equal(base), ShouldBeTrue)
+
+			ts, ok = side.TimestampAt(5)
+			So(ok, ShouldBeTrue)
+			So(ts.Equal(base.Add(time.Second)), ShouldBeTrue)
+		})
+
+		Convey("offset at stream tail returns the last packet timestamp", func() {
+			ts, ok := side.TimestampAt(10)
+			So(ok, ShouldBeTrue)
+			So(ts.Equal(base.Add(time.Second)), ShouldBeTrue)
+		})
+
+		Convey("offset beyond stream tail returns false", func() {
+			ts, ok := side.TimestampAt(11)
+			So(ok, ShouldBeFalse)
+			So(ts.IsZero(), ShouldBeTrue)
+		})
+
+		Convey("no payload package returns false", func() {
+			empty := &Side[*mockTCPPacket]{}
+			ts, ok := empty.TimestampAt(0)
+			So(ok, ShouldBeFalse)
+			So(ts.IsZero(), ShouldBeTrue)
+		})
 	})
 }
 
@@ -507,6 +583,123 @@ func TestSideFramesWriteToDstChan(t *testing.T) {
 			So(frames[4].Proto, ShouldEqual, layers.LayerTypeEthernet)
 			So(frames[5].Proto, ShouldEqual, layers.LayerTypeIPv4)
 			So(frames[6].Proto, ShouldEqual, layers.LayerTypeTCP)
+		})
+	})
+}
+
+// makeOverlapSidePair 创建一个完成三次握手、双方缓冲区为空的 Side 对，
+// 并可先按序写入一段初始载荷，供部分重叠重传的用例复现「已收前缀 + 新增尾部」场景。
+func makeOverlapSidePair(sessionID byte, initial []byte) (client, server *Side[*mockTCPPacket], cancel context.CancelFunc) {
+	fixture := newTestReassemblerWithHandshakeWithoutBuffer(nil, sessionID)
+	client, server = fixture.rsm.client, fixture.rsm.server
+	if len(initial) > 0 {
+		pkt := newMockTCPPacketWithOptions(
+			withSeqNum(client.expectedSeq),
+			withPayload(initial),
+		)
+		if err := client.addPacket(fixture.rsmCtx, pkt, server); err != nil {
+			panic("addPacket failed: " + err.Error())
+		}
+	}
+	// 关闭服务端 writer，避免 ringbuffer goroutine 泄漏；客户端侧保持可用
+	server.bufferClose()
+	return client, server, fixture.rsmCancel
+}
+
+// TestSideAppendOverlappingTail 校验部分重叠重传的裁剪与追加语义：
+// 丢弃前缀中已接收的字节，仅把新增尾部追加进流；整段已收与空载荷按普通重传忽略；
+// 追加后继续排空已暂存的乱序包，保证尾部数据不丢。
+func TestSideAppendOverlappingTail(t *testing.T) {
+	InitMetrics()
+
+	Convey("Test appendOverlappingTail", t, func() {
+		payload := make([]byte, 300)
+		for i := range payload {
+			payload[i] = byte(i % 251)
+		}
+		ctx := context.Background()
+
+		Convey("部分重叠：丢弃已收前缀，仅追加新增尾部", func() {
+			client, server, cancel := makeOverlapSidePair(0x21, payload[:100])
+			defer cancel()
+			base := client.isn + 1
+			So(client.expectedSeq, ShouldEqual, base+100)
+
+			// seq=base+50 起 150 字节：前 50 字节与已收数据重叠，后 100 字节为新增
+			pkt := newMockTCPPacketWithOptions(
+				withSeqNum(base+50),
+				withPayload(payload[50:200]),
+			)
+			So(client.appendOverlappingTail(ctx, pkt, server), ShouldBeNil)
+
+			So(client.expectedSeq, ShouldEqual, base+200)
+			got, err := client.peekAll()
+			So(err, ShouldBeNil)
+			So(got, ShouldResemble, payload[:200])
+		})
+
+		Convey("整段已接收：按普通重传忽略", func() {
+			client, server, cancel := makeOverlapSidePair(0x22, payload[:100])
+			defer cancel()
+			base := client.isn + 1
+			before, err := client.peekAll()
+			So(err, ShouldBeNil)
+
+			pkt := newMockTCPPacketWithOptions(
+				withSeqNum(base),
+				withPayload(payload[:50]),
+			)
+			So(client.appendOverlappingTail(ctx, pkt, server), ShouldBeNil)
+
+			So(client.expectedSeq, ShouldEqual, base+100)
+			after, err := client.peekAll()
+			So(err, ShouldBeNil)
+			So(after, ShouldResemble, before)
+		})
+
+		Convey("空载荷重传：不改变期望序号与流内容", func() {
+			client, server, cancel := makeOverlapSidePair(0x23, payload[:100])
+			defer cancel()
+			base := client.isn + 1
+			before, err := client.peekAll()
+			So(err, ShouldBeNil)
+
+			pkt := newMockTCPPacketWithOptions(
+				withSeqNum(base+10),
+				withPayload(nil),
+			)
+			So(client.appendOverlappingTail(ctx, pkt, server), ShouldBeNil)
+
+			So(client.expectedSeq, ShouldEqual, base+100)
+			after, err := client.peekAll()
+			So(err, ShouldBeNil)
+			So(after, ShouldResemble, before)
+		})
+
+		Convey("追加尾部后继续排空已暂存的乱序包", func() {
+			client, server, cancel := makeOverlapSidePair(0x24, payload[:200])
+			defer cancel()
+			base := client.isn + 1
+
+			// 期望序号即将到达 base+250，此时暂存的 base+250 报文应被顺带排空
+			client.outOrderPackets = map[uint32]*mockTCPPacket{
+				base + 250: newMockTCPPacketWithOptions(
+					withSeqNum(base+250),
+					withPayload(payload[250:300]),
+				),
+			}
+
+			pkt := newMockTCPPacketWithOptions(
+				withSeqNum(base+150),
+				withPayload(payload[150:250]),
+			)
+			So(client.appendOverlappingTail(ctx, pkt, server), ShouldBeNil)
+
+			So(client.expectedSeq, ShouldEqual, base+300)
+			So(len(client.outOrderPackets), ShouldEqual, 0)
+			got, err := client.peekAll()
+			So(err, ShouldBeNil)
+			So(got, ShouldResemble, payload[:300])
 		})
 	})
 }

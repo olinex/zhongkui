@@ -15,7 +15,8 @@
         </v-toolbar-title>
         <slot name="header-append" />
         <v-progress-circular v-if="loading" indeterminate size="20" />
-        <v-spacer />
+        <!-- 标题本身 flex-grow 即可占满剩余宽度并右推关闭按钮，无需 v-spacer：
+             spacer 会与标题平分空间，导致弹窗足够宽时副标题仍被省略尾部 -->
         <v-btn
           icon="mdi-close"
           variant="text"

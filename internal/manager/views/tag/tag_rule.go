@@ -89,10 +89,10 @@ func localizeInputFields(lc *i18n.Localizer, fields []tagengine.InputFieldMeta) 
 // 仅返回 dimension 取值本身（Value，即 snake_case 列名）；展示 label 由前端统一经
 // tagEventDimension 枚举类按 enum.tagEventDimension.<取值> 翻译（与详情列/通知模板一致），
 // 未命中时由前端回退展示取值。
-func localizeDimensionOptions(dims []string) []TagRuleModelDimensionOut {
+func localizeDimensionOptions(dims []tag.Dimension) []TagRuleModelDimensionOut {
 	out := make([]TagRuleModelDimensionOut, 0, len(dims))
 	for _, d := range dims {
-		out = append(out, TagRuleModelDimensionOut{Value: d})
+		out = append(out, TagRuleModelDimensionOut{Value: string(d)})
 	}
 	return out
 }
@@ -900,7 +900,7 @@ func errTagRuleRevealDenied(field string) *response.CodeError {
 // addedRevealFields 返回 next 中相对 previous 新增的字段（保持 next 顺序）。
 // previous 为规则落库时的既有声明，next 为按当前 Rego 源码重新提取的声明；
 // 差集即「本次新引入的解密读取」，是写入期唯一需要按操作人权限授权的部分：
-// 既有声明在当初写入时已授权，规则属于租户，不随编辑人变化重复校验。
+// 既有声明在写入时已授权，规则属于租户，不随编辑人变化重复校验。
 func addedRevealFields(previous, next []string) []string {
 	if len(previous) == 0 {
 		return next

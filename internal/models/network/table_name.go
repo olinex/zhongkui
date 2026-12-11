@@ -7,6 +7,11 @@ func (m *HttpTransport) TableName() string {
 	return "http_transports"
 }
 
+// TableName 返回 Http2Transport 对应的数据库表名。
+func (m *Http2Transport) TableName() string {
+	return "http2_transports"
+}
+
 // TableName 返回 NetworkStack 对应的数据库表名。
 func (m *NetworkStack) TableName() string {
 	return "network_stacks"

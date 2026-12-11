@@ -4,6 +4,7 @@
 
 ## Index
 
+- [Constants](<#constants>)
 - [func ParseExtraBody\(raw string\) \(map\[string\]any, error\)](<#ParseExtraBody>)
 - [func ParseJSONValue\(raw string\) \(any, error\)](<#ParseJSONValue>)
 - [func ProbeEmbeddingDimensions\(ctx context.Context, cfg ModelConfig\) \(int, error\)](<#ProbeEmbeddingDimensions>)
@@ -37,6 +38,19 @@
   - [func ParseModelKind\(value ModelKind\) \(ModelKind, error\)](<#ParseModelKind>)
 - [type TimeoutRetryPolicy](<#TimeoutRetryPolicy>)
 
+
+## Constants
+
+<a name="ThinkingModeOn"></a>
+
+```go
+const (
+    // ThinkingModeOn 表示请求模型开启思考过程。
+    ThinkingModeOn = "on"
+    // ThinkingModeOff 表示请求模型关闭思考过程。
+    ThinkingModeOff = "off"
+)
+```
 
 <a name="ParseExtraBody"></a>
 ## func [ParseExtraBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/model.go#L122>)

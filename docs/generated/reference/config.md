@@ -55,6 +55,20 @@
 | `api.tenant.queryName` | `string` | `tenant` | 携带租户标识的 URL 查询参数名称 |
 | `api.tenant.tenant` | `string` | `tenant` | 携带租户标识的 Cookie 名称 |
 | `api.trustedProxies` | `slice` | `[]` | 受信代理 IP / 网段列表，默认空表示不信任任何代理（ClientIP 退化为 TCP 对端地址），反向代理部署时须显式填入代理网段 |
+| `apitree.appendMergeInterval` | `uint64` | `100` | API 树学习时每追加多少条流量触发一次相似节点合并 |
+| `apitree.barrierTimeout` | `int64` | `1m` | 等待其他节点完成同一批次快照刷新的超时时间 |
+| `apitree.batchSize` | `int` | `10000` | API 识别学习与快照加载时的数据库批量读写条数 |
+| `apitree.childsThreshold` | `uint64` | `5` | API 树中子节点数量达到该值才触发类型识别与分组升格 |
+| `apitree.clearHitsThreshold` | `uint64` | `1` | API 树过期清理时保留节点的命中次数下限 |
+| `apitree.clearTimeout` | `int64` | `24h` | API 树过期清理的超时时间，超过该时间未命中的低频节点会被清理 |
+| `apitree.concentrationWeight` | `float64` | `0.4` | API 相似度计算中子节点值集中度的权重 |
+| `apitree.confidenceThreshold` | `float64` | `0.8` | API 相似度置信度阈值，相似度大于等于该值才判定为同一 API |
+| `apitree.dispersionWeight` | `float64` | `0.3` | API 相似度计算中子节点值离散度的权重 |
+| `apitree.hitsThreshold` | `uint64` | `2` | API 树合并阶段参与两两相似度比较的段节点命中次数下限 |
+| `apitree.lockJitter` | `int64` | `2s` | 抢快照刷新锁前的随机抖动上限，避免所有节点同时竞争同一把锁 |
+| `apitree.lockTtl` | `int64` | `30s` | 快照刷新分布式锁的租约时长，持锁节点崩溃后锁自动失效 |
+| `apitree.popularityWeight` | `float64` | `0.3` | API 相似度计算中子节点热度的权重 |
+| `apitree.refreshInterval` | `int64` | `5m` | 快照兜底轮询间隔，事件丢失时按该间隔对齐最新批次 |
 | `crypto.kms` | `struct` | `-` | KMS 主密钥获取配置（仅当 source 为 kms 时生效） |
 | `crypto.kms.command` | `slice` | `-` | 获取主密钥的外部命令（argv 形式，标准输出为主密钥明文，仅当 source 为 kms 时使用） |
 | `crypto.kms.timeout` | `int64` | `10s` | KMS 命令执行超时时间 |

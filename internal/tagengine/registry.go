@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"zhongkuisec.com/zhongkui/internal/models/network"
+	"zhongkuisec.com/zhongkui/internal/models/tag"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
@@ -32,10 +33,10 @@ var (
 type Target struct {
 	// Type 目标模型的零值实例（指针），用于计算类型键（如 *network.HttpTransport）
 	Type any
-	// Dimensions 该模型合法标签维度取值列表（snake_case 列名，对应
-	// tag_summings.dimension 的存储值，须与 ClickHouse 物化视图的展开列保持一致）。
+	// Dimensions 该模型合法标签维度取值列表（对应 tag_summings.dimension 的存储值，
+	// 须与 ClickHouse 物化视图的展开列保持一致）。
 	// 未登记任何维度的模型不参与标签维度统计，dimension 下拉不出选项。
-	Dimensions []string
+	Dimensions []tag.Dimension
 }
 
 // targets 可打标目标模型的静态注册清单，包初始化时构建索引。
@@ -47,9 +48,20 @@ type Target struct {
 var targets = []Target{
 	{
 		Type: &network.HttpTransport{},
-		Dimensions: []string{
-			"fpTcpClientSig",
-			"fpTcpServerSig",
+		Dimensions: []tag.Dimension{
+			tag.DimensionFPTcpClientSig,
+			tag.DimensionFPTcpServerSig,
+			tag.DimensionAPI,
+		},
+	},
+	{
+		// 明文 HTTP/2 流：维度展开与 h1 一致（客户端/服务端指纹签名 + API 路径模板），
+		// 对应 ClickHouse 物化视图 http2_transports_2_tag_summings_mv 的展开列。
+		Type: &network.Http2Transport{},
+		Dimensions: []tag.Dimension{
+			tag.DimensionFPTcpClientSig,
+			tag.DimensionFPTcpServerSig,
+			tag.DimensionAPI,
 		},
 	},
 }
@@ -136,32 +148,31 @@ func TargetInfo(typeKey string) (*Target, bool) {
 	return v.(*Target), true
 }
 
-// Dimensions 返回已注册模型合法标签维度取值列表（snake_case 列名，
-// 对应 tag_summings.dimension 的存储值），未注册模型返回 nil。
+// Dimensions 返回已注册模型合法标签维度取值列表，未注册模型返回 nil。
 // 供接口层作为 dimension 下拉选择的数据源，保证前后端维度配置同步。
-func Dimensions(typeKey string) []string {
+func Dimensions(typeKey string) []tag.Dimension {
 	if target, ok := TargetInfo(typeKey); ok {
 		return target.Dimensions
 	}
 	return nil
 }
 
-// AllDimensions 返回全部已注册目标模型的合法标签维度取值（snake_case 列名）的
-// 跨模型去重并集，按取值升序排序。供本包注册 tagEventDimension 枚举类条目
-// （见 enum.go，Key/Value 均取维度取值，数据库存储语义）与参数校验使用；维度展示 label 不在
-// 此输出，统一经 tagEventDimension 枚举类按 enum.tagEventDimension.<取值> 本地化。
-func AllDimensions() []string {
-	seen := make(map[string]struct{})
+// AllDimensions 返回全部已注册目标模型的合法标签维度取值的
+// 跨模型去重并集，按取值升序排序。供接口层参数校验使用；维度展示 label 不在
+// 此输出，统一经 tagEventDimension 枚举类按 enum.tagEventDimension.<取值> 本地化
+// （枚举类与维度常量同源，见 models/tag 的 Dimension）。
+func AllDimensions() []tag.Dimension {
+	seen := make(map[tag.Dimension]struct{})
 	for _, typeKey := range TypeKeys() {
 		for _, dim := range Dimensions(typeKey) {
 			seen[dim] = struct{}{}
 		}
 	}
-	dims := make([]string, 0, len(seen))
+	dims := make([]tag.Dimension, 0, len(seen))
 	for d := range seen {
 		dims = append(dims, d)
 	}
-	sort.Strings(dims)
+	sort.Slice(dims, func(i, j int) bool { return dims[i] < dims[j] })
 	return dims
 }
 

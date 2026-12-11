@@ -40,7 +40,7 @@ func TestDefaultContentSecurityPolicyIsStrict(t *testing.T) {
 }
 
 // TestDefaultCookieConfigIsHostOnly 守住令牌 Cookie 的默认作用域与 HttpOnly：
-// 令牌已改为 HttpOnly Cookie 单轨，Domain 写死开发域名或关闭 HttpOnly 都会直接削弱认证安全。
+// 令牌只经 HttpOnly Cookie 承载，Domain 写死开发域名或关闭 HttpOnly 都会直接削弱认证安全。
 func TestDefaultCookieConfigIsHostOnly(t *testing.T) {
 	cfg := &Config{}
 	if err := defaults.Set(cfg); err != nil {

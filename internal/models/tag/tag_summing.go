@@ -26,8 +26,8 @@ import (
 //
 // 表引擎特性:
 //   - 使用 SummingMergeTree 引擎，自动合并相同排序键的行并累加数值列
-//   - 按小时分区，便于数据过期管理和查询优化
-//   - 设置 72 小时 TTL，超期数据自动清理
+//   - 按天分区，30 天保留窗口下活跃分区数有界，避免小时分区带来的 part 膨胀
+//   - 设置 30 天 TTL，超期数据自动清理
 //   - 使用 DoubleDelta 编码压缩时间列，ZSTD(3) 压缩其他列
 type TagSumming struct {
 	network.TagsMeta

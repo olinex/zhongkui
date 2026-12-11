@@ -245,7 +245,7 @@ type Entry struct {
 ```
 
 <a name="Curated"></a>
-### func [Curated](<https://gitee.com/olinex/zhongkui/blob/master/internal/docs/registry.go#L836>)
+### func [Curated](<https://gitee.com/olinex/zhongkui/blob/master/internal/docs/registry.go#L851>)
 
 ```go
 func Curated() []Entry
@@ -254,7 +254,7 @@ func Curated() []Entry
 Curated 返回所有策展条目（SourceCurated）。
 
 <a name="Generated"></a>
-### func [Generated](<https://gitee.com/olinex/zhongkui/blob/master/internal/docs/registry.go#L824>)
+### func [Generated](<https://gitee.com/olinex/zhongkui/blob/master/internal/docs/registry.go#L839>)
 
 ```go
 func Generated() []Entry
@@ -272,7 +272,7 @@ func Registry() []Entry
 Registry 返回全部文档条目，是文档体系的唯一注册点。 每个包至多对应一个叙述档条目，避免相同知识内容被重复索引。
 
 <a name="KnowledgeDocument"></a>
-## type [KnowledgeDocument](<https://gitee.com/olinex/zhongkui/blob/master/internal/docs/schema.go#L490-L497>)
+## type [KnowledgeDocument](<https://gitee.com/olinex/zhongkui/blob/master/internal/docs/schema.go#L491-L498>)
 
 KnowledgeDocument 是一篇可入 RAG 的生成知识文档：Title 为同步与去重的稳定键，Content 为正文。
 
@@ -288,7 +288,7 @@ type KnowledgeDocument struct {
 ```
 
 <a name="SchemaKnowledgeDocuments"></a>
-### func [SchemaKnowledgeDocuments](<https://gitee.com/olinex/zhongkui/blob/master/internal/docs/schema.go#L502>)
+### func [SchemaKnowledgeDocuments](<https://gitee.com/olinex/zhongkui/blob/master/internal/docs/schema.go#L503>)
 
 ```go
 func SchemaKnowledgeDocuments(projectRoot string) ([]KnowledgeDocument, error)

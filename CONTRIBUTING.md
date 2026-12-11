@@ -94,7 +94,7 @@ scripts/gitflow.sh commit -t feat -s gitflow -m "新增提交助手" -y
 
 ## 6. 版本与发布
 
-版本号遵循 [语义化版本 2.0.0](https://semver.org/lang/zh-CN/)，首个发布版本为 `v1.0.0-alpha.1`，首个正式版本为 `v1.0.0`。
+版本号遵循 [语义化版本 2.0.0](https://semver.org/lang/zh-CN/)，首个发布版本为 `v0.1.0-alpha.1`，首个正式版本为 `v1.0.0`。
 
 ### 版本号格式
 

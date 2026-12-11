@@ -42,6 +42,19 @@ func computeStreamID(leftIP, rightIP []byte, leftPort, rightPort uint16) string 
 	return h.SumHex()
 }
 
+// TCPStreamID 依据客户端/服务端地址与端口计算双向一致的 TCP 流标识。
+// 与逐包表 PacketIPv4TCP / PacketIPv6TCP 的 tcp_stream_id 使用同一算法与同一 IP 字节口径
+// （IPv4 取 4 字节，IPv6 取 16 字节），使会话表可按流与逐包表直接关联。
+func TCPStreamID(clientIP, serverIP net.IP, clientPort, serverPort layers.TCPPort) string {
+	leftIP, rightIP := clientIP, serverIP
+	if leftV4, rightV4 := leftIP.To4(), rightIP.To4(); leftV4 != nil && rightV4 != nil {
+		leftIP, rightIP = leftV4, rightV4
+	} else {
+		leftIP, rightIP = leftIP.To16(), rightIP.To16()
+	}
+	return computeStreamID(leftIP, rightIP, uint16(clientPort), uint16(serverPort))
+}
+
 // TCPOption 表示TCP协议选项
 // TCP选项用于在TCP连接建立和通信过程中传递额外信息
 // 每个TCP选项包含类型、长度和数据三个部分

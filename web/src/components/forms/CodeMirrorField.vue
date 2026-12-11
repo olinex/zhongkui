@@ -129,7 +129,7 @@ function onFocusOut(event: FocusEvent): void {
   min-height: 0;
 }
 
-/* 多行编辑区：纵向排布，不再使用单行输入的垂直居中/flex-wrap 行为 */
+/* 多行编辑区：纵向排布，覆盖单行输入的垂直居中 / flex-wrap 行为 */
 .cm-field-shell :deep(.cm-field-input) {
   display: flex;
   flex-flow: column nowrap;

@@ -78,6 +78,7 @@ func TestPlaintextModelsSecureFieldsResolvableByJSONName(t *testing.T) {
 // 未注册模型 / 不可判定字段返回 ok=false（dry-run 侧据此 fail-closed 拒绝 crypto.reveal）。
 func TestFieldPermissionObject(t *testing.T) {
 	httpTransportKey := tagengine.MustTypeKey(&network.HttpTransport{})
+	http2TransportKey := tagengine.MustTypeKey(&network.Http2Transport{})
 	cases := []struct {
 		name    string
 		typeKey string
@@ -89,6 +90,9 @@ func TestFieldPermissionObject(t *testing.T) {
 		{"s3 字段 rspBody", httpTransportKey, "rspBody", "plaintext:s3:http-transport:rspBody", true},
 		{"crypto 字段 reqHdrCookie", httpTransportKey, "reqHdrCookie", "plaintext:crypto:http-transport:reqHdrCookie", true},
 		{"crypto 字段 reqHdrAuthorization", httpTransportKey, "reqHdrAuthorization", "plaintext:crypto:http-transport:reqHdrAuthorization", true},
+		{"h2 crypto 字段 reqHeaders", http2TransportKey, "reqHeaders", "plaintext:crypto:http2-transport:reqHeaders", true},
+		{"h2 crypto 字段 rspTrailers", http2TransportKey, "rspTrailers", "plaintext:crypto:http2-transport:rspTrailers", true},
+		{"h2 s3 字段 reqBody", http2TransportKey, "reqBody", "plaintext:s3:http2-transport:reqBody", true},
 		{"未注册模型类型键", "zhongkuisec.com/zhongkui/internal/models/unknown.Foo", "reqBody", "", false},
 		{"注册名不是类型键", "http-transport", "reqBody", "", false},
 		{"普通字段不可判定", httpTransportKey, "method", "", false},

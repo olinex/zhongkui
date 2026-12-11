@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/gopacket/gopacket/layers"
@@ -37,15 +38,24 @@ var _ AppProtocolDetector = (*HttpDetector)(nil)
 // 实现tcp.AppProtocolDetector接口，用于检测和提取TCP流中的HTTP协议数据
 // 该检测器负责识别HTTP请求和响应，解析HTTP协议头部，并构建完整的HTTP传输对象
 type HttpDetector struct {
-	// client S3 客户端，用于正文内容的存储与去重。
-	client *s3.S3Client
+	// client S3 客户端，用于正文内容的存储与去重；为空时跳过正文上传。
+	// 检测器在包初始化时注册、运行期只读，客户端由流水线启动阶段经 SetObjectClient 注入，
+	// 因此用原子指针保证注入与并发解析之间的可见性。
+	client atomic.Pointer[s3.S3Client]
 }
 
-// NewHttpDetector 创建 HTTP 协议检测器。
+// 包初始化注册时传 nil（此时尚无 S3 客户端）；流水线启动后会调用 SetObjectClient 注入真实客户端。
 func NewHttpDetector(client *s3.S3Client) *HttpDetector {
-	return &HttpDetector{
-		client: client,
-	}
+	d := &HttpDetector{}
+	d.SetObjectClient(client)
+	return d
+}
+
+// SetObjectClient 注入正文落库使用的 S3 客户端。
+// 探测器注册唯一且发生在包初始化，运行期只能通过本方法注入依赖，
+// 不得以重复注册的方式替换探测器实例；重复注入无副作用。
+func (s *HttpDetector) SetObjectClient(client *s3.S3Client) {
+	s.client.Store(client)
 }
 
 // isClient 判断给定的字节数据是否为HTTP客户端请求
@@ -283,7 +293,7 @@ func (s *HttpDetector) Build(
 	}
 	return NewHttpTransport(
 		ctx,
-		s.client,
+		s.client.Load(),
 		baseMeta,
 		streamMeta,
 		streamIndex,
@@ -434,16 +444,22 @@ func NewHttpTransport(
 	hBase.ServerPort = streamMeta.ServerPort
 	hBase.ServerISN = streamMeta.ServerISN
 	hBase.StreamIndex = streamIndex
+	// TCP 流标识与逐包表同算法，供会话记录按流回查逐包数据
+	hBase.TCPStreamID = n.TCPStreamID(streamMeta.ClientAddr, streamMeta.ServerAddr, streamMeta.ClientPort, streamMeta.ServerPort)
 	if streamMeta.ClientAddr.To4() != nil {
 		hBase.IPVersion = layers.IPProtocolIPv4
 	} else {
 		hBase.IPVersion = layers.IPProtocolIPv6
 	}
 	var uri *n.HttpURI
+	var responseLine *n.HttpResponseLine
 	var requestBody *n.HttpRequestBody
 	var requestHeaders *n.HttpRequestHeaders
 	var responseBody *n.HttpResponseBody
 	var responseHeaders *n.HttpResponseHeaders
+	// 宽表未覆盖的剩余头以加密 JSON 文本留存（可能含自定义凭据）；无请求/响应时保持空值
+	requestExtraHeaders := n.NewHttpRequestExtraHeaders(nil)
+	responseExtraHeaders := n.NewHttpResponseExtraHeaders(nil)
 	wg, ctx := errgroupx.WithContext(ctx)
 	wg.GoNamed("req-build", func() error {
 		if request != nil {
@@ -456,6 +472,7 @@ func NewHttpTransport(
 				return errors.WithStack(err)
 			}
 			requestHeaders = n.NewHttpRequestHeaders(request)
+			requestExtraHeaders = n.NewHttpRequestExtraHeaders(request.Header)
 			hBase.HttpVersion = request.Proto
 		}
 		return nil
@@ -466,6 +483,8 @@ func NewHttpTransport(
 			if err != nil {
 				return errors.WithStack(err)
 			}
+			responseLine = n.NewHttpResponseLine(response)
+			responseExtraHeaders = n.NewHttpResponseExtraHeaders(response.Header)
 		}
 		responseHeaders = n.NewHttpResponseHeaders(response)
 		return nil
@@ -475,6 +494,9 @@ func NewHttpTransport(
 	}
 	if uri == nil {
 		uri = &n.HttpURI{}
+	}
+	if responseLine == nil {
+		responseLine = &n.HttpResponseLine{}
 	}
 	if requestBody == nil {
 		requestBody = &n.HttpRequestBody{}
@@ -488,6 +510,7 @@ func NewHttpTransport(
 	if responseHeaders == nil {
 		responseHeaders = &n.HttpResponseHeaders{}
 	}
+	// 响应状态码随响应行落库（无响应时为 0）
 	tailer, err := buildTailer(ctx)
 	if err != nil {
 		return nil, errors.WithStack(err)
@@ -496,6 +519,19 @@ func NewHttpTransport(
 	tcpFP := buildTcpFingerprint(streamMeta)
 	// Http 指纹分析：使用 Extract 阶段捕获的原始头字节
 	httpFP := buildHttpFingerprint(streamMeta, request)
+	// 时序推导：由组包阶段记录的双向起止时间戳计算请求/响应耗时与 TTFB；
+	// 任一侧窗口无法定位到具体 TCP 包时标记为无效，避免把不可用样本写成 0ms。
+	timing := n.NewHttpTiming(
+		tailer.ClientStartTimestamp,
+		tailer.ClientEndTimestamp,
+		tailer.ServerStartTimestamp,
+		tailer.ServerEndTimestamp,
+		tailer.ClientValid && tailer.ServerValid,
+	)
+	// 客户端首字节时间缺失时回退到流起始时间，避免 DateTime64(6) 写入 Go 零值时间越界
+	if timing.RequestTimestamp.IsZero() {
+		timing.RequestTimestamp = streamMeta.Timestamp
+	}
 	transport = &n.HttpTransport{
 		// 行详情接口依赖非空的全局唯一 ID，构造时即生成，落库路径无需再补
 		RowMeta: n.RowMeta{
@@ -512,11 +548,17 @@ func NewHttpTransport(
 		TcpFingerprint:      tcpFP,
 		HttpBase:            hBase,
 		HttpURI:             *uri,
+		HttpResponseLine:    *responseLine,
+		HttpTiming:          timing,
 		HttpRequestBody:     *requestBody,
 		HttpRequestHeaders:  *requestHeaders,
 		HttpResponseBody:    *responseBody,
 		HttpResponseHeaders: *responseHeaders,
-		HttpFingerprint:     httpFP,
+		HttpExtraHeaders: n.HttpExtraHeaders{
+			ReqExtraHeaders: requestExtraHeaders,
+			RspExtraHeaders: responseExtraHeaders,
+		},
+		HttpFingerprint: httpFP,
 		AppTailer: n.AppTailer{
 			ClientConsumed:           tailer.ClientConsumed,
 			ClientStartPayloadOffset: tailer.ClientStartPayloadOffset,
@@ -532,3 +574,11 @@ func NewHttpTransport(
 	}
 	return transport, nil
 }
+
+// init 以缺省优先级注册 HTTP/1.x 探测器。
+// 注册点在包初始化阶段静态唯一，运行期只能注入依赖（见 SetObjectClient），不得重复注册。
+func init() {
+	RegisterAppProtocolDetector(AppHttp, NewHttpDetector(nil))
+}
+
+// NewHttpDetector 创建 HTTP 协议检测器，并以原子方式写入正文落库使用的 S3 客户端。

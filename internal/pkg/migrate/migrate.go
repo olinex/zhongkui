@@ -112,6 +112,12 @@ func NewMigratorFromDB(cfg *Config, db *sql.DB) (*Migrator, error) {
 
 func (m *Migrator) init() error {
 	goose.SetLogger(ptermGooseLogger{})
+	// goose 的版本表读写按方言生成 SQL：默认方言是 postgres，会沿用其
+	// `ORDER BY id DESC` 的读取方式；clickhouse 的版本表由本包手工创建（无自增 id），
+	// 若不下发方言，所有版本行的 id 恒为 0，goose 会误判当前版本为 0。
+	if err := goose.SetDialect(m.cfg.Driver); err != nil {
+		return errors.WithStack(err)
+	}
 	if m.cfg.Verbose {
 		goose.SetVerbose(true)
 	} else {
@@ -187,11 +193,19 @@ func (m *Migrator) UpTo(ctx context.Context, version int64) error {
 // Down 回滚最近一次已应用的迁移。
 func (m *Migrator) Down(ctx context.Context) error {
 	pterm.Warning.Println(translate.T("cli.migrate.down", map[string]any{"DB": m.cfg.Name}))
+	current, err := goose.GetDBVersionContext(ctx, m.db)
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	if current == 0 {
+		pterm.Warning.Println(translate.T("cli.migrate.down-no-current-version", map[string]any{"DB": m.cfg.Name}))
+		return nil
+	}
 	if err := goose.DownContext(ctx, m.db, m.cfg.MigrationsDir); err != nil {
-		// 数据库尚无已应用的迁移时，goose 返回 no current version found，属正常边界而非错误
+		// goose 对「版本号为 0」与「当前版本的文件不存在」都返回 ErrNoCurrentVersion，
+		// 需按当前版本区分：后者是版本表与迁移文件集不一致，必须显式报错而不是静默成功。
 		if errors.Is(err, goose.ErrNoCurrentVersion) {
-			pterm.Warning.Println(translate.T("cli.migrate.down-no-current-version", map[string]any{"DB": m.cfg.Name}))
-			return nil
+			return errors.Newf("migration file for current version %d not found, database version history is ahead of the embedded migrations", current)
 		}
 		return errors.WithStack(err)
 	}
@@ -201,11 +215,17 @@ func (m *Migrator) Down(ctx context.Context) error {
 // DownTo 回滚至指定版本（仅向下）。
 func (m *Migrator) DownTo(ctx context.Context, version int64) error {
 	pterm.Warning.Println(translate.T("cli.migrate.down-to", map[string]any{"DB": m.cfg.Name, "Version": version}))
+	current, err := goose.GetDBVersionContext(ctx, m.db)
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	if current == 0 {
+		pterm.Warning.Println(translate.T("cli.migrate.down-to-no-current-version", map[string]any{"DB": m.cfg.Name}))
+		return nil
+	}
 	if err := goose.DownToContext(ctx, m.db, m.cfg.MigrationsDir, version); err != nil {
-		// 数据库尚无已应用的迁移时，goose 返回 no current version found，属正常边界而非错误
 		if errors.Is(err, goose.ErrNoCurrentVersion) {
-			pterm.Warning.Println(translate.T("cli.migrate.down-to-no-current-version", map[string]any{"DB": m.cfg.Name}))
-			return nil
+			return errors.Newf("migration file for current version %d not found, database version history is ahead of the embedded migrations", current)
 		}
 		return errors.WithStack(err)
 	}

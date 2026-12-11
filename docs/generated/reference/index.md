@@ -34,12 +34,16 @@
 - [tools 参考](internal/ai/tools.md) — 来源 `zhongkuisec.com/zhongkui/internal/ai/tools`
 - [mcp 参考](internal/ai/tools/mcp.md) — 来源 `zhongkuisec.com/zhongkui/internal/ai/tools/mcp`
 - [turns 参考](internal/ai/turns.md) — 来源 `zhongkuisec.com/zhongkui/internal/ai/turns`
+- [http 参考](internal/apitree/http.md) — 来源 `zhongkuisec.com/zhongkui/internal/apitree/http`
+- [recognizer 参考](internal/apitree/recognizer.md) — 来源 `zhongkuisec.com/zhongkui/internal/apitree/recognizer`
 - [bench 参考](internal/benchmark/capture.md) — 来源 `zhongkuisec.com/zhongkui/internal/benchmark/capture`
 - [capture 参考](internal/capture.md) — 来源 `zhongkuisec.com/zhongkui/internal/capture`
+- [decrypt 参考](internal/capture/decrypt.md) — 来源 `zhongkuisec.com/zhongkui/internal/capture/decrypt`
 - [totel 参考](internal/capture/totel.md) — 来源 `zhongkuisec.com/zhongkui/internal/capture/totel`
 - [wire 参考](internal/capture/wire.md) — 来源 `zhongkuisec.com/zhongkui/internal/capture/wire`
 - [cmd 参考](internal/cmd.md) — 来源 `zhongkuisec.com/zhongkui/internal/cmd`
 - [datasource 参考](internal/datasource.md) — 来源 `zhongkuisec.com/zhongkui/internal/datasource`
+- [demo 参考](internal/demo.md) — 来源 `zhongkuisec.com/zhongkui/internal/demo`
 - [docs 参考](internal/docs.md) — 来源 `zhongkuisec.com/zhongkui/internal/docs`
 - [commentlint 参考](internal/lint/commentlint.md) — 来源 `zhongkuisec.com/zhongkui/internal/lint/commentlint`
 - [configcheck 参考](internal/lint/configcheck.md) — 来源 `zhongkuisec.com/zhongkui/internal/lint/configcheck`
@@ -130,6 +134,7 @@
 - [totel 参考](internal/reporter/totel.md) — 来源 `zhongkuisec.com/zhongkui/internal/reporter/totel`
 - [tagengine 参考](internal/tagengine.md) — 来源 `zhongkuisec.com/zhongkui/internal/tagengine`
 - [worker 参考](internal/worker.md) — 来源 `zhongkuisec.com/zhongkui/internal/worker`
+- [apitree 参考](internal/worker/handlers/apitree.md) — 来源 `zhongkuisec.com/zhongkui/internal/worker/handlers/apitree`
 - [base 参考](internal/worker/handlers/base.md) — 来源 `zhongkuisec.com/zhongkui/internal/worker/handlers/base`
 - [knowledge 参考](internal/worker/handlers/knowledge.md) — 来源 `zhongkuisec.com/zhongkui/internal/worker/handlers/knowledge`
 - [mail 参考](internal/worker/handlers/mail.md) — 来源 `zhongkuisec.com/zhongkui/internal/worker/handlers/mail`

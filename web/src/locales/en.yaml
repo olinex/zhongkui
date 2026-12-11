@@ -32,6 +32,9 @@ navbar:
     ipv4Tcp: IPv4 TCP
     ipv6Tcp: IPv6 TCP
     httpTransport: HTTP Transport
+    http2Transport: HTTP/2 Transport
+    apiAggregation: API Aggregation
+    fingerprint: Device Fingerprints
   tagEvent:
     self: Tag Events
     tagRule: Tag Rule
@@ -372,9 +375,6 @@ model:
       accessKeySecret: Access Key Secret
       domains: Domains
       tenants: Enforced Tenants
-    domain:
-      web: Management Web API
-      reporter: Capture Client Upload
   aiDocument:
     name: Knowledge Document
     field:
@@ -971,11 +971,25 @@ model:
       method: Request Method
       host: Host
       path: Path
+      # API recognition
+      api: API Path Template
+      apiID: API ID
+      apiConfidence: API Recognition Confidence
+      apiBatch: API Tree Batch
       clientIp: Client IP
       serverIp: Server IP
       clientPort: Client Port
       serverPort: Server Port
       httpVersion: HTTP Version
+      rspStatusCode: Response Status Code
+      rspStatusText: Response Status Text
+      rspHttpVersion: Response HTTP Version
+      requestTimestamp: Request Time
+      reqDurationMs: Request Duration (ms)
+      rspDurationMs: Response Duration (ms)
+      ttfbMs: Time To First Byte (ms)
+      durationMs: Transaction Duration (ms)
+      timingValid: Timing Valid
       reqBodyLength: Request Body Length
       rspBodyLength: Response Body Length
       # HTTP fingerprint
@@ -1055,6 +1069,16 @@ model:
       reqHdrContentLanguage: Request Header Content-Language
       reqHdrForwarded: Request Header Forwarded
       reqHdrVia: Request Header Via
+      reqHdrXForwardedFor: Request Header X-Forwarded-For
+      reqHdrXRealIp: Request Header X-Real-IP
+      reqHdrXForwardedProto: Request Header X-Forwarded-Proto
+      reqHdrXForwardedHost: Request Header X-Forwarded-Host
+      reqHdrXForwardedPort: Request Header X-Forwarded-Port
+      reqHdrXRequestId: Request Header X-Request-ID
+      reqHdrXCorrelationId: Request Header X-Correlation-ID
+      reqHdrTraceparent: Request Header Traceparent
+      reqHdrTracestate: Request Header Tracestate
+      reqHdrBaggage: Request Header Baggage
       reqHdrRange: Request Header Range
       reqHdrFrom: Request Header From
       reqHdrHost: Request Header Host
@@ -1089,12 +1113,16 @@ model:
       reqHdrSecChPrefersReducedTransparency: Request Header Sec-CH-Prefers-Reduced-Transparency
       reqHdrWantContentDigest: Request Header Want-Content-Digest
       reqHdrWantReprDigest: Request Header Want-Repr-Digest
+      reqHdrContentDigest: Request Header Content-Digest
+      reqHdrReprDigest: Request Header Repr-Digest
+      reqHdrDigest: Request Header Digest
       reqHdrUpgradeInsecureRequests: Request Header Upgrade-Insecure-Requests
       reqHdrDate: Request Header Date
       reqHdrLink: Request Header Link
       reqHdrUpgrade: Request Header Upgrade
       reqHdrPriority: Request Header Priority
       reqHdrAltUsed: Request Header Alt-Used
+      reqExtraHeaders: Request Headers (not covered by wide table)
       # Response headers
       rspHdrWwwAuthenticate: Response Header WWW-Authenticate
       rspHdrProxyAuthenticate: Response Header Proxy-Authenticate
@@ -1169,6 +1197,99 @@ model:
       rspHdrUpgrade: Response Header Upgrade
       rspHdrAltSvc: Response Header Alt-Svc
       rspHdrPriority: Response Header Priority
+      rspHdrXRequestId: Response Header X-Request-ID
+      rspHdrXCorrelationId: Response Header X-Correlation-ID
+      rspHdrTraceparent: Response Header Traceparent
+      rspHdrTracestate: Response Header Tracestate
+      rspHdrXCache: Response Header X-Cache
+      rspHdrCfRay: Response Header CF-Ray
+      rspHdrXRunTime: Response Header X-Runtime
+      rspHdrContentMd5: Response Header Content-MD5
+      rspExtraHeaders: Response Headers (not covered by wide table)
+  http2Transport:
+    name: HTTP/2 Transport
+    field:
+      id: ID
+      # Base audit columns
+      tenant: Tenant
+      timestamp: Capture Time
+      createdAt: Ingestion Time
+      sessionID: Session ID
+      traceID: Trace ID
+      capture: Capturer
+      version: Version
+      # Connection level
+      clientIp: Client IP
+      clientPort: Client Port
+      clientIsn: Client Initial Sequence Number
+      serverIp: Server IP
+      serverPort: Server Port
+      serverIsn: Server Initial Sequence Number
+      ipVersion: IP Version
+      tcpStreamID: TCP Stream ID
+      # Stream level
+      streamId: Stream ID
+      parentStreamId: Parent Stream ID
+      isPush: Server Push
+      weight: Priority Weight
+      exclusive: Exclusive
+      reqEndStream: Request Ended
+      rspEndStream: Response Ended
+      rstErrorCode: RST_STREAM Error Code
+      goawayLastStreamId: GOAWAY Last Stream ID
+      goawayErrorCode: GOAWAY Error Code
+      # Request
+      method: Request Method
+      scheme: Scheme
+      authority: Authority
+      path: Path
+      url: Request URL
+      queries: Query Parameters
+      fileExt: File Extension
+      reqHeaders: Request Headers
+      reqTrailers: Request Trailers
+      reqBody: Request Body
+      reqBodyHash: Request Body Hash
+      reqBodyLength: Request Body Length
+      reqBodySkipped: Request Body Skipped
+      # Response
+      rspStatusCode: Response Status Code
+      rspHeaders: Response Headers
+      rspTrailers: Response Trailers
+      rspBody: Response Body
+      rspBodyHash: Response Body Hash
+      rspBodyLength: Response Body Length
+      rspBodySkipped: Response Body Skipped
+      # Timing
+      reqStart: Request Start Time
+      reqEnd: Request End Time
+      rspStart: Response Start Time
+      rspEnd: Response End Time
+      reqDurationMs: Request Duration (ms)
+      rspDurationMs: Response Duration (ms)
+      ttfbMs: Time To First Byte (ms)
+      durationMs: Transaction Duration (ms)
+      timingValid: Timing Valid
+      # Frame statistics
+      frameCount: Total Frames
+      dataFrameCount: DATA Frames
+      headerBlockCount: Header Blocks
+      clientSettings: Client SETTINGS Summary
+      serverSettings: Server SETTINGS Summary
+      # API recognition
+      api: API Path Template
+      apiID: API ID
+      apiConfidence: API Recognition Confidence
+      apiBatch: API Tree Batch
+      # TCP fingerprint
+      fpTcpClientOs: Client OS Fingerprint
+      fpTcpClientOsQuality: Client OS Fingerprint Confidence
+      fpTcpClientSig: Client Fingerprint Signature
+      fpTcpServerOs: Server OS Fingerprint
+      fpTcpServerOsQuality: Server OS Fingerprint Confidence
+      fpTcpServerSig: Server Fingerprint Signature
+      fpTcpMtu: TCP MTU
+      tags: Tags
   networkStack:
     name: Network Stack
     field:
@@ -1439,6 +1560,29 @@ model:
         outgoing: Outgoing
         loopback: Loopback
         fastroute: Fastroute
+  apiMeta:
+    name: API Metadata
+    field:
+      id: ID
+      tenant: Tenant
+      protocol: Protocol
+      method: Method
+      api: API
+      hits: Hits
+      statusCodes: Status Codes
+      batch: Batch
+      createTime: Created At
+      lastHitTime: Last Hit At
+  apiNode:
+    name: API Tree
+  fingerprintSignature:
+    name: Fingerprint Signature
+    field:
+      item: Signature
+      protocol: Protocol
+      hits: Hits
+      firstSeen: First Seen
+      lastSeen: Last Seen
 chart:
   title:
     queueSize: Queue Size
@@ -1486,6 +1630,7 @@ action:
   reset: Reset
   create: Create
   update: Update
+  upload: Upload
   delete: Delete
   edit: Edit
   pinTop: Pin to Top
@@ -1543,6 +1688,8 @@ action:
   viewPlaintext: View Plaintext
   viewRecords: View Raw Records
   viewDetail: View Details
+  viewTransports: View HTTP Transports
+  tagStats: Tag Statistics
   viewStack: View Network Stack
   viewInput: View input
   fullscreen: Fullscreen edit
@@ -1600,6 +1747,125 @@ guide:
     valueDesc: Read a field of the SQL result row via rows[0].column
     aggregate: Aggregation
     aggregateDesc: Aggregate third-party data with COUNT(DISTINCT) / SUM / AVG
+# API aggregation page: API tree toolbar, empty state and node row copy
+apiAggregation:
+  treeRefresh: Refresh
+  treeEmpty: No API tree data
+  treeLoadFailed: Failed to load
+  nodeHits: Hits
+  nodeLastHit: Last Hit
+  nodeCreateTime: Created At
+  nodeDepth: Depth
+  # metrics statistic explanations: desc = plain-language meaning, formula = calculation
+  metrics:
+    hits:
+      desc: Total traffic hits on this node; higher values mean the API or path is visited more often.
+      formula: Hits = cumulative number of matched traffic records
+    childsCount:
+      desc: Number of direct children of this node; 0 means it is a leaf with no descendants.
+      formula: Direct children = count of immediate child nodes
+    variantDispersion:
+      desc: How much the node's values vary. Lower means the same values repeat; higher means values are more scattered. Name-set nodes can carry multiple names per request and may exceed 100%.
+      formula: Variant dispersion = distinct values ÷ hits
+    sample:
+      desc: Number of descendant nodes included in the statistics (all levels); larger samples are more reliable.
+      formula: Samples = total descendant nodes
+    popularityMean:
+      desc: Average traffic popularity of descendants; higher means the branch is visited more often.
+      formula: Avg. popularity = Σ(node depth × hits) ÷ samples
+    popularitySpread:
+      desc: How much descendant popularity differs; lower is more even, higher means only a few branches are hot.
+      formula: Popularity spread = popularity std ÷ avg. popularity
+    concentrationMean:
+      desc: Average value richness of descendants; higher means path or parameter values are more diverse.
+      formula: Avg. diversity = Σ(node depth × variants) ÷ samples
+    concentrationSpread:
+      desc: How much descendant value richness differs; lower is more consistent, higher means branches differ widely.
+      formula: Diversity spread = diversity std ÷ avg. diversity
+  # batch batch expand / collapse one level of the whole subtree from a tree row
+  batchExpand: Expand One Level
+  batchCollapse: Collapse One Level
+  batchLimitReached: Batch loading stopped at {limit} nodes; expand the remaining levels manually
+  # nodeKey display names for built-in collection nodes replacing __QUERIES__ / __REQ_HEADERS__ / __RSP_HEADERS__
+  nodeKey:
+    queries: Query Param Names
+    reqHeaders: Request Header Names
+    rspHeaders: Response Header Names
+  # detail right-side node detail drawer
+  detailTitle: Node Details
+  detailChildsCount: Direct Children
+  detailVariantDispersion: Variant Dispersion
+  detailParentID: Parent ID
+  # viewMeta button in the method node drawer: jump to the API metadata list
+  viewMeta: View API Metadata
+  # summary top summary cards: page-level statistics based on the API metadata head snapshot
+  summary:
+    title: API Aggregation Summary
+    hint: Counted from the API metadata head snapshot; active means hit within the last 24 hours
+    loadFailed: Failed to load summary
+    retry: Retry
+    totalApis: Total APIs
+    totalHits: Total Hits
+    avgHits: Avg. Hits
+    maxHits: Top API Hits
+    activeApis: Active APIs
+    methodsCovered: "{count} request methods covered"
+    avgHitsPerApi: "{count} hits per API on average"
+    maxHitsPerApi: "Top API {count} hits"
+    activeShare: "Share {pct}"
+  # tagStats API metadata tag statistics dialog: tag cloud + time-series heatmap
+  tagStats:
+    title: Tag Statistics
+    rangeLabel: Time Range
+    rangeHint: Tag statistics only keep the latest 30 days, and the span cannot exceed 30 days
+    rangeInvalid: Select a complete time range with the start earlier than the end
+    rangeTooLong: Time span cannot exceed {days} days
+    tagCloudTitle: Tag Cloud
+    topN: Top N
+    heatmapTitle: Tag Hit Heatmap
+    allTags: All Tags
+    total: "{count} hits"
+    empty: No tag hits in this time range
+    loadFailed: Failed to load
+    retry: Retry
+  # childStats child statistics block in the node detail drawer (readable summary of BIRCH cluster features)
+  childStats:
+    title: Descendant Statistics
+    sample: Samples
+    popularityMean: Avg. Popularity
+    popularitySpread: Popularity Spread
+    concentrationMean: Avg. Diversity
+    concentrationSpread: Diversity Spread
+    spreadUniform: Even
+    spreadBalanced: Fairly Even
+    spreadDispersed: Dispersed
+# Device fingerprint page: client / server fingerprint signature aggregation, summary cards
+# and the per-signature tag statistics dialog
+fingerprint:
+  # tab entries for the two dimensions
+  tab:
+    client: Client Fingerprint Signatures
+    server: Server Fingerprint Signatures
+  # summary top summary cards
+  summary:
+    title: Fingerprint Summary
+    hint: Only traffic that hit risk tags within the last 180 days is counted; both HTTP/1.x and HTTP/2 are included, and the same signature is counted separately per protocol
+    loadFailed: Failed to load summary
+    retry: Retry
+    totalSignatures: Total Signatures
+    totalHits: Total Hits
+    clientHits: Client Hits
+    serverHits: Server Hits
+    clientSignatures: "{count} client signatures"
+    serverSignatures: "{count} server signatures"
+    clientHitsCount: "{count} client hits"
+    serverHitsCount: "{count} server hits"
+    signaturesUnit: "{count} signatures"
+    share: "Share {ratio}"
+  # tagStats per-signature tag statistics dialog
+  tagStats:
+    title: Fingerprint Signature Tag Statistics
+    empty: No tag hits for this fingerprint signature within the selected range
 title:
   zk: Zhong Kui
   home: Home Page
@@ -1610,6 +1876,7 @@ title:
   err401: Error - 401
   featureUnavailable: Feature Unavailable
   userProfile: User Profile
+  avatar: Avatar
   profileInfo: Profile Info
   emailChange: Sign-in Email
   frontendConfigSync: Frontend Config Sync
@@ -1653,6 +1920,8 @@ title:
   taskEtl: ETL - Task
   traffic: Traffic Audit - List
   trafficDetail: Traffic Audit - Detail
+  apiAggregation: Traffic Audit - API Aggregation
+  fingerprint: Traffic Audit - Device Fingerprints
   dryRunTags: Tag Results
   dryRunRules: Rule Details
   dryRunRuleTags: Matched {count} tags
@@ -1995,6 +2264,9 @@ page:
 profile:
   pageSubtitle: Manage your account details, access keys and password security
   infoSubtitle: Update your nickname, then click "Update" to save
+  avatarSubtitle: You can upload a custom avatar; without one, a pattern generated from your user ID is shown
+  avatarHint: PNG / JPEG / WebP supported; the image is cropped to a centered square and compressed to within 256 KiB locally before upload
+  avatarFile: Avatar file
   emailSubtitle: Your sign-in email is a password-recovery credential; changing it requires your current password
   accessKeySubtitle: Access keys enable programmatic API access; keep them safe after creation
   tenantInvitationSubtitle: Redeem an invitation code to join another tenant without leaving your current account
@@ -2025,6 +2297,10 @@ notice:
   goodBye: Good Bye!
   profileUpdated: Profile updated successfully!
   emailChanged: Sign-in email updated successfully!
+  avatarUpdated: Avatar updated successfully!
+  avatarRemoved: Avatar removed!
+  avatarInvalidImage: Cannot read the selected image, please choose another one
+  avatarTooLarge: The image still exceeds the size limit after compression, please choose a smaller one
   passwordReset: Password reset successfully!
   frontendConfigSyncFailed: Frontend config sync failed, the last synced configuration has been restored
   missingParam: Missing a required parameter, cannot load the detail

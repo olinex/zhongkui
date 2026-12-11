@@ -100,36 +100,192 @@ m = (p.nsp == "*" || p.nsp == r.nsp) && \
 	SchemeHTTP  = "http"
 	SchemeHTTPS = "https"
 
-	// HTTP 请求头名
-	HdrHost                          = "Host"
+	// HTTP 头名（请求与响应共用同一份常量，拼写遵循 RFC 9110）。
+	// 同名头只声明一份（如 Content-Type、Cache-Control 在请求/响应两侧共用），
+	// 模型、检测器等消费方一律引用此处，避免头名字面量散落漂移。
+
+	// 认证 (Authentication)
+	HdrAuthorization      = "Authorization"
+	HdrProxyAuthorization = "Proxy-Authorization"
+	HdrWWWAuthenticate    = "WWW-Authenticate"
+	HdrProxyAuthenticate  = "Proxy-Authenticate"
+
+	// 缓存 (Caching)
+	HdrCacheControl  = "Cache-Control"
+	HdrAge           = "Age"
+	HdrClearSiteData = "Clear-Site-Data"
+	HdrExpires       = "Expires"
+	HdrNoVarySearch  = "No-Vary-Search"
+
+	// 条件请求 (Conditionals)
+	HdrIfMatch           = "If-Match"
+	HdrIfNoneMatch       = "If-None-Match"
+	HdrIfModifiedSince   = "If-Modified-Since"
+	HdrIfUnmodifiedSince = "If-Unmodified-Since"
+	HdrIfRange           = "If-Range"
+	HdrLastModified      = "Last-Modified"
+	HdrETag              = "ETag"
+	HdrVary              = "Vary"
+
+	// 连接管理 (Connection Management)
+	HdrConnection = "Connection"
+	HdrKeepAlive  = "Keep-Alive"
+
+	// 内容协商 (Content Negotiation)
+	HdrAccept         = "Accept"
+	HdrAcceptEncoding = "Accept-Encoding"
+	HdrAcceptLanguage = "Accept-Language"
+	HdrAcceptPatch    = "Accept-Patch"
+	HdrAcceptPost     = "Accept-Post"
+	HdrAcceptRanges   = "Accept-Ranges"
+	HdrAcceptCH       = "Accept-CH"
+	HdrCriticalCH     = "Critical-CH"
+
+	// 控制 (Control)
+	HdrExpect      = "Expect"
+	HdrMaxForwards = "Max-Forwards"
+
+	// Cookie
+	HdrCookie    = "Cookie"
+	HdrSetCookie = "Set-Cookie"
+
+	// CORS
 	HdrOrigin                        = "Origin"
-	HdrAccept                        = "Accept"
-	HdrAcceptEncoding                = "Accept-Encoding"
-	HdrAcceptLanguage                = "Accept-Language"
-	HdrTransferEncoding              = "Transfer-Encoding"
-	HdrConnection                    = "Connection"
-	HdrCookie                        = "Cookie"
-	HdrAuthorization                 = "Authorization"
-	HdrContentType                   = "Content-Type"
-	HdrContentLength                 = "Content-Length"
-	HdrContentDisposition            = "Content-Disposition"
-	HdrServer                        = "Server"
-	HdrSetCookie                     = "Set-Cookie"
-	HdrLocation                      = "Location"
-	HdrCacheControl                  = "Cache-Control"
-	HdrContentEncoding               = "Content-Encoding"
+	HdrAccessControlRequestHeaders   = "Access-Control-Request-Headers"
+	HdrAccessControlRequestMethod    = "Access-Control-Request-Method"
 	HdrAccessControlAllowCredentials = "Access-Control-Allow-Credentials"
 	HdrAccessControlAllowHeaders     = "Access-Control-Allow-Headers"
 	HdrAccessControlAllowMethods     = "Access-Control-Allow-Methods"
 	HdrAccessControlAllowOrigin      = "Access-Control-Allow-Origin"
-	HdrAccessControlRequestMethod    = "Access-Control-Request-Method"
-	HdrContentSecurityPolicy         = "Content-Security-Policy"
-	HdrPermissionsPolicy             = "Permissions-Policy"
-	HdrReferrerPolicy                = "Referrer-Policy"
-	HdrStrictTransportSecurity       = "Strict-Transport-Security"
-	HdrXContentTypeOptions           = "X-Content-Type-Options"
-	HdrXFrameOptions                 = "X-Frame-Options"
-	HdrXXssProtection                = "X-XSS-Protection"
+	HdrAccessControlExposeHeaders    = "Access-Control-Expose-Headers"
+	HdrAccessControlMaxAge           = "Access-Control-Max-Age"
+	HdrTimingAllowOrigin             = "Timing-Allow-Origin"
+
+	// 消息主体 (Message Body)
+	HdrContentType        = "Content-Type"
+	HdrContentLength      = "Content-Length"
+	HdrContentEncoding    = "Content-Encoding"
+	HdrContentLanguage    = "Content-Language"
+	HdrContentLocation    = "Content-Location"
+	HdrContentRange       = "Content-Range"
+	HdrContentMD5         = "Content-MD5"
+	HdrContentDisposition = "Content-Disposition"
+
+	// 代理 (Proxies)
+	HdrForwarded = "Forwarded"
+	HdrVia       = "Via"
+
+	// 代理链与追踪 (Proxy Chain & Tracing)
+	HdrXForwardedFor   = "X-Forwarded-For"
+	HdrXRealIP         = "X-Real-IP"
+	HdrXForwardedProto = "X-Forwarded-Proto"
+	HdrXForwardedHost  = "X-Forwarded-Host"
+	HdrXForwardedPort  = "X-Forwarded-Port"
+	HdrXRequestID      = "X-Request-ID"
+	HdrXCorrelationID  = "X-Correlation-ID"
+	HdrTraceparent     = "Traceparent"
+	HdrTracestate      = "Tracestate"
+	HdrBaggage         = "Baggage"
+
+	// 范围请求与请求上下文
+	HdrRange          = "Range"
+	HdrFrom           = "From"
+	HdrHost           = "Host"
+	HdrReferer        = "Referer"
+	HdrUserAgent      = "User-Agent"
+	HdrReferrerPolicy = "Referrer-Policy"
+
+	// 传输编码 (Transfer Coding)
+	HdrTE               = "TE"
+	HdrTransferEncoding = "Transfer-Encoding"
+	HdrTrailer          = "Trailer"
+
+	// WebSocket
+	HdrSecWebSocketKey        = "Sec-WebSocket-Key"
+	HdrSecWebSocketVersion    = "Sec-WebSocket-Version"
+	HdrSecWebSocketProtocol   = "Sec-WebSocket-Protocol"
+	HdrSecWebSocketExtensions = "Sec-WebSocket-Extensions"
+	HdrSecWebSocketAccept     = "Sec-WebSocket-Accept"
+
+	// Fetch 元数据 (Fetch Metadata)
+	HdrSecFetchSite                   = "Sec-Fetch-Site"
+	HdrSecFetchMode                   = "Sec-Fetch-Mode"
+	HdrSecFetchUser                   = "Sec-Fetch-User"
+	HdrSecFetchDest                   = "Sec-Fetch-Dest"
+	HdrSecPurpose                     = "Sec-Purpose"
+	HdrServiceWorkerNavigationPreload = "Service-Worker-Navigation-Preload"
+
+	// 客户端提示 (Client Hints)
+	HdrSecCHUA                         = "Sec-CH-UA"
+	HdrSecCHUAArch                     = "Sec-CH-UA-Arch"
+	HdrSecCHUABitness                  = "Sec-CH-UA-Bitness"
+	HdrSecCHUAFullVersion              = "Sec-CH-UA-Full-Version"
+	HdrSecCHUAFullVersionList          = "Sec-CH-UA-Full-Version-List"
+	HdrSecCHUAMobile                   = "Sec-CH-UA-Mobile"
+	HdrSecCHUAModel                    = "Sec-CH-UA-Model"
+	HdrSecCHUAPlatform                 = "Sec-CH-UA-Platform"
+	HdrSecCHUAPlatformVersion          = "Sec-CH-UA-Platform-Version"
+	HdrSecCHUAWoW64                    = "Sec-CH-UA-WoW64"
+	HdrSecCHPrefersColorScheme         = "Sec-CH-Prefers-Color-Scheme"
+	HdrSecCHPrefersReducedMotion       = "Sec-CH-Prefers-Reduced-Motion"
+	HdrSecCHPrefersReducedTransparency = "Sec-CH-Prefers-Reduced-Transparency"
+
+	// 摘要 (Digest)
+	HdrContentDigest     = "Content-Digest"
+	HdrReprDigest        = "Repr-Digest"
+	HdrWantContentDigest = "Want-Content-Digest"
+	HdrWantReprDigest    = "Want-Repr-Digest"
+	HdrDigest            = "Digest"
+
+	// 重定向 (Redirects)
+	HdrLocation = "Location"
+	HdrRefresh  = "Refresh"
+
+	// 响应上下文 (Response Context)
+	HdrAllow  = "Allow"
+	HdrServer = "Server"
+
+	// 安全 (Security)
+	HdrUpgradeInsecureRequests         = "Upgrade-Insecure-Requests"
+	HdrContentSecurityPolicy           = "Content-Security-Policy"
+	HdrContentSecurityPolicyReportOnly = "Content-Security-Policy-Report-Only"
+	HdrCrossOriginEmbedderPolicy       = "Cross-Origin-Embedder-Policy"
+	HdrCrossOriginOpenerPolicy         = "Cross-Origin-Opener-Policy"
+	HdrCrossOriginResourcePolicy       = "Cross-Origin-Resource-Policy"
+	HdrExpectCT                        = "Expect-CT"
+	HdrPermissionsPolicy               = "Permissions-Policy"
+	HdrStrictTransportSecurity         = "Strict-Transport-Security"
+	HdrXContentTypeOptions             = "X-Content-Type-Options"
+	HdrXFrameOptions                   = "X-Frame-Options"
+	HdrXPermittedCrossDomainPolicies   = "X-Permitted-Cross-Domain-Policies"
+	HdrXPoweredBy                      = "X-Powered-By"
+	HdrXXssProtection                  = "X-XSS-Protection"
+
+	// 服务器发送事件 / 归因报告 (Server-Sent Events & Attribution Reporting)
+	HdrReportingEndpoints                  = "Reporting-Endpoints"
+	HdrReportTo                            = "Report-To"
+	HdrAttributionReportingEligible        = "Attribution-Reporting-Eligible"
+	HdrAttributionReportingRegisterSource  = "Attribution-Reporting-Register-Source"
+	HdrAttributionReportingRegisterTrigger = "Attribution-Reporting-Register-Trigger"
+
+	// 追踪与运维 (Tracing & Operations)
+	HdrXCache   = "X-Cache"
+	HdrCFRay    = "CF-Ray"
+	HdrXRunTime = "X-Runtime"
+
+	// 其他 (Other)
+	HdrDate                 = "Date"
+	HdrLink                 = "Link"
+	HdrRetryAfter           = "Retry-After"
+	HdrServerTiming         = "Server-Timing"
+	HdrServiceWorker        = "Service-Worker"
+	HdrServiceWorkerAllowed = "Service-Worker-Allowed"
+	HdrSourceMap            = "SourceMap"
+	HdrUpgrade              = "Upgrade"
+	HdrAltSvc               = "Alt-Svc"
+	HdrAltUsed              = "Alt-Used"
+	HdrPriority             = "Priority"
+
 	// HdrXAccelBuffering 关闭 Nginx 对响应流的缓冲（SSE 推送需要）
 	HdrXAccelBuffering = "X-Accel-Buffering"
 )
@@ -157,6 +313,12 @@ const (
 	MediaTypeEventStream = "text/event-stream"
 	// MediaTypeOctetStream 二进制流媒体类型（未知格式或原始字节下载的回退）。
 	MediaTypeOctetStream = "application/octet-stream"
+	// MediaTypePNG PNG 图片媒体类型。
+	MediaTypePNG = "image/png"
+	// MediaTypeJPEG JPEG 图片媒体类型。
+	MediaTypeJPEG = "image/jpeg"
+	// MediaTypeWebP WebP 图片媒体类型。
+	MediaTypeWebP = "image/webp"
 )
 
 // 数据库名（database 配置节点名 / migration 归属统一标识）：核心库、原始库及其测试库。

@@ -63,9 +63,7 @@ func AllDomains() []string {
 // 出现未知领域时返回 ErrAccessKeyDomainInvalid。
 func ValidateDomains(domains []string) error {
 	for _, domain := range domains {
-		switch domain {
-		case DomainWeb, DomainReporter:
-		default:
+		if !slices.Contains(AllDomains(), domain) {
 			return ErrAccessKeyDomainInvalid
 		}
 	}

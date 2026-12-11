@@ -86,7 +86,20 @@ func orderByColumns(body string) []string {
 	return columns
 }
 
-// TestUpperPacketTablesLinkColumns 校验上层 6 张表已移除 eth_*，并完整声明 link_type 与 link_1～link_16
+// TestNoTLSColumns 守卫断言：001_init.sql 中不存在 tls_ 前缀的列。
+// 后端不生成 TLS 版本/套件/证书/SNI 等握手元数据字段，到达后端的未解密 TLS 流按策略丢弃，
+// 因此建表脚本不应出现任何 tls_ 列。
+func TestNoTLSColumns(t *testing.T) {
+	script, err := Migrations.ReadFile("001_init.sql")
+	if err != nil {
+		t.Fatalf("读取 001_init.sql 失败: %v", err)
+	}
+	if strings.Contains(strings.ToLower(string(script)), "tls_") {
+		t.Error("001_init.sql 不应包含 tls_ 前缀的列")
+	}
+}
+
+// TestUpperPacketTablesLinkColumns 校验上层 6 张表不含 eth_*，并完整声明 link_type 与 link_1～link_16
 func TestUpperPacketTablesLinkColumns(t *testing.T) {
 	tables := parseCreateTables(t)
 
@@ -208,6 +221,32 @@ func TestEthernetTableLinkColumns(t *testing.T) {
 	}
 	if !hasColumn(body, "link_type") {
 		t.Error("packet_ethernets 缺少 link_type 列")
+	}
+}
+
+// TestHttpApiMetaProtocolColumn 守卫历史批次表 http_api_meta 的协议隔离声明：
+// 协议是 API 身份的一部分，缺少 protocol 列会让同一路径模板的 h1/h2 元信息无法区分；
+// ORDER BY 以 protocol 开头，使按协议反查与协议内排序都走排序键前缀。
+func TestHttpApiMetaProtocolColumn(t *testing.T) {
+	tables := parseCreateTables(t)
+	body, ok := tables["http_api_meta"]
+	if !ok {
+		t.Fatal("缺少建表语句: http_api_meta")
+	}
+	if !hasColumn(body, "protocol") {
+		t.Error("http_api_meta 缺少 protocol 列：协议是 API 身份的一部分，不能与路径模板合并")
+	}
+	columns := orderByColumns(body)
+	// ORDER BY 写在一行时 orderByColumns 返回整行文本，按逗号再切一次得到排序列
+	fields := make([]string, 0, len(columns))
+	for _, column := range strings.Split(strings.Join(columns, ","), ",") {
+		if field := strings.TrimSpace(column); field != "" {
+			fields = append(fields, field)
+		}
+	}
+	want := []string{"protocol", "api", "method", "status_codes"}
+	if strings.Join(fields, ",") != strings.Join(want, ",") {
+		t.Errorf("http_api_meta 的 ORDER BY 应为 %v，实际为 %v", want, fields)
 	}
 }
 

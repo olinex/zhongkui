@@ -33,6 +33,6 @@
 | query | string | 是 | required,notBlank | - | - |
 | docIDs | []uint | - | - | - | - |
 | businessData | map[string]interface {} | - | - | - | - |
-| thinking | string | - | omitempty,oneof=on off | - | - |
+| thinking | string | - | omitempty,enum=thinkingMode | - | - |
 | slot | string | - | - | - | - |
 | skillID | uint | - | - | - | - |

@@ -2,24 +2,34 @@ package views
 
 import (
 	// 标准库
+	"strconv"
 	"testing"
 
 	// internal — 枚举归属包：blank import 触发各包 init() 的注册/条目派生，保证 enum.List()
 	// 覆盖全量枚举类；若某个归属包被移出本清单，其类会静默缺失，由下方空注册表断言拦截
 	_ "zhongkuisec.com/zhongkui/internal/ai"
 	_ "zhongkuisec.com/zhongkui/internal/ai/tools/mcp"
+	_ "zhongkuisec.com/zhongkui/internal/manager/config"
 	_ "zhongkuisec.com/zhongkui/internal/models/ai"
 	_ "zhongkuisec.com/zhongkui/internal/models/core"
 	_ "zhongkuisec.com/zhongkui/internal/models/network"
 	_ "zhongkuisec.com/zhongkui/internal/models/tag"
 	_ "zhongkuisec.com/zhongkui/internal/notify"
+	_ "zhongkuisec.com/zhongkui/internal/pkg/auth"
+	_ "zhongkuisec.com/zhongkui/internal/pkg/crypto/key"
 	_ "zhongkuisec.com/zhongkui/internal/pkg/docconv"
+	_ "zhongkuisec.com/zhongkui/internal/pkg/llm"
 	_ "zhongkuisec.com/zhongkui/internal/pkg/message"
+	_ "zhongkuisec.com/zhongkui/internal/pkg/pipeline"
+	_ "zhongkuisec.com/zhongkui/internal/pkg/redis"
 	_ "zhongkuisec.com/zhongkui/internal/pkg/sqlitevtab/vtab"
 	_ "zhongkuisec.com/zhongkui/internal/tagengine"
 	_ "zhongkuisec.com/zhongkui/internal/worker"
 
 	// internal — 被测依赖
+	// apitree/http 同时是 apiNodeType / apiValueType 的归属包（import 即触发其 init 注册），
+	// 其 MatchLabel 是 apiValueType 文案口径的单一来源。
+	apithttp "zhongkuisec.com/zhongkui/internal/apitree/http"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/enum"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
@@ -53,6 +63,33 @@ func TestEnumClassesHaveBilingualLabels(t *testing.T) {
 				if got := translate.L(&lang, key, nil); got == key {
 					t.Errorf("translate[%s] misses %q declared by enum class %q", lang.String(), key, class.Name)
 				}
+			}
+		}
+	}
+}
+
+// TestApiValueTypeLabelsFollowMatchLabel 守卫枚举类 apiValueType 的 label 与后端
+// MatchLabel 的标签输出逐字一致：前端展示的 "<int>" 必须与 API 路径模板串里的
+// "<int>" 同一种写法，否则同一棵树上的值类型会出现两套文案。
+func TestApiValueTypeLabelsFollowMatchLabel(t *testing.T) {
+	class, ok := enum.Get("apiValueType")
+	if !ok {
+		t.Fatal("枚举类 apiValueType 未注册")
+	}
+	if len(class.Entries) == 0 {
+		t.Fatal("枚举类 apiValueType 没有条目")
+	}
+	for _, entry := range class.Entries {
+		vtype, err := strconv.ParseInt(entry.Value, 10, 64)
+		if err != nil {
+			t.Errorf("枚举条目 %s 的 value %q 不是十进制数值: %v", entry.Key, entry.Value, err)
+			continue
+		}
+		want := apithttp.MatchLabel(vtype)
+		key := class.LabelKey(entry.Key)
+		for _, lang := range base.SupportLanguages {
+			if got := translate.L(&lang, key, nil); got != want {
+				t.Errorf("translate[%s] of %q = %q, want %q (backend MatchLabel)", lang.String(), key, got, want)
 			}
 		}
 	}

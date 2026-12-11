@@ -97,8 +97,8 @@ func SkillInputFieldsJSON(fields []SkillInputField) (datatypes.JSON, error) {
 }
 
 // SkillInputFieldType 是技能输入字段的类型标识：由用户填写，决定报告计划输入表单的控件
-// 形态与计划 inputValues 中允许承载的 JSON 值类型。取值集合与命令边界 inputFieldRule 的
-// oneof 规则保持一致。
+// 形态与计划 inputValues 中允许承载的 JSON 值类型。取值集合由 skillInputFieldType
+// 枚举类统一注册，请求与运行期命令边界均以 enum 规则校验。
 type SkillInputFieldType string
 
 // 技能输入字段类型常量。

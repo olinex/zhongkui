@@ -14,6 +14,9 @@
 - [func UserSelfAccessKeyRemove\(c \*gin.Context, deps views.Deps\)](<#UserSelfAccessKeyRemove>)
 - [func UserSelfAccessKeyUpdate\(c \*gin.Context, deps views.Deps\)](<#UserSelfAccessKeyUpdate>)
 - [func UserSelfAuthorizationInfoGet\(c \*gin.Context, deps views.Deps\)](<#UserSelfAuthorizationInfoGet>)
+- [func UserSelfAvatarGet\(c \*gin.Context, deps views.Deps\)](<#UserSelfAvatarGet>)
+- [func UserSelfAvatarRemove\(c \*gin.Context, deps views.Deps\)](<#UserSelfAvatarRemove>)
+- [func UserSelfAvatarUpload\(c \*gin.Context, deps views.Deps\)](<#UserSelfAvatarUpload>)
 - [func UserSelfEmailChange\(c \*gin.Context, deps views.Deps\)](<#UserSelfEmailChange>)
 - [func UserSelfFrontendConfigGet\(c \*gin.Context, deps views.Deps\)](<#UserSelfFrontendConfigGet>)
 - [func UserSelfFrontendConfigSync\(c \*gin.Context, deps views.Deps\)](<#UserSelfFrontendConfigSync>)
@@ -29,6 +32,7 @@
 - [type UserAccessKeyCreateIn](<#UserAccessKeyCreateIn>)
 - [type UserAccessKeyOut](<#UserAccessKeyOut>)
 - [type UserAccessKeyUpdateIn](<#UserAccessKeyUpdateIn>)
+- [type UserAvatarOut](<#UserAvatarOut>)
 - [type UserFrontendConfigOut](<#UserFrontendConfigOut>)
 - [type UserFrontendConfigSyncEnabledIn](<#UserFrontendConfigSyncEnabledIn>)
 - [type UserFrontendConfigSyncIn](<#UserFrontendConfigSyncIn>)
@@ -56,7 +60,7 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 RegisterRoutes 注册 /api/v1/user 用户接口路由。 用户相关接口，包括公共接口和个人接口。
 
 <a name="UserPasswordForgot"></a>
-## func [UserPasswordForgot](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L260>)
+## func [UserPasswordForgot](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L263>)
 
 ```go
 func UserPasswordForgot(c *gin.Context, deps views.Deps)
@@ -67,7 +71,7 @@ UserPasswordForgot 处理忘记密码申请请求 路由：POST /api/v1/user/pas
 防枚举与限流：为避免攻击者据响应差异批量验证「账号名↔邮箱」配对（撞库前的标准情报收集）， 无论账号是否存在、是否与邮箱匹配，一律返回同一成功响应，差异（未命中 / 落库失败 / 入队失败） 只写入服务端日志；同时对请求来源地址按配置限额做窗口限流（response.ErrTooManyRequests）。
 
 <a name="UserPasswordLogin"></a>
-## func [UserPasswordLogin](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L202>)
+## func [UserPasswordLogin](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L205>)
 
 ```go
 func UserPasswordLogin(c *gin.Context, deps views.Deps)
@@ -78,7 +82,7 @@ UserPasswordLogin 处理用户密码登录请求 路由：POST /api/v1/user/pass
 在校验口令之前先做双维度限流（来源地址 \+ 账号名）：登录失败响应本身就会暴露 「账号是否存在」的差异，若不限流，攻击者既能全速在线爆破单个账号，也能以固定口令 对撞库清单做凭证填充。两个维度任一超限即返回 429；Redis 故障时限流不可用， 此处选择放行并记告警——限流属纵深防御，不应因缓存故障让所有人都无法登录。
 
 <a name="UserPasswordResetByToken"></a>
-## func [UserPasswordResetByToken](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L351>)
+## func [UserPasswordResetByToken](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L354>)
 
 ```go
 func UserPasswordResetByToken(c *gin.Context, deps views.Deps)
@@ -87,7 +91,7 @@ func UserPasswordResetByToken(c *gin.Context, deps views.Deps)
 UserPasswordResetByToken 处理通过邮件链接令牌重置密码请求 路由：POST /api/v1/user/password/reset 功能：校验令牌存在、未使用且未过期，在同一事务中标记令牌已使用并更新用户密码。
 
 <a name="UserSelfAccessKeyCreate"></a>
-## func [UserSelfAccessKeyCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L743>)
+## func [UserSelfAccessKeyCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L747>)
 
 ```go
 func UserSelfAccessKeyCreate(c *gin.Context, deps views.Deps)
@@ -96,7 +100,7 @@ func UserSelfAccessKeyCreate(c *gin.Context, deps views.Deps)
 UserSelfAccessKeyCreate 创建访问密钥 路由：POST /api/v1/user/self/access\-key/create 功能：为用户创建新的访问密钥
 
 <a name="UserSelfAccessKeyEnabled"></a>
-## func [UserSelfAccessKeyEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L962>)
+## func [UserSelfAccessKeyEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L966>)
 
 ```go
 func UserSelfAccessKeyEnabled(enabled bool) views.HandlerFunc
@@ -112,7 +116,7 @@ POST /api/v1/user/self/access-key/:id/deactivate - 禁用
 功能：更新访问密钥的启用状态
 
 <a name="UserSelfAccessKeyListGet"></a>
-## func [UserSelfAccessKeyListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L686>)
+## func [UserSelfAccessKeyListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L690>)
 
 ```go
 func UserSelfAccessKeyListGet(c *gin.Context, deps views.Deps)
@@ -121,7 +125,7 @@ func UserSelfAccessKeyListGet(c *gin.Context, deps views.Deps)
 UserSelfAccessKeyListGet 获取用户访问密钥列表 路由：POST /api/v1/user/self/access\-key/list 功能：获取当前用户的所有访问密钥
 
 <a name="UserSelfAccessKeyRemove"></a>
-## func [UserSelfAccessKeyRemove](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L930>)
+## func [UserSelfAccessKeyRemove](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L934>)
 
 ```go
 func UserSelfAccessKeyRemove(c *gin.Context, deps views.Deps)
@@ -130,7 +134,7 @@ func UserSelfAccessKeyRemove(c *gin.Context, deps views.Deps)
 UserSelfAccessKeyRemove 删除访问密钥 路由：POST /api/v1/user/self/access\-key/:id/remove 功能：删除指定ID的访问密钥
 
 <a name="UserSelfAccessKeyUpdate"></a>
-## func [UserSelfAccessKeyUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L822>)
+## func [UserSelfAccessKeyUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L826>)
 
 ```go
 func UserSelfAccessKeyUpdate(c *gin.Context, deps views.Deps)
@@ -141,7 +145,7 @@ UserSelfAccessKeyUpdate 更新访问密钥的可用领域与生效租户 路由�
 领域决定凭据可用于哪些对外服务（管理端 Web API / 采集端上报），租户决定凭据能在哪些租户内使用。 认证侧每次请求都从数据库读取密钥与绑定，故更新后立即生效，无需清理缓存。查询与更新都以 user\_id 收敛， 他人的密钥一律按不存在处理，避免泄露密钥是否存在。
 
 <a name="UserSelfAuthorizationInfoGet"></a>
-## func [UserSelfAuthorizationInfoGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L588>)
+## func [UserSelfAuthorizationInfoGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L591>)
 
 ```go
 func UserSelfAuthorizationInfoGet(c *gin.Context, deps views.Deps)
@@ -149,8 +153,39 @@ func UserSelfAuthorizationInfoGet(c *gin.Context, deps views.Deps)
 
 UserSelfAuthorizationInfoGet 获取用户授权信息 路由：POST /api/v1/user/self/authorization\-info/get 功能：返回当前用户的成员关系（g 行）、所属用户组的权限策略（p 行）与可访问的租户。 前端 can\(obj, act\) 以当前租户对该结果执行 enforce，角色不参与鉴权故不下发。
 
+<a name="UserSelfAvatarGet"></a>
+## func [UserSelfAvatarGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/avatar.go#L150>)
+
+```go
+func UserSelfAvatarGet(c *gin.Context, deps views.Deps)
+```
+
+UserSelfAvatarGet 处理读取当前用户头像的请求 路由：POST /api/v1/user/self/avatar/get 响应：头像原始字节，Content\-Type 取落库时记录的类型；无头像返回 404。
+
+内容只经内存持有，且不做浏览器缓存协商：头像随版本变化，由 authorization\-info 的 avatarUpdatedAt 驱动前端重新拉取，故显式要求不缓存。
+
+<a name="UserSelfAvatarRemove"></a>
+## func [UserSelfAvatarRemove](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/avatar.go#L175>)
+
+```go
+func UserSelfAvatarRemove(c *gin.Context, deps views.Deps)
+```
+
+UserSelfAvatarRemove 处理移除当前用户头像的请求 路由：POST /api/v1/user/self/avatar/remove 幂等：无论此前是否有头像都返回成功，前端随后回退到本地生成的默认头像。
+
+<a name="UserSelfAvatarUpload"></a>
+## func [UserSelfAvatarUpload](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/avatar.go#L54>)
+
+```go
+func UserSelfAvatarUpload(c *gin.Context, deps views.Deps)
+```
+
+UserSelfAvatarUpload 处理当前用户上传自定义头像的请求 路由：POST /api/v1/user/self/avatar/upload 请求：multipart/form\-data，字段名 file，须为最后一个表单部分。
+
+校验顺序：请求体限流 → 流式解析表单 → 体积上限 → 内容嗅探 → PNG/JPEG 解码与边长校验。 落库按 user\_id 主键冲突覆盖，同一用户始终只有一行；任一校验失败都不写库。
+
 <a name="UserSelfEmailChange"></a>
-## func [UserSelfEmailChange](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L490>)
+## func [UserSelfEmailChange](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L493>)
 
 ```go
 func UserSelfEmailChange(c *gin.Context, deps views.Deps)
@@ -161,7 +196,7 @@ UserSelfEmailChange 处理用户自助变更登录邮箱的请求 路由：POST 
 与昵称不同，邮箱是「账号名 \+ 邮箱」找回密码流程的配对凭据：若只凭会话就能改绑， 持有被窃会话（含 XSS 窃取的令牌）的攻击者可以改邮箱后立即走找回流程设置新口令， 把临时入侵升级为永久接管。故本接口独立于资料更新，强制要求当前口令再认证。
 
 <a name="UserSelfFrontendConfigGet"></a>
-## func [UserSelfFrontendConfigGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L1014>)
+## func [UserSelfFrontendConfigGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L1018>)
 
 ```go
 func UserSelfFrontendConfigGet(c *gin.Context, deps views.Deps)
@@ -170,7 +205,7 @@ func UserSelfFrontendConfigGet(c *gin.Context, deps views.Deps)
 UserSelfFrontendConfigGet 获取当前用户的前端页面配置 路由：POST /api/v1/user/self/frontend\-config/get 功能：返回用户保存的配置内容、哈希、版本号与同步开关状态， 前端登录后据此恢复跨主机的页面配置
 
 <a name="UserSelfFrontendConfigSync"></a>
-## func [UserSelfFrontendConfigSync](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L1046>)
+## func [UserSelfFrontendConfigSync](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L1050>)
 
 ```go
 func UserSelfFrontendConfigSync(c *gin.Context, deps views.Deps)
@@ -184,7 +219,7 @@ UserSelfFrontendConfigSync 同步上传当前用户的前端页面配置 路由�
 响应：返回同步后的最新配置状态（哈希、版本号、配置内容）
 
 <a name="UserSelfFrontendConfigSyncEnabledSet"></a>
-## func [UserSelfFrontendConfigSyncEnabledSet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L1106>)
+## func [UserSelfFrontendConfigSyncEnabledSet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L1110>)
 
 ```go
 func UserSelfFrontendConfigSyncEnabledSet(c *gin.Context, deps views.Deps)
@@ -204,7 +239,7 @@ UserSelfInvitationRedeem 兑换租户邀请，把自己加入邀请指定的用�
 兑换是一次性动作：先以条件更新抢占邀请（used\_at 为空才成功），再写成员关系； 成员关系写入失败时回滚抢占，使邀请仍可重试。 兑换成功后把当前租户切到邀请所属租户，免去登录后还要手动切换。
 
 <a name="UserSelfJwtRefresh"></a>
-## func [UserSelfJwtRefresh](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L554>)
+## func [UserSelfJwtRefresh](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L557>)
 
 ```go
 func UserSelfJwtRefresh(c *gin.Context, deps views.Deps)
@@ -213,7 +248,7 @@ func UserSelfJwtRefresh(c *gin.Context, deps views.Deps)
 UserSelfJwtRefresh 处理JWT令牌刷新请求 路由：POST /api/v1/user/jwt/refresh（豁免强制认证与授权，用过期 access token 换发） 功能：刷新当前用户的JWT令牌
 
 <a name="UserSelfPasswordReset"></a>
-## func [UserSelfPasswordReset](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L398>)
+## func [UserSelfPasswordReset](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L401>)
 
 ```go
 func UserSelfPasswordReset(c *gin.Context, deps views.Deps)
@@ -222,7 +257,7 @@ func UserSelfPasswordReset(c *gin.Context, deps views.Deps)
 UserSelfPasswordReset 处理用户密码重置请求 路由：POST /api/v1/user/self/password/reset 功能：验证旧密码后更新为新密码
 
 <a name="UserSelfProfileChange"></a>
-## func [UserSelfProfileChange](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L439>)
+## func [UserSelfProfileChange](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L442>)
 
 ```go
 func UserSelfProfileChange(c *gin.Context, deps views.Deps)
@@ -244,7 +279,7 @@ UserSelfTenantSet 记录当前用户选择的租户。
 这是「登录后落在哪个租户」的服务端权威来源：前端每次切换租户时同步一次， 下次登录优先用它，从而避免落到一个没有权限的租户上逐个接口 403。 只接受用户本人可见（存在成员关系或持 "\*" 关系）且状态为 active 的租户。
 
 <a name="UserSignOut"></a>
-## func [UserSignOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L579>)
+## func [UserSignOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L582>)
 
 ```go
 func UserSignOut(c *gin.Context, deps views.Deps)
@@ -277,7 +312,7 @@ type AuthorizationInfoOut struct {
 ```
 
 <a name="AuthorizationUserOut"></a>
-## type [AuthorizationUserOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L140-L147>)
+## type [AuthorizationUserOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L140-L150>)
 
 AuthorizationUserOut 是授权信息里附带的当前用户基础信息。
 
@@ -289,6 +324,9 @@ type AuthorizationUserOut struct {
     NickleName string `json:"nickleName"`
     // Email 用户邮箱
     Email string `json:"email"`
+    // AvatarUpdatedAt 头像的更新时间：无头像时缺省，
+    // 前端以该字段判断是否需要再拉取 avatar/get 的头像字节
+    AvatarUpdatedAt *time.Time `json:"avatarUpdatedAt,omitempty"`
 }
 ```
 
@@ -299,9 +337,9 @@ UserAccessKeyCreateIn 定义创建访问密钥的输入结构体 包含访问密
 
 ```go
 type UserAccessKeyCreateIn struct {
-    Enabled     bool     `json:"enabled" default:"true"`                                   // 是否启用，默认为true
-    Description string   `json:"description" binding:"required,min=6,max=256"`             // 描述，必填，6-256个字符
-    Domains     []string `json:"domains" binding:"required,min=1,dive,oneof=web reporter"` // 可用领域，必填，至少一个，取值 web / reporter
+    Enabled     bool     `json:"enabled" default:"true"`                                     // 是否启用，默认为true
+    Description string   `json:"description" binding:"required,min=6,max=256"`               // 描述，必填，6-256个字符
+    Domains     []string `json:"domains" binding:"required,min=1,dive,enum=accessKeyDomain"` // 可用领域，必填，至少一个，取值 web / reporter
     // Tenants 生效的租户，必填至少一个：密钥只在这些租户内可用（最小权限上限）
     Tenants   []string   `json:"tenants" binding:"required,min=1,max=16,dive,min=1,max=32"`
     ExpiredAt *time.Time `json:"expiredAt" default:"-" binding:"omitempty,gtCurrentTime"` // 过期时间，可选，需晚于当前时间
@@ -309,7 +347,7 @@ type UserAccessKeyCreateIn struct {
 ```
 
 <a name="UserAccessKeyOut"></a>
-## type [UserAccessKeyOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L152-L162>)
+## type [UserAccessKeyOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L155-L165>)
 
 UserAccessKeyOut 定义访问密钥的输出结构体 继承BaseItemOut，包含访问密钥的详细信息 AccessKeySecret 仅在创建成功响应中返回一次明文，其余响应留空并由 omitempty 省略
 
@@ -335,14 +373,26 @@ UserAccessKeyUpdateIn 定义更新访问密钥的输入结构体。 允许调整
 ```go
 type UserAccessKeyUpdateIn struct {
     // Domains 可用领域，必填至少一个，取值 web / reporter
-    Domains []string `json:"domains" binding:"required,min=1,dive,oneof=web reporter"`
+    Domains []string `json:"domains" binding:"required,min=1,dive,enum=accessKeyDomain"`
     // Tenants 生效的租户，必填至少一个，整体替换原绑定
     Tenants []string `json:"tenants" binding:"required,min=1,max=16,dive,min=1,max=32"`
 }
 ```
 
+<a name="UserAvatarOut"></a>
+## type [UserAvatarOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/avatar.go#L43-L46>)
+
+UserAvatarOut 定义头像上传的输出结构体。 仅返回新的更新时间，前端据此判断已缓存的头像字节是否需要重新拉取。
+
+```go
+type UserAvatarOut struct {
+    // UpdatedAt 本次上传后的头像更新时间
+    UpdatedAt time.Time `json:"updatedAt"`
+}
+```
+
 <a name="UserFrontendConfigOut"></a>
-## type [UserFrontendConfigOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L166-L171>)
+## type [UserFrontendConfigOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L169-L174>)
 
 UserFrontendConfigOut 定义用户前端页面配置的输出结构体 用于查询/同步接口返回用户当前的配置内容与并发校验元数据
 
@@ -356,7 +406,7 @@ type UserFrontendConfigOut struct {
 ```
 
 <a name="UserFrontendConfigSyncEnabledIn"></a>
-## type [UserFrontendConfigSyncEnabledIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L183-L185>)
+## type [UserFrontendConfigSyncEnabledIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L186-L188>)
 
 UserFrontendConfigSyncEnabledIn 定义前端配置同步开关的输入结构体
 
@@ -367,7 +417,7 @@ type UserFrontendConfigSyncEnabledIn struct {
 ```
 
 <a name="UserFrontendConfigSyncIn"></a>
-## type [UserFrontendConfigSyncIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L176-L180>)
+## type [UserFrontendConfigSyncIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/user/user.go#L179-L183>)
 
 UserFrontendConfigSyncIn 定义前端配置同步上传的输入结构体 携带上一次同步的哈希与版本号，用于乐观锁并发校验： 任一不一致说明其他浏览器已抢先更新，后端拒绝本次写入
 

@@ -9,8 +9,8 @@
 # POST /admin/enum/get|list 按枚举类获取，出参 {key, value, label}）：
 #   - 取值空间固定的枚举（httpMethod / httpVersion / language / notificationSource /
 #     notificationRecordStatus / tagAlertStatus / templateScope / datasourceStruct /
-#     llmModelKind / llmSlot / llmToolSource / mcpTransport）：由取值空间的归属包就地声明
-#     （按类声明类型化取值常量或复用包内既有常量/清单，在包内 init 注册）；
+#     llmModelKind / llmSlot / llmToolSource / mcpTransport / apiNodeType / apiValueType）：
+#     由取值空间的归属包就地声明（按类声明类型化取值常量或复用包内既有常量/清单，在包内 init 注册）；
 #   - 取值空间取自业务注册表的枚举（channelType / notificationEvent / datasourceType /
 #     tagRuleModel / tagEventDimension）：由所属业务包（message / notify / vtab /
 #     tagengine）经 enum.RegisterSource 声明条目来源，读取时从业务注册表派生。
@@ -27,6 +27,12 @@
 # ---- 结构体字段枚举绑定（引用枚举注册表已注册的类名，meta 自省按此下发 enumType）----
 # typeName 必须与列表 OPTIONS 的 bodyOutput 结构体 reflect.Type.Name() 精确一致；
 # field 为 ListOut 结构体字段的 JSON 字段名，与 filterByFields.fieldName 保持一致。
+#
+# API 树节点类型与值类型（枚举类 apiNodeType / apiValueType，归属包 internal/apitree/http）
+# 不在此绑定：api-tree/children 的 bodyOutput 是 ApiTreeChildrenOut，节点字段位于其
+# children 嵌套切片元素 ApiTreeNodeOut 上，而 meta 自省只反射 bodyOutput 体层字段
+# （嵌套结构仅在接口知识文档中递归展开），绑定后 enumType 不会出现在 OPTIONS 元信息里。
+# 前端按符号名从枚举类 store 解析 nType / vType 的文案与颜色。
 
 [[enums]]
 typeName = "TagRuleListOut"
@@ -173,6 +179,8 @@ timeModule = true
 [[UserListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[UserListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -182,42 +190,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[UserListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[UserListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[UserListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[UserListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[UserListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[UserListGet.filterByFields]]
@@ -344,6 +352,8 @@ timeModule = true
 [[RbacPolicyTemplateListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[RbacPolicyTemplateListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -353,42 +363,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RbacPolicyTemplateListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RbacPolicyTemplateListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RbacPolicyTemplateListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RbacPolicyTemplateListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RbacPolicyTemplateListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RbacPolicyTemplateListGet.filterByFields]]
@@ -464,6 +474,8 @@ timeModule = true
 [[GroupListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[GroupListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -473,42 +485,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[GroupListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[GroupListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[GroupListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[GroupListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[GroupListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[GroupListGet.filterByFields]]
@@ -567,6 +579,8 @@ timeModule = true
 [[RoleListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[RoleListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -576,42 +590,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RoleListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RoleListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RoleListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RoleListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RoleListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[RoleListGet.filterByFields]]
@@ -669,6 +683,8 @@ column = "id"
 [[TenantListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[TenantListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -678,42 +694,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TenantListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TenantListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TenantListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TenantListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TenantListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TenantListGet.filterByFields]]
@@ -766,6 +782,8 @@ timeModule = true
 [[InvitationListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[InvitationListGet.orderByFields]]
 fieldName = "expiresAt"
@@ -775,42 +793,42 @@ column = "expires_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[InvitationListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[InvitationListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[InvitationListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[InvitationListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[InvitationListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[InvitationListGet.filterByFields]]
@@ -861,21 +879,21 @@ actions = [
 fieldName = "expiresAt"
 fieldType = "time.Time"
 column = "expires_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[InvitationListGet.filterByFields]]
 fieldName = "usedAt"
 fieldType = "time.Time"
 column = "used_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[InvitationListGet.filterByFields]]
 fieldName = "revokedAt"
 fieldType = "time.Time"
 column = "revoked_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[InvitationListGet.selectFields]]
@@ -914,6 +932,8 @@ column = "revoked_at"
 [[CapturerListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[CapturerListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -923,42 +943,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[CapturerListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[CapturerListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[CapturerListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[CapturerListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[CapturerListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[CapturerListGet.filterByFields]]
@@ -1034,6 +1054,8 @@ timeModule = true
 [[TagRuleListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[TagRuleListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -1043,42 +1065,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleListGet.filterByFields]]
@@ -1150,6 +1172,8 @@ timeModule = true
 [[TagRuleSampleListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[TagRuleSampleListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -1159,42 +1183,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleSampleListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleSampleListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleSampleListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleSampleListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleSampleListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagRuleSampleListGet.filterByFields]]
@@ -1255,6 +1279,8 @@ timeModule = true
 [[TagEventRuleListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[TagEventRuleListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -1264,42 +1290,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRuleListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRuleListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRuleListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRuleListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRuleListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRuleListGet.filterByFields]]
@@ -1374,6 +1400,8 @@ column = "enabled"
 [[Ipv4TcpListGet.orderByFields]]
 fieldName = "timestamp"
 column = "timestamp"
+# 列表缺省排序：timestamp 倒序
+default = -1
 
 [[Ipv4TcpListGet.filterByFields]]
 fieldName = "timestampFrom"
@@ -1394,7 +1422,6 @@ fieldName = "createdAtFrom"
 fieldType = "time.Time"
 column = "created_at"
 binding = "required"
-required = true
 actions = ["gte"]
 
 [[Ipv4TcpListGet.filterByFields]]
@@ -1402,7 +1429,6 @@ fieldName = "createdAtTo"
 fieldType = "time.Time"
 column = "created_at"
 binding = "required"
-required = true
 actions = ["lte"]
 
 [[Ipv4TcpListGet.filterByFields]]
@@ -1705,6 +1731,8 @@ column = "payload"
 [[Ipv6TcpListGet.orderByFields]]
 fieldName = "timestamp"
 column = "timestamp"
+# 列表缺省排序：timestamp 倒序
+default = -1
 
 [[Ipv6TcpListGet.filterByFields]]
 fieldName = "timestampFrom"
@@ -1725,7 +1753,6 @@ fieldName = "createdAtFrom"
 fieldType = "time.Time"
 column = "created_at"
 binding = "required"
-required = true
 actions = ["gte"]
 
 [[Ipv6TcpListGet.filterByFields]]
@@ -1733,7 +1760,6 @@ fieldName = "createdAtTo"
 fieldType = "time.Time"
 column = "created_at"
 binding = "required"
-required = true
 actions = ["lte"]
 
 [[Ipv6TcpListGet.filterByFields]]
@@ -2015,11 +2041,14 @@ column = "payload"
 
 # 原始流量审计 - HTTP 传输
 # 过滤字段：created_at 必填，timestamp 选填；租户由中间件从 X-Tenant 注入并作为基础过滤条件，
-# 不在搜索类型中暴露；可选 client/server IP 与端口、请求行/URI 与 HTTP 版本低基数字段。
+# 不在搜索类型中暴露；可选 client/server IP 与端口、请求行/URI 与 HTTP 版本低基数字段、
+# 响应状态码（rspStatusCode）与 TCP 流标识（tcpStreamID）。
 [HttpTransportListGet]
 [[HttpTransportListGet.orderByFields]]
 fieldName = "timestamp"
 column = "timestamp"
+# 列表缺省排序：timestamp 倒序
+default = -1
 
 [[HttpTransportListGet.filterByFields]]
 fieldName = "timestampFrom"
@@ -2040,7 +2069,6 @@ fieldName = "createdAtFrom"
 fieldType = "time.Time"
 column = "created_at"
 binding = "required"
-required = true
 actions = ["gte"]
 
 [[HttpTransportListGet.filterByFields]]
@@ -2048,7 +2076,6 @@ fieldName = "createdAtTo"
 fieldType = "time.Time"
 column = "created_at"
 binding = "required"
-required = true
 actions = ["lte"]
 
 [[HttpTransportListGet.filterByFields]]
@@ -2111,6 +2138,13 @@ binding = ""
 actions = ["eq"]
 
 [[HttpTransportListGet.filterByFields]]
+fieldName = "api"
+fieldType = "string"
+column = "api"
+binding = ""
+actions = ["eq"]
+
+[[HttpTransportListGet.filterByFields]]
 fieldName = "fileExt"
 fieldType = "string"
 column = "file_ext"
@@ -2121,6 +2155,20 @@ actions = ["eq"]
 fieldName = "httpVersion"
 fieldType = "string"
 column = "http_version"
+binding = ""
+actions = ["eq"]
+
+[[HttpTransportListGet.filterByFields]]
+fieldName = "rspStatusCode"
+fieldType = "uint16"
+column = "rsp_status_code"
+binding = ""
+actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
+
+[[HttpTransportListGet.filterByFields]]
+fieldName = "tcpStreamID"
+fieldType = "string"
+column = "tcp_stream_id"
 binding = ""
 actions = ["eq"]
 
@@ -2176,6 +2224,36 @@ column = "http_version"
 [[HttpTransportListGet.selectFields]]
 fieldName = "streamIndex"
 column = "stream_index"
+[[HttpTransportListGet.selectFields]]
+fieldName = "tcpStreamID"
+column = "tcp_stream_id"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspStatusCode"
+column = "rsp_status_code"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspStatusText"
+column = "rsp_status_text"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspHttpVersion"
+column = "rsp_http_version"
+[[HttpTransportListGet.selectFields]]
+fieldName = "requestTimestamp"
+column = "request_timestamp"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqDurationMs"
+column = "req_duration_ms"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspDurationMs"
+column = "rsp_duration_ms"
+[[HttpTransportListGet.selectFields]]
+fieldName = "ttfbMs"
+column = "ttfb_ms"
+[[HttpTransportListGet.selectFields]]
+fieldName = "durationMs"
+column = "duration_ms"
+[[HttpTransportListGet.selectFields]]
+fieldName = "timingValid"
+column = "timing_valid"
 [[HttpTransportListGet.selectFields]]
 fieldName = "fpTcpClientOs"
 column = "fp_tcp_client_os"
@@ -2408,6 +2486,15 @@ column = "req_hdr_want_content_digest"
 fieldName = "reqHdrWantReprDigest"
 column = "req_hdr_want_repr_digest"
 [[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrContentDigest"
+column = "req_hdr_content_digest"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrReprDigest"
+column = "req_hdr_repr_digest"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrDigest"
+column = "req_hdr_digest"
+[[HttpTransportListGet.selectFields]]
 fieldName = "reqHdrUpgradeInsecureRequests"
 column = "req_hdr_upgrade_insecure_requests"
 [[HttpTransportListGet.selectFields]]
@@ -2425,6 +2512,39 @@ column = "req_hdr_priority"
 [[HttpTransportListGet.selectFields]]
 fieldName = "reqHdrAltUsed"
 column = "req_hdr_alt_used"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqExtraHeaders"
+column = "req_extra_headers"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrXForwardedFor"
+column = "req_hdr_x_forwarded_for"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrXRealIp"
+column = "req_hdr_x_real_ip"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrXForwardedProto"
+column = "req_hdr_x_forwarded_proto"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrXForwardedHost"
+column = "req_hdr_x_forwarded_host"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrXForwardedPort"
+column = "req_hdr_x_forwarded_port"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrXRequestId"
+column = "req_hdr_x_request_id"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrXCorrelationId"
+column = "req_hdr_x_correlation_id"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrTraceparent"
+column = "req_hdr_traceparent"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrTracestate"
+column = "req_hdr_tracestate"
+[[HttpTransportListGet.selectFields]]
+fieldName = "reqHdrBaggage"
+column = "req_hdr_baggage"
 [[HttpTransportListGet.selectFields]]
 fieldName = "rspBody"
 column = "rsp_body"
@@ -2654,6 +2774,33 @@ column = "rsp_hdr_alt_svc"
 fieldName = "rspHdrPriority"
 column = "rsp_hdr_priority"
 [[HttpTransportListGet.selectFields]]
+fieldName = "rspHdrXRequestId"
+column = "rsp_hdr_x_request_id"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspHdrXCorrelationId"
+column = "rsp_hdr_x_correlation_id"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspHdrTraceparent"
+column = "rsp_hdr_traceparent"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspHdrTracestate"
+column = "rsp_hdr_tracestate"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspHdrXCache"
+column = "rsp_hdr_x_cache"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspHdrCfRay"
+column = "rsp_hdr_cf_ray"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspHdrXRunTime"
+column = "rsp_hdr_x_run_time"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspHdrContentMd5"
+column = "rsp_hdr_content_md5"
+[[HttpTransportListGet.selectFields]]
+fieldName = "rspExtraHeaders"
+column = "rsp_extra_headers"
+[[HttpTransportListGet.selectFields]]
 fieldName = "fpHttpBrowser"
 column = "fp_http_browser"
 [[HttpTransportListGet.selectFields]]
@@ -2671,6 +2818,18 @@ column = "fp_http_language"
 [[HttpTransportListGet.selectFields]]
 fieldName = "fpDeviceGuess"
 column = "fp_device_guess"
+[[HttpTransportListGet.selectFields]]
+fieldName = "apiID"
+column = "api_id"
+[[HttpTransportListGet.selectFields]]
+fieldName = "api"
+column = "api"
+[[HttpTransportListGet.selectFields]]
+fieldName = "apiConfidence"
+column = "api_confidence"
+[[HttpTransportListGet.selectFields]]
+fieldName = "apiBatch"
+column = "api_batch"
 [[HttpTransportListGet.selectFields]]
 fieldName = "clientConsumed"
 column = "client_consumed"
@@ -2704,6 +2863,352 @@ column = "server_end_timestamp"
 [[HttpTransportListGet.selectFields]]
 fieldName = "tags"
 column = "tags"
+# Http2TransportListGet
+
+
+# 原始流量审计 - 明文 HTTP/2（h2c）流
+# 过滤字段：created_at 必填，timestamp 选填；租户由中间件从 X-Tenant 注入并作为基础过滤条件，
+# 不在搜索类型中暴露；可选 client/server IP 与端口、方法（:method）、权威（:authority）、
+# 路径与 API 模板、扩展名、响应状态码与 TCP 流标识。
+# 投影白名单与 Out JSON 键集合一一对应：头/尾为加密字段（kind=crypto），settings 为明文 JSON（kind=json）。
+[Http2TransportListGet]
+[[Http2TransportListGet.orderByFields]]
+fieldName = "timestamp"
+column = "timestamp"
+# 列表缺省排序：timestamp 倒序
+default = -1
+
+[[Http2TransportListGet.filterByFields]]
+fieldName = "timestampFrom"
+fieldType = "time.Time"
+column = "timestamp"
+binding = ""
+actions = ["gte"]
+
+[[Http2TransportListGet.filterByFields]]
+fieldName = "timestampTo"
+fieldType = "time.Time"
+column = "timestamp"
+binding = ""
+actions = ["lte"]
+
+[[Http2TransportListGet.filterByFields]]
+fieldName = "createdAtFrom"
+fieldType = "time.Time"
+column = "created_at"
+binding = "required"
+actions = ["gte"]
+
+[[Http2TransportListGet.filterByFields]]
+fieldName = "createdAtTo"
+fieldType = "time.Time"
+column = "created_at"
+binding = "required"
+actions = ["lte"]
+
+[[Http2TransportListGet.filterByFields]]
+fieldName = "sessionID"
+fieldType = "serializer.HexUUID"
+column = "session_id"
+binding = ""
+actions = ["eq", "neq"]
+
+[[Http2TransportListGet.filterByFields]]
+fieldName = "clientIp"
+fieldType = "serializer.IPAddr"
+column = "client_ip"
+binding = ""
+actions = ["eq", "neq"]
+textValue = true
+
+[[Http2TransportListGet.filterByFields]]
+fieldName = "serverIp"
+fieldType = "serializer.IPAddr"
+column = "server_ip"
+binding = ""
+actions = ["eq", "neq"]
+textValue = true
+
+[[Http2TransportListGet.filterByFields]]
+fieldName = "clientPort"
+fieldType = "uint16"
+column = "client_port"
+binding = ""
+actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
+
+[[Http2TransportListGet.filterByFields]]
+fieldName = "serverPort"
+fieldType = "uint16"
+column = "server_port"
+binding = ""
+actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
+
+[[Http2TransportListGet.filterByFields]]
+fieldName = "method"
+fieldType = "string"
+column = "method"
+binding = ""
+actions = ["eq"]
+
+[[Http2TransportListGet.filterByFields]]
+fieldName = "authority"
+fieldType = "string"
+column = "authority"
+binding = ""
+actions = ["eq"]
+
+[[Http2TransportListGet.filterByFields]]
+fieldName = "path"
+fieldType = "string"
+column = "path"
+binding = ""
+actions = ["eq"]
+
+[[Http2TransportListGet.filterByFields]]
+fieldName = "api"
+fieldType = "string"
+column = "api"
+binding = ""
+actions = ["eq"]
+
+[[Http2TransportListGet.filterByFields]]
+fieldName = "fileExt"
+fieldType = "string"
+column = "file_ext"
+binding = ""
+actions = ["eq"]
+
+[[Http2TransportListGet.filterByFields]]
+fieldName = "rspStatusCode"
+fieldType = "uint16"
+column = "rsp_status_code"
+binding = ""
+actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
+
+[[Http2TransportListGet.filterByFields]]
+fieldName = "tcpStreamID"
+fieldType = "string"
+column = "tcp_stream_id"
+binding = ""
+actions = ["eq"]
+
+
+[[Http2TransportListGet.selectFields]]
+fieldName = "id"
+column = "id"
+[[Http2TransportListGet.selectFields]]
+fieldName = "tenant"
+column = "tenant"
+[[Http2TransportListGet.selectFields]]
+fieldName = "capture"
+column = "capture"
+[[Http2TransportListGet.selectFields]]
+fieldName = "version"
+column = "version"
+[[Http2TransportListGet.selectFields]]
+fieldName = "sessionID"
+column = "session_id"
+[[Http2TransportListGet.selectFields]]
+fieldName = "timestamp"
+column = "timestamp"
+[[Http2TransportListGet.selectFields]]
+fieldName = "createdAt"
+column = "created_at"
+[[Http2TransportListGet.selectFields]]
+fieldName = "traceID"
+column = "trace_id"
+[[Http2TransportListGet.selectFields]]
+fieldName = "clientIp"
+column = "client_ip"
+[[Http2TransportListGet.selectFields]]
+fieldName = "clientPort"
+column = "client_port"
+[[Http2TransportListGet.selectFields]]
+fieldName = "clientIsn"
+column = "client_isn"
+[[Http2TransportListGet.selectFields]]
+fieldName = "serverIp"
+column = "server_ip"
+[[Http2TransportListGet.selectFields]]
+fieldName = "serverPort"
+column = "server_port"
+[[Http2TransportListGet.selectFields]]
+fieldName = "serverIsn"
+column = "server_isn"
+[[Http2TransportListGet.selectFields]]
+fieldName = "ipVersion"
+column = "ip_version"
+[[Http2TransportListGet.selectFields]]
+fieldName = "tcpStreamID"
+column = "tcp_stream_id"
+[[Http2TransportListGet.selectFields]]
+fieldName = "streamId"
+column = "stream_id"
+[[Http2TransportListGet.selectFields]]
+fieldName = "parentStreamId"
+column = "parent_stream_id"
+[[Http2TransportListGet.selectFields]]
+fieldName = "isPush"
+column = "is_push"
+[[Http2TransportListGet.selectFields]]
+fieldName = "weight"
+column = "weight"
+[[Http2TransportListGet.selectFields]]
+fieldName = "exclusive"
+column = "exclusive"
+[[Http2TransportListGet.selectFields]]
+fieldName = "reqEndStream"
+column = "req_end_stream"
+[[Http2TransportListGet.selectFields]]
+fieldName = "rspEndStream"
+column = "rsp_end_stream"
+[[Http2TransportListGet.selectFields]]
+fieldName = "rstErrorCode"
+column = "rst_error_code"
+[[Http2TransportListGet.selectFields]]
+fieldName = "goawayLastStreamId"
+column = "goaway_last_stream_id"
+[[Http2TransportListGet.selectFields]]
+fieldName = "goawayErrorCode"
+column = "goaway_error_code"
+[[Http2TransportListGet.selectFields]]
+fieldName = "method"
+column = "method"
+[[Http2TransportListGet.selectFields]]
+fieldName = "scheme"
+column = "scheme"
+[[Http2TransportListGet.selectFields]]
+fieldName = "authority"
+column = "authority"
+[[Http2TransportListGet.selectFields]]
+fieldName = "path"
+column = "path"
+[[Http2TransportListGet.selectFields]]
+fieldName = "url"
+column = "url"
+[[Http2TransportListGet.selectFields]]
+fieldName = "queries"
+column = "queries"
+[[Http2TransportListGet.selectFields]]
+fieldName = "fileExt"
+column = "file_ext"
+[[Http2TransportListGet.selectFields]]
+fieldName = "reqHeaders"
+column = "req_headers"
+[[Http2TransportListGet.selectFields]]
+fieldName = "reqTrailers"
+column = "req_trailers"
+[[Http2TransportListGet.selectFields]]
+fieldName = "reqBody"
+column = "req_body"
+[[Http2TransportListGet.selectFields]]
+fieldName = "reqBodyHash"
+column = "req_body_hash"
+[[Http2TransportListGet.selectFields]]
+fieldName = "reqBodyLength"
+column = "req_body_length"
+[[Http2TransportListGet.selectFields]]
+fieldName = "reqBodySkipped"
+column = "req_body_skipped"
+[[Http2TransportListGet.selectFields]]
+fieldName = "rspStatusCode"
+column = "rsp_status_code"
+[[Http2TransportListGet.selectFields]]
+fieldName = "rspHeaders"
+column = "rsp_headers"
+[[Http2TransportListGet.selectFields]]
+fieldName = "rspTrailers"
+column = "rsp_trailers"
+[[Http2TransportListGet.selectFields]]
+fieldName = "rspBody"
+column = "rsp_body"
+[[Http2TransportListGet.selectFields]]
+fieldName = "rspBodyHash"
+column = "rsp_body_hash"
+[[Http2TransportListGet.selectFields]]
+fieldName = "rspBodyLength"
+column = "rsp_body_length"
+[[Http2TransportListGet.selectFields]]
+fieldName = "rspBodySkipped"
+column = "rsp_body_skipped"
+[[Http2TransportListGet.selectFields]]
+fieldName = "reqStart"
+column = "req_start"
+[[Http2TransportListGet.selectFields]]
+fieldName = "reqEnd"
+column = "req_end"
+[[Http2TransportListGet.selectFields]]
+fieldName = "rspStart"
+column = "rsp_start"
+[[Http2TransportListGet.selectFields]]
+fieldName = "rspEnd"
+column = "rsp_end"
+[[Http2TransportListGet.selectFields]]
+fieldName = "reqDurationMs"
+column = "req_duration_ms"
+[[Http2TransportListGet.selectFields]]
+fieldName = "rspDurationMs"
+column = "rsp_duration_ms"
+[[Http2TransportListGet.selectFields]]
+fieldName = "ttfbMs"
+column = "ttfb_ms"
+[[Http2TransportListGet.selectFields]]
+fieldName = "durationMs"
+column = "duration_ms"
+[[Http2TransportListGet.selectFields]]
+fieldName = "timingValid"
+column = "timing_valid"
+[[Http2TransportListGet.selectFields]]
+fieldName = "frameCount"
+column = "frame_count"
+[[Http2TransportListGet.selectFields]]
+fieldName = "dataFrameCount"
+column = "data_frame_count"
+[[Http2TransportListGet.selectFields]]
+fieldName = "headerBlockCount"
+column = "header_block_count"
+[[Http2TransportListGet.selectFields]]
+fieldName = "clientSettings"
+column = "client_settings"
+[[Http2TransportListGet.selectFields]]
+fieldName = "serverSettings"
+column = "server_settings"
+[[Http2TransportListGet.selectFields]]
+fieldName = "apiID"
+column = "api_id"
+[[Http2TransportListGet.selectFields]]
+fieldName = "api"
+column = "api"
+[[Http2TransportListGet.selectFields]]
+fieldName = "apiConfidence"
+column = "api_confidence"
+[[Http2TransportListGet.selectFields]]
+fieldName = "apiBatch"
+column = "api_batch"
+[[Http2TransportListGet.selectFields]]
+fieldName = "fpTcpClientOs"
+column = "fp_tcp_client_os"
+[[Http2TransportListGet.selectFields]]
+fieldName = "fpTcpClientOsQuality"
+column = "fp_tcp_client_os_quality"
+[[Http2TransportListGet.selectFields]]
+fieldName = "fpTcpClientSig"
+column = "fp_tcp_client_sig"
+[[Http2TransportListGet.selectFields]]
+fieldName = "fpTcpServerOs"
+column = "fp_tcp_server_os"
+[[Http2TransportListGet.selectFields]]
+fieldName = "fpTcpServerOsQuality"
+column = "fp_tcp_server_os_quality"
+[[Http2TransportListGet.selectFields]]
+fieldName = "fpTcpServerSig"
+column = "fp_tcp_server_sig"
+[[Http2TransportListGet.selectFields]]
+fieldName = "fpTcpMtu"
+column = "fp_tcp_mtu"
+[[Http2TransportListGet.selectFields]]
+fieldName = "tags"
+column = "tags"
 # NetworkStackListGet
 
 
@@ -2714,10 +3219,14 @@ column = "tags"
 [[NetworkStackListGet.orderByFields]]
 fieldName = "timestamp"
 column = "timestamp"
+# 列表缺省排序：timestamp 升序（优先级 1，栈按采集时间还原）
+default = 1
 
 [[NetworkStackListGet.orderByFields]]
 fieldName = "seq"
 column = "seq"
+# 列表缺省排序：seq 升序（优先级 2，同一时刻按帧序还原）
+default = 2
 
 [[NetworkStackListGet.orderByFields]]
 fieldName = "cli2Srv"
@@ -2726,6 +3235,8 @@ column = "cli_2_srv"
 [[NetworkStackListGet.orderByFields]]
 fieldName = "level"
 column = "level"
+# 列表缺省排序：level 升序（优先级 3，同帧序内按协议层自外向内还原）
+default = 3
 
 [[NetworkStackListGet.orderByFields]]
 fieldName = "proto"
@@ -2750,7 +3261,6 @@ fieldName = "createdAtFrom"
 fieldType = "time.Time"
 column = "created_at"
 binding = "required"
-required = true
 actions = ["gte"]
 
 [[NetworkStackListGet.filterByFields]]
@@ -2758,7 +3268,6 @@ fieldName = "createdAtTo"
 fieldType = "time.Time"
 column = "created_at"
 binding = "required"
-required = true
 actions = ["lte"]
 
 [[NetworkStackListGet.filterByFields]]
@@ -2766,7 +3275,6 @@ fieldName = "traceID"
 fieldType = "serializer.HexUUID"
 column = "trace_id"
 binding = "required"
-required = true
 actions = ["eq"]
 
 [[NetworkStackListGet.filterByFields]]
@@ -2839,6 +3347,8 @@ timeModule = true
 [[NotificationChannelListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[NotificationChannelListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -2848,42 +3358,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationChannelListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationChannelListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationChannelListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationChannelListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationChannelListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationChannelListGet.filterByFields]]
@@ -2958,6 +3468,8 @@ timeModule = true
 [[NotificationTargetListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[NotificationTargetListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -2967,42 +3479,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTargetListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTargetListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTargetListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTargetListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTargetListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTargetListGet.filterByFields]]
@@ -3108,6 +3620,8 @@ timeModule = true
 [[NotificationGroupListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[NotificationGroupListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -3117,42 +3631,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationGroupListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationGroupListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationGroupListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationGroupListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationGroupListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationGroupListGet.filterByFields]]
@@ -3218,6 +3732,8 @@ timeModule = true
 [[NotificationTemplateListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[NotificationTemplateListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -3227,42 +3743,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTemplateListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTemplateListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTemplateListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTemplateListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTemplateListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationTemplateListGet.filterByFields]]
@@ -3347,6 +3863,8 @@ timeModule = true
 [[NotificationRecordListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[NotificationRecordListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -3356,42 +3874,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationRecordListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationRecordListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationRecordListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationRecordListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationRecordListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[NotificationRecordListGet.filterByFields]]
@@ -3462,6 +3980,8 @@ timeModule = true
 [[TagEventRecordListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[TagEventRecordListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -3475,63 +3995,63 @@ column = "detected_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRecordListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRecordListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRecordListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRecordListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRecordListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRecordListGet.filterByFields]]
 fieldName = "detectedAt"
 fieldType = "time.Time"
 column = "detected_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRecordListGet.filterByFields]]
 fieldName = "detectedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(detected_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRecordListGet.filterByFields]]
 fieldName = "detectedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(detected_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[TagEventRecordListGet.filterByFields]]
@@ -3591,6 +4111,8 @@ timeModule = true
 [[DatasourceListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[DatasourceListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -3600,42 +4122,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[DatasourceListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[DatasourceListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[DatasourceListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[DatasourceListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[DatasourceListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[DatasourceListGet.filterByFields]]
@@ -3714,47 +4236,49 @@ column = "created_at"
 [[KnowledgeDocumentListGet.orderByFields]]
 fieldName = "updatedAt"
 column = "updated_at"
+# 列表缺省排序：updatedAt 倒序
+default = -1
 
 [[KnowledgeDocumentListGet.filterByFields]]
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[KnowledgeDocumentListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[KnowledgeDocumentListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[KnowledgeDocumentListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[KnowledgeDocumentListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[KnowledgeDocumentListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[KnowledgeDocumentListGet.filterByFields]]
@@ -3845,6 +4369,8 @@ timeModule = true
 [[LlmModelListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[LlmModelListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -3854,42 +4380,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmModelListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmModelListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmModelListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmModelListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmModelListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmModelListGet.filterByFields]]
@@ -4016,6 +4542,8 @@ timeModule = true
 [[McpServerListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[McpServerListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -4025,42 +4553,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[McpServerListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[McpServerListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[McpServerListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[McpServerListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[McpServerListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[McpServerListGet.filterByFields]]
@@ -4147,6 +4675,8 @@ timeModule = true
 [[LlmToolListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[LlmToolListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -4156,42 +4686,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmToolListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmToolListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmToolListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmToolListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmToolListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[LlmToolListGet.filterByFields]]
@@ -4281,47 +4811,49 @@ column = "created_at"
 [[AgentMemoryListGet.orderByFields]]
 fieldName = "updatedAt"
 column = "updated_at"
+# 列表缺省排序：updatedAt 倒序
+default = -1
 
 [[AgentMemoryListGet.filterByFields]]
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentMemoryListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentMemoryListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentMemoryListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentMemoryListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentMemoryListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentMemoryListGet.filterByFields]]
@@ -4404,6 +4936,8 @@ timeModule = true
 [[AgentSkillListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[AgentSkillListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -4413,42 +4947,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentSkillListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentSkillListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentSkillListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentSkillListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentSkillListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[AgentSkillListGet.filterByFields]]
@@ -4522,6 +5056,8 @@ timeModule = true
 [[PeriodicReportPlanListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[PeriodicReportPlanListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -4531,42 +5067,42 @@ column = "updated_at"
 fieldName = "createdAt"
 fieldType = "time.Time"
 column = "created_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[PeriodicReportPlanListGet.filterByFields]]
 fieldName = "createdAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[PeriodicReportPlanListGet.filterByFields]]
 fieldName = "createdAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(created_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[PeriodicReportPlanListGet.filterByFields]]
 fieldName = "updatedAt"
 fieldType = "time.Time"
 column = "updated_at"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[PeriodicReportPlanListGet.filterByFields]]
 fieldName = "updatedAtTime"
 fieldType = "serializer.TimeOnly"
 column = "Time(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[PeriodicReportPlanListGet.filterByFields]]
 fieldName = "updatedAtDate"
 fieldType = "serializer.DateOnly"
 column = "Date(updated_at)"
-binding = "required"
+binding = ""
 actions = ["eq", "neq", "nil", "lt", "lte", "gt", "gte"]
 
 [[PeriodicReportPlanListGet.filterByFields]]
@@ -4650,6 +5186,8 @@ column = "created_at"
 [[PeriodicReportRunListGet.orderByFields]]
 fieldName = "triggerAt"
 column = "trigger_at"
+# 列表缺省排序：triggerAt 倒序
+default = -1
 
 [[PeriodicReportRunListGet.orderByFields]]
 fieldName = "finishedAt"
@@ -4728,6 +5266,8 @@ timeModule = true
 [[PeriodicReportWatchListGet.orderByFields]]
 fieldName = "createdAt"
 column = "created_at"
+# 列表缺省排序：createdAt 倒序
+default = -1
 
 [[PeriodicReportWatchListGet.orderByFields]]
 fieldName = "updatedAt"
@@ -4790,6 +5330,8 @@ column = "created_at"
 [[PeriodicReportFeedListGet.orderByFields]]
 fieldName = "triggerAt"
 column = "trigger_at"
+# 列表缺省排序：triggerAt 倒序
+default = -1
 
 [[PeriodicReportFeedListGet.selectFields]]
 fieldName = "runID"
@@ -4826,3 +5368,227 @@ typeName = "ETLPipelineInspectorTaskListIn"
 [[enums.fields]]
 field = "type"
 set = "taskType"
+
+# ApiMetaListGet
+
+# API 元信息列表（API 聚合页：/api/v1/traffic/api-meta/list）
+# 只返回当前租户在 http_api_meta_head 中的 head 快照记录（租户过滤由处理器固定附加），
+# 支持 ID / 协议 / 方法 / 路径 / 命中次数 / 创建时间 / 最近命中时间筛选与排序，投影白名单见 selectFields。
+# id 等值筛选供 API 树节点点击后精确定位对应元信息并高亮；
+# protocol 仅接受 http1 / http2，非法取值由绑定校验拒绝（400），不做静默回落。
+[ApiMetaListGet]
+
+[[ApiMetaListGet.orderByFields]]
+fieldName = "hits"
+column = "hits"
+
+[[ApiMetaListGet.orderByFields]]
+fieldName = "createTime"
+column = "create_time"
+
+[[ApiMetaListGet.orderByFields]]
+fieldName = "lastHitTime"
+column = "last_hit_time"
+# 列表缺省排序：lastHitTime 倒序
+default = -1
+
+[[ApiMetaListGet.filterByFields]]
+fieldName = "id"
+fieldType = "string"
+column = "id"
+binding = ""
+actions = ["eq"]
+
+[[ApiMetaListGet.filterByFields]]
+fieldName = "protocol"
+fieldType = "string"
+column = "protocol"
+binding = "enum=apiProtocol"
+actions = ["eq", "neq"]
+
+[[ApiMetaListGet.filterByFields]]
+fieldName = "method"
+fieldType = "string"
+column = "method"
+binding = ""
+actions = ["eq", "neq"]
+
+[[ApiMetaListGet.filterByFields]]
+fieldName = "api"
+fieldType = "string"
+column = "api"
+binding = ""
+actions = ["eq", "neq", "pfx", "sfx", "ctn", "nctn", "ictn", "inctn"]
+
+[[ApiMetaListGet.filterByFields]]
+fieldName = "hits"
+fieldType = "int64"
+column = "hits"
+binding = ""
+actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
+
+[[ApiMetaListGet.filterByFields]]
+fieldName = "createTime"
+fieldType = "time.Time"
+column = "create_time"
+binding = ""
+actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
+
+[[ApiMetaListGet.filterByFields]]
+fieldName = "lastHitTime"
+fieldType = "time.Time"
+column = "last_hit_time"
+binding = ""
+actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
+
+[[ApiMetaListGet.selectFields]]
+fieldName = "id"
+column = "id"
+
+[[ApiMetaListGet.selectFields]]
+fieldName = "tenant"
+column = "tenant"
+
+[[ApiMetaListGet.selectFields]]
+fieldName = "protocol"
+column = "protocol"
+
+[[ApiMetaListGet.selectFields]]
+fieldName = "method"
+column = "method"
+
+[[ApiMetaListGet.selectFields]]
+fieldName = "api"
+column = "api"
+
+[[ApiMetaListGet.selectFields]]
+fieldName = "hits"
+column = "hits"
+
+[[ApiMetaListGet.selectFields]]
+fieldName = "statusCodes"
+column = "status_codes"
+
+[[ApiMetaListGet.selectFields]]
+fieldName = "batch"
+column = "batch"
+
+[[ApiMetaListGet.selectFields]]
+fieldName = "createTime"
+column = "create_time"
+
+[[ApiMetaListGet.selectFields]]
+fieldName = "lastHitTime"
+column = "last_hit_time"
+
+# DimensionListGet
+
+# 通用维度聚合列表（设备指纹页：/api/v1/traffic/dimension/list）
+# 数据源为 raw 库 dimension_summings：先按 租户 + 模型 + 维度 过滤，再依「模型 + 维度值（item）」分组聚合出
+# 命中次数与首次 / 最近命中时间，派生表列别名为 item / protocol / hits / first_seen / last_seen；
+# 模型在输出侧以 protocol（http1 / http2）表达，同一维度值在不同协议下是两行独立统计；
+# 排序、过滤与投影均以该派生表列为准，投影白名单见 selectFields。
+# 命名保持与具体业务解耦，后续其它维度列表可复用同一套搜索配置。
+[DimensionListGet]
+
+# 维度为必选过滤字段：与分页 / 排序 / 其它筛选同处搜索入参，由 FilterBy 派生
+# （binding 含 required 使生成的 FilterBy.Dimension 为值类型并带 binding:"required"），
+# 取值用 tagEventDimension 枚举类限定（与 models/tag 的 Dimension 常量同源），未知维度返回 400
+[[DimensionListGet.filterByFields]]
+fieldName = "dimension"
+fieldType = "string"
+column = "dimension"
+binding = "required,enum=tagEventDimension"
+actions = ["eq"]
+
+# 协议为可选过滤字段：缺省同时统计 HTTP/1.x 与 HTTP/2（handler 据此推导模型集合），
+# 显式传值时只统计对应协议；协议与模型一一映射由 handler 完成，客户端不感知内部模型键。
+# 只允许 eq：neq 需要反向推导模型集合，语义与内部过滤条件容易冲突，故不开放
+[[DimensionListGet.filterByFields]]
+fieldName = "protocol"
+fieldType = "string"
+column = "protocol"
+binding = "enum=apiProtocol"
+actions = ["eq"]
+
+[[DimensionListGet.orderByFields]]
+fieldName = "hits"
+column = "hits"
+# 未显式排序时的缺省顺序：请求未传 orderBy 时按命中次数倒序，
+# 使分页结果顺序稳定、不随引擎返回顺序漂移（生成器据此渲染 GetOrderBy 的缺省分支）。
+# default 取值语义：0（或省略）表示不是默认排序；正数升序、负数降序；
+# 绝对值即排序优先级（1 最高），支持多级默认排序，生成时按绝对值升序输出；
+# 同一搜索类型内绝对值不可重复（1 与 -1 视为重复）。
+default = -1
+
+[[DimensionListGet.orderByFields]]
+fieldName = "firstSeen"
+column = "first_seen"
+
+[[DimensionListGet.orderByFields]]
+fieldName = "lastSeen"
+column = "last_seen"
+
+[[DimensionListGet.filterByFields]]
+fieldName = "item"
+fieldType = "string"
+column = "item"
+binding = ""
+actions = ["eq", "neq", "pfx", "ipfx", "sfx", "isfx", "ctn", "ictn"]
+
+[[DimensionListGet.filterByFields]]
+fieldName = "hits"
+fieldType = "int64"
+column = "hits"
+binding = ""
+actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
+
+[[DimensionListGet.filterByFields]]
+fieldName = "firstSeen"
+fieldType = "time.Time"
+column = "first_seen"
+binding = ""
+actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
+
+[[DimensionListGet.filterByFields]]
+fieldName = "lastSeen"
+fieldType = "time.Time"
+column = "last_seen"
+binding = ""
+actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
+
+[[DimensionListGet.selectFields]]
+fieldName = "item"
+column = "item"
+
+# 协议列：值由派生表按模型推导，绑定 apiProtocol 枚举后 OPTIONS 自动把它识别为协议下拉与可读文案
+[[DimensionListGet.selectFields]]
+fieldName = "protocol"
+column = "protocol"
+
+[[DimensionListGet.selectFields]]
+fieldName = "hits"
+column = "hits"
+
+[[DimensionListGet.selectFields]]
+fieldName = "firstSeen"
+column = "first_seen"
+
+[[DimensionListGet.selectFields]]
+fieldName = "lastSeen"
+column = "last_seen"
+
+# 通用维度列表输出项的 protocol 字段绑定 apiProtocol 枚举类（http1 / http2）：
+# 既是表头的可读文案来源，也让 protocol 过滤字段在 OPTIONS 中自动变成枚举下拉
+[[enums]]
+typeName = "DimensionListOut"
+[[enums.fields]]
+field = "protocol"
+set = "apiProtocol"
+
+# API 元信息列表输出项的 method 字段绑定 httpMethod 枚举类（方法取值空间固定）
+[[enums]]
+typeName = "ApiMetaListOut"
+[[enums.fields]]
+field = "method"
+set = "httpMethod"

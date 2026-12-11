@@ -26,7 +26,11 @@ Package capture 提供抓包客户端：管理与远程 Reporter 服务的通信
 - object.go：BuildObjectKey / ParseObjectKey 定义对象键格式 `pcap/{tenant}/{name}/{version}/{unixmilli}_{sessionID}.zkcn`。
 - snapshot.go：captureSnapshot 用读写锁持有当前采集配置快照（心跳、更新、启停、深拷贝）。
 - stats.go：CaptureStats 以原子计数记录包数、字节数、分片数与起始时间。
-- config.go：采集配置前缀为 capture，含 watch / feedback / upload 子配置与 dumpDir、 encoderLevel、packetBufferSize 等默认值；DescribeConfig 供 `describe config` 渲染。
+- config.go：采集配置前缀为 capture，含 watch / feedback / upload / decrypt 子配置与 dumpDir、 encoderLevel、packetBufferSize 等默认值；DescribeConfig 供 `describe config` 渲染。
+
+## TLS 解密
+
+启用 `capture.decrypt` 时，uploadPacketHandler 在 wire.NewWire 之外套一层 wire.DecryptWire： 该装饰器读取内层抓包设备、调用 decrypt.Manager 完成解密，并逐帧向 capturer 暴露明文。 capturer 与 dump 只面对统一的 wire.Wire，不感知解密；无法解密的 TLS 流由装饰器内层直接丢弃。 未启用解密时后端 encrypted 检测器继续按策略丢弃原始 TLS 记录流。
 
 ## 为什么先落盘再上传
 

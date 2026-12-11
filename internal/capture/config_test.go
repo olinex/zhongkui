@@ -202,6 +202,65 @@ func TestExtractConfig(t *testing.T) {
 	})
 }
 
+// TestDecryptConfig 测试采集侧 TLS 解密配置的默认值、必填校验与合法覆盖
+func TestDecryptConfig(t *testing.T) {
+	Convey("Test DecryptConfig", t, func() {
+		Convey("未显式配置解密段时填充默认值", func() {
+			v := viper.New()
+			v.Set("capture.resource.name", "test")
+
+			config, err := ExtractConfig(v, testValidate)
+
+			So(err, ShouldBeNil)
+			So(config, ShouldNotBeNil)
+			So(config.Decrypt.Enabled, ShouldBeFalse)
+			So(config.Decrypt.KeylogFile, ShouldEqual, "")
+			So(config.Decrypt.MaxFlows, ShouldEqual, uint(4096))
+			So(uint64(config.Decrypt.MaxPendingBytes), ShouldEqual, uint64(1000000))
+			So(uint64(config.Decrypt.MaxBufferedBytes), ShouldEqual, uint64(256000000))
+			So(config.Decrypt.KeyWaitTimeout, ShouldEqual, 10*time.Second)
+			So(config.Decrypt.IdleTimeout, ShouldEqual, 30*time.Second)
+		})
+
+		Convey("启用解密但 keylogFile 为空时校验失败", func() {
+			v := viper.New()
+			v.Set("capture.resource.name", "test")
+			v.Set("capture.decrypt.enabled", true)
+
+			config, err := ExtractConfig(v, testValidate)
+
+			So(err, ShouldNotBeNil)
+			So(err.Error(), ShouldContainSubstring, "keylogFile")
+			So(err.Error(), ShouldContainSubstring, "required_if")
+			So(config, ShouldBeNil)
+		})
+
+		Convey("启用解密且参数完整时通过校验", func() {
+			v := viper.New()
+			v.Set("capture.resource.name", "test")
+			v.Set("capture.decrypt.enabled", true)
+			v.Set("capture.decrypt.keylogFile", "/var/lib/zhongkui/sslkeylog.log")
+			v.Set("capture.decrypt.maxFlows", 1024)
+			v.Set("capture.decrypt.maxPendingBytes", "2MB")
+			v.Set("capture.decrypt.maxBufferedBytes", "64MB")
+			v.Set("capture.decrypt.keyWaitTimeout", "5s")
+			v.Set("capture.decrypt.idleTimeout", "15s")
+
+			config, err := ExtractConfig(v, testValidate)
+
+			So(err, ShouldBeNil)
+			So(config, ShouldNotBeNil)
+			So(config.Decrypt.Enabled, ShouldBeTrue)
+			So(config.Decrypt.KeylogFile, ShouldEqual, "/var/lib/zhongkui/sslkeylog.log")
+			So(config.Decrypt.MaxFlows, ShouldEqual, uint(1024))
+			So(uint64(config.Decrypt.MaxPendingBytes), ShouldEqual, uint64(2000000))
+			So(uint64(config.Decrypt.MaxBufferedBytes), ShouldEqual, uint64(64000000))
+			So(config.Decrypt.KeyWaitTimeout, ShouldEqual, 5*time.Second)
+			So(config.Decrypt.IdleTimeout, ShouldEqual, 15*time.Second)
+		})
+	})
+}
+
 // TestDescribeConfig 测试配置描述生成
 func TestDescribeConfig(t *testing.T) {
 	Convey("Test DescribeConfig", t, func() {

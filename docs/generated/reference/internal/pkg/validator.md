@@ -68,6 +68,7 @@
 - [func ValidateHTTPURL\(fl validator.FieldLevel\) bool](<#ValidateHTTPURL>)
 - [func ValidateJSONObject\(fl validator.FieldLevel\) bool](<#ValidateJSONObject>)
 - [func ValidateLtCurrentTime\(fl validator.FieldLevel\) bool](<#ValidateLtCurrentTime>)
+- [func ValidateMaxTimeSpan\(fl validator.FieldLevel\) bool](<#ValidateMaxTimeSpan>)
 - [func ValidateNotBlank\(fl validator.FieldLevel\) bool](<#ValidateNotBlank>)
 - [func ValidateSecretKey\(fl validator.FieldLevel\) bool](<#ValidateSecretKey>)
 - [func ValidateStrictFileName\(fl validator.FieldLevel\) bool](<#ValidateStrictFileName>)
@@ -147,6 +148,12 @@ const (
     // 该标签在结构体字段的 binding 标签中使用（本校验器以 binding 为标签名），例如：`binding:"ltCurrentTime"`
     // 验证规则：检查时间字段的值是否在当前时间之前（过去时间）
     TagLesserThanCurrentTime = "ltCurrentTime"
+
+    // TagMaxTimeSpan 是自定义验证标签，用于验证时间字段与同一结构体内参照时间字段的跨度不超过上限。
+    // 该标签在结构体字段的 binding 标签中使用，参数格式为「参照字段名 空格 最大跨度」，
+    // 例如：`binding:"maxTimeSpan=TimestampFrom 720h"` 表示该字段与 TimestampFrom 的跨度不得超过 30 天。
+    // 验证规则：两侧时间都按 time.Time 解析后取跨度绝对值与参数上限比较，顺序问题交给 gtfield 等标签负责。
+    TagMaxTimeSpan = "maxTimeSpan"
 )
 ```
 
@@ -759,7 +766,7 @@ func ValidateFileName(fl validator.FieldLevel) bool
 ValidateFileName 是 fileName 标签的验证函数。
 
 <a name="ValidateGtCurrentTime"></a>
-## func [ValidateGtCurrentTime](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/time.go#L71>)
+## func [ValidateGtCurrentTime](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/time.go#L79>)
 
 ```go
 func ValidateGtCurrentTime(fl validator.FieldLevel) bool
@@ -807,7 +814,7 @@ func ValidateJSONObject(fl validator.FieldLevel) bool
 ValidateJSONObject 是 jsonObject 标签的验证函数。
 
 <a name="ValidateLtCurrentTime"></a>
-## func [ValidateLtCurrentTime](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/time.go#L95>)
+## func [ValidateLtCurrentTime](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/time.go#L103>)
 
 ```go
 func ValidateLtCurrentTime(fl validator.FieldLevel) bool
@@ -833,6 +840,26 @@ ValidateLtCurrentTime 是 ltCurrentTime 标签的验证函数，用于验证时�
 ```
 type User struct {
     BirthDate time.Time `binding:"ltCurrentTime"` // 必须早于当前时间
+}
+```
+
+<a name="ValidateMaxTimeSpan"></a>
+## func [ValidateMaxTimeSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/time.go#L121>)
+
+```go
+func ValidateMaxTimeSpan(fl validator.FieldLevel) bool
+```
+
+ValidateMaxTimeSpan 是 maxTimeSpan 标签的验证函数，用于校验字段与参照时间字段的跨度上限。
+
+参数取自 fl.Param\(\)，形如 "TimestampFrom 720h"：前半段为同一结构体内的参照字段名， 后半段为 time.ParseDuration 可解析的最大跨度。两侧字段都只接受 time.Time 与 \*time.Time， 类型不符、字段缺失或参数非法时一律判定为校验失败，避免静默放行。
+
+示例：
+
+```
+type Query struct {
+    TimestampFrom time.Time `binding:"required"`
+    TimestampTo   time.Time `binding:"required,gtfield=TimestampFrom,maxTimeSpan=TimestampFrom 720h"`
 }
 ```
 

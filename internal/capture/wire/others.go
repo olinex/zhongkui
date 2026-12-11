@@ -32,6 +32,11 @@ func (p *PlatformWire) LinkType() layers.LinkType {
 	return layers.LinkTypeEthernet
 }
 
+// SnapLen 返回有效快照长度；当前平台不支持抓包，返回 0。
+func (p *PlatformWire) SnapLen() uint32 {
+	return 0
+}
+
 // SetBPFFilter 设置 BPF 过滤表达式，当前实现为空操作。
 func (p *PlatformWire) SetBPFFilter(expr string) error {
 	return nil

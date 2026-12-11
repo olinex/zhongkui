@@ -245,9 +245,18 @@
 - [`POST /api/v1/tag-event/tag-rule/validate`](./tag-event/post-tag-event-tag-rule-validate.md) — 标签规则语法校验 - 校验 Rego 源码语法与契约，返回带行列号的错误
 ### 流量
 
+- [`POST /api/v1/traffic/api-meta/list`](./traffic/post-traffic-api-meta-list.md) — API 元信息列表查询 - 分页查询当前租户在 head 快照中的 API 元信息
+- [`POST /api/v1/traffic/api-meta/summary`](./traffic/post-traffic-api-meta-summary.md) — API 元信息页面级汇总 - 返回当前租户 API 总数、命中总次数、平均 / 最大命中次数、HTTP 方法数与最近 24 小时内活跃的 API 数
+- [`POST /api/v1/traffic/api-meta/tag-stats`](./traffic/post-traffic-api-meta-tag-stats.md) — API 元信息标签统计 - 一次返回标签词云与标签命中次数时序热力图
+- [`POST /api/v1/traffic/api-tree/children`](./traffic/post-traffic-api-tree-children.md) — API 树子节点查询 - 按父节点懒加载当前租户子树下的直接子节点并标记是否仍有子节点
+- [`POST /api/v1/traffic/dimension/list`](./traffic/post-traffic-dimension-list.md) — 通用维度聚合列表 - 按维度分页查询当前租户的维度值命中统计
+- [`POST /api/v1/traffic/dimension/summary`](./traffic/post-traffic-dimension-summary.md) — 通用维度汇总 - 按维度返回维度值数量与命中总次数，未指定维度时汇总全部已注册维度
+- [`POST /api/v1/traffic/fingerprint/tag-stats`](./traffic/post-traffic-fingerprint-tag-stats.md) — 设备指纹签名标签统计 - 一次返回某个签名的标签词云与标签命中次数时序热力图
 - [`POST /api/v1/traffic/http-transport/detail`](./traffic/post-traffic-http-transport-detail.md) — 行详情查询 - 按中间件租户 + id 返回单条全字段记录
 - [`POST /api/v1/traffic/http-transport/list`](./traffic/post-traffic-http-transport-list.md) — 流量列表查询 - 分页查询 HTTP 传输全字段
 - [`POST /api/v1/traffic/http-transport/stack/list`](./traffic/post-traffic-http-transport-stack-list.md) — 关联网络堆栈列表查询 - 以 HttpTransport 的 traceId 分页查询组成该 TCP 流的网络堆栈
+- [`POST /api/v1/traffic/http2-transport/detail`](./traffic/post-traffic-http2-transport-detail.md) — 行详情查询 - 按中间件租户 + id 返回单条明文 HTTP/2 流全字段记录
+- [`POST /api/v1/traffic/http2-transport/list`](./traffic/post-traffic-http2-transport-list.md) — 流量列表查询 - 分页查询明文 HTTP/2 流全字段
 - [`POST /api/v1/traffic/ipv4-tcp/detail`](./traffic/post-traffic-ipv4-tcp-detail.md) — 行详情查询 - 按中间件租户 + id 返回单条全字段记录
 - [`POST /api/v1/traffic/ipv4-tcp/list`](./traffic/post-traffic-ipv4-tcp-list.md) — 流量列表查询 - 分页查询 IPv4 TCP 包全字段
 - [`POST /api/v1/traffic/ipv6-tcp/detail`](./traffic/post-traffic-ipv6-tcp-detail.md) — 行详情查询 - 按中间件租户 + id 返回单条全字段记录
@@ -265,6 +274,9 @@
 - [`POST /api/v1/user/self/access-key/create`](./user/post-user-self-access-key-create.md) — 创建访问密钥 - 为用户创建新的访问密钥
 - [`POST /api/v1/user/self/access-key/list`](./user/post-user-self-access-key-list.md) — 访问密钥列表获取 - 获取用户的所有访问密钥
 - [`POST /api/v1/user/self/authorization-info/get`](./user/post-user-self-authorization-info-get.md) — 授权信息获取 - 获取用户的RBAC权限和可访问的租户
+- [`POST /api/v1/user/self/avatar/get`](./user/post-user-self-avatar-get.md) — 头像读取 - 返回当前用户头像的原始字节（Content-Type 取上传时落库的类型），无头像时 404
+- [`POST /api/v1/user/self/avatar/remove`](./user/post-user-self-avatar-remove.md) — 头像移除 - 删除当前用户头像（幂等，无论此前是否有头像均成功）
+- [`POST /api/v1/user/self/avatar/upload`](./user/post-user-self-avatar-upload.md) — 头像上传 - multipart 上传当前用户的自定义头像（PNG/JPEG/WebP，≤256KiB）
 - [`POST /api/v1/user/self/email/change`](./user/post-user-self-email-change.md) — 登录邮箱变更 - 校验当前口令后改绑邮箱并轮换令牌
 - [`POST /api/v1/user/self/frontend-config/get`](./user/post-user-self-frontend-config-get.md) — 前端配置查询 - 获取当前用户保存的前端页面配置
 - [`POST /api/v1/user/self/frontend-config/sync`](./user/post-user-self-frontend-config-sync.md) — 前端配置同步 - 上传当前用户的前端页面配置（乐观锁并发校验）

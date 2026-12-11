@@ -12,9 +12,11 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
-// init 注册测试用的 HTTP 协议检测器
-// 生产环境通过 DI 容器在 initDetectors() 中注册，测试环境需在此手动注册
+// init 注册测试用的 HTTP 协议检测器。
+// detectors 包初始化时已以缺省优先级静态注册 AppHttp，注册表禁止重复协议，
+// 因此测试用检测器覆盖静态注册的 http 时必须先注销。
 func init() {
+	detectors.UnregisterAppProtocolDetector(detectors.AppHttp)
 	detectors.RegisterAppProtocolDetector(
 		detectors.AppHttp,
 		&testDetector{

@@ -209,7 +209,7 @@ type AgentChatIn struct {
 	// BusinessData 前端透传的当前业务现场（注入前经 SanitizeBusinessData 清洗限界）
 	BusinessData map[string]any `json:"businessData"`
 	// Thinking 思考模式，取 on/off，空表示不注入思考开关
-	Thinking string `json:"thinking" binding:"omitempty,oneof=on off"`
+	Thinking string `json:"thinking" binding:"omitempty,enum=thinkingMode"`
 	// Slot 本次生成的显式档位（flash/standard/advanced），可选；为空时依次回退到会话档位与
 	// agent.defaultSlot 参数
 	Slot string `json:"slot"`

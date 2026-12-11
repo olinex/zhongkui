@@ -26,7 +26,7 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| domains | []string | 是 | required,min=1,dive,oneof=web reporter | - | - |
+| domains | []string | 是 | required,min=1,dive,enum=accessKeyDomain | - | - |
 | tenants | []string | 是 | required,min=1,max=16,dive,min=1,max=32 | - | - |
 
 ## 出参

@@ -1,6 +1,6 @@
 <template>
-  <!-- 构建标识：贴靠视口右下角的极淡文本，悬停加深，点击复制完整标识（tag + commit）。
-       层级取最高档令牌，避免被对话框 / 编辑器浮层等覆盖。 -->
+  <!-- 构建标识：由 PageFooter 静态排在页面内容末尾的极淡文本，随页面滚动，
+       悬停加深，点击复制完整标识（tag + commit）。 -->
   <button
     type="button"
     class="build-stamp zk-build-stamp"
@@ -24,12 +24,8 @@ const buildTitle = `${buildInfo.tag} (${buildInfo.commit})`;
 </script>
 
 <style scoped>
-/* 仅布局定位：贴视口右下角，落在「直达底部」按钮 24px 边距的下方 */
+/* 仅保留文本排布约束：左右位置由 PageFooter 统一承担 */
 .build-stamp {
-  position: fixed;
-  right: var(--zk-space-2);
-  bottom: var(--zk-space-1);
-  z-index: var(--zk-z-tooltip);
   white-space: nowrap;
   user-select: none;
 }

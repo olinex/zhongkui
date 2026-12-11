@@ -4,6 +4,15 @@
 
 ## Index
 
+- [func ApiMetaListGet\(c \*gin.Context, deps views.Deps\)](<#ApiMetaListGet>)
+- [func ApiMetaSummaryGet\(c \*gin.Context, deps views.Deps\)](<#ApiMetaSummaryGet>)
+- [func ApiMetaTagStatsGet\(c \*gin.Context, deps views.Deps\)](<#ApiMetaTagStatsGet>)
+- [func ApiTreeChildrenGet\(c \*gin.Context, deps views.Deps\)](<#ApiTreeChildrenGet>)
+- [func DimensionListGet\(c \*gin.Context, deps views.Deps\)](<#DimensionListGet>)
+- [func DimensionSummaryGet\(c \*gin.Context, deps views.Deps\)](<#DimensionSummaryGet>)
+- [func FingerprintTagStatsGet\(c \*gin.Context, deps views.Deps\)](<#FingerprintTagStatsGet>)
+- [func Http2TransportDetailGet\(c \*gin.Context, deps views.Deps\)](<#Http2TransportDetailGet>)
+- [func Http2TransportListGet\(c \*gin.Context, deps views.Deps\)](<#Http2TransportListGet>)
 - [func HttpTransportDetailGet\(c \*gin.Context, deps views.Deps\)](<#HttpTransportDetailGet>)
 - [func HttpTransportListGet\(c \*gin.Context, deps views.Deps\)](<#HttpTransportListGet>)
 - [func HttpTransportStackListGet\(c \*gin.Context, deps views.Deps\)](<#HttpTransportStackListGet>)
@@ -12,6 +21,24 @@
 - [func Ipv6TcpDetailGet\(c \*gin.Context, deps views.Deps\)](<#Ipv6TcpDetailGet>)
 - [func Ipv6TcpListGet\(c \*gin.Context, deps views.Deps\)](<#Ipv6TcpListGet>)
 - [func RegisterRoutes\(group \*gin.RouterGroup, deps views.Deps, access views.AccessControl\)](<#RegisterRoutes>)
+- [type ApiMetaListOut](<#ApiMetaListOut>)
+- [type ApiMetaSummaryOut](<#ApiMetaSummaryOut>)
+- [type ApiMetaTagStatsIn](<#ApiMetaTagStatsIn>)
+- [type ApiMetaTagStatsOut](<#ApiMetaTagStatsOut>)
+- [type ApiTreeChildrenIn](<#ApiTreeChildrenIn>)
+- [type ApiTreeChildrenOut](<#ApiTreeChildrenOut>)
+- [type ApiTreeFeatureStatOut](<#ApiTreeFeatureStatOut>)
+- [type ApiTreeNodeOut](<#ApiTreeNodeOut>)
+- [type ApiTreeNodeStatsOut](<#ApiTreeNodeStatsOut>)
+- [type DimensionListOut](<#DimensionListOut>)
+- [type DimensionSummaryIn](<#DimensionSummaryIn>)
+- [type DimensionSummaryItemOut](<#DimensionSummaryItemOut>)
+- [type DimensionSummaryOut](<#DimensionSummaryOut>)
+- [type FingerprintTagStatsIn](<#FingerprintTagStatsIn>)
+- [type FingerprintTagStatsOut](<#FingerprintTagStatsOut>)
+- [type Http2TransportDetailGetIn](<#Http2TransportDetailGetIn>)
+- [type Http2TransportListGetListItemOut](<#Http2TransportListGetListItemOut>)
+  - [func NewHttp2TransportListGetListItemOut\(p \*network.Http2Transport\) \*Http2TransportListGetListItemOut](<#NewHttp2TransportListGetListItemOut>)
 - [type HttpTransportDetailGetIn](<#HttpTransportDetailGetIn>)
 - [type HttpTransportListGetListItemOut](<#HttpTransportListGetListItemOut>)
   - [func NewHttpTransportListGetListItemOut\(p \*network.HttpTransport\) \*HttpTransportListGetListItemOut](<#NewHttpTransportListGetListItemOut>)
@@ -21,11 +48,97 @@
 - [type Ipv6TcpListGetListItemOut](<#Ipv6TcpListGetListItemOut>)
 - [type LayerInfoOut](<#LayerInfoOut>)
 - [type NetworkStackListGetListItemOut](<#NetworkStackListGetListItemOut>)
+- [type TagBucketOut](<#TagBucketOut>)
+- [type TagCloudOut](<#TagCloudOut>)
+- [type TagCountOut](<#TagCountOut>)
+- [type TagHeatmapOut](<#TagHeatmapOut>)
+- [type TagStatsOut](<#TagStatsOut>)
 - [type TcpOptionOut](<#TcpOptionOut>)
 
 
+<a name="ApiMetaListGet"></a>
+## func [ApiMetaListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L59>)
+
+```go
+func ApiMetaListGet(c *gin.Context, deps views.Deps)
+```
+
+ApiMetaListGet 处理 API 元信息列表查询请求。 数据源为 core 库的 http\_api\_meta\_head（head 快照），支持分页、排序与过滤。 租户是唯一数据隔离依据：只取自 X\-Tenant 中间件，与搜索条件恒为 AND， 请求体中的任何筛选参数都无法覆盖该约束。
+
+<a name="ApiMetaSummaryGet"></a>
+## func [ApiMetaSummaryGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L143>)
+
+```go
+func ApiMetaSummaryGet(c *gin.Context, deps views.Deps)
+```
+
+ApiMetaSummaryGet 处理 API 聚合页面级汇总查询，供前端头部汇总卡片使用，无需请求体。 只发一条 PostgreSQL 聚合查询：总数、命中总量、均值、最大值、方法数与活跃数在同一行返回。 租户条件固定附加在 WHERE 中，请求方无法覆盖；无数据时聚合仍返回一行，各计数为 0。
+
+<a name="ApiMetaTagStatsGet"></a>
+## func [ApiMetaTagStatsGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_tag_stats.go#L88>)
+
+```go
+func ApiMetaTagStatsGet(c *gin.Context, deps views.Deps)
+```
+
+ApiMetaTagStatsGet 处理 API 元信息标签统计查询：词云与时序热力图由同一次扫描产出。 数据源为 raw 库 tag\_summings：dimension='api'、item 由元信息解析、model 由协议推导 （协议与目标模型一一映射，空协议按 http1 即 HttpTransport）；标签经 ARRAY JOIN 展开后 按「时间桶 × 标签」聚合（扫描与组装见 traffic\_tag.go），词云对标签跨桶求和、热力图对桶跨标签求和， 两侧口径统一为标签命中次数。时间桶由跨度自适应选择；只返回确有命中的桶，稠密网格由前端按展示需要补 0。
+
+<a name="ApiTreeChildrenGet"></a>
+## func [ApiTreeChildrenGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L309>)
+
+```go
+func ApiTreeChildrenGet(c *gin.Context, deps views.Deps)
+```
+
+ApiTreeChildrenGet 处理 API 树子节点懒加载请求。 数据源为 core 库的 http\_api\_nodes\_head（head 快照）。每行都带所属租户（tenant）， 子节点查询直接以 tenant = 当前租户做等值过滤：跨租户 parentID 自然返回空列表， 无需沿 parent 链回溯。ParentID 为空时先定位当前租户的租户节点，以其 ID 作为首层父节点。
+
+<a name="DimensionListGet"></a>
+## func [DimensionListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_dimension.go#L71>)
+
+```go
+func DimensionListGet(c *gin.Context, deps views.Deps)
+```
+
+DimensionListGet 处理通用维度聚合列表查询请求。 数据源为 raw 库 dimension\_summings（由 tag\_summings 按 租户 \+ 模型 \+ 维度 \+ 维度值 \+ 天 预聚合， 保留 180 天）：先按 租户 \+ 模型集合 \+ 维度 \+ 保留窗口 过滤并依「模型 \+ 维度值」分组聚合出 命中次数与首末命中时间，再把模型映射为 protocol（http1 / http2）供输出与筛选； 同一维度值在两种协议下是两行独立统计。 外层以该派生表为数据源复用统一搜索条件（过滤 / 关键词 / 排序 / 分页）与字段投影。 维度取值须为已注册维度，由必选过滤字段 FilterBy.Dimension 给出（绑定阶段 enum 校验）； 协议由可选过滤字段 FilterBy.Protocol 给出，缺省同时统计两种协议。 租户是唯一数据隔离依据：只取自 X\-Tenant 中间件，与搜索条件恒为 AND， 请求体中的任何筛选参数都无法覆盖或放宽该约束。
+
+<a name="DimensionSummaryGet"></a>
+## func [DimensionSummaryGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_dimension.go#L185>)
+
+```go
+func DimensionSummaryGet(c *gin.Context, deps views.Deps)
+```
+
+DimensionSummaryGet 处理通用维度汇总查询。 只发一条对 dimension\_summings 的按维度分组聚合：维度值数用 uniqExact\(model, item\) 按「协议 \+ 维度值」 去重计数（同一签名在两种协议下各计一次）、命中次数为 SUM\(hits\)，并固定附加当前租户、 可选协议范围（缺省同时统计 h1 \+ h2）与 180 天保留窗口条件。 未指定 dimensions 时汇总全部已注册维度；无数据时返回空列表，不视为错误。
+
+<a name="FingerprintTagStatsGet"></a>
+## func [FingerprintTagStatsGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_fingerprint.go#L52>)
+
+```go
+func FingerprintTagStatsGet(c *gin.Context, deps views.Deps)
+```
+
+FingerprintTagStatsGet 处理指纹签名标签统计查询：词云与时序热力图由同一次扫描产出。 数据源为 raw 库 tag\_summings：dimension 取请求维度、item 取签名串、model 由请求协议推导 （http1 ↔ HttpTransport、http2 ↔ Http2Transport，空协议按 http1）；标签经 ARRAY JOIN 展开后 按「时间桶 × 标签」聚合（扫描与组装见 traffic\_tag.go，与 API 元信息标签统计共用）， 词云对标签跨桶求和、热力图对桶跨标签求和，两侧口径统一为标签命中次数。 该接口保留分钟级标签明细（dimension\_summings 不含标签），因此仍受 tag\_summings 30 天保留窗口限制。
+
+<a name="Http2TransportDetailGet"></a>
+## func [Http2TransportDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http2_transport.go#L344>)
+
+```go
+func Http2TransportDetailGet(c *gin.Context, deps views.Deps)
+```
+
+Http2TransportDetailGet 处理明文 HTTP/2 流详情查询请求 以中间件租户 \+ id 精确定位单条记录；列表投影后行详情等消费方经此接口补齐全量字段
+
+<a name="Http2TransportListGet"></a>
+## func [Http2TransportListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http2_transport.go#L189>)
+
+```go
+func Http2TransportListGet(c *gin.Context, deps views.Deps)
+```
+
+Http2TransportListGet 处理明文 HTTP/2 流列表查询请求 通过 Http2TransportListGetSearchIn 应用过滤、排序与分页，查询 raw 库（ClickHouse） 中的 h2 流数据，以模型行承载查询结果，再映射为独立 Out 结构（含全部字段）。
+
 <a name="HttpTransportDetailGet"></a>
-## func [HttpTransportDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L835>)
+## func [HttpTransportDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L954>)
 
 ```go
 func HttpTransportDetailGet(c *gin.Context, deps views.Deps)
@@ -34,7 +147,7 @@ func HttpTransportDetailGet(c *gin.Context, deps views.Deps)
 HttpTransportDetailGet 处理 HTTP 传输详情查询请求 以中间件租户 \+ id 精确定位单条记录；列表投影后行详情/收藏样例/堆栈下钻等 消费方经此接口补齐全量字段
 
 <a name="HttpTransportListGet"></a>
-## func [HttpTransportListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L472>)
+## func [HttpTransportListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L550>)
 
 ```go
 func HttpTransportListGet(c *gin.Context, deps views.Deps)
@@ -43,7 +156,7 @@ func HttpTransportListGet(c *gin.Context, deps views.Deps)
 HttpTransportListGet 处理 HTTP 传输列表查询请求 通过 HttpTransportListGetSearchIn 应用过滤、排序与分页，查询 raw 库（ClickHouse）中的传输数据， 以局部扫描容器承载 gorm 模型与 total 列，再映射为独立 Out 结构（含全部字段）
 
 <a name="HttpTransportStackListGet"></a>
-## func [HttpTransportStackListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L529>)
+## func [HttpTransportStackListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L607>)
 
 ```go
 func HttpTransportStackListGet(c *gin.Context, deps views.Deps)
@@ -96,8 +209,483 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 
 RegisterRoutes 注册 /api/v1/traffic 原始流量审计接口路由。
 
+<a name="ApiMetaListOut"></a>
+## type [ApiMetaListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L31-L53>)
+
+ApiMetaListOut 定义 API 元信息列表的输出项结构。 独立扁平结构体，字段与 search.toml 的 ApiMetaListGet.selectFields 投影白名单一一对应， 保证 GORM 可从 tenant / protocol / method / api / hits / status\_codes / batch / create\_time / last\_hit\_time 列直接扫描；BaseTotalOut 承接 COUNT\(\*\) OVER\(\) 的总数。
+
+```go
+type ApiMetaListOut struct {
+    utils.BaseTotalOut
+    // ID 元信息全局唯一标识
+    ID  serializer.HexUUID `json:"id"`
+    // Tenant 元信息所属租户
+    Tenant string `json:"tenant"`
+    // Protocol 元信息所属协议标识（http1 / http2），协议是 API 身份的一部分
+    Protocol string `json:"protocol"`
+    // Method HTTP 请求方法（如 GET、POST）
+    Method string `json:"method"`
+    // Api API 路径模板（含端点），不含协议标识
+    Api string `json:"api"`
+    // Hits 命中次数
+    Hits int64 `json:"hits"`
+    // StatusCodes 响应的状态码列表（JSON 数组）
+    StatusCodes datatypes.JSON `json:"statusCodes" form:"kind=json"`
+    // Batch 写入批号
+    Batch uint32 `json:"batch"`
+    // CreateTime 记录首次创建时间
+    CreateTime time.Time `json:"createTime"`
+    // LastHitTime 最近一次命中时间
+    LastHitTime time.Time `json:"lastHitTime"`
+}
+```
+
+<a name="ApiMetaSummaryOut"></a>
+## type [ApiMetaSummaryOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L107-L122>)
+
+ApiMetaSummaryOut 定义 API 聚合页面级汇总的输出结构。 统计口径与列表接口一致：只统计当前租户在 core 库 head 快照中的 API 元信息。
+
+```go
+type ApiMetaSummaryOut struct {
+    // TotalApis API 总数
+    TotalApis int64 `json:"totalApis"`
+    // TotalHits 全部 API 的命中总次数
+    TotalHits int64 `json:"totalHits"`
+    // AvgHits 平均每条 API 的命中次数，无数据时为 0
+    AvgHits float64 `json:"avgHits"`
+    // MaxHits 单条 API 的最大命中次数
+    MaxHits int64 `json:"maxHits"`
+    // MethodCount 出现过的 HTTP 方法数量（去重）
+    MethodCount int64 `json:"methodCount"`
+    // ActiveApis 最近 ActiveWindowHours 小时内有命中的 API 数量
+    ActiveApis int64 `json:"activeApis"`
+    // ActiveWindowHours 活跃统计窗口（小时）
+    ActiveWindowHours int `json:"activeWindowHours"`
+}
+```
+
+<a name="ApiMetaTagStatsIn"></a>
+## type [ApiMetaTagStatsIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_tag_stats.go#L33-L47>)
+
+ApiMetaTagStatsIn 定义 API 元信息标签统计查询的入参：一次请求同时取回标签词云与时序热力图。 元信息由 \(协议, ID\) 唯一确定，服务端据此解析请求方法与 API 路径模板，不接受客户端自报值； 统计范围由协议推导——协议与目标模型一一映射（http1 ↔ HttpTransport、http2 ↔ Http2Transport）， 故不再暴露与之重复的 model 入参。协议为空表示不限定协议（ID 本身已全局唯一），按 http1 统计； 显式传入时由 apiProtocol 枚举类限定取值。
+
+```go
+type ApiMetaTagStatsIn struct {
+    // ID API 元信息唯一标识，对应 http_api_meta_head.id
+    ID  serializer.HexUUID `json:"id"`
+    // Protocol 元信息所属协议标识（http1 / http2）；与 ID 一起精确定位元信息，
+    // 避免同一路径模板在两种协议下的两条元信息被混淆；同时决定统计的目标模型
+    Protocol string `json:"protocol" binding:"omitempty,enum=apiProtocol"`
+    // TimestampFrom 统计起始时间（含）
+    TimestampFrom time.Time `json:"timestampFrom" binding:"required"`
+    // TimestampTo 统计结束时间（含）：必须晚于起始时间，且跨度不超过 tag_summings 的保留窗口 30 天
+    TimestampTo time.Time `json:"timestampTo" binding:"required,gtfield=TimestampFrom,maxTimeSpan=TimestampFrom 720h"`
+    // Tag 热力图聚焦的标签；为空表示汇总全部标签。词云始终返回 TopN，不受该字段影响
+    Tag string `json:"tag"`
+    // Limit 词云返回的标签数量上限（TopN），取值 1~200
+    Limit int `json:"limit" binding:"required,min=1,max=200"`
+}
+```
+
+<a name="ApiMetaTagStatsOut"></a>
+## type [ApiMetaTagStatsOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_tag_stats.go#L50-L55>)
+
+ApiMetaTagStatsOut 定义 API 元信息标签统计查询的输出结构：词云与时序热力图一次返回。
+
+```go
+type ApiMetaTagStatsOut struct {
+    // Cloud 标签词云
+    Cloud TagCloudOut `json:"cloud"`
+    // Heatmap 标签时序热力图
+    Heatmap TagHeatmapOut `json:"heatmap"`
+}
+```
+
+<a name="ApiTreeChildrenIn"></a>
+## type [ApiTreeChildrenIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L183-L186>)
+
+ApiTreeChildrenIn 定义 API 树子节点查询的入参。 ParentID 缺省或为空表示查询当前租户子树的首层节点（租户节点的直接子节点，即端点层）。
+
+```go
+type ApiTreeChildrenIn struct {
+    // ParentID 目标父节点 ID，可省略
+    ParentID serializer.HexUUID `json:"parentID"`
+}
+```
+
+<a name="ApiTreeChildrenOut"></a>
+## type [ApiTreeChildrenOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L244-L247>)
+
+ApiTreeChildrenOut 定义 API 树子节点查询的输出结构。
+
+```go
+type ApiTreeChildrenOut struct {
+    // Children 直接子节点列表，按 sequence 升序
+    Children []*ApiTreeNodeOut `json:"children"`
+}
+```
+
+<a name="ApiTreeFeatureStatOut"></a>
+## type [ApiTreeFeatureStatOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L191-L198>)
+
+ApiTreeFeatureStatOut 描述单个子节点统计特征的人类可读摘要。 快照只保存样本数、线性和与平方和，直接展示不可读； 此处按均值 = 线性和 / 样本数、标准差 = sqrt\(平方和 / 样本数 \- 均值²\) 换算。
+
+```go
+type ApiTreeFeatureStatOut struct {
+    // N 参与统计的后代节点数
+    N   int64 `json:"n"`
+    // Mean 特征均值
+    Mean float64 `json:"mean"`
+    // Std 特征标准差
+    Std float64 `json:"std"`
+}
+```
+
+<a name="ApiTreeNodeOut"></a>
+## type [ApiTreeNodeOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L213-L241>)
+
+ApiTreeNodeOut 定义 API 树节点的输出结构。 仅暴露前端渲染所需字段；childsCount 是快照固化的直接子节点数量， 前端据此判断是否展示展开入口，并可展示下级规模，避免为空节点渲染无意义的展开按钮。
+
+```go
+type ApiTreeNodeOut struct {
+    // ID 节点唯一标识
+    ID  serializer.HexUUID `json:"id"`
+    // Parent 父节点唯一标识
+    Parent serializer.HexUUID `json:"parent"`
+    // NType 节点类型
+    NType int64 `json:"nType"`
+    // VType 节点值的类型
+    VType int64 `json:"vType"`
+    // Key 节点键名（路径分段）
+    Key string `json:"key"`
+    // Depth 节点在树中的深度
+    Depth int64 `json:"depth"`
+    // Hits 节点命中次数
+    Hits int64 `json:"hits"`
+    // Variants 节点出现过的不同取值数量（变体位图置位数），固定值节点为 0
+    Variants int64 `json:"variants"`
+    // VariantDispersion 变体离散度 = 变体数 / 命中次数，固定值节点为 0；
+    // 名称集合节点一次命中可引入多个名称，可大于 1
+    VariantDispersion float64 `json:"variantDispersion"`
+    // CreateTime 节点首次创建时间
+    CreateTime time.Time `json:"createTime"`
+    // LastHitTime 节点最近一次命中时间
+    LastHitTime time.Time `json:"lastHitTime"`
+    // ChildsCount 直接子节点的数量，为 0 即叶子节点
+    ChildsCount int64 `json:"childsCount"`
+    // Stats 子节点统计特征的可读摘要；无后代节点或原始统计值损坏时为 nil
+    Stats *ApiTreeNodeStatsOut `json:"stats,omitempty"`
+}
+```
+
+<a name="ApiTreeNodeStatsOut"></a>
+## type [ApiTreeNodeStatsOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_api_aggregation.go#L203-L208>)
+
+ApiTreeNodeStatsOut 汇总节点的子节点统计特征。 热度按 depth \* hits 聚合、值多样性按 depth \* 变体数聚合，二者都覆盖全部后代节点， 用于 API 归并时的相似度计算；类型分布（dispersion）是类型哈希，对用户无直观语义，故不对外暴露。
+
+```go
+type ApiTreeNodeStatsOut struct {
+    // Popularity 子节点热度（depth * hits 聚合）
+    Popularity ApiTreeFeatureStatOut `json:"popularity"`
+    // Concentration 子节点值多样性（depth * 变体数聚合）
+    Concentration ApiTreeFeatureStatOut `json:"concentration"`
+}
+```
+
+<a name="DimensionListOut"></a>
+## type [DimensionListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_dimension.go#L38-L50>)
+
+DimensionListOut 定义通用维度聚合列表的输出项结构。 字段与 search.toml 的 DimensionListGet.selectFields 投影白名单一一对应， 列名取自 dimension\_summings 按「模型 \+ 维度值」分组的派生表别名 （item / protocol / hits / first\_seen / last\_seen）；BaseTotalOut 承接列表总数。
+
+```go
+type DimensionListOut struct {
+    utils.BaseTotalOut
+    // Item 维度取值（如指纹签名串、API 方法 + 路径模板）
+    Item string `json:"item" gorm:"column:item"`
+    // Protocol 维度值所属协议（http1 / http2）：同一维度值在不同协议下是两行独立统计
+    Protocol string `json:"protocol" gorm:"column:protocol"`
+    // Hits 命中次数（SUM(hits)）
+    Hits int64 `json:"hits" gorm:"column:hits"`
+    // FirstSeen 首次命中时间（MIN(first_minute)）
+    FirstSeen time.Time `json:"firstSeen" gorm:"column:first_seen"`
+    // LastSeen 最近命中时间（MAX(last_minute)）
+    LastSeen time.Time `json:"lastSeen" gorm:"column:last_seen"`
+}
+```
+
+<a name="DimensionSummaryIn"></a>
+## type [DimensionSummaryIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_dimension.go#L147-L152>)
+
+DimensionSummaryIn 定义通用维度汇总查询的入参。 Dimensions 为空表示汇总全部已注册维度；指定时由绑定阶段的 tagEventDimension 枚举类限定， unique 拒绝重复项，最多 64 项。
+
+```go
+type DimensionSummaryIn struct {
+    // Dimensions 需要汇总的维度列表（如 fpTcpClientSig / fpTcpServerSig / api）
+    Dimensions []string `json:"dimensions" binding:"max=64,unique,dive,enum=tagEventDimension"`
+    // Protocol 统计的协议范围（http1 / http2）；为空表示同时统计两种协议
+    Protocol string `json:"protocol" binding:"omitempty,enum=apiProtocol"`
+}
+```
+
+<a name="DimensionSummaryItemOut"></a>
+## type [DimensionSummaryItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_dimension.go#L155-L162>)
+
+DimensionSummaryItemOut 定义单个维度的汇总计数。
+
+```go
+type DimensionSummaryItemOut struct {
+    // Dimension 维度类型
+    Dimension string `json:"dimension"`
+    // Items 该维度下按「协议 + 维度值」去重后的数量（uniqExact(model, item)）
+    Items int64 `json:"items"`
+    // Hits 该维度下的命中次数（SUM(hits)）
+    Hits int64 `json:"hits"`
+}
+```
+
+<a name="DimensionSummaryOut"></a>
+## type [DimensionSummaryOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_dimension.go#L165-L168>)
+
+DimensionSummaryOut 定义通用维度汇总的输出结构：按维度返回维度值数量与命中次数。
+
+```go
+type DimensionSummaryOut struct {
+    // Items 各维度的汇总项，按维度取值升序；无数据的维度不返回
+    Items []DimensionSummaryItemOut `json:"items"`
+}
+```
+
+<a name="FingerprintTagStatsIn"></a>
+## type [FingerprintTagStatsIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_fingerprint.go#L18-L34>)
+
+FingerprintTagStatsIn 定义指纹签名标签统计查询的入参：一次请求同时取回标签词云与时序热力图。 签名串由前端从列表行带入，服务端按 租户 \+ 协议 \+ 维度 \+ 签名 等值过滤，租户条件不可覆盖。
+
+```go
+type FingerprintTagStatsIn struct {
+    // Dimension 指纹签名维度，仅允许 fpTcpClientSig（客户端）与 fpTcpServerSig（服务端）
+    Dimension string `json:"dimension" binding:"required,enum=fingerprintDimension"`
+    // Item 指纹签名串，对应 tag_summings.item，长度上限 1024
+    Item string `json:"item" binding:"required,max=1024"`
+    // Protocol 签名所属协议（http1 / http2）：与统计模型一一映射，空值按 http1 统计；
+    // 取值由 apiProtocol 枚举类约束，非法协议在绑定阶段直接 400
+    Protocol string `json:"protocol" binding:"omitempty,enum=apiProtocol"`
+    // TimestampFrom 统计起始时间（含）
+    TimestampFrom time.Time `json:"timestampFrom" binding:"required"`
+    // TimestampTo 统计结束时间（含）：必须晚于起始时间，且跨度不超过 tag_summings 的保留窗口 30 天
+    TimestampTo time.Time `json:"timestampTo" binding:"required,gtfield=TimestampFrom,maxTimeSpan=TimestampFrom 720h"`
+    // Tag 热力图聚焦的标签；为空表示汇总全部标签。词云始终返回 TopN，不受该字段影响
+    Tag string `json:"tag"`
+    // Limit 词云返回的标签数量上限（TopN），取值 1~200
+    Limit int `json:"limit" binding:"required,min=1,max=200"`
+}
+```
+
+<a name="FingerprintTagStatsOut"></a>
+## type [FingerprintTagStatsOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_fingerprint.go#L39-L44>)
+
+FingerprintTagStatsOut 定义指纹签名标签统计查询的输出结构：词云与时序热力图一次返回， 结构与 API 元信息标签统计同构（共用 traffic\_tag.go 的标签统计输出）， 统计对象由「元信息解析出的 API」换成「指纹签名」。
+
+```go
+type FingerprintTagStatsOut struct {
+    // Cloud 标签词云
+    Cloud TagCloudOut `json:"cloud"`
+    // Heatmap 标签时序热力图
+    Heatmap TagHeatmapOut `json:"heatmap"`
+}
+```
+
+<a name="Http2TransportDetailGetIn"></a>
+## type [Http2TransportDetailGetIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http2_transport.go#L337-L340>)
+
+Http2TransportDetailGetIn 明文 HTTP/2 流详情查询入参 按中间件租户 \+ 行唯一 ID 精确查询单条 h2 流记录
+
+```go
+type Http2TransportDetailGetIn struct {
+    // ID 行全局唯一标识
+    ID serializer.HexUUID `json:"id" binding:"required"`
+}
+```
+
+<a name="Http2TransportListGetListItemOut"></a>
+## type [Http2TransportListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http2_transport.go#L26-L184>)
+
+Http2TransportListGetListItemOut 明文 HTTP/2（h2c）流列表输出项 独立扁平结构体，逐一镜像 network.Http2Transport 的全部顶层 json 字段 （body 为 S3 对象键、头/尾为密文，单条返回字节量可控），BaseTotalOut 承接总数。
+
+与 h1 的差异仅在字段组：h2 用有序头/尾（整块加密）替代宽表头字段， 以 streamId / parentStreamId / isPush 等流级字段替代 http\_version / stream\_index。
+
+```go
+type Http2TransportListGetListItemOut struct {
+    utils.BaseTotalOut
+    // ID 行全局唯一标识，供行详情接口按 tenant + id 定位
+    ID  serializer.HexUUID `json:"id"`
+    // ---- BaseMeta ----
+    // Tenant 租户
+    Tenant string `json:"tenant"`
+    // Capture 抓包器
+    Capture string `json:"capture"`
+    // Version 抓包器版本
+    Version string `json:"version"`
+    // SessionID 会话标识
+    SessionID serializer.HexUUID `json:"sessionID"`
+    // ---- TimestampMeta ----
+    // Timestamp 采集时间
+    Timestamp time.Time `json:"timestamp"`
+    // CreatedAt 入库时间
+    CreatedAt time.Time `json:"createdAt"`
+    // ---- TraceMeta ----
+    // TraceID 跟踪标识，用于串联相关数据
+    TraceID serializer.HexUUID `json:"traceID"`
+    // ---- Http2Connection ----
+    // ClientIP 客户端 IP 地址
+    ClientIP serializer.IPAddr `json:"clientIp"`
+    // ClientPort 客户端端口号
+    ClientPort layers.TCPPort `json:"clientPort"`
+    // ClientISN 客户端 ISN
+    ClientISN uint32 `json:"clientIsn"`
+    // ServerIP 服务器 IP 地址
+    ServerIP serializer.IPAddr `json:"serverIp"`
+    // ServerPort 服务器端口号
+    ServerPort layers.TCPPort `json:"serverPort"`
+    // ServerISN 服务器 ISN
+    ServerISN uint32 `json:"serverIsn"`
+    // IPVersion IP 协议版本
+    IPVersion layers.IPProtocol `json:"ipVersion"`
+    // TCPStreamID TCP 流标识，与逐包表 tcp_stream_id 一致
+    TCPStreamID string `json:"tcpStreamID"`
+    // ---- Http2Stream ----
+    // StreamID h2 流标识
+    StreamID uint32 `json:"streamId"`
+    // ParentStreamID 服务端推送流的父流标识，非推送流为 0
+    ParentStreamID uint32 `json:"parentStreamId"`
+    // IsPush 是否为 PUSH_PROMISE 创建的推送流
+    IsPush bool `json:"isPush"`
+    // Weight PRIORITY 帧记录的权重
+    Weight uint8 `json:"weight"`
+    // Exclusive PRIORITY 帧记录的是否独占
+    Exclusive bool `json:"exclusive"`
+    // ReqEndStream 请求侧是否以 END_STREAM 结束
+    ReqEndStream bool `json:"reqEndStream"`
+    // RspEndStream 响应侧是否以 END_STREAM 结束
+    RspEndStream bool `json:"rspEndStream"`
+    // RstErrorCode RST_STREAM 携带的错误码，未收到时为 0
+    RstErrorCode uint32 `json:"rstErrorCode"`
+    // GoAwayLastStreamID GOAWAY 携带的最后处理流标识，未收到时为 0
+    GoAwayLastStreamID uint32 `json:"goawayLastStreamId"`
+    // GoAwayErrorCode GOAWAY 携带的错误码，未收到时为 0
+    GoAwayErrorCode uint32 `json:"goawayErrorCode"`
+    // ---- Http2Request ----
+    // Method 请求方法（:method 伪头）
+    Method string `json:"method"`
+    // Scheme 请求协议方案（:scheme 伪头）
+    Scheme string `json:"scheme"`
+    // Authority 请求权威（:authority 伪头，等价于 h1 的 Host）
+    Authority string `json:"authority"`
+    // Path 请求路径（:path 去掉查询串的部分）
+    Path string `json:"path"`
+    // URL 重建后的完整 URL
+    URL string `json:"url"`
+    // Queries 查询参数（JSON 格式）
+    Queries datatypes.JSON `json:"queries"`
+    // FileExt 文件扩展名
+    FileExt string `json:"fileExt"`
+    // ReqHeaders 请求头（加密存储，明文为「名称 → 取值数组」JSON 对象）
+    ReqHeaders *serializer.Crypto `json:"reqHeaders" form:"kind=crypto"`
+    // ReqTrailers 请求尾（加密存储，明文为「名称 → 取值数组」JSON 对象）
+    ReqTrailers *serializer.Crypto `json:"reqTrailers" form:"kind=crypto"`
+    // ReqBody 请求正文（S3 对象键，空字符串表示内容为空或未上传）
+    ReqBody string `json:"reqBody" form:"kind=s3"`
+    // ReqBodyHash 请求正文 HMAC-SHA256 摘要（hex，带密钥防离线爆破）
+    ReqBodyHash string `json:"reqBodyHash"`
+    // ReqBodyLength 请求正文真实字节长度
+    ReqBodyLength int64 `json:"reqBodyLength" form:"kind=decByte"`
+    // ReqBodySkipped 请求正文是否未写入 S3
+    ReqBodySkipped bool `json:"reqBodySkipped"`
+    // ---- Http2Response ----
+    // RspStatusCode 响应状态码（:status 伪头），无响应为 0
+    RspStatusCode uint16 `json:"rspStatusCode"`
+    // RspHeaders 响应头（加密存储，明文为「名称 → 取值数组」JSON 对象）
+    RspHeaders *serializer.Crypto `json:"rspHeaders" form:"kind=crypto"`
+    // RspTrailers 响应尾（加密存储，明文为「名称 → 取值数组」JSON 对象）
+    RspTrailers *serializer.Crypto `json:"rspTrailers" form:"kind=crypto"`
+    // RspBody 响应正文（S3 对象键，空字符串表示内容为空或未上传）
+    RspBody string `json:"rspBody" form:"kind=s3"`
+    // RspBodyHash 响应正文 HMAC-SHA256 摘要（hex，带密钥防离线爆破）
+    RspBodyHash string `json:"rspBodyHash"`
+    // RspBodyLength 响应正文真实字节长度
+    RspBodyLength int64 `json:"rspBodyLength" form:"kind=decByte"`
+    // RspBodySkipped 响应正文是否未写入 S3
+    RspBodySkipped bool `json:"rspBodySkipped"`
+    // ---- Http2Timing ----
+    // ReqStart 请求侧首帧的捕获时间
+    ReqStart time.Time `json:"reqStart"`
+    // ReqEnd 请求侧末帧的捕获时间
+    ReqEnd time.Time `json:"reqEnd"`
+    // RspStart 响应侧首帧的捕获时间
+    RspStart time.Time `json:"rspStart"`
+    // RspEnd 响应侧末帧的捕获时间
+    RspEnd time.Time `json:"rspEnd"`
+    // ReqDurationMs 请求发送耗时（毫秒）
+    ReqDurationMs float64 `json:"reqDurationMs"`
+    // RspDurationMs 响应发送耗时（毫秒）
+    RspDurationMs float64 `json:"rspDurationMs"`
+    // TTFBMs 首字节延迟（毫秒）
+    TTFBMs float64 `json:"ttfbMs"`
+    // DurationMs 事务总耗时（毫秒）
+    DurationMs float64 `json:"durationMs"`
+    // TimingValid 耗时字段是否有效
+    TimingValid bool `json:"timingValid"`
+    // ---- Http2FrameStats ----
+    // FrameCount 该流相关的帧总数（两个方向合计）
+    FrameCount uint32 `json:"frameCount"`
+    // DataFrameCount 该流相关的 DATA 帧数（两个方向合计）
+    DataFrameCount uint32 `json:"dataFrameCount"`
+    // HeaderBlockCount 该流收到的头块数量
+    HeaderBlockCount uint32 `json:"headerBlockCount"`
+    // ClientSettings 客户端 SETTINGS 摘要 JSON（明文 JSON，不含凭据）
+    ClientSettings string `json:"clientSettings" form:"kind=json"`
+    // ServerSettings 服务端 SETTINGS 摘要 JSON（明文 JSON，不含凭据）
+    ServerSettings string `json:"serverSettings" form:"kind=json"`
+    // ---- ApiMeta ----
+    // ApiID 识别到的 API 方法节点唯一标识，未识别时为空
+    ApiID serializer.HexUUID `json:"apiID"`
+    // Api 识别到的 API 路径模板（含端点），未识别时为空
+    Api string `json:"api"`
+    // ApiConfidence 识别置信度（0~1），未识别时为 0
+    ApiConfidence float64 `json:"apiConfidence"`
+    // ApiBatch 识别所依据的 API 树批次
+    ApiBatch uint32 `json:"apiBatch"`
+    // ---- TcpFingerprint ----
+    // ClientOS 客户端操作系统
+    ClientOS string `json:"fpTcpClientOs"`
+    // ClientOSQuality 客户端操作系统识别置信度
+    ClientOSQuality float64 `json:"fpTcpClientOsQuality"`
+    // ClientSig 客户端 TCP 签名
+    ClientSig string `json:"fpTcpClientSig"`
+    // ServerOS 服务器操作系统
+    ServerOS string `json:"fpTcpServerOs"`
+    // ServerOSQuality 服务器操作系统识别置信度
+    ServerOSQuality float64 `json:"fpTcpServerOsQuality"`
+    // ServerSig 服务器 TCP 签名
+    ServerSig string `json:"fpTcpServerSig"`
+    // MTU 最大传输单元
+    MTU uint16 `json:"fpTcpMtu"`
+    // ---- TagsMeta ----
+    // Tags 风险标签组合
+    Tags []string `json:"tags"`
+}
+```
+
+<a name="NewHttp2TransportListGetListItemOut"></a>
+### func [NewHttp2TransportListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http2_transport.go#L244>)
+
+```go
+func NewHttp2TransportListGetListItemOut(p *network.Http2Transport) *Http2TransportListGetListItemOut
+```
+
+NewHttp2TransportListGetListItemOut 将 network.Http2Transport 映射为独立 Out 结构。 头/尾密文与正文对象键按视野约定转换：Crypto 指针原样透出（MarshalJSON 输出 base64 密文）， S3Crypto 与 Hash 取键与摘要文本，模型层专属取值不在此做数值转换。
+
 <a name="HttpTransportDetailGetIn"></a>
-## type [HttpTransportDetailGetIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L827-L830>)
+## type [HttpTransportDetailGetIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L946-L949>)
 
 HttpTransportDetailGetIn HTTP 传输详情查询入参 按中间件租户 \+ 行唯一 ID 精确查询单条 HTTP 传输记录
 
@@ -109,7 +697,7 @@ type HttpTransportDetailGetIn struct {
 ```
 
 <a name="HttpTransportListGetListItemOut"></a>
-## type [HttpTransportListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L24-L425>)
+## type [HttpTransportListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L24-L503>)
 
 HttpTransportListGetListItemOut HTTP 传输列表输出项 独立扁平结构体，逐一镜像 network.HttpTransport 的全部顶层 json 字段 （body 已转存 S3，单条返回字节量可控），BaseTotalOut 承接 COUNT\(\*\) OVER\(\) 的总数
 
@@ -154,6 +742,8 @@ type HttpTransportListGetListItemOut struct {
     HttpVersion string `json:"httpVersion"`
     // StreamIndex 流索引
     StreamIndex uint32 `json:"streamIndex"`
+    // TCPStreamID TCP 流标识，与逐包表 tcp_stream_id 一致
+    TCPStreamID string `json:"tcpStreamID"`
     // ---- TcpFingerprint ----
     // ClientOS 客户端操作系统
     ClientOS string `json:"fpTcpClientOs"`
@@ -184,6 +774,26 @@ type HttpTransportListGetListItemOut struct {
     Queries datatypes.JSON `json:"queries"`
     // Fragment 片段标识符
     Fragment string `json:"fragment"`
+    // ---- HttpResponseLine ----
+    // RspStatusCode 响应状态码
+    RspStatusCode uint16 `json:"rspStatusCode"`
+    // RspStatusText 响应原因短语
+    RspStatusText string `json:"rspStatusText"`
+    // RspHttpVersion 响应协议版本
+    RspHttpVersion string `json:"rspHttpVersion"`
+    // ---- HttpTiming ----
+    // RequestTimestamp 请求起始时刻
+    RequestTimestamp time.Time `json:"requestTimestamp"`
+    // ReqDurationMs 请求发送耗时（毫秒）
+    ReqDurationMs float64 `json:"reqDurationMs"`
+    // RspDurationMs 响应发送耗时（毫秒）
+    RspDurationMs float64 `json:"rspDurationMs"`
+    // TTFBMs 首字节延迟（毫秒）
+    TTFBMs float64 `json:"ttfbMs"`
+    // DurationMs 事务总耗时（毫秒）
+    DurationMs float64 `json:"durationMs"`
+    // TimingValid 耗时字段是否有效
+    TimingValid bool `json:"timingValid"`
     // ---- HttpRequestBody ----
     // Method HTTP 请求方法
     Method string `json:"method"`
@@ -244,6 +854,26 @@ type HttpTransportListGetListItemOut struct {
     ReqHdrForwarded string `json:"reqHdrForwarded"`
     // ReqHdrVia 代理链信息
     ReqHdrVia string `json:"reqHdrVia"`
+    // ReqHdrXForwardedFor 代理链客户端 IP 列表
+    ReqHdrXForwardedFor string `json:"reqHdrXForwardedFor"`
+    // ReqHdrXRealIP 真实客户端 IP
+    ReqHdrXRealIP string `json:"reqHdrXRealIp"`
+    // ReqHdrXForwardedProto 代理链原始协议方案
+    ReqHdrXForwardedProto string `json:"reqHdrXForwardedProto"`
+    // ReqHdrXForwardedHost 代理链原始 Host
+    ReqHdrXForwardedHost string `json:"reqHdrXForwardedHost"`
+    // ReqHdrXForwardedPort 代理链原始端口
+    ReqHdrXForwardedPort string `json:"reqHdrXForwardedPort"`
+    // ReqHdrXRequestID 请求唯一标识
+    ReqHdrXRequestID string `json:"reqHdrXRequestId"`
+    // ReqHdrXCorrelationID 业务关联标识
+    ReqHdrXCorrelationID string `json:"reqHdrXCorrelationId"`
+    // ReqHdrTraceparent W3C 追踪上下文
+    ReqHdrTraceparent string `json:"reqHdrTraceparent"`
+    // ReqHdrTracestate W3C 供应商追踪状态
+    ReqHdrTracestate string `json:"reqHdrTracestate"`
+    // ReqHdrBaggage W3C Baggage 业务上下文
+    ReqHdrBaggage string `json:"reqHdrBaggage"`
     // ReqHdrRange 范围请求
     ReqHdrRange string `json:"reqHdrRange"`
     // ReqHdrFrom 发送者邮箱
@@ -312,6 +942,12 @@ type HttpTransportListGetListItemOut struct {
     ReqHdrWantContentDigest string `json:"reqHdrWantContentDigest"`
     // ReqHdrWantReprDigest 期望表示摘要
     ReqHdrWantReprDigest string `json:"reqHdrWantReprDigest"`
+    // ReqHdrContentDigest 请求内容摘要
+    ReqHdrContentDigest string `json:"reqHdrContentDigest"`
+    // ReqHdrReprDigest 请求表示摘要
+    ReqHdrReprDigest string `json:"reqHdrReprDigest"`
+    // ReqHdrDigest 旧版摘要头
+    ReqHdrDigest string `json:"reqHdrDigest"`
     // ReqHdrUpgradeInsecureRequests 升级不安全请求
     ReqHdrUpgradeInsecureRequests string `json:"reqHdrUpgradeInsecureRequests"`
     // ReqHdrDate 消息创建日期和时间
@@ -478,6 +1114,27 @@ type HttpTransportListGetListItemOut struct {
     RspHdrAltSvc string `json:"rspHdrAltSvc"`
     // RspHdrPriority 资源优先级
     RspHdrPriority string `json:"rspHdrPriority"`
+    // RspHdrXRequestID 响应侧请求唯一标识
+    RspHdrXRequestID string `json:"rspHdrXRequestId"`
+    // RspHdrXCorrelationID 响应侧业务关联标识
+    RspHdrXCorrelationID string `json:"rspHdrXCorrelationId"`
+    // RspHdrTraceparent 响应侧 W3C 追踪上下文
+    RspHdrTraceparent string `json:"rspHdrTraceparent"`
+    // RspHdrTracestate 响应侧 W3C 供应商追踪状态
+    RspHdrTracestate string `json:"rspHdrTracestate"`
+    // RspHdrXCache 缓存命中状态
+    RspHdrXCache string `json:"rspHdrXCache"`
+    // RspHdrCfRay Cloudflare 请求标识
+    RspHdrCfRay string `json:"rspHdrCfRay"`
+    // RspHdrXRunTime 框架注入的处理耗时
+    RspHdrXRunTime string `json:"rspHdrXRunTime"`
+    // RspHdrContentMD5 响应体 MD5 摘要
+    RspHdrContentMD5 string `json:"rspHdrContentMd5"`
+    // ---- HttpExtraHeaders ----
+    // ReqExtraHeaders 宽表未覆盖的请求头（加密存储，明文为 JSON 对象：头名 -> 全部取值）
+    ReqExtraHeaders *serializer.Crypto `json:"reqExtraHeaders" form:"kind=crypto"`
+    // RspExtraHeaders 宽表未覆盖的响应头（加密存储，明文为 JSON 对象：头名 -> 全部取值）
+    RspExtraHeaders *serializer.Crypto `json:"rspExtraHeaders" form:"kind=crypto"`
     // ---- HttpFingerprint ----
     // Browser 浏览器指纹
     Browser string `json:"fpHttpBrowser"`
@@ -491,6 +1148,15 @@ type HttpTransportListGetListItemOut struct {
     Language string `json:"fpHttpLanguage"`
     // DeviceGuess 设备类别猜测
     DeviceGuess string `json:"fpDeviceGuess"`
+    // ---- ApiMeta ----
+    // ApiID 识别到的 API 方法节点唯一标识，未识别时为空
+    ApiID serializer.HexUUID `json:"apiID"`
+    // Api 识别到的 API 路径模板（含端点），未识别时为空
+    Api string `json:"api"`
+    // ApiConfidence 识别置信度（0~1），未识别时为 0
+    ApiConfidence float64 `json:"apiConfidence"`
+    // ApiBatch 识别所依据的 API 树批次，用于关联 http_api_nodes / http_api_meta
+    ApiBatch uint32 `json:"apiBatch"`
     // ---- AppTailer ----
     // ClientConsumed 客户端方向已消费字节数
     ClientConsumed uint64 `json:"clientConsumed"`
@@ -519,7 +1185,7 @@ type HttpTransportListGetListItemOut struct {
 ```
 
 <a name="NewHttpTransportListGetListItemOut"></a>
-### func [NewHttpTransportListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L583>)
+### func [NewHttpTransportListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L661>)
 
 ```go
 func NewHttpTransportListGetListItemOut(p *network.HttpTransport) *HttpTransportListGetListItemOut
@@ -861,7 +1527,7 @@ type LayerInfoOut struct {
 ```
 
 <a name="NetworkStackListGetListItemOut"></a>
-## type [NetworkStackListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L430-L467>)
+## type [NetworkStackListGetListItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_http_transport.go#L508-L545>)
 
 NetworkStackListGetListItemOut 网络堆栈列表输出项 独立扁平结构体，逐一镜像 network.NetworkStack 的全部顶层 json 字段 （含载荷字节偏移），BaseTotalOut 承接 COUNT\(\*\) OVER\(\) 的总数
 
@@ -903,6 +1569,78 @@ type NetworkStackListGetListItemOut struct {
     PayloadStartOffset uint64 `json:"payloadStartOffset"`
     // PayloadEndOffset 该帧所在 TCP 包的载荷结束偏移（字节，独占）
     PayloadEndOffset uint64 `json:"payloadEndOffset"`
+}
+```
+
+<a name="TagBucketOut"></a>
+## type [TagBucketOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_tag.go#L54-L59>)
+
+TagBucketOut 定义热力图单个时间桶的命中次数。
+
+```go
+type TagBucketOut struct {
+    // Start 时间桶起始时刻（UTC，按桶大小对齐）
+    Start time.Time `json:"start"`
+    // Count 该时间桶内的命中次数
+    Count int64 `json:"count"`
+}
+```
+
+<a name="TagCloudOut"></a>
+## type [TagCloudOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_tag.go#L48-L51>)
+
+TagCloudOut 定义标签词云查询的结果。
+
+```go
+type TagCloudOut struct {
+    // Tags 标签及其命中次数，按命中次数降序，数量由入参 limit 决定（1~200）
+    Tags []TagCountOut `json:"tags"`
+}
+```
+
+<a name="TagCountOut"></a>
+## type [TagCountOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_tag.go#L40-L45>)
+
+TagCountOut 定义单个标签的命中次数。
+
+```go
+type TagCountOut struct {
+    // Tag 标签名
+    Tag string `json:"tag"`
+    // Count 该标签在统计窗口内的命中次数
+    Count int64 `json:"count"`
+}
+```
+
+<a name="TagHeatmapOut"></a>
+## type [TagHeatmapOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_tag.go#L64-L73>)
+
+TagHeatmapOut 定义标签时序热力图查询的结果。 桶为稀疏序列：只返回窗口内确有命中的时间桶，未命中的桶由调用方按展示需要补 0。 未指定标签时按全部标签的命中次数求和，与词云各标签计数之和口径一致。
+
+```go
+type TagHeatmapOut struct {
+    // Tag 本次统计的标签；为空表示全部标签汇总
+    Tag string `json:"tag"`
+    // BucketMinutes 时间桶大小（分钟）：≤6h 为 5，≤24h 为 15，≤7d 为 60，其余为 240
+    BucketMinutes int `json:"bucketMinutes"`
+    // Total 统计窗口内的标签命中次数总和（指定标签时为该标签的命中次数）
+    Total int64 `json:"total"`
+    // Buckets 稀疏时间桶序列，只含命中的桶，按时间升序
+    Buckets []TagBucketOut `json:"buckets"`
+}
+```
+
+<a name="TagStatsOut"></a>
+## type [TagStatsOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/traffic/traffic_tag.go#L76-L81>)
+
+TagStatsOut 定义标签统计查询的输出结构：词云与时序热力图一次返回。
+
+```go
+type TagStatsOut struct {
+    // Cloud 标签词云
+    Cloud TagCloudOut `json:"cloud"`
+    // Heatmap 标签时序热力图
+    Heatmap TagHeatmapOut `json:"heatmap"`
 }
 ```
 

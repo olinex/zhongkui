@@ -316,6 +316,19 @@
           "owner": "@olinex"
         },
         {
+          "title": "明文 HTTP/2 采集与建模",
+          "summary": "说明明文 h2c 的采集来源、帧与 HPACK 解析、丢弃策略、落库模型与对外入口。",
+          "output": "curated/explanation/http2-plaintext-pipeline.md",
+          "category": "解释",
+          "group": "采集与检测",
+          "source": "策展",
+          "roles": [
+            "研发",
+            "安全运营"
+          ],
+          "owner": "@olinex"
+        },
+        {
           "title": "流水线与调度",
           "summary": "说明流水线的阶段划分与调度协作方式。",
           "output": "generated/explanation/pipeline.md",

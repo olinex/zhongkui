@@ -64,15 +64,40 @@ const parseStoredGroups = (raw: string | null): QuickStartGroup[] | null => {
   }
 };
 
+// reconcileGroups 用当前导航声明校准已存储的分组：
+// 侧边栏重构可能重命名标题键或路由，本地存储里的旧链接会显示成未翻译的 i18n 键，
+// 点击还会落到已不存在的路由。命中当前导航时以当前声明刷新标题 / 图标等字段，
+// 未命中的旧链接（目标页面已移除）直接剔除。
+const reconcileGroups = (groups: QuickStartGroup[]): QuickStartGroup[] => {
+  const index = new Map<string, NavChild>();
+  for (const group of navigationGroups) {
+    for (const child of group.childrens) {
+      index.set(linkKey(child), child);
+    }
+  }
+  return groups.map((group) => ({
+    ...group,
+    links: group.links.flatMap((link) => {
+      const child = index.get(linkKey(link));
+      return child ? [{ ...child }] : [];
+    }),
+  }));
+};
+
+// loadGroups 读取本地存储的分组并与当前导航声明对齐；无存储时使用默认分组
+const loadGroups = (): QuickStartGroup[] => {
+  return reconcileGroups(parseStoredGroups(localManager.getQuickStartGroups()) ?? seedDefaultGroups());
+};
+
 // useQuickStartStore 快速开始清单 store：管理分组及其下导航链接的增删改与持久化。
 export const useQuickStartStore = defineStore("quickStart", {
   state: () => ({
-    groups: parseStoredGroups(localManager.getQuickStartGroups()) ?? seedDefaultGroups(),
+    groups: loadGroups(),
   }),
   actions: {
     // reload 从本地存储重新加载分组配置；供前端配置同步应用远端配置后刷新
     reload() {
-      this.groups = parseStoredGroups(localManager.getQuickStartGroups()) ?? seedDefaultGroups();
+      this.groups = loadGroups();
     },
     persist() {
       localManager.setQuickStartGroups(JSON.stringify(this.groups));

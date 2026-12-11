@@ -48,7 +48,7 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | name | string | 是 | required,trimmed,max=64 | - | - |
-| type | ai.SkillInputFieldType | 是 | required,oneof=date number string enum boolean | - | - |
+| type | ai.SkillInputFieldType | 是 | required,enum=skillInputFieldType | - | - |
 | required | bool | - | - | - | - |
 | description | string | - | max=256 | - | - |
 

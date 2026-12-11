@@ -1,8 +1,10 @@
-// 本文件把目标模型与标签事件维度注册为枚举类。两者的取值空间均取自本包的目标模型
-// 注册表（registeredTargets）：tagRuleModel 的 Key 取 ModelKey(typeKey) 短展示键、
-// Value 取完整类型键（数据库存储语义）；tagEventDimension 的 Key/Value 均取维度取值
-// （snake_case 列名）。注册表由包级变量字面量构建，此处经 enum.RegisterSource 声明
-// 来源，与 TypeKeys()/AllDimensions() 共用同一注册表作为单一来源。
+// 本文件把目标模型注册为枚举类 tagRuleModel。取值空间取自本包的目标模型
+// 注册表（registeredTargets）：Key 取 ModelKey(typeKey) 短展示键、Value 取完整类型键
+// （数据库存储语义）。注册表由包级变量字面量构建，此处经 enum.RegisterSource 声明来源，
+// 与 TypeKeys() 共用同一注册表作为单一来源。
+//
+// 标签维度枚举类 tagEventDimension 由维度常量的归属层 models/tag 注册（见 tag/dimension.go），
+// 本包只通过共享维度常量保证两边取值一致。
 
 package tagengine
 
@@ -11,7 +13,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/enum"
 )
 
-// init 注册 tagRuleModel 与 tagEventDimension 枚举类（来源为目标模型注册表，读取时派生）。
+// init 注册 tagRuleModel 枚举类（来源为目标模型注册表，读取时派生）。
 func init() {
 	enum.RegisterSource("tagRuleModel", func() []enum.Entry {
 		typeKeys := TypeKeys()
@@ -20,8 +22,5 @@ func init() {
 			entries = append(entries, enum.Entry{Key: ModelKey(typeKey), Value: typeKey})
 		}
 		return entries
-	})
-	enum.RegisterSource("tagEventDimension", func() []enum.Entry {
-		return enum.EntriesOf(AllDimensions())
 	})
 }
