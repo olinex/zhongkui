@@ -16,8 +16,10 @@
 //
 // 目前内置 AppHttp（HTTP/1.0、HTTP/1.1）实现（http.go）：HttpDetector.Detect 先做最小长度判断，
 // 再区分请求/响应方向；Extract 用 http.ReadRequest / http.ReadResponse 解析；Build 生成
-// network.HttpTransport，并回填 TCP 指纹与 HTTP 指纹。另内置 AppEncrypted（encrypted.go）：
-// 识别 TLS 记录头并按策略丢弃加密流（平台不做 TLS 解密，只采集 TLS 终结侧的明文）。
+// network.HttpTransport，并回填 TCP 指纹与 HTTP 指纹。后端应用层检测器只处理明文；
+// 采集侧可按本地 NSS keylog 解密 TLS 流，并把明文 TCP 报文写入 pcap，无法解密的 TLS 流
+// 在采集侧直接丢弃、不会上传。另内置 AppEncrypted（encrypted.go）：未启用采集侧解密时，
+// 识别到达后端的 TLS 记录头并按策略丢弃。
 // 明文 h2c 由 AppH2（h2.go 及 h2_frame/h2_hpack/h2_stream）实现：连接级探测器一次解析
 // 产出 0..N 条流，按前言识别、帧层解析、HPACK 解码与流表状态机成形。
 //
@@ -87,8 +89,8 @@ const (
 	DetectorPriorityH2 = -100
 	// DetectorPriorityDefault 是缺省优先级，HTTP/1.x 等常规检测器取该值，同优先级按注册顺序稳定排序。
 	DetectorPriorityDefault = 0
-	// DetectorPriorityEncrypted 是加密流量检测器的优先级，排在明文协议之后：
-	// 只有所有明文协议都不匹配时才判定为加密流量并丢弃，避免误伤明文流。
+	// DetectorPriorityEncrypted 是未解密 TLS 记录流检测器的优先级，排在明文协议之后：
+	// 只有所有明文协议都不匹配时才判定为 TLS 记录流并丢弃，避免误伤明文流。
 	DetectorPriorityEncrypted = 100
 )
 

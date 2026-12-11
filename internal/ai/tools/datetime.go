@@ -3,7 +3,7 @@
 //
 // 本文件是内置工具 datetime_calc 的薄适配器：Agent 在工具循环中做日期与时区运算——取当前时间、在
 // 时区间转换、对时间做加减、计算两个时间的间隔。工具完全无状态：不消费 Deps、不依赖运行期上下文。
-// 纯算法实现已下沉到 internal/pkg/utils（RunDatetimeCalc），工具契约由 eino 的
+// 纯算法实现在 internal/pkg/utils（RunDatetimeCalc），工具契约由 eino 的
 // tool/utils.InferTool 按入参结构体生成参数 schema，并自动完成入参解析与结果序列化；本文件只保留
 // 入参结构体、工具描述与调用 utils 的薄函数。工具元信息（internal/ai 的 ToolSpecs）与出厂行
 // （002_fixtures.sql）由另外两处提供。

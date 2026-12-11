@@ -20,4 +20,7 @@ docs/.vitepress/.temp
 .cicd
 config.toml
 certs
+# 测试夹具（pcap 等静态文件）仅由 go test 读取，不进构建上下文；
+# 注意 zki 构建不依赖任何 testdata，排除后不影响产物
+**/testdata
 *.log

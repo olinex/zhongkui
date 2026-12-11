@@ -100,6 +100,11 @@ func (a *afpacketWire) LinkType() layers.LinkType {
 	return layers.LinkTypeEthernet
 }
 
+// SnapLen 返回配置的抓包快照长度。
+func (a *afpacketWire) SnapLen() uint32 {
+	return a.snaplen
+}
+
 // SetBPFFilter 编译并下发 BPF 过滤表达式。
 func (a *afpacketWire) SetBPFFilter(expr string) error {
 	bpf, err := pcap.CompileBPFFilter(a.LinkType(), int(a.snaplen), expr)

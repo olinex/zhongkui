@@ -171,7 +171,7 @@ func collectAPITreeTransports(rows []*network.HttpTransport, now time.Time) ([]*
 // http_api_meta_head），并同步本进程的识别器快照。
 //
 // 不直接调用 Learner：它按小时批次推进，head 已对齐当前小时时会跳过，导致同一小时内
-// 重复注入的演示租户在 API 聚合页完全没有数据。这里改为加载现有 head 树 → 追加保留窗口内
+// 重复注入的演示租户在 API 聚合页完全没有数据。这里直接加载现有 head 树 → 追加保留窗口内
 // 的全部演示传输 → 合并 → 原子写回 head，效果等价于「一次学习覆盖整个保留窗口」，因此 API
 // 聚合的数据与演示 HTTP 流量严格对应（同一租户的 API、命中次数、状态码都来自这些流量）。
 // 返回是否成功写回 head；失败只追加告警，不影响其余演示数据。

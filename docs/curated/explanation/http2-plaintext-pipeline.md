@@ -2,32 +2,116 @@
 
 > 状态：草稿（AI 起草）
 > 责任人：@olinex
-> 依据：`internal/network/detectors/h2.go`、`internal/models/network/http2.go`、`internal/network/tcp/reassembler.go`、`internal/migrations/raw/001_init.sql`、`internal/manager/views/traffic/traffic_http2_transport.go`
+> 依据：`internal/network/detectors/h2.go`、`internal/models/network/http2.go`、`internal/network/tcp/reassembler.go`、`internal/migrations/raw/001_init.sql`、`internal/manager/views/traffic/traffic_http2_transport.go`、`internal/capture/capture.go`、`internal/capture/config.go`、`internal/capture/decrypt/keylog.go`、`internal/capture/decrypt/suite.go`、`deploys/helm/zhongkui/templates/daemonset-capture.yaml`
 
-本页说明平台如何在不做 TLS 解密的前提下采集与建模明文 HTTP/2（h2c），包括采集假设、实际覆盖范围、解析链路、丢弃策略、落库模型、资源上限与对外入口。字段级的完整定义由生成参考页维护，本页只解释为什么这样设计。
+本页说明平台如何采集与建模明文 HTTP/2（h2c），包括明文来源、实际覆盖范围、解析链路、丢弃策略、落库模型、资源上限与对外入口。字段级的完整定义由生成参考页维护，本页只解释为什么这样设计。
 
-## 1. 前提：不解密，只在 TLS 终结侧采集
+## 1. 前提：后端处理明文，采集侧提供明文报文
 
-平台不做任何 TLS 解密，也不保留 TLS 握手元数据（版本、Cipher、证书、SNI、ALPN、JA3 等）。明文来源只有一种：**在 TLS 终结侧抓取**——即 nginx/Envoy 等终结者卸载 TLS 之后、回源到上游应用的那一段回环或容器内网链路。
+后端应用层检测器只处理明文，不生成 TLS 握手元数据字段（版本、Cipher、证书、SNI、ALPN、JA3 等）。进入后端的 h2c 报文有两类采集来源：
 
-这条假设带来两个直接结论：
+- **TLS 终结侧采集**：在 nginx/Envoy 等终结者卸载 TLS 之后、回源到上游应用的回环或容器内网链路上抓包。采用这种方式时，采集点位于「终结者 → 上游」路径，可见协议由终结者的回源配置决定。
+- **采集侧 keylog 解密**：启用 `capture.decrypt` 后，decrypt 子包使用采集机本地 NSS keylog 解密命中密钥的 TLS 流。解密在 wire 层完成：`wire.DecryptWire` 装饰器把应用数据重写为明文 TCP 报文后逐帧交给 dump，dump 无感知地写出这些明文帧。
 
-- 采集点必须部署在「终结者 → 上游」的路径上，而不是公网入口链路上；部署在公网侧只能看到加密流量。
-- 加密流量在解码阶段被识别并直接丢弃，不产生任何业务行，也不提供任何解密入口或 `sslkeylog` 相关能力。
+启用采集侧解密时，无法解密的 TLS 流在采集侧直接丢弃、不上传；未启用解密时，到达后端的 TLS 记录流由 `encrypted` 检测器识别并按策略丢弃，不产生业务行。
 
-## 2. 实际覆盖范围：h2 只覆盖 h2c 上游
+### 采集侧 TLS 解密前置条件
 
-TLS 终结侧看到的协议版本由终结者的回源配置决定，而不是客户端使用的版本：
+在目标采集机上依次完成以下操作。仅打开 `capture.decrypt.enabled` 或仅创建 keylog 文件都不足以开始解密。
 
-| 回源链路 | 终结侧明文协议 | 平台是否可见 |
+#### 1. 确认采集器 `snapLen` 能覆盖实际帧长
+
+解密要求每个承载 TCP 载荷的数据包保留完整内容，否则跨段重组出的 TLS 记录不完整。`snapLen` 应不小于采集网卡上实际出现的最大帧长：
+
+- 标准 MTU 1500 的以太网帧（含 VLAN 标签）通常不超过约 1522 字节，管理端默认的 `1600` 已经足够，无需为解密单独调整。
+- 使用 jumbo frame、loopback、Linux SLL 或其他大帧链路时，按实际最大帧长在管理端「捕获长度」中调大；前端允许的上限 `65535` 覆盖 IPv4 单包上限。
+
+解密器逐包检查 `CaptureLength < Length`：等待密钥阶段遇到截断会把该流按原始报文透传，已进入解密的流会标记为 `broken` 并停止输出，不会把残缺记录混入明文结果。开启解密后，`wire.DecryptWire` 装饰器会让写出的 pcap 文件头 snapLen 至少为 `65535`，因为一条解密记录的明文可能大于采集网卡的截断长度；该文件头调整只影响读取方对合成帧的解释，不改变实际采集的抓包长度。
+
+#### 2. 部署 NSS keylog 并配置采集进程读取
+
+在产生目标 TLS 连接的客户端或服务端配置 `SSLKEYLOGFILE=/var/lib/zhongkui/sslkeylog.log`，使其把 NSS keylog 追加到采集机本地文件；采集进程只需要读取该文件。先确保目录和文件存在，并收紧权限：
+
+```bash
+sudo mkdir -p /var/lib/zhongkui
+sudo touch /var/lib/zhongkui/sslkeylog.log
+sudo chmod 0600 /var/lib/zhongkui/sslkeylog.log
+```
+
+`0600` 适用于写入进程与采集进程属于同一运行身份的部署；采集进程以其他用户运行时，应调整属主，或用共享组与 `0640`、ACL 等方式保证其可读，同时避免向无关用户暴露密钥。
+
+在采集进程配置中设置：
+
+```toml
+[capture.decrypt]
+enabled = true
+keylogFile = "/var/lib/zhongkui/sslkeylog.log"
+```
+
+建议使用绝对路径；相对路径按采集进程工作目录解析。修改配置后重启采集进程使开关和路径生效。解密启用时，keylog 文件不存在、不可读或没有任何受支持的有效条目会导致采集启动失败；空文件、只有注释/未知标签或坏行都不满足启动条件，因此应先让目标进程写入有效密钥。运行期追加的密钥会按文件变化自动增量加载，无需为每条新密钥重启采集；完整配置项见[配置参考](../../generated/reference/config.md)。
+
+写入侧轮转或裁剪 keylog 时（logrotate 的 create/copytruncate、只保留最近若干行等），采集端会识别已读区间被改写并改为合并式重读，已加载的密钥不会因裁剪而丢失；若还需要补读截断前尚未读取的尾部，可配置 `keylogArchiveGlob` 指向归档文件（如 `/var/lib/zhongkui/sslkeylog.log.*`），并用 `keylogArchiveMaxFiles`、`keylogArchiveMaxBytes` 限制单次回读的归档数量与单文件读取上限。
+
+#### 3. 确认协议、套件与等待行为符合目标流量
+
+keylog 支持以下标签，均以 ClientHello 的 `client_random` 为索引：
+
+- TLS1.2：`CLIENT_RANDOM`。
+- TLS1.3：`CLIENT_HANDSHAKE_TRAFFIC_SECRET`、`SERVER_HANDSHAKE_TRAFFIC_SECRET`、`CLIENT_TRAFFIC_SECRET_0`、`SERVER_TRAFFIC_SECRET_0`；同一连接需要具备握手与应用数据阶段所需的密钥。
+
+TLS1.2 仅支持已登记的 ECDHE_RSA / ECDSA 套件：AES-128/256-GCM，以及 `AES_128_CBC_SHA`、`AES_256_CBC_SHA`、`AES_128_CBC_SHA256`、`AES_256_CBC_SHA384` 的对应套件；TLS1.3 支持 `TLS_AES_128_GCM_SHA256`、`TLS_AES_256_GCM_SHA384`、`TLS_CHACHA20_POLY1305_SHA256`。TLS1.0/1.1、DTLS、QUIC、0-RTT 和 TLS1.3 KeyUpdate 不在支持范围。
+
+已确认是 TLS 但无法解密的流在采集侧直接丢弃，不再上传：未命中密钥、等待超过 `keyWaitTimeout`（默认 `10s`）、单流缓冲超过 `maxPendingBytes`、握手畸形或版本/套件不受支持都属于这一类。丢弃只保留此前已经放行的 SYN/SYN-ACK，原始密文不会写入 pcap；统计以 `dropped` 与 `droppedBytes` 观测。只有握手完整、密钥匹配、记录完整且认证通过的流才会进入明文输出。
+
+#### 4. Helm / Kubernetes 自行提供文件与挂载
+
+当前 Chart 的 capture DaemonSet 只渲染固定的 `[capture.decrypt]` 配置，`values.yaml` 没有 `capture.decrypt`、`capture.extraVolumes` 或 `capture.extraVolumeMounts` 字段。不能通过添加这些 values 完成开启或挂载；需要自定义 DaemonSet/Chart 模板，或使用 post-render、Kustomize 等补丁，同时完成配置覆盖和卷挂载。
+
+以下片段只列出需要合并的新增项，不是完整 DaemonSet；容器名必须保持为 `capture`：
+
+```yaml
+spec:
+  template:
+    spec:
+      containers:
+        - name: capture
+          env:
+            - name: ZKI_CAPTURE_DECRYPT_ENABLED
+              value: "true"
+            - name: ZKI_CAPTURE_DECRYPT_KEYLOGFILE
+              value: /var/lib/zhongkui/sslkeylog.log
+          volumeMounts:
+            - name: tls-keylog
+              mountPath: /var/lib/zhongkui/sslkeylog.log
+              readOnly: true
+      volumes:
+        - name: tls-keylog
+          hostPath:
+            path: /var/lib/zhongkui/sslkeylog.log
+            type: File
+```
+
+使用 `hostPath` 时，目标节点必须预先存在该文件，且目标 TLS 进程与采集 Pod 应位于同一节点；其他需要写入 keylog 的业务容器还要自行把同一文件以可写方式挂载进业务容器。DaemonSet 覆盖的每个节点都要满足这些条件，否则文件无法挂载，或在 keylog 缺少有效条目时导致采集启动失败；应先在自定义模板中用 `nodeSelector`/`affinity` 把解密采集限定到已就绪节点，或逐节点预置有效 keylog 后再扩大范围。若密钥由外部流程同步到 Secret，可将 `hostPath` 卷替换为 `secret` 卷，并把 Secret 中的 `sslkeylog.log` 挂到与 `ZKI_CAPTURE_DECRYPT_KEYLOGFILE` 相同的路径；同时按采集容器的运行 UID/GID 设置 Secret 文件权限。Secret 适合外部同步的密钥材料，节点上由 TLS 进程持续追加的场景应使用可写的 hostPath 或共享存储，采集容器只保留只读挂载。
+
+#### 5. 验证与数据取舍
+
+让目标客户端新建 TLS 连接并产生请求，观察采集日志中的 `decrypt:` 统计（含 `dropped`/`droppedBytes`）以及后端对应的 HTTP/1.1 或 HTTP/2 业务行。解密成功的流以合成的明文 TCP 报文写入 pcap 并上传，原始密文报文不保留，因此该方式不提供解密成功流的密文取证副本；无法解密的 TLS 流在采集侧直接丢弃，不会出现在 pcap 中。
+
+## 2. 实际覆盖范围：pcap 中的明文 h2c
+
+TLS 终结侧回源链路的协议版本由终结者的回源配置决定；采集侧解密后的 h2 报文承载原 TLS 连接中的应用数据：
+
+| 链路 | 进入后端的报文 | 平台是否可见 |
 | --- | --- | --- |
-| nginx 默认回源（`proxy_http_version` 未改为 2） | HTTP/1.1 | 由现有 h1 检测器解析 |
-| Envoy `http2_protocol_options` / 服务网格 sidecar | HTTP/2（h2c） | 由 h2 检测器解析 |
-| gRPC 服务（`/package.Service/Method` 路径） | HTTP/2（h2c） | 由 h2 检测器解析 |
-| 显式 h2c 上游（`grpc_pass`、h2c 监听） | HTTP/2（h2c） | 由 h2 检测器解析 |
-| 公网客户端到 nginx 的 h2 段 | TLS 加密 | 按设计丢弃 |
+| nginx 默认回源（`proxy_http_version` 未改为 2） | HTTP/1.1 明文 | 由现有 h1 检测器解析 |
+| Envoy `http2_protocol_options` / 服务网格 sidecar 的 h2c 回源 | HTTP/2（h2c）明文 | 由 h2 检测器解析 |
+| gRPC 服务（`/package.Service/Method` 路径）的 h2c 链路 | HTTP/2（h2c）明文 | 由 h2 检测器解析 |
+| 显式 h2c 上游（`grpc_pass`、h2c 监听） | HTTP/2（h2c）明文 | 由 h2 检测器解析 |
+| 采集侧 keylog 命中的 TLS h2 连接 | 解密后的 HTTP/2（h2c）报文 | 由 h2 检测器解析 |
+| 采集侧无法解密的 TLS h2 连接（未命中密钥/超时/不支持） | 采集侧直接丢弃，不上传 | 不可见，仅以 `dropped` 统计 |
+| 未启用采集侧解密时上传的 TLS h2 连接 | TLS 记录流 | 由后端按加密流策略丢弃 |
 
-因此上线后的预期收益必须按「h2c 上游占比」衡量，而不是按「公网 h2 流量占比」衡量。nginx 默认回源为 HTTP/1.1 的部署里，h2 表的行数可能长期接近于零，这是预期行为而非故障；灰度时应优先在启用 h2c 回源的服务网格与 gRPC 链路上验证。
+因此上线后的预期收益需要同时考虑 h2c 上游占比，以及 TLS 流量的 keylog 覆盖与解密成功率。nginx 默认回源为 HTTP/1.1 的部署里，h2 表的行数可能长期接近于零，这是预期行为而非故障；灰度时应优先在启用 h2c 回源的服务网格与 gRPC 链路，或 keylog 完整覆盖的 TLS h2 链路上验证。
 
 采集侧只支持 prior-knowledge 前言（连接建立后直接发送 `PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n`），不支持 `Upgrade: h2c` 升级路径。
 
@@ -45,16 +129,18 @@ TLS 终结侧看到的协议版本由终结者的回源配置决定，而不是�
 
 HPACK 解码失败或帧结构非法时，整条连接被标记为降级：已完成的流照常产出，之后不再产出新行，并累加 `tcp.h2.parse_errors`。
 
-## 4. 加密流量丢弃策略与指标
+## 4. 后端对未解密 TLS 流的丢弃策略与指标
 
-首字节匹配 TLS 记录头（`0x14..0x17` + `0x03` + `0x00..0x04`）的 TCP 流被判为加密流量，行为固定为：
+采集侧启用解密后，无法解密的 TLS 流已在采集侧丢弃，不会到达后端。本节描述的是**未启用采集侧解密**时到达后端的 TLS 记录流：
+
+首字节匹配 TLS 记录头（`0x14..0x17` + `0x03` + `0x00..0x04`）的 TCP 流被判为未解密 TLS 记录流，行为固定为：
 
 - 不产出任何 `http_transports` 或 `http2_transports` 行；
 - 提前终止该流的重组与缓冲，不再等待空闲超时；
 - 以 `tcp.flows.discarded` 计数，属性 `tcp.discard.reason="encrypted"`（原因标签即命中协议名）；
 - 日志为 debug 级，不视为故障。
 
-该判定排在所有明文协议之后，只有明文检测器都不命中时才生效，避免误伤明文流；以 `GET / HTTP/1.1` 开始的明文流行为与变更前完全一致。
+该判定排在所有明文协议之后，只有明文检测器都不命中时才生效，避免误伤明文流；以 `GET / HTTP/1.1` 开始的明文流优先由 HTTP/1.x 检测器处理。
 
 ## 5. 落库模型 `http2_transports`
 
@@ -127,8 +213,8 @@ h2 行与 h1 行经过同一条后续处理链：`apiStage` 回填 `api_id`/`api
 
 ## 10. 非目标
 
-- TLS 解密与任何 TLS 元数据（SNI/ALPN/证书/JA3）、`sslkeylog`。
-- HTTP/1.1 over TLS 的解析（加密即丢弃）。
+- TLS 握手元数据（SNI/ALPN/证书/JA3）的解析、结构化建模与展示，以及平台侧 keylog 分发和解密配置下发；密钥材料只保存在采集机本地。
+- 未启用采集侧解密时到达后端的 TLS 记录流的应用层解析；这类流由 `encrypted` 检测器按策略丢弃。启用采集侧解密后，无法解密的 TLS 流在采集侧直接丢弃；解密成功的 HTTP/1.1 与 HTTP/2 报文进入对应的明文解析链路。
 - QUIC / HTTP/3。
 - `Upgrade: h2c` 升级路径（仅支持 prior-knowledge 前言）。
 - HTTP/2 优先级树语义（只记录 `weight`/`exclusive`）与服务端推送的父子关系校验（只记录 `parent_stream_id`/`is_push`）。

@@ -632,8 +632,8 @@ async function tableDataRefresh() {
         total.value = rsp.data.total;
         items.value = rsp.data.items;
       },
-      // 列表查询失败必须显式提示：此前未传 failed 回调，后端返回 4xx/5xx 时
-      // getResponse 会静默吞掉错误，页面只表现为空白列表。
+      // 列表查询失败必须显式提示：未传 failed 回调时，getResponse 会静默吞掉 4xx/5xx
+      // 错误，页面只表现为空白列表。
       async (rsp) => {
         useAppStore().notify({
           text: rsp.summary,

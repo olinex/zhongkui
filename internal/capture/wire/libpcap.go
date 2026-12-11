@@ -20,6 +20,8 @@ const (
 // LibpcapWire 基于 libpcap 的抓包实现，封装 pcap.Handle。
 type LibpcapWire struct {
 	*pcap.Handle
+	// snapLen 是创建时配置的抓包快照长度，用于 pcap 文件头。
+	snapLen uint32
 }
 
 // NewLibpcapWire 根据配置创建 libpcap 抓包实例，设置缓冲区、立即模式、快照长度与混杂模式等参数。
@@ -59,13 +61,19 @@ func NewLibpcapWire(config *reporter_v1.Config) (Wire, error) {
 	}
 
 	return &LibpcapWire{
-		Handle: handler,
+		Handle:  handler,
+		snapLen: config.SnapLen,
 	}, nil
 }
 
 // Name 返回抓包实现的名称。
 func (l *LibpcapWire) Name() string {
 	return LibpcapWireName
+}
+
+// SnapLen 返回配置的抓包快照长度。
+func (l *LibpcapWire) SnapLen() uint32 {
+	return l.snapLen
 }
 
 // ZeroCopyReadPacketData 零拷贝读取一个数据包，返回原始包数据与捕获信息。

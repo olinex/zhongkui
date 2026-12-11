@@ -278,8 +278,8 @@ const renderSvgToPngBlob = async (svg: SVGSVGElement, background: string): Promi
 };
 
 // copyTextToClipboard 是文本兜底：优先异步 Clipboard API；非安全域（http）或权限被拒时
-// navigator.clipboard 不存在或写入抛错，退回隐藏 textarea + execCommand（与 md-editor 原实现
-// 的兜底路径一致，HTTP 部署同样可用）。
+// navigator.clipboard 不存在或写入抛错，退回隐藏 textarea + execCommand（沿用 md-editor 的兜底路径，
+// HTTP 部署同样可用）。
 const copyTextToClipboard = async (text: string): Promise<void> => {
   if (navigator.clipboard?.writeText) {
     try {
@@ -344,7 +344,7 @@ const onCodeCopyClick = (event: MouseEvent): void => {
 };
 
 // onMermaidCopyClick 在捕获阶段接住 md-editor 的 mermaid 复制按钮：其默认行为是复制图表源码，
-// 这里改为复制 PNG 图片；图片剪贴板不可用（非安全域 / 无权限 / 浏览器不支持）或栅格化失败时，
+// 这里复制 PNG 图片；图片剪贴板不可用（非安全域 / 无权限 / 浏览器不支持）或栅格化失败时，
 // 退回复制源码（同样阻断默认行为，由本处理器统一给出提示）。
 // 事件委托挂在渲染根容器上，后续新渲染 / 重挂载的图表同样生效。
 const onMermaidCopyClick = (event: MouseEvent): void => {

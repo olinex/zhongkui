@@ -48,7 +48,7 @@
 - [采集架构：wire/XDP、快照与上报](generated/explanation/capture-architecture.md) — 说明采集侧的 wire/XDP 抓包、快照生成与上报链路。（解释；生成）
 - [网络指纹与 TCP 检测原理](generated/explanation/network-detection.md) — 解释网络指纹的计算方式与 TCP 流检测原理。（解释；生成）
 - [XDP/BPF 设计说明](curated/kernel/xdp_bpf_design.md) — 说明内核侧 XDP/BPF 程序的设计与数据交互方式。（解释；策展）
-- [明文 HTTP/2 采集与建模](curated/explanation/http2-plaintext-pipeline.md) — 说明不解密前提下的 h2c 采集范围、帧与 HPACK 解析、丢弃策略、落库模型与对外入口。（解释；策展）
+- [明文 HTTP/2 采集与建模](curated/explanation/http2-plaintext-pipeline.md) — 说明明文 h2c 的采集来源、帧与 HPACK 解析、丢弃策略、落库模型与对外入口。（解释；策展）
 - [流水线与调度](generated/explanation/pipeline.md) — 说明流水线的阶段划分与调度协作方式。（解释；生成）
 - [异步任务与队列](generated/explanation/async-worker.md) — 说明基于队列的异步任务调度与执行模型。（解释；生成）
 - [数据源插件体系与 sqlite vtab](generated/explanation/datasource-plugin.md) — 说明数据源插件体系与 sqlite 虚拟表机制的配合方式。（解释；生成）
@@ -98,7 +98,7 @@
 - [领域模型：实体、关系与生命周期](curated/explanation/domain-model.md) — 说明多租户下的核心实体、实体关系、生命周期与存储归属。
 - [术语表](curated/explanation/glossary.md) — 统一项目术语、英文名、代码位置与常见误解。
 - [网络指纹与 TCP 检测原理](generated/explanation/network-detection.md) — 解释网络指纹的计算方式与 TCP 流检测原理。
-- [明文 HTTP/2 采集与建模](curated/explanation/http2-plaintext-pipeline.md) — 说明不解密前提下的 h2c 采集范围、帧与 HPACK 解析、丢弃策略、落库模型与对外入口。
+- [明文 HTTP/2 采集与建模](curated/explanation/http2-plaintext-pipeline.md) — 说明明文 h2c 的采集来源、帧与 HPACK 解析、丢弃策略、落库模型与对外入口。
 - [第 0 章：教程总览与系列路线](curated/tutorials/00-roadmap.md) — 说明系列 13 章的依赖顺序、两条推荐路线与阅读前的整体准备。
 - [第 2 章：Rego 规则讲解](curated/tutorials/02-rego-basics.md) — 讲清平台标签规则的契约、输入文档、内置函数与四层校验，能读懂并校验一条规则。
 - [第 3 章：实现你的第一个标签](curated/tutorials/03-first-tag.md) — 在标签规则页新建、校验并用 dry-run 验证第一条规则，让流量记录打上自定义标签。
@@ -136,7 +136,7 @@
 - [采集架构：wire/XDP、快照与上报](generated/explanation/capture-architecture.md) — 说明采集侧的 wire/XDP 抓包、快照生成与上报链路。
 - [网络指纹与 TCP 检测原理](generated/explanation/network-detection.md) — 解释网络指纹的计算方式与 TCP 流检测原理。
 - [XDP/BPF 设计说明](curated/kernel/xdp_bpf_design.md) — 说明内核侧 XDP/BPF 程序的设计与数据交互方式。
-- [明文 HTTP/2 采集与建模](curated/explanation/http2-plaintext-pipeline.md) — 说明不解密前提下的 h2c 采集范围、帧与 HPACK 解析、丢弃策略、落库模型与对外入口。
+- [明文 HTTP/2 采集与建模](curated/explanation/http2-plaintext-pipeline.md) — 说明明文 h2c 的采集来源、帧与 HPACK 解析、丢弃策略、落库模型与对外入口。
 - [流水线与调度](generated/explanation/pipeline.md) — 说明流水线的阶段划分与调度协作方式。
 - [异步任务与队列](generated/explanation/async-worker.md) — 说明基于队列的异步任务调度与执行模型。
 - [数据源插件体系与 sqlite vtab](generated/explanation/datasource-plugin.md) — 说明数据源插件体系与 sqlite 虚拟表机制的配合方式。

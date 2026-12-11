@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/smallnest/ringbuffer"
+
+	// 项目内部
 	n "zhongkuisec.com/zhongkui/internal/models/network"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
@@ -479,9 +481,9 @@ func (s *Side[P]) findIndex(offset uint64) int {
 //	consumedTotal = 已从环形缓冲区读入 bufio 的字节数(pulled) - 仍滞留于 bufio 的字节数(Buffered)
 //
 // 该口径只依赖读取侧自身状态，不依赖写侧的 Written 记账，因此不会受
-// 「数据已 Flush 进环形缓冲区、但 Written 尚未更新」这一并发窗口影响，
-// 也不会出现旧实现的降级快照（消费量记 0 且不推进 Readed，导致下一条消息的窗口
-// 把当前消息一并吞入，令耗时被放大、请求时间戳前移）。
+// 「数据已 Flush 进环形缓冲区、但 Written 尚未更新」这一并发窗口影响：消费量始终是
+// 读取侧的真实差值并据以推进 Readed；若在该窗口内降级为 0，下一条消息的窗口会把
+// 当前消息一并吞入，令耗时被放大、请求时间戳前移。
 //
 // 段边界取实际读取位置，可能落在某个 TCP 包载荷的中间，不向上取整为包边界；
 // 起止时间戳分别取自首个/末个被消费字节所在的 TCP 包。

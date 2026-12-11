@@ -132,7 +132,7 @@ type HttpBase struct {
 }
 
 // HttpResponseLine 表示HTTP响应行信息
-// 承载响应状态行（状态码/原因短语/协议版本），补齐此前仅存请求行而缺失的响应状态语义。
+// 承载响应状态行（状态码/原因短语/协议版本）。
 // 响应缺失时字段保持零值，状态码 0 即表示未捕获到响应。
 type HttpResponseLine struct {
 	// RspStatusCode 响应状态码，如 200、404、500
@@ -1026,9 +1026,8 @@ func NewHttpResponseHeaders(resp *http.Response) *HttpResponseHeaders {
 }
 
 // HttpExtraHeaders 表示宽表列未覆盖的剩余 HTTP 头部信息
-// 宽表按 MDN 标准头逐列提取，标准之外的自定义头（X-*、厂商头、私有头等）此前直接丢弃；
-// 本结构以加密 JSON 对象全量留存这些剩余头，明文为「头名 -> 全部取值」的映射（保留多值与顺序），
-// 形如 {"X-Trace-Id":["a","b"]}。
+// 宽表按 MDN 标准头逐列提取，标准之外的自定义头（X-*、厂商头、私有头等）由本结构以加密 JSON 对象
+// 全量留存，明文为「头名 -> 全部取值」的映射（保留多值与顺序），形如 {"X-Trace-Id":["a","b"]}。
 // 自定义头同样可能携带凭据（X-Api-Key、X-Auth-Token 等），故与宽表涉敏头一致按字段级密钥加密存储，
 // 明文只能经明文查看链路解密；该列只服务详情展示与取证回溯，不建索引、不参与过滤与聚合。
 type HttpExtraHeaders struct {

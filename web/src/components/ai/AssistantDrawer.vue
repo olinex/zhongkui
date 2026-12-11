@@ -145,7 +145,7 @@
               :class="m.role === 'user' ? 'assistant-turn--user' : 'assistant-turn--assistant'"
             >
               <!-- 仅用户消息用气泡框包裹；助手回答内容多，气泡会把正文压成窄长条，
-                 故改为直接铺满消息区宽度（见 .assistant-bubble--assistant） -->
+                 故直接铺满消息区宽度（见 .assistant-bubble--assistant） -->
               <div
                 class="assistant-bubble"
                 :class="
@@ -5108,7 +5108,7 @@ onUnmounted(() => {
 }
 
 /* 助手回答不包气泡：抽屉宽度本就有上限，而回答往往很长，气泡会把正文压成窄长条；
-   改为占满消息区宽度，与下方常驻操作行一起读作一整段回答 */
+   故占满消息区宽度，与下方常驻操作行一起读作一整段回答 */
 /* stylelint-disable-next-line selector-class-pattern -- BEM 修饰符，与 .zk-chat-bubble--assistant 同风格 */
 .assistant-bubble--assistant {
   width: 100%;

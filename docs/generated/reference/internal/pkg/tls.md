@@ -4,9 +4,37 @@
 
 ## Index
 
+- [Constants](<#constants>)
 - [func GenerateSelfSignedCert\(notBefore, notAfter time.Time, dnsNames \[\]string\) \(keyPEM, certPEM string, err error\)](<#GenerateSelfSignedCert>)
 - [func GenerateTestSignedCert\(\) \(keyPEM, certPEM string, err error\)](<#GenerateTestSignedCert>)
+- [func LooksLikeRecord\(prefix \[\]byte, minLen int\) bool](<#LooksLikeRecord>)
 
+
+## Constants
+
+<a name="RecordHeaderLen"></a>
+
+```go
+const (
+    // RecordHeaderLen 是 TLS 记录头固定长度：ContentType(1) + Version(2) + Length(2)。
+    RecordHeaderLen = 5
+    // RecordVersionMajor 是 TLS 记录头协议版本主版本号，TLS 恒为 0x03。
+    RecordVersionMajor = 0x03
+    // RecordVersionMaxMinor 是 TLS 记录头协议版本次版本号上限（0x04 对应 TLS1.3）。
+    RecordVersionMaxMinor = 0x04
+    // MaxRecordPayloadLen 是 TLS 记录体的协议上限，不含 5 字节记录头。
+    MaxRecordPayloadLen = 18432
+
+    // RecordContentChangeCipherSpec 是 ChangeCipherSpec 记录类型。
+    RecordContentChangeCipherSpec = 0x14
+    // RecordContentAlert 是 Alert 记录类型。
+    RecordContentAlert = 0x15
+    // RecordContentHandshake 是 Handshake 记录类型。
+    RecordContentHandshake = 0x16
+    // RecordContentApplicationData 是 ApplicationData 记录类型。
+    RecordContentApplicationData = 0x17
+)
+```
 
 <a name="GenerateSelfSignedCert"></a>
 ## func [GenerateSelfSignedCert](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/tls/cert.go#L18>)
@@ -25,3 +53,12 @@ func GenerateTestSignedCert() (keyPEM, certPEM string, err error)
 ```
 
 GenerateTestSignedCert 生成一张供测试使用的自签名证书（有效期 24 小时，DNS 名为 test.com）。
+
+<a name="LooksLikeRecord"></a>
+## func [LooksLikeRecord](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/tls/record.go#L27>)
+
+```go
+func LooksLikeRecord(prefix []byte, minLen int) bool
+```
+
+LooksLikeRecord 判断 prefix 是否以 TLS 记录头开头。 minLen 指定至少需要多少字节才能判定：1 允许只校验已看到的前缀（用于截断包）， RecordHeaderLen 要求完整 5 字节记录头。

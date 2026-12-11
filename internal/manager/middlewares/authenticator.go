@@ -165,7 +165,3 @@ func RequireUserID(c *gin.Context) (uint, bool) {
 	}
 	return user.ID, true
 }
-
-// GetAuth 与 GetJWT 已移除：统一鉴权聚合器是进程级静态依赖，经 views.Deps.Auth 在
-// 路由注册期注入，处理器以 deps.Auth.JWT() 取回聚合器里那一份 JWT 认证器，
-// 不再经 Gin 上下文传递。

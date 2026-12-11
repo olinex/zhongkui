@@ -86,7 +86,7 @@ const goSignIn = async (): Promise<void> => {
 onMounted(() => {
   // 单一定时器同时驱动进度与剩余秒数：每格递减一档，归零即停表并跳转。
   // 停表必须早于跳转——跳转要经过异步守卫，在途期间若计时器仍在走，剩余秒数会跌破零值
-  // 显示为负数（原实现只在卸载时清 setTimeout，未清的 interval 会持续递减且永不停止）。
+  // 显示为负数（只清 setTimeout 不清 interval 时，interval 会持续递减且永不停止）。
   tickTimer = window.setInterval(() => {
     const left = release.value - 1;
     release.value = left;

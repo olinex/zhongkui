@@ -2,25 +2,30 @@ package capture
 
 import (
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"time"
 )
 
 // CaptureStats 抓包统计收集器，使用原子操作保证并发安全
 // 用于在命令行调试模式下实时追踪抓包的关键指标：
-// - 累计捕获的数据包数量
-// - 累计捕获的字节数
+// - 累计写出的数据包数量（启用解密时为解密后的明文帧）
+// - 累计写出的字节数
 // - 累计完成的数据段（segment）数量
 // - 抓包启动时间，用于计算速率（pps、mbps）
 type CaptureStats struct {
-	// packets 累计捕获的数据包数量。
+	// packets 累计写出的数据包数量。
 	packets atomic.Int64
-	// bytes 累计捕获的字节数。
+	// bytes 累计写出的字节数。
 	bytes atomic.Int64
 	// segments 累计完成的数据段（segment）数量。
 	segments atomic.Int64
 	// startTime 统计启动时间，用于计算速率（pps、mbps）。
 	startTime time.Time
+	// lineMu 保护 extraLine；读写都是秒级频率，互斥锁开销可忽略。
+	lineMu sync.RWMutex
+	// extraLine 是当前采集会话注册的附加统计行，例如解密指标；nil 表示不输出。
+	extraLine func() string
 }
 
 // NewCaptureStats 创建新的统计收集器实例，记录当前时间为启动时间
@@ -36,9 +41,35 @@ func (s *CaptureStats) RecordSegment() {
 	s.segments.Add(1)
 }
 
-// RecordPacket 逐包记录捕获到的一个数据包，原子性地累加包计数和字节数
+// SetExtraLine 注册附加统计行，由采集会话在初始化时调用；nil 表示取消该行。
+// 回调返回完整可打印文本（含前缀），统计打印会将其单独输出为一行。
+// 采集流程与统计器之间只通过回调交互，不依赖解密等具体子系统。
+func (s *CaptureStats) SetExtraLine(fn func() string) {
+	if s == nil {
+		return
+	}
+	s.lineMu.Lock()
+	s.extraLine = fn
+	s.lineMu.Unlock()
+}
+
+// ExtraLine 返回当前附加统计行的文本；未注册时返回空字符串。
+func (s *CaptureStats) ExtraLine() string {
+	if s == nil {
+		return ""
+	}
+	s.lineMu.RLock()
+	fn := s.extraLine
+	s.lineMu.RUnlock()
+	if fn == nil {
+		return ""
+	}
+	return fn()
+}
+
+// RecordPacket 逐包记录写入 pcap 的一个数据包，原子性地累加包计数和字节数
 // 该方法由 dump goroutine 在抓包循环内部调用，保证定时打印能看到实时变化的数据
-// bytes 为该数据包的原始字节数
+// bytes 为该数据包实际写出的字节数（启用解密时为明文帧长度）
 func (s *CaptureStats) RecordPacket(bytes int) {
 	s.packets.Add(1)
 	s.bytes.Add(int64(bytes))
@@ -67,8 +98,8 @@ type CaptureStatsSnapshot struct {
 	Elapsed time.Duration
 }
 
-// String 格式化统计快照为人类可读的单行输出
-// 输出格式：packets: N, bytes: X.XX MB, segments: N, pps: N.N, mbps: N.NN
+// String 格式化统计快照为人类可读的单行输出。
+// 基础字段按实际写出帧统计。
 func (s CaptureStatsSnapshot) String() string {
 	elapsedSec := s.Elapsed.Seconds()
 	pps := float64(0)

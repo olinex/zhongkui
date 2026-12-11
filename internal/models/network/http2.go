@@ -9,7 +9,7 @@
 //     h2 无法像 h1 那样把 Authorization / Cookie 等涉敏头拆成独立加密列，
 //     若按明文 JSON 落库会造成安全回退。
 //   - 时序：以帧级捕获时间戳为准（req_start/req_end/rsp_start/rsp_end），
-//     由解析阶段按帧首/末字节所在 TCP 包的时刻记录，因此不再有 http_version 与 stream_index 列。
+//     由解析阶段按帧首/末字节所在 TCP 包的时刻记录。
 package network
 
 import (

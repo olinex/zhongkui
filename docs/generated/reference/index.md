@@ -38,6 +38,7 @@
 - [recognizer 参考](internal/apitree/recognizer.md) — 来源 `zhongkuisec.com/zhongkui/internal/apitree/recognizer`
 - [bench 参考](internal/benchmark/capture.md) — 来源 `zhongkuisec.com/zhongkui/internal/benchmark/capture`
 - [capture 参考](internal/capture.md) — 来源 `zhongkuisec.com/zhongkui/internal/capture`
+- [decrypt 参考](internal/capture/decrypt.md) — 来源 `zhongkuisec.com/zhongkui/internal/capture/decrypt`
 - [totel 参考](internal/capture/totel.md) — 来源 `zhongkuisec.com/zhongkui/internal/capture/totel`
 - [wire 参考](internal/capture/wire.md) — 来源 `zhongkuisec.com/zhongkui/internal/capture/wire`
 - [cmd 参考](internal/cmd.md) — 来源 `zhongkuisec.com/zhongkui/internal/cmd`

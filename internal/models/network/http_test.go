@@ -149,9 +149,9 @@ func TestNewHttpURIFileExt(t *testing.T) {
 	})
 }
 
-// TestHttpTLSRemoved 守卫断言：network 包中不再声明 HttpTLS 类型。
-// 平台不做 TLS 解密、只采集 TLS 终结侧的明文，TLS 字段与类型已整体删除；
-// 该类型从未被 HttpTransport 嵌入，也无表列与消费方，此处以源码扫描防止其被重新引入。
+// TestHttpTLSRemoved 守卫断言：network 包不得声明 HttpTLS 类型。
+// HTTP 传输模型只承载明文应用层数据，不定义 TLS 版本、套件、证书或 SNI 等握手元数据字段；
+// 此处以源码扫描落实该模型边界。
 func TestHttpTLSRemoved(t *testing.T) {
 	Convey("network 包不应再声明 HttpTLS", t, func() {
 		entries, err := os.ReadDir(".")

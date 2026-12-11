@@ -32,8 +32,15 @@
 //     `pcap/{tenant}/{name}/{version}/{unixmilli}_{sessionID}.zkcn`。
 //   - snapshot.go：captureSnapshot 用读写锁持有当前采集配置快照（心跳、更新、启停、深拷贝）。
 //   - stats.go：CaptureStats 以原子计数记录包数、字节数、分片数与起始时间。
-//   - config.go：采集配置前缀为 capture，含 watch / feedback / upload 子配置与 dumpDir、
+//   - config.go：采集配置前缀为 capture，含 watch / feedback / upload / decrypt 子配置与 dumpDir、
 //     encoderLevel、packetBufferSize 等默认值；DescribeConfig 供 `describe config` 渲染。
+//
+// ## TLS 解密
+//
+// 启用 `capture.decrypt` 时，uploadPacketHandler 在 wire.NewWire 之外套一层 wire.DecryptWire：
+// 该装饰器读取内层抓包设备、调用 decrypt.Manager 完成解密，并逐帧向 capturer 暴露明文。
+// capturer 与 dump 只面对统一的 wire.Wire，不感知解密；无法解密的 TLS 流由装饰器内层直接丢弃。
+// 未启用解密时后端 encrypted 检测器继续按策略丢弃原始 TLS 记录流。
 //
 // ## 为什么先落盘再上传
 //
@@ -67,6 +74,7 @@ import (
 
 	"github.com/cenkalti/backoff/v5"
 	"github.com/pterm/pterm"
+	"zhongkuisec.com/zhongkui/internal/capture/decrypt"
 	"zhongkuisec.com/zhongkui/internal/capture/totel"
 	"zhongkuisec.com/zhongkui/internal/capture/wire"
 	"zhongkuisec.com/zhongkui/internal/pkg/auth"
@@ -517,12 +525,49 @@ func (cc *CaptureClient) uploadPacketHandler(
 		cause(errors.WithStack(err))
 		return
 	}
-	defer ws.Close()
+	// 包装后 ws 指向装饰器；闭包捕获变量，最终由装饰器关闭 Manager 与内层设备。
+	defer func() { ws.Close() }()
+
+	// 解密开启时用 wire 装饰器承载，capturer 与 dump 不再感知解密。
+	if cc.stats != nil {
+		// 清理上一个采集会话注册的附加统计行。
+		cc.stats.SetExtraLine(nil)
+	}
+	if cc.cfg.Decrypt.Enabled {
+		manager, managerErr := decrypt.NewManager(decrypt.ManagerConfig{
+			KeyLogPath:            cc.cfg.Decrypt.KeylogFile,
+			KeyLogArchiveGlob:     cc.cfg.Decrypt.KeylogArchiveGlob,
+			KeyLogArchiveMaxFiles: int(cc.cfg.Decrypt.KeylogArchiveMaxFiles),
+			KeyLogArchiveMaxBytes: int64(cc.cfg.Decrypt.KeylogArchiveMaxBytes),
+			LinkType:              ws.LinkType(),
+			MaxFlows:              int(cc.cfg.Decrypt.MaxFlows),
+			MaxPendingBytes:       int64(cc.cfg.Decrypt.MaxPendingBytes),
+			MaxBufferedBytes:      int64(cc.cfg.Decrypt.MaxBufferedBytes),
+			KeyWaitTimeout:        cc.cfg.Decrypt.KeyWaitTimeout,
+			IdleTimeout:           cc.cfg.Decrypt.IdleTimeout,
+			Logger:                cc.logger,
+		})
+		if managerErr != nil {
+			// keylog 首次加载失败属于配置或密钥材料错误，不能静默退化为只抓密文。
+			handlerErr = managerErr
+			cause(errors.WithStack(managerErr))
+			return
+		}
+		if cc.stats != nil {
+			// 解密指标作为独立一行输出，统计器无需依赖 decrypt 类型。
+			cc.stats.SetExtraLine(func() string { return "decrypt: " + manager.Stats().String() })
+		}
+		ws = wire.NewDecryptWire(ws, manager)
+		// 解密统计在会话结束时输出一次累计值，不逐分片打日志。
+		defer func() { cc.logger.Ctx(ctx).Infof("tls decrypt: %s", manager.Stats()) }()
+		cc.logger.Ctx(ctx).Infof("tls decrypt enabled, keylog: %s", cc.cfg.Decrypt.KeylogFile)
+	}
+
 	cc.logger.Ctx(ctx).Infof(
 		"open wire(%s) device %s, snaplen: %d, promisc: %v, timeout: %s",
 		ws.Name(),
 		snapshot.config.Device,
-		snapshot.config.SnapLen,
+		ws.SnapLen(),
 		snapshot.config.Promisc,
 		time.Duration(snapshot.config.Timeout)*time.Second,
 	)
@@ -547,7 +592,6 @@ func (cc *CaptureClient) uploadPacketHandler(
 	tmpCapturer := capturer{
 		resource:    &cc.cfg.Resource,
 		uploadCfg:   &cc.cfg.Upload,
-		captureCfg:  snapshot.config,
 		logger:      cc.logger,
 		s3:          cc.s3,
 		sessionID:   sessionID,
@@ -793,16 +837,24 @@ func (cc *CaptureClient) Run(ctx context.Context, sessionID serializer.HexUUID) 
 				select {
 				case <-ctx.Done():
 					// 退出前打印最终统计快照
-					pterm.Debug.Println(translate.T("cli.capture.stats", map[string]any{"Stats": cc.stats.Snapshot()}))
+					cc.printStats()
 					return nil
 				case <-ticker.C:
-					pterm.Debug.Println(translate.T("cli.capture.stats", map[string]any{"Stats": cc.stats.Snapshot()}))
+					cc.printStats()
 				}
 			}
 		})
 	}
 
 	return wg.Wait()
+}
+
+// printStats 输出一行抓包统计；采集会话注册了附加统计行（如解密指标）时再单独输出一行。
+func (cc *CaptureClient) printStats() {
+	pterm.Debug.Println(translate.T("cli.capture.stats", map[string]any{"Stats": cc.stats.Snapshot()}))
+	if line := cc.stats.ExtraLine(); line != "" {
+		pterm.Debug.Println(line)
+	}
 }
 
 // trackFile 将文件路径加入待清理集合，在文件创建后调用

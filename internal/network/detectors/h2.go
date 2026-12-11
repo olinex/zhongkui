@@ -35,7 +35,8 @@ import (
 
 const (
 	// AppH2 表示明文 HTTP/2（h2c）协议，包含 prior-knowledge 与 HTTP/1.1 Upgrade 两种入口。
-	// 平台不做 TLS 解密，h2 只会出现在 TLS 终结侧回源链路显式启用 h2c 的场景（服务网格、gRPC 等）。
+	// 后端只解析明文 h2c；明文可以来自 TLS 终结侧回源链路，也可以由采集侧按本地
+	// NSS keylog 解密 TLS 流后写入 pcap。h2c 常见于服务网格、gRPC 等显式启用场景。
 	AppH2 AppProtocol = "http2"
 	// h2Preface 是 HTTP/2 连接前言（RFC 9113 §3.4）：客户端在连接建立后立即发送，服务端不回送。
 	h2Preface = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
