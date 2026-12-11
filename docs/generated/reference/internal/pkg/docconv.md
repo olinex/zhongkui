@@ -9,6 +9,9 @@
 - [func ValidateMagic\(format Format, head \[\]byte\) error](<#ValidateMagic>)
 - [type Format](<#Format>)
   - [func Detect\(filename string\) \(Format, error\)](<#Detect>)
+- [type Parser](<#Parser>)
+  - [func NewParser\(\) \*Parser](<#NewParser>)
+  - [func \(p \*Parser\) Parse\(ctx context.Context, reader io.Reader, opts ...parser.Option\) \(\[\]\*schema.Document, error\)](<#Parser.Parse>)
 
 
 ## Constants
@@ -20,7 +23,7 @@ const MagicHeadBytes = 4096
 ```
 
 <a name="Convert"></a>
-## func [Convert](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/docconv/docconv.go#L67>)
+## func [Convert](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/docconv/docconv.go#L68>)
 
 ```go
 func Convert(ctx context.Context, format Format, r io.ReaderAt, size int64) (string, error)
@@ -29,7 +32,7 @@ func Convert(ctx context.Context, format Format, r io.ReaderAt, size int64) (str
 Convert 把 r 中 size 字节的文档按 format 转换为 Markdown 文本：markdown/txt 原样返回（去 BOM、 清洗非法 UTF\-8），docx 解析 word/document.xml 转 ATX 标题与 GFM 管道表，pdf 逐页抽取文本。
 
 <a name="ValidateMagic"></a>
-## func [ValidateMagic](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/docconv/docconv.go#L102>)
+## func [ValidateMagic](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/docconv/docconv.go#L103>)
 
 ```go
 func ValidateMagic(format Format, head []byte) error
@@ -47,7 +50,7 @@ ValidateMagic 按文档格式校验文件头魔数，用于在解析器接触内
 - error: 魔数不匹配、纯文本含 NUL 字节或格式不受支持时返回英文错误
 
 <a name="Format"></a>
-## type [Format](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/docconv/docconv.go#L19>)
+## type [Format](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/docconv/docconv.go#L20>)
 
 Format 是文档格式的取值类型，其字符串取值即落库值。
 
@@ -85,10 +88,39 @@ const (
 ```
 
 <a name="Detect"></a>
-### func [Detect](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/docconv/docconv.go#L49>)
+### func [Detect](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/docconv/docconv.go#L50>)
 
 ```go
 func Detect(filename string) (Format, error)
 ```
 
 Detect 按文件名扩展名（大小写不敏感）识别文档格式：.md/.markdown → markdown、.txt → txt、 .pdf → pdf、.docx → docx；空文件名、无扩展名或其余扩展名返回英文错误。
+
+<a name="Parser"></a>
+## type [Parser](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/docconv/parser.go#L24>)
+
+Parser 是 docconv 的 eino 适配器，实现 eino document/parser.Parser 接口：按源 URI 的扩展名 选择文档格式（Detect），校验文件头魔数（ValidateMagic）后经 Convert 把整份文件转为 Markdown 文本，并以单个文档返回。切块与向量化不属解析职责，仍由调用方负责。
+
+```go
+type Parser struct{}
+```
+
+<a name="NewParser"></a>
+### func [NewParser](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/docconv/parser.go#L30>)
+
+```go
+func NewParser() *Parser
+```
+
+NewParser 构造 docconv 的 eino 解析器适配器；适配器无状态，可全局复用。
+
+<a name="Parser.Parse"></a>
+### func \(\*Parser\) [Parse](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/docconv/parser.go#L40>)
+
+```go
+func (p *Parser) Parse(ctx context.Context, reader io.Reader, opts ...parser.Option) ([]*schema.Document, error)
+```
+
+Parse 解析 reader 中的文档并返回单个 Markdown 文本文档。
+
+格式取自 parser.WithURI 传入的源 URI：URI 为空或扩展名不受支持时返回英文错误；文件头魔数与 格式不匹配时同样返回错误，校验口径与知识库导入链路一致。返回文档的 MetaData 合并 opts 中的 ExtraMeta 并写入源 URI，ID 留空交由调用方分配。整份内容会被读入内存，Convert 需要 ReaderAt 与确定长度；知识库导入链路在上传侧已有体积上限，故不在此重复限制。

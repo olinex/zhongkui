@@ -428,6 +428,8 @@ func TestTenantReportReaderReadOnly(t *testing.T) {
 		{target: "web:/api/v1/traffic/http-transport/list", action: "POST"},
 		{target: "web:/api/v1/traffic/http-transport/detail", action: "POST"},
 		{target: "web:/api/v1/traffic/http-transport/stack/list", action: "POST"},
+		{target: "web:/api/v1/traffic/http2-transport/list", action: "POST"},
+		{target: "web:/api/v1/traffic/http2-transport/detail", action: "POST"},
 		{target: "web:/api/v1/traffic/api-meta/list", action: "POST"},
 		{target: "web:/api/v1/traffic/api-meta/tag-stats", action: "POST"},
 		{target: "web:/api/v1/traffic/api-meta/summary", action: "POST"},

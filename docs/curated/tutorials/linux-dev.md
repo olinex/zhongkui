@@ -169,6 +169,24 @@ go run cmd/zki/main.go describe deps
 
 需要排查时可用 `go run cmd/zki/main.go version` 确认版本，用 `describe config` / `describe deps` 复核配置与依赖状态。
 
+### 可选：注入演示数据
+
+需要快速查看标签、告警、通知、API 与指纹等页面效果时，可注入一个演示租户（租户名默认按时间生成，仅允许 `demo-` 前缀）：
+
+```bash
+go run cmd/zki/main.go create demo
+go run cmd/zki/main.go create demo --tenant demo-poc --scale small --seed 42
+```
+
+`--scale` 取 `small` / `medium` / `large`；`--seed` 固定随机种子可复现同一份数据。演示数据包含租户、用户/用户组、采集器、访问密钥、通知渠道与目标、数据源、标签规则与样例、事件规则与记录，以及原始库中的流量、HTTP/2、标签与维度聚合样本；可选依赖缺失时会跳过对应能力并给出说明。
+
+清理演示租户（只处理 `demo-` 前缀；默认需要二次确认，`--yes` 供脚本使用）：
+
+```bash
+go run cmd/zki/main.go clear demo --tenant demo-poc
+go run cmd/zki/main.go clear demo --all
+```
+
 ## 8. 下一步
 
 - 生产部署：按环境选择 [Linux 二进制部署](deploy-binary.md)、[Docker Compose 部署](deploy-docker-compose.md) 或 [Kubernetes Helm 部署](deploy-helm.md)。

@@ -468,7 +468,8 @@ func TestUserPasswordLogin(t *testing.T) {
 			So(json.Unmarshal(w.Body.Bytes(), &rspBody), ShouldBeNil)
 			data, ok := rspBody["data"].(map[string]any)
 			So(ok, ShouldBeTrue)
-			So(data["token"], ShouldNotBeEmpty)
+			// 令牌只写入 HttpOnly Cookie，响应体仅返回过期时间
+			So(data["expiresAt"], ShouldNotBeEmpty)
 
 			cookie := w.Result().Cookies()
 			So(len(cookie), ShouldBeGreaterThan, 0)
@@ -860,9 +861,14 @@ func TestUserSelfJwtRefresh(t *testing.T) {
 			So(json.Unmarshal(w.Body.Bytes(), &rspBody), ShouldBeNil)
 			data, ok := rspBody["data"].(map[string]any)
 			So(ok, ShouldBeTrue)
-			newToken, ok := data["token"].(string)
-			So(ok, ShouldBeTrue)
-			// 过期令牌应被重新签发，而非原样返回
+			So(data["expiresAt"], ShouldNotBeEmpty)
+			// 过期令牌应被重新签发：新令牌经 HttpOnly Cookie 下发，而非原样返回
+			newToken := ""
+			for _, cookie := range w.Result().Cookies() {
+				if cookie.Name == authConfig.Cookie.Name {
+					newToken = cookie.Value
+				}
+			}
 			So(newToken, ShouldNotBeEmpty)
 			So(newToken, ShouldNotEqual, token)
 		})

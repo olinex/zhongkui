@@ -281,7 +281,7 @@ func TestRefreshSessionHonorsAbsoluteLifetime(t *testing.T) {
 			So(refreshErr, ShouldBeNil)
 			So(newToken, ShouldNotBeEmpty)
 
-			parsed, claims, err := auth.parseWithoutTimeValidation(newToken)
+			parsed, claims, err := auth.parseWithoutTimeValidation(auth.removePrefix(newToken))
 			So(err, ShouldBeNil)
 			So(parsed.Valid, ShouldBeTrue)
 			So(claims.AuthTime, ShouldEqual, authTime)

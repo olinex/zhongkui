@@ -143,14 +143,24 @@ go run cmd/zki/main.go describe deps    # 探测数据库、Redis、etcd、S3 �
 
 **症状**：`go test ./...` 偶发失败，错误含 `code: 241`、`memory limit exceeded`、`OvercommitTracker`，且失败点常在一条很小的 `INSERT` 上。
 
-**原因**：开发容器的 ClickHouse 系统日志（尤其 `trace_log` / `text_log`）长期累积，后台 merge 与系统表缓存占用内存，使普通写入被 OvercommitTracker 选中终止。仓库已在 `config/clickhouse/config.d/99-dev-logs.xml` 中关闭 trace/text 日志并限制其余系统日志的 TTL；该配置通过 `scripts/dev-containers.sh start` 挂载，需重建容器后生效。
+**原因**：开发容器的 ClickHouse 系统日志（尤其 `trace_log` / `text_log`）长期累积，后台 merge 与系统表缓存占用内存，使普通写入被 OvercommitTracker 选中终止。`scripts/dev-containers.sh start` 会把本地 `config/clickhouse/config.d/` 挂载到容器的 `config.d`；该目录不入库，需在本机放置 `99-dev-logs.xml`，关闭 trace/text 日志并限制其余系统日志的 TTL。挂载只在创建容器时生效，已有容器需要重建或把配置复制进容器后重启。
 
 **处理**：
 
 ```bash
-scripts/dev-containers.sh remove
+scripts/dev-containers.sh remove   # 会删除容器内数据，确认无需保留后再执行
 scripts/dev-containers.sh start
 ```
+
+不想重建容器（保留数据）时，可把配置复制进去再重启：
+
+```bash
+docker cp config/clickhouse/config.d/99-dev-logs.xml \
+  clickhouse-server:/etc/clickhouse-server/config.d/99-dev-logs.xml
+docker restart clickhouse-server
+```
+
+Docker Desktop 分配的内存较小时（例如 4 GiB），仅关闭日志仍可能因 `total_memory_tracker` 把 jemalloc 保留内存计入统计而误杀小查询。可在同一配置中把 `max_server_memory_usage_to_ram_ratio` 调整为 `2`，放宽开发容器的 OvercommitTracker 上限；真实占用仍受容器 cgroup 限制，生产环境不要照搬。
 
 已有容器中体积过大的系统表需要先强制清理（超过 `max_table_size_to_drop` 时须放开限制）：
 

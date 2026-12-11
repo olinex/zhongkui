@@ -4,6 +4,9 @@
 # 自动启动开发依赖容器、创建测试数据库，再以 ZKI_TEST_INTEGRATION=1
 # 运行全部测试；额外参数原样传给 go test。
 #
+# 多个包共享 core_test / raw_test，go test 默认并行执行会让各包事务相互争用，
+# 故固定以 -p 1 串行运行各包。
+#
 # 用法：
 #   scripts/test-integration.sh            # 运行全部集成测试
 #   scripts/test-integration.sh -v -run TestFoo   # 传递 go test 参数
@@ -27,4 +30,4 @@ esac
 scripts/dev-containers.sh start || exit 1
 scripts/dev-containers.sh create-dbs || exit 1
 
-ZKI_TEST_INTEGRATION=1 go test ./... "$@"
+ZKI_TEST_INTEGRATION=1 go test -p 1 ./... "$@"

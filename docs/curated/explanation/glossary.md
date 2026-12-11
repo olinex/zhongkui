@@ -28,6 +28,7 @@
 | 明文查看权限 | plaintext permission | 字段级权限 `plaintext:{crypto\|s3}:{model}:{field}` + `READ`，与接口权限相互独立 | `internal/manager/views/plaintext/plaintext.go` |
 | 功能开关 | feature flag | 控制某一能力是否对当前部署开放；关闭时前端展示不可用态 | `internal/manager/features` |
 | 管理端 | manager | 面向运营与管理的 HTTP API 与前端 | `internal/manager` |
+| ETL 监控 | ETL inspector | 查看异步任务服务器、队列、任务与调度器的运行状态，并可暂停/恢复队列 | `internal/manager/views/etl` |
 | 操作事件 | change event | 配置变更经 etcd 广播给各进程的事件 | `internal/ai`、`internal/pkg` |
 
 ## 2. 采集与流量
@@ -40,9 +41,15 @@
 | 核心库 | core database | PostgreSQL，承载配置与业务实体 | `internal/models/core` |
 | 对象存储 | S3 | 存放抓包快照与大字段（如报文体） | 配置段 `[s3]` |
 | Reporter | reporter | 接收采集端上报并落库的 gRPC 服务 | `internal/reporter` |
-| 传输模型 | transport model | 可被标签规则处理的目标模型，如 `HttpTransport` | `internal/models/network` |
+| 传输模型 | transport model | 可被标签规则处理的目标模型，如 `HttpTransport`、`Http2Transport` | `internal/models/network` |
+| 明文 HTTP/2 / h2c | cleartext HTTP/2 | 不承载 TLS 的 HTTP/2；入口包括 prior-knowledge 前言与 HTTP/1.1 `Upgrade: h2c` | `internal/network/detectors/h2.go` |
+| 采集侧解密 | capture-side decryption | 采集端读取本地 NSS keylog，把命中的 TLS 流重写为明文报文；未命中的 TLS 流丢弃 | `internal/capture/decrypt` |
 | 输入文档 | input document | 规则实际看到的模型投影；敏感字段被剔除，需用 `crypto.reveal` 获取明文 | `internal/tagengine` |
 | 指纹 | fingerprint | 从流量中提取的可用于识别与匹配的特征 | `internal/network/detectors` |
+| API 元信息 | API meta | 按协议 + 路径模板 + 方法 + 状态码归纳的接口身份与统计 | `internal/models/api`、`internal/apitree/http` |
+| API 树 | API tree | 由流量自增长归纳的端点 / 段 / 协议 / 方法 / 状态码层级结构 | `internal/apitree/http` |
+| 维度聚合 | dimension summing | 标签命中按维度与维度值展开的聚合结果，供设备指纹与通用维度页查询 | `internal/models/tag/dimension_summing.go` |
+| 设备指纹 | device fingerprint | 从 TCP/HTTP 特征归纳的客户端或服务端标识，作为维度值展示 | `internal/network/detectors`、`internal/manager/views/traffic` |
 
 ## 3. 标签与告警
 
@@ -80,6 +87,9 @@
 | 交互 | interaction | 需要用户参与并持久化的内容块：审批、问卷、推荐的下一步 | `internal/models/ai/agent_interaction.go` |
 | 长期记忆 | memory | 跨会话保留的用户/租户事实，按租户隔离 | `internal/ai/memory/`（`store.go` / `summary.go` / `extract.go`） |
 | 知识库 | knowledge base | 用户维护的文档集合，支持语义与关键词混合检索 | `internal/ai/knowledge/searcher.go` |
+| 文档解析 | docconv | 把 Markdown / TXT / DOCX / PDF 统一解析为 Markdown，供知识库切块入库 | `internal/pkg/docconv` |
+| 技能 | skill | 可复用的 Agent 能力封装，可声明固定参数、输入字段与周期执行能力 | `internal/models/ai/skill.go` |
+| 周期性报告 | periodic report | 按 cron 调度技能生成报告并落对象存储的计划与运行记录 | `internal/ai/reports/periodic` |
 | 分块 | chunk | 文档检索的最小单元，携带向量与全文检索列 | `internal/models/ai` |
 | 父子索引 | small-to-big | 用小块命中、按整篇文档返回的检索策略 | `internal/ai` 检索实现 |
 | 工具 | tool | Agent 可调用的能力，分 builtin / client / MCP | `internal/ai/config/tool_specs.go` |

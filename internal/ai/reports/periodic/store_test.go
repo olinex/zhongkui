@@ -4,11 +4,13 @@ import (
 	// 标准库
 	"context"
 	"encoding/json"
+	"sync"
 	"testing"
 	"time"
 
 	// 项目内部
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
+	"zhongkuisec.com/zhongkui/internal/pkg/crypto/key"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
@@ -23,6 +25,21 @@ const (
 	// periodicReportOtherTenant 跨租户隔离用例的另一个租户。
 	periodicReportOtherTenant = "periodicreporttest2"
 )
+
+var initReportTestKeyOnce sync.Once
+
+// initReportTestKeyDerivation 初始化全局密钥派生：报告对象的加密密钥由 object_key 字段的
+// s3crypto 标签派生，清理运行时须派生同一密钥，否则报 KeyDerivation not initialized。
+func initReportTestKeyDerivation() {
+	initReportTestKeyOnce.Do(func() {
+		provider := key.NewConfigFileSecretKeyProvider("test-secret-key-for-unit-test")
+		book, err := key.LoadPasswordBook("")
+		if err != nil {
+			panic("failed to load password book: " + err.Error())
+		}
+		key.InitGlobalKeyDerivation(provider, book)
+	})
+}
 
 // periodicReportTestInputFields 是可周期执行技能的输入字段 JSON：含运行时注入的 nowTime、一个必填
 // 文本字段与一个可选文本字段。
@@ -57,6 +74,7 @@ func (f *fakeRemover) Remove(_ context.Context, objectKey string, _ []byte) erro
 // 租户与可选择技能存在（满足外键约束并支撑资格校验）。
 func newReportTestStore(t *testing.T) (*Store, *database.DB) {
 	t.Helper()
+	initReportTestKeyDerivation()
 	db := testdb.Core(t)
 	for _, name := range []string{periodicReportTestTenant, periodicReportOtherTenant} {
 		if err := db.Exec(

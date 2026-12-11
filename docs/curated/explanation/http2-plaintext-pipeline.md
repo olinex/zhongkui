@@ -59,7 +59,7 @@ keylog 支持以下标签，均以 ClientHello 的 `client_random` 为索引：
 - TLS1.2：`CLIENT_RANDOM`。
 - TLS1.3：`CLIENT_HANDSHAKE_TRAFFIC_SECRET`、`SERVER_HANDSHAKE_TRAFFIC_SECRET`、`CLIENT_TRAFFIC_SECRET_0`、`SERVER_TRAFFIC_SECRET_0`；同一连接需要具备握手与应用数据阶段所需的密钥。
 
-TLS1.2 仅支持已登记的 ECDHE_RSA / ECDSA 套件：AES-128/256-GCM，以及 `AES_128_CBC_SHA`、`AES_256_CBC_SHA`、`AES_128_CBC_SHA256`、`AES_256_CBC_SHA384` 的对应套件；TLS1.3 支持 `TLS_AES_128_GCM_SHA256`、`TLS_AES_256_GCM_SHA384`、`TLS_CHACHA20_POLY1305_SHA256`。TLS1.0/1.1、DTLS、QUIC、0-RTT 和 TLS1.3 KeyUpdate 不在支持范围。
+TLS1.2 已登记 ECDHE / DHE / RSA / 静态 ECDH / PSK 系列的 AES-GCM、AES-CBC、AES-CCM 与 ChaCha20-Poly1305 套件；TLS1.3 支持 AES-128-GCM、AES-256-GCM、ChaCha20-Poly1305 与 AES-CCM 系列。完整套件清单以 `internal/capture/decrypt/suite.go` 的注册表为准。TLS1.0/1.1、DTLS、QUIC、0-RTT 和 TLS1.3 KeyUpdate 不在支持范围。
 
 已确认是 TLS 但无法解密的流在采集侧直接丢弃，不再上传：未命中密钥、等待超过 `keyWaitTimeout`（默认 `10s`）、单流缓冲超过 `maxPendingBytes`、握手畸形或版本/套件不受支持都属于这一类。丢弃只保留此前已经放行的 SYN/SYN-ACK，原始密文不会写入 pcap；统计以 `dropped` 与 `droppedBytes` 观测。只有握手完整、密钥匹配、记录完整且认证通过的流才会进入明文输出。
 
@@ -107,19 +107,20 @@ TLS 终结侧回源链路的协议版本由终结者的回源配置决定；采�
 | Envoy `http2_protocol_options` / 服务网格 sidecar 的 h2c 回源 | HTTP/2（h2c）明文 | 由 h2 检测器解析 |
 | gRPC 服务（`/package.Service/Method` 路径）的 h2c 链路 | HTTP/2（h2c）明文 | 由 h2 检测器解析 |
 | 显式 h2c 上游（`grpc_pass`、h2c 监听） | HTTP/2（h2c）明文 | 由 h2 检测器解析 |
+| HTTP/1.1 `Upgrade: h2c` 升级（`101 Switching Protocols`） | HTTP/2（h2c）明文 | 由 h2 检测器接管，升级请求成为 stream 1 |
 | 采集侧 keylog 命中的 TLS h2 连接 | 解密后的 HTTP/2（h2c）报文 | 由 h2 检测器解析 |
 | 采集侧无法解密的 TLS h2 连接（未命中密钥/超时/不支持） | 采集侧直接丢弃，不上传 | 不可见，仅以 `dropped` 统计 |
 | 未启用采集侧解密时上传的 TLS h2 连接 | TLS 记录流 | 由后端按加密流策略丢弃 |
 
 因此上线后的预期收益需要同时考虑 h2c 上游占比，以及 TLS 流量的 keylog 覆盖与解密成功率。nginx 默认回源为 HTTP/1.1 的部署里，h2 表的行数可能长期接近于零，这是预期行为而非故障；灰度时应优先在启用 h2c 回源的服务网格与 gRPC 链路，或 keylog 完整覆盖的 TLS h2 链路上验证。
 
-采集侧只支持 prior-knowledge 前言（连接建立后直接发送 `PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n`），不支持 `Upgrade: h2c` 升级路径。
+采集侧支持两种 h2c 入口：**prior-knowledge 前言**（连接建立后直接发送 `PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n`）与 **HTTP/1.1 `Upgrade: h2c` 升级**。升级路径要求请求同时带有 `Connection: Upgrade` 与 `Upgrade: h2c`；升级请求映射为 stream 1，只有服务端返回 `101 Switching Protocols` 后才切换为 h2 解析。非 101 响应回退给 HTTP/1 探测器且不消费任何字节；`101` 尚未到达时等待后续数据。带 chunked 请求体的升级请求不支持在升级路径内解析，按 HTTP/1 处理。
 
 ## 3. 解析链路
 
 一条 h2c 连接按以下顺序被解析，各层职责独立：
 
-1. **前言识别**：24 字节连接前言完整出现才判定命中；前言被拆在多个 TCP 段时判定为「数据不足」并等待后续数据，不会误判为非 h2。
+1. **入口识别**：prior-knowledge 连接以 24 字节连接前言判定，前言被拆在多个 TCP 段时判定为「数据不足」并等待后续数据；HTTP/1.1 升级连接以升级请求 + `101 Switching Protocols` 判定，升级请求成为 stream 1，`Host` 映射为 `:authority`，`Connection` / `Upgrade` / `HTTP2-Settings` 等连接级头不进入有序头。
 2. **帧层**：9 字节帧头（`Length(24)/Type(8)/Flags(8)/R+StreamID(31)`），覆盖 `DATA`、`HEADERS`、`PRIORITY`、`RST_STREAM`、`SETTINGS`、`PUSH_PROMISE`、`PING`、`GOAWAY`、`WINDOW_UPDATE`、`CONTINUATION`，未知类型只计数；帧头与载荷可跨 TCP 段续接。
 3. **HPACK**：两个方向各自维护一套动态表，支持 `HEADERS`+`CONTINUATION` 拼接、Huffman 解码与动态表尺寸更新；头/尾保留到达顺序与同名重复项。
 4. **流表状态机**：`HEADERS` 建流、`DATA` 追加正文、`END_STREAM` 收口、`RST_STREAM` 标记异常、`PUSH_PROMISE` 记录父子关系；同一连接上的多条流互不阻塞，`stream_id` 正确且不串流。
@@ -197,7 +198,7 @@ h2 行与 h1 行经过同一条后续处理链：`apiStage` 回填 `api_id`/`api
 
 两者强制 `created_at` 时间范围、租户隔离、`fields` 投影白名单与可选排序/过滤；加密字段以密文返回，S3 字段返回对象键；`OPTIONS` 暴露可过滤/可排序字段与字段类型，头/尾字段声明为 `kind=crypto`（经全局明文查看接口解密后按 JSON 展示），`settings` 声明为 `kind=json`。权限点随路由自动生成（`traffic.http2.list` / `traffic.http2.detail`）。
 
-前端在流量页面新增 `http2-transport` 类型：导航项、权限点、中英文案、列表列与详情字段，复用现有 `SearchTable` 与明文查看/详情对话框；头字段解密后以 JSON 渲染。维度、指纹与标签统计接口增加可选 `model` 参数（缺省为 h1），h2 页面固定传 h2 模型键，使 h2 的标签与维度可被统计；维度/指纹聚合页本期仍为 h1 视图。
+前端在流量页面新增 `http2-transport` 类型：导航项、权限点、中英文案、列表列与详情字段，复用现有 `SearchTable` 与明文查看/详情对话框；头字段解密后以 JSON 渲染。维度、指纹与标签统计接口接受可选的 `protocol` 参数：未指定时同时覆盖 h1 与 h2 两个传输模型，指定时按协议过滤；设备指纹页按客户端/服务端维度展示，并对同一签名按协议分列。管理端「流量审计 → API 聚合」提供 API 元信息列表（含汇总卡片与标签统计）与 API 树两个视图，元信息同样按协议分列，不做 h1/h2 合并。
 
 参考：[`POST /api/v1/traffic/http2-transport/list`](../../generated/reference/api/traffic/post-traffic-http2-transport-list.md)、[`POST /api/v1/traffic/http2-transport/detail`](../../generated/reference/api/traffic/post-traffic-http2-transport-detail.md)
 
@@ -216,6 +217,5 @@ h2 行与 h1 行经过同一条后续处理链：`apiStage` 回填 `api_id`/`api
 - TLS 握手元数据（SNI/ALPN/证书/JA3）的解析、结构化建模与展示，以及平台侧 keylog 分发和解密配置下发；密钥材料只保存在采集机本地。
 - 未启用采集侧解密时到达后端的 TLS 记录流的应用层解析；这类流由 `encrypted` 检测器按策略丢弃。启用采集侧解密后，无法解密的 TLS 流在采集侧直接丢弃；解密成功的 HTTP/1.1 与 HTTP/2 报文进入对应的明文解析链路。
 - QUIC / HTTP/3。
-- `Upgrade: h2c` 升级路径（仅支持 prior-knowledge 前言）。
 - HTTP/2 优先级树语义（只记录 `weight`/`exclusive`）与服务端推送的父子关系校验（只记录 `parent_stream_id`/`is_push`）。
 - 报文级重放与 PCAP 导出。

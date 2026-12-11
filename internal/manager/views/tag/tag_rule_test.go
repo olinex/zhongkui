@@ -970,6 +970,7 @@ func TestTagRuleModelMetadata(t *testing.T) {
 			So(resp.Data.Dimensions, ShouldResemble, []TagRuleModelDimensionOut{
 				{Value: "fpTcpClientSig"},
 				{Value: "fpTcpServerSig"},
+				{Value: "api"},
 			})
 		})
 

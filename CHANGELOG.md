@@ -3,67 +3,47 @@
 本文件记录面向用户的显著变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [1.0.0-alpha.2] - 2026-12-03
+## [0.1.0-alpha.1] - 2026-12-11
 
-### 修复
-
-- web 镜像新增 `DOCS_SITE_URL` 构建参数：`deploys/containers/web.Dockerfile` 补齐 `ARG` / `ENV` 声明，`scripts/image.sh` 的 web 目标按同名环境变量透传，容器构建同样能生成 `sitemap.xml`；未设置时仍不产出，避免写入错误域名。
-- `scripts/chart-publish.sh` 兼容不可写 `HOME`（如 CI 容器常见的 `HOME=/nonexistent`）：自动把 Helm 缓存、配置与数据目录指向可写缓存目录，并在 `--push` 成功后回读 OCI 制品校验 `version` 与 `appVersion`。
-- `scripts/gitflow.sh` 在 UTF-8 locale 下 `$version` 紧跟全角标点会被并入变量名，`release finish` 创建标签后以 `unbound variable` 中断；改用 `${var}` 界定变量边界。
-
-## [1.0.0-alpha.1] - 2026-12-02
-
-首个面向 alpha 阶段的预发布版本。接口、数据模型与配置在 `v1.0.0` 之前仍可能发生破坏性变更。
+项目初始化版本，对应首个预发布 tag `v0.1.0-alpha.1`。本版本完成「采集 → 结构化 → API 识别 → 打标 → 窗口统计 → 风险告警 → 通知」闭环，并提供多租户管理端、内置 AI 助手与完整的文档/部署体系。接口、数据模型与配置在 `v0.1.0` 之前仍可能发生不兼容变更。
 
 ### 新增
 
-- 文档站与控制台支持展示 ICP、公安备案信息：备案号与查询链接由构建期环境变量注入（文档站 `DOCS_ICP_NUMBER` / `DOCS_ICP_URL` / `DOCS_POLICE_NUMBER` / `DOCS_POLICE_URL`，控制台 `VITE_ICP_NUMBER` / `VITE_ICP_URL` / `VITE_POLICE_NUMBER` / `VITE_POLICE_URL`），未配置时整块不渲染，适配内网部署。
-- 文档站左侧导航支持收起 / 展开，状态保存在浏览器本地，收起后正文区自动铺满。
-- 文档站支持生成 `sitemap.xml`：设置 `DOCS_SITE_URL` 后按页面结构自动生成，URL 自动补上 `DOCS_BASE` 子路径前缀。
+- 流量采集：基于 XDP/wire 抓包，支持 BPF 过滤、混杂模式与快照分片，经 gRPC Reporter 上报；Linux 支持 XDP → AF_PACKET 降级，macOS 支持 libpcap。
+- 协议解析：链路层 Ethernet / Loopback / Linux SLL / SLL2 / PPP / PPPoE / 802.1Q / 802.11 / LLC / SNAP / Raw IP；网络层 IPv4 / IPv6 及扩展头；传输层 TCP / UDP；隧道 IP-in-IP / VXLAN / GRE / Geneve / MPLS。
+- HTTP 解析：HTTP/1.0、HTTP/1.1 与明文 HTTP/2（h2c，prior-knowledge 与 `Upgrade: h2c`），支持 HTTP/2 帧、HPACK、流状态机与时序建模。
+- 采集侧 TLS 解密：读取采集机本地 NSS keylog，将命中的 TLS1.2/1.3 流还原为明文后进入 HTTP 解析；无法解密的流丢弃并记录统计。
+- API 识别与聚合：从流量归纳协议 + 路径模板 + 方法 + 状态码的 API 元信息与 API 树，h1/h2 独立身份；管理端提供「API 聚合」页。
+- 流量审计：IPv4/IPv6 TCP、HTTP/1.1、HTTP/2 列表与详情，支持字段投影、过滤、排序与字段级明文查看。
+- 维度聚合与设备指纹：按客户端/服务端指纹与通用维度聚合标签命中，支持按协议过滤与分列。
+- 标签规则：Rego v1，支持 dry-run、样例校验、字段 lint/补全、规则版本与回滚。
+- 风险事件：事件条件支持 AND/OR/NOT、阈值与抑制窗口，保留事件规则版本、事件记录与命中明细。
+- 通知：邮件（SMTP / STARTTLS / 隐式 TLS）与 Webhook，支持通知渠道、目标、组、租户级模板、发送记录与去重。
+- 第三方数据源：PostgreSQL、MySQL/MariaDB、ClickHouse、MongoDB、Redis、etcd、SQLite 文件；支持连通性测试、结构自省（MongoDB 除外）与只读虚拟表查询。
+- 多租户与权限：租户隔离与暂停、系统租户、用户/用户组/角色/RBAC、邀请码加入租户、字段级明文权限。
+- 访问密钥：web/reporter 领域、多租户绑定、有效期与启停、HMAC 与请求体摘要防重放。
+- AI 助手：OpenAI 兼容对话与向量化模型、模型登记与档位绑定、会话/SSE/上下文压缩/挂起续跑、长期记忆、知识库混合检索与重排、内置/客户端/MCP 工具、审批与技能。
+- 周期报告：按 cron 调度技能生成报告，落对象存储并保留运行历史与订阅关系。
+- 知识库文档解析：支持 Markdown、TXT、DOCX、PDF，统一解析为 Markdown 后切块向量化。
+- 用户头像：支持上传 PNG / JPEG / WebP，未上传时按 `unionID` 生成默认 Identicon。
+- 演示数据：`zki create demo` / `zki clear demo` 注入与清理带 `demo-` 前缀的演示租户。
+- 管理端与运维：web/worker/grpc/capture 进程、异步任务与 etcd 配置广播、ETL/队列监控、健康检查、OpenTelemetry、系统状态页。
+- 部署与发布：Linux 二进制 + systemd、Docker Compose、Kubernetes Helm；amd64/arm64 构建；文档站与 RAG 知识快照。
+- 文档站：支持 ICP/公安备案信息注入、导航收起与 sitemap 生成。
 
 ### 安全
 
-- 主密钥与密码本改为失败关闭：显式配置的密码本缺失、主密钥短于 32 字节或为模板占位值时启动失败，不再静默回退到随源码公开的内置密码本。
-- 浏览器端认证凭据只走 HttpOnly Cookie：登录与刷新响应不再返回 JWT 明文，前端不再把令牌写入 localStorage，也不再注入 `X-Jwtoken`；新增 `/api/v1/user/sign-out` 用于服务端清除 Cookie。服务端仍接受 `api.auth.headerName` 指定的请求头，该通道仅面向自动化客户端。
-- 默认 CSP 收紧为仅同源脚本与同源连接，移除 `script-src *` 与内联脚本放行。
-- 会话新增绝对有效期（`api.auth.tokenMaxLifetime`，默认 168h），滑动刷新不再无限续期。
-- 访问密钥签名原文加入请求体 SHA-256 摘要；Reporter Feedback 流新增逐消息 HMAC checksum，服务端逐条校验。
-- 文档导入在解析前校验文件头魔数；DOCX 正文解压上限 64 MiB，PDF 页数上限 2000 页。
-- Redis 故障时登录与找回密码限流降级为进程内计数，不再直接放行。
-- Helm 默认开启 Reporter gRPC TLS（Chart 自动生成自签证书并在升级时复用），Cookie 默认 `Secure`，Redis 口令为空时渲染失败。
-- gRPC 反射服务默认关闭；LLM/MCP 出网只拦截云元数据等链路本地地址。
-- 部署制品固定第三方镜像版本/digest（RustFS、OTel Collector），Compose 要求显式指定发布 tag；静态站点补齐安全响应头。
+- 字段级 AES-GCM 加密，每个字段独立派生子密钥；抓包分片与 S3 正文均以密文落盘。
+- 浏览器端令牌只走 HttpOnly Cookie，登录/刷新响应不返回 JWT 明文；支持服务端退出登录。
+- 会话新增绝对有效期，滑动刷新不再无限续期；用户口令只保存 bcrypt 哈希。
+- 访问密钥签名覆盖请求体 SHA-256 摘要；Reporter Feedback 逐消息 HMAC checksum。
+- 默认 CSP 收紧为同源；文档导入校验文件头魔数，DOCX 解压上限 64 MiB、PDF 页数上限 2000 页。
+- Redis 故障时登录与找回密码限流降级为进程内计数。
+- Helm 默认开启 Reporter gRPC TLS、Cookie 默认 `Secure`，gRPC 反射服务默认关闭；LLM/MCP 出网拦截云元数据等链路本地地址。
+- 主密钥与密码本失败关闭；支持通过外部命令/KMS 获取主密钥。
 
-### 变更
+### 说明
 
-- **破坏性**：登录、刷新、资料修改、邮箱变更接口的响应由 `{ token }` 改为 `{ expiresAt }`；自动化调用请使用访问密钥。
-- **破坏性**：`X-Access-Key` 签名原文由 `timestamp/nonce/method/body` 改为 `timestamp/nonce/method/bodyDigest`，旧客户端需同步升级。
-- **破坏性**：`reporter.v1.FeedbackRequest` 新增 `checksum` 字段，服务端强制校验，采集端与服务端需同版本升级。
-- 授权信息接口新增当前用户信息、令牌过期时间与签发时间，供前端在无法解析令牌时恢复会话。
-- `web/.env.development` 与 `docs/.env.development` 默认注入示例备案号，本地 `pnpm dev` 即可看到页脚备案信息；生产构建仍只在显式传入环境变量时展示。
-- `deploys/containers/web.Dockerfile` 新增备案相关构建参数（`VITE_ICP_*`、`DOCS_ICP_*`），默认空值即不展示。
+- 这是项目初始化版本，不提供从更早版本升级的兼容性保证。
 
-### 修复
-
-- `scripts/gitflow.sh` 的 `release finish` / `hotfix finish` 不再只按提交血缘判断合入：Gitee 使用 Squash 或 Rebase 合并会重写提交 SHA，重复执行时始终停在“创建 PR”一步。现改为先按 patch-id 比较、再按改动内容比对，合并后可正常创建标签。
-
-## [0.0.0-alpha.1] - 2026-11-15
-
-首个内部测试版本，完成「采集 → 结构化 → 打标 → 窗口统计 → 风险告警 → 通知」闭环。
-
-### 新增
-
-- 流量采集：基于 XDP/wire 抓包，生成结构化流量快照并经 gRPC 上报。
-- 协议与指纹：解析网络层与 HTTP 传输模型，提取可用于匹配的指纹。
-- 标签规则：以 Rego 规则打标，支持历史版本与回滚。
-- 风险事件：按时间窗口聚合标签命中并产生风险事件。
-- 通知：邮件、Webhook 等渠道，支持租户级模板与发送去重。
-- 多租户：租户隔离配置与数据，系统租户承载公共知识。
-- 管理端与 worker：HTTP API、异步任务与配置广播。
-- 内置 AI 助手：会话、长期记忆、知识库检索、工具调用与人工审批。
-- 文档体系：`docs/generated/` 与 `docs/curated/` 来源隔离，提供 VitePress 站点。
-- 版本管理：SemVer + annotated tag，`make release` 统一发布流程。
-
-[1.0.0-alpha.2]: https://gitee.com/olinex/zhongkui/releases/tag/v1.0.0-alpha.2
-[1.0.0-alpha.1]: https://gitee.com/olinex/zhongkui/releases/tag/v1.0.0-alpha.1
-[0.0.0-alpha.1]: https://gitee.com/olinex/zhongkui/releases/tag/v0.0.0-alpha.1
+[0.1.0-alpha.1]: https://gitee.com/olinex/zhongkui/releases/tag/v0.1.0-alpha.1

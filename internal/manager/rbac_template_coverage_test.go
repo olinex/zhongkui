@@ -20,6 +20,7 @@ func requiresAuthorization(path string) bool {
 		"/api/v1/user/password/forgot",
 		"/api/v1/user/password/reset",
 		"/api/v1/user/jwt/refresh",
+		"/api/v1/user/sign-out",
 		"/api/v1/admin/enum/get",
 		"/api/v1/admin/enum/list":
 		return false
