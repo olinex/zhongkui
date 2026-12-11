@@ -101,6 +101,19 @@ packetBufferSize = '95 MiB'
 packetCount = 1000000
 maxRetries = 5
 
+[capture.decrypt]
+# 解密依赖完整的 TCP 载荷；snapLen 过小导致单包截断时，对应 TLS 流会按透传或失败处理。
+enabled = false
+keylogFile = ''
+keylogArchiveGlob = ''
+keylogArchiveMaxFiles = 4
+keylogArchiveMaxBytes = '64MB'
+maxFlows = 4096
+maxPendingBytes = '1MB'
+maxBufferedBytes = '256MB'
+keyWaitTimeout = '10s'
+idleTimeout = '30s'
+
 [pipeline]
 concurrency = -1
 taskCheckInterval = '1s'

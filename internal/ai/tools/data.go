@@ -3,7 +3,7 @@
 //
 // 本文件是三个无状态数据类内置工具的薄适配器：json（校验 / 格式化 / 压缩 / 路径查询）、csv_parse
 // （CSV 文本解析）与 url_parse（URL 拆解）。三者都不持有任何依赖，构造器忽略 Deps，全部信息均来自
-// 模型入参。纯算法实现已下沉到 internal/pkg/utils（ProcessJSON / ParseCSV / ParseURL），工具契约
+// 模型入参。纯算法实现在 internal/pkg/utils（ProcessJSON / ParseCSV / ParseURL），工具契约
 // 由 eino 的 tool/utils.InferTool 按入参结构体生成参数 schema，并自动完成入参解析与结果序列化；
 // 本文件只保留入参结构体、工具描述与调用 utils 的薄函数。工具元信息（internal/ai 的 ToolSpecs）与
 // 出厂行（002_fixtures.sql）由另外两处提供。

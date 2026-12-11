@@ -116,7 +116,7 @@ export default createVuetify({
   defaults: {
     // 输入族：全站控件统一 outlined + compact
     // 注意：Vuetify 各输入组件自带的默认 variant 是 filled，未在此登记的一律会退化为
-    // filled 而与同族控件分裂（VNumberInput / VFileInput 曾因此与 VTextField 不一致）。
+    // filled 而与同族控件分裂。
     VField: { variant: "outlined", density: "compact" },
     VTextField: { variant: "outlined", density: "compact" },
     VSelect: { variant: "outlined", density: "compact" },

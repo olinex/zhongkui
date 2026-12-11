@@ -268,7 +268,7 @@ func NewHttp2Settings(settings map[string][]uint32) string
 NewHttp2Settings 把 SETTINGS 摘要序列化为 JSON 文本（对象形态）。 键为参数名、值为该参数的原始取值序列，同名参数按到达顺序保留； 键顺序由 encoding/json 按字典序输出，无参数时为空对象。
 
 <a name="NewHttpRequestExtraHeaders"></a>
-## func [NewHttpRequestExtraHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1222>)
+## func [NewHttpRequestExtraHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1221>)
 
 ```go
 func NewHttpRequestExtraHeaders(h http.Header) *serializer.Crypto
@@ -277,7 +277,7 @@ func NewHttpRequestExtraHeaders(h http.Header) *serializer.Crypto
 NewHttpRequestExtraHeaders 提取请求头中未被宽表覆盖的剩余头，以字段级密钥加密后存储。
 
 <a name="NewHttpResponseExtraHeaders"></a>
-## func [NewHttpResponseExtraHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1227>)
+## func [NewHttpResponseExtraHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1226>)
 
 ```go
 func NewHttpResponseExtraHeaders(h http.Header) *serializer.Crypto
@@ -331,7 +331,7 @@ func TCPStreamID(clientIP, serverIP net.IP, clientPort, serverPort layers.TCPPor
 TCPStreamID 依据客户端/服务端地址与端口计算双向一致的 TCP 流标识。 与逐包表 PacketIPv4TCP / PacketIPv6TCP 的 tcp\_stream\_id 使用同一算法与同一 IP 字节口径 （IPv4 取 4 字节，IPv6 取 16 字节），使会话表可按流与逐包表直接关联。
 
 <a name="ApiMeta"></a>
-## type [ApiMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1431-L1440>)
+## type [ApiMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1430-L1439>)
 
 ApiMeta 表示 HTTP 流量的 API 归属信息，由 API 识别引擎在入库前回填。 未识别到 API 时 Api、ApiID 为空、ApiConfidence 为 0， 但 ApiBatch 仍记录本次识别所依据的 API 树批次，便于排查“为何未识别”。 API 的 HTTP 方法与流量自身的 Method 恒等（方法层为精确匹配），故不重复存储。
 
@@ -1223,9 +1223,9 @@ type HttpBase struct {
 ```
 
 <a name="HttpExtraHeaders"></a>
-## type [HttpExtraHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1034-L1039>)
+## type [HttpExtraHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1033-L1038>)
 
-HttpExtraHeaders 表示宽表列未覆盖的剩余 HTTP 头部信息 宽表按 MDN 标准头逐列提取，标准之外的自定义头（X\-\*、厂商头、私有头等）此前直接丢弃； 本结构以加密 JSON 对象全量留存这些剩余头，明文为「头名 \-\> 全部取值」的映射（保留多值与顺序）， 形如 \{"X\-Trace\-Id":\["a","b"\]\}。 自定义头同样可能携带凭据（X\-Api\-Key、X\-Auth\-Token 等），故与宽表涉敏头一致按字段级密钥加密存储， 明文只能经明文查看链路解密；该列只服务详情展示与取证回溯，不建索引、不参与过滤与聚合。
+HttpExtraHeaders 表示宽表列未覆盖的剩余 HTTP 头部信息 宽表按 MDN 标准头逐列提取，标准之外的自定义头（X\-\*、厂商头、私有头等）由本结构以加密 JSON 对象 全量留存，明文为「头名 \-\> 全部取值」的映射（保留多值与顺序），形如 \{"X\-Trace\-Id":\["a","b"\]\}。 自定义头同样可能携带凭据（X\-Api\-Key、X\-Auth\-Token 等），故与宽表涉敏头一致按字段级密钥加密存储， 明文只能经明文查看链路解密；该列只服务详情展示与取证回溯，不建索引、不参与过滤与聚合。
 
 ```go
 type HttpExtraHeaders struct {
@@ -1237,7 +1237,7 @@ type HttpExtraHeaders struct {
 ```
 
 <a name="HttpFingerprint"></a>
-## type [HttpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1412-L1425>)
+## type [HttpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1411-L1424>)
 
 HttpFingerprint 表示 HttpTransport 上的 Http 指纹与设备类别猜测。
 
@@ -1259,7 +1259,7 @@ type HttpFingerprint struct {
 ```
 
 <a name="HttpRequestBody"></a>
-## type [HttpRequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1253-L1263>)
+## type [HttpRequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1252-L1262>)
 
 HttpRequestBody 表示HTTP请求正文信息 包含HTTP请求的方法与主体内容，头部字段见 HttpRequestHeaders
 
@@ -1278,7 +1278,7 @@ type HttpRequestBody struct {
 ```
 
 <a name="NewHttpRequestBody"></a>
-### func [NewHttpRequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1324>)
+### func [NewHttpRequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1323>)
 
 ```go
 func NewHttpRequestBody(ctx context.Context, client *s3.S3Client, req *http.Request, tenant string) (*HttpRequestBody, error)
@@ -1518,7 +1518,7 @@ func NewHttpRequestHeaders(req *http.Request) *HttpRequestHeaders
 NewHttpRequestHeaders 从 HTTP 请求构建请求头宽表模型，涉敏头（凭据、Cookie、WebSocket 握手密钥）以 Crypto 加密存储。
 
 <a name="HttpResponseBody"></a>
-## type [HttpResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1353-L1361>)
+## type [HttpResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1352-L1360>)
 
 HttpResponseBody 表示HTTP响应正文信息 包含HTTP响应的主体内容，头部字段见 HttpResponseHeaders
 
@@ -1535,7 +1535,7 @@ type HttpResponseBody struct {
 ```
 
 <a name="NewHttpResponseBody"></a>
-### func [NewHttpResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1366>)
+### func [NewHttpResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1365>)
 
 ```go
 func NewHttpResponseBody(ctx context.Context, client *s3.S3Client, resp *http.Response, tenant string) (*HttpResponseBody, error)
@@ -1786,7 +1786,7 @@ NewHttpResponseHeaders 从 HTTP 响应构建响应头宽表模型，涉敏头（
 <a name="HttpResponseLine"></a>
 ## type [HttpResponseLine](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L137-L144>)
 
-HttpResponseLine 表示HTTP响应行信息 承载响应状态行（状态码/原因短语/协议版本），补齐此前仅存请求行而缺失的响应状态语义。 响应缺失时字段保持零值，状态码 0 即表示未捕获到响应。
+HttpResponseLine 表示HTTP响应行信息 承载响应状态行（状态码/原因短语/协议版本）。 响应缺失时字段保持零值，状态码 0 即表示未捕获到响应。
 
 ```go
 type HttpResponseLine struct {
@@ -1847,7 +1847,7 @@ func NewHttpTiming(clientStart, clientEnd, serverStart, serverEnd time.Time, val
 NewHttpTiming 依据客户端/服务端方向的起止时间戳推导请求/响应耗时、TTFB 与事务总耗时。 valid 为 false（任一侧时间戳无法定位）时只保留请求起始时刻，四个耗时字段留 0 并由 TimingValid 标记为不可用；时间戳为零值或差值为负时对应耗时记 0。
 
 <a name="HttpTransport"></a>
-## type [HttpTransport](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1470-L1507>)
+## type [HttpTransport](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1469-L1506>)
 
 HttpTransport 表示HTTP传输层信息 完整的HTTP传输数据模型，组合了所有HTTP相关的元数据和内容信息 该结构体对应数据库中的http\_transport表，用于存储完整的HTTP会话数据
 
@@ -4174,7 +4174,7 @@ type TagsMeta struct {
 ```
 
 <a name="TcpFingerprint"></a>
-## type [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1394-L1409>)
+## type [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1393-L1408>)
 
 TcpFingerprint 表示 HttpTransport 上的 TCP 指纹（客户端/服务端）， 来源于 pcap 导入阶段写入 tcp 包表的指纹，经组包器 StreamMeta 透传填充。
 

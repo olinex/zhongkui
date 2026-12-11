@@ -4,7 +4,6 @@
 
 ## Index
 
-- [Variables](<#variables>)
 - [func FindPhysicalEthernetNics\(\) \[\]string](<#FindPhysicalEthernetNics>)
 - [func FindXdpCapableNics\(n int\) \[\]string](<#FindXdpCapableNics>)
 - [func GenerateFallbackPcap\(outputPath string, numPackets int\) error](<#GenerateFallbackPcap>)
@@ -24,14 +23,6 @@
   - [func ReplayToLoopback\(handle \*pcap.Handle, packets \[\]PcapPacket, topspeed bool\) \(\*ReplayResult, error\)](<#ReplayToLoopback>)
   - [func SlowReplayToLoopback\(handle \*pcap.Handle, packets \[\]PcapPacket, interval time.Duration\) \(\*ReplayResult, error\)](<#SlowReplayToLoopback>)
 
-
-## Variables
-
-<a name="TestPcapData"></a>TestPcapData 是内嵌的测试用 pcap 文件（testdata/test.pcap）内容，供基准与回放测试使用。
-
-```go
-var TestPcapData []byte
-```
 
 <a name="FindPhysicalEthernetNics"></a>
 ## func [FindPhysicalEthernetNics](<https://gitee.com/olinex/zhongkui/blob/master/internal/benchmark/capture/phys_nic.go#L39>)

@@ -1,6 +1,6 @@
 // 本文件是四个无状态的高阶方程计算内置工具的薄适配器：poly_solve（一元多项式求根）、
 // linear_solve（线性方程组求解）、root_find（一般方程数值求根）与 nonlinear_solve（非线性方程组
-// 求解）。四者均不持有任何依赖，故构造器忽略 Deps。纯算法实现已下沉到 internal/pkg/utils
+// 求解）。四者均不持有任何依赖，故构造器忽略 Deps。纯算法实现在 internal/pkg/utils
 // （SolvePolynomial / SolveLinearSystem / FindRoots / SolveNonlinearSystem），工具契约由 eino 的
 // tool/utils.InferTool 按入参结构体生成参数 schema，并自动完成入参解析与结果序列化；本文件只保留
 // 入参结构体、工具描述与调用 utils 的薄函数。工具元信息（internal/ai 的 ToolSpecs）与出厂行

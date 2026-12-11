@@ -77,16 +77,20 @@ func (c *capturer) dumpOne(ctx context.Context, ws wire.Wire, filePath string, c
 
 	// 压缩加密后的写入器，实现批量写入文件
 	writer := pcapgo.NewWriter(wc)
-	if err := writer.WriteFileHeader(c.captureCfg.SnapLen, c.linkType); err != nil {
+	// 文件头使用 Wire 报告的有效快照长度；解密装饰器会确保其足以容纳合成帧。
+	snapLen := ws.SnapLen()
+	if err := writer.WriteFileHeader(snapLen, c.linkType); err != nil {
 		return 0, 0, errors.WithStack(err)
 	}
 	c.logger.Ctx(ctx).Infof(
 		"header {snap length: %d, link type: %s} is write to pcap file %s",
-		c.captureCfg.SnapLen,
+		snapLen,
 		c.linkType,
 		filePath,
 	)
+
 	timer := time.NewTimer(c.uploadCfg.IntervalTimeout)
+	defer timer.Stop()
 
 	packetCount = 0
 	byteCount = 0
@@ -111,6 +115,8 @@ func (c *capturer) dumpOne(ctx context.Context, ws wire.Wire, filePath string, c
 		if err = writer.WritePacket(packet.CaptureInfo, packet.Data); err != nil {
 			return 0, 0, errors.WithStack(err)
 		}
+
+		// 包数、字节数、实时统计和分片轮换按实际写出帧计算。
 		packetCount += 1
 		byteCount += len(packet.Data)
 		if c.stats != nil {
@@ -120,6 +126,7 @@ func (c *capturer) dumpOne(ctx context.Context, ws wire.Wire, filePath string, c
 			break
 		}
 	}
+
 	return packetCount, byteCount, nil
 }
 

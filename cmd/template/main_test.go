@@ -6,7 +6,7 @@ import (
 )
 
 // TestSearchGenerateConfigFilterByIsRequired 校验过滤字段的必选判定：
-// 必选性只由 binding 中的 required 标签表达，不再有独立的 required 键；
+// 必选性只由 binding 中的 required 标签表达，不存在独立的 required 键；
 // 只有逗号分隔后的完整标签命中才算必选（requiredIf 之类不应误判）。
 func TestSearchGenerateConfigFilterByIsRequired(t *testing.T) {
 	cases := []struct {

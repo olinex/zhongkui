@@ -277,7 +277,7 @@ func TestSideUpdateComsumed(t *testing.T) {
 
 			// 直接写入环形缓冲区但不更新 Written/PayloadOffsets，
 			// 模拟「数据已 Flush、写侧记账尚未追加」的并发窗口：
-			// 旧实现会因 remained > Written-Readed 降级为消费量 0，新实现仍应精确记账 5 字节。
+			// 即使 remained > Written-Readed，消费量也应精确记为 5 字节，不得降级为 0。
 			if _, err := client.brw.Write([]byte("hello")); err != nil {
 				panic("write buffer failed: " + err.Error())
 			}

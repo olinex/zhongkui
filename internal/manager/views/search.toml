@@ -32,7 +32,7 @@
 # 不在此绑定：api-tree/children 的 bodyOutput 是 ApiTreeChildrenOut，节点字段位于其
 # children 嵌套切片元素 ApiTreeNodeOut 上，而 meta 自省只反射 bodyOutput 体层字段
 # （嵌套结构仅在接口知识文档中递归展开），绑定后 enumType 不会出现在 OPTIONS 元信息里。
-# 前端改为直接按符号名从枚举类 store 解析 nType / vType 的文案与颜色。
+# 前端按符号名从枚举类 store 解析 nType / vType 的文案与颜色。
 
 [[enums]]
 typeName = "TagRuleListOut"

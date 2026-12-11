@@ -50,7 +50,7 @@ ensure_utf8_locale() {
 # 交互输入统一入口，修正两个终端行编辑问题：
 #   1. read -e 启用 readline，退格按 Unicode 字符而非字节处理，中文一次删净；
 #   2. 提示语交给 -p 由 readline 统一管理，重绘时光标不会越过提示语起点，
-#      左侧说明文字不会被退格吞掉（原来的 printf + read -r 组合会把两者割裂）。
+#      左侧说明文字不会被退格吞掉（printf + read -r 会把两者割裂）。
 prompt_read() {
 	local __var="$1" __prompt="$2"
 	if [ -t 0 ]; then

@@ -122,7 +122,7 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: 8000,
-      // 关闭 Vite 自带的 CORS 预检：API 已改为同源代理，但列表元信息走 OPTIONS，
+      // 关闭 Vite 自带的 CORS 预检：API 走同源代理，但列表元信息走 OPTIONS，
       // Vite 的预检中间件会直接以 204 空响应短路，导致前端拿不到表头/筛选字段
       // （表现为表格只剩勾选框、字段不展示）。
       cors: false,

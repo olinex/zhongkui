@@ -99,6 +99,39 @@ type UploadConfig struct {
 	MaxRetries uint `mapstructure:"maxRetries" default:"5"`
 }
 
+// DecryptConfig 采集侧 TLS 解密配置，定义本地 keylog、流缓冲与资源上限
+type DecryptConfig struct {
+	// Enabled 是否启用采集侧 TLS 解密
+	Enabled bool `mapstructure:"enabled" default:"false" comment:"是否启用采集侧 TLS 解密"`
+
+	// KeylogFile NSS keylog 文件路径，启用解密时必填
+	KeylogFile string `mapstructure:"keylogFile" default:"" binding:"required_if=Enabled true" comment:"NSS keylog 文件路径"`
+
+	// KeylogArchiveGlob 轮转归档 keylog 文件通配符，例如 /var/log/sslkeylog.log.*；为空时不跟随归档
+	KeylogArchiveGlob string `mapstructure:"keylogArchiveGlob" default:"" comment:"轮转归档 keylog 文件通配符（如 /var/log/sslkeylog.log.*），为空时不跟随归档"`
+
+	// KeylogArchiveMaxFiles 单次轮转最多回读的归档文件数
+	KeylogArchiveMaxFiles uint `mapstructure:"keylogArchiveMaxFiles" default:"4" binding:"omitempty,gte=1,lte=16" comment:"单次轮转最多回读的归档 keylog 文件数"`
+
+	// KeylogArchiveMaxBytes 单个归档 keylog 的最大读取字节数，超过时只读取尾部
+	KeylogArchiveMaxBytes serializer.BibyteSize `mapstructure:"keylogArchiveMaxBytes" default:"64MB" comment:"单个归档 keylog 的最大读取字节数，超过时只读取尾部"`
+
+	// MaxFlows 同时跟踪的最大解密流数
+	MaxFlows uint `mapstructure:"maxFlows" default:"4096" binding:"omitempty,gte=1,lte=100000" comment:"同时跟踪的最大解密流数"`
+
+	// MaxPendingBytes 单流等待密钥、乱序重组或记录组帧的最大缓冲字节数
+	MaxPendingBytes serializer.BibyteSize `mapstructure:"maxPendingBytes" default:"1MB" comment:"单流等待密钥/乱序重组的最大缓冲字节数"`
+
+	// MaxBufferedBytes 解密器全局缓冲上限，应不小于 maxPendingBytes；超限时淘汰最久未活动的流
+	MaxBufferedBytes serializer.BibyteSize `mapstructure:"maxBufferedBytes" default:"256MB" comment:"解密器全局缓冲上限（应不小于 maxPendingBytes），超限时淘汰最久未活动的流"`
+
+	// KeyWaitTimeout 等待 keylog 命中的最长时间
+	KeyWaitTimeout time.Duration `mapstructure:"keyWaitTimeout" default:"10s" comment:"等待 keylog 命中的最长时间"`
+
+	// IdleTimeout 解密流空闲淘汰时间
+	IdleTimeout time.Duration `mapstructure:"idleTimeout" default:"30s" comment:"解密流空闲淘汰时间"`
+}
+
 // Config 抓包功能的完整配置，包含资源定义和各个模块的配置
 // 该结构体是整个抓包功能的配置入口，通过Viper配置框架进行解析和加载
 type Config struct {
@@ -114,6 +147,9 @@ type Config struct {
 
 	// Upload 上传配置，定义了数据包捕获和上传的相关参数
 	Upload UploadConfig `mapstructure:"upload"`
+
+	// Decrypt TLS 解密配置，定义本地 keylog 与解密流资源控制参数
+	Decrypt DecryptConfig `mapstructure:"decrypt"`
 }
 
 // DescribeConfig 返回配置描述信息，用于配置文档生成

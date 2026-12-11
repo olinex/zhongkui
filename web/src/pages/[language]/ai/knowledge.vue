@@ -760,7 +760,7 @@ const reindexConfirmRef = useTemplateRef("reindexConfirmRef");
 
 // ---- 知识范围分栏（当前租户可写 / 系统知识库只读共享）----
 // scope 为当前激活的分栏键，取值与 tab-view 的 items 键一致；两个分栏各挂一张独立列表卡片，
-// 各自的列表 / 选项请求与行内操作在模板中就位绑定，故此处不再需要随视图切换的 computed 转发
+// 各自的列表 / 选项请求与行内操作在模板中就位绑定，无需随视图切换的 computed 转发
 const scope = ref("current");
 
 // ---- 表单 ----

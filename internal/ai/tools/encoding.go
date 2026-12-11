@@ -2,8 +2,8 @@
 // tool.BaseTool 并注入 DB / 日志等运行期依赖；工具元信息与出厂种子在别处声明，本包只承载实现。
 //
 // 本文件是三个无状态编码类内置工具的薄适配器：hash（文本摘要）、encode_convert（编码转换）与
-// uuid（UUID 生成）。三者都不持有任何依赖，构造器忽略 Deps，全部信息均来自模型入参。纯算法实现已
-// 下沉到 internal/pkg/utils（Hash / EncodeConvert / GenerateUUID），工具契约由 eino 的
+// uuid（UUID 生成）。三者都不持有任何依赖，构造器忽略 Deps，全部信息均来自模型入参。纯算法实现
+// 在 internal/pkg/utils（Hash / EncodeConvert / GenerateUUID），工具契约由 eino 的
 // tool/utils.InferTool 按入参结构体生成参数 schema，并自动完成入参解析与结果序列化；本文件只保留
 // 入参结构体、工具描述与调用 utils 的薄函数。工具元信息（internal/ai 的 ToolSpecs）与出厂行
 // （002_fixtures.sql）由另外两处提供。

@@ -30,8 +30,6 @@ type capturer struct {
 
 	uploadCfg *UploadConfig
 
-	captureCfg *reporter_v1.Config
-
 	// logger 日志记录器，用于记录抓包过程中的关键事件和错误信息
 	// 支持不同级别的日志记录（DEBUG、INFO、WARN、ERROR）
 	logger *logging.Logger

@@ -87,7 +87,7 @@ func orderByColumns(body string) []string {
 }
 
 // TestNoTLSColumns 守卫断言：001_init.sql 中不存在 tls_ 前缀的列。
-// 平台不做 TLS 解密、不保留任何 TLS 版本/套件/证书/SNI 字段，加密流量按策略丢弃，
+// 后端不生成 TLS 版本/套件/证书/SNI 等握手元数据字段，到达后端的未解密 TLS 流按策略丢弃，
 // 因此建表脚本不应出现任何 tls_ 列。
 func TestNoTLSColumns(t *testing.T) {
 	script, err := Migrations.ReadFile("001_init.sql")
@@ -99,7 +99,7 @@ func TestNoTLSColumns(t *testing.T) {
 	}
 }
 
-// TestUpperPacketTablesLinkColumns 校验上层 6 张表已移除 eth_*，并完整声明 link_type 与 link_1～link_16
+// TestUpperPacketTablesLinkColumns 校验上层 6 张表不含 eth_*，并完整声明 link_type 与 link_1～link_16
 func TestUpperPacketTablesLinkColumns(t *testing.T) {
 	tables := parseCreateTables(t)
 

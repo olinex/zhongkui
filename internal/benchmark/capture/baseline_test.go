@@ -1,6 +1,7 @@
 package bench
 
 import (
+	_ "embed"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -11,6 +12,11 @@ import (
 	"zhongkuisec.com/zhongkui/internal/capture/wire"
 	reporter_v1 "zhongkuisec.com/zhongkui/internal/pkg/protobuf/reporter/v1"
 )
+
+// TestPcapData 是内嵌的测试用 pcap 文件（testdata/test.pcap）内容，供基准与回放测试使用。
+//
+//go:embed testdata/test.pcap
+var TestPcapData []byte
 
 // FlowLevel 流量档位，控制基准测试加载的 pcap 数据量。
 type FlowLevel int

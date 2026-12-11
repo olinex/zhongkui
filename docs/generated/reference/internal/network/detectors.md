@@ -61,8 +61,8 @@ const (
     DetectorPriorityH2 = -100
     // DetectorPriorityDefault 是缺省优先级，HTTP/1.x 等常规检测器取该值，同优先级按注册顺序稳定排序。
     DetectorPriorityDefault = 0
-    // DetectorPriorityEncrypted 是加密流量检测器的优先级，排在明文协议之后：
-    // 只有所有明文协议都不匹配时才判定为加密流量并丢弃，避免误伤明文流。
+    // DetectorPriorityEncrypted 是未解密 TLS 记录流检测器的优先级，排在明文协议之后：
+    // 只有所有明文协议都不匹配时才判定为 TLS 记录流并丢弃，避免误伤明文流。
     DetectorPriorityEncrypted = 100
 )
 ```
@@ -159,7 +159,7 @@ Build 构建完整的HTTP传输对象 实现tcp.AppProtocolDetector接口的Buil
 6. 返回完整的HttpTransport对象，包含所有HTTP传输信息
 
 <a name="RegisterAppProtocolDetector"></a>
-## func [RegisterAppProtocolDetector](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L115>)
+## func [RegisterAppProtocolDetector](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L117>)
 
 ```go
 func RegisterAppProtocolDetector(protocol AppProtocol, detector AppProtocolDetector)
@@ -168,7 +168,7 @@ func RegisterAppProtocolDetector(protocol AppProtocol, detector AppProtocolDetec
 RegisterAppProtocolDetector 以缺省优先级注册一个应用层协议推测器。 protocol: 要注册的协议类型 detector: 协议推测器实现
 
 <a name="RegisterAppProtocolDetectorWithPriority"></a>
-## func [RegisterAppProtocolDetectorWithPriority](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L123>)
+## func [RegisterAppProtocolDetectorWithPriority](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L125>)
 
 ```go
 func RegisterAppProtocolDetectorWithPriority(protocol AppProtocol, detector AppProtocolDetector, priority int)
@@ -177,7 +177,7 @@ func RegisterAppProtocolDetectorWithPriority(protocol AppProtocol, detector AppP
 RegisterAppProtocolDetectorWithPriority 以显式优先级注册一个应用层协议推测器。 同一协议只允许注册一次：注册表是运行期固定装配的全局表，重复注册属于装配错误， 直接 panic 暴露（与枚举注册表一致，避免静默覆盖导致探测器实现与预期不符）。 priority 数值小者优先被尝试，例如 h2 检测器取 DetectorPriorityH2 以排到 http1 之前。
 
 <a name="UnregisterAppProtocolDetector"></a>
-## func [UnregisterAppProtocolDetector](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L157>)
+## func [UnregisterAppProtocolDetector](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L159>)
 
 ```go
 func UnregisterAppProtocolDetector(protocol AppProtocol)
@@ -186,7 +186,7 @@ func UnregisterAppProtocolDetector(protocol AppProtocol)
 UnregisterAppProtocolDetector 移除指定协议的检测器，未注册时无副作用。 主要供测试清理临时注册的检测器，避免影响同进程内的其他用例。
 
 <a name="AppProtocol"></a>
-## type [AppProtocol](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L80>)
+## type [AppProtocol](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L82>)
 
 AppProtocol 表示应用层协议的枚举类型。 该类型用于标识TCP数据流中承载的应用层协议类型，支持协议识别和协议特定的数据处理。 在TCP流重组过程中，系统会根据数据内容自动识别协议类型，并将识别结果存储在此字段中。
 
@@ -194,7 +194,7 @@ AppProtocol 表示应用层协议的枚举类型。 该类型用于标识TCP数�
 type AppProtocol string
 ```
 
-<a name="AppEncrypted"></a>AppEncrypted 表示加密流量（TLS 记录层）。 平台不做任何 TLS 解密，只采集 TLS 终结侧的明文，因此识别到加密流量后按策略直接丢弃： 不产出任何业务行，只累加丢弃指标。
+<a name="AppEncrypted"></a>AppEncrypted 表示未被采集侧解密的 TLS 记录流。 后端应用层检测器只处理明文；采集侧启用 capture.decrypt 时可按本地 NSS keylog 解密 TLS 流并把明文 TCP 报文写入 pcap，无法解密的 TLS 流在采集侧直接丢弃、不会上传。 未启用解密时到达后端的 TLS 记录流按策略直接丢弃：不产出任何业务行，只累加丢弃指标。
 
 ```go
 const AppEncrypted AppProtocol = "encrypted"
@@ -205,13 +205,14 @@ const AppEncrypted AppProtocol = "encrypted"
 ```go
 const (
     // AppH2 表示明文 HTTP/2（h2c）协议，包含 prior-knowledge 与 HTTP/1.1 Upgrade 两种入口。
-    // 平台不做 TLS 解密，h2 只会出现在 TLS 终结侧回源链路显式启用 h2c 的场景（服务网格、gRPC 等）。
+    // 后端只解析明文 h2c；明文可以来自 TLS 终结侧回源链路，也可以由采集侧按本地
+    // NSS keylog 解密 TLS 流后写入 pcap。h2c 常见于服务网格、gRPC 等显式启用场景。
     AppH2 AppProtocol = "http2"
 )
 ```
 
 <a name="AppProtocolDetector"></a>
-## type [AppProtocolDetector](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L238-L261>)
+## type [AppProtocolDetector](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L240-L263>)
 
 AppProtocolDetector 应用层协议推测器接口。 用于推测数据包中的应用层协议类型，并判断数据是否完整。
 
@@ -243,7 +244,7 @@ type AppProtocolDetector interface {
 ```
 
 <a name="LookupAppProtocolDetector"></a>
-### func [LookupAppProtocolDetector](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L144>)
+### func [LookupAppProtocolDetector](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L146>)
 
 ```go
 func LookupAppProtocolDetector(protocol AppProtocol) (AppProtocolDetector, bool)
@@ -252,7 +253,7 @@ func LookupAppProtocolDetector(protocol AppProtocol) (AppProtocolDetector, bool)
 LookupAppProtocolDetector 按协议名返回已注册的探测器。 供运行期向已注册的探测器注入依赖（如 h2 的 S3 客户端）使用： 注册动作只发生一次，依赖注入不得通过重复注册实现。
 
 <a name="AppTailer"></a>
-## type [AppTailer](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L216-L231>)
+## type [AppTailer](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L218-L233>)
 
 AppTailer 记录一条流在提取阶段消费的客户端/服务端数据量、偏移与时间戳。
 
@@ -276,7 +277,7 @@ type AppTailer struct {
 ```
 
 <a name="BatchItem"></a>
-## type [BatchItem](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L264-L269>)
+## type [BatchItem](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L266-L271>)
 
 BatchItem 表示连接级探测器一次批量产出中的一条已完成消息。
 
@@ -290,7 +291,7 @@ type BatchItem struct {
 ```
 
 <a name="BuildTailer"></a>
-## type [BuildTailer](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L234>)
+## type [BuildTailer](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L236>)
 
 BuildTailer 是构建 AppTailer 的回调，供组装阶段取用流的消费偏移信息。
 
@@ -299,7 +300,7 @@ type BuildTailer func(ctx context.Context) (tailer *AppTailer, err error)
 ```
 
 <a name="ConnectionDetector"></a>
-## type [ConnectionDetector](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L279-L285>)
+## type [ConnectionDetector](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L281-L287>)
 
 ConnectionDetector 是连接级应用层探测器接口，供「一条连接承载多条消息」的协议实现 （如 HTTP/2 的流表）使用。
 
@@ -316,7 +317,7 @@ type ConnectionDetector interface {
 ```
 
 <a name="ConnectionFlusher"></a>
-## type [ConnectionFlusher](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L318-L321>)
+## type [ConnectionFlusher](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L320-L323>)
 
 ConnectionFlusher 由连接级会话实现（可选）：把仍未收口的流按当前解析状态强制收口并返回批次。
 
@@ -330,7 +331,7 @@ type ConnectionFlusher interface {
 ```
 
 <a name="ConnectionIdleFlushReporter"></a>
-## type [ConnectionIdleFlushReporter](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L326-L329>)
+## type [ConnectionIdleFlushReporter](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L328-L331>)
 
 ConnectionIdleFlushReporter 由支持空闲超时冲刷的连接级会话实现（可选）。 会话在批量提取内部自发收口未收口流时，调用方无法从批次中区分其触发原因， 因此由会话报告累计数量，调用方按调用差分后累加对应原因的指标。
 
@@ -342,7 +343,7 @@ type ConnectionIdleFlushReporter interface {
 ```
 
 <a name="ConnectionSessionFactory"></a>
-## type [ConnectionSessionFactory](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L292-L298>)
+## type [ConnectionSessionFactory](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L294-L300>)
 
 ConnectionSessionFactory 由需要「每流私有状态」的连接级探测器实现（如 h2 的流表）。
 
@@ -359,7 +360,7 @@ type ConnectionSessionFactory interface {
 ```
 
 <a name="DetectorEntry"></a>
-## type [DetectorEntry](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L96-L103>)
+## type [DetectorEntry](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L98-L105>)
 
 DetectorEntry 描述注册表中的一个应用层协议检测器条目。
 
@@ -375,7 +376,7 @@ type DetectorEntry struct {
 ```
 
 <a name="OrderedDetectors"></a>
-### func [OrderedDetectors](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L171>)
+### func [OrderedDetectors](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L173>)
 
 ```go
 func OrderedDetectors() []DetectorEntry
@@ -384,16 +385,16 @@ func OrderedDetectors() []DetectorEntry
 OrderedDetectors 返回按优先级排序后的检测器条目快照：数值小者先，同优先级保持注册顺序。 返回的是副本，调用方可安全遍历，不受并发注册/注销影响。
 
 <a name="EncryptedDetector"></a>
-## type [EncryptedDetector](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/encrypted.go#L31>)
+## type [EncryptedDetector](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/encrypted.go#L24>)
 
-EncryptedDetector 加密流量检测器。 Detect 只比对 TLS 记录头，不解析任何内容；Extract 直接返回 ErrStreamDiscarded， 由重组器提前结束该流；Build 在丢弃路径上不可达，仅返回明确错误。
+EncryptedDetector 未解密 TLS 记录流检测器。 Detect 只比对 TLS 记录头，不解析任何内容；Extract 直接返回 ErrStreamDiscarded， 由重组器提前结束该流；Build 在丢弃路径上不可达，仅返回明确错误。
 
 ```go
 type EncryptedDetector struct{}
 ```
 
 <a name="EncryptedDetector.Build"></a>
-### func \(\*EncryptedDetector\) [Build](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/encrypted.go#L69-L76>)
+### func \(\*EncryptedDetector\) [Build](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/encrypted.go#L52-L59>)
 
 ```go
 func (d *EncryptedDetector) Build(ctx context.Context, baseMeta *n.BaseMeta, streamMeta *StreamMeta, streamIndex uint32, clientPayload, serverPayload any, buildTailer BuildTailer) (app any, err error)
@@ -402,7 +403,7 @@ func (d *EncryptedDetector) Build(ctx context.Context, baseMeta *n.BaseMeta, str
 Build 在丢弃路径上不可达（Extract 已终止该流），仅返回明确错误以便误用时快速暴露。
 
 <a name="EncryptedDetector.Detect"></a>
-### func \(\*EncryptedDetector\) [Detect](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/encrypted.go#L52-L56>)
+### func \(\*EncryptedDetector\) [Detect](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/encrypted.go#L35-L39>)
 
 ```go
 func (d *EncryptedDetector) Detect(ctx context.Context, peek []byte, c2s bool) (ok bool, err error)
@@ -411,7 +412,7 @@ func (d *EncryptedDetector) Detect(ctx context.Context, peek []byte, c2s bool) (
 Detect 判断当前方向的数据是否为 TLS 记录。 两个方向（客户端 ClientHello / 服务端 ServerHello、Alert、ApplicationData）都可能命中， 故不区分方向：重组器要求双向 Detect 均为真才会进入提取阶段。
 
 <a name="EncryptedDetector.Extract"></a>
-### func \(\*EncryptedDetector\) [Extract](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/encrypted.go#L61-L64>)
+### func \(\*EncryptedDetector\) [Extract](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/encrypted.go#L44-L47>)
 
 ```go
 func (d *EncryptedDetector) Extract(ctx context.Context, clientReader, serverReader *bufio.Reader) (clientPayload, serverPayload any, err error)
@@ -420,7 +421,7 @@ func (d *EncryptedDetector) Extract(ctx context.Context, clientReader, serverRea
 Extract 不解析任何内容，直接返回 ErrStreamDiscarded，通知重组器丢弃该流。
 
 <a name="FlushReason"></a>
-## type [FlushReason](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L301>)
+## type [FlushReason](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L303>)
 
 FlushReason 表示连接级会话「强制收口未完成流」的原因，用于指标分流与日志归因。
 
@@ -442,7 +443,7 @@ const (
 ```
 
 <a name="H2Detector"></a>
-## type [H2Detector](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L227-L234>)
+## type [H2Detector](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L228-L235>)
 
 H2Detector 是明文 HTTP/2 连接级探测器。 实例无状态（仅携带资源上限与 S3 客户端），单流解析状态由 NewSession 返回的会话持有。
 
@@ -453,7 +454,7 @@ type H2Detector struct {
 ```
 
 <a name="NewH2Detector"></a>
-### func [NewH2Detector](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L239>)
+### func [NewH2Detector](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L240>)
 
 ```go
 func NewH2Detector() *H2Detector
@@ -462,7 +463,7 @@ func NewH2Detector() *H2Detector
 NewH2Detector 以缺省资源上限创建 h2 探测器，正文不落 S3。 该形式供包初始化注册使用：检测器注册表是全局共享的，此时尚未注入 S3 客户端； 流水线启动后会调用 SetObjectClient 注入真实客户端，不重复注册探测器。
 
 <a name="NewH2DetectorWithLimits"></a>
-### func [NewH2DetectorWithLimits](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L244>)
+### func [NewH2DetectorWithLimits](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L245>)
 
 ```go
 func NewH2DetectorWithLimits(limits H2Limits) *H2Detector
@@ -471,7 +472,7 @@ func NewH2DetectorWithLimits(limits H2Limits) *H2Detector
 NewH2DetectorWithLimits 以显式资源上限创建 h2 探测器，零值字段回落到默认值，正文不落 S3。
 
 <a name="H2Detector.Build"></a>
-### func \(\*H2Detector\) [Build](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L288-L295>)
+### func \(\*H2Detector\) [Build](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L289-L296>)
 
 ```go
 func (d *H2Detector) Build(ctx context.Context, baseMeta *n.BaseMeta, streamMeta *StreamMeta, streamIndex uint32, clientPayload, serverPayload any, buildTailer BuildTailer) (app any, err error)
@@ -482,7 +483,7 @@ Build 把 h2 中间载荷组装为落库模型 network.Http2Transport。
 一条 TCP 流上的多条 h2 流各自调用一次 Build，streamIndex 逐条递增（仅记录在解析侧， h2 表不存 stream\_index 列）；时序取载荷携带的帧级时间戳，不使用流级 tailer 窗口—— 一次批量产出多条流时，tailer 窗口覆盖的是整批数据，按它计算会把同一窗口写进每一行。 buildTailer 与 serverPayload 为接口约定参数，h2 不使用。
 
 <a name="H2Detector.Detect"></a>
-### func \(\*H2Detector\) [Detect](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L260>)
+### func \(\*H2Detector\) [Detect](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L261>)
 
 ```go
 func (d *H2Detector) Detect(ctx context.Context, peek []byte, c2s bool) (ok bool, err error)
@@ -491,7 +492,7 @@ func (d *H2Detector) Detect(ctx context.Context, peek []byte, c2s bool) (ok bool
 Detect 判断当前方向的数据是否可能为 h2 连接：peek 是连接前言的严格前缀， 或是一个 HTTP/1.1 Upgrade: h2c 升级请求（101 之后切换为 h2）即命中。 前言分片到达时（peek 短于 24 字节且与前言前缀一致）同样判定命中， 由 ExtractBatch 返回 ErrDataIncomplete 等待后续数据，避免误判为非 h2。 服务端方向没有前言，此时通常不命中；连接级探测器只要任一方向命中即可进入提取。
 
 <a name="H2Detector.Extract"></a>
-### func \(\*H2Detector\) [Extract](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L265-L268>)
+### func \(\*H2Detector\) [Extract](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L266-L269>)
 
 ```go
 func (d *H2Detector) Extract(ctx context.Context, clientReader, serverReader *bufio.Reader) (clientPayload, serverPayload any, err error)
@@ -500,7 +501,7 @@ func (d *H2Detector) Extract(ctx context.Context, clientReader, serverReader *bu
 Extract 恒返回错误：h2 必须走连接级批量提取（ExtractBatch），单条路径不可达。
 
 <a name="H2Detector.NewSession"></a>
-### func \(\*H2Detector\) [NewSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L275-L278>)
+### func \(\*H2Detector\) [NewSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L276-L279>)
 
 ```go
 func (d *H2Detector) NewSession(clientReader, serverReader *bufio.Reader, meta *StreamMeta) ConnectionDetector
@@ -509,7 +510,7 @@ func (d *H2Detector) NewSession(clientReader, serverReader *bufio.Reader, meta *
 NewSession 为一条新的 TCP 流创建 h2 解析会话。 会话持有该连接私有的前言状态、双向帧读取状态、HPACK 解码器与流表， 之后该流的所有信号都复用同一会话，不再重复 Detect。
 
 <a name="H2Detector.SetObjectClient"></a>
-### func \(\*H2Detector\) [SetObjectClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L251>)
+### func \(\*H2Detector\) [SetObjectClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L252>)
 
 ```go
 func (d *H2Detector) SetObjectClient(client *s3.S3Client)
@@ -518,7 +519,7 @@ func (d *H2Detector) SetObjectClient(client *s3.S3Client)
 SetObjectClient 注入正文落库使用的 S3 客户端。 探测器注册唯一且发生在包初始化，流水线只能通过本方法注入依赖， 不得以重复注册的方式替换探测器实例。
 
 <a name="H2Header"></a>
-## type [H2Header](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L117-L122>)
+## type [H2Header](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L118-L123>)
 
 H2Header 表示一条 h2 头或尾字段，保留到达顺序与同名重复项。
 
@@ -532,7 +533,7 @@ type H2Header struct {
 ```
 
 <a name="H2Limits"></a>
-## type [H2Limits](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L93-L100>)
+## type [H2Limits](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L94-L101>)
 
 H2Limits 描述 h2 解析器的资源上限，零值字段在构造时取默认值。
 
@@ -548,7 +549,7 @@ type H2Limits struct {
 ```
 
 <a name="H2StreamPayload"></a>
-## type [H2StreamPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L128-L209>)
+## type [H2StreamPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/h2.go#L129-L210>)
 
 H2StreamPayload 是一条 h2 流的中间解析结果：一条流一个，请求与响应合并其中。
 
@@ -744,7 +745,7 @@ func (s *HttpDetector) SetObjectClient(client *s3.S3Client)
 SetObjectClient 注入正文落库使用的 S3 客户端。 探测器注册唯一且发生在包初始化，运行期只能通过本方法注入依赖， 不得以重复注册的方式替换探测器实例；重复注入无副作用。
 
 <a name="StreamMeta"></a>
-## type [StreamMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L183-L213>)
+## type [StreamMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/network/detectors/base.go#L185-L215>)
 
 StreamMeta 描述一条已重组 TCP 流的元数据：地址、端口、ISN、被动指纹与时间戳。
 

@@ -61,6 +61,9 @@ type Wire interface {
 	Name() string
 	// LinkType 返回链路层类型。
 	LinkType() layers.LinkType
+	// SnapLen 返回写入 pcap 文件头的有效快照长度。
+	// 装饰器可能返回大于实际抓包截断长度的值，以容纳合成帧。
+	SnapLen() uint32
 	// SetBPFFilter 设置 BPF 过滤表达式。
 	SetBPFFilter(expr string) error
 	// ZeroCopyReadPacketData 零拷贝读取一个数据包。

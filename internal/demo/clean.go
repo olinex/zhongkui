@@ -292,7 +292,7 @@ func cleanupEtcd(ctx context.Context, deps Deps, tenant string, result *CleanRes
 }
 
 // cleanupCoreTables 按 coreDeleteSteps 顺序删除该租户的 core 元数据，并把每条语句的
-// RowsAffected 记入清理结果。任一步失败立即返回错误（此前步骤已生效，可重试收敛）。
+// RowsAffected 记入清理结果。任一步失败立即返回错误（已执行的步骤保留生效，可重试收敛）。
 //
 // 参数:
 //   - ctx: 上下文

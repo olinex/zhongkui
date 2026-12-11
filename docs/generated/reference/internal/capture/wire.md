@@ -7,8 +7,18 @@
 - [Constants](<#constants>)
 - [func BuildXdpCollectionSpec\(cbpfInsns \[\]pcap.BPFInstruction\) \(\*ebpf.CollectionSpec, error\)](<#BuildXdpCollectionSpec>)
 - [func CompileBPFProgramJIT\(filterExpr string\) \(\*ebpf.CollectionSpec, error\)](<#CompileBPFProgramJIT>)
+- [type DecryptProcessor](<#DecryptProcessor>)
+- [type DecryptWire](<#DecryptWire>)
+  - [func NewDecryptWire\(inner Wire, processor DecryptProcessor\) \*DecryptWire](<#NewDecryptWire>)
+  - [func \(w \*DecryptWire\) Close\(\)](<#DecryptWire.Close>)
+  - [func \(w \*DecryptWire\) LinkType\(\) layers.LinkType](<#DecryptWire.LinkType>)
+  - [func \(w \*DecryptWire\) Name\(\) string](<#DecryptWire.Name>)
+  - [func \(w \*DecryptWire\) SetBPFFilter\(expr string\) error](<#DecryptWire.SetBPFFilter>)
+  - [func \(w \*DecryptWire\) SnapLen\(\) uint32](<#DecryptWire.SnapLen>)
+  - [func \(w \*DecryptWire\) ZeroCopyReadPacketData\(\) \*RawPacket](<#DecryptWire.ZeroCopyReadPacketData>)
 - [type LibpcapWire](<#LibpcapWire>)
   - [func \(l \*LibpcapWire\) Name\(\) string](<#LibpcapWire.Name>)
+  - [func \(l \*LibpcapWire\) SnapLen\(\) uint32](<#LibpcapWire.SnapLen>)
   - [func \(l \*LibpcapWire\) ZeroCopyReadPacketData\(\) \*RawPacket](<#LibpcapWire.ZeroCopyReadPacketData>)
 - [type RawPacket](<#RawPacket>)
   - [func \(r \*RawPacket\) HasNext\(\) bool](<#RawPacket.HasNext>)
@@ -59,19 +69,112 @@ func CompileBPFProgramJIT(filterExpr string) (*ebpf.CollectionSpec, error)
 
 CompileBPFProgramJIT 使用纯 Go eBPF 汇编器将过滤表达式编译为 \*ebpf.CollectionSpec 完全不需要 clang 外部调用，支持热编译热加载
 
+<a name="DecryptProcessor"></a>
+## type [DecryptProcessor](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/decrypt.go#L19-L26>)
+
+DecryptProcessor 是解密装饰器所需的帧处理能力，由 decrypt.Manager 实现。 定义在 wire 包内可避免反向依赖 decrypt（decrypt 已依赖本包的 RawPacket）， 同时保持装饰器只依赖自身需要的能力。
+
+```go
+type DecryptProcessor interface {
+    // Process 处理一个原始帧，返回 0..N 个需要写出的帧。
+    Process(pkt *RawPacket) []*RawPacket
+    // ReloadKeys 强制检查 keylog 并返回待写出的帧。
+    ReloadKeys() []*RawPacket
+    // Close 释放解密状态。
+    Close()
+}
+```
+
+<a name="DecryptWire"></a>
+## type [DecryptWire](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/decrypt.go#L31-L44>)
+
+DecryptWire 在原始抓包设备之上执行 TLS 解密，并逐帧向调用方暴露明文， 使上层 dump 流程对解密无感知。 所有方法只由 dump 协程串行调用，不加锁。
+
+```go
+type DecryptWire struct {
+    // contains filtered or unexported fields
+}
+```
+
+<a name="NewDecryptWire"></a>
+### func [NewDecryptWire](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/decrypt.go#L50>)
+
+```go
+func NewDecryptWire(inner Wire, processor DecryptProcessor) *DecryptWire
+```
+
+NewDecryptWire 创建解密装饰器。关闭装饰器会同时关闭 processor 与内层设备。
+
+<a name="DecryptWire.Close"></a>
+### func \(\*DecryptWire\) [Close](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/decrypt.go#L102>)
+
+```go
+func (w *DecryptWire) Close()
+```
+
+Close 依次关闭解密器与内层抓包设备，重复调用安全。
+
+<a name="DecryptWire.LinkType"></a>
+### func \(\*DecryptWire\) [LinkType](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/decrypt.go#L60>)
+
+```go
+func (w *DecryptWire) LinkType() layers.LinkType
+```
+
+LinkType 返回内层抓包实现的链路层类型。
+
+<a name="DecryptWire.Name"></a>
+### func \(\*DecryptWire\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/decrypt.go#L55>)
+
+```go
+func (w *DecryptWire) Name() string
+```
+
+Name 返回内层抓包实现的名称。
+
+<a name="DecryptWire.SetBPFFilter"></a>
+### func \(\*DecryptWire\) [SetBPFFilter](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/decrypt.go#L73>)
+
+```go
+func (w *DecryptWire) SetBPFFilter(expr string) error
+```
+
+SetBPFFilter 将过滤表达式委托给内层抓包实现。
+
+<a name="DecryptWire.SnapLen"></a>
+### func \(\*DecryptWire\) [SnapLen](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/decrypt.go#L65>)
+
+```go
+func (w *DecryptWire) SnapLen() uint32
+```
+
+SnapLen 返回至少 decryptMinSnapLen 的有效快照长度，以容纳解密合成帧。
+
+<a name="DecryptWire.ZeroCopyReadPacketData"></a>
+### func \(\*DecryptWire\) [ZeroCopyReadPacketData](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/decrypt.go#L81>)
+
+```go
+func (w *DecryptWire) ZeroCopyReadPacketData() *RawPacket
+```
+
+ZeroCopyReadPacketData 读取并解密，返回 0..1 个待写出帧；读尽时返回 nil。
+
+内层返回空批次（等待密钥或策略丢弃）时会继续读取下一帧，不向上层暴露空结果。 内层返回错误时原样返回，保持 HasNext 语义。
+
 <a name="LibpcapWire"></a>
-## type [LibpcapWire](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/libpcap.go#L21-L23>)
+## type [LibpcapWire](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/libpcap.go#L21-L25>)
 
 LibpcapWire 基于 libpcap 的抓包实现，封装 pcap.Handle。
 
 ```go
 type LibpcapWire struct {
     *pcap.Handle
+    // contains filtered or unexported fields
 }
 ```
 
 <a name="LibpcapWire.Name"></a>
-### func \(\*LibpcapWire\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/libpcap.go#L67>)
+### func \(\*LibpcapWire\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/libpcap.go#L70>)
 
 ```go
 func (l *LibpcapWire) Name() string
@@ -79,8 +182,17 @@ func (l *LibpcapWire) Name() string
 
 Name 返回抓包实现的名称。
 
+<a name="LibpcapWire.SnapLen"></a>
+### func \(\*LibpcapWire\) [SnapLen](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/libpcap.go#L75>)
+
+```go
+func (l *LibpcapWire) SnapLen() uint32
+```
+
+SnapLen 返回配置的抓包快照长度。
+
 <a name="LibpcapWire.ZeroCopyReadPacketData"></a>
-### func \(\*LibpcapWire\) [ZeroCopyReadPacketData](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/libpcap.go#L72>)
+### func \(\*LibpcapWire\) [ZeroCopyReadPacketData](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/libpcap.go#L80>)
 
 ```go
 func (l *LibpcapWire) ZeroCopyReadPacketData() *RawPacket
@@ -114,7 +226,7 @@ func (r *RawPacket) HasNext() bool
 模仿 gopacket 的 packetsToChannel
 
 <a name="Wire"></a>
-## type [Wire](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/base.go#L59-L70>)
+## type [Wire](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/base.go#L59-L73>)
 
 Wire 定义底层抓包设备的统一接口，屏蔽各平台实现差异。
 
@@ -124,6 +236,9 @@ type Wire interface {
     Name() string
     // LinkType 返回链路层类型。
     LinkType() layers.LinkType
+    // SnapLen 返回写入 pcap 文件头的有效快照长度。
+    // 装饰器可能返回大于实际抓包截断长度的值，以容纳合成帧。
+    SnapLen() uint32
     // SetBPFFilter 设置 BPF 过滤表达式。
     SetBPFFilter(expr string) error
     // ZeroCopyReadPacketData 零拷贝读取一个数据包。
@@ -143,7 +258,7 @@ func NewAfpacketWire(config *reporter_v1.Config) (Wire, error)
 NewAfpacketWire 基于 AF\_PACKET（TPACKET\_V2）创建抓包实现，按配置设置 snaplen、 轮询超时、混杂模式与接收环缓冲区，并开启 PACKET\_IGNORE\_OUTGOING。
 
 <a name="NewLibpcapWire"></a>
-### func [NewLibpcapWire](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/libpcap.go#L26>)
+### func [NewLibpcapWire](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/libpcap.go#L28>)
 
 ```go
 func NewLibpcapWire(config *reporter_v1.Config) (Wire, error)
@@ -161,7 +276,7 @@ func NewPlatformWire(config *reporter_v1.Config) (Wire, error)
 NewPlatformWire 尝试创建平台原生抓包实现。 降级顺序：XDP（AF\_XDP \+ Native → AF\_XDP \+ Generic）→ afpacket。
 
 <a name="NewWire"></a>
-### func [NewWire](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/base.go#L73>)
+### func [NewWire](<https://gitee.com/olinex/zhongkui/blob/master/internal/capture/wire/base.go#L76>)
 
 ```go
 func NewWire(ctx context.Context, config *reporter_v1.Config, logger *logging.Logger) (Wire, error)
