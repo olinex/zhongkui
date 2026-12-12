@@ -20,6 +20,7 @@ declare module 'vue-router/auto-routes' {
   export interface RouteNamedMap {
     'Home': RouteRecordInfo<'Home', '/:language', { language: ParamValue<true> }, { language: ParamValue<false> }>,
     'Admin Capturer List': RouteRecordInfo<'Admin Capturer List', '/:language/admin/capturer', { language: ParamValue<true> }, { language: ParamValue<false> }>,
+    'Admin Config Sync': RouteRecordInfo<'Admin Config Sync', '/:language/admin/config-sync', { language: ParamValue<true> }, { language: ParamValue<false> }>,
     'Admin Group List': RouteRecordInfo<'Admin Group List', '/:language/admin/group', { language: ParamValue<true> }, { language: ParamValue<false> }>,
     'Admin LLM Config': RouteRecordInfo<'Admin LLM Config', '/:language/admin/llm-config', { language: ParamValue<true> }, { language: ParamValue<false> }>,
     'Admin Role List': RouteRecordInfo<'Admin Role List', '/:language/admin/role', { language: ParamValue<true> }, { language: ParamValue<false> }>,

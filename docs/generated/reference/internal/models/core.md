@@ -43,6 +43,8 @@
   - [func \(c \*Capturer\) GetStatusList\(ctx context.Context, client \*etcd.EtcdClient\) \(\[\]\*reporter\_v1.Status, error\)](<#Capturer.GetStatusList>)
   - [func \(m \*Capturer\) TableName\(\) string](<#Capturer.TableName>)
   - [func \(c \*Capturer\) UpdateConfig\(ctx context.Context, client \*etcd.EtcdClient, cfg \*reporter\_v1.Config\) error](<#Capturer.UpdateConfig>)
+- [type ConfigChangeEvent](<#ConfigChangeEvent>)
+  - [func \(m \*ConfigChangeEvent\) TableName\(\) string](<#ConfigChangeEvent.TableName>)
 - [type Datasource](<#Datasource>)
   - [func \(d \*Datasource\) ConfigData\(\) \[\]byte](<#Datasource.ConfigData>)
   - [func \(m \*Datasource\) TableName\(\) string](<#Datasource.TableName>)
@@ -776,6 +778,43 @@ UpdateConfig 更新采集器的配置到 etcd 该方法仅更新 etcd 中的配�
 
 - error: 更新过程中的错误，包括序列化错误和 etcd 操作错误
 
+<a name="ConfigChangeEvent"></a>
+## type [ConfigChangeEvent](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/config_change_event.go#L22-L41>)
+
+ConfigChangeEvent 表示一次配置变更广播的审计记录。 一行对应「某个 scope 的事件键被写入一次」，Revision 为 etcd Put 响应头 revision， 与面板的落后量计算口径（事件键 ModRevision − 实例 appliedRev）同源。
+
+```go
+type ConfigChangeEvent struct {
+    database.BaseModel
+
+    // Scope 变更所属的配置域（datasource / tagrule / rbac / apitree / ai）
+    Scope string `json:"scope" gorm:"column:scope;type:VARCHAR(64)"`
+    // TenantName 变更影响的租户名，空字符串表示平台级变更（仅作审计与面板过滤，不参与收敛）
+    TenantName string `json:"tenantName" gorm:"type:VARCHAR(32)"`
+    // ChangeKey 精准收敛键，空字符串表示全量信号
+    ChangeKey string `json:"changeKey" gorm:"column:change_key;type:VARCHAR(256)"`
+    // Revision 事件写入 etcd 后的 revision，用于与实例 appliedRev 对比
+    Revision int64 `json:"revision" gorm:"column:revision;type:BIGINT"`
+    // Source 事件来源实例标识（host-pid）
+    Source string `json:"source" gorm:"column:source;type:VARCHAR(128)"`
+    // Role 事件来源进程的角色（web / worker 等）
+    Role string `json:"role" gorm:"column:role;type:VARCHAR(32)"`
+    // Reason 变更原因，用于审计与排障
+    Reason string `json:"reason" gorm:"column:reason;type:VARCHAR(128)"`
+    // OccurredAt 事件发生时刻（etcd 写入成功的时间）
+    OccurredAt time.Time `json:"occurredAt" gorm:"column:occurred_at;type:TIMESTAMPTZ"`
+}
+```
+
+<a name="ConfigChangeEvent.TableName"></a>
+### func \(\*ConfigChangeEvent\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L21>)
+
+```go
+func (m *ConfigChangeEvent) TableName() string
+```
+
+TableName 返回 ConfigChangeEvent 对应的数据库表名。
+
 <a name="Datasource"></a>
 ## type [Datasource](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/datasource.go#L20-L40>)
 
@@ -815,7 +854,7 @@ func (d *Datasource) ConfigData() []byte
 ConfigData 返回数据源连接配置的明文字节，nil 安全（Config 为空或 nil 时返回 nil）。
 
 <a name="Datasource.TableName"></a>
-### func \(\*Datasource\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L21>)
+### func \(\*Datasource\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L26>)
 
 ```go
 func (m *Datasource) TableName() string
@@ -844,7 +883,7 @@ type Group struct {
 ```
 
 <a name="Group.TableName"></a>
-### func \(\*Group\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L26>)
+### func \(\*Group\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L31>)
 
 ```go
 func (m *Group) TableName() string
@@ -868,7 +907,7 @@ type GroupRole struct {
 ```
 
 <a name="GroupRole.TableName"></a>
-### func \(\*GroupRole\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L31>)
+### func \(\*GroupRole\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L36>)
 
 ```go
 func (m *GroupRole) TableName() string
@@ -914,7 +953,7 @@ func (c *NotificationChannel) ConfigData() []byte
 ConfigData 返回渠道配置的明文字节，nil 安全（Config 为空或 nil 时返回 nil）。
 
 <a name="NotificationChannel.TableName"></a>
-### func \(\*NotificationChannel\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L46>)
+### func \(\*NotificationChannel\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L51>)
 
 ```go
 func (m *NotificationChannel) TableName() string
@@ -945,7 +984,7 @@ type NotificationGroup struct {
 ```
 
 <a name="NotificationGroup.TableName"></a>
-### func \(\*NotificationGroup\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L51>)
+### func \(\*NotificationGroup\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L56>)
 
 ```go
 func (m *NotificationGroup) TableName() string
@@ -970,7 +1009,7 @@ type NotificationGroupTarget struct {
 ```
 
 <a name="NotificationGroupTarget.TableName"></a>
-### func \(\*NotificationGroupTarget\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L56>)
+### func \(\*NotificationGroupTarget\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L61>)
 
 ```go
 func (m *NotificationGroupTarget) TableName() string
@@ -1018,7 +1057,7 @@ type NotificationRecord struct {
 ```
 
 <a name="NotificationRecord.TableName"></a>
-### func \(\*NotificationRecord\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L61>)
+### func \(\*NotificationRecord\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L66>)
 
 ```go
 func (m *NotificationRecord) TableName() string
@@ -1070,7 +1109,7 @@ func (t *NotificationTarget) ConfigData() []byte
 ConfigData 返回目标配置的明文字节，nil 安全（Config 为空或 nil 时返回 nil）。
 
 <a name="NotificationTarget.TableName"></a>
-### func \(\*NotificationTarget\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L66>)
+### func \(\*NotificationTarget\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L71>)
 
 ```go
 func (m *NotificationTarget) TableName() string
@@ -1109,7 +1148,7 @@ type NotificationTemplate struct {
 ```
 
 <a name="NotificationTemplate.TableName"></a>
-### func \(\*NotificationTemplate\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L71>)
+### func \(\*NotificationTemplate\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L76>)
 
 ```go
 func (m *NotificationTemplate) TableName() string
@@ -1200,7 +1239,7 @@ NewUserPolicy 创建新的用户策略实例 用户策略定义了用户与用�
 - \*RbacPolicy: 新创建的用户策略实例
 
 <a name="RbacPolicy.TableName"></a>
-### func \(\*RbacPolicy\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L76>)
+### func \(\*RbacPolicy\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L81>)
 
 ```go
 func (m *RbacPolicy) TableName() string
@@ -1250,7 +1289,7 @@ NewRbacPolicyTemplate 创建新的RBAC策略模板实例
 - \*RbacPolicyTemplate: 新创建的策略模板实例
 
 <a name="RbacPolicyTemplate.TableName"></a>
-### func \(\*RbacPolicyTemplate\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L81>)
+### func \(\*RbacPolicyTemplate\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L86>)
 
 ```go
 func (m *RbacPolicyTemplate) TableName() string
@@ -1279,7 +1318,7 @@ type Role struct {
 ```
 
 <a name="Role.TableName"></a>
-### func \(\*Role\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L86>)
+### func \(\*Role\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L91>)
 
 ```go
 func (m *Role) TableName() string
@@ -1303,7 +1342,7 @@ type RolePermission struct {
 ```
 
 <a name="RolePermission.TableName"></a>
-### func \(\*RolePermission\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L91>)
+### func \(\*RolePermission\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L96>)
 
 ```go
 func (m *RolePermission) TableName() string
@@ -1387,7 +1426,7 @@ func (n *Tenant) IsActive() bool
 IsActive 判断租户是否处于正常可用状态。 依赖状态归一的缺省语义：零值（未赋值）即 active，与 DB 列默认值一致。
 
 <a name="Tenant.TableName"></a>
-### func \(\*Tenant\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L36>)
+### func \(\*Tenant\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L41>)
 
 ```go
 func (m *Tenant) TableName() string
@@ -1602,7 +1641,7 @@ RedeemableBy 判断给定账号在当前时点能否兑换该邀请。 已兑换
 - now: 判定时点
 
 <a name="TenantInvitation.TableName"></a>
-### func \(\*TenantInvitation\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L41>)
+### func \(\*TenantInvitation\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L46>)
 
 ```go
 func (m *TenantInvitation) TableName() string
@@ -1728,7 +1767,7 @@ ResetPassword 重置用户密码
 4. 错误处理使用 errors.WithStack 包装错误信息，便于调试
 
 <a name="User.TableName"></a>
-### func \(\*User\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L96>)
+### func \(\*User\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L101>)
 
 ```go
 func (m *User) TableName() string
@@ -1757,7 +1796,7 @@ type UserAvatar struct {
 ```
 
 <a name="UserAvatar.TableName"></a>
-### func \(\*UserAvatar\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L101>)
+### func \(\*UserAvatar\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L106>)
 
 ```go
 func (m *UserAvatar) TableName() string
@@ -1788,7 +1827,7 @@ type UserPasswordReset struct {
 ```
 
 <a name="UserPasswordReset.TableName"></a>
-### func \(\*UserPasswordReset\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L106>)
+### func \(\*UserPasswordReset\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/table_name.go#L111>)
 
 ```go
 func (m *UserPasswordReset) TableName() string

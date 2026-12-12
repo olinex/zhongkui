@@ -1,6 +1,8 @@
-// Package datasource 提供第三方数据源（通用能力）的启动重载与跨进程热同步：启动时扫描全部
-// 启用数据源并注册到各自租户的 SQLite vtable 池，运行期经 etcd 广播变更事件，由消费进程
-// 按 (Tenant, Name) 精准同步本地池。
+// Package datasource 提供第三方数据源（通用能力）的本地加载与收敛：扫描已启用数据源并注册到
+// 各自租户的 SQLite vtable 池，按 (Tenant, Name) 收敛本地池。
+//
+// 变更信号由统一配置变更总线（internal/pkg/hotsync）提供，本包不再自行实现 etcd 广播与监听；
+// 写路径经总线发布 tenant/name 精准键，本包的 Reconciler 在订阅端据此收敛本地池。
 //
 // 新增数据源插件的分步清单见 docs/curated/how-to/add-datasource-plugin.md；本包注释只描述
 // 重载、同步与租户隔离的职责边界。
@@ -50,8 +52,8 @@ func Reload(ctx context.Context, db *gorm.DB, pools *vtab.Pools) error {
 // SyncOne 按租户 + 裸名从数据库重读单个数据源并收敛本地池：
 // 记录存在且启用 → pools.Register 覆盖注册（配置解析/建连接失败返回错误）；
 // 记录不存在或停用 → pools.Unregister 幂等注销。
-// 供 worker 进程收到 etcd 数据源变更事件后精准同步单个数据源，
-// 避免全量重载的成本，同时保证停用/删除条目即时从池中移除。
+// 由 Reconciler 在收到总线精准变更信号时调用，避免全量重载的成本，
+// 同时保证停用/删除条目即时从池中移除。
 func SyncOne(ctx context.Context, db *gorm.DB, pools *vtab.Pools, tenant, name string) error {
 	var row core.Datasource
 	if err := db.WithContext(ctx).Where("tenant_name = ? AND name = ?", tenant, name).First(&row).Error; err != nil {

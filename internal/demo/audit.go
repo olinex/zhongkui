@@ -9,6 +9,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/translate"
 )
 
 // rbacResidueCheck 描述一条 rbac_policies 残留检查：策略类型与承载租户的列。
@@ -20,14 +21,14 @@ type rbacResidueCheck struct {
 	ptype string
 	// column 承载租户的列名：g 行为 v2，p 行为 v3。
 	column string
-	// detail 该检查项的可读说明。
+	// detail 该检查项说明的 i18n 键。
 	detail string
 }
 
 // rbacResidueChecks 是 rbac_policies 的残留检查清单。
 var rbacResidueChecks = []rbacResidueCheck{
-	{ptype: "g", column: "v2", detail: "成员关系（g 行的成员所属租户）"},
-	{ptype: "p", column: "v3", detail: "用户组权限行（p 行的物化租户）"},
+	{ptype: "g", column: "v2", detail: "demo.audit.check.membership"},
+	{ptype: "p", column: "v3", detail: "demo.audit.check.group-policy"},
 }
 
 // Audit 审计一个演示租户在各数据域的残留，返回仍有数据的项。
@@ -76,9 +77,14 @@ func Audit(ctx context.Context, deps Deps, tenant string) ([]Residue, error) {
 		}
 		if count > 0 {
 			residues = append(residues, Residue{
-				Table:  "rbac_policies",
-				Count:  count,
-				Detail: fmt.Sprintf("%s：ptype = %q 且 %s = %q", check.detail, check.ptype, check.column, tenant),
+				Table: "rbac_policies",
+				Count: count,
+				Detail: translate.T("demo.audit.ptype-residue", map[string]any{
+					"Check":  translate.T(check.detail, nil),
+					"Ptype":  check.ptype,
+					"Column": check.column,
+					"Tenant": tenant,
+				}),
 			})
 		}
 	}
@@ -88,14 +94,18 @@ func Audit(ctx context.Context, deps Deps, tenant string) ([]Residue, error) {
 			count, err := countTenantRows(ctx, deps.Raw, table, "tenant = ?", tenant)
 			if err != nil {
 				// 统计失败可能来自连接或内存压力，无法确认是否干净，这里只告警并跳过该表。
-				warnAudit(deps, ctx, "统计 raw 表 %s 中租户 %q 的残留行数失败，已跳过：%v", table, tenant, err)
+				warnAudit(deps, ctx, translate.T("demo.audit.raw-count-failed", map[string]any{
+					"Table":  table,
+					"Tenant": tenant,
+					"Err":    err,
+				}))
 				continue
 			}
 			if count > 0 {
 				residues = append(residues, Residue{
 					Table:  table,
 					Count:  count,
-					Detail: fmt.Sprintf("tenant = %q（清理语句已同步等待 mutation，仍残留说明删除未成功，可重试清理）", tenant),
+					Detail: translate.T("demo.audit.raw-residue", map[string]any{"Tenant": tenant}),
 				})
 			}
 		}
@@ -105,12 +115,15 @@ func Audit(ctx context.Context, deps Deps, tenant string) ([]Residue, error) {
 		prefix := core.ReporterEtcdPrefix + tenant + "/"
 		resp, err := deps.Etcd.Get(ctx, prefix, clientv3.WithPrefix(), clientv3.WithCountOnly())
 		if err != nil {
-			warnAudit(deps, ctx, "统计 etcd 前缀 %q 的残留键失败，已跳过：%v", prefix, err)
+			warnAudit(deps, ctx, translate.T("demo.audit.etcd-count-failed", map[string]any{
+				"Prefix": prefix,
+				"Err":    err,
+			}))
 		} else if resp.Count > 0 {
 			residues = append(residues, Residue{
 				Table:  "etcd",
 				Count:  int(resp.Count),
-				Detail: fmt.Sprintf("前缀 %q 下仍有键（采集器配置与状态）", prefix),
+				Detail: translate.T("demo.audit.etcd-residue", map[string]any{"Prefix": prefix}),
 			})
 		}
 	}
@@ -141,9 +154,9 @@ func countTenantRows(ctx context.Context, db *database.DB, table, condition stri
 }
 
 // warnAudit 在提供日志记录器时输出审计告警；未提供时静默跳过（不视为残留）。
-func warnAudit(deps Deps, ctx context.Context, format string, args ...interface{}) {
+func warnAudit(deps Deps, ctx context.Context, message string) {
 	if deps.Logger == nil {
 		return
 	}
-	deps.Logger.Ctx(ctx).Warnf(format, args...)
+	deps.Logger.Ctx(ctx).Warn(message)
 }

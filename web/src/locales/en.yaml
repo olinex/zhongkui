@@ -7,6 +7,7 @@ navbar:
     tenant: Tenant
     capturer: Capturer
     systemStatus: System Status
+    configSync: Config Sync
     llmConfig: LLM Config
   etl:
     self: ETL
@@ -153,6 +154,61 @@ model:
       live: Liveness
       ready: Readiness
       started: Started
+  # Config change bus (unified config sync) monitoring panel
+  hotSync:
+    name: Config Sync
+    summary:
+      title: Overview
+      channelCount: Channels
+      healthyChannels: Healthy Channels
+      laggingInstances: Lagging Instances
+      events24h: 24h Changes
+    channel:
+      title: Config Channels
+      empty: No config channel data
+    matrix:
+      title: Instances by Config Scope
+      empty: No instance has reported channel status
+    event:
+      title: Change Event Timeline
+      empty: No change events
+      allScope: All Scopes
+      fullKey: Full
+      tenantFilter: Tenant Filter (blank for all)
+      platformTenant: Platform
+    action:
+      resync: Resync All Now
+      viewEvents: All Change Events
+    notice:
+      resyncConfirm: A full resync signal will be published to every subscriber of "{scope}"; each instance reloads its configuration immediately. Confirm the impact scope.
+      noListPermissionTitle: No View Permission
+      noListPermission: This account is not allowed to view the Config Sync panel; please contact the platform administrator to request the permission.
+    field:
+      scope: Config Scope
+      tenant: Tenant
+      role: Subscriber Role
+      instance: Instance
+      lastEventAt: Last Event
+      lastResyncAt: Last Resync
+      maxLag: Max Lag
+      laggingDegraded: Lagging / Degraded
+      status: Status
+      action: Action
+      occurredAt: Occurred At
+      changeKey: Change Key
+      reason: Reason
+      source: Source Instance
+      revision: Revision
+    option:
+      status:
+        healthy: Healthy
+        lagging: Lagging
+        degraded: Degraded
+        none: No Instances
+      cell:
+        ok: Normal
+        lagging: Lagging
+        degraded: Degraded
   notificationTarget:
     name: Notification Target
     field:
@@ -1899,6 +1955,7 @@ title:
   tenantAdmin: Admin - Tenant
   capturerAdmin: Admin - Capturer
   systemStatus: Admin - System Status
+  configSync: Admin - Config Sync
   llmConfigAdmin: Admin - LLM Config
   notification:
     channel: Notification Channels

@@ -38,6 +38,7 @@
 - [`access_key_tenants`](./core/access_key_tenants.md) — AccessKeyTenant 表示访问密钥与租户的绑定关系（多对多）。
 - [`access_keys`](./core/access_keys.md) — AccessKey 表示一个访问键实体，用于 API 认证和授权 每个访问键属于一个用户，包含访问 ID 和密钥对
 - [`capturers`](./core/capturers.md) — Capturer 表示一个数据采集器实体 该结构体映射数据库中的 capturer 表，用于存储采集器的元数据信息 采集器通过租户、名称和版本唯一标识
+- [`config_change_events`](./core/config_change_events.md) — ConfigChangeEvent 表示一次配置变更广播的审计记录。
 - [`datasources`](./core/datasources.md) — Datasource 表示一个租户级的第三方数据源配置，每行对应一张 sqlite vtable。
 - [`group_roles`](./core/group_roles.md) — GroupRole 表示用户组与角色的关联关系。
 - [`groups`](./core/groups.md) — Group 表示系统中的用户组实体。

@@ -165,7 +165,6 @@ Composite indexes / unique constraints use `uq`/`idx` prefix:
 | `internal/ai/port`        | 跨包小接口（`Embedder` / `ChatResolver` / `ChatGenerator` / `ChatModelNamer`）与向量化用量助手 | eino、`contract`、`internal/models`、`internal/pkg`                                                                                           |
 | `internal/ai/config`      | 行为参数与工具元信息注册表                                                                     | `contract`、`internal/pkg`                                                                                                                    |
 | `internal/ai/llmconfig`   | LLM 运行配置读取与快照（模型/绑定/参数）及工具装配（含 MCP 拨号与降级）                        | `contract`、`config`、`llminfra`、`internal/ai/tools`（含 `mcp`）、`internal/models`、`internal/pkg`                                          |
-| `internal/ai/change`      | 配置变更事件负载、etcd 广播与监听器构造                                                        | `internal/pkg/etcd`、`internal/pkg/logging`、`internal/pkg/errors`                                                                            |
 | `internal/ai/llminfra`    | LLM 基础设施（探活、embedding 维度校准与兼容、MCP 探活）                                       | `contract`、`port`、`internal/pkg/llm`、`internal/pkg/database`、`internal/ai/tools/mcp`                                                      |
 | `internal/ai/retrieval`   | 检索结果类型与融合/去重/排序算法                                                               | eino/schema、`internal/models`、`internal/pkg`                                                                                                |
 | `internal/ai/audit`       | 审核分级策略与批量评估器                                                                       | `contract`、`config`、`port`、`internal/models`                                                                                               |
@@ -546,6 +545,15 @@ func MustInvokeViper(i do.Injector) *viper.Viper { ... }
 - **租户隔离与池化**：每个租户独立 `SQLitePool`，vtable 以裸名 `{name}` 注册、凭据不串扰；第三方连接经 `internal/pkg/resourcepool` 句柄池化、取数即还，池 Key 不含密码。
 - **超集契约**：表型下推仅为优化，返回必须是真实匹配行的超集（由 sqlite 逐行复查）。
 - **原件加密留存**：`sqlite_file` 原件经 `s3.ObjectCache` 加密留存，`Materialize` 按需拉取解密；未启用 S3 时注册报错。
+
+### 配置变更总线（HotSync）
+
+- **新增域必须经总线绑定**：新增配置变更域（写路径 + 本地收敛）必须实现 `hotsync.Reconciler` 并在 `internal/cmd/hotsync_bindings.go` 的 web / worker 绑定矩阵中显式登记；未登记的进程在该 scope 上退化为「仅广播、不收敛」，周期兜底同样不会运行。
+- **禁止自建广播与监听**：业务包内禁止自建 etcd 广播键、watch 循环或周期兜底，一律经 `internal/pkg/hotsync` 的 `Bus.Publish` / `Bus.Broadcast` / `Bus.Bind`；`internal/pkg/etcd` 只保留客户端、键前缀、租约、选举与服务目录等基础能力。
+- **事件只承载变更信号**：`hotsync.Envelope` 只含 `scope` / `key` / `reason` 等信号，不承载配置内容；写路径顺序固定为「DB 提交 → 本地收敛 → 广播」，广播失败仅告警并依赖周期兜底收敛，不得阻断已提交的业务响应。
+- **事件必须携带租户归属**：`Bus.Publish` / `Bus.Broadcast` 的 `tenant` 参数在租户级写路径传受影响租户，平台级变更（AI 运行时、全局快照、CLI 全量重建、面板手动重同步）传空字符串，不得用请求方租户或任意默认租户填充全局变更；事件键仍为每 scope 单键（`hotsync/<scope>/change`），租户只作审计与面板过滤的元数据，不改变按 key 合并与收敛的语义。
+- **兜底周期必须显式声明**：绑定必须给出 `WithResyncEvery` 或 `WithoutResync`，不得依赖零值默认；间隔按该域收敛成本确定（如 AI 运行时配置域 2 分钟、常规域 5 分钟），由 `internal/cmd/hotsync_bindings.go` 集中声明。
+- **分层归属**：统一配置变更总线归 `internal/pkg/hotsync`（事件编解码、通道运行时、状态心跳与审计接口 `AuditSink`），不依赖数据库；变更审计落库归 `internal/configsync`（`config_change_events` 写入与 30 天低频惰性清理），只依赖 `internal/models/core`、`internal/pkg/database` 与总线契约，二者不得反向依赖任何业务域。
 
 ### 采集与流量（Capture & Traffic）
 
@@ -1317,12 +1325,13 @@ meta:
 │   ├── benchmark/    # Benchmarking utilities
 │   ├── capture/      # Packet capture engine
 │   ├── cmd/          # CLI commands (Cobra)
+│   ├── configsync/   # 配置变更审计落库（config_change_events 写入与惰性清理）
 │   ├── manager/      # HTTP API layer (Gin)，子包：middlewares（中间件）、router（路由注册）、views（视图 In/Out 与处理器）、response（统一响应与错误体系）
 │   ├── lint/         # 代码检查 analyzer (commentlint，注释完备性)
 │   ├── migrations/   # Database migrations
 │   ├── models/       # Data models (core, api, network, tag)
 │   ├── network/      # Network protocol processing
-│   ├── pkg/          # Shared packages (auth, crypto, db, errors, logging, etc.)
+│   ├── pkg/          # Shared packages (auth, crypto, db, errors, logging, hotsync, etc.)
 │   ├── provider/     # DI provider definitions
 │   ├── reporter/     # gRPC reporting service
 │   ├── tagengine/    # OPA 标签引擎

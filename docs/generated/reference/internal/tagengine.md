@@ -11,6 +11,7 @@
 - [func BindSensitiveInputFiltered\(ctx context.Context, typeKey string, input map\[string\]any, allow func\(field string\) bool\) \(context.Context, map\[string\]any\)](<#BindSensitiveInputFiltered>)
 - [func BuildDetectionQuery\(db \*gorm.DB, conds \[\]DetectionCondition, now time.Time\) \(string, \[\]any, error\)](<#BuildDetectionQuery>)
 - [func BuildInput\(target any\) \(map\[string\]any, error\)](<#BuildInput>)
+- [func ChangeKey\(tenant, model string\) string](<#ChangeKey>)
 - [func DescribeConfig\(\) config.ConfigDescriptions](<#DescribeConfig>)
 - [func Dimensions\(typeKey string\) \[\]tag.Dimension](<#Dimensions>)
 - [func EnsureModelSamples\(ctx context.Context, db \*database.DB, tenant, typeKey string\) \(\[\]\*tag.TagRuleSample, error\)](<#EnsureModelSamples>)
@@ -40,15 +41,14 @@
 - [type DetectionCondition](<#DetectionCondition>)
 - [type DetectionHit](<#DetectionHit>)
 - [type Engine](<#Engine>)
-  - [func NewEngine\(db \*database.DB, logger \*logging.Logger, client \*etcd.EtcdClient, opts ...EngineOption\) \*Engine](<#NewEngine>)
-  - [func \(e \*Engine\) BroadcastChange\(ctx context.Context, tenant, model string\) error](<#Engine.BroadcastChange>)
+  - [func NewEngine\(db \*database.DB, logger \*logging.Logger, opts ...EngineOption\) \*Engine](<#NewEngine>)
   - [func \(e \*Engine\) Invalidate\(tenant, model string\)](<#Engine.Invalidate>)
   - [func \(e \*Engine\) InvalidateAll\(\)](<#Engine.InvalidateAll>)
+  - [func \(e \*Engine\) Name\(\) string](<#Engine.Name>)
   - [func \(e \*Engine\) Recognize\(ctx context.Context, target any\) \(\[\]string, error\)](<#Engine.Recognize>)
   - [func \(e \*Engine\) RecognizeWithDetail\(ctx context.Context, target any\) \(\*GroupDetailResult, error\)](<#Engine.RecognizeWithDetail>)
+  - [func \(e \*Engine\) Reconcile\(ctx context.Context, key string\) error](<#Engine.Reconcile>)
   - [func \(e \*Engine\) RuntimeContext\(ctx context.Context\) context.Context](<#Engine.RuntimeContext>)
-  - [func \(e \*Engine\) Shutdown\(ctx context.Context\) error](<#Engine.Shutdown>)
-  - [func \(e \*Engine\) Start\(ctx context.Context\) error](<#Engine.Start>)
 - [type EngineOption](<#EngineOption>)
   - [func WithDatasourcePools\(pools \*vtab.Pools\) EngineOption](<#WithDatasourcePools>)
   - [func WithSensitiveRuntime\(loader S3ObjectLoader, maxBytes int64\) EngineOption](<#WithSensitiveRuntime>)
@@ -65,7 +65,6 @@
   - [func LintInputRefs\(source string, fields \[\]InputFieldMeta\) \[\]RegoError](<#LintInputRefs>)
   - [func RevealFields\(source string\) \(\[\]string, \[\]RegoError\)](<#RevealFields>)
   - [func ValidateRegoRules\(ctx context.Context, rules \[\]\*tag.TagRule\) \(\[\]RegoError, bool\)](<#ValidateRegoRules>)
-- [type RuleChangeEvent](<#RuleChangeEvent>)
 - [type RuleDetailResult](<#RuleDetailResult>)
 - [type S3ObjectAuthorizer](<#S3ObjectAuthorizer>)
   - [func TenantObjectAuthorizer\(tenant string\) S3ObjectAuthorizer](<#TenantObjectAuthorizer>)
@@ -184,6 +183,15 @@ BuildInput 构建规则评估的输入文档。 目标模型实现 Inputer 接�
 - serializer.Crypto（crypto tag）：密文 / 明文均不暴露；
 - serializer.S3Crypto（s3crypto tag）：S3 对象键不暴露；
 - serializer.Hash 保持不可解密的 HMAC 摘要（不属于敏感明文）。
+
+<a name="ChangeKey"></a>
+## func [ChangeKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/reconciler.go#L42>)
+
+```go
+func ChangeKey(tenant, model string) string
+```
+
+ChangeKey 返回标签规则的精准收敛键，形如 "tenant:model"。 写路径在 DB 提交后以该键发布变更信号，订阅端据此只失效单个分组的编译缓存。 分隔符必须取 ":"：model 是完整类型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），内部含 "/"。
 
 <a name="DescribeConfig"></a>
 ## func [DescribeConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/config.go#L30>)
@@ -512,9 +520,9 @@ type DetectionHit struct {
 ```
 
 <a name="Engine"></a>
-## type [Engine](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L29-L46>)
+## type [Engine](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L28-L41>)
 
-Engine 基于 OPA 的标签识别引擎。 规则按（Tenant, Model）分组加载并编译缓存，对结构体实例评估产出标签。 引擎可选绑定 etcd 客户端：未绑定时仅提供本地识别与缓存失效能力； 绑定时实现 runtime.Service，可启动协程监听规则变更并对外广播变更事件。 Engine 并发安全，rego.PreparedEvalQuery 可并发评估。
+Engine 基于 OPA 的标签识别引擎。 规则按（Tenant, Model）分组加载并编译缓存，对结构体实例评估产出标签。 引擎实现 hotsync.Reconciler（见 reconciler.go），只负责本地缓存收敛； 规则变更的发布与订阅统一由配置变更总线承担，引擎自身不再监听 etcd。 Engine 并发安全，rego.PreparedEvalQuery 可并发评估。
 
 第三方数据源采用按租户池（vtab.Pools）：各租户独立持有自己的 SQLitePool，vtable 以裸名注册。求值前引擎按目标实例的租户解析对应池并绑定到 求值 ctx（WithDatasourcePool），sqlite.query builtin 从中读取，故 rego 规则可直接 引用裸名、无需租户前缀。未绑定 pools 时引擎不提供第三方数据源查询。
 
@@ -525,25 +533,16 @@ type Engine struct {
 ```
 
 <a name="NewEngine"></a>
-### func [NewEngine](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L59>)
+### func [NewEngine](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L55>)
 
 ```go
-func NewEngine(db *database.DB, logger *logging.Logger, client *etcd.EtcdClient, opts ...EngineOption) *Engine
+func NewEngine(db *database.DB, logger *logging.Logger, opts ...EngineOption) *Engine
 ```
 
-NewEngine 创建标签识别引擎，绑定 core 数据库读取规则。 可选通过 variadic 选项注入第三方数据源按租户池（WithDatasourcePools）等。
-
-<a name="Engine.BroadcastChange"></a>
-### func \(\*Engine\) [BroadcastChange](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/notify.go#L35>)
-
-```go
-func (e *Engine) BroadcastChange(ctx context.Context, tenant, model string) error
-```
-
-BroadcastChange 广播规则变更事件。 每次规则写路径（增删改/启停/回滚）在 DB 事务提交后调用， 通知所有进程的引擎失效对应分组缓存并按 DB 最新规则懒重编译。 发布带超时上限，失败返回错误但不影响调用方；未绑定 etcd 客户端时 返回 etcd.ErrChangeUnavailable。 注意：DB 提交先于 etcd 发布，保证收到通知的引擎读到的必是新规则。
+NewEngine 创建标签识别引擎，绑定 core 数据库读取规则。 可选通过 variadic 选项注入第三方数据源按租户池（WithDatasourcePools）与 敏感字段运行时（WithSensitiveRuntime）等。
 
 <a name="Engine.Invalidate"></a>
-### func \(\*Engine\) [Invalidate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L225>)
+### func \(\*Engine\) [Invalidate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L217>)
 
 ```go
 func (e *Engine) Invalidate(tenant, model string)
@@ -552,7 +551,7 @@ func (e *Engine) Invalidate(tenant, model string)
 Invalidate 失效指定租户下分组的已编译查询缓存。 规则写入路径（创建/更新/删除/启用切换）后必须调用以保证一致性。
 
 <a name="Engine.InvalidateAll"></a>
-### func \(\*Engine\) [InvalidateAll](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L230>)
+### func \(\*Engine\) [InvalidateAll](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L222>)
 
 ```go
 func (e *Engine) InvalidateAll()
@@ -560,8 +559,17 @@ func (e *Engine) InvalidateAll()
 
 InvalidateAll 失效全部分组的已编译查询缓存。
 
+<a name="Engine.Name"></a>
+### func \(\*Engine\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/reconciler.go#L15>)
+
+```go
+func (e *Engine) Name() string
+```
+
+Name 返回收敛器名称，用于总线日志与状态上报标识。
+
 <a name="Engine.Recognize"></a>
-### func \(\*Engine\) [Recognize](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L133>)
+### func \(\*Engine\) [Recognize](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L125>)
 
 ```go
 func (e *Engine) Recognize(ctx context.Context, target any) ([]string, error)
@@ -570,7 +578,7 @@ func (e *Engine) Recognize(ctx context.Context, target any) ([]string, error)
 Recognize 对目标结构体实例执行标签识别，返回命中的标签集合（去重排序）。 规则组按目标实例的租户隔离加载；无租户字段时回退到未归属租户规则。 使用组级合并查询进行单次评估，适合高吞吐热路径；不返回命中的规则名。 求值前按目标实例租户解析第三方数据源池并绑定到求值 ctx（若引擎已注入 pools）。
 
 <a name="Engine.RecognizeWithDetail"></a>
-### func \(\*Engine\) [RecognizeWithDetail](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L158>)
+### func \(\*Engine\) [RecognizeWithDetail](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L150>)
 
 ```go
 func (e *Engine) RecognizeWithDetail(ctx context.Context, target any) (*GroupDetailResult, error)
@@ -578,8 +586,17 @@ func (e *Engine) RecognizeWithDetail(ctx context.Context, target any) (*GroupDet
 
 RecognizeWithDetail 对目标结构体实例执行标签识别，并返回命中的规则名。 规则组按目标实例的租户隔离加载；逐规则评估，用于审计与调试场景。 求值前同样按租户解析并绑定第三方数据源池。
 
+<a name="Engine.Reconcile"></a>
+### func \(\*Engine\) [Reconcile](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/reconciler.go#L23>)
+
+```go
+func (e *Engine) Reconcile(ctx context.Context, key string) error
+```
+
+Reconcile 收敛指定键的本地编译缓存。 key 为空表示全量信号，失效全部缓存（InvalidateAll）；key 形如 "tenant:model" 表示精准信号，只失效该分组缓存（Invalidate）；键无法解析时记录告警并回退全量失效， 保证任何异常信号都不会遗漏收敛。
+
 <a name="Engine.RuntimeContext"></a>
-### func \(\*Engine\) [RuntimeContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L93>)
+### func \(\*Engine\) [RuntimeContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L85>)
 
 ```go
 func (e *Engine) RuntimeContext(ctx context.Context) context.Context
@@ -587,26 +604,8 @@ func (e *Engine) RuntimeContext(ctx context.Context) context.Context
 
 RuntimeContext 返回绑定了敏感字段解密运行时的 ctx。 未注入 S3 读取器时原样返回；供引擎识别、视图 dry\-run 与样例校验复用同一运行时。
 
-<a name="Engine.Shutdown"></a>
-### func \(\*Engine\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/notify.go#L72>)
-
-```go
-func (e *Engine) Shutdown(ctx context.Context) error
-```
-
-Shutdown 停止规则变更监听。 由 runtime 编排器在 Start 返回后调用，实际停止依赖 Start 的 ctx 取消。
-
-<a name="Engine.Start"></a>
-### func \(\*Engine\) [Start](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/notify.go#L62>)
-
-```go
-func (e *Engine) Start(ctx context.Context) error
-```
-
-Start 阻塞运行规则变更监听，直到 ctx 取消。实现 runtime.Service 生命周期。 未构造 watcher 时记录跳过信息并直接返回；否则委托通用 etcd watcher 监听 规则变更，watch 中断自动重连，事件处理由 ruleChangeHandler 完成。
-
 <a name="EngineOption"></a>
-## type [EngineOption](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L55>)
+## type [EngineOption](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L50>)
 
 EngineOption 是 Engine 的函数式配置选项。
 
@@ -615,7 +614,7 @@ type EngineOption func(*Engine)
 ```
 
 <a name="WithDatasourcePools"></a>
-### func [WithDatasourcePools](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L76>)
+### func [WithDatasourcePools](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L68>)
 
 ```go
 func WithDatasourcePools(pools *vtab.Pools) EngineOption
@@ -624,7 +623,7 @@ func WithDatasourcePools(pools *vtab.Pools) EngineOption
 WithDatasourcePools 注入按租户隔离的第三方数据源池，供求值路径将各租户池 绑定到求值 ctx 以供 sqlite.query 查询裸名 vtable。
 
 <a name="WithSensitiveRuntime"></a>
-### func [WithSensitiveRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L84>)
+### func [WithSensitiveRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L76>)
 
 ```go
 func WithSensitiveRuntime(loader S3ObjectLoader, maxBytes int64) EngineOption
@@ -809,20 +808,6 @@ func ValidateRegoRules(ctx context.Context, rules []*tag.TagRule) ([]RegoError, 
 
 ValidateRegoRules 校验一组候选规则的 Rego 合法性，作为 validate / dry\-run / 写路径校验统一复用的公共入口：逐条做语法与契约校验（InspectRego）， 全部通过后再对整组做语义编译校验（ValidateGroup），返回结构化错误列表与是否合法。 仅针对规则源码本身，不依赖数据库与验证样例，可对任意候选规则集合（含未落库的 dry\-run 输入）复用；单条校验时传入单元素组即可。
 
-<a name="RuleChangeEvent"></a>
-## type [RuleChangeEvent](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/notify.go#L22-L27>)
-
-RuleChangeEvent 规则变更事件负载。 记录本次写路径影响的分组（Tenant \+ Model），供引擎精准失效 对应分组缓存，避免全量失效的高成本；解析失败时回退全量失效保证不遗漏。
-
-```go
-type RuleChangeEvent struct {
-    // Tenant 受影响分组所属的租户
-    Tenant string `json:"tenant"`
-    // Model 受影响分组的数据模型名
-    Model string `json:"model"`
-}
-```
-
 <a name="RuleDetailResult"></a>
 ## type [RuleDetailResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/rule.go#L22-L29>)
 
@@ -849,7 +834,7 @@ type S3ObjectAuthorizer func(objectKey string) error
 ```
 
 <a name="TenantObjectAuthorizer"></a>
-### func [TenantObjectAuthorizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L200>)
+### func [TenantObjectAuthorizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/tagengine/engine.go#L192>)
 
 ```go
 func TenantObjectAuthorizer(tenant string) S3ObjectAuthorizer

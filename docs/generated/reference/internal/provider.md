@@ -33,7 +33,7 @@
 - [func InjectCommand\(i do.Injector, cmd \*cobra.Command\)](<#InjectCommand>)
 - [func InjectCoreDatabase\(i do.Injector\)](<#InjectCoreDatabase>)
 - [func InjectDatabaseLogger\(i do.Injector\)](<#InjectDatabaseLogger>)
-- [func InjectDatasourceWatcher\(i do.Injector\)](<#InjectDatasourceWatcher>)
+- [func InjectDatasourceReconciler\(i do.Injector\)](<#InjectDatasourceReconciler>)
 - [func InjectDefaultLogger\(i do.Injector\)](<#InjectDefaultLogger>)
 - [func InjectEtcdClient\(ctx context.Context, i do.Injector\)](<#InjectEtcdClient>)
 - [func InjectEtcdLogger\(i do.Injector\)](<#InjectEtcdLogger>)
@@ -42,6 +42,7 @@
 - [func InjectGrpcLogger\(i do.Injector\)](<#InjectGrpcLogger>)
 - [func InjectHealthManager\(i do.Injector\)](<#InjectHealthManager>)
 - [func InjectHealthServer\(ctx context.Context, i do.Injector\)](<#InjectHealthServer>)
+- [func InjectHotSync\(role string, i do.Injector\)](<#InjectHotSync>)
 - [func InjectJSEngine\(ctx context.Context, i do.Injector\)](<#InjectJSEngine>)
 - [func InjectKeyDerivation\(i do.Injector\)](<#InjectKeyDerivation>)
 - [func InjectMailSender\(i do.Injector\)](<#InjectMailSender>)
@@ -58,7 +59,7 @@
 - [func InjectPipelineServer\(ctx context.Context, i do.Injector\)](<#InjectPipelineServer>)
 - [func InjectRawDatabase\(i do.Injector\)](<#InjectRawDatabase>)
 - [func InjectRbac\(i do.Injector\)](<#InjectRbac>)
-- [func InjectRbacSync\(lifecycleCtx context.Context, i do.Injector\)](<#InjectRbacSync>)
+- [func InjectRbacSync\(i do.Injector\)](<#InjectRbacSync>)
 - [func InjectReporterGrpcClient\(i do.Injector\)](<#InjectReporterGrpcClient>)
 - [func InjectReporterGrpcServer\(i do.Injector\)](<#InjectReporterGrpcServer>)
 - [func InjectS3\(i do.Injector\)](<#InjectS3>)
@@ -79,7 +80,7 @@
 - [func InvokeCoreDatabase\(i do.Injector\) \(\*database.DB, error\)](<#InvokeCoreDatabase>)
 - [func InvokeDatabase\(i do.Injector, dbName string\) \(\*database.DB, error\)](<#InvokeDatabase>)
 - [func InvokeDatabaseLogger\(i do.Injector\) \(\*logging.Logger, error\)](<#InvokeDatabaseLogger>)
-- [func InvokeDatasourceWatcher\(i do.Injector\) \(\*datasource.Watcher, error\)](<#InvokeDatasourceWatcher>)
+- [func InvokeDatasourceReconciler\(i do.Injector\) \(\*datasource.Reconciler, error\)](<#InvokeDatasourceReconciler>)
 - [func InvokeDefaultLogger\(i do.Injector\) \(\*logging.Logger, error\)](<#InvokeDefaultLogger>)
 - [func InvokeEtcdClient\(i do.Injector\) \(\*etcd.EtcdClient, error\)](<#InvokeEtcdClient>)
 - [func InvokeEtcdLogger\(i do.Injector\) \(\*logging.Logger, error\)](<#InvokeEtcdLogger>)
@@ -88,6 +89,7 @@
 - [func InvokeGrpcLogger\(i do.Injector\) \(\*logging.Logger, error\)](<#InvokeGrpcLogger>)
 - [func InvokeHealthManager\(i do.Injector\) \(\*health.Manager, error\)](<#InvokeHealthManager>)
 - [func InvokeHealthServer\(ctx context.Context, i do.Injector\) \(\*health.Server, error\)](<#InvokeHealthServer>)
+- [func InvokeHotSync\(i do.Injector\) \(\*hotsync.Bus, error\)](<#InvokeHotSync>)
 - [func InvokeJSEngine\(i do.Injector\) \(\*jsengine.Engine, error\)](<#InvokeJSEngine>)
 - [func InvokeKeyDerivation\(i do.Injector\) \(\*key.KeyDerivation, error\)](<#InvokeKeyDerivation>)
 - [func InvokeMailSender\(i do.Injector\) \(\*mail.Sender, error\)](<#InvokeMailSender>)
@@ -123,7 +125,7 @@
 - [func MustInvokeCoreDatabase\(i do.Injector\) \*database.DB](<#MustInvokeCoreDatabase>)
 - [func MustInvokeDatabase\(i do.Injector, dbName string\) \*database.DB](<#MustInvokeDatabase>)
 - [func MustInvokeDatabaseLogger\(i do.Injector\) \*logging.Logger](<#MustInvokeDatabaseLogger>)
-- [func MustInvokeDatasourceWatcher\(i do.Injector\) \*datasource.Watcher](<#MustInvokeDatasourceWatcher>)
+- [func MustInvokeDatasourceReconciler\(i do.Injector\) \*datasource.Reconciler](<#MustInvokeDatasourceReconciler>)
 - [func MustInvokeDefaultLogger\(i do.Injector\) \*logging.Logger](<#MustInvokeDefaultLogger>)
 - [func MustInvokeEtcdClient\(i do.Injector\) \*etcd.EtcdClient](<#MustInvokeEtcdClient>)
 - [func MustInvokeEtcdLogger\(i do.Injector\) \*logging.Logger](<#MustInvokeEtcdLogger>)
@@ -132,6 +134,7 @@
 - [func MustInvokeGrpcLogger\(i do.Injector\) \*logging.Logger](<#MustInvokeGrpcLogger>)
 - [func MustInvokeHealthManager\(i do.Injector\) \*health.Manager](<#MustInvokeHealthManager>)
 - [func MustInvokeHealthServer\(ctx context.Context, i do.Injector\) \*health.Server](<#MustInvokeHealthServer>)
+- [func MustInvokeHotSync\(i do.Injector\) \*hotsync.Bus](<#MustInvokeHotSync>)
 - [func MustInvokeJSEngine\(i do.Injector\) \*jsengine.Engine](<#MustInvokeJSEngine>)
 - [func MustInvokeKeyDerivation\(i do.Injector\) \*key.KeyDerivation](<#MustInvokeKeyDerivation>)
 - [func MustInvokeMailSender\(i do.Injector\) \*mail.Sender](<#MustInvokeMailSender>)
@@ -180,7 +183,7 @@
 - [func NewPipelineTaskRegistry\(\) do.Provider\[etl.HandlerFuncs\]](<#NewPipelineTaskRegistry>)
 - [func NewRawDatabase\(\) do.Provider\[\*database.DB\]](<#NewRawDatabase>)
 - [func NewRbac\(\) do.Provider\[\*casbin.SyncedEnforcer\]](<#NewRbac>)
-- [func NewRbacSync\(lifecycleCtx context.Context\) do.Provider\[\*rbac.Sync\]](<#NewRbacSync>)
+- [func NewRbacSync\(\) do.Provider\[\*rbac.Sync\]](<#NewRbacSync>)
 - [func NewReporterGrpcClient\(\) do.Provider\[\*grpc.Client\]](<#NewReporterGrpcClient>)
 - [func NewReporterGrpcServer\(\) do.Provider\[\*grpc.Server\]](<#NewReporterGrpcServer>)
 - [func NewS3\(\) do.Provider\[\*s3.S3Client\]](<#NewS3>)
@@ -268,7 +271,7 @@ func CoreModels() []any
 CoreModels 返回 core 数据库的全部打标模型清单，供迁移一致性检查使用。
 
 <a name="DescribeApiRecognizerConfig"></a>
-## func [DescribeApiRecognizerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L110>)
+## func [DescribeApiRecognizerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L112>)
 
 ```go
 func DescribeApiRecognizerConfig() config.ConfigDescriptions
@@ -385,7 +388,7 @@ func DescribeS3Config() config.ConfigDescriptions
 DescribeS3Config 返回 S3 配置项的元描述列表。
 
 <a name="DescribeTagEngineConfig"></a>
-## func [DescribeTagEngineConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/tagengine.go#L67>)
+## func [DescribeTagEngineConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/tagengine.go#L65>)
 
 ```go
 func DescribeTagEngineConfig() config.ConfigDescriptions
@@ -412,7 +415,7 @@ func InjectAccessKeyPool(i do.Injector)
 InjectAccessKeyPool 向依赖注入器注册访问密钥池 provider。
 
 <a name="InjectAi"></a>
-## func [InjectAi](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/ai.go#L38>)
+## func [InjectAi](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/ai.go#L37>)
 
 ```go
 func InjectAi(ctx context.Context, i do.Injector)
@@ -421,7 +424,7 @@ func InjectAi(ctx context.Context, i do.Injector)
 InjectAi 向依赖注入器注册 AI 助手运行时 provider。
 
 <a name="InjectApiLearner"></a>
-## func [InjectApiLearner](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L85>)
+## func [InjectApiLearner](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L87>)
 
 ```go
 func InjectApiLearner(i do.Injector)
@@ -439,7 +442,7 @@ func InjectApiLogger(i do.Injector)
 InjectApiLogger 向依赖注入器注册 API 日志器 provider。
 
 <a name="InjectApiRecognizer"></a>
-## func [InjectApiRecognizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L70>)
+## func [InjectApiRecognizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L72>)
 
 ```go
 func InjectApiRecognizer(i do.Injector)
@@ -448,7 +451,7 @@ func InjectApiRecognizer(i do.Injector)
 InjectApiRecognizer 向依赖注入器注册 API 识别器 provider。
 
 <a name="InjectApiSnapshotRefresher"></a>
-## func [InjectApiSnapshotRefresher](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L100>)
+## func [InjectApiSnapshotRefresher](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L102>)
 
 ```go
 func InjectApiSnapshotRefresher(i do.Injector)
@@ -510,14 +513,14 @@ func InjectDatabaseLogger(i do.Injector)
 
 InjectDatabaseLogger 向依赖注入器注册数据库日志器 provider。
 
-<a name="InjectDatasourceWatcher"></a>
-## func [InjectDatasourceWatcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/datasource.go#L33>)
+<a name="InjectDatasourceReconciler"></a>
+## func [InjectDatasourceReconciler](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/datasource.go#L32>)
 
 ```go
-func InjectDatasourceWatcher(i do.Injector)
+func InjectDatasourceReconciler(i do.Injector)
 ```
 
-InjectDatasourceWatcher 注册数据源变更监听器 provider。
+InjectDatasourceReconciler 注册数据源配置域本地收敛器 provider。
 
 <a name="InjectDefaultLogger"></a>
 ## func [InjectDefaultLogger](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/logger.go#L75>)
@@ -590,6 +593,15 @@ func InjectHealthServer(ctx context.Context, i do.Injector)
 ```
 
 InjectHealthServer 注册全局健康探针服务。
+
+<a name="InjectHotSync"></a>
+## func [InjectHotSync](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/hotsync.go#L46>)
+
+```go
+func InjectHotSync(role string, i do.Injector)
+```
+
+InjectHotSync 注册统一配置变更总线 provider。 role 由入口传入子命令名（web / worker 等），随事件的 source 与状态心跳上报， 供管理端面板聚合各进程的订阅关系与落后量。
 
 <a name="InjectJSEngine"></a>
 ## func [InjectJSEngine](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/jsengine.go#L30>)
@@ -727,7 +739,7 @@ func InjectRawDatabase(i do.Injector)
 InjectRawDatabase 向依赖注入器注册 raw 数据库 provider。
 
 <a name="InjectRbac"></a>
-## func [InjectRbac](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L33>)
+## func [InjectRbac](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L31>)
 
 ```go
 func InjectRbac(i do.Injector)
@@ -736,10 +748,10 @@ func InjectRbac(i do.Injector)
 InjectRbac 将 RBAC 执行器 provider 注册到依赖注入容器。
 
 <a name="InjectRbacSync"></a>
-## func [InjectRbacSync](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L77>)
+## func [InjectRbacSync](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L67>)
 
 ```go
-func InjectRbacSync(lifecycleCtx context.Context, i do.Injector)
+func InjectRbacSync(i do.Injector)
 ```
 
 InjectRbacSync 将 RBAC 策略同步器 provider 注册到依赖注入容器。
@@ -781,7 +793,7 @@ func InjectSQLiteVTabPools(i do.Injector)
 InjectSQLiteVTabPools 注册 sqlite vtable 池持有者 provider。 \*vtab.Pools 自身实现 do.ShutdownerWithContextAndError（Shutdown 转发 Close 关闭全部租户池），故启动期经 MustInvokeSQLiteVTabPools 预解析后， 优雅关闭阶段由 samber/do 直接驱动其关闭，无需额外的关闭器 provider。
 
 <a name="InjectTagEngine"></a>
-## func [InjectTagEngine](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/tagengine.go#L52>)
+## func [InjectTagEngine](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/tagengine.go#L50>)
 
 ```go
 func InjectTagEngine(i do.Injector)
@@ -817,7 +829,7 @@ func InvokeAccessKeyPool(i do.Injector) (*coremodel.AccessKeyPool, error)
 InvokeAccessKeyPool 从依赖注入器解析访问密钥池，错误交由调用方处理。
 
 <a name="InvokeAi"></a>
-## func [InvokeAi](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/ai.go#L43>)
+## func [InvokeAi](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/ai.go#L42>)
 
 ```go
 func InvokeAi(ctx context.Context, i do.Injector) (*ai.Runtime, error)
@@ -826,7 +838,7 @@ func InvokeAi(ctx context.Context, i do.Injector) (*ai.Runtime, error)
 InvokeAi 从依赖注入器解析 AI 助手运行时，错误在调用方处理。
 
 <a name="InvokeApiLearner"></a>
-## func [InvokeApiLearner](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L90>)
+## func [InvokeApiLearner](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L92>)
 
 ```go
 func InvokeApiLearner(i do.Injector) (*recognizer.Learner, error)
@@ -844,7 +856,7 @@ func InvokeApiLogger(i do.Injector) (*logging.Logger, error)
 InvokeApiLogger 从依赖注入器解析 API 日志器，错误交由调用方处理。
 
 <a name="InvokeApiRecognizer"></a>
-## func [InvokeApiRecognizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L75>)
+## func [InvokeApiRecognizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L77>)
 
 ```go
 func InvokeApiRecognizer(i do.Injector) (*recognizer.Recognizer, error)
@@ -853,7 +865,7 @@ func InvokeApiRecognizer(i do.Injector) (*recognizer.Recognizer, error)
 InvokeApiRecognizer 从依赖注入器解析 API 识别器，错误交由调用方处理。
 
 <a name="InvokeApiSnapshotRefresher"></a>
-## func [InvokeApiSnapshotRefresher](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L105>)
+## func [InvokeApiSnapshotRefresher](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L107>)
 
 ```go
 func InvokeApiSnapshotRefresher(i do.Injector) (*recognizer.SnapshotRefresher, error)
@@ -924,14 +936,14 @@ func InvokeDatabaseLogger(i do.Injector) (*logging.Logger, error)
 
 InvokeDatabaseLogger 从依赖注入器解析数据库日志器，错误交由调用方处理。
 
-<a name="InvokeDatasourceWatcher"></a>
-## func [InvokeDatasourceWatcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/datasource.go#L38>)
+<a name="InvokeDatasourceReconciler"></a>
+## func [InvokeDatasourceReconciler](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/datasource.go#L37>)
 
 ```go
-func InvokeDatasourceWatcher(i do.Injector) (*datasource.Watcher, error)
+func InvokeDatasourceReconciler(i do.Injector) (*datasource.Reconciler, error)
 ```
 
-InvokeDatasourceWatcher 取得数据源变更监听器。
+InvokeDatasourceReconciler 取得数据源配置域本地收敛器。
 
 <a name="InvokeDefaultLogger"></a>
 ## func [InvokeDefaultLogger](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/logger.go#L110>)
@@ -1004,6 +1016,15 @@ func InvokeHealthServer(ctx context.Context, i do.Injector) (*health.Server, err
 ```
 
 InvokeHealthServer 从注入器解析全局健康探针服务。
+
+<a name="InvokeHotSync"></a>
+## func [InvokeHotSync](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/hotsync.go#L51>)
+
+```go
+func InvokeHotSync(i do.Injector) (*hotsync.Bus, error)
+```
+
+InvokeHotSync 取得统一配置变更总线。
 
 <a name="InvokeJSEngine"></a>
 ## func [InvokeJSEngine](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/jsengine.go#L35>)
@@ -1132,7 +1153,7 @@ func InvokeRawDatabase(i do.Injector) (*database.DB, error)
 InvokeRawDatabase 从依赖注入器解析 raw 数据库，错误交由调用方处理。
 
 <a name="InvokeRbac"></a>
-## func [InvokeRbac](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L38>)
+## func [InvokeRbac](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L36>)
 
 ```go
 func InvokeRbac(i do.Injector) (*casbin.SyncedEnforcer, error)
@@ -1141,7 +1162,7 @@ func InvokeRbac(i do.Injector) (*casbin.SyncedEnforcer, error)
 InvokeRbac 从依赖注入容器获取 RBAC 执行器实例。
 
 <a name="InvokeRbacSync"></a>
-## func [InvokeRbacSync](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L82>)
+## func [InvokeRbacSync](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L72>)
 
 ```go
 func InvokeRbacSync(i do.Injector) (*rbac.Sync, error)
@@ -1186,7 +1207,7 @@ func InvokeSQLiteVTabPools(i do.Injector) (*vtab.Pools, error)
 InvokeSQLiteVTabPools 取得 sqlite vtable 池持有者（供第三方注册数据源）。
 
 <a name="InvokeTagEngine"></a>
-## func [InvokeTagEngine](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/tagengine.go#L57>)
+## func [InvokeTagEngine](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/tagengine.go#L55>)
 
 ```go
 func InvokeTagEngine(i do.Injector) (*tagengine.Engine, error)
@@ -1231,7 +1252,7 @@ func MustInvokeAccessKeyPool(i do.Injector) *coremodel.AccessKeyPool
 MustInvokeAccessKeyPool 从依赖注入器解析访问密钥池；失败时 panic（仅用于启动关键依赖）。
 
 <a name="MustInvokeAi"></a>
-## func [MustInvokeAi](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/ai.go#L48>)
+## func [MustInvokeAi](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/ai.go#L47>)
 
 ```go
 func MustInvokeAi(ctx context.Context, i do.Injector) *ai.Runtime
@@ -1240,7 +1261,7 @@ func MustInvokeAi(ctx context.Context, i do.Injector) *ai.Runtime
 MustInvokeAi 从依赖注入器解析 AI 助手运行时；失败时 panic（仅用于启动关键依赖）。
 
 <a name="MustInvokeApiLearner"></a>
-## func [MustInvokeApiLearner](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L95>)
+## func [MustInvokeApiLearner](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L97>)
 
 ```go
 func MustInvokeApiLearner(i do.Injector) *recognizer.Learner
@@ -1258,7 +1279,7 @@ func MustInvokeApiLogger(i do.Injector) *logging.Logger
 MustInvokeApiLogger 从依赖注入器解析 API 日志器，失败时 panic。
 
 <a name="MustInvokeApiRecognizer"></a>
-## func [MustInvokeApiRecognizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L80>)
+## func [MustInvokeApiRecognizer](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/apitree.go#L82>)
 
 ```go
 func MustInvokeApiRecognizer(i do.Injector) *recognizer.Recognizer
@@ -1320,14 +1341,14 @@ func MustInvokeDatabaseLogger(i do.Injector) *logging.Logger
 
 MustInvokeDatabaseLogger 从依赖注入器解析数据库日志器，失败时 panic。
 
-<a name="MustInvokeDatasourceWatcher"></a>
-## func [MustInvokeDatasourceWatcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/datasource.go#L43>)
+<a name="MustInvokeDatasourceReconciler"></a>
+## func [MustInvokeDatasourceReconciler](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/datasource.go#L42>)
 
 ```go
-func MustInvokeDatasourceWatcher(i do.Injector) *datasource.Watcher
+func MustInvokeDatasourceReconciler(i do.Injector) *datasource.Reconciler
 ```
 
-MustInvokeDatasourceWatcher panic 版本取得数据源变更监听器。
+MustInvokeDatasourceReconciler panic 版本取得数据源配置域本地收敛器。
 
 <a name="MustInvokeDefaultLogger"></a>
 ## func [MustInvokeDefaultLogger](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/logger.go#L145>)
@@ -1400,6 +1421,15 @@ func MustInvokeHealthServer(ctx context.Context, i do.Injector) *health.Server
 ```
 
 MustInvokeHealthServer 从注入器解析全局健康探针服务，失败时 panic。
+
+<a name="MustInvokeHotSync"></a>
+## func [MustInvokeHotSync](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/hotsync.go#L56>)
+
+```go
+func MustInvokeHotSync(i do.Injector) *hotsync.Bus
+```
+
+MustInvokeHotSync panic 版本取得统一配置变更总线（用于启动关键路径）。
 
 <a name="MustInvokeJSEngine"></a>
 ## func [MustInvokeJSEngine](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/jsengine.go#L40>)
@@ -1519,7 +1549,7 @@ func MustInvokeRawDatabase(i do.Injector) *database.DB
 MustInvokeRawDatabase 从依赖注入器解析 raw 数据库，失败时 panic。
 
 <a name="MustInvokeRbac"></a>
-## func [MustInvokeRbac](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L43>)
+## func [MustInvokeRbac](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L41>)
 
 ```go
 func MustInvokeRbac(i do.Injector) *casbin.SyncedEnforcer
@@ -1528,7 +1558,7 @@ func MustInvokeRbac(i do.Injector) *casbin.SyncedEnforcer
 MustInvokeRbac 从依赖注入容器获取 RBAC 执行器实例，失败时 panic。
 
 <a name="MustInvokeRbacSync"></a>
-## func [MustInvokeRbacSync](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L87>)
+## func [MustInvokeRbacSync](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L77>)
 
 ```go
 func MustInvokeRbacSync(i do.Injector) *rbac.Sync
@@ -1573,7 +1603,7 @@ func MustInvokeSQLiteVTabPools(i do.Injector) *vtab.Pools
 MustInvokeSQLiteVTabPools panic 版本取得 sqlite vtable 池持有者 （用于启动期预解析，确保其被实例化后 Shutdown 在优雅关闭阶段被 samber/do 驱动）。
 
 <a name="MustInvokeTagEngine"></a>
-## func [MustInvokeTagEngine](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/tagengine.go#L62>)
+## func [MustInvokeTagEngine](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/tagengine.go#L60>)
 
 ```go
 func MustInvokeTagEngine(i do.Injector) *tagengine.Engine
@@ -1839,7 +1869,7 @@ func NewRawDatabase() do.Provider[*database.DB]
 NewRawDatabase 返回构建 raw 数据库的 provider 工厂。
 
 <a name="NewRbac"></a>
-## func [NewRbac](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L28>)
+## func [NewRbac](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L26>)
 
 ```go
 func NewRbac() do.Provider[*casbin.SyncedEnforcer]
@@ -1848,13 +1878,13 @@ func NewRbac() do.Provider[*casbin.SyncedEnforcer]
 NewRbac 返回基于 casbin 的 RBAC 执行器的依赖注入 provider。
 
 <a name="NewRbacSync"></a>
-## func [NewRbacSync](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L72>)
+## func [NewRbacSync](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/rbac.go#L62>)
 
 ```go
-func NewRbacSync(lifecycleCtx context.Context) do.Provider[*rbac.Sync]
+func NewRbacSync() do.Provider[*rbac.Sync]
 ```
 
-NewRbacSync 返回 RBAC 策略同步器的依赖注入 provider 工厂。 lifecycleCtx 为进程生命周期上下文，同步器后台协程随其取消而退出。
+NewRbacSync 返回 RBAC 策略同步器的依赖注入 provider 工厂。
 
 <a name="NewReporterGrpcClient"></a>
 ## func [NewReporterGrpcClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/provider/grpc.go#L74>)

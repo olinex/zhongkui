@@ -384,8 +384,9 @@ func GroupBatchDelete(c *gin.Context, deps views.Deps) {
 		},
 	)
 	// DB 已提交且本地已清理：广播通知其它副本重载策略，失败仅告警降级。
+	// 事件租户取受影响租户（本请求租户）。
 	if changed {
-		middlewares.BroadcastRbacChange(c, deps.RbacSync, "group-delete")
+		middlewares.BroadcastRbacChange(c, deps.HotSync, tenant, "group-delete")
 	}
 }
 
@@ -466,6 +467,6 @@ func changeGroupRole(c *gin.Context, deps views.Deps, add bool) {
 	}
 
 	// DB 已提交且本地已物化：广播通知其它副本重载策略，失败仅告警降级。
-	middlewares.BroadcastRbacChange(c, deps.RbacSync, "group-role")
+	middlewares.BroadcastRbacChange(c, deps.HotSync, tenant, "group-role")
 	response.SimpleOK.AbortWithGinH(c)
 }

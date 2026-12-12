@@ -15,7 +15,6 @@ import (
 
 	// 项目内部
 
-	"zhongkuisec.com/zhongkui/internal/ai/change"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 	aimodel "zhongkuisec.com/zhongkui/internal/models/ai"
@@ -237,7 +236,7 @@ func McpServerCreate(c *gin.Context, deps views.Deps) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	afterConfigWrite(c, deps, change.ChangeKindMcp, instance.Name)
+	afterConfigWrite(c, deps, configKindMcp, instance.Name)
 	response.SimpleOK.AbortWithGinH(c)
 }
 
@@ -311,7 +310,7 @@ func McpServerUpdate(c *gin.Context, deps views.Deps) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	afterConfigWrite(c, deps, change.ChangeKindMcp, in.Name)
+	afterConfigWrite(c, deps, configKindMcp, in.Name)
 	response.SimpleOK.AbortWithGinH(c)
 }
 
@@ -355,7 +354,7 @@ func McpServerBatchDelete(c *gin.Context, deps views.Deps) {
 		},
 	)
 	if deleted > 0 {
-		afterConfigWrite(c, deps, change.ChangeKindMcp, fmt.Sprintf("%d servers deleted", deleted))
+		afterConfigWrite(c, deps, configKindMcp, fmt.Sprintf("%d servers deleted", deleted))
 	}
 }
 
@@ -457,7 +456,7 @@ func McpServerSync(c *gin.Context, deps views.Deps) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	afterConfigWrite(c, deps, change.ChangeKindTool, instance.Name)
+	afterConfigWrite(c, deps, configKindTool, instance.Name)
 	response.SimpleOK.AbortWithGinW(c, out)
 }
 

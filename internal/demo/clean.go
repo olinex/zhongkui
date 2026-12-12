@@ -9,6 +9,8 @@ import (
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/hotsync"
+	"zhongkuisec.com/zhongkui/internal/pkg/translate"
 	"zhongkuisec.com/zhongkui/internal/rbac"
 )
 
@@ -164,8 +166,8 @@ func Cleanup(ctx context.Context, deps Deps, tenant string) (*CleanResult, error
 	}
 	if deps.Enforcer != nil {
 		result.Removed["rbac_policies"] = removedPolicies
-		if deps.Etcd == nil {
-			result.Warnings = appendUnique(result.Warnings, warnNoRBACBroadcast)
+		if deps.HotSync == nil {
+			result.Warnings = appendUnique(result.Warnings, translate.T(warnNoRBACBroadcast, nil))
 		}
 	}
 
@@ -281,13 +283,21 @@ func cleanupEtcd(ctx context.Context, deps Deps, tenant string, result *CleanRes
 	prefix := core.ReporterEtcdPrefix + tenant + "/"
 	resp, err := deps.Etcd.Delete(ctx, prefix, clientv3.WithPrefix())
 	if err != nil {
-		result.Warnings = appendUnique(result.Warnings, fmt.Sprintf("删除 etcd 前缀 %q 失败：%v", prefix, err))
+		result.Warnings = appendUnique(result.Warnings, translate.T("demo.warning.etcd-delete-failed", map[string]any{
+			"Prefix": prefix,
+			"Err":    err,
+		}))
 	} else {
 		result.Removed["etcd_reporter_keys"] = int(resp.Deleted)
 	}
-	// RBAC 变更已在 cleanupRBAC 中落库并更新内存模型，这里通知其它副本重载策略。
-	if err := rbac.Broadcast(ctx, deps.Etcd, "demo-clean"); err != nil {
-		result.Warnings = appendUnique(result.Warnings, fmt.Sprintf("广播 RBAC 变更失败：%v", err))
+	// RBAC 变更已在 cleanupRBAC 中落库并更新内存模型，这里经配置变更总线通知其它副本重载策略；
+	// 总线未装配时跳过（在线实例仍由周期兜底收敛）。
+	if deps.HotSync == nil {
+		return
+	}
+	// 事件租户取被清理的演示租户（tenant），供面板按租户筛选
+	if err := deps.HotSync.Broadcast(ctx, hotsync.ScopeRBAC, tenant, "", "demo-clean"); err != nil {
+		result.Warnings = appendUnique(result.Warnings, translate.T("demo.warning.rbac-broadcast-failed", map[string]any{"Err": err}))
 	}
 }
 
@@ -384,8 +394,11 @@ func cleanupRawTenant(ctx context.Context, raw *database.DB, tenant string, resu
 		if _, err := retryOnMemoryPressure(ctx, func() error {
 			return raw.WithContext(ctx).Exec(statement, tenant).Error
 		}); err != nil {
-			result.Warnings = appendUnique(result.Warnings,
-				fmt.Sprintf("删除 raw 表 %s 中租户 %q 的数据失败（删除已同步等待 mutation，可重试清理）：%v", table, tenant, err))
+			result.Warnings = appendUnique(result.Warnings, translate.T("demo.warning.raw-delete-failed", map[string]any{
+				"Table":  table,
+				"Tenant": tenant,
+				"Err":    err,
+			}))
 		}
 	}
 }

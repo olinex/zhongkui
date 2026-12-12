@@ -20,9 +20,11 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/hotsync"
 	"zhongkuisec.com/zhongkui/internal/pkg/message"
 	reporter_v1 "zhongkuisec.com/zhongkui/internal/pkg/protobuf/reporter/v1"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
+	"zhongkuisec.com/zhongkui/internal/pkg/translate"
 	"zhongkuisec.com/zhongkui/internal/rbac"
 	"zhongkuisec.com/zhongkui/internal/tagengine"
 )
@@ -617,7 +619,7 @@ func (w *coreWriter) writeNotificationRecords() error {
 	}
 	if skipped := len(w.plan.NotificationRecords) - w.seed.written["notificationRecords"]; skipped > 0 {
 		w.seed.warnings = append(w.seed.warnings,
-			fmt.Sprintf("有 %d 条通知发送记录因 (event_type, event_id, target_id) 唯一约束冲突被跳过", skipped))
+			translate.T("demo.warning.notification-skipped", map[string]any{"Count": skipped}))
 	}
 	return nil
 }
@@ -728,11 +730,12 @@ func writeRBAC(ctx context.Context, deps Deps, p *Plan, seed *coreSeed, result *
 		return err
 	}
 	result.Counts["memberships"] = len(p.Memberships)
-	if deps.Etcd == nil {
-		result.Warnings = appendUnique(result.Warnings, warnNoRBACBroadcast)
+	if deps.HotSync == nil {
+		result.Warnings = appendUnique(result.Warnings, translate.T(warnNoRBACBroadcast, nil))
 		return nil
 	}
-	if err := rbac.Broadcast(ctx, deps.Etcd, "demo-inject"); err != nil {
+	// 事件租户取演示数据所属租户（p.Tenant），供面板按租户筛选演示变更
+	if err := deps.HotSync.Broadcast(ctx, hotsync.ScopeRBAC, p.Tenant, "", "demo-inject"); err != nil {
 		return errors.Wrapf(err, "failed to broadcast RBAC changes")
 	}
 	return nil

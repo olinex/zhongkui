@@ -94,6 +94,12 @@ export const Perm = {
     deps: {
       list: web("/admin/deps/list"),
     },
+    // 配置变更总线监控面板：通道状态 / 变更事件时间线 / 手动全量重同步
+    configSync: {
+      list: web("/admin/configsync/channel/list"),
+      events: web("/admin/configsync/event/list"),
+      resync: web("/admin/configsync/resync"),
+    },
     // LLM 配置（平台级资源）
     llm: {
       modelList: web("/admin/llm/model/list"),

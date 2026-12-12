@@ -236,7 +236,7 @@ func TestLearnMergesProtocolSources(t *testing.T) {
 		So(raw.Create(newStoredHttp2Transport(targetTime.Add(-5*time.Minute), "/orders/456")).Error, ShouldBeNil)
 
 		engine := New(cfg)
-		learner := NewLearner(core, raw, logger, cfg, engine, client)
+		learner := NewLearner(core, raw, logger, cfg, engine, nil)
 		So(learner.Learn(ctx, now), ShouldBeNil)
 
 		// 两个来源的路径都进入同一棵树

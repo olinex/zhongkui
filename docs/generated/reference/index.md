@@ -16,7 +16,6 @@
 - [assistant 参考](internal/ai/assistant.md) — 来源 `zhongkuisec.com/zhongkui/internal/ai/assistant`
 - [audit 参考](internal/ai/audit.md) — 来源 `zhongkuisec.com/zhongkui/internal/ai/audit`
 - [capability 参考](internal/ai/capability.md) — 来源 `zhongkuisec.com/zhongkui/internal/ai/capability`
-- [change 参考](internal/ai/change.md) — 来源 `zhongkuisec.com/zhongkui/internal/ai/change`
 - [config 参考](internal/ai/config.md) — 来源 `zhongkuisec.com/zhongkui/internal/ai/config`
 - [contract 参考](internal/ai/contract.md) — 来源 `zhongkuisec.com/zhongkui/internal/ai/contract`
 - [interaction 参考](internal/ai/interaction.md) — 来源 `zhongkuisec.com/zhongkui/internal/ai/interaction`
@@ -42,6 +41,7 @@
 - [totel 参考](internal/capture/totel.md) — 来源 `zhongkuisec.com/zhongkui/internal/capture/totel`
 - [wire 参考](internal/capture/wire.md) — 来源 `zhongkuisec.com/zhongkui/internal/capture/wire`
 - [cmd 参考](internal/cmd.md) — 来源 `zhongkuisec.com/zhongkui/internal/cmd`
+- [configsync 参考](internal/configsync.md) — 来源 `zhongkuisec.com/zhongkui/internal/configsync`
 - [datasource 参考](internal/datasource.md) — 来源 `zhongkuisec.com/zhongkui/internal/datasource`
 - [demo 参考](internal/demo.md) — 来源 `zhongkuisec.com/zhongkui/internal/demo`
 - [docs 参考](internal/docs.md) — 来源 `zhongkuisec.com/zhongkui/internal/docs`
@@ -100,6 +100,7 @@
 - [grpc 参考](internal/pkg/grpc.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/grpc`
 - [hash 参考](internal/pkg/hash.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/hash`
 - [health 参考](internal/pkg/health.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/health`
+- [hotsync 参考](internal/pkg/hotsync.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/hotsync`
 - [huginn 参考](internal/pkg/huginn.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/huginn`
 - [jsengine 参考](internal/pkg/jsengine.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/jsengine`
 - [llm 参考](internal/pkg/llm.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/llm`

@@ -13,7 +13,6 @@ import (
 
 	// 项目内部
 
-	"zhongkuisec.com/zhongkui/internal/ai/change"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 	aimodel "zhongkuisec.com/zhongkui/internal/models/ai"
@@ -312,7 +311,7 @@ func LlmModelCreate(c *gin.Context, deps views.Deps) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	afterConfigWrite(c, deps, change.ChangeKindModel, instance.Name)
+	afterConfigWrite(c, deps, configKindModel, instance.Name)
 	response.SimpleOK.AbortWithGinH(c)
 }
 
@@ -478,7 +477,7 @@ func LlmModelUpdate(c *gin.Context, deps views.Deps) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	afterConfigWrite(c, deps, change.ChangeKindModel, name)
+	afterConfigWrite(c, deps, configKindModel, name)
 	response.SimpleOK.AbortWithGinH(c)
 }
 
@@ -522,7 +521,7 @@ func LlmModelBatchDelete(c *gin.Context, deps views.Deps) {
 		},
 	)
 	if deleted > 0 {
-		afterConfigWrite(c, deps, change.ChangeKindModel, fmt.Sprintf("%d models deleted", deleted))
+		afterConfigWrite(c, deps, configKindModel, fmt.Sprintf("%d models deleted", deleted))
 	}
 }
 

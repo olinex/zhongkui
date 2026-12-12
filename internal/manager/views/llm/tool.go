@@ -12,7 +12,6 @@ import (
 
 	// 项目内部
 
-	"zhongkuisec.com/zhongkui/internal/ai/change"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 	aimodel "zhongkuisec.com/zhongkui/internal/models/ai"
@@ -173,7 +172,7 @@ func LlmToolSetEnabled(c *gin.Context, deps views.Deps) {
 		},
 	)
 	if changed > 0 {
-		afterConfigWrite(c, deps, change.ChangeKindTool, fmt.Sprintf("%d tools updated", changed))
+		afterConfigWrite(c, deps, configKindTool, fmt.Sprintf("%d tools updated", changed))
 	}
 }
 
@@ -222,7 +221,7 @@ func LlmToolBatchDelete(c *gin.Context, deps views.Deps) {
 		},
 	)
 	if deleted > 0 {
-		afterConfigWrite(c, deps, change.ChangeKindTool, fmt.Sprintf("%d tools deleted", deleted))
+		afterConfigWrite(c, deps, configKindTool, fmt.Sprintf("%d tools deleted", deleted))
 	}
 }
 

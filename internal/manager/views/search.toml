@@ -5592,3 +5592,108 @@ typeName = "ApiMetaListOut"
 [[enums.fields]]
 field = "method"
 set = "httpMethod"
+
+# 配置同步 - 配置变更审计事件
+[ConfigSyncEventListGet]
+
+[[ConfigSyncEventListGet.orderByFields]]
+fieldName = "occurredAt"
+column = "occurred_at"
+# 列表缺省排序：occurredAt 倒序（与面板时间线语义一致）
+default = -1
+
+[[ConfigSyncEventListGet.orderByFields]]
+fieldName = "id"
+column = "id"
+
+[[ConfigSyncEventListGet.filterByFields]]
+fieldName = "occurredAt"
+fieldType = "time.Time"
+column = "occurred_at"
+binding = ""
+actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
+
+[[ConfigSyncEventListGet.filterByFields]]
+fieldName = "scope"
+fieldType = "string"
+column = "scope"
+binding = ""
+actions = ["eq", "neq"]
+
+[[ConfigSyncEventListGet.filterByFields]]
+fieldName = "tenant"
+fieldType = "string"
+column = "tenant_name"
+binding = ""
+actions = ["eq", "neq"]
+
+[[ConfigSyncEventListGet.filterByFields]]
+fieldName = "source"
+fieldType = "string"
+column = "source"
+binding = ""
+actions = ["eq", "neq", "ctn"]
+
+[[ConfigSyncEventListGet.filterByFields]]
+fieldName = "role"
+fieldType = "string"
+column = "role"
+binding = ""
+actions = ["eq", "neq"]
+
+[[ConfigSyncEventListGet.filterByFields]]
+fieldName = "reason"
+fieldType = "string"
+column = "reason"
+binding = ""
+actions = ["eq", "neq", "ctn"]
+
+[[ConfigSyncEventListGet.filterByFields]]
+fieldName = "changeKey"
+fieldType = "string"
+column = "change_key"
+binding = ""
+actions = ["eq", "neq", "ctn"]
+
+[[ConfigSyncEventListGet.filterByFields]]
+fieldName = "revision"
+fieldType = "int64"
+column = "revision"
+binding = ""
+actions = ["eq", "neq", "lt", "lte", "gt", "gte"]
+
+[[ConfigSyncEventListGet.selectFields]]
+fieldName = "id"
+column = "id"
+
+[[ConfigSyncEventListGet.selectFields]]
+fieldName = "scope"
+column = "scope"
+
+[[ConfigSyncEventListGet.selectFields]]
+fieldName = "tenant"
+column = "tenant_name"
+
+[[ConfigSyncEventListGet.selectFields]]
+fieldName = "changeKey"
+column = "change_key"
+
+[[ConfigSyncEventListGet.selectFields]]
+fieldName = "revision"
+column = "revision"
+
+[[ConfigSyncEventListGet.selectFields]]
+fieldName = "source"
+column = "source"
+
+[[ConfigSyncEventListGet.selectFields]]
+fieldName = "role"
+column = "role"
+
+[[ConfigSyncEventListGet.selectFields]]
+fieldName = "reason"
+column = "reason"
+
+[[ConfigSyncEventListGet.selectFields]]
+fieldName = "occurredAt"
+column = "occurred_at"

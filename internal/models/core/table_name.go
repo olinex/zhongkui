@@ -17,6 +17,11 @@ func (m *Capturer) TableName() string {
 	return "capturers"
 }
 
+// TableName 返回 ConfigChangeEvent 对应的数据库表名。
+func (m *ConfigChangeEvent) TableName() string {
+	return "config_change_events"
+}
+
 // TableName 返回 Datasource 对应的数据库表名。
 func (m *Datasource) TableName() string {
 	return "datasources"

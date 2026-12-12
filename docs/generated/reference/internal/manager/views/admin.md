@@ -10,6 +10,9 @@
 - [func CapturerListGet\(c \*gin.Context, deps views.Deps\)](<#CapturerListGet>)
 - [func CapturerStatusListGet\(c \*gin.Context, deps views.Deps\)](<#CapturerStatusListGet>)
 - [func CapturerUpdate\(c \*gin.Context, deps views.Deps\)](<#CapturerUpdate>)
+- [func ConfigSyncChannelList\(c \*gin.Context, deps views.Deps\)](<#ConfigSyncChannelList>)
+- [func ConfigSyncEventListGet\(c \*gin.Context, deps views.Deps\)](<#ConfigSyncEventListGet>)
+- [func ConfigSyncResync\(c \*gin.Context, deps views.Deps\)](<#ConfigSyncResync>)
 - [func DependencyListGet\(c \*gin.Context, deps views.Deps\)](<#DependencyListGet>)
 - [func GroupBatchDelete\(c \*gin.Context, deps views.Deps\)](<#GroupBatchDelete>)
 - [func GroupCreate\(c \*gin.Context, deps views.Deps\)](<#GroupCreate>)
@@ -57,6 +60,13 @@
 - [type CapturerListOut](<#CapturerListOut>)
 - [type CapturerStatusItemOut](<#CapturerStatusItemOut>)
 - [type CapturerStatusListOut](<#CapturerStatusListOut>)
+- [type ConfigSyncChannelListOut](<#ConfigSyncChannelListOut>)
+- [type ConfigSyncChannelOut](<#ConfigSyncChannelOut>)
+- [type ConfigSyncChannelSummaryOut](<#ConfigSyncChannelSummaryOut>)
+- [type ConfigSyncEventOut](<#ConfigSyncEventOut>)
+- [type ConfigSyncInstanceOut](<#ConfigSyncInstanceOut>)
+- [type ConfigSyncResyncIn](<#ConfigSyncResyncIn>)
+- [type ConfigSyncResyncOut](<#ConfigSyncResyncOut>)
 - [type DependencyItemOut](<#DependencyItemOut>)
 - [type DependencyListOut](<#DependencyListOut>)
 - [type GroupBaseDetailOut](<#GroupBaseDetailOut>)
@@ -239,6 +249,67 @@ CapturerUpdate 处理更新抓包器配置的请求。
 - 数据库查询失败 → 500 意外错误
 - etcd 配置更新失败 → 500 意外错误
 
+<a name="ConfigSyncChannelList"></a>
+## func [ConfigSyncChannelList](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/configsync.go#L176>)
+
+```go
+func ConfigSyncChannelList(c *gin.Context, deps views.Deps)
+```
+
+ConfigSyncChannelList 处理配置同步通道列表请求。
+
+请求方式：POST（无请求体）
+
+处理流程：
+
+1. 读取 hotsync/status/ 前缀下全部实例状态键，按实例聚合到对应 scope
+2. 读取 hotsync/ 前缀下以 /change 结尾的事件键，取其 ModRevision 作为该 scope 的最新 revision
+3. 从审计表取每个 scope 最近一条事件时间与最近 24h 事件总数
+4. 按 configSyncScopes 的固定顺序逐通道计算落后量、异常实例数与健康状态
+
+无任何实例上报状态时仍返回该 scope 的空实例列表与 healthy=false，面板据此提示「无订阅者」。
+
+错误处理：
+
+- etcd 读取失败 → 500 意外错误
+- 审计表查询失败 → 500 意外错误
+
+<a name="ConfigSyncEventListGet"></a>
+## func [ConfigSyncEventListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/configsync.go#L221>)
+
+```go
+func ConfigSyncEventListGet(c *gin.Context, deps views.Deps)
+```
+
+ConfigSyncEventListGet 处理配置变更审计事件列表请求。
+
+请求方式：POST 请求体：views.ConfigSyncEventListGetSearchIn（标准搜索入参：分页、关键词、排序、过滤与字段投影）
+
+处理流程：经标准搜索组件构建带窗口计数的查询，按 occurred\_at 倒序取指定页， 再按请求字段投影输出；未指定 fields 时返回全部白名单字段。
+
+错误处理：
+
+- 默认值设置失败 → 500 意外错误
+- 请求体绑定失败或过滤字段非法 → 400 请求体错误
+- 查询失败 → 500 意外错误
+
+<a name="ConfigSyncResync"></a>
+## func [ConfigSyncResync](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/configsync.go#L261>)
+
+```go
+func ConfigSyncResync(c *gin.Context, deps views.Deps)
+```
+
+ConfigSyncResync 处理手动全量重同步请求：向目标配置域发布一次空 key 的信号， 由全部订阅进程（含本进程）各自读库全量收敛。
+
+请求方式：POST 请求体：ConfigSyncResyncIn（scope 必填且必须属于已注册配置域）
+
+错误处理：
+
+- 请求体绑定失败 → 400 请求体错误
+- scope 非法 → 400 请求体错误
+- 总线未注入（面板离线装配）或广播失败 → 500 意外错误
+
 <a name="DependencyListGet"></a>
 ## func [DependencyListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/dependency_deps.go#L53>)
 
@@ -285,7 +356,7 @@ func GroupListGet(c *gin.Context, deps views.Deps)
 GroupListGet 处理用户组列表查询请求，按请求租户过滤归属，并返回关联角色。
 
 <a name="GroupRoleAdd"></a>
-## func [GroupRoleAdd](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L393>)
+## func [GroupRoleAdd](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L394>)
 
 ```go
 func GroupRoleAdd(c *gin.Context, deps views.Deps)
@@ -294,7 +365,7 @@ func GroupRoleAdd(c *gin.Context, deps views.Deps)
 GroupRoleAdd 为用户组关联角色，写入 group\_roles 后重新物化该用户组。
 
 <a name="GroupRoleRemove"></a>
-## func [GroupRoleRemove](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L398>)
+## func [GroupRoleRemove](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_group.go#L399>)
 
 ```go
 func GroupRoleRemove(c *gin.Context, deps views.Deps)
@@ -414,7 +485,7 @@ func RoleListGet(c *gin.Context, deps views.Deps)
 RoleListGet 处理角色列表查询请求，按请求租户过滤归属，并返回关联的权限模板。 system 租户只返回归属 system 的角色；租户返回本租户与共享角色。
 
 <a name="RolePermissionAdd"></a>
-## func [RolePermissionAdd](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L529>)
+## func [RolePermissionAdd](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L530>)
 
 ```go
 func RolePermissionAdd(c *gin.Context, deps views.Deps)
@@ -423,7 +494,7 @@ func RolePermissionAdd(c *gin.Context, deps views.Deps)
 RolePermissionAdd 为角色添加权限模板，写入 role\_permissions 后重新物化关联用户组。
 
 <a name="RolePermissionRemove"></a>
-## func [RolePermissionRemove](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L534>)
+## func [RolePermissionRemove](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_role.go#L535>)
 
 ```go
 func RolePermissionRemove(c *gin.Context, deps views.Deps)
@@ -600,7 +671,7 @@ TenantListGet 处理获取租户列表请求。
 - 包含分页信息的租户列表数据
 
 <a name="TenantStatusSet"></a>
-## func [TenantStatusSet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_tenant.go#L509>)
+## func [TenantStatusSet](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_tenant.go#L510>)
 
 ```go
 func TenantStatusSet(c *gin.Context, deps views.Deps)
@@ -625,7 +696,7 @@ URL路径参数:
 - status: 目标状态，只接受 active / suspended
 
 <a name="TenantUpdate"></a>
-## func [TenantUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_tenant.go#L468>)
+## func [TenantUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/admin_tenant.go#L469>)
 
 ```go
 func TenantUpdate(c *gin.Context, deps views.Deps)
@@ -1032,6 +1103,146 @@ CapturerStatusListOut 采集器运行状态列表输出。
 type CapturerStatusListOut struct {
     // Items 在线采集器资源运行状态项
     Items []CapturerStatusItemOut `json:"items"`
+}
+```
+
+<a name="ConfigSyncChannelListOut"></a>
+## type [ConfigSyncChannelListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/configsync.go#L112-L117>)
+
+ConfigSyncChannelListOut 通道列表接口的输出：顶部指标 \+ 每通道明细。
+
+```go
+type ConfigSyncChannelListOut struct {
+    // Summary 顶部指标块
+    Summary ConfigSyncChannelSummaryOut `json:"summary"`
+    // Items 各配置通道的明细
+    Items []ConfigSyncChannelOut `json:"items"`
+}
+```
+
+<a name="ConfigSyncChannelOut"></a>
+## type [ConfigSyncChannelOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/configsync.go#L90-L109>)
+
+ConfigSyncChannelOut 单个配置通道的明细输出项。
+
+```go
+type ConfigSyncChannelOut struct {
+    // Scope 配置域标识（datasource / tagrule / rbac / apitree / ai）
+    Scope string `json:"scope"`
+    // LatestRevision 通道事件键当前的 ModRevision，无事件时为 0
+    LatestRevision int64 `json:"latestRevision"`
+    // MaxLag 该通道全部实例中的最大落后量
+    MaxLag int64 `json:"maxLag"`
+    // DegradedInstances 处于降级状态的实例数
+    DegradedInstances int `json:"degradedInstances"`
+    // LaggingInstances 落后实例数（落后量大于 0）
+    LaggingInstances int `json:"laggingInstances"`
+    // LastEventAt 该通道最近一次变更事件的发生时间（取自审计表）
+    LastEventAt time.Time `json:"lastEventAt"`
+    // LastResyncAt 该通道各实例中最近一次全量收敛成功的时间
+    LastResyncAt time.Time `json:"lastResyncAt"`
+    // Healthy 通道是否健康（至少一个实例在线、无落后、无降级）
+    Healthy bool `json:"healthy"`
+    // Instances 订阅该通道的实例状态列表，按实例标识升序
+    Instances []ConfigSyncInstanceOut `json:"instances"`
+}
+```
+
+<a name="ConfigSyncChannelSummaryOut"></a>
+## type [ConfigSyncChannelSummaryOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/configsync.go#L55-L64>)
+
+ConfigSyncChannelSummaryOut 配置同步面板的顶部指标块。
+
+```go
+type ConfigSyncChannelSummaryOut struct {
+    // ChannelCount 通道数（即配置域数量）
+    ChannelCount int `json:"channelCount"`
+    // HealthyChannels 健康通道数（全部实例在线、无落后、无降级）
+    HealthyChannels int `json:"healthyChannels"`
+    // LaggingInstances 落后实例总数（落后量大于 0 的实例求和）
+    LaggingInstances int `json:"laggingInstances"`
+    // Events24h 最近 24 小时的变更事件数
+    Events24h int64 `json:"events24h"`
+}
+```
+
+<a name="ConfigSyncEventOut"></a>
+## type [ConfigSyncEventOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/configsync.go#L120-L141>)
+
+ConfigSyncEventOut 单条配置变更审计事件的输出项。
+
+```go
+type ConfigSyncEventOut struct {
+    // ID 审计记录主键
+    ID  uint `json:"id"`
+    // Scope 变更所属配置域
+    Scope string `json:"scope"`
+    // Tenant 变更影响的租户，空字符串表示平台级变更
+    Tenant string `json:"tenant" gorm:"column:tenant_name"`
+    // ChangeKey 精准收敛键，空字符串表示全量信号
+    ChangeKey string `json:"changeKey"`
+    // Revision 事件写入 etcd 后的 revision
+    Revision int64 `json:"revision"`
+    // Source 事件来源实例
+    Source string `json:"source"`
+    // Role 事件来源进程角色
+    Role string `json:"role"`
+    // Reason 变更原因
+    Reason string `json:"reason"`
+    // OccurredAt 事件发生时间
+    OccurredAt time.Time `json:"occurredAt"`
+    // BaseTotalOut 列表查询的总数（窗口计数列，不参与 JSON 序列化）
+    utils.BaseTotalOut
+}
+```
+
+<a name="ConfigSyncInstanceOut"></a>
+## type [ConfigSyncInstanceOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/configsync.go#L68-L87>)
+
+ConfigSyncInstanceOut 单个实例在单个通道上的运行状态输出项。 字段为基本类型，逐字段映射自 hotsync.ChannelStatus，不引用总线内部结构体。
+
+```go
+type ConfigSyncInstanceOut struct {
+    // Instance 实例标识（主机名-进程号）
+    Instance string `json:"instance"`
+    // Role 实例所属进程角色（web / worker 等）
+    Role string `json:"role"`
+    // AppliedRev 实例已消费的最大 revision
+    AppliedRev int64 `json:"appliedRev"`
+    // LastEventAt 实例最近一次收到事件的时间
+    LastEventAt time.Time `json:"lastEventAt"`
+    // LastResyncAt 实例最近一次全量收敛成功的时间
+    LastResyncAt time.Time `json:"lastResyncAt"`
+    // PendingKeys 实例队列中待收敛的键数量
+    PendingKeys int `json:"pendingKeys"`
+    // Failures 实例累计收敛与广播失败次数
+    Failures int64 `json:"failures"`
+    // Degraded 实例通道是否处于降级状态
+    Degraded bool `json:"degraded"`
+    // LastError 实例最近一次失败的错误信息
+    LastError string `json:"lastError"`
+}
+```
+
+<a name="ConfigSyncResyncIn"></a>
+## type [ConfigSyncResyncIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/configsync.go#L144-L147>)
+
+ConfigSyncResyncIn 手动全量重同步的请求参数。
+
+```go
+type ConfigSyncResyncIn struct {
+    // Scope 目标配置域，只能是已注册的配置域之一
+    Scope string `json:"scope" binding:"required"`
+}
+```
+
+<a name="ConfigSyncResyncOut"></a>
+## type [ConfigSyncResyncOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/manager/views/admin/configsync.go#L150-L151>)
+
+ConfigSyncResyncOut 手动全量重同步的输出（无业务字段，仅表达已受理）。
+
+```go
+type ConfigSyncResyncOut struct {
 }
 ```
 

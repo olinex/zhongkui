@@ -14,7 +14,8 @@ import (
 
 // newAiProvider 装配 AI 助手运行时（ai.Runtime）：以数据库模型注册表
 // （llm_models）、档位绑定（llm_bindings）与参数覆盖（agent_params）作为 LLM 接入配置的
-// 唯一来源，装配 core 库句柄、etcd 客户端（变更监听）与日志记录器后构造运行时。
+// 唯一来源，装配 core 库句柄与日志记录器后构造运行时。配置变更监听由统一配置变更总线
+// （hotsync scope=ai）承担，运行时只提供整体重建（Reconcile）能力，故不再注入 etcd 客户端。
 // 首次装配失败（如 embedding 维度与库列不一致、绑定模型端点信息不完整）返回错误，
 // 由启动路径经 MustInvokeAi panic 中止启动；模型注册表为空时装配为未启用状态而不
 // 报错，服务可正常启动等待前端注册模型。
@@ -22,14 +23,12 @@ func newAiProvider(ctx context.Context) do.Provider[*ai.Runtime] {
 	return func(i do.Injector) (*ai.Runtime, error) {
 		if db, err := InvokeCoreDatabase(i); err != nil {
 			return nil, errors.WithStack(err)
-		} else if client, err := InvokeEtcdClient(i); err != nil {
-			return nil, errors.WithStack(err)
 		} else if logger, err := InvokeDatabaseLogger(i); err != nil {
 			return nil, errors.WithStack(err)
 		} else if engine, err := InvokeJSEngine(i); err != nil {
 			return nil, errors.WithStack(err)
 		} else {
-			return ai.NewRuntime(ctx, db, client, logger, ai.WithJSEngine(engine))
+			return ai.NewRuntime(ctx, db, logger, ai.WithJSEngine(engine))
 		}
 	}
 }

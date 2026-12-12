@@ -10,13 +10,28 @@ import (
 
 	// 项目内部
 
-	"zhongkuisec.com/zhongkui/internal/ai/change"
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 	aimodel "zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/hotsync"
 	pkgllm "zhongkuisec.com/zhongkui/internal/pkg/llm"
+)
+
+// 配置面写路径的变更种类标识：作为发布原因的后缀（reason = "ai-<kind>"）。
+// 订阅端收敛语义为整体重建运行时，不解读种类，仅用于审计与排障。
+const (
+	// configKindModel 模型注册表（llm_models）发生增删改
+	configKindModel = "model"
+	// configKindBinding 档位绑定（llm_bindings）发生增删改
+	configKindBinding = "binding"
+	// configKindParam Agent 行为参数覆盖（agent_params）发生增删改
+	configKindParam = "param"
+	// configKindMcp MCP 服务器注册表（mcp_servers）发生增删改
+	configKindMcp = "mcp"
+	// configKindTool 工具注册表（llm_tools）发生增删改
+	configKindTool = "tool"
 )
 
 // verifyEmbeddingCompat 取 core 库 knowledge_chunks.embedding 列的维度，交由
@@ -71,15 +86,18 @@ func modelConfigOf(m *aimodel.LlmModel) (pkgllm.ModelConfig, error) {
 	}, nil
 }
 
-// afterConfigWrite 三组写路径（模型 / 档位绑定 / Agent 参数）统一的提交后置动作：
-// 先整体重建本进程的 AI 运行时（配置立即生效），再经 etcd 广播变更事件通知其他
-// manager 实例失效本地快照。两步均为 best-effort：失败仅记录告警，不阻断已提交的业务
+// afterConfigWrite 五组写路径（模型 / 档位绑定 / Agent 参数 / MCP 服务器 / 工具）统一的
+// 提交后置动作：经统一配置变更总线发布一次 AI 域变更信号，由总线先收敛本进程运行时
+// （整体重建，配置立即生效），再广播通知其它进程同样收敛。
+// 总线未装配时仅记录告警；发布失败（本地重建失败）同样只记录告警，不阻断已提交的业务
 // 变更（DB 已提交；重建失败时运行时按 AI 运行时约定保留上一可用快照）。
-func afterConfigWrite(c *gin.Context, deps views.Deps, kind change.ChangeKind, name string) {
-	if err := deps.Ai.Invalidate(c); err != nil {
-		middlewares.GetLogger(c).Warnf(c, nil, "ai runtime rebuild failed after %s write, name=%s, err=%v", kind, name, err)
+func afterConfigWrite(c *gin.Context, deps views.Deps, kind string, name string) {
+	if deps.HotSync == nil {
+		middlewares.GetLogger(c).Warnf(c, nil, "ai config change bus is not assembled, skip publishing, kind=%s, name=%s", kind, name)
+		return
 	}
-	if err := change.BroadcastChange(c, deps.Etcd, &change.ChangeEvent{Kind: kind, Name: name}); err != nil {
-		middlewares.GetLogger(c).Warnf(c, nil, "broadcast ai change failed, kind=%s, name=%s, err=%v", kind, name, err)
+	// AI 运行时配置是平台级配置：租户留空，不随请求租户填充
+	if err := deps.HotSync.Publish(c, hotsync.ScopeAI, "", name, "ai-"+kind); err != nil {
+		middlewares.GetLogger(c).Warnf(c, nil, "publish ai change failed after %s write, name=%s, err=%v", kind, name, err)
 	}
 }

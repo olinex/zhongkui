@@ -426,8 +426,9 @@ func TenantCreate(c *gin.Context, deps views.Deps) {
 		return
 	}
 
-	// 成员关系已变更：广播通知其它副本重载策略
-	middlewares.BroadcastRbacChange(c, deps.RbacSync, "tenant-provision")
+	// 成员关系已变更：广播通知其它副本重载策略。
+	// 事件租户取被创建的目标租户（in.Name），而非发起请求的 system 租户。
+	middlewares.BroadcastRbacChange(c, deps.HotSync, in.Name, "tenant-provision")
 	response.SimpleOK.AbortWithGinW(c, TenantCreateOut{InvitationCode: invitationCode})
 }
 
@@ -531,8 +532,9 @@ func TenantStatusSet(c *gin.Context, deps views.Deps) {
 		response.CreateAccidentError(gorm.ErrRecordNotFound).AbortWithGinH(c)
 		return
 	}
-	// 本副本立即生效：先写缓存，再借助 rbac/change 广播让其余副本全量重载租户缓存
+	// 本副本立即生效：先写缓存，再借助 rbac/change 广播让其余副本全量重载租户缓存。
+	// 事件租户取被暂停或恢复的目标租户（name），而非发起请求的 system 租户。
 	core.Cache.SetStatus(name, in.Status)
-	middlewares.BroadcastRbacChange(c, deps.RbacSync, "tenant-status")
+	middlewares.BroadcastRbacChange(c, deps.HotSync, name, "tenant-status")
 	response.SimpleOK.AbortWithGinH(c)
 }

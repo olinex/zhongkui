@@ -143,7 +143,7 @@ func createKnowledgeTestDB(t *testing.T) *database.DB {
 // newDisabledAiRuntime 构造未启用的 AI 运行时（模型注册表为空），用于覆盖「AI 未启用」分支。
 func newDisabledAiRuntime(t *testing.T, db *database.DB) *ai.Runtime {
 	t.Helper()
-	rt, err := ai.NewRuntime(context.Background(), db, nil, newKnowledgeTestLogger())
+	rt, err := ai.NewRuntime(context.Background(), db, newKnowledgeTestLogger())
 	if err != nil {
 		t.Fatalf("build disabled ai runtime: %v", err)
 	}
@@ -180,7 +180,7 @@ func newEnabledAiRuntime(t *testing.T, db *database.DB) *ai.Runtime {
 			t.Fatalf("seed slot binding %q: %v", binding.Slot, err)
 		}
 	}
-	rt, err := ai.NewRuntime(context.Background(), db, nil, newKnowledgeTestLogger())
+	rt, err := ai.NewRuntime(context.Background(), db, newKnowledgeTestLogger())
 	if err != nil {
 		t.Fatalf("build enabled ai runtime: %v", err)
 	}

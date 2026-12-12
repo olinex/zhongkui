@@ -7,6 +7,16 @@
 
 每个枚举类在取值空间的归属包内唯一注册；`Key` 用于 i18n 定位，`存储值` 是数据库中的实际取值。同一个类内 key 与 value 各自唯一，富枚举场景下两者可以不同。
 
+## HotSyncScope
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `datasource` | `datasource` | 数据源 |
+| `tagrule` | `tagrule` | 标签规则 |
+| `rbac` | `rbac` | RBAC 策略 |
+| `apitree` | `apitree` | API 树快照 |
+| `ai` | `ai` | AI 运行时 |
+
 ## accessKeyDomain
 
 | Key | 存储值 | 展示名 |

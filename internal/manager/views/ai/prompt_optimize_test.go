@@ -53,7 +53,7 @@ func newCompactingAiRuntime(t *testing.T, db *database.DB, chatURL string) *ai.R
 			t.Fatalf("seed slot binding %q: %v", binding.Slot, err)
 		}
 	}
-	rt, err := ai.NewRuntime(context.Background(), db, nil, newKnowledgeTestLogger())
+	rt, err := ai.NewRuntime(context.Background(), db, newKnowledgeTestLogger())
 	if err != nil {
 		t.Fatalf("build ai runtime: %v", err)
 	}

@@ -36,14 +36,16 @@ func newApiLearnerProvider() do.Provider[*recognizer.Learner] {
 			return nil, errors.WithStack(err)
 		} else if logger, err := InvokeDatabaseLogger(i); err != nil {
 			return nil, errors.WithStack(err)
-		} else if client, err := InvokeEtcdClient(i); err != nil {
+		} else if bus, err := InvokeHotSync(i); err != nil {
 			return nil, errors.WithStack(err)
 		} else if cfg, err := extractApiRecognizerConfig(i); err != nil {
 			return nil, errors.WithStack(err)
 		} else if engine, err := InvokeApiRecognizer(i); err != nil {
 			return nil, errors.WithStack(err)
 		} else {
-			return recognizer.NewLearner(core, raw, logger, cfg, engine, client), nil
+			// 学习完成后的快照变更信号经统一配置变更总线发布，
+			// 在线实例的收敛由总线绑定的 SnapshotRefresher.Reconcile 承担。
+			return recognizer.NewLearner(core, raw, logger, cfg, engine, bus), nil
 		}
 	}
 }

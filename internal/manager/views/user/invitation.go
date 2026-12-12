@@ -128,7 +128,9 @@ func UserSelfInvitationRedeem(c *gin.Context, deps views.Deps) {
 	}
 
 	// 成员关系变更：广播通知其它副本重载策略
-	middlewares.BroadcastRbacChange(c, deps.RbacSync, "invitation-redeem")
+	// 事件租户取邀请目标租户（invitation.TenantName）：本次成员关系与当前租户切换都写入该租户，
+	// 而本接口是账号级路由、请求本身不归属任何租户，不能用请求方租户填充。
+	middlewares.BroadcastRbacChange(c, deps.HotSync, invitation.TenantName, "invitation-redeem")
 	response.SimpleOK.AbortWithGinW(c, UserSelfInvitationRedeemOut{
 		Tenant:    invitation.TenantName,
 		GroupName: group.Name,

@@ -6,12 +6,8 @@
 
 - [Constants](<#constants>)
 - [Variables](<#variables>)
-- [func BroadcastChange\(ctx context.Context, client \*EtcdClient, key string, event any\) error](<#BroadcastChange>)
 - [func DescribeConfig\(\) config.ConfigDescriptions](<#DescribeConfig>)
 - [func WithPrefix\(key string\) string](<#WithPrefix>)
-- [type ChangeHandler](<#ChangeHandler>)
-- [type ChangeHandlerFunc](<#ChangeHandlerFunc>)
-  - [func \(f ChangeHandlerFunc\) HandleChange\(ctx context.Context, value \[\]byte\) error](<#ChangeHandlerFunc.HandleChange>)
 - [type Cluster](<#Cluster>)
   - [func NewCluster\(client \*EtcdClient, name string\) \*Cluster](<#NewCluster>)
   - [func \(c \*Cluster\) HashesOf\(member string\) \[\]uint32](<#Cluster.HashesOf>)
@@ -34,12 +30,6 @@
   - [func NewEtcdClient\(ctx context.Context, cfg \*Config, logger \*logging.Logger, dialOpts ...g.DialOption\) \(\*EtcdClient, error\)](<#NewEtcdClient>)
 - [type TLSConfig](<#TLSConfig>)
   - [func \(t \*TLSConfig\) ToStandardConfig\(\) \(config \*tls.Config, err error\)](<#TLSConfig.ToStandardConfig>)
-- [type WatchOption](<#WatchOption>)
-  - [func WithWatchRetryInterval\(interval time.Duration\) WatchOption](<#WithWatchRetryInterval>)
-- [type Watcher](<#Watcher>)
-  - [func NewWatcher\(client \*EtcdClient, key string, handler ChangeHandler, logger \*logging.Logger, opts ...WatchOption\) \*Watcher](<#NewWatcher>)
-  - [func \(w \*Watcher\) Shutdown\(\_ context.Context\) error](<#Watcher.Shutdown>)
-  - [func \(w \*Watcher\) Start\(ctx context.Context\) error](<#Watcher.Start>)
 
 
 ## Constants
@@ -60,21 +50,6 @@ var (
     ClusterEtcdPrefix = WithPrefix("cluster/")
 )
 ```
-
-<a name="ErrChangeUnavailable"></a>ErrChangeUnavailable 变更广播不可用的错误。 未绑定 etcd 客户端（纯本地/测试场景）时广播无法发出， 写路径收到该错误仅告警降级，不影响已提交的业务变更。
-
-```go
-var ErrChangeUnavailable = errors.New("etcd change broadcast unavailable: no etcd client")
-```
-
-<a name="BroadcastChange"></a>
-## func [BroadcastChange](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/etcd/notify.go#L39>)
-
-```go
-func BroadcastChange(ctx context.Context, client *EtcdClient, key string, event any) error
-```
-
-BroadcastChange 广播变更事件到 etcd 指定键。 业务写路径在 DB 事务提交后调用，通知所有进程的监听方按最新数据执行 同步/失效逻辑；发布带超时上限，失败返回错误但不影响调用方； 未绑定 etcd 客户端时返回 ErrChangeUnavailable。 注意：调用方应保证 DB 提交先于 etcd 发布，收到通知的进程读到的必是新数据。
 
 <a name="DescribeConfig"></a>
 ## func [DescribeConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/etcd/config.go#L155>)
@@ -113,37 +88,6 @@ WithPrefix 为 etcd 键添加全局前缀。 该函数将项目全局前缀（ba
 WithPrefix("myapp/")  -> "zki/myapp/"  (假设 GlobalPrefix = "zki")
 WithPrefix("config/") -> "zki/config/"
 ```
-
-<a name="ChangeHandler"></a>
-## type [ChangeHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/etcd/watcher.go#L32-L36>)
-
-ChangeHandler 变更事件处理器接口。 消费方负责解析负载并执行同步/失效逻辑；解析失败的回退策略由消费方自行决定。
-
-```go
-type ChangeHandler interface {
-    // HandleChange 处理单个变更事件负载。
-    // 返回错误时由 Watcher 记录告警，不中断后续事件处理。
-    HandleChange(ctx context.Context, value []byte) error
-}
-```
-
-<a name="ChangeHandlerFunc"></a>
-## type [ChangeHandlerFunc](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/etcd/watcher.go#L40>)
-
-ChangeHandlerFunc 函数适配器，将普通函数适配为 ChangeHandler。 便于消费方以函数字面量形式注册变更处理逻辑。
-
-```go
-type ChangeHandlerFunc func(ctx context.Context, value []byte) error
-```
-
-<a name="ChangeHandlerFunc.HandleChange"></a>
-### func \(ChangeHandlerFunc\) [HandleChange](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/etcd/watcher.go#L43>)
-
-```go
-func (f ChangeHandlerFunc) HandleChange(ctx context.Context, value []byte) error
-```
-
-HandleChange 调用适配的函数，实现 ChangeHandler 接口。
 
 <a name="Cluster"></a>
 ## type [Cluster](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/etcd/cluster.go#L42-L53>)
@@ -550,71 +494,3 @@ ToStandardConfig 将 TLSConfig 转换为标准库的 \*tls.Config 对象。 该�
 
 - config: 转换后的标准 TLS 配置对象，如果 TLS 未启用则为 nil
 - err: 转换过程中的错误，如证书配置无效或证书内容无法解析
-
-<a name="WatchOption"></a>
-## type [WatchOption](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/etcd/watcher.go#L54>)
-
-WatchOption 定义 Watcher 的可选参数，以函数式选项模式配置监听器。
-
-```go
-type WatchOption func(*watchOptions)
-```
-
-<a name="WithWatchRetryInterval"></a>
-### func [WithWatchRetryInterval](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/etcd/watcher.go#L58>)
-
-```go
-func WithWatchRetryInterval(interval time.Duration) WatchOption
-```
-
-WithWatchRetryInterval 覆盖 watch 中断后的重连间隔（默认 watchRetryInterval）。 测试场景可传入极小间隔（如 time.Millisecond）以加速重连验证。
-
-<a name="Watcher"></a>
-## type [Watcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/etcd/watcher.go#L67-L80>)
-
-Watcher 通用的 etcd 变更监听器，实现 runtime.Service 生命周期。 监听指定键的变更事件，逐事件回调 handler 执行同步/失效逻辑； watch 中断自动重连；未绑定 etcd 客户端时直接返回（无监听能力）。
-
-```go
-type Watcher struct {
-    // contains filtered or unexported fields
-}
-```
-
-<a name="NewWatcher"></a>
-### func [NewWatcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/etcd/watcher.go#L94>)
-
-```go
-func NewWatcher(client *EtcdClient, key string, handler ChangeHandler, logger *logging.Logger, opts ...WatchOption) *Watcher
-```
-
-NewWatcher 创建变更监听器。 应用选项后 watch 字段默认为 client.Watch 的包装，测试可手工覆盖为 fake 函数。
-
-参数:
-
-- client: etcd 客户端实例，可为 nil（此时 Start 直接返回，无监听能力）
-- key: 监听的 etcd 键
-- handler: 变更事件处理器
-- logger: 日志记录器
-- opts: 可选的监听选项（如重连间隔覆盖）
-
-返回值:
-
-- \*Watcher: 初始化完成的监听器实例
-
-<a name="Watcher.Shutdown"></a>
-### func \(\*Watcher\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/etcd/watcher.go#L143>)
-
-```go
-func (w *Watcher) Shutdown(_ context.Context) error
-```
-
-Shutdown 停止变更监听。 由 runtime 编排器在 Start 返回后调用，实际停止依赖 Start 的 ctx 取消。
-
-<a name="Watcher.Start"></a>
-### func \(\*Watcher\) [Start](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/etcd/watcher.go#L114>)
-
-```go
-func (w *Watcher) Start(ctx context.Context) error
-```
-
-Start 阻塞运行变更监听，直到 ctx 取消。实现 runtime.Service 生命周期。 收到变更事件后逐事件回调 handler；watch 中断自动重连； 未绑定 etcd 客户端时直接返回（无监听能力）。

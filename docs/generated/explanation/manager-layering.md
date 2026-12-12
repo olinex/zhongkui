@@ -20,7 +20,7 @@ Package manager 提供 API 管理层的核心能力：HTTP 服务的启动与生
 
 ## 路由装配
 
-RouteRegister 是装配入口，其顺序本身即隐含约束：先初始化租户缓存（core.Cache.SetDB 后 Load，使多租户隔离在首个请求前就绪），再经 datasourcepkg.Reload 依据已启用数据源恢复 SQLite 虚拟表注册（保证重启后 rego sqlite.query 立即可查），随后从注入器取用视图层所需的静态依赖 （核心库与 raw 库 / etcd / S3 / ObjectCache / Pipeline / TagEngine / FeatureRegistry / MessagePool / AI 运行时等）与领域管理器（如健康管理器，由 provider 层装配），最后以三参数 逐个调用子包的 RegisterRoutes：/api/v1 挂载点、静态依赖集合（views.Deps）与访问控制策略 （views.AccessControl）。三者分属传输层 / 业务依赖层 / 安全策略层，不合并为单一注册上下文， 子包因此拿不到与自身职责无关的能力（如全局 Gin 引擎）；每个业务域在自己的目录内完成路由声明， 让「新增一个业务域」退化为新增一个 views 子包并在 registerViewRoutes 中挂一行。
+RouteRegister 是装配入口，其顺序本身即隐含约束：先初始化租户缓存（core.Cache.SetDB 后 Load，使多租户隔离在首个请求前就绪），随后从注入器取用视图层所需的静态依赖 （核心库与 raw 库 / etcd / hotsync 配置变更总线 / S3 / ObjectCache / Pipeline / TagEngine / MessagePool / AI 运行时等）与领域管理器（如健康管理器，由 provider 层装配），最后以三参数 逐个调用子包的 RegisterRoutes：/api/v1 挂载点、静态依赖集合（views.Deps）与访问控制策略 （views.AccessControl）。三者分属传输层 / 业务依赖层 / 安全策略层，不合并为单一注册上下文， 子包因此拿不到与自身职责无关的能力（如全局 Gin 引擎）；每个业务域在自己的目录内完成路由声明， 让「新增一个业务域」退化为新增一个 views 子包并在 registerViewRoutes 中挂一行。
 
 ## 中间件分层
 

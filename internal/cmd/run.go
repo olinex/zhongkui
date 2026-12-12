@@ -7,7 +7,6 @@ import (
 	"github.com/pterm/pterm"
 	"github.com/samber/do/v2"
 	"github.com/spf13/cobra"
-	"zhongkuisec.com/zhongkui/internal/datasource"
 	"zhongkuisec.com/zhongkui/internal/manager"
 	"zhongkuisec.com/zhongkui/internal/pkg/runtime"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
@@ -32,32 +31,57 @@ func startHealth(ctx context.Context, i do.Injector, serviceName string) {
 	}()
 }
 
-// startAiWatch 在独立 goroutine 中启动 AI 运行时配置变更监听（etcd 广播触发热重载），
-// 与主服务主体并发运行。运行时解析失败或无 etcd 客户端时仅记录日志，不影响主服务启动。
-func startAiWatch(ctx context.Context, i do.Injector) {
-	rt, err := provider.InvokeAi(ctx, i)
-	if err != nil {
-		pterm.Error.Println(err.Error())
-		return
-	}
-	go func() {
-		if err := rt.Start(ctx); err != nil {
-			pterm.Error.Println(err.Error())
-		}
-	}()
-}
-
 var webCmd = &cobra.Command{
 	Use:   "web",
 	Short: "cmd.run.web.short",
 	Run: func(cmd *cobra.Command, args []string) {
 		ctx, i := cmdToolBox(cmd)
+		// 统一配置变更总线：web 订阅策略、AI 运行时、标签规则与数据源四个域
+		// （装配矩阵见 hotsync_bindings.go），启动期全量收敛由总线首轮 Resync 承担。
+		// 绑定必须在路由注册前完成，使首个请求到达时写路径已能命中本地收敛。
+		datasourceReconciler, err := provider.InvokeDatasourceReconciler(i)
+		if err != nil {
+			pterm.Error.Println(err.Error())
+			return
+		}
+		tagEngine, err := provider.InvokeTagEngine(i)
+		if err != nil {
+			pterm.Error.Println(err.Error())
+			return
+		}
+		rbacSync, err := provider.InvokeRbacSync(i)
+		if err != nil {
+			pterm.Error.Println(err.Error())
+			return
+		}
+		aiRuntime, err := provider.InvokeAi(ctx, i)
+		if err != nil {
+			pterm.Error.Println(err.Error())
+			return
+		}
+		hotSync := provider.MustInvokeHotSync(i)
+		if err := hotSync.Bind(webHotSyncBindings(datasourceReconciler, tagEngine, rbacSync, aiRuntime)...); err != nil {
+			pterm.Error.Println(err.Error())
+			return
+		}
 		if err := manager.RouteRegister(ctx, i); err != nil {
 			pterm.Error.Println(err.Error())
 			return
 		}
 		startHealth(ctx, i, provider.HealthServiceNameWeb)
-		startAiWatch(ctx, i)
+		go func() {
+			if err := hotSync.Start(ctx); err != nil {
+				pterm.Error.Println(err.Error())
+			}
+			// Start 返回即 ctx 已取消（web 进程退出）：立即关闭总线以撤销状态租约并删除状态键，
+			// 避免面板在实例退出后仍按心跳残留展示；使用独立 context，防止已取消的 ctx 直接跳过清理。
+			// worker 入口的总线由 runtime.Group 负责关闭，此处不得重复注册。
+			shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer shutdownCancel()
+			if err := hotSync.Shutdown(shutdownCtx); err != nil {
+				pterm.Error.Println(err.Error())
+			}
+		}()
 		if err := manager.RunHttpService(ctx, i); err != nil {
 			pterm.Error.Println(err.Error())
 			return
@@ -98,16 +122,6 @@ var workerCmd = &cobra.Command{
 			return
 		}
 		aiRuntime.SetCapabilities(manager.CollectCapabilities())
-		// 与 web 进程一致，启动时重载第三方数据源：扫描已启用数据源注册为各租户的
-		// SQLite vtable，保证 worker 进程内 sqlite.query 可按裸名查询。缺失该步骤时
-		// 规则中的第三方数据源查询全部失败（no such table），标签识别报错后透传、
-		// 真实运行无法命中标签（试运行走 web 进程故正常）。
-		sqliteVTabPools := provider.MustInvokeSQLiteVTabPools(i)
-		coreDB := provider.MustInvokeCoreDatabase(i)
-		if err := datasource.Reload(ctx, coreDB, sqliteVTabPools); err != nil {
-			pterm.Error.Println(err.Error())
-			return
-		}
 		server, err := provider.InvokePipelineServer(i)
 		if err != nil {
 			pterm.Error.Println(err.Error())
@@ -128,7 +142,7 @@ var workerCmd = &cobra.Command{
 			pterm.Error.Println(err.Error())
 			return
 		}
-		datasourceWatcher, err := provider.InvokeDatasourceWatcher(i)
+		datasourceReconciler, err := provider.InvokeDatasourceReconciler(i)
 		if err != nil {
 			pterm.Error.Println(err.Error())
 			return
@@ -138,12 +152,21 @@ var workerCmd = &cobra.Command{
 			pterm.Error.Println(err.Error())
 			return
 		}
-		// 统一服务生命周期：任务队列 Server、etcd 选举 Scheduler、
-		// 分布式常驻 Processor、标签识别引擎（监听规则变更）、数据源变更
-		// Watcher（同步 web 进程数据源增删改/启停到本地 vtable 池）与
-		// API 快照刷新器（监听快照变更事件并加载最新 API 树）均通过
-		// runtime.Group 编排启动与关闭，Redis 队列故障不再连带影响流式处理器。
-		// 单个处理器创建失败仅记录并跳过。
+		// 统一配置变更总线：worker 订阅标签规则、数据源、API 树快照与 AI 运行时四个域
+		// （装配矩阵见 hotsync_bindings.go），启动期收敛（标签编译缓存失效、数据源注册、
+		// 快照对齐、AI 运行时重建）由总线首轮 Resync 承担，运行期按各域精准键收敛。
+		hotSync := provider.MustInvokeHotSync(i)
+		if err := hotSync.Bind(
+			workerHotSyncBindings(datasourceReconciler, tagEngine, apiSnapshotRefresher, aiRuntime)...,
+		); err != nil {
+			pterm.Error.Println(err.Error())
+			return
+		}
+		// 统一服务生命周期：任务队列 Server、etcd 选举 Scheduler、分布式常驻 Processor、
+		// 配置变更总线（首轮全量收敛 + 各域变更信号订阅）与 API 快照刷新器（维护实例租约、
+		// 供总线回调加载最新 API 树）均通过 runtime.Group 编排启动与关闭，
+		// Redis 队列故障不再连带影响流式处理器。单个处理器创建失败仅记录并跳过。
+		// 标签规则引擎与 AI 运行时只作为总线收敛器参与，不实现 runtime.Service，故不在此列表中。
 		healthService, err := provider.NewHealthService(ctx, i, provider.HealthServiceNameWorker)
 		if err != nil {
 			pterm.Error.Println(err.Error())
@@ -151,8 +174,7 @@ var workerCmd = &cobra.Command{
 		}
 		services := []runtime.Service{
 			healthService,
-			tagEngine,
-			datasourceWatcher,
+			hotSync,
 			apiSnapshotRefresher,
 			runtime.NewPipelineService(server),
 			runtime.NewElectionService(scheduler),

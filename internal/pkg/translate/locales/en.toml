@@ -795,6 +795,9 @@ other = "pterm debug is enabled"
 [cli.root.process-exit]
 other = "zhongkui server process exit"
 
+[cli.help.unknown-topic]
+other = "unknown help topic [[.Topic]]"
+
 [cli.clear.rolling-back]
 other = "Rolling back all migrations..."
 
@@ -1241,6 +1244,93 @@ other = "AI memories"
 
 [cli.demo.count.periodic-plans]
 other = "Periodic plans"
+
+[demo.warning.change-bus-missing]
+other = "change bus not configured, skipped RBAC change broadcast"
+
+[demo.warning.etcd-delete-failed]
+other = "failed to delete etcd prefix [[.Prefix]]: [[.Err]]"
+
+[demo.warning.rbac-broadcast-failed]
+other = "broadcast RBAC change failed: [[.Err]]"
+
+[demo.warning.raw-delete-failed]
+other = "failed to delete data of raw table [[.Table]] for tenant [[.Tenant]] (mutation is synchronous, retry cleanup may converge): [[.Err]]"
+
+[demo.warning.ai-write-failed]
+other = "failed to write AI demo data, skipped the remaining parts: [[.Err]]"
+
+[demo.warning.rollback-raw-failed]
+other = "demo data rollback: failed to clean raw database: [[.Err]]"
+
+[demo.warning.notification-skipped]
+other = "[[.Count]] notification records skipped due to (event_type, event_id, target_id) unique constraint conflicts"
+
+[demo.warning.apitree-config-failed]
+other = "failed to init API recognizer config, skipped API tree rebuild: [[.Err]]"
+
+[demo.warning.apitree-no-traffic]
+other = "no demo traffic from the last 24 hours can enter the API tree, skipped API tree rebuild"
+
+[demo.warning.apitree-convert-skipped]
+other = "[[.Count]] demo traffic records could not be converted to API tree input, skipped"
+
+[demo.warning.apitree-load-failed]
+other = "failed to load the existing API tree, skipped API tree rebuild: [[.Err]]"
+
+[demo.warning.apitree-append-failed]
+other = "failed to append demo traffic to the API tree, skipped API tree rebuild: [[.Err]]"
+
+[demo.warning.apitree-merge-failed]
+other = "failed to merge the API tree, skipped API tree rebuild: [[.Err]]"
+
+[demo.warning.apitree-dump-failed]
+other = "failed to write back the API tree head, demo traffic is not in the API tree: [[.Err]]"
+
+[demo.warning.apitree-broadcast-failed]
+other = "failed to broadcast the API tree snapshot change, online instances will load it on the next fallback cycle: [[.Err]]"
+
+[demo.warning.api-no-match]
+other = "no learned API matched this batch of demo traffic, the API aggregation page has no tag stats yet"
+
+[demo.warning.api-partial-match]
+other = "[[.Count]] demo traffic records matched no learned API (possibly outside the learning window), their API attribution is empty"
+
+[demo.skip.no-rbac-engine]
+other = "no RBAC engine provided, skipped memberships and policy materialization"
+
+[demo.skip.no-etcd]
+other = "no etcd provided, skipped capturer config write"
+
+[demo.skip.no-ai]
+other = "AI runtime not enabled, skipped knowledge docs/sessions/memories"
+
+[demo.skip.no-api-recognizer]
+other = "no API recognizer provided, skipped traffic API attribution backfill (API dimension tag stats stay empty)"
+
+[demo.skip.api-annotation-no-learning]
+other = "API tree was not rebuilt this time, skipped traffic API attribution backfill (see warnings above)"
+
+[demo.audit.check.membership]
+other = "membership (owning tenant of g rows)"
+
+[demo.audit.check.group-policy]
+other = "group permission rows (materialized tenant of p rows)"
+
+[demo.audit.ptype-residue]
+other = "[[.Check]]: ptype = [[.Ptype]], [[.Column]] = [[.Tenant]]"
+
+[demo.audit.raw-count-failed]
+other = "failed to count residual rows of raw table [[.Table]] for tenant [[.Tenant]], skipped: [[.Err]]"
+
+[demo.audit.raw-residue]
+other = "tenant = [[.Tenant]] (cleanup statements wait for mutation synchronously, residual rows mean the delete did not take effect, retry cleanup may converge)"
+
+[demo.audit.etcd-count-failed]
+other = "failed to count residual keys of etcd prefix [[.Prefix]], skipped: [[.Err]]"
+
+[demo.audit.etcd-residue]
+other = "prefix [[.Prefix]] still has keys (capturer config and state)"
 
 [cli.tls.key-created]
 other = "TLS key file [[.Path]] was created"
@@ -2662,6 +2752,22 @@ other = "String"
 
 [enum.datasourceStruct.zset]
 other = "Sorted Set"
+
+# Config change scope (enum class HotSyncScope, from hotsync.Scope constants)
+[enum.HotSyncScope.datasource]
+other = "Datasource"
+
+[enum.HotSyncScope.tagrule]
+other = "Tag Rule"
+
+[enum.HotSyncScope.rbac]
+other = "RBAC Policy"
+
+[enum.HotSyncScope.apitree]
+other = "API Tree Snapshot"
+
+[enum.HotSyncScope.ai]
+other = "AI Runtime"
 
 # Permission template scope (enum class templateScope, from base.ScopeSystem / ScopeTenant)
 [enum.templateScope.system]

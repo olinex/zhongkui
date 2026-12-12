@@ -9,6 +9,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/apitree/recognizer"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
+	"zhongkuisec.com/zhongkui/internal/pkg/hotsync"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 )
 
@@ -31,6 +32,9 @@ type Deps struct {
 	// Recognizer API 识别器，可选：重建 API 树后为演示流量回填 API 归属
 	// （api / api_id / 置信度 / 批次），使 API 聚合页能按 API 维度展示标签统计。
 	Recognizer *recognizer.Recognizer
+	// HotSync 统一配置变更总线，可选：重建 API 树 head 后经其广播快照变更信号，
+	// 让在线实例低延迟加载新批次（nil 时跳过广播，在线实例仍由周期兜底对齐）。
+	HotSync *hotsync.Bus
 	// Logger 日志记录器，可选：记录回滚与可选能力降级的告警。
 	Logger *logging.Logger
 	// Now 注入基准时间；零值时按 time.Now().UTC() 处理。
@@ -69,6 +73,6 @@ type Residue struct {
 	Table string
 	// Count 残留行数。
 	Count int
-	// Detail 残留说明（如租户名或定位条件）。
+	// Detail 残留说明（已本地化文本，如租户名或定位条件）。
 	Detail string
 }

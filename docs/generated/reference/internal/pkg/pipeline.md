@@ -184,7 +184,7 @@ func LoadSchedulerTaskConfigs(ctx context.Context, client *etcd.EtcdClient) (map
 LoadSchedulerTaskConfigs 从 etcd 读取全部定时任务配置并应用默认值。 返回以任务类型为键的配置映射，包含未启用的任务，由调用方按需过滤。
 
 <a name="NewElectionScheduler"></a>
-## func [NewElectionScheduler](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/scheduler.go#L480-L486>)
+## func [NewElectionScheduler](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/scheduler.go#L475-L481>)
 
 ```go
 func NewElectionScheduler(ctx context.Context, client *etcd.EtcdClient, redis *redis.Client, cfg *SchedulerConfig, logger *logging.Logger) *etcd.Election
@@ -908,7 +908,7 @@ type UnifiedScheduler struct {
 func (s *UnifiedScheduler) CandidateID() string
 ```
 
-CandidateID 返回当前调度器实例的唯一候选者标识。 该方法实现了 etcd.ElectionService 接口，用于在 etcd 选举中唯一标识当前实例。 标识格式为 "\<hostname\>\-\<gid\>\-\<pid\>"，确保在多实例环境中每个实例都有唯一标识。
+CandidateID 返回当前调度器实例的唯一候选者标识。 该方法实现了 etcd.ElectionService 接口，用于在 etcd 选举中唯一标识当前实例； 标识统一由 base.InstanceID 生成（格式 "\<hostname\>\-\<pid\>"）。
 
 返回值:
 
@@ -928,7 +928,7 @@ Name 返回调度器的名称。 该方法实现了 etcd.ElectionService 接口�
 - string: 调度器名称常量 "pipeline\-scheduler"
 
 <a name="UnifiedScheduler.Shutdown"></a>
-### func \(\*UnifiedScheduler\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/scheduler.go#L289>)
+### func \(\*UnifiedScheduler\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/scheduler.go#L284>)
 
 ```go
 func (s *UnifiedScheduler) Shutdown(_ context.Context) error
@@ -941,7 +941,7 @@ Shutdown 停止统一调度循环。 该方法实现了 etcd.ElectionService 接
 - \_ context.Context: 上下文对象（虽然当前未使用，但保持接口一致性）
 
 <a name="UnifiedScheduler.Start"></a>
-### func \(\*UnifiedScheduler\) [Start](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/scheduler.go#L263>)
+### func \(\*UnifiedScheduler\) [Start](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/scheduler.go#L258>)
 
 ```go
 func (s *UnifiedScheduler) Start(ctx context.Context) error

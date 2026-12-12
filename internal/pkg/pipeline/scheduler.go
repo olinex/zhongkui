@@ -67,7 +67,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -75,6 +74,7 @@ import (
 	"github.com/creasty/defaults"
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"go.etcd.io/etcd/client/v3/clientv3util"
+	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
@@ -237,18 +237,13 @@ func (s *UnifiedScheduler) Name() string {
 }
 
 // CandidateID 返回当前调度器实例的唯一候选者标识。
-// 该方法实现了 etcd.ElectionService 接口，用于在 etcd 选举中唯一标识当前实例。
-// 标识格式为 "<hostname>-<gid>-<pid>"，确保在多实例环境中每个实例都有唯一标识。
+// 该方法实现了 etcd.ElectionService 接口，用于在 etcd 选举中唯一标识当前实例；
+// 标识统一由 base.InstanceID 生成（格式 "<hostname>-<pid>"）。
 //
 // 返回值:
 //   - string: 唯一的候选者标识符
 func (s *UnifiedScheduler) CandidateID() string {
-	hostname, err := os.Hostname()
-	if err != nil {
-		hostname = "unknown"
-	}
-	// 结合主机名、进程组ID和进程ID生成唯一标识
-	return fmt.Sprintf(`%s-%d-%d`, hostname, os.Getgid(), os.Getpid())
+	return base.InstanceID()
 }
 
 // Start 启动统一调度循环，阻塞运行直到上下文取消或 Shutdown 被调用。

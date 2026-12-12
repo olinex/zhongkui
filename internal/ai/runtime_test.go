@@ -8,6 +8,14 @@ import (
 	"zhongkuisec.com/zhongkui/internal/ai/llmconfig"
 )
 
+// TestRuntimeName 验证收敛器名称：总线日志与状态上报以该名称标识 AI 配置域，
+// 改名会使面板的订阅方展示与本域声明失配。
+func TestRuntimeName(t *testing.T) {
+	if got := (&Runtime{}).Name(); got != "ai" {
+		t.Errorf("Runtime.Name() = %q, want %q", got, "ai")
+	}
+}
+
 // TestSwapStateReturnsReplacedState 验证换装点语义：首次替换返回 nil，此后返回被替换掉的旧装配态
 // （Invalidate / Shutdown 据此关闭旧快照持有的 MCP 会话）。
 func TestSwapStateReturnsReplacedState(t *testing.T) {

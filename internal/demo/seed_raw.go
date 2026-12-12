@@ -13,6 +13,8 @@ import (
 	"zhongkuisec.com/zhongkui/internal/models/network"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/hotsync"
+	"zhongkuisec.com/zhongkui/internal/pkg/translate"
 )
 
 const (
@@ -99,19 +101,19 @@ func retryOnMemoryPressure(ctx context.Context, op func() error) (int, error) {
 // 服务端内存；网络协议栈是窄表（17 列、头部为短 JSON），且每条 HTTP 传输都要 4 层，
 // 行数最多，用较大的批以减少往返次数。
 func writeRaw(ctx context.Context, raw *database.DB, p *Plan) error {
-	if err := insertRawBatches(ctx, raw, p.HTTP, "HTTP 传输", rawBatchSize); err != nil {
+	if err := insertRawBatches(ctx, raw, p.HTTP, "HTTP transports", rawBatchSize); err != nil {
 		return err
 	}
-	if err := insertRawBatches(ctx, raw, p.HTTP2, "HTTP/2 传输", rawBatchSize); err != nil {
+	if err := insertRawBatches(ctx, raw, p.HTTP2, "HTTP/2 transports", rawBatchSize); err != nil {
 		return err
 	}
-	if err := insertRawBatches(ctx, raw, p.TCP, "TCP 报文", rawBatchSize); err != nil {
+	if err := insertRawBatches(ctx, raw, p.TCP, "TCP packets", rawBatchSize); err != nil {
 		return err
 	}
-	if err := insertRawBatches(ctx, raw, p.TCP6, "IPv6 TCP 报文", rawBatchSize); err != nil {
+	if err := insertRawBatches(ctx, raw, p.TCP6, "IPv6 TCP packets", rawBatchSize); err != nil {
 		return err
 	}
-	return insertRawBatches(ctx, raw, p.Stacks, "网络协议栈", rawStackBatchSize)
+	return insertRawBatches(ctx, raw, p.Stacks, "network stacks", rawStackBatchSize)
 }
 
 // insertRawBatches 把一类流量样例按 batchSize 行一批写入 raw 库，空切片直接跳过。
@@ -181,21 +183,21 @@ func rebuildAPITree(ctx context.Context, deps Deps, p *Plan, result *Result, now
 	}
 	var cfg recognizer.Config
 	if err := defaults.Set(&cfg); err != nil {
-		result.Warnings = appendUnique(result.Warnings, fmt.Sprintf("初始化 API 识别配置失败，已跳过 API 树重建：%v", err))
+		result.Warnings = appendUnique(result.Warnings, translate.T("demo.warning.apitree-config-failed", map[string]any{"Err": err}))
 		return false
 	}
 	transports, skipped := collectAPITreeTransports(p.HTTP, now)
 	if len(transports) == 0 {
-		result.Warnings = appendUnique(result.Warnings, "最近 24 小时内没有可进入 API 树的演示流量，已跳过 API 树重建")
+		result.Warnings = appendUnique(result.Warnings, translate.T("demo.warning.apitree-no-traffic", nil))
 		return false
 	}
 	if skipped > 0 {
-		result.Warnings = appendUnique(result.Warnings, fmt.Sprintf("有 %d 条演示流量无法转换为 API 树输入，已跳过", skipped))
+		result.Warnings = appendUnique(result.Warnings, translate.T("demo.warning.apitree-convert-skipped", map[string]any{"Count": skipped}))
 	}
 	batch := apithttp.BatchOf(now)
 	tree, _, err := apithttp.LoadToTree(ctx, deps.Core, cfg.BatchSize)
 	if err != nil {
-		result.Warnings = appendUnique(result.Warnings, fmt.Sprintf("加载现有 API 树失败，已跳过 API 树重建：%v", err))
+		result.Warnings = appendUnique(result.Warnings, translate.T("demo.warning.apitree-load-failed", map[string]any{"Err": err}))
 		return false
 	}
 	if tree == nil {
@@ -209,25 +211,26 @@ func rebuildAPITree(ctx context.Context, deps Deps, p *Plan, result *Result, now
 	}
 	close(ch)
 	if err := tree.AppendTransports(ch, cfg.Similarity()); err != nil {
-		result.Warnings = appendUnique(result.Warnings, fmt.Sprintf("追加演示流量到 API 树失败，已跳过 API 树重建：%v", err))
+		result.Warnings = appendUnique(result.Warnings, translate.T("demo.warning.apitree-append-failed", map[string]any{"Err": err}))
 		return false
 	}
 	if err := tree.Merge(cfg.Similarity()); err != nil {
-		result.Warnings = appendUnique(result.Warnings, fmt.Sprintf("合并 API 树失败，已跳过 API 树重建：%v", err))
+		result.Warnings = appendUnique(result.Warnings, translate.T("demo.warning.apitree-merge-failed", map[string]any{"Err": err}))
 		return false
 	}
 	nodes, metas, err := tree.DumpHead(ctx, deps.Core, cfg.BatchSize)
 	if err != nil {
-		result.Warnings = appendUnique(result.Warnings, fmt.Sprintf("写回 API 树 head 失败，演示流量未进入接口树：%v", err))
+		result.Warnings = appendUnique(result.Warnings, translate.T("demo.warning.apitree-dump-failed", map[string]any{"Err": err}))
 		return false
 	}
 	if deps.Recognizer != nil {
 		deps.Recognizer.Replace(&recognizer.Snapshot{Tree: tree, Batch: batch})
 	}
-	if deps.Etcd != nil {
-		if err := recognizer.BroadcastSnapshotChange(ctx, deps.Etcd, batch); err != nil {
+	if deps.HotSync != nil {
+		// 平台级变更（API 树快照全局重建），租户留空
+		if err := deps.HotSync.Broadcast(ctx, hotsync.ScopeAPITree, "", recognizer.ChangeKey(batch), "demo-inject"); err != nil {
 			result.Warnings = appendUnique(result.Warnings,
-				fmt.Sprintf("广播 API 树快照变更失败，在线实例将在下个轮询周期自行加载：%v", err))
+				translate.T("demo.warning.apitree-broadcast-failed", map[string]any{"Err": err}))
 		}
 	}
 	if deps.Logger != nil {
@@ -287,20 +290,20 @@ func annotateAPI(ctx context.Context, deps Deps, p *Plan, result *Result, learne
 		return err
 	}
 	if matched == 0 {
-		result.Warnings = appendUnique(result.Warnings,
-			"本批演示流量未匹配到任何已学习的 API，API 聚合页暂无标签统计")
+		result.Warnings = appendUnique(result.Warnings, translate.T("demo.warning.api-no-match", nil))
 		return nil
 	}
 	tables := []string{"http_transports", "tag_summings", "dimension_summings"}
 	if errs := purgeRawTables(ctx, deps.Raw, p.Tenant, tables); len(errs) > 0 {
 		return errors.Join(errs...)
 	}
-	if err := insertRawBatches(ctx, deps.Raw, p.HTTP, "HTTP 传输（API 归属）", rawBatchSize); err != nil {
+	if err := insertRawBatches(ctx, deps.Raw, p.HTTP, "HTTP transports (with API attribution)", rawBatchSize); err != nil {
 		return err
 	}
 	if matched < len(p.HTTP) {
-		result.Warnings = appendUnique(result.Warnings, fmt.Sprintf(
-			"有 %d 条演示流量未匹配到已学习的 API（可能落在学习窗口之外），其 API 归属为空", len(p.HTTP)-matched))
+		result.Warnings = appendUnique(result.Warnings, translate.T("demo.warning.api-partial-match", map[string]any{
+			"Count": len(p.HTTP) - matched,
+		}))
 	}
 	return nil
 }

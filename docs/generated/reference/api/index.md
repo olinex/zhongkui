@@ -13,6 +13,9 @@
 - [`POST /api/v1/admin/capturer/delete`](./admin/post-admin-capturer-delete.md) — 删除抓包器 - 批量删除指定的抓包器配置（需要etcd中间件）
 - [`POST /api/v1/admin/capturer/list`](./admin/post-admin-capturer-list.md) — 抓包器列表查询 - 获取所有抓包器配置
 - [`POST /api/v1/admin/capturer/status/list`](./admin/post-admin-capturer-status-list.md) — 采集器运行状态列表 - 读取 etcd 中 reporter 代为写入的在线会话状态
+- [`POST /api/v1/admin/configsync/channel/list`](./admin/post-admin-configsync-channel-list.md) — 配置同步通道列表 - 返回各配置域的最新 revision、实例落后量与运行状态汇总
+- [`POST /api/v1/admin/configsync/event/list`](./admin/post-admin-configsync-event-list.md) — 配置同步事件列表 - 按配置域、租户、时间范围与来源分页查询变更审计事件
+- [`POST /api/v1/admin/configsync/resync`](./admin/post-admin-configsync-resync.md) — 配置同步手动重同步 - 向指定配置域发布全量信号，由各订阅进程各自读库收敛
 - [`POST /api/v1/admin/deps/list`](./admin/post-admin-deps-list.md) — 返回全部外部依赖（database / redis / etcd / s3 / mail / grpc / llm）的配置与连通状态
 - [`POST /api/v1/admin/enum/get`](./admin/post-admin-enum-get.md) — 前端获取枚举值（key/value）与可读 label 的唯一通道，值来源为 enum 注册表
 - [`POST /api/v1/admin/enum/list`](./admin/post-admin-enum-list.md) — 枚举全量类查询 - 按语言返回全部枚举类条目

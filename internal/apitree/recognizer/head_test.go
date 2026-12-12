@@ -66,7 +66,7 @@ func TestHeadSnapshotSurvivesHistoryExpiry(t *testing.T) {
 		So(err, ShouldBeNil)
 		ctx := context.Background()
 		engine := New(cfg)
-		learner := NewLearner(core, raw, logger, cfg, engine, client)
+		learner := NewLearner(core, raw, logger, cfg, engine, nil)
 
 		now := time.Now().UTC()
 		firstBatch := apithttp.BatchOf(now)

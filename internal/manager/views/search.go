@@ -1970,6 +1970,457 @@ func (s *CapturerListGetSearchIn) GetOptions() *utils.SearchOptions {
 	}
 }
 
+type occurredAtConfigSyncEventListGetOrderByItem int
+
+func (i *occurredAtConfigSyncEventListGetOrderByItem) GetName() string {
+	return "occurredAt"
+}
+
+func (i *occurredAtConfigSyncEventListGetOrderByItem) GetColumn() string {
+	return "occurred_at"
+}
+
+func (i *occurredAtConfigSyncEventListGetOrderByItem) GetOrder() string {
+	if *i == 1 {
+		return "ASC"
+	} else {
+		return "DESC"
+	}
+}
+
+type idConfigSyncEventListGetOrderByItem int
+
+func (i *idConfigSyncEventListGetOrderByItem) GetName() string {
+	return "id"
+}
+
+func (i *idConfigSyncEventListGetOrderByItem) GetColumn() string {
+	return "id"
+}
+
+func (i *idConfigSyncEventListGetOrderByItem) GetOrder() string {
+	if *i == 1 {
+		return "ASC"
+	} else {
+		return "DESC"
+	}
+}
+
+type ConfigSyncEventListGetOrderBy struct {
+	Name  string `mapstructure:"name" binding:"required,oneof=occurredAt id"`
+	Order int    `mapstructure:"order" binding:"oneof=1 -1"`
+}
+type occurredAtConfigSyncEventListGetFilterByItem struct {
+	Action string    `mapstructure:"action" binding:"required,oneof=eq neq lt lte gt gte"`
+	Value  time.Time `mapstructure:"value" binding:""`
+}
+
+func (i *occurredAtConfigSyncEventListGetFilterByItem) GetName() string {
+	return "occurredAt"
+}
+
+func (i *occurredAtConfigSyncEventListGetFilterByItem) GetColumn() string {
+	return "occurred_at"
+}
+
+func (i *occurredAtConfigSyncEventListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *occurredAtConfigSyncEventListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type scopeConfigSyncEventListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq neq"`
+	Value  string `mapstructure:"value" binding:""`
+}
+
+func (i *scopeConfigSyncEventListGetFilterByItem) GetName() string {
+	return "scope"
+}
+
+func (i *scopeConfigSyncEventListGetFilterByItem) GetColumn() string {
+	return "scope"
+}
+
+func (i *scopeConfigSyncEventListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *scopeConfigSyncEventListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type tenantConfigSyncEventListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq neq"`
+	Value  string `mapstructure:"value" binding:""`
+}
+
+func (i *tenantConfigSyncEventListGetFilterByItem) GetName() string {
+	return "tenant"
+}
+
+func (i *tenantConfigSyncEventListGetFilterByItem) GetColumn() string {
+	return "tenant_name"
+}
+
+func (i *tenantConfigSyncEventListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *tenantConfigSyncEventListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type sourceConfigSyncEventListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq neq ctn"`
+	Value  string `mapstructure:"value" binding:""`
+}
+
+func (i *sourceConfigSyncEventListGetFilterByItem) GetName() string {
+	return "source"
+}
+
+func (i *sourceConfigSyncEventListGetFilterByItem) GetColumn() string {
+	return "source"
+}
+
+func (i *sourceConfigSyncEventListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *sourceConfigSyncEventListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type roleConfigSyncEventListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq neq"`
+	Value  string `mapstructure:"value" binding:""`
+}
+
+func (i *roleConfigSyncEventListGetFilterByItem) GetName() string {
+	return "role"
+}
+
+func (i *roleConfigSyncEventListGetFilterByItem) GetColumn() string {
+	return "role"
+}
+
+func (i *roleConfigSyncEventListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *roleConfigSyncEventListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type reasonConfigSyncEventListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq neq ctn"`
+	Value  string `mapstructure:"value" binding:""`
+}
+
+func (i *reasonConfigSyncEventListGetFilterByItem) GetName() string {
+	return "reason"
+}
+
+func (i *reasonConfigSyncEventListGetFilterByItem) GetColumn() string {
+	return "reason"
+}
+
+func (i *reasonConfigSyncEventListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *reasonConfigSyncEventListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type changeKeyConfigSyncEventListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq neq ctn"`
+	Value  string `mapstructure:"value" binding:""`
+}
+
+func (i *changeKeyConfigSyncEventListGetFilterByItem) GetName() string {
+	return "changeKey"
+}
+
+func (i *changeKeyConfigSyncEventListGetFilterByItem) GetColumn() string {
+	return "change_key"
+}
+
+func (i *changeKeyConfigSyncEventListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *changeKeyConfigSyncEventListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type revisionConfigSyncEventListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq neq lt lte gt gte"`
+	Value  int64  `mapstructure:"value" binding:""`
+}
+
+func (i *revisionConfigSyncEventListGetFilterByItem) GetName() string {
+	return "revision"
+}
+
+func (i *revisionConfigSyncEventListGetFilterByItem) GetColumn() string {
+	return "revision"
+}
+
+func (i *revisionConfigSyncEventListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *revisionConfigSyncEventListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type ConfigSyncEventListGetFilterBy struct {
+	OccurredAt *occurredAtConfigSyncEventListGetFilterByItem `mapstructure:"occurredAt"`
+	Scope      *scopeConfigSyncEventListGetFilterByItem      `mapstructure:"scope"`
+	Tenant     *tenantConfigSyncEventListGetFilterByItem     `mapstructure:"tenant"`
+	Source     *sourceConfigSyncEventListGetFilterByItem     `mapstructure:"source"`
+	Role       *roleConfigSyncEventListGetFilterByItem       `mapstructure:"role"`
+	Reason     *reasonConfigSyncEventListGetFilterByItem     `mapstructure:"reason"`
+	ChangeKey  *changeKeyConfigSyncEventListGetFilterByItem  `mapstructure:"changeKey"`
+	Revision   *revisionConfigSyncEventListGetFilterByItem   `mapstructure:"revision"`
+}
+
+type ConfigSyncEventListGetSearchIn struct {
+	Pagination
+	Keyword  *utils.KeywordQuery             `mapstructure:"keyword"`
+	OrderBy  []ConfigSyncEventListGetOrderBy `mapstructure:"orderBy"`
+	FilterBy *ConfigSyncEventListGetFilterBy `mapstructure:"filterBy"`
+	Fields   []string                        `mapstructure:"fields"`
+}
+
+func (s *ConfigSyncEventListGetSearchIn) GetKeyword() *utils.KeywordQuery {
+	return s.Keyword
+}
+
+// KeywordFields 返回可参与关键词（多列 OR）检索的白名单列及每列允许的动作：
+// 取该列表支持包含匹配的 string 类型过滤字段，客户端只能在这些列与动作内组合，无法指定任意列检索。
+func (s *ConfigSyncEventListGetSearchIn) KeywordFields() []utils.KeywordField {
+	return []utils.KeywordField{
+		{Name: "source", Column: "source", Actions: []string{
+			"eq",
+			"neq",
+			"ctn",
+		}},
+		{Name: "reason", Column: "reason", Actions: []string{
+			"eq",
+			"neq",
+			"ctn",
+		}},
+		{Name: "changeKey", Column: "change_key", Actions: []string{
+			"eq",
+			"neq",
+			"ctn",
+		}},
+	}
+}
+
+func (s *ConfigSyncEventListGetSearchIn) GetOrderBy() []utils.OrderByItem {
+	items := make([]utils.OrderByItem, 0)
+	// 未显式指定排序时按 search.toml 声明的缺省排序依次追加（优先级由高到低）：
+	//   occurredAt（优先级 1，降序）
+	if len(s.OrderBy) == 0 {
+		occurredAtDefault := occurredAtConfigSyncEventListGetOrderByItem(-1)
+		items = append(items, &occurredAtDefault)
+		return items
+	}
+	for _, ord := range s.OrderBy {
+		switch ord.Name {
+		case "occurredAt":
+			item := occurredAtConfigSyncEventListGetOrderByItem(ord.Order)
+			items = append(items, &item)
+		case "id":
+			item := idConfigSyncEventListGetOrderByItem(ord.Order)
+			items = append(items, &item)
+		}
+	}
+	return items
+}
+
+func (s *ConfigSyncEventListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
+	items := make(map[string]utils.FilterByItem)
+	if s.FilterBy == nil {
+		return items
+	}
+	if s.FilterBy.OccurredAt != nil {
+		items["occurredAt"] = s.FilterBy.OccurredAt
+	}
+	if s.FilterBy.Scope != nil {
+		items["scope"] = s.FilterBy.Scope
+	}
+	if s.FilterBy.Tenant != nil {
+		items["tenant"] = s.FilterBy.Tenant
+	}
+	if s.FilterBy.Source != nil {
+		items["source"] = s.FilterBy.Source
+	}
+	if s.FilterBy.Role != nil {
+		items["role"] = s.FilterBy.Role
+	}
+	if s.FilterBy.Reason != nil {
+		items["reason"] = s.FilterBy.Reason
+	}
+	if s.FilterBy.ChangeKey != nil {
+		items["changeKey"] = s.FilterBy.ChangeKey
+	}
+	if s.FilterBy.Revision != nil {
+		items["revision"] = s.FilterBy.Revision
+	}
+	return items
+}
+
+func (s *ConfigSyncEventListGetSearchIn) GetFields() []string {
+	return s.Fields
+}
+
+func (s *ConfigSyncEventListGetSearchIn) ResolveSelectColumns() []string {
+	if len(s.Fields) == 0 {
+		return nil
+	}
+	columns := make([]string, 0, len(s.Fields))
+	seen := make(map[string]struct{}, len(s.Fields))
+	add := func(column string) {
+		if _, dup := seen[column]; dup {
+			return
+		}
+		seen[column] = struct{}{}
+		columns = append(columns, column)
+	}
+	for _, name := range s.Fields {
+		switch name {
+		case "id":
+			add("id")
+		case "scope":
+			add("scope")
+		case "tenant":
+			add("tenant_name")
+		case "changeKey":
+			add("change_key")
+		case "revision":
+			add("revision")
+		case "source":
+			add("source")
+		case "role":
+			add("role")
+		case "reason":
+			add("reason")
+		case "occurredAt":
+			add("occurred_at")
+		}
+	}
+	return columns
+}
+
+func (s *ConfigSyncEventListGetSearchIn) GetOptions() *utils.SearchOptions {
+	return &utils.SearchOptions{
+		OrderBy: []string{
+			"occurredAt",
+			"id",
+		},
+		FilterBy: []*utils.FilterByOption{
+			{
+				Name: "occurredAt",
+				Type: "time.Time",
+				Actions: []string{
+					"eq",
+					"neq",
+					"lt",
+					"lte",
+					"gt",
+					"gte",
+				},
+			},
+			{
+				Name: "scope",
+				Type: "string",
+				Actions: []string{
+					"eq",
+					"neq",
+				},
+			},
+			{
+				Name: "tenant",
+				Type: "string",
+				Actions: []string{
+					"eq",
+					"neq",
+				},
+			},
+			{
+				Name: "source",
+				Type: "string",
+				Actions: []string{
+					"eq",
+					"neq",
+					"ctn",
+				},
+			},
+			{
+				Name: "role",
+				Type: "string",
+				Actions: []string{
+					"eq",
+					"neq",
+				},
+			},
+			{
+				Name: "reason",
+				Type: "string",
+				Actions: []string{
+					"eq",
+					"neq",
+					"ctn",
+				},
+			},
+			{
+				Name: "changeKey",
+				Type: "string",
+				Actions: []string{
+					"eq",
+					"neq",
+					"ctn",
+				},
+			},
+			{
+				Name: "revision",
+				Type: "int64",
+				Actions: []string{
+					"eq",
+					"neq",
+					"lt",
+					"lte",
+					"gt",
+					"gte",
+				},
+			},
+		},
+		Fields: []string{
+			"id",
+			"scope",
+			"tenant",
+			"changeKey",
+			"revision",
+			"source",
+			"role",
+			"reason",
+			"occurredAt",
+		},
+		KeywordFields: []string{
+			"source",
+			"reason",
+			"changeKey",
+		},
+	}
+}
+
 type createdAtDatasourceListGetOrderByItem int
 
 func (i *createdAtDatasourceListGetOrderByItem) GetName() string {

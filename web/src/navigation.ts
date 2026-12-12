@@ -317,6 +317,12 @@ export const navigationGroups: NavGroup[] = [
         routeName: "Admin System Status",
         perm: Perm.admin.service.list,
       },
+      {
+        title: "navbar.admin.configSync",
+        icon: "mdi-transit-connection-variant",
+        routeName: "Admin Config Sync",
+        perm: Perm.admin.configSync.list,
+      },
     ],
   },
 ];

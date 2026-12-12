@@ -64,8 +64,10 @@ func newDemoDeps(ctx context.Context, i do.Injector, now time.Time) demo.Deps {
 		AI:       provider.MustInvokeAi(ctx, i),
 		// 识别器与 API 树重建共用：重建 head 后直接把新树替换进识别器快照
 		Recognizer: provider.MustInvokeApiRecognizer(i),
-		Logger:     provider.MustInvokeDefaultLogger(i),
-		Now:        now,
+		// 配置变更总线：重建 head 后广播 apitree 变更信号，通知在线实例加载新批次
+		HotSync: provider.MustInvokeHotSync(i),
+		Logger:  provider.MustInvokeDefaultLogger(i),
+		Now:     now,
 	}
 }
 
@@ -166,7 +168,7 @@ func printDemoNotes(skipped, warnings []string) {
 	if len(skipped) > 0 {
 		pterm.Warning.Println(translate.T("cli.demo.skipped-header", map[string]any{"Count": len(skipped)}))
 		for _, message := range skipped {
-			pterm.Warning.Println(translate.T("cli.demo.skipped-item", map[string]any{"Message": message}))
+			pterm.Warning.Println(translate.T("cli.demo.skipped-item", map[string]any{"Message": translate.T(message, nil)}))
 		}
 	}
 	if len(warnings) > 0 {

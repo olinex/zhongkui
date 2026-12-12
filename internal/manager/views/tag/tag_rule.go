@@ -1,8 +1,8 @@
 // 一致性设计（写路径）：
 //   - 任何规则写操作（创建/更新/删除/启停/回滚）都必须先通过规则校验；
-//   - DB 事务提交后，先本地失效引擎缓存（Engine.Invalidate），
-//     再通过 Engine.BroadcastChange 广播受影响分组的变更事件，
-//     各进程引擎监听到事件后失效对应分组缓存并按 DB 最新规则懒重编译。
+//   - DB 事务提交后，经统一配置变更总线发布受影响分组（tenant:model）的变更信号：
+//     本进程绑定标签规则域时先同步失效本地编译缓存，其他进程收到事件后同样失效，
+//     下次识别时按 DB 最新规则懒重编译。
 package tag
 
 import (
@@ -30,6 +30,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/hotsync"
 	"zhongkuisec.com/zhongkui/internal/pkg/s3"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 	"zhongkuisec.com/zhongkui/internal/pkg/sqlitevtab"
@@ -1256,18 +1257,22 @@ func buildTagRuleGroup(ctx *gin.Context, db *database.DB, candidate *tag.TagRule
 	return rules, nil
 }
 
-// notifyTagRuleChange 写路径后置动作：先本地失效引擎缓存保证本进程即时一致，
-// 再广播受影响分组的变更事件通知其他进程；广播失败仅记录告警，不阻断已提交的变更。
-// 缓存与广播均按当前请求租户隔离。
+// notifyTagRuleChange 写路径后置动作：经统一配置变更总线发布受影响分组的变更信号。
+// 本进程绑定标签规则域时，发布前由总线先同步收敛本地引擎缓存，保证本进程即时一致；
+// 其他进程订阅该信号后失效各自缓存。缓存与信号均按当前请求租户隔离，
+// 事件租户取该受影响租户（仅用于审计与面板过滤，事件键布局不变）。
+// 未注入总线（测试常无总线）时直接跳过；发布失败仅记录告警，不阻断已提交的变更。
 func notifyTagRuleChange(c *gin.Context, deps views.Deps, rule *tag.TagRule) {
 	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
 	}
-	engine := deps.TagRuleEngine
-	engine.Invalidate(tenant, rule.Model)
-	if err := engine.BroadcastChange(c, tenant, rule.Model); err != nil {
-		middlewares.GetLogger(c).Warnf(c, nil, "broadcast tag rule change failed, rule=%d, err=%v", rule.ID, err)
+	if deps.HotSync == nil {
+		return
+	}
+	changeKey := tagengine.ChangeKey(tenant, rule.Model)
+	if err := deps.HotSync.Publish(c, hotsync.ScopeTagRule, tenant, changeKey, "tagrule-change"); err != nil {
+		middlewares.GetLogger(c).Warnf(c, nil, "publish tag rule change failed, rule=%d, err=%v", rule.ID, err)
 	}
 }
 

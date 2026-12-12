@@ -74,8 +74,8 @@ pools := vtab.NewPools(store)                     // store 为可选的 S3 对�
 启动重载与热同步：
 
 - 启动期由 datasource.Reload(ctx, db, pools) 扫描 enabled=true 的数据源逐个注册；
-- 写路径（DatasourceCreate / Update / Delete / Enable / Disable）在 DB 提交后调用 datasource.BroadcastChange 向 etcd 广播 (Tenant, Name)；
-- 其他进程的 datasource.Watcher 收到事件后经 datasource.SyncOne 精准同步本地池 （记录不存在或停用则 Unregister），负载解析失败时回退全量 Reload。
+- 写路径（DatasourceCreate / Update / Delete / Enable / Disable）在 DB 提交后经统一配置变更总线 hotsync 的 Bus.Publish 发布 datasource 域的 (Tenant, Name) 精准键；
+- 其他进程的 datasource.Reconciler 收到事件后经 SyncOne 精准同步本地池 （记录不存在或停用则 Unregister），负载解析失败时回退全量 Reload。
 
 ## 五、管理端 datasource 视图的字段要求
 

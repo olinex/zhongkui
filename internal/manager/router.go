@@ -18,9 +18,8 @@
 // ## 路由装配
 //
 // RouteRegister 是装配入口，其顺序本身即隐含约束：先初始化租户缓存（core.Cache.SetDB 后
-// Load，使多租户隔离在首个请求前就绪），再经 datasourcepkg.Reload 依据已启用数据源恢复 SQLite
-// 虚拟表注册（保证重启后 rego sqlite.query 立即可查），随后从注入器取用视图层所需的静态依赖
-// （核心库与 raw 库 / etcd / S3 / ObjectCache / Pipeline / TagEngine / FeatureRegistry /
+// Load，使多租户隔离在首个请求前就绪），随后从注入器取用视图层所需的静态依赖
+// （核心库与 raw 库 / etcd / hotsync 配置变更总线 / S3 / ObjectCache / Pipeline / TagEngine /
 // MessagePool / AI 运行时等）与领域管理器（如健康管理器，由 provider 层装配），最后以三参数
 // 逐个调用子包的 RegisterRoutes：/api/v1 挂载点、静态依赖集合（views.Deps）与访问控制策略
 // （views.AccessControl）。三者分属传输层 / 业务依赖层 / 安全策略层，不合并为单一注册上下文，
@@ -92,7 +91,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/samber/do/v2"
 
-	datasourcepkg "zhongkuisec.com/zhongkui/internal/datasource"
 	"zhongkuisec.com/zhongkui/internal/manager/config"
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
@@ -110,6 +108,7 @@ func RouteRegister(ctx context.Context, i do.Injector) error {
 	viper := provider.MustInvokeViper(i)
 	kd := provider.MustInvokeKeyDerivation(i)
 	etcd := provider.MustInvokeEtcdClient(i)
+	hotSync := provider.MustInvokeHotSync(i)
 	coreDB := provider.MustInvokeCoreDatabase(i)
 	rawDB := provider.MustInvokeRawDatabase(i)
 	s3Client := provider.MustInvokeS3(i)
@@ -122,21 +121,15 @@ func RouteRegister(ctx context.Context, i do.Injector) error {
 		return errors.WithStack(err)
 	}
 
-	// 启动重载标签事件第三方数据源：扫描已启用数据源注册为 SQLite vtable，
-	// 使前端动态配置在重启后恢复注册状态（rego sqlite.query 立即可查）
+	// 启动期标签事件第三方数据源的注册不再在此执行：由统一配置变更总线（hotsync）
+	// 首轮 Resync 驱动 datasource.Reconciler 全量重载，避免入口分散的启动收敛。
 	sqliteVTabPools := provider.MustInvokeSQLiteVTabPools(i)
-	if err := datasourcepkg.Reload(ctx, coreDB, sqliteVTabPools); err != nil {
-		return errors.WithStack(err)
-	}
 
 	engine := provider.MustInvokeGin(i)
 	inspector := provider.MustInvokePipelineInspector(i)
 	pipelineClient := provider.MustInvokePipelineClient(i)
 	apiLogger := provider.MustInvokeApiLogger(i)
 	rbac := provider.MustInvokeRbac(i)
-	// RBAC 策略同步器的后台监听已在依赖注入装配期启动，此处仅取用实例注入中间件，
-	// 关闭阶段由容器统一调用其 Shutdown。
-	rbacSync := provider.MustInvokeRbacSync(i)
 	tagEngine := provider.MustInvokeTagEngine(i)
 	featureRegistry := provider.MustInvokeFeatureRegistry(i)
 	messagePool := provider.MustInvokeMessagePool(i)
@@ -254,13 +247,13 @@ func RouteRegister(ctx context.Context, i do.Injector) error {
 		PipelineInspector:  inspector,
 		PipelineClient:     pipelineClient,
 		Etcd:               etcd,
+		HotSync:            hotSync,
 		S3:                 s3Client,
 		Core:               views.NewDBDeps(coreDB),
 		Raw:                views.NewDBDeps(rawDB),
 		MessagePool:        messagePool,
 		SQLiteVTabPools:    sqliteVTabPools,
 		TagRuleEngine:      tagEngine,
-		RbacSync:           rbacSync,
 		Rbac:               rbac,
 		Config:             cfg,
 		Auth:               authenticator,

@@ -7,6 +7,7 @@ navbar:
     tenant: 租户
     capturer: 采集器
     systemStatus: 系统状态
+    configSync: 配置同步
     llmConfig: LLM 配置
   etl:
     self: 数据处理
@@ -152,6 +153,61 @@ model:
       live: 存活
       ready: 就绪
       started: 已启动
+  # 配置变更总线（统一配置同步）监控面板
+  hotSync:
+    name: 配置同步
+    summary:
+      title: 概览指标
+      channelCount: 通道数
+      healthyChannels: 健康通道
+      laggingInstances: 落后实例
+      events24h: 24h 变更
+    channel:
+      title: 配置通道
+      empty: 暂无配置通道数据
+    matrix:
+      title: 实例与配置域矩阵
+      empty: 暂无实例上报通道状态
+    event:
+      title: 变更事件时间线
+      empty: 暂无变更事件
+      allScope: 全部配置域
+      fullKey: 全量
+      tenantFilter: 租户筛选（留空不限）
+      platformTenant: 平台级
+    action:
+      resync: 立即全量重同步
+      viewEvents: 全部变更事件
+    notice:
+      resyncConfirm: 将向「{scope}」的全部订阅实例发布一次全量重同步信号，各实例会立即读库全量收敛，请确认影响范围。
+      noListPermissionTitle: 无查看权限
+      noListPermission: 当前账号没有「配置同步」面板的查看权限，请联系平台管理员申请权限。
+    field:
+      scope: 配置域
+      tenant: 租户
+      role: 订阅角色
+      instance: 实例
+      lastEventAt: 最近事件
+      lastResyncAt: 最近兜底
+      maxLag: 最大落后
+      laggingDegraded: 落后 / 降级实例
+      status: 状态
+      action: 操作
+      occurredAt: 发生时间
+      changeKey: 变更键
+      reason: 变更原因
+      source: 来源实例
+      revision: 版本号
+    option:
+      status:
+        healthy: 健康
+        lagging: 落后
+        degraded: 降级
+        none: 无实例
+      cell:
+        ok: 正常
+        lagging: 落后
+        degraded: 降级
   notificationTarget:
     name: 通知目标
     field:
@@ -1895,6 +1951,7 @@ title:
   tenantAdmin: 管理 - 租户
   capturerAdmin: 管理 - 采集器
   systemStatus: 管理 - 系统状态
+  configSync: 管理 - 配置同步
   llmConfigAdmin: 管理 - LLM 配置
   notification:
     channel: 通知渠道

@@ -21,7 +21,6 @@ import (
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
-	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
 	"zhongkuisec.com/zhongkui/internal/pkg/sqlitevtab/vtab"
 	"zhongkuisec.com/zhongkui/internal/pkg/testdb"
 )
@@ -41,11 +40,11 @@ func createDatasourceTestDB(t *testing.T) *database.DB {
 }
 
 // registerDatasourceTestRoutes 注册第三方数据源管理路由：静态依赖（核心库 / sqlite vtable 池
-// 持有者 / etcd 客户端）经 views.Bind 在注册期注入，与生产装配一致。etcd 显式 nil：
-// 测试环境无 etcd，写路径广播走 etcd.ErrChangeUnavailable 告警降级，不阻断已提交的变更。
+// 持有者）经 views.Bind 在注册期注入，与生产装配一致。配置变更总线显式零值（nil）：
+// 测试环境无 etcd 与总线，写路径发布变更信号时走 nil 保护告警降级，不阻断已提交的变更。
 func registerDatasourceTestRoutes(r *gin.Engine, db *database.DB, pools *vtab.Pools) {
 	group := r.Group("/datasource")
-	deps := views.Deps{Core: views.NewDBDeps(db), SQLiteVTabPools: pools, Etcd: (*etcd.EtcdClient)(nil)}
+	deps := views.Deps{Core: views.NewDBDeps(db), SQLiteVTabPools: pools}
 	group.POST("/types", DatasourceTypeConfigGet)
 	group.POST("/list", views.Bind(deps, DatasourceListGet))
 	group.POST("/create", views.Bind(deps, DatasourceCreate))

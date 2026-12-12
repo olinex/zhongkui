@@ -10,7 +10,6 @@ import (
 	"zhongkuisec.com/zhongkui/internal/models/tag"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
-	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 	"zhongkuisec.com/zhongkui/internal/pkg/s3"
 	"zhongkuisec.com/zhongkui/internal/pkg/sqlitevtab/vtab"
@@ -18,8 +17,8 @@ import (
 
 // Engine 基于 OPA 的标签识别引擎。
 // 规则按（Tenant, Model）分组加载并编译缓存，对结构体实例评估产出标签。
-// 引擎可选绑定 etcd 客户端：未绑定时仅提供本地识别与缓存失效能力；
-// 绑定时实现 runtime.Service，可启动协程监听规则变更并对外广播变更事件。
+// 引擎实现 hotsync.Reconciler（见 reconciler.go），只负责本地缓存收敛；
+// 规则变更的发布与订阅统一由配置变更总线承担，引擎自身不再监听 etcd。
 // Engine 并发安全，rego.PreparedEvalQuery 可并发评估。
 //
 // 第三方数据源采用按租户池（vtab.Pools）：各租户独立持有自己的
@@ -31,16 +30,12 @@ type Engine struct {
 	db *database.DB
 	// logger 日志记录器。
 	logger *logging.Logger
-	// client etcd 客户端（nil 时仅本地识别，不监听规则变更）。
-	client *etcd.EtcdClient
 	// pools 按租户隔离的第三方数据源池（nil 时不提供第三方数据源查询）。
 	pools *vtab.Pools
 	// s3Loader S3 加密对象读取器（nil 时不支持 crypto.reveal 读取 S3Crypto 字段）。
 	s3Loader S3ObjectLoader
 	// key: groupKey(string) → *compiledGroup
 	cache sync.Map
-	// watcher 规则变更监听器（etcd 通用层），nil 时 Start/Shutdown 直接跳过。
-	watcher *etcd.Watcher
 	// s3CryptoMaxBytes S3Crypto 字段正文读取上限（字节），超限报错。
 	s3CryptoMaxBytes int64
 }
@@ -55,19 +50,16 @@ func groupKey(tenant, model string) string {
 type EngineOption func(*Engine)
 
 // NewEngine 创建标签识别引擎，绑定 core 数据库读取规则。
-// 可选通过 variadic 选项注入第三方数据源按租户池（WithDatasourcePools）等。
-func NewEngine(db *database.DB, logger *logging.Logger, client *etcd.EtcdClient, opts ...EngineOption) *Engine {
+// 可选通过 variadic 选项注入第三方数据源按租户池（WithDatasourcePools）与
+// 敏感字段运行时（WithSensitiveRuntime）等。
+func NewEngine(db *database.DB, logger *logging.Logger, opts ...EngineOption) *Engine {
 	engine := &Engine{
 		db:     db,
 		logger: logger,
-		client: client,
 	}
 	for _, opt := range opts {
 		opt(engine)
 	}
-	// 构造规则变更监听器（handler 需访问 engine，故先建 engine 再建 watcher）；
-	// client 为 nil 也照常构造，Watcher.Start 内部会跳过监听。
-	engine.watcher = etcd.NewWatcher(client, ruleChangeKey, &ruleChangeHandler{e: engine}, logger)
 	return engine
 }
 

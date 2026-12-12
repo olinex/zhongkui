@@ -91,6 +91,10 @@ INSERT INTO rbac_policy_templates (target, action, scope) VALUES
     ('web:/api/v1/admin/capturer/delete', 'POST', 'system'),
     -- 管理接口：采集器运行状态
     ('web:/api/v1/admin/capturer/status/list', 'POST', 'system'),
+    -- 管理接口：配置同步面板（通道列表 / 审计事件 / 手动全量重同步，平台级只属于 system 角色）
+    ('web:/api/v1/admin/configsync/channel/list', 'POST', 'system'),
+    ('web:/api/v1/admin/configsync/event/list', 'POST', 'system'),
+    ('web:/api/v1/admin/configsync/resync', 'POST', 'system'),
     -- gRPC 接口层：Reporter 服务（采集端上报），object = grpc:{FullMethod} + action = INVOKE
     ('grpc:/reporter.v1.ReporterService/Watch', 'INVOKE', 'tenant'),
     ('grpc:/reporter.v1.ReporterService/Feedback', 'INVOKE', 'tenant'),
@@ -414,6 +418,9 @@ FROM (VALUES
     ('system', 'platform-ops', 'web:/api/v1/admin/capturer/delete', 'POST'),
     ('system', 'platform-ops', 'web:/api/v1/admin/capturer/list', 'POST'),
     ('system', 'platform-ops', 'web:/api/v1/admin/capturer/status/list', 'POST'),
+    ('system', 'platform-ops', 'web:/api/v1/admin/configsync/channel/list', 'POST'),
+    ('system', 'platform-ops', 'web:/api/v1/admin/configsync/event/list', 'POST'),
+    ('system', 'platform-ops', 'web:/api/v1/admin/configsync/resync', 'POST'),
     ('system', 'platform-ops', 'web:/api/v1/admin/deps/list', 'POST'),
     ('system', 'platform-ops', 'web:/api/v1/admin/llm/binding/:slot/set', 'POST'),
     ('system', 'platform-ops', 'web:/api/v1/admin/llm/binding/:slot/unbind', 'POST'),

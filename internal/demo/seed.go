@@ -2,7 +2,6 @@ package demo
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -10,6 +9,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/translate"
 )
 
 const (
@@ -17,18 +17,18 @@ const (
 	// 使上层 ctx 被取消时仍能完成清理。
 	rollbackTimeout = 30 * time.Second
 
-	// skipNoRBACEngine 未提供策略引擎时的跳过说明。
-	skipNoRBACEngine = "未提供 RBAC 引擎，已跳过成员关系与策略物化"
-	// skipNoEtcd 未提供 etcd 时的跳过说明。
-	skipNoEtcd = "未提供 etcd，已跳过采集器配置写入"
-	// skipNoAI AI 运行时未启用时的跳过说明。
-	skipNoAI = "AI 运行时未启用，已跳过知识库文档/会话/记忆"
-	// skipNoAPIRecognizer 未提供 API 识别器时的跳过说明。
-	skipNoAPIRecognizer = "未提供 API 识别器，已跳过流量 API 归属回填（API 维度标签统计为空）"
-	// skipAPIAnnotationNoLearning 本次未能重建 API 树时的跳过说明。
-	skipAPIAnnotationNoLearning = "本次未能重建 API 树，已跳过流量 API 归属回填（见上方告警）"
-	// warnNoRBACBroadcast 未提供 etcd 时的 RBAC 广播降级说明。
-	warnNoRBACBroadcast = "未提供 etcd，已跳过 RBAC 变更广播"
+	// skipNoRBACEngine 未提供策略引擎时的跳过说明键。
+	skipNoRBACEngine = "demo.skip.no-rbac-engine"
+	// skipNoEtcd 未提供 etcd 时的跳过说明键。
+	skipNoEtcd = "demo.skip.no-etcd"
+	// skipNoAI AI 运行时未启用时的跳过说明键。
+	skipNoAI = "demo.skip.no-ai"
+	// skipNoAPIRecognizer 未提供 API 识别器时的跳过说明键。
+	skipNoAPIRecognizer = "demo.skip.no-api-recognizer"
+	// skipAPIAnnotationNoLearning 本次未能重建 API 树时的跳过说明键。
+	skipAPIAnnotationNoLearning = "demo.skip.api-annotation-no-learning"
+	// warnNoRBACBroadcast 未提供配置变更总线时的 RBAC 广播降级说明键。
+	warnNoRBACBroadcast = "demo.warning.change-bus-missing"
 )
 
 // Seed 把一个演示租户及其全部演示数据写入 core 与 raw 库，并写入 etcd 采集器配置、
@@ -74,26 +74,26 @@ func Seed(ctx context.Context, deps Deps, p *Plan) (*Result, error) {
 	}
 
 	if err := writeRBAC(ctx, deps, p, seed, result); err != nil {
-		return abortSeed(ctx, deps, p.Tenant, err, "写入 RBAC 成员关系失败")
+		return abortSeed(ctx, deps, p.Tenant, err, "failed to write RBAC memberships")
 	}
 	if err := writeCapturerEtcd(ctx, deps, p, result); err != nil {
-		return abortSeed(ctx, deps, p.Tenant, err, "写入采集器 etcd 配置与状态失败")
+		return abortSeed(ctx, deps, p.Tenant, err, "failed to write capturer etcd config and state")
 	}
 	if err := writeRaw(ctx, deps.Raw, p); err != nil {
-		return abortSeed(ctx, deps, p.Tenant, err, "写入 raw 库流量样例失败")
+		return abortSeed(ctx, deps, p.Tenant, err, "failed to write raw traffic samples")
 	}
 	learned := rebuildAPITree(ctx, deps, p, result, now)
 	if err := annotateAPI(ctx, deps, p, result, learned); err != nil {
 		if ctx.Err() != nil {
-			return abortSeed(ctx, deps, p.Tenant, err, "回填演示流量的 API 归属时上下文被取消")
+			return abortSeed(ctx, deps, p.Tenant, err, "context canceled while backfilling API attribution of demo traffic")
 		}
-		return abortSeed(ctx, deps, p.Tenant, err, "回填演示流量的 API 归属失败")
+		return abortSeed(ctx, deps, p.Tenant, err, "failed to backfill API attribution of demo traffic")
 	}
 	if err := writeAI(ctx, deps, p, seed, result, now); err != nil {
 		if ctx.Err() != nil {
-			return abortSeed(ctx, deps, p.Tenant, err, "写入 AI 演示数据时上下文被取消")
+			return abortSeed(ctx, deps, p.Tenant, err, "context canceled while writing AI demo data")
 		}
-		result.Warnings = appendUnique(result.Warnings, fmt.Sprintf("AI 演示数据写入失败，已跳过剩余部分：%v", err))
+		result.Warnings = appendUnique(result.Warnings, translate.T("demo.warning.ai-write-failed", map[string]any{"Err": err}))
 	}
 	return result, nil
 }
@@ -181,7 +181,7 @@ func rollbackSeed(ctx context.Context, deps Deps, tenant string) error {
 		for _, purgeErr := range purgeRawTenant(rctx, deps.Raw, tenant) {
 			// ClickHouse 的删除是异步 mutation，失败时只记录告警，不阻断补偿流程。
 			if deps.Logger != nil {
-				deps.Logger.Ctx(rctx).Warnf("演示数据回滚：清理 raw 库失败：%v", purgeErr)
+				deps.Logger.Ctx(rctx).Warn(translate.T("demo.warning.rollback-raw-failed", map[string]any{"Err": purgeErr}))
 			}
 		}
 	}

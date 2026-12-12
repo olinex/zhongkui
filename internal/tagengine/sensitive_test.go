@@ -84,7 +84,7 @@ func newRevealEngine(t *testing.T, loader tagengine.S3ObjectLoader, maxBytes int
 		t.Fatal(err)
 	}
 	db := testdb.Core(t)
-	engine := tagengine.NewEngine(db, logger, nil, tagengine.WithSensitiveRuntime(loader, maxBytes))
+	engine := tagengine.NewEngine(db, logger, tagengine.WithSensitiveRuntime(loader, maxBytes))
 	return engine, db
 }
 
@@ -422,7 +422,7 @@ func TestRevealRuntimeMissing(t *testing.T) {
 		logger, err := logging.NewDefaultLogger()
 		So(err, ShouldBeNil)
 		db := testdb.Core(t)
-		engine := tagengine.NewEngine(db, logger, nil)
+		engine := tagengine.NewEngine(db, logger)
 		insertRevealRule(t, db, "no-runtime", `package zki
 
 tags contains "no-runtime" if {

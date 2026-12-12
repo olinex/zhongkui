@@ -1,8 +1,6 @@
 package provider
 
 import (
-	"context"
-
 	"github.com/casbin/casbin/v2"
 	"github.com/samber/do/v2"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -45,37 +43,29 @@ func MustInvokeRbac(i do.Injector) *casbin.SyncedEnforcer {
 }
 
 // newRbacSyncProvider 创建模块层 RBAC 策略同步器（rbac.Sync）provider。
-// 依赖方向为 provider → rbac.Sync →（enforcer / etcd / 日志）：
-// enforcer 用于全量重载，etcd 客户端用于广播与监听变更键（可为 nil，此时退化为兜底重载），
-// 日志记录重载结果与告警。装配完成即在容器生命周期上下文内启动后台监听，
-// 容器关闭时由 samber/do 调用其 Shutdown 统一取消并等待退出。
-func newRbacSyncProvider(lifecycleCtx context.Context) do.Provider[*rbac.Sync] {
+// 依赖方向为 provider → rbac.Sync →（enforcer / 日志）：enforcer 用于全量重载，
+// 日志记录重载结果与告警。同步器只作为统一配置变更总线（hotsync scope=rbac）的收敛器，
+// 变更信号的订阅、广播与周期兜底均由总线承担，故工厂内不启动任何后台协程。
+func newRbacSyncProvider() do.Provider[*rbac.Sync] {
 	return func(i do.Injector) (*rbac.Sync, error) {
 		if enforcer, err := InvokeRbac(i); err != nil {
-			return nil, errors.WithStack(err)
-		} else if client, err := InvokeEtcdClient(i); err != nil {
 			return nil, errors.WithStack(err)
 		} else if logger, err := InvokeApiLogger(i); err != nil {
 			return nil, errors.WithStack(err)
 		} else {
-			sync := rbac.New(enforcer, client, logger)
-			if err := sync.Start(lifecycleCtx); err != nil {
-				return nil, errors.WithStack(err)
-			}
-			return sync, nil
+			return rbac.New(enforcer, logger), nil
 		}
 	}
 }
 
 // NewRbacSync 返回 RBAC 策略同步器的依赖注入 provider 工厂。
-// lifecycleCtx 为进程生命周期上下文，同步器后台协程随其取消而退出。
-func NewRbacSync(lifecycleCtx context.Context) do.Provider[*rbac.Sync] {
-	return newRbacSyncProvider(lifecycleCtx)
+func NewRbacSync() do.Provider[*rbac.Sync] {
+	return newRbacSyncProvider()
 }
 
 // InjectRbacSync 将 RBAC 策略同步器 provider 注册到依赖注入容器。
-func InjectRbacSync(lifecycleCtx context.Context, i do.Injector) {
-	do.Provide(i, NewRbacSync(lifecycleCtx))
+func InjectRbacSync(i do.Injector) {
+	do.Provide(i, NewRbacSync())
 }
 
 // InvokeRbacSync 从依赖注入容器获取 RBAC 策略同步器实例。

@@ -445,6 +445,51 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 			}),
 		)
 
+		// ========== 配置同步面板接口 ==========
+		// 聚合统一配置变更总线的运行状态与审计事件，并提供手动全量重同步
+
+		// 通道列表 - 各配置域的最新 revision、实例落后量与运行状态
+		adminGroup.POST("/configsync/channel/list", views.Bind(deps, ConfigSyncChannelList))
+		// 通道列表元信息（仅输出，无请求体）
+		views.RegisterApi(adminGroup, "/configsync/channel/list", "配置同步通道列表 - 返回各配置域的最新 revision、实例落后量与运行状态汇总",
+			views.WithMethod(http.MethodPost, views.WithBodyOutput[ConfigSyncChannelListOut]()),
+			views.WithCapability(views.CapabilityMeta{
+				ID:        "platform.configsync.channel.list",
+				Domain:    "platform",
+				Intent:    "查看配置变更总线的通道订阅、落后量与健康状态",
+				Entities:  []string{"config_change_events"},
+				Access:    capability.AccessRead,
+				Invokable: true,
+			}),
+		)
+		// 事件列表 - 配置变更审计事件按时间倒序分页（标准搜索：过滤/排序/关键词/字段投影）
+		adminGroup.POST("/configsync/event/list", views.Bind(deps, ConfigSyncEventListGet))
+		// 事件列表元信息
+		views.RegisterListApi[*views.ConfigSyncEventListGetSearchIn, *ConfigSyncEventOut](adminGroup, "/configsync/event/list", "配置同步事件列表 - 按配置域、租户、时间范围与来源分页查询变更审计事件",
+			views.WithCapability(views.CapabilityMeta{
+				ID:        "platform.configsync.event.list",
+				Domain:    "platform",
+				Intent:    "查看配置变更事件时间线",
+				Entities:  []string{"config_change_events"},
+				Access:    capability.AccessRead,
+				Invokable: true,
+			}),
+		)
+		// 手动全量重同步 - 向指定配置域发布空 key 信号，由各订阅进程各自收敛
+		adminGroup.POST("/configsync/resync", views.Bind(deps, ConfigSyncResync))
+		// 手动全量重同步元信息
+		views.RegisterApi(adminGroup, "/configsync/resync", "配置同步手动重同步 - 向指定配置域发布全量信号，由各订阅进程各自读库收敛",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[ConfigSyncResyncIn](), views.WithBodyOutput[ConfigSyncResyncOut]()),
+			views.WithCapability(views.CapabilityMeta{
+				ID:        "platform.configsync.resync",
+				Domain:    "platform",
+				Intent:    "手动触发指定配置域的全量重同步",
+				Entities:  []string{"config_change_events"},
+				Access:    capability.AccessWrite,
+				Invokable: false,
+			}),
+		)
+
 		// ========== 依赖状态自省接口 ==========
 		// 返回全部外部依赖（database / redis / etcd / s3 / mail / grpc / llm）的配置与连通状态
 		adminGroup.POST("/deps/list", views.Bind(deps, DependencyListGet))

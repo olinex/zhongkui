@@ -8,7 +8,6 @@ import (
 
 	// 项目内部
 
-	"zhongkuisec.com/zhongkui/internal/ai/change"
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
@@ -202,7 +201,7 @@ func LlmBindingSet(c *gin.Context, deps views.Deps) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	afterConfigWrite(c, deps, change.ChangeKindBinding, string(slot))
+	afterConfigWrite(c, deps, configKindBinding, string(slot))
 	response.SimpleOK.AbortWithGinH(c)
 }
 
@@ -223,6 +222,6 @@ func LlmBindingUnbind(c *gin.Context, deps views.Deps) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	afterConfigWrite(c, deps, change.ChangeKindBinding, string(slot))
+	afterConfigWrite(c, deps, configKindBinding, string(slot))
 	response.SimpleOK.AbortWithGinH(c)
 }

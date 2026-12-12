@@ -1,9 +1,11 @@
 package cmd
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
+	"zhongkuisec.com/zhongkui/internal/pkg/translate"
 )
 
 // helpCmd 显示任意命令的帮助信息
@@ -38,7 +40,8 @@ var helpCmd = &cobra.Command{
 	Run: func(c *cobra.Command, args []string) {
 		cmd, _, e := c.Root().Find(args)
 		if cmd == nil || e != nil {
-			c.Printf("未知的帮助主题 %#q\n", args)
+			// 未知主题的提示走 i18n，主题参数按 %#q 格式化为带引号的参数列表
+			c.Printf("%s\n", translate.T("cli.help.unknown-topic", map[string]any{"Topic": fmt.Sprintf("%#q", args)}))
 			cobra.CheckErr(c.Root().Usage())
 		} else {
 			cmd.InitDefaultHelpFlag()    // 确保 help 标志可见

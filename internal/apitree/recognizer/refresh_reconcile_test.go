@@ -90,17 +90,17 @@ func waitUntil(t *testing.T, timeout time.Duration, condition func() bool) bool 
 	return condition()
 }
 
-// TestSnapshotRefresherBroadcastRefresh 运行期验证「学习完成广播 → worker 收到事件 →
-// 抢锁加载新批次 → 原子替换快照 → 新流量按新树识别」的完整链路。
-// 兜底轮询间隔刻意调大，保证新批次的加载只能由广播事件驱动。
-func TestSnapshotRefresherBroadcastRefresh(t *testing.T) {
-	Convey("广播后 worker 刷新快照", t, func() {
+// TestSnapshotRefresherReconcileRefresh 验证「变更信号 → Reconcile → 抢锁加载 →
+// 原子替换快照 → 新流量按新树识别」的完整链路。
+// 兜底周期刻意调大，保证新批次的加载只能由总线投递的精准收敛键驱动。
+func TestSnapshotRefresherReconcileRefresh(t *testing.T) {
+	Convey("收到快照变更信号后刷新快照", t, func() {
 		client := newEtcdTestClient(t)
 		isolateSnapshotPrefix(t, client)
 		core := testdb.Core(t)
 
 		cfg := runtimeTestConfig(t)
-		cfg.RefreshInterval = time.Hour // 仅保留启动时的一次对齐，后续只能由广播触发
+		cfg.RefreshInterval = time.Hour // 仅保留手动全量收敛，后续只能由精准变更键触发
 		cfg.LockJitter = 0
 		cfg.LockTTL = 5 * time.Second
 		cfg.BarrierTimeout = 5 * time.Second
@@ -109,8 +109,10 @@ func TestSnapshotRefresherBroadcastRefresh(t *testing.T) {
 		So(err, ShouldBeNil)
 		engine := New(cfg)
 		refresher := NewSnapshotRefresher(core, logger, cfg, engine, client)
+		// 入口以该间隔作为总线兜底周期，必须与识别域配置一致
+		So(refresher.ResyncInterval(), ShouldEqual, cfg.RefreshInterval)
 
-		// 初始批次：在启动前落库，启动时由兜底轮询的首轮对齐加载，作为广播前的基线
+		// 初始批次：在启动前落库，由空键全量收敛（总线首轮 Resync 同语义）加载为基线
 		firstAt := apithttp.BatchTime(apithttp.BatchOf(time.Now().UTC().Add(-2 * time.Hour)))
 		firstBatch := dumpTestTree(t, core, cfg, firstAt, "/users/123")
 
@@ -119,29 +121,33 @@ func TestSnapshotRefresherBroadcastRefresh(t *testing.T) {
 		started := make(chan error, 1)
 		go func() { started <- refresher.Start(ctx) }()
 
-		So(waitUntil(t, 10*time.Second, func() bool {
-			current := engine.Current()
-			return current != nil && current.Batch == firstBatch
-		}), ShouldBeTrue)
+		So(refresher.Reconcile(ctx, ""), ShouldBeNil)
+		So(engine.Current(), ShouldNotBeNil)
+		So(engine.Current().Batch, ShouldEqual, firstBatch)
 		result, err := engine.Match(HTTP1Input(newMatchedTransport("/users/123")))
 		So(err, ShouldBeNil)
 		So(result.Api, ShouldContainSubstring, "/users/123")
 		So(result.Batch, ShouldEqual, firstBatch)
 
-		// 新批次：写入后广播，worker 应经 watch 事件刷新并识别新 API
+		// 批次未推进时精准键幂等短路，不重复加载
+		So(refresher.Reconcile(ctx, ChangeKey(firstBatch)), ShouldBeNil)
+		So(engine.Current().Batch, ShouldEqual, firstBatch)
+
+		// 新批次：写入后以批次号为精准收敛键发布（总线事件的 key 语义），实例应加载并识别新 API
 		secondAt := apithttp.BatchTime(apithttp.BatchOf(time.Now().UTC().Add(-time.Hour)))
 		secondBatch := dumpTestTree(t, core, cfg, secondAt, "/orders/456")
 		So(secondBatch, ShouldNotEqual, firstBatch)
-		So(broadcastSnapshot(ctx, client, secondBatch), ShouldBeNil)
-		So(waitUntil(t, 10*time.Second, func() bool {
-			current := engine.Current()
-			return current != nil && current.Batch == secondBatch
-		}), ShouldBeTrue)
+		So(refresher.Reconcile(ctx, ChangeKey(secondBatch)), ShouldBeNil)
+		So(engine.Current().Batch, ShouldEqual, secondBatch)
 
 		orders, err := engine.Match(HTTP1Input(newMatchedTransport("/orders/456")))
 		So(err, ShouldBeNil)
 		So(orders.Api, ShouldContainSubstring, "/orders/456")
 		So(orders.Batch, ShouldEqual, secondBatch)
+
+		// 键无法解析时回退全量收敛：不返回错误且快照保持最新批次
+		So(refresher.Reconcile(ctx, "not-a-batch"), ShouldBeNil)
+		So(engine.Current().Batch, ShouldEqual, secondBatch)
 
 		// 取消后服务应干净退出
 		cancel()

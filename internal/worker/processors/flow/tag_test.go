@@ -28,7 +28,7 @@ func setupTagStage(t *testing.T) (*tagStage, *database.DB) {
 		t.Fatal(err)
 	}
 	db := testdb.Core(t)
-	engine := tagengine.NewEngine(db, logger, nil)
+	engine := tagengine.NewEngine(db, logger)
 	return &tagStage{engine: engine, logger: logger}, db
 }
 

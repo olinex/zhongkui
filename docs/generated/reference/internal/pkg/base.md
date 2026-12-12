@@ -6,6 +6,7 @@
 
 - [Constants](<#constants>)
 - [func Hostname\(\) string](<#Hostname>)
+- [func InstanceID\(\) string](<#InstanceID>)
 - [func ModulePath\(\) string](<#ModulePath>)
 - [func TenantScope\(tenantName string\) \[\]string](<#TenantScope>)
 - [type GlobalEnv](<#GlobalEnv>)
@@ -383,13 +384,22 @@ const ReporterGrpcName = "reporter"
 ```
 
 <a name="Hostname"></a>
-## func [Hostname](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/base/os.go#L6>)
+## func [Hostname](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/base/os.go#L9>)
 
 ```go
 func Hostname() string
 ```
 
 Hostname 返回本机主机名，获取失败则返回 "unknown"。
+
+<a name="InstanceID"></a>
+## func [InstanceID](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/base/os.go#L19>)
+
+```go
+func InstanceID() string
+```
+
+InstanceID 返回进程实例标识：主机名 \+ "\-" \+ 进程号。 同一主机上的多个进程据此唯一区分，并随进程退出自然失效； 服务目录、配置变更总线与健康上报等需要实例标识的场景统一使用该函数。
 
 <a name="ModulePath"></a>
 ## func [ModulePath](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/base/module.go#L23>)

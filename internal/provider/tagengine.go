@@ -19,8 +19,6 @@ func newTagEngineProvider() do.Provider[*tagengine.Engine] {
 			return nil, errors.WithStack(err)
 		} else if logger, err := InvokeDatabaseLogger(i); err != nil {
 			return nil, errors.WithStack(err)
-		} else if client, err := InvokeEtcdClient(i); err != nil {
-			return nil, errors.WithStack(err)
 		} else if pool, err := InvokeSQLiteVTabPools(i); err != nil {
 			return nil, errors.WithStack(err)
 		} else if viper, err := InvokeViper(i); err != nil {
@@ -34,13 +32,13 @@ func newTagEngineProvider() do.Provider[*tagengine.Engine] {
 			// 而非由 sqlitevtab 的 provider 反向注入，保持依赖方向为
 			// provider → tagengine → sqlitevtab。引擎求值时按租户
 			// 绑定对应池到求值 ctx，供 sqlite.query 查询裸名 vtable。
-			// 绑定 etcd 客户端：引擎作为 runtime.Service 可启动协程监听
-			// 规则变更并对外广播变更事件，保证多实例下缓存一致。
+			// 规则变更的订阅与发布由配置变更总线（hotsync）绑定本引擎的
+			// Reconcile 承担，引擎自身不再监听 etcd。
 			// 绑定敏感字段运行时：crypto.reveal 经 Zkcn 读取并解密 S3Crypto 正文。
 			loader := func(ctx context.Context, objectKey string, cryptoKey []byte) (io.ReadCloser, error) {
 				return s3.NewZkcn(s3Client, objectKey, cryptoKey, 0).Load(ctx)
 			}
-			return tagengine.NewEngine(db, logger, client,
+			return tagengine.NewEngine(db, logger,
 				tagengine.WithDatasourcePools(pool),
 				tagengine.WithSensitiveRuntime(loader, cfg.S3CryptoMaxBytes),
 			), nil

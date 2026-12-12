@@ -2,7 +2,6 @@ package health
 
 import (
 	"context"
-	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
@@ -109,7 +109,7 @@ func (s *Server) Start(ctx context.Context, logger *logging.Logger, serviceName 
 	}
 	s.serviceName = serviceName
 	s.pid = os.Getpid()
-	s.instanceID = fmt.Sprintf("%s-%d", s.host, s.pid)
+	s.instanceID = base.InstanceID()
 	s.startTime = time.Now()
 
 	if s.regClient != nil {

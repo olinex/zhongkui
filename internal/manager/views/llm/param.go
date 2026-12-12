@@ -12,7 +12,6 @@ import (
 
 	// 项目内部
 
-	"zhongkuisec.com/zhongkui/internal/ai/change"
 	"zhongkuisec.com/zhongkui/internal/manager/middlewares"
 	"zhongkuisec.com/zhongkui/internal/manager/response"
 	"zhongkuisec.com/zhongkui/internal/manager/views"
@@ -172,7 +171,7 @@ func LlmParamSet(c *gin.Context, deps views.Deps) {
 			return
 		}
 	}
-	afterConfigWrite(c, deps, change.ChangeKindParam, fmt.Sprintf("%d parameters", len(updates)))
+	afterConfigWrite(c, deps, configKindParam, fmt.Sprintf("%d parameters", len(updates)))
 	response.SimpleOK.AbortWithGinH(c)
 }
 
@@ -239,7 +238,7 @@ func LlmParamReset(c *gin.Context, deps views.Deps) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	afterConfigWrite(c, deps, change.ChangeKindParam, fmt.Sprintf("%d parameters", len(keys)))
+	afterConfigWrite(c, deps, configKindParam, fmt.Sprintf("%d parameters", len(keys)))
 	response.SimpleOK.AbortWithGinH(c)
 }
 

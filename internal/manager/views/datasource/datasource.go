@@ -19,6 +19,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/manager/views"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/hotsync"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 	"zhongkuisec.com/zhongkui/internal/pkg/sqlitevtab/vtab"
 	"zhongkuisec.com/zhongkui/internal/pkg/utils"
@@ -314,8 +315,8 @@ func DatasourceCreate(c *gin.Context, deps views.Deps) {
 	if !in.Enabled {
 		warnDatasourcePoolRollback(c, "unregister", in.Name, pools.Unregister(c, tenant, in.Name))
 	}
-	// 广播变更事件，通知 worker 等消费进程同步本地 vtable 池（best-effort）
-	broadcastDatasourceChange(c, deps, tenant, in.Name)
+	// 发布变更信号，通知其他进程经收敛器同步本地 vtable 池（best-effort）
+	publishDatasourceChange(c, deps, tenant, in.Name, "datasource-create")
 	response.SimpleOK.AbortWithGinH(c)
 }
 
@@ -452,8 +453,8 @@ func DatasourceUpdate(c *gin.Context, deps views.Deps) {
 	if !in.Enabled {
 		warnDatasourcePoolRollback(c, "unregister", instance.Name, pools.Unregister(c, tenant, instance.Name))
 	}
-	// 广播变更事件，通知 worker 等消费进程同步本地 vtable 池（best-effort）
-	broadcastDatasourceChange(c, deps, tenant, instance.Name)
+	// 发布变更信号，通知其他进程经收敛器同步本地 vtable 池（best-effort）
+	publishDatasourceChange(c, deps, tenant, instance.Name, "datasource-update")
 	response.SimpleOK.AbortWithGinH(c)
 }
 
@@ -500,8 +501,8 @@ func DatasourceBatchDelete(c *gin.Context, deps views.Deps) {
 					return errors.WithStack(err)
 				}
 			}
-			// 广播变更事件，通知 worker 等消费进程同步本地 vtable 池（best-effort）
-			broadcastDatasourceChange(c, deps, tenant, instance.Name)
+			// 发布变更信号，通知其他进程经收敛器同步本地 vtable 池（best-effort）
+			publishDatasourceChange(c, deps, tenant, instance.Name, "datasource-delete")
 			return nil
 		},
 	)
@@ -552,8 +553,8 @@ func DatasourceBatchSetEnabled(enabled bool) views.HandlerFunc {
 						warnDatasourcePoolRollback(c, "unregister", instance.Name, pools.Unregister(c, tenant, instance.Name))
 						return errors.WithStack(err)
 					}
-					// 广播变更事件，通知 worker 等消费进程同步本地 vtable 池（best-effort）
-					broadcastDatasourceChange(c, deps, tenant, instance.Name)
+					// 发布变更信号，通知其他进程经收敛器同步本地 vtable 池（best-effort）
+					publishDatasourceChange(c, deps, tenant, instance.Name, "datasource-enable")
 					return nil
 				}
 				// 停用：先落库再注销 vtable（best-effort，忽略未注册）
@@ -565,21 +566,28 @@ func DatasourceBatchSetEnabled(enabled bool) views.HandlerFunc {
 				if err := pools.Unregister(c, tenant, instance.Name); err != nil {
 					return errors.WithStack(err)
 				}
-				// 广播变更事件，通知 worker 等消费进程同步本地 vtable 池（best-effort）
-				broadcastDatasourceChange(c, deps, tenant, instance.Name)
+				// 发布变更信号，通知其他进程经收敛器同步本地 vtable 池（best-effort）
+				publishDatasourceChange(c, deps, tenant, instance.Name, "datasource-disable")
 				return nil
 			},
 		)
 	}
 }
 
-// broadcastDatasourceChange 写路径后置动作：广播数据源变更事件通知其他进程。
-// 本进程的本地池已在写路径收敛，广播仅服务跨进程热同步（worker 等消费进程的
-// Watcher 按 (Tenant, Name) 从 DB 重读并同步各自本地 vtable 池）；
-// 广播失败仅记录告警，不阻断已提交的数据源变更。
-func broadcastDatasourceChange(c *gin.Context, deps views.Deps, tenant, name string) {
-	if err := datasource.BroadcastChange(c, deps.Etcd, tenant, name); err != nil {
-		middlewares.GetLogger(c).Warnf(c, nil, "broadcast datasource change failed, name=%s, err=%v", name, err)
+// publishDatasourceChange 写路径后置动作：经统一配置变更总线发布数据源变更信号。
+// 本进程的本地池已在写路径收敛，信号仅服务跨进程热同步（其他进程的
+// datasource.Reconciler 按 (Tenant, Name) 从 DB 重读并同步各自本地 vtable 池）。
+// 事件租户取受影响租户（即本次请求租户），仅用于审计与面板过滤，事件键布局不变。
+// 发布失败或总线未装配（Deps.HotSync 为 nil）仅记录告警，不阻断已提交的数据源变更。
+func publishDatasourceChange(c *gin.Context, deps views.Deps, tenant, name, reason string) {
+	if deps.HotSync == nil {
+		middlewares.GetLogger(c).Warnf(c, nil,
+			"publish datasource change skipped (no hotsync bus), name=%s, reason=%s", name, reason)
+		return
+	}
+	if err := deps.HotSync.Publish(c, hotsync.ScopeDatasource, tenant, datasource.ChangeKey(tenant, name), reason); err != nil {
+		middlewares.GetLogger(c).Warnf(c, nil,
+			"publish datasource change failed, name=%s, reason=%s, err=%v", name, reason, err)
 	}
 }
 

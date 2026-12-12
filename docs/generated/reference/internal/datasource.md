@@ -4,27 +4,26 @@
 
 ## Index
 
-- [func BroadcastChange\(ctx context.Context, client \*etcd.EtcdClient, tenant, name string\) error](<#BroadcastChange>)
+- [func ChangeKey\(tenant, name string\) string](<#ChangeKey>)
 - [func Reload\(ctx context.Context, db \*gorm.DB, pools \*vtab.Pools\) error](<#Reload>)
 - [func SyncOne\(ctx context.Context, db \*gorm.DB, pools \*vtab.Pools, tenant, name string\) error](<#SyncOne>)
-- [type DatasourceChangeEvent](<#DatasourceChangeEvent>)
-- [type Watcher](<#Watcher>)
-  - [func NewWatcher\(db \*database.DB, pools \*vtab.Pools, client \*etcd.EtcdClient, logger \*logging.Logger\) \*Watcher](<#NewWatcher>)
-  - [func \(w \*Watcher\) Shutdown\(ctx context.Context\) error](<#Watcher.Shutdown>)
-  - [func \(w \*Watcher\) Start\(ctx context.Context\) error](<#Watcher.Start>)
+- [type Reconciler](<#Reconciler>)
+  - [func NewReconciler\(db \*gorm.DB, pools \*vtab.Pools, logger \*logging.Logger\) \*Reconciler](<#NewReconciler>)
+  - [func \(r \*Reconciler\) Name\(\) string](<#Reconciler.Name>)
+  - [func \(r \*Reconciler\) Reconcile\(ctx context.Context, key string\) error](<#Reconciler.Reconcile>)
 
 
-<a name="BroadcastChange"></a>
-## func [BroadcastChange](<https://gitee.com/olinex/zhongkui/blob/master/internal/datasource/notify.go#L35>)
+<a name="ChangeKey"></a>
+## func [ChangeKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/datasource/reconciler.go#L61>)
 
 ```go
-func BroadcastChange(ctx context.Context, client *etcd.EtcdClient, tenant, name string) error
+func ChangeKey(tenant, name string) string
 ```
 
-BroadcastChange 广播数据源变更事件。 每次数据源写路径（增删改/启停）在 DB 提交并向本地池收敛注册后调用， 通知各 worker 进程的 Watcher 同步对应数据源 vtable。 委托 etcd 通用广播层：JSON 序列化 \+ Put \+ 超时上限，失败返回错误但不影响 调用方；未绑定 etcd 客户端时返回 etcd.ErrChangeUnavailable。 注意：DB 提交先于 etcd 发布，保证收到通知的进程读到的必是新配置。
+ChangeKey 返回数据源变更的精准收敛键，形如 "tenant/name"。 写路径在 DB 提交后以该键发布变更信号，订阅端据此只收敛单个数据源， 避免全量重载的成本。
 
 <a name="Reload"></a>
-## func [Reload](<https://gitee.com/olinex/zhongkui/blob/master/internal/datasource/reload.go#L29>)
+## func [Reload](<https://gitee.com/olinex/zhongkui/blob/master/internal/datasource/reload.go#L31>)
 
 ```go
 func Reload(ctx context.Context, db *gorm.DB, pools *vtab.Pools) error
@@ -35,62 +34,48 @@ Reload 扫描全部已启用的第三方数据源并逐个注册到其租户的 
 本函数只注册当前库中启用的数据源，不清理进程重启/Down 期间已不存在的陈旧 vtable （存量注册身份在重新注册/注销时自然收敛）；若后续需要主动 diff 清理，可在此处扩展。
 
 <a name="SyncOne"></a>
-## func [SyncOne](<https://gitee.com/olinex/zhongkui/blob/master/internal/datasource/reload.go#L55>)
+## func [SyncOne](<https://gitee.com/olinex/zhongkui/blob/master/internal/datasource/reload.go#L57>)
 
 ```go
 func SyncOne(ctx context.Context, db *gorm.DB, pools *vtab.Pools, tenant, name string) error
 ```
 
-SyncOne 按租户 \+ 裸名从数据库重读单个数据源并收敛本地池： 记录存在且启用 → pools.Register 覆盖注册（配置解析/建连接失败返回错误）； 记录不存在或停用 → pools.Unregister 幂等注销。 供 worker 进程收到 etcd 数据源变更事件后精准同步单个数据源， 避免全量重载的成本，同时保证停用/删除条目即时从池中移除。
+SyncOne 按租户 \+ 裸名从数据库重读单个数据源并收敛本地池： 记录存在且启用 → pools.Register 覆盖注册（配置解析/建连接失败返回错误）； 记录不存在或停用 → pools.Unregister 幂等注销。 由 Reconciler 在收到总线精准变更信号时调用，避免全量重载的成本， 同时保证停用/删除条目即时从池中移除。
 
-<a name="DatasourceChangeEvent"></a>
-## type [DatasourceChangeEvent](<https://gitee.com/olinex/zhongkui/blob/master/internal/datasource/notify.go#L22-L27>)
+<a name="Reconciler"></a>
+## type [Reconciler](<https://gitee.com/olinex/zhongkui/blob/master/internal/datasource/reconciler.go#L20-L27>)
 
-DatasourceChangeEvent 数据源变更事件负载。 记录本次写路径影响的数据源身份（租户 \+ 裸名），供 Watcher 从 DB 重读 并收敛对应 vtable；解析失败时回退全量重载保证不遗漏。
-
-```go
-type DatasourceChangeEvent struct {
-    // Tenant 数据源所属租户
-    Tenant string `json:"tenant"`
-    // Name 数据源名称（租户内裸名 vtable）
-    Name string `json:"name"`
-}
-```
-
-<a name="Watcher"></a>
-## type [Watcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/datasource/watch.go#L21-L30>)
-
-Watcher 数据源变更监听器，实现 runtime.Service 生命周期。 监听 etcd 数据源变更键，收到事件后按 \(Tenant, Name\) 从 DB 重读并精准同步 本地池（SyncOne），使 worker 等消费进程在数据源增删改/启停后无需重启即可查询 最新 vtable；事件负载无法解析时回退全量重载保证不遗漏。 底层复用 etcd 通用 Watcher（断线自动重连、ctx 取消退出、单事件回调失败仅告警）， 未绑定 etcd 客户端时直接返回（无监听能力）。 启动前的存量数据源由 datasource.Reload 在进程启动路径加载。
+Reconciler 是数据源配置域在统一变更总线（internal/pkg/hotsync）上的本地收敛器， 实现 hotsync.Reconciler：收到 ScopeDatasource 的变更信号后从 core 库重读数据源， 收敛本进程内按租户隔离的 SQLite vtable 池。 本类型不再自行监听 etcd，也不承担广播职责——广播与订阅均由总线统一承载。
 
 ```go
-type Watcher struct {
+type Reconciler struct {
     // contains filtered or unexported fields
 }
 ```
 
-<a name="NewWatcher"></a>
-### func [NewWatcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/datasource/watch.go#L36>)
+<a name="NewReconciler"></a>
+### func [NewReconciler](<https://gitee.com/olinex/zhongkui/blob/master/internal/datasource/reconciler.go#L32>)
 
 ```go
-func NewWatcher(db *database.DB, pools *vtab.Pools, client *etcd.EtcdClient, logger *logging.Logger) *Watcher
+func NewReconciler(db *gorm.DB, pools *vtab.Pools, logger *logging.Logger) *Reconciler
 ```
 
-NewWatcher 创建数据源变更监听器。 依赖注入方向为 provider → datasource.Watcher：db 用于重读数据源配置， pools 用于收敛 vtable，client 用于监听 etcd 变更键（可为 nil，此时无监听能力）， logger 记录同步结果；变更处理逻辑由 datasourceChangeHandler 承担。
+NewReconciler 创建数据源配置域收敛器。 依赖注入方向为 provider → datasource.Reconciler：db 用于重读数据源配置， pools 用于收敛 vtable，logger 记录收敛告警。
 
-<a name="Watcher.Shutdown"></a>
-### func \(\*Watcher\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/datasource/watch.go#L61>)
+<a name="Reconciler.Name"></a>
+### func \(\*Reconciler\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/datasource/reconciler.go#L37>)
 
 ```go
-func (w *Watcher) Shutdown(ctx context.Context) error
+func (r *Reconciler) Name() string
 ```
 
-Shutdown 停止数据源变更监听。 由 runtime 编排器在 Start 返回后调用，实际停止依赖 Start 的 ctx 取消。
+Name 返回收敛器名称，用于总线日志与错误上下文标识。
 
-<a name="Watcher.Start"></a>
-### func \(\*Watcher\) [Start](<https://gitee.com/olinex/zhongkui/blob/master/internal/datasource/watch.go#L51>)
+<a name="Reconciler.Reconcile"></a>
+### func \(\*Reconciler\) [Reconcile](<https://gitee.com/olinex/zhongkui/blob/master/internal/datasource/reconciler.go#L46>)
 
 ```go
-func (w *Watcher) Start(ctx context.Context) error
+func (r *Reconciler) Reconcile(ctx context.Context, key string) error
 ```
 
-Start 阻塞运行数据源变更监听，直到 ctx 取消。实现 runtime.Service 生命周期。 未绑定 etcd 客户端（etcdWatcher 缺失）时直接返回（无监听能力）。
+Reconcile 收敛指定键的本地数据源池。 key 为空表示全量信号，扫描全部已启用数据源重新注册（Reload）； key 形如 "tenant/name" 表示精准信号，只重读并收敛该数据源（SyncOne， 记录不存在或已停用时幂等注销）；键无法解析时记录告警并回退全量重载， 保证任何异常信号都不会遗漏收敛。

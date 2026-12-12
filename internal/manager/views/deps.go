@@ -14,11 +14,11 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
 	"zhongkuisec.com/zhongkui/internal/pkg/health"
+	"zhongkuisec.com/zhongkui/internal/pkg/hotsync"
 	"zhongkuisec.com/zhongkui/internal/pkg/message"
 	"zhongkuisec.com/zhongkui/internal/pkg/pipeline"
 	"zhongkuisec.com/zhongkui/internal/pkg/s3"
 	"zhongkuisec.com/zhongkui/internal/pkg/sqlitevtab/vtab"
-	"zhongkuisec.com/zhongkui/internal/rbac"
 	"zhongkuisec.com/zhongkui/internal/tagengine"
 )
 
@@ -32,6 +32,9 @@ type Deps struct {
 	PipelineClient *pipeline.Client
 	// Etcd etcd 客户端（定时任务配置读写与广播）。
 	Etcd *etcd.EtcdClient
+	// HotSync 统一配置变更总线：写路径在 DB 提交后按其发布变更信号，
+	// 由各订阅进程的收敛器完成本地收敛（变更信号不携带配置内容）。
+	HotSync *hotsync.Bus
 	// S3 S3 客户端（明文查看：S3 body 对象读取）。
 	S3 *s3.S3Client
 	// Core 核心库（PostgreSQL）连接，经 DBDeps.Database 取请求作用域会话。
@@ -46,12 +49,10 @@ type Deps struct {
 	SQLiteVTabPools *vtab.Pools
 	// TagRuleEngine 标签规则引擎（写路径缓存失效与变更广播、dry-run 求值上下文）。
 	TagRuleEngine *tagengine.Engine
-	// RbacSync RBAC 策略同步器（管理端写路径提交后广播策略变更，nil 时跳过广播）。
-	RbacSync *rbac.Sync
 	// Rbac RBAC 策略引擎（进程级共享实例）：授权判定与成员关系 / 策略行读写的唯一入口。
-	// 策略全文常驻内存、由 RbacSync 在各副本间保持一致，属与请求无关的静态依赖，
-	// 故在此注入而不经 Gin 上下文传递——请求级事实（用户 / 租户 / 租户状态 / 日志器 /
-	// 本地化器）才走 middlewares.GetXxx(c)。
+	// 策略全文常驻内存、由配置变更总线的 rbac 域收敛器在各副本间保持一致，属与请求无关的
+	// 静态依赖，故在此注入而不经 Gin 上下文传递——请求级事实（用户 / 租户 / 租户状态 /
+	// 日志器 / 本地化器）才走 middlewares.GetXxx(c)。
 	Rbac *casbin.SyncedEnforcer
 	// Config 管理端配置实例（启动期解析、进程内只读）：处理器按需读取密码重置 TTL、
 	// 访问密钥数量上限等策略项，不必再经请求上下文取。

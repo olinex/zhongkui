@@ -36,7 +36,7 @@ func setupEngine(t *testing.T) (*tagengine.Engine, *database.DB) {
 	).Error; err != nil {
 		t.Fatalf("seed tenant-b tenant: %v", err)
 	}
-	return tagengine.NewEngine(db, logger, nil), db
+	return tagengine.NewEngine(db, logger), db
 }
 
 // insertRule 插入一条启用的识别规则。

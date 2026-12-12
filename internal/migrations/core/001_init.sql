@@ -249,6 +249,44 @@ COMMENT ON COLUMN access_key_tenants.updated_at IS 'the last update time of the 
 COMMENT ON COLUMN access_key_tenants.access_key_id IS 'the bound access key, cascade delete with the access key';
 COMMENT ON COLUMN access_key_tenants.tenant_name IS 'the only tenant where the access key takes effect';
 
+
+-- 配置变更审计事件（config_change_events）：tenant_name 为空字符串表示平台级变更，
+-- 非空表示该变更影响的租户（租户仅是事件的归属元数据，事件键仍为每 scope 单键）。
+-- 每次配置变更总线成功广播后 best-effort 写入一行，供「配置同步」面板展示事件时间线
+-- 与 24 小时变更计数；保留 30 天，由写入路径以低频惰性方式清理（不新增调度任务）。
+CREATE TABLE IF NOT EXISTS config_change_events (
+    id BIGSERIAL PRIMARY KEY,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    scope VARCHAR(64) NOT NULL,
+    tenant_name VARCHAR(32) NOT NULL DEFAULT '',
+    change_key VARCHAR(256) NOT NULL DEFAULT '',
+    revision BIGINT NOT NULL,
+    source VARCHAR(128) NOT NULL,
+    role VARCHAR(32) NOT NULL,
+    reason VARCHAR(128) NOT NULL DEFAULT '',
+    occurred_at TIMESTAMPTZ NOT NULL
+);
+
+-- 面板按「scope 等值 + 时间范围」倒序分页查询事件，故以 (scope, occurred_at DESC) 建索引；
+-- 不带 scope 的全量时间线查询走 occurred_at 前缀列即可，无需额外索引。
+CREATE INDEX IF NOT EXISTS idx_config_change_events_scope_time ON config_change_events (scope, occurred_at DESC);
+
+-- 按租户筛选时间线：面板以 tenant_name 等值过滤后倒序分页，缺索引会退化为全表扫描。
+CREATE INDEX IF NOT EXISTS idx_config_change_events_tenant_time ON config_change_events (tenant_name, occurred_at DESC);
+
+COMMENT ON COLUMN config_change_events.id IS 'the primary key of the config change event';
+COMMENT ON COLUMN config_change_events.created_at IS 'the creation time of the audit row';
+COMMENT ON COLUMN config_change_events.updated_at IS 'the last update time of the audit row, reserved for gorm base model';
+COMMENT ON COLUMN config_change_events.scope IS 'the config sync scope of the change: datasource, tagrule, rbac, apitree or ai';
+COMMENT ON COLUMN config_change_events.tenant_name IS 'the affected tenant of the change, blank means a platform level change';
+COMMENT ON COLUMN config_change_events.change_key IS 'the precise reconcile key of the change, empty means a full signal';
+COMMENT ON COLUMN config_change_events.revision IS 'the etcd revision of the change event key after the put succeeded';
+COMMENT ON COLUMN config_change_events.source IS 'the instance that published the change, in host-process form';
+COMMENT ON COLUMN config_change_events.role IS 'the process role of the publisher, such as web or worker';
+COMMENT ON COLUMN config_change_events.reason IS 'the reason of the change, used for audit and troubleshooting';
+COMMENT ON COLUMN config_change_events.occurred_at IS 'the time the change was published to etcd';
+
 CREATE TABLE IF NOT EXISTS rbac_policies (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -1520,6 +1558,9 @@ CREATE TABLE IF NOT EXISTS http_api_nodes_head_staging (LIKE http_api_nodes_head
 CREATE TABLE IF NOT EXISTS http_api_meta_head_staging (LIKE http_api_meta_head INCLUDING ALL);
 
 -- +goose Down
+-- 配置变更审计事件（无外键依赖，最先删除）。
+DROP TABLE IF EXISTS config_change_events;
+
 -- API 树 head 快照（创建于 Up 末尾，先于其它表删除）。
 DROP TABLE IF EXISTS http_api_nodes_head_staging;
 DROP TABLE IF EXISTS http_api_meta_head_staging;

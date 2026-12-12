@@ -55,7 +55,7 @@ func GenerateTenantName(now time.Time) string
 GenerateTenantName 依据时间生成演示租户名，形如 demo\-20261209\-1030，长度不超过 32。
 
 <a name="ListDemoTenants"></a>
-## func [ListDemoTenants](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/clean.go#L195>)
+## func [ListDemoTenants](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/clean.go#L197>)
 
 ```go
 func ListDemoTenants(ctx context.Context, core *database.DB) ([]string, error)
@@ -230,7 +230,7 @@ type ChannelPlan struct {
 ```
 
 <a name="CleanResult"></a>
-## type [CleanResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/deps.go#L57-L64>)
+## type [CleanResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/deps.go#L61-L68>)
 
 CleanResult 是演示数据清理结果，供后续清理阶段复用。
 
@@ -246,7 +246,7 @@ type CleanResult struct {
 ```
 
 <a name="Cleanup"></a>
-### func [Cleanup](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/clean.go#L143>)
+### func [Cleanup](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/clean.go#L145>)
 
 ```go
 func Cleanup(ctx context.Context, deps Deps, tenant string) (*CleanResult, error)
@@ -290,7 +290,7 @@ type DatasourcePlan struct {
 ```
 
 <a name="Deps"></a>
-## type [Deps](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/deps.go#L20-L38>)
+## type [Deps](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/deps.go#L21-L42>)
 
 Deps 是注入演示数据所需的外部依赖。
 
@@ -311,6 +311,9 @@ type Deps struct {
     // Recognizer API 识别器，可选：重建 API 树后为演示流量回填 API 归属
     // （api / api_id / 置信度 / 批次），使 API 聚合页能按 API 维度展示标签统计。
     Recognizer *recognizer.Recognizer
+    // HotSync 统一配置变更总线，可选：重建 API 树 head 后经其广播快照变更信号，
+    // 让在线实例低延迟加载新批次（nil 时跳过广播，在线实例仍由周期兜底对齐）。
+    HotSync *hotsync.Bus
     // Logger 日志记录器，可选：记录回滚与可选能力降级的告警。
     Logger *logging.Logger
     // Now 注入基准时间；零值时按 time.Now().UTC() 处理。
@@ -589,7 +592,7 @@ func (p *Plan) Validate() error
 Validate 校验计划的真实性与合法性约束。
 
 <a name="Residue"></a>
-## type [Residue](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/deps.go#L67-L74>)
+## type [Residue](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/deps.go#L71-L78>)
 
 Residue 描述清理后仍残留的数据，供审计阶段报告不一致。
 
@@ -599,13 +602,13 @@ type Residue struct {
     Table string
     // Count 残留行数。
     Count int
-    // Detail 残留说明（如租户名或定位条件）。
+    // Detail 残留说明（已本地化文本，如租户名或定位条件）。
     Detail string
 }
 ```
 
 <a name="Audit"></a>
-### func [Audit](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/audit.go#L51>)
+### func [Audit](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/audit.go#L52>)
 
 ```go
 func Audit(ctx context.Context, deps Deps, tenant string) ([]Residue, error)
@@ -629,7 +632,7 @@ Raw / Etcd 为 nil 时对应域直接跳过（不视为残留）；单个 raw �
 - error: core 连接缺失或 core 侧统计失败（此时无法判定是否干净）
 
 <a name="Result"></a>
-## type [Result](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/deps.go#L41-L54>)
+## type [Result](<https://gitee.com/olinex/zhongkui/blob/master/internal/demo/deps.go#L45-L58>)
 
 Result 是演示数据注入结果。
 

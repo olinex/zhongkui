@@ -12,7 +12,6 @@ import (
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/ai/agentkit"
 	"zhongkuisec.com/zhongkui/internal/ai/capability"
-	"zhongkuisec.com/zhongkui/internal/ai/change"
 	"zhongkuisec.com/zhongkui/internal/ai/config"
 	"zhongkuisec.com/zhongkui/internal/ai/knowledge"
 	"zhongkuisec.com/zhongkui/internal/ai/llmconfig"
@@ -26,11 +25,15 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
-	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
+	"zhongkuisec.com/zhongkui/internal/pkg/hotsync"
 	"zhongkuisec.com/zhongkui/internal/pkg/jsengine"
 	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 )
+
+// 编译期断言：Runtime 必须始终满足总线收敛器契约（Name + Reconcile）。
+// 该断言使接口签名变更在编译期暴露，而不必等到 web / worker 装配处才发现。
+var _ hotsync.Reconciler = (*Runtime)(nil)
 
 // RuntimeOption 是运行时的可选装配项，用于注入由 provider 统一管理的可选依赖；
 // 不传时运行时按原有能力装配，测试与无依赖场景无需构造这些组件。
@@ -72,14 +75,13 @@ func emptyState() *runtimeState {
 }
 
 // Runtime 是 AI 助手（RAG + Agent）的运行时装配层：以数据库模型注册表为唯一配置来源，
-// 持有一份原子快照（含已构建的客户端与 *Components），在配置变更（etcd 广播）时整体
-// 重建。快照重建失败时保留上一可用快照并记录英文错误，绝不 panic、也不以残缺能力降级。
+// 持有一份原子快照（含已构建的客户端与 *Components），在收到统一配置变更总线的
+// ScopeAI 信号时整体重建（实现 hotsync.Reconciler）。快照重建失败时保留上一可用快照
+// 并记录英文错误，绝不 panic、也不以残缺能力降级。
 type Runtime struct {
 	db      *database.DB                 // core 库句柄（读取模型注册表、档位绑定与参数覆盖）
 	store   *llmconfig.Store             // 配置读取器
-	client  *etcd.EtcdClient             // etcd 客户端（可为 nil，此时无变更监听能力）
 	logger  *logging.Logger              // 日志记录器
-	watcher *etcd.Watcher                // 变更监听器
 	current atomic.Pointer[runtimeState] // 当前装配态（原子替换）
 	// capabilities 是视图层声明的能力快照，仅供 api_invoke 白名单校验，不注入模型上下文。
 	capabilities atomic.Pointer[[]capability.Capability]
@@ -106,10 +108,11 @@ func (r *Runtime) capabilityItems() []capability.Capability {
 }
 
 // NewRuntime 构造运行时并完成首次装配：读取数据库配置、构建客户端与组件、建立维度
-// 强校验，并创建 etcd 变更监听器。首次装配失败（如 embedding 维度不一致、绑定模型
-// 端点信息不完整）返回错误，由启动路径中止启动；模型注册表为空时装配为未启用状态而
-// 不报错，服务可正常启动等待前端注册模型。
-func NewRuntime(ctx context.Context, db *database.DB, client *etcd.EtcdClient, logger *logging.Logger, options ...RuntimeOption) (*Runtime, error) {
+// 强校验。首次装配失败（如 embedding 维度不一致、绑定模型端点信息不完整）返回错误，
+// 由启动路径中止启动；模型注册表为空时装配为未启用状态而不报错，服务可正常启动
+// 等待前端注册模型。配置变更监听由统一配置变更总线（hotsync scope=ai）承担，
+// 运行时只提供 Reconcile 收敛能力，不再自建 etcd watcher。
+func NewRuntime(ctx context.Context, db *database.DB, logger *logging.Logger, options ...RuntimeOption) (*Runtime, error) {
 	applied := runtimeOptions{}
 	for _, option := range options {
 		if option != nil {
@@ -128,14 +131,13 @@ func NewRuntime(ctx context.Context, db *database.DB, client *etcd.EtcdClient, l
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	rt := &Runtime{db: db, store: store, client: client, logger: logger, checkpoints: checkpoints}
+	rt := &Runtime{db: db, store: store, logger: logger, checkpoints: checkpoints}
 	rt.swapState(emptyState())
 	st, err := rt.build(ctx)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
 	rt.swapState(st)
-	rt.watcher = change.NewWatcher(client, rt.Invalidate, logger)
 	return rt, nil
 }
 
@@ -214,11 +216,12 @@ func (r *Runtime) Embed() (embedding.Embedder, error) {
 	return st.embedder, nil
 }
 
-// Invalidate 重新读取数据库配置并整体替换当前装配态，供配置变更（etcd 广播）时调用。
-// 重建失败时保留上一可用快照并记录英文错误（不 panic、不残缺降级），同时向上返回错误
-// 供监听方记录告警。替换成功后关闭被替换掉的旧快照持有的 MCP 会话（避免重建次数增长导致
-// 连接泄漏）；关闭失败只记英文告警，不影响返回值。
-func (r *Runtime) Invalidate(ctx context.Context) error {
+// rebuild 重新读取数据库配置并整体替换当前装配态，是 ScopeAI 收敛的实际执行体。
+// 它不做「标记失效」——旧装配态不会被就地修改，而是以新快照原子替换，因此命名按行为取为
+// rebuild 而非 Invalidate。重建失败时保留上一可用快照并记录英文错误（不 panic、不残缺降级），
+// 同时向上返回错误供总线记录告警。替换成功后关闭被替换掉的旧快照持有的 MCP 会话（避免重建
+// 次数增长导致连接泄漏）；关闭失败只记英文告警，不影响返回值。
+func (r *Runtime) rebuild(ctx context.Context) error {
 	st, err := r.build(ctx)
 	if err != nil {
 		r.logger.Ctx(ctx).Errorf("ai: rebuild failed, keeping the previous snapshot: %v", err)
@@ -233,7 +236,7 @@ func (r *Runtime) Invalidate(ctx context.Context) error {
 }
 
 // swapState 原子替换当前装配态并返回被替换掉的旧装配态（首次替换时为 nil）。抽出它使
-// Invalidate / NewRuntime / Shutdown 复用同一替换点，并让同包单测无需数据库即可验证「替换后旧
+// rebuild / NewRuntime / Shutdown 复用同一替换点，并让同包单测无需数据库即可验证「替换后旧
 // 快照的连接被关闭」的生命周期语义。next 为 nil 时按 atomic.Pointer 的既有语义存入 nil，各读取
 // 方法对 nil 装配态已做零值安全处理。
 func (r *Runtime) swapState(next *runtimeState) *runtimeState {
@@ -245,19 +248,28 @@ func (r *Runtime) TestModel(ctx context.Context, cfg llm.ModelConfig) error {
 	return llminfra.TestModel(ctx, cfg)
 }
 
-// Start 阻塞运行配置变更监听，直到 ctx 取消（实现 runtime.Service 生命周期）。
-func (r *Runtime) Start(ctx context.Context) error {
-	if r.watcher == nil {
-		r.logger.Ctx(ctx).Info("ai change watch skipped: no etcd client")
-		return nil
-	}
-	return r.watcher.Start(ctx)
+// Name 返回收敛器名称，用于总线日志与状态上报标识。
+func (r *Runtime) Name() string {
+	return "ai"
 }
 
-// Shutdown 停止配置变更监听（实现 runtime.Service 生命周期，实际停止依赖 Start 的 ctx
-// 取消）；同时满足 samber/do 的 ShutdownerWithContext 约定，由注入器在关闭阶段调用。
-// 先关闭 TurnLoop 会话驱动（中止全部在途回合并等待终态落库），再关闭当前快照持有的 MCP
-// 会话（失败只记英文告警；CloseTools 幂等，故重复调用安全），最后关闭监听。
+// Reconcile 收敛本进程的 AI 运行时装配态，实现 hotsync.Reconciler。
+// 配置以数据库为唯一权威来源，任何信号均整体重建快照，故忽略 key。
+//
+// 参数:
+//   - ctx: 上下文
+//   - key: 总线下发的收敛键（本域无精准语义，忽略）
+//
+// 返回值:
+//   - error: 重建失败时返回错误（上一可用快照保持不变），由总线记录并按退避重试
+func (r *Runtime) Reconcile(ctx context.Context, _ string) error {
+	return r.rebuild(ctx)
+}
+
+// Shutdown 释放运行时持有的会话资源（同时满足 samber/do 的 ShutdownerWithContext 约定，
+// 由注入器在关闭阶段调用）。先关闭 TurnLoop 会话驱动（中止全部在途回合并等待终态落库），
+// 再关闭当前快照持有的 MCP 会话（失败只记英文告警；CloseTools 幂等，故重复调用安全）。
+// 配置变更监听已由统一配置变更总线承担，本方法不再负责监听退出。
 func (r *Runtime) Shutdown(ctx context.Context) error {
 	if turnsManager := r.Current().Turns; turnsManager != nil {
 		turnsManager.Shutdown(ctx)
@@ -267,11 +279,7 @@ func (r *Runtime) Shutdown(ctx context.Context) error {
 			r.logger.Ctx(ctx).Warnf("ai: closing the MCP sessions on shutdown failed: %v", err)
 		}
 	}
-	var err error
-	if r.watcher != nil {
-		err = r.watcher.Shutdown(ctx)
-	}
-	return errors.WithStack(err)
+	return nil
 }
 
 // build 依据数据库当前状态装配一份完整运行态：快照 → 已启用工具 → 各对话档位客户端 →

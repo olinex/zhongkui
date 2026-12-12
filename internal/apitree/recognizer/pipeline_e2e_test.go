@@ -68,7 +68,7 @@ func TestApiIdentificationEndToEnd(t *testing.T) {
 
 		// 2. 触发一次批次学习：加载上一批次树 → 追加窗口流量 → 写回目标批次
 		engine := New(cfg)
-		learner := NewLearner(core, raw, logger, cfg, engine, client)
+		learner := NewLearner(core, raw, logger, cfg, engine, nil)
 		So(learner.Learn(ctx, now), ShouldBeNil)
 
 		var nodeCount int64

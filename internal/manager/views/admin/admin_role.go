@@ -520,8 +520,9 @@ func RoleBatchDelete(c *gin.Context, deps views.Deps) {
 		},
 	)
 	// DB 已提交且本地已物化：广播通知其它副本重载策略，失败仅告警降级。
+	// 事件租户取受影响租户（本请求租户）。
 	if changed {
-		middlewares.BroadcastRbacChange(c, deps.RbacSync, "role-delete")
+		middlewares.BroadcastRbacChange(c, deps.HotSync, tenant, "role-delete")
 	}
 }
 
@@ -604,6 +605,6 @@ func addRolePermission(c *gin.Context, deps views.Deps, add bool) {
 	}
 
 	// DB 已提交且本地已物化：广播通知其它副本重载策略，失败仅告警降级。
-	middlewares.BroadcastRbacChange(c, deps.RbacSync, "role-permission")
+	middlewares.BroadcastRbacChange(c, deps.HotSync, tenant, "role-permission")
 	response.SimpleOK.AbortWithGinH(c)
 }

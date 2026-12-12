@@ -324,6 +324,9 @@ other = "pterm 调试已启用"
 [cli.root.process-exit]
 other = "zhongkui 服务进程已退出"
 
+[cli.help.unknown-topic]
+other = "未知的帮助主题 [[.Topic]]"
+
 [cli.clear.rolling-back]
 other = "正在回滚所有迁移..."
 
@@ -785,6 +788,93 @@ other = "AI 长期记忆"
 
 [cli.demo.count.periodic-plans]
 other = "周期计划"
+
+[demo.warning.change-bus-missing]
+other = "未配置配置变更总线，已跳过 RBAC 变更广播"
+
+[demo.warning.etcd-delete-failed]
+other = "删除 etcd 前缀 [[.Prefix]] 失败：[[.Err]]"
+
+[demo.warning.rbac-broadcast-failed]
+other = "广播 RBAC 变更失败：[[.Err]]"
+
+[demo.warning.raw-delete-failed]
+other = "删除 raw 表 [[.Table]] 中租户 [[.Tenant]] 的数据失败（mutation 同步等待，重试清理可收敛）：[[.Err]]"
+
+[demo.warning.ai-write-failed]
+other = "写入 AI 演示数据失败，已跳过其余部分：[[.Err]]"
+
+[demo.warning.rollback-raw-failed]
+other = "演示数据回滚：清理 raw 库失败：[[.Err]]"
+
+[demo.warning.notification-skipped]
+other = "[[.Count]] 条通知记录因 (event_type, event_id, target_id) 唯一约束冲突被跳过"
+
+[demo.warning.apitree-config-failed]
+other = "初始化 API 识别器配置失败，已跳过 API 树重建：[[.Err]]"
+
+[demo.warning.apitree-no-traffic]
+other = "最近 24 小时内没有可进入 API 树的演示流量，已跳过 API 树重建"
+
+[demo.warning.apitree-convert-skipped]
+other = "[[.Count]] 条演示流量无法转换为 API 树输入，已跳过"
+
+[demo.warning.apitree-load-failed]
+other = "加载现有 API 树失败，已跳过 API 树重建：[[.Err]]"
+
+[demo.warning.apitree-append-failed]
+other = "向 API 树追加演示流量失败，已跳过 API 树重建：[[.Err]]"
+
+[demo.warning.apitree-merge-failed]
+other = "合并 API 树失败，已跳过 API 树重建：[[.Err]]"
+
+[demo.warning.apitree-dump-failed]
+other = "写回 API 树 head 失败，演示流量未进入 API 树：[[.Err]]"
+
+[demo.warning.apitree-broadcast-failed]
+other = "广播 API 树快照变更失败，在线实例将在下次兜底周期加载：[[.Err]]"
+
+[demo.warning.api-no-match]
+other = "本批演示流量未命中任何已学习的 API，API 聚合页暂无标签统计"
+
+[demo.warning.api-partial-match]
+other = "[[.Count]] 条演示流量未命中已学习的 API（可能超出学习窗口），其 API 归属为空"
+
+[demo.skip.no-rbac-engine]
+other = "未提供策略引擎，已跳过成员关系与权限物化"
+
+[demo.skip.no-etcd]
+other = "未提供 etcd，已跳过采集器配置写入"
+
+[demo.skip.no-ai]
+other = "AI 运行时未启用，已跳过知识库文档/会话/记忆写入"
+
+[demo.skip.no-api-recognizer]
+other = "未提供 API 识别器，已跳过流量的 API 归属回填（API 维度标签统计将为空）"
+
+[demo.skip.api-annotation-no-learning]
+other = "本次未重建 API 树，已跳过流量的 API 归属回填（见上方告警）"
+
+[demo.audit.check.membership]
+other = "成员关系（g 行的归属租户）"
+
+[demo.audit.check.group-policy]
+other = "用户组权限行（p 行的物化租户）"
+
+[demo.audit.ptype-residue]
+other = "[[.Check]]：ptype = [[.Ptype]]，[[.Column]] = [[.Tenant]]"
+
+[demo.audit.raw-count-failed]
+other = "统计 raw 表 [[.Table]] 中租户 [[.Tenant]] 的残留行数失败，已跳过：[[.Err]]"
+
+[demo.audit.raw-residue]
+other = "tenant = [[.Tenant]]（清理语句已同步等待 mutation，残留说明删除未生效，可重试清理收敛）"
+
+[demo.audit.etcd-count-failed]
+other = "统计 etcd 前缀 [[.Prefix]] 的残留键数失败，已跳过：[[.Err]]"
+
+[demo.audit.etcd-residue]
+other = "前缀 [[.Prefix]] 仍有键（采集器配置与状态）"
 
 [cli.tls.key-created]
 other = "TLS 密钥文件 [[.Path]] 已创建"
@@ -2148,6 +2238,22 @@ other = "字符串"
 
 [enum.datasourceStruct.zset]
 other = "有序集合"
+
+# 配置变更域（枚举类 HotSyncScope，取自 hotsync.Scope 常量）
+[enum.HotSyncScope.datasource]
+other = "数据源"
+
+[enum.HotSyncScope.tagrule]
+other = "标签规则"
+
+[enum.HotSyncScope.rbac]
+other = "RBAC 策略"
+
+[enum.HotSyncScope.apitree]
+other = "API 树快照"
+
+[enum.HotSyncScope.ai]
+other = "AI 运行时"
 
 # 权限模板适用范围（枚举类 templateScope，取自 base.ScopeSystem / ScopeTenant）
 [enum.templateScope.system]

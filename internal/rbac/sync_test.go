@@ -5,7 +5,6 @@ import (
 	"context"
 	"strings"
 	"testing"
-	"time"
 
 	// 第三方
 	"github.com/casbin/casbin/v2"
@@ -15,7 +14,6 @@ import (
 
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
-	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 )
 
@@ -118,23 +116,16 @@ func newTestLogger(t *testing.T) *logging.Logger {
 	return logger
 }
 
-// TestNew 验证同步器构造：未绑定 etcd 客户端时不构造监听器并保留兜底间隔。
+// TestNew 验证同步器构造：只持有策略引擎与日志记录器，不再有任何监听依赖。
 func TestNew(t *testing.T) {
 	Convey("Test rbac.New", t, func() {
 		logger := newTestLogger(t)
 		enforcer := newTestEnforcer(&fakeAdapter{})
 
-		Convey("client 为 nil 时无监听器且使用默认兜底间隔", func() {
-			sync := New(enforcer, nil, logger)
-			So(sync.watcher, ShouldBeNil)
-			So(sync.fallbackPeriod, ShouldEqual, fallbackReloadInterval)
-			So(sync.enforcer, ShouldEqual, enforcer)
-		})
-
-		Convey("client 非 nil 时构造监听器", func() {
-			sync := New(enforcer, &etcd.EtcdClient{}, logger)
-			So(sync.watcher, ShouldNotBeNil)
-		})
+		sync := New(enforcer, logger)
+		So(sync.enforcer, ShouldEqual, enforcer)
+		So(sync.logger, ShouldEqual, logger)
+		So(sync.Name(), ShouldEqual, "rbac")
 	})
 }
 
@@ -144,7 +135,7 @@ func TestSyncReload(t *testing.T) {
 		logger := newTestLogger(t)
 		adapter := &fakeAdapter{}
 		enforcer := newTestEnforcer(adapter)
-		sync := New(enforcer, nil, logger)
+		sync := New(enforcer, logger)
 
 		rule := testPolicy()
 		ok, err := enforcer.HasPolicy(rule[1], rule[2], rule[3], rule[4])
@@ -160,100 +151,31 @@ func TestSyncReload(t *testing.T) {
 	})
 }
 
-// TestChangeHandlerReload 验证事件处理器在负载可解析与不可解析时都执行全量重载。
-func TestChangeHandlerReload(t *testing.T) {
-	Convey("Test changeHandler HandleChange", t, func() {
+// TestSyncReconcile 验证收敛语义：无论 key 为空（全量信号）还是携带精准键，
+// 都按「全量重载策略」处理，且重复收敛幂等。
+func TestSyncReconcile(t *testing.T) {
+	Convey("Test Sync Reconcile", t, func() {
 		logger := newTestLogger(t)
 		adapter := &fakeAdapter{}
 		enforcer := newTestEnforcer(adapter)
-		sync := New(enforcer, nil, logger)
-		handler := &changeHandler{sync: sync}
+		sync := New(enforcer, logger)
 
 		rule := testPolicy()
 		adapter.rules = append(adapter.rules, rule)
 
-		Convey("合法负载按事件原因重载", func() {
-			err := handler.HandleChange(context.Background(), []byte(`{"reason":"role-permission"}`))
-			So(err, ShouldBeNil)
-			ok, hasErr := enforcer.HasPolicy(rule[1], rule[2], rule[3], rule[4])
-			So(hasErr, ShouldBeNil)
-			So(ok, ShouldBeTrue)
-		})
-
-		Convey("非法负载回退全量重载且不报错", func() {
-			err := handler.HandleChange(context.Background(), []byte("not-json"))
-			So(err, ShouldBeNil)
-			ok, hasErr := enforcer.HasPolicy(rule[1], rule[2], rule[3], rule[4])
-			So(hasErr, ShouldBeNil)
-			So(ok, ShouldBeTrue)
-		})
-	})
-}
-
-// TestSyncFallbackLoop 验证未绑定 etcd 时 Start 启动的后台协程按兜底间隔周期重载，
-// 且 Shutdown 能取消并等待其退出。
-func TestSyncFallbackLoop(t *testing.T) {
-	Convey("Test Sync fallback loop", t, func() {
-		logger := newTestLogger(t)
-		adapter := &fakeAdapter{}
-		enforcer := newTestEnforcer(adapter)
-		sync := New(enforcer, nil, logger)
-		sync.fallbackPeriod = time.Millisecond
-
-		rule := testPolicy()
-		adapter.rules = append(adapter.rules, rule)
-
-		So(sync.Start(context.Background()), ShouldBeNil)
-		defer func() {
-			_ = sync.Shutdown(context.Background())
-		}()
-
-		deadline := time.After(10 * time.Second)
-		loaded := false
-		for !loaded {
-			select {
-			case <-deadline:
-				t.Fatal("fallback reload did not load policy in time")
-			case <-time.After(5 * time.Millisecond):
-			}
+		Convey("全量信号加载新增策略行", func() {
+			So(sync.Reconcile(context.Background(), ""), ShouldBeNil)
 			ok, err := enforcer.HasPolicy(rule[1], rule[2], rule[3], rule[4])
-			if err != nil {
-				t.Fatalf("HasPolicy failed: %v", err)
-			}
-			loaded = ok
-		}
-
-		So(sync.Shutdown(context.Background()), ShouldBeNil)
-	})
-}
-
-// TestSyncStartShutdown 验证 Start 幂等、未启动时 Shutdown 直接返回。
-func TestSyncStartShutdown(t *testing.T) {
-	Convey("Test Sync Start and Shutdown", t, func() {
-		logger := newTestLogger(t)
-
-		Convey("未启动时 Shutdown 直接返回 nil", func() {
-			sync := New(newTestEnforcer(&fakeAdapter{}), nil, logger)
-			So(sync.Shutdown(context.Background()), ShouldBeNil)
+			So(err, ShouldBeNil)
+			So(ok, ShouldBeTrue)
 		})
 
-		Convey("重复 Start 无副作用，Shutdown 可正常退出", func() {
-			sync := New(newTestEnforcer(&fakeAdapter{}), nil, logger)
-			sync.fallbackPeriod = time.Hour
-			So(sync.Start(context.Background()), ShouldBeNil)
-			So(sync.Start(context.Background()), ShouldBeNil)
-			So(sync.Shutdown(context.Background()), ShouldBeNil)
+		Convey("精准键同样按全量重载处理且幂等", func() {
+			So(sync.Reconcile(context.Background(), "any-key"), ShouldBeNil)
+			So(sync.Reconcile(context.Background(), "any-key"), ShouldBeNil)
+			ok, err := enforcer.HasPolicy(rule[1], rule[2], rule[3], rule[4])
+			So(err, ShouldBeNil)
+			So(ok, ShouldBeTrue)
 		})
-	})
-}
-
-// TestBroadcastWithoutClient 验证未绑定 etcd 客户端时广播快速失败并返回可识别错误。
-func TestBroadcastWithoutClient(t *testing.T) {
-	Convey("Test Sync Broadcast without etcd client", t, func() {
-		logger := newTestLogger(t)
-		sync := New(newTestEnforcer(&fakeAdapter{}), nil, logger)
-		err := sync.Broadcast(context.Background(), "test")
-		So(err, ShouldNotBeNil)
-		So(err, ShouldEqual, etcd.ErrChangeUnavailable)
 	})
 }

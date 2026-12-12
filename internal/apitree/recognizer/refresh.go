@@ -2,9 +2,9 @@ package recognizer
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"math/rand/v2"
+	"strconv"
 	"sync"
 	"time"
 
@@ -14,7 +14,6 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
-	"zhongkuisec.com/zhongkui/internal/pkg/errgroupx"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
@@ -22,18 +21,19 @@ import (
 
 // etcd 键布局（均以 etcd.WithPrefix("apitree/") 为根）：
 //
-//	http/snapshot-change                          快照变更事件，学习完成后发布新批次
 //	http/instances/<memberID>                     在线刷新实例注册（租约存活即在线）
 //	http/snapshot/<batch>/lock                    批次刷新锁，同一时刻仅持锁者加载
 //	http/snapshot/<batch>/refreshed/<memberID>    批次刷新完成标记
+//
+// 「快照已更新」这一事件不再由本包自建键广播：学习完成与演示数据注入经统一配置变更总线
+// （internal/pkg/hotsync，scope=apitree）发布，key 为新批次号；周期兜底同样由总线的
+// ResyncEvery 承担（见 ResyncInterval），本包只提供 Reconcile 收敛能力。
 //
 // snapshotPrefix 是 API 识别相关 etcd 键的根前缀。
 // 声明为变量而非常量，便于测试整体替换为隔离前缀，避免与真实运行实例互相干扰。
 var snapshotPrefix = "apitree/"
 
 const (
-	// snapshotChangeSuffix 是快照变更事件键相对根前缀的后缀
-	snapshotChangeSuffix = "http/snapshot-change"
 	// instanceKeyPrefix 是在线刷新实例注册键的共同前缀
 	instanceKeyPrefix = "http/instances/"
 	// lockKeyFormat 是批次刷新锁键的格式
@@ -46,22 +46,9 @@ const (
 	instanceTTLSeconds = 30
 )
 
-// SnapshotChangeEvent 是快照变更事件的负载。
-type SnapshotChangeEvent struct {
-	// Batch 新增的 API 树批次号
-	Batch uint32 `json:"batch"`
-	// PublishedAt 事件发布时间
-	PublishedAt time.Time `json:"publishedAt"`
-}
-
 // snapshotRoot 返回快照相关 etcd 键的根前缀。
 func snapshotRoot() string {
 	return etcd.WithPrefix(snapshotPrefix)
-}
-
-// snapshotChangeKey 返回快照变更事件键。
-func snapshotChangeKey() string {
-	return snapshotRoot() + snapshotChangeSuffix
 }
 
 // lockKey 返回指定批次的刷新锁键。
@@ -79,27 +66,20 @@ func refreshedPrefix(batch uint32) string {
 	return snapshotRoot() + fmt.Sprintf(refreshedPrefixFormat, batch)
 }
 
-// broadcastSnapshot 广播快照变更事件，通知所有实例加载新批次。
-// etcd 写入失败时返回错误，由调用方决定是否告警；快照一致性另有周期轮询兜底事件丢失。
-func broadcastSnapshot(ctx context.Context, client *etcd.EtcdClient, batch uint32) error {
-	return etcd.BroadcastChange(ctx, client, snapshotChangeKey(), &SnapshotChangeEvent{
-		Batch:       batch,
-		PublishedAt: time.Now().UTC(),
-	})
-}
-
-// BroadcastSnapshotChange 对外发布快照变更事件，供学习之外的写入方（如演示数据注入
-// 直接重建 head 树）通知在线实例重载；失败由调用方降级为告警（周期轮询仍会兜底）。
-func BroadcastSnapshotChange(ctx context.Context, client *etcd.EtcdClient, batch uint32) error {
-	return broadcastSnapshot(ctx, client, batch)
+// ChangeKey 返回 API 树快照域的精准收敛键，即新的批次号。
+// 学习完成或演示数据重建 head 后，写路径以该键发布变更信号，
+// 订阅端据此只加载指定批次，避免无谓的全量对齐。
+func ChangeKey(batch uint32) string {
+	return strconv.FormatUint(uint64(batch), 10)
 }
 
 // SnapshotRefresher 把数据库中的最新 API 树同步到本实例的内存快照。
 //
-// 触发路径有两条：学习完成后的 etcd 事件广播（低延迟）与周期兜底轮询（事件丢失兜底）。
-// 为避免所有实例同时从数据库全量加载，加载受分布式锁保护——同一时刻只有持锁实例
-// 执行加载；每个实例加载完成后写入完成标记，全部在线实例完成标记齐备后锁才被移除。
-// 持锁实例崩溃时锁键随租约 TTL 自动失效，等待方观察到删除事件后重新抢锁。
+// 触发路径有两条：统一配置变更总线的 apitree 事件（低延迟，key 为批次号）与
+// 总线的周期兜底 Resync（事件丢失兜底）。为避免所有实例同时从数据库全量加载，
+// 加载受分布式锁保护——同一时刻只有持锁实例执行加载；每个实例加载完成后写入完成标记，
+// 全部在线实例完成标记齐备后锁才被移除。持锁实例崩溃时锁键随租约 TTL 自动失效，
+// 等待方观察到删除事件后重新抢锁。
 type SnapshotRefresher struct {
 	// core core 库（PostgreSQL），加载 head 快照表
 	core *database.DB
@@ -113,9 +93,7 @@ type SnapshotRefresher struct {
 	client *etcd.EtcdClient
 	// memberID 本实例唯一标识，用于实例注册与完成标记
 	memberID string
-	// watcher 快照变更事件监听器；仅测试注入「watch 不可用」场景时为 nil
-	watcher *etcd.Watcher
-	// mu 串行化本实例内的刷新流程（广播与兜底轮询可能同时触发）
+	// mu 串行化本实例内的刷新流程（事件收敛与周期兜底可能同时触发）
 	mu sync.Mutex
 }
 
@@ -128,7 +106,7 @@ func NewSnapshotRefresher(
 	recognizer *Recognizer,
 	client *etcd.EtcdClient,
 ) *SnapshotRefresher {
-	refresher := &SnapshotRefresher{
+	return &SnapshotRefresher{
 		core:       db,
 		logger:     logger,
 		cfg:        cfg,
@@ -136,8 +114,6 @@ func NewSnapshotRefresher(
 		client:     client,
 		memberID:   newMemberID(),
 	}
-	refresher.watcher = etcd.NewWatcher(client, snapshotChangeKey(), &snapshotChangeHandler{r: refresher}, logger)
-	return refresher
 }
 
 // newMemberID 生成实例标识：主机名 + 随机后缀，避免同机多进程冲突。
@@ -156,54 +132,45 @@ func (r *SnapshotRefresher) Name() string {
 }
 
 // Start 阻塞运行快照同步，直到 ctx 取消。实现 runtime.Service 生命周期。
-// 先注册在线实例，再并行运行租约心跳、变更监听与兜底轮询；
-// 兜底轮询只应对事件丢失，不承担 etcd 不可用时的降级。
+// 只负责在线实例注册与租约续约：注册后本实例计入批次刷新完成屏障的在线实例数，
+// 进程退出（ctx 取消）时租约随之撤销，实例键与可能持有的锁键尽快失效。
+// 快照收敛的触发统一由配置变更总线承担（事件 → Reconcile，周期兜底 → ResyncEvery），
+// 本方法不再自建 watch 与轮询循环。
 func (r *SnapshotRefresher) Start(ctx context.Context) error {
 	leaseID, err := r.registerInstance(ctx)
 	if err != nil {
 		return err
 	}
 	defer r.revokeLease(leaseID)
-
-	wg, ctx := errgroupx.WithContext(ctx)
-	wg.GoNamed("keepalive", func() error {
-		return r.keepAlive(ctx, leaseID)
-	})
-	if r.watcher != nil {
-		wg.GoNamed("watch", func() error {
-			return r.watcher.Start(ctx)
-		})
-	}
-	wg.GoNamed("poll", func() error {
-		return r.pollLoop(ctx)
-	})
-	return wg.Wait()
+	return r.keepAlive(ctx, leaseID)
 }
 
-// Shutdown 停止快照同步，实际停止依赖 Start 的 ctx 取消。
-func (r *SnapshotRefresher) Shutdown(ctx context.Context) error {
-	if r.watcher == nil {
-		return nil
-	}
-	return r.watcher.Shutdown(ctx)
+// Shutdown 停止快照同步。实例租约已随 Start 返回而撤销，本方法不持有独立资源；
+// 保留实现以满足 runtime.Service 生命周期契约。
+func (r *SnapshotRefresher) Shutdown(context.Context) error {
+	return nil
 }
 
-// snapshotChangeHandler 快照变更事件处理器，实现 etcd.ChangeHandler。
-type snapshotChangeHandler struct {
-	// r 所属的快照刷新器
-	r *SnapshotRefresher
+// Reconcile 收敛指定批次的本地快照，实现 hotsync.Reconciler。
+// key 为空表示全量信号，对齐 head 的最新批次（refreshLatest）；
+// key 为批次号时只加载该批次（refreshBatch，分布式锁与完成屏障保证同一时刻单实例加载）；
+// 键无法解析时记录告警并回退全量对齐，保证任何异常信号都不会遗漏收敛。
+func (r *SnapshotRefresher) Reconcile(ctx context.Context, key string) error {
+	if key == "" {
+		return r.refreshLatest(ctx)
+	}
+	batch, err := strconv.ParseUint(key, 10, 32)
+	if err != nil {
+		r.logger.Ctx(ctx).Warnf("apitree reconcile key %q unparsable, fallback to refresh latest: %v", key, err)
+		return r.refreshLatest(ctx)
+	}
+	return r.refreshBatch(ctx, uint32(batch))
 }
 
-// HandleChange 处理单条快照变更事件负载。
-func (h *snapshotChangeHandler) HandleChange(ctx context.Context, value []byte) error {
-	event := &SnapshotChangeEvent{}
-	if err := json.Unmarshal(value, event); err != nil {
-		return errors.WithStack(err)
-	}
-	if event.Batch == 0 {
-		return errors.New("apitree snapshot change event misses batch")
-	}
-	return h.r.refreshBatch(ctx, event.Batch)
+// ResyncInterval 返回快照域的周期兜底间隔，供入口以 hotsync.WithResyncEvery 覆盖
+// 总线默认兜底周期：对齐成本（锁竞争 + 全量加载）由本域配置决定而非总线默认值。
+func (r *SnapshotRefresher) ResyncInterval() time.Duration {
+	return r.cfg.RefreshInterval
 }
 
 // registerInstance 以租约注册本实例，租约存活期间视为在线。
@@ -246,25 +213,6 @@ func (r *SnapshotRefresher) revokeLease(leaseID clientv3.LeaseID) {
 	defer cancel()
 	if _, err := r.client.Revoke(ctx, leaseID); err != nil {
 		r.logger.Warnf("apitree snapshot refresher: revoke lease failed, err=%v", err)
-	}
-}
-
-// pollLoop 按兜底间隔对齐最新批次，覆盖事件丢失或进程重启后的场景。
-func (r *SnapshotRefresher) pollLoop(ctx context.Context) error {
-	if err := r.refreshLatest(ctx); err != nil {
-		r.logger.Ctx(ctx).Warnf("apitree snapshot refresher: initial refresh failed, err=%v", err)
-	}
-	ticker := time.NewTicker(r.cfg.RefreshInterval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
-			if err := r.refreshLatest(ctx); err != nil {
-				r.logger.Ctx(ctx).Warnf("apitree snapshot refresher: refresh latest batch failed, err=%v", err)
-			}
-		}
 	}
 }
 

@@ -10,7 +10,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errgroupx"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
-	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
+	"zhongkuisec.com/zhongkui/internal/pkg/hotsync"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 )
 
@@ -29,7 +29,7 @@ type windowSource interface {
 // Learner 按小时批次学习 API 树。
 // 一次学习完成：加载 head 快照树 → 依次追加该窗口内的
 // HTTP/1.x 与 HTTP/2 流量 → 合并归纳 → 原子替换 head 并追加历史批次 →
-// 刷新本实例快照 → 广播快照变更事件。
+// 刷新本实例快照 → 经统一配置变更总线发布快照变更信号。
 // Learner 只应由 etcd 选主成功的调度器实例调用，保证树数据单写。
 type Learner struct {
 	// core core 库（PostgreSQL），读写 API 树 head 快照（http_api_*_head）
@@ -43,18 +43,19 @@ type Learner struct {
 	cfg *Config
 	// recognizer 本实例的识别器，学习完成后立即用新树刷新
 	recognizer *Recognizer
-	// client etcd 客户端，用于广播快照变更；nil 时跳过广播（由周期轮询兜底）
-	client *etcd.EtcdClient
+	// bus 统一配置变更总线，用于发布快照变更信号；nil 时跳过发布（由周期兜底收敛）
+	bus *hotsync.Bus
 }
 
 // NewLearner 创建 API 树学习器。
-// core 为 head 快照所在库（PostgreSQL），raw 为流量与历史批次所在库（ClickHouse）。
+// core 为 head 快照所在库（PostgreSQL），raw 为流量与历史批次所在库（ClickHouse）；
+// bus 为统一配置变更总线，学习完成后经其发布 apitree 变更信号。
 func NewLearner(
 	core, raw *database.DB,
 	logger *logging.Logger,
 	cfg *Config,
 	recognizer *Recognizer,
-	client *etcd.EtcdClient,
+	bus *hotsync.Bus,
 ) *Learner {
 	return &Learner{
 		core:       core,
@@ -62,7 +63,7 @@ func NewLearner(
 		logger:     logger,
 		cfg:        cfg,
 		recognizer: recognizer,
-		client:     client,
+		bus:        bus,
 	}
 }
 
@@ -120,7 +121,7 @@ func (l *Learner) Learn(ctx context.Context, triggerAt time.Time) error {
 			l.logger.Ctx(ctx).Warnf("apitree learn: dump history batch %d failed, err=%v", target, err)
 		}
 	}
-	// 本实例立即切换到新树，其它实例依赖广播或兜底轮询
+	// 本实例立即切换到新树，其它实例依赖变更信号或周期兜底
 	l.recognizer.Replace(&Snapshot{Tree: tree, Batch: target})
 	l.broadcast(ctx, target)
 	l.logger.Ctx(ctx).Infof(
@@ -288,10 +289,15 @@ func readWindowRows[T any](
 	return total, nil
 }
 
-// broadcast 广播快照变更事件，通知其它实例尽快加载新批次。
-// 广播失败只记录告警：各实例仍可经周期兜底轮询对齐，学习结果不受影响。
+// broadcast 经统一配置变更总线发布快照变更信号，通知其它实例尽快加载新批次。
+// 未注入总线（离线进程）时跳过；发布失败只记录告警：各实例仍可经周期兜底对齐，
+// 学习结果不受影响。
 func (l *Learner) broadcast(ctx context.Context, batch uint32) {
-	if err := broadcastSnapshot(ctx, l.client, batch); err != nil {
-		l.logger.Ctx(ctx).Warnf("apitree learn: broadcast snapshot change failed, batch=%d, err=%v", batch, err)
+	if l.bus == nil {
+		return
+	}
+	// 平台级变更（API 树快照全局重建），租户留空
+	if err := l.bus.Publish(ctx, hotsync.ScopeAPITree, "", ChangeKey(batch), "apitree-learn"); err != nil {
+		l.logger.Ctx(ctx).Warnf("apitree learn: publish snapshot change failed, batch=%d, err=%v", batch, err)
 	}
 }

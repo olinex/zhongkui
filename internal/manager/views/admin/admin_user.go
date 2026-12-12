@@ -565,7 +565,7 @@ func UserGroupJoin(c *gin.Context, deps views.Deps) {
 	}
 
 	// DB 与策略引擎均已更新：广播通知其它副本重载策略，失败仅告警降级。
-	middlewares.BroadcastRbacChange(c, deps.RbacSync, "user-group-join")
+	middlewares.BroadcastRbacChange(c, deps.HotSync, tenant, "user-group-join")
 	response.SimpleOK.AbortWithGinH(c)
 }
 
@@ -637,7 +637,7 @@ func UserGroupLeave(c *gin.Context, deps views.Deps) {
 	}
 
 	// DB 与策略引擎均已更新：广播通知其它副本重载策略，失败仅告警降级。
-	middlewares.BroadcastRbacChange(c, deps.RbacSync, "user-group-leave")
+	middlewares.BroadcastRbacChange(c, deps.HotSync, tenant, "user-group-leave")
 	response.SimpleOK.AbortWithGinH(c)
 }
 

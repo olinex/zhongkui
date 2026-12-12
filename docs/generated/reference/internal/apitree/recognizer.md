@@ -5,7 +5,7 @@
 ## Index
 
 - [Constants](<#constants>)
-- [func BroadcastSnapshotChange\(ctx context.Context, client \*etcd.EtcdClient, batch uint32\) error](<#BroadcastSnapshotChange>)
+- [func ChangeKey\(batch uint32\) string](<#ChangeKey>)
 - [func DescribeConfig\(\) config.ConfigDescriptions](<#DescribeConfig>)
 - [func ToTransport\(input Input\) \(\*apithttp.Transport, error\)](<#ToTransport>)
 - [type Config](<#Config>)
@@ -15,7 +15,7 @@
   - [func HTTP1Input\(transport \*network.HttpTransport\) Input](<#HTTP1Input>)
   - [func HTTP2Input\(transport \*network.Http2Transport\) Input](<#HTTP2Input>)
 - [type Learner](<#Learner>)
-  - [func NewLearner\(core, raw \*database.DB, logger \*logging.Logger, cfg \*Config, recognizer \*Recognizer, client \*etcd.EtcdClient\) \*Learner](<#NewLearner>)
+  - [func NewLearner\(core, raw \*database.DB, logger \*logging.Logger, cfg \*Config, recognizer \*Recognizer, bus \*hotsync.Bus\) \*Learner](<#NewLearner>)
   - [func \(l \*Learner\) Learn\(ctx context.Context, triggerAt time.Time\) error](<#Learner.Learn>)
 - [type Recognizer](<#Recognizer>)
   - [func New\(cfg \*Config\) \*Recognizer](<#New>)
@@ -24,11 +24,12 @@
   - [func \(r \*Recognizer\) Replace\(snapshot \*Snapshot\)](<#Recognizer.Replace>)
 - [type Result](<#Result>)
 - [type Snapshot](<#Snapshot>)
-- [type SnapshotChangeEvent](<#SnapshotChangeEvent>)
 - [type SnapshotRefresher](<#SnapshotRefresher>)
   - [func NewSnapshotRefresher\(db \*database.DB, logger \*logging.Logger, cfg \*Config, recognizer \*Recognizer, client \*etcd.EtcdClient\) \*SnapshotRefresher](<#NewSnapshotRefresher>)
   - [func \(r \*SnapshotRefresher\) Name\(\) string](<#SnapshotRefresher.Name>)
-  - [func \(r \*SnapshotRefresher\) Shutdown\(ctx context.Context\) error](<#SnapshotRefresher.Shutdown>)
+  - [func \(r \*SnapshotRefresher\) Reconcile\(ctx context.Context, key string\) error](<#SnapshotRefresher.Reconcile>)
+  - [func \(r \*SnapshotRefresher\) ResyncInterval\(\) time.Duration](<#SnapshotRefresher.ResyncInterval>)
+  - [func \(r \*SnapshotRefresher\) Shutdown\(context.Context\) error](<#SnapshotRefresher.Shutdown>)
   - [func \(r \*SnapshotRefresher\) Start\(ctx context.Context\) error](<#SnapshotRefresher.Start>)
 
 
@@ -40,14 +41,14 @@
 const Prefix = "apitree"
 ```
 
-<a name="BroadcastSnapshotChange"></a>
-## func [BroadcastSnapshotChange](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L93>)
+<a name="ChangeKey"></a>
+## func [ChangeKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L72>)
 
 ```go
-func BroadcastSnapshotChange(ctx context.Context, client *etcd.EtcdClient, batch uint32) error
+func ChangeKey(batch uint32) string
 ```
 
-BroadcastSnapshotChange 对外发布快照变更事件，供学习之外的写入方（如演示数据注入 直接重建 head 树）通知在线实例重载；失败由调用方降级为告警（周期轮询仍会兜底）。
+ChangeKey 返回 API 树快照域的精准收敛键，即新的批次号。 学习完成或演示数据重建 head 后，写路径以该键发布变更信号， 订阅端据此只加载指定批次，避免无谓的全量对齐。
 
 <a name="DescribeConfig"></a>
 ## func [DescribeConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/config.go#L89>)
@@ -176,7 +177,7 @@ HTTP2Input 把明文 HTTP/2 落库模型适配为引擎输入。 协议固定填
 <a name="Learner"></a>
 ## type [Learner](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/learner.go#L34-L48>)
 
-Learner 按小时批次学习 API 树。 一次学习完成：加载 head 快照树 → 依次追加该窗口内的 HTTP/1.x 与 HTTP/2 流量 → 合并归纳 → 原子替换 head 并追加历史批次 → 刷新本实例快照 → 广播快照变更事件。 Learner 只应由 etcd 选主成功的调度器实例调用，保证树数据单写。
+Learner 按小时批次学习 API 树。 一次学习完成：加载 head 快照树 → 依次追加该窗口内的 HTTP/1.x 与 HTTP/2 流量 → 合并归纳 → 原子替换 head 并追加历史批次 → 刷新本实例快照 → 经统一配置变更总线发布快照变更信号。 Learner 只应由 etcd 选主成功的调度器实例调用，保证树数据单写。
 
 ```go
 type Learner struct {
@@ -185,16 +186,16 @@ type Learner struct {
 ```
 
 <a name="NewLearner"></a>
-### func [NewLearner](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/learner.go#L52-L58>)
+### func [NewLearner](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/learner.go#L53-L59>)
 
 ```go
-func NewLearner(core, raw *database.DB, logger *logging.Logger, cfg *Config, recognizer *Recognizer, client *etcd.EtcdClient) *Learner
+func NewLearner(core, raw *database.DB, logger *logging.Logger, cfg *Config, recognizer *Recognizer, bus *hotsync.Bus) *Learner
 ```
 
-NewLearner 创建 API 树学习器。 core 为 head 快照所在库（PostgreSQL），raw 为流量与历史批次所在库（ClickHouse）。
+NewLearner 创建 API 树学习器。 core 为 head 快照所在库（PostgreSQL），raw 为流量与历史批次所在库（ClickHouse）； bus 为统一配置变更总线，学习完成后经其发布 apitree 变更信号。
 
 <a name="Learner.Learn"></a>
-### func \(\*Learner\) [Learn](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/learner.go#L75>)
+### func \(\*Learner\) [Learn](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/learner.go#L76>)
 
 ```go
 func (l *Learner) Learn(ctx context.Context, triggerAt time.Time) error
@@ -283,26 +284,12 @@ type Snapshot struct {
 }
 ```
 
-<a name="SnapshotChangeEvent"></a>
-## type [SnapshotChangeEvent](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L50-L55>)
-
-SnapshotChangeEvent 是快照变更事件的负载。
-
-```go
-type SnapshotChangeEvent struct {
-    // Batch 新增的 API 树批次号
-    Batch uint32 `json:"batch"`
-    // PublishedAt 事件发布时间
-    PublishedAt time.Time `json:"publishedAt"`
-}
-```
-
 <a name="SnapshotRefresher"></a>
-## type [SnapshotRefresher](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L103-L120>)
+## type [SnapshotRefresher](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L83-L98>)
 
 SnapshotRefresher 把数据库中的最新 API 树同步到本实例的内存快照。
 
-触发路径有两条：学习完成后的 etcd 事件广播（低延迟）与周期兜底轮询（事件丢失兜底）。 为避免所有实例同时从数据库全量加载，加载受分布式锁保护——同一时刻只有持锁实例 执行加载；每个实例加载完成后写入完成标记，全部在线实例完成标记齐备后锁才被移除。 持锁实例崩溃时锁键随租约 TTL 自动失效，等待方观察到删除事件后重新抢锁。
+触发路径有两条：统一配置变更总线的 apitree 事件（低延迟，key 为批次号）与 总线的周期兜底 Resync（事件丢失兜底）。为避免所有实例同时从数据库全量加载， 加载受分布式锁保护——同一时刻只有持锁实例执行加载；每个实例加载完成后写入完成标记， 全部在线实例完成标记齐备后锁才被移除。持锁实例崩溃时锁键随租约 TTL 自动失效， 等待方观察到删除事件后重新抢锁。
 
 ```go
 type SnapshotRefresher struct {
@@ -311,7 +298,7 @@ type SnapshotRefresher struct {
 ```
 
 <a name="NewSnapshotRefresher"></a>
-### func [NewSnapshotRefresher](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L124-L130>)
+### func [NewSnapshotRefresher](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L102-L108>)
 
 ```go
 func NewSnapshotRefresher(db *database.DB, logger *logging.Logger, cfg *Config, recognizer *Recognizer, client *etcd.EtcdClient) *SnapshotRefresher
@@ -320,7 +307,7 @@ func NewSnapshotRefresher(db *database.DB, logger *logging.Logger, cfg *Config, 
 NewSnapshotRefresher 创建快照刷新器。 db 为 head 快照所在库（core 库，PostgreSQL）。
 
 <a name="SnapshotRefresher.Name"></a>
-### func \(\*SnapshotRefresher\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L154>)
+### func \(\*SnapshotRefresher\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L130>)
 
 ```go
 func (r *SnapshotRefresher) Name() string
@@ -328,20 +315,38 @@ func (r *SnapshotRefresher) Name() string
 
 Name 返回服务名称。
 
-<a name="SnapshotRefresher.Shutdown"></a>
-### func \(\*SnapshotRefresher\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L184>)
+<a name="SnapshotRefresher.Reconcile"></a>
+### func \(\*SnapshotRefresher\) [Reconcile](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L158>)
 
 ```go
-func (r *SnapshotRefresher) Shutdown(ctx context.Context) error
+func (r *SnapshotRefresher) Reconcile(ctx context.Context, key string) error
 ```
 
-Shutdown 停止快照同步，实际停止依赖 Start 的 ctx 取消。
+Reconcile 收敛指定批次的本地快照，实现 hotsync.Reconciler。 key 为空表示全量信号，对齐 head 的最新批次（refreshLatest）； key 为批次号时只加载该批次（refreshBatch，分布式锁与完成屏障保证同一时刻单实例加载）； 键无法解析时记录告警并回退全量对齐，保证任何异常信号都不会遗漏收敛。
+
+<a name="SnapshotRefresher.ResyncInterval"></a>
+### func \(\*SnapshotRefresher\) [ResyncInterval](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L172>)
+
+```go
+func (r *SnapshotRefresher) ResyncInterval() time.Duration
+```
+
+ResyncInterval 返回快照域的周期兜底间隔，供入口以 hotsync.WithResyncEvery 覆盖 总线默认兜底周期：对齐成本（锁竞争 \+ 全量加载）由本域配置决定而非总线默认值。
+
+<a name="SnapshotRefresher.Shutdown"></a>
+### func \(\*SnapshotRefresher\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L150>)
+
+```go
+func (r *SnapshotRefresher) Shutdown(context.Context) error
+```
+
+Shutdown 停止快照同步。实例租约已随 Start 返回而撤销，本方法不持有独立资源； 保留实现以满足 runtime.Service 生命周期契约。
 
 <a name="SnapshotRefresher.Start"></a>
-### func \(\*SnapshotRefresher\) [Start](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L161>)
+### func \(\*SnapshotRefresher\) [Start](<https://gitee.com/olinex/zhongkui/blob/master/internal/apitree/recognizer/refresh.go#L139>)
 
 ```go
 func (r *SnapshotRefresher) Start(ctx context.Context) error
 ```
 
-Start 阻塞运行快照同步，直到 ctx 取消。实现 runtime.Service 生命周期。 先注册在线实例，再并行运行租约心跳、变更监听与兜底轮询； 兜底轮询只应对事件丢失，不承担 etcd 不可用时的降级。
+Start 阻塞运行快照同步，直到 ctx 取消。实现 runtime.Service 生命周期。 只负责在线实例注册与租约续约：注册后本实例计入批次刷新完成屏障的在线实例数， 进程退出（ctx 取消）时租约随之撤销，实例键与可能持有的锁键尽快失效。 快照收敛的触发统一由配置变更总线承担（事件 → Reconcile，周期兜底 → ResyncEvery）， 本方法不再自建 watch 与轮询循环。

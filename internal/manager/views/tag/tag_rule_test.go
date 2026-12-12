@@ -168,8 +168,8 @@ func setupI18nMiddleware() gin.HandlerFunc {
 
 // registerTagRuleTestRoutes 注册标签规则管理路由（与 router.go 的注册保持一致）。
 // 静态依赖（核心库 / sqlite vtable 池 / 标签引擎）经 views.Bind 在注册期注入，
-// 与生产装配一致；测试引擎未绑定 etcd，写路径 BroadcastChange 快速失败，
-// 用于验证广播降级不阻断响应。
+// 与生产装配一致；测试未注入配置变更总线（Deps.HotSync 为 nil），写路径的变更发布
+// 直接跳过，用于验证缺少总线不阻断已提交的写响应。
 func registerTagRuleTestRoutes(r *gin.Engine, deps views.Deps) {
 	admin := r.Group("/tag-event")
 	{
@@ -308,7 +308,7 @@ func TestTagRuleCreateAndDetail(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		engine := tagengine.NewEngine(db, newTagRuleTestLogger(), nil)
+		engine := tagengine.NewEngine(db, newTagRuleTestLogger())
 		r := setupTagRuleTestRouter(db, engine)
 
 		Convey("合法规则创建成功且不产生历史版本", func() {
@@ -352,7 +352,7 @@ func TestTagRuleRevealFieldAuthorization(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		engine := tagengine.NewEngine(db, newTagRuleTestLogger(), nil)
+		engine := tagengine.NewEngine(db, newTagRuleTestLogger())
 		user := newTagRuleTestUser()
 		revealRego := `package zki
 
@@ -545,7 +545,7 @@ func TestTagRuleCreateInvalidRegoRejected(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		engine := tagengine.NewEngine(db, newTagRuleTestLogger(), nil)
+		engine := tagengine.NewEngine(db, newTagRuleTestLogger())
 		r := setupTagRuleTestRouter(db, engine)
 
 		Convey("语法非法返回带行列号的错误详情", func() {
@@ -622,7 +622,7 @@ func TestTagRuleUpdateAndVersion(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		engine := tagengine.NewEngine(db, newTagRuleTestLogger(), nil)
+		engine := tagengine.NewEngine(db, newTagRuleTestLogger())
 		r := setupTagRuleTestRouter(db, engine)
 		ruleID := createTagRule(t, db, r, "rule-up", tagRuleValidRego)
 
@@ -689,7 +689,7 @@ func TestTagRulePruneVersions(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		engine := tagengine.NewEngine(db, newTagRuleTestLogger(), nil)
+		engine := tagengine.NewEngine(db, newTagRuleTestLogger())
 		r := setupTagRuleTestRouter(db, engine)
 		ruleID := createTagRule(t, db, r, "rule-prune", tagRuleValidRego)
 
@@ -732,7 +732,7 @@ func TestTagRuleRollback(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		engine := tagengine.NewEngine(db, newTagRuleTestLogger(), nil)
+		engine := tagengine.NewEngine(db, newTagRuleTestLogger())
 		r := setupTagRuleTestRouter(db, engine)
 		ruleID := createTagRule(t, db, r, "rule-rb", tagRuleValidRego)
 
@@ -787,7 +787,7 @@ func TestTagRuleDeleteCascade(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		engine := tagengine.NewEngine(db, newTagRuleTestLogger(), nil)
+		engine := tagengine.NewEngine(db, newTagRuleTestLogger())
 		r := setupTagRuleTestRouter(db, engine)
 		ruleID := createTagRule(t, db, r, "rule-del", tagRuleValidRego)
 
@@ -824,7 +824,7 @@ func TestTagRuleEnableDisable(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		engine := tagengine.NewEngine(db, newTagRuleTestLogger(), nil)
+		engine := tagengine.NewEngine(db, newTagRuleTestLogger())
 		r := setupTagRuleTestRouter(db, engine)
 		ruleID := createTagRule(t, db, r, "rule-io", tagRuleValidRego)
 
@@ -860,7 +860,7 @@ func TestTagRuleValidate(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		engine := tagengine.NewEngine(db, newTagRuleTestLogger(), nil)
+		engine := tagengine.NewEngine(db, newTagRuleTestLogger())
 		r := setupTagRuleTestRouter(db, engine)
 
 		Convey("合法规则返回 valid=true 且 errors 为空数组", func() {
@@ -935,7 +935,7 @@ func TestTagRuleModelMetadata(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		engine := tagengine.NewEngine(db, newTagRuleTestLogger(), nil)
+		engine := tagengine.NewEngine(db, newTagRuleTestLogger())
 		r := setupTagRuleTestRouter(db, engine)
 
 		Convey("HttpTransport 返回字段列表且含 method", func() {
@@ -997,7 +997,7 @@ func TestTagRuleModelSamples(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		engine := tagengine.NewEngine(db, newTagRuleTestLogger(), nil)
+		engine := tagengine.NewEngine(db, newTagRuleTestLogger())
 		r := setupTagRuleTestRouter(db, engine)
 
 		Convey("HttpTransport 懒供给样例且含 http-example", func() {
@@ -1046,7 +1046,7 @@ func TestTagRuleDryRun(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		engine := tagengine.NewEngine(db, newTagRuleTestLogger(), nil)
+		engine := tagengine.NewEngine(db, newTagRuleTestLogger())
 		r := setupTagRuleTestRouter(db, engine)
 
 		Convey("合法候选规则命中输入文档", func() {
@@ -1197,7 +1197,7 @@ func TestTagRuleDryRunGroup(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		engine := tagengine.NewEngine(db, newTagRuleTestLogger(), nil)
+		engine := tagengine.NewEngine(db, newTagRuleTestLogger())
 		r := setupTagRuleTestRouter(db, engine)
 
 		Convey("合法候选规则组命中输入文档并输出逐规则详情", func() {
@@ -1266,7 +1266,7 @@ func TestTagRuleListGet(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		engine := tagengine.NewEngine(db, newTagRuleTestLogger(), nil)
+		engine := tagengine.NewEngine(db, newTagRuleTestLogger())
 		r := setupTagRuleTestRouter(db, engine)
 		createTagRule(t, db, r, "rule-a", tagRuleValidRego)
 		createTagRule(t, db, r, "rule-b", "package zki\n\ntags contains \"b\" if {\n\tinput.method == \"GET\"\n}")
@@ -1312,7 +1312,7 @@ func TestTagRuleInvalidateAfterWrite(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		engine := tagengine.NewEngine(db, newTagRuleTestLogger(), nil)
+		engine := tagengine.NewEngine(db, newTagRuleTestLogger())
 		r := setupTagRuleTestRouter(db, engine)
 		createTagRule(t, db, r, "rule-cache", tagRuleValidRego)
 
@@ -1345,7 +1345,7 @@ func TestTagRuleCreateRuntimeInvalidRejected(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		engine := tagengine.NewEngine(db, newTagRuleTestLogger(), nil)
+		engine := tagengine.NewEngine(db, newTagRuleTestLogger())
 		r := setupTagRuleTestRouter(db, engine)
 
 		// 预置一条 HttpTransport 验证样例（已注册模型），字段类型与真实模型一致；
@@ -1406,7 +1406,7 @@ func TestTagRuleCreateModelNotRegisteredRejected(t *testing.T) {
 		Reset(func() {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
-		engine := tagengine.NewEngine(db, newTagRuleTestLogger(), nil)
+		engine := tagengine.NewEngine(db, newTagRuleTestLogger())
 		r := setupTagRuleTestRouter(db, engine)
 
 		Convey("未注册模型的规则创建被拒绝并返回错误码 1203", func() {

@@ -143,6 +143,9 @@
 - 按字段权限读取 S3 对象明文（敏感，仅参考） → `POST /api/v1/plaintext/s3`（只读；仅参考；实体：）
 
 ## 平台治理
+- 查看配置变更总线的通道订阅、落后量与健康状态 → `POST /api/v1/admin/configsync/channel/list`（只读；可调用：是；实体：config_change_events）
+- 查看配置变更事件时间线 → `POST /api/v1/admin/configsync/event/list`（只读；可调用：是；实体：config_change_events）
+- 手动触发指定配置域的全量重同步 → `POST /api/v1/admin/configsync/resync`（写入；仅参考；实体：config_change_events）
 - 查看外部依赖配置与连通状态 → `POST /api/v1/admin/deps/list`（只读；仅参考；实体：）
 - 按枚举类与语言查询枚举条目 → `POST /api/v1/admin/enum/get`（只读；可调用：是；实体：）
 - 查询全部枚举类条目 → `POST /api/v1/admin/enum/list`（只读；可调用：是；实体：）

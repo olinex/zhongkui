@@ -22,6 +22,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/docconv"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/hotsync"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
 	"zhongkuisec.com/zhongkui/internal/provider"
 	"zhongkuisec.com/zhongkui/internal/rbac"
@@ -202,9 +203,10 @@ var syncRbacCmd = &cobra.Command{
 			"Added":   result.Added,
 			"Removed": result.Removed,
 		}))
-		// 重建结果已落库：广播通知运行中的 web 副本立即重载策略；
-		// etcd 不可用等失败仅告警，重建本身的收敛结果不受影响。
-		if err := rbac.Broadcast(ctx, provider.MustInvokeEtcdClient(i), "sync-rbac"); err != nil {
+		// 重建结果已落库：经配置变更总线广播，通知运行中的 web 副本立即重载策略；
+		// 平台级变更（全量重建），租户留空；etcd 不可用等失败仅告警，重建本身的收敛结果不受影响。
+		bus := provider.MustInvokeHotSync(i)
+		if err := bus.Broadcast(ctx, hotsync.ScopeRBAC, "", "", "sync-rbac"); err != nil {
 			pterm.Warning.Println(translate.T("cli.sync.rbac.broadcast-failed", map[string]any{"Err": err}))
 		}
 	},
