@@ -106,6 +106,9 @@ type Deps struct {
 	Tools []tool.BaseTool
 	// ToolInfos 是与 Tools 对应的 schema。
 	ToolInfos []*schema.ToolInfo
+	// ClientTools 是已启用的 client 工具名集合（ask_user / api_invoke）；nil 表示未提供门控，
+	// 按全部启用处理（供嵌入式与测试装配使用）。生产装配由已启用工具的 schema 派生。
+	ClientTools map[string]bool
 	// Capabilities 返回供 api_invoke 使用的平台能力快照。
 	Capabilities func() []capability.Capability
 	// ChatResolver 按槽位解析辅助聊天客户端（审核/下一步）。

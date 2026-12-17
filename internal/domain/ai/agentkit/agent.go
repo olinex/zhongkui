@@ -12,6 +12,7 @@ import (
 
 	"zhongkuisec.com/zhongkui/internal/domain/ai/audit"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/llm"
@@ -67,12 +68,23 @@ func New(ctx context.Context, deps Deps) (*Runtime, error) {
 		toolInfoIndex[info.Name] = info
 	}
 
+	// client 工具的执行器与 schema 同步装配：llm_tools 中该行停用后 schema 不再下发，
+	// 执行器也不得挂载，避免模型在不可用工具上产生调用或在恢复现场中执行已停用工具。
+	// ClientTools 为 nil 表示未提供门控（嵌入式 / 测试装配），沿用全部挂载。
+	tools := append([]tool.BaseTool(nil), deps.Tools...)
+	if clientToolEnabled(deps.ClientTools, contract.AskUserToolName) {
+		tools = append(tools, &askUserTool{})
+	}
+	if clientToolEnabled(deps.ClientTools, contract.ApiInvokeToolName) {
+		tools = append(tools, &apiInvokeTool{capabilities: deps.Capabilities})
+	}
+
 	rt := &Runtime{
 		deps:               deps,
 		params:             deps.Params,
 		memory:             deps.Memory,
 		logger:             deps.Logger,
-		tools:              append(append([]tool.BaseTool(nil), deps.Tools...), &askUserTool{}, &apiInvokeTool{capabilities: deps.Capabilities}),
+		tools:              tools,
 		toolInfos:          toolInfoIndex,
 		maxToolRounds:      deps.Params.Int("agent.maxToolRounds"),
 		maxToolResultBytes: deps.Params.Int("agent.maxToolResultBytes"),
@@ -115,6 +127,15 @@ func New(ctx context.Context, deps Deps) (*Runtime, error) {
 		return nil, errors.New("agentkit: no chat model slots could be built")
 	}
 	return rt, nil
+}
+
+// clientToolEnabled 判断 client 工具执行器是否应挂载：未提供门控集合时按全部启用处理，
+// 提供时只认集合中显式启用的工具。
+func clientToolEnabled(enabled map[string]bool, name string) bool {
+	if enabled == nil {
+		return true
+	}
+	return enabled[name]
 }
 
 // orderedSlots 按固定档位顺序列出需要构建的槽位，并追加注册表中未在固定清单内的额外档位。

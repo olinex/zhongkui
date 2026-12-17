@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"os"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"zhongkuisec.com/zhongkui/internal/domain/ai/aitest"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/assistant"
@@ -14,6 +16,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/models"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
@@ -95,6 +98,135 @@ func TestTurnStreamReplaySubscribeAndClose(t *testing.T) {
 	default:
 		t.Fatal("subscriber channel should be closed")
 	}
+}
+
+func TestTurnStreamSubscriberHooksAndAbortDecision(t *testing.T) {
+	stream := newTurnStream(8, 1, "run-hooks")
+	var idle, active int
+	stream.setSubscriberHooks(func() { idle++ }, func() { active++ })
+
+	_, _, cancelFirst := stream.Subscribe(-1)
+	_, _, cancelSecond := stream.Subscribe(-1)
+	if active != 1 {
+		t.Fatalf("active transitions = %d, want 1 (only 0->1)", active)
+	}
+	cancelFirst()
+	if idle != 0 {
+		t.Fatalf("idle transitions = %d, want 0 while one subscriber remains", idle)
+	}
+	cancelSecond()
+	if idle != 1 {
+		t.Fatalf("idle transitions = %d, want 1 after last subscriber left", idle)
+	}
+
+	_, _, cancelThird := stream.Subscribe(-1)
+	if active != 2 {
+		t.Fatalf("active transitions = %d, want 2 after resubscribe", active)
+	}
+	if stream.TryBeginAbort() {
+		t.Fatal("TryBeginAbort must reject while a subscriber is present")
+	}
+	cancelThird()
+
+	if !stream.TryBeginAbort() {
+		t.Fatal("TryBeginAbort should succeed when the stream is idle")
+	}
+	_, ch, _ := stream.Subscribe(-1)
+	if _, ok := <-ch; ok {
+		t.Fatal("subscribe after TryBeginAbort must return a closed channel")
+	}
+}
+
+type fakeSessionLoop struct {
+	aborted chan struct{}
+	once    sync.Once
+}
+
+// Chat 模拟启动一个轮次。
+func (f *fakeSessionLoop) Chat(context.Context, ChatItem, *turnStream) error { return nil }
+
+// Action 模拟恢复一个轮次。
+func (f *fakeSessionLoop) Action(context.Context, ChatItem, *turnStream) error { return nil }
+
+// Abort 记录中止信号，模拟循环被停止。
+func (f *fakeSessionLoop) Abort() {
+	f.once.Do(func() { close(f.aborted) })
+}
+
+// Wait 立即返回，模拟循环已经退出。
+func (f *fakeSessionLoop) Wait() {}
+
+// Slot 返回固定档位。
+func (f *fakeSessionLoop) Slot() models.Slot { return models.SlotStandard }
+
+// Kind 返回对话消息形态。
+func (f *fakeSessionLoop) Kind() llm.APIMode { return llm.APIModeChat }
+
+// ExitError 模拟正常退出。
+func (f *fakeSessionLoop) ExitError() error { return nil }
+
+func TestManagerAbortsIdleStreamAfterGrace(t *testing.T) {
+	store, sess := newTestStore(t)
+	params := aitest.Params(t, map[string]string{
+		"agent.runDetachGraceSeconds": "1",
+	})
+	manager, err := New(context.Background(), Deps{Sessions: store, Params: params})
+	if err != nil {
+		t.Fatalf("new manager: %v", err)
+	}
+	t.Cleanup(func() { manager.Shutdown(context.Background()) })
+
+	loop := &fakeSessionLoop{aborted: make(chan struct{})}
+	stream := newTurnStream(defaultBufferCapacity, sess.ID, "run-idle")
+	manager.bindIdleAbort(sess, stream)
+	state := manager.stateFor(sess.ID)
+	state.installLoop(loop, models.SlotStandard, stream)
+
+	_, _, cancel := stream.Subscribe(-1)
+	cancel()
+
+	waitFor(t, 3*time.Second, func() bool {
+		select {
+		case <-loop.aborted:
+			return true
+		default:
+			return false
+		}
+	})
+	if !stream.Closed() {
+		t.Fatal("idle stream should be closed after grace abort")
+	}
+}
+
+func TestManagerIdleAbortCanceledByResubscribe(t *testing.T) {
+	store, sess := newTestStore(t)
+	params := aitest.Params(t, map[string]string{
+		"agent.runDetachGraceSeconds": "1",
+	})
+	manager, err := New(context.Background(), Deps{Sessions: store, Params: params})
+	if err != nil {
+		t.Fatalf("new manager: %v", err)
+	}
+	t.Cleanup(func() { manager.Shutdown(context.Background()) })
+
+	loop := &fakeSessionLoop{aborted: make(chan struct{})}
+	stream := newTurnStream(defaultBufferCapacity, sess.ID, "run-idle-resubscribe")
+	manager.bindIdleAbort(sess, stream)
+	state := manager.stateFor(sess.ID)
+	state.installLoop(loop, models.SlotStandard, stream)
+
+	_, _, cancel := stream.Subscribe(-1)
+	cancel()
+	time.Sleep(200 * time.Millisecond)
+	_, _, cancelAgain := stream.Subscribe(-1)
+
+	time.Sleep(1200 * time.Millisecond)
+	select {
+	case <-loop.aborted:
+		t.Fatal("resubscribe within grace must cancel the pending idle abort")
+	default:
+	}
+	cancelAgain()
 }
 
 func TestMapActionTargetsApproval(t *testing.T) {

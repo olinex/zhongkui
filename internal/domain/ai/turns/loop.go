@@ -297,6 +297,10 @@ func (l *genericSessionLoop[M]) genInput(ctx context.Context, loop *adk.TurnLoop
 		return nil, errors.Newf("turns: loop slot %q does not match resolved slot %q", l.handle.Slot, slot)
 	}
 
+	// 自动压缩：在本轮用户消息落库之前按「末次真实用量 / 当前档位容量」判断占用，
+	// 达到 session.compactThresholdRatio 时强制推进滚动摘要。
+	sess = l.maybeCompactBeforeTurn(ctx, sess, slot)
+
 	maxCount := 0
 	if l.deps.Params != nil {
 		maxCount = l.deps.Params.Int("session.maxContextMessages")
@@ -324,6 +328,50 @@ func (l *genericSessionLoop[M]) genInput(ctx context.Context, loop *adk.TurnLoop
 
 func (l *genericSessionLoop[M]) prepareAgent(_ context.Context, _ *adk.TurnLoop[*ChatItem, M], _ []*ChatItem) (adk.TypedAgent[M], error) {
 	return l.handle.Agent, nil
+}
+
+// maybeCompactBeforeTurn 在持久化本轮用户消息之前检查上下文占用：容量 >0 且
+// 「末次真实用量 / 当前档位容量」>= session.compactThresholdRatio 时，强制把窗口外、尚未
+// 被摘要覆盖的全部消息折叠进滚动摘要（忽略 memory.summaryMinEvictedMessages 下限）。
+// 压缩失败只告警、不阻断生成；成功时返回重新加载后的会话，使本次生成立即使用新摘要。
+func (l *genericSessionLoop[M]) maybeCompactBeforeTurn(ctx context.Context, sess *modelsai.AgentSession, slot models.Slot) *modelsai.AgentSession {
+	if sess == nil || l.deps.Params == nil || l.deps.Sessions == nil {
+		return sess
+	}
+	agents := l.deps.Agents()
+	if agents == nil {
+		return sess
+	}
+	limit := agents.ContextLimit(slot)
+	if limit <= 0 {
+		return sess
+	}
+	used, err := l.deps.Sessions.ContextTokens(ctx, sess.ID, sess.TenantName, sess.UserUnionID)
+	if err != nil {
+		l.warnf(ctx, "turns: load context tokens failed, skip auto compaction: %v", err)
+		return sess
+	}
+	ratio := l.deps.Params.Float("session.compactThresholdRatio")
+	if ratio <= 0 || float64(used)/float64(limit) < ratio {
+		return sess
+	}
+	full, err := l.deps.Sessions.ListNativeMessages(ctx, sess.ID, sess.TenantName, sess.UserUnionID, 0)
+	if err != nil {
+		l.warnf(ctx, "turns: load history for auto compaction failed: %v", err)
+		return sess
+	}
+	evicted := agents.EvictedForSummary(sess, full)
+	if len(evicted) == 0 {
+		return sess
+	}
+	agents.CompressSession(ctx, sess, evicted, "auto", slot, nil)
+	reloaded, err := l.deps.Sessions.GetSession(ctx, sess.ID, sess.TenantName, sess.UserUnionID)
+	if err != nil {
+		l.warnf(ctx, "turns: reload session after auto compaction failed: %v", err)
+		return sess
+	}
+	l.setSession(reloaded)
+	return reloaded
 }
 
 // genResume 把第一个操作项映射为 ResumeParams.Targets。

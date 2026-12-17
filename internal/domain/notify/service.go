@@ -90,6 +90,8 @@ type SendTargetInput struct {
 	Message message.Message `json:"message" binding:"required"`
 	// TargetID 直接投递的目标 ID（必填，须为已存在且启用、所属渠道启用的目标）
 	TargetID uint `json:"targetID" binding:"required"`
+	// GroupID 该目标所属的通知组 ID；由通知组扇出时透传，直接投递时为 nil（记录写入 0）
+	GroupID *uint `json:"groupID"`
 }
 
 // ResolveGroupTargets 解析通知组（显式指定或租户默认）并将组内容量分解为逐目标直投
@@ -122,6 +124,7 @@ func (s *Service) ResolveGroupTargets(ctx context.Context, in SendGroupInput) ([
 			EventID:   in.EventID,
 			Message:   in.Message,
 			TargetID:  targets[i].ID,
+			GroupID:   &group.ID,
 		})
 	}
 	return inputs, nil
@@ -172,9 +175,9 @@ func (s *Service) loadTargets(ctx context.Context, tenant string, groupID uint) 
 // 抢占发送槽位（claim），只有占位成功者负责本次投递，其余并发方跳过，杜绝并发重复发送；
 // 已成功投递的目标跳过（幂等），失败目标在后续重试中可重新占位。占位成功后再按目标语言
 // 渲染消息、经渠道发送，最终将占位记录更新为成功/失败终态（finalize）。
-func (s *Service) sendOne(ctx context.Context, ev *sendEvent, group *core.NotificationGroup, target *core.NotificationTarget) error {
+func (s *Service) sendOne(ctx context.Context, ev *sendEvent, groupID uint, target *core.NotificationTarget) error {
 	// 1) 原子占位发送槽位：唯一索引冲突即说明已有记录，占位失败者跳过
-	won, err := s.claim(ctx, ev, group, target)
+	won, err := s.claim(ctx, ev, groupID, target)
 	if err != nil {
 		return errors.WithStack(err)
 	}
@@ -188,12 +191,12 @@ func (s *Service) sendOne(ctx context.Context, ev *sendEvent, group *core.Notifi
 	}
 	rendered, err := s.renderMessage(ctx, target, channelType, &ev.Message)
 	if err != nil {
-		return s.finalize(ctx, ev, group, target, nil, "", err)
+		return s.finalize(ctx, ev, groupID, target, nil, "", err)
 	}
 	// 3) 经统一资源池借出/归还渠道实例发送并落终态（成功/失败）；
 	//    未注册类型/配置非法或借出/发送失败记录失败但不阻断
 	msgID, sendErr := s.pool.Send(ctx, target.Channel.Type, json.RawMessage(target.Channel.ConfigData()), &message.Target{Name: target.Name, Language: target.Language, Config: json.RawMessage(target.ConfigData())}, rendered)
-	return s.finalize(ctx, ev, group, target, rendered, msgID, sendErr)
+	return s.finalize(ctx, ev, groupID, target, rendered, msgID, sendErr)
 }
 
 // claim 原子抢占 (event_type, event_id, target_id) 发送槽位，返回是否占位成功（won）。
@@ -208,13 +211,13 @@ func (s *Service) sendOne(ctx context.Context, ev *sendEvent, group *core.Notifi
 //   - 回收：条件 UPDATE 仅将 status 从 pending/failed 置回 pending，且 pending 需满足
 //     updated_at 早于租约截止（避免两个回收方同时成功），仅一个并发方
 //     RowsAffected==1 获得槽位，其余返回 ErrDeliveryPending 交还重试。
-func (s *Service) claim(ctx context.Context, ev *sendEvent, group *core.NotificationGroup, target *core.NotificationTarget) (won bool, err error) {
+func (s *Service) claim(ctx context.Context, ev *sendEvent, groupID uint, target *core.NotificationTarget) (won bool, err error) {
 	now := time.Now()
 	record := &core.NotificationRecord{
 		TenantName:  ev.Tenant,
 		EventType:   ev.EventType,
 		EventID:     ev.EventID,
-		GroupID:     groupID(group),
+		GroupID:     groupID,
 		TargetID:    target.ID,
 		ChannelID:   target.ChannelID,
 		ChannelType: target.Channel.Type,
@@ -268,21 +271,12 @@ func (s *Service) claim(ctx context.Context, ev *sendEvent, group *core.Notifica
 	return reclaim.RowsAffected == 1, nil
 }
 
-// groupID 从通知组指针提取 ID；组为 nil（单目标直投不经通知组）时返回 0，
-// 使直投记录写入 GroupID=0。
-func groupID(group *core.NotificationGroup) uint {
-	if group == nil {
-		return 0
-	}
-	return group.ID
-}
-
 // resolveTemplate 依据三要素（事件 Event、渠道类型 ChannelType、语言 Language）在命名
 // 空间下解析持久化通知模板：查询 (tenant_name, event) 匹配且 channel_type ∈
 // {channelType, "*"}、language ∈ {lang, "*"} 的行，并按最低特异性选出最佳行：
 // 渠道类型/语言精确匹配得分 0、"*" 通配得分 1，组合总分越低越优先；总分相同时优先
 // 精确渠道而非精确语言，仍平局时按 ID 升序确定（确定性）。无匹配行时返回 (nil, nil)。
-// 软删除的行由 GORM 默认过滤。resolveTemplate 返回模板行；查询失败返回错误。
+// 模板为配置型数据，恢复默认走硬删除，故查询不涉及软删除过滤。
 func (s *Service) resolveTemplate(ctx context.Context, tenant string, event models.NotificationEvent, channelType message.ChannelType, lang string) (*core.NotificationTemplate, error) {
 	var rows []core.NotificationTemplate
 	if err := s.coreDB.WithContext(ctx).
@@ -485,7 +479,7 @@ func (s *Service) RenderPreview(ctx context.Context, tenant string, event models
 // 消息快照（可为 nil），sendErr 非 nil 时记录为失败并携带错误信息，notified_at 仅在
 // 成功时写入。占位成功后行必然存在且由 (event_type, event_id, target_id) 唯一定位，
 // 故以条件 UPDATE 落终态（updated_at 同时刷新，作为下一次占位租约的基准）。
-func (s *Service) finalize(ctx context.Context, ev *sendEvent, group *core.NotificationGroup, target *core.NotificationTarget, rendered *message.RenderedMessage, msgID string, sendErr error) error {
+func (s *Service) finalize(ctx context.Context, ev *sendEvent, groupID uint, target *core.NotificationTarget, rendered *message.RenderedMessage, msgID string, sendErr error) error {
 	payload := []byte("{}")
 	if rendered != nil {
 		var err error
@@ -498,7 +492,7 @@ func (s *Service) finalize(ctx context.Context, ev *sendEvent, group *core.Notif
 		TenantName:  ev.Tenant,
 		EventType:   ev.EventType,
 		EventID:     ev.EventID,
-		GroupID:     groupID(group),
+		GroupID:     groupID,
 		TargetID:    target.ID,
 		ChannelID:   target.ChannelID,
 		ChannelType: target.Channel.Type,
@@ -533,9 +527,9 @@ func (s *Service) finalize(ctx context.Context, ev *sendEvent, group *core.Notif
 	return nil
 }
 
-// SendToTarget 执行一次不经通知组的单目标直投：加载目标（含过滤：缺失/禁用渠道、禁用目标
-// 均视为不可用跳过），不可用时记录日志并返回 nil；否则复用 sendOne 的唯一索引幂等占位与
-// 投递逻辑，写入 GroupID=0 的发送记录。
+// SendToTarget 执行一次单目标投递：加载目标（含过滤：缺失/禁用渠道、禁用目标均视为
+// 不可用跳过），不可用时记录日志并返回 nil；否则复用 sendOne 的唯一索引幂等占位与投递逻辑。
+// 通知组扇出的任务携带 GroupID，记录据此保留组归属；直接投递（GroupID 为空）写入 0。
 func (s *Service) SendToTarget(ctx context.Context, in SendTargetInput) error {
 	target, err := s.loadDirectTarget(ctx, in.Tenant, in.TargetID)
 	if err != nil {
@@ -545,8 +539,12 @@ func (s *Service) SendToTarget(ctx context.Context, in SendTargetInput) error {
 		s.logger.Ctx(ctx).Infof("notify: target unavailable (tenant=%s targetID=%d), skip", in.Tenant, in.TargetID)
 		return nil
 	}
+	var groupID uint
+	if in.GroupID != nil {
+		groupID = *in.GroupID
+	}
 	ev := &sendEvent{Tenant: in.Tenant, EventType: in.EventType, EventID: in.EventID, Message: in.Message}
-	return s.sendOne(ctx, ev, nil, target)
+	return s.sendOne(ctx, ev, groupID, target)
 }
 
 // loadDirectTarget 按 (tenant_name, id) 加载指定目标并预载其渠道；记录不存在返回

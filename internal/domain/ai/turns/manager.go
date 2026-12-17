@@ -61,6 +61,11 @@ type Manager struct {
 	states map[uint]*sessionState
 	// closed 表示管理器已关闭。
 	closed bool
+
+	// idleMu 保护 idleTimers。
+	idleMu sync.Mutex
+	// idleTimers 是「订阅者归零」后等待宽限期的中止计时器，按轮次流索引。
+	idleTimers map[*turnStream]*time.Timer
 }
 
 // New 构建会话轮次管理器。
@@ -70,10 +75,11 @@ func New(ctx context.Context, deps Deps) (*Manager, error) {
 	}
 	mctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	return &Manager{
-		deps:   deps,
-		ctx:    mctx,
-		cancel: cancel,
-		states: make(map[uint]*sessionState),
+		deps:       deps,
+		ctx:        mctx,
+		cancel:     cancel,
+		states:     make(map[uint]*sessionState),
+		idleTimers: make(map[*turnStream]*time.Timer),
 	}, nil
 }
 
@@ -139,6 +145,77 @@ func (m *Manager) markLastErrForStream(sessionID uint, stream *turnStream, messa
 			state.lastErr = message
 		}
 		state.mu.Unlock()
+	}
+}
+
+// bindIdleAbort 给轮次流安装「最后一名订阅者退订后宽限中止」的计时器。宽限期取
+// agent.runDetachGraceSeconds，<=0 表示关闭自动取消，不安装任何回调。
+func (m *Manager) bindIdleAbort(sess *modelsai.AgentSession, stream *turnStream) {
+	if sess == nil || stream == nil || m.deps.Params == nil {
+		return
+	}
+	seconds := m.deps.Params.Int("agent.runDetachGraceSeconds")
+	if seconds <= 0 {
+		return
+	}
+	grace := time.Duration(seconds) * time.Second
+	stream.setSubscriberHooks(
+		func() {
+			if !stream.Closed() {
+				m.scheduleIdleAbort(sess, stream, grace)
+			}
+		},
+		func() { m.cancelIdleAbort(stream) },
+	)
+}
+
+func (m *Manager) scheduleIdleAbort(sess *modelsai.AgentSession, stream *turnStream, grace time.Duration) {
+	m.idleMu.Lock()
+	if existing := m.idleTimers[stream]; existing != nil {
+		existing.Stop()
+	}
+	m.idleTimers[stream] = time.AfterFunc(grace, func() {
+		m.idleMu.Lock()
+		delete(m.idleTimers, stream)
+		m.idleMu.Unlock()
+		m.abortIdleStream(sess, stream)
+	})
+	m.idleMu.Unlock()
+}
+
+func (m *Manager) cancelIdleAbort(stream *turnStream) {
+	m.idleMu.Lock()
+	if timer := m.idleTimers[stream]; timer != nil {
+		timer.Stop()
+		delete(m.idleTimers, stream)
+	}
+	m.idleMu.Unlock()
+}
+
+func (m *Manager) cancelAllIdleAborts() {
+	m.idleMu.Lock()
+	for stream, timer := range m.idleTimers {
+		timer.Stop()
+		delete(m.idleTimers, stream)
+	}
+	m.idleMu.Unlock()
+}
+
+// abortIdleStream 在宽限期到期后中止指定轮次：必须在会话 turnMu 内再次确认该流仍是当前
+// running 轮次，并通过 TryBeginAbort 原子拒绝新订阅，避免误杀已经续订或已被新轮次替换的运行。
+func (m *Manager) abortIdleStream(sess *modelsai.AgentSession, stream *turnStream) {
+	m.mu.Lock()
+	closed := m.closed
+	m.mu.Unlock()
+	if closed || stream.Closed() {
+		return
+	}
+	if err := m.abortSession(m.ctx, sess, stream); err != nil && m.deps.Logger != nil {
+		m.deps.Logger.Ctx(m.ctx).Warnf("turns: auto abort idle run failed (session=%d): %v", sess.ID, err)
+		return
+	}
+	if stream.Closed() && m.deps.Logger != nil {
+		m.deps.Logger.Ctx(m.ctx).Infof("turns: auto aborted idle run (session=%d, run=%s)", sess.ID, stream.RunID())
 	}
 }
 
@@ -249,6 +326,7 @@ func (m *Manager) watchLoop(state *sessionState, loop sessionLoop) {
 			state.current = nil
 		}
 		state.mu.Unlock()
+		m.cancelIdleAbort(current)
 		if current != nil {
 			// 循环在该轮次关闭流之前就退出了（例如 GenInput / GenResume / PrepareAgent 失败）：
 			// 终止订阅者，而不是让它们永久阻塞。提示优先透出 TurnLoop 的真实退出原因，
@@ -624,7 +702,9 @@ func (m *Manager) Chat(ctx context.Context, in ChatInput) (*Stream, error) {
 	}
 
 	stream := newTurnStream(defaultBufferCapacity, sess.ID, uuid.NewString())
+	m.bindIdleAbort(sess, stream)
 	if previous := state.beginTurn(stream, slot); previous != nil {
+		m.cancelIdleAbort(previous)
 		previous.ClosePreempted(stream.RunID())
 	}
 
@@ -754,6 +834,7 @@ func (m *Manager) Action(ctx context.Context, in ActionInput) (*Stream, error) {
 		previous = suspended
 	}
 	stream := newTurnStream(defaultBufferCapacity, sess.ID, uuid.NewString())
+	m.bindIdleAbort(sess, stream)
 	if previous != nil {
 		// 续跑承接挂起轮次的块序号与工具调用定位：审批 / 问卷块原位更新，后续内容
 		// 与挂起前同属一条助手消息。
@@ -762,8 +843,10 @@ func (m *Manager) Action(ctx context.Context, in ActionInput) (*Stream, error) {
 		stream.ResumeFrom(nil, nil, sortedKeys(targets))
 	}
 	if prev := state.beginTurn(stream, slot); prev != nil {
+		m.cancelIdleAbort(prev)
 		prev.ClosePreempted(stream.RunID())
 	} else if previous != nil {
+		m.cancelIdleAbort(previous)
 		previous.ClosePreempted(stream.RunID())
 	}
 	stream.SetMessageID(run.AnchorMessageID)
@@ -878,9 +961,18 @@ func (m *Manager) Abort(ctx context.Context, sessionID uint, userUnionID seriali
 	if err != nil {
 		return errors.WithStack(err)
 	}
+	return m.abortSession(ctx, sess, nil)
+}
 
+// abortSession 是 Abort 的内部实现。only 非空时只中止该轮次流：在会话 turnMu 内确认它仍是
+// 当前 running 轮次，并用 TryBeginAbort 原子拒绝新订阅，避免宽限计时器误杀已经续订、已被
+// 新轮次替换或已经收敛的运行。
+func (m *Manager) abortSession(ctx context.Context, sess *modelsai.AgentSession, only *turnStream) error {
 	state := m.peekState(sess.ID)
 	if state == nil {
+		if only != nil {
+			return nil
+		}
 		// 等待中中止：先为待处理审批留底图现场快照，再作废现场。
 		m.snapshotRedoCheckpoint(ctx, sess, sessionCheckpointID(sess.ID), 0)
 		if err := m.deps.Sessions.AbortPendingRun(ctx, sess.ID, sess.UserUnionID); err != nil && m.deps.Logger != nil {
@@ -896,6 +988,11 @@ func (m *Manager) Abort(ctx context.Context, sessionID uint, userUnionID seriali
 
 	state.turnMu.Lock()
 	defer state.turnMu.Unlock()
+	if only != nil {
+		if state.currentStream() != only || !only.TryBeginAbort() {
+			return nil
+		}
+	}
 	state.takeSuspended()
 
 	loop := state.takeLoop()
@@ -1000,6 +1097,7 @@ func (m *Manager) StopSession(ctx context.Context, sessionID uint) error {
 		}
 	}
 	if stream != nil {
+		m.cancelIdleAbort(stream)
 		stream.Close()
 	}
 	return nil
@@ -1019,6 +1117,7 @@ func (m *Manager) Shutdown(ctx context.Context) {
 	}
 	m.mu.Unlock()
 
+	m.cancelAllIdleAborts()
 	for _, state := range states {
 		state.turnMu.Lock()
 		loop := state.takeLoop()

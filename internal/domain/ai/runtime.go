@@ -451,13 +451,21 @@ func (r *Runtime) buildComponents(ctx context.Context, snap *llmconfig.Snapshot,
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
+	toolInfos := snap.ToolInfos()
+	clientTools := make(map[string]bool, len(toolInfos))
+	for _, info := range toolInfos {
+		if info != nil {
+			clientTools[info.Name] = true
+		}
+	}
 	executor, err := agentkit.New(ctx, agentkit.Deps{
 		Models:           models,
 		Params:           snap.Params(),
 		Memory:           memoryService,
 		Logger:           r.logger,
 		Tools:            snap.Tools(),
-		ToolInfos:        snap.ToolInfos(),
+		ToolInfos:        toolInfos,
+		ClientTools:      clientTools,
 		Capabilities:     r.capabilityItems,
 		ChatResolver:     r.chatResolver(chats),
 		Checkpoints:      r.checkpoints,

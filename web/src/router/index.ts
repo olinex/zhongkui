@@ -159,11 +159,10 @@ router.beforeEach(async (to, from, next) => {
       await useFeaturesStore().load(true);
       if (!useFeaturesStore().isEnable(featureKey)) {
         consola.warn(`feature ${featureKey} is disabled, redirect to feature-unavailable`);
-        // 此处必须用 push 而非 replace：被拦截的导航还没写入历史（守卫先于 finalizeNavigation），
-        // 若以 replace 重定向，被顶掉的是用户当前所在页面的历史条目，说明页随即成为"无上一级"的
-        // 死胡同——用户点「返回上一级」或浏览器后退只能越过该页落到更早的页面。
-        // push 会保留用户所在页面作为上一条历史，两种后退方式都能正确回到它。
-        await router.push({
+        // next(location) 以 push 语义原子中止本次导航并开启说明页导航：被拦截的导航还没写入
+        // 历史，若改用 replace 会顶掉用户当前页面；同时必须 return，否则后续逻辑会再次 next()
+        // 完成原导航，导致说明页与原页面之间产生竞态。
+        return next({
           name: "Feature Unavailable",
           params: {
             language: appStore.language,

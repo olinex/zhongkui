@@ -28,6 +28,10 @@ const (
 	rxRingSize     = 2048
 	fillRingSize   = 2048
 	compRingSize   = 2048
+
+	// xdpOptionsZeroCopy 是 XDP_OPTIONS 返回值中的零拷贝标志位（linux/if_xdp.h 的
+	// XDP_OPTIONS_ZEROCOPY）。
+	xdpOptionsZeroCopy = 1
 )
 
 type afxdpRing struct {
@@ -52,6 +56,9 @@ func (r *afxdpRing) dequeue() (uint32, bool) {
 }
 
 func (r *afxdpRing) release(idx uint32) {
+	if r.size > 0 {
+		idx %= uint32(r.size)
+	}
 	atomic.StoreUint32(r.consumer, idx)
 }
 
@@ -238,13 +245,6 @@ func (x *xdpWire) setupXdpSocket() error {
 
 	x.fillInitialFrames()
 
-	var options uint32 = 0
-	if err := setsockoptRaw(fd, unix.SOL_XDP, unix.XDP_OPTIONS,
-		unsafe.Pointer(&options), uint32(unsafe.Sizeof(options))); err != nil {
-		unix.Close(fd)
-		return errors.WithStack(err)
-	}
-
 	sa := unix.SockaddrXDP{
 		Ifindex:      uint32(x.ifindex),
 		QueueID:      0,
@@ -253,6 +253,19 @@ func (x *xdpWire) setupXdpSocket() error {
 	if err := unix.Bind(fd, &sa); err != nil {
 		unix.Close(fd)
 		return errors.WithStack(err)
+	}
+
+	// XDP_OPTIONS 是只读选项：bind 之后用 getsockopt 读取内核实际选定的模式，
+	// 不能以 setsockopt 写入（内核只提供读语义，写入会返回 ENOPROTOOPT）。
+	var options uint32
+	optLen := uint32(unsafe.Sizeof(options))
+	if err := getsockoptRaw(fd, unix.SOL_XDP, unix.XDP_OPTIONS,
+		unsafe.Pointer(&options), &optLen); err != nil {
+		log.Printf("XDP: read XDP_OPTIONS on %s failed: %v", x.device, err)
+	} else if options&xdpOptionsZeroCopy != 0 {
+		log.Printf("XDP: zero-copy mode enabled on %s", x.device)
+	} else {
+		log.Printf("XDP: copy mode enabled on %s", x.device)
 	}
 
 	return nil
@@ -413,7 +426,9 @@ func (x *xdpWire) SetBPFFilter(expr string) error {
 	return x.loadAndAttachXdp(link.XDPGenericMode)
 }
 
-// ZeroCopyReadPacketData 从 RX ring 零拷贝读取一个数据包，返回指向 UMEM 的原始数据。
+// ZeroCopyReadPacketData 从 RX ring 读取一个数据包。接口名沿用 Wire 的统一契约，但 AF_XDP
+// 路径把帧数据复制到独立缓冲后立即归还 FILL 环：RX 帧由用户态负责回收，不归还时 FILL 环
+// 耗尽后内核将无法继续投递；复制保证返回数据不依赖随后可能被内核复用的 UMEM 帧。
 func (x *xdpWire) ZeroCopyReadPacketData() *RawPacket {
 	if x.rxRing == nil {
 		return &RawPacket{Err: syscall.EBADF}
@@ -433,9 +448,11 @@ func (x *xdpWire) ZeroCopyReadPacketData() *RawPacket {
 		pktLen = int(x.snaplen)
 	}
 
-	data := x.umem[umemOffset : umemOffset+uint64(pktLen)]
+	data := make([]byte, pktLen)
+	copy(data, x.umem[umemOffset:umemOffset+uint64(pktLen)])
 
 	x.rxRing.release(idx + 1)
+	x.recycleFrame(uint32(umemOffset / umemFrameSize))
 
 	ci := gopacket.CaptureInfo{
 		Timestamp:     time.Now(),
@@ -447,6 +464,13 @@ func (x *xdpWire) ZeroCopyReadPacketData() *RawPacket {
 		Data:        data,
 		CaptureInfo: ci,
 	}
+}
+
+// recycleFrame 把已消费的 UMEM 帧归还 FILL 环并立即补充描述符：AF_XDP 的 RX 帧由用户态
+// 负责回收，缺少这一步会在初始 FILL 环耗尽后静默停抓。
+func (x *xdpWire) recycleFrame(frameIdx uint32) {
+	x.freePool = append(x.freePool, frameIdx)
+	x.refillFillRing()
 }
 
 func (x *xdpWire) processCompletions() {

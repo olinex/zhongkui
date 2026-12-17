@@ -35,6 +35,12 @@ type turnStream struct {
 	subs      map[uint64]chan StreamItem
 	nextSub   uint64
 	closed    bool
+	// aborting 表示「订阅者归零宽限到期」已决定中止该轮次；置位后拒绝新订阅，
+	// 避免竞态中又接入一个即将被中止的流。
+	aborting bool
+	// onIdle / onActive 是订阅者数量在 0 与非 0 之间切换时的回调，用于启停宽限计时器。
+	onIdle   func()
+	onActive func()
 
 	// 以下字段是事件投影跨轮续接所需的状态，受 mu 保护。
 	blockSeq      int
@@ -185,7 +191,6 @@ func (s *turnStream) Range() (first, next int) {
 // cancel 函数会解除订阅并关闭通道。
 func (s *turnStream) Subscribe(after int) ([]StreamItem, <-chan StreamItem, func()) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 
 	replay := make([]StreamItem, 0, len(s.items))
 	for _, event := range s.items {
@@ -195,23 +200,59 @@ func (s *turnStream) Subscribe(after int) ([]StreamItem, <-chan StreamItem, func
 	}
 
 	ch := make(chan StreamItem, 64)
-	if s.closed {
+	if s.closed || s.aborting {
 		close(ch)
+		s.mu.Unlock()
 		return replay, ch, func() {}
 	}
 
 	id := s.nextSub
 	s.nextSub++
+	wasEmpty := len(s.subs) == 0
 	s.subs[id] = ch
+	onActive := s.onActive
+	s.mu.Unlock()
+
+	if wasEmpty && onActive != nil {
+		onActive()
+	}
+
 	cancel := func() {
 		s.mu.Lock()
-		defer s.mu.Unlock()
-		if existing, ok := s.subs[id]; ok {
+		existing, ok := s.subs[id]
+		if ok {
 			delete(s.subs, id)
 			close(existing)
 		}
+		becameIdle := ok && len(s.subs) == 0
+		onIdle := s.onIdle
+		s.mu.Unlock()
+		if becameIdle && onIdle != nil {
+			onIdle()
+		}
 	}
 	return replay, ch, cancel
+}
+
+// setSubscriberHooks 设置订阅者数量在 0 与非 0 之间切换时的回调。回调在流锁之外执行，
+// 可在内部做计时器操作或调用管理器。
+func (s *turnStream) setSubscriberHooks(onIdle, onActive func()) {
+	s.mu.Lock()
+	s.onIdle = onIdle
+	s.onActive = onActive
+	s.mu.Unlock()
+}
+
+// TryBeginAbort 在「仍无订阅者且流未关闭」时原子地置位 aborting，供宽限计时器决定是否中止
+// 本轮次。返回 false 表示订阅者已回来、流已收敛或已有人在处理中止。
+func (s *turnStream) TryBeginAbort() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.aborting || len(s.subs) > 0 {
+		return false
+	}
+	s.aborting = true
+	return true
 }
 
 // Close 关闭流以及所有实时订阅者通道。之后的写入会被

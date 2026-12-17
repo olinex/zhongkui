@@ -497,7 +497,7 @@ const feedLoading = ref(false);
 
 // 看板仅在登录且 AI 功能开启时渲染；首页 requiresAuth=false，未登录时不得发起报告请求
 const periodicReportBoardVisible = computed(
-  () => userStore.valid && featuresStore.enabled[FEATURE_AI] === true,
+  () => userStore.valid && featuresStore.isEnable(FEATURE_AI),
 );
 
 const notifyError = (text: string): void => {

@@ -178,6 +178,8 @@ func TestService_ResolveGroupTargets(t *testing.T) {
 				convey.So(in.EventType, convey.ShouldEqual, models.EventTypeTagEventRecord)
 				convey.So(in.EventID, convey.ShouldEqual, 100)
 				convey.So(in.Message, convey.ShouldResemble, msg)
+				convey.So(in.GroupID, convey.ShouldNotBeNil)
+				convey.So(*in.GroupID, convey.ShouldEqual, group.ID)
 			}
 		})
 
@@ -294,6 +296,34 @@ func TestService_SendToTarget(t *testing.T) {
 			convey.So(record.Status, convey.ShouldEqual, models.RecordStatusSuccess)
 			convey.So(record.GroupID, convey.ShouldEqual, 0)
 			convey.So(record.TargetID, convey.ShouldEqual, target.ID)
+		})
+
+		convey.Convey("直投透传 GroupID 时记录保留组归属", func() {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer srv.Close()
+
+			db := newServiceTestDB(t)
+			svc := newTestService(db)
+			_, target := seedWebhook(t, db, "default", srv.URL)
+			groupID := uint(42)
+
+			err := svc.SendToTarget(context.Background(), SendTargetInput{
+				Tenant:    "default",
+				EventType: models.EventTypeTagEventRecord,
+				EventID:   301,
+				TargetID:  target.ID,
+				Message:   testMessage(),
+				GroupID:   &groupID,
+			})
+			convey.So(err, convey.ShouldBeNil)
+
+			var record core.NotificationRecord
+			convey.So(db.Select("status", "group_id", "target_id").
+				Where("event_type = ? AND event_id = ? AND target_id = ?", models.EventTypeTagEventRecord, 301, target.ID).
+				First(&record).Error, convey.ShouldBeNil)
+			convey.So(record.GroupID, convey.ShouldEqual, groupID)
 		})
 
 		convey.Convey("相同 (eventType,eventID,targetID) 重复直投仅投递一次（幂等）", func() {
