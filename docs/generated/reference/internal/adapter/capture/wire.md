@@ -285,7 +285,7 @@ func NewWire(ctx context.Context, config *reporter_v1.Config, logger *logging.Lo
 NewWire 创建平台专用抓包设备，平台实现不可用时回退到 libpcap 实现。
 
 <a name="NewXdpWire"></a>
-### func [NewXdpWire](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/linux_xdp.go#L80>)
+### func [NewXdpWire](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/linux_xdp.go#L87>)
 
 ```go
 func NewXdpWire(config *reporter_v1.Config) (Wire, error)

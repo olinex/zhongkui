@@ -77,6 +77,7 @@
 | 托管与 CI | Gitee 为主仓，GitHub 为只读镜像 | 内容不依赖平台；`scripts/ci.sh` 是唯一检查入口；GitHub 工作流只做薄封装；镜像同步由定时任务完成 |
 | `api_invoke` 执行侧 | 前端持用户凭据执行 | 后端不代理请求，只做白名单校验、参数校验、审核分级与审计；安全边界仍是接口自身的鉴权中间件 |
 | 文档站点 | VitePress | `docs/.vitepress/`；侧边栏由 `nav.json` 生成；本地搜索；编辑链接 |
+| 图表渲染 | Mermaid 围栏 + 客户端 SVG | `docs/.vitepress/config.mts` 把 Mermaid 围栏转成全局 `<Mermaid>` 组件；主题按明暗模式渲染，失败时回退原始代码块 |
 | 文档形态 | Markdown | 源文件与生成物均为 `.md`；站点只渲染；不产出 HTML/PDF 文档交付物 |
 | 文档语言 | 中文唯一权威 | 不维护英文版本文档；生成物、策展文档、提交与注释均为中文 |
 | 目录布局 | 按来源隔离 | `docs/generated/` 仅生成器写入；`docs/curated/` 仅人工写入；两条边界由守卫与写入保护双重保证 |

@@ -100,7 +100,7 @@ func NewSendTargetTask(in SendTargetInput) (*asynq.Task, error)
 NewSendTargetTask 将单目标直投请求编码为 notify:send:target 异步任务；必填字段缺失返回错误。
 
 <a name="RenderDefaultMessage"></a>
-## func [RenderDefaultMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/notify/service.go#L391>)
+## func [RenderDefaultMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/notify/service.go#L385>)
 
 ```go
 func RenderDefaultMessage(lang *base.Language, templateKey string, params map[string]any, contentType string) (*message.RenderedMessage, error)
@@ -223,7 +223,7 @@ type SendGroupInput struct {
 ```
 
 <a name="SendTargetInput"></a>
-## type [SendTargetInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/notify/service.go#L81-L93>)
+## type [SendTargetInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/notify/service.go#L81-L95>)
 
 SendTargetInput 一次不经通知组、直接投递单个目标的通知发送请求，为 notify:send:target 任务载荷的持久化形态。TargetID 唯一指定目标（限定在租户内）。
 
@@ -240,6 +240,8 @@ type SendTargetInput struct {
     Message message.Message `json:"message" binding:"required"`
     // TargetID 直接投递的目标 ID（必填，须为已存在且启用、所属渠道启用的目标）
     TargetID uint `json:"targetID" binding:"required"`
+    // GroupID 该目标所属的通知组 ID；由通知组扇出时透传，直接投递时为 nil（记录写入 0）
+    GroupID *uint `json:"groupID"`
 }
 ```
 
@@ -264,7 +266,7 @@ func NewService(coreDB *database.DB, logger *logging.Logger, pool *message.Pool)
 NewService 创建通用通知服务。
 
 <a name="Service.RenderPreview"></a>
-### func \(\*Service\) [RenderPreview](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/notify/service.go#L454>)
+### func \(\*Service\) [RenderPreview](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/notify/service.go#L448>)
 
 ```go
 func (s *Service) RenderPreview(ctx context.Context, tenant string, event models.NotificationEvent, channelType message.ChannelType, lang string, params map[string]any) (*message.RenderedMessage, error)
@@ -273,7 +275,7 @@ func (s *Service) RenderPreview(ctx context.Context, tenant string, event models
 RenderPreview 按事件在指定租户下渲染模板预览（供管理端 render\-test 使用）， 直接以事件类型键驱动，不经过目标/消息结构。事件无对应规格时返回描述性错误；存在 持久化模板行时经 renderTemplateText 渲染并回传错误详情（管理端据此返回 400）；无 持久化行时回退到规格默认（renderSpecDefault，注册表内置默认）。lang 空或非法时 归一化到平台默认语言。
 
 <a name="Service.ResolveGroupTargets"></a>
-### func \(\*Service\) [ResolveGroupTargets](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/notify/service.go#L100>)
+### func \(\*Service\) [ResolveGroupTargets](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/notify/service.go#L102>)
 
 ```go
 func (s *Service) ResolveGroupTargets(ctx context.Context, in SendGroupInput) ([]SendTargetInput, error)
@@ -282,10 +284,10 @@ func (s *Service) ResolveGroupTargets(ctx context.Context, in SendGroupInput) ([
 ResolveGroupTargets 解析通知组（显式指定或租户默认）并将组内容量分解为逐目标直投 入参列表，供上层编排器为每个目标投递一条 notify:send:target 任务。 流程：解析通知组 \-\> 加载组内启用且所属渠道启用的目标；无组或无目标时记录日志并返回 空列表（不视为错误）。每个目标映射为一个 SendTargetInput（透传租户、事件引用与 消息，仅补充 TargetID）。
 
 <a name="Service.SendToTarget"></a>
-### func \(\*Service\) [SendToTarget](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/notify/service.go#L539>)
+### func \(\*Service\) [SendToTarget](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/notify/service.go#L533>)
 
 ```go
 func (s *Service) SendToTarget(ctx context.Context, in SendTargetInput) error
 ```
 
-SendToTarget 执行一次不经通知组的单目标直投：加载目标（含过滤：缺失/禁用渠道、禁用目标 均视为不可用跳过），不可用时记录日志并返回 nil；否则复用 sendOne 的唯一索引幂等占位与 投递逻辑，写入 GroupID=0 的发送记录。
+SendToTarget 执行一次单目标投递：加载目标（含过滤：缺失/禁用渠道、禁用目标均视为 不可用跳过），不可用时记录日志并返回 nil；否则复用 sendOne 的唯一索引幂等占位与投递逻辑。 通知组扇出的任务携带 GroupID，记录据此保留组归属；直接投递（GroupID 为空）写入 0。

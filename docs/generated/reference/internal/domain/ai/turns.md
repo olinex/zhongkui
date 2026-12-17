@@ -182,7 +182,7 @@ type Deps struct {
 ```
 
 <a name="Manager"></a>
-## type [Manager](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L49-L64>)
+## type [Manager](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L49-L69>)
 
 Manager 为每个会话持有一个活跃的 TurnLoop，并管理内存中的实时领域事件 缓冲区。
 
@@ -193,7 +193,7 @@ type Manager struct {
 ```
 
 <a name="New"></a>
-### func [New](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L67>)
+### func [New](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L72>)
 
 ```go
 func New(ctx context.Context, deps Deps) (*Manager, error)
@@ -202,7 +202,7 @@ func New(ctx context.Context, deps Deps) (*Manager, error)
 New 构建会话轮次管理器。
 
 <a name="Manager.Abort"></a>
-### func \(\*Manager\) [Abort](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L876>)
+### func \(\*Manager\) [Abort](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L959>)
 
 ```go
 func (m *Manager) Abort(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, tenantName string) error
@@ -211,7 +211,7 @@ func (m *Manager) Abort(ctx context.Context, sessionID uint, userUnionID seriali
 Abort 立即停止活跃循环，并用一张 cancelled 卡片关闭 轮次流。
 
 <a name="Manager.Action"></a>
-### func \(\*Manager\) [Action](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L656>)
+### func \(\*Manager\) [Action](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L736>)
 
 ```go
 func (m *Manager) Action(ctx context.Context, in ActionInput) (*Stream, error)
@@ -220,7 +220,7 @@ func (m *Manager) Action(ctx context.Context, in ActionInput) (*Stream, error)
 Action 通过审批/问卷操作恢复一个挂起的运行。
 
 <a name="Manager.Chat"></a>
-### func \(\*Manager\) [Chat](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L544>)
+### func \(\*Manager\) [Chat](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L622>)
 
 ```go
 func (m *Manager) Chat(ctx context.Context, in ChatInput) (*Stream, error)
@@ -229,7 +229,7 @@ func (m *Manager) Chat(ctx context.Context, in ChatInput) (*Stream, error)
 Chat 启动一个轮次，当会话循环繁忙时抢占当前轮次。
 
 <a name="Manager.Events"></a>
-### func \(\*Manager\) [Events](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L841>)
+### func \(\*Manager\) [Events](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L924>)
 
 ```go
 func (m *Manager) Events(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, tenantName string, after int) (*Stream, error)
@@ -247,7 +247,7 @@ func (m *Manager) RenderAssistant(ctx context.Context, sessionID uint, userUnion
 RenderAssistant 返回会话的历史快照流（含终态块与元信息）。
 
 <a name="Manager.ReopenInteraction"></a>
-### func \(\*Manager\) [ReopenInteraction](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L316>)
+### func \(\*Manager\) [ReopenInteraction](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L394>)
 
 ```go
 func (m *Manager) ReopenInteraction(ctx context.Context, in ReopenInteractionInput) error
@@ -256,7 +256,7 @@ func (m *Manager) ReopenInteraction(ctx context.Context, in ReopenInteractionInp
 ReopenInteraction 回退到一条已作答 / 已决策的交互（审批或问卷）：删除该交互锚点之后的全部消息与 更晚交互，把该交互重置为待处理，并以挂起时的图现场重建挂起现场，使会话重新落「等待审批 / 等待 作答」——用户可重新选择，而无需重跑整轮回答。会话运行中（有在途回合）时由调用方守卫拒绝；目标 交互仍待处理时幂等。
 
 <a name="Manager.Shutdown"></a>
-### func \(\*Manager\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L1009>)
+### func \(\*Manager\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L1107>)
 
 ```go
 func (m *Manager) Shutdown(ctx context.Context)
@@ -265,7 +265,7 @@ func (m *Manager) Shutdown(ctx context.Context)
 Shutdown 停止全部会话循环并释放管理器。
 
 <a name="Manager.State"></a>
-### func \(\*Manager\) [State](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L931>)
+### func \(\*Manager\) [State](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L1028>)
 
 ```go
 func (m *Manager) State(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, tenantName string) (State, error)
@@ -274,7 +274,7 @@ func (m *Manager) State(ctx context.Context, sessionID uint, userUnionID seriali
 State 返回会话推导出的生命周期状态。
 
 <a name="Manager.StopSession"></a>
-### func \(\*Manager\) [StopSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L972>)
+### func \(\*Manager\) [StopSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L1069>)
 
 ```go
 func (m *Manager) StopSession(ctx context.Context, sessionID uint) error

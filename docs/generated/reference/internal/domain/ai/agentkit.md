@@ -226,7 +226,7 @@ func (s *DBCheckPointStore) Set(ctx context.Context, id string, data []byte) err
 Set 写入指定 ID 的 checkpoint：同一 ID 重复写入按 checkpoint\_id 幂等覆盖现场字节， payload 经 crypto 序列化器加密。
 
 <a name="Deps"></a>
-## type [Deps](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/types.go#L96-L117>)
+## type [Deps](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/types.go#L96-L120>)
 
 Deps 是 agentkit 的装配依赖集合。
 
@@ -244,6 +244,9 @@ type Deps struct {
     Tools []tool.BaseTool
     // ToolInfos 是与 Tools 对应的 schema。
     ToolInfos []*schema.ToolInfo
+    // ClientTools 是已启用的 client 工具名集合（ask_user / api_invoke）；nil 表示未提供门控，
+    // 按全部启用处理（供嵌入式与测试装配使用）。生产装配由已启用工具的 schema 派生。
+    ClientTools map[string]bool
     // Capabilities 返回供 api_invoke 使用的平台能力快照。
     Capabilities func() []capability.Capability
     // ChatResolver 按槽位解析辅助聊天客户端（审核/下一步）。
@@ -533,7 +536,7 @@ func (m *RunMetrics) Snapshot() (prompt, completion, total int, elapsedMs int64)
 Snapshot 返回当前累计的 token 用量，以及从运行开始到此刻的耗时（毫秒）。
 
 <a name="Runtime"></a>
-## type [Runtime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L23-L51>)
+## type [Runtime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L24-L52>)
 
 Runtime 是 agentkit 的装配态：每个对话档位一个 ADK Agent \+ Runner，以及审核评估器、 checkpoint 存储与行为参数。构造后整体只读，可被 turns 并发取用。
 
@@ -544,7 +547,7 @@ type Runtime struct {
 ```
 
 <a name="New"></a>
-### func [New](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L54>)
+### func [New](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L55>)
 
 ```go
 func New(ctx context.Context, deps Deps) (*Runtime, error)
@@ -553,7 +556,7 @@ func New(ctx context.Context, deps Deps) (*Runtime, error)
 New 构造 agentkit Runtime：校验依赖、为每个档位构建一个 TypedChatModelAgent 与 Runner。
 
 <a name="Runtime.AgenticHandle"></a>
-### func \(\*Runtime\) [AgenticHandle](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L305>)
+### func \(\*Runtime\) [AgenticHandle](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L326>)
 
 ```go
 func (r *Runtime) AgenticHandle(slot models.Slot) (*SlotHandle[*schema.AgenticMessage], bool)
@@ -562,7 +565,7 @@ func (r *Runtime) AgenticHandle(slot models.Slot) (*SlotHandle[*schema.AgenticMe
 AgenticHandle 返回 responses 档位的构建结果；该档位不是 responses 时返回 false。
 
 <a name="Runtime.ChatHandle"></a>
-### func \(\*Runtime\) [ChatHandle](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L296>)
+### func \(\*Runtime\) [ChatHandle](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L317>)
 
 ```go
 func (r *Runtime) ChatHandle(slot models.Slot) (*SlotHandle[*schema.Message], bool)
@@ -571,7 +574,7 @@ func (r *Runtime) ChatHandle(slot models.Slot) (*SlotHandle[*schema.Message], bo
 ChatHandle 返回 chat 档位的构建结果；该档位不是 chat 时返回 false。
 
 <a name="Runtime.Checkpoints"></a>
-### func \(\*Runtime\) [Checkpoints](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L314>)
+### func \(\*Runtime\) [Checkpoints](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L335>)
 
 ```go
 func (r *Runtime) Checkpoints() adk.CheckPointStore
@@ -600,7 +603,7 @@ func (r *Runtime) CompressSessionWithMetrics(ctx context.Context, session *model
 CompressSessionWithMetrics 与 CompressSession 语义一致，但接受完整的压缩度量（含压缩前占用）。
 
 <a name="Runtime.ContextLimit"></a>
-### func \(\*Runtime\) [ContextLimit](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L346>)
+### func \(\*Runtime\) [ContextLimit](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L367>)
 
 ```go
 func (r *Runtime) ContextLimit(slot models.Slot) int
@@ -618,7 +621,7 @@ func (r *Runtime) EvictedForSummary(session *modelsai.AgentSession, history []*m
 EvictedForSummary 返回「窗口之外（位于历史末条之前 session.maxContextMessages 条之外） 且尚未被摘要覆盖（Seq \> summary\_upto\_seq）」的消息，供滚动摘要与压缩圈定被挤出的历史。 history 须为按 Seq 升序的完整会话消息；窗口容量非正数时视为不做窗口裁剪、返回 nil。
 
 <a name="Runtime.Kind"></a>
-### func \(\*Runtime\) [Kind](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L287>)
+### func \(\*Runtime\) [Kind](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L308>)
 
 ```go
 func (r *Runtime) Kind(slot models.Slot) (llm.APIMode, bool)
@@ -627,7 +630,7 @@ func (r *Runtime) Kind(slot models.Slot) (llm.APIMode, bool)
 Kind 返回档位的消息表示；未知档位返回 false。
 
 <a name="Runtime.Logger"></a>
-### func \(\*Runtime\) [Logger](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L338>)
+### func \(\*Runtime\) [Logger](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L359>)
 
 ```go
 func (r *Runtime) Logger() *logging.Logger
@@ -636,7 +639,7 @@ func (r *Runtime) Logger() *logging.Logger
 Logger 返回日志记录器。
 
 <a name="Runtime.Memory"></a>
-### func \(\*Runtime\) [Memory](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L330>)
+### func \(\*Runtime\) [Memory](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L351>)
 
 ```go
 func (r *Runtime) Memory() MemoryService
@@ -645,7 +648,7 @@ func (r *Runtime) Memory() MemoryService
 Memory 返回长期记忆/压缩服务。
 
 <a name="Runtime.ModelOptions"></a>
-### func \(\*Runtime\) [ModelOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L354>)
+### func \(\*Runtime\) [ModelOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L375>)
 
 ```go
 func (r *Runtime) ModelOptions(slot models.Slot, thinking llm.ThinkingMode) []model.Option
@@ -663,7 +666,7 @@ func (r *Runtime) OptimizePrompt(ctx context.Context, query string) (string, err
 OptimizePrompt 使用 flash 槽位把用户查询改写为更清晰的 提示词。它是供提示词优化接口使用的单轮、无状态 辅助函数。
 
 <a name="Runtime.Params"></a>
-### func \(\*Runtime\) [Params](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L322>)
+### func \(\*Runtime\) [Params](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L343>)
 
 ```go
 func (r *Runtime) Params() *config.Params
@@ -699,7 +702,7 @@ func (r *Runtime) RefreshSummaryWithMetrics(ctx context.Context, session *models
 RefreshSummaryWithMetrics 与 RefreshSummary 语义一致，额外接受摘要推进前的上下文占用 （tokensBefore）以写入压缩检查点度量；无真实测量时传 0。
 
 <a name="Runtime.RunOptions"></a>
-### func \(\*Runtime\) [RunOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L266>)
+### func \(\*Runtime\) [RunOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/agent.go#L287>)
 
 ```go
 func (r *Runtime) RunOptions() []adk.AgentRunOption
@@ -708,7 +711,7 @@ func (r *Runtime) RunOptions() []adk.AgentRunOption
 RunOptions 返回一次 agent run 的工具轮数闸门：只统计本次 run 内已完成的工具轮，达到 agent.maxToolRounds 后以 ErrExceedMaxIterations 中止。人工审批 / 问卷挂起时工具轮并未完成， 续跑会开启新的 run 段并重新计数，因此交互次数不会耗尽额度；纯自主循环仍受该上限约束。
 
 <a name="SlotHandle"></a>
-## type [SlotHandle](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/types.go#L120-L131>)
+## type [SlotHandle](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/types.go#L123-L134>)
 
 SlotHandle\[M\] 是某个槽位构建好的 agent。
 
@@ -728,7 +731,7 @@ type SlotHandle[M adk.MessageType] struct {
 ```
 
 <a name="SlotHandle[M].NewInput"></a>
-### func \(\*SlotHandle\[M\]\) [NewInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/types.go#L135>)
+### func \(\*SlotHandle\[M\]\) [NewInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agentkit/types.go#L138>)
 
 ```go
 func (h *SlotHandle[M]) NewInput(rc RunContext[M]) *adk.TypedAgentInput[M]

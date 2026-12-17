@@ -21,6 +21,14 @@
 
 ## 开始使用
 
+- [从这里开始：5 分钟认识 zhongkui](curated/getting-started/00-start-here.md) — 用能力层、数据层与进程层三层地图建立全局位置感，给出三条阅读路线与高频词速查。（教程；策展）
+- [zhongkui 是什么：给网络流量做安检](curated/getting-started/01-what-is-zhongkui.md) — 用园区安检站类比讲清平台定位、四类核心能力、使用者视角与明确的能力边界。（教程；策展）
+- [一次点击的旅程：请求在系统里怎么走](curated/getting-started/02-request-journey.md) — 以打开流量审计列表为例，讲清浏览器、租户、认证、授权、视图、领域与数据库之间的请求路径。（教程；策展）
+- [一个数据包的旅程：从网卡到看板](curated/getting-started/03-packet-journey.md) — 讲清采集端抓包、解密、切片上传、异步解析、明细与元数据分流，最终变成页面一行记录的完整链路。（教程；策展）
+- [从标签到告警：规则、事件和通知](curated/getting-started/04-tag-to-alert.md) — 用机场安检与具体例子串起标签规则、标签、事件规则、事件状态与通知投递，并解释四层校验与抑制。（教程；策展）
+- [AI 助手怎么工作：模型、工具和知识库](curated/getting-started/05-ai-assistant.md) — 用「会使用工具的实习生」讲清模型、工具、技能、知识库、记忆与审批的位置，以及一次问答的完整流程。（教程；策展）
+- [代码地图：三个进程、六层目录和找代码的方法](curated/getting-started/06-code-map.md) — 用三扇门类比讲清 web、worker、capture 与 CLI，给出目录树、六层依赖方向与「找一个功能」的四步法。（教程；策展）
+- [下一步读什么：三条路线与文档地图](curated/getting-started/07-next-steps.md) — 按产品、运维与研发给出后续阅读路线，并用「我想知道 X → 读哪篇」检索表连接说明、内核、操作与教程文档。（教程；策展）
 - [Linux 开发环境部署](curated/tutorials/linux-dev.md) — 安装工具链、启动本地依赖容器，并用源码运行 web/worker，用于开发与调试。（教程；策展）
 - [Linux 二进制部署](curated/tutorials/deploy-binary.md) — 下载 Release 包，在 Linux 上用二进制、systemd 与 nginx 完成可长期运行的部署。（教程；策展）
 - [Docker Compose 部署](curated/tutorials/deploy-docker-compose.md) — 用 Docker Compose 在单机拉起 zhongkui 与全部依赖，并完成首次登录。（教程；策展）
@@ -46,21 +54,37 @@
 - [领域模型：实体、关系与生命周期](curated/explanation/domain-model.md) — 说明多租户下的核心实体、实体关系、生命周期与存储归属。（解释；策展）
 - [术语表](curated/explanation/glossary.md) — 统一项目术语、英文名、代码位置与常见误解。（解释；策展）
 - [采集架构：wire/XDP、快照与上报](generated/explanation/capture-architecture.md) — 说明采集侧的 wire/XDP 抓包、快照生成与上报链路。（解释；生成）
+- [采集链路：从抓包到上报](curated/explanation/capture-pipeline.md) — 说明采集端配置下发、抓包、TLS 解密、快照落盘、分片上传与 gRPC 上报的端到端链路与失败语义。（解释；策展）
 - [网络指纹与 TCP 检测原理](generated/explanation/network-detection.md) — 解释网络指纹的计算方式与 TCP 流检测原理。（解释；生成）
 - [XDP/BPF 设计说明](curated/kernel/xdp_bpf_design.md) — 说明内核侧 XDP/BPF 程序的设计与数据交互方式。（解释；策展）
 - [明文 HTTP/2 采集与建模](curated/explanation/http2-plaintext-pipeline.md) — 说明明文 h2c 的采集来源、帧与 HPACK 解析、丢弃策略、落库模型与对外入口。（解释；策展）
+- [AF_XDP 数据通路与内存模型](curated/kernel/af-xdp-datapath.md) — 聚焦 AF_XDP 的 UMEM、四个 ring、descriptor 生命周期、批量收发、背压与资源回收等运行时细节。（解释；策展）
 - [流水线与调度](generated/explanation/pipeline.md) — 说明流水线的阶段划分与调度协作方式。（解释；生成）
 - [异步任务与队列](generated/explanation/async-worker.md) — 说明基于队列的异步任务调度与执行模型。（解释；生成）
 - [数据源插件体系与 sqlite vtab](generated/explanation/datasource-plugin.md) — 说明数据源插件体系与 sqlite 虚拟表机制的配合方式。（解释；生成）
+- [异步任务、ETL 与配置热同步](curated/explanation/jobs-etl-and-hotsync.md) — 说明任务注册与消费、ETL 流水线内核、批处理失败语义、调度器以及 HotSync 配置热同步的收敛机制。（解释；策展）
+- [流量数据模型与查询体系](curated/explanation/traffic-data-and-query.md) — 说明流量与接口数据的存储分工、分区与索引、写入与查询链路、搜索基座约束与保留清理策略。（解释；策展）
+- [数据源插件与查询执行](curated/explanation/datasource-system.md) — 说明数据源抽象与插件注册、连接测试、查询限制、SQLite 虚拟表机制与 Rego 查询调用链。（解释；策展）
 - [AI Agent 功能架构详解](curated/explanation/agent-architecture.md) — 用白话讲解 AI 助手的数据结构、数据流转、流程图与抽象设计关系，面向初级研发。（解释；策展）
 - [AI 助手自定义 SSE 事件协议](curated/explanation/ai-assistant-sse-schema.md) — 定义 AI 助手的领域事件信封、内容块、事件目录、历史回放与断线续播契约。（解释；策展）
 - [LLM Agent + RAG 设计](generated/explanation/agent-rag-design.md) — 说明 LLM Agent 编排与 RAG 检索的整体设计。（解释；生成）
 - [Agent 工具契约](generated/explanation/agent-tools.md) — 约定 Agent 可调用工具的入参、出参与错误契约。（解释；生成）
+- [AI 运行时：回合、事件与交互](curated/explanation/ai-runtime-turns.md) — 说明 TurnLoop 回合生命周期、事件投影、审批与问卷状态机、挂起续跑、超时重试、压缩与记忆注入。（解释；策展）
+- [AI 工具、技能与 MCP](curated/explanation/ai-tools-skills-mcp.md) — 说明内置与客户端工具、审批边界、内置与自定义技能、能力地图白名单以及 MCP 服务器接入与降级。（解释；策展）
+- [知识库与 RAG 实现](curated/explanation/ai-knowledge-rag.md) — 完整说明知识库数据模型、写入链路、切片、双路召回、融合重排、整篇展开、引用溯源与 dry-run 评估。（解释；策展）
 - [管理端分层与视图 In/Out 解耦](generated/explanation/manager-layering.md) — 说明管理端分层结构以及视图层 In/Out 解耦约束。（解释；生成）
 - [依赖注入与生命周期](generated/explanation/dependency-injection.md) — 说明 samber/do 依赖注入三层模式与资源生命周期管理。（解释；生成）
 - [前端设计体系分层](curated/explanation/frontend-design-system.md) — 说明前端样式体系的分层与设计令牌组织方式。（解释；策展）
 - [前端功能开关与不可用态](curated/explanation/frontend-feature-flags.md) — 说明前端功能开关的接入方式与不可用态呈现约定。（解释；策展）
 - [文档体系架构与执行规划](curated/explanation/documentation-architecture.md) — 说明文档大纲、生成与策展的来源隔离、事实投影、AI 上下文分层与开源治理。（解释；策展）
+- [可观测性与审计](curated/explanation/observability-and-audit.md) — 说明日志、指标、追踪三类信号的产生与去向，健康检查语义、审计事件与反馈回路的可观测性缺口。（解释；策展）
+- [构建、发布与质量门禁](curated/explanation/build-release-and-quality.md) — 划清 Makefile、检查脚本、发布脚本与镜像构建的职责边界，说明 CI 阶段、版本流转、迁移与门禁失败排查。（解释；策展）
+- [后端分层架构与工程约定](curated/explanation/backend-architecture.md) — 说明六层分层、允许依赖矩阵、依赖注入生命周期、错误与注释约定、代码生成与门禁，以及新增包与新增接口的判定流程。（解释；策展）
+- [请求生命周期与访问控制](curated/explanation/request-access-control.md) — 按装配、中间件、租户、认证、RBAC、视图校验、搜索基座、响应封套与 SSE 分流逐段拆解管理端请求。（解释；策展）
+- [字段加密与密钥管理](curated/explanation/field-encryption-and-kms.md) — 说明字段级加密的密钥层级、序列化器绑定、字段密钥派生、S3 对象加密、KMS 接入与轮换风险。（解释；策展）
+- [标签引擎与事件生命周期](curated/explanation/tag-engine-and-events.md) — 说明 Rego 规则模型、四层校验、标签打标、窗口聚合、事件判定、抑制与告警流转的完整生命周期。（解释；策展）
+- [通知投递体系](curated/explanation/notification-delivery.md) — 说明渠道、模板、目标与通知组的关系，投递任务的重试与幂等、发送结果记录与常见失败原因。（解释；策展）
+- [前端应用架构](curated/explanation/frontend-architecture.md) — 说明前端目录分层、文件系统路由与守卫、布局、API 与类型契约、Pinia store、i18n、SSE 与构建门禁。（解释；策展）
 
 ## 操作指南
 
@@ -88,6 +112,13 @@
 
 - [术语表](curated/explanation/glossary.md) — 统一项目术语、英文名、代码位置与常见误解。
 - [前端功能开关与不可用态](curated/explanation/frontend-feature-flags.md) — 说明前端功能开关的接入方式与不可用态呈现约定。
+- [请求生命周期与访问控制](curated/explanation/request-access-control.md) — 按装配、中间件、租户、认证、RBAC、视图校验、搜索基座、响应封套与 SSE 分流逐段拆解管理端请求。
+- [从这里开始：5 分钟认识 zhongkui](curated/getting-started/00-start-here.md) — 用能力层、数据层与进程层三层地图建立全局位置感，给出三条阅读路线与高频词速查。
+- [zhongkui 是什么：给网络流量做安检](curated/getting-started/01-what-is-zhongkui.md) — 用园区安检站类比讲清平台定位、四类核心能力、使用者视角与明确的能力边界。
+- [一次点击的旅程：请求在系统里怎么走](curated/getting-started/02-request-journey.md) — 以打开流量审计列表为例，讲清浏览器、租户、认证、授权、视图、领域与数据库之间的请求路径。
+- [从标签到告警：规则、事件和通知](curated/getting-started/04-tag-to-alert.md) — 用机场安检与具体例子串起标签规则、标签、事件规则、事件状态与通知投递，并解释四层校验与抑制。
+- [AI 助手怎么工作：模型、工具和知识库](curated/getting-started/05-ai-assistant.md) — 用「会使用工具的实习生」讲清模型、工具、技能、知识库、记忆与审批的位置，以及一次问答的完整流程。
+- [下一步读什么：三条路线与文档地图](curated/getting-started/07-next-steps.md) — 按产品、运维与研发给出后续阅读路线，并用「我想知道 X → 读哪篇」检索表连接说明、内核、操作与教程文档。
 - [第 0 章：教程总览与系列路线](curated/tutorials/00-roadmap.md) — 说明系列 13 章的依赖顺序、两条推荐路线与阅读前的整体准备。
 - [第 8 章：如何接入 AI](curated/tutorials/08-ai-setup.md) — 在 LLM 配置中登记对话与向量化模型、绑定档位，启用 AI 助手。
 - [第 13 章：租户、用户、角色、权限与用户组](curated/tutorials/13-tenant-user-permission.md) — 创建租户与用户，用角色、用户组和 RBAC 策略完成多租户隔离与授权，并用邀请码引入已有账号。
@@ -99,6 +130,17 @@
 - [术语表](curated/explanation/glossary.md) — 统一项目术语、英文名、代码位置与常见误解。
 - [网络指纹与 TCP 检测原理](generated/explanation/network-detection.md) — 解释网络指纹的计算方式与 TCP 流检测原理。
 - [明文 HTTP/2 采集与建模](curated/explanation/http2-plaintext-pipeline.md) — 说明明文 h2c 的采集来源、帧与 HPACK 解析、丢弃策略、落库模型与对外入口。
+- [流量数据模型与查询体系](curated/explanation/traffic-data-and-query.md) — 说明流量与接口数据的存储分工、分区与索引、写入与查询链路、搜索基座约束与保留清理策略。
+- [数据源插件与查询执行](curated/explanation/datasource-system.md) — 说明数据源抽象与插件注册、连接测试、查询限制、SQLite 虚拟表机制与 Rego 查询调用链。
+- [知识库与 RAG 实现](curated/explanation/ai-knowledge-rag.md) — 完整说明知识库数据模型、写入链路、切片、双路召回、融合重排、整篇展开、引用溯源与 dry-run 评估。
+- [标签引擎与事件生命周期](curated/explanation/tag-engine-and-events.md) — 说明 Rego 规则模型、四层校验、标签打标、窗口聚合、事件判定、抑制与告警流转的完整生命周期。
+- [通知投递体系](curated/explanation/notification-delivery.md) — 说明渠道、模板、目标与通知组的关系，投递任务的重试与幂等、发送结果记录与常见失败原因。
+- [从这里开始：5 分钟认识 zhongkui](curated/getting-started/00-start-here.md) — 用能力层、数据层与进程层三层地图建立全局位置感，给出三条阅读路线与高频词速查。
+- [zhongkui 是什么：给网络流量做安检](curated/getting-started/01-what-is-zhongkui.md) — 用园区安检站类比讲清平台定位、四类核心能力、使用者视角与明确的能力边界。
+- [一个数据包的旅程：从网卡到看板](curated/getting-started/03-packet-journey.md) — 讲清采集端抓包、解密、切片上传、异步解析、明细与元数据分流，最终变成页面一行记录的完整链路。
+- [从标签到告警：规则、事件和通知](curated/getting-started/04-tag-to-alert.md) — 用机场安检与具体例子串起标签规则、标签、事件规则、事件状态与通知投递，并解释四层校验与抑制。
+- [AI 助手怎么工作：模型、工具和知识库](curated/getting-started/05-ai-assistant.md) — 用「会使用工具的实习生」讲清模型、工具、技能、知识库、记忆与审批的位置，以及一次问答的完整流程。
+- [下一步读什么：三条路线与文档地图](curated/getting-started/07-next-steps.md) — 按产品、运维与研发给出后续阅读路线，并用「我想知道 X → 读哪篇」检索表连接说明、内核、操作与教程文档。
 - [第 0 章：教程总览与系列路线](curated/tutorials/00-roadmap.md) — 说明系列 13 章的依赖顺序、两条推荐路线与阅读前的整体准备。
 - [第 2 章：Rego 规则讲解](curated/tutorials/02-rego-basics.md) — 讲清平台标签规则的契约、输入文档、内置函数与四层校验，能读懂并校验一条规则。
 - [第 3 章：实现你的第一个标签](curated/tutorials/03-first-tag.md) — 在标签规则页新建、校验并用 dry-run 验证第一条规则，让流量记录打上自定义标签。
@@ -117,7 +159,18 @@
 - [系统总览：组件、数据流与部署拓扑](curated/explanation/system-overview.md) — 从全局视角说明运行组件、数据流、部署拓扑与关键边界。
 - [术语表](curated/explanation/glossary.md) — 统一项目术语、英文名、代码位置与常见误解。
 - [采集架构：wire/XDP、快照与上报](generated/explanation/capture-architecture.md) — 说明采集侧的 wire/XDP 抓包、快照生成与上报链路。
+- [采集链路：从抓包到上报](curated/explanation/capture-pipeline.md) — 说明采集端配置下发、抓包、TLS 解密、快照落盘、分片上传与 gRPC 上报的端到端链路与失败语义。
 - [异步任务与队列](generated/explanation/async-worker.md) — 说明基于队列的异步任务调度与执行模型。
+- [异步任务、ETL 与配置热同步](curated/explanation/jobs-etl-and-hotsync.md) — 说明任务注册与消费、ETL 流水线内核、批处理失败语义、调度器以及 HotSync 配置热同步的收敛机制。
+- [可观测性与审计](curated/explanation/observability-and-audit.md) — 说明日志、指标、追踪三类信号的产生与去向，健康检查语义、审计事件与反馈回路的可观测性缺口。
+- [构建、发布与质量门禁](curated/explanation/build-release-and-quality.md) — 划清 Makefile、检查脚本、发布脚本与镜像构建的职责边界，说明 CI 阶段、版本流转、迁移与门禁失败排查。
+- [字段加密与密钥管理](curated/explanation/field-encryption-and-kms.md) — 说明字段级加密的密钥层级、序列化器绑定、字段密钥派生、S3 对象加密、KMS 接入与轮换风险。
+- [通知投递体系](curated/explanation/notification-delivery.md) — 说明渠道、模板、目标与通知组的关系，投递任务的重试与幂等、发送结果记录与常见失败原因。
+- [从这里开始：5 分钟认识 zhongkui](curated/getting-started/00-start-here.md) — 用能力层、数据层与进程层三层地图建立全局位置感，给出三条阅读路线与高频词速查。
+- [zhongkui 是什么：给网络流量做安检](curated/getting-started/01-what-is-zhongkui.md) — 用园区安检站类比讲清平台定位、四类核心能力、使用者视角与明确的能力边界。
+- [一次点击的旅程：请求在系统里怎么走](curated/getting-started/02-request-journey.md) — 以打开流量审计列表为例，讲清浏览器、租户、认证、授权、视图、领域与数据库之间的请求路径。
+- [一个数据包的旅程：从网卡到看板](curated/getting-started/03-packet-journey.md) — 讲清采集端抓包、解密、切片上传、异步解析、明细与元数据分流，最终变成页面一行记录的完整链路。
+- [下一步读什么：三条路线与文档地图](curated/getting-started/07-next-steps.md) — 按产品、运维与研发给出后续阅读路线，并用「我想知道 X → 读哪篇」检索表连接说明、内核、操作与教程文档。
 - [Linux 二进制部署](curated/tutorials/deploy-binary.md) — 下载 Release 包，在 Linux 上用二进制、systemd 与 nginx 完成可长期运行的部署。
 - [Docker Compose 部署](curated/tutorials/deploy-docker-compose.md) — 用 Docker Compose 在单机拉起 zhongkui 与全部依赖，并完成首次登录。
 - [Kubernetes Helm 部署](curated/tutorials/deploy-helm.md) — 用 Helm 在 Kubernetes 部署 zhongkui，并连接外部数据库、缓存与对象存储。
@@ -134,21 +187,44 @@
 - [领域模型：实体、关系与生命周期](curated/explanation/domain-model.md) — 说明多租户下的核心实体、实体关系、生命周期与存储归属。
 - [术语表](curated/explanation/glossary.md) — 统一项目术语、英文名、代码位置与常见误解。
 - [采集架构：wire/XDP、快照与上报](generated/explanation/capture-architecture.md) — 说明采集侧的 wire/XDP 抓包、快照生成与上报链路。
+- [采集链路：从抓包到上报](curated/explanation/capture-pipeline.md) — 说明采集端配置下发、抓包、TLS 解密、快照落盘、分片上传与 gRPC 上报的端到端链路与失败语义。
 - [网络指纹与 TCP 检测原理](generated/explanation/network-detection.md) — 解释网络指纹的计算方式与 TCP 流检测原理。
 - [XDP/BPF 设计说明](curated/kernel/xdp_bpf_design.md) — 说明内核侧 XDP/BPF 程序的设计与数据交互方式。
 - [明文 HTTP/2 采集与建模](curated/explanation/http2-plaintext-pipeline.md) — 说明明文 h2c 的采集来源、帧与 HPACK 解析、丢弃策略、落库模型与对外入口。
+- [AF_XDP 数据通路与内存模型](curated/kernel/af-xdp-datapath.md) — 聚焦 AF_XDP 的 UMEM、四个 ring、descriptor 生命周期、批量收发、背压与资源回收等运行时细节。
 - [流水线与调度](generated/explanation/pipeline.md) — 说明流水线的阶段划分与调度协作方式。
 - [异步任务与队列](generated/explanation/async-worker.md) — 说明基于队列的异步任务调度与执行模型。
 - [数据源插件体系与 sqlite vtab](generated/explanation/datasource-plugin.md) — 说明数据源插件体系与 sqlite 虚拟表机制的配合方式。
+- [异步任务、ETL 与配置热同步](curated/explanation/jobs-etl-and-hotsync.md) — 说明任务注册与消费、ETL 流水线内核、批处理失败语义、调度器以及 HotSync 配置热同步的收敛机制。
+- [流量数据模型与查询体系](curated/explanation/traffic-data-and-query.md) — 说明流量与接口数据的存储分工、分区与索引、写入与查询链路、搜索基座约束与保留清理策略。
+- [数据源插件与查询执行](curated/explanation/datasource-system.md) — 说明数据源抽象与插件注册、连接测试、查询限制、SQLite 虚拟表机制与 Rego 查询调用链。
 - [AI Agent 功能架构详解](curated/explanation/agent-architecture.md) — 用白话讲解 AI 助手的数据结构、数据流转、流程图与抽象设计关系，面向初级研发。
 - [AI 助手自定义 SSE 事件协议](curated/explanation/ai-assistant-sse-schema.md) — 定义 AI 助手的领域事件信封、内容块、事件目录、历史回放与断线续播契约。
 - [LLM Agent + RAG 设计](generated/explanation/agent-rag-design.md) — 说明 LLM Agent 编排与 RAG 检索的整体设计。
 - [Agent 工具契约](generated/explanation/agent-tools.md) — 约定 Agent 可调用工具的入参、出参与错误契约。
+- [AI 运行时：回合、事件与交互](curated/explanation/ai-runtime-turns.md) — 说明 TurnLoop 回合生命周期、事件投影、审批与问卷状态机、挂起续跑、超时重试、压缩与记忆注入。
+- [AI 工具、技能与 MCP](curated/explanation/ai-tools-skills-mcp.md) — 说明内置与客户端工具、审批边界、内置与自定义技能、能力地图白名单以及 MCP 服务器接入与降级。
+- [知识库与 RAG 实现](curated/explanation/ai-knowledge-rag.md) — 完整说明知识库数据模型、写入链路、切片、双路召回、融合重排、整篇展开、引用溯源与 dry-run 评估。
 - [管理端分层与视图 In/Out 解耦](generated/explanation/manager-layering.md) — 说明管理端分层结构以及视图层 In/Out 解耦约束。
 - [依赖注入与生命周期](generated/explanation/dependency-injection.md) — 说明 samber/do 依赖注入三层模式与资源生命周期管理。
 - [前端设计体系分层](curated/explanation/frontend-design-system.md) — 说明前端样式体系的分层与设计令牌组织方式。
 - [前端功能开关与不可用态](curated/explanation/frontend-feature-flags.md) — 说明前端功能开关的接入方式与不可用态呈现约定。
 - [文档体系架构与执行规划](curated/explanation/documentation-architecture.md) — 说明文档大纲、生成与策展的来源隔离、事实投影、AI 上下文分层与开源治理。
+- [可观测性与审计](curated/explanation/observability-and-audit.md) — 说明日志、指标、追踪三类信号的产生与去向，健康检查语义、审计事件与反馈回路的可观测性缺口。
+- [构建、发布与质量门禁](curated/explanation/build-release-and-quality.md) — 划清 Makefile、检查脚本、发布脚本与镜像构建的职责边界，说明 CI 阶段、版本流转、迁移与门禁失败排查。
+- [后端分层架构与工程约定](curated/explanation/backend-architecture.md) — 说明六层分层、允许依赖矩阵、依赖注入生命周期、错误与注释约定、代码生成与门禁，以及新增包与新增接口的判定流程。
+- [请求生命周期与访问控制](curated/explanation/request-access-control.md) — 按装配、中间件、租户、认证、RBAC、视图校验、搜索基座、响应封套与 SSE 分流逐段拆解管理端请求。
+- [字段加密与密钥管理](curated/explanation/field-encryption-and-kms.md) — 说明字段级加密的密钥层级、序列化器绑定、字段密钥派生、S3 对象加密、KMS 接入与轮换风险。
+- [标签引擎与事件生命周期](curated/explanation/tag-engine-and-events.md) — 说明 Rego 规则模型、四层校验、标签打标、窗口聚合、事件判定、抑制与告警流转的完整生命周期。
+- [前端应用架构](curated/explanation/frontend-architecture.md) — 说明前端目录分层、文件系统路由与守卫、布局、API 与类型契约、Pinia store、i18n、SSE 与构建门禁。
+- [从这里开始：5 分钟认识 zhongkui](curated/getting-started/00-start-here.md) — 用能力层、数据层与进程层三层地图建立全局位置感，给出三条阅读路线与高频词速查。
+- [zhongkui 是什么：给网络流量做安检](curated/getting-started/01-what-is-zhongkui.md) — 用园区安检站类比讲清平台定位、四类核心能力、使用者视角与明确的能力边界。
+- [一次点击的旅程：请求在系统里怎么走](curated/getting-started/02-request-journey.md) — 以打开流量审计列表为例，讲清浏览器、租户、认证、授权、视图、领域与数据库之间的请求路径。
+- [一个数据包的旅程：从网卡到看板](curated/getting-started/03-packet-journey.md) — 讲清采集端抓包、解密、切片上传、异步解析、明细与元数据分流，最终变成页面一行记录的完整链路。
+- [从标签到告警：规则、事件和通知](curated/getting-started/04-tag-to-alert.md) — 用机场安检与具体例子串起标签规则、标签、事件规则、事件状态与通知投递，并解释四层校验与抑制。
+- [AI 助手怎么工作：模型、工具和知识库](curated/getting-started/05-ai-assistant.md) — 用「会使用工具的实习生」讲清模型、工具、技能、知识库、记忆与审批的位置，以及一次问答的完整流程。
+- [代码地图：三个进程、六层目录和找代码的方法](curated/getting-started/06-code-map.md) — 用三扇门类比讲清 web、worker、capture 与 CLI，给出目录树、六层依赖方向与「找一个功能」的四步法。
+- [下一步读什么：三条路线与文档地图](curated/getting-started/07-next-steps.md) — 按产品、运维与研发给出后续阅读路线，并用「我想知道 X → 读哪篇」检索表连接说明、内核、操作与教程文档。
 - [Linux 开发环境部署](curated/tutorials/linux-dev.md) — 安装工具链、启动本地依赖容器，并用源码运行 web/worker，用于开发与调试。
 - [第 0 章：教程总览与系列路线](curated/tutorials/00-roadmap.md) — 说明系列 13 章的依赖顺序、两条推荐路线与阅读前的整体准备。
 - [第 2 章：Rego 规则讲解](curated/tutorials/02-rego-basics.md) — 讲清平台标签规则的契约、输入文档、内置函数与四层校验，能读懂并校验一条规则。

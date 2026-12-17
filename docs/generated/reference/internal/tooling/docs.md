@@ -245,7 +245,7 @@ type Entry struct {
 ```
 
 <a name="Curated"></a>
-### func [Curated](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/docs/registry.go#L851>)
+### func [Curated](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/docs/registry.go#L1211>)
 
 ```go
 func Curated() []Entry
@@ -254,7 +254,7 @@ func Curated() []Entry
 Curated 返回所有策展条目（SourceCurated）。
 
 <a name="Generated"></a>
-### func [Generated](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/docs/registry.go#L839>)
+### func [Generated](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/docs/registry.go#L1199>)
 
 ```go
 func Generated() []Entry

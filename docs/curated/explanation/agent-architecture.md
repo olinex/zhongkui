@@ -914,7 +914,7 @@ flowchart TD
 | `agent.defaultSlot` | `standard` | 三级档位回退的默认值 |
 | `agent.maxToolRounds` | 10 | 工具循环最大轮数 |
 | `agent.maxToolResultBytes` | 32768 | 单次工具结果回灌上限 |
-| `agent.runDetachGraceSeconds` | 90 | 保留键，当前无运行时消费者 |
+| `agent.runDetachGraceSeconds` | 90 | running 轮次的最后一名订阅者退订后，宽限到期仍无人订阅则自动中止；`<=0` 关闭 |
 
 #### retrieval 组
 

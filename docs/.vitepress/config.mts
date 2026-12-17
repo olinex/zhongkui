@@ -222,6 +222,23 @@ export default defineConfig({
   // sitemap 由 VitePress 按页面结构自动生成，文档站无需在别处维护 URL 清单。
   ...sitemapConfig,
   cleanUrls: true,
+  markdown: {
+    config: (md) => {
+      // Mermaid 围栏不交给 Shiki：Shiki 的 mermaid 语法只做代码高亮，不会画图。
+      // 这里把围栏转成全局 <Mermaid> 组件，由客户端按当前明暗主题渲染 SVG。
+      const defaultFence = md.renderer.rules.fence;
+      md.renderer.rules.fence = (tokens, idx, options, env, self) => {
+        const token = tokens[idx];
+        const language = token.info.trim().split(/\s+/)[0];
+        if (language === "mermaid") {
+          return `<Mermaid code="${encodeURIComponent(token.content)}"></Mermaid>\n`;
+        }
+        return defaultFence
+          ? defaultFence(tokens, idx, options, env, self)
+          : self.renderToken(tokens, idx, options);
+      };
+    },
+  },
   // 镜像构建上下文不含 .git，无法读取提交时间，通过 DOCS_LAST_UPDATED=false 关闭
   lastUpdated: process.env.DOCS_LAST_UPDATED !== "false",
   // 模板含占位符与起草须知，只用于写作，不进入站点。
