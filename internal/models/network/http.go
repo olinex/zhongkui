@@ -398,9 +398,9 @@ type HttpRequestHeaders struct {
 	// ReqHdrXForwardedPort 代理链记录的原始端口
 	ReqHdrXForwardedPort string `gorm:"column:req_hdr_x_forwarded_port;type:String CODEC(ZSTD(3))" json:"reqHdrXForwardedPort"`
 	// ReqHdrXRequestID 请求唯一标识，用于与业务日志、网关日志关联
-	ReqHdrXRequestID string `gorm:"column:req_hdr_x_request_id;type:String CODEC(ZSTD(3))" json:"reqHdrXRequestId"`
+	ReqHdrXRequestID string `gorm:"column:req_hdr_x_request_id;type:String CODEC(ZSTD(3))" json:"reqHdrXRequestID"`
 	// ReqHdrXCorrelationID 关联标识，用于跨服务串联同一业务请求
-	ReqHdrXCorrelationID string `gorm:"column:req_hdr_x_correlation_id;type:String CODEC(ZSTD(3))" json:"reqHdrXCorrelationId"`
+	ReqHdrXCorrelationID string `gorm:"column:req_hdr_x_correlation_id;type:String CODEC(ZSTD(3))" json:"reqHdrXCorrelationID"`
 	// ReqHdrTraceparent W3C Trace Context 父级追踪上下文
 	ReqHdrTraceparent string `gorm:"column:req_hdr_traceparent;type:String CODEC(ZSTD(3))" json:"reqHdrTraceparent"`
 	// ReqHdrTracestate W3C Trace Context 供应商追踪状态
@@ -877,9 +877,9 @@ type HttpResponseHeaders struct {
 	// ======================== 追踪与运维 (Tracing & Operations) ========================
 
 	// RspHdrXRequestID 响应侧请求唯一标识，通常回显请求头中的同名值
-	RspHdrXRequestID string `gorm:"column:rsp_hdr_x_request_id;type:String CODEC(ZSTD(3))" json:"rspHdrXRequestId"`
+	RspHdrXRequestID string `gorm:"column:rsp_hdr_x_request_id;type:String CODEC(ZSTD(3))" json:"rspHdrXRequestID"`
 	// RspHdrXCorrelationID 响应侧关联标识，用于跨服务串联同一业务请求
-	RspHdrXCorrelationID string `gorm:"column:rsp_hdr_x_correlation_id;type:String CODEC(ZSTD(3))" json:"rspHdrXCorrelationId"`
+	RspHdrXCorrelationID string `gorm:"column:rsp_hdr_x_correlation_id;type:String CODEC(ZSTD(3))" json:"rspHdrXCorrelationID"`
 	// RspHdrTraceparent W3C Trace Context 追踪上下文，由服务端生成或继承
 	RspHdrTraceparent string `gorm:"column:rsp_hdr_traceparent;type:String CODEC(ZSTD(3))" json:"rspHdrTraceparent"`
 	// RspHdrTracestate W3C Trace Context 供应商追踪状态

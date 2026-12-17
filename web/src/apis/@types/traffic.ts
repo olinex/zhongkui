@@ -73,7 +73,7 @@ export interface TrafficListItem {
   // 头/尾为整块加密字段（密文经明文接口解密后按 JSON 展示），settings 为明文 JSON
   scheme?: string | null;
   authority?: string | null;
-  streamId?: number | null;
+  streamID?: number | null;
   url?: string | null;
   // 其余全字段，键为模型字段 json 名
   [key: string]: unknown;

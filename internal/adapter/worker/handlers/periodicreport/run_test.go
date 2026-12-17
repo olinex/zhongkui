@@ -261,7 +261,7 @@ func periodicReportRunTaskPayload(t *testing.T, planID uint, triggerAt time.Time
 	t.Helper()
 	raw, err := json.Marshal(pipeline.CursorTaskPayload{
 		TriggerAt: triggerAt,
-		Payload:   map[string]any{"planId": planID},
+		Payload:   map[string]any{"planID": planID},
 	})
 	if err != nil {
 		t.Fatalf("marshal task payload: %v", err)

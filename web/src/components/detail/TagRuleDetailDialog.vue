@@ -23,7 +23,7 @@
         <div class="text-body-medium font-weight-medium mt-4 mb-2">
           {{ $t("model.tagRule.field.rego") }}
         </div>
-        <pre class="rego-block">{{ rego }}</pre>
+        <pre class="zk-code-preview font-mono zk-text-caption rego-block">{{ rego }}</pre>
       </template>
     </template>
   </app-dialog>
@@ -145,15 +145,10 @@ watch(
   width: 160px;
 }
 
-/* Rego 源码块：等宽字体、限高滚动，长规则不撑破弹窗 */
+/* Rego 源码块：底色 / 内边距 / 换行断词走 .zk-code-preview，等宽走 .font-mono，
+   字号走 .zk-text-caption；此处只负责限高滚动，长规则不撑破弹窗 */
 .rego-block {
   max-height: 320px;
   overflow: auto;
-  padding: 12px;
-  border-radius: 4px;
-  background: rgba(var(--v-theme-surface-variant), 0.5);
-  font-size: 12px;
-  white-space: pre-wrap;
-  word-break: break-all;
 }
 </style>

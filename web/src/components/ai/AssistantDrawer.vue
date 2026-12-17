@@ -5246,7 +5246,7 @@ onUnmounted(() => {
 .zk-chat-skill-menu {
   max-height: 240px;
   overflow-y: auto;
-  margin: 8px;
+  margin: var(--zk-space-2);
 }
 
 /* 会话列表面板：行内 hover / 选中底色铺满盒宽，裁掉四角以贴合面板圆角 */

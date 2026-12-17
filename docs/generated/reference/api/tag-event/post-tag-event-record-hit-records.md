@@ -144,8 +144,8 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | reqHdrXForwardedPort | string | - | - | - | - |
-| reqHdrXRequestId | string | - | - | - | - |
-| reqHdrXCorrelationId | string | - | - | - | - |
+| reqHdrXRequestID | string | - | - | - | - |
+| reqHdrXCorrelationID | string | - | - | - | - |
 | reqHdrTraceparent | string | - | - | - | - |
 | reqHdrTracestate | string | - | - | - | - |
 | reqHdrBaggage | string | - | - | - | - |
@@ -316,8 +316,8 @@
 | rspHdrUpgrade | string | - | - | - | - |
 | rspHdrAltSvc | string | - | - | - | - |
 | rspHdrPriority | string | - | - | - | - |
-| rspHdrXRequestId | string | - | - | - | - |
-| rspHdrXCorrelationId | string | - | - | - | - |
+| rspHdrXRequestID | string | - | - | - | - |
+| rspHdrXCorrelationID | string | - | - | - | - |
 | rspHdrTraceparent | string | - | - | - | - |
 | rspHdrTracestate | string | - | - | - | - |
 | rspHdrXCache | string | - | - | - | - |
@@ -438,8 +438,8 @@
       "reqHdrXForwardedProto": "string",
       "reqHdrXForwardedHost": "string",
       "reqHdrXForwardedPort": "string",
-      "reqHdrXRequestId": "string",
-      "reqHdrXCorrelationId": "string",
+      "reqHdrXRequestID": "string",
+      "reqHdrXCorrelationID": "string",
       "reqHdrTraceparent": "string",
       "reqHdrTracestate": "string",
       "reqHdrBaggage": "string",
@@ -562,8 +562,8 @@
       "rspHdrUpgrade": "string",
       "rspHdrAltSvc": "string",
       "rspHdrPriority": "string",
-      "rspHdrXRequestId": "string",
-      "rspHdrXCorrelationId": "string",
+      "rspHdrXRequestID": "string",
+      "rspHdrXCorrelationID": "string",
       "rspHdrTraceparent": "string",
       "rspHdrTracestate": "string",
       "rspHdrXCache": "string",

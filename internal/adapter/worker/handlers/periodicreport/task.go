@@ -16,7 +16,7 @@ import (
 // planRunTaskPayload 是 periodic-report:plan:run 的固定参数：计划 ID 必填且为正整数。
 type planRunTaskPayload struct {
 	// PlanID 报告计划主键。
-	PlanID uint `json:"planId" binding:"required,gt=0"`
+	PlanID uint `json:"planID" binding:"required,gt=0"`
 }
 
 // parsePlanRunTask 解析计划运行任务：解码游标触发时间与带 default / binding 标签的固定参数。

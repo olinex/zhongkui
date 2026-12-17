@@ -23,7 +23,7 @@ import (
 // （body 为 S3 对象键、头/尾为密文，单条返回字节量可控），BaseTotalOut 承接总数。
 //
 // 与 h1 的差异仅在字段组：h2 用有序头/尾（整块加密）替代宽表头字段，
-// 以 streamId / parentStreamId / isPush 等流级字段替代 http_version / stream_index。
+// 以 streamID / parentStreamID / isPush 等流级字段替代 http_version / stream_index。
 type Http2TransportListGetListItemOut struct {
 	utils.BaseTotalOut
 	// ID 行全局唯一标识，供行详情接口按 tenant + id 定位
@@ -64,9 +64,9 @@ type Http2TransportListGetListItemOut struct {
 	TCPStreamID string `json:"tcpStreamID"`
 	// ---- Http2Stream ----
 	// StreamID h2 流标识
-	StreamID uint32 `json:"streamId"`
+	StreamID uint32 `json:"streamID"`
 	// ParentStreamID 服务端推送流的父流标识，非推送流为 0
-	ParentStreamID uint32 `json:"parentStreamId"`
+	ParentStreamID uint32 `json:"parentStreamID"`
 	// IsPush 是否为 PUSH_PROMISE 创建的推送流
 	IsPush bool `json:"isPush"`
 	// Weight PRIORITY 帧记录的权重
@@ -80,7 +80,7 @@ type Http2TransportListGetListItemOut struct {
 	// RstErrorCode RST_STREAM 携带的错误码，未收到时为 0
 	RstErrorCode uint32 `json:"rstErrorCode"`
 	// GoAwayLastStreamID GOAWAY 携带的最后处理流标识，未收到时为 0
-	GoAwayLastStreamID uint32 `json:"goawayLastStreamId"`
+	GoAwayLastStreamID uint32 `json:"goawayLastStreamID"`
 	// GoAwayErrorCode GOAWAY 携带的错误码，未收到时为 0
 	GoAwayErrorCode uint32 `json:"goawayErrorCode"`
 	// ---- Http2Request ----

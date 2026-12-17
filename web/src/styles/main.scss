@@ -276,6 +276,11 @@ html {
   font-size: var(--zk-font-size-micro);
 }
 
+// 说明级字号（12px）：源码块、条件块等非标题正文，避免组件内重复声明字号
+.zk-text-caption {
+  font-size: var(--zk-font-size-caption);
+}
+
 // 字段级错误文本（替代各编辑器内重复的 12px + error 色声明）
 .zk-error-text {
   font-size: var(--zk-font-size-caption);

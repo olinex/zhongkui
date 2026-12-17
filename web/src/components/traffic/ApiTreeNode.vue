@@ -299,7 +299,7 @@ const onDetailsChild = (node: ApiTreeNode): void => {
 /* 可打开的明细行：整行可点击并以 pointer 提示，hover 时叠加浅色背景 */
 .api-tree-row-link {
   cursor: pointer;
-  border-radius: 4px;
+  border-radius: var(--zk-radius-sm);
 }
 
 .api-tree-row-link:hover {

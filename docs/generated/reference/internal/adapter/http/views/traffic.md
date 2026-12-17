@@ -533,7 +533,7 @@ type Http2TransportDetailOut struct {
 
 Http2TransportListGetListItemOut 明文 HTTP/2（h2c）流列表输出项 独立扁平结构体，逐一镜像 network.Http2Transport 的全部顶层 json 字段 （body 为 S3 对象键、头/尾为密文，单条返回字节量可控），BaseTotalOut 承接总数。
 
-与 h1 的差异仅在字段组：h2 用有序头/尾（整块加密）替代宽表头字段， 以 streamId / parentStreamId / isPush 等流级字段替代 http\_version / stream\_index。
+与 h1 的差异仅在字段组：h2 用有序头/尾（整块加密）替代宽表头字段， 以 streamID / parentStreamID / isPush 等流级字段替代 http\_version / stream\_index。
 
 ```go
 type Http2TransportListGetListItemOut struct {
@@ -576,9 +576,9 @@ type Http2TransportListGetListItemOut struct {
     TCPStreamID string `json:"tcpStreamID"`
     // ---- Http2Stream ----
     // StreamID h2 流标识
-    StreamID uint32 `json:"streamId"`
+    StreamID uint32 `json:"streamID"`
     // ParentStreamID 服务端推送流的父流标识，非推送流为 0
-    ParentStreamID uint32 `json:"parentStreamId"`
+    ParentStreamID uint32 `json:"parentStreamID"`
     // IsPush 是否为 PUSH_PROMISE 创建的推送流
     IsPush bool `json:"isPush"`
     // Weight PRIORITY 帧记录的权重
@@ -592,7 +592,7 @@ type Http2TransportListGetListItemOut struct {
     // RstErrorCode RST_STREAM 携带的错误码，未收到时为 0
     RstErrorCode uint32 `json:"rstErrorCode"`
     // GoAwayLastStreamID GOAWAY 携带的最后处理流标识，未收到时为 0
-    GoAwayLastStreamID uint32 `json:"goawayLastStreamId"`
+    GoAwayLastStreamID uint32 `json:"goawayLastStreamID"`
     // GoAwayErrorCode GOAWAY 携带的错误码，未收到时为 0
     GoAwayErrorCode uint32 `json:"goawayErrorCode"`
     // ---- Http2Request ----
@@ -900,9 +900,9 @@ type HttpTransportListGetListItemOut struct {
     // ReqHdrXForwardedPort 代理链原始端口
     ReqHdrXForwardedPort string `json:"reqHdrXForwardedPort"`
     // ReqHdrXRequestID 请求唯一标识
-    ReqHdrXRequestID string `json:"reqHdrXRequestId"`
+    ReqHdrXRequestID string `json:"reqHdrXRequestID"`
     // ReqHdrXCorrelationID 业务关联标识
-    ReqHdrXCorrelationID string `json:"reqHdrXCorrelationId"`
+    ReqHdrXCorrelationID string `json:"reqHdrXCorrelationID"`
     // ReqHdrTraceparent W3C 追踪上下文
     ReqHdrTraceparent string `json:"reqHdrTraceparent"`
     // ReqHdrTracestate W3C 供应商追踪状态
@@ -1150,9 +1150,9 @@ type HttpTransportListGetListItemOut struct {
     // RspHdrPriority 资源优先级
     RspHdrPriority string `json:"rspHdrPriority"`
     // RspHdrXRequestID 响应侧请求唯一标识
-    RspHdrXRequestID string `json:"rspHdrXRequestId"`
+    RspHdrXRequestID string `json:"rspHdrXRequestID"`
     // RspHdrXCorrelationID 响应侧业务关联标识
-    RspHdrXCorrelationID string `json:"rspHdrXCorrelationId"`
+    RspHdrXCorrelationID string `json:"rspHdrXCorrelationID"`
     // RspHdrTraceparent 响应侧 W3C 追踪上下文
     RspHdrTraceparent string `json:"rspHdrTraceparent"`
     // RspHdrTracestate 响应侧 W3C 供应商追踪状态

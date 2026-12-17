@@ -12,7 +12,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/pipeline"
 )
 
-// TestParsePlanRunTask 验证计划运行任务：合法 planId 解码、必填/正整数校验与 triggerAt 必填。
+// TestParsePlanRunTask 验证计划运行任务：合法 planID 解码、必填/正整数校验与 triggerAt 必填。
 func TestParsePlanRunTask(t *testing.T) {
 	trigger := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	cases := []struct {
@@ -27,15 +27,15 @@ func TestParsePlanRunTask(t *testing.T) {
 		// wantErr 是否期望错误
 		wantErr bool
 	}{
-		{"float64 正整数", trigger, map[string]any{"planId": float64(42)}, 42, false},
-		{"uint 正整数", trigger, map[string]any{"planId": uint(5)}, 5, false},
-		{"int 正整数", trigger, map[string]any{"planId": 11}, 11, false},
-		{"float64 非整数", trigger, map[string]any{"planId": float64(3.5)}, 0, true},
-		{"零值", trigger, map[string]any{"planId": float64(0)}, 0, true},
-		{"负值", trigger, map[string]any{"planId": -1}, 0, true},
-		{"字符串", trigger, map[string]any{"planId": "9"}, 0, true},
+		{"float64 正整数", trigger, map[string]any{"planID": float64(42)}, 42, false},
+		{"uint 正整数", trigger, map[string]any{"planID": uint(5)}, 5, false},
+		{"int 正整数", trigger, map[string]any{"planID": 11}, 11, false},
+		{"float64 非整数", trigger, map[string]any{"planID": float64(3.5)}, 0, true},
+		{"零值", trigger, map[string]any{"planID": float64(0)}, 0, true},
+		{"负值", trigger, map[string]any{"planID": -1}, 0, true},
+		{"字符串", trigger, map[string]any{"planID": "9"}, 0, true},
 		{"缺失", trigger, map[string]any{}, 0, true},
-		{"缺少 triggerAt", time.Time{}, map[string]any{"planId": uint(7)}, 0, true},
+		{"缺少 triggerAt", time.Time{}, map[string]any{"planID": uint(7)}, 0, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

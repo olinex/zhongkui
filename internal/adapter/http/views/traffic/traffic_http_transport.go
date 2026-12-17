@@ -187,9 +187,9 @@ type HttpTransportListGetListItemOut struct {
 	// ReqHdrXForwardedPort 代理链原始端口
 	ReqHdrXForwardedPort string `json:"reqHdrXForwardedPort"`
 	// ReqHdrXRequestID 请求唯一标识
-	ReqHdrXRequestID string `json:"reqHdrXRequestId"`
+	ReqHdrXRequestID string `json:"reqHdrXRequestID"`
 	// ReqHdrXCorrelationID 业务关联标识
-	ReqHdrXCorrelationID string `json:"reqHdrXCorrelationId"`
+	ReqHdrXCorrelationID string `json:"reqHdrXCorrelationID"`
 	// ReqHdrTraceparent W3C 追踪上下文
 	ReqHdrTraceparent string `json:"reqHdrTraceparent"`
 	// ReqHdrTracestate W3C 供应商追踪状态
@@ -437,9 +437,9 @@ type HttpTransportListGetListItemOut struct {
 	// RspHdrPriority 资源优先级
 	RspHdrPriority string `json:"rspHdrPriority"`
 	// RspHdrXRequestID 响应侧请求唯一标识
-	RspHdrXRequestID string `json:"rspHdrXRequestId"`
+	RspHdrXRequestID string `json:"rspHdrXRequestID"`
 	// RspHdrXCorrelationID 响应侧业务关联标识
-	RspHdrXCorrelationID string `json:"rspHdrXCorrelationId"`
+	RspHdrXCorrelationID string `json:"rspHdrXCorrelationID"`
 	// RspHdrTraceparent 响应侧 W3C 追踪上下文
 	RspHdrTraceparent string `json:"rspHdrTraceparent"`
 	// RspHdrTracestate 响应侧 W3C 供应商追踪状态

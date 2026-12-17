@@ -29,7 +29,7 @@
           :label="$t('page.aiSkill.inputFieldName')"
           :disabled="disabled || isNowTimeField(field)"
           :title="isNowTimeField(field) ? $t('page.aiSkill.nowTimeLocked') : undefined"
-          style="min-width: 160px"
+          class="skill-field-name"
           @update:model-value="(value: string) => updateName(index, value)"
         />
         <v-select
@@ -40,7 +40,7 @@
           :label="$t('page.aiSkill.inputFieldType')"
           :disabled="disabled || isNowTimeField(field)"
           :title="isNowTimeField(field) ? $t('page.aiSkill.nowTimeLocked') : undefined"
-          style="min-width: 130px"
+          class="skill-field-type"
           @update:model-value="
             (value: string | null) => updateField(index, { type: value ?? 'string' })
           "
@@ -188,3 +188,14 @@ const nowTimeError = computed(() =>
     : "",
 );
 </script>
+
+<style scoped>
+/* 字段名 / 类型的最小宽度：窄弹窗内保留可读宽度，由外层 flex-wrap 负责换行 */
+.skill-field-name {
+  min-width: 160px;
+}
+
+.skill-field-type {
+  min-width: 130px;
+}
+</style>

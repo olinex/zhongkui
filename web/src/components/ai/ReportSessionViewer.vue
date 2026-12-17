@@ -54,7 +54,7 @@
                   {{ $t("page.aiAssistant.thinking") }}
                 </v-expansion-panel-title>
                 <v-expansion-panel-text>
-                  <pre class="report-session-pre">{{ reasoningText(block) }}</pre>
+                  <pre class="zk-code-preview font-mono zk-text-caption report-session-pre">{{ reasoningText(block) }}</pre>
                 </v-expansion-panel-text>
               </v-expansion-panel>
             </v-expansion-panels>
@@ -79,10 +79,10 @@
                   <span v-if="call.error" class="zk-error-text">{{ call.error }}</span>
                 </div>
                 <div class="zk-hint">{{ $t("page.periodicReportPlan.sessionArguments") }}</div>
-                <pre class="report-session-pre">{{ prettyJSON(call.arguments) }}</pre>
+                <pre class="zk-code-preview font-mono zk-text-caption report-session-pre">{{ prettyJSON(call.arguments) }}</pre>
                 <template v-if="call.result">
                   <div class="zk-hint">{{ $t("page.periodicReportPlan.sessionResult") }}</div>
-                  <pre class="report-session-pre">{{ prettyJSON(call.result) }}</pre>
+                  <pre class="zk-code-preview font-mono zk-text-caption report-session-pre">{{ prettyJSON(call.result) }}</pre>
                 </template>
               </div>
             </div>
@@ -98,13 +98,13 @@
                   <code class="zk-section-title">{{ call.toolName }}</code>
                   <v-chip size="x-small" variant="tonal">{{ decisionLabel(call.decision) }}</v-chip>
                 </div>
-                <pre class="report-session-pre">{{ prettyJSON(call.arguments) }}</pre>
+                <pre class="zk-code-preview font-mono zk-text-caption report-session-pre">{{ prettyJSON(call.arguments) }}</pre>
                 <template v-if="call.error">
                   <span class="zk-error-text">{{ call.error }}</span>
                 </template>
                 <template v-else-if="call.result">
                   <div class="zk-hint">{{ $t("page.periodicReportPlan.sessionResult") }}</div>
-                  <pre class="report-session-pre">{{ prettyJSON(call.result) }}</pre>
+                  <pre class="zk-code-preview font-mono zk-text-caption report-session-pre">{{ prettyJSON(call.result) }}</pre>
                 </template>
               </div>
             </div>
@@ -329,17 +329,11 @@ const decisionLabel = (decision?: boolean): string => {
   background: transparent;
 }
 
+/* 报告正文 / 工具参数：底色、内边距、换行断词走 .zk-code-preview，等宽走 .font-mono，
+   字号走 .zk-text-caption；此处只负责限高滚动 */
 .report-session-pre {
   margin: 0;
-  padding: 8px;
   max-height: 320px;
   overflow: auto;
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-  font-family: var(--zk-font-mono, monospace);
-  font-size: 12px;
-  line-height: 1.5;
-  border-radius: 4px;
-  background: rgb(var(--v-theme-on-surface), 0.04);
 }
 </style>

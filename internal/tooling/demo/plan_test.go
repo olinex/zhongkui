@@ -133,7 +133,7 @@ func TestHTTP2TransportsRealistic(t *testing.T) {
 			t.Fatalf("第 %d 条 HTTP/2 流的服务端端口为 %d，应为 80 或 8080", i, row.ServerPort)
 		}
 		if row.StreamID == 0 || row.StreamID%2 != 1 {
-			t.Fatalf("第 %d 条 HTTP/2 流的 streamId 为 %d，应为正奇数", i, row.StreamID)
+			t.Fatalf("第 %d 条 HTTP/2 流的 streamID 为 %d，应为正奇数", i, row.StreamID)
 		}
 		parsed, err := url.Parse(row.URL)
 		if err != nil {

@@ -308,8 +308,8 @@
 | serverIsn | uint32 | - | - | - | - |
 | ipVersion | layers.IPProtocol | - | - | - | - |
 | tcpStreamID | string | - | - | - | - |
-| streamId | uint32 | - | - | - | - |
-| parentStreamId | uint32 | - | - | - | - |
+| streamID | uint32 | - | - | - | - |
+| parentStreamID | uint32 | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
@@ -319,7 +319,7 @@
 | reqEndStream | bool | - | - | - | - |
 | rspEndStream | bool | - | - | - | - |
 | rstErrorCode | uint32 | - | - | - | - |
-| goawayLastStreamId | uint32 | - | - | - | - |
+| goawayLastStreamID | uint32 | - | - | - | - |
 | goawayErrorCode | uint32 | - | - | - | - |
 | method | models.HTTPMethod | - | - | - | - |
 | scheme | string | - | - | - | - |
@@ -403,8 +403,8 @@
   "serverIsn": 0,
   "ipVersion": 0,
   "tcpStreamID": "string",
-  "streamId": 0,
-  "parentStreamId": 0,
+  "streamID": 0,
+  "parentStreamID": 0,
   "isPush": false,
   "weight": 0,
   "exclusive": false,
@@ -416,7 +416,7 @@
 {
   "rspEndStream": false,
   "rstErrorCode": 0,
-  "goawayLastStreamId": 0,
+  "goawayLastStreamID": 0,
   "goawayErrorCode": 0,
   "method": "string",
   "scheme": "string",

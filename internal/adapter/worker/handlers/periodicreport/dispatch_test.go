@@ -149,7 +149,7 @@ func TestDispatchHandler_DispatchesDuePlan(t *testing.T) {
 	}
 	_, dispatched, err := parsePlanRunTask(enq.tasks[0].Payload())
 	if err != nil || dispatched.PlanID != planID {
-		t.Fatalf("payload planId = %d, %v, want %d", dispatched.PlanID, err, planID)
+		t.Fatalf("payload planID = %d, %v, want %d", dispatched.PlanID, err, planID)
 	}
 	next, _ := dispatchReadPlan(t, db, planID)
 	if next == nil || !next.After(nowTime) {

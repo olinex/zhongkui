@@ -1136,8 +1136,8 @@ model:
       reqHdrXForwardedProto: Request Header X-Forwarded-Proto
       reqHdrXForwardedHost: Request Header X-Forwarded-Host
       reqHdrXForwardedPort: Request Header X-Forwarded-Port
-      reqHdrXRequestId: Request Header X-Request-ID
-      reqHdrXCorrelationId: Request Header X-Correlation-ID
+      reqHdrXRequestID: Request Header X-Request-ID
+      reqHdrXCorrelationID: Request Header X-Correlation-ID
       reqHdrTraceparent: Request Header Traceparent
       reqHdrTracestate: Request Header Tracestate
       reqHdrBaggage: Request Header Baggage
@@ -1259,8 +1259,8 @@ model:
       rspHdrUpgrade: Response Header Upgrade
       rspHdrAltSvc: Response Header Alt-Svc
       rspHdrPriority: Response Header Priority
-      rspHdrXRequestId: Response Header X-Request-ID
-      rspHdrXCorrelationId: Response Header X-Correlation-ID
+      rspHdrXRequestID: Response Header X-Request-ID
+      rspHdrXCorrelationID: Response Header X-Correlation-ID
       rspHdrTraceparent: Response Header Traceparent
       rspHdrTracestate: Response Header Tracestate
       rspHdrXCache: Response Header X-Cache
@@ -1290,15 +1290,15 @@ model:
       ipVersion: IP Version
       tcpStreamID: TCP Stream ID
       # Stream level
-      streamId: Stream ID
-      parentStreamId: Parent Stream ID
+      streamID: Stream ID
+      parentStreamID: Parent Stream ID
       isPush: Server Push
       weight: Priority Weight
       exclusive: Exclusive
       reqEndStream: Request Ended
       rspEndStream: Response Ended
       rstErrorCode: RST_STREAM Error Code
-      goawayLastStreamId: GOAWAY Last Stream ID
+      goawayLastStreamID: GOAWAY Last Stream ID
       goawayErrorCode: GOAWAY Error Code
       # Request
       method: Request Method

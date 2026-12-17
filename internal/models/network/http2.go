@@ -51,9 +51,9 @@ type Http2Connection struct {
 // Http2Stream 表示 h2 流级元信息：流标识、推送关系、优先级参数与异常终止原因。
 type Http2Stream struct {
 	// StreamID h2 流标识
-	StreamID uint32 `gorm:"column:stream_id;type:UInt32 CODEC(ZSTD(3))" json:"streamId"`
+	StreamID uint32 `gorm:"column:stream_id;type:UInt32 CODEC(ZSTD(3))" json:"streamID"`
 	// ParentStreamID 服务端推送流的父流标识，非推送流为 0
-	ParentStreamID uint32 `gorm:"column:parent_stream_id;type:UInt32 CODEC(ZSTD(3))" json:"parentStreamId"`
+	ParentStreamID uint32 `gorm:"column:parent_stream_id;type:UInt32 CODEC(ZSTD(3))" json:"parentStreamID"`
 	// IsPush 是否为 PUSH_PROMISE 创建的推送流
 	IsPush bool `gorm:"column:is_push;type:Bool" json:"isPush"`
 	// Weight PRIORITY 帧记录的权重
@@ -67,7 +67,7 @@ type Http2Stream struct {
 	// RstErrorCode RST_STREAM 携带的错误码，未收到 RST_STREAM 时为 0
 	RstErrorCode uint32 `gorm:"column:rst_error_code;type:UInt32 CODEC(ZSTD(3))" json:"rstErrorCode"`
 	// GoAwayLastStreamID 连接上 GOAWAY 携带的最后处理流标识，未收到 GOAWAY 时为 0
-	GoAwayLastStreamID uint32 `gorm:"column:goaway_last_stream_id;type:UInt32 CODEC(ZSTD(3))" json:"goawayLastStreamId"`
+	GoAwayLastStreamID uint32 `gorm:"column:goaway_last_stream_id;type:UInt32 CODEC(ZSTD(3))" json:"goawayLastStreamID"`
 	// GoAwayErrorCode 连接上 GOAWAY 携带的错误码，未收到 GOAWAY 时为 0
 	GoAwayErrorCode uint32 `gorm:"column:goaway_error_code;type:UInt32 CODEC(ZSTD(3))" json:"goawayErrorCode"`
 }

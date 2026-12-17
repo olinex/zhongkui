@@ -39,7 +39,7 @@ func NextTrigger(cronSpec string, after time.Time, loc *time.Location) (time.Tim
 func EnqueuePlanRun(ctx context.Context, enq *pipeline.Client, planID uint, triggerAt time.Time) error {
 	payload, err := json.Marshal(pipeline.CursorTaskPayload{
 		TriggerAt: triggerAt,
-		Payload:   map[string]any{"planId": planID},
+		Payload:   map[string]any{"planID": planID},
 	})
 	if err != nil {
 		return errors.WithStack(err)

@@ -1133,8 +1133,8 @@ model:
       reqHdrXForwardedProto: 请求头 X-Forwarded-Proto
       reqHdrXForwardedHost: 请求头 X-Forwarded-Host
       reqHdrXForwardedPort: 请求头 X-Forwarded-Port
-      reqHdrXRequestId: 请求头 X-Request-ID
-      reqHdrXCorrelationId: 请求头 X-Correlation-ID
+      reqHdrXRequestID: 请求头 X-Request-ID
+      reqHdrXCorrelationID: 请求头 X-Correlation-ID
       reqHdrTraceparent: 请求头 Traceparent
       reqHdrTracestate: 请求头 Tracestate
       reqHdrBaggage: 请求头 Baggage
@@ -1256,8 +1256,8 @@ model:
       rspHdrUpgrade: 响应头 Upgrade
       rspHdrAltSvc: 响应头 Alt-Svc
       rspHdrPriority: 响应头 Priority
-      rspHdrXRequestId: 响应头 X-Request-ID
-      rspHdrXCorrelationId: 响应头 X-Correlation-ID
+      rspHdrXRequestID: 响应头 X-Request-ID
+      rspHdrXCorrelationID: 响应头 X-Correlation-ID
       rspHdrTraceparent: 响应头 Traceparent
       rspHdrTracestate: 响应头 Tracestate
       rspHdrXCache: 响应头 X-Cache
@@ -1287,15 +1287,15 @@ model:
       ipVersion: IP 版本
       tcpStreamID: TCP 流 ID
       # 流级
-      streamId: 流标识
-      parentStreamId: 父流标识
+      streamID: 流标识
+      parentStreamID: 父流标识
       isPush: 是否服务端推送
       weight: 优先级权重
       exclusive: 是否独占
       reqEndStream: 请求侧已结束
       rspEndStream: 响应侧已结束
       rstErrorCode: RST_STREAM 错误码
-      goawayLastStreamId: GOAWAY 最后流标识
+      goawayLastStreamID: GOAWAY 最后流标识
       goawayErrorCode: GOAWAY 错误码
       # 请求
       method: 请求方法

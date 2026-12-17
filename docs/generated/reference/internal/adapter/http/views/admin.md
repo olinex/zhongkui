@@ -1617,7 +1617,7 @@ type MetricSummaryIn struct {
     // Protocol 识别目标协议过滤（zk.protocol 属性），空值表示不限制；取值来自枚举类 apiProtocol
     Protocol models.Protocol `json:"protocol" binding:"omitempty,enum=apiProtocol"`
     // RuleID 规则标识过滤（zk.rule.id 属性），空值表示不限制
-    RuleID string `json:"ruleId"`
+    RuleID string `json:"ruleID"`
     // Stage 识别阶段过滤（zk.stage 属性），空值表示不限制；取值来自枚举类 identificationStage
     Stage metrics.Stage `json:"stage" binding:"omitempty,enum=identificationStage"`
     // MetricNames 指标名白名单，空表示不限制；表中同时存在抓包 / gRPC / worker 等非识别指标，

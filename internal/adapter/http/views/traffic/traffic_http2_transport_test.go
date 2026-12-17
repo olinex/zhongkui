@@ -328,7 +328,7 @@ func TestHttp2TransportTenantIsolationAndProjection(t *testing.T) {
 			}
 			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
 			So(resp.Data["tenant"], ShouldEqual, "tenant-a")
-			So(resp.Data["streamId"], ShouldEqual, 1)
+			So(resp.Data["streamID"], ShouldEqual, 1)
 			So(resp.Data["reqBody"], ShouldEqual, "body/request/tenant-a.req.bin")
 			So(resp.Data["rspBody"], ShouldEqual, "body/response/tenant-a.rsp.bin")
 			So(resp.Data["clientSettings"], ShouldEqual, `{"MAX_FRAME_SIZE":["16384"]}`)

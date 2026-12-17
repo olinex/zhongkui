@@ -4696,9 +4696,9 @@ func (s *Http2TransportListGetSearchIn) ResolveSelectColumns() []string {
 			add("ip_version")
 		case "tcpStreamID":
 			add("tcp_stream_id")
-		case "streamId":
+		case "streamID":
 			add("stream_id")
-		case "parentStreamId":
+		case "parentStreamID":
 			add("parent_stream_id")
 		case "isPush":
 			add("is_push")
@@ -4712,7 +4712,7 @@ func (s *Http2TransportListGetSearchIn) ResolveSelectColumns() []string {
 			add("rsp_end_stream")
 		case "rstErrorCode":
 			add("rst_error_code")
-		case "goawayLastStreamId":
+		case "goawayLastStreamID":
 			add("goaway_last_stream_id")
 		case "goawayErrorCode":
 			add("goaway_error_code")
@@ -4967,15 +4967,15 @@ func (s *Http2TransportListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"serverIsn",
 			"ipVersion",
 			"tcpStreamID",
-			"streamId",
-			"parentStreamId",
+			"streamID",
+			"parentStreamID",
 			"isPush",
 			"weight",
 			"exclusive",
 			"reqEndStream",
 			"rspEndStream",
 			"rstErrorCode",
-			"goawayLastStreamId",
+			"goawayLastStreamID",
 			"goawayErrorCode",
 			"method",
 			"scheme",
@@ -5773,9 +5773,9 @@ func (s *HttpTransportListGetSearchIn) ResolveSelectColumns() []string {
 			add("req_hdr_x_forwarded_host")
 		case "reqHdrXForwardedPort":
 			add("req_hdr_x_forwarded_port")
-		case "reqHdrXRequestId":
+		case "reqHdrXRequestID":
 			add("req_hdr_x_request_id")
-		case "reqHdrXCorrelationId":
+		case "reqHdrXCorrelationID":
 			add("req_hdr_x_correlation_id")
 		case "reqHdrTraceparent":
 			add("req_hdr_traceparent")
@@ -5935,9 +5935,9 @@ func (s *HttpTransportListGetSearchIn) ResolveSelectColumns() []string {
 			add("rsp_hdr_alt_svc")
 		case "rspHdrPriority":
 			add("rsp_hdr_priority")
-		case "rspHdrXRequestId":
+		case "rspHdrXRequestID":
 			add("rsp_hdr_x_request_id")
-		case "rspHdrXCorrelationId":
+		case "rspHdrXCorrelationID":
 			add("rsp_hdr_x_correlation_id")
 		case "rspHdrTraceparent":
 			add("rsp_hdr_traceparent")
@@ -6264,8 +6264,8 @@ func (s *HttpTransportListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"reqHdrXForwardedProto",
 			"reqHdrXForwardedHost",
 			"reqHdrXForwardedPort",
-			"reqHdrXRequestId",
-			"reqHdrXCorrelationId",
+			"reqHdrXRequestID",
+			"reqHdrXCorrelationID",
 			"reqHdrTraceparent",
 			"reqHdrTracestate",
 			"reqHdrBaggage",
@@ -6345,8 +6345,8 @@ func (s *HttpTransportListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"rspHdrUpgrade",
 			"rspHdrAltSvc",
 			"rspHdrPriority",
-			"rspHdrXRequestId",
-			"rspHdrXCorrelationId",
+			"rspHdrXRequestID",
+			"rspHdrXCorrelationID",
 			"rspHdrTraceparent",
 			"rspHdrTracestate",
 			"rspHdrXCache",

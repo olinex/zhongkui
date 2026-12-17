@@ -444,7 +444,7 @@ defineExpose({ focus: () => view.value?.focus() });
 .bpf-help-group {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--zk-space-1);
 }
 
 .bpf-help-row {
@@ -471,7 +471,7 @@ defineExpose({ focus: () => view.value?.focus() });
 :deep(.cm-bpf-hover) {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--zk-space-1);
   max-width: 320px;
 }
 

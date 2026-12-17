@@ -24,7 +24,7 @@
   "outcome": "string",
   "reason": "string",
   "protocol": "string",
-  "ruleId": "string",
+  "ruleID": "string",
   "stage": "string",
   "metricNames": ["string"]
 }
@@ -45,7 +45,7 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | protocol | models.Protocol | - | omitempty,enum=apiProtocol | - | - |
-| ruleId | string | - | - | - | - |
+| ruleID | string | - | - | - | - |
 | stage | metrics.Stage | - | omitempty,enum=identificationStage | - | - |
 | metricNames | []string | - | - | - | - |
 

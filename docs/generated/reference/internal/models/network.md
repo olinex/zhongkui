@@ -981,9 +981,9 @@ Http2Stream 表示 h2 流级元信息：流标识、推送关系、优先级参�
 ```go
 type Http2Stream struct {
     // StreamID h2 流标识
-    StreamID uint32 `gorm:"column:stream_id;type:UInt32 CODEC(ZSTD(3))" json:"streamId"`
+    StreamID uint32 `gorm:"column:stream_id;type:UInt32 CODEC(ZSTD(3))" json:"streamID"`
     // ParentStreamID 服务端推送流的父流标识，非推送流为 0
-    ParentStreamID uint32 `gorm:"column:parent_stream_id;type:UInt32 CODEC(ZSTD(3))" json:"parentStreamId"`
+    ParentStreamID uint32 `gorm:"column:parent_stream_id;type:UInt32 CODEC(ZSTD(3))" json:"parentStreamID"`
     // IsPush 是否为 PUSH_PROMISE 创建的推送流
     IsPush bool `gorm:"column:is_push;type:Bool" json:"isPush"`
     // Weight PRIORITY 帧记录的权重
@@ -997,7 +997,7 @@ type Http2Stream struct {
     // RstErrorCode RST_STREAM 携带的错误码，未收到 RST_STREAM 时为 0
     RstErrorCode uint32 `gorm:"column:rst_error_code;type:UInt32 CODEC(ZSTD(3))" json:"rstErrorCode"`
     // GoAwayLastStreamID 连接上 GOAWAY 携带的最后处理流标识，未收到 GOAWAY 时为 0
-    GoAwayLastStreamID uint32 `gorm:"column:goaway_last_stream_id;type:UInt32 CODEC(ZSTD(3))" json:"goawayLastStreamId"`
+    GoAwayLastStreamID uint32 `gorm:"column:goaway_last_stream_id;type:UInt32 CODEC(ZSTD(3))" json:"goawayLastStreamID"`
     // GoAwayErrorCode 连接上 GOAWAY 携带的错误码，未收到 GOAWAY 时为 0
     GoAwayErrorCode uint32 `gorm:"column:goaway_error_code;type:UInt32 CODEC(ZSTD(3))" json:"goawayErrorCode"`
 }
@@ -1309,9 +1309,9 @@ type HttpRequestHeaders struct {
     // ReqHdrXForwardedPort 代理链记录的原始端口
     ReqHdrXForwardedPort string `gorm:"column:req_hdr_x_forwarded_port;type:String CODEC(ZSTD(3))" json:"reqHdrXForwardedPort"`
     // ReqHdrXRequestID 请求唯一标识，用于与业务日志、网关日志关联
-    ReqHdrXRequestID string `gorm:"column:req_hdr_x_request_id;type:String CODEC(ZSTD(3))" json:"reqHdrXRequestId"`
+    ReqHdrXRequestID string `gorm:"column:req_hdr_x_request_id;type:String CODEC(ZSTD(3))" json:"reqHdrXRequestID"`
     // ReqHdrXCorrelationID 关联标识，用于跨服务串联同一业务请求
-    ReqHdrXCorrelationID string `gorm:"column:req_hdr_x_correlation_id;type:String CODEC(ZSTD(3))" json:"reqHdrXCorrelationId"`
+    ReqHdrXCorrelationID string `gorm:"column:req_hdr_x_correlation_id;type:String CODEC(ZSTD(3))" json:"reqHdrXCorrelationID"`
     // ReqHdrTraceparent W3C Trace Context 父级追踪上下文
     ReqHdrTraceparent string `gorm:"column:req_hdr_traceparent;type:String CODEC(ZSTD(3))" json:"reqHdrTraceparent"`
     // ReqHdrTracestate W3C Trace Context 供应商追踪状态
@@ -1644,9 +1644,9 @@ type HttpResponseHeaders struct {
     RspHdrAttributionReportingRegisterTrigger string `gorm:"column:rsp_hdr_attribution_reporting_register_trigger;type:String CODEC(ZSTD(3))" json:"rspHdrAttributionReportingRegisterTrigger"`
 
     // RspHdrXRequestID 响应侧请求唯一标识，通常回显请求头中的同名值
-    RspHdrXRequestID string `gorm:"column:rsp_hdr_x_request_id;type:String CODEC(ZSTD(3))" json:"rspHdrXRequestId"`
+    RspHdrXRequestID string `gorm:"column:rsp_hdr_x_request_id;type:String CODEC(ZSTD(3))" json:"rspHdrXRequestID"`
     // RspHdrXCorrelationID 响应侧关联标识，用于跨服务串联同一业务请求
-    RspHdrXCorrelationID string `gorm:"column:rsp_hdr_x_correlation_id;type:String CODEC(ZSTD(3))" json:"rspHdrXCorrelationId"`
+    RspHdrXCorrelationID string `gorm:"column:rsp_hdr_x_correlation_id;type:String CODEC(ZSTD(3))" json:"rspHdrXCorrelationID"`
     // RspHdrTraceparent W3C Trace Context 追踪上下文，由服务端生成或继承
     RspHdrTraceparent string `gorm:"column:rsp_hdr_traceparent;type:String CODEC(ZSTD(3))" json:"rspHdrTraceparent"`
     // RspHdrTracestate W3C Trace Context 供应商追踪状态

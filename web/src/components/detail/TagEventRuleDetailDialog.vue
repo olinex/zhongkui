@@ -23,7 +23,7 @@
         <div class="text-body-medium font-weight-medium mt-4 mb-2">
           {{ $t("model.tagEventRule.field.conditions") }}
         </div>
-        <pre class="code-block">{{ conditionsText }}</pre>
+        <pre class="zk-code-preview font-mono zk-text-caption code-block">{{ conditionsText }}</pre>
       </template>
     </template>
   </app-dialog>
@@ -162,15 +162,10 @@ watch(
   white-space: pre-wrap;
 }
 
-/* 条件集合 JSON 块：等宽字体、限高滚动 */
+/* 条件集合 JSON 块：底色 / 内边距 / 换行断词走 .zk-code-preview，等宽走 .font-mono，
+   字号走 .zk-text-caption；此处只负责限高滚动 */
 .code-block {
   max-height: 320px;
   overflow: auto;
-  padding: 12px;
-  border-radius: 4px;
-  background: rgba(var(--v-theme-surface-variant), 0.5);
-  font-size: 12px;
-  white-space: pre-wrap;
-  word-break: break-all;
 }
 </style>
