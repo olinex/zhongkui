@@ -6,6 +6,7 @@ import (
 
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
+	"zhongkuisec.com/zhongkui/internal/models"
 )
 
 // fakeUnregisteredLayerType 测试用链路层协议类型
@@ -32,7 +33,7 @@ func (d *stubLayerDecoder) LayerType() gopacket.LayerType {
 
 // Decode 桩实现，直接终止解析
 func (d *stubLayerDecoder) Decode(DecodeContext, gopacket.Layer) (DecodeResult, error) {
-	return DecodeResult{Kind: DecodeStop}, nil
+	return DecodeResult{Kind: models.DecodeStop}, nil
 }
 
 // TestLayerDecoderRegistryLookup 验证内置协议的解码器均已注册并可查找
@@ -120,7 +121,7 @@ func TestExtractLayerInfosUnregisteredLayerFallback(t *testing.T) {
 	packet := gopacket.NewPacket(data, fakeUnregisteredLayerType, gopacket.Default)
 
 	var (
-		level   LayerLevel
+		level   models.LayerLevel
 		stack   LayerStack
 		payload []byte
 	)
@@ -130,17 +131,17 @@ func TestExtractLayerInfosUnregisteredLayerFallback(t *testing.T) {
 				t.Fatalf("ExtractLayerInfos panicked for unregistered layer: %v", recovered)
 			}
 		}()
-		level, stack, payload = ExtractLayerInfos(packet, LayerLevelLink)
+		level, stack, payload = ExtractLayerInfos(packet, models.LayerLevelLink)
 	}()
 
-	if level != LayerLevelLink {
-		t.Errorf("level = %d, want %d", level, LayerLevelLink)
+	if level != models.LayerLevelLink {
+		t.Errorf("level = %d, want %d", level, models.LayerLevelLink)
 	}
 	if len(stack) != 1 {
 		t.Fatalf("stack length = %d, want 1", len(stack))
 	}
-	if stack[0].Level != LayerLevelLink {
-		t.Errorf("stack[0].Level = %d, want %d", stack[0].Level, LayerLevelLink)
+	if stack[0].Level != models.LayerLevelLink {
+		t.Errorf("stack[0].Level = %d, want %d", stack[0].Level, models.LayerLevelLink)
 	}
 	if stack[0].Proto != fakeUnregisteredLayerType {
 		t.Errorf("stack[0].Proto = %s, want %s", stack[0].Proto, fakeUnregisteredLayerType)

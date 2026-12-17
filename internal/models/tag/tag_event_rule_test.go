@@ -264,8 +264,8 @@ func TestTagEventCondition_Fields(t *testing.T) {
 			}
 
 			convey.So(condition.ID, convey.ShouldEqual, 1)
-			convey.So(condition.Model, convey.ShouldEqual, "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport")
-			convey.So(condition.Dimension, convey.ShouldEqual, "fpTcpClientSig")
+			convey.So(string(condition.Model), convey.ShouldEqual, "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport")
+			convey.So(string(condition.Dimension), convey.ShouldEqual, "fpTcpClientSig")
 			convey.So(condition.Item, convey.ShouldEqual, "4:D:A+")
 			convey.So(condition.TagEventRuleID, convey.ShouldEqual, 100)
 			convey.So(condition.Name, convey.ShouldEqual, "登录失败检测")

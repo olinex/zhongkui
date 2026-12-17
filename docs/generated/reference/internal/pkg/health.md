@@ -128,7 +128,7 @@ type RegistryConfig struct {
 ```
 
 <a name="Server"></a>
-## type [Server](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/server.go#L39-L71>)
+## type [Server](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/server.go#L38-L70>)
 
 Server 项目全局统一的健康探针 HTTP 服务。 暴露 /healthz /readyz /startupz 三个 k8s 语义探针端点；就绪信号复用 \*status.Registry； 可选地经 etcd 发布自身运行状态到服务目录。其内存模型参照 manager.RunHttpService （goroutine \+ errCh \+ ctx 取消优雅关闭）。
 
@@ -139,7 +139,7 @@ type Server struct {
 ```
 
 <a name="NewServer"></a>
-### func [NewServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/server.go#L75>)
+### func [NewServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/server.go#L74>)
 
 ```go
 func NewServer(cfg *Config, reg *status.Registry, etcdClient *etcd.EtcdClient) *Server
@@ -148,7 +148,7 @@ func NewServer(cfg *Config, reg *status.Registry, etcdClient *etcd.EtcdClient) *
 NewServer 创建一个健康探针服务。 reg 为就绪探测注册表；etcdClient 可空（为空则跳过 etcd 服务状态上报）。
 
 <a name="Server.Addr"></a>
-### func \(\*Server\) [Addr](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/server.go#L164>)
+### func \(\*Server\) [Addr](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/server.go#L160>)
 
 ```go
 func (s *Server) Addr() string
@@ -157,7 +157,7 @@ func (s *Server) Addr() string
 Addr 返回探针服务监听地址（测试用）。
 
 <a name="Server.InstanceID"></a>
-### func \(\*Server\) [InstanceID](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/server.go#L161>)
+### func \(\*Server\) [InstanceID](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/server.go#L157>)
 
 ```go
 func (s *Server) InstanceID() string
@@ -166,7 +166,7 @@ func (s *Server) InstanceID() string
 InstanceID 返回当前实例 ID。
 
 <a name="Server.ReportShuttingDown"></a>
-### func \(\*Server\) [ReportShuttingDown](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/server.go#L155>)
+### func \(\*Server\) [ReportShuttingDown](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/server.go#L151>)
 
 ```go
 func (s *Server) ReportShuttingDown()
@@ -175,7 +175,7 @@ func (s *Server) ReportShuttingDown()
 ReportShuttingDown 标记服务进入关机，/healthz 与 /readyz 转为失败。
 
 <a name="Server.ReportStarted"></a>
-### func \(\*Server\) [ReportStarted](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/server.go#L152>)
+### func \(\*Server\) [ReportStarted](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/server.go#L148>)
 
 ```go
 func (s *Server) ReportStarted()
@@ -184,7 +184,7 @@ func (s *Server) ReportStarted()
 ReportStarted 标记服务完成启动，即 /startupz 与 /readyz 转为就绪前提。
 
 <a name="Server.ServiceName"></a>
-### func \(\*Server\) [ServiceName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/server.go#L158>)
+### func \(\*Server\) [ServiceName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/server.go#L154>)
 
 ```go
 func (s *Server) ServiceName() string
@@ -193,7 +193,7 @@ func (s *Server) ServiceName() string
 ServiceName 返回当前服务名。
 
 <a name="Server.Snapshot"></a>
-### func \(\*Server\) [Snapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/server.go#L167>)
+### func \(\*Server\) [Snapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/server.go#L163>)
 
 ```go
 func (s *Server) Snapshot(ctx context.Context) Snapshot
@@ -202,7 +202,7 @@ func (s *Server) Snapshot(ctx context.Context) Snapshot
 Snapshot 计算并返回当前服务状态快照；内部运行就绪探测并发布状态指标。
 
 <a name="Server.Start"></a>
-### func \(\*Server\) [Start](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/server.go#L105>)
+### func \(\*Server\) [Start](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/server.go#L101>)
 
 ```go
 func (s *Server) Start(ctx context.Context, logger *logging.Logger, serviceName string) error
@@ -239,7 +239,7 @@ type ServiceInfo struct {
 ```
 
 <a name="Snapshot"></a>
-## type [Snapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/server.go#L23-L33>)
+## type [Snapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/health/server.go#L22-L32>)
 
 Snapshot 服务运行状态的瞬时快照，供 etcd 上报与测试断言使用。
 

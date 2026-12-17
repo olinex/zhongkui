@@ -23,7 +23,7 @@ AgentSessionCompaction 表示一次滚动摘要推进（静默滚动或压缩）
 | tenant | core.Tenant | 是 | - | Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除） |
 | tenant_name | VARCHAR(32) | 是 | - | TenantName 所属租户名称，多租户隔离字段 |
 | session_id | BIGINT | 是 | - | SessionID 所属会话 ID，会话删除时检查点级联删除（真外键，无哨兵值） |
-| user_id | BIGINT | 否 | - | UserID 数据属主用户 ID（users.id），用于跨用户隔离 |
+| user_union_id | UUID | 否 | - | UserUnionID 数据属主用户 UnionID（users.union_id），用于跨用户隔离 |
 | upto_seq | BIGINT | 是 | - | UptoSeq 本次推进后的上下文起点（即当时的 summary_upto_seq 快照），同一会话内随推进单调递增 |
 | summary | BYTEA | 是 | - | Summary 本次推进后的会话摘要全文（对应 AgentSession.Summary，经 crypto 序列化器加密落库） |
 | reason | VARCHAR(16) | 是 | - | Reason 触发本次推进的原因：rolling（静默滚动）/ auto（自动压缩）/ manual（手动压缩） |

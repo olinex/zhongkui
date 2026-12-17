@@ -11,9 +11,10 @@ import (
 	"github.com/smartystreets/goconvey/convey"
 
 	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
-	"zhongkuisec.com/zhongkui/internal/pkg/testdb"
+	"zhongkuisec.com/zhongkui/internal/tooling/testdb"
 )
 
 // newNotificationTestDB 创建共享已迁移的 PostgreSQL 测试库（testdb.Core）。
@@ -98,9 +99,9 @@ func TestNotification_TableName(t *testing.T) {
 // TestNotificationRecord_StatusConstants 测试通知记录状态常量取值
 func TestNotificationRecord_StatusConstants(t *testing.T) {
 	convey.Convey("测试通知记录状态常量", t, func() {
-		convey.So(RecordStatusPending, convey.ShouldEqual, "pending")
-		convey.So(RecordStatusSuccess, convey.ShouldEqual, "success")
-		convey.So(RecordStatusFailed, convey.ShouldEqual, "failed")
+		convey.So(string(models.RecordStatusPending), convey.ShouldEqual, "pending")
+		convey.So(string(models.RecordStatusSuccess), convey.ShouldEqual, "success")
+		convey.So(string(models.RecordStatusFailed), convey.ShouldEqual, "failed")
 	})
 }
 
@@ -125,7 +126,7 @@ func TestNotificationChannel_Struct(t *testing.T) {
 			convey.So(channel.ID, convey.ShouldEqual, 1)
 			convey.So(channel.TenantName, convey.ShouldEqual, "default")
 			convey.So(channel.Name, convey.ShouldEqual, "alert-email")
-			convey.So(channel.Type, convey.ShouldEqual, "email")
+			convey.So(string(channel.Type), convey.ShouldEqual, "email")
 			convey.So(channel.Enabled, convey.ShouldBeTrue)
 			convey.So(string(channel.ConfigData()), convey.ShouldContainSubstring, "smtp")
 			convey.So(channel.Description, convey.ShouldEqual, "发送告警邮件")
@@ -205,7 +206,7 @@ func TestNotificationTarget_Struct(t *testing.T) {
 			convey.So(target.TenantName, convey.ShouldEqual, "default")
 			convey.So(target.Name, convey.ShouldEqual, "ops-email")
 			convey.So(target.ChannelID, convey.ShouldEqual, 3)
-			convey.So(target.Type, convey.ShouldEqual, "email")
+			convey.So(string(target.Type), convey.ShouldEqual, "email")
 			convey.So(target.Enabled, convey.ShouldBeTrue)
 			convey.So(string(target.ConfigData()), convey.ShouldContainSubstring, "ops@example.com")
 			convey.So(target.Description, convey.ShouldEqual, "运维告警邮箱")
@@ -429,7 +430,7 @@ func TestNotificationRecord_Struct(t *testing.T) {
 				TargetID:    9,
 				ChannelID:   7,
 				ChannelType: "email",
-				Status:      RecordStatusPending,
+				Status:      models.RecordStatusPending,
 				MessageID:   "msg-1",
 				Payload:     `{"title":"alert"}`,
 			}
@@ -439,8 +440,8 @@ func TestNotificationRecord_Struct(t *testing.T) {
 			convey.So(record.GroupID, convey.ShouldEqual, 5)
 			convey.So(record.TargetID, convey.ShouldEqual, 9)
 			convey.So(record.ChannelID, convey.ShouldEqual, 7)
-			convey.So(record.ChannelType, convey.ShouldEqual, "email")
-			convey.So(record.Status, convey.ShouldEqual, "pending")
+			convey.So(string(record.ChannelType), convey.ShouldEqual, "email")
+			convey.So(string(record.Status), convey.ShouldEqual, "pending")
 			convey.So(record.MessageID, convey.ShouldEqual, "msg-1")
 			convey.So(record.Payload, convey.ShouldContainSubstring, "title")
 			convey.So(record.NotifiedAt, convey.ShouldBeNil)
@@ -486,7 +487,7 @@ func TestNotificationRecord_UniqueConstraint(t *testing.T) {
 				TargetID:    9,
 				ChannelID:   7,
 				ChannelType: "email",
-				Status:      RecordStatusSuccess,
+				Status:      models.RecordStatusSuccess,
 			}
 			convey.So(db.Create(&base).Error, convey.ShouldBeNil)
 
@@ -505,7 +506,7 @@ func TestNotificationRecord_UniqueConstraint(t *testing.T) {
 				TargetID:    9,
 				ChannelID:   7,
 				ChannelType: "email",
-				Status:      RecordStatusSuccess,
+				Status:      models.RecordStatusSuccess,
 			}
 			convey.So(db.Create(&base).Error, convey.ShouldBeNil)
 

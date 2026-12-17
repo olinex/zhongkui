@@ -420,7 +420,7 @@ func BuildSearchCountQuery(db *database.DB, searcher SearcherIn) (*database.DB, 
 		return nil, errors.WithStack(err)
 	}
 	// 先注入 total 窗口列：无投影时直接返回 * + total
-	builder = builder.Select("*, COUNT(*) OVER() AS total")
+	builder = builder.Select("*", "COUNT(*) OVER() AS total")
 	// 字段投影：投影命中时替换为 投影列 + total，保持 total 契约不变（投影仅解析一次）
 	if columns := resolveProjectionColumns(searcher); len(columns) > 0 {
 		builder = builder.Select(append(columns, "COUNT(*) OVER() AS total"))

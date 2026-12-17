@@ -42,26 +42,49 @@ const (
 	AccessKeyNonceLength = 16
 )
 
+// Domain 是访问密钥可用领域的具名类型：取值空间即 accessKeyDomain 枚举类。
+// 领域常量、AllDomains 与视图层 / 模型层字段统一使用该类型，避免用裸 string 承载枚举取值。
+type Domain string
+
 // 访问密钥可用领域取值。
 //
 // 领域与用户权限体系不在一个层面：用户权限（RBAC）决定「能做什么」，领域只决定
 // 「这把凭据能进哪个对外服务」，因此由 access key 自身携带并在各服务适配器入口校验。
 const (
 	// DomainWeb 是管理端 Web API 的可用领域（含平台内部自动调用）。
-	DomainWeb = "web"
+	DomainWeb Domain = "web"
 	// DomainReporter 是采集端 Reporter gRPC 上报服务的可用领域。
-	DomainReporter = "reporter"
+	DomainReporter Domain = "reporter"
 )
 
 // AllDomains 返回全部合法的可用领域取值。
-func AllDomains() []string {
-	return []string{DomainWeb, DomainReporter}
+func AllDomains() []Domain {
+	return []Domain{DomainWeb, DomainReporter}
+}
+
+// DomainStrings 把领域取值转换为字符串切片，供命令行提示等需要裸字符串的场景使用。
+func DomainStrings(domains []Domain) []string {
+	values := make([]string, len(domains))
+	for i, domain := range domains {
+		values[i] = string(domain)
+	}
+	return values
+}
+
+// ParseDomains 把领域字符串转换为具名类型切片，供请求绑定边界把外部取值写入枚举类型字段
+// （不做取值校验，调用方须再经 ValidateDomains）。
+func ParseDomains(domains []string) []Domain {
+	values := make([]Domain, len(domains))
+	for i, domain := range domains {
+		values[i] = Domain(domain)
+	}
+	return values
 }
 
 // ValidateDomains 校验领域取值是否合法。
 // 只校验取值本身：空切片返回 nil（是否需要非空由调用方决定，例如创建访问密钥时必须显式指定），
 // 出现未知领域时返回 ErrAccessKeyDomainInvalid。
-func ValidateDomains(domains []string) error {
+func ValidateDomains(domains []Domain) error {
 	for _, domain := range domains {
 		if !slices.Contains(AllDomains(), domain) {
 			return ErrAccessKeyDomainInvalid
@@ -111,7 +134,7 @@ type AccessKey interface {
 	// ExpiredAt 返回密钥的过期时间，未设置过期时间时返回 nil。
 	ExpiredAt() *time.Time
 	// Domains 返回密钥的可用领域，nil 安全。
-	Domains() []string
+	Domains() []Domain
 	// Tenants 返回密钥生效的租户集合（最小权限上限），nil 安全；空集表示未绑定任何租户。
 	Tenants() []string
 }
@@ -134,13 +157,13 @@ type Principal struct {
 	// UserID 是密钥所属用户的统一标识。
 	UserID string
 	// Domains 是密钥的可用领域，取值见 DomainWeb / DomainReporter。
-	Domains []string
+	Domains []Domain
 	// Tenants 是密钥生效的租户集合（最小权限上限）；空集表示该密钥未绑定任何租户。
 	Tenants []string
 }
 
 // HasDomain 报告主体是否具备指定领域，nil receiver 或领域列表为空时返回 false。
-func (p *Principal) HasDomain(domain string) bool {
+func (p *Principal) HasDomain(domain Domain) bool {
 	if p == nil {
 		return false
 	}
@@ -369,7 +392,9 @@ func AuthenticateAccessKey(
 func AuthenticateAccessKeyForDomain(
 	ctx context.Context,
 	pool AccessKeyPool,
-	rawToken, expectedMethod, domain, bodyDigest string,
+	rawToken, expectedMethod string,
+	domain Domain,
+	bodyDigest string,
 ) (*Principal, error) {
 	principal, err := AuthenticateAccessKey(ctx, pool, rawToken, expectedMethod, bodyDigest)
 	if err != nil {

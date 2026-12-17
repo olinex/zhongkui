@@ -10,6 +10,7 @@
 #   scripts/check.sh vet          # go vet ./...
 #   scripts/check.sh test [args]  # go test ./...，额外参数原样传入
 #   scripts/check.sh lint         # 注释完备性检查
+#   scripts/check.sh arch         # internal 六层依赖方向的架构门禁
 #   scripts/check.sh license      # 第三方依赖许可证门禁
 #   scripts/check.sh docs         # 文档生成物与 RAG 快照漂移检查
 #   scripts/check.sh config       # 部署配置样例漂移检查（需要 helm）
@@ -26,7 +27,7 @@ if [ "$(uname -s)" = "Darwin" ]; then
 fi
 
 usage() {
-	sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 case "${1:-}" in
@@ -73,6 +74,9 @@ test)
 	;;
 lint)
 	go run cmd/commentlint/main.go ./...
+	;;
+arch)
+	go test ./internal/tooling/lint/archcheck/ -count=1
 	;;
 license)
 	go run cmd/licensecheck/main.go --root .

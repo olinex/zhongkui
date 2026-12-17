@@ -24,7 +24,7 @@ Expression 为标签标识符的布尔组合（AND / OR / NOT / 括号），其�
 | id | uint | 否 | - | 主键 |
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
-| model | VARCHAR(255) | 是 | - | Model 目标模型类型键过滤条件，对应 TagSumming 的 model 维度，为空表示不限制（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport） |
+| model | VARCHAR(255) | 是 | - | Model 可打标模型键过滤条件，对应 TagSumming 的 model 维度，为空表示不限制（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）， 取值来自 models.TaggableModelKey 子集 |
 | dimension | VARCHAR(128) | 是 | - | Dimension 标签维度类型过滤条件，对应 TagSumming 的 dimension 维度，为空表示不限制（如 "fpTcpClientSig"、"fpTcpServerSig"） |
 | item | VARCHAR(255) | 是 | - | Item 标签维度具体值过滤条件，对应 TagSumming 的 item 维度，为空表示不限制（如具体的指纹签名串） |
 | tag_event_rule_id | INT | 是 | - | TagEventRuleID 所属标签事件规则 ID |

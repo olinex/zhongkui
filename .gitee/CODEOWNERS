@@ -6,11 +6,11 @@
 /docs/                  @olinex
 /docs/generated/        @olinex
 /docs/curated/          @olinex
-/internal/docs/         @olinex
+/internal/tooling/docs/         @olinex
 /internal/ai/           @olinex
-/internal/manager/      @olinex
+/internal/adapter/http/      @olinex
 /internal/tagengine/    @olinex
-/internal/capture/      @olinex
+/internal/adapter/capture/      @olinex
 /.github/               @olinex
 /.gitee/                @olinex
 /LICENSE                @olinex

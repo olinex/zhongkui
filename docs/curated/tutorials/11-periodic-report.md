@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/ai/reports/periodic/store.go`、`internal/manager/views/ai/periodicreport.go`、`web/src/pages/[language]/ai/periodic-report.vue`
+> 依据：`internal/domain/ai/reports/periodic/store.go`、`internal/adapter/http/views/ai/periodicreport.go`、`web/src/pages/[language]/ai/periodic-report.vue`
 
 本章讲清周期性报告的三个对象：技能、计划、运行记录，并手动执行一次报告。
 

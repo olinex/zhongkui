@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/models/core/rbac_policy.go`、`internal/models/core/role.go`、`internal/models/core/group.go`、`internal/models/core/user.go`、`internal/models/core/tenant.go`、`internal/models/core/access_key.go`、`internal/models/core/invitation.go`、`internal/rbac/materialize.go`、`internal/rbac/sync.go`、`internal/manager/views/admin/rbac_guard.go`、`internal/manager/views/admin/admin_invitation.go`、`internal/manager/views/user/invitation.go`、`internal/manager/views/plaintext/plaintext.go`
+> 依据：`internal/models/core/rbac_policy.go`、`internal/models/core/role.go`、`internal/models/core/group.go`、`internal/models/core/user.go`、`internal/models/core/tenant.go`、`internal/models/core/access_key.go`、`internal/models/core/invitation.go`、`internal/domain/rbac/materialize.go`、`internal/domain/rbac/sync.go`、`internal/adapter/http/views/admin/rbac_guard.go`、`internal/adapter/http/views/admin/admin_invitation.go`、`internal/adapter/http/views/user/invitation.go`、`internal/adapter/http/views/plaintext/plaintext.go`
 
 本章完成团队协作的最小闭环：建租户、建用户、建角色、建用户组、把用户加入用户组，再用邀请码把已有账号拉进租户，并验证租户隔离与权限收敛。
 

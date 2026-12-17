@@ -1,6 +1,6 @@
 #
 # zhongkui 前端镜像（多架构：产物为纯静态文件、与架构无关，仅 nginx 基底按目标架构拉取）。
-# 构建上下文为仓库根目录，静态产物在镜像构建阶段内编译，不再依赖预编译的 web/dist。
+# 构建上下文为仓库根目录，静态产物在镜像构建阶段内编译，无需预编译的 web/dist。
 #
 # 编译链（builder → deps → build）固定在构建平台（$BUILDPLATFORM）上执行一次：Vite / VitePress
 # 只产出 JS/CSS/HTML，与目标架构无关，因此不存在需要交叉编译的产物；多架构构建只让 runtime

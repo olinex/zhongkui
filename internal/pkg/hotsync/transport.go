@@ -46,7 +46,7 @@ var (
 // transport 抽象总线所需的 etcd 能力：事件写入、按 revision 监听、取当前 revision 与状态键租约。
 //
 // 该接口的定位是「测试接缝 + SDK 边界」，不是可替换存储的承诺：项目只使用 etcd。
-// 抽出接口的目的有二：
+// 该接口有两点作用：
 //   - 让 channel / heartbeat 的时序逻辑（续传、合并、退避、心跳）能在无 etcd 环境下单测；
 //   - 把 clientv3 / rpctypes 的具体类型限制在 transport_etcd.go 适配层，避免 SDK 类型外溢。
 //

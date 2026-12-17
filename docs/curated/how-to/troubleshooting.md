@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/cmd`、`internal/manager`、`internal/capture`、`internal/tagengine`、`internal/notify`、`internal/ai`
+> 依据：`internal/cmd`、`internal/adapter/http`、`internal/adapter/capture`、`internal/domain/tagengine`、`internal/domain/notify`、`internal/domain/ai`
 
 本指南按「症状 → 检查 → 处理」组织。每一步都给出可执行的验证命令，避免凭猜测改配置。
 

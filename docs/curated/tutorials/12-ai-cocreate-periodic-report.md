@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/ai/skill/builtin_periodic_report_cocreate.go`、`internal/ai/reports/periodic/store.go`
+> 依据：`internal/domain/ai/skill/builtin_periodic_report_cocreate.go`、`internal/domain/ai/reports/periodic/store.go`
 
 本章用内置技能「周期报告技能共创」，通过访谈生成报告技能，并把技能排入周期计划。
 

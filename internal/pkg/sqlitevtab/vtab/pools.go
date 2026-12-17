@@ -101,7 +101,7 @@ func (p *Pools) Pool(ns string) *sqlitevtab.SQLitePool {
 
 // Register 在指定租户的池上以裸名注册一张 vtable。配置解析/建连接池逻辑见
 // registerInto；注册成功后该租户的规则即可经 sqlite.query 以裸 name 查询。
-func (p *Pools) Register(ctx context.Context, ns, name, typ string, cfgData []byte) error {
+func (p *Pools) Register(ctx context.Context, ns, name string, typ DatasourceType, cfgData []byte) error {
 	return registerInto(
 		ctx,
 		p.Pool(ns),

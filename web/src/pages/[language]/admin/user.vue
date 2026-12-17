@@ -375,6 +375,8 @@ const detailGetAction = async (item: Record<string, any>): Promise<void> => {
       // 复位与回填同属打开动作：原子重置全部字段与校验状态
       resetForm({
         values: {
+          // username 只读回填：仅供「昵称不得等于用户名」的跨字段校验，不参与提交
+          username: rsp.data.username,
           nickleName: rsp.data.nickleName,
           email: rsp.data.email,
         },

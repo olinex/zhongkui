@@ -2,7 +2,7 @@ package utils
 
 // 本文件承载 datetime_calc 的纯算法实现：取当前时间、在时区间转换、对时间做加减、计算两个时间的
 // 间隔。它是与业务无关的纯计算，只依赖标准库与内嵌时区数据（import _ "time/tzdata" 兜底，容器 /
-// 精简镜像缺系统 tzdata 时仍可用），不依赖 eino 等上层组件；internal/ai/tools 中的同名工具由此处
+// 精简镜像缺系统 tzdata 时仍可用），不依赖 eino 等上层组件；internal/domain/ai/tools 中的同名工具由此处
 // 的导出函数驱动，仅负责入参 JSON 解析与结果序列化。
 //
 // 错误信息一律为英文、描述性、不带工具名前缀（工具名前缀由适配器补齐）。

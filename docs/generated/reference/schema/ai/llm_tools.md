@@ -25,7 +25,7 @@ schema 不落库，运行时按来源实时获取。对应表为 llm_tools，属
 | updated_at | time.Time | 是 | - | 更新时间 |
 | deleted_at | *time.Time | 是 | - | 软删除时间 |
 | name | VARCHAR(128) | 是 | - | Name Agent 面向的工具名，全局唯一（uq_llm_tools_name） |
-| source | VARCHAR(16) | 是 | - | Source 工具来源：builtin \| mcp，取值见 ToolSource（枚举类 llmToolSource，声明于 internal/models/ai） |
+| source | VARCHAR(16) | 是 | - | Source 工具来源：builtin \| mcp，取值见 ToolSource（枚举类 llmToolSource，声明于 internal/models/enum.go） |
 | mcp_server_id | BIGINT | 是 | - | McpServerID 所属 MCP 服务器的 ID（llm_tools.mcp_server_id），可空：source='mcp' 时 非空、source='builtin' 时为空 |
 | mcp_server | *McpServer | 是 | - | McpServer 所属 MCP 服务器实体，用于 GORM 关联（foreignKey:McpServerID;references:ID； 级联删除） |
 | remote_name | VARCHAR(128) | 是 | - | RemoteName MCP 服务器侧的工具名；source='builtin' 时为空 |

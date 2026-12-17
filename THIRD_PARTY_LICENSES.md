@@ -2152,4 +2152,4 @@ go list -deps -f '{{with .Module}}{{.Path}} {{.Version}}{{end}}' ./cmd/zki | sor
 cd web && pnpm licenses list --prod --json
 ```
 
-门禁拒绝的许可证不会自动放行：必须人工核对后，在 `internal/lint/licensecheck` 中显式登记允许项或已核对例外，并同步本文件。
+门禁拒绝的许可证不会自动放行：必须人工核对后，在 `internal/tooling/lint/licensecheck` 中显式登记允许项或已核对例外，并同步本文件。

@@ -9,6 +9,7 @@ import (
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
 	. "github.com/smartystreets/goconvey/convey"
+	"zhongkuisec.com/zhongkui/internal/models"
 	reporter_v1 "zhongkuisec.com/zhongkui/internal/pkg/protobuf/reporter/v1"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
@@ -86,7 +87,7 @@ func TestPacketLinuxSLLSingleFrame(t *testing.T) {
 		data := buildSLLFrame(layers.LinuxSLLPacketTypeHost, 1, testSLLAddr, layers.EthernetType(0x88b5), []byte("unknown-inner"))
 		builder := newLinkModelBuilder(data, layers.LinkTypeLinuxSLL, layers.LinkTypeLinuxSLL)
 
-		So(builder.Level, ShouldEqual, LayerLevelLink)
+		So(builder.Level, ShouldEqual, models.LayerLevelLink)
 		model, ok := builder.BuildAsPacketModel().(*PacketLinuxSLL)
 		So(ok, ShouldBeTrue)
 
@@ -114,7 +115,7 @@ func TestPacketLinuxSLL2SingleFrame(t *testing.T) {
 		data := buildSLL2Frame(layers.EthernetType(0x88b5), 3, layers.ARPHardwareTypeEthernet, layers.LinuxSLL2PacketTypeHost, testSLLAddr, []byte("unknown-inner"))
 		builder := newLinkModelBuilder(data, layers.LinkTypeLinuxSLL2, layers.LinkTypeLinuxSLL2)
 
-		So(builder.Level, ShouldEqual, LayerLevelLink)
+		So(builder.Level, ShouldEqual, models.LayerLevelLink)
 		model, ok := builder.BuildAsPacketModel().(*PacketLinuxSLL2)
 		So(ok, ShouldBeTrue)
 
@@ -144,7 +145,7 @@ func TestPacketPPPSingleFrame(t *testing.T) {
 		data := []byte{0x12, 0x35, 'u', 'n', 'k', 'n', 'o', 'w', 'n'}
 		builder := newLinkModelBuilder(data, layers.LinkTypePPP, layers.LinkTypePPP)
 
-		So(builder.Level, ShouldEqual, LayerLevelLink)
+		So(builder.Level, ShouldEqual, models.LayerLevelLink)
 		model, ok := builder.BuildAsPacketModel().(*PacketPPP)
 		So(ok, ShouldBeTrue)
 
@@ -193,7 +194,7 @@ func TestLinkLayersCarryIPv4TCP(t *testing.T) {
 	for _, tc := range cases {
 		Convey(tc.name+" 承载 IPv4/TCP 应产出 PacketIPv4TCP", t, func() {
 			builder := newLinkModelBuilder(tc.data, tc.linkType, tc.linkType)
-			So(builder.Level, ShouldEqual, LayerLevelTransport)
+			So(builder.Level, ShouldEqual, models.LayerLevelTransport)
 
 			model, ok := builder.BuildAsPacketModel().(*PacketIPv4TCP)
 			So(ok, ShouldBeTrue)
@@ -377,10 +378,10 @@ func TestVLANCarriesIPv4TCP(t *testing.T) {
 		data := buildVLANFrame(t, []*layers.Dot1Q{tag}, serializeIPv4TCP(t))
 		builder := newLinkModelBuilder(data, layers.LinkTypeEthernet, layers.LinkTypeEthernet)
 
-		So(builder.Level, ShouldEqual, LayerLevelTransport)
+		So(builder.Level, ShouldEqual, models.LayerLevelTransport)
 		info := findLayerInfo(builder.Stack, layers.LayerTypeDot1Q)
 		So(info, ShouldNotBeNil)
-		So(info.Level, ShouldEqual, LayerLevelLink)
+		So(info.Level, ShouldEqual, models.LayerLevelLink)
 		headers, ok := info.Headers.(*Dot1QHeaders)
 		So(ok, ShouldBeTrue)
 		So(headers.Priority, ShouldEqual, 3)
@@ -405,7 +406,7 @@ func TestQinQCarriesIPv4TCP(t *testing.T) {
 		data := buildVLANFrame(t, []*layers.Dot1Q{outer, inner}, serializeIPv4TCP(t))
 		builder := newLinkModelBuilder(data, layers.LinkTypeEthernet, layers.LinkTypeEthernet)
 
-		So(builder.Level, ShouldEqual, LayerLevelTransport)
+		So(builder.Level, ShouldEqual, models.LayerLevelTransport)
 		count := 0
 		for _, info := range builder.Stack {
 			if info.Proto == layers.LayerTypeDot1Q {
@@ -413,7 +414,7 @@ func TestQinQCarriesIPv4TCP(t *testing.T) {
 			}
 		}
 		So(count, ShouldEqual, 2)
-		So(findLayerInfo(builder.Stack, layers.LayerTypeDot1Q).Level, ShouldEqual, LayerLevelLink)
+		So(findLayerInfo(builder.Stack, layers.LayerTypeDot1Q).Level, ShouldEqual, models.LayerLevelLink)
 
 		model, ok := builder.BuildAsPacketModel().(*PacketIPv4TCP)
 		So(ok, ShouldBeTrue)
@@ -428,10 +429,10 @@ func TestPPPoECarriesIPv4TCP(t *testing.T) {
 		data := buildPPPoEFrame(t, layers.PPPoECodeSession, ppp, serializeIPv4TCP(t))
 		builder := newLinkModelBuilder(data, layers.LinkTypeEthernet, layers.LinkTypeEthernet)
 
-		So(builder.Level, ShouldEqual, LayerLevelTransport)
+		So(builder.Level, ShouldEqual, models.LayerLevelTransport)
 		info := findLayerInfo(builder.Stack, layers.LayerTypePPPoE)
 		So(info, ShouldNotBeNil)
-		So(info.Level, ShouldEqual, LayerLevelLink)
+		So(info.Level, ShouldEqual, models.LayerLevelLink)
 		headers, ok := info.Headers.(*PPPoEHeaders)
 		So(ok, ShouldBeTrue)
 		So(headers.SessionID, ShouldEqual, 0x1234)
@@ -451,7 +452,7 @@ func TestPPPoEDiscoveryStopsAtLink(t *testing.T) {
 		data := buildPPPoEFrame(t, layers.PPPoECodePADI, nil, payload)
 		builder := newLinkModelBuilder(data, layers.LinkTypeEthernet, layers.LinkTypeEthernet)
 
-		So(builder.Level, ShouldEqual, LayerLevelLink)
+		So(builder.Level, ShouldEqual, models.LayerLevelLink)
 		info := findLayerInfo(builder.Stack, layers.LayerTypePPPoE)
 		So(info, ShouldNotBeNil)
 		headers, ok := info.Headers.(*PPPoEHeaders)
@@ -474,12 +475,12 @@ func TestRadioTapCarriesIPv4TCP(t *testing.T) {
 
 		builder := newLinkModelBuilder(data, layers.LinkTypeIEEE80211Radio, layers.LinkTypeIEEE80211Radio)
 
-		So(builder.Level, ShouldEqual, LayerLevelTransport)
-		So(findLayerInfo(builder.Stack, layers.LayerTypeRadioTap).Level, ShouldEqual, LayerLevelLink)
-		So(findLayerInfo(builder.Stack, layers.LayerTypeDot11).Level, ShouldEqual, LayerLevelLink)
+		So(builder.Level, ShouldEqual, models.LayerLevelTransport)
+		So(findLayerInfo(builder.Stack, layers.LayerTypeRadioTap).Level, ShouldEqual, models.LayerLevelLink)
+		So(findLayerInfo(builder.Stack, layers.LayerTypeDot11).Level, ShouldEqual, models.LayerLevelLink)
 		So(findLayerInfo(builder.Stack, layers.LayerTypeDot11Data), ShouldNotBeNil)
-		So(findLayerInfo(builder.Stack, layers.LayerTypeLLC).Level, ShouldEqual, LayerLevelLink)
-		So(findLayerInfo(builder.Stack, layers.LayerTypeSNAP).Level, ShouldEqual, LayerLevelLink)
+		So(findLayerInfo(builder.Stack, layers.LayerTypeLLC).Level, ShouldEqual, models.LayerLevelLink)
+		So(findLayerInfo(builder.Stack, layers.LayerTypeSNAP).Level, ShouldEqual, models.LayerLevelLink)
 
 		model, ok := builder.BuildAsPacketModel().(*PacketIPv4TCP)
 		So(ok, ShouldBeTrue)
@@ -499,7 +500,7 @@ func TestRawDot11CarriesIPv4TCP(t *testing.T) {
 		data := buildDot11Frame(0x08, 0x00, testDot11Addr1, testDot11Addr2, testDot11Addr3, dot11Payload)
 
 		builder := newLinkModelBuilder(data, layers.LinkTypeIEEE802_11, layers.LinkTypeIEEE802_11)
-		So(builder.Level, ShouldEqual, LayerLevelTransport)
+		So(builder.Level, ShouldEqual, models.LayerLevelTransport)
 
 		model, ok := builder.BuildAsPacketModel().(*PacketIPv4TCP)
 		So(ok, ShouldBeTrue)
@@ -535,7 +536,7 @@ func TestDot11DecryptedPayloadWithProtectedBit(t *testing.T) {
 		for _, tc := range cases {
 			Convey(tc.name+" 应绕过 Dot11WEP 继续解析", func() {
 				builder := newLinkModelBuilder(tc.data, tc.linkType, tc.linkType)
-				So(builder.Level, ShouldEqual, LayerLevelTransport)
+				So(builder.Level, ShouldEqual, models.LayerLevelTransport)
 				So(findLayerInfo(builder.Stack, layers.LayerTypeDot11WEP), ShouldBeNil)
 
 				model, ok := builder.BuildAsPacketModel().(*PacketIPv4TCP)
@@ -555,7 +556,7 @@ func TestDot11EncryptedPayloadStopsAtLink(t *testing.T) {
 		data := buildDot11Frame(0x08, 0x40, testDot11Addr1, testDot11Addr2, testDot11Addr3, encrypted)
 
 		builder := newLinkModelBuilder(data, layers.LinkTypeIEEE802_11, layers.LinkTypeIEEE802_11)
-		So(builder.Level, ShouldEqual, LayerLevelLink)
+		So(builder.Level, ShouldEqual, models.LayerLevelLink)
 
 		model, ok := builder.BuildAsPacketModel().(*PacketDot11)
 		So(ok, ShouldBeTrue)
@@ -571,7 +572,7 @@ func TestDot11BeaconBuildsLinkModel(t *testing.T) {
 		data := buildDot11Frame(0x80, 0x00, broadcast, testDot11Addr2, testDot11Addr3, body)
 
 		builder := newLinkModelBuilder(data, layers.LinkTypeIEEE802_11, layers.LinkTypeIEEE802_11)
-		So(builder.Level, ShouldEqual, LayerLevelLink)
+		So(builder.Level, ShouldEqual, models.LayerLevelLink)
 
 		model, ok := builder.BuildAsPacketModel().(*PacketDot11)
 		So(ok, ShouldBeTrue)
@@ -593,7 +594,7 @@ func TestPrismCarriesDot11Beacon(t *testing.T) {
 		data := append(buildPrismPrefix(), dot11...)
 
 		builder := newLinkModelBuilder(data, layers.LinkTypePrismHeader, layers.LinkTypePrismHeader)
-		So(builder.Level, ShouldEqual, LayerLevelLink)
+		So(builder.Level, ShouldEqual, models.LayerLevelLink)
 
 		model, ok := builder.BuildAsPacketModel().(*PacketDot11)
 		So(ok, ShouldBeTrue)
@@ -609,8 +610,8 @@ func TestRawIPCarriesIPv4TCP(t *testing.T) {
 	for _, linkType := range []layers.LinkType{layers.LinkTypeRaw, layers.LinkTypeIPv4, layers.LinkTypeIPv6} {
 		Convey("Raw IP 链路类型应产出 PacketIPv4TCP", t, func() {
 			builder := newLinkModelBuilder(ipTCP, layers.LinkTypeRaw, linkType)
-			So(builder.Level, ShouldEqual, LayerLevelTransport)
-			So(firstLayerOfLevel(builder.Stack, LayerLevelLink), ShouldBeNil)
+			So(builder.Level, ShouldEqual, models.LayerLevelTransport)
+			So(firstLayerOfLevel(builder.Stack, models.LayerLevelLink), ShouldBeNil)
 
 			model, ok := builder.BuildAsPacketModel().(*PacketIPv4TCP)
 			So(ok, ShouldBeTrue)

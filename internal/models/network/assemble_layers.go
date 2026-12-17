@@ -4,32 +4,33 @@ import (
 	"time"
 
 	"github.com/gopacket/gopacket/layers"
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
 // linkEthernetHeaders 提取链路层以太网头部（Ethernet 与 Loopback 共用）
 func linkEthernetHeaders(stack LayerStack) (*EthernetHeaders, bool) {
-	return firstHeaderOf[*EthernetHeaders](stack, LayerLevelLink)
+	return firstHeaderOf[*EthernetHeaders](stack, models.LayerLevelLink)
 }
 
 // linkLinuxSLLHeaders 提取链路层 Linux SLL 头部
 func linkLinuxSLLHeaders(stack LayerStack) (*LinuxSLLHeaders, bool) {
-	return firstHeaderOf[*LinuxSLLHeaders](stack, LayerLevelLink)
+	return firstHeaderOf[*LinuxSLLHeaders](stack, models.LayerLevelLink)
 }
 
 // linkLinuxSLL2Headers 提取链路层 Linux SLL2 头部
 func linkLinuxSLL2Headers(stack LayerStack) (*LinuxSLL2Headers, bool) {
-	return firstHeaderOf[*LinuxSLL2Headers](stack, LayerLevelLink)
+	return firstHeaderOf[*LinuxSLL2Headers](stack, models.LayerLevelLink)
 }
 
 // linkPPPHeaders 提取链路层 PPP 头部
 func linkPPPHeaders(stack LayerStack) (*PPPHeaders, bool) {
-	return firstHeaderOf[*PPPHeaders](stack, LayerLevelLink)
+	return firstHeaderOf[*PPPHeaders](stack, models.LayerLevelLink)
 }
 
 // linkDot11Headers 提取链路层 Dot11 头部
 func linkDot11Headers(stack LayerStack) (*Dot11Headers, bool) {
-	return firstHeaderOf[*Dot11Headers](stack, LayerLevelLink)
+	return firstHeaderOf[*Dot11Headers](stack, models.LayerLevelLink)
 }
 
 // linkWirelessDot11Headers 为 RadioTap / Prism 首层提取 Dot11 头部
@@ -44,24 +45,24 @@ func linkWirelessDot11Headers(stack LayerStack) (*Dot11Headers, bool) {
 
 // networkIPv4Headers 提取网络层 IPv4 头部
 func networkIPv4Headers(stack LayerStack) (*IPv4Headers, bool) {
-	return firstHeaderOf[*IPv4Headers](stack, LayerLevelNetwork)
+	return firstHeaderOf[*IPv4Headers](stack, models.LayerLevelNetwork)
 }
 
 // networkIPv6Headers 提取网络层 IPv6 头部
 func networkIPv6Headers(stack LayerStack) (*IPv6Headers, bool) {
-	return firstHeaderOf[*IPv6Headers](stack, LayerLevelNetwork)
+	return firstHeaderOf[*IPv6Headers](stack, models.LayerLevelNetwork)
 }
 
 // transportTCPHeaders 提取传输层 TCP 头部
 // 传输层头部以协议栈最后一层为准，与构建入口的层级校验口径一致
 func transportTCPHeaders(stack LayerStack) (*TCPHeaders, bool) {
-	return lastHeaderOf[*TCPHeaders](stack, LayerLevelTransport)
+	return lastHeaderOf[*TCPHeaders](stack, models.LayerLevelTransport)
 }
 
 // transportUDPHeaders 提取传输层 UDP 头部
 // 传输层头部以协议栈最后一层为准，与构建入口的层级校验口径一致
 func transportUDPHeaders(stack LayerStack) (*UDPHeaders, bool) {
-	return lastHeaderOf[*UDPHeaders](stack, LayerLevelTransport)
+	return lastHeaderOf[*UDPHeaders](stack, models.LayerLevelTransport)
 }
 
 // newAsPacket 构造数据包公共元数据
@@ -261,16 +262,16 @@ func udpModelPrototypes() []any {
 // init 注册内置协议层的模型装配器
 // 注册顺序决定 PacketModelPrototypes 的输出顺序
 func init() {
-	RegisterTypedAssembler(LayerLevelLink, layers.LayerTypeEthernet, linkEthernetHeaders, buildPacketEthernet, ethernetModelPrototypes)
-	RegisterTypedAssembler(LayerLevelLink, layers.LayerTypeLoopback, linkEthernetHeaders, buildPacketEthernet, ethernetModelPrototypes)
-	RegisterTypedAssembler(LayerLevelLink, layers.LayerTypeLinuxSLL, linkLinuxSLLHeaders, buildPacketLinuxSLL, linuxSLLModelPrototypes)
-	RegisterTypedAssembler(LayerLevelLink, layers.LayerTypeLinuxSLL2, linkLinuxSLL2Headers, buildPacketLinuxSLL2, linuxSLL2ModelPrototypes)
-	RegisterTypedAssembler(LayerLevelLink, layers.LayerTypePPP, linkPPPHeaders, buildPacketPPP, pppModelPrototypes)
-	RegisterTypedAssembler(LayerLevelLink, layers.LayerTypeRadioTap, linkWirelessDot11Headers, buildPacketDot11, dot11ModelPrototypes)
-	RegisterTypedAssembler(LayerLevelLink, layers.LayerTypePrismHeader, linkWirelessDot11Headers, buildPacketDot11, dot11ModelPrototypes)
-	RegisterTypedAssembler(LayerLevelLink, layers.LayerTypeDot11, linkDot11Headers, buildPacketDot11, dot11ModelPrototypes)
-	RegisterTypedAssembler(LayerLevelNetwork, layers.LayerTypeIPv4, networkIPv4Headers, buildPacketIPv4, ipv4ModelPrototypes)
-	RegisterTypedAssembler(LayerLevelNetwork, layers.LayerTypeIPv6, networkIPv6Headers, buildPacketIPv6, ipv6ModelPrototypes)
-	RegisterTypedAssembler(LayerLevelTransport, layers.LayerTypeTCP, transportTCPHeaders, buildPacketTCP, tcpModelPrototypes)
-	RegisterTypedAssembler(LayerLevelTransport, layers.LayerTypeUDP, transportUDPHeaders, buildPacketUDP, udpModelPrototypes)
+	RegisterTypedAssembler(models.LayerLevelLink, layers.LayerTypeEthernet, linkEthernetHeaders, buildPacketEthernet, ethernetModelPrototypes)
+	RegisterTypedAssembler(models.LayerLevelLink, layers.LayerTypeLoopback, linkEthernetHeaders, buildPacketEthernet, ethernetModelPrototypes)
+	RegisterTypedAssembler(models.LayerLevelLink, layers.LayerTypeLinuxSLL, linkLinuxSLLHeaders, buildPacketLinuxSLL, linuxSLLModelPrototypes)
+	RegisterTypedAssembler(models.LayerLevelLink, layers.LayerTypeLinuxSLL2, linkLinuxSLL2Headers, buildPacketLinuxSLL2, linuxSLL2ModelPrototypes)
+	RegisterTypedAssembler(models.LayerLevelLink, layers.LayerTypePPP, linkPPPHeaders, buildPacketPPP, pppModelPrototypes)
+	RegisterTypedAssembler(models.LayerLevelLink, layers.LayerTypeRadioTap, linkWirelessDot11Headers, buildPacketDot11, dot11ModelPrototypes)
+	RegisterTypedAssembler(models.LayerLevelLink, layers.LayerTypePrismHeader, linkWirelessDot11Headers, buildPacketDot11, dot11ModelPrototypes)
+	RegisterTypedAssembler(models.LayerLevelLink, layers.LayerTypeDot11, linkDot11Headers, buildPacketDot11, dot11ModelPrototypes)
+	RegisterTypedAssembler(models.LayerLevelNetwork, layers.LayerTypeIPv4, networkIPv4Headers, buildPacketIPv4, ipv4ModelPrototypes)
+	RegisterTypedAssembler(models.LayerLevelNetwork, layers.LayerTypeIPv6, networkIPv6Headers, buildPacketIPv6, ipv6ModelPrototypes)
+	RegisterTypedAssembler(models.LayerLevelTransport, layers.LayerTypeTCP, transportTCPHeaders, buildPacketTCP, tcpModelPrototypes)
+	RegisterTypedAssembler(models.LayerLevelTransport, layers.LayerTypeUDP, transportUDPHeaders, buildPacketUDP, udpModelPrototypes)
 }

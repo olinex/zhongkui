@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/tagengine/engine.go`、`internal/manager/views/tag/tag_rule.go`
+> 依据：`internal/domain/tagengine/engine.go`、`internal/adapter/http/views/tag/tag_rule.go`
 
 本章把第 2 章的规则真正保存到平台，并用试运行确认它会命中。
 

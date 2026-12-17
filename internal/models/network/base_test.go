@@ -7,19 +7,20 @@ import (
 
 	"github.com/gopacket/gopacket/layers"
 	. "github.com/smartystreets/goconvey/convey"
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
 func TestLayerLevel(t *testing.T) {
 	Convey("Test LayerLevel methods", t, func() {
 		Convey("Next method should return correct next level", func() {
-			So(LayerLevelLink.Next(), ShouldEqual, LayerLevelNetwork)
-			So(LayerLevelNetwork.Next(), ShouldEqual, LayerLevelTransport)
-			So(LayerLevelTransport.Next(), ShouldEqual, LayerLevelApplication)
+			So(models.LayerLevelLink.Next(), ShouldEqual, models.LayerLevelNetwork)
+			So(models.LayerLevelNetwork.Next(), ShouldEqual, models.LayerLevelTransport)
+			So(models.LayerLevelTransport.Next(), ShouldEqual, models.LayerLevelApplication)
 		})
 
 		Convey("Next method should panic for application layer", func() {
-			So(func() { LayerLevelApplication.Next() }, ShouldPanic)
+			So(func() { models.LayerLevelApplication.Next() }, ShouldPanic)
 		})
 	})
 }
@@ -29,7 +30,7 @@ func TestLayerStack(t *testing.T) {
 		Convey("Value method should serialize to JSON", func() {
 			stack := LayerStack{
 				{
-					Level: LayerLevelLink,
+					Level: models.LayerLevelLink,
 					Proto: layers.LayerTypeEthernet,
 					Headers: map[string]any{
 						"test": "value",
@@ -48,7 +49,7 @@ func TestLayerStack(t *testing.T) {
 			err = json.Unmarshal([]byte(jsonStr), &decoded)
 			So(err, ShouldBeNil)
 			So(len(decoded), ShouldEqual, 1)
-			So(decoded[0].Level, ShouldEqual, LayerLevelLink)
+			So(decoded[0].Level, ShouldEqual, models.LayerLevelLink)
 		})
 
 		Convey("Value method should handle empty stack", func() {
@@ -68,7 +69,7 @@ func TestLayerStack(t *testing.T) {
 			err := stack.Scan(jsonData)
 			So(err, ShouldBeNil)
 			So(len(stack), ShouldEqual, 1)
-			So(stack[0].Level, ShouldEqual, LayerLevelLink)
+			So(stack[0].Level, ShouldEqual, models.LayerLevelLink)
 		})
 
 		Convey("Scan method should deserialize from []byte", func() {
@@ -78,7 +79,7 @@ func TestLayerStack(t *testing.T) {
 			err := stack.Scan(jsonData)
 			So(err, ShouldBeNil)
 			So(len(stack), ShouldEqual, 1)
-			So(stack[0].Level, ShouldEqual, LayerLevelNetwork)
+			So(stack[0].Level, ShouldEqual, models.LayerLevelNetwork)
 		})
 
 		Convey("Scan method should handle nil value", func() {
@@ -167,7 +168,7 @@ func TestPacketMeta(t *testing.T) {
 			meta := PacketMeta{
 				LayerStack: LayerStack{
 					{
-						Level:   LayerLevelNetwork,
+						Level:   models.LayerLevelNetwork,
 						Proto:   layers.LayerTypeIPv4,
 						Headers: map[string]any{"src": "192.168.1.1"},
 					},
@@ -175,7 +176,7 @@ func TestPacketMeta(t *testing.T) {
 			}
 
 			So(len(meta.LayerStack), ShouldEqual, 1)
-			So(meta.LayerStack[0].Level, ShouldEqual, LayerLevelNetwork)
+			So(meta.LayerStack[0].Level, ShouldEqual, models.LayerLevelNetwork)
 		})
 	})
 }
@@ -201,7 +202,7 @@ func TestAsPacket(t *testing.T) {
 				PacketMeta: PacketMeta{
 					LayerStack: LayerStack{
 						{
-							Level:   LayerLevelLink,
+							Level:   models.LayerLevelLink,
 							Proto:   layers.LayerTypeEthernet,
 							Headers: map[string]any{"dst": "00:11:22:33:44:55"},
 						},

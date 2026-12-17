@@ -12,6 +12,7 @@ import (
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"zhongkuisec.com/zhongkui/internal/app/provider"
 	"zhongkuisec.com/zhongkui/internal/migrations"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
@@ -19,7 +20,6 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/migrate"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
-	"zhongkuisec.com/zhongkui/internal/provider"
 )
 
 var migrateUpCmd = &cobra.Command{

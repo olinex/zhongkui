@@ -14,6 +14,7 @@ import (
 
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
+	"zhongkuisec.com/zhongkui/internal/pkg/hotsync"
 )
 
 // ConfigChangeEvent 表示一次配置变更广播的审计记录。
@@ -23,7 +24,7 @@ type ConfigChangeEvent struct {
 	database.BaseModel
 
 	// Scope 变更所属的配置域（datasource / tagrule / rbac / apitree / ai）
-	Scope string `json:"scope" gorm:"column:scope;type:VARCHAR(64)"`
+	Scope hotsync.Scope `json:"scope" gorm:"column:scope;type:VARCHAR(64)"`
 	// TenantName 变更影响的租户名，空字符串表示平台级变更（仅作审计与面板过滤，不参与收敛）
 	TenantName string `json:"tenantName" gorm:"type:VARCHAR(32)"`
 	// ChangeKey 精准收敛键，空字符串表示全量信号

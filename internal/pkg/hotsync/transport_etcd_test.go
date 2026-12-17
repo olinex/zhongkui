@@ -15,7 +15,7 @@ import (
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
-	"zhongkuisec.com/zhongkui/internal/pkg/testdb"
+	"zhongkuisec.com/zhongkui/internal/tooling/testdb"
 )
 
 // newEtcdTestTransport 连接测试 etcd 并返回适配层实例、原始客户端与本次测试专属键前缀。

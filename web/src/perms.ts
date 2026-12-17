@@ -100,6 +100,12 @@ export const Perm = {
       events: web("/admin/configsync/event/list"),
       resync: web("/admin/configsync/resync"),
     },
+    // 指标序列（系统管理下的指标浏览器）：指标清单 / 概览 / 时间序列（只读）
+    metrics: {
+      names: web("/admin/metrics/names"),
+      summary: web("/admin/metrics/summary"),
+      timeseries: web("/admin/metrics/timeseries"),
+    },
     // LLM 配置（平台级资源）
     llm: {
       modelList: web("/admin/llm/model/list"),
@@ -167,6 +173,19 @@ export const Perm = {
       detail: web("/tag-event/record/:id/get"),
       close: web("/tag-event/record/close"),
       hitRecords: web("/tag-event/record/hit/records"),
+    },
+  },
+  // 反馈闭环：识别指标目录 / 窗口快照与识别反馈。
+  // 路径与后端 views/feedbackloop 的登记值逐条对应，租户范围由后端按请求租户裁决。
+  feedbackLoop: {
+    // 识别指标：目录口径（L1 → L3 分层、公式、样本门槛）与 L2 / L3 窗口快照（只读）
+    metrics: {
+      catalog: web("/feedback-loop/metrics/catalog"),
+      rollups: web("/feedback-loop/metrics/rollups/list"),
+    },
+    feedback: {
+      list: web("/feedback-loop/feedback/list"),
+      create: web("/feedback-loop/feedback/create"),
     },
   },
   // 原始流量审计

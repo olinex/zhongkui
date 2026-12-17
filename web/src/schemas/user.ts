@@ -1,5 +1,7 @@
 import * as yup from "yup";
 
+import i18n from "@/utils/i18n";
+
 // 用户字段
 const username = yup
   .string()
@@ -26,6 +28,14 @@ const nickleName = yup
   .min(6)
   .max(32)
   .label("model.user.field.nickleName");
+// 昵称不得与登录用户名相同：message 用函数形式，校验时按当前语言渲染字段名
+const nickleNameNotUsername = nickleName.notOneOf(
+  [yup.ref("username")],
+  ({ path }: { path: string }) =>
+    i18n.global.t("validation.nickleNameEqualsUsername", {
+      path: i18n.global.t(path),
+    }),
+);
 const email = yup
   .string()
   .trim()
@@ -96,8 +106,10 @@ export const resetPasswordSchema = yup.object({
 });
 
 // changeProfileSchema 修改个人资料表单校验 schema（管理端复用，允许改昵称与邮箱）。
+// username 为只读上下文，仅用于「昵称不得等于用户名」的跨字段校验，不提交修改。
 export const changeProfileSchema = yup.object({
-  nickleName,
+  username: yup.string().trim().label("model.user.field.username"),
+  nickleName: nickleNameNotUsername,
   email,
 });
 
@@ -118,7 +130,7 @@ export const createUserSchema = yup.object({
   username,
   password,
   passwordAgain: password.equals([yup.ref("password")]),
-  nickleName,
+  nickleName: nickleNameNotUsername,
   email,
 });
 

@@ -5,6 +5,7 @@ package tag
 import (
 	"time"
 
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/network"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
@@ -35,10 +36,11 @@ type TagSumming struct {
 	Tenant string `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"tenant"`
 	// Minute 聚合时间窗口的起始时间（分钟对齐），使用 DateTime64(6) 精度
 	Minute time.Time `gorm:"type:DateTime64(6, 'UTC') CODEC(DoubleDelta, ZSTD(3))" json:"minute"`
-	// Model 目标模型类型键，标识标签由哪个模型的识别规则产出（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）
-	Model string `gorm:"type:String CODEC(ZSTD(3))" json:"model"`
+	// Model 可打标模型键，标识标签由哪个模型的识别规则产出（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
+	// 取值来自 models.TaggableModelKey 子集
+	Model models.TaggableModelKey `gorm:"type:String CODEC(ZSTD(3))" json:"model"`
 	// Dimension 标签维度类型，标识标签命中的指纹维度（如 "fpTcpClientSig"、"fpTcpServerSig"）
-	Dimension string `gorm:"type:String CODEC(ZSTD(3))" json:"dimension"`
+	Dimension models.Dimension `gorm:"type:String CODEC(ZSTD(3))" json:"dimension"`
 	// Item 标签维度类型对应的具体值（如具体的指纹签名串）
 	Item string `gorm:"type:String CODEC(ZSTD(3))" json:"item"`
 	// Cnt 命中次数，SummingMergeTree 引擎会自动对相同排序键的 cnt 值求和

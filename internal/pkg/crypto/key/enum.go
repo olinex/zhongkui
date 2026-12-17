@@ -6,7 +6,7 @@ import (
 )
 
 // cryptoSourceValues 是 cryptoSource 枚举类的取值空间，复用主密钥来源常量。
-var cryptoSourceValues = []string{CryptoSourceConfig, CryptoSourceKms}
+var cryptoSourceValues = []Source{CryptoSourceConfig, CryptoSourceKms}
 
 // init 注册主密钥来源枚举类。
 func init() {

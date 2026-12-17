@@ -24,6 +24,10 @@
   - [func \(l \*Language\) UnmarshalJSON\(data \[\]byte\) error](<#Language.UnmarshalJSON>)
   - [func \(l \*Language\) UnmarshalText\(data \[\]byte\) error](<#Language.UnmarshalText>)
   - [func \(l Language\) Value\(\) \(driver.Value, error\)](<#Language.Value>)
+- [type TemplateScope](<#TemplateScope>)
+  - [func TemplateScopeValues\(\) \[\]TemplateScope](<#TemplateScopeValues>)
+- [type Unit](<#Unit>)
+  - [func UnitValues\(\) \[\]Unit](<#UnitValues>)
 
 
 ## Constants
@@ -368,6 +372,21 @@ const (
 const (
     CacheRedisName    = "cache"
     PipelineRedisName = "pipeline"
+)
+```
+
+<a name="TableOtelMetricPoints"></a>
+
+```go
+const (
+    // TableOtelMetricPoints 是内置指标明细表名，建表语句见 internal/migrations/raw/001_init.sql。
+    TableOtelMetricPoints = "otel_metric_points"
+    // MetricPointTypeCounter 是求和类指标的 metric_type 取值（delta 时序存储，区间求和）。
+    MetricPointTypeCounter = "counter"
+    // MetricPointTypeGauge 是瞬时值类指标的 metric_type 取值（窗口内取末值）。
+    MetricPointTypeGauge = "gauge"
+    // MetricPointTypeHistogram 是直方图指标的 metric_type 取值（返回样本计数与总和）。
+    MetricPointTypeHistogram = "histogram"
 )
 ```
 
@@ -834,3 +853,62 @@ func (l Language) Value() (driver.Value, error)
 ```
 
 Value 实现 driver.Valuer，数据库以字符串（VARCHAR）存储语言标签。 未设置（零值 und）时返回 nil，数据库存储 NULL。
+
+<a name="TemplateScope"></a>
+## type [TemplateScope](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/base/enum.go#L26>)
+
+TemplateScope 是权限模板适用范围的具名类型：取值空间即 templateScope 枚举类。 范围常量（ScopeSystem / ScopeTenant）保持无类型字符串（过滤条件与模型列直接使用）， 视图层等需要类型表达的消费方经本类型声明字段，避免用裸 string 承载枚举取值。
+
+```go
+type TemplateScope string
+```
+
+<a name="TemplateScopeValues"></a>
+### func [TemplateScopeValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/base/enum.go#L29>)
+
+```go
+func TemplateScopeValues() []TemplateScope
+```
+
+TemplateScopeValues 返回全部适用范围的具名类型切片，声明顺序即枚举类条目顺序与前端下拉展示顺序。
+
+<a name="Unit"></a>
+## type [Unit](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/base/unit.go#L13>)
+
+Unit 是指标单位的具名类型：取值空间即枚举类 metricUnit。
+
+```go
+type Unit string
+```
+
+<a name="UnitCount"></a>指标单位常量。
+
+```go
+const (
+    // UnitCount 次：事件发生的次数。
+    UnitCount Unit = "count"
+    // UnitItem 条：记录或对象的条数。
+    UnitItem Unit = "item"
+    // UnitPiece 个：实体或标签的个数。
+    UnitPiece Unit = "piece"
+    // UnitSecond 秒：ISO 时间单位符号 s。
+    UnitSecond Unit = "s"
+    // UnitMillisecond 毫秒：ISO 时间单位符号 ms。
+    UnitMillisecond Unit = "ms"
+    // UnitRatio 比例：无量纲的比率或百分比。
+    UnitRatio Unit = "ratio"
+    // UnitBatch 批次：批次序号之差。
+    UnitBatch Unit = "batch"
+    // UnitScore 分：评分分值。
+    UnitScore Unit = "score"
+)
+```
+
+<a name="UnitValues"></a>
+### func [UnitValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/base/unit.go#L36>)
+
+```go
+func UnitValues() []Unit
+```
+
+UnitValues 返回全部指标单位，声明顺序即枚举类条目顺序与前端展示顺序。

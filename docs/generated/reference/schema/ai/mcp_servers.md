@@ -26,7 +26,7 @@ HeadersData() 获取。本表有意不出现 command / args / env 列——首�
 | updated_at | time.Time | 是 | - | 更新时间 |
 | deleted_at | *time.Time | 是 | - | 软删除时间 |
 | name | VARCHAR(64) | 是 | - | Name MCP 服务器的本地标识，全局唯一（uq_mcp_servers_name） |
-| transport | VARCHAR(32) | 是 | - | Transport 远端传输方式：streamable_http \| sse，取值见 mcp.Transport（枚举类 mcpTransport， 声明于 internal/ai/tools/mcp） |
+| transport | VARCHAR(32) | 是 | - | Transport 远端传输方式：streamable_http \| sse，取值见本包 Transport（枚举类 mcpTransport） |
 | url | VARCHAR(512) | 是 | - | URL MCP 端点的地址（http/https） |
 | headers | BYTEA | 是 | - | Headers 请求头（JSON 对象字符串，承载 Authorization 等凭据），以加密形式持久化 （crypto serializer 密文入库，BYTEA 列）；明文经 HeadersData() 获取 |
 | timeout_seconds | INTEGER | 是 | - | TimeoutSeconds 单次请求的超时秒数，0 表示使用调用方默认值 |

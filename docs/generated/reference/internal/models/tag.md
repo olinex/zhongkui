@@ -12,7 +12,6 @@
 - [type BoolExpr](<#BoolExpr>)
   - [func ParseBoolExpr\(expr string\) \(\*BoolExpr, error\)](<#ParseBoolExpr>)
   - [func \(e \*BoolExpr\) String\(\) string](<#BoolExpr.String>)
-- [type Dimension](<#Dimension>)
 - [type DimensionSumming](<#DimensionSumming>)
   - [func \(m \*DimensionSumming\) TableName\(\) string](<#DimensionSumming.TableName>)
 - [type NotFactor](<#NotFactor>)
@@ -40,28 +39,6 @@
 
 ## Constants
 
-<a name="EventStatusPending"></a>标签事件状态常量，定义事件的四态状态机：
-
-- EventStatusPending: 事件已创建，处于待处理状态，尚未进入告警或抑制判定
-- EventStatusAlerting: 事件处于告警状态，已触发告警通知
-- EventStatusSuppressed: 事件被抑制（从未发送通知），同一事件键在抑制窗口内不重复告警
-- EventStatusClosed: 事件已关闭，不再参与告警与抑制流程；已通知过的告警
-
-状态流转方向为
-
-- pending \-\> alerting
-- pending \-\> suppressed（从未通知，无效数据，可被定期清理）
-- alerting \-\> closed（手动关闭或自动关闭，已通知过的告警历史，予以保留）
-
-```go
-const (
-    EventStatusPending    = "pending"
-    EventStatusAlerting   = "alerting"
-    EventStatusSuppressed = "suppressed"
-    EventStatusClosed     = "closed"
-)
-```
-
 <a name="MaxTagEventRuleVersions"></a>MaxTagEventRuleVersions 每条标签事件规则最多保留的历史版本数。 超出上限时自动裁剪最旧版本，保留最新版本。
 
 ```go
@@ -75,7 +52,7 @@ const MaxTagRuleVersions = 30
 ```
 
 <a name="AndTerm"></a>
-## type [AndTerm](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L48-L50>)
+## type [AndTerm](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L49-L51>)
 
 AndTerm 表示一个 AND 项，由多个用 AND 连接的因子组成 例如: "A AND B AND C"
 
@@ -86,7 +63,7 @@ type AndTerm struct {
 ```
 
 <a name="AndTerm.String"></a>
-### func \(\*AndTerm\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L53>)
+### func \(\*AndTerm\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L54>)
 
 ```go
 func (t *AndTerm) String() string
@@ -95,7 +72,7 @@ func (t *AndTerm) String() string
 String 将 AndTerm 序列化为标准化的字符串表示
 
 <a name="Atom"></a>
-## type [Atom](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L92-L95>)
+## type [Atom](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L93-L96>)
 
 Atom 表示一个原子项，可以是标签标识符或括号内的布尔表达式 例如: "tag\_name" 或 "\(A OR B\)" Label 为值类型 string，标识符分支未匹配时保持零值空串，与 Expr 分支由 nil 区分
 
@@ -107,7 +84,7 @@ type Atom struct {
 ```
 
 <a name="Atom.String"></a>
-### func \(\*Atom\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L98>)
+### func \(\*Atom\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L99>)
 
 ```go
 func (a *Atom) String() string
@@ -116,7 +93,7 @@ func (a *Atom) String() string
 String 将 Atom 序列化为标准化的字符串表示
 
 <a name="BoolExpr"></a>
-## type [BoolExpr](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L25-L27>)
+## type [BoolExpr](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L26-L28>)
 
 BoolExpr 表示一个布尔表达式，由多个用 OR 连接的子项组成 例如: "A AND B OR C AND D"
 
@@ -127,7 +104,7 @@ type BoolExpr struct {
 ```
 
 <a name="ParseBoolExpr"></a>
-### func [ParseBoolExpr](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L211>)
+### func [ParseBoolExpr](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L213>)
 
 ```go
 func ParseBoolExpr(expr string) (*BoolExpr, error)
@@ -136,7 +113,7 @@ func ParseBoolExpr(expr string) (*BoolExpr, error)
 ParseBoolExpr 解析标签组合布尔表达式，返回语法树。 供 tagengine 将条件表达式翻译为 ClickHouse 查询谓词复用，与 ExprValidate 使用同一解析器。
 
 <a name="BoolExpr.String"></a>
-### func \(\*BoolExpr\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L31>)
+### func \(\*BoolExpr\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L32>)
 
 ```go
 func (e *BoolExpr) String() string
@@ -144,30 +121,8 @@ func (e *BoolExpr) String() string
 
 String 将 BoolExpr 序列化为标准化的字符串表示 去除多余的空格，使用统一的格式
 
-<a name="Dimension"></a>
-## type [Dimension](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/enum.go#L20>)
-
-Dimension 标签维度类型：tag\_summings.dimension 的存储值。 维度取值为可打标目标模型的字段标识（camelCase，与 ClickHouse 物化视图展开列一致）。
-
-```go
-type Dimension string
-```
-
-<a name="DimensionAPI"></a>
-
-```go
-const (
-    // DimensionAPI 以 API 元信息作为标签聚合维度；维度值为「请求方法 + 空格 + API 路径模板」。
-    DimensionAPI Dimension = "api"
-    // DimensionFPTcpClientSig 客户端 TCP 被动指纹签名维度。
-    DimensionFPTcpClientSig Dimension = "fpTcpClientSig"
-    // DimensionFPTcpServerSig 服务端 TCP 被动指纹签名维度。
-    DimensionFPTcpServerSig Dimension = "fpTcpServerSig"
-)
-```
-
 <a name="DimensionSumming"></a>
-## type [DimensionSumming](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/dimension_summing.go#L12-L29>)
+## type [DimensionSumming](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/dimension_summing.go#L13-L30>)
 
 DimensionSumming 表示按天聚合的通用维度汇总模型，对应 ClickHouse 的 AggregatingMergeTree 表。 数据源为 tag\_summings：按 租户 \+ 模型 \+ 维度 \+ 维度值 \+ 天 聚合命中次数与首末命中时间， 覆盖全部维度（当前为指纹签名与 API，未来新增维度无需改表），保留 180 天。 该模型不包含标签明细与原始记录 ID，只服务列表 / 汇总类只读查询，避免读取分钟级明细大表。
 
@@ -175,10 +130,10 @@ DimensionSumming 表示按天聚合的通用维度汇总模型，对应 ClickHou
 type DimensionSumming struct {
     // Tenant 租户，多租户隔离字段
     Tenant string `gorm:"column:tenant;type:LowCardinality(String)" json:"tenant"`
-    // Model 目标模型类型键
-    Model string `gorm:"column:model;type:String" json:"model"`
+    // Model 可打标模型键，取值来自 models.TaggableModelKey 子集
+    Model models.TaggableModelKey `gorm:"column:model;type:String" json:"model"`
     // Dimension 维度类型（如 fpTcpClientSig / fpTcpServerSig / api）
-    Dimension string `gorm:"column:dimension;type:String" json:"dimension"`
+    Dimension models.Dimension `gorm:"column:dimension;type:String" json:"dimension"`
     // Item 维度取值（如指纹签名串、API 路径模板）
     Item string `gorm:"column:item;type:String" json:"item"`
     // Day 按天对齐的聚合桶
@@ -202,7 +157,7 @@ func (m *DimensionSumming) TableName() string
 TableName 返回 DimensionSumming 对应的数据库表名。
 
 <a name="NotFactor"></a>
-## type [NotFactor](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L70-L73>)
+## type [NotFactor](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L71-L74>)
 
 NotFactor 表示一个 NOT 因子，包含可选的 NOT 操作符和一个原子项 例如: "NOT A" 或 "A"
 
@@ -214,7 +169,7 @@ type NotFactor struct {
 ```
 
 <a name="NotFactor.String"></a>
-### func \(\*NotFactor\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L76>)
+### func \(\*NotFactor\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L77>)
 
 ```go
 func (f *NotFactor) String() string
@@ -223,17 +178,18 @@ func (f *NotFactor) String() string
 String 将 NotFactor 序列化为标准化的字符串表示
 
 <a name="TagEventCondition"></a>
-## type [TagEventCondition](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L118-L142>)
+## type [TagEventCondition](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L119-L144>)
 
 TagEventCondition 表示标签事件条件，是标签事件规则（TagEventRule）中单条触发条件的判定逻辑。 在时间窗口（Window）内，若标签组合表达式（Expression）的命中次数达到阈值（Threshold）， 则触发该条件对应的事件。 Expression 为标签标识符的布尔组合（AND / OR / NOT / 括号），其中的标签由 TagRule 识别产生，与具体标签维度（risk / asset / behavior）解耦。 条件与规则为多对一关系，租户由所属 TagEventRule 承载，条件自身不冗余存储。 例如: "在5分钟内，如果标签A和标签B同时出现超过3次，则触发事件"
 
 ```go
 type TagEventCondition struct {
     database.BaseModel
-    // Model 目标模型类型键过滤条件，对应 TagSumming 的 model 维度，为空表示不限制（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）
-    Model string `gorm:"column:model;type:VARCHAR(255)"`
+    // Model 可打标模型键过滤条件，对应 TagSumming 的 model 维度，为空表示不限制（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
+    // 取值来自 models.TaggableModelKey 子集
+    Model models.TaggableModelKey `gorm:"column:model;type:VARCHAR(255)"`
     // Dimension 标签维度类型过滤条件，对应 TagSumming 的 dimension 维度，为空表示不限制（如 "fpTcpClientSig"、"fpTcpServerSig"）
-    Dimension string `gorm:"column:dimension;type:VARCHAR(128)"`
+    Dimension models.Dimension `gorm:"column:dimension;type:VARCHAR(128)"`
     // Item 标签维度具体值过滤条件，对应 TagSumming 的 item 维度，为空表示不限制（如具体的指纹签名串）
     Item string `gorm:"column:item;type:VARCHAR(255)"`
     // TagEventRuleID 所属标签事件规则 ID
@@ -256,7 +212,7 @@ type TagEventCondition struct {
 ```
 
 <a name="TagEventCondition.ExprValidate"></a>
-### func \(\*TagEventCondition\) [ExprValidate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L147>)
+### func \(\*TagEventCondition\) [ExprValidate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L149>)
 
 ```go
 func (c *TagEventCondition) ExprValidate() (string, error)
@@ -274,7 +230,7 @@ func (m *TagEventCondition) TableName() string
 TableName 返回 TagEventCondition 对应的数据库表名。
 
 <a name="TagEventRecord"></a>
-## type [TagEventRecord](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_record.go#L37-L60>)
+## type [TagEventRecord](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_record.go#L21-L44>)
 
 TagEventRecord 表示一条标签事件记录，由标签事件规则（TagEventRule）触发产生。 记录触发时的规则快照（规则名称、MatchAll）、抑制指纹（DedupKey）与 事件状态（Status），并关联一组命中明细（TagEventRecordHit）。 对应表为 tag\_event\_records。
 
@@ -297,7 +253,7 @@ type TagEventRecord struct {
     // DedupKey 抑制指纹（SHA-256 十六进制）
     DedupKey string `gorm:"column:dedup_key;type:CHAR(64)"`
     // Status 事件状态
-    Status string `gorm:"column:status;type:VARCHAR(16)"`
+    Status models.AlertStatus `gorm:"column:status;type:VARCHAR(16)"`
     // DetectedAt 检测时间
     DetectedAt time.Time `gorm:"column:detected_at;type:TIMESTAMPTZ"`
     // Hits 该事件记录下的全部命中明细，删除记录时级联删除
@@ -315,7 +271,7 @@ func (m *TagEventRecord) TableName() string
 TableName 返回 TagEventRecord 对应的数据库表名。
 
 <a name="TagEventRecordHit"></a>
-## type [TagEventRecordHit](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_record.go#L65-L93>)
+## type [TagEventRecordHit](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_record.go#L49-L77>)
 
 TagEventRecordHit 表示一条标签事件记录的一条命中明细，记录某条事件条件 （TagEventCondition）在时间窗口内对特定维度值的命中统计。 对应表为 tag\_event\_record\_hits。
 
@@ -333,10 +289,10 @@ type TagEventRecordHit struct {
     TagEventCondition TagEventCondition `gorm:"foreignKey:ConditionID;references:ID"`
     // ConditionName 条件名称快照
     ConditionName string `gorm:"column:condition_name;type:VARCHAR(255)"`
-    // Model 目标模型类型键
-    Model string `gorm:"column:model;type:VARCHAR(255)"`
+    // Model 可打标模型键，取值来自 models.TaggableModelKey 子集
+    Model models.TaggableModelKey `gorm:"column:model;type:VARCHAR(255)"`
     // Dimension 标签维度类型
-    Dimension string `gorm:"column:dimension;type:VARCHAR(128)"`
+    Dimension models.Dimension `gorm:"column:dimension;type:VARCHAR(128)"`
     // Item 维度具体值
     Item string `gorm:"column:item;type:VARCHAR(255)"`
     // Count 分组命中次数
@@ -361,7 +317,7 @@ func (m *TagEventRecordHit) TableName() string
 TableName 返回 TagEventRecordHit 对应的数据库表名。
 
 <a name="TagEventRule"></a>
-## type [TagEventRule](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L162-L185>)
+## type [TagEventRule](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L164-L187>)
 
 TagEventRule 表示标签事件规则，是基于已识别标签的高层次识别规则。 由一条或多条标签事件条件（TagEventCondition）组成，条件中的标签来自 TagRule 的识别结果，因此该规则与具体标签维度（risk / asset / behavior）无关。 规则归属租户（TenantName），不同租户的事件规则相互隔离。 例如: "登录失败"、"异常访问"、"高风险操作"等事件判定
 
@@ -441,7 +397,7 @@ func (m *TagEventRuleVersion) TableName() string
 TableName 返回 TagEventRuleVersion 对应的数据库表名。
 
 <a name="TagRule"></a>
-## type [TagRule](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_rule.go#L14-L36>)
+## type [TagRule](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_rule.go#L15-L37>)
 
 TagRule 表示标签识别规则。 每条规则绑定一个目标模型类型键（Model）， 通过 Rego 源码声明在何种条件下为结构体实例打上标签。 规则归属租户（TenantName），不同租户的规则相互隔离。
 
@@ -452,9 +408,9 @@ type TagRule struct {
     Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name"`
     // TenantName 所属租户名称，同一租户内的规则分组唯一
     TenantName string `gorm:"type:VARCHAR(32);uniqueIndex:uq_tag_rules_tenant_name_model_name"`
-    // Model 目标模型类型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
-    // 取值须为全局注册表（internal/tagengine）中已登记的可打标模型
-    Model string `gorm:"type:VARCHAR(255);uniqueIndex:uq_tag_rules_tenant_name_model_name"`
+    // Model 可打标模型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
+    // 取值来自 models.TaggableModelKey 子集，须为全局注册表（internal/domain/tagengine）中已登记的可打标模型
+    Model models.TaggableModelKey `gorm:"type:VARCHAR(255);uniqueIndex:uq_tag_rules_tenant_name_model_name"`
     // Name 规则名称，同一分组（tenant_name + model）内唯一
     Name string `gorm:"type:VARCHAR(128);uniqueIndex:uq_tag_rules_tenant_name_model_name"`
     // Description 规则描述，说明规则意图
@@ -481,7 +437,7 @@ func (m *TagRule) TableName() string
 TableName 返回 TagRule 对应的数据库表名。
 
 <a name="TagRuleSample"></a>
-## type [TagRuleSample](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_rule_sample.go#L15-L29>)
+## type [TagRuleSample](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_rule_sample.go#L16-L31>)
 
 TagRuleSample 表示标签识别规则的验证样例数据。 存储目标模型实例的 JSON 序列化文档（可反序列化回目标类型）， 供规则运行期合法性校验（第二层）使用：将规则组作用于样例输入， 任一样例评估报错即判定规则运行期不合法。 样例归属租户（TenantName），与标签规则同租户隔离，按 \(租户, 模型, 名称\) 唯一索引。
 
@@ -492,8 +448,9 @@ type TagRuleSample struct {
     Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name"`
     // TenantName 所属租户名称，同一租户内按 (模型, 名称) 唯一
     TenantName string `gorm:"type:VARCHAR(32);uniqueIndex:uq_tag_rule_samples_tenant_name_model_name"`
-    // Model 目标模型类型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）
-    Model string `gorm:"type:VARCHAR(255);uniqueIndex:uq_tag_rule_samples_tenant_name_model_name"`
+    // Model 可打标模型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
+    // 取值来自 models.TaggableModelKey 子集
+    Model models.TaggableModelKey `gorm:"type:VARCHAR(255);uniqueIndex:uq_tag_rule_samples_tenant_name_model_name"`
     // Name 样例名称，同一租户同一模型内唯一
     Name string `gorm:"type:VARCHAR(128);uniqueIndex:uq_tag_rule_samples_tenant_name_model_name"`
     // Input 样例输入文档（目标模型实例的 JSON 序列化）
@@ -513,7 +470,7 @@ func (m *TagRuleSample) TableName() string
 TableName 返回 TagRuleSample 对应的数据库表名。
 
 <a name="TagRuleVersion"></a>
-## type [TagRuleVersion](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_rule_version.go#L16-L34>)
+## type [TagRuleVersion](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_rule_version.go#L17-L36>)
 
 TagRuleVersion 表示标签识别规则的历史版本快照。 规则内容变更（更新/回滚）前，将当前内容以新版本号快照入库； 版本号按规则内 1..N 递增，同一规则最多保留 MaxTagRuleVersions 条历史版本。 快照同时记录所属租户，保证跨租户访问时数据可溯源与隔离。
 
@@ -532,8 +489,9 @@ type TagRuleVersion struct {
     Name string `gorm:"type:VARCHAR(128)"`
     // Description 快照时的规则描述
     Description string `gorm:"type:VARCHAR(512)"`
-    // Model 快照时的目标模型类型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）
-    Model string `gorm:"type:VARCHAR(255)"`
+    // Model 快照时的可打标模型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
+    // 取值来自 models.TaggableModelKey 子集
+    Model models.TaggableModelKey `gorm:"type:VARCHAR(255)"`
     // Rego 快照时的 Rego 规则源码
     Rego string `gorm:"type:TEXT"`
 }
@@ -549,7 +507,7 @@ func (m *TagRuleVersion) TableName() string
 TableName 返回 TagRuleVersion 对应的数据库表名。
 
 <a name="TagSumming"></a>
-## type [TagSumming](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_summing.go#L32-L50>)
+## type [TagSumming](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_summing.go#L33-L52>)
 
 TagSumming 表示标签聚合统计模型，对应 ClickHouse 中的 SummingMergeTree 表 该模型用于按分钟粒度聚合风险标签的命中次数，支持风险趋势分析和实时监控。
 
@@ -580,10 +538,11 @@ type TagSumming struct {
     Tenant string `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"tenant"`
     // Minute 聚合时间窗口的起始时间（分钟对齐），使用 DateTime64(6) 精度
     Minute time.Time `gorm:"type:DateTime64(6, 'UTC') CODEC(DoubleDelta, ZSTD(3))" json:"minute"`
-    // Model 目标模型类型键，标识标签由哪个模型的识别规则产出（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）
-    Model string `gorm:"type:String CODEC(ZSTD(3))" json:"model"`
+    // Model 可打标模型键，标识标签由哪个模型的识别规则产出（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
+    // 取值来自 models.TaggableModelKey 子集
+    Model models.TaggableModelKey `gorm:"type:String CODEC(ZSTD(3))" json:"model"`
     // Dimension 标签维度类型，标识标签命中的指纹维度（如 "fpTcpClientSig"、"fpTcpServerSig"）
-    Dimension string `gorm:"type:String CODEC(ZSTD(3))" json:"dimension"`
+    Dimension models.Dimension `gorm:"type:String CODEC(ZSTD(3))" json:"dimension"`
     // Item 标签维度类型对应的具体值（如具体的指纹签名串）
     Item string `gorm:"type:String CODEC(ZSTD(3))" json:"item"`
     // Cnt 命中次数，SummingMergeTree 引擎会自动对相同排序键的 cnt 值求和

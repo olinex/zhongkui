@@ -34,11 +34,11 @@ func TestUser_Fields(t *testing.T) {
 			convey.So(user.Active, convey.ShouldBeTrue)
 		})
 
-		convey.Convey("Should have gorm.Model embedded fields", func() {
+		convey.Convey("Should have embedded timestamp and primary key fields", func() {
 			user := &User{}
 
-			// 验证内嵌的 gorm.Model 字段存在
-			convey.So(user.ID, convey.ShouldEqual, uint(0))
+			// 验证内嵌的审计字段与主键 UnionID 存在
+			convey.So(user.UnionID, convey.ShouldEqual, serializer.HexUUID{})
 			convey.So(user.CreatedAt, convey.ShouldHappenOnOrBefore, time.Now())
 			convey.So(user.UpdatedAt, convey.ShouldHappenOnOrBefore, time.Now())
 

@@ -18,7 +18,7 @@ UserAvatar 表示用户的自定义头像实体。
 
 | 列 | 类型 | 可空 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
-| user_id | BIGINT | 是 | - | UserID 是头像所属用户的 ID，同时是本表主键（1:1 关系），外键级联删除 |
+| user_union_id | UUID | 是 | - | UserUnionID 是头像所属用户的 UnionID，同时是本表主键（1:1 关系），外键级联删除 |
 | content | BYTEA | 否 | - | Content 是头像的原始字节，体积由 SQL CHECK 约束限定在 1 字节至 256 KiB |
 | content_type | VARCHAR(64) | 否 | - | ContentType 是头像的内容类型（image/png、image/jpeg、image/webp），读取时原样回填响应头 |
 | created_at | TIMESTAMPTZ | 否 | - | CreatedAt 是头像首次上传的时间 |
@@ -26,7 +26,7 @@ UserAvatar 表示用户的自定义头像实体。
 
 ## 索引与外键
 
-- 主键：`user_id`
+- 主键：`user_union_id`
 
 ## 相关参考
 

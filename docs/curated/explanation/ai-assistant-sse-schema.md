@@ -2,8 +2,8 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/ai/assistant`、`internal/ai/turns`、`internal/manager/views/ai/agent_stream.go`、`web/src/apis/ai.ts`
-> 关联：`internal/ai/turns`、`internal/manager/views/ai`、`web/src/stores/agentRun.ts`、`web/src/apis/@types/ai.ts`
+> 依据：`internal/domain/ai/assistant`、`internal/domain/ai/turns`、`internal/adapter/http/views/ai/agent_stream.go`、`web/src/apis/ai.ts`
+> 关联：`internal/domain/ai/turns`、`internal/adapter/http/views/ai`、`web/src/stores/agentRun.ts`、`web/src/apis/@types/ai.ts`
 > 目标：以「领域事件 + 内容块」描述 AI 助手的流式输出，前端按块类型渲染。
 > 非目标：本协议不改变会话、输入区、提问轨、块间跳读、消息操作等前端自有逻辑。
 

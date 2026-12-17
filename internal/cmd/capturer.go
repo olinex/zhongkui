@@ -6,12 +6,12 @@ import (
 
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
-	"zhongkuisec.com/zhongkui/internal/manager/views/admin"
+	"zhongkuisec.com/zhongkui/internal/adapter/http/views/admin"
+	"zhongkuisec.com/zhongkui/internal/app/provider"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/cliinput"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
-	"zhongkuisec.com/zhongkui/internal/provider"
 )
 
 // capturerCreateInput 是 create capturer 的 CLI 入参。

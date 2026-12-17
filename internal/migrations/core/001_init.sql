@@ -29,11 +29,10 @@ COMMENT ON COLUMN tenants.created_by IS 'the union id of the account that create
 -- groups / roles 的 owner_tenant 额外允许 "*"（共享内置用户组 / 共享角色），"*" 不是 tenants 行，
 -- 无法用普通外键表达，由应用层（TenantResolveMiddleware 与管理员接口守卫）校验。
 CREATE TABLE IF NOT EXISTS users (
-    id SERIAL PRIMARY KEY,
+    union_id UUID PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
-    union_id UUID NOT NULL UNIQUE,
     owner_tenant VARCHAR(64) NOT NULL DEFAULT 'system' REFERENCES tenants (name) ON DELETE RESTRICT,
     nickle_name VARCHAR(64) NOT NULL,
     username VARCHAR(64) NOT NULL UNIQUE,
@@ -55,11 +54,10 @@ CREATE TABLE IF NOT EXISTS users (
     avatar_updated_at TIMESTAMPTZ
 );
 
-COMMENT ON COLUMN users.id IS 'the primary key of the user';
 COMMENT ON COLUMN users.created_at IS 'the creation time of the user';
 COMMENT ON COLUMN users.updated_at IS 'the last update time of the user';
 COMMENT ON COLUMN users.deleted_at IS 'the soft delete time of the user, null means not deleted';
-COMMENT ON COLUMN users.union_id IS 'the unique uuid for the user';
+COMMENT ON COLUMN users.union_id IS 'the primary key of the user, also the single global account identifier';
 COMMENT ON COLUMN users.owner_tenant IS 'the owning tenant of the account, system means a platform account';
 COMMENT ON COLUMN users.nickle_name IS 'the nickle name of the user';
 COMMENT ON COLUMN users.username IS 'the username of the user';
@@ -78,12 +76,12 @@ CREATE INDEX IF NOT EXISTS idx_users_owner_tenant ON users (owner_tenant);
 -- 外键的 SET NULL 动作需要按 current_tenant 反查引用行，索引避免删除租户时全表扫描
 CREATE INDEX IF NOT EXISTS idx_users_current_tenant ON users (current_tenant);
 
--- 用户自定义头像：按 user_id 1:1 旁表保存二进制内容。
+-- 用户自定义头像：按 user_union_id 1:1 旁表保存二进制内容。
 -- 不把 BYTEA 列加到 users 上：认证中间件在每个受保护请求上都会读取整行 users，
 -- 头像字节会随每一次请求被读入内存；旁表让认证热路径保持轻量。
--- 重复上传按主键冲突覆盖同一行，故 user_id 既是主键也是外键。
+-- 重复上传按主键冲突覆盖同一行，故 user_union_id 既是主键也是外键。
 CREATE TABLE IF NOT EXISTS user_avatars (
-    user_id BIGINT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    user_union_id UUID PRIMARY KEY REFERENCES users (union_id) ON DELETE CASCADE,
     content BYTEA NOT NULL,
     content_type VARCHAR(64) NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -91,7 +89,7 @@ CREATE TABLE IF NOT EXISTS user_avatars (
     CHECK (octet_length(content) BETWEEN 1 AND 262144)
 );
 
-COMMENT ON COLUMN user_avatars.user_id IS 'the user owning the avatar, primary key and cascade delete with the user';
+COMMENT ON COLUMN user_avatars.user_union_id IS 'the user owning the avatar, primary key and cascade delete with the user';
 COMMENT ON COLUMN user_avatars.content IS 'the raw avatar bytes, at most 256 KiB';
 COMMENT ON COLUMN user_avatars.content_type IS 'the content type sniffed at upload time (image/png, image/jpeg, image/webp)';
 COMMENT ON COLUMN user_avatars.created_at IS 'the creation time of the avatar';
@@ -138,20 +136,20 @@ CREATE TABLE IF NOT EXISTS user_password_resets (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
-    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_union_id UUID NOT NULL REFERENCES users(union_id) ON DELETE CASCADE,
     email VARCHAR(128) NOT NULL,
     token_hash CHAR(64) NOT NULL UNIQUE,
     expired_at TIMESTAMPTZ NOT NULL,
     used BOOLEAN NOT NULL DEFAULT false
 );
 
-CREATE INDEX idx_user_password_resets_user_id ON user_password_resets(user_id);
+CREATE INDEX idx_user_password_resets_user_union_id ON user_password_resets(user_union_id);
 
 COMMENT ON COLUMN user_password_resets.id IS 'the primary key of the password reset record';
 COMMENT ON COLUMN user_password_resets.created_at IS 'the creation time of the reset record';
 COMMENT ON COLUMN user_password_resets.updated_at IS 'the last update time of the reset record';
 COMMENT ON COLUMN user_password_resets.deleted_at IS 'the soft delete time of the reset record, null means not deleted';
-COMMENT ON COLUMN user_password_resets.user_id IS 'the user requesting the password reset, cascade delete with the user';
+COMMENT ON COLUMN user_password_resets.user_union_id IS 'the user requesting the password reset, cascade delete with the user';
 COMMENT ON COLUMN user_password_resets.email IS 'the email requesting the password reset';
 COMMENT ON COLUMN user_password_resets.token_hash IS 'the sha256 hex digest of the reset token, unique';
 COMMENT ON COLUMN user_password_resets.expired_at IS 'the expiry time of the reset token';
@@ -204,7 +202,7 @@ CREATE TABLE IF NOT EXISTS access_keys (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_union_id UUID NOT NULL REFERENCES users(union_id) ON DELETE CASCADE,
     enabled BOOLEAN NOT NULL DEFAULT true,
     access_key_id VARCHAR(32) NOT NULL UNIQUE,
     access_key_secret BYTEA NOT NULL,
@@ -217,7 +215,7 @@ CREATE TABLE IF NOT EXISTS access_keys (
 COMMENT ON COLUMN access_keys.id IS 'the primary key of the access key';
 COMMENT ON COLUMN access_keys.created_at IS 'the creation time of the access key';
 COMMENT ON COLUMN access_keys.updated_at IS 'the last update time of the access key';
-COMMENT ON COLUMN access_keys.user_id IS 'the owner user of the access key';
+COMMENT ON COLUMN access_keys.user_union_id IS 'the owner user of the access key';
 COMMENT ON COLUMN access_keys.enabled IS 'enable status of the access key';
 COMMENT ON COLUMN access_keys.access_key_id IS 'the id of the access key';
 COMMENT ON COLUMN access_keys.access_key_secret IS 'the secret key of the access key';
@@ -913,7 +911,7 @@ CREATE TABLE IF NOT EXISTS agent_sessions (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
     tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
-    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_union_id UUID NOT NULL REFERENCES users(union_id) ON DELETE CASCADE,
     title VARCHAR(256) NOT NULL DEFAULT '',
     target_model VARCHAR(255) NOT NULL DEFAULT '',
     status VARCHAR(16) NOT NULL DEFAULT 'active',
@@ -927,14 +925,14 @@ CREATE TABLE IF NOT EXISTS agent_sessions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_agent_sessions_list
-    ON agent_sessions (tenant_name, user_id, updated_at DESC) WHERE deleted_at IS NULL AND status = 'active';
+    ON agent_sessions (tenant_name, user_union_id, updated_at DESC) WHERE deleted_at IS NULL AND status = 'active';
 
 COMMENT ON COLUMN agent_sessions.id IS 'the primary key of the agent session';
 COMMENT ON COLUMN agent_sessions.created_at IS 'the creation time of the agent session';
 COMMENT ON COLUMN agent_sessions.updated_at IS 'the last update time of the agent session';
 COMMENT ON COLUMN agent_sessions.deleted_at IS 'the soft delete time of the agent session, null means not deleted';
 COMMENT ON COLUMN agent_sessions.tenant_name IS 'the tenant the agent session belongs to';
-COMMENT ON COLUMN agent_sessions.user_id IS 'the owning user id for cross-user isolation, a foreign key cascade deleted with the user';
+COMMENT ON COLUMN agent_sessions.user_union_id IS 'the owning user union id for cross-user isolation, a foreign key cascade deleted with the user';
 COMMENT ON COLUMN agent_sessions.title IS 'the title of the agent session, defaulting to a summary of the first user message';
 COMMENT ON COLUMN agent_sessions.target_model IS 'the default slot of the session (flash/standard/advanced), empty means resolving through the agent.defaultSlot parameter';
 COMMENT ON COLUMN agent_sessions.status IS 'the status of the agent session, default active';
@@ -992,7 +990,7 @@ CREATE TABLE IF NOT EXISTS agent_messages (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     session_id BIGINT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
     tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
-    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_union_id UUID NOT NULL REFERENCES users(union_id) ON DELETE CASCADE,
     seq BIGINT NOT NULL,
     role VARCHAR(16) NOT NULL,
     message_kind VARCHAR(16) NOT NULL DEFAULT 'chat',
@@ -1010,15 +1008,15 @@ CREATE TABLE IF NOT EXISTS agent_messages (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_agent_messages_session_seq
-    ON agent_messages (session_id, user_id, seq);
+    ON agent_messages (session_id, user_union_id, seq);
 
 COMMENT ON COLUMN agent_messages.id IS 'the primary key of the agent message';
 COMMENT ON COLUMN agent_messages.created_at IS 'the creation time of the agent message';
 COMMENT ON COLUMN agent_messages.updated_at IS 'the last update time of the agent message';
 COMMENT ON COLUMN agent_messages.session_id IS 'the owning agent session id, cascade delete with the session';
 COMMENT ON COLUMN agent_messages.tenant_name IS 'the tenant the agent message belongs to';
-COMMENT ON COLUMN agent_messages.user_id IS 'the owning user id for cross-user isolation, a foreign key cascade deleted with the user';
-COMMENT ON COLUMN agent_messages.seq IS 'the monotonically increasing seq of the message within its session (starting from 1), unique together with session_id and user_id, used as the consistent ordering key for reads, cursors and summarization';
+COMMENT ON COLUMN agent_messages.user_union_id IS 'the owning user union id for cross-user isolation, a foreign key cascade deleted with the user';
+COMMENT ON COLUMN agent_messages.seq IS 'the monotonically increasing seq of the message within its session (starting from 1), unique together with session_id and user_union_id, used as the consistent ordering key for reads, cursors and summarization';
 COMMENT ON COLUMN agent_messages.role IS 'the role of the message, e.g. user, assistant or system';
 COMMENT ON COLUMN agent_messages.message_kind IS 'the eino message representation carried by payload: chat (*schema.Message) or responses (*schema.AgenticMessage), default chat';
 COMMENT ON COLUMN agent_messages.payload IS 'the eino native message JSON (chat or responses representation), stored encrypted with the crypto serializer, null for legacy rows';
@@ -1040,7 +1038,7 @@ CREATE TABLE IF NOT EXISTS agent_interactions (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
-    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_union_id UUID NOT NULL REFERENCES users(union_id) ON DELETE CASCADE,
     session_id BIGINT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
     message_id BIGINT NOT NULL DEFAULT 0,
     seq BIGINT NOT NULL,
@@ -1058,7 +1056,7 @@ COMMENT ON COLUMN agent_interactions.id IS 'the primary key of the agent interac
 COMMENT ON COLUMN agent_interactions.created_at IS 'the creation time of the agent interaction';
 COMMENT ON COLUMN agent_interactions.updated_at IS 'the last update time of the agent interaction';
 COMMENT ON COLUMN agent_interactions.tenant_name IS 'the tenant the agent interaction belongs to';
-COMMENT ON COLUMN agent_interactions.user_id IS 'the owning user id for cross-user isolation, a foreign key cascade deleted with the user';
+COMMENT ON COLUMN agent_interactions.user_union_id IS 'the owning user union id for cross-user isolation, a foreign key cascade deleted with the user';
 COMMENT ON COLUMN agent_interactions.session_id IS 'the owning agent session id, cascade delete with the session';
 COMMENT ON COLUMN agent_interactions.message_id IS 'the assistant message id (agent_messages.id) the interaction is attached to, 0 means not bound';
 COMMENT ON COLUMN agent_interactions.seq IS 'the monotonically increasing seq of the interaction within its session (starting from 1), defining the real generation order';
@@ -1072,7 +1070,7 @@ CREATE TABLE IF NOT EXISTS agent_session_compactions (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     session_id BIGINT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
-    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_union_id UUID NOT NULL REFERENCES users(union_id) ON DELETE CASCADE,
     upto_seq BIGINT NOT NULL DEFAULT 0,
     summary BYTEA,
     reason VARCHAR(16) NOT NULL DEFAULT '',
@@ -1082,14 +1080,14 @@ CREATE TABLE IF NOT EXISTS agent_session_compactions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_agent_session_compactions_session
-    ON agent_session_compactions (session_id, user_id, upto_seq);
+    ON agent_session_compactions (session_id, user_union_id, upto_seq);
 
 COMMENT ON COLUMN agent_session_compactions.id IS 'the primary key of the compaction checkpoint';
 COMMENT ON COLUMN agent_session_compactions.created_at IS 'the creation time of the compaction checkpoint';
 COMMENT ON COLUMN agent_session_compactions.updated_at IS 'the last update time of the compaction checkpoint';
 COMMENT ON COLUMN agent_session_compactions.tenant_name IS 'the tenant the compaction checkpoint belongs to';
 COMMENT ON COLUMN agent_session_compactions.session_id IS 'the owning agent session id, cascade delete with the session';
-COMMENT ON COLUMN agent_session_compactions.user_id IS 'the owning user id for cross-user isolation, a foreign key cascade deleted with the user';
+COMMENT ON COLUMN agent_session_compactions.user_union_id IS 'the owning user union id for cross-user isolation, a foreign key cascade deleted with the user';
 COMMENT ON COLUMN agent_session_compactions.upto_seq IS 'the context start bound (summary_upto_seq snapshot) after this advance, monotonically increasing within a session';
 COMMENT ON COLUMN agent_session_compactions.summary IS 'the full rolling summary after this advance, stored encrypted with the crypto serializer, used to restore an earlier start bound on rollback';
 COMMENT ON COLUMN agent_session_compactions.reason IS 'the reason that advanced the summary: rolling, auto or manual';
@@ -1103,7 +1101,7 @@ CREATE TABLE IF NOT EXISTS agent_memories (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
     tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
-    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_union_id UUID NOT NULL REFERENCES users(union_id) ON DELETE CASCADE,
     agent_kind VARCHAR(32) NOT NULL,
     session_id BIGINT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
     kind VARCHAR(16) NOT NULL DEFAULT 'fact',
@@ -1118,7 +1116,7 @@ CREATE TABLE IF NOT EXISTS agent_memories (
 );
 
 CREATE INDEX IF NOT EXISTS idx_agent_memories_tenant_kind
-    ON agent_memories (tenant_name, user_id, agent_kind, session_id);
+    ON agent_memories (tenant_name, user_union_id, agent_kind, session_id);
 
 CREATE INDEX IF NOT EXISTS idx_agent_memories_embedding
     ON agent_memories USING hnsw (embedding vector_cosine_ops);
@@ -1127,14 +1125,14 @@ CREATE INDEX IF NOT EXISTS idx_agent_memories_search
     ON agent_memories USING gin (search);
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_agent_memories_scope_hash
-    ON agent_memories (tenant_name, user_id, agent_kind, session_id, hash);
+    ON agent_memories (tenant_name, user_union_id, agent_kind, session_id, hash);
 
 COMMENT ON COLUMN agent_memories.id IS 'the primary key of the agent memory';
 COMMENT ON COLUMN agent_memories.created_at IS 'the creation time of the agent memory';
 COMMENT ON COLUMN agent_memories.updated_at IS 'the last update time of the agent memory';
 COMMENT ON COLUMN agent_memories.deleted_at IS 'the soft delete time of the agent memory, null means not deleted';
 COMMENT ON COLUMN agent_memories.tenant_name IS 'the tenant the agent memory belongs to';
-COMMENT ON COLUMN agent_memories.user_id IS 'the owning user id for cross-user isolation, a foreign key cascade deleted with the user';
+COMMENT ON COLUMN agent_memories.user_union_id IS 'the owning user union id for cross-user isolation, a foreign key cascade deleted with the user';
 COMMENT ON COLUMN agent_memories.agent_kind IS 'the agent kind the memory belongs to, e.g. knowledge or rego';
 COMMENT ON COLUMN agent_memories.session_id IS 'the originating agent session id (a real foreign key, cascade delete with the session, no sentinel), the isolation dimension for retrieval and uniqueness (visible only within its originating session)';
 COMMENT ON COLUMN agent_memories.kind IS 'the category of the memory, e.g. fact, preference, decision or artifact';
@@ -1153,7 +1151,7 @@ CREATE TABLE IF NOT EXISTS agent_runs (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
     tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
-    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_union_id UUID NOT NULL REFERENCES users(union_id) ON DELETE CASCADE,
     session_id BIGINT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
     status VARCHAR(16) NOT NULL DEFAULT 'pending',
     pending_calls BYTEA,
@@ -1164,14 +1162,14 @@ CREATE TABLE IF NOT EXISTS agent_runs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_agent_runs_claim
-    ON agent_runs (session_id, tenant_name, user_id, id DESC);
+    ON agent_runs (session_id, tenant_name, user_union_id, id DESC);
 
 COMMENT ON COLUMN agent_runs.id IS 'the primary key of the agent run';
 COMMENT ON COLUMN agent_runs.created_at IS 'the creation time of the agent run';
 COMMENT ON COLUMN agent_runs.updated_at IS 'the last update time of the agent run';
 COMMENT ON COLUMN agent_runs.deleted_at IS 'the soft delete time of the agent run, null means not deleted';
 COMMENT ON COLUMN agent_runs.tenant_name IS 'the tenant the agent run belongs to';
-COMMENT ON COLUMN agent_runs.user_id IS 'the owning user id for cross-user isolation, a foreign key cascade deleted with the user';
+COMMENT ON COLUMN agent_runs.user_union_id IS 'the owning user union id for cross-user isolation, a foreign key cascade deleted with the user';
 COMMENT ON COLUMN agent_runs.session_id IS 'the owning agent session id of the run (a real foreign key, cascade delete with the session, no sentinel)';
 COMMENT ON COLUMN agent_runs.status IS 'the status of the run, its values come from the enum class agentRunStatus';
 COMMENT ON COLUMN agent_runs.pending_calls IS 'the pending tool call list JSON (callID, api id, arguments and the synthesized request descriptor), stored encrypted with the crypto serializer, null when not applicable';
@@ -1350,7 +1348,7 @@ CREATE TABLE IF NOT EXISTS periodic_report_plans (
     cron_spec VARCHAR(64) NOT NULL,
     input_values JSONB NOT NULL DEFAULT '{}',
     enabled BOOLEAN DEFAULT true,
-    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_union_id UUID NOT NULL REFERENCES users(union_id) ON DELETE CASCADE,
     retention_days INT NOT NULL DEFAULT 90,
     expires_at TIMESTAMPTZ,
     next_run_at TIMESTAMPTZ
@@ -1376,7 +1374,7 @@ COMMENT ON COLUMN periodic_report_plans.skill_id IS 'the agent skill id the peri
 COMMENT ON COLUMN periodic_report_plans.cron_spec IS 'the cron expression that triggers the periodic report plan';
 COMMENT ON COLUMN periodic_report_plans.input_values IS 'the skill input values JSON object keyed by input field name';
 COMMENT ON COLUMN periodic_report_plans.enabled IS 'whether the periodic report plan is enabled, default true';
-COMMENT ON COLUMN periodic_report_plans.user_id IS 'the owning user id of the periodic report plan';
+COMMENT ON COLUMN periodic_report_plans.user_union_id IS 'the owning user union id of the periodic report plan';
 COMMENT ON COLUMN periodic_report_plans.retention_days IS 'the number of days generated reports are retained, default 90';
 COMMENT ON COLUMN periodic_report_plans.expires_at IS 'the expiration time of the periodic report plan, null means it never expires';
 COMMENT ON COLUMN periodic_report_plans.next_run_at IS 'the next scheduled run time of the periodic report plan, null means pending dispatcher calculation';
@@ -1429,21 +1427,175 @@ CREATE TABLE IF NOT EXISTS periodic_report_plan_watches (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
-    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_union_id UUID NOT NULL REFERENCES users(union_id) ON DELETE CASCADE,
     tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     plan_id BIGINT NOT NULL REFERENCES periodic_report_plans(id) ON DELETE CASCADE
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_periodic_report_plan_watches_user_id_tenant_name_plan_id
-    ON periodic_report_plan_watches (user_id, tenant_name, plan_id) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_periodic_report_plan_watches_user_union_id_tenant_name_plan_id
+    ON periodic_report_plan_watches (user_union_id, tenant_name, plan_id) WHERE deleted_at IS NULL;
 
 COMMENT ON COLUMN periodic_report_plan_watches.id IS 'the primary key of the periodic report plan watch';
 COMMENT ON COLUMN periodic_report_plan_watches.created_at IS 'the creation time of the periodic report plan watch';
 COMMENT ON COLUMN periodic_report_plan_watches.updated_at IS 'the last update time of the periodic report plan watch';
 COMMENT ON COLUMN periodic_report_plan_watches.deleted_at IS 'the soft delete time of the periodic report plan watch, null means not deleted';
-COMMENT ON COLUMN periodic_report_plan_watches.user_id IS 'the watching user id';
+COMMENT ON COLUMN periodic_report_plan_watches.user_union_id IS 'the watching user union id';
 COMMENT ON COLUMN periodic_report_plan_watches.tenant_name IS 'the tenant the watched periodic report plan belongs to';
 COMMENT ON COLUMN periodic_report_plan_watches.plan_id IS 'the watched periodic report plan id';
+
+-- ---------------------------------------------------------------------------
+-- 识别反馈闭环
+-- 识别反馈（identification_feedbacks）与指标窗口快照（identification_metric_rollups）两张表：
+-- 反馈记录人工复核结论；窗口快照承载 L1 聚合出的 L2 趋势指标与 L3 定性指标。
+-- 两张表逐行携带 tenant_name：空字符串表示平台级数据（全局快照学习等无租户归属的识别结果），
+-- 非空表示该行只属于该租户，读写路径均以该列强制隔离。
+-- ---------------------------------------------------------------------------
+
+-- 识别反馈：一行表示「某操作人对某个识别主体的一次复核结论」。
+-- 相关主体是识别结果所在的数据记录（传输 / 标签事件记录 / API 元信息），
+-- 目标主体是被评估的规则或元信息（标签规则 / 标签事件规则 / API 元信息）。
+-- operator_union_id 指向 users(union_id)：操作人以全局唯一的账号 UUID 留痕，
+-- 不随账号主键变化，也不冗余存账号名 / 昵称。
+CREATE TABLE IF NOT EXISTS identification_feedbacks (
+    id BIGSERIAL PRIMARY KEY,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    tenant_name VARCHAR(32) NOT NULL DEFAULT '',
+    -- 识别域：tag（标签识别）/ risk（风险规则识别）/ api（API 归属识别）
+    domain VARCHAR(16) NOT NULL,
+    -- 复核结论：correct（正确）/ wrong（误判）
+    verdict VARCHAR(16) NOT NULL,
+    -- 反馈来源：manual（人工提交）/ auto（自动采集）
+    source VARCHAR(16) NOT NULL DEFAULT 'manual',
+    -- 相关主体：识别结果所在的数据记录（标签域为传输记录、风险域为标签事件记录、API 域为元信息），
+    -- 模型为空表示该域的主体不按模型区分
+    related_model VARCHAR(128) NOT NULL DEFAULT '',
+    -- 相关主体标识（传输 UID / 事件 ID / API 标识）
+    related_id VARCHAR(64) NOT NULL DEFAULT '',
+    -- 相关主体的人可读描述，用于列表展示与人工核对
+    related_ref VARCHAR(256) NOT NULL DEFAULT '',
+    -- 目标主体：被评估的规则或元信息（标签域为标签规则、风险域为标签事件规则、API 域为元信息），
+    -- 模型为空表示该域的主体不按模型区分
+    target_model VARCHAR(128) NOT NULL DEFAULT '',
+    -- 目标主体标识（规则 ID / 元信息 ID）
+    target_id VARCHAR(64) NOT NULL DEFAULT '',
+    -- 目标主体的人可读描述，用于列表展示与人工核对
+    target_ref VARCHAR(256) NOT NULL DEFAULT '',
+    -- 域内上下文（JSON 对象）：仅承载单个识别域有意义的字段，
+    -- 例如 api 域的 protocol（http1 / http2）；上层表不感知具体域字段
+    context JSONB NOT NULL DEFAULT '{}'::jsonb,
+    -- 判定原因，人工填写时原样保存
+    reason VARCHAR(512) NOT NULL DEFAULT '',
+    -- 提交反馈的操作人账号 UUID（users.union_id），外键保证操作人始终可追溯到真实账号
+    operator_union_id UUID NOT NULL REFERENCES users(union_id) ON DELETE RESTRICT
+);
+
+COMMENT ON COLUMN identification_feedbacks.tenant_name IS 'the tenant the feedback belongs to, empty for platform level';
+COMMENT ON COLUMN identification_feedbacks.domain IS 'the identification domain of the feedback: tag, risk or api';
+COMMENT ON COLUMN identification_feedbacks.related_model IS 'the model type key of the related subject (the data record carrying the identification result), empty when the domain does not distinguish by model';
+COMMENT ON COLUMN identification_feedbacks.related_id IS 'the id of the related subject (transport uid, tag event record id or api meta id)';
+COMMENT ON COLUMN identification_feedbacks.related_ref IS 'the human readable description of the related subject';
+COMMENT ON COLUMN identification_feedbacks.target_model IS 'the model type key of the target subject (the evaluated rule or api meta), empty when the domain does not distinguish by model';
+COMMENT ON COLUMN identification_feedbacks.target_id IS 'the id of the target subject (tag rule id, tag event rule id or api meta id)';
+COMMENT ON COLUMN identification_feedbacks.target_ref IS 'the human readable description of the target subject';
+COMMENT ON COLUMN identification_feedbacks.context IS 'the domain specific context object, e.g. protocol of the api domain';
+COMMENT ON COLUMN identification_feedbacks.reason IS 'the reason of the verdict, filled by the operator';
+COMMENT ON COLUMN identification_feedbacks.operator_union_id IS 'the union id of the operator who submitted the feedback';
+
+-- 同一操作人对「同一条数据记录 × 同一个目标主体」的判定唯一：
+-- 重复提交走 upsert 覆盖判定、来源与原因，避免反馈量虚高
+CREATE UNIQUE INDEX IF NOT EXISTS uq_identification_feedbacks_subjects
+    ON identification_feedbacks (tenant_name, domain, related_id, target_id, operator_union_id);
+
+-- 反馈列表与误判趋势：按「租户 + 域」等值过滤后按时间倒序分页
+CREATE INDEX IF NOT EXISTS idx_identification_feedbacks_tenant_domain_time
+    ON identification_feedbacks (tenant_name, domain, created_at DESC);
+
+-- 周期评估按「租户 + 域 + 判定」统计反馈数量，缺该索引会退化为全表扫描并拖慢评估任务
+CREATE INDEX IF NOT EXISTS idx_identification_feedbacks_tenant_domain_verdict
+    ON identification_feedbacks (tenant_name, domain, verdict);
+
+-- 按目标主体反查：定位「某条规则 / 元信息被反馈过哪些次」
+CREATE INDEX IF NOT EXISTS idx_identification_feedbacks_tenant_domain_target
+    ON identification_feedbacks (tenant_name, domain, target_id);
+
+-- 识别指标窗口快照：周期任务按（租户, 域, 指标, 窗口）聚合 L1 埋点后固化的一行，
+-- 是 L2 趋势层与 L3 定性层的唯一落库形态。value 承载指标主值（比率 / 分位 / 索引 / 计数），
+-- p10 / p50 / p90 承载分位口径，numerator / denominator 保留参与计算的原始量，
+-- 便于复核口径；delta_ratio / rolling_mean_7d / slope_7d / zscore_28d 为写入后
+-- 回看历史快照得到的趋势字段。tenant_name 为空串表示平台级指标。
+CREATE TABLE IF NOT EXISTS identification_metric_rollups (
+    id BIGSERIAL PRIMARY KEY,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    tenant_name VARCHAR(32) NOT NULL DEFAULT '',
+    -- 识别域：tag（标签识别）/ risk（风险规则识别）/ api（API 归属识别）
+    domain VARCHAR(16) NOT NULL,
+    -- 指标分层：trend（L2 趋势层）/ qualitative（L3 定性层）
+    layer VARCHAR(16) NOT NULL,
+    -- 指标键，取值来自 internal/domain/metrics 注册表
+    metric_key VARCHAR(128) NOT NULL,
+    -- 聚合窗口左闭右开，均按 UTC 落库
+    window_start TIMESTAMPTZ NOT NULL,
+    window_end TIMESTAMPTZ NOT NULL,
+    -- 指标主值：比率 / 分位 / 索引 / 计数，无数据时为 NULL
+    value DOUBLE PRECISION,
+    -- 分位口径：层内分位跨层取中位后的 P10 / P50 / P90
+    p10 DOUBLE PRECISION,
+    p50 DOUBLE PRECISION,
+    p90 DOUBLE PRECISION,
+    -- 参与计算原始量：分子与分母（如命中量 / 受检量、正确反馈 / 全部反馈）
+    numerator DOUBLE PRECISION,
+    denominator DOUBLE PRECISION,
+    -- 参与本次聚合的样本量（分位样本数 / 比率分母 / 计数样本）
+    sample_size BIGINT NOT NULL DEFAULT 0,
+    -- 参与聚合的分层数（模型 / 规则 / 协议），不分层的指标为 1
+    strata_count INTEGER NOT NULL DEFAULT 0,
+    -- 快照状态：ok（可解读）/ insufficient_data（样本不足）/ unavailable（无数据源）
+    status VARCHAR(24) NOT NULL DEFAULT 'ok',
+    -- 相邻窗口变化率：(当前值 - 上一窗口值) / 上一窗口值
+    delta_ratio DOUBLE PRECISION,
+    -- 7 日滚动均值：最近 7 天同指标窗口值的均值
+    rolling_mean_7d DOUBLE PRECISION,
+    -- 7 日斜率：按天聚合后对天序号做最小二乘得到的每日变化量
+    slope_7d DOUBLE PRECISION,
+    -- 28 日 z 分数：(当前值 - 28 日基线均值) / 基线标准差
+    zscore_28d DOUBLE PRECISION,
+    -- 指标附加信息（如 Wilson 区间、按原因的跳过计数），无附加信息为 {}
+    detail JSONB NOT NULL DEFAULT '{}'::jsonb,
+    -- 快照生成时间，重复评估同一窗口时随之刷新
+    generated_at TIMESTAMPTZ NOT NULL
+);
+
+COMMENT ON COLUMN identification_metric_rollups.tenant_name IS 'the tenant the rollup belongs to, empty for platform level';
+COMMENT ON COLUMN identification_metric_rollups.domain IS 'the identification domain of the rollup: tag, risk or api';
+COMMENT ON COLUMN identification_metric_rollups.layer IS 'the metric layer of the rollup: trend for L2 aggregates or qualitative for L3 judgments';
+COMMENT ON COLUMN identification_metric_rollups.metric_key IS 'the metric key declared by the identification metric registry';
+COMMENT ON COLUMN identification_metric_rollups.window_start IS 'the inclusive start of the aggregation window, in UTC';
+COMMENT ON COLUMN identification_metric_rollups.window_end IS 'the exclusive end of the aggregation window, in UTC';
+COMMENT ON COLUMN identification_metric_rollups.value IS 'the primary value of the metric, null when the source series is missing';
+COMMENT ON COLUMN identification_metric_rollups.p10 IS 'the p10 of the stratified distribution, null when the metric is not a quantile';
+COMMENT ON COLUMN identification_metric_rollups.p50 IS 'the p50 (median) of the stratified distribution, null when the metric is not a quantile';
+COMMENT ON COLUMN identification_metric_rollups.p90 IS 'the p90 of the stratified distribution, null when the metric is not a quantile';
+COMMENT ON COLUMN identification_metric_rollups.numerator IS 'the numerator of the ratio metrics, kept for replaying the formula';
+COMMENT ON COLUMN identification_metric_rollups.denominator IS 'the denominator of the ratio metrics, kept for replaying the formula';
+COMMENT ON COLUMN identification_metric_rollups.sample_size IS 'the number of samples behind the aggregated metric';
+COMMENT ON COLUMN identification_metric_rollups.strata_count IS 'the number of strata (models, rules or protocols) merged into the metric';
+COMMENT ON COLUMN identification_metric_rollups.status IS 'the rollup status: ok, insufficient_data or unavailable';
+COMMENT ON COLUMN identification_metric_rollups.delta_ratio IS 'the change ratio against the previous window of the same metric';
+COMMENT ON COLUMN identification_metric_rollups.rolling_mean_7d IS 'the 7 day rolling mean of the same metric';
+COMMENT ON COLUMN identification_metric_rollups.slope_7d IS 'the least squares slope over the daily means of the last 7 days';
+COMMENT ON COLUMN identification_metric_rollups.zscore_28d IS 'the z score against the 28 day baseline excluding the current window';
+COMMENT ON COLUMN identification_metric_rollups.detail IS 'the metric specific extras such as the Wilson interval, skip reasons or judge metadata';
+COMMENT ON COLUMN identification_metric_rollups.generated_at IS 'the generation time of the rollup, refreshed when the same window is re-evaluated';
+
+-- 同一窗口重复聚合按唯一索引 upsert 覆盖指标值，保证快照幂等且不产生重复行
+CREATE UNIQUE INDEX IF NOT EXISTS uq_identification_metric_rollups_window
+    ON identification_metric_rollups (tenant_name, domain, layer, metric_key, window_start, window_end);
+
+-- 看板按「租户 + 域 + 层」取最近窗口的快照，缺索引会退化为全表扫描加排序
+CREATE INDEX IF NOT EXISTS idx_identification_metric_rollups_tenant_domain_window
+    ON identification_metric_rollups (tenant_name, domain, layer, window_end DESC);
 
 -- ---------------------------------------------------------------------------
 -- API 树 head 快照
@@ -1621,6 +1773,13 @@ DROP TABLE IF EXISTS capturers;
 DROP TABLE IF EXISTS datasources;
 -- user_avatars 内联外键引用 users，须先删引用方再删 users。
 DROP TABLE IF EXISTS user_avatars;
+-- 旧架构残留表：识别纠偏与评估（已从当前 schema 移除）。纠偏表外键引用 users(union_id)，
+-- 须先于 users 删除；新库上这些语句均为 no-op。
+DROP TABLE IF EXISTS identification_corrections;
+DROP TABLE IF EXISTS identification_evaluations;
+-- 识别反馈闭环两表：识别反馈引用 users(union_id)，须先于 users 删除。
+DROP TABLE IF EXISTS identification_metric_rollups;
+DROP TABLE IF EXISTS identification_feedbacks;
 -- users.owner_tenant 内联外键引用 tenants，须先删 users 再删 tenants。
 DROP TABLE IF EXISTS users;
 DROP TABLE IF EXISTS tenant_invitations;

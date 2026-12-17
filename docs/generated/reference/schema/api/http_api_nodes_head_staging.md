@@ -22,8 +22,8 @@ HttpApiNodeHeadStaging 是 HttpApiNodeHead 的写入缓冲区，结构与 head �
 | id | uuid | 是 | - | ID 节点的唯一标识（UUID） |
 | parent | uuid | 是 | - | Parent 父节点的唯一标识（UUID） |
 | sequence | integer | 是 | - | Sequence 前序遍历序号，用于按序还原树结构 |
-| n_type | bigint | 是 | - | NType 节点类型 |
-| v_type | bigint | 是 | - | VType 节点值的类型 |
+| n_type | bigint | 是 | - | NType 节点类型，取值来自枚举类 apiNodeType |
+| v_type | bigint | 是 | - | VType 节点值的类型，取值来自枚举类 apiValueType |
 | key | text | 是 | - | Key 节点键名（路径分段） |
 | depth | bigint | 是 | - | Depth 节点在树中的深度 |
 | childs_count | bigint | 是 | - | ChildsCount 直接子节点的数量；快照写入时按内存树计算并固化， 为 0 即叶子节点 |

@@ -376,7 +376,7 @@ const canResync = computed<boolean>(() => permAllowed(Perm.admin.configSync.resy
 // canListEvents 事件时间线读取权限：为 false 时不渲染对话框，也不加载事件
 const canListEvents = computed<boolean>(() => permAllowed(Perm.admin.configSync.events, can));
 
-// scopeLabel 配置域展示名：经统一枚举注册表（HotSyncScope）解析，未命中回退原始取值
+// scopeLabel 配置域展示名：经统一枚举注册表（hotSyncScope）解析，未命中回退原始取值
 const scopeLabel = (scope: string): string => enumLabelOf(EnumClass.hotSyncScope, scope);
 
 // scopeOptions 事件过滤下拉选项：首项为空串（全部配置域），其余按通道顺序展开

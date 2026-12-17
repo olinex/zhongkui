@@ -268,7 +268,7 @@ func likeGlob(pattern string) string {
 type redisPlugin struct{}
 
 // Key 返回数据源类型键。
-func (redisPlugin) Key() string { return DatasourceTypeRedis }
+func (redisPlugin) Key() DatasourceType { return DatasourceTypeRedis }
 
 // ConfigType 返回配置值反射类型。
 func (redisPlugin) ConfigType() reflect.Type { return reflect.TypeFor[RedisConfig]() }

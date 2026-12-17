@@ -14,7 +14,7 @@ type fakeAccessKey struct {
 	enabled   bool
 	secret    string
 	expiredAt *time.Time
-	domains   []string
+	domains   []Domain
 	tenants   []string
 }
 
@@ -31,7 +31,7 @@ func (f *fakeAccessKey) Secret() string { return f.secret }
 func (f *fakeAccessKey) ExpiredAt() *time.Time { return f.expiredAt }
 
 // Domains 返回密钥可用领域。
-func (f *fakeAccessKey) Domains() []string { return f.domains }
+func (f *fakeAccessKey) Domains() []Domain { return f.domains }
 
 // Tenants 返回密钥生效的租户。
 func (f *fakeAccessKey) Tenants() []string { return f.tenants }
@@ -65,7 +65,7 @@ func (p *fakeAccessKeyPool) UpdateLastAccess(_ context.Context, _ string) error 
 // TestAllDomains 验证合法领域清单包含 Web 与 Reporter。
 func TestAllDomains(t *testing.T) {
 	Convey("AllDomains 返回全部合法领域", t, func() {
-		So(AllDomains(), ShouldResemble, []string{DomainWeb, DomainReporter})
+		So(AllDomains(), ShouldResemble, []Domain{DomainWeb, DomainReporter})
 	})
 }
 
@@ -74,19 +74,19 @@ func TestValidateDomains(t *testing.T) {
 	Convey("ValidateDomains 领域取值校验", t, func() {
 		Convey("空领域视为合法", func() {
 			So(ValidateDomains(nil), ShouldBeNil)
-			So(ValidateDomains([]string{}), ShouldBeNil)
+			So(ValidateDomains([]Domain{}), ShouldBeNil)
 		})
 
 		Convey("已知领域合法", func() {
-			So(ValidateDomains([]string{DomainWeb}), ShouldBeNil)
-			So(ValidateDomains([]string{DomainReporter}), ShouldBeNil)
+			So(ValidateDomains([]Domain{DomainWeb}), ShouldBeNil)
+			So(ValidateDomains([]Domain{DomainReporter}), ShouldBeNil)
 			So(ValidateDomains(AllDomains()), ShouldBeNil)
 		})
 
 		Convey("未知领域返回 ErrAccessKeyDomainInvalid", func() {
-			So(ValidateDomains([]string{"unknown"}), ShouldEqual, ErrAccessKeyDomainInvalid)
-			So(ValidateDomains([]string{DomainWeb, "unknown"}), ShouldEqual, ErrAccessKeyDomainInvalid)
-			So(ValidateDomains([]string{""}), ShouldEqual, ErrAccessKeyDomainInvalid)
+			So(ValidateDomains([]Domain{"unknown"}), ShouldEqual, ErrAccessKeyDomainInvalid)
+			So(ValidateDomains([]Domain{DomainWeb, "unknown"}), ShouldEqual, ErrAccessKeyDomainInvalid)
+			So(ValidateDomains([]Domain{""}), ShouldEqual, ErrAccessKeyDomainInvalid)
 		})
 	})
 }
@@ -94,7 +94,7 @@ func TestValidateDomains(t *testing.T) {
 // TestPrincipalHasDomain 验证凭据主体的领域判定，含 nil receiver。
 func TestPrincipalHasDomain(t *testing.T) {
 	Convey("Principal.HasDomain 领域判定", t, func() {
-		principal := &Principal{UserID: "user-1", Domains: []string{DomainWeb}}
+		principal := &Principal{UserID: "user-1", Domains: []Domain{DomainWeb}}
 
 		Convey("命中领域时返回 true", func() {
 			So(principal.HasDomain(DomainWeb), ShouldBeTrue)
@@ -151,7 +151,7 @@ func TestAuthenticateAccessKey(t *testing.T) {
 			userID:  "user-1",
 			enabled: true,
 			secret:  "test-secret",
-			domains: []string{DomainWeb, DomainReporter},
+			domains: []Domain{DomainWeb, DomainReporter},
 			tenants: []string{"tenant-a"},
 		}
 		pool := &fakeAccessKeyPool{key: key}
@@ -164,7 +164,7 @@ func TestAuthenticateAccessKey(t *testing.T) {
 			So(err, ShouldBeNil)
 			So(principal, ShouldNotBeNil)
 			So(principal.UserID, ShouldEqual, "user-1")
-			So(principal.Domains, ShouldResemble, []string{DomainWeb, DomainReporter})
+			So(principal.Domains, ShouldResemble, []Domain{DomainWeb, DomainReporter})
 			So(principal.HasDomain(DomainReporter), ShouldBeTrue)
 			So(principal.Tenants, ShouldResemble, []string{"tenant-a"})
 			So(principal.HasTenant("tenant-a"), ShouldBeTrue)
@@ -192,7 +192,7 @@ func TestAuthenticateAccessKeyForDomain(t *testing.T) {
 			userID:  "user-1",
 			enabled: true,
 			secret:  "test-secret",
-			domains: []string{DomainWeb},
+			domains: []Domain{DomainWeb},
 		}
 		pool := &fakeAccessKeyPool{key: webOnlyKey}
 		token, err := NewAccessKeyToken(webOnlyKey.secret, "ak-1", method, "", now.UnixMilli())

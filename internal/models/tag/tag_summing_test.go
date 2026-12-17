@@ -7,6 +7,7 @@ import (
 
 	"github.com/smartystreets/goconvey/convey"
 
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
@@ -30,8 +31,8 @@ func TestTagSumming_Struct(t *testing.T) {
 
 			convey.So(summing.Tenant, convey.ShouldEqual, "default")
 			convey.So(summing.Minute, convey.ShouldResemble, now)
-			convey.So(summing.Model, convey.ShouldEqual, "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport")
-			convey.So(summing.Dimension, convey.ShouldEqual, "fpTcpClientSig")
+			convey.So(string(summing.Model), convey.ShouldEqual, "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport")
+			convey.So(string(summing.Dimension), convey.ShouldEqual, "fpTcpClientSig")
 			convey.So(summing.Item, convey.ShouldEqual, "s0:120:0:1")
 			convey.So(summing.Tags, convey.ShouldResemble, []string{"login_failed", "suspicious_ip"})
 			convey.So(summing.Cnt, convey.ShouldEqual, 42)
@@ -127,8 +128,8 @@ func TestTagSumming_JSONSerialization(t *testing.T) {
 			err := json.Unmarshal([]byte(jsonStr), &summing)
 			convey.So(err, convey.ShouldBeNil)
 			convey.So(summing.Tenant, convey.ShouldEqual, "default")
-			convey.So(summing.Model, convey.ShouldEqual, "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport")
-			convey.So(summing.Dimension, convey.ShouldEqual, "fpTcpClientSig")
+			convey.So(string(summing.Model), convey.ShouldEqual, "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport")
+			convey.So(string(summing.Dimension), convey.ShouldEqual, "fpTcpClientSig")
 			convey.So(summing.Item, convey.ShouldEqual, "s0:120:0:1")
 			convey.So(summing.Tags, convey.ShouldHaveLength, 2)
 			convey.So(summing.Tags[0], convey.ShouldEqual, "login_failed")
@@ -180,12 +181,12 @@ func TestTagSumming_FieldConstraints(t *testing.T) {
 			}
 		})
 
-		convey.Convey("应该支持不同的目标模型", func() {
+		convey.Convey("应该支持不同的可打标模型", func() {
 			testCases := []struct {
 				name  string
-				model string
+				model models.TaggableModelKey
 			}{
-				{"HttpTransport", "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport"},
+				{"HttpTransport", models.TaggableModelKeyHttpTransport},
 				{"空模型", ""},
 			}
 
@@ -209,8 +210,8 @@ func TestTagSumming_FieldConstraints(t *testing.T) {
 
 			for _, tc := range testCases {
 				convey.Convey(tc.name, func() {
-					summing := &TagSumming{Dimension: tc.dim}
-					convey.So(summing.Dimension, convey.ShouldEqual, tc.dim)
+					summing := &TagSumming{Dimension: models.Dimension(tc.dim)}
+					convey.So(string(summing.Dimension), convey.ShouldEqual, tc.dim)
 				})
 			}
 		})

@@ -14,7 +14,7 @@ import (
 	"os"
 
 	// 项目内部
-	"zhongkuisec.com/zhongkui/internal/lint/licensecheck"
+	"zhongkuisec.com/zhongkui/internal/tooling/lint/licensecheck"
 )
 
 // 进程执行入口函数

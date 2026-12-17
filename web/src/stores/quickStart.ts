@@ -65,7 +65,7 @@ const parseStoredGroups = (raw: string | null): QuickStartGroup[] | null => {
 };
 
 // reconcileGroups 用当前导航声明校准已存储的分组：
-// 侧边栏重构可能重命名标题键或路由，本地存储里的旧链接会显示成未翻译的 i18n 键，
+// 侧边栏标题键或路由可能变更，本地存储里的旧链接会显示成未翻译的 i18n 键，
 // 点击还会落到已不存在的路由。命中当前导航时以当前声明刷新标题 / 图标等字段，
 // 未命中的旧链接（目标页面已移除）直接剔除。
 const reconcileGroups = (groups: QuickStartGroup[]): QuickStartGroup[] => {

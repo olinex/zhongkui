@@ -2,7 +2,7 @@
 
 > 状态：草稿（AI 起草）
 > 责任人：@olinex
-> 依据：`internal/network/detectors/h2.go`、`internal/models/network/http2.go`、`internal/network/tcp/reassembler.go`、`internal/migrations/raw/001_init.sql`、`internal/manager/views/traffic/traffic_http2_transport.go`、`internal/capture/capture.go`、`internal/capture/config.go`、`internal/capture/decrypt/keylog.go`、`internal/capture/decrypt/suite.go`、`deploys/helm/zhongkui/templates/daemonset-capture.yaml`
+> 依据：`internal/domain/network/detectors/h2.go`、`internal/models/network/http2.go`、`internal/domain/network/tcp/reassembler.go`、`internal/migrations/raw/001_init.sql`、`internal/adapter/http/views/traffic/traffic_http2_transport.go`、`internal/adapter/capture/capture.go`、`internal/adapter/capture/config.go`、`internal/adapter/capture/decrypt/keylog.go`、`internal/adapter/capture/decrypt/suite.go`、`deploys/helm/zhongkui/templates/daemonset-capture.yaml`
 
 本页说明平台如何采集与建模明文 HTTP/2（h2c），包括明文来源、实际覆盖范围、解析链路、丢弃策略、落库模型、资源上限与对外入口。字段级的完整定义由生成参考页维护，本页只解释为什么这样设计。
 
@@ -59,7 +59,7 @@ keylog 支持以下标签，均以 ClientHello 的 `client_random` 为索引：
 - TLS1.2：`CLIENT_RANDOM`。
 - TLS1.3：`CLIENT_HANDSHAKE_TRAFFIC_SECRET`、`SERVER_HANDSHAKE_TRAFFIC_SECRET`、`CLIENT_TRAFFIC_SECRET_0`、`SERVER_TRAFFIC_SECRET_0`；同一连接需要具备握手与应用数据阶段所需的密钥。
 
-TLS1.2 已登记 ECDHE / DHE / RSA / 静态 ECDH / PSK 系列的 AES-GCM、AES-CBC、AES-CCM 与 ChaCha20-Poly1305 套件；TLS1.3 支持 AES-128-GCM、AES-256-GCM、ChaCha20-Poly1305 与 AES-CCM 系列。完整套件清单以 `internal/capture/decrypt/suite.go` 的注册表为准。TLS1.0/1.1、DTLS、QUIC、0-RTT 和 TLS1.3 KeyUpdate 不在支持范围。
+TLS1.2 已登记 ECDHE / DHE / RSA / 静态 ECDH / PSK 系列的 AES-GCM、AES-CBC、AES-CCM 与 ChaCha20-Poly1305 套件；TLS1.3 支持 AES-128-GCM、AES-256-GCM、ChaCha20-Poly1305 与 AES-CCM 系列。完整套件清单以 `internal/adapter/capture/decrypt/suite.go` 的注册表为准。TLS1.0/1.1、DTLS、QUIC、0-RTT 和 TLS1.3 KeyUpdate 不在支持范围。
 
 已确认是 TLS 但无法解密的流在采集侧直接丢弃，不再上传：未命中密钥、等待超过 `keyWaitTimeout`（默认 `10s`）、单流缓冲超过 `maxPendingBytes`、握手畸形或版本/套件不受支持都属于这一类。丢弃只保留此前已经放行的 SYN/SYN-ACK，原始密文不会写入 pcap；统计以 `dropped` 与 `droppedBytes` 观测。只有握手完整、密钥匹配、记录完整且认证通过的流才会进入明文输出。
 
@@ -210,7 +210,7 @@ h2 行与 h1 行经过同一条后续处理链：`apiStage` 回填 `api_id`/`api
 - `api` 模板串保持「主机 + 路径模板」语义，拼接时跳过协议节点，不出现 `http1`/`http2` 字样。
 - `http_api_meta` 与 PG head/staging 增加 `protocol` 列，排序键与唯一性按 `(protocol, api, method, status_codes)` 组织，同路径双协议产出两条元信息且 `hits`/`status_codes` 不混合。
 - API 树 Learner 在同一学习窗口内同时消费 `http_transports` 与 `http2_transports`，使 h2 的 `:path`（含 gRPC `/package.Service/Method`）进入同一棵树。
-- 节点类型与值类型的取值空间只存在于后端 `internal/pkg/enum` 注册表：`internal/apitree/http/enum.go` 注册 `apiNodeType`（含 `protocol`）与 `apiValueType`，经 `enum.*` 中英双语 label 下发。前端不硬编码数值映射，文案经枚举缓存解析；后端插入新枚举值导致数值整体后移时，前端无需任何数值改动即可正确显示。
+- 节点类型与值类型的取值空间只存在于后端 `internal/pkg/enum` 注册表：`internal/domain/apitree/http/enum.go` 注册 `apiNodeType`（含 `protocol`）与 `apiValueType`，经 `enum.*` 中英双语 label 下发。前端不硬编码数值映射，文案经枚举缓存解析；后端插入新枚举值导致数值整体后移时，前端无需任何数值改动即可正确显示。
 
 ## 10. 非目标
 

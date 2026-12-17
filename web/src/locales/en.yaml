@@ -7,6 +7,7 @@ navbar:
     tenant: Tenant
     capturer: Capturer
     systemStatus: System Status
+    metrics: Metric Series
     configSync: Config Sync
     llmConfig: LLM Config
   etl:
@@ -41,6 +42,11 @@ navbar:
     tagRule: Tag Rule
     tagEventRule: Tag Event Rule
     record: Tag Event Record
+  feedbackLoop:
+    self: Feedback Loop
+    tag: Tag Identification
+    risk: Tag Event Identification
+    api: API Identification
   datasource:
     self: Datasource
   # Sidebar badge tooltips: the space left of the drawer (~6-7 CJK chars) caps their length,
@@ -1744,6 +1750,7 @@ action:
   viewPlaintext: View Plaintext
   viewRecords: View Raw Records
   viewDetail: View Details
+  feedback: Feedback
   viewTransports: View HTTP Transports
   tagStats: Tag Statistics
   viewStack: View Network Stack
@@ -1956,6 +1963,11 @@ title:
   capturerAdmin: Admin - Capturer
   systemStatus: Admin - System Status
   configSync: Admin - Config Sync
+  feedbackLoop: Feedback Loop
+  feedbackLoopTag: Feedback Loop - Tag Identification
+  feedbackLoopRisk: Feedback Loop - Tag Event Identification
+  feedbackLoopApi: Feedback Loop - API Identification
+  adminMetrics: Admin - Metric Series
   llmConfigAdmin: Admin - LLM Config
   notification:
     channel: Notification Channels
@@ -2318,6 +2330,136 @@ page:
   llmToolAdmin:
     scopeHint: The tool registry is global configuration and is not scoped by tenant; builtin tools are maintained by the system and cannot be deleted
     builtinReadonly: Builtin tools are maintained by the system and cannot be deleted
+  feedbackLoop:
+    summary:
+      scopeHint: L1 base metrics aggregate over the selected time range; L2 / L3 always use the latest backend window
+    metricWindow: Latest window {window}
+    section:
+      summary: Base Metrics
+      trend: Trend Metrics
+      qualitative: Qualitative Metrics
+      feedback: Identification Feedback
+    field:
+      metricName: Metric
+      range: Time Range
+      value: Current
+      p10: P10
+      p50: P50
+      p90: P90
+      delta: Change
+      rollingMean: 7-day Mean
+      slope: 7-day Slope
+      zscore: Z-score
+      sampleSize: Samples
+      ci: 95% CI
+      judgeModel: Judge Model
+      histogramCount: Sample Count
+      numerator: Numerator
+      denominator: Denominator
+      status: Status
+      definition: Definition
+      formula: Formula
+      unit: Unit
+      thresholdSource: Threshold Source
+      sampleRequirement: Sample Requirement
+      verdict: Verdict
+      source: Source
+      relatedSubject: Related Subject
+      targetSubject: Target Subject
+      relatedID: Related Subject ID
+      targetID: Target Subject ID
+      protocol: Protocol
+      reason: Reason
+      operator: Operator
+      createdAt: Created At
+      generatedAt: Generated At
+    status:
+      ok: OK
+      insufficientData: Insufficient data
+      unavailable: Unavailable
+    threshold:
+      none: No threshold
+      systemParam: System parameter
+      userConfig: User configuration
+      statistical: Statistical inference
+    hint:
+      line: "{label}: {value}"
+    action:
+      tagFeedback: Give feedback
+    subject:
+      transport: Transport Record
+      tagRule: Tag Rule
+      tagEventRecord: Tag Event Record
+      tagEventRule: Tag Event Rule
+      apiMeta: API Meta
+    feedbackReason:
+      title: Reason templates (tap to fill, then edit)
+      content: Reason details (required when inaccurate)
+      contentRequired: Please enter the reason details
+      option:
+        risk:
+          falseAlarm: False alarm; this should not have triggered
+          tooBroad: Rule is too broad; normal traffic got counted
+          threshold: Threshold or time window is unreasonable; it triggers too easily
+          duplicate: Duplicate alert; deduplication or suppression is off
+          display: Alert details are wrong (rule name, matched item or count)
+        api:
+          pathTemplate: Path template is wrong and does not match the real endpoint
+          overMerged: Different endpoints were merged into one
+          overSplit: One endpoint was split into several
+          scannerNoise: Scanner noise treated as a real endpoint
+        tag:
+          mislabeled: This tag is wrong for this traffic
+          semantics: Tag name or meaning is misleading
+          missing: Expected tags are missing
+          duplicate: Duplicate tags for the same meaning
+    notice:
+      noPermissionTitle: No feedback loop read permission
+      noPermission: This account has no permission to read the feedback loop; ask an administrator for access
+      emptySummary: No metrics for this domain in the selected time range
+      emptyTrend: No trend metric snapshots for this domain
+      emptyQualitative: No qualitative metric results for this domain
+      qualitativeUnavailable: No qualitative assessment (judge) results for this domain; qualitative metrics are not interpreted yet
+      emptyFeedback: No identification feedback for this domain
+      openRelated: Open related subject details
+      openTarget: Open target subject details
+      missingTargetRule: This record has no tag event rule, so feedback cannot be submitted
+      missingSubject: The subject ID does not resolve to any record; refresh and try again
+      tagRuleMissing: This tag has no rule provenance (legacy data); re-run identification to give feedback
+      feedbackForRule: Give feedback on rule "{rule}"
+    feedbackDialog:
+      title: Identification Feedback
+      domain: Domain
+      related: Related Subject
+      target: Target Subject
+      verdict: Verdict
+      verdictCorrect: Accurate
+      verdictWrong: Inaccurate
+    range:
+      hour: Last hour
+      sixHours: Last 6 hours
+      day: Last 24 hours
+      week: Last 7 days
+  adminMetrics:
+    timeseries:
+      title: Metric Time Series
+      empty: No data for this metric in the selected time range
+    axis:
+      samples: Samples
+    field:
+      metric: Metric
+      range: Time Range
+      step: Step
+    notice:
+      noPermissionTitle: No metric series read permission
+      noPermission: This account has no permission to read metric series; ask an administrator for access
+      emptyMetrics: No metrics in the selected time range
+    range:
+      hour: Last hour
+      sixHours: Last 6 hours
+      day: Last 24 hours
+      week: Last 7 days
+    stepOption: "{seconds}s"
 profile:
   pageSubtitle: Manage your account details, access keys and password security
   infoSubtitle: Update your nickname, then click "Update" to save
@@ -2442,6 +2584,10 @@ inputType:
 unit:
   day: d
   second: s
+  millisecond: ms
+  microsecond: µs
+  nanosecond: ns
+  byte: B
   count: cnt
   tokenNone: No unit
   tokenK: Thousand (K)
@@ -2539,6 +2685,7 @@ markdown:
     summary: "Line {line}: {message}"
     summaryMore: "Line {line}: {message} ({count} issues)"
 validation:
+  nickleNameEqualsUsername: "{path} must not equal the login username"
   mixed:
     default: "{path} is invalid"
     required: "{path} is a required field"

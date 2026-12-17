@@ -19,7 +19,7 @@ DimensionSumming 表示按天聚合的通用维度汇总模型，对应 ClickHou
 | 列 | 类型 | 可空 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
 | tenant | LowCardinality(String) | 否 | - | Tenant 租户，多租户隔离字段 |
-| model | String | 否 | - | Model 目标模型类型键 |
+| model | String | 否 | - | Model 可打标模型键，取值来自 models.TaggableModelKey 子集 |
 | dimension | String | 否 | - | Dimension 维度类型（如 fpTcpClientSig / fpTcpServerSig / api） |
 | item | String | 否 | - | Item 维度取值（如指纹签名串、API 路径模板） |
 | day | Date | 否 | - | Day 按天对齐的聚合桶 |

@@ -42,7 +42,7 @@ type AccessKeyAuthenticator struct {
 	// pool 是访问密钥池，提供密钥查询、重放检测和访问记录等功能
 	pool auth.AccessKeyPool
 	// requiredDomain 是当前服务要求的访问密钥可用领域，为空时不做领域校验
-	requiredDomain string
+	requiredDomain auth.Domain
 }
 
 // NewAccessKeyAuthenticator 创建并返回一个新的基于访问密钥的认证器实例。
@@ -50,11 +50,11 @@ type AccessKeyAuthenticator struct {
 // 参数：
 //   - pool: 访问密钥池接口，用于密钥的查询、重放检测和访问记录更新
 //   - requiredDomain: 当前服务要求的可用领域（取值见 auth.DomainWeb / auth.DomainReporter），
-//     为空字符串时不校验领域
+//     为空时不校验领域
 //
 // 返回：
 //   - *AccessKeyAuthenticator: 新创建的认证器实例
-func NewAccessKeyAuthenticator(pool auth.AccessKeyPool, requiredDomain string) *AccessKeyAuthenticator {
+func NewAccessKeyAuthenticator(pool auth.AccessKeyPool, requiredDomain auth.Domain) *AccessKeyAuthenticator {
 	return &AccessKeyAuthenticator{
 		pool:           pool,
 		requiredDomain: requiredDomain,

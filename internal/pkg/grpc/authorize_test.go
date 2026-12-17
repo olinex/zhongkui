@@ -16,11 +16,11 @@ import (
 // testAuthenticator 是Authenticator接口的测试实现
 // 用于测试身份验证路由器的功能
 type testAuthenticator struct {
-	shouldFail bool     // 是否模拟验证失败
-	userID     string   // 返回的用户ID
-	domains    []string // 返回的可用领域
-	method     string   // 记录调用的方法
-	token      string   // 记录调用的令牌
+	shouldFail bool          // 是否模拟验证失败
+	userID     string        // 返回的用户ID
+	domains    []auth.Domain // 返回的可用领域
+	method     string        // 记录调用的方法
+	token      string        // 记录调用的令牌
 }
 
 // Handle 模拟身份验证处理逻辑
@@ -102,7 +102,7 @@ func TestExtractUserID(t *testing.T) {
 func TestExtractPrincipal(t *testing.T) {
 	Convey("TestExtractPrincipal", t, func() {
 		Convey("当上下文包含凭据主体时", func() {
-			principal := &auth.Principal{UserID: "test-user-123", Domains: []string{auth.DomainReporter}}
+			principal := &auth.Principal{UserID: "test-user-123", Domains: []auth.Domain{auth.DomainReporter}}
 			ctx := context.WithValue(context.Background(), AccessKeyPrincipal, principal)
 
 			extracted, err := ExtractPrincipal(ctx)
@@ -110,7 +110,7 @@ func TestExtractPrincipal(t *testing.T) {
 			Convey("应该取到用户ID与可用领域", func() {
 				So(err, ShouldBeNil)
 				So(extracted.UserID, ShouldEqual, "test-user-123")
-				So(extracted.Domains, ShouldResemble, []string{auth.DomainReporter})
+				So(extracted.Domains, ShouldResemble, []auth.Domain{auth.DomainReporter})
 			})
 		})
 

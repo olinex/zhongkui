@@ -3,7 +3,7 @@ package cmd
 import (
 	"testing"
 	"time"
-	"zhongkuisec.com/zhongkui/internal/ai/contract"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"

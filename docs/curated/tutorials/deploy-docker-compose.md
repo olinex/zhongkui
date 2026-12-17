@@ -257,13 +257,13 @@ Compose 默认使用 `pgvector/pgvector:pg17`，已内置扩展，无需额外�
 SELECT extversion FROM pg_extension WHERE extname = 'vector';
 ```
 
-## 9. OpenTelemetry（可选）
+## 9. OpenTelemetry（外部导出可选）
 
-默认 `OTEL_ENABLED=false`。启用内置 Collector：
+内置指标落库恒开启（写入 ClickHouse 指标明细表），外部导出默认关闭。启用内置 Collector：
 
 ```bash
 # 1. 编辑 .env
-#    OTEL_ENABLED=true
+#    OTEL_EXPORT_EXTERNAL=true
 #    OTEL_COLLECTOR_ENDPOINT=http://otel-collector:4317
 
 # 2. 启动 Collector 并重建应用容器
@@ -276,7 +276,7 @@ docker compose logs -f --tail=100 otel-collector
 接入外部 OTLP Collector / APM：
 
 ```dotenv
-OTEL_ENABLED=true
+OTEL_EXPORT_EXTERNAL=true
 OTEL_COLLECTOR_ENDPOINT=http://<collector-host>:4317
 OTEL_EXPORTER_OTLP_HEADERS=uptrace-dsn=http://<token>@<host>:14318?grpc=4317
 ```
@@ -285,7 +285,7 @@ OTEL_EXPORTER_OTLP_HEADERS=uptrace-dsn=http://<token>@<host>:14318?grpc=4317
 
 - 三个服务分别以 `OTEL_SERVICE_NAME=zhongkui-api` / `zhongkui-worker` / `zhongkui-grpc` 上报。
 - 采样默认 `always_on`；高流量可改为 `OTEL_SAMPLER_TYPE=head` 并设置 `OTEL_SAMPLER_RATIO=0.1`。
-- 端点不可达不会阻塞启动，只会丢失遥测；务必用 Collector 日志或 APM 服务列表确认。
+- 端点不可达不会阻塞启动，只会丢失外部遥测；内置指标落库不受影响。
 - 本地自检也可设 `OTEL_PROVIDER=stdout`，无需 Collector。
 
 ## 10. 首次使用
@@ -326,6 +326,6 @@ docker compose run --rm zhongkui-migrate
 | 桶不存在/写入失败 | `s3-init` 未完成；`docker compose logs s3-init`，必要时手动 `up -d --force-recreate s3-init` |
 | 8081 无监听 | `docker compose ps zhongkui-grpc`；查看日志与迁移是否完成 |
 | 宿主机 19090 被占用 | 只发布 api 的 19090；如需改端口，修改 compose 的 ports 映射 |
-| OTel 无数据 | 确认 `.env` 中 `OTEL_ENABLED=true` 且已启动 `--profile otel`；查看 Collector 日志 |
+| OTel 无数据 | 确认 `.env` 中 `OTEL_EXPORT_EXTERNAL=true` 且已启动 `--profile otel`；查看 Collector 日志 |
 
 更多排查路径见[故障排查](../how-to/troubleshooting.md)。

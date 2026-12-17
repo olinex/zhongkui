@@ -6,7 +6,7 @@ import (
 )
 
 // redisTypeValues 是 redisType 枚举类的取值空间，复用 Redis 连接类型常量。
-var redisTypeValues = []string{NormalType, SentinelType}
+var redisTypeValues = []RedisType{NormalType, SentinelType}
 
 // init 注册 Redis 连接类型枚举类。
 func init() {

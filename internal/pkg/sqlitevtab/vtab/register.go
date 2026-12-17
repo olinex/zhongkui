@@ -79,22 +79,26 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/sqlitevtab"
 )
 
+// DatasourceType 是第三方数据源类型的取值类型（datasources.type 列）。
+// 取值空间由本包插件注册表维护（见 DatasourceTypeKeys），此处声明存储与参数类型。
+type DatasourceType string
+
 // 第三方数据源类型键，作为 Datasource.Type 的唯一来源（单一事实来源，模型层不复定义）。
 const (
 	// DatasourceTypeRedis Redis 数据结构数据源
-	DatasourceTypeRedis = "redis"
+	DatasourceTypeRedis DatasourceType = "redis"
 	// DatasourceTypeMySQL MySQL/MariaDB 业务表数据源
-	DatasourceTypeMySQL = "mysql"
+	DatasourceTypeMySQL DatasourceType = "mysql"
 	// DatasourceTypePostgres PostgreSQL 业务表数据源
-	DatasourceTypePostgres = "postgres"
+	DatasourceTypePostgres DatasourceType = "postgres"
 	// DatasourceTypeClickHouse ClickHouse 业务表数据源
-	DatasourceTypeClickHouse = "clickhouse"
+	DatasourceTypeClickHouse DatasourceType = "clickhouse"
 	// DatasourceTypeSQLiteFile SQLite 文件业务表数据源
-	DatasourceTypeSQLiteFile = "sqlite_file"
+	DatasourceTypeSQLiteFile DatasourceType = "sqlite_file"
 	// DatasourceTypeEtcd etcd 键值数据源
-	DatasourceTypeEtcd = "etcd"
+	DatasourceTypeEtcd DatasourceType = "etcd"
 	// DatasourceTypeMongo MongoDB 集合数据源
-	DatasourceTypeMongo = "mongo"
+	DatasourceTypeMongo DatasourceType = "mongo"
 )
 
 // localNamePattern 合法本地数据源名模式，与 sqlitevtab 的列名/数据源名校验一致。
@@ -301,7 +305,7 @@ func redisDatasourceFactory(pool *RedisPool, structType string) (sqlitevtab.Data
 // （裸名/schema）+ 各构造器承担；表型数据源（mysql/postgres/clickhouse/sqlite_file）要求
 // config 必须带完整 schema（由前端经 /datasource/introspect 自省或手动提供），
 // 注册时不自动自省。
-func registerInto(ctx context.Context, pool *sqlitevtab.SQLitePool, store *s3.ObjectCache, tenant, name, typ string, cfgData []byte) error {
+func registerInto(ctx context.Context, pool *sqlitevtab.SQLitePool, store *s3.ObjectCache, tenant, name string, typ DatasourceType, cfgData []byte) error {
 	if err := ValidateLocalName(name); err != nil {
 		return errors.WithStack(err)
 	}
@@ -342,10 +346,10 @@ func schemaOf(ds sqlitevtab.Datasource) (sqlitevtab.Schema, error) {
 	return sqlitevtab.Schema{}, errors.Newf("tag datasource: datasource %T does not expose a schema", ds)
 }
 
-// ValidateConfigJSON 仅校验配置 JSON 与数据源类型的结构一致性（不建立连接、不注册
-// vtable）。停用场景下处理器仍需校验配置合法性避免非法配置落库，但不希望触发建连
-// 自省，故与 Register 分离为只做解码级校验。
-func ValidateConfigJSON(typ string, cfgData []byte) error {
+// ValidateConfigJSON 校验配置 JSON 与数据源类型的结构一致性（不建连、不注册 vtable）。
+// 停用场景下处理器仍需校验配置合法性避免非法配置落库，但不希望触发建连自省，故与 Register
+// 分离为只做解码级校验；类型取值来自枚举类 datasourceType。
+func ValidateConfigJSON(typ DatasourceType, cfgData []byte) error {
 	cfg, err := decodeDatasourceConfig(typ, cfgData)
 	if err != nil {
 		return errors.WithStack(err)
@@ -362,7 +366,7 @@ func ValidateConfigJSON(typ string, cfgData []byte) error {
 // decodeDatasourceConfig 按数据源类型解码配置 JSON（先应用 default tag 再反序列化，
 // 未知类型返回错误），返回该类型的配置指针。供 Register / TestConn / IntrospectSchema /
 // ValidateConfigJSON 复用同一解析逻辑（单一事实来源）。
-func decodeDatasourceConfig(typ string, cfgData []byte) (any, error) {
+func decodeDatasourceConfig(typ DatasourceType, cfgData []byte) (any, error) {
 	p, ok := lookupDatasourcePlugin(typ)
 	if !ok {
 		return nil, errors.Newf("tag datasource: unsupported type %q", typ)

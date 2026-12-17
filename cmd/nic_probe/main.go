@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 
-	"zhongkuisec.com/zhongkui/internal/benchmark/capture"
+	"zhongkuisec.com/zhongkui/internal/tooling/benchmark/capture"
 )
 
 func main() {

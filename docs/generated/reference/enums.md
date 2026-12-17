@@ -7,16 +7,6 @@
 
 每个枚举类在取值空间的归属包内唯一注册；`Key` 用于 i18n 定位，`存储值` 是数据库中的实际取值。同一个类内 key 与 value 各自唯一，富枚举场景下两者可以不同。
 
-## HotSyncScope
-
-| Key | 存储值 | 展示名 |
-| --- | --- | --- |
-| `datasource` | `datasource` | 数据源 |
-| `tagrule` | `tagrule` | 标签规则 |
-| `rbac` | `rbac` | RBAC 策略 |
-| `apitree` | `apitree` | API 树快照 |
-| `ai` | `ai` | AI 运行时 |
-
 ## accessKeyDomain
 
 | Key | 存储值 | 展示名 |
@@ -253,6 +243,16 @@
 | `fpTcpClientSig` | `fpTcpClientSig` | 客户端指纹签名 |
 | `fpTcpServerSig` | `fpTcpServerSig` | 服务端指纹签名 |
 
+## hotSyncScope
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `datasource` | `datasource` | 数据源 |
+| `tagrule` | `tagrule` | 标签规则 |
+| `rbac` | `rbac` | RBAC 策略 |
+| `apitree` | `apitree` | API 树快照 |
+| `ai` | `ai` | AI 运行时 |
+
 ## httpMethod
 
 | Key | 存储值 | 展示名 |
@@ -275,6 +275,141 @@
 | `HTTP/1.1` | `HTTP/1.1` | HTTP/1.1 |
 | `HTTP/2` | `HTTP/2` | HTTP/2 |
 | `HTTP/3` | `HTTP/3` | HTTP/3 |
+
+## identificationDomain
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `tag` | `tag` | 标签识别 |
+| `risk` | `risk` | 风险规则识别 |
+| `api` | `api` | API 识别 |
+
+## identificationFeedbackSource
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `manual` | `manual` | 人工复核 |
+| `auto` | `auto` | 自动判定 |
+
+## identificationMetricKey
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `zk.identification.evaluations` | `zk.identification.evaluations` | 识别评估次数 |
+| `zk.identification.skips` | `zk.identification.skips` | 识别跳过次数 |
+| `zk.identification.findings` | `zk.identification.findings` | 识别产出条数 |
+| `zk.identification.duration` | `zk.identification.duration` | 识别耗时 |
+| `zk.identification.rule_hits` | `zk.identification.rule_hits` | 规则命中次数 |
+| `zk.identification.feedback` | `zk.identification.feedback` | 识别反馈条数 |
+| `zk.identification.tag.rule_hit_share` | `zk.identification.tag.rule_hit_share` | 标签规则命中占比 |
+| `zk.identification.tag.tags_per_record` | `zk.identification.tag.tags_per_record` | 单记录标签数 |
+| `zk.identification.risk.hit_excess_ratio` | `zk.identification.risk.hit_excess_ratio` | 风险命中超出比 |
+| `zk.identification.risk.miss_proximity` | `zk.identification.risk.miss_proximity` | 风险漏判接近度 |
+| `zk.identification.risk.rule_threshold` | `zk.identification.risk.rule_threshold` | 风险规则阈值 |
+| `zk.identification.api.similarity` | `zk.identification.api.similarity` | API 路径模板相似度 |
+| `zk.identification.api.similarity_threshold` | `zk.identification.api.similarity_threshold` | API 相似度阈值 |
+| `zk.identification.api.matches` | `zk.identification.api.matches` | API 匹配次数 |
+| `zk.identification.api.lag` | `zk.identification.api.lag` | API 快照滞后 |
+| `zk.identification.api.snapshot_meta_count` | `zk.identification.api.snapshot_meta_count` | API 元信息覆盖数 |
+| `zk.identification.trend.hit_rate` | `zk.identification.trend.hit_rate` | 命中率 |
+| `zk.identification.trend.error_rate` | `zk.identification.trend.error_rate` | 错误率 |
+| `zk.identification.trend.duration_ms` | `zk.identification.trend.duration_ms` | 平均识别耗时（毫秒） |
+| `zk.identification.trend.data_completeness` | `zk.identification.trend.data_completeness` | 数据完整度 |
+| `zk.identification.trend.feedback_volume` | `zk.identification.trend.feedback_volume` | 反馈总量 |
+| `zk.identification.trend.feedback_to_hit` | `zk.identification.trend.feedback_to_hit` | 反馈命中比 |
+| `zk.identification.trend.feedback_agreement` | `zk.identification.trend.feedback_agreement` | 反馈一致率 |
+| `zk.identification.trend.tag_rule_hit_share` | `zk.identification.trend.tag_rule_hit_share` | 标签规则命中占比（趋势） |
+| `zk.identification.trend.tag_tags_per_record` | `zk.identification.trend.tag_tags_per_record` | 单记录标签数（趋势） |
+| `zk.identification.trend.tag_rule_finding_hhi` | `zk.identification.trend.tag_rule_finding_hhi` | 标签规则产出集中度 |
+| `zk.identification.trend.tag_top1_rule_share` | `zk.identification.trend.tag_top1_rule_share` | 标签首条规则占比 |
+| `zk.identification.trend.tag_rule_active_rate` | `zk.identification.trend.tag_rule_active_rate` | 标签规则活跃率 |
+| `zk.identification.trend.tag_silent_rule_count` | `zk.identification.trend.tag_silent_rule_count` | 标签静默规则数 |
+| `zk.identification.trend.risk_condition_hit_rate` | `zk.identification.trend.risk_condition_hit_rate` | 风险条件命中率 |
+| `zk.identification.trend.risk_hit_excess_ratio` | `zk.identification.trend.risk_hit_excess_ratio` | 风险命中超出比（趋势） |
+| `zk.identification.trend.risk_miss_proximity` | `zk.identification.trend.risk_miss_proximity` | 风险漏判接近度（趋势） |
+| `zk.identification.trend.risk_events_per_hit_condition` | `zk.identification.trend.risk_events_per_hit_condition` | 风险事件产出密度 |
+| `zk.identification.trend.risk_rule_finding_hhi` | `zk.identification.trend.risk_rule_finding_hhi` | 风险规则产出集中度 |
+| `zk.identification.trend.risk_top1_rule_share` | `zk.identification.trend.risk_top1_rule_share` | 风险首条规则占比 |
+| `zk.identification.trend.risk_rule_active_rate` | `zk.identification.trend.risk_rule_active_rate` | 风险规则活跃率 |
+| `zk.identification.trend.risk_silent_rule_count` | `zk.identification.trend.risk_silent_rule_count` | 风险静默规则数 |
+| `zk.identification.trend.risk_skip_rate` | `zk.identification.trend.risk_skip_rate` | 风险跳过率 |
+| `zk.identification.trend.api_hit_rate` | `zk.identification.trend.api_hit_rate` | API 命中率 |
+| `zk.identification.trend.api_miss_rate` | `zk.identification.trend.api_miss_rate` | API 漏判率 |
+| `zk.identification.trend.api_similarity` | `zk.identification.trend.api_similarity` | API 相似度（趋势） |
+| `zk.identification.trend.api_active_rate` | `zk.identification.trend.api_active_rate` | API 活跃覆盖率 |
+| `zk.identification.trend.api_lag_avg` | `zk.identification.trend.api_lag_avg` | API 平均滞后 |
+| `zk.identification.trend.api_lag_max` | `zk.identification.trend.api_lag_max` | API 最大滞后 |
+| `zk.identification.trend.api_skip_rate_by_reason` | `zk.identification.trend.api_skip_rate_by_reason` | API 分原因跳过率 |
+| `zk.identification.judge.tag_correct_score` | `zk.identification.judge.tag_correct_score` | 标签正确性得分 |
+| `zk.identification.judge.tag_rule_intent_score` | `zk.identification.judge.tag_rule_intent_score` | 标签规则意图得分 |
+| `zk.identification.judge.tag_conflict_rate` | `zk.identification.judge.tag_conflict_rate` | 标签冲突率 |
+| `zk.identification.judge.tag_miss_candidate_rate` | `zk.identification.judge.tag_miss_candidate_rate` | 标签漏判候选率 |
+| `zk.identification.judge.risk_event_correct_score` | `zk.identification.judge.risk_event_correct_score` | 风险事件正确性得分 |
+| `zk.identification.judge.risk_threshold_fit_score` | `zk.identification.judge.risk_threshold_fit_score` | 风险阈值合理性得分 |
+| `zk.identification.judge.risk_miss_candidate_rate` | `zk.identification.judge.risk_miss_candidate_rate` | 风险漏判候选率 |
+| `zk.identification.judge.api_assignment_score` | `zk.identification.judge.api_assignment_score` | API 归属得分 |
+| `zk.identification.judge.api_meta_quality_score` | `zk.identification.judge.api_meta_quality_score` | API 元信息质量得分 |
+| `zk.identification.judge.api_template_overfit_rate` | `zk.identification.judge.api_template_overfit_rate` | API 模板过拟合率 |
+| `zk.identification.judge.api_miss_candidate_rate` | `zk.identification.judge.api_miss_candidate_rate` | API 漏判候选率 |
+
+## identificationMetricLayer
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `base` | `base` | 基础层 |
+| `trend` | `trend` | 趋势层 |
+| `qualitative` | `qualitative` | 定性层 |
+
+## identificationMetricRollupStatus
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `ok` | `ok` | 正常 |
+| `insufficient_data` | `insufficient_data` | 样本不足 |
+| `unavailable` | `unavailable` | 不可用 |
+
+## identificationOutcome
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `hit` | `hit` | 命中 |
+| `miss` | `miss` | 未命中 |
+| `error` | `error` | 错误 |
+| `skip` | `skip` | 跳过 |
+
+## identificationRelatedModel
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `httpTransport` | `zhongkuisec.com/zhongkui/internal/models/network.HttpTransport` | HTTP 传输 |
+| `http2Transport` | `zhongkuisec.com/zhongkui/internal/models/network.Http2Transport` | HTTP/2 传输 |
+| `tagEventRecord` | `zhongkuisec.com/zhongkui/internal/models/tag.TagEventRecord` | 标签事件记录 |
+
+## identificationStage
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `recognize` | `recognize` | 识别推理 |
+| `detect` | `detect` | 规则检测 |
+| `learn` | `learn` | 快照学习 |
+| `refresh` | `refresh` | 快照刷新 |
+| `feedback` | `feedback` | 反馈采集 |
+| `evaluate` | `evaluate` | 周期评估 |
+
+## identificationTargetModel
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `tagRule` | `zhongkuisec.com/zhongkui/internal/models/tag.TagRule` | 标签规则 |
+| `tagEventRule` | `zhongkuisec.com/zhongkui/internal/models/tag.TagEventRule` | 标签事件规则 |
+| `httpApiMeta` | `zhongkuisec.com/zhongkui/internal/models/api.HttpApiMeta` | API 元信息 |
+
+## identificationVerdict
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `correct` | `correct` | 正确 |
+| `wrong` | `wrong` | 误判 |
 
 ## knowledgeDocStatus
 
@@ -358,6 +493,96 @@
 | --- | --- | --- |
 | `active` | `active` | 生效 |
 | `archived` | `archived` | 归档 |
+
+## metricUnit
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `count` | `count` | 次 |
+| `item` | `item` | 条 |
+| `piece` | `piece` | 个 |
+| `s` | `s` | 秒 |
+| `ms` | `ms` | 毫秒 |
+| `ratio` | `ratio` | 比例 |
+| `batch` | `batch` | 批次 |
+| `score` | `score` | 分 |
+
+## modelKey
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `accessKey` | `zhongkuisec.com/zhongkui/internal/models/core.AccessKey` | 访问密钥 |
+| `accessKeyTenant` | `zhongkuisec.com/zhongkui/internal/models/core.AccessKeyTenant` | 访问密钥租户 |
+| `capturer` | `zhongkuisec.com/zhongkui/internal/models/core.Capturer` | 采集器 |
+| `configChangeEvent` | `zhongkuisec.com/zhongkui/internal/models/core.ConfigChangeEvent` | 配置变更事件 |
+| `datasource` | `zhongkuisec.com/zhongkui/internal/models/core.Datasource` | 数据源 |
+| `group` | `zhongkuisec.com/zhongkui/internal/models/core.Group` | 用户组 |
+| `groupRole` | `zhongkuisec.com/zhongkui/internal/models/core.GroupRole` | 用户组角色 |
+| `identificationFeedback` | `zhongkuisec.com/zhongkui/internal/models/core.IdentificationFeedback` | 识别反馈 |
+| `identificationMetricRollup` | `zhongkuisec.com/zhongkui/internal/models/core.IdentificationMetricRollup` | 识别指标窗口快照 |
+| `tenant` | `zhongkuisec.com/zhongkui/internal/models/core.Tenant` | 租户 |
+| `tenantInvitation` | `zhongkuisec.com/zhongkui/internal/models/core.TenantInvitation` | 租户邀请 |
+| `notificationChannel` | `zhongkuisec.com/zhongkui/internal/models/core.NotificationChannel` | 通知渠道 |
+| `notificationGroup` | `zhongkuisec.com/zhongkui/internal/models/core.NotificationGroup` | 通知组 |
+| `notificationGroupTarget` | `zhongkuisec.com/zhongkui/internal/models/core.NotificationGroupTarget` | 通知组成员 |
+| `notificationRecord` | `zhongkuisec.com/zhongkui/internal/models/core.NotificationRecord` | 通知发送记录 |
+| `notificationTarget` | `zhongkuisec.com/zhongkui/internal/models/core.NotificationTarget` | 通知目标 |
+| `notificationTemplate` | `zhongkuisec.com/zhongkui/internal/models/core.NotificationTemplate` | 通知模板 |
+| `rbacPolicy` | `zhongkuisec.com/zhongkui/internal/models/core.RbacPolicy` | RBAC 策略 |
+| `rbacPolicyTemplate` | `zhongkuisec.com/zhongkui/internal/models/core.RbacPolicyTemplate` | RBAC 策略模板 |
+| `role` | `zhongkuisec.com/zhongkui/internal/models/core.Role` | 角色 |
+| `rolePermission` | `zhongkuisec.com/zhongkui/internal/models/core.RolePermission` | 角色权限 |
+| `user` | `zhongkuisec.com/zhongkui/internal/models/core.User` | 用户 |
+| `userAvatar` | `zhongkuisec.com/zhongkui/internal/models/core.UserAvatar` | 用户头像 |
+| `userPasswordReset` | `zhongkuisec.com/zhongkui/internal/models/core.UserPasswordReset` | 密码重置令牌 |
+| `httpApiMeta` | `zhongkuisec.com/zhongkui/internal/models/api.HttpApiMeta` | API 元信息 |
+| `httpApiNode` | `zhongkuisec.com/zhongkui/internal/models/api.HttpApiNode` | API 树节点 |
+| `httpApiMetaHead` | `zhongkuisec.com/zhongkui/internal/models/api.HttpApiMetaHead` | API 元信息头 |
+| `httpApiNodeHead` | `zhongkuisec.com/zhongkui/internal/models/api.HttpApiNodeHead` | API 节点头 |
+| `httpApiMetaHeadStaging` | `zhongkuisec.com/zhongkui/internal/models/api.HttpApiMetaHeadStaging` | API 元信息头（暂存） |
+| `httpApiNodeHeadStaging` | `zhongkuisec.com/zhongkui/internal/models/api.HttpApiNodeHeadStaging` | API 节点头（暂存） |
+| `tagEventCondition` | `zhongkuisec.com/zhongkui/internal/models/tag.TagEventCondition` | 标签事件条件 |
+| `tagEventRecord` | `zhongkuisec.com/zhongkui/internal/models/tag.TagEventRecord` | 标签事件记录 |
+| `tagEventRecordHit` | `zhongkuisec.com/zhongkui/internal/models/tag.TagEventRecordHit` | 标签事件命中明细 |
+| `tagEventRule` | `zhongkuisec.com/zhongkui/internal/models/tag.TagEventRule` | 标签事件规则 |
+| `tagEventRuleVersion` | `zhongkuisec.com/zhongkui/internal/models/tag.TagEventRuleVersion` | 标签事件规则版本 |
+| `tagRule` | `zhongkuisec.com/zhongkui/internal/models/tag.TagRule` | 标签规则 |
+| `tagRuleSample` | `zhongkuisec.com/zhongkui/internal/models/tag.TagRuleSample` | 标签规则样例 |
+| `tagRuleVersion` | `zhongkuisec.com/zhongkui/internal/models/tag.TagRuleVersion` | 标签规则版本 |
+| `tagSumming` | `zhongkuisec.com/zhongkui/internal/models/tag.TagSumming` | 标签聚合 |
+| `dimensionSumming` | `zhongkuisec.com/zhongkui/internal/models/tag.DimensionSumming` | 维度聚合 |
+| `httpTransport` | `zhongkuisec.com/zhongkui/internal/models/network.HttpTransport` | HTTP 传输 |
+| `http2Transport` | `zhongkuisec.com/zhongkui/internal/models/network.Http2Transport` | HTTP/2 传输 |
+| `networkStack` | `zhongkuisec.com/zhongkui/internal/models/network.NetworkStack` | 网络协议栈 |
+| `packetEthernet` | `zhongkuisec.com/zhongkui/internal/models/network.PacketEthernet` | 以太网数据包 |
+| `packetLinuxSLL` | `zhongkuisec.com/zhongkui/internal/models/network.PacketLinuxSLL` | Linux 链路层数据包 |
+| `packetLinuxSLL2` | `zhongkuisec.com/zhongkui/internal/models/network.PacketLinuxSLL2` | Linux 链路层数据包（SLL2） |
+| `packetPPP` | `zhongkuisec.com/zhongkui/internal/models/network.PacketPPP` | PPP 数据包 |
+| `packetDot11` | `zhongkuisec.com/zhongkui/internal/models/network.PacketDot11` | 802.11 数据包 |
+| `packetIPv4` | `zhongkuisec.com/zhongkui/internal/models/network.PacketIPv4` | IPv4 数据包 |
+| `packetIPv4TCP` | `zhongkuisec.com/zhongkui/internal/models/network.PacketIPv4TCP` | IPv4 TCP 数据包 |
+| `packetIPv4UDP` | `zhongkuisec.com/zhongkui/internal/models/network.PacketIPv4UDP` | IPv4 UDP 数据包 |
+| `packetIPv6` | `zhongkuisec.com/zhongkui/internal/models/network.PacketIPv6` | IPv6 数据包 |
+| `packetIPv6TCP` | `zhongkuisec.com/zhongkui/internal/models/network.PacketIPv6TCP` | IPv6 TCP 数据包 |
+| `packetIPv6UDP` | `zhongkuisec.com/zhongkui/internal/models/network.PacketIPv6UDP` | IPv6 UDP 数据包 |
+| `agentCheckpoint` | `zhongkuisec.com/zhongkui/internal/models/ai.AgentCheckpoint` | Agent 检查点 |
+| `agentInteraction` | `zhongkuisec.com/zhongkui/internal/models/ai.AgentInteraction` | Agent 交互 |
+| `agentMemory` | `zhongkuisec.com/zhongkui/internal/models/ai.AgentMemory` | Agent 长期记忆 |
+| `agentMessage` | `zhongkuisec.com/zhongkui/internal/models/ai.AgentMessage` | Agent 消息 |
+| `agentParam` | `zhongkuisec.com/zhongkui/internal/models/ai.AgentParam` | Agent 参数 |
+| `agentRun` | `zhongkuisec.com/zhongkui/internal/models/ai.AgentRun` | Agent 运行现场 |
+| `agentSession` | `zhongkuisec.com/zhongkui/internal/models/ai.AgentSession` | Agent 会话 |
+| `agentSessionCompaction` | `zhongkuisec.com/zhongkui/internal/models/ai.AgentSessionCompaction` | Agent 会话压缩记录 |
+| `agentSkill` | `zhongkuisec.com/zhongkui/internal/models/ai.AgentSkill` | Agent 技能 |
+| `knowledgeChunk` | `zhongkuisec.com/zhongkui/internal/models/ai.KnowledgeChunk` | 知识分块 |
+| `knowledgeDocument` | `zhongkuisec.com/zhongkui/internal/models/ai.KnowledgeDocument` | 知识文档 |
+| `llmBinding` | `zhongkuisec.com/zhongkui/internal/models/ai.LlmBinding` | 模型档位绑定 |
+| `llmModel` | `zhongkuisec.com/zhongkui/internal/models/ai.LlmModel` | 模型配置 |
+| `llmTool` | `zhongkuisec.com/zhongkui/internal/models/ai.LlmTool` | 工具 |
+| `mcpServer` | `zhongkuisec.com/zhongkui/internal/models/ai.McpServer` | MCP 服务器 |
+| `periodicReportPlan` | `zhongkuisec.com/zhongkui/internal/models/ai.PeriodicReportPlan` | 周期报告计划 |
+| `periodicReportPlanWatch` | `zhongkuisec.com/zhongkui/internal/models/ai.PeriodicReportPlanWatch` | 周期报告计划关注 |
+| `periodicReportRun` | `zhongkuisec.com/zhongkui/internal/models/ai.PeriodicReportRun` | 周期报告运行记录 |
 
 ## notificationEvent
 
@@ -482,6 +707,9 @@
 | --- | --- | --- |
 | `ai:doc:parse` | `ai:doc:parse` | 知识文档导入解析 |
 | `apitree:http:learn` | `apitree:http:learn` | API 树批次学习 |
+| `feedbackloop:evaluate` | `feedbackloop:evaluate` | 识别效果周期评估 |
+| `identification:judge` | `identification:judge` | 识别定性判定 |
+| `identification:trend` | `identification:trend` | 识别趋势指标重算 |
 | `mail:send` | `mail:send` | 系统级邮件直发 |
 | `network:pcapimport` | `network:pcapimport` | PCAP 抓包文件导入 |
 | `notify:send:group` | `notify:send:group` | 通知组发送 |

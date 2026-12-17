@@ -2,9 +2,8 @@
 // chunkUnitKind。三者取值空间均以本包已有的单一来源为准，故此处不重复声明：模型类型取自
 // ModelKind 常量、接口形态取自 APIMode 常量、分块结构单元取自 chunker.go 的 chunkUnitKindValues；
 // 类名须与 search.toml 字段绑定的引用一致。模型档位枚举（llmSlot）的取值空间 Slot / AllSlots
-// 已迁出本包，现声明于 internal/models/core（类名与其 search.toml 绑定一致）；其余业务枚举亦已
-// 迁出：工具来源见 internal/models/core，Agent 类型、记忆类别/状态与运行现场状态见
-// internal/models/ai。
+// 已迁出本包，现声明于 internal/models/enum.go（类名与其 search.toml 绑定一致）；其余业务枚举亦已
+// 迁出：工具来源、Agent 类型、记忆类别/状态与运行现场状态均声明于 internal/models/enum.go。
 package llm
 
 import (

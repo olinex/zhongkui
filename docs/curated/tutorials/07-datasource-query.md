@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/pkg/sqlitevtab/vtab/datasource_plugin.go`、`internal/tagengine/builtin.go`、`internal/datasource/reload.go`
+> 依据：`internal/pkg/sqlitevtab/vtab/datasource_plugin.go`、`internal/domain/tagengine/builtin.go`、`internal/domain/datasource/reload.go`
 
 本章把外部数据（黑名单、资产库、配置中心等）登记为数据源，并在 Rego 规则里用 `sqlite.query` 关联查询。
 

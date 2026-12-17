@@ -1,6 +1,9 @@
 package utils
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 // testInner 内层嵌入结构体，用于验证多段路径解析与指针嵌入下降
 type testInner struct {
@@ -13,6 +16,31 @@ type testInner struct {
 type testOuter struct {
 	*testInner
 	Payload []byte `json:"payload" crypto:"mode=\"aes-gcm\",offset=200,length=32"`
+}
+
+// TestTypeKey 测试模型类型键的推导：值实例与指针实例返回同一类型键，
+// TypeKeyOf 支持 reflect.Type 入参，非法目标返回错误（MustTypeKey panic）。
+func TestTypeKey(t *testing.T) {
+	const want = "zhongkuisec.com/zhongkui/internal/pkg/utils.testInner"
+
+	if got, err := TypeKey(testInner{}); err != nil || got != want {
+		t.Fatalf("TypeKey(testInner{}) = %q, %v; want %q, nil", got, err, want)
+	}
+	if got, err := TypeKey(&testInner{}); err != nil || got != want {
+		t.Fatalf("TypeKey(&testInner{}) = %q, %v; want %q, nil", got, err, want)
+	}
+	if got := TypeKeyOf(reflect.TypeFor[testInner]()); got != want {
+		t.Fatalf("TypeKeyOf(testInner) = %q; want %q", got, want)
+	}
+	if got := MustTypeKey(&testInner{}); got != want {
+		t.Fatalf("MustTypeKey(&testInner{}) = %q; want %q", got, want)
+	}
+
+	for _, target := range []any{"string", 42, nil} {
+		if _, err := TypeKey(target); err == nil {
+			t.Fatalf("TypeKey(%#v) should fail for non-struct targets", target)
+		}
+	}
 }
 
 // TestFindField 测试 FindField 的单段/多段路径解析与标签匹配。

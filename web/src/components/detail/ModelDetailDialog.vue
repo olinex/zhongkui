@@ -26,8 +26,11 @@
               <span class="font-mono">{{ field.display }}</span>
               <storage-size-chip class="ml-2" :value="field.length" binary density="comfortable" />
             </template>
+            <!-- 页面可按字段覆写渲染，缺省仍交 AdaptiveCell -->
             <template v-else>
-              <adaptive-cell :header="plainHeader(field)" :item="plainItem(field)" />
+              <slot :name="`field-${field.key}`" :field="field">
+                <adaptive-cell :header="plainHeader(field)" :item="plainItem(field)" />
+              </slot>
             </template>
           </td>
           <td v-if="showActions" class="text-no-wrap">
@@ -44,6 +47,8 @@
             <template v-else-if="field.kind === 's3'">
               <v-chip>{{ $t("notice.plaintextEmpty") }}</v-chip>
             </template>
+            <!-- 其余字段的操作由页面按 field-<key>-action 插槽提供（如标签行的逐个规则反馈入口） -->
+            <slot v-else :name="`field-${field.key}-action`" :field="field" />
           </td>
         </tr>
       </tbody>
@@ -71,9 +76,17 @@ const onUpdate = (value: boolean): void => {
   emits("update:modelValue", value);
 };
 
-// showActions 是否需要操作列：存在加密/S3 字段（有查看明文等操作）时保留操作列
+// showActions 是否需要操作列：存在加密/S3 字段（查看明文等操作）或页面为某字段提供了
+// field-<key>-action 插槽（如标签行的逐个规则反馈入口）时保留操作列；
+// 只看字段类型会让「当前行恰好没有密文/正文」时整列消失，连带丢掉这些字段级操作
+const slots = useSlots();
 const showActions = computed(() => {
-  return props.fields.some((field) => field.kind === "crypto" || field.kind === "s3");
+  return props.fields.some((field) => {
+    if (field.kind === "crypto" || field.kind === "s3") {
+      return true;
+    }
+    return Boolean((slots as Record<string, unknown>)[`field-${field.key}-action`]);
+  });
 });
 
 // plainHeader 构造 plain 字段的表头（key/title/type），供 AdaptiveCell 按列表页方式渲染

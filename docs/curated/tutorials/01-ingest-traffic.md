@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/capture/capture.go`、`internal/manager/views/admin/admin_capturer.go`、`internal/models/core/access_key.go`
+> 依据：`internal/adapter/capture/capture.go`、`internal/adapter/http/views/admin/admin_capturer.go`、`internal/models/core/access_key.go`
 
 本章完成系列的第一个闭环：把真实流量接入平台。系列章节顺序与阅读路线见[第 0 章](00-roadmap.md)。
 

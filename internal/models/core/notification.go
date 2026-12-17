@@ -13,29 +13,10 @@ import (
 	"time"
 
 	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
+	"zhongkuisec.com/zhongkui/internal/pkg/message"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
-)
-
-// 通知记录状态常量，定义通知发送的三态状态机：
-//   - RecordStatusPending: 通知记录已创建，等待渠道发送
-//   - RecordStatusSuccess: 通知已由渠道成功发送
-//   - RecordStatusFailed:  通知发送失败，错误信息记录在 NotificationRecord.Error
-const (
-	RecordStatusPending = "pending"
-	RecordStatusSuccess = "success"
-	RecordStatusFailed  = "failed"
-
-	// EventTypeTagEventRecord 标签事件记录类型，用于 NotificationRecord.EventType 标记事件 ID 指向的事件类型
-	EventTypeTagEventRecord = "tag_event_record"
-)
-
-// 通知模板来源常量，标记 NotificationTemplate 行的来源：内置默认模板或用户覆盖模板。
-const (
-	// TemplateSourceDefault 内置默认模板，由事件模板注册表（internal/notify/template.go）种子生成
-	TemplateSourceDefault = "default"
-	// TemplateSourceOverride 用户覆盖模板，覆盖同一（event, channel_type, language）组合的默认模板
-	TemplateSourceOverride = "override"
 )
 
 // NotificationChannel 表示一个告警通知渠道，如邮件（email）、Webhook 等。
@@ -52,7 +33,7 @@ type NotificationChannel struct {
 	// Name 渠道名称，与 TenantName 组合唯一
 	Name string `gorm:"column:name;type:VARCHAR(128);uniqueIndex:uq_notification_channels_tenant_name"`
 	// Type 渠道类型键（如 email、webhook），取值定义在 internal/pkg/message
-	Type string `gorm:"column:type;type:VARCHAR(32)"`
+	Type message.ChannelType `gorm:"column:type;type:VARCHAR(32)"`
 	// Enabled 是否启用，禁用的渠道不参与通知发送
 	Enabled bool `gorm:"column:enabled;type:BOOLEAN;default:true"`
 	// Config 渠道配置（JSON 文本），可能含传输凭据（如 SMTP 账号密码），
@@ -89,7 +70,7 @@ type NotificationTarget struct {
 	// ChannelID 目标所属的通知渠道 ID
 	ChannelID uint `gorm:"column:channel_id;type:INT;index:idx_notification_targets_channel_id"`
 	// Type 渠道类型键快照（如 email、webhook），取值定义在 internal/pkg/message
-	Type string `gorm:"column:type;type:VARCHAR(32)"`
+	Type message.ChannelType `gorm:"column:type;type:VARCHAR(32)"`
 	// Enabled 是否启用，禁用的目标不参与通知发送
 	Enabled bool `gorm:"column:enabled;type:BOOLEAN;default:true"`
 	// Config 目标配置（JSON 文本），如收件人邮箱、Webhook URL，结构随渠道类型不同而不同；
@@ -157,7 +138,7 @@ type NotificationRecord struct {
 	TenantName string `gorm:"column:tenant_name;type:VARCHAR(32);index:idx_notification_records_tenant_created_at"`
 	// EventType 事件类型，标识 EventID 指向的事件类型，当前仅标签事件 tag_event，
 	// 与 EventID、TargetID 组合唯一（event_id 在不同事件类型间不全局唯一）
-	EventType string `gorm:"column:event_type;type:VARCHAR(32);uniqueIndex:uq_notification_records_event_target"`
+	EventType models.NotificationEvent `gorm:"column:event_type;type:VARCHAR(32);uniqueIndex:uq_notification_records_event_target"`
 	// EventID 触发通知的标签事件 ID
 	EventID uint `gorm:"column:event_id;type:BIGINT;uniqueIndex:uq_notification_records_event_target"`
 	// GroupID 发送时所属的通知组 ID，0 表示未绑定组
@@ -167,9 +148,9 @@ type NotificationRecord struct {
 	// ChannelID 发送通知的渠道 ID
 	ChannelID uint `gorm:"column:channel_id;type:INT;index:idx_notification_records_channel_id"`
 	// ChannelType 渠道类型键快照，渠道删除或类型变更后仍可追溯
-	ChannelType string `gorm:"column:channel_type;type:VARCHAR(32)"`
+	ChannelType message.ChannelType `gorm:"column:channel_type;type:VARCHAR(32)"`
 	// Status 通知发送状态：pending/success/failed
-	Status string `gorm:"column:status;type:VARCHAR(16)"`
+	Status models.NotificationRecordStatus `gorm:"column:status;type:VARCHAR(16)"`
 	// Error 发送失败时的错误信息，成功时为空字符串
 	Error string `gorm:"column:error;type:TEXT"`
 	// MessageID 渠道返回的消息 ID，可用于后续查询发送状态
@@ -186,7 +167,7 @@ type NotificationRecord struct {
 // （event + channel_type + language）组合唯一：该组合唯一确定一条可用的消息模板，
 // ChannelType 与 Language 支持 "*" 通配。Source 标记模板行是内置默认模板（default）
 // 还是用户覆盖模板（override）；内置默认模板由事件模板注册表
-// （internal/notify/template.go）种子生成。对应表为 notification_templates。
+// （internal/domain/notify/template.go）种子生成。对应表为 notification_templates。
 type NotificationTemplate struct {
 	database.BaseModel
 
@@ -195,9 +176,9 @@ type NotificationTemplate struct {
 	// TenantName 租户名称，多租户隔离字段；与 Event、ChannelType、Language 组合唯一
 	TenantName string `gorm:"column:tenant_name;type:VARCHAR(32);uniqueIndex:uq_notification_templates_tenant_event_channel_language;index:idx_notification_templates_tenant"`
 	// Event 事件类型键（如 tag_event_record），与 ChannelType、Language 组合唯一
-	Event string `gorm:"column:event;type:VARCHAR(64);uniqueIndex:uq_notification_templates_tenant_event_channel_language"` // 事件类型键，如 tag_event_record
+	Event models.NotificationEvent `gorm:"column:event;type:VARCHAR(64);uniqueIndex:uq_notification_templates_tenant_event_channel_language"` // 事件类型键，如 tag_event_record
 	// ChannelType 渠道类型键，允许 * 通配（对所有渠道生效）
-	ChannelType string `gorm:"column:channel_type;type:VARCHAR(32);uniqueIndex:uq_notification_templates_tenant_event_channel_language"` // 渠道类型键，允许 * 通配
+	ChannelType message.ChannelType `gorm:"column:channel_type;type:VARCHAR(32);uniqueIndex:uq_notification_templates_tenant_event_channel_language"` // 渠道类型键，允许 * 通配
 	// Language 语言，允许 * 通配（对所有语言生效）
 	Language string `gorm:"column:language;type:VARCHAR(32);uniqueIndex:uq_notification_templates_tenant_event_channel_language"` // 语言，允许 * 通配
 	// Title 标题模板（Go text/template），按事件负载渲染
@@ -205,7 +186,7 @@ type NotificationTemplate struct {
 	// Content 正文模板（Go text/template），按事件负载渲染
 	Content string `gorm:"column:content;type:TEXT"` // Go text/template 正文模板
 	// Source 模板来源：default | override，标记内置默认模板或用户覆盖模板
-	Source string `gorm:"column:source;type:VARCHAR(16);default:default"` // default | override
+	Source models.NotificationSource `gorm:"column:source;type:VARCHAR(16);default:default"` // default | override
 	// Description 模板描述（可选）
 	Description string `gorm:"column:description;type:VARCHAR(256)"` // 可选描述
 }

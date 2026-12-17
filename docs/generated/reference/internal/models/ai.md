@@ -5,32 +5,19 @@
 ## Index
 
 - [Constants](<#constants>)
-- [Variables](<#variables>)
-- [func ChatSlotValues\(\) \[\]string](<#ChatSlotValues>)
-- [func InputFieldAcceptsJSON\(fieldType SkillInputFieldType, raw json.RawMessage\) bool](<#InputFieldAcceptsJSON>)
-- [func InvalidChatSlotError\(value Slot\) error](<#InvalidChatSlotError>)
+- [func InputFieldAcceptsJSON\(fieldType models.SkillInputFieldType, raw json.RawMessage\) bool](<#InputFieldAcceptsJSON>)
 - [func MergeParameters\(sources ...map\[string\]json.RawMessage\) map\[string\]json.RawMessage](<#MergeParameters>)
 - [func ParseSkillFixedFields\(raw datatypes.JSON\) \(map\[string\]json.RawMessage, error\)](<#ParseSkillFixedFields>)
 - [func SkillFixedFieldsJSON\(fields map\[string\]json.RawMessage\) \(datatypes.JSON, error\)](<#SkillFixedFieldsJSON>)
 - [func SkillIDColumn\(id uint\) \*uint](<#SkillIDColumn>)
 - [func SkillIDFromColumn\(id \*uint\) uint](<#SkillIDFromColumn>)
 - [func SkillInputFieldsJSON\(fields \[\]SkillInputField\) \(datatypes.JSON, error\)](<#SkillInputFieldsJSON>)
-- [func SlotKind\(slot Slot\) llm.ModelKind](<#SlotKind>)
 - [func ValidateSkillFixedFields\(fields map\[string\]json.RawMessage, periodic bool, inputFields \[\]SkillInputField\) error](<#ValidateSkillFixedFields>)
 - [func ValidateSkillPeriodicInputFields\(periodic bool, fields \[\]SkillInputField\) error](<#ValidateSkillPeriodicInputFields>)
 - [type AgentCheckpoint](<#AgentCheckpoint>)
   - [func \(m \*AgentCheckpoint\) TableName\(\) string](<#AgentCheckpoint.TableName>)
 - [type AgentInteraction](<#AgentInteraction>)
   - [func \(m \*AgentInteraction\) TableName\(\) string](<#AgentInteraction.TableName>)
-- [type AgentInteractionState](<#AgentInteractionState>)
-  - [func AllAgentInteractionStates\(\) \[\]AgentInteractionState](<#AllAgentInteractionStates>)
-  - [func ParseAgentInteractionState\(raw AgentInteractionState\) \(AgentInteractionState, error\)](<#ParseAgentInteractionState>)
-- [type AgentInteractionSubstate](<#AgentInteractionSubstate>)
-  - [func AllAgentInteractionSubstates\(\) \[\]AgentInteractionSubstate](<#AllAgentInteractionSubstates>)
-  - [func ParseAgentInteractionSubstate\(raw AgentInteractionSubstate\) \(AgentInteractionSubstate, error\)](<#ParseAgentInteractionSubstate>)
-- [type AgentKind](<#AgentKind>)
-  - [func AllAgentKinds\(\) \[\]AgentKind](<#AllAgentKinds>)
-  - [func ParseAgentKind\(raw AgentKind\) \(AgentKind, error\)](<#ParseAgentKind>)
 - [type AgentMemory](<#AgentMemory>)
   - [func \(m \*AgentMemory\) TableName\(\) string](<#AgentMemory.TableName>)
 - [type AgentMessage](<#AgentMessage>)
@@ -39,23 +26,14 @@
   - [func \(m \*AgentParam\) TableName\(\) string](<#AgentParam.TableName>)
 - [type AgentRun](<#AgentRun>)
   - [func \(m \*AgentRun\) TableName\(\) string](<#AgentRun.TableName>)
-- [type AgentRunPhase](<#AgentRunPhase>)
-  - [func AllAgentRunPhases\(\) \[\]AgentRunPhase](<#AllAgentRunPhases>)
-  - [func ParseAgentRunPhase\(raw AgentRunPhase\) \(AgentRunPhase, error\)](<#ParseAgentRunPhase>)
-- [type AgentRunStatus](<#AgentRunStatus>)
-  - [func AllAgentRunStatuses\(\) \[\]AgentRunStatus](<#AllAgentRunStatuses>)
-  - [func ParseAgentRunStatus\(raw AgentRunStatus\) \(AgentRunStatus, error\)](<#ParseAgentRunStatus>)
 - [type AgentSession](<#AgentSession>)
   - [func \(m \*AgentSession\) TableName\(\) string](<#AgentSession.TableName>)
 - [type AgentSessionCompaction](<#AgentSessionCompaction>)
   - [func \(m \*AgentSessionCompaction\) TableName\(\) string](<#AgentSessionCompaction.TableName>)
 - [type AgentSkill](<#AgentSkill>)
   - [func \(m \*AgentSkill\) TableName\(\) string](<#AgentSkill.TableName>)
-- [type InteractionKind](<#InteractionKind>)
-- [type InteractionStatus](<#InteractionStatus>)
 - [type KnowledgeChunk](<#KnowledgeChunk>)
   - [func \(m \*KnowledgeChunk\) TableName\(\) string](<#KnowledgeChunk.TableName>)
-- [type KnowledgeDocStatus](<#KnowledgeDocStatus>)
 - [type KnowledgeDocument](<#KnowledgeDocument>)
   - [func \(d \*KnowledgeDocument\) ObjectCryptoKey\(\) \(\[\]byte, error\)](<#KnowledgeDocument.ObjectCryptoKey>)
   - [func \(m \*KnowledgeDocument\) TableName\(\) string](<#KnowledgeDocument.TableName>)
@@ -69,13 +47,6 @@
 - [type McpServer](<#McpServer>)
   - [func \(m \*McpServer\) HeadersData\(\) \[\]byte](<#McpServer.HeadersData>)
   - [func \(m \*McpServer\) TableName\(\) string](<#McpServer.TableName>)
-- [type MemoryKind](<#MemoryKind>)
-  - [func AllMemoryKinds\(\) \[\]MemoryKind](<#AllMemoryKinds>)
-  - [func ParseMemoryKind\(raw MemoryKind\) \(MemoryKind, error\)](<#ParseMemoryKind>)
-- [type MemoryStatus](<#MemoryStatus>)
-  - [func AllMemoryStatuses\(\) \[\]MemoryStatus](<#AllMemoryStatuses>)
-  - [func ParseMemoryStatus\(raw MemoryStatus\) \(MemoryStatus, error\)](<#ParseMemoryStatus>)
-- [type MessageRole](<#MessageRole>)
 - [type PeriodicReportPlan](<#PeriodicReportPlan>)
   - [func \(m \*PeriodicReportPlan\) TableName\(\) string](<#PeriodicReportPlan.TableName>)
 - [type PeriodicReportPlanWatch](<#PeriodicReportPlanWatch>)
@@ -83,23 +54,11 @@
 - [type PeriodicReportRun](<#PeriodicReportRun>)
   - [func \(r \*PeriodicReportRun\) ObjectCryptoKey\(\) \(\[\]byte, error\)](<#PeriodicReportRun.ObjectCryptoKey>)
   - [func \(m \*PeriodicReportRun\) TableName\(\) string](<#PeriodicReportRun.TableName>)
-- [type PeriodicReportRunStatus](<#PeriodicReportRunStatus>)
-- [type ReviewValve](<#ReviewValve>)
-- [type SessionOrigin](<#SessionOrigin>)
-- [type SessionStatus](<#SessionStatus>)
 - [type SkillInputField](<#SkillInputField>)
   - [func ParseSkillInputFields\(raw datatypes.JSON\) \(\[\]SkillInputField, error\)](<#ParseSkillInputFields>)
-- [type SkillInputFieldType](<#SkillInputFieldType>)
-  - [func AllSkillInputFieldTypes\(\) \[\]SkillInputFieldType](<#AllSkillInputFieldTypes>)
 - [type SkillPeriodicWindow](<#SkillPeriodicWindow>)
   - [func ParsePeriodicWindowFromFields\(fields map\[string\]json.RawMessage\) \(SkillPeriodicWindow, error\)](<#ParsePeriodicWindowFromFields>)
   - [func ParseSkillPeriodicWindow\(raw datatypes.JSON\) \(SkillPeriodicWindow, error\)](<#ParseSkillPeriodicWindow>)
-- [type SkillSource](<#SkillSource>)
-- [type Slot](<#Slot>)
-  - [func ParseChatSlot\(value Slot\) \(Slot, bool\)](<#ParseChatSlot>)
-  - [func ParseSlot\(value Slot\) \(Slot, error\)](<#ParseSlot>)
-  - [func ResolveSlot\(requested, declared, fallback Slot\) \(Slot, error\)](<#ResolveSlot>)
-- [type ToolSource](<#ToolSource>)
 
 
 ## Constants
@@ -117,49 +76,17 @@ const (
 )
 ```
 
-<a name="DefaultReviewValve"></a>DefaultReviewValve 出厂默认阀门：会话未创建或未记录阀门时的默认档位，取「逐一审核」以保持 引入本特性前「一律人工审核」的既有行为，与 agent\_sessions.review\_valve 列的默认值一致。
-
-```go
-const DefaultReviewValve = ReviewValveEach
-```
-
-## Variables
-
-<a name="AllSlots"></a>AllSlots 是全部固定档位的清单，声明顺序即前端展示顺序：三档对话档位在前，向量化槽位在后。 档位枚举的成员集合只在此处声明，视图层与 ai 运行时一律引用本清单，不自行列举档位。
-
-```go
-var AllSlots = []Slot{SlotFlash, SlotStandard, SlotAdvanced, SlotEmbedding}
-```
-
-<a name="ChatSlotValues"></a>
-## func [ChatSlotValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L277>)
-
-```go
-func ChatSlotValues() []string
-```
-
-ChatSlotValues 把对话档位清单展开为字面量清单（embedding 不在其列），返回新切片，调用方 修改不影响内部档位清单。档位成员仍只声明在 AllSlots 一处，清单由此派生，新增档位无需同步 修改消费方（如参数注册表 agent.defaultSlot 的封闭取值清单）。
-
 <a name="InputFieldAcceptsJSON"></a>
-## func [InputFieldAcceptsJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L313>)
+## func [InputFieldAcceptsJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L262>)
 
 ```go
-func InputFieldAcceptsJSON(fieldType SkillInputFieldType, raw json.RawMessage) bool
+func InputFieldAcceptsJSON(fieldType models.SkillInputFieldType, raw json.RawMessage) bool
 ```
 
 InputFieldAcceptsJSON 判断原始 JSON 值是否符合技能输入字段类型：类型不在取值空间或 JSON 非法时返回 false；number / boolean 分别要求 JSON 数字 / 布尔，string / enum / date 均要求 JSON 字符串。
 
-<a name="InvalidChatSlotError"></a>
-## func [InvalidChatSlotError](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L297>)
-
-```go
-func InvalidChatSlotError(value Slot) error
-```
-
-InvalidChatSlotError 返回「对话档位取值不合法」的英文错误，枚举文案与档位清单同源；供 视图层在 ParseChatSlot 返回 false 时直接使用，各处不重复拼写档位枚举。
-
 <a name="MergeParameters"></a>
-## func [MergeParameters](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L324>)
+## func [MergeParameters](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L273>)
 
 ```go
 func MergeParameters(sources ...map[string]json.RawMessage) map[string]json.RawMessage
@@ -168,7 +95,7 @@ func MergeParameters(sources ...map[string]json.RawMessage) map[string]json.RawM
 MergeParameters 按传入顺序合并参数映射，后者同名键覆盖前者，返回新 map 且不修改入参； 典型用法为 MergeParameters\(fixedFields, planInputs, runtimeInputs\)，优先级由右向左递增。
 
 <a name="ParseSkillFixedFields"></a>
-## func [ParseSkillFixedFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L171>)
+## func [ParseSkillFixedFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L120>)
 
 ```go
 func ParseSkillFixedFields(raw datatypes.JSON) (map[string]json.RawMessage, error)
@@ -177,7 +104,7 @@ func ParseSkillFixedFields(raw datatypes.JSON) (map[string]json.RawMessage, erro
 ParseSkillFixedFields 把技能行 fixed\_fields 列的 JSON 解码为自由形状的参数映射：空值（nil 或 空串）与 JSON null 返回空 map；非 JSON object 或非法 JSON 返回英文错误。值以 json.RawMessage 承载，保留字符串、数字、布尔、对象与数组的原始 JSON 类型。
 
 <a name="SkillFixedFieldsJSON"></a>
-## func [SkillFixedFieldsJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L184>)
+## func [SkillFixedFieldsJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L133>)
 
 ```go
 func SkillFixedFieldsJSON(fields map[string]json.RawMessage) (datatypes.JSON, error)
@@ -186,7 +113,7 @@ func SkillFixedFieldsJSON(fields map[string]json.RawMessage) (datatypes.JSON, er
 SkillFixedFieldsJSON 把固定参数映射编码为技能行 fixed\_fields 列的 JSON：nil 或空 map 编码为 空 JSON 对象，非法值（如无法序列化的内容）返回英文错误。
 
 <a name="SkillIDColumn"></a>
-## func [SkillIDColumn](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L113>)
+## func [SkillIDColumn](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L114>)
 
 ```go
 func SkillIDColumn(id uint) *uint
@@ -195,7 +122,7 @@ func SkillIDColumn(id uint) *uint
 SkillIDColumn 把轮次技能 ID 映射为消息行的可空技能列：0（未选技能）映射为 NULL， 使 agent\_messages.skill\_id 的外键约束不会因「未选技能」而违例。
 
 <a name="SkillIDFromColumn"></a>
-## func [SkillIDFromColumn](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L121>)
+## func [SkillIDFromColumn](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L122>)
 
 ```go
 func SkillIDFromColumn(id *uint) uint
@@ -204,7 +131,7 @@ func SkillIDFromColumn(id *uint) uint
 SkillIDFromColumn 把消息行的可空技能列还原为轮次技能 ID：NULL 映射为 0（未选技能）。
 
 <a name="SkillInputFieldsJSON"></a>
-## func [SkillInputFieldsJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L88>)
+## func [SkillInputFieldsJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L89>)
 
 ```go
 func SkillInputFieldsJSON(fields []SkillInputField) (datatypes.JSON, error)
@@ -212,17 +139,8 @@ func SkillInputFieldsJSON(fields []SkillInputField) (datatypes.JSON, error)
 
 SkillInputFieldsJSON 把输入字段列表编码为技能行 input\_fields 列的 JSON：nil 或空切片编码为 空 JSON 数组，非法值（如无法序列化的内容）返回英文错误。
 
-<a name="SlotKind"></a>
-## func [SlotKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L320>)
-
-```go
-func SlotKind(slot Slot) llm.ModelKind
-```
-
-SlotKind 返回档位要求的模型类型：embedding 档位要求向量模型，其余对话档位要求对话模型。
-
 <a name="ValidateSkillFixedFields"></a>
-## func [ValidateSkillFixedFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L261>)
+## func [ValidateSkillFixedFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L210>)
 
 ```go
 func ValidateSkillFixedFields(fields map[string]json.RawMessage, periodic bool, inputFields []SkillInputField) error
@@ -231,7 +149,7 @@ func ValidateSkillFixedFields(fields map[string]json.RawMessage, periodic bool, 
 ValidateSkillFixedFields 校验技能固定参数：按 skillReservedFixedFields 的 isdefault 规则拒绝运行时 保留键，并拒绝与输入字段同名的固定字段；periodic 为 true 时进一步按 skillPeriodicWindowFields 校验 timeOffset / timeWindow，非周期技能不要求时长键。输入字段声明本身由调用方的校验视图负责。
 
 <a name="ValidateSkillPeriodicInputFields"></a>
-## func [ValidateSkillPeriodicInputFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L288>)
+## func [ValidateSkillPeriodicInputFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L237>)
 
 ```go
 func ValidateSkillPeriodicInputFields(periodic bool, fields []SkillInputField) error
@@ -268,7 +186,7 @@ func (m *AgentCheckpoint) TableName() string
 TableName 返回 AgentCheckpoint 对应的数据库表名。
 
 <a name="AgentInteraction"></a>
-## type [AgentInteraction](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/agent_interaction.go#L42-L65>)
+## type [AgentInteraction](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/agent_interaction.go#L15-L38>)
 
 AgentInteraction 保存业务交互：审批、问卷与推荐的下一步各落一行，供刷新 / 重进会话时重建 可交互块（块本身由消息载荷与交互类型重新投影，不落库）。Seq 在所属会话内单调递增（从 1 起）， 即交互的真实产生顺序；Payload 为业务 JSON（审批调用清单与决策 / 问卷题目与作答 / 下一步列表）， 经 crypto 序列化器加密落库。对应表为 agent\_interactions。
 
@@ -280,8 +198,8 @@ type AgentInteraction struct {
     Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
     // TenantName 所属租户名称，多租户隔离字段
     TenantName string `gorm:"type:VARCHAR(32)"`
-    // UserID 数据属主用户 ID（users.id），用于跨用户隔离
-    UserID uint `gorm:"type:BIGINT;not null"`
+    // UserUnionID 数据属主用户 UnionID（users.union_id），用于跨用户隔离
+    UserUnionID serializer.HexUUID `gorm:"column:user_union_id;type:UUID;not null"`
     // SessionID 所属会话 ID（真外键，随会话级联删除），与 Seq 共同构成会话内排序索引
     SessionID uint `gorm:"type:BIGINT;not null;index:idx_agent_interactions_session_seq,priority:1"`
     // MessageID 交互所属的助手消息 ID（agent_messages.id），0 表示尚未或无需绑定消息；
@@ -290,9 +208,9 @@ type AgentInteraction struct {
     // Seq 交互在所属会话内的单调递增序号（从 1 起），即交互的真实产生顺序
     Seq uint64 `gorm:"type:BIGINT;not null;index:idx_agent_interactions_session_seq,priority:2"`
     // Kind 交互类型：approval | questionnaire | next_steps（取值见 InteractionKind）
-    Kind InteractionKind `gorm:"type:VARCHAR(16);not null"`
+    Kind models.InteractionKind `gorm:"type:VARCHAR(16);not null"`
     // Status 交互生命周期状态：pending | answered | cancelled（取值见 InteractionStatus）
-    Status InteractionStatus `gorm:"type:VARCHAR(16);not null;default:pending"`
+    Status models.InteractionStatus `gorm:"type:VARCHAR(16);not null;default:pending"`
     // Payload 交互业务 JSON（审批调用清单与决策 / 问卷题目与作答 / 下一步列表），经 crypto
     // 序列化器加密落库；offset 12822 为本次新增分配（12821 已分配予 agent_messages.payload）
     Payload *serializer.Crypto `gorm:"type:BYTEA;serializer:crypto" crypto:"mode=\"aes-gcm\",offset=12822,length=32"`
@@ -308,142 +226,8 @@ func (m *AgentInteraction) TableName() string
 
 TableName 返回 AgentInteraction 对应的数据库表名。
 
-<a name="AgentInteractionState"></a>
-## type [AgentInteractionState](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L94>)
-
-AgentInteractionState 是会话交互状态（四主状态）的标识：等待中（waiting）、运行中（running）、 暂停（paused）与已锁定（locked）。交互状态由既有事实（在途活动、挂起现场、会话消息与轮次上限） 唯一推导，不落库为独立可变列；等待中/运行中/暂停各自携带子状态（见 AgentInteractionSubstate）， 已锁定无子状态。
-
-```go
-type AgentInteractionState string
-```
-
-<a name="AgentInteractionStateWaiting"></a>会话交互状态常量。
-
-```go
-const (
-    // AgentInteractionStateWaiting 等待中：本轮尚未结束，且必须由用户输入才能继续（等授权或等回答）
-    AgentInteractionStateWaiting AgentInteractionState = "waiting"
-    // AgentInteractionStateRunning 运行中：会话内存在在途活动（生成或上下文压缩），后端正在产出
-    AgentInteractionStateRunning AgentInteractionState = "running"
-    // AgentInteractionStatePaused 暂停：会话静默待命，最近一次运行已有终局，可发起新提问或回滚类操作
-    AgentInteractionStatePaused AgentInteractionState = "paused"
-    // AgentInteractionStateLocked 已锁定：有效轮次已达上限，拒绝新的提问，仍可执行回滚类操作
-    AgentInteractionStateLocked AgentInteractionState = "locked"
-)
-```
-
-<a name="AllAgentInteractionStates"></a>
-### func [AllAgentInteractionStates](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L485>)
-
-```go
-func AllAgentInteractionStates() []AgentInteractionState
-```
-
-AllAgentInteractionStates 返回全部会话交互状态（主状态）的副本，声明顺序即枚举类条目顺序与 前端展示顺序；供交互状态机与视图层复用，调用方修改返回值不影响该取值空间。
-
-<a name="ParseAgentInteractionState"></a>
-### func [ParseAgentInteractionState](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L493>)
-
-```go
-func ParseAgentInteractionState(raw AgentInteractionState) (AgentInteractionState, error)
-```
-
-ParseAgentInteractionState 解析并校验会话交互状态（主状态）：不在取值空间内的取值（含空串） 返回英文错误；合法取值原样返回。主状态没有缺省值（由推导全函数必定落一个），故空串视为非法。
-
-<a name="AgentInteractionSubstate"></a>
-## type [AgentInteractionSubstate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L111>)
-
-AgentInteractionSubstate 是会话交互子状态的标识：等待中（approval/answer）、运行中 （generating/thinking/tool\_calling/compacting）与暂停（success/failed/aborted）三类主状态各自的 细分取值，与 AgentInteractionState 一同由交互状态机推导；已锁定无子状态（其子状态以空串表达）。
-
-```go
-type AgentInteractionSubstate string
-```
-
-<a name="AgentInteractionSubstateApproval"></a>交互子状态常量。
-
-```go
-const (
-    // AgentInteractionSubstateApproval 等待授权：等待用户批准/拒绝客户端工具调用
-    AgentInteractionSubstateApproval AgentInteractionSubstate = "approval"
-    // AgentInteractionSubstateAnswer 等待回答：等待用户提交主动提问问卷
-    AgentInteractionSubstateAnswer AgentInteractionSubstate = "answer"
-    // AgentInteractionSubstateGenerating 正文生成中：模型正在流式产出正文
-    AgentInteractionSubstateGenerating AgentInteractionSubstate = "generating"
-    // AgentInteractionSubstateThinking 思考中：模型正在产出思考/推理内容
-    AgentInteractionSubstateThinking AgentInteractionSubstate = "thinking"
-    // AgentInteractionSubstateToolCalling 工具调用中：正在执行工具调用
-    AgentInteractionSubstateToolCalling AgentInteractionSubstate = "tool_calling"
-    // AgentInteractionSubstateCompacting 上下文压缩中：正在生成滚动摘要
-    AgentInteractionSubstateCompacting AgentInteractionSubstate = "compacting"
-    // AgentInteractionSubstateSuccess 成功：最近一次运行正常结束
-    AgentInteractionSubstateSuccess AgentInteractionSubstate = "success"
-    // AgentInteractionSubstateFailed 失败：最近一次运行以错误结束
-    AgentInteractionSubstateFailed AgentInteractionSubstate = "failed"
-    // AgentInteractionSubstateAborted 用户中止：最近一次运行被用户（或退订宽限）中止
-    AgentInteractionSubstateAborted AgentInteractionSubstate = "aborted"
-)
-```
-
-<a name="AllAgentInteractionSubstates"></a>
-### func [AllAgentInteractionSubstates](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L504>)
-
-```go
-func AllAgentInteractionSubstates() []AgentInteractionSubstate
-```
-
-AllAgentInteractionSubstates 返回全部会话交互子状态的副本，声明顺序即枚举类条目顺序与前端 展示顺序；供交互状态机与视图层复用，调用方修改返回值不影响该取值空间。
-
-<a name="ParseAgentInteractionSubstate"></a>
-### func [ParseAgentInteractionSubstate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L513>)
-
-```go
-func ParseAgentInteractionSubstate(raw AgentInteractionSubstate) (AgentInteractionSubstate, error)
-```
-
-ParseAgentInteractionSubstate 解析并校验会话交互子状态：不在取值空间内的取值（含空串）返回 英文错误；合法取值原样返回。合法子状态由本取值空间穷举，已锁定主状态无子状态（由调用方以空串 单独表达），故空串在此视为非法。
-
-<a name="AgentKind"></a>
-## type [AgentKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L45>)
-
-AgentKind 是 Agent 类型的标识：通用对话（general）、知识检索/知识库运营（knowledge）与 Rego 规则生成（rego）。会话与长期记忆均按「租户 \+ AgentKind」归属与隔离，取值与 agent\_sessions.agent\_kind、agent\_memories.agent\_kind 列的取值一致。
-
-```go
-type AgentKind string
-```
-
-<a name="AgentKindGeneral"></a>Agent 类型常量。
-
-```go
-const (
-    // AgentKindGeneral 通用对话 Agent（不绑定知识库运营与 Rego 规则生成场景，纯 Markdown 回答）
-    AgentKindGeneral AgentKind = "general"
-    // AgentKindKnowledge 知识检索/知识库运营 Agent
-    AgentKindKnowledge AgentKind = "knowledge"
-    // AgentKindRego Rego 规则生成 Agent
-    AgentKindRego AgentKind = "rego"
-)
-```
-
-<a name="AllAgentKinds"></a>
-### func [AllAgentKinds](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L424>)
-
-```go
-func AllAgentKinds() []AgentKind
-```
-
-AllAgentKinds 返回全部 Agent 类型的副本，声明顺序即枚举类条目顺序与前端展示顺序；供展示与 校验遍历使用，调用方修改返回值不影响该取值空间。
-
-<a name="ParseAgentKind"></a>
-### func [ParseAgentKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L433>)
-
-```go
-func ParseAgentKind(raw AgentKind) (AgentKind, error)
-```
-
-ParseAgentKind 解析并校验 Agent 类型取值：空串取缺省值 knowledge；非空但不在取值空间内的 取值返回英文错误；合法取值原样返回。取值清单只在 internal/models/ai 声明，调用方不各自 校验并拼错误文案。
-
 <a name="AgentMemory"></a>
-## type [AgentMemory](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/memory.go#L22-L54>)
+## type [AgentMemory](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/memory.go#L23-L55>)
 
 AgentMemory 表示一条长期记忆，按「租户 \+ 属主用户 \+ Agent 类型 \+ 来源会话」归属与隔离， 仅在其来源会话内可见。对应表为 agent\_memories。
 
@@ -453,17 +237,17 @@ type AgentMemory struct {
 
     // Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
     Tenant coremodel.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
-    // TenantName 所属租户名称，多租户隔离字段，与 UserID、AgentKind、SessionID 组成复合索引
+    // TenantName 所属租户名称，多租户隔离字段，与 UserUnionID、AgentKind、SessionID 组成复合索引
     TenantName string `gorm:"type:VARCHAR(32);index:idx_agent_memories_tenant_kind,priority:1;uniqueIndex:uq_agent_memories_scope_hash,priority:1"`
-    // UserID 数据属主用户 ID（users.id），用于跨用户隔离，与 TenantName、AgentKind、SessionID 组成复合索引
-    UserID uint `gorm:"type:BIGINT;not null;index:idx_agent_memories_tenant_kind,priority:2;uniqueIndex:uq_agent_memories_scope_hash,priority:2"`
-    // AgentKind 所属 Agent 类型（如 knowledge/rego），与 TenantName、UserID、SessionID 组成复合索引
-    AgentKind AgentKind `gorm:"type:VARCHAR(32);index:idx_agent_memories_tenant_kind,priority:3;uniqueIndex:uq_agent_memories_scope_hash,priority:3"`
+    // UserUnionID 数据属主用户 UnionID（users.union_id），用于跨用户隔离，与 TenantName、AgentKind、SessionID 组成复合索引
+    UserUnionID serializer.HexUUID `gorm:"column:user_union_id;type:UUID;not null;index:idx_agent_memories_tenant_kind,priority:2;uniqueIndex:uq_agent_memories_scope_hash,priority:2"`
+    // AgentKind 所属 Agent 类型（如 knowledge/rego），与 TenantName、UserUnionID、SessionID 组成复合索引
+    AgentKind models.AgentKind `gorm:"type:VARCHAR(32);index:idx_agent_memories_tenant_kind,priority:3;uniqueIndex:uq_agent_memories_scope_hash,priority:3"`
     // SessionID 来源会话 ID（真外键，无哨兵值，随会话级联删除），检索与唯一性均以它为隔离维度
     // （记忆只在来源会话内可见，不手动新增）
     SessionID uint `gorm:"type:BIGINT;index:idx_agent_memories_tenant_kind,priority:4;uniqueIndex:uq_agent_memories_scope_hash,priority:4"`
     // Kind 记忆类别（fact/preference/decision/artifact），默认 fact
-    Kind MemoryKind `gorm:"type:VARCHAR(16)"`
+    Kind models.MemoryKind `gorm:"type:VARCHAR(16)"`
     // Title 一句话标题，便于在记忆列表中识别
     Title string `gorm:"type:VARCHAR(256)"`
     // Content 记忆正文内容，经 crypto 序列化器加密存储
@@ -475,7 +259,7 @@ type AgentMemory struct {
     // Hash 规范化正文的 HMAC-SHA256 十六进制摘要（带密钥，防离线爆破），经 hash 序列化器封装，用于精确去重，与隔离维度组成唯一索引
     Hash serializer.Hash `json:"hash" gorm:"type:CHAR(64);serializer:hash;uniqueIndex:uq_agent_memories_scope_hash,priority:5" hash:"offset=12806,length=32"`
     // Status 记忆状态（active/archived），默认 active
-    Status MemoryStatus `gorm:"type:VARCHAR(16)"`
+    Status models.MemoryStatus `gorm:"type:VARCHAR(16)"`
     // UseCount 被检索命中的次数，默认 0
     UseCount int `gorm:"type:INT"`
     // LastUsedAt 最近一次被检索召回的时间，可空（从未命中为 NULL）
@@ -493,7 +277,7 @@ func (m *AgentMemory) TableName() string
 TableName 返回 AgentMemory 对应的数据库表名。
 
 <a name="AgentMessage"></a>
-## type [AgentMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L60-L109>)
+## type [AgentMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L61-L110>)
 
 AgentMessage 表示 AI 助手会话中的一条消息，记录消息角色（Role）、原生消息载荷 （MessageKind / Payload）、正文（Content），以及助手回复的草稿载荷（DraftJSON）与引用 来源列表（CitationsJSON）。对应表为 agent\_messages。
 
@@ -509,13 +293,13 @@ type AgentMessage struct {
     SessionID uint `gorm:"type:BIGINT"`
     // TenantName 所属租户名称，多租户隔离字段
     TenantName string `gorm:"type:VARCHAR(32)"`
-    // UserID 数据属主用户 ID（users.id），用于跨用户隔离
-    UserID uint `gorm:"type:BIGINT;not null"`
-    // Seq 消息在所属会话内的单调递增序号（从 1 起），与 SessionID、UserID 共同唯一，
+    // UserUnionID 数据属主用户 UnionID（users.union_id），用于跨用户隔离
+    UserUnionID serializer.HexUUID `gorm:"column:user_union_id;type:UUID;not null"`
+    // Seq 消息在所属会话内的单调递增序号（从 1 起），与 SessionID、UserUnionID 共同唯一，
     // 作为消息读取/游标/摘要的一致排序键
     Seq uint64 `gorm:"type:BIGINT;not null"`
     // Role 消息角色：user/assistant/system 等
-    Role MessageRole `gorm:"type:VARCHAR(16)"`
+    Role models.MessageRole `gorm:"type:VARCHAR(16)"`
     // MessageKind 本条消息 Payload 承载的 eino 原生消息表示：chat（*schema.Message）|
     // responses（*schema.AgenticMessage），缺省 chat（取值见 llm.APIModeChat / llm.APIModeResponses）
     MessageKind llm.APIMode `gorm:"type:VARCHAR(16);not null;default:chat"`
@@ -541,7 +325,7 @@ type AgentMessage struct {
     // 以及问卷挂起期的 suspended），空表示尚未终结（运行在途的阶段性落库行）。运行被中断
     // （超时 / 报错 / 取消）时据此表达「本轮未正常结束」，由渲染层按阶段展示提示——不再向正文
     // 拼接提示文案（提示语若混入正文，会被喂回模型污染下一轮上下文）；用户消息恒为空。
-    Phase AgentRunPhase `gorm:"type:VARCHAR(16)"`
+    Phase models.AgentRunPhase `gorm:"type:VARCHAR(16)"`
     // SkillID 本条用户消息所在轮次选用的技能 ID（agent_skills.id），nil 表示未选技能；技能归属
     // 「轮次」而非会话——同一会话的不同轮次可分别选用不同技能。仅用户消息有值。列上设外键约束
     // REFERENCES agent_skills(id) ON DELETE SET NULL，故未选技能以 NULL 而非 0 表达。
@@ -562,7 +346,7 @@ func (m *AgentMessage) TableName() string
 TableName 返回 AgentMessage 对应的数据库表名。
 
 <a name="AgentParam"></a>
-## type [AgentParam](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L102-L113>)
+## type [AgentParam](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L103-L114>)
 
 AgentParam 表示一条 Agent 行为参数记录：出厂值（DefaultValue）由 migrate fixture 注入、 只读，当前生效值（Value）可由管理接口或直接改库调整。表内每个注册表键恒有且仅有一条 记录，参数键、类型、分组与说明由代码内参数注册表声明。 对应表为 agent\_params。
 
@@ -591,7 +375,7 @@ func (m *AgentParam) TableName() string
 TableName 返回 AgentParam 对应的数据库表名。
 
 <a name="AgentRun"></a>
-## type [AgentRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/agent_run.go#L21-L49>)
+## type [AgentRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/agent_run.go#L22-L50>)
 
 AgentRun 表示一次 Agent 运行在挂起时刻的运行现场：命中客户端工具后， 后端把待执行调用列表、检索引用与档位落库，结束本次流等待前端回传 审批决定与执行结果，再据该现场从中断处续跑。挂起时没有大模型调用在跑，故现场不设 过期时间：只要会话未删除，任意时间都可恢复或回退。对应表为 agent\_runs。
 
@@ -605,12 +389,12 @@ type AgentRun struct {
     Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
     // TenantName 所属租户名称，多租户隔离字段
     TenantName string `json:"tenantName" gorm:"type:VARCHAR(32)"`
-    // UserID 数据属主用户 ID（users.id），用于跨用户隔离
-    UserID uint `json:"userID" gorm:"type:BIGINT;not null"`
+    // UserUnionID 数据属主用户 UnionID（users.union_id），用于跨用户隔离
+    UserUnionID serializer.HexUUID `json:"userUnionID" gorm:"column:user_union_id;type:UUID;not null"`
     // SessionID 所属会话 ID（真外键，随会话级联删除，无哨兵值），恢复请求据此校验运行现场归属
     SessionID uint `json:"sessionID" gorm:"type:BIGINT"`
     // Status 运行现场状态，取值来自枚举类 agentRunStatus（pending/consumed）
-    Status AgentRunStatus `json:"status" gorm:"type:VARCHAR(16)"`
+    Status models.AgentRunStatus `json:"status" gorm:"type:VARCHAR(16)"`
     // PendingCallsJSON 待执行调用列表 JSON：callID、工具名与调用入参文本
     // （工具入参可能携带凭据，经 crypto 序列化器加密落库）
     PendingCallsJSON *serializer.Crypto `json:"pendingCalls" gorm:"column:pending_calls;type:BYTEA;serializer:crypto" crypto:"mode=\"aes-gcm\",offset=12815,length=32"`
@@ -619,7 +403,7 @@ type AgentRun struct {
     CitationsJSON *serializer.Crypto `json:"citations" gorm:"column:citations;type:BYTEA;serializer:crypto" crypto:"mode=\"aes-gcm\",offset=12816,length=32"`
     // Slot 本次运行使用的档位，取值来自枚举类 llmSlot。
     // 与 checkpoint 的 graphState.Slot 重叠，用于回退续跑时构造运行入参。
-    Slot Slot `json:"slot" gorm:"type:VARCHAR(255)"`
+    Slot models.Slot `json:"slot" gorm:"type:VARCHAR(255)"`
     // AnchorMessageID 本现场的挂起锚点消息 ID（agent_messages.id）：挂起时承载本回合最终回答（问卷挂起
     // 还承载问卷载荷）的助手消息行；续跑据此原地终态化该行而非新增。旁路调用（运行期共享状态缺失）为 0
     AnchorMessageID uint `json:"anchorMessageID" gorm:"type:BIGINT"`
@@ -638,90 +422,8 @@ func (m *AgentRun) TableName() string
 
 TableName 返回 AgentRun 对应的数据库表名。
 
-<a name="AgentRunPhase"></a>
-## type [AgentRunPhase](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L74>)
-
-AgentRunPhase 是 Agent 回合生命周期阶段的标识：运行中（running）、已完成（done）、失败 （failed）、已取消（cancelled）与挂起待审批（suspended），取值与 agent\_messages.phase 列的取值一致。与运行现场状态 AgentRunStatus 是不同概念：AgentRunStatus 描述 agent\_runs 中 「待恢复现场」的消费状态，AgentRunPhase 描述一次回合的生命周期阶段。
-
-```go
-type AgentRunPhase string
-```
-
-<a name="AgentRunPhaseRunning"></a>运行生命周期阶段常量。
-
-```go
-const (
-    // AgentRunPhaseRunning 运行中：图循环正在执行
-    AgentRunPhaseRunning AgentRunPhase = "running"
-    // AgentRunPhaseDone 已完成：图循环正常结束
-    AgentRunPhaseDone AgentRunPhase = "done"
-    // AgentRunPhaseFailed 失败：图循环以错误结束
-    AgentRunPhaseFailed AgentRunPhase = "failed"
-    // AgentRunPhaseCancelled 已取消：被显式停止或退订宽限到点自动取消
-    AgentRunPhaseCancelled AgentRunPhase = "cancelled"
-    // AgentRunPhaseSuspended 挂起待审批：命中客户端工具，等待前端回传审批与执行结果
-    AgentRunPhaseSuspended AgentRunPhase = "suspended"
-)
-```
-
-<a name="AllAgentRunPhases"></a>
-### func [AllAgentRunPhases](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L466>)
-
-```go
-func AllAgentRunPhases() []AgentRunPhase
-```
-
-AllAgentRunPhases 返回全部运行生命周期阶段的副本，声明顺序即枚举类条目顺序与前端展示顺序； 供 RunHub 与视图层复用，调用方修改返回值不影响该取值空间。
-
-<a name="ParseAgentRunPhase"></a>
-### func [ParseAgentRunPhase](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L474>)
-
-```go
-func ParseAgentRunPhase(raw AgentRunPhase) (AgentRunPhase, error)
-```
-
-ParseAgentRunPhase 解析并校验运行生命周期阶段：不在取值空间内的取值（含空串）返回英文错误； 合法取值原样返回。阶段没有缺省值（写入路径显式使用 running），故空串视为非法。
-
-<a name="AgentRunStatus"></a>
-## type [AgentRunStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L60>)
-
-AgentRunStatus 是 Agent 运行现场状态的标识：待恢复（pending）与已消费（consumed），取值与 agent\_runs.status 列的取值一致。运行现场在命中客户端工具时挂起并落库，处于 pending 的现场 可被恢复（现场不设过期，只要会话未删除即可恢复）。
-
-```go
-type AgentRunStatus string
-```
-
-<a name="AgentRunStatusPending"></a>运行现场状态常量。
-
-```go
-const (
-    // AgentRunStatusPending 待恢复：运行已挂起、等待前端回传审批决定与执行结果
-    AgentRunStatusPending AgentRunStatus = "pending"
-    // AgentRunStatusConsumed 已消费：运行现场已被成功恢复，不可再次恢复
-    AgentRunStatusConsumed AgentRunStatus = "consumed"
-)
-```
-
-<a name="AllAgentRunStatuses"></a>
-### func [AllAgentRunStatuses](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L447>)
-
-```go
-func AllAgentRunStatuses() []AgentRunStatus
-```
-
-AllAgentRunStatuses 返回全部运行现场状态的副本，声明顺序即枚举类条目顺序与前端展示顺序； 供运行现场服务与视图层复用，调用方修改返回值不影响该取值空间。
-
-<a name="ParseAgentRunStatus"></a>
-### func [ParseAgentRunStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L455>)
-
-```go
-func ParseAgentRunStatus(raw AgentRunStatus) (AgentRunStatus, error)
-```
-
-ParseAgentRunStatus 解析并校验运行现场状态：不在取值空间内的取值（含空串）返回英文错误； 合法取值原样返回。状态没有缺省值（写入路径显式使用 pending），故空串视为非法。
-
 <a name="AgentSession"></a>
-## type [AgentSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L17-L51>)
+## type [AgentSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L18-L52>)
 
 AgentSession 表示一个 AI 助手会话，聚合同一话题下的多轮问答消息 （AgentMessage），并记录会话缺省档位与状态。对应表为 agent\_sessions。
 
@@ -733,23 +435,23 @@ type AgentSession struct {
     Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
     // TenantName 所属租户名称，多租户隔离字段
     TenantName string `gorm:"type:VARCHAR(32)"`
-    // UserID 数据属主用户 ID（users.id），用于跨用户隔离
-    UserID uint `gorm:"type:BIGINT;not null"`
+    // UserUnionID 数据属主用户 UnionID（users.union_id），用于跨用户隔离
+    UserUnionID serializer.HexUUID `gorm:"column:user_union_id;type:UUID;not null"`
     // Title 会话标题，默认取首条用户消息的摘要，可由用户重命名
     Title string `gorm:"type:VARCHAR(256)"`
     // TargetModel 会话缺省档位：取值 flash/standard/advanced，空表示按
     // 参数 agent.defaultSlot 解析；生成请求未显式指定档位时使用该档位
-    TargetModel Slot `gorm:"type:VARCHAR(255)"`
+    TargetModel models.Slot `gorm:"type:VARCHAR(255)"`
     // Status 会话状态（如 active/archived），默认 active
-    Status SessionStatus `gorm:"type:VARCHAR(16)"`
+    Status models.SessionStatus `gorm:"type:VARCHAR(16)"`
     // AgentKind 会话所属 Agent 类型（如 knowledge/rego），记忆归属与检索据此隔离
-    AgentKind AgentKind `gorm:"type:VARCHAR(32);default:knowledge"`
+    AgentKind models.AgentKind `gorm:"type:VARCHAR(32);default:knowledge"`
     // Origin 会话来由：chat（普通助手会话，默认）或 periodic_report（周期报告运行会话）。
     // 内部运行会话不进入 AI 助手会话列表，只在其业务入口（周期报告历史）中查看。
-    Origin SessionOrigin `gorm:"type:VARCHAR(16);not null;default:chat"`
+    Origin models.SessionOrigin `gorm:"type:VARCHAR(16);not null;default:chat"`
     // ReviewValve 会话级审核阀门（each/auto/none），与本会话内 client 工具调用评估出的审核
     // 重要级合成，决定该调用是否需人工审核；空表示按列默认值 each（逐一审核）
-    ReviewValve ReviewValve `gorm:"type:VARCHAR(16);default:each"`
+    ReviewValve models.ReviewValve `gorm:"type:VARCHAR(16);default:each"`
     // Summary 会话滚动摘要，压缩已折叠进其中的历史消息，无摘要时为空
     // （正文含用户原文，经 crypto 序列化器加密落库）
     Summary *serializer.Crypto `gorm:"type:BYTEA;serializer:crypto" crypto:"mode=\"aes-gcm\",offset=12810,length=32"`
@@ -773,7 +475,7 @@ func (m *AgentSession) TableName() string
 TableName 返回 AgentSession 对应的数据库表名。
 
 <a name="AgentSessionCompaction"></a>
-## type [AgentSessionCompaction](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L131-L157>)
+## type [AgentSessionCompaction](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L132-L158>)
 
 AgentSessionCompaction 表示一次滚动摘要推进（静默滚动或压缩）留下的压缩检查点：记录推进后的 上下文起点（UptoSeq）与该时刻的摘要全文（加密落库），与 AgentSession 的 Summary/SummaryUptoSeq 对应，作为回滚时「逐级回退 start bound」的可恢复起点。对应表为 agent\_session\_compactions。
 
@@ -787,8 +489,8 @@ type AgentSessionCompaction struct {
     TenantName string `gorm:"type:VARCHAR(32)"`
     // SessionID 所属会话 ID，会话删除时检查点级联删除（真外键，无哨兵值）
     SessionID uint `gorm:"type:BIGINT"`
-    // UserID 数据属主用户 ID（users.id），用于跨用户隔离
-    UserID uint `gorm:"type:BIGINT;not null"`
+    // UserUnionID 数据属主用户 UnionID（users.union_id），用于跨用户隔离
+    UserUnionID serializer.HexUUID `gorm:"column:user_union_id;type:UUID;not null"`
     // UptoSeq 本次推进后的上下文起点（即当时的 summary_upto_seq 快照），同一会话内随推进单调递增
     UptoSeq uint64 `gorm:"type:BIGINT"`
     // Summary 本次推进后的会话摘要全文（对应 AgentSession.Summary，经 crypto 序列化器加密落库）
@@ -817,7 +519,7 @@ func (m *AgentSessionCompaction) TableName() string
 TableName 返回 AgentSessionCompaction 对应的数据库表名。
 
 <a name="AgentSkill"></a>
-## type [AgentSkill](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L28-L54>)
+## type [AgentSkill](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L29-L55>)
 
 AgentSkill 表示一条 AI 技能定义，记录技能名称、明文描述与加密正文，并提供启停开关。 对应表为 agent\_skills：自定义技能按租户隔离；内置技能固定位于 base.SystemTenant， 正文为空（Content 为 nil），由代码注册表按名提供。
 
@@ -830,7 +532,7 @@ type AgentSkill struct {
     // TenantName 所属租户名称，多租户隔离字段；内置技能固定为 base.SystemTenant
     TenantName string `gorm:"type:VARCHAR(32);index:idx_agent_skills_tenant"`
     // Source 技能来源：custom | builtin，取值见 SkillSource（枚举类 agentSkillSource）
-    Source SkillSource `gorm:"type:VARCHAR(16);not null;default:'custom';index:idx_agent_skills_source"`
+    Source models.SkillSource `gorm:"type:VARCHAR(16);not null;default:'custom';index:idx_agent_skills_source"`
     // Name 技能名称，同一租户内未删除的技能名称唯一；内置技能同时是代码注册表的对齐键
     Name string `gorm:"type:VARCHAR(64)"`
     // Description 技能描述（明文存储），便于在技能列表中识别技能用途
@@ -860,52 +562,8 @@ func (m *AgentSkill) TableName() string
 
 TableName 返回 AgentSkill 对应的数据库表名。
 
-<a name="InteractionKind"></a>
-## type [InteractionKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/agent_interaction.go#L12>)
-
-InteractionKind 是持久化交互（agent\_interactions.kind）的类型标识：审批（approval）、问卷 （questionnaire）与推荐的下一步（next\_steps）。取值与 agent\_interactions.kind 列一致。
-
-```go
-type InteractionKind string
-```
-
-<a name="InteractionKindApproval"></a>持久化交互类型常量。
-
-```go
-const (
-    // InteractionKindApproval 审批：后端 must 级工具调用的待审清单与用户决策
-    InteractionKindApproval InteractionKind = "approval"
-    // InteractionKindQuestionnaire 问卷：ask_user 主动提问的题目与用户作答
-    InteractionKindQuestionnaire InteractionKind = "questionnaire"
-    // InteractionKindNextSteps 推荐的下一步：回答完成后供用户一键发起的可选诉求
-    InteractionKindNextSteps InteractionKind = "next_steps"
-)
-```
-
-<a name="InteractionStatus"></a>
-## type [InteractionStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/agent_interaction.go#L26>)
-
-InteractionStatus 是持久化交互（agent\_interactions.status）的生命周期状态：待处理（pending）、 已作答 / 已决策（answered）与已取消（cancelled）。取值与 agent\_interactions.status 列一致。
-
-```go
-type InteractionStatus string
-```
-
-<a name="InteractionStatusPending"></a>持久化交互状态常量。
-
-```go
-const (
-    // InteractionStatusPending 待处理：交互已渲染，等待用户审批或作答
-    InteractionStatusPending InteractionStatus = "pending"
-    // InteractionStatusAnswered 已作答：用户已提交审批决策或问卷答案
-    InteractionStatusAnswered InteractionStatus = "answered"
-    // InteractionStatusCancelled 已取消：交互随中止 / 回滚 / 抢占而作废
-    InteractionStatusCancelled InteractionStatus = "cancelled"
-)
-```
-
 <a name="KnowledgeChunk"></a>
-## type [KnowledgeChunk](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/document.go#L73-L92>)
+## type [KnowledgeChunk](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/document.go#L75-L94>)
 
 KnowledgeChunk 表示知识文档切分后的一个分块，是 RAG 检索的最小单元： 每个分块携带向量化表示（Embedding）与全文检索表示（Search）， 支持向量相似度检索与关键词检索。标题路径与分块正文经 crypto 序列化器 加密存储（列类型 BYTEA）；Search 为 tsvector，保留明文词元以支撑全文检索。 对应表为 knowledge\_chunks。
 
@@ -941,32 +599,8 @@ func (m *KnowledgeChunk) TableName() string
 
 TableName 返回 KnowledgeChunk 对应的数据库表名。
 
-<a name="KnowledgeDocStatus"></a>
-## type [KnowledgeDocStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L28>)
-
-KnowledgeDocStatus 是知识文档的处理状态标识：文档从导入到可被检索的流转状态。
-
-```go
-type KnowledgeDocStatus string
-```
-
-<a name="KnowledgeDocStatusPending"></a>知识文档处理状态常量。
-
-```go
-const (
-    // KnowledgeDocStatusPending 待处理（已入库，尚未开始解析）
-    KnowledgeDocStatusPending KnowledgeDocStatus = "pending"
-    // KnowledgeDocStatusParsing 解析中
-    KnowledgeDocStatusParsing KnowledgeDocStatus = "parsing"
-    // KnowledgeDocStatusReady 就绪（解析完成，可被检索）
-    KnowledgeDocStatusReady KnowledgeDocStatus = "ready"
-    // KnowledgeDocStatusFailed 解析失败（失败原因见 ParseError）
-    KnowledgeDocStatusFailed KnowledgeDocStatus = "failed"
-)
-```
-
 <a name="KnowledgeDocument"></a>
-## type [KnowledgeDocument](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/document.go#L29-L60>)
+## type [KnowledgeDocument](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/document.go#L31-L62>)
 
 KnowledgeDocument 表示一份上传到知识库的文档，是 RAG 索引的输入单元： 文档按标题层级切分为多个知识分块（KnowledgeChunk），并保存内容摘要 （Hash）以判断已有分块索引是否随内容变更而过期。文档正文经 crypto 序列化器 加密存储（列类型 BYTEA），内容摘要为带密钥的 HMAC\-SHA256，均避免明文落库。 对应表为 knowledge\_documents。
 
@@ -987,7 +621,7 @@ type KnowledgeDocument struct {
     // Hash 文档内容的 HMAC-SHA256 十六进制摘要（带密钥，防离线爆破），经 hash 序列化器封装，用于判断已有分块索引是否过期
     Hash serializer.Hash `json:"hash" gorm:"type:CHAR(64);serializer:hash" hash:"offset=12804,length=32"`
     // Format 文档来源格式，取值来自枚举类 documentFormat；手工录入的文档为 markdown
-    Format string `gorm:"type:VARCHAR(16)"`
+    Format docconv.Format `gorm:"type:VARCHAR(16)"`
     // OriginalName 导入文档的原始文件名，手工录入的文档为空
     OriginalName string `gorm:"type:VARCHAR(256)"`
     // ObjectKey 原件在 S3 中的对象键（经 s3crypto 序列化器封装），手工录入的文档为空
@@ -995,7 +629,7 @@ type KnowledgeDocument struct {
     // SizeBytes 原件字节数，手工录入的文档为 0
     SizeBytes int64 `gorm:"type:BIGINT"`
     // Status 文档处理状态，取值来自枚举类 knowledgeDocStatus
-    Status string `gorm:"type:VARCHAR(16)"`
+    Status models.KnowledgeDocStatus `gorm:"type:VARCHAR(16)"`
     // ParseError 解析失败原因，解析成功或手工录入的文档为空
     ParseError string `gorm:"type:TEXT"`
     // UseCount 该文档的分块被检索命中的次数，默认 0
@@ -1006,7 +640,7 @@ type KnowledgeDocument struct {
 ```
 
 <a name="KnowledgeDocument.ObjectCryptoKey"></a>
-### func \(\*KnowledgeDocument\) [ObjectCryptoKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/document.go#L64>)
+### func \(\*KnowledgeDocument\) [ObjectCryptoKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/document.go#L66>)
 
 ```go
 func (d *KnowledgeDocument) ObjectCryptoKey() ([]byte, error)
@@ -1024,7 +658,7 @@ func (m *KnowledgeDocument) TableName() string
 TableName 返回 KnowledgeDocument 对应的数据库表名。
 
 <a name="LlmBinding"></a>
-## type [LlmBinding](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L87-L96>)
+## type [LlmBinding](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L88-L97>)
 
 LlmBinding 表示一个档位到模型注册表记录的绑定关系，每个槽位至多一条记录 （slot 唯一）。不同槽位允许复用同一条模型记录；被绑定的模型不允许删除 （外键 ON DELETE RESTRICT）。对应表为 llm\_bindings。
 
@@ -1033,7 +667,7 @@ type LlmBinding struct {
     database.BaseModel // 内嵌基础模型，包含 ID、CreatedAt、UpdatedAt 字段（表无 deleted_at 列）
 
     // Slot 档位槽位：flash | standard | advanced | embedding，全局唯一（uq_llm_bindings_slot）
-    Slot Slot `gorm:"type:VARCHAR(16);uniqueIndex:uq_llm_bindings_slot"`
+    Slot models.Slot `gorm:"type:VARCHAR(16);uniqueIndex:uq_llm_bindings_slot"`
     // ModelID 绑定的模型记录 ID（llm_models.id）
     ModelID uint `gorm:"type:BIGINT;index:idx_llm_bindings_model_id"`
     // Model 绑定的模型实体，用于 GORM 关联（foreignKey:ModelID;references:ID；删除受限）
@@ -1051,7 +685,7 @@ func (m *LlmBinding) TableName() string
 TableName 返回 LlmBinding 对应的数据库表名。
 
 <a name="LlmModel"></a>
-## type [LlmModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L28-L74>)
+## type [LlmModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L29-L75>)
 
 LlmModel 表示一个注册到平台的 LLM 模型端点（chat 或 embedding），是 LLM 配置的 唯一事实来源。Name 为全局唯一的本地标识，供档位绑定与运维 识别使用；Kind 区分为对话模型（chat）与向量模型（embedding）。APIKey 以加密形式 落库（crypto serializer，BYTEA 列），明文经 APIKeyData\(\) 获取。对应表为 llm\_models。
 
@@ -1106,7 +740,7 @@ type LlmModel struct {
 ```
 
 <a name="LlmModel.APIKeyData"></a>
-### func \(\*LlmModel\) [APIKeyData](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L77>)
+### func \(\*LlmModel\) [APIKeyData](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L78>)
 
 ```go
 func (l *LlmModel) APIKeyData() []byte
@@ -1135,8 +769,8 @@ type LlmTool struct {
     // Name Agent 面向的工具名，全局唯一（uq_llm_tools_name）
     Name string `gorm:"type:VARCHAR(128);uniqueIndex:uq_llm_tools_name"`
     // Source 工具来源：builtin | mcp，取值见 ToolSource（枚举类 llmToolSource，声明于
-    // internal/models/ai）
-    Source ToolSource `gorm:"type:VARCHAR(16);index:idx_llm_tools_source"`
+    // internal/models/enum.go）
+    Source models.ToolSource `gorm:"type:VARCHAR(16);index:idx_llm_tools_source"`
     // McpServerID 所属 MCP 服务器的 ID（llm_tools.mcp_server_id），可空：source='mcp' 时
     // 非空、source='builtin' 时为空
     McpServerID *uint `gorm:"type:BIGINT;index:idx_llm_tools_mcp_server_id"`
@@ -1162,7 +796,7 @@ func (m *LlmTool) TableName() string
 TableName 返回 LlmTool 对应的数据库表名。
 
 <a name="McpServer"></a>
-## type [McpServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L122-L141>)
+## type [McpServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L123-L141>)
 
 McpServer 表示一个注册到平台的远程 MCP（Model Context Protocol）端点，是 Agent 可调用 的 MCP 工具的来源。Name 为全局唯一的本地标识（uq\_mcp\_servers\_name）。Transport 决定远端 连接方式，首版仅支持远程传输 streamable\_http / sse；Headers 承载 Authorization 等请求 头，是一个 JSON 对象字符串，以加密形式落库（crypto serializer，BYTEA 列），明文经 HeadersData\(\) 获取。本表有意不出现 command / args / env 列——首版不支持 stdio 本地 进程，这是从 schema 层杜绝「管理员配置任意本地命令执行」。对应表为 mcp\_servers，属全局 配置，不按租户隔离。
 
@@ -1172,9 +806,8 @@ type McpServer struct {
 
     // Name MCP 服务器的本地标识，全局唯一（uq_mcp_servers_name）
     Name string `gorm:"type:VARCHAR(64);uniqueIndex:uq_mcp_servers_name"`
-    // Transport 远端传输方式：streamable_http | sse，取值见 mcp.Transport（枚举类 mcpTransport，
-    // 声明于 internal/ai/tools/mcp）
-    Transport string `gorm:"type:VARCHAR(32);index:idx_mcp_servers_transport"`
+    // Transport 远端传输方式：streamable_http | sse，取值见本包 Transport（枚举类 mcpTransport）
+    Transport models.Transport `gorm:"type:VARCHAR(32);index:idx_mcp_servers_transport"`
     // URL MCP 端点的地址（http/https）
     URL string `gorm:"column:url;type:VARCHAR(512)"`
     // Headers 请求头（JSON 对象字符串，承载 Authorization 等凭据），以加密形式持久化
@@ -1207,110 +840,8 @@ func (m *McpServer) TableName() string
 
 TableName 返回 McpServer 对应的数据库表名。
 
-<a name="MemoryKind"></a>
-## type [MemoryKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L180>)
-
-MemoryKind 是长期记忆类别的标识：事实（fact）、偏好（preference）、决策（decision）与产物 （artifact），取值与 agent\_memories.kind 列的取值一致。 类型与取值空间声明在 internal/models/ai，是因为它与 AgentKind 同属「跨层共享的 AI 归属枚举」： 模型层、运行时层、工具层与视图层统一引用这里声明的取值，避免各自就地声明字符串常量。
-
-```go
-type MemoryKind string
-```
-
-<a name="MemoryKindFact"></a>记忆类别常量。
-
-```go
-const (
-    // MemoryKindFact 事实类记忆：客观陈述与结论
-    MemoryKindFact MemoryKind = "fact"
-    // MemoryKindPreference 偏好类记忆：用户的倾向与约定
-    MemoryKindPreference MemoryKind = "preference"
-    // MemoryKindDecision 决策类记忆：已确定的选择与取舍
-    MemoryKindDecision MemoryKind = "decision"
-    // MemoryKindArtifact 产物类记忆：可复用的片段与产出
-    MemoryKindArtifact MemoryKind = "artifact"
-)
-```
-
-<a name="AllMemoryKinds"></a>
-### func [AllMemoryKinds](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L524>)
-
-```go
-func AllMemoryKinds() []MemoryKind
-```
-
-AllMemoryKinds 返回全部记忆类别的副本，声明顺序即枚举类条目顺序与前端展示顺序；供记忆服务、 工具层与视图层复用，调用方修改返回值不影响该取值空间。
-
-<a name="ParseMemoryKind"></a>
-### func [ParseMemoryKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L540>)
-
-```go
-func ParseMemoryKind(raw MemoryKind) (MemoryKind, error)
-```
-
-ParseMemoryKind 解析并校验记忆类别：空串取缺省值 fact；非空但不在取值空间内的取值返回英文 错误；合法取值原样返回。取值清单只在 internal/models/ai 声明，调用方不各自校验并拼错误文案。
-
-<a name="MemoryStatus"></a>
-## type [MemoryStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L196>)
-
-MemoryStatus 是长期记忆状态的标识：生效（active）与归档（archived），取值与 agent\_memories.status 列的取值一致（与会话状态 SessionStatus 是不同概念，勿混用）。
-
-```go
-type MemoryStatus string
-```
-
-<a name="MemoryStatusActive"></a>记忆状态常量。
-
-```go
-const (
-    // MemoryStatusActive 记忆状态：生效（参与检索与注入）
-    MemoryStatusActive MemoryStatus = "active"
-    // MemoryStatusArchived 记忆状态：归档（不参与检索与注入）
-    MemoryStatusArchived MemoryStatus = "archived"
-)
-```
-
-<a name="AllMemoryStatuses"></a>
-### func [AllMemoryStatuses](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L532>)
-
-```go
-func AllMemoryStatuses() []MemoryStatus
-```
-
-AllMemoryStatuses 返回全部记忆状态的副本，声明顺序即枚举类条目顺序与前端展示顺序；供记忆服务 与视图层复用，调用方修改返回值不影响该取值空间。
-
-<a name="ParseMemoryStatus"></a>
-### func [ParseMemoryStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L554>)
-
-```go
-func ParseMemoryStatus(raw MemoryStatus) (MemoryStatus, error)
-```
-
-ParseMemoryStatus 解析并校验记忆状态：空串或不在取值空间内的取值返回英文错误；合法取值原样 返回。状态没有缺省值（写入路径显式使用 active），故空串视为非法。
-
-<a name="MessageRole"></a>
-## type [MessageRole](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L164>)
-
-MessageRole 是 Agent 会话消息角色的标识：用户（user）、助手（assistant）与系统（system）， 取值与 agent\_messages.role 列的取值一致。此处只声明类型与取值常量，不注册枚举类：消息角色 不是前端下拉的枚举类。
-
-```go
-type MessageRole string
-```
-
-<a name="MessageRoleUser"></a>消息角色常量。
-
-```go
-const (
-    // MessageRoleUser 用户消息
-    MessageRoleUser MessageRole = "user"
-    // MessageRoleAssistant 助手消息
-    MessageRoleAssistant MessageRole = "assistant"
-    // MessageRoleSystem 系统消息
-    MessageRoleSystem MessageRole = "system"
-)
-```
-
 <a name="PeriodicReportPlan"></a>
-## type [PeriodicReportPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/periodicreport.go#L38-L65>)
+## type [PeriodicReportPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/periodicreport.go#L24-L51>)
 
 PeriodicReportPlan 表示一个周期性报告计划：按 cron 表达式周期性执行指定技能，携带渲染输入所需的 实参，并按保留天数清理历史报告。对应表为 periodic\_report\_plans。
 
@@ -1334,8 +865,8 @@ type PeriodicReportPlan struct {
     InputValues datatypes.JSON `gorm:"type:JSONB;not null;default:'{}'"`
     // Enabled 计划是否启用，默认 true；停用的计划不再触发
     Enabled bool `gorm:"type:BOOLEAN;default:true"`
-    // UserID 计划属主用户 ID（users.id），用于跨用户隔离
-    UserID uint `gorm:"type:BIGINT;not null"`
+    // UserUnionID 计划属主用户 UnionID（users.union_id），用于跨用户隔离
+    UserUnionID serializer.HexUUID `gorm:"column:user_union_id;type:UUID;not null"`
     // RetentionDays 报告保留天数，默认 90
     RetentionDays int `gorm:"type:INT;not null;default:90"`
     // ExpiresAt 计划失效时间，null 表示长期有效
@@ -1355,7 +886,7 @@ func (m *PeriodicReportPlan) TableName() string
 TableName 返回 PeriodicReportPlan 对应的数据库表名。
 
 <a name="PeriodicReportPlanWatch"></a>
-## type [PeriodicReportPlanWatch](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/periodicreport.go#L105-L114>)
+## type [PeriodicReportPlanWatch](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/periodicreport.go#L91-L100>)
 
 PeriodicReportPlanWatch 表示用户对某个报告计划的关注关系：关注后该用户的报告中心展示该计划的运行 记录。对应表为 periodic\_report\_plan\_watches。
 
@@ -1363,12 +894,12 @@ PeriodicReportPlanWatch 表示用户对某个报告计划的关注关系：关�
 type PeriodicReportPlanWatch struct {
     gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
 
-    // UserID 关注者用户 ID（users.id）
-    UserID uint `gorm:"type:BIGINT;not null;uniqueIndex:uq_periodic_report_plan_watches_user_id_tenant_name_plan_id,where:deleted_at IS NULL"`
+    // UserUnionID 关注者用户 UnionID（users.union_id）
+    UserUnionID serializer.HexUUID `gorm:"column:user_union_id;type:UUID;not null;uniqueIndex:uq_periodic_report_plan_watches_user_union_id_tenant_name_plan_id,where:deleted_at IS NULL"`
     // TenantName 计划所属租户名称，用户隔离维度
-    TenantName string `gorm:"type:VARCHAR(32);not null;uniqueIndex:uq_periodic_report_plan_watches_user_id_tenant_name_plan_id,where:deleted_at IS NULL"`
+    TenantName string `gorm:"type:VARCHAR(32);not null;uniqueIndex:uq_periodic_report_plan_watches_user_union_id_tenant_name_plan_id,where:deleted_at IS NULL"`
     // PlanID 被关注的报告计划 ID
-    PlanID uint `gorm:"type:BIGINT;not null;uniqueIndex:uq_periodic_report_plan_watches_user_id_tenant_name_plan_id,where:deleted_at IS NULL"`
+    PlanID uint `gorm:"type:BIGINT;not null;uniqueIndex:uq_periodic_report_plan_watches_user_union_id_tenant_name_plan_id,where:deleted_at IS NULL"`
 }
 ```
 
@@ -1382,7 +913,7 @@ func (m *PeriodicReportPlanWatch) TableName() string
 TableName 返回 PeriodicReportPlanWatch 对应的数据库表名。
 
 <a name="PeriodicReportRun"></a>
-## type [PeriodicReportRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/periodicreport.go#L69-L95>)
+## type [PeriodicReportRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/periodicreport.go#L55-L81>)
 
 PeriodicReportRun 表示一次报告运行的记录：由计划在 cron 触发点创建，记录触发时间、运行状态与产出 （对象存储键、标题、大小）以及失败原因。对应表为 periodic\_report\_runs。
 
@@ -1397,7 +928,7 @@ type PeriodicReportRun struct {
     // TriggerAt 计划触发时间点；同一计划同一触发点唯一（未删除行范围内）
     TriggerAt time.Time `gorm:"type:TIMESTAMPTZ;not null;uniqueIndex:uq_periodic_report_runs_plan_id_trigger_at,priority:2,where:deleted_at IS NULL"`
     // Status 运行状态，取值来自枚举类 periodicReportRunStatus（running/success/failed）
-    Status PeriodicReportRunStatus `gorm:"type:VARCHAR(16);not null;index:idx_periodic_report_runs_status"`
+    Status models.PeriodicReportRunStatus `gorm:"type:VARCHAR(16);not null;index:idx_periodic_report_runs_status"`
     // ObjectKey 生成的报告在对象存储中的键（经 s3crypto 序列化器封装），无产出时为空
     ObjectKey serializer.S3Crypto `gorm:"type:VARCHAR(512);serializer:s3crypto" s3crypto:"offset=38549,length=32"`
     // Title 生成报告的标题
@@ -1417,7 +948,7 @@ type PeriodicReportRun struct {
 ```
 
 <a name="PeriodicReportRun.ObjectCryptoKey"></a>
-### func \(\*PeriodicReportRun\) [ObjectCryptoKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/periodicreport.go#L99>)
+### func \(\*PeriodicReportRun\) [ObjectCryptoKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/periodicreport.go#L85>)
 
 ```go
 func (r *PeriodicReportRun) ObjectCryptoKey() ([]byte, error)
@@ -1434,92 +965,8 @@ func (m *PeriodicReportRun) TableName() string
 
 TableName 返回 PeriodicReportRun 对应的数据库表名。
 
-<a name="PeriodicReportRunStatus"></a>
-## type [PeriodicReportRunStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/periodicreport.go#L24>)
-
-PeriodicReportRunStatus 是报告运行记录状态的标识：运行中（running）、成功（success）与失败（failed）。 取值与 periodic\_report\_runs.status 列的取值一致，取值空间在包内 init 注册为枚举类 periodicReportRunStatus。
-
-```go
-type PeriodicReportRunStatus string
-```
-
-<a name="PeriodicReportRunStatusRunning"></a>报告运行记录状态常量。
-
-```go
-const (
-    // PeriodicReportRunStatusRunning 运行中：报告任务已触发，正在取数与生成
-    PeriodicReportRunStatusRunning PeriodicReportRunStatus = "running"
-    // PeriodicReportRunStatusSuccess 成功：报告已生成并落对象存储
-    PeriodicReportRunStatusSuccess PeriodicReportRunStatus = "success"
-    // PeriodicReportRunStatusFailed 失败：报告生成失败，失败原因见 PeriodicReportRun.Error
-    PeriodicReportRunStatusFailed PeriodicReportRunStatus = "failed"
-)
-```
-
-<a name="ReviewValve"></a>
-## type [ReviewValve](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/valve.go#L10>)
-
-ReviewValve 是 Agent 会话的审核阀门标识：会话级持久化的三档开关，取值 each / auto / none， 依次对应「逐一审核 / 自动审核 / 无需审核」，与 agent\_sessions.review\_valve 列的取值一致。 阀门与该会话内 client 工具调用的审核重要级合成后决定调用是否需人工审核。
-
-```go
-type ReviewValve string
-```
-
-<a name="ReviewValveEach"></a>审核阀门常量。
-
-```go
-const (
-    // ReviewValveEach 逐一审核：本会话内任何重要级的调用均需人工审核
-    ReviewValveEach ReviewValve = "each"
-    // ReviewValveAuto 自动审核：仅 must / suggest 重要级的调用需人工审核，其余自动执行
-    ReviewValveAuto ReviewValve = "auto"
-    // ReviewValveNone 无需审核：仅 must 重要级的调用需人工审核，其余自动执行
-    ReviewValveNone ReviewValve = "none"
-)
-```
-
-<a name="SessionOrigin"></a>
-## type [SessionOrigin](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L151>)
-
-SessionOrigin 是 Agent 会话来由的标识：普通助手会话（chat）与内部运行会话（periodic\_report）， 取值与 agent\_sessions.origin 列的取值一致。内部运行会话只在创建它的业务入口（如周期性报告的 历史报告）中查看，不出现在 AI 助手会话列表。此处只声明类型与取值常量，不注册枚举类。
-
-```go
-type SessionOrigin string
-```
-
-<a name="SessionOriginChat"></a>会话来由常量。
-
-```go
-const (
-    // SessionOriginChat 普通助手会话：用户在 AI 助手中创建并展示在会话列表中
-    SessionOriginChat SessionOrigin = "chat"
-    // SessionOriginPeriodicReport 周期报告运行会话：每次运行独立创建，不在助手会话列表中展示
-    SessionOriginPeriodicReport SessionOrigin = "periodic_report"
-)
-```
-
-<a name="SessionStatus"></a>
-## type [SessionStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L138>)
-
-SessionStatus 是 Agent 会话状态的标识：活跃（active）与归档（archived），取值与 agent\_sessions.status 列的取值一致（与长期记忆状态 MemoryStatus 是不同概念，勿混用）。 此处只声明类型与取值常量，不注册枚举类：会话状态不是前端下拉的枚举类。
-
-```go
-type SessionStatus string
-```
-
-<a name="SessionStatusActive"></a>会话状态常量。
-
-```go
-const (
-    // SessionStatusActive 会话状态：活跃（默认）
-    SessionStatusActive SessionStatus = "active"
-    // SessionStatusArchived 会话状态：归档（不再展示/参与上下文）
-    SessionStatusArchived SessionStatus = "archived"
-)
-```
-
 <a name="SkillInputField"></a>
-## type [SkillInputField](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L58-L67>)
+## type [SkillInputField](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L59-L68>)
 
 SkillInputField 表示技能的一个输入字段的结构化描述：由用户填写，是报告计划渲染输入表单的 JSON 协议载体（技能行 input\_fields 列的 JSON 形状）。
 
@@ -1528,7 +975,7 @@ type SkillInputField struct {
     // Name 字段名称，作为报告计划 inputValues 中的键
     Name string `json:"name"`
     // Type 字段类型，取值见 SkillInputFieldType
-    Type SkillInputFieldType `json:"type"`
+    Type models.SkillInputFieldType `json:"type"`
     // Required 该字段是否必填
     Required bool `json:"required"`
     // Description 字段用途说明，可为空
@@ -1537,7 +984,7 @@ type SkillInputField struct {
 ```
 
 <a name="ParseSkillInputFields"></a>
-### func [ParseSkillInputFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L71>)
+### func [ParseSkillInputFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L72>)
 
 ```go
 func ParseSkillInputFields(raw datatypes.JSON) ([]SkillInputField, error)
@@ -1545,43 +992,8 @@ func ParseSkillInputFields(raw datatypes.JSON) ([]SkillInputField, error)
 
 ParseSkillInputFields 把技能行 input\_fields 列的 JSON 解码为输入字段列表：空值（nil 或空串） 与 JSON null 返回空切片，非法 JSON 或无法映射的形状返回英文错误。
 
-<a name="SkillInputFieldType"></a>
-## type [SkillInputFieldType](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L102>)
-
-SkillInputFieldType 是技能输入字段的类型标识：由用户填写，决定报告计划输入表单的控件 形态与计划 inputValues 中允许承载的 JSON 值类型。取值集合由 skillInputFieldType 枚举类统一注册，请求与运行期命令边界均以 enum 规则校验。
-
-```go
-type SkillInputFieldType string
-```
-
-<a name="SkillInputFieldTypeString"></a>技能输入字段类型常量。
-
-```go
-const (
-    // SkillInputFieldTypeString 文本类型，承载 JSON 字符串
-    SkillInputFieldTypeString SkillInputFieldType = "string"
-    // SkillInputFieldTypeNumber 数字类型，承载 JSON 数字
-    SkillInputFieldTypeNumber SkillInputFieldType = "number"
-    // SkillInputFieldTypeBoolean 布尔类型，承载 JSON 布尔
-    SkillInputFieldTypeBoolean SkillInputFieldType = "boolean"
-    // SkillInputFieldTypeEnum 枚举类型，承载 JSON 字符串
-    SkillInputFieldTypeEnum SkillInputFieldType = "enum"
-    // SkillInputFieldTypeDate 日期类型，承载 JSON 字符串；name=nowTime 的字段必须使用该类型
-    SkillInputFieldTypeDate SkillInputFieldType = "date"
-)
-```
-
-<a name="AllSkillInputFieldTypes"></a>
-### func [AllSkillInputFieldTypes](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L129>)
-
-```go
-func AllSkillInputFieldTypes() []SkillInputFieldType
-```
-
-AllSkillInputFieldTypes 返回全部输入字段类型的副本，声明顺序即前端编辑器中的展示顺序；供边界校验与 测试遍历使用，调用方修改返回值不影响该取值空间。
-
 <a name="SkillPeriodicWindow"></a>
-## type [SkillPeriodicWindow](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L197-L202>)
+## type [SkillPeriodicWindow](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L146-L151>)
 
 SkillPeriodicWindow 表示周期技能从固定参数解析出的时间窗口：TimeOffset 是相对 nowTime 的偏移 （可为负），TimeWindow 是窗口长度（必须大于 0）。
 
@@ -1595,7 +1007,7 @@ type SkillPeriodicWindow struct {
 ```
 
 <a name="ParsePeriodicWindowFromFields"></a>
-### func [ParsePeriodicWindowFromFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L240>)
+### func [ParsePeriodicWindowFromFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L189>)
 
 ```go
 func ParsePeriodicWindowFromFields(fields map[string]json.RawMessage) (SkillPeriodicWindow, error)
@@ -1604,103 +1016,10 @@ func ParsePeriodicWindowFromFields(fields map[string]json.RawMessage) (SkillPeri
 ParsePeriodicWindowFromFields 从已解码的固定参数映射解析周期时间窗口：把映射转换为 skillPeriodicWindowFields 结构体后交由全局 validator 校验（required / gt=0），校验通过再转回 SkillPeriodicWindow，供创建 / 更新校验与运行期直接复用 map。
 
 <a name="ParseSkillPeriodicWindow"></a>
-### func [ParseSkillPeriodicWindow](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L229>)
+### func [ParseSkillPeriodicWindow](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L178>)
 
 ```go
 func ParseSkillPeriodicWindow(raw datatypes.JSON) (SkillPeriodicWindow, error)
 ```
 
 ParseSkillPeriodicWindow 从技能行 fixed\_fields 列的 JSON 解析周期时间窗口：要求存在 timeOffset 与 timeWindow，且两者均可被 serializer.DurationMS 解析，timeWindow 须大于 0；缺失、类型错误 或解析失败返回英文错误。
-
-<a name="SkillSource"></a>
-## type [SkillSource](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L220>)
-
-SkillSource 是技能来源的取值类型（agent\_skills.source 与视图层 source 字段）。
-
-```go
-type SkillSource string
-```
-
-<a name="SkillSourceCustom"></a>技能来源常量。
-
-```go
-const (
-    // SkillSourceCustom 自定义技能：由用户在租户内维护，正文加密落库
-    SkillSourceCustom SkillSource = "custom"
-    // SkillSourceBuiltin 内置技能：由代码注册表声明、fixture 注入注册行，正文由代码按名提供
-    SkillSourceBuiltin SkillSource = "builtin"
-)
-```
-
-<a name="Slot"></a>
-## type [Slot](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L232>)
-
-Slot 是模型档位槽位标识：flash（轻量）、standard（标准）、advanced（增强）三档对话模型 与 embedding（向量化）一个固定槽位。与 llm\_bindings.slot 列的取值一致。
-
-```go
-type Slot string
-```
-
-<a name="SlotFlash"></a>档位常量。
-
-```go
-const (
-    // SlotFlash 轻量档：低时延、低成本的对话档位
-    SlotFlash Slot = "flash"
-    // SlotStandard 标准档：日常问答的默认对话档位
-    SlotStandard Slot = "standard"
-    // SlotAdvanced 增强档：复杂推理与长输出的对话档位
-    SlotAdvanced Slot = "advanced"
-    // SlotEmbedding 向量化档位：知识库索引与向量检索使用
-    SlotEmbedding Slot = "embedding"
-)
-```
-
-<a name="ParseChatSlot"></a>
-### func [ParseChatSlot](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L309>)
-
-```go
-func ParseChatSlot(value Slot) (Slot, bool)
-```
-
-ParseChatSlot 解析并校验对话档位取值（忽略首尾空白；不区分大小写）： 仅 flash / standard / advanced 合法，embedding 或未知取值返回 ok=false。
-
-<a name="ParseSlot"></a>
-### func [ParseSlot](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L252>)
-
-```go
-func ParseSlot(value Slot) (Slot, error)
-```
-
-ParseSlot 解析并校验档位取值（忽略首尾空白；不区分大小写）：四个固定档位均为合法取值， 其余取值返回英文错误。档位清单与取值规范化只在本包声明，调用方不各自校验并拼错误文案。
-
-<a name="ResolveSlot"></a>
-### func [ResolveSlot](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L331>)
-
-```go
-func ResolveSlot(requested, declared, fallback Slot) (Slot, error)
-```
-
-ResolveSlot 按「显式指定 → 调用点声明 → 注册表默认」的优先级解析本次调用使用的对话档位： requested 为调用方显式指定（如请求体字段），declared 为调用点声明的建议档位（如视图层 按业务场景推荐），fallback 为参数注册表 agent.defaultSlot 的默认档位。三者按序取第一个 非空值；任一非空取值不合法（embedding 或未知档位）或全部为空时返回英文错误。
-
-<a name="ToolSource"></a>
-## type [ToolSource](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/enum.go#L207>)
-
-ToolSource 是工具来源的取值类型（llm\_tools.source 与视图层 source 字段）。
-
-```go
-type ToolSource string
-```
-
-<a name="ToolSourceBuiltin"></a>工具来源常量。
-
-```go
-const (
-    // ToolSourceBuiltin 内置工具：由代码内实现注册表声明，生命周期由代码掌握
-    ToolSourceBuiltin ToolSource = "builtin"
-    // ToolSourceMCP MCP 工具：由所属 MCP 服务器同步而来的远端工具
-    ToolSourceMCP ToolSource = "mcp"
-    // ToolSourceClient 客户端工具：由前端在用户凭据下执行，后端只下发请求描述符并等待审批结果
-    ToolSourceClient ToolSource = "client"
-)
-```

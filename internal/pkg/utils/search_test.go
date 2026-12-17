@@ -1466,7 +1466,7 @@ func TestBuildSearchProjection(t *testing.T) {
 			var rows []testProjectionModel
 			So(q.Find(&rows).Error, ShouldBeNil)
 			sql := strings.ReplaceAll(q.Statement.SQL.String(), "`", "")
-			So(sql, ShouldContainSubstring, "SELECT *, COUNT(*) OVER() AS total")
+			So(sql, ShouldContainSubstring, "SELECT *,COUNT(*) OVER() AS total")
 		})
 	})
 }

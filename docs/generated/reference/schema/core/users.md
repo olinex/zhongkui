@@ -16,11 +16,10 @@ User 表示系统用户实体
 
 | 列 | 类型 | 可空 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
-| id | uint | 否 | - | 主键 |
-| created_at | time.Time | 是 | - | 创建时间 |
-| updated_at | time.Time | 是 | - | 更新时间 |
-| deleted_at | *time.Time | 是 | - | 软删除时间 |
-| union_id | UUID | 是 | - | UnionID 是用户的全局唯一标识符 使用 HexUUID 类型存储，确保在整个系统中的唯一性 |
+| created_at | TIMESTAMPTZ | 是 | - | CreatedAt 是用户的创建时间，由 GORM 在创建时自动写入 |
+| updated_at | TIMESTAMPTZ | 是 | - | UpdatedAt 是用户的最后更新时间，由 GORM 在每次更新时自动写入 |
+| deleted_at | TIMESTAMPTZ | 是 | - | DeletedAt 是用户的软删除时间，非空表示已删除；软删除行不参与常规查询 |
+| union_id | UUID | 是 | - | UnionID 是用户的全局唯一标识符，同时是 users 表主键与全部用户外键的引用目标 使用 HexUUID 类型存储，确保在整个系统中的唯一性 |
 | owner_tenant | VARCHAR(64) | 是 | - | OwnerTenant 是账号归属租户 system 表示平台账号，租户表示由该租户管理的账号；账号归属与成员关系相互独立 |
 | nickle_name | VARCHAR(64) | 是 | - | NickleName 是用户的昵称 用于显示和个性化标识，长度限制为 64 个字符 |
 | username | VARCHAR(64) | 是 | - | Username 是用户的登录用户名 必须唯一，用于用户登录认证，长度限制为 64 个字符 |
@@ -36,9 +35,10 @@ User 表示系统用户实体
 
 ## 索引与外键
 
-- 主键：`id`
+- 主键：`union_id`
 - 唯一索引：`username`
 - 唯一索引：`email`
+- 普通索引：`deleted_at`
 - 普通索引：`owner_tenant`
 
 ## 相关参考

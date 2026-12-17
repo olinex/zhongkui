@@ -11,7 +11,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/models/tag"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
-	"zhongkuisec.com/zhongkui/internal/pkg/testdb"
+	"zhongkuisec.com/zhongkui/internal/tooling/testdb"
 )
 
 // insertTransport 在 raw 库落一条带 API 归属的 http_transports 明细行。

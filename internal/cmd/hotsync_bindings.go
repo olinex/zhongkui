@@ -5,12 +5,12 @@ import (
 	"time"
 
 	// 项目内部
-	"zhongkuisec.com/zhongkui/internal/ai"
-	"zhongkuisec.com/zhongkui/internal/apitree/recognizer"
-	"zhongkuisec.com/zhongkui/internal/datasource"
+	"zhongkuisec.com/zhongkui/internal/domain/ai"
+	"zhongkuisec.com/zhongkui/internal/domain/apitree/recognizer"
+	"zhongkuisec.com/zhongkui/internal/domain/datasource"
+	"zhongkuisec.com/zhongkui/internal/domain/rbac"
+	"zhongkuisec.com/zhongkui/internal/domain/tagengine"
 	"zhongkuisec.com/zhongkui/internal/pkg/hotsync"
-	"zhongkuisec.com/zhongkui/internal/rbac"
-	"zhongkuisec.com/zhongkui/internal/tagengine"
 )
 
 // 本文件是「进程 → 配置域订阅关系」的唯一声明点：入口（web / worker）只负责解析依赖、

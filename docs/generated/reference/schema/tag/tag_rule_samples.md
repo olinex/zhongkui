@@ -24,7 +24,7 @@ TagRuleSample 表示标签识别规则的验证样例数据。
 | updated_at | time.Time | 是 | - | 更新时间 |
 | tenant | core.Tenant | 是 | - | Tenant 所属租户的关联模型，用于多租户隔离 |
 | tenant_name | VARCHAR(32) | 是 | - | TenantName 所属租户名称，同一租户内按 (模型, 名称) 唯一 |
-| model | VARCHAR(255) | 是 | - | Model 目标模型类型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport） |
+| model | VARCHAR(255) | 是 | - | Model 可打标模型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）， 取值来自 models.TaggableModelKey 子集 |
 | name | VARCHAR(128) | 是 | - | Name 样例名称，同一租户同一模型内唯一 |
 | input | JSONB | 是 | - | Input 样例输入文档（目标模型实例的 JSON 序列化） |
 | description | VARCHAR(512) | 是 | - | Description 样例说明 |

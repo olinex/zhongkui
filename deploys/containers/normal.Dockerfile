@@ -186,8 +186,8 @@ ENV CGO_ENABLED=1 \
 RUN set -eux; \
     make version-env VERSION="${VERSION}" COMMIT="${COMMIT}" BUILDER="${BUILDER}"; \
     . ./dist/build.env; \
-    test -f internal/docs/ragdata/snapshot.json || { \
-      echo "缺少 RAG 知识快照 internal/docs/ragdata/snapshot.json，请先 make rag-snapshot 后提交" >&2; \
+    test -f internal/tooling/docs/ragdata/snapshot.json || { \
+      echo "缺少 RAG 知识快照 internal/tooling/docs/ragdata/snapshot.json，请先 make rag-snapshot 后提交" >&2; \
       exit 1; \
     }; \
     cc=""; \

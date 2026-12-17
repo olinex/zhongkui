@@ -2,7 +2,7 @@ package utils
 
 // 本文件承载三个与业务无关的数据类纯计算能力：ProcessJSON（JSON 校验 / 格式化 / 压缩 / 路径查询）、
 // ParseCSV（CSV 文本解析）与 ParseURL（URL 拆解）。它们不依赖 eino 等上层组件，只依赖标准库；
-// internal/ai/tools 中的同名工具由此处的导出函数驱动，仅负责入参 JSON 解析与结果序列化。
+// internal/domain/ai/tools 中的同名工具由此处的导出函数驱动，仅负责入参 JSON 解析与结果序列化。
 //
 // 错误信息一律为英文、描述性、不带工具名前缀（工具名前缀由适配器补齐）。
 

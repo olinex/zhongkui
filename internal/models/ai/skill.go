@@ -2,7 +2,7 @@
 // 正文经 crypto 序列化器加密存储（列类型 BYTEA），避免明文落库；同一租户内未删除的技能
 // 名称唯一。技能分两类来源共用同一张表：租户级自定义技能由用户维护、正文必填；代码声明的
 // 内置技能固定落在 base.SystemTenant 租户，注册信息（名称 / 明文描述 / 启停）由 fixture
-// 注入，正文为空、由 internal/ai/skill 的代码注册表按名提供，跨租户恒可用。
+// 注入，正文为空、由 internal/domain/ai/skill 的代码注册表按名提供，跨租户恒可用。
 package ai
 
 import (
@@ -16,6 +16,7 @@ import (
 	"gorm.io/gorm"
 
 	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/models"
 	coremodel "zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
@@ -33,7 +34,7 @@ type AgentSkill struct {
 	// TenantName 所属租户名称，多租户隔离字段；内置技能固定为 base.SystemTenant
 	TenantName string `gorm:"type:VARCHAR(32);index:idx_agent_skills_tenant"`
 	// Source 技能来源：custom | builtin，取值见 SkillSource（枚举类 agentSkillSource）
-	Source SkillSource `gorm:"type:VARCHAR(16);not null;default:'custom';index:idx_agent_skills_source"`
+	Source models.SkillSource `gorm:"type:VARCHAR(16);not null;default:'custom';index:idx_agent_skills_source"`
 	// Name 技能名称，同一租户内未删除的技能名称唯一；内置技能同时是代码注册表的对齐键
 	Name string `gorm:"type:VARCHAR(64)"`
 	// Description 技能描述（明文存储），便于在技能列表中识别技能用途
@@ -59,7 +60,7 @@ type SkillInputField struct {
 	// Name 字段名称，作为报告计划 inputValues 中的键
 	Name string `json:"name"`
 	// Type 字段类型，取值见 SkillInputFieldType
-	Type SkillInputFieldType `json:"type"`
+	Type models.SkillInputFieldType `json:"type"`
 	// Required 该字段是否必填
 	Required bool `json:"required"`
 	// Description 字段用途说明，可为空
@@ -94,58 +95,6 @@ func SkillInputFieldsJSON(fields []SkillInputField) (datatypes.JSON, error) {
 		return nil, errors.WithStack(err)
 	}
 	return datatypes.JSON(raw), nil
-}
-
-// SkillInputFieldType 是技能输入字段的类型标识：由用户填写，决定报告计划输入表单的控件
-// 形态与计划 inputValues 中允许承载的 JSON 值类型。取值集合由 skillInputFieldType
-// 枚举类统一注册，请求与运行期命令边界均以 enum 规则校验。
-type SkillInputFieldType string
-
-// 技能输入字段类型常量。
-const (
-	// SkillInputFieldTypeString 文本类型，承载 JSON 字符串
-	SkillInputFieldTypeString SkillInputFieldType = "string"
-	// SkillInputFieldTypeNumber 数字类型，承载 JSON 数字
-	SkillInputFieldTypeNumber SkillInputFieldType = "number"
-	// SkillInputFieldTypeBoolean 布尔类型，承载 JSON 布尔
-	SkillInputFieldTypeBoolean SkillInputFieldType = "boolean"
-	// SkillInputFieldTypeEnum 枚举类型，承载 JSON 字符串
-	SkillInputFieldTypeEnum SkillInputFieldType = "enum"
-	// SkillInputFieldTypeDate 日期类型，承载 JSON 字符串；name=nowTime 的字段必须使用该类型
-	SkillInputFieldTypeDate SkillInputFieldType = "date"
-)
-
-// allSkillInputFieldTypes 是输入字段类型的取值空间，声明顺序即前端编辑器中的展示顺序。
-var allSkillInputFieldTypes = []SkillInputFieldType{
-	SkillInputFieldTypeDate,
-	SkillInputFieldTypeNumber,
-	SkillInputFieldTypeString,
-	SkillInputFieldTypeEnum,
-	SkillInputFieldTypeBoolean,
-}
-
-// AllSkillInputFieldTypes 返回全部输入字段类型的副本，声明顺序即前端编辑器中的展示顺序；供边界校验与
-// 测试遍历使用，调用方修改返回值不影响该取值空间。
-func AllSkillInputFieldTypes() []SkillInputFieldType {
-	types := make([]SkillInputFieldType, len(allSkillInputFieldTypes))
-	copy(types, allSkillInputFieldTypes)
-	return types
-}
-
-// expectedJSONKind 返回该输入字段类型在计划 inputValues 中要求承载的 JSON 值类型；未知类型
-// 返回 ok=false。date / enum 本质是字符串（其取值语义由前端控件约束），故与 string 同属
-// JSON 字符串。
-func (t SkillInputFieldType) expectedJSONKind() (validator.JSONKind, bool) {
-	switch t {
-	case SkillInputFieldTypeNumber:
-		return validator.JSONKindNumber, true
-	case SkillInputFieldTypeBoolean:
-		return validator.JSONKindBoolean, true
-	case SkillInputFieldTypeString, SkillInputFieldTypeEnum, SkillInputFieldTypeDate:
-		return validator.JSONKindString, true
-	default:
-		return "", false
-	}
 }
 
 // 技能输入字段与固定参数的约定键：nowTime 是运行时注入的输入字段名（其类型必须为 date）；
@@ -294,15 +243,15 @@ func ValidateSkillPeriodicInputFields(periodic bool, fields []SkillInputField) e
 		if field.Name != SkillInputFieldNameNowTime {
 			continue
 		}
-		if field.Type != SkillInputFieldTypeDate {
+		if field.Type != models.SkillInputFieldTypeDate {
 			return errors.Newf("agent skill periodic input field %q must have type %q, got %q",
-				field.Name, SkillInputFieldTypeDate, field.Type)
+				field.Name, models.SkillInputFieldTypeDate, field.Type)
 		}
 		count++
 	}
 	if count != 1 {
 		return errors.Newf("agent skill periodic skills require exactly one %q input field of type %q, got %d",
-			SkillInputFieldNameNowTime, SkillInputFieldTypeDate, count)
+			SkillInputFieldNameNowTime, models.SkillInputFieldTypeDate, count)
 	}
 	return nil
 }
@@ -310,8 +259,8 @@ func ValidateSkillPeriodicInputFields(periodic bool, fields []SkillInputField) e
 // InputFieldAcceptsJSON 判断原始 JSON 值是否符合技能输入字段类型：类型不在取值空间或 JSON
 // 非法时返回 false；number / boolean 分别要求 JSON 数字 / 布尔，string / enum / date 均要求
 // JSON 字符串。
-func InputFieldAcceptsJSON(fieldType SkillInputFieldType, raw json.RawMessage) bool {
-	want, ok := fieldType.expectedJSONKind()
+func InputFieldAcceptsJSON(fieldType models.SkillInputFieldType, raw json.RawMessage) bool {
+	want, ok := fieldType.ExpectedJSONKind()
 	if !ok {
 		return false
 	}

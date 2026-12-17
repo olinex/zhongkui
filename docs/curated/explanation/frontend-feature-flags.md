@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/manager/features/features.go`
+> 依据：`internal/domain/features/features.go`
 
 zhongkui 的某些能力依赖运行期条件才能启用（如 AI 助手需要先注册 LLM 模型并绑定档位、密码重置依赖系统 SMTP）。这些能力由后端的**功能注册表**统一裁决可用性，前端据此决定入口呈现。本文解释这套开关从后端流到 UI 的完整链路，以及为什么「不可用」也要展示出来。
 
@@ -12,7 +12,7 @@ zhongkui 的某些能力依赖运行期条件才能启用（如 AI 助手需要�
 
 ## 数据来源：后端功能注册表
 
-- 后端在 `internal/manager/features` 注册功能键，经 `GET /api/v1/features/list` 下发，每项含 `key` / `enabled` / `reason`（不可用原因，按请求语言本地化）。
+- 后端在 `internal/domain/features` 注册功能键，经 `GET /api/v1/features/list` 下发，每项含 `key` / `enabled` / `reason`（不可用原因，按请求语言本地化）。
 - 前端接口封装在 `web/src/apis/features.ts`（`featuresListGet`），类型 `FeatureOut` 定义在 `web/src/apis/@types/features.ts`。
 - `web/src/stores/features.ts` 是前端唯一访问点：
   - `FEATURE_AI`（`"ai"`）、`FEATURE_PASSWORD_RESET`（`"passwordReset"`）等**功能键常量**，与后端 `features.Key` 保持一致；前端只用常量引用，**不自行推断可用性、不自造原因文案**。
@@ -61,6 +61,6 @@ zhongkui 的某些能力依赖运行期条件才能启用（如 AI 助手需要�
 
 - **唯一隐藏例外**：没有对应页面、无法跳转的非导航入口仍按开关隐藏——如登录页「忘记密码」链接（受 `FEATURE_PASSWORD_RESET` 控制）。展示置灰却无处可去没有意义。
 - **首页快速开始选择器**（`web/src/pages/[language]/index.vue`）仍按功能开关**过滤**链接卡片（卡片本身不带可用性标识）；点击后同样由路由守卫引导到说明页。
-- 新增一项功能开关时，需同时在后端 `internal/manager/features` 注册、在前端 `navigation.ts` 对应分组 / 子项声明 `feature`，有页面级开通入口时声明 `activationRoute`。
+- 新增一项功能开关时，需同时在后端 `internal/domain/features` 注册、在前端 `navigation.ts` 对应分组 / 子项声明 `feature`，有页面级开通入口时声明 `activationRoute`。
 
 设计意图可以概括为一句话：**功能不支持也应展示而非隐藏**——让用户看得见能力、知道原因、找得到开通入口，而不是面对一个「凭空消失」的功能。

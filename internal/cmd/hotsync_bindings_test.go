@@ -10,13 +10,13 @@ import (
 	. "github.com/smartystreets/goconvey/convey"
 
 	// 项目内部
-	"zhongkuisec.com/zhongkui/internal/ai"
-	"zhongkuisec.com/zhongkui/internal/apitree/recognizer"
-	"zhongkuisec.com/zhongkui/internal/datasource"
+	"zhongkuisec.com/zhongkui/internal/domain/ai"
+	"zhongkuisec.com/zhongkui/internal/domain/apitree/recognizer"
+	"zhongkuisec.com/zhongkui/internal/domain/datasource"
+	"zhongkuisec.com/zhongkui/internal/domain/rbac"
+	"zhongkuisec.com/zhongkui/internal/domain/tagengine"
 	"zhongkuisec.com/zhongkui/internal/pkg/hotsync"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
-	"zhongkuisec.com/zhongkui/internal/rbac"
-	"zhongkuisec.com/zhongkui/internal/tagengine"
 )
 
 // bindingScopes 用总线收集绑定集合声明的 scope 名称（升序），作为订阅矩阵的守卫断言。

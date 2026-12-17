@@ -8,7 +8,7 @@
 #   docker compose ps
 #
 # 可选：
-#   docker compose --profile otel up -d    # 启动内置 OTel Collector（配合 .env 中 OTEL_ENABLED=true）
+#   docker compose --profile otel up -d    # 启动内置 OTel Collector（配合 .env 中 OTEL_EXPORT_EXTERNAL=true）
 #   docker compose --profile capture up -d # 启动采集端（仅 Linux，主机网络 + 抓包权限）
 
 name: zhongkui
@@ -28,8 +28,7 @@ x-zhongkui-env: &zhongkui-env
   ZKI_S3_BUCKET: "capture"
   ZKI_S3_USESSL: "false"
   ZKI_API_SECURE_CORS_ALLOWORIGINS: "http://localhost"
-  # OpenTelemetry（独立于 ZKI_*，默认关闭）
-  OTEL_ENABLED: "${OTEL_ENABLED:-false}"
+  # OpenTelemetry（独立于 ZKI_*）：内置指标落库恒开启，外部导出默认关闭
   OTEL_PROVIDER: "otlp"
   OTEL_OTLP_PROTOCOL: "grpc"
   OTEL_EXPORTER_OTLP_ENDPOINT: "${OTEL_COLLECTOR_ENDPOINT:-http://otel-collector:4317}"
@@ -39,6 +38,9 @@ x-zhongkui-env: &zhongkui-env
   OTEL_SAMPLER_RATIO: "1.0"
   OTEL_TAIL_ON_ERROR: "true"
   OTEL_RESOURCE_ATTRIBUTES: "service.namespace=zhongkui"
+  # 内置指标落库周期；外部导出（OTLP / stdout）默认关闭，仅保留内置落库即为「仅自包含」形态。
+  OTEL_INTERNAL_INTERVAL: "${OTEL_INTERNAL_INTERVAL:-60s}"
+  OTEL_EXPORT_EXTERNAL: "${OTEL_EXPORT_EXTERNAL:-false}"
 
 x-zhongkui-volumes: &zhongkui-volumes
   - ./config.toml:/app/config.toml:ro
@@ -211,7 +213,6 @@ services:
     command: ["migrate", "up", "--config", "/app/config.toml"]
     environment:
       <<: *zhongkui-env
-      OTEL_ENABLED: "false"
     restart: "no"
     healthcheck:
       disable: true

@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/ai`、`internal/manager/views/ai`
+> 依据：`internal/domain/ai`、`internal/adapter/http/views/ai`
 
 面向：刚接触本项目、或第一次维护 AI 助手功能的研发同学。
 > 目标：读完之后，你能回答这三个问题——**一轮对话的数据存在哪、怎么流动、我改代码时不能破坏什么**。
@@ -151,8 +151,8 @@ message: <assistantMessageID>
 | 层 | 位置 | 负责什么 | 不负责什么 |
 | --- | --- | --- | --- |
 | 前端 | `web/src` | 渲染 内容块、发起请求、消费事件、回传动作 | 不判断业务是否允许、不决定用哪个模型 |
-| 视图层（HTTP） | `internal/manager/views/ai` | 校验身份/租户/会话归属、做状态守卫、把请求翻译成领域调用、把领域事件流透传为 SSE | 不写 Agent 逻辑、不直接拼 SQL |
-| 领域层（运行时） | `internal/ai` | 装配模型和工具、ADK Agent 执行、TurnLoop 驱动回合、领域事件投影、检索、压缩、记忆 | 不关心 HTTP 长什么样 |
+| 视图层（HTTP） | `internal/adapter/http/views/ai` | 校验身份/租户/会话归属、做状态守卫、把请求翻译成领域调用、把领域事件流透传为 SSE | 不写 Agent 逻辑、不直接拼 SQL |
+| 领域层（运行时） | `internal/domain/ai` | 装配模型和工具、ADK Agent 执行、TurnLoop 驱动回合、领域事件投影、检索、压缩、记忆 | 不关心 HTTP 长什么样 |
 | 基础设施 | PostgreSQL + pgvector、模型端点、远程 MCP | 存数据、跑模型、提供外部工具 | — |
 
 ### 3.2 抽象设计关系图
@@ -208,19 +208,19 @@ flowchart TB
 
 | 想看什么 | 去这些文件 |
 | --- | --- |
-| 一轮对话怎么驱动、抢占/中止/续跑 | `internal/ai/turns/manager.go`、`internal/ai/turns/loop.go` |
+| 一轮对话怎么驱动、抢占/中止/续跑 | `internal/domain/ai/turns/manager.go`、`internal/domain/ai/turns/loop.go` |
 | ADK Agent 怎么建、工具循环怎么转 | `agentkit/agent.go`、`agentkit/middleware_*.go` |
 | client 工具（审批 / 问卷 / 内部接口）怎么挂起恢复 | `agentkit/client_tools.go`、`agentkit/api_invoke.go` |
-|领域事件怎么投影、历史怎么重建 | `internal/ai/assistant/`（`types.go` / `events.go` / `blocks.go`）、`internal/ai/turns/assistant_stream.go`、`assistant_render.go` |
+|领域事件怎么投影、历史怎么重建 | `internal/domain/ai/assistant/`（`types.go` / `events.go` / `blocks.go`）、`internal/domain/ai/turns/assistant_stream.go`、`assistant_render.go` |
 | checkpoint 怎么存取 | `agentkit/checkpoint.go` |
-| 会话、原生消息、交互、压缩检查点怎么存 | `internal/ai/session/`（`store.go` / `native.go` / `interactions.go` / `summary.go`） |
-| 交互状态怎么算、能不能操作 | `internal/ai/interaction/interaction.go` |
-| 工具怎么装配（内置/MCP/client） | `internal/ai/llmconfig/tools.go`、`internal/ai/tools/`、`internal/ai/tools/mcp/` |
-| 工具清单、提示词参数 | `internal/ai/config/params.go`、`internal/ai/config/tool_specs.go` |
-| 审核重要级怎么评、怎么和阀门合成 | `internal/ai/audit/` |
-| 知识库入库与检索 | `internal/ai/knowledge/`（`index.go` / `retriever.go` / `searcher.go`） |
-| 摘要、压缩、长期记忆 | `internal/ai/memory/`（`store.go` / `summary.go` / `extract.go`）、`agentkit/compaction.go` |
-| HTTP 接口 | `internal/manager/views/ai/register.go`、`agent_stream.go` |
+| 会话、原生消息、交互、压缩检查点怎么存 | `internal/domain/ai/session/`（`store.go` / `native.go` / `interactions.go` / `summary.go`） |
+| 交互状态怎么算、能不能操作 | `internal/domain/ai/interaction/interaction.go` |
+| 工具怎么装配（内置/MCP/client） | `internal/domain/ai/llmconfig/tools.go`、`internal/domain/ai/tools/`、`internal/domain/ai/tools/mcp/` |
+| 工具清单、提示词参数 | `internal/domain/ai/config/params.go`、`internal/domain/ai/config/tool_specs.go` |
+| 审核重要级怎么评、怎么和阀门合成 | `internal/domain/ai/audit/` |
+| 知识库入库与检索 | `internal/domain/ai/knowledge/`（`index.go` / `retriever.go` / `searcher.go`） |
+| 摘要、压缩、长期记忆 | `internal/domain/ai/memory/`（`store.go` / `summary.go` / `extract.go`）、`agentkit/compaction.go` |
+| HTTP 接口 | `internal/adapter/http/views/ai/register.go`、`agent_stream.go` |
 | 前端渲染与动作回传 | `web/src/apis/ai.ts`、`web/src/components/ai/AssistantDrawer.vue` |
 | 表结构 | `internal/migrations/core/001_init.sql` |
 | 参数与工具出厂值 | `internal/migrations/core/002_fixtures.sql` |
@@ -851,11 +851,11 @@ flowchart TD
 
 | 你要新增 | 必改位置 | 有守卫测试吗 |
 | --- | --- | --- |
-| 内置工具 | ① `internal/ai/config/tool_specs.go` 登记名字和分组；② `internal/ai/tools/` 里实现并 `Register`；③ `002_fixtures.sql` 加出厂行 | 有，三处不一致会失败 |
-| client 工具 | ① `ToolSpecs`；② `internal/ai/contract/client_tools.go` 的 schema 注册表；③ fixture；④ `agentkit` 里的 `tool.InvokableTool` 实现 | 有 |
-| 行为参数 | ① `internal/ai/config/params.go` 的 `Specs`；② fixture 出厂值；③ 两份语言文件的 label/comment | 启动期强校验 + i18n 完整性测试 |
+| 内置工具 | ① `internal/domain/ai/config/tool_specs.go` 登记名字和分组；② `internal/domain/ai/tools/` 里实现并 `Register`；③ `002_fixtures.sql` 加出厂行 | 有，三处不一致会失败 |
+| client 工具 | ① `ToolSpecs`；② `internal/domain/ai/contract/client_tools.go` 的 schema 注册表；③ fixture；④ `agentkit` 里的 `tool.InvokableTool` 实现 | 有 |
+| 行为参数 | ① `internal/domain/ai/config/params.go` 的 `Specs`；② fixture 出厂值；③ 两份语言文件的 label/comment | 启动期强校验 + i18n 完整性测试 |
 | 枚举 | 在所属包调用 `enum.Register` | 有 |
-| 内容块 / 投影规则 | `internal/ai/assistant/types.go`（块与事件）+ `internal/ai/turns/assistant_stream.go`（投影）+ 前端渲染分支 | 有投影 / 历史一致性测试 |
+| 内容块 / 投影规则 | `internal/domain/ai/assistant/types.go`（块与事件）+ `internal/domain/ai/turns/assistant_stream.go`（投影）+ 前端渲染分支 | 有投影 / 历史一致性测试 |
 | 交互动作 | `contract.Action*` 常量 + `turns.mapActionTargets` + 前端按钮回传 | 有动作校验测试 |
 | MCP 服务器 | 管理端登记服务器 + 同步工具行 | — |
 
@@ -1015,26 +1015,26 @@ flowchart TD
 
 | 主题 | 位置 |
 | --- | --- |
-| TurnLoop 会话驱动、抢占 / 中止 / 重连 | `internal/ai/turns/manager.go`、`internal/ai/turns/loop.go` |
-|领域事件内存缓冲 | `internal/ai/turns/buffer.go` |
+| TurnLoop 会话驱动、抢占 / 中止 / 重连 | `internal/domain/ai/turns/manager.go`、`internal/domain/ai/turns/loop.go` |
+|领域事件内存缓冲 | `internal/domain/ai/turns/buffer.go` |
 | ADK Agent 与 Runner 装配 | `agentkit/agent.go` |
 | 中间件（审核 / 工具截断 / 韧性） | `agentkit/middleware_audit.go`、`middleware_tool.go`、`middleware_resilient.go` |
 | client 工具与挂起 / 续跑 | `agentkit/client_tools.go`、`agentkit/api_invoke.go` |
 | 消息拼装 | `agentkit/gen_input.go`、`agentkit/prompt.go` |
-| 消息类型归一化 | `internal/ai/msgops/` |
-|领域事件 / 块 / 投影 / 历史 | `internal/ai/assistant/types.go`、`events.go`、`blocks.go`；`internal/ai/turns/assistant_stream.go`、`assistant_history.go`、`assistant_render.go` |
+| 消息类型归一化 | `internal/domain/ai/msgops/` |
+|领域事件 / 块 / 投影 / 历史 | `internal/domain/ai/assistant/types.go`、`events.go`、`blocks.go`；`internal/domain/ai/turns/assistant_stream.go`、`assistant_history.go`、`assistant_render.go` |
 | checkpoint 存取 | `agentkit/checkpoint.go` |
-| 会话 / 原生消息 / 交互 / 检查点 | `internal/ai/session/`（`store.go` / `native.go` / `interactions.go` / `summary.go`） |
-| 交互状态与守卫 | `internal/ai/interaction/interaction.go` |
-| 风险等级与阀门 | `internal/ai/audit/` |
-| 参数注册表 | `internal/ai/config/params.go` |
-| 工具元信息注册表 | `internal/ai/config/tool_specs.go` |
-| 工具装配 | `internal/ai/llmconfig/tools.go` |
-| 知识库与检索 | `internal/ai/knowledge/` |
-| 摘要、压缩、记忆 | `internal/ai/memory/`（`store.go` / `summary.go` / `extract.go`）、`agentkit/compaction.go` |
-| 运行时装配与热重载 | `internal/ai/runtime.go` |
-| HTTP 路由总表 | `internal/manager/views/ai/register.go` |
-| 流式接口与守卫 | `internal/manager/views/ai/agent_stream.go` |
+| 会话 / 原生消息 / 交互 / 检查点 | `internal/domain/ai/session/`（`store.go` / `native.go` / `interactions.go` / `summary.go`） |
+| 交互状态与守卫 | `internal/domain/ai/interaction/interaction.go` |
+| 风险等级与阀门 | `internal/domain/ai/audit/` |
+| 参数注册表 | `internal/domain/ai/config/params.go` |
+| 工具元信息注册表 | `internal/domain/ai/config/tool_specs.go` |
+| 工具装配 | `internal/domain/ai/llmconfig/tools.go` |
+| 知识库与检索 | `internal/domain/ai/knowledge/` |
+| 摘要、压缩、记忆 | `internal/domain/ai/memory/`（`store.go` / `summary.go` / `extract.go`）、`agentkit/compaction.go` |
+| 运行时装配与热重载 | `internal/domain/ai/runtime.go` |
+| HTTP 路由总表 | `internal/adapter/http/views/ai/register.go` |
+| 流式接口与守卫 | `internal/adapter/http/views/ai/agent_stream.go` |
 | 前端事件与接口 | `web/src/apis/ai.ts`、`web/src/components/ai/AssistantDrawer.vue` |
 | 表结构 | `internal/migrations/core/001_init.sql` |
 | 参数与工具出厂值 | `internal/migrations/core/002_fixtures.sql` |
@@ -1044,4 +1044,4 @@ flowchart TD
 - [LLM Agent + RAG 设计](../../generated/explanation/agent-rag-design.md)：包注释渲染出的设计摘要
 - [Agent 工具契约](../../generated/explanation/agent-tools.md)：工具入参/出参/错误契约
 - [管理端分层与视图 In/Out 解耦](../../generated/explanation/manager-layering.md)
-- 逐包参考：[internal/ai](../../generated/reference/internal/ai.md)、[internal/models/ai](../../generated/reference/internal/models/ai.md)、[internal/manager/views/ai](../../generated/reference/internal/manager/views/ai.md)
+- 逐包参考：[internal/domain/ai](../../generated/reference/internal/domain/ai.md)、[internal/models/ai](../../generated/reference/internal/models/ai.md)、[internal/adapter/http/views/ai](../../generated/reference/internal/adapter/http/views/ai.md)

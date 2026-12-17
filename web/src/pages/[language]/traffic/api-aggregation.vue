@@ -24,6 +24,7 @@
             :highlight-row="isHighlightRow"
             :actions="metaRowActions"
             :project-fields="metaProjectFields"
+            :perms="{ actions: { feedback: Perm.feedbackLoop.feedback.create } }"
             model-name="apiMeta"
             storage-key="traffic:api-meta"
           >
@@ -60,6 +61,9 @@
         :subtitle="tagStatsSubtitle"
         :stats-request="apiMetaTagStatsRequest"
       />
+
+      <!-- 识别反馈：行操作「反馈」打开共享弹窗，锚点为该行 API 元信息 -->
+      <identification-feedback-dialog v-model="feedbackOpen" :anchor="feedbackAnchor" />
     </template>
   </main-layout>
 </template>
@@ -81,9 +85,12 @@ import type { ApiMetaItem, ApiTreeNode, TagStatsQuery } from "@/apis/@types/traf
 import type { MetaOut } from "@/components/@types/meta";
 import type { ItemActions } from "@/components/@types/table";
 import type { FilterItem } from "@/components/forms/ExpressionField.vue";
+import { Perm } from "@/perms";
 import { BackendDataType, SearchAction } from "@/types";
 import { EnumClass, enumLabelOf, enumOptionsOf, ensureEnum } from "@/utils/enums";
 import i18n from "@/utils/i18n";
+import { feedbackSubjectRef, identificationDomainValue } from "@/utils/feedbackLoop";
+import type { IdentificationFeedbackAnchor } from "@/utils/feedbackLoop";
 
 const route = useRoute();
 const router = useRouter();
@@ -141,19 +148,51 @@ const apiMetaListOptionsWithProtocol = async (): Promise<AxiosPromise> => {
   return rsp;
 };
 
-// 协议列文案与协议筛选项均经枚举注册表解析，页面挂载时预取（缓存到达后自动刷新）
-onMounted(() => {
-  void ensureEnum(EnumClass.apiProtocol);
+// 协议列文案与协议筛选项均经枚举注册表解析，页面挂载时预取（缓存到达后自动刷新）；
+// 识别域枚举供反馈弹窗展示识别域与构造锚点，一并预取
+onMounted(async () => {
+  await Promise.all([
+    ensureEnum(EnumClass.apiProtocol),
+    ensureEnum(EnumClass.identificationDomain),
+  ]);
 });
 
-// metaProjectFields 字段投影：在可见列基础上始终携带 protocol——协议既决定行操作
-// 「查看 HTTP 传输」的目标视图，也决定标签统计的模型范围，隐藏协议列时仍需取到该字段
-const metaProjectFields = (visible: string[]): string[] => ["id", "protocol", ...visible];
+// metaProjectFields 字段投影：在可见列基础上始终携带 protocol 与 method / api——协议决定行操作
+// 「查看 HTTP 传输」的目标视图与标签统计的模型范围，method + api + 协议共同构成识别反馈的锚点，
+// 隐藏这些列时仍需取到对应字段
+const metaProjectFields = (visible: string[]): string[] => [
+  "id",
+  "protocol",
+  "method",
+  "api",
+  ...visible,
+];
+
+// feedbackOpen / feedbackAnchor 识别反馈弹窗状态：按行打开，一次只评估一条元信息
+const feedbackOpen = ref(false);
+const feedbackAnchor = ref<IdentificationFeedbackAnchor | null>(null);
+
+// metaFeedbackAnchor 元信息反馈锚点：相关主体与目标主体都是该元信息（元信息 ID 定位，
+// 描述为「方法 + API（协议）」），context 携带协议供后端按协议核对；元信息不按模型区分，故不填模型
+const metaFeedbackAnchor = (item: Record<string, unknown>): IdentificationFeedbackAnchor => {
+  const ref = feedbackSubjectRef(
+    `${String(item.method ?? "")} ${String(item.api ?? "")}（${protocolLabel(item.protocol)}）`,
+  );
+  return {
+    domain: identificationDomainValue("api"),
+    relatedID: String(item.id),
+    relatedRef: ref,
+    targetID: String(item.id),
+    targetRef: ref,
+    context: { protocol: String(item.protocol ?? "") },
+  };
+};
 
 // metaRowActions API 元信息行操作：
 // 「查看 HTTP 传输」按元信息所属协议分派到对应流量视图（h2 → 明文 HTTP/2 传输列表，
 // h1 → HTTP 传输列表），两侧列表均支持 api / method 等值筛选，故以同一组条件精确定位传输记录；
-// 「标签统计」打开词云 + 时序热力图弹窗，按当前行的时间窗口内标签命中统计
+// 「标签统计」打开词云 + 时序热力图弹窗，按当前行的时间窗口内标签命中统计；
+// 「反馈」打开共享弹窗，准确 / 不准确与原因在弹窗内选择并确认
 const metaRowActions = (item: Record<string, unknown>): ItemActions => ({
   viewTransports: () => {
     void router.push({
@@ -171,6 +210,10 @@ const metaRowActions = (item: Record<string, unknown>): ItemActions => ({
   tagStats: () => {
     tagStatsMeta.value = item as unknown as ApiMetaItem;
     tagStatsOpen.value = true;
+  },
+  feedback: () => {
+    feedbackAnchor.value = metaFeedbackAnchor(item);
+    feedbackOpen.value = true;
   },
 });
 

@@ -37,7 +37,7 @@ import (
 // 本客户端**不注入** response_format：结构化输出（重排、记忆抽取、审核分级、dry-run 评估）
 // 与自由文本输出（会话主题、滚动摘要）共用同一份档位客户端，而 OpenAI 兼容供应商在启用
 // response_format=json_object 时会校验消息中必须出现 "json" 字样，自由文本提示词不含该字样
-// 会被整请求以 400 拒绝（本实例的百炼 qwen 即如此）。结构化输出改由各自系统提示词显式声明
+// 会被整请求以 400 拒绝（本实例的百炼 qwen 即如此）。结构化输出由各自系统提示词显式声明
 // 要求的 JSON 形状保证，且各调用点的解析函数均已容忍 ```json 围栏包裹（见 ai 包的
 // stripJSONFence / parseRerankIndices / parseExtractedMemories / parseAuditLevels）。
 type ChatClient struct {
@@ -78,7 +78,7 @@ func (c *ChatClient) Stream(ctx context.Context, messages []*schema.Message, opt
 // 注入的字段集合：以 ExtraBody 的浅拷贝为基底，thinking 为 "on"/"off" 且已配置 ThinkingField
 // 时，把对应取值写入该字段（会覆盖 ExtraBody 中的同名键）；thinking 为空或其他取值时不注入
 // 思考字段。返回 nil 表示本次请求无需注入任何高级字段。拷贝基底是为了避免向配置快照写入。
-func requestExtraFields(cfg ModelConfig, thinking string) map[string]any {
+func requestExtraFields(cfg ModelConfig, thinking ThinkingMode) map[string]any {
 	merged := make(map[string]any, len(cfg.ExtraBody)+1)
 	maps.Copy(merged, cfg.ExtraBody)
 	if cfg.ThinkingField != "" {
@@ -102,7 +102,7 @@ func requestExtraFields(cfg ModelConfig, thinking string) map[string]any {
 // 注意 eino 的 WithExtraFields（einoopenai.WithExtraFields）是「替换」语义而非「合并」语义：
 // 同一次请求内多次调用只有最后一个生效，因此必须把 ExtraBody 与思考字段合并为一个 map 后单次
 // 调用；thinking 为空或未知取值时不注入思考字段。合并结果为空时返回空切片（不注入任何高级字段）。
-func (c *ChatClient) RequestOptions(thinking string) []model.Option {
+func (c *ChatClient) RequestOptions(thinking ThinkingMode) []model.Option {
 	merged := requestExtraFields(c.cfg, thinking)
 	if len(merged) == 0 {
 		return nil

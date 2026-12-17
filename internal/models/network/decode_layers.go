@@ -3,6 +3,7 @@ package network
 import (
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
+	"zhongkuisec.com/zhongkui/internal/models"
 )
 
 // llcSnapHeaderLength 是 LLC/SNAP 头部长度：3 字节 LLC + 3 字节 OUI + 2 字节以太网类型
@@ -17,11 +18,11 @@ var decodeOptions = gopacket.DecodeOptions{NoCopy: true, Lazy: true}
 func decodeEthernet(_ DecodeContext, eth *layers.Ethernet) (DecodeResult, error) {
 	return DecodeResult{
 		Info: &LayerInfo{
-			Level:   LayerLevelLink,
+			Level:   models.LayerLevelLink,
 			Proto:   eth.LayerType(),
 			Headers: NewEthernetHeaders(eth),
 		},
-		Kind: DecodeContinue,
+		Kind: models.DecodeContinue,
 	}, nil
 }
 
@@ -30,13 +31,13 @@ func decodeEthernet(_ DecodeContext, eth *layers.Ethernet) (DecodeResult, error)
 func decodeLoopback(_ DecodeContext, loop *layers.Loopback) (DecodeResult, error) {
 	return DecodeResult{
 		Info: &LayerInfo{
-			Level:   LayerLevelLink,
+			Level:   models.LayerLevelLink,
 			Proto:   loop.LayerType(),
 			Headers: NewLoopbackHeaders(),
 		},
-		Kind:      DecodeRecurse,
+		Kind:      models.DecodeRecurse,
 		Inner:     gopacket.NewPacket(loop.LayerPayload(), loop.NextLayerType(), decodeOptions),
-		InnerBase: LayerLevelNetwork,
+		InnerBase: models.LayerLevelNetwork,
 	}, nil
 }
 
@@ -44,11 +45,11 @@ func decodeLoopback(_ DecodeContext, loop *layers.Loopback) (DecodeResult, error
 func decodeLinuxSLL(_ DecodeContext, sll *layers.LinuxSLL) (DecodeResult, error) {
 	return DecodeResult{
 		Info: &LayerInfo{
-			Level:   LayerLevelLink,
+			Level:   models.LayerLevelLink,
 			Proto:   sll.LayerType(),
 			Headers: NewLinuxSLLHeaders(sll),
 		},
-		Kind: DecodeContinue,
+		Kind: models.DecodeContinue,
 	}, nil
 }
 
@@ -56,11 +57,11 @@ func decodeLinuxSLL(_ DecodeContext, sll *layers.LinuxSLL) (DecodeResult, error)
 func decodeLinuxSLL2(_ DecodeContext, sll2 *layers.LinuxSLL2) (DecodeResult, error) {
 	return DecodeResult{
 		Info: &LayerInfo{
-			Level:   LayerLevelLink,
+			Level:   models.LayerLevelLink,
 			Proto:   sll2.LayerType(),
 			Headers: NewLinuxSLL2Headers(sll2),
 		},
-		Kind: DecodeContinue,
+		Kind: models.DecodeContinue,
 	}, nil
 }
 
@@ -69,11 +70,11 @@ func decodeLinuxSLL2(_ DecodeContext, sll2 *layers.LinuxSLL2) (DecodeResult, err
 func decodePPP(_ DecodeContext, ppp *layers.PPP) (DecodeResult, error) {
 	return DecodeResult{
 		Info: &LayerInfo{
-			Level:   LayerLevelLink,
+			Level:   models.LayerLevelLink,
 			Proto:   ppp.LayerType(),
 			Headers: NewPPPHeaders(ppp),
 		},
-		Kind: DecodeContinue,
+		Kind: models.DecodeContinue,
 	}, nil
 }
 
@@ -82,11 +83,11 @@ func decodePPP(_ DecodeContext, ppp *layers.PPP) (DecodeResult, error) {
 func decodeDot1Q(_ DecodeContext, dot1q *layers.Dot1Q) (DecodeResult, error) {
 	return DecodeResult{
 		Info: &LayerInfo{
-			Level:   LayerLevelLink,
+			Level:   models.LayerLevelLink,
 			Proto:   dot1q.LayerType(),
 			Headers: NewDot1QHeaders(dot1q),
 		},
-		Kind: DecodeContinue,
+		Kind: models.DecodeContinue,
 	}, nil
 }
 
@@ -94,20 +95,20 @@ func decodeDot1Q(_ DecodeContext, dot1q *layers.Dot1Q) (DecodeResult, error) {
 // 会话报文继续解析内层 PPP；发现阶段报文没有 PPP 载荷，停留在链路层并保留剩余字节
 func decodePPPoE(_ DecodeContext, pppoe *layers.PPPoE) (DecodeResult, error) {
 	info := &LayerInfo{
-		Level:   LayerLevelLink,
+		Level:   models.LayerLevelLink,
 		Proto:   pppoe.LayerType(),
 		Headers: NewPPPoEHeaders(pppoe),
 	}
 	if pppoe.Code != layers.PPPoECodeSession {
 		return DecodeResult{
 			Info:    info,
-			Kind:    DecodeStop,
+			Kind:    models.DecodeStop,
 			Payload: pppoe.Payload,
 		}, nil
 	}
 	return DecodeResult{
 		Info: info,
-		Kind: DecodeContinue,
+		Kind: models.DecodeContinue,
 	}, nil
 }
 
@@ -115,11 +116,11 @@ func decodePPPoE(_ DecodeContext, pppoe *layers.PPPoE) (DecodeResult, error) {
 func decodeRadioTap(_ DecodeContext, radioTap *layers.RadioTap) (DecodeResult, error) {
 	return DecodeResult{
 		Info: &LayerInfo{
-			Level:   LayerLevelLink,
+			Level:   models.LayerLevelLink,
 			Proto:   radioTap.LayerType(),
 			Headers: NewRadioTapHeaders(radioTap),
 		},
-		Kind: DecodeContinue,
+		Kind: models.DecodeContinue,
 	}, nil
 }
 
@@ -127,11 +128,11 @@ func decodeRadioTap(_ DecodeContext, radioTap *layers.RadioTap) (DecodeResult, e
 func decodePrism(_ DecodeContext, prism *layers.PrismHeader) (DecodeResult, error) {
 	return DecodeResult{
 		Info: &LayerInfo{
-			Level:   LayerLevelLink,
+			Level:   models.LayerLevelLink,
 			Proto:   prism.LayerType(),
 			Headers: NewPrismHeaders(prism),
 		},
-		Kind: DecodeContinue,
+		Kind: models.DecodeContinue,
 	}, nil
 }
 
@@ -140,7 +141,7 @@ func decodePrism(_ DecodeContext, prism *layers.PrismHeader) (DecodeResult, erro
 // 管理帧、控制帧与加密帧没有可继续解析的明文载荷，停留在链路层
 func decodeDot11(_ DecodeContext, dot11 *layers.Dot11) (DecodeResult, error) {
 	info := &LayerInfo{
-		Level:   LayerLevelLink,
+		Level:   models.LayerLevelLink,
 		Proto:   dot11.LayerType(),
 		Headers: NewDot11Headers(dot11),
 	}
@@ -150,27 +151,27 @@ func decodeDot11(_ DecodeContext, dot11 *layers.Dot11) (DecodeResult, error) {
 		if isDecryptedDot11Payload(dot11.Payload) {
 			return DecodeResult{
 				Info:      info,
-				Kind:      DecodeRecurse,
+				Kind:      models.DecodeRecurse,
 				Inner:     gopacket.NewPacket(dot11.Payload, layers.LayerTypeLLC, decodeOptions),
-				InnerBase: LayerLevelLink,
+				InnerBase: models.LayerLevelLink,
 			}, nil
 		}
 		return DecodeResult{
 			Info:    info,
-			Kind:    DecodeStop,
+			Kind:    models.DecodeStop,
 			Payload: dot11.Payload,
 		}, nil
 	}
 	if dot11.DataLayer == nil {
 		return DecodeResult{
 			Info:    info,
-			Kind:    DecodeStop,
+			Kind:    models.DecodeStop,
 			Payload: dot11.Payload,
 		}, nil
 	}
 	return DecodeResult{
 		Info: info,
-		Kind: DecodeContinue,
+		Kind: models.DecodeContinue,
 	}, nil
 }
 
@@ -190,10 +191,10 @@ func isDecryptedDot11Payload(payload []byte) bool {
 func decodeDot11DataLayer(_ DecodeContext, layer gopacket.Layer) (DecodeResult, error) {
 	return DecodeResult{
 		Info: &LayerInfo{
-			Level: LayerLevelLink,
+			Level: models.LayerLevelLink,
 			Proto: layer.LayerType(),
 		},
-		Kind: DecodeContinue,
+		Kind: models.DecodeContinue,
 	}, nil
 }
 
@@ -201,11 +202,11 @@ func decodeDot11DataLayer(_ DecodeContext, layer gopacket.Layer) (DecodeResult, 
 func decodeLLC(_ DecodeContext, llc *layers.LLC) (DecodeResult, error) {
 	return DecodeResult{
 		Info: &LayerInfo{
-			Level:   LayerLevelLink,
+			Level:   models.LayerLevelLink,
 			Proto:   llc.LayerType(),
 			Headers: NewLLCHeaders(llc),
 		},
-		Kind: DecodeContinue,
+		Kind: models.DecodeContinue,
 	}, nil
 }
 
@@ -213,11 +214,11 @@ func decodeLLC(_ DecodeContext, llc *layers.LLC) (DecodeResult, error) {
 func decodeSNAP(_ DecodeContext, snap *layers.SNAP) (DecodeResult, error) {
 	return DecodeResult{
 		Info: &LayerInfo{
-			Level:   LayerLevelLink,
+			Level:   models.LayerLevelLink,
 			Proto:   snap.LayerType(),
 			Headers: NewSNAPHeaders(snap),
 		},
-		Kind: DecodeContinue,
+		Kind: models.DecodeContinue,
 	}, nil
 }
 
@@ -229,10 +230,10 @@ func decodeIPv4(ctx DecodeContext, ip *layers.IPv4) (DecodeResult, error) {
 			Proto:   ip.LayerType(),
 			Headers: NewIPv4Headers(ip),
 		},
-		Kind: DecodeContinue,
+		Kind: models.DecodeContinue,
 	}
 	if ip.Protocol == layers.IPProtocolIPIP {
-		result.Kind = DecodeRecurse
+		result.Kind = models.DecodeRecurse
 		result.Inner = gopacket.NewPacket(ip.LayerPayload(), layers.LayerTypeIPv4, decodeOptions)
 		result.InnerBase = ctx.NextLevel
 	}
@@ -247,7 +248,7 @@ func decodeIPv6(ctx DecodeContext, ip *layers.IPv6) (DecodeResult, error) {
 			Proto:   ip.LayerType(),
 			Headers: NewIPv6Headers(ip),
 		},
-		Kind: DecodeContinue,
+		Kind: models.DecodeContinue,
 	}, nil
 }
 
@@ -259,7 +260,7 @@ func decodeIPv6Destination(ctx DecodeContext, destination *layers.IPv6Destinatio
 			Proto:   destination.LayerType(),
 			Headers: NewIPv6Destination(destination),
 		},
-		Kind: DecodeContinue,
+		Kind: models.DecodeContinue,
 	}, nil
 }
 
@@ -271,7 +272,7 @@ func decodeIPv6Fragment(ctx DecodeContext, fragment *layers.IPv6Fragment) (Decod
 			Proto:   fragment.LayerType(),
 			Headers: NewIPv6Fragment(fragment),
 		},
-		Kind: DecodeContinue,
+		Kind: models.DecodeContinue,
 	}, nil
 }
 
@@ -283,7 +284,7 @@ func decodeIPv6HopByHop(ctx DecodeContext, hopByHop *layers.IPv6HopByHop) (Decod
 			Proto:   hopByHop.LayerType(),
 			Headers: NewIPv6HopByHop(hopByHop),
 		},
-		Kind: DecodeContinue,
+		Kind: models.DecodeContinue,
 	}, nil
 }
 
@@ -295,7 +296,7 @@ func decodeIPv6Routing(ctx DecodeContext, routing *layers.IPv6Routing) (DecodeRe
 			Proto:   routing.LayerType(),
 			Headers: NewIPv6Routing(routing),
 		},
-		Kind: DecodeContinue,
+		Kind: models.DecodeContinue,
 	}, nil
 }
 
@@ -307,7 +308,7 @@ func decodeTCP(ctx DecodeContext, tcp *layers.TCP) (DecodeResult, error) {
 			Proto:   tcp.LayerType(),
 			Headers: NewTCPHeaders(tcp),
 		},
-		Kind: DecodeContinue,
+		Kind: models.DecodeContinue,
 	}, nil
 }
 
@@ -319,13 +320,13 @@ func decodeUDP(ctx DecodeContext, udp *layers.UDP) (DecodeResult, error) {
 			Proto:   udp.LayerType(),
 			Headers: NewUDPHeaders(udp),
 		},
-		Kind: DecodeContinue,
+		Kind: models.DecodeContinue,
 	}, nil
 }
 
 // decodeTLS 跳过 TLS 层：暂未实现详细解析，不进入层堆栈并继续解析后续层
 func decodeTLS(_ DecodeContext, _ *layers.TLS) (DecodeResult, error) {
-	return DecodeResult{Kind: DecodeContinue}, nil
+	return DecodeResult{Kind: models.DecodeContinue}, nil
 }
 
 // decodeVXLAN 解析 VXLAN 隧道，内层为完整以太网帧，从链路层开始递归解析
@@ -336,9 +337,9 @@ func decodeVXLAN(ctx DecodeContext, vxlan *layers.VXLAN) (DecodeResult, error) {
 			Proto:   vxlan.LayerType(),
 			Headers: NewVXLANChannel(vxlan),
 		},
-		Kind:      DecodeRecurse,
+		Kind:      models.DecodeRecurse,
 		Inner:     gopacket.NewPacket(vxlan.LayerPayload(), layers.LayerTypeEthernet, decodeOptions),
-		InnerBase: LayerLevelLink,
+		InnerBase: models.LayerLevelLink,
 	}, nil
 }
 
@@ -350,7 +351,7 @@ func decodeGRE(ctx DecodeContext, gre *layers.GRE) (DecodeResult, error) {
 			Proto:   gre.LayerType(),
 			Headers: NewGREChannel(gre),
 		},
-		Kind:      DecodeRecurse,
+		Kind:      models.DecodeRecurse,
 		Inner:     gopacket.NewPacket(gre.LayerPayload(), gre.Protocol, decodeOptions),
 		InnerBase: getTunnelInnerBaseLevel(gre.Protocol),
 	}, nil
@@ -364,7 +365,7 @@ func decodeGeneve(ctx DecodeContext, geneve *layers.Geneve) (DecodeResult, error
 			Proto:   geneve.LayerType(),
 			Headers: NewGeneveChannel(geneve),
 		},
-		Kind:      DecodeRecurse,
+		Kind:      models.DecodeRecurse,
 		Inner:     gopacket.NewPacket(geneve.LayerPayload(), geneve.Protocol, decodeOptions),
 		InnerBase: getTunnelInnerBaseLevel(geneve.Protocol),
 	}, nil
@@ -378,7 +379,7 @@ func decodeMPLS(ctx DecodeContext, mpls *layers.MPLS) (DecodeResult, error) {
 			Proto:   mpls.LayerType(),
 			Headers: NewMPLSChannel(mpls),
 		},
-		Kind:      DecodeRecurse,
+		Kind:      models.DecodeRecurse,
 		Inner:     gopacket.NewPacket(mpls.LayerPayload(), layers.LayerTypeMPLS, decodeOptions),
 		InnerBase: ctx.NextLevel.Next(),
 	}, nil
@@ -387,7 +388,7 @@ func decodeMPLS(ctx DecodeContext, mpls *layers.MPLS) (DecodeResult, error) {
 // decodePayload 到达载荷层，终止解析并返回原始载荷
 func decodePayload(_ DecodeContext, payload *gopacket.Payload) (DecodeResult, error) {
 	return DecodeResult{
-		Kind:    DecodeStop,
+		Kind:    models.DecodeStop,
 		Payload: payload.Payload(),
 	}, nil
 }
@@ -400,7 +401,7 @@ func decodeDecodeFailure(ctx DecodeContext, failure *gopacket.DecodeFailure) (De
 			Proto:   failure.LayerType(),
 			Headers: nil,
 		},
-		Kind:    DecodeStop,
+		Kind:    models.DecodeStop,
 		Payload: failure.LayerContents(),
 	}, nil
 }

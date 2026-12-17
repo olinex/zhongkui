@@ -256,6 +256,54 @@ export const navigationGroups: NavGroup[] = [
     ],
   },
   {
+    // 反馈闭环：标签 / 标签事件 / API 三个识别域子页，每个子页均含 L1 / L2 / L3 指标看板与
+    // 识别反馈分区；通用指标明细浏览（指标序列）归属系统管理。
+    title: "navbar.feedbackLoop.self",
+    icon: "mdi-autorenew",
+    value: "feedbackLoop",
+    childrens: [
+      {
+        title: "navbar.feedbackLoop.tag",
+        icon: "mdi-label",
+        routeName: "Feedback Loop Tag",
+        tenantScoped: true,
+        // 指标看板与识别反馈分属不同权限点：任一命中即可见入口
+        perm: [
+          Perm.admin.metrics.summary,
+          Perm.feedbackLoop.metrics.catalog,
+          Perm.feedbackLoop.metrics.rollups,
+          Perm.feedbackLoop.feedback.list,
+        ],
+      },
+      {
+        title: "navbar.feedbackLoop.risk",
+        icon: "mdi-alert-decagram",
+        routeName: "Feedback Loop Risk",
+        tenantScoped: true,
+        // 同上：各分区任一命中即可见入口
+        perm: [
+          Perm.admin.metrics.summary,
+          Perm.feedbackLoop.metrics.catalog,
+          Perm.feedbackLoop.metrics.rollups,
+          Perm.feedbackLoop.feedback.list,
+        ],
+      },
+      {
+        title: "navbar.feedbackLoop.api",
+        icon: "mdi-api",
+        routeName: "Feedback Loop Api",
+        tenantScoped: true,
+        // 同上：各分区任一命中即可见入口
+        perm: [
+          Perm.admin.metrics.summary,
+          Perm.feedbackLoop.metrics.catalog,
+          Perm.feedbackLoop.metrics.rollups,
+          Perm.feedbackLoop.feedback.list,
+        ],
+      },
+    ],
+  },
+  {
     title: "navbar.admin.self",
     icon: "mdi-wrench",
     value: "admin",
@@ -316,6 +364,15 @@ export const navigationGroups: NavGroup[] = [
         icon: "mdi-server",
         routeName: "Admin System Status",
         perm: Perm.admin.service.list,
+      },
+      {
+        title: "navbar.admin.metrics",
+        icon: "mdi-chart-timeline-variant",
+        routeName: "Admin Metrics",
+        // 指标清单 / 概览 / 时间序列均按请求租户过滤，属租户隔离资源
+        tenantScoped: true,
+        // 指标清单、概览与时间序列分属不同权限点：任一命中即可见入口
+        perm: [Perm.admin.metrics.names, Perm.admin.metrics.summary, Perm.admin.metrics.timeseries],
       },
       {
         title: "navbar.admin.configSync",
@@ -388,10 +445,7 @@ export function navChildByRoute(routeName: string): NavChild | undefined {
 // navBadgeOf 解析导航项标识：功能不可用优先于受租户影响——页面既然已经不可用，再说明它是否
 // 随租户变化已无意义，故两者同时命中时只返回 lock；均未命中时无标识。父级与子级共用此规则，
 // 使其标识语义始终一致。
-export function navBadgeOf(
-  unavailable: boolean,
-  tenantScoped: boolean,
-): NavBadgeKind | undefined {
+export function navBadgeOf(unavailable: boolean, tenantScoped: boolean): NavBadgeKind | undefined {
   if (unavailable) {
     return "lock";
   }

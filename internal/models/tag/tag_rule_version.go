@@ -1,6 +1,7 @@
 package tag
 
 import (
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 )
@@ -27,8 +28,9 @@ type TagRuleVersion struct {
 	Name string `gorm:"type:VARCHAR(128)"`
 	// Description 快照时的规则描述
 	Description string `gorm:"type:VARCHAR(512)"`
-	// Model 快照时的目标模型类型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）
-	Model string `gorm:"type:VARCHAR(255)"`
+	// Model 快照时的可打标模型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
+	// 取值来自 models.TaggableModelKey 子集
+	Model models.TaggableModelKey `gorm:"type:VARCHAR(255)"`
 	// Rego 快照时的 Rego 规则源码
 	Rego string `gorm:"type:TEXT"`
 }

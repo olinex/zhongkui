@@ -7,6 +7,7 @@ import (
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
 	. "github.com/smartystreets/goconvey/convey"
+	"zhongkuisec.com/zhongkui/internal/models"
 	reporter_v1 "zhongkuisec.com/zhongkui/internal/pkg/protobuf/reporter/v1"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
@@ -52,16 +53,16 @@ func TestExtractLayerInfos(t *testing.T) {
 			packet := gopacket.NewPacket(buf.Bytes(), layers.LayerTypeEthernet, gopacket.Default)
 
 			// 提取层信息
-			level, stack, extractedPayload := ExtractLayerInfos(packet, LayerLevelLink)
+			level, stack, extractedPayload := ExtractLayerInfos(packet, models.LayerLevelLink)
 
 			// 验证结果
-			So(level, ShouldEqual, LayerLevelTransport)
+			So(level, ShouldEqual, models.LayerLevelTransport)
 			So(len(stack), ShouldEqual, 3)
-			So(stack[0].Level, ShouldEqual, LayerLevelLink)
+			So(stack[0].Level, ShouldEqual, models.LayerLevelLink)
 			So(stack[0].Proto, ShouldEqual, layers.LayerTypeEthernet)
-			So(stack[1].Level, ShouldEqual, LayerLevelNetwork)
+			So(stack[1].Level, ShouldEqual, models.LayerLevelNetwork)
 			So(stack[1].Proto, ShouldEqual, layers.LayerTypeIPv4)
-			So(stack[2].Level, ShouldEqual, LayerLevelTransport)
+			So(stack[2].Level, ShouldEqual, models.LayerLevelTransport)
 			So(stack[2].Proto, ShouldEqual, layers.LayerTypeTCP)
 			So(string(extractedPayload), ShouldEqual, "test payload")
 		})
@@ -103,10 +104,10 @@ func TestExtractLayerInfos(t *testing.T) {
 			packet := gopacket.NewPacket(buf.Bytes(), layers.LayerTypeEthernet, gopacket.Default)
 
 			// 提取层信息
-			level, stack, extractedPayload := ExtractLayerInfos(packet, LayerLevelLink)
+			level, stack, extractedPayload := ExtractLayerInfos(packet, models.LayerLevelLink)
 
 			// 验证结果
-			So(level, ShouldEqual, LayerLevelTransport)
+			So(level, ShouldEqual, models.LayerLevelTransport)
 			So(len(stack), ShouldEqual, 3)
 			So(stack[2].Proto, ShouldEqual, layers.LayerTypeUDP)
 			So(string(extractedPayload), ShouldEqual, "test payload")
@@ -148,10 +149,10 @@ func TestExtractLayerInfos(t *testing.T) {
 			packet := gopacket.NewPacket(buf.Bytes(), layers.LayerTypeEthernet, gopacket.Default)
 
 			// 提取层信息
-			level, stack, extractedPayload := ExtractLayerInfos(packet, LayerLevelLink)
+			level, stack, extractedPayload := ExtractLayerInfos(packet, models.LayerLevelLink)
 
 			// 验证结果
-			So(level, ShouldEqual, LayerLevelTransport)
+			So(level, ShouldEqual, models.LayerLevelTransport)
 			So(len(stack), ShouldEqual, 3)
 			So(stack[1].Proto, ShouldEqual, layers.LayerTypeIPv6)
 			So(string(extractedPayload), ShouldEqual, "tls handshake")
@@ -163,10 +164,10 @@ func TestExtractLayerInfos(t *testing.T) {
 			packet := gopacket.NewPacket(payload, gopacket.LayerTypePayload, gopacket.Default)
 
 			// 提取层信息
-			level, stack, extractedPayload := ExtractLayerInfos(packet, LayerLevelLink)
+			level, stack, extractedPayload := ExtractLayerInfos(packet, models.LayerLevelLink)
 
 			// 验证结果
-			So(level, ShouldEqual, LayerLevelLink)
+			So(level, ShouldEqual, models.LayerLevelLink)
 			So(len(stack), ShouldEqual, 0)
 			So(string(extractedPayload), ShouldEqual, "raw payload data")
 		})
@@ -239,7 +240,7 @@ func TestModelBuilder(t *testing.T) {
 			So(builder.Source.Tenant, ShouldEqual, "test-tenant")
 			So(builder.Source.Name, ShouldEqual, "test-capturer")
 			So(builder.Source.Version, ShouldEqual, "v1.0.0")
-			So(builder.Level, ShouldEqual, LayerLevelTransport)
+			So(builder.Level, ShouldEqual, models.LayerLevelTransport)
 			So(len(builder.Stack), ShouldEqual, 3)
 			So(len(builder.Payload), ShouldBeGreaterThan, 0)
 		})
@@ -325,7 +326,7 @@ func TestModelBuilderErrorCases(t *testing.T) {
 			builder := &ModelBuilder{
 				Stack: LayerStack{
 					{
-						Level: LayerLevelNetwork, // 错误的层级
+						Level: models.LayerLevelNetwork, // 错误的层级
 						Proto: layers.LayerTypeEthernet,
 					},
 				},
@@ -339,7 +340,7 @@ func TestModelBuilderErrorCases(t *testing.T) {
 			builder := &ModelBuilder{
 				Stack: LayerStack{
 					{
-						Level:   LayerLevelLink,
+						Level:   models.LayerLevelLink,
 						Proto:   layers.LayerTypeEthernet,
 						Headers: nil,
 					},
@@ -354,7 +355,7 @@ func TestModelBuilderErrorCases(t *testing.T) {
 			builder := &ModelBuilder{
 				Stack: LayerStack{
 					{
-						Level: LayerLevelLink,
+						Level: models.LayerLevelLink,
 						Proto: layers.LayerTypeEthernet,
 					},
 				},
@@ -377,11 +378,11 @@ func TestTunnelProtocols(t *testing.T) {
 			// 创建包含未知协议的数据包
 			packet := gopacket.NewPacket([]byte("unknown protocol data"), gopacket.LayerType(999), gopacket.Default)
 
-			level, stack, payload := ExtractLayerInfos(packet, LayerLevelLink)
+			level, stack, payload := ExtractLayerInfos(packet, models.LayerLevelLink)
 
-			So(level, ShouldEqual, LayerLevelLink)
+			So(level, ShouldEqual, models.LayerLevelLink)
 			So(len(stack), ShouldEqual, 1)
-			So(stack[0].Level, ShouldEqual, LayerLevelLink)
+			So(stack[0].Level, ShouldEqual, models.LayerLevelLink)
 			So(stack[0].Proto, ShouldEqual, gopacket.LayerTypeDecodeFailure)
 			So(string(payload), ShouldEqual, "unknown protocol data")
 		})
@@ -428,7 +429,7 @@ func BenchmarkExtractLayerInfos(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		packet := gopacket.NewPacket(packetData, layers.LayerTypeEthernet, gopacket.Default)
-		ExtractLayerInfos(packet, LayerLevelLink)
+		ExtractLayerInfos(packet, models.LayerLevelLink)
 	}
 }
 

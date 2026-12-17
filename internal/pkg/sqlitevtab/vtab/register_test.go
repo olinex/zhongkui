@@ -146,7 +146,7 @@ func TestRegisterMySQL(t *testing.T) {
 // TestRegisterTableDatasourceRequiresSchema 验证表类数据源缺 schema 时注册报错。
 func TestRegisterTableDatasourceRequiresSchema(t *testing.T) {
 	for _, tc := range []struct {
-		typ string
+		typ DatasourceType
 		cfg string
 	}{
 		{DatasourceTypeMySQL, `{"addr":"127.0.0.1","user":"u","dbName":"app","table":"t"}`},
@@ -154,7 +154,7 @@ func TestRegisterTableDatasourceRequiresSchema(t *testing.T) {
 		{DatasourceTypeClickHouse, `{"addr":"127.0.0.1","user":"u","dbName":"app","table":"t"}`},
 		{DatasourceTypeSQLiteFile, `{"table":"t"}`},
 	} {
-		Convey("类型 "+tc.typ+" 无 schema 注册报错（后端不再自动自省）", t, func() {
+		Convey("类型 "+string(tc.typ)+" 无 schema 注册报错（后端不再自动自省）", t, func() {
 			ctx := context.Background()
 			pools := NewPools(nil)
 			t.Cleanup(func() { pools.Close(ctx) })

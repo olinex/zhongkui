@@ -26,7 +26,7 @@ import (
 // 通过 init() 自注册，宿主无需感知具体类型。
 type DatasourcePlugin interface {
 	// Key 返回该数据源类型的唯一键（如 "redis"），作为注册表索引。
-	Key() string
+	Key() DatasourceType
 	// NewConfig 返回该类型全新的一份配置指针（如 &RedisConfig{}），供默认值填充与反序列化。
 	NewConfig() any
 	// ConfigType 返回该类型配置值的反射类型（如 reflect.TypeFor[RedisConfig]()）。
@@ -45,7 +45,7 @@ type DatasourcePlugin interface {
 // datasourcePlugins 是进程级数据源插件注册表，按类型键索引、并发安全。
 var (
 	datasourcePluginsMu sync.RWMutex
-	datasourcePlugins   = map[string]DatasourcePlugin{}
+	datasourcePlugins   = map[DatasourceType]DatasourcePlugin{}
 )
 
 // RegisterDatasourceType 注册一种数据源类型；重复 Key 时 panic。
@@ -59,7 +59,7 @@ func RegisterDatasourceType(p DatasourcePlugin) {
 }
 
 // UnregisterDatasourceType 注销一种数据源类型，供测试 Cleanup 使用。
-func UnregisterDatasourceType(typ string) {
+func UnregisterDatasourceType(typ DatasourceType) {
 	datasourcePluginsMu.Lock()
 	defer datasourcePluginsMu.Unlock()
 	delete(datasourcePlugins, typ)
@@ -78,19 +78,19 @@ func DatasourceTypes() []DatasourcePlugin {
 }
 
 // DatasourceTypeKeys 返回全部已注册类型键，按字典序排序。
-func DatasourceTypeKeys() []string {
+func DatasourceTypeKeys() []DatasourceType {
 	datasourcePluginsMu.RLock()
 	defer datasourcePluginsMu.RUnlock()
-	out := make([]string, 0, len(datasourcePlugins))
+	out := make([]DatasourceType, 0, len(datasourcePlugins))
 	for k := range datasourcePlugins {
 		out = append(out, k)
 	}
-	sort.Strings(out)
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
 	return out
 }
 
 // lookupDatasourcePlugin 按类型键查表返回对应插件（未注册时 ok 为 false）。
-func lookupDatasourcePlugin(typ string) (DatasourcePlugin, bool) {
+func lookupDatasourcePlugin(typ DatasourceType) (DatasourcePlugin, bool) {
 	datasourcePluginsMu.RLock()
 	defer datasourcePluginsMu.RUnlock()
 	p, ok := datasourcePlugins[typ]
@@ -98,7 +98,7 @@ func lookupDatasourcePlugin(typ string) (DatasourcePlugin, bool) {
 }
 
 // IsDatasourceTypeRegistered 判断类型键是否已有插件注册。
-func IsDatasourceTypeRegistered(typ string) bool {
+func IsDatasourceTypeRegistered(typ DatasourceType) bool {
 	_, ok := lookupDatasourcePlugin(typ)
 	return ok
 }

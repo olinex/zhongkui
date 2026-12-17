@@ -4,7 +4,7 @@
 // ## 职责边界
 //
 // 本包只负责任务的「投递、消费、调度」，不承载任何数据处理逻辑：数据流水线的 extract /
-// transform / load 语义属于 internal/pkg/etl，业务处理属于 internal/worker。两者以 etl.Task
+// transform / load 语义属于 internal/pkg/etl，业务处理属于 internal/adapter/worker。两者以 etl.Task
 // 契约衔接——asynq.Task 满足该契约，故队列任务可直接投给 Handler，本包不依赖具体业务。
 //
 // ## 投递与消费

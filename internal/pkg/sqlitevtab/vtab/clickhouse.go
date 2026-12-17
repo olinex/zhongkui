@@ -92,7 +92,7 @@ func CloseAllClickHouseClients(ctx context.Context) {
 type clickhousePlugin struct{}
 
 // Key 返回数据源类型键。
-func (clickhousePlugin) Key() string { return DatasourceTypeClickHouse }
+func (clickhousePlugin) Key() DatasourceType { return DatasourceTypeClickHouse }
 
 // ConfigType 返回配置值反射类型。
 func (clickhousePlugin) ConfigType() reflect.Type { return reflect.TypeFor[ClickHouseTableConfig]() }

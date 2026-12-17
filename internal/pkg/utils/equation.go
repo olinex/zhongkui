@@ -3,7 +3,7 @@ package utils
 // 本文件承载四个与业务无关的纯计算能力的算法实现：SolvePolynomial（一元多项式求根）、
 // SolveLinearSystem（线性方程组求解）、FindRoots（一般方程数值求根）与 SolveNonlinearSystem
 // （非线性方程组求解）。它们只依赖标准库与既有第三方 github.com/casbin/govaluate，不依赖 eino
-// 等上层组件；internal/ai/tools 中的同名工具由此处的导出函数驱动，仅负责入参 JSON 解析、可选
+// 等上层组件；internal/domain/ai/tools 中的同名工具由此处的导出函数驱动，仅负责入参 JSON 解析、可选
 // 缺省值填充（Default* 常量）与结果序列化。
 //
 // 数值算法：多项式求根用有理根定理精确提取有理根并对剩余多项式用 Durand–Kerner 迭代求复根；

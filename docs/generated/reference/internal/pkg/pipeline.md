@@ -8,6 +8,7 @@
 - [Variables](<#variables>)
 - [func ComputeCronTriggers\(last, now time.Time, schedule cron.Schedule, p BacklogPolicy\) \(\[\]time.Time, time.Time\)](<#ComputeCronTriggers>)
 - [func ComputeCursorTriggers\(last, now time.Time, interval time.Duration, p BacklogPolicy\) \(\[\]time.Time, time.Time\)](<#ComputeCursorTriggers>)
+- [func DecodeCursorTaskPayload\[T any\]\(raw \[\]byte\) \(time.Time, T, error\)](<#DecodeCursorTaskPayload>)
 - [func DedupErrorMsg\(err error\) string](<#DedupErrorMsg>)
 - [func DeleteSchedulerTaskConfig\(ctx context.Context, client \*etcd.EtcdClient, taskType string\) error](<#DeleteSchedulerTaskConfig>)
 - [func DescribeConfig\(\) config.ConfigDescriptions](<#DescribeConfig>)
@@ -31,6 +32,7 @@
 - [type CustomConfig](<#CustomConfig>)
 - [type Inspector](<#Inspector>)
   - [func NewInspector\(cli \*redis.Client\) \*Inspector](<#NewInspector>)
+- [type NoPayload](<#NoPayload>)
 - [type RawConfig](<#RawConfig>)
 - [type SchedulerConfig](<#SchedulerConfig>)
 - [type SchedulerTaskConfig](<#SchedulerTaskConfig>)
@@ -39,6 +41,10 @@
   - [func NewServer\(ctx context.Context, cli \*redis.Client, cfg RawConfig, logger \*logging.Logger, hFuncs etl.HandlerFuncs, mws ...asynq.MiddlewareFunc\) \*Server](<#NewServer>)
   - [func \(s \*Server\) Shutdown\(\)](<#Server.Shutdown>)
   - [func \(s \*Server\) Start\(ctx context.Context\) error](<#Server.Start>)
+- [type TaskState](<#TaskState>)
+  - [func DeletableTaskStateValues\(\) \[\]TaskState](<#DeletableTaskStateValues>)
+  - [func RunnableTaskStateValues\(\) \[\]TaskState](<#RunnableTaskStateValues>)
+  - [func TaskStateValues\(\) \[\]TaskState](<#TaskStateValues>)
 - [type UnifiedScheduler](<#UnifiedScheduler>)
   - [func \(s \*UnifiedScheduler\) CandidateID\(\) string](<#UnifiedScheduler.CandidateID>)
   - [func \(s \*UnifiedScheduler\) Name\(\) string](<#UnifiedScheduler.Name>)
@@ -122,6 +128,15 @@ ComputeCursorTriggers 根据上一次游标与当前时间计算需要触发的�
 
 - triggers: 升序排列的触发时间点，不含上一次游标本身
 - nextCursor: 应写回 etcd 的新游标，即最后一个触发时间点；无触发时为上一次游标
+
+<a name="DecodeCursorTaskPayload"></a>
+## func [DecodeCursorTaskPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/payload.go#L22>)
+
+```go
+func DecodeCursorTaskPayload[T any](raw []byte) (time.Time, T, error)
+```
+
+DecodeCursorTaskPayload 解析游标任务载荷，并把固定参数解码到带 default / binding 标签的 T： 先 defaults.Set 填入 default 标签声明的默认值，再用载荷中的固定参数覆盖，最后经 validator.Check 校验 binding 标签。空载荷、缺失 triggerAt、参数形态非法或校验失败均返回错误，调用方不得静默回退。
 
 <a name="DedupErrorMsg"></a>
 ## func [DedupErrorMsg](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/middleware.go#L99>)
@@ -351,7 +366,7 @@ defer queueClient.Close()
 ```
 
 <a name="Client.Close"></a>
-### func \(\*Client\) [Close](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/client.go#L97>)
+### func \(\*Client\) [Close](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/client.go#L91>)
 
 ```go
 func (c *Client) Close() error
@@ -360,7 +375,7 @@ func (c *Client) Close() error
 Close 关闭客户端连接。
 
 <a name="Client.EnqueueContext"></a>
-### func \(\*Client\) [EnqueueContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/client.go#L92>)
+### func \(\*Client\) [EnqueueContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/client.go#L86>)
 
 ```go
 func (c *Client) EnqueueContext(ctx context.Context, task *asynq.Task, opts ...asynq.Option) (*asynq.TaskInfo, error)
@@ -637,6 +652,15 @@ for name, info := range queues {
 }
 ```
 
+<a name="NoPayload"></a>
+## type [NoPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/payload.go#L17>)
+
+NoPayload 表示任务没有固定参数，只消费游标时间点；配合 DecodeCursorTaskPayload 统一校验 triggerAt。
+
+```go
+type NoPayload struct{}
+```
+
 <a name="RawConfig"></a>
 ## type [RawConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/server.go#L39>)
 
@@ -763,7 +787,7 @@ type SchedulerTaskConfig struct {
 
     // Lookback 游标触发基准时刻的回看偏移。
     // interval 任务的目标分钟取 now - Lookback，确保读取的是已结束且聚合完整的分钟，
-    // 而非仍在写入中的当前分钟，避免检测事件遗漏；0 表示不偏移（保持原行为）。
+    // 而非仍在写入中的当前分钟，避免检测事件遗漏；0 表示不偏移。
     // 默认值: 5m
     Lookback serializer.DurationNS `mapstructure:"lookback" json:"lookback" default:"5m" comment:"interval 任务触发基准时刻前移的回看偏移，确保读取已聚合完整的分钟，0 表示不偏移"` // 回看偏移时长
 
@@ -884,6 +908,42 @@ Start 启动任务队列服务器，开始从 Redis 队列中获取并处理任�
 3. 启动失败可能是由于 Redis 连接问题或配置错误
 4. 服务器启动后可以通过 Shutdown 方法优雅关闭
 5. 所有错误都会通过 errors.WithStack 包装，便于调试
+
+<a name="TaskState"></a>
+## type [TaskState](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/state_enum.go#L17>)
+
+TaskState 是异步任务状态的具名类型：取值空间即 asynq 的任务状态字符串。 状态字面量仍以 asynq 为唯一来源，视图层等消费方经本类型声明字段， 避免用裸 string 承载枚举取值。
+
+```go
+type TaskState string
+```
+
+<a name="DeletableTaskStateValues"></a>
+### func [DeletableTaskStateValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/state_enum.go#L63>)
+
+```go
+func DeletableTaskStateValues() []TaskState
+```
+
+DeletableTaskStateValues 返回批量删除允许的状态（副本）。
+
+<a name="RunnableTaskStateValues"></a>
+### func [RunnableTaskStateValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/state_enum.go#L68>)
+
+```go
+func RunnableTaskStateValues() []TaskState
+```
+
+RunnableTaskStateValues 返回重新运行允许的状态（副本）。
+
+<a name="TaskStateValues"></a>
+### func [TaskStateValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/state_enum.go#L58>)
+
+```go
+func TaskStateValues() []TaskState
+```
+
+TaskStateValues 返回任务查询允许的全部状态（副本）。
 
 <a name="UnifiedScheduler"></a>
 ## type [UnifiedScheduler](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/scheduler.go#L207-L228>)

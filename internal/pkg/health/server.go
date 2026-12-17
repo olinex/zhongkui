@@ -14,7 +14,6 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
-	otelx "zhongkuisec.com/zhongkui/internal/pkg/otel"
 	"zhongkuisec.com/zhongkui/internal/pkg/status"
 	"zhongkuisec.com/zhongkui/internal/pkg/version"
 )
@@ -87,16 +86,13 @@ func NewServer(cfg *Config, reg *status.Registry, etcdClient *etcd.EtcdClient) *
 	return s
 }
 
-// buildMux 装配 k8s 探针路由；OTEL 未启用时不做追踪包装。
+// buildMux 装配 k8s 探针路由，并统一做追踪包装。
 func (s *Server) buildMux() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", s.handleLive)
 	mux.HandleFunc("/readyz", s.handleReady)
 	mux.HandleFunc("/startupz", s.handleStartup)
-	if otelx.Env.Enabled {
-		return otelhttp.NewHandler(mux, "zk.health")
-	}
-	return mux
+	return otelhttp.NewHandler(mux, "zk.health")
 }
 
 // Start 启动健康探针服务并阻塞运行，直到 ctx 取消或服务出错返回。

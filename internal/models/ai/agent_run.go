@@ -5,6 +5,7 @@ import (
 	"gorm.io/gorm"
 
 	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
@@ -25,12 +26,12 @@ type AgentRun struct {
 	Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
 	// TenantName 所属租户名称，多租户隔离字段
 	TenantName string `json:"tenantName" gorm:"type:VARCHAR(32)"`
-	// UserID 数据属主用户 ID（users.id），用于跨用户隔离
-	UserID uint `json:"userID" gorm:"type:BIGINT;not null"`
+	// UserUnionID 数据属主用户 UnionID（users.union_id），用于跨用户隔离
+	UserUnionID serializer.HexUUID `json:"userUnionID" gorm:"column:user_union_id;type:UUID;not null"`
 	// SessionID 所属会话 ID（真外键，随会话级联删除，无哨兵值），恢复请求据此校验运行现场归属
 	SessionID uint `json:"sessionID" gorm:"type:BIGINT"`
 	// Status 运行现场状态，取值来自枚举类 agentRunStatus（pending/consumed）
-	Status AgentRunStatus `json:"status" gorm:"type:VARCHAR(16)"`
+	Status models.AgentRunStatus `json:"status" gorm:"type:VARCHAR(16)"`
 	// PendingCallsJSON 待执行调用列表 JSON：callID、工具名与调用入参文本
 	// （工具入参可能携带凭据，经 crypto 序列化器加密落库）
 	PendingCallsJSON *serializer.Crypto `json:"pendingCalls" gorm:"column:pending_calls;type:BYTEA;serializer:crypto" crypto:"mode=\"aes-gcm\",offset=12815,length=32"`
@@ -39,7 +40,7 @@ type AgentRun struct {
 	CitationsJSON *serializer.Crypto `json:"citations" gorm:"column:citations;type:BYTEA;serializer:crypto" crypto:"mode=\"aes-gcm\",offset=12816,length=32"`
 	// Slot 本次运行使用的档位，取值来自枚举类 llmSlot。
 	// 与 checkpoint 的 graphState.Slot 重叠，用于回退续跑时构造运行入参。
-	Slot Slot `json:"slot" gorm:"type:VARCHAR(255)"`
+	Slot models.Slot `json:"slot" gorm:"type:VARCHAR(255)"`
 	// AnchorMessageID 本现场的挂起锚点消息 ID（agent_messages.id）：挂起时承载本回合最终回答（问卷挂起
 	// 还承载问卷载荷）的助手消息行；续跑据此原地终态化该行而非新增。旁路调用（运行期共享状态缺失）为 0
 	AnchorMessageID uint `json:"anchorMessageID" gorm:"type:BIGINT"`

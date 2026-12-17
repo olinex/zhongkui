@@ -7,10 +7,10 @@ import (
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 	clientv3 "go.etcd.io/etcd/client/v3"
+	"zhongkuisec.com/zhongkui/internal/app/provider"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/pipeline"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
-	"zhongkuisec.com/zhongkui/internal/provider"
 )
 
 var describeSchedulerCmd = &cobra.Command{

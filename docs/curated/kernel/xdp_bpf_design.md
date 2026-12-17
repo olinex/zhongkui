@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/capture`
+> 依据：`internal/adapter/capture`
 
 ## 1. 概述
 

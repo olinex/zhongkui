@@ -11,7 +11,7 @@ import (
 // TestExtractConfigParentSecretKey 验证主密钥强度在配置提取阶段失败关闭。
 func TestExtractConfigParentSecretKey(t *testing.T) {
 	Convey("Test crypto config parent secret key validation", t, func() {
-		build := func(source, secret string) *viper.Viper {
+		build := func(source Source, secret string) *viper.Viper {
 			v := viper.New()
 			v.Set("crypto.source", source)
 			if secret != "" {

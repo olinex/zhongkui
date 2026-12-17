@@ -183,7 +183,7 @@ func Check(engine *jsengine.Engine, source string) CheckResult {
 	if engine == nil {
 		return CheckResult{Valid: false, Issues: []Issue{{
 			Message: "mermaid 校验不可用：未注入 JS 引擎",
-			Hint:    "检查 provider 是否注册并启动 jsengine（internal/provider/jsengine.go）。",
+			Hint:    "检查 provider 是否注册并启动 jsengine（internal/app/provider/jsengine.go）。",
 		}}}
 	}
 

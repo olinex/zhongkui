@@ -2,7 +2,7 @@ package utils
 
 // 本文件承载三个与业务无关的纯计算能力的算法实现：MathEval（算术/逻辑表达式求值）、
 // UnitConvert（单位换算）与 BaseConvert（进制转换）。它们不依赖 eino 等上层组件，只依赖
-// 标准库与既有第三方 github.com/casbin/govaluate；internal/ai/tools 中的同名工具由此处的
+// 标准库与既有第三方 github.com/casbin/govaluate；internal/domain/ai/tools 中的同名工具由此处的
 // 导出函数驱动，仅负责入参 JSON 解析与结果序列化。
 //
 // 错误信息一律为英文、描述性、不带工具名前缀（工具名前缀由适配器补齐）。

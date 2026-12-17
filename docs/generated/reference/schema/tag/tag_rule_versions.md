@@ -27,7 +27,7 @@ TagRuleVersion 表示标签识别规则的历史版本快照。
 | version | INT | 是 | - | Version 规则内的递增版本号，从 1 开始 |
 | name | VARCHAR(128) | 是 | - | Name 快照时的规则名称 |
 | description | VARCHAR(512) | 是 | - | Description 快照时的规则描述 |
-| model | VARCHAR(255) | 是 | - | Model 快照时的目标模型类型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport） |
+| model | VARCHAR(255) | 是 | - | Model 快照时的可打标模型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）， 取值来自 models.TaggableModelKey 子集 |
 | rego | TEXT | 是 | - | Rego 快照时的 Rego 规则源码 |
 
 ## 索引与外键

@@ -24,15 +24,19 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
+// ChannelType 是渠道类型键的取值类型（notification_channels.type、目标类型快照与通知记录）。
+// 取值空间由本包渠道工厂注册表维护（见 Types），此处声明存储与参数类型。
+type ChannelType string
+
 // 渠道类型键常量，用于 notification_channels.type 列、目标类型快照与通知记录。
 const (
 	// TypeEmail 邮件渠道，经 SMTP 发送
-	TypeEmail = "email"
+	TypeEmail ChannelType = "email"
 	// TypeWebhook Webhook 渠道，以 HTTP POST 投递
-	TypeWebhook = "webhook"
+	TypeWebhook ChannelType = "webhook"
 )
 
-// 模板键常量属业务层，由各个事件源在各自层（如 internal/notify）中定义，
+// 模板键常量属业务层，由各个事件源在各自层（如 internal/domain/notify）中定义，
 // 本基座包不定义具体模板键，仅通过 Message.Template 承载并在渲染时按
 // `notify.<template>.title` / `notify.<template>.content` 在 locales 翻译文件中
 // 查找对应语言的文本模板（含参数占位符），实现文案自定义与 i18n。
@@ -87,7 +91,7 @@ type Target struct {
 // 目标级配置由 Target 携带。新增渠道只需实现本接口并在工厂注册表中注册。
 type Channel interface {
 	// Type 返回渠道类型键
-	Type() string
+	Type() ChannelType
 	// Send 向目标投递渲染后的消息，返回渠道消息 ID（渠道不提供时为 ""）；
 	// 返回非 nil 错误表示投递失败。
 	Send(ctx context.Context, target *Target, msg *RenderedMessage) (messageID string, err error)
@@ -98,11 +102,11 @@ type Channel interface {
 type Factory func(config json.RawMessage) (Channel, error)
 
 // registry 渠道工厂注册表：渠道类型键 -> 工厂。
-var registry = map[string]Factory{}
+var registry = map[ChannelType]Factory{}
 
 // register 注册渠道类型工厂，供 RegisterChannel 及各渠道包内注册调用。
 // 同一类型键重复注册视为编程错误（panic）。
-func register(typ string, factory Factory) {
+func register(typ ChannelType, factory Factory) {
 	if _, ok := registry[typ]; ok {
 		panic(errors.Newf("message: channel type %q already registered", typ))
 	}
@@ -112,13 +116,13 @@ func register(typ string, factory Factory) {
 // RegisterChannel 注册渠道类型工厂，并同步注册其渠道级/目标级配置结构体类型供表单元信息抽取。
 // 工厂负责依据渠道级配置构建渠道实例，各渠道在 init() 中调用；外部包也可经此新增渠道类型。
 // channel/target 为渠道级/目标级配置结构体类型。同一类型键重复注册视为编程错误（panic）。
-func RegisterChannel(typ string, factory Factory, channel, target reflect.Type) {
+func RegisterChannel(typ ChannelType, factory Factory, channel, target reflect.Type) {
 	register(typ, factory)
 	registerFormStructs(typ, channel, target)
 }
 
 // New 依据渠道类型键与渠道级配置构建渠道实例；类型未注册时返回错误。
-func New(typ string, config json.RawMessage) (Channel, error) {
+func New(typ ChannelType, config json.RawMessage) (Channel, error) {
 	factory, ok := registry[typ]
 	if !ok {
 		return nil, errors.Newf("message: channel type %q not registered", typ)
@@ -127,8 +131,8 @@ func New(typ string, config json.RawMessage) (Channel, error) {
 }
 
 // Types 返回已注册的渠道类型键（升序），供管理接口枚举可选类型。
-func Types() []string {
-	types := make([]string, 0, len(registry))
+func Types() []ChannelType {
+	types := make([]ChannelType, 0, len(registry))
 	for typ := range registry {
 		types = append(types, typ)
 	}

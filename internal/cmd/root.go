@@ -10,11 +10,11 @@ import (
 	"github.com/pterm/pterm"
 	"github.com/samber/do/v2"
 	"github.com/spf13/cobra"
+	"zhongkuisec.com/zhongkui/internal/app/provider"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
 	_ "zhongkuisec.com/zhongkui/internal/pkg/validator"
-	"zhongkuisec.com/zhongkui/internal/provider"
 )
 
 const (
@@ -56,7 +56,7 @@ func getSignalCancel(ctx context.Context) context.CancelFunc {
 var RootCmd = &cobra.Command{
 	Use:   "zhongkui",
 	Short: "cmd.short",
-	// 错误由 Execute 统一打印一次；不再由 cobra 重复打印错误与用法。
+	// 错误打印与用法输出统一由 Execute 负责，cobra 侧保持静默，避免重复打印。
 	SilenceErrors: true,
 	SilenceUsage:  true,
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
@@ -79,7 +79,7 @@ var RootCmd = &cobra.Command{
 		ctx = context.WithValue(ctx, SignalCtxName, stop)
 		cmd.SetContext(ctx)
 
-		provider.InjectOtelShutdowner(ctx, i)
+		provider.InjectOtelShutdowner(ctx, cmd.Name(), i)
 		provider.InjectHealthServer(ctx, i)
 		provider.InjectHealthManager(i)
 		provider.InjectCommand(i, cmd)
@@ -123,6 +123,7 @@ var RootCmd = &cobra.Command{
 		provider.InjectCaptureClient(i)
 		provider.InjectMailSender(i)
 		provider.InjectFeatureRegistry(i)
+		provider.InjectReportEndpoint(i)
 		provider.InjectMessagePool(i)
 		provider.InjectJSEngine(ctx, i)
 		provider.InjectAi(ctx, i)

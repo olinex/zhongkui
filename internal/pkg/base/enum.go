@@ -20,9 +20,19 @@ var languageValues = func() []string {
 	return values
 }()
 
+// TemplateScope 是权限模板适用范围的具名类型：取值空间即 templateScope 枚举类。
+// 范围常量（ScopeSystem / ScopeTenant）保持无类型字符串（过滤条件与模型列直接使用），
+// 视图层等需要类型表达的消费方经本类型声明字段，避免用裸 string 承载枚举取值。
+type TemplateScope string
+
+// TemplateScopeValues 返回全部适用范围的具名类型切片，声明顺序即枚举类条目顺序与前端下拉展示顺序。
+func TemplateScopeValues() []TemplateScope {
+	return []TemplateScope{TemplateScope(ScopeSystem), TemplateScope(ScopeTenant)}
+}
+
 // templateScopeValues 是 templateScope 枚举类的取值空间，取自权限模板适用范围常量
 // （ScopeSystem / ScopeTenant），声明顺序即枚举类条目顺序与前端下拉的展示顺序。
-var templateScopeValues = []string{ScopeSystem, ScopeTenant}
+var templateScopeValues = TemplateScopeValues()
 
 // mediaTypeValues 是 mediaType 枚举类的取值空间，取自 MIME 媒体类型常量，声明顺序即
 // 枚举类条目顺序与前端下拉的展示顺序。结构化语法后缀（如 +json / +xml）不是完整媒体类型，

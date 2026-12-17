@@ -3,6 +3,7 @@ package tag
 import (
 	"gorm.io/datatypes"
 
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 )
@@ -18,8 +19,9 @@ type TagRuleSample struct {
 	Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name"`
 	// TenantName 所属租户名称，同一租户内按 (模型, 名称) 唯一
 	TenantName string `gorm:"type:VARCHAR(32);uniqueIndex:uq_tag_rule_samples_tenant_name_model_name"`
-	// Model 目标模型类型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）
-	Model string `gorm:"type:VARCHAR(255);uniqueIndex:uq_tag_rule_samples_tenant_name_model_name"`
+	// Model 可打标模型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
+	// 取值来自 models.TaggableModelKey 子集
+	Model models.TaggableModelKey `gorm:"type:VARCHAR(255);uniqueIndex:uq_tag_rule_samples_tenant_name_model_name"`
 	// Name 样例名称，同一租户同一模型内唯一
 	Name string `gorm:"type:VARCHAR(128);uniqueIndex:uq_tag_rule_samples_tenant_name_model_name"`
 	// Input 样例输入文档（目标模型实例的 JSON 序列化）

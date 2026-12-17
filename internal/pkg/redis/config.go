@@ -13,10 +13,13 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/config"
 )
 
+// RedisType 是 Redis 连接类型的取值类型（redis.type 配置项与枚举类 redisType）。
+type RedisType string
+
 const (
-	Prefix       = "redis"    // 配置前缀，用于在配置文件中标识Redis配置
-	NormalType   = "normal"   // 普通Redis连接类型，用于单节点Redis
-	SentinelType = "sentinel" // Redis Sentinel连接类型，用于高可用Redis集群
+	Prefix                 = "redis"    // 配置前缀，用于在配置文件中标识Redis配置
+	NormalType   RedisType = "normal"   // 普通Redis连接类型，用于单节点Redis
+	SentinelType RedisType = "sentinel" // Redis Sentinel连接类型，用于高可用Redis集群
 )
 
 // Config 定义了Redis客户端的配置参数
@@ -27,7 +30,7 @@ type Config struct {
 	// - "normal": 单节点Redis连接
 	// - "sentinel": Redis Sentinel高可用连接
 	// 默认值: "normal"
-	Type string `mapstructure:"type" default:"normal" binding:"required,enum=redisType" comment:"Redis连接类型：'normal'用于独立Redis，'sentinel'用于Redis Sentinel (ref: https://pkg.go.dev/github.com/redis/go-redis/v9#NewClient)"`
+	Type RedisType `mapstructure:"type" default:"normal" binding:"required,enum=redisType" comment:"Redis连接类型：'normal'用于独立Redis，'sentinel'用于Redis Sentinel (ref: https://pkg.go.dev/github.com/redis/go-redis/v9#NewClient)"`
 
 	// MasterName 指定Redis Sentinel中的主节点名称
 	// 仅在Type为"sentinel"时有效，用于Sentinel识别要连接的主节点

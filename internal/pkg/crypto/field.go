@@ -7,7 +7,7 @@
 //   - hash 标签      ↔ serializer.Hash（固定 HMAC-SHA256，仅 offset/length）
 //   - s3crypto 标签  ↔ serializer.S3Crypto（S3 对象加密，固定 zstd+AES-GCM 管道，仅 offset/length）
 //
-// 视图层明文查看（internal/manager/views/plaintext/plaintext.go）与 GORM 序列化器
+// 视图层明文查看（internal/adapter/http/views/plaintext/plaintext.go）与 GORM 序列化器
 // （internal/pkg/serializer）都只是本层能力的借用者，避免各自重复实现
 // 「tag → 密钥派生 → 模式构造 / 摘要」链路。
 package crypto

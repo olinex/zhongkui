@@ -1,7 +1,7 @@
 package cmd
 
 import (
-	"zhongkuisec.com/zhongkui/internal/ai/contract"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	// 标准库
 	"strconv"
 	"strings"
@@ -12,7 +12,7 @@ import (
 	"github.com/pterm/pterm"
 
 	// 项目内部
-	ai "zhongkuisec.com/zhongkui/internal/ai"
+	ai "zhongkuisec.com/zhongkui/internal/domain/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
 )
 

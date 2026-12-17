@@ -26,7 +26,7 @@ func TestTagRuleVersion_Struct(t *testing.T) {
 			convey.So(v.RuleID, convey.ShouldEqual, 7)
 			convey.So(v.Version, convey.ShouldEqual, 3)
 			convey.So(v.Name, convey.ShouldEqual, "admin-panel")
-			convey.So(v.Model, convey.ShouldEqual, "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport")
+			convey.So(string(v.Model), convey.ShouldEqual, "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport")
 			convey.So(v.Rego, convey.ShouldContainSubstring, "package zki")
 		})
 

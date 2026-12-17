@@ -301,7 +301,7 @@ func (r *mysqlRows) Close() error {
 type mysqlPlugin struct{}
 
 // Key 返回数据源类型键。
-func (mysqlPlugin) Key() string { return DatasourceTypeMySQL }
+func (mysqlPlugin) Key() DatasourceType { return DatasourceTypeMySQL }
 
 // ConfigType 返回配置值反射类型。
 func (mysqlPlugin) ConfigType() reflect.Type { return reflect.TypeFor[MySQLTableConfig]() }

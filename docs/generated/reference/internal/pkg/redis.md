@@ -4,7 +4,6 @@
 
 ## Index
 
-- [Constants](<#constants>)
 - [func DescribeConfig\(names ...string\) config.ConfigDescriptions](<#DescribeConfig>)
 - [type Client](<#Client>)
   - [func NewClient\(cfg \*Config\) \*Client](<#NewClient>)
@@ -16,22 +15,11 @@
 - [type FixedWindowLimiter](<#FixedWindowLimiter>)
   - [func NewFixedWindowLimiter\(client \*Client, limit int, window time.Duration\) \*FixedWindowLimiter](<#NewFixedWindowLimiter>)
   - [func \(l \*FixedWindowLimiter\) Allow\(ctx context.Context, key string\) \(bool, error\)](<#FixedWindowLimiter.Allow>)
+- [type RedisType](<#RedisType>)
 
-
-## Constants
-
-<a name="Prefix"></a>
-
-```go
-const (
-    Prefix       = "redis"    // 配置前缀，用于在配置文件中标识Redis配置
-    NormalType   = "normal"   // 普通Redis连接类型，用于单节点Redis
-    SentinelType = "sentinel" // Redis Sentinel连接类型，用于高可用Redis集群
-)
-```
 
 <a name="DescribeConfig"></a>
-## func [DescribeConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/redis/config.go#L220>)
+## func [DescribeConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/redis/config.go#L223>)
 
 ```go
 func DescribeConfig(names ...string) config.ConfigDescriptions
@@ -117,7 +105,7 @@ func (c *Client) Shutdown() error
 Shutdown 关闭底层 Redis 客户端连接，重复调用安全（已关闭时直接返回 nil）。
 
 <a name="Config"></a>
-## type [Config](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/redis/config.go#L25-L157>)
+## type [Config](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/redis/config.go#L28-L160>)
 
 Config 定义了Redis客户端的配置参数 该结构体支持两种Redis连接模式：普通单节点模式和Sentinel高可用模式 配置可以通过Viper从配置文件、环境变量或命令行参数加载
 
@@ -127,7 +115,7 @@ type Config struct {
     // - "normal": 单节点Redis连接
     // - "sentinel": Redis Sentinel高可用连接
     // 默认值: "normal"
-    Type string `mapstructure:"type" default:"normal" binding:"required,enum=redisType" comment:"Redis连接类型：'normal'用于独立Redis，'sentinel'用于Redis Sentinel (ref: https://pkg.go.dev/github.com/redis/go-redis/v9#NewClient)"`
+    Type RedisType `mapstructure:"type" default:"normal" binding:"required,enum=redisType" comment:"Redis连接类型：'normal'用于独立Redis，'sentinel'用于Redis Sentinel (ref: https://pkg.go.dev/github.com/redis/go-redis/v9#NewClient)"`
 
     // MasterName 指定Redis Sentinel中的主节点名称
     // 仅在Type为"sentinel"时有效，用于Sentinel识别要连接的主节点
@@ -258,7 +246,7 @@ type Config struct {
 ```
 
 <a name="ExtractConfig"></a>
-### func [ExtractConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/redis/config.go#L230>)
+### func [ExtractConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/redis/config.go#L233>)
 
 ```go
 func ExtractConfig(viper *viper.Viper, validate *validator.Validate, name string) (*Config, error)
@@ -272,7 +260,7 @@ ExtractConfig 从Viper配置中提取Redis配置 参数:
 返回值: \(\*Config, error\) \- 提取的Redis配置和可能的错误
 
 <a name="Config.ToOptions"></a>
-### func \(\*Config\) [ToOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/redis/config.go#L163>)
+### func \(\*Config\) [ToOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/redis/config.go#L166>)
 
 ```go
 func (c *Config) ToOptions() *redis.Options
@@ -281,7 +269,7 @@ func (c *Config) ToOptions() *redis.Options
 ToOptions 将Config转换为redis.Options 用于创建普通Redis客户端连接 返回值: \*redis.Options \- 配置好的Redis选项，可以直接用于创建Redis客户端 注意: 此方法仅适用于Type为"normal"的配置
 
 <a name="Config.ToSentinelOptions"></a>
-### func \(\*Config\) [ToSentinelOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/redis/config.go#L189>)
+### func \(\*Config\) [ToSentinelOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/redis/config.go#L192>)
 
 ```go
 func (c *Config) ToSentinelOptions() *redis.FailoverOptions
@@ -335,3 +323,22 @@ Allow 以 key 为维度统计当前窗口内的请求次数并判断是否放行
 
 - bool：true 表示未超限可放行，false 表示已达上限
 - error：Redis 访问失败时的错误；失败时是否放行由调用方决定
+
+<a name="RedisType"></a>
+## type [RedisType](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/redis/config.go#L17>)
+
+RedisType 是 Redis 连接类型的取值类型（redis.type 配置项与枚举类 redisType）。
+
+```go
+type RedisType string
+```
+
+<a name="Prefix"></a>
+
+```go
+const (
+    Prefix                 = "redis"    // 配置前缀，用于在配置文件中标识Redis配置
+    NormalType   RedisType = "normal"   // 普通Redis连接类型，用于单节点Redis
+    SentinelType RedisType = "sentinel" // Redis Sentinel连接类型，用于高可用Redis集群
+)
+```

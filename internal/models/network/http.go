@@ -19,6 +19,7 @@ import (
 
 	"github.com/gopacket/gopacket/layers"
 	"gorm.io/datatypes"
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto/combine"
@@ -124,7 +125,7 @@ type HttpBase struct {
 	// IPVersion IP协议版本，标识使用的IP协议（IPv4或IPv6）
 	IPVersion layers.IPProtocol `gorm:"type:UInt8 CODEC(ZSTD(3))" json:"ipVersion"`
 	// HttpVersion HTTP协议版本，如HTTP/1.0、HTTP/1.1、HTTP/2.0等
-	HttpVersion string `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"httpVersion"`
+	HttpVersion models.HTTPVersion `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"httpVersion"`
 	// StreamIndex 流索引，用于标识当前HTTP请求或响应的流
 	StreamIndex uint32 `gorm:"type:UInt32 CODEC(ZSTD(3))" json:"streamIndex"`
 	// TCPStreamID TCP 流标识，与逐包表 tcp_stream_id 同算法双向一致，用于按流关联逐包表
@@ -140,7 +141,7 @@ type HttpResponseLine struct {
 	// RspStatusText 响应原因短语，如 OK、Not Found
 	RspStatusText string `gorm:"column:rsp_status_text;type:LowCardinality(String) CODEC(ZSTD(3))" json:"rspStatusText"`
 	// RspHttpVersion 响应协议版本，如 HTTP/1.0、HTTP/1.1，可与请求版本不同（协议降级）
-	RspHttpVersion string `gorm:"column:rsp_http_version;type:LowCardinality(String) CODEC(ZSTD(3))" json:"rspHttpVersion"`
+	RspHttpVersion models.HTTPVersion `gorm:"column:rsp_http_version;type:LowCardinality(String) CODEC(ZSTD(3))" json:"rspHttpVersion"`
 }
 
 // NewHttpResponseLine 从 HTTP 响应构建响应行信息，响应为 nil 时返回零值结构。
@@ -151,7 +152,7 @@ func NewHttpResponseLine(resp *http.Response) *HttpResponseLine {
 	return &HttpResponseLine{
 		RspStatusCode:  uint16(resp.StatusCode),
 		RspStatusText:  strings.TrimSpace(strings.TrimPrefix(resp.Status, strconv.Itoa(resp.StatusCode))),
-		RspHttpVersion: resp.Proto,
+		RspHttpVersion: models.HTTPVersion(resp.Proto),
 	}
 }
 
@@ -531,7 +532,7 @@ func newCrypto(s string) *serializer.Crypto {
 // 避免 Header.Get 只取首值而截断多值头（Set-Cookie、Warning、Link、WWW-Authenticate 等）。
 // 选换行作为存储分隔符的依据是 HTTP 字段值禁止裸 CR/LF（RFC 9110 §5.5），
 // 即字段值本身不可能包含换行，合并结果可无损切分回逐条取值；
-// 代价是该列不再是 RFC 9110 §5.3 的「逗号合并值」，回填 http.Header 前须先按换行切分
+// 代价是该列不是 RFC 9110 §5.3 的「逗号合并值」，回填 http.Header 前须先按换行切分
 // （net/http 写出头时会把换行替换为空格）。
 func headerValue(h http.Header, key string) string {
 	values := h.Values(key)
@@ -1251,7 +1252,7 @@ func extraHeadersJSON(h http.Header, covered map[string]struct{}) string {
 // 包含HTTP请求的方法与主体内容，头部字段见 HttpRequestHeaders
 type HttpRequestBody struct {
 	// Method HTTP请求方法，如GET、POST、PUT、DELETE等
-	Method string `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"method"`
+	Method models.HTTPMethod `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"method"`
 	// ReqBody 请求主体在 S3 中的对象键（经 s3crypto 序列化器封装），空值表示内容为空
 	ReqBody serializer.S3Crypto `gorm:"type:String CODEC(ZSTD(3));serializer:s3crypto" json:"reqBody" s3crypto:"offset=45928,length=32"`
 	// ReqBodyHash 请求主体内容的 HMAC-SHA256 摘要（hex 编码，带密钥防离线爆破），
@@ -1340,7 +1341,7 @@ func NewHttpRequestBody(ctx context.Context, client *s3.S3Client, req *http.Requ
 		return nil, errors.WithStack(err)
 	}
 	return &HttpRequestBody{
-		Method:        req.Method,
+		Method:        models.HTTPMethod(req.Method),
 		ReqBody:       serializer.NewS3Crypto(result.Key),
 		ReqBodyHash:   serializer.NewHashDigest(result.Hash),
 		ReqBodyLength: result.Length,

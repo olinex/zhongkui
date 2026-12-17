@@ -66,10 +66,10 @@ func TestKeys(t *testing.T) {
 	})
 }
 
-// TestScopeEnumRegistration 覆盖 HotSyncScope 枚举类注册与取空间。
+// TestScopeEnumRegistration 覆盖 hotSyncScope 枚举类注册与取空间。
 func TestScopeEnumRegistration(t *testing.T) {
-	Convey("Test HotSyncScope enum", t, func() {
-		class, ok := enum.Get("HotSyncScope")
+	Convey("Test hotSyncScope enum", t, func() {
+		class, ok := enum.Get("hotSyncScope")
 		So(ok, ShouldBeTrue)
 		So(class.Entries, ShouldHaveLength, len(scopeValues))
 		for _, scope := range scopeValues {

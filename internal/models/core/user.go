@@ -13,11 +13,16 @@ import (
 // User 表示系统用户实体
 // 该结构体映射到数据库中的用户表，包含用户的基本信息和认证凭据
 type User struct {
-	gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
+	// CreatedAt 是用户的创建时间，由 GORM 在创建时自动写入
+	CreatedAt time.Time `gorm:"type:TIMESTAMPTZ"`
+	// UpdatedAt 是用户的最后更新时间，由 GORM 在每次更新时自动写入
+	UpdatedAt time.Time `gorm:"type:TIMESTAMPTZ"`
+	// DeletedAt 是用户的软删除时间，非空表示已删除；软删除行不参与常规查询
+	DeletedAt gorm.DeletedAt `gorm:"type:TIMESTAMPTZ;index"`
 
-	// UnionID 是用户的全局唯一标识符
+	// UnionID 是用户的全局唯一标识符，同时是 users 表主键与全部用户外键的引用目标
 	// 使用 HexUUID 类型存储，确保在整个系统中的唯一性
-	UnionID serializer.HexUUID `gorm:"type:UUID"`
+	UnionID serializer.HexUUID `gorm:"type:UUID;primaryKey"`
 
 	// OwnerTenant 是账号归属租户
 	// system 表示平台账号，租户表示由该租户管理的账号；账号归属与成员关系相互独立

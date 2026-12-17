@@ -6,6 +6,7 @@ package api
 import (
 	"time"
 
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
@@ -21,11 +22,11 @@ type HttpApiMeta struct {
 	// Tenant 该 API 所属租户
 	Tenant string `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))"`
 	// Protocol 该 API 所属协议标识（http1 / http2），协议是 API 身份的一部分
-	Protocol string `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))"`
+	Protocol models.Protocol `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))"`
 	// ID 接口的唯一标识（UUID）
 	ID serializer.HexUUID `gorm:"type:FixedString(16) CODEC(ZSTD(3))"`
 	// Method HTTP 请求方法（如 GET、POST）
-	Method string `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))"`
+	Method models.HTTPMethod `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))"`
 	// Api 接口路径
 	Api string `gorm:"type:String CODEC(ZSTD(3))"`
 	// Hits 命中次数
@@ -48,10 +49,10 @@ type HttpApiNode struct {
 	Parent serializer.HexUUID `gorm:"type:FixedString(16) CODEC(ZSTD(3))"`
 	// Sequence 同级节点中的排列顺序
 	Sequence uint32 `gorm:"type:UInt32 CODEC(ZSTD(3))"`
-	// NType 节点类型
-	NType int64 `gorm:"type:UInt64 CODEC(ZSTD(3))"`
-	// VType 节点值的类型
-	VType int64 `gorm:"type:UInt64 CODEC(ZSTD(3))"`
+	// NType 节点类型，取值来自枚举类 apiNodeType
+	NType models.NodeType `gorm:"type:UInt64 CODEC(ZSTD(3))"`
+	// VType 节点值的类型，取值来自枚举类 apiValueType
+	VType models.ValueType `gorm:"type:UInt64 CODEC(ZSTD(3))"`
 	// Key 节点键名（路径分段）
 	Key string `gorm:"type:String CODEC(ZSTD(3))"`
 	// Depth 节点在树中的深度

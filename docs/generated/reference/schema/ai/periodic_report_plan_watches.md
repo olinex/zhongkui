@@ -20,14 +20,14 @@ PeriodicReportPlanWatch 表示用户对某个报告计划的关注关系：关�
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
 | deleted_at | *time.Time | 是 | - | 软删除时间 |
-| user_id | BIGINT | 否 | - | UserID 关注者用户 ID（users.id） |
+| user_union_id | UUID | 否 | - | UserUnionID 关注者用户 UnionID（users.union_id） |
 | tenant_name | VARCHAR(32) | 否 | - | TenantName 计划所属租户名称，用户隔离维度 |
 | plan_id | BIGINT | 否 | - | PlanID 被关注的报告计划 ID |
 
 ## 索引与外键
 
 - 主键：`id`
-- 唯一索引：`user_id`
+- 唯一索引：`user_union_id`
 - 唯一索引：`tenant_name`
 - 唯一索引：`plan_id`
 

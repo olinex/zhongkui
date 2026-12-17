@@ -321,13 +321,13 @@ capture:
 
 若启用 `grpc.tls.enabled`，采集端使用 `grpc.tls.domain`（默认 `<fullname>-grpc`）校验证书，证书 DNS 名必须一致。
 
-## 10. OpenTelemetry（可选）
+## 10. OpenTelemetry（外部导出可选）
 
-默认 `otel.enabled=false`。接入外部 Collector / APM：
+内置指标落库恒开启（写入 raw 库指标明细表），外部导出默认关闭。接入外部 Collector / APM：
 
 ```yaml
 otel:
-  enabled: true
+  exportExternal: true
   provider: otlp
   protocol: grpc
   endpoint: "http://otel-collector.observability:4317"
@@ -342,7 +342,7 @@ otel:
 
 ```yaml
 otel:
-  enabled: true
+  exportExternal: true
   endpoint: "http://zhongkui-otel-collector:4317"
 
 otelCollector:
@@ -358,8 +358,9 @@ kubectl -n zhongkui logs deploy/zhongkui-otel-collector -f
 说明：
 
 - api/worker/grpc 分别以 `OTEL_SERVICE_NAME=zhongkui-api|worker|grpc` 上报。
-- `otel.enabled=true` 且 `provider=otlp` 时，`otel.endpoint` 为空会让 `helm template` 直接报错，避免静默丢弃遥测。
+- `otel.exportExternal=true` 且 `provider=otlp` 时，`otel.endpoint` 为空会让 `helm template` 直接报错，避免静默丢弃遥测。
 - 采样：低流量用 `always_on`；高流量用 `head` + `samplerRatio`；只关心错误用 `tail`。
+- 外部导出关闭时不影响内置指标落库与可观测性页面。
 
 ## 11. 升级、回滚与卸载
 
@@ -392,7 +393,7 @@ helm rollback zhongkui <REVISION> -n zhongkui
 | Ingress 502 | `ZKI_API_UPSTREAM` 指向的 Service 名/端口错误；默认 `zhongkui-api:8080` |
 | 登录后掉线 | `cookieDomain` 与访问域名不一致；HTTPS 时确认 `cookieSecure: true` |
 | gRPC 无法连接 | `grpc.enabled=false`，或 Service/端口不一致；`kubectl get svc zhongkui-grpc` |
-| OTel 无数据 | `otel.enabled` 未开启、端点为空的渲染错误，或 Collector 不可达；查看 Collector 日志 |
+| OTel 无数据 | `otel.exportExternal` 未开启、端点为空的渲染错误，或 Collector 不可达；查看 Collector 日志 |
 | 多副本读取密码本失败 | 密码本来自同一个 Secret，不应使用 RWO PVC；确认所有副本挂载同一 Secret |
 
 更多排查路径见[故障排查](../how-to/troubleshooting.md)。

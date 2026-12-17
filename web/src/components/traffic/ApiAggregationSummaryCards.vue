@@ -126,7 +126,8 @@ const metrics = computed(() => {
       icon: "mdi-flash-outline",
       label: t("apiAggregation.summary.activeApis"),
       value: data ? formatCount(data.activeApis) : PLACEHOLDER,
-      sub: activeShare !== "" ? [t("apiAggregation.summary.activeShare", { pct: activeShare })] : [],
+      sub:
+        activeShare !== "" ? [t("apiAggregation.summary.activeShare", { pct: activeShare })] : [],
     },
   ];
 });
@@ -166,26 +167,6 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* 汇总指标块：沿用 info tonal 提示条的同款底色与圆角，块内前景统一为 info 色；
-   四块等分一行（flex-basis 0 + min-width 0），窄容器下等比收缩而不换行 */
-.summary-metric {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  padding: 12px 16px;
-  color: rgb(var(--v-theme-info));
-  background: rgba(var(--v-theme-info), 0.12);
-  border-radius: 8px;
-}
-
-/* 块内标签与分项说明继承指标块前景色，避免全局次要色削弱 tonal 块的一致性 */
-.summary-metric .zk-label-caps,
-.summary-metric .zk-hint {
-  color: inherit;
-}
-
 /* 统计口径入口弱于指标正文：使用次要字色并以 help 光标提示可悬停 */
 .summary-hint {
   color: rgb(var(--v-theme-on-surface-variant));

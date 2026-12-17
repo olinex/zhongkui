@@ -237,6 +237,48 @@ retention = '1h0m0s'
 lookback = '5m0s'
 payload = {}
 
+[pipeline.scheduler.tasks.'feedbackloop:evaluate']
+cronSpec = '*/5 * * * *'
+interval = '0s'
+queue = 'default'
+timeout = '5m0s'
+maxRetry = 1
+enabled = true
+backlogEnabled = false
+backlogWindow = '0s'
+backlogLimit = 1
+retention = '1h0m0s'
+lookback = '5m0s'
+payload = { window = '15m', lookback = '5m', quantileMinSamples = 20, ratioMinSamples = 30, baselineDays = 28 }
+
+[pipeline.scheduler.tasks.'identification:judge']
+cronSpec = '10 4 * * *'
+interval = '0s'
+queue = 'default'
+timeout = '30m0s'
+maxRetry = 1
+enabled = true
+backlogEnabled = false
+backlogWindow = '0s'
+backlogLimit = 1
+retention = '1h0m0s'
+lookback = '5m0s'
+payload = { window = '24h', sampleSize = 30, batchSize = 20, minSamples = 30, maxTenants = 5, contextSampleSize = 30, ruleContextLimit = 20, apiContextLimit = 50, regoLimit = 2000, tagRulesLimit = 500, hitLimit = 5 }
+
+[pipeline.scheduler.tasks.'identification:trend']
+cronSpec = '30 * * * *'
+interval = '0s'
+queue = 'default'
+timeout = '10m0s'
+maxRetry = 1
+enabled = true
+backlogEnabled = false
+backlogWindow = '0s'
+backlogLimit = 1
+retention = '1h0m0s'
+lookback = '5m0s'
+payload = { window = '24h', baselineDays = 28 }
+
 [pipeline.scheduler.tasks.'periodic-report:plan:dispatch']
 cronSpec = ''
 interval = '1m0s'
@@ -699,19 +741,27 @@ lockJitter = '2s'
 {{- end -}}
 
 {{/*
-OTel 环境变量（仅 otel.enabled=true 时注入）
+OTel 环境变量：OTEL 与内置指标落库恒开启，otel.exportExternal 控制外部导出
 */}}
 {{- define "zhongkui.otelEnv" -}}
 {{- $root := .root -}}
 {{- $service := .service -}}
-{{- if $root.Values.otel.enabled -}}
-{{- if and (eq $root.Values.otel.provider "otlp") (not $root.Values.otel.endpoint) -}}
-{{- fail "otel.endpoint is required when otel.enabled=true and otel.provider=otlp" -}}
+{{- if and $root.Values.otel.exportExternal (eq $root.Values.otel.provider "otlp") (not $root.Values.otel.endpoint) -}}
+{{- fail "otel.endpoint is required when otel.exportExternal=true and otel.provider=otlp" -}}
 {{- end -}}
 {{- $names := $root.Values.otel.serviceNames | default dict -}}
 {{- $serviceName := index $names $service | default (printf "%s-%s" (include "zhongkui.fullname" $root) $service) -}}
-- name: OTEL_ENABLED
-  value: "true"
+- name: OTEL_SAMPLER_TYPE
+  value: {{ $root.Values.otel.samplerType | quote }}
+- name: OTEL_SAMPLER_RATIO
+  value: {{ $root.Values.otel.samplerRatio | quote }}
+- name: OTEL_TAIL_ON_ERROR
+  value: {{ $root.Values.otel.tailOnError | quote }}
+- name: OTEL_INTERNAL_INTERVAL
+  value: {{ $root.Values.otel.internalInterval | quote }}
+- name: OTEL_EXPORT_EXTERNAL
+  value: {{ $root.Values.otel.exportExternal | quote }}
+{{- if $root.Values.otel.exportExternal }}
 - name: OTEL_PROVIDER
   value: {{ $root.Values.otel.provider | quote }}
 - name: OTEL_OTLP_PROTOCOL
@@ -728,19 +778,13 @@ OTel 环境变量（仅 otel.enabled=true 时注入）
   value: {{ $root.Values.otel.compression | quote }}
 - name: OTEL_EXPORTER_OTLP_INSECURE
   value: {{ $root.Values.otel.insecure | quote }}
-- name: OTEL_SAMPLER_TYPE
-  value: {{ $root.Values.otel.samplerType | quote }}
-- name: OTEL_SAMPLER_RATIO
-  value: {{ $root.Values.otel.samplerRatio | quote }}
-- name: OTEL_TAIL_ON_ERROR
-  value: {{ $root.Values.otel.tailOnError | quote }}
+{{- end }}
 {{- if $root.Values.otel.resourceAttributes }}
 - name: OTEL_RESOURCE_ATTRIBUTES
   value: {{ $root.Values.otel.resourceAttributes | quote }}
 {{- end }}
 - name: OTEL_SERVICE_NAME
   value: {{ $serviceName | quote }}
-{{- end -}}
 {{- end -}}
 
 {{/*

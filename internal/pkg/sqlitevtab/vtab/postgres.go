@@ -141,7 +141,7 @@ func quotePgIdent(s string) string {
 type postgresPlugin struct{}
 
 // Key 返回数据源类型键。
-func (postgresPlugin) Key() string { return DatasourceTypePostgres }
+func (postgresPlugin) Key() DatasourceType { return DatasourceTypePostgres }
 
 // ConfigType 返回配置值反射类型。
 func (postgresPlugin) ConfigType() reflect.Type { return reflect.TypeFor[PostgresTableConfig]() }

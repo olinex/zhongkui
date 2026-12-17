@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/pkg/crypto/key/provider.go`、`internal/pkg/crypto/key/config.go`、`internal/provider/crypto.go`
+> 依据：`internal/pkg/crypto/key/provider.go`、`internal/pkg/crypto/key/config.go`、`internal/app/provider/crypto.go`
 
 服务启动时如果 stderr 出现「警告：正在使用配置文件中的父密钥，这不适用于生产环境，请尽快切换到 KMS」，说明 `[crypto]` 的 `source` 仍是 `config`，主密钥以明文形式来自配置文件。把 `source` 改为 `kms` 后，进程会在首次取密钥时执行一条由你配置的外部命令，从 KMS 取回主密钥；结果只在进程内缓存一次，后续派生密钥不再重复执行。
 

@@ -1,5 +1,5 @@
 // Package vtab（本文件）提供数据源的「预检」能力：落库注册之前供视图层提前调用的
-// 两个纯校验函数 TestConn 与 IntrospectSchema（sqlite 文件自省已并入 IntrospectSchema，
+// 两个纯校验函数 TestConn 与 IntrospectSchema（sqlite 文件自省由 IntrospectSchema 承担，
 // 经 file 参数传入 .db 文件流）。它们复用 register.go 的 decodeDatasourceConfig 与各
 // 数据源的连接池/自省逻辑，但既不落库也不注册 vtable：TestConn 仅建立连接并校验连通性；
 // IntrospectSchema 建立连接后解析目标表结构并映射为列定义（列名 + 类型键），供前端在
@@ -25,7 +25,7 @@ import (
 // redis 经 Ping 探活、mysql/postgres/clickhouse 经 PingContext、
 // etcd 经 MemberList（覆盖连通+认证）、mongo 经 Ping(Primary) 校验；
 // sqlite_file 无网络连接，返回「不支持连接测试」错误。
-func TestConn(ctx context.Context, typ string, cfgData []byte) error {
+func TestConn(ctx context.Context, typ DatasourceType, cfgData []byte) error {
 	cfg, err := decodeDatasourceConfig(typ, cfgData)
 	if err != nil {
 		return errors.WithStack(err)
@@ -43,7 +43,7 @@ func TestConn(ctx context.Context, typ string, cfgData []byte) error {
 // mongo 无固定结构，返回「需手动填写 schema」错误；sqlite_file 复用同一入口，要求传入
 // 前端上传的 .db 文件（io.Reader），内部经 introspectSQLiteFile 做 PRAGMA table_info 自省，
 // 未传文件返回错误。非 sqlite_file 类型传入的 file 被忽略。故障返回带上下文原因。
-func IntrospectSchema(ctx context.Context, typ string, cfgData []byte, file io.Reader) ([]DatasourceColumn, error) {
+func IntrospectSchema(ctx context.Context, typ DatasourceType, cfgData []byte, file io.Reader) ([]DatasourceColumn, error) {
 	cfg, err := decodeDatasourceConfig(typ, cfgData)
 	if err != nil {
 		return nil, errors.WithStack(err)

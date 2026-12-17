@@ -4,7 +4,6 @@
 
 ## Index
 
-- [Constants](<#constants>)
 - [func ParseExtraBody\(raw string\) \(map\[string\]any, error\)](<#ParseExtraBody>)
 - [func ParseJSONValue\(raw string\) \(any, error\)](<#ParseJSONValue>)
 - [func ProbeEmbeddingDimensions\(ctx context.Context, cfg ModelConfig\) \(int, error\)](<#ProbeEmbeddingDimensions>)
@@ -15,13 +14,13 @@
   - [func NewAgenticChatClient\(ctx context.Context, cfg ModelConfig\) \(\*AgenticClient, error\)](<#NewAgenticChatClient>)
   - [func \(c \*AgenticClient\) Generate\(ctx context.Context, messages \[\]\*schema.AgenticMessage, opts ...model.Option\) \(\*schema.AgenticMessage, error\)](<#AgenticClient.Generate>)
   - [func \(c \*AgenticClient\) ModelName\(\) string](<#AgenticClient.ModelName>)
-  - [func \(c \*AgenticClient\) RequestOptions\(thinking string\) \[\]model.Option](<#AgenticClient.RequestOptions>)
+  - [func \(c \*AgenticClient\) RequestOptions\(thinking ThinkingMode\) \[\]model.Option](<#AgenticClient.RequestOptions>)
   - [func \(c \*AgenticClient\) Stream\(ctx context.Context, messages \[\]\*schema.AgenticMessage, opts ...model.Option\) \(\*schema.StreamReader\[\*schema.AgenticMessage\], error\)](<#AgenticClient.Stream>)
 - [type ChatClient](<#ChatClient>)
   - [func NewChatClient\(ctx context.Context, cfg ModelConfig\) \(\*ChatClient, error\)](<#NewChatClient>)
   - [func \(c \*ChatClient\) Generate\(ctx context.Context, messages \[\]\*schema.Message, opts ...model.Option\) \(\*schema.Message, error\)](<#ChatClient.Generate>)
   - [func \(c \*ChatClient\) ModelName\(\) string](<#ChatClient.ModelName>)
-  - [func \(c \*ChatClient\) RequestOptions\(thinking string\) \[\]model.Option](<#ChatClient.RequestOptions>)
+  - [func \(c \*ChatClient\) RequestOptions\(thinking ThinkingMode\) \[\]model.Option](<#ChatClient.RequestOptions>)
   - [func \(c \*ChatClient\) Stream\(ctx context.Context, messages \[\]\*schema.Message, opts ...model.Option\) \(\*schema.StreamReader\[\*schema.Message\], error\)](<#ChatClient.Stream>)
 - [type ChunkUnitKind](<#ChunkUnitKind>)
   - [func DescribeChunk\(content string\) \[\]ChunkUnitKind](<#DescribeChunk>)
@@ -36,21 +35,9 @@
 - [type ModelConfig](<#ModelConfig>)
 - [type ModelKind](<#ModelKind>)
   - [func ParseModelKind\(value ModelKind\) \(ModelKind, error\)](<#ParseModelKind>)
+- [type ThinkingMode](<#ThinkingMode>)
 - [type TimeoutRetryPolicy](<#TimeoutRetryPolicy>)
 
-
-## Constants
-
-<a name="ThinkingModeOn"></a>
-
-```go
-const (
-    // ThinkingModeOn 表示请求模型开启思考过程。
-    ThinkingModeOn = "on"
-    // ThinkingModeOff 表示请求模型关闭思考过程。
-    ThinkingModeOff = "off"
-)
-```
 
 <a name="ParseExtraBody"></a>
 ## func [ParseExtraBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/model.go#L122>)
@@ -159,7 +146,7 @@ ModelName 返回供应商侧的模型名。
 ### func \(\*AgenticClient\) [RequestOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/agentic.go#L50>)
 
 ```go
-func (c *AgenticClient) RequestOptions(thinking string) []model.Option
+func (c *AgenticClient) RequestOptions(thinking ThinkingMode) []model.Option
 ```
 
 RequestOptions 依据 ExtraBody 与思考开关构造按请求的模型选项。agenticopenai.WithExtraFields 采用覆盖语义，故先把各来源合并为一张表再一次传入。
@@ -178,7 +165,7 @@ Stream 执行一次流式调用，返回 AgenticMessage 流；读取器由调用
 
 ChatClient 包装 eino OpenAI 兼容对话模型（eino\-ext components/model/openai）， 提供流式（Stream）与非流式（Generate）两种生成方式。调用 Stream 时 eino\-ext 底层请求 固定携带 stream:true，无需额外配置。温度与 maxTokens 在每次调用时以 eino model.Option 注入。超时经自定义 HTTPClient 注入：见 newChatHTTPClient，非流式 Generate 以调用方 context 施加整请求超时，流式 Stream 仅以响应头超时约束首字节、整体时长交由调用方 context 约束。
 
-本客户端\*\*不注入\*\* response\_format：结构化输出（重排、记忆抽取、审核分级、dry\-run 评估） 与自由文本输出（会话主题、滚动摘要）共用同一份档位客户端，而 OpenAI 兼容供应商在启用 response\_format=json\_object 时会校验消息中必须出现 "json" 字样，自由文本提示词不含该字样 会被整请求以 400 拒绝（本实例的百炼 qwen 即如此）。结构化输出改由各自系统提示词显式声明 要求的 JSON 形状保证，且各调用点的解析函数均已容忍 \`\`\`json 围栏包裹（见 ai 包的 stripJSONFence / parseRerankIndices / parseExtractedMemories / parseAuditLevels）。
+本客户端\*\*不注入\*\* response\_format：结构化输出（重排、记忆抽取、审核分级、dry\-run 评估） 与自由文本输出（会话主题、滚动摘要）共用同一份档位客户端，而 OpenAI 兼容供应商在启用 response\_format=json\_object 时会校验消息中必须出现 "json" 字样，自由文本提示词不含该字样 会被整请求以 400 拒绝（本实例的百炼 qwen 即如此）。结构化输出由各自系统提示词显式声明 要求的 JSON 形状保证，且各调用点的解析函数均已容忍 \`\`\`json 围栏包裹（见 ai 包的 stripJSONFence / parseRerankIndices / parseExtractedMemories / parseAuditLevels）。
 
 ```go
 type ChatClient struct {
@@ -217,7 +204,7 @@ ModelName 返回底层供应商模型名（如 gpt\-4o\-mini），供 dry\-run �
 ### func \(\*ChatClient\) [RequestOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/client.go#L105>)
 
 ```go
-func (c *ChatClient) RequestOptions(thinking string) []model.Option
+func (c *ChatClient) RequestOptions(thinking ThinkingMode) []model.Option
 ```
 
 RequestOptions 依据会话的思考模式开关（"on" 开启 / "off" 关闭 / 其余含空串不改变思考）构造 本次对话请求要注入的 eino 选项。以模型配置快照的 ExtraBody 为基底拷贝一份，再按开关把 ThinkingField 对应取值合并进同一 map。
@@ -422,6 +409,26 @@ func ParseModelKind(value ModelKind) (ModelKind, error)
 ```
 
 ParseModelKind 解析并校验模型类型取值（忽略首尾空白；不区分大小写）：仅 chat / embedding 为合法取值，其余取值返回英文错误。类型清单与取值规范化只在本包声明，调用方不各自校验。
+
+<a name="ThinkingMode"></a>
+## type [ThinkingMode](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/thinking_enum.go#L9>)
+
+ThinkingMode 是对话思考开关的取值类型（thinkingMode 枚举类）。
+
+```go
+type ThinkingMode string
+```
+
+<a name="ThinkingModeOn"></a>
+
+```go
+const (
+    // ThinkingModeOn 表示请求模型开启思考过程。
+    ThinkingModeOn ThinkingMode = "on"
+    // ThinkingModeOff 表示请求模型关闭思考过程。
+    ThinkingModeOff ThinkingMode = "off"
+)
+```
 
 <a name="TimeoutRetryPolicy"></a>
 ## type [TimeoutRetryPolicy](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/retry.go#L15-L22>)

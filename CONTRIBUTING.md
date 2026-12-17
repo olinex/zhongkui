@@ -223,7 +223,7 @@ scripts/ci.sh
 
 许可证门禁会拒绝 GPL/AGPL/LGPL/SSPL/非商业与未知许可证。新增依赖若使用未收录的许可证，需先人工核对，再按以下方式登记：
 
-- 新增允许的许可证类型：加入 `internal/lint/licensecheck` 的 `AllowedLicenses`；
+- 新增允许的许可证类型：加入 `internal/tooling/lint/licensecheck` 的 `AllowedLicenses`；
 - 上游未携带 LICENSE 但已核对的组件：加入 `knownMissingLicense`（键为 `module@version`）；
 - npm 元数据缺失但已核对的包：加入 `knownUnknown`（键为 `name@version`）；
 - 同步更新 `THIRD_PARTY_LICENSES.md` 中的组件、版本与许可证全文。
@@ -243,7 +243,7 @@ scripts/ci.sh
 
 1. 事实类内容（接口、字段、枚举、配置、CLI）只改声明源，然后运行 `make docs`。
 2. 意图类内容（教程、指南、概念、能力剧本）放在 `docs/curated/`，使用 `docs/templates/` 中的模板。
-3. 在 `internal/docs/registry.go` 登记条目（分区、顺序、责任人、来源、AI 摄入）。
+3. 在 `internal/tooling/docs/registry.go` 登记条目（分区、顺序、责任人、来源、AI 摄入）。
 4. 运行 `scripts/check.sh docs`，确保没有孤儿页、死链或元信息缺失。
 5. 策展文档只有在「状态：已校对」且责任人明确后才可合并。
 

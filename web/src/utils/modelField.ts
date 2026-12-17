@@ -16,7 +16,7 @@ export const modelFieldTitle = (modelKey: string, key: string): string => {
 
 // modelTypeKeyToI18nKey 目标模型类型键 → i18n 枚举模型段（camelCase）。
 // 纯推导：取最后一段并将首字母转小写（…/network.HttpTransport → httpTransport；
-// 对已是 httpTransport 的键幂等）。与后端 tagengine.ModelKey 保持同一规则，前后端单源一致，
+// 对已是 httpTransport 的键幂等）。与后端 models.DisplayKey 保持同一规则，前后端单源一致，
 // 新增模型时无需维护人工映射表。
 export const modelTypeKeyToI18nKey = (typeKey: string): string => {
   const last = typeKey.split(".").pop() ?? typeKey;

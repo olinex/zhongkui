@@ -47,7 +47,7 @@ func (c *AgenticClient) Stream(ctx context.Context, messages []*schema.AgenticMe
 
 // RequestOptions 依据 ExtraBody 与思考开关构造按请求的模型选项。agenticopenai.WithExtraFields
 // 采用覆盖语义，故先把各来源合并为一张表再一次传入。
-func (c *AgenticClient) RequestOptions(thinking string) []model.Option {
+func (c *AgenticClient) RequestOptions(thinking ThinkingMode) []model.Option {
 	merged := requestExtraFields(c.cfg, thinking)
 	if len(merged) == 0 {
 		return nil

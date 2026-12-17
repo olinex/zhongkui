@@ -156,6 +156,17 @@ export interface ApiMetaItem {
   lastHitTime: string;
 }
 
+// TagRuleRef 传输标签的规则归属（POST /traffic/*-transport/detail 返回的 tagRules 元素）：
+// 标识产生该标签的标签规则，规则已删除时 ruleName 为空
+export interface TagRuleRef {
+  // tag 被该规则命中的标签
+  tag: string;
+  // ruleID 产生该标签的标签规则标识
+  ruleID: number;
+  // ruleName 规则的当前名称，规则已删除时为空
+  ruleName: string;
+}
+
 // ApiTreeFeatureStat 子节点统计特征的可读摘要
 // 后端把快照中的样本数 / 线性和 / 平方和换算为均值与标准差，前端据此展示分布语义
 export interface ApiTreeFeatureStat {

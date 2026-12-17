@@ -102,6 +102,7 @@ Http2Transport 表示明文 HTTP/2（h2c）一条流的完整落库模型，对�
 | fp_tcp_server_sig | String CODEC(ZSTD(3)) | 否 | - | ServerSig 服务端 TCP 签名 |
 | fp_tcp_mtu | UInt16 CODEC(ZSTD(3)) | 否 | - | MTU MTU 值 |
 | tags | Array(String) | 否 | - | Tags 风险标签组合，存储去重排序后的标签数组 ClickHouse 中使用 Array(String) 类型存储 |
+| tag_rules | String CODEC(ZSTD(3)) | 否 | - | TagRules 标签归属：标签 → 产生该标签的标签规则 ID 集合，以 JSON 文本存储 （ClickHouse 中使用 String 类型），供反馈入口与传输详情把标签回链到规则； 历史数据为空串，表示该传输尚未记录归属 |
 
 ## 索引与外键
 

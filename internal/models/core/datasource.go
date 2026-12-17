@@ -10,6 +10,7 @@ import (
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
+	"zhongkuisec.com/zhongkui/internal/pkg/sqlitevtab/vtab"
 )
 
 // Datasource 表示一个租户级的第三方数据源配置，每行对应一张 sqlite vtable。
@@ -29,7 +30,7 @@ type Datasource struct {
 	Name string `gorm:"column:name;type:VARCHAR(128);uniqueIndex:uq_datasources_tenant_name"`
 	// Type 数据源类型键：redis | mysql，取值定义在 internal/pkg/sqlitevtab/vtab
 	// （DatasourceTypeRedis / DatasourceTypeMySQL），避免与模型层造成常量重复。
-	Type string `gorm:"column:type;type:VARCHAR(16)"`
+	Type vtab.DatasourceType `gorm:"column:type;type:VARCHAR(16)"`
 	// Enabled 是否启用，禁用的数据源不注册 vtable
 	Enabled bool `gorm:"column:enabled;type:BOOLEAN"`
 	// Config 数据源连接配置（JSON 文本），可能含传输凭据（如密码），以加密形式持久化

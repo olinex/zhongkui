@@ -3,6 +3,8 @@
 package otel
 
 import (
+	"time"
+
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	sdkresource "go.opentelemetry.io/otel/sdk/resource"
@@ -30,9 +32,21 @@ func NewTraceProvider(exp sdktrace.SpanExporter, res *sdkresource.Resource) *sdk
 	return sdktrace.NewTracerProvider(opts...)
 }
 
-// NewMeterProvider 创建指标 Provider，使用周期性导出器上报指标。
-func NewMeterProvider(exp sdkmetric.Exporter, res *sdkresource.Resource) *sdkmetric.MeterProvider {
-	return sdkmetric.NewMeterProvider(sdkmetric.WithReader(sdkmetric.NewPeriodicReader(exp)), sdkmetric.WithResource(res))
+// NewMeterProvider 创建指标 Provider，为每个导出器建立一个周期性 reader。
+// interval 为导出周期，非正数时沿用 SDK 默认周期；导出器为空时得到无 reader 的 Provider。
+func NewMeterProvider(exps []sdkmetric.Exporter, res *sdkresource.Resource, interval time.Duration) *sdkmetric.MeterProvider {
+	opts := []sdkmetric.Option{sdkmetric.WithResource(res)}
+	for _, exp := range exps {
+		if exp == nil {
+			continue
+		}
+		var readerOpts []sdkmetric.PeriodicReaderOption
+		if interval > 0 {
+			readerOpts = append(readerOpts, sdkmetric.WithInterval(interval))
+		}
+		opts = append(opts, sdkmetric.WithReader(sdkmetric.NewPeriodicReader(exp, readerOpts...)))
+	}
+	return sdkmetric.NewMeterProvider(opts...)
 }
 
 // NewLogProvider 创建日志 Provider，使用批量处理器导出日志。

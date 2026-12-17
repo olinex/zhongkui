@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/tagengine/event.go`、`internal/models/tag/tag_event_record.go`、`internal/worker/handlers/tag_event`
+> 依据：`internal/domain/tagengine/event.go`、`internal/models/tag/tag_event_record.go`、`internal/adapter/worker/handlers/tag_event`
 
 本章解释从「标签」到「风险告警」的判定链路。读完后再进入第 5 章配置第一条风险规则。
 

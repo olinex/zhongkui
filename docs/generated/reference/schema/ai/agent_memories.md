@@ -21,9 +21,9 @@ AgentMemory 表示一条长期记忆，按「租户 + 属主用户 + Agent 类�
 | updated_at | time.Time | 是 | - | 更新时间 |
 | deleted_at | *time.Time | 是 | - | 软删除时间 |
 | tenant | coremodel.Tenant | 是 | - | Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除） |
-| tenant_name | VARCHAR(32) | 是 | - | TenantName 所属租户名称，多租户隔离字段，与 UserID、AgentKind、SessionID 组成复合索引 |
-| user_id | BIGINT | 否 | - | UserID 数据属主用户 ID（users.id），用于跨用户隔离，与 TenantName、AgentKind、SessionID 组成复合索引 |
-| agent_kind | VARCHAR(32) | 是 | - | AgentKind 所属 Agent 类型（如 knowledge/rego），与 TenantName、UserID、SessionID 组成复合索引 |
+| tenant_name | VARCHAR(32) | 是 | - | TenantName 所属租户名称，多租户隔离字段，与 UserUnionID、AgentKind、SessionID 组成复合索引 |
+| user_union_id | UUID | 否 | - | UserUnionID 数据属主用户 UnionID（users.union_id），用于跨用户隔离，与 TenantName、AgentKind、SessionID 组成复合索引 |
+| agent_kind | VARCHAR(32) | 是 | - | AgentKind 所属 Agent 类型（如 knowledge/rego），与 TenantName、UserUnionID、SessionID 组成复合索引 |
 | session_id | BIGINT | 是 | - | SessionID 来源会话 ID（真外键，无哨兵值，随会话级联删除），检索与唯一性均以它为隔离维度 （记忆只在来源会话内可见，不手动新增） |
 | kind | VARCHAR(16) | 是 | - | Kind 记忆类别（fact/preference/decision/artifact），默认 fact |
 | title | VARCHAR(256) | 是 | - | Title 一句话标题，便于在记忆列表中识别 |
@@ -39,12 +39,12 @@ AgentMemory 表示一条长期记忆，按「租户 + 属主用户 + Agent 类�
 
 - 主键：`id`
 - 唯一索引：`tenant_name`
-- 唯一索引：`user_id`
+- 唯一索引：`user_union_id`
 - 唯一索引：`agent_kind`
 - 唯一索引：`session_id`
 - 唯一索引：`hash`
 - 普通索引：`tenant_name`
-- 普通索引：`user_id`
+- 普通索引：`user_union_id`
 - 普通索引：`agent_kind`
 - 普通索引：`session_id`
 - 外键：`tenant`（foreignKey:TenantName；references:Name）

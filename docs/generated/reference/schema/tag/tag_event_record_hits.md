@@ -25,7 +25,7 @@ TagEventRecordHit 表示一条标签事件记录的一条命中明细，记录�
 | condition_id | INT | 是 | - | ConditionID 命中条件 ID |
 | tag_event_condition | TagEventCondition | 是 | - | TagEventCondition 命中条件（仅 ORM 关联，不建数据库外键：规则更新会删除并重建条件， 级联或限制删除都会破坏既有事件命中数据或阻断规则更新） |
 | condition_name | VARCHAR(255) | 是 | - | ConditionName 条件名称快照 |
-| model | VARCHAR(255) | 是 | - | Model 目标模型类型键 |
+| model | VARCHAR(255) | 是 | - | Model 可打标模型键，取值来自 models.TaggableModelKey 子集 |
 | dimension | VARCHAR(128) | 是 | - | Dimension 标签维度类型 |
 | item | VARCHAR(255) | 是 | - | Item 维度具体值 |
 | count | BIGINT | 是 | - | Count 分组命中次数 |

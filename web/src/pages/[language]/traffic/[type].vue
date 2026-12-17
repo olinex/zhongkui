@@ -44,17 +44,15 @@
              明文查看事件由 @view-plaintext 统一接收；其余列交 AdaptiveCell -->
       </search-table>
 
-      <!-- 行详情：列表行仅含投影字段，经 detail 接口拉取全字段后展示；
-           只读明细以全屏对话框展示，便于浏览大字段与长报文 -->
-      <model-detail-dialog
+      <!-- 行详情：复用传输详情对话框（与反馈列表主体反查同一实现），
+           组件内按标识拉取全字段并渲染标签反馈入口 / 明文查看 -->
+      <traffic-transport-detail-dialog
         v-model="detailDialog"
-        :title="$t('title.trafficDetail')"
-        :fields="detailFields"
-        :plaintext-loading="plaintextLoading"
-        @view-plaintext="viewPlaintextAction"
+        :type="type"
+        :transport-i-d="detailTransportID"
       />
 
-      <!-- 明文查看对话框（共享组件：加密/S3 字段解密展示与下载） -->
+      <!-- 明文查看对话框（共享组件：列表加密/S3 单元格解密展示与下载） -->
       <plaintext-dialog ref="plaintextDialogRef" />
 
       <!-- 网络堆栈对话框：以选中传输的 traceID 展示其所在 TCP 流的网络堆栈，
@@ -81,7 +79,7 @@ import type { SortItem } from "vuetify/lib/components/VDataTable/composables/sor
 import { getResponse, getSimpleResponse } from "@/apis/base";
 import { tagRuleSampleCreate } from "@/apis/tagEvent";
 import {
-  TrafficModelKeys,
+  trafficModelKeyOf,
   trafficDetailGet,
   trafficListGet,
   trafficListOptions,
@@ -111,7 +109,7 @@ import {
   linkTypeOptions,
 } from "@/utils/link";
 import { modelFieldTitle } from "@/utils/modelField";
-import { enumFieldTypeOfMeta, enumOptionsOf, ensureEnum } from "@/utils/enums";
+import { EnumClass, enumFieldTypeOfMeta, enumOptionsOf, ensureEnum } from "@/utils/enums";
 import { fieldKindSetsOfMeta, fieldMetaOfMeta, fieldRenderTypeOfMeta } from "@/utils/meta";
 import type { ApiMeta, MetaOut } from "@/components/@types/meta";
 
@@ -149,11 +147,16 @@ const typeKey = computed(() => {
   return type.value.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
 });
 
+// isHTTPTransport 当前流量类型是否为 HTTP 传输（h1 / h2）：两者共享传输级字段、深链筛选与标签反馈入口
+const isHTTPTransport = computed(() => {
+  return type.value === "http-transport" || type.value === "http2-transport";
+});
+
 // apiDeepLinkFilter 深链初始筛选：从 API 元信息行跳转时，以 API 路径模板 + 请求方法
 // 精确定位对应传输记录；h1 与 h2 的传输列表都支持 api / method 等值筛选，
 // 故两侧均生效，其余类型返回空数组
 const apiDeepLinkFilter = computed((): FilterItem[] => {
-  if (type.value !== "http-transport" && type.value !== "http2-transport") {
+  if (!isHTTPTransport.value) {
     return [];
   }
   const apiPath = typeof route.query.api === "string" ? route.query.api : "";
@@ -189,8 +192,8 @@ const projectFields = (visible: string[]): string[] => {
 };
 
 const detailDialog = ref(false);
-const detailLoading = ref(false);
-const detailItem = ref<Record<string, unknown> | null>(null);
+// detailTransportID 当前打开的详情主体标识：详情对话框按标识自行拉取全字段
+const detailTransportID = ref("");
 
 // 网络堆栈对话框：选中 http-transport 行（携带 traceID 与 AppTailer offset）后打开
 const stackDialog = ref(false);
@@ -934,39 +937,17 @@ watch(
   },
 );
 
-// openDetail 打开行详情全屏对话框：列表行仅含投影字段，经 detail 接口拉取全字段
-const openDetail = async (item: Record<string, unknown>): Promise<void> => {
-  if (detailLoading.value) {
-    return;
-  }
-  detailLoading.value = true;
-  try {
-    await getResponse<Record<string, unknown>>(
-      trafficDetailGet(type.value, {
-        id: String(item.id ?? ""),
-      }),
-      async (rsp) => {
-        detailItem.value = rsp.data;
-        detailDialog.value = true;
-      },
-      async (rsp) => {
-        appStore.notify({
-          text: rsp.summary,
-          timeout: 3000,
-          color: "error",
-        });
-      },
-    );
-  } finally {
-    detailLoading.value = false;
-  }
+// openDetail 打开行详情对话框：只传标识，全字段拉取与渲染由详情对话框组件负责（与反馈列表共用）
+const openDetail = (item: Record<string, unknown>): void => {
+  detailTransportID.value = String(item.id ?? "");
+  detailDialog.value = true;
 };
 
 // favoriteSampleAction 收藏样例：列表行仅含投影字段，先经 detail 接口拉取全字段再收录为样例。
 // 加密字段（base64 密文）与 S3 body 字段（对象键）一并保留，保证样例 JSON 可反序列化回
 // 目标模型，规则测试结果不因字段缺失而受影响；名称自动生成避免重复收藏冲突。
 const favoriteSampleAction = async (item: Record<string, unknown>): Promise<void> => {
-  const modelKey = TrafficModelKeys[type.value];
+  const modelKey = trafficModelKeyOf(type.value);
   if (!modelKey) {
     return;
   }
@@ -1020,7 +1001,7 @@ const rowActions = (item: Record<string, unknown>): ItemActions => {
   const actions: ItemActions = {
     viewDetail: () => openDetail(item),
   };
-  if (TrafficModelKeys[type.value]) {
+  if (trafficModelKeyOf(type.value)) {
     actions.favoriteSample = () => void favoriteSampleAction(item);
   }
   // 网络堆栈下钻仅 h1 可用：堆栈接口按 http-transport 的 AppTailer payload offset 定位，
@@ -1030,97 +1011,6 @@ const rowActions = (item: Record<string, unknown>): ItemActions => {
   }
   return actions;
 };
-
-// detailFieldTypes 详情字段渲染类型：由 headers 表头定义推导（含通用/特有/非常用字段），
-// 未知字段回退 STRING；plain 字段经 AdaptiveCell 按列表页方式渲染
-const detailFieldTypes = computed(() => {
-  const map: Record<string, BackendDataType> = {};
-  for (const hdr of headers.value) {
-    map[hdr.key] = hdr.type;
-  }
-  return map;
-});
-
-// detailFieldTitle 详情字段标签：链路槽位按当前行 linkType 解释含义，
-// 其余字段沿用模型字段翻译
-const detailFieldTitle = (key: string, item: Record<string, unknown>): string => {
-  const slot = linkSlotIndex(key);
-  return slot ? linkSlotName(item.linkType, slot) : trafficFieldTitle(key);
-};
-
-// detailFields 行详情字段列表：列表已返回全字段，直接由行数据渲染
-// crypto/s3 字段清单复用顶层 cryptoKeys / s3Keys（与列表单元格展示一致）
-const detailFields = computed((): DetailField[] => {
-  const typeName = type.value;
-  const item = detailItem.value;
-  if (!typeName || !item) {
-    return [];
-  }
-  const metaKeys = [
-    "tenant",
-    "timestamp",
-    "createdAt",
-    "sessionID",
-    "tcpStreamID",
-    "capture",
-    "version",
-    "traceID",
-  ];
-  const entries = Object.entries(item).filter(([, value]) => {
-    return value !== null && value !== undefined && value !== "";
-  });
-  const meta = metaKeys
-    .map((key) => {
-      return [key, item[key]] as [string, unknown];
-    })
-    .filter(([, value]) => {
-      return value !== null && value !== undefined && value !== "";
-    });
-  const rest = entries.filter(([key]) => {
-    return !metaKeys.includes(key);
-  });
-  return [...meta, ...rest].map(([key, value]) => {
-    // 字段标签统一走 detailFieldTitle：按类型取模型字段翻译，避免界面露出原始 key
-    const label = detailFieldTitle(key, item);
-    const fieldType = detailFieldTypes.value[key] ?? BackendDataType.STRING;
-    if (key === "linkType") {
-      return {
-        key,
-        label,
-        display: "",
-        kind: "plain" as const,
-        length: 0,
-        value: linkTypeName(value),
-        type: BackendDataType.STRING,
-      };
-    }
-    if (cryptoKeys.value.has(key)) {
-      return {
-        key,
-        label,
-        display: "",
-        kind: "crypto" as const,
-        length: 0,
-        value,
-        type: fieldType,
-      };
-    }
-    if (s3Keys.value.has(key)) {
-      return {
-        key,
-        label,
-        display: String(value),
-        kind: "s3" as const,
-        // 长度字段与其它 S3 消费方保持一致，按 JSON 约定取 <key>Length（如 rspBodyLength）；
-        // 取不到长度会被详情对话框误判为“无明文内容”而不展示查看明文入口
-        length: Number(item[`${key}Length`] ?? 0),
-        value,
-        type: fieldType,
-      };
-    }
-    return { key, label, display: "", kind: "plain" as const, length: 0, value, type: fieldType };
-  });
-});
 
 // viewPlaintextCrypto 列表单元格直接解密加密字段：构造 DetailField 复用明文对话框解密流程
 const viewPlaintextCrypto = async (item: Record<string, unknown>, key: string): Promise<void> => {
@@ -1179,7 +1069,12 @@ const viewPlaintextAction = async (field: DetailField): Promise<void> => {
 };
 
 onMounted(async () => {
-  // 拉取当前类型可筛选字段元数据；列表初查由 SearchTable onMounted 完成
+  // 拉取当前类型可筛选字段元数据；列表初查由 SearchTable onMounted 完成。
+  // 标签反馈依赖识别域枚举构造锚点，样例收藏与反馈入口依赖目标模型枚举，一并预取避免取值缺失
+  await Promise.all([
+    ensureEnum(EnumClass.identificationDomain),
+    ensureEnum(EnumClass.tagRuleModel),
+  ]);
   await loadSearchOptions();
 });
 </script>

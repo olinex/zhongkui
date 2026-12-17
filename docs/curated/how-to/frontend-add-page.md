@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`web/src/pages`、`internal/manager/views`
+> 依据：`web/src/pages`、`internal/adapter/http/views`
 
 **适用角色**：研发、开源贡献者（含定制化前端开发）。普通使用者无需阅读；新增页面属于代码级定制开发。
 

@@ -10,6 +10,7 @@ import (
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 	clientv3 "go.etcd.io/etcd/client/v3"
+	"zhongkuisec.com/zhongkui/internal/app/provider"
 	"zhongkuisec.com/zhongkui/internal/migrations"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
@@ -20,7 +21,6 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/migrate"
 	"zhongkuisec.com/zhongkui/internal/pkg/pipeline"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
-	"zhongkuisec.com/zhongkui/internal/provider"
 )
 
 var clearDatabaseCmd = &cobra.Command{

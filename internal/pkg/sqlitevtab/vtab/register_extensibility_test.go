@@ -37,7 +37,7 @@ type probeConfig struct {
 type probePlugin struct{}
 
 // Key 返回数据源类型键。
-func (p *probePlugin) Key() string { return extensibilityProbeKey }
+func (p *probePlugin) Key() DatasourceType { return extensibilityProbeKey }
 
 // NewConfig 返回该类全新配置指针。
 func (p *probePlugin) NewConfig() any { return &probeConfig{} }
@@ -111,12 +111,12 @@ func TestExtensibility(t *testing.T) {
 	t.Cleanup(func() { UnregisterDatasourceType(extensibilityProbeKey) })
 
 	Convey("扩展类型出现在类型清单中", t, func() {
-		So(DatasourceTypeKeys(), ShouldContain, extensibilityProbeKey)
-		types := make([]string, 0, len(DatasourceTypes()))
+		So(DatasourceTypeKeys(), ShouldContain, DatasourceType(extensibilityProbeKey))
+		types := make([]DatasourceType, 0, len(DatasourceTypes()))
 		for _, plugin := range DatasourceTypes() {
 			types = append(types, plugin.Key())
 		}
-		So(types, ShouldContain, extensibilityProbeKey)
+		So(types, ShouldContain, DatasourceType(extensibilityProbeKey))
 	})
 
 	Convey("decodeDatasourceConfig 解码为类型化指针并应用 default tag", t, func() {

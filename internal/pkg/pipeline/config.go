@@ -82,7 +82,7 @@ type SchedulerTaskConfig struct {
 
 	// Lookback 游标触发基准时刻的回看偏移。
 	// interval 任务的目标分钟取 now - Lookback，确保读取的是已结束且聚合完整的分钟，
-	// 而非仍在写入中的当前分钟，避免检测事件遗漏；0 表示不偏移（保持原行为）。
+	// 而非仍在写入中的当前分钟，避免检测事件遗漏；0 表示不偏移。
 	// 默认值: 5m
 	Lookback serializer.DurationNS `mapstructure:"lookback" json:"lookback" default:"5m" comment:"interval 任务触发基准时刻前移的回看偏移，确保读取已聚合完整的分钟，0 表示不偏移"` // 回看偏移时长
 

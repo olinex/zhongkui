@@ -402,9 +402,9 @@ sudo -u zki zki --config /etc/zhongkui/config.toml describe deps
 
 部署完成后，从[教程第 0 章：教程总览与系列路线](00-roadmap.md)开始，按推荐路线依次完成流量接入、标签规则与告警链路。
 
-## 11. 接入 OpenTelemetry（可选）
+## 11. 接入 OpenTelemetry（可选外部导出）
 
-默认 `OTEL_ENABLED=false`，不上报任何数据。复制示例并按需修改：
+OpenTelemetry 与内置指标落库恒开启，指标始终写入 raw 库（ClickHouse）的指标明细表。外部导出默认关闭；需要对接 Collector / APM 时，复制示例并按需修改：
 
 ```bash
 sudo cp deploys/binary/otel.env.example /etc/zhongkui/otel.env
@@ -416,7 +416,7 @@ sudo systemctl restart zk-web zk-worker zk-grpc
 接入已有 OTLP Collector / APM：
 
 ```dotenv
-OTEL_ENABLED=true
+OTEL_EXPORT_EXTERNAL=true
 OTEL_PROVIDER=otlp
 OTEL_OTLP_PROTOCOL=grpc
 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4317
@@ -427,13 +427,13 @@ OTEL_SAMPLER_TYPE=always_on
 本地自检（无后端）：
 
 ```dotenv
-OTEL_ENABLED=true
+OTEL_EXPORT_EXTERNAL=true
 OTEL_PROVIDER=stdout
 ```
 
-三个 unit 已各自设置 `OTEL_SERVICE_NAME=zhongkui-web|worker|grpc`，在 Collector / Uptrace 中应能看到三类服务。OTLP 端点不可达不会阻塞启动，只会丢失遥测。
+三个 unit 已各自设置 `OTEL_SERVICE_NAME=zhongkui-web|worker|grpc`，在 Collector / Uptrace 中应能看到三类服务。OTLP 端点不可达不会阻塞启动，只会丢失外部遥测，内置指标落库不受影响。
 
-如使用仓库自带的 Uptrace 脚本，注意其打印的环境变量缺少 `OTEL_ENABLED=true`，需要手动补上，并把 UI 中创建项目得到的 DSN 写入 `OTEL_EXPORTER_OTLP_HEADERS`。
+如使用仓库自带的 Uptrace 脚本，需把 UI 中创建项目得到的 DSN 写入 `OTEL_EXPORTER_OTLP_HEADERS`，并额外设置 `OTEL_EXPORT_EXTERNAL=true`。
 
 ## 12. 可选：接入采集端
 

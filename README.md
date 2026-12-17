@@ -283,16 +283,16 @@ scripts/dist.sh v1.2.3   # 打包 Release：两架构二进制 + 管理端 + 文
 
 ```text
 cmd/zki/            二进制入口
-internal/capture/   抓包、快照与上报
-internal/capture/decrypt/ 采集侧 NSS keylog 驱动的 TLS 解密
-internal/reporter/  上报接收与落库
-internal/network/   网络模型、指纹与检测
-internal/apitree/   HTTP API 识别与 API 树
-internal/tagengine/ Rego 规则、窗口统计与事件判定
-internal/notify/    通知模板、渲染与投递
-internal/manager/   HTTP 路由、中间件与视图层
-internal/ai/        AI 助手运行时
-internal/docs/      文档注册表、生成与检查
+internal/adapter/capture/   抓包、快照与上报
+internal/adapter/capture/decrypt/ 采集侧 NSS keylog 驱动的 TLS 解密
+internal/adapter/grpc/  上报接收与落库
+internal/domain/network/   网络模型、指纹与检测
+internal/domain/apitree/   HTTP API 识别与 API 树
+internal/domain/tagengine/ Rego 规则、窗口统计与事件判定
+internal/domain/notify/    通知模板、渲染与投递
+internal/adapter/http/   HTTP 路由、中间件与视图层
+internal/domain/ai/        AI 助手运行时
+internal/tooling/docs/      文档注册表、生成与检查
 internal/models/    领域模型
 web/                Vue 3 + Vuetify 3 管理端
 docs/               文档（generated / curated）

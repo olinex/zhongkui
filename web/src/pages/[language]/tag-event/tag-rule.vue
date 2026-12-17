@@ -396,13 +396,12 @@ import type { BatchActions, ItemActions } from "@/components/@types/table";
 import type { BatchResultOut } from "@/apis/@types/admin";
 import { useAppStore } from "@/stores/app";
 import { createTagRuleSchema, updateTagRuleSchema } from "@/schemas/tagRule";
-import { EnumClass, enumLabelOf, enumOptionsOf, ensureEnum } from "@/utils/enums";
+import { EnumClass, enumEntryOf, enumLabelOf, enumOptionsOf, ensureEnum } from "@/utils/enums";
 import { vuetifyCfg } from "@/utils/form";
 import i18n, { localeDatetimeFormat } from "@/utils/i18n";
 import {
   buildRegoSkeleton,
   extractInputFields,
-  HTTP_TRANSPORT_MODEL_KEY,
   preflightRego,
   type InputFieldMeta,
   type RegoFunctionMeta,
@@ -443,6 +442,14 @@ const modelOptions = computed(() => enumOptionsOf(EnumClass.tagRuleModel));
 // modelOptionTitle 模型下拉展示名：按 tagRuleModel 枚举类 value 解析 label（语言切换即时生效）。
 const modelOptionTitle = (option: { title: string; value: string }): string =>
   enumLabelOf(EnumClass.tagRuleModel, option.value);
+
+// DEFAULT_TAG_RULE_MODEL_SYMBOL 新建标签规则的缺省目标模型符号名（tagRuleModel 的 key）：
+// 只声明符号，存储值（完整模型类型键）由后端枚举注册表下发，前端不写模型类型键字面量。
+const DEFAULT_TAG_RULE_MODEL_SYMBOL = "httpTransport";
+
+// defaultTagRuleModel 新建标签规则的缺省目标模型值；枚举未缓存时为空，由下拉选择兜底。
+const defaultTagRuleModel = (): string =>
+  enumEntryOf(EnumClass.tagRuleModel, DEFAULT_TAG_RULE_MODEL_SYMBOL)?.value ?? "";
 
 // ---- 自定义 OPA 内置函数 / sqlite vtable 元信息（Rego 编辑器补全、悬停与 SQL 提示）----
 const customFunctions = ref<RegoFunctionMeta[]>([]);
@@ -748,7 +755,7 @@ const detailGetAction = async (item: Record<string, any>): Promise<void> => {
     tagRuleDetailGet(item.id),
     async (rsp) => {
       editRuleID = rsp.data.id;
-      editModel.value = rsp.data.model || HTTP_TRANSPORT_MODEL_KEY;
+      editModel.value = rsp.data.model || defaultTagRuleModel();
       // 复位与回填同属「准备本次打开的数据」：完整枚举 defineField 字段，原子重置值 + 校验状态
       updateForm.resetForm({
         values: {
@@ -782,7 +789,7 @@ const openCreateDialogAction = (): void => {
   createForm.resetForm({
     values: {
       name: "",
-      model: HTTP_TRANSPORT_MODEL_KEY,
+      model: defaultTagRuleModel(),
       description: "",
       enabled: true,
     },

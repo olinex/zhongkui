@@ -19,7 +19,7 @@ const testType = "test"
 type testChannel struct{}
 
 // Type 返回渠道类型键。
-func (c *testChannel) Type() string { return testType }
+func (c *testChannel) Type() ChannelType { return testType }
 
 // Send 模拟一次成功投递，返回固定消息 ID。
 func (c *testChannel) Send(ctx context.Context, _ *Target, _ *RenderedMessage) (string, error) {
@@ -35,7 +35,7 @@ func TestChannel_RegisterAndNew(t *testing.T) {
 		ch, err := New(testType, json.RawMessage(`{}`))
 		convey.So(err, convey.ShouldBeNil)
 		convey.So(ch, convey.ShouldNotBeNil)
-		convey.So(ch.Type(), convey.ShouldEqual, testType)
+		convey.So(string(ch.Type()), convey.ShouldEqual, string(testType))
 	})
 }
 

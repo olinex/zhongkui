@@ -14,15 +14,18 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
 )
 
+// Source 是主密钥来源的取值类型（crypto.source 配置项与枚举类 cryptoSource）。
+type Source string
+
 // 主密钥来源常量
 const (
 	// CryptoSourceConfig 从配置文件读取主密钥
 	// 适用于开发环境，生产环境应使用 KMS
-	CryptoSourceConfig = "config"
+	CryptoSourceConfig Source = "config"
 
 	// CryptoSourceKms 通过外部 KMS 命令获取主密钥
 	// 推荐用于生产环境，提供更高的安全性
-	CryptoSourceKms = "kms"
+	CryptoSourceKms Source = "kms"
 )
 
 var (

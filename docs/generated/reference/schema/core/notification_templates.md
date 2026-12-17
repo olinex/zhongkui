@@ -11,7 +11,7 @@ Title 与 Content 为 Go text/template 模板，按事件负载渲染。同一�
 （event + channel_type + language）组合唯一：该组合唯一确定一条可用的消息模板，
 ChannelType 与 Language 支持 "*" 通配。Source 标记模板行是内置默认模板（default）
 还是用户覆盖模板（override）；内置默认模板由事件模板注册表
-（internal/notify/template.go）种子生成。对应表为 notification_templates。
+（internal/domain/notify/template.go）种子生成。对应表为 notification_templates。
 
 ## 归属域
 

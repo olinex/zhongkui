@@ -1,4 +1,4 @@
-// docsnap 在源码树内烘焙 RAG 知识快照到 internal/docs/ragdata/snapshot.json。
+// docsnap 在源码树内烘焙 RAG 知识快照到 internal/tooling/docs/ragdata/snapshot.json。
 //
 // 发布二进制不携带源码树与 Go 工具链，zki sync docs / sync schema 无法在运行期渲染包注释
 // 与数据表知识，因此由本工具在构建期生成快照，经 go:embed 随二进制发布；运行期在源码树
@@ -18,7 +18,7 @@ import (
 	"os"
 
 	// 项目内部
-	"zhongkuisec.com/zhongkui/internal/docs"
+	"zhongkuisec.com/zhongkui/internal/tooling/docs"
 )
 
 func main() {

@@ -11,9 +11,10 @@ import (
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 
-	"zhongkuisec.com/zhongkui/internal/apitree/recognizer"
-	"zhongkuisec.com/zhongkui/internal/capture"
-	managerconfig "zhongkuisec.com/zhongkui/internal/manager/config"
+	"zhongkuisec.com/zhongkui/internal/adapter/capture"
+	managerconfig "zhongkuisec.com/zhongkui/internal/adapter/http/config"
+	"zhongkuisec.com/zhongkui/internal/domain/apitree/recognizer"
+	"zhongkuisec.com/zhongkui/internal/domain/tagengine"
 	pkgconfig "zhongkuisec.com/zhongkui/internal/pkg/config"
 	cryptokey "zhongkuisec.com/zhongkui/internal/pkg/crypto/key"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
@@ -29,7 +30,6 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/s3"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
-	"zhongkuisec.com/zhongkui/internal/tagengine"
 )
 
 // defaultConfigHeader 是生成配置文件顶部的说明注释。
@@ -236,6 +236,51 @@ func defaultSchedulerTasks() map[string]pipeline.SchedulerTaskConfig {
 			Enabled:      true,
 			Retention:    serializer.DurationNS(168 * time.Hour),
 			BacklogLimit: 100,
+		}),
+		// 周期评估：每 5 分钟聚合反馈与识别指标生成评估快照；窗口幂等 upsert，不补投积压
+		"feedbackloop:evaluate": taskWithDefaults(pipeline.SchedulerTaskConfig{
+			CronSpec: "*/5 * * * *",
+			Timeout:  serializer.DurationNS(5 * time.Minute),
+			MaxRetry: 1,
+			Enabled:  true,
+			Payload: map[string]any{
+				"window":             "15m",
+				"lookback":           "5m",
+				"quantileMinSamples": 20,
+				"ratioMinSamples":    30,
+				"baselineDays":       28,
+			},
+			BacklogLimit: 1,
+		}),
+		// 识别趋势指标重算：每小时 30 分重算最近 24h 快照的趋势字段；字段幂等覆盖，不补投积压
+		"identification:trend": taskWithDefaults(pipeline.SchedulerTaskConfig{
+			CronSpec:     "30 * * * *",
+			Timeout:      serializer.DurationNS(10 * time.Minute),
+			MaxRetry:     1,
+			Enabled:      true,
+			Payload:      map[string]any{"window": "24h", "baselineDays": 28},
+			BacklogLimit: 1,
+		}),
+		// 识别定性判定：每天 04:10 抽样最近 24h 数据做 L3 定性判定；同窗口幂等 upsert，不补投积压
+		"identification:judge": taskWithDefaults(pipeline.SchedulerTaskConfig{
+			CronSpec: "10 4 * * *",
+			Timeout:  serializer.DurationNS(30 * time.Minute),
+			MaxRetry: 1,
+			Enabled:  true,
+			Payload: map[string]any{
+				"window":            "24h",
+				"sampleSize":        30,
+				"batchSize":         20,
+				"minSamples":        30,
+				"maxTenants":        5,
+				"contextSampleSize": 30,
+				"ruleContextLimit":  20,
+				"apiContextLimit":   50,
+				"regoLimit":         2000,
+				"tagRulesLimit":     500,
+				"hitLimit":          5,
+			},
+			BacklogLimit: 1,
 		}),
 		// API 树批次学习：每小时后第 10 分钟学习上一个小时批次，同批次幂等可重试
 		"apitree:http:learn": taskWithDefaults(pipeline.SchedulerTaskConfig{

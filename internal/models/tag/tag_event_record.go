@@ -8,26 +8,10 @@ import (
 	"time"
 
 	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
-)
-
-// 标签事件状态常量，定义事件的四态状态机：
-//   - EventStatusPending:    事件已创建，处于待处理状态，尚未进入告警或抑制判定
-//   - EventStatusAlerting:   事件处于告警状态，已触发告警通知
-//   - EventStatusSuppressed: 事件被抑制（从未发送通知），同一事件键在抑制窗口内不重复告警
-//   - EventStatusClosed:     事件已关闭，不再参与告警与抑制流程；已通知过的告警
-//
-// 状态流转方向为
-//   - pending -> alerting
-//   - pending -> suppressed（从未通知，无效数据，可被定期清理）
-//   - alerting -> closed（手动关闭或自动关闭，已通知过的告警历史，予以保留）
-const (
-	EventStatusPending    = "pending"
-	EventStatusAlerting   = "alerting"
-	EventStatusSuppressed = "suppressed"
-	EventStatusClosed     = "closed"
 )
 
 // TagEventRecord 表示一条标签事件记录，由标签事件规则（TagEventRule）触发产生。
@@ -52,7 +36,7 @@ type TagEventRecord struct {
 	// DedupKey 抑制指纹（SHA-256 十六进制）
 	DedupKey string `gorm:"column:dedup_key;type:CHAR(64)"`
 	// Status 事件状态
-	Status string `gorm:"column:status;type:VARCHAR(16)"`
+	Status models.AlertStatus `gorm:"column:status;type:VARCHAR(16)"`
 	// DetectedAt 检测时间
 	DetectedAt time.Time `gorm:"column:detected_at;type:TIMESTAMPTZ"`
 	// Hits 该事件记录下的全部命中明细，删除记录时级联删除
@@ -75,10 +59,10 @@ type TagEventRecordHit struct {
 	TagEventCondition TagEventCondition `gorm:"foreignKey:ConditionID;references:ID"`
 	// ConditionName 条件名称快照
 	ConditionName string `gorm:"column:condition_name;type:VARCHAR(255)"`
-	// Model 目标模型类型键
-	Model string `gorm:"column:model;type:VARCHAR(255)"`
+	// Model 可打标模型键，取值来自 models.TaggableModelKey 子集
+	Model models.TaggableModelKey `gorm:"column:model;type:VARCHAR(255)"`
 	// Dimension 标签维度类型
-	Dimension string `gorm:"column:dimension;type:VARCHAR(128)"`
+	Dimension models.Dimension `gorm:"column:dimension;type:VARCHAR(128)"`
 	// Item 维度具体值
 	Item string `gorm:"column:item;type:VARCHAR(255)"`
 	// Count 分组命中次数

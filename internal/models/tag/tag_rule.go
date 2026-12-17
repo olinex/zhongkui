@@ -3,6 +3,7 @@ package tag
 import (
 	"gorm.io/datatypes"
 
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 )
@@ -17,9 +18,9 @@ type TagRule struct {
 	Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name"`
 	// TenantName 所属租户名称，同一租户内的规则分组唯一
 	TenantName string `gorm:"type:VARCHAR(32);uniqueIndex:uq_tag_rules_tenant_name_model_name"`
-	// Model 目标模型类型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
-	// 取值须为全局注册表（internal/tagengine）中已登记的可打标模型
-	Model string `gorm:"type:VARCHAR(255);uniqueIndex:uq_tag_rules_tenant_name_model_name"`
+	// Model 可打标模型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
+	// 取值来自 models.TaggableModelKey 子集，须为全局注册表（internal/domain/tagengine）中已登记的可打标模型
+	Model models.TaggableModelKey `gorm:"type:VARCHAR(255);uniqueIndex:uq_tag_rules_tenant_name_model_name"`
 	// Name 规则名称，同一分组（tenant_name + model）内唯一
 	Name string `gorm:"type:VARCHAR(128);uniqueIndex:uq_tag_rules_tenant_name_model_name"`
 	// Description 规则描述，说明规则意图

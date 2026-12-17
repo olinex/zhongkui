@@ -42,6 +42,8 @@
 - [`datasources`](./core/datasources.md) — Datasource 表示一个租户级的第三方数据源配置，每行对应一张 sqlite vtable。
 - [`group_roles`](./core/group_roles.md) — GroupRole 表示用户组与角色的关联关系。
 - [`groups`](./core/groups.md) — Group 表示系统中的用户组实体。
+- [`identification_feedbacks`](./core/identification_feedbacks.md) — IdentificationFeedback 表示一条识别反馈：某操作人对某个识别主体的一次复核结论。
+- [`identification_metric_rollups`](./core/identification_metric_rollups.md) — IdentificationMetricRollup 表示一个聚合窗口内某租户某识别域某个指标的一行快照： 由 L1 埋点（raw 库 otel_metric_points）、识别反馈与规则配置（core 库）按窗口聚合而成， 是 L2 趋势层的唯一落库形态。
 - [`notification_channels`](./core/notification_channels.md) — NotificationChannel 表示一个告警通知渠道，如邮件（email）、Webhook 等。
 - [`notification_group_targets`](./core/notification_group_targets.md) — NotificationGroupTarget 表示通知组与通知目标的多对多关联记录。
 - [`notification_groups`](./core/notification_groups.md) — NotificationGroup 表示一个通知目标组，将多个通知目标聚合为一个组， 事件规则（TagEventRule）可绑定通知组以批量通知组内目标。

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/smartystreets/goconvey/convey"
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
@@ -300,35 +301,35 @@ func TestTenantStatusNormalization(t *testing.T) {
 
 		convey.Convey("写入空状态后读出的应为 active", func() {
 			Cache.SetStatus("ns-empty", "")
-			status, ok := TenantStatus("ns-empty")
+			status, ok := TenantStatusOf("ns-empty")
 			convey.So(ok, convey.ShouldBeTrue)
-			convey.So(status, convey.ShouldEqual, TenantStatusActive)
+			convey.So(status, convey.ShouldEqual, models.TenantStatusActive)
 		})
 
 		convey.Convey("suspended 不被归一改写", func() {
-			Cache.SetStatus("ns-paused", TenantStatusSuspended)
-			status, ok := TenantStatus("ns-paused")
+			Cache.SetStatus("ns-paused", models.TenantStatusSuspended)
+			status, ok := TenantStatusOf("ns-paused")
 			convey.So(ok, convey.ShouldBeTrue)
-			convey.So(status, convey.ShouldEqual, TenantStatusSuspended)
+			convey.So(status, convey.ShouldEqual, models.TenantStatusSuspended)
 		})
 
 		convey.Convey("Add 登记为 active", func() {
 			Cache.Add("ns-added")
-			status, ok := TenantStatus("ns-added")
+			status, ok := TenantStatusOf("ns-added")
 			convey.So(ok, convey.ShouldBeTrue)
-			convey.So(status, convey.ShouldEqual, TenantStatusActive)
+			convey.So(status, convey.ShouldEqual, models.TenantStatusActive)
 		})
 
 		convey.Convey("未知状态原样保留，不等同于 active", func() {
 			Cache.SetStatus("ns-unknown", "archived")
-			status, _ := TenantStatus("ns-unknown")
-			convey.So(status, convey.ShouldEqual, "archived")
-			convey.So(status, convey.ShouldNotEqual, TenantStatusActive)
+			status, _ := TenantStatusOf("ns-unknown")
+			convey.So(string(status), convey.ShouldEqual, "archived")
+			convey.So(status, convey.ShouldNotEqual, models.TenantStatusActive)
 		})
 
 		convey.Convey("模型零值状态视为 active", func() {
 			convey.So((&Tenant{}).IsActive(), convey.ShouldBeTrue)
-			convey.So((&Tenant{Status: TenantStatusSuspended}).IsActive(), convey.ShouldBeFalse)
+			convey.So((&Tenant{Status: models.TenantStatusSuspended}).IsActive(), convey.ShouldBeFalse)
 		})
 	})
 }

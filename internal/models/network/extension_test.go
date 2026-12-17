@@ -8,6 +8,7 @@ import (
 
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
+	"zhongkuisec.com/zhongkui/internal/models"
 	reporter_v1 "zhongkuisec.com/zhongkui/internal/pkg/protobuf/reporter/v1"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
@@ -119,14 +120,14 @@ func TestExtensibleLinkLayerRegistration(t *testing.T) {
 				Proto:   layer.LayerType(),
 				Headers: &fakeLinkHeaders{Magic: layer.magic},
 			},
-			Kind: DecodeContinue,
+			Kind: models.DecodeContinue,
 		}, nil
 	})
 	RegisterTypedAssembler(
-		LayerLevelLink,
+		models.LayerLevelLink,
 		fakeLinkLayerType,
 		func(stack LayerStack) (*fakeLinkHeaders, bool) {
-			return firstHeaderOf[*fakeLinkHeaders](stack, LayerLevelLink)
+			return firstHeaderOf[*fakeLinkHeaders](stack, models.LayerLevelLink)
 		},
 		func(b *ModelBuilder, headers *fakeLinkHeaders) any {
 			return &fakePacketModel{
@@ -170,9 +171,9 @@ func TestExtensibleLinkLayerRegistration(t *testing.T) {
 		layerDecoderMu.Unlock()
 
 		assemblerMu.Lock()
-		delete(modelAssemblers, assemblerKey{level: LayerLevelLink, layerType: fakeLinkLayerType})
+		delete(modelAssemblers, assemblerKey{level: models.LayerLevelLink, layerType: fakeLinkLayerType})
 		for i, assembler := range assemblerOrder {
-			if assembler.Level() == LayerLevelLink && assembler.LayerType() == fakeLinkLayerType {
+			if assembler.Level() == models.LayerLevelLink && assembler.LayerType() == fakeLinkLayerType {
 				assemblerOrder = append(assemblerOrder[:i], assemblerOrder[i+1:]...)
 				break
 			}
@@ -189,15 +190,15 @@ func TestExtensibleLinkLayerRegistration(t *testing.T) {
 	}
 
 	builder := NewPacketModelBuilderWithLinkType(packet, sessionID, source, layers.LinkTypeEthernet)
-	if builder.Level != LayerLevelLink {
-		t.Fatalf("builder.Level = %d, want %d", builder.Level, LayerLevelLink)
+	if builder.Level != models.LayerLevelLink {
+		t.Fatalf("builder.Level = %d, want %d", builder.Level, models.LayerLevelLink)
 	}
 	if len(builder.Stack) != 1 {
 		t.Fatalf("stack length = %d, want 1", len(builder.Stack))
 	}
 	info := builder.Stack[0]
-	if info.Level != LayerLevelLink {
-		t.Errorf("stack[0].Level = %d, want %d", info.Level, LayerLevelLink)
+	if info.Level != models.LayerLevelLink {
+		t.Errorf("stack[0].Level = %d, want %d", info.Level, models.LayerLevelLink)
 	}
 	if info.Proto != fakeLinkLayerType {
 		t.Errorf("stack[0].Proto = %s, want %s", info.Proto, fakeLinkLayerType)

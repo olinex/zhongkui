@@ -3,9 +3,9 @@ package cmd
 import (
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
-	"zhongkuisec.com/zhongkui/internal/manager/config"
+	"zhongkuisec.com/zhongkui/internal/adapter/http/config"
+	"zhongkuisec.com/zhongkui/internal/app/provider"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
-	"zhongkuisec.com/zhongkui/internal/provider"
 )
 
 var describeConfigCmd = &cobra.Command{

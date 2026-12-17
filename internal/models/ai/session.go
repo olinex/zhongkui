@@ -6,6 +6,7 @@ import (
 	"gorm.io/gorm"
 
 	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/llm"
@@ -21,23 +22,23 @@ type AgentSession struct {
 	Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
 	// TenantName 所属租户名称，多租户隔离字段
 	TenantName string `gorm:"type:VARCHAR(32)"`
-	// UserID 数据属主用户 ID（users.id），用于跨用户隔离
-	UserID uint `gorm:"type:BIGINT;not null"`
+	// UserUnionID 数据属主用户 UnionID（users.union_id），用于跨用户隔离
+	UserUnionID serializer.HexUUID `gorm:"column:user_union_id;type:UUID;not null"`
 	// Title 会话标题，默认取首条用户消息的摘要，可由用户重命名
 	Title string `gorm:"type:VARCHAR(256)"`
 	// TargetModel 会话缺省档位：取值 flash/standard/advanced，空表示按
 	// 参数 agent.defaultSlot 解析；生成请求未显式指定档位时使用该档位
-	TargetModel Slot `gorm:"type:VARCHAR(255)"`
+	TargetModel models.Slot `gorm:"type:VARCHAR(255)"`
 	// Status 会话状态（如 active/archived），默认 active
-	Status SessionStatus `gorm:"type:VARCHAR(16)"`
+	Status models.SessionStatus `gorm:"type:VARCHAR(16)"`
 	// AgentKind 会话所属 Agent 类型（如 knowledge/rego），记忆归属与检索据此隔离
-	AgentKind AgentKind `gorm:"type:VARCHAR(32);default:knowledge"`
+	AgentKind models.AgentKind `gorm:"type:VARCHAR(32);default:knowledge"`
 	// Origin 会话来由：chat（普通助手会话，默认）或 periodic_report（周期报告运行会话）。
 	// 内部运行会话不进入 AI 助手会话列表，只在其业务入口（周期报告历史）中查看。
-	Origin SessionOrigin `gorm:"type:VARCHAR(16);not null;default:chat"`
+	Origin models.SessionOrigin `gorm:"type:VARCHAR(16);not null;default:chat"`
 	// ReviewValve 会话级审核阀门（each/auto/none），与本会话内 client 工具调用评估出的审核
 	// 重要级合成，决定该调用是否需人工审核；空表示按列默认值 each（逐一审核）
-	ReviewValve ReviewValve `gorm:"type:VARCHAR(16);default:each"`
+	ReviewValve models.ReviewValve `gorm:"type:VARCHAR(16);default:each"`
 	// Summary 会话滚动摘要，压缩已折叠进其中的历史消息，无摘要时为空
 	// （正文含用户原文，经 crypto 序列化器加密落库）
 	Summary *serializer.Crypto `gorm:"type:BYTEA;serializer:crypto" crypto:"mode=\"aes-gcm\",offset=12810,length=32"`
@@ -66,13 +67,13 @@ type AgentMessage struct {
 	SessionID uint `gorm:"type:BIGINT"`
 	// TenantName 所属租户名称，多租户隔离字段
 	TenantName string `gorm:"type:VARCHAR(32)"`
-	// UserID 数据属主用户 ID（users.id），用于跨用户隔离
-	UserID uint `gorm:"type:BIGINT;not null"`
-	// Seq 消息在所属会话内的单调递增序号（从 1 起），与 SessionID、UserID 共同唯一，
+	// UserUnionID 数据属主用户 UnionID（users.union_id），用于跨用户隔离
+	UserUnionID serializer.HexUUID `gorm:"column:user_union_id;type:UUID;not null"`
+	// Seq 消息在所属会话内的单调递增序号（从 1 起），与 SessionID、UserUnionID 共同唯一，
 	// 作为消息读取/游标/摘要的一致排序键
 	Seq uint64 `gorm:"type:BIGINT;not null"`
 	// Role 消息角色：user/assistant/system 等
-	Role MessageRole `gorm:"type:VARCHAR(16)"`
+	Role models.MessageRole `gorm:"type:VARCHAR(16)"`
 	// MessageKind 本条消息 Payload 承载的 eino 原生消息表示：chat（*schema.Message）|
 	// responses（*schema.AgenticMessage），缺省 chat（取值见 llm.APIModeChat / llm.APIModeResponses）
 	MessageKind llm.APIMode `gorm:"type:VARCHAR(16);not null;default:chat"`
@@ -98,7 +99,7 @@ type AgentMessage struct {
 	// 以及问卷挂起期的 suspended），空表示尚未终结（运行在途的阶段性落库行）。运行被中断
 	// （超时 / 报错 / 取消）时据此表达「本轮未正常结束」，由渲染层按阶段展示提示——不再向正文
 	// 拼接提示文案（提示语若混入正文，会被喂回模型污染下一轮上下文）；用户消息恒为空。
-	Phase AgentRunPhase `gorm:"type:VARCHAR(16)"`
+	Phase models.AgentRunPhase `gorm:"type:VARCHAR(16)"`
 	// SkillID 本条用户消息所在轮次选用的技能 ID（agent_skills.id），nil 表示未选技能；技能归属
 	// 「轮次」而非会话——同一会话的不同轮次可分别选用不同技能。仅用户消息有值。列上设外键约束
 	// REFERENCES agent_skills(id) ON DELETE SET NULL，故未选技能以 NULL 而非 0 表达。
@@ -137,8 +138,8 @@ type AgentSessionCompaction struct {
 	TenantName string `gorm:"type:VARCHAR(32)"`
 	// SessionID 所属会话 ID，会话删除时检查点级联删除（真外键，无哨兵值）
 	SessionID uint `gorm:"type:BIGINT"`
-	// UserID 数据属主用户 ID（users.id），用于跨用户隔离
-	UserID uint `gorm:"type:BIGINT;not null"`
+	// UserUnionID 数据属主用户 UnionID（users.union_id），用于跨用户隔离
+	UserUnionID serializer.HexUUID `gorm:"column:user_union_id;type:UUID;not null"`
 	// UptoSeq 本次推进后的上下文起点（即当时的 summary_upto_seq 快照），同一会话内随推进单调递增
 	UptoSeq uint64 `gorm:"type:BIGINT"`
 	// Summary 本次推进后的会话摘要全文（对应 AgentSession.Summary，经 crypto 序列化器加密落库）

@@ -99,7 +99,7 @@ func CloseAllSQLiteClients(ctx context.Context) {
 type sqliteFilePlugin struct{}
 
 // Key 返回数据源类型键。
-func (sqliteFilePlugin) Key() string { return DatasourceTypeSQLiteFile }
+func (sqliteFilePlugin) Key() DatasourceType { return DatasourceTypeSQLiteFile }
 
 // ConfigType 返回配置值反射类型。
 func (sqliteFilePlugin) ConfigType() reflect.Type { return reflect.TypeFor[SQLiteFileTableConfig]() }

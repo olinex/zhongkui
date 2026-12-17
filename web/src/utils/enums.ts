@@ -58,10 +58,25 @@ export const EnumClass = {
   // 协议文案由后端枚举注册表下发，前端不维护本地文案副本
   apiProtocol: "apiProtocol",
   // 配置变更域（归属 internal/pkg/hotsync）：datasource / tagrule / rbac / apitree / ai
-  hotSyncScope: "HotSyncScope",
+  hotSyncScope: "hotSyncScope",
   // 访问密钥领域与技能输入字段类型（取值与文案均由后端枚举注册表下发）
   accessKeyDomain: "accessKeyDomain",
   skillInputFieldType: "skillInputFieldType",
+  // 识别闭环（归属 internal/domain/feedbackloop）：识别域 / 反馈判定 / 反馈来源
+  identificationDomain: "identificationDomain",
+  identificationVerdict: "identificationVerdict",
+  identificationFeedbackSource: "identificationFeedbackSource",
+  // 平台模型键（归属 internal/models）：全部数据库结构体的完整类型键，Key 为小驼峰短展示键
+  modelKey: "modelKey",
+  // 识别反馈相关主体记录模型键（归属 internal/models/core）：传输记录 / 标签事件记录
+  identificationRelatedModel: "identificationRelatedModel",
+  // 识别反馈目标主体模型键（归属 internal/models/core）：标签规则 / 标签事件规则 / API 元信息
+  identificationTargetModel: "identificationTargetModel",
+  // 识别埋点的阶段 / 结果与周期评估维度（归属 internal/domain/metrics）
+  identificationStage: "identificationStage",
+  identificationOutcome: "identificationOutcome",
+  // 指标计量单位（归属 internal/pkg/base）：次 / 条 / 个 / 秒 / 毫秒 / 比例 / 批次 / 分
+  metricUnit: "metricUnit",
 } as const;
 
 // currentLang 当前语言（i18n locale value，如 zh-Hans / en）
@@ -96,6 +111,13 @@ export const enumKeyOf = (
   const entry = entries?.find((e) => e.value === str) ?? entries?.find((e) => e.key === str);
   return entry?.key;
 };
+
+// enumEntryOf 按符号名（key）取枚举条目；未缓存或未命中返回 undefined。
+// 供 value 非数值的枚举类按符号定位（如 tagRuleModel 的 value 为完整模型类型键）。
+export const enumEntryOf = (type: string, key: string): EnumEntryOut | undefined =>
+  useEnumsStore()
+    .entries(type, currentLang())
+    ?.find((e) => e.key === key);
 
 // enumValueOf 按符号名（key）解析枚举条目的数值（后端常量的十进制字符串）；未命中返回 undefined。
 // 结构性判断（如「是否方法节点」「值类型是否固定值」）据此比较，后端插入新常量导致的数值位移

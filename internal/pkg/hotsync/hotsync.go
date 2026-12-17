@@ -57,7 +57,7 @@ var (
 	StatusPrefix = HotsyncPrefix + statusSegment
 )
 
-// scopeValues 是 HotSyncScope 枚举类的取值空间，同时作为 scope 合法性的判定来源。
+// scopeValues 是 hotSyncScope 枚举类的取值空间，同时作为 scope 合法性的判定来源。
 var scopeValues = []Scope{ScopeDatasource, ScopeTagRule, ScopeRBAC, ScopeAPITree, ScopeAI}
 
 // registered 报告 scope 是否属于已注册的取值空间。
@@ -194,7 +194,7 @@ func ParseStatusKey(key string) (string, Scope, bool) {
 	return instance, Scope(scope), true
 }
 
-// init 注册枚举类 HotSyncScope（取值空间固定，条目在注册时快照），供前端经统一枚举接口展示。
+// init 注册枚举类 hotSyncScope（取值空间固定，条目在注册时快照），供前端经统一枚举接口展示。
 func init() {
-	enum.Register(enum.Type{Name: "HotSyncScope", Entries: enum.EntriesOf(scopeValues)})
+	enum.Register(enum.Type{Name: "hotSyncScope", Entries: enum.EntriesOf(scopeValues)})
 }

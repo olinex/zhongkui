@@ -1,7 +1,7 @@
 package cmd
 
 import (
-	"zhongkuisec.com/zhongkui/internal/ai/llminfra"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/llminfra"
 	// 标准库
 	"context"
 	"os"
@@ -13,19 +13,19 @@ import (
 	"github.com/spf13/cobra"
 
 	// 项目内部
-	"zhongkuisec.com/zhongkui/internal/ai/capability"
-	"zhongkuisec.com/zhongkui/internal/ai/knowledge"
-	"zhongkuisec.com/zhongkui/internal/ai/llmconfig"
-	"zhongkuisec.com/zhongkui/internal/docs"
-	"zhongkuisec.com/zhongkui/internal/manager"
+	"zhongkuisec.com/zhongkui/internal/adapter/http"
+	"zhongkuisec.com/zhongkui/internal/app/provider"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/capability"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/knowledge"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/llmconfig"
+	"zhongkuisec.com/zhongkui/internal/domain/rbac"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/docconv"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/hotsync"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
-	"zhongkuisec.com/zhongkui/internal/provider"
-	"zhongkuisec.com/zhongkui/internal/rbac"
+	"zhongkuisec.com/zhongkui/internal/tooling/docs"
 )
 
 // syncCmd 是同步与向量对齐命令组：同步注释生成文档到知识库（RAG），并以当前 embedding 模型

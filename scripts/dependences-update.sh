@@ -82,11 +82,11 @@ update_upx() {
 
 # ============================================================
 # p0f：从社区维护的 p0f3 数据库下载上游签名库，并运行指纹测试
-# 产物：internal/network/huginn/p0f.fp
+# 产物：internal/domain/network/huginn/p0f.fp
 # ============================================================
 update_p0f() {
 	local url="${1:-$P0F_UPSTREAM_URL}"
-	local p0f_fp="internal/network/huginn/p0f.fp"
+	local p0f_fp="internal/domain/network/huginn/p0f.fp"
 
 	echo "=== 更新 p0f 指纹库 ==="
 	echo "下载 ${url}"
@@ -105,7 +105,7 @@ update_p0f() {
 
 	mv "$p0f_fp.tmp" "$p0f_fp"
 	echo "运行指纹测试验证"
-	go test ./internal/network/detectors -run '^TestFingerprintFromPcap$' -v
+	go test ./internal/domain/network/detectors -run '^TestFingerprintFromPcap$' -v
 }
 
 # ============================================================

@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/docs/registry.go`、`docs/curated/tutorials/01-ingest-traffic.md`
+> 依据：`internal/tooling/docs/registry.go`、`docs/curated/tutorials/01-ingest-traffic.md`
 
 本系列从真实流量接入开始，依次走过标签、告警、通知、第三方数据、AI 助手与周期性报告，最后补齐多租户与权限。本章只说明系列的整体安排与阅读路线，不包含具体操作步骤。
 

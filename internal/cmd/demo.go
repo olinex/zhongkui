@@ -10,11 +10,11 @@ import (
 	"github.com/pterm/pterm"
 	"github.com/samber/do/v2"
 	"github.com/spf13/cobra"
-	"zhongkuisec.com/zhongkui/internal/demo"
+	"zhongkuisec.com/zhongkui/internal/app/provider"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
-	"zhongkuisec.com/zhongkui/internal/provider"
+	"zhongkuisec.com/zhongkui/internal/tooling/demo"
 )
 
 // demoCountLabels 按固定顺序列出注入计数的键与对应的翻译键，保证输出顺序稳定。

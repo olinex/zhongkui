@@ -30,6 +30,7 @@ scripts/check.sh build
 scripts/check.sh vet
 scripts/check.sh test
 scripts/check.sh lint
+scripts/check.sh arch
 scripts/check.sh license
 scripts/check.sh docs
 scripts/check.sh config

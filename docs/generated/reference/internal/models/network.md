@@ -4,23 +4,23 @@
 
 ## Index
 
-- [func ExtractLayerInfos\(packet gopacket.Packet, baseLevel LayerLevel\) \(currentLevel LayerLevel, stack LayerStack, payload \[\]byte\)](<#ExtractLayerInfos>)
+- [func MarshalTagRules\(rules map\[string\]\[\]uint\) \(datatypes.JSON, error\)](<#MarshalTagRules>)
 - [func NewHttp2Headers\(headers map\[string\]\[\]string\) \*serializer.Crypto](<#NewHttp2Headers>)
 - [func NewHttp2Settings\(settings map\[string\]\[\]uint32\) string](<#NewHttp2Settings>)
 - [func NewHttpRequestExtraHeaders\(h http.Header\) \*serializer.Crypto](<#NewHttpRequestExtraHeaders>)
 - [func NewHttpResponseExtraHeaders\(h http.Header\) \*serializer.Crypto](<#NewHttpResponseExtraHeaders>)
 - [func PacketModelPrototypes\(\) \[\]any](<#PacketModelPrototypes>)
-- [func RegisterTypedAssembler\[H any\]\(level LayerLevel, layerType gopacket.LayerType, header func\(LayerStack\) \(H, bool\), build func\(\*ModelBuilder, H\) any, prototypes func\(\) \[\]any\)](<#RegisterTypedAssembler>)
+- [func RegisterTypedAssembler\[H any\]\(level models.LayerLevel, layerType gopacket.LayerType, header func\(LayerStack\) \(H, bool\), build func\(\*ModelBuilder, H\) any, prototypes func\(\) \[\]any\)](<#RegisterTypedAssembler>)
 - [func RegisterTypedDecoder\[L gopacket.Layer\]\(decode func\(DecodeContext, L\) \(DecodeResult, error\)\)](<#RegisterTypedDecoder>)
 - [func RegisterTypedFamilyLayerDecoders\(layerTypes \[\]gopacket.LayerType, decode func\(DecodeContext, gopacket.Layer\) \(DecodeResult, error\)\)](<#RegisterTypedFamilyLayerDecoders>)
 - [func TCPStreamID\(clientIP, serverIP net.IP, clientPort, serverPort layers.TCPPort\) string](<#TCPStreamID>)
+- [func UnmarshalTagRules\(raw datatypes.JSON\) \(map\[string\]\[\]uint, error\)](<#UnmarshalTagRules>)
 - [type ApiMeta](<#ApiMeta>)
 - [type AppTailer](<#AppTailer>)
 - [type AsPacket](<#AsPacket>)
 - [type BaseMeta](<#BaseMeta>)
 - [type CaptureMeta](<#CaptureMeta>)
 - [type DecodeContext](<#DecodeContext>)
-- [type DecodeKind](<#DecodeKind>)
 - [type DecodeResult](<#DecodeResult>)
 - [type DirectionMeta](<#DirectionMeta>)
 - [type Dot11Headers](<#Dot11Headers>)
@@ -41,8 +41,6 @@
   - [func NewGeneveChannel\(geneve \*layers.Geneve\) \*GeneveChannel](<#NewGeneveChannel>)
 - [type GeneveOption](<#GeneveOption>)
   - [func NewGeneveOption\(geneve \*layers.GeneveOption\) \*GeneveOption](<#NewGeneveOption>)
-- [type HTTPMethod](<#HTTPMethod>)
-- [type HTTPVersion](<#HTTPVersion>)
 - [type Http2Connection](<#Http2Connection>)
 - [type Http2FrameStats](<#Http2FrameStats>)
 - [type Http2Request](<#Http2Request>)
@@ -109,9 +107,8 @@
 - [type LayerDecoder](<#LayerDecoder>)
   - [func LayerDecoders\(\) \[\]LayerDecoder](<#LayerDecoders>)
 - [type LayerInfo](<#LayerInfo>)
-- [type LayerLevel](<#LayerLevel>)
-  - [func \(l LayerLevel\) Next\(\) LayerLevel](<#LayerLevel.Next>)
 - [type LayerStack](<#LayerStack>)
+  - [func ExtractLayerInfos\(packet gopacket.Packet, baseLevel models.LayerLevel\) \(currentLevel models.LayerLevel, stack LayerStack, payload \[\]byte\)](<#ExtractLayerInfos>)
   - [func \(l \*LayerStack\) Scan\(value any\) error](<#LayerStack.Scan>)
   - [func \(l LayerStack\) Value\(\) \(driver.Value, error\)](<#LayerStack.Value>)
 - [type LinkMeta](<#LinkMeta>)
@@ -221,34 +218,17 @@
   - [func NewVXLANChannel\(vxlan \*layers.VXLAN\) \*VXLANChannel](<#NewVXLANChannel>)
 
 
-<a name="ExtractLayerInfos"></a>
-## func [ExtractLayerInfos](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L31>)
+<a name="MarshalTagRules"></a>
+## func [MarshalTagRules](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L144>)
 
 ```go
-func ExtractLayerInfos(packet gopacket.Packet, baseLevel LayerLevel) (currentLevel LayerLevel, stack LayerStack, payload []byte)
+func MarshalTagRules(rules map[string][]uint) (datatypes.JSON, error)
 ```
 
-ExtractLayerInfos 从数据包中提取网络层信息 该函数按层解码注册表逐层解析网络数据包，构建层堆栈并提取载荷数据
-
-参数:
-
-- packet: gopacket.Packet 类型，表示原始网络数据包
-- baseLevel: LayerLevel 类型，表示解析的起始层级（通常为链路层 LayerLevelLink）
-
-返回值:
-
-- currentLevel: LayerLevel 类型，表示解析完成后的当前层级
-- stack: LayerStack 类型，包含所有解析出的网络层信息堆栈
-- payload: \[\]byte 类型，表示应用层载荷数据（如果有）
-
-功能说明:
-
-1. 已注册协议由 LayerDecoder 给出层信息与推进方式（继续、递归、终止）， 本函数只负责层级推进、递归解析与终止编排
-2. 未注册协议走统一默认规则：按下一层级记录该层（Headers 为 nil）， 提取剩余载荷后终止，后续可通过注册新解码器改变行为
-3. 解码器返回错误时终止解析并保留当前已构建的堆栈，不 panic
+MarshalTagRules 把「标签 → 规则 ID 集合」编码为存储用的 JSON 文本。 空集合返回 nil，避免在列里写入无意义的 "\{\}"；规则 ID 由调用方保证去重排序。 编码失败返回错误，由调用方决定中断写入还是按无归属降级。
 
 <a name="NewHttp2Headers"></a>
-## func [NewHttp2Headers](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L253>)
+## func [NewHttp2Headers](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L254>)
 
 ```go
 func NewHttp2Headers(headers map[string][]string) *serializer.Crypto
@@ -259,7 +239,7 @@ NewHttp2Headers 把头/尾字段序列化为 JSON 文本并加密存储。
 序列化形态为 map\[string\]\[\]string：同名头折叠为取值数组，调用方与前端都无需 再把数组对转换成字典；空值写库时明文为空串，由序列化器按空值处理， 避免为「无头/无尾」的绝大多数行写入无意义的加密块。
 
 <a name="NewHttp2Settings"></a>
-## func [NewHttp2Settings](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L268>)
+## func [NewHttp2Settings](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L269>)
 
 ```go
 func NewHttp2Settings(settings map[string][]uint32) string
@@ -268,7 +248,7 @@ func NewHttp2Settings(settings map[string][]uint32) string
 NewHttp2Settings 把 SETTINGS 摘要序列化为 JSON 文本（对象形态）。 键为参数名、值为该参数的原始取值序列，同名参数按到达顺序保留； 键顺序由 encoding/json 按字典序输出，无参数时为空对象。
 
 <a name="NewHttpRequestExtraHeaders"></a>
-## func [NewHttpRequestExtraHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1221>)
+## func [NewHttpRequestExtraHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1222>)
 
 ```go
 func NewHttpRequestExtraHeaders(h http.Header) *serializer.Crypto
@@ -277,7 +257,7 @@ func NewHttpRequestExtraHeaders(h http.Header) *serializer.Crypto
 NewHttpRequestExtraHeaders 提取请求头中未被宽表覆盖的剩余头，以字段级密钥加密后存储。
 
 <a name="NewHttpResponseExtraHeaders"></a>
-## func [NewHttpResponseExtraHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1226>)
+## func [NewHttpResponseExtraHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1227>)
 
 ```go
 func NewHttpResponseExtraHeaders(h http.Header) *serializer.Crypto
@@ -286,7 +266,7 @@ func NewHttpResponseExtraHeaders(h http.Header) *serializer.Crypto
 NewHttpResponseExtraHeaders 提取响应头中未被宽表覆盖的剩余头，以字段级密钥加密后存储。
 
 <a name="PacketModelPrototypes"></a>
-## func [PacketModelPrototypes](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/assemble_registry.go#L174>)
+## func [PacketModelPrototypes](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/assemble_registry.go#L175>)
 
 ```go
 func PacketModelPrototypes() []any
@@ -295,16 +275,16 @@ func PacketModelPrototypes() []any
 PacketModelPrototypes 汇总所有已注册装配器声明的持久化模型原型 输出顺序与装配器注册顺序一致，并按运行时类型去重（如 Ethernet 与 Loopback 共用 PacketEthernet）
 
 <a name="RegisterTypedAssembler"></a>
-## func [RegisterTypedAssembler](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/assemble_registry.go#L82-L88>)
+## func [RegisterTypedAssembler](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/assemble_registry.go#L83-L89>)
 
 ```go
-func RegisterTypedAssembler[H any](level LayerLevel, layerType gopacket.LayerType, header func(LayerStack) (H, bool), build func(*ModelBuilder, H) any, prototypes func() []any)
+func RegisterTypedAssembler[H any](level models.LayerLevel, layerType gopacket.LayerType, header func(LayerStack) (H, bool), build func(*ModelBuilder, H) any, prototypes func() []any)
 ```
 
 RegisterTypedAssembler 以具体 Header 类型注册模型装配器 header 负责从层堆栈提取头部，build 在头部提取成功后被调用； 同一层级与协议类型重复注册会在启动期 panic
 
 <a name="RegisterTypedDecoder"></a>
-## func [RegisterTypedDecoder](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/decode_registry.go#L116>)
+## func [RegisterTypedDecoder](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/decode_registry.go#L98>)
 
 ```go
 func RegisterTypedDecoder[L gopacket.Layer](decode func(DecodeContext, L) (DecodeResult, error))
@@ -313,7 +293,7 @@ func RegisterTypedDecoder[L gopacket.Layer](decode func(DecodeContext, L) (Decod
 RegisterTypedDecoder 以具体 Layer 类型注册解码器 协议类型由 L 的 LayerType 方法推导，注册点无需手写 any 类型断言； 同一协议类型重复注册会在启动期 panic
 
 <a name="RegisterTypedFamilyLayerDecoders"></a>
-## func [RegisterTypedFamilyLayerDecoders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/decode_registry.go#L126>)
+## func [RegisterTypedFamilyLayerDecoders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/decode_registry.go#L108>)
 
 ```go
 func RegisterTypedFamilyLayerDecoders(layerTypes []gopacket.LayerType, decode func(DecodeContext, gopacket.Layer) (DecodeResult, error))
@@ -330,8 +310,17 @@ func TCPStreamID(clientIP, serverIP net.IP, clientPort, serverPort layers.TCPPor
 
 TCPStreamID 依据客户端/服务端地址与端口计算双向一致的 TCP 流标识。 与逐包表 PacketIPv4TCP / PacketIPv6TCP 的 tcp\_stream\_id 使用同一算法与同一 IP 字节口径 （IPv4 取 4 字节，IPv6 取 16 字节），使会话表可按流与逐包表直接关联。
 
+<a name="UnmarshalTagRules"></a>
+## func [UnmarshalTagRules](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L157>)
+
+```go
+func UnmarshalTagRules(raw datatypes.JSON) (map[string][]uint, error)
+```
+
+UnmarshalTagRules 解析存储的标签归属 JSON 文本：空值返回空集合； 非法内容返回错误，由调用方决定中断请求还是按「无归属」降级展示。
+
 <a name="ApiMeta"></a>
-## type [ApiMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1430-L1439>)
+## type [ApiMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1431-L1440>)
 
 ApiMeta 表示 HTTP 流量的 API 归属信息，由 API 识别引擎在入库前回填。 未识别到 API 时 Api、ApiID 为空、ApiConfidence 为 0， 但 ApiBatch 仍记录本次识别所依据的 API 树批次，便于排查“为何未识别”。 API 的 HTTP 方法与流量自身的 Method 恒等（方法层为精确匹配），故不重复存储。
 
@@ -379,7 +368,7 @@ type AppTailer struct {
 ```
 
 <a name="AsPacket"></a>
-## type [AsPacket](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L178-L184>)
+## type [AsPacket](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L180-L186>)
 
 AsPacket 表示数据包的结构 用于存储原始网络数据包，包含完整的元数据和载荷
 
@@ -394,7 +383,7 @@ type AsPacket struct {
 ```
 
 <a name="BaseMeta"></a>
-## type [BaseMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L114-L122>)
+## type [BaseMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L82-L90>)
 
 BaseMeta 表示基础元数据信息 所有网络数据模型的基础字段，用于数据分区和查询优化
 
@@ -411,7 +400,7 @@ type BaseMeta struct {
 ```
 
 <a name="CaptureMeta"></a>
-## type [CaptureMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L151-L154>)
+## type [CaptureMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L119-L122>)
 
 CaptureMeta 表示捕获元数据 包含数据包捕获时的状态信息
 
@@ -423,43 +412,21 @@ type CaptureMeta struct {
 ```
 
 <a name="DecodeContext"></a>
-## type [DecodeContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/decode_registry.go#L40-L45>)
+## type [DecodeContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/decode_registry.go#L22-L27>)
 
 DecodeContext 表示解码单层协议时可见的层级上下文
 
 ```go
 type DecodeContext struct {
     // CurrentLevel 当前层级，供不推进层级的协议（如 IPv6 扩展头）使用
-    CurrentLevel LayerLevel
+    CurrentLevel models.LayerLevel
     // NextLevel 下一层级，供常规头部与解码失败层使用
-    NextLevel LayerLevel
+    NextLevel models.LayerLevel
 }
 ```
 
-<a name="DecodeKind"></a>
-## type [DecodeKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/decode_registry.go#L15>)
-
-DecodeKind 表示层解码器对解析流程的推进方式 编排器根据该值决定继续解析下一层、递归解析内层数据包或终止解析； 该类型注册为枚举类 decodeKind，取值空间为 continue / recurse / stop
-
-```go
-type DecodeKind string
-```
-
-<a name="DecodeContinue"></a>层解码器的解析推进方式
-
-```go
-const (
-    // DecodeContinue 表示当前层解析完成后继续解析下一层
-    DecodeContinue DecodeKind = "continue"
-    // DecodeRecurse 表示当前层是封装协议，需要递归解析内层数据包
-    DecodeRecurse DecodeKind = "recurse"
-    // DecodeStop 表示解析在当前层终止，不再解析后续层
-    DecodeStop DecodeKind = "stop"
-)
-```
-
 <a name="DecodeResult"></a>
-## type [DecodeResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/decode_registry.go#L49-L60>)
+## type [DecodeResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/decode_registry.go#L31-L42>)
 
 DecodeResult 表示单层协议的解码结果 编排器据此追加层信息、推进层级、递归解析内层数据包或终止解析
 
@@ -468,18 +435,18 @@ type DecodeResult struct {
     // Info 需要进入层堆栈的层信息，nil 表示该层不进入堆栈
     Info *LayerInfo
     // Kind 解析推进方式
-    Kind DecodeKind
+    Kind models.DecodeKind
     // Inner 递归解析的内层数据包，仅 Kind 为 DecodeRecurse 时使用
     Inner gopacket.Packet
     // InnerBase 内层递归解析的起始层级，仅 Kind 为 DecodeRecurse 时使用
-    InnerBase LayerLevel
+    InnerBase models.LayerLevel
     // Payload 终止解析时返回的载荷数据，仅 Kind 为 DecodeStop 时使用
     Payload []byte
 }
 ```
 
 <a name="DirectionMeta"></a>
-## type [DirectionMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L145-L147>)
+## type [DirectionMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L113-L115>)
 
 DirectionMeta 表示数据包方向元数据 Cli2Srv 标记该数据包是否为客户端到服务端方向（true表示客户端到服务端，false表示服务端到客户端）
 
@@ -628,7 +595,7 @@ func NewLoopbackHeaders() *EthernetHeaders
 NewLoopbackHeaders 构造回环（loopback）数据包使用的空以太网头部实例。
 
 <a name="FrameInfo"></a>
-## type [FrameInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L107-L110>)
+## type [FrameInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L75-L78>)
 
 FrameInfo 表示数据包的帧信息 包含时间戳和对应的网络层堆栈信息
 
@@ -853,66 +820,8 @@ NewGeneveOption 从gopacket Geneve选项创建GeneveOption 将gopacket库中的G
 2. 保持与原始数据的一致性
 3. 便于后续序列化和存储
 
-<a name="HTTPMethod"></a>
-## type [HTTPMethod](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/enum.go#L12>)
-
-HTTPMethod 是 HTTP 请求方法的取值类型（HttpRequestBody.Method 字段）。
-
-```go
-type HTTPMethod string
-```
-
-<a name="HTTPMethodGet"></a>HTTP 请求方法常量。
-
-```go
-const (
-    // HTTPMethodGet GET 方法
-    HTTPMethodGet HTTPMethod = "GET"
-    // HTTPMethodPost POST 方法
-    HTTPMethodPost HTTPMethod = "POST"
-    // HTTPMethodPut PUT 方法
-    HTTPMethodPut HTTPMethod = "PUT"
-    // HTTPMethodDelete DELETE 方法
-    HTTPMethodDelete HTTPMethod = "DELETE"
-    // HTTPMethodPatch PATCH 方法
-    HTTPMethodPatch HTTPMethod = "PATCH"
-    // HTTPMethodHead HEAD 方法
-    HTTPMethodHead HTTPMethod = "HEAD"
-    // HTTPMethodOptions OPTIONS 方法
-    HTTPMethodOptions HTTPMethod = "OPTIONS"
-    // HTTPMethodTrace TRACE 方法
-    HTTPMethodTrace HTTPMethod = "TRACE"
-    // HTTPMethodConnect CONNECT 方法
-    HTTPMethodConnect HTTPMethod = "CONNECT"
-)
-```
-
-<a name="HTTPVersion"></a>
-## type [HTTPVersion](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/enum.go#L50>)
-
-HTTPVersion 是 HTTP 协议版本的取值类型（HttpBase.HttpVersion 字段）。
-
-```go
-type HTTPVersion string
-```
-
-<a name="HTTPVersion10"></a>HTTP 协议版本常量。
-
-```go
-const (
-    // HTTPVersion10 HTTP/1.0 版本
-    HTTPVersion10 HTTPVersion = "HTTP/1.0"
-    // HTTPVersion11 HTTP/1.1 版本
-    HTTPVersion11 HTTPVersion = "HTTP/1.1"
-    // HTTPVersion2 HTTP/2 版本
-    HTTPVersion2 HTTPVersion = "HTTP/2"
-    // HTTPVersion3 HTTP/3 版本
-    HTTPVersion3 HTTPVersion = "HTTP/3"
-)
-```
-
 <a name="Http2Connection"></a>
-## type [Http2Connection](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L31-L48>)
+## type [Http2Connection](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L32-L49>)
 
 Http2Connection 表示 h2 流所在的 TCP 连接信息。 连接级字段冗余到每条流上，使单条流的详情接口无需回查其他行即可展示五元组。
 
@@ -938,7 +847,7 @@ type Http2Connection struct {
 ```
 
 <a name="Http2FrameStats"></a>
-## type [Http2FrameStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L160-L171>)
+## type [Http2FrameStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L161-L172>)
 
 Http2FrameStats 表示 h2 流的帧统计与连接级 SETTINGS 摘要。
 
@@ -958,14 +867,14 @@ type Http2FrameStats struct {
 ```
 
 <a name="Http2Request"></a>
-## type [Http2Request](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L100-L121>)
+## type [Http2Request](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L101-L122>)
 
 Http2Request 表示 h2 流的请求侧信息：伪头映射、URL 重建结果、有序头/尾与正文。
 
 ```go
 type Http2Request struct {
     // Method 请求方法（:method 伪头）
-    Method string `gorm:"column:method;type:LowCardinality(String) CODEC(ZSTD(3))" json:"method"`
+    Method models.HTTPMethod `gorm:"column:method;type:LowCardinality(String) CODEC(ZSTD(3))" json:"method"`
     // Scheme 请求协议方案（:scheme 伪头）
     Scheme string `gorm:"column:scheme;type:LowCardinality(String) CODEC(ZSTD(3))" json:"scheme"`
     // Authority 请求权威（:authority 伪头，等价于 h1 的 Host）
@@ -988,7 +897,7 @@ type Http2Request struct {
 ```
 
 <a name="Http2RequestBody"></a>
-## type [Http2RequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L76-L85>)
+## type [Http2RequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L77-L86>)
 
 Http2RequestBody 表示 h2 请求正文的持久化信息。 正文经 storeBody 写入 S3 内容寻址存储；超限被跳过或 S3 客户端缺失时只保留真实长度并标记 skipped。
 
@@ -1006,7 +915,7 @@ type Http2RequestBody struct {
 ```
 
 <a name="NewHttp2RequestBody"></a>
-### func [NewHttp2RequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L286-L293>)
+### func [NewHttp2RequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L287-L294>)
 
 ```go
 func NewHttp2RequestBody(ctx context.Context, client *s3.S3Client, body []byte, length int64, skipped bool, tenant string) (*Http2RequestBody, error)
@@ -1020,7 +929,7 @@ length 是解析阶段统计的真实正文长度；skipped 表示正文因超�
 - client 为空（单元测试等无 S3 环境），此时上传不可用且不应报错。
 
 <a name="Http2Response"></a>
-## type [Http2Response](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L124-L133>)
+## type [Http2Response](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L125-L134>)
 
 Http2Response 表示 h2 流的响应侧信息：状态码、有序头/尾与正文。
 
@@ -1038,7 +947,7 @@ type Http2Response struct {
 ```
 
 <a name="Http2ResponseBody"></a>
-## type [Http2ResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L88-L97>)
+## type [Http2ResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L89-L98>)
 
 Http2ResponseBody 表示 h2 响应正文的持久化信息，语义与请求正文一致。
 
@@ -1056,7 +965,7 @@ type Http2ResponseBody struct {
 ```
 
 <a name="NewHttp2ResponseBody"></a>
-### func [NewHttp2ResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L320-L327>)
+### func [NewHttp2ResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L321-L328>)
 
 ```go
 func NewHttp2ResponseBody(ctx context.Context, client *s3.S3Client, body []byte, length int64, skipped bool, tenant string) (*Http2ResponseBody, error)
@@ -1065,7 +974,7 @@ func NewHttp2ResponseBody(ctx context.Context, client *s3.S3Client, body []byte,
 NewHttp2ResponseBody 构建 h2 响应正文信息，语义与 NewHttp2RequestBody 完全对称。 摘要与对象键由响应侧字段（rsp\_body\_hash / rsp\_body）的标签就地派生， 与请求侧密钥不同源自不同的 offset，两侧正文不会共享同一把子密钥。
 
 <a name="Http2Stream"></a>
-## type [Http2Stream](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L51-L72>)
+## type [Http2Stream](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L52-L73>)
 
 Http2Stream 表示 h2 流级元信息：流标识、推送关系、优先级参数与异常终止原因。
 
@@ -1095,7 +1004,7 @@ type Http2Stream struct {
 ```
 
 <a name="Http2Timing"></a>
-## type [Http2Timing](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L138-L157>)
+## type [Http2Timing](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L139-L158>)
 
 Http2Timing 表示 h2 流的时序与延迟信息。 四个时间戳取该方向首帧首字节与末帧末字节所在 TCP 包的捕获时间， 耗时字段由它们推导，口径与 h1 的 HttpTiming 完全一致。
 
@@ -1123,7 +1032,7 @@ type Http2Timing struct {
 ```
 
 <a name="NewHttp2Timing"></a>
-### func [NewHttp2Timing](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L221>)
+### func [NewHttp2Timing](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L222>)
 
 ```go
 func NewHttp2Timing(reqStart, reqEnd, rspStart, rspEnd time.Time, valid bool) Http2Timing
@@ -1132,7 +1041,7 @@ func NewHttp2Timing(reqStart, reqEnd, rspStart, rspEnd time.Time, valid bool) Ht
 NewHttp2Timing 依据 h2 流的四个帧级时间戳推导请求/响应耗时、TTFB 与事务总耗时。 口径与 NewHttpTiming 一致：valid 为 false 时四个耗时字段留 0 并由 TimingValid 标记为不可用； 时间戳为零值或差值为负时对应耗时记 0，负值不落库。
 
 <a name="Http2Transport"></a>
-## type [Http2Transport](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L189-L216>)
+## type [Http2Transport](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L190-L217>)
 
 Http2Transport 表示明文 HTTP/2（h2c）一条流的完整落库模型，对应 http2\_transports 表。
 
@@ -1193,7 +1102,7 @@ func (m *Http2Transport) TableName() string
 TableName 返回 Http2Transport 对应的数据库表名。
 
 <a name="HttpBase"></a>
-## type [HttpBase](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L111-L132>)
+## type [HttpBase](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L112-L133>)
 
 HttpBase 表示HTTP基本信息 包含HTTP通信的基础网络连接信息，用于标识通信的端点和协议版本
 
@@ -1214,7 +1123,7 @@ type HttpBase struct {
     // IPVersion IP协议版本，标识使用的IP协议（IPv4或IPv6）
     IPVersion layers.IPProtocol `gorm:"type:UInt8 CODEC(ZSTD(3))" json:"ipVersion"`
     // HttpVersion HTTP协议版本，如HTTP/1.0、HTTP/1.1、HTTP/2.0等
-    HttpVersion string `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"httpVersion"`
+    HttpVersion models.HTTPVersion `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"httpVersion"`
     // StreamIndex 流索引，用于标识当前HTTP请求或响应的流
     StreamIndex uint32 `gorm:"type:UInt32 CODEC(ZSTD(3))" json:"streamIndex"`
     // TCPStreamID TCP 流标识，与逐包表 tcp_stream_id 同算法双向一致，用于按流关联逐包表
@@ -1223,7 +1132,7 @@ type HttpBase struct {
 ```
 
 <a name="HttpExtraHeaders"></a>
-## type [HttpExtraHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1033-L1038>)
+## type [HttpExtraHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1034-L1039>)
 
 HttpExtraHeaders 表示宽表列未覆盖的剩余 HTTP 头部信息 宽表按 MDN 标准头逐列提取，标准之外的自定义头（X\-\*、厂商头、私有头等）由本结构以加密 JSON 对象 全量留存，明文为「头名 \-\> 全部取值」的映射（保留多值与顺序），形如 \{"X\-Trace\-Id":\["a","b"\]\}。 自定义头同样可能携带凭据（X\-Api\-Key、X\-Auth\-Token 等），故与宽表涉敏头一致按字段级密钥加密存储， 明文只能经明文查看链路解密；该列只服务详情展示与取证回溯，不建索引、不参与过滤与聚合。
 
@@ -1237,7 +1146,7 @@ type HttpExtraHeaders struct {
 ```
 
 <a name="HttpFingerprint"></a>
-## type [HttpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1411-L1424>)
+## type [HttpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1412-L1425>)
 
 HttpFingerprint 表示 HttpTransport 上的 Http 指纹与设备类别猜测。
 
@@ -1259,14 +1168,14 @@ type HttpFingerprint struct {
 ```
 
 <a name="HttpRequestBody"></a>
-## type [HttpRequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1252-L1262>)
+## type [HttpRequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1253-L1263>)
 
 HttpRequestBody 表示HTTP请求正文信息 包含HTTP请求的方法与主体内容，头部字段见 HttpRequestHeaders
 
 ```go
 type HttpRequestBody struct {
     // Method HTTP请求方法，如GET、POST、PUT、DELETE等
-    Method string `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"method"`
+    Method models.HTTPMethod `gorm:"type:LowCardinality(String) CODEC(ZSTD(3))" json:"method"`
     // ReqBody 请求主体在 S3 中的对象键（经 s3crypto 序列化器封装），空值表示内容为空
     ReqBody serializer.S3Crypto `gorm:"type:String CODEC(ZSTD(3));serializer:s3crypto" json:"reqBody" s3crypto:"offset=45928,length=32"`
     // ReqBodyHash 请求主体内容的 HMAC-SHA256 摘要（hex 编码，带密钥防离线爆破），
@@ -1278,7 +1187,7 @@ type HttpRequestBody struct {
 ```
 
 <a name="NewHttpRequestBody"></a>
-### func [NewHttpRequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1323>)
+### func [NewHttpRequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1324>)
 
 ```go
 func NewHttpRequestBody(ctx context.Context, client *s3.S3Client, req *http.Request, tenant string) (*HttpRequestBody, error)
@@ -1287,7 +1196,7 @@ func NewHttpRequestBody(ctx context.Context, client *s3.S3Client, req *http.Requ
 NewHttpRequestBody 构建HTTP请求正文信息 将解压后的请求体上传至 S3，并以内容摘要作为对象键实现去重存储。 摘要密钥与 S3 加密密钥均由请求正文字段的标签就地派生，与落库序列化器同源。
 
 <a name="HttpRequestHeaders"></a>
-## type [HttpRequestHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L303-L523>)
+## type [HttpRequestHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L304-L524>)
 
 HttpRequestHeaders 表示HTTP请求头信息 包含所有标准HTTP请求头字段，参考 MDN HTTP Headers 文档标准 \(https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Reference/Headers\) 该结构体以大宽表形式定义，每个字段对应一个标准HTTP请求头
 
@@ -1509,7 +1418,7 @@ type HttpRequestHeaders struct {
 ```
 
 <a name="NewHttpRequestHeaders"></a>
-### func [NewHttpRequestHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L548>)
+### func [NewHttpRequestHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L549>)
 
 ```go
 func NewHttpRequestHeaders(req *http.Request) *HttpRequestHeaders
@@ -1518,7 +1427,7 @@ func NewHttpRequestHeaders(req *http.Request) *HttpRequestHeaders
 NewHttpRequestHeaders 从 HTTP 请求构建请求头宽表模型，涉敏头（凭据、Cookie、WebSocket 握手密钥）以 Crypto 加密存储。
 
 <a name="HttpResponseBody"></a>
-## type [HttpResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1352-L1360>)
+## type [HttpResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1353-L1361>)
 
 HttpResponseBody 表示HTTP响应正文信息 包含HTTP响应的主体内容，头部字段见 HttpResponseHeaders
 
@@ -1535,7 +1444,7 @@ type HttpResponseBody struct {
 ```
 
 <a name="NewHttpResponseBody"></a>
-### func [NewHttpResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1365>)
+### func [NewHttpResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1366>)
 
 ```go
 func NewHttpResponseBody(ctx context.Context, client *s3.S3Client, resp *http.Response, tenant string) (*HttpResponseBody, error)
@@ -1544,7 +1453,7 @@ func NewHttpResponseBody(ctx context.Context, client *s3.S3Client, resp *http.Re
 NewHttpResponseBody 构建HTTP响应正文信息 将解压后的响应体上传至 S3，并以内容摘要作为对象键实现去重存储。 摘要密钥与 S3 加密密钥均由响应正文字段的标签就地派生，与落库序列化器同源。
 
 <a name="HttpResponseHeaders"></a>
-## type [HttpResponseHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L685-L917>)
+## type [HttpResponseHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L686-L918>)
 
 HttpResponseHeaders 表示HTTP响应头信息 包含所有标准HTTP响应头字段，参考 MDN HTTP Headers 文档标准 \(https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Reference/Headers\) 该结构体以大宽表形式定义，每个字段对应一个标准HTTP响应头
 
@@ -1775,7 +1684,7 @@ type HttpResponseHeaders struct {
 ```
 
 <a name="NewHttpResponseHeaders"></a>
-### func [NewHttpResponseHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L920>)
+### func [NewHttpResponseHeaders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L921>)
 
 ```go
 func NewHttpResponseHeaders(resp *http.Response) *HttpResponseHeaders
@@ -1784,7 +1693,7 @@ func NewHttpResponseHeaders(resp *http.Response) *HttpResponseHeaders
 NewHttpResponseHeaders 从 HTTP 响应构建响应头宽表模型，涉敏头（认证质询、Set\-Cookie、WebSocket 握手接受）以 Crypto 加密存储。
 
 <a name="HttpResponseLine"></a>
-## type [HttpResponseLine](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L137-L144>)
+## type [HttpResponseLine](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L138-L145>)
 
 HttpResponseLine 表示HTTP响应行信息 承载响应状态行（状态码/原因短语/协议版本）。 响应缺失时字段保持零值，状态码 0 即表示未捕获到响应。
 
@@ -1795,12 +1704,12 @@ type HttpResponseLine struct {
     // RspStatusText 响应原因短语，如 OK、Not Found
     RspStatusText string `gorm:"column:rsp_status_text;type:LowCardinality(String) CODEC(ZSTD(3))" json:"rspStatusText"`
     // RspHttpVersion 响应协议版本，如 HTTP/1.0、HTTP/1.1，可与请求版本不同（协议降级）
-    RspHttpVersion string `gorm:"column:rsp_http_version;type:LowCardinality(String) CODEC(ZSTD(3))" json:"rspHttpVersion"`
+    RspHttpVersion models.HTTPVersion `gorm:"column:rsp_http_version;type:LowCardinality(String) CODEC(ZSTD(3))" json:"rspHttpVersion"`
 }
 ```
 
 <a name="NewHttpResponseLine"></a>
-### func [NewHttpResponseLine](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L147>)
+### func [NewHttpResponseLine](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L148>)
 
 ```go
 func NewHttpResponseLine(resp *http.Response) *HttpResponseLine
@@ -1809,7 +1718,7 @@ func NewHttpResponseLine(resp *http.Response) *HttpResponseLine
 NewHttpResponseLine 从 HTTP 响应构建响应行信息，响应为 nil 时返回零值结构。
 
 <a name="HttpTiming"></a>
-## type [HttpTiming](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L169-L182>)
+## type [HttpTiming](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L170-L183>)
 
 HttpTiming 表示HTTP事务的时序与延迟信息 由组包阶段的客户端/服务端起止时间戳推导，落库为可直接聚合与排序的毫秒级延迟列， 避免查询期对时间戳做运算而无法命中排序键。
 
@@ -1838,7 +1747,7 @@ type HttpTiming struct {
 ```
 
 <a name="NewHttpTiming"></a>
-### func [NewHttpTiming](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L187>)
+### func [NewHttpTiming](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L188>)
 
 ```go
 func NewHttpTiming(clientStart, clientEnd, serverStart, serverEnd time.Time, valid bool) HttpTiming
@@ -1847,7 +1756,7 @@ func NewHttpTiming(clientStart, clientEnd, serverStart, serverEnd time.Time, val
 NewHttpTiming 依据客户端/服务端方向的起止时间戳推导请求/响应耗时、TTFB 与事务总耗时。 valid 为 false（任一侧时间戳无法定位）时只保留请求起始时刻，四个耗时字段留 0 并由 TimingValid 标记为不可用；时间戳为零值或差值为负时对应耗时记 0。
 
 <a name="HttpTransport"></a>
-## type [HttpTransport](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1469-L1506>)
+## type [HttpTransport](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1470-L1507>)
 
 HttpTransport 表示HTTP传输层信息 完整的HTTP传输数据模型，组合了所有HTTP相关的元数据和内容信息 该结构体对应数据库中的http\_transport表，用于存储完整的HTTP会话数据
 
@@ -1929,7 +1838,7 @@ func (m *HttpTransport) TableName() string
 TableName 返回 HttpTransport 对应的数据库表名。
 
 <a name="HttpURI"></a>
-## type [HttpURI](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L213-L228>)
+## type [HttpURI](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L214-L229>)
 
 HttpURI 表示HTTP URI信息 包含HTTP请求的统一资源标识符（URI）的各个组成部分
 
@@ -1953,7 +1862,7 @@ type HttpURI struct {
 ```
 
 <a name="NewHttpURI"></a>
-### func [NewHttpURI](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L234>)
+### func [NewHttpURI](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L235>)
 
 ```go
 func NewHttpURI(req *http.Request) (*HttpURI, error)
@@ -2748,7 +2657,7 @@ func NewLLCHeaders(llc *layers.LLC) *LLCHeaders
 NewLLCHeaders 从 gopacket LLC 层创建 LLCHeaders
 
 <a name="LayerDecoder"></a>
-## type [LayerDecoder](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/decode_registry.go#L64-L69>)
+## type [LayerDecoder](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/decode_registry.go#L46-L51>)
 
 LayerDecoder 表示单个 gopacket 协议层的解码器 新增协议只需实现该接口或通过 RegisterTypedDecoder 注册解码函数
 
@@ -2762,7 +2671,7 @@ type LayerDecoder interface {
 ```
 
 <a name="LayerDecoders"></a>
-### func [LayerDecoders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/decode_registry.go#L168>)
+### func [LayerDecoders](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/decode_registry.go#L150>)
 
 ```go
 func LayerDecoders() []LayerDecoder
@@ -2771,59 +2680,20 @@ func LayerDecoders() []LayerDecoder
 LayerDecoders 返回按注册顺序排列的解码器快照 输出顺序稳定，可用于检查当前已注册的协议类型
 
 <a name="LayerInfo"></a>
-## type [LayerInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L54-L58>)
+## type [LayerInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L22-L26>)
 
 LayerInfo 表示网络层的详细信息 包含协议层级、协议类型和对应的头部信息
 
 ```go
 type LayerInfo struct {
-    Level   LayerLevel         `json:"level"`   // 协议层级（如链路层、网络层等）
+    Level   models.LayerLevel  `json:"level"`   // 协议层级（如链路层、网络层等）
     Proto   gopacket.LayerType `json:"proto"`   // 协议类型（如Ethernet、IPv4、TCP等）
     Headers any                `json:"headers"` // 协议头部信息，具体类型由Proto决定
 }
 ```
 
-<a name="LayerLevel"></a>
-## type [LayerLevel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L37>)
-
-LayerLevel 表示网络协议栈的层次级别 使用OSI模型中的层级定义，但跳过了表示层和会话层（第5\-6层）
-
-```go
-type LayerLevel uint8
-```
-
-<a name="LayerLevelDecodeFailure"></a>
-
-```go
-const (
-    // LayerLevelDecodeFailure 表示解码失败协议层（OSI第0层）
-    LayerLevelDecodeFailure LayerLevel = 0
-
-    // LayerLevelLink 表示链路层（OSI第2层）
-    LayerLevelLink LayerLevel = 2
-
-    // LayerLevelNetwork 表示网络层（OSI第3层）
-    LayerLevelNetwork LayerLevel = 3
-
-    // LayerLevelTransport 表示传输层（OSI第4层）
-    LayerLevelTransport LayerLevel = 4
-
-    // LayerLevelApplication 表示应用层（OSI第7层）
-    LayerLevelApplication LayerLevel = 7
-)
-```
-
-<a name="LayerLevel.Next"></a>
-### func \(LayerLevel\) [Next](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L42>)
-
-```go
-func (l LayerLevel) Next() LayerLevel
-```
-
-Next 返回下一个协议层级别 根据OSI模型，链路层\(2\) \-\> 网络层\(3\) \-\> 传输层\(4\) \-\> 应用层\(7\) 注意：跳过了表示层\(5\)和会话层\(6\)
-
 <a name="LayerStack"></a>
-## type [LayerStack](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L62>)
+## type [LayerStack](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L30>)
 
 LayerStack 表示网络层的堆栈结构 按照从底层到高层的顺序存储网络协议层信息
 
@@ -2831,8 +2701,34 @@ LayerStack 表示网络层的堆栈结构 按照从底层到高层的顺序存�
 type LayerStack []*LayerInfo
 ```
 
+<a name="ExtractLayerInfos"></a>
+### func [ExtractLayerInfos](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L32>)
+
+```go
+func ExtractLayerInfos(packet gopacket.Packet, baseLevel models.LayerLevel) (currentLevel models.LayerLevel, stack LayerStack, payload []byte)
+```
+
+ExtractLayerInfos 从数据包中提取网络层信息 该函数按层解码注册表逐层解析网络数据包，构建层堆栈并提取载荷数据
+
+参数:
+
+- packet: gopacket.Packet 类型，表示原始网络数据包
+- baseLevel: LayerLevel 类型，表示解析的起始层级（通常为链路层 LayerLevelLink）
+
+返回值:
+
+- currentLevel: LayerLevel 类型，表示解析完成后的当前层级
+- stack: LayerStack 类型，包含所有解析出的网络层信息堆栈
+- payload: \[\]byte 类型，表示应用层载荷数据（如果有）
+
+功能说明:
+
+1. 已注册协议由 LayerDecoder 给出层信息与推进方式（继续、递归、终止）， 本函数只负责层级推进、递归解析与终止编排
+2. 未注册协议走统一默认规则：按下一层级记录该层（Headers 为 nil）， 提取剩余载荷后终止，后续可通过注册新解码器改变行为
+3. 解码器返回错误时终止解析并保留当前已构建的堆栈，不 panic
+
 <a name="LayerStack.Scan"></a>
-### func \(\*LayerStack\) [Scan](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L80>)
+### func \(\*LayerStack\) [Scan](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L48>)
 
 ```go
 func (l *LayerStack) Scan(value any) error
@@ -2841,7 +2737,7 @@ func (l *LayerStack) Scan(value any) error
 Scan 实现数据库反序列化接口 从数据库读取JSON字符串并反序列化为LayerStack
 
 <a name="LayerStack.Value"></a>
-### func \(LayerStack\) [Value](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L66>)
+### func \(LayerStack\) [Value](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L34>)
 
 ```go
 func (l LayerStack) Value() (driver.Value, error)
@@ -2850,7 +2746,7 @@ func (l LayerStack) Value() (driver.Value, error)
 Value 实现数据库序列化接口 将LayerStack序列化为JSON字符串存储到数据库
 
 <a name="LinkMeta"></a>
-## type [LinkMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L171-L174>)
+## type [LinkMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L173-L176>)
 
 LinkMeta 表示链路层元数据 记录数据包实际捕获链路的类型，供上层模型按链路类型解释通用槽位
 
@@ -3040,14 +2936,14 @@ NewMPLSChannel 从gopacket MPLS层创建MPLSChannel 将gopacket库中的MPLS层�
 4. 支持MPLS标签栈的递归解析（通过builder.go中的ExtractLayerInfos函数）
 
 <a name="ModelAssembler"></a>
-## type [ModelAssembler](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/assemble_registry.go#L22-L31>)
+## type [ModelAssembler](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/assemble_registry.go#L23-L32>)
 
 ModelAssembler 表示某一层级协议的持久化模型装配器 新增协议只需实现该接口或通过 RegisterTypedAssembler 注册装配函数
 
 ```go
 type ModelAssembler interface {
     // Level 返回装配器负责的协议层级
-    Level() LayerLevel
+    Level() models.LayerLevel
     // LayerType 返回装配器负责的协议类型
     LayerType() gopacket.LayerType
     // Build 从构建器提取该层头部并装配持久化模型，无法装配时返回 nil
@@ -3058,7 +2954,7 @@ type ModelAssembler interface {
 ```
 
 <a name="ModelBuilder"></a>
-## type [ModelBuilder](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L102-L112>)
+## type [ModelBuilder](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L103-L113>)
 
 ModelBuilder 数据包模型构建器 用于将原始网络数据包转换为特定层级的结构化数据模型 支持从链路层到传输层的模型构建，便于后续存储、查询和分析
 
@@ -3070,14 +2966,14 @@ type ModelBuilder struct {
     SessionID     serializer.HexUUID      // 会话ID，唯一标识一次数据捕获会话
     Source        reporter_v1.ResourceRaw // 数据源信息（租户、捕获器、版本等）
     LinkType      layers.LinkType         // pcap 链路类型，决定解析起始层级与链路槽位含义
-    Level         LayerLevel              // 数据包的最高解析层级
+    Level         models.LayerLevel       // 数据包的最高解析层级
     Stack         LayerStack              // 网络层堆栈信息
     Payload       []byte                  // 应用层载荷数据
 }
 ```
 
 <a name="NewPacketModelBuilderWithLinkType"></a>
-### func [NewPacketModelBuilderWithLinkType](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L270>)
+### func [NewPacketModelBuilderWithLinkType](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L271>)
 
 ```go
 func NewPacketModelBuilderWithLinkType(packet gopacket.Packet, sessionID serializer.HexUUID, source reporter_v1.ResourceRaw, linkType layers.LinkType) *ModelBuilder
@@ -3101,7 +2997,7 @@ NewPacketModelBuilderWithLinkType 创建带链路类型的数据包模型构建�
 - 如果数据包元数据为nil，会触发panic
 
 <a name="ModelBuilder.BuildAsPacketApplicationModel"></a>
-### func \(\*ModelBuilder\) [BuildAsPacketApplicationModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L221>)
+### func \(\*ModelBuilder\) [BuildAsPacketApplicationModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L222>)
 
 ```go
 func (b *ModelBuilder) BuildAsPacketApplicationModel() any
@@ -3120,7 +3016,7 @@ BuildAsPacketApplicationModel 构建应用层数据包模型 将原始数据包�
 3. 保持接口一致性，便于后续功能扩展
 
 <a name="ModelBuilder.BuildAsPacketLinkModel"></a>
-### func \(\*ModelBuilder\) [BuildAsPacketLinkModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L126>)
+### func \(\*ModelBuilder\) [BuildAsPacketLinkModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L127>)
 
 ```go
 func (b *ModelBuilder) BuildAsPacketLinkModel() any
@@ -3140,7 +3036,7 @@ BuildAsPacketLinkModel 构建链路层数据包模型 将原始数据包转换�
 4. 返回可用于数据库存储的结构化数据
 
 <a name="ModelBuilder.BuildAsPacketModel"></a>
-### func \(\*ModelBuilder\) [BuildAsPacketModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L240>)
+### func \(\*ModelBuilder\) [BuildAsPacketModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L241>)
 
 ```go
 func (b *ModelBuilder) BuildAsPacketModel() any
@@ -3164,7 +3060,7 @@ BuildAsPacketModel 根据层级构建数据包模型 根据数据包的最高解
 4. 简化上层代码调用，无需手动判断层级
 
 <a name="ModelBuilder.BuildAsPacketNetworkModel"></a>
-### func \(\*ModelBuilder\) [BuildAsPacketNetworkModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L164>)
+### func \(\*ModelBuilder\) [BuildAsPacketNetworkModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L165>)
 
 ```go
 func (b *ModelBuilder) BuildAsPacketNetworkModel() any
@@ -3189,7 +3085,7 @@ BuildAsPacketNetworkModel 构建网络层数据包模型 将原始数据包转�
 4. 返回可用于数据库存储的结构化数据
 
 <a name="ModelBuilder.BuildAsPacketTransportModel"></a>
-### func \(\*ModelBuilder\) [BuildAsPacketTransportModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L195>)
+### func \(\*ModelBuilder\) [BuildAsPacketTransportModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L196>)
 
 ```go
 func (b *ModelBuilder) BuildAsPacketTransportModel() any
@@ -3213,7 +3109,7 @@ BuildAsPacketTransportModel 构建传输层数据包模型 将原始数据包转
 4. 返回可用于数据库存储的结构化数据
 
 <a name="NetworkFrame"></a>
-## type [NetworkFrame](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/stack.go#L12>)
+## type [NetworkFrame](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/stack.go#L13>)
 
 NetworkFrame 表示单个数据包展平后的网络协议栈记录列表。
 
@@ -3222,7 +3118,7 @@ type NetworkFrame []*NetworkStack
 ```
 
 <a name="NewNetworkFrame"></a>
-### func [NewNetworkFrame](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/stack.go#L25>)
+### func [NewNetworkFrame](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/stack.go#L26>)
 
 ```go
 func NewNetworkFrame(stack LayerStack, meta BaseMeta, timestamp time.Time) NetworkFrame
@@ -3241,7 +3137,7 @@ NewNetworkFrame 将数据包的网络层堆栈展平为 NetworkStack 记录列�
 - NetworkFrame: 展平后的记录列表，Seq、TraceID 与 Direction 由调用方补充设置
 
 <a name="NetworkStack"></a>
-## type [NetworkStack](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/stack.go#L59-L77>)
+## type [NetworkStack](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/stack.go#L60-L78>)
 
 NetworkStack 表示网络协议栈中的一个帧，包含协议类型、头部信息等。
 
@@ -3256,7 +3152,7 @@ type NetworkStack struct {
     TopProto gopacket.LayerType `gorm:"type:UInt64 CODEC(ZSTD(3))" json:"topProto"` // 顶层协议类型（如Ethernet、IPv4、TCP等）
     Proto    gopacket.LayerType `gorm:"type:UInt64 CODEC(ZSTD(3))" json:"proto"`    // 当前协议类型（如Ethernet、IPv4、TCP等）
     Seq      uint32             `gorm:"type:UInt32 CODEC(ZSTD(3))" json:"seq"`      // 帧序号，保持帧在 FrameStack 中的顺序
-    Level    LayerLevel         `gorm:"type:UInt8 CODEC(ZSTD(3))" json:"level"`     // 协议层级（如链路层、网络层等）
+    Level    models.LayerLevel  `gorm:"type:UInt8 CODEC(ZSTD(3))" json:"level"`     // 协议层级（如链路层、网络层等）
     Headers  string             `gorm:"type:String CODEC(ZSTD(3))" json:"headers"`  // 协议头部信息，具体类型由Proto决定
     // PayloadStartOffset 该帧所在TCP包的载荷在所属方向字节流中的起始偏移（字节）
     // 与 HttpTransport.AppTailer 的 Client/ServerStartPayloadOffset 配合，
@@ -3763,7 +3659,7 @@ func (m *PacketIPv6UDP) TableName() string
 TableName 返回 PacketIPv6UDP 对应的数据库表名。
 
 <a name="PacketLink"></a>
-## type [PacketLink](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L188-L191>)
+## type [PacketLink](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L190-L193>)
 
 PacketLink 表示链路无关的数据包基座 组合数据包元数据与行唯一标识，供各类链路模型与上层模型嵌入
 
@@ -3835,7 +3731,7 @@ func (m *PacketLinuxSLL2) TableName() string
 TableName 返回 PacketLinuxSLL2 对应的数据库表名。
 
 <a name="PacketMeta"></a>
-## type [PacketMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L158-L160>)
+## type [PacketMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L126-L128>)
 
 PacketMeta 表示数据包元数据 包含原始数据包的网络层堆栈信息
 
@@ -3942,7 +3838,7 @@ func NewRadioTapHeaders(radioTap *layers.RadioTap) *RadioTapHeaders
 NewRadioTapHeaders 从 gopacket RadioTap 层创建 RadioTapHeaders
 
 <a name="RowMeta"></a>
-## type [RowMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L126-L128>)
+## type [RowMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L94-L96>)
 
 RowMeta 行唯一标识元数据 为流量数据行提供全局唯一 ID，供行详情接口按 tenant \+ id 定位单行
 
@@ -4161,20 +4057,24 @@ func (o TCPOptions) Value() (driver.Value, error)
 Value 实现数据库序列化接口 将TCPOptions序列化为JSON格式，用于存储到数据库 返回值driver.Value: 序列化后的数据库值 返回值error: 序列化过程中的错误
 
 <a name="TagsMeta"></a>
-## type [TagsMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L163-L167>)
+## type [TagsMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L131-L139>)
 
-TagsMeta 表示风险标签元数据，存储去重排序后的标签数组
+TagsMeta 表示风险标签元数据，存储去重排序后的标签数组与每个标签的规则归属
 
 ```go
 type TagsMeta struct {
     // Tags 风险标签组合，存储去重排序后的标签数组
     // ClickHouse 中使用 Array(String) 类型存储
     Tags []string `gorm:"type:Array(String)" json:"tags"`
+    // TagRules 标签归属：标签 → 产生该标签的标签规则 ID 集合，以 JSON 文本存储
+    // （ClickHouse 中使用 String 类型），供反馈入口与传输详情把标签回链到规则；
+    // 历史数据为空串，表示该传输尚未记录归属
+    TagRules datatypes.JSON `gorm:"column:tag_rules;type:String CODEC(ZSTD(3))" json:"tagRules"`
 }
 ```
 
 <a name="TcpFingerprint"></a>
-## type [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1393-L1408>)
+## type [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1394-L1409>)
 
 TcpFingerprint 表示 HttpTransport 上的 TCP 指纹（客户端/服务端）， 来源于 pcap 导入阶段写入 tcp 包表的指纹，经组包器 StreamMeta 透传填充。
 
@@ -4198,7 +4098,7 @@ type TcpFingerprint struct {
 ```
 
 <a name="TimestampMeta"></a>
-## type [TimestampMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L132-L135>)
+## type [TimestampMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L100-L103>)
 
 TimestampMeta 表示时间元数据 包含采集时间与入库时间，使用高精度时间格式存储
 
@@ -4210,7 +4110,7 @@ type TimestampMeta struct {
 ```
 
 <a name="TraceMeta"></a>
-## type [TraceMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L138-L141>)
+## type [TraceMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L106-L109>)
 
 TraceMeta 表示链路追踪元数据，携带用于关联同一请求各环节的追踪 ID
 

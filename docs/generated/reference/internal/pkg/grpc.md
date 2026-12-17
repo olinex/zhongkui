@@ -12,7 +12,7 @@
 - [func ExtractUserID\(ctx context.Context\) string](<#ExtractUserID>)
 - [func StreamClientInterceptor\(ctx context.Context, desc \*g.StreamDesc, cc \*g.ClientConn, method string, streamer g.Streamer, opts ...g.CallOption\) \(g.ClientStream, error\)](<#StreamClientInterceptor>)
 - [type AccessKeyAuthenticator](<#AccessKeyAuthenticator>)
-  - [func NewAccessKeyAuthenticator\(pool auth.AccessKeyPool, requiredDomain string\) \*AccessKeyAuthenticator](<#NewAccessKeyAuthenticator>)
+  - [func NewAccessKeyAuthenticator\(pool auth.AccessKeyPool, requiredDomain auth.Domain\) \*AccessKeyAuthenticator](<#NewAccessKeyAuthenticator>)
   - [func \(a \*AccessKeyAuthenticator\) Handle\(ctx context.Context, method, token string\) \(\*auth.Principal, error\)](<#AccessKeyAuthenticator.Handle>)
 - [type AccessKeySecretPerRPCCredentials](<#AccessKeySecretPerRPCCredentials>)
   - [func NewAccessKeySecretPerRPCCredentials\(id, secret string\) \*AccessKeySecretPerRPCCredentials](<#NewAccessKeySecretPerRPCCredentials>)
@@ -246,7 +246,7 @@ type AccessKeyAuthenticator struct {
 ### func [NewAccessKeyAuthenticator](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/authenticator.go#L57>)
 
 ```go
-func NewAccessKeyAuthenticator(pool auth.AccessKeyPool, requiredDomain string) *AccessKeyAuthenticator
+func NewAccessKeyAuthenticator(pool auth.AccessKeyPool, requiredDomain auth.Domain) *AccessKeyAuthenticator
 ```
 
 NewAccessKeyAuthenticator 创建并返回一个新的基于访问密钥的认证器实例。
@@ -254,7 +254,7 @@ NewAccessKeyAuthenticator 创建并返回一个新的基于访问密钥的认证
 参数：
 
 - pool: 访问密钥池接口，用于密钥的查询、重放检测和访问记录更新
-- requiredDomain: 当前服务要求的可用领域（取值见 auth.DomainWeb / auth.DomainReporter）， 为空字符串时不校验领域
+- requiredDomain: 当前服务要求的可用领域（取值见 auth.DomainWeb / auth.DomainReporter）， 为空时不校验领域
 
 返回：
 

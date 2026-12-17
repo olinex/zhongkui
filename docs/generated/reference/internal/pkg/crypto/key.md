@@ -28,23 +28,10 @@
   - [func \(p \*PasswordBook\) Len\(\) int](<#PasswordBook.Len>)
 - [type SecretKeyProvider](<#SecretKeyProvider>)
   - [func NewSecretKeyProvider\(cfg Config\) \(SecretKeyProvider, error\)](<#NewSecretKeyProvider>)
+- [type Source](<#Source>)
 
 
 ## Constants
-
-<a name="CryptoSourceConfig"></a>主密钥来源常量
-
-```go
-const (
-    // CryptoSourceConfig 从配置文件读取主密钥
-    // 适用于开发环境，生产环境应使用 KMS
-    CryptoSourceConfig = "config"
-
-    // CryptoSourceKms 通过外部 KMS 命令获取主密钥
-    // 推荐用于生产环境，提供更高的安全性
-    CryptoSourceKms = "kms"
-)
-```
 
 <a name="MinKeyLength"></a>MinKeyLength 定义派生密钥的最小长度（字节） 密钥长度必须大于此值，以确保足够的安全性
 
@@ -127,7 +114,7 @@ type Config struct {
     //   - "config": 从配置文件的 ParentSecretKey 字段读取（不推荐用于生产）
     //   - "kms": 执行 KMS 命令获取（推荐用于生产环境）
     // 默认值："config"
-    Source string `mapstructure:"source" default:"config" binding:"enum=cryptoSource" comment:"主密钥来源：config（配置文件）或 kms（密钥管理服务）"`
+    Source Source `mapstructure:"source" default:"config" binding:"enum=cryptoSource" comment:"主密钥来源：config（配置文件）或 kms（密钥管理服务）"`
 
     // ParentSecretKey 主密钥（仅当 Source="config" 时有效）
     // 这是用于派生子密钥的根密钥，应妥善保管。
@@ -165,7 +152,7 @@ ExtractConfig 从 viper 实例中提取密钥配置
 - error: 配置提取或验证失败时返回错误
 
 <a name="ConfigFileSecretKeyProvider"></a>
-## type [ConfigFileSecretKeyProvider](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/provider.go#L58-L64>)
+## type [ConfigFileSecretKeyProvider](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/provider.go#L61-L67>)
 
 ConfigFileSecretKeyProvider 从配置文件读取主密钥的提供者。
 
@@ -184,7 +171,7 @@ type ConfigFileSecretKeyProvider struct {
 ```
 
 <a name="NewConfigFileSecretKeyProvider"></a>
-### func [NewConfigFileSecretKeyProvider](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/provider.go#L73>)
+### func [NewConfigFileSecretKeyProvider](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/provider.go#L76>)
 
 ```go
 func NewConfigFileSecretKeyProvider(parentSecretKey string) *ConfigFileSecretKeyProvider
@@ -201,7 +188,7 @@ NewConfigFileSecretKeyProvider 创建从配置文件读取主密钥的提供者�
 - \*ConfigFileSecretKeyProvider: 提供者实例
 
 <a name="ConfigFileSecretKeyProvider.GetSecretKey"></a>
-### func \(\*ConfigFileSecretKeyProvider\) [GetSecretKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/provider.go#L84>)
+### func \(\*ConfigFileSecretKeyProvider\) [GetSecretKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/provider.go#L87>)
 
 ```go
 func (p *ConfigFileSecretKeyProvider) GetSecretKey() ([]byte, error)
@@ -234,7 +221,7 @@ type KMSConfig struct {
 ```
 
 <a name="KMSSecretKeyProvider"></a>
-## type [KMSSecretKeyProvider](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/provider.go#L106-L121>)
+## type [KMSSecretKeyProvider](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/provider.go#L109-L124>)
 
 KMSSecretKeyProvider 通过外部命令从 KMS 获取主密钥的提供者。
 
@@ -253,7 +240,7 @@ type KMSSecretKeyProvider struct {
 ```
 
 <a name="NewKMSSecretKeyProvider"></a>
-### func [NewKMSSecretKeyProvider](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/provider.go#L132>)
+### func [NewKMSSecretKeyProvider](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/provider.go#L135>)
 
 ```go
 func NewKMSSecretKeyProvider(command []string, timeout time.Duration) (*KMSSecretKeyProvider, error)
@@ -272,7 +259,7 @@ NewKMSSecretKeyProvider 创建 KMS 主密钥提供者。
 - error: command 为空时返回错误
 
 <a name="KMSSecretKeyProvider.GetSecretKey"></a>
-### func \(\*KMSSecretKeyProvider\) [GetSecretKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/provider.go#L149>)
+### func \(\*KMSSecretKeyProvider\) [GetSecretKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/provider.go#L152>)
 
 ```go
 func (p *KMSSecretKeyProvider) GetSecretKey() ([]byte, error)
@@ -482,7 +469,7 @@ func (p *PasswordBook) Len() int
 Len 返回密码本的长度（字节数）
 
 <a name="SecretKeyProvider"></a>
-## type [SecretKeyProvider](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/provider.go#L40-L47>)
+## type [SecretKeyProvider](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/provider.go#L43-L50>)
 
 SecretKeyProvider 定义主密钥提供者接口。
 
@@ -503,7 +490,7 @@ type SecretKeyProvider interface {
 ```
 
 <a name="NewSecretKeyProvider"></a>
-### func [NewSecretKeyProvider](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/provider.go#L200>)
+### func [NewSecretKeyProvider](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/provider.go#L203>)
 
 ```go
 func NewSecretKeyProvider(cfg Config) (SecretKeyProvider, error)
@@ -529,4 +516,27 @@ if err != nil {
     return errors.WithStack(err)
 }
 key, err := provider.GetSecretKey()
+```
+
+<a name="Source"></a>
+## type [Source](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/crypto/key/provider.go#L18>)
+
+Source 是主密钥来源的取值类型（crypto.source 配置项与枚举类 cryptoSource）。
+
+```go
+type Source string
+```
+
+<a name="CryptoSourceConfig"></a>主密钥来源常量
+
+```go
+const (
+    // CryptoSourceConfig 从配置文件读取主密钥
+    // 适用于开发环境，生产环境应使用 KMS
+    CryptoSourceConfig Source = "config"
+
+    // CryptoSourceKms 通过外部 KMS 命令获取主密钥
+    // 推荐用于生产环境，提供更高的安全性
+    CryptoSourceKms Source = "kms"
+)
 ```

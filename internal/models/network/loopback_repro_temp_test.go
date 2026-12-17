@@ -7,6 +7,7 @@ import (
 
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
+	"zhongkuisec.com/zhongkui/internal/models"
 )
 
 func TestLoopbackReproTemp(t *testing.T) {
@@ -38,7 +39,7 @@ func TestLoopbackReproTemp(t *testing.T) {
 	for i, l := range pkt2.Layers() {
 		fmt.Printf("  layer[%d] type=%v(%d)\n", i, l.LayerType(), uint32(l.LayerType()))
 	}
-	level, stack, _ := ExtractLayerInfos(pkt2, LayerLevelLink)
+	level, stack, _ := ExtractLayerInfos(pkt2, models.LayerLevelLink)
 	fmt.Printf("  level=%v stack=%d\n", level, len(stack))
 	for i, info := range stack {
 		fmt.Printf("    [%d] level=%v proto=%v(%d)\n", i, info.Level, info.Proto, uint32(info.Proto))

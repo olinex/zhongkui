@@ -16,7 +16,7 @@ import (
 	"os"
 	"strings"
 
-	"zhongkuisec.com/zhongkui/internal/lint/configcheck"
+	"zhongkuisec.com/zhongkui/internal/tooling/lint/configcheck"
 )
 
 func main() {

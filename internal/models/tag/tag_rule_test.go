@@ -10,7 +10,7 @@ import (
 	"github.com/smartystreets/goconvey/convey"
 
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
-	"zhongkuisec.com/zhongkui/internal/pkg/testdb"
+	"zhongkuisec.com/zhongkui/internal/tooling/testdb"
 )
 
 // newTagRuleTestDB 创建共享已迁移的 PostgreSQL 测试库（testdb.Core）。
@@ -42,7 +42,7 @@ func TestTagRule_Struct(t *testing.T) {
 			convey.So(rule.TenantName, convey.ShouldEqual, "default")
 			convey.So(rule.Name, convey.ShouldEqual, "admin-panel")
 			convey.So(rule.Description, convey.ShouldEqual, "识别管理后台登录")
-			convey.So(rule.Model, convey.ShouldEqual, "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport")
+			convey.So(string(rule.Model), convey.ShouldEqual, "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport")
 			convey.So(rule.Rego, convey.ShouldContainSubstring, "package zki")
 			convey.So(rule.Enabled, convey.ShouldBeTrue)
 		})

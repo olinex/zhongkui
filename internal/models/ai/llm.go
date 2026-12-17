@@ -7,8 +7,8 @@
 // Agent 可调用的工具（内置工具由代码内注册表声明、MCP 工具由所属服务器同步而来），二者共同
 // 决定运行期可装配的工具集合。五者均为全局配置，不按租户隔离。
 //
-// 模型档位枚举（llmSlot）的取值空间 Slot / AllSlots 与本包同源（见 enum.go），其类名与
-// search.toml 字段绑定的引用一致；LlmBinding.Slot 即以此为类型。包内文档注释见 document.go。
+// 模型档位枚举（llmSlot）的类型 Slot、取值与取值序列 AllSlots 统一声明在 internal/models/enum.go，
+// 其类名与 search.toml 字段绑定的引用一致；LlmBinding.Slot 即以此为类型。包内文档注释见 document.go。
 package ai
 
 import (
@@ -16,6 +16,7 @@ import (
 	"gorm.io/gorm"
 
 	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
@@ -88,7 +89,7 @@ type LlmBinding struct {
 	database.BaseModel // 内嵌基础模型，包含 ID、CreatedAt、UpdatedAt 字段（表无 deleted_at 列）
 
 	// Slot 档位槽位：flash | standard | advanced | embedding，全局唯一（uq_llm_bindings_slot）
-	Slot Slot `gorm:"type:VARCHAR(16);uniqueIndex:uq_llm_bindings_slot"`
+	Slot models.Slot `gorm:"type:VARCHAR(16);uniqueIndex:uq_llm_bindings_slot"`
 	// ModelID 绑定的模型记录 ID（llm_models.id）
 	ModelID uint `gorm:"type:BIGINT;index:idx_llm_bindings_model_id"`
 	// Model 绑定的模型实体，用于 GORM 关联（foreignKey:ModelID;references:ID；删除受限）
@@ -124,9 +125,8 @@ type McpServer struct {
 
 	// Name MCP 服务器的本地标识，全局唯一（uq_mcp_servers_name）
 	Name string `gorm:"type:VARCHAR(64);uniqueIndex:uq_mcp_servers_name"`
-	// Transport 远端传输方式：streamable_http | sse，取值见 mcp.Transport（枚举类 mcpTransport，
-	// 声明于 internal/ai/tools/mcp）
-	Transport string `gorm:"type:VARCHAR(32);index:idx_mcp_servers_transport"`
+	// Transport 远端传输方式：streamable_http | sse，取值见本包 Transport（枚举类 mcpTransport）
+	Transport models.Transport `gorm:"type:VARCHAR(32);index:idx_mcp_servers_transport"`
 	// URL MCP 端点的地址（http/https）
 	URL string `gorm:"column:url;type:VARCHAR(512)"`
 	// Headers 请求头（JSON 对象字符串，承载 Authorization 等凭据），以加密形式持久化
@@ -160,8 +160,8 @@ type LlmTool struct {
 	// Name Agent 面向的工具名，全局唯一（uq_llm_tools_name）
 	Name string `gorm:"type:VARCHAR(128);uniqueIndex:uq_llm_tools_name"`
 	// Source 工具来源：builtin | mcp，取值见 ToolSource（枚举类 llmToolSource，声明于
-	// internal/models/ai）
-	Source ToolSource `gorm:"type:VARCHAR(16);index:idx_llm_tools_source"`
+	// internal/models/enum.go）
+	Source models.ToolSource `gorm:"type:VARCHAR(16);index:idx_llm_tools_source"`
 	// McpServerID 所属 MCP 服务器的 ID（llm_tools.mcp_server_id），可空：source='mcp' 时
 	// 非空、source='builtin' 时为空
 	McpServerID *uint `gorm:"type:BIGINT;index:idx_llm_tools_mcp_server_id"`

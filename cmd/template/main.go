@@ -12,9 +12,9 @@ import (
 	"github.com/go-playground/validator/v10"
 	"github.com/pelletier/go-toml/v2"
 	"github.com/spf13/cobra"
-	bench "zhongkuisec.com/zhongkui/internal/benchmark/capture"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
+	bench "zhongkuisec.com/zhongkui/internal/tooling/benchmark/capture"
 )
 
 var (
@@ -149,7 +149,7 @@ type searchGenerateDefaultOrderBy struct {
 
 // DefaultOrderBy 解析本搜索类型的缺省排序项：取 OrderByFields 中 default 非 0 的字段，
 // 按 |default| 绝对值升序（优先级由高到低）返回；未声明缺省排序时返回空切片，
-// 生成的 GetOrderBy 保持「未指定排序即不排序」的原行为。
+// 生成的 GetOrderBy 保持「未指定排序即不排序」的行为。
 func (i searchGenerateItem) DefaultOrderBy() []searchGenerateDefaultOrderBy {
 	defaults := make([]searchGenerateDefaultOrderBy, 0, len(i.OrderByFields))
 	for _, field := range i.OrderByFields {

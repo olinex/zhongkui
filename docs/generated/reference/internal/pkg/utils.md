@@ -16,6 +16,7 @@
 - [func FileExtension\(urlPath string\) string](<#FileExtension>)
 - [func FindField\(model any, path, nameTag string\) \(\*reflect.StructField, error\)](<#FindField>)
 - [func FormatScalar\(kind ScalarKind, value any\) \(string, error\)](<#FormatScalar>)
+- [func MustTypeKey\(target any\) string](<#MustTypeKey>)
 - [func ParseScalar\(kind ScalarKind, literal string\) \(any, error\)](<#ParseScalar>)
 - [func ProcessJSON\(operation, text, path string, indent int\) \(any, error\)](<#ProcessJSON>)
 - [func ProjectItemFields\(out any, fields \[\]string\) map\[string\]any](<#ProjectItemFields>)
@@ -23,6 +24,8 @@
 - [func RunDatetimeCalc\(in DatetimeCalcInput\) \(any, error\)](<#RunDatetimeCalc>)
 - [func RunRegex\(operation, pattern, text, replacement string, global bool\) \(any, error\)](<#RunRegex>)
 - [func SetField\(obj any, name string, value any\)](<#SetField>)
+- [func TypeKey\(target any\) \(string, error\)](<#TypeKey>)
+- [func TypeKeyOf\(t reflect.Type\) string](<#TypeKeyOf>)
 - [func Unique\[T comparable\]\(values \[\]T\) \[\]T](<#Unique>)
 - [type BaseConvertResult](<#BaseConvertResult>)
   - [func ConvertBase\(value string, fromBase, toBase int\) \(BaseConvertResult, error\)](<#ConvertBase>)
@@ -420,6 +423,15 @@ func FormatScalar(kind ScalarKind, value any) (string, error)
 
 FormatScalar 把值按 kind 格式化为稳定文本字面量（int→十进制、float→'g' 最短表示、 bool→true/false、string→原样），作为 ParseScalar 的逆向操作。值先经 CoerceScalar 收敛， 因此可接受 JSON 原生值；类型与 kind 不符时返回英文错误。
 
+<a name="MustTypeKey"></a>
+## func [MustTypeKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/reflection.go#L84>)
+
+```go
+func MustTypeKey(target any) string
+```
+
+MustTypeKey 返回模型类型的完整类型键，目标非法时 panic： 类型键写错属编程缺陷，启动期直接暴露，避免运行期按错误的模型标识静默失配。
+
 <a name="ParseScalar"></a>
 ## func [ParseScalar](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/scalar.go#L33>)
 
@@ -482,6 +494,24 @@ func SetField(obj any, name string, value any)
 ```
 
 SetField 设置结构体字段的值（字段不可导出时经 unsafe 反射写入）。
+
+<a name="TypeKey"></a>
+## func [TypeKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/reflection.go#L70>)
+
+```go
+func TypeKey(target any) (string, error)
+```
+
+TypeKey 返回模型类型的完整类型键（pkgpath.TypeName），target 为类型实例或其指针； 目标为 nil 或非结构体时返回错误。拼接规则见 TypeKeyOf。
+
+<a name="TypeKeyOf"></a>
+## func [TypeKeyOf](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/reflection.go#L58>)
+
+```go
+func TypeKeyOf(t reflect.Type) string
+```
+
+TypeKeyOf 返回具名类型的完整类型键（包路径 \+ 类型名，即 pkgpath.TypeName， 如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），指针自动解引用； 匿名类型（无包路径或类型名）返回空串。模型类型键的唯一推导入口，调用方不得就地拼接。
 
 <a name="Unique"></a>
 ## func [Unique](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/slice.go#L11>)

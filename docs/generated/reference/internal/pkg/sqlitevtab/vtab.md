@@ -4,7 +4,6 @@
 
 ## Index
 
-- [Constants](<#constants>)
 - [Variables](<#variables>)
 - [func CloseAllClickHouseClients\(ctx context.Context\)](<#CloseAllClickHouseClients>)
 - [func CloseAllEtcdClients\(ctx context.Context\)](<#CloseAllEtcdClients>)
@@ -13,13 +12,12 @@
 - [func CloseAllPostgresClients\(ctx context.Context\)](<#CloseAllPostgresClients>)
 - [func CloseAllRedisClients\(ctx context.Context\)](<#CloseAllRedisClients>)
 - [func CloseAllSQLiteClients\(ctx context.Context\)](<#CloseAllSQLiteClients>)
-- [func DatasourceTypeKeys\(\) \[\]string](<#DatasourceTypeKeys>)
-- [func IsDatasourceTypeRegistered\(typ string\) bool](<#IsDatasourceTypeRegistered>)
+- [func IsDatasourceTypeRegistered\(typ DatasourceType\) bool](<#IsDatasourceTypeRegistered>)
 - [func RegisterDatasourceType\(p DatasourcePlugin\)](<#RegisterDatasourceType>)
 - [func SQLiteObjectKey\(tenant, name string\) string](<#SQLiteObjectKey>)
-- [func TestConn\(ctx context.Context, typ string, cfgData \[\]byte\) error](<#TestConn>)
-- [func UnregisterDatasourceType\(typ string\)](<#UnregisterDatasourceType>)
-- [func ValidateConfigJSON\(typ string, cfgData \[\]byte\) error](<#ValidateConfigJSON>)
+- [func TestConn\(ctx context.Context, typ DatasourceType, cfgData \[\]byte\) error](<#TestConn>)
+- [func UnregisterDatasourceType\(typ DatasourceType\)](<#UnregisterDatasourceType>)
+- [func ValidateConfigJSON\(typ DatasourceType, cfgData \[\]byte\) error](<#ValidateConfigJSON>)
 - [func ValidateLocalName\(name string\) error](<#ValidateLocalName>)
 - [type ClickHouseConfig](<#ClickHouseConfig>)
 - [type ClickHouseDatasource](<#ClickHouseDatasource>)
@@ -30,9 +28,11 @@
   - [func NewClickHousePool\(cfg \*ClickHouseConfig\) \*ClickHousePool](<#NewClickHousePool>)
 - [type ClickHouseTableConfig](<#ClickHouseTableConfig>)
 - [type DatasourceColumn](<#DatasourceColumn>)
-  - [func IntrospectSchema\(ctx context.Context, typ string, cfgData \[\]byte, file io.Reader\) \(\[\]DatasourceColumn, error\)](<#IntrospectSchema>)
+  - [func IntrospectSchema\(ctx context.Context, typ DatasourceType, cfgData \[\]byte, file io.Reader\) \(\[\]DatasourceColumn, error\)](<#IntrospectSchema>)
 - [type DatasourcePlugin](<#DatasourcePlugin>)
   - [func DatasourceTypes\(\) \[\]DatasourcePlugin](<#DatasourceTypes>)
+- [type DatasourceType](<#DatasourceType>)
+  - [func DatasourceTypeKeys\(\) \[\]DatasourceType](<#DatasourceTypeKeys>)
 - [type EtcdConfig](<#EtcdConfig>)
 - [type EtcdDatasource](<#EtcdDatasource>)
   - [func NewEtcdDatasource\(pool \*EtcdPool\) \*EtcdDatasource](<#NewEtcdDatasource>)
@@ -65,7 +65,7 @@
   - [func NewPools\(store \*s3.ObjectCache\) \*Pools](<#NewPools>)
   - [func \(p \*Pools\) Close\(ctx context.Context\)](<#Pools.Close>)
   - [func \(p \*Pools\) Pool\(ns string\) \*sqlitevtab.SQLitePool](<#Pools.Pool>)
-  - [func \(p \*Pools\) Register\(ctx context.Context, ns, name, typ string, cfgData \[\]byte\) error](<#Pools.Register>)
+  - [func \(p \*Pools\) Register\(ctx context.Context, ns, name string, typ DatasourceType, cfgData \[\]byte\) error](<#Pools.Register>)
   - [func \(p \*Pools\) RemoveSQLiteObject\(ctx context.Context, ns, name string\) error](<#Pools.RemoveSQLiteObject>)
   - [func \(p \*Pools\) Shutdown\(ctx context.Context\) error](<#Pools.Shutdown>)
   - [func \(p \*Pools\) StoreSQLiteObject\(ctx context.Context, ns, name string, r io.Reader\) error](<#Pools.StoreSQLiteObject>)
@@ -111,29 +111,6 @@
   - [func NewStaticDatasource\(schema sqlitevtab.Schema, data \[\]\[\]any\) \*StaticDatasource](<#NewStaticDatasource>)
   - [func \(d \*StaticDatasource\) Open\(ctx context.Context, pushdown \[\]sqlitevtab.Constraint\) \(sqlitevtab.Rows, error\)](<#StaticDatasource.Open>)
 
-
-## Constants
-
-<a name="DatasourceTypeRedis"></a>第三方数据源类型键，作为 Datasource.Type 的唯一来源（单一事实来源，模型层不复定义）。
-
-```go
-const (
-    // DatasourceTypeRedis Redis 数据结构数据源
-    DatasourceTypeRedis = "redis"
-    // DatasourceTypeMySQL MySQL/MariaDB 业务表数据源
-    DatasourceTypeMySQL = "mysql"
-    // DatasourceTypePostgres PostgreSQL 业务表数据源
-    DatasourceTypePostgres = "postgres"
-    // DatasourceTypeClickHouse ClickHouse 业务表数据源
-    DatasourceTypeClickHouse = "clickhouse"
-    // DatasourceTypeSQLiteFile SQLite 文件业务表数据源
-    DatasourceTypeSQLiteFile = "sqlite_file"
-    // DatasourceTypeEtcd etcd 键值数据源
-    DatasourceTypeEtcd = "etcd"
-    // DatasourceTypeMongo MongoDB 集合数据源
-    DatasourceTypeMongo = "mongo"
-)
-```
 
 ## Variables
 
@@ -206,20 +183,11 @@ func CloseAllSQLiteClients(ctx context.Context)
 
 CloseAllSQLiteClients 关闭全部 SQLite 文件 db 池并释放底层连接。供进程优雅关闭调用。
 
-<a name="DatasourceTypeKeys"></a>
-## func [DatasourceTypeKeys](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/datasource_plugin.go#L81>)
-
-```go
-func DatasourceTypeKeys() []string
-```
-
-DatasourceTypeKeys 返回全部已注册类型键，按字典序排序。
-
 <a name="IsDatasourceTypeRegistered"></a>
 ## func [IsDatasourceTypeRegistered](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/datasource_plugin.go#L101>)
 
 ```go
-func IsDatasourceTypeRegistered(typ string) bool
+func IsDatasourceTypeRegistered(typ DatasourceType) bool
 ```
 
 IsDatasourceTypeRegistered 判断类型键是否已有插件注册。
@@ -246,7 +214,7 @@ SQLiteObjectKey 计算 sqlite 数据源在 S3 中的对象键。数据源 name �
 ## func [TestConn](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/precheck.go#L28>)
 
 ```go
-func TestConn(ctx context.Context, typ string, cfgData []byte) error
+func TestConn(ctx context.Context, typ DatasourceType, cfgData []byte) error
 ```
 
 TestConn 按数据源类型建立连接并校验连通性，失败返回带上下文的原因。 redis 经 Ping 探活、mysql/postgres/clickhouse 经 PingContext、 etcd 经 MemberList（覆盖连通\+认证）、mongo 经 Ping\(Primary\) 校验； sqlite\_file 无网络连接，返回「不支持连接测试」错误。
@@ -255,22 +223,22 @@ TestConn 按数据源类型建立连接并校验连通性，失败返回带上�
 ## func [UnregisterDatasourceType](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/datasource_plugin.go#L62>)
 
 ```go
-func UnregisterDatasourceType(typ string)
+func UnregisterDatasourceType(typ DatasourceType)
 ```
 
 UnregisterDatasourceType 注销一种数据源类型，供测试 Cleanup 使用。
 
 <a name="ValidateConfigJSON"></a>
-## func [ValidateConfigJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L348>)
+## func [ValidateConfigJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L352>)
 
 ```go
-func ValidateConfigJSON(typ string, cfgData []byte) error
+func ValidateConfigJSON(typ DatasourceType, cfgData []byte) error
 ```
 
-ValidateConfigJSON 仅校验配置 JSON 与数据源类型的结构一致性（不建立连接、不注册 vtable）。停用场景下处理器仍需校验配置合法性避免非法配置落库，但不希望触发建连 自省，故与 Register 分离为只做解码级校验。
+ValidateConfigJSON 校验配置 JSON 与数据源类型的结构一致性（不建连、不注册 vtable）。 停用场景下处理器仍需校验配置合法性避免非法配置落库，但不希望触发建连自省，故与 Register 分离为只做解码级校验；类型取值来自枚举类 datasourceType。
 
 <a name="ValidateLocalName"></a>
-## func [ValidateLocalName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L272>)
+## func [ValidateLocalName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L276>)
 
 ```go
 func ValidateLocalName(name string) error
@@ -361,7 +329,7 @@ func NewClickHousePool(cfg *ClickHouseConfig) *ClickHousePool
 NewClickHousePool 注入一份 ClickHouse 实例配置并返回其池句柄。db 惰性创建， 构造本身不触发网络连接。（address 为空时跳过 addr 字段，交由驱动默认。）
 
 <a name="ClickHouseTableConfig"></a>
-## type [ClickHouseTableConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L161-L177>)
+## type [ClickHouseTableConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L165-L181>)
 
 ClickHouseTableConfig 描述一个 ClickHouse 单表数据源的前端配置。 Table 为该实例 DBName 库下要暴露的业务表，注册时经 DESCRIBE TABLE 自省建 schema。
 
@@ -386,7 +354,7 @@ type ClickHouseTableConfig struct {
 ```
 
 <a name="DatasourceColumn"></a>
-## type [DatasourceColumn](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L217-L222>)
+## type [DatasourceColumn](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L221-L226>)
 
 DatasourceColumn 手动指定的一列：Name 为暴露到 vtable 的列名（合法 SQL 标识符）， Type 为该列值的类型键（any/integer/float/string/blob/bool 之一）。
 
@@ -403,7 +371,7 @@ type DatasourceColumn struct {
 ### func [IntrospectSchema](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/precheck.go#L46>)
 
 ```go
-func IntrospectSchema(ctx context.Context, typ string, cfgData []byte, file io.Reader) ([]DatasourceColumn, error)
+func IntrospectSchema(ctx context.Context, typ DatasourceType, cfgData []byte, file io.Reader) ([]DatasourceColumn, error)
 ```
 
 IntrospectSchema 按数据源类型解析表结构并返回列定义（列名 \+ 类型键）。 mysql/postgres/clickhouse 经各自 SHOW COLUMNS / information\_schema / DESCRIBE 自省； redis 经 Ping 探活后按 Struct 返回该结构的固定列；etcd 探活后返回固定 key/value 两列； mongo 无固定结构，返回「需手动填写 schema」错误；sqlite\_file 复用同一入口，要求传入 前端上传的 .db 文件（io.Reader），内部经 introspectSQLiteFile 做 PRAGMA table\_info 自省， 未传文件返回错误。非 sqlite\_file 类型传入的 file 被忽略。故障返回带上下文原因。
@@ -416,7 +384,7 @@ DatasourcePlugin 描述一种第三方数据源类型的插件化接入契约。
 ```go
 type DatasourcePlugin interface {
     // Key 返回该数据源类型的唯一键（如 "redis"），作为注册表索引。
-    Key() string
+    Key() DatasourceType
     // NewConfig 返回该类型全新的一份配置指针（如 &RedisConfig{}），供默认值填充与反序列化。
     NewConfig() any
     // ConfigType 返回该类型配置值的反射类型（如 reflect.TypeFor[RedisConfig]()）。
@@ -441,6 +409,45 @@ func DatasourceTypes() []DatasourcePlugin
 ```
 
 DatasourceTypes 返回全部已注册插件，按 Key 字典序排序。
+
+<a name="DatasourceType"></a>
+## type [DatasourceType](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L84>)
+
+DatasourceType 是第三方数据源类型的取值类型（datasources.type 列）。 取值空间由本包插件注册表维护（见 DatasourceTypeKeys），此处声明存储与参数类型。
+
+```go
+type DatasourceType string
+```
+
+<a name="DatasourceTypeRedis"></a>第三方数据源类型键，作为 Datasource.Type 的唯一来源（单一事实来源，模型层不复定义）。
+
+```go
+const (
+    // DatasourceTypeRedis Redis 数据结构数据源
+    DatasourceTypeRedis DatasourceType = "redis"
+    // DatasourceTypeMySQL MySQL/MariaDB 业务表数据源
+    DatasourceTypeMySQL DatasourceType = "mysql"
+    // DatasourceTypePostgres PostgreSQL 业务表数据源
+    DatasourceTypePostgres DatasourceType = "postgres"
+    // DatasourceTypeClickHouse ClickHouse 业务表数据源
+    DatasourceTypeClickHouse DatasourceType = "clickhouse"
+    // DatasourceTypeSQLiteFile SQLite 文件业务表数据源
+    DatasourceTypeSQLiteFile DatasourceType = "sqlite_file"
+    // DatasourceTypeEtcd etcd 键值数据源
+    DatasourceTypeEtcd DatasourceType = "etcd"
+    // DatasourceTypeMongo MongoDB 集合数据源
+    DatasourceTypeMongo DatasourceType = "mongo"
+)
+```
+
+<a name="DatasourceTypeKeys"></a>
+### func [DatasourceTypeKeys](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/datasource_plugin.go#L81>)
+
+```go
+func DatasourceTypeKeys() []DatasourceType
+```
+
+DatasourceTypeKeys 返回全部已注册类型键，按字典序排序。
 
 <a name="EtcdConfig"></a>
 ## type [EtcdConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/etcd.go#L38-L47>)
@@ -537,7 +544,7 @@ func (p *EtcdPool) Release(ctx context.Context, cli *clientv3.Client)
 Release 归还 \*clientv3.Client 以便复用。
 
 <a name="EtcdTableConfig"></a>
-## type [EtcdTableConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L206-L213>)
+## type [EtcdTableConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L210-L217>)
 
 EtcdTableConfig 描述一个 etcd 键值数据源的前端配置。etcd 无业务表概念，一个数据源 即一张 key/value vtable；Endpoints 为逗号分隔的 host:port 列表。
 
@@ -553,7 +560,7 @@ type EtcdTableConfig struct {
 ```
 
 <a name="MongoCollectionConfig"></a>
-## type [MongoCollectionConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L193-L202>)
+## type [MongoCollectionConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L197-L206>)
 
 MongoCollectionConfig 描述一个 MongoDB 集合数据源的前端配置。 MongoDB 在数据库层面无固定 schema，故数据源以「一个集合」为一张 vtable 时， schema 必须由前端在注册时完整提供（必填）；查询只能引用 schema 中声明的列。
 
@@ -746,7 +753,7 @@ func NewMySQLPool(cfg *MySQLConfig) *MySQLPool
 NewMySQLPool 注入一份 mysql/mariadb 实例配置并返回其池句柄。db 惰性创建（借出时 才建立），故构造本身不触发网络连接。同一实例配置（Key）重复注入会覆盖。
 
 <a name="MySQLTableConfig"></a>
-## type [MySQLTableConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L120-L136>)
+## type [MySQLTableConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L124-L140>)
 
 MySQLTableConfig 描述一个 MySQL/MariaDB 单表数据源的前端配置。 Table 为该实例 DBName 库下要暴露的业务表，注册时经 SHOW COLUMNS 自省建 schema。
 
@@ -812,7 +819,7 @@ Pool 返回指定租户的 SQLitePool，不存在则惰性创建（写锁内 dou
 ### func \(\*Pools\) [Register](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/pools.go#L104>)
 
 ```go
-func (p *Pools) Register(ctx context.Context, ns, name, typ string, cfgData []byte) error
+func (p *Pools) Register(ctx context.Context, ns, name string, typ DatasourceType, cfgData []byte) error
 ```
 
 Register 在指定租户的池上以裸名注册一张 vtable。配置解析/建连接池逻辑见 registerInto；注册成功后该租户的规则即可经 sqlite.query 以裸 name 查询。
@@ -935,7 +942,7 @@ func NewPostgresPool(cfg *PostgresConfig) *PostgresPool
 NewPostgresPool 注入一份 postgres 实例配置并返回其池句柄。db 惰性创建（借出时才 建立），故构造本身不触发网络连接。同一实例配置（Key）重复注入会覆盖。
 
 <a name="PostgresTableConfig"></a>
-## type [PostgresTableConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L141-L157>)
+## type [PostgresTableConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L145-L161>)
 
 PostgresTableConfig 描述一个 PostgreSQL 单表数据源的前端配置。 Table 为该实例 DBName 库下（默认 schema）要暴露的业务表，注册时经 information\_schema.columns 自省建 schema。
 
@@ -960,7 +967,7 @@ type PostgresTableConfig struct {
 ```
 
 <a name="RedisConfig"></a>
-## type [RedisConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L105-L116>)
+## type [RedisConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L109-L120>)
 
 RedisConfig 描述一个 redis 数据源的前端配置。Struct 为要暴露的 Redis 数据结构， 取值 string/hash/list/set/zset，各对应一张 vtable。
 
@@ -1244,7 +1251,7 @@ func NewSQLiteFilePool(cfg *SQLiteFileConfig) *SQLiteFilePool
 NewSQLiteFilePool 注入一个 SQLite 文件实例并返回其池句柄。db 惰性创建，构造本身不 触发文件/连接操作。
 
 <a name="SQLiteFileTableConfig"></a>
-## type [SQLiteFileTableConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L182-L188>)
+## type [SQLiteFileTableConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/sqlitevtab/vtab/register.go#L186-L192>)
 
 SQLiteFileTableConfig 描述一个 SQLite 文件业务表数据源的前端配置。 .db 文件由前端上传、经 S3 对象存储加密持久化（对象键由租户\+数据源名派生，见 SQLiteObjectKey）；Table 为该文件内要暴露的表，注册时经 PRAGMA table\_info 自省。
 

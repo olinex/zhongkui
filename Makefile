@@ -60,8 +60,8 @@ RELEASE_LDFLAGS = $(DEV_LDFLAGS) \
 
 # p0f 指纹签名库（随 Go 包内嵌）：
 # p0f.fp 为上游基础库（可用 make p0f-update 刷新覆盖）；p0f.local.fp 为本地定制签名，
-# 不随上游更新，两者拼接后由 internal/network/huginn 内嵌加载（见 database.go 的 embed）
-P0F_FP := internal/network/huginn/p0f.fp
+# 不随上游更新，两者拼接后由 internal/domain/network/huginn 内嵌加载（见 database.go 的 embed）
+P0F_FP := internal/domain/network/huginn/p0f.fp
 
 # p0f 签名库上游源（社区维护的 p0f3 数据库；官方 p0f 已停更，此为最活跃的社区维护版）
 # 可通过 make p0f-update P0F_UPSTREAM_URL=<新地址> 覆盖
@@ -73,15 +73,15 @@ internal/pkg/protobuf/reporter/v1/reporter.pb.go: api/reporter.proto
 internal/pkg/protobuf/reporter/v1/reporter_grpc.pb.go: api/reporter.proto
 	PATH="$(GOBIN):$$PATH" protoc --go-grpc_out=internal/pkg/protobuf/reporter/v1 api/reporter.proto
 
-internal/manager/views/search.go internal/manager/views/enum_bindings.go: cmd/template/main.go cmd/template/base.tmpl cmd/template/enum_bindings.tmpl internal/manager/views/search.toml
+internal/adapter/http/views/search.go internal/adapter/http/views/enum_bindings.go: cmd/template/main.go cmd/template/base.tmpl cmd/template/enum_bindings.tmpl internal/adapter/http/views/search.toml
 	go run cmd/template/main.go search-generate \
 		--packageName="views" \
 		--templatePath="cmd/template/base.tmpl" \
-		--configPath="internal/manager/views/search.toml" \
-		--outputPath="internal/manager/views/search.go" \
+		--configPath="internal/adapter/http/views/search.toml" \
+		--outputPath="internal/adapter/http/views/search.go" \
 		--enumBindingsTemplatePath="cmd/template/enum_bindings.tmpl" \
-		--enumBindingsOutputPath="internal/manager/views/enum_bindings.go"
-	gofmt -w internal/manager/views/search.go internal/manager/views/enum_bindings.go
+		--enumBindingsOutputPath="internal/adapter/http/views/enum_bindings.go"
+	gofmt -w internal/adapter/http/views/search.go internal/adapter/http/views/enum_bindings.go
 
 # p0f-update - 从社区维护的 p0f3 签名库刷新内嵌的上游 p0f.fp，并运行指纹测试
 # 产物是提交进 git 的源码文件，属于构建输入维护
@@ -95,11 +95,11 @@ p0f-update:
 # 任一 Go 源文件、迁移 SQL 或 go.mod 变化都会触发重新烘焙，漂移校验见 scripts/check.sh docs。
 # 生成代码（protobuf / views）带独立生成规则且不影响快照内容，排除在快照依赖外，
 # 避免在未安装 protoc 的镜像构建环境中被间接触发。
-RAG_SNAPSHOT := internal/docs/ragdata/snapshot.json
+RAG_SNAPSHOT := internal/tooling/docs/ragdata/snapshot.json
 GENERATED_SRCS := internal/pkg/protobuf/reporter/v1/reporter.pb.go \
                   internal/pkg/protobuf/reporter/v1/reporter_grpc.pb.go \
-                  internal/manager/views/search.go \
-                  internal/manager/views/enum_bindings.go
+                  internal/adapter/http/views/search.go \
+                  internal/adapter/http/views/enum_bindings.go
 RAG_SNAPSHOT_DEPS := $(filter-out $(GENERATED_SRCS), $(shell find cmd internal -type f \( -name '*.go' -o -name '*.sql' \) 2>/dev/null)) go.mod
 
 $(RAG_SNAPSHOT): $(RAG_SNAPSHOT_DEPS)
@@ -154,9 +154,6 @@ build-release: LDFLAGS := -s -w $(RELEASE_LDFLAGS)
 build-release:
 	@if [ "$(VERSION)" != "unknown" ]; then scripts/validate-semver.sh "$(VERSION)"; fi
 	@$(GO_BUILD)
-
-# build-image 已删除：原来的职责（跳过 BUILD_DEPS，不烘焙快照）现在由 build-release
-# 统一承担——build-release 不再依赖 $(BUILD_DEPS)，外层脚本自行保证快照就绪。
 
 # version-env - 只生成 dist/build.env（VERSION/COMMIT/BUILD_TIME/BUILDER），不编译任何产物
 # scripts/dist.sh 与 Dockerfile 构建阶段都直接调用本目标，避免各自重复实现版本元数据生成

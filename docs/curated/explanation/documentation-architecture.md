@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/docs`、`internal/manager/views/catalog.go`
+> 依据：`internal/tooling/docs`、`internal/adapter/http/views/catalog.go`
 > 范围：仓库文档、文档生成流水线、AI 上下文、开源门面与文档治理
 > 结论：现有「注释抽取 + Diátaxis」机制可靠，但缺少信息架构、事实与意图的分工、面向 AI 的结构化上下文。本方案在其上补三层——大纲、事实投影、AI 能力层——并把开源门面与质量门禁纳入同一条流水线。全部文档以 Markdown 为唯一载体，中文为权威语言。
 > 维护方式：本页由人持有并审校，生成器不会覆盖。
@@ -14,8 +14,8 @@
 
 | 能力 | 当前实现 | 评价 |
 | --- | --- | --- |
-| 注释抽取 | `internal/docs` 用 gomarkdoc 把包注释渲染为叙述页 | 机制可靠，但只有包级视角 |
-| 文档注册表 | `internal/docs/registry.go` 唯一登记 20 条条目 | 是平铺清单，不是大纲 |
+| 注释抽取 | `internal/tooling/docs` 用 gomarkdoc 把包注释渲染为叙述页 | 机制可靠，但只有包级视角 |
+| 文档注册表 | `internal/tooling/docs/registry.go` 唯一登记 20 条条目 | 是平铺清单，不是大纲 |
 | 分类 | tutorial / how-to / reference / explanation | 分类正确，但与导航分区混为一谈 |
 | 参考文档 | 自动导出 102 篇包符号参考 | 占文档总量 83%，人类不可顺读 |
 | 接口目录 | 约 209 处 `RegisterApi/RegisterListApi` 声明，含入参/出参/字段/枚举 | 已是高质量结构化事实源 |
@@ -214,7 +214,7 @@ docs/
 
 ### 5.1 注册表即大纲
 
-`internal/docs/registry.go` 的 `Entry` 扩展：
+`internal/tooling/docs/registry.go` 的 `Entry` 扩展：
 
 ```go
 type Entry struct {
@@ -381,9 +381,9 @@ type Entry struct {
 1. **目录迁移**：建立 `docs/generated/`、`docs/curated/`、`docs/templates/`；按来源搬迁现有文件（生成页进 `generated/`，手写页进 `curated/`）；更新注册表 `Output`、README 链接与全部相对链接。
 2. **生成边界**：生成器写入根白名单、覆盖前身份校验、`docs/curated` 零写入断言、`--check` 只比对生成域。
 3. **注册表大纲**：增加 `Section/Order/Owner/Source/Root/AiIngest`，补齐全部条目并扩展守卫（分区、顺序唯一、Owner、来源与根一致、孤儿页）。
-4. **入口拆分**：`zki create docs` 改为生成 `docs/index.md` 与 `docs/nav.json`；根 `README.md` 改为策展门面。
+4. **入口拆分**：`zki create docs` 生成 `docs/index.md` 与 `docs/nav.json`；根 `README.md` 为策展门面。
 5. **脊柱文档**：新增 `curated/explanation/system-overview.md`、`domain-model.md`、`glossary.md`，与现有概念页双向链接。
-6. **教程/指南迁移**：6 篇由包注释改为策展页（AI 起草 + 审校）；对应包注释改写为包职责/边界/不变量；新增 `troubleshooting.md`。
+6. **教程/指南归属**：6 篇教程与指南为策展页（AI 起草 + 审校）；对应包注释只写包职责 / 边界 / 不变量；`troubleshooting.md` 覆盖排障。
 7. **AI 起草基建**：落地 `docs/templates/` 七类模板（含起草须知）、元信息头守卫、`AGENTS.md` 增补「策展文档起草与审校」规则。
 8. **社区门面**：`LICENSE`（Apache-2.0）、`NOTICE`、`CONTRIBUTING`、`SECURITY`、`CODE_OF_CONDUCT`、`SUPPORT`、`CHANGELOG`、Issue/PR 模板、CODEOWNERS。
 9. **统一 CI**：`scripts/ci.sh` 串联 `scripts/check.sh` 的 gofmt、`go vet`、`go build`、`go test`、注释、许可证、文档检查与配置漂移检查；GitHub 工作流只做薄封装。

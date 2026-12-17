@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/notify/template.go`
+> 依据：`internal/domain/notify/template.go`
 
 扩展通知渠道类型并维护对应的多语言模板。
 
@@ -32,7 +32,7 @@
 2. 实现 Channel：Type() 返回新类型键；Send 解析 target.Config、校验并投递，失败返回非 nil 错误（触发任务重试）。
 3. 在文件底部 init() 调用 `message.RegisterChannel(TypeXxx, factory, reflect.TypeFor[ChannelConfig](), reflect.TypeFor[TargetConfig]())`；重复键会 panic。
 4. 新增渠道类型键常量（如 message.TypeDingTalk）。
-5. 补 i18n：zh-Hans.toml / en.toml 各补 `[enum.channelType.{key}]`，否则 `internal/manager/views/enum_i18n_test.go` 的 TestEnumClassesHaveBilingualLabels 失败。
+5. 补 i18n：zh-Hans.toml / en.toml 各补 `[enum.channelType.{key}]`，否则 `internal/adapter/http/views/enum_i18n_test.go` 的 TestEnumClassesHaveBilingualLabels 失败。
 6. 若渠道需长期连接（如 SMTP），按需实现 resourcepool 的 Lifespan；否则按纯对象复用 （HTTP 类渠道的连接复用在 net/http Transport 层完成，见 webhook.go）。
 7. 验证：go test ./internal/pkg/message/... ；POST /api/v1/notification/channel/types 应出现新类型及其配置 schema。
 
@@ -65,7 +65,7 @@ var eventTemplateSpecs = map[string]EventTemplateSpec{
 
 3. 若该事件同时是枚举类 notificationEvent 的一部分：notify/enum.go 经 enum.RegisterSource 从 TemplateSpecs() 实时派生，无需另加代码；但需补 `enum.notificationEvent.{event}` 中英 label。
 
-4. 验证：go test ./internal/notify/... ；通知模板事件元信息接口 POST /api/v1/notification/template/events/meta 可见新事件，可用样例参数试跑预览。
+4. 验证：go test ./internal/domain/notify/... ；通知模板事件元信息接口 POST /api/v1/notification/template/events/meta 可见新事件，可用样例参数试跑预览。
 
 ## 五、渲染流程与语法约定
 
@@ -86,7 +86,7 @@ Service 以 `notification_records` 的唯一索引 (`event_type`, `event_id`, `t
 - claim：INSERT ... ON CONFLICT DO NOTHING 抢占 status=pending 占位，仅占位成功者负责投递； status=success 直接跳过（幂等）；status=pending 且未超 claimLease(5m) 返回 ErrDeliveryPending 交还任务重试；超租约或 failed 则条件 UPDATE 回收槽位；
 - finalize：投递后把占位更新为 success/failed 终态，失败透传错误触发重试。
 
-通知组未绑定目标、目标或所属渠道禁用等场景静默跳过（不视为错误）。异步投递的 asynq 任务 notify:send:group（扇出为逐目标 notify:send:target）见 internal/worker/handlers/notify。
+通知组未绑定目标、目标或所属渠道禁用等场景静默跳过（不视为错误）。异步投递的 asynq 任务 notify:send:group（扇出为逐目标 notify:send:target）见 internal/adapter/worker/handlers/notify。
 
 ## 七、模板解析与持久化约定
 

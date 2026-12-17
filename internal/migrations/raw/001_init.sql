@@ -863,6 +863,7 @@ CREATE TABLE IF NOT EXISTS http_transports (
 	api_confidence Float64 COMMENT 'the recognition confidence between 0 and 1, 0 when not recognized' CODEC(ZSTD(3)),
 	api_batch UInt32 COMMENT 'the API tree batch used by the recognition, for correlation with http_api_nodes and http_api_meta' CODEC(ZSTD(3)),
 	tags Array(String) COMMENT 'the deduplicated and sorted risk tags of the transport',
+	tag_rules String COMMENT 'the tag rule provenance of the transport: tag -> rule ids, stored as a JSON text' CODEC(ZSTD(3)),
 	INDEX idx_http_transports_id id TYPE bloom_filter(0.01) GRANULARITY 4,
 	INDEX idx_http_transports_client_ip client_ip TYPE bloom_filter(0.02) GRANULARITY 4,
 	INDEX idx_http_transports_server_ip server_ip TYPE bloom_filter(0.02) GRANULARITY 4,
@@ -961,6 +962,7 @@ CREATE TABLE IF NOT EXISTS http2_transports (
 	fp_tcp_server_sig String COMMENT 'the passive fingerprint signature of the TCP server' CODEC(ZSTD(3)),
 	fp_tcp_mtu UInt16 COMMENT 'the MTU derived from the TCP passive fingerprint' CODEC(ZSTD(3)),
 	tags Array(String) COMMENT 'the deduplicated and sorted risk tags of the stream',
+	tag_rules String COMMENT 'the tag rule provenance of the stream: tag -> rule ids, stored as a JSON text' CODEC(ZSTD(3)),
 	INDEX idx_http2_transports_id id TYPE bloom_filter(0.01) GRANULARITY 4,
 	INDEX idx_http2_transports_client_ip client_ip TYPE bloom_filter(0.02) GRANULARITY 4,
 	INDEX idx_http2_transports_server_ip server_ip TYPE bloom_filter(0.02) GRANULARITY 4,
@@ -1042,6 +1044,7 @@ CREATE TABLE IF NOT EXISTS tag_summings (
 	dimension String COMMENT 'the tag dimension type, e.g. fpTcpClientSig' CODEC(ZSTD(3)),
 	item String COMMENT 'the concrete value of the tag dimension' CODEC(ZSTD(3)),
 	tags Array(String) COMMENT 'the deduplicated and sorted tag array of the aggregation',
+	tag_rules String COMMENT 'reserved for the shared tags column group; always empty for summaries' CODEC(ZSTD(3)),
 	cnt UInt32 COMMENT 'the hit count of the tags, summed by SummingMergeTree',
 	ids Array(UUID) COMMENT 'the record id list of the aggregation group, collected by the materialized view via groupArray(id), concatenated on SummingMergeTree merges'
 ) ENGINE = SummingMergeTree()
@@ -1145,6 +1148,29 @@ SELECT
 FROM tag_summings
 GROUP BY tenant, model, dimension, item, day;
 
+-- 内置 ClickHouse 指标导出器落库的指标明细表：一行一个数据点。
+-- 计数器与直方图按 delta 时序写入，使任意时间窗口求和都不会重复计数；
+-- 按天分区，配合 30 天 TTL 让活跃分区数保持在有界范围内。
+CREATE TABLE IF NOT EXISTS otel_metric_points (
+	tenant LowCardinality(String) COMMENT '指标所属租户，平台级指标为空串' CODEC(ZSTD(3)),
+	service_name LowCardinality(String) COMMENT '进程角色，如 web / worker / grpc / capture' CODEC(ZSTD(3)),
+	scope LowCardinality(String) COMMENT '产生指标的 instrumentation scope 名称' CODEC(ZSTD(3)),
+	metric_name LowCardinality(String) COMMENT '指标名' CODEC(ZSTD(3)),
+	metric_type LowCardinality(String) COMMENT '指标类型，取值为 counter / gauge / histogram' CODEC(ZSTD(3)),
+	unit LowCardinality(String) COMMENT '指标单位' CODEC(ZSTD(3)),
+	attributes String COMMENT '属性集合，以 JSON 对象字符串存储，避免 ClickHouse Map 与 GORM 序列化的不确定性' CODEC(ZSTD(3)),
+	timestamp DateTime64(6, 'UTC') COMMENT '数据点的记录时间' CODEC(DoubleDelta, ZSTD(3)),
+	value Float64 COMMENT 'counter / gauge 的值，histogram 取样本总和' CODEC(ZSTD(3)),
+	value_count UInt64 COMMENT 'histogram 的样本计数，非 histogram 为 0' CODEC(ZSTD(3)),
+	value_sum Float64 COMMENT 'histogram 的样本总和，非 histogram 为 0' CODEC(ZSTD(3)),
+	bucket_counts Array(UInt64) COMMENT 'histogram 各桶的计数，非 histogram 为空数组',
+	explicit_bounds Array(Float64) COMMENT 'histogram 各桶的上界，非 histogram 为空数组',
+	created_at DateTime64(6, 'UTC') COMMENT '记录写入时间' CODEC(DoubleDelta, ZSTD(3))
+) ENGINE = MergeTree()
+ORDER BY (tenant, metric_name, timestamp)
+PARTITION BY toDate(timestamp)
+TTL toDateTime(timestamp) + INTERVAL 30 DAY DELETE;
+
 -- +goose Down
 DROP TABLE IF EXISTS packet_ethernets;
 DROP TABLE IF EXISTS packet_linux_slls;
@@ -1167,3 +1193,4 @@ DROP VIEW IF EXISTS http2_transports_2_tag_summings_mv;
 DROP VIEW IF EXISTS tag_summings_2_dimension_summings_mv;
 DROP TABLE IF EXISTS tag_summings;
 DROP TABLE IF EXISTS dimension_summings;
+DROP TABLE IF EXISTS otel_metric_points;

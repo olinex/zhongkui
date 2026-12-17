@@ -12,6 +12,7 @@ import (
 	"gorm.io/datatypes"
 
 	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 )
 
@@ -162,7 +163,7 @@ func TestValidateSkillFixedFields(t *testing.T) {
 		SkillFixedFieldTimeWindow: skillRaw(`"24h"`),
 		"threshold":               skillRaw(`0.75`),
 	}
-	if err := ValidateSkillFixedFields(validPeriodic, true, []SkillInputField{{Name: SkillInputFieldNameNowTime, Type: SkillInputFieldTypeDate}}); err != nil {
+	if err := ValidateSkillFixedFields(validPeriodic, true, []SkillInputField{{Name: SkillInputFieldNameNowTime, Type: models.SkillInputFieldTypeDate}}); err != nil {
 		t.Errorf("ValidateSkillFixedFields(valid periodic) error = %v, want nil", err)
 	}
 	nonPeriodic := map[string]json.RawMessage{"region": skillRaw(`"cn"`), "onlyHigh": skillRaw(`true`)}
@@ -195,7 +196,7 @@ func TestValidateSkillFixedFields(t *testing.T) {
 // TestInputFieldAcceptsJSON 测试输入字段类型与 JSON 值类型的匹配规则。
 func TestInputFieldAcceptsJSON(t *testing.T) {
 	cases := []struct {
-		fieldType SkillInputFieldType
+		fieldType models.SkillInputFieldType
 		raw       string
 		want      bool
 	}{

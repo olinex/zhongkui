@@ -75,7 +75,7 @@ type EmailTarget struct {
 }
 
 // Type 返回渠道类型键。
-func (c *emailChannel) Type() string { return TypeEmail }
+func (c *emailChannel) Type() ChannelType { return TypeEmail }
 
 // Send 在可复用的 SMTP 连接上经 MAIL/RCPT/DATA 向目标收件人发送邮件。
 // 复用由 Open 建立的连接，不重复握手/认证；连接在归还后被池复用。

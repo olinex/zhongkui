@@ -15,9 +15,11 @@ import (
 	"gorm.io/gorm"
 
 	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/models"
 	coremodel "zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
+	"zhongkuisec.com/zhongkui/internal/pkg/docconv"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
@@ -42,7 +44,7 @@ type KnowledgeDocument struct {
 	// Hash 文档内容的 HMAC-SHA256 十六进制摘要（带密钥，防离线爆破），经 hash 序列化器封装，用于判断已有分块索引是否过期
 	Hash serializer.Hash `json:"hash" gorm:"type:CHAR(64);serializer:hash" hash:"offset=12804,length=32"`
 	// Format 文档来源格式，取值来自枚举类 documentFormat；手工录入的文档为 markdown
-	Format string `gorm:"type:VARCHAR(16)"`
+	Format docconv.Format `gorm:"type:VARCHAR(16)"`
 	// OriginalName 导入文档的原始文件名，手工录入的文档为空
 	OriginalName string `gorm:"type:VARCHAR(256)"`
 	// ObjectKey 原件在 S3 中的对象键（经 s3crypto 序列化器封装），手工录入的文档为空
@@ -50,7 +52,7 @@ type KnowledgeDocument struct {
 	// SizeBytes 原件字节数，手工录入的文档为 0
 	SizeBytes int64 `gorm:"type:BIGINT"`
 	// Status 文档处理状态，取值来自枚举类 knowledgeDocStatus
-	Status string `gorm:"type:VARCHAR(16)"`
+	Status models.KnowledgeDocStatus `gorm:"type:VARCHAR(16)"`
 	// ParseError 解析失败原因，解析成功或手工录入的文档为空
 	ParseError string `gorm:"type:TEXT"`
 	// UseCount 该文档的分块被检索命中的次数，默认 0

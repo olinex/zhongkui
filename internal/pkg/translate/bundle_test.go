@@ -155,7 +155,7 @@ func TestRenderNotifyTemplateWithFuncs(t *testing.T) {
 		enLang, err := base.ParseLanguage("en")
 		So(err, ShouldBeNil)
 
-		Convey("标题经原始串按参数渲染出最终文案（不含 t 调用，与旧路径一致）", func() {
+		Convey("标题经原始串按参数渲染出最终文案（不含 t 调用）", func() {
 			raw := Localize(zhLang, "notify.tag_event.alert.title", nil)
 			So(raw, ShouldNotEqual, "notify.tag_event.alert.title")
 			So(renderNotifyRaw(zhLang, raw, map[string]any{"RuleName": "告警规则"}), ShouldEqual, "标签事件告警: 告警规则")

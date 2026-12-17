@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
@@ -14,19 +15,6 @@ var (
 	Cache *TenantCache = newTenantCache()
 )
 
-// 租户生命周期状态取值（枚举类 tenantStatus，注册见本包 enum.go）。
-//
-// 只登记 active / suspended 两态：归档与保留期属运营策略（需先定回收规则），不预置空状态。
-// 值域不允许为空：写入侧由 DB 列的非空约束与默认值保证，读取侧统一经 normalizeTenantStatus
-// 归一（空值按缺省值 active 处理），因此调用方拿到的状态一定是合法取值之一。
-const (
-	// TenantStatusActive 正常可用，请求放行（缺省值）。
-	TenantStatusActive = "active"
-	// TenantStatusSuspended 已暂停：HTTP 管理端请求在鉴权前被拒绝（gRPC 采集链路与
-	// 后台处理不受影响，语义边界见 AGENTS.md「暂停只停管理端，不停采集」）。
-	TenantStatusSuspended = "suspended"
-)
-
 // normalizeTenantStatus 把状态归一到枚举类 tenantStatus 的合法取值：
 // 空值按缺省值 active 处理；其余取值的原样返回——未知取值保持未知，使下游按「非 active」
 // 失败关闭，避免数据异常把已暂停的租户误判为启用。
@@ -35,10 +23,10 @@ const (
 //   - status: 原始状态值
 //
 // 返回值：
-//   - string: 非空的状态取值
-func normalizeTenantStatus(status string) string {
+//   - TenantStatus: 非空的状态取值
+func normalizeTenantStatus(status models.TenantStatus) models.TenantStatus {
 	if status == "" {
-		return TenantStatusActive
+		return models.TenantStatusActive
 	}
 	return status
 }
@@ -47,9 +35,9 @@ func normalizeTenantStatus(status string) string {
 // 缓存作为性能优化层：命中时直接返回，未命中时回源数据库查询，
 // 从而在无外部缓存（如 Redis）的情况下也能正确处理多实例部署场景。
 type TenantCache struct {
-	lock  sync.RWMutex      // 读写锁，保证并发安全
-	cache map[string]string // 缓存存储，键为租户名称，值为生命周期状态
-	db    *database.DB      // 数据库连接，用于懒加载和缓存未命中时的回源查询
+	lock  sync.RWMutex                   // 读写锁，保证并发安全
+	cache map[string]models.TenantStatus // 缓存存储，键为租户名称，值为生命周期状态
+	db    *database.DB                   // 数据库连接，用于懒加载和缓存未命中时的回源查询
 }
 
 // NewTenantCache 创建并返回一个新的 TenantCache 实例
@@ -57,7 +45,7 @@ type TenantCache struct {
 func NewTenantCache() *TenantCache {
 	return &TenantCache{
 		lock:  sync.RWMutex{},
-		cache: make(map[string]string, 0),
+		cache: make(map[string]models.TenantStatus, 0),
 	}
 }
 
@@ -65,7 +53,7 @@ func NewTenantCache() *TenantCache {
 func newTenantCache() *TenantCache {
 	return &TenantCache{
 		lock:  sync.RWMutex{},
-		cache: make(map[string]string, 0),
+		cache: make(map[string]models.TenantStatus, 0),
 	}
 }
 
@@ -109,7 +97,7 @@ func (n *TenantCache) loadLocked(ctx context.Context) error {
 	if err := n.db.WithContext(ctx).Select("name", "status").Find(&tenants).Error; err != nil {
 		return errors.WithStack(err)
 	}
-	next := make(map[string]string, len(tenants))
+	next := make(map[string]models.TenantStatus, len(tenants))
 	for _, ns := range tenants {
 		next[ns.Name] = normalizeTenantStatus(ns.Status)
 	}
@@ -139,7 +127,7 @@ func (n *TenantCache) Refresh(ctx context.Context) error {
 func (n *TenantCache) Clear() {
 	n.lock.Lock()
 	defer n.lock.Unlock()
-	n.cache = make(map[string]string)
+	n.cache = make(map[string]models.TenantStatus)
 }
 
 // All 返回缓存中所有的租户名称。
@@ -169,7 +157,7 @@ func (n *TenantCache) All(ctx context.Context) []string {
 // 参数：
 //   - tenant: 要添加的租户名称
 func (n *TenantCache) Add(tenant string) {
-	n.set(tenant, TenantStatusActive)
+	n.set(tenant, models.TenantStatusActive)
 }
 
 // SetStatus 更新缓存中已有租户的生命周期状态；
@@ -178,7 +166,7 @@ func (n *TenantCache) Add(tenant string) {
 // 参数：
 //   - tenant: 租户名称
 //   - status: 生命周期状态（TenantStatusActive / TenantStatusSuspended）
-func (n *TenantCache) SetStatus(tenant, status string) {
+func (n *TenantCache) SetStatus(tenant string, status models.TenantStatus) {
 	n.set(tenant, status)
 }
 
@@ -186,7 +174,7 @@ func (n *TenantCache) SetStatus(tenant, status string) {
 // 参数：
 //   - tenant: 租户名称
 //   - status: 生命周期状态（空值归一为 active）
-func (n *TenantCache) set(tenant, status string) {
+func (n *TenantCache) set(tenant string, status models.TenantStatus) {
 	n.lock.Lock()
 	defer n.lock.Unlock()
 	n.cache[tenant] = normalizeTenantStatus(status)
@@ -197,9 +185,9 @@ func (n *TenantCache) set(tenant, status string) {
 //   - tenant: 租户名称
 //
 // 返回值：
-//   - string: 生命周期状态
+//   - TenantStatus: 生命周期状态
 //   - bool: 是否存在于缓存中
-func (n *TenantCache) get(tenant string) (string, bool) {
+func (n *TenantCache) get(tenant string) (models.TenantStatus, bool) {
 	n.lock.RLock()
 	defer n.lock.RUnlock()
 	status, ok := n.cache[tenant]
@@ -223,7 +211,7 @@ type Tenant struct {
 	// Status 生命周期状态（枚举类 tenantStatus）：active（正常可用）/ suspended（已暂停）。
 	// 停用是可逆的：数据保留，恢复后立即可用。非空列，缺省 active；零值经
 	// normalizeTenantStatus 统一按 active 处理，调用方无需再判空。
-	Status string `gorm:"type:VARCHAR(16);not null;default:active" json:"status"`
+	Status models.TenantStatus `gorm:"type:VARCHAR(16);not null;default:active" json:"status"`
 	// CreatedBy 创建者账号，创建后不变，用于追溯租户开通来源；非空，由迁移自身种入的内置行
 	// 写全零 UUID（表达「系统自身开通」，与 HexUUID 零值一致）。
 	// 与 users.owner_tenant（账号归属哪个租户）方向相反：前者是「谁开通了这个租户」。
@@ -233,7 +221,7 @@ type Tenant struct {
 // IsActive 判断租户是否处于正常可用状态。
 // 依赖状态归一的缺省语义：零值（未赋值）即 active，与 DB 列默认值一致。
 func (n *Tenant) IsActive() bool {
-	return normalizeTenantStatus(n.Status) == TenantStatusActive
+	return normalizeTenantStatus(n.Status) == models.TenantStatusActive
 }
 
 // AfterCreate 在创建租户后触发的钩子函数，将租户名称与状态添加到缓存中
@@ -275,8 +263,7 @@ func (n *Tenant) AfterUpdate(db *database.DB) error {
 	return nil
 }
 
-// TenantStatus 返回租户的生命周期状态。
-// TenantStatus 返回租户的生命周期状态。
+// TenantStatusOf 返回租户的生命周期状态。
 // 优先查询缓存，缓存未命中时回源数据库查询并回填缓存，与存在性判定同一数据源。
 // 契约：ok 为 true 时，返回的状态一定是枚举类 tenantStatus 的合法取值且非空
 // （空值已按缺省值 active 归一），调用方无需再判空。
@@ -284,9 +271,9 @@ func (n *Tenant) AfterUpdate(db *database.DB) error {
 //   - tenant: 租户名称
 //
 // 返回值：
-//   - string: 生命周期状态（TenantStatusActive / TenantStatusSuspended）
+//   - TenantStatus: 生命周期状态（TenantStatusActive / TenantStatusSuspended）
 //   - bool: 租户是否存在
-func TenantStatus(tenant string) (string, bool) {
+func TenantStatusOf(tenant string) (models.TenantStatus, bool) {
 	// 快速路径：检查缓存
 	if status, ok := Cache.get(tenant); ok {
 		return status, true
@@ -318,6 +305,6 @@ func TenantStatus(tenant string) (string, bool) {
 // 返回值：
 //   - bool: 如果租户存在则返回true，否则返回false
 func TenantExist(tenant string) bool {
-	_, ok := TenantStatus(tenant)
+	_, ok := TenantStatusOf(tenant)
 	return ok
 }

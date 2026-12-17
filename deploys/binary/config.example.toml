@@ -155,6 +155,48 @@ retention = '1h0m0s'
 lookback = '5m0s'
 payload = {}
 
+[pipeline.scheduler.tasks.'feedbackloop:evaluate']
+cronSpec = '*/5 * * * *'
+interval = '0s'
+queue = 'default'
+timeout = '5m0s'
+maxRetry = 1
+enabled = true
+backlogEnabled = false
+backlogWindow = '0s'
+backlogLimit = 1
+retention = '1h0m0s'
+lookback = '5m0s'
+payload = { window = '15m', lookback = '5m', quantileMinSamples = 20, ratioMinSamples = 30, baselineDays = 28 }
+
+[pipeline.scheduler.tasks.'identification:judge']
+cronSpec = '10 4 * * *'
+interval = '0s'
+queue = 'default'
+timeout = '30m0s'
+maxRetry = 1
+enabled = true
+backlogEnabled = false
+backlogWindow = '0s'
+backlogLimit = 1
+retention = '1h0m0s'
+lookback = '5m0s'
+payload = { window = '24h', sampleSize = 30, batchSize = 20, minSamples = 30, maxTenants = 5, contextSampleSize = 30, ruleContextLimit = 20, apiContextLimit = 50, regoLimit = 2000, tagRulesLimit = 500, hitLimit = 5 }
+
+[pipeline.scheduler.tasks.'identification:trend']
+cronSpec = '30 * * * *'
+interval = '0s'
+queue = 'default'
+timeout = '10m0s'
+maxRetry = 1
+enabled = true
+backlogEnabled = false
+backlogWindow = '0s'
+backlogLimit = 1
+retention = '1h0m0s'
+lookback = '5m0s'
+payload = { window = '24h', baselineDays = 28 }
+
 [pipeline.scheduler.tasks.'periodic-report:plan:dispatch']
 cronSpec = ''
 interval = '1m0s'

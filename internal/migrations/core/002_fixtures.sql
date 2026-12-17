@@ -138,6 +138,17 @@ INSERT INTO rbac_policy_templates (target, action, scope) VALUES
     ('web:/api/v1/tag-event/record/:id/get', 'POST', 'tenant'),
     ('web:/api/v1/tag-event/record/close', 'POST', 'tenant'),
     ('web:/api/v1/tag-event/record/hit/records', 'POST', 'tenant'),
+    -- 可观测性接口：指标清单 / 概览 / 时间序列与识别反馈、评估快照
+    -- 全部按请求租户隔离，故登记为 scope=tenant；系统租户的跨租户总览由查询参数实现，
+    -- 不额外引入平台级权限点。
+    ('web:/api/v1/admin/metrics/names', 'POST', 'tenant'),
+    ('web:/api/v1/admin/metrics/summary', 'POST', 'tenant'),
+    ('web:/api/v1/admin/metrics/timeseries', 'POST', 'tenant'),
+    ('web:/api/v1/feedback-loop/feedback/list', 'POST', 'tenant'),
+    ('web:/api/v1/feedback-loop/feedback/create', 'POST', 'tenant'),
+    ('web:/api/v1/feedback-loop/feedback/subjects', 'POST', 'tenant'),
+    ('web:/api/v1/feedback-loop/metrics/catalog', 'POST', 'tenant'),
+    ('web:/api/v1/feedback-loop/metrics/rollups/list', 'POST', 'tenant'),
     -- 第三方数据源接口
     ('web:/api/v1/datasource/types', 'POST', 'tenant'),
     ('web:/api/v1/datasource/list', 'POST', 'tenant'),
@@ -559,6 +570,14 @@ FROM (VALUES
     ('*', 'tenant-ops', 'web:/api/v1/notification/template/restore-default', 'POST'),
     ('*', 'tenant-ops', 'web:/api/v1/notification/template/update', 'POST'),
     ('*', 'tenant-ops', 'web:/api/v1/notification/template/validate', 'POST'),
+    ('*', 'tenant-ops', 'web:/api/v1/feedback-loop/feedback/create', 'POST'),
+    ('*', 'tenant-ops', 'web:/api/v1/feedback-loop/feedback/list', 'POST'),
+    ('*', 'tenant-ops', 'web:/api/v1/feedback-loop/feedback/subjects', 'POST'),
+    ('*', 'tenant-ops', 'web:/api/v1/feedback-loop/metrics/catalog', 'POST'),
+    ('*', 'tenant-ops', 'web:/api/v1/feedback-loop/metrics/rollups/list', 'POST'),
+    ('*', 'tenant-ops', 'web:/api/v1/admin/metrics/names', 'POST'),
+    ('*', 'tenant-ops', 'web:/api/v1/admin/metrics/summary', 'POST'),
+    ('*', 'tenant-ops', 'web:/api/v1/admin/metrics/timeseries', 'POST'),
     ('*', 'tenant-ops', 'web:/api/v1/plaintext/crypto', 'POST'),
     ('*', 'tenant-ops', 'web:/api/v1/plaintext/s3', 'POST'),
     ('*', 'tenant-ops', 'web:/api/v1/traffic/api-meta/list', 'POST'),

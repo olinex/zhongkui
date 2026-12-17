@@ -35,13 +35,14 @@ zhongkui 已安装。
    {{- end }}
 
 6. OpenTelemetry：
-   {{- if .Values.otel.enabled }}
-   OTEL 已启用，端点：{{ .Values.otel.endpoint }}
+   内置指标落库恒开启（写入 raw 库指标明细表）。
+   {{- if .Values.otel.exportExternal }}
+   外部导出已开启，端点：{{ .Values.otel.endpoint }}
    {{- if .Values.otelCollector.enabled }}
    内置 Collector：kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "zhongkui.fullname" . }}-otel-collector
    {{- end }}
    {{- else }}
-   OTEL 未启用（otel.enabled=false）。
+   外部导出未开启（otel.exportExternal=false），仅保留内置指标落库。
    {{- end }}
 
 7. 安全提示：

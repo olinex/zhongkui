@@ -169,12 +169,11 @@ migration:
   backoffLimit: 3
   activeDeadlineSeconds: 600
 
-# OpenTelemetry（默认关闭）
+# OpenTelemetry：内置指标落库恒开启，此处只控制外部导出（默认关闭）
 otel:
-  enabled: false
   provider: otlp
   protocol: grpc
-  # provider=otlp 时必须填写
+  # exportExternal=true 且 provider=otlp 时必须填写
   endpoint: ""
   headers: ""
   insecure: false
@@ -182,6 +181,10 @@ otel:
   samplerType: always_on
   samplerRatio: 1.0
   tailOnError: true
+  # 内置指标 reader 的导出周期（Go duration，如 60s / 5m）
+  internalInterval: 60s
+  # 外部导出开关：置 true 时向 OTLP / stdout 上报 trace / metric / log
+  exportExternal: false
   resourceAttributes: "service.namespace=zhongkui"
   serviceNames:
     api: ""

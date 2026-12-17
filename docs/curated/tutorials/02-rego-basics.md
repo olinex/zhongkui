@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/tagengine/validate.go`、`internal/tagengine/rule.go`、`internal/tagengine/builtin.go`、`internal/tagengine/reveal.go`、`internal/tagengine/sensitive_builtin.go`、`internal/tagengine/codec_builtin.go`
+> 依据：`internal/domain/tagengine/validate.go`、`internal/domain/tagengine/rule.go`、`internal/domain/tagengine/builtin.go`、`internal/domain/tagengine/reveal.go`、`internal/domain/tagengine/sensitive_builtin.go`、`internal/domain/tagengine/codec_builtin.go`
 
 本章不创建规则，只把平台标签规则的写法、输入与校验讲清楚。读完后再进入第 3 章动手创建。
 

@@ -6,8 +6,10 @@
 
 - [Constants](<#constants>)
 - [func DescribeConfig\(\) config.ConfigDescriptions](<#DescribeConfig>)
+- [func NewMailSendTask\(in MailSendInput\) \(\*asynq.Task, error\)](<#NewMailSendTask>)
 - [type Config](<#Config>)
   - [func ExtractConfig\(v \*viper.Viper, validate \*validator.Validate\) \(\*Config, error\)](<#ExtractConfig>)
+- [type MailSendInput](<#MailSendInput>)
 - [type Sender](<#Sender>)
   - [func NewSender\(cfg \*Config, logger \*logging.Logger, pool \*message.Pool\) \*Sender](<#NewSender>)
   - [func \(s \*Sender\) Enabled\(\) bool](<#Sender.Enabled>)
@@ -15,6 +17,12 @@
 
 
 ## Constants
+
+<a name="MailSendTask"></a>MailSendTask 系统级邮件直发任务类型，载荷为 MailSendInput（收件人 \+ 结构化消息 \+ 语言）。 按系统 smtp 配置直接向指定收件人投递，不经过数据库通知渠道/目标，也不落发送记录。
+
+```go
+const MailSendTask = jobs.MailSend
+```
 
 <a name="Prefix"></a>Prefix 是系统层邮件直发配置在配置文件中的前缀（"smtp"）。 作为单一事实来源，供 provider / 远程配置提取引用。
 
@@ -30,6 +38,15 @@ func DescribeConfig() config.ConfigDescriptions
 ```
 
 DescribeConfig 返回系统层邮件直发配置的结构化描述信息（供 describe config 渲染）。
+
+<a name="NewMailSendTask"></a>
+## func [NewMailSendTask](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/mail/task.go#L36>)
+
+```go
+func NewMailSendTask(in MailSendInput) (*asynq.Task, error)
+```
+
+NewMailSendTask 将系统级邮件直发请求编码为 mail:send 异步任务；必填字段缺失或邮箱非法返回错误。
 
 <a name="Config"></a>
 ## type [Config](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/mail/config.go#L23-L36>)
@@ -61,6 +78,22 @@ func ExtractConfig(v *viper.Viper, validate *validator.Validate) (*Config, error
 ```
 
 ExtractConfig 从 Viper 配置管理器中提取 \[smtp\] 配置并校验。
+
+<a name="MailSendInput"></a>
+## type [MailSendInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/mail/task.go#L26-L33>)
+
+MailSendInput 系统级邮件直发任务载荷。
+
+```go
+type MailSendInput struct {
+    // To 收件人邮箱地址（必填，需为合法邮箱）
+    To  string `json:"to" binding:"required,email"`
+    // Message 结构化通知消息（必填），经 locale 模板渲染标题与正文后投递
+    Message message.Message `json:"message" binding:"required"`
+    // Language 渲染使用的目标语言（可空，回退平台默认语言）
+    Language string `json:"language"`
+}
+```
 
 <a name="Sender"></a>
 ## type [Sender](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/mail/mail.go#L20-L27>)

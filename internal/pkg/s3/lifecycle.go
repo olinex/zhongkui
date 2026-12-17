@@ -17,7 +17,7 @@ const (
 	BodyRequestPrefix = "body/request/"
 	// BodyResponsePrefix 响应体对象前缀（internal/models/network 上传）
 	BodyResponsePrefix = "body/response/"
-	// PcapPrefix 抓包文件对象前缀（internal/capture 上传）
+	// PcapPrefix 抓包文件对象前缀（internal/adapter/capture 上传）
 	PcapPrefix = "pcap/"
 	// SamplePrefix 标签规则样例 body 副本对象前缀（样例创建时复制生成，样例独占）。
 	// 该前缀不在 LifecyclePrefixes 内，不受桶生命周期规则约束，副本永久保留；

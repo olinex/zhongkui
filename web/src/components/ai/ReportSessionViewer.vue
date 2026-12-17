@@ -335,11 +335,11 @@ const decisionLabel = (decision?: boolean): string => {
   max-height: 320px;
   overflow: auto;
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: break-word;
   font-family: var(--zk-font-mono, monospace);
   font-size: 12px;
   line-height: 1.5;
   border-radius: 4px;
-  background: rgba(var(--v-theme-on-surface), 0.04);
+  background: rgb(var(--v-theme-on-surface), 0.04);
 }
 </style>

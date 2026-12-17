@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/manager/views/tag/tag_event_rule.go`、`web/src/pages/[language]/tag-event/tag-event-rule.vue`
+> 依据：`internal/adapter/http/views/tag/tag_event_rule.go`、`web/src/pages/[language]/tag-event/tag-event-rule.vue`
 
 本章把第 3 章的标签变成条件，配置窗口与阈值，最终在「标签事件记录」中看到第一条 `alerting` 告警。
 

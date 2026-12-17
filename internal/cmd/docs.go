@@ -10,10 +10,10 @@ import (
 	"github.com/spf13/cobra"
 
 	// 项目内部
-	"zhongkuisec.com/zhongkui/internal/docs"
+	"zhongkuisec.com/zhongkui/internal/app/provider"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
-	"zhongkuisec.com/zhongkui/internal/provider"
+	"zhongkuisec.com/zhongkui/internal/tooling/docs"
 )
 
 // createDocsCmd 依据文档注册表导出 Diátaxis 分类文档的命令。

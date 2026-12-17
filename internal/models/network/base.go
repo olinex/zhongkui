@@ -7,6 +7,8 @@ import (
 
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
+	"gorm.io/datatypes"
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
@@ -15,44 +17,10 @@ var (
 	_ driver.Valuer = (*LayerStack)(nil)
 )
 
-const (
-	// LayerLevelDecodeFailure 表示解码失败协议层（OSI第0层）
-	LayerLevelDecodeFailure LayerLevel = 0
-
-	// LayerLevelLink 表示链路层（OSI第2层）
-	LayerLevelLink LayerLevel = 2
-
-	// LayerLevelNetwork 表示网络层（OSI第3层）
-	LayerLevelNetwork LayerLevel = 3
-
-	// LayerLevelTransport 表示传输层（OSI第4层）
-	LayerLevelTransport LayerLevel = 4
-
-	// LayerLevelApplication 表示应用层（OSI第7层）
-	LayerLevelApplication LayerLevel = 7
-)
-
-// LayerLevel 表示网络协议栈的层次级别
-// 使用OSI模型中的层级定义，但跳过了表示层和会话层（第5-6层）
-type LayerLevel uint8
-
-// Next 返回下一个协议层级别
-// 根据OSI模型，链路层(2) -> 网络层(3) -> 传输层(4) -> 应用层(7)
-// 注意：跳过了表示层(5)和会话层(6)
-func (l LayerLevel) Next() LayerLevel {
-	if l == LayerLevelApplication {
-		panic("application layer next level is not defined")
-	}
-	if l == LayerLevelTransport {
-		return LayerLevel(l + 3)
-	}
-	return LayerLevel(l + 1)
-}
-
 // LayerInfo 表示网络层的详细信息
 // 包含协议层级、协议类型和对应的头部信息
 type LayerInfo struct {
-	Level   LayerLevel         `json:"level"`   // 协议层级（如链路层、网络层等）
+	Level   models.LayerLevel  `json:"level"`   // 协议层级（如链路层、网络层等）
 	Proto   gopacket.LayerType `json:"proto"`   // 协议类型（如Ethernet、IPv4、TCP等）
 	Headers any                `json:"headers"` // 协议头部信息，具体类型由Proto决定
 }
@@ -159,11 +127,45 @@ type PacketMeta struct {
 	LayerStack LayerStack `gorm:"type:String CODEC(ZSTD(3))" json:"layerStack"` // 网络层堆栈信息
 }
 
-// TagsMeta 表示风险标签元数据，存储去重排序后的标签数组
+// TagsMeta 表示风险标签元数据，存储去重排序后的标签数组与每个标签的规则归属
 type TagsMeta struct {
 	// Tags 风险标签组合，存储去重排序后的标签数组
 	// ClickHouse 中使用 Array(String) 类型存储
 	Tags []string `gorm:"type:Array(String)" json:"tags"`
+	// TagRules 标签归属：标签 → 产生该标签的标签规则 ID 集合，以 JSON 文本存储
+	// （ClickHouse 中使用 String 类型），供反馈入口与传输详情把标签回链到规则；
+	// 历史数据为空串，表示该传输尚未记录归属
+	TagRules datatypes.JSON `gorm:"column:tag_rules;type:String CODEC(ZSTD(3))" json:"tagRules"`
+}
+
+// MarshalTagRules 把「标签 → 规则 ID 集合」编码为存储用的 JSON 文本。
+// 空集合返回 nil，避免在列里写入无意义的 "{}"；规则 ID 由调用方保证去重排序。
+// 编码失败返回错误，由调用方决定中断写入还是按无归属降级。
+func MarshalTagRules(rules map[string][]uint) (datatypes.JSON, error) {
+	if len(rules) == 0 {
+		return nil, nil
+	}
+	raw, err := json.Marshal(rules)
+	if err != nil {
+		return nil, errors.Wrapf(err, "network: marshal tag rules failed")
+	}
+	return datatypes.JSON(raw), nil
+}
+
+// UnmarshalTagRules 解析存储的标签归属 JSON 文本：空值返回空集合；
+// 非法内容返回错误，由调用方决定中断请求还是按「无归属」降级展示。
+func UnmarshalTagRules(raw datatypes.JSON) (map[string][]uint, error) {
+	rules := make(map[string][]uint)
+	if len(raw) == 0 {
+		return rules, nil
+	}
+	if err := json.Unmarshal(raw, &rules); err != nil {
+		return nil, errors.Wrapf(err, "network: unmarshal tag rules failed")
+	}
+	if rules == nil {
+		rules = make(map[string][]uint)
+	}
+	return rules, nil
 }
 
 // LinkMeta 表示链路层元数据

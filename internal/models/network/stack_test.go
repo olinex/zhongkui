@@ -9,6 +9,7 @@ import (
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
 	. "github.com/smartystreets/goconvey/convey"
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
@@ -19,7 +20,7 @@ func TestNetworkStack(t *testing.T) {
 		Convey("Should initialize with all zero values", func() {
 			stack := NetworkStack{}
 			So(stack.Seq, ShouldEqual, uint32(0))
-			So(stack.Level, ShouldEqual, LayerLevelDecodeFailure)
+			So(stack.Level, ShouldEqual, models.LayerLevelDecodeFailure)
 			So(stack.TopProto, ShouldEqual, gopacket.LayerTypeZero)
 			So(stack.Proto, ShouldEqual, gopacket.LayerTypeZero)
 			So(stack.Headers, ShouldEqual, "")
@@ -32,7 +33,7 @@ func TestNetworkStack(t *testing.T) {
 				TopProto: layers.LayerTypeTCP,
 				Proto:    layers.LayerTypeIPv4,
 				Seq:      1,
-				Level:    LayerLevelNetwork,
+				Level:    models.LayerLevelNetwork,
 				Headers:  `{"src":"192.168.1.1","dst":"10.0.0.1"}`,
 			}
 			stack.TraceID = traceID
@@ -40,7 +41,7 @@ func TestNetworkStack(t *testing.T) {
 			So(stack.TopProto, ShouldEqual, layers.LayerTypeTCP)
 			So(stack.Proto, ShouldEqual, layers.LayerTypeIPv4)
 			So(stack.Seq, ShouldEqual, uint32(1))
-			So(stack.Level, ShouldEqual, LayerLevelNetwork)
+			So(stack.Level, ShouldEqual, models.LayerLevelNetwork)
 			So(stack.Headers, ShouldEqual, `{"src":"192.168.1.1","dst":"10.0.0.1"}`)
 		})
 
@@ -75,12 +76,12 @@ func TestNetworkFrame(t *testing.T) {
 			frame := make(NetworkFrame, 0, 2)
 			So(len(frame), ShouldEqual, 0)
 
-			frame = append(frame, &NetworkStack{Seq: 0, Level: LayerLevelLink})
-			frame = append(frame, &NetworkStack{Seq: 1, Level: LayerLevelNetwork})
+			frame = append(frame, &NetworkStack{Seq: 0, Level: models.LayerLevelLink})
+			frame = append(frame, &NetworkStack{Seq: 1, Level: models.LayerLevelNetwork})
 
 			So(len(frame), ShouldEqual, 2)
-			So(frame[0].Level, ShouldEqual, LayerLevelLink)
-			So(frame[1].Level, ShouldEqual, LayerLevelNetwork)
+			So(frame[0].Level, ShouldEqual, models.LayerLevelLink)
+			So(frame[1].Level, ShouldEqual, models.LayerLevelNetwork)
 		})
 	})
 }
@@ -109,9 +110,9 @@ func TestNewNetworkFrame(t *testing.T) {
 				TCPSeq:     1000,
 			}
 			stack := LayerStack{
-				{Level: LayerLevelLink, Proto: layers.LayerTypeEthernet, Headers: ethHeaders},
-				{Level: LayerLevelNetwork, Proto: layers.LayerTypeIPv4, Headers: ipv4Headers},
-				{Level: LayerLevelTransport, Proto: layers.LayerTypeTCP, Headers: tcpHeaders},
+				{Level: models.LayerLevelLink, Proto: layers.LayerTypeEthernet, Headers: ethHeaders},
+				{Level: models.LayerLevelNetwork, Proto: layers.LayerTypeIPv4, Headers: ipv4Headers},
+				{Level: models.LayerLevelTransport, Proto: layers.LayerTypeTCP, Headers: tcpHeaders},
 			}
 			meta := BaseMeta{
 				Tenant:  "test-ns",
@@ -131,19 +132,19 @@ func TestNewNetworkFrame(t *testing.T) {
 
 			// 每条记录 Proto/Level 各不相同，Headers 平铺存储
 			So(frame[0].Proto, ShouldEqual, layers.LayerTypeEthernet)
-			So(frame[0].Level, ShouldEqual, LayerLevelLink)
+			So(frame[0].Level, ShouldEqual, models.LayerLevelLink)
 			ethJSON, err := json.Marshal(ethHeaders)
 			So(err, ShouldBeNil)
 			So(frame[0].Headers, ShouldEqual, string(ethJSON))
 
 			So(frame[1].Proto, ShouldEqual, layers.LayerTypeIPv4)
-			So(frame[1].Level, ShouldEqual, LayerLevelNetwork)
+			So(frame[1].Level, ShouldEqual, models.LayerLevelNetwork)
 			ipv4JSON, err := json.Marshal(ipv4Headers)
 			So(err, ShouldBeNil)
 			So(frame[1].Headers, ShouldEqual, string(ipv4JSON))
 
 			So(frame[2].Proto, ShouldEqual, layers.LayerTypeTCP)
-			So(frame[2].Level, ShouldEqual, LayerLevelTransport)
+			So(frame[2].Level, ShouldEqual, models.LayerLevelTransport)
 			tcpJSON, err := json.Marshal(tcpHeaders)
 			So(err, ShouldBeNil)
 			So(frame[2].Headers, ShouldEqual, string(tcpJSON))
@@ -168,7 +169,7 @@ func TestNewNetworkFrame(t *testing.T) {
 
 		Convey("Should tolerate nil Headers", func() {
 			stack := LayerStack{
-				{Level: LayerLevelNetwork, Proto: layers.LayerTypeIPv4, Headers: nil},
+				{Level: models.LayerLevelNetwork, Proto: layers.LayerTypeIPv4, Headers: nil},
 			}
 			frame := NewNetworkFrame(stack, BaseMeta{}, time.Now())
 			So(len(frame), ShouldEqual, 1)

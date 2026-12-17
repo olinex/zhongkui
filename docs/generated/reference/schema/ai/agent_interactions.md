@@ -23,7 +23,7 @@ AgentInteraction 保存业务交互：审批、问卷与推荐的下一步各落
 | updated_at | time.Time | 是 | - | 更新时间 |
 | tenant | core.Tenant | 是 | - | Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除） |
 | tenant_name | VARCHAR(32) | 是 | - | TenantName 所属租户名称，多租户隔离字段 |
-| user_id | BIGINT | 否 | - | UserID 数据属主用户 ID（users.id），用于跨用户隔离 |
+| user_union_id | UUID | 否 | - | UserUnionID 数据属主用户 UnionID（users.union_id），用于跨用户隔离 |
 | session_id | BIGINT | 否 | - | SessionID 所属会话 ID（真外键，随会话级联删除），与 Seq 共同构成会话内排序索引 |
 | message_id | BIGINT | 否 | 0 | MessageID 交互所属的助手消息 ID（agent_messages.id），0 表示尚未或无需绑定消息； 历史回放据此把交互挂到对应消息卡片上 |
 | seq | BIGINT | 否 | - | Seq 交互在所属会话内的单调递增序号（从 1 起），即交互的真实产生顺序 |

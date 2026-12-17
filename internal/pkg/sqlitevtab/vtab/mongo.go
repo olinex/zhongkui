@@ -144,7 +144,7 @@ func CloseAllMongoClients(ctx context.Context) {
 type mongoPlugin struct{}
 
 // Key 返回数据源类型键。
-func (mongoPlugin) Key() string { return DatasourceTypeMongo }
+func (mongoPlugin) Key() DatasourceType { return DatasourceTypeMongo }
 
 // ConfigType 返回配置值反射类型。
 func (mongoPlugin) ConfigType() reflect.Type { return reflect.TypeFor[MongoCollectionConfig]() }

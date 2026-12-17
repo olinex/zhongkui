@@ -5,14 +5,9 @@ import (
 	"sync"
 
 	"github.com/gopacket/gopacket"
-	"zhongkuisec.com/zhongkui/internal/pkg/enum"
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
-
-// DecodeKind 表示层解码器对解析流程的推进方式
-// 编排器根据该值决定继续解析下一层、递归解析内层数据包或终止解析；
-// 该类型注册为枚举类 decodeKind，取值空间为 continue / recurse / stop
-type DecodeKind string
 
 var (
 	// layerDecoderMu 保护解码注册表，注册阶段写入，解析阶段读取
@@ -23,25 +18,12 @@ var (
 	layerDecoderOrder []LayerDecoder
 )
 
-// 层解码器的解析推进方式
-const (
-	// DecodeContinue 表示当前层解析完成后继续解析下一层
-	DecodeContinue DecodeKind = "continue"
-	// DecodeRecurse 表示当前层是封装协议，需要递归解析内层数据包
-	DecodeRecurse DecodeKind = "recurse"
-	// DecodeStop 表示解析在当前层终止，不再解析后续层
-	DecodeStop DecodeKind = "stop"
-)
-
-// decodeKindValues 是 decodeKind 枚举类的取值空间，声明顺序即枚举类条目顺序
-var decodeKindValues = []DecodeKind{DecodeContinue, DecodeRecurse, DecodeStop}
-
 // DecodeContext 表示解码单层协议时可见的层级上下文
 type DecodeContext struct {
 	// CurrentLevel 当前层级，供不推进层级的协议（如 IPv6 扩展头）使用
-	CurrentLevel LayerLevel
+	CurrentLevel models.LayerLevel
 	// NextLevel 下一层级，供常规头部与解码失败层使用
-	NextLevel LayerLevel
+	NextLevel models.LayerLevel
 }
 
 // DecodeResult 表示单层协议的解码结果
@@ -50,11 +32,11 @@ type DecodeResult struct {
 	// Info 需要进入层堆栈的层信息，nil 表示该层不进入堆栈
 	Info *LayerInfo
 	// Kind 解析推进方式
-	Kind DecodeKind
+	Kind models.DecodeKind
 	// Inner 递归解析的内层数据包，仅 Kind 为 DecodeRecurse 时使用
 	Inner gopacket.Packet
 	// InnerBase 内层递归解析的起始层级，仅 Kind 为 DecodeRecurse 时使用
-	InnerBase LayerLevel
+	InnerBase models.LayerLevel
 	// Payload 终止解析时返回的载荷数据，仅 Kind 为 DecodeStop 时使用
 	Payload []byte
 }
@@ -171,9 +153,4 @@ func LayerDecoders() []LayerDecoder {
 	decoders := make([]LayerDecoder, len(layerDecoderOrder))
 	copy(decoders, layerDecoderOrder)
 	return decoders
-}
-
-// init 注册枚举类 decodeKind（取值空间固定，条目在注册时快照）
-func init() {
-	enum.Register(enum.Type{Name: "decodeKind", Entries: enum.EntriesOf(decodeKindValues)})
 }

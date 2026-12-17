@@ -4,8 +4,8 @@ import { getResponse, request } from "./base";
 import { BackendDataType } from "@/types";
 import type { FieldMeta, MetaOut } from "@/components/@types/meta";
 import type { SearchIn } from "@/components/@types/table";
+import { EnumClass, enumEntryOf } from "@/utils/enums";
 import { fieldRenderTypeOfMeta } from "@/utils/meta";
-import { HTTP2_TRANSPORT_MODEL_KEY, HTTP_TRANSPORT_MODEL_KEY } from "@/utils/rego";
 import type {
   ApiMetaTagStatsIn,
   ApiTreeChildrenIn,
@@ -79,18 +79,23 @@ export async function trafficFieldTypesOf(
   );
 }
 
-// TrafficModelKeys 流量类型 → 目标模型类型键（tagengine 注册名），供“收藏样例”使用；
-// 仅登记 tagengine 已注册模型，未登记类型不显示收藏入口
-export const TrafficModelKeys: Partial<Record<TrafficType, string>> = {
-  "http-transport": HTTP_TRANSPORT_MODEL_KEY,
-  "http2-transport": HTTP2_TRANSPORT_MODEL_KEY,
+// trafficModelSymbols 流量类型 → tagRuleModel 枚举符号名（key）：这里只声明两者的对应关系，
+// 枚举值（目标模型的完整类型键）由后端枚举注册表下发，前端不书写模型类型键字面量。
+const trafficModelSymbols: Partial<Record<TrafficType, string>> = {
+  "http-transport": "httpTransport",
+  "http2-transport": "http2Transport",
 };
 
-// trafficTypeFromModelKey 目标模型类型键 → 流量类型（TrafficModelKeys 的逆映射）；
-// 未知类型返回 undefined，调用方据此跳过加密/S3 字段识别
+// trafficModelKeyOf 流量类型 → 目标模型类型键（tagRuleModel 的 value）；未缓存或未登记返回 undefined。
+// 供「收藏样例」与反馈入口使用，未登记模型的类型不显示入口。
+export const trafficModelKeyOf = (type: TrafficType): string | undefined =>
+  enumEntryOf(EnumClass.tagRuleModel, trafficModelSymbols[type] ?? "")?.value;
+
+// trafficTypeFromModelKey 目标模型类型键 → 流量类型（trafficModelKeyOf 的逆映射）；
+// 未知类型返回 undefined，调用方据此跳过加密/S3 字段识别等依赖模型的能力
 export function trafficTypeFromModelKey(typeKey: string): TrafficType | undefined {
-  return (Object.keys(TrafficModelKeys) as TrafficType[]).find(
-    (trafficType) => TrafficModelKeys[trafficType] === typeKey,
+  return (Object.keys(trafficModelSymbols) as TrafficType[]).find(
+    (trafficType) => trafficModelKeyOf(trafficType) === typeKey,
   );
 }
 

@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm"
 
 	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/models"
 	coremodel "zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
@@ -24,17 +25,17 @@ type AgentMemory struct {
 
 	// Tenant 所属的租户实体，用于 GORM 关联（foreignKey:TenantName;references:Name；级联删除）
 	Tenant coremodel.Tenant `gorm:"foreignKey:TenantName;references:Name;onDelete:CASCADE"`
-	// TenantName 所属租户名称，多租户隔离字段，与 UserID、AgentKind、SessionID 组成复合索引
+	// TenantName 所属租户名称，多租户隔离字段，与 UserUnionID、AgentKind、SessionID 组成复合索引
 	TenantName string `gorm:"type:VARCHAR(32);index:idx_agent_memories_tenant_kind,priority:1;uniqueIndex:uq_agent_memories_scope_hash,priority:1"`
-	// UserID 数据属主用户 ID（users.id），用于跨用户隔离，与 TenantName、AgentKind、SessionID 组成复合索引
-	UserID uint `gorm:"type:BIGINT;not null;index:idx_agent_memories_tenant_kind,priority:2;uniqueIndex:uq_agent_memories_scope_hash,priority:2"`
-	// AgentKind 所属 Agent 类型（如 knowledge/rego），与 TenantName、UserID、SessionID 组成复合索引
-	AgentKind AgentKind `gorm:"type:VARCHAR(32);index:idx_agent_memories_tenant_kind,priority:3;uniqueIndex:uq_agent_memories_scope_hash,priority:3"`
+	// UserUnionID 数据属主用户 UnionID（users.union_id），用于跨用户隔离，与 TenantName、AgentKind、SessionID 组成复合索引
+	UserUnionID serializer.HexUUID `gorm:"column:user_union_id;type:UUID;not null;index:idx_agent_memories_tenant_kind,priority:2;uniqueIndex:uq_agent_memories_scope_hash,priority:2"`
+	// AgentKind 所属 Agent 类型（如 knowledge/rego），与 TenantName、UserUnionID、SessionID 组成复合索引
+	AgentKind models.AgentKind `gorm:"type:VARCHAR(32);index:idx_agent_memories_tenant_kind,priority:3;uniqueIndex:uq_agent_memories_scope_hash,priority:3"`
 	// SessionID 来源会话 ID（真外键，无哨兵值，随会话级联删除），检索与唯一性均以它为隔离维度
 	// （记忆只在来源会话内可见，不手动新增）
 	SessionID uint `gorm:"type:BIGINT;index:idx_agent_memories_tenant_kind,priority:4;uniqueIndex:uq_agent_memories_scope_hash,priority:4"`
 	// Kind 记忆类别（fact/preference/decision/artifact），默认 fact
-	Kind MemoryKind `gorm:"type:VARCHAR(16)"`
+	Kind models.MemoryKind `gorm:"type:VARCHAR(16)"`
 	// Title 一句话标题，便于在记忆列表中识别
 	Title string `gorm:"type:VARCHAR(256)"`
 	// Content 记忆正文内容，经 crypto 序列化器加密存储
@@ -46,7 +47,7 @@ type AgentMemory struct {
 	// Hash 规范化正文的 HMAC-SHA256 十六进制摘要（带密钥，防离线爆破），经 hash 序列化器封装，用于精确去重，与隔离维度组成唯一索引
 	Hash serializer.Hash `json:"hash" gorm:"type:CHAR(64);serializer:hash;uniqueIndex:uq_agent_memories_scope_hash,priority:5" hash:"offset=12806,length=32"`
 	// Status 记忆状态（active/archived），默认 active
-	Status MemoryStatus `gorm:"type:VARCHAR(16)"`
+	Status models.MemoryStatus `gorm:"type:VARCHAR(16)"`
 	// UseCount 被检索命中的次数，默认 0
 	UseCount int `gorm:"type:INT"`
 	// LastUsedAt 最近一次被检索召回的时间，可空（从未命中为 NULL）

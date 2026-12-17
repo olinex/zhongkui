@@ -7,6 +7,7 @@ navbar:
     tenant: 租户
     capturer: 采集器
     systemStatus: 系统状态
+    metrics: 指标序列
     configSync: 配置同步
     llmConfig: LLM 配置
   etl:
@@ -41,6 +42,11 @@ navbar:
     tagRule: 标签规则
     tagEventRule: 标签事件规则
     record: 标签事件记录
+  feedbackLoop:
+    self: 反馈闭环
+    tag: 标签识别
+    risk: 标签事件识别
+    api: API 识别
   datasource:
     self: 数据源
   # 侧边栏标识 tooltip：受抽屉左侧可用宽度限制（约 6~7 个汉字），只表达「是什么」，
@@ -1735,6 +1741,7 @@ action:
   viewPlaintext: 查看明文
   viewRecords: 查看原始数据
   viewDetail: 查看详情
+  feedback: 反馈
   viewTransports: 查看 HTTP 传输
   tagStats: 标签统计
   viewStack: 查看网络堆栈
@@ -1952,6 +1959,11 @@ title:
   capturerAdmin: 管理 - 采集器
   systemStatus: 管理 - 系统状态
   configSync: 管理 - 配置同步
+  feedbackLoop: 反馈闭环
+  feedbackLoopTag: 反馈闭环 - 标签识别
+  feedbackLoopRisk: 反馈闭环 - 标签事件识别
+  feedbackLoopApi: 反馈闭环 - API 识别
+  adminMetrics: 管理 - 指标序列
   llmConfigAdmin: 管理 - LLM 配置
   notification:
     channel: 通知渠道
@@ -2314,6 +2326,136 @@ page:
   llmToolAdmin:
     scopeHint: 工具注册表为全局配置，不随租户隔离；内置来源工具由系统维护、不可删除
     builtinReadonly: 内置来源工具由系统维护，不可删除
+  feedbackLoop:
+    summary:
+      scopeHint: L1 基础指标按所选时间范围聚合；L2 / L3 取后端最新聚合窗口，不随时间范围变化
+    metricWindow: 最新聚合窗口 {window}
+    section:
+      summary: 基础指标
+      trend: 趋势指标
+      qualitative: 定性指标
+      feedback: 识别反馈
+    field:
+      metricName: 指标
+      range: 时间范围
+      value: 当前值
+      p10: P10
+      p50: P50
+      p90: P90
+      delta: 环比
+      rollingMean: 7 日均值
+      slope: 7 日斜率
+      zscore: z 分数
+      sampleSize: 样本量
+      ci: 95% 置信区间
+      judgeModel: 评审模型
+      histogramCount: 样本数
+      numerator: 分子
+      denominator: 分母
+      status: 状态
+      definition: 定义
+      formula: 公式
+      unit: 单位
+      thresholdSource: 阈值来源
+      sampleRequirement: 样本要求
+      verdict: 复核结论
+      source: 反馈来源
+      relatedSubject: 相关主体
+      targetSubject: 目标主体
+      relatedID: 相关主体标识
+      targetID: 目标主体标识
+      protocol: 协议
+      reason: 判定原因
+      operator: 操作人
+      createdAt: 创建时间
+      generatedAt: 生成时间
+    status:
+      ok: 正常
+      insufficientData: 样本不足
+      unavailable: 不可用
+    threshold:
+      none: 无阈值
+      systemParam: 系统参数
+      userConfig: 用户配置
+      statistical: 统计推断
+    hint:
+      line: "{label}：{value}"
+    action:
+      tagFeedback: 提交反馈
+    subject:
+      transport: 传输记录
+      tagRule: 标签规则
+      tagEventRecord: 标签事件记录
+      tagEventRule: 标签事件规则
+      apiMeta: API 元信息
+    feedbackReason:
+      title: 不准确原因（点选填入，可继续修改）
+      content: 原因说明（不准确时必填）
+      contentRequired: 请填写原因说明
+      option:
+        risk:
+          falseAlarm: 这是误报，不该告警
+          tooBroad: 规则条件太宽，正常流量也被算了进来
+          threshold: 阈值或时间窗口不合理，太容易触发
+          duplicate: 同样的告警重复弹了（去重、抑制有问题）
+          display: 告警信息不对（规则名、命中项或数量显示有误）
+        api:
+          pathTemplate: 路径模板识别错了，跟真实接口对不上
+          overMerged: 不同的接口被合成了一个
+          overSplit: 同一个接口被拆成了好几个
+          scannerNoise: 这是扫描噪声，不该当成真实接口
+        tag:
+          mislabeled: 这个标签打错了，不该打在这条流量上
+          semantics: 标签名字或含义不准确
+          missing: 该打的标签没打上（漏标）
+          duplicate: 标签重复了，同一意思打了好几个
+    notice:
+      noPermissionTitle: 无反馈闭环读权限
+      noPermission: 当前账号未获得反馈闭环读取权限，请向管理员申请后重试
+      emptySummary: 当前时间范围内该识别域没有指标数据
+      emptyTrend: 该识别域暂无趋势指标快照
+      emptyQualitative: 该识别域暂无可用的定性指标结果
+      qualitativeUnavailable: 该识别域暂无定性评估结果（可能尚未配置 judge），定性指标暂不解读
+      emptyFeedback: 该识别域暂无识别反馈
+      openRelated: 打开相关主体详情
+      openTarget: 打开目标主体详情
+      missingTargetRule: 该记录未关联标签事件规则，无法提交反馈
+      missingSubject: 主体标识无法定位到对应记录，请刷新后重试
+      tagRuleMissing: 该标签缺少规则归属（历史数据），重新识别后才能反馈
+      feedbackForRule: 对规则「{rule}」提交反馈
+    feedbackDialog:
+      title: 识别反馈
+      domain: 识别域
+      related: 相关主体
+      target: 目标主体
+      verdict: 复核结论
+      verdictCorrect: 准确
+      verdictWrong: 不准确
+    range:
+      hour: 最近 1 小时
+      sixHours: 最近 6 小时
+      day: 最近 24 小时
+      week: 最近 7 天
+  adminMetrics:
+    timeseries:
+      title: 指标时间序列
+      empty: 当前时间范围内没有该指标数据
+    axis:
+      samples: 样本数
+    field:
+      metric: 指标
+      range: 时间范围
+      step: 步长
+    notice:
+      noPermissionTitle: 无指标序列读权限
+      noPermission: 当前账号未获得指标序列读取权限，请向管理员申请后重试
+      emptyMetrics: 当前时间范围内没有指标数据
+    range:
+      hour: 最近 1 小时
+      sixHours: 最近 6 小时
+      day: 最近 24 小时
+      week: 最近 7 天
+    stepOption: "{seconds} 秒"
 profile:
   pageSubtitle: 管理你的账号信息、访问密钥与密码安全
   infoSubtitle: 修改昵称后点击「更新」保存
@@ -2438,6 +2580,10 @@ inputType:
 unit:
   day: 天
   second: 秒
+  millisecond: 毫秒
+  microsecond: 微秒
+  nanosecond: 纳秒
+  byte: 字节
   count: 个
   tokenNone: 无单位
   tokenK: 千（K）
@@ -2534,6 +2680,7 @@ markdown:
     summary: "第 {line} 行：{message}"
     summaryMore: "第 {line} 行：{message}（共 {count} 处）"
 validation:
+  nickleNameEqualsUsername: "{path}不能与登录用户名相同"
   mixed:
     default: "{path}不合法"
     required: "{path}是必填项"

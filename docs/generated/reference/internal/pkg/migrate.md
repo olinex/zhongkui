@@ -74,7 +74,7 @@ Diff 比对当前数据库与迁移后目标数据库的结构，输出差异表
 func EnsureDatabase(ctx context.Context, driver, dsn string) error
 ```
 
-EnsureDatabase 确保目标数据库存在，不存在则创建。 复用 tempdb 的 dialect 与 DSN 解析逻辑，供测试助手（internal/pkg/testdb）在连接测试库前调用。 PostgreSQL 的 CREATE DATABASE 不支持 IF NOT EXISTS，目标已存在时报错视为正常（幂等）。
+EnsureDatabase 确保目标数据库存在，不存在则创建。 复用 tempdb 的 dialect 与 DSN 解析逻辑，供测试助手（internal/tooling/testdb）在连接测试库前调用。 PostgreSQL 的 CREATE DATABASE 不支持 IF NOT EXISTS，目标已存在时报错视为正常（幂等）。
 
 <a name="CheckIssue"></a>
 ## type [CheckIssue](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/migrate/check.go#L102-L113>)

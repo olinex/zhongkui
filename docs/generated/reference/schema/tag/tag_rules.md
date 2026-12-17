@@ -23,7 +23,7 @@ TagRule 表示标签识别规则。
 | updated_at | time.Time | 是 | - | 更新时间 |
 | tenant | core.Tenant | 是 | - | Tenant 所属租户的关联模型，用于多租户隔离 |
 | tenant_name | VARCHAR(32) | 是 | - | TenantName 所属租户名称，同一租户内的规则分组唯一 |
-| model | VARCHAR(255) | 是 | - | Model 目标模型类型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）， 取值须为全局注册表（internal/tagengine）中已登记的可打标模型 |
+| model | VARCHAR(255) | 是 | - | Model 可打标模型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）， 取值来自 models.TaggableModelKey 子集，须为全局注册表（internal/domain/tagengine）中已登记的可打标模型 |
 | name | VARCHAR(128) | 是 | - | Name 规则名称，同一分组（tenant_name + model）内唯一 |
 | description | VARCHAR(512) | 是 | - | Description 规则描述，说明规则意图 |
 | rego | TEXT | 是 | - | Rego Rego 规则源码，遵循 package zki + tags contains 契约 |

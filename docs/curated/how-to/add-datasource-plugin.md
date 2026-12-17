@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/datasource/reload.go`
+> 依据：`internal/domain/datasource/reload.go`
 
 实现数据源接口并注册一个新的数据源插件。
 
@@ -88,7 +88,7 @@ pools := vtab.NewPools(store)                     // store 为可选的 S3 对�
 - Config：连接配置 JSON，经 serializer.Crypto 加密落库（BYTEA），明文经 ConfigData()；
 - Description：描述。
 
-视图层（internal/manager/views/datasource）：
+视图层（internal/adapter/http/views/datasource）：
 
 - POST /api/v1/datasource/create 的 DatasourceCreateIn 必填 Name(1~128)/Type(<=16)/Config， Enabled 默认 true，Description <=256；`sqlite_file` 走 multipart/form-data 携带 .db 文件；
 - /:id/update 仅允许改 Enabled/Config/Description（Name/Type 不可变）；

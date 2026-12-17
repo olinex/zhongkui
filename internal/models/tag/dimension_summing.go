@@ -3,6 +3,7 @@ package tag
 
 import (
 	"time"
+	"zhongkuisec.com/zhongkui/internal/models"
 )
 
 // DimensionSumming 表示按天聚合的通用维度汇总模型，对应 ClickHouse 的 AggregatingMergeTree 表。
@@ -12,10 +13,10 @@ import (
 type DimensionSumming struct {
 	// Tenant 租户，多租户隔离字段
 	Tenant string `gorm:"column:tenant;type:LowCardinality(String)" json:"tenant"`
-	// Model 目标模型类型键
-	Model string `gorm:"column:model;type:String" json:"model"`
+	// Model 可打标模型键，取值来自 models.TaggableModelKey 子集
+	Model models.TaggableModelKey `gorm:"column:model;type:String" json:"model"`
 	// Dimension 维度类型（如 fpTcpClientSig / fpTcpServerSig / api）
-	Dimension string `gorm:"column:dimension;type:String" json:"dimension"`
+	Dimension models.Dimension `gorm:"column:dimension;type:String" json:"dimension"`
 	// Item 维度取值（如指纹签名串、API 路径模板）
 	Item string `gorm:"column:item;type:String" json:"item"`
 	// Day 按天对齐的聚合桶

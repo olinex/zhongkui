@@ -13,7 +13,7 @@
       "args": ["run", "web", "--config", "${workspaceFolder}/config.toml"],
       "env": {
         "ZKI_DEBUG": "true",
-        "OTEL_ENABLED": "true",
+        "OTEL_EXPORT_EXTERNAL": "true",
         "OTEL_OTLP_ENDPOINT": "localhost:4317",
         "OTEL_SERVICE_NAME": "zki-web",
         "OTEL_OTLP_HEADERS": "uptrace-dsn=http://project1_secret@localhost:14318?grpc=4317",
@@ -31,7 +31,7 @@
       "args": ["run", "grpc", "--config", "${workspaceFolder}/config.toml"],
       "env": {
         "ZKI_DEBUG": "true",
-        "OTEL_ENABLED": "true",
+        "OTEL_EXPORT_EXTERNAL": "true",
         "OTEL_OTLP_ENDPOINT": "localhost:4317",
         "OTEL_SERVICE_NAME": "zki-grpc",
         "OTEL_OTLP_HEADERS": "uptrace-dsn=http://project1_secret@localhost:14318?grpc=4317",
@@ -51,7 +51,7 @@
       "args": ["run", "capture", "--config", "${workspaceFolder}/config.toml"],
       "env": {
         "ZKI_DEBUG": "true",
-        "OTEL_ENABLED": "true",
+        "OTEL_EXPORT_EXTERNAL": "true",
         "OTEL_OTLP_ENDPOINT": "localhost:4317",
         "OTEL_SERVICE_NAME": "zki-capture",
         "OTEL_OTLP_HEADERS": "uptrace-dsn=http://project1_secret@localhost:14318?grpc=4317",
@@ -69,7 +69,7 @@
       "args": ["run", "worker", "--config", "${workspaceFolder}/config.toml"],
       "env": {
         "ZKI_DEBUG": "true",
-        "OTEL_ENABLED": "true",
+        "OTEL_EXPORT_EXTERNAL": "true",
         "OTEL_OTLP_ENDPOINT": "localhost:4317",
         "OTEL_SERVICE_NAME": "zki-worker",
         "OTEL_OTLP_HEADERS": "uptrace-dsn=http://project1_secret@localhost:14318?grpc=4317",

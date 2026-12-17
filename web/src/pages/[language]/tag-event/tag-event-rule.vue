@@ -694,6 +694,7 @@ interface ConditionDraft {
 }
 
 const appStore = useAppStore();
+
 const searchTableRef = useTemplateRef("searchTableRef");
 const createDialogRef = useTemplateRef("createDialogRef");
 const editDialogRef = useTemplateRef("editDialogRef");

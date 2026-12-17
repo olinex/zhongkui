@@ -2,7 +2,7 @@
 # bench-prepare.sh - 下载 tcpreplay 采样流量并生成 fallback pcap
 #
 # 下载 test.pcap / smallFlows.pcap / bigFlows.pcap 到
-# internal/benchmark/capture/testdata/，再用 cmd/template 生成 10,000 包
+# internal/tooling/benchmark/capture/testdata/，再用 cmd/template 生成 10,000 包
 # 的 fallback.pcap，供抓包实现基线测试使用。
 #
 # 用法：
@@ -14,7 +14,7 @@ set -uo pipefail
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT_DIR" || exit 1
 
-TESTDATA="internal/benchmark/capture/testdata"
+TESTDATA="internal/tooling/benchmark/capture/testdata"
 mkdir -p "$TESTDATA"
 
 echo "=== 下载 tcpreplay 采样流量 ==="

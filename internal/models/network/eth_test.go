@@ -8,6 +8,7 @@ import (
 
 	"github.com/gopacket/gopacket/layers"
 	. "github.com/smartystreets/goconvey/convey"
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
@@ -183,7 +184,7 @@ func TestPacketEthernet(t *testing.T) {
 						PacketMeta: PacketMeta{
 							LayerStack: LayerStack{
 								{
-									Level:   LayerLevelLink,
+									Level:   models.LayerLevelLink,
 									Proto:   layers.LayerTypeEthernet,
 									Headers: map[string]any{"test": "value"},
 								},
@@ -212,7 +213,7 @@ func TestPacketEthernet(t *testing.T) {
 
 			// 验证层堆栈
 			So(len(packet.LayerStack), ShouldEqual, 1)
-			So(packet.LayerStack[0].Level, ShouldEqual, LayerLevelLink)
+			So(packet.LayerStack[0].Level, ShouldEqual, models.LayerLevelLink)
 			So(packet.LayerStack[0].Proto, ShouldEqual, layers.LayerTypeEthernet)
 
 			// 验证以太网头部

@@ -21,11 +21,11 @@ func TestConfigConstants(t *testing.T) {
 		})
 
 		Convey("NORMAL_TYPE应该是'normal'", func() {
-			So(NormalType, ShouldEqual, "normal")
+			So(string(NormalType), ShouldEqual, "normal")
 		})
 
 		Convey("SENTINEL_TYPE应该是'sentinel'", func() {
-			So(SentinelType, ShouldEqual, "sentinel")
+			So(string(SentinelType), ShouldEqual, "sentinel")
 		})
 	})
 }
@@ -38,7 +38,7 @@ func TestConfigDefaultValues(t *testing.T) {
 		So(err, ShouldBeNil)
 
 		Convey("应该设置正确的默认值", func() {
-			So(cfg.Type, ShouldEqual, "normal")
+			So(string(cfg.Type), ShouldEqual, "normal")
 			So(cfg.Network, ShouldEqual, "tcp")
 			So(cfg.Addr, ShouldEqual, "localhost:6379")
 			So(cfg.DB, ShouldEqual, 0)
@@ -196,7 +196,7 @@ func TestExtractConfigFromViper(t *testing.T) {
 			So(err, ShouldBeNil)
 			So(cfg, ShouldNotBeNil)
 
-			So(cfg.Type, ShouldEqual, "normal")
+			So(string(cfg.Type), ShouldEqual, "normal")
 			So(cfg.Addr, ShouldEqual, "localhost:6380")
 			So(cfg.DB, ShouldEqual, 3)
 			So(cfg.PoolSize, ShouldEqual, 25)
@@ -221,7 +221,7 @@ func TestExtractConfigSentinelFromViper(t *testing.T) {
 			So(err, ShouldBeNil)
 			So(cfg, ShouldNotBeNil)
 
-			So(cfg.Type, ShouldEqual, "sentinel")
+			So(string(cfg.Type), ShouldEqual, "sentinel")
 			So(cfg.MasterName, ShouldEqual, "testmaster")
 			So(cfg.SentinelAddrs, ShouldResemble, []string{"s1:26379", "s2:26379"})
 			So(cfg.SentinelPassword, ShouldEqual, "sentinel-secret")

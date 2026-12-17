@@ -62,7 +62,7 @@ type WebhookTarget struct {
 }
 
 // Type 返回渠道类型键。
-func (c *webhookChannel) Type() string { return TypeWebhook }
+func (c *webhookChannel) Type() ChannelType { return TypeWebhook }
 
 // Send 将消息以 JSON 形式 POST 到目标 Webhook URL。
 // 2xx 视为成功；目标配置缺失 URL、非法 JSON 或非 2xx 响应均返回错误。

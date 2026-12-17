@@ -40,10 +40,10 @@ var (
 // 每个访问键属于一个用户，包含访问 ID 和密钥对
 type AccessKey struct {
 	database.BaseModel
-	// RawUserID 是用户的数据库 ID
-	RawUserID uint `gorm:"column:user_id;type:INT"`
+	// UserUnionID 是密钥所属用户的 UnionID（users.union_id）
+	UserUnionID serializer.HexUUID `gorm:"column:user_union_id;type:UUID"`
 	// User 是关联的用户实体
-	User User `gorm:"foreignKey:RawUserID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE;"`
+	User User `gorm:"foreignKey:UserUnionID;references:UnionID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE;"`
 	// Enabled 表示访问键是否启用
 	// true: 启用，可以用于认证
 	// false: 禁用，不能用于认证
@@ -58,9 +58,9 @@ type AccessKey struct {
 	// 用于标识访问键的用途或所有者
 	Description string `gorm:"type:VARCHAR(256)"`
 	// DomainsJSON 是访问键的可用领域
-	// 取值见 auth.DomainWeb 与 auth.DomainReporter，决定该密钥可用于哪些对外服务
+	// 取值来自枚举类 accessKeyDomain（auth.Domain），决定该密钥可用于哪些对外服务
 	// 字段名带上 JSON 后缀以便同时提供同名的 Domains() 接口方法
-	DomainsJSON datatypes.JSONSlice[string] `gorm:"column:domains;type:JSONB;not null"`
+	DomainsJSON datatypes.JSONSlice[auth.Domain] `gorm:"column:domains;type:JSONB;not null"`
 	// TenantNames 是访问键生效的租户集合（多对多，落 access_key_tenants 表）。
 	// 由仓库层显式装载，不参与本表的列映射；空集表示未绑定任何租户（认证侧一律拒绝）。
 	TenantNames []string `gorm:"-"`
@@ -99,11 +99,11 @@ func (a *AccessKey) ExpiredAt() *time.Time {
 
 // Domains 返回访问键的可用领域
 // 实现 auth.AccessKey 接口；nil receiver 返回 nil
-func (a *AccessKey) Domains() []string {
+func (a *AccessKey) Domains() []auth.Domain {
 	if a == nil {
 		return nil
 	}
-	return []string(a.DomainsJSON)
+	return append([]auth.Domain(nil), a.DomainsJSON...)
 }
 
 // Tenants 返回访问键生效的租户集合
@@ -143,7 +143,7 @@ func NewAccessKey(
 	enabled bool,
 	description string,
 	expiredAt *time.Time,
-	domains []string,
+	domains []auth.Domain,
 	tenants []string,
 ) (*AccessKey, error) {
 	// 领域决定凭据可用于哪些对外服务，必须由调用方显式指定，避免隐式默认导致越权或凭据不可用
@@ -172,7 +172,7 @@ func NewAccessKey(
 		return nil, errors.WithStack(err)
 	}
 	return &AccessKey{
-		RawUserID:       user.ID,
+		UserUnionID:     user.UnionID,
 		User:            *user,
 		Enabled:         enabled,
 		AccessKeyID:     id,
@@ -196,11 +196,11 @@ func (a *AccessKey) CreateWithLimit(db *database.DB, maxCount int) error {
 	return db.Transaction(func(tx *database.DB) error {
 		// 以 FOR UPDATE 行锁锁定用户行，按用户串行化创建，
 		// 避免"计数检查通过后被并发创建超限"的竞态
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&User{}, "id = ?", a.RawUserID).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&User{}, "union_id = ?", a.UserUnionID).Error; err != nil {
 			return errors.WithStack(err)
 		}
 		var count int64
-		if err := tx.Model(&AccessKey{}).Where("user_id = ?", a.RawUserID).Count(&count).Error; err != nil {
+		if err := tx.Model(&AccessKey{}).Where("user_union_id = ?", a.UserUnionID).Count(&count).Error; err != nil {
 			return errors.WithStack(err)
 		}
 		if count >= int64(maxCount) {
@@ -349,14 +349,14 @@ func (a *AccessKeyPool) GetKey(ctx context.Context, id string) (auth.AccessKey, 
 //
 // 参数:
 //   - ctx: 上下文，用于传递请求级数据和控制超时
-//   - userID: 用户数据库 ID
+//   - unionID: 用户 UnionID
 //   - domains: 要求的可用领域集合（取值见 auth.DomainWeb / auth.DomainReporter），必须全部命中；为空时不查询
 //   - tenant: 调用将落入的租户，密钥必须绑定该租户；为空时不查询
 //
 // 返回:
 //   - *AccessKey: 可用的访问密钥（已预加载 User 与租户绑定），不存在时为 nil
 //   - error: 查询过程中发生的错误
-func (a *AccessKeyPool) FirstUsableByUser(ctx context.Context, userID uint, domains []string, tenant string) (*AccessKey, error) {
+func (a *AccessKeyPool) FirstUsableByUser(ctx context.Context, unionID serializer.HexUUID, domains []auth.Domain, tenant string) (*AccessKey, error) {
 	// 未要求任何领域时不返回凭据，避免调用方误用一把领域不匹配的密钥
 	if len(domains) == 0 || tenant == "" {
 		return nil, nil
@@ -369,7 +369,7 @@ func (a *AccessKeyPool) FirstUsableByUser(ctx context.Context, userID uint, doma
 	key := AccessKey{}
 	err = a.db.WithContext(ctx).
 		Preload("User").
-		Where("user_id = ? AND enabled = ? AND (expired_at IS NULL OR expired_at > ?)", userID, true, time.Now()).
+		Where("user_union_id = ? AND enabled = ? AND (expired_at IS NULL OR expired_at > ?)", unionID, true, time.Now()).
 		Where("domains @> ?::jsonb", string(required)).
 		Where("EXISTS (SELECT 1 FROM access_key_tenants n WHERE n.access_key_id = access_keys.id AND n.tenant_name = ?)", tenant).
 		Order("id ASC").

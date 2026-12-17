@@ -122,6 +122,7 @@ llmBindingKindMismatch = "model %s is a %s model and cannot be bound to the %s s
 llmBindingIncompatibleDimension = "embedding model %s is incompatible with the knowledge index dimension %d (the model returned %d dimensions); unbind the embedding slot if it is bound, then run `sync embedding-dimensions --dimensions %d` before binding"
 enumUnknownType = "unknown enum type `%s`"
 aiFeatureDisabled = "the AI feature is disabled"
+feedbackloopCrossTenant = "submitting feedback on another tenant's identification result is forbidden"
 tagRuleRevealForbidden = "The rule reads sensitive field `%s` via crypto.reveal, but you do not have plaintext read permission for that field in the current tenant; remove the field or request the permission"
 aiSkillUnavailable = "the skill is unavailable or disabled"
 aiSkillNameExists = "a skill with the same name already exists"
@@ -182,6 +183,7 @@ avatarTooLarge = "the avatar exceeds the maximum size of %d bytes"
 avatarFileRequired = "multipart field `file` is required"
 avatarUnsupportedFormat = "unsupported avatar format (only PNG / JPEG / WebP are supported)"
 avatarInvalidImage = "the avatar image is invalid: it cannot be decoded, or its width or height exceeds the limit"
+nickleNameEqualsUsername = "the nickname must not equal the login username"
 
 [validator]
 strongPassword = "The field must be a strong password (containing at least one lowercase letter, one uppercase letter, one number, and one special character @$!%*?& respectively)"
@@ -2753,20 +2755,20 @@ other = "String"
 [enum.datasourceStruct.zset]
 other = "Sorted Set"
 
-# Config change scope (enum class HotSyncScope, from hotsync.Scope constants)
-[enum.HotSyncScope.datasource]
+# Config change scope (enum class hotSyncScope, from hotsync.Scope constants)
+[enum.hotSyncScope.datasource]
 other = "Datasource"
 
-[enum.HotSyncScope.tagrule]
+[enum.hotSyncScope.tagrule]
 other = "Tag Rule"
 
-[enum.HotSyncScope.rbac]
+[enum.hotSyncScope.rbac]
 other = "RBAC Policy"
 
-[enum.HotSyncScope.apitree]
+[enum.hotSyncScope.apitree]
 other = "API Tree Snapshot"
 
-[enum.HotSyncScope.ai]
+[enum.hotSyncScope.ai]
 other = "AI Runtime"
 
 # Permission template scope (enum class templateScope, from base.ScopeSystem / ScopeTenant)
@@ -2801,7 +2803,277 @@ other = "XML text"
 [enum.mediaType."text/plain"]
 other = "Plain text"
 
-# Tag rule target model (enum class tagRuleModel, key is the tagengine.ModelKey short key)
+# Identification feedback target subject model (enum class identificationTargetModel:
+# the entity model of the evaluated rule or API meta)
+[enum.identificationTargetModel.tagRule]
+other = "Tag rule"
+
+[enum.identificationTargetModel.tagEventRule]
+other = "Tag event rule"
+
+[enum.identificationTargetModel.httpApiMeta]
+other = "API meta"
+
+# Identification stage (enum class identificationStage, owned by internal/domain/metrics)
+[enum.identificationStage.recognize]
+other = "Recognition"
+
+[enum.identificationStage.detect]
+other = "Detection"
+
+[enum.identificationStage.learn]
+other = "Learning"
+
+[enum.identificationStage.refresh]
+other = "Refresh"
+
+[enum.identificationStage.feedback]
+other = "Feedback collection"
+
+[enum.identificationStage.evaluate]
+other = "Evaluation"
+
+# Identification outcome (enum class identificationOutcome, owned by internal/domain/metrics)
+[enum.identificationOutcome.hit]
+other = "Hit"
+
+[enum.identificationOutcome.miss]
+other = "Miss"
+
+[enum.identificationOutcome.error]
+other = "Error"
+
+[enum.identificationOutcome.skip]
+other = "Skipped"
+
+# Platform model keys (enum class modelKey; key is the camelCase display key, value is the full type key)
+[enum.modelKey.accessKey]
+other = "Access key"
+
+[enum.modelKey.accessKeyTenant]
+other = "Access key tenant"
+
+[enum.modelKey.capturer]
+other = "Capturer"
+
+[enum.modelKey.configChangeEvent]
+other = "Config change event"
+
+[enum.modelKey.datasource]
+other = "Datasource"
+
+[enum.modelKey.group]
+other = "Group"
+
+[enum.modelKey.groupRole]
+other = "Group role"
+
+[enum.modelKey.identificationFeedback]
+other = "Identification feedback"
+
+[enum.modelKey.identificationMetricRollup]
+other = "Identification metric rollup"
+
+[enum.modelKey.tenant]
+other = "Tenant"
+
+[enum.modelKey.tenantInvitation]
+other = "Tenant invitation"
+
+[enum.modelKey.notificationChannel]
+other = "Notification channel"
+
+[enum.modelKey.notificationGroup]
+other = "Notification group"
+
+[enum.modelKey.notificationGroupTarget]
+other = "Notification group target"
+
+[enum.modelKey.notificationRecord]
+other = "Notification record"
+
+[enum.modelKey.notificationTarget]
+other = "Notification target"
+
+[enum.modelKey.notificationTemplate]
+other = "Notification template"
+
+[enum.modelKey.rbacPolicy]
+other = "RBAC policy"
+
+[enum.modelKey.rbacPolicyTemplate]
+other = "RBAC policy template"
+
+[enum.modelKey.role]
+other = "Role"
+
+[enum.modelKey.rolePermission]
+other = "Role permission"
+
+[enum.modelKey.user]
+other = "User"
+
+[enum.modelKey.userAvatar]
+other = "User avatar"
+
+[enum.modelKey.userPasswordReset]
+other = "Password reset token"
+
+[enum.modelKey.httpApiMeta]
+other = "API meta"
+
+[enum.modelKey.httpApiNode]
+other = "API node"
+
+[enum.modelKey.httpApiMetaHead]
+other = "API meta head"
+
+[enum.modelKey.httpApiNodeHead]
+other = "API node head"
+
+[enum.modelKey.httpApiMetaHeadStaging]
+other = "API meta head (staging)"
+
+[enum.modelKey.httpApiNodeHeadStaging]
+other = "API node head (staging)"
+
+[enum.modelKey.tagEventCondition]
+other = "Tag event condition"
+
+[enum.modelKey.tagEventRecord]
+other = "Tag event record"
+
+[enum.modelKey.tagEventRecordHit]
+other = "Tag event record hit"
+
+[enum.modelKey.tagEventRule]
+other = "Tag event rule"
+
+[enum.modelKey.tagEventRuleVersion]
+other = "Tag event rule version"
+
+[enum.modelKey.tagRule]
+other = "Tag rule"
+
+[enum.modelKey.tagRuleSample]
+other = "Tag rule sample"
+
+[enum.modelKey.tagRuleVersion]
+other = "Tag rule version"
+
+[enum.modelKey.tagSumming]
+other = "Tag summing"
+
+[enum.modelKey.dimensionSumming]
+other = "Dimension summing"
+
+[enum.modelKey.httpTransport]
+other = "HTTP transport"
+
+[enum.modelKey.http2Transport]
+other = "HTTP/2 transport"
+
+[enum.modelKey.networkStack]
+other = "Network stack"
+
+[enum.modelKey.packetEthernet]
+other = "Ethernet packet"
+
+[enum.modelKey.packetLinuxSLL]
+other = "Linux SLL packet"
+
+[enum.modelKey.packetLinuxSLL2]
+other = "Linux SLL2 packet"
+
+[enum.modelKey.packetPPP]
+other = "PPP packet"
+
+[enum.modelKey.packetDot11]
+other = "802.11 packet"
+
+[enum.modelKey.packetIPv4]
+other = "IPv4 packet"
+
+[enum.modelKey.packetIPv4TCP]
+other = "IPv4 TCP packet"
+
+[enum.modelKey.packetIPv4UDP]
+other = "IPv4 UDP packet"
+
+[enum.modelKey.packetIPv6]
+other = "IPv6 packet"
+
+[enum.modelKey.packetIPv6TCP]
+other = "IPv6 TCP packet"
+
+[enum.modelKey.packetIPv6UDP]
+other = "IPv6 UDP packet"
+
+[enum.modelKey.agentCheckpoint]
+other = "Agent checkpoint"
+
+[enum.modelKey.agentInteraction]
+other = "Agent interaction"
+
+[enum.modelKey.agentMemory]
+other = "Agent memory"
+
+[enum.modelKey.agentMessage]
+other = "Agent message"
+
+[enum.modelKey.agentParam]
+other = "Agent parameter"
+
+[enum.modelKey.agentRun]
+other = "Agent run"
+
+[enum.modelKey.agentSession]
+other = "Agent session"
+
+[enum.modelKey.agentSessionCompaction]
+other = "Agent session compaction"
+
+[enum.modelKey.agentSkill]
+other = "Agent skill"
+
+[enum.modelKey.knowledgeChunk]
+other = "Knowledge chunk"
+
+[enum.modelKey.knowledgeDocument]
+other = "Knowledge document"
+
+[enum.modelKey.llmBinding]
+other = "LLM binding"
+
+[enum.modelKey.llmModel]
+other = "LLM model"
+
+[enum.modelKey.llmTool]
+other = "LLM tool"
+
+[enum.modelKey.mcpServer]
+other = "MCP server"
+
+[enum.modelKey.periodicReportPlan]
+other = "Periodic report plan"
+
+[enum.modelKey.periodicReportPlanWatch]
+other = "Periodic report plan watch"
+
+[enum.modelKey.periodicReportRun]
+other = "Periodic report run"
+
+# Identification feedback related subject record models (enum class identificationRelatedModel)
+[enum.identificationRelatedModel.httpTransport]
+other = "HTTP transport"
+
+[enum.identificationRelatedModel.http2Transport]
+other = "HTTP/2 transport"
+
+[enum.identificationRelatedModel.tagEventRecord]
+other = "Tag event record"
+
+# Tag rule target model (enum class tagRuleModel, key is the models.DisplayKey short key)
 [enum.tagRuleModel.httpTransport]
 other = "HTTP Transport"
 
@@ -3566,7 +3838,6 @@ other = "Business Data Byte Limit"
 [param.sanitize.maxBytes.comment]
 other = "Byte limit of the compact JSON serialization of business data; a non-positive value means unlimited (sanitization still applies)"
 
-# ---- tools: builtin tool display copy ----
 [tool.memory_write.label]
 other = "Long-term Memory Write"
 
@@ -3752,9 +4023,15 @@ other = "Periodic report generation"
 [enum.taskType."periodic-report:run:cleanup"]
 other = "Periodic report lifecycle cleanup"
 
-# API tree node types (enum class apiNodeType, owned by internal/apitree/http).
-# The frontend resolves labels and colors by symbolic key, and resolves the key to
-# its numeric value before making structural comparisons.
+[enum.taskType."feedbackloop:evaluate"]
+other = "Identification evaluation"
+
+[enum.taskType."identification:trend"]
+other = "Identification trend metric recomputation"
+
+[enum.taskType."identification:judge"]
+other = "Identification qualitative review"
+
 [enum.apiNodeType.root]
 other = "Root"
 
@@ -3985,3 +4262,985 @@ other = "Retry"
 
 [enum.pipelineRunnableTaskState.archived]
 other = "Archived"
+
+# Identification domain (enum class identificationDomain)
+[enum.identificationDomain.tag]
+other = "Tag identification"
+
+[enum.identificationDomain.risk]
+other = "Risk rule identification"
+
+[enum.identificationDomain.api]
+other = "API identification"
+
+# Review verdict (enum class identificationVerdict)
+[enum.identificationVerdict.correct]
+other = "Correct"
+
+[enum.identificationVerdict.wrong]
+other = "Wrong"
+
+# Feedback source (enum class identificationFeedbackSource)
+[enum.identificationFeedbackSource.manual]
+other = "Manual review"
+
+[enum.identificationFeedbackSource.auto]
+other = "Automatic"
+
+# Metric display names (metric.<metric name>): used by the metrics dashboard's
+# metric selector and summary table. Unknown metrics (third-party instrumentation or new
+# instrumentation) fall back to their raw metric name.
+
+# Capture
+[metric.capture.segments.dumped]
+other = "Capture Segments Dumped"
+
+[metric.capture.segments.uploaded]
+other = "Capture Segments Uploaded"
+
+[metric.capture.packets.captured]
+other = "Captured Packets"
+
+[metric.capture.bytes.captured]
+other = "Captured Bytes"
+
+[metric.capture.dump.errors]
+other = "Capture Dump Errors"
+
+[metric.capture.upload.errors]
+other = "Capture Upload Errors"
+
+# Reporter gRPC
+[metric.reporter.watch.connections]
+other = "Watch Connections"
+
+[metric.reporter.watch.events]
+other = "Watch Config Events"
+
+[metric.reporter.feedback.requests]
+other = "Feedback Requests"
+
+[metric.reporter.feedback.tasks_enqueued]
+other = "Feedback Tasks Enqueued"
+
+# Async tasks
+[metric.tasks.processed]
+other = "Tasks Processed"
+
+[metric.tasks.errors]
+other = "Task Errors"
+
+[metric.tasks.items.loaded]
+other = "Items Loaded"
+
+[metric.tasks.packets.extracted]
+other = "Packets Extracted"
+
+# TCP reassembly and protocol parsing
+[metric.tcp.packets.processed]
+other = "TCP Packets Processed"
+
+[metric.tcp.packets.out_of_order]
+other = "TCP Out-of-order Packets"
+
+[metric.tcp.packets.retransmitted]
+other = "TCP Retransmitted Packets"
+
+[metric.tcp.reassemblers.created]
+other = "TCP Reassemblers Created"
+
+[metric.tcp.reassemblers.completed]
+other = "TCP Reassemblers Completed"
+
+[metric.tcp.app.extracted]
+other = "App Messages Extracted"
+
+[metric.tcp.app.extraction_errors]
+other = "App Extraction Errors"
+
+[metric.tcp.bytes.written]
+other = "Reassembly Bytes Written"
+
+[metric.tcp.flows.discarded]
+other = "TCP Flows Discarded"
+
+[metric.tcp.h2.parse_errors]
+other = "HTTP/2 Degraded Connections"
+
+[metric.tcp.h2.streams_flushed]
+other = "HTTP/2 Streams Flushed"
+
+[metric.tcp.cleanup.flows_removed]
+other = "TCP Flows Removed"
+
+[metric.tcp.cleanup.flows_evicted]
+other = "TCP Flows Evicted"
+
+[metric.tcp.cleanup.flows_living]
+other = "TCP Flows Living"
+
+# Health probes
+[metric.zk.health.live]
+other = "Liveness"
+
+[metric.zk.health.ready]
+other = "Readiness"
+
+[metric.zk.health.startup]
+other = "Startup"
+
+[metric.zk.health.dependency.ready]
+other = "Dependency Readiness"
+
+# Config change bus
+[metric.zk.hotsync.events]
+other = "Config Change Events"
+
+[metric.zk.hotsync.reconcile.duration]
+other = "Config Reconcile Duration"
+
+[metric.zk.hotsync.lag]
+other = "Config Sync Lag"
+
+[metric.zk.hotsync.degraded]
+other = "Config Sync Degraded"
+
+# Identification L1 base metrics
+[metric.zk.identification.evaluations]
+other = "Evaluated Units"
+
+[metric.zk.identification.skips]
+other = "Skipped Units"
+
+[metric.zk.identification.findings]
+other = "Produced Findings"
+
+[metric.zk.identification.duration]
+other = "Identification Duration"
+
+[metric.zk.identification.rule_hits]
+other = "Rule Hits"
+
+[metric.zk.identification.feedback]
+other = "Identification Feedback"
+
+[metric.zk.identification.tag.rule_hit_share]
+other = "Rule Hit Share"
+
+[metric.zk.identification.tag.tags_per_record]
+other = "Tags per Record"
+
+[metric.zk.identification.risk.hit_excess_ratio]
+other = "Hit Excess Ratio"
+
+[metric.zk.identification.risk.miss_proximity]
+other = "Miss Proximity"
+
+[metric.zk.identification.risk.rule_threshold]
+other = "Rule Threshold"
+
+[metric.zk.identification.api.similarity]
+other = "API Similarity"
+
+[metric.zk.identification.api.similarity_threshold]
+other = "API Similarity Threshold"
+
+[metric.zk.identification.api.matches]
+other = "API Matches"
+
+[metric.zk.identification.api.lag]
+other = "API Snapshot Lag"
+
+[metric.zk.identification.api.snapshot_meta_count]
+other = "API Meta Count"
+
+# Metric exporter self-metrics
+[metric.zk.observability.exporter.rows]
+other = "Metric Rows Exported"
+
+[metric.zk.observability.exporter.dropped]
+other = "Metric Rows Dropped"
+
+[metric.zk.observability.exporter.errors]
+other = "Metric Export Errors"
+
+# Redis (redisotel)
+[metric.db.client.connections.create_time]
+other = "Redis Connection Create Time"
+
+[metric.db.client.connections.hits]
+other = "Redis Connection Pool Hits"
+
+[metric.db.client.connections.idle.max]
+other = "Redis Max Idle Connections"
+
+[metric.db.client.connections.idle.min]
+other = "Redis Min Idle Connections"
+
+[metric.db.client.connections.max]
+other = "Redis Max Connections"
+
+[metric.db.client.connections.misses]
+other = "Redis Connection Pool Misses"
+
+[metric.db.client.connections.timeouts]
+other = "Redis Connection Timeouts"
+
+[metric.db.client.connections.usage]
+other = "Redis Connections In Use"
+
+[metric.db.client.connections.use_time]
+other = "Redis Connection Use Time"
+
+[metric.db.client.connections.waits]
+other = "Redis Connection Waits"
+
+[metric.db.client.connections.waits_duration]
+other = "Redis Connection Wait Duration"
+
+# Go SQL connection pool (otelgorm)
+[metric.go.sql.connections_closed_max_idle]
+other = "Connections Closed (Max Idle)"
+
+[metric.go.sql.connections_closed_max_idle_time]
+other = "Connections Closed (Max Idle Time)"
+
+[metric.go.sql.connections_closed_max_lifetime]
+other = "Connections Closed (Max Lifetime)"
+
+[metric.go.sql.connections_idle]
+other = "Idle Connections"
+
+[metric.go.sql.connections_in_use]
+other = "Connections In Use"
+
+[metric.go.sql.connections_max_open]
+other = "Max Open Connections"
+
+[metric.go.sql.connections_open]
+other = "Open Connections"
+
+[metric.go.sql.connections_wait_count]
+other = "Connection Wait Count"
+
+[metric.go.sql.connections_wait_duration]
+other = "Connection Wait Duration"
+
+# HTTP server (otelgin)
+[metric.http.server.request.body.size]
+other = "HTTP Request Body Size"
+
+[metric.http.server.request.duration]
+other = "HTTP Request Duration"
+
+[metric.http.server.response.body.size]
+other = "HTTP Response Body Size"
+
+# gRPC client (otelgrpc)
+[metric.rpc.client.call.duration]
+other = "gRPC Call Duration"
+
+# Metric type display names (metricType.<type>)
+[metricType.counter]
+other = "Counter"
+
+[metricType.gauge]
+other = "Gauge"
+
+[metricType.histogram]
+other = "Histogram"
+
+# Identification metric registry: display names (metricSpec.<key>.title) and definitions
+# (metricSpec.<key>.definition). The single source of metric keys, units and formulas is
+# internal/domain/metrics/registry.go; only copy is maintained here. Every registered metric
+# must carry both messages in every supported language, enforced by a guard test.
+
+# Shared L1 instruments (applies to the tag, risk and API domains)
+[metricSpec.zk.identification.evaluations.title]
+other = "Identification Evaluations"
+
+[metricSpec.zk.identification.evaluations.definition]
+other = "Evaluated units: units that completed one identification evaluation, split into hit, miss and error"
+
+[metricSpec.zk.identification.skips.title]
+other = "Skipped Evaluations"
+
+[metricSpec.zk.identification.skips.definition]
+other = "Units whose identification was skipped because preconditions were not met, split by skip reason"
+
+[metricSpec.zk.identification.findings.title]
+other = "Identification Findings"
+
+[metricSpec.zk.identification.findings.definition]
+other = "Findings produced per evaluation: tags in the tag domain, events in the risk domain, and hits in the API domain"
+
+[metricSpec.zk.identification.duration.title]
+other = "Identification Duration"
+
+[metricSpec.zk.identification.duration.definition]
+other = "Per-unit identification duration in seconds, recorded as a histogram so percentiles can be interpolated from its buckets"
+
+[metricSpec.zk.identification.rule_hits.title]
+other = "Rule Hits"
+
+[metricSpec.zk.identification.rule_hits.definition]
+other = "Rule-level hit count: every hit unit adds one to each rule it produced"
+
+[metricSpec.zk.identification.feedback.title]
+other = "Identification Feedback"
+
+[metricSpec.zk.identification.feedback.definition]
+other = "Review verdicts, manual or automatic, counted per feedback record and split into correct and wrong"
+
+# Tag domain L1 instruments
+[metricSpec.zk.identification.tag.rule_hit_share.title]
+other = "Tag Rule Hit Share"
+
+[metricSpec.zk.identification.tag.rule_hit_share.definition]
+other = "For one record, hit rules divided by the enabled rules that took part in evaluation; measures how broadly tag rules fire"
+
+[metricSpec.zk.identification.tag.tags_per_record.title]
+other = "Tags per Record"
+
+[metricSpec.zk.identification.tag.tags_per_record.definition]
+other = "Distribution of the number of tags finally produced for a single traffic record (len(tags))"
+
+# Risk domain L1 instruments
+[metricSpec.zk.identification.risk.hit_excess_ratio.title]
+other = "Risk Hit Excess Ratio"
+
+[metricSpec.zk.identification.risk.hit_excess_ratio.definition]
+other = "How far a risk rule's actual value exceeds its threshold: actual minus threshold, divided by threshold"
+
+[metricSpec.zk.identification.risk.miss_proximity.title]
+other = "Risk Miss Proximity"
+
+[metricSpec.zk.identification.risk.miss_proximity.definition]
+other = "Ratio of the actual value to the threshold for a rule that did not fire; closer to one means closer to firing"
+
+[metricSpec.zk.identification.risk.rule_threshold.title]
+other = "Risk Rule Threshold"
+
+[metricSpec.zk.identification.risk.rule_threshold.definition]
+other = "Current decision threshold in effect for the risk rule"
+
+# API domain L1 instruments
+[metricSpec.zk.identification.api.similarity.title]
+other = "API Template Similarity"
+
+[metricSpec.zk.identification.api.similarity.definition]
+other = "Similarity between matched records and their path template, used to judge template matching quality"
+
+[metricSpec.zk.identification.api.similarity_threshold.title]
+other = "API Similarity Threshold"
+
+[metricSpec.zk.identification.api.similarity_threshold.definition]
+other = "Similarity threshold currently in effect for the API matcher"
+
+[metricSpec.zk.identification.api.matches.title]
+other = "API Matches"
+
+[metricSpec.zk.identification.api.matches.definition]
+other = "Match count split by API identifier (zk.api.id)"
+
+[metricSpec.zk.identification.api.lag.title]
+other = "API Snapshot Lag"
+
+[metricSpec.zk.identification.api.lag.definition]
+other = "Difference between the current hourly batch and the snapshot batch used for identification; measures snapshot freshness"
+
+[metricSpec.zk.identification.api.snapshot_meta_count.title]
+other = "API Metadata Coverage"
+
+[metricSpec.zk.identification.api.snapshot_meta_count.definition]
+other = "Number of API metadata entries covered by this batch snapshot; the denominator of API active coverage"
+
+# Shared L2 trends (same semantics across the three domains)
+[metricSpec.zk.identification.trend.hit_rate.title]
+other = "Hit Rate"
+
+[metricSpec.zk.identification.trend.hit_rate.definition]
+other = "Hit units divided by evaluated units"
+
+[metricSpec.zk.identification.trend.error_rate.title]
+other = "Error Rate"
+
+[metricSpec.zk.identification.trend.error_rate.definition]
+other = "Units that failed during identification divided by evaluated units"
+
+[metricSpec.zk.identification.trend.duration_ms.title]
+other = "Identification Duration (ms)"
+
+[metricSpec.zk.identification.trend.duration_ms.definition]
+other = "Duration percentiles interpolated from the L1 duration buckets; buckets are recorded in seconds and reported here in milliseconds"
+
+[metricSpec.zk.identification.trend.data_completeness.title]
+other = "Data Completeness"
+
+[metricSpec.zk.identification.trend.data_completeness.definition]
+other = "Hours with data divided by hours that should have been evaluated; shows how trustworthy the trend itself is"
+
+[metricSpec.zk.identification.trend.feedback_volume.title]
+other = "Feedback Volume"
+
+[metricSpec.zk.identification.trend.feedback_volume.definition]
+other = "Correct plus wrong feedback; the denominator of the feedback ratios"
+
+[metricSpec.zk.identification.trend.feedback_to_hit.title]
+other = "Feedback per Hit"
+
+[metricSpec.zk.identification.trend.feedback_to_hit.definition]
+other = "Feedback volume divided by hit units; how many reviews each hit attracts"
+
+[metricSpec.zk.identification.trend.feedback_agreement.title]
+other = "Feedback Agreement"
+
+[metricSpec.zk.identification.trend.feedback_agreement.definition]
+other = "Correct feedback divided by total feedback, reported with a Wilson interval so sample size differences stay visible"
+
+# Tag domain L2 trends
+[metricSpec.zk.identification.trend.tag_rule_hit_share.title]
+other = "Tag Rule Hit Share (Trend)"
+
+[metricSpec.zk.identification.trend.tag_rule_hit_share.definition]
+other = "Per-record hit share, taking the percentile inside each model and then the median across models"
+
+[metricSpec.zk.identification.trend.tag_tags_per_record.title]
+other = "Tags per Record (Trend)"
+
+[metricSpec.zk.identification.trend.tag_tags_per_record.definition]
+other = "Per-record tag counts, taking the percentile inside each model and then the median across models"
+
+[metricSpec.zk.identification.trend.tag_rule_finding_hhi.title]
+other = "Tag Rule Concentration"
+
+[metricSpec.zk.identification.trend.tag_rule_finding_hhi.definition]
+other = "Sum of squared rule output shares; a larger value means output concentrates on fewer rules"
+
+[metricSpec.zk.identification.trend.tag_top1_rule_share.title]
+other = "Tag Top Rule Share"
+
+[metricSpec.zk.identification.trend.tag_top1_rule_share.definition]
+other = "Output of the busiest rule divided by the total output of all rules"
+
+[metricSpec.zk.identification.trend.tag_rule_active_rate.title]
+other = "Tag Rule Active Rate"
+
+[metricSpec.zk.identification.trend.tag_rule_active_rate.definition]
+other = "Enabled tag rules with output in the window divided by all enabled tag rules"
+
+[metricSpec.zk.identification.trend.tag_silent_rule_count.title]
+other = "Silent Tag Rules"
+
+[metricSpec.zk.identification.trend.tag_silent_rule_count.definition]
+other = "Enabled tag rules with no output at all in the window, that is all enabled rules minus active rules"
+
+# Risk domain L2 trends
+[metricSpec.zk.identification.trend.risk_condition_hit_rate.title]
+other = "Risk Condition Hit Rate"
+
+[metricSpec.zk.identification.trend.risk_condition_hit_rate.definition]
+other = "Units that hit the condition divided by evaluated units"
+
+[metricSpec.zk.identification.trend.risk_hit_excess_ratio.title]
+other = "Risk Hit Excess Ratio (Trend)"
+
+[metricSpec.zk.identification.trend.risk_hit_excess_ratio.definition]
+other = "Percentile of the excess ratio inside each rule, then the median across rules"
+
+[metricSpec.zk.identification.trend.risk_miss_proximity.title]
+other = "Risk Miss Proximity (Trend)"
+
+[metricSpec.zk.identification.trend.risk_miss_proximity.definition]
+other = "Percentile of miss proximity inside each rule, then the median across rules"
+
+[metricSpec.zk.identification.trend.risk_events_per_hit_condition.title]
+other = "Risk Events per Hit Condition"
+
+[metricSpec.zk.identification.trend.risk_events_per_hit_condition.definition]
+other = "Events produced divided by hit conditions; the average number of events one hit yields"
+
+[metricSpec.zk.identification.trend.risk_rule_finding_hhi.title]
+other = "Risk Rule Concentration"
+
+[metricSpec.zk.identification.trend.risk_rule_finding_hhi.definition]
+other = "Sum of squared risk rule output shares; a larger value means output concentrates on fewer rules"
+
+[metricSpec.zk.identification.trend.risk_top1_rule_share.title]
+other = "Risk Top Rule Share"
+
+[metricSpec.zk.identification.trend.risk_top1_rule_share.definition]
+other = "Output of the busiest risk rule divided by the total output of all risk rules"
+
+[metricSpec.zk.identification.trend.risk_rule_active_rate.title]
+other = "Risk Rule Active Rate"
+
+[metricSpec.zk.identification.trend.risk_rule_active_rate.definition]
+other = "Enabled risk rules with output in the window divided by all enabled risk rules"
+
+[metricSpec.zk.identification.trend.risk_silent_rule_count.title]
+other = "Silent Risk Rules"
+
+[metricSpec.zk.identification.trend.risk_silent_rule_count.definition]
+other = "Enabled risk rules with no output at all in the window, that is all enabled rules minus active rules"
+
+[metricSpec.zk.identification.trend.risk_skip_rate.title]
+other = "Risk Skip Rate"
+
+[metricSpec.zk.identification.trend.risk_skip_rate.definition]
+other = "Skips divided by the sum of evaluated units and skips"
+
+# API domain L2 trends
+[metricSpec.zk.identification.trend.api_hit_rate.title]
+other = "API Hit Rate"
+
+[metricSpec.zk.identification.trend.api_hit_rate.definition]
+other = "Matched records divided by evaluated records"
+
+[metricSpec.zk.identification.trend.api_miss_rate.title]
+other = "API Miss Rate"
+
+[metricSpec.zk.identification.trend.api_miss_rate.definition]
+other = "Unmatched records divided by evaluated records"
+
+[metricSpec.zk.identification.trend.api_similarity.title]
+other = "API Similarity (Trend)"
+
+[metricSpec.zk.identification.trend.api_similarity.definition]
+other = "Matched-record similarity, taking the percentile inside each protocol and then the median across protocols"
+
+[metricSpec.zk.identification.trend.api_active_rate.title]
+other = "API Active Coverage"
+
+[metricSpec.zk.identification.trend.api_active_rate.definition]
+other = "APIs matched at least once in the window divided by the API metadata entries covered by the snapshot"
+
+[metricSpec.zk.identification.trend.api_lag_avg.title]
+other = "API Lag Average"
+
+[metricSpec.zk.identification.trend.api_lag_avg.definition]
+other = "Mean of the per-batch snapshot lag values"
+
+[metricSpec.zk.identification.trend.api_lag_max.title]
+other = "API Lag Maximum"
+
+[metricSpec.zk.identification.trend.api_lag_max.definition]
+other = "Maximum of the per-batch snapshot lag values, used to spot stale snapshots"
+
+[metricSpec.zk.identification.trend.api_skip_rate_by_reason.title]
+other = "API Skip Rate by Reason"
+
+[metricSpec.zk.identification.trend.api_skip_rate_by_reason.definition]
+other = "Skips of one reason divided by the sum of evaluated records and skips"
+
+[metricSpec.zk.identification.judge.tag_correct_score.title]
+other = "Tag Correctness Score"
+
+[metricSpec.zk.identification.judge.tag_correct_score.definition]
+other = "Average correctness score of sampled hit tags, counting only samples with a definite verdict"
+
+[metricSpec.zk.identification.judge.tag_rule_intent_score.title]
+other = "Tag Rule Intent Score"
+
+[metricSpec.zk.identification.judge.tag_rule_intent_score.definition]
+other = "Average score of sampled tag rules whose intent matches their implementation, counting only samples with a definite verdict"
+
+[metricSpec.zk.identification.judge.tag_conflict_rate.title]
+other = "Tag Conflict Rate"
+
+[metricSpec.zk.identification.judge.tag_conflict_rate.definition]
+other = "Sampled tag pairs judged conflicting divided by tag pairs with a definite verdict"
+
+[metricSpec.zk.identification.judge.tag_miss_candidate_rate.title]
+other = "Tag Miss Candidate Rate"
+
+[metricSpec.zk.identification.judge.tag_miss_candidate_rate.definition]
+other = "Sampled unlabeled records judged should-hit divided by unlabeled records with a definite verdict"
+
+[metricSpec.zk.identification.judge.risk_event_correct_score.title]
+other = "Risk Event Correctness Score"
+
+[metricSpec.zk.identification.judge.risk_event_correct_score.definition]
+other = "Average correctness score of sampled tag events, counting only samples with a definite verdict"
+
+[metricSpec.zk.identification.judge.risk_threshold_fit_score.title]
+other = "Risk Threshold Fit Score"
+
+[metricSpec.zk.identification.judge.risk_threshold_fit_score.definition]
+other = "Average score of sampled tag events whose rule thresholds are judged reasonable, counting only samples with a definite verdict"
+
+[metricSpec.zk.identification.judge.risk_miss_candidate_rate.title]
+other = "Risk Miss Candidate Rate"
+
+[metricSpec.zk.identification.judge.risk_miss_candidate_rate.definition]
+other = "Sampled near-threshold conditions judged should-hit divided by conditions with a definite verdict"
+
+[metricSpec.zk.identification.judge.api_assignment_score.title]
+other = "API Assignment Score"
+
+[metricSpec.zk.identification.judge.api_assignment_score.definition]
+other = "Average correctness score of sampled API assignments, counting only samples with a definite verdict"
+
+[metricSpec.zk.identification.judge.api_meta_quality_score.title]
+other = "API Meta Quality Score"
+
+[metricSpec.zk.identification.judge.api_meta_quality_score.definition]
+other = "Average quality score of sampled API metadata, counting only samples with a definite verdict"
+
+[metricSpec.zk.identification.judge.api_template_overfit_rate.title]
+other = "API Template Overfit Rate"
+
+[metricSpec.zk.identification.judge.api_template_overfit_rate.definition]
+other = "Sampled API metadata judged overfit divided by metadata with a definite verdict"
+
+[metricSpec.zk.identification.judge.api_miss_candidate_rate.title]
+other = "API Miss Candidate Rate"
+
+[metricSpec.zk.identification.judge.api_miss_candidate_rate.definition]
+other = "Sampled unassigned records judged should-hit divided by unassigned records with a definite verdict"
+
+[enum.identificationMetricLayer.base]
+other = "Base layer"
+
+[enum.identificationMetricLayer.trend]
+other = "Trend layer"
+
+[enum.identificationMetricLayer.qualitative]
+other = "Qualitative layer"
+
+[enum.identificationMetricRollupStatus.ok]
+other = "OK"
+
+[enum.identificationMetricRollupStatus.insufficient_data]
+other = "Insufficient data"
+
+[enum.identificationMetricRollupStatus.unavailable]
+other = "Unavailable"
+
+# Metric unit enum (enum class metricUnit, owned by internal/pkg/base)
+[enum.metricUnit.count]
+other = "count"
+
+[enum.metricUnit.item]
+other = "items"
+
+[enum.metricUnit.piece]
+other = "pieces"
+
+[enum.metricUnit.s]
+other = "s"
+
+[enum.metricUnit.ms]
+other = "ms"
+
+[enum.metricUnit.ratio]
+other = "ratio"
+
+[enum.metricUnit.batch]
+other = "batches"
+
+[enum.metricUnit.score]
+other = "points"
+
+# Metric formula variable dictionary (metricVar.<Symbol>)
+[metricVar.E]
+other = "evaluated units"
+
+[metricVar.H]
+other = "hit units"
+
+[metricVar.M]
+other = "missed units"
+
+[metricVar.X]
+other = "error units"
+
+[metricVar.K]
+other = "skipped units"
+
+[metricVar.F]
+other = "produced findings"
+
+[metricVar.FC]
+other = "correct feedback count"
+
+[metricVar.FW]
+other = "wrong feedback count"
+
+[metricVar.Wv]
+other = "minutes with data"
+
+[metricVar.Wm]
+other = "window minutes"
+
+[metricVar.A]
+other = "active rules"
+
+[metricVar.P]
+other = "enabled rules"
+
+[metricVar.RuleHits]
+other = "rule hit count"
+
+[metricVar.RuleHits_i]
+other = "hit count of rule i"
+
+[metricVar.MatchedRules]
+other = "matched rules"
+
+[metricVar.EnabledRules]
+other = "enabled rules participating in evaluation"
+
+[metricVar.Tags]
+other = "tags per record"
+
+[metricVar.TagsPerRecord]
+other = "tags per record"
+
+[metricVar.RuleHitShare]
+other = "rule hit share per record"
+
+[metricVar.Actual]
+other = "actual hit count"
+
+[metricVar.Threshold]
+other = "rule threshold"
+
+[metricVar.CurrentBatch]
+other = "current hourly batch"
+
+[metricVar.SnapshotBatch]
+other = "snapshot batch"
+
+[metricVar.Similarity]
+other = "path template similarity"
+
+[metricVar.Matches]
+other = "API match count"
+
+[metricVar.SnapshotMetas]
+other = "API meta count in snapshot"
+
+[metricVar.Duration]
+other = "evaluation duration"
+
+[metricVar.Lag]
+other = "snapshot batch lag"
+
+[metricVar.ActiveAPIs]
+other = "APIs with hits"
+
+[metricVar.HitExcessRatio]
+other = "hit excess ratio"
+
+[metricVar.MissProximity]
+other = "miss proximity"
+
+[metricVar.Score]
+other = "model quality score of one sample"
+
+[metricVar.Judged]
+other = "samples with a definite verdict"
+
+[metricVar.ShouldHit]
+other = "samples judged should-hit"
+
+[metricVar.Conflicts]
+other = "tag pairs judged conflicting"
+
+[metricVar.Overfit]
+other = "metadata items judged overfit"
+
+[metricVar.Sigma]
+other = "sum"
+
+[metricVar.avg]
+other = "average"
+
+[metricVar.max]
+other = "maximum"
+
+[metricVar.quantile]
+other = "quantile"
+
+[metricVar.median_by_model]
+other = "median across models"
+
+[metricVar.median_by_rule]
+other = "median across rules"
+
+[metricVar.median_by_protocol]
+other = "median across protocols"
+
+[metricVar.sq]
+other = "square"
+
+# Identification metric key enum (enum class identificationMetricKey)
+[enum.identificationMetricKey.zk.identification.evaluations]
+other = "Identification Evaluations"
+
+[enum.identificationMetricKey.zk.identification.skips]
+other = "Skipped Evaluations"
+
+[enum.identificationMetricKey.zk.identification.findings]
+other = "Identification Findings"
+
+[enum.identificationMetricKey.zk.identification.duration]
+other = "Identification Duration"
+
+[enum.identificationMetricKey.zk.identification.rule_hits]
+other = "Rule Hits"
+
+[enum.identificationMetricKey.zk.identification.feedback]
+other = "Identification Feedback"
+
+[enum.identificationMetricKey.zk.identification.tag.rule_hit_share]
+other = "Tag Rule Hit Share"
+
+[enum.identificationMetricKey.zk.identification.tag.tags_per_record]
+other = "Tags per Record"
+
+[enum.identificationMetricKey.zk.identification.risk.hit_excess_ratio]
+other = "Risk Hit Excess Ratio"
+
+[enum.identificationMetricKey.zk.identification.risk.miss_proximity]
+other = "Risk Miss Proximity"
+
+[enum.identificationMetricKey.zk.identification.risk.rule_threshold]
+other = "Risk Rule Threshold"
+
+[enum.identificationMetricKey.zk.identification.api.similarity]
+other = "API Template Similarity"
+
+[enum.identificationMetricKey.zk.identification.api.similarity_threshold]
+other = "API Similarity Threshold"
+
+[enum.identificationMetricKey.zk.identification.api.matches]
+other = "API Matches"
+
+[enum.identificationMetricKey.zk.identification.api.lag]
+other = "API Snapshot Lag"
+
+[enum.identificationMetricKey.zk.identification.api.snapshot_meta_count]
+other = "API Metadata Coverage"
+
+[enum.identificationMetricKey.zk.identification.trend.hit_rate]
+other = "Hit Rate"
+
+[enum.identificationMetricKey.zk.identification.trend.error_rate]
+other = "Error Rate"
+
+[enum.identificationMetricKey.zk.identification.trend.duration_ms]
+other = "Identification Duration (ms)"
+
+[enum.identificationMetricKey.zk.identification.trend.data_completeness]
+other = "Data Completeness"
+
+[enum.identificationMetricKey.zk.identification.trend.feedback_volume]
+other = "Feedback Volume"
+
+[enum.identificationMetricKey.zk.identification.trend.feedback_to_hit]
+other = "Feedback per Hit"
+
+[enum.identificationMetricKey.zk.identification.trend.feedback_agreement]
+other = "Feedback Agreement"
+
+[enum.identificationMetricKey.zk.identification.trend.tag_rule_hit_share]
+other = "Tag Rule Hit Share (Trend)"
+
+[enum.identificationMetricKey.zk.identification.trend.tag_tags_per_record]
+other = "Tags per Record (Trend)"
+
+[enum.identificationMetricKey.zk.identification.trend.tag_rule_finding_hhi]
+other = "Tag Rule Concentration"
+
+[enum.identificationMetricKey.zk.identification.trend.tag_top1_rule_share]
+other = "Tag Top Rule Share"
+
+[enum.identificationMetricKey.zk.identification.trend.tag_rule_active_rate]
+other = "Tag Rule Active Rate"
+
+[enum.identificationMetricKey.zk.identification.trend.tag_silent_rule_count]
+other = "Silent Tag Rules"
+
+[enum.identificationMetricKey.zk.identification.trend.risk_condition_hit_rate]
+other = "Risk Condition Hit Rate"
+
+[enum.identificationMetricKey.zk.identification.trend.risk_hit_excess_ratio]
+other = "Risk Hit Excess Ratio (Trend)"
+
+[enum.identificationMetricKey.zk.identification.trend.risk_miss_proximity]
+other = "Risk Miss Proximity (Trend)"
+
+[enum.identificationMetricKey.zk.identification.trend.risk_events_per_hit_condition]
+other = "Risk Events per Hit Condition"
+
+[enum.identificationMetricKey.zk.identification.trend.risk_rule_finding_hhi]
+other = "Risk Rule Concentration"
+
+[enum.identificationMetricKey.zk.identification.trend.risk_top1_rule_share]
+other = "Risk Top Rule Share"
+
+[enum.identificationMetricKey.zk.identification.trend.risk_rule_active_rate]
+other = "Risk Rule Active Rate"
+
+[enum.identificationMetricKey.zk.identification.trend.risk_silent_rule_count]
+other = "Silent Risk Rules"
+
+[enum.identificationMetricKey.zk.identification.trend.risk_skip_rate]
+other = "Risk Skip Rate"
+
+[enum.identificationMetricKey.zk.identification.trend.api_hit_rate]
+other = "API Hit Rate"
+
+[enum.identificationMetricKey.zk.identification.trend.api_miss_rate]
+other = "API Miss Rate"
+
+[enum.identificationMetricKey.zk.identification.trend.api_similarity]
+other = "API Similarity (Trend)"
+
+[enum.identificationMetricKey.zk.identification.trend.api_active_rate]
+other = "API Active Coverage"
+
+[enum.identificationMetricKey.zk.identification.trend.api_lag_avg]
+other = "API Lag Average"
+
+[enum.identificationMetricKey.zk.identification.trend.api_lag_max]
+other = "API Lag Maximum"
+
+[enum.identificationMetricKey.zk.identification.trend.api_skip_rate_by_reason]
+other = "API Skip Rate by Reason"
+
+[enum.identificationMetricKey.zk.identification.judge.tag_correct_score]
+other = "Tag Correctness Score"
+
+[enum.identificationMetricKey.zk.identification.judge.tag_rule_intent_score]
+other = "Tag Rule Intent Score"
+
+[enum.identificationMetricKey.zk.identification.judge.tag_conflict_rate]
+other = "Tag Conflict Rate"
+
+[enum.identificationMetricKey.zk.identification.judge.tag_miss_candidate_rate]
+other = "Tag Miss Candidate Rate"
+
+[enum.identificationMetricKey.zk.identification.judge.risk_event_correct_score]
+other = "Risk Event Correctness Score"
+
+[enum.identificationMetricKey.zk.identification.judge.risk_threshold_fit_score]
+other = "Risk Threshold Fit Score"
+
+[enum.identificationMetricKey.zk.identification.judge.risk_miss_candidate_rate]
+other = "Risk Miss Candidate Rate"
+
+[enum.identificationMetricKey.zk.identification.judge.api_assignment_score]
+other = "API Assignment Score"
+
+[enum.identificationMetricKey.zk.identification.judge.api_meta_quality_score]
+other = "API Meta Quality Score"
+
+[enum.identificationMetricKey.zk.identification.judge.api_template_overfit_rate]
+other = "API Template Overfit Rate"
+
+[enum.identificationMetricKey.zk.identification.judge.api_miss_candidate_rate]
+other = "API Miss Candidate Rate"
+

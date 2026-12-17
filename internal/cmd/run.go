@@ -7,13 +7,17 @@ import (
 	"github.com/pterm/pterm"
 	"github.com/samber/do/v2"
 	"github.com/spf13/cobra"
-	"zhongkuisec.com/zhongkui/internal/manager"
+	"zhongkuisec.com/zhongkui/internal/adapter/grpc"
+	"zhongkuisec.com/zhongkui/internal/adapter/http"
+	managerconfig "zhongkuisec.com/zhongkui/internal/adapter/http/config"
+	"zhongkuisec.com/zhongkui/internal/adapter/worker"
+	"zhongkuisec.com/zhongkui/internal/adapter/worker/handlerdeps"
+	"zhongkuisec.com/zhongkui/internal/app/provider"
+	"zhongkuisec.com/zhongkui/internal/domain/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/runtime"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
-	"zhongkuisec.com/zhongkui/internal/provider"
-	"zhongkuisec.com/zhongkui/internal/reporter"
-	"zhongkuisec.com/zhongkui/internal/worker"
+	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 )
 
 // startHealth 在独立 goroutine 中启动健康探针服务，与主服务主体并发运行。
@@ -64,7 +68,12 @@ var webCmd = &cobra.Command{
 			pterm.Error.Println(err.Error())
 			return
 		}
-		if err := manager.RouteRegister(ctx, i); err != nil {
+		deps, err := newManagerDeps(i, aiRuntime)
+		if err != nil {
+			pterm.Error.Println(err.Error())
+			return
+		}
+		if err := manager.RouteRegister(ctx, deps); err != nil {
 			pterm.Error.Println(err.Error())
 			return
 		}
@@ -82,7 +91,7 @@ var webCmd = &cobra.Command{
 				pterm.Error.Println(err.Error())
 			}
 		}()
-		if err := manager.RunHttpService(ctx, i); err != nil {
+		if err := manager.RunHttpService(ctx, deps); err != nil {
 			pterm.Error.Println(err.Error())
 			return
 		}
@@ -96,7 +105,12 @@ var grpcCmd = &cobra.Command{
 		ctx, i := cmdToolBox(cmd)
 		_ = provider.MustInvokeKeyDerivation(i)
 		startHealth(ctx, i, provider.HealthServiceNameGrpc)
-		srv, err := reporter.NewReportService(i)
+		deps, err := newReporterDeps(i)
+		if err != nil {
+			pterm.Error.Println(err.Error())
+			return
+		}
+		srv, err := reporter.NewReportService(deps)
 		if err != nil {
 			pterm.Error.Println(err.Error())
 			return
@@ -113,7 +127,6 @@ var workerCmd = &cobra.Command{
 	Short: "cmd.run.worker.short",
 	Run: func(cmd *cobra.Command, args []string) {
 		ctx, i := cmdToolBox(cmd)
-		worker.Registry(ctx, i)
 		// worker 进程不注册 HTTP 路由，必须离线装配同一份能力目录并注入 AI 运行时，
 		// 否则后台周期报告经 api_invoke 调用接口时白名单为空，全部能力调用被拒。
 		aiRuntime, err := provider.InvokeAi(ctx, i)
@@ -121,6 +134,7 @@ var workerCmd = &cobra.Command{
 			pterm.Error.Println(err.Error())
 			return
 		}
+		worker.Registry(ctx, newHandlerDeps(i, aiRuntime))
 		aiRuntime.SetCapabilities(manager.CollectCapabilities())
 		server, err := provider.InvokePipelineServer(i)
 		if err != nil {
@@ -221,4 +235,81 @@ var captureCmd = &cobra.Command{
 func init() {
 	captureCmd.Flags().Bool("stats-print", false, "flag.run.capture.stats-print")
 	captureCmd.Flags().Duration("stats-interval", 5*time.Second, "flag.run.capture.stats-interval")
+}
+
+// newManagerDeps 从注入器解析 HTTP 适配器所需的显式依赖。
+// 配置在此一次性提取并校验，路由注册与 HTTP 服务启动共用同一份实例。
+func newManagerDeps(i do.Injector, aiRuntime *ai.Runtime) (manager.Deps, error) {
+	viper := provider.MustInvokeViper(i)
+	cfg, err := managerconfig.ExtractConfig(viper, validator.Validate)
+	if err != nil {
+		return manager.Deps{}, err
+	}
+	return manager.Deps{
+		Viper:             viper,
+		KeyDerivation:     provider.MustInvokeKeyDerivation(i),
+		Etcd:              provider.MustInvokeEtcdClient(i),
+		HotSync:           provider.MustInvokeHotSync(i),
+		CoreDB:            provider.MustInvokeCoreDatabase(i),
+		RawDB:             provider.MustInvokeRawDatabase(i),
+		S3:                provider.MustInvokeS3(i),
+		ObjectCache:       provider.MustInvokeObjectCache(i),
+		HealthManager:     provider.MustInvokeHealthManager(i),
+		SQLiteVTabPools:   provider.MustInvokeSQLiteVTabPools(i),
+		Engine:            provider.MustInvokeGin(i),
+		PipelineInspector: provider.MustInvokePipelineInspector(i),
+		PipelineClient:    provider.MustInvokePipelineClient(i),
+		ApiLogger:         provider.MustInvokeApiLogger(i),
+		Rbac:              provider.MustInvokeRbac(i),
+		TagEngine:         provider.MustInvokeTagEngine(i),
+		FeatureRegistry:   provider.MustInvokeFeatureRegistry(i),
+		MessagePool:       provider.MustInvokeMessagePool(i),
+		AiRuntime:         aiRuntime,
+		CacheRedis:        provider.MustInvokeCacheRedis(i),
+		AccessKeyPool:     provider.MustInvokeAccessKeyPool(i),
+		Config:            cfg,
+	}, nil
+}
+
+// newHandlerDeps 从注入器解析 worker 处理器所需的显式依赖。
+func newHandlerDeps(i do.Injector, aiRuntime *ai.Runtime) *handlerdeps.Deps {
+	return &handlerdeps.Deps{
+		CoreDB:         provider.MustInvokeCoreDatabase(i),
+		RawDB:          provider.MustInvokeRawDatabase(i),
+		DatabaseLogger: provider.MustInvokeDatabaseLogger(i),
+		PipelineLogger: provider.MustInvokePipelineLogger(i),
+		Viper:          provider.MustInvokeViper(i),
+		PipelineClient: provider.MustInvokePipelineClient(i),
+		MessagePool:    provider.MustInvokeMessagePool(i),
+		MailSender:     provider.MustInvokeMailSender(i),
+		Ai:             aiRuntime,
+		ObjectCache:    provider.MustInvokeObjectCache(i),
+		S3:             provider.MustInvokeS3(i),
+		AccessKeyPool:  provider.MustInvokeAccessKeyPool(i),
+		HotSync:        provider.MustInvokeHotSync(i),
+		ReportEndpoint: provider.MustInvokeReportEndpoint(i),
+		TagEngine:      provider.MustInvokeTagEngine(i),
+		ApiRecognizer:  provider.MustInvokeApiRecognizer(i),
+		ApiLearner:     provider.MustInvokeApiLearner(i),
+		Etcd:           provider.MustInvokeEtcdClient(i),
+	}
+}
+
+// newReporterDeps 从注入器解析上报 gRPC 服务所需的显式依赖。
+// Reporter 服务端配置在此提取并校验，失败时由调用方打印并退出。
+func newReporterDeps(i do.Injector) (reporter.Deps, error) {
+	cfg, err := reporter.ExtractConfig(provider.MustInvokeViper(i), validator.Validate)
+	if err != nil {
+		return reporter.Deps{}, err
+	}
+	return reporter.Deps{
+		Etcd:           provider.MustInvokeEtcdClient(i),
+		PipelineClient: provider.MustInvokePipelineClient(i),
+		GrpcLogger:     provider.MustInvokeGrpcLogger(i),
+		GrpcServer:     provider.MustInvokeReporterGrpcServer(i),
+		Config:         cfg,
+		CoreDB:         provider.MustInvokeCoreDatabase(i),
+		Rbac:           provider.MustInvokeRbac(i),
+		AccessKeyPool:  provider.MustInvokeAccessKeyPool(i),
+	}, nil
 }

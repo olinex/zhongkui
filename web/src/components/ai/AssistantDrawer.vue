@@ -2054,7 +2054,7 @@ const scrollToBlock = (dir: -1 | 1): void => {
   const clamped = Math.min(els.length - 1, Math.max(0, target));
   const offset = els[clamped].getBoundingClientRect().top - top;
   // 逐块跳读用瞬时滚动：容器开着 scroll-behavior: smooth，但平滑滚动在内容区被移出视口（抽屉
-  // 开合过渡）或与流式贴底交替时会整段被浏览器丢弃，表现为点了箭头却不动；此处临时改回 auto
+  // 开合过渡）或与流式贴底交替时会整段被浏览器丢弃，表现为点了箭头却不动；此处临时切换为 auto
   const prev = scroller.style.scrollBehavior;
   scroller.style.scrollBehavior = "auto";
   scroller.scrollTop = Math.max(0, scroller.scrollTop + offset - BLOCK_SCROLL_GAP);

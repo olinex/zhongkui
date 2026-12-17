@@ -4,25 +4,25 @@
 
 ## Index
 
-- [Constants](<#constants>)
-- [func IsPlaceholderType\(typ string\) bool](<#IsPlaceholderType>)
-- [func PlaceholderTypes\(\) \[\]string](<#PlaceholderTypes>)
-- [func RegisterChannel\(typ string, factory Factory, channel, target reflect.Type\)](<#RegisterChannel>)
+- [func IsPlaceholderType\(typ ChannelType\) bool](<#IsPlaceholderType>)
+- [func RegisterChannel\(typ ChannelType, factory Factory, channel, target reflect.Type\)](<#RegisterChannel>)
 - [func RenderTemplateString\(text string, params map\[string\]any\) \(string, error\)](<#RenderTemplateString>)
 - [func RenderTemplateWithFuncs\(text string, params map\[string\]any, funcs template.FuncMap\) \(string, error\)](<#RenderTemplateWithFuncs>)
 - [func SetWebhookHTTPClient\(client \*http.Client\)](<#SetWebhookHTTPClient>)
-- [func Types\(\) \[\]string](<#Types>)
 - [type Channel](<#Channel>)
-  - [func New\(typ string, config json.RawMessage\) \(Channel, error\)](<#New>)
+  - [func New\(typ ChannelType, config json.RawMessage\) \(Channel, error\)](<#New>)
+- [type ChannelType](<#ChannelType>)
+  - [func PlaceholderTypes\(\) \[\]ChannelType](<#PlaceholderTypes>)
+  - [func Types\(\) \[\]ChannelType](<#Types>)
 - [type EmailChannelConfig](<#EmailChannelConfig>)
 - [type EmailTarget](<#EmailTarget>)
 - [type Factory](<#Factory>)
 - [type FormStructs](<#FormStructs>)
-  - [func FormStructsFor\(typ string\) \(FormStructs, bool\)](<#FormStructsFor>)
+  - [func FormStructsFor\(typ ChannelType\) \(FormStructs, bool\)](<#FormStructsFor>)
 - [type Message](<#Message>)
 - [type Pool](<#Pool>)
   - [func NewPool\(\) \*Pool](<#NewPool>)
-  - [func \(p \*Pool\) Send\(ctx context.Context, typ string, config json.RawMessage, target \*Target, msg \*RenderedMessage\) \(string, error\)](<#Pool.Send>)
+  - [func \(p \*Pool\) Send\(ctx context.Context, typ ChannelType, config json.RawMessage, target \*Target, msg \*RenderedMessage\) \(string, error\)](<#Pool.Send>)
   - [func \(p \*Pool\) Shutdown\(ctx context.Context\) error](<#Pool.Shutdown>)
 - [type RenderedMessage](<#RenderedMessage>)
 - [type Result](<#Result>)
@@ -31,42 +31,20 @@
 - [type WebhookTarget](<#WebhookTarget>)
 
 
-## Constants
-
-<a name="TypeEmail"></a>渠道类型键常量，用于 notification\_channels.type 列、目标类型快照与通知记录。
-
-```go
-const (
-    // TypeEmail 邮件渠道，经 SMTP 发送
-    TypeEmail = "email"
-    // TypeWebhook Webhook 渠道，以 HTTP POST 投递
-    TypeWebhook = "webhook"
-)
-```
-
 <a name="IsPlaceholderType"></a>
 ## func [IsPlaceholderType](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/schema.go#L40>)
 
 ```go
-func IsPlaceholderType(typ string) bool
+func IsPlaceholderType(typ ChannelType) bool
 ```
 
 IsPlaceholderType 判断某渠道类型是否为「占位符」渠道。 占位符渠道的渠道级配置结构体字段数为 0（如 webhook：WebhookChannelConfig 为空对象）， 仅用于标明通知目标的类型，不承载任何渠道级参数。这类渠道作为固定数据随租户 自动种子化，前端不可创建、不可删除。
 
-<a name="PlaceholderTypes"></a>
-## func [PlaceholderTypes](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/schema.go#L47>)
-
-```go
-func PlaceholderTypes() []string
-```
-
-PlaceholderTypes 返回所有已注册的占位符渠道类型键（升序）。 用于租户创建时自动种子化占位渠道，以及迁移脚本补充既有租户缺位数据。
-
 <a name="RegisterChannel"></a>
-## func [RegisterChannel](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L115>)
+## func [RegisterChannel](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L119>)
 
 ```go
-func RegisterChannel(typ string, factory Factory, channel, target reflect.Type)
+func RegisterChannel(typ ChannelType, factory Factory, channel, target reflect.Type)
 ```
 
 RegisterChannel 注册渠道类型工厂，并同步注册其渠道级/目标级配置结构体类型供表单元信息抽取。 工厂负责依据渠道级配置构建渠道实例，各渠道在 init\(\) 中调用；外部包也可经此新增渠道类型。 channel/target 为渠道级/目标级配置结构体类型。同一类型键重复注册视为编程错误（panic）。
@@ -104,24 +82,15 @@ SetWebhookHTTPClient 替换 Webhook 投递使用的出网客户端，供装配�
 
 - client: 由配置派生的出网客户端；nil 时恢复默认
 
-<a name="Types"></a>
-## func [Types](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L130>)
-
-```go
-func Types() []string
-```
-
-Types 返回已注册的渠道类型键（升序），供管理接口枚举可选类型。
-
 <a name="Channel"></a>
-## type [Channel](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L88-L94>)
+## type [Channel](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L92-L98>)
 
 Channel 通知渠道抽象接口，所有具体渠道实现（email、webhook 及后续新增）必须实现。 渠道实例承载渠道级配置（如 SMTP 账号密码）；Send 负责将消息投递到目标， 目标级配置由 Target 携带。新增渠道只需实现本接口并在工厂注册表中注册。
 
 ```go
 type Channel interface {
     // Type 返回渠道类型键
-    Type() string
+    Type() ChannelType
     // Send 向目标投递渲染后的消息，返回渠道消息 ID（渠道不提供时为 ""）；
     // 返回非 nil 错误表示投递失败。
     Send(ctx context.Context, target *Target, msg *RenderedMessage) (messageID string, err error)
@@ -129,13 +98,51 @@ type Channel interface {
 ```
 
 <a name="New"></a>
-### func [New](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L121>)
+### func [New](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L125>)
 
 ```go
-func New(typ string, config json.RawMessage) (Channel, error)
+func New(typ ChannelType, config json.RawMessage) (Channel, error)
 ```
 
 New 依据渠道类型键与渠道级配置构建渠道实例；类型未注册时返回错误。
+
+<a name="ChannelType"></a>
+## type [ChannelType](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L29>)
+
+ChannelType 是渠道类型键的取值类型（notification\_channels.type、目标类型快照与通知记录）。 取值空间由本包渠道工厂注册表维护（见 Types），此处声明存储与参数类型。
+
+```go
+type ChannelType string
+```
+
+<a name="TypeEmail"></a>渠道类型键常量，用于 notification\_channels.type 列、目标类型快照与通知记录。
+
+```go
+const (
+    // TypeEmail 邮件渠道，经 SMTP 发送
+    TypeEmail ChannelType = "email"
+    // TypeWebhook Webhook 渠道，以 HTTP POST 投递
+    TypeWebhook ChannelType = "webhook"
+)
+```
+
+<a name="PlaceholderTypes"></a>
+### func [PlaceholderTypes](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/schema.go#L47>)
+
+```go
+func PlaceholderTypes() []ChannelType
+```
+
+PlaceholderTypes 返回所有已注册的占位符渠道类型键（升序）。 用于租户创建时自动种子化占位渠道，以及迁移脚本补充既有租户缺位数据。
+
+<a name="Types"></a>
+### func [Types](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L134>)
+
+```go
+func Types() []ChannelType
+```
+
+Types 返回已注册的渠道类型键（升序），供管理接口枚举可选类型。
 
 <a name="EmailChannelConfig"></a>
 ## type [EmailChannelConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/email.go#L58-L69>)
@@ -170,7 +177,7 @@ type EmailTarget struct {
 ```
 
 <a name="Factory"></a>
-## type [Factory](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L98>)
+## type [Factory](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L102>)
 
 Factory 渠道工厂，依据渠道级配置（JSON 原文）构建渠道实例。 配置非法（缺失必填字段、JSON 语法错误）时返回错误。
 
@@ -196,13 +203,13 @@ type FormStructs struct {
 ### func [FormStructsFor](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/schema.go#L31>)
 
 ```go
-func FormStructsFor(typ string) (FormStructs, bool)
+func FormStructsFor(typ ChannelType) (FormStructs, bool)
 ```
 
 FormStructsFor 返回某渠道类型的配置结构体类型；未注册时返回 false。
 
 <a name="Message"></a>
-## type [Message](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L43-L51>)
+## type [Message](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L47-L55>)
 
 Message 通用结构化通知消息，与事件类型解耦：由事件源构造（模板键 \+ 参数）， 在发送时由 Service 按目标语言经 locales 模板渲染为具体文本（RenderedMessage）。 Params 的键与模板占位符（如 .Key）一一对应，采用开头大写驼峰命名。
 
@@ -242,7 +249,7 @@ NewPool 创建消息渠道连接池。资源类型为 message.Channel，依据 K
 ### func \(\*Pool\) [Send](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/pool.go#L80>)
 
 ```go
-func (p *Pool) Send(ctx context.Context, typ string, config json.RawMessage, target *Target, msg *RenderedMessage) (string, error)
+func (p *Pool) Send(ctx context.Context, typ ChannelType, config json.RawMessage, target *Target, msg *RenderedMessage) (string, error)
 ```
 
 Send 经统一资源池向目标投递渲染后的消息：借出与配置匹配的渠道实例并复用底层连接， 发送完成后归还；渠道实例借出（含建连/校验）失败或发送失败均原样返回错误。 发送失败仍归还对象，由下一次借出的 testOnBorrow 校验并在底层连接失效后自动重建。
@@ -257,7 +264,7 @@ func (p *Pool) Shutdown(ctx context.Context) error
 Shutdown 关闭全部渠道资源池并销毁存活连接，实现 do.ShutdownerWithContextAndError， 进程优雅关闭时由 samber/do 驱动调用。
 
 <a name="RenderedMessage"></a>
-## type [RenderedMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L55-L62>)
+## type [RenderedMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L59-L66>)
 
 RenderedMessage 渲染完成的具体通知消息（标题 \+ 正文），由 Service 依据目标语言 渲染 Message 后传入渠道；渠道只负责投递，不关心模板与参数。
 
@@ -273,7 +280,7 @@ type RenderedMessage struct {
 ```
 
 <a name="Result"></a>
-## type [Result](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L65-L68>)
+## type [Result](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L69-L72>)
 
 Result 渠道投递结果。
 
@@ -285,7 +292,7 @@ type Result struct {
 ```
 
 <a name="Target"></a>
-## type [Target](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L76-L83>)
+## type [Target](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/message/channel.go#L80-L87>)
 
 Target 目标信息，由 Service 从 notification\_targets 行解析后传入渠道。 Config 为目标级配置（JSON 原文），其结构由渠道类型定义并自行解析， 与渠道级配置相互独立：渠道级配置承载传输凭据（如 SMTP 账号密码）， 目标级配置承载具体接收者（如收件邮箱、Webhook URL）。 Language 为目标偏好的消息语言（如 en、zh\-Hans），空字符串表示使用平台默认语言， 由 Service 在渲染消息时消费，与渠道类型无关。
 

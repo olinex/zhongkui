@@ -16,15 +16,18 @@
 - [func NewLogExporter\(ctx context.Context\) \(sdklog.Exporter, error\)](<#NewLogExporter>)
 - [func NewLogProvider\(exp sdklog.Exporter, res \*sdkresource.Resource\) \*sdklog.LoggerProvider](<#NewLogProvider>)
 - [func NewMeterExporter\(ctx context.Context\) \(sdkmetric.Exporter, error\)](<#NewMeterExporter>)
-- [func NewMeterProvider\(exp sdkmetric.Exporter, res \*sdkresource.Resource\) \*sdkmetric.MeterProvider](<#NewMeterProvider>)
-- [func NewResource\(ctx context.Context\) \(\*sdkresource.Resource, error\)](<#NewResource>)
+- [func NewMeterProvider\(exps \[\]sdkmetric.Exporter, res \*sdkresource.Resource, interval time.Duration\) \*sdkmetric.MeterProvider](<#NewMeterProvider>)
+- [func NewResource\(ctx context.Context, serviceName string\) \(\*sdkresource.Resource, error\)](<#NewResource>)
 - [func NewSampler\(\) sdktrace.Sampler](<#NewSampler>)
 - [func NewTraceExporter\(ctx context.Context\) \(sdktrace.SpanExporter, error\)](<#NewTraceExporter>)
 - [func NewTraceProvider\(exp sdktrace.SpanExporter, res \*sdkresource.Resource\) \*sdktrace.TracerProvider](<#NewTraceProvider>)
 - [func S3ClientOptions\(\) \[\]s3.ClientOption](<#S3ClientOptions>)
-- [func Setup\(ctx context.Context\) \(func\(context.Context\) error, error\)](<#Setup>)
+- [func Setup\(ctx context.Context, opts ...Option\) \(func\(context.Context\) error, error\)](<#Setup>)
 - [func WrapLogger\(logger \*zap.Logger, name string\) \*zap.Logger](<#WrapLogger>)
 - [func WrapSugaredLogger\(logger \*logging.Logger, name string\) \*logging.Logger](<#WrapSugaredLogger>)
+- [type Option](<#Option>)
+  - [func WithMetricExporter\(exp sdkmetric.Exporter\) Option](<#WithMetricExporter>)
+  - [func WithServiceName\(serviceName string\) Option](<#WithServiceName>)
 - [type OtelEnv](<#OtelEnv>)
 - [type TracedAsynqClient](<#TracedAsynqClient>)
   - [func WrapAsynqClient\(cli \*asynq.Client\) \*TracedAsynqClient](<#WrapAsynqClient>)
@@ -57,7 +60,7 @@ const (
 ```
 
 <a name="AsynqServerMiddleware"></a>
-## func [AsynqServerMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L36>)
+## func [AsynqServerMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L35>)
 
 ```go
 func AsynqServerMiddleware() asynq.MiddlewareFunc
@@ -65,10 +68,10 @@ func AsynqServerMiddleware() asynq.MiddlewareFunc
 
 AsynqServerMiddleware 返回 Asynq 任务处理中间件，为每个任务执行创建 trace span。
 
-span name 格式为 "asynq.task/\{taskType\}"，包含 taskType，taskID 等 attribute。 当 Runtime 为 nil 时返回 nil。
+span name 格式为 "asynq.task/\{taskType\}"，包含 taskType，taskID 等 attribute。
 
 <a name="EtcdDialOptions"></a>
-## func [EtcdDialOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L232>)
+## func [EtcdDialOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L196>)
 
 ```go
 func EtcdDialOptions() []g.DialOption
@@ -76,19 +79,19 @@ func EtcdDialOptions() []g.DialOption
 
 EtcdDialOptions 返回 etcd 客户端使用的 OTEL gRPC 拨号选项。
 
-etcd client/v3 底层使用 gRPC 通信，通过注入 otelgrpc 拦截器实现链路追踪。 当 Runtime 为 nil 时返回空切片。
+etcd client/v3 底层使用 gRPC 通信，通过注入 otelgrpc 拦截器实现链路追踪。
 
 <a name="GinMiddleware"></a>
-## func [GinMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L197>)
+## func [GinMiddleware](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L175>)
 
 ```go
 func GinMiddleware(name string) gin.HandlerFunc
 ```
 
-GinMiddleware 返回基于 otelgin 的 Gin 中间件，为 HTTP 请求创建追踪 span；OTEL 未启用时返回 nil。
+GinMiddleware 返回基于 otelgin 的 Gin 中间件，为 HTTP 请求创建追踪 span。
 
 <a name="GormPlugin"></a>
-## func [GormPlugin](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L189>)
+## func [GormPlugin](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L170>)
 
 ```go
 func GormPlugin() gorm.Plugin
@@ -96,10 +99,8 @@ func GormPlugin() gorm.Plugin
 
 GormPlugin 返回 GORM 的 OTEL 插件，自动为数据库操作创建 trace span。
 
-当 Runtime 为 nil 时返回 nil。
-
 <a name="GrpcClientOptions"></a>
-## func [GrpcClientOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L219>)
+## func [GrpcClientOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L187>)
 
 ```go
 func GrpcClientOptions() []g.DialOption
@@ -107,10 +108,8 @@ func GrpcClientOptions() []g.DialOption
 
 GrpcClientOptions 返回 gRPC Client 的 OTEL stats handler 拨号选项。
 
-当 Runtime 为 nil 时返回空切片。
-
 <a name="GrpcServerOptions"></a>
-## func [GrpcServerOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L207>)
+## func [GrpcServerOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L180>)
 
 ```go
 func GrpcServerOptions() []g.ServerOption
@@ -118,16 +117,14 @@ func GrpcServerOptions() []g.ServerOption
 
 GrpcServerOptions 返回 gRPC Server 的 OTEL stats handler 选项。
 
-当 Runtime 为 nil 时返回空切片。
-
 <a name="InjectRedisClient"></a>
-## func [InjectRedisClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L109>)
+## func [InjectRedisClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L102>)
 
 ```go
 func InjectRedisClient(client *redis.Client) error
 ```
 
-InjectRedisClient 为 Redis 客户端注入 OpenTelemetry 的链路追踪与指标采集；OTEL 未启用时不作处理。
+InjectRedisClient 为 Redis 客户端注入 OpenTelemetry 的链路追踪与指标采集。
 
 <a name="NewFilterSpanProcessor"></a>
 ## func [NewFilterSpanProcessor](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/sampler.go#L34>)
@@ -150,7 +147,7 @@ func NewLogExporter(ctx context.Context) (sdklog.Exporter, error)
 NewLogExporter 按配置创建日志导出器，支持标准输出与 OTLP（http/grpc）两种方式。
 
 <a name="NewLogProvider"></a>
-## func [NewLogProvider](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/provider.go#L39>)
+## func [NewLogProvider](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/provider.go#L53>)
 
 ```go
 func NewLogProvider(exp sdklog.Exporter, res *sdkresource.Resource) *sdklog.LoggerProvider
@@ -168,22 +165,22 @@ func NewMeterExporter(ctx context.Context) (sdkmetric.Exporter, error)
 NewMeterExporter 按配置创建指标导出器，支持标准输出与 OTLP（http/grpc）两种方式。
 
 <a name="NewMeterProvider"></a>
-## func [NewMeterProvider](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/provider.go#L34>)
+## func [NewMeterProvider](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/provider.go#L37>)
 
 ```go
-func NewMeterProvider(exp sdkmetric.Exporter, res *sdkresource.Resource) *sdkmetric.MeterProvider
+func NewMeterProvider(exps []sdkmetric.Exporter, res *sdkresource.Resource, interval time.Duration) *sdkmetric.MeterProvider
 ```
 
-NewMeterProvider 创建指标 Provider，使用周期性导出器上报指标。
+NewMeterProvider 创建指标 Provider，为每个导出器建立一个周期性 reader。 interval 为导出周期，非正数时沿用 SDK 默认周期；导出器为空时得到无 reader 的 Provider。
 
 <a name="NewResource"></a>
-## func [NewResource](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/resource.go#L16>)
+## func [NewResource](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/resource.go#L19>)
 
 ```go
-func NewResource(ctx context.Context) (*sdkresource.Resource, error)
+func NewResource(ctx context.Context, serviceName string) (*sdkresource.Resource, error)
 ```
 
-NewResource 构建 OpenTelemetry 资源，自动采集环境、SDK、进程与主机等属性。
+NewResource 构建 OpenTelemetry 资源，自动采集环境、SDK、进程与主机等属性。 serviceName 非空时作为 service.name 的默认值（进程角色，如 web / worker / grpc / capture）， 仍可被环境变量 OTEL\_SERVICE\_NAME 覆盖。
 
 <a name="NewSampler"></a>
 ## func [NewSampler](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/sampler.go#L16>)
@@ -208,7 +205,7 @@ func NewTraceExporter(ctx context.Context) (sdktrace.SpanExporter, error)
 NewTraceExporter 按配置创建链路导出器，支持标准输出与 OTLP（http/grpc）两种方式。
 
 <a name="NewTraceProvider"></a>
-## func [NewTraceProvider](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/provider.go#L13>)
+## func [NewTraceProvider](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/provider.go#L15>)
 
 ```go
 func NewTraceProvider(exp sdktrace.SpanExporter, res *sdkresource.Resource) *sdktrace.TracerProvider
@@ -217,25 +214,27 @@ func NewTraceProvider(exp sdktrace.SpanExporter, res *sdkresource.Resource) *sdk
 NewTraceProvider 创建链路追踪 Provider，按采样器类型装配批处理或尾部过滤处理器。
 
 <a name="S3ClientOptions"></a>
-## func [S3ClientOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L242>)
+## func [S3ClientOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L203>)
 
 ```go
 func S3ClientOptions() []s3.ClientOption
 ```
 
-S3ClientOptions 返回 S3 客户端的 OTEL 追踪选项（经自定义 RoundTripper 埋点）；OTEL 未启用时返回 nil。
+S3ClientOptions 返回 S3 客户端的 OTEL 追踪选项（经自定义 RoundTripper 埋点）。
 
 <a name="Setup"></a>
-## func [Setup](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/otel.go#L23>)
+## func [Setup](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/otel.go#L54>)
 
 ```go
-func Setup(ctx context.Context) (func(context.Context) error, error)
+func Setup(ctx context.Context, opts ...Option) (func(context.Context) error, error)
 ```
 
-Setup 初始化 OpenTelemetry，注册文本映射传播器并设置各类 Provider， 返回用于释放资源的关闭函数。未启用时仅返回空关闭函数。
+Setup 初始化 OpenTelemetry，注册文本映射传播器并设置各类 Provider， 返回用于释放资源的关闭函数。
+
+OpenTelemetry 与内置指标落库恒开启：指标恒装配内置导出器（通过 Option 传入）。 外部导出由 Env.ExportExternal 控制：开启时额外创建 OTLP / 标准输出的 trace、 metric、log 导出器；关闭时仅保留内置指标落库，不设置 Tracer / Logger Provider。
 
 <a name="WrapLogger"></a>
-## func [WrapLogger](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L163>)
+## func [WrapLogger](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L152>)
 
 ```go
 func WrapLogger(logger *zap.Logger, name string) *zap.Logger
@@ -243,10 +242,10 @@ func WrapLogger(logger *zap.Logger, name string) *zap.Logger
 
 WrapLogger 将已有的 \*zap.Logger 包装，使其通过 OpenTelemetry 导出日志。
 
-当 OTEL 未启用或日志导出被禁用时，返回原始 logger 不做任何修改。 name 参数对应 otelzap 的 logger name，用于在 log.LoggerProvider 中区分不同 logger。
+name 参数对应 otelzap 的 logger name，用于在 log.LoggerProvider 中区分不同 logger。
 
 <a name="WrapSugaredLogger"></a>
-## func [WrapSugaredLogger](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L177>)
+## func [WrapSugaredLogger](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L163>)
 
 ```go
 func WrapSugaredLogger(logger *logging.Logger, name string) *logging.Logger
@@ -254,18 +253,43 @@ func WrapSugaredLogger(logger *logging.Logger, name string) *logging.Logger
 
 WrapSugaredLogger 将已有的 \*logging.Logger 包装，使其通过 OTEL 导出日志。 同时启用 logging.EnableCtx\(\)，使 logger.Ctx\(ctx\) 将 context 注入日志字段供 otelzap trace 关联。
 
-<a name="OtelEnv"></a>
-## type [OtelEnv](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/environments.go#L36-L49>)
+<a name="Option"></a>
+## type [Option](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/otel.go#L24>)
 
-OtelEnv 描述 OpenTelemetry 的运行配置项。
+Option 定制 Setup 的装配行为。
+
+```go
+type Option func(*options)
+```
+
+<a name="WithMetricExporter"></a>
+### func [WithMetricExporter](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/otel.go#L35>)
+
+```go
+func WithMetricExporter(exp sdkmetric.Exporter) Option
+```
+
+WithMetricExporter 设置内置指标导出器（内置落库恒开启，由装配层传入）。
+
+<a name="WithServiceName"></a>
+### func [WithServiceName](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/otel.go#L28>)
+
+```go
+func WithServiceName(serviceName string) Option
+```
+
+WithServiceName 设置进程角色名（如 web / worker / grpc / capture）， 写入资源 service.name，仍可被环境变量 OTEL\_SERVICE\_NAME 覆盖。
+
+<a name="OtelEnv"></a>
+## type [OtelEnv](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/environments.go#L40-L56>)
+
+OtelEnv 描述 OpenTelemetry 的运行配置项。OpenTelemetry 初始化与内置指标落库恒开启， 本结构只描述外部导出与采样等可调项。
 
 ```go
 type OtelEnv struct {
-    // Enabled 是否启用 OpenTelemetry。
-    Enabled bool `envconfig:"ENABLED" default:"false"`
-    // Provider 导出器类型，取值为 otlp 或 stdout。
+    // Provider 导出器类型，取值为 otlp 或 stdout；仅外部导出开启时生效。
     Provider string `envconfig:"PROVIDER" default:"otlp"`
-    // OtlpProtocol OTLP 传输协议，取值为 grpc 或 http。
+    // OtlpProtocol OTLP 传输协议，取值为 grpc 或 http；仅外部导出开启时生效。
     OtlpProtocol string `envconfig:"OTLP_PROTOCOL" default:"grpc"`
     // SamplerType 采样器类型，取值为 always_on、head 或 tail。
     SamplerType string `envconfig:"SAMPLER_TYPE" default:"always_on"`
@@ -273,6 +297,11 @@ type OtelEnv struct {
     SamplerRatio float64 `envconfig:"SAMPLER_RATIO" default:"1.0"`
     // TailOnError 尾部采样时是否对出错的链路保留采样。
     TailOnError bool `envconfig:"TAIL_ON_ERROR" default:"true"`
+    // InternalInterval 是指标 reader 的导出周期，非正数时使用 SDK 默认周期。
+    InternalInterval time.Duration `envconfig:"INTERNAL_INTERVAL" default:"60s"`
+    // ExportExternal 是否启用外部导出（trace / metric / log 经 OTLP 或标准输出上报）；
+    // 关闭时仅保留内置 ClickHouse 指标落库。
+    ExportExternal bool `envconfig:"EXPORT_EXTERNAL" default:"false"`
 }
 ```
 
@@ -286,7 +315,7 @@ var (
 ```
 
 <a name="TracedAsynqClient"></a>
-## type [TracedAsynqClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L63-L67>)
+## type [TracedAsynqClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L59-L63>)
 
 TracedAsynqClient 包装 asynq.Client，在任务入队时自动创建追踪 span。
 
@@ -298,16 +327,16 @@ type TracedAsynqClient struct {
 ```
 
 <a name="WrapAsynqClient"></a>
-### func [WrapAsynqClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L70>)
+### func [WrapAsynqClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L66>)
 
 ```go
 func WrapAsynqClient(cli *asynq.Client) *TracedAsynqClient
 ```
 
-WrapAsynqClient 把 asynq.Client 包装为带追踪能力的 TracedAsynqClient；OTEL 未启用时返回 nil。
+WrapAsynqClient 把 asynq.Client 包装为带追踪能力的 TracedAsynqClient。
 
 <a name="TracedAsynqClient.EnqueueContext"></a>
-### func \(\*TracedAsynqClient\) [EnqueueContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L81>)
+### func \(\*TracedAsynqClient\) [EnqueueContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/otel/instrument.go#L74>)
 
 ```go
 func (c *TracedAsynqClient) EnqueueContext(ctx context.Context, task *asynq.Task, opts ...asynq.Option) (*asynq.TaskInfo, error)

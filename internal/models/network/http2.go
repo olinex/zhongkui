@@ -20,6 +20,7 @@ import (
 
 	"github.com/gopacket/gopacket/layers"
 	"gorm.io/datatypes"
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/s3"
@@ -99,7 +100,7 @@ type Http2ResponseBody struct {
 // Http2Request 表示 h2 流的请求侧信息：伪头映射、URL 重建结果、有序头/尾与正文。
 type Http2Request struct {
 	// Method 请求方法（:method 伪头）
-	Method string `gorm:"column:method;type:LowCardinality(String) CODEC(ZSTD(3))" json:"method"`
+	Method models.HTTPMethod `gorm:"column:method;type:LowCardinality(String) CODEC(ZSTD(3))" json:"method"`
 	// Scheme 请求协议方案（:scheme 伪头）
 	Scheme string `gorm:"column:scheme;type:LowCardinality(String) CODEC(ZSTD(3))" json:"scheme"`
 	// Authority 请求权威（:authority 伪头，等价于 h1 的 Host）

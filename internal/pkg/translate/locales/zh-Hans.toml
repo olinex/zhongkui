@@ -122,6 +122,7 @@ llmBindingKindMismatch = "模型 %s 是 %s 模型，无法绑定到 %s 档位（
 llmBindingIncompatibleDimension = "embedding 模型 %s 与知识库索引维度 %d 不兼容（该模型实际返回 %d 维）；请先解绑 embedding 档位（若已绑定），执行 `sync embedding-dimensions --dimensions %d` 重建索引后再绑定"
 enumUnknownType = "未知的枚举类 `%s`"
 aiFeatureDisabled = "AI 功能未启用，请先在档位绑定中启用所需模型"
+feedbackloopCrossTenant = "禁止对其它租户的识别结果提交反馈"
 tagRuleRevealForbidden = "规则通过 crypto.reveal 引用了敏感字段 `%s`，但你在当前租户没有该字段的明文查看权限；请移除该字段或申请对应的明文查看权限"
 aiSkillUnavailable = "技能不存在或已停用"
 aiSkillNameExists = "同名技能已存在"
@@ -182,6 +183,7 @@ avatarTooLarge = "头像超过大小上限 %d 字节"
 avatarFileRequired = "缺少 multipart 字段 `file`"
 avatarUnsupportedFormat = "不支持的头像格式（仅支持 PNG / JPEG / WebP）"
 avatarInvalidImage = "头像图片无效：内容无法解码，或宽高超过上限"
+nickleNameEqualsUsername = "昵称不能与登录用户名相同"
 
 [validator]
 strongPassword = "字段须为强密码（至少各包含一个小写字母/大写字母/数字/特殊字符@$!%*?&）"
@@ -2239,20 +2241,20 @@ other = "字符串"
 [enum.datasourceStruct.zset]
 other = "有序集合"
 
-# 配置变更域（枚举类 HotSyncScope，取自 hotsync.Scope 常量）
-[enum.HotSyncScope.datasource]
+# 配置变更域（枚举类 hotSyncScope，取自 hotsync.Scope 常量）
+[enum.hotSyncScope.datasource]
 other = "数据源"
 
-[enum.HotSyncScope.tagrule]
+[enum.hotSyncScope.tagrule]
 other = "标签规则"
 
-[enum.HotSyncScope.rbac]
+[enum.hotSyncScope.rbac]
 other = "RBAC 策略"
 
-[enum.HotSyncScope.apitree]
+[enum.hotSyncScope.apitree]
 other = "API 树快照"
 
-[enum.HotSyncScope.ai]
+[enum.hotSyncScope.ai]
 other = "AI 运行时"
 
 # 权限模板适用范围（枚举类 templateScope，取自 base.ScopeSystem / ScopeTenant）
@@ -2287,7 +2289,276 @@ other = "XML 文本"
 [enum.mediaType."text/plain"]
 other = "纯文本"
 
-# 标签规则目标模型（枚举类 tagRuleModel，Key 为 tagengine.ModelKey 短展示键）
+# 识别反馈目标主体模型（枚举类 identificationTargetModel：规则 / 元信息的实体模型）
+[enum.identificationTargetModel.tagRule]
+other = "标签规则"
+
+[enum.identificationTargetModel.tagEventRule]
+other = "标签事件规则"
+
+[enum.identificationTargetModel.httpApiMeta]
+other = "API 元信息"
+
+# 识别埋点的阶段（枚举类 identificationStage，归属 internal/domain/metrics）
+[enum.identificationStage.recognize]
+other = "识别推理"
+
+[enum.identificationStage.detect]
+other = "规则检测"
+
+[enum.identificationStage.learn]
+other = "快照学习"
+
+[enum.identificationStage.refresh]
+other = "快照刷新"
+
+[enum.identificationStage.feedback]
+other = "反馈采集"
+
+[enum.identificationStage.evaluate]
+other = "周期评估"
+
+# 识别结果（枚举类 identificationOutcome，归属 internal/domain/metrics）
+[enum.identificationOutcome.hit]
+other = "命中"
+
+[enum.identificationOutcome.miss]
+other = "未命中"
+
+[enum.identificationOutcome.error]
+other = "错误"
+
+[enum.identificationOutcome.skip]
+other = "跳过"
+
+# 平台模型键（枚举类 modelKey，Key 为小驼峰短展示键，Value 为完整类型键）
+[enum.modelKey.accessKey]
+other = "访问密钥"
+
+[enum.modelKey.accessKeyTenant]
+other = "访问密钥租户"
+
+[enum.modelKey.capturer]
+other = "采集器"
+
+[enum.modelKey.configChangeEvent]
+other = "配置变更事件"
+
+[enum.modelKey.datasource]
+other = "数据源"
+
+[enum.modelKey.group]
+other = "用户组"
+
+[enum.modelKey.groupRole]
+other = "用户组角色"
+
+[enum.modelKey.identificationFeedback]
+other = "识别反馈"
+
+[enum.modelKey.identificationMetricRollup]
+other = "识别指标窗口快照"
+
+[enum.modelKey.tenant]
+other = "租户"
+
+[enum.modelKey.tenantInvitation]
+other = "租户邀请"
+
+[enum.modelKey.notificationChannel]
+other = "通知渠道"
+
+[enum.modelKey.notificationGroup]
+other = "通知组"
+
+[enum.modelKey.notificationGroupTarget]
+other = "通知组成员"
+
+[enum.modelKey.notificationRecord]
+other = "通知发送记录"
+
+[enum.modelKey.notificationTarget]
+other = "通知目标"
+
+[enum.modelKey.notificationTemplate]
+other = "通知模板"
+
+[enum.modelKey.rbacPolicy]
+other = "RBAC 策略"
+
+[enum.modelKey.rbacPolicyTemplate]
+other = "RBAC 策略模板"
+
+[enum.modelKey.role]
+other = "角色"
+
+[enum.modelKey.rolePermission]
+other = "角色权限"
+
+[enum.modelKey.user]
+other = "用户"
+
+[enum.modelKey.userAvatar]
+other = "用户头像"
+
+[enum.modelKey.userPasswordReset]
+other = "密码重置令牌"
+
+[enum.modelKey.httpApiMeta]
+other = "API 元信息"
+
+[enum.modelKey.httpApiNode]
+other = "API 树节点"
+
+[enum.modelKey.httpApiMetaHead]
+other = "API 元信息头"
+
+[enum.modelKey.httpApiNodeHead]
+other = "API 节点头"
+
+[enum.modelKey.httpApiMetaHeadStaging]
+other = "API 元信息头（暂存）"
+
+[enum.modelKey.httpApiNodeHeadStaging]
+other = "API 节点头（暂存）"
+
+[enum.modelKey.tagEventCondition]
+other = "标签事件条件"
+
+[enum.modelKey.tagEventRecord]
+other = "标签事件记录"
+
+[enum.modelKey.tagEventRecordHit]
+other = "标签事件命中明细"
+
+[enum.modelKey.tagEventRule]
+other = "标签事件规则"
+
+[enum.modelKey.tagEventRuleVersion]
+other = "标签事件规则版本"
+
+[enum.modelKey.tagRule]
+other = "标签规则"
+
+[enum.modelKey.tagRuleSample]
+other = "标签规则样例"
+
+[enum.modelKey.tagRuleVersion]
+other = "标签规则版本"
+
+[enum.modelKey.tagSumming]
+other = "标签聚合"
+
+[enum.modelKey.dimensionSumming]
+other = "维度聚合"
+
+[enum.modelKey.httpTransport]
+other = "HTTP 传输"
+
+[enum.modelKey.http2Transport]
+other = "HTTP/2 传输"
+
+[enum.modelKey.networkStack]
+other = "网络协议栈"
+
+[enum.modelKey.packetEthernet]
+other = "以太网数据包"
+
+[enum.modelKey.packetLinuxSLL]
+other = "Linux 链路层数据包"
+
+[enum.modelKey.packetLinuxSLL2]
+other = "Linux 链路层数据包（SLL2）"
+
+[enum.modelKey.packetPPP]
+other = "PPP 数据包"
+
+[enum.modelKey.packetDot11]
+other = "802.11 数据包"
+
+[enum.modelKey.packetIPv4]
+other = "IPv4 数据包"
+
+[enum.modelKey.packetIPv4TCP]
+other = "IPv4 TCP 数据包"
+
+[enum.modelKey.packetIPv4UDP]
+other = "IPv4 UDP 数据包"
+
+[enum.modelKey.packetIPv6]
+other = "IPv6 数据包"
+
+[enum.modelKey.packetIPv6TCP]
+other = "IPv6 TCP 数据包"
+
+[enum.modelKey.packetIPv6UDP]
+other = "IPv6 UDP 数据包"
+
+[enum.modelKey.agentCheckpoint]
+other = "Agent 检查点"
+
+[enum.modelKey.agentInteraction]
+other = "Agent 交互"
+
+[enum.modelKey.agentMemory]
+other = "Agent 长期记忆"
+
+[enum.modelKey.agentMessage]
+other = "Agent 消息"
+
+[enum.modelKey.agentParam]
+other = "Agent 参数"
+
+[enum.modelKey.agentRun]
+other = "Agent 运行现场"
+
+[enum.modelKey.agentSession]
+other = "Agent 会话"
+
+[enum.modelKey.agentSessionCompaction]
+other = "Agent 会话压缩记录"
+
+[enum.modelKey.agentSkill]
+other = "Agent 技能"
+
+[enum.modelKey.knowledgeChunk]
+other = "知识分块"
+
+[enum.modelKey.knowledgeDocument]
+other = "知识文档"
+
+[enum.modelKey.llmBinding]
+other = "模型档位绑定"
+
+[enum.modelKey.llmModel]
+other = "模型配置"
+
+[enum.modelKey.llmTool]
+other = "工具"
+
+[enum.modelKey.mcpServer]
+other = "MCP 服务器"
+
+[enum.modelKey.periodicReportPlan]
+other = "周期报告计划"
+
+[enum.modelKey.periodicReportPlanWatch]
+other = "周期报告计划关注"
+
+[enum.modelKey.periodicReportRun]
+other = "周期报告运行记录"
+
+# 识别反馈相关主体记录模型（枚举类 identificationRelatedModel）
+[enum.identificationRelatedModel.httpTransport]
+other = "HTTP 传输"
+
+[enum.identificationRelatedModel.http2Transport]
+other = "HTTP/2 传输"
+
+[enum.identificationRelatedModel.tagEventRecord]
+other = "标签事件记录"
+
+# 标签规则目标模型（枚举类 tagRuleModel，Key 为 models.DisplayKey 推导的短展示键）
 [enum.tagRuleModel.httpTransport]
 other = "HTTP 传输"
 
@@ -3043,7 +3314,6 @@ other = "业务数据字节上限"
 [param.sanitize.maxBytes.comment]
 other = "业务数据紧凑 JSON 序列化字节上限，非正数表示不限制（仅执行清洗）"
 
-# ---- tools：内置工具展示文案 ----
 [tool.memory_write.label]
 other = "长期记忆写入"
 
@@ -3228,8 +3498,15 @@ other = "周期性报告生成"
 [enum.taskType."periodic-report:run:cleanup"]
 other = "周期性报告生命周期清理"
 
-# API 树节点类型（枚举类 apiNodeType，归属包 internal/apitree/http）
-# 前端按符号名取文案与颜色，结构性判断先经枚举条目把符号名解析为数值再比较。
+[enum.taskType."feedbackloop:evaluate"]
+other = "识别效果周期评估"
+
+[enum.taskType."identification:trend"]
+other = "识别趋势指标重算"
+
+[enum.taskType."identification:judge"]
+other = "识别定性判定"
+
 [enum.apiNodeType.root]
 other = "根节点"
 
@@ -3458,3 +3735,983 @@ other = "待重试"
 
 [enum.pipelineRunnableTaskState.archived]
 other = "已归档"
+
+# 识别域（枚举类 identificationDomain）
+[enum.identificationDomain.tag]
+other = "标签识别"
+
+[enum.identificationDomain.risk]
+other = "风险规则识别"
+
+[enum.identificationDomain.api]
+other = "API 识别"
+
+# 反馈判定（枚举类 identificationVerdict）
+[enum.identificationVerdict.correct]
+other = "正确"
+
+[enum.identificationVerdict.wrong]
+other = "误判"
+
+# 反馈来源（枚举类 identificationFeedbackSource）
+[enum.identificationFeedbackSource.manual]
+other = "人工复核"
+
+[enum.identificationFeedbackSource.auto]
+other = "自动判定"
+
+# 指标展示名（metric.<指标名>）：管理端识别看板的指标选择与聚合表使用。
+# 未登记文案的指标（第三方 instrumentation 或新增埋点）回退原始指标名。
+
+# 采集端
+[metric.capture.segments.dumped]
+other = "抓包分片落盘数"
+
+[metric.capture.segments.uploaded]
+other = "抓包分片上传数"
+
+[metric.capture.packets.captured]
+other = "抓包报文数"
+
+[metric.capture.bytes.captured]
+other = "抓包字节数"
+
+[metric.capture.dump.errors]
+other = "抓包落盘错误数"
+
+[metric.capture.upload.errors]
+other = "抓包上传错误数"
+
+# Reporter gRPC
+[metric.reporter.watch.connections]
+other = "Watch 连接数"
+
+[metric.reporter.watch.events]
+other = "Watch 变更事件数"
+
+[metric.reporter.feedback.requests]
+other = "反馈请求数"
+
+[metric.reporter.feedback.tasks_enqueued]
+other = "反馈入队任务数"
+
+# 异步任务
+[metric.tasks.processed]
+other = "已处理任务数"
+
+[metric.tasks.errors]
+other = "任务错误数"
+
+[metric.tasks.items.loaded]
+other = "已加载数据项数"
+
+[metric.tasks.packets.extracted]
+other = "已提取报文数"
+
+# TCP 重组与协议解析
+[metric.tcp.packets.processed]
+other = "TCP 已处理报文数"
+
+[metric.tcp.packets.out_of_order]
+other = "TCP 乱序报文数"
+
+[metric.tcp.packets.retransmitted]
+other = "TCP 重传报文数"
+
+[metric.tcp.reassemblers.created]
+other = "TCP 重组器创建数"
+
+[metric.tcp.reassemblers.completed]
+other = "TCP 重组器完成数"
+
+[metric.tcp.app.extracted]
+other = "应用层消息提取数"
+
+[metric.tcp.app.extraction_errors]
+other = "应用层提取错误数"
+
+[metric.tcp.bytes.written]
+other = "重组缓冲区写入字节数"
+
+[metric.tcp.flows.discarded]
+other = "策略丢弃流数"
+
+[metric.tcp.h2.parse_errors]
+other = "HTTP/2 降级连接数"
+
+[metric.tcp.h2.streams_flushed]
+other = "HTTP/2 无响应冲刷流数"
+
+[metric.tcp.cleanup.flows_removed]
+other = "清理移除流数"
+
+[metric.tcp.cleanup.flows_evicted]
+other = "容量淘汰流数"
+
+[metric.tcp.cleanup.flows_living]
+other = "清理后存活流数"
+
+# 健康探针
+[metric.zk.health.live]
+other = "存活状态"
+
+[metric.zk.health.ready]
+other = "就绪状态"
+
+[metric.zk.health.startup]
+other = "启动状态"
+
+[metric.zk.health.dependency.ready]
+other = "依赖就绪状态"
+
+# 配置变更总线
+[metric.zk.hotsync.events]
+other = "配置变更事件数"
+
+[metric.zk.hotsync.reconcile.duration]
+other = "配置收敛耗时"
+
+[metric.zk.hotsync.lag]
+other = "配置同步滞后量"
+
+[metric.zk.hotsync.degraded]
+other = "配置同步降级数"
+
+# 识别 L1 基础指标
+[metric.zk.identification.evaluations]
+other = "受检单元数"
+
+[metric.zk.identification.skips]
+other = "跳过单元数"
+
+[metric.zk.identification.findings]
+other = "命中产出条目数"
+
+[metric.zk.identification.duration]
+other = "识别耗时"
+
+[metric.zk.identification.rule_hits]
+other = "规则命中次数"
+
+[metric.zk.identification.feedback]
+other = "识别反馈量"
+
+[metric.zk.identification.tag.rule_hit_share]
+other = "规则命中占比"
+
+[metric.zk.identification.tag.tags_per_record]
+other = "单记录标签数"
+
+[metric.zk.identification.risk.hit_excess_ratio]
+other = "命中余量倍率"
+
+[metric.zk.identification.risk.miss_proximity]
+other = "未命中贴近度"
+
+[metric.zk.identification.risk.rule_threshold]
+other = "规则阈值"
+
+[metric.zk.identification.api.similarity]
+other = "API 相似度"
+
+[metric.zk.identification.api.similarity_threshold]
+other = "API 相似度阈值"
+
+[metric.zk.identification.api.matches]
+other = "API 命中次数"
+
+[metric.zk.identification.api.lag]
+other = "API 快照滞后"
+
+[metric.zk.identification.api.snapshot_meta_count]
+other = "API 元信息数"
+
+# 指标导出器自指标
+[metric.zk.observability.exporter.rows]
+other = "指标导出写入行数"
+
+[metric.zk.observability.exporter.dropped]
+other = "指标导出丢弃行数"
+
+[metric.zk.observability.exporter.errors]
+other = "指标导出错误次数"
+
+# Redis（redisotel）
+[metric.db.client.connections.create_time]
+other = "Redis 连接创建耗时"
+
+[metric.db.client.connections.hits]
+other = "Redis 连接池命中数"
+
+[metric.db.client.connections.idle.max]
+other = "Redis 最大空闲连接数"
+
+[metric.db.client.connections.idle.min]
+other = "Redis 最小空闲连接数"
+
+[metric.db.client.connections.max]
+other = "Redis 最大连接数"
+
+[metric.db.client.connections.misses]
+other = "Redis 连接池未命中数"
+
+[metric.db.client.connections.timeouts]
+other = "Redis 连接超时数"
+
+[metric.db.client.connections.usage]
+other = "Redis 连接池使用数"
+
+[metric.db.client.connections.use_time]
+other = "Redis 连接使用耗时"
+
+[metric.db.client.connections.waits]
+other = "Redis 等待连接次数"
+
+[metric.db.client.connections.waits_duration]
+other = "Redis 等待连接耗时"
+
+# Go SQL 连接池（otelgorm）
+[metric.go.sql.connections_closed_max_idle]
+other = "连接池关闭数（空闲上限）"
+
+[metric.go.sql.connections_closed_max_idle_time]
+other = "连接池关闭数（空闲超时）"
+
+[metric.go.sql.connections_closed_max_lifetime]
+other = "连接池关闭数（生命周期上限）"
+
+[metric.go.sql.connections_idle]
+other = "空闲连接数"
+
+[metric.go.sql.connections_in_use]
+other = "使用中连接数"
+
+[metric.go.sql.connections_max_open]
+other = "最大打开连接数"
+
+[metric.go.sql.connections_open]
+other = "已打开连接数"
+
+[metric.go.sql.connections_wait_count]
+other = "连接等待次数"
+
+[metric.go.sql.connections_wait_duration]
+other = "连接等待耗时"
+
+# HTTP 服务端（otelgin）
+[metric.http.server.request.body.size]
+other = "HTTP 请求体大小"
+
+[metric.http.server.request.duration]
+other = "HTTP 请求耗时"
+
+[metric.http.server.response.body.size]
+other = "HTTP 响应体大小"
+
+# gRPC 客户端（otelgrpc）
+[metric.rpc.client.call.duration]
+other = "gRPC 调用耗时"
+
+# 指标类型展示名（metricType.<类型>）
+[metricType.counter]
+other = "计数器"
+
+[metricType.gauge]
+other = "仪表值"
+
+[metricType.histogram]
+other = "直方图"
+
+# 识别指标注册表：展示名（metricSpec.<key>.title）与定义（metricSpec.<key>.definition）。
+# 指标键、单位与公式的唯一来源是 internal/domain/metrics/registry.go，此处只维护文案；
+# 每条登记指标都必须同时具备 title 与 definition，两语言齐备，由守卫测试校验。
+
+# 通用 L1 埋点（tag / risk / api 三域通用）
+[metricSpec.zk.identification.evaluations.title]
+other = "识别评估次数"
+
+[metricSpec.zk.identification.evaluations.definition]
+other = "受检单元数：完成一次识别评估的单元计数，按命中 / 未命中 / 错误拆分"
+
+[metricSpec.zk.identification.skips.title]
+other = "识别跳过次数"
+
+[metricSpec.zk.identification.skips.definition]
+other = "因条件不满足而未执行识别的单元计数，按跳过原因拆分"
+
+[metricSpec.zk.identification.findings.title]
+other = "识别产出条数"
+
+[metricSpec.zk.identification.findings.definition]
+other = "单次识别评估产出结果的条数：标签域计标签数，风险域计事件数，API 域等于命中数"
+
+[metricSpec.zk.identification.duration.title]
+other = "识别耗时"
+
+[metricSpec.zk.identification.duration.definition]
+other = "单个受检单元的识别耗时（秒）分布，由直方图分桶插值出各分位耗时"
+
+[metricSpec.zk.identification.rule_hits.title]
+other = "规则命中次数"
+
+[metricSpec.zk.identification.rule_hits.definition]
+other = "规则维度的命中计数：每个命中单元对其产出的每条规则各计一次"
+
+[metricSpec.zk.identification.feedback.title]
+other = "识别反馈条数"
+
+[metricSpec.zk.identification.feedback.definition]
+other = "人工或自动复核结论的条数，按判定（正确 / 误判）拆分"
+
+# 标签域 L1 埋点
+[metricSpec.zk.identification.tag.rule_hit_share.title]
+other = "标签规则命中占比"
+
+[metricSpec.zk.identification.tag.rule_hit_share.definition]
+other = "单个受检记录的命中规则数除以参与求值的启用规则数，衡量标签规则的整体触发广度"
+
+[metricSpec.zk.identification.tag.tags_per_record.title]
+other = "单记录标签数"
+
+[metricSpec.zk.identification.tag.tags_per_record.definition]
+other = "单条传输记录最终产出的标签个数（len(tags)）分布"
+
+# 风险域 L1 埋点
+[metricSpec.zk.identification.risk.hit_excess_ratio.title]
+other = "风险命中超出比"
+
+[metricSpec.zk.identification.risk.hit_excess_ratio.definition]
+other = "风险规则实际值与阈值的相对超出量：以 (实际值 - 阈值) 除以阈值计算"
+
+[metricSpec.zk.identification.risk.miss_proximity.title]
+other = "风险漏判接近度"
+
+[metricSpec.zk.identification.risk.miss_proximity.definition]
+other = "未触发的风险规则其实际值与阈值之比，越接近 1 表示越接近触发"
+
+[metricSpec.zk.identification.risk.rule_threshold.title]
+other = "风险规则阈值"
+
+[metricSpec.zk.identification.risk.rule_threshold.definition]
+other = "风险规则当前生效的判定阈值取值"
+
+# API 域 L1 埋点
+[metricSpec.zk.identification.api.similarity.title]
+other = "API 路径模板相似度"
+
+[metricSpec.zk.identification.api.similarity.definition]
+other = "命中记录与其所属路径模板的相似度分布，用于判断模板匹配质量"
+
+[metricSpec.zk.identification.api.similarity_threshold.title]
+other = "API 相似度阈值"
+
+[metricSpec.zk.identification.api.similarity_threshold.definition]
+other = "API 匹配器当前生效的相似度阈值"
+
+[metricSpec.zk.identification.api.matches.title]
+other = "API 匹配次数"
+
+[metricSpec.zk.identification.api.matches.definition]
+other = "按 API 标识（zk.api.id）拆分的一次匹配计数"
+
+[metricSpec.zk.identification.api.lag.title]
+other = "API 快照滞后"
+
+[metricSpec.zk.identification.api.lag.definition]
+other = "当前小时批次与本次识别所用快照批次之差，衡量快照新鲜度"
+
+[metricSpec.zk.identification.api.snapshot_meta_count.title]
+other = "API 元信息覆盖数"
+
+[metricSpec.zk.identification.api.snapshot_meta_count.definition]
+other = "该批次快照覆盖的 API 元信息条数，作为 API 活跃覆盖率的分母"
+
+# 通用 L2 趋势（三域同口径）
+[metricSpec.zk.identification.trend.hit_rate.title]
+other = "命中率"
+
+[metricSpec.zk.identification.trend.hit_rate.definition]
+other = "命中单元数除以受检单元数"
+
+[metricSpec.zk.identification.trend.error_rate.title]
+other = "错误率"
+
+[metricSpec.zk.identification.trend.error_rate.definition]
+other = "识别过程出错的单元数除以受检单元数"
+
+[metricSpec.zk.identification.trend.duration_ms.title]
+other = "平均识别耗时（毫秒）"
+
+[metricSpec.zk.identification.trend.duration_ms.definition]
+other = "由 L1 耗时直方图分桶插值得到的耗时分位；桶以秒记录，此处换算为毫秒"
+
+[metricSpec.zk.identification.trend.data_completeness.title]
+other = "数据完整度"
+
+[metricSpec.zk.identification.trend.data_completeness.definition]
+other = "窗口内有数据的小时数除以应评估的小时数，反映趋势指标自身的可信度"
+
+[metricSpec.zk.identification.trend.feedback_volume.title]
+other = "反馈总量"
+
+[metricSpec.zk.identification.trend.feedback_volume.definition]
+other = "正确反馈与误判反馈之和，作为反馈类比率的分母"
+
+[metricSpec.zk.identification.trend.feedback_to_hit.title]
+other = "反馈命中比"
+
+[metricSpec.zk.identification.trend.feedback_to_hit.definition]
+other = "反馈总量除以命中单元数，衡量每单位命中获得的复核样本量"
+
+[metricSpec.zk.identification.trend.feedback_agreement.title]
+other = "反馈一致率"
+
+[metricSpec.zk.identification.trend.feedback_agreement.definition]
+other = "正确反馈数除以反馈总量，并附 Wilson 置信区间以体现样本量差异"
+
+# 标签域 L2 趋势
+[metricSpec.zk.identification.trend.tag_rule_hit_share.title]
+other = "标签规则命中占比（趋势）"
+
+[metricSpec.zk.identification.trend.tag_rule_hit_share.definition]
+other = "逐记录计算命中规则占比后按模型分层取层内分位，再跨模型取中位"
+
+[metricSpec.zk.identification.trend.tag_tags_per_record.title]
+other = "单记录标签数（趋势）"
+
+[metricSpec.zk.identification.trend.tag_tags_per_record.definition]
+other = "逐记录标签数按模型分层取层内分位，再跨模型取中位"
+
+[metricSpec.zk.identification.trend.tag_rule_finding_hhi.title]
+other = "标签规则产出集中度"
+
+[metricSpec.zk.identification.trend.tag_rule_finding_hhi.definition]
+other = "各规则产出占比的平方和，取值越大说明产出越集中于少数规则"
+
+[metricSpec.zk.identification.trend.tag_top1_rule_share.title]
+other = "标签首条规则占比"
+
+[metricSpec.zk.identification.trend.tag_top1_rule_share.definition]
+other = "产出最多的规则其产出数除以全部规则的产出总数"
+
+[metricSpec.zk.identification.trend.tag_rule_active_rate.title]
+other = "标签规则活跃率"
+
+[metricSpec.zk.identification.trend.tag_rule_active_rate.definition]
+other = "窗口内有产出的启用规则数除以启用规则数"
+
+[metricSpec.zk.identification.trend.tag_silent_rule_count.title]
+other = "标签静默规则数"
+
+[metricSpec.zk.identification.trend.tag_silent_rule_count.definition]
+other = "窗口内没有任何产出的启用规则数，即启用规则数减去活跃规则数"
+
+# 风险域 L2 趋势
+[metricSpec.zk.identification.trend.risk_condition_hit_rate.title]
+other = "风险条件命中率"
+
+[metricSpec.zk.identification.trend.risk_condition_hit_rate.definition]
+other = "命中条件的单元数除以受检单元数"
+
+[metricSpec.zk.identification.trend.risk_hit_excess_ratio.title]
+other = "风险命中超出比（趋势）"
+
+[metricSpec.zk.identification.trend.risk_hit_excess_ratio.definition]
+other = "先在单条规则内取超出比分位，再跨规则取中位数"
+
+[metricSpec.zk.identification.trend.risk_miss_proximity.title]
+other = "风险漏判接近度（趋势）"
+
+[metricSpec.zk.identification.trend.risk_miss_proximity.definition]
+other = "先在单条规则内取接近度分位，再跨规则取中位数"
+
+[metricSpec.zk.identification.trend.risk_events_per_hit_condition.title]
+other = "风险事件产出密度"
+
+[metricSpec.zk.identification.trend.risk_events_per_hit_condition.definition]
+other = "产出事件总数除以命中条件数，衡量单次命中平均带出的事件量"
+
+[metricSpec.zk.identification.trend.risk_rule_finding_hhi.title]
+other = "风险规则产出集中度"
+
+[metricSpec.zk.identification.trend.risk_rule_finding_hhi.definition]
+other = "各风险规则产出占比的平方和，取值越大说明产出越集中"
+
+[metricSpec.zk.identification.trend.risk_top1_rule_share.title]
+other = "风险首条规则占比"
+
+[metricSpec.zk.identification.trend.risk_top1_rule_share.definition]
+other = "产出最多的风险规则其产出数除以全部规则的产出总数"
+
+[metricSpec.zk.identification.trend.risk_rule_active_rate.title]
+other = "风险规则活跃率"
+
+[metricSpec.zk.identification.trend.risk_rule_active_rate.definition]
+other = "窗口内有产出的启用风险规则数除以启用规则数"
+
+[metricSpec.zk.identification.trend.risk_silent_rule_count.title]
+other = "风险静默规则数"
+
+[metricSpec.zk.identification.trend.risk_silent_rule_count.definition]
+other = "窗口内没有任何产出的启用风险规则数，即启用规则数减去活跃规则数"
+
+[metricSpec.zk.identification.trend.risk_skip_rate.title]
+other = "风险跳过率"
+
+[metricSpec.zk.identification.trend.risk_skip_rate.definition]
+other = "跳过数除以受检单元数与跳过数之和"
+
+# API 域 L2 趋势
+[metricSpec.zk.identification.trend.api_hit_rate.title]
+other = "API 命中率"
+
+[metricSpec.zk.identification.trend.api_hit_rate.definition]
+other = "命中记录数除以受检记录数"
+
+[metricSpec.zk.identification.trend.api_miss_rate.title]
+other = "API 漏判率"
+
+[metricSpec.zk.identification.trend.api_miss_rate.definition]
+other = "未命中记录数除以受检记录数"
+
+[metricSpec.zk.identification.trend.api_similarity.title]
+other = "API 相似度（趋势）"
+
+[metricSpec.zk.identification.trend.api_similarity.definition]
+other = "命中记录相似度按协议分层取层内分位，再跨协议取中位"
+
+[metricSpec.zk.identification.trend.api_active_rate.title]
+other = "API 活跃覆盖率"
+
+[metricSpec.zk.identification.trend.api_active_rate.definition]
+other = "窗口内至少命中一次的 API 数除以快照覆盖的 API 元信息数"
+
+[metricSpec.zk.identification.trend.api_lag_avg.title]
+other = "API 平均滞后"
+
+[metricSpec.zk.identification.trend.api_lag_avg.definition]
+other = "各批次快照滞后量的平均值"
+
+[metricSpec.zk.identification.trend.api_lag_max.title]
+other = "API 最大滞后"
+
+[metricSpec.zk.identification.trend.api_lag_max.definition]
+other = "各批次快照滞后量的最大值，用于发现 STALE 快照"
+
+[metricSpec.zk.identification.trend.api_skip_rate_by_reason.title]
+other = "API 分原因跳过率"
+
+[metricSpec.zk.identification.trend.api_skip_rate_by_reason.definition]
+other = "某一跳过原因的跳过数除以受检记录数与跳过数之和"
+
+[metricSpec.zk.identification.judge.tag_correct_score.title]
+other = "标签正确性得分"
+
+[metricSpec.zk.identification.judge.tag_correct_score.definition]
+other = "抽样已命中标签的正确性判定平均得分，仅统计判定明确的样本"
+
+[metricSpec.zk.identification.judge.tag_rule_intent_score.title]
+other = "标签规则意图得分"
+
+[metricSpec.zk.identification.judge.tag_rule_intent_score.definition]
+other = "抽样标签规则的意图与实现一致性判定平均得分，仅统计判定明确的样本"
+
+[metricSpec.zk.identification.judge.tag_conflict_rate.title]
+other = "标签冲突率"
+
+[metricSpec.zk.identification.judge.tag_conflict_rate.definition]
+other = "判定为语义冲突的标签对数除以有效判定的标签对数"
+
+[metricSpec.zk.identification.judge.tag_miss_candidate_rate.title]
+other = "标签漏判候选率"
+
+[metricSpec.zk.identification.judge.tag_miss_candidate_rate.definition]
+other = "判定为应当命中的无标签记录数除以有效判定的无标签记录数"
+
+[metricSpec.zk.identification.judge.risk_event_correct_score.title]
+other = "风险事件正确性得分"
+
+[metricSpec.zk.identification.judge.risk_event_correct_score.definition]
+other = "抽样标签事件正确性的判定平均得分，仅统计判定明确的样本"
+
+[metricSpec.zk.identification.judge.risk_threshold_fit_score.title]
+other = "风险阈值合理性得分"
+
+[metricSpec.zk.identification.judge.risk_threshold_fit_score.definition]
+other = "抽样标签事件规则阈值合理性的判定平均得分，仅统计判定明确的样本"
+
+[metricSpec.zk.identification.judge.risk_miss_candidate_rate.title]
+other = "风险漏判候选率"
+
+[metricSpec.zk.identification.judge.risk_miss_candidate_rate.definition]
+other = "判定为应当命中的近阈值未命中条件数除以有效判定的条件数"
+
+[metricSpec.zk.identification.judge.api_assignment_score.title]
+other = "API 归属得分"
+
+[metricSpec.zk.identification.judge.api_assignment_score.definition]
+other = "抽样已归属记录的 API 归属正确性判定平均得分，仅统计判定明确的样本"
+
+[metricSpec.zk.identification.judge.api_meta_quality_score.title]
+other = "API 元信息质量得分"
+
+[metricSpec.zk.identification.judge.api_meta_quality_score.definition]
+other = "抽样 API 元信息质量的判定平均得分，仅统计判定明确的样本"
+
+[metricSpec.zk.identification.judge.api_template_overfit_rate.title]
+other = "API 模板过拟合率"
+
+[metricSpec.zk.identification.judge.api_template_overfit_rate.definition]
+other = "判定为模板过拟合的 API 元信息数除以有效判定的元信息数"
+
+[metricSpec.zk.identification.judge.api_miss_candidate_rate.title]
+other = "API 漏判候选率"
+
+[metricSpec.zk.identification.judge.api_miss_candidate_rate.definition]
+other = "判定为应当命中的未归属记录数除以有效判定的未归属记录数"
+
+[enum.identificationMetricLayer.base]
+other = "基础层"
+
+[enum.identificationMetricLayer.trend]
+other = "趋势层"
+
+[enum.identificationMetricLayer.qualitative]
+other = "定性层"
+
+[enum.identificationMetricRollupStatus.ok]
+other = "正常"
+
+[enum.identificationMetricRollupStatus.insufficient_data]
+other = "样本不足"
+
+[enum.identificationMetricRollupStatus.unavailable]
+other = "不可用"
+
+# 指标单位枚举（枚举类 metricUnit，归属 internal/pkg/base）
+[enum.metricUnit.count]
+other = "次"
+
+[enum.metricUnit.item]
+other = "条"
+
+[enum.metricUnit.piece]
+other = "个"
+
+[enum.metricUnit.s]
+other = "秒"
+
+[enum.metricUnit.ms]
+other = "毫秒"
+
+[enum.metricUnit.ratio]
+other = "比例"
+
+[enum.metricUnit.batch]
+other = "批次"
+
+[enum.metricUnit.score]
+other = "分"
+
+# 指标公式符号字典（metricVar.<Symbol>）
+[metricVar.E]
+other = "受检单元数"
+
+[metricVar.H]
+other = "命中单元数"
+
+[metricVar.M]
+other = "未命中单元数"
+
+[metricVar.X]
+other = "错误单元数"
+
+[metricVar.K]
+other = "跳过单元数"
+
+[metricVar.F]
+other = "命中产出条目数"
+
+[metricVar.FC]
+other = "反馈正确条数"
+
+[metricVar.FW]
+other = "反馈错误条数"
+
+[metricVar.Wv]
+other = "有数据分钟数"
+
+[metricVar.Wm]
+other = "窗口分钟数"
+
+[metricVar.A]
+other = "活跃规则数"
+
+[metricVar.P]
+other = "启用规则数"
+
+[metricVar.RuleHits]
+other = "规则命中次数"
+
+[metricVar.RuleHits_i]
+other = "第 i 条规则的命中次数"
+
+[metricVar.MatchedRules]
+other = "命中规则数"
+
+[metricVar.EnabledRules]
+other = "参与求值的启用规则数"
+
+[metricVar.Tags]
+other = "单条记录的标签数"
+
+[metricVar.TagsPerRecord]
+other = "单条记录的标签数"
+
+[metricVar.RuleHitShare]
+other = "单条记录的规则命中占比"
+
+[metricVar.Actual]
+other = "条件实际命中次数"
+
+[metricVar.Threshold]
+other = "规则阈值"
+
+[metricVar.CurrentBatch]
+other = "当前小时批次"
+
+[metricVar.SnapshotBatch]
+other = "快照批次"
+
+[metricVar.Similarity]
+other = "路径模板相似度"
+
+[metricVar.Matches]
+other = "API 命中次数"
+
+[metricVar.SnapshotMetas]
+other = "快照覆盖的 API 元信息数"
+
+[metricVar.Duration]
+other = "单次评估耗时"
+
+[metricVar.Lag]
+other = "快照批次滞后"
+
+[metricVar.ActiveAPIs]
+other = "有命中的 API 数"
+
+[metricVar.HitExcessRatio]
+other = "命中余量倍率"
+
+[metricVar.MissProximity]
+other = "未命中贴近度"
+
+[metricVar.Score]
+other = "模型给出的单样本质量得分"
+
+[metricVar.Judged]
+other = "有效判定样本数"
+
+[metricVar.ShouldHit]
+other = "判定为应当命中的样本数"
+
+[metricVar.Conflicts]
+other = "判定为语义冲突的标签对数"
+
+[metricVar.Overfit]
+other = "判定为模板过拟合的元信息数"
+
+[metricVar.Sigma]
+other = "求和"
+
+[metricVar.avg]
+other = "平均值"
+
+[metricVar.max]
+other = "最大值"
+
+[metricVar.quantile]
+other = "分位数"
+
+[metricVar.median_by_model]
+other = "按模型分层后取中位"
+
+[metricVar.median_by_rule]
+other = "按规则分层后取中位"
+
+[metricVar.median_by_protocol]
+other = "按协议分层后取中位"
+
+[metricVar.sq]
+other = "平方"
+
+# 识别指标键枚举（枚举类 identificationMetricKey）
+[enum.identificationMetricKey.zk.identification.evaluations]
+other = "识别评估次数"
+
+[enum.identificationMetricKey.zk.identification.skips]
+other = "识别跳过次数"
+
+[enum.identificationMetricKey.zk.identification.findings]
+other = "识别产出条数"
+
+[enum.identificationMetricKey.zk.identification.duration]
+other = "识别耗时"
+
+[enum.identificationMetricKey.zk.identification.rule_hits]
+other = "规则命中次数"
+
+[enum.identificationMetricKey.zk.identification.feedback]
+other = "识别反馈条数"
+
+[enum.identificationMetricKey.zk.identification.tag.rule_hit_share]
+other = "标签规则命中占比"
+
+[enum.identificationMetricKey.zk.identification.tag.tags_per_record]
+other = "单记录标签数"
+
+[enum.identificationMetricKey.zk.identification.risk.hit_excess_ratio]
+other = "风险命中超出比"
+
+[enum.identificationMetricKey.zk.identification.risk.miss_proximity]
+other = "风险漏判接近度"
+
+[enum.identificationMetricKey.zk.identification.risk.rule_threshold]
+other = "风险规则阈值"
+
+[enum.identificationMetricKey.zk.identification.api.similarity]
+other = "API 路径模板相似度"
+
+[enum.identificationMetricKey.zk.identification.api.similarity_threshold]
+other = "API 相似度阈值"
+
+[enum.identificationMetricKey.zk.identification.api.matches]
+other = "API 匹配次数"
+
+[enum.identificationMetricKey.zk.identification.api.lag]
+other = "API 快照滞后"
+
+[enum.identificationMetricKey.zk.identification.api.snapshot_meta_count]
+other = "API 元信息覆盖数"
+
+[enum.identificationMetricKey.zk.identification.trend.hit_rate]
+other = "命中率"
+
+[enum.identificationMetricKey.zk.identification.trend.error_rate]
+other = "错误率"
+
+[enum.identificationMetricKey.zk.identification.trend.duration_ms]
+other = "平均识别耗时（毫秒）"
+
+[enum.identificationMetricKey.zk.identification.trend.data_completeness]
+other = "数据完整度"
+
+[enum.identificationMetricKey.zk.identification.trend.feedback_volume]
+other = "反馈总量"
+
+[enum.identificationMetricKey.zk.identification.trend.feedback_to_hit]
+other = "反馈命中比"
+
+[enum.identificationMetricKey.zk.identification.trend.feedback_agreement]
+other = "反馈一致率"
+
+[enum.identificationMetricKey.zk.identification.trend.tag_rule_hit_share]
+other = "标签规则命中占比（趋势）"
+
+[enum.identificationMetricKey.zk.identification.trend.tag_tags_per_record]
+other = "单记录标签数（趋势）"
+
+[enum.identificationMetricKey.zk.identification.trend.tag_rule_finding_hhi]
+other = "标签规则产出集中度"
+
+[enum.identificationMetricKey.zk.identification.trend.tag_top1_rule_share]
+other = "标签首条规则占比"
+
+[enum.identificationMetricKey.zk.identification.trend.tag_rule_active_rate]
+other = "标签规则活跃率"
+
+[enum.identificationMetricKey.zk.identification.trend.tag_silent_rule_count]
+other = "标签静默规则数"
+
+[enum.identificationMetricKey.zk.identification.trend.risk_condition_hit_rate]
+other = "风险条件命中率"
+
+[enum.identificationMetricKey.zk.identification.trend.risk_hit_excess_ratio]
+other = "风险命中超出比（趋势）"
+
+[enum.identificationMetricKey.zk.identification.trend.risk_miss_proximity]
+other = "风险漏判接近度（趋势）"
+
+[enum.identificationMetricKey.zk.identification.trend.risk_events_per_hit_condition]
+other = "风险事件产出密度"
+
+[enum.identificationMetricKey.zk.identification.trend.risk_rule_finding_hhi]
+other = "风险规则产出集中度"
+
+[enum.identificationMetricKey.zk.identification.trend.risk_top1_rule_share]
+other = "风险首条规则占比"
+
+[enum.identificationMetricKey.zk.identification.trend.risk_rule_active_rate]
+other = "风险规则活跃率"
+
+[enum.identificationMetricKey.zk.identification.trend.risk_silent_rule_count]
+other = "风险静默规则数"
+
+[enum.identificationMetricKey.zk.identification.trend.risk_skip_rate]
+other = "风险跳过率"
+
+[enum.identificationMetricKey.zk.identification.trend.api_hit_rate]
+other = "API 命中率"
+
+[enum.identificationMetricKey.zk.identification.trend.api_miss_rate]
+other = "API 漏判率"
+
+[enum.identificationMetricKey.zk.identification.trend.api_similarity]
+other = "API 相似度（趋势）"
+
+[enum.identificationMetricKey.zk.identification.trend.api_active_rate]
+other = "API 活跃覆盖率"
+
+[enum.identificationMetricKey.zk.identification.trend.api_lag_avg]
+other = "API 平均滞后"
+
+[enum.identificationMetricKey.zk.identification.trend.api_lag_max]
+other = "API 最大滞后"
+
+[enum.identificationMetricKey.zk.identification.trend.api_skip_rate_by_reason]
+other = "API 分原因跳过率"
+
+[enum.identificationMetricKey.zk.identification.judge.tag_correct_score]
+other = "标签正确性得分"
+
+[enum.identificationMetricKey.zk.identification.judge.tag_rule_intent_score]
+other = "标签规则意图得分"
+
+[enum.identificationMetricKey.zk.identification.judge.tag_conflict_rate]
+other = "标签冲突率"
+
+[enum.identificationMetricKey.zk.identification.judge.tag_miss_candidate_rate]
+other = "标签漏判候选率"
+
+[enum.identificationMetricKey.zk.identification.judge.risk_event_correct_score]
+other = "风险事件正确性得分"
+
+[enum.identificationMetricKey.zk.identification.judge.risk_threshold_fit_score]
+other = "风险阈值合理性得分"
+
+[enum.identificationMetricKey.zk.identification.judge.risk_miss_candidate_rate]
+other = "风险漏判候选率"
+
+[enum.identificationMetricKey.zk.identification.judge.api_assignment_score]
+other = "API 归属得分"
+
+[enum.identificationMetricKey.zk.identification.judge.api_meta_quality_score]
+other = "API 元信息质量得分"
+
+[enum.identificationMetricKey.zk.identification.judge.api_template_overfit_rate]
+other = "API 模板过拟合率"
+
+[enum.identificationMetricKey.zk.identification.judge.api_miss_candidate_rate]
+other = "API 漏判候选率"
+

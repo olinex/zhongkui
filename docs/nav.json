@@ -1,5 +1,5 @@
 {
-  "generatedBy": "internal/docs/registry.go",
+  "generatedBy": "internal/tooling/docs/registry.go",
   "sections": [
     {
       "key": "getting-started",

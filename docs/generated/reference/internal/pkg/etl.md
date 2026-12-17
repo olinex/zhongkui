@@ -5,6 +5,7 @@
 ## Index
 
 - [Constants](<#constants>)
+- [func DecodePayload\[T any\]\(raw \[\]byte\) \(T, error\)](<#DecodePayload>)
 - [func GetHandlerParam\[T any\]\(ctx context.Context\) \(\*T, error\)](<#GetHandlerParam>)
 - [func GetProcParam\[T any\]\(ctx context.Context\) \(\*T, error\)](<#GetProcParam>)
 - [func HandlerRegister\(name string, handler Handler\)](<#HandlerRegister>)
@@ -62,6 +63,15 @@ const (
     ContextProcParamName = "ctx_proc_param"
 )
 ```
+
+<a name="DecodePayload"></a>
+## func [DecodePayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/etl/payload.go#L18>)
+
+```go
+func DecodePayload[T any](raw []byte) (T, error)
+```
+
+DecodePayload 把直投任务载荷反序列化到带 default / binding 标签的 T： 先 defaults.Set 填入 default 标签声明的默认值，再用载荷覆盖，最后经 validator.Check 校验 binding 标签。 空载荷视为全部使用默认值；必填字段缺失或取值非法时返回错误，调用方不得静默回退。
 
 <a name="GetHandlerParam"></a>
 ## func [GetHandlerParam](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/etl/handler.go#L80>)

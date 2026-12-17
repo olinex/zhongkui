@@ -6,6 +6,7 @@ import (
 	"github.com/alecthomas/participle/v2"
 	"github.com/alecthomas/participle/v2/lexer"
 
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -117,10 +118,11 @@ func (a *Atom) String() string {
 // 例如: "在5分钟内，如果标签A和标签B同时出现超过3次，则触发事件"
 type TagEventCondition struct {
 	database.BaseModel
-	// Model 目标模型类型键过滤条件，对应 TagSumming 的 model 维度，为空表示不限制（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）
-	Model string `gorm:"column:model;type:VARCHAR(255)"`
+	// Model 可打标模型键过滤条件，对应 TagSumming 的 model 维度，为空表示不限制（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
+	// 取值来自 models.TaggableModelKey 子集
+	Model models.TaggableModelKey `gorm:"column:model;type:VARCHAR(255)"`
 	// Dimension 标签维度类型过滤条件，对应 TagSumming 的 dimension 维度，为空表示不限制（如 "fpTcpClientSig"、"fpTcpServerSig"）
-	Dimension string `gorm:"column:dimension;type:VARCHAR(128)"`
+	Dimension models.Dimension `gorm:"column:dimension;type:VARCHAR(128)"`
 	// Item 标签维度具体值过滤条件，对应 TagSumming 的 item 维度，为空表示不限制（如具体的指纹签名串）
 	Item string `gorm:"column:item;type:VARCHAR(255)"`
 	// TagEventRuleID 所属标签事件规则 ID

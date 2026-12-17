@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/ai/llmconfig/store.go`、`internal/ai/config/params.go`、`internal/ai/llminfra/probe.go`、`internal/pkg/llm/client.go`、`web/src/pages/[language]/admin/llm-config.vue`
+> 依据：`internal/domain/ai/llmconfig/store.go`、`internal/domain/ai/config/params.go`、`internal/domain/ai/llminfra/probe.go`、`internal/pkg/llm/client.go`、`web/src/pages/[language]/admin/llm-config.vue`
 
 本章完成 AI 能力的最小可用配置：一个对话模型、一个向量化模型，并绑定必需档位。完成后顶栏「AI 助手」可用。
 

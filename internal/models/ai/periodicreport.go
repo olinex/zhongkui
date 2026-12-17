@@ -13,24 +13,10 @@ import (
 	"gorm.io/gorm"
 
 	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/models"
 	coremodel "zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
-	"zhongkuisec.com/zhongkui/internal/pkg/enum"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
-)
-
-// PeriodicReportRunStatus 是报告运行记录状态的标识：运行中（running）、成功（success）与失败（failed）。
-// 取值与 periodic_report_runs.status 列的取值一致，取值空间在包内 init 注册为枚举类 periodicReportRunStatus。
-type PeriodicReportRunStatus string
-
-// 报告运行记录状态常量。
-const (
-	// PeriodicReportRunStatusRunning 运行中：报告任务已触发，正在取数与生成
-	PeriodicReportRunStatusRunning PeriodicReportRunStatus = "running"
-	// PeriodicReportRunStatusSuccess 成功：报告已生成并落对象存储
-	PeriodicReportRunStatusSuccess PeriodicReportRunStatus = "success"
-	// PeriodicReportRunStatusFailed 失败：报告生成失败，失败原因见 PeriodicReportRun.Error
-	PeriodicReportRunStatusFailed PeriodicReportRunStatus = "failed"
 )
 
 // PeriodicReportPlan 表示一个周期性报告计划：按 cron 表达式周期性执行指定技能，携带渲染输入所需的
@@ -54,8 +40,8 @@ type PeriodicReportPlan struct {
 	InputValues datatypes.JSON `gorm:"type:JSONB;not null;default:'{}'"`
 	// Enabled 计划是否启用，默认 true；停用的计划不再触发
 	Enabled bool `gorm:"type:BOOLEAN;default:true"`
-	// UserID 计划属主用户 ID（users.id），用于跨用户隔离
-	UserID uint `gorm:"type:BIGINT;not null"`
+	// UserUnionID 计划属主用户 UnionID（users.union_id），用于跨用户隔离
+	UserUnionID serializer.HexUUID `gorm:"column:user_union_id;type:UUID;not null"`
 	// RetentionDays 报告保留天数，默认 90
 	RetentionDays int `gorm:"type:INT;not null;default:90"`
 	// ExpiresAt 计划失效时间，null 表示长期有效
@@ -76,7 +62,7 @@ type PeriodicReportRun struct {
 	// TriggerAt 计划触发时间点；同一计划同一触发点唯一（未删除行范围内）
 	TriggerAt time.Time `gorm:"type:TIMESTAMPTZ;not null;uniqueIndex:uq_periodic_report_runs_plan_id_trigger_at,priority:2,where:deleted_at IS NULL"`
 	// Status 运行状态，取值来自枚举类 periodicReportRunStatus（running/success/failed）
-	Status PeriodicReportRunStatus `gorm:"type:VARCHAR(16);not null;index:idx_periodic_report_runs_status"`
+	Status models.PeriodicReportRunStatus `gorm:"type:VARCHAR(16);not null;index:idx_periodic_report_runs_status"`
 	// ObjectKey 生成的报告在对象存储中的键（经 s3crypto 序列化器封装），无产出时为空
 	ObjectKey serializer.S3Crypto `gorm:"type:VARCHAR(512);serializer:s3crypto" s3crypto:"offset=38549,length=32"`
 	// Title 生成报告的标题
@@ -105,22 +91,10 @@ func (r *PeriodicReportRun) ObjectCryptoKey() ([]byte, error) {
 type PeriodicReportPlanWatch struct {
 	gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
 
-	// UserID 关注者用户 ID（users.id）
-	UserID uint `gorm:"type:BIGINT;not null;uniqueIndex:uq_periodic_report_plan_watches_user_id_tenant_name_plan_id,where:deleted_at IS NULL"`
+	// UserUnionID 关注者用户 UnionID（users.union_id）
+	UserUnionID serializer.HexUUID `gorm:"column:user_union_id;type:UUID;not null;uniqueIndex:uq_periodic_report_plan_watches_user_union_id_tenant_name_plan_id,where:deleted_at IS NULL"`
 	// TenantName 计划所属租户名称，用户隔离维度
-	TenantName string `gorm:"type:VARCHAR(32);not null;uniqueIndex:uq_periodic_report_plan_watches_user_id_tenant_name_plan_id,where:deleted_at IS NULL"`
+	TenantName string `gorm:"type:VARCHAR(32);not null;uniqueIndex:uq_periodic_report_plan_watches_user_union_id_tenant_name_plan_id,where:deleted_at IS NULL"`
 	// PlanID 被关注的报告计划 ID
-	PlanID uint `gorm:"type:BIGINT;not null;uniqueIndex:uq_periodic_report_plan_watches_user_id_tenant_name_plan_id,where:deleted_at IS NULL"`
-}
-
-// periodicReportRunStatusValues 是 periodicReportRunStatus 枚举类的取值空间，声明顺序即枚举类条目顺序与前端展示顺序。
-var periodicReportRunStatusValues = []PeriodicReportRunStatus{
-	PeriodicReportRunStatusRunning,
-	PeriodicReportRunStatusSuccess,
-	PeriodicReportRunStatusFailed,
-}
-
-// init 注册枚举类 periodicReportRunStatus：取值空间固定，条目在注册时快照，成员仍只在本文件一处声明。
-func init() {
-	enum.Register(enum.Type{Name: "periodicReportRunStatus", Entries: enum.EntriesOf(periodicReportRunStatusValues)})
+	PlanID uint `gorm:"type:BIGINT;not null;uniqueIndex:uq_periodic_report_plan_watches_user_union_id_tenant_name_plan_id,where:deleted_at IS NULL"`
 }

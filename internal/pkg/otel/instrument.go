@@ -32,11 +32,7 @@ import (
 // AsynqServerMiddleware 返回 Asynq 任务处理中间件，为每个任务执行创建 trace span。
 //
 // span name 格式为 "asynq.task/{taskType}"，包含 taskType，taskID 等 attribute。
-// 当 Runtime 为 nil 时返回 nil。
 func AsynqServerMiddleware() asynq.MiddlewareFunc {
-	if !Env.Enabled {
-		return func(next asynq.Handler) asynq.Handler { return next }
-	}
 	tracer := otel.Tracer(fmt.Sprintf(`%s-asynq-server`, base.GlobalPrefix))
 	return func(next asynq.Handler) asynq.Handler {
 		return asynq.HandlerFunc(func(ctx context.Context, task *asynq.Task) error {
@@ -66,11 +62,8 @@ type TracedAsynqClient struct {
 	tracer trace.Tracer
 }
 
-// WrapAsynqClient 把 asynq.Client 包装为带追踪能力的 TracedAsynqClient；OTEL 未启用时返回 nil。
+// WrapAsynqClient 把 asynq.Client 包装为带追踪能力的 TracedAsynqClient。
 func WrapAsynqClient(cli *asynq.Client) *TracedAsynqClient {
-	if !Env.Enabled {
-		return nil
-	}
 	return &TracedAsynqClient{
 		Client: cli,
 		tracer: otel.Tracer(fmt.Sprintf(`%s-asynq-client`, base.GlobalPrefix)),
@@ -105,11 +98,8 @@ func (c *TracedAsynqClient) EnqueueContext(ctx context.Context, task *asynq.Task
 	return info, errors.WithStack(err)
 }
 
-// InjectRedisClient 为 Redis 客户端注入 OpenTelemetry 的链路追踪与指标采集；OTEL 未启用时不作处理。
+// InjectRedisClient 为 Redis 客户端注入 OpenTelemetry 的链路追踪与指标采集。
 func InjectRedisClient(client *redis.Client) error {
-	if !Env.Enabled {
-		return nil
-	}
 	if err := redisotel.InstrumentTracing(client.Client); err != nil {
 		return errors.WithStack(err)
 	}
@@ -158,12 +148,8 @@ func stripContextFields(fields []zapcore.Field) []zapcore.Field {
 
 // WrapLogger 将已有的 *zap.Logger 包装，使其通过 OpenTelemetry 导出日志。
 //
-// 当 OTEL 未启用或日志导出被禁用时，返回原始 logger 不做任何修改。
 // name 参数对应 otelzap 的 logger name，用于在 log.LoggerProvider 中区分不同 logger。
 func WrapLogger(logger *zap.Logger, name string) *zap.Logger {
-	if !Env.Enabled {
-		return logger
-	}
 	otelCore := otelzap.NewCore(name, otelzap.WithLoggerProvider(global.GetLoggerProvider()))
 	// 原始 console core 用 contextStrippingCore 包裹，去掉 context.Context 字段避免 stdout 冗余
 	consoleCore := &contextStrippingCore{logger.Core()}
@@ -175,51 +161,30 @@ func WrapLogger(logger *zap.Logger, name string) *zap.Logger {
 // WrapSugaredLogger 将已有的 *logging.Logger 包装，使其通过 OTEL 导出日志。
 // 同时启用 logging.EnableCtx()，使 logger.Ctx(ctx) 将 context 注入日志字段供 otelzap trace 关联。
 func WrapSugaredLogger(logger *logging.Logger, name string) *logging.Logger {
-	if !Env.Enabled {
-		return logger
-	}
 	logging.EnableCtx()
 	wrapped := WrapLogger(logger.Desugar(), name).Sugar()
 	return &logging.Logger{SugaredLogger: wrapped}
 }
 
 // GormPlugin 返回 GORM 的 OTEL 插件，自动为数据库操作创建 trace span。
-//
-// 当 Runtime 为 nil 时返回 nil。
 func GormPlugin() gorm.Plugin {
-	if !Env.Enabled {
-		return nil
-	}
 	return tracing.NewPlugin()
 }
 
-// GinMiddleware 返回基于 otelgin 的 Gin 中间件，为 HTTP 请求创建追踪 span；OTEL 未启用时返回 nil。
+// GinMiddleware 返回基于 otelgin 的 Gin 中间件，为 HTTP 请求创建追踪 span。
 func GinMiddleware(name string) gin.HandlerFunc {
-	if !Env.Enabled {
-		return nil
-	}
 	return otelgin.Middleware(name)
 }
 
 // GrpcServerOptions 返回 gRPC Server 的 OTEL stats handler 选项。
-//
-// 当 Runtime 为 nil 时返回空切片。
 func GrpcServerOptions() []g.ServerOption {
-	if !Env.Enabled {
-		return nil
-	}
 	return []g.ServerOption{
 		g.StatsHandler(otelgrpc.NewServerHandler()),
 	}
 }
 
 // GrpcClientOptions 返回 gRPC Client 的 OTEL stats handler 拨号选项。
-//
-// 当 Runtime 为 nil 时返回空切片。
 func GrpcClientOptions() []g.DialOption {
-	if !Env.Enabled {
-		return nil
-	}
 	return []g.DialOption{
 		g.WithStatsHandler(otelgrpc.NewClientHandler()),
 	}
@@ -228,21 +193,14 @@ func GrpcClientOptions() []g.DialOption {
 // EtcdDialOptions 返回 etcd 客户端使用的 OTEL gRPC 拨号选项。
 //
 // etcd client/v3 底层使用 gRPC 通信，通过注入 otelgrpc 拦截器实现链路追踪。
-// 当 Runtime 为 nil 时返回空切片。
 func EtcdDialOptions() []g.DialOption {
-	if !Env.Enabled {
-		return nil
-	}
 	return []g.DialOption{
 		g.WithStatsHandler(otelgrpc.NewClientHandler()),
 	}
 }
 
-// S3ClientOptions 返回 S3 客户端的 OTEL 追踪选项（经自定义 RoundTripper 埋点）；OTEL 未启用时返回 nil。
+// S3ClientOptions 返回 S3 客户端的 OTEL 追踪选项（经自定义 RoundTripper 埋点）。
 func S3ClientOptions() []s3.ClientOption {
-	if !Env.Enabled {
-		return nil
-	}
 	return []s3.ClientOption{
 		s3.WithTransport(s3.NewOtelRoundTripper(http.DefaultTransport)),
 	}

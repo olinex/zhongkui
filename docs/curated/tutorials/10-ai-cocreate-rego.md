@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/ai/skill/builtin_risk_tag_rego_rule.go`、`internal/tagengine/validate.go`
+> 依据：`internal/domain/ai/skill/builtin_risk_tag_rego_rule.go`、`internal/domain/tagengine/validate.go`
 
 本章用内置技能「风险标签 Rego 规则共创」，通过对话澄清风险场景、起草并验证规则，最后经审批写入标签规则。
 

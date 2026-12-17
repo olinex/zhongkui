@@ -149,7 +149,7 @@ func CloseAllEtcdClients(ctx context.Context) {
 type etcdPlugin struct{}
 
 // Key 返回数据源类型键。
-func (etcdPlugin) Key() string { return DatasourceTypeEtcd }
+func (etcdPlugin) Key() DatasourceType { return DatasourceTypeEtcd }
 
 // ConfigType 返回配置值反射类型。
 func (etcdPlugin) ConfigType() reflect.Type { return reflect.TypeFor[EtcdTableConfig]() }

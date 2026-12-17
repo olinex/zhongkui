@@ -21,7 +21,7 @@ type mockAccessKey struct {
 	enabled   bool
 	secret    string
 	expiredAt *time.Time
-	domains   []string
+	domains   []auth.Domain
 	tenants   []string
 }
 
@@ -38,9 +38,9 @@ func (m *mockAccessKey) Secret() string { return m.secret }
 func (m *mockAccessKey) ExpiredAt() *time.Time { return m.expiredAt }
 
 // Domains 返回访问密钥的可用领域，未设置时默认为 web。
-func (m *mockAccessKey) Domains() []string {
+func (m *mockAccessKey) Domains() []auth.Domain {
 	if m.domains == nil {
-		return []string{auth.DomainWeb}
+		return []auth.Domain{auth.DomainWeb}
 	}
 	return m.domains
 }
@@ -496,7 +496,7 @@ func TestAccessKeyAuthenticator_Handle_DomainForbidden(t *testing.T) {
 				userID:  "user-123",
 				enabled: true,
 				secret:  "test-secret",
-				domains: []string{auth.DomainWeb},
+				domains: []auth.Domain{auth.DomainWeb},
 			}
 			pool := &mockAccessKeyPool{key: key}
 			authenticator := NewAccessKeyAuthenticator(pool, auth.DomainReporter)
@@ -515,7 +515,7 @@ func TestAccessKeyAuthenticator_Handle_DomainForbidden(t *testing.T) {
 				userID:  "user-123",
 				enabled: true,
 				secret:  "test-secret",
-				domains: []string{auth.DomainReporter},
+				domains: []auth.Domain{auth.DomainReporter},
 			}
 			pool := &mockAccessKeyPool{key: key}
 			authenticator := NewAccessKeyAuthenticator(pool, auth.DomainReporter)

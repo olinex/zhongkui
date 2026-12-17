@@ -3,6 +3,7 @@ package api
 import (
 	"time"
 
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
@@ -16,11 +17,11 @@ type HttpApiMetaHead struct {
 	Tenant string `gorm:"type:varchar(64);uniqueIndex:uq_http_api_meta_head_tenant_protocol_id"`
 	// Protocol 该 API 所属协议标识（http1 / http2）；与租户、id 组成唯一索引，
 	// 使同一路径模板在两种协议下各有一条元信息
-	Protocol string `gorm:"type:varchar(16);uniqueIndex:uq_http_api_meta_head_tenant_protocol_id"`
+	Protocol models.Protocol `gorm:"type:varchar(16);uniqueIndex:uq_http_api_meta_head_tenant_protocol_id"`
 	// ID 接口的唯一标识（UUID）；与租户、协议组成唯一索引，供标签统计按 id 点查元信息
 	ID serializer.HexUUID `gorm:"type:uuid;uniqueIndex:uq_http_api_meta_head_tenant_protocol_id"`
 	// Method HTTP 请求方法（如 GET、POST）
-	Method string `gorm:"type:varchar(16)"`
+	Method models.HTTPMethod `gorm:"type:varchar(16)"`
 	// Api 接口路径
 	Api string `gorm:"type:text"`
 	// Hits 命中次数
@@ -48,10 +49,10 @@ type HttpApiNodeHead struct {
 	Parent serializer.HexUUID `gorm:"type:uuid"`
 	// Sequence 前序遍历序号，用于按序还原树结构
 	Sequence uint32 `gorm:"type:integer"`
-	// NType 节点类型
-	NType int64 `gorm:"type:bigint"`
-	// VType 节点值的类型
-	VType int64 `gorm:"type:bigint"`
+	// NType 节点类型，取值来自枚举类 apiNodeType
+	NType models.NodeType `gorm:"type:bigint"`
+	// VType 节点值的类型，取值来自枚举类 apiValueType
+	VType models.ValueType `gorm:"type:bigint"`
 	// Key 节点键名（路径分段）
 	Key string `gorm:"type:text"`
 	// Depth 节点在树中的深度

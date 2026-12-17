@@ -54,7 +54,7 @@ var RootCmd = &cobra.Command{
         ctx = context.WithValue(ctx, SignalCtxName, stop)
         cmd.SetContext(ctx)
 
-        provider.InjectOtelShutdowner(ctx, i)
+        provider.InjectOtelShutdowner(ctx, cmd.Name(), i)
         provider.InjectHealthServer(ctx, i)
         provider.InjectHealthManager(i)
         provider.InjectCommand(i, cmd)
@@ -98,6 +98,7 @@ var RootCmd = &cobra.Command{
         provider.InjectCaptureClient(i)
         provider.InjectMailSender(i)
         provider.InjectFeatureRegistry(i)
+        provider.InjectReportEndpoint(i)
         provider.InjectMessagePool(i)
         provider.InjectJSEngine(ctx, i)
         provider.InjectAi(ctx, i)
@@ -149,7 +150,7 @@ var RootCmd = &cobra.Command{
 ```
 
 <a name="Execute"></a>
-## func [Execute](<https://gitee.com/olinex/zhongkui/blob/master/internal/cmd/root.go#L185>)
+## func [Execute](<https://gitee.com/olinex/zhongkui/blob/master/internal/cmd/root.go#L186>)
 
 ```go
 func Execute()

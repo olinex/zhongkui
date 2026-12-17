@@ -6,6 +6,7 @@ import (
 
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
+	"zhongkuisec.com/zhongkui/internal/models"
 	reporter_v1 "zhongkuisec.com/zhongkui/internal/pkg/protobuf/reporter/v1"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
@@ -28,7 +29,7 @@ import (
 //  2. 未注册协议走统一默认规则：按下一层级记录该层（Headers 为 nil），
 //     提取剩余载荷后终止，后续可通过注册新解码器改变行为
 //  3. 解码器返回错误时终止解析并保留当前已构建的堆栈，不 panic
-func ExtractLayerInfos(packet gopacket.Packet, baseLevel LayerLevel) (currentLevel LayerLevel, stack LayerStack, payload []byte) {
+func ExtractLayerInfos(packet gopacket.Packet, baseLevel models.LayerLevel) (currentLevel models.LayerLevel, stack LayerStack, payload []byte) {
 	currentLevel = baseLevel
 	nextLevel := currentLevel
 	mainLayers := packet.Layers()
@@ -51,7 +52,7 @@ func ExtractLayerInfos(packet gopacket.Packet, baseLevel LayerLevel) (currentLev
 			return
 		}
 		switch result.Kind {
-		case DecodeRecurse:
+		case models.DecodeRecurse:
 			if result.Info != nil {
 				stack = append(stack, result.Info)
 			}
@@ -60,7 +61,7 @@ func ExtractLayerInfos(packet gopacket.Packet, baseLevel LayerLevel) (currentLev
 			payload = innerPayload
 			currentLevel = innerLevel
 			return
-		case DecodeStop:
+		case models.DecodeStop:
 			if result.Info != nil {
 				stack = append(stack, result.Info)
 			}
@@ -85,14 +86,14 @@ func ExtractLayerInfos(packet gopacket.Packet, baseLevel LayerLevel) (currentLev
 // 对于透明以太网桥接（TransparentEthernetBridging），内层包含完整的以太网帧，
 // 起始层级为链路层；对于 IPv4/IPv6 等网络层协议，内层直接以网络层开始。
 // 其他未知协议默认从链路层开始解析。
-func getTunnelInnerBaseLevel(proto layers.EthernetType) LayerLevel {
+func getTunnelInnerBaseLevel(proto layers.EthernetType) models.LayerLevel {
 	switch proto {
 	case layers.EthernetTypeIPv4, layers.EthernetTypeIPv6:
-		return LayerLevelNetwork
+		return models.LayerLevelNetwork
 	case layers.EthernetTypeTransparentEthernetBridging:
-		return LayerLevelLink
+		return models.LayerLevelLink
 	default:
-		return LayerLevelLink
+		return models.LayerLevelLink
 	}
 }
 
@@ -106,7 +107,7 @@ type ModelBuilder struct {
 	SessionID     serializer.HexUUID      // 会话ID，唯一标识一次数据捕获会话
 	Source        reporter_v1.ResourceRaw // 数据源信息（租户、捕获器、版本等）
 	LinkType      layers.LinkType         // pcap 链路类型，决定解析起始层级与链路槽位含义
-	Level         LayerLevel              // 数据包的最高解析层级
+	Level         models.LayerLevel       // 数据包的最高解析层级
 	Stack         LayerStack              // 网络层堆栈信息
 	Payload       []byte                  // 应用层载荷数据
 }
@@ -124,11 +125,11 @@ type ModelBuilder struct {
 //  3. 由装配器提取链路层头部并构建包含完整元数据的模型
 //  4. 返回可用于数据库存储的结构化数据
 func (b *ModelBuilder) BuildAsPacketLinkModel() any {
-	info := firstLayerOfLevel(b.Stack, LayerLevelLink)
+	info := firstLayerOfLevel(b.Stack, models.LayerLevelLink)
 	if info == nil || info.Headers == nil {
 		return nil
 	}
-	assembler, ok := lookupModelAssembler(LayerLevelLink, info.Proto)
+	assembler, ok := lookupModelAssembler(models.LayerLevelLink, info.Proto)
 	if !ok {
 		return nil
 	}
@@ -162,14 +163,14 @@ func (b *ModelBuilder) linkSlots() LinkSlots {
 //  3. 由装配器组合链路槽位与网络层头部
 //  4. 返回可用于数据库存储的结构化数据
 func (b *ModelBuilder) BuildAsPacketNetworkModel() any {
-	info := firstLayerOfLevel(b.Stack, LayerLevelNetwork)
+	info := firstLayerOfLevel(b.Stack, models.LayerLevelNetwork)
 	if info == nil {
 		panic("network layer stack have not enough layers")
 	}
 	if info.Headers == nil {
 		panic("network layer stack headers is nil")
 	}
-	assembler, ok := lookupModelAssembler(LayerLevelNetwork, info.Proto)
+	assembler, ok := lookupModelAssembler(models.LayerLevelNetwork, info.Proto)
 	if !ok {
 		return nil
 	}
@@ -193,14 +194,14 @@ func (b *ModelBuilder) BuildAsPacketNetworkModel() any {
 //  3. 由装配器复用网络层模型并组合传输层头部
 //  4. 返回可用于数据库存储的结构化数据
 func (b *ModelBuilder) BuildAsPacketTransportModel() any {
-	info := lastLayerOfLevel(b.Stack, LayerLevelTransport)
+	info := lastLayerOfLevel(b.Stack, models.LayerLevelTransport)
 	if info == nil {
 		panic("transport layer stack have not enough layers")
 	}
 	if info.Headers == nil {
 		return nil
 	}
-	assembler, ok := lookupModelAssembler(LayerLevelTransport, info.Proto)
+	assembler, ok := lookupModelAssembler(models.LayerLevelTransport, info.Proto)
 	if !ok {
 		return nil
 	}
@@ -239,13 +240,13 @@ func (b *ModelBuilder) BuildAsPacketApplicationModel() any {
 //  4. 简化上层代码调用，无需手动判断层级
 func (b *ModelBuilder) BuildAsPacketModel() any {
 	switch b.Level {
-	case LayerLevelLink:
+	case models.LayerLevelLink:
 		return b.BuildAsPacketLinkModel()
-	case LayerLevelNetwork:
+	case models.LayerLevelNetwork:
 		return b.BuildAsPacketNetworkModel()
-	case LayerLevelTransport:
+	case models.LayerLevelTransport:
 		return b.BuildAsPacketTransportModel()
-	case LayerLevelApplication:
+	case models.LayerLevelApplication:
 		return b.BuildAsPacketApplicationModel()
 	default:
 		panic(fmt.Sprintf("unknown layer level %d", b.Level))
@@ -288,11 +289,11 @@ func NewPacketModelBuilderWithLinkType(packet gopacket.Packet, sessionID seriali
 
 // startLayerLevel 根据链路类型确定解析起始层级
 // Raw IP（Raw/IPv4/IPv6）数据包直接以网络层开始，其余链路类型从链路层开始。
-func startLayerLevel(linkType layers.LinkType) LayerLevel {
+func startLayerLevel(linkType layers.LinkType) models.LayerLevel {
 	switch linkType {
 	case layers.LinkTypeRaw, layers.LinkTypeIPv4, layers.LinkTypeIPv6:
-		return LayerLevelNetwork
+		return models.LayerLevelNetwork
 	default:
-		return LayerLevelLink
+		return models.LayerLevelLink
 	}
 }

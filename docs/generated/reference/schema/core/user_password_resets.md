@@ -21,7 +21,7 @@ UserPasswordReset 表示用户强制重置密码的记录实体
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
 | deleted_at | *time.Time | 是 | - | 软删除时间 |
-| user_id | BIGINT | 否 | - | UserID 是发起密码重置的用户 ID，外键级联删除 |
+| user_union_id | UUID | 否 | - | UserUnionID 是发起密码重置的用户 UnionID，外键级联删除 |
 | email | VARCHAR(128) | 否 | - | Email 是申请密码重置时使用的邮箱 |
 | token_hash | CHAR(64) | 否 | - | TokenHash 是重置令牌的 SHA-256 十六进制摘要，唯一，防止数据库泄露后令牌被直接使用 |
 | expired_at | TIMESTAMPTZ | 否 | - | ExpiredAt 是令牌的过期时间，过期后需要重新发起申请 |
@@ -31,7 +31,7 @@ UserPasswordReset 表示用户强制重置密码的记录实体
 
 - 主键：`id`
 - 唯一索引：`token_hash`
-- 普通索引：`user_id`
+- 普通索引：`user_union_id`
 
 ## 相关参考
 

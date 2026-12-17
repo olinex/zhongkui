@@ -14,7 +14,7 @@ var configChangeEventDropPattern = regexp.MustCompile(`(?mi)^DROP TABLE IF EXIST
 
 // TestConfigChangeEventTable 守卫配置变更审计表的结构声明。
 // 「配置同步」面板的事件时间线与 24 小时变更计数直接查询本表，审计写入
-// （internal/configsync）也按本表列名落库；缺列会让面板统计静默失真或写入失败，
+// （internal/domain/configsync）也按本表列名落库；缺列会让面板统计静默失真或写入失败，
 // 故在此静态锁定列与索引，防止后续重构误删或改窄字段。
 func TestConfigChangeEventTable(t *testing.T) {
 	script, err := Migrations.ReadFile("001_init.sql")

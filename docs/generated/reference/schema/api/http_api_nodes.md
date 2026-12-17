@@ -19,8 +19,8 @@ HttpApiNode 表示接口路径按分段构建的节点树中的单个节点记�
 | id | FixedString(16) CODEC(ZSTD(3)) | 否 | - | ID 节点的唯一标识（UUID） |
 | parent | FixedString(16) CODEC(ZSTD(3)) | 否 | - | Parent 父节点的唯一标识（UUID） |
 | sequence | UInt32 CODEC(ZSTD(3)) | 否 | - | Sequence 同级节点中的排列顺序 |
-| n_type | UInt64 CODEC(ZSTD(3)) | 否 | - | NType 节点类型 |
-| v_type | UInt64 CODEC(ZSTD(3)) | 否 | - | VType 节点值的类型 |
+| n_type | UInt64 CODEC(ZSTD(3)) | 否 | - | NType 节点类型，取值来自枚举类 apiNodeType |
+| v_type | UInt64 CODEC(ZSTD(3)) | 否 | - | VType 节点值的类型，取值来自枚举类 apiValueType |
 | key | String CODEC(ZSTD(3)) | 否 | - | Key 节点键名（路径分段） |
 | depth | UInt64 CODEC(ZSTD(3)) | 否 | - | Depth 节点在树中的深度 |
 | hits | UInt64 CODEC(ZSTD(3)) | 否 | - | Hits 节点命中次数 |

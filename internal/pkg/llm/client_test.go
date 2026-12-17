@@ -234,7 +234,7 @@ func TestRequestExtraFields(t *testing.T) {
 	cases := []struct {
 		name     string
 		cfg      ModelConfig
-		thinking string
+		thinking ThinkingMode
 		want     map[string]any
 	}{
 		{

@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/ai/runtime.go`、`internal/manager/views/ai/agent_stream.go`、`web/src/components/ai/AssistantDrawer.vue`
+> 依据：`internal/domain/ai/runtime.go`、`internal/adapter/http/views/ai/agent_stream.go`、`web/src/components/ai/AssistantDrawer.vue`
 
 本章用已经启用的 AI 助手完成一次真实数据排查，并理解引用来源、审批卡片与技能选择。
 

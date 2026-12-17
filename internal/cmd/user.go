@@ -8,8 +8,9 @@ import (
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
-	"zhongkuisec.com/zhongkui/internal/manager/config"
-	"zhongkuisec.com/zhongkui/internal/manager/views/user"
+	"zhongkuisec.com/zhongkui/internal/adapter/http/config"
+	"zhongkuisec.com/zhongkui/internal/adapter/http/views/user"
+	"zhongkuisec.com/zhongkui/internal/app/provider"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/auth"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
@@ -19,7 +20,6 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
-	"zhongkuisec.com/zhongkui/internal/provider"
 )
 
 // createUserInput 定义命令行创建用户的输入结构体
@@ -58,6 +58,12 @@ var createUserCmd = &cobra.Command{
 		userIn, err := extractUserInput(v)
 		if err != nil {
 			pterm.Error.Println(err.Error())
+			return
+		}
+
+		// 昵称不得与登录用户名相同：与 HTTP 创建入口保持同一约束
+		if userIn.NickleName == userIn.Username {
+			pterm.Error.Println(translate.T("error.nickleNameEqualsUsername", nil))
 			return
 		}
 
@@ -167,18 +173,20 @@ var createAccessKeyCmd = &cobra.Command{
 			return
 		}
 
-		// 领域必须显式指定且在固定清单内：缺省或写入非法领域只会得到一把任何服务都不接受的凭据
-		if len(in.Domains) == 0 {
+		// 领域必须显式指定且在固定清单内：缺省或写入非法领域只会得到一把任何服务都不接受的凭据。
+		// 入参是字符串，进入领域层前统一转换为枚举类型，校验与写入共用同一份取值
+		domains := auth.ParseDomains(in.Domains)
+		if len(domains) == 0 {
 			pterm.Error.Println(translate.T("cli.user.access-key-domain-invalid", map[string]any{
 				"Value": "",
-				"Valid": strings.Join(auth.AllDomains(), ","),
+				"Valid": strings.Join(auth.DomainStrings(auth.AllDomains()), ","),
 			}))
 			return
 		}
-		if err := auth.ValidateDomains(in.Domains); err != nil {
+		if err := auth.ValidateDomains(domains); err != nil {
 			pterm.Error.Println(translate.T("cli.user.access-key-domain-invalid", map[string]any{
 				"Value": strings.Join(in.Domains, ","),
-				"Valid": strings.Join(auth.AllDomains(), ","),
+				"Valid": strings.Join(auth.DomainStrings(auth.AllDomains()), ","),
 			}))
 			return
 		}
@@ -229,7 +237,7 @@ var createAccessKeyCmd = &cobra.Command{
 		}
 
 		// 创建访问密钥对象：领域按 --domain、租户按 --tenant 传入，二者都必须显式非空
-		key, err := core.NewAccessKey(&user, in.Enabled, in.Description, expiredAt, in.Domains, in.Tenants)
+		key, err := core.NewAccessKey(&user, in.Enabled, in.Description, expiredAt, domains, in.Tenants)
 		if err != nil {
 			pterm.Error.Println(translate.T("cli.user.access-key-create-failed", map[string]any{"Err": err}))
 			return
@@ -251,7 +259,7 @@ var createAccessKeyCmd = &cobra.Command{
 		pterm.Info.Println(translate.T("cli.user.access-key-secret", map[string]any{"Value": key.Secret()}))
 		pterm.Info.Println(translate.T("cli.user.access-key-description", map[string]any{"Value": key.Description}))
 		pterm.Info.Println(translate.T("cli.user.access-key-enabled", map[string]any{"Value": key.Enabled}))
-		pterm.Info.Println(translate.T("cli.user.access-key-domains", map[string]any{"Value": strings.Join(key.Domains(), ",")}))
+		pterm.Info.Println(translate.T("cli.user.access-key-domains", map[string]any{"Value": strings.Join(auth.DomainStrings(key.Domains()), ",")}))
 		pterm.Info.Println(translate.T("cli.user.access-key-tenants", map[string]any{"Value": strings.Join(key.Tenants(), ",")}))
 		if key.RawExpiredAt != nil {
 			pterm.Info.Println(translate.T("cli.user.access-key-expired-at", map[string]any{"Value": key.RawExpiredAt.Format(time.RFC3339)}))

@@ -1,14 +1,15 @@
 <template>
   <v-card flat>
-    <v-card-title class="px-4 pt-3 pb-2 text-body-large font-weight-bold">
+    <v-card-title v-if="title" class="px-4 pt-3 pb-2 text-body-large font-weight-bold">
       {{ title }}
     </v-card-title>
     <!-- 页面级常驻提示（作用域说明 / 只读提醒等）：置于外层卡片内，与列表共享同一表面，
          避免提示以独立卡片悬浮在列表卡片之外造成左右边缘错位 -->
     <slot name="banner" />
     <!-- 筛选区：高级条件编辑器常驻一行；页面可通过 extra-filters 插槽追加额外筛选字段（如流量时间窗口）。
-         查询按钮统一收纳在下方操作按钮组（action-button-group）第一顺位，保持列表页行为一致 -->
-    <v-card-text class="px-4 pt-0 pb-2">
+         查询按钮统一收纳在下方操作按钮组（action-button-group）第一顺位，保持列表页行为一致；
+         无标题时由筛选区自身补足卡片上边距（如嵌入 tab 内、标题已由 tab 承担的页面） -->
+    <v-card-text class="px-4 pb-2" :class="title ? 'pt-0' : 'pt-3'">
       <expression-field v-model="filterBy" :headers="searchHeaders" />
       <slot name="extra-filters" />
     </v-card-text>

@@ -47,10 +47,13 @@ func http2TableBody(t *testing.T) string {
 	return body
 }
 
-// http2TableColumns 从建表语句中解析列名（列定义位于 CREATE TABLE 起、) ENGINE 止）。
+// http2TableColumns 从建表语句中解析列名（列定义位于 CREATE TABLE 起、) ENGINE 止），
+// 并追加后续迁移通过 ALTER TABLE ADD COLUMN 新增的列：建表语句是首版结构，
+// 补列由更高版本迁移承载，两者合并后才是真实结构。
 func http2TableColumns(t *testing.T) []string {
 	t.Helper()
 	var columns []string
+	seen := make(map[string]struct{})
 	for _, line := range strings.Split(http2TableBody(t), "\n") {
 		trimmed := strings.TrimSpace(line)
 		// 列定义到此结束，其后的 ORDER BY / PARTITION BY / TTL 不属于列清单
@@ -64,12 +67,55 @@ func http2TableColumns(t *testing.T) []string {
 		if len(fields) < 2 {
 			continue
 		}
-		columns = append(columns, strings.TrimSuffix(fields[0], ","))
+		column := strings.TrimSuffix(fields[0], ",")
+		if _, ok := seen[column]; ok {
+			continue
+		}
+		seen[column] = struct{}{}
+		columns = append(columns, column)
 	}
 	if len(columns) == 0 {
 		t.Fatal("未从 http2_transports 建表语句解析到任何列")
 	}
+	for _, column := range alterAddedColumns(t)["http2_transports"] {
+		if _, ok := seen[column]; ok {
+			continue
+		}
+		seen[column] = struct{}{}
+		columns = append(columns, column)
+	}
 	return columns
+}
+
+// alterAddedColumnsPattern 匹配后续迁移里新增列的 ALTER 语句，捕获「表名 + 新列名」。
+var alterAddedColumnsPattern = regexp.MustCompile(`(?mi)^ALTER TABLE(?: IF EXISTS)?\s+(\w+)\s+ADD COLUMN IF NOT EXISTS\s+(\w+)`)
+
+// alterAddedColumns 汇总全部 raw 迁移 Up 段中通过 ALTER TABLE ADD COLUMN 追加的列。
+// 只看 Up 段：Down 段的 DROP COLUMN 是对 Up 的撤销，不代表最终结构。
+func alterAddedColumns(t *testing.T) map[string][]string {
+	t.Helper()
+	entries, err := Migrations.ReadDir(".")
+	if err != nil {
+		t.Fatalf("读取 raw 迁移目录失败: %v", err)
+	}
+	added := make(map[string][]string)
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".sql") {
+			continue
+		}
+		script, err := Migrations.ReadFile(entry.Name())
+		if err != nil {
+			t.Fatalf("读取 %s 失败: %v", entry.Name(), err)
+		}
+		content := string(script)
+		if idx := strings.Index(content, "-- +goose Down"); idx >= 0 {
+			content = content[:idx]
+		}
+		for _, match := range alterAddedColumnsPattern.FindAllStringSubmatch(content, -1) {
+			added[match[1]] = append(added[match[1]], match[2])
+		}
+	}
+	return added
 }
 
 // http2ModelColumns 返回 Http2Transport 经 gorm 解析出的全部落库列名。

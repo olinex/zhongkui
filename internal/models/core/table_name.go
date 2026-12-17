@@ -37,6 +37,16 @@ func (m *GroupRole) TableName() string {
 	return "group_roles"
 }
 
+// TableName 返回 IdentificationFeedback 对应的数据库表名。
+func (m *IdentificationFeedback) TableName() string {
+	return "identification_feedbacks"
+}
+
+// TableName 返回 IdentificationMetricRollup 对应的数据库表名。
+func (m *IdentificationMetricRollup) TableName() string {
+	return "identification_metric_rollups"
+}
+
 // TableName 返回 Tenant 对应的数据库表名。
 func (m *Tenant) TableName() string {
 	return "tenants"
