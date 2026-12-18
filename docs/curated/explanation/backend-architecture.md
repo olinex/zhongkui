@@ -413,33 +413,7 @@ flowchart TD
 | bootstrap 命令误建注入器 | 会因缺 `config.toml` 启动失败 | 必须打 `annotationSkipInjectorInit` |
 | 生成码与 `search.toml` 不一致 | 字段投影白名单缺列 → 列表返回空字段 | 由 `search_projection_test.go` 双向比对兜底 |
 
-## 14. 已知不足与改进建议
-
-**14.1 archcheck 不检查测试文件**
-`packages.Config{Tests: false}` 让 `_test.go` 完全脱离门禁。现象：测试辅助包可以随意跨层 import，越层依赖不会失败。原因：避免测试替身触发误报。影响：越层实践可能先在测试里固化，再被生产代码照抄。建议：增加一条只针对 `_test.go` 的宽松规则集（允许 `adapter` 测试引用 `app`），或至少在 CI 输出中把测试越层列为 warning。
-
-**14.2 `views.Deps` 持续膨胀**
-当前 `views.Deps` 已有 20 余个字段。现象：新增一个域往往要给所有域的注册函数多传一份依赖。原因：静态依赖统一走一个结构体，换来的是「请求期零查找」。影响：单点变更波及全部 `register.go`。建议：按域切分子结构体（如 `MailDeps` / `AiDeps`），在 `RouteRegister` 内组装，让子包只接收自己需要的那一组。
-
-**14.3 provider 注入清单是手写列表**
-`root.go` 的 `PersistentPreRunE` 手工列出 47 个 `InjectXxx`。现象：新增 provider 忘记注册时，只有运行到该命令才会暴露（`InvokeXxx` 报「provider not found」）。原因：samber/do 无编译期注册校验。影响：错误延后到运行期，且只在特定子命令出现。建议：为每个命令声明所需的 provider 集合，在启动期一次性断言可解析，把失败提前到进程启动。
-
-**14.4 生成物没有独立的「生成即校验」门禁**
-`search.go` 约 19.5k 行、`enum_bindings.go` 约 100 行，均由 `make build` 的依赖规则触发。现象：改了 `search.toml` 却没重新生成时，`go build` 不会失败（旧生成码仍然编译通过）。原因：Makefile 只在目标比依赖旧时重建，而 CI 的 `build` 子命令走 `go build ./...` 不触发 make。影响：字段投影与枚举绑定可能静默落后。建议：在 `check.sh` 增加一个 `generate-check`（生成到临时目录后逐文件比对），与 `docs` 漂移检查同构。
-
-**14.5 注释内容口径无法机器校验**
-`commentlint` 只判「有没有注释」，不判「写的是现状还是沿革」。现象：历史叙述句只能人工评审拦。原因：语义判断成本高。影响：`docs/generated` 与 RAG 快照会带上过时描述。建议：维护一份沿革词表（「曾经 / 原先 / 已迁移 / 不再支持」）做轻量文本扫描，命中即要求人工确认，而不是静默通过。
-
-**14.6 配置漂移检查依赖外部 helm**
-`check.sh config` 缺 helm 时退出 2 而不是跳过。现象：本地未装 helm 的开发者无法跑全量 `ci.sh`。原因：Helm 渲染是校验 `_helpers.tpl` 覆盖键的唯一手段。影响：本地与 CI 结果不一致，容易被绕过。建议：把 helm 纳入 `scripts/install-tools.sh` 的安装清单，或在文档中固定「CI 才能跑全量 config」的口径。
-
-**14.7 适配器共享契约的下沉成本偏高**
-`adapter` 之间禁止互引，方向正确，但现实中两个适配器常需要同一段编排逻辑（如知识库解析、报告生成）。现象：为避免违规，代码被复制或被迫塞进 `domain` 变成一个不纯粹的领域服务。原因：缺少「适配器共用编排」的明确落点。影响：`domain` 里出现带 HTTP/队列语义的服务。建议：在规范中显式定义一类「共享编排」包（放在 `domain` 下但标注无持久化副作用），或提供 `internal/pkg` 级别的编排原语。
-
-**14.8 「不写沿革」与生成页的耦合**
-包注释既服务 godoc，又服务 `docs/generated` 与 RAG。现象：注释里一句历史说明会同时污染三处。原因：单一事实来源策略把注释当唯一输入。影响：纠正成本高（改注释要重跑 `zki create docs` 与 `docsnap`）。建议：把「沿革词表」检查前置到 `commentlint`，让问题在写的时候就暴露。
-
-## 15. 源码索引
+## 14. 源码索引
 
 | 主题 | 文件 |
 | --- | --- |

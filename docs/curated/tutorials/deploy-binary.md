@@ -539,6 +539,6 @@ sudo systemctl start zk-web zk-worker zk-grpc
 | 登录后立即掉线 | `[api.auth.cookie].domain` 与浏览器地址不一致（留空为 host-only，通常最省心）；HTTPS 部署时 `secure` 必须为 `true`；确认反向代理未改写 Host |
 | 只有 web 健康检查可用 | worker/grpc 健康端口冲突；确认 19090/19091/19092 各不相同 |
 | 浏览器页面正常但接口 502 | 检查 `/etc/nginx/conf.d/zhongkui.conf` 是否由 `deploys/binary/nginx.conf.template` 生成，且 `/api/` 已反代到 `127.0.0.1:8080` |
-| 采集端无数据 | 检查网卡、capability、access-key 与 `[capture.resource]`；见[采集架构](../../generated/explanation/capture-architecture.md) |
+| 采集端无数据 | 检查网卡、capability、access-key 与 `[capture.resource]`；见[采集链路：从抓包到上报](../explanation/capture-pipeline.md) |
 
 更多排查路径见[故障排查](../how-to/troubleshooting.md)。

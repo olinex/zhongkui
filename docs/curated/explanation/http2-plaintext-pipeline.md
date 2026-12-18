@@ -6,6 +6,27 @@
 
 本页说明平台如何采集与建模明文 HTTP/2（h2c），包括明文来源、实际覆盖范围、解析链路、丢弃策略、落库模型、资源上限与对外入口。字段级的完整定义由生成参考页维护，本页只解释为什么这样设计。
 
+面向：需要排查「h2 行为什么没有 / 为什么降级」的研发与安全运营，以及要扩展 h2 解析、或评估某类链路是否在覆盖范围内的架构读者。
+
+> 目标：读完能回答——哪些部署形态才会产生 h2 行、一条连接如何被解析成多条流、哪些情况会降级或丢弃、单行落库了哪些字段、资源上限与未完成响应的语义是什么。
+> 说明：本页只解释为什么这样设计；指纹与探测器优先级见 `docs/curated/explanation/network-detection.md`，采集来源与 keylog 解密见 `docs/curated/explanation/capture-pipeline.md`，查询与保留策略见 `docs/curated/explanation/traffic-data-and-query.md`。
+
+## 结论摘要
+
+1. **后端只处理明文**。h2 行只可能来自 h2c 明文，或采集侧 keylog 解密成功后的明文报文；TLS 握手元数据（SNI/ALPN/证书/JA3）不解析、不建模。
+2. **覆盖范围由部署形态决定**。nginx 默认 HTTP/1.1 回源时 h2 表长期接近零是预期行为；收益集中在服务网格、gRPC 与显式 h2c 上游，以及 keylog 覆盖完整的 TLS 链路。
+3. **两个入口**：prior-knowledge 连接前言与 `Upgrade: h2c` + `101 Switching Protocols`；后者只有确认 101 才接管，非 101 完整回退 HTTP/1 且不消费字节。
+4. **连接级探测器**一次提取产出 0..N 条已完成流，未收口的流留在会话里等后续帧；乱序重组、LRU 与消息间隔超时全部复用现有 `Router` / `Reassembler`。
+5. **四层解析职责独立**：入口识别 → 帧层 → HPACK → 流表状态机，最后成形为伪头映射、URL 重建、trailers 与 `file_ext`。
+6. **降级是确定的**：HPACK 或帧结构非法时，已完成流照常产出，之后不再产出新行，并累加 `tcp.h2.parse_errors`。
+7. **未解密 TLS 记录流按策略丢弃**，不产生业务行，计 `tcp.flows.discarded`（`reason="encrypted"`）；该判定排在所有明文探测器之后，避免误伤明文。
+8. **独立表 `http2_transports`，一条流一行**；连接级字段冗余到行上，单行详情无需回查。头/尾以「有序数组 JSON」整块加密落库，`settings` 不含凭据可明文。
+9. **资源有界**：单方向正文 8 MiB、单连接并发未完成流 256、帧长默认 16384（随 `SETTINGS_MAX_FRAME_SIZE` 调整）。
+10. **未完成响应必须产出**：空闲超时、TCP 流结束、解析降级三种情况提前收口，语义固定为 `rsp_status_code=0`、`timing_valid=false`。
+11. **协议进入 API 身份**：API 树在段节点与方法节点之间插入协议节点，h1/h2 不共用同一个 API 节点、不跨协议回退。
+
+---
+
 ## 1. 前提：后端处理明文，采集侧提供明文报文
 
 后端应用层检测器只处理明文，不生成 TLS 握手元数据字段（版本、Cipher、证书、SNI、ALPN、JA3 等）。进入后端的 h2c 报文有两类采集来源：
@@ -219,3 +240,52 @@ h2 行与 h1 行经过同一条后续处理链：`apiStage` 回填 `api_id`/`api
 - QUIC / HTTP/3。
 - HTTP/2 优先级树语义（只记录 `weight`/`exclusive`）与服务端推送的父子关系校验（只记录 `parent_stream_id`/`is_push`）。
 - 报文级重放与 PCAP 导出。
+
+## 11. 关键不变量
+
+1. **后端不解析 TLS**：没有明文就没有 h2 行；不得为了「补数据」在后端尝试解密或推断 TLS 参数。
+2. **明文优先**：`encrypted` 判定必须排在所有明文探测器之后，否则会把以 `GET / HTTP/1.1` 开头的明文流误判为加密流。
+3. **h2 探测器排在 HTTP/1.x 之前**（`DetectorPriorityH2`）：否则 `Upgrade: h2c` 的升级请求会被 HTTP/1 探测器先认领。
+4. **一条流一行**：连接级字段冗余到行上，任何「需要回查连接表」的新增字段都应先判定是否破坏单行详情契约。
+5. **头/尾必须整块加密**：不得把 `req_headers` / `rsp_headers` / trailers 退化为明文 JSON；`settings` 只允许放不含凭据的协商参数。
+6. **HPACK 两方向独立**：动态表按方向各自维护，且必须按连接到达顺序解码，乱序解码会产生错误头。
+7. **未完成响应必须产出**（`idle` / `eof` / `degraded`），语义固定为 `rsp_status_code=0`、`rsp_end_stream=false`、`timing_valid=false`；强制关闭（ctx 取消）路径不冲刷。
+8. **资源上限行为确定**：正文超限保留真实长度并标 `*_body_skipped=true`；并发未完成流超限只拒绝新流（`REFUSED_STREAM`），不阻塞在途流。
+9. **协议是 API 身份的一部分**：同路径双协议产出两条 API 元信息，`hits` 与 `status_codes` 不混合，不做跨协议回退。
+10. **解析器实例无状态**：单连接状态只能放在 `NewSession` 创建的会话里，一条 TCP 流一个会话。
+
+## 12. 失败模式与降级
+
+| 失败点 | 行为 | 是否影响主流程 |
+| --- | --- | --- |
+| 连接前言被 TCP 分段 | 判定数据不足，等待后续数据 | 否 |
+| 升级请求未收到 101 | 回退 HTTP/1 探测器，不消费字节 | 否 |
+| 升级请求带 chunked 请求体 | 不支持在升级路径解析，整条按 HTTP/1 处理 | 该流无 h2 行 |
+| HPACK 解码失败 / 帧结构非法 | 连接降级：已完成流照常产出，之后不再产新行，计 `tcp.h2.parse_errors` | 部分行缺失 |
+| 帧长超过 `SETTINGS_MAX_FRAME_SIZE` | 整条连接降级 | 部分行缺失 |
+| 单方向正文超过 8 MiB | 丢弃该方向正文，`*_body_length` 仍为真实长度、`*_body_skipped=true` | 字段缺失，行保留 |
+| 单连接并发未完成流超过 256 | 新流被拒绝，标 `rst_error_code=REFUSED_STREAM` 且不产出 | 少数行缺失 |
+| 单流空闲超过 `IdleTimeout` | 提前收口并产出，计 `tcp.h2.streams_flushed{reason="idle"}` | 否 |
+| TCP 流结束 | 冲刷全部未收口流，计 `reason="eof"` | 否 |
+| 解析降级 | 先冲刷已解析出请求头的未收口流，再结束解析，计 `reason="degraded"` | 部分行缺失 |
+| 未解密 TLS 记录流 | 由 `AppEncrypted` 丢弃、释放缓冲，计 `tcp.flows.discarded` | 该流无业务行（预期） |
+| ctx 取消（强制关闭） | 不冲刷未收口流 | 该次导入的尾部行缺失 |
+
+## 13. 源码索引
+
+| 主题 | 文件 |
+| --- | --- |
+| h2c 探测入口（前言识别、会话、主循环） | `internal/domain/network/detectors/h2.go` |
+| 帧层解析 | `internal/domain/network/detectors/h2_frame.go` |
+| HPACK 头块拼接与解码 | `internal/domain/network/detectors/h2_hpack.go` |
+| 流表状态机与载荷成形 | `internal/domain/network/detectors/h2_stream.go` |
+| `Upgrade: h2c` 入口 | `internal/domain/network/detectors/h2_upgrade.go` |
+| 探测器优先级与注册表 | `internal/domain/network/detectors/base.go` |
+| 未解密 TLS 记录流丢弃 | `internal/domain/network/detectors/encrypted.go` |
+| 落库模型 | `internal/models/network/http2.go` |
+| 表结构与物化视图 | `internal/migrations/raw/001_init.sql` |
+| 只读接口与权限点 | `internal/adapter/http/views/traffic/traffic_http2_transport.go` |
+| API 树协议节点 | `internal/domain/apitree/http/enum.go`、`internal/domain/apitree/http/` |
+| 采集侧解密（keylog） | `internal/adapter/capture/decrypt/keylog.go`、`suite.go` |
+| 采集侧配置与解密装饰 | `internal/adapter/capture/config.go`、`capture.go`、`wire/decrypt.go` |
+| 前端 h2 列表与详情 | `web/src/pages/[language]/traffic/`、`web/src/apis/traffic.ts` |

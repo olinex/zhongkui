@@ -361,33 +361,7 @@ flowchart LR
 | 多平台镜像未给输出目标 | 脚本拒绝 `--load` 并退出 | 避免误以为产出可用镜像 |
 | 发布时清单写了真实版本号 | `create_release_tag` 拒绝打 tag | 防止多版本并行冲突 |
 
-## 16. 已知不足与改进建议
-
-**16.1 没有 CI 流水线定义文件**
-仓库内没有 `.github` 或其他平台的流水线配置，`scripts/ci.sh` 是唯一编排入口。现象：外部平台必须自行知道「先调什么、用什么镜像」。原因：刻意让检查逻辑只有一份，平台侧只转调。影响：新接入一个平台时需要人工对齐环境（Go 版本、helm、pnpm、protoc）。建议：补一份最小的工作流转调样例（只写环境准备 + `scripts/ci.sh`），并在 `agent-docs/ops-docs-release.md` 登记所需外部命令。
-
-**16.2 `config` 检查强依赖 helm**
-现象：本地无 helm 时无法跑完整 `ci.sh`。原因：Helm 渲染是校验 `_helpers.tpl` 覆盖键的唯一手段。影响：开发者容易跳过该项，直到 CI 才暴露。建议：把 helm 纳入 `scripts/install-tools.sh` 的安装清单，或在 `check.sh` 输出中明确提示「跳过 config 需要显式 --skip」。
-
-**16.3 生成物没有独立的「生成即校验」门禁**
-`search.go` 与 `enum_bindings.go` 由 `make build` 的依赖规则触发生成，但 `check.sh build` 走的是 `go build ./...`，不会触发 make。现象：改了 `search.toml` 却没重新生成时，编译仍然通过（旧生成码仍合法）。原因：Makefile 的时间戳依赖在 `go build` 路径上不生效。影响：字段投影白名单与枚举绑定可能静默落后。建议：增加 `check.sh generate`（生成到临时目录逐文件比对），与 `docs` 漂移检查同构。
-
-**16.4 镜像构建的可复现性依赖外部镜像源**
-`normal.Dockerfile` 与 `web.Dockerfile` 内嵌了 apt / Go / npm 镜像源默认值（`mirrors.aliyun.com`、`goproxy.cn`、华为云 npm）。现象：不同网络环境需要覆盖 `ARG`，否则可能极慢或超时。原因：国内构建环境优先。影响：构建结果一致但耗时差异大，且默认值会随镜像源变化失效。建议：把镜像源收敛到 `deploys/dependences` 或环境变量层，Dockerfile 只保留占位，避免默认值与现实脱节。
-
-**16.5 `slim` 对 `normal` 的隐式依赖**
-`slim` 需要 `NORMAL_IMAGE` 指向已推送的多架构 manifest 或本地同版本 tag。现象：只跑 `scripts/image.sh slim v1.2.3` 而本地没有 `zhongkui:v1.2.3` 时，报错发生在 `FROM` 阶段，信息不够直观。原因：`COPY --from` 不支持 `ARG` 展开，必须先用 `FROM ${NORMAL_IMAGE}` 生成命名阶段。影响：新人对失败原因判断成本高。建议：在脚本里预检 `docker image inspect` / `docker manifest inspect`，缺失时给出明确提示。
-
-**16.6 许可证检查的 Web 侧可被跳过**
-`RequireWeb` 默认不开启，缺 `pnpm` 时只标记 `WebSkipped`。现象：本地跑 `license` 看似通过，实际没检查 npm 生产依赖。原因：CI 与本地环境差异。影响：新增 Web 依赖的许可风险可能直到 CI 才暴露。建议：`ci.sh` 里显式要求 Web 侧必检（`RequireWeb`），本地默认宽松。
-
-**16.7 发布前的 `ci.sh` 与 PR 的 `ci.sh` 是同一套**
-现象：发布检查没有额外覆盖「制品可用性」（如镜像可启动、迁移可 dry-run）。原因：`create_release_tag` 只调 `scripts/ci.sh`。影响：发布门禁与合并门禁强度相同，制品问题要靠人工验证。建议：为 release 分支增加一组「制品冒烟」（`zki version` 输出、`migrate dry-run`、镜像 `HEALTHCHECK`），与合并门禁分离。
-
-**16.8 `dist.sh` 的静态产物与镜像构建有两条路径**
-`dist.sh` 在宿主机跑 `pnpm build-only`，`web.Dockerfile` 在镜像内跑同一命令。现象：同一版本可能产出两份略有差异的静态产物（取决于 Node / pnpm 版本）。原因：宿主机打包与镜像构建各自实现。影响：Release 压缩包与镜像内的前端可能不完全一致。建议：让 `dist.sh` 复用 `web.Dockerfile` 的 `build` 阶段导出产物（`--output type=local`），与二进制的 `binary-export` 做法保持一致。
-
-## 17. 源码索引
+## 16. 源码索引
 
 | 主题 | 文件 |
 | --- | --- |

@@ -1,16 +1,81 @@
 .zk-mermaid {
+  position: relative;
   margin: 20px 0;
   padding: 0;
-  overflow-x: auto;
   text-align: center;
+}
+
+/* 缩放后的图可能比正文宽：横向滚动交给 viewport，工具栏保持固定不动。 */
+.zk-mermaid-viewport {
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .zk-mermaid-canvas svg {
   display: block;
-  width: auto;
-  max-width: none;
-  height: auto;
   margin: 0 auto;
+  max-width: none;
+}
+
+/* Mermaid 的 HTML 标签用 <p> 承载文本，VitePress 会把 .vp-doc p 的 16px 外边距与
+   28px 行高套上去，导致两行标签撑出节点框、下半行被 foreignObject 裁掉。
+   这里用更高优先级把它还原成紧凑行内文本。 */
+.zk-mermaid-canvas svg p {
+  margin: 0;
+  padding: 0;
+  line-height: 1.4;
+}
+
+.zk-mermaid-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.zk-mermaid-toolbar button {
+  min-width: 28px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-2);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.zk-mermaid-toolbar button:hover,
+.zk-mermaid-toolbar button:focus-visible {
+  color: var(--vp-c-brand-1);
+  border-color: var(--vp-c-brand-1);
+}
+
+/* 全屏查看：覆盖整屏，工具栏常驻，视口占满剩余高度并支持双向滚动。 */
+.zk-mermaid.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 16px 20px 20px;
+  background: var(--vp-c-bg);
+}
+
+.zk-mermaid.is-fullscreen .zk-mermaid-viewport {
+  flex: 1 1 auto;
+  overflow: auto;
+  display: flex;
+  padding: 8px 0;
+}
+
+/* 居中交给 flex 容器内的 auto 外边距：内容小于视口时居中，放大溢出时不会裁掉顶部。 */
+.zk-mermaid.is-fullscreen .zk-mermaid-canvas {
+  margin: auto;
 }
 
 .zk-mermaid-fallback {

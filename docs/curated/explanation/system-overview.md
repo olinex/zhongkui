@@ -20,7 +20,7 @@
 5. **配置变更走统一总线**：事件只带信号（scope / 租户 / 精准 key / revision），订阅方收到后回库收敛；事件丢失由周期兜底 Resync 覆盖，因此「事件即数据」的一致性隐患被结构性地排除。
 6. **多租户是三层叠加**：库里 `tenant_name` 列、请求期租户解析与校验中间件、Casbin 策略行；缺任一层都可能跨租户读。
 7. **AI 运行时不是独立服务**：它是 web 与 worker 进程内的装配件（`ai.Runtime`），复用同一套租户、RBAC 与字段明文权限边界。
-8. **首版刻意留白**：ARP 解析、TLS 握手元数据、通用应用层模型、API 树人工纠错、跨租户联邦检索都未实现，见第 13 章。
+8. **首版刻意留白**：ARP 解析、TLS 握手元数据、通用应用层模型、API 树人工纠错、跨租户联邦检索都未实现，见第 12 章。
 
 ---
 
@@ -369,21 +369,7 @@ worker 侧必须在启动时调用 `aiRuntime.SetCapabilities(manager.CollectCap
 
 ---
 
-## 12. 已知不足与改进建议
-
-| 现象 | 原因 | 影响 | 建议 |
-| --- | --- | --- | --- |
-| 同主机二进制部署会争抢 19090 | 三个进程共用一份 `[health].port` | 后启动的进程探针绑定失败 | 按进程提供端口覆盖，或在 systemd 单元中显式指定 |
-| 配置广播依赖单一 etcd | 总线的传输实现只有 etcd | etcd 长时不可用时配置改动不扩散 | 增加状态面板提示，或提供备用传输 |
-| 采集端配置只由 etcd 承载 | Reporter 直接读写 etcd 键 | etcd 抖动会在采集侧表现为重连风暴 | 在 Reporter 侧增加扇出缓冲与退避上限 |
-| 告警链路端到端延迟不可观测 | 各阶段各自埋点，无统一链路 id | 难定位「事件晚了 5 分钟」是哪一段 | 以 `dedup_key` 或 trace id 串联阶段耗时 |
-| 通知重投上限依赖租约 | 占位租约 5 分钟固定不可配 | 长耗时渠道会产生重复投递 | 把租约做成配置，或按渠道类型区分 |
-| 逐包明细只有 24 小时 | TTL 固定 | 需要回放时已过期 | 关键场景另行导出，或按租户延长 TTL |
-| 首版无跨租户运维视图 | 租户隔离是硬边界 | 平台运维需切租户排障 | 通过 `platform-ops` 用户组提供只读跨租户能力（部分已具备） |
-
----
-
-## 13. 首版能力边界
+## 12. 首版能力边界
 
 - **ARP 解析未实现**：`internal/models/network/arp.go` 仅有占位，当前不产出 ARP 层字段，规则无法按 ARP 维度匹配。
 - **TLS 握手元数据不建模**：后端 `decodeTLS` 跳过 TLS 层，只保留到传输层，不生成 TLS 版本、套件、证书、SNI 或 JA3；应用层规则处理的是 pcap 中的明文报文。采集侧解密只读取采集机本地 NSS keylog，平台不下发密钥或解密配置；仅覆盖 TLS 1.2 / 1.3 的已登记套件，未命中、超时或不支持的流在采集侧丢弃。到达后端的未解密 TLS 流由 `encrypted` 检测器丢弃。
@@ -397,7 +383,7 @@ worker 侧必须在启动时调用 `aiRuntime.SetCapabilities(manager.CollectCap
 
 ---
 
-## 14. 代码地图
+## 13. 代码地图
 
 | 目录 | 职责 |
 | --- | --- |
@@ -419,7 +405,7 @@ worker 侧必须在启动时调用 `aiRuntime.SetCapabilities(manager.CollectCap
 
 ---
 
-## 15. 源码索引
+## 14. 源码索引
 
 | 主题 | 文件 |
 | --- | --- |
@@ -453,10 +439,10 @@ worker 侧必须在启动时调用 `aiRuntime.SetCapabilities(manager.CollectCap
 
 - [领域模型：实体、关系与生命周期](domain-model.md)
 - [术语表](glossary.md)
-- [采集架构](../../generated/explanation/capture-architecture.md)
+- [采集链路：从抓包到上报](capture-pipeline.md)
 - [明文 HTTP/2 采集与建模](http2-plaintext-pipeline.md)
 - [标签引擎与事件](tag-engine-and-events.md)
-- [异步任务与队列](../../generated/explanation/async-worker.md)
-- [管理端分层与视图 In/Out 解耦](../../generated/explanation/manager-layering.md)
-- [依赖注入与生命周期](../../generated/explanation/dependency-injection.md)
+- [异步任务、ETL 与配置热同步](jobs-etl-and-hotsync.md)
+- [请求生命周期与访问控制](request-access-control.md)
+- [后端分层架构与工程约定](backend-architecture.md)
 - [AI Agent 功能架构详解](agent-architecture.md)

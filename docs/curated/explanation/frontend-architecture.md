@@ -586,53 +586,7 @@ sequenceDiagram
 
 ---
 
-## 18. 已知不足与改进建议
-
-### 18.1 `getResponse` 会吞掉回调异常
-
-`getResponse` 的 `success` / `failed` 回调没有被 `await`，且 `finally` 块内 `return status` 会覆盖 `try` 中抛出的异常。现象：`success` 里的数据解析失败不会进入任何错误分支，调用方拿到 `Status.Success` 但状态未更新。影响：错误被静默，排查只能看控制台。
-
-建议：把 `return status` 移出 `finally`，并 `await success(...)` / `await failed(...)`，让回调异常能被 `catch` 归类。
-
-### 18.2 `requiresPerm` 只声明不生效
-
-44 个页面声明了 `meta.requiresPerm`，但没有代码读取它。现象：直接输入无权页面的 URL 会完整渲染，随后列表接口 403，界面表现为空表 + 提示。影响：用户无法区分「无数据」与「无权限」。
-
-建议：沿用 `featureOfRoute` 的模式补一个 `permOfRoute(routeName)`，守卫命中无权限时跳 403 页（或复用说明页语义）。
-
-### 18.3 布局靠页面自觉包裹
-
-`setupLayouts(routes)` 没有 `default.vue` 可套，布局是页面模板的一部分。现象：新增页面若忘记写 `<main-layout>`，页面将失去 AppBar 与侧边栏，但仍能正常访问。影响：难以在构建期发现。
-
-建议：引入 `layouts/default.vue` 作为兜底（例如仅渲染 `<main-layout>` 并给出开发期告警），把「忘记包裹」变成可见问题。
-
-### 18.4 语言切换会重建整棵页面
-
-`router-view` 以 `params.language` 为 key，语言切换等价于卸载重建页面。现象：填写一半的表单、滚动位置、已展开的分组全部丢失。影响：多语言用户的编辑体验受损。
-
-建议：确需保留状态时，把语言改为响应式而非 key 重建；或在页面卸载前持久化草稿（当前 `agent-queue-*` 已是这种思路的单点先例）。
-
-### 18.5 SSE 没有统一重连策略
-
-`streamSSE` 与 `streamAssistantSSE` 只把错误交给 `onError`，是否重连由调用方自行决定；助手侧依赖 `lastSeq` 手工续播，检索试运行则直接结束。现象：弱网下不同流式功能的恢复行为不一致。影响：用户对「运行中但没输出」缺乏一致预期。
-
-建议：在 `apis/ai.ts` 之上抽一层带指数退避 + `after` 游标的统一重连封装，各消费方只声明「是否可续播」。
-
-### 18.6 首页开关判定缺少一致性测试
-
-`pages/[language]/index.vue` 的报告看板已统一用 `featuresStore.isEnable(FEATURE_AI)`，与其余调用点一致。剩余问题：没有测试拦截回退到 `enabled[key]` 的写法，而两者在「未加载」语义上并不等价。
-
-建议：补一条组件或静态检查，断言首页看板与快速开始只经 `isEnable` 判定。
-
-### 18.7 前端没有测试门禁
-
-`web/package.json` 没有 `test` 脚本，`check` 只有 `type-check` / `lint` / `lint:style`。现象：路由守卫分支、`getResponse` 分流、SSE 解析等纯逻辑只能靠人工回归。影响：这类高频改动缺少保护。
-
-建议：先为 `apis/base.ts` 的 `getResponse`、`apis/ai.ts` 的 `parseEventBlock` / `consumeLine`、`navigation.ts` 的四个解析函数补单元测试（都是纯函数，改造成本低）。
-
----
-
-## 19. 源码索引
+## 18. 源码索引
 
 | 主题 | 文件 |
 | --- | --- |

@@ -4,8 +4,25 @@
 > 责任人：@olinex
 > 依据：`internal/domain/ai/assistant`、`internal/domain/ai/turns`、`internal/adapter/http/views/ai/agent_stream.go`、`web/src/apis/ai.ts`
 > 关联：`internal/domain/ai/turns`、`internal/adapter/http/views/ai`、`web/src/stores/agentRun.ts`、`web/src/apis/@types/ai.ts`
+
+面向：需要对接或修改 AI 助手流式接口的前端 / 后端研发，以及排查「界面没更新 / 重复渲染 / 断线后错乱」的排障者。
+
 > 目标：以「领域事件 + 内容块」描述 AI 助手的流式输出，前端按块类型渲染。
 > 非目标：本协议不改变会话、输入区、提问轨、块间跳读、消息操作等前端自有逻辑。
+> 说明：本页是协议契约，运行时编排与状态机见 `docs/curated/explanation/ai-runtime-turns.md`，工具与审批的业务语义见 `docs/curated/explanation/ai-tools-skills-mcp.md`。
+
+## 结论摘要
+
+1. **服务端只下发事实**：回合（`turn`）、助手消息（`message`）、内容块（`block`）三类事实由事件表达；按钮、布局、跳读全部由前端按产品设计决定。
+2. **信封固定**：`v` / `seq` / `type` / `sessionID` / `ts` + `payload`，另有可选的 `runID` / `messageID`；只做加字段式演进，客户端忽略未知 `type` 与未知字段。
+3. **两个 `seq` 必须分清**：信封 `seq` 是传输游标（同一 `runID` 内从 1 单调递增），块 `seq` 是块在助手消息内的产生顺序；两者不可互换，历史快照的回放序号也不与实时游标混用。
+4. **实时与历史同源**：块模型复用前端 `AgentMessageBlockOut`；`/render` 的 `snapshot.message` 全量携带 `blocks` / `citations` / `compress` / `usage` / `pendingCalls`，前端无需再回读 `/messages`。
+5. **可续播**：`/events?after=` 先回放环形缓冲中 `seq > after` 的事件再转实时；跨越运行或游标过期时下发 `resume.reset`；没有在途运行时返回 `204`。
+6. **挂起流以 `interaction.waiting` 收尾**：审批 / 问卷挂起的回合不发 `turn.completed`；续跑发 `turn.started{resumed:true}` 并复用同一助手气泡。
+7. **服务端动作只有两个**：`approval.decide` 与 `questionnaire.submit`；复制、回退、分支、压缩、下一步分别走既有接口或纯前端处理。
+8. **两个「非终态」要记住**：`turn.error{code:"retrying"}` 表示模型将自动重试；用户主动取消只下发 `turn.completed{phase:"cancelled"}`，不再重复发错误。
+
+---
 
 ## 1. 设计原则
 
@@ -297,7 +314,7 @@ snapshot.end
 
 前端复用 `web/src/stores/agentRun.ts` 的 `upsertBlock` / `appendBlockText` / `adoptAnchorBlocks`，按 `seq` 归并块。
 
-## 11. 关键约定
+## 11. 关键不变量与协议约定
 
 | 议题 | 约定 |
 | --- | --- |
@@ -316,3 +333,35 @@ snapshot.end
 - **渲染接线**：抽屉消息体直接消费 `blocks`（历史快照与实时事件同源）。
 - **本地收敛**：审批决策 / 问卷作答的本地覆盖态在事件重建后继续生效；冷续跑时前端把决策直接写回审批块，不依赖后端回推 `block.updated`。
 - **同源元信息**：`message.citations` 以知识收集器快照下发，与持久化 / `snapshot.message.citations` 同源；历史用量取最后一个有计量的助手行（挂起 + 续跑不重复累加），终态耗时随最后一条助手行落库，刷新后 token / 耗时与 `turn.completed` 一致。
+
+## 13. 失败模式与降级
+
+| 场景 | 服务端行为 | 客户端应做 |
+| --- | --- | --- |
+| 客户端不认识的事件类型 / 字段 | 只做加字段式演进，旧客户端继续工作 | 忽略未知 `type` 与未知字段，不报错 |
+| 断线重连（回合仍在跑） | 先回放 `seq > after`，再转实时，发 `resume.begin{runID,fromSeq}` | 按 `seq` 幂等归并，重复事件覆盖而非追加 |
+| 游标已超出环形缓冲 / 跨越运行 | 下发 `resume.reset{reason:"gap"│"expired"}` | 重新调用 `/render` 以快照为准 |
+| 没有在途运行 | `/events` 返回 `204 No Content` | 以 `/render` 结果为准，不重试轮询 |
+| 模型调用失败但将自动重试 | `turn.error{code:"retrying"}`，非终态 | 展示重试提示，不结束气泡 |
+| 回合终态失败 / 用户取消 | `turn.completed{phase:"failed"│"cancelled"}`（取消不再发 `turn.error`） | 停止流、保留已收内容 |
+| 挂起现场已被消费（重复提交 / 别处已作答） | 动作接口返回 404（`ErrAgentRunConsumed` 等） | 调 `/render` 刷新现场，引导重新发起 |
+| 审批 / 问卷写库失败 | 只记日志，内存中的卡片仍可重放 | 刷新后由 `/render` 重建 |
+| 客户端过慢、订阅者通道满 | 丢弃该订阅者事件，绝不阻塞生成 | 以 `seq` 缺口判断，重连走 `after` 或 `/render` |
+| 冷续跑（进程重启 / 内存状态丢失） | 以 `snapshot.message.blocks` 提供终态块 | 不依赖后端回推 `block.updated`，本地重建块结构 |
+
+## 14. 源码索引
+
+| 主题 | 文件 |
+| --- | --- |
+| 事件信封、块模型 | `internal/domain/ai/assistant/types.go`、`blocks.go` |
+| 领域事件定义与投影 | `internal/domain/ai/assistant/events.go`、`internal/domain/ai/turns/assistant_stream.go` |
+| 历史快照与 `/render` | `internal/domain/ai/turns/assistant_history.go`、`assistant_render.go` |
+| 实时缓冲（`seq` / 环形 512 条） | `internal/domain/ai/turns/buffer.go` |
+| 流式接口与守卫 | `internal/adapter/http/views/ai/agent_stream.go`、`agent_events.go` |
+| 交互与挂起现场 | `internal/domain/ai/session/interactions.go`、`internal/domain/ai/interaction/interaction.go` |
+| 动作契约 | `internal/domain/ai/contract/actions.go` |
+| 动作目标映射 | `internal/domain/ai/turns/manager.go`（`mapActionTargets`） |
+| 前端 SSE 解析 | `web/src/apis/ai.ts` |
+| 前端事件状态归并 | `web/src/stores/agentRun.ts` |
+| 前端类型定义 | `web/src/apis/@types/ai.ts` |
+| 渲染组件 | `web/src/components/ai/AssistantDrawer.vue`、`AssistantMarkdown.vue`、`AskUserQuestionnaire.vue` |

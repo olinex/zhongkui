@@ -391,19 +391,6 @@
           "owner": "@olinex"
         },
         {
-          "title": "采集架构：wire/XDP、快照与上报",
-          "summary": "说明采集侧的 wire/XDP 抓包、快照生成与上报链路。",
-          "output": "generated/explanation/capture-architecture.md",
-          "category": "解释",
-          "group": "采集与检测",
-          "source": "生成",
-          "roles": [
-            "运维",
-            "研发"
-          ],
-          "owner": "@olinex"
-        },
-        {
           "title": "采集链路：从抓包到上报",
           "summary": "说明采集端配置下发、抓包、TLS 解密、快照落盘、分片上传与 gRPC 上报的端到端链路与失败语义。",
           "output": "curated/explanation/capture-pipeline.md",
@@ -417,15 +404,28 @@
           "owner": "@olinex"
         },
         {
-          "title": "网络指纹与 TCP 检测原理",
-          "summary": "解释网络指纹的计算方式与 TCP 流检测原理。",
-          "output": "generated/explanation/network-detection.md",
+          "title": "网络指纹与协议检测",
+          "summary": "说明被动 TCP/HTTP 指纹的输入与落列、协议探测器优先级与选择顺序、三类控制流错误语义，以及指纹到标签维度的接入方式。",
+          "output": "curated/explanation/network-detection.md",
+          "category": "解释",
+          "group": "采集与检测",
+          "source": "策展",
+          "roles": [
+            "安全运营",
+            "研发"
+          ],
+          "owner": "@olinex"
+        },
+        {
+          "title": "被动指纹引擎契约（huginn）",
+          "summary": "由包注释渲染：指纹引擎的输入契约、返回语义与内嵌签名库来源。",
+          "output": "generated/explanation/fingerprint-engine.md",
           "category": "解释",
           "group": "采集与检测",
           "source": "生成",
           "roles": [
-            "安全运营",
-            "研发"
+            "研发",
+            "安全运营"
           ],
           "owner": "@olinex"
         },
@@ -461,43 +461,6 @@
           "category": "解释",
           "group": "采集与检测",
           "source": "策展",
-          "roles": [
-            "研发"
-          ],
-          "owner": "@olinex"
-        },
-        {
-          "title": "流水线与调度",
-          "summary": "说明流水线的阶段划分与调度协作方式。",
-          "output": "generated/explanation/pipeline.md",
-          "category": "解释",
-          "group": "运行时与数据",
-          "source": "生成",
-          "roles": [
-            "研发"
-          ],
-          "owner": "@olinex"
-        },
-        {
-          "title": "异步任务与队列",
-          "summary": "说明基于队列的异步任务调度与执行模型。",
-          "output": "generated/explanation/async-worker.md",
-          "category": "解释",
-          "group": "运行时与数据",
-          "source": "生成",
-          "roles": [
-            "运维",
-            "研发"
-          ],
-          "owner": "@olinex"
-        },
-        {
-          "title": "数据源插件体系与 sqlite vtab",
-          "summary": "说明数据源插件体系与 sqlite 虚拟表机制的配合方式。",
-          "output": "generated/explanation/datasource-plugin.md",
-          "category": "解释",
-          "group": "运行时与数据",
-          "source": "生成",
           "roles": [
             "研发"
           ],
@@ -567,30 +530,6 @@
           "owner": "@olinex"
         },
         {
-          "title": "LLM Agent + RAG 设计",
-          "summary": "说明 LLM Agent 编排与 RAG 检索的整体设计。",
-          "output": "generated/explanation/agent-rag-design.md",
-          "category": "解释",
-          "group": "AI 能力",
-          "source": "生成",
-          "roles": [
-            "研发"
-          ],
-          "owner": "@olinex"
-        },
-        {
-          "title": "Agent 工具契约",
-          "summary": "约定 Agent 可调用工具的入参、出参与错误契约。",
-          "output": "generated/explanation/agent-tools.md",
-          "category": "解释",
-          "group": "AI 能力",
-          "source": "生成",
-          "roles": [
-            "研发"
-          ],
-          "owner": "@olinex"
-        },
-        {
           "title": "AI 运行时：回合、事件与交互",
           "summary": "说明 TurnLoop 回合生命周期、事件投影、审批与问卷状态机、挂起续跑、超时重试、压缩与记忆注入。",
           "output": "curated/explanation/ai-runtime-turns.md",
@@ -624,30 +563,6 @@
           "roles": [
             "研发",
             "安全运营"
-          ],
-          "owner": "@olinex"
-        },
-        {
-          "title": "管理端分层与视图 In/Out 解耦",
-          "summary": "说明管理端分层结构以及视图层 In/Out 解耦约束。",
-          "output": "generated/explanation/manager-layering.md",
-          "category": "解释",
-          "group": "工程与治理",
-          "source": "生成",
-          "roles": [
-            "研发"
-          ],
-          "owner": "@olinex"
-        },
-        {
-          "title": "依赖注入与生命周期",
-          "summary": "说明 samber/do 依赖注入三层模式与资源生命周期管理。",
-          "output": "generated/explanation/dependency-injection.md",
-          "category": "解释",
-          "group": "工程与治理",
-          "source": "生成",
-          "roles": [
-            "研发"
           ],
           "owner": "@olinex"
         },
@@ -964,6 +879,25 @@
           "source": "生成",
           "roles": [
             "研发"
+          ],
+          "owner": "@olinex"
+        }
+      ]
+    },
+    {
+      "key": "contribute",
+      "label": "贡献与治理",
+      "items": [
+        {
+          "title": "后续开发计划（Roadmap）",
+          "summary": "汇总各技术文档记录的已知限制、原因与建议方向，按领域分组并链回原始分析，供贡献者认领与选型评估。",
+          "output": "curated/contribute/roadmap.md",
+          "category": "参考",
+          "group": "项目治理",
+          "source": "策展",
+          "roles": [
+            "研发",
+            "管理员"
           ],
           "owner": "@olinex"
         }

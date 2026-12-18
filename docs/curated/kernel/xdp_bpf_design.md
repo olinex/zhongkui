@@ -2,7 +2,25 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/adapter/capture`
+> 依据：`internal/adapter/capture/wire`、`internal/adapter/capture/wire/bpf/xdp_filter_kern.c`
+
+面向：要修改抓包数据通路、排查 XDP 挂载失败或吞吐异常、以及评估某台机器能否启用 XDP 的研发与运维。
+
+> 目标：读完能回答——XDP 程序如何在不依赖 clang 的前提下生成并挂载、一个帧从驱动到用户态经过哪些 ring 与拷贝、过滤规则热更新为什么能零停机、哪些情况下会降级到 AF_PACKET 或 libpcap。
+> 说明：本文按文件与代码结构讲解设计；运行时细节（UMEM 帧生命周期、背压、零拷贝与 copy 模式对比）见 `docs/curated/kernel/af-xdp-datapath.md`，采集端整体链路见 `docs/curated/explanation/capture-pipeline.md`。
+
+## 结论摘要
+
+1. **过滤逻辑全在 Go 进程内完成**：pcap 表达式经 gopacket 编译为 cBPF，再由纯 Go JIT 翻译为 eBPF 指令并组装成 `CollectionSpec`，全程不调用 `clang`/`llc`，也不依赖预编译对象文件。
+2. **数据路径**：驱动层 XDP hook → 最小帧长校验与 cBPF 过滤 → 命中则 `bpf_redirect_map` 写入 XSKMAP → 用户态从 RX Ring 取描述符、按 snaplen 截断、从 UMEM 取包，未命中返回 `XDP_PASS` 走内核协议栈。
+3. **三环协作**：FILL（用户→内核，提供空闲帧）、COMPLETION（内核→用户，回收帧）、RX（内核→用户，投递描述符）；producer/consumer 游标一律 atomic 读写，单生产者单消费者无需锁。
+4. **降级链固定**：XDP Native → AF_PACKET → libpcap；上层只依赖 `Wire` 五方法（`Name` / `LinkType` / `SetBPFFilter` / `ZeroCopyReadPacketData` / `Close`）。
+5. **热更新零停机**：新 spec 在卸载旧程序之前完成编译，失败时旧规则原样生效；切换期间 AF_XDP socket、UMEM 与 Ring 保持存活。
+6. **资源是启动期常量**：16 MB UMEM（4096 帧 × 4096 字节），需要 2 MB 大页；单帧 4 KB 意味着 Jumbo Frame 会被截断。
+7. **「零拷贝」指内核到 ring**：用户态仍做一次 `make + copy` 以兼容既有 capture 管线的 `RawPacket` 生命周期，这是已知取舍而非疏漏。
+8. **消费是单 goroutine 的**：`ZeroCopyReadPacketData` 非线程安全，ring 之外的状态不共享，多队列消费需要在上层拆分。
+
+---
 
 ## 1. 概述
 
@@ -63,8 +81,8 @@ NewPlatformWire(config)
 | `base.go` | `Wire` 接口定义、`RawPacket`、平台无关的 `NewWire` 入口 |
 | `linux.go` | Linux 平台 `NewPlatformWire` 工厂，XDP→AF_PACKET 降级 |
 | `linux_xdp.go` | XDP Native + AF_XDP 完整实现（UMEM、三环管理、包读取） |
-| `linux_ebpf_asm.go` | cBPF→eBPF JIT 翻译器 + XDP 骨架程序组装器 |
-| `linux_bpf_compiler.go` | `CompileBPFProgram` 对外入口，委托 JIT |
+| `linux_ebpf_asm.go` | cBPF→eBPF JIT 翻译器、XDP 骨架程序组装器与 `CompileBPFProgramJIT` 入口 |
+| `bpf/xdp_filter_kern.c` | 骨架程序的 C 参照（含 XSKMAP 与过滤函数占位符），仅作对照，不参与编译 |
 | `linux_afpacket.go` | AF_PACKET 备选实现 |
 | `libpcap.go` | Libpcap 兜底实现 |
 
@@ -491,3 +509,44 @@ SetBPFFilter("tcp port 80")
 | `golang.org/x/sys/unix` | AF_XDP socket、UMEM、Ring mmap、syscall |
 | `github.com/gopacket/gopacket/pcap` | pcap 过滤表达式 → cBPF 编译 |
 | `github.com/gopacket/gopacket/layers` | LinkType 常量 |
+
+## 10. 关键不变量
+
+1. **不引入外部编译器**：过滤程序的生成、加载与挂载全在进程内完成，不得依赖 `clang`、预编译 `.o` 或 bpftool。
+2. **降级优先于失败**：XDP 不可用时必须依次尝试 AF_PACKET 与 libpcap；上层只认 `Wire` 接口，不感知后端差异。
+3. **Ring 游标只能 atomic 读写**：生产者与消费者分属用户态与内核，普通内存写会造成帧错配。
+4. **帧必须归还**：每个取走的 RX 描述符都要 release，并把帧重新写入 FILL Ring，否则帧池耗尽后收包静默停滞。
+5. **UMEM 参数是启动期常量**：帧数与帧大小在初始化时确定，运行期不得变更。
+6. **热更新先编译后切换**：新 spec 编译失败时旧规则必须保持生效；切换过程中不得出现两个 XDP 程序同时挂在同一网卡上。
+7. **单 goroutine 消费**：`ZeroCopyReadPacketData` 非线程安全，ring 之外的读写状态不得跨协程共享。
+8. **信封语义不破坏**：`RawPacket` 的 `HasNext` 重试语义（`EAGAIN` 重试、`EBADF`/EOF 终止）必须保持，否则上层解析循环无法区分「暂时没包」与「链路已关闭」。
+
+## 11. 失败模式与降级
+
+| 失败点 | 行为 | 影响 |
+| --- | --- | --- |
+| 设备为 `any` 或驱动不支持 XDP | `newXdpWire` 返回错误，降级 AF_PACKET | 吞吐下降，功能不变 |
+| UMEM mmap / 2 MB 大页不可用 | 初始化失败，降级 | 同上 |
+| XSKMAP 关联或 `AttachXDP` 失败 | 初始化失败，降级 | 同上 |
+| BPF 表达式编译失败 | 保留旧规则并返回错误（编译先于卸载） | 新规则未生效，抓包不中断 |
+| 帧未归还导致帧池耗尽 | RX 无描述符，读取持续空转 | 表现为「有流量但无数据」 |
+| Ring 暂时为空 | 返回 `EAGAIN`，上层重试 | 正常空转 |
+| Jumbo Frame（> 4 KB） | 按帧大小截断 | pcap 记录不完整 |
+| 非 Linux 平台 | 走 `darwin.go` / `others.go` 的 libpcap 实现 | 无 XDP 能力 |
+| 上层提前退出未 `Close` | XDP 程序与 socket 泄漏 | 需重启采集进程才能恢复 |
+
+## 12. 源码索引
+
+| 主题 | 文件 |
+| --- | --- |
+| `Wire` 接口、`RawPacket` 与重试语义 | `internal/adapter/capture/wire/base.go` |
+| Linux 平台工厂与 XDP→AF_PACKET 降级 | `internal/adapter/capture/wire/linux.go` |
+| XDP Native + AF_XDP 实现（UMEM、三环、读取、回收） | `internal/adapter/capture/wire/linux_xdp.go` |
+| cBPF→eBPF JIT、骨架组装、`CompileBPFProgramJIT` | `internal/adapter/capture/wire/linux_ebpf_asm.go` |
+| 骨架程序 C 参照 | `internal/adapter/capture/wire/bpf/xdp_filter_kern.c` |
+| AF_PACKET 备选实现 | `internal/adapter/capture/wire/linux_afpacket.go` |
+| libpcap 兜底实现 | `internal/adapter/capture/wire/libpcap.go` |
+| 非 Linux 平台实现 | `internal/adapter/capture/wire/darwin.go`、`others.go` |
+| 解密装饰器（包住真实设备） | `internal/adapter/capture/wire/decrypt.go` |
+| 网卡 XDP 能力探测工具 | `cmd/nic_probe/` |
+| 运行时细节（帧生命周期、背压） | `docs/curated/kernel/af-xdp-datapath.md` |

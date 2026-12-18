@@ -190,7 +190,7 @@ border: var(--zk-hairline-width) solid
 | `--zk-font-size-heading` | 24px | 当前无消费点 | 页面标题 |
 | `--zk-editor-font-size` | 13px | `.zk-editor` | CodeMirror 正文 |
 
-`title` / `heading` 两档已登记并导出但没有引用点：页面与块标题目前由 Vuetify 标题排版类承担（字体栈经 `$heading-font-family` 继承），详见「已知不足」。
+`title` / `heading` 两档已登记并导出但没有引用点：页面与块标题目前由 Vuetify 标题排版类承担（字体栈经 `$heading-font-family` 继承）。
 
 已由 `main.scss` 集中承载、页面不得重复声明的规则：正文基线（body 字号 + `tabular-nums`）、数据表表头（caption + 600 + uppercase + `letter-spacing: 0.05em` + `on-surface-variant`）、`.zk-section-title`、`.zk-section-subtitle`、`.zk-hint`、`.zk-label-caps`（`letter-spacing: 0.03em`）、`.font-mono`（等宽 + tabular numerals）。
 
@@ -502,35 +502,7 @@ flowchart LR
 
 ---
 
-## 17. 已知不足与改进建议
-
-### 17.1 内联 style 例外清单已落后于实现
-
-现象：`agent-docs/frontend-components.md` 登记「7 处」，实际 `web/src` 有 11 处（含 `CodeMirrorField`、`MarkdownEditor`、`AssistantMarkdown`、`ApiTreeNode`、`HeatmapChart`、`WordCloudChart`；三个 CodeMirror 编辑器的 `minHeight` 已下沉到共用的 `CodeMirrorField`）。原因：新增运行时计算值绑定时未回写规范。影响：清单失去白名单意义，评审无法据此判断某处内联是否为已批准例外。建议：把例外判定落到代码内统一注解（如 `// 内联 style：运行期计算值`），用一条 grep 校验比对清单；或直接把当前 11 处写进规范并注明判定标准。
-
-### 17.2 Stylelint 只拦颜色，不拦尺寸与属性
-
-现象：`declaration-property-value-disallowed-list` 仅覆盖颜色字面量；`border-radius: 8px`、`font-size: 13px`、`transition: all` 在 `*.vue` 的 `<style>` 里不会被拦截。原因：`transition` / `border` 的合法用法过多，纯正则难以区分。影响：规范里最常被违反的「就地样式」实际只有人工评审把关。建议：对 `src/{components,pages}/**/*.vue` 增加一条更窄的覆盖，禁止 `<style>` 中出现 `border` / `background-color` / `box-shadow` / `transition: all`，排除已知的 11 处内联绑定即可上线。
-
-### 17.3 `summary-metric` 未纳入 `.zk-*` 命名体系
-
-现象：`main.scss` 的 `.summary-metric` 内联 `padding: 12px 16px` 与 `border-radius: 8px`，既非 `.zk-*` 前缀，`8px` 也落在圆角四档之外。原因：由某个汇总看板先行落地后未收敛。影响：同族「指标块」再造一个就会与它不一致。建议：重命名为 `.zk-summary-metric`，圆角改 `var(--zk-radius-md)`，内边距改 `var(--zk-space-3) var(--zk-space-4)`。
-
-### 17.4 Vuetify 覆盖的权重策略靠逐条注释维持
-
-现象：浮层内覆盖必须用精确权重（如 `.zk-dialog-toolbar .v-toolbar__content > .v-toolbar-title`）且不能带前缀，应用内又必须带前缀。原因：`vite-plugin-vuetify` 延迟注入，同权重下后注入者胜。影响：新人极易踩坑，且失败是静默的。建议：在 `main.scss` 顶部加一段「覆盖速查」（应用内 / 浮层内两种模板），现状已有逐条理由注释，缺一处总览。
-
-### 17.5 两档字号令牌无消费点
-
-现象：`--zk-font-size-title`（20px）与 `--zk-font-size-heading`（24px）已登记导出，但全库无引用点；页面标题由 Vuetify 标题排版类承担。原因：标题需求被 Vuetify 覆盖后，两档令牌未随之接入或删除。影响：令牌表与实际消费不一致，读者会误以为存在统一标题入口。建议：要么把页面 / 块标题统一切到这两档并补 `.zk-page-title` / `.zk-block-title` 外壳类，要么删除令牌以维持「所有令牌都有消费点」。
-
-### 17.6 无自动化视觉回归
-
-现象：`web/package.json` 只有 `type-check` / `lint` / `lint:style` / `format`，没有测试或截图基线。原因：前端测试基建未建立。影响：主题、令牌与外壳类调整只能人工目测，跨页面回归成本高。建议：先用最小页面清单（登录 / 列表 / 对话框 / 展开面板 / 图表）建立亮暗两套截图基线，再接入 CI 对比。
-
----
-
-## 18. 源码索引
+## 17. 源码索引
 
 | 主题 | 文件 |
 | --- | --- |
