@@ -1079,23 +1079,6 @@ func Registry() []Entry {
 			Output:        "curated/how-to/configure-kms.md",
 			NarrativeOnly: true,
 		},
-
-		// ---------- 贡献与治理 ----------
-		{
-			Category:      CategoryReference,
-			Section:       SectionContribute,
-			Group:         "项目治理",
-			Order:         10,
-			Title:         "后续开发计划（Roadmap）",
-			Summary:       "汇总各技术文档记录的已知限制、原因与建议方向，按领域分组并链回原始分析，供贡献者认领与选型评估。",
-			Roles:         []Role{RoleDev, RoleAdmin},
-			Scene:         "想参与改进、评估某条限制是否影响自己的场景，或需要一份待办全貌时阅读。",
-			Owner:         "@olinex",
-			Source:        SourceCurated,
-			AiIngest:      IngestCurated,
-			Output:        "curated/contribute/roadmap.md",
-			NarrativeOnly: true,
-		},
 	}
 }
 

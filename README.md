@@ -255,7 +255,7 @@ go run cmd/zki/main.go run worker
 
 打开 `[api]` 配置的地址即可登录。完整步骤、验证方式与常见问题见[Linux 开发环境部署](docs/curated/tutorials/linux-dev.md)。
 
-采集真实流量需要额外启动 `run capture`，并具备抓包权限；原理见[采集架构](docs/generated/explanation/capture-architecture.md)。
+采集真实流量需要额外启动 `run capture`，并具备抓包权限；原理见[采集链路：从抓包到上报](docs/curated/explanation/capture-pipeline.md)。
 
 ## 文档
 
@@ -307,6 +307,7 @@ docs/               文档（generated / curated）
 ## 贡献与安全
 
 - 贡献指南：[CONTRIBUTING.md](CONTRIBUTING.md)
+- 后续开发计划：[ROADMAP.md](ROADMAP.md)
 - 安全策略：[SECURITY.md](SECURITY.md)
 - 行为准则：[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 - 变更日志：[CHANGELOG.md](CHANGELOG.md)

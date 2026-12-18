@@ -99,10 +99,6 @@
 - [AI 能力地图](generated/reference/capability-map.md) — 按业务域列出 AI 助手可感知的原生接口、访问性质与关联实体。（参考；生成）
 - [逐包参考索引](generated/reference/index.md) — 后端全部包自动导出的符号参考索引，按导入路径排序。（参考；生成）
 
-## 贡献与治理
-
-- [后续开发计划（Roadmap）](curated/contribute/roadmap.md) — 汇总各技术文档记录的已知限制、原因与建议方向，按领域分组并链回原始分析，供贡献者认领与选型评估。（参考；策展）
-
 ## 按角色找文档
 
 ### 管理员
@@ -110,7 +106,6 @@
 - [术语表](curated/explanation/glossary.md) — 统一项目术语、英文名、代码位置与常见误解。
 - [前端功能开关与不可用态](curated/explanation/frontend-feature-flags.md) — 说明前端功能开关的接入方式与不可用态呈现约定。
 - [请求生命周期与访问控制](curated/explanation/request-access-control.md) — 按装配、中间件、租户、认证、RBAC、视图校验、搜索基座、响应封套与 SSE 分流逐段拆解管理端请求。
-- [后续开发计划（Roadmap）](curated/contribute/roadmap.md) — 汇总各技术文档记录的已知限制、原因与建议方向，按领域分组并链回原始分析，供贡献者认领与选型评估。
 - [从这里开始：5 分钟认识 zhongkui](curated/getting-started/00-start-here.md) — 用能力层、数据层与进程层三层地图建立全局位置感，给出三条阅读路线与高频词速查。
 - [zhongkui 是什么：给网络流量做安检](curated/getting-started/01-what-is-zhongkui.md) — 用园区安检站类比讲清平台定位、四类核心能力、使用者视角与明确的能力边界。
 - [一次点击的旅程：请求在系统里怎么走](curated/getting-started/02-request-journey.md) — 以打开流量审计列表为例，讲清浏览器、租户、认证、授权、视图、领域与数据库之间的请求路径。
@@ -207,7 +202,6 @@
 - [字段加密与密钥管理](curated/explanation/field-encryption-and-kms.md) — 说明字段级加密的密钥层级、序列化器绑定、字段密钥派生、S3 对象加密、KMS 接入与轮换风险。
 - [标签引擎与事件生命周期](curated/explanation/tag-engine-and-events.md) — 说明 Rego 规则模型、四层校验、标签打标、窗口聚合、事件判定、抑制与告警流转的完整生命周期。
 - [前端应用架构](curated/explanation/frontend-architecture.md) — 说明前端目录分层、文件系统路由与守卫、布局、API 与类型契约、Pinia store、i18n、SSE 与构建门禁。
-- [后续开发计划（Roadmap）](curated/contribute/roadmap.md) — 汇总各技术文档记录的已知限制、原因与建议方向，按领域分组并链回原始分析，供贡献者认领与选型评估。
 - [从这里开始：5 分钟认识 zhongkui](curated/getting-started/00-start-here.md) — 用能力层、数据层与进程层三层地图建立全局位置感，给出三条阅读路线与高频词速查。
 - [zhongkui 是什么：给网络流量做安检](curated/getting-started/01-what-is-zhongkui.md) — 用园区安检站类比讲清平台定位、四类核心能力、使用者视角与明确的能力边界。
 - [一次点击的旅程：请求在系统里怎么走](curated/getting-started/02-request-journey.md) — 以打开流量审计列表为例，讲清浏览器、租户、认证、授权、视图、领域与数据库之间的请求路径。

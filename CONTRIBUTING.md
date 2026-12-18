@@ -6,6 +6,7 @@
 
 - 参与本项目即表示同意遵守 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)。
 - 主仓位于 Gitee，GitHub 为只读镜像；Issue 与 Pull Request 请在 Gitee 提交。
+- 想参与但不确定从哪里开始：先读 [ROADMAP.md](ROADMAP.md)，那里按领域列出了已知限制与改进方向，可就近认领一条。
 - 安全问题不要公开提交，见 [SECURITY.md](SECURITY.md)。
 
 ## 2. 开发环境

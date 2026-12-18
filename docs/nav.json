@@ -883,25 +883,6 @@
           "owner": "@olinex"
         }
       ]
-    },
-    {
-      "key": "contribute",
-      "label": "贡献与治理",
-      "items": [
-        {
-          "title": "后续开发计划（Roadmap）",
-          "summary": "汇总各技术文档记录的已知限制、原因与建议方向，按领域分组并链回原始分析，供贡献者认领与选型评估。",
-          "output": "curated/contribute/roadmap.md",
-          "category": "参考",
-          "group": "项目治理",
-          "source": "策展",
-          "roles": [
-            "研发",
-            "管理员"
-          ],
-          "owner": "@olinex"
-        }
-      ]
     }
   ]
 }
