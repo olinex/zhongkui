@@ -21,7 +21,7 @@
 
 
 <a name="ChatProvider"></a>
-## type [ChatProvider](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/feedbackloop/judge.go#L149>)
+## type [ChatProvider](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/feedbackloop/judge.go#L176>)
 
 ChatProvider 惰性提供对话模型：每次任务执行取当前可用客户端，运行时重建后仍取最新实例。 返回错误表示当前没有可用模型，调用方据此把相关指标落为 unavailable。
 
@@ -61,7 +61,7 @@ Create 落库一条识别反馈并记录反馈指标，返回库内权威记录�
 同一（租户, 域, 相关主体标识, 目标主体标识, 操作人账号 UUID）重复提交按唯一索引 upsert 覆盖判定、 来源、原因、上下文与两组主体描述，使同一复核被纠正时不产生额外行；写入成功后回读一次， 保证返回的 ID 与时间戳来自数据库而非本地构造。 规则类目标主体的规则维度不落库：tag / risk 域的目标主体标识本身就是规则 ID，需要时按需派生。
 
 <a name="JudgeChat"></a>
-## type [JudgeChat](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/feedbackloop/judge.go#L142-L145>)
+## type [JudgeChat](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/feedbackloop/judge.go#L169-L172>)
 
 JudgeChat 是定性判定所需的最小对话模型接口，便于单测注入假实现。
 
@@ -73,7 +73,7 @@ type JudgeChat interface {
 ```
 
 <a name="JudgeParams"></a>
-## type [JudgeParams](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/feedbackloop/params.go#L8-L29>)
+## type [JudgeParams](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/feedbackloop/judge.go#L41-L62>)
 
 JudgeParams 是单次定性判定的运行口径，由调用方从任务载荷解析后传入。 全部取值必须为正整数，缺省值与取值范围由任务载荷的 default / binding 标签声明。
 
@@ -103,7 +103,7 @@ type JudgeParams struct {
 ```
 
 <a name="JudgeService"></a>
-## type [JudgeService](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/feedbackloop/judge.go#L153-L166>)
+## type [JudgeService](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/feedbackloop/judge.go#L180-L193>)
 
 JudgeService 是 L3 定性判定服务：抽样 \-\> 模型判定 \-\> 收敛为定性窗口快照。 单个租户、单个指标失败只降级为 unavailable 快照，不影响其余租户与域。
 
@@ -114,7 +114,7 @@ type JudgeService struct {
 ```
 
 <a name="NewJudgeService"></a>
-### func [NewJudgeService](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/feedbackloop/judge.go#L169>)
+### func [NewJudgeService](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/feedbackloop/judge.go#L196>)
 
 ```go
 func NewJudgeService(core, raw *database.DB, logger *logging.Logger, chat ChatProvider) *JudgeService
@@ -123,7 +123,7 @@ func NewJudgeService(core, raw *database.DB, logger *logging.Logger, chat ChatPr
 NewJudgeService 创建 L3 定性判定服务；core 与 raw 均为必填，任一缺失时 Judge 返回错误。
 
 <a name="JudgeService.Judge"></a>
-### func \(\*JudgeService\) [Judge](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/feedbackloop/judge.go#L179-L180>)
+### func \(\*JudgeService\) [Judge](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/feedbackloop/judge.go#L214-L215>)
 
 ```go
 func (s *JudgeService) Judge(ctx context.Context, from, to time.Time, params JudgeParams) ([]*core.IdentificationMetricRollup, error)
@@ -134,7 +134,7 @@ Judge 对窗口 \[from, to\) 的识别产物与规则配置做定性抽样判定
 租户清单取自窗口内 L1 受检量（最多 params.MaxTenants 个，平台级空租户同样是一个租户）； 抽样与判定口径全部由调用方的任务载荷经 params 传入，本包不持有缺省值。 单个租户内的抽样、检索或模型调用失败只把该指标降级为 unavailable 并告警，继续处理其余指标。 返回值为窗口内全部定性快照的库内权威记录（含主键），按租户、域与指标键排序。
 
 <a name="JudgeService.SetModelLabel"></a>
-### func \(\*JudgeService\) [SetModelLabel](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/feedbackloop/params.go#L32>)
+### func \(\*JudgeService\) [SetModelLabel](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/feedbackloop/judge.go#L201>)
 
 ```go
 func (s *JudgeService) SetModelLabel(label string)

@@ -9,7 +9,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"zhongkuisec.com/zhongkui/internal/domain/ai/assistant"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/turns"
 )
 
@@ -22,10 +21,10 @@ func newAssistantTestContext(t *testing.T) (*gin.Context, *httptest.ResponseReco
 	return c, rec
 }
 
-func parseAssistantLines(t *testing.T, body string) []assistant.Event {
+func parseAssistantLines(t *testing.T, body string) []turns.Event {
 	t.Helper()
 	blocks := strings.Split(strings.TrimSpace(body), "\n\n")
-	out := make([]assistant.Event, 0, len(blocks))
+	out := make([]turns.Event, 0, len(blocks))
 	for _, block := range blocks {
 		block = strings.TrimSpace(block)
 		if block == "" || strings.HasPrefix(block, ":") {
@@ -41,7 +40,7 @@ func parseAssistantLines(t *testing.T, body string) []assistant.Event {
 		if payload == "" {
 			continue
 		}
-		var event assistant.Event
+		var event turns.Event
 		if err := json.Unmarshal([]byte(payload), &event); err != nil {
 			t.Fatalf("decode event: %v", err)
 		}
@@ -52,17 +51,17 @@ func parseAssistantLines(t *testing.T, body string) []assistant.Event {
 
 func TestStreamAssistantEventsResumeReplay(t *testing.T) {
 	c, rec := newAssistantTestContext(t)
-	created := assistant.Event{
-		V:         assistant.Version,
+	created := turns.Event{
+		V:         turns.Version,
 		Seq:       3,
-		Type:      assistant.EventTypeBlockCreated,
+		Type:      turns.EventTypeBlockCreated,
 		SessionID: 1,
 		RunID:     "run-1",
-		Payload:   assistant.BlockCreatedPayload{BlockSeq: 1, Kind: assistant.BlockKindContent},
+		Payload:   turns.BlockCreatedPayload{BlockSeq: 1, Kind: turns.BlockKindContent},
 	}
 	stream := &turns.Stream{
 		SessionID: 1,
-		Replay:    []turns.StreamItem{{Event: &created}},
+		Replay:    []*turns.Event{&created},
 		Resume:    &turns.ResumeInfo{RunID: "run-1", FromSeq: 2},
 	}
 	streamAssistantEvents(c, stream)
@@ -75,14 +74,14 @@ func TestStreamAssistantEventsResumeReplay(t *testing.T) {
 	if len(events) != 2 {
 		t.Fatalf("事件数 = %d, body = %q", len(events), body)
 	}
-	if events[0].Type != assistant.EventTypeResumeBegin {
+	if events[0].Type != turns.EventTypeResumeBegin {
 		t.Fatalf("首个事件 = %s", events[0].Type)
 	}
 	begin, ok := events[0].Payload.(map[string]any)
 	if !ok || begin["runID"] != "run-1" || begin["fromSeq"] != float64(2) {
 		t.Fatalf("resume.begin = %+v", events[0].Payload)
 	}
-	if events[1].Type != assistant.EventTypeBlockCreated || events[1].Seq != 3 {
+	if events[1].Type != turns.EventTypeBlockCreated || events[1].Seq != 3 {
 		t.Fatalf("重放事件 = %+v", events[1])
 	}
 	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "text/event-stream") {
@@ -94,13 +93,13 @@ func TestStreamAssistantEventsResumeReset(t *testing.T) {
 	c, rec := newAssistantTestContext(t)
 	stream := &turns.Stream{
 		SessionID: 1,
-		Events:    make(chan turns.StreamItem),
+		Events:    make(chan *turns.Event),
 		Resume:    &turns.ResumeInfo{RunID: "run-1", FromSeq: 9, Reset: "gap"},
 	}
 	streamAssistantEvents(c, stream)
 
 	events := parseAssistantLines(t, rec.Body.String())
-	if len(events) != 1 || events[0].Type != assistant.EventTypeResumeReset {
+	if len(events) != 1 || events[0].Type != turns.EventTypeResumeReset {
 		t.Fatalf("事件 = %+v", events)
 	}
 	payload, ok := events[0].Payload.(map[string]any)
@@ -111,34 +110,34 @@ func TestStreamAssistantEventsResumeReset(t *testing.T) {
 
 func TestStreamAssistantEventsSnapshotOmitsID(t *testing.T) {
 	c, rec := newAssistantTestContext(t)
-	begin := assistant.Event{
-		V:         assistant.Version,
+	begin := turns.Event{
+		V:         turns.Version,
 		Seq:       1,
-		Type:      assistant.EventTypeSnapshotBegin,
+		Type:      turns.EventTypeSnapshotBegin,
 		SessionID: 1,
-		Payload:   assistant.SnapshotBeginPayload{Mode: "history"},
+		Payload:   turns.SnapshotBeginPayload{Mode: "history"},
 	}
-	message := assistant.Event{
-		V:         assistant.Version,
+	message := turns.Event{
+		V:         turns.Version,
 		Seq:       2,
-		Type:      assistant.EventTypeSnapshotMessage,
+		Type:      turns.EventTypeSnapshotMessage,
 		SessionID: 1,
-		Payload:   assistant.SnapshotMessagePayload{Message: assistant.MessageSnapshot{ID: 7, Role: "user"}},
+		Payload:   turns.SnapshotMessagePayload{Message: turns.MessageSnapshot{ID: 7, Role: "user"}},
 	}
-	live := assistant.Event{
-		V:         assistant.Version,
+	live := turns.Event{
+		V:         turns.Version,
 		Seq:       1,
-		Type:      assistant.EventTypeBlockCreated,
+		Type:      turns.EventTypeBlockCreated,
 		SessionID: 1,
 		RunID:     "run-live",
-		Payload:   assistant.BlockCreatedPayload{BlockSeq: 1, Kind: assistant.BlockKindContent},
+		Payload:   turns.BlockCreatedPayload{BlockSeq: 1, Kind: turns.BlockKindContent},
 	}
 	streamAssistantEvents(c, &turns.Stream{
 		SessionID: 1,
-		Replay: []turns.StreamItem{
-			{Event: &begin},
-			{Event: &message},
-			{Event: &live},
+		Replay: []*turns.Event{
+			&begin,
+			&message,
+			&live,
 		},
 	})
 
@@ -155,16 +154,16 @@ func TestStreamAssistantEventsSnapshotOmitsID(t *testing.T) {
 
 func TestStreamAssistantEventsTurnCompleted(t *testing.T) {
 	c, rec := newAssistantTestContext(t)
-	done := assistant.Event{
-		V:         assistant.Version,
+	done := turns.Event{
+		V:         turns.Version,
 		Seq:       1,
-		Type:      assistant.EventTypeTurnCompleted,
+		Type:      turns.EventTypeTurnCompleted,
 		SessionID: 1,
-		Payload:   assistant.TurnCompletedPayload{Phase: "done"},
+		Payload:   turns.TurnCompletedPayload{Phase: "done"},
 	}
 	streamAssistantEvents(c, &turns.Stream{
 		SessionID: 1,
-		Replay:    []turns.StreamItem{{Event: &done}},
+		Replay:    []*turns.Event{&done},
 	})
 	if !strings.Contains(rec.Body.String(), `"turn.completed"`) {
 		t.Fatalf("流缺少 turn.completed: %q", rec.Body.String())

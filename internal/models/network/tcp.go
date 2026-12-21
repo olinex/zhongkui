@@ -280,6 +280,11 @@ type PacketIPv4TCP struct {
 	Payload *serializer.Crypto `gorm:"type:String CODEC(ZSTD(3));serializer:crypto" json:"payload" crypto:"mode=\"aes-gcm\",offset=38278,length=32"`
 }
 
+// TableName 返回 PacketIPv4TCP 对应的数据库表名。
+func (m *PacketIPv4TCP) TableName() string {
+	return "packet_ipv4_tcps"
+}
+
 // CaptureTimestamp 返回数据包的捕获时间戳
 // 时间戳用于记录数据包的捕获时间，用于后续的分析和处理
 func (p *PacketIPv4TCP) CaptureTimestamp() time.Time {
@@ -358,6 +363,11 @@ type PacketIPv6TCP struct {
 	TCPStreamID string `gorm:"column:tcp_stream_id;type:FixedString(16) CODEC(ZSTD(3))" json:"tcpStreamID"`
 	// 加密存储的 TCP 载荷
 	Payload *serializer.Crypto `gorm:"type:String CODEC(ZSTD(3));serializer:crypto" json:"payload" crypto:"mode=\"aes-gcm\",offset=50359,length=32"`
+}
+
+// TableName 返回 PacketIPv6TCP 对应的数据库表名。
+func (m *PacketIPv6TCP) TableName() string {
+	return "packet_ipv6_tcps"
 }
 
 // CaptureTimestamp 返回数据包的捕获时间戳

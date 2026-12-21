@@ -10,7 +10,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"zhongkuisec.com/zhongkui/internal/domain/ai/assistant"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/turns"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
@@ -44,7 +43,7 @@ func newAssistantSSEWriter(c *gin.Context) *assistantSSEWriter {
 
 // WriteEvent 写出一条事件；写失败后写手永久标记为断开。快照与连接级控制事件的 seq
 // 不推进客户端续播游标，故不写 `id:` 行。
-func (w *assistantSSEWriter) WriteEvent(event assistant.Event) error {
+func (w *assistantSSEWriter) WriteEvent(event turns.Event) error {
 	if w == nil || w.broken {
 		return errAssistantClientClosed
 	}
@@ -69,13 +68,13 @@ func (w *assistantSSEWriter) WriteEvent(event assistant.Event) error {
 }
 
 // isAssistantControlEvent 报告事件是否属于连接级控制 / 历史快照（其 seq 不用于续播）。
-func isAssistantControlEvent(eventType assistant.EventType) bool {
+func isAssistantControlEvent(eventType turns.EventType) bool {
 	switch eventType {
-	case assistant.EventTypeSnapshotBegin,
-		assistant.EventTypeSnapshotMessage,
-		assistant.EventTypeSnapshotEnd,
-		assistant.EventTypeResumeBegin,
-		assistant.EventTypeResumeReset:
+	case turns.EventTypeSnapshotBegin,
+		turns.EventTypeSnapshotMessage,
+		turns.EventTypeSnapshotEnd,
+		turns.EventTypeResumeBegin,
+		turns.EventTypeResumeReset:
 		return true
 	default:
 		return false
@@ -84,9 +83,9 @@ func isAssistantControlEvent(eventType assistant.EventType) bool {
 
 // WriteControl 写出续播控制事件（resume.begin / resume.reset）：游标沿用客户端最后看到的
 // seq，不推进运行内的事件游标。
-func (w *assistantSSEWriter) WriteControl(sessionID uint, eventType assistant.EventType, seq int, runID string, payload any) error {
-	return w.WriteEvent(assistant.Event{
-		V:         assistant.Version,
+func (w *assistantSSEWriter) WriteControl(sessionID uint, eventType turns.EventType, seq int, runID string, payload any) error {
+	return w.WriteEvent(turns.Event{
+		V:         turns.Version,
 		Seq:       seq,
 		Type:      eventType,
 		SessionID: sessionID,
@@ -124,23 +123,23 @@ func streamAssistantEvents(c *gin.Context, stream *turns.Stream) {
 
 	if stream.Resume != nil {
 		if stream.Resume.Reset != "" {
-			if err := writer.WriteControl(stream.SessionID, assistant.EventTypeResumeReset, stream.Resume.FromSeq, stream.Resume.RunID,
-				assistant.ResumeResetPayload{Reason: stream.Resume.Reset}); err != nil {
+			if err := writer.WriteControl(stream.SessionID, turns.EventTypeResumeReset, stream.Resume.FromSeq, stream.Resume.RunID,
+				turns.ResumeResetPayload{Reason: stream.Resume.Reset}); err != nil {
 				return
 			}
 			return
 		}
-		if err := writer.WriteControl(stream.SessionID, assistant.EventTypeResumeBegin, stream.Resume.FromSeq, stream.Resume.RunID,
-			assistant.ResumeBeginPayload{RunID: stream.Resume.RunID, FromSeq: stream.Resume.FromSeq}); err != nil {
+		if err := writer.WriteControl(stream.SessionID, turns.EventTypeResumeBegin, stream.Resume.FromSeq, stream.Resume.RunID,
+			turns.ResumeBeginPayload{RunID: stream.Resume.RunID, FromSeq: stream.Resume.FromSeq}); err != nil {
 			return
 		}
 	}
 
 	for _, item := range stream.Replay {
-		if item.Event == nil {
+		if item == nil {
 			continue
 		}
-		if err := writer.WriteEvent(*item.Event); err != nil {
+		if err := writer.WriteEvent(*item); err != nil {
 			return
 		}
 	}
@@ -157,10 +156,10 @@ func streamAssistantEvents(c *gin.Context, stream *turns.Stream) {
 			if !ok {
 				return
 			}
-			if item.Event == nil {
+			if item == nil {
 				continue
 			}
-			if err := writer.WriteEvent(*item.Event); err != nil {
+			if err := writer.WriteEvent(*item); err != nil {
 				return
 			}
 		case <-ticker.C:
@@ -175,27 +174,27 @@ func streamAssistantEvents(c *gin.Context, stream *turns.Stream) {
 // 摘要增量（draft）与完成 / 失败。压缩不新建助手气泡，事件携带锚点助手消息 ID。
 func streamCompactEvents(c *gin.Context, sessionID, messageID uint, folded int, run func(contract.CompressReporter)) {
 	writer := newAssistantSSEWriter(c)
-	emitter := assistant.NewEmitter(sessionID, "")
+	emitter := turns.NewEmitter(sessionID, "")
 	emitter.SetMessageID(messageID)
 	done := false
 	report := func(ev contract.CompressEvent) error {
-		var state assistant.CompressState
+		var state turns.CompressState
 		switch ev.Type {
 		case contract.CompressEventStart:
-			state = assistant.CompressState{
-				Phase:        assistant.CompressPhaseRunning,
+			state = turns.CompressState{
+				Phase:        turns.CompressPhaseRunning,
 				Reason:       ev.Reason,
 				TokensBefore: ev.Tokens,
 			}
 		case contract.CompressEventDelta:
-			state = assistant.CompressState{Phase: assistant.CompressPhaseRunning, Draft: ev.Delta}
+			state = turns.CompressState{Phase: turns.CompressPhaseRunning, Draft: ev.Delta}
 		case contract.CompressEventDone:
-			phase := assistant.CompressPhaseDone
+			phase := turns.CompressPhaseDone
 			if ev.FoldedCount == 0 && folded > 0 {
 				// 有待折叠消息却未产出摘要：压缩失败。
-				phase = assistant.CompressPhaseFailed
+				phase = turns.CompressPhaseFailed
 			}
-			state = assistant.CompressState{
+			state = turns.CompressState{
 				Phase:        phase,
 				Reason:       ev.Reason,
 				TokensBefore: ev.TokensBefore,
@@ -207,13 +206,13 @@ func streamCompactEvents(c *gin.Context, sessionID, messageID uint, folded int, 
 		default:
 			return nil
 		}
-		return writer.WriteEvent(emitter.Next(assistant.EventTypeMessageCompress, assistant.MessageCompressPayload{Compress: state}))
+		return writer.WriteEvent(emitter.Next(turns.EventTypeMessageCompress, turns.MessageCompressPayload{Compress: state}))
 	}
 	run(report)
 	if !done {
 		// 压缩未上报终态（例如记忆服务未装配）：显式收敛为失败，避免前端停留在 running。
-		if err := writer.WriteEvent(emitter.Next(assistant.EventTypeMessageCompress, assistant.MessageCompressPayload{
-			Compress: assistant.CompressState{Phase: assistant.CompressPhaseFailed, Reason: "manual"},
+		if err := writer.WriteEvent(emitter.Next(turns.EventTypeMessageCompress, turns.MessageCompressPayload{
+			Compress: turns.CompressState{Phase: turns.CompressPhaseFailed, Reason: "manual"},
 		})); err != nil {
 			// 客户端已断开：写失败无需再处理，回合侧的压缩结果不受影响。
 			return

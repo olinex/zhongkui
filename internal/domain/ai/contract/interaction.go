@@ -1,3 +1,4 @@
+// 本文件声明持久化交互的契约：交互类型与状态取值、交互实体、各类载荷与用户决策结构。
 package contract
 
 // InteractionKind 标识一条持久化交互（agent_interactions.kind）的类型：审批（approval）、问卷

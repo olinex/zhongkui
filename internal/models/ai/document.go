@@ -61,6 +61,11 @@ type KnowledgeDocument struct {
 	LastUsedAt *time.Time `gorm:"type:TIMESTAMPTZ"`
 }
 
+// TableName 返回 KnowledgeDocument 对应的数据库表名。
+func (m *KnowledgeDocument) TableName() string {
+	return "knowledge_documents"
+}
+
 // ObjectCryptoKey 派生 object_key 字段的 S3 加密子密钥。
 // 模型无 json 标签，故按 Go 字段名匹配 s3crypto 标签。
 func (d *KnowledgeDocument) ObjectCryptoKey() ([]byte, error) {
@@ -91,4 +96,9 @@ type KnowledgeChunk struct {
 	Embedding []float32 `gorm:"type:vector(1536);serializer:json"`
 	// Search 分块内容的全文检索表示（tsvector），用于关键词检索
 	Search string `gorm:"type:tsvector"`
+}
+
+// TableName 返回 KnowledgeChunk 对应的数据库表名。
+func (m *KnowledgeChunk) TableName() string {
+	return "knowledge_chunks"
 }

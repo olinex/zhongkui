@@ -8,16 +8,15 @@ import (
 
 	"github.com/cloudwego/eino/schema"
 
-	"zhongkuisec.com/zhongkui/internal/domain/ai/aitest"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/assistant"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/msgops"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/messaging"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/session"
 	"zhongkuisec.com/zhongkui/internal/models"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
+	"zhongkuisec.com/zhongkui/internal/tooling/aitest"
 )
 
 // appendNative 追加一条原生消息并返回落库行。
@@ -47,7 +46,7 @@ func TestRenderAssistantSnapshots(t *testing.T) {
 	store, sess := newTestStore(t)
 	ctx := context.Background()
 
-	userRow := nativeRow(sess, models.MessageRoleUser, msgops.NewUser[*schema.Message]("what is zhongkui"))
+	userRow := nativeRow(sess, models.MessageRoleUser, messaging.NewUser[*schema.Message]("what is zhongkui"))
 	skillID := uint(7)
 	userRow.SkillID = &skillID
 	userRow.SkillName = "periodic_report_cocreate"
@@ -140,25 +139,25 @@ func TestRenderAssistantSnapshots(t *testing.T) {
 	if err != nil {
 		t.Fatalf("render assistant: %v", err)
 	}
-	events := make([]assistant.Event, 0, len(stream.Replay))
+	events := make([]Event, 0, len(stream.Replay))
 	for _, item := range stream.Replay {
-		if item.Event != nil {
-			events = append(events, *item.Event)
+		if item != nil {
+			events = append(events, *item)
 		}
 	}
 	if len(events) != 4 {
 		t.Fatalf("事件数 = %d, types = %v", len(events), eventTypes(events))
 	}
-	if events[0].Type != assistant.EventTypeSnapshotBegin || events[len(events)-1].Type != assistant.EventTypeSnapshotEnd {
+	if events[0].Type != EventTypeSnapshotBegin || events[len(events)-1].Type != EventTypeSnapshotEnd {
 		t.Fatalf("快照边界 = %v", eventTypes(events))
 	}
 
-	var messages []assistant.MessageSnapshot
+	var messages []MessageSnapshot
 	for _, event := range events {
-		if event.Type != assistant.EventTypeSnapshotMessage {
+		if event.Type != EventTypeSnapshotMessage {
 			continue
 		}
-		messages = append(messages, event.Payload.(assistant.SnapshotMessagePayload).Message)
+		messages = append(messages, event.Payload.(SnapshotMessagePayload).Message)
 	}
 	if len(messages) != 2 {
 		t.Fatalf("消息数 = %d", len(messages))
@@ -189,7 +188,7 @@ func TestRenderAssistantSnapshots(t *testing.T) {
 		t.Fatalf("citations = %+v", answerSnapshot.Citations)
 	}
 	if answerSnapshot.Compress == nil ||
-		answerSnapshot.Compress.Phase != assistant.CompressPhaseDone ||
+		answerSnapshot.Compress.Phase != CompressPhaseDone ||
 		answerSnapshot.Compress.TokensBefore != 100 ||
 		answerSnapshot.Compress.FoldedCount != 2 ||
 		answerSnapshot.Compress.TokensAfter != 50 ||
@@ -197,19 +196,19 @@ func TestRenderAssistantSnapshots(t *testing.T) {
 		t.Fatalf("compress = %+v", answerSnapshot.Compress)
 	}
 
-	kinds := make([]assistant.BlockKind, 0, len(answerSnapshot.Blocks))
+	kinds := make([]BlockKind, 0, len(answerSnapshot.Blocks))
 	for _, block := range answerSnapshot.Blocks {
 		kinds = append(kinds, block.Kind)
 		if block.Seq == 0 {
 			t.Fatalf("块缺少 seq: %+v", block)
 		}
 	}
-	want := []assistant.BlockKind{
-		assistant.BlockKindReasoning,
-		assistant.BlockKindContent,
-		assistant.BlockKindToolCalls,
-		assistant.BlockKindApproval,
-		assistant.BlockKindQuestionnaire,
+	want := []BlockKind{
+		BlockKindReasoning,
+		BlockKindContent,
+		BlockKindToolCalls,
+		BlockKindApproval,
+		BlockKindQuestionnaire,
 	}
 	if len(kinds) != len(want) {
 		t.Fatalf("块序列 = %v", kinds)
@@ -219,15 +218,15 @@ func TestRenderAssistantSnapshots(t *testing.T) {
 			t.Fatalf("第 %d 块 = %s, want %s", i, kinds[i], want[i])
 		}
 	}
-	toolBlock := answerSnapshot.Blocks[2].Payload.(assistant.ToolCallsBlockPayload)
-	if len(toolBlock.Calls) != 1 || toolBlock.Calls[0].Status != assistant.ToolCallStatusDone || toolBlock.Calls[0].Result != "danger executed" {
+	toolBlock := answerSnapshot.Blocks[2].Payload.(ToolCallsBlockPayload)
+	if len(toolBlock.Calls) != 1 || toolBlock.Calls[0].Status != ToolCallStatusDone || toolBlock.Calls[0].Result != "danger executed" {
 		t.Fatalf("tool_calls 块 = %+v", toolBlock)
 	}
-	approvalBlock := answerSnapshot.Blocks[3].Payload.(assistant.ApprovalBlockPayload)
+	approvalBlock := answerSnapshot.Blocks[3].Payload.(ApprovalBlockPayload)
 	if len(approvalBlock.Calls) != 1 || approvalBlock.Calls[0].Decision == nil || !*approvalBlock.Calls[0].Decision {
 		t.Fatalf("approval 块 = %+v", approvalBlock)
 	}
-	questionnaireBlock := answerSnapshot.Blocks[4].Payload.(assistant.QuestionnaireBlockPayload)
+	questionnaireBlock := answerSnapshot.Blocks[4].Payload.(QuestionnaireBlockPayload)
 	if !questionnaireBlock.Awaiting || len(questionnaireBlock.Questions) != 1 {
 		t.Fatalf("questionnaire 块 = %+v", questionnaireBlock)
 	}
@@ -251,7 +250,7 @@ func TestRenderAssistantSnapshots(t *testing.T) {
 func TestRenderAssistantUsageUsesLastRun(t *testing.T) {
 	store, sess := newTestStore(t)
 	ctx := context.Background()
-	appendNative(t, store, nativeRow(sess, models.MessageRoleUser, msgops.NewUser[*schema.Message]("query")))
+	appendNative(t, store, nativeRow(sess, models.MessageRoleUser, messaging.NewUser[*schema.Message]("query")))
 
 	suspended := appendNative(t, store, nativeRow(sess, models.MessageRoleAssistant, &schema.Message{
 		Role:    schema.Assistant,
@@ -287,12 +286,12 @@ func TestRenderAssistantUsageUsesLastRun(t *testing.T) {
 	if err != nil {
 		t.Fatalf("render assistant: %v", err)
 	}
-	var assistantSnapshot assistant.MessageSnapshot
+	var assistantSnapshot MessageSnapshot
 	for _, item := range stream.Replay {
-		if item.Event == nil || item.Event.Type != assistant.EventTypeSnapshotMessage {
+		if item == nil || item.Type != EventTypeSnapshotMessage {
 			continue
 		}
-		message := item.Event.Payload.(assistant.SnapshotMessagePayload).Message
+		message := item.Payload.(SnapshotMessagePayload).Message
 		if message.Role == "assistant" {
 			assistantSnapshot = message
 		}
@@ -326,7 +325,7 @@ func TestBuildAssistantSnapshotsDropsInteractionsWithMissingAnchor(t *testing.T)
 func TestRenderAssistantAppendsActiveTurnEvents(t *testing.T) {
 	store, sess := newTestStore(t)
 	ctx := context.Background()
-	appendNative(t, store, nativeRow(sess, models.MessageRoleUser, msgops.NewUser[*schema.Message]("hi")))
+	appendNative(t, store, nativeRow(sess, models.MessageRoleUser, messaging.NewUser[*schema.Message]("hi")))
 
 	manager, err := New(ctx, Deps{Sessions: store, Params: aitest.Params(t, nil)})
 	if err != nil {
@@ -335,8 +334,8 @@ func TestRenderAssistantAppendsActiveTurnEvents(t *testing.T) {
 	t.Cleanup(func() { manager.Shutdown(context.Background()) })
 
 	live := newTurnStream(8, sess.ID, "run-live")
-	live.Emit(func(e *assistant.Emitter) assistant.Event {
-		return e.BlockCreated(1, assistant.BlockKindContent, assistant.ContentBlockPayload{Text: "streaming"})
+	live.Emit(func(e *Emitter) Event {
+		return e.BlockCreated(1, BlockKindContent, ContentBlockPayload{Text: "streaming"})
 	})
 	state := manager.stateFor(sess.ID)
 	state.beginTurn(live, models.SlotStandard)
@@ -345,13 +344,13 @@ func TestRenderAssistantAppendsActiveTurnEvents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("render assistant: %v", err)
 	}
-	types := make([]assistant.EventType, 0, len(stream.Replay))
+	types := make([]EventType, 0, len(stream.Replay))
 	for _, item := range stream.Replay {
-		if item.Event != nil {
-			types = append(types, item.Event.Type)
+		if item != nil {
+			types = append(types, item.Type)
 		}
 	}
-	if len(types) < 4 || types[len(types)-1] != assistant.EventTypeBlockCreated {
+	if len(types) < 4 || types[len(types)-1] != EventTypeBlockCreated {
 		t.Fatalf("事件序列 = %v", types)
 	}
 }

@@ -19,7 +19,7 @@
   - [func \(r \*Runtime\) Reconcile\(ctx context.Context, \_ string\) error](<#Runtime.Reconcile>)
   - [func \(r \*Runtime\) SetCapabilities\(items \[\]capability.Capability\)](<#Runtime.SetCapabilities>)
   - [func \(r \*Runtime\) Shutdown\(ctx context.Context\) error](<#Runtime.Shutdown>)
-  - [func \(r \*Runtime\) Snapshot\(\) \*llmconfig.Snapshot](<#Runtime.Snapshot>)
+  - [func \(r \*Runtime\) Snapshot\(\) \*llmaccess.Snapshot](<#Runtime.Snapshot>)
   - [func \(r \*Runtime\) TestModel\(ctx context.Context, cfg llm.ModelConfig\) error](<#Runtime.TestModel>)
   - [func \(r \*Runtime\) Turns\(\) \*turns.Manager](<#Runtime.Turns>)
 - [type RuntimeOption](<#RuntimeOption>)
@@ -27,14 +27,14 @@
 
 
 <a name="Components"></a>
-## type [Components](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/components.go#L110-L130>)
+## type [Components](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/components.go#L29-L49>)
 
 Components 聚合 AI 助手（RAG \+ Agent）运行所需的全部组件：ADK Agent 运行时（Agent）、 TurnLoop 会话驱动（Turns）、知识库索引（Knowledge）、知识库检索器（Retriever）、会话持久化 （session.Store）、技能资源存储（skill.Store）、行为参数解析器（Params）与已启用的工具清单 （Tools）。由本包的运行时（Runtime）依据数据库模型注册表装配，并经请求中间件注入视图层； AI 未启用时各执行组件为 nil，视图层以 Enabled 统一判断。
 
 ```go
 type Components struct {
     // Agent ADK Agent 运行时（AI 未启用时为 nil）
-    Agent *agentkit.Runtime
+    Agent *agent.Executor
     // Turns TurnLoop 会话驱动（AI 未启用时为 nil）
     Turns *turns.Manager
     // Knowledge 知识库索引（AI 未启用时为 nil）
@@ -56,7 +56,7 @@ type Components struct {
 ```
 
 <a name="Components.Enabled"></a>
-### func \(\*Components\) [Enabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/components.go#L133>)
+### func \(\*Components\) [Enabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/components.go#L52>)
 
 ```go
 func (c *Components) Enabled() bool
@@ -65,7 +65,7 @@ func (c *Components) Enabled() bool
 Enabled 报告 AI 能力是否已完整装配（未启用或装配不完整时返回 false）。
 
 <a name="Runtime"></a>
-## type [Runtime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L81-L91>)
+## type [Runtime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L79-L89>)
 
 Runtime 是 AI 助手（RAG \+ Agent）的运行时装配层：以数据库模型注册表为唯一配置来源， 持有一份原子快照（含已构建的客户端与 \*Components），在收到统一配置变更总线的 ScopeAI 信号时整体重建（实现 hotsync.Reconciler）。快照重建失败时保留上一可用快照 并记录英文错误，绝不 panic、也不以残缺能力降级。
 
@@ -76,7 +76,7 @@ type Runtime struct {
 ```
 
 <a name="NewRuntime"></a>
-### func [NewRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L115>)
+### func [NewRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L113>)
 
 ```go
 func NewRuntime(ctx context.Context, db *database.DB, logger *logging.Logger, options ...RuntimeOption) (*Runtime, error)
@@ -85,7 +85,7 @@ func NewRuntime(ctx context.Context, db *database.DB, logger *logging.Logger, op
 NewRuntime 构造运行时并完成首次装配：读取数据库配置、构建客户端与组件、建立维度 强校验。首次装配失败（如 embedding 维度不一致、绑定模型端点信息不完整）返回错误， 由启动路径中止启动；模型注册表为空时装配为未启用状态而不报错，服务可正常启动 等待前端注册模型。配置变更监听由统一配置变更总线（hotsync scope=ai）承担， 运行时只提供 Reconcile 收敛能力。
 
 <a name="Runtime.AgenticChat"></a>
-### func \(\*Runtime\) [AgenticChat](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L199>)
+### func \(\*Runtime\) [AgenticChat](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L197>)
 
 ```go
 func (r *Runtime) AgenticChat(slot models.Slot) (model.AgenticModel, error)
@@ -94,7 +94,7 @@ func (r *Runtime) AgenticChat(slot models.Slot) (model.AgenticModel, error)
 AgenticChat 按档位返回已构建的 responses 客户端；该档位不是 responses 模式或未绑定时 返回英文错误，调用方据此报告「指定档位不可用」而非静默降级为 chat。
 
 <a name="Runtime.Chat"></a>
-### func \(\*Runtime\) [Chat](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L186>)
+### func \(\*Runtime\) [Chat](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L184>)
 
 ```go
 func (r *Runtime) Chat(slot models.Slot) (model.BaseChatModel, error)
@@ -103,7 +103,7 @@ func (r *Runtime) Chat(slot models.Slot) (model.BaseChatModel, error)
 Chat 按档位返回已构建的对话客户端；档位未绑定或绑定不可用时返回英文错误，调用方 据此报告「指定档位不可用」而非静默切换到其他档位。
 
 <a name="Runtime.Current"></a>
-### func \(\*Runtime\) [Current](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L146>)
+### func \(\*Runtime\) [Current](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L144>)
 
 ```go
 func (r *Runtime) Current() *Components
@@ -112,7 +112,7 @@ func (r *Runtime) Current() *Components
 Current 返回当前已构建的 AI 组件快照（未启用时返回仅携带参数解析器的空组件）。 读取走原子指针，无锁，可被任意 goroutine 并发调用。
 
 <a name="Runtime.DisabledReason"></a>
-### func \(\*Runtime\) [DisabledReason](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L170>)
+### func \(\*Runtime\) [DisabledReason](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L168>)
 
 ```go
 func (r *Runtime) DisabledReason(lang *base.Language) string
@@ -121,7 +121,7 @@ func (r *Runtime) DisabledReason(lang *base.Language) string
 DisabledReason 返回 AI 能力不可用的原因（按请求语言本地化；可用时为空串），委托当前 配置快照（Snapshot.DisabledReason），供功能开关列表向前端说明「为什么功能不可用」。
 
 <a name="Runtime.Embed"></a>
-### func \(\*Runtime\) [Embed](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L211>)
+### func \(\*Runtime\) [Embed](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L209>)
 
 ```go
 func (r *Runtime) Embed() (embedding.Embedder, error)
@@ -130,7 +130,7 @@ func (r *Runtime) Embed() (embedding.Embedder, error)
 Embed 返回已构建的向量化客户端；embedding 档位未绑定或绑定不可用时返回英文错误。
 
 <a name="Runtime.Enabled"></a>
-### func \(\*Runtime\) [Enabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L155>)
+### func \(\*Runtime\) [Enabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L153>)
 
 ```go
 func (r *Runtime) Enabled() bool
@@ -139,7 +139,7 @@ func (r *Runtime) Enabled() bool
 Enabled 报告 AI 能力当前是否可用（standard 与 embedding 档位均有可用绑定）。
 
 <a name="Runtime.Name"></a>
-### func \(\*Runtime\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L252>)
+### func \(\*Runtime\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L250>)
 
 ```go
 func (r *Runtime) Name() string
@@ -148,7 +148,7 @@ func (r *Runtime) Name() string
 Name 返回收敛器名称，用于总线日志与状态上报标识。
 
 <a name="Runtime.Params"></a>
-### func \(\*Runtime\) [Params](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L175>)
+### func \(\*Runtime\) [Params](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L173>)
 
 ```go
 func (r *Runtime) Params() *config.Params
@@ -157,7 +157,7 @@ func (r *Runtime) Params() *config.Params
 Params 返回当前行为参数读取器（值全部取自库内 agent\_params.value）。
 
 <a name="Runtime.Reconcile"></a>
-### func \(\*Runtime\) [Reconcile](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L265>)
+### func \(\*Runtime\) [Reconcile](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L263>)
 
 ```go
 func (r *Runtime) Reconcile(ctx context.Context, _ string) error
@@ -175,7 +175,7 @@ Reconcile 收敛本进程的 AI 运行时装配态，实现 hotsync.Reconciler�
 - error: 重建失败时返回错误（上一可用快照保持不变），由总线记录并按退避重试
 
 <a name="Runtime.SetCapabilities"></a>
-### func \(\*Runtime\) [SetCapabilities](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L96>)
+### func \(\*Runtime\) [SetCapabilities](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L94>)
 
 ```go
 func (r *Runtime) SetCapabilities(items []capability.Capability)
@@ -184,7 +184,7 @@ func (r *Runtime) SetCapabilities(items []capability.Capability)
 SetCapabilities 注入能力快照：能力声明位于视图层，AI 包不反向依赖 manager，故由装配层 在 registerViewRoutes 之后调用。该快照只用于 api\_invoke 的只读白名单校验，不进入提示词。 传入的切片会被复制，调用方后续修改不影响运行时。
 
 <a name="Runtime.Shutdown"></a>
-### func \(\*Runtime\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L273>)
+### func \(\*Runtime\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L271>)
 
 ```go
 func (r *Runtime) Shutdown(ctx context.Context) error
@@ -193,25 +193,25 @@ func (r *Runtime) Shutdown(ctx context.Context) error
 Shutdown 释放运行时持有的会话资源（同时满足 samber/do 的 ShutdownerWithContext 约定， 由注入器在关闭阶段调用）。先关闭 TurnLoop 会话驱动（中止全部在途回合并等待终态落库）， 再关闭当前快照持有的 MCP 会话（失败只记英文告警；CloseTools 幂等，故重复调用安全）。 配置变更监听由统一配置变更总线承担；本方法只释放运行时持有的会话资源。
 
 <a name="Runtime.Snapshot"></a>
-### func \(\*Runtime\) [Snapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L160>)
+### func \(\*Runtime\) [Snapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L158>)
 
 ```go
-func (r *Runtime) Snapshot() *llmconfig.Snapshot
+func (r *Runtime) Snapshot() *llmaccess.Snapshot
 ```
 
 Snapshot 返回当前配置快照（尚未完成首次装配时返回未启用的空快照）。
 
 <a name="Runtime.TestModel"></a>
-### func \(\*Runtime\) [TestModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L247>)
+### func \(\*Runtime\) [TestModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L245>)
 
 ```go
 func (r *Runtime) TestModel(ctx context.Context, cfg llm.ModelConfig) error
 ```
 
-TestModel 对给定模型端点配置做一次轻量探活，委托 llminfra.TestModel。
+TestModel 对给定模型端点配置做一次轻量探活，委托 llmaccess.TestModel。
 
 <a name="Runtime.Turns"></a>
-### func \(\*Runtime\) [Turns](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L180>)
+### func \(\*Runtime\) [Turns](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L178>)
 
 ```go
 func (r *Runtime) Turns() *turns.Manager
@@ -220,7 +220,7 @@ func (r *Runtime) Turns() *turns.Manager
 Turns 返回 TurnLoop 会话驱动（随装配态重建），供视图层取用；AI 未启用时为 nil。
 
 <a name="RuntimeOption"></a>
-## type [RuntimeOption](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L40>)
+## type [RuntimeOption](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L38>)
 
 RuntimeOption 是运行时的可选装配项，用于注入由 provider 统一管理的可选依赖； 不传时运行时按原有能力装配，测试与无依赖场景无需构造这些组件。
 
@@ -229,7 +229,7 @@ type RuntimeOption func(*runtimeOptions)
 ```
 
 <a name="WithJSEngine"></a>
-### func [WithJSEngine](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L49>)
+### func [WithJSEngine](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/runtime.go#L47>)
 
 ```go
 func WithJSEngine(engine *jsengine.Engine) RuntimeOption

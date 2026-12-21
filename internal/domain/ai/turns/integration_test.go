@@ -11,13 +11,12 @@ import (
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
 
-	"zhongkuisec.com/zhongkui/internal/domain/ai/agentkit"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/aitest"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/assistant"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/agent"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/msgops"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/messaging"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/llm"
+	"zhongkuisec.com/zhongkui/internal/tooling/aitest"
 )
 
 type fakeChatModel struct {
@@ -39,20 +38,20 @@ func TestChatTurnPersistsAndRenders(t *testing.T) {
 	params := aitest.Params(t, map[string]string{
 		"session.maxContextMessages": "20",
 	})
-	rt, err := agentkit.New(context.Background(), agentkit.Deps{
-		Models: agentkit.ModelSet{
+	rt, err := agent.New(context.Background(), agent.Deps{
+		Models: agent.ModelSet{
 			Chat:  map[models.Slot]model.BaseModel[*schema.Message]{models.SlotStandard: &fakeChatModel{answer: "integration answer"}},
 			Kinds: map[models.Slot]llm.APIMode{models.SlotStandard: llm.APIModeChat},
 		},
 		Params:           params,
-		Checkpoints:      agentkit.NewMemoryCheckPointStore(),
+		Checkpoints:      agent.NewMemoryCheckPointStore(),
 		SlotContextLimit: func(models.Slot) int { return 100000 },
 	})
 	if err != nil {
 		t.Fatalf("build runtime: %v", err)
 	}
 	manager, err := New(context.Background(), Deps{
-		Agents:      func() *agentkit.Runtime { return rt },
+		Agents:      func() *agent.Executor { return rt },
 		Sessions:    store,
 		Params:      params,
 		Checkpoints: rt.Checkpoints(),
@@ -90,12 +89,12 @@ func TestChatTurnPersistsAndRenders(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatalf("messages = %d, want 2", len(rows))
 	}
-	assistantMsg, err := msgops.DecodeForModel[*schema.Message](rows[1].Payload.Value(), llm.APIModeChat)
+	assistantMsg, err := messaging.DecodeForModel[*schema.Message](rows[1].Payload.Value(), llm.APIModeChat)
 	if err != nil {
 		t.Fatalf("decode assistant: %v", err)
 	}
-	if msgops.AssistantText(assistantMsg) != "integration answer" {
-		t.Fatalf("assistant text = %q", msgops.AssistantText(assistantMsg))
+	if messaging.AssistantText(assistantMsg) != "integration answer" {
+		t.Fatalf("assistant text = %q", messaging.AssistantText(assistantMsg))
 	}
 	if rows[1].Phase != models.AgentRunPhaseDone {
 		t.Fatalf("assistant phase = %q", rows[1].Phase)
@@ -107,10 +106,10 @@ func TestChatTurnPersistsAndRenders(t *testing.T) {
 	}
 	found := false
 	for _, item := range rendered.Replay {
-		if item.Event == nil || item.Event.Type != assistant.EventTypeSnapshotMessage {
+		if item == nil || item.Type != EventTypeSnapshotMessage {
 			continue
 		}
-		snapshot := item.Event.Payload.(assistant.SnapshotMessagePayload).Message
+		snapshot := item.Payload.(SnapshotMessagePayload).Message
 		if snapshot.Role == "assistant" && strings.Contains(snapshot.Content, "integration answer") {
 			found = true
 		}
@@ -170,22 +169,22 @@ func TestApprovalInterruptAndResume(t *testing.T) {
 	params := aitest.Params(t, map[string]string{
 		"session.maxContextMessages": "20",
 	})
-	rt, err := agentkit.New(context.Background(), agentkit.Deps{
-		Models: agentkit.ModelSet{
+	rt, err := agent.New(context.Background(), agent.Deps{
+		Models: agent.ModelSet{
 			Chat:  map[models.Slot]model.BaseModel[*schema.Message]{models.SlotStandard: &scriptedToolModel{}},
 			Kinds: map[models.Slot]llm.APIMode{models.SlotStandard: llm.APIModeChat},
 		},
 		Params:           params,
 		Tools:            []tool.BaseTool{dangerTool{}},
 		ToolInfos:        []*schema.ToolInfo{{Name: "danger", Desc: "a dangerous backend operation"}},
-		Checkpoints:      agentkit.NewMemoryCheckPointStore(),
+		Checkpoints:      agent.NewMemoryCheckPointStore(),
 		SlotContextLimit: func(models.Slot) int { return 100000 },
 	})
 	if err != nil {
 		t.Fatalf("build runtime: %v", err)
 	}
 	manager, err := New(context.Background(), Deps{
-		Agents:      func() *agentkit.Runtime { return rt },
+		Agents:      func() *agent.Executor { return rt },
 		Sessions:    store,
 		Params:      params,
 		Checkpoints: rt.Checkpoints(),
@@ -251,8 +250,8 @@ func TestApprovalInterruptAndResume(t *testing.T) {
 			if row.Payload == nil {
 				continue
 			}
-			msg, err := msgops.DecodeForModel[*schema.Message](row.Payload.Value(), llm.APIModeChat)
-			if err == nil && msgops.AssistantText(msg) == "approved and done" {
+			msg, err := messaging.DecodeForModel[*schema.Message](row.Payload.Value(), llm.APIModeChat)
+			if err == nil && messaging.AssistantText(msg) == "approved and done" {
 				return true
 			}
 		}

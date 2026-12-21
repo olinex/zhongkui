@@ -19,7 +19,6 @@ import (
 	"zhongkuisec.com/zhongkui/internal/adapter/http/views"
 	ai "zhongkuisec.com/zhongkui/internal/domain/ai"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
-	interaction "zhongkuisec.com/zhongkui/internal/domain/ai/interaction"
 	sessionstore "zhongkuisec.com/zhongkui/internal/domain/ai/session"
 	skillstore "zhongkuisec.com/zhongkui/internal/domain/ai/skill"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/turns"
@@ -201,7 +200,7 @@ func AgentInteractionReopen(c *gin.Context, deps views.Deps) {
 		return
 	}
 	// 回退守卫：仅 `运行中` 拒绝；回退会作废当前更晚的挂起现场（口径与截断一致）。
-	if rejectGuardError(c, interaction.CanRerunUserInput(agentInteractionFacts(c, comps, session))) {
+	if rejectGuardError(c, sessionstore.CanRerunUserInput(agentInteractionFacts(c, comps, session))) {
 		return
 	}
 	var in AgentInteractionReopenIn
@@ -428,7 +427,7 @@ func mapAgentTurnError(c *gin.Context, err error) {
 		errors.Is(err, turns.ErrRedoUnavailable),
 		errors.Is(err, turns.ErrNoResumeTargets):
 		response.ErrAgentRunNotFound.AbortWithGinH(c)
-	case errors.Is(err, sessionstore.ErrSessionNotFound):
+	case errors.Is(err, contract.ErrSessionNotFound):
 		response.ErrDefaultPageNotFound.AbortWithGinH(c)
 	default:
 		response.CreateAccidentError(err).AbortWithGinH(c)

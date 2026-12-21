@@ -1,13 +1,10 @@
 package config
 
 import (
-	// 标准库
-	"maps"
 	"os"
 	"regexp"
 	"strings"
 	"testing"
-	// 项目内部
 )
 
 // fixturePath 是 Agent 参数出厂值的种子文件路径（相对本包目录）。
@@ -17,9 +14,10 @@ const fixturePath = "../../../migrations/core/002_fixtures.sql"
 // 美元引用（$$...$$，提示词正文）也可为单引号字面量。
 var paramRowPattern = regexp.MustCompile(`(?s)\(\s*'([^']+)',\s*(?:\$\$(.*?)\$\$|'([^']*)')\s*\)`)
 
-// TestAgentParamsFixtureMatchesRegistry 守卫「代码内参数注册表」与「migrate fixture」不漂移：
-// fixture 必须为注册表声明的每个键（且仅为这些键）种子化出厂值，且字面量可按该键声明的类型
-// 解析。新增参数若忘记补 fixture，启动期强校验会中止服务，此测试在更早的构建阶段暴露问题。
+// TestAgentParamsFixtureMatchesRegistry 守卫「代码内参数声明」与「migrate fixture」不漂移：
+// fixture 必须为注册表声明的每个键（且仅为这些键）种子化出厂值，且整组出厂值可经
+// DecodeSettings 通过类型、封闭取值与跨键关系校验。新增参数若忘记补 fixture，启动期强校验
+// 会中止服务，此测试在更早的构建阶段暴露问题。
 func TestAgentParamsFixtureMatchesRegistry(t *testing.T) {
 	raw, err := os.ReadFile(fixturePath)
 	if err != nil {
@@ -41,10 +39,8 @@ func TestAgentParamsFixtureMatchesRegistry(t *testing.T) {
 	if len(literals) == 0 {
 		t.Fatal("no agent parameter row found in the fixture")
 	}
-	all := make(map[string]string, len(literals))
-	maps.Copy(all, literals)
-	if err := ValidateRelations(all); err != nil {
-		t.Errorf("fixture factory values violate cross-key relations: %v", err)
+	if _, err := DecodeSettings(literals); err != nil {
+		t.Errorf("fixture factory values do not pass the parameter validation: %v", err)
 	}
 	for _, spec := range Specs {
 		value, ok := literals[spec.Key]
@@ -55,9 +51,6 @@ func TestAgentParamsFixtureMatchesRegistry(t *testing.T) {
 		if value == "" {
 			t.Errorf("fixture seeds the parameter %q with an empty value", spec.Key)
 			continue
-		}
-		if err := ValidateValue(spec, value); err != nil {
-			t.Errorf("fixture value of %q does not match its kind: %v", spec.Key, err)
 		}
 		delete(literals, spec.Key)
 	}

@@ -1,22 +1,19 @@
 package knowledge
 
 import (
-	// 标准库
 	"context"
 	"sync"
 	"testing"
 	"time"
 
-	// 第三方
 	"github.com/cloudwego/eino/components/model"
 	"github.com/cloudwego/eino/schema"
 
-	// 项目内部
-	"zhongkuisec.com/zhongkui/internal/domain/ai/aitest"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/tooling/aitest"
 )
 
 // countingChat 在 fakeChat 之上按阶段统计调用次数，用于断言「中止后不再发起后续调用」。

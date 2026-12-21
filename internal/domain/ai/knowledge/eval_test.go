@@ -1,22 +1,19 @@
 package knowledge
 
 import (
-	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
-	// 标准库
 	"context"
 	"strings"
 	"testing"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
 
-	// 第三方
 	"github.com/cloudwego/eino/components/embedding"
 	"github.com/cloudwego/eino/components/model"
 	"github.com/cloudwego/eino/schema"
 
-	// 项目内部
-	"zhongkuisec.com/zhongkui/internal/domain/ai/aitest"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/tooling/aitest"
 )
 
 // fakeChat 是测试用 port.ChatGenerator 替身：Generate 与 Stream 分别转调配置的 gen/stream；
@@ -336,12 +333,13 @@ func TestEvaluate(t *testing.T) {
 // evalStagePrompts 把测试参数里的评估系统提示词映射到阶段标识：并行阶段不能按调用顺序
 // 取响应，必须按 system prompt 识别阶段。
 func evalStagePrompts(params *config.Params) map[string]contract.EvalStage {
+	evalSettings := params.Get().Eval
 	return map[string]contract.EvalStage{
-		params.Text("eval.answerSystemPrompt"):           contract.EvalStageAnswer,
-		params.Text("eval.chunkRelevanceSystemPrompt"):   contract.EvalStageChunkRelevance,
-		params.Text("eval.claimsSystemPrompt"):           contract.EvalStageClaims,
-		params.Text("eval.reverseQuestionsSystemPrompt"): contract.EvalStageReverseQuestions,
-		params.Text("eval.suggestionsSystemPrompt"):      contract.EvalStageSuggestions,
+		string(evalSettings.AnswerSystemPrompt):           contract.EvalStageAnswer,
+		string(evalSettings.ChunkRelevanceSystemPrompt):   contract.EvalStageChunkRelevance,
+		string(evalSettings.ClaimsSystemPrompt):           contract.EvalStageClaims,
+		string(evalSettings.ReverseQuestionsSystemPrompt): contract.EvalStageReverseQuestions,
+		string(evalSettings.SuggestionsSystemPrompt):      contract.EvalStageSuggestions,
 	}
 }
 

@@ -216,6 +216,11 @@ type Http2Transport struct {
 	TagsMeta
 }
 
+// TableName 返回 Http2Transport 对应的数据库表名。
+func (m *Http2Transport) TableName() string {
+	return "http2_transports"
+}
+
 // NewHttp2Timing 依据 h2 流的四个帧级时间戳推导请求/响应耗时、TTFB 与事务总耗时。
 // 口径与 NewHttpTiming 一致：valid 为 false 时四个耗时字段留 0 并由 TimingValid 标记为不可用；
 // 时间戳为零值或差值为负时对应耗时记 0，负值不落库。

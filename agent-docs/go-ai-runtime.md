@@ -4,10 +4,10 @@
 
 ## 摘要（先读这一节；足够即止）
 
-- 分层：子包禁止 import 根包；`session` / `knowledge` / `memory` 禁止 import `agentkit` / `turns` / `assistant`；共享值类型归 `contract`。
+- 分层：子包禁止 import 根包；`session` / `knowledge` / `memory` 禁止 import `agent` / `turns`；共享值类型归 `contract`。
 - TurnLoop：每会话一个 `adk.TurnLoop`，脱管上下文（`context.WithoutCancel`），禁止持有 `*gin.Context`；浏览器断开只 detach SSE。
 - 单会话单活跃回合：新提问在工具调用后安全点抢占旧回合；禁止按 HTTP 连接生命周期取消回合。
-- 事件：全部服务端输出为领域事件（唯一协议在 `assistant/types.go`），SSE 仅 `id:` + `data:` 行；投影器是块序号唯一分配点。
+- 事件：全部服务端输出为领域事件（唯一协议在 `turns/event.go`），SSE 仅 `id:` + `data:` 行；投影器是块序号唯一分配点。
 - 历史与实时同构：`/render` 与实时流共用块构建逻辑；审批 / 问卷 / 下一步统一落 `agent_interactions`。
 - 状态机：四主状态由 `StateOf(facts)` 全函数派生，不写状态列；优先级 `running > waiting > locked > paused`。
 - 守卫：`CanSend` 仅 paused；`CanCancel` 仅 running / waiting；拒绝映射业务码 1305 / 1306。
@@ -28,39 +28,40 @@
 | 包                        | 职责                                                                                           | 允许依赖                                                                                                                                      |
 | ------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `internal/domain/ai`             | 运行时装配（`Runtime` / `Components`）与探活入口                                               | 以下全部                                                                                                                                      |
-| `internal/domain/ai/contract`    | 跨能力共享的线协议与值对象（无行为）及其枚举注册                                               | `internal/models`、`internal/pkg`                                                                                                             |
-| `internal/domain/ai/port`        | 跨包小接口（`Embedder` / `ChatResolver` / `ChatGenerator` / `ChatModelNamer`）与向量化用量助手 | eino、`contract`、`internal/models`、`internal/pkg`                                                                                           |
+| `internal/domain/ai/contract`    | 跨能力共享的载荷与值对象、枚举注册、错误哨兵、JSON 解析与文本截断（无状态；文本截断的唯一实现在此：`TruncateText` 按 rune、`TruncateBytes` 按字节） | `internal/models`、`internal/pkg`                                                                                                             |
 | `internal/domain/ai/config`      | 行为参数与工具元信息注册表                                                                     | `contract`、`internal/pkg`                                                                                                                    |
-| `internal/domain/ai/llmconfig`   | LLM 运行配置读取与快照（模型/绑定/参数）及工具装配（含 MCP 拨号与降级）                        | `contract`、`config`、`llminfra`、`internal/domain/ai/tools`（含 `mcp`）、`internal/models`、`internal/pkg`                                          |
-| `internal/domain/ai/llminfra`    | LLM 基础设施（探活、embedding 维度校准与兼容、MCP 探活）                                       | `contract`、`port`、`internal/pkg/llm`、`internal/pkg/database`、`internal/domain/ai/tools/mcp`                                                      |
-| `internal/domain/ai/retrieval`   | 检索结果类型与融合/去重/排序算法                                                               | eino/schema、`internal/models`、`internal/pkg`                                                                                                |
-| `internal/domain/ai/audit`       | 审核分级策略与批量评估器                                                                       | `contract`、`config`、`port`、`internal/models`                                                                                               |
-| `internal/domain/ai/interaction` | 交互状态派生与操作守卫                                                                         | `internal/models`、`internal/pkg`                                                                                                             |
-| `internal/domain/ai/session`     | 会话聚合持久化（会话/原生消息/交互/挂起元数据/压缩检查点/回滚分叉）                            | `contract`、`internal/models`、`internal/pkg`                                                                                                 |
-| `internal/domain/ai/knowledge`   | 知识索引、混合检索、整篇展开、dry-run 评估、分块概览、检索适配器                               | `retrieval`、`contract`、`config`、`port`、`internal/domain/ai/tools`（仅契约）                                                                      |
-| `internal/domain/ai/memory`      | 长期记忆存储/检索、摘要与压缩、主题与抽取                                                      | `retrieval`、`contract`、`config`、`port`、`internal/domain/ai/tools`（仅契约）、`internal/models`                                                   |
-| `internal/domain/ai/msgops`      | 泛型消息构造/提取/规范化（`*schema.Message` ⇄ `*schema.AgenticMessage`）                       | eino/schema、`internal/pkg`                                                                                                                   |
-| `agentkit`                | ADK Agent / Runner、middleware、client 工具、checkpoint、压缩/指标/下一步/提示词优化           | eino、eino-ext、`contract`、`config`、`audit`、`retrieval`、`knowledge`、`capability`、`internal/domain/ai/tools`、`internal/models`、`internal/pkg` |
-| `internal/domain/ai/assistant`   | AI 助手 SSE 事件协议（信封 / 内容块 / 回合载荷与事件构造器）                                   | `contract`、`retrieval`、`internal/models`                                                                                                    |
-| `internal/domain/ai/turns`       | TurnLoop 会话驱动、抢占/中止、事件缓冲、checkpoint 续跑                                        | `agentkit`、`assistant`、`msgops`、`knowledge`、`contract`、`config`、`session`、`internal/models`、`internal/pkg`                            |
+| `internal/domain/ai/capability`  | 平台能力模型与 Markdown 投影                                                                   | `internal/pkg`                                                                                                                                |
+| `internal/domain/ai/messaging`   | 泛型消息构造/提取/规范化（`*schema.Message` ⇄ `*schema.AgenticMessage`）                       | eino/schema、`internal/pkg`                                                                                                                   |
+| `internal/domain/ai/tools`       | 内置工具实现注册表与运行期依赖注入（含子包 `mcp` 的远程工具适配）                              | `internal/models`、`internal/pkg`                                                                                                             |
+| `internal/domain/ai/llmaccess`   | 模型接入：客户端窄接口与模型解析助手、端点探活、embedding 维度校准、MCP 探活，以及接入配置读取与快照 | `contract`、`config`、`tools`（含 `mcp`）、`internal/models`、`internal/pkg`                                                                   |
+| `internal/domain/ai/retrieval`   | 检索结果类型与融合/去重/排序算法、pgvector 字面量与向量转换                                     | eino/schema、`internal/models`、`internal/pkg`                                                                                                |
+| `internal/domain/ai/agent`       | ADK Agent / Runner、middleware、client 工具、checkpoint、审核分级、压缩/指标/下一步/提示词优化  | `contract`、`config`、`capability`、`tools`、`messaging`、`llmaccess`、`retrieval`、`internal/models`、`internal/pkg`                          |
+| `internal/domain/ai/session`     | 会话聚合持久化（会话/原生消息/交互/挂起元数据/压缩检查点/回滚分叉）与交互状态派生与操作守卫      | `contract`、`messaging`、`internal/models`、`internal/pkg`                                                                                    |
+| `internal/domain/ai/knowledge`   | 知识索引、混合检索、整篇展开、dry-run 评估、分块概览、检索适配器                               | `retrieval`、`contract`、`config`、`llmaccess`、`internal/domain/ai/tools`（仅契约）、`internal/models`、`internal/pkg`                          |
+| `internal/domain/ai/memory`      | 长期记忆存储/检索、摘要与压缩、主题与抽取                                                      | `retrieval`、`contract`、`config`、`llmaccess`、`internal/domain/ai/tools`（仅契约）、`session`、`internal/models`、`internal/pkg`              |
+| `internal/domain/ai/turns`       | TurnLoop 会话驱动、抢占/中止、事件缓冲、checkpoint 续跑，以及 SSE 事件协议                     | `agent`、`knowledge`、`session`、`contract`、`config`、`messaging`、`retrieval`、`tools`（按回合注入知识检索 / 记忆写入的工具运行时）、`internal/models`、`internal/pkg` |
+| `internal/domain/ai/report`      | 周期性报告计划与运行记录的持久化、资格校验、调度与清理                                          | `internal/models`、`internal/pkg`                                                                                                             |
+| `internal/domain/ai/skill`       | AI 技能（含内置技能）的持久化存储与内置技能注册表                                              | `internal/models`、`internal/pkg`                                                                                                             |
+
+测试装配 `internal/tooling/aitest` 归工具层，仅允许 `_test.go` 引用，领域运行时包不得 import。
 
 硬性约束：
 
-- 任何子包禁止 import 根包 `internal/domain/ai`；`session` / `knowledge` / `memory` 禁止 import `agentkit` / `turns` / `assistant`。
-- `agentkit` 只通过自身 `Deps` 声明的组合接口使用模型、记忆与工具能力，生产装配在根包完成；`turns` 只通过 `Deps` 取用运行时与会话存储。
-- 同一份数据全模块只允许一个类型定义：`PendingCall`、`ToolResumeResult`、`BusinessData`、`MemoryHit`、`Interaction` 等共享值类型一律归 `contract`；领域事件与内容块载荷（`assistant.*`）只在 `assistant` 声明，不得在视图层另建平行协议结构。
-- 新增能力时先判定归属包再落笔：协议/值类型进 `contract`，纯算法进 `retrieval` 或能力包，跨包接口进 `port`，禁止在根包、`agentkit` 或 `turns` 内就地新增领域实现。
+- 任何子包禁止 import 根包 `internal/domain/ai`；`session` / `knowledge` / `memory` 禁止 import `agent` / `turns`。
+- `agent` 只通过自身 `Deps` 声明的组合接口使用模型、记忆与工具能力，生产装配在根包完成；`turns` 只通过 `Deps` 取用运行时与会话存储。
+- 同一份数据全模块只允许一个类型定义：`PendingCall`、`ToolResumeResult`、`BusinessData`、`MemoryHit`、`Interaction` 等共享值类型一律归 `contract`；领域事件与内容块载荷只在 `turns/event.go` 声明，不得在视图层另建平行协议结构。
+- 新增能力时先判定归属包再落笔：协议/值类型与跨包哨兵进 `contract`，纯算法进 `retrieval` 或能力包，跨包模型接口进 `llmaccess`，禁止在根包、`agent` 或 `turns` 内就地新增领域实现。
 
 ### AI 回合生命周期与连接解耦（TurnLoop）
 
-- **脱管上下文 + 禁止 gin 逃逸**：每个会话由 `turns.Manager`（`internal/domain/ai/turns/manager.go`）持有一个 `adk.TurnLoop[*ChatItem, M]`；`New` 以 `context.WithoutCancel(ctx)` 派生进程级上下文，`genericSessionLoop.start` 在独立 goroutine 中 `loop.Run(detached)`。运行上下文只承载普通 `context.Context`，**禁止持有 `*gin.Context`**（handler 返回后不可再用）。浏览器断开（关抽屉 / 刷新 / 断网）只 detach SSE 订阅，回合继续执行；最后一名订阅者退订后按 `agent.runDetachGraceSeconds` 宽限，到期仍无订阅者则自动中止（`<=0` 关闭自动中止）。`turns.Manager` 经 `Deps.Agents()` 在使用时解析当前 `agentkit.Runtime`，跨配置热重载存活。
+- **脱管上下文 + 禁止 gin 逃逸**：每个会话由 `turns.Manager`（`internal/domain/ai/turns/manager.go`）持有一个 `adk.TurnLoop[*ChatItem, M]`；`New` 以 `context.WithoutCancel(ctx)` 派生进程级上下文，`genericSessionLoop.start` 在独立 goroutine 中 `loop.Run(detached)`。运行上下文只承载普通 `context.Context`，**禁止持有 `*gin.Context`**（handler 返回后不可再用）。浏览器断开（关抽屉 / 刷新 / 断网）只 detach SSE 订阅，回合继续执行；最后一名订阅者退订后按 `agent.runDetachGraceSeconds` 宽限，到期仍无订阅者则自动中止（`<=0` 关闭自动中止）。`turns.Manager` 经 `Deps.Agents()` 在使用时解析当前 `agent.Runtime`，跨配置热重载存活。
 - **单会话单活跃回合 + 抢占**：`turns.Manager.Chat` 以会话 `turnMu` 串行化启动；新提问经 `loop.Push(item, adk.WithPreempt(adk.AfterToolCalls))` 在工具调用后的安全点抢占旧回合，旧流以 `turn.preempted` 结束、新回合重新 `turn.started`；禁止按 HTTP 连接生命周期取消回合。
 - **领域事件内存缓冲 + 可重连 SSE**：`OnAgentEvents` 把 `TypedAgentEvent[M]` 投影为领域事件写入每会话有界内存缓冲（`internal/domain/ai/turns/buffer.go`），SSE 只是订阅者，绝不与生成绑定。契约：`POST /agent/:sessionID/chat`（启动 / 抢占）、`GET /agent/:sessionID/render`（历史快照 + 当前缓冲后结束）、`POST /agent/:sessionID/action`（审批 / 问卷续跑）、`POST /agent/:sessionID/abort`、`GET /agent/:sessionID/events?after=`（运行中重连）。所有流均为领域事件的 SSE 行（`id:` 游标 + `data: <json>`），事件类型在 JSON 信封内，不使用 SSE `event:` 行。
 - **刷新后恢复**：`turns.Manager.State` 返回 `Running` / `RunID` / `Interrupted` / `PendingInterruptIDs` / `UserTurns` / `LastErr`；`RunID` 经 `/status` 的 `liveRun.runID` 下发，前端刷新 / 重开抽屉 / 另一标签页打开运行中会话时据此订阅 `/events?after=` 续播（缺失会使页面永久停留在「生成中」）。`/render` 从 `agent_messages.payload`、`agent_interactions`、`agent_sessions.pending_interrupt_id` 重建历史消息与内容块，再叠加当前回合缓冲快照。缓冲只在内存中，进程重启后仅能恢复历史与 checkpoint 现场。
 - **回合落库**：`OnAgentEvents` 在回合收敛时把结果持久化为 `agent_messages.payload`（eino 原生消息 JSON，`message_kind` 为 `chat` / `responses`）与 `agent_interactions`（审批 / 问卷 / 下一步），并推进消息序号；挂起时另写 `agent_sessions.pending_interrupt_id` 与 `agent_runs`（`checkpoint_id` / `slot` / `pending_calls`（含 `interrupt_id`）/ `citations` / `anchor_message_id` / `status`）。落库一律走 `context.WithoutCancel(ctx)`，禁止只在 done 时一次性追加、禁止把中断提示文案拼进正文。
 - **checkpoint 是唯一引擎现场**：`agent_checkpoints` 以会话键 `session:<id>` 保存 TurnLoop/Agent 现场；挂起保留，正常完成 / 取消 / 失败删除。续跑用 `TurnLoop` 的 `Store` + `CheckpointID` 或 `Runner.ResumeWithParams`，**不回放** `agent_runs.messages`。
 - **中止**：`turns.Manager.Abort` 调 `loop.Stop(adk.WithImmediate())`，等待循环收敛、以 `turn.completed(cancelled)` 结束缓冲，并作废挂起现场与 checkpoint；无在途回合时幂等。
-- **运行阶段枚举**：`AgentRunPhase`（running/done/failed/cancelled/suspended）用于助手消息 `phase`，在 `internal/models/ai/enum.go` 唯一注册。
+- **运行阶段枚举**：`AgentRunPhase`（running/done/failed/cancelled/suspended）用于助手消息 `phase`，在 `internal/models/enum.go` 唯一注册。
 - **AI 表真外键 + 级联删除**：`agent_messages` / `agent_memories` / `agent_runs` / `agent_interactions` / `agent_session_compactions` 的 `session_id` / `tenant_name` 一律为真外键并显式 `ON DELETE CASCADE`，主键统一 `BIGSERIAL`；禁止以哨兵值做软引用。`agent_checkpoints` 按 `checkpoint_id` 独立寻址，由会话生命周期显式清理。
 - **消息有序性以 `seq` 为准**：`agent_messages.seq` 为会话内单调序号（由 `agent_sessions.message_seq` 在单事务内原子分配），唯一索引 `uq_agent_messages_session_seq (session_id, user_union_id, seq)`；消息列表 / 历史窗口 / 滚动摘要游标一律按 `seq` 读写；`agent_interactions.seq` 同样会话内单调，定义交互的真实产生顺序。
 - **消息读写三重限定**：消息的查询、更新与追加一律以 `session_id + tenant_name + user_union_id` 定位（写入时租户取自经校验的会话）；租户不符按会话 / 消息不存在处理，禁止只按 `session_id + user_union_id` 读写消息。
@@ -90,7 +91,7 @@
 
 ### 领域事件投影（Agent-to-UI）
 
-- **唯一 UI 协议**：AI 助手的全部服务端输出统一为领域事件（信封 `{v, seq, type, sessionID, runID?, ts, payload}`），SSE 以 `id:` 游标 + `data: <json>` 行下发，事件类型在信封内。事件目录以 `internal/domain/ai/assistant/types.go` 为唯一权威：`snapshot.begin|message|end`、`resume.begin|reset`、`turn.started|preempted|completed|error`、`message.started|persisted|citations|compress`、`block.created|delta|updated`、`tool.call.updated`、`interaction.waiting|resumed`。
+- **唯一 UI 协议**：AI 助手的全部服务端输出统一为领域事件（信封 `{v, seq, type, sessionID, runID?, ts, payload}`），SSE 以 `id:` 游标 + `data: <json>` 行下发，事件类型在信封内。事件目录以 `internal/domain/ai/turns/event.go` 为唯一权威：`snapshot.begin|message|end`、`resume.begin|reset`、`turn.started|preempted|completed|error`、`message.started|persisted|citations|compress`、`block.created|delta|updated`、`tool.call.updated`、`interaction.waiting|resumed`。
 - **投影规则唯一实现**：`turns.streamAssistantEvents` 与 `assistantProjector` 把 ADK 事件投影为内容块（`reasoning` / `content` / `tool_calls` / `approval` / `questionnaire` / `next_steps` / `compress` / 中断提示）；块序号的唯一分配点在该投影器。正文与思考按段落各成一块并流式追加增量，工具调用为 `tool_calls` 块内按 callID 原位更新（`status=start` → `done` / `failed`，带回 `elapsedMs` 与结果）。
 - **历史与挂起重建**：`RenderAssistant` 读 `agent_messages.payload` 与 `agent_interactions` 经 `buildAssistantSnapshots` 重建历史消息与块，下发 `snapshot.begin` / `snapshot.message` / `snapshot.end`；在途回合的缓冲事件追加在快照之后。`/render` 的输出与实时流同构，前端刷新 / 重进会话渲染一致。
 - **交互持久化**：审批 / 问卷 / 下一步落 `agent_interactions`（`kind` / `status` / `seq` / `payload` 加密），不落块表；交互 `seq` 与锚点消息共同决定其与正文块交错的真实顺序。
@@ -101,8 +102,8 @@
 
 ### Agent 交互状态机（Agent Interaction State Machine）
 
-- **状态是派生量而非状态列**：会话交互状态（四主状态）由既有事实经**全函数**推导，唯一实现在 `internal/domain/ai/interaction` 的 `StateOf(facts)`，不新增可变状态列、不由前端推导、也没有「迁移 / 解锁」状态写路径（派生即得、重算即改）。事实装配在视图层只有唯一入口 `internal/adapter/http/views/ai/interaction.go` 的 `agentInteractionFacts`（读内存在途活动、`agent_runs` 挂起现场、`CountUserTurns`、`session.maxUserTurns`、最近助手终局），出参 `InteractionSnapshot`（`state` / `substate` / `locked` / `userTurns` / `maxUserTurns`）供会话详情、会话列表与 `POST /status` 快照共用；禁止任一端点另写一套状态判断，禁止前端自行拼状态。
-- **四主状态 × 子状态取值**：主状态 `waiting`（等待中）/ `running`（运行中）/ `paused`（暂停）/ `locked`（已锁定）；子状态 `approval` / `answer`（等待中）、`generating` / `thinking` / `tool_calling` / `compacting`（运行中，**四项**为准）、`success` / `failed` / `aborted`（暂停）；`locked` 无子状态（其子状态为空串）。两取值空间在 `internal/models/ai/enum.go` 注册为枚举类 `agentInteractionState` / `agentInteractionSubstate`，取值一律由后端返回，前端不得自声明字面量。
+- **状态是派生量而非状态列**：会话交互状态（四主状态）由既有事实经**全函数**推导，唯一实现在 `internal/domain/ai/session` 的 `StateOf(facts)`，不新增可变状态列、不由前端推导、也没有「迁移 / 解锁」状态写路径（派生即得、重算即改）。事实装配在视图层只有唯一入口 `internal/adapter/http/views/ai/interaction.go` 的 `agentInteractionFacts`（读内存在途活动、`agent_runs` 挂起现场、`CountUserTurns`、`session.maxUserTurns`、最近助手终局），出参 `InteractionSnapshot`（`state` / `substate` / `locked` / `userTurns` / `maxUserTurns`）供会话详情、会话列表与 `POST /status` 快照共用；禁止任一端点另写一套状态判断，禁止前端自行拼状态。
+- **四主状态 × 子状态取值**：主状态 `waiting`（等待中）/ `running`（运行中）/ `paused`（暂停）/ `locked`（已锁定）；子状态 `approval` / `answer`（等待中）、`generating` / `thinking` / `tool_calling` / `compacting`（运行中，**四项**为准）、`success` / `failed` / `aborted`（暂停）；`locked` 无子状态（其子状态为空串）。两取值空间在 `internal/models/enum.go` 注册为枚举类 `agentInteractionState` / `agentInteractionSubstate`，取值一律由后端返回，前端不得自声明字面量。
 - **推导优先级（严格短路）**：`running > waiting > locked > paused`。在途活动（生成或手动压缩）存活 → `running`（子状态取活动上报的阶段）；否则存在挂起现场或 `pending` 运行现场 → `waiting`（挂起调用为问卷类 `ask_user` → `answer`，否则 → `approval`）；否则有效轮次 ≥ 上限 → `locked`；否则 → `paused`（子状态由最近一条助手消息终局映射：`done→success`、`failed→failed`、`cancelled→aborted`、无助手消息或尚未终结 → `success`，故空会话即 `暂停/成功`）。全函数保证任意时刻必落且仅落一个状态（无空档、无并列、无「未定义」态）。
 - **子状态归一兜底**：残缺 / 未知的运行子状态经 `normalizeRunningSubstate` 兜底为 `generating`，未知挂起种类经 `normalizePendingSubstate` 兜底为 `approval`，未知 / 空的助手终局经 `pausedSubstateOf` 归为 `success`，使事实残缺时仍是合法状态。
 - **会话内至多一个在途回合（生成与压缩共用互斥）**：互斥机制见「TurnLoop」。`running` 期间拒绝发送新提问以外会破坏现场的操作；`waiting` 期间没有大模型调用在跑，仅拒绝压缩，允许截断 / 作废挂起现场后重开（由 `CanRollback` / `CanRerunUserInput` 放行）。
@@ -111,18 +112,18 @@
 - **进程重启后的存活性收敛**：TurnLoop 只存在于进程内，进程重启后内存回合并发丢失；会话状态由 `POST /status`（`turns.Manager.State`）按 `pending_interrupt_id` + `agent_runs` + 最近助手消息 `phase` 推导。若登记仍显示运行中但内存无活动，按孤儿处理：仅当最近一条助手消息仍在途（phase 为空）或挂起（suspended）时写回 `failed`，已 `done` / `failed` / `cancelled` 的历史不得覆盖。收敛不删除消息、记忆与压缩检查点。
 - **轮次上限与派生解锁**：上限取自全局参数 `session.maxUserTurns`（int、group=`session`、出厂值 20；`<=0` 表示不设上限、永不锁定）。有效轮次 = 会话内当前存在的 `role=user` 消息条数（`SessionStore.CountUserTurns`，被回滚删除的不计入）；「发送前」与「每轮终局时」都按同一口径判定锁定，避免「已满仍可发」/「发完不锁」。锁定是派生态、不写状态列：`已锁定` 非死路，回滚使有效轮次降到上限以下即**自动回 `暂停`**，无额外解锁写路径。
 - **回滚类操作的边界与守卫**：新提问、回滚到某条用户提问**发送前**（`TruncateMessagesFromUserMessage` / `AgentMessageTruncate`）、压缩到某条**助手回答**（`AgentSessionCompact`）、回退到助手待输入回合（问卷 / 授权），一律先经交互守卫判定，守卫只依据 `StateOf`、与前端闸门同源：`CanSend` 仅 `paused` 允许；`CanCancel` 仅 `running` / `waiting` 允许（等价「停止按钮可用」）；`CanRollback` / `CanRerunUserInput` 允许 `paused` / `locked` / `waiting`（仅 `running` 拒绝；等待中截断 / 重开会作废当前挂起现场）；`CanCompact` 仍仅 `paused` / `locked` 允许（压缩是另一次在途活动，等待中应先作答 / 授权或回滚）。压缩的折叠下界 = 当前 `session.summary_upto_seq`、上界 = 选中助手回答 seq（`compactFoldSet`），边界按助手消息定位（`AssistantSeqAtMessage`）而非按轮次；回滚跨压缩点时经 `latestCompactionBefore` 回退到 `upto_seq < 回滚点` 的最近检查点、并作废 `upto_seq ≥ 回滚点` 的检查点。
-- **被拒时的业务码口径（唯一映射点）**：守卫拒绝哨兵在视图层 `rejectGuardError` 一处映射——`ErrInteractionLocked` → **400 + 业务码 1305**「已达轮次上限，请回滚后再试」；`ErrInteractionBusy` → **409 + 业务码 1306**「当前会话状态不允许该操作」。领域层 `internal/domain/ai/interaction` 只暴露语义哨兵，不关心 HTTP 状态码与文案，各端点不得各写一套。
+- **被拒时的业务码口径（唯一映射点）**：守卫拒绝哨兵在视图层 `rejectGuardError` 一处映射——`ErrInteractionLocked` → **400 + 业务码 1305**「已达轮次上限，请回滚后再试」；`ErrInteractionBusy` → **409 + 业务码 1306**「当前会话状态不允许该操作」。领域层 `internal/domain/ai/session` 只暴露语义哨兵，不关心 HTTP 状态码与文案，各端点不得各写一套。
 - **事实变更后重算并暴露**：所有改动上述事实的操作（发送 / 挂起 / 批准 / 回答 / 完成 / 失败 / 中止 / 回滚 / 压缩 / 轮次变化）完成后，视图层经 `interactionSnapshot` 重算；有内存回合时由其领域事件缓冲继续输出终局事件，无内存回合时状态随 HTTP 快照出参下发，使状态与事实不发生漂移。
 
 ### LLM 提示词与工具文案（中文约束）
 
 - **一律中文**：凡送入模型或供模型决策的自然语言文本统一使用中文——出厂提示词（`002_fixtures.sql` 的 `agent.systemPrompt`、`retrieval.rerankSystemPrompt`、`session.topicSystemPrompt`、`memory.summarySystemPrompt`、`memory.extractSystemPrompt`、`eval.*SystemPrompt`、`agent.nextStepsSystemPrompt`）、用户消息模板中的段标题与标签（`agentSummarySectionTitle`、`agentMemorySectionTitle`、`agentBusinessSectionTitle`、`agentQuestionSectionTitle`、`buildRerankPrompt`、`buildEvalChunkPrompt`、`buildClaimsPrompt`、`buildSummaryPrompt`、`buildSuggestionsPrompt`、`buildNextStepsPrompt` 及其语言指令），以及内置工具的 `Info.Desc` 与参数说明（`internal/domain/ai/tools`）。禁止新增英文提示词或英文工具描述。
-- **Prompt 构造必须使用 eino message template**：所有送入模型的 system / user 消息一律经 eino 的 message template 渲染——`schema.Message(tpl).Format(ctx, vars, schema.GoTemplate)` 或 `prompt.FromMessages(schema.GoTemplate, ...)`；禁止用 `fmt.Fprintf`、`strings.Builder`、`+` 拼接提示词正文。可编辑提示词正文、检索分块、历史消息、业务数据、错误文本等只能作为模板变量注入，不得参与二次解析；固定段落与分块清单用模板的 `{{if}}` / `{{range}}` 表达。模板声明集中在各包的 `prompt.go`（先例：`agentkit/prompt.go`、`internal/domain/ai/knowledge/prompt.go`），调用处只组装变量并检查渲染错误。工具 `Info.Desc` / 参数说明等静态元数据不属于消息模板，可继续使用常量。
+- **Prompt 构造必须使用 eino message template**：所有送入模型的 system / user 消息一律经 eino 的 message template 渲染——`schema.Message(tpl).Format(ctx, vars, schema.GoTemplate)` 或 `prompt.FromMessages(schema.GoTemplate, ...)`；禁止用 `fmt.Fprintf`、`strings.Builder`、`+` 拼接提示词正文。可编辑提示词正文、检索分块、历史消息、业务数据、错误文本等只能作为模板变量注入，不得参与二次解析；固定段落与分块清单用模板的 `{{if}}` / `{{range}}` 表达。模板声明集中在各包的 `prompt.go`（先例：`agent/prompt.go`、`internal/domain/ai/knowledge/prompt.go`），调用处只组装变量并检查渲染错误。工具 `Info.Desc` / 参数说明等静态元数据不属于消息模板，可继续使用常量。
 - **结构性标识保持英文**：JSON 键（`content` / `draft` / `results` / `memories` / `judgments` / `claims` / `suggestions` 等）、枚举取值（`memory.extractSystemPrompt` 的 `kind` 取值与 `memoryKindNames()` 返回的记忆类别）、工具名（`knowledge_search` / `memory_write`）、诊断类别标识（`coverage` / `ranking` / `generation` / `context` / `other`）与消息角色（`user` / `assistant` / `system`）是解析契约，必须保持英文原样，不得翻译。
 - **输出语言由提示词声明或代码追加**：回答语言以「跟随用户提问语言」为原则（在 `agent.systemPrompt` 内声明）；`eval.suggestionsSystemPrompt` 的建议正文语言由 `suggestionsSystemPrompt` 在代码侧追加 BCP-47 语言标签指令，禁止把语言约束写进可编辑的提示词正文（否则管理员编辑提示词时会丢失）。
 - **错误信息仍用英文**：工具与内部流程返回的 `error` 面向排障而非终端用户（同 `internal/domain/ai/tools` 包注释），保持英文，不属于本约束所指的「提示词」范畴。
 - **出厂值只对新装库生效**：提示词经 `002_fixtures.sql` 以 `ON CONFLICT (key) DO NOTHING` 种子化，调整文案仅影响新装库；已部署库的存量 `value` / `default_value` 不回填，由管理员在参数页改写。
-- **`agent_params` 是参数值唯一来源**：只读列 `default_value`（仅 `002_fixtures.sql` 注入、接口不可写）与生效列 `value`；代码内零提示词 / 出厂值字面量（`internal/domain/ai` 注册表只留 key / group / kind / comment）。`harness.Load` 启动强校验「注册表键集合 == 库内行集合」且值可按 kind 解析，缺键即 panic 并提示 `migrate up`；跨键关系（融合权重非负且不同时为零、`agent.maxToolResultBytes` 不小于 `retrieval.expandDocLimit`）由 `config.ValidateRelations` 在启动期与参数写入接口落库前各校验一次；「恢复默认」= 将 `value` 回写 `default_value`（不删行）。
+- **`agent_params` 是参数值唯一来源**：只读列 `default_value`（仅 `002_fixtures.sql` 注入、接口不可写）与生效列 `value`；代码内零提示词 / 出厂值字面量（`internal/domain/ai/config` 的 `Settings` 结构体只声明键、分组、类型与校验标签，`Specs` 为派生视图）。`harness.Load` 启动强校验「注册表键集合 == 库内行集合」，并由 `config.DecodeSettings` 对出厂值与生效值各解码一次（类型、封闭取值、`binding` 标签与跨键关系），缺键或非法即中止启动并提示 `migrate up`；参数写入接口落库前对合并后的全量值执行同一解码校验；「恢复默认」= 将 `value` 回写 `default_value`（不删行）。
 
 ### LLM 客户端超时（流式 vs 非流式）
 
@@ -135,15 +136,15 @@
 ### 客户端工具与人工审批（client 工具挂起 / 恢复）
 
 - **禁止服务凭据直连**：需要以用户自身身份执行的调用（如平台原生接口）禁止由后端以服务凭据直连，一律走「后端下发工具调用请求 → 前端以用户自身凭据执行 → 结果回传续跑」。
-- **client 来源工具**：`internal/domain/ai/contract` 的 `ClientToolInfos` 注册表只登记 schema、不构建本地执行器，`contract.IsClientTool` 判定工具是否属该来源；`ask_user` 与 `api_invoke` 由 `agentkit` 直接实现为 eino 工具。租户由运行上下文注入，模型入参不得参与租户选择。
-- **命中即中断（不本地执行）**：`ask_user` / `api_invoke` 实现为 `tool.InvokableTool`（`agentkit/client_tools.go`、`api_invoke.go`），首次调用 `tool.StatefulInterrupt` 挂起；`turns` 的 `OnAgentEvents` 落 `agent_runs`（`checkpoint_id` / `pending_calls`（含 `interrupt_id`）/ `citations` / `anchor_message_id`）与 `agent_interactions`（`approval` / `questionnaire`），并在事件流中以对应内容块与 `interaction` 事件结束本轮。禁止由手工 `toolTurn` 攒 pending。
+- **client 来源工具**：`internal/domain/ai/contract` 的 `ClientToolInfos` 注册表只登记 schema、不构建本地执行器，`contract.IsClientTool` 判定工具是否属该来源；`ask_user` 与 `api_invoke` 由 `agent` 直接实现为 eino 工具。租户由运行上下文注入，模型入参不得参与租户选择。
+- **命中即中断（不本地执行）**：`ask_user` / `api_invoke` 实现为 `tool.InvokableTool`（`agent/client_tools.go`、`api_invoke.go`），首次调用 `tool.StatefulInterrupt` 挂起；`turns` 的 `OnAgentEvents` 落 `agent_runs`（`checkpoint_id` / `pending_calls`（含 `interrupt_id`）/ `citations` / `anchor_message_id`）与 `agent_interactions`（`approval` / `questionnaire`），并在事件流中以对应内容块与 `interaction` 事件结束本轮。禁止由手工 `toolTurn` 攒 pending。
 - **恢复原子认领**：`/agent/:sessionID/action` 经 `turns.Manager.Action` 原子认领挂起现场（`ClaimAgentRun`，重复提交 / 归属不符有专用哨兵并映射业务码 1300~1301），把动作映射为 `ResumeParams.Targets`，工具经 `tool.GetResumeContext` 取回决策 / 答案后继续；工具结果按 `agent.maxToolResultBytes` 截断。
 - **续跑回填原交互块**：审批 / 问卷载荷存于 `agent_interactions.payload`，提交后按 `status=answered` 回填决策与答案并随历史重放（`RenderAssistant` 的 `buildAssistantSnapshots`）；领域事件是前端展示的唯一来源，不得以阶段事件代替块更新。
 - **单点声明**：状态取值（`pending/consumed`，`internal/models/enum.go` 的 `models.AgentRunStatus`）与失败类别（`internal/domain/ai/contract` 的 `ErrAgentRun*` 哨兵，`internal/domain/ai/session` 保留同值别名）必须单点声明，禁止就地字面量。
 - **新增 / 修改工具三处同步**：元信息、出厂行与实现注册表的同步口径见「RAG 检索 · 三层链路与出厂默认」；client 来源工具的 schema 登记在 `internal/domain/ai/contract`。
 - **前端审批契约**：前端收到待决策的审批块（`kind=approval`、`awaitingApproval=true`）必须进入「等待审批」态而非已完成 / 失败；审批面板须展示工具名与调用参数；批准后以用户自身凭据执行，拒绝时不得发起任何调用；同一轮多个调用必须一次性整体提交（运行现场一次性消费）；动作请求前返回的业务错误（无挂起现场 / checkpoint 缺失 / 无权恢复）须以后端本地化错误提示用户。
 - **两轴合成（审核重要级 × 审核阀门）**：`approvalRequired` 由**四档审核重要级** `auditLevel`（`must` 必须审核 / `suggest` 建议审核 / `auto` 可自动审核 / `none` 无需审核，由后端评估产出）与**三档会话级审核阀门** `reviewValve`（`each` 逐一审核 / `auto` 自动审核 / `none` 无需审核，持久化于 `agent_sessions.review_valve`）合成得出。
-- **判定矩阵（后端单点）**：`approvalRequired = level==must || valve==each || (valve==auto && level∉{auto,none})`；「必须审核」为绝对下界（任何阀门下均需人工），「逐一审核」阀门下任何重要级均需人工，「自动审核」仅 `auto` / `none` 可自动，「无需审核」仅 `must` 需人工。规则唯一实现在 `internal/domain/ai/audit` 的 `NeedsHumanReview`，前端只消费下发的 `approvalRequired`，不得重复实现该规则。
+- **判定矩阵（后端单点）**：`approvalRequired = level==must || valve==each || (valve==auto && level∉{auto,none})`；「必须审核」为绝对下界（任何阀门下均需人工），「逐一审核」阀门下任何重要级均需人工，「自动审核」仅 `auto` / `none` 可自动，「无需审核」仅 `must` 需人工。规则唯一实现在 `internal/domain/ai/agent` 的 `NeedsHumanReview`，前端只消费下发的 `approvalRequired`，不得重复实现该规则。
 - **评估独立且保守回落**：重要级由后端在挂起前以**一次**独立 LLM 调用对本次全部待执行调用批量分类产出（优先 `flash` 档位、不可用回退本次运行档位）；评估失败、输出无法解析、条数不匹配或档位非法时一律回落 `must` 并告警，绝不中断挂起。
 - **默认阀门 `each`**：`models/ai.DefaultReviewValve` 取 `each` 且与 `agent_sessions.review_valve` 列默认值一致，语义为「一律人工审核」，不产生静默行为变更。
 - **定位为判定单点而非安全兜底**：client 工具由前端持用户凭据执行，后端不从技术上阻止前端绕过；后端合成出的 `approvalRequired` 仅供告知与审计留痕（`agent_runs.pending_calls` 记录每条调用的 `auditLevel` 与 `approvalRequired`），真正的闸门在前端。

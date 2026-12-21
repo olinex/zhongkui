@@ -28,3 +28,8 @@ type DimensionSumming struct {
 	// LastMinute 当天该维度值的最近命中时间（分钟精度）
 	LastMinute time.Time `gorm:"column:last_minute;type:SimpleAggregateFunction(max, DateTime64(6, 'UTC'))" json:"lastMinute"`
 }
+
+// TableName 返回 DimensionSumming 对应的数据库表名。
+func (m *DimensionSumming) TableName() string {
+	return "dimension_summings"
+}

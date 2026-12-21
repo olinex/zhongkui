@@ -11,11 +11,11 @@ import (
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
 
-	"zhongkuisec.com/zhongkui/internal/domain/ai/agentkit"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/aitest"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/agent"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/llm"
+	"zhongkuisec.com/zhongkui/internal/tooling/aitest"
 )
 
 // TestReopenApprovalRestoresSuspension 验证「重新审批」回退到审批挂起状态：删掉上次决策之后的
@@ -26,22 +26,22 @@ func TestReopenApprovalRestoresSuspension(t *testing.T) {
 	params := aitest.Params(t, map[string]string{
 		"session.maxContextMessages": "20",
 	})
-	rt, err := agentkit.New(context.Background(), agentkit.Deps{
-		Models: agentkit.ModelSet{
+	rt, err := agent.New(context.Background(), agent.Deps{
+		Models: agent.ModelSet{
 			Chat:  map[models.Slot]model.BaseModel[*schema.Message]{models.SlotStandard: &scriptedToolModel{}},
 			Kinds: map[models.Slot]llm.APIMode{models.SlotStandard: llm.APIModeChat},
 		},
 		Params:           params,
 		Tools:            []tool.BaseTool{dangerTool{}},
 		ToolInfos:        []*schema.ToolInfo{{Name: "danger", Desc: "a dangerous backend operation"}},
-		Checkpoints:      agentkit.NewMemoryCheckPointStore(),
+		Checkpoints:      agent.NewMemoryCheckPointStore(),
 		SlotContextLimit: func(models.Slot) int { return 100000 },
 	})
 	if err != nil {
 		t.Fatalf("build runtime: %v", err)
 	}
 	manager, err := New(context.Background(), Deps{
-		Agents:      func() *agentkit.Runtime { return rt },
+		Agents:      func() *agent.Executor { return rt },
 		Sessions:    store,
 		Params:      params,
 		Checkpoints: rt.Checkpoints(),
@@ -209,20 +209,20 @@ func TestReopenQuestionnaireRestoresUnanswered(t *testing.T) {
 	params := aitest.Params(t, map[string]string{
 		"session.maxContextMessages": "20",
 	})
-	rt, err := agentkit.New(context.Background(), agentkit.Deps{
-		Models: agentkit.ModelSet{
+	rt, err := agent.New(context.Background(), agent.Deps{
+		Models: agent.ModelSet{
 			Chat:  map[models.Slot]model.BaseModel[*schema.Message]{models.SlotStandard: &scriptedAskUserModel{}},
 			Kinds: map[models.Slot]llm.APIMode{models.SlotStandard: llm.APIModeChat},
 		},
 		Params:           params,
-		Checkpoints:      agentkit.NewMemoryCheckPointStore(),
+		Checkpoints:      agent.NewMemoryCheckPointStore(),
 		SlotContextLimit: func(models.Slot) int { return 100000 },
 	})
 	if err != nil {
 		t.Fatalf("build runtime: %v", err)
 	}
 	manager, err := New(context.Background(), Deps{
-		Agents:      func() *agentkit.Runtime { return rt },
+		Agents:      func() *agent.Executor { return rt },
 		Sessions:    store,
 		Params:      params,
 		Checkpoints: rt.Checkpoints(),

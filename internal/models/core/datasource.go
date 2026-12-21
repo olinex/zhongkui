@@ -40,6 +40,11 @@ type Datasource struct {
 	Description string `gorm:"column:description;type:VARCHAR(256)"`
 }
 
+// TableName 返回 Datasource 对应的数据库表名。
+func (m *Datasource) TableName() string {
+	return "datasources"
+}
+
 // ConfigData 返回数据源连接配置的明文字节，nil 安全（Config 为空或 nil 时返回 nil）。
 func (d *Datasource) ConfigData() []byte {
 	if d == nil || d.Config == nil {

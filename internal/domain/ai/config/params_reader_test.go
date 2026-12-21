@@ -1,45 +1,90 @@
 package config
 
 import (
-	// 标准库
+	"slices"
 	"strings"
 	"testing"
+
+	"zhongkuisec.com/zhongkui/internal/models"
 )
 
-// TestSpecs_Consistency 校验注册表自身一致性：键非空且唯一、分组非空、类型合法，
-// 且注册表不携带任何出厂值（出厂值只由 migrate fixture 注入 agent_params）。
-func TestSpecs_Consistency(t *testing.T) {
-	if len(Specs) == 0 {
-		t.Fatal("Specs is empty")
-	}
-	seen := make(map[string]bool, len(Specs))
-	for _, spec := range Specs {
-		if spec.Key == "" {
-			t.Errorf("spec with empty key: %+v", spec)
-		}
-		if spec.Group == "" {
-			t.Errorf("spec %q has an empty group", spec.Key)
-		}
-		if seen[spec.Key] {
-			t.Errorf("duplicate spec key %q", spec.Key)
-		}
-		seen[spec.Key] = true
-		switch spec.Kind {
-		case ParamKindString, ParamKindText, ParamKindInt, ParamKindFloat, ParamKindBool:
-		default:
-			t.Errorf("spec %q has an unknown kind %q", spec.Key, spec.Kind)
-		}
+// validValues 返回一组可通过全部校验的参数值（与出厂值同量级），供解码与校验用例复用。
+func validValues() map[string]string {
+	return map[string]string{
+		"agent.systemPrompt":                "system prompt",
+		"agent.generalSystemPrompt":         "general system prompt",
+		"agent.auditLevelSystemPrompt":      "audit level system prompt",
+		"agent.promptOptimizeSystemPrompt":  "prompt optimize system prompt",
+		"agent.nextStepsSystemPrompt":       "next steps system prompt",
+		"agent.nextStepsEnabled":            "true",
+		"agent.retrievedDocSnippetLimit":    "500",
+		"agent.defaultSlot":                 "standard",
+		"agent.maxToolRounds":               "10",
+		"agent.maxToolResultBytes":          "32768",
+		"agent.runDetachGraceSeconds":       "90",
+		"agent.llmTimeoutRetryEnabled":      "true",
+		"agent.llmTimeoutRetryMaxRetries":   "3",
+		"agent.llmTimeoutRetryMultiplier":   "2",
+		"retrieval.topK":                    "5",
+		"retrieval.candidates":              "30",
+		"retrieval.expandDocLimit":          "26000",
+		"retrieval.fusion":                  "rrf",
+		"retrieval.weightVector":            "0.6",
+		"retrieval.weightKeyword":           "0.4",
+		"retrieval.rerankSystemPrompt":      "rerank system prompt",
+		"retrieval.rerankSnippetLimit":      "500",
+		"retrieval.rerankTemperature":       "0.2",
+		"session.maxContextMessages":        "20",
+		"session.maxContextBytes":           "32768",
+		"session.compactThresholdRatio":     "0.8",
+		"session.topicSystemPrompt":         "session topic system prompt",
+		"session.maxUserTurns":              "20",
+		"memory.enabled":                    "false",
+		"memory.topK":                       "5",
+		"memory.candidates":                 "20",
+		"memory.maxItems":                   "8",
+		"memory.maxItemBytes":               "1024",
+		"memory.dedupeThreshold":            "0.92",
+		"memory.summarySystemPrompt":        "memory summary system prompt",
+		"memory.summaryMinEvictedMessages":  "6",
+		"memory.evictedMessageByteLimit":    "2000",
+		"memory.extractSystemPrompt":        "memory extract system prompt",
+		"memory.extractMaxItems":            "5",
+		"chunking.mode":                     "structural",
+		"chunking.sizeTokens":               "512",
+		"chunking.overlapTokens":            "64",
+		"chunking.minSizeTokens":            "256",
+		"chunking.semanticWindowTokens":     "2048",
+		"chunking.semanticSystemPrompt":     "chunking semantic system prompt",
+		"eval.answerSystemPrompt":           "eval answer system prompt",
+		"eval.chunkRelevanceSystemPrompt":   "eval chunk relevance system prompt",
+		"eval.claimsSystemPrompt":           "eval claims system prompt",
+		"eval.reverseQuestionsSystemPrompt": "eval reverse questions system prompt",
+		"eval.suggestionsSystemPrompt":      "eval suggestions system prompt",
+		"eval.reverseQuestionCount":         "3",
+		"eval.snippetLimit":                 "500",
+		"sanitize.maxItems":                 "0",
+		"sanitize.maxBytes":                 "32768",
 	}
 }
 
-// TestSpecs_Order 校验注册表声明顺序稳定：首个键为 agent.systemPrompt，且分组首次出现
-// 的顺序与约定一致（该顺序即前端展示顺序）。
-func TestSpecs_Order(t *testing.T) {
+// TestSpecs_DerivedFromSettings 校验派生的参数注册表与 Settings 声明一致：键集合、声明顺序、
+// 分组首次出现顺序、类型映射，以及封闭取值参数的 Options / EnumType 均由字段声明派生。
+func TestSpecs_DerivedFromSettings(t *testing.T) {
+	if len(Specs) != len(fields) {
+		t.Fatalf("Specs has %d entries, fields has %d", len(Specs), len(fields))
+	}
 	if Specs[0].Key != "agent.systemPrompt" {
 		t.Errorf("Specs[0].Key = %q, want agent.systemPrompt", Specs[0].Key)
 	}
 	var groups []string
 	for _, spec := range Specs {
+		if spec.Key == "" || spec.Group == "" {
+			t.Errorf("spec has an empty key or group: %+v", spec)
+		}
+		if _, ok := Lookup(spec.Key); !ok {
+			t.Errorf("Lookup(%q) misses the derived key", spec.Key)
+		}
 		if len(groups) == 0 || groups[len(groups)-1] != spec.Group {
 			groups = append(groups, spec.Group)
 		}
@@ -47,6 +92,50 @@ func TestSpecs_Order(t *testing.T) {
 	want := []string{"agent", "retrieval", "session", "memory", "chunking", "eval", "sanitize"}
 	if strings.Join(groups, ",") != strings.Join(want, ",") {
 		t.Errorf("group order = %v, want %v", groups, want)
+	}
+	kinds := map[string]ParamKind{
+		"agent.systemPrompt":     ParamKindText,
+		"agent.defaultSlot":      ParamKindString,
+		"retrieval.topK":         ParamKindInt,
+		"retrieval.weightVector": ParamKindFloat,
+		"agent.nextStepsEnabled": ParamKindBool,
+	}
+	for key, want := range kinds {
+		spec, ok := Lookup(key)
+		if !ok {
+			t.Errorf("Lookup(%q) ok = false, want true", key)
+			continue
+		}
+		if spec.Kind != want {
+			t.Errorf("Lookup(%q).Kind = %q, want %q", key, spec.Kind, want)
+		}
+	}
+}
+
+// TestSpecs_ValueSpaces 校验封闭取值参数的取值空间派生：清单与取值空间的唯一声明一致，
+// 且 EnumType 指向已登记的枚举类。
+func TestSpecs_ValueSpaces(t *testing.T) {
+	cases := []struct {
+		key      string
+		enumType string
+		options  []string
+	}{
+		{"agent.defaultSlot", "llmSlot", models.ChatSlotValues()},
+		{"retrieval.fusion", "fusionStrategy", []string{FusionRRF, FusionWeighted}},
+		{"chunking.mode", "chunkMode", []string{ChunkModeStructural, ChunkModeRecursive, ChunkModeSemantic}},
+	}
+	for _, c := range cases {
+		spec, ok := Lookup(c.key)
+		if !ok {
+			t.Errorf("Lookup(%q) ok = false, want true", c.key)
+			continue
+		}
+		if spec.EnumType != c.enumType {
+			t.Errorf("Lookup(%q).EnumType = %q, want %q", c.key, spec.EnumType, c.enumType)
+		}
+		if !slices.Equal(spec.Options, c.options) {
+			t.Errorf("Lookup(%q).Options = %v, want %v", c.key, spec.Options, c.options)
+		}
 	}
 }
 
@@ -64,188 +153,146 @@ func TestLookup(t *testing.T) {
 	}
 }
 
-// TestValidateValue 校验按类型校验字面量：可解析返回 nil，不可解析返回含键与字面量的
-// 英文错误；string / text 类接受任意字面量。
-func TestValidateValue(t *testing.T) {
-	if err := ValidateValue(ParamSpec{Key: "agent.systemPrompt", Kind: ParamKindText}, "anything"); err != nil {
-		t.Errorf("ValidateValue(text) error = %v, want nil", err)
+// TestDecodeSettings_Values 校验解码按字段类型收敛：整数、浮点、布尔、多行文本与封闭取值
+// 均落到对应字段，封闭取值保留具名类型。
+func TestDecodeSettings_Values(t *testing.T) {
+	settings, err := DecodeSettings(validValues())
+	if err != nil {
+		t.Fatalf("DecodeSettings(valid values) error = %v, want nil", err)
 	}
-	if err := ValidateValue(ParamSpec{Key: "retrieval.fusion", Kind: ParamKindString}, ""); err != nil {
-		t.Errorf("ValidateValue(string) error = %v, want nil", err)
+	if settings.Retrieval.TopK != 5 {
+		t.Errorf("Retrieval.TopK = %d, want 5", settings.Retrieval.TopK)
 	}
-	valid := []ParamSpec{
-		{Key: "retrieval.topK", Kind: ParamKindInt},
-		{Key: "retrieval.weightVector", Kind: ParamKindFloat},
+	if settings.Retrieval.WeightVector != 0.6 {
+		t.Errorf("Retrieval.WeightVector = %v, want 0.6", settings.Retrieval.WeightVector)
 	}
-	literals := map[string]string{
-		"retrieval.topK":         "5",
-		"retrieval.weightVector": "0.6",
+	if !settings.Agent.LlmTimeoutRetryEnabled {
+		t.Error("Agent.LlmTimeoutRetryEnabled = false, want true")
 	}
-	for _, spec := range valid {
-		if err := ValidateValue(spec, literals[spec.Key]); err != nil {
-			t.Errorf("ValidateValue(%s) error = %v, want nil", spec.Key, err)
-		}
+	if settings.Agent.DefaultSlot != ChatSlot("standard") {
+		t.Errorf("Agent.DefaultSlot = %q, want standard", settings.Agent.DefaultSlot)
 	}
-	invalid := []struct {
-		spec    ParamSpec
-		literal string
-		want    string
-	}{
-		{ParamSpec{Key: "retrieval.topK", Kind: ParamKindInt}, "not-a-number", `parameter "retrieval.topK" is not a valid int`},
-		{ParamSpec{Key: "retrieval.weightVector", Kind: ParamKindFloat}, "not-a-float", `parameter "retrieval.weightVector" is not a valid float`},
-		{ParamSpec{Key: "sanitize.maxItems", Kind: ParamKindBool}, "not-a-bool", `parameter "sanitize.maxItems" is not a valid bool`},
+	if settings.Chunking.Mode != ChunkModeStructural {
+		t.Errorf("Chunking.Mode = %q, want structural", settings.Chunking.Mode)
 	}
-	for _, c := range invalid {
-		err := ValidateValue(c.spec, c.literal)
-		if err == nil {
-			t.Errorf("ValidateValue(%s, %q) error = nil, want an error", c.spec.Key, c.literal)
-			continue
-		}
-		if !strings.Contains(err.Error(), c.want) {
-			t.Errorf("ValidateValue(%s, %q) error = %q, want containing %q", c.spec.Key, c.literal, err, c.want)
-		}
+	if string(settings.Memory.SummarySystemPrompt) != "memory summary system prompt" {
+		t.Errorf("Memory.SummarySystemPrompt = %q, want the decoded prompt", settings.Memory.SummarySystemPrompt)
 	}
 }
 
-// TestValidateRelations 校验跨键关系：融合权重非负且不同时为零，工具结果字节上限不小于整篇
-// 展开预算；缺失的键跳过，存在但不可解析的键返回错误。
-func TestValidateRelations(t *testing.T) {
+// TestDecodeSettings_Errors 校验解码与标签校验的错误：缺失 / 空串 / 类型不符 / 封闭取值外 /
+// 单键范围 / 同组关系 / 跨分组关系 / 权重双零，错误文案一律带参数键。
+func TestDecodeSettings_Errors(t *testing.T) {
 	cases := []struct {
 		name   string
-		values map[string]string
+		mutate func(map[string]string)
 		want   string
 	}{
 		{
-			name:   "factory values",
-			values: map[string]string{"retrieval.weightVector": "0.6", "retrieval.weightKeyword": "0.4", "agent.maxToolResultBytes": "32768", "retrieval.expandDocLimit": "26000"},
+			name:   "missing key",
+			mutate: func(values map[string]string) { delete(values, "retrieval.topK") },
+			want:   `parameter "retrieval.topK" is missing`,
 		},
 		{
-			name:   "missing keys skipped",
-			values: map[string]string{"retrieval.weightVector": "0.6"},
+			name:   "empty value",
+			mutate: func(values map[string]string) { values["agent.systemPrompt"] = "" },
+			want:   `parameter "agent.systemPrompt" is missing`,
 		},
 		{
-			name:   "negative weight",
-			values: map[string]string{"retrieval.weightVector": "-0.1", "retrieval.weightKeyword": "0.4"},
-			want:   "must be non-negative",
+			name:   "invalid int",
+			mutate: func(values map[string]string) { values["retrieval.topK"] = "not-a-number" },
+			want:   `parameter "retrieval.topK" is not a valid int`,
 		},
 		{
-			name:   "both weights zero",
-			values: map[string]string{"retrieval.weightVector": "0", "retrieval.weightKeyword": "0"},
-			want:   "must not both be zero",
+			name:   "invalid bool",
+			mutate: func(values map[string]string) { values["memory.enabled"] = "yes" },
+			want:   `parameter "memory.enabled" is not a valid bool`,
 		},
 		{
-			name:   "tool result budget below expansion budget",
-			values: map[string]string{"agent.maxToolResultBytes": "1024", "retrieval.expandDocLimit": "26000"},
-			want:   "must be at least retrieval.expandDocLimit",
+			name:   "chunk mode out of the value space",
+			mutate: func(values map[string]string) { values["chunking.mode"] = "fixed-size" },
+			want:   `parameter "chunking.mode" is not one of`,
 		},
 		{
-			name:   "invalid float literal",
-			values: map[string]string{"retrieval.weightVector": "not-a-float"},
-			want:   "is not a valid float",
+			name:   "fusion out of the value space",
+			mutate: func(values map[string]string) { values["retrieval.fusion"] = "sum" },
+			want:   `parameter "retrieval.fusion" is not one of`,
+		},
+		{
+			name:   "default slot cannot be embedding",
+			mutate: func(values map[string]string) { values["agent.defaultSlot"] = "embedding" },
+			want:   `parameter "agent.defaultSlot" is not one of`,
+		},
+		{
+			name:   "chunk size must be positive",
+			mutate: func(values map[string]string) { values["chunking.sizeTokens"] = "0" },
+			want:   `parameter "chunking.sizeTokens" violates "gt=0"`,
+		},
+		{
+			name:   "overlap must be less than the chunk size",
+			mutate: func(values map[string]string) { values["chunking.overlapTokens"] = "512" },
+			want:   `parameter "chunking.overlapTokens" violates "ltfield=SizeTokens"`,
+		},
+		{
+			name:   "minimum size must not exceed the chunk size",
+			mutate: func(values map[string]string) { values["chunking.minSizeTokens"] = "1024" },
+			want:   `parameter "chunking.minSizeTokens" violates "ltefield=SizeTokens"`,
+		},
+		{
+			name:   "semantic window must exceed the chunk size",
+			mutate: func(values map[string]string) { values["chunking.semanticWindowTokens"] = "512" },
+			want:   `parameter "chunking.semanticWindowTokens" violates "gtfield=SizeTokens"`,
+		},
+		{
+			name:   "negative fusion weight",
+			mutate: func(values map[string]string) { values["retrieval.weightVector"] = "-0.1" },
+			want:   `parameter "retrieval.weightVector" violates "gte=0"`,
+		},
+		{
+			name: "both fusion weights zero",
+			mutate: func(values map[string]string) {
+				values["retrieval.weightVector"] = "0"
+				values["retrieval.weightKeyword"] = "0"
+			},
+			want: "retrieval.weightVector and retrieval.weightKeyword must not both be zero",
+		},
+		{
+			name:   "tool result budget must be positive",
+			mutate: func(values map[string]string) { values["agent.maxToolResultBytes"] = "0" },
+			want:   `parameter "agent.maxToolResultBytes" violates "gt=0"`,
+		},
+		{
+			name:   "tool result budget below the expansion budget",
+			mutate: func(values map[string]string) { values["agent.maxToolResultBytes"] = "1024" },
+			want:   `parameter "agent.maxToolResultBytes" violates "gtefield=ExpandDocLimit"`,
 		},
 	}
 	for _, c := range cases {
-		err := ValidateRelations(c.values)
-		if c.want == "" {
-			if err != nil {
-				t.Errorf("%s: ValidateRelations() error = %v, want nil", c.name, err)
-			}
-			continue
-		}
+		values := validValues()
+		c.mutate(values)
+		_, err := DecodeSettings(values)
 		if err == nil {
-			t.Errorf("%s: ValidateRelations() error = nil, want containing %q", c.name, c.want)
+			t.Errorf("%s: DecodeSettings() error = nil, want containing %q", c.name, c.want)
 			continue
 		}
 		if !strings.Contains(err.Error(), c.want) {
-			t.Errorf("%s: ValidateRelations() error = %q, want containing %q", c.name, err, c.want)
+			t.Errorf("%s: DecodeSettings() error = %q, want containing %q", c.name, err, c.want)
 		}
 	}
 }
 
-// TestParams_Values 校验生效值按类型读取（string/text/int/float/bool），值全部来自
-// 构造时传入的映射（即数据库 agent_params.value）。
-func TestParams_Values(t *testing.T) {
-	p := NewParams(map[string]string{
-		"retrieval.fusion":       "weighted",
-		"agent.systemPrompt":     "custom agent prompt",
-		"retrieval.topK":         "9",
-		"retrieval.weightVector": "0.25",
-	})
-	if got := p.String("retrieval.fusion"); got != "weighted" {
-		t.Errorf("String(retrieval.fusion) = %q, want weighted", got)
+// TestParams_Get 校验读取器按结构体返回生效值，且 nil 接收者返回零值（未装配参数的降级场景）。
+func TestParams_Get(t *testing.T) {
+	settings, err := DecodeSettings(validValues())
+	if err != nil {
+		t.Fatalf("DecodeSettings(valid values) error = %v, want nil", err)
 	}
-	if got := p.Text("agent.systemPrompt"); got != "custom agent prompt" {
-		t.Errorf("Text(agent.systemPrompt) = %q, want custom agent prompt", got)
+	params := NewParams(settings)
+	if got := params.Get().Retrieval.TopK; got != 5 {
+		t.Errorf("Get().Retrieval.TopK = %d, want 5", got)
 	}
-	if got := p.Int("retrieval.topK"); got != 9 {
-		t.Errorf("Int(retrieval.topK) = %d, want 9", got)
+	var nilParams *Params
+	if got := nilParams.Get().Retrieval.TopK; got != 0 {
+		t.Errorf("nil Get().Retrieval.TopK = %d, want 0", got)
 	}
-	if got := p.Float("retrieval.weightVector"); got != 0.25 {
-		t.Errorf("Float(retrieval.weightVector) = %v, want 0.25", got)
-	}
-}
-
-// TestParams_EmptyValueIsMissing 校验空串值在构造时被丢弃，读取时按「库内无值」panic
-// （本包已无出厂值可回落，缺值即数据未按迁移种子化）。
-func TestParams_EmptyValueIsMissing(t *testing.T) {
-	p := NewParams(map[string]string{"retrieval.fusion": "", "retrieval.topK": ""})
-	assertPanicContains(t, "empty string value", func() { p.String("retrieval.fusion") },
-		`parameter retrieval.fusion has no value in the database`)
-	assertPanicContains(t, "empty int value", func() { p.Int("retrieval.topK") },
-		`parameter retrieval.topK has no value in the database`)
-	assertPanicContains(t, "nil params", func() { var nilParams *Params; nilParams.Int("retrieval.topK") },
-		`parameter retrieval.topK has no value in the database`)
-}
-
-// TestParams_InvalidValuePanics 校验不可解析的生效值 panic（英文消息，含键与字面量），
-// 不再回落任何默认值。
-func TestParams_InvalidValuePanics(t *testing.T) {
-	p := NewParams(map[string]string{
-		"retrieval.topK":         "not-a-number",
-		"retrieval.weightVector": "not-a-float",
-	})
-	assertPanicContains(t, "invalid int", func() { p.Int("retrieval.topK") },
-		`parameter retrieval.topK is not a valid int: not-a-number`)
-	assertPanicContains(t, "invalid float", func() { p.Float("retrieval.weightVector") },
-		`parameter retrieval.weightVector is not a valid float: not-a-float`)
-}
-
-// TestParams_Panics 校验编程缺陷快速失败：读取未声明键或类型不符时 panic（英文消息）。
-func TestParams_Panics(t *testing.T) {
-	p := NewParams(map[string]string{"retrieval.topK": "5"})
-	cases := []struct {
-		name string
-		call func()
-		want string
-	}{
-		{"undeclared int", func() { p.Int("not.declared") }, "undeclared parameter key: not.declared"},
-		{"undeclared string", func() { p.String("not.declared") }, "undeclared parameter key: not.declared"},
-		{"kind mismatch string", func() { p.String("retrieval.topK") }, "is int, not string"},
-		{"kind mismatch text", func() { p.Text("retrieval.topK") }, "is int, not text"},
-		{"kind mismatch bool", func() { p.Bool("retrieval.topK") }, "is int, not bool"},
-	}
-	for _, c := range cases {
-		assertPanicContains(t, c.name, c.call, c.want)
-	}
-}
-
-// assertPanicContains 断言 call 触发 panic 且 panic 值（字符串）包含 want。
-func assertPanicContains(t *testing.T, name string, call func(), want string) {
-	t.Helper()
-	defer func() {
-		r := recover()
-		if r == nil {
-			t.Errorf("%s: no panic, want a panic containing %q", name, want)
-			return
-		}
-		msg, ok := r.(string)
-		if !ok {
-			t.Errorf("%s: panic value = %v (%T), want a string", name, r, r)
-			return
-		}
-		if !strings.Contains(msg, want) {
-			t.Errorf("%s: panic message = %q, want containing %q", name, msg, want)
-		}
-	}()
-	call()
 }

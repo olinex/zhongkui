@@ -1,9 +1,10 @@
 // Package apitree 提供了 HTTP API 树结构的构建与分析功能。
-// 本文件定义了 API 树的顶层结构（Tree）及其核心操作方法，包括：
+// 本文件定义了 API 树的顶层结构（Tree）及其全部方法，包括：
 //   - 从通道构建 API 树
 //   - 批量追加 HTTP 流量数据
 //   - 匹配流量到已有 API
 //   - 遍历生成节点和 API 元信息
+//   - 导出到 ClickHouse 历史批次与 PostgreSQL head 快照
 //
 // API 树的层级结构为：
 //
@@ -23,13 +24,17 @@
 package http
 
 import (
+	"context"
 	"math/big"
 	"strconv"
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/api"
+	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
@@ -465,4 +470,188 @@ func (t *Tree) GenerateApiMeta(c chan<- *api.HttpApiMeta) error {
 // （如加载上一批次树后，把本次追加学习的结果写回下一批次）。
 func (t *Tree) SetBatch(now time.Time) {
 	t.batch = now
+}
+
+// DumpApiMeta 将 API 树中所有 API 元信息批量导出到历史批次表 http_api_meta。
+// 该表仍位于 ClickHouse raw 库，按 batch 分区并在 24 小时后过期。
+//
+// 参数：
+//   - ctx: 上下文，用于控制导出过程的取消与超时
+//   - db: 目标数据库连接（raw 库）
+//   - batchSize: 每批写入的数据条数
+//
+// 返回值：
+//   - total: 成功导出的元信息总条数
+//   - err: 遍历或写入过程中遇到的任何错误
+func (t *Tree) DumpApiMeta(ctx context.Context, db *database.DB, batchSize int) (total uint32, err error) {
+	table := (&api.HttpApiMeta{}).TableName()
+	return dumpMetas(t, ctx, db, table, batchSize, func(meta *api.HttpApiMeta) *api.HttpApiMeta {
+		return meta
+	})
+}
+
+// DumpApiNode 将 API 树中所有节点批量导出到历史批次表 http_api_nodes。
+// 该表仍位于 ClickHouse raw 库，批次号、父节点标识与序号都会随节点一并持久化，
+// 供按批次追溯与审计；重建树只读取 head 快照表。
+//
+// 参数：
+//   - ctx: 上下文，用于控制导出过程的取消与超时
+//   - db: 目标数据库连接（raw 库）
+//   - batchSize: 每批写入的数据条数
+//
+// 返回值：
+//   - total: 成功导出的节点总条数
+//   - err: 遍历或写入过程中遇到的任何错误
+func (t *Tree) DumpApiNode(ctx context.Context, db *database.DB, batchSize int) (total uint32, err error) {
+	table := (&api.HttpApiNode{}).TableName()
+	return dumpNodes(t, ctx, db, table, batchSize, func(node *Node, sequence uint32) *api.HttpApiNode {
+		return &api.HttpApiNode{
+			Batch:                        t.Batch(),
+			ID:                           node.ID,
+			Parent:                       parentID(node),
+			Sequence:                     sequence,
+			NType:                        node.NType,
+			VType:                        node.VType,
+			Key:                          node.Key,
+			Depth:                        node.Depth,
+			Hits:                         node.Hits,
+			Variants:                     string(node.Variants.ToBytes()),
+			CreateTime:                   node.CreateTime,
+			LastHitTime:                  node.LastHitTime,
+			ChildsPopularityN:            node.ChildsPopularity.N.String(),
+			ChildsPopularityLineSum:      node.ChildsPopularity.LineSum.String(),
+			ChildsPopularitySquareSum:    node.ChildsPopularity.SquareSum.String(),
+			ChildsDispersionN:            node.ChildsDispersion.N.String(),
+			ChildsDispersionLineSum:      node.ChildsDispersion.LineSum.String(),
+			ChildsDispersionSquareSum:    node.ChildsDispersion.SquareSum.String(),
+			ChildsConcentrationN:         node.ChildsConcentration.N.String(),
+			ChildsConcentrationLineSum:   node.ChildsConcentration.LineSum.String(),
+			ChildsConcentrationSquareSum: node.ChildsConcentration.SquareSum.String(),
+		}
+	})
+}
+
+// DumpHead 通过 staging 表把整棵树原子替换为 head 快照。
+//
+// 流程分两个阶段：
+//  1. 清空 staging（没有读者，TRUNCATE 不会阻塞前端），把节点与元信息完整写入 staging；
+//  2. 用一个只含 ALTER TABLE RENAME 的短事务交换 staging 与 head 的表名。
+//
+// 第一阶段失败只会留下 staging 的半成品（下次写入前会再次清空），head 不受影响；
+// 第二阶段是纯元数据操作，读者最多被阻塞毫秒级，DDL 事务回滚不会留下半交换状态。
+// 交换后 staging 中保存的是上一份快照，立即清空以释放磁盘，因此不会产生 dead tuple 碎片。
+// head 表不设 TTL，是停机恢复时重建 API 树的唯一权威来源。
+//
+// 参数：
+//   - ctx: 上下文，用于控制导出过程的取消与超时
+//   - db: 目标数据库连接（core 库）
+//   - batchSize: 每批写入的数据条数
+//
+// 返回值：
+//   - nodes: 写入快照的节点总条数
+//   - metas: 写入快照的 API 元信息总条数
+//   - err: 写入 staging 或交换表名时遇到的任何错误
+func (t *Tree) DumpHead(ctx context.Context, db *database.DB, batchSize int) (nodes uint32, metas uint32, err error) {
+	nodesHead := (&api.HttpApiNodeHead{}).TableName()
+	nodesStaging := (&api.HttpApiNodeHeadStaging{}).TableName()
+	metasHead := (&api.HttpApiMetaHead{}).TableName()
+	metasStaging := (&api.HttpApiMetaHeadStaging{}).TableName()
+
+	// 阶段一：清空 staging 并写入完整快照。staging 没有读者，清空它不会影响前端。
+	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := truncateTables(tx, nodesStaging, metasStaging); err != nil {
+			return err
+		}
+		// tenantByDepth 记录前序遍历中「当前路径」每个深度所属的租户。
+		// dumpNodes 按前序顺序调用 buildNode，父节点一定先于子节点处理，故子节点可直接
+		// 继承 depth-1 的租户；同一深度的兄弟子树会覆盖该值，O(1) 即可得到每行租户，
+		// 无需额外遍历或全量映射。
+		tenantByDepth := make(map[int64]string)
+		buildNode := func(node *Node, sequence uint32) *api.HttpApiNodeHead {
+			tenant := ""
+			switch node.NType {
+			case models.NodeTypeRoot:
+				// 根节点不属于任何租户
+			case models.NodeTypeTenant:
+				tenant = node.Key
+			default:
+				tenant = tenantByDepth[node.Depth-1]
+			}
+			tenantByDepth[node.Depth] = tenant
+
+			// 空位图的 ToBytes 返回 nil，BYTEA NOT NULL 不接受 NULL，显式转为空切片
+			variants := node.Variants.ToBytes()
+			if variants == nil {
+				variants = []byte{}
+			}
+			return &api.HttpApiNodeHead{
+				Batch:                        t.Batch(),
+				Tenant:                       tenant,
+				ID:                           node.ID,
+				Parent:                       parentID(node),
+				Sequence:                     sequence,
+				NType:                        node.NType,
+				VType:                        node.VType,
+				Key:                          node.Key,
+				Depth:                        node.Depth,
+				ChildsCount:                  int64(len(node.Childs)),
+				Hits:                         node.Hits,
+				Variants:                     variants,
+				CreateTime:                   node.CreateTime,
+				LastHitTime:                  node.LastHitTime,
+				ChildsPopularityN:            node.ChildsPopularity.N.String(),
+				ChildsPopularityLineSum:      node.ChildsPopularity.LineSum.String(),
+				ChildsPopularitySquareSum:    node.ChildsPopularity.SquareSum.String(),
+				ChildsDispersionN:            node.ChildsDispersion.N.String(),
+				ChildsDispersionLineSum:      node.ChildsDispersion.LineSum.String(),
+				ChildsDispersionSquareSum:    node.ChildsDispersion.SquareSum.String(),
+				ChildsConcentrationN:         node.ChildsConcentration.N.String(),
+				ChildsConcentrationLineSum:   node.ChildsConcentration.LineSum.String(),
+				ChildsConcentrationSquareSum: node.ChildsConcentration.SquareSum.String(),
+			}
+		}
+		if nodes, err = dumpNodes(t, ctx, tx, nodesStaging, batchSize, buildNode); err != nil {
+			return err
+		}
+
+		buildMeta := func(meta *api.HttpApiMeta) *api.HttpApiMetaHead {
+			statusCodes := make([]int64, len(meta.StatusCodes))
+			for i, code := range meta.StatusCodes {
+				statusCodes[i] = int64(code)
+			}
+			return &api.HttpApiMetaHead{
+				Batch:       meta.Batch,
+				Tenant:      meta.Tenant,
+				Protocol:    meta.Protocol,
+				ID:          meta.ID,
+				Method:      meta.Method,
+				Api:         meta.Api,
+				Hits:        meta.Hits,
+				StatusCodes: statusCodes,
+				CreateTime:  meta.CreateTime,
+				LastHitTime: meta.LastHitTime,
+			}
+		}
+		if metas, err = dumpMetas(t, ctx, tx, metasStaging, batchSize, buildMeta); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, 0, err
+	}
+
+	// 阶段二：只含表名重命名的短事务，是 head 的原子提交点。
+	if err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := swapTables(tx, nodesHead, nodesStaging); err != nil {
+			return err
+		}
+		return swapTables(tx, metasHead, metasStaging)
+	}); err != nil {
+		return 0, 0, err
+	}
+
+	// 交换后 staging 中是上一份快照；清空释放磁盘，失败不影响 head 正确性。
+	_ = truncateTables(db, nodesStaging, metasStaging)
+	return nodes, metas, nil
 }

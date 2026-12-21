@@ -24,3 +24,8 @@ type UserPasswordReset struct {
 	// Used 表示该令牌是否已被使用（单次有效）
 	Used bool `gorm:"type:BOOLEAN;default:false"`
 }
+
+// TableName 返回 UserPasswordReset 对应的数据库表名。
+func (m *UserPasswordReset) TableName() string {
+	return "user_password_resets"
+}

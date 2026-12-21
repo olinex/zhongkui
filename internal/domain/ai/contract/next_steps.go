@@ -1,3 +1,4 @@
+// 本文件声明推荐下一步的单条候选结构 NextStep 与各字段长度上限常量，供生成侧截断与校验共用。
 package contract
 
 // NextStep 的字段长度上限（rune）：与结构体字段的 binding 标签一致，供生成侧截断与校验共用。

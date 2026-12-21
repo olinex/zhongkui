@@ -1,6 +1,3 @@
-// Package tools 提供 AI 助手内置工具（builtin tools）的实现注册表：按工具名解析为 eino
-// tool.BaseTool 并注入 DB / 日志等运行期依赖；工具元信息与出厂种子在别处声明，本包只承载实现。
-//
 // 本文件是三个无状态文本类内置工具的薄适配器：regex（正则测试与替换）、json_diff（JSON 差异比较）与
 // text_stats（文本统计）。三者都不持有任何依赖，构造器忽略 Deps，全部信息均来自模型入参。纯算法实现
 // 位于 internal/pkg/utils（RunRegex / DiffJSON / StatsText），工具契约由 eino 的
@@ -11,13 +8,8 @@
 package tools
 
 import (
-	// 标准库
 	"context"
 
-	// 第三方
-	"github.com/cloudwego/eino/components/tool"
-
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/utils"
 )
@@ -105,16 +97,3 @@ var textStatsTool = mustInferTool(
 		return result, nil
 	},
 )
-
-// init 向内置工具实现注册表登记 regex / json_diff / text_stats；三者均无状态，不消费 Deps。
-func init() {
-	Register("regex", func(_ context.Context, _ Deps) (tool.BaseTool, error) {
-		return regexTool, nil
-	})
-	Register("json_diff", func(_ context.Context, _ Deps) (tool.BaseTool, error) {
-		return jsonDiffTool, nil
-	})
-	Register("text_stats", func(_ context.Context, _ Deps) (tool.BaseTool, error) {
-		return textStatsTool, nil
-	})
-}

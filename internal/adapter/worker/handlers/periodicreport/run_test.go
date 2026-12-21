@@ -15,8 +15,7 @@ import (
 
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/domain/ai"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/assistant"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/reports/periodic"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/report"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/skill"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/turns"
 	"zhongkuisec.com/zhongkui/internal/models"
@@ -272,7 +271,7 @@ func periodicReportRunTaskPayload(t *testing.T, planID uint, triggerAt time.Time
 // newRunHandler 构造注入假依赖的报告生成处理器；comps 返回真实测试库上的技能存储。
 func newRunHandler(t *testing.T, db *database.DB, runner PeriodicReportRunner, objects objectStore, now time.Time) *RunHandler {
 	t.Helper()
-	store, err := periodic.NewStore(db)
+	store, err := report.NewStore(db)
 	if err != nil {
 		t.Fatalf("NewStore error = %v", err)
 	}
@@ -402,7 +401,7 @@ func TestRunHandler_RetriesInvalidEnvelope(t *testing.T) {
 	if runner.input.Query == "" || !strings.Contains(runner.input.Query, "上一条回答不符合报告输出契约") {
 		t.Fatalf("retry query = %q, want a correction prompt with the failure cause", runner.input.Query)
 	}
-	if runner.input.SystemHint != periodic.ReportSystemHint {
+	if runner.input.SystemHint != report.ReportSystemHint {
 		t.Fatalf("retry SystemHint = %q, want the report contract hint", runner.input.SystemHint)
 	}
 	if runner.input.SessionID != sessionID {
@@ -552,17 +551,17 @@ func TestRunHandler_Interrupted(t *testing.T) {
 // TestConsumeTurnTerminal 验证终态事件只认 turn.completed，且以最后一条为准；被抢占（没有
 // turn.completed）时返回 nil，调用方据此判定本轮未产出，而不是回落到上一条旧回答。
 func TestConsumeTurnTerminal(t *testing.T) {
-	completed := func(phase models.AgentRunPhase, messageID uint) turns.StreamItem {
-		return turns.StreamItem{Event: &assistant.Event{
-			Type:    assistant.EventTypeTurnCompleted,
-			Payload: assistant.TurnCompletedPayload{Phase: phase, MessageID: messageID},
-		}}
+	completed := func(phase models.AgentRunPhase, messageID uint) *turns.Event {
+		return &turns.Event{
+			Type:    turns.EventTypeTurnCompleted,
+			Payload: turns.TurnCompletedPayload{Phase: phase, MessageID: messageID},
+		}
 	}
 	t.Run("取最后一条终态", func(t *testing.T) {
-		events := make(chan turns.StreamItem, 1)
+		events := make(chan *turns.Event, 1)
 		close(events)
 		got := consumeTurnTerminal(
-			[]turns.StreamItem{completed(models.AgentRunPhaseDone, 11)},
+			[]*turns.Event{completed(models.AgentRunPhaseDone, 11)},
 			events,
 		)
 		if got == nil || got.MessageID != 11 || got.Phase != models.AgentRunPhaseDone {
@@ -570,11 +569,11 @@ func TestConsumeTurnTerminal(t *testing.T) {
 		}
 	})
 	t.Run("被抢占时无终态", func(t *testing.T) {
-		events := make(chan turns.StreamItem, 1)
-		events <- turns.StreamItem{Event: &assistant.Event{
-			Type:    assistant.EventTypeTurnPreempted,
-			Payload: assistant.TurnPreemptedPayload{ByRunID: "next-run"},
-		}}
+		events := make(chan *turns.Event, 1)
+		events <- &turns.Event{
+			Type:    turns.EventTypeTurnPreempted,
+			Payload: turns.TurnPreemptedPayload{ByRunID: "next-run"},
+		}
 		close(events)
 		if got := consumeTurnTerminal(nil, events); got != nil {
 			t.Fatalf("consumeTurnTerminal() = %+v, want nil when the turn was preempted", got)

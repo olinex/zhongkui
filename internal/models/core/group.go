@@ -20,6 +20,11 @@ type Group struct {
 	Builtin bool `gorm:"type:BOOLEAN"`
 }
 
+// TableName 返回 Group 对应的数据库表名。
+func (m *Group) TableName() string {
+	return "groups"
+}
+
 // GroupRole 表示用户组与角色的关联关系。
 // 角色是一组权限模板的集合，关联后由物化服务生成用户组的 p 行。
 type GroupRole struct {
@@ -28,4 +33,9 @@ type GroupRole struct {
 	GroupID uint `gorm:"column:group_id;type:INT;uniqueIndex:uq_group_roles_group_id_role_id"`
 	// RoleID 角色 ID，与 GroupID 组合唯一
 	RoleID uint `gorm:"column:role_id;type:INT;uniqueIndex:uq_group_roles_group_id_role_id"`
+}
+
+// TableName 返回 GroupRole 对应的数据库表名。
+func (m *GroupRole) TableName() string {
+	return "group_roles"
 }

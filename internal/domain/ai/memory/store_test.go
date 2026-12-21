@@ -1,18 +1,14 @@
 package memory
 
 import (
-	// 标准库
 	"context"
-	"strings"
 	"testing"
 
-	// 项目内部
-	"zhongkuisec.com/zhongkui/internal/domain/ai/aitest"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/tools"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
+	"zhongkuisec.com/zhongkui/internal/tooling/aitest"
 )
 
 // TestNewMemoryStore_NilArgs 测试构造 Store 时的空值校验：db/embed/params 为空返回
@@ -21,17 +17,17 @@ func TestNewMemoryStore_NilArgs(t *testing.T) {
 	if _, err := NewStore(nil, nil, nil, nil); err == nil {
 		t.Error("NewStore(nil, nil, nil, nil) = nil error, want an error")
 	}
-	if _, err := NewStore(nil, stubEmbedder{}, config.NewParams(nil), nil); err == nil {
+	if _, err := NewStore(nil, stubEmbedder{}, config.NewParams(config.Settings{}), nil); err == nil {
 		t.Error("NewStore(nil, embed, params, nil) = nil error, want an error")
 	}
-	if _, err := NewStore(&database.DB{}, nil, config.NewParams(nil), nil); err == nil {
+	if _, err := NewStore(&database.DB{}, nil, config.NewParams(config.Settings{}), nil); err == nil {
 		t.Error("NewStore(db, nil, params, nil) = nil error, want an error")
 	}
 	if _, err := NewStore(&database.DB{}, stubEmbedder{}, nil, nil); err == nil {
 		t.Error("NewStore(db, embed, nil, nil) = nil error, want an error")
 	}
 	// logger 允许为空
-	if _, err := NewStore(&database.DB{}, stubEmbedder{}, config.NewParams(nil), nil); err != nil {
+	if _, err := NewStore(&database.DB{}, stubEmbedder{}, config.NewParams(config.Settings{}), nil); err != nil {
 		t.Errorf("NewStore(db, embed, params, nil) error = %v, want nil", err)
 	}
 }
@@ -136,31 +132,5 @@ func TestMemoryWrite_ValidationErrors(t *testing.T) {
 				t.Errorf("Write() returned a memory with an error: %+v", got)
 			}
 		})
-	}
-}
-
-// TestTruncateBytes_Multibyte 测试按字节截断的 UTF-8 边界安全：不切断中文/emoji，maxBytes<=0
-// 或未超限时原样返回。本用例复用包内既有 truncateBytes（同时被知识库工具结果与记忆注入使用）。
-func TestTruncateBytes_Multibyte(t *testing.T) {
-	if got := retrieval.TruncateBytes("short", 100); got != "short" {
-		t.Errorf("retrieval.TruncateBytes(\"short\", 100) = %q, want %q", got, "short")
-	}
-	if got := retrieval.TruncateBytes("你好世界", 0); got != "你好世界" {
-		t.Errorf("retrieval.TruncateBytes(\"你好世界\", 0) = %q, want the input unchanged", got)
-	}
-	if got := retrieval.TruncateBytes("你好世界", -1); got != "你好世界" {
-		t.Errorf("retrieval.TruncateBytes(\"你好世界\", -1) = %q, want the input unchanged", got)
-	}
-	// 4 字节处落在「好」的中间，必须回退到 3 字节边界，只保留完整的「你」
-	if got := retrieval.TruncateBytes("你好世界", 4); got != "你..." {
-		t.Errorf("retrieval.TruncateBytes(\"你好世界\", 4) = %q, want %q", got, "你...")
-	}
-	// emoji 占 4 字节，3 字节处落在其内部，必须回退到 1 字节边界
-	if got := retrieval.TruncateBytes("a😀b", 3); got != "a..." {
-		t.Errorf("retrieval.TruncateBytes(\"a😀b\", 3) = %q, want %q", got, "a...")
-	}
-	// 截断结果的前缀不得出现残缺的多字节字符
-	if prefix := strings.TrimSuffix(retrieval.TruncateBytes("甲乙丙丁戊己庚辛", 10), "..."); !strings.Contains("甲乙丙丁戊己庚辛", prefix) {
-		t.Errorf("truncateBytes prefix %q is not a valid prefix of the input", prefix)
 	}
 }

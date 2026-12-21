@@ -1,12 +1,14 @@
-// h2.go 实现明文 HTTP/2（h2c prior-knowledge）连接级探测器的协议入口。
+// h2.go 实现明文 HTTP/2（h2c）连接级探测器的协议入口与连接会话 h2Conn 的全部方法。
 //
 // 解析分层：
 //
 //   - h2_frame.go：9 字节帧头、帧载荷剥壳（填充/优先级）与各控制帧字段解析，以及按方向累计的
 //     帧读取与捕获时间查询；
 //   - h2_hpack.go：HEADERS 与 CONTINUATION 的头块拼接、HPACK 解码、伪头映射与有序头列表；
-//   - h2_stream.go：流表状态机（建流、追加正文、收口、RST、推送）与中间载荷成形；
-//   - 本文件：前言识别、会话创建、批量提取主循环、资源上限与 Build 边界。
+//   - h2_stream.go：流状态 h2Stream 及其状态推进方法（帧计数与时序、正文追加、END_STREAM 标记）；
+//   - h2_upgrade.go：h2c 升级请求的识别与解析；
+//   - 本文件：前言与升级交换的消费、会话创建、批量提取主循环、帧分发与流表状态机、
+//     资源上限与 Build 边界。
 //
 // 探测器实例本身无状态：检测器注册表为全局共享，单流状态放在 NewSession 创建的 h2Conn
 // 会话里；会话由重组器的「连接级探测器粘性选择」复用，一条 TCP 流一个会话。
@@ -582,6 +584,16 @@ func (c *h2Conn) ExtractBatch(ctx context.Context, clientReader, serverReader *b
 	return c.drainEmitted(), nil
 }
 
+// h2PrefaceStarted 判断客户端方向是否已经以连接前言开头。
+// 前言分片到达时前一半字节已被 consumePreface 移入会话缓冲，此时 bufio 中只剩后半段，
+// 必须结合 pending 判定，否则会被误认为非 preface 连接而去尝试 Upgrade。
+func (c *h2Conn) h2PrefaceStarted(reader *bufio.Reader) bool {
+	if pending := c.dirs[h2DirIndex(true)].pending; len(pending) > 0 {
+		return h2MatchPreface(pending)
+	}
+	return h2MatchPreface(h2PeekBuffered(reader))
+}
+
 // consumePreface 判定并消费 24 字节连接前言。
 // 不足 24 字节时按前缀判定：与前言前缀一致返回 done=false（等待后续数据），
 // 不一致返回 ErrProtocolMismatch；只有完整命中才从缓冲中移除，保证误判时数据不被吞掉。
@@ -600,6 +612,75 @@ func (c *h2Conn) consumePreface(reader *bufio.Reader) (done bool, err error) {
 	}
 	dir.pending = append(dir.pending[:0], dir.pending[h2PrefaceLength:]...)
 	return true, nil
+}
+
+// consumeUpgrade 判定并消费一次 h2c 升级交换，成功时创建 stream 1。
+//
+// 返回语义与前言消费一致：
+//   - (false, nil)：升级交换尚未收齐，等待后续数据（未消费任何字节）
+//   - ErrProtocolMismatch：不是合法升级（未消费任何字节，重组器回退到 HTTP/1）
+//   - (true, nil)：已消费 h1 请求与 101 响应，stream 1 已建好
+func (c *h2Conn) consumeUpgrade(clientReader, serverReader *bufio.Reader) (bool, error) {
+	requestHeader, err := h2PeekHeaderBlock(clientReader)
+	if err != nil {
+		return false, err
+	}
+	if requestHeader == nil {
+		return false, nil
+	}
+	request, ok, err := h2ParseUpgradeRequest(requestHeader)
+	if err != nil {
+		return false, err
+	}
+	if !ok {
+		return false, ErrProtocolMismatch
+	}
+	need := request.headerLen + int(request.contentLength)
+	clientData := h2PeekBuffered(clientReader)
+	if len(clientData) < need {
+		return false, nil
+	}
+
+	responseHeader, err := h2PeekHeaderBlock(serverReader)
+	if err != nil {
+		return false, err
+	}
+	if responseHeader == nil {
+		return false, nil
+	}
+	if !h2IsSwitchingProtocols(responseHeader) {
+		// 服务端拒绝升级：不消费任何字节，交由 HTTP/1 探测器处理
+		return false, ErrProtocolMismatch
+	}
+
+	if _, err := clientReader.Discard(need); err != nil {
+		return false, errors.WithStack(err)
+	}
+	if _, err := serverReader.Discard(len(responseHeader)); err != nil {
+		return false, errors.WithStack(err)
+	}
+	c.createUpgradeStream(request, clientData[request.headerLen:need])
+	return true, nil
+}
+
+// createUpgradeStream 把升级请求登记为 stream 1。
+// 升级请求在 HTTP/1.1 阶段已经完成，等价于请求侧 END_STREAM（RFC 9113 §3.2）；
+// 响应由后续 HEADERS 帧填充，因此这里不设置响应头状态。
+func (c *h2Conn) createUpgradeStream(request *h2UpgradeRequest, body []byte) {
+	stream := c.createStream(1, 0, false)
+	if stream == nil {
+		return
+	}
+	stream.method = request.method
+	stream.scheme = h2UpgradeScheme
+	stream.authority = request.authority
+	stream.path = request.path
+	stream.reqHeaders = request.headers
+	stream.reqHeaderSeen = true
+	stream.reqEndStream = true
+	if len(body) > 0 {
+		stream.appendBody(true, body, c.limits.MaxStreamBody)
+	}
 }
 
 // drain 尽可能多地解析某方向的完整帧，直到缓冲区不足以构成一个完整帧。
@@ -623,6 +704,409 @@ func (c *h2Conn) drain(reader *bufio.Reader, c2s bool) error {
 			return errors.WithStack(err)
 		}
 	}
+}
+
+// handleFrame 按帧类型分发到具体处理函数。
+// CONTINUATION 规则在此统一校验：头块未补齐时只允许 CONTINUATION，补齐后不得再出现 CONTINUATION；
+// 其余帧在头块未补齐时出现即视为帧结构非法，连接降级（HPACK 动态表已无法保证同步）。
+func (c *h2Conn) handleFrame(dir *h2Dir, frame *h2Frame, c2s bool) error {
+	if dir.block != nil && frame.typ != h2FrameContinuation {
+		return errors.Newf(
+			"http2 expects CONTINUATION for stream %d, got frame type %d",
+			dir.block.frameStreamID,
+			frame.typ,
+		)
+	}
+	if dir.block == nil && frame.typ == h2FrameContinuation {
+		return errors.Newf("http2 CONTINUATION without preceding header block on stream %d", frame.streamID)
+	}
+	switch frame.typ {
+	case h2FrameData:
+		return c.onData(frame, c2s)
+	case h2FrameHeaders:
+		return c.onHeaders(dir, frame, c2s)
+	case h2FrameContinuation:
+		return c.onContinuation(dir, frame)
+	case h2FramePriority:
+		return c.onPriority(frame, c2s)
+	case h2FrameRstStream:
+		return c.onRstStream(frame, c2s)
+	case h2FrameSettings:
+		return c.onSettings(frame, c2s)
+	case h2FramePushPromise:
+		return c.onPushPromise(dir, frame, c2s)
+	case h2FramePing:
+		return c.onPing(frame)
+	case h2FrameGoAway:
+		return c.onGoAway(frame)
+	case h2FrameWindowUpdate:
+		return c.onWindowUpdate(frame)
+	default:
+		// 未知帧类型：按 RFC 9113 §4.1 忽略，只记数
+		c.unknownFrameCount++
+		return nil
+	}
+}
+
+// onData 处理 DATA 帧：追加正文（受单流上限约束）、记录时序与帧计数，END_STREAM 时收口。
+func (c *h2Conn) onData(frame *h2Frame, c2s bool) error {
+	if frame.streamID == 0 {
+		return errors.New("http2 DATA on stream 0")
+	}
+	payload, err := h2StripPadding(frame.payload, frame.flags)
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	stream := c.streams[frame.streamID]
+	if stream == nil || stream.finished {
+		// 未知流、已收口流与被拒绝流：忽略载荷，不影响其他流
+		return nil
+	}
+	stream.observeFrame(c2s, frame)
+	stream.dataFrameCount++
+	stream.appendBody(c2s, payload, c.limits.MaxStreamBody)
+	if frame.flags&h2FlagEndStream != 0 {
+		stream.markEndStream(c2s)
+		c.maybeFinish(stream)
+	}
+	return nil
+}
+
+// onHeaders 处理 HEADERS 帧：建流或继续已有流的头块，END_HEADERS 时立即解码，否则等待 CONTINUATION。
+func (c *h2Conn) onHeaders(dir *h2Dir, frame *h2Frame, c2s bool) error {
+	if frame.streamID == 0 {
+		return errors.New("http2 HEADERS on stream 0")
+	}
+	fragment, priority, err := h2HeadersFragment(frame.payload, frame.flags)
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	stream := c.streams[frame.streamID]
+	if stream == nil && c2s {
+		// 请求方向的 HEADERS 建流；并发流超限时建流被拒绝（返回 nil），头块仍要解码以保持 HPACK 同步
+		stream = c.createStream(frame.streamID, 0, false)
+	}
+	kind := h2HeaderRequest
+	switch {
+	case stream == nil && !c2s:
+		kind = h2HeaderResponse
+	case stream != nil && c2s && stream.reqHeaderSeen:
+		kind = h2HeaderRequestTrailer
+	case stream != nil && !c2s && stream.rspHeaderSeen:
+		kind = h2HeaderResponseTrailer
+	case stream != nil && !c2s:
+		kind = h2HeaderResponse
+	}
+	if stream != nil {
+		if priority != nil {
+			stream.weight = priority.weight
+			stream.exclusive = priority.exclusive
+		}
+		stream.observeFrame(c2s, frame)
+		if frame.flags&h2FlagEndStream != 0 {
+			stream.markEndStream(c2s)
+		}
+	}
+	block := &h2HeaderBlock{
+		streamID:      frame.streamID,
+		frameStreamID: frame.streamID,
+		kind:          kind,
+	}
+	block.append(fragment)
+	if frame.flags&h2FlagEndHeaders == 0 {
+		dir.block = block
+		return nil
+	}
+	return c.finishHeaderBlock(dir, block)
+}
+
+// onContinuation 处理 CONTINUATION 帧：拼接头块片段，END_HEADERS 时解码。
+func (c *h2Conn) onContinuation(dir *h2Dir, frame *h2Frame) error {
+	block := dir.block
+	if block == nil {
+		return errors.Newf("http2 CONTINUATION without preceding header block on stream %d", frame.streamID)
+	}
+	if block.frameStreamID != frame.streamID {
+		return errors.Newf(
+			"http2 CONTINUATION stream %d mismatches header block stream %d",
+			frame.streamID,
+			block.frameStreamID,
+		)
+	}
+	block.append(frame.payload)
+	if frame.flags&h2FlagEndHeaders == 0 {
+		return nil
+	}
+	return c.finishHeaderBlock(dir, block)
+}
+
+// onPriority 处理 PRIORITY 帧：只记录权重与独占位，不构建优先级树。
+func (c *h2Conn) onPriority(frame *h2Frame, c2s bool) error {
+	if frame.streamID == 0 {
+		return errors.New("http2 PRIORITY on stream 0")
+	}
+	priority, err := h2ParsePriority(frame.payload)
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	if stream := c.streams[frame.streamID]; stream != nil && !stream.finished {
+		stream.weight = priority.weight
+		stream.exclusive = priority.exclusive
+		stream.observeFrame(c2s, frame)
+		return nil
+	}
+	if _, refused := c.refused[frame.streamID]; !refused {
+		// 建流之前到达的优先级参数先缓存，建流时回填
+		c.priorities[frame.streamID] = *priority
+	}
+	return nil
+}
+
+// onRstStream 处理 RST_STREAM 帧：标记异常并收口该流（已有任一侧头块时产出）。
+func (c *h2Conn) onRstStream(frame *h2Frame, c2s bool) error {
+	if frame.streamID == 0 {
+		return errors.New("http2 RST_STREAM on stream 0")
+	}
+	errorCode, err := h2ParseRstStream(frame.payload)
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	stream := c.streams[frame.streamID]
+	if stream == nil || stream.finished {
+		return nil
+	}
+	stream.observeFrame(c2s, frame)
+	stream.rst = true
+	stream.rstErrorCode = errorCode
+	c.maybeFinish(stream)
+	return nil
+}
+
+// onSettings 处理 SETTINGS 帧：记录两侧参数摘要，并按对端声明调整反方向的帧长度与 HPACK 表上限。
+func (c *h2Conn) onSettings(frame *h2Frame, c2s bool) error {
+	if frame.flags&h2FlagAck != 0 {
+		if len(frame.payload) != 0 {
+			return errors.Newf("http2 SETTINGS ack with payload length %d", len(frame.payload))
+		}
+		return nil
+	}
+	summary, last, err := h2ParseSettings(frame.payload)
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	target := c.clientSettings
+	if !c2s {
+		target = c.serverSettings
+	}
+	for name, values := range summary {
+		target[name] = append(target[name], values...)
+	}
+	// SETTINGS 是发送方声明「我能接收的上限」，因此约束反方向（本端接收该方向数据）的解析参数
+	return errors.WithStack(c.dirs[h2DirIndex(!c2s)].h2ApplySettingsLimit(last))
+}
+
+// onPushPromise 处理 PUSH_PROMISE 帧：记录父流与被推送流，并解码被推送流的请求头块。
+func (c *h2Conn) onPushPromise(dir *h2Dir, frame *h2Frame, c2s bool) error {
+	if frame.streamID == 0 {
+		return errors.New("http2 PUSH_PROMISE on stream 0")
+	}
+	promisedID, fragment, err := h2PushPromiseFragment(frame.payload, frame.flags)
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	if promisedID == 0 {
+		return errors.New("http2 PUSH_PROMISE with promised stream 0")
+	}
+	if parent := c.streams[frame.streamID]; parent != nil && !parent.finished {
+		parent.observeFrame(c2s, frame)
+	}
+	if c.streams[promisedID] == nil {
+		c.createStream(promisedID, frame.streamID, true)
+	}
+	// 被推送流的请求头块由 CONTINUATION 补齐，但 CONTINUATION 帧本身的流标识是父流
+	block := &h2HeaderBlock{
+		streamID:       promisedID,
+		frameStreamID:  frame.streamID,
+		kind:           h2HeaderPushRequest,
+		parentStreamID: frame.streamID,
+	}
+	block.append(fragment)
+	if frame.flags&h2FlagEndHeaders == 0 {
+		dir.block = block
+		return nil
+	}
+	return c.finishHeaderBlock(dir, block)
+}
+
+// onPing 处理 PING 帧：只校验长度，不回送 ACK。
+func (c *h2Conn) onPing(frame *h2Frame) error {
+	if len(frame.payload) != 8 {
+		return errors.Newf("http2 PING payload length %d is not 8", len(frame.payload))
+	}
+	return nil
+}
+
+// onGoAway 处理 GOAWAY 帧：记录最后处理流标识与错误码。
+func (c *h2Conn) onGoAway(frame *h2Frame) error {
+	lastStreamID, errorCode, err := h2ParseGoAway(frame.payload)
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	c.goawayReceived = true
+	c.goawayLastStreamID = lastStreamID
+	c.goawayErrorCode = errorCode
+	return nil
+}
+
+// onWindowUpdate 处理 WINDOW_UPDATE 帧：只校验长度，流量控制不影响流成形。
+func (c *h2Conn) onWindowUpdate(frame *h2Frame) error {
+	if len(frame.payload) != 4 {
+		return errors.Newf("http2 WINDOW_UPDATE payload length %d is not 4", len(frame.payload))
+	}
+	return nil
+}
+
+// finishHeaderBlock 解码已拼接完整的头块并把结果落到流上。
+// 即使流已被拒绝或未知也照常解码：HPACK 动态表必须与发送端保持同步，结果直接丢弃。
+func (c *h2Conn) finishHeaderBlock(dir *h2Dir, block *h2HeaderBlock) error {
+	dir.block = nil
+	fields, err := h2DecodeHeaderBlock(dir, block)
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	stream := c.streams[block.streamID]
+	if stream == nil || stream.finished {
+		return nil
+	}
+	stream.headerBlockCount++
+	pseudo, headers := h2ExtractPseudo(fields)
+	switch block.kind {
+	case h2HeaderRequest:
+		stream.reqHeaderSeen = true
+		stream.reqHeaders = headers
+		stream.applyRequestPseudo(pseudo)
+	case h2HeaderRequestTrailer:
+		stream.reqTrailers = headers
+	case h2HeaderResponse:
+		stream.rspHeaderSeen = true
+		stream.rspHeaders = headers
+		stream.rspStatus = h2ParseStatus(pseudo[":status"])
+	case h2HeaderResponseTrailer:
+		stream.rspTrailers = headers
+	case h2HeaderPushRequest:
+		stream.reqHeaderSeen = true
+		stream.reqHeaders = headers
+		stream.applyRequestPseudo(pseudo)
+		if stream.parentID == 0 {
+			stream.parentID = block.parentStreamID
+		}
+	}
+	c.maybeFinish(stream)
+	return nil
+}
+
+// createStream 建流并登记到流表；并发未完成流超限时拒绝该流并返回 nil。
+// 被拒绝的流不进入流表、不产出任何载荷，后续帧按未知流忽略（头块仍解码以保持 HPACK 同步）；
+// 拒绝语义与 RST_STREAM(REFUSED_STREAM) 一致，仅作为解析侧的标记。
+func (c *h2Conn) createStream(id uint32, parentID uint32, isPush bool) *h2Stream {
+	if _, refused := c.refused[id]; refused {
+		return nil
+	}
+	if c.activeStreams >= c.limits.MaxConcurrentStreams {
+		c.refused[id] = h2ErrCodeRefusedStream
+		return nil
+	}
+	stream := &h2Stream{id: id, parentID: parentID, isPush: isPush}
+	if priority, ok := c.priorities[id]; ok {
+		stream.weight = priority.weight
+		stream.exclusive = priority.exclusive
+		delete(c.priorities, id)
+	}
+	c.streams[id] = stream
+	c.activeStreams++
+	return stream
+}
+
+// maybeFinish 在收口条件满足时把流放入待产出队列。
+// 收口条件：响应侧已 END_STREAM（正常完成）；或收到 RST_STREAM 且已有任一侧头块（异常终止）。
+// 只有请求侧结束、尚未等到响应的流保持未完成状态，等待后续帧（长连接持续多轮流）；
+// 这类流最终由空闲超时（flushIdle）或连接结束（Flush）按无响应收口。
+func (c *h2Conn) maybeFinish(stream *h2Stream) {
+	if stream.finished {
+		return
+	}
+	switch {
+	case stream.rspEndStream:
+	case stream.rst && (stream.reqHeaderSeen || stream.rspHeaderSeen):
+	default:
+		return
+	}
+	c.finalize(stream)
+}
+
+// finalize 把流标记为已收口并放入本次待产出队列，返回本次是否真正收口（幂等，重复调用不再产出）。
+// 正常收口与集中收口（空闲超时、连接结束、降级）共用该路径，保证计数与队列口径一致。
+func (c *h2Conn) finalize(stream *h2Stream) bool {
+	if stream.finished {
+		return false
+	}
+	stream.finished = true
+	if c.activeStreams > 0 {
+		c.activeStreams--
+	}
+	c.emitted = append(c.emitted, stream)
+	return true
+}
+
+// payloadOf 把已收口的流转换为中间载荷，供 Build 组装为落库模型。
+func (c *h2Conn) payloadOf(stream *h2Stream) *H2StreamPayload {
+	path, rawQuery := h2SplitPath(stream.path)
+	payload := &H2StreamPayload{
+		StreamID:           stream.id,
+		ParentStreamID:     stream.parentID,
+		IsPush:             stream.isPush,
+		Weight:             stream.weight,
+		Exclusive:          stream.exclusive,
+		ReqEndStream:       stream.reqEndStream,
+		RspEndStream:       stream.rspEndStream,
+		RstStreamReceived:  stream.rst,
+		RstErrorCode:       stream.rstErrorCode,
+		GoAwayReceived:     c.goawayReceived,
+		GoAwayLastStreamID: c.goawayLastStreamID,
+		GoAwayErrorCode:    c.goawayErrorCode,
+		Method:             stream.method,
+		Scheme:             stream.scheme,
+		Authority:          stream.authority,
+		Path:               path,
+		URL:                h2BuildURL(stream.scheme, stream.authority, path, rawQuery),
+		Queries:            h2BuildQueries(rawQuery),
+		FileExt:            h2FileExt(path),
+		ReqHeaders:         stream.reqHeaders,
+		ReqTrailers:        stream.reqTrailers,
+		RspHeaders:         stream.rspHeaders,
+		RspTrailers:        stream.rspTrailers,
+		RspStatusCode:      stream.rspStatus,
+		ReqBody:            stream.reqBody,
+		ReqBodyLength:      stream.reqBodyLength,
+		ReqBodySkipped:     stream.reqBodySkipped,
+		RspBody:            stream.rspBody,
+		RspBodyLength:      stream.rspBodyLength,
+		RspBodySkipped:     stream.rspBodySkipped,
+		FrameCount:         stream.reqFrameCount + stream.rspFrameCount,
+		DataFrameCount:     stream.dataFrameCount,
+		HeaderBlockCount:   stream.headerBlockCount,
+		ClientSettings:     h2CopySettings(c.clientSettings),
+		ServerSettings:     h2CopySettings(c.serverSettings),
+		ReqStart:           stream.reqStart,
+		ReqEnd:             stream.reqEnd,
+		RspStart:           stream.rspStart,
+		RspEnd:             stream.rspEnd,
+	}
+	payload.TimingValid = !payload.ReqStart.IsZero() &&
+		!payload.ReqEnd.IsZero() &&
+		!payload.RspStart.IsZero() &&
+		!payload.RspEnd.IsZero()
+	return payload
 }
 
 // observeClock 把连接内已观察到的最新帧时间推进到 max(now, 帧首/帧末捕获时间)。

@@ -107,7 +107,7 @@
 - [func InvokeRawDatabase\(i do.Injector\) \(\*database.DB, error\)](<#InvokeRawDatabase>)
 - [func InvokeRbac\(i do.Injector\) \(\*casbin.SyncedEnforcer, error\)](<#InvokeRbac>)
 - [func InvokeRbacSync\(i do.Injector\) \(\*rbac.Sync, error\)](<#InvokeRbacSync>)
-- [func InvokeReportEndpoint\(i do.Injector\) \(reports.Endpoint, error\)](<#InvokeReportEndpoint>)
+- [func InvokeReportEndpoint\(i do.Injector\) \(report.Endpoint, error\)](<#InvokeReportEndpoint>)
 - [func InvokeReporterGrpcClient\(i do.Injector\) \(\*grpc.Client, error\)](<#InvokeReporterGrpcClient>)
 - [func InvokeReporterGrpcServer\(i do.Injector\) \(\*grpc.Server, error\)](<#InvokeReporterGrpcServer>)
 - [func InvokeS3\(i do.Injector\) \(\*s3.S3Client, error\)](<#InvokeS3>)
@@ -152,7 +152,7 @@
 - [func MustInvokeRawDatabase\(i do.Injector\) \*database.DB](<#MustInvokeRawDatabase>)
 - [func MustInvokeRbac\(i do.Injector\) \*casbin.SyncedEnforcer](<#MustInvokeRbac>)
 - [func MustInvokeRbacSync\(i do.Injector\) \*rbac.Sync](<#MustInvokeRbacSync>)
-- [func MustInvokeReportEndpoint\(i do.Injector\) reports.Endpoint](<#MustInvokeReportEndpoint>)
+- [func MustInvokeReportEndpoint\(i do.Injector\) report.Endpoint](<#MustInvokeReportEndpoint>)
 - [func MustInvokeReporterGrpcClient\(i do.Injector\) \*grpc.Client](<#MustInvokeReporterGrpcClient>)
 - [func MustInvokeReporterGrpcServer\(i do.Injector\) \*grpc.Server](<#MustInvokeReporterGrpcServer>)
 - [func MustInvokeS3\(i do.Injector\) \*s3.S3Client](<#MustInvokeS3>)
@@ -1186,7 +1186,7 @@ InvokeRbacSync 从依赖注入容器获取 RBAC 策略同步器实例。
 ## func [InvokeReportEndpoint](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/report_endpoint.go#L35>)
 
 ```go
-func InvokeReportEndpoint(i do.Injector) (reports.Endpoint, error)
+func InvokeReportEndpoint(i do.Injector) (report.Endpoint, error)
 ```
 
 InvokeReportEndpoint 取得报告运行端点，错误在调用方处理。
@@ -1591,7 +1591,7 @@ MustInvokeRbacSync 从依赖注入容器获取 RBAC 策略同步器实例，失�
 ## func [MustInvokeReportEndpoint](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/report_endpoint.go#L40>)
 
 ```go
-func MustInvokeReportEndpoint(i do.Injector) reports.Endpoint
+func MustInvokeReportEndpoint(i do.Injector) report.Endpoint
 ```
 
 MustInvokeReportEndpoint panic 版本取得报告运行端点（启动期装配使用）。

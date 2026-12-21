@@ -76,3 +76,8 @@ type NetworkStack struct {
 	// PayloadEndOffset 该帧所在TCP包的载荷在所属方向字节流中的结束偏移（独占，字节）
 	PayloadEndOffset uint64 `gorm:"type:UInt64 CODEC(ZSTD(3))" json:"payloadEndOffset"`
 }
+
+// TableName 返回 NetworkStack 对应的数据库表名。
+func (m *NetworkStack) TableName() string {
+	return "network_stacks"
+}

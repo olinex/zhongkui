@@ -11,10 +11,11 @@ import (
 	"gorm.io/gorm/logger"
 
 	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
 	aimodel "zhongkuisec.com/zhongkui/internal/models/ai"
 )
 
-// newParamRelationTestDB 构造跨键参数校验用的 sqlite 内存库并迁移 agent_params 表。
+// newParamRelationTestDB 构造参数写入校验用的 sqlite 内存库并迁移 agent_params 表。
 func newParamRelationTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{Logger: logger.Discard})
@@ -27,17 +28,53 @@ func newParamRelationTestDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-// seedParamRelationRows 写入跨键校验涉及的四条参数：当前值与出厂值相同。
-func seedParamRelationRows(t *testing.T, db *gorm.DB) {
+// relationTestValues 是跨键校验涉及的参数取值，其余参数由 defaultLiteralOf 按类型给出合法值。
+func relationTestValues() map[string]string {
+	return map[string]string{
+		"retrieval.weightVector":        "0.6",
+		"retrieval.weightKeyword":       "0.4",
+		"retrieval.expandDocLimit":      "26000",
+		"agent.maxToolResultBytes":      "32768",
+		"chunking.sizeTokens":           "512",
+		"chunking.overlapTokens":        "64",
+		"chunking.minSizeTokens":        "256",
+		"chunking.semanticWindowTokens": "2048",
+	}
+}
+
+// seedParamRows 写入全部注册参数（与启动期强校验后的库内状态一致：当前值与出厂值相同），
+// 使写入前校验面对与生产一致的完整参数集。
+func seedParamRows(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	rows := []aimodel.AgentParam{
-		{Key: "retrieval.weightVector", Value: "0.6", DefaultValue: "0.6"},
-		{Key: "retrieval.weightKeyword", Value: "0.4", DefaultValue: "0.4"},
-		{Key: "agent.maxToolResultBytes", Value: "32768", DefaultValue: "32768"},
-		{Key: "retrieval.expandDocLimit", Value: "26000", DefaultValue: "26000"},
+	values := relationTestValues()
+	rows := make([]aimodel.AgentParam, 0, len(config.Specs))
+	for _, spec := range config.Specs {
+		value, ok := values[spec.Key]
+		if !ok {
+			value = defaultLiteralOf(spec)
+		}
+		rows = append(rows, aimodel.AgentParam{Key: spec.Key, Value: value, DefaultValue: value})
 	}
 	if err := db.Create(&rows).Error; err != nil {
 		t.Fatalf("seed agent_params error = %v", err)
+	}
+}
+
+// defaultLiteralOf 按参数类型给出一个合法的库内字面量：文本类给占位正文，封闭取值取清单
+// 首项，数值与布尔给零值（跨键关系涉及的键由 relationTestValues 显式覆盖）。
+func defaultLiteralOf(spec config.ParamSpec) string {
+	switch spec.Kind {
+	case config.ParamKindText:
+		return "test prompt"
+	case config.ParamKindString:
+		if len(spec.Options) > 0 {
+			return spec.Options[0]
+		}
+		return "value"
+	case config.ParamKindFloat:
+		return "1"
+	default:
+		return "0"
 	}
 }
 
@@ -70,18 +107,23 @@ func TestValidateParamRelations(t *testing.T) {
 		{
 			name:    "negative weight",
 			updates: []paramUpdate{{key: "retrieval.weightVector", value: "-0.5"}},
-			want:    "must be non-negative",
+			want:    `parameter "retrieval.weightVector" violates "gte=0"`,
 		},
 		{
 			name:    "tool result budget below expansion budget",
 			updates: []paramUpdate{{key: "agent.maxToolResultBytes", value: "1024"}},
-			want:    "must be at least retrieval.expandDocLimit",
+			want:    `parameter "agent.maxToolResultBytes" violates "gtefield=ExpandDocLimit"`,
+		},
+		{
+			name:    "chunk overlap not below the chunk size",
+			updates: []paramUpdate{{key: "chunking.overlapTokens", value: "512"}},
+			want:    `parameter "chunking.overlapTokens" violates "ltfield=SizeTokens"`,
 		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			db := newParamRelationTestDB(t)
-			seedParamRelationRows(t, db)
+			seedParamRows(t, db)
 			err := validateParamRelations(db, c.updates)
 			if c.want == "" {
 				if err != nil {

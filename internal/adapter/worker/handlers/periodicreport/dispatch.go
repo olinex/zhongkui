@@ -7,7 +7,7 @@ import (
 
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/adapter/worker/handlerdeps"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/reports/periodic"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/report"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/etl"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
@@ -24,7 +24,7 @@ const (
 // 报告计划，为待计算计划写入下次执行时间，为到期计划投递 periodic-report:plan:run 并推进下次执行时间。
 type DispatchHandler struct {
 	// store 报告领域存储（计划读写）。
-	store *periodic.Store
+	store *report.Store
 	// enq 任务投递客户端。
 	enq *pipeline.Client
 	// loc cron 表达式解析时区。
@@ -49,7 +49,7 @@ func NewDispatchHandler(d *handlerdeps.Deps) *DispatchHandler {
 	if err != nil {
 		panic(err)
 	}
-	store, err := periodic.NewStore(d.CoreDB)
+	store, err := report.NewStore(d.CoreDB)
 	if err != nil {
 		panic(err)
 	}
@@ -76,7 +76,7 @@ func (h *DispatchHandler) Do(ctx context.Context, _ etl.Task) error {
 	var scheduled, dispatched, advanced, missed int
 	for _, plan := range plans {
 		if plan.NextRunAt == nil {
-			next, err := periodic.NextTrigger(plan.CronSpec, nowTime, h.loc)
+			next, err := report.NextTrigger(plan.CronSpec, nowTime, h.loc)
 			if err != nil {
 				h.logger.Ctx(ctx).Warnf("periodic report dispatch: plan %d has invalid cron %q: %v", plan.ID, plan.CronSpec, err)
 				continue
@@ -89,12 +89,12 @@ func (h *DispatchHandler) Do(ctx context.Context, _ etl.Task) error {
 			continue
 		}
 		triggerAt := *plan.NextRunAt
-		future, err := periodic.NextTrigger(plan.CronSpec, nowTime, h.loc)
+		future, err := report.NextTrigger(plan.CronSpec, nowTime, h.loc)
 		if err != nil {
 			h.logger.Ctx(ctx).Warnf("periodic report dispatch: plan %d has invalid cron %q: %v", plan.ID, plan.CronSpec, err)
 			continue
 		}
-		if err := periodic.EnqueuePlanRun(ctx, h.enq, plan.ID, triggerAt); err != nil {
+		if err := report.EnqueuePlanRun(ctx, h.enq, plan.ID, triggerAt); err != nil {
 			// 投递失败不推进 next_run_at，下一分钟重试
 			h.logger.Ctx(ctx).Warnf("periodic report dispatch: enqueue plan %d at %s failed: %v", plan.ID, triggerAt.Format(time.RFC3339), err)
 			continue

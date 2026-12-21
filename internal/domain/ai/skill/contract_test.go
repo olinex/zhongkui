@@ -1,10 +1,8 @@
 package skill
 
 import (
-	// 标准库
 	"testing"
 
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/models"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
 )

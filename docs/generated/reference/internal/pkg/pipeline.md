@@ -83,7 +83,7 @@ var (
 ```
 
 <a name="ComputeCronTriggers"></a>
-## func [ComputeCronTriggers](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/sched_cron.go#L79>)
+## func [ComputeCronTriggers](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/sched_cron.go#L63>)
 
 ```go
 func ComputeCronTriggers(last, now time.Time, schedule cron.Schedule, p BacklogPolicy) ([]time.Time, time.Time)
@@ -172,7 +172,7 @@ func DeleteSchedulerTaskConfig(ctx context.Context, client *etcd.EtcdClient, tas
 DeleteSchedulerTaskConfig 从 etcd 删除指定任务的配置。
 
 <a name="DescribeConfig"></a>
-## func [DescribeConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/config.go#L210>)
+## func [DescribeConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/config.go#L227>)
 
 ```go
 func DescribeConfig() config.ConfigDescriptions
@@ -274,7 +274,7 @@ func SchedulerTaskConfigKey(taskType string) string
 SchedulerTaskConfigKey 返回任务配置在 etcd 中对应的键。 格式为 "\<SchedulerCfgEtcdPrefix\>\<taskType\>"，所有任务的配置都存储在此前缀下。
 
 <a name="BacklogPolicy"></a>
-## type [BacklogPolicy](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/sched_cron.go#L13-L20>)
+## type [BacklogPolicy](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/sched_cron.go#L12-L19>)
 
 BacklogPolicy 定时任务积压（历史）触发点的补投控制策略。 用于限制长时间停机或游标异常导致的积压 \(last, now\] 一次性生成海量触发点。
 
@@ -384,7 +384,7 @@ func (c *Client) EnqueueContext(ctx context.Context, task *asynq.Task, opts ...a
 EnqueueContext 在指定上下文中将任务添加到队列。
 
 <a name="Config"></a>
-## type [Config](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/config.go#L136-L174>)
+## type [Config](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/config.go#L153-L191>)
 
 Config 配置结构，定义了任务队列服务的完整配置参数。 该结构包含并发控制、队列管理、监控指标和调度器配置等各个方面。
 
@@ -431,7 +431,7 @@ type Config struct {
 ```
 
 <a name="ExtractConfig"></a>
-### func [ExtractConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/config.go#L218>)
+### func [ExtractConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/config.go#L235>)
 
 ```go
 func ExtractConfig(viper *viper.Viper, validate *validator.Validate) (*Config, error)
@@ -440,7 +440,7 @@ func ExtractConfig(viper *viper.Viper, validate *validator.Validate) (*Config, e
 ExtractConfig 从 Viper 配置中提取任务队列配置 以 Prefix（"pipeline"）为键前缀从 viper.Viper 实例中读取配置， 反序列化为 Config 结构体并应用 default 标签的默认值。 返回 \(\*Config, error\)：成功时返回已填充的配置指针，失败时返回错误。
 
 <a name="Config.ToAsynqConfig"></a>
-### func \(\*Config\) [ToAsynqConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/config.go#L191-L194>)
+### func \(\*Config\) [ToAsynqConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/config.go#L208-L211>)
 
 ```go
 func (c *Config) ToAsynqConfig(ctxFunc ContextFunc, logger *logging.Logger) asynq.Config
@@ -465,7 +465,7 @@ ToAsynqConfig 将任务队列配置转换为 asynq 原生配置。 此方法将 
 - 返回的配置包含了所有必要的队列管理、并发控制和监控设置
 
 <a name="ContextFunc"></a>
-## type [ContextFunc](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/config.go#L26>)
+## type [ContextFunc](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/config.go#L28>)
 
 ContextFunc 上下文函数类型，用于获取任务执行的上下文。 该函数在创建 asynq 配置时提供基础上下文，用于任务执行时的上下文传递。
 
@@ -489,7 +489,7 @@ type CursorTaskPayload struct {
 ```
 
 <a name="CustomConfig"></a>
-## type [CustomConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/config.go#L125-L132>)
+## type [CustomConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/config.go#L142-L149>)
 
 CustomConfig 自定义配置结构，定义任务和处理器配置映射。
 
@@ -692,7 +692,7 @@ type RawConfig = asynq.Config
 ```
 
 <a name="SchedulerConfig"></a>
-## type [SchedulerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/config.go#L96-L122>)
+## type [SchedulerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/config.go#L113-L139>)
 
 SchedulerConfig 调度器配置结构，定义了定时任务调度器的全局设置。 该结构包含多个定时任务的配置映射以及调度器的运行参数。
 
@@ -727,7 +727,7 @@ type SchedulerConfig struct {
 ```
 
 <a name="SchedulerTaskConfig"></a>
-## type [SchedulerTaskConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/config.go#L30-L92>)
+## type [SchedulerTaskConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/config.go#L32-L94>)
 
 SchedulerTaskConfig 定时任务配置结构，定义了单个定时任务的详细参数。 该结构用于配置通过 cron 表达式调度的周期性任务，包括执行时间、队列、重试策略等。
 
@@ -798,7 +798,7 @@ type SchedulerTaskConfig struct {
 ```
 
 <a name="SchedulerTaskConfig.ValidateSchedule"></a>
-### func \(SchedulerTaskConfig\) [ValidateSchedule](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/sched_cron.go#L33>)
+### func \(SchedulerTaskConfig\) [ValidateSchedule](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/pipeline/config.go#L98>)
 
 ```go
 func (c SchedulerTaskConfig) ValidateSchedule() error

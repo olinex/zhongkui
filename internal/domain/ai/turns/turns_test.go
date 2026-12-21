@@ -9,8 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"zhongkuisec.com/zhongkui/internal/domain/ai/aitest"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/assistant"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/session"
 	"zhongkuisec.com/zhongkui/internal/models"
@@ -18,6 +16,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
+	"zhongkuisec.com/zhongkui/internal/tooling/aitest"
 )
 
 // testUserUnionID 是测试使用的会话属主用户 UnionID（newTestStore 以此创建会话）。
@@ -32,21 +31,21 @@ func TestMain(m *testing.M) {
 }
 
 // eventItem 构造一条带游标的事件条目。
-func eventItem(seq int) StreamItem {
-	event := assistant.Event{
-		V:         assistant.Version,
+func eventItem(seq int) *Event {
+	event := Event{
+		V:         Version,
 		Seq:       seq,
-		Type:      assistant.EventTypeBlockDelta,
+		Type:      EventTypeBlockDelta,
 		SessionID: 1,
 		RunID:     "run-test",
-		Payload:   assistant.BlockDeltaPayload{BlockSeq: 1, Kind: assistant.BlockKindContent, Text: strings.Repeat("x", 1)},
+		Payload:   BlockDeltaPayload{BlockSeq: 1, Kind: BlockKindContent, Text: strings.Repeat("x", 1)},
 	}
-	return StreamItem{Event: &event}
+	return &event
 }
 
-func hasSeq(items []StreamItem, want int) bool {
+func hasSeq(items []*Event, want int) bool {
 	for _, item := range items {
-		if item.Event != nil && item.Event.Seq == want {
+		if item != nil && item.Seq == want {
 			return true
 		}
 	}
@@ -73,7 +72,7 @@ func TestTurnStreamReplaySubscribeAndClose(t *testing.T) {
 	stream.Append(eventItem(4))
 	select {
 	case item := <-live:
-		if item.Event == nil || item.Event.Seq != 4 {
+		if item == nil || item.Seq != 4 {
 			t.Fatalf("live item = %#v", item)
 		}
 	default:
@@ -84,7 +83,7 @@ func TestTurnStreamReplaySubscribeAndClose(t *testing.T) {
 	stream.Close()
 	select {
 	case item := <-live:
-		if item.Event == nil || item.Event.Seq != 5 {
+		if item == nil || item.Seq != 5 {
 			t.Fatalf("close item = %#v", item)
 		}
 	default:
@@ -359,7 +358,7 @@ func TestManagerChatValidations(t *testing.T) {
 
 	if _, err := manager.Chat(context.Background(), ChatInput{
 		SessionID: sess.ID, UserUnionID: testOtherUserUnionID, TenantName: sess.TenantName, Query: "hi",
-	}); !errors.Is(err, session.ErrSessionNotFound) {
+	}); !errors.Is(err, contract.ErrSessionNotFound) {
 		t.Fatalf("wrong owner error = %v", err)
 	}
 

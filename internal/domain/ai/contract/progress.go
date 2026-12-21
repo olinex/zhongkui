@@ -1,3 +1,4 @@
+// 本文件声明 embedding 用量累计、同步进度上报的动作标识、进度条目与上报接口。
 package contract
 
 // EmbedUsage 是一次或多次 embedding 调用的 token 用量累计：由能力增强后的向量化链路

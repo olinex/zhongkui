@@ -109,6 +109,11 @@ type Capturer struct {
 	Version string `gorm:"type:VARCHAR(32)"`
 }
 
+// TableName 返回 Capturer 对应的数据库表名。
+func (m *Capturer) TableName() string {
+	return "capturers"
+}
+
 // CreateWithConfig 创建采集器记录并存储其配置到 etcd
 // 顺序为「先落库、后写 etcd」：etcd 配置只有在采集器记录存在时才有意义，因此写 etcd 失败时
 // 删除刚创建的记录作为补偿，避免留下“库内无采集器、etcd 却有孤儿配置”的不一致状态。

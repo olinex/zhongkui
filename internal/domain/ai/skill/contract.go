@@ -1,7 +1,7 @@
+// 本文件声明技能输入字段的校验视图与校验入口，类型取值限定在约定枚举内。
 package skill
 
 import (
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/models"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"

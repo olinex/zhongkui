@@ -186,6 +186,10 @@ const chunkMetaTextOf = (chunk: KnowledgeDocumentChunk): string =>
   `${i18n.global.t("page.aiKnowledge.chunkCharsValue", { count: chunk.chars })} · ` +
   i18n.global.t("page.aiKnowledge.chunkLinesValue", { count: chunk.lines });
 
+// chunkTokensTextOf 切片预算的展示值：预算按 token 计（与逐块字符数口径不同），显式带单位
+const chunkTokensTextOf = (tokens: number): string =>
+  i18n.global.t("page.aiKnowledge.chunkTokensValue", { count: tokens });
+
 // indexedAtText 索引时间为 Go 零值（尚未索引）时回退空白占位，避免展示公元 1 年
 const indexedAtText = (value: string): string => {
   const dt = DateTime.fromISO(value);
@@ -246,8 +250,26 @@ const summaryFields = computed<SummaryField[]>(() => {
       label: label("chunkStatAtomic"),
       display: String(summary.atomicChunkCount),
     },
-    { key: "chunkSize", label: label("chunkSize"), display: String(summary.chunkSize) },
-    { key: "chunkOverlap", label: label("chunkOverlap"), display: String(summary.chunkOverlap) },
+    {
+      key: "chunkSize",
+      label: label("chunkSize"),
+      display: chunkTokensTextOf(summary.chunkSize),
+    },
+    {
+      key: "chunkOverlap",
+      label: label("chunkOverlap"),
+      display: chunkTokensTextOf(summary.chunkOverlap),
+    },
+    {
+      key: "chunkMinSize",
+      label: label("chunkMinSize"),
+      display: chunkTokensTextOf(summary.chunkMinSize),
+    },
+    {
+      key: "chunkMode",
+      label: label("chunkMode"),
+      display: summary.chunkMode || blankText.value,
+    },
     {
       key: "embeddingModel",
       label: label("chunkEmbeddingModel"),

@@ -24,65 +24,6 @@ type nodeRecordBuilder[T any] func(node *Node, sequence uint32) *T
 // metaRecordBuilder 把生成的 API 元信息转换为指定存储模型。
 type metaRecordBuilder[T any] func(meta *api.HttpApiMeta) *T
 
-// DumpApiMeta 将 API 树中所有 API 元信息批量导出到历史批次表 http_api_meta。
-// 该表仍位于 ClickHouse raw 库，按 batch 分区并在 24 小时后过期。
-//
-// 参数：
-//   - ctx: 上下文，用于控制导出过程的取消与超时
-//   - db: 目标数据库连接（raw 库）
-//   - batchSize: 每批写入的数据条数
-//
-// 返回值：
-//   - total: 成功导出的元信息总条数
-//   - err: 遍历或写入过程中遇到的任何错误
-func (t *Tree) DumpApiMeta(ctx context.Context, db *database.DB, batchSize int) (total uint32, err error) {
-	table := (&api.HttpApiMeta{}).TableName()
-	return dumpMetas(t, ctx, db, table, batchSize, func(meta *api.HttpApiMeta) *api.HttpApiMeta {
-		return meta
-	})
-}
-
-// DumpApiNode 将 API 树中所有节点批量导出到历史批次表 http_api_nodes。
-// 该表仍位于 ClickHouse raw 库，批次号、父节点标识与序号都会随节点一并持久化，
-// 供按批次追溯与审计；重建树只读取 head 快照表。
-//
-// 参数：
-//   - ctx: 上下文，用于控制导出过程的取消与超时
-//   - db: 目标数据库连接（raw 库）
-//   - batchSize: 每批写入的数据条数
-//
-// 返回值：
-//   - total: 成功导出的节点总条数
-//   - err: 遍历或写入过程中遇到的任何错误
-func (t *Tree) DumpApiNode(ctx context.Context, db *database.DB, batchSize int) (total uint32, err error) {
-	table := (&api.HttpApiNode{}).TableName()
-	return dumpNodes(t, ctx, db, table, batchSize, func(node *Node, sequence uint32) *api.HttpApiNode {
-		return &api.HttpApiNode{
-			Batch:                        t.Batch(),
-			ID:                           node.ID,
-			Parent:                       parentID(node),
-			Sequence:                     sequence,
-			NType:                        node.NType,
-			VType:                        node.VType,
-			Key:                          node.Key,
-			Depth:                        node.Depth,
-			Hits:                         node.Hits,
-			Variants:                     string(node.Variants.ToBytes()),
-			CreateTime:                   node.CreateTime,
-			LastHitTime:                  node.LastHitTime,
-			ChildsPopularityN:            node.ChildsPopularity.N.String(),
-			ChildsPopularityLineSum:      node.ChildsPopularity.LineSum.String(),
-			ChildsPopularitySquareSum:    node.ChildsPopularity.SquareSum.String(),
-			ChildsDispersionN:            node.ChildsDispersion.N.String(),
-			ChildsDispersionLineSum:      node.ChildsDispersion.LineSum.String(),
-			ChildsDispersionSquareSum:    node.ChildsDispersion.SquareSum.String(),
-			ChildsConcentrationN:         node.ChildsConcentration.N.String(),
-			ChildsConcentrationLineSum:   node.ChildsConcentration.LineSum.String(),
-			ChildsConcentrationSquareSum: node.ChildsConcentration.SquareSum.String(),
-		}
-	})
-}
-
 // parentID 返回节点的父节点标识；根节点没有父节点，使用全零 UUID 表达。
 func parentID(node *Node) serializer.HexUUID {
 	if node.Parent != nil {
@@ -287,17 +228,17 @@ func nodeMetaFromRow(data *api.HttpApiNodeHead) (NodeMeta, error) {
 		Depth:    data.Depth,
 		Hits:     data.Hits,
 		Variants: bitmap.FromBytes(data.Variants),
-		ChildsPopularity: &ml.BrichClusterFeature{
+		ChildsPopularity: &ml.BirchClusterFeature{
 			N:         childsPopularityN,
 			LineSum:   childsPopularityLS,
 			SquareSum: childsPopularitySS,
 		},
-		ChildsDispersion: &ml.BrichClusterFeature{
+		ChildsDispersion: &ml.BirchClusterFeature{
 			N:         childsDispersionN,
 			LineSum:   childsDispersionLS,
 			SquareSum: childsDispersionSS,
 		},
-		ChildsConcentration: &ml.BrichClusterFeature{
+		ChildsConcentration: &ml.BirchClusterFeature{
 			N:         childsConcentrationN,
 			LineSum:   childsConcentrationLS,
 			SquareSum: childsConcentrationSS,

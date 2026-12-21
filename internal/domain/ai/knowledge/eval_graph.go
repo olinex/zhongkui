@@ -1,17 +1,14 @@
 package knowledge
 
 import (
-	// 标准库
 	"context"
 	"sync"
 
-	// 第三方
 	"github.com/cloudwego/eino/compose"
 
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/port"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/llmaccess"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
@@ -48,9 +45,9 @@ type evalInput struct {
 	// params 行为参数解析器（提示词、片段截断长度）
 	params *config.Params
 	// chat 评估使用的对话客户端（flash 档位）
-	chat port.ChatGenerator
+	chat llmaccess.ChatGenerator
 	// embed 向量化客户端（答案相关度）
-	embed port.Embedder
+	embed llmaccess.Embedder
 	// query 检索查询
 	query string
 	// results 检索命中的分块

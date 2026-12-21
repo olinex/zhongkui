@@ -6,22 +6,46 @@
 
 - [func FindPhysicalEthernetNics\(\) \[\]string](<#FindPhysicalEthernetNics>)
 - [func FindXdpCapableNics\(n int\) \[\]string](<#FindXdpCapableNics>)
+- [func FormatRate\(rate float64\) string](<#FormatRate>)
 - [func GenerateFallbackPcap\(outputPath string, numPackets int\) error](<#GenerateFallbackPcap>)
+- [func IsSkip\(err error\) \(string, bool\)](<#IsSkip>)
 - [func LoopbackName\(\) string](<#LoopbackName>)
 - [func OpenInterface\(name string\) \(\*pcap.Handle, error\)](<#OpenInterface>)
 - [func OpenLoopback\(\) \(\*pcap.Handle, error\)](<#OpenLoopback>)
+- [func Prepare\(ctx context.Context, dataDir string, progress PrepareProgress\) error](<#Prepare>)
 - [func PrintResultsTable\(\)](<#PrintResultsTable>)
 - [func ProbeAFXdpSupport\(ifaceName string\) bool](<#ProbeAFXdpSupport>)
 - [func SetupVethPair\(\) \(capIface, sendIface string, cleanup func\(\), err error\)](<#SetupVethPair>)
+- [func WriteReport\(path string, report Report\) error](<#WriteReport>)
 - [type CaptureMetrics](<#CaptureMetrics>)
   - [func \(m \*CaptureMetrics\) Compute\(\)](<#CaptureMetrics.Compute>)
   - [func \(m \*CaptureMetrics\) ReportToBenchmark\(b \*testing.B\)](<#CaptureMetrics.ReportToBenchmark>)
+- [type CaptureMode](<#CaptureMode>)
+  - [func ParseCaptureMode\(raw string\) \(CaptureMode, error\)](<#ParseCaptureMode>)
+- [type Case](<#Case>)
+  - [func \(c Case\) Name\(\) string](<#Case.Name>)
+- [type FlowLevel](<#FlowLevel>)
+  - [func FlowLevels\(\) \[\]FlowLevel](<#FlowLevels>)
+  - [func ParseFlowLevel\(raw string\) \(FlowLevel, error\)](<#ParseFlowLevel>)
+  - [func \(l FlowLevel\) String\(\) string](<#FlowLevel.String>)
+- [type Outcome](<#Outcome>)
+  - [func Run\(ctx context.Context, c Case\) \(Outcome, error\)](<#Run>)
 - [type PcapPacket](<#PcapPacket>)
+  - [func LoadFlowPackets\(level FlowLevel, dataDir string\) \(\[\]PcapPacket, error\)](<#LoadFlowPackets>)
   - [func LoadPcap\(path string\) \(\[\]PcapPacket, error\)](<#LoadPcap>)
   - [func LoadPcapFromBytes\(data \[\]byte\) \(\[\]PcapPacket, error\)](<#LoadPcapFromBytes>)
+- [type PrepareProgress](<#PrepareProgress>)
+- [type ReplayMode](<#ReplayMode>)
 - [type ReplayResult](<#ReplayResult>)
   - [func ReplayToLoopback\(handle \*pcap.Handle, packets \[\]PcapPacket, topspeed bool\) \(\*ReplayResult, error\)](<#ReplayToLoopback>)
   - [func SlowReplayToLoopback\(handle \*pcap.Handle, packets \[\]PcapPacket, interval time.Duration\) \(\*ReplayResult, error\)](<#SlowReplayToLoopback>)
+- [type Report](<#Report>)
+- [type RunStatus](<#RunStatus>)
+- [type SkipError](<#SkipError>)
+  - [func \(e \*SkipError\) Error\(\) string](<#SkipError.Error>)
+- [type WireKind](<#WireKind>)
+  - [func AvailableWires\(\) \[\]WireKind](<#AvailableWires>)
+  - [func ParseWire\(raw string\) \(WireKind, error\)](<#ParseWire>)
 
 
 <a name="FindPhysicalEthernetNics"></a>
@@ -42,6 +66,15 @@ func FindXdpCapableNics(n int) []string
 
 FindXdpCapableNics 返回最多 n 个支持 AF\_XDP 的物理有线网卡。 先找出物理网卡，再逐个探测 AF\_XDP 支持。
 
+<a name="FormatRate"></a>
+## func [FormatRate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/metrics.go#L103>)
+
+```go
+func FormatRate(rate float64) string
+```
+
+FormatRate 把 PPS / BPS 等速率格式化为带单位的可读文本（M / K / 原值）。
+
 <a name="GenerateFallbackPcap"></a>
 ## func [GenerateFallbackPcap](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/packgen.go#L15>)
 
@@ -50,6 +83,15 @@ func GenerateFallbackPcap(outputPath string, numPackets int) error
 ```
 
 GenerateFallbackPcap 生成包含指定数量 TCP 数据包的兜底 pcap 文件。
+
+<a name="IsSkip"></a>
+## func [IsSkip](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L265>)
+
+```go
+func IsSkip(err error) (string, bool)
+```
+
+IsSkip 判定错误是否为 SkipError，并返回跳过原因。
 
 <a name="LoopbackName"></a>
 ## func [LoopbackName](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/replay.go#L70>)
@@ -78,6 +120,15 @@ func OpenLoopback() (*pcap.Handle, error)
 
 OpenLoopback 在环回网卡上打开用于发包的 pcap handle。
 
+<a name="Prepare"></a>
+## func [Prepare](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/prepare.go#L36>)
+
+```go
+func Prepare(ctx context.Context, dataDir string, progress PrepareProgress) error
+```
+
+Prepare 准备基准流量：缺失的采样 pcap 从 tcpreplay 公开地址下载，缺失的 fallback.pcap 由 GenerateFallbackPcap 生成；已存在的文件跳过。任一失败立即返回错误。
+
 <a name="PrintResultsTable"></a>
 ## func [PrintResultsTable](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/metrics.go#L65>)
 
@@ -105,6 +156,15 @@ func SetupVethPair() (capIface, sendIface string, cleanup func(), err error)
 
 SetupVethPair 创建 veth pair 用于 XDP 基线测试。 返回捕获端网卡名、发包端网卡名、清理函数和错误。 调用者应在测试结束时执行 cleanup 函数。
 
+<a name="WriteReport"></a>
+## func [WriteReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/report.go#L24>)
+
+```go
+func WriteReport(path string, report Report) error
+```
+
+WriteReport 把报告写入 path（缩进 JSON）；父目录不存在或写入失败时返回错误。
+
 <a name="CaptureMetrics"></a>
 ## type [CaptureMetrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/metrics.go#L15-L34>)
 
@@ -113,23 +173,23 @@ CaptureMetrics 单次抓包基准测试的性能指标集合。
 ```go
 type CaptureMetrics struct {
     // Name 基准用例名称。
-    Name string
+    Name string `json:"name"`
     // SentCount 发送的数据包数量。
-    SentCount int
+    SentCount int `json:"sentCount"`
     // CapturedCount 实际捕获到的数据包数量。
-    CapturedCount int
+    CapturedCount int `json:"capturedCount"`
     // TotalBytes 捕获到的总字节数。
-    TotalBytes int64
-    // Duration 本次抓包持续时间。
-    Duration time.Duration
+    TotalBytes int64 `json:"totalBytes"`
+    // Duration 本次抓包持续时间（JSON 报告使用毫秒字段 DurationMs）。
+    Duration time.Duration `json:"-"`
     // PPS 每秒包数（packets per second）。
-    PPS float64
+    PPS float64 `json:"pps"`
     // BPS 每秒字节数（bytes per second）。
-    BPS float64
+    BPS float64 `json:"bps"`
     // LostCount 丢失的数据包数量。
-    LostCount int
+    LostCount int `json:"lostCount"`
     // LossRate 丢包率（百分比）。
-    LossRate float64
+    LossRate float64 `json:"lossRate"`
 }
 ```
 
@@ -151,6 +211,157 @@ func (m *CaptureMetrics) ReportToBenchmark(b *testing.B)
 
 ReportToBenchmark 将指标上报给基准测试框架并追加到全局结果集。
 
+<a name="CaptureMode"></a>
+## type [CaptureMode](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L124>)
+
+CaptureMode 是抓取侧口径：copy 保留完整包内容，raw 只计数。
+
+```go
+type CaptureMode string
+```
+
+<a name="CaptureCopy"></a>抓取侧口径取值。
+
+```go
+const (
+    // CaptureCopy 拷贝包内容（常规基线）。
+    CaptureCopy CaptureMode = "copy"
+    // CaptureRaw 只计数不拷贝（裸抓包吞吐上限）。
+    CaptureRaw CaptureMode = "raw"
+)
+```
+
+<a name="ParseCaptureMode"></a>
+### func [ParseCaptureMode](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L135>)
+
+```go
+func ParseCaptureMode(raw string) (CaptureMode, error)
+```
+
+ParseCaptureMode 解析抓取侧口径（copy / raw）。
+
+<a name="Case"></a>
+## type [Case](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L168-L189>)
+
+Case 是单个抓包基准用例。
+
+```go
+type Case struct {
+    // Wire 抓包实现
+    Wire WireKind
+    // Level 流量档位
+    Level FlowLevel
+    // Mode 抓取侧口径
+    Mode CaptureMode
+    // Replay 发包口径
+    Replay ReplayMode
+    // Interval 慢速回放的包间隔（仅 ReplaySlow 生效）
+    Interval time.Duration
+    // NicCap xdp-native 的抓包网卡（为空时自动探测）
+    NicCap string
+    // NicSend xdp-native 的发包网卡（为空时自动探测）
+    NicSend string
+    // DataDir pcap 数据目录
+    DataDir string
+    // OnReplayStart 在预热与 GC 完成后、正式回放前调用（供测试框架重置计时器），可空
+    OnReplayStart func()
+    // OnReplayEnd 在回放与排空完成后调用（供测试框架停止计时器），可空
+    OnReplayEnd func()
+}
+```
+
+<a name="Case.Name"></a>
+### func \(Case\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L217>)
+
+```go
+func (c Case) Name() string
+```
+
+Name 返回用例名称：raw\-\<wire\>\[\-slow\]\-\<档位\>，与历史基准结果表保持一致。
+
+<a name="FlowLevel"></a>
+## type [FlowLevel](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L37>)
+
+FlowLevel 是流量档位，控制基准测试加载的 pcap 数据量。
+
+```go
+type FlowLevel int
+```
+
+<a name="LevelSmoke"></a>流量档位取值。
+
+```go
+const (
+    // LevelSmoke 冒烟档位，加载最小数据集。
+    LevelSmoke FlowLevel = iota
+    // LevelSmallFlows 小流量档位。
+    LevelSmallFlows
+    // LevelBigFlows 大流量档位。
+    LevelBigFlows
+)
+```
+
+<a name="FlowLevels"></a>
+### func [FlowLevels](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L82>)
+
+```go
+func FlowLevels() []FlowLevel
+```
+
+FlowLevels 返回全部流量档位（声明顺序）。
+
+<a name="ParseFlowLevel"></a>
+### func [ParseFlowLevel](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L68>)
+
+```go
+func ParseFlowLevel(raw string) (FlowLevel, error)
+```
+
+ParseFlowLevel 把命令行字符串解析为流量档位：smoke / small / big（兼容 smallflows / bigflows 别名）。
+
+<a name="FlowLevel.String"></a>
+### func \(FlowLevel\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L53>)
+
+```go
+func (l FlowLevel) String() string
+```
+
+String 返回档位名称（smoke / small / big）。
+
+<a name="Outcome"></a>
+## type [Outcome](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L230-L246>)
+
+Outcome 是单个用例的执行结果。
+
+```go
+type Outcome struct {
+    CaptureMetrics
+    // Wire 抓包实现
+    Wire string `json:"wire"`
+    // Level 流量档位
+    Level string `json:"level"`
+    // Mode 抓取侧口径
+    Mode string `json:"mode"`
+    // Replay 发包口径
+    Replay string `json:"replay"`
+    // Status 执行状态（ok / skipped）
+    Status RunStatus `json:"status"`
+    // SkipReason 跳过原因（Status 为 skipped 时非空）
+    SkipReason string `json:"skipReason,omitempty"`
+    // DurationMs 本次抓包持续时间的毫秒值（JSON 报告口径）
+    DurationMs int64 `json:"durationMs"`
+}
+```
+
+<a name="Run"></a>
+### func [Run](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L337>)
+
+```go
+func Run(ctx context.Context, c Case) (Outcome, error)
+```
+
+Run 执行单个抓包基准用例：环境不支持时返回 StatusSkipped 与 nil error，真实故障返回 error。
+
 <a name="PcapPacket"></a>
 ## type [PcapPacket](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/replay.go#L14-L19>)
 
@@ -164,6 +375,15 @@ type PcapPacket struct {
     Timestamp time.Time
 }
 ```
+
+<a name="LoadFlowPackets"></a>
+### func [LoadFlowPackets](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L275>)
+
+```go
+func LoadFlowPackets(level FlowLevel, dataDir string) ([]PcapPacket, error)
+```
+
+LoadFlowPackets 按档位加载 pcap 数据包：smoke 优先 fallback.pcap、缺失时回退内嵌 test.pcap；small / big 缺失返回 SkipError，提示先准备数据。
 
 <a name="LoadPcap"></a>
 ### func [LoadPcap](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/replay.go#L22>)
@@ -182,6 +402,35 @@ func LoadPcapFromBytes(data []byte) ([]PcapPacket, error)
 ```
 
 LoadPcapFromBytes 从内存字节读取全部 pcap 数据包。
+
+<a name="PrepareProgress"></a>
+## type [PrepareProgress](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/prepare.go#L32>)
+
+PrepareProgress 是准备进度回调：file 为文件名，done / total 为字节数（total 未知时为 0）。
+
+```go
+type PrepareProgress func(file string, done, total int64)
+```
+
+<a name="ReplayMode"></a>
+## type [ReplayMode](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L146>)
+
+ReplayMode 是发包口径：top\-speed 全速回放，slow 按固定间隔慢速回放。
+
+```go
+type ReplayMode string
+```
+
+<a name="ReplayTopSpeed"></a>发包口径取值。
+
+```go
+const (
+    // ReplayTopSpeed 全速回放。
+    ReplayTopSpeed ReplayMode = "top-speed"
+    // ReplaySlow 按固定间隔慢速回放。
+    ReplaySlow ReplayMode = "slow"
+)
+```
 
 <a name="ReplayResult"></a>
 ## type [ReplayResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/replay.go#L86-L97>)
@@ -220,3 +469,102 @@ func SlowReplayToLoopback(handle *pcap.Handle, packets []PcapPacket, interval ti
 ```
 
 SlowReplayToLoopback 按固定间隔将数据包慢速回放到环回网卡。
+
+<a name="Report"></a>
+## type [Report](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/report.go#L16-L21>)
+
+Report 是一次抓包基准运行的完整报告。
+
+```go
+type Report struct {
+    // Platform 运行平台（runtime.GOOS）
+    Platform string `json:"platform"`
+    // Outcomes 按执行顺序的用例结果
+    Outcomes []Outcome `json:"outcomes"`
+}
+```
+
+<a name="RunStatus"></a>
+## type [RunStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L157>)
+
+RunStatus 是用例执行状态。
+
+```go
+type RunStatus string
+```
+
+<a name="StatusOK"></a>用例执行状态取值。
+
+```go
+const (
+    // StatusOK 用例完成并产出指标。
+    StatusOK RunStatus = "ok"
+    // StatusSkipped 环境不支持或前置条件缺失，未产出指标。
+    StatusSkipped RunStatus = "skipped"
+)
+```
+
+<a name="SkipError"></a>
+## type [SkipError](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L249-L252>)
+
+SkipError 表示环境不支持或前置条件缺失，调用方应跳过该用例而非失败。
+
+```go
+type SkipError struct {
+    // Reason 跳过原因
+    Reason string
+}
+```
+
+<a name="SkipError.Error"></a>
+### func \(\*SkipError\) [Error](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L255>)
+
+```go
+func (e *SkipError) Error() string
+```
+
+Error 实现 error。
+
+<a name="WireKind"></a>
+## type [WireKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L93>)
+
+WireKind 是抓包实现标识。
+
+```go
+type WireKind string
+```
+
+<a name="WireLibpcap"></a>抓包实现取值：libpcap 与 platform 全平台可用；afpacket / xdp / xdp\-native 仅 Linux。
+
+```go
+const (
+    // WireLibpcap 直接使用 libpcap 抓包。
+    WireLibpcap WireKind = "libpcap"
+    // WirePlatform 经 wire.NewWire 按平台自动选路。
+    WirePlatform WireKind = "platform"
+    // WireAfpacket Linux AF_PACKET 抓包。
+    WireAfpacket WireKind = "afpacket"
+    // WireXdp 基于 veth 网卡对的 AF_XDP 抓包。
+    WireXdp WireKind = "xdp"
+    // WireXdpNative 基于两张互联物理网卡的 AF_XDP 抓包。
+    WireXdpNative WireKind = "xdp-native"
+)
+```
+
+<a name="AvailableWires"></a>
+### func [AvailableWires](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L88>)
+
+```go
+func AvailableWires() []WireKind
+```
+
+AvailableWires 返回当前平台可运行的抓包实现列表（平台实现见 runner\_linux.go / runner\_other.go）。
+
+<a name="ParseWire"></a>
+### func [ParseWire](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L113>)
+
+```go
+func ParseWire(raw string) (WireKind, error)
+```
+
+ParseWire 解析抓包实现标识；"all" 由调用方展开为 AvailableWires。

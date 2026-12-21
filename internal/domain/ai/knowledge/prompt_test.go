@@ -1,12 +1,10 @@
 package knowledge
 
 import (
-	// 标准库
 	"context"
 	"strings"
 	"testing"
 
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
 )
 

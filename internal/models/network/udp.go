@@ -65,6 +65,11 @@ type PacketIPv4UDP struct {
 	Payload *serializer.Crypto `gorm:"type:String CODEC(ZSTD(3));serializer:crypto" json:"payload" crypto:"mode=\"aes-gcm\",offset=65045,length=32"`
 }
 
+// TableName 返回 PacketIPv4UDP 对应的数据库表名。
+func (m *PacketIPv4UDP) TableName() string {
+	return "packet_ipv4_udps"
+}
+
 // StreamID 返回TCP流ID
 // 通过 hash/maphash 对源IP、目的IP、源端口、目的端口计算64-bit哈希，生成唯一的流标识符
 // 流ID用于识别属于同一TCP连接的所有数据包
@@ -90,6 +95,11 @@ type PacketIPv6UDP struct {
 	UDPStreamID string `gorm:"column:udp_stream_id;type:FixedString(16) CODEC(ZSTD(3))" json:"udpStreamID"`
 	// Payload UDP 载荷，加密存储
 	Payload *serializer.Crypto `gorm:"type:String CODEC(ZSTD(3));serializer:crypto" json:"payload" crypto:"mode=\"aes-gcm\",offset=40914,length=32"`
+}
+
+// TableName 返回 PacketIPv6UDP 对应的数据库表名。
+func (m *PacketIPv6UDP) TableName() string {
+	return "packet_ipv6_udps"
 }
 
 // StreamID 返回TCP流ID

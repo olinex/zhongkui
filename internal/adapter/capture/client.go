@@ -23,10 +23,10 @@
 //   - client.go：CaptureClient 是采集侧的总协调者。Run 用 errgroupx 并发跑三条长期任务——
 //     watch（配置变更流）、feedback（状态反馈流）、upload（上传循环），并可选打印统计。
 //     它还负责创建 wire、按 S3 排除规则拼接 BPF 表达式（buildBpfExpr）以及失败重试（runWithRetry）。
-//   - capture.go：capturer 把一次抓包拆成 dump 与 upload 两个阶段，同样用 errgroupx 串联。
-//   - dump.go：dumpOne 用 pcapgo 写出数据包，并经 combine 的 Zstd+AES-GCM 流式管道边压缩边加密，
-//     按包数/字节数分片，产出 .zkcn 文件；dump 循环持续向 upload 阶段发送分片通知。
-//   - upload.go：uploadOne 把分片经 s3.FPutObject 上传，启用 Content-MD5 使对象 ETag 即数据 MD5，
+//   - capture.go：capturer 把一次抓包拆成 dump 与 upload 两个阶段，同样用 errgroupx 串联；
+//     dumpOne 用 pcapgo 写出数据包，并经 combine 的 Zstd+AES-GCM 流式管道边压缩边加密，
+//     按包数/字节数分片，产出 .zkcn 文件，dump 循环持续向 upload 阶段发送分片通知；
+//     uploadOne 把分片经 s3.FPutObject 上传，启用 Content-MD5 使对象 ETag 即数据 MD5，
 //     成功后再删除本地文件。
 //   - 对象键格式由 pkg/s3 的 BuildCaptureObjectKey / ParseCaptureObjectKey 定义
 //     `pcap/{tenant}/{name}/{version}/{unixmilli}_{sessionID}.zkcn`。

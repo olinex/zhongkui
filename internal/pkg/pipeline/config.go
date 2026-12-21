@@ -6,11 +6,13 @@ package pipeline
 
 import (
 	"context"
+	"strings"
 
 	"github.com/go-playground/validator/v10"
 	"github.com/hibiken/asynq"
 	"github.com/spf13/viper"
 	"zhongkuisec.com/zhongkui/internal/pkg/config"
+	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
@@ -89,6 +91,21 @@ type SchedulerTaskConfig struct {
 	// Payload 任务载荷数据，包含任务执行时需要的参数。
 	// 默认值: 空映射 {}
 	Payload map[string]any `mapstructure:"payload" json:"payload" default:"{}" comment:"任务载荷数据 (ref: https://pkg.go.dev/github.com/hibiken/asynq#Task-Payload)"` // 任务载荷数据
+}
+
+// ValidateSchedule 校验任务调度模式：cronSpec 与 interval 二选一（互斥）。
+// 同时设置或同时为空均返回错误，保证每个定时任务只能采用一种触发方式。
+func (c SchedulerTaskConfig) ValidateSchedule() error {
+	hasCron := strings.TrimSpace(c.CronSpec) != ""
+	hasInterval := c.Interval > 0
+	switch {
+	case hasCron && hasInterval:
+		return errors.New("scheduler task config: cronSpec and interval are mutually exclusive, set only one")
+	case !hasCron && !hasInterval:
+		return errors.New("scheduler task config: either cronSpec or interval must be set")
+	default:
+		return nil
+	}
 }
 
 // SchedulerConfig 调度器配置结构，定义了定时任务调度器的全局设置。

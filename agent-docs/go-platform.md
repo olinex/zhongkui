@@ -112,6 +112,7 @@
 ### 采集与流量（Capture & Traffic）
 
 - **抓包统一经 `wire.Wire`**：以 `Name` / `LinkType` / `SetBPFFilter` / `ZeroCopyReadPacketData` / `Close` 为契约，由 `wire.NewWire` 选路（Linux XDP Native → Generic → afpacket；Darwin 与其他走 libpcap）；禁止直接 `pcap.OpenLive`。
+- **抓包性能基线统一入口**：`zki benchmark capture` 按 wire（`libpcap` / `platform` / `afpacket` / `xdp` / `xdp-native`）× 流量档位（`smoke` / `small` / `big`）× 抓取口径（`copy` / `raw`，可选 `--slow` 回放）运行基线；`go test -bench ./internal/tooling/benchmark/capture` 仅为同一 runner 的薄包装，不得再在测试文件中复制编排逻辑。pcap 数据用 `--prepare` 或 `scripts/benchmark.sh prepare` 准备；环回 / veth / 物理网卡抓包需 root，环境不支持时按 skipped 处理而非失败。
 - **先落盘再上传**：Zstd + AES-GCM 流式写出 `.zkcn` 分片，对象键 `pcap/{tenant}/{name}/{version}/{unixmilli}_{sessionID}.zkcn`。
 - **平台一致性经 gRPC**：以 `reporter_v1` 的 Watch / Feedback 交互；配置存 etcd、元数据存 DB，写操作需双写。
 - **状态观测键**：`{GLOBAL}/reporter/{tenant}/{name}/{version}/sts/{sessionID}`（带租约）；一资源一行，取 `timestamp` 最大的会话。

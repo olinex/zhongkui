@@ -5,9 +5,8 @@
 package knowledge
 
 import (
-	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
-	// 标准库
 	"testing"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
 )
 
 // TestMergeExpandedResults 覆盖整篇展开合并的四种情形。

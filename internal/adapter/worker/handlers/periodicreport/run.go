@@ -13,9 +13,9 @@ import (
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/adapter/worker/handlerdeps"
 	"zhongkuisec.com/zhongkui/internal/domain/ai"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/agentkit"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/assistant"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/reports/periodic"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/agent"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/report"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/session"
 	skillpkg "zhongkuisec.com/zhongkui/internal/domain/ai/skill"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/turns"
@@ -64,7 +64,7 @@ type RunInput struct {
 	// SystemHint 本轮注入的系统级输出契约，追加在系统提示词末尾。
 	SystemHint string
 	// Automation 是无人值守运行上下文：周期报告重试沿用同一个调用器，凭据只在内存中。
-	Automation *agentkit.Automation
+	Automation *agent.Automation
 }
 
 // RunOutput 是一次报告生成的结果。
@@ -154,17 +154,17 @@ func (r *componentsRunner) Run(ctx context.Context, in RunInput) (RunOutput, err
 
 // consumeTurnTerminal 排空本轮的回放与实时条目，返回最后一条 turn.completed 事件的载荷。
 // 生成被抢占或挂起时本轮不会下发 turn.completed，此时返回 nil，由调用方按未产出处理。
-func consumeTurnTerminal(replay []turns.StreamItem, events <-chan turns.StreamItem) *assistant.TurnCompletedPayload {
-	var terminal *assistant.TurnCompletedPayload
-	consume := func(item turns.StreamItem) {
-		if item.Event == nil || item.Event.Type != assistant.EventTypeTurnCompleted {
+func consumeTurnTerminal(replay []*turns.Event, events <-chan *turns.Event) *turns.TurnCompletedPayload {
+	var terminal *turns.TurnCompletedPayload
+	consume := func(item *turns.Event) {
+		if item == nil || item.Type != turns.EventTypeTurnCompleted {
 			return
 		}
-		switch payload := item.Event.Payload.(type) {
-		case assistant.TurnCompletedPayload:
+		switch payload := item.Payload.(type) {
+		case turns.TurnCompletedPayload:
 			value := payload
 			terminal = &value
-		case *assistant.TurnCompletedPayload:
+		case *turns.TurnCompletedPayload:
 			if payload != nil {
 				terminal = payload
 			}
@@ -186,7 +186,7 @@ func ensureRunSession(ctx context.Context, sessions *session.Store, plan *models
 	if sessionID != 0 {
 		if _, err := sessions.GetSession(ctx, sessionID, plan.TenantName, plan.UserUnionID); err == nil {
 			return sessionID, nil
-		} else if !errors.Is(err, session.ErrSessionNotFound) {
+		} else if !errors.Is(err, contract.ErrSessionNotFound) {
 			return 0, errors.WithStack(err)
 		}
 	}
@@ -225,7 +225,7 @@ type accessKeySource interface {
 // 上传对象存储，最终把运行记录收敛为成功或失败。
 type RunHandler struct {
 	// store 报告领域存储（计划与运行记录读写）。
-	store *periodic.Store
+	store *report.Store
 	// runner 执行一次 Agent 生成。
 	runner PeriodicReportRunner
 	// objects 报告对象写入。
@@ -259,7 +259,7 @@ func NewRunHandler(d *handlerdeps.Deps) *RunHandler {
 		}
 		return current, nil
 	}
-	store, err := periodic.NewStore(d.CoreDB)
+	store, err := report.NewStore(d.CoreDB)
 	if err != nil {
 		panic(err)
 	}
@@ -290,7 +290,7 @@ func (h *RunHandler) Do(ctx context.Context, task etl.Task) error {
 	planID := payload.PlanID
 	plan, err := h.store.GetPlanByID(ctx, planID)
 	if err != nil {
-		if errors.Is(err, periodic.ErrPlanNotFound) {
+		if errors.Is(err, report.ErrPlanNotFound) {
 			h.logger.Ctx(ctx).Warnf("periodic report run: plan %d not found, skip", planID)
 			return nil
 		}
@@ -331,16 +331,16 @@ func (h *RunHandler) Do(ctx context.Context, task etl.Task) error {
 	// 密钥只在内存中流转，不写日志、不落库；同一运行内所有重试复用同一个签名调用器。
 	// 租户取计划所属租户，使自动调用落在计划自己的租户内，而不是服务端回落的 default。
 	invoker := newAPIInvoker(h.apiBaseURL, key.AccessKeyID, key.Secret(), h.tenantHeader, plan.TenantName)
-	automation := &agentkit.Automation{InvokeAPI: invoker.Invoke}
+	automation := &agent.Automation{InvokeAPI: invoker.Invoke}
 	skill, reason, skip := h.loadSkill(ctx, plan)
 	if skip {
 		return h.fail(ctx, run.ID, reason, nowTime)
 	}
-	inputs, err := periodic.DecodeInputValues(plan.InputValues)
+	inputs, err := report.DecodeInputValues(plan.InputValues)
 	if err != nil {
 		return h.fail(ctx, run.ID, "plan input values are invalid: "+err.Error(), nowTime)
 	}
-	if err := periodic.ValidatePlanBias(skill, inputs); err != nil {
+	if err := report.ValidatePlanBias(skill, inputs); err != nil {
 		return h.fail(ctx, run.ID, "plan bias parameters are invalid: "+err.Error(), nowTime)
 	}
 	fixedFields, err := modelsai.ParseSkillFixedFields(skill.FixedFields)
@@ -363,7 +363,7 @@ func (h *RunHandler) Do(ctx context.Context, task etl.Task) error {
 	query := buildPeriodicReportQuery(plan, skill, triggerAt, effective)
 	var (
 		output   RunOutput
-		envelope periodic.ReportEnvelope
+		envelope report.ReportEnvelope
 		parseErr error
 	)
 	for attempt := 1; attempt <= reportAttempts; attempt++ {
@@ -373,7 +373,7 @@ func (h *RunHandler) Do(ctx context.Context, task etl.Task) error {
 			Query:      query,
 			TriggerAt:  triggerAt,
 			SessionID:  sessionID,
-			SystemHint: periodic.ReportSystemHint,
+			SystemHint: report.ReportSystemHint,
 			Automation: automation,
 		})
 		if output.SessionID != 0 && output.SessionID != sessionID {
@@ -393,7 +393,7 @@ func (h *RunHandler) Do(ctx context.Context, task etl.Task) error {
 			}
 			return nil
 		}
-		envelope, parseErr = periodic.ParseReportEnvelope(output.Content)
+		envelope, parseErr = report.ParseReportEnvelope(output.Content)
 		if parseErr == nil {
 			break
 		}

@@ -5,13 +5,11 @@
 package tools
 
 import (
-	// 标准库
 	"context"
 	"encoding/json"
 	"strings"
 	"testing"
 
-	// 第三方
 	"github.com/cloudwego/eino/schema"
 )
 

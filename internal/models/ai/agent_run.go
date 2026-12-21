@@ -48,3 +48,8 @@ type AgentRun struct {
 	// 上游节点；为空表示旧现场或未启用 checkpoint，续跑回落为按 ResumeMessages 重放开图。
 	CheckpointID string `json:"checkpointID" gorm:"type:VARCHAR(64);not null;default:''"`
 }
+
+// TableName 返回 AgentRun 对应的数据库表名。
+func (m *AgentRun) TableName() string {
+	return "agent_runs"
+}

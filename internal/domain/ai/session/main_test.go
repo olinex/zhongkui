@@ -1,13 +1,11 @@
 package session
 
 import (
-	// 标准库
 	"os"
 	"testing"
 
-	// 项目内部
-	"zhongkuisec.com/zhongkui/internal/domain/ai/aitest"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
+	"zhongkuisec.com/zhongkui/internal/tooling/aitest"
 )
 
 // TestMain 初始化会话包测试的前置条件：消息正文与摘要使用字段级加密与 HMAC 摘要，

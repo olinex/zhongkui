@@ -146,7 +146,7 @@ func LlmParamListGet(c *gin.Context, deps views.Deps)
 LlmParamListGet 处理获取 Agent 参数列表的请求。 返回注册表全部参数的元信息、库内出厂值与当前生效值，并标注当前值是否已偏离出厂值； label / comment 跟随请求语言（i18n 键 param.\<group\>.\<name\>.label / .comment）。
 
 <a name="LlmParamReset"></a>
-## func [LlmParamReset](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/param.go#L208>)
+## func [LlmParamReset](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/param.go#L212>)
 
 ```go
 func LlmParamReset(c *gin.Context, deps views.Deps)
@@ -233,7 +233,7 @@ McpServerListGet 处理获取 MCP 服务器注册表列表的请求。 支持分
 func McpServerSync(c *gin.Context, deps views.Deps)
 ```
 
-McpServerSync 处理把远端工具清单同步到工具注册表的请求。 经 llminfra.ProbeMCPServer 取回远端 tools/list 后与 llm\_tools 中该服务器的行（source='mcp'、 mcp\_server\_id=:id）对账：新工具以 enabled=false 新增，已存在工具保留 enabled 并刷新 description / remote\_name，远端已不存在的工具被删除。全程在一个事务里完成，一致后重建运行时 并广播变更。
+McpServerSync 处理把远端工具清单同步到工具注册表的请求。 经 llmaccess.ProbeMCPServer 取回远端 tools/list 后与 llm\_tools 中该服务器的行（source='mcp'、 mcp\_server\_id=:id）对账：新工具以 enabled=false 新增，已存在工具保留 enabled 并刷新 description / remote\_name，远端已不存在的工具被删除。全程在一个事务里完成，一致后重建运行时 并广播变更。
 
 <a name="McpServerTest"></a>
 ## func [McpServerTest](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/mcp.go#L367>)
@@ -242,7 +242,7 @@ McpServerSync 处理把远端工具清单同步到工具注册表的请求。 �
 func McpServerTest(c *gin.Context, deps views.Deps)
 ```
 
-McpServerTest 处理 MCP 服务器连通性测试请求。 不落库、不产生任何副作用；支持「已注册服务器 id」（读取解密凭据）与「完整端点配置」两种用法。 探测经 llminfra.ProbeMCPServer 执行 MCP initialize 握手 \+ tools/list，返回远端发现的工具数量与名称 清单；失败（不可达、握手失败等）返回明确的英文错误。本接口耗时较长，服务端不设额外上限， 超时由 timeoutSeconds / 请求上下文约束。
+McpServerTest 处理 MCP 服务器连通性测试请求。 不落库、不产生任何副作用；支持「已注册服务器 id」（读取解密凭据）与「完整端点配置」两种用法。 探测经 llmaccess.ProbeMCPServer 执行 MCP initialize 握手 \+ tools/list，返回远端发现的工具数量与名称 清单；失败（不可达、握手失败等）返回明确的英文错误。本接口耗时较长，服务端不设额外上限， 超时由 timeoutSeconds / 请求上下文约束。
 
 <a name="McpServerUpdate"></a>
 ## func [McpServerUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/mcp.go#L266>)

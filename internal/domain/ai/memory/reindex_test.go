@@ -1,12 +1,10 @@
 package memory
 
 import (
-	// 标准库
 	"context"
 	"testing"
 
-	// 项目内部
-	"zhongkuisec.com/zhongkui/internal/domain/ai/aitest"
+	"zhongkuisec.com/zhongkui/internal/tooling/aitest"
 )
 
 // TestMemoryStoreReindexEmbeddings_EmptyTenant 测试租户为空（含纯空白）时返回英文错误。

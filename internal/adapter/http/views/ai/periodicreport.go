@@ -1,6 +1,6 @@
 // 报告中心视图层：周期性报告计划、运行记录、关注关系与信息流的 HTTP 接口。
 // 全部 In/Out 结构独立定义并按字段显式映射，不引用 internal/models 结构体；计划与运行记录的
-// 写入、单条读取与名称回填委托 internal/domain/ai/reports/periodic 领域层，列表查询统一复用 views 搜索契约
+// 写入、单条读取与名称回填委托 internal/domain/ai/report/periodic 领域层，列表查询统一复用 views 搜索契约
 // （utils.BuildSearchCountQuery + 字段投影），视图层只负责绑定、租户隔离与任务投递。
 package ai
 
@@ -20,7 +20,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/adapter/http/middlewares"
 	"zhongkuisec.com/zhongkui/internal/adapter/http/response"
 	"zhongkuisec.com/zhongkui/internal/adapter/http/views"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/reports/periodic"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/report"
 	"zhongkuisec.com/zhongkui/internal/models"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -275,7 +275,7 @@ func newPeriodicReportSkillOptionOut(m *modelsai.AgentSkill) PeriodicReportSkill
 
 // newPeriodicReportPlanItemOut 把报告计划模型映射为列表项输出；input_values 解码失败时置为空映射。
 func newPeriodicReportPlanItemOut(m *modelsai.PeriodicReportPlan) PeriodicReportPlanItemOut {
-	values, err := periodic.DecodeInputValues(m.InputValues)
+	values, err := report.DecodeInputValues(m.InputValues)
 	if err != nil {
 		values = map[string]json.RawMessage{}
 	}
@@ -297,7 +297,7 @@ func newPeriodicReportPlanItemOut(m *modelsai.PeriodicReportPlan) PeriodicReport
 
 // fillPlanSkillNames 按 skill_id 批量回填计划列表项的技能名称（避免逐条查询）；名称不落库，
 // 恒取技能表当前值，技能软删除后仍能显示原名称。
-func fillPlanSkillNames(ctx context.Context, store *periodic.Store, outs []PeriodicReportPlanItemOut) error {
+func fillPlanSkillNames(ctx context.Context, store *report.Store, outs []PeriodicReportPlanItemOut) error {
 	if len(outs) == 0 {
 		return nil
 	}
@@ -316,7 +316,7 @@ func fillPlanSkillNames(ctx context.Context, store *periodic.Store, outs []Perio
 }
 
 // newPeriodicReportPlanItemWithSkill 映射单条计划并按 skill_id 回填技能名称。
-func newPeriodicReportPlanItemWithSkill(ctx context.Context, store *periodic.Store, m *modelsai.PeriodicReportPlan) (PeriodicReportPlanItemOut, error) {
+func newPeriodicReportPlanItemWithSkill(ctx context.Context, store *report.Store, m *modelsai.PeriodicReportPlan) (PeriodicReportPlanItemOut, error) {
 	out := newPeriodicReportPlanItemOut(m)
 	outs := []PeriodicReportPlanItemOut{out}
 	if err := fillPlanSkillNames(ctx, store, outs); err != nil {
@@ -361,8 +361,8 @@ func newPeriodicReportFeedItemOut(run *modelsai.PeriodicReportRun, planName stri
 }
 
 // periodicReportStore 从请求上下文构造报告领域存储；构造失败时以意外错误中断请求并返回 ok=false。
-func periodicReportStore(c *gin.Context, deps views.Deps) (*periodic.Store, bool) {
-	store, err := periodic.NewStore(deps.Core.Database(c))
+func periodicReportStore(c *gin.Context, deps views.Deps) (*report.Store, bool) {
+	store, err := report.NewStore(deps.Core.Database(c))
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return nil, false
@@ -373,15 +373,15 @@ func periodicReportStore(c *gin.Context, deps views.Deps) (*periodic.Store, bool
 // abortPeriodicReportError 把报告领域层错误映射为 HTTP 响应并中断请求。
 func abortPeriodicReportError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, periodic.ErrPlanNotFound), errors.Is(err, periodic.ErrRunNotFound):
+	case errors.Is(err, report.ErrPlanNotFound), errors.Is(err, report.ErrRunNotFound):
 		response.ErrDefaultPageNotFound.AbortWithGinH(c)
-	case errors.Is(err, periodic.ErrSkillNotEligible):
+	case errors.Is(err, report.ErrSkillNotEligible):
 		response.CreateBadBodyMessageError("periodicReportSkillNotEligible").AbortWithGinH(c)
-	case errors.Is(err, periodic.ErrScheduleInvalid):
+	case errors.Is(err, report.ErrScheduleInvalid):
 		response.CreateBadBodyMessageError("periodicReportScheduleInvalid").AbortWithGinH(c)
-	case errors.Is(err, periodic.ErrInputMissing):
+	case errors.Is(err, report.ErrInputMissing):
 		response.CreateBadBodyMessageError("periodicReportInputMissing").AbortWithGinH(c)
-	case errors.Is(err, periodic.ErrInputInvalid):
+	case errors.Is(err, report.ErrInputInvalid):
 		response.CreateBadBodyMessageError("periodicReportInputInvalid").AbortWithGinH(c)
 	default:
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -389,8 +389,8 @@ func abortPeriodicReportError(c *gin.Context, err error) {
 }
 
 // newPeriodicReportPlanInput 把创建 / 更新请求输入显式映射为领域层输入；两个 In 结构字段一致，共用本映射。
-func newPeriodicReportPlanInput(in PeriodicReportPlanCreateIn) periodic.PlanInput {
-	return periodic.PlanInput{
+func newPeriodicReportPlanInput(in PeriodicReportPlanCreateIn) report.PlanInput {
+	return report.PlanInput{
 		Name:          in.Name,
 		Description:   in.Description,
 		SkillID:       in.SkillID,
@@ -660,7 +660,7 @@ func PeriodicReportPlanRun(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyMessageError("periodicReportPlanExpired").AbortWithGinH(c)
 		return
 	}
-	if err := periodic.EnqueuePlanRun(c, deps.PipelineClient, plan.ID, time.Now()); err != nil {
+	if err := report.EnqueuePlanRun(c, deps.PipelineClient, plan.ID, time.Now()); err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}

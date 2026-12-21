@@ -1,3 +1,4 @@
+// 本文件声明长期记忆检索命中 MemoryHit 与上下文压缩结果、压缩用量的载体结构。
 package contract
 
 import "zhongkuisec.com/zhongkui/internal/models"

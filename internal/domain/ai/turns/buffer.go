@@ -1,10 +1,12 @@
+// 本文件实现轮次输出的环形缓冲区 turnStream 及其全部方法：写入流事件、按序号重放与订阅、按容量
+// 淘汰旧条目、关闭与终态收敛，以及续跑现场的记录（块序号、工具调用定位与挂起交互块）。
 package turns
 
 import (
+	"sort"
 	"sync"
 	"time"
 
-	"zhongkuisec.com/zhongkui/internal/domain/ai/assistant"
 	"zhongkuisec.com/zhongkui/internal/models"
 )
 
@@ -16,7 +18,7 @@ const defaultBufferCapacity = 512
 // indexedItem 是一条带重放索引的缓冲条目。
 type indexedItem struct {
 	index int
-	item  StreamItem
+	item  *Event
 }
 
 // turnStream 是一轮次内输出条目的缓冲区。它是有界环形缓冲区，并向实时
@@ -28,11 +30,11 @@ type turnStream struct {
 	sessionID uint
 	runID     string
 	createdAt time.Time
-	emitter   *assistant.Emitter
+	emitter   *Emitter
 
 	items     []indexedItem
 	nextIndex int
-	subs      map[uint64]chan StreamItem
+	subs      map[uint64]chan *Event
 	nextSub   uint64
 	closed    bool
 	// aborting 表示「订阅者归零宽限到期」已决定中止该轮次；置位后拒绝新订阅，
@@ -46,8 +48,8 @@ type turnStream struct {
 	blockSeq      int
 	round         int
 	toolSeqs      map[string]int
-	toolCalls     map[string]assistant.ToolCallRecord
-	pendingBlocks map[assistant.InteractionSubstate]resumeBlock
+	toolCalls     map[string]ToolCallRecord
+	pendingBlocks map[InteractionSubstate]resumeBlock
 	resumeUpdates []resumeBlockUpdate
 	resumeIDs     []string
 }
@@ -61,13 +63,13 @@ func newTurnStream(capacity int, sessionID uint, runID string) *turnStream {
 		sessionID:     sessionID,
 		runID:         runID,
 		createdAt:     time.Now(),
-		emitter:       assistant.NewEmitter(sessionID, runID),
+		emitter:       NewEmitter(sessionID, runID),
 		items:         make([]indexedItem, 0, capacity),
 		nextIndex:     1,
-		subs:          make(map[uint64]chan StreamItem),
+		subs:          make(map[uint64]chan *Event),
 		toolSeqs:      make(map[string]int),
-		toolCalls:     make(map[string]assistant.ToolCallRecord),
-		pendingBlocks: make(map[assistant.InteractionSubstate]resumeBlock),
+		toolCalls:     make(map[string]ToolCallRecord),
+		pendingBlocks: make(map[InteractionSubstate]resumeBlock),
 	}
 }
 
@@ -112,7 +114,7 @@ func (s *turnStream) MessageID() uint {
 }
 
 // appendLocked 记录一条条目并扇出。调用方需持有 mu。
-func (s *turnStream) appendLocked(item StreamItem) {
+func (s *turnStream) appendLocked(item *Event) {
 	if s.closed {
 		return
 	}
@@ -135,24 +137,24 @@ func (s *turnStream) appendLocked(item StreamItem) {
 }
 
 // Append 记录一条输出条目并扇出给实时订阅者。
-func (s *turnStream) Append(item StreamItem) {
+func (s *turnStream) Append(item *Event) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.appendLocked(item)
 }
 
 // AppendEvent 记录一条事件。
-func (s *turnStream) AppendEvent(event assistant.Event) {
-	s.Append(StreamItem{Event: &event})
+func (s *turnStream) AppendEvent(event Event) {
+	s.Append(&event)
 }
 
 // Emit 生成并追加一条实时事件：游标分配与入队在同一临界区完成，
 // 保证重放顺序与事件 seq 一致。
-func (s *turnStream) Emit(build func(*assistant.Emitter) assistant.Event) assistant.Event {
+func (s *turnStream) Emit(build func(*Emitter) Event) Event {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	event := build(s.emitter)
-	s.appendLocked(StreamItem{Event: &event})
+	s.appendLocked(&event)
 	return event
 }
 
@@ -164,10 +166,10 @@ func (s *turnStream) Closed() bool {
 }
 
 // Items 返回索引大于 after 的缓冲条目（-1 返回全部）。
-func (s *turnStream) Items(after int) []StreamItem {
+func (s *turnStream) Items(after int) []*Event {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := make([]StreamItem, 0, len(s.items))
+	out := make([]*Event, 0, len(s.items))
 	for _, event := range s.items {
 		if event.index > after {
 			out = append(out, event.item)
@@ -189,17 +191,17 @@ func (s *turnStream) Range() (first, next int) {
 
 // Subscribe 返回索引大于 after 的缓冲条目以及一个实时通道。返回的
 // cancel 函数会解除订阅并关闭通道。
-func (s *turnStream) Subscribe(after int) ([]StreamItem, <-chan StreamItem, func()) {
+func (s *turnStream) Subscribe(after int) ([]*Event, <-chan *Event, func()) {
 	s.mu.Lock()
 
-	replay := make([]StreamItem, 0, len(s.items))
+	replay := make([]*Event, 0, len(s.items))
 	for _, event := range s.items {
 		if event.index > after {
 			replay = append(replay, event.item)
 		}
 	}
 
-	ch := make(chan StreamItem, 64)
+	ch := make(chan *Event, 64)
 	if s.closed || s.aborting {
 		close(ch)
 		s.mu.Unlock()
@@ -270,8 +272,8 @@ func (s *turnStream) ClosePreempted(byRunID string) {
 	if s.closed {
 		return
 	}
-	event := s.emitter.Next(assistant.EventTypeTurnPreempted, assistant.TurnPreemptedPayload{ByRunID: byRunID})
-	s.appendLocked(StreamItem{Event: &event})
+	event := s.emitter.Next(EventTypeTurnPreempted, TurnPreemptedPayload{ByRunID: byRunID})
+	s.appendLocked(&event)
 	s.closeLocked()
 }
 
@@ -284,19 +286,19 @@ func (s *turnStream) CloseNotice(kind, text string) {
 	}
 	if kind == "error" {
 		event := s.emitter.TurnError(text, "")
-		s.appendLocked(StreamItem{Event: &event})
+		s.appendLocked(&event)
 	}
 	phase := models.AgentRunPhaseCancelled
 	if kind == "error" {
 		phase = models.AgentRunPhaseFailed
 	}
 	event := s.emitter.TurnCompleted(phase, s.emitter.MessageID(), nil)
-	s.appendLocked(StreamItem{Event: &event})
+	s.appendLocked(&event)
 	s.closeLocked()
 }
 
 // CloseTurn 以 turn.completed 收敛一条流；已关闭时忽略。
-func (s *turnStream) CloseTurn(phase models.AgentRunPhase, messageID uint, usage *assistant.Usage) {
+func (s *turnStream) CloseTurn(phase models.AgentRunPhase, messageID uint, usage *Usage) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -310,7 +312,7 @@ func (s *turnStream) CloseTurn(phase models.AgentRunPhase, messageID uint, usage
 		s.emitter.SetMessageID(messageID)
 	}
 	event := s.emitter.TurnCompleted(phase, messageID, usage)
-	s.appendLocked(StreamItem{Event: &event})
+	s.appendLocked(&event)
 	s.closeLocked()
 }
 
@@ -323,4 +325,103 @@ func (s *turnStream) closeLocked() {
 		delete(s.subs, id)
 		close(ch)
 	}
+}
+
+// ProjectionSeed 返回事件投影起始状态的安全副本。
+func (s *turnStream) ProjectionSeed() projectionSeed {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	seed := projectionSeed{
+		BlockSeq:   s.blockSeq,
+		Round:      s.round,
+		ToolSeqs:   make(map[string]int, len(s.toolSeqs)),
+		ToolCalls:  make(map[string]ToolCallRecord, len(s.toolCalls)),
+		Pending:    make(map[InteractionSubstate]resumeBlock, len(s.pendingBlocks)),
+		Updates:    append([]resumeBlockUpdate(nil), s.resumeUpdates...),
+		Interrupts: append([]string(nil), s.resumeIDs...),
+	}
+	for callID, seq := range s.toolSeqs {
+		seed.ToolSeqs[callID] = seq
+	}
+	for callID, record := range s.toolCalls {
+		seed.ToolCalls[callID] = record
+	}
+	for substate, block := range s.pendingBlocks {
+		seed.Pending[substate] = block
+	}
+	return seed
+}
+
+// ResumeFrom 承接上一轮投影状态，并写入续跑要更新的块与消费的中断 ID。
+func (s *turnStream) ResumeFrom(previous *turnStream, updates []resumeBlockUpdate, interrupts []string) {
+	seed := projectionSeed{}
+	if previous != nil {
+		seed = previous.ProjectionSeed()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.blockSeq = seed.BlockSeq
+	s.round = seed.Round
+	s.toolSeqs = seed.ToolSeqs
+	s.toolCalls = seed.ToolCalls
+	s.pendingBlocks = seed.Pending
+	s.resumeUpdates = updates
+	s.resumeIDs = interrupts
+	// 本次续跑会消费的挂起块已原位更新，不能再留给下一轮续跑重复下发。
+	for substate, block := range s.pendingBlocks {
+		for _, update := range updates {
+			if update.Seq == block.Seq {
+				delete(s.pendingBlocks, substate)
+				break
+			}
+		}
+	}
+}
+
+// PendingBlocks 返回挂起交互块，供续跑时构建原位更新。
+func (s *turnStream) PendingBlocks() []resumeBlock {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]resumeBlock, 0, len(s.pendingBlocks))
+	for _, block := range s.pendingBlocks {
+		out = append(out, block)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Seq < out[j].Seq })
+	return out
+}
+
+// NoteBlockSeq 记录已分配的最大块序号。
+func (s *turnStream) NoteBlockSeq(seq int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if seq > s.blockSeq {
+		s.blockSeq = seq
+	}
+}
+
+// NoteRound 记录已使用的最大工具轮次。
+func (s *turnStream) NoteRound(round int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if round > s.round {
+		s.round = round
+	}
+}
+
+// NoteToolCall 记录调用所属的 tool_calls 块与最新事实。
+func (s *turnStream) NoteToolCall(callID string, seq int, record ToolCallRecord) {
+	if callID == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.toolSeqs[callID] = seq
+	s.toolCalls[callID] = record
+}
+
+// NoteInteraction 记录挂起交互块的位置与载荷，供续跑原位更新。
+func (s *turnStream) NoteInteraction(substate InteractionSubstate, block resumeBlock) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pendingBlocks[substate] = block
 }

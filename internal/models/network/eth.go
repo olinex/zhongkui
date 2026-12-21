@@ -78,6 +78,11 @@ type PacketEthernet struct {
 	EthernetHeaders
 }
 
+// TableName 返回 PacketEthernet 对应的数据库表名。
+func (m *PacketEthernet) TableName() string {
+	return "packet_ethernets"
+}
+
 // LinkSlotValues 按以太网槽位约定返回链路槽位
 // link_1=目的 MAC、link_2=源 MAC、link_3=以太网类型（十进制）、link_4=帧长度（十进制）。
 // 回环链路与以太网共用本模型，其 MAC 为空，此时槽位全部保持空串。

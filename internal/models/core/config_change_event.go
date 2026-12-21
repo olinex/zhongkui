@@ -40,3 +40,8 @@ type ConfigChangeEvent struct {
 	// OccurredAt 事件发生时刻（etcd 写入成功的时间）
 	OccurredAt time.Time `json:"occurredAt" gorm:"column:occurred_at;type:TIMESTAMPTZ"`
 }
+
+// TableName 返回 ConfigChangeEvent 对应的数据库表名。
+func (m *ConfigChangeEvent) TableName() string {
+	return "config_change_events"
+}

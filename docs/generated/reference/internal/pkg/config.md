@@ -18,7 +18,7 @@
 
 
 <a name="ExtractConfig"></a>
-## func [ExtractConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/config/config.go#L335>)
+## func [ExtractConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/config/config.go#L336>)
 
 ```go
 func ExtractConfig[C any](v *viper.Viper, validate *validator.Validate, prefix string) (*C, error)
@@ -64,7 +64,7 @@ fmt.Println(cfg.Host) // "10.0.0.1"
 ```
 
 <a name="GetContextParam"></a>
-## func [GetContextParam](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/config/config.go#L369>)
+## func [GetContextParam](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/config/config.go#L370>)
 
 ```go
 func GetContextParam[T any](ctx context.Context, name string) (*T, error)
@@ -108,7 +108,7 @@ MarshalTOML 将配置结构体实例序列化为带注释的 TOML 文本。
 这样默认配置的字段集合、层级与注释完全由结构体定义驱动，新增字段会自动出现在 生成的配置中，避免手写模板与代码定义漂移。
 
 <a name="NewDefaultViper"></a>
-## func [NewDefaultViper](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/config/config.go#L119>)
+## func [NewDefaultViper](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/config/config.go#L120>)
 
 ```go
 func NewDefaultViper(flags *pflag.FlagSet) *viper.Viper
@@ -132,7 +132,7 @@ NewDefaultViper 创建一个使用默认参数的 Viper 实例。
 - \*viper.Viper: 使用默认参数初始化的 Viper 实例
 
 <a name="NewDefaultViperWithCmd"></a>
-## func [NewDefaultViperWithCmd](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/config/config.go#L133>)
+## func [NewDefaultViperWithCmd](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/config/config.go#L134>)
 
 ```go
 func NewDefaultViperWithCmd(cmd *cobra.Command) *viper.Viper
@@ -183,7 +183,7 @@ NewViper 创建一个新的 Viper 实例，用于加载和管理配置。
 注意：如果配置文件读取失败或命令行参数绑定失败，函数会 panic。 调用方应确保配置文件存在于搜索路径中，或在调用前做好 recover 处理。
 
 <a name="ConfigDescription"></a>
-## type [ConfigDescription](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/config/config.go#L141-L150>)
+## type [ConfigDescription](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/config/config.go#L142-L151>)
 
 ConfigDescription 描述单个配置项的元信息。
 
@@ -203,7 +203,7 @@ type ConfigDescription struct {
 ```
 
 <a name="ConfigDescriptions"></a>
-## type [ConfigDescriptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/config/config.go#L156>)
+## type [ConfigDescriptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/config/config.go#L157>)
 
 ConfigDescriptions 是 ConfigDescription 的切片类型，表示一组配置项描述。
 
@@ -214,7 +214,7 @@ type ConfigDescriptions []ConfigDescription
 ```
 
 <a name="DescribeConfig"></a>
-### func [DescribeConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/config/config.go#L296>)
+### func [DescribeConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/config/config.go#L297>)
 
 ```go
 func DescribeConfig[C any](prefix string) ConfigDescriptions
@@ -252,7 +252,7 @@ descs := DescribeConfig[DBConfig]("db.primary")
 ```
 
 <a name="ConfigDescriptions.Describe"></a>
-### func \(ConfigDescriptions\) [Describe](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/config/config.go#L179>)
+### func \(ConfigDescriptions\) [Describe](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/config/config.go#L180>)
 
 ```go
 func (descs ConfigDescriptions) Describe(localize func(key, fallback string) string) error
@@ -267,7 +267,7 @@ Describe 将配置描述以表格形式输出到标准输出。
 - error: 表格写入或渲染过程中的错误，包装为 errors.WithStack
 
 <a name="ConfigDescriptions.Join"></a>
-### func \(\*ConfigDescriptions\) [Join](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/config/config.go#L167>)
+### func \(\*ConfigDescriptions\) [Join](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/config/config.go#L168>)
 
 ```go
 func (descs *ConfigDescriptions) Join(others ConfigDescriptions)

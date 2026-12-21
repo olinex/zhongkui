@@ -1,25 +1,19 @@
+// 本文件声明检索试运行的结果载体：指标、分块判定、忠实性声明、诊断分类与改进建议，以及诊断
+// 分类的归一化。
 package knowledge
 
 import (
-	// 标准库
-	"context"
 	"strings"
-	"time"
 
-	// 第三方
-	"github.com/cloudwego/eino/components/retriever"
-
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/port"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/llmaccess"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
-	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
 // chatModelName 尽力取回 chat 客户端的模型名（客户端不支持时返回空串），用于
 // dry-run 结果的调用明细。
-func chatModelName(chat port.ChatGenerator) string {
-	if namer, ok := chat.(port.ChatModelNamer); ok {
+func chatModelName(chat llmaccess.ChatGenerator) string {
+	if namer, ok := chat.(llmaccess.ChatModelNamer); ok {
 		return namer.ModelName()
 	}
 	return ""
@@ -160,79 +154,4 @@ type DryRunResult struct {
 	EvalError string `json:"evalError,omitempty"`
 	// Meta 调用元信息汇总（检索耗时、各次调用明细、总计与 token 汇总）
 	Meta DryRunMeta `json:"meta"`
-}
-
-// DryRun 执行知识库 RAG dry-run：混合检索（参数可覆盖）→ 基于上下文生成回答 →
-// RAGAS 风格量化评估 → 改进建议。全流程经 report 实时上报阶段状态与模型增量输出（为 nil 时
-// 不上报）；report 返回错误（SSE 写失败/客户端断开）时立即中止并向上返回该错误。
-// languageTag 为请求语言标签（BCP-47），用于要求模型以该语言输出改进建议正文，为空时不
-// 下发语言指令。检索失败或 flash 档位未绑定（重排与评估的声明档位）时返回错误；评估客户端
-// 缺失或检索结果为空时返回带检索结果与 evalError 的结果（evaluation 为空）。结果中的 Meta
-// 汇总检索耗时、各次调用明细、总计耗时与 token。
-func (r *Retriever) DryRun(ctx context.Context, query string, report contract.EvalReporter, languageTag string, opts ...retriever.Option) (*DryRunResult, error) {
-	totalStart := time.Now()
-	// reportErr 记录上报写失败（客户端断开），与「评估前置条件不满足」的降级错误区分开
-	var reportErr error
-	emit := func(ev contract.StageEvent) error {
-		if report == nil || reportErr != nil {
-			return errors.WithStack(reportErr)
-		}
-		reportErr = report(ev)
-		return errors.WithStack(reportErr)
-	}
-
-	if err := emit(contract.StageEvent{Stage: contract.EvalStageRetrieve, Status: contract.EvalStatusStart}); err != nil {
-		return nil, errors.WithStack(err)
-	}
-	retrieveStart := time.Now()
-	docs, err := r.Retrieve(ctx, query, opts...)
-	retrieveElapsed := time.Since(retrieveStart).Milliseconds()
-	if err != nil {
-		_ = emit(contract.StageEvent{Stage: contract.EvalStageRetrieve, Status: contract.EvalStatusFailed, ElapsedMs: retrieveElapsed, Err: err.Error()})
-		return nil, errors.WithStack(err)
-	}
-	results := retrieval.ToRetrievalResults(docs)
-	if err := emit(contract.StageEvent{Stage: contract.EvalStageRetrieve, Status: contract.EvalStatusDone, ElapsedMs: retrieveElapsed}); err != nil {
-		return nil, errors.WithStack(err)
-	}
-
-	out := &DryRunResult{
-		Query:   query,
-		Results: results,
-		Meta: DryRunMeta{
-			RetrieveElapsedMs: retrieveElapsed,
-			// 空 slice 而非 nil，保证 JSON 序列化为 [] 而不是 null
-			Calls: []contract.CallMeta{},
-		},
-	}
-	// 评估 judge 同样声明使用 flash 档位；档位未绑定时返回英文错误（不切换到其他档位），
-	// 由调用方以 SSE error 事件明确告知用户。
-	chat, err := r.resolveRerankChat()
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	// 改进建议需引用本次实际生效的检索参数（与 Retrieve 走上完全相同的默认值与归一化），
-	// 并需要请求语言标签
-	diag := diagnosisContext{Options: *r.retrieveOptions(opts...), Language: languageTag}
-	ev, calls, evalErr := evaluate(ctx, r.params, chat, r.embed, query, results, diag, emit)
-	if reportErr != nil {
-		return nil, errors.WithStack(reportErr)
-	}
-	if evalErr != nil {
-		out.EvalError = evalErr.Error()
-	} else {
-		out.Evaluation = ev
-	}
-	if calls != nil {
-		out.Meta.Calls = calls
-	}
-	modelName := chatModelName(chat)
-	for i := range out.Meta.Calls {
-		out.Meta.Calls[i].Model = modelName
-		out.Meta.Usage.PromptTokens += out.Meta.Calls[i].Usage.PromptTokens
-		out.Meta.Usage.CompletionTokens += out.Meta.Calls[i].Usage.CompletionTokens
-		out.Meta.Usage.TotalTokens += out.Meta.Calls[i].Usage.TotalTokens
-	}
-	out.Meta.TotalElapsedMs = time.Since(totalStart).Milliseconds()
-	return out, nil
 }

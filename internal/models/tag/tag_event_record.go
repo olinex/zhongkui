@@ -43,6 +43,11 @@ type TagEventRecord struct {
 	Hits []TagEventRecordHit `gorm:"foreignKey:TagEventRecordID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE;"`
 }
 
+// TableName 返回 TagEventRecord 对应的数据库表名。
+func (m *TagEventRecord) TableName() string {
+	return "tag_event_records"
+}
+
 // TagEventRecordHit 表示一条标签事件记录的一条命中明细，记录某条事件条件
 // （TagEventCondition）在时间窗口内对特定维度值的命中统计。
 // 对应表为 tag_event_record_hits。
@@ -74,4 +79,9 @@ type TagEventRecordHit struct {
 	// IDs 命中分组对应的原始记录 ID 列表（如 http_transports.id），
 	// 由检测查询去重聚合而来，JSONB 序列化存储。
 	IDs serializer.HexUUIDs `gorm:"type:JSONB;serializer:json" json:"ids"`
+}
+
+// TableName 返回 TagEventRecordHit 对应的数据库表名。
+func (m *TagEventRecordHit) TableName() string {
+	return "tag_event_record_hits"
 }

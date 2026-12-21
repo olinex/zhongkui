@@ -1,32 +1,26 @@
-// 本文件实现长期记忆（agent_memories）的存储与检索：按「租户 + Agent 类型 + 会话」归属与
-// 隔离（记忆只在其来源会话内可见），写入时做「规范化正文带密钥 HMAC-SHA256 精确去重 + pgvector
-// 余弦相似度语义合并」并同步向量列与全文检索列，检索时做「向量路 + 关键词路」混合召回、RRF
-// 融合、按参数阈值内容去重后取 topK，命中异步回写使用统计。记忆正文经 crypto 序列化器加密存储
-// （列类型 BYTEA）。检索结果的去重复用知识库同包的文本 n-gram Jaccard 逻辑（与写入的余弦去重
-// 是两回事，勿混用）。
+// 本文件是长期记忆存储 Store 及其全部方法：单条记忆的读取与状态切换、批量软删除与使用统计回写、
+// 按当前 embedding 模型重嵌入租户全部 active 记忆、向量与关键词双路召回及融合、写入侧的归一化去重
+// 与事务落库，以及面向 memory_write 工具的写入适配器；本包共用的常量（字节折算比、主题字节上限与
+// 重嵌入批量）也在此声明。记忆正文经 crypto 序列化器加密存储（列类型 BYTEA）。
 
 package memory
 
 import (
-	// 标准库
 	"context"
 	"strconv"
 	"strings"
 	"time"
 
-	// 第三方
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/port"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/llmaccess"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/tools"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/ai"
-	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
@@ -54,15 +48,15 @@ type Store struct {
 	// db core 库连接（agent_memories 读写）。
 	db *database.DB
 	// embed 向量化客户端（把记忆检索文本转为向量）。
-	embed port.Embedder
+	embed llmaccess.Embedder
 	// params 行为参数解析器（去重阈值、候选数、topK 与截断上限）。
 	params *config.Params
 	logger *logging.Logger // 可空：为 nil 时跳过告警日志
 }
 
-// NewMemoryStore 构造 Store；db/embed/params 任一为空时返回英文错误，logger 允许为 nil
+// NewStore 构造 Store；db/embed/params 任一为空时返回英文错误，logger 允许为 nil
 // （内部判空后再用）。
-func NewStore(db *database.DB, embed port.Embedder, params *config.Params, logger *logging.Logger) (*Store, error) {
+func NewStore(db *database.DB, embed llmaccess.Embedder, params *config.Params, logger *logging.Logger) (*Store, error) {
 	if db == nil {
 		return nil, errors.New("memory: nil database")
 	}
@@ -75,156 +69,10 @@ func NewStore(db *database.DB, embed port.Embedder, params *config.Params, logge
 	return &Store{db: db, embed: embed, params: params, logger: logger}, nil
 }
 
-// 记忆检索 SQL 行：内嵌 AgentMemory 以复用其字段的 crypto 序列化器标签（本地结构体的
-// 同名字段无标签，会把原始密文字节扫入 string，静默得到密文而非明文），查询仅 Select 检索
-// 所需列，避免载入 embedding 大字段。
-type memorySearchRow struct {
-	ai.AgentMemory
-	// Score 融合前的相关度分数（向量余弦相似度或 ts_rank）
-	Score float64
-}
-
 // memoryReindexRow 是记忆重嵌入的读取行：内嵌 AgentMemory 以复用其字段的 crypto 序列化器标签
 // （本地结构体的同名字段无标签，会把原始密文字节扫入 string，静默得到密文而非明文）。
 type memoryReindexRow struct {
 	ai.AgentMemory
-}
-
-// Write 写入一条长期记忆：先做规范化正文的带密钥 HMAC-SHA256 精确去重，未命中再按 pgvector
-// 余弦相似度做语义合并，仍无则新增；三条路径均在同一事务内完成并同步 search/embedding 列。
-// 精确去重与语义合并都命中同一行时刷新该行（正文/标题/类别/向量/全文表示/状态/时间）而非新增。
-// 记忆按「租户 + Agent 类型 + 会话」归属与隔离，故 SessionID 为 0（无会话运行）时拒绝写入，
-// 避免落进任何会话都检索不到的孤儿桶。
-func (s *Store) Write(ctx context.Context, in tools.MemoryWriteInput) (*ai.AgentMemory, error) {
-	tenantName := strings.TrimSpace(in.TenantName)
-	if tenantName == "" {
-		return nil, errors.New("memory: empty tenant name")
-	}
-	if in.SessionID == 0 {
-		return nil, errors.New("memory: empty session id, long-term memory requires a session")
-	}
-	if in.UserUnionID.IsNil() {
-		// user_union_id 为 users(union_id) 外键，nil 不是合法属主。
-		return nil, errors.New("memory: empty user union id, long-term memory requires an owner")
-	}
-	content := NormalizeMemoryContent(in.Content)
-	if content == "" {
-		return nil, errors.New("memory: empty content")
-	}
-	agentKind, err := models.ParseAgentKind(in.AgentKind)
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	kind, err := models.ParseMemoryKind(in.Kind)
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	title := strings.TrimSpace(in.Title)
-	// 内容摘要为带密钥的 HMAC-SHA256：明文不落库，同时摘要确定可比，供精确去重与唯一索引使用
-	hash, err := crypto.DigestForField(&ai.AgentMemory{}, "hash", "json", []byte(content))
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	// 检索文本 = 标题 + 正文（与知识库同约定：to_tsvector('simple', 该文本)）
-	searchText := MemorySearchText(title, content)
-	vectors, err := s.embed.EmbedStrings(ctx, []string{searchText})
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	if len(vectors) == 0 {
-		return nil, errors.New("memory: embedder returned no vector")
-	}
-	lit := retrieval.VectorLiteral(vectors[0])
-	// 新增与刷新共用的字段载体：content 经 crypto 序列化器加密（结构体路径才走序列化器，
-	// map 更新会把明文直写列，故刷新一律走结构体 Select 更新）。
-	values := &ai.AgentMemory{
-		TenantName:  tenantName,
-		UserUnionID: in.UserUnionID,
-		AgentKind:   agentKind,
-		SessionID:   in.SessionID,
-		Kind:        kind,
-		Title:       title,
-		Content:     serializer.NewCrypto([]byte(content)),
-		Embedding:   retrieval.ToFloat32(vectors[0]),
-		Hash:        serializer.NewHashDigest(hash),
-		Status:      models.MemoryStatusActive,
-	}
-
-	var out *ai.AgentMemory
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// 1) 精确去重：按唯一索引四列查既有行（含非 active 与被软删除的行，后者一并复活，
-		// 避免唯一约束在并发/复活场景下报冲突）
-		var existing ai.AgentMemory
-		findErr := tx.Unscoped().
-			Where("tenant_name = ? AND user_union_id = ? AND agent_kind = ? AND session_id = ? AND hash = ?",
-				tenantName, in.UserUnionID, agentKind, in.SessionID, hash).
-			Order("id ASC").First(&existing).Error
-		if findErr == nil {
-			if err := s.refreshMemory(tx, existing.ID, in.UserUnionID, true, values, searchText); err != nil {
-				return errors.WithStack(err)
-			}
-			return s.reload(tx, tenantName, in.UserUnionID, existing.ID, &out)
-		}
-		if !errors.Is(findErr, gorm.ErrRecordNotFound) {
-			return errors.WithStack(findErr)
-		}
-
-		// 2) 语义合并：取同租户 + Agent 类型 + 会话 + active 的最近邻一条，相似度达标则刷新
-		var nearest struct {
-			ID       uint
-			Distance float64
-		}
-		if err := tx.Table("agent_memories").
-			Select("id, (embedding <=> ?::vector) AS distance", lit).
-			Where("tenant_name = ? AND user_union_id = ? AND agent_kind = ? AND session_id = ? AND status = ? AND deleted_at IS NULL",
-				tenantName, in.UserUnionID, agentKind, in.SessionID, models.MemoryStatusActive).
-			Order(clause.OrderBy{Expression: gorm.Expr("embedding <=> ?::vector", lit)}).
-			Limit(1).Scan(&nearest).Error; err != nil {
-			return errors.WithStack(err)
-		}
-		if nearest.ID != 0 && 1-nearest.Distance >= s.params.Float("memory.dedupeThreshold") {
-			if err := s.refreshMemory(tx, nearest.ID, in.UserUnionID, false, values, searchText); err != nil {
-				return errors.WithStack(err)
-			}
-			return s.reload(tx, tenantName, in.UserUnionID, nearest.ID, &out)
-		}
-
-		// 3) 新增：唯一索引并发冲突时不报错（DoNothing），转而反查既有行并刷新（同一 hash 即同一
-		// 规范化正文），与上面两条刷新路径共用同一字段载体与序列化链路。
-		if err := tx.Clauses(clause.OnConflict{
-			Columns: []clause.Column{
-				{Name: "tenant_name"},
-				{Name: "user_union_id"},
-				{Name: "agent_kind"},
-				{Name: "session_id"},
-				{Name: "hash"},
-			},
-			DoNothing: true,
-		}).Create(values).Error; err != nil {
-			return errors.WithStack(err)
-		}
-		id := values.ID
-		if id == 0 {
-			// 冲突改走刷新时部分方言不回填主键，按唯一索引四列反查
-			var got ai.AgentMemory
-			if err := tx.Unscoped().Where("tenant_name = ? AND user_union_id = ? AND agent_kind = ? AND session_id = ? AND hash = ?",
-				tenantName, in.UserUnionID, agentKind, in.SessionID, hash).First(&got).Error; err != nil {
-				return errors.WithStack(err)
-			}
-			if err := s.refreshMemory(tx, got.ID, in.UserUnionID, true, values, searchText); err != nil {
-				return errors.WithStack(err)
-			}
-			return s.reload(tx, tenantName, in.UserUnionID, got.ID, &out)
-		}
-		if err := s.writeMemorySearch(tx, id, searchText); err != nil {
-			return errors.WithStack(err)
-		}
-		return s.reload(tx, tenantName, in.UserUnionID, id, &out)
-	})
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	return out, nil
 }
 
 // ReindexEmbeddings 以当前 embedding 模型为准，重算租户下全部 active 长期记忆的向量表示：
@@ -264,7 +112,7 @@ func (s *Store) ReindexEmbeddings(ctx context.Context, tenantName string, report
 		for i, row := range batch {
 			texts[i] = MemorySearchText(row.Title, string(row.Content.Value()))
 		}
-		vectors, usage, err := port.EmbedStringsWithUsage(ctx, s.embed, texts)
+		vectors, usage, err := llmaccess.EmbedStringsWithUsage(ctx, s.embed, texts)
 		if err != nil {
 			return start, errors.WithStack(err)
 		}
@@ -287,79 +135,6 @@ func (s *Store) ReindexEmbeddings(ctx context.Context, tenantName string, report
 		})
 	}
 	return len(rows), nil
-}
-
-// Retrieve 执行长期记忆的混合检索：向量路 + 关键词路各取 memory.candidates 条 → RRF 融合 →
-// 按 memory.dedupeThreshold 内容去重 → 取 memory.topK，再受 memory.maxItems 约束；限定
-// tenant + agent_kind + session_id + status='active'，即记忆只在其来源会话内可见。
-// memory.enabled=false、租户为空、会话为 0 或查询空白时返回 (nil, nil) 且不报错。
-// 命中后异步回写使用统计（失败仅告警，不影响返回）。
-func (s *Store) Retrieve(ctx context.Context, tenantName string, agentKind models.AgentKind, sessionID uint, userUnionID serializer.HexUUID, query string) ([]contract.MemoryHit, error) {
-	if !s.params.Bool("memory.enabled") {
-		return nil, nil
-	}
-	tenantName = strings.TrimSpace(tenantName)
-	if tenantName == "" || sessionID == 0 || strings.TrimSpace(query) == "" {
-		return nil, nil
-	}
-	agentKind, err := models.ParseAgentKind(agentKind)
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	candidates := s.params.Int("memory.candidates")
-	if candidates <= 0 {
-		return nil, nil
-	}
-	vectors, err := s.embed.EmbedStrings(ctx, []string{query})
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	if len(vectors) == 0 {
-		return nil, errors.New("memory: embedder returned no vector")
-	}
-	vecHits, vecKinds, err := s.vectorSearch(ctx, tenantName, agentKind, sessionID, userUnionID, vectors[0], candidates)
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	kwHits, kwKinds, err := s.keywordSearch(ctx, tenantName, agentKind, sessionID, userUnionID, query, candidates)
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	fused := retrieval.FuseRRF(vecHits, kwHits)
-	fused = retrieval.DedupeSimilarResultsWithCutoff(fused, s.params.Float("memory.dedupeThreshold"))
-	fused = retrieval.SelectTopK(fused, s.params.Int("memory.topK"))
-	if maxItems := s.params.Int("memory.maxItems"); maxItems > 0 && len(fused) > maxItems {
-		fused = fused[:maxItems]
-	}
-	maxBytes := s.params.Int("memory.maxItemBytes")
-	hits := make([]contract.MemoryHit, 0, len(fused))
-	ids := make([]uint, 0, len(fused))
-	for _, hit := range fused {
-		id64, err := strconv.ParseUint(hit.DocumentID, 10, 64)
-		if err != nil {
-			continue
-		}
-		kind, ok := vecKinds[hit.DocumentID]
-		if !ok {
-			kind = kwKinds[hit.DocumentID]
-		}
-		hits = append(hits, contract.MemoryHit{
-			ID:      uint(id64),
-			Kind:    kind,
-			Title:   hit.Title,
-			Content: retrieval.TruncateBytes(hit.Content, maxBytes),
-			Score:   hit.Score,
-		})
-		ids = append(ids, uint(id64))
-	}
-	if len(ids) > 0 {
-		go func() {
-			if err := s.TouchUsage(ctx, ids); err != nil {
-				s.warnf(ctx, "memory: touch usage failed: %v", err)
-			}
-		}()
-	}
-	return hits, nil
 }
 
 // TouchUsage 递增给定记忆的 use_count 与 last_used_at；ids 为空直接返回 nil。
@@ -456,6 +231,91 @@ func (w memoryStoreWriter) WriteMemory(ctx context.Context, in tools.MemoryWrite
 	return mem.ID, nil
 }
 
+// MemorySearchText 计算记忆的全文检索文本：标题 + 正文（与知识库同一约定）。
+func MemorySearchText(title, content string) string {
+	return strings.TrimSpace(title + "\n" + content)
+}
+
+// NormalizeMemoryContent 规范化记忆正文：折叠全部空白串为单个空格并去除首尾空白，使排版差异
+// 不影响带密钥 HMAC-SHA256 摘要的精确去重。
+func NormalizeMemoryContent(content string) string {
+	return strings.TrimSpace(strings.Join(strings.Fields(content), " "))
+}
+
+// Retrieve 执行长期记忆的混合检索：向量路 + 关键词路各取 memory.candidates 条 → RRF 融合 →
+// 按 memory.dedupeThreshold 内容去重 → 取 memory.topK，再受 memory.maxItems 约束；限定
+// tenant + agent_kind + session_id + status='active'，即记忆只在其来源会话内可见。
+// memory.enabled=false、租户为空、会话为 0 或查询空白时返回 (nil, nil) 且不报错。
+// 命中后异步回写使用统计（失败仅告警，不影响返回）。
+func (s *Store) Retrieve(ctx context.Context, tenantName string, agentKind models.AgentKind, sessionID uint, userUnionID serializer.HexUUID, query string) ([]contract.MemoryHit, error) {
+	settings := s.params.Get()
+	if !settings.Memory.Enabled {
+		return nil, nil
+	}
+	tenantName = strings.TrimSpace(tenantName)
+	if tenantName == "" || sessionID == 0 || strings.TrimSpace(query) == "" {
+		return nil, nil
+	}
+	agentKind, err := models.ParseAgentKind(agentKind)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	candidates := settings.Memory.Candidates
+	if candidates <= 0 {
+		return nil, nil
+	}
+	vectors, err := s.embed.EmbedStrings(ctx, []string{query})
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	if len(vectors) == 0 {
+		return nil, errors.New("memory: embedder returned no vector")
+	}
+	vecHits, vecKinds, err := s.vectorSearch(ctx, tenantName, agentKind, sessionID, userUnionID, vectors[0], candidates)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	kwHits, kwKinds, err := s.keywordSearch(ctx, tenantName, agentKind, sessionID, userUnionID, query, candidates)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	fused := retrieval.FuseRRF(vecHits, kwHits)
+	fused = retrieval.DedupeSimilarResultsWithCutoff(fused, settings.Memory.DedupeThreshold)
+	fused = retrieval.SelectTopK(fused, settings.Memory.TopK)
+	if maxItems := settings.Memory.MaxItems; maxItems > 0 && len(fused) > maxItems {
+		fused = fused[:maxItems]
+	}
+	maxBytes := settings.Memory.MaxItemBytes
+	hits := make([]contract.MemoryHit, 0, len(fused))
+	ids := make([]uint, 0, len(fused))
+	for _, hit := range fused {
+		id64, err := strconv.ParseUint(hit.DocumentID, 10, 64)
+		if err != nil {
+			continue
+		}
+		kind, ok := vecKinds[hit.DocumentID]
+		if !ok {
+			kind = kwKinds[hit.DocumentID]
+		}
+		hits = append(hits, contract.MemoryHit{
+			ID:      uint(id64),
+			Kind:    kind,
+			Title:   hit.Title,
+			Content: contract.TruncateBytes(hit.Content, maxBytes),
+			Score:   hit.Score,
+		})
+		ids = append(ids, uint(id64))
+	}
+	if len(ids) > 0 {
+		go func() {
+			if err := s.TouchUsage(ctx, ids); err != nil {
+				s.warnf(ctx, "memory: touch usage failed: %v", err)
+			}
+		}()
+	}
+	return hits, nil
+}
+
 // vectorSearch 执行向量路检索：在「租户 + Agent 类型 + 会话」范围内按余弦距离升序取前
 // limit 条 active 记忆，返回检索结果与 DocumentID → 记忆类别的映射。
 func (s *Store) vectorSearch(ctx context.Context, tenantName string, agentKind models.AgentKind, sessionID uint, userUnionID serializer.HexUUID, vec []float64, limit int) ([]*retrieval.RetrievalResult, map[string]models.MemoryKind, error) {
@@ -494,6 +354,140 @@ func (s *Store) keywordSearch(ctx context.Context, tenantName string, agentKind 
 	}
 	hits, kinds := memoryRowsToResults(rows)
 	return hits, kinds, nil
+}
+
+// Write 写入一条长期记忆：先做规范化正文的带密钥 HMAC-SHA256 精确去重，未命中再按 pgvector
+// 余弦相似度做语义合并，仍无则新增；三条路径均在同一事务内完成并同步 search/embedding 列。
+// 精确去重与语义合并都命中同一行时刷新该行（正文/标题/类别/向量/全文表示/状态/时间）而非新增。
+// 记忆按「租户 + Agent 类型 + 会话」归属与隔离，故 SessionID 为 0（无会话运行）时拒绝写入，
+// 避免落进任何会话都检索不到的孤儿桶。
+//
+// 实现按步骤串起：newMemoryWriteDraft 归一化并校验入参，embedMemoryDraft 在事务外向量化并填好
+// 字段载体，persistMemory 在事务内依次尝试三步落库，最后事务内重读整行作为返回值。
+func (s *Store) Write(ctx context.Context, in tools.MemoryWriteInput) (*ai.AgentMemory, error) {
+	draft, err := newMemoryWriteDraft(in)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.embedMemoryDraft(ctx, draft); err != nil {
+		return nil, err
+	}
+	var out *ai.AgentMemory
+	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return s.persistMemory(tx, draft, &out)
+	}); err != nil {
+		return nil, errors.WithStack(err)
+	}
+	return out, nil
+}
+
+// embedMemoryDraft 把记忆检索文本向量化，并把结果写进字段载体与草稿：向量列取 float32 切片，
+// SQL 比较用的字面量同步备好。向量化放在事务外，避免远程调用占住事务；embedder 返回空结果时
+// 返回英文错误。
+func (s *Store) embedMemoryDraft(ctx context.Context, draft *memoryWriteDraft) error {
+	vectors, err := s.embed.EmbedStrings(ctx, []string{draft.searchText})
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	if len(vectors) == 0 {
+		return errors.New("memory: embedder returned no vector")
+	}
+	draft.lit = retrieval.VectorLiteral(vectors[0])
+	draft.values.Embedding = retrieval.ToFloat32(vectors[0])
+	return nil
+}
+
+// persistMemory 在事务内按「精确去重 → 语义合并 → 新增」的固定顺序落库：前两步命中即刷新该行，
+// 均未命中才新增；每步命中后都在同一事务内重读整行回填 out，使返回值与库中最终状态一致。
+func (s *Store) persistMemory(tx *gorm.DB, draft *memoryWriteDraft, out **ai.AgentMemory) error {
+	if done, err := s.refreshMemoryByExactHash(tx, draft, out); err != nil || done {
+		return err
+	}
+	if done, err := s.mergeMemoryByVector(tx, draft, out); err != nil || done {
+		return err
+	}
+	return s.insertMemory(tx, draft, out)
+}
+
+// refreshMemoryByExactHash 执行 sha256 精确去重：按唯一索引四列（租户 + 属主 + Agent 类型 +
+// 会话 + hash）查既有行，命中即刷新该行并重读回填，返回 done=true。查询带 Unscoped，故被软删除
+// 的行同样命中并被复活（软删除行的唯一 hash 仍占用唯一索引，复活可避免唯一约束冲突）；只有
+// 记录不存在时返回 done=false 且不报错。
+func (s *Store) refreshMemoryByExactHash(tx *gorm.DB, draft *memoryWriteDraft, out **ai.AgentMemory) (bool, error) {
+	var existing ai.AgentMemory
+	findErr := tx.Unscoped().
+		Where("tenant_name = ? AND user_union_id = ? AND agent_kind = ? AND session_id = ? AND hash = ?",
+			draft.tenantName, draft.userUnionID, draft.agentKind, draft.sessionID, draft.hash).
+		Order("id ASC").First(&existing).Error
+	if findErr == nil {
+		if err := s.refreshMemory(tx, existing.ID, draft.userUnionID, true, draft.values, draft.searchText); err != nil {
+			return true, errors.WithStack(err)
+		}
+		return true, s.reload(tx, draft.tenantName, draft.userUnionID, existing.ID, out)
+	}
+	if !errors.Is(findErr, gorm.ErrRecordNotFound) {
+		return true, errors.WithStack(findErr)
+	}
+	return false, nil
+}
+
+// mergeMemoryByVector 执行 pgvector 余弦语义合并：取同租户 + 属主 + Agent 类型 + 会话下 active 的
+// 最近邻一条，相似度（1 - 余弦距离）达到 memory.dedupeThreshold 即刷新该行并重读回填，返回
+// done=true；无最近邻或相似度不达标时返回 done=false，交由新增路径处理。
+func (s *Store) mergeMemoryByVector(tx *gorm.DB, draft *memoryWriteDraft, out **ai.AgentMemory) (bool, error) {
+	var nearest struct {
+		ID       uint
+		Distance float64
+	}
+	if err := tx.Table("agent_memories").
+		Select("id, (embedding <=> ?::vector) AS distance", draft.lit).
+		Where("tenant_name = ? AND user_union_id = ? AND agent_kind = ? AND session_id = ? AND status = ? AND deleted_at IS NULL",
+			draft.tenantName, draft.userUnionID, draft.agentKind, draft.sessionID, models.MemoryStatusActive).
+		Order(clause.OrderBy{Expression: gorm.Expr("embedding <=> ?::vector", draft.lit)}).
+		Limit(1).Scan(&nearest).Error; err != nil {
+		return true, errors.WithStack(err)
+	}
+	if nearest.ID != 0 && 1-nearest.Distance >= s.params.Get().Memory.DedupeThreshold {
+		if err := s.refreshMemory(tx, nearest.ID, draft.userUnionID, false, draft.values, draft.searchText); err != nil {
+			return true, errors.WithStack(err)
+		}
+		return true, s.reload(tx, draft.tenantName, draft.userUnionID, nearest.ID, out)
+	}
+	return false, nil
+}
+
+// insertMemory 执行新增：唯一索引并发冲突时不报错（DoNothing），转而反查既有行并刷新（同一 hash
+// 即同一规范化正文），与两条刷新路径共用同一字段载体与序列化链路。唯一索引四列为
+// tenant_name / user_union_id / agent_kind / session_id / hash。
+func (s *Store) insertMemory(tx *gorm.DB, draft *memoryWriteDraft, out **ai.AgentMemory) error {
+	if err := tx.Clauses(clause.OnConflict{
+		Columns: []clause.Column{
+			{Name: "tenant_name"},
+			{Name: "user_union_id"},
+			{Name: "agent_kind"},
+			{Name: "session_id"},
+			{Name: "hash"},
+		},
+		DoNothing: true,
+	}).Create(draft.values).Error; err != nil {
+		return errors.WithStack(err)
+	}
+	if id := draft.values.ID; id != 0 {
+		if err := s.writeMemorySearch(tx, id, draft.searchText); err != nil {
+			return errors.WithStack(err)
+		}
+		return s.reload(tx, draft.tenantName, draft.userUnionID, id, out)
+	}
+	// 冲突改走刷新时部分方言不回填主键，按唯一索引四列反查
+	var got ai.AgentMemory
+	if err := tx.Unscoped().Where("tenant_name = ? AND user_union_id = ? AND agent_kind = ? AND session_id = ? AND hash = ?",
+		draft.tenantName, draft.userUnionID, draft.agentKind, draft.sessionID, draft.hash).First(&got).Error; err != nil {
+		return errors.WithStack(err)
+	}
+	if err := s.refreshMemory(tx, got.ID, draft.userUnionID, true, draft.values, draft.searchText); err != nil {
+		return errors.WithStack(err)
+	}
+	return s.reload(tx, draft.tenantName, draft.userUnionID, got.ID, out)
 }
 
 // refreshMemory 刷新既有记忆行：以结构体 Select 更新给定字段并重写 search 列。采用结构体
@@ -541,6 +535,15 @@ func (s *Store) warnf(ctx context.Context, format string, args ...any) {
 	s.logger.Ctx(ctx).Warnf(format, args...)
 }
 
+// 记忆检索 SQL 行：内嵌 AgentMemory 以复用其字段的 crypto 序列化器标签（本地结构体的
+// 同名字段无标签，会把原始密文字节扫入 string，静默得到密文而非明文），查询仅 Select 检索
+// 所需列，避免载入 embedding 大字段。
+type memorySearchRow struct {
+	ai.AgentMemory
+	// Score 融合前的相关度分数（向量余弦相似度或 ts_rank）
+	Score float64
+}
+
 // memoryRowsToResults 将检索 SQL 行转换为检索结果，并建立 DocumentID → 记忆类别的映射，
 // 供融合后还原记忆类别（retrieval.RetrievalResult 本身不携带类别）。
 func memoryRowsToResults(rows []memorySearchRow) ([]*retrieval.RetrievalResult, map[string]models.MemoryKind) {
@@ -557,15 +560,4 @@ func memoryRowsToResults(rows []memorySearchRow) ([]*retrieval.RetrievalResult, 
 		kinds[id] = row.Kind
 	}
 	return hits, kinds
-}
-
-// MemorySearchText 计算记忆的全文检索文本：标题 + 正文（与知识库同一约定）。
-func MemorySearchText(title, content string) string {
-	return strings.TrimSpace(title + "\n" + content)
-}
-
-// NormalizeMemoryContent 规范化记忆正文：折叠全部空白串为单个空格并去除首尾空白，使排版差异
-// 不影响带密钥 HMAC-SHA256 摘要的精确去重。
-func NormalizeMemoryContent(content string) string {
-	return strings.TrimSpace(strings.Join(strings.Fields(content), " "))
 }

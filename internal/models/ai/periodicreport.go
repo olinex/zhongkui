@@ -50,6 +50,11 @@ type PeriodicReportPlan struct {
 	NextRunAt *time.Time `gorm:"type:TIMESTAMPTZ"`
 }
 
+// TableName 返回 PeriodicReportPlan 对应的数据库表名。
+func (m *PeriodicReportPlan) TableName() string {
+	return "periodic_report_plans"
+}
+
 // PeriodicReportRun 表示一次报告运行的记录：由计划在 cron 触发点创建，记录触发时间、运行状态与产出
 // （对象存储键、标题、大小）以及失败原因。对应表为 periodic_report_runs。
 type PeriodicReportRun struct {
@@ -80,6 +85,11 @@ type PeriodicReportRun struct {
 	FinishedAt *time.Time `gorm:"type:TIMESTAMPTZ"`
 }
 
+// TableName 返回 PeriodicReportRun 对应的数据库表名。
+func (m *PeriodicReportRun) TableName() string {
+	return "periodic_report_runs"
+}
+
 // ObjectCryptoKey 派生 object_key 字段的 S3 加密子密钥。
 // 模型无 json 标签，故按 Go 字段名匹配 s3crypto 标签。
 func (r *PeriodicReportRun) ObjectCryptoKey() ([]byte, error) {
@@ -97,4 +107,9 @@ type PeriodicReportPlanWatch struct {
 	TenantName string `gorm:"type:VARCHAR(32);not null;uniqueIndex:uq_periodic_report_plan_watches_user_union_id_tenant_name_plan_id,where:deleted_at IS NULL"`
 	// PlanID 被关注的报告计划 ID
 	PlanID uint `gorm:"type:BIGINT;not null;uniqueIndex:uq_periodic_report_plan_watches_user_union_id_tenant_name_plan_id,where:deleted_at IS NULL"`
+}
+
+// TableName 返回 PeriodicReportPlanWatch 对应的数据库表名。
+func (m *PeriodicReportPlanWatch) TableName() string {
+	return "periodic_report_plan_watches"
 }

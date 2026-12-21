@@ -506,6 +506,19 @@
           "owner": "@olinex"
         },
         {
+          "title": "API 树自学习识别引擎",
+          "summary": "说明 API 树的节点层级、路径模板归纳、两套相似度口径、小时批次学习、head 快照持久化与多实例快照同步。",
+          "output": "curated/explanation/api-tree-learning.md",
+          "category": "解释",
+          "group": "运行时与数据",
+          "source": "策展",
+          "roles": [
+            "研发",
+            "安全运营"
+          ],
+          "owner": "@olinex"
+        },
+        {
           "title": "AI Agent 功能架构详解",
           "summary": "用白话讲解 AI 助手的数据结构、数据流转、流程图与抽象设计关系，面向初级研发。",
           "output": "curated/explanation/agent-architecture.md",

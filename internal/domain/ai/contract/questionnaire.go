@@ -1,3 +1,4 @@
+// 本文件声明 ask_user 问卷的候选答案、提问、作答与载荷结构，并判定整份问卷是否已答全。
 package contract
 
 // QuestionnaireOption 是 ask_user 问卷中的一个候选答案：Text 为候选答案文本，Detail 为其可选说明。

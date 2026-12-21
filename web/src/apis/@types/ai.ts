@@ -68,9 +68,12 @@ export interface KnowledgeDocumentIndexSummary {
   headingPathCount: number;
   // 含代码块或表格的分块数（超长也不切分的原子块）
   atomicChunkCount: number;
-  // 生效参数 chunking.size / chunking.overlap
+  // 生效切片预算（口径为 token）：chunking.sizeTokens / chunking.overlapTokens / chunking.minSizeTokens
   chunkSize: number;
   chunkOverlap: number;
+  chunkMinSize: number;
+  // 生效切片模式：structural / recursive / semantic
+  chunkMode: string;
   indexed: boolean;
   // 索引摘要与当前正文不一致（索引落后于正文）
   stale: boolean;

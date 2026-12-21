@@ -49,11 +49,11 @@ var createDocsCmd = &cobra.Command{
 			return errors.WithStack(err)
 		}
 		// --check 只校验不写盘：CI 据此发现生成物漂移。
-		check, err := cmd.Flags().GetBool("check")
+		v, err := newFlagViper(cmd)
 		if err != nil {
 			return errors.WithStack(err)
 		}
-		if check {
+		if v.GetBool("check") {
 			if err := docs.Check(ctx, cwd, cmd.Root()); err != nil {
 				return errors.WithStack(err)
 			}

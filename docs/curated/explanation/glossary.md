@@ -144,13 +144,13 @@
 | 会话 | session | 用户与助手的一段连续对话，归属「租户 + 属主用户 + Agent 类型」 | `internal/models/ai/session.go` |
 | 回合 | turn | 从一次提问（或一次动作续跑）到本轮结束的执行；同一会话内单活跃回合 | `internal/domain/ai/turns/loop.go` |
 | TurnLoop | turn loop | 每会话一个的 ADK 多轮驱动：输入生成、Agent 选择、事件投影、续跑映射与 checkpoint | 同上 |
-| 领域事件 | domain event | AI 助手唯一的流式输出协议（回合 / 消息 / 内容块 / 工具 / 交互），由 SSE 下发 | `internal/domain/ai/assistant` |
+| 领域事件 | domain event | AI 助手唯一的流式输出协议（回合 / 消息 / 内容块 / 工具 / 交互），由 SSE 下发 | `internal/domain/ai/turns` |
 | 内容块 | block | 一条助手消息内的有序展示单元：思考、正文、工具调用、审批、问卷、下一步、压缩、中断提示 | 同上 |
 | 交互 | interaction | 需要用户参与并持久化的块（审批 / 问卷 / 下一步），落 `agent_interactions` | `internal/models/ai/agent_interaction.go` |
 | 交互状态机 | interaction state | 四主状态 `waiting` / `running` / `paused` / `locked`，由既有事实全函数推导，不落库为独立列 | `internal/models/enum.go` 的 `AgentInteractionState` |
 | 审核阀门 | review valve | 会话级人审策略 `each` / `auto` / `none`，与单次调用的审核重要级合成决定是否人工审核 | `internal/models/enum.go` 的 `ReviewValve` |
-| 审核重要级 | audit level | 对一次客户端工具调用的风险分级（`must` / `suggest` / `auto` / `none`） | `internal/domain/ai/audit` |
-| 客户端工具 | client tool | 由前端在用户凭据下执行的工具；后端只下发调用描述并等待审批与执行结果 | `internal/domain/ai/agentkit` |
+| 审核重要级 | audit level | 对一次客户端工具调用的风险分级（`must` / `suggest` / `auto` / `none`） | `internal/domain/ai/agent` |
+| 客户端工具 | client tool | 由前端在用户凭据下执行的工具；后端只下发调用描述并等待审批与执行结果 | `internal/domain/ai/agent` |
 | 挂起现场 | agent run | 命中客户端工具时落库的业务现场：待执行调用、检索引用、档位、锚点消息；现场不过期 | `internal/models/ai/agent_run.go` |
 | 引擎现场 | checkpoint | eino 序列化的图运行快照；续跑优先据此跳过已完成节点 | `internal/models/ai/agent_checkpoint.go` |
 | 上下文压缩 | compaction | 把过长历史摘要化以控制上下文预算，进度以压缩块呈现 | `internal/models/ai/session.go` 的 `AgentSessionCompaction` |
@@ -162,7 +162,7 @@
 | 内置技能 | builtin skill | `agent_skills` 中 `source='builtin'`、固定落在 `system` 的注册行，正文由代码注册表按名提供 | `internal/domain/ai/skill/builtin.go` |
 | 技能输入字段 | input fields | 用户声明的 JSON 数组，供报告计划渲染输入表单；周期技能必须且只能有一个 `nowTime` / `date` | `internal/models/ai/skill.go` |
 | 固定参数 | fixed fields | 用户声明的 JSON 对象；周期技能须含 `timeOffset` 与 `timeWindow`（Go 时长字符串） | 同上 |
-| 周期报告 | periodic report | 按 cron 调度技能生成报告并落对象存储的计划、运行记录与用户关注关系 | `internal/models/ai/periodicreport.go`、`internal/domain/ai/reports/periodic` |
+| 周期报告 | periodic report | 按 cron 调度技能生成报告并落对象存储的计划、运行记录与用户关注关系 | `internal/models/ai/periodicreport.go`、`internal/domain/ai/report` |
 | 模型档位 | slot | `flash` / `standard` / `advanced` / `embedding` 四个固定槽位，每槽至多绑定一个模型 | `internal/models/enum.go` 的 `Slot`、`AllSlots` |
 | 模型类型 | model kind | `chat`（对话）与 `embedding`（向量化）；档位要求的类型由 `SlotKind` 决定 | `internal/pkg/llm`、`internal/models/enum.go` 的 `SlotKind` |
 | 接口模式 | API mode | `chat`（Chat Completions）与 `responses`（Response API）；后者只对 chat 类模型有效 | `internal/pkg/llm` 的 `APIMode` |
@@ -183,7 +183,7 @@
 | RAG | retrieval-augmented generation | 检索增强生成：模型经内置工具按需检索知识库，再据命中内容作答 | `internal/domain/ai/knowledge` |
 | 知识检索工具 | `knowledge_search` | 唯一的内置检索入口，模型入参只有 `query` 与可选的生成分区 `format` | `internal/domain/ai/tools/knowledge.go` |
 | 分块 | chunk | 文档切片后的最小检索单元，携带标题路径、正文（加密）、向量与 `tsvector` | `internal/models/ai/document.go` |
-| 向量化档位 | embedding slot | 负责把分块与查询编码为向量的档位；维度必须与 `embedding` 列一致 | `internal/models/enum.go`、`internal/domain/ai/llminfra` |
+| 向量化档位 | embedding slot | 负责把分块与查询编码为向量的档位；维度必须与 `embedding` 列一致 | `internal/models/enum.go`、`internal/domain/ai/llmaccess` |
 | 全文检索列 | `tsvector` | 分块的明文词元表示，支撑关键词路召回；与加密正文形成已知取舍 | `internal/models/ai/document.go` |
 | 双路召回 | hybrid retrieval | 向量余弦路 + 关键词 `ts_rank` 路各取 `candidates` 条后融合 | `internal/domain/ai/knowledge/retriever.go` |
 | RRF | reciprocal rank fusion | 默认融合策略，按名次倒数和计分：`Σ 1/(60 + rank)`；未知策略回退 RRF | `internal/domain/ai/retrieval` |
@@ -199,7 +199,7 @@
 | 能力地图 | capability map | 「意图 → 接口」索引，由视图层能力声明派生；`zki sync capabilities` 写入 `capability` 分区 | `internal/adapter/http/views/capability.go`、`internal/domain/ai/capability` |
 | 检索试运行 | dry-run | 确定性「检索 → 生成 → 评估」链路，不进工具编排，用于评估 RAG 本身 | `internal/domain/ai/knowledge` |
 | 评估指标 | RAGAS-style metrics | Context Precision、Faithfulness、Answer Relevance、Context Utilization 四项 | 同上 |
-| 向量对齐 | embedding dimension sync | `zki sync embedding-dimensions` 只改列（破坏性清表），`zki sync embeddings` 只重嵌入内容 | `internal/domain/ai/llminfra`、`internal/cmd/sync.go` |
+| 向量对齐 | embedding dimension sync | `zki sync embedding-dimensions` 只改列（破坏性清表），`zki sync embeddings` 只重嵌入内容 | `internal/domain/ai/llmaccess`、`internal/cmd/sync.go` |
 
 常见误解：
 
@@ -302,7 +302,7 @@
 | 标签引擎与目标模型注册表 | `internal/domain/tagengine`、`internal/domain/tagengine/registry.go` |
 | 标签事件模型与检测 | `internal/models/tag/tag_event_rule.go`、`internal/adapter/worker/handlers/tag_event` |
 | AI 运行时驱动 | `internal/domain/ai/turns/loop.go` |
-| AI 事件协议与内容块 | `internal/domain/ai/assistant` |
+| AI 事件协议与内容块 | `internal/domain/ai/turns` |
 | AI 会话持久化与删除 | `internal/domain/ai/session`、`internal/domain/ai/session/store.go` |
 | AI 参数与工具注册表 | `internal/domain/ai/config/params.go`、`internal/domain/ai/config/tool_specs.go` |
 | AI 记忆 | `internal/domain/ai/memory`、`internal/domain/ai/memory/store.go` |
@@ -311,8 +311,8 @@
 | 检索工具 | `internal/domain/ai/tools/knowledge.go` |
 | 融合与去重算法 | `internal/domain/ai/retrieval` |
 | 内置技能正文 | `internal/domain/ai/skill/builtin.go` |
-| 周期报告 | `internal/domain/ai/reports/periodic` |
-| 向量维度治理 | `internal/domain/ai/llminfra` |
+| 周期报告 | `internal/domain/ai/report` |
+| 向量维度治理 | `internal/domain/ai/llmaccess` |
 | 文档注册表与导出 | `internal/tooling/docs/registry.go`、`internal/tooling/docs/export.go` |
 | 检查器 | `internal/tooling/lint/archcheck`、`commentlint`、`configcheck`、`licensecheck` |
 | 前端枚举与导航 | `web/src/utils/enums.ts`、`web/src/navigation.ts` |

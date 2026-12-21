@@ -80,6 +80,11 @@ type User struct {
 	AvatarUpdatedAt *time.Time `gorm:"type:TIMESTAMPTZ"`
 }
 
+// TableName 返回 User 对应的数据库表名。
+func (m *User) TableName() string {
+	return "users"
+}
+
 // ResetPassword 重置用户密码
 //
 // 参数:

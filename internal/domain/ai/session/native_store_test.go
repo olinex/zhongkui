@@ -1,19 +1,18 @@
 package session
 
 import (
-	// 标准库
 	"bytes"
 	"context"
 	"testing"
 
-	// 项目内部
-	"zhongkuisec.com/zhongkui/internal/domain/ai/aitest"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
+	"zhongkuisec.com/zhongkui/internal/tooling/aitest"
 )
 
 // TestNativeStore_AppendAndListMessages 测试原生消息追加与读取：seq 按会话计数原子分配、MessageKind
@@ -175,13 +174,13 @@ func TestNativeStore_UpdateNativeMessage(t *testing.T) {
 		UserUnionID: testOtherUserUnionID,
 		Payload:     serializer.NewCrypto([]byte(`{"role":"assistant"}`)),
 	})
-	if !errors.Is(err, ErrMessageNotFound) {
-		t.Errorf("UpdateNativeMessage(other user) error = %v, want ErrMessageNotFound", err)
+	if !errors.Is(err, contract.ErrMessageNotFound) {
+		t.Errorf("UpdateNativeMessage(other user) error = %v, want contract.ErrMessageNotFound", err)
 	}
 }
 
 // TestNativeStore_PendingInterrupt 测试会话挂起 interrupt 的读写：初始为空，写入后可读回，清空可用
-// 空串，跨用户与不存在的会话返回 ErrSessionNotFound。
+// 空串，跨用户与不存在的会话返回 contract.ErrSessionNotFound。
 func TestNativeStore_PendingInterrupt(t *testing.T) {
 	ctx := context.Background()
 	db := aitest.NewSessionDB(t)
@@ -214,14 +213,14 @@ func TestNativeStore_PendingInterrupt(t *testing.T) {
 		t.Errorf("GetPendingInterrupt(after clear) = (%q, %v), want (\"\", nil)", interruptID, err)
 	}
 
-	if _, err := store.GetPendingInterrupt(ctx, session.ID, testOtherUserUnionID); !errors.Is(err, ErrSessionNotFound) {
-		t.Errorf("GetPendingInterrupt(other user) error = %v, want ErrSessionNotFound", err)
+	if _, err := store.GetPendingInterrupt(ctx, session.ID, testOtherUserUnionID); !errors.Is(err, contract.ErrSessionNotFound) {
+		t.Errorf("GetPendingInterrupt(other user) error = %v, want contract.ErrSessionNotFound", err)
 	}
-	if err := store.SetPendingInterrupt(ctx, session.ID, testOtherUserUnionID, "x"); !errors.Is(err, ErrSessionNotFound) {
-		t.Errorf("SetPendingInterrupt(other user) error = %v, want ErrSessionNotFound", err)
+	if err := store.SetPendingInterrupt(ctx, session.ID, testOtherUserUnionID, "x"); !errors.Is(err, contract.ErrSessionNotFound) {
+		t.Errorf("SetPendingInterrupt(other user) error = %v, want contract.ErrSessionNotFound", err)
 	}
-	if _, err := store.GetPendingInterrupt(ctx, session.ID+9999, testUserUnionID); !errors.Is(err, ErrSessionNotFound) {
-		t.Errorf("GetPendingInterrupt(missing session) error = %v, want ErrSessionNotFound", err)
+	if _, err := store.GetPendingInterrupt(ctx, session.ID+9999, testUserUnionID); !errors.Is(err, contract.ErrSessionNotFound) {
+		t.Errorf("GetPendingInterrupt(missing session) error = %v, want contract.ErrSessionNotFound", err)
 	}
 }
 
@@ -340,8 +339,8 @@ func TestNativeStore_Interactions(t *testing.T) {
 		t.Errorf("cancelled questionnaire = (status=%q, payload=%q), want (%q, %q)", items[1].Status, items[1].Payload.Value(), models.InteractionStatusCancelled, questionnairePayload)
 	}
 
-	if err := store.UpdateInteractionStatus(ctx, approval.ID, testOtherUserUnionID, models.InteractionStatusAnswered, nil); !errors.Is(err, ErrInteractionNotFound) {
-		t.Errorf("UpdateInteractionStatus(other user) error = %v, want ErrInteractionNotFound", err)
+	if err := store.UpdateInteractionStatus(ctx, approval.ID, testOtherUserUnionID, models.InteractionStatusAnswered, nil); !errors.Is(err, contract.ErrInteractionNotFound) {
+		t.Errorf("UpdateInteractionStatus(other user) error = %v, want contract.ErrInteractionNotFound", err)
 	}
 	otherItems, err := store.ListInteractions(ctx, session.ID, testOtherUserUnionID)
 	if err != nil {
@@ -354,8 +353,8 @@ func TestNativeStore_Interactions(t *testing.T) {
 		UserUnionID: testOtherUserUnionID,
 		SessionID:   session.ID,
 		Kind:        models.InteractionKindApproval,
-	}); !errors.Is(err, ErrSessionNotFound) {
-		t.Errorf("AppendInteraction(other user) error = %v, want ErrSessionNotFound", err)
+	}); !errors.Is(err, contract.ErrSessionNotFound) {
+		t.Errorf("AppendInteraction(other user) error = %v, want contract.ErrSessionNotFound", err)
 	}
 }
 

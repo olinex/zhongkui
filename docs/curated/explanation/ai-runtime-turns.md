@@ -2,7 +2,7 @@
 
 > 状态：草稿（AI 起草）
 > 责任人：@olinex
-> 依据：`internal/domain/ai/turns`、`internal/domain/ai/agentkit`、`internal/domain/ai/interaction`、`internal/domain/ai/assistant`、`internal/adapter/http/views/ai`、`agent-docs/go-ai-runtime.md`
+> 依据：`internal/domain/ai/turns`、`internal/domain/ai/agent`、`internal/domain/ai/session`、`internal/domain/ai/turns`、`internal/adapter/http/views/ai`、`agent-docs/go-ai-runtime.md`
 
 面向：需要修改回合编排、事件协议、挂起续跑或上下文压缩行为的中后端研发。
 
@@ -15,9 +15,9 @@
 
 1. **每个会话一个 TurnLoop，且与 HTTP 连接解耦**。`turns.Manager` 为每个会话持有 `adk.TurnLoop[*ChatItem, M]`，以 `context.WithoutCancel(ctx)` 派生进程级上下文执行；浏览器断开只解除 SSE 订阅，回合继续运行并写入内存缓冲。
 2. **单会话单活跃回合，抢占发生在工具调用之后**。新提问经 `loop.Push(item, adk.WithPreempt(adk.AfterToolCalls))` 抢占旧回合，旧流以 `turn.preempted` 收敛，新回合重新 `turn.started`；不按 HTTP 生命周期取消回合。
-3. **全部服务端输出是领域事件，SSE 只是订阅者**。事件信封、内容块、载荷类型只在 `internal/domain/ai/assistant` 声明；每会话一条有界环形缓冲（容量 512），前端可用 `?after=<seq>` 重连续播，游标越界即要求重新 `/render`。
+3. **全部服务端输出是领域事件，SSE 只是订阅者**。事件信封、内容块、载荷类型只在 `internal/domain/ai/turns` 声明；每会话一条有界环形缓冲（容量 512），前端可用 `?after=<seq>` 重连续播，游标越界即要求重新 `/render`。
 4. **投影器是块序号的唯一分配点**。`streamAssistantEvents` 把 ADK 事件投影为 `reasoning` / `content` / `tool_calls` / `approval` / `questionnaire` / `next_steps` 块，实时流与 `/render` 历史重建共用同一套构建逻辑，因此刷新前后块类型、顺序与工具状态一致。
-5. **交互状态是派生量，不是状态列**。主状态 `running / waiting / locked / paused` 由 `interaction.StateOf(facts)` 全函数按严格优先级短路得出，五个守卫只消费该推导结果，拒绝时统一映射业务码 1305 / 1306。
+5. **交互状态是派生量，不是状态列**。主状态 `running / waiting / locked / paused` 由 `session.StateOf(facts)` 全函数按严格优先级短路得出，五个守卫只消费该推导结果，拒绝时统一映射业务码 1305 / 1306。
 6. **挂起现场的唯一权威是引擎 checkpoint**。`agent_checkpoints` 以 `session:<id>` 保存 TurnLoop 现场；`agent_runs` 只承载待处理调用、引用、锚点消息与 checkpoint 键，续跑不回放消息表。
 7. **续跑承接同一助手消息**。续跑流通过 `ResumeFrom` 承接块序号、工具调用定位与待更新块，审批 / 问卷块原位更新，因此「一轮提问恒只有一条助手消息」。
 8. **工具轮数按 run 段重新计数**。ADK 的生成循环上限被抬到 `1<<20`，真正的约束由 `Runtime.RunOptions()` 的 `AfterToolCalls` 钩子施加，人工审批不消耗工具轮额度。
@@ -32,7 +32,7 @@
 
 | 关注点 | 负责 | 不负责 |
 | --- | --- | --- |
-| 回合驱动 | 启动、抢占、中止、收敛、状态快照 | 模型能力、提示词内容（`agentkit`） |
+| 回合驱动 | 启动、抢占、中止、收敛、状态快照 | 模型能力、提示词内容（`agent`） |
 | 事件 | 领域事件构造、内存缓冲、重连续播 | SSE 行格式与心跳（`views/ai`） |
 | 挂起 | checkpoint 写入、`agent_runs`、交互落库 | ADK 内部图现场结构（eino） |
 | 交互 | 状态推导、操作守卫、交互回退 | 前端面板渲染与本地收敛态 |
@@ -53,14 +53,14 @@
 flowchart TD
   H["views/ai: SSE 处理器"] --> M["turns.Manager 每会话状态"]
   M --> L["genericSessionLoop: adk.TurnLoop"]
-  L --> A["agentkit.Runtime: 档位 Agent + Runner"]
+  L --> A["agent.Executor: 档位 Agent + Runner"]
   A --> T["工具: builtin / MCP / client"]
   L --> P["assistantProjector 事件投影"]
   P --> B["turnStream 环形缓冲 512"]
   B --> H
   L --> C["agent_checkpoints 引擎现场"]
   L --> S["session.Store 消息 / 交互 / 运行现场"]
-  P --> E["assistant.Emitter 事件信封"]
+  P --> E["turns.Emitter 事件信封"]
 ```
 
 这张图说明三件事：请求侧只有 `views/ai` 一层适配；运行侧由 `Manager` 与 `genericSessionLoop` 双层持有（前者管生命周期与抢占，后者管单次 `TurnLoop`）；输出侧的事件先进入 `turnStream`，SSE 处理器只是读取缓冲并把事件写成 `id:` + `data:` 行。
@@ -72,10 +72,10 @@ flowchart TD
 | `Manager` | `internal/domain/ai/turns/manager.go` | 每会话 `sessionState`（`turnMu` / `loop` / `current` / `suspended` / `running`）、启动与抢占、中止、状态快照、交互回退 |
 | `genericSessionLoop` | `internal/domain/ai/turns/loop.go` | 构造 `adk.TurnLoop` 的四个回调（`GenInput` / `GenResume` / `PrepareAgent` / `OnAgentEvents`），并把结果持久化 |
 | `turnStream` | `internal/domain/ai/turns/buffer.go` | 有界环形缓冲、订阅扇出、事件构造、续跑承接（`ProjectionSeed` / `ResumeFrom`） |
-| `assistantProjector` | `internal/domain/ai/turns/assistant_stream.go` | 消费 ADK 事件，分配块序号，产出领域事件与 `StreamResult` |
-| `assistant.Emitter` | `internal/domain/ai/assistant/events.go` | 信封与游标（`v/seq/type/sessionID/runID/messageID/ts/payload`） |
-| `Runtime` | `internal/domain/ai/agentkit/agent.go` | 每档位 Agent + Runner、中间件链、`RunOptions` 工具轮闸门、checkpoint 存储 |
-| `InteractionFacts` / `StateOf` | `internal/domain/ai/interaction/interaction.go` | 状态推导与守卫，纯函数、不查库 |
+| `assistantProjector` | `internal/domain/ai/turns/projection.go` | 消费 ADK 事件，分配块序号，产出领域事件与 `StreamResult`；该方法集的投影辅助函数散落在 `projection_*.go` |
+| `turns.Emitter` | `internal/domain/ai/turns/event.go` | 信封与游标（`v/seq/type/sessionID/runID/messageID/ts/payload`） |
+| `Runtime` | `internal/domain/ai/agent/agent.go` | 每档位 Agent + Runner、中间件链、`RunOptions` 工具轮闸门、checkpoint 存储 |
+| `InteractionFacts` / `StateOf` | `internal/domain/ai/session/interaction.go` | 状态推导与守卫，纯函数、不查库 |
 
 ---
 
@@ -168,7 +168,7 @@ flowchart LR
 
 ### 5.2 事件目录
 
-事件类型常量集中在 `internal/domain/ai/assistant/types.go`：
+事件类型常量集中在 `internal/domain/ai/turns/types.go`：
 
 | 分组 | 事件 | 说明 |
 | --- | --- | --- |
@@ -381,7 +381,7 @@ flowchart TD
 | 守卫 | `CanCompact`：仅 `paused` / `locked`，其余 409 + 1306 |
 | 定边界 | 入参 `assistantMessageID > 0` 时按助手消息定位 `seq`；为 0 保持全量语义 |
 | 选集合 | 下界 `summary_upto_seq`，上界为该助手回答 `seq`（`compactFoldSet`） |
-| 执行 | `agentkit.CompressSession(reason=manual)` → `memory.CompactStream` → `UpdateSummaryAndCheckpoint` |
+| 执行 | `agent.CompressSession(reason=manual)` → `memory.CompactStream` → `UpdateSummaryAndCheckpoint` |
 | 上报 | `message.compress`：`running`（含 `tokensBefore`）→ `draft` 增量 → `done`（含 `foldedCount` / `tokensAfter` / `summary`）；有待折叠却未产出摘要时置 `failed` |
 | 收尾 | 未上报终态（如记忆服务未装配）时显式补一条 `failed`，避免前端停在 `running` |
 | 记忆 | `memory.enabled=true` 时从被折叠消息抽取长期记忆（`memory.extractMaxItems`，默认 5） |
@@ -400,7 +400,7 @@ flowchart TD
 
 `turns.genInput` 在持久化本轮用户消息**之前**调用 `maybeCompactBeforeTurn`：按有效档位读取 `ContextLimit(slot)`，用 `ContextTokens` 取最近一条有用量记录的助手消息 `PromptTokens`，计算 `占用 / 容量`；达到 `session.compactThresholdRatio` 时载入完整历史，经 `EvictedForSummary` 圈定窗口外且未被摘要覆盖的消息，调用 `CompressSession(..., "auto", slot, nil)` 强制推进滚动摘要（不受 `memory.summaryMinEvictedMessages` 下限约束），成功后重新加载会话，使本次生成直接使用新摘要。任一环节失败只告警，不阻断生成。
 
-`agentkit` 侧仍保留 `RefreshSummary`（按条数下限的滚动摘要）与手动压缩端点 `/ai/session/:id/compact`；自动路径复用同一套 `CompactStream` 与检查点写入，因此摘要推进、`summary_upto_seq` 与压缩检查点口径一致。
+`agent` 侧仍保留 `RefreshSummary`（按条数下限的滚动摘要）与手动压缩端点 `/ai/session/:id/compact`；自动路径复用同一套 `CompactStream` 与检查点写入，因此摘要推进、`summary_upto_seq` 与压缩检查点口径一致。
 
 ---
 
@@ -493,24 +493,24 @@ flowchart TD
 | TurnLoop 封装与四个回调 | `internal/domain/ai/turns/loop.go` |
 | 类型、依赖与错误哨兵 | `internal/domain/ai/turns/types.go` |
 | 环形缓冲与订阅 | `internal/domain/ai/turns/buffer.go` |
-| 事件投影与续跑承接 | `internal/domain/ai/turns/assistant_stream.go` |
-| 历史快照重建 | `internal/domain/ai/turns/assistant_history.go` |
+| 事件投影与续跑承接 | `internal/domain/ai/turns/projection.go`（`assistantProjector` 的全部方法）、`projection_support.go`（流式分片归并、工具调用记账、续跑更新与投影辅助函数） |
+| 历史快照重建 | `internal/domain/ai/turns/history_snapshot.go`、`history.go` |
 | 消息 / 交互 / 运行现场落库 | `internal/domain/ai/turns/persistence.go` |
-| 事件协议与构造器 | `internal/domain/ai/assistant/types.go`、`internal/domain/ai/assistant/events.go` |
-| 交互状态与守卫 | `internal/domain/ai/interaction/interaction.go` |
-| Agent 装配、中间件链与轮数闸门 | `internal/domain/ai/agentkit/agent.go` |
-| 提示词模板与注入顺序 | `internal/domain/ai/agentkit/prompt.go`、`internal/domain/ai/agentkit/gen_input.go` |
-| 压缩与滚动摘要 | `internal/domain/ai/agentkit/compaction.go` |
+| 事件协议与构造器 | `internal/domain/ai/turns/types.go`、`internal/domain/ai/turns/event.go` |
+| 交互状态与守卫 | `internal/domain/ai/session/interaction.go` |
+| Agent 装配、中间件链与轮数闸门 | `internal/domain/ai/agent/agent.go` |
+| 提示词模板与注入顺序 | `internal/domain/ai/agent/prompt.go`、`internal/domain/ai/agent/gen_input.go` |
+| 压缩与滚动摘要 | `internal/domain/ai/agent/agent.go`（`CompressSession` 等方法与按字节裁剪历史的 `TrimMessagesByBytes`） |
 | 记忆与摘要实现 | `internal/domain/ai/memory/service.go`、`internal/domain/ai/memory/summary.go` |
-| checkpoint 存储 | `internal/domain/ai/agentkit/checkpoint.go` |
-| 工具结果截断与错误回灌 | `internal/domain/ai/agentkit/middleware_tool.go` |
-| 瞬时错误重试与取消感知 | `internal/domain/ai/agentkit/middleware_resilient.go` |
-| 审核分级中间件 | `internal/domain/ai/agentkit/middleware_audit.go` |
+| checkpoint 存储 | `internal/domain/ai/agent/checkpoint.go` |
+| 工具结果截断与错误回灌 | `internal/domain/ai/agent/middleware_tool.go` |
+| 瞬时错误重试与取消感知 | `internal/domain/ai/agent/middleware_resilient.go` |
+| 审核分级中间件 | `internal/domain/ai/agent/middleware_audit.go` |
 | 对话客户端超时与重试 | `internal/pkg/llm/client.go`、`internal/pkg/llm/retry.go` |
 | SSE 端点 | `internal/adapter/http/views/ai/agent_stream.go`、`internal/adapter/http/views/ai/agent_events.go` |
 | 交互事实装配与守卫映射 | `internal/adapter/http/views/ai/interaction.go` |
 | 压缩端点 | `internal/adapter/http/views/ai/agent.go` |
-| 会话存储（截断 / 分支 / 回退） | `internal/domain/ai/session/branch.go`、`internal/domain/ai/session/interaction_rewind.go` |
+| 会话存储（截断 / 分支 / 回退） | `internal/domain/ai/session/store.go`（截断 / 分支）、`internal/domain/ai/session/interaction_rewind.go`（回退） |
 | 行为参数注册表 | `internal/domain/ai/config/params.go` |
 | 出厂参数 | `internal/migrations/core/002_fixtures.sql` |
 | 入门导览 | `docs/curated/explanation/agent-architecture.md` |

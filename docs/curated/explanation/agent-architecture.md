@@ -180,7 +180,7 @@ flowchart TB
     SNAP["Snapshot\n模型档位 + 参数 + 工具清单"]
     COMPS["Components\n一组可直接用的组件"]
     TURNS["turns.Manager\n每会话一个 TurnLoop +领域事件缓冲"]
-    AGENT["agentkit\nADK Agent + Runner + middleware"]
+    AGENT["agent\nADK Agent + Runner + middleware"]
     ASSIST["assistant\n领域事件信封 / 内容块 / 投影"]
     SUB["Knowledge / Retriever\nSessionStore / Memory / Checkpoints"]
     VIEW["视图层 handlers"]
@@ -205,7 +205,7 @@ flowchart TB
 - **Runtime** 是总装车间。它从数据库读「哪些模型可用、参数是多少、哪些工具启用」，组装成一份**只读快照**。配置变更（etcd 广播）时整体重建一份新快照替换旧快照，所以读取方永远拿到当前配置，不需要加锁。
 - **Components** 是装配好的成品盒子（Turns、Agentkit、知识库、检索器、会话存储、记忆、参数、工具）。
 - **turns.Manager** 是会话调度器。它为每个会话维护一个 TurnLoop 与一份有界领域事件缓冲，负责抢占、中止、挂起续跑与历史重建。
-- **agentkit** 是一次生成的具体执行者：`adk.NewTypedChatModelAgent[M]` + `TypedRunner[M]`，按档位各建一个实例，工具循环、中断、审批、重试都由 ADK 与中间件完成。
+- **agent** 是一次生成的具体执行者：`adk.NewTypedChatModelAgent[M]` + `TypedRunner[M]`，按档位各建一个实例，工具循环、中断、审批、重试都由 ADK 与中间件完成。
 - **assistant** 只做协议与投影：定义领域事件信封 / 内容块，并通过 `turns` 的投影器把 ADK 事件变成块事件。
 - **视图层** 只做「翻译 + 校验 + 守卫」，然后把活交给 `turns.Manager`，并把领域事件透传成 SSE。
 
@@ -223,17 +223,17 @@ flowchart TB
 | 想看什么 | 去这些文件 |
 | --- | --- |
 | 一轮对话怎么驱动、抢占/中止/续跑 | `internal/domain/ai/turns/manager.go`、`internal/domain/ai/turns/loop.go` |
-| ADK Agent 怎么建、工具循环怎么转 | `agentkit/agent.go`、`agentkit/middleware_*.go` |
-| client 工具（审批 / 问卷 / 内部接口）怎么挂起恢复 | `agentkit/client_tools.go`、`agentkit/api_invoke.go` |
-|领域事件怎么投影、历史怎么重建 | `internal/domain/ai/assistant/`（`types.go` / `events.go` / `blocks.go`）、`internal/domain/ai/turns/assistant_stream.go`、`assistant_render.go` |
-| checkpoint 怎么存取 | `agentkit/checkpoint.go` |
-| 会话、原生消息、交互、压缩检查点怎么存 | `internal/domain/ai/session/`（`store.go` / `native.go` / `interactions.go` / `summary.go`） |
-| 交互状态怎么算、能不能操作 | `internal/domain/ai/interaction/interaction.go` |
-| 工具怎么装配（内置/MCP/client） | `internal/domain/ai/llmconfig/tools.go`、`internal/domain/ai/tools/`、`internal/domain/ai/tools/mcp/` |
+| ADK Agent 怎么建、工具循环怎么转 | `agent/agent.go`、`agent/middleware_*.go` |
+| client 工具（审批 / 问卷 / 内部接口）怎么挂起恢复 | `agent/client_tools.go`、`agent/api_invoke.go` |
+|领域事件怎么投影、历史怎么重建 | `internal/domain/ai/turns/`（`types.go` / `stream_blocks.go` / `event.go`）、`internal/domain/ai/turns/projection.go`（投影）、`render.go`（`/render` 装配） |
+| checkpoint 怎么存取 | `agent/checkpoint.go` |
+| 会话、原生消息、交互、压缩检查点怎么存 | `internal/domain/ai/session/`（`store.go` / `native.go` / `interaction.go` / `summary.go`） |
+| 交互状态怎么算、能不能操作 | `internal/domain/ai/session/interaction.go` |
+| 工具怎么装配（内置/MCP/client） | `internal/domain/ai/llmaccess/store.go`（`LoadTools` 装配）、`internal/domain/ai/llmaccess/tools.go`（`ToolSet` 与 MCP 连接）、`internal/domain/ai/tools/`、`internal/domain/ai/tools/mcp/` |
 | 工具清单、提示词参数 | `internal/domain/ai/config/params.go`、`internal/domain/ai/config/tool_specs.go` |
-| 审核重要级怎么评、怎么和阀门合成 | `internal/domain/ai/audit/` |
+| 审核重要级怎么评、怎么和阀门合成 | `internal/domain/ai/agent/` |
 | 知识库入库与检索 | `internal/domain/ai/knowledge/`（`index.go` / `retriever.go` / `searcher.go`） |
-| 摘要、压缩、长期记忆 | `internal/domain/ai/memory/`（`store.go` / `summary.go` / `extract.go`）、`agentkit/compaction.go` |
+| 摘要、压缩、长期记忆 | `internal/domain/ai/memory/`（`service.go` / `store.go` / `summary.go` / `extract.go`）、`agent/agent.go`（`CompressSession` 与按字节裁剪历史） |
 | HTTP 接口 | `internal/adapter/http/views/ai/register.go`、`agent_stream.go` |
 | 前端渲染与动作回传 | `web/src/apis/ai.ts`、`web/src/components/ai/AssistantDrawer.vue` |
 | 表结构 | `internal/migrations/core/001_init.sql` |
@@ -349,7 +349,7 @@ agent_runs（1 行，挂起元数据）
 | --- | --- | --- |
 | `turns.ChatInput` / `contract.ActionRequest` | 「这次要做什么」 | 提问、文档范围、业务现场、档位；或审批决策 / 问卷答案 |
 | `turns.ChatItem` | 「TurnLoop 的一件输入」 | 提问或动作、用户 / 租户、档位、gob 可序列化的动作载荷 |
-| `agentkit.RunContext[M]` | 「这次运行看到的材料」 | 归一化历史、业务请求、会话摘要、召回的记忆 |
+| `agent.RunContext[M]` | 「这次运行看到的材料」 | 归一化历史、业务请求、会话摘要、召回的记忆 |
 | `adk.TypedAgentEvent[M]` | 「流里的一项」 | 正文增量 / 思考增量 / 工具调用与结果 / 中断 / 完成 |
 | `turns.StreamResult[M]` | 「一轮投影结果」 | 正文 / 思考 / 中间消息 / 挂起调用 / 交互 / 引用 / 用量 |
 | `contract.Interaction` | 「一条待用户处理的交互」 | 审批 / 问卷 / 下一步的载荷与状态 |
@@ -467,7 +467,7 @@ sequenceDiagram
 
 - **业务现场和提问拼在同一条用户消息里**，不是拆成两条。这样消息条数更少，模型也更容易把「现场」和「问题」联系起来。
 - **摘要和记忆放在系统消息里**，位于历史之前，相当于「背景资料」。
-- 历史消息从 `agent_messages.payload` 读取，经 `msgops` 归一化为当前档位的消息表示（chat ⇄ responses），所以切换 `api_mode` 不会让旧历史不可用。
+- 历史消息从 `agent_messages.payload` 读取，经 `messaging` 归一化为当前档位的消息表示（chat ⇄ responses），所以切换 `api_mode` 不会让旧历史不可用。
 - 历史窗口由两个参数控制：最多多少条（默认 20）、最多多少字节（默认 32KB）。字节超了就从最旧的开始整条丢弃，至少保留最新一条。
 
 ### 5.5 前端怎么把领域事件变成界面
@@ -527,7 +527,7 @@ flowchart TD
 
 每轮里，工具调用的处理规则是：
 
-- **内置/MCP 工具**：由 ADK 的 ToolsNode 执行。成功就把结果（`agentkit` 的 `toolExecMiddleware` 按 `agent.maxToolResultBytes` 截断）塞回对话；失败就把错误文本塞回对话，让模型自己纠正。**工具失败不会让整轮报错**。
+- **内置/MCP 工具**：由 ADK 的 ToolsNode 执行。成功就把结果（`agent` 的 `toolExecMiddleware` 按 `agent.maxToolResultBytes` 截断）塞回对话；失败就把错误文本塞回对话，让模型自己纠正。**工具失败不会让整轮报错**。
 - **client 工具**：首次调用 `tool.StatefulInterrupt` 挂起；`api_invoke` 还会先做能力白名单与入参校验。
 - **达到轮数上限（默认 10 轮）**：以已累积正文收敛，渲染一张失败卡片。上限按「每次 run 段内已完成的工具轮」计数：审批 / 问卷挂起后续跑会重新计数，因此同一轮对话内的多次人工交互不会耗尽额度，纯自主的工具循环仍受限。
 - **思考内容不回灌**：模型这轮的思考过程只投影给用户看，不塞回下一轮上下文（很多模型供应商也明确要求不要回传）。
@@ -866,10 +866,10 @@ flowchart TD
 | 你要新增 | 必改位置 | 有守卫测试吗 |
 | --- | --- | --- |
 | 内置工具 | ① `internal/domain/ai/config/tool_specs.go` 登记名字和分组；② `internal/domain/ai/tools/` 里实现并 `Register`；③ `002_fixtures.sql` 加出厂行 | 有，三处不一致会失败 |
-| client 工具 | ① `ToolSpecs`；② `internal/domain/ai/contract/client_tools.go` 的 schema 注册表；③ fixture；④ `agentkit` 里的 `tool.InvokableTool` 实现 | 有 |
+| client 工具 | ① `ToolSpecs`；② `internal/domain/ai/contract/client_tools.go` 的 schema 注册表；③ fixture；④ `agent` 里的 `tool.InvokableTool` 实现 | 有 |
 | 行为参数 | ① `internal/domain/ai/config/params.go` 的 `Specs`；② fixture 出厂值；③ 两份语言文件的 label/comment | 启动期强校验 + i18n 完整性测试 |
 | 枚举 | 在所属包调用 `enum.Register` | 有 |
-| 内容块 / 投影规则 | `internal/domain/ai/assistant/types.go`（块与事件）+ `internal/domain/ai/turns/assistant_stream.go`（投影）+ 前端渲染分支 | 有投影 / 历史一致性测试 |
+| 内容块 / 投影规则 | `internal/domain/ai/turns/types.go`、`stream_blocks.go`（块与事件）+ `internal/domain/ai/turns/projection.go`（投影）+ 前端渲染分支 | 有投影 / 历史一致性测试 |
 | 交互动作 | `contract.Action*` 常量 + `turns.mapActionTargets` + 前端按钮回传 | 有动作校验测试 |
 | MCP 服务器 | 管理端登记服务器 + 同步工具行 | — |
 
@@ -912,7 +912,7 @@ flowchart TD
 
 ### 11.2 行为参数清单（默认值）
 
-所有值存在 `agent_params.value`，出厂值在 `default_value`。下列默认值来自 `002_fixtures.sql`。跨键关系由 `config.ValidateRelations` 在启动期与参数写入接口落库前各校验一次：融合权重须非负且不同时为零；两者都为正时，`agent.maxToolResultBytes` 不得小于 `retrieval.expandDocLimit`。
+所有值存在 `agent_params.value`，出厂值在 `default_value`。下列默认值来自 `002_fixtures.sql`。参数声明收敛在 `internal/domain/ai/config` 的 `Settings` 结构体（`Specs` 为派生视图），跨键关系由结构体 `binding` 标签与跨分组校验视图表达，`config.DecodeSettings` 在启动期与参数写入接口落库前各执行一次：融合权重须非负且不同时为零；`agent.maxToolResultBytes` 须为正且不得小于 `retrieval.expandDocLimit`。
 
 #### agent 组
 
@@ -969,7 +969,9 @@ flowchart TD
 
 | Key | 默认 | 含义 |
 | --- | --- | --- |
-| `chunking.size` / `chunking.overlap` | 800 / 100 | 切块长度 / 重叠长度 |
+| `chunking.mode` | `structural` | 切片模式（`structural` / `recursive` / `semantic`） |
+| `chunking.sizeTokens` / `chunking.overlapTokens` / `chunking.minSizeTokens` | 512 / 64 / 256 | 分块 token 预算上限 / 接缝重叠 / 下限 |
+| `chunking.semanticWindowTokens` / `chunking.semanticSystemPrompt` | 2048 / fixture | 语义切片窗口预算 / 断点提示词 |
 | `eval.*SystemPrompt`（5 个） | fixture | dry-run 各阶段提示词 |
 | `eval.reverseQuestionCount` / `eval.snippetLimit` | 3 / 500 | 反推问题数 / 评估片段长度 |
 | `sanitize.maxItems` / `sanitize.maxBytes` | 0 / 32768 | 业务现场条目上限（0 不限）/ 字节上限 |
@@ -1029,21 +1031,21 @@ flowchart TD
 | --- | --- |
 | TurnLoop 会话驱动、抢占 / 中止 / 重连 | `internal/domain/ai/turns/manager.go`、`internal/domain/ai/turns/loop.go` |
 |领域事件内存缓冲 | `internal/domain/ai/turns/buffer.go` |
-| ADK Agent 与 Runner 装配 | `agentkit/agent.go` |
-| 中间件（审核 / 工具截断 / 韧性） | `agentkit/middleware_audit.go`、`middleware_tool.go`、`middleware_resilient.go` |
-| client 工具与挂起 / 续跑 | `agentkit/client_tools.go`、`agentkit/api_invoke.go` |
-| 消息拼装 | `agentkit/gen_input.go`、`agentkit/prompt.go` |
-| 消息类型归一化 | `internal/domain/ai/msgops/` |
-|领域事件 / 块 / 投影 / 历史 | `internal/domain/ai/assistant/types.go`、`events.go`、`blocks.go`；`internal/domain/ai/turns/assistant_stream.go`、`assistant_history.go`、`assistant_render.go` |
-| checkpoint 存取 | `agentkit/checkpoint.go` |
-| 会话 / 原生消息 / 交互 / 检查点 | `internal/domain/ai/session/`（`store.go` / `native.go` / `interactions.go` / `summary.go`） |
-| 交互状态与守卫 | `internal/domain/ai/interaction/interaction.go` |
-| 风险等级与阀门 | `internal/domain/ai/audit/` |
+| ADK Agent 与 Runner 装配 | `agent/agent.go` |
+| 中间件（审核 / 工具截断 / 韧性） | `agent/middleware_audit.go`、`middleware_tool.go`、`middleware_resilient.go` |
+| client 工具与挂起 / 续跑 | `agent/client_tools.go`、`agent/api_invoke.go` |
+| 消息拼装 | `agent/gen_input.go`、`agent/prompt.go` |
+| 消息类型归一化 | `internal/domain/ai/messaging/` |
+|领域事件 / 块 / 投影 / 历史 | `internal/domain/ai/turns/types.go`、`event.go`、`stream_blocks.go`；`internal/domain/ai/turns/projection.go`（投影方法）、`projection_support.go`（流式分片归并等支撑件）、`history_snapshot.go`、`history.go`、`render.go` |
+| checkpoint 存取 | `agent/checkpoint.go` |
+| 会话 / 原生消息 / 交互 / 检查点 | `internal/domain/ai/session/`（`store.go` / `native.go` / `interaction.go` / `summary.go`） |
+| 交互状态与守卫 | `internal/domain/ai/session/interaction.go` |
+| 风险等级与阀门 | `internal/domain/ai/agent/` |
 | 参数注册表 | `internal/domain/ai/config/params.go` |
 | 工具元信息注册表 | `internal/domain/ai/config/tool_specs.go` |
-| 工具装配 | `internal/domain/ai/llmconfig/tools.go` |
+| 工具装配 | `internal/domain/ai/llmaccess/store.go`（`LoadTools`）、`internal/domain/ai/llmaccess/tools.go`（`ToolSet`） |
 | 知识库与检索 | `internal/domain/ai/knowledge/` |
-| 摘要、压缩、记忆 | `internal/domain/ai/memory/`（`store.go` / `summary.go` / `extract.go`）、`agentkit/compaction.go` |
+| 摘要、压缩、记忆 | `internal/domain/ai/memory/`（`service.go` / `store.go` / `summary.go` / `extract.go`）、`agent/agent.go`（`CompressSession` 与按字节裁剪历史） |
 | 运行时装配与热重载 | `internal/domain/ai/runtime.go` |
 | HTTP 路由总表 | `internal/adapter/http/views/ai/register.go` |
 | 流式接口与守卫 | `internal/adapter/http/views/ai/agent_stream.go` |

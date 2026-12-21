@@ -1,7 +1,7 @@
+// 本文件声明 client 工具的工具名常量、入参 schema 构造与注册查询入口，并给出问卷候选答案上限。
 package contract
 
 import (
-	// 第三方
 	"github.com/cloudwego/eino/schema"
 )
 

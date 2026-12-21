@@ -7,7 +7,8 @@ import (
 	"time"
 
 	// 项目内部
-	"zhongkuisec.com/zhongkui/internal/domain/ai/reports/periodic"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/report"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/session"
 	"zhongkuisec.com/zhongkui/internal/models"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
@@ -36,9 +37,9 @@ func (f *fakePeriodicReportRemover) Remove(_ context.Context, objectKey string, 
 }
 
 // newCleanupHandler 构造注入假依赖的报告清理处理器。
-func newCleanupHandler(t *testing.T, db *database.DB, objects periodic.ObjectRemover, now time.Time) *CleanupHandler {
+func newCleanupHandler(t *testing.T, db *database.DB, objects report.ObjectRemover, now time.Time) *CleanupHandler {
 	t.Helper()
-	store, err := periodic.NewStore(db)
+	store, err := report.NewStore(db)
 	if err != nil {
 		t.Fatalf("NewStore error = %v", err)
 	}
@@ -80,7 +81,7 @@ func TestCleanupHandler(t *testing.T) {
 			expiresAt := nowTime.Add(-time.Hour)
 			expiredPlanID := insertPeriodicReportPlan(t, db, periodicReportHandlerTestTenant, skillID, "cleanup-skill", "到期计划", true, &expiresAt)
 
-			store, err := periodic.NewStore(db)
+			store, err := report.NewStore(db)
 			if err != nil {
 				t.Fatalf("NewStore error = %v", err)
 			}
@@ -143,13 +144,13 @@ func TestCleanupHandler(t *testing.T) {
 					t.Fatalf("old session should be retained on removal failure, got error %v", sessionErr)
 				}
 			} else {
-				if !errors.Is(err, periodic.ErrRunNotFound) {
+				if !errors.Is(err, report.ErrRunNotFound) {
 					t.Fatalf("old run error = %v, want ErrRunNotFound", err)
 				}
 				if len(remover.removed) != 1 || remover.removed[0] != oldRun.ObjectKey.Key() {
 					t.Fatalf("removed objects = %v, want [%q]", remover.removed, oldRun.ObjectKey.Key())
 				}
-				if !errors.Is(sessionErr, session.ErrSessionNotFound) {
+				if !errors.Is(sessionErr, contract.ErrSessionNotFound) {
 					t.Fatalf("old session error = %v, want ErrSessionNotFound", sessionErr)
 				}
 			}

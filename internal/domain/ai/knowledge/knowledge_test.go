@@ -1,20 +1,17 @@
 package knowledge
 
 import (
-	// 标准库
 	"context"
 	"math"
 	"strings"
 	"testing"
 
-	// 第三方
 	"github.com/cloudwego/eino/components/retriever"
 
-	// 项目内部
-	"zhongkuisec.com/zhongkui/internal/domain/ai/aitest"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
 	"zhongkuisec.com/zhongkui/internal/pkg/docconv"
 	"zhongkuisec.com/zhongkui/internal/pkg/llm"
+	"zhongkuisec.com/zhongkui/internal/tooling/aitest"
 )
 
 // almostEqual 报告两个浮点数是否在容差内近似相等。
@@ -111,18 +108,22 @@ func TestRetrieveOptions(t *testing.T) {
 	}
 }
 
-// TestNewKnowledge_Validation 测试构造参数校验：nil db/embed/params 返回英文错误。
+// TestNewKnowledge_Validation 测试构造参数校验：nil db/embed/params 返回英文错误，
+// chats 与 logger 允许为空（语义切片按回落策略处理）。
 func TestNewKnowledge_Validation(t *testing.T) {
 	params := aitest.Params(t, nil)
-	if _, err := NewKnowledge(nil, nil, params); err == nil || !strings.Contains(err.Error(), "nil database") {
+	if _, err := NewKnowledge(nil, nil, nil, params, nil); err == nil || !strings.Contains(err.Error(), "nil database") {
 		t.Errorf("NewKnowledge(nil db) error = %v, want nil-database error", err)
 	}
 	embed := &llm.EmbedClient{}
-	if _, err := NewKnowledge(nil, embed, params); err == nil || !strings.Contains(err.Error(), "nil database") {
+	if _, err := NewKnowledge(nil, embed, nil, params, nil); err == nil || !strings.Contains(err.Error(), "nil database") {
 		t.Errorf("NewKnowledge(nil db) error = %v, want nil-database error", err)
 	}
-	if _, err := NewKnowledge(nil, nil, params); err == nil {
+	if _, err := NewKnowledge(nil, nil, nil, params, nil); err == nil {
 		t.Errorf("NewKnowledge() error = nil, want error")
+	}
+	if _, err := NewKnowledge(nil, embed, nil, nil, nil); err == nil || !strings.Contains(err.Error(), "nil database") {
+		t.Errorf("NewKnowledge(nil params) error = %v, want nil-database error", err)
 	}
 	if _, err := NewRetriever(nil, embed, nil, params, nil); err == nil || !strings.Contains(err.Error(), "nil database") {
 		t.Errorf("NewRetriever(nil db) error = %v, want nil-database error", err)

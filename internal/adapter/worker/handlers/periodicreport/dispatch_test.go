@@ -12,7 +12,7 @@ import (
 	"github.com/hibiken/asynq"
 
 	// 项目内部
-	"zhongkuisec.com/zhongkui/internal/domain/ai/reports/periodic"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/report"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/jobs"
@@ -54,7 +54,7 @@ func newFakePipelineClient(f *fakeTaskEnqueuer) *pipeline.Client {
 // newDispatchHandlerForTest 构造注入假投递客户端的报告分发处理器。
 func newDispatchHandlerForTest(t *testing.T, db *database.DB, enq *pipeline.Client, now time.Time) *DispatchHandler {
 	t.Helper()
-	store, err := periodic.NewStore(db)
+	store, err := report.NewStore(db)
 	if err != nil {
 		t.Fatalf("NewStore error = %v", err)
 	}
@@ -86,7 +86,7 @@ func seedPlanNextRunAt(t *testing.T, db *database.DB, planID uint, next time.Tim
 // dispatchReadPlan 读取计划当前状态。
 func dispatchReadPlan(t *testing.T, db *database.DB, planID uint) (nextRunAt *time.Time, enabled bool) {
 	t.Helper()
-	store, err := periodic.NewStore(db)
+	store, err := report.NewStore(db)
 	if err != nil {
 		t.Fatalf("NewStore error = %v", err)
 	}

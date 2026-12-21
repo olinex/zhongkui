@@ -555,3 +555,8 @@ type PacketIPv6 struct {
 	// Payload 有效载荷，包含IPv6头部之后的数据
 	Payload *serializer.Crypto `gorm:"type:String CODEC(ZSTD(3));serializer:crypto" json:"payload" crypto:"mode=\"aes-gcm\",offset=31496,length=32"`
 }
+
+// TableName 返回 PacketIPv6 对应的数据库表名。
+func (m *PacketIPv6) TableName() string {
+	return "packet_ipv6"
+}

@@ -3,16 +3,11 @@
 package retrieval
 
 import (
-	// 标准库
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
-	// 第三方
 	"github.com/cloudwego/eino/schema"
-
-	// 项目内部
 
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
 )
@@ -326,31 +321,4 @@ func ToFloat32(vec []float64) []float32 {
 		out[i] = float32(v)
 	}
 	return out
-}
-
-// TruncateText 按 rune 截断字符串到不超过 max 个字符，超限时追加 "..."；max 非正数或未超限时原样返回。
-func TruncateText(s string, max int) string {
-	if max <= 0 {
-		return s
-	}
-	runes := []rune(s)
-	if len(runes) <= max {
-		return s
-	}
-	return string(runes[:max]) + "..."
-}
-
-// TruncateBytes 把字符串按 UTF-8 rune 边界截断到不超过 max 字节（max 非正数时不截断），
-// 发生截断时追加 "..."，保证不产生残缺的多字节字符。与 TruncateText（rune 语义）不同，
-// 本函数以字节为限，用于限制工具结果对模型上下文的占用。
-func TruncateBytes(s string, max int) string {
-	if max <= 0 || len(s) <= max {
-		return s
-	}
-	// 从 max 处向前回退到 rune 边界，避免切断多字节字符。
-	cut := max
-	for cut > 0 && !utf8.RuneStart(s[cut]) {
-		cut--
-	}
-	return s[:cut] + "..."
 }

@@ -1505,3 +1505,8 @@ type HttpTransport struct {
 	// TagsMeta 风险标签元数据
 	TagsMeta
 }
+
+// TableName 返回 HttpTransport 对应的数据库表名。
+func (m *HttpTransport) TableName() string {
+	return "http_transports"
+}

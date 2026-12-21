@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/viper"
 
 	"zhongkuisec.com/zhongkui/internal/domain/ai"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/reports"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/report"
 	"zhongkuisec.com/zhongkui/internal/domain/apitree/recognizer"
 	"zhongkuisec.com/zhongkui/internal/domain/tagengine"
 	"zhongkuisec.com/zhongkui/internal/models/core"
@@ -57,7 +57,7 @@ type Deps struct {
 	// HotSync 统一配置变更总线，用于配置变更的跨进程广播。
 	HotSync *hotsync.Bus
 	// ReportEndpoint 报告运行调用 Web API 所需的内部端点参数（基址与租户请求头名）。
-	ReportEndpoint reports.Endpoint
+	ReportEndpoint report.Endpoint
 	// TagEngine 标签规则引擎，TCP 流处理器据此为识别产物打标签。
 	TagEngine *tagengine.Engine
 	// ApiRecognizer API 识别器，TCP 流处理器据此回填 API 归属。

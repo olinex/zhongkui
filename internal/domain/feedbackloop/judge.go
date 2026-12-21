@@ -5,6 +5,8 @@
 // 与 L2 的差异只在「值从哪来」：L2 由 L1 埋点计数聚合，L3 由模型对样本的定性判定聚合。
 // 指标键与口径以 internal/domain/metrics 注册表为唯一来源，本文件直接引用其键常量。
 // 抽样、检索、模型调用任一环节失败只降级为单指标 unavailable 快照，绝不影响识别主链路。
+// 判定成本与读数口径（抽样条数、批大小、上下文上限与可解读样本门槛）由调度任务的载荷
+// 经 JudgeParams 静态传入，本包不持有任何缺省值，保证同一窗口的重算结果可复现。
 package feedbackloop
 
 import (
@@ -33,6 +35,31 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 )
+
+// JudgeParams 是单次定性判定的运行口径，由调用方从任务载荷解析后传入。
+// 全部取值必须为正整数，缺省值与取值范围由任务载荷的 default / binding 标签声明。
+type JudgeParams struct {
+	// SampleSize 单指标单租户的主样本抽样条数（有标签请求 / 无标签请求 / 事件 / API 归属）。
+	SampleSize int
+	// BatchSize 单次模型调用的样本条数上限：一次 Generate 最多判定这么多条样本。
+	BatchSize int
+	// MinSamples 指标可解读的最小有效样本量：低于该值时快照状态为 insufficient_data。
+	MinSamples int
+	// MaxTenants 单次任务最多抽样的租户数：按窗口内 L1 受检量降序取前若干，控制模型调用成本。
+	MaxTenants int
+	// ContextSampleSize 规则 / 标签对 / API 元信息等上下文型样本集的抽样条数。
+	ContextSampleSize int
+	// RuleContextLimit 漏判候选提示词里附带的启用标签规则最大条数。
+	RuleContextLimit int
+	// APIContextLimit 漏判候选提示词里附带的 API 元信息最大条数。
+	APIContextLimit int
+	// RegoLimit 规则源码进提示词时的截断长度：完整 Rego 过长且对判定意图帮助有限。
+	RegoLimit int
+	// TagRulesLimit 标签来源 JSON 进提示词时的截断长度。
+	TagRulesLimit int
+	// HitLimit 单条事件命中明细进提示词时的最大条数。
+	HitLimit int
+}
 
 // judgePromptVersion 是定性判定提示词版本：写入快照 detail，便于判定口径变更后追溯历史分数。
 const judgePromptVersion = "identification-judge-v1"
@@ -168,6 +195,14 @@ type JudgeService struct {
 // NewJudgeService 创建 L3 定性判定服务；core 与 raw 均为必填，任一缺失时 Judge 返回错误。
 func NewJudgeService(core, raw *database.DB, logger *logging.Logger, chat ChatProvider) *JudgeService {
 	return &JudgeService{core: core, raw: raw, logger: logger, chat: chat, now: time.Now}
+}
+
+// SetModelLabel 设置定性判定所用对话模型的展示标识，写入快照 detail 供追溯。
+func (s *JudgeService) SetModelLabel(label string) {
+	if s == nil {
+		return
+	}
+	s.modelLabel = label
 }
 
 // Judge 对窗口 [from, to) 的识别产物与规则配置做定性抽样判定，生成或更新定性窗口快照。

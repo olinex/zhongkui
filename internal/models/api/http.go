@@ -39,6 +39,11 @@ type HttpApiMeta struct {
 	LastHitTime time.Time `gorm:"type:DateTime64(6, 'UTC') CODEC(DoubleDelta, ZSTD(3))"`
 }
 
+// TableName 返回 HttpApiMeta 对应的数据库表名。
+func (m *HttpApiMeta) TableName() string {
+	return "http_api_meta"
+}
+
 // HttpApiNode 表示接口路径按分段构建的节点树中的单个节点记录。
 type HttpApiNode struct {
 	// Batch 写入批号，标识同一次写入的数据批次
@@ -83,4 +88,9 @@ type HttpApiNode struct {
 	ChildsConcentrationLineSum string `gorm:"type:String CODEC(ZSTD(3))"`
 	// ChildsConcentrationSquareSum 子节点集中度统计的平方和
 	ChildsConcentrationSquareSum string `gorm:"type:String CODEC(ZSTD(3))"`
+}
+
+// TableName 返回 HttpApiNode 对应的数据库表名。
+func (m *HttpApiNode) TableName() string {
+	return "http_api_nodes"
 }

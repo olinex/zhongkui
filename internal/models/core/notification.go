@@ -44,6 +44,11 @@ type NotificationChannel struct {
 	Description string `gorm:"column:description;type:VARCHAR(256)"`
 }
 
+// TableName 返回 NotificationChannel 对应的数据库表名。
+func (m *NotificationChannel) TableName() string {
+	return "notification_channels"
+}
+
 // ConfigData 返回渠道配置的明文字节，nil 安全（Config 为空或 nil 时返回 nil）。
 func (c *NotificationChannel) ConfigData() []byte {
 	if c == nil || c.Config == nil {
@@ -83,6 +88,11 @@ type NotificationTarget struct {
 	Description string `gorm:"column:description;type:VARCHAR(256)"`
 }
 
+// TableName 返回 NotificationTarget 对应的数据库表名。
+func (m *NotificationTarget) TableName() string {
+	return "notification_targets"
+}
+
 // ConfigData 返回目标配置的明文字节，nil 安全（Config 为空或 nil 时返回 nil）。
 func (t *NotificationTarget) ConfigData() []byte {
 	if t == nil || t.Config == nil {
@@ -111,6 +121,11 @@ type NotificationGroup struct {
 	Description string `gorm:"column:description;type:VARCHAR(256)"`
 }
 
+// TableName 返回 NotificationGroup 对应的数据库表名。
+func (m *NotificationGroup) TableName() string {
+	return "notification_groups"
+}
+
 // NotificationGroupTarget 表示通知组与通知目标的多对多关联记录。
 // 同一目标可加入多个组，同一组内目标不重复（group_id + target_id 组合唯一）。
 // 对应表为 notification_group_targets。
@@ -121,6 +136,11 @@ type NotificationGroupTarget struct {
 	GroupID uint `gorm:"column:group_id;type:INT;uniqueIndex:uq_notification_group_targets_group_target"`
 	// TargetID 通知目标 ID，与 GroupID 组合唯一
 	TargetID uint `gorm:"column:target_id;type:INT;uniqueIndex:uq_notification_group_targets_group_target;index:idx_notification_group_targets_target_id"`
+}
+
+// TableName 返回 NotificationGroupTarget 对应的数据库表名。
+func (m *NotificationGroupTarget) TableName() string {
+	return "notification_group_targets"
 }
 
 // NotificationRecord 表示一条通知发送记录，记录某事件（EventID）对某目标（TargetID）
@@ -161,6 +181,11 @@ type NotificationRecord struct {
 	NotifiedAt *time.Time `gorm:"column:notified_at;type:TIMESTAMPTZ"`
 }
 
+// TableName 返回 NotificationRecord 对应的数据库表名。
+func (m *NotificationRecord) TableName() string {
+	return "notification_records"
+}
+
 // NotificationTemplate 表示一条租户级的通知消息模板，描述某事件（Event）对某
 // 渠道类型（ChannelType）在某种语言（Language）下的标题（Title）与正文（Content）；
 // Title 与 Content 为 Go text/template 模板，按事件负载渲染。同一租户下
@@ -189,4 +214,9 @@ type NotificationTemplate struct {
 	Source models.NotificationSource `gorm:"column:source;type:VARCHAR(16);default:default"` // default | override
 	// Description 模板描述（可选）
 	Description string `gorm:"column:description;type:VARCHAR(256)"` // 可选描述
+}
+
+// TableName 返回 NotificationTemplate 对应的数据库表名。
+func (m *NotificationTemplate) TableName() string {
+	return "notification_templates"
 }

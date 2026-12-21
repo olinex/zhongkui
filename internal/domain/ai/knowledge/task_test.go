@@ -1,11 +1,9 @@
 package knowledge
 
 import (
-	// 标准库
 	"encoding/json"
 	"testing"
 
-	// 第三方
 	"github.com/smartystreets/goconvey/convey"
 )
 

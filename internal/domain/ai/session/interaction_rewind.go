@@ -1,16 +1,14 @@
+// 本文件承载交互回退的现场与重做标识：重做检查点 ID 的构造、回退所需的重做选项结构，以及把会话
+// 回退到指定交互处所需的定位、锚点校验与清理辅助。
 package session
 
 import (
-	// 标准库
-	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
 
-	// 第三方
 	"gorm.io/gorm"
 
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/ai"
@@ -22,10 +20,6 @@ import (
 // "redo:<会话ID>:<交互ID>"。挂起时把当时的图现场另存一份快照，使审批 / 问卷被作答后仍能回退到该次
 // 挂起重新作答；快照与交互同寿命（交互删除时一并清理）。
 const redoCheckpointPrefix = "redo:"
-
-// ErrInteractionRewindUnavailable 交互已无法回退：该交互之后的产物已被上下文摘要覆盖，或载荷缺少
-// 可续跑的调用清单。
-var ErrInteractionRewindUnavailable = errors.New("agent interaction rewind unavailable")
 
 // RedoCheckpointID 返回某条交互（审批 / 问卷）的 checkpoint 快照键。
 func RedoCheckpointID(sessionID, interactionID uint) string {
@@ -50,139 +44,143 @@ type InteractionRewind struct {
 	CheckpointID string
 }
 
-// ListInteractionsByKind 按会话内 seq 倒序返回指定类型的交互（限定属主用户），供回退时按调用 ID /
-// 中断 ID 定位目标交互；无匹配交互时返回空切片。
-func (s *Store) ListInteractionsByKind(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, kind models.InteractionKind) ([]*ai.AgentInteraction, error) {
-	var items []*ai.AgentInteraction
-	if err := s.db.WithContext(ctx).
-		Where("session_id = ? AND user_union_id = ? AND kind = ?", sessionID, userUnionID, kind).
-		Order("seq DESC").
-		Find(&items).Error; err != nil {
+// rewindTargetInteraction 在事务内按交互 ID 定位回退目标并校验归属与会话，且限定类型为审批 / 问卷：
+// 交互不存在、归属不符或类型不符时返回 contract.ErrInteractionNotFound。
+func rewindTargetInteraction(tx *gorm.DB, sessionID uint, userUnionID serializer.HexUUID, interactionID uint) (*ai.AgentInteraction, error) {
+	var target ai.AgentInteraction
+	err := tx.Where("id = ? AND session_id = ? AND user_union_id = ?", interactionID, sessionID, userUnionID).
+		First(&target).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, contract.ErrInteractionNotFound
+	}
+	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	return items, nil
+	if target.Kind != models.InteractionKindApproval && target.Kind != models.InteractionKindQuestionnaire {
+		return nil, contract.ErrInteractionNotFound
+	}
+	return &target, nil
 }
 
-// RewindToInteraction 把会话回退到某条审批 / 问卷交互的挂起状态：删除该交互锚点消息之后的全部消息
-// （上次作答后续跑产生的回答）与更晚的交互，把该交互重置为待处理（审批清空决策、问卷清空作答），
-// 作废更晚的挂起现场，并以给定参数重建一条指向该锚点的 pending 运行现场——使状态重新落「等待审批 /
-// 等待作答」，用户可重新选择，且续跑沿用挂起时的图现场而不是重跑整轮回答。
-// 目标交互类型不符、不存在或归属不符时返回 ErrInteractionNotFound；锚点消息缺失返回
-// ErrMessageNotFound；回退点已被滚动摘要覆盖时返回 ErrInteractionRewindUnavailable（摘要含被删内容，
-// 回退会使上下文口径不一致）。目标已是 pending 时幂等返回 nil。单事务执行，避免回退中途留下
-// 不一致状态。
-func (s *Store) RewindToInteraction(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, interactionID uint, rewind InteractionRewind) error {
-	if interactionID == 0 {
-		return errors.New("session store: unidentified interaction")
+// rewindAnchorMessage 在事务内加载目标交互的锚点消息（重建现场时引用其 ID 与载荷），限定会话与属主
+// 用户；锚点消息缺失时返回 contract.ErrMessageNotFound。
+func rewindAnchorMessage(tx *gorm.DB, sessionID uint, userUnionID serializer.HexUUID, target *ai.AgentInteraction) (*ai.AgentMessage, error) {
+	var anchor ai.AgentMessage
+	err := tx.Where("id = ? AND session_id = ? AND user_union_id = ?", target.MessageID, sessionID, userUnionID).
+		First(&anchor).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, contract.ErrMessageNotFound
 	}
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var target ai.AgentInteraction
-		err := tx.Where("id = ? AND session_id = ? AND user_union_id = ?", interactionID, sessionID, userUnionID).
-			First(&target).Error
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	return &anchor, nil
+}
+
+// ensureAnchorNotSummarized 校验回退点未被滚动摘要覆盖：摘要中可能已折叠该交互之后的回答，删消息会
+// 造成上下文口径不一致，故锚点序号不大于摘要覆盖序号时返回 contract.ErrInteractionRewindUnavailable。
+// 会话不存在（含归属不符）时返回 contract.ErrSessionNotFound。
+func ensureAnchorNotSummarized(tx *gorm.DB, sessionID uint, userUnionID serializer.HexUUID, anchor *ai.AgentMessage) error {
+	var session ai.AgentSession
+	if err := tx.Select("id", "summary_upto_seq").Where("id = ? AND user_union_id = ?", sessionID, userUnionID).
+		First(&session).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return ErrInteractionNotFound
+			return contract.ErrSessionNotFound
 		}
-		if err != nil {
-			return errors.WithStack(err)
-		}
-		if target.Kind != models.InteractionKindApproval && target.Kind != models.InteractionKindQuestionnaire {
-			return ErrInteractionNotFound
-		}
-		// 已是待处理：现场本就在等待该交互，无需回退（前端据此刷新后即可重新作答 / 决策）。
-		if target.Status == models.InteractionStatusPending {
-			return nil
-		}
-		var anchor ai.AgentMessage
-		err = tx.Where("id = ? AND session_id = ? AND user_union_id = ?", target.MessageID, sessionID, userUnionID).
-			First(&anchor).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return ErrMessageNotFound
-		}
-		if err != nil {
-			return errors.WithStack(err)
-		}
-		var session ai.AgentSession
-		if err := tx.Select("id", "summary_upto_seq").Where("id = ? AND user_union_id = ?", sessionID, userUnionID).
-			First(&session).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ErrSessionNotFound
-			}
-			return errors.WithStack(err)
-		}
-		// 回退点已被摘要覆盖：摘要中可能已折叠该交互之后的回答，删消息会造成上下文口径不一致。
-		if uint64(session.SummaryUptoSeq) >= anchor.Seq {
-			return ErrInteractionRewindUnavailable
-		}
-		// 作废更晚的挂起现场：其锚点位于被删除区间，已无从续跑。
-		if err := tx.Model(&ai.AgentRun{}).
-			Where("session_id = ? AND user_union_id = ? AND status = ?", sessionID, userUnionID, models.AgentRunStatusPending).
-			Update("status", models.AgentRunStatusConsumed).Error; err != nil {
-			return errors.WithStack(err)
-		}
-		// 删除锚点之后的全部消息（上次作答后续跑产生的工具结果与最终回答）。
-		if err := tx.Where("session_id = ? AND user_union_id = ? AND seq > ?", sessionID, userUnionID, anchor.Seq).
-			Delete(&ai.AgentMessage{}).Error; err != nil {
-			return errors.WithStack(err)
-		}
-		// 删除更晚的交互，并清理其 checkpoint 快照（快照键由交互 ID 派生，随交互一起作废）。
-		var laterIDs []uint
-		if err := tx.Model(&ai.AgentInteraction{}).
-			Where("session_id = ? AND user_union_id = ? AND seq > ?", sessionID, userUnionID, target.Seq).
-			Pluck("id", &laterIDs).Error; err != nil {
-			return errors.WithStack(err)
-		}
-		if len(laterIDs) > 0 {
-			keys := make([]string, 0, len(laterIDs))
-			for _, id := range laterIDs {
-				keys = append(keys, RedoCheckpointID(sessionID, id))
-			}
-			if err := tx.Where("checkpoint_id IN ?", keys).Delete(&ai.AgentCheckpoint{}).Error; err != nil {
-				return errors.WithStack(err)
-			}
-			if err := tx.Where("id IN ?", laterIDs).Delete(&ai.AgentInteraction{}).Error; err != nil {
-				return errors.WithStack(err)
-			}
-		}
-		// 重置目标交互：状态回到待处理，载荷按类型重置；保留目标自身的快照，使重复回退仍然可用。
-		if err := tx.Model(&ai.AgentInteraction{}).Where("id = ?", target.ID).
-			Select("status", "payload").
-			Updates(&ai.AgentInteraction{
-				Status:  models.InteractionStatusPending,
-				Payload: serializer.NewCrypto(rewind.PayloadJSON),
-			}).Error; err != nil {
-			return errors.WithStack(err)
-		}
-		// 作废锚点之后的压缩检查点（正常情况下回退点未被摘要覆盖时不存在，防御性清理）。
-		if err := tx.Where("session_id = ? AND user_union_id = ? AND upto_seq >= ?", sessionID, userUnionID, anchor.Seq).
-			Delete(&ai.AgentSessionCompaction{}).Error; err != nil {
-			return errors.WithStack(err)
-		}
-		// 重建挂起现场：待执行调用、档位、checkpoint 键与锚点消息原样回填，引用沿用锚点行的载荷。
-		pendingJSON, err := json.Marshal(rewind.Calls)
-		if err != nil {
-			return errors.WithStack(err)
-		}
-		run := &ai.AgentRun{
-			TenantName:       target.TenantName,
-			UserUnionID:      userUnionID,
-			SessionID:        sessionID,
-			Status:           models.AgentRunStatusPending,
-			Slot:             rewind.Slot,
-			PendingCallsJSON: serializer.NewCrypto(pendingJSON),
-			CitationsJSON:    anchor.CitationsJSON,
-			AnchorMessageID:  anchor.ID,
-			CheckpointID:     rewind.CheckpointID,
-		}
-		if err := tx.Create(run).Error; err != nil {
-			return errors.WithStack(err)
-		}
-		// 会话挂起中断 ID 取自调用清单（续跑按该 ID 映射 ResumeParams.Targets）。
-		if err := tx.Model(&ai.AgentSession{}).Where("id = ? AND user_union_id = ?", sessionID, userUnionID).
-			Update("pending_interrupt_id", strings.Join(interruptIDsOf(rewind.Calls), ",")).Error; err != nil {
-			return errors.WithStack(err)
-		}
+		return errors.WithStack(err)
+	}
+	if uint64(session.SummaryUptoSeq) >= anchor.Seq {
+		return contract.ErrInteractionRewindUnavailable
+	}
+	return nil
+}
+
+// purgeAfterRewindAnchor 清空锚点之后的历史并作废更晚的挂起现场：pending 运行置为已消费（其锚点位于
+// 被删区间，已无从续跑），删除锚点之后的全部消息（上次作答后续跑产生的工具结果与最终回答），删除更晚
+// 的交互及其 checkpoint 快照（快照键由交互 ID 派生，随交互一起作废）。
+func purgeAfterRewindAnchor(tx *gorm.DB, sessionID uint, userUnionID serializer.HexUUID, target *ai.AgentInteraction, anchor *ai.AgentMessage) error {
+	if err := tx.Model(&ai.AgentRun{}).
+		Where("session_id = ? AND user_union_id = ? AND status = ?", sessionID, userUnionID, models.AgentRunStatusPending).
+		Update("status", models.AgentRunStatusConsumed).Error; err != nil {
+		return errors.WithStack(err)
+	}
+	if err := tx.Where("session_id = ? AND user_union_id = ? AND seq > ?", sessionID, userUnionID, anchor.Seq).
+		Delete(&ai.AgentMessage{}).Error; err != nil {
+		return errors.WithStack(err)
+	}
+	var laterIDs []uint
+	if err := tx.Model(&ai.AgentInteraction{}).
+		Where("session_id = ? AND user_union_id = ? AND seq > ?", sessionID, userUnionID, target.Seq).
+		Pluck("id", &laterIDs).Error; err != nil {
+		return errors.WithStack(err)
+	}
+	if len(laterIDs) == 0 {
 		return nil
-	})
+	}
+	keys := make([]string, 0, len(laterIDs))
+	for _, id := range laterIDs {
+		keys = append(keys, RedoCheckpointID(sessionID, id))
+	}
+	if err := tx.Where("checkpoint_id IN ?", keys).Delete(&ai.AgentCheckpoint{}).Error; err != nil {
+		return errors.WithStack(err)
+	}
+	if err := tx.Where("id IN ?", laterIDs).Delete(&ai.AgentInteraction{}).Error; err != nil {
+		return errors.WithStack(err)
+	}
+	return nil
+}
+
+// resetRewoundInteraction 把目标交互重置为待处理并替换其载荷（审批保留调用清单并清空决策；问卷保留
+// 题目并清空作答）；目标自身的 checkpoint 快照保留，使重复回退仍然可用。
+func resetRewoundInteraction(tx *gorm.DB, target *ai.AgentInteraction, payloadJSON []byte) error {
+	if err := tx.Model(&ai.AgentInteraction{}).Where("id = ?", target.ID).
+		Select("status", "payload").
+		Updates(&ai.AgentInteraction{
+			Status:  models.InteractionStatusPending,
+			Payload: serializer.NewCrypto(payloadJSON),
+		}).Error; err != nil {
+		return errors.WithStack(err)
+	}
+	return nil
+}
+
+// purgeCompactionsFromAnchor 作废锚点及其之后的压缩检查点；回退点未被摘要覆盖时这些记录本不存在，
+// 属防御性清理。
+func purgeCompactionsFromAnchor(tx *gorm.DB, sessionID uint, userUnionID serializer.HexUUID, anchor *ai.AgentMessage) error {
+	if err := tx.Where("session_id = ? AND user_union_id = ? AND upto_seq >= ?", sessionID, userUnionID, anchor.Seq).
+		Delete(&ai.AgentSessionCompaction{}).Error; err != nil {
+		return errors.WithStack(err)
+	}
+	return nil
+}
+
+// rebuildRewoundRun 重建挂起现场：待执行调用序列化后加密落库，档位、checkpoint 键与锚点消息原样回填，
+// 引用沿用锚点行的载荷；随后把会话的挂起中断 ID 置为调用清单中的根中断 ID（去重、保持原序），续跑按
+// 该 ID 映射 ResumeParams.Targets。
+func rebuildRewoundRun(tx *gorm.DB, sessionID uint, userUnionID serializer.HexUUID, target *ai.AgentInteraction, anchor *ai.AgentMessage, rewind InteractionRewind) error {
+	pendingJSON, err := json.Marshal(rewind.Calls)
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	run := &ai.AgentRun{
+		TenantName:       target.TenantName,
+		UserUnionID:      userUnionID,
+		SessionID:        sessionID,
+		Status:           models.AgentRunStatusPending,
+		Slot:             rewind.Slot,
+		PendingCallsJSON: serializer.NewCrypto(pendingJSON),
+		CitationsJSON:    anchor.CitationsJSON,
+		AnchorMessageID:  anchor.ID,
+		CheckpointID:     rewind.CheckpointID,
+	}
+	if err := tx.Create(run).Error; err != nil {
+		return errors.WithStack(err)
+	}
+	if err := tx.Model(&ai.AgentSession{}).Where("id = ? AND user_union_id = ?", sessionID, userUnionID).
+		Update("pending_interrupt_id", strings.Join(interruptIDsOf(rewind.Calls), ",")).Error; err != nil {
+		return errors.WithStack(err)
+	}
+	return nil
 }
 
 // interruptIDsOf 返回调用清单中非空的根中断 ID（去重、保持原序）。

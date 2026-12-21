@@ -60,7 +60,7 @@ type HttpApiMeta struct {
 ```
 
 <a name="HttpApiMeta.TableName"></a>
-### func \(\*HttpApiMeta\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/table_name.go#L8>)
+### func \(\*HttpApiMeta\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/http.go#L43>)
 
 ```go
 func (m *HttpApiMeta) TableName() string
@@ -100,7 +100,7 @@ type HttpApiMetaHead struct {
 ```
 
 <a name="HttpApiMetaHead.TableName"></a>
-### func \(\*HttpApiMetaHead\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/table_name.go#L18>)
+### func \(\*HttpApiMetaHead\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/head.go#L38>)
 
 ```go
 func (m *HttpApiMetaHead) TableName() string
@@ -109,7 +109,7 @@ func (m *HttpApiMetaHead) TableName() string
 TableName 返回 HttpApiMetaHead 对应的数据库表名（PostgreSQL head 快照）。
 
 <a name="HttpApiMetaHeadStaging"></a>
-## type [HttpApiMetaHeadStaging](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/head.go#L94-L96>)
+## type [HttpApiMetaHeadStaging](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/head.go#L104-L106>)
 
 HttpApiMetaHeadStaging 是 HttpApiMetaHead 的写入缓冲区，结构与 head 完全一致。 学习流程先清空本表并写入完整快照，再与 head 交换表名，读者永远看不到写了一半的快照。 该类型用于 migrate check 的结构声明，运行期写入复用 HttpApiMetaHead 记录。
 
@@ -120,7 +120,7 @@ type HttpApiMetaHeadStaging struct {
 ```
 
 <a name="HttpApiMetaHeadStaging.TableName"></a>
-### func \(\*HttpApiMetaHeadStaging\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/table_name.go#L28>)
+### func \(\*HttpApiMetaHeadStaging\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/head.go#L109>)
 
 ```go
 func (m *HttpApiMetaHeadStaging) TableName() string
@@ -129,7 +129,7 @@ func (m *HttpApiMetaHeadStaging) TableName() string
 TableName 返回 HttpApiMetaHeadStaging 对应的数据库表名（head 写入缓冲区）。
 
 <a name="HttpApiNode"></a>
-## type [HttpApiNode](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/http.go#L43-L86>)
+## type [HttpApiNode](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/http.go#L48-L91>)
 
 HttpApiNode 表示接口路径按分段构建的节点树中的单个节点记录。
 
@@ -181,7 +181,7 @@ type HttpApiNode struct {
 ```
 
 <a name="HttpApiNode.TableName"></a>
-### func \(\*HttpApiNode\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/table_name.go#L13>)
+### func \(\*HttpApiNode\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/http.go#L94>)
 
 ```go
 func (m *HttpApiNode) TableName() string
@@ -190,7 +190,7 @@ func (m *HttpApiNode) TableName() string
 TableName 返回 HttpApiNode 对应的数据库表名。
 
 <a name="HttpApiNodeHead"></a>
-## type [HttpApiNodeHead](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/head.go#L41-L89>)
+## type [HttpApiNodeHead](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/head.go#L46-L94>)
 
 HttpApiNodeHead 是 API 树节点在 PostgreSQL 中的 head 快照记录。 head 只保存最新一份完整树，是停机恢复时重建 API 树的唯一权威来源。 Variants 以 BYTEA 保存变体位图的原始字节（可能包含 0x00，不能用 TEXT）； Childs\* 统计值以十进制大整数字符串保存（直接子节点数量以 BIGINT 保存）。
 
@@ -247,7 +247,7 @@ type HttpApiNodeHead struct {
 ```
 
 <a name="HttpApiNodeHead.TableName"></a>
-### func \(\*HttpApiNodeHead\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/table_name.go#L23>)
+### func \(\*HttpApiNodeHead\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/head.go#L97>)
 
 ```go
 func (m *HttpApiNodeHead) TableName() string
@@ -256,7 +256,7 @@ func (m *HttpApiNodeHead) TableName() string
 TableName 返回 HttpApiNodeHead 对应的数据库表名（PostgreSQL head 快照）。
 
 <a name="HttpApiNodeHeadStaging"></a>
-## type [HttpApiNodeHeadStaging](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/head.go#L101-L103>)
+## type [HttpApiNodeHeadStaging](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/head.go#L116-L118>)
 
 HttpApiNodeHeadStaging 是 HttpApiNodeHead 的写入缓冲区，结构与 head 完全一致。 学习流程先清空本表并写入完整树，再与 head 交换表名，读者永远看不到写了一半的树。 该类型用于 migrate check 的结构声明，运行期写入复用 HttpApiNodeHead 记录。
 
@@ -267,7 +267,7 @@ type HttpApiNodeHeadStaging struct {
 ```
 
 <a name="HttpApiNodeHeadStaging.TableName"></a>
-### func \(\*HttpApiNodeHeadStaging\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/table_name.go#L33>)
+### func \(\*HttpApiNodeHeadStaging\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/api/head.go#L121>)
 
 ```go
 func (m *HttpApiNodeHeadStaging) TableName() string

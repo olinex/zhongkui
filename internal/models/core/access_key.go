@@ -73,6 +73,11 @@ type AccessKey struct {
 	LastAccessAt *time.Time `gorm:"type:TIMESTAMPTZ"`
 }
 
+// TableName 返回 AccessKey 对应的数据库表名。
+func (m *AccessKey) TableName() string {
+	return "access_keys"
+}
+
 // UserID 返回用户的统一标识符
 // 实现 auth.AccessKey 接口
 func (a *AccessKey) UserID() string {
@@ -123,6 +128,11 @@ type AccessKeyTenant struct {
 	AccessKeyID uint `gorm:"column:access_key_id;type:INT;uniqueIndex:uq_access_key_tenants_access_key_id_tenant_name"`
 	// TenantName 绑定的租户名称，与 AccessKeyID 组合唯一
 	TenantName string `gorm:"column:tenant_name;type:VARCHAR(32);uniqueIndex:uq_access_key_tenants_access_key_id_tenant_name;index:idx_access_key_tenants_tenant_name"`
+}
+
+// TableName 返回 AccessKeyTenant 对应的数据库表名。
+func (m *AccessKeyTenant) TableName() string {
+	return "access_key_tenants"
 }
 
 // NewAccessKey 创建一个新的访问键实例

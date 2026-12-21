@@ -36,3 +36,8 @@ type AgentInteraction struct {
 	// 序列化器加密落库；offset 12822 为本次新增分配（12821 已分配予 agent_messages.payload）
 	Payload *serializer.Crypto `gorm:"type:BYTEA;serializer:crypto" crypto:"mode=\"aes-gcm\",offset=12822,length=32"`
 }
+
+// TableName 返回 AgentInteraction 对应的数据库表名。
+func (m *AgentInteraction) TableName() string {
+	return "agent_interactions"
+}

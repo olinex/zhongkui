@@ -1,6 +1,3 @@
-// Package tools 提供 AI 助手内置工具（builtin tools）的实现注册表：按工具名解析为 eino
-// tool.BaseTool 并注入 DB / 日志等运行期依赖；工具元信息与出厂种子在别处声明，本包只承载实现。
-//
 // 本文件实现内置工具 knowledge_search：Agent 在工具循环中按需对当前租户的知识库做一次语义
 // 检索，可依据上一轮结果改写查询多次调用，从而由模型自行编排检索时机与查询语句。工具本身无状态：
 // 检索器接口 KnowledgeSearcher 与命中条目 KnowledgeHit 声明在本包，由 internal/domain/ai 适配实现
@@ -11,14 +8,10 @@
 package tools
 
 import (
-	// 标准库
 	"context"
 	"strings"
 
-	// 第三方
-	"github.com/cloudwego/eino/components/tool"
-
-	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/pkg/docconv"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
@@ -151,7 +144,7 @@ var knowledgeSearchTool = mustInferTool(
 			// 整篇展开的命中（Complete）已是完整规格，截断只会让模型看不到字段定义，故原样返回
 			content := hit.Content
 			if !hit.Complete {
-				content = truncateSnippet(hit.Content, rt.SnippetLimit)
+				content = contract.TruncateText(hit.Content, rt.SnippetLimit)
 			}
 			results = append(results, knowledgeSearchItem{
 				DocumentID: hit.DocumentID,
@@ -183,24 +176,4 @@ func knowledgeSearchFormat(raw string) (docconv.Format, error) {
 		}
 	}
 	return "", errors.Newf("knowledge_search: unsupported format %q, allowed values are %s", format, strings.Join(knowledgeSearchFormats, ", "))
-}
-
-// truncateSnippet 按 rune 把 s 截断到前 max 个 rune，发生截断时追加 "..."；max 非正数或字符串本身
-// 未超长时原样返回。语义与 internal/domain/ai 的 truncateText 一致，但本包不能引用上层包，故自行实现。
-func truncateSnippet(s string, max int) string {
-	if max <= 0 {
-		return s
-	}
-	runes := []rune(s)
-	if len(runes) <= max {
-		return s
-	}
-	return string(runes[:max]) + "..."
-}
-
-// init 向内置工具实现注册表登记 knowledge_search；工具无状态，不消费 Deps。
-func init() {
-	Register("knowledge_search", func(_ context.Context, _ Deps) (tool.BaseTool, error) {
-		return knowledgeSearchTool, nil
-	})
 }

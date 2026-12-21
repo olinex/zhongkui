@@ -326,8 +326,13 @@ var createDefaultConfigCmd = &cobra.Command{
 		annotationSkipInjectorInit: "",
 	},
 	Run: func(cmd *cobra.Command, args []string) {
-		output, _ := cmd.Flags().GetString("output")
-		force, _ := cmd.Flags().GetBool("force")
+		v, err := newFlagViper(cmd)
+		if err != nil {
+			pterm.Error.Println(err.Error())
+			return
+		}
+		output := v.GetString("output")
+		force := v.GetBool("force")
 
 		absPath, err := filepath.Abs(output)
 		if err != nil {

@@ -494,7 +494,7 @@ erDiagram
 | 通知五表 | `internal/models/core/notification.go` |
 | 识别反馈与指标快照 | `internal/models/core/identification.go` |
 | 配置变更审计 | `internal/models/core/config_change_event.go` |
-| 表名集中声明（core） | `internal/models/core/table_name.go` |
+| 表名声明 | 与模型定义同文件（如 `internal/models/core/user.go`、`internal/models/core/capturer.go` 的 `TableName()`） |
 | HTTP 传输模型 | `internal/models/network/http.go` |
 | HTTP/2 传输模型 | `internal/models/network/http2.go` |
 | 网络元信息片段 | `internal/models/network/base.go` |

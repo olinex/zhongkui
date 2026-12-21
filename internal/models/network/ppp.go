@@ -34,6 +34,11 @@ type PacketPPP struct {
 	PPPHeaders
 }
 
+// TableName 返回 PacketPPP 对应的数据库表名。
+func (m *PacketPPP) TableName() string {
+	return "packet_ppps"
+}
+
 // LinkSlotValues 按 PPP 槽位约定返回链路槽位
 // link_1=PPPType（十进制）、link_2=HasPPTPHeader（true/false）。
 func (p *PacketPPP) LinkSlotValues() LinkSlots {

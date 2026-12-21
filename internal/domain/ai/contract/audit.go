@@ -1,3 +1,5 @@
+// 本文件声明调用审核的取值与载体：审核重要级 AuditLevel、执行归属 ToolExecOwner 与待审调用
+// PendingCall 及其转换。
 package contract
 
 // AuditLevel 是工具调用的审核重要级标识：由评估子系统在挂起前对本次全部待执行调用分类产出，

@@ -1,7 +1,7 @@
 package ai
 
 import (
-	"zhongkuisec.com/zhongkui/internal/domain/ai/llminfra"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/llmaccess"
 	"zhongkuisec.com/zhongkui/internal/models"
 	// 标准库
 	"fmt"
@@ -552,10 +552,14 @@ type KnowledgeDocumentIndexSummaryOut struct {
 	HeadingPathCount int `json:"headingPathCount"`
 	// AtomicChunkCount 含代码块或表格的分块数（超长也不切分的原子块）
 	AtomicChunkCount int `json:"atomicChunkCount"`
-	// ChunkSize 生效参数 chunking.size
+	// ChunkSize 生效参数 chunking.sizeTokens（单块 token 预算上限）
 	ChunkSize int `json:"chunkSize"`
-	// ChunkOverlap 生效参数 chunking.overlap
+	// ChunkOverlap 生效参数 chunking.overlapTokens（相邻块接缝复用的 token 数）
 	ChunkOverlap int `json:"chunkOverlap"`
+	// ChunkMinSize 生效参数 chunking.minSizeTokens（单块 token 预算下限）
+	ChunkMinSize int `json:"chunkMinSize"`
+	// ChunkMode 生效切片模式（structural / recursive / semantic）
+	ChunkMode string `json:"chunkMode"`
 	// Indexed 是否已建立索引
 	Indexed bool `json:"indexed"`
 	// Stale 索引摘要与当前正文是否不一致（索引落后于正文）
@@ -634,6 +638,8 @@ func KnowledgeDocumentChunksGet(c *gin.Context, deps views.Deps) {
 			AtomicChunkCount: overview.Summary.AtomicChunkCount,
 			ChunkSize:        overview.Summary.ChunkSize,
 			ChunkOverlap:     overview.Summary.ChunkOverlap,
+			ChunkMinSize:     overview.Summary.ChunkMinSize,
+			ChunkMode:        overview.Summary.ChunkMode,
 			Indexed:          overview.Summary.Indexed,
 			Stale:            overview.Summary.Stale,
 			IndexedAt:        overview.Summary.IndexedAt,
@@ -647,7 +653,7 @@ func KnowledgeDocumentChunksGet(c *gin.Context, deps views.Deps) {
 		out.Summary.EmbeddingModel = info.Model
 	}
 	// 向量维度取 embedding 列的实际维度（表或列不可读时记 0），与状态接口共用同一读取来源
-	if n, found, err := llminfra.ChunkEmbeddingDimension(c, db); err == nil && found {
+	if n, found, err := llmaccess.ChunkEmbeddingDimension(c, db); err == nil && found {
 		out.Summary.EmbeddingDimensions = n
 	}
 	for _, chunk := range overview.Chunks {
@@ -702,6 +708,8 @@ func KnowledgeSystemDocumentChunksGet(c *gin.Context, deps views.Deps) {
 			AtomicChunkCount: overview.Summary.AtomicChunkCount,
 			ChunkSize:        overview.Summary.ChunkSize,
 			ChunkOverlap:     overview.Summary.ChunkOverlap,
+			ChunkMinSize:     overview.Summary.ChunkMinSize,
+			ChunkMode:        overview.Summary.ChunkMode,
 			Indexed:          overview.Summary.Indexed,
 			Stale:            overview.Summary.Stale,
 			IndexedAt:        overview.Summary.IndexedAt,
@@ -715,7 +723,7 @@ func KnowledgeSystemDocumentChunksGet(c *gin.Context, deps views.Deps) {
 		out.Summary.EmbeddingModel = info.Model
 	}
 	// 向量维度取 embedding 列的实际维度（表或列不可读时记 0），与状态接口共用同一读取来源
-	if n, found, err := llminfra.ChunkEmbeddingDimension(c, db); err == nil && found {
+	if n, found, err := llmaccess.ChunkEmbeddingDimension(c, db); err == nil && found {
 		out.Summary.EmbeddingDimensions = n
 	}
 	for _, chunk := range overview.Chunks {

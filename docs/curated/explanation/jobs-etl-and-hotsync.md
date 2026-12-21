@@ -422,7 +422,7 @@ stateDiagram-v2
 | 场景 | 幂等手段 | 依据 |
 | --- | --- | --- |
 | 定时任务重复投递 | 载荷携带 `TriggerAt`，处理器按该时间点划定数据范围 | `CursorTaskPayload` |
-| 报告生成 | `(plan_id, trigger_at)` 唯一约束 | `internal/domain/ai/reports/periodic` |
+| 报告生成 | `(plan_id, trigger_at)` 唯一约束 | `internal/domain/ai/report` |
 | 指标窗口快照 | 按 `(tenant, domain, layer, metric_key, window_start, window_end)` upsert 覆盖 | `feedbackloop.upsertRollups` |
 | 识别反馈 | 按 `(tenant_name, domain, related_id, target_id, operator_union_id)` 唯一索引 upsert | `feedbackloop.FeedbackService.Create` |
 | 知识文档同步 | 标题为稳定键，正文摘要未变则零写入 | `internal/domain/ai/knowledge/generated_docs.go` |
@@ -503,7 +503,7 @@ stateDiagram-v2
 | worker 启动编排 | `internal/cmd/run.go` |
 | 装配（队列/调度/总线） | `internal/app/provider/pipeline.go`、`hotsync.go` |
 | 配置总线 | `internal/pkg/hotsync/bus.go`、`channel.go`、`binding.go`、`hotsync.go` |
-| etcd 适配与心跳 | `internal/pkg/hotsync/transport_etcd.go`、`heartbeat.go` |
+| etcd 适配与心跳 | `internal/pkg/hotsync/transport_etcd.go`、`internal/pkg/hotsync/bus.go`（`Bus` 的心跳方法） |
 | 总线指标 | `internal/pkg/hotsync/metrics.go` |
 | 订阅矩阵 | `internal/cmd/hotsync_bindings.go` |
 | 变更审计落库 | `internal/domain/configsync/sink.go` |

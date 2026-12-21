@@ -1,10 +1,14 @@
+// Package knowledge 是知识库域：文档入库清洗与切块、向量化落库、混合检索（向量 + 关键词）、
+// 整篇展开（small-to-big）、dry-run 评估、生成文档投影与分块概览，并对外提供检索适配器供
+// knowledge_search 内置工具调用。
+//
+// 检索范围（租户与文档限定）由回合上下文注入，模型入参不得改变；引用由 Collector 统一编号，
+// 实时事件与落库同源。切片模式与预算在每次索引时读取参数，热更新无需重建组件。
 package knowledge
 
 import (
-	// 标准库
 	"sync"
 
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
 )
 

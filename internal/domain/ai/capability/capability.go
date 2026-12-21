@@ -3,7 +3,6 @@
 package capability
 
 import (
-	// 标准库
 	"strings"
 )
 

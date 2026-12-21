@@ -77,7 +77,7 @@ const (
 ```
 
 <a name="InputFieldAcceptsJSON"></a>
-## func [InputFieldAcceptsJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L262>)
+## func [InputFieldAcceptsJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L267>)
 
 ```go
 func InputFieldAcceptsJSON(fieldType models.SkillInputFieldType, raw json.RawMessage) bool
@@ -86,7 +86,7 @@ func InputFieldAcceptsJSON(fieldType models.SkillInputFieldType, raw json.RawMes
 InputFieldAcceptsJSON 判断原始 JSON 值是否符合技能输入字段类型：类型不在取值空间或 JSON 非法时返回 false；number / boolean 分别要求 JSON 数字 / 布尔，string / enum / date 均要求 JSON 字符串。
 
 <a name="MergeParameters"></a>
-## func [MergeParameters](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L273>)
+## func [MergeParameters](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L278>)
 
 ```go
 func MergeParameters(sources ...map[string]json.RawMessage) map[string]json.RawMessage
@@ -95,7 +95,7 @@ func MergeParameters(sources ...map[string]json.RawMessage) map[string]json.RawM
 MergeParameters 按传入顺序合并参数映射，后者同名键覆盖前者，返回新 map 且不修改入参； 典型用法为 MergeParameters\(fixedFields, planInputs, runtimeInputs\)，优先级由右向左递增。
 
 <a name="ParseSkillFixedFields"></a>
-## func [ParseSkillFixedFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L120>)
+## func [ParseSkillFixedFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L125>)
 
 ```go
 func ParseSkillFixedFields(raw datatypes.JSON) (map[string]json.RawMessage, error)
@@ -104,7 +104,7 @@ func ParseSkillFixedFields(raw datatypes.JSON) (map[string]json.RawMessage, erro
 ParseSkillFixedFields 把技能行 fixed\_fields 列的 JSON 解码为自由形状的参数映射：空值（nil 或 空串）与 JSON null 返回空 map；非 JSON object 或非法 JSON 返回英文错误。值以 json.RawMessage 承载，保留字符串、数字、布尔、对象与数组的原始 JSON 类型。
 
 <a name="SkillFixedFieldsJSON"></a>
-## func [SkillFixedFieldsJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L133>)
+## func [SkillFixedFieldsJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L138>)
 
 ```go
 func SkillFixedFieldsJSON(fields map[string]json.RawMessage) (datatypes.JSON, error)
@@ -113,7 +113,7 @@ func SkillFixedFieldsJSON(fields map[string]json.RawMessage) (datatypes.JSON, er
 SkillFixedFieldsJSON 把固定参数映射编码为技能行 fixed\_fields 列的 JSON：nil 或空 map 编码为 空 JSON 对象，非法值（如无法序列化的内容）返回英文错误。
 
 <a name="SkillIDColumn"></a>
-## func [SkillIDColumn](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L114>)
+## func [SkillIDColumn](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L124>)
 
 ```go
 func SkillIDColumn(id uint) *uint
@@ -122,7 +122,7 @@ func SkillIDColumn(id uint) *uint
 SkillIDColumn 把轮次技能 ID 映射为消息行的可空技能列：0（未选技能）映射为 NULL， 使 agent\_messages.skill\_id 的外键约束不会因「未选技能」而违例。
 
 <a name="SkillIDFromColumn"></a>
-## func [SkillIDFromColumn](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L122>)
+## func [SkillIDFromColumn](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L132>)
 
 ```go
 func SkillIDFromColumn(id *uint) uint
@@ -131,7 +131,7 @@ func SkillIDFromColumn(id *uint) uint
 SkillIDFromColumn 把消息行的可空技能列还原为轮次技能 ID：NULL 映射为 0（未选技能）。
 
 <a name="SkillInputFieldsJSON"></a>
-## func [SkillInputFieldsJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L89>)
+## func [SkillInputFieldsJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L94>)
 
 ```go
 func SkillInputFieldsJSON(fields []SkillInputField) (datatypes.JSON, error)
@@ -140,7 +140,7 @@ func SkillInputFieldsJSON(fields []SkillInputField) (datatypes.JSON, error)
 SkillInputFieldsJSON 把输入字段列表编码为技能行 input\_fields 列的 JSON：nil 或空切片编码为 空 JSON 数组，非法值（如无法序列化的内容）返回英文错误。
 
 <a name="ValidateSkillFixedFields"></a>
-## func [ValidateSkillFixedFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L210>)
+## func [ValidateSkillFixedFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L215>)
 
 ```go
 func ValidateSkillFixedFields(fields map[string]json.RawMessage, periodic bool, inputFields []SkillInputField) error
@@ -149,7 +149,7 @@ func ValidateSkillFixedFields(fields map[string]json.RawMessage, periodic bool, 
 ValidateSkillFixedFields 校验技能固定参数：按 skillReservedFixedFields 的 isdefault 规则拒绝运行时 保留键，并拒绝与输入字段同名的固定字段；periodic 为 true 时进一步按 skillPeriodicWindowFields 校验 timeOffset / timeWindow，非周期技能不要求时长键。输入字段声明本身由调用方的校验视图负责。
 
 <a name="ValidateSkillPeriodicInputFields"></a>
-## func [ValidateSkillPeriodicInputFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L237>)
+## func [ValidateSkillPeriodicInputFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L242>)
 
 ```go
 func ValidateSkillPeriodicInputFields(periodic bool, fields []SkillInputField) error
@@ -177,7 +177,7 @@ type AgentCheckpoint struct {
 ```
 
 <a name="AgentCheckpoint.TableName"></a>
-### func \(\*AgentCheckpoint\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/table_name.go#L6>)
+### func \(\*AgentCheckpoint\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/agent_checkpoint.go#L28>)
 
 ```go
 func (m *AgentCheckpoint) TableName() string
@@ -218,7 +218,7 @@ type AgentInteraction struct {
 ```
 
 <a name="AgentInteraction.TableName"></a>
-### func \(\*AgentInteraction\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/table_name.go#L11>)
+### func \(\*AgentInteraction\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/agent_interaction.go#L41>)
 
 ```go
 func (m *AgentInteraction) TableName() string
@@ -268,7 +268,7 @@ type AgentMemory struct {
 ```
 
 <a name="AgentMemory.TableName"></a>
-### func \(\*AgentMemory\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/table_name.go#L16>)
+### func \(\*AgentMemory\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/memory.go#L58>)
 
 ```go
 func (m *AgentMemory) TableName() string
@@ -277,7 +277,7 @@ func (m *AgentMemory) TableName() string
 TableName 返回 AgentMemory 对应的数据库表名。
 
 <a name="AgentMessage"></a>
-## type [AgentMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L61-L110>)
+## type [AgentMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L66-L115>)
 
 AgentMessage 表示 AI 助手会话中的一条消息，记录消息角色（Role）、原生消息载荷 （MessageKind / Payload）、正文（Content），以及助手回复的草稿载荷（DraftJSON）与引用 来源列表（CitationsJSON）。对应表为 agent\_messages。
 
@@ -337,7 +337,7 @@ type AgentMessage struct {
 ```
 
 <a name="AgentMessage.TableName"></a>
-### func \(\*AgentMessage\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/table_name.go#L21>)
+### func \(\*AgentMessage\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L118>)
 
 ```go
 func (m *AgentMessage) TableName() string
@@ -346,7 +346,7 @@ func (m *AgentMessage) TableName() string
 TableName 返回 AgentMessage 对应的数据库表名。
 
 <a name="AgentParam"></a>
-## type [AgentParam](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L103-L114>)
+## type [AgentParam](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L113-L124>)
 
 AgentParam 表示一条 Agent 行为参数记录：出厂值（DefaultValue）由 migrate fixture 注入、 只读，当前生效值（Value）可由管理接口或直接改库调整。表内每个注册表键恒有且仅有一条 记录，参数键、类型、分组与说明由代码内参数注册表声明。 对应表为 agent\_params。
 
@@ -366,7 +366,7 @@ type AgentParam struct {
 ```
 
 <a name="AgentParam.TableName"></a>
-### func \(\*AgentParam\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/table_name.go#L26>)
+### func \(\*AgentParam\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L127>)
 
 ```go
 func (m *AgentParam) TableName() string
@@ -414,7 +414,7 @@ type AgentRun struct {
 ```
 
 <a name="AgentRun.TableName"></a>
-### func \(\*AgentRun\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/table_name.go#L31>)
+### func \(\*AgentRun\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/agent_run.go#L53>)
 
 ```go
 func (m *AgentRun) TableName() string
@@ -466,7 +466,7 @@ type AgentSession struct {
 ```
 
 <a name="AgentSession.TableName"></a>
-### func \(\*AgentSession\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/table_name.go#L36>)
+### func \(\*AgentSession\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L55>)
 
 ```go
 func (m *AgentSession) TableName() string
@@ -475,7 +475,7 @@ func (m *AgentSession) TableName() string
 TableName 返回 AgentSession 对应的数据库表名。
 
 <a name="AgentSessionCompaction"></a>
-## type [AgentSessionCompaction](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L132-L158>)
+## type [AgentSessionCompaction](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L142-L168>)
 
 AgentSessionCompaction 表示一次滚动摘要推进（静默滚动或压缩）留下的压缩检查点：记录推进后的 上下文起点（UptoSeq）与该时刻的摘要全文（加密落库），与 AgentSession 的 Summary/SummaryUptoSeq 对应，作为回滚时「逐级回退 start bound」的可恢复起点。对应表为 agent\_session\_compactions。
 
@@ -510,7 +510,7 @@ type AgentSessionCompaction struct {
 ```
 
 <a name="AgentSessionCompaction.TableName"></a>
-### func \(\*AgentSessionCompaction\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/table_name.go#L41>)
+### func \(\*AgentSessionCompaction\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L171>)
 
 ```go
 func (m *AgentSessionCompaction) TableName() string
@@ -554,7 +554,7 @@ type AgentSkill struct {
 ```
 
 <a name="AgentSkill.TableName"></a>
-### func \(\*AgentSkill\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/table_name.go#L46>)
+### func \(\*AgentSkill\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L58>)
 
 ```go
 func (m *AgentSkill) TableName() string
@@ -563,7 +563,7 @@ func (m *AgentSkill) TableName() string
 TableName 返回 AgentSkill 对应的数据库表名。
 
 <a name="KnowledgeChunk"></a>
-## type [KnowledgeChunk](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/document.go#L75-L94>)
+## type [KnowledgeChunk](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/document.go#L80-L99>)
 
 KnowledgeChunk 表示知识文档切分后的一个分块，是 RAG 检索的最小单元： 每个分块携带向量化表示（Embedding）与全文检索表示（Search）， 支持向量相似度检索与关键词检索。标题路径与分块正文经 crypto 序列化器 加密存储（列类型 BYTEA）；Search 为 tsvector，保留明文词元以支撑全文检索。 对应表为 knowledge\_chunks。
 
@@ -591,7 +591,7 @@ type KnowledgeChunk struct {
 ```
 
 <a name="KnowledgeChunk.TableName"></a>
-### func \(\*KnowledgeChunk\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/table_name.go#L51>)
+### func \(\*KnowledgeChunk\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/document.go#L102>)
 
 ```go
 func (m *KnowledgeChunk) TableName() string
@@ -640,7 +640,7 @@ type KnowledgeDocument struct {
 ```
 
 <a name="KnowledgeDocument.ObjectCryptoKey"></a>
-### func \(\*KnowledgeDocument\) [ObjectCryptoKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/document.go#L66>)
+### func \(\*KnowledgeDocument\) [ObjectCryptoKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/document.go#L71>)
 
 ```go
 func (d *KnowledgeDocument) ObjectCryptoKey() ([]byte, error)
@@ -649,7 +649,7 @@ func (d *KnowledgeDocument) ObjectCryptoKey() ([]byte, error)
 ObjectCryptoKey 派生 object\_key 字段的 S3 加密子密钥。 模型无 json 标签，故按 Go 字段名匹配 s3crypto 标签。
 
 <a name="KnowledgeDocument.TableName"></a>
-### func \(\*KnowledgeDocument\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/table_name.go#L56>)
+### func \(\*KnowledgeDocument\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/document.go#L65>)
 
 ```go
 func (m *KnowledgeDocument) TableName() string
@@ -658,7 +658,7 @@ func (m *KnowledgeDocument) TableName() string
 TableName 返回 KnowledgeDocument 对应的数据库表名。
 
 <a name="LlmBinding"></a>
-## type [LlmBinding](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L88-L97>)
+## type [LlmBinding](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L93-L102>)
 
 LlmBinding 表示一个档位到模型注册表记录的绑定关系，每个槽位至多一条记录 （slot 唯一）。不同槽位允许复用同一条模型记录；被绑定的模型不允许删除 （外键 ON DELETE RESTRICT）。对应表为 llm\_bindings。
 
@@ -676,7 +676,7 @@ type LlmBinding struct {
 ```
 
 <a name="LlmBinding.TableName"></a>
-### func \(\*LlmBinding\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/table_name.go#L61>)
+### func \(\*LlmBinding\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L105>)
 
 ```go
 func (m *LlmBinding) TableName() string
@@ -740,7 +740,7 @@ type LlmModel struct {
 ```
 
 <a name="LlmModel.APIKeyData"></a>
-### func \(\*LlmModel\) [APIKeyData](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L78>)
+### func \(\*LlmModel\) [APIKeyData](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L83>)
 
 ```go
 func (l *LlmModel) APIKeyData() []byte
@@ -749,7 +749,7 @@ func (l *LlmModel) APIKeyData() []byte
 APIKeyData 返回模型访问凭据的明文字节，nil 安全（APIKey 为空或 nil 时返回 nil）。
 
 <a name="LlmModel.TableName"></a>
-### func \(\*LlmModel\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/table_name.go#L66>)
+### func \(\*LlmModel\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L78>)
 
 ```go
 func (m *LlmModel) TableName() string
@@ -758,7 +758,7 @@ func (m *LlmModel) TableName() string
 TableName 返回 LlmModel 对应的数据库表名。
 
 <a name="LlmTool"></a>
-## type [LlmTool](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L157-L177>)
+## type [LlmTool](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L177-L197>)
 
 LlmTool 表示一条注册到平台的工具记录，是 Agent 可调用的工具的唯一事实来源。Name 为 Agent 面向的工具名，全局唯一（uq\_llm\_tools\_name）。Source 取 builtin / mcp：内置工具的 描述文案来自 i18n（Description 行为空），其入参 schema 由代码内注册表声明；MCP 工具的 入参 schema 实时取自所属服务器的 tools/list，Description 仅作列表展示缓存。一致性约束： source='mcp' 当且仅当 McpServerID IS NOT NULL，由视图层与服务层校验；工具真正的入参 schema 不落库，运行时按来源实时获取。对应表为 llm\_tools，属全局配置，不按租户隔离。
 
@@ -787,7 +787,7 @@ type LlmTool struct {
 ```
 
 <a name="LlmTool.TableName"></a>
-### func \(\*LlmTool\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/table_name.go#L71>)
+### func \(\*LlmTool\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L200>)
 
 ```go
 func (m *LlmTool) TableName() string
@@ -796,7 +796,7 @@ func (m *LlmTool) TableName() string
 TableName 返回 LlmTool 对应的数据库表名。
 
 <a name="McpServer"></a>
-## type [McpServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L123-L141>)
+## type [McpServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L138-L156>)
 
 McpServer 表示一个注册到平台的远程 MCP（Model Context Protocol）端点，是 Agent 可调用 的 MCP 工具的来源。Name 为全局唯一的本地标识（uq\_mcp\_servers\_name）。Transport 决定远端 连接方式，首版仅支持远程传输 streamable\_http / sse；Headers 承载 Authorization 等请求 头，是一个 JSON 对象字符串，以加密形式落库（crypto serializer，BYTEA 列），明文经 HeadersData\(\) 获取。本表有意不出现 command / args / env 列——首版不支持 stdio 本地 进程，这是从 schema 层杜绝「管理员配置任意本地命令执行」。对应表为 mcp\_servers，属全局 配置，不按租户隔离。
 
@@ -823,7 +823,7 @@ type McpServer struct {
 ```
 
 <a name="McpServer.HeadersData"></a>
-### func \(\*McpServer\) [HeadersData](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L144>)
+### func \(\*McpServer\) [HeadersData](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L164>)
 
 ```go
 func (m *McpServer) HeadersData() []byte
@@ -832,7 +832,7 @@ func (m *McpServer) HeadersData() []byte
 HeadersData 返回请求头的明文字节，nil 安全（Headers 为空或 nil 时返回 nil）。
 
 <a name="McpServer.TableName"></a>
-### func \(\*McpServer\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/table_name.go#L76>)
+### func \(\*McpServer\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L159>)
 
 ```go
 func (m *McpServer) TableName() string
@@ -877,7 +877,7 @@ type PeriodicReportPlan struct {
 ```
 
 <a name="PeriodicReportPlan.TableName"></a>
-### func \(\*PeriodicReportPlan\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/table_name.go#L81>)
+### func \(\*PeriodicReportPlan\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/periodicreport.go#L54>)
 
 ```go
 func (m *PeriodicReportPlan) TableName() string
@@ -886,7 +886,7 @@ func (m *PeriodicReportPlan) TableName() string
 TableName 返回 PeriodicReportPlan 对应的数据库表名。
 
 <a name="PeriodicReportPlanWatch"></a>
-## type [PeriodicReportPlanWatch](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/periodicreport.go#L91-L100>)
+## type [PeriodicReportPlanWatch](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/periodicreport.go#L101-L110>)
 
 PeriodicReportPlanWatch 表示用户对某个报告计划的关注关系：关注后该用户的报告中心展示该计划的运行 记录。对应表为 periodic\_report\_plan\_watches。
 
@@ -904,7 +904,7 @@ type PeriodicReportPlanWatch struct {
 ```
 
 <a name="PeriodicReportPlanWatch.TableName"></a>
-### func \(\*PeriodicReportPlanWatch\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/table_name.go#L86>)
+### func \(\*PeriodicReportPlanWatch\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/periodicreport.go#L113>)
 
 ```go
 func (m *PeriodicReportPlanWatch) TableName() string
@@ -913,7 +913,7 @@ func (m *PeriodicReportPlanWatch) TableName() string
 TableName 返回 PeriodicReportPlanWatch 对应的数据库表名。
 
 <a name="PeriodicReportRun"></a>
-## type [PeriodicReportRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/periodicreport.go#L55-L81>)
+## type [PeriodicReportRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/periodicreport.go#L60-L86>)
 
 PeriodicReportRun 表示一次报告运行的记录：由计划在 cron 触发点创建，记录触发时间、运行状态与产出 （对象存储键、标题、大小）以及失败原因。对应表为 periodic\_report\_runs。
 
@@ -948,7 +948,7 @@ type PeriodicReportRun struct {
 ```
 
 <a name="PeriodicReportRun.ObjectCryptoKey"></a>
-### func \(\*PeriodicReportRun\) [ObjectCryptoKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/periodicreport.go#L85>)
+### func \(\*PeriodicReportRun\) [ObjectCryptoKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/periodicreport.go#L95>)
 
 ```go
 func (r *PeriodicReportRun) ObjectCryptoKey() ([]byte, error)
@@ -957,7 +957,7 @@ func (r *PeriodicReportRun) ObjectCryptoKey() ([]byte, error)
 ObjectCryptoKey 派生 object\_key 字段的 S3 加密子密钥。 模型无 json 标签，故按 Go 字段名匹配 s3crypto 标签。
 
 <a name="PeriodicReportRun.TableName"></a>
-### func \(\*PeriodicReportRun\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/table_name.go#L91>)
+### func \(\*PeriodicReportRun\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/periodicreport.go#L89>)
 
 ```go
 func (m *PeriodicReportRun) TableName() string
@@ -966,7 +966,7 @@ func (m *PeriodicReportRun) TableName() string
 TableName 返回 PeriodicReportRun 对应的数据库表名。
 
 <a name="SkillInputField"></a>
-## type [SkillInputField](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L59-L68>)
+## type [SkillInputField](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L64-L73>)
 
 SkillInputField 表示技能的一个输入字段的结构化描述：由用户填写，是报告计划渲染输入表单的 JSON 协议载体（技能行 input\_fields 列的 JSON 形状）。
 
@@ -984,7 +984,7 @@ type SkillInputField struct {
 ```
 
 <a name="ParseSkillInputFields"></a>
-### func [ParseSkillInputFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L72>)
+### func [ParseSkillInputFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L77>)
 
 ```go
 func ParseSkillInputFields(raw datatypes.JSON) ([]SkillInputField, error)
@@ -993,7 +993,7 @@ func ParseSkillInputFields(raw datatypes.JSON) ([]SkillInputField, error)
 ParseSkillInputFields 把技能行 input\_fields 列的 JSON 解码为输入字段列表：空值（nil 或空串） 与 JSON null 返回空切片，非法 JSON 或无法映射的形状返回英文错误。
 
 <a name="SkillPeriodicWindow"></a>
-## type [SkillPeriodicWindow](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L146-L151>)
+## type [SkillPeriodicWindow](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L151-L156>)
 
 SkillPeriodicWindow 表示周期技能从固定参数解析出的时间窗口：TimeOffset 是相对 nowTime 的偏移 （可为负），TimeWindow 是窗口长度（必须大于 0）。
 
@@ -1007,7 +1007,7 @@ type SkillPeriodicWindow struct {
 ```
 
 <a name="ParsePeriodicWindowFromFields"></a>
-### func [ParsePeriodicWindowFromFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L189>)
+### func [ParsePeriodicWindowFromFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L194>)
 
 ```go
 func ParsePeriodicWindowFromFields(fields map[string]json.RawMessage) (SkillPeriodicWindow, error)
@@ -1016,7 +1016,7 @@ func ParsePeriodicWindowFromFields(fields map[string]json.RawMessage) (SkillPeri
 ParsePeriodicWindowFromFields 从已解码的固定参数映射解析周期时间窗口：把映射转换为 skillPeriodicWindowFields 结构体后交由全局 validator 校验（required / gt=0），校验通过再转回 SkillPeriodicWindow，供创建 / 更新校验与运行期直接复用 map。
 
 <a name="ParseSkillPeriodicWindow"></a>
-### func [ParseSkillPeriodicWindow](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L178>)
+### func [ParseSkillPeriodicWindow](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/skill.go#L183>)
 
 ```go
 func ParseSkillPeriodicWindow(raw datatypes.JSON) (SkillPeriodicWindow, error)

@@ -7,7 +7,7 @@ import (
 
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/adapter/worker/handlerdeps"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/reports/periodic"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/report"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/session"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/etl"
@@ -22,9 +22,9 @@ const cleanupPerPlanLimit = 200
 // 再按各计划保留天数清理已结束的运行记录及其报告对象与运行会话。
 type CleanupHandler struct {
 	// store 报告领域存储（计划与运行记录读写）。
-	store *periodic.Store
+	store *report.Store
 	// objects 报告对象删除能力。
-	objects periodic.ObjectRemover
+	objects report.ObjectRemover
 	// sessions 运行会话删除能力，随运行记录一并清理每次运行的独立会话。
 	sessions *session.Store
 	// logger 日志记录器。
@@ -38,7 +38,7 @@ var _ etl.Handler = (*CleanupHandler)(nil)
 
 // NewCleanupHandler 由显式依赖创建报告生命周期清理处理器。
 func NewCleanupHandler(d *handlerdeps.Deps) *CleanupHandler {
-	store, err := periodic.NewStore(d.CoreDB)
+	store, err := report.NewStore(d.CoreDB)
 	if err != nil {
 		panic(err)
 	}

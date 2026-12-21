@@ -1,19 +1,16 @@
 package mcp
 
 import (
-	// 标准库
 	"context"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 
-	// 第三方
 	"github.com/cloudwego/eino/components/tool"
 	mcpgo "github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 	"zhongkuisec.com/zhongkui/internal/models"
-	// 项目内部
 )
 
 // newStreamableStub 起一个真实的 streamable_http MCP 服务器（实现 initialize 握手与 tools/list，

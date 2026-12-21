@@ -276,3 +276,8 @@ type PacketIPv4 struct {
 	// 加密存储的 IP 载荷
 	Payload *serializer.Crypto `gorm:"type:String CODEC(ZSTD(3));serializer:crypto" json:"payload" crypto:"mode=\"aes-gcm\",offset=16429,length=32"`
 }
+
+// TableName 返回 PacketIPv4 对应的数据库表名。
+func (m *PacketIPv4) TableName() string {
+	return "packet_ipv4"
+}

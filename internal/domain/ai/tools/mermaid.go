@@ -7,13 +7,10 @@
 package tools
 
 import (
-	// 标准库
 	"context"
 
-	// 第三方
 	"github.com/cloudwego/eino/components/tool"
 
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/jsengine"
 	"zhongkuisec.com/zhongkui/internal/pkg/mermaid"
@@ -27,6 +24,14 @@ type mermaidCheckArgs struct {
 
 // buildMermaidCheckTool 按注入的 JS 运行时构造 mermaid_check：工具本身无状态，校验能力由
 // internal/pkg/mermaid 提供（官方 bundle 已在该运行时启动时执行）。
+// newMermaidCheckTool 构造 mermaid_check：依赖进程内 JS 运行时，未装配时返回英文错误。
+func newMermaidCheckTool(_ context.Context, deps Deps) (tool.BaseTool, error) {
+	if deps.JS == nil {
+		return nil, errors.New("mermaid_check: js engine is not configured")
+	}
+	return buildMermaidCheckTool(deps.JS), nil
+}
+
 func buildMermaidCheckTool(engine *jsengine.Engine) tool.InvokableTool {
 	return mustInferTool(
 		"mermaid_check",
@@ -42,13 +47,4 @@ func buildMermaidCheckTool(engine *jsengine.Engine) tool.InvokableTool {
 			return mermaid.Check(engine, in.Code), nil
 		},
 	)
-}
-
-func init() {
-	Register("mermaid_check", func(_ context.Context, deps Deps) (tool.BaseTool, error) {
-		if deps.JS == nil {
-			return nil, errors.New("mermaid_check: js engine is not configured")
-		}
-		return buildMermaidCheckTool(deps.JS), nil
-	})
 }

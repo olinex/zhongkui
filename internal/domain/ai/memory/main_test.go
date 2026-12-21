@@ -1,14 +1,12 @@
 package memory
 
 import (
-	// 标准库
 	"os"
 	"testing"
 
-	// 项目内部
-	"zhongkuisec.com/zhongkui/internal/domain/ai/aitest"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
+	"zhongkuisec.com/zhongkui/internal/tooling/aitest"
 )
 
 // testUserUnionID 是测试使用的属主用户 UnionID。

@@ -1,7 +1,6 @@
 package session
 
 import (
-	// 标准库
 	"bytes"
 	"context"
 	"encoding/json"
@@ -9,12 +8,10 @@ import (
 	"sync"
 	"testing"
 
-	// 第三方
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/ai"
@@ -73,8 +70,8 @@ func TestSessionStore_CreateGet(t *testing.T) {
 	if got.TenantName != "default" || got.Title != "首轮对话" || got.TargetModel != "gpt-4o" {
 		t.Errorf("GetSession() = %+v, want the created fields", got)
 	}
-	if _, err := store.GetSession(context.Background(), 99999, "default", testUserUnionID); !errors.Is(err, ErrSessionNotFound) {
-		t.Errorf("GetSession(missing) error = %v, want ErrSessionNotFound", err)
+	if _, err := store.GetSession(context.Background(), 99999, "default", testUserUnionID); !errors.Is(err, contract.ErrSessionNotFound) {
+		t.Errorf("GetSession(missing) error = %v, want contract.ErrSessionNotFound", err)
 	}
 }
 
@@ -154,7 +151,7 @@ func TestSessionStore_RenameAndStatus(t *testing.T) {
 
 // TestSessionStore_DeleteCascadesMessages 测试删除会话时消息、压缩检查点、长期记忆与挂起运行现场
 // 在同一事务内硬删除，会话行本身亦为真实（硬）删除（GetSession 返回
-// ErrSessionNotFound，且 agent_sessions 中不再有该行）。
+// contract.ErrSessionNotFound，且 agent_sessions 中不再有该行）。
 func TestSessionStore_DeleteCascadesMessages(t *testing.T) {
 	db := newTestSessionDB(t)
 	store, err := NewStore(db)
@@ -185,8 +182,8 @@ func TestSessionStore_DeleteCascadesMessages(t *testing.T) {
 	if err := store.DeleteSession(ctx, session.ID, "default", session.UserUnionID); err != nil {
 		t.Fatalf("DeleteSession error = %v", err)
 	}
-	if _, err := store.GetSession(ctx, session.ID, "default", session.UserUnionID); !errors.Is(err, ErrSessionNotFound) {
-		t.Errorf("GetSession(after delete) error = %v, want ErrSessionNotFound", err)
+	if _, err := store.GetSession(ctx, session.ID, "default", session.UserUnionID); !errors.Is(err, contract.ErrSessionNotFound) {
+		t.Errorf("GetSession(after delete) error = %v, want contract.ErrSessionNotFound", err)
 	}
 	messages, err := store.ListMessages(ctx, session.ID, session.TenantName, session.UserUnionID, 0, 0)
 	if err != nil {
@@ -280,8 +277,8 @@ func TestSessionStore_Messages(t *testing.T) {
 	if string(latest.Content.Value()) != "a1" {
 		t.Errorf("LatestAssistantMessage() content = %q, want %q", latest.Content.Value(), "a1")
 	}
-	if _, err := store.LatestAssistantMessage(ctx, 99999, "default", testUserUnionID); !errors.Is(err, ErrMessageNotFound) {
-		t.Errorf("LatestAssistantMessage(missing) error = %v, want ErrMessageNotFound", err)
+	if _, err := store.LatestAssistantMessage(ctx, 99999, "default", testUserUnionID); !errors.Is(err, contract.ErrMessageNotFound) {
+		t.Errorf("LatestAssistantMessage(missing) error = %v, want contract.ErrMessageNotFound", err)
 	}
 }
 
@@ -420,7 +417,7 @@ func TestSessionStore_ContextUsage_PrefersLaterCompactionEstimate(t *testing.T) 
 }
 
 // TestSessionStore_AssistantSeqAtMessage 测试按助手消息 ID 定位该回答的会话内 seq：命中助手消息返回其
-// seq；消息不存在、不属于该会话与属主、或不是助手消息时均返回 ErrMessageNotFound。
+// seq；消息不存在、不属于该会话与属主、或不是助手消息时均返回 contract.ErrMessageNotFound。
 func TestSessionStore_AssistantSeqAtMessage(t *testing.T) {
 	store, err := NewStore(newTestSessionDB(t))
 	if err != nil {
@@ -455,16 +452,16 @@ func TestSessionStore_AssistantSeqAtMessage(t *testing.T) {
 		t.Errorf("AssistantSeqAtMessage(a2) = (%d, %v), want (%d, nil)", got, err, a2.Seq)
 	}
 	// 消息不存在视为未找到。
-	if _, err := store.AssistantSeqAtMessage(ctx, session.ID, session.TenantName, session.UserUnionID, 99999); !errors.Is(err, ErrMessageNotFound) {
-		t.Errorf("AssistantSeqAtMessage(missing) error = %v, want ErrMessageNotFound", err)
+	if _, err := store.AssistantSeqAtMessage(ctx, session.ID, session.TenantName, session.UserUnionID, 99999); !errors.Is(err, contract.ErrMessageNotFound) {
+		t.Errorf("AssistantSeqAtMessage(missing) error = %v, want contract.ErrMessageNotFound", err)
 	}
 	// 非助手消息（用户提问）视为未找到。
-	if _, err := store.AssistantSeqAtMessage(ctx, session.ID, session.TenantName, session.UserUnionID, u1.ID); !errors.Is(err, ErrMessageNotFound) {
-		t.Errorf("AssistantSeqAtMessage(user message) error = %v, want ErrMessageNotFound", err)
+	if _, err := store.AssistantSeqAtMessage(ctx, session.ID, session.TenantName, session.UserUnionID, u1.ID); !errors.Is(err, contract.ErrMessageNotFound) {
+		t.Errorf("AssistantSeqAtMessage(user message) error = %v, want contract.ErrMessageNotFound", err)
 	}
 	// 属主不符视为未找到（跨用户隔离）。
-	if _, err := store.AssistantSeqAtMessage(ctx, session.ID, session.TenantName, testOtherUserUnionID, a1.ID); !errors.Is(err, ErrMessageNotFound) {
-		t.Errorf("AssistantSeqAtMessage(other user) error = %v, want ErrMessageNotFound", err)
+	if _, err := store.AssistantSeqAtMessage(ctx, session.ID, session.TenantName, testOtherUserUnionID, a1.ID); !errors.Is(err, contract.ErrMessageNotFound) {
+		t.Errorf("AssistantSeqAtMessage(other user) error = %v, want contract.ErrMessageNotFound", err)
 	}
 }
 
@@ -563,7 +560,7 @@ func TestSessionStore_AppendMessage_SeqConcurrent(t *testing.T) {
 	}
 }
 
-// TestSessionStore_AppendMessage_MissingSession 测试对不存在的会话追加消息返回 ErrSessionNotFound。
+// TestSessionStore_AppendMessage_MissingSession 测试对不存在的会话追加消息返回 contract.ErrSessionNotFound。
 func TestSessionStore_AppendMessage_MissingSession(t *testing.T) {
 	store, err := NewStore(newTestSessionDB(t))
 	if err != nil {
@@ -572,14 +569,14 @@ func TestSessionStore_AppendMessage_MissingSession(t *testing.T) {
 	_, err = store.AppendMessage(context.Background(), &ai.AgentMessage{
 		SessionID: 99999, TenantName: "default", UserUnionID: testUserUnionID, Role: models.MessageRoleUser, Content: encTestValue("orphan"),
 	})
-	if !errors.Is(err, ErrSessionNotFound) {
-		t.Errorf("AppendMessage(missing session) error = %v, want ErrSessionNotFound", err)
+	if !errors.Is(err, contract.ErrSessionNotFound) {
+		t.Errorf("AppendMessage(missing session) error = %v, want contract.ErrSessionNotFound", err)
 	}
 }
 
 // TestSessionStore_TruncateMessagesFromUserMessage 测试从某一轮用户消息起截断会话消息：该轮提问
 // 及其之后的全部消息被删除、之前的消息保留（定位仅按用户消息计数）；序号越界返回
-// ErrMessageNotFound，序号小于 1 直接报错。
+// contract.ErrMessageNotFound，序号小于 1 直接报错。
 func TestSessionStore_TruncateMessagesFromUserMessage(t *testing.T) {
 	store, err := NewStore(newTestSessionDB(t))
 	if err != nil {
@@ -620,8 +617,8 @@ func TestSessionStore_TruncateMessagesFromUserMessage(t *testing.T) {
 		}
 	}
 	// 截断后仅剩 1 轮提问，序号 5 越界。
-	if err := store.TruncateMessagesFromUserMessage(ctx, session.ID, session.UserUnionID, 5); !errors.Is(err, ErrMessageNotFound) {
-		t.Errorf("TruncateMessagesFromUserMessage(out of range) error = %v, want ErrMessageNotFound", err)
+	if err := store.TruncateMessagesFromUserMessage(ctx, session.ID, session.UserUnionID, 5); !errors.Is(err, contract.ErrMessageNotFound) {
+		t.Errorf("TruncateMessagesFromUserMessage(out of range) error = %v, want contract.ErrMessageNotFound", err)
 	}
 	// 非法序号直接报错。
 	if err := store.TruncateMessagesFromUserMessage(ctx, session.ID, session.UserUnionID, 0); err == nil {
@@ -932,7 +929,7 @@ func TestSessionStore_TruncateKeepsMemories(t *testing.T) {
 }
 
 // TestSessionStore_CrossUserIsolation 测试会话与消息的跨用户隔离：同一租户下，用户只能
-// 列举、读取、重命名属于自己的会话；对他人会话的读取/重命名视为不存在（ErrSessionNotFound），
+// 列举、读取、重命名属于自己的会话；对他人会话的读取/重命名视为不存在（contract.ErrSessionNotFound），
 // 删除他人会话不生效，按他人会话 ID 读取消息为空。
 func TestSessionStore_CrossUserIsolation(t *testing.T) {
 	ctx := context.Background()
@@ -958,12 +955,12 @@ func TestSessionStore_CrossUserIsolation(t *testing.T) {
 	}
 
 	// 同一租户下直读他人会话视为不存在
-	if _, err := store.GetSession(ctx, owner.ID, "default", testOtherUserUnionID); !errors.Is(err, ErrSessionNotFound) {
-		t.Errorf("GetSession(cross-user) error = %v, want ErrSessionNotFound", err)
+	if _, err := store.GetSession(ctx, owner.ID, "default", testOtherUserUnionID); !errors.Is(err, contract.ErrSessionNotFound) {
+		t.Errorf("GetSession(cross-user) error = %v, want contract.ErrSessionNotFound", err)
 	}
 	// 重命名他人会话视为不存在，原会话标题不变
-	if _, err := store.RenameSession(ctx, owner.ID, "default", testOtherUserUnionID, "hacked"); !errors.Is(err, ErrSessionNotFound) {
-		t.Errorf("RenameSession(cross-user) error = %v, want ErrSessionNotFound", err)
+	if _, err := store.RenameSession(ctx, owner.ID, "default", testOtherUserUnionID, "hacked"); !errors.Is(err, contract.ErrSessionNotFound) {
+		t.Errorf("RenameSession(cross-user) error = %v, want contract.ErrSessionNotFound", err)
 	}
 	// 删除他人会话不生效：会话仍在且标题未被改动
 	if err := store.DeleteSession(ctx, owner.ID, "default", testOtherUserUnionID); err != nil {
@@ -990,8 +987,8 @@ func TestSessionStore_CrossUserIsolation(t *testing.T) {
 	if len(leaked) != 0 {
 		t.Errorf("ListMessages(cross-user) len = %d, want 0", len(leaked))
 	}
-	if _, err := store.LatestAssistantMessage(ctx, owner.ID, owner.TenantName, testOtherUserUnionID); !errors.Is(err, ErrMessageNotFound) {
-		t.Errorf("LatestAssistantMessage(cross-user) error = %v, want ErrMessageNotFound", err)
+	if _, err := store.LatestAssistantMessage(ctx, owner.ID, owner.TenantName, testOtherUserUnionID); !errors.Is(err, contract.ErrMessageNotFound) {
+		t.Errorf("LatestAssistantMessage(cross-user) error = %v, want contract.ErrMessageNotFound", err)
 	}
 }
 
@@ -1026,11 +1023,11 @@ func TestSessionStore_TenantIsolationOnMessages(t *testing.T) {
 	if err != nil || len(leaked) != 0 {
 		t.Errorf("ListMessages(other tenant) = (%d, %v), want (0, nil)", len(leaked), err)
 	}
-	if _, err := store.GetMessage(ctx, native.ID, "other", testUserUnionID); !errors.Is(err, ErrMessageNotFound) {
-		t.Errorf("GetMessage(other tenant) error = %v, want ErrMessageNotFound", err)
+	if _, err := store.GetMessage(ctx, native.ID, "other", testUserUnionID); !errors.Is(err, contract.ErrMessageNotFound) {
+		t.Errorf("GetMessage(other tenant) error = %v, want contract.ErrMessageNotFound", err)
 	}
-	if _, err := store.LatestAssistantMessage(ctx, session.ID, "other", testUserUnionID); !errors.Is(err, ErrMessageNotFound) {
-		t.Errorf("LatestAssistantMessage(other tenant) error = %v, want ErrMessageNotFound", err)
+	if _, err := store.LatestAssistantMessage(ctx, session.ID, "other", testUserUnionID); !errors.Is(err, contract.ErrMessageNotFound) {
+		t.Errorf("LatestAssistantMessage(other tenant) error = %v, want contract.ErrMessageNotFound", err)
 	}
 	if turns, err := store.CountUserTurns(ctx, session.ID, "other", testUserUnionID); err != nil || turns != 0 {
 		t.Errorf("CountUserTurns(other tenant) = (%d, %v), want (0, nil)", turns, err)
@@ -1043,12 +1040,12 @@ func TestSessionStore_TenantIsolationOnMessages(t *testing.T) {
 	if _, err := store.AppendNativeMessage(ctx, &ai.AgentMessage{
 		SessionID: session.ID, TenantName: "other", UserUnionID: testUserUnionID,
 		Role: models.MessageRoleAssistant, Payload: serializer.NewCrypto([]byte(`{"role":"assistant"}`)),
-	}); !errors.Is(err, ErrSessionNotFound) {
-		t.Errorf("AppendNativeMessage(other tenant) error = %v, want ErrSessionNotFound", err)
+	}); !errors.Is(err, contract.ErrSessionNotFound) {
+		t.Errorf("AppendNativeMessage(other tenant) error = %v, want contract.ErrSessionNotFound", err)
 	}
 	native.TenantName = "other"
-	if err := store.UpdateNativeMessage(ctx, native); !errors.Is(err, ErrMessageNotFound) {
-		t.Errorf("UpdateNativeMessage(other tenant) error = %v, want ErrMessageNotFound", err)
+	if err := store.UpdateNativeMessage(ctx, native); !errors.Is(err, contract.ErrMessageNotFound) {
+		t.Errorf("UpdateNativeMessage(other tenant) error = %v, want contract.ErrMessageNotFound", err)
 	}
 }
 

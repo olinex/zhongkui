@@ -89,8 +89,8 @@ flowchart LR
 
 | 组件 | 职责 | 关键位置 |
 | --- | --- | --- |
-| 逐层模型 | 一帧的多层结构化表示与表名声明 | `internal/models/network`（`table_name.go` 集中声明） |
-| API 树模型 | 小时批次与 head 快照两套表结构 | `internal/models/api/http.go`、`internal/models/api/table_name.go` |
+| 逐层模型 | 一帧的多层结构化表示与表名声明 | `internal/models/network`（`TableName()` 与各模型同文件） |
+| API 树模型 | 小时批次与 head 快照两套表结构 | `internal/models/api/http.go`、`internal/models/api/head.go` |
 | 导入处理器 | S3 拉取 → 解密解压 → pcap 解析 → 分层写入 | `internal/adapter/worker/handlers/pcap` |
 | 组包处理器 | 水位轮询 → TCP 重组 → 标签 / API 识别 → 批量落库 | `internal/adapter/worker/processors/flow` |
 | 搜索基座 | 过滤 / 关键词 / 排序 / 分页 / 投影的 SQL 构造 | `internal/pkg/utils/search.go` |
@@ -481,7 +481,7 @@ PostgreSQL 侧的索引见 4.5；`capturers` 有 `(tenant_name, name, version)` 
 | --- | --- |
 | 流量与传输模型 | `internal/models/network/http.go`、`internal/models/network/http2.go`、`internal/models/network/base.go` |
 | 逐包模型与构建器 | `internal/models/network/builder.go`、`internal/models/network/assemble_registry.go` |
-| 表名声明 | `internal/models/network/table_name.go`、`internal/models/api/table_name.go` |
+| 表名声明 | 与模型定义同文件（如 `internal/models/network/http.go`、`internal/models/api/http.go` 的 `TableName()`） |
 | API 树模型 | `internal/models/api/http.go`、`internal/models/api/head.go` |
 | raw 库表结构 | `internal/migrations/raw/001_init.sql` |
 | core 库表结构与索引 | `internal/migrations/core/001_init.sql` |

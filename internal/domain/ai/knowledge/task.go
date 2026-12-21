@@ -2,16 +2,14 @@
 //
 // 任务契约放在知识库领域包内，使投递侧（HTTP 视图）无需依赖 worker 的消费实现即可编码任务；
 // 任务类型字面量统一取自 domain/jobs，避免投递与消费两侧各自复制字面量而失配。
+
 package knowledge
 
 import (
-	// 标准库
 	"encoding/json"
 
-	// 第三方
 	"github.com/hibiken/asynq"
 
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/jobs"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"

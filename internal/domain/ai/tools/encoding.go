@@ -1,6 +1,3 @@
-// Package tools 提供 AI 助手内置工具（builtin tools）的实现注册表：按工具名解析为 eino
-// tool.BaseTool 并注入 DB / 日志等运行期依赖；工具元信息与出厂种子在别处声明，本包只承载实现。
-//
 // 本文件是三个无状态编码类内置工具的薄适配器：hash（文本摘要）、encode_convert（编码转换）与
 // uuid（UUID 生成）。三者都不持有任何依赖，构造器忽略 Deps，全部信息均来自模型入参。纯算法实现
 // 在 internal/pkg/utils（Hash / EncodeConvert / GenerateUUID），工具契约由 eino 的
@@ -11,13 +8,8 @@
 package tools
 
 import (
-	// 标准库
 	"context"
 
-	// 第三方
-	"github.com/cloudwego/eino/components/tool"
-
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/utils"
 )
@@ -105,16 +97,3 @@ var uuidTool = mustInferTool(
 		return result, nil
 	},
 )
-
-// init 向内置工具实现注册表登记 hash、encode_convert 与 uuid；三者均无状态，不消费 Deps。
-func init() {
-	Register("hash", func(_ context.Context, _ Deps) (tool.BaseTool, error) {
-		return hashTool, nil
-	})
-	Register("encode_convert", func(_ context.Context, _ Deps) (tool.BaseTool, error) {
-		return encodeConvertTool, nil
-	})
-	Register("uuid", func(_ context.Context, _ Deps) (tool.BaseTool, error) {
-		return uuidTool, nil
-	})
-}

@@ -1,0 +1,242 @@
+{
+  "structural": {
+    "metrics": {
+      "recallAt5": 1.00,
+      "mrrAt5": 0.94,
+      "structureFidelity": 1.00,
+      "noiseClearance": 1.00,
+      "tooShortRate": 0.00,
+      "tooLongRate": 0.00,
+      "documents": 4,
+      "queries": 9,
+      "chunks": 17
+    },
+    "queries": [
+      {
+        "id": "docx-limit-zh",
+        "hitRank": 1,
+        "recallAt5": 1.00,
+        "mrrAt5": 1.00,
+        "topChunkIDs": [
+          "manual.docx.md#2",
+          "manual.docx.md#0",
+          "manual.docx.md#1"
+        ]
+      },
+      {
+        "id": "docx-table-en",
+        "hitRank": 2,
+        "recallAt5": 1.00,
+        "mrrAt5": 0.50,
+        "topChunkIDs": [
+          "manual.docx.md#0",
+          "manual.docx.md#1",
+          "manual.docx.md#2"
+        ]
+      },
+      {
+        "id": "guide-bind-zh",
+        "hitRank": 1,
+        "recallAt5": 1.00,
+        "mrrAt5": 1.00,
+        "topChunkIDs": [
+          "guide.md#0",
+          "guide.md#7",
+          "guide.md#1",
+          "guide.md#3",
+          "guide.md#2"
+        ]
+      },
+      {
+        "id": "guide-code-en",
+        "hitRank": 1,
+        "recallAt5": 1.00,
+        "mrrAt5": 1.00,
+        "topChunkIDs": [
+          "guide.md#2",
+          "guide.md#1",
+          "guide.md#0",
+          "guide.md#3",
+          "guide.md#4"
+        ]
+      },
+      {
+        "id": "guide-table-zh",
+        "hitRank": 1,
+        "recallAt5": 1.00,
+        "mrrAt5": 1.00,
+        "topChunkIDs": [
+          "guide.md#4",
+          "guide.md#3",
+          "guide.md#5",
+          "guide.md#2",
+          "guide.md#1"
+        ]
+      },
+      {
+        "id": "pdf-overview-zh",
+        "hitRank": 1,
+        "recallAt5": 1.00,
+        "mrrAt5": 1.00,
+        "topChunkIDs": [
+          "report.pdf.md#0",
+          "report.pdf.md#3",
+          "report.pdf.md#2",
+          "report.pdf.md#1",
+          "report.pdf.md#4"
+        ]
+      },
+      {
+        "id": "pdf-reset-en",
+        "hitRank": 1,
+        "recallAt5": 1.00,
+        "mrrAt5": 1.00,
+        "topChunkIDs": [
+          "report.pdf.md#4",
+          "report.pdf.md#0",
+          "report.pdf.md#1",
+          "report.pdf.md#2",
+          "report.pdf.md#3"
+        ]
+      },
+      {
+        "id": "txt-filter-zh",
+        "hitRank": 1,
+        "recallAt5": 1.00,
+        "mrrAt5": 1.00,
+        "topChunkIDs": [
+          "notes.txt#0"
+        ]
+      },
+      {
+        "id": "txt-zwsp-en",
+        "hitRank": 1,
+        "recallAt5": 1.00,
+        "mrrAt5": 1.00,
+        "topChunkIDs": [
+          "notes.txt#0"
+        ]
+      }
+    ]
+  },
+  "recursive": {
+    "metrics": {
+      "recallAt5": 1.00,
+      "mrrAt5": 0.94,
+      "structureFidelity": 1.00,
+      "noiseClearance": 1.00,
+      "tooShortRate": 0.00,
+      "tooLongRate": 0.00,
+      "documents": 4,
+      "queries": 9,
+      "chunks": 17
+    },
+    "queries": [
+      {
+        "id": "docx-limit-zh",
+        "hitRank": 1,
+        "recallAt5": 1.00,
+        "mrrAt5": 1.00,
+        "topChunkIDs": [
+          "manual.docx.md#2",
+          "manual.docx.md#0",
+          "manual.docx.md#1"
+        ]
+      },
+      {
+        "id": "docx-table-en",
+        "hitRank": 2,
+        "recallAt5": 1.00,
+        "mrrAt5": 0.50,
+        "topChunkIDs": [
+          "manual.docx.md#0",
+          "manual.docx.md#1",
+          "manual.docx.md#2"
+        ]
+      },
+      {
+        "id": "guide-bind-zh",
+        "hitRank": 1,
+        "recallAt5": 1.00,
+        "mrrAt5": 1.00,
+        "topChunkIDs": [
+          "guide.md#0",
+          "guide.md#1",
+          "guide.md#7",
+          "guide.md#3",
+          "guide.md#2"
+        ]
+      },
+      {
+        "id": "guide-code-en",
+        "hitRank": 1,
+        "recallAt5": 1.00,
+        "mrrAt5": 1.00,
+        "topChunkIDs": [
+          "guide.md#2",
+          "guide.md#1",
+          "guide.md#0",
+          "guide.md#3",
+          "guide.md#4"
+        ]
+      },
+      {
+        "id": "guide-table-zh",
+        "hitRank": 1,
+        "recallAt5": 1.00,
+        "mrrAt5": 1.00,
+        "topChunkIDs": [
+          "guide.md#4",
+          "guide.md#3",
+          "guide.md#5",
+          "guide.md#2",
+          "guide.md#1"
+        ]
+      },
+      {
+        "id": "pdf-overview-zh",
+        "hitRank": 1,
+        "recallAt5": 1.00,
+        "mrrAt5": 1.00,
+        "topChunkIDs": [
+          "report.pdf.md#0",
+          "report.pdf.md#3",
+          "report.pdf.md#2",
+          "report.pdf.md#1",
+          "report.pdf.md#4"
+        ]
+      },
+      {
+        "id": "pdf-reset-en",
+        "hitRank": 1,
+        "recallAt5": 1.00,
+        "mrrAt5": 1.00,
+        "topChunkIDs": [
+          "report.pdf.md#4",
+          "report.pdf.md#3",
+          "report.pdf.md#0",
+          "report.pdf.md#1",
+          "report.pdf.md#2"
+        ]
+      },
+      {
+        "id": "txt-filter-zh",
+        "hitRank": 1,
+        "recallAt5": 1.00,
+        "mrrAt5": 1.00,
+        "topChunkIDs": [
+          "notes.txt#0"
+        ]
+      },
+      {
+        "id": "txt-zwsp-en",
+        "hitRank": 1,
+        "recallAt5": 1.00,
+        "mrrAt5": 1.00,
+        "topChunkIDs": [
+          "notes.txt#0"
+        ]
+      }
+    ]
+  }
+}

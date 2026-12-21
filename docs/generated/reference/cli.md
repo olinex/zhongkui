@@ -18,6 +18,96 @@
 
 zhongkui 根命令
 
+### zki benchmark
+
+基准测试
+
+RAG 基准测试命令组：对 BEIR 数据集执行离线确定性评测与在线知识库端到端评测。
+
+### zki benchmark capture
+
+抓包性能基线
+
+运行抓包链路性能基线：按 wire（libpcap / platform / afpacket / xdp / xdp-native）、流量档位（smoke / small / big）与抓取口径（copy / raw）组合用例；环回与虚拟/物理网卡抓包通常需要 root，环境不支持时跳过。
+
+示例：
+
+```bash
+  zki benchmark capture --wire libpcap --level smoke
+  zki benchmark capture --wire all --level all --mode both --out capture.json
+  zki benchmark capture --wire xdp-native --nic-cap eth1 --nic-send eth2 --prepare
+```
+
+参数：
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--data-dir` | internal/tooling/benchmark/capture/testdata | pcap 数据目录（默认仓库内的 capture testdata） |
+| `--interval` | 1ms | 慢速回放的包间隔 |
+| `--level` | all | 流量档位：all \| smoke \| small \| big |
+| `--mode` | copy | 抓取口径：copy \| raw \| both |
+| `--nic-cap` | - | xdp-native 的抓包网卡（为空时自动探测） |
+| `--nic-send` | - | xdp-native 的发包网卡（为空时自动探测） |
+| `--out` | - | 把基准报告写入指定 JSON 文件 |
+| `--prepare` | false | 运行前准备 pcap 数据（下载采样流量并生成 fallback） |
+| `--prepare-only` | false | 只准备 pcap 数据后退出 |
+| `--slow` | false | 追加慢速回放变体（仅 copy 口径） |
+| `--wire` | all | 抓包实现：all \| libpcap \| platform \| afpacket \| xdp \| xdp-native |
+
+### zki benchmark rag-offline
+
+RAG 离线确定性基准
+
+读取或自动下载 BEIR 数据集，按 small/medium/large 三档裁剪后执行清洗、切片与 BM25 检索评测；无需配置文件、数据库与模型。
+
+示例：
+
+```bash
+  zki benchmark rag-offline --dataset scifact --scale small
+  zki benchmark rag-offline --dir /data/beir/nfcorpus --scale medium --out report.json
+```
+
+参数：
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--base-url` | https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets | BEIR 数据集下载基地址 |
+| `--cache-dir` | - | 数据集缓存根目录（默认用户缓存目录下的 zhongkui/beir） |
+| `--dataset` | scifact | BEIR 数据集名称（下载源下的同名 zip） |
+| `--dir` | - | 已下载的 BEIR 目录（含 corpus.jsonl、queries.jsonl、qrels/test.tsv）；指定后不联网 |
+| `--no-download` | false | 禁止联网下载：缓存缺失时直接报错 |
+| `--out` | - | 把基准报告写入指定 JSON 文件 |
+| `--prepare-only` | false | 仅下载并准备数据集后退出（不执行评测） |
+| `--scale` | small | 数据集规模档位：small \| medium \| large |
+
+### zki benchmark rag-online
+
+RAG 在线端到端基准
+
+把 BEIR 数据集导入知识库专用租户，走真实 embedding 与混合检索（可选 LLM 重排），按 qrels 计算文档级召回与 MRR；需要配置文件、数据库与已启用的 AI 运行时。
+
+示例：
+
+```bash
+  zki benchmark rag-online --dataset scifact --scale small --tenant bench-scifact
+```
+
+参数：
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--base-url` | https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets | BEIR 数据集下载基地址 |
+| `--cache-dir` | - | 数据集缓存根目录（默认用户缓存目录下的 zhongkui/beir） |
+| `--cleanup` | false | 基准结束后清理该租户的基准文档与分块 |
+| `--dataset` | scifact | BEIR 数据集名称（下载源下的同名 zip） |
+| `--dir` | - | 已下载的 BEIR 目录（含 corpus.jsonl、queries.jsonl、qrels/test.tsv）；指定后不联网 |
+| `--no-download` | false | 禁止联网下载：缓存缺失时直接报错 |
+| `--no-rerank` | false | 跳过 LLM 重排，仅用向量与关键词融合结果评估 |
+| `--out` | - | 把基准报告写入指定 JSON 文件 |
+| `--prepare-only` | false | 仅下载并准备数据集后退出（不执行评测） |
+| `--scale` | small | 数据集规模档位：small \| medium \| large |
+| `--tenant` | - | 导入目标租户名（默认 bench-&lt;dataset>） |
+
 ### zki clear
 
 清除 zhongkui 数据

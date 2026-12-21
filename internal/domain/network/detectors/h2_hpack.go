@@ -70,20 +70,3 @@ func h2ExtractPseudo(fields []hpack.HeaderField) (pseudo map[string]string, head
 	}
 	return pseudo, headers
 }
-
-// h2ApplySettingsLimit 按对端 SETTINGS 调整某方向的帧长度上限与 HPACK 动态表尺寸上限。
-// 语义：SETTINGS 由发送方声明「我能接收/解码的上限」，因此作用于反方向（本端接收该方向数据）。
-func (d *h2Dir) h2ApplySettingsLimit(last map[uint16]uint32) error {
-	if value, ok := last[h2SettingMaxFrameSize]; ok {
-		if value < h2MinMaxFrameSize || value > h2MaxMaxFrameSize {
-			return errors.Newf("http2 SETTINGS_MAX_FRAME_SIZE %d out of range", value)
-		}
-		d.maxFrameSize = value
-	}
-	if value, ok := last[h2SettingHeaderTableSize]; ok {
-		// 只放宽解码器允许的动态表尺寸，实际尺寸由对端在头块中下发的表尺寸更新指令决定
-		d.hpack.SetAllowedMaxDynamicTableSize(value)
-		d.hpackLimit = value
-	}
-	return nil
-}

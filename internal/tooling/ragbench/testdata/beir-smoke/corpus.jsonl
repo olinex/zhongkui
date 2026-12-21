@@ -1,0 +1,2 @@
+{"_id": "doc-1", "title": "采集网卡绑定", "text": "采集网口必须与镜像口处于同一 VLAN。\n\n| 协议 | 端口 |\n| --- | --- |\n| Modbus TCP | 502 |"}
+{"_id": "doc-2", "title": "Collector usage", "text": "Start the collector with the interface flag.\n\n```bash\ncollector --iface eth1 --pcap /var/lib/zki/capture.pcap\n```"}

@@ -34,3 +34,8 @@ type TagRuleVersion struct {
 	// Rego 快照时的 Rego 规则源码
 	Rego string `gorm:"type:TEXT"`
 }
+
+// TableName 返回 TagRuleVersion 对应的数据库表名。
+func (m *TagRuleVersion) TableName() string {
+	return "tag_rule_versions"
+}

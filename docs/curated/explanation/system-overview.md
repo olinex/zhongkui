@@ -414,7 +414,7 @@ worker 侧必须在启动时调用 `aiRuntime.SetCapabilities(manager.CollectCap
 | hotsync 订阅矩阵 | `internal/cmd/hotsync_bindings.go` |
 | DI provider 全量清单 | `internal/app/provider` |
 | 依赖探测注册表 | `internal/app/provider/status.go` |
-| 健康探针端点 | `internal/pkg/health/server.go`、`internal/pkg/health/handlers.go` |
+| 健康探针端点 | `internal/pkg/health/server.go` |
 | 路由装配与五条访问控制链 | `internal/adapter/http/router.go` |
 | 视图层静态依赖 | `internal/adapter/http/deps.go` |
 | 采集客户端主循环 | `internal/adapter/capture/client.go` |

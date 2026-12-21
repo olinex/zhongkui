@@ -14,23 +14,23 @@ import (
 // CaptureMetrics 单次抓包基准测试的性能指标集合。
 type CaptureMetrics struct {
 	// Name 基准用例名称。
-	Name string
+	Name string `json:"name"`
 	// SentCount 发送的数据包数量。
-	SentCount int
+	SentCount int `json:"sentCount"`
 	// CapturedCount 实际捕获到的数据包数量。
-	CapturedCount int
+	CapturedCount int `json:"capturedCount"`
 	// TotalBytes 捕获到的总字节数。
-	TotalBytes int64
-	// Duration 本次抓包持续时间。
-	Duration time.Duration
+	TotalBytes int64 `json:"totalBytes"`
+	// Duration 本次抓包持续时间（JSON 报告使用毫秒字段 DurationMs）。
+	Duration time.Duration `json:"-"`
 	// PPS 每秒包数（packets per second）。
-	PPS float64
+	PPS float64 `json:"pps"`
 	// BPS 每秒字节数（bytes per second）。
-	BPS float64
+	BPS float64 `json:"bps"`
 	// LostCount 丢失的数据包数量。
-	LostCount int
+	LostCount int `json:"lostCount"`
 	// LossRate 丢包率（百分比）。
-	LossRate float64
+	LossRate float64 `json:"lossRate"`
 }
 
 var (
@@ -90,8 +90,8 @@ func PrintResultsTable() {
 			strconv.FormatInt(int64(m.CapturedCount), 10),
 			strconv.FormatInt(int64(m.LostCount), 10),
 			strconv.FormatFloat(m.LossRate, 'f', 2, 64) + "%",
-			formatPPS(m.PPS),
-			formatPPS(m.BPS),
+			FormatRate(m.PPS),
+			FormatRate(m.BPS),
 			m.Duration.String(),
 		})
 	}
@@ -99,12 +99,14 @@ func PrintResultsTable() {
 	pterm.DefaultTable.WithHasHeader().WithData(data).Render()
 }
 
-func formatPPS(pps float64) string {
-	if pps >= 1000000 {
-		return fmt.Sprintf("%.2fM", pps/1e6)
+// FormatRate 把 PPS / BPS 等速率格式化为带单位的可读文本（M / K / 原值）。
+func FormatRate(rate float64) string {
+	switch {
+	case rate >= 1000000:
+		return fmt.Sprintf("%.2fM", rate/1e6)
+	case rate >= 1000:
+		return fmt.Sprintf("%.1fK", rate/1e3)
+	default:
+		return fmt.Sprintf("%.1f", rate)
 	}
-	if pps >= 1000 {
-		return fmt.Sprintf("%.1fK", pps/1e3)
-	}
-	return fmt.Sprintf("%.1f", pps)
 }

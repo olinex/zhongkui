@@ -79,7 +79,7 @@ const (
 ```
 
 <a name="BatchOf"></a>
-## func [BatchOf](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L51>)
+## func [BatchOf](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L56>)
 
 ```go
 func BatchOf(now time.Time) uint32
@@ -88,7 +88,7 @@ func BatchOf(now time.Time) uint32
 BatchOf 返回给定时间所属的小时批次号。 与树的批次号编码一致，供调用方按时间定位批次（如按触发时刻确定学习目标批次）。
 
 <a name="BatchTime"></a>
-## func [BatchTime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L56>)
+## func [BatchTime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L61>)
 
 ```go
 func BatchTime(batch uint32) time.Time
@@ -159,7 +159,7 @@ endpoint, err := ExtractHttpEndpoint(parsed)
 ```
 
 <a name="HeadBatch"></a>
-## func [HeadBatch](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/head.go#L176>)
+## func [HeadBatch](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/head.go#L50>)
 
 ```go
 func HeadBatch(ctx context.Context, db *database.DB) (batch uint32, has bool, err error)
@@ -435,15 +435,15 @@ type NodeMeta struct {
     // ChildsPopularity 是子节点热度特征，体现子节点被流量命中的情况。
     // 子节点的深度越深，热度的权重越高；越相似的节点热度也应该越相似。
     // 计算公式：depth * hits 的聚合
-    ChildsPopularity *ml.BrichClusterFeature
+    ChildsPopularity *ml.BirchClusterFeature
     // ChildsDispersion 是子节点类型分布特征，呈现子节点的类型组成。
     // 子节点类型分布越相似的节点，相似度就越高。
     // 计算公式：depth * (vtype * ntype) * (parent_vtype * parent_ntype) hash 的聚合
-    ChildsDispersion *ml.BrichClusterFeature
+    ChildsDispersion *ml.BirchClusterFeature
     // ChildsConcentration 是子节点值分布特征，呈现子节点的值离散程度。
     // 子节点值分布越相似的节点，相似度就越高。
     // 计算公式：depth * variant_count 的聚合
-    ChildsConcentration *ml.BrichClusterFeature
+    ChildsConcentration *ml.BirchClusterFeature
     // CreateTime 是节点的创建时间。
     CreateTime time.Time
     // LastHitTime 是节点最后一次被流量命中的时间。
@@ -482,7 +482,7 @@ type Transport struct {
 ```
 
 <a name="Tree"></a>
-## type [Tree](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L68-L74>)
+## type [Tree](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L73-L79>)
 
 Tree 是 HTTP API 识别树的最顶层容器结构。 它持有一棵以 Node 为节点的树，用于组织、归纳和匹配 HTTP 流量数据。
 
@@ -500,7 +500,7 @@ type Tree struct {
 ```
 
 <a name="LoadToTree"></a>
-### func [LoadToTree](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/dumper.go#L192>)
+### func [LoadToTree](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/dumper.go#L133>)
 
 ```go
 func LoadToTree(ctx context.Context, db *database.DB, batchSize int) (tree *Tree, batch uint32, err error)
@@ -523,7 +523,7 @@ LoadToTree 从 head 快照表加载最新一份树。 head 表位于 PostgreSQL 
 - err: 读取数据、解析特征值或重建树时遇到的任何错误
 
 <a name="NewFromChan"></a>
-### func [NewFromChan](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L107>)
+### func [NewFromChan](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L112>)
 
 ```go
 func NewFromChan(c <-chan NodeMeta) (*Tree, error)
@@ -549,7 +549,7 @@ NewFromChan 从通道中按序读取节点元数据，重建 API 树。 该方�
 - error: 当通道中的节点深度关系不合法时返回错误
 
 <a name="NewTree"></a>
-### func [NewTree](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L82>)
+### func [NewTree](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L87>)
 
 ```go
 func NewTree(now time.Time) *Tree
@@ -562,7 +562,7 @@ NewTree 创建并返回一棵空的 API 树。 树仅包含一个新创建的根
 - \*Tree: 新创建的 API 树实例
 
 <a name="Tree.AppendTransports"></a>
-### func \(\*Tree\) [AppendTransports](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L388>)
+### func \(\*Tree\) [AppendTransports](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L393>)
 
 ```go
 func (t *Tree) AppendTransports(c <-chan *Transport, cfg *CompareSimilarityConfig) error
@@ -585,7 +585,7 @@ AppendTransports 从通道中批量读取 HTTP 流量数据并追加到 API 树�
 - error: 追加过程中遇到的任何错误
 
 <a name="Tree.Batch"></a>
-### func \(\*Tree\) [Batch](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L139>)
+### func \(\*Tree\) [Batch](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L144>)
 
 ```go
 func (t *Tree) Batch() uint32
@@ -598,7 +598,7 @@ Batch 返回当前树数据所属的批次号。 批次号由树内部的批次�
 - uint32: 当前树的批次号
 
 <a name="Tree.DumpApiMeta"></a>
-### func \(\*Tree\) [DumpApiMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/dumper.go#L38>)
+### func \(\*Tree\) [DumpApiMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L486>)
 
 ```go
 func (t *Tree) DumpApiMeta(ctx context.Context, db *database.DB, batchSize int) (total uint32, err error)
@@ -618,7 +618,7 @@ DumpApiMeta 将 API 树中所有 API 元信息批量导出到历史批次表 htt
 - err: 遍历或写入过程中遇到的任何错误
 
 <a name="Tree.DumpApiNode"></a>
-### func \(\*Tree\) [DumpApiNode](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/dumper.go#L57>)
+### func \(\*Tree\) [DumpApiNode](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L505>)
 
 ```go
 func (t *Tree) DumpApiNode(ctx context.Context, db *database.DB, batchSize int) (total uint32, err error)
@@ -638,7 +638,7 @@ DumpApiNode 将 API 树中所有节点批量导出到历史批次表 http\_api\_
 - err: 遍历或写入过程中遇到的任何错误
 
 <a name="Tree.DumpHead"></a>
-### func \(\*Tree\) [DumpHead](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/head.go#L35>)
+### func \(\*Tree\) [DumpHead](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L554>)
 
 ```go
 func (t *Tree) DumpHead(ctx context.Context, db *database.DB, batchSize int) (nodes uint32, metas uint32, err error)
@@ -666,7 +666,7 @@ DumpHead 通过 staging 表把整棵树原子替换为 head 快照。
 - err: 写入 staging 或交换表名时遇到的任何错误
 
 <a name="Tree.GenerateApiMeta"></a>
-### func \(\*Tree\) [GenerateApiMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L447>)
+### func \(\*Tree\) [GenerateApiMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L452>)
 
 ```go
 func (t *Tree) GenerateApiMeta(c chan<- *api.HttpApiMeta) error
@@ -696,7 +696,7 @@ GenerateApiMeta 遍历 API 树中所有方法节点，生成 API 元信息并通
 - error: 遍历过程中遇到的任何错误
 
 <a name="Tree.GenerateNode"></a>
-### func \(\*Tree\) [GenerateNode](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L420>)
+### func \(\*Tree\) [GenerateNode](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L425>)
 
 ```go
 func (t *Tree) GenerateNode(c chan<- *Node) error
@@ -715,7 +715,7 @@ GenerateNode 遍历 API 树的所有节点并通过通道输出。 节点按照 
 - error: 遍历过程中遇到的任何错误
 
 <a name="Tree.MatchTransport"></a>
-### func \(\*Tree\) [MatchTransport](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L250>)
+### func \(\*Tree\) [MatchTransport](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L255>)
 
 ```go
 func (t *Tree) MatchTransport(tran *Transport, cfg *CompareSimilarityConfig) (meta *api.HttpApiMeta, similarity *big.Float, same bool, err error)
@@ -737,7 +737,7 @@ MatchTransport 尝试将一条 HTTP 流量匹配到 API 树中已有的 API。
 - err: 错误信息
 
 <a name="Tree.Merge"></a>
-### func \(\*Tree\) [Merge](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L147>)
+### func \(\*Tree\) [Merge](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L152>)
 
 ```go
 func (t *Tree) Merge(cfg *CompareSimilarityConfig) error
@@ -746,7 +746,7 @@ func (t *Tree) Merge(cfg *CompareSimilarityConfig) error
 Merge 立即执行一次全树归并，并刷新各节点的聚类特征。 AppendTransports 只在累计到 AppendMergeInterval 条流量时归并， 学习流程在追加结束后需调用本方法，确保导出的节点携带最新聚类特征 （匹配时的相似度判定依赖这些特征）。
 
 <a name="Tree.SetBatch"></a>
-### func \(\*Tree\) [SetBatch](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L466>)
+### func \(\*Tree\) [SetBatch](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/apitree/http/tree.go#L471>)
 
 ```go
 func (t *Tree) SetBatch(now time.Time)

@@ -1,7 +1,7 @@
 package llm
 
 import (
-	"zhongkuisec.com/zhongkui/internal/domain/ai/llminfra"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/llmaccess"
 	// 标准库
 	"time"
 
@@ -35,20 +35,20 @@ const (
 )
 
 // verifyEmbeddingCompat 取 core 库 knowledge_chunks.embedding 列的维度，交由
-// llminfra.VerifyEmbeddingCompat 完成「端点实际维度 vs 列维度」的兼容性判定（两步探测的顺序
+// llmaccess.VerifyEmbeddingCompat 完成「端点实际维度 vs 列维度」的兼容性判定（两步探测的顺序
 // 与判定规则见该函数），本函数只负责取列维度：列不可用时返回按请求语言本地化的 400 拒绝，
 // 其余探测与判定失败转成错误。二者同为「绑定 embedding 档位」的前置校验：不兼容时由调用方
 // 以 400 拒绝请求。
 func verifyEmbeddingCompat(c *gin.Context, deps views.Deps, cfg pkgllm.ModelConfig) (int, error) {
 	db := deps.Core.Database(c)
-	colDim, found, err := llminfra.ChunkEmbeddingDimension(c, db)
+	colDim, found, err := llmaccess.ChunkEmbeddingDimension(c, db)
 	if err != nil {
 		return 0, errors.WithStack(err)
 	}
 	if !found {
 		return 0, response.CreateBadBodyMessageError("llmKnowledgeIndexUnavailable")
 	}
-	return llminfra.VerifyEmbeddingCompat(c, cfg, colDim)
+	return llmaccess.VerifyEmbeddingCompat(c, cfg, colDim)
 }
 
 // modelConfigOf 把模型注册表记录映射为模型端点配置（含解密后的明文凭据）。

@@ -300,5 +300,11 @@ func init() {
 	s3Cmd.AddCommand(s3LifecycleCmd)
 	RootCmd.AddCommand(s3Cmd)
 
+	// benchmark
+	benchmarkCmd.AddCommand(benchmarkRagOfflineCmd)
+	benchmarkCmd.AddCommand(benchmarkRagOnlineCmd)
+	benchmarkCmd.AddCommand(benchmarkCaptureCmd)
+	RootCmd.AddCommand(benchmarkCmd)
+
 	RootCmd.AddCommand(forceResetPasswordCmd)
 }

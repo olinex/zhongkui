@@ -3,14 +3,13 @@
 // 代码侧（BuiltinSkills）只承载按名对齐的技能正文，二者漂移由守卫测试拦截。内置技能跨命名
 // 空间恒可用、不落租户表；租户级自定义技能仍由本包的 Store 持久化。内置与自定义技能
 // 都以 agent_skills 行 ID 表达一次选择。
+
 package skill
 
 import (
-	// 标准库
 	"regexp"
 	"strings"
 
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
@@ -80,10 +79,14 @@ func validateBuiltinSkills(skills []BuiltinSkill) error {
 	return nil
 }
 
-// init 校验内置技能代码注册表自身一致性（fail fast）：任一项不满足即 panic，避免非法注册表
-// 在生产中以残缺形态运行。
-func init() {
+// 内置技能注册表在包初始化时自校验（fail fast）：任一项不满足即 panic，避免非法注册表在生产
+// 中以残缺形态运行。
+var _ = validateBuiltinSkillsOrPanic()
+
+// validateBuiltinSkillsOrPanic 校验内置技能注册表并在失败时 panic。
+func validateBuiltinSkillsOrPanic() struct{} {
 	if err := validateBuiltinSkills(BuiltinSkills); err != nil {
 		panic(err)
 	}
+	return struct{}{}
 }

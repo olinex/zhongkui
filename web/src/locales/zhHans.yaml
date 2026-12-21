@@ -2203,6 +2203,7 @@ page:
     chunkNotIndexedHint: 该文档尚未建立索引，暂无分块；请先执行重新索引
     chunkCharsValue: "{count} 字符"
     chunkLinesValue: "{count} 行"
+    chunkTokensValue: "{count} token"
     chunkStatCount: 分块数量
     chunkStatContentChars: 正文字符数
     chunkStatCharsTotal: 分块字符合计
@@ -2213,6 +2214,8 @@ page:
     chunkStatAtomic: 原子分块数
     chunkSize: 切片粒度
     chunkOverlap: 切片重叠
+    chunkMinSize: 最小块
+    chunkMode: 切片模式
     chunkEmbeddingModel: 向量模型
     chunkEmbeddingDimensions: 向量维度
     chunkHash: 内容指纹

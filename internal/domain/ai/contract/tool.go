@@ -1,3 +1,4 @@
+// 本文件声明工具请求与结果载体、上下文压缩事件类型及对应的上报回调类型。
 package contract
 
 // CompressEventType 是一次上下文压缩过程的事件类型：开始（compress_start）、摘要增量

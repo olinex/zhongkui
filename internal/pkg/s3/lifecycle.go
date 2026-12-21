@@ -1,7 +1,6 @@
 package s3
 
 import (
-	"context"
 	"strings"
 
 	"github.com/minio/minio-go/v7"
@@ -78,44 +77,6 @@ func (c *LifecycleConfig) ToMinioConfig() (*lifecycle.Configuration, error) {
 		config.Rules = append(config.Rules, entry)
 	}
 	return config, nil
-}
-
-// Bucket 返回默认存储桶名称
-func (s *S3Client) Bucket() string {
-	return s.bucket
-}
-
-// SetLifecycle 将规则清单应用到默认存储桶，整体替换桶的既有生命周期规则。
-func (s *S3Client) SetLifecycle(ctx context.Context, cfg *LifecycleConfig) error {
-	minioCfg, err := cfg.ToMinioConfig()
-	if err != nil {
-		return errors.WithStack(err)
-	}
-	if err := s.cli.SetBucketLifecycle(ctx, s.bucket, minioCfg); err != nil {
-		return errors.WithStack(err)
-	}
-	return nil
-}
-
-// GetLifecycle 获取默认存储桶当前的生命周期规则；未配置时返回 (nil, nil)。
-func (s *S3Client) GetLifecycle(ctx context.Context) (*lifecycle.Configuration, error) {
-	cfg, err := s.cli.GetBucketLifecycle(ctx, s.bucket)
-	if err != nil {
-		if IsNoSuchLifecycle(err) {
-			return nil, nil
-		}
-		return nil, errors.WithStack(err)
-	}
-	return cfg, nil
-}
-
-// RemoveLifecycle 移除默认存储桶的全部生命周期规则。
-// 依赖 minio-go 语义：SetBucketLifecycle 收到空配置时执行删除操作。
-func (s *S3Client) RemoveLifecycle(ctx context.Context) error {
-	if err := s.cli.SetBucketLifecycle(ctx, s.bucket, lifecycle.NewConfiguration()); err != nil {
-		return errors.WithStack(err)
-	}
-	return nil
 }
 
 // IsNoSuchLifecycle 判断错误是否为"存储桶未配置生命周期规则"（NoSuchLifecycleConfiguration）。

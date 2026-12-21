@@ -1,7 +1,6 @@
 package skill
 
 import (
-	// 标准库
 	"strings"
 	"testing"
 )

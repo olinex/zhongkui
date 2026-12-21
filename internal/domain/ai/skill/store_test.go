@@ -1,18 +1,16 @@
 package skill
 
 import (
-	// 标准库
 	"context"
 	"encoding/json"
 	"os"
 	"testing"
 
-	// 项目内部
-	"zhongkuisec.com/zhongkui/internal/domain/ai/aitest"
 	"zhongkuisec.com/zhongkui/internal/models"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
+	"zhongkuisec.com/zhongkui/internal/tooling/aitest"
 	"zhongkuisec.com/zhongkui/internal/tooling/testdb"
 )
 

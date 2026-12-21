@@ -48,6 +48,11 @@ type PacketLinuxSLL2 struct {
 	LinuxSLL2Headers
 }
 
+// TableName 返回 PacketLinuxSLL2 对应的数据库表名。
+func (m *PacketLinuxSLL2) TableName() string {
+	return "packet_linux_sll2s"
+}
+
 // LinkSlotValues 按 Linux SLL2 槽位约定返回链路槽位
 // link_1=ProtocolType、link_2=InterfaceIndex、link_3=ARPHardwareType、
 // link_4=PacketType、link_5=AddrLength、link_6=Addr。

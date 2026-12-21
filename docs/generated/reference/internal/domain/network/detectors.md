@@ -443,7 +443,7 @@ const (
 ```
 
 <a name="H2Detector"></a>
-## type [H2Detector](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L229-L236>)
+## type [H2Detector](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L231-L238>)
 
 H2Detector 是明文 HTTP/2 连接级探测器。 实例无状态（仅携带资源上限与 S3 客户端），单流解析状态由 NewSession 返回的会话持有。
 
@@ -454,7 +454,7 @@ type H2Detector struct {
 ```
 
 <a name="NewH2Detector"></a>
-### func [NewH2Detector](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L241>)
+### func [NewH2Detector](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L243>)
 
 ```go
 func NewH2Detector() *H2Detector
@@ -463,7 +463,7 @@ func NewH2Detector() *H2Detector
 NewH2Detector 以缺省资源上限创建 h2 探测器，正文不落 S3。 该形式供包初始化注册使用：检测器注册表是全局共享的，此时尚未注入 S3 客户端； 流水线启动后会调用 SetObjectClient 注入真实客户端，不重复注册探测器。
 
 <a name="NewH2DetectorWithLimits"></a>
-### func [NewH2DetectorWithLimits](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L246>)
+### func [NewH2DetectorWithLimits](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L248>)
 
 ```go
 func NewH2DetectorWithLimits(limits H2Limits) *H2Detector
@@ -472,7 +472,7 @@ func NewH2DetectorWithLimits(limits H2Limits) *H2Detector
 NewH2DetectorWithLimits 以显式资源上限创建 h2 探测器，零值字段回落到默认值，正文不落 S3。
 
 <a name="H2Detector.Build"></a>
-### func \(\*H2Detector\) [Build](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L290-L297>)
+### func \(\*H2Detector\) [Build](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L292-L299>)
 
 ```go
 func (d *H2Detector) Build(ctx context.Context, baseMeta *n.BaseMeta, streamMeta *StreamMeta, streamIndex uint32, clientPayload, serverPayload any, buildTailer BuildTailer) (app any, err error)
@@ -483,7 +483,7 @@ Build 把 h2 中间载荷组装为落库模型 network.Http2Transport。
 一条 TCP 流上的多条 h2 流各自调用一次 Build，streamIndex 逐条递增（仅记录在解析侧， h2 表不存 stream\_index 列）；时序取载荷携带的帧级时间戳，不使用流级 tailer 窗口—— 一次批量产出多条流时，tailer 窗口覆盖的是整批数据，按它计算会把同一窗口写进每一行。 buildTailer 与 serverPayload 为接口约定参数，h2 不使用。
 
 <a name="H2Detector.Detect"></a>
-### func \(\*H2Detector\) [Detect](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L262>)
+### func \(\*H2Detector\) [Detect](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L264>)
 
 ```go
 func (d *H2Detector) Detect(ctx context.Context, peek []byte, c2s bool) (ok bool, err error)
@@ -492,7 +492,7 @@ func (d *H2Detector) Detect(ctx context.Context, peek []byte, c2s bool) (ok bool
 Detect 判断当前方向的数据是否可能为 h2 连接：peek 是连接前言的严格前缀， 或是一个 HTTP/1.1 Upgrade: h2c 升级请求（101 之后切换为 h2）即命中。 前言分片到达时（peek 短于 24 字节且与前言前缀一致）同样判定命中， 由 ExtractBatch 返回 ErrDataIncomplete 等待后续数据，避免误判为非 h2。 服务端方向没有前言，此时通常不命中；连接级探测器只要任一方向命中即可进入提取。
 
 <a name="H2Detector.Extract"></a>
-### func \(\*H2Detector\) [Extract](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L267-L270>)
+### func \(\*H2Detector\) [Extract](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L269-L272>)
 
 ```go
 func (d *H2Detector) Extract(ctx context.Context, clientReader, serverReader *bufio.Reader) (clientPayload, serverPayload any, err error)
@@ -501,7 +501,7 @@ func (d *H2Detector) Extract(ctx context.Context, clientReader, serverReader *bu
 Extract 恒返回错误：h2 必须走连接级批量提取（ExtractBatch），单条路径不可达。
 
 <a name="H2Detector.NewSession"></a>
-### func \(\*H2Detector\) [NewSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L277-L280>)
+### func \(\*H2Detector\) [NewSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L279-L282>)
 
 ```go
 func (d *H2Detector) NewSession(clientReader, serverReader *bufio.Reader, meta *StreamMeta) ConnectionDetector
@@ -510,7 +510,7 @@ func (d *H2Detector) NewSession(clientReader, serverReader *bufio.Reader, meta *
 NewSession 为一条新的 TCP 流创建 h2 解析会话。 会话持有该连接私有的前言状态、双向帧读取状态、HPACK 解码器与流表， 之后该流的所有信号都复用同一会话，不再重复 Detect。
 
 <a name="H2Detector.SetObjectClient"></a>
-### func \(\*H2Detector\) [SetObjectClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L253>)
+### func \(\*H2Detector\) [SetObjectClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L255>)
 
 ```go
 func (d *H2Detector) SetObjectClient(client *s3.S3Client)
@@ -519,7 +519,7 @@ func (d *H2Detector) SetObjectClient(client *s3.S3Client)
 SetObjectClient 注入正文落库使用的 S3 客户端。 探测器注册唯一且发生在包初始化，流水线只能通过本方法注入依赖， 不得以重复注册的方式替换探测器实例。
 
 <a name="H2Header"></a>
-## type [H2Header](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L119-L124>)
+## type [H2Header](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L121-L126>)
 
 H2Header 表示一条 h2 头或尾字段，保留到达顺序与同名重复项。
 
@@ -533,7 +533,7 @@ type H2Header struct {
 ```
 
 <a name="H2Limits"></a>
-## type [H2Limits](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L95-L102>)
+## type [H2Limits](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L97-L104>)
 
 H2Limits 描述 h2 解析器的资源上限，零值字段在构造时取默认值。
 
@@ -549,7 +549,7 @@ type H2Limits struct {
 ```
 
 <a name="H2StreamPayload"></a>
-## type [H2StreamPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L130-L211>)
+## type [H2StreamPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L132-L213>)
 
 H2StreamPayload 是一条 h2 流的中间解析结果：一条流一个，请求与响应合并其中。
 

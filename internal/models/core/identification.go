@@ -61,6 +61,11 @@ type IdentificationFeedback struct {
 	Operator *User `json:"-" gorm:"foreignKey:OperatorUnionID;references:UnionID"`
 }
 
+// TableName 返回 IdentificationFeedback 对应的数据库表名。
+func (m *IdentificationFeedback) TableName() string {
+	return "identification_feedbacks"
+}
+
 // IdentificationMetricRollup 表示一个聚合窗口内某租户某识别域某个指标的一行快照：
 // 由 L1 埋点（raw 库 otel_metric_points）、识别反馈与规则配置（core 库）按窗口聚合而成，
 // 是 L2 趋势层的唯一落库形态。
@@ -114,4 +119,9 @@ type IdentificationMetricRollup struct {
 	Detail datatypes.JSON `json:"detail" gorm:"column:detail;type:JSONB;not null;default:'{}'"`
 	// GeneratedAt 快照生成时间，重复聚合同一窗口时刷新
 	GeneratedAt time.Time `json:"generatedAt" gorm:"column:generated_at;type:TIMESTAMPTZ"`
+}
+
+// TableName 返回 IdentificationMetricRollup 对应的数据库表名。
+func (m *IdentificationMetricRollup) TableName() string {
+	return "identification_metric_rollups"
 }

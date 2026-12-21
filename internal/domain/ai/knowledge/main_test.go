@@ -1,12 +1,10 @@
 package knowledge
 
 import (
-	// 标准库
 	"os"
 	"testing"
 
-	// 项目内部
-	"zhongkuisec.com/zhongkui/internal/domain/ai/aitest"
+	"zhongkuisec.com/zhongkui/internal/tooling/aitest"
 )
 
 // TestMain 初始化知识库测试的前置条件：生成文档的派生摘要与落库摘要共用 hash 字段的 HMAC 密钥，

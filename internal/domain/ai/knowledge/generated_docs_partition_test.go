@@ -1,16 +1,15 @@
 // 本文件是「分区隔离」守卫测试：验证生成知识文档在 knowledge_documents 中按 format 分区
 // 严格隔离——native_api 与 generated 分区的写读互不串扰，loadPartitionDocuments 只返回指定
 // format 的行（写入侧以 format 落库，读取侧以 format 过滤）。
+
 package knowledge
 
 import (
-	// 标准库
 	"context"
 	"testing"
 
-	// 项目内部
-	"zhongkuisec.com/zhongkui/internal/domain/ai/aitest"
 	"zhongkuisec.com/zhongkui/internal/pkg/docconv"
+	"zhongkuisec.com/zhongkui/internal/tooling/aitest"
 )
 
 // assertPartitionTitles 断言指定 format 分区的读取结果恰好包含 want 中的标题，

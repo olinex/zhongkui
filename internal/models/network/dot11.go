@@ -114,6 +114,11 @@ type PacketDot11 struct {
 	Dot11Headers
 }
 
+// TableName 返回 PacketDot11 对应的数据库表名。
+func (m *PacketDot11) TableName() string {
+	return "packet_dot11s"
+}
+
 // LinkSlotValues 按 802.11 槽位约定返回链路槽位
 // link_1=接收方地址、link_2=发送方地址、link_3=地址3、link_4=地址4、
 // link_5=帧类型、link_6=帧标志、link_7=序列号、link_8=分片号。

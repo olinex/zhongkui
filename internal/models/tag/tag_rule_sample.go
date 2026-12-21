@@ -29,3 +29,8 @@ type TagRuleSample struct {
 	// Description 样例说明
 	Description string `gorm:"type:VARCHAR(512)"`
 }
+
+// TableName 返回 TagRuleSample 对应的数据库表名。
+func (m *TagRuleSample) TableName() string {
+	return "tag_rule_samples"
+}

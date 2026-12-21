@@ -513,9 +513,8 @@ flowchart LR
 | 采集客户端总览与包注释 | `internal/adapter/capture/client.go` |
 | 配置结构与默认值 | `internal/adapter/capture/config.go` |
 | 配置快照与变更通知 | `internal/adapter/capture/snapshot.go` |
-| 单会话两阶段编排 | `internal/adapter/capture/capture.go` |
-| pcap 写出与分片切分 | `internal/adapter/capture/dump.go` |
-| S3 上传与本地清理 | `internal/adapter/capture/upload.go` |
+| 单会话两阶段编排、pcap 写出分片与 S3 上传清理 | `internal/adapter/capture/capture.go`（`capturer` 的 `capture` / `dump` / `upload` 及辅助方法） |
+| 上传通知载体 | `internal/adapter/capture/capture.go`（`notice`） |
 | 命令行统计 | `internal/adapter/capture/stats.go` |
 | OTel 埋点 | `internal/adapter/capture/totel/otel.go` |
 | Wire 接口与后端选择 | `internal/adapter/capture/wire/base.go` |

@@ -50,3 +50,8 @@ type TagSumming struct {
 	// 恒满足 length(ids) == cnt；借此在聚合层保留与原始记录的追溯关系。
 	IDs serializer.HexUUIDs `gorm:"type:Array(UUID)" json:"ids"`
 }
+
+// TableName 返回 TagSumming 对应的数据库表名。
+func (m *TagSumming) TableName() string {
+	return "tag_summings"
+}

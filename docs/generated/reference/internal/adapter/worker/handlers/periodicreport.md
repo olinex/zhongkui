@@ -137,7 +137,7 @@ type RunInput struct {
     // SystemHint 本轮注入的系统级输出契约，追加在系统提示词末尾。
     SystemHint string
     // Automation 是无人值守运行上下文：周期报告重试沿用同一个调用器，凭据只在内存中。
-    Automation *agentkit.Automation
+    Automation *agent.Automation
 }
 ```
 

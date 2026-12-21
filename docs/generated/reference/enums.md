@@ -138,6 +138,14 @@
 | `email` | `email` | 邮件 |
 | `webhook` | `webhook` | Webhook |
 
+## chunkMode
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `structural` | `structural` | 结构感知 |
+| `recursive` | `recursive` | 递归分隔符 |
+| `semantic` | `semantic` | 语义切片 |
+
 ## chunkUnitKind
 
 | Key | 存储值 | 展示名 |
@@ -242,6 +250,13 @@
 | --- | --- | --- |
 | `fpTcpClientSig` | `fpTcpClientSig` | 客户端指纹签名 |
 | `fpTcpServerSig` | `fpTcpServerSig` | 服务端指纹签名 |
+
+## fusionStrategy
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `rrf` | `rrf` | 倒数排名融合（RRF） |
+| `weighted` | `weighted` | 加权融合 |
 
 ## hotSyncScope
 

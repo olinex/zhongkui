@@ -9,13 +9,8 @@
 package tools
 
 import (
-	// 标准库
 	"context"
 
-	// 第三方
-	"github.com/cloudwego/eino/components/tool"
-
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/utils"
 )
@@ -175,20 +170,3 @@ var nonlinearSolveTool = mustInferTool(
 		return result, nil
 	},
 )
-
-// init 向内置工具实现注册表登记 poly_solve / linear_solve / root_find / nonlinear_solve；四者均无状态，
-// 不消费 Deps。
-func init() {
-	Register("poly_solve", func(_ context.Context, _ Deps) (tool.BaseTool, error) {
-		return polySolveTool, nil
-	})
-	Register("linear_solve", func(_ context.Context, _ Deps) (tool.BaseTool, error) {
-		return linearSolveTool, nil
-	})
-	Register("root_find", func(_ context.Context, _ Deps) (tool.BaseTool, error) {
-		return rootFindTool, nil
-	})
-	Register("nonlinear_solve", func(_ context.Context, _ Deps) (tool.BaseTool, error) {
-		return nonlinearSolveTool, nil
-	})
-}

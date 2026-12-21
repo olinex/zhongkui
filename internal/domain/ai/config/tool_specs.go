@@ -1,3 +1,5 @@
+// 本文件持有内置工具的元信息注册表 ToolSpecs 与按名查表入口，只登记工具名与分组，
+// 不含实现、出厂值与文案。
 package config
 
 import (
@@ -133,10 +135,13 @@ func LookupTool(name string) (ToolSpec, bool) {
 	return ToolSpec{}, false
 }
 
-// init 校验工具注册表自身一致性（fail fast）：名称非空且唯一、分组非空。任一项不满足即
+// 工具注册表在包初始化时自校验（fail fast）：名称非空且唯一、分组非空。任一项不满足即
 // panic，避免非法注册表在生产中以残缺形态运行；出厂行的合法性由守卫测试
 // internal/domain/ai/tools_fixture_test.go 与启动期装配共同保证。
-func init() {
+var _ = validateToolSpecs()
+
+// validateToolSpecs 校验工具注册表自身一致性。
+func validateToolSpecs() struct{} {
 	seen := make(map[string]struct{}, len(ToolSpecs))
 	for _, spec := range ToolSpecs {
 		if spec.Name == "" {
@@ -150,4 +155,5 @@ func init() {
 		}
 		seen[spec.Name] = struct{}{}
 	}
+	return struct{}{}
 }

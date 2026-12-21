@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/domain/ai/assistant`、`internal/domain/ai/turns`、`internal/adapter/http/views/ai/agent_stream.go`、`web/src/apis/ai.ts`
+> 依据：`internal/domain/ai/turns`、`internal/domain/ai/turns`、`internal/adapter/http/views/ai/agent_stream.go`、`web/src/apis/ai.ts`
 > 关联：`internal/domain/ai/turns`、`internal/adapter/http/views/ai`、`web/src/stores/agentRun.ts`、`web/src/apis/@types/ai.ts`
 
 面向：需要对接或修改 AI 助手流式接口的前端 / 后端研发，以及排查「界面没更新 / 重复渲染 / 断线后错乱」的排障者。
@@ -353,14 +353,14 @@ snapshot.end
 
 | 主题 | 文件 |
 | --- | --- |
-| 事件信封、块模型 | `internal/domain/ai/assistant/types.go`、`blocks.go` |
-| 领域事件定义与投影 | `internal/domain/ai/assistant/events.go`、`internal/domain/ai/turns/assistant_stream.go` |
-| 历史快照与 `/render` | `internal/domain/ai/turns/assistant_history.go`、`assistant_render.go` |
+| 事件信封、块模型 | `internal/domain/ai/turns/types.go`、`stream_blocks.go` |
+| 领域事件定义与投影 | `internal/domain/ai/turns/event.go`、`internal/domain/ai/turns/projection.go`（`assistantProjector` 的方法与流式分片归并） |
+| 历史快照与 `/render` | `internal/domain/ai/turns/history_snapshot.go`、`render.go` |
 | 实时缓冲（`seq` / 环形 512 条） | `internal/domain/ai/turns/buffer.go` |
 | 流式接口与守卫 | `internal/adapter/http/views/ai/agent_stream.go`、`agent_events.go` |
-| 交互与挂起现场 | `internal/domain/ai/session/interactions.go`、`internal/domain/ai/interaction/interaction.go` |
+| 交互与挂起现场 | `internal/domain/ai/session/store.go`（交互读写）、`internal/domain/ai/session/interaction.go`（状态推导） |
 | 动作契约 | `internal/domain/ai/contract/actions.go` |
-| 动作目标映射 | `internal/domain/ai/turns/manager.go`（`mapActionTargets`） |
+| 动作目标映射 | `internal/domain/ai/turns/manager_action.go`（`mapActionTargets`） |
 | 前端 SSE 解析 | `web/src/apis/ai.ts` |
 | 前端事件状态归并 | `web/src/stores/agentRun.ts` |
 | 前端类型定义 | `web/src/apis/@types/ai.ts` |

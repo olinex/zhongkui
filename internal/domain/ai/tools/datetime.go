@@ -1,6 +1,3 @@
-// Package tools 提供 AI 助手内置工具（builtin tools）的实现注册表：按工具名解析为 eino
-// tool.BaseTool 并注入 DB / 日志等运行期依赖；工具元信息与出厂种子在别处声明，本包只承载实现。
-//
 // 本文件是内置工具 datetime_calc 的薄适配器：Agent 在工具循环中做日期与时区运算——取当前时间、在
 // 时区间转换、对时间做加减、计算两个时间的间隔。工具完全无状态：不消费 Deps、不依赖运行期上下文。
 // 纯算法实现在 internal/pkg/utils（RunDatetimeCalc），工具契约由 eino 的
@@ -11,13 +8,8 @@
 package tools
 
 import (
-	// 标准库
 	"context"
 
-	// 第三方
-	"github.com/cloudwego/eino/components/tool"
-
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/utils"
 )
@@ -64,10 +56,3 @@ var datetimeCalcTool = mustInferTool(
 		return result, nil
 	},
 )
-
-// init 向内置工具实现注册表登记 datetime_calc；工具无状态，不消费 Deps。
-func init() {
-	Register("datetime_calc", func(_ context.Context, _ Deps) (tool.BaseTool, error) {
-		return datetimeCalcTool, nil
-	})
-}

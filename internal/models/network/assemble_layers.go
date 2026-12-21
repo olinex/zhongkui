@@ -1,8 +1,6 @@
 package network
 
 import (
-	"time"
-
 	"github.com/gopacket/gopacket/layers"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
@@ -63,44 +61,6 @@ func transportTCPHeaders(stack LayerStack) (*TCPHeaders, bool) {
 // 传输层头部以协议栈最后一层为准，与构建入口的层级校验口径一致
 func transportUDPHeaders(stack LayerStack) (*UDPHeaders, bool) {
 	return lastHeaderOf[*UDPHeaders](stack, models.LayerLevelTransport)
-}
-
-// newAsPacket 构造数据包公共元数据
-// 集中填充基础元数据、链路类型、时间与捕获信息，供各链路与上层模型复用
-func (b *ModelBuilder) newAsPacket() AsPacket {
-	return AsPacket{
-		BaseMeta: BaseMeta{
-			SessionID: b.SessionID,
-			Tenant:    b.Source.Tenant,
-			Capture:   b.Source.Name,
-			Version:   b.Source.Version,
-		},
-		LinkMeta: LinkMeta{
-			LinkType: b.LinkType,
-		},
-		TimestampMeta: TimestampMeta{
-			Timestamp: b.Timestamp,
-			CreatedAt: time.Now(),
-		},
-		CaptureMeta: CaptureMeta{
-			Truncated:     b.Truncated,
-			CaptureLength: uint32(b.CaptureLength),
-		},
-		PacketMeta: PacketMeta{
-			LayerStack: b.Stack,
-		},
-	}
-}
-
-// newPacketLink 构造链路无关基座并生成行唯一 ID
-// 行详情接口依赖非空的全局唯一 ID，构造时即生成，落库路径无需再补
-func (b *ModelBuilder) newPacketLink() PacketLink {
-	return PacketLink{
-		AsPacket: b.newAsPacket(),
-		RowMeta: RowMeta{
-			ID: serializer.NewHexUUIDv4(),
-		},
-	}
 }
 
 // buildPacketEthernet 以链路层以太网头部装配 PacketEthernet

@@ -2697,6 +2697,23 @@ other = "标准档"
 [enum.llmSlot.advanced]
 other = "高级档"
 
+# 检索融合策略（枚举类 fusionStrategy）
+[enum.fusionStrategy.rrf]
+other = "倒数排名融合（RRF）"
+
+[enum.fusionStrategy.weighted]
+other = "加权融合"
+
+# 文档切片模式（枚举类 chunkMode）
+[enum.chunkMode.structural]
+other = "结构感知"
+
+[enum.chunkMode.recursive]
+other = "递归分隔符"
+
+[enum.chunkMode.semantic]
+other = "语义切片"
+
 # 工具来源（枚举类 llmToolSource）
 [enum.llmToolSource.builtin]
 other = "内置工具"
@@ -3245,18 +3262,42 @@ other = "单次抽取条数"
 [param.memory.extractMaxItems.comment]
 other = "单次会话压缩最多抽取的长期记忆条数"
 
-# ---- chunking：Markdown 结构感知切片 ----
-[param.chunking.size.label]
-other = "切片目标长度"
+# ---- chunking：切片模式与 token 预算（合格区间 256-512 token） ----
+[param.chunking.mode.label]
+other = "切片模式"
 
-[param.chunking.size.comment]
-other = "切片亲和目标长度（字符），结构原子单元内尽量靠近"
+[param.chunking.mode.comment]
+other = "structural 按 Markdown 结构切片（标题为硬边界，代码块与表格整体保留）；recursive 按多级分隔符递归降级拆分，适用于无标题结构的 PDF / TXT 正文；semantic 由大模型给出语义断点后再按预算收口，模型不可用时回落 recursive。"
 
-[param.chunking.overlap.label]
-other = "切片重叠长度"
+[param.chunking.sizeTokens.label]
+other = "切片长度上限（token）"
 
-[param.chunking.overlap.comment]
-other = "相邻切块的重叠衔接长度（字符）"
+[param.chunking.sizeTokens.comment]
+other = "单个分块的 token 预算上限，默认 512；与最小块共同构成 256-512 token 的检索友好区间。超长段落在句末标点处拆分，围栏代码块与表格保持原子、不因超长切开。"
+
+[param.chunking.overlapTokens.label]
+other = "切片重叠长度（token）"
+
+[param.chunking.overlapTokens.comment]
+other = "相邻分块接缝处复用的 token 数，默认 64，须小于切片长度上限；只作用于按预算被切开的段落接缝，标题边界与原子单元边界不承载重叠。"
+
+[param.chunking.minSizeTokens.label]
+other = "切片最小长度（token）"
+
+[param.chunking.minSizeTokens.comment]
+other = "单个分块的 token 预算下限，默认 256；低于该值时继续累积同标题路径内容，整节仍不足则并入上一块而不丢弃正文。须不大于切片长度上限。"
+
+[param.chunking.semanticWindowTokens.label]
+other = "语义窗口预算（token）"
+
+[param.chunking.semanticWindowTokens.comment]
+other = "语义模式下单次模型调用的输入窗口预算，默认 2048，须大于切片长度上限；窗口在段落边界切分且不切断围栏代码块。"
+
+[param.chunking.semanticSystemPrompt.label]
+other = "语义切片提示词"
+
+[param.chunking.semanticSystemPrompt.comment]
+other = "语义模式的系统提示词：要求模型在给定文本中找出语义边界，仅输出 {\"breakpoints\": [...]} 形式的 JSON（rune 偏移、严格递增、落在文本范围内），不输出解释。"
 
 # ---- eval：RAG 评估 judge 提示词与参数 ----
 [param.eval.answerSystemPrompt.label]
@@ -4714,4 +4755,240 @@ other = "API 模板过拟合率"
 
 [enum.identificationMetricKey.zk.identification.judge.api_miss_candidate_rate]
 other = "API 漏判候选率"
+
+# ===== RAG 基准测试（benchmark） =====
+
+[cmd.benchmark.short]
+other = "基准测试"
+
+[cmd.benchmark.long]
+other = "RAG 基准测试命令组：对 BEIR 数据集执行离线确定性评测与在线知识库端到端评测。"
+
+[cmd.benchmark.rag-offline.short]
+other = "RAG 离线确定性基准"
+
+[cmd.benchmark.rag-offline.long]
+other = "读取或自动下载 BEIR 数据集，按 small/medium/large 三档裁剪后执行清洗、切片与 BM25 检索评测；无需配置文件、数据库与模型。"
+
+[cmd.benchmark.rag-offline.example]
+other = "  zki benchmark rag-offline --dataset scifact --scale small\n  zki benchmark rag-offline --dir /data/beir/nfcorpus --scale medium --out report.json"
+
+[cmd.benchmark.rag-online.short]
+other = "RAG 在线端到端基准"
+
+[cmd.benchmark.rag-online.long]
+other = "把 BEIR 数据集导入知识库专用租户，走真实 embedding 与混合检索（可选 LLM 重排），按 qrels 计算文档级召回与 MRR；需要配置文件、数据库与已启用的 AI 运行时。"
+
+[cmd.benchmark.rag-online.example]
+other = "  zki benchmark rag-online --dataset scifact --scale small --tenant bench-scifact"
+
+[flag.benchmark.rag-offline.dataset]
+other = "BEIR 数据集名称（下载源下的同名 zip）"
+
+[flag.benchmark.rag-offline.dir]
+other = "已下载的 BEIR 目录（含 corpus.jsonl、queries.jsonl、qrels/test.tsv）；指定后不联网"
+
+[flag.benchmark.rag-offline.scale]
+other = "数据集规模档位：small | medium | large"
+
+[flag.benchmark.rag-offline.cache-dir]
+other = "数据集缓存根目录（默认用户缓存目录下的 zhongkui/beir）"
+
+[flag.benchmark.rag-offline.base-url]
+other = "BEIR 数据集下载基地址"
+
+[flag.benchmark.rag-offline.no-download]
+other = "禁止联网下载：缓存缺失时直接报错"
+
+[flag.benchmark.rag-offline.out]
+other = "把基准报告写入指定 JSON 文件"
+
+[flag.benchmark.rag-offline.prepare-only]
+other = "仅下载并准备数据集后退出（不执行评测）"
+
+[flag.benchmark.rag-online.dataset]
+other = "BEIR 数据集名称（下载源下的同名 zip）"
+
+[flag.benchmark.rag-online.dir]
+other = "已下载的 BEIR 目录（含 corpus.jsonl、queries.jsonl、qrels/test.tsv）；指定后不联网"
+
+[flag.benchmark.rag-online.scale]
+other = "数据集规模档位：small | medium | large"
+
+[flag.benchmark.rag-online.cache-dir]
+other = "数据集缓存根目录（默认用户缓存目录下的 zhongkui/beir）"
+
+[flag.benchmark.rag-online.base-url]
+other = "BEIR 数据集下载基地址"
+
+[flag.benchmark.rag-online.no-download]
+other = "禁止联网下载：缓存缺失时直接报错"
+
+[flag.benchmark.rag-online.out]
+other = "把基准报告写入指定 JSON 文件"
+
+[flag.benchmark.rag-online.prepare-only]
+other = "仅下载并准备数据集后退出（不执行评测）"
+
+[flag.benchmark.rag-online.tenant]
+other = "导入目标租户名（默认 bench-<dataset>）"
+
+[flag.benchmark.rag-online.no-rerank]
+other = "跳过 LLM 重排，仅用向量与关键词融合结果评估"
+
+[flag.benchmark.rag-online.cleanup]
+other = "基准结束后清理该租户的基准文档与分块"
+
+[cli.benchmark.download-title]
+other = "下载 BEIR 数据集"
+
+[cli.benchmark.dataset-ready]
+other = "数据集就绪：[[.Docs]] 篇文档、[[.Queries]] 条查询（来源 [[.Source]]，目录 [[.Dir]]）"
+
+[cli.benchmark.subset-ready]
+other = "规模档位 [[.Scale]]：使用 [[.UsedDocs]]/[[.TotalDocs]] 篇文档、[[.UsedQueries]]/[[.TotalQueries]] 条查询（数据集 [[.Name]]）"
+
+[cli.benchmark.invalid-scale]
+other = "无效的规模档位 [[.Value]]：可选 small、medium、large（[[.Err]]）"
+
+[cli.benchmark.ai-disabled]
+other = "AI 能力不可用：[[.Reason]]"
+
+[cli.benchmark.ai-components-missing]
+other = "AI 组件未装配完整：缺少知识库索引器或检索器"
+
+[cli.benchmark.import-progress]
+other = "导入基准文档"
+
+[cli.benchmark.query-progress]
+other = "执行检索评估"
+
+[cli.benchmark.cleanup-done]
+other = "已清理租户 [[.Tenant]] 的基准文档与分块"
+
+[cli.benchmark.report-written]
+other = "基准报告已写入 [[.Path]]"
+
+[cli.benchmark.rerank-enabled]
+other = "启用"
+
+[cli.benchmark.rerank-skipped]
+other = "跳过"
+
+[cli.benchmark.col.mode]
+other = "模式"
+
+[cli.benchmark.col.docs]
+other = "文档"
+
+[cli.benchmark.col.chunks]
+other = "分块"
+
+[cli.benchmark.col.queries]
+other = "查询"
+
+[cli.benchmark.col.recall]
+other = "Recall@5"
+
+[cli.benchmark.col.mrr]
+other = "MRR@5"
+
+[cli.benchmark.col.structure]
+other = "结构保真率"
+
+[cli.benchmark.col.noise]
+other = "噪声清除率"
+
+[cli.benchmark.col.too-short]
+other = "过短率"
+
+[cli.benchmark.col.too-long]
+other = "超长率"
+
+[cli.benchmark.col.tenant]
+other = "租户"
+
+[cli.benchmark.col.chunk-mode]
+other = "切片模式"
+
+[cli.benchmark.col.rerank]
+other = "重排"
+
+[cli.benchmark.col.elapsed]
+other = "耗时"
+
+# ===== 抓包基准（benchmark capture） =====
+
+[cmd.benchmark.capture.short]
+other = "抓包性能基线"
+
+[cmd.benchmark.capture.long]
+other = "运行抓包链路性能基线：按 wire（libpcap / platform / afpacket / xdp / xdp-native）、流量档位（smoke / small / big）与抓取口径（copy / raw）组合用例；环回与虚拟/物理网卡抓包通常需要 root，环境不支持时跳过。"
+
+[cmd.benchmark.capture.example]
+other = "  zki benchmark capture --wire libpcap --level smoke\n  zki benchmark capture --wire all --level all --mode both --out capture.json\n  zki benchmark capture --wire xdp-native --nic-cap eth1 --nic-send eth2 --prepare"
+
+[flag.benchmark.capture.wire]
+other = "抓包实现：all | libpcap | platform | afpacket | xdp | xdp-native"
+
+[flag.benchmark.capture.level]
+other = "流量档位：all | smoke | small | big"
+
+[flag.benchmark.capture.mode]
+other = "抓取口径：copy | raw | both"
+
+[flag.benchmark.capture.slow]
+other = "追加慢速回放变体（仅 copy 口径）"
+
+[flag.benchmark.capture.interval]
+other = "慢速回放的包间隔"
+
+[flag.benchmark.capture.nic-cap]
+other = "xdp-native 的抓包网卡（为空时自动探测）"
+
+[flag.benchmark.capture.nic-send]
+other = "xdp-native 的发包网卡（为空时自动探测）"
+
+[flag.benchmark.capture.data-dir]
+other = "pcap 数据目录（默认仓库内的 capture testdata）"
+
+[flag.benchmark.capture.prepare]
+other = "运行前准备 pcap 数据（下载采样流量并生成 fallback）"
+
+[flag.benchmark.capture.prepare-only]
+other = "只准备 pcap 数据后退出"
+
+[flag.benchmark.capture.out]
+other = "把基准报告写入指定 JSON 文件"
+
+[cli.benchmark.capture.preparing]
+other = "准备抓包基准数据：[[.Dir]]"
+
+[cli.benchmark.capture.prepare-file]
+other = "下载 [[.File]]"
+
+[cli.benchmark.capture.prepare-done]
+other = "抓包基准数据已就绪：[[.Dir]]"
+
+[cli.benchmark.capture.running]
+other = "运行用例 [[.Name]]（wire [[.Wire]]，档位 [[.Level]]，口径 [[.Mode]]）"
+
+[cli.benchmark.capture.skipped]
+other = "跳过用例 [[.Name]]：[[.Reason]]"
+
+[cli.benchmark.capture.summary]
+other = "抓包基准完成：成功 [[.OK]] 个，跳过 [[.Skipped]] 个"
+
+[cli.benchmark.capture.invalid-wire]
+other = "无效的 wire 取值 [[.Value]]：可选 all、libpcap、platform、afpacket、xdp、xdp-native（[[.Err]]）"
+
+[cli.benchmark.capture.invalid-level]
+other = "无效的流量档位 [[.Value]]：可选 all、smoke、small、big（[[.Err]]）"
+
+[cli.benchmark.capture.invalid-mode]
+other = "无效的抓取口径 [[.Value]]：可选 copy、raw、both"
+
+[cli.benchmark.capture.invalid-mode-slow]
+other = "--slow 仅适用于 copy 口径，不能与 --mode raw 同时使用"
+
 

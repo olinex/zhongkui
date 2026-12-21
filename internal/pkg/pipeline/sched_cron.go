@@ -1,7 +1,6 @@
 package pipeline
 
 import (
-	"strings"
 	"time"
 
 	"github.com/robfig/cron/v3"
@@ -25,21 +24,6 @@ func backlogPolicy(c SchedulerTaskConfig) BacklogPolicy {
 		Enabled: c.BacklogEnabled,
 		Window:  c.BacklogWindow.Std(),
 		Limit:   c.BacklogLimit,
-	}
-}
-
-// ValidateSchedule 校验任务调度模式：cronSpec 与 interval 二选一（互斥）。
-// 同时设置或同时为空均返回错误，保证每个定时任务只能采用一种触发方式。
-func (c SchedulerTaskConfig) ValidateSchedule() error {
-	hasCron := strings.TrimSpace(c.CronSpec) != ""
-	hasInterval := c.Interval > 0
-	switch {
-	case hasCron && hasInterval:
-		return errors.New("scheduler task config: cronSpec and interval are mutually exclusive, set only one")
-	case !hasCron && !hasInterval:
-		return errors.New("scheduler task config: either cronSpec or interval must be set")
-	default:
-		return nil
 	}
 }
 

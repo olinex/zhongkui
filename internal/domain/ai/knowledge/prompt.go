@@ -1,15 +1,13 @@
 package knowledge
 
 import (
-	// 标准库
 	"context"
 	"strings"
 
-	// 第三方
 	"github.com/cloudwego/eino/schema"
 
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
@@ -99,7 +97,7 @@ type promptChunk struct {
 // 由代码侧注入而不是写进提示词，避免管理员编辑提示词时丢失语言约束。
 func suggestionsSystemPrompt(ctx context.Context, params *config.Params, languageTag string) (*schema.Message, error) {
 	messages, err := schema.SystemMessage(suggestionsSystemPromptTemplate).Format(ctx, map[string]any{
-		"Base":        params.Text("eval.suggestionsSystemPrompt"),
+		"Base":        string(params.Get().Eval.SuggestionsSystemPrompt),
 		"LanguageTag": strings.TrimSpace(languageTag),
 	}, schema.GoTemplate)
 	if err != nil {
@@ -177,7 +175,7 @@ func buildRerankPrompt(ctx context.Context, query string, cands []*retrieval.Ret
 		chunks = append(chunks, promptChunk{
 			Index:   i,
 			Title:   candidate.Title,
-			Snippet: retrieval.TruncateText(candidate.Content, snippetLimit),
+			Snippet: contract.TruncateText(candidate.Content, snippetLimit),
 		})
 	}
 	return renderUserPrompt(ctx, rerankPromptTemplate, map[string]any{
@@ -201,7 +199,7 @@ func evalSnippet(r retrieval.RetrievalResult, snippetLimit int) string {
 	if r.Complete {
 		return r.Content
 	}
-	return retrieval.TruncateText(r.Content, snippetLimit)
+	return contract.TruncateText(r.Content, snippetLimit)
 }
 
 // promptChunks 把检索结果转换为提示词模板数据（保持原顺序与下标）。

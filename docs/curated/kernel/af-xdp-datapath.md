@@ -2,7 +2,7 @@
 
 > 状态：草稿（AI 起草）
 > 责任人：@olinex
-> 依据：`internal/adapter/capture/wire/linux_xdp.go`、`internal/adapter/capture/wire/linux_ebpf_asm.go`、`internal/adapter/capture/wire/base.go`、`internal/adapter/capture/dump.go`、`docs/curated/kernel/xdp_bpf_design.md`
+> 依据：`internal/adapter/capture/wire/linux_xdp.go`、`internal/adapter/capture/wire/linux_ebpf_asm.go`、`internal/adapter/capture/wire/base.go`、`internal/adapter/capture/capture.go`、`docs/curated/kernel/xdp_bpf_design.md`
 
 面向：需要改动 XDP 后端、排查「XDP 模式抓不到包 / 抓到一部分就停」或评估吞吐上限的研发。
 > 目标：读完能回答——UMEM 与四个 ring 在代码里如何被 mmap 与驱动、一个 descriptor 从空闲到被消费经过哪些状态、内核与用户态各自读写哪一端的指针、批处理与背压长什么样、出错时资源按什么顺序释放、当前实现的能力上限在哪。
@@ -417,6 +417,6 @@ flowchart TD
 | cBPF → eBPF 翻译 | `internal/adapter/capture/wire/linux_ebpf_asm.go` |
 | 带过滤的 XDP 程序骨架 | 同上，`BuildXdpCollectionSpec` |
 | Wire 接口与 `RawPacket` | `internal/adapter/capture/wire/base.go` |
-| 消费循环与 `HasNext` 语义 | `internal/adapter/capture/dump.go` |
+| 消费循环与 `HasNext` 语义 | `internal/adapter/capture/capture.go` |
 | 解密装饰器的 0..N 帧适配 | `internal/adapter/capture/wire/decrypt.go` |
 | 整体方案与 JIT 设计 | `docs/curated/kernel/xdp_bpf_design.md` |

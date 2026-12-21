@@ -1,5 +1,5 @@
-// h2_frame.go 实现 h2 帧层：9 字节帧头、按方向累计的帧读取、帧载荷剥壳与
-// SETTINGS/GOAWAY 等控制帧的字段解析。
+// h2_frame.go 实现 h2 帧层：9 字节帧头、按方向累计的帧读取、帧载荷剥壳、
+// SETTINGS/GOAWAY 等控制帧的字段解析，以及按对端 SETTINGS 调整该方向的解析上限。
 package detectors
 
 import (
@@ -159,6 +159,23 @@ func h2DirIndex(c2s bool) int {
 		return 0
 	}
 	return 1
+}
+
+// h2ApplySettingsLimit 按对端 SETTINGS 调整某方向的帧长度上限与 HPACK 动态表尺寸上限。
+// 语义：SETTINGS 由发送方声明「我能接收/解码的上限」，因此作用于反方向（本端接收该方向数据）。
+func (d *h2Dir) h2ApplySettingsLimit(last map[uint16]uint32) error {
+	if value, ok := last[h2SettingMaxFrameSize]; ok {
+		if value < h2MinMaxFrameSize || value > h2MaxMaxFrameSize {
+			return errors.Newf("http2 SETTINGS_MAX_FRAME_SIZE %d out of range", value)
+		}
+		d.maxFrameSize = value
+	}
+	if value, ok := last[h2SettingHeaderTableSize]; ok {
+		// 只放宽解码器允许的动态表尺寸，实际尺寸由对端在头块中下发的表尺寸更新指令决定
+		d.hpack.SetAllowedMaxDynamicTableSize(value)
+		d.hpackLimit = value
+	}
+	return nil
 }
 
 // fill 把 bufio 中已经到达的字节读入 pending，直到 pending 达到 need 长度或缓冲区取空。

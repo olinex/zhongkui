@@ -4,6 +4,8 @@
 
 ## Index
 
+- [func CutByTokenBudget\(text string, budget int\) \(head, tail string\)](<#CutByTokenBudget>)
+- [func EstimateTokens\(text string\) int](<#EstimateTokens>)
 - [func ParseExtraBody\(raw string\) \(map\[string\]any, error\)](<#ParseExtraBody>)
 - [func ParseJSONValue\(raw string\) \(any, error\)](<#ParseJSONValue>)
 - [func ProbeEmbeddingDimensions\(ctx context.Context, cfg ModelConfig\) \(int, error\)](<#ProbeEmbeddingDimensions>)
@@ -22,6 +24,7 @@
   - [func \(c \*ChatClient\) ModelName\(\) string](<#ChatClient.ModelName>)
   - [func \(c \*ChatClient\) RequestOptions\(thinking ThinkingMode\) \[\]model.Option](<#ChatClient.RequestOptions>)
   - [func \(c \*ChatClient\) Stream\(ctx context.Context, messages \[\]\*schema.Message, opts ...model.Option\) \(\*schema.StreamReader\[\*schema.Message\], error\)](<#ChatClient.Stream>)
+- [type ChatCompleter](<#ChatCompleter>)
 - [type ChunkUnitKind](<#ChunkUnitKind>)
   - [func DescribeChunk\(content string\) \[\]ChunkUnitKind](<#DescribeChunk>)
 - [type EmbedClient](<#EmbedClient>)
@@ -30,14 +33,49 @@
   - [func \(e \*EmbedClient\) EmbedStringsWithUsage\(ctx context.Context, texts \[\]string, opts ...embedding.Option\) \(\[\]\[\]float64, embedding.TokenUsage, error\)](<#EmbedClient.EmbedStringsWithUsage>)
   - [func \(e \*EmbedClient\) ModelName\(\) string](<#EmbedClient.ModelName>)
 - [type MarkdownChunker](<#MarkdownChunker>)
-  - [func NewMarkdownChunker\(size, overlap int\) \*MarkdownChunker](<#NewMarkdownChunker>)
+  - [func NewMarkdownChunker\(source Source, sizeTokens, overlapTokens, minSizeTokens int\) \*MarkdownChunker](<#NewMarkdownChunker>)
   - [func \(c \*MarkdownChunker\) Transform\(\_ context.Context, src \[\]\*schema.Document, \_ ...document.TransformerOption\) \(\[\]\*schema.Document, error\)](<#MarkdownChunker.Transform>)
 - [type ModelConfig](<#ModelConfig>)
 - [type ModelKind](<#ModelKind>)
   - [func ParseModelKind\(value ModelKind\) \(ModelKind, error\)](<#ParseModelKind>)
+- [type RecursiveChunker](<#RecursiveChunker>)
+  - [func NewRecursiveChunker\(source Source, sizeTokens, overlapTokens, minSizeTokens int\) \*RecursiveChunker](<#NewRecursiveChunker>)
+  - [func \(c \*RecursiveChunker\) Transform\(\_ context.Context, src \[\]\*schema.Document, \_ ...document.TransformerOption\) \(\[\]\*schema.Document, error\)](<#RecursiveChunker.Transform>)
+- [type SemanticChunker](<#SemanticChunker>)
+  - [func NewSemanticChunker\(source Source, chat ChatCompleter, opts SemanticOptions\) \*SemanticChunker](<#NewSemanticChunker>)
+  - [func \(c \*SemanticChunker\) Split\(ctx context.Context, doc \*schema.Document\) SemanticResult](<#SemanticChunker.Split>)
+- [type SemanticOptions](<#SemanticOptions>)
+- [type SemanticResult](<#SemanticResult>)
+- [type Source](<#Source>)
 - [type ThinkingMode](<#ThinkingMode>)
 - [type TimeoutRetryPolicy](<#TimeoutRetryPolicy>)
 
+
+<a name="CutByTokenBudget"></a>
+## func [CutByTokenBudget](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/tokenizer.go#L84>)
+
+```go
+func CutByTokenBudget(text string, budget int) (head, tail string)
+```
+
+CutByTokenBudget 按 rune 累积估算，把文本切成不超预算的前缀与剩余部分： 从头逐个 rune 累计，直到再加入下一个 rune 就会超过 budget 为止。head 满足 EstimateTokens\(head\) \<= budget，tail 为剩余文本，调用方据此继续兜底切分。
+
+budget \<= 0 时返回空 head 与全部文本；text 为空时两者均为空。切点落在 rune 边界， 绝不产生半个 UTF\-8 字符；文本非空且 budget \> 0 时 head 至少包含一个 rune， 避免调用方按预算循环切分时无法前进。
+
+<a name="EstimateTokens"></a>
+## func [EstimateTokens](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/tokenizer.go#L53>)
+
+```go
+func EstimateTokens(text string) int
+```
+
+EstimateTokens 估算文本占用的 token 数，用于切片预算、质量指标与回归基线的长度口径。 估算不需要外部分词器与运行期资源文件，对同一输入恒定，且取偏高水平：
+
+- CJK 字符（汉字、平假名、片假名、谚文、CJK 标点与全角形式）逐字 1 token；
+- ASCII 字符每 4 字符 1 token（ceil\(len/4\)）；
+- 其余字符（emoji、其他非 ASCII 符号）每 2 字符 1 token（ceil\(len/2\)）。
+
+同一类别的连续 rune 构成一个分段，每段单独向上取整后累加，保证估算不会低于真实分词 粒度；空串返回 0。纯函数，不依赖全局状态。
 
 <a name="ParseExtraBody"></a>
 ## func [ParseExtraBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/model.go#L122>)
@@ -220,8 +258,20 @@ func (c *ChatClient) Stream(ctx context.Context, messages []*schema.Message, opt
 
 Stream 以流式方式生成回复（底层请求 stream:true），调用时注入温度与 maxTokens。 调用方负责关闭返回的 reader。此处不对 context 施加整请求截止时间：一次长回答的流式 生成时长可远超模型超时，若以整请求超时约束会在读取正文阶段被中断（见 newChatHTTPClient 的说明）。整体时长由调用方 context（如 HTTP 请求生命周期）约束。
 
+<a name="ChatCompleter"></a>
+## type [ChatCompleter](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker_semantic.go#L28-L31>)
+
+ChatCompleter 是语义切片所需的最小对话接口：只含非流式 Generate，使 domain 侧的 port.ChatGenerator（同时含 Generate 与 Stream）可直接满足，避免本包反向依赖 domain 层。
+
+```go
+type ChatCompleter interface {
+    // Generate 非流式生成一次对话
+    Generate(ctx context.Context, messages []*schema.Message, opts ...model.Option) (*schema.Message, error)
+}
+```
+
 <a name="ChunkUnitKind"></a>
-## type [ChunkUnitKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L439>)
+## type [ChunkUnitKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L559>)
 
 ChunkUnitKind 是分块正文中识别出的结构单元类型（chunkUnitKind 枚举类的取值类型）。
 
@@ -247,7 +297,7 @@ const (
 ```
 
 <a name="DescribeChunk"></a>
-### func [DescribeChunk](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L482>)
+### func [DescribeChunk](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L602>)
 
 ```go
 func DescribeChunk(content string) []ChunkUnitKind
@@ -303,14 +353,15 @@ func (e *EmbedClient) ModelName() string
 ModelName 返回底层供应商模型名（如 text\-embedding\-3\-small），供状态展示使用。
 
 <a name="MarkdownChunker"></a>
-## type [MarkdownChunker](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L61-L64>)
+## type [MarkdownChunker](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L59-L68>)
 
-MarkdownChunker 是 Markdown 结构感知切片器，实现 eino document.Transformer 接口： 输入 Document.Content 为 markdown 原文，输出切片后的 chunk 文档，每个 chunk 的 MetaData 携带 chunkIndex、headingPath 并保留输入 MetaData。分块规则：
+MarkdownChunker 是 Markdown 结构感知切片器（structural 模式），实现 eino document.Transformer 接口：输入 Document.Content 为文档正文，输出切片后的 chunk 文档，每个 chunk 的 MetaData 携带 chunkIndex、headingPath 并保留输入 MetaData。分块规则：
 
-- 行级解析 ATX 标题（\#..\#\#\#\#\#\#，记录层级与标题路径）、围栏代码块（\`\`\`/\~\~\~ 成对， 未闭合视为延伸到文档末尾，绝不从中切开）、表格块（连续 | 行）、列表块、引用块与 普通段落；
-- 标题为硬边界：命中标题即结算当前块并更新标题路径，正文不含标题重复行（标题文本 只存在于 headingPath）；
-- 普通段落/列表/引用按 chunking.size 亲和目标长度合并；代码块/表格为原子单元， 即使整体超长也整体成一块，不硬切；
-- 仅当一块因达到 chunking.size 在段落中途被截断时，其下一块才按 chunking.overlap 字符复用该块尾部文本衔接（重叠至多取该块长度的一半）；命中标题、原子单元成块等 自然边界处不存在被切开的接缝，下一块不复用上一块文本。
+- 结构解释按来源画像开关：markdown / docx / pdf 解释 markdown 结构（行级解析 ATX 标题、 围栏代码块、表格块、列表块、引用块与普通段落），txt 与不解释的来源整篇按普通段落处理， \#、|、\> 与数字列表一律是普通文本，headingPath 恒为空；
+- 标题为硬边界：命中标题即结算当前块并更新标题路径，正文不含标题重复行（标题文本只存在于 headingPath）；
+- 长度预算一律按 EstimateTokens 的 token 估算：普通段落按句界拆分、列表与引用按行边界拆分， 拆分后按 chunking.sizeTokens 填满成块；代码块与表格为原子单元，即使整体超长也整体成一块；
+- 过短块在同标题路径内后向累积，整节仍不足 chunking.minSizeTokens 且存在上一块时并入上一块； 文档首个标题之前的前言（headingPath 为空）不足下限时并入后一块，沿用后一块的标题路径，不单独 产出碎片块（文档只有前言且不足下限时保留）；
+- 仅当一块因达到 chunking.sizeTokens 被切开时，其下一块才按 chunking.overlapTokens 复用该块 尾部整句衔接（累计不超过该块估算的一半）；标题边界、原子单元边界与文档末尾不复用。
 
 ```go
 type MarkdownChunker struct {
@@ -319,22 +370,22 @@ type MarkdownChunker struct {
 ```
 
 <a name="NewMarkdownChunker"></a>
-### func [NewMarkdownChunker](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L67>)
+### func [NewMarkdownChunker](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L72>)
 
 ```go
-func NewMarkdownChunker(size, overlap int) *MarkdownChunker
+func NewMarkdownChunker(source Source, sizeTokens, overlapTokens, minSizeTokens int) *MarkdownChunker
 ```
 
-NewMarkdownChunker 构造 MarkdownChunker。size \<= 0 时回退默认 800，overlap \< 0 时按 0 处理。
+NewMarkdownChunker 构造 MarkdownChunker：sizeTokens \<= 0 时回退 512，overlapTokens \< 0 时按 0 处理，minSizeTokens \< 0 时按 0 处理，minSizeTokens \> sizeTokens 时收敛为 sizeTokens。
 
 <a name="MarkdownChunker.Transform"></a>
-### func \(\*MarkdownChunker\) [Transform](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L78>)
+### func \(\*MarkdownChunker\) [Transform](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L94>)
 
 ```go
 func (c *MarkdownChunker) Transform(_ context.Context, src []*schema.Document, _ ...document.TransformerOption) ([]*schema.Document, error)
 ```
 
-Transform 对每个输入文档执行 markdown 结构感知切片，返回切片后的 chunk 文档列表。
+Transform 对每个输入文档执行结构感知切片，返回切片后的 chunk 文档列表。
 
 <a name="ModelConfig"></a>
 ## type [ModelConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/model.go#L81-L117>)
@@ -409,6 +460,128 @@ func ParseModelKind(value ModelKind) (ModelKind, error)
 ```
 
 ParseModelKind 解析并校验模型类型取值（忽略首尾空白；不区分大小写）：仅 chat / embedding 为合法取值，其余取值返回英文错误。类型清单与取值规范化只在本包声明，调用方不各自校验。
+
+<a name="RecursiveChunker"></a>
+## type [RecursiveChunker](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker_recursive.go#L54-L63>)
+
+RecursiveChunker 是多级分隔符递归降级切片器（recursive 模式），实现 eino document.Transformer 接口：输入 Document.Content 为文档正文，输出切片后的 chunk 文档，每个 chunk 的 MetaData 携带 chunkIndex、headingPath 并保留输入 MetaData。分块规则：
+
+- 结构解释按来源画像开关：markdown / docx / pdf 把围栏代码块与表格冻结为原子段落（整体成块， 不参与任何层级拆分），并识别 ATX 标题行更新标题路径；标题行保留在分块正文中（与 structural 模式不同），且不作为硬边界：标题行（含 PDF 的 \`\#\# Page N\` 页边界行）与后续正文一起累积成块， 块的 headingPath 取块内首个片段所属路径。txt 整篇按普通文本处理，\#、|、\> 一律是普通文本， headingPath 恒为空；
+- 其余文本按来源的分隔符层级递归降级（见 separators.go）：当前层级拆分后仍超 chunking.sizeTokens 的片段进入下一层级，所有层级都没有可用分隔符时按 token 预算在 rune 边界兜底切分；
+- 拆分无损：分隔符保留在前一片尾部（标题行与页边界两级按行首拆分，标记行归入后一片），分块 正文按序拼接即还原原文（接缝复用片段除外）；
+- 拆出的片段按预算自底向上合并成块（尽量填满 chunking.sizeTokens 且不超），尾部余量均衡与 过短块合并复用 settleBlocks / balanceTail / mergeBlock；
+- 仅当一块因达到上限被切开时，其下一块才复用该块尾部片段（累计不超过 chunking.overlapTokens 且不超过该块估算的一半）；原子单元边界不复用（标题行不构成边界，接缝复用可跨标题行）。
+
+```go
+type RecursiveChunker struct {
+    // contains filtered or unexported fields
+}
+```
+
+<a name="NewRecursiveChunker"></a>
+### func [NewRecursiveChunker](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker_recursive.go#L67>)
+
+```go
+func NewRecursiveChunker(source Source, sizeTokens, overlapTokens, minSizeTokens int) *RecursiveChunker
+```
+
+NewRecursiveChunker 构造 RecursiveChunker：sizeTokens \<= 0 时回退 512，overlapTokens \< 0 时 按 0 处理，minSizeTokens \< 0 时按 0 处理，minSizeTokens \> sizeTokens 时收敛为 sizeTokens。
+
+<a name="RecursiveChunker.Transform"></a>
+### func \(\*RecursiveChunker\) [Transform](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker_recursive.go#L89>)
+
+```go
+func (c *RecursiveChunker) Transform(_ context.Context, src []*schema.Document, _ ...document.TransformerOption) ([]*schema.Document, error)
+```
+
+Transform 对每个输入文档执行递归降级切片，返回切片后的 chunk 文档列表。
+
+<a name="SemanticChunker"></a>
+## type [SemanticChunker](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker_semantic.go#L60-L75>)
+
+SemanticChunker 是大模型辅助语义断点切片器（semantic 模式）：先按窗口预算把正文切成不切断 原子单元的窗口，再请求对话模型给出窗口内的 rune 断点，校验后把窗口切成候选片段，最后与回落 片段一起交给同一套 token 预算治理收口（超长按句界/预算拆分、尾部余量均衡、过短与相邻合并）。 模型不可用、超时、回复为空或断点全部非法时，该窗口回落递归切分；分块 MetaData 与 structural 模式一致（保留输入 MetaData，补 chunkIndex 与 headingPath）。
+
+```go
+type SemanticChunker struct {
+    // contains filtered or unexported fields
+}
+```
+
+<a name="NewSemanticChunker"></a>
+### func [NewSemanticChunker](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker_semantic.go#L80>)
+
+```go
+func NewSemanticChunker(source Source, chat ChatCompleter, opts SemanticOptions) *SemanticChunker
+```
+
+NewSemanticChunker 构造语义切片器：sizeTokens \<= 0 时回退 512，overlapTokens \< 0 时按 0， minSizeTokens \< 0 时按 0，minSizeTokens \> sizeTokens 时收敛为 sizeTokens，windowTokens 不大于 sizeTokens 时取 sizeTokens 的 semanticWindowFactor 倍；chat 可为 nil（此时整篇回落递归切分）。
+
+<a name="SemanticChunker.Split"></a>
+### func \(\*SemanticChunker\) [Split](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker_semantic.go#L118>)
+
+```go
+func (c *SemanticChunker) Split(ctx context.Context, doc *schema.Document) SemanticResult
+```
+
+Split 对单个文档执行语义切片，返回分块结果与本次回落递归切分的窗口数。模型调用失败不重试： 该窗口整体回落递归切分并计入 FallbackWindows；上下文已取消时立即停止请求与后续窗口，返回已 产出的分块。doc 为 nil 或正文为空白时返回空结果。
+
+<a name="SemanticOptions"></a>
+## type [SemanticOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker_semantic.go#L34-L45>)
+
+SemanticOptions 是 semantic 模式（大模型辅助语义断点切片）的构造参数。
+
+```go
+type SemanticOptions struct {
+    // SizeTokens 单块 token 上限，<=0 时回退 512
+    SizeTokens int
+    // OverlapTokens 接缝复用的 token 上限，<0 时按 0
+    OverlapTokens int
+    // MinSizeTokens 单块 token 下限，<0 时按 0，超过上限时收敛为上限
+    MinSizeTokens int
+    // WindowTokens 单次模型调用的窗口预算，<=SizeTokens 时取 SizeTokens 的 semanticWindowFactor 倍
+    WindowTokens int
+    // SystemPrompt 断点请求的 system 提示词，为空时使用内置默认提示词
+    SystemPrompt string
+}
+```
+
+<a name="SemanticResult"></a>
+## type [SemanticResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker_semantic.go#L48-L53>)
+
+SemanticResult 是一次语义切片的结果。
+
+```go
+type SemanticResult struct {
+    // Chunks 分块结果
+    Chunks []*schema.Document
+    // FallbackWindows 本次因模型不可用或输出非法而回落递归切分的窗口数，供上层日志与告警使用
+    FallbackWindows int
+}
+```
+
+<a name="Source"></a>
+## type [Source](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/separators.go#L12>)
+
+Source 是切片来源枚举，取值即落库的文档格式（\`knowledge\_documents.format\`）：来源决定切片 器是否解释 markdown 结构，以及 recursive 模式使用的多级分隔符层级清单（本文件单点声明）。
+
+```go
+type Source string
+```
+
+<a name="SourceMarkdown"></a>切片来源枚举取值。
+
+```go
+const (
+    // SourceMarkdown markdown 原文
+    SourceMarkdown Source = "markdown"
+    // SourceTxt 纯文本（控制字符与零宽字符已由清洗阶段处理）
+    SourceTxt Source = "txt"
+    // SourcePDF PDF 经 docconv 转换后的文本（markdown 形态）
+    SourcePDF Source = "pdf"
+    // SourceDOCX DOCX 经 docconv 转换后的文本（markdown 形态）
+    SourceDOCX Source = "docx"
+)
+```
 
 <a name="ThinkingMode"></a>
 ## type [ThinkingMode](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/thinking_enum.go#L9>)

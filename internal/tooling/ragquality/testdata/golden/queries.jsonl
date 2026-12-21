@@ -1,0 +1,9 @@
+{"id": "guide-bind-zh", "query": "如何把采集网卡绑定到交换机的镜像口", "docID": "guide.md", "anchors": ["采集网口必须与镜像口处于同一 VLAN"], "noise": []}
+{"id": "guide-table-zh", "query": "Modbus TCP 的默认端口和识别方式", "docID": "guide.md", "anchors": ["| Modbus TCP | 502 |"], "noise": []}
+{"id": "guide-code-en", "query": "how to start the collector with a pcap output file", "docID": "guide.md", "anchors": ["collector --iface eth1", "--pcap /var/lib/zki/capture.pcap"], "noise": []}
+{"id": "pdf-overview-zh", "query": "XG-2000 出厂默认管理地址和默认口令是什么", "docID": "report.pdf.md", "anchors": ["192.168.10.20", "默认管理口令为"], "noise": ["ACME XG-2000 用户手册", "Page 1 of 5"]}
+{"id": "pdf-reset-en", "query": "how do I restore the device to factory settings", "docID": "report.pdf.md", "anchors": ["restore the device to factory settings"], "noise": ["ACME CONFIDENTIAL DRAFT", "Page 3 of 5"]}
+{"id": "docx-table-en", "query": "which fields of the incident table are required", "docID": "manual.docx.md", "anchors": ["| 事件编号 | 字符串 | 是 |"], "noise": []}
+{"id": "docx-limit-zh", "query": "高等级事件的升级时限是多少", "docID": "manual.docx.md", "anchors": ["升级时限为十五分钟"], "noise": []}
+{"id": "txt-filter-zh", "query": "抓包过滤表达式为什么要写在引号里", "docID": "notes.txt", "anchors": ["过滤表达式需要写在引号内"], "noise": ["\u200b", "\u0000", "\u0007"]}
+{"id": "txt-zwsp-en", "query": "does the network adapter drop zero width characters", "docID": "notes.txt", "anchors": ["network adapter"], "noise": ["\u00a0"]}

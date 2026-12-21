@@ -21,11 +21,9 @@ import (
 	"zhongkuisec.com/zhongkui/internal/adapter/http/views"
 	ai "zhongkuisec.com/zhongkui/internal/domain/ai"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
-	interaction "zhongkuisec.com/zhongkui/internal/domain/ai/interaction"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/llmconfig"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/llminfra"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/llmaccess"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/memory"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/msgops"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/messaging"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
 	sessionstore "zhongkuisec.com/zhongkui/internal/domain/ai/session"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/turns"
@@ -51,7 +49,7 @@ func requireAiEnabled(c *gin.Context, deps views.Deps) *ai.Components {
 func getOwnedAgentSession(c *gin.Context, comps *ai.Components, sessionID uint, tenant string, userUnionID serializer.HexUUID) *modelsai.AgentSession {
 	session, err := comps.Sessions.GetSession(c, sessionID, tenant, userUnionID)
 	if err != nil {
-		if errors.Is(err, sessionstore.ErrSessionNotFound) {
+		if errors.Is(err, contract.ErrSessionNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return nil
 		}
@@ -329,7 +327,7 @@ type AgentStatusOut struct {
 // 会话有效档位绑定模型的上下文容量，有效档位为会话记录的 TargetModel，为空时回落 agent.defaultSlot；
 // 交互状态五项（state/substate/locked/userTurns/maxUserTurns）由调用方按 interactionSnapshot 取快照填入，
 // 与守卫判定同口径。
-func newAgentSessionItemOut(s *modelsai.AgentSession, snap *llmconfig.Snapshot, contextTokens int, interaction interaction.InteractionSnapshot) AgentSessionItemOut {
+func newAgentSessionItemOut(s *modelsai.AgentSession, snap *llmaccess.Snapshot, contextTokens int, state sessionstore.InteractionSnapshot) AgentSessionItemOut {
 	slot := s.TargetModel
 	if slot == "" {
 		slot = snap.DefaultSlot()
@@ -344,11 +342,11 @@ func newAgentSessionItemOut(s *modelsai.AgentSession, snap *llmconfig.Snapshot, 
 		Summary:             string(s.Summary.Value()),
 		ContextTokens:       contextTokens,
 		ContextLimit:        snap.SlotContextLimit(slot),
-		InteractionState:    interaction.State,
-		InteractionSubstate: interaction.Substate,
-		Locked:              interaction.Locked,
-		UserTurns:           interaction.UserTurns,
-		MaxUserTurns:        interaction.MaxUserTurns,
+		InteractionState:    state.State,
+		InteractionSubstate: state.Substate,
+		Locked:              state.Locked,
+		UserTurns:           state.UserTurns,
+		MaxUserTurns:        state.MaxUserTurns,
 		CreatedAt:           s.CreatedAt,
 		UpdatedAt:           s.UpdatedAt,
 	}
@@ -393,12 +391,12 @@ func agentMessageText(m *modelsai.AgentMessage) string {
 		}
 		switch kind {
 		case llm.APIModeResponses:
-			if msg, err := msgops.DecodeForModel[*schema.AgenticMessage](payload, kind); err == nil {
-				return msgops.Text(msg)
+			if msg, err := messaging.DecodeForModel[*schema.AgenticMessage](payload, kind); err == nil {
+				return messaging.Text(msg)
 			}
 		default:
-			if msg, err := msgops.DecodeForModel[*schema.Message](payload, kind); err == nil {
-				return msgops.Text(msg)
+			if msg, err := messaging.DecodeForModel[*schema.Message](payload, kind); err == nil {
+				return messaging.Text(msg)
 			}
 		}
 	}
@@ -671,7 +669,7 @@ func AgentSessionCompact(c *gin.Context, deps views.Deps) {
 	}
 	// 压缩守卫：仅 `暂停` / `已锁定` 允许，`运行中` / `等待中` 以 409 + 1306 拒绝（口径与回滚一致）。
 	// 须在绑定请求体与读库之前生效，绝不产生半截压缩。
-	if rejectGuardError(c, interaction.CanCompact(agentInteractionFacts(c, comps, session))) {
+	if rejectGuardError(c, sessionstore.CanCompact(agentInteractionFacts(c, comps, session))) {
 		return
 	}
 	var in AgentSessionCompactIn
@@ -684,7 +682,7 @@ func AgentSessionCompact(c *gin.Context, deps views.Deps) {
 	if in.AssistantMessageID > 0 {
 		seq, err := comps.Sessions.AssistantSeqAtMessage(c, session.ID, tenant, userUnionID, in.AssistantMessageID)
 		if err != nil {
-			if errors.Is(err, sessionstore.ErrMessageNotFound) {
+			if errors.Is(err, contract.ErrMessageNotFound) {
 				response.ErrDefaultPageNotFound.AbortWithGinH(c)
 				return
 			}
@@ -820,7 +818,7 @@ func AgentMessageListGet(c *gin.Context, deps views.Deps) {
 // 供前端「回退 / 删除到某一轮对话」使用：按 UserMessageIndex（仅计用户消息）定位该轮提问，删除其
 // 自身及之后的全部消息（含助手回复）。会话不存在 / 归属不符返回 404；目标用户消息不存在（序号越界）
 // 同样返回 404，避免泄露会话内容细节。
-// 状态守卫（口径来源见 interaction.CanRollback）：回滚是一次「改动有效轮次」的既成事实操作，`暂停` / `已锁定` /
+// 状态守卫（口径来源见 sessionstore.CanRollback）：回滚是一次「改动有效轮次」的既成事实操作，`暂停` / `已锁定` /
 // `等待中` 均允许发起——等待中回滚会直接放弃当前待输入回合（store 在同一事务内把该会话的 pending 现场
 // 置为已消费）；只有 `运行中` 无稳定截断对象，一律以 409 + 业务码 1306 拒绝（守卫在绑定请求体与调用 store
 // 之前生效，绝不产生半截截断）。
@@ -850,7 +848,7 @@ func AgentMessageTruncate(c *gin.Context, deps views.Deps) {
 	}
 	// 回滚守卫：仅 `运行中` 以 409 + 1306 拒绝；`暂停` / `已锁定` / `等待中` 均放行（守卫在绑定请求体
 	// 与调用 store 之前生效）。
-	if rejectGuardError(c, interaction.CanRollback(agentInteractionFacts(c, comps, session))) {
+	if rejectGuardError(c, sessionstore.CanRollback(agentInteractionFacts(c, comps, session))) {
 		return
 	}
 	var in AgentMessageTruncateIn
@@ -859,7 +857,7 @@ func AgentMessageTruncate(c *gin.Context, deps views.Deps) {
 		return
 	}
 	if err := comps.Sessions.TruncateMessagesFromUserMessage(c, uint(id), userUnionID, in.UserMessageIndex); err != nil {
-		if errors.Is(err, sessionstore.ErrMessageNotFound) {
+		if errors.Is(err, contract.ErrMessageNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
 		}
@@ -907,7 +905,7 @@ func AgentSessionBranch(c *gin.Context, deps views.Deps) {
 	}
 	branched, err := comps.Sessions.BranchSessionFromUserMessage(c, uint(id), userUnionID, in.UserMessageIndex, in.Title)
 	if err != nil {
-		if errors.Is(err, sessionstore.ErrMessageNotFound) {
+		if errors.Is(err, contract.ErrMessageNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
 		}
@@ -957,7 +955,7 @@ func AgentStatusGet(c *gin.Context, deps views.Deps) {
 			_, err := rt.Chat(slot)
 			item.Available = err == nil
 		}
-		// 该档位的上下文 token 容量：以 agentkit 运行时的有效档位容量为准，装配缺失时回落配置快照。
+		// 该档位的上下文 token 容量：以 agent 运行时的有效档位容量为准，装配缺失时回落配置快照。
 		item.ContextTokenLimit = snap.SlotContextLimit(slot)
 		if comps.Agent != nil && slot != models.SlotEmbedding {
 			item.ContextTokenLimit = comps.Agent.ContextLimit(slot)
@@ -976,16 +974,16 @@ func AgentStatusGet(c *gin.Context, deps views.Deps) {
 	}
 	out.EmbeddingDimensions = snap.EmbeddingDimensions()
 	out.ParamOverrideCount = snap.ParamOverrideCount()
-	out.CompactThresholdRatio = snap.Params().Float("session.compactThresholdRatio")
-	out.MaxUserTurns = snap.Params().Int("session.maxUserTurns")
+	out.CompactThresholdRatio = snap.Params().Get().Session.CompactThresholdRatio
+	out.MaxUserTurns = snap.Params().Get().Session.MaxUserTurns
 	if out.Enabled {
 		db := deps.Core.Database(c)
 		// 维度自检覆盖两列受治理的向量列：knowledge_chunks.embedding 与 agent_memories.embedding；
 		// 任一列可读且与绑定模型维度不一致即报出 dimensionMismatch（读不出时交由迁移建列）。
-		if n, found, err := llminfra.ChunkEmbeddingDimension(c, db); err == nil && found && n != out.EmbeddingDimensions {
+		if n, found, err := llmaccess.ChunkEmbeddingDimension(c, db); err == nil && found && n != out.EmbeddingDimensions {
 			out.DimensionMismatch = true
 			out.DimensionDetail = fmt.Sprintf("embedding dimension mismatch: knowledge_chunks.embedding column is %d, bound model is %d", n, out.EmbeddingDimensions)
-		} else if n, found, err := llminfra.MemoryEmbeddingDimension(c, db); err == nil && found && n != out.EmbeddingDimensions {
+		} else if n, found, err := llmaccess.MemoryEmbeddingDimension(c, db); err == nil && found && n != out.EmbeddingDimensions {
 			out.DimensionMismatch = true
 			out.DimensionDetail = fmt.Sprintf("embedding dimension mismatch: agent_memories.embedding column is %d, bound model is %d", n, out.EmbeddingDimensions)
 		}
@@ -1011,7 +1009,7 @@ func AgentStatusGet(c *gin.Context, deps views.Deps) {
 
 // newAgentLiveRunOut 把 turns.Manager.State 映射为视图层输出项；交互状态五项由调用方按
 // interactionSnapshot 取快照填入（与会话出参同口径）。
-func newAgentLiveRunOut(st turns.State, snapshot interaction.InteractionSnapshot) *AgentLiveRunOut {
+func newAgentLiveRunOut(st turns.State, snapshot sessionstore.InteractionSnapshot) *AgentLiveRunOut {
 	return &AgentLiveRunOut{
 		RunID:               st.RunID,
 		Running:             st.Running,

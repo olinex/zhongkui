@@ -1,3 +1,4 @@
+// 本文件声明跨 checkpoint 往返的类型化中断与恢复负载：审批请求、问卷请求与工具续跑结果。
 package contract
 
 // ApprovalRequest 是后端审批中间件和 api_invoke 客户端工具

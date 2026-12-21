@@ -54,6 +54,11 @@ type AgentSkill struct {
 	FixedFields datatypes.JSON `gorm:"type:JSONB;not null;default:'{}'"`
 }
 
+// TableName 返回 AgentSkill 对应的数据库表名。
+func (m *AgentSkill) TableName() string {
+	return "agent_skills"
+}
+
 // SkillInputField 表示技能的一个输入字段的结构化描述：由用户填写，是报告计划渲染输入表单的
 // JSON 协议载体（技能行 input_fields 列的 JSON 形状）。
 type SkillInputField struct {

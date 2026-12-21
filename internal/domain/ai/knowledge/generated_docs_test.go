@@ -1,11 +1,9 @@
 package knowledge
 
 import (
-	// 标准库
 	"context"
 	"testing"
 
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/docconv"
 )
 

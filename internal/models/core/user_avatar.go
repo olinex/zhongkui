@@ -22,3 +22,8 @@ type UserAvatar struct {
 	// UpdatedAt 是头像最后更新时间，作为前端判断是否需要重新拉取头像字节的版本标识
 	UpdatedAt time.Time `gorm:"type:TIMESTAMPTZ;not null"`
 }
+
+// TableName 返回 UserAvatar 对应的数据库表名。
+func (m *UserAvatar) TableName() string {
+	return "user_avatars"
+}

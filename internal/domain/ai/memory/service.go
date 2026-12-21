@@ -1,20 +1,20 @@
-// 本文件实现长期记忆（agent_memories）的存储与检索：按「租户 + Agent 类型 + 会话」归属与
-// 隔离（记忆只在其来源会话内可见），写入时做「规范化正文带密钥 HMAC-SHA256 精确去重 + pgvector
-// 余弦相似度语义合并」并同步向量列与全文检索列，检索时做「向量路 + 关键词路」混合召回、RRF
-// 融合、按参数阈值内容去重后取 topK，命中异步回写使用统计。记忆正文经 crypto 序列化器加密存储
-// （列类型 BYTEA）。检索结果的去重复用知识库同包的文本 n-gram Jaccard 逻辑（与写入的余弦去重
-// 是两回事，勿混用）。
+// 本文件是记忆服务的门面 Service 及其全部方法：长期记忆的检索、读写与状态管理逐一转交 Store 执行，
+// 折叠消息的摘要、主题与压缩（含逐块回调增量的流式版本）由 flash 档位模型在此完成，被折叠消息的
+// 记忆抽取同样在此发起。此处也声明 memory_write 工具所需的写入器工厂 Writer，以及记忆服务依赖的
+// 会话窄接口 Sessions（读待折叠消息、读上下文用量、写回摘要游标），使记忆层不反向依赖会话持久化实现。
 
 package memory
 
 import (
-	// 标准库
 	"context"
+	"strings"
 
-	// 项目内部
+	"github.com/cloudwego/eino/components/model"
+	"github.com/cloudwego/eino/schema"
+
 	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/port"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/llmaccess"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/tools"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/ai"
@@ -31,7 +31,7 @@ type Service struct {
 	store *Store
 	// sessions 会话读写（摘要压缩用），由装配层注入
 	sessions Sessions
-	resolver port.ChatResolver // 可空：Summarize/抽取时缺失即返回英文错误
+	resolver llmaccess.ChatResolver // 可空：Summarize/抽取时缺失即返回英文错误
 	// params 行为参数解析器（滚动摘要、记忆抽取与记忆开关等）。
 	params *config.Params
 	logger *logging.Logger // 可空：为 nil 时跳过告警日志
@@ -40,7 +40,7 @@ type Service struct {
 // NewService 构造 Service 服务：store/sessions/params 为空时返回英文错误，resolver 与 logger
 // 允许为 nil（resolver 缺失在调用 Summarize/抽取时才报错）。会话能力由装配层注入，记忆层不
 // 自行构造会话存储。
-func NewService(store *Store, sessions Sessions, resolver port.ChatResolver, params *config.Params, logger *logging.Logger) (*Service, error) {
+func NewService(store *Store, sessions Sessions, resolver llmaccess.ChatResolver, params *config.Params, logger *logging.Logger) (*Service, error) {
 	if store == nil {
 		return nil, errors.New("memory: nil store")
 	}
@@ -106,4 +106,230 @@ func (s *Service) Writer() tools.MemoryWriter {
 // NewWriter 构造长期记忆写入器（供 memory_write 工具使用）。
 func NewWriter(store *Store) tools.MemoryWriter {
 	return memoryStoreWriter{store: store}
+}
+
+// Sessions 是记忆服务所需的会话读写能力：摘要压缩时读取待折叠消息、读取上下文用量并写回
+// 摘要游标。由 *session.Store 实现，生产装配在根包传入；声明为窄接口使记忆层不反向依赖
+// 会话持久化实现。
+type Sessions interface {
+	// ListMessagesAfter 读取会话内序号大于 afterSeq 的消息
+	ListMessagesAfter(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID, afterSeq uint) ([]*ai.AgentMessage, error)
+	// ContextTokens 读取会话上下文已测得的 token 总量
+	ContextTokens(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID) (int, error)
+	// UpdateSummaryAndCheckpoint 写回滚动摘要并推进摘要游标
+	UpdateSummaryAndCheckpoint(ctx context.Context, session *ai.AgentSession, summary string, uptoSeq uint, reason string, metrics contract.CompactionMetrics) error
+}
+
+// extract 从被摘要的消息中抽取长期记忆并落库：用 flash 档位生成结果、容错解析 JSON，逐条经
+// Store.Write 落库（归属取自会话）。返回成功条数与非致命告警；任何失败都不返回错误，
+// 以告警形式由 Compact 汇总，从而绝不影响摘要结果。
+func (m *Service) extract(ctx context.Context, session *ai.AgentSession, msgs []*ai.AgentMessage) (int, []string) {
+	chat, err := m.resolveFlashChat()
+	if err != nil {
+		return 0, []string{"memory: extraction skipped: " + err.Error()}
+	}
+	userMessage, err := buildMessageTranscript(ctx, msgs, m.params.Get().Memory.EvictedMessageByteLimit)
+	if err != nil {
+		return 0, []string{"memory: build extraction prompt failed: " + err.Error()}
+	}
+	messages := []*schema.Message{
+		schema.SystemMessage(string(m.params.Get().Memory.ExtractSystemPrompt)),
+		userMessage,
+	}
+	resp, err := chat.Generate(ctx, messages)
+	if err != nil {
+		return 0, []string{"memory: extraction model call failed: " + err.Error()}
+	}
+	if resp == nil {
+		return 0, []string{"memory: extraction model returned no response"}
+	}
+	items, err := ParseExtractedMemories(resp.Content, m.params.Get().Memory.ExtractMaxItems)
+	if err != nil {
+		return 0, []string{"memory: cannot parse the extraction response: " + err.Error()}
+	}
+	agentKind, err := models.ParseAgentKind(session.AgentKind)
+	if err != nil {
+		return 0, []string{"memory: extraction skipped: " + err.Error()}
+	}
+	count := 0
+	var warnings []string
+	for _, item := range items {
+		content := strings.TrimSpace(item.Content)
+		if content == "" {
+			continue
+		}
+		// Kind 缺失按 fact 兜底（models.ParseMemoryKind），非法取值跳过该条并记 warning。
+		kind, kerr := models.ParseMemoryKind(item.Kind)
+		if kerr != nil {
+			warnings = append(warnings, "memory: extraction skipped an item with an invalid kind: "+string(item.Kind))
+			continue
+		}
+		if _, werr := m.store.Write(ctx, tools.MemoryWriteInput{
+			TenantName:  session.TenantName,
+			UserUnionID: session.UserUnionID,
+			AgentKind:   agentKind,
+			SessionID:   session.ID,
+			Kind:        kind,
+			Title:       strings.TrimSpace(item.Title),
+			Content:     content,
+		}); werr != nil {
+			warnings = append(warnings, "memory: extraction write failed: "+werr.Error())
+			continue
+		}
+		count++
+	}
+	return count, warnings
+}
+
+// resolveFlashChat 经 resolver 解析 flash 档位的对话客户端；resolver 为 nil、档位未绑定或解析
+// 失败均返回英文错误（滚动摘要与记忆抽取共用低档位，绝不静默切换到其他档位）。
+func (m *Service) resolveFlashChat() (model.BaseChatModel, error) {
+	return llmaccess.FlashChat(m.resolver)
+}
+
+// SummarizeStream 与 Summarize 语义一致，但经 onDelta 逐块回调摘要生成的增量文本：
+// onDelta 非空时用 flash 档位 Stream 逐块读取并回调（回调返回错误即中止并透传）；
+// 为空时退回一次性 Generate。返回（新摘要, 新游标, 本次摘要模型调用的 token 用量, 错误）；
+// 用量取自响应元信息，供应商未返回时该值为 nil（调用方据此跳过任何依赖用量的估算）。
+func (m *Service) SummarizeStream(ctx context.Context, session *ai.AgentSession, evicted []*ai.AgentMessage, onDelta func(string) error) (string, uint, *schema.TokenUsage, error) {
+	if session == nil {
+		return "", 0, nil, errors.New("memory: nil session")
+	}
+	if len(evicted) == 0 {
+		return string(session.Summary.Value()), session.SummaryUptoSeq, nil, nil
+	}
+	chat, err := m.resolveFlashChat()
+	if err != nil {
+		return "", 0, nil, errors.WithStack(err)
+	}
+	settings := m.params.Get()
+	userMessage, err := buildSummaryPrompt(ctx, string(session.Summary.Value()), evicted, settings.Memory.EvictedMessageByteLimit)
+	if err != nil {
+		return "", 0, nil, errors.WithStack(err)
+	}
+	messages := []*schema.Message{
+		schema.SystemMessage(string(settings.Memory.SummarySystemPrompt)),
+		userMessage,
+	}
+	var content string
+	var usage *schema.TokenUsage
+	if onDelta == nil {
+		resp, gerr := chat.Generate(ctx, messages)
+		if gerr != nil {
+			return "", 0, nil, errors.WithStack(gerr)
+		}
+		if resp != nil {
+			content = resp.Content
+			usage = responseUsage(resp)
+		}
+	} else {
+		streamed, streamUsage, _, serr := llmaccess.StreamChat(ctx, chat, messages, onDelta)
+		if serr != nil {
+			return "", 0, nil, errors.WithStack(serr)
+		}
+		content, usage = streamed, streamUsage
+	}
+	if strings.TrimSpace(content) == "" {
+		return "", 0, nil, errors.New("memory: summary model returned an empty response")
+	}
+	summary := contract.TruncateBytes(strings.TrimSpace(content), settings.Session.MaxContextBytes)
+	return summary, uint(evicted[len(evicted)-1].Seq), usage, nil
+}
+
+// Summarize 用 flash 档位把「既有摘要 + 被挤出消息」重写为新的滚动摘要：返回新摘要与被挤出
+// 消息的最后一条会话内 seq（即新的 summary_upto_seq）。evicted 为空时原样返回既有摘要与游标。
+// resolver 为 nil、档位未绑定或解析失败、模型返回空内容时均返回英文错误（由调用方降级为不推进
+// 游标）。摘要自身按 session.maxContextBytes 截断，避免摘要膨胀。
+func (m *Service) Summarize(ctx context.Context, session *ai.AgentSession, evicted []*ai.AgentMessage) (string, uint, error) {
+	summary, upto, _, err := m.SummarizeStream(ctx, session, evicted, nil)
+	return summary, upto, errors.WithStack(err)
+}
+
+// GenerateTopic 用 flash 档位据首个用户问题生成会话短主题，结果按 SessionTopicByteLimit 截断。
+// query 为空时返回空串；resolver 缺失、档位未绑定或解析失败、模型调用失败、空响应一律告警并回退
+// SessionTopicFallback，绝不返回错误，以免阻断会话创建。
+func (m *Service) GenerateTopic(ctx context.Context, query string) string {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return ""
+	}
+	fallback := SessionTopicFallback(query)
+	chat, err := m.resolveFlashChat()
+	if err != nil {
+		m.warnf(ctx, "memory: session topic generation skipped, using the query as the topic: %v", err)
+		return fallback
+	}
+	messages := []*schema.Message{
+		schema.SystemMessage(string(m.params.Get().Session.TopicSystemPrompt)),
+		schema.UserMessage(query),
+	}
+	resp, err := chat.Generate(ctx, messages)
+	if err != nil {
+		m.warnf(ctx, "memory: session topic generation failed, using the query as the topic: %v", err)
+		return fallback
+	}
+	if resp == nil || strings.TrimSpace(resp.Content) == "" {
+		m.warnf(ctx, "memory: session topic model returned an empty response, using the query as the topic")
+		return fallback
+	}
+	return contract.TruncateBytes(strings.TrimSpace(resp.Content), SessionTopicByteLimit)
+}
+
+// CompactStream 折叠给定 evicted（seq 升序、均 > 当前游标）进滚动摘要并落库，再按 memory.enabled
+// 抽取长期记忆；onDelta 经 SummarizeStream 逐块回调摘要增量。语义与 Compact 等价，区别是折叠集合
+// 由调用方给定且摘要可流式产出。reason 为本次推进的原因（rolling / auto / manual），metrics 为该次
+// 推进的真实度量（压缩前占用与折叠条数），二者随摘要落库一并写入压缩检查点——reason 供回滚恢复更早
+// 的上下文起点、并供读取侧判定是否回显，metrics 供刷新后回显历史压缩记录。
+func (m *Service) CompactStream(ctx context.Context, session *ai.AgentSession, evicted []*ai.AgentMessage, reason string, metrics contract.CompactionMetrics, onDelta func(string) error) (*contract.CompactResult, error) {
+	if session == nil {
+		return nil, errors.New("memory: nil session")
+	}
+	result := &contract.CompactResult{Summary: string(session.Summary.Value())}
+	if len(evicted) == 0 {
+		return result, nil
+	}
+	summary, upto, usage, err := m.SummarizeStream(ctx, session, evicted, onDelta)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	// 压缩后占用的即时估算：优先取摘要模型用量算出的估值，用量缺失或该估值不合理时回落为按字节折算
+	// 的估值（见 EstimatedCompactedTokens），使压缩完成即刻总有可展示的占用值。该估值随检查点一并落库，
+	// 故刷新 / 重进会话后仍可回显前后对比；后续生成由供应商测得的真实 prompt tokens 到达后即被覆盖。
+	metrics.TokensAfter = EstimatedCompactedTokens(metrics.TokensBefore, usage, evicted, summary, m.params.Get().Memory.EvictedMessageByteLimit)
+	if err := m.sessions.UpdateSummaryAndCheckpoint(ctx, session, summary, upto, reason, metrics); err != nil {
+		return nil, errors.WithStack(err)
+	}
+	session.Summary = serializer.NewCrypto([]byte(summary))
+	session.SummaryUptoSeq = upto
+	result.Summary = summary
+	result.TokensAfter = metrics.TokensAfter
+	if !m.params.Get().Memory.Enabled {
+		result.Warnings = append(result.Warnings, "memory: long-term memory is disabled, extraction skipped")
+		return result, nil
+	}
+	extracted, warnings := m.extract(ctx, session, evicted)
+	result.Extracted = extracted
+	result.Warnings = append(result.Warnings, warnings...)
+	return result, nil
+}
+
+// Compact 压缩一个会话：先把 summary_upto_seq 之后的全部消息折叠进滚动摘要并落库，再
+// 用 flash 从中抽取不超过 memory.extractMaxItems 条长期记忆写入记忆库。摘要失败（flash 不可用
+// 或模型空响应）返回 (nil, err)；长期记忆抽取或落库失败只追加进 Warnings、不影响摘要结果，函数
+// 仍返回 (result, nil)。memory.enabled=false 时仍刷新摘要，但跳过长期记忆抽取（Extracted=0）。
+func (m *Service) Compact(ctx context.Context, session *ai.AgentSession) (*contract.CompactResult, error) {
+	if session == nil {
+		return nil, errors.New("memory: nil session")
+	}
+	msgs, err := m.sessions.ListMessagesAfter(ctx, session.ID, session.TenantName, session.UserUnionID, session.SummaryUptoSeq)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	// 度量口径见 ContextTokens（末次真实测量；会话尚无任何测量时为 0，表示「尚无测量」而非
+	// 「占用为 0」）：与是否展示无关，三种推进原因均落值，读取侧再按 reason 决定是否回显。
+	contextTokens, err := m.sessions.ContextTokens(ctx, session.ID, session.TenantName, session.UserUnionID)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	return m.CompactStream(ctx, session, msgs, "manual", contract.CompactionMetrics{TokensBefore: contextTokens, FoldedCount: len(msgs)}, nil)
 }

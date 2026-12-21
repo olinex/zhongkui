@@ -34,6 +34,11 @@ type HttpApiMetaHead struct {
 	LastHitTime time.Time `gorm:"type:timestamptz"`
 }
 
+// TableName 返回 HttpApiMetaHead 对应的数据库表名（PostgreSQL head 快照）。
+func (m *HttpApiMetaHead) TableName() string {
+	return "http_api_meta_head"
+}
+
 // HttpApiNodeHead 是 API 树节点在 PostgreSQL 中的 head 快照记录。
 // head 只保存最新一份完整树，是停机恢复时重建 API 树的唯一权威来源。
 // Variants 以 BYTEA 保存变体位图的原始字节（可能包含 0x00，不能用 TEXT）；
@@ -88,6 +93,11 @@ type HttpApiNodeHead struct {
 	ChildsConcentrationSquareSum string `gorm:"type:text"`
 }
 
+// TableName 返回 HttpApiNodeHead 对应的数据库表名（PostgreSQL head 快照）。
+func (m *HttpApiNodeHead) TableName() string {
+	return "http_api_nodes_head"
+}
+
 // HttpApiMetaHeadStaging 是 HttpApiMetaHead 的写入缓冲区，结构与 head 完全一致。
 // 学习流程先清空本表并写入完整快照，再与 head 交换表名，读者永远看不到写了一半的快照。
 // 该类型用于 migrate check 的结构声明，运行期写入复用 HttpApiMetaHead 记录。
@@ -95,9 +105,19 @@ type HttpApiMetaHeadStaging struct {
 	HttpApiMetaHead
 }
 
+// TableName 返回 HttpApiMetaHeadStaging 对应的数据库表名（head 写入缓冲区）。
+func (m *HttpApiMetaHeadStaging) TableName() string {
+	return "http_api_meta_head_staging"
+}
+
 // HttpApiNodeHeadStaging 是 HttpApiNodeHead 的写入缓冲区，结构与 head 完全一致。
 // 学习流程先清空本表并写入完整树，再与 head 交换表名，读者永远看不到写了一半的树。
 // 该类型用于 migrate check 的结构声明，运行期写入复用 HttpApiNodeHead 记录。
 type HttpApiNodeHeadStaging struct {
 	HttpApiNodeHead
+}
+
+// TableName 返回 HttpApiNodeHeadStaging 对应的数据库表名（head 写入缓冲区）。
+func (m *HttpApiNodeHeadStaging) TableName() string {
+	return "http_api_nodes_head_staging"
 }

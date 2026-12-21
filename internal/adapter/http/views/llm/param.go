@@ -176,7 +176,8 @@ func LlmParamSet(c *gin.Context, deps views.Deps) {
 }
 
 // validateParamRelations 在读库当前值上叠加本次更新（空值按该键的 default_value 展开），
-// 再校验跨键参数关系；非法组合在写入前被拒绝，不会出现「保存成功但下次启动失败」。
+// 再对合并后的全量参数执行一次解码校验（类型、封闭取值、必填与跨键关系）；非法组合在写入前
+// 被拒绝，不会出现「保存成功但下次启动失败」。
 func validateParamRelations(db *gorm.DB, updates []paramUpdate) error {
 	var rows []aimodel.AgentParam
 	if err := db.Find(&rows).Error; err != nil {
@@ -199,7 +200,10 @@ func validateParamRelations(db *gorm.DB, updates []paramUpdate) error {
 		}
 		values[update.key] = update.value
 	}
-	return config.ValidateRelations(values)
+	if _, err := config.DecodeSettings(values); err != nil {
+		return err
+	}
+	return nil
 }
 
 // LlmParamReset 处理恢复 Agent 参数出厂值的请求。

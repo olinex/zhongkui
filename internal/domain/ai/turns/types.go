@@ -1,6 +1,6 @@
 // Package turns 为每个 AI 会话驱动一个 ADK TurnLoop：把用户查询和
 // 交互操作转换为 ChatItem，持久化原生消息与交互，并缓冲实时
-// 领域事件流（assistant.Event）以支持订阅与断线重连。
+// 领域事件流（Event）以支持订阅与断线重连。
 package turns
 
 import (
@@ -10,24 +10,18 @@ import (
 	"github.com/cloudwego/eino/components/retriever"
 	"github.com/cloudwego/eino/schema"
 
-	"zhongkuisec.com/zhongkui/internal/domain/ai/agentkit"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/assistant"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/agent"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/session"
 	"zhongkuisec.com/zhongkui/internal/models"
+	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
-
-// StreamItem 是轮次缓冲中的一条输出：领域事件。
-type StreamItem struct {
-	// Event 是领域事件。
-	Event *assistant.Event
-}
 
 // StreamResult 是对一个 agent 事件流的投影结果（实时投影与历史重建共用）。
 type StreamResult[M adk.MessageType] struct {
@@ -70,7 +64,7 @@ func init() {
 type Deps struct {
 	// Agents 返回当前的 ADK 运行时；以函数形式提供，便于热重载时替换运行时
 	// 而无需重建管理器。
-	Agents func() *agentkit.Runtime
+	Agents func() *agent.Executor
 	// Sessions 是会话存储（必填）。
 	Sessions *session.Store
 	// Retriever 是注入知识工具的知识检索器。
@@ -80,7 +74,7 @@ type Deps struct {
 	// Logger 是日志器（可选）。
 	Logger *logging.Logger
 	// Memory 是长期记忆/压缩服务（可选）。
-	Memory agentkit.MemoryService
+	Memory agent.MemoryService
 	// Checkpoints 是 eino 检查点存储（可选；回退使用
 	// 运行时存储）。
 	Checkpoints adk.CheckPointStore
@@ -118,7 +112,7 @@ type ChatInput struct {
 	// Automation 是无人值守运行上下文，仅周期报告等后台任务使用（审核自动通过、
 	// api_invoke 服务端回调、ask_user 降级提示）。携带不可序列化的回调，不持久化，
 	// 也不会写入 ChatItem / checkpoint。
-	Automation *agentkit.Automation
+	Automation *agent.Automation
 }
 
 // ActionInput 通过审批 / 问卷操作恢复一个挂起的运行。
@@ -155,9 +149,9 @@ type Stream struct {
 	SessionID uint
 	// Replay 是已缓冲的条目；对 Chat/Action 是整个轮次缓冲区，对 RenderAssistant 是
 	// 持久历史加上当前轮次快照。
-	Replay []StreamItem
+	Replay []*Event
 	// Events 接收快照之后写入的条目。
-	Events <-chan StreamItem
+	Events <-chan *Event
 	// Close 解除订阅。
 	Close func()
 	// Resume 仅在 Events 返回时非 nil：描述本次断线续播的起点或失效原因。
@@ -233,6 +227,28 @@ type TurnAction struct {
 	Kind string
 	// Targets 把根中断 ID 映射到交给工具的恢复数据。
 	Targets map[string]contract.ToolResumeResult
+}
+
+// newChatItem 把请求与已解析的会话事实整理为推入循环的元素。
+func newChatItem(in ChatInput, sess *modelsai.AgentSession, slot models.Slot) (ChatItem, error) {
+	businessJSON, err := json.Marshal(in.BusinessData)
+	if err != nil {
+		return ChatItem{}, errors.WithStack(err)
+	}
+	return ChatItem{
+		Query:            in.Query,
+		UserUnionID:      sess.UserUnionID,
+		TenantName:       sess.TenantName,
+		DocIDs:           append([]uint(nil), in.DocIDs...),
+		BusinessDataJSON: string(businessJSON),
+		Thinking:         in.Thinking,
+		Slot:             slot,
+		SkillID:          in.SkillID,
+		SkillName:        in.SkillName,
+		SkillDescription: in.SkillDescription,
+		SkillContent:     in.SkillContent,
+		SystemHint:       in.SystemHint,
+	}, nil
 }
 
 // 包级错误哨兵。

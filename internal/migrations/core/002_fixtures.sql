@@ -975,8 +975,21 @@ FROM (VALUES
         $$你从一段用户与助手的对话中抽取可长期复用的记忆。只抽取最值得复用的条目：稳定的事实、用户偏好、决定与产出的成果。每条记忆须自包含，脱离原对话也能被理解。仅回复一个形如 {"memories": [{"kind": "fact", "title": "...", "content": "..."}]} 的 JSON 对象，其中 kind 取 fact、preference、decision、artifact 之一。没有值得记忆的内容时回复 {"memories": []}。$$
     ),
     ('memory.extractMaxItems', '5'),
-    ('chunking.size', '800'),
-    ('chunking.overlap', '100'),
+    ('chunking.mode', 'structural'),
+    ('chunking.sizeTokens', '512'),
+    ('chunking.overlapTokens', '64'),
+    ('chunking.minSizeTokens', '256'),
+    ('chunking.semanticWindowTokens', '2048'),
+    (
+        'chunking.semanticSystemPrompt',
+        $$你是语义切片器。给定一段文本，找出其中适合作为独立语义单元边界的切分位置：优先落在话题切换处、段落结束处或句子结束处，使切分后的每段语义自洽，不把同一条论述拦腰截断。
+
+输出要求：
+- 仅输出一个 JSON 对象，形如 {"breakpoints": [12, 45]}，其中 breakpoints 为相对文本开头的 rune 偏移。
+- breakpoints 须严格递增，且都落在 1 与文本 rune 总数减 1 之间，首尾位置不必给出。
+- 没有合适的边界时输出 {"breakpoints": []}。
+- 不要输出解释、前言、注释，也不要用代码块包裹。$$
+    ),
     (
         'eval.answerSystemPrompt',
         $$你是一个用于检索增强生成（RAG）的助手。仅依据所给的上下文分块回答用户的问题。若上下文中没有答案，就说明你不知道。仅回复一个形如 {"answer": "..."} 的 JSON 对象，不要输出其他内容。$$

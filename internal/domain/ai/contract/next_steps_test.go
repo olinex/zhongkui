@@ -1,11 +1,9 @@
 package contract
 
 import (
-	// 标准库
 	"strings"
 	"testing"
 
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 )
 

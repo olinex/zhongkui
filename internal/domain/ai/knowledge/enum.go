@@ -5,7 +5,6 @@
 package knowledge
 
 import (
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/enum"
 )
 

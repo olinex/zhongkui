@@ -6,18 +6,16 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"zhongkuisec.com/zhongkui/internal/domain/ai/aitest"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/port"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/llmaccess"
 	sessionstore "zhongkuisec.com/zhongkui/internal/domain/ai/session" // 标准库
 	"zhongkuisec.com/zhongkui/internal/models"
+	"zhongkuisec.com/zhongkui/internal/tooling/aitest"
 
-	// 第三方
 	"github.com/cloudwego/eino/components/embedding"
 	"github.com/cloudwego/eino/components/model"
 	"github.com/cloudwego/eino/schema"
 	"gorm.io/gorm"
 
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
@@ -45,7 +43,7 @@ func (errEmbedder) EmbedStrings(_ context.Context, _ []string, _ ...embedding.Op
 
 // newTestMemory 构造基于 sqlite 内存库的 Memory 服务：embed 为向量化替身，chat 为 flash 档位
 // 对话替身（为 nil 时解析器缺失，用于检验摘要失败降级），overrides 叠加在测试参数之上。
-func newTestMemory(t *testing.T, db *database.DB, chat model.BaseChatModel, embed port.Embedder, overrides map[string]string) *Service {
+func newTestMemory(t *testing.T, db *database.DB, chat model.BaseChatModel, embed llmaccess.Embedder, overrides map[string]string) *Service {
 	t.Helper()
 	params := aitest.Params(t, overrides)
 	store, err := NewStore(db, embed, params, nil)
@@ -56,7 +54,7 @@ func newTestMemory(t *testing.T, db *database.DB, chat model.BaseChatModel, embe
 	if err != nil {
 		t.Fatalf("sessionstore.NewStore error = %v", err)
 	}
-	var resolver port.ChatResolver
+	var resolver llmaccess.ChatResolver
 	if chat != nil {
 		resolver = slotChatResolver(map[models.Slot]model.BaseChatModel{models.SlotFlash: chat})
 	}
@@ -596,7 +594,7 @@ func (c *scriptedChat) Stream(ctx context.Context, input []*schema.Message, _ ..
 }
 
 // slotChatResolver 返回按档位查表的解析器（测试用）。
-func slotChatResolver(chats map[models.Slot]model.BaseChatModel) port.ChatResolver {
+func slotChatResolver(chats map[models.Slot]model.BaseChatModel) llmaccess.ChatResolver {
 	return func(slot models.Slot) (model.BaseChatModel, error) {
 		if chat, ok := chats[slot]; ok {
 			return chat, nil

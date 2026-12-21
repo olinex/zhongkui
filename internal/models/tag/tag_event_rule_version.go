@@ -37,3 +37,8 @@ type TagEventRuleVersion struct {
 	// Conditions 快照时全部条件业务字段（model/dimension/item/name/window/threshold/expression/enabled/description）的 JSON 文本快照
 	Conditions string `gorm:"type:TEXT"`
 }
+
+// TableName 返回 TagEventRuleVersion 对应的数据库表名。
+func (m *TagEventRuleVersion) TableName() string {
+	return "tag_event_rule_versions"
+}

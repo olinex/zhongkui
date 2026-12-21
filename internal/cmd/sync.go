@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"zhongkuisec.com/zhongkui/internal/domain/ai/llminfra"
 	// 标准库
 	"context"
 	"os"
@@ -17,7 +16,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/app/provider"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/capability"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/knowledge"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/llmconfig"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/llmaccess"
 	"zhongkuisec.com/zhongkui/internal/domain/rbac"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
@@ -290,7 +289,7 @@ func reconcileCoreAISchema(ctx context.Context, gormDB *database.DB, target int)
 	if target <= 0 {
 		return errors.New(translate.T("cli.sync.embedding-dimensions-flag-required", nil))
 	}
-	store, err := llmconfig.NewStore(gormDB)
+	store, err := llmaccess.NewStore(gormDB)
 	if err != nil {
 		return errors.Newf("failed to read ai model registry: %v", err)
 	}
@@ -305,7 +304,7 @@ func reconcileCoreAISchema(ctx context.Context, gormDB *database.DB, target int)
 			"Target":     target,
 		}))
 	}
-	reconciled, err := llminfra.ReconcileEmbeddingColumn(ctx, gormDB, target)
+	reconciled, err := llmaccess.ReconcileEmbeddingColumn(ctx, gormDB, target)
 	if err != nil {
 		return errors.Newf("failed to reconcile ai embedding column: %v", err)
 	}

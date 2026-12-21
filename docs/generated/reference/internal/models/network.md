@@ -228,7 +228,7 @@ func MarshalTagRules(rules map[string][]uint) (datatypes.JSON, error)
 MarshalTagRules 把「标签 → 规则 ID 集合」编码为存储用的 JSON 文本。 空集合返回 nil，避免在列里写入无意义的 "\{\}"；规则 ID 由调用方保证去重排序。 编码失败返回错误，由调用方决定中断写入还是按无归属降级。
 
 <a name="NewHttp2Headers"></a>
-## func [NewHttp2Headers](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L254>)
+## func [NewHttp2Headers](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L259>)
 
 ```go
 func NewHttp2Headers(headers map[string][]string) *serializer.Crypto
@@ -239,7 +239,7 @@ NewHttp2Headers 把头/尾字段序列化为 JSON 文本并加密存储。
 序列化形态为 map\[string\]\[\]string：同名头折叠为取值数组，调用方与前端都无需 再把数组对转换成字典；空值写库时明文为空串，由序列化器按空值处理， 避免为「无头/无尾」的绝大多数行写入无意义的加密块。
 
 <a name="NewHttp2Settings"></a>
-## func [NewHttp2Settings](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L269>)
+## func [NewHttp2Settings](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L274>)
 
 ```go
 func NewHttp2Settings(settings map[string][]uint32) string
@@ -338,7 +338,7 @@ type ApiMeta struct {
 ```
 
 <a name="AppTailer"></a>
-## type [AppTailer](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L431-L452>)
+## type [AppTailer](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L441-L462>)
 
 AppTailer 表示应用层的尾部信息 包含客户端和服务器端的已消耗字节数、数据偏移量、时间戳等信息
 
@@ -915,7 +915,7 @@ type Http2RequestBody struct {
 ```
 
 <a name="NewHttp2RequestBody"></a>
-### func [NewHttp2RequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L287-L294>)
+### func [NewHttp2RequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L292-L299>)
 
 ```go
 func NewHttp2RequestBody(ctx context.Context, client *s3.S3Client, body []byte, length int64, skipped bool, tenant string) (*Http2RequestBody, error)
@@ -965,7 +965,7 @@ type Http2ResponseBody struct {
 ```
 
 <a name="NewHttp2ResponseBody"></a>
-### func [NewHttp2ResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L321-L328>)
+### func [NewHttp2ResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L326-L333>)
 
 ```go
 func NewHttp2ResponseBody(ctx context.Context, client *s3.S3Client, body []byte, length int64, skipped bool, tenant string) (*Http2ResponseBody, error)
@@ -1032,7 +1032,7 @@ type Http2Timing struct {
 ```
 
 <a name="NewHttp2Timing"></a>
-### func [NewHttp2Timing](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L222>)
+### func [NewHttp2Timing](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L227>)
 
 ```go
 func NewHttp2Timing(reqStart, reqEnd, rspStart, rspEnd time.Time, valid bool) Http2Timing
@@ -1093,7 +1093,7 @@ type Http2Transport struct {
 ```
 
 <a name="Http2Transport.TableName"></a>
-### func \(\*Http2Transport\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/table_name.go#L11>)
+### func \(\*Http2Transport\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L220>)
 
 ```go
 func (m *Http2Transport) TableName() string
@@ -1829,7 +1829,7 @@ type HttpTransport struct {
 ```
 
 <a name="HttpTransport.TableName"></a>
-### func \(\*HttpTransport\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/table_name.go#L6>)
+### func \(\*HttpTransport\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1510>)
 
 ```go
 func (m *HttpTransport) TableName() string
@@ -2973,7 +2973,7 @@ type ModelBuilder struct {
 ```
 
 <a name="NewPacketModelBuilderWithLinkType"></a>
-### func [NewPacketModelBuilderWithLinkType](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L271>)
+### func [NewPacketModelBuilderWithLinkType](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L309>)
 
 ```go
 func NewPacketModelBuilderWithLinkType(packet gopacket.Packet, sessionID serializer.HexUUID, source reporter_v1.ResourceRaw, linkType layers.LinkType) *ModelBuilder
@@ -2997,7 +2997,7 @@ NewPacketModelBuilderWithLinkType 创建带链路类型的数据包模型构建�
 - 如果数据包元数据为nil，会触发panic
 
 <a name="ModelBuilder.BuildAsPacketApplicationModel"></a>
-### func \(\*ModelBuilder\) [BuildAsPacketApplicationModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L222>)
+### func \(\*ModelBuilder\) [BuildAsPacketApplicationModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L260>)
 
 ```go
 func (b *ModelBuilder) BuildAsPacketApplicationModel() any
@@ -3016,7 +3016,7 @@ BuildAsPacketApplicationModel 构建应用层数据包模型 将原始数据包�
 3. 保持接口一致性，便于后续功能扩展
 
 <a name="ModelBuilder.BuildAsPacketLinkModel"></a>
-### func \(\*ModelBuilder\) [BuildAsPacketLinkModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L127>)
+### func \(\*ModelBuilder\) [BuildAsPacketLinkModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L165>)
 
 ```go
 func (b *ModelBuilder) BuildAsPacketLinkModel() any
@@ -3036,7 +3036,7 @@ BuildAsPacketLinkModel 构建链路层数据包模型 将原始数据包转换�
 4. 返回可用于数据库存储的结构化数据
 
 <a name="ModelBuilder.BuildAsPacketModel"></a>
-### func \(\*ModelBuilder\) [BuildAsPacketModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L241>)
+### func \(\*ModelBuilder\) [BuildAsPacketModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L279>)
 
 ```go
 func (b *ModelBuilder) BuildAsPacketModel() any
@@ -3060,7 +3060,7 @@ BuildAsPacketModel 根据层级构建数据包模型 根据数据包的最高解
 4. 简化上层代码调用，无需手动判断层级
 
 <a name="ModelBuilder.BuildAsPacketNetworkModel"></a>
-### func \(\*ModelBuilder\) [BuildAsPacketNetworkModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L165>)
+### func \(\*ModelBuilder\) [BuildAsPacketNetworkModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L203>)
 
 ```go
 func (b *ModelBuilder) BuildAsPacketNetworkModel() any
@@ -3085,7 +3085,7 @@ BuildAsPacketNetworkModel 构建网络层数据包模型 将原始数据包转�
 4. 返回可用于数据库存储的结构化数据
 
 <a name="ModelBuilder.BuildAsPacketTransportModel"></a>
-### func \(\*ModelBuilder\) [BuildAsPacketTransportModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L196>)
+### func \(\*ModelBuilder\) [BuildAsPacketTransportModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/builder.go#L234>)
 
 ```go
 func (b *ModelBuilder) BuildAsPacketTransportModel() any
@@ -3164,7 +3164,7 @@ type NetworkStack struct {
 ```
 
 <a name="NetworkStack.TableName"></a>
-### func \(\*NetworkStack\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/table_name.go#L16>)
+### func \(\*NetworkStack\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/stack.go#L81>)
 
 ```go
 func (m *NetworkStack) TableName() string
@@ -3242,7 +3242,7 @@ type PacketDot11 struct {
 ```
 
 <a name="PacketDot11.LinkSlotValues"></a>
-### func \(\*PacketDot11\) [LinkSlotValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/dot11.go#L120>)
+### func \(\*PacketDot11\) [LinkSlotValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/dot11.go#L125>)
 
 ```go
 func (p *PacketDot11) LinkSlotValues() LinkSlots
@@ -3251,7 +3251,7 @@ func (p *PacketDot11) LinkSlotValues() LinkSlots
 LinkSlotValues 按 802.11 槽位约定返回链路槽位 link\_1=接收方地址、link\_2=发送方地址、link\_3=地址3、link\_4=地址4、 link\_5=帧类型、link\_6=帧标志、link\_7=序列号、link\_8=分片号。
 
 <a name="PacketDot11.TableName"></a>
-### func \(\*PacketDot11\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/table_name.go#L41>)
+### func \(\*PacketDot11\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/dot11.go#L118>)
 
 ```go
 func (m *PacketDot11) TableName() string
@@ -3284,7 +3284,7 @@ type PacketEthernet struct {
 ```
 
 <a name="PacketEthernet.LinkSlotValues"></a>
-### func \(\*PacketEthernet\) [LinkSlotValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/eth.go#L84>)
+### func \(\*PacketEthernet\) [LinkSlotValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/eth.go#L89>)
 
 ```go
 func (p *PacketEthernet) LinkSlotValues() LinkSlots
@@ -3293,7 +3293,7 @@ func (p *PacketEthernet) LinkSlotValues() LinkSlots
 LinkSlotValues 按以太网槽位约定返回链路槽位 link\_1=目的 MAC、link\_2=源 MAC、link\_3=以太网类型（十进制）、link\_4=帧长度（十进制）。 回环链路与以太网共用本模型，其 MAC 为空，此时槽位全部保持空串。
 
 <a name="PacketEthernet.TableName"></a>
-### func \(\*PacketEthernet\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/table_name.go#L21>)
+### func \(\*PacketEthernet\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/eth.go#L82>)
 
 ```go
 func (m *PacketEthernet) TableName() string
@@ -3343,7 +3343,7 @@ type PacketIPv4 struct {
 ```
 
 <a name="PacketIPv4.TableName"></a>
-### func \(\*PacketIPv4\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/table_name.go#L46>)
+### func \(\*PacketIPv4\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/ipv4.go#L281>)
 
 ```go
 func (m *PacketIPv4) TableName() string
@@ -3369,7 +3369,7 @@ type PacketIPv4TCP struct {
 ```
 
 <a name="PacketIPv4TCP.CaptureTimestamp"></a>
-### func \(\*PacketIPv4TCP\) [CaptureTimestamp](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L285>)
+### func \(\*PacketIPv4TCP\) [CaptureTimestamp](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L290>)
 
 ```go
 func (p *PacketIPv4TCP) CaptureTimestamp() time.Time
@@ -3378,7 +3378,7 @@ func (p *PacketIPv4TCP) CaptureTimestamp() time.Time
 CaptureTimestamp 返回数据包的捕获时间戳 时间戳用于记录数据包的捕获时间，用于后续的分析和处理
 
 <a name="PacketIPv4TCP.FrameInfo"></a>
-### func \(\*PacketIPv4TCP\) [FrameInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L325>)
+### func \(\*PacketIPv4TCP\) [FrameInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L330>)
 
 ```go
 func (p *PacketIPv4TCP) FrameInfo() *FrameInfo
@@ -3387,7 +3387,7 @@ func (p *PacketIPv4TCP) FrameInfo() *FrameInfo
 FrameInfo 返回帧信息 提供对数据包时间戳和协议层堆栈信息的访问接口 返回值: 包含时间戳和层堆栈的FrameInfo结构
 
 <a name="PacketIPv4TCP.GetPayload"></a>
-### func \(\*PacketIPv4TCP\) [GetPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L342>)
+### func \(\*PacketIPv4TCP\) [GetPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L347>)
 
 ```go
 func (p *PacketIPv4TCP) GetPayload() []byte
@@ -3396,7 +3396,7 @@ func (p *PacketIPv4TCP) GetPayload() []byte
 GetPayload 返回TCP数据包的载荷数据 从加密存储的 Payload 字段中获取解密后的原始载荷字节
 
 <a name="PacketIPv4TCP.IngestedAt"></a>
-### func \(\*PacketIPv4TCP\) [IngestedAt](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L291>)
+### func \(\*PacketIPv4TCP\) [IngestedAt](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L296>)
 
 ```go
 func (p *PacketIPv4TCP) IngestedAt() time.Time
@@ -3405,7 +3405,7 @@ func (p *PacketIPv4TCP) IngestedAt() time.Time
 IngestedAt 返回数据包的入库时间戳 入库时间标识数据包写入数据库的时间，用于分布式编排器推进消费水位
 
 <a name="PacketIPv4TCP.Meta"></a>
-### func \(\*PacketIPv4TCP\) [Meta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L318>)
+### func \(\*PacketIPv4TCP\) [Meta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L323>)
 
 ```go
 func (p *PacketIPv4TCP) Meta() *BaseMeta
@@ -3414,7 +3414,7 @@ func (p *PacketIPv4TCP) Meta() *BaseMeta
 Meta 返回基础元数据 提供对数据包基础元数据的访问接口 返回值: 指向BaseMeta结构的指针
 
 <a name="PacketIPv4TCP.NetworkFrame"></a>
-### func \(\*PacketIPv4TCP\) [NetworkFrame](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L336>)
+### func \(\*PacketIPv4TCP\) [NetworkFrame](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L341>)
 
 ```go
 func (p *PacketIPv4TCP) NetworkFrame() NetworkFrame
@@ -3423,7 +3423,7 @@ func (p *PacketIPv4TCP) NetworkFrame() NetworkFrame
 NetworkFrame 返回数据包的网络层帧信息 将数据包的网络层堆栈展平为NetworkStack记录列表，用于记录数据包的捕获上下文。 每条记录的 Seq、TraceID、Direction 与载荷字节偏移（PayloadStart/EndOffset） 由TCP流侧在数据包进入缓冲区时补充设置。
 
 <a name="PacketIPv4TCP.StreamID"></a>
-### func \(\*PacketIPv4TCP\) [StreamID](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L309>)
+### func \(\*PacketIPv4TCP\) [StreamID](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L314>)
 
 ```go
 func (p *PacketIPv4TCP) StreamID() string
@@ -3432,7 +3432,7 @@ func (p *PacketIPv4TCP) StreamID() string
 StreamID 返回TCP流ID 通过 hash/maphash 对源IP、目的IP、源端口、目的端口计算64\-bit哈希，生成唯一的流标识符 流ID用于识别属于同一TCP连接的所有数据包 返回值: 16字符的十六进制64\-bit哈希字符串
 
 <a name="PacketIPv4TCP.TableName"></a>
-### func \(\*PacketIPv4TCP\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/table_name.go#L51>)
+### func \(\*PacketIPv4TCP\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L284>)
 
 ```go
 func (m *PacketIPv4TCP) TableName() string
@@ -3441,7 +3441,7 @@ func (m *PacketIPv4TCP) TableName() string
 TableName 返回 PacketIPv4TCP 对应的数据库表名。
 
 <a name="PacketIPv4TCP.TcpFingerprint"></a>
-### func \(\*PacketIPv4TCP\) [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L298>)
+### func \(\*PacketIPv4TCP\) [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L303>)
 
 ```go
 func (p *PacketIPv4TCP) TcpFingerprint() *PacketTCPFingerprint
@@ -3472,7 +3472,7 @@ type PacketIPv4UDP struct {
 ```
 
 <a name="PacketIPv4UDP.StreamID"></a>
-### func \(\*PacketIPv4UDP\) [StreamID](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/udp.go#L72>)
+### func \(\*PacketIPv4UDP\) [StreamID](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/udp.go#L77>)
 
 ```go
 func (p *PacketIPv4UDP) StreamID() string
@@ -3481,7 +3481,7 @@ func (p *PacketIPv4UDP) StreamID() string
 StreamID 返回TCP流ID 通过 hash/maphash 对源IP、目的IP、源端口、目的端口计算64\-bit哈希，生成唯一的流标识符 流ID用于识别属于同一TCP连接的所有数据包 返回值: 16字符的十六进制64\-bit哈希字符串
 
 <a name="PacketIPv4UDP.TableName"></a>
-### func \(\*PacketIPv4UDP\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/table_name.go#L56>)
+### func \(\*PacketIPv4UDP\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/udp.go#L69>)
 
 ```go
 func (m *PacketIPv4UDP) TableName() string
@@ -3511,7 +3511,7 @@ type PacketIPv6 struct {
 ```
 
 <a name="PacketIPv6.TableName"></a>
-### func \(\*PacketIPv6\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/table_name.go#L61>)
+### func \(\*PacketIPv6\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/ipv6.go#L560>)
 
 ```go
 func (m *PacketIPv6) TableName() string
@@ -3520,7 +3520,7 @@ func (m *PacketIPv6) TableName() string
 TableName 返回 PacketIPv6 对应的数据库表名。
 
 <a name="PacketIPv6TCP"></a>
-## type [PacketIPv6TCP](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L352-L361>)
+## type [PacketIPv6TCP](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L357-L366>)
 
 PacketIPv6TCP 表示IPv6 TCP数据包 组合了PacketIPv6和TCPHeaders，表示完整的IPv6 TCP数据包信息 包含以太网层、IPv6层和TCP层的所有头部信息
 
@@ -3538,7 +3538,7 @@ type PacketIPv6TCP struct {
 ```
 
 <a name="PacketIPv6TCP.CaptureTimestamp"></a>
-### func \(\*PacketIPv6TCP\) [CaptureTimestamp](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L365>)
+### func \(\*PacketIPv6TCP\) [CaptureTimestamp](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L375>)
 
 ```go
 func (p *PacketIPv6TCP) CaptureTimestamp() time.Time
@@ -3547,7 +3547,7 @@ func (p *PacketIPv6TCP) CaptureTimestamp() time.Time
 CaptureTimestamp 返回数据包的捕获时间戳 时间戳用于记录数据包的捕获时间，用于后续的分析和处理
 
 <a name="PacketIPv6TCP.FrameInfo"></a>
-### func \(\*PacketIPv6TCP\) [FrameInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L405>)
+### func \(\*PacketIPv6TCP\) [FrameInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L415>)
 
 ```go
 func (p *PacketIPv6TCP) FrameInfo() *FrameInfo
@@ -3556,7 +3556,7 @@ func (p *PacketIPv6TCP) FrameInfo() *FrameInfo
 FrameInfo 返回帧信息 提供对数据包时间戳和协议层堆栈信息的访问接口 返回值: 包含时间戳和层堆栈的FrameInfo结构
 
 <a name="PacketIPv6TCP.GetPayload"></a>
-### func \(\*PacketIPv6TCP\) [GetPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L422>)
+### func \(\*PacketIPv6TCP\) [GetPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L432>)
 
 ```go
 func (p *PacketIPv6TCP) GetPayload() []byte
@@ -3565,7 +3565,7 @@ func (p *PacketIPv6TCP) GetPayload() []byte
 GetPayload 返回TCP数据包的载荷数据 从加密存储的 Payload 字段中获取解密后的原始载荷字节
 
 <a name="PacketIPv6TCP.IngestedAt"></a>
-### func \(\*PacketIPv6TCP\) [IngestedAt](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L371>)
+### func \(\*PacketIPv6TCP\) [IngestedAt](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L381>)
 
 ```go
 func (p *PacketIPv6TCP) IngestedAt() time.Time
@@ -3574,7 +3574,7 @@ func (p *PacketIPv6TCP) IngestedAt() time.Time
 IngestedAt 返回数据包的入库时间戳 入库时间标识数据包写入数据库的时间，用于分布式编排器推进消费水位
 
 <a name="PacketIPv6TCP.Meta"></a>
-### func \(\*PacketIPv6TCP\) [Meta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L398>)
+### func \(\*PacketIPv6TCP\) [Meta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L408>)
 
 ```go
 func (p *PacketIPv6TCP) Meta() *BaseMeta
@@ -3583,7 +3583,7 @@ func (p *PacketIPv6TCP) Meta() *BaseMeta
 Meta 返回基础元数据 提供对数据包基础元数据的访问接口 返回值: 指向BaseMeta结构的指针
 
 <a name="PacketIPv6TCP.NetworkFrame"></a>
-### func \(\*PacketIPv6TCP\) [NetworkFrame](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L416>)
+### func \(\*PacketIPv6TCP\) [NetworkFrame](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L426>)
 
 ```go
 func (p *PacketIPv6TCP) NetworkFrame() NetworkFrame
@@ -3592,7 +3592,7 @@ func (p *PacketIPv6TCP) NetworkFrame() NetworkFrame
 NetworkFrame 返回数据包的网络层帧信息 将数据包的网络层堆栈展平为NetworkStack记录列表，用于记录数据包的捕获上下文。 每条记录的 Seq、TraceID、Direction 与载荷字节偏移（PayloadStart/EndOffset） 由TCP流侧在数据包进入缓冲区时补充设置。
 
 <a name="PacketIPv6TCP.StreamID"></a>
-### func \(\*PacketIPv6TCP\) [StreamID](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L389>)
+### func \(\*PacketIPv6TCP\) [StreamID](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L399>)
 
 ```go
 func (p *PacketIPv6TCP) StreamID() string
@@ -3601,7 +3601,7 @@ func (p *PacketIPv6TCP) StreamID() string
 StreamID 返回TCP流ID 通过计算源IPv6地址、目的IPv6地址、源端口、目的端口的哈希值生成唯一的流标识符 流ID用于识别属于同一TCP连接的所有数据包，支持IPv6地址 返回值: 16字符的十六进制64\-bit哈希字符串
 
 <a name="PacketIPv6TCP.TableName"></a>
-### func \(\*PacketIPv6TCP\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/table_name.go#L66>)
+### func \(\*PacketIPv6TCP\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L369>)
 
 ```go
 func (m *PacketIPv6TCP) TableName() string
@@ -3610,7 +3610,7 @@ func (m *PacketIPv6TCP) TableName() string
 TableName 返回 PacketIPv6TCP 对应的数据库表名。
 
 <a name="PacketIPv6TCP.TcpFingerprint"></a>
-### func \(\*PacketIPv6TCP\) [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L378>)
+### func \(\*PacketIPv6TCP\) [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L388>)
 
 ```go
 func (p *PacketIPv6TCP) TcpFingerprint() *PacketTCPFingerprint
@@ -3619,7 +3619,7 @@ func (p *PacketIPv6TCP) TcpFingerprint() *PacketTCPFingerprint
 TcpFingerprint 返回数据包携带的被动 TCP 指纹。 指纹由 pcap 导入阶段对 SYN / SYN\-ACK 握手包识别并落库， 组包阶段通过该方法透传给流重组器；无指纹时返回 nil。
 
 <a name="PacketIPv6UDP"></a>
-## type [PacketIPv6UDP](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/udp.go#L86-L93>)
+## type [PacketIPv6UDP](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/udp.go#L91-L98>)
 
 PacketIPv6UDP 表示IPv6 UDP数据包 组合了PacketIPv6和UDPHeaders，表示完整的IPv6 UDP数据包信息 包含以太网层、IPv6层和UDP层的所有头部信息
 
@@ -3641,7 +3641,7 @@ type PacketIPv6UDP struct {
 ```
 
 <a name="PacketIPv6UDP.StreamID"></a>
-### func \(\*PacketIPv6UDP\) [StreamID](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/udp.go#L99>)
+### func \(\*PacketIPv6UDP\) [StreamID](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/udp.go#L109>)
 
 ```go
 func (p *PacketIPv6UDP) StreamID() string
@@ -3650,7 +3650,7 @@ func (p *PacketIPv6UDP) StreamID() string
 StreamID 返回TCP流ID 通过计算源IPv6地址、目的IPv6地址、源端口、目的端口的哈希值生成唯一的流标识符 流ID用于识别属于同一TCP连接的所有数据包，支持IPv6地址 返回值: 16字符的十六进制64\-bit哈希字符串
 
 <a name="PacketIPv6UDP.TableName"></a>
-### func \(\*PacketIPv6UDP\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/table_name.go#L71>)
+### func \(\*PacketIPv6UDP\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/udp.go#L101>)
 
 ```go
 func (m *PacketIPv6UDP) TableName() string
@@ -3683,7 +3683,7 @@ type PacketLinuxSLL struct {
 ```
 
 <a name="PacketLinuxSLL.LinkSlotValues"></a>
-### func \(\*PacketLinuxSLL\) [LinkSlotValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/linux_sll.go#L50>)
+### func \(\*PacketLinuxSLL\) [LinkSlotValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/linux_sll.go#L55>)
 
 ```go
 func (p *PacketLinuxSLL) LinkSlotValues() LinkSlots
@@ -3692,7 +3692,7 @@ func (p *PacketLinuxSLL) LinkSlotValues() LinkSlots
 LinkSlotValues 按 Linux SLL 槽位约定返回链路槽位 link\_1=PacketType、link\_2=AddrLen、link\_3=Addr、link\_4=AddrType、link\_5=EthernetType。
 
 <a name="PacketLinuxSLL.TableName"></a>
-### func \(\*PacketLinuxSLL\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/table_name.go#L26>)
+### func \(\*PacketLinuxSLL\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/linux_sll.go#L49>)
 
 ```go
 func (m *PacketLinuxSLL) TableName() string
@@ -3713,7 +3713,7 @@ type PacketLinuxSLL2 struct {
 ```
 
 <a name="PacketLinuxSLL2.LinkSlotValues"></a>
-### func \(\*PacketLinuxSLL2\) [LinkSlotValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/linux_sll2.go#L54>)
+### func \(\*PacketLinuxSLL2\) [LinkSlotValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/linux_sll2.go#L59>)
 
 ```go
 func (p *PacketLinuxSLL2) LinkSlotValues() LinkSlots
@@ -3722,7 +3722,7 @@ func (p *PacketLinuxSLL2) LinkSlotValues() LinkSlots
 LinkSlotValues 按 Linux SLL2 槽位约定返回链路槽位 link\_1=ProtocolType、link\_2=InterfaceIndex、link\_3=ARPHardwareType、 link\_4=PacketType、link\_5=AddrLength、link\_6=Addr。
 
 <a name="PacketLinuxSLL2.TableName"></a>
-### func \(\*PacketLinuxSLL2\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/table_name.go#L31>)
+### func \(\*PacketLinuxSLL2\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/linux_sll2.go#L52>)
 
 ```go
 func (m *PacketLinuxSLL2) TableName() string
@@ -3754,7 +3754,7 @@ type PacketPPP struct {
 ```
 
 <a name="PacketPPP.LinkSlotValues"></a>
-### func \(\*PacketPPP\) [LinkSlotValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/ppp.go#L39>)
+### func \(\*PacketPPP\) [LinkSlotValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/ppp.go#L44>)
 
 ```go
 func (p *PacketPPP) LinkSlotValues() LinkSlots
@@ -3763,7 +3763,7 @@ func (p *PacketPPP) LinkSlotValues() LinkSlots
 LinkSlotValues 按 PPP 槽位约定返回链路槽位 link\_1=PPPType（十进制）、link\_2=HasPPTPHeader（true/false）。
 
 <a name="PacketPPP.TableName"></a>
-### func \(\*PacketPPP\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/table_name.go#L36>)
+### func \(\*PacketPPP\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/ppp.go#L38>)
 
 ```go
 func (m *PacketPPP) TableName() string

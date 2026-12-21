@@ -103,6 +103,11 @@ type RbacPolicy struct {
 	V5 string `gorm:"type:VARCHAR(64)"`
 }
 
+// TableName 返回 RbacPolicy 对应的数据库表名。
+func (m *RbacPolicy) TableName() string {
+	return "rbac_policies"
+}
+
 // NewGroupPolicy 创建新的权限策略实例
 // 策略定义了一个用户组对特定目标对象在指定租户下的操作权限
 //
@@ -159,6 +164,11 @@ type RbacPolicyTemplate struct {
 
 	// Scope 适用范围，取值 system（平台接口权限点）或 tenant（租户 / 业务接口权限点）
 	Scope string `gorm:"type:VARCHAR(16)"`
+}
+
+// TableName 返回 RbacPolicyTemplate 对应的数据库表名。
+func (m *RbacPolicyTemplate) TableName() string {
+	return "rbac_policy_templates"
 }
 
 // NewRbacPolicyTemplate 创建新的RBAC策略模板实例

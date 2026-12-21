@@ -112,6 +112,44 @@ type ModelBuilder struct {
 	Payload       []byte                  // 应用层载荷数据
 }
 
+// newAsPacket 构造数据包公共元数据
+// 集中填充基础元数据、链路类型、时间与捕获信息，供各链路与上层模型复用
+func (b *ModelBuilder) newAsPacket() AsPacket {
+	return AsPacket{
+		BaseMeta: BaseMeta{
+			SessionID: b.SessionID,
+			Tenant:    b.Source.Tenant,
+			Capture:   b.Source.Name,
+			Version:   b.Source.Version,
+		},
+		LinkMeta: LinkMeta{
+			LinkType: b.LinkType,
+		},
+		TimestampMeta: TimestampMeta{
+			Timestamp: b.Timestamp,
+			CreatedAt: time.Now(),
+		},
+		CaptureMeta: CaptureMeta{
+			Truncated:     b.Truncated,
+			CaptureLength: uint32(b.CaptureLength),
+		},
+		PacketMeta: PacketMeta{
+			LayerStack: b.Stack,
+		},
+	}
+}
+
+// newPacketLink 构造链路无关基座并生成行唯一 ID
+// 行详情接口依赖非空的全局唯一 ID，构造时即生成，落库路径无需再补
+func (b *ModelBuilder) newPacketLink() PacketLink {
+	return PacketLink{
+		AsPacket: b.newAsPacket(),
+		RowMeta: RowMeta{
+			ID: serializer.NewHexUUIDv4(),
+		},
+	}
+}
+
 // BuildAsPacketLinkModel 构建链路层数据包模型
 // 将原始数据包转换为链路层（OSI第2层）的数据模型
 //

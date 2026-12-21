@@ -2,7 +2,7 @@
 
 > 状态：草稿（AI 起草）
 > 责任人：@olinex
-> 依据：`internal/domain/ai/turns`、`internal/domain/ai/agentkit`、`internal/domain/ai/tools`、`internal/domain/ai/knowledge`、`internal/adapter/http/views/ai`
+> 依据：`internal/domain/ai/turns`、`internal/domain/ai/agent`、`internal/domain/ai/tools`、`internal/domain/ai/knowledge`、`internal/adapter/http/views/ai`
 
 面向：想搞清楚「这个助手到底能不能碰我的数据」的使用者，以及要接手 AI 相关代码的研发。
 

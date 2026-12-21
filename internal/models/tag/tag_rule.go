@@ -35,3 +35,8 @@ type TagRule struct {
 	// Enabled 是否启用，引擎只读取启用规则
 	Enabled bool `gorm:"type:BOOLEAN;default:true"`
 }
+
+// TableName 返回 TagRule 对应的数据库表名。
+func (m *TagRule) TableName() string {
+	return "tag_rules"
+}

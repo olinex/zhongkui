@@ -36,7 +36,7 @@
 
 ## Variables
 
-<a name="Tracer"></a>Tracer 全局阶段耗时追踪器实例（非 profile 构建下的空实现）。
+<a name="Tracer"></a>Tracer 全局阶段耗时追踪器实例，供各包在热点路径埋点。
 
 ```go
 var Tracer = NewStageTracer()
@@ -307,16 +307,18 @@ func DefaultProfilingConfig() ProfilingConfig
 DefaultProfilingConfig 返回默认的性能剖析配置（全部开启，TopN 为 10）。
 
 <a name="StageTracer"></a>
-## type [StageTracer](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/test/tracer_stub.go#L12>)
+## type [StageTracer](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/test/tracer.go#L30-L39>)
 
-StageTracer 阶段耗时追踪器（非 profile 构建下的空实现，各方法均为空操作）。
+StageTracer 阶段耗时追踪器：以 Begin/End 配对记录各阶段的调用次数与耗时分布。 行为由构建标签决定：profile 构建下真实记录并输出统计报告，非 profile 构建下各方法为空操作。
 
 ```go
-type StageTracer struct{}
+type StageTracer struct {
+    // contains filtered or unexported fields
+}
 ```
 
 <a name="NewStageTracer"></a>
-### func [NewStageTracer](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/test/tracer_stub.go#L15>)
+### func [NewStageTracer](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/test/tracer_stub.go#L8>)
 
 ```go
 func NewStageTracer() *StageTracer
@@ -325,28 +327,28 @@ func NewStageTracer() *StageTracer
 NewStageTracer 创建一个 StageTracer 实例（非 profile 构建下的空实现）。
 
 <a name="StageTracer.Begin"></a>
-### func \(\*StageTracer\) [Begin](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/test/tracer_stub.go#L18>)
+### func \(\*StageTracer\) [Begin](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/test/tracer.go#L42>)
 
 ```go
 func (t *StageTracer) Begin(name string)
 ```
 
-Begin 开始一个命名阶段（非 profile 构建下的空操作）。
+Begin 开始一个命名阶段的计时，支持嵌套调用。
 
 <a name="StageTracer.End"></a>
-### func \(\*StageTracer\) [End](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/test/tracer_stub.go#L21>)
+### func \(\*StageTracer\) [End](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/test/tracer.go#L47>)
 
 ```go
 func (t *StageTracer) End()
 ```
 
-End 结束最近一次 Begin 开启的阶段（非 profile 构建下的空操作）。
+End 结束最近一次 Begin 开启的阶段并累计其耗时。
 
 <a name="StageTracer.Report"></a>
-### func \(\*StageTracer\) [Report](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/test/tracer_stub.go#L24>)
+### func \(\*StageTracer\) [Report](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/test/tracer.go#L52>)
 
 ```go
 func (t *StageTracer) Report()
 ```
 
-Report 输出阶段统计报告（非 profile 构建下的空操作）。
+Report 汇总各阶段的调用次数与耗时并输出统计报告。

@@ -2207,6 +2207,7 @@ page:
     chunkNotIndexedHint: This document is not indexed yet, so there are no chunks; run reindex first
     chunkCharsValue: "{count} chars"
     chunkLinesValue: "{count} lines"
+    chunkTokensValue: "{count} tokens"
     chunkStatCount: Chunk count
     chunkStatContentChars: Content chars
     chunkStatCharsTotal: Total chunk chars
@@ -2217,6 +2218,8 @@ page:
     chunkStatAtomic: Atomic chunks
     chunkSize: Chunk size
     chunkOverlap: Chunk overlap
+    chunkMinSize: Minimum chunk size
+    chunkMode: Chunk mode
     chunkEmbeddingModel: Embedding model
     chunkEmbeddingDimensions: Embedding dimensions
     chunkHash: Content hash

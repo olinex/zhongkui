@@ -1,3 +1,6 @@
+// 本文件实现泛型会话主循环 genericSessionLoop 及其全部方法：循环结构定义与生命周期、查询与操作的
+// 入队、恢复项到续跑输入的映射、事件流消费与终态收敛、首轮输入组装、运行期工具注入与结果落库；
+// 并声明本轮查询项的选择辅助 selectQueryItem 与轮次绑定 turnBinding 的上下文读写。
 package turns
 
 import (
@@ -9,10 +12,10 @@ import (
 
 	"github.com/cloudwego/eino/adk"
 
-	"zhongkuisec.com/zhongkui/internal/domain/ai/agentkit"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/assistant"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/agent"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/knowledge"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/messaging"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/tools"
 	"zhongkuisec.com/zhongkui/internal/models"
@@ -41,33 +44,12 @@ type sessionLoop interface {
 	ExitError() error
 }
 
-// turnBinding 把一个 ChatItem 与它使用的轮次流（以及之后的知识收集器）
-// 关联起来。它通过运行上下文传递。
-type turnBinding struct {
-	stream    *turnStream
-	collector *knowledge.Collector
-	resume    bool
-	// userMessage 是本轮提问落库后的事实，供 turn.started 替换前端本地回显。
-	userMessage *assistant.UserMessageSnapshot
-}
-
-type turnBindingKey struct{}
-
-func withTurnBinding(ctx context.Context, binding *turnBinding) context.Context {
-	return context.WithValue(ctx, turnBindingKey{}, binding)
-}
-
-func turnBindingFrom(ctx context.Context) (*turnBinding, bool) {
-	binding, ok := ctx.Value(turnBindingKey{}).(*turnBinding)
-	return binding, ok && binding != nil
-}
-
 // genericSessionLoop 封装一个 adk.TurnLoop[*ChatItem, M] 及其会话、
 // 逐轮次绑定和持久化状态访问。
 type genericSessionLoop[M adk.MessageType] struct {
 	owner        *Manager
 	deps         Deps
-	handle       *agentkit.SlotHandle[M]
+	handle       *agent.SlotHandle[M]
 	checkpointID string
 	detached     context.Context
 
@@ -90,7 +72,7 @@ type genericSessionLoop[M adk.MessageType] struct {
 
 func newGenericSessionLoop[M adk.MessageType](
 	owner *Manager,
-	handle *agentkit.SlotHandle[M],
+	handle *agent.SlotHandle[M],
 	sess *modelsai.AgentSession,
 	checkpointID string,
 	initialCitations []retrieval.RetrievalResult,
@@ -258,120 +240,8 @@ func (l *genericSessionLoop[M]) session() *modelsai.AgentSession {
 	return l.sess
 }
 
-// genInput 选择第一个查询项，追加用户消息，加载规范化历史并构建
-// agent 输入。
-func (l *genericSessionLoop[M]) genInput(ctx context.Context, loop *adk.TurnLoop[*ChatItem, M], items []*ChatItem) (*adk.GenInputResult[*ChatItem, M], error) {
-	var (
-		queryItem *ChatItem
-		remaining []*ChatItem
-	)
-	for _, item := range items {
-		if item == nil {
-			continue
-		}
-		if queryItem == nil && strings.TrimSpace(item.Query) != "" {
-			queryItem = item
-			continue
-		}
-		remaining = append(remaining, item)
-	}
-	if queryItem == nil {
-		loop.Stop(adk.WithStopCause("no query"))
-		return nil, ErrNoQuery
-	}
-
-	binding := l.turnFor(queryItem)
-	if binding == nil || binding.stream == nil {
-		return nil, errors.New("turns: query item has no turn stream")
-	}
-
-	sess, err := l.loadSession(ctx)
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	slot, err := l.effectiveSlot(queryItem.Slot, sess)
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	if slot != l.handle.Slot {
-		return nil, errors.Newf("turns: loop slot %q does not match resolved slot %q", l.handle.Slot, slot)
-	}
-
-	// 自动压缩：在本轮用户消息落库之前按「末次真实用量 / 当前档位容量」判断占用，
-	// 达到 session.compactThresholdRatio 时强制推进滚动摘要。
-	sess = l.maybeCompactBeforeTurn(ctx, sess, slot)
-
-	maxCount := 0
-	if l.deps.Params != nil {
-		maxCount = l.deps.Params.Int("session.maxContextMessages")
-	}
-	stored, err := l.deps.Sessions.ListNativeMessages(ctx, sess.ID, sess.TenantName, sess.UserUnionID, maxCount)
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	history := decodeStoredMessages[M](stored)
-
-	appended, err := l.appendUserMessage(ctx, sess, queryItem)
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-
-	rc, runCtx := l.buildRunContext(ctx, sess, queryItem, slot, history, binding.stream, l.userMessageSnapshot(ctx, sess, queryItem, appended))
-	return &adk.GenInputResult[*ChatItem, M]{
-		RunCtx:    runCtx,
-		Input:     l.handle.NewInput(rc),
-		RunOpts:   l.agentRunOptions(),
-		Consumed:  []*ChatItem{queryItem},
-		Remaining: remaining,
-	}, nil
-}
-
 func (l *genericSessionLoop[M]) prepareAgent(_ context.Context, _ *adk.TurnLoop[*ChatItem, M], _ []*ChatItem) (adk.TypedAgent[M], error) {
 	return l.handle.Agent, nil
-}
-
-// maybeCompactBeforeTurn 在持久化本轮用户消息之前检查上下文占用：容量 >0 且
-// 「末次真实用量 / 当前档位容量」>= session.compactThresholdRatio 时，强制把窗口外、尚未
-// 被摘要覆盖的全部消息折叠进滚动摘要（忽略 memory.summaryMinEvictedMessages 下限）。
-// 压缩失败只告警、不阻断生成；成功时返回重新加载后的会话，使本次生成立即使用新摘要。
-func (l *genericSessionLoop[M]) maybeCompactBeforeTurn(ctx context.Context, sess *modelsai.AgentSession, slot models.Slot) *modelsai.AgentSession {
-	if sess == nil || l.deps.Params == nil || l.deps.Sessions == nil {
-		return sess
-	}
-	agents := l.deps.Agents()
-	if agents == nil {
-		return sess
-	}
-	limit := agents.ContextLimit(slot)
-	if limit <= 0 {
-		return sess
-	}
-	used, err := l.deps.Sessions.ContextTokens(ctx, sess.ID, sess.TenantName, sess.UserUnionID)
-	if err != nil {
-		l.warnf(ctx, "turns: load context tokens failed, skip auto compaction: %v", err)
-		return sess
-	}
-	ratio := l.deps.Params.Float("session.compactThresholdRatio")
-	if ratio <= 0 || float64(used)/float64(limit) < ratio {
-		return sess
-	}
-	full, err := l.deps.Sessions.ListNativeMessages(ctx, sess.ID, sess.TenantName, sess.UserUnionID, 0)
-	if err != nil {
-		l.warnf(ctx, "turns: load history for auto compaction failed: %v", err)
-		return sess
-	}
-	evicted := agents.EvictedForSummary(sess, full)
-	if len(evicted) == 0 {
-		return sess
-	}
-	agents.CompressSession(ctx, sess, evicted, "auto", slot, nil)
-	reloaded, err := l.deps.Sessions.GetSession(ctx, sess.ID, sess.TenantName, sess.UserUnionID)
-	if err != nil {
-		l.warnf(ctx, "turns: reload session after auto compaction failed: %v", err)
-		return sess
-	}
-	l.setSession(reloaded)
-	return reloaded
 }
 
 // genResume 把第一个操作项映射为 ResumeParams.Targets。
@@ -449,7 +319,7 @@ func (l *genericSessionLoop[M]) onAgentEvents(ctx context.Context, tc *adk.TurnC
 	res, err := streamAssistantEvents[M](stream, events,
 		turnStartedPayload(stream, binding),
 		withAssistantNextStepsFilter(func() assistantNextStepsFilter {
-			return agentkit.NewInlineNextStepsFilter()
+			return agent.NewInlineNextStepsFilter()
 		}))
 	if err == nil {
 		err = res.Err
@@ -461,8 +331,8 @@ func (l *genericSessionLoop[M]) onAgentEvents(ctx context.Context, tc *adk.TurnC
 	// 历史快照使用的是收集器快照，二者必须同源（否则实时终态没有引用列表、刷新后才出现）。
 	if len(res.Citations) > 0 {
 		citations := append([]retrieval.RetrievalResult(nil), res.Citations...)
-		stream.Emit(func(e *assistant.Emitter) assistant.Event {
-			return e.Next(assistant.EventTypeMessageCitations, assistant.MessageCitationsPayload{Citations: citations})
+		stream.Emit(func(e *Emitter) Event {
+			return e.Next(EventTypeMessageCitations, MessageCitationsPayload{Citations: citations})
 		})
 	}
 
@@ -506,8 +376,8 @@ func (l *genericSessionLoop[M]) onAgentEvents(ctx context.Context, tc *adk.TurnC
 
 // turnStartedPayload 装配 turn.started：新提问携带用户消息事实与 userIndex，续跑携带
 // 助手消息锚点。
-func turnStartedPayload(stream *turnStream, binding *turnBinding) assistant.TurnStartedPayload {
-	payload := assistant.TurnStartedPayload{RunID: stream.RunID(), Resumed: binding.resume}
+func turnStartedPayload(stream *turnStream, binding *turnBinding) TurnStartedPayload {
+	payload := TurnStartedPayload{RunID: stream.RunID(), Resumed: binding.resume}
 	if binding.resume {
 		payload.AssistantMessageID = stream.MessageID()
 		return payload
@@ -520,11 +390,11 @@ func turnStartedPayload(stream *turnStream, binding *turnBinding) assistant.Turn
 func (l *genericSessionLoop[M]) emitTerminalEvents(stream *turnStream, phase models.AgentRunPhase, messageID uint, res StreamResult[M], elapsedMs int64) {
 	if messageID != 0 {
 		stream.SetMessageID(messageID)
-		stream.Emit(func(e *assistant.Emitter) assistant.Event {
-			return e.Next(assistant.EventTypeMessagePersisted, assistant.MessagePersistedPayload{MessageID: messageID})
+		stream.Emit(func(e *Emitter) Event {
+			return e.Next(EventTypeMessagePersisted, MessagePersistedPayload{MessageID: messageID})
 		})
 	}
-	usage := &assistant.Usage{
+	usage := &Usage{
 		PromptTokens:     res.PromptTokens,
 		CompletionTokens: res.CompletionTokens,
 		TotalTokens:      res.TotalTokens,
@@ -533,42 +403,10 @@ func (l *genericSessionLoop[M]) emitTerminalEvents(stream *turnStream, phase mod
 	stream.CloseTurn(phase, messageID, usage)
 }
 
-func (l *genericSessionLoop[M]) buildRunContext(ctx context.Context, sess *modelsai.AgentSession, item *ChatItem, slot models.Slot, history []M, stream *turnStream, userMessage *assistant.UserMessageSnapshot) (agentkit.RunContext[M], context.Context) {
-	request := agentkit.Request{
-		Query:            item.Query,
-		TenantName:       firstNonEmpty(item.TenantName, sess.TenantName),
-		DocIDs:           append([]uint(nil), item.DocIDs...),
-		SessionID:        sess.ID,
-		UserUnionID:      firstNonNilUnionID(item.UserUnionID, sess.UserUnionID),
-		AgentKind:        sess.AgentKind,
-		BusinessData:     decodeBusinessData(item.BusinessDataJSON),
-		Thinking:         item.Thinking,
-		Slot:             slot,
-		ReviewValve:      sess.ReviewValve,
-		SkillName:        item.SkillName,
-		SkillDescription: item.SkillDescription,
-		SkillContent:     item.SkillContent,
-		SystemHint:       item.SystemHint,
-	}
-	rc := agentkit.RunContext[M]{
-		History: history,
-		Request: request,
-		Summary: string(sess.Summary.Value()),
-	}
-
-	collector := knowledge.NewCollector(nil)
-	runCtx := agentkit.WithRunContext[M](ctx, rc)
-	runCtx = withTurnBinding(runCtx, &turnBinding{
-		stream:      stream,
-		collector:   collector,
-		userMessage: userMessage,
-	})
-	runCtx = l.withToolRuntimes(runCtx, request, collector)
-	return rc, runCtx
-}
-
+// buildResumeContext 装配续跑上下文：请求沿用原轮次的事实，并挂上继承自挂起轮次的
+// 知识收集器。
 func (l *genericSessionLoop[M]) buildResumeContext(ctx context.Context, sess *modelsai.AgentSession, item *ChatItem, slot models.Slot, stream *turnStream) context.Context {
-	request := agentkit.Request{
+	request := agent.Request{
 		TenantName:       firstNonEmpty(item.TenantName, sess.TenantName),
 		DocIDs:           append([]uint(nil), item.DocIDs...),
 		SessionID:        sess.ID,
@@ -593,37 +431,6 @@ func (l *genericSessionLoop[M]) buildResumeContext(ctx context.Context, sess *mo
 	return runCtx
 }
 
-func (l *genericSessionLoop[M]) withToolRuntimes(ctx context.Context, request agentkit.Request, collector *knowledge.Collector) context.Context {
-	if l.deps.Retriever != nil {
-		snippetLimit := 0
-		if l.deps.Params != nil {
-			snippetLimit = l.deps.Params.Int("agent.retrievedDocSnippetLimit")
-		}
-		searcher := &knowledge.Searcher{
-			Retriever:  l.deps.Retriever,
-			TenantName: request.TenantName,
-			DocIDs:     request.DocIDs,
-			Collector:  collector,
-		}
-		ctx = tools.WithKnowledgeRuntime(ctx, tools.KnowledgeRuntime{
-			Searcher:     searcher,
-			SnippetLimit: snippetLimit,
-		})
-	}
-	if l.deps.Memory != nil {
-		if writer := l.deps.Memory.Writer(); writer != nil {
-			ctx = tools.WithMemoryRuntime(ctx, tools.MemoryRuntime{
-				Writer:      writer,
-				TenantName:  request.TenantName,
-				AgentKind:   request.AgentKind,
-				SessionID:   request.SessionID,
-				UserUnionID: request.UserUnionID,
-			})
-		}
-	}
-	return ctx
-}
-
 func (l *genericSessionLoop[M]) loadSession(ctx context.Context) (*modelsai.AgentSession, error) {
 	current := l.session()
 	if current == nil {
@@ -639,11 +446,11 @@ func (l *genericSessionLoop[M]) loadSession(ctx context.Context) (*modelsai.Agen
 
 // userMessageSnapshot 把刚落库的提问整理为 turn.started 的用户消息事实（含本轮技能）；
 // userIndex 取落库后的用户提问条数（从 1 起）。
-func (l *genericSessionLoop[M]) userMessageSnapshot(ctx context.Context, sess *modelsai.AgentSession, item *ChatItem, appended *modelsai.AgentMessage) *assistant.UserMessageSnapshot {
+func (l *genericSessionLoop[M]) userMessageSnapshot(ctx context.Context, sess *modelsai.AgentSession, item *ChatItem, appended *modelsai.AgentMessage) *UserMessageSnapshot {
 	if appended == nil {
 		return nil
 	}
-	snapshot := &assistant.UserMessageSnapshot{
+	snapshot := &UserMessageSnapshot{
 		MessageID: appended.ID,
 		Content:   item.Query,
 		CreatedAt: appended.CreatedAt.UTC().Format(time.RFC3339),
@@ -659,7 +466,7 @@ func (l *genericSessionLoop[M]) userMessageSnapshot(ctx context.Context, sess *m
 func (l *genericSessionLoop[M]) effectiveSlot(requested models.Slot, sess *modelsai.AgentSession) (models.Slot, error) {
 	fallback := models.SlotStandard
 	if l.deps.Params != nil {
-		if value := l.deps.Params.String("agent.defaultSlot"); value != "" {
+		if value := l.deps.Params.Get().Agent.DefaultSlot; value != "" {
 			fallback = models.Slot(value)
 		}
 	}
@@ -725,4 +532,409 @@ func firstNonNilUnionID(values ...serializer.HexUUID) serializer.HexUUID {
 		}
 	}
 	return serializer.NewNilHexUUIDv4()
+}
+
+// genInput 选择第一个查询项，追加用户消息，加载规范化历史并构建
+// agent 输入。
+func (l *genericSessionLoop[M]) genInput(ctx context.Context, loop *adk.TurnLoop[*ChatItem, M], items []*ChatItem) (*adk.GenInputResult[*ChatItem, M], error) {
+	queryItem, remaining := selectQueryItem(items)
+	if queryItem == nil {
+		loop.Stop(adk.WithStopCause("no query"))
+		return nil, ErrNoQuery
+	}
+	binding, err := l.queryTurnBinding(queryItem)
+	if err != nil {
+		return nil, err
+	}
+	sess, slot, err := l.sessionAndSlot(ctx, queryItem)
+	if err != nil {
+		return nil, err
+	}
+	sess, history, err := l.loadTurnHistory(ctx, sess, slot)
+	if err != nil {
+		return nil, err
+	}
+	appended, err := l.appendUserMessage(ctx, sess, queryItem)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	return l.assembleGenInput(ctx, sess, queryItem, slot, history, binding.stream, appended, remaining), nil
+}
+
+// queryTurnBinding 返回查询项绑定的轮次绑定；未绑定轮次流时无法输出，直接报错。
+func (l *genericSessionLoop[M]) queryTurnBinding(item *ChatItem) (*turnBinding, error) {
+	binding := l.turnFor(item)
+	if binding == nil || binding.stream == nil {
+		return nil, errors.New("turns: query item has no turn stream")
+	}
+	return binding, nil
+}
+
+// sessionAndSlot 重新加载会话并解析本轮档位，要求解析结果与循环固定的槽位一致。
+func (l *genericSessionLoop[M]) sessionAndSlot(ctx context.Context, item *ChatItem) (*modelsai.AgentSession, models.Slot, error) {
+	sess, err := l.loadSession(ctx)
+	if err != nil {
+		return nil, "", errors.WithStack(err)
+	}
+	slot, err := l.effectiveSlot(item.Slot, sess)
+	if err != nil {
+		return nil, "", errors.WithStack(err)
+	}
+	if slot != l.handle.Slot {
+		return nil, "", errors.Newf("turns: loop slot %q does not match resolved slot %q", l.handle.Slot, slot)
+	}
+	return sess, slot, nil
+}
+
+// loadTurnHistory 在用户消息落库之前按「末次真实用量 / 当前档位容量」判断占用并按需压缩，
+// 随后加载送入模型的历史消息；压缩可能重新加载会话，故返回最新的会话。
+func (l *genericSessionLoop[M]) loadTurnHistory(ctx context.Context, sess *modelsai.AgentSession, slot models.Slot) (*modelsai.AgentSession, []M, error) {
+	sess = l.maybeCompactBeforeTurn(ctx, sess, slot)
+	maxCount := 0
+	if l.deps.Params != nil {
+		maxCount = l.deps.Params.Get().Session.MaxContextMessages
+	}
+	stored, err := l.deps.Sessions.ListNativeMessages(ctx, sess.ID, sess.TenantName, sess.UserUnionID, maxCount)
+	if err != nil {
+		return nil, nil, errors.WithStack(err)
+	}
+	return sess, decodeStoredMessages[M](stored), nil
+}
+
+// assembleGenInput 把历史、请求与轮次绑定装配成运行上下文，并给出本轮生成结果。
+func (l *genericSessionLoop[M]) assembleGenInput(ctx context.Context, sess *modelsai.AgentSession, item *ChatItem, slot models.Slot, history []M, stream *turnStream, appended *modelsai.AgentMessage, remaining []*ChatItem) *adk.GenInputResult[*ChatItem, M] {
+	rc, runCtx := l.buildRunContext(ctx, sess, item, slot, history, stream, l.userMessageSnapshot(ctx, sess, item, appended))
+	return &adk.GenInputResult[*ChatItem, M]{
+		RunCtx:    runCtx,
+		Input:     l.handle.NewInput(rc),
+		RunOpts:   l.agentRunOptions(),
+		Consumed:  []*ChatItem{item},
+		Remaining: remaining,
+	}
+}
+
+// maybeCompactBeforeTurn 在持久化本轮用户消息之前检查上下文占用：容量 >0 且
+// 「末次真实用量 / 当前档位容量」>= session.compactThresholdRatio 时，强制把窗口外、尚未
+// 被摘要覆盖的全部消息折叠进滚动摘要（忽略 memory.summaryMinEvictedMessages 下限）。
+// 压缩失败只告警、不阻断生成；成功时返回重新加载后的会话，使本次生成立即使用新摘要。
+func (l *genericSessionLoop[M]) maybeCompactBeforeTurn(ctx context.Context, sess *modelsai.AgentSession, slot models.Slot) *modelsai.AgentSession {
+	if sess == nil || l.deps.Params == nil || l.deps.Sessions == nil {
+		return sess
+	}
+	agents := l.deps.Agents()
+	if agents == nil {
+		return sess
+	}
+	limit := agents.ContextLimit(slot)
+	if limit <= 0 {
+		return sess
+	}
+	used, err := l.deps.Sessions.ContextTokens(ctx, sess.ID, sess.TenantName, sess.UserUnionID)
+	if err != nil {
+		l.warnf(ctx, "turns: load context tokens failed, skip auto compaction: %v", err)
+		return sess
+	}
+	ratio := l.deps.Params.Get().Session.CompactThresholdRatio
+	if ratio <= 0 || float64(used)/float64(limit) < ratio {
+		return sess
+	}
+	full, err := l.deps.Sessions.ListNativeMessages(ctx, sess.ID, sess.TenantName, sess.UserUnionID, 0)
+	if err != nil {
+		l.warnf(ctx, "turns: load history for auto compaction failed: %v", err)
+		return sess
+	}
+	evicted := agents.EvictedForSummary(sess, full)
+	if len(evicted) == 0 {
+		return sess
+	}
+	agents.CompressSession(ctx, sess, evicted, "auto", slot, nil)
+	reloaded, err := l.deps.Sessions.GetSession(ctx, sess.ID, sess.TenantName, sess.UserUnionID)
+	if err != nil {
+		l.warnf(ctx, "turns: reload session after auto compaction failed: %v", err)
+		return sess
+	}
+	l.setSession(reloaded)
+	return reloaded
+}
+
+// buildRunContext 把本轮请求、历史与摘要装配成 agent 运行上下文，并在其中挂上轮次绑定与
+// 工具运行时。
+func (l *genericSessionLoop[M]) buildRunContext(ctx context.Context, sess *modelsai.AgentSession, item *ChatItem, slot models.Slot, history []M, stream *turnStream, userMessage *UserMessageSnapshot) (agent.RunContext[M], context.Context) {
+	request := agent.Request{
+		Query:            item.Query,
+		TenantName:       firstNonEmpty(item.TenantName, sess.TenantName),
+		DocIDs:           append([]uint(nil), item.DocIDs...),
+		SessionID:        sess.ID,
+		UserUnionID:      firstNonNilUnionID(item.UserUnionID, sess.UserUnionID),
+		AgentKind:        sess.AgentKind,
+		BusinessData:     decodeBusinessData(item.BusinessDataJSON),
+		Thinking:         item.Thinking,
+		Slot:             slot,
+		ReviewValve:      sess.ReviewValve,
+		SkillName:        item.SkillName,
+		SkillDescription: item.SkillDescription,
+		SkillContent:     item.SkillContent,
+		SystemHint:       item.SystemHint,
+	}
+	rc := agent.RunContext[M]{
+		History: history,
+		Request: request,
+		Summary: string(sess.Summary.Value()),
+	}
+
+	collector := knowledge.NewCollector(nil)
+	runCtx := agent.WithRunContext[M](ctx, rc)
+	runCtx = withTurnBinding(runCtx, &turnBinding{
+		stream:      stream,
+		collector:   collector,
+		userMessage: userMessage,
+	})
+	runCtx = l.withToolRuntimes(runCtx, request, collector)
+	return rc, runCtx
+}
+
+// withToolRuntimes 按请求的租户与文档范围装配知识检索与记忆写入运行时，供工具层在
+// 本次运行内取用。
+func (l *genericSessionLoop[M]) withToolRuntimes(ctx context.Context, request agent.Request, collector *knowledge.Collector) context.Context {
+	if l.deps.Retriever != nil {
+		snippetLimit := 0
+		if l.deps.Params != nil {
+			snippetLimit = l.deps.Params.Get().Agent.RetrievedDocSnippetLimit
+		}
+		searcher := &knowledge.Searcher{
+			Retriever:  l.deps.Retriever,
+			TenantName: request.TenantName,
+			DocIDs:     request.DocIDs,
+			Collector:  collector,
+		}
+		ctx = tools.WithKnowledgeRuntime(ctx, tools.KnowledgeRuntime{
+			Searcher:     searcher,
+			SnippetLimit: snippetLimit,
+		})
+	}
+	if l.deps.Memory != nil {
+		if writer := l.deps.Memory.Writer(); writer != nil {
+			ctx = tools.WithMemoryRuntime(ctx, tools.MemoryRuntime{
+				Writer:      writer,
+				TenantName:  request.TenantName,
+				AgentKind:   request.AgentKind,
+				SessionID:   request.SessionID,
+				UserUnionID: request.UserUnionID,
+			})
+		}
+	}
+	return ctx
+}
+
+// appendUserMessage 把当前查询作为原生用户消息持久化，并把本轮选用的技能锚定在这条用户消息上
+// （技能归属轮次而非会话，同一会话的不同轮次可各自选用不同技能）。模型历史在此追加之前加载，
+// 以免用户消息被 GenModelInput 重复添加。
+func (l *genericSessionLoop[M]) appendUserMessage(ctx context.Context, sess *modelsai.AgentSession, item *ChatItem) (*modelsai.AgentMessage, error) {
+	msg := messaging.NewUser[M](item.Query)
+	payload, err := json.Marshal(msg)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	row := &modelsai.AgentMessage{
+		SessionID:   sess.ID,
+		TenantName:  sess.TenantName,
+		UserUnionID: sess.UserUnionID,
+		Role:        models.MessageRoleUser,
+		MessageKind: messaging.APIModeOf[M](),
+		Payload:     serializer.NewCrypto(payload),
+		SkillID:     modelsai.SkillIDColumn(item.SkillID),
+		SkillName:   item.SkillName,
+	}
+	return l.deps.Sessions.AppendNativeMessage(ctx, row)
+}
+
+// persistIntermediates 存储运行产生的每条 assistant/tool 消息。
+// 最后一条 assistant 消息会带上引用、token 用量和终止阶段，
+// 并作为挂起/下一轮次的锚点返回。
+func (l *genericSessionLoop[M]) persistIntermediates(ctx context.Context, sess *modelsai.AgentSession, res StreamResult[M], phase models.AgentRunPhase, elapsedMs int64) (lastMessageID, lastAssistantID uint) {
+	messages := res.Intermediates
+	if len(messages) == 0 && res.LastContent != "" {
+		messages = []M{messaging.NewAssistant[M](res.LastContent, nil)}
+	}
+	if len(messages) == 0 {
+		return 0, 0
+	}
+
+	lastAssistantIdx := -1
+	for i, msg := range messages {
+		if messaging.RoleLabel[M](msg) == "Agent" {
+			lastAssistantIdx = i
+		}
+	}
+
+	var citations []byte
+	if lastAssistantIdx >= 0 && len(res.Citations) > 0 {
+		if data, err := json.Marshal(res.Citations); err == nil {
+			citations = data
+		}
+	}
+
+	for i, msg := range messages {
+		payload, err := json.Marshal(msg)
+		if err != nil {
+			l.warnf(ctx, "turns: marshal intermediate message failed: %v", err)
+			continue
+		}
+		row := &modelsai.AgentMessage{
+			SessionID:   sess.ID,
+			TenantName:  sess.TenantName,
+			UserUnionID: sess.UserUnionID,
+			Role:        persistedRole[M](msg),
+			MessageKind: messaging.APIModeOf[M](),
+			Payload:     serializer.NewCrypto(payload),
+		}
+		if i == lastAssistantIdx {
+			row.Phase = phase
+			row.PromptTokens = res.PromptTokens
+			row.CompletionTokens = res.CompletionTokens
+			row.TotalTokens = res.TotalTokens
+			row.ElapsedMs = elapsedMs
+			if len(citations) > 0 {
+				row.CitationsJSON = serializer.NewCrypto(citations)
+			}
+		}
+		appended, err := l.deps.Sessions.AppendNativeMessage(ctx, row)
+		if err != nil {
+			l.warnf(ctx, "turns: append intermediate message failed: %v", err)
+			continue
+		}
+		lastMessageID = appended.ID
+		if i == lastAssistantIdx {
+			lastAssistantID = appended.ID
+		}
+	}
+	return lastMessageID, lastAssistantID
+}
+
+// ensureAnchor 创建锚点 assistant 消息，用于在任何 assistant 消息发出
+// 之前就发生中断的情况。
+func (l *genericSessionLoop[M]) ensureAnchor(ctx context.Context, sess *modelsai.AgentSession) uint {
+	// 锚点不携带原生内容：它只把挂起的交互/运行绑定到一条 assistant 记录上，
+	// 因此历史重放会跳过它。
+	row := &modelsai.AgentMessage{
+		SessionID:   sess.ID,
+		TenantName:  sess.TenantName,
+		UserUnionID: sess.UserUnionID,
+		Role:        models.MessageRoleAssistant,
+		MessageKind: messaging.APIModeOf[M](),
+		Payload:     serializer.NewCrypto(nil),
+		Phase:       models.AgentRunPhaseSuspended,
+	}
+	appended, err := l.deps.Sessions.AppendNativeMessage(ctx, row)
+	if err != nil {
+		l.warnf(ctx, "turns: append anchor message failed: %v", err)
+		return 0
+	}
+	return appended.ID
+}
+
+// persistInteractions 存储投影产生的审批/问卷/next_steps 卡片，
+// 并关联到 assistant 锚点消息。
+func (l *genericSessionLoop[M]) persistInteractions(ctx context.Context, sess *modelsai.AgentSession, interactions []contract.Interaction, lastAssistantID, lastMessageID uint) {
+	messageID := lastAssistantID
+	if messageID == 0 {
+		messageID = lastMessageID
+	}
+	for _, interaction := range interactions {
+		payload, err := json.Marshal(interaction.Payload)
+		if err != nil {
+			l.warnf(ctx, "turns: marshal interaction failed: %v", err)
+			continue
+		}
+		row := &modelsai.AgentInteraction{
+			SessionID:   sess.ID,
+			TenantName:  sess.TenantName,
+			UserUnionID: sess.UserUnionID,
+			MessageID:   messageID,
+			Kind:        interactionKind(interaction.Kind),
+			Status:      interactionStatus(interaction),
+			Payload:     serializer.NewCrypto(payload),
+		}
+		if _, err := l.deps.Sessions.AppendInteraction(ctx, row); err != nil {
+			l.warnf(ctx, "turns: append interaction failed: %v", err)
+		}
+	}
+}
+
+// saveSuspendedRun 记录业务挂起状态。权威的恢复状态是 TurnLoop
+// 检查点；该记录携带待处理调用、引用、锚点消息和
+// 检查点键。
+func (l *genericSessionLoop[M]) saveSuspendedRun(ctx context.Context, sess *modelsai.AgentSession, res StreamResult[M], anchorMessageID uint, interruptIDs []string) {
+	pending, err := json.Marshal(res.PendingCalls)
+	if err != nil {
+		l.warnf(ctx, "turns: marshal pending calls failed: %v", err)
+		return
+	}
+	citations, err := json.Marshal(res.Citations)
+	if err != nil {
+		citations = nil
+	}
+	run := &modelsai.AgentRun{
+		TenantName:       sess.TenantName,
+		UserUnionID:      sess.UserUnionID,
+		SessionID:        sess.ID,
+		Status:           models.AgentRunStatusPending,
+		Slot:             l.handle.Slot,
+		PendingCallsJSON: serializer.NewCrypto(pending),
+		CheckpointID:     l.checkpointID,
+	}
+	if len(citations) > 0 {
+		run.CitationsJSON = serializer.NewCrypto(citations)
+	}
+	run.AnchorMessageID = anchorMessageID
+	if err := l.deps.Sessions.SaveAgentRun(ctx, run); err != nil {
+		l.warnf(ctx, "turns: save suspended run failed: %v", err)
+		return
+	}
+	if run.ID != 0 && anchorMessageID != 0 {
+		if err := l.deps.Sessions.SetAgentRunAnchor(ctx, run.ID, anchorMessageID); err != nil {
+			l.warnf(ctx, "turns: set agent run anchor failed: %v", err)
+		}
+	}
+	_ = interruptIDs
+}
+
+// selectQueryItem 选出第一个带查询文本的元素作为本轮查询，其余元素按原顺序留待后续轮次。
+func selectQueryItem(items []*ChatItem) (*ChatItem, []*ChatItem) {
+	var (
+		queryItem *ChatItem
+		remaining []*ChatItem
+	)
+	for _, item := range items {
+		if item == nil {
+			continue
+		}
+		if queryItem == nil && strings.TrimSpace(item.Query) != "" {
+			queryItem = item
+			continue
+		}
+		remaining = append(remaining, item)
+	}
+	return queryItem, remaining
+}
+
+// turnBinding 把一个 ChatItem 与它使用的轮次流（以及之后的知识收集器）
+// 关联起来。它通过运行上下文传递。
+type turnBinding struct {
+	stream    *turnStream
+	collector *knowledge.Collector
+	resume    bool
+	// userMessage 是本轮提问落库后的事实，供 turn.started 替换前端本地回显。
+	userMessage *UserMessageSnapshot
+}
+
+type turnBindingKey struct{}
+
+func withTurnBinding(ctx context.Context, binding *turnBinding) context.Context {
+	return context.WithValue(ctx, turnBindingKey{}, binding)
+}
+
+func turnBindingFrom(ctx context.Context) (*turnBinding, bool) {
+	binding, ok := ctx.Value(turnBindingKey{}).(*turnBinding)
+	return binding, ok && binding != nil
 }

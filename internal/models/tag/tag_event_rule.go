@@ -143,6 +143,11 @@ type TagEventCondition struct {
 	Description string `gorm:"type:VARCHAR(256)"`
 }
 
+// TableName 返回 TagEventCondition 对应的数据库表名。
+func (m *TagEventCondition) TableName() string {
+	return "tag_event_conditions"
+}
+
 // ExprValidate 验证标签事件条件中的标签组合表达式语法是否正确
 // 使用布尔表达式解析器检查表达式是否可以被正确解析
 // 返回精炼后的表达式字符串（去除无意义的空格和回车）和错误信息
@@ -184,6 +189,11 @@ type TagEventRule struct {
 	SuppressWindow serializer.DurationNS `gorm:"column:suppress_window;type:BIGINT"`
 	// Description 规则描述
 	Description string `gorm:"column:description;type:VARCHAR(256)"`
+}
+
+// TableName 返回 TagEventRule 对应的数据库表名。
+func (m *TagEventRule) TableName() string {
+	return "tag_event_rules"
 }
 
 // init 函数在包初始化时执行，用于初始化布尔表达式解析器

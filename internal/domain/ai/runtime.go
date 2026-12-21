@@ -1,23 +1,21 @@
+// 本文件承载运行时 Runtime 及其全部方法：组件装配与热重载、按档位构建快照 / 对话客户端 / 组件集合、
+// 对外访问器与端点探活，以及总线 Reconcile 收敛与关停。
+
 package ai
 
 import (
-	// 标准库
 	"context"
 	"sync/atomic"
 
-	// 第三方
 	"github.com/cloudwego/eino/components/embedding"
 	"github.com/cloudwego/eino/components/model"
 
-	// 项目内部
-	"zhongkuisec.com/zhongkui/internal/domain/ai/agentkit"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/agent"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/capability"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/knowledge"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/llmconfig"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/llminfra"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/llmaccess"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/memory"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/port"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/session"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/skill"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/turns"
@@ -55,7 +53,7 @@ func WithJSEngine(engine *jsengine.Engine) RuntimeOption {
 // runtimeState 是运行时的一份完整装配态：由配置快照与据此构建的客户端、组件组成。
 // 构造后整体只读，因此可经原子指针一次性替换，读取方无需加锁。
 type runtimeState struct {
-	snapshot *llmconfig.Snapshot                 // 配置快照
+	snapshot *llmaccess.Snapshot                 // 配置快照
 	chats    map[models.Slot]model.BaseChatModel // 对话档位 → 已构建的 chat 客户端
 	agentics map[models.Slot]model.AgenticModel  // responses 档位 → 已构建的 agentic 客户端
 	embedder embedding.Embedder                  // 向量化客户端（未启用时为 nil）
@@ -65,7 +63,7 @@ type runtimeState struct {
 // emptyState 返回初始装配态（未启用、无客户端、仅携带空的参数读取器），供首次装配完成前
 // 的安全读取；各读取方法均返回零值或错误，不会 panic。
 func emptyState() *runtimeState {
-	snap := llmconfig.EmptySnapshot()
+	snap := llmaccess.EmptySnapshot()
 	return &runtimeState{
 		snapshot: snap,
 		chats:    map[models.Slot]model.BaseChatModel{},
@@ -80,14 +78,14 @@ func emptyState() *runtimeState {
 // 并记录英文错误，绝不 panic、也不以残缺能力降级。
 type Runtime struct {
 	db      *database.DB                 // core 库句柄（读取模型注册表、档位绑定与参数覆盖）
-	store   *llmconfig.Store             // 配置读取器
+	store   *llmaccess.Store             // 配置读取器
 	logger  *logging.Logger              // 日志记录器
 	current atomic.Pointer[runtimeState] // 当前装配态（原子替换）
 	// capabilities 是视图层声明的能力快照，仅供 api_invoke 白名单校验，不注入模型上下文。
 	capabilities atomic.Pointer[[]capability.Capability]
 	// checkpoints 是 eino checkpoint 的 core 库持久化存储（agent_checkpoints）：挂起现场跨进程 /
 	// 重启存活，续跑按同一键恢复；跨装配重建复用。
-	checkpoints *agentkit.DBCheckPointStore
+	checkpoints *agent.DBCheckPointStore
 }
 
 // SetCapabilities 注入能力快照：能力声明位于视图层，AI 包不反向依赖 manager，故由装配层
@@ -119,7 +117,7 @@ func NewRuntime(ctx context.Context, db *database.DB, logger *logging.Logger, op
 			option(&applied)
 		}
 	}
-	store, err := llmconfig.NewStore(db)
+	store, err := llmaccess.NewStore(db)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -127,7 +125,7 @@ func NewRuntime(ctx context.Context, db *database.DB, logger *logging.Logger, op
 	if logger == nil {
 		return nil, errors.New("ai runtime: nil logger")
 	}
-	checkpoints, err := agentkit.NewDBCheckPointStore(db)
+	checkpoints, err := agent.NewDBCheckPointStore(db)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -157,10 +155,10 @@ func (r *Runtime) Enabled() bool {
 }
 
 // Snapshot 返回当前配置快照（尚未完成首次装配时返回未启用的空快照）。
-func (r *Runtime) Snapshot() *llmconfig.Snapshot {
+func (r *Runtime) Snapshot() *llmaccess.Snapshot {
 	st := r.current.Load()
 	if st == nil {
-		return llmconfig.EmptySnapshot()
+		return llmaccess.EmptySnapshot()
 	}
 	return st.snapshot
 }
@@ -243,9 +241,9 @@ func (r *Runtime) swapState(next *runtimeState) *runtimeState {
 	return r.current.Swap(next)
 }
 
-// TestModel 对给定模型端点配置做一次轻量探活，委托 llminfra.TestModel。
+// TestModel 对给定模型端点配置做一次轻量探活，委托 llmaccess.TestModel。
 func (r *Runtime) TestModel(ctx context.Context, cfg llm.ModelConfig) error {
-	return llminfra.TestModel(ctx, cfg)
+	return llmaccess.TestModel(ctx, cfg)
 }
 
 // Name 返回收敛器名称，用于总线日志与状态上报标识。
@@ -287,6 +285,7 @@ func (r *Runtime) Shutdown(ctx context.Context) error {
 // 时仅返回携带参数读取器的空组件，不构建任何客户端，也不拨号任何 MCP 服务器（未启用时工具无
 // 意义，且不应产生网络副作用）。工具装配按服务器粒度降级：MCP 端点故障只转为告警而不使装配
 // 失败，仅读库失败才返回错误。
+
 func (r *Runtime) build(ctx context.Context) (state *runtimeState, err error) {
 	snap, set, err := r.buildSnapshot(ctx)
 	if err != nil {
@@ -325,7 +324,7 @@ func (r *Runtime) build(ctx context.Context) (state *runtimeState, err error) {
 
 // buildSnapshot 读取配置快照并装配工具：未启用时不拨号任何 MCP 服务器（返回的 ToolSet 为 nil）。
 // 启用时按服务器粒度降级装配，告警逐条记录；读库失败返回错误。
-func (r *Runtime) buildSnapshot(ctx context.Context) (*llmconfig.Snapshot, *llmconfig.ToolSet, error) {
+func (r *Runtime) buildSnapshot(ctx context.Context) (*llmaccess.Snapshot, *llmaccess.ToolSet, error) {
 	snap, err := r.store.Load(ctx)
 	if err != nil {
 		return nil, nil, errors.WithStack(err)
@@ -344,25 +343,25 @@ func (r *Runtime) buildSnapshot(ctx context.Context) (*llmconfig.Snapshot, *llmc
 	return snap, set, nil
 }
 
-// buildChats 构建各对话档位的 chat / agentic 客户端、agentkit 模型表与向量化客户端。
+// buildChats 构建各对话档位的 chat / agentic 客户端、agent 模型表与向量化客户端。
 // 档位为 responses 时以 agentic 客户端为主模型（构建失败即装配失败，绝不静默降级为 chat），
 // chat 客户端仅作为辅助任务（审核 / 下一步 / 记忆维护）的尽力选项；档位为 chat 时 chat 客户端
 // 是主模型，构建失败同样使装配失败。档位未绑定 embedding 时跳过。
-func (r *Runtime) buildChats(ctx context.Context, snap *llmconfig.Snapshot) (map[models.Slot]model.BaseChatModel, map[models.Slot]model.AgenticModel, agentkit.ModelSet, embedding.Embedder, error) {
+func (r *Runtime) buildChats(ctx context.Context, snap *llmaccess.Snapshot) (map[models.Slot]model.BaseChatModel, map[models.Slot]model.AgenticModel, agent.ModelSet, embedding.Embedder, error) {
 	chats := map[models.Slot]model.BaseChatModel{}
 	agentics := map[models.Slot]model.AgenticModel{}
-	modelSet := agentkit.ModelSet{
+	modelSet := agent.ModelSet{
 		Chat:    map[models.Slot]model.BaseChatModel{},
 		Agentic: map[models.Slot]model.AgenticModel{},
 		Kinds:   map[models.Slot]llm.APIMode{},
 		Options: map[models.Slot]func(thinking llm.ThinkingMode) []model.Option{},
 	}
 	// 超时重试策略来自 agent_params（热配置）：参数变更触发运行时重建后，新客户端即采用新策略。
-	params := snap.Params()
+	settings := snap.Params().Get()
 	timeoutRetry := llm.TimeoutRetryPolicy{
-		Enabled:    params.Bool("agent.llmTimeoutRetryEnabled"),
-		MaxRetries: params.Int("agent.llmTimeoutRetryMaxRetries"),
-		Multiplier: params.Int("agent.llmTimeoutRetryMultiplier"),
+		Enabled:    settings.Agent.LlmTimeoutRetryEnabled,
+		MaxRetries: settings.Agent.LlmTimeoutRetryMaxRetries,
+		Multiplier: settings.Agent.LlmTimeoutRetryMultiplier,
 	}
 	for slot, info := range snap.Slots() {
 		if !info.Bound || info.Kind == llm.ModelKindEmbedding {
@@ -370,13 +369,13 @@ func (r *Runtime) buildChats(ctx context.Context, snap *llmconfig.Snapshot) (map
 		}
 		cfg, err := snap.ModelConfig(slot)
 		if err != nil {
-			return nil, nil, agentkit.ModelSet{}, nil, errors.WithStack(err)
+			return nil, nil, agent.ModelSet{}, nil, errors.WithStack(err)
 		}
 		cfg.TimeoutRetry = timeoutRetry
 		responses := cfg.APIMode == llm.APIModeResponses
 		chat, chatErr := llm.NewChatClient(ctx, cfg)
 		if chatErr != nil && !responses {
-			return nil, nil, agentkit.ModelSet{}, nil, errors.WithStack(chatErr)
+			return nil, nil, agent.ModelSet{}, nil, errors.WithStack(chatErr)
 		}
 		if chatErr == nil {
 			chats[slot] = chat
@@ -389,7 +388,7 @@ func (r *Runtime) buildChats(ctx context.Context, snap *llmconfig.Snapshot) (map
 		}
 		agentic, err := llm.NewAgenticChatClient(ctx, cfg)
 		if err != nil {
-			return nil, nil, agentkit.ModelSet{}, nil, errors.WithStack(err)
+			return nil, nil, agent.ModelSet{}, nil, errors.WithStack(err)
 		}
 		agentics[slot] = agentic
 		modelSet.Agentic[slot] = agentic
@@ -398,30 +397,19 @@ func (r *Runtime) buildChats(ctx context.Context, snap *llmconfig.Snapshot) (map
 	}
 	embedCfg, err := snap.ModelConfig(models.SlotEmbedding)
 	if err != nil {
-		return nil, nil, agentkit.ModelSet{}, nil, errors.WithStack(err)
+		return nil, nil, agent.ModelSet{}, nil, errors.WithStack(err)
 	}
 	embedder, err := llm.NewEmbedClient(ctx, embedCfg)
 	if err != nil {
-		return nil, nil, agentkit.ModelSet{}, nil, errors.WithStack(err)
+		return nil, nil, agent.ModelSet{}, nil, errors.WithStack(err)
 	}
 	return chats, agentics, modelSet, embedder, nil
-}
-
-// requestOptionsFn 把模型客户端的 RequestOptions 收敛为 agentkit 需要的函数形态；客户端
-// 不支持该可选能力时返回空选项（不注入任何高级请求字段）。
-func requestOptionsFn(client any) func(thinking llm.ThinkingMode) []model.Option {
-	if provider, ok := client.(interface {
-		RequestOptions(llm.ThinkingMode) []model.Option
-	}); ok {
-		return provider.RequestOptions
-	}
-	return func(llm.ThinkingMode) []model.Option { return nil }
 }
 
 // buildComponents 构建持久化与能力层组件并装配 ADK Agent 与 TurnLoop 会话驱动：会话存储、
 // 技能存储、知识索引、检索器、记忆服务、Agent 运行时与回合管理器。各组件共享同一份快照参数与
 // 对话解析回调，保证热重载后口径一致。
-func (r *Runtime) buildComponents(ctx context.Context, snap *llmconfig.Snapshot, chats map[models.Slot]model.BaseChatModel, models agentkit.ModelSet, embedder embedding.Embedder) (*Components, error) {
+func (r *Runtime) buildComponents(ctx context.Context, snap *llmaccess.Snapshot, chats map[models.Slot]model.BaseChatModel, models agent.ModelSet, embedder embedding.Embedder) (*Components, error) {
 	sessions, err := session.NewStore(r.db)
 	if err != nil {
 		return nil, errors.WithStack(err)
@@ -430,7 +418,10 @@ func (r *Runtime) buildComponents(ctx context.Context, snap *llmconfig.Snapshot,
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	kbIndex, err := knowledge.NewKnowledge(r.db, embedder, snap.Params())
+	// 知识索引注入按档位解析对话客户端的回调：semantic 切片模式取 flash 档位给出语义断点，
+	// 档位不可用时按回落策略改用 recursive 切片；切片模式与 token 预算在每次索引时读取，
+	// 参数热更新无需重建组件。
+	kbIndex, err := knowledge.NewKnowledge(r.db, embedder, r.chatResolver(chats), snap.Params(), r.logger)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -458,7 +449,7 @@ func (r *Runtime) buildComponents(ctx context.Context, snap *llmconfig.Snapshot,
 			clientTools[info.Name] = true
 		}
 	}
-	executor, err := agentkit.New(ctx, agentkit.Deps{
+	executor, err := agent.New(ctx, agent.Deps{
 		Models:           models,
 		Params:           snap.Params(),
 		Memory:           memoryService,
@@ -475,7 +466,7 @@ func (r *Runtime) buildComponents(ctx context.Context, snap *llmconfig.Snapshot,
 		return nil, errors.WithStack(err)
 	}
 	turnsManager, err := turns.New(ctx, turns.Deps{
-		Agents: func() *agentkit.Runtime {
+		Agents: func() *agent.Executor {
 			if current := r.Current(); current != nil {
 				return current.Agent
 			}
@@ -506,7 +497,7 @@ func (r *Runtime) buildComponents(ctx context.Context, snap *llmconfig.Snapshot,
 
 // chatResolver 构造按档位解析对话客户端的回调：从本次装配的客户端表取用，档位未绑定
 // 时返回英文错误，绝不静默切换到其他档位。
-func (r *Runtime) chatResolver(chats map[models.Slot]model.BaseChatModel) port.ChatResolver {
+func (r *Runtime) chatResolver(chats map[models.Slot]model.BaseChatModel) llmaccess.ChatResolver {
 	return func(slot models.Slot) (model.BaseChatModel, error) {
 		if chat, ok := chats[slot]; ok && chat != nil {
 			return chat, nil

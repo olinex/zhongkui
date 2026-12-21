@@ -16,7 +16,7 @@
 - [type ExtractedMemory](<#ExtractedMemory>)
   - [func ParseExtractedMemories\(content string, max int\) \(\[\]ExtractedMemory, error\)](<#ParseExtractedMemories>)
 - [type Service](<#Service>)
-  - [func NewService\(store \*Store, sessions Sessions, resolver port.ChatResolver, params \*config.Params, logger \*logging.Logger\) \(\*Service, error\)](<#NewService>)
+  - [func NewService\(store \*Store, sessions Sessions, resolver llmaccess.ChatResolver, params \*config.Params, logger \*logging.Logger\) \(\*Service, error\)](<#NewService>)
   - [func \(m \*Service\) Compact\(ctx context.Context, session \*ai.AgentSession\) \(\*contract.CompactResult, error\)](<#Service.Compact>)
   - [func \(m \*Service\) CompactStream\(ctx context.Context, session \*ai.AgentSession, evicted \[\]\*ai.AgentMessage, reason string, metrics contract.CompactionMetrics, onDelta func\(string\) error\) \(\*contract.CompactResult, error\)](<#Service.CompactStream>)
   - [func \(m \*Service\) Delete\(ctx context.Context, tenantName string, userUnionID serializer.HexUUID, ids \[\]uint\) error](<#Service.Delete>)
@@ -31,7 +31,7 @@
   - [func \(s \*Service\) Writer\(\) tools.MemoryWriter](<#Service.Writer>)
 - [type Sessions](<#Sessions>)
 - [type Store](<#Store>)
-  - [func NewStore\(db \*database.DB, embed port.Embedder, params \*config.Params, logger \*logging.Logger\) \(\*Store, error\)](<#NewStore>)
+  - [func NewStore\(db \*database.DB, embed llmaccess.Embedder, params \*config.Params, logger \*logging.Logger\) \(\*Store, error\)](<#NewStore>)
   - [func \(s \*Store\) Delete\(ctx context.Context, tenantName string, userUnionID serializer.HexUUID, ids \[\]uint\) error](<#Store.Delete>)
   - [func \(s \*Store\) Get\(ctx context.Context, tenantName string, userUnionID serializer.HexUUID, id uint\) \(\*ai.AgentMemory, error\)](<#Store.Get>)
   - [func \(s \*Store\) ReindexEmbeddings\(ctx context.Context, tenantName string, report contract.SyncReporter\) \(int, error\)](<#Store.ReindexEmbeddings>)
@@ -58,7 +58,7 @@ var ErrMemoryNotFound = errors.New("memory: not found")
 ```
 
 <a name="EstimatedCompactedTokens"></a>
-## func [EstimatedCompactedTokens](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/summary.go#L171>)
+## func [EstimatedCompactedTokens](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/summary.go#L34>)
 
 ```go
 func EstimatedCompactedTokens(before int, usage *schema.TokenUsage, evicted []*ai.AgentMessage, summary string, perMessageByteLimit int) int
@@ -67,7 +67,7 @@ func EstimatedCompactedTokens(before int, usage *schema.TokenUsage, evicted []*a
 EstimatedCompactedTokens 估算一次压缩后会话的上下文占用：优先取摘要模型用量算出的估值 （见 EstimatedTokensAfter），用量缺失或该估值不合理时回落为按字节折算的估值（见 EstimatedTokensByBytes），使压缩完成即刻总有可展示的占用估算。两者都无解时返回 0， 调用方据此不携带 TokensAfter，回落为等待真实测量回填。
 
 <a name="EstimatedTokensAfter"></a>
-## func [EstimatedTokensAfter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/summary.go#L206>)
+## func [EstimatedTokensAfter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/summary.go#L69>)
 
 ```go
 func EstimatedTokensAfter(before int, usage *schema.TokenUsage) int
@@ -78,7 +78,7 @@ EstimatedTokensAfter 依据摘要调用的真实用量估算压缩后的上下�
 估算只在输入可信且结果合理时给出，否则返回 0（调用方据此改用字节折算的估值，见 EstimatedCompactedTokens）：压缩前占用必须为正——为 0 时本就没有可用的基线（如会话最近一条助手 消息被取消 / 失败，从未记下用量），此时公式会因「新摘要 completion 大于摘要 prompt」而得出比压缩前 更大的无意义正值；且估算结果必须为正、必须严格小于压缩前占用——压缩不可能抬高占用，凡不满足者一律 视为估算失效。
 
 <a name="EstimatedTokensByBytes"></a>
-## func [EstimatedTokensByBytes](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/summary.go#L184>)
+## func [EstimatedTokensByBytes](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/summary.go#L47>)
 
 ```go
 func EstimatedTokensByBytes(before int, evicted []*ai.AgentMessage, summary string, perMessageByteLimit int) int
@@ -87,7 +87,7 @@ func EstimatedTokensByBytes(before int, evicted []*ai.AgentMessage, summary stri
 EstimatedTokensByBytes 在没有可用的摘要模型用量时按字节折算压缩后占用：压缩前占用加上「新摘要 − 被折叠内容」的字节差（按 approxBytesPerToken 折算成 token）。被折叠内容的字节数取 buildMessageTranscript 的产物长度——即摘要提示词中真正呈现的那份文本（单条按 perMessageByteLimit 截断），与实际入参口径一致。新摘要替换的是「旧摘要 \+ 被折叠内容」，此处只减被折叠内容，故该估值 偏保守（偏高）。压缩前占用为 0（无基线）或折算结果不构成缩减（≤0 或 ≥压缩前占用）时返回 0， 不给出无意义的估值。
 
 <a name="MemorySearchText"></a>
-## func [MemorySearchText](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L563>)
+## func [MemorySearchText](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L235>)
 
 ```go
 func MemorySearchText(title, content string) string
@@ -105,7 +105,7 @@ func NewWriter(store *Store) tools.MemoryWriter
 NewWriter 构造长期记忆写入器（供 memory\_write 工具使用）。
 
 <a name="NormalizeMemoryContent"></a>
-## func [NormalizeMemoryContent](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L569>)
+## func [NormalizeMemoryContent](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L241>)
 
 ```go
 func NormalizeMemoryContent(content string) string
@@ -114,7 +114,7 @@ func NormalizeMemoryContent(content string) string
 NormalizeMemoryContent 规范化记忆正文：折叠全部空白串为单个空格并去除首尾空白，使排版差异 不影响带密钥 HMAC\-SHA256 摘要的精确去重。
 
 <a name="SessionTopicFallback"></a>
-## func [SessionTopicFallback](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/summary.go#L95>)
+## func [SessionTopicFallback](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/summary.go#L26>)
 
 ```go
 func SessionTopicFallback(query string) string
@@ -123,7 +123,7 @@ func SessionTopicFallback(query string) string
 SessionTopicFallback 是会话主题生成失败时的兜底：把首个用户问题按 SessionTopicByteLimit 截断 作为主题，保证会话在任何情况下都有一个可辨识的标题。
 
 <a name="ExtractedMemory"></a>
-## type [ExtractedMemory](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/extract.go#L98-L105>)
+## type [ExtractedMemory](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/extract.go#L18-L25>)
 
 ExtractedMemory 是压缩时模型抽取的一条长期记忆（JSON 形状）。
 
@@ -139,7 +139,7 @@ type ExtractedMemory struct {
 ```
 
 <a name="ParseExtractedMemories"></a>
-### func [ParseExtractedMemories](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/extract.go#L114>)
+### func [ParseExtractedMemories](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/extract.go#L34>)
 
 ```go
 func ParseExtractedMemories(content string, max int) ([]ExtractedMemory, error)
@@ -162,13 +162,13 @@ type Service struct {
 ### func [NewService](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/service.go#L43>)
 
 ```go
-func NewService(store *Store, sessions Sessions, resolver port.ChatResolver, params *config.Params, logger *logging.Logger) (*Service, error)
+func NewService(store *Store, sessions Sessions, resolver llmaccess.ChatResolver, params *config.Params, logger *logging.Logger) (*Service, error)
 ```
 
 NewService 构造 Service 服务：store/sessions/params 为空时返回英文错误，resolver 与 logger 允许为 nil（resolver 缺失在调用 Summarize/抽取时才报错）。会话能力由装配层注入，记忆层不 自行构造会话存储。
 
 <a name="Service.Compact"></a>
-### func \(\*Service\) [Compact](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/summary.go#L221>)
+### func \(\*Service\) [Compact](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/service.go#L320>)
 
 ```go
 func (m *Service) Compact(ctx context.Context, session *ai.AgentSession) (*contract.CompactResult, error)
@@ -177,7 +177,7 @@ func (m *Service) Compact(ctx context.Context, session *ai.AgentSession) (*contr
 Compact 压缩一个会话：先把 summary\_upto\_seq 之后的全部消息折叠进滚动摘要并落库，再 用 flash 从中抽取不超过 memory.extractMaxItems 条长期记忆写入记忆库。摘要失败（flash 不可用 或模型空响应）返回 \(nil, err\)；长期记忆抽取或落库失败只追加进 Warnings、不影响摘要结果，函数 仍返回 \(result, nil\)。memory.enabled=false 时仍刷新摘要，但跳过长期记忆抽取（Extracted=0）。
 
 <a name="Service.CompactStream"></a>
-### func \(\*Service\) [CompactStream](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/summary.go#L134>)
+### func \(\*Service\) [CompactStream](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/service.go#L283>)
 
 ```go
 func (m *Service) CompactStream(ctx context.Context, session *ai.AgentSession, evicted []*ai.AgentMessage, reason string, metrics contract.CompactionMetrics, onDelta func(string) error) (*contract.CompactResult, error)
@@ -195,7 +195,7 @@ func (m *Service) Delete(ctx context.Context, tenantName string, userUnionID ser
 Delete 软删除指定租户下属于该用户的若干长期记忆，语义完全委托 Store.Delete。
 
 <a name="Service.GenerateTopic"></a>
-### func \(\*Service\) [GenerateTopic](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/summary.go#L102>)
+### func \(\*Service\) [GenerateTopic](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/service.go#L251>)
 
 ```go
 func (m *Service) GenerateTopic(ctx context.Context, query string) string
@@ -240,7 +240,7 @@ func (m *Service) SetStatus(ctx context.Context, tenantName string, userUnionID 
 SetStatus 设置指定租户下属于该用户的一条长期记忆的状态（active/archived），语义完全委托 Store.SetStatus。
 
 <a name="Service.Summarize"></a>
-### func \(\*Service\) [Summarize](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/summary.go#L88>)
+### func \(\*Service\) [Summarize](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/service.go#L243>)
 
 ```go
 func (m *Service) Summarize(ctx context.Context, session *ai.AgentSession, evicted []*ai.AgentMessage) (string, uint, error)
@@ -249,7 +249,7 @@ func (m *Service) Summarize(ctx context.Context, session *ai.AgentSession, evict
 Summarize 用 flash 档位把「既有摘要 \+ 被挤出消息」重写为新的滚动摘要：返回新摘要与被挤出 消息的最后一条会话内 seq（即新的 summary\_upto\_seq）。evicted 为空时原样返回既有摘要与游标。 resolver 为 nil、档位未绑定或解析失败、模型返回空内容时均返回英文错误（由调用方降级为不推进 游标）。摘要自身按 session.maxContextBytes 截断，避免摘要膨胀。
 
 <a name="Service.SummarizeStream"></a>
-### func \(\*Service\) [SummarizeStream](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/summary.go#L31>)
+### func \(\*Service\) [SummarizeStream](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/service.go#L194>)
 
 ```go
 func (m *Service) SummarizeStream(ctx context.Context, session *ai.AgentSession, evicted []*ai.AgentMessage, onDelta func(string) error) (string, uint, *schema.TokenUsage, error)
@@ -276,7 +276,7 @@ func (s *Service) Writer() tools.MemoryWriter
 Writer 返回长期记忆写入器（供 memory\_write 工具使用），归属信息由运行上下文注入。
 
 <a name="Sessions"></a>
-## type [Sessions](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/ports.go#L16-L23>)
+## type [Sessions](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/service.go#L114-L121>)
 
 Sessions 是记忆服务所需的会话读写能力：摘要压缩时读取待折叠消息、读取上下文用量并写回 摘要游标。由 \*session.Store 实现，生产装配在根包传入；声明为窄接口使记忆层不反向依赖 会话持久化实现。
 
@@ -292,7 +292,7 @@ type Sessions interface {
 ```
 
 <a name="Store"></a>
-## type [Store](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L53-L61>)
+## type [Store](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L47-L55>)
 
 Store 是长期记忆的存储与检索入口：持有一个 gorm DB、向量化客户端、行为参数解析器与 日志记录器，负责记忆的 CRUD、向量/全文混合检索与去重落库。
 
@@ -303,16 +303,16 @@ type Store struct {
 ```
 
 <a name="NewStore"></a>
-### func [NewStore](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L65>)
+### func [NewStore](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L59>)
 
 ```go
-func NewStore(db *database.DB, embed port.Embedder, params *config.Params, logger *logging.Logger) (*Store, error)
+func NewStore(db *database.DB, embed llmaccess.Embedder, params *config.Params, logger *logging.Logger) (*Store, error)
 ```
 
-NewMemoryStore 构造 Store；db/embed/params 任一为空时返回英文错误，logger 允许为 nil （内部判空后再用）。
+NewStore 构造 Store；db/embed/params 任一为空时返回英文错误，logger 允许为 nil （内部判空后再用）。
 
 <a name="Store.Delete"></a>
-### func \(\*Store\) [Delete](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L400>)
+### func \(\*Store\) [Delete](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L175>)
 
 ```go
 func (s *Store) Delete(ctx context.Context, tenantName string, userUnionID serializer.HexUUID, ids []uint) error
@@ -321,7 +321,7 @@ func (s *Store) Delete(ctx context.Context, tenantName string, userUnionID seria
 Delete 软删除指定租户下、属于该用户的若干记忆；ids 为空直接返回 nil。
 
 <a name="Store.Get"></a>
-### func \(\*Store\) [Get](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L382>)
+### func \(\*Store\) [Get](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L157>)
 
 ```go
 func (s *Store) Get(ctx context.Context, tenantName string, userUnionID serializer.HexUUID, id uint) (*ai.AgentMemory, error)
@@ -330,7 +330,7 @@ func (s *Store) Get(ctx context.Context, tenantName string, userUnionID serializ
 Get 读取指定租户下、属于该用户的一条记忆；不存在时返回 ErrMemoryNotFound。
 
 <a name="Store.ReindexEmbeddings"></a>
-### func \(\*Store\) [ReindexEmbeddings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L238>)
+### func \(\*Store\) [ReindexEmbeddings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L86>)
 
 ```go
 func (s *Store) ReindexEmbeddings(ctx context.Context, tenantName string, report contract.SyncReporter) (int, error)
@@ -339,7 +339,7 @@ func (s *Store) ReindexEmbeddings(ctx context.Context, tenantName string, report
 ReindexEmbeddings 以当前 embedding 模型为准，重算租户下全部 active 长期记忆的向量表示： 读取标题与正文（经 crypto 序列化器解密），按 MemorySearchText 约定拼出检索文本并按 memoryReindexBatchSize 分批向量化（经 embedStringsWithUsage 同时取回 token 用量），再逐行更新 embedding 列。记忆正文与标题未变，故不改 content 与 search（全文检索）列，仅让向量与当前模型 对齐。供更换 embedding 模型（维度或语义变化）后使用；返回实际重算条数，中途失败即返回已完成 条数与错误。report 为进度上报入口（为 nil 时不上报）：查询后立即上报一次 Start\(记忆总数\) （空租户亦上报 Start\(0\)），每批成功后上报一次 Step（Action=contract.SyncActionMemory，Title 为空）， 结束（含提前失败）时经 defer 上报一次 Finish。tenantName 为空时返回英文错误。
 
 <a name="Store.Retrieve"></a>
-### func \(\*Store\) [Retrieve](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L297>)
+### func \(\*Store\) [Retrieve](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L250>)
 
 ```go
 func (s *Store) Retrieve(ctx context.Context, tenantName string, agentKind models.AgentKind, sessionID uint, userUnionID serializer.HexUUID, query string) ([]contract.MemoryHit, error)
@@ -348,7 +348,7 @@ func (s *Store) Retrieve(ctx context.Context, tenantName string, agentKind model
 Retrieve 执行长期记忆的混合检索：向量路 \+ 关键词路各取 memory.candidates 条 → RRF 融合 → 按 memory.dedupeThreshold 内容去重 → 取 memory.topK，再受 memory.maxItems 约束；限定 tenant \+ agent\_kind \+ session\_id \+ status='active'，即记忆只在其来源会话内可见。 memory.enabled=false、租户为空、会话为 0 或查询空白时返回 \(nil, nil\) 且不报错。 命中后异步回写使用统计（失败仅告警，不影响返回）。
 
 <a name="Store.SetStatus"></a>
-### func \(\*Store\) [SetStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L417>)
+### func \(\*Store\) [SetStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L192>)
 
 ```go
 func (s *Store) SetStatus(ctx context.Context, tenantName string, userUnionID serializer.HexUUID, id uint, status models.MemoryStatus) error
@@ -357,7 +357,7 @@ func (s *Store) SetStatus(ctx context.Context, tenantName string, userUnionID se
 SetStatus 设置指定租户下、属于该用户的一条记忆的状态；status 不在取值空间内时返回英文错误。
 
 <a name="Store.TouchUsage"></a>
-### func \(\*Store\) [TouchUsage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L366>)
+### func \(\*Store\) [TouchUsage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L141>)
 
 ```go
 func (s *Store) TouchUsage(ctx context.Context, ids []uint) error
@@ -366,10 +366,12 @@ func (s *Store) TouchUsage(ctx context.Context, ids []uint) error
 TouchUsage 递增给定记忆的 use\_count 与 last\_used\_at；ids 为空直接返回 nil。
 
 <a name="Store.Write"></a>
-### func \(\*Store\) [Write](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L98>)
+### func \(\*Store\) [Write](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L367>)
 
 ```go
 func (s *Store) Write(ctx context.Context, in tools.MemoryWriteInput) (*ai.AgentMemory, error)
 ```
 
 Write 写入一条长期记忆：先做规范化正文的带密钥 HMAC\-SHA256 精确去重，未命中再按 pgvector 余弦相似度做语义合并，仍无则新增；三条路径均在同一事务内完成并同步 search/embedding 列。 精确去重与语义合并都命中同一行时刷新该行（正文/标题/类别/向量/全文表示/状态/时间）而非新增。 记忆按「租户 \+ Agent 类型 \+ 会话」归属与隔离，故 SessionID 为 0（无会话运行）时拒绝写入， 避免落进任何会话都检索不到的孤儿桶。
+
+实现按步骤串起：newMemoryWriteDraft 归一化并校验入参，embedMemoryDraft 在事务外向量化并填好 字段载体，persistMemory 在事务内依次尝试三步落库，最后事务内重读整行作为返回值。

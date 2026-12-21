@@ -1,3 +1,4 @@
+// 本文件提供同步进度上报的空值安全转发：上报器为 nil 时静默忽略，调用处无需判空。
 package contract
 
 // ReportStart 在 r 非空时转发 Start。

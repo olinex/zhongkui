@@ -104,7 +104,7 @@ type BoolExpr struct {
 ```
 
 <a name="ParseBoolExpr"></a>
-### func [ParseBoolExpr](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L213>)
+### func [ParseBoolExpr](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L223>)
 
 ```go
 func ParseBoolExpr(expr string) (*BoolExpr, error)
@@ -148,7 +148,7 @@ type DimensionSumming struct {
 ```
 
 <a name="DimensionSumming.TableName"></a>
-### func \(\*DimensionSumming\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/table_name.go#L51>)
+### func \(\*DimensionSumming\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/dimension_summing.go#L33>)
 
 ```go
 func (m *DimensionSumming) TableName() string
@@ -212,7 +212,7 @@ type TagEventCondition struct {
 ```
 
 <a name="TagEventCondition.ExprValidate"></a>
-### func \(\*TagEventCondition\) [ExprValidate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L149>)
+### func \(\*TagEventCondition\) [ExprValidate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L154>)
 
 ```go
 func (c *TagEventCondition) ExprValidate() (string, error)
@@ -221,7 +221,7 @@ func (c *TagEventCondition) ExprValidate() (string, error)
 ExprValidate 验证标签事件条件中的标签组合表达式语法是否正确 使用布尔表达式解析器检查表达式是否可以被正确解析 返回精炼后的表达式字符串（去除无意义的空格和回车）和错误信息
 
 <a name="TagEventCondition.TableName"></a>
-### func \(\*TagEventCondition\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/table_name.go#L6>)
+### func \(\*TagEventCondition\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L147>)
 
 ```go
 func (m *TagEventCondition) TableName() string
@@ -262,7 +262,7 @@ type TagEventRecord struct {
 ```
 
 <a name="TagEventRecord.TableName"></a>
-### func \(\*TagEventRecord\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/table_name.go#L11>)
+### func \(\*TagEventRecord\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_record.go#L47>)
 
 ```go
 func (m *TagEventRecord) TableName() string
@@ -271,7 +271,7 @@ func (m *TagEventRecord) TableName() string
 TableName 返回 TagEventRecord 对应的数据库表名。
 
 <a name="TagEventRecordHit"></a>
-## type [TagEventRecordHit](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_record.go#L49-L77>)
+## type [TagEventRecordHit](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_record.go#L54-L82>)
 
 TagEventRecordHit 表示一条标签事件记录的一条命中明细，记录某条事件条件 （TagEventCondition）在时间窗口内对特定维度值的命中统计。 对应表为 tag\_event\_record\_hits。
 
@@ -308,7 +308,7 @@ type TagEventRecordHit struct {
 ```
 
 <a name="TagEventRecordHit.TableName"></a>
-### func \(\*TagEventRecordHit\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/table_name.go#L16>)
+### func \(\*TagEventRecordHit\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_record.go#L85>)
 
 ```go
 func (m *TagEventRecordHit) TableName() string
@@ -317,7 +317,7 @@ func (m *TagEventRecordHit) TableName() string
 TableName 返回 TagEventRecordHit 对应的数据库表名。
 
 <a name="TagEventRule"></a>
-## type [TagEventRule](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L164-L187>)
+## type [TagEventRule](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L169-L192>)
 
 TagEventRule 表示标签事件规则，是基于已识别标签的高层次识别规则。 由一条或多条标签事件条件（TagEventCondition）组成，条件中的标签来自 TagRule 的识别结果，因此该规则与具体标签维度（risk / asset / behavior）无关。 规则归属租户（TenantName），不同租户的事件规则相互隔离。 例如: "登录失败"、"异常访问"、"高风险操作"等事件判定
 
@@ -349,7 +349,7 @@ type TagEventRule struct {
 ```
 
 <a name="TagEventRule.TableName"></a>
-### func \(\*TagEventRule\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/table_name.go#L21>)
+### func \(\*TagEventRule\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L195>)
 
 ```go
 func (m *TagEventRule) TableName() string
@@ -388,7 +388,7 @@ type TagEventRuleVersion struct {
 ```
 
 <a name="TagEventRuleVersion.TableName"></a>
-### func \(\*TagEventRuleVersion\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/table_name.go#L26>)
+### func \(\*TagEventRuleVersion\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule_version.go#L42>)
 
 ```go
 func (m *TagEventRuleVersion) TableName() string
@@ -428,7 +428,7 @@ type TagRule struct {
 ```
 
 <a name="TagRule.TableName"></a>
-### func \(\*TagRule\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/table_name.go#L31>)
+### func \(\*TagRule\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_rule.go#L40>)
 
 ```go
 func (m *TagRule) TableName() string
@@ -461,7 +461,7 @@ type TagRuleSample struct {
 ```
 
 <a name="TagRuleSample.TableName"></a>
-### func \(\*TagRuleSample\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/table_name.go#L36>)
+### func \(\*TagRuleSample\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_rule_sample.go#L34>)
 
 ```go
 func (m *TagRuleSample) TableName() string
@@ -498,7 +498,7 @@ type TagRuleVersion struct {
 ```
 
 <a name="TagRuleVersion.TableName"></a>
-### func \(\*TagRuleVersion\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/table_name.go#L41>)
+### func \(\*TagRuleVersion\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_rule_version.go#L39>)
 
 ```go
 func (m *TagRuleVersion) TableName() string
@@ -555,7 +555,7 @@ type TagSumming struct {
 ```
 
 <a name="TagSumming.TableName"></a>
-### func \(\*TagSumming\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/table_name.go#L46>)
+### func \(\*TagSumming\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_summing.go#L55>)
 
 ```go
 func (m *TagSumming) TableName() string

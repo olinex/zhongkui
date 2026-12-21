@@ -62,22 +62,21 @@ type RetrievalOptionsOut struct {
 	Weights RetrievalWeightsOut `json:"weights"`
 }
 
-// RetrievalOptions 处理检索试运行参数默认值请求：从 AI 运行时参数解析器（当前 AI 组件
-// 携带的参数解析器，即注册表默认值叠加 agent_params 覆盖值）读取 retrieval.* 键，
-// 返回 topK/candidates/fusion/weights 默认值供前端对话框预填展示。
+// RetrievalOptions 处理检索试运行参数默认值请求：从 AI 运行时参数读取器（agent_params 的当前
+// 生效值）读取 retrieval.* 字段，返回 topK/candidates/fusion/weights 默认值供前端对话框预填展示。
 func RetrievalOptions(c *gin.Context, deps views.Deps) {
 	comps := requireAiEnabled(c, deps)
 	if comps == nil {
 		return
 	}
-	params := comps.Params
+	settings := comps.Params.Get()
 	out := RetrievalOptionsOut{
-		TopK:       params.Int("retrieval.topK"),
-		Candidates: params.Int("retrieval.candidates"),
-		Fusion:     params.String("retrieval.fusion"),
+		TopK:       settings.Retrieval.TopK,
+		Candidates: settings.Retrieval.Candidates,
+		Fusion:     string(settings.Retrieval.Fusion),
 		Weights: RetrievalWeightsOut{
-			Vector:  params.Float("retrieval.weightVector"),
-			Keyword: params.Float("retrieval.weightKeyword"),
+			Vector:  settings.Retrieval.WeightVector,
+			Keyword: settings.Retrieval.WeightKeyword,
 		},
 	}
 	response.SimpleOK.AbortWithGinW(c, out)

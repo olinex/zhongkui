@@ -1,17 +1,13 @@
-// Package mcp 提供远程 MCP（Model Context Protocol）服务器的薄适配层：连接远端端点并按工具名
-// 取回工具，统一以 eino tool.BaseTool 暴露，使消费侧无需区分工具来源（内置 / MCP）。
+// 本文件承载 MCP 客户端的连接生命周期：建立会话、按名取回工具、以及幂等关闭。
 package mcp
 
 import (
-	// 标准库
 	"context"
 
-	// 第三方
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/mark3labs/mcp-go/client"
 	mcpgo "github.com/mark3labs/mcp-go/mcp"
 
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 

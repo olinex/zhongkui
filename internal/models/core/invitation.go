@@ -41,6 +41,11 @@ type TenantInvitation struct {
 	CreatedBy serializer.HexUUID `gorm:"column:created_by;type:UUID;not null"`
 }
 
+// TableName 返回 TenantInvitation 对应的数据库表名。
+func (m *TenantInvitation) TableName() string {
+	return "tenant_invitations"
+}
+
 // IsRedeemed 判断邀请是否已被兑换（一次性凭据）。
 func (n *TenantInvitation) IsRedeemed() bool {
 	return n.UsedAt != nil

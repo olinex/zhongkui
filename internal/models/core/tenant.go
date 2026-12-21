@@ -218,6 +218,11 @@ type Tenant struct {
 	CreatedBy serializer.HexUUID `gorm:"type:UUID;not null" json:"createdBy"`
 }
 
+// TableName 返回 Tenant 对应的数据库表名。
+func (m *Tenant) TableName() string {
+	return "tenants"
+}
+
 // IsActive 判断租户是否处于正常可用状态。
 // 依赖状态归一的缺省语义：零值（未赋值）即 active，与 DB 列默认值一致。
 func (n *Tenant) IsActive() bool {

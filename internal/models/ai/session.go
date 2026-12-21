@@ -51,6 +51,11 @@ type AgentSession struct {
 	PendingInterruptID string `gorm:"type:VARCHAR(256);not null;default:''"`
 }
 
+// TableName 返回 AgentSession 对应的数据库表名。
+func (m *AgentSession) TableName() string {
+	return "agent_sessions"
+}
+
 // AgentMessage 表示 AI 助手会话中的一条消息，记录消息角色（Role）、原生消息载荷
 // （MessageKind / Payload）、正文（Content），以及助手回复的草稿载荷（DraftJSON）与引用
 // 来源列表（CitationsJSON）。对应表为 agent_messages。
@@ -109,6 +114,11 @@ type AgentMessage struct {
 	SkillName string `gorm:"type:VARCHAR(64);not null;default:''"`
 }
 
+// TableName 返回 AgentMessage 对应的数据库表名。
+func (m *AgentMessage) TableName() string {
+	return "agent_messages"
+}
+
 // SkillIDColumn 把轮次技能 ID 映射为消息行的可空技能列：0（未选技能）映射为 NULL，
 // 使 agent_messages.skill_id 的外键约束不会因「未选技能」而违例。
 func SkillIDColumn(id uint) *uint {
@@ -155,4 +165,9 @@ type AgentSessionCompaction struct {
 	// 口径见 ai.CompactionMetrics 与 ai 包压缩时的估值函数）。仅用户可见的压缩推进（auto / manual）
 	// 落值；静默滚动（rolling）与估算不可用时留 0，表示「无估算」，读取侧据此回落到末次真实测量。
 	TokensAfter int `gorm:"type:INT"`
+}
+
+// TableName 返回 AgentSessionCompaction 对应的数据库表名。
+func (m *AgentSessionCompaction) TableName() string {
+	return "agent_session_compactions"
 }

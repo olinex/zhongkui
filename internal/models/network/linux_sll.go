@@ -45,6 +45,11 @@ type PacketLinuxSLL struct {
 	LinuxSLLHeaders
 }
 
+// TableName 返回 PacketLinuxSLL 对应的数据库表名。
+func (m *PacketLinuxSLL) TableName() string {
+	return "packet_linux_slls"
+}
+
 // LinkSlotValues 按 Linux SLL 槽位约定返回链路槽位
 // link_1=PacketType、link_2=AddrLen、link_3=Addr、link_4=AddrType、link_5=EthernetType。
 func (p *PacketLinuxSLL) LinkSlotValues() LinkSlots {

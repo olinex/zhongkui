@@ -2,7 +2,7 @@
 
 > 状态：草稿（AI 起草）
 > 责任人：@olinex
-> 依据：`internal/domain/ai/tools`、`internal/domain/ai/config/tool_specs.go`、`internal/domain/ai/agentkit`、`internal/domain/ai/skill`、`internal/domain/ai/llmconfig/tools.go`、`agent-docs/go-ai-knowledge.md`
+> 依据：`internal/domain/ai/tools`、`internal/domain/ai/config/tool_specs.go`、`internal/domain/ai/agent`、`internal/domain/ai/skill`、`internal/domain/ai/llmaccess/tools.go`、`agent-docs/go-ai-knowledge.md`
 
 面向：需要新增内置工具、接入 MCP 服务器、调整审批策略或维护技能体系的后端研发。
 
@@ -17,7 +17,7 @@
 2. **内置工具由三处共同定义**：`internal/domain/ai/config` 的 `ToolSpecs`（键与分组）、`002_fixtures.sql` 的 `llm_tools` 出厂行、`internal/domain/ai/tools` 的 `init()` 注册实现；三者由守卫测试双向锁定，缺一处即失败。
 3. **schema 由入参结构体推导**：`mustInferTool` 用 eino 的 `utils.InferTool` 从 Go 结构体生成 JSON schema，推导失败直接 panic（编程缺陷），工具描述与参数说明均为中文。
 4. **client 工具命中即中断**：`ask_user` 与 `api_invoke` 实现为 `tool.InvokableTool`，首次调用 `tool.StatefulInterrupt` 挂起，续跑时按 `ToolResumeResult` 回灌结果；后端从不代用户执行。
-5. **审批是两轴合成**：四档审核重要级 `auditLevel` × 三档会话阀门 `reviewValve` 在 `audit.NeedsHumanReview` 单点合成；后端工具在 `must` 级时同样插入审批中断，问卷类 `ask_user` 恒豁免。
+5. **审批是两轴合成**：四档审核重要级 `auditLevel` × 三档会话阀门 `reviewValve` 在 `audit.needsHumanReview` 单点合成；后端工具在 `must` 级时同样插入审批中断，问卷类 `ask_user` 恒豁免。
 6. **`api_invoke` 的入参是规范化的**：模型只能给能力 ID、路径参数与请求体；后端在挂起前完成白名单、路径、体积与完整性校验，产出 `{capability, method, path, params}` 交给前端执行。
 7. **内置技能 = 注册行 + 代码正文**；注册行给出名称 / 明文描述 / 启停，正文由 `skill.BuiltinSkills` 按名提供，二者的漂移由双向守卫测试拦截。
 8. **技能按轮次锚定**：`agent_messages.skill_id/skill_name` 是写入时的快照，同一会话不同轮次可换技能；`skill_id` 为 NULL 表达「未选技能」，不以 0 充数。
@@ -33,7 +33,7 @@
 | 关注点 | 本文覆盖 | 不在本文 |
 | --- | --- | --- |
 | 工具声明 | 元信息注册表、出厂行、实现注册表、守卫测试 | 工具的具体算法实现细节 |
-| 工具装配 | `llmconfig.Store.LoadTools` 的三种来源合并与降级 | 运行时热重载时序（见 `internal/domain/ai` 根包） |
+| 工具装配 | `llmaccess.Store.LoadTools` 的三种来源合并与降级 | 运行时热重载时序（见 `internal/domain/ai` 根包） |
 | 工具执行 | 中间件链、结果截断、错误回灌、审批中断 | 前端审批面板交互细节 |
 | 技能 | 内置 / 自定义、选择、按轮次锚定、提示词注入 | 技能正文的写作方法论 |
 | 能力 | 声明、知识分区、`api_invoke` 白名单 | 接口本身的业务语义 |
@@ -45,14 +45,14 @@
 
 ```mermaid
 flowchart TD
-  DB["llm_tools 行 (enabled=true)"] --> LT["llmconfig.Store.LoadTools"]
+  DB["llm_tools 行 (enabled=true)"] --> LT["llmaccess.Store.LoadTools"]
   LT -->|source=builtin| BB["tools.Build 按名解析实现"]
   LT -->|source=mcp| MC["按服务器拨号一次并取回远端工具"]
   LT -->|source=client| CT["只并入 contract.ClientToolInfo schema"]
   BB --> TS["ToolSet.Tools / Infos"]
   MC --> TS
   CT --> TS
-  TS --> RT["agentkit.Runtime 每档位 Agent"]
+  TS --> RT["agent.Executor 每档位 Agent"]
   CLI["client 执行器 ask_user / api_invoke"] --> RT
   RT --> MD["模型 tool_calls"]
   MD --> AU{"审核中间件分级"}
@@ -61,7 +61,7 @@ flowchart TD
   AU -->|其余| EX["本地执行并截断结果"]
 ```
 
-这张图的关键在最后两跳：`ToolSet.Infos` 是模型能看到的清单，`ToolSet.Tools` 是本地能执行的清单，二者**不等长**——client 工具只出现在 `Infos` 里，其执行器由 `agentkit.Runtime.New` 按已启用集合额外追加（`askUserTool` / `apiInvokeTool`），并以中断代替本地执行；`llm_tools` 停用某行时 schema 与执行器一并消失。
+这张图的关键在最后两跳：`ToolSet.Infos` 是模型能看到的清单，`ToolSet.Tools` 是本地能执行的清单，二者**不等长**——client 工具只出现在 `Infos` 里，其执行器由 `agent.Executor.New` 按已启用集合额外追加（`askUserTool` / `apiInvokeTool`），并以中断代替本地执行；`llm_tools` 停用某行时 schema 与执行器一并消失。
 
 | 来源 | 执行位置 | 是否需要审批 | 出厂启用 |
 | --- | --- | --- | --- |
@@ -139,7 +139,7 @@ flowchart LR
 
 `ask_user` 的参数校验是结构化的：至少 1 题、每题 `id` / `question` 非空、候选答案 1~3 条且 `text` 非空。校验失败按工具失败回灌（`invalid ask_user arguments: ...`），让模型修正后重试，而不是挂起一个空问卷。
 
-无人值守运行（`agentkit.AutomationFrom(ctx)`）走另一条分支：`ask_user` 直接返回固定降级提示 `AskUserUnattendedNotice`；`api_invoke` 交给服务端回调执行（`automation.InvokeAPI`），任何失败都作为工具结果文本回灌，不产生中断。
+无人值守运行（`agent.AutomationFrom(ctx)`）走另一条分支：`ask_user` 直接返回固定降级提示 `AskUserUnattendedNotice`；`api_invoke` 交给服务端回调执行（`automation.InvokeAPI`），任何失败都作为工具结果文本回灌，不产生中断。
 
 ### 5.2 结果回灌文案
 
@@ -161,7 +161,7 @@ flowchart LR
 
 ### 6.1 判定矩阵
 
-`audit.NeedsHumanReview(level, valve)` 是唯一实现：
+`audit.needsHumanReview(level, valve)` 是唯一实现：
 
 | 重要级 \ 阀门 | `each` | `auto` | `none` |
 | --- | --- | --- | --- |
@@ -190,7 +190,7 @@ flowchart LR
 | 返回非法 `level` 字面量 | 该调用回落 `must` |
 | `ask_user` | 恒 `none` / 不需审批，且不参与合成 |
 | 后端的非 client 工具 | `ApprovalRequired = (level == must)`，不受阀门影响 |
-| client 工具（除问卷） | `ApprovalRequired = NeedsHumanReview(level, valve)` |
+| client 工具（除问卷） | `ApprovalRequired = needsHumanReview(level, valve)` |
 | 无人值守运行 | 保留 `AuditLevel` 供日志，`ApprovalRequired` 一律 false |
 
 最后一条是定位说明：`approvalRequired` 是**判定单点**而不是安全兜底——client 工具由前端持用户凭据执行，后端不阻止前端绕过；合成结果用于告知与审计留痕（`agent_runs.pending_calls` 记录每条调用的 `auditLevel` 与 `approvalRequired`），真正的闸门在前端。
@@ -242,7 +242,7 @@ flowchart TD
 `toolExecMiddleware.WrapInvokableToolCall` 只做两件事：
 
 1. 中断错误（`compose.IsInterruptRerunError`）原样透传，交给 ADK 处理挂起；
-2. 其他错误与成功结果都变成文本——错误包成 `tool execution failed: <err>`，结果按 `retrieval.TruncateBytes(result, maxBytes)` 截断（按 UTF-8 rune 边界回退，避免切断多字节字符）。
+2. 其他错误与成功结果都变成文本——错误包成 `tool execution failed: <err>`，结果按 `contract.TruncateBytes(result, maxBytes)` 截断（按 UTF-8 rune 边界回退，避免切断多字节字符）。
 
 设计意图：让模型看到失败原因并自行纠错，而不是让一次工具报错中断整条 SSE 流。代价是截断可能破坏 JSON——参数 `agent.maxToolResultBytes`（默认 32768）必须能容纳最坏情况下的工具结果，否则模型会收到非法 JSON，属已知风险（见第 12 章）。
 
@@ -367,7 +367,7 @@ flowchart LR
 
 ### 12.2 探活
 
-`POST /api/v1/admin/llm/mcp/test` 与 `/mcp/:id/sync` 都走 `llminfra.ProbeMCPServer`：拨号（`initialize` 握手）→ `tools/list` → 立即关闭会话。区别是 `/test` 不落库、只回工具数量与名称清单；`/sync` 把结果对账进 `llm_tools`。
+`POST /api/v1/admin/llm/mcp/test` 与 `/mcp/:id/sync` 都走 `llmaccess.ProbeMCPServer`：拨号（`initialize` 握手）→ `tools/list` → 立即关闭会话。区别是 `/test` 不落库、只回工具数量与名称清单；`/sync` 把结果对账进 `llm_tools`。
 
 ### 12.3 对账
 
@@ -451,7 +451,7 @@ flowchart TD
 1. **内置工具三处同步**：`ToolSpecs` / 实现注册表 / `llm_tools` 出厂行由守卫测试双向锁定，禁止只改一处。
 2. **工具名全局唯一且为 `snake_case`**：内置技能名遵守 `[a-z][a-z0-9_]*`，工具名与技能名都复用为 i18n 文案键或稳定键。
 3. **client 工具不由后端执行**：`ask_user` / `api_invoke` 首次调用只挂起；不存在「后端代用户调用原生接口」的路径。
-4. **审批判定单点**：`NeedsHumanReview` 是唯一实现；前端只消费下发的 `approvalRequired`。
+4. **审批判定单点**：`needsHumanReview` 是唯一实现；前端只消费下发的 `approvalRequired`。
 5. **`must` 是绝对下界**：任何阀门、任何来源都不能让 `must` 自动执行。
 6. **`ask_user` 恒豁免审批**：`auditLevel=none`、`approvalRequired=false`，但 callID 仍进 `pending_calls`，该轮全部调用在作答后一次性提交。
 7. **`api_invoke` 的租户与身份不可由模型指定**：模型只能给能力 ID 与参数；方法与路径由后端按能力快照解析。
@@ -474,17 +474,17 @@ flowchart TD
 | 通用计算薄适配器 | `internal/domain/ai/tools/math.go`、`datetime.go`、`text.go`、`encoding.go`、`data.go`、`equation.go` |
 | `mermaid_check` | `internal/domain/ai/tools/mermaid.go`、`internal/pkg/mermaid` |
 | 纯算法实现 | `internal/pkg/utils` |
-| client 工具执行器 | `internal/domain/ai/agentkit/client_tools.go` |
-| `api_invoke` 参数校验 | `internal/domain/ai/agentkit/api_invoke.go` |
+| client 工具执行器 | `internal/domain/ai/agent/client_tools.go` |
+| `api_invoke` 参数校验 | `internal/domain/ai/agent/api_invoke.go` |
 | client schema 注册表 | `internal/domain/ai/contract/client_tools.go` |
-| 审核中间件与 run-local 状态 | `internal/domain/ai/agentkit/middleware_audit.go` |
-| 审核分级评估器 | `internal/domain/ai/audit/evaluator.go` |
-| 审批判定矩阵 | `internal/domain/ai/audit/policy.go` |
-| 工具结果截断 | `internal/domain/ai/agentkit/middleware_tool.go` |
+| 审核中间件与 run-local 状态 | `internal/domain/ai/agent/middleware_audit.go` |
+| 审核分级评估器 | `internal/domain/ai/agent/audit.go` |
+| 审批判定矩阵 | `internal/domain/ai/agent/audit.go` |
+| 工具结果截断 | `internal/domain/ai/agent/middleware_tool.go` |
 | 三处同步守卫测试 | `internal/domain/ai/config/tools_fixture_test.go` |
-| 工具装配（含 MCP） | `internal/domain/ai/llmconfig/tools.go` |
+| 工具装配（含 MCP） | `internal/domain/ai/llmaccess/store.go`（`LoadTools` 装配）、`internal/domain/ai/llmaccess/tools.go`（`ToolSet` 与 MCP 连接） |
 | MCP 适配层 | `internal/domain/ai/tools/mcp/mcp.go` |
-| MCP 探活 | `internal/domain/ai/llminfra/mcp_probe.go` |
+| MCP 探活 | `internal/domain/ai/llmaccess/mcp_probe.go` |
 | MCP 管理与对账 | `internal/adapter/http/views/llm/mcp.go` |
 | 工具管理端点 | `internal/adapter/http/views/llm/register.go` |
 | 内置技能注册表 | `internal/domain/ai/skill/builtin.go` |

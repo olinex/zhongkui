@@ -53,3 +53,8 @@ type AgentMemory struct {
 	// LastUsedAt 最近一次被检索召回的时间，可空（从未命中为 NULL）
 	LastUsedAt *time.Time `gorm:"type:TIMESTAMPTZ"`
 }
+
+// TableName 返回 AgentMemory 对应的数据库表名。
+func (m *AgentMemory) TableName() string {
+	return "agent_memories"
+}

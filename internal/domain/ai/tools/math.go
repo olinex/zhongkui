@@ -8,13 +8,8 @@
 package tools
 
 import (
-	// 标准库
 	"context"
 
-	// 第三方
-	"github.com/cloudwego/eino/components/tool"
-
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/utils"
 )
@@ -100,16 +95,3 @@ var baseConvertTool = mustInferTool(
 		return result, nil
 	},
 )
-
-// init 向内置工具实现注册表登记 math_eval / unit_convert / base_convert；三者均无状态，不消费 Deps。
-func init() {
-	Register("math_eval", func(_ context.Context, _ Deps) (tool.BaseTool, error) {
-		return mathEvalTool, nil
-	})
-	Register("unit_convert", func(_ context.Context, _ Deps) (tool.BaseTool, error) {
-		return unitConvertTool, nil
-	})
-	Register("base_convert", func(_ context.Context, _ Deps) (tool.BaseTool, error) {
-		return baseConvertTool, nil
-	})
-}

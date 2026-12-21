@@ -1,6 +1,3 @@
-// Package tools 提供 AI 助手内置工具（builtin tools）的实现注册表：按工具名解析为 eino
-// tool.BaseTool 并注入 DB / 日志等运行期依赖；工具元信息与出厂种子在别处声明，本包只承载实现。
-//
 // 本文件实现内置工具 memory_write：Agent 在工具循环中自主把一条值得在后续轮次/会话复用的长期
 // 记忆交给运行期注入的记忆写入器落库。工具本身无状态：写入器接口 MemoryWriter 与入参
 // MemoryWriteInput 声明在本包，由 internal/domain/ai 适配实现（internal/domain/ai 单向依赖本包，故接口与类型
@@ -10,14 +7,9 @@
 package tools
 
 import (
-	// 标准库
 	"context"
 	"strings"
 
-	// 第三方
-	"github.com/cloudwego/eino/components/tool"
-
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
@@ -144,10 +136,3 @@ var memoryWriteTool = mustInferTool(
 		return memoryWriteResult{ID: id, Saved: true}, nil
 	},
 )
-
-// init 向内置工具实现注册表登记 memory_write；工具无状态，不消费 Deps。
-func init() {
-	Register("memory_write", func(_ context.Context, _ Deps) (tool.BaseTool, error) {
-		return memoryWriteTool, nil
-	})
-}

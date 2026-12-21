@@ -2,7 +2,7 @@
 
 > 状态：草稿（AI 起草）
 > 责任人：@olinex
-> 依据：`internal/domain/ai/knowledge`、`internal/domain/ai/retrieval`、`internal/domain/ai/tools/knowledge.go`、`internal/pkg/llm/chunker.go`、`internal/models/ai/document.go`、`internal/cmd/sync.go`
+> 依据：`internal/domain/ai/knowledge`、`internal/domain/ai/retrieval`、`internal/domain/ai/tools/knowledge.go`、`internal/pkg/docclean`、`internal/pkg/llm`（chunker / tokenizer / separators）、`internal/tooling/ragquality`、`internal/models/ai/document.go`、`internal/cmd/sync.go`
 
 面向：需要维护、调优或扩展知识库检索能力的后端 / 前端研发与运维。
 
@@ -20,7 +20,7 @@
 5. **small-to-big 整篇展开**：重排完成后按 `document_id` 把命中分块所属文档整篇拼回，替换该文档首条命中并标记 `Complete=true`，同文档其余命中删除；展开总量受 `retrieval.expandDocLimit`（默认 26000 rune）逐篇累计约束，超限的文档退回分块而非截断。
 6. **引用由采集器统一分配**：`knowledge/collector.go` 按「租户 + 文档 ID + 分块序号」去重并分配本次运行内稳定的 1 起编号，经 `citation` 字段交给模型；实时 SSE 与落库同源。
 7. **知识来源分四类生成分区**：`generated`（注释叙述页）、`native_api`（接口目录）、`schema`（数据表）、`capability`（能力地图），统一落在只读的 `system` 租户，由 `zki sync` 幂等同步，与人工文档严格隔离。
-8. **写入侧异步化**：上传原件加密存 S3 → 投递 `ai:doc:parse`（`MaxRetry=0`）→ 解析为 Markdown → 结构感知切片 → 批量向量化 + 写 `tsvector` → 收敛状态。
+8. **写入侧异步化**：上传原件加密存 S3 → 投递 `ai:doc:parse`（`MaxRetry=0`）→ 解析为 Markdown → 按来源画像清洗 → 按 `chunking.mode` 切片（structural / recursive / semantic）→ 批量向量化 + 写 `tsvector` → 收敛状态。
 9. **自带评估闭环**：`POST /api/v1/ai/retrieval/dry-run` 以 SSE 执行「检索 → 生成 → 分块相关性 / 声明忠实度 / 反推问题 → 改进建议」，产出四项 RAGAS 风格指标。
 10. **向量维度受治理**：embedding 档位绑定前做两步维度探测；列维度变更由 `zki sync embedding-dimensions` 显式执行（破坏性清表），内容重嵌入由 `zki sync embeddings --tenant` 执行。
 
@@ -32,7 +32,7 @@
 
 | 目标 | 实现手段 | 代码位置 |
 | --- | --- | --- |
-| 多租户隔离 | 检索 SQL 按 `tenant_name` 过滤；租户与 `DocIDs` 由回合上下文注入；`base.TenantScope` 追加 system | `internal/domain/ai/knowledge/retrieve_sql.go`、`internal/pkg/base/tenant.go` |
+| 多租户隔离 | 检索 SQL 按 `tenant_name` 过滤；租户与 `DocIDs` 由回合上下文注入；`base.TenantScope` 追加 system | `internal/domain/ai/knowledge/retriever.go`（召回 SQL）、`internal/pkg/base/tenant.go` |
 | 模型自主编排 | 内置工具 `knowledge_search`，无固定检索节点 | `internal/domain/ai/tools/knowledge.go` |
 | 召回质量 | 向量 + 关键词双路、RRF / 加权、LLM 重排、内容去重 | `internal/domain/ai/knowledge/retriever.go` |
 | 规格完整性 | small-to-big 整篇展开，`Complete` 免截断 | `internal/domain/ai/knowledge/expand.go` |
@@ -74,7 +74,7 @@ flowchart LR
   API -->|加密上传| S3
   API -->|asynq| PARSE
   PARSE -->|下载解密| S3
-  PARSE -->|解析 + 切片 + 向量化| LLM
+  PARSE -->|清洗 + 切片 + 向量化| LLM
   PARSE -->|写分块| CHUNKS
   API -->|同步录入 / 重建索引| CHUNKS
   AG -->|工具调用| API
@@ -89,11 +89,11 @@ flowchart LR
 | 组件 | 职责 | 关键文件 |
 | --- | --- | --- |
 | 视图层 | 文档 CRUD、上传下载、分块明细、dry-run SSE、系统只读视图 | `internal/adapter/http/views/ai/knowledge.go`、`internal/adapter/http/views/ai/dryrun.go` |
-| 领域索引 | 切片、向量化、落库、删除、租户重建、生成文档幂等同步 | `internal/domain/ai/knowledge/index.go`、`generated_docs.go` |
+| 领域索引 | 清洗、按模式切片、向量化、落库、删除、租户重建、生成文档幂等同步 | `internal/domain/ai/knowledge/index.go`、`generated_docs.go` |
 | 领域检索 | 双路召回、融合、去重、重排、展开、使用统计 | `internal/domain/ai/knowledge/retriever.go` |
-| 纯算法 | 融合、去重、排序、向量字面量、截断 | `internal/domain/ai/retrieval/retrieval.go` |
+| 纯算法 | 融合、去重、排序、向量字面量与向量转换 | `internal/domain/ai/retrieval/retrieval.go`；文本截断见 `internal/domain/ai/contract/text.go` |
 | 内置工具 | `knowledge_search` 的 schema、结果形态、运行期注入 | `internal/domain/ai/tools/knowledge.go` |
-| 回合编排 | 注入检索器、采集器、引用回传 | `internal/domain/ai/turns/loop.go` |
+| 回合编排 | 注入检索器、采集器、引用回传 | `internal/domain/ai/turns/loop.go`（`genericSessionLoop` 的方法） |
 | 解析任务 | S3 拉取、魔数校验、文本抽取、索引、状态收敛 | `internal/adapter/worker/handlers/knowledge/parse.go` |
 
 ---
@@ -148,7 +148,7 @@ CREATE INDEX idx_knowledge_chunks_search ON knowledge_chunks USING gin (search);
 stateDiagram-v2
   [*] --> pending: 上传原件后投递解析
   pending --> parsing: worker 开始消费 ai:doc:parse
-  parsing --> ready: 抽取 + 切片 + 向量化成功
+  parsing --> ready: 抽取 + 清洗 + 切片 + 向量化成功
   parsing --> failed: 任一步失败或 panic 被收敛
   failed --> pending: 用户点击重新解析
   ready --> pending: 导入文档重新解析
@@ -202,7 +202,7 @@ sequenceDiagram
   K->>K: status=ready
 ```
 
-这张图的关键在于「投递即返回」：HTTP 请求在解析任务入队后就结束，抽取、切片与向量化全部发生在 worker，因此文档状态必须能表达中间态，失败也必须显式收敛而不是留在 `parsing`。
+这张图的关键在于「投递即返回」：HTTP 请求在解析任务入队后就结束，抽取、清洗、切片与向量化全部发生在 worker，因此文档状态必须能表达中间态，失败也必须显式收敛而不是留在 `parsing`。
 
 关键约束：
 
@@ -225,27 +225,58 @@ sequenceDiagram
 | `pdf` | 逐页抽取文本 |
 | 不支持 | 扫描件 OCR、图片内文字 |
 
-### 5.4 结构感知切片
+### 5.4 入库清洗与切片
 
-`llm.MarkdownChunker` 按行解析为原子单元，再按标题边界与长度合并：
+`docconv` 转换之后、向量化之前有两步：先按来源画像清洗，再按 `chunking.mode` 切片。两步都在 `Knowledge.indexDocument` 的 `chunkDocument` 内完成。
 
-| 规则 | 行为 |
+**清洗阶段（`internal/pkg/docclean`）**
+
+清洗是平台层纯算法阶段：无状态、不依赖数据库 / 网络 / 模型，逐行执行「通用整理 + 该来源安全的页面级规则」，并返回结构化报告（删除行数、折叠空白数、合并软换行数、清理的控制 / 零宽字符数、前后 rune 数），由索引链路写日志。
+
+- **只作用于分块**：`knowledge_documents.content` 仍保存 docconv 解析原文，`hash` 仍按原文计算；清洗后文本只用于切片与向量化。因此详情页可回溯原文，正文未变时也不会因清洗被判为「索引过期」。
+- **生成分区按 markdown 画像清洗**：`generated` / `native_api` / `schema` / `capability` 由代码渲染为 markdown 形态，按 markdown 画像清洗——围栏代码块与表格逐字节保留，结构外只整理行尾空白、宽空格与连续空行；只有未知格式走直通画像（原文返回、改写计数全为 0）。
+- **幂等**：对清洗输出再次清洗逐字节相同，且改写计数为 0。
+
+| 来源 | 画像差异 |
 | --- | --- |
-| 标题 | 硬边界：结算当前块、更新标题路径；标题文本不进正文，只存在于 `headingPath` |
-| 代码块 / 表格 | 原子单元：即使超长也整体成块，绝不从中间切开 |
-| 段落 / 列表 / 引用 | 按 `chunking.size` 目标长度合并 |
-| 重叠 | 仅当上一块因达到 `size` 在段落中途被截断时，下一块才复用其尾部文本；重叠至多取上一块长度的一半 |
-| 自然边界 | 命中标题、原子单元、文档末尾都不产生重叠 |
+| `markdown` / `docx` | 通用整理之外解释 markdown 结构：YAML front matter、围栏代码块、GFM 表格、HTML 注释、缩进代码与行内代码块内**零改写** |
+| `pdf` | 额外删除跨页重复短行（出现在 ≥3 个不同页、≤64 rune、且不以结构标记起始，视为页眉页脚 / 水印）与纯页码行；合并页内被硬换行截断的段落（CJK 相接不加空格，其余补一个空格），只替换换行、不删正文 |
+| `txt` | 只做通用整理（换行归一、C0/C1 控制字符与零宽字符删除、NBSP / 窄空格 / 全角空格归一、行尾裁剪、连续空行折叠）；**不解释 `#`、`|`、`>` 等 markdown 标记**，没有标题与表格语义 |
+| 生成分区 | 按 `markdown` 画像清洗：结构块零改写，结构外只整理空白与不可见字符 |
+| 未知格式 | 直通画像：原文返回，不做任何改写 |
+
+**三种切片模式（`chunking.mode`）**
+
+| 模式 | 策略 | 适用 |
+| --- | --- | --- |
+| `structural`（默认） | 行级解析为原子单元：标题为硬边界且不进正文（只存在于 `headingPath`），代码块与表格整体成块，段落按句界、列表与引用按行边界拆分后填满预算 | 有标题层级的 markdown / docx |
+| `recursive` | 按来源声明的多级分隔符递归降级（见下表），拆分后按预算自底向上合并；标题行与页边界行**不再是硬边界**，随正文一起累积成块，代码块与表格仍为原子，分隔符保留在前一片尾部（按序拼接可逐字节还原原文） | 无标题结构的 PDF / TXT 正文 |
+| `semantic` | 按 `chunking.semanticWindowTokens` 在段落边界切窗口（不切断原子单元），请求 flash 档位对话模型返回 `{"breakpoints":[int...]}`（rune 偏移），校验严格递增与范围合法后切块，再交预算治理收口 | 长段落、话题转折密集的正文 |
+
+recursive 的分隔符层级按来源单点声明在 `internal/pkg/llm/separators.go`，异构来源不共用一套规则：
+
+| 来源 | 层级（粗 → 细） |
+| --- | --- |
+| `markdown` / `docx` | 段落空行 → ATX 标题行 → 换行 → 句末标点 → 子句标点（逗号、顿号、分号、冒号）→ 空格 → rune 兜底 |
+| `pdf` | `## Page N` 页边界 → 段落空行 → 换行 → 句末标点 → 子句标点（逗号、顿号、分号、冒号）→ 空格 → rune 兜底 |
+| `txt` | 段落空行 → 换行 → 句末标点 → 子句标点（逗号、顿号、分号、冒号）→ 空格 → rune 兜底（不把 `#`、`|`、`>`、列表符号当结构分隔符） |
+
+semantic 模式失败必须回落而不是中断索引：模型不可用、超时、回复为空或断点非法时，该窗口（整篇无可用模型时整篇）回落 recursive 完成切片，索引照常收敛，日志记录告警与回落窗口数。语义模式不进确定性 CI 门禁，由固定断点的假模型单测覆盖。
+
+**token 预算与 256–512 区间**
+
+- 长度口径统一为 `llm.EstimateTokens`（`internal/pkg/llm/tokenizer.go`）：CJK 1 token/字符、ASCII 1/4 字符、其余 1/2 字符，同类连续分段各自向上取整，估算保守偏高，避免低估后越过 embedding 输入上限；兜底切分走 `llm.CutByTokenBudget`，切点落在 rune 边界，不产生半个 UTF-8 字符。
+- 单块预算由 `chunking.sizeTokens`（默认 512，上限）与 `chunking.minSizeTokens`（默认 256，下限）夹出检索友好区间，过短块合并而非丢弃，超长文本拆分而非截断。
+- **接缝重叠只出现在被切开的接缝**：仅当某块因达到上限被切开时，下一块才按 `chunking.overlapTokens`（默认 64）复用其尾部整句；标题边界、原子单元边界与文档末尾都不产生重叠。
+- 拆分尾部余量不足下限时先从上一块末尾移入整句；无法均衡时并入上一块。整节过短且已存在上一块时并入上一块；首个标题之前的前言过短时并入后一块（沿用后一块标题路径）。围栏代码块与表格即使远超预算也整体保留（语义优先），并在分块概览的原子块计数中体现。
 
 切片器另提供 `DescribeChunk`，返回分块正文中的结构单元类型（`paragraph` / `code` / `table` / `list` / `quote`），供分块明细页展示。
-
-实现细节：`chunking.size` 的判断使用 `len(text)`（字节）累计缓冲，而重叠长度使用 rune（`lastRunes`）。对中文文档，800 字节约等于 266 个汉字，实际块会比参数名暗示的「800 字符」更短，见第 15 章风险项。
 
 ### 5.5 向量化与落库
 
 `Knowledge.IndexDocument` 的核心步骤（`internal/domain/ai/knowledge/index.go`）：
 
-1. 解密正文 → `MarkdownChunker.Transform`；
+1. 解密正文 → 按 `doc.Format` 清洗 → 按当前 `chunking.mode` 切片（见 5.4）；
 2. 逐块拼「标题路径 + 正文」为索引文本（`strings.TrimSpace`）；
 3. 经 `port.EmbedStringsWithUsage` 批量向量化（尽力携带 token 用量）；
 4. 计算正文 HMAC-SHA256；
@@ -313,7 +344,7 @@ flowchart TD
   X --> O["schema.Document 工具结果"]
 ```
 
-两条 SQL 的形状对称：都 JOIN 未软删除的文档、都按租户集合过滤、都用 `candidates` 截断，差异只在打分函数与排序方向。向量路 SQL（`internal/domain/ai/knowledge/retrieve_sql.go`）：
+两条 SQL 的形状对称：都 JOIN 未软删除的文档、都按租户集合过滤、都用 `candidates` 截断，差异只在打分函数与排序方向。向量路 SQL（`internal/domain/ai/knowledge/retriever.go` 的 `vectorRetrieve` / `keywordRetrieve`）：
 
 ```sql
 SELECT c.document_id, c.tenant_name, c.chunk_index, c.heading_path, c.content, d.title,
@@ -372,7 +403,7 @@ score(chunk) = Σ 1 / (60 + rank_i)
 - 相似度 `>= 0.8` 视为实质重复，丢弃排序更靠后的条目；
 - 先做长度比剪枝：`min(|A|,|B|)/max(|A|,|B|) < cutoff` 直接返回 0，避免全量交集计算。
 
-阈值取高值是有意的：分片接缝处的重叠复读（默认 `overlap=100` 对 `size=800`）只占约一成，远低于阈值，相邻块不会被误删；而同一段文本被重复索引、同一自重复文档被切成相邻块这类真重复会被拦下。
+阈值取高值是有意的：分片接缝处的重叠复读（默认 `overlapTokens=64` 对 `sizeTokens=512`）只占约一成，远低于阈值，相邻块不会被误删；而同一段文本被重复索引、同一自重复文档被切成相邻块这类真重复会被拦下。
 
 ### 6.5 LLM 重排
 
@@ -413,7 +444,7 @@ sequenceDiagram
 
 `Complete` 的语义是「消费方不得再截断」：
 
-- `knowledge_search`：`Complete=true` 时不走 `truncateSnippet`；
+- `knowledge_search`：`Complete=true` 时不走 `contract.TruncateText`；
 - dry-run 评估：`evalSnippet` 对 `Complete=true` 原样返回；
 - `Complete` 不参与线序列化（`json:"-"`），前端契约不变。
 
@@ -425,7 +456,7 @@ sequenceDiagram
 - 异步执行，失败只告警，不影响检索结果；
 - 语义是「文档被召回次数」，不是「分块被引用次数」。
 
-实现（`internal/domain/ai/knowledge/usage.go`）用检索时的 ctx 启动 goroutine，因此回合结束导致 ctx 取消时更新可能失败，只留下告警——统计会低估真实使用量。
+实现（`internal/domain/ai/knowledge/retriever.go` 的 `Retriever.TouchUsage`）用检索时的 ctx 启动 goroutine，因此回合结束导致 ctx 取消时更新可能失败，只留下告警——统计会低估真实使用量。
 
 ### 6.8 参数归一化
 
@@ -442,7 +473,7 @@ sequenceDiagram
 
 ### 7.1 系统提示中的检索约定
 
-`agentkit` 在系统提示中固定追加两段（`internal/domain/ai/agentkit/prompt.go`）：
+`agent` 在系统提示中固定追加两段（`internal/domain/ai/agent/prompt.go`）：
 
 - **能力发现指引**：判断平台能力或接口时调用 `knowledge_search` 并传 `format=capability` / `format=native_api`；
 - **来源标注约定**：引用检索结果时使用本轮命中的 `citation` 字段作为编号，正文标注 `[n]`；不得自行编号、不得复用历史回答编号、不得引用未检索到的来源。
@@ -493,7 +524,7 @@ sequenceDiagram
 - 会话滚动摘要中的旧 `[n]` 同样被剥离；
 - 历史消息与摘要展示仍保留原文，只有送入模型的副本被清洗。
 
-代码：`internal/domain/ai/agentkit/gen_input.go` 的 `stripHistoryCitationMarkers` / `stripCitationMarkers`。
+代码：`internal/domain/ai/agent/gen_input.go` 的 `stripHistoryCitationMarkers` / `stripCitationMarkers`。
 
 ### 7.4 前端引用渲染
 
@@ -578,8 +609,12 @@ sequenceDiagram
 
 | 参数 | 默认值 | 作用 | 影响 |
 | --- | --- | --- | --- |
-| `chunking.size` | 800 | 切片目标长度 | 越小召回越细，上下文越碎 |
-| `chunking.overlap` | 100 | 接缝重叠长度 | 只作用于被 `size` 截断的段落接缝 |
+| `chunking.mode` | `structural` | 切片模式 | `structural` / `recursive` / `semantic`，每次索引读取 |
+| `chunking.sizeTokens` | 512 | 单块 token 预算上限 | 越小召回越细，上下文越碎；超长按句界拆分 |
+| `chunking.overlapTokens` | 64 | 接缝重叠 token 数 | 只作用于因预算被切开的接缝，须小于 `sizeTokens` |
+| `chunking.minSizeTokens` | 256 | 单块 token 预算下限 | 过短块合并不丢弃，须不大于 `sizeTokens` |
+| `chunking.semanticWindowTokens` | 2048 | 语义模式单次模型调用的窗口预算 | 须大于 `sizeTokens` |
+| `chunking.semanticSystemPrompt` | fixture | 语义模式的断点提示词 | 要求只输出 `{"breakpoints":[int...]}`（rune 偏移） |
 | `retrieval.topK` | 5 | 重排后最终条数 | 直接决定注入模型的命中数量 |
 | `retrieval.candidates` | 30 | 每路召回与重排候选数 | 越大召回越全，重排成本越高 |
 | `retrieval.fusion` | `rrf` | 融合策略 | `rrf` / `weighted` |
@@ -593,10 +628,11 @@ sequenceDiagram
 | `eval.snippetLimit` | 500 | dry-run 评估中的分块截断 | `Complete` 时豁免 |
 | `eval.reverseQuestionCount` | 3 | 反推问题条数 | 影响答案相关度计算 |
 
-启动期强校验（`config.ValidateRelations`，启动与参数写入前各校验一次）：
+启动期强校验（`config.DecodeSettings`，启动与参数写入前各执行一次）：
 
 - 融合权重均非负且不同时为零；
-- `agent.maxToolResultBytes` 与 `retrieval.expandDocLimit` 同时为正时，前者不得小于后者。
+- `agent.maxToolResultBytes` 为正，且不得小于 `retrieval.expandDocLimit`；
+- `chunking.overlapTokens < chunking.sizeTokens`、`chunking.minSizeTokens <= chunking.sizeTokens`、`chunking.semanticWindowTokens > chunking.sizeTokens`。
 
 参数读取器不持有出厂值：取不到值即 panic，属于数据未种子化的异常状态（`migrate up` 未执行）。
 
@@ -635,7 +671,7 @@ flowchart LR
 | Answer Relevance | `mean(cosine(query, 反推问题))` | 回答是否回答了原问题 |
 | Context Utilization | `|相关分块 ∩ 被 supported 声明引用的分块| / |相关分块|` | 相关上下文是否被真正使用 |
 
-代码：`internal/domain/ai/knowledge/metrics.go`。四项均归一到 0..1，1 最优；模型返回的 `score` 被钳制到 0..1，越界 `index` 被丢弃。
+代码：`internal/domain/ai/knowledge/quality.go`。四项均归一到 0..1，1 最优；模型返回的 `score` 被钳制到 0..1，越界 `index` 被丢弃。
 
 ### 10.3 dry-run 与正式对话的区别
 
@@ -653,7 +689,7 @@ dry-run 刻意不走工具编排，保持「确定性检索 → 生成 → 评�
 
 ## 11. 前端页面
 
-知识库页 `web/src/pages/[language]/ai/knowledge.vue` 分「当前租户」（可写：筛选、列设置、新建、上传、批量删除、重新索引 / 解析、下载原件）与「系统知识库（只读）」两个 tab；系统视图隐藏全部写操作与批量选择，状态列按 `pending/parsing/ready/failed` 着色。检索试运行对话框可展开 topK / candidates / fusion / weights，并展示阶段进度、四项指标、分块清单与改进建议；分块明细展示标题路径、字符数、行数、结构类型与索引摘要（`ChunkOverviewSummary` 的 `Indexed` / `Stale`）。引用跳转页见 7.5。
+知识库页 `web/src/pages/[language]/ai/knowledge.vue` 分「当前租户」（可写：筛选、列设置、新建、上传、批量删除、重新索引 / 解析、下载原件）与「系统知识库（只读）」两个 tab；系统视图隐藏全部写操作与批量选择，状态列按 `pending/parsing/ready/failed` 着色。检索试运行对话框可展开 topK / candidates / fusion / weights，并展示阶段进度、四项指标、分块清单与改进建议；分块明细展示生效切片模式与 token 预算（`chunkSize` / `chunkOverlap` / `chunkMinSize` / `chunkMode`），逐块展示标题路径、字符数、行数、结构类型与索引摘要（`ChunkOverviewSummary` 的 `Indexed` / `Stale`）。引用跳转页见 7.5。
 
 ---
 
@@ -731,22 +767,26 @@ dry-run 刻意不走工具编排，保持「确定性检索 → 生成 → 评�
 
 | 主题 | 文件 |
 | --- | --- |
-| 检索主流程 | `internal/domain/ai/knowledge/retriever.go` |
-| 召回 SQL | `internal/domain/ai/knowledge/retrieve_sql.go` |
+| 检索主流程、召回 SQL 与工具侧检索适配（`Searcher`） | `internal/domain/ai/knowledge/retriever.go` |
 | 整篇展开 | `internal/domain/ai/knowledge/expand.go` |
 | 引用采集 | `internal/domain/ai/knowledge/collector.go` |
-| 检索适配 | `internal/domain/ai/knowledge/searcher.go` |
 | 索引写入 | `internal/domain/ai/knowledge/index.go` |
 | 分块概览 | `internal/domain/ai/knowledge/overview.go` |
 | 生成文档同步 | `internal/domain/ai/knowledge/generated_docs.go` |
-| 使用统计 | `internal/domain/ai/knowledge/usage.go` |
+| 使用统计 | `internal/domain/ai/knowledge/retriever.go`（`TouchUsage`）、`usage.go` |
 | dry-run 与评估编排 | `internal/domain/ai/knowledge/dryrun.go`、`eval_graph.go` |
-| 评估指标 | `internal/domain/ai/knowledge/metrics.go` |
-| 融合 / 去重 / 截断 | `internal/domain/ai/retrieval/retrieval.go` |
+| 评估指标 | `internal/domain/ai/knowledge/quality.go` |
+| 融合 / 去重 / 排序 / 向量转换 | `internal/domain/ai/retrieval/retrieval.go` |
+| 文本截断 | `internal/domain/ai/contract/text.go` |
 | 内置工具 | `internal/domain/ai/tools/knowledge.go` |
 | 参数注册表 | `internal/domain/ai/config/params.go` |
 | 出厂参数 | `internal/migrations/core/002_fixtures.sql` |
-| 切片器 | `internal/pkg/llm/chunker.go` |
+| 入库清洗 | `internal/pkg/docclean/docclean.go`、`markdown.go`、`pdf.go` |
+| 切片器（三种模式） | `internal/pkg/llm/chunker.go`（structural）、`chunker_recursive.go`、`chunker_semantic.go` |
+| 切片来源画像与分隔符层级 | `internal/pkg/llm/separators.go` |
+| token 估算与预算切分 | `internal/pkg/llm/tokenizer.go`、`budget.go` |
+| 清洗与切片质量回归 | `internal/tooling/ragquality/`（含 `testdata/golden` 与 `baseline.json`） |
+| 外部数据集基准命令 | `internal/tooling/ragbench/`（`zki benchmark rag-offline` / `rag-online`） |
 | 文档转换 | `internal/pkg/docconv/docconv.go` |
 | 数据模型 | `internal/models/ai/document.go` |
 | 表结构 | `internal/migrations/core/001_init.sql` |
@@ -754,10 +794,10 @@ dry-run 刻意不走工具编排，保持「确定性检索 → 生成 → 评�
 | dry-run 接口 | `internal/adapter/http/views/ai/dryrun.go` |
 | 路由注册 | `internal/adapter/http/views/ai/register.go` |
 | 解析任务 | `internal/adapter/worker/handlers/knowledge/parse.go` |
-| 回合编排 | `internal/domain/ai/turns/loop.go` |
-| 系统提示与历史清洗 | `internal/domain/ai/agentkit/prompt.go`、`gen_input.go` |
+| 回合编排 | `internal/domain/ai/turns/loop.go`（`genericSessionLoop` 的方法、输入选择与轮次绑定辅助） |
+| 系统提示与历史清洗 | `internal/domain/ai/agent/prompt.go`、`gen_input.go` |
 | 同步命令 | `internal/cmd/sync.go` |
-| 维度治理 | `internal/domain/ai/llminfra/schema.go`、`embedding_compat.go` |
+| 维度治理 | `internal/domain/ai/llmaccess/schema.go`、`embedding_compat.go` |
 | 租户作用域 | `internal/pkg/base/tenant.go` |
 | 前端引用渲染 | `web/src/components/ai/AssistantMarkdown.vue` |
 | 知识库页面 | `web/src/pages/[language]/ai/knowledge.vue` |

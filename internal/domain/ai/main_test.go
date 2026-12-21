@@ -1,11 +1,9 @@
 package ai_test
 
 import (
-	// 标准库
 	"os"
 	"testing"
 
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto/key"
 )
 

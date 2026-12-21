@@ -264,7 +264,7 @@ func variantStats(row *api.HttpApiNodeHead) (variants int64, dispersion float64)
 // apiTreeFeatureStat 将快照中的聚类特征（样本数 / 线性和 / 平方和的十进制大整数字符串）
 // 还原为可读的样本数、均值与标准差；任一值非法时返回零值，保证节点仍可展示。
 func apiTreeFeatureStat(n, lineSum, squareSum string) ApiTreeFeatureStatOut {
-	feature := ml.NewBrichClusterFeature()
+	feature := ml.NewBirchClusterFeature()
 	if _, ok := feature.N.SetString(n, 10); !ok {
 		return ApiTreeFeatureStatOut{}
 	}

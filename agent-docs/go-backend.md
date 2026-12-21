@@ -8,7 +8,7 @@
 - 命名：导出 PascalCase、构造 `NewXxx`、错误哨兵 `Err*`、标识符后缀全大写 `ID`（Go 字段 / json tag / 前端同名同构）。
 - 错误：项目 `errors` 包；第三方错误 `WithStack`；面向用户的业务错误必须走 i18n（`response.DetailContext`）。
 - 注释：中文、导出符号与字段必有注释、包注释按目录聚合；只写现状不写沿革；`scripts/check.sh lint` 强制。
-- 结构体：`BaseMeta → TimestampMeta → CaptureMeta → AsPacket` 嵌入组合；字段带 GORM/JSON/mapstructure tag。
+- 结构体：`BaseMeta → TimestampMeta → CaptureMeta → AsPacket` 嵌入组合；字段带 GORM/JSON/mapstructure tag；类型与其全部方法写在同一个 `.go` 文件（生成类型的方法放同包 `*_ext.go`）。
 - 索引：`uq_/idx_{table}_{columns}`，列顺序与迁移一致（schema 级唯一）。
 - 通用：`context.Context` 首参、单方法接口定义在消费方、goroutine 用 `errgroupx`、序列化类型实现 `Valuer`+`Scanner`、默认值用 `defaults` 标签。
 - DI：`provider` → `InjectXxx` → `InvokeXxx`，`MustInvoke` 仅启动关键依赖；适配器不得 import provider。
@@ -100,6 +100,10 @@ type UserClaims struct {
 
 - 用结构体嵌入实现组合：`BaseMeta` → `TimestampMeta` → `CaptureMeta` → `AsPacket`
 - 字段按逻辑分组，组间空行分隔；字段须带相应的 GORM/JSON/mapstructure tag
+- **类型与方法同文件**：同一包内，命名类型的全部方法（含私有方法）必须与其类型定义声明在同一个 `.go` 文件。禁止把方法写到其他文件，也禁止按关注点把同一类型的方法拆到多个文件——需要按关注点组织时，用同文件内的区块注释，或把能力拆成独立类型。
+- **避免碎片文件**：同一文件内的类型与其配套的私有辅助、支撑载体就近聚合；只剩一个结构体或一两个私有函数的独立文件应并入同包语义相邻的文件，不新开只有十几行的文件。
+- **生成代码例外**：类型由代码生成（`*.pb.go` 等 `DO NOT EDIT` 文件）时，其方法放同包 `*_ext.go`，不得改动生成文件。
+- **模型表名就近**：`TableName()` 属于模型类型自身，写在定义该模型的 `.go` 文件内（紧随类型声明），不另设集中登记文件；方法体保持单一 `return "字面量"` 形式，供文档生成按 AST 解析表名。
 
 ### Database Index Naming
 
@@ -150,7 +154,7 @@ func MustInvokeViper(i do.Injector) *viper.Viper { ... }
 - `comment` tag 必须用中文书写，作为 `describe config`（`DescribeConfig`）渲染的唯一事实来源；可选英文翻译加在 `internal/pkg/translate/locales/en.toml` 的 `config.<path>`（如 `[config.i18n.rootPath]`），未命中回退中文
 - 类型安全提取：`config.ExtractConfig[T]()`；配置前缀常量 `Prefix = "capture"`（`internal/adapter/capture/config.go`）
 - **部署配置样例单一事实源**：`deploys/binary/config.example.toml`、`deploys/compose/config.example.toml` 与 Helm Chart 的 `templates/_helpers.tpl` 必须与 `zki create default-config` 的字段集合、层级和标量类型保持一致（取值可随部署形态不同）；新增或重命名配置字段时必须同步三处，并由 `scripts/check.sh config` 校验（缺失、多余、类型不一致及无法映射的 `ZKI_*` 覆盖键都会失败）
-- **运行时参数不得固化**：`agent_params` 等可热更新参数必须注入读取器 / 回调并按次读取当前快照（如 `Runtime.Params().Int(key)`）；禁止在构造期保存 `*config.Params` 或解析后的值，否则长生命周期 worker 在参数热更新后仍使用启动期旧值。
+- **运行时参数不得固化**：`agent_params` 等可热更新参数必须注入读取器 / 回调并按次读取当前快照（如 `Runtime.Params().Get().Retrieval.TopK`）；禁止在构造期保存 `*config.Params` 或解析后的值，否则长生命周期 worker 在参数热更新后仍使用启动期旧值。
 
 ### CLI (Cobra)
 
@@ -159,6 +163,9 @@ func MustInvokeViper(i do.Injector) *viper.Viper { ... }
 - go-i18n 数据定界符约定：translate 层全局注入 `[[ / ]]` 定界符（`localize.go` 的 `dataDelimParser`），普通翻译消息的数据占位符统一写作 `[[.X]]`；`{{ }}` 仅用于 text/template 渲染的 notify.* 模板正文（其源串不含 `[[`，go-i18n fast-path 原样透出）。新增带数据占位的翻译文案必须用 `[[.X]]`，勿用 `{{.X}}`
 - 回退语言固定为 `zh-Hans`：`locales/zh-Hans.toml` 必须覆盖全部 cmd._/flag._/cli.* 键；`locales/en.toml` 维护英文翻译，未命中时经 go-i18n 回退到 zh-Hans；两个文件都缺失时返回 key 本身
 - 键完整性由 `internal/cmd/i18n_test.go` 的 `TestCommandTreeKeysComplete` 兜底：遍历命令树断言每个 Short/Long/Example/flag usage 在 zh-Hans 下可解析（解析结果不等于 key），新增命令/标志必须同步补翻译文件
+- 跳过依赖注入的命令（标注 `annotationSkipInjectorInit`，或覆盖 `PersistentPreRunE` 旁路的 bootstrap 命令）统一经 `internal/cmd/viper.go` 的 `newFlagViper` 读取参数：只 `BindPFlags`、不读取配置文件，取值优先级为「显式 flag > `ZKI_*` 环境变量 > flag 默认值」；禁止直接 `cmd.Flags().GetXxx`
+- 环境变量键统一为 `ZKI_` + 参数键，`.` 与 `-` 均映射为 `_`（`--data-dir` → `ZKI_DATA_DIR`、`--no-download` → `ZKI_NO_DOWNLOAD`、`--prepare-only` → `ZKI_PREPARE_ONLY`）；完整 viper（`config.NewViper`）与轻量 viper（`newFlagViper`）使用同一映射规则，完整 viper 额外叠加配置文件层（flag / 环境变量 > 配置文件 > 默认值）
+- 迁移后的行为变化：`create default-config` 新增 `ZKI_OUTPUT` / `ZKI_FORCE` 覆盖，`create docs` 新增 `ZKI_CHECK`，`benchmark capture` / `rag-offline` / `rag-online` 新增对应 `ZKI_*`（如 `ZKI_WIRE`、`ZKI_LEVEL`、`ZKI_MODE`、`ZKI_DATASET`、`ZKI_SCALE`、`ZKI_PREPARE_ONLY`）；显式 flag 恒优先，无环境变量时回落 flag 默认值；轻量 viper 不读配置文件，同名顶层配置键不会影响这些命令
 - `prompt:"..."` 标签提示由 `internal/pkg/cliinput` 按 `cli.input.prompt.<StructName>.<FieldName>` 经 `internal/pkg/translate` 的 `T` 函数翻译，中文文案维护在 `locales/zh-Hans.toml`、英文在 `en.toml`；cliinput 内部固定键为 `cli.input.prompt.confirm-suffix` / `cli.input.prompt.comma-separated-suffix` / `cli.input.mismatch`（前缀常量 `CliI18nPrefix`）
 - 语言切换：环境变量 `ZKI_LANG`（`en` / `zh-Hans`，默认 `zh-Hans`），统一由 `internal/pkg/base/environments.go` 的 `GlobalEnv.Lang`（`GlobalPrefix` 为 `zki` + `split_words:"true"` 映射为 `ZKI_LANG`）提供，CLI 经 `base.Env.Lang` 读取
 - 翻译入口 `internal/cmd/i18n.go`：命令树本地化在 `Execute()` 的 `localizeCmdTree()`（将字段值作为 key 经 `translate.T` 就地替换）
@@ -229,4 +236,4 @@ func MustInvokeViper(i do.Injector) *viper.Viper { ... }
 - **目标模型枚举（tagRuleModel）**：Key 为 `models.DisplayKey` 推导的短展示键（camelCase，如 `httpTransport`），Value 为完整类型键（数据库存储语义，驱动 `WHERE model = ?` 匹配 tag_summings）；`TagEventRecordHit.Model` 落库存**完整类型键（value）**（`toEventHit` 直存 `hit.Model`、不做 value→key 预转换，与 `TagRule.Model` / `TagSumming.Model` / `TagEventCondition.Model` 一致），展示 label 由消费方经 `tagRuleModel` 枚举类按 `enum.tagRuleModel.<短展示键>` 推导，通知模板 `t "tagRuleModel" .Model` 与展示经同一枚举类收敛；`TagEventRecordHitRecordsIn.Model` 已是 `models.TaggableModelKey`，模型分发直接与 `models.TaggableModelKeyHttpTransport` 等子集常量比对，不做短键归一。识别反馈的相关主体模型（含 `tag.TagEventRecord`，**不属于**可打标模型）经枚举类 `identificationRelatedModel` 收敛，目标主体模型（`tag.TagRule` / `tag.TagEventRule` / `api.HttpApiMeta`，**均不属于**可打标模型）经枚举类 `identificationTargetModel` 收敛且由识别域唯一推导（入参不提交），两者都不得复用 `tagRuleModel`。禁止 snake_case 与完整类型键作为展示键双写。
 - **视图层 In/Out 的枚举字段**：语义属于某个枚举类的字段必须声明为归属包的**具名枚举类型**（如 `models.TaggableModelKey`、`models.IdentificationTargetModelKey`、`message.ChannelType`、`hotsync.Scope`、`models.LayerLevel`、`base.TemplateScope`），禁止用 `string` / `int64` 裸类型承载取值空间；由注册表派生的枚举类同样必须提供具名类型（`jobs.TaskType` / `pipeline.TaskState` / `auth.Domain`），数值枚举不得只留 `type X = int64` 别名（`models.NodeType` / `models.ValueType` 为定义类型并持有取值常量 `models.NodeTypeRoot` / `models.ValueTypeFix` 等，领域层直接引用这些常量，不再重复声明 `N_*` / `V_*` 别名，常量保持无类型以免与 int64 列比较时逐处转换）。基础类型只允许出现在 DB 扫描 / asynq 原始值 / 请求绑定等边界，由边界处显式转换进入枚举类型；字段类型化后不得再用 `string(x)` 中转。视图包以编译期断言守卫字段类型（如 `var _ models.TaggableModelKey = TagRuleListOut{}.Model`），回退为基础类型即编译失败；新增类型与枚举条目的一致性由各归属包测试（`base` / `jobs` / `pipeline` / `auth`）兜底。
 - **前端禁止声明枚举字面量**：枚举的取值集合、默认值与展示文案**一律由后端接口返回**，前端不得在任何文件中书写枚举取值数组或取值常量——包括 `const SLOT_ORDER = ["flash", "standard", "advanced", "embedding"]`（取值集合）与 `const DEFAULT_SLOT = "standard"`（默认值）这类形式。理由：字面量一旦落在前端就会与后端注册表/参数配置漂移。取值集合与默认值经接口下发（搜索类走 `enumType` / 参数类走 `options` + `enumType` / 状态类走 `defaultSlot` 等），选项文案经 `enum.<类名>.<key>` 渲染，需要固定展示顺序时以接口返回顺序为准，前端不自行排序。
-- **参数注册表的枚举取值**：参数注册表（`internal/domain/ai` 的 `ParamSpec`）中取值空间属于某个枚举类的参数，必须同时声明 `Options`（封闭取值清单：可选项与写入校验的唯一来源，由枚举/业务注册表**派生**得出，禁止重复书写字面量）与 `EnumType`（枚举类名，仅供消费方按 `enum.<类名>.<key>` 渲染 label）；`param/list` 出参带 `enumType`，前端据此经枚举 store 渲染下拉项文案，未声明 `EnumType` 时字面量本身即文案（如 `retrieval.fusion`）。枚举类名与取值清单的一致性由 `internal/adapter/http/views/llm/param_enum_test.go` 的守卫测试兜底。
+- **参数注册表由结构体声明派生**：AI 行为参数唯一声明在 `internal/domain/ai/config` 的 `Settings` 结构体（分组结构名小写即 `group`，字段的 `key` 标签即库内键，字段类型即 `kind`，`binding` 标签承载必填与同组关系），`ParamSpec` / `Specs` 是反射派生的只读视图，禁止手写第二份注册表。封闭取值参数的字段类型实现取值空间声明（`ChatSlot` / `FusionStrategy` / `ChunkMode`），`Options` 与 `EnumType` 由该声明派生，禁止在注册表处重抄字面量；`param/list` 出参带 `enumType`，前端据此经枚举 store 渲染下拉项文案。解码与校验统一经 `config.DecodeSettings`（逐键解析 → 封闭取值 → `validator.Check`），错误文案含参数键；一致性由 `internal/domain/ai/config` 的派生/解码测试与 `param_enum_test.go` 兜底。

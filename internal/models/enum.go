@@ -33,7 +33,8 @@ import (
 // 与真实类型键的一致性由 internal/models/model_key_test.go 的守卫测试强制。
 type ModelKey string
 
-// 全局模型键常量：按子包分组、组内按子包 table_name.go 的声明顺序排列。
+// 全局模型键常量：按子包分组（core、api、tag、network、ai），组内按既定登记顺序排列，
+// 新增模型在所属子包分组内按登记顺序追加。
 // 常量名一律为「ModelKey + 结构体类型名」，供守卫测试机械校验。
 const (
 	// ./core
@@ -862,7 +863,7 @@ const (
 // 不重复列举。
 var (
 	// modelKeyValues 是 modelKey 枚举类的取值空间：全部数据库结构体的完整类型键，按子包分组、
-	// 组内按子包 table_name.go 的声明顺序排列。
+	// 组内按既定登记顺序排列。
 	modelKeyValues = []ModelKey{
 		// ./core
 		ModelKeyAccessKey, ModelKeyAccessKeyTenant, ModelKeyCapturer, ModelKeyConfigChangeEvent,

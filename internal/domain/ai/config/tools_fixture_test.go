@@ -1,14 +1,12 @@
 package config
 
 import (
-	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
-	// 标准库
 	"os"
 	"regexp"
 	"sort"
 	"strings"
 	"testing"
-	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 )
 
 // llmToolsInsertPrefix 与 llmToolsConflictClause 界定 002_fixtures.sql 中 llm_tools 出厂行

@@ -37,6 +37,8 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| chunkMinSize | int | - | - | - | - |
+| chunkMode | string | - | - | - | - |
 | indexed | bool | - | - | - | - |
 | stale | bool | - | - | - | - |
 | indexedAt | time.Time | - | - | - | - |
@@ -70,6 +72,8 @@
     "atomicChunkCount": 0,
     "chunkSize": 0,
     "chunkOverlap": 0,
+    "chunkMinSize": 0,
+    "chunkMode": "string",
     "indexed": false,
     "stale": false,
     "indexedAt": "1970-01-01T00:00:00Z",

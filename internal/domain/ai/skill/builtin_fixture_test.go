@@ -1,13 +1,11 @@
 package skill
 
 import (
-	// 标准库
 	"os"
 	"regexp"
 	"strings"
 	"testing"
 
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 )
 

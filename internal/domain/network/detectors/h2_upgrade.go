@@ -1,5 +1,6 @@
-// h2_upgrade.go 实现 h2c 的 HTTP/1.1 Upgrade 入口：识别带 Upgrade: h2c 的请求，
-// 在服务端返回 101 Switching Protocols 后消费掉升级交换，并把升级请求映射为 h2 的 stream 1。
+// h2_upgrade.go 实现 h2c 的 HTTP/1.1 Upgrade 入口的识别与解析：识别带 Upgrade: h2c 的请求、
+// 提取 stream 1 所需的请求信息、判定 101 Switching Protocols，以及不消费字节的头部块窥探。
+// 升级交换的消费与 stream 1 的建立由 h2Conn 的方法承载（见 h2.go）。
 //
 // 与 prior-knowledge（连接一上来就是 PRI 前言）不同，Upgrade 形态的连接开头是普通的
 // HTTP/1.1 请求与 101 响应；只有确认 101 之后才消费数据，保证服务端拒绝升级时能完整
@@ -11,8 +12,6 @@ import (
 	"bytes"
 	"net/http"
 	"strings"
-
-	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
 const (
@@ -112,16 +111,6 @@ func h2PeekBuffered(reader *bufio.Reader) []byte {
 	return peeked
 }
 
-// h2PrefaceStarted 判断客户端方向是否已经以连接前言开头。
-// 前言分片到达时前一半字节已被 consumePreface 移入会话缓冲，此时 bufio 中只剩后半段，
-// 必须结合 pending 判定，否则会被误认为非 preface 连接而去尝试 Upgrade。
-func (c *h2Conn) h2PrefaceStarted(reader *bufio.Reader) bool {
-	if pending := c.dirs[h2DirIndex(true)].pending; len(pending) > 0 {
-		return h2MatchPreface(pending)
-	}
-	return h2MatchPreface(h2PeekBuffered(reader))
-}
-
 // h2PeekHeaderBlock 窥探一个完整的 HTTP 头部块（含结尾空行），不消费字节。
 // 尚未收全时返回 (nil, nil)；超过长度上限仍无结尾空行时按协议不匹配处理。
 func h2PeekHeaderBlock(reader *bufio.Reader) ([]byte, error) {
@@ -203,73 +192,4 @@ func h2IsSwitchingProtocols(raw []byte) bool {
 		return false
 	}
 	return fields[1] == "101"
-}
-
-// consumeUpgrade 判定并消费一次 h2c 升级交换，成功时创建 stream 1。
-//
-// 返回语义与前言消费一致：
-//   - (false, nil)：升级交换尚未收齐，等待后续数据（未消费任何字节）
-//   - ErrProtocolMismatch：不是合法升级（未消费任何字节，重组器回退到 HTTP/1）
-//   - (true, nil)：已消费 h1 请求与 101 响应，stream 1 已建好
-func (c *h2Conn) consumeUpgrade(clientReader, serverReader *bufio.Reader) (bool, error) {
-	requestHeader, err := h2PeekHeaderBlock(clientReader)
-	if err != nil {
-		return false, err
-	}
-	if requestHeader == nil {
-		return false, nil
-	}
-	request, ok, err := h2ParseUpgradeRequest(requestHeader)
-	if err != nil {
-		return false, err
-	}
-	if !ok {
-		return false, ErrProtocolMismatch
-	}
-	need := request.headerLen + int(request.contentLength)
-	clientData := h2PeekBuffered(clientReader)
-	if len(clientData) < need {
-		return false, nil
-	}
-
-	responseHeader, err := h2PeekHeaderBlock(serverReader)
-	if err != nil {
-		return false, err
-	}
-	if responseHeader == nil {
-		return false, nil
-	}
-	if !h2IsSwitchingProtocols(responseHeader) {
-		// 服务端拒绝升级：不消费任何字节，交由 HTTP/1 探测器处理
-		return false, ErrProtocolMismatch
-	}
-
-	if _, err := clientReader.Discard(need); err != nil {
-		return false, errors.WithStack(err)
-	}
-	if _, err := serverReader.Discard(len(responseHeader)); err != nil {
-		return false, errors.WithStack(err)
-	}
-	c.createUpgradeStream(request, clientData[request.headerLen:need])
-	return true, nil
-}
-
-// createUpgradeStream 把升级请求登记为 stream 1。
-// 升级请求在 HTTP/1.1 阶段已经完成，等价于请求侧 END_STREAM（RFC 9113 §3.2）；
-// 响应由后续 HEADERS 帧填充，因此这里不设置响应头状态。
-func (c *h2Conn) createUpgradeStream(request *h2UpgradeRequest, body []byte) {
-	stream := c.createStream(1, 0, false)
-	if stream == nil {
-		return
-	}
-	stream.method = request.method
-	stream.scheme = h2UpgradeScheme
-	stream.authority = request.authority
-	stream.path = request.path
-	stream.reqHeaders = request.headers
-	stream.reqHeaderSeen = true
-	stream.reqEndStream = true
-	if len(body) > 0 {
-		stream.appendBody(true, body, c.limits.MaxStreamBody)
-	}
 }

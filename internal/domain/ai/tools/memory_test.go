@@ -5,16 +5,13 @@
 package tools
 
 import (
-	// 标准库
 	"context"
 	"encoding/json"
 	"strings"
 	"testing"
 
-	// 第三方
 	"github.com/cloudwego/eino/schema"
 
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )

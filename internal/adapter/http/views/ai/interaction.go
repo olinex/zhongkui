@@ -12,7 +12,8 @@ import (
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/adapter/http/response"
 	ai "zhongkuisec.com/zhongkui/internal/domain/ai"
-	interaction "zhongkuisec.com/zhongkui/internal/domain/ai/interaction"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
+	sessionstore "zhongkuisec.com/zhongkui/internal/domain/ai/session"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/turns"
 	"zhongkuisec.com/zhongkui/internal/models"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
@@ -53,7 +54,7 @@ func pendingInteractionKind(c *gin.Context, comps *ai.Components, session *model
 	return models.AgentInteractionSubstateApproval
 }
 
-// agentInteractionFacts 按会话当前事实装配 interaction.InteractionFacts（StateOf 的唯一输入）：
+// agentInteractionFacts 按会话当前事实装配 sessionstore.InteractionFacts（StateOf 的唯一输入）：
 //   - LiveRunning：turns.Manager.State.Running（本进程存在执行中的回合）。
 //   - PendingKind：State.Interrupted 为 true 时按 agent_interactions 的 pending 种类给出 answer / approval。
 //   - UserTurns：turns.Manager.State.UserTurns（会话内当前存在的用户提问条数）。
@@ -61,17 +62,17 @@ func pendingInteractionKind(c *gin.Context, comps *ai.Components, session *model
 //   - LastAssistantPhase：State.LastErr 非空时视为 failed，否则视为成功（空串）。
 //
 // 读库失败一律按「该事实缺省为零值」处理而不中断请求：状态推导是全函数，零值事实仍必落一个合法状态。
-func agentInteractionFacts(c *gin.Context, comps *ai.Components, session *modelsai.AgentSession) interaction.InteractionFacts {
+func agentInteractionFacts(c *gin.Context, comps *ai.Components, session *modelsai.AgentSession) sessionstore.InteractionFacts {
 	if comps == nil {
-		return interaction.InteractionFacts{}
+		return sessionstore.InteractionFacts{}
 	}
-	maxUserTurns := comps.Params.Int("session.maxUserTurns")
+	maxUserTurns := comps.Params.Get().Session.MaxUserTurns
 	if session == nil {
-		return interaction.InteractionFacts{MaxUserTurns: maxUserTurns}
+		return sessionstore.InteractionFacts{MaxUserTurns: maxUserTurns}
 	}
 	state, ok := agentTurnState(c, comps, session)
 	if !ok {
-		return interaction.InteractionFacts{MaxUserTurns: maxUserTurns}
+		return sessionstore.InteractionFacts{MaxUserTurns: maxUserTurns}
 	}
 	var pending models.AgentInteractionSubstate
 	if state.Interrupted {
@@ -83,8 +84,8 @@ func agentInteractionFacts(c *gin.Context, comps *ai.Components, session *models
 // turnStateFacts 把 turns.Manager.State 映射为交互事实：Running → LiveRunning，Interrupted 且给出
 // PendingKind → 等待中，LastErr 非空 → 最近回合失败，其余（含空串）按成功处理。纯函数，便于按状态
 // 口径直接断言。
-func turnStateFacts(state turns.State, maxUserTurns int, pending models.AgentInteractionSubstate) interaction.InteractionFacts {
-	facts := interaction.InteractionFacts{
+func turnStateFacts(state turns.State, maxUserTurns int, pending models.AgentInteractionSubstate) sessionstore.InteractionFacts {
+	facts := sessionstore.InteractionFacts{
 		LiveRunning:  state.Running,
 		UserTurns:    state.UserTurns,
 		MaxUserTurns: maxUserTurns,
@@ -101,13 +102,13 @@ func turnStateFacts(state turns.State, maxUserTurns int, pending models.AgentInt
 // interactionSnapshot 是会话交互状态推导在视图层的唯一调用点：装配事实后交领域层全函数 StateOf 得到
 // 快照。会话详情 / 列表 / 回合快照与各守卫一律复用它，保证同一口径。session 为空时（如新建 / 分支
 // 场景尚无需事实）得到暂停态快照。
-func interactionSnapshot(c *gin.Context, comps *ai.Components, session *modelsai.AgentSession) interaction.InteractionSnapshot {
-	return interaction.StateOf(agentInteractionFacts(c, comps, session))
+func interactionSnapshot(c *gin.Context, comps *ai.Components, session *modelsai.AgentSession) sessionstore.InteractionSnapshot {
+	return sessionstore.StateOf(agentInteractionFacts(c, comps, session))
 }
 
 // rejectIfSessionLocked 依据交互状态拒绝已达轮次上限的会话发起新提问（400 + 业务码 1305）。
 // 运行中 / 等待中不在此处拒绝：新一轮会抢占旧回合或作废挂起现场，是 spec 明确允许的操作。
-func rejectIfSessionLocked(c *gin.Context, snapshot interaction.InteractionSnapshot) bool {
+func rejectIfSessionLocked(c *gin.Context, snapshot sessionstore.InteractionSnapshot) bool {
 	if !snapshot.Locked {
 		return false
 	}
@@ -123,7 +124,7 @@ func rejectGuardError(c *gin.Context, err error) bool {
 	switch {
 	case err == nil:
 		return false
-	case errors.Is(err, interaction.ErrInteractionLocked):
+	case errors.Is(err, contract.ErrInteractionLocked):
 		response.ErrAgentSessionLocked.AbortWithGinH(c)
 	default:
 		response.ErrAgentInteractionBusy.AbortWithGinH(c)

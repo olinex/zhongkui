@@ -1,7 +1,6 @@
 package retrieval
 
 import (
-	// 标准库
 	"math"
 	"strings"
 	"testing"
@@ -235,20 +234,6 @@ func TestToFloat32(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("ToFloat32()[%d] = %v, want %v", i, got[i], want[i])
 		}
-	}
-}
-
-// TestTruncateText 测试文本截断：短文本原样返回，长文本保留前 max 字符并追加省略号。
-func TestTruncateText(t *testing.T) {
-	if got := TruncateText("short", 100); got != "short" {
-		t.Errorf("TruncateText(\"short\", 100) = %q, want %q", got, "short")
-	}
-	if got := TruncateText("hello world", 5); got != "hello..." {
-		t.Errorf("TruncateText(\"hello world\", 5) = %q, want %q", got, "hello...")
-	}
-	// 多字节安全：按字符截断而非字节
-	if got := TruncateText("你好世界", 2); got != "你好..." {
-		t.Errorf("TruncateText(\"你好世界\", 2) = %q, want %q", got, "你好...")
 	}
 }
 

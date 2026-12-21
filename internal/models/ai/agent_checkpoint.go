@@ -23,3 +23,8 @@ type AgentCheckpoint struct {
 	// 经 crypto 序列化器加密落库
 	Payload *serializer.Crypto `json:"payload" gorm:"column:payload;type:BYTEA;serializer:crypto" crypto:"mode=\"aes-gcm\",offset=12820,length=32"`
 }
+
+// TableName 返回 AgentCheckpoint 对应的数据库表名。
+func (m *AgentCheckpoint) TableName() string {
+	return "agent_checkpoints"
+}

@@ -74,6 +74,11 @@ type LlmModel struct {
 	ThinkingOffValue string `gorm:"column:thinking_off_value;type:VARCHAR(256)"`
 }
 
+// TableName 返回 LlmModel 对应的数据库表名。
+func (m *LlmModel) TableName() string {
+	return "llm_models"
+}
+
 // APIKeyData 返回模型访问凭据的明文字节，nil 安全（APIKey 为空或 nil 时返回 nil）。
 func (l *LlmModel) APIKeyData() []byte {
 	if l == nil || l.APIKey == nil {
@@ -96,6 +101,11 @@ type LlmBinding struct {
 	Model LlmModel `gorm:"foreignKey:ModelID;references:ID;constraint:OnDelete:RESTRICT"`
 }
 
+// TableName 返回 LlmBinding 对应的数据库表名。
+func (m *LlmBinding) TableName() string {
+	return "llm_bindings"
+}
+
 // AgentParam 表示一条 Agent 行为参数记录：出厂值（DefaultValue）由 migrate fixture 注入、
 // 只读，当前生效值（Value）可由管理接口或直接改库调整。表内每个注册表键恒有且仅有一条
 // 记录，参数键、类型、分组与说明由代码内参数注册表声明。
@@ -111,6 +121,11 @@ type AgentParam struct {
 	// DefaultValue 参数出厂值（与种子化时的 Value 相同），只由 migrate fixture 维护，
 	// 任何接口路径都不得写入；「恢复出厂值」即把 Value 写回本列
 	DefaultValue string `gorm:"column:default_value;type:TEXT"`
+}
+
+// TableName 返回 AgentParam 对应的数据库表名。
+func (m *AgentParam) TableName() string {
+	return "agent_params"
 }
 
 // McpServer 表示一个注册到平台的远程 MCP（Model Context Protocol）端点，是 Agent 可调用
@@ -138,6 +153,11 @@ type McpServer struct {
 	Enabled bool `gorm:"type:BOOLEAN;default:true"`
 	// Description 服务器描述，说明用途
 	Description string `gorm:"type:VARCHAR(512)"`
+}
+
+// TableName 返回 McpServer 对应的数据库表名。
+func (m *McpServer) TableName() string {
+	return "mcp_servers"
 }
 
 // HeadersData 返回请求头的明文字节，nil 安全（Headers 为空或 nil 时返回 nil）。
@@ -174,4 +194,9 @@ type LlmTool struct {
 	Description string `gorm:"type:VARCHAR(512)"`
 	// Enabled 是否启用，默认 false（安全默认，由管理员在工具面板显式启用）；禁用的工具不参与装配
 	Enabled bool `gorm:"type:BOOLEAN;default:false"`
+}
+
+// TableName 返回 LlmTool 对应的数据库表名。
+func (m *LlmTool) TableName() string {
+	return "llm_tools"
 }

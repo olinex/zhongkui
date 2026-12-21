@@ -1,13 +1,12 @@
+// 本文件读取并汇总单个知识文档的分块明细概览（容量、数量与逐块摘要）。
 package knowledge
 
 import (
-	// 标准库
 	"context"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
 	"zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
@@ -41,10 +40,15 @@ type ChunkOverviewSummary struct {
 	HeadingPathCount int
 	// AtomicChunkCount 含代码块或表格的分块数（超长也不切分的原子块）
 	AtomicChunkCount int
-	// ChunkSize 生效参数 chunking.size（params 为 nil 时为 0）
+	// ChunkSize 生效参数 chunking.sizeTokens（单块 token 预算上限；params 为 nil 时为 0）
 	ChunkSize int
-	// ChunkOverlap 生效参数 chunking.overlap（params 为 nil 时为 0）
+	// ChunkOverlap 生效参数 chunking.overlapTokens（相邻块接缝复用的 token 数；params 为 nil 时为 0）
 	ChunkOverlap int
+	// ChunkMinSize 生效参数 chunking.minSizeTokens（单块 token 预算下限；params 为 nil 时为 0）
+	ChunkMinSize int
+	// ChunkMode 生效切片模式，取值为 config.ChunkModeStructural / config.ChunkModeRecursive /
+	// config.ChunkModeSemantic（params 为 nil 时为空串）
+	ChunkMode string
 	// Indexed 是否已建立索引（存在分块且内容摘要非空）
 	Indexed bool
 	// Stale 索引摘要与当前正文不一致（索引落后于正文）
@@ -83,7 +87,9 @@ type ChunkOverview struct {
 // chunk_index/heading_path/content，不载入 embedding），逐块统计字符数/行数/结构单元类型，
 // 并派生标题路径数、原子块数、索引状态与陈旧标记。本函数为包级函数（不挂 Knowledge 方法），
 // 使 AI 能力未启用时也能读取明细（此时文档通常未索引，返回空分块 + Indexed=false）。
-// params 为 nil 时切片长度与重叠长度记 0；db 或 doc 为 nil 时返回英文错误。
+// 摘要中的切片预算与重叠读 chunking.sizeTokens / overlapTokens / minSizeTokens（口径为 token，
+// 与逐块字符数不同），切片模式读 chunking.mode；params 为 nil 时这些字段记零值，
+// db 或 doc 为 nil 时返回英文错误。
 func BuildChunkOverview(ctx context.Context, db *database.DB, params *config.Params, doc *ai.KnowledgeDocument) (*ChunkOverview, error) {
 	if db == nil {
 		return nil, errors.New("knowledge: nil database")
@@ -108,8 +114,12 @@ func BuildChunkOverview(ctx context.Context, db *database.DB, params *config.Par
 		Hash:         doc.Hash.Digest(),
 	}
 	if params != nil {
-		summary.ChunkSize = params.Int("chunking.size")
-		summary.ChunkOverlap = params.Int("chunking.overlap")
+		settings := params.Get()
+		// 切片预算一律按 token 计（逐块字符数仍按字符统计，两者口径不同）
+		summary.ChunkSize = settings.Chunking.SizeTokens
+		summary.ChunkOverlap = settings.Chunking.OverlapTokens
+		summary.ChunkMinSize = settings.Chunking.MinSizeTokens
+		summary.ChunkMode = string(settings.Chunking.Mode)
 	}
 	chunks := make([]ChunkOverviewItem, 0, len(rows))
 	paths := make(map[string]struct{}, len(rows))

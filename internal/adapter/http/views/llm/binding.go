@@ -1,7 +1,7 @@
 package llm
 
 import (
-	"zhongkuisec.com/zhongkui/internal/domain/ai/llminfra"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/llmaccess"
 	"zhongkuisec.com/zhongkui/internal/models"
 	// 第三方
 	"github.com/gin-gonic/gin"
@@ -98,7 +98,7 @@ func LlmBindingListGet(c *gin.Context, deps views.Deps) {
 	}
 	// 索引维度是 embedding 档位绑定成败的关键前置信息，读不出（列未建）时以 0 出参，
 	// 由前端提示运维先执行迁移
-	indexDim, found, err := llminfra.ChunkEmbeddingDimension(c, db)
+	indexDim, found, err := llmaccess.ChunkEmbeddingDimension(c, db)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -170,7 +170,7 @@ func LlmBindingSet(c *gin.Context, deps views.Deps) {
 			// 维度不兼容属于「请求体合法、冲突在于系统当前索引维度」的配置性拒绝，
 			// 用专门的业务码（并附含修复步骤的详情）；端点不可达 / 凭据无效等错误
 			// 仍是请求侧问题，按请求体错误透出
-			var mismatch *llminfra.EmbeddingDimensionMismatchError
+			var mismatch *llmaccess.EmbeddingDimensionMismatchError
 			if errors.As(err, &mismatch) {
 				response.CreateLlmBindingIncompatibleError(
 					"llmBindingIncompatibleDimension",

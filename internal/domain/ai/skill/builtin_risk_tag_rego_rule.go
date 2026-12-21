@@ -1,5 +1,6 @@
 // 本文件承载「风险标签 Rego 规则共创」内置技能的代码正文，与 builtin.go 的正文注册表按名对齐；
 // 注册信息（名称 / 明文描述 / 启停）由 002_fixtures.sql 的系统租户出厂行注入。
+
 package skill
 
 // builtinSkillNameRiskTagRegoRule 是「风险标签 Rego 规则共创」内置技能的注册名，与

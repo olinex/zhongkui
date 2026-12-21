@@ -1,15 +1,17 @@
+// Package memory 是 Agent 的长期记忆与上下文压缩域：记忆写入（规范化、精确去重、语义合并）、
+// 向量 + 关键词两路召回、滚动摘要、流式上下文压缩与会话主题生成。
+//
+// 隔离维度固定为「租户 + 属主用户 + Agent 类型 + 来源会话」，跨用户或跨会话互不检索；无会话
+// 运行既不读也不写。压缩只折叠上下文前缀，不删除消息，并在同一事务内追加压缩检查点。
 package memory
 
 import (
-	// 标准库
 	"context"
 	"strings"
 
-	// 第三方
 	"github.com/cloudwego/eino/schema"
 
-	// 项目内部
-	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
@@ -73,7 +75,7 @@ func promptMessages(messages []*ai.AgentMessage, perMessageByteLimit int) []prom
 		}
 		out = append(out, promptMessage{
 			Role:    string(message.Role),
-			Content: retrieval.TruncateBytes(strings.TrimSpace(string(message.Content.Value())), perMessageByteLimit),
+			Content: contract.TruncateBytes(strings.TrimSpace(string(message.Content.Value())), perMessageByteLimit),
 		})
 	}
 	return out

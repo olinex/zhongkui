@@ -74,15 +74,15 @@ type NodeMeta struct {
 	// ChildsPopularity 是子节点热度特征，体现子节点被流量命中的情况。
 	// 子节点的深度越深，热度的权重越高；越相似的节点热度也应该越相似。
 	// 计算公式：depth * hits 的聚合
-	ChildsPopularity *ml.BrichClusterFeature
+	ChildsPopularity *ml.BirchClusterFeature
 	// ChildsDispersion 是子节点类型分布特征，呈现子节点的类型组成。
 	// 子节点类型分布越相似的节点，相似度就越高。
 	// 计算公式：depth * (vtype * ntype) * (parent_vtype * parent_ntype) hash 的聚合
-	ChildsDispersion *ml.BrichClusterFeature
+	ChildsDispersion *ml.BirchClusterFeature
 	// ChildsConcentration 是子节点值分布特征，呈现子节点的值离散程度。
 	// 子节点值分布越相似的节点，相似度就越高。
 	// 计算公式：depth * variant_count 的聚合
-	ChildsConcentration *ml.BrichClusterFeature
+	ChildsConcentration *ml.BirchClusterFeature
 	// CreateTime 是节点的创建时间。
 	CreateTime time.Time
 	// LastHitTime 是节点最后一次被流量命中的时间。
@@ -114,9 +114,9 @@ func newNodeMeta(ntype models.NodeType, vtype models.ValueType, key string, dept
 		Depth:               depth,
 		Hits:                hits,
 		Variants:            variants,
-		ChildsPopularity:    ml.NewBrichClusterFeature(),
-		ChildsDispersion:    ml.NewBrichClusterFeature(),
-		ChildsConcentration: ml.NewBrichClusterFeature(),
+		ChildsPopularity:    ml.NewBirchClusterFeature(),
+		ChildsDispersion:    ml.NewBirchClusterFeature(),
+		ChildsConcentration: ml.NewBirchClusterFeature(),
 		CreateTime:          now,
 		LastHitTime:         now,
 	}
@@ -684,8 +684,8 @@ func matchSimilarity(n, other *Node, cfg *CompareSimilarityConfig) *big.Float {
 }
 
 // structuralFeature 按子节点深度分布计算结构特征（与累计 Hits、变体数无关）。
-func (n *Node) structuralFeature() *ml.BrichClusterFeature {
-	feature := ml.NewBrichClusterFeature()
+func (n *Node) structuralFeature() *ml.BirchClusterFeature {
+	feature := ml.NewBirchClusterFeature()
 	for _, child := range n.Childs {
 		feature.AddInt64(child.Depth)
 	}
@@ -693,8 +693,8 @@ func (n *Node) structuralFeature() *ml.BrichClusterFeature {
 }
 
 // structuralDispersion 按子节点类型组合计算类型分布特征（VType × NType × 父节点类型哈希）。
-func (n *Node) structuralDispersion() *ml.BrichClusterFeature {
-	feature := ml.NewBrichClusterFeature()
+func (n *Node) structuralDispersion() *ml.BirchClusterFeature {
+	feature := ml.NewBirchClusterFeature()
 	curVTypeHash := n.vtypeHash()
 	for _, child := range n.Childs {
 		feature.AddInt64(child.Depth * (child.vtypeHash() * int64(child.NType)) * (curVTypeHash * int64(n.NType)))

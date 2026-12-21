@@ -5,23 +5,23 @@ import (
 	"math/big"
 )
 
-// BrichClusterFeature 表示BIRCH聚类算法的聚类特征
+// BirchClusterFeature 表示BIRCH聚类算法的聚类特征
 // 它使用三个统计量来高效表示一个数据聚类：
 // - N: 数据点的数量
 // - LineSum: 所有数据点的线性和（一阶矩）
 // - SquareSum: 所有数据点的平方和（二阶矩）
 // 这种表示方法允许在不存储所有原始数据点的情况下计算聚类的基本统计特性
-type BrichClusterFeature struct {
+type BirchClusterFeature struct {
 	N         *big.Int // 数据点数量
 	LineSum   *big.Int // 数据点线性和，用于计算均值
 	SquareSum *big.Int // 数据点平方和，用于计算方差和标准差
 }
 
-// NewBrichClusterFeature 创建并返回一个新的聚类特征实例
+// NewBirchClusterFeature 创建并返回一个新的聚类特征实例
 // 返回的聚类特征的所有字段都初始化为0
 // 这个函数用于创建一个空的聚类特征，可以后续添加数据点
-func NewBrichClusterFeature() *BrichClusterFeature {
-	return &BrichClusterFeature{
+func NewBirchClusterFeature() *BirchClusterFeature {
+	return &BirchClusterFeature{
 		N:         big.NewInt(0),
 		LineSum:   big.NewInt(0),
 		SquareSum: big.NewInt(0),
@@ -31,7 +31,7 @@ func NewBrichClusterFeature() *BrichClusterFeature {
 // Reset 将聚类特征重置为零状态
 // 这个方法将N、LineSum和SquareSum都设置为0
 // 注意：这个方法重用现有的big.Int对象，只是重置它们的值，而不是创建新对象
-func (c *BrichClusterFeature) Reset() {
+func (c *BirchClusterFeature) Reset() {
 	c.N.SetInt64(0)
 	c.LineSum.SetInt64(0)
 	c.SquareSum.SetInt64(0)
@@ -45,7 +45,7 @@ func (c *BrichClusterFeature) Reset() {
 //
 // 这个方法将给定的统计量累加到当前的聚类特征中
 // 用于合并两个聚类特征的统计信息或添加批量的数据点统计
-func (c *BrichClusterFeature) Add(n, ls, ss *big.Int) {
+func (c *BirchClusterFeature) Add(n, ls, ss *big.Int) {
 	c.N.Add(c.N, n)
 	c.LineSum.Add(c.LineSum, ls)
 	c.SquareSum.Add(c.SquareSum, ss)
@@ -62,7 +62,7 @@ func (c *BrichClusterFeature) Add(n, ls, ss *big.Int) {
 //
 // 如果value为负数，方法会panic
 // 这是添加单个数据点最方便的方法
-func (c *BrichClusterFeature) AddInt64(value int64) {
+func (c *BirchClusterFeature) AddInt64(value int64) {
 	if value < 0 {
 		panic("cluster feature cannot add negative value")
 	}
@@ -80,7 +80,7 @@ func (c *BrichClusterFeature) AddInt64(value int64) {
 //
 // 这个方法将另一个聚类特征的N、LineSum和SquareSum累加到当前聚类特征
 // 用于合并两个聚类，是BIRCH算法中聚类合并的核心操作
-func (c *BrichClusterFeature) Append(cf *BrichClusterFeature) {
+func (c *BirchClusterFeature) Append(cf *BirchClusterFeature) {
 	c.Add(cf.N, cf.LineSum, cf.SquareSum)
 }
 
@@ -89,7 +89,7 @@ func (c *BrichClusterFeature) Append(cf *BrichClusterFeature) {
 // 质心计算公式：centroid = LineSum / N
 // 如果聚类为空（N=0），返回0
 // 质心是聚类的中心位置，用于表示聚类的典型位置
-func (c *BrichClusterFeature) Centroid() *big.Float {
+func (c *BirchClusterFeature) Centroid() *big.Float {
 	if c.N.Int64() == 0 {
 		return big.NewFloat(0)
 	}
@@ -108,7 +108,7 @@ func (c *BrichClusterFeature) Centroid() *big.Float {
 // 其中centroid是聚类的质心
 // 如果聚类为空（N=0）或只有一个数据点（N=1），返回0
 // 半径表示聚类的紧密程度，半径越小表示聚类越紧凑
-func (c *BrichClusterFeature) Radius() *big.Float {
+func (c *BirchClusterFeature) Radius() *big.Float {
 	// 空簇半径为0
 	if c.N.Int64() == 0 {
 		return big.NewFloat(0)
@@ -158,7 +158,7 @@ func (c *BrichClusterFeature) Radius() *big.Float {
 //  5. 相似度 = 1 - 归一化距离
 //
 // 这个方法用于BIRCH算法中判断两个聚类是否应该合并
-func (c *BrichClusterFeature) Compare(other *BrichClusterFeature) *big.Float {
+func (c *BirchClusterFeature) Compare(other *BirchClusterFeature) *big.Float {
 	// 计算质心
 	curCentroid := c.Centroid()
 	otherCentroid := other.Centroid()

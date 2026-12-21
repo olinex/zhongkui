@@ -3212,6 +3212,23 @@ other = "Standard"
 [enum.llmSlot.advanced]
 other = "Advanced"
 
+# Retrieval fusion strategy (enum class fusionStrategy)
+[enum.fusionStrategy.rrf]
+other = "Reciprocal rank fusion (RRF)"
+
+[enum.fusionStrategy.weighted]
+other = "Weighted fusion"
+
+# Document chunking mode (enum class chunkMode)
+[enum.chunkMode.structural]
+other = "Structural"
+
+[enum.chunkMode.recursive]
+other = "Recursive separators"
+
+[enum.chunkMode.semantic]
+other = "Semantic"
+
 # Tool source (enum class llmToolSource)
 [enum.llmToolSource.builtin]
 other = "Builtin Tool"
@@ -3769,18 +3786,42 @@ other = "Memory Extraction Count"
 [param.memory.extractMaxItems.comment]
 other = "Maximum number of long-term memories extracted by a single session compaction"
 
-# ---- chunking: Markdown structure-aware chunking ----
-[param.chunking.size.label]
-other = "Chunk Target Size"
+# ---- chunking: chunking mode and token budgets (healthy range 256-512 tokens) ----
+[param.chunking.mode.label]
+other = "Chunking Mode"
 
-[param.chunking.size.comment]
-other = "Affinity target length (characters) of a chunk, staying inside structural atoms whenever possible"
+[param.chunking.mode.comment]
+other = "structural chunks by Markdown structure (headings are hard boundaries, fenced code blocks and tables stay atomic); recursive degrades through multiple separator levels and suits heading-less PDF / TXT bodies; semantic asks the model for semantic breakpoints and then enforces the budget, falling back to recursive when the model is unavailable."
 
-[param.chunking.overlap.label]
-other = "Chunk Overlap"
+[param.chunking.sizeTokens.label]
+other = "Chunk Size Limit (tokens)"
 
-[param.chunking.overlap.comment]
-other = "Overlap length (characters) shared by adjacent chunks"
+[param.chunking.sizeTokens.comment]
+other = "Token budget cap of a single chunk, default 512; together with the minimum size it forms the retrieval-friendly 256-512 token range. Over-long segments are split at sentence ends, while fenced code blocks and tables stay atomic even when far above the budget."
+
+[param.chunking.overlapTokens.label]
+other = "Chunk Overlap (tokens)"
+
+[param.chunking.overlapTokens.comment]
+other = "Tokens reused across the seam of adjacent chunks, default 64; must be less than the size limit. It only applies to paragraph seams split by budget, never to heading boundaries or atomic units."
+
+[param.chunking.minSizeTokens.label]
+other = "Chunk Minimum Size (tokens)"
+
+[param.chunking.minSizeTokens.comment]
+other = "Token budget floor of a single chunk, default 256; a shorter chunk keeps accumulating content on the same heading path, and a whole short section is merged into the previous chunk instead of being dropped. Must not exceed the size limit."
+
+[param.chunking.semanticWindowTokens.label]
+other = "Semantic Window Budget (tokens)"
+
+[param.chunking.semanticWindowTokens.comment]
+other = "Input window budget of a single model call in semantic mode, default 2048; must be greater than the size limit. Windows are cut at paragraph boundaries and never split fenced code blocks."
+
+[param.chunking.semanticSystemPrompt.label]
+other = "Semantic Chunking Prompt"
+
+[param.chunking.semanticSystemPrompt.comment]
+other = "System prompt of semantic mode: ask the model for semantic boundaries in the given text and require a bare {\"breakpoints\": [...]} JSON (rune offsets, strictly increasing, inside the text range) without any explanation."
 
 # ---- eval: RAG evaluation judge prompts and parameters ----
 [param.eval.answerSystemPrompt.label]
@@ -5243,4 +5284,240 @@ other = "API Template Overfit Rate"
 
 [enum.identificationMetricKey.zk.identification.judge.api_miss_candidate_rate]
 other = "API Miss Candidate Rate"
+
+# ===== RAG benchmark =====
+
+[cmd.benchmark.short]
+other = "Benchmark"
+
+[cmd.benchmark.long]
+other = "RAG benchmark commands: offline deterministic evaluation and online end-to-end knowledge base evaluation over BEIR datasets."
+
+[cmd.benchmark.rag-offline.short]
+other = "RAG offline deterministic benchmark"
+
+[cmd.benchmark.rag-offline.long]
+other = "Load or download a BEIR dataset, trim it by the small/medium/large scale, then run cleaning, chunking and BM25 retrieval evaluation without a config file, database or model."
+
+[cmd.benchmark.rag-offline.example]
+other = "  zki benchmark rag-offline --dataset scifact --scale small\n  zki benchmark rag-offline --dir /data/beir/nfcorpus --scale medium --out report.json"
+
+[cmd.benchmark.rag-online.short]
+other = "RAG online end-to-end benchmark"
+
+[cmd.benchmark.rag-online.long]
+other = "Import a BEIR dataset into a dedicated knowledge base tenant, run real embedding and hybrid retrieval (optional LLM rerank), and compute document-level recall and MRR against qrels; requires a config file, database and enabled AI runtime."
+
+[cmd.benchmark.rag-online.example]
+other = "  zki benchmark rag-online --dataset scifact --scale small --tenant bench-scifact"
+
+[flag.benchmark.rag-offline.dataset]
+other = "BEIR dataset name (a zip of the same name under the download source)"
+
+[flag.benchmark.rag-offline.dir]
+other = "Existing BEIR directory (corpus.jsonl, queries.jsonl, qrels/test.tsv); no network access when set"
+
+[flag.benchmark.rag-offline.scale]
+other = "Dataset scale: small | medium | large"
+
+[flag.benchmark.rag-offline.cache-dir]
+other = "Cache root for datasets (defaults to zhongkui/beir under the user cache directory)"
+
+[flag.benchmark.rag-offline.base-url]
+other = "Base URL for BEIR dataset downloads"
+
+[flag.benchmark.rag-offline.no-download]
+other = "Disable downloads: fail when the dataset is not cached"
+
+[flag.benchmark.rag-offline.out]
+other = "Write the benchmark report to the given JSON file"
+
+[flag.benchmark.rag-offline.prepare-only]
+other = "Download and prepare the dataset only, without running the evaluation"
+
+[flag.benchmark.rag-online.dataset]
+other = "BEIR dataset name (a zip of the same name under the download source)"
+
+[flag.benchmark.rag-online.dir]
+other = "Existing BEIR directory (corpus.jsonl, queries.jsonl, qrels/test.tsv); no network access when set"
+
+[flag.benchmark.rag-online.scale]
+other = "Dataset scale: small | medium | large"
+
+[flag.benchmark.rag-online.cache-dir]
+other = "Cache root for datasets (defaults to zhongkui/beir under the user cache directory)"
+
+[flag.benchmark.rag-online.base-url]
+other = "Base URL for BEIR dataset downloads"
+
+[flag.benchmark.rag-online.no-download]
+other = "Disable downloads: fail when the dataset is not cached"
+
+[flag.benchmark.rag-online.out]
+other = "Write the benchmark report to the given JSON file"
+
+[flag.benchmark.rag-online.prepare-only]
+other = "Download and prepare the dataset only, without running the evaluation"
+
+[flag.benchmark.rag-online.tenant]
+other = "Target tenant for import (defaults to bench-<dataset>)"
+
+[flag.benchmark.rag-online.no-rerank]
+other = "Skip LLM rerank and evaluate vector/keyword fusion results only"
+
+[flag.benchmark.rag-online.cleanup]
+other = "Remove the benchmark documents and chunks of the tenant after the run"
+
+[cli.benchmark.download-title]
+other = "Downloading BEIR dataset"
+
+[cli.benchmark.dataset-ready]
+other = "Dataset ready: [[.Docs]] documents, [[.Queries]] queries (source [[.Source]], directory [[.Dir]])"
+
+[cli.benchmark.subset-ready]
+other = "Scale [[.Scale]]: using [[.UsedDocs]]/[[.TotalDocs]] documents and [[.UsedQueries]]/[[.TotalQueries]] queries of dataset [[.Name]]"
+
+[cli.benchmark.invalid-scale]
+other = "Invalid scale [[.Value]]: use small, medium or large ([[.Err]])"
+
+[cli.benchmark.ai-disabled]
+other = "AI capability is unavailable: [[.Reason]]"
+
+[cli.benchmark.ai-components-missing]
+other = "AI components are not fully assembled: knowledge indexer or retriever is missing"
+
+[cli.benchmark.import-progress]
+other = "Importing benchmark documents"
+
+[cli.benchmark.query-progress]
+other = "Running retrieval evaluation"
+
+[cli.benchmark.cleanup-done]
+other = "Removed benchmark documents and chunks of tenant [[.Tenant]]"
+
+[cli.benchmark.report-written]
+other = "Benchmark report written to [[.Path]]"
+
+[cli.benchmark.rerank-enabled]
+other = "enabled"
+
+[cli.benchmark.rerank-skipped]
+other = "skipped"
+
+[cli.benchmark.col.mode]
+other = "Mode"
+
+[cli.benchmark.col.docs]
+other = "Documents"
+
+[cli.benchmark.col.chunks]
+other = "Chunks"
+
+[cli.benchmark.col.queries]
+other = "Queries"
+
+[cli.benchmark.col.recall]
+other = "Recall@5"
+
+[cli.benchmark.col.mrr]
+other = "MRR@5"
+
+[cli.benchmark.col.structure]
+other = "Structure fidelity"
+
+[cli.benchmark.col.noise]
+other = "Noise clearance"
+
+[cli.benchmark.col.too-short]
+other = "Too short"
+
+[cli.benchmark.col.too-long]
+other = "Too long"
+
+[cli.benchmark.col.tenant]
+other = "Tenant"
+
+[cli.benchmark.col.chunk-mode]
+other = "Chunk mode"
+
+[cli.benchmark.col.rerank]
+other = "Rerank"
+
+[cli.benchmark.col.elapsed]
+other = "Elapsed"
+
+# ===== Capture benchmark =====
+
+[cmd.benchmark.capture.short]
+other = "Capture performance baseline"
+
+[cmd.benchmark.capture.long]
+other = "Run capture pipeline baselines: combine wire (libpcap / platform / afpacket / xdp / xdp-native), flow level (smoke / small / big) and capture mode (copy / raw). Loopback and virtual/physical NIC capture usually require root; unsupported environments are skipped."
+
+[cmd.benchmark.capture.example]
+other = "  zki benchmark capture --wire libpcap --level smoke\n  zki benchmark capture --wire all --level all --mode both --out capture.json\n  zki benchmark capture --wire xdp-native --nic-cap eth1 --nic-send eth2 --prepare"
+
+[flag.benchmark.capture.wire]
+other = "Capture implementation: all | libpcap | platform | afpacket | xdp | xdp-native"
+
+[flag.benchmark.capture.level]
+other = "Flow level: all | smoke | small | big"
+
+[flag.benchmark.capture.mode]
+other = "Capture mode: copy | raw | both"
+
+[flag.benchmark.capture.slow]
+other = "Append slow replay variants (copy mode only)"
+
+[flag.benchmark.capture.interval]
+other = "Packet interval for slow replay"
+
+[flag.benchmark.capture.nic-cap]
+other = "Capture NIC for xdp-native (auto-detected when empty)"
+
+[flag.benchmark.capture.nic-send]
+other = "Send NIC for xdp-native (auto-detected when empty)"
+
+[flag.benchmark.capture.data-dir]
+other = "pcap data directory (defaults to the capture testdata inside the repository)"
+
+[flag.benchmark.capture.prepare]
+other = "Prepare pcap data before running (download samples and generate fallback)"
+
+[flag.benchmark.capture.prepare-only]
+other = "Prepare pcap data and exit"
+
+[flag.benchmark.capture.out]
+other = "Write the benchmark report to the given JSON file"
+
+[cli.benchmark.capture.preparing]
+other = "Preparing capture benchmark data: [[.Dir]]"
+
+[cli.benchmark.capture.prepare-file]
+other = "Downloading [[.File]]"
+
+[cli.benchmark.capture.prepare-done]
+other = "Capture benchmark data ready: [[.Dir]]"
+
+[cli.benchmark.capture.running]
+other = "Running case [[.Name]] (wire [[.Wire]], level [[.Level]], mode [[.Mode]])"
+
+[cli.benchmark.capture.skipped]
+other = "Skipped case [[.Name]]: [[.Reason]]"
+
+[cli.benchmark.capture.summary]
+other = "Capture benchmark finished: [[.OK]] succeeded, [[.Skipped]] skipped"
+
+[cli.benchmark.capture.invalid-wire]
+other = "Invalid wire [[.Value]]: use all, libpcap, platform, afpacket, xdp or xdp-native ([[.Err]])"
+
+[cli.benchmark.capture.invalid-level]
+other = "Invalid flow level [[.Value]]: use all, smoke, small or big ([[.Err]])"
+
+[cli.benchmark.capture.invalid-mode]
+other = "Invalid capture mode [[.Value]]: use copy, raw or both"
+
+[cli.benchmark.capture.invalid-mode-slow]
+other = "--slow applies to copy mode only and cannot be combined with --mode raw"
+
 
