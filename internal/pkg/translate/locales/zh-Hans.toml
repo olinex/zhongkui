@@ -4893,6 +4893,9 @@ other = "Recall@5"
 [cli.benchmark.col.mrr]
 other = "MRR@5"
 
+[cli.benchmark.col.ndcg]
+other = "NDCG@5"
+
 [cli.benchmark.col.structure]
 other = "结构保真率"
 

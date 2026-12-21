@@ -7,6 +7,8 @@ package ragbench
 import (
 	// 标准库
 	"context"
+	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -125,7 +127,7 @@ func EvaluateOnline(ctx context.Context, deps OnlineDeps, ds ragquality.Dataset,
 		return OnlineReport{}, errors.Wrapf(err, "ragbench: count benchmark chunks for tenant %s", tenant)
 	}
 
-	recall, mrr, err := evaluateQueries(ctx, deps, tenant, ds, internalToCorpus, topK, opts.Rerank, queryProgress)
+	recall, mrr, ndcg, err := evaluateQueries(ctx, deps, tenant, ds, internalToCorpus, topK, opts.Rerank, queryProgress)
 	if err != nil {
 		return OnlineReport{}, err
 	}
@@ -139,6 +141,7 @@ func EvaluateOnline(ctx context.Context, deps OnlineDeps, ds ragquality.Dataset,
 		Queries:   len(ds.Queries),
 		RecallAt5: recall,
 		MRRAt5:    mrr,
+		NDCGAt5:   ndcg,
 		ElapsedMs: time.Since(start).Milliseconds(),
 	}, nil
 }
@@ -204,11 +207,11 @@ func importDocuments(ctx context.Context, deps OnlineDeps, tenant string, ds rag
 	return mapping, nil
 }
 
-// evaluateQueries 逐查询执行检索并按 qrels 计算文档级 Recall@5 与 MRR@5 的平均值。
+// evaluateQueries 逐查询执行检索并按 qrels 计算文档级 Recall@5、MRR@5 与 NDCG@5 的平均值。
 func evaluateQueries(ctx context.Context, deps OnlineDeps, tenant string, ds ragquality.Dataset,
-	mapping map[string]string, topK int, rerank bool, progress CountProgress) (recall, mrr float64, err error) {
+	mapping map[string]string, topK int, rerank bool, progress CountProgress) (recall, mrr, ndcg float64, err error) {
 	if len(ds.Queries) == 0 {
-		return 0, 0, errors.New("ragbench: online benchmark requires at least one query")
+		return 0, 0, 0, errors.New("ragbench: online benchmark requires at least one query")
 	}
 	options := []retriever.Option{
 		knowledge.WithTenant(tenant),
@@ -219,18 +222,25 @@ func evaluateQueries(ctx context.Context, deps OnlineDeps, tenant string, ds rag
 		options = append(options, knowledge.WithSkipRerank())
 	}
 	total := len(ds.Queries)
-	var recallSum, mrrSum float64
+	var recallSum, mrrSum, ndcgSum float64
 	for i, query := range ds.Queries {
 		relevant := make(map[string]bool, len(query.DocIDs))
+		gains := make(map[string]float64, len(query.DocIDs))
+		scores := ds.Qrels[query.ID]
 		for _, id := range query.DocIDs {
 			relevant[id] = true
+			gain := float64(scores[id])
+			if gain <= 0 {
+				gain = 1
+			}
+			gains[id] = gain
 		}
 		if len(relevant) == 0 {
 			continue
 		}
 		docs, retrieveErr := deps.Retriever.Retrieve(ctx, query.Text, options...)
 		if retrieveErr != nil {
-			return 0, 0, errors.Wrapf(retrieveErr, "ragbench: retrieve query %s", query.ID)
+			return 0, 0, 0, errors.Wrapf(retrieveErr, "ragbench: retrieve query %s", query.ID)
 		}
 		ranked := rankCorpusIDs(docs, mapping, topK)
 		hits := 0
@@ -248,11 +258,49 @@ func evaluateQueries(ctx context.Context, deps OnlineDeps, tenant string, ds rag
 		if hitRank > 0 {
 			mrrSum += 1 / float64(hitRank)
 		}
+		ndcgSum += ndcgAtK(ranked, gains, topK)
 		if progress != nil {
 			progress(i+1, total)
 		}
 	}
-	return recallSum / float64(total), mrrSum / float64(total), nil
+	return recallSum / float64(total), mrrSum / float64(total), ndcgSum / float64(total), nil
+}
+
+// ndcgAtK 计算文档级 NDCG@5：gain 为 qrels 分级得分（非正时按 1），IDCG 取全部增益按
+// 降序排列的前 k 条；没有正增益时返回 0。
+func ndcgAtK(ranked []string, gains map[string]float64, k int) float64 {
+	dcg := 0.0
+	for pos, id := range ranked {
+		if pos >= k {
+			break
+		}
+		gain := gains[id]
+		if gain <= 0 {
+			continue
+		}
+		dcg += gain / math.Log2(float64(pos)+2)
+	}
+	ideal := make([]float64, 0, len(gains))
+	for _, gain := range gains {
+		if gain > 0 {
+			ideal = append(ideal, gain)
+		}
+	}
+	if len(ideal) == 0 {
+		return 0
+	}
+	sort.Sort(sort.Reverse(sort.Float64Slice(ideal)))
+	if len(ideal) > k {
+		ideal = ideal[:k]
+	}
+	idcg := 0.0
+	for pos, gain := range ideal {
+		idcg += gain / math.Log2(float64(pos)+2)
+	}
+	if idcg == 0 {
+		return 0
+	}
+	return dcg / idcg
 }
 
 // rankCorpusIDs 把检索结果按顺序映射回 BEIR corpus ID 并按文档去重，截断到 topK。

@@ -46,9 +46,9 @@ func TestGoldenRegression(t *testing.T) {
 			if err != nil {
 				t.Fatalf("evaluate mode %s: %v", mode, err)
 			}
-			t.Logf("%s 模式：文档 %d 分块 %d 查询 %d Recall@5 %.4f MRR@5 %.4f 结构保真率 %.2f 噪声清除率 %.2f 过短率 %.4f 超长率 %.4f",
+			t.Logf("%s 模式：文档 %d 分块 %d 查询 %d Recall@5 %.4f MRR@5 %.4f NDCG@5 %.4f 结构保真率 %.2f 噪声清除率 %.2f 过短率 %.4f 超长率 %.4f",
 				mode, report.Metrics.Documents, report.Metrics.ChunkCount, report.Metrics.QueryCount,
-				report.Metrics.RecallAt5, report.Metrics.MRRAt5, report.Metrics.StructureFidelity,
+				report.Metrics.RecallAt5, report.Metrics.MRRAt5, report.Metrics.NDCGAt5, report.Metrics.StructureFidelity,
 				report.Metrics.NoiseClearance, report.Metrics.TooShortRate, report.Metrics.TooLongRate)
 			if report.Metrics.StructureFidelity < 1 {
 				hardGateOK = false

@@ -91,7 +91,7 @@ type Document struct {
 ```
 
 <a name="Metrics"></a>
-## type [Metrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L93-L112>)
+## type [Metrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L93-L114>)
 
 Metrics 是单个模式的汇总指标。
 
@@ -101,6 +101,8 @@ type Metrics struct {
     RecallAt5 float64
     // MRRAt5 首个相关分块的平均倒数排名
     MRRAt5 float64
+    // NDCGAt5 检索归一化折损累计增益（qrels 分级增益；内置形态每条相关分块增益为 1）
+    NDCGAt5 float64
     // StructureFidelity 结构保真率（通过结构检查的文档占比，硬门槛必须为 1）
     StructureFidelity float64
     // NoiseClearance 噪声清除率（未出现在任何分块中的噪声片段占比，硬门槛必须为 1）
@@ -148,7 +150,7 @@ func Modes() []Mode
 Modes 返回参与回归的确定性切片模式，声明顺序即报告与基线文件的顺序；semantic 模式依赖模型 输出，不属于确定性门禁。
 
 <a name="ModeReport"></a>
-## type [ModeReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L129-L142>)
+## type [ModeReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L133-L146>)
 
 ModeReport 是单个模式的回归结果：汇总指标、逐查询结果与失败明细。
 
@@ -170,7 +172,7 @@ type ModeReport struct {
 ```
 
 <a name="Evaluate"></a>
-### func [Evaluate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L146>)
+### func [Evaluate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L150>)
 
 ```go
 func Evaluate(ds Dataset, mode Mode) (ModeReport, error)
@@ -199,7 +201,7 @@ type Query struct {
 ```
 
 <a name="QueryResult"></a>
-## type [QueryResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L115-L126>)
+## type [QueryResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L117-L130>)
 
 QueryResult 是单条查询在某个模式下的检索结果。
 
@@ -213,6 +215,8 @@ type QueryResult struct {
     Recall float64
     // MRR 该查询的 MRR@5
     MRR float64
+    // NDCG 该查询的 NDCG@5
+    NDCG float64
     // Top 按 BM25 从高到低排列的前 topK 个分块
     Top []Chunk
 }

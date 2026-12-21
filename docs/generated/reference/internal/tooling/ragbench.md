@@ -46,7 +46,7 @@ const (
 ```
 
 <a name="BenchmarkTenantName"></a>
-## func [BenchmarkTenantName](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/online.go#L70>)
+## func [BenchmarkTenantName](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/online.go#L72>)
 
 ```go
 func BenchmarkTenantName(dataset string) (string, error)
@@ -55,7 +55,7 @@ func BenchmarkTenantName(dataset string) (string, error)
 BenchmarkTenantName 由数据集名称派生基准租户名：bench\-\<名称\>，名称只保留小写字母、数字与 连字符并截断到租户列宽；派生结果为空或等于 system 时返回错误。
 
 <a name="CleanupTenant"></a>
-## func [CleanupTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/online.go#L294>)
+## func [CleanupTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/online.go#L342>)
 
 ```go
 func CleanupTenant(ctx context.Context, coreDB *database.DB, tenant string) error
@@ -73,7 +73,7 @@ func EvaluateOffline(ds ragquality.Dataset) ([]ragquality.ModeReport, error)
 EvaluateOffline 对数据集按全部确定性切片模式执行评测，返回与 ragquality.Modes\(\) 同序的报告。
 
 <a name="WriteReport"></a>
-## func [WriteReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/report.go#L125>)
+## func [WriteReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/report.go#L130>)
 
 ```go
 func WriteReport(path string, report Report) error
@@ -125,7 +125,7 @@ func CapsOf(scale Scale) Caps
 CapsOf 返回档位对应的裁剪上限：small 100 文档 / 50 查询，medium 1000 / 200， large 全量（两者均为 0）。
 
 <a name="CountProgress"></a>
-## type [CountProgress](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/online.go#L66>)
+## type [CountProgress](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/online.go#L68>)
 
 CountProgress 是按条数的进度回调：done 为已完成数，total 为总数。
 
@@ -192,7 +192,7 @@ type DownloadProgress func(done, total int64)
 ```
 
 <a name="ModeSummary"></a>
-## type [ModeSummary](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/report.go#L37-L62>)
+## type [ModeSummary](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/report.go#L37-L64>)
 
 ModeSummary 是单个确定性切片模式的汇总指标。
 
@@ -210,6 +210,8 @@ type ModeSummary struct {
     RecallAt5 float64 `json:"recallAt5"`
     // MRRAt5 首个相关分块的平均倒数排名
     MRRAt5 float64 `json:"mrrAt5"`
+    // NDCGAt5 归一化折损累计增益（qrels 分级增益）
+    NDCGAt5 float64 `json:"ndcgAt5"`
     // StructureFidelity 结构保真率
     StructureFidelity float64 `json:"structureFidelity"`
     // NoiseClearance 噪声清除率
@@ -226,7 +228,7 @@ type ModeSummary struct {
 ```
 
 <a name="SummarizeModes"></a>
-### func [SummarizeModes](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/report.go#L65>)
+### func [SummarizeModes](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/report.go#L67>)
 
 ```go
 func SummarizeModes(reports []ragquality.ModeReport) []ModeSummary
@@ -235,7 +237,7 @@ func SummarizeModes(reports []ragquality.ModeReport) []ModeSummary
 SummarizeModes 把 ragquality 报告收敛为不携带逐块正文的汇总指标。
 
 <a name="OfflineReport"></a>
-## type [OfflineReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/report.go#L87-L90>)
+## type [OfflineReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/report.go#L90-L93>)
 
 OfflineReport 是离线确定性评测结果。
 
@@ -247,7 +249,7 @@ type OfflineReport struct {
 ```
 
 <a name="OnlineDeps"></a>
-## type [OnlineDeps](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/online.go#L42-L51>)
+## type [OnlineDeps](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/online.go#L44-L53>)
 
 OnlineDeps 是在线基准所需的外部依赖，由命令层从 AI 运行时与 core 库注入。
 
@@ -265,7 +267,7 @@ type OnlineDeps struct {
 ```
 
 <a name="OnlineOptions"></a>
-## type [OnlineOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/online.go#L54-L63>)
+## type [OnlineOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/online.go#L56-L65>)
 
 OnlineOptions 是在线基准选项。
 
@@ -283,7 +285,7 @@ type OnlineOptions struct {
 ```
 
 <a name="OnlineReport"></a>
-## type [OnlineReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/report.go#L93-L112>)
+## type [OnlineReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/report.go#L96-L117>)
 
 OnlineReport 是在线端到端评测结果。
 
@@ -305,13 +307,15 @@ type OnlineReport struct {
     RecallAt5 float64 `json:"recallAt5"`
     // MRRAt5 文档级首个相关文档的平均倒数排名
     MRRAt5 float64 `json:"mrrAt5"`
+    // NDCGAt5 文档级归一化折损累计增益（qrels 分级增益）
+    NDCGAt5 float64 `json:"ndcgAt5"`
     // ElapsedMs 在线评测总耗时（毫秒）
     ElapsedMs int64 `json:"elapsedMs"`
 }
 ```
 
 <a name="EvaluateOnline"></a>
-### func [EvaluateOnline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/online.go#L96-L97>)
+### func [EvaluateOnline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/online.go#L98-L99>)
 
 ```go
 func EvaluateOnline(ctx context.Context, deps OnlineDeps, ds ragquality.Dataset, opts OnlineOptions, importProgress, queryProgress CountProgress) (OnlineReport, error)
@@ -320,7 +324,7 @@ func EvaluateOnline(ctx context.Context, deps OnlineDeps, ds ragquality.Dataset,
 EvaluateOnline 执行在线端到端基准：确保基准租户存在并清空旧数据，逐篇导入并索引，再逐查询 检索并按 qrels 计算文档级指标。importProgress 与 queryProgress 可为 nil（不上报进度）。
 
 <a name="Report"></a>
-## type [Report](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/report.go#L115-L122>)
+## type [Report](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragbench/report.go#L120-L127>)
 
 Report 是一次基准运行的完整报告。
 

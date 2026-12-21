@@ -47,6 +47,8 @@ type ModeSummary struct {
 	RecallAt5 float64 `json:"recallAt5"`
 	// MRRAt5 首个相关分块的平均倒数排名
 	MRRAt5 float64 `json:"mrrAt5"`
+	// NDCGAt5 归一化折损累计增益（qrels 分级增益）
+	NDCGAt5 float64 `json:"ndcgAt5"`
 	// StructureFidelity 结构保真率
 	StructureFidelity float64 `json:"structureFidelity"`
 	// NoiseClearance 噪声清除率
@@ -72,6 +74,7 @@ func SummarizeModes(reports []ragquality.ModeReport) []ModeSummary {
 			Queries:           report.Metrics.QueryCount,
 			RecallAt5:         report.Metrics.RecallAt5,
 			MRRAt5:            report.Metrics.MRRAt5,
+			NDCGAt5:           report.Metrics.NDCGAt5,
 			StructureFidelity: report.Metrics.StructureFidelity,
 			NoiseClearance:    report.Metrics.NoiseClearance,
 			TooShortRate:      report.Metrics.TooShortRate,
@@ -107,6 +110,8 @@ type OnlineReport struct {
 	RecallAt5 float64 `json:"recallAt5"`
 	// MRRAt5 文档级首个相关文档的平均倒数排名
 	MRRAt5 float64 `json:"mrrAt5"`
+	// NDCGAt5 文档级归一化折损累计增益（qrels 分级增益）
+	NDCGAt5 float64 `json:"ndcgAt5"`
 	// ElapsedMs 在线评测总耗时（毫秒）
 	ElapsedMs int64 `json:"elapsedMs"`
 }

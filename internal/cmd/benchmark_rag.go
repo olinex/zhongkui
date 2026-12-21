@@ -277,6 +277,7 @@ func printBenchmarkOfflineTable(rows []ragbench.ModeSummary) {
 		translate.T("cli.benchmark.col.queries", nil),
 		translate.T("cli.benchmark.col.recall", nil),
 		translate.T("cli.benchmark.col.mrr", nil),
+		translate.T("cli.benchmark.col.ndcg", nil),
 		translate.T("cli.benchmark.col.structure", nil),
 		translate.T("cli.benchmark.col.noise", nil),
 		translate.T("cli.benchmark.col.too-short", nil),
@@ -290,6 +291,7 @@ func printBenchmarkOfflineTable(rows []ragbench.ModeSummary) {
 			strconv.Itoa(row.Queries),
 			formatBenchmarkRate(row.RecallAt5),
 			formatBenchmarkRate(row.MRRAt5),
+			formatBenchmarkRate(row.NDCGAt5),
 			formatBenchmarkRate(row.StructureFidelity),
 			formatBenchmarkRate(row.NoiseClearance),
 			formatBenchmarkRate(row.TooShortRate),
@@ -314,6 +316,7 @@ func printBenchmarkOnlineTable(report ragbench.OnlineReport) {
 		{translate.T("cli.benchmark.col.queries", nil), strconv.Itoa(report.Queries)},
 		{translate.T("cli.benchmark.col.recall", nil), formatBenchmarkRate(report.RecallAt5)},
 		{translate.T("cli.benchmark.col.mrr", nil), formatBenchmarkRate(report.MRRAt5)},
+		{translate.T("cli.benchmark.col.ndcg", nil), formatBenchmarkRate(report.NDCGAt5)},
 		{translate.T("cli.benchmark.col.elapsed", nil), formatDuration(time.Duration(report.ElapsedMs) * time.Millisecond)},
 	}
 	_ = pterm.DefaultTable.WithHasHeader().WithData(data).Render()

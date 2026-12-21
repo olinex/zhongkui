@@ -95,6 +95,8 @@ type Metrics struct {
 	RecallAt5 float64
 	// MRRAt5 首个相关分块的平均倒数排名
 	MRRAt5 float64
+	// NDCGAt5 检索归一化折损累计增益（qrels 分级增益；内置形态每条相关分块增益为 1）
+	NDCGAt5 float64
 	// StructureFidelity 结构保真率（通过结构检查的文档占比，硬门槛必须为 1）
 	StructureFidelity float64
 	// NoiseClearance 噪声清除率（未出现在任何分块中的噪声片段占比，硬门槛必须为 1）
@@ -121,6 +123,8 @@ type QueryResult struct {
 	Recall float64
 	// MRR 该查询的 MRR@5
 	MRR float64
+	// NDCG 该查询的 NDCG@5
+	NDCG float64
 	// Top 按 BM25 从高到低排列的前 topK 个分块
 	Top []Chunk
 }
@@ -177,7 +181,7 @@ func Evaluate(ds Dataset, mode Mode) (ModeReport, error) {
 	results := queryResults(ds, report.Chunks, indicesByDoc)
 	report.Queries = results
 	report.Metrics.QueryCount = len(results)
-	report.Metrics.RecallAt5, report.Metrics.MRRAt5 = meanRetrieval(results)
+	report.Metrics.RecallAt5, report.Metrics.MRRAt5, report.Metrics.NDCGAt5 = meanRetrieval(results)
 	return report, nil
 }
 
@@ -518,15 +522,23 @@ func queryResults(ds Dataset, chunks []Chunk, indicesByDoc map[string][]int) []Q
 			continue
 		}
 		relevant := make(map[int]bool, len(candidates))
+		gains := make(map[int]float64, len(candidates))
 		if anchored {
 			for _, i := range candidates {
 				if containsAny(chunks[i].Content, q.Anchors) {
 					relevant[i] = true
+					gains[i] = 1
 				}
 			}
 		} else {
+			scores := ds.Qrels[q.ID]
 			for _, i := range candidates {
 				relevant[i] = true
+				gain := float64(scores[chunks[i].DocID])
+				if gain <= 0 {
+					gain = 1
+				}
+				gains[i] = gain
 			}
 		}
 		if len(relevant) == 0 {
@@ -551,6 +563,7 @@ func queryResults(ds Dataset, chunks []Chunk, indicesByDoc map[string][]int) []Q
 		if result.HitRank > 0 {
 			result.MRR = 1 / float64(result.HitRank)
 		}
+		result.NDCG = ndcgAtK(ranked, gains, topK)
 		for _, i := range ranked {
 			result.Top = append(result.Top, chunks[i])
 		}
@@ -579,18 +592,56 @@ func containsAny(text string, fragments []string) bool {
 	return false
 }
 
-// meanRetrieval 返回逐查询 Recall@5 与 MRR@5 的算术平均；没有可评估查询时均为 0。
-func meanRetrieval(results []QueryResult) (recall, mrr float64) {
-	if len(results) == 0 {
-		return 0, 0
+// ndcgAtK 计算排名前 k 条的 NDCG：gain 为分块增益（正值视为相关），IDCG 取全部正增益按
+// 降序排列的前 k 条；没有任何正增益时返回 0。
+func ndcgAtK(ranked []int, gains map[int]float64, k int) float64 {
+	dcg := 0.0
+	for pos, index := range ranked {
+		if pos >= k {
+			break
+		}
+		gain := gains[index]
+		if gain <= 0 {
+			continue
+		}
+		dcg += gain / math.Log2(float64(pos)+2)
 	}
-	var recallSum, mrrSum float64
+	ideal := make([]float64, 0, len(gains))
+	for _, gain := range gains {
+		if gain > 0 {
+			ideal = append(ideal, gain)
+		}
+	}
+	if len(ideal) == 0 {
+		return 0
+	}
+	sort.Sort(sort.Reverse(sort.Float64Slice(ideal)))
+	if len(ideal) > k {
+		ideal = ideal[:k]
+	}
+	idcg := 0.0
+	for pos, gain := range ideal {
+		idcg += gain / math.Log2(float64(pos)+2)
+	}
+	if idcg == 0 {
+		return 0
+	}
+	return dcg / idcg
+}
+
+// meanRetrieval 返回逐查询 Recall@5、MRR@5 与 NDCG@5 的算术平均；没有可评估查询时均为 0。
+func meanRetrieval(results []QueryResult) (recall, mrr, ndcg float64) {
+	if len(results) == 0 {
+		return 0, 0, 0
+	}
+	var recallSum, mrrSum, ndcgSum float64
 	for _, result := range results {
 		recallSum += result.Recall
 		mrrSum += result.MRR
+		ndcgSum += result.NDCG
 	}
 	n := float64(len(results))
-	return recallSum / n, mrrSum / n
+	return recallSum / n, mrrSum / n, ndcgSum / n
 }
 
 // lexicalIndex 是全部分块的 BM25 统计：文档频率与平均长度按全部分块计算，使同一分块在不同查询
@@ -788,6 +839,8 @@ type metricBaseline struct {
 	RecallAt5 rate `json:"recallAt5"`
 	// MRRAt5 MRR@5 基线
 	MRRAt5 rate `json:"mrrAt5"`
+	// NDCGAt5 NDCG@5 基线
+	NDCGAt5 rate `json:"ndcgAt5"`
 	// StructureFidelity 结构保真率基线（硬门槛，必须为 1）
 	StructureFidelity rate `json:"structureFidelity"`
 	// NoiseClearance 噪声清除率基线（硬门槛，必须为 1）
@@ -814,6 +867,8 @@ type queryBaseline struct {
 	RecallAt5 rate `json:"recallAt5"`
 	// MRRAt5 该查询的 MRR@5
 	MRRAt5 rate `json:"mrrAt5"`
+	// NDCGAt5 该查询的 NDCG@5
+	NDCGAt5 rate `json:"ndcgAt5"`
 	// TopChunkIDs 前 topK 分块 ID（按排名顺序）
 	TopChunkIDs []string `json:"topChunkIDs"`
 }
@@ -846,6 +901,7 @@ func newModeBaseline(report ModeReport) *modeBaseline {
 		Metrics: metricBaseline{
 			RecallAt5:         rate(report.Metrics.RecallAt5),
 			MRRAt5:            rate(report.Metrics.MRRAt5),
+			NDCGAt5:           rate(report.Metrics.NDCGAt5),
 			StructureFidelity: rate(report.Metrics.StructureFidelity),
 			NoiseClearance:    rate(report.Metrics.NoiseClearance),
 			TooShortRate:      rate(report.Metrics.TooShortRate),
@@ -862,6 +918,7 @@ func newModeBaseline(report ModeReport) *modeBaseline {
 			HitRank:   result.HitRank,
 			RecallAt5: rate(result.Recall),
 			MRRAt5:    rate(result.MRR),
+			NDCGAt5:   rate(result.NDCG),
 		}
 		for _, chunk := range result.Top {
 			entry.TopChunkIDs = append(entry.TopChunkIDs, chunk.ID)
@@ -908,6 +965,9 @@ func compareMetrics(current Metrics, base *modeBaseline) []string {
 	if floor := float64(base.Metrics.MRRAt5) - retrievalTolerance; current.MRRAt5 < floor {
 		diffs = append(diffs, fmt.Sprintf("MRR@5 %.4f 低于基线 %.2f", current.MRRAt5, float64(base.Metrics.MRRAt5)))
 	}
+	if floor := float64(base.Metrics.NDCGAt5) - retrievalTolerance; current.NDCGAt5 < floor {
+		diffs = append(diffs, fmt.Sprintf("NDCG@5 %.4f 低于基线 %.2f", current.NDCGAt5, float64(base.Metrics.NDCGAt5)))
+	}
 	if ceiling := float64(base.Metrics.TooShortRate) + lengthTolerance; current.TooShortRate > ceiling {
 		diffs = append(diffs, fmt.Sprintf("过短率 %.4f 高于基线 %.2f", current.TooShortRate, float64(base.Metrics.TooShortRate)))
 	}
@@ -934,6 +994,9 @@ func formatQueryDiff(report ModeReport, base *modeBaseline) []string {
 			lines = append(lines, fmt.Sprintf("查询 %s 掉出前 %d（基线命中排名 %d）", result.ID, topK, old.HitRank))
 		case old.HitRank != result.HitRank:
 			lines = append(lines, fmt.Sprintf("查询 %s 命中排名由 %d 变为 %d", result.ID, old.HitRank, result.HitRank))
+		}
+		if ok && math.Abs(float64(old.NDCGAt5)-result.NDCG) > retrievalTolerance {
+			lines = append(lines, fmt.Sprintf("查询 %s 的 NDCG@5 由 %.2f 变为 %.4f", result.ID, float64(old.NDCGAt5), result.NDCG))
 		}
 		for pos, chunk := range result.Top {
 			lines = append(lines, fmt.Sprintf("  查询 %s 第 %d 名分块 %s：%s",

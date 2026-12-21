@@ -2,11 +2,32 @@ package ragbench
 
 import (
 	"context"
+	"math"
 	"strings"
 	"testing"
 
 	"zhongkuisec.com/zhongkui/internal/tooling/ragquality"
 )
+
+// TestNDCGAtK 校验文档级 NDCG 口径：完美排序为 1、无命中为 0、分级增益按折损累加。
+func TestNDCGAtK(t *testing.T) {
+	cases := []struct {
+		name   string
+		ranked []string
+		gains  map[string]float64
+		want   float64
+	}{
+		{name: "perfect", ranked: []string{"a", "b"}, gains: map[string]float64{"a": 2, "b": 1}, want: 1},
+		{name: "no-hit", ranked: []string{"c"}, gains: map[string]float64{"a": 1}, want: 0},
+		{name: "graded-reversed", ranked: []string{"b", "a"}, gains: map[string]float64{"a": 2, "b": 1}, want: 0.8597},
+	}
+	for _, c := range cases {
+		got := ndcgAtK(c.ranked, c.gains, 5)
+		if math.Abs(got-c.want) > 1e-4 {
+			t.Errorf("%s: ndcgAtK() = %.4f, want %.4f", c.name, got, c.want)
+		}
+	}
+}
 
 // TestBenchmarkTenantName 校验基准租户名派生：小写、非法字符转连字符、超长截断。
 func TestBenchmarkTenantName(t *testing.T) {
