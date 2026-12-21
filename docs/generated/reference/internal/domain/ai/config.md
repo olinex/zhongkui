@@ -414,8 +414,8 @@ RetrievalSettings 是 retrieval 分组的参数：混合检索融合与 LLM 重�
 
 ```go
 type RetrievalSettings struct {
-    // TopK 注入上下文的检索命中条数
-    TopK int `key:"retrieval.topK"`
+    // TopK 注入上下文的检索命中条数；必须为正数，非正数会被检索归一化放大到候选条数
+    TopK int `key:"retrieval.topK" binding:"gt=0"`
     // Candidates 向量路与关键词路各自的候选条数
     Candidates int `key:"retrieval.candidates"`
     // ExpandDocLimit 一次检索中整篇展开的累计长度上限（rune 数）；非正数表示关闭整篇展开

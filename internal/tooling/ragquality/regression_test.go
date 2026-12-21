@@ -10,13 +10,11 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/docclean"
 )
 
-// updateBaselineEnv 是刷新基线的环境变量名：设置为 1 时重写 baseline.json 并让测试通过。
-const updateBaselineEnv = "RAG_GOLDEN_UPDATE"
-
 // TestGoldenRegression 对 structural 与 recursive 两种确定性切片模式执行「清洗 → 切片 → 指标」
-// 回归：结构保真率与噪声清除率是硬门槛（必须为 1），Recall@5、MRR@5 与长度指标与基线比较（检索
-// 指标不得低于基线减容差，长度指标不得高于基线加容差）。基线文件不存在或设置 RAG_GOLDEN_UPDATE=1
-// 时以本轮指标重写基线；硬门槛未通过时不写基线，避免把损坏状态固化为基线。
+// 回归：结构保真率与噪声清除率是硬门槛（必须为 1），Recall@K、MRR@K、NDCG@K、Precision@K 与长度
+// 指标与基线比较（检索指标不得低于基线减容差，长度指标不得高于基线加容差，评估深度必须与基线
+// 一致）。基线文件不存在或设置 RAG_GOLDEN_UPDATE=1 时以本轮指标重写基线；硬门槛未通过时不写基线，
+// 避免把损坏状态固化为基线。
 func TestGoldenRegression(t *testing.T) {
 	ds, err := LoadDataset()
 	if err != nil {
@@ -42,14 +40,20 @@ func TestGoldenRegression(t *testing.T) {
 	hardGateOK := true
 	for _, mode := range Modes() {
 		t.Run(string(mode), func(t *testing.T) {
-			report, err := Evaluate(ds, mode)
+			report, err := Evaluate(ds, mode, DefaultTopK)
 			if err != nil {
 				t.Fatalf("evaluate mode %s: %v", mode, err)
 			}
-			t.Logf("%s 模式：文档 %d 分块 %d 查询 %d Recall@5 %.4f MRR@5 %.4f NDCG@5 %.4f 结构保真率 %.2f 噪声清除率 %.2f 过短率 %.4f 超长率 %.4f",
+			t.Logf("%s 模式：文档 %d 分块 %d 查询 %d Recall@%d %.4f MRR@%d %.4f NDCG@%d %.4f Precision@%d %.4f 结构保真率 %.2f 噪声清除率 %.2f 过短率 %.4f 超长率 %.4f",
 				mode, report.Metrics.Documents, report.Metrics.ChunkCount, report.Metrics.QueryCount,
-				report.Metrics.RecallAt5, report.Metrics.MRRAt5, report.Metrics.NDCGAt5, report.Metrics.StructureFidelity,
-				report.Metrics.NoiseClearance, report.Metrics.TooShortRate, report.Metrics.TooLongRate)
+				report.Metrics.TopK, report.Metrics.RecallAtK, report.Metrics.TopK, report.Metrics.MRRAtK,
+				report.Metrics.TopK, report.Metrics.NDCGAtK, report.Metrics.TopK, report.Metrics.PrecisionAtK,
+				report.Metrics.StructureFidelity, report.Metrics.NoiseClearance, report.Metrics.TooShortRate,
+				report.Metrics.TooLongRate)
+			if want := EvaluableQueryCount(ds); report.Metrics.QueryCount != want {
+				t.Errorf("%s 参与评估的查询数 %d 与声明相关性的查询数 %d 不一致（有可评估查询被静默剔除）",
+					mode, report.Metrics.QueryCount, want)
+			}
 			if report.Metrics.StructureFidelity < 1 {
 				hardGateOK = false
 				t.Errorf("%s 结构保真率 %.2f 未达到硬门槛 1.00", mode, report.Metrics.StructureFidelity)

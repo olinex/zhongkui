@@ -34,8 +34,8 @@ const (
 
 // 检索评估与打分口径。
 const (
-	// topK 检索评估的截断深度
-	topK = 5
+	// DefaultTopK 检索评估的默认截断深度 K：指标按前 K 条计算，调用方可按需覆盖
+	DefaultTopK = 5
 	// bm25K1 BM25 词频饱和参数（固定值，保证基线可比）
 	bm25K1 = 1.2
 	// bm25B BM25 长度归一参数（固定值，保证基线可比）
@@ -44,7 +44,7 @@ const (
 
 // 基线比较容差：检索指标允许下降 retrievalTolerance，长度指标允许上升 lengthTolerance。
 const (
-	// retrievalTolerance Recall@5 与 MRR@5 的下降容差
+	// retrievalTolerance Recall@K、MRR@K、NDCG@K 与 Precision@K 的下降容差
 	retrievalTolerance = 0.001
 	// lengthTolerance 过短率与超长率的上升容差
 	lengthTolerance = 0.005
@@ -56,6 +56,8 @@ const (
 	previewRunes = 80
 	// baselinePath 基线文件路径（相对包目录；go test 的工作目录即包目录）
 	baselinePath = "testdata/golden/baseline.json"
+	// updateBaselineEnv 刷新基线的环境变量名：设置为 1 时重写基线文件
+	updateBaselineEnv = "RAG_GOLDEN_UPDATE"
 )
 
 // Mode 是确定性切片模式的取值类型，字符串取值与 chunking.mode 一致。
@@ -91,12 +93,16 @@ type Chunk struct {
 
 // Metrics 是单个模式的汇总指标。
 type Metrics struct {
-	// RecallAt5 检索召回率（内置形态按 anchors、BEIR 形态按 qrels 判定相关性）
-	RecallAt5 float64
-	// MRRAt5 首个相关分块的平均倒数排名
-	MRRAt5 float64
-	// NDCGAt5 检索归一化折损累计增益（qrels 分级增益；内置形态每条相关分块增益为 1）
-	NDCGAt5 float64
+	// TopK 本次评估的截断深度 K，即各 @K 指标中的 K
+	TopK int
+	// RecallAtK 检索召回率（内置形态按 anchors、BEIR 形态按 qrels 判定相关性）
+	RecallAtK float64
+	// MRRAtK 首个相关分块的平均倒数排名
+	MRRAtK float64
+	// NDCGAtK 检索归一化折损累计增益（qrels 分级增益；内置形态每条相关分块增益为 1）
+	NDCGAtK float64
+	// PrecisionAtK 前 K 个分块中相关分块的占比（分母固定为 K）
+	PrecisionAtK float64
 	// StructureFidelity 结构保真率（通过结构检查的文档占比，硬门槛必须为 1）
 	StructureFidelity float64
 	// NoiseClearance 噪声清除率（未出现在任何分块中的噪声片段占比，硬门槛必须为 1）
@@ -107,7 +113,8 @@ type Metrics struct {
 	TooLongRate float64
 	// Documents 参与回归的文档数
 	Documents int
-	// QueryCount 参与检索评估的查询数
+	// QueryCount 参与检索评估的查询数：声明了相关性但语料中没有相关分块的查询（如 anchors 被
+	// 分块边界切断）按 0 分计入，不从分母剔除
 	QueryCount int
 	// ChunkCount 分块总数
 	ChunkCount int
@@ -117,15 +124,17 @@ type Metrics struct {
 type QueryResult struct {
 	// ID 查询 ID
 	ID string
-	// HitRank 首个相关分块的排名（1 起；0 表示前 topK 内没有相关分块）
+	// HitRank 首个相关分块的排名（1 起；0 表示前 K 内没有相关分块）
 	HitRank int
-	// Recall 该查询的 Recall@5（命中相关分块数除以相关分块总数）
+	// Recall 该查询的 Recall@K（命中相关分块数除以相关分块总数；没有相关分块时为 0）
 	Recall float64
-	// MRR 该查询的 MRR@5
+	// MRR 该查询的 MRR@K
 	MRR float64
-	// NDCG 该查询的 NDCG@5
+	// NDCG 该查询的 NDCG@K
 	NDCG float64
-	// Top 按 BM25 从高到低排列的前 topK 个分块
+	// Precision 该查询的 Precision@K（前 K 个分块中相关分块数除以 K）
+	Precision float64
+	// Top 按 BM25 从高到低排列的前 K 个分块
 	Top []Chunk
 }
 
@@ -146,12 +155,15 @@ type ModeReport struct {
 }
 
 // Evaluate 对数据集按模式执行「清洗 → 切片 → 指标」：清洗按文档来源选择画像，切片使用与索引
-// 链路一致的预算参数，指标包含检索、结构、噪声与长度四类。
-func Evaluate(ds Dataset, mode Mode) (ModeReport, error) {
-	report := ModeReport{Mode: mode, Metrics: Metrics{Documents: len(ds.Documents)}}
+// 链路一致的预算参数，指标包含检索、结构、噪声与长度四类；检索指标按前 topK 条计算，topK
+// 非正数时取 DefaultTopK。
+func Evaluate(ds Dataset, mode Mode, topK int) (ModeReport, error) {
+	if topK <= 0 {
+		topK = DefaultTopK
+	}
+	report := ModeReport{Mode: mode, Metrics: Metrics{Documents: len(ds.Documents), TopK: topK}}
 	cleaned := make(map[string]string, len(ds.Documents))
 	chunksByDoc := make(map[string][]Chunk, len(ds.Documents))
-	indicesByDoc := make(map[string][]int, len(ds.Documents))
 	for _, doc := range ds.Documents {
 		profile, _ := docclean.ProfileFor(docclean.Source(doc.Source))
 		text, _ := docclean.Clean(doc.Text, profile)
@@ -161,12 +173,7 @@ func Evaluate(ds Dataset, mode Mode) (ModeReport, error) {
 			return ModeReport{}, err
 		}
 		chunksByDoc[doc.ID] = chunks
-		indices := make([]int, 0, len(chunks))
-		for _, chunk := range chunks {
-			indices = append(indices, len(report.Chunks))
-			report.Chunks = append(report.Chunks, chunk)
-		}
-		indicesByDoc[doc.ID] = indices
+		report.Chunks = append(report.Chunks, chunks...)
 	}
 	report.Metrics.ChunkCount = len(report.Chunks)
 	report.Metrics.StructureFidelity, report.StructureFailures = structureFidelity(ds, cleaned, chunksByDoc)
@@ -178,11 +185,23 @@ func Evaluate(ds Dataset, mode Mode) (ModeReport, error) {
 		report.Metrics.NoiseClearance = 1 - float64(missing)/float64(len(fragments))
 	}
 	report.Metrics.TooShortRate, report.Metrics.TooLongRate = lengthRates(report.Chunks)
-	results := queryResults(ds, report.Chunks, indicesByDoc)
+	results := queryResults(ds, report.Chunks, topK)
 	report.Queries = results
 	report.Metrics.QueryCount = len(results)
-	report.Metrics.RecallAt5, report.Metrics.MRRAt5, report.Metrics.NDCGAt5 = meanRetrieval(results)
+	report.Metrics.RecallAtK, report.Metrics.MRRAtK, report.Metrics.NDCGAtK, report.Metrics.PrecisionAtK = meanRetrieval(results)
 	return report, nil
+}
+
+// EvaluableQueryCount 返回数据集里声明了相关性的查询数：内置形态要求声明 anchors，BEIR 形态要求
+// 声明 qrels 命中文档。Evaluate 的 QueryCount 必须与该值一致，否则说明有可评估查询被静默剔除。
+func EvaluableQueryCount(ds Dataset) int {
+	count := 0
+	for _, q := range ds.Queries {
+		if len(q.Anchors) > 0 || (ds.External && len(q.DocIDs) > 0) {
+			count++
+		}
+	}
+	return count
 }
 
 // chunkDocument 按模式清洗后的正文切片单篇文档，返回该文档的分块。
@@ -507,41 +526,19 @@ func lengthRates(chunks []Chunk) (tooShort, tooLong float64) {
 	return float64(short) / float64(total), float64(long) / float64(total)
 }
 
-// queryResults 对每条可评估查询执行检索评估：候选集为标注文档（BEIR 形态为 qrels 命中文档）的
-// 分块，内置形态以 anchors 判定相关性、BEIR 形态以 qrels 判定；内置形态没有 anchors 的查询跳过。
-func queryResults(ds Dataset, chunks []Chunk, indicesByDoc map[string][]int) []QueryResult {
+// queryResults 对每条可评估查询在全语料分块池上执行检索评估：候选集为全部分块（跨文档竞争），
+// 相关性内置形态以 anchors 判定、BEIR 形态以 qrels 判定；声明了相关性但语料中没有相关分块的查询
+// 按 0 分计入，不从分母剔除。检索指标只统计前 topK 条，Precision@K 的分母固定为 topK。
+func queryResults(ds Dataset, chunks []Chunk, topK int) []QueryResult {
 	index := newLexicalIndex(chunks)
+	candidates := make([]int, len(chunks))
+	for i := range candidates {
+		candidates[i] = i
+	}
 	results := make([]QueryResult, 0, len(ds.Queries))
 	for _, q := range ds.Queries {
-		anchored := len(q.Anchors) > 0
-		if !anchored && !ds.External {
-			continue
-		}
-		candidates := candidateIndices(q, indicesByDoc)
-		if len(candidates) == 0 {
-			continue
-		}
-		relevant := make(map[int]bool, len(candidates))
-		gains := make(map[int]float64, len(candidates))
-		if anchored {
-			for _, i := range candidates {
-				if containsAny(chunks[i].Content, q.Anchors) {
-					relevant[i] = true
-					gains[i] = 1
-				}
-			}
-		} else {
-			scores := ds.Qrels[q.ID]
-			for _, i := range candidates {
-				relevant[i] = true
-				gain := float64(scores[chunks[i].DocID])
-				if gain <= 0 {
-					gain = 1
-				}
-				gains[i] = gain
-			}
-		}
-		if len(relevant) == 0 {
+		relevant, gains, evaluable := relevanceOf(ds, chunks, q)
+		if !evaluable {
 			continue
 		}
 		ranked := index.rank(q.Text, candidates)
@@ -559,7 +556,10 @@ func queryResults(ds Dataset, chunks []Chunk, indicesByDoc map[string][]int) []Q
 				result.HitRank = pos + 1
 			}
 		}
-		result.Recall = float64(hits) / float64(len(relevant))
+		if len(relevant) > 0 {
+			result.Recall = float64(hits) / float64(len(relevant))
+		}
+		result.Precision = float64(hits) / float64(topK)
 		if result.HitRank > 0 {
 			result.MRR = 1 / float64(result.HitRank)
 		}
@@ -572,14 +572,43 @@ func queryResults(ds Dataset, chunks []Chunk, indicesByDoc map[string][]int) []Q
 	return results
 }
 
-// candidateIndices 返回查询候选分块的全局下标：内置形态为标注文档的全部分块，BEIR 形态为 qrels
-// 命中文档的全部分块。
-func candidateIndices(q Query, indicesByDoc map[string][]int) []int {
-	var out []int
-	for _, docID := range q.DocIDs {
-		out = append(out, indicesByDoc[docID]...)
+// relevanceOf 返回查询在全语料上的相关分块与分级增益：内置形态按 anchors 命中判定、增益恒为 1；
+// BEIR 形态按 qrels 命中文档判定、增益取 qrels 得分。evaluable 为 false 表示查询没有声明任何
+// 相关性（内置形态缺 anchors、BEIR 形态缺 qrels 文档），不属于可评估查询。
+func relevanceOf(ds Dataset, chunks []Chunk, q Query) (relevant map[int]bool, gains map[int]float64, evaluable bool) {
+	relevant = make(map[int]bool)
+	gains = make(map[int]float64)
+	if len(q.Anchors) > 0 {
+		for i, chunk := range chunks {
+			if !containsAny(chunk.Content, q.Anchors) {
+				continue
+			}
+			relevant[i] = true
+			gains[i] = 1
+		}
+		return relevant, gains, true
 	}
-	return out
+	if !ds.External || len(q.DocIDs) == 0 {
+		return nil, nil, false
+	}
+	relevantDocs := make(map[string]float64, len(q.DocIDs))
+	scores := ds.Qrels[q.ID]
+	for _, docID := range q.DocIDs {
+		gain := float64(scores[docID])
+		if gain <= 0 {
+			gain = 1
+		}
+		relevantDocs[docID] = gain
+	}
+	for i, chunk := range chunks {
+		gain, ok := relevantDocs[chunk.DocID]
+		if !ok {
+			continue
+		}
+		relevant[i] = true
+		gains[i] = gain
+	}
+	return relevant, gains, true
 }
 
 // containsAny 报告正文是否包含任一给定片段。
@@ -629,19 +658,21 @@ func ndcgAtK(ranked []int, gains map[int]float64, k int) float64 {
 	return dcg / idcg
 }
 
-// meanRetrieval 返回逐查询 Recall@5、MRR@5 与 NDCG@5 的算术平均；没有可评估查询时均为 0。
-func meanRetrieval(results []QueryResult) (recall, mrr, ndcg float64) {
+// meanRetrieval 返回逐查询 Recall@K、MRR@K、NDCG@K 与 Precision@K 的算术平均；没有可评估
+// 查询时均为 0。
+func meanRetrieval(results []QueryResult) (recall, mrr, ndcg, precision float64) {
 	if len(results) == 0 {
-		return 0, 0, 0
+		return 0, 0, 0, 0
 	}
-	var recallSum, mrrSum, ndcgSum float64
+	var recallSum, mrrSum, ndcgSum, precisionSum float64
 	for _, result := range results {
 		recallSum += result.Recall
 		mrrSum += result.MRR
 		ndcgSum += result.NDCG
+		precisionSum += result.Precision
 	}
 	n := float64(len(results))
-	return recallSum / n, mrrSum / n, ndcgSum / n
+	return recallSum / n, mrrSum / n, ndcgSum / n, precisionSum / n
 }
 
 // lexicalIndex 是全部分块的 BM25 统计：文档频率与平均长度按全部分块计算，使同一分块在不同查询
@@ -793,12 +824,12 @@ func previewText(text string) string {
 	return string(runes[:previewRunes]) + "..."
 }
 
-// rate 是以两位小数序列化的比率，使基线文件输出稳定、便于评审 diff。
+// rate 是以四位小数序列化的比率：保留足够精度，使基线比较的容差不被序列化舍入放大。
 type rate float64
 
-// MarshalJSON 按两位小数输出比率。
+// MarshalJSON 按四位小数输出比率。
 func (r rate) MarshalJSON() ([]byte, error) {
-	return []byte(strconv.FormatFloat(roundRate(float64(r)), 'f', 2, 64)), nil
+	return []byte(strconv.FormatFloat(roundRate(float64(r)), 'f', 4, 64)), nil
 }
 
 // UnmarshalJSON 解析基线文件中的比率。
@@ -811,9 +842,9 @@ func (r *rate) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// roundRate 把比率四舍五入到两位小数。
+// roundRate 把比率四舍五入到四位小数。
 func roundRate(value float64) float64 {
-	return math.Round(value*100) / 100
+	return math.Round(value*10000) / 10000
 }
 
 // baseline 是 testdata/golden/baseline.json 的结构：按模式分列汇总指标与逐查询记录，字段顺序
@@ -835,12 +866,16 @@ type modeBaseline struct {
 
 // metricBaseline 是单个模式的汇总指标基线。
 type metricBaseline struct {
-	// RecallAt5 Recall@5 基线
-	RecallAt5 rate `json:"recallAt5"`
-	// MRRAt5 MRR@5 基线
-	MRRAt5 rate `json:"mrrAt5"`
-	// NDCGAt5 NDCG@5 基线
-	NDCGAt5 rate `json:"ndcgAt5"`
+	// TopK 基线测量时的截断深度 K，逐模式指标只在同一深度下可比
+	TopK int `json:"topK"`
+	// RecallAtK Recall@K 基线
+	RecallAtK rate `json:"recallAtK"`
+	// MRRAtK MRR@K 基线
+	MRRAtK rate `json:"mrrAtK"`
+	// NDCGAtK NDCG@K 基线
+	NDCGAtK rate `json:"ndcgAtK"`
+	// PrecisionAtK Precision@K 基线
+	PrecisionAtK rate `json:"precisionAtK"`
 	// StructureFidelity 结构保真率基线（硬门槛，必须为 1）
 	StructureFidelity rate `json:"structureFidelity"`
 	// NoiseClearance 噪声清除率基线（硬门槛，必须为 1）
@@ -861,15 +896,17 @@ type metricBaseline struct {
 type queryBaseline struct {
 	// ID 查询 ID
 	ID string `json:"id"`
-	// HitRank 首个相关分块的排名（0 表示未进入前 topK）
+	// HitRank 首个相关分块的排名（0 表示未进入前 K）
 	HitRank int `json:"hitRank"`
-	// RecallAt5 该查询的 Recall@5
-	RecallAt5 rate `json:"recallAt5"`
-	// MRRAt5 该查询的 MRR@5
-	MRRAt5 rate `json:"mrrAt5"`
-	// NDCGAt5 该查询的 NDCG@5
-	NDCGAt5 rate `json:"ndcgAt5"`
-	// TopChunkIDs 前 topK 分块 ID（按排名顺序）
+	// RecallAtK 该查询的 Recall@K
+	RecallAtK rate `json:"recallAtK"`
+	// MRRAtK 该查询的 MRR@K
+	MRRAtK rate `json:"mrrAtK"`
+	// NDCGAtK 该查询的 NDCG@K
+	NDCGAtK rate `json:"ndcgAtK"`
+	// PrecisionAtK 该查询的 Precision@K
+	PrecisionAtK rate `json:"precisionAtK"`
+	// TopChunkIDs 前 K 个分块 ID（按排名顺序）
 	TopChunkIDs []string `json:"topChunkIDs"`
 }
 
@@ -899,9 +936,11 @@ func (b *baseline) setBaseline(mode Mode, record *modeBaseline) {
 func newModeBaseline(report ModeReport) *modeBaseline {
 	record := &modeBaseline{
 		Metrics: metricBaseline{
-			RecallAt5:         rate(report.Metrics.RecallAt5),
-			MRRAt5:            rate(report.Metrics.MRRAt5),
-			NDCGAt5:           rate(report.Metrics.NDCGAt5),
+			TopK:              report.Metrics.TopK,
+			RecallAtK:         rate(report.Metrics.RecallAtK),
+			MRRAtK:            rate(report.Metrics.MRRAtK),
+			NDCGAtK:           rate(report.Metrics.NDCGAtK),
+			PrecisionAtK:      rate(report.Metrics.PrecisionAtK),
 			StructureFidelity: rate(report.Metrics.StructureFidelity),
 			NoiseClearance:    rate(report.Metrics.NoiseClearance),
 			TooShortRate:      rate(report.Metrics.TooShortRate),
@@ -914,11 +953,12 @@ func newModeBaseline(report ModeReport) *modeBaseline {
 	}
 	for _, result := range report.Queries {
 		entry := queryBaseline{
-			ID:        result.ID,
-			HitRank:   result.HitRank,
-			RecallAt5: rate(result.Recall),
-			MRRAt5:    rate(result.MRR),
-			NDCGAt5:   rate(result.NDCG),
+			ID:           result.ID,
+			HitRank:      result.HitRank,
+			RecallAtK:    rate(result.Recall),
+			MRRAtK:       rate(result.MRR),
+			NDCGAtK:      rate(result.NDCG),
+			PrecisionAtK: rate(result.Precision),
 		}
 		for _, chunk := range result.Top {
 			entry.TopChunkIDs = append(entry.TopChunkIDs, chunk.ID)
@@ -956,28 +996,36 @@ func saveBaseline(path string, record *baseline) error {
 	return nil
 }
 
-// compareMetrics 比较当前模式指标与基线，返回不达标项的描述；空切片表示全部达标。
+// compareMetrics 比较当前模式指标与基线，返回不达标项的描述；空切片表示全部达标。基线深度与
+// 本次评估深度不一致时先报深度不一致：不同 K 下的 @K 指标不可比。
 func compareMetrics(current Metrics, base *modeBaseline) []string {
 	var diffs []string
-	if floor := float64(base.Metrics.RecallAt5) - retrievalTolerance; current.RecallAt5 < floor {
-		diffs = append(diffs, fmt.Sprintf("Recall@5 %.4f 低于基线 %.2f", current.RecallAt5, float64(base.Metrics.RecallAt5)))
+	if base.Metrics.TopK != current.TopK {
+		diffs = append(diffs, fmt.Sprintf("基线评估深度 K=%d 与本次 K=%d 不一致，请设置 %s=1 刷新基线",
+			base.Metrics.TopK, current.TopK, updateBaselineEnv))
 	}
-	if floor := float64(base.Metrics.MRRAt5) - retrievalTolerance; current.MRRAt5 < floor {
-		diffs = append(diffs, fmt.Sprintf("MRR@5 %.4f 低于基线 %.2f", current.MRRAt5, float64(base.Metrics.MRRAt5)))
+	if floor := float64(base.Metrics.RecallAtK) - retrievalTolerance; current.RecallAtK < floor {
+		diffs = append(diffs, fmt.Sprintf("Recall@%d %.4f 低于基线 %.4f", current.TopK, current.RecallAtK, float64(base.Metrics.RecallAtK)))
 	}
-	if floor := float64(base.Metrics.NDCGAt5) - retrievalTolerance; current.NDCGAt5 < floor {
-		diffs = append(diffs, fmt.Sprintf("NDCG@5 %.4f 低于基线 %.2f", current.NDCGAt5, float64(base.Metrics.NDCGAt5)))
+	if floor := float64(base.Metrics.MRRAtK) - retrievalTolerance; current.MRRAtK < floor {
+		diffs = append(diffs, fmt.Sprintf("MRR@%d %.4f 低于基线 %.4f", current.TopK, current.MRRAtK, float64(base.Metrics.MRRAtK)))
+	}
+	if floor := float64(base.Metrics.NDCGAtK) - retrievalTolerance; current.NDCGAtK < floor {
+		diffs = append(diffs, fmt.Sprintf("NDCG@%d %.4f 低于基线 %.4f", current.TopK, current.NDCGAtK, float64(base.Metrics.NDCGAtK)))
+	}
+	if floor := float64(base.Metrics.PrecisionAtK) - retrievalTolerance; current.PrecisionAtK < floor {
+		diffs = append(diffs, fmt.Sprintf("Precision@%d %.4f 低于基线 %.4f", current.TopK, current.PrecisionAtK, float64(base.Metrics.PrecisionAtK)))
 	}
 	if ceiling := float64(base.Metrics.TooShortRate) + lengthTolerance; current.TooShortRate > ceiling {
-		diffs = append(diffs, fmt.Sprintf("过短率 %.4f 高于基线 %.2f", current.TooShortRate, float64(base.Metrics.TooShortRate)))
+		diffs = append(diffs, fmt.Sprintf("过短率 %.4f 高于基线 %.4f", current.TooShortRate, float64(base.Metrics.TooShortRate)))
 	}
 	if ceiling := float64(base.Metrics.TooLongRate) + lengthTolerance; current.TooLongRate > ceiling {
-		diffs = append(diffs, fmt.Sprintf("超长率 %.4f 高于基线 %.2f", current.TooLongRate, float64(base.Metrics.TooLongRate)))
+		diffs = append(diffs, fmt.Sprintf("超长率 %.4f 高于基线 %.4f", current.TooLongRate, float64(base.Metrics.TooLongRate)))
 	}
 	return diffs
 }
 
-// formatQueryDiff 输出逐查询差异：命中排名变化、掉出前 topK 的查询，以及各查询命中分块的首
+// formatQueryDiff 输出逐查询差异：命中排名变化、掉出前 K 的查询，以及各查询命中分块的首
 // previewRunes 个字符，便于定位指标劣化的具体查询与分块。
 func formatQueryDiff(report ModeReport, base *modeBaseline) []string {
 	previous := make(map[string]queryBaseline, len(base.Queries))
@@ -991,12 +1039,12 @@ func formatQueryDiff(report ModeReport, base *modeBaseline) []string {
 		case !ok:
 			lines = append(lines, fmt.Sprintf("查询 %s 未出现在基线中（新增查询）", result.ID))
 		case old.HitRank > 0 && result.HitRank == 0:
-			lines = append(lines, fmt.Sprintf("查询 %s 掉出前 %d（基线命中排名 %d）", result.ID, topK, old.HitRank))
+			lines = append(lines, fmt.Sprintf("查询 %s 掉出前 %d（基线命中排名 %d）", result.ID, report.Metrics.TopK, old.HitRank))
 		case old.HitRank != result.HitRank:
 			lines = append(lines, fmt.Sprintf("查询 %s 命中排名由 %d 变为 %d", result.ID, old.HitRank, result.HitRank))
 		}
-		if ok && math.Abs(float64(old.NDCGAt5)-result.NDCG) > retrievalTolerance {
-			lines = append(lines, fmt.Sprintf("查询 %s 的 NDCG@5 由 %.2f 变为 %.4f", result.ID, float64(old.NDCGAt5), result.NDCG))
+		if ok && math.Abs(float64(old.NDCGAtK)-result.NDCG) > retrievalTolerance {
+			lines = append(lines, fmt.Sprintf("查询 %s 的 NDCG@%d 由 %.4f 变为 %.4f", result.ID, report.Metrics.TopK, float64(old.NDCGAtK), result.NDCG))
 		}
 		for pos, chunk := range result.Top {
 			lines = append(lines, fmt.Sprintf("  查询 %s 第 %d 名分块 %s：%s",

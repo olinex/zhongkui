@@ -5353,6 +5353,9 @@ other = "Write the benchmark report to the given JSON file"
 [flag.benchmark.rag-offline.prepare-only]
 other = "Download and prepare the dataset only, without running the evaluation"
 
+[flag.benchmark.rag-offline.top-k]
+other = "Truncation depth K of the retrieval evaluation: Recall / MRR / NDCG / Precision are computed over the top K results (default 5)"
+
 [flag.benchmark.rag-online.dataset]
 other = "BEIR dataset name (a zip of the same name under the download source)"
 
@@ -5386,6 +5389,9 @@ other = "Skip LLM rerank and evaluate vector/keyword fusion results only"
 [flag.benchmark.rag-online.cleanup]
 other = "Remove the benchmark documents and chunks of the tenant after the run"
 
+[flag.benchmark.rag-online.top-k]
+other = "Truncation depth K of the retrieval evaluation: also the number of final results kept by retrieval (default 5)"
+
 [cli.benchmark.download-title]
 other = "Downloading BEIR dataset"
 
@@ -5397,6 +5403,9 @@ other = "Scale [[.Scale]]: using [[.UsedDocs]]/[[.TotalDocs]] documents and [[.U
 
 [cli.benchmark.invalid-scale]
 other = "Invalid scale [[.Value]]: use small, medium or large ([[.Err]])"
+
+[cli.benchmark.invalid-top-k]
+other = "Invalid evaluation depth --top-k [[.Value]]: it must be a positive integer"
 
 [cli.benchmark.ai-disabled]
 other = "AI capability is unavailable: [[.Reason]]"
@@ -5435,13 +5444,19 @@ other = "Chunks"
 other = "Queries"
 
 [cli.benchmark.col.recall]
-other = "Recall@5"
+other = "Recall@K"
 
 [cli.benchmark.col.mrr]
-other = "MRR@5"
+other = "MRR@K"
 
 [cli.benchmark.col.ndcg]
-other = "NDCG@5"
+other = "NDCG@K"
+
+[cli.benchmark.col.precision]
+other = "Precision@K"
+
+[cli.benchmark.col.top-k]
+other = "Evaluation depth K"
 
 [cli.benchmark.col.structure]
 other = "Structure fidelity"

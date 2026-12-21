@@ -4824,6 +4824,9 @@ other = "把基准报告写入指定 JSON 文件"
 [flag.benchmark.rag-offline.prepare-only]
 other = "仅下载并准备数据集后退出（不执行评测）"
 
+[flag.benchmark.rag-offline.top-k]
+other = "检索评估的截断深度 K：Recall / MRR / NDCG / Precision 均按前 K 条计算（默认 5）"
+
 [flag.benchmark.rag-online.dataset]
 other = "BEIR 数据集名称（下载源下的同名 zip）"
 
@@ -4857,6 +4860,9 @@ other = "跳过 LLM 重排，仅用向量与关键词融合结果评估"
 [flag.benchmark.rag-online.cleanup]
 other = "基准结束后清理该租户的基准文档与分块"
 
+[flag.benchmark.rag-online.top-k]
+other = "检索评估的截断深度 K：同时作为检索的最终条数与各指标的 @K（默认 5）"
+
 [cli.benchmark.download-title]
 other = "下载 BEIR 数据集"
 
@@ -4868,6 +4874,9 @@ other = "规模档位 [[.Scale]]：使用 [[.UsedDocs]]/[[.TotalDocs]] 篇文档
 
 [cli.benchmark.invalid-scale]
 other = "无效的规模档位 [[.Value]]：可选 small、medium、large（[[.Err]]）"
+
+[cli.benchmark.invalid-top-k]
+other = "无效的评估深度 --top-k [[.Value]]：必须为正整数"
 
 [cli.benchmark.ai-disabled]
 other = "AI 能力不可用：[[.Reason]]"
@@ -4906,13 +4915,19 @@ other = "分块"
 other = "查询"
 
 [cli.benchmark.col.recall]
-other = "Recall@5"
+other = "Recall@K"
 
 [cli.benchmark.col.mrr]
-other = "MRR@5"
+other = "MRR@K"
 
 [cli.benchmark.col.ndcg]
-other = "NDCG@5"
+other = "NDCG@K"
+
+[cli.benchmark.col.precision]
+other = "Precision@K"
+
+[cli.benchmark.col.top-k]
+other = "评估深度 K"
 
 [cli.benchmark.col.structure]
 other = "结构保真率"

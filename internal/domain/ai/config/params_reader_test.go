@@ -249,6 +249,11 @@ func TestDecodeSettings_Errors(t *testing.T) {
 			want:   `parameter "retrieval.weightVector" violates "gte=0"`,
 		},
 		{
+			name:   "retrieval topK must be positive",
+			mutate: func(values map[string]string) { values["retrieval.topK"] = "0" },
+			want:   `parameter "retrieval.topK" violates "gt=0"`,
+		},
+		{
 			name: "both fusion weights zero",
 			mutate: func(values map[string]string) {
 				values["retrieval.weightVector"] = "0"

@@ -12,8 +12,8 @@ func TestWriteReport(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "report.json")
 	want := Report{
 		Dataset: DatasetInfo{Name: "smoke", Source: string(SourceLocal), Scale: string(ScaleSmall), UsedDocs: 2, UsedQueries: 2},
-		Offline: &OfflineReport{Modes: []ModeSummary{{Mode: "structural", RecallAt5: 0.5}}},
-		Online:  &OnlineReport{Tenant: "bench-smoke", ChunkMode: "structural", Rerank: true, Documents: 2, RecallAt5: 0.75},
+		Offline: &OfflineReport{Modes: []ModeSummary{{Mode: "structural", TopK: 5, RecallAtK: 0.5, PrecisionAtK: 0.2}}},
+		Online:  &OnlineReport{Tenant: "bench-smoke", ChunkMode: "structural", Rerank: true, Documents: 2, TopK: 5, RecallAtK: 0.75},
 	}
 	if err := WriteReport(path, want); err != nil {
 		t.Fatalf("WriteReport() error = %v", err)
@@ -29,7 +29,7 @@ func TestWriteReport(t *testing.T) {
 	if got.Dataset.Name != want.Dataset.Name || got.Offline == nil || len(got.Offline.Modes) != 1 {
 		t.Fatalf("report round trip = %+v", got)
 	}
-	if got.Online == nil || got.Online.Tenant != want.Online.Tenant || got.Online.RecallAt5 != want.Online.RecallAt5 {
+	if got.Online == nil || got.Online.Tenant != want.Online.Tenant || got.Online.RecallAtK != want.Online.RecallAtK {
 		t.Fatalf("online report round trip = %+v", got.Online)
 	}
 }

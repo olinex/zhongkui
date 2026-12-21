@@ -28,9 +28,11 @@ func newParamRelationTestDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-// relationTestValues 是跨键校验涉及的参数取值，其余参数由 defaultLiteralOf 按类型给出合法值。
+// relationTestValues 是跨键校验涉及的参数取值与需为正数的单键取值，其余参数由
+// defaultLiteralOf 按类型给出合法值。
 func relationTestValues() map[string]string {
 	return map[string]string{
+		"retrieval.topK":                "5",
 		"retrieval.weightVector":        "0.6",
 		"retrieval.weightKeyword":       "0.4",
 		"retrieval.expandDocLimit":      "26000",

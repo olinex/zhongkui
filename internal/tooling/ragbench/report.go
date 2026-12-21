@@ -43,12 +43,16 @@ type ModeSummary struct {
 	Chunks int `json:"chunks"`
 	// Queries 参与检索评估的查询数
 	Queries int `json:"queries"`
-	// RecallAt5 检索召回率
-	RecallAt5 float64 `json:"recallAt5"`
-	// MRRAt5 首个相关分块的平均倒数排名
-	MRRAt5 float64 `json:"mrrAt5"`
-	// NDCGAt5 归一化折损累计增益（qrels 分级增益）
-	NDCGAt5 float64 `json:"ndcgAt5"`
+	// TopK 本次评测的截断深度 K
+	TopK int `json:"topK"`
+	// RecallAtK 检索召回率
+	RecallAtK float64 `json:"recallAtK"`
+	// MRRAtK 首个相关分块的平均倒数排名
+	MRRAtK float64 `json:"mrrAtK"`
+	// NDCGAtK 归一化折损累计增益（qrels 分级增益）
+	NDCGAtK float64 `json:"ndcgAtK"`
+	// PrecisionAtK 前 K 个分块中相关分块的占比（分母固定为 K）
+	PrecisionAtK float64 `json:"precisionAtK"`
 	// StructureFidelity 结构保真率
 	StructureFidelity float64 `json:"structureFidelity"`
 	// NoiseClearance 噪声清除率
@@ -72,9 +76,11 @@ func SummarizeModes(reports []ragquality.ModeReport) []ModeSummary {
 			Documents:         report.Metrics.Documents,
 			Chunks:            report.Metrics.ChunkCount,
 			Queries:           report.Metrics.QueryCount,
-			RecallAt5:         report.Metrics.RecallAt5,
-			MRRAt5:            report.Metrics.MRRAt5,
-			NDCGAt5:           report.Metrics.NDCGAt5,
+			TopK:              report.Metrics.TopK,
+			RecallAtK:         report.Metrics.RecallAtK,
+			MRRAtK:            report.Metrics.MRRAtK,
+			NDCGAtK:           report.Metrics.NDCGAtK,
+			PrecisionAtK:      report.Metrics.PrecisionAtK,
 			StructureFidelity: report.Metrics.StructureFidelity,
 			NoiseClearance:    report.Metrics.NoiseClearance,
 			TooShortRate:      report.Metrics.TooShortRate,
@@ -106,12 +112,16 @@ type OnlineReport struct {
 	Chunks int `json:"chunks"`
 	// Queries 参与检索评估的查询数
 	Queries int `json:"queries"`
-	// RecallAt5 文档级召回率
-	RecallAt5 float64 `json:"recallAt5"`
-	// MRRAt5 文档级首个相关文档的平均倒数排名
-	MRRAt5 float64 `json:"mrrAt5"`
-	// NDCGAt5 文档级归一化折损累计增益（qrels 分级增益）
-	NDCGAt5 float64 `json:"ndcgAt5"`
+	// TopK 本次评测的截断深度 K
+	TopK int `json:"topK"`
+	// RecallAtK 文档级召回率
+	RecallAtK float64 `json:"recallAtK"`
+	// MRRAtK 文档级首个相关文档的平均倒数排名
+	MRRAtK float64 `json:"mrrAtK"`
+	// NDCGAtK 文档级归一化折损累计增益（qrels 分级增益）
+	NDCGAtK float64 `json:"ndcgAtK"`
+	// PrecisionAtK 文档级前 K 个文档中相关文档的占比（分母固定为 K）
+	PrecisionAtK float64 `json:"precisionAtK"`
 	// ElapsedMs 在线评测总耗时（毫秒）
 	ElapsedMs int64 `json:"elapsedMs"`
 }

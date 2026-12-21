@@ -12,7 +12,7 @@ func TestEvaluateOffline(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadBEIR() error = %v", err)
 	}
-	reports, err := EvaluateOffline(ds)
+	reports, err := EvaluateOffline(ds, ragquality.DefaultTopK)
 	if err != nil {
 		t.Fatalf("EvaluateOffline() error = %v", err)
 	}
@@ -35,7 +35,7 @@ func TestSummarizeModes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadBEIR() error = %v", err)
 	}
-	reports, err := EvaluateOffline(ds)
+	reports, err := EvaluateOffline(ds, ragquality.DefaultTopK)
 	if err != nil {
 		t.Fatalf("EvaluateOffline() error = %v", err)
 	}

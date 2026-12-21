@@ -1,6 +1,6 @@
 // 本文件实现在线端到端基准：把裁剪后的 BEIR 语料导入知识库专用租户（真实切片与向量化），
-// 再逐查询走 Retriever 的混合检索链路，按 qrels 计算文档级 Recall@5 与 MRR@5。评测只读取
-// 外部注入的 AI 组件与 core 库，不修改全局行为参数。
+// 再逐查询走 Retriever 的混合检索链路，按 qrels 计算文档级 Recall@K、MRR@K、NDCG@K 与
+// Precision@K。评测只读取外部注入的 AI 组件与 core 库，不修改全局行为参数。
 
 package ragbench
 
@@ -32,8 +32,6 @@ import (
 )
 
 const (
-	// defaultTopK 是在线评测的检索截断深度，与 Recall@5 / MRR@5 口径一致。
-	defaultTopK = 5
 	// tenantPrefix 是基准租户名称前缀。
 	tenantPrefix = "bench-"
 	// tenantNameMax 是租户名列宽（VARCHAR(32)）。
@@ -60,7 +58,7 @@ type OnlineOptions struct {
 	Dataset string
 	// Rerank 是否启用 LLM 重排
 	Rerank bool
-	// TopK 检索截断深度，非正数时按 5
+	// TopK 检索截断深度，非正数时按 ragquality.DefaultTopK
 	TopK int
 }
 
@@ -106,7 +104,7 @@ func EvaluateOnline(ctx context.Context, deps OnlineDeps, ds ragquality.Dataset,
 	}
 	topK := opts.TopK
 	if topK <= 0 {
-		topK = defaultTopK
+		topK = ragquality.DefaultTopK
 	}
 
 	start := time.Now()
@@ -127,22 +125,24 @@ func EvaluateOnline(ctx context.Context, deps OnlineDeps, ds ragquality.Dataset,
 		return OnlineReport{}, errors.Wrapf(err, "ragbench: count benchmark chunks for tenant %s", tenant)
 	}
 
-	recall, mrr, ndcg, err := evaluateQueries(ctx, deps, tenant, ds, internalToCorpus, topK, opts.Rerank, queryProgress)
+	metrics, err := evaluateQueries(ctx, deps, tenant, ds, internalToCorpus, topK, opts.Rerank, queryProgress)
 	if err != nil {
 		return OnlineReport{}, err
 	}
 	chunkMode := string(deps.Params.Get().Chunking.Mode)
 	return OnlineReport{
-		Tenant:    tenant,
-		ChunkMode: chunkMode,
-		Rerank:    opts.Rerank,
-		Documents: len(ds.Documents),
-		Chunks:    int(chunkCount),
-		Queries:   len(ds.Queries),
-		RecallAt5: recall,
-		MRRAt5:    mrr,
-		NDCGAt5:   ndcg,
-		ElapsedMs: time.Since(start).Milliseconds(),
+		Tenant:       tenant,
+		ChunkMode:    chunkMode,
+		Rerank:       opts.Rerank,
+		Documents:    len(ds.Documents),
+		Chunks:       int(chunkCount),
+		Queries:      len(ds.Queries),
+		TopK:         topK,
+		RecallAtK:    metrics.recall,
+		MRRAtK:       metrics.mrr,
+		NDCGAtK:      metrics.ndcg,
+		PrecisionAtK: metrics.precision,
+		ElapsedMs:    time.Since(start).Milliseconds(),
 	}, nil
 }
 
@@ -207,11 +207,24 @@ func importDocuments(ctx context.Context, deps OnlineDeps, tenant string, ds rag
 	return mapping, nil
 }
 
-// evaluateQueries 逐查询执行检索并按 qrels 计算文档级 Recall@5、MRR@5 与 NDCG@5 的平均值。
+// onlineMetrics 是全部查询的文档级指标平均值。
+type onlineMetrics struct {
+	// recall 文档级 Recall@K 平均值
+	recall float64
+	// mrr 文档级 MRR@K 平均值
+	mrr float64
+	// ndcg 文档级 NDCG@K 平均值
+	ndcg float64
+	// precision 文档级 Precision@K 平均值（分母固定为 K）
+	precision float64
+}
+
+// evaluateQueries 逐查询执行检索并按 qrels 计算文档级 Recall@K、MRR@K、NDCG@K 与
+// Precision@K 的平均值。
 func evaluateQueries(ctx context.Context, deps OnlineDeps, tenant string, ds ragquality.Dataset,
-	mapping map[string]string, topK int, rerank bool, progress CountProgress) (recall, mrr, ndcg float64, err error) {
+	mapping map[string]string, topK int, rerank bool, progress CountProgress) (onlineMetrics, error) {
 	if len(ds.Queries) == 0 {
-		return 0, 0, 0, errors.New("ragbench: online benchmark requires at least one query")
+		return onlineMetrics{}, errors.New("ragbench: online benchmark requires at least one query")
 	}
 	options := []retriever.Option{
 		knowledge.WithTenant(tenant),
@@ -222,7 +235,7 @@ func evaluateQueries(ctx context.Context, deps OnlineDeps, tenant string, ds rag
 		options = append(options, knowledge.WithSkipRerank())
 	}
 	total := len(ds.Queries)
-	var recallSum, mrrSum, ndcgSum float64
+	var sums onlineMetrics
 	for i, query := range ds.Queries {
 		relevant := make(map[string]bool, len(query.DocIDs))
 		gains := make(map[string]float64, len(query.DocIDs))
@@ -240,7 +253,7 @@ func evaluateQueries(ctx context.Context, deps OnlineDeps, tenant string, ds rag
 		}
 		docs, retrieveErr := deps.Retriever.Retrieve(ctx, query.Text, options...)
 		if retrieveErr != nil {
-			return 0, 0, 0, errors.Wrapf(retrieveErr, "ragbench: retrieve query %s", query.ID)
+			return onlineMetrics{}, errors.Wrapf(retrieveErr, "ragbench: retrieve query %s", query.ID)
 		}
 		ranked := rankCorpusIDs(docs, mapping, topK)
 		hits := 0
@@ -254,19 +267,26 @@ func evaluateQueries(ctx context.Context, deps OnlineDeps, tenant string, ds rag
 				hitRank = pos + 1
 			}
 		}
-		recallSum += float64(hits) / float64(len(relevant))
+		sums.recall += float64(hits) / float64(len(relevant))
+		sums.precision += float64(hits) / float64(topK)
 		if hitRank > 0 {
-			mrrSum += 1 / float64(hitRank)
+			sums.mrr += 1 / float64(hitRank)
 		}
-		ndcgSum += ndcgAtK(ranked, gains, topK)
+		sums.ndcg += ndcgAtK(ranked, gains, topK)
 		if progress != nil {
 			progress(i+1, total)
 		}
 	}
-	return recallSum / float64(total), mrrSum / float64(total), ndcgSum / float64(total), nil
+	n := float64(total)
+	return onlineMetrics{
+		recall:    sums.recall / n,
+		mrr:       sums.mrr / n,
+		ndcg:      sums.ndcg / n,
+		precision: sums.precision / n,
+	}, nil
 }
 
-// ndcgAtK 计算文档级 NDCG@5：gain 为 qrels 分级得分（非正时按 1），IDCG 取全部增益按
+// ndcgAtK 计算文档级 NDCG@K：gain 为 qrels 分级得分（非正时按 1），IDCG 取全部增益按
 // 降序排列的前 k 条；没有正增益时返回 0。
 func ndcgAtK(ranked []string, gains map[string]float64, k int) float64 {
 	dcg := 0.0

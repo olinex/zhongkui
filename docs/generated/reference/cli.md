@@ -79,6 +79,7 @@ RAG 离线确定性基准
 | `--out` | - | 把基准报告写入指定 JSON 文件 |
 | `--prepare-only` | false | 仅下载并准备数据集后退出（不执行评测） |
 | `--scale` | small | 数据集规模档位：small \| medium \| large |
+| `--top-k` | 5 | 检索评估的截断深度 K：Recall / MRR / NDCG / Precision 均按前 K 条计算（默认 5） |
 
 ### zki benchmark rag-online
 
@@ -107,6 +108,7 @@ RAG 在线端到端基准
 | `--prepare-only` | false | 仅下载并准备数据集后退出（不执行评测） |
 | `--scale` | small | 数据集规模档位：small \| medium \| large |
 | `--tenant` | - | 导入目标租户名（默认 bench-&lt;dataset>） |
+| `--top-k` | 5 | 检索评估的截断深度 K：同时作为检索的最终条数与各指标的 @K（默认 5） |
 
 ### zki clear
 

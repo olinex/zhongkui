@@ -9,12 +9,13 @@ import (
 	"zhongkuisec.com/zhongkui/internal/tooling/ragquality"
 )
 
-// EvaluateOffline 对数据集按全部确定性切片模式执行评测，返回与 ragquality.Modes() 同序的报告。
-func EvaluateOffline(ds ragquality.Dataset) ([]ragquality.ModeReport, error) {
+// EvaluateOffline 对数据集按全部确定性切片模式执行评测，返回与 ragquality.Modes() 同序的报告；
+// 检索指标按前 topK 条计算，topK 非正数时取 ragquality.DefaultTopK。
+func EvaluateOffline(ds ragquality.Dataset, topK int) ([]ragquality.ModeReport, error) {
 	modes := ragquality.Modes()
 	reports := make([]ragquality.ModeReport, 0, len(modes))
 	for _, mode := range modes {
-		report, err := ragquality.Evaluate(ds, mode)
+		report, err := ragquality.Evaluate(ds, mode, topK)
 		if err != nil {
 			return nil, errors.Wrapf(err, "ragbench: evaluate dataset with mode %s", mode)
 		}

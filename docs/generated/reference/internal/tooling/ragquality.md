@@ -4,6 +4,8 @@
 
 ## Index
 
+- [Constants](<#constants>)
+- [func EvaluableQueryCount\(ds Dataset\) int](<#EvaluableQueryCount>)
 - [type Chunk](<#Chunk>)
 - [type Dataset](<#Dataset>)
   - [func LoadBEIR\(dir string\) \(Dataset, error\)](<#LoadBEIR>)
@@ -13,13 +15,33 @@
 - [type Mode](<#Mode>)
   - [func Modes\(\) \[\]Mode](<#Modes>)
 - [type ModeReport](<#ModeReport>)
-  - [func Evaluate\(ds Dataset, mode Mode\) \(ModeReport, error\)](<#Evaluate>)
+  - [func Evaluate\(ds Dataset, mode Mode, topK int\) \(ModeReport, error\)](<#Evaluate>)
 - [type Query](<#Query>)
 - [type QueryResult](<#QueryResult>)
 
 
+## Constants
+
+<a name="DefaultTopK"></a>检索评估与打分口径。
+
+```go
+const (
+    // DefaultTopK 检索评估的默认截断深度 K：指标按前 K 条计算，调用方可按需覆盖
+    DefaultTopK = 5
+)
+```
+
+<a name="EvaluableQueryCount"></a>
+## func [EvaluableQueryCount](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L197>)
+
+```go
+func EvaluableQueryCount(ds Dataset) int
+```
+
+EvaluableQueryCount 返回数据集里声明了相关性的查询数：内置形态要求声明 anchors，BEIR 形态要求 声明 qrels 命中文档。Evaluate 的 QueryCount 必须与该值一致，否则说明有可评估查询被静默剔除。
+
 <a name="Chunk"></a>
-## type [Chunk](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L79-L90>)
+## type [Chunk](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L81-L92>)
 
 Chunk 是一个分块及其检索评估与长度统计所需的信息。
 
@@ -91,18 +113,22 @@ type Document struct {
 ```
 
 <a name="Metrics"></a>
-## type [Metrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L93-L114>)
+## type [Metrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L95-L121>)
 
 Metrics 是单个模式的汇总指标。
 
 ```go
 type Metrics struct {
-    // RecallAt5 检索召回率（内置形态按 anchors、BEIR 形态按 qrels 判定相关性）
-    RecallAt5 float64
-    // MRRAt5 首个相关分块的平均倒数排名
-    MRRAt5 float64
-    // NDCGAt5 检索归一化折损累计增益（qrels 分级增益；内置形态每条相关分块增益为 1）
-    NDCGAt5 float64
+    // TopK 本次评估的截断深度 K，即各 @K 指标中的 K
+    TopK int
+    // RecallAtK 检索召回率（内置形态按 anchors、BEIR 形态按 qrels 判定相关性）
+    RecallAtK float64
+    // MRRAtK 首个相关分块的平均倒数排名
+    MRRAtK float64
+    // NDCGAtK 检索归一化折损累计增益（qrels 分级增益；内置形态每条相关分块增益为 1）
+    NDCGAtK float64
+    // PrecisionAtK 前 K 个分块中相关分块的占比（分母固定为 K）
+    PrecisionAtK float64
     // StructureFidelity 结构保真率（通过结构检查的文档占比，硬门槛必须为 1）
     StructureFidelity float64
     // NoiseClearance 噪声清除率（未出现在任何分块中的噪声片段占比，硬门槛必须为 1）
@@ -113,7 +139,8 @@ type Metrics struct {
     TooLongRate float64
     // Documents 参与回归的文档数
     Documents int
-    // QueryCount 参与检索评估的查询数
+    // QueryCount 参与检索评估的查询数：声明了相关性但语料中没有相关分块的查询（如 anchors 被
+    // 分块边界切断）按 0 分计入，不从分母剔除
     QueryCount int
     // ChunkCount 分块总数
     ChunkCount int
@@ -121,7 +148,7 @@ type Metrics struct {
 ```
 
 <a name="Mode"></a>
-## type [Mode](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L62>)
+## type [Mode](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L64>)
 
 Mode 是确定性切片模式的取值类型，字符串取值与 chunking.mode 一致。
 
@@ -141,7 +168,7 @@ const (
 ```
 
 <a name="Modes"></a>
-### func [Modes](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L74>)
+### func [Modes](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L76>)
 
 ```go
 func Modes() []Mode
@@ -150,7 +177,7 @@ func Modes() []Mode
 Modes 返回参与回归的确定性切片模式，声明顺序即报告与基线文件的顺序；semantic 模式依赖模型 输出，不属于确定性门禁。
 
 <a name="ModeReport"></a>
-## type [ModeReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L133-L146>)
+## type [ModeReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L142-L155>)
 
 ModeReport 是单个模式的回归结果：汇总指标、逐查询结果与失败明细。
 
@@ -172,13 +199,13 @@ type ModeReport struct {
 ```
 
 <a name="Evaluate"></a>
-### func [Evaluate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L150>)
+### func [Evaluate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L160>)
 
 ```go
-func Evaluate(ds Dataset, mode Mode) (ModeReport, error)
+func Evaluate(ds Dataset, mode Mode, topK int) (ModeReport, error)
 ```
 
-Evaluate 对数据集按模式执行「清洗 → 切片 → 指标」：清洗按文档来源选择画像，切片使用与索引 链路一致的预算参数，指标包含检索、结构、噪声与长度四类。
+Evaluate 对数据集按模式执行「清洗 → 切片 → 指标」：清洗按文档来源选择画像，切片使用与索引 链路一致的预算参数，指标包含检索、结构、噪声与长度四类；检索指标按前 topK 条计算，topK 非正数时取 DefaultTopK。
 
 <a name="Query"></a>
 ## type [Query](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/loader.go#L40-L51>)
@@ -201,7 +228,7 @@ type Query struct {
 ```
 
 <a name="QueryResult"></a>
-## type [QueryResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L117-L130>)
+## type [QueryResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L124-L139>)
 
 QueryResult 是单条查询在某个模式下的检索结果。
 
@@ -209,15 +236,17 @@ QueryResult 是单条查询在某个模式下的检索结果。
 type QueryResult struct {
     // ID 查询 ID
     ID  string
-    // HitRank 首个相关分块的排名（1 起；0 表示前 topK 内没有相关分块）
+    // HitRank 首个相关分块的排名（1 起；0 表示前 K 内没有相关分块）
     HitRank int
-    // Recall 该查询的 Recall@5（命中相关分块数除以相关分块总数）
+    // Recall 该查询的 Recall@K（命中相关分块数除以相关分块总数；没有相关分块时为 0）
     Recall float64
-    // MRR 该查询的 MRR@5
+    // MRR 该查询的 MRR@K
     MRR float64
-    // NDCG 该查询的 NDCG@5
+    // NDCG 该查询的 NDCG@K
     NDCG float64
-    // Top 按 BM25 从高到低排列的前 topK 个分块
+    // Precision 该查询的 Precision@K（前 K 个分块中相关分块数除以 K）
+    Precision float64
+    // Top 按 BM25 从高到低排列的前 K 个分块
     Top []Chunk
 }
 ```

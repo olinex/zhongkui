@@ -18,7 +18,7 @@ func TestNDCGAtK(t *testing.T) {
 		{name: "graded-reversed", ranked: []int{2, 1}, gains: map[int]float64{1: 2, 2: 1}, want: 0.8597},
 	}
 	for _, c := range cases {
-		got := ndcgAtK(c.ranked, c.gains, topK)
+		got := ndcgAtK(c.ranked, c.gains, DefaultTopK)
 		if math.Abs(got-c.want) > 1e-4 {
 			t.Errorf("%s: ndcgAtK() = %.4f, want %.4f", c.name, got, c.want)
 		}

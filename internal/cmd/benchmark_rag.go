@@ -64,6 +64,10 @@ func runBenchmarkRagOffline(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
+	topK, err := benchmarkTopK(v)
+	if err != nil {
+		return err
+	}
 	ctx := cmd.Context()
 
 	download := newBenchmarkBytesProgress(translate.T("cli.benchmark.download-title", nil))
@@ -82,7 +86,7 @@ func runBenchmarkRagOffline(cmd *cobra.Command, _ []string) error {
 	}
 	printBenchmarkDataset(acquireOpts, source, scale, stats)
 
-	reports, err := ragbench.EvaluateOffline(prepared)
+	reports, err := ragbench.EvaluateOffline(prepared, topK)
 	if err != nil {
 		return err
 	}
@@ -106,6 +110,10 @@ func runBenchmarkRagOnline(cmd *cobra.Command, _ []string) error {
 	tenant := v.GetString("tenant")
 	noRerank := v.GetBool("no-rerank")
 	cleanup := v.GetBool("cleanup")
+	topK, err := benchmarkTopK(v)
+	if err != nil {
+		return err
+	}
 
 	// 数据获取先于 AI 依赖校验：--prepare-only 无需可用模型即可下载数据集
 	download := newBenchmarkBytesProgress(translate.T("cli.benchmark.download-title", nil))
@@ -149,7 +157,7 @@ func runBenchmarkRagOnline(cmd *cobra.Command, _ []string) error {
 		Tenant:  tenant,
 		Dataset: dataset,
 		Rerank:  !noRerank,
-		TopK:    benchmarkTopK,
+		TopK:    topK,
 	}, importProgress.update, queryProgress.update)
 	importProgress.stop()
 	queryProgress.stop()
@@ -171,8 +179,20 @@ func runBenchmarkRagOnline(cmd *cobra.Command, _ []string) error {
 	return writeBenchmarkReport(outPath, report)
 }
 
-// benchmarkTopK 是在线评测的检索截断深度，与 Recall@5 / MRR@5 口径一致。
-const benchmarkTopK = 5
+// registerBenchmarkTopKFlag 注册检索评估的截断深度 flag（两个子命令共用），默认值与 ragquality
+// 的评估默认值一致。
+func registerBenchmarkTopKFlag(cmd *cobra.Command, prefix string) {
+	cmd.Flags().Int("top-k", ragquality.DefaultTopK, "flag."+prefix+".top-k")
+}
+
+// benchmarkTopK 读取并校验检索评估深度：必须为正数，否则指标口径无意义。
+func benchmarkTopK(v *viper.Viper) (int, error) {
+	topK := v.GetInt("top-k")
+	if topK <= 0 {
+		return 0, errors.New(translate.T("cli.benchmark.invalid-top-k", map[string]any{"Value": topK}))
+	}
+	return topK, nil
+}
 
 // registerBenchmarkDatasetFlags 注册数据集获取与报告输出的共享 flag。
 func registerBenchmarkDatasetFlags(cmd *cobra.Command, prefix string) {
@@ -275,9 +295,11 @@ func printBenchmarkOfflineTable(rows []ragbench.ModeSummary) {
 		translate.T("cli.benchmark.col.docs", nil),
 		translate.T("cli.benchmark.col.chunks", nil),
 		translate.T("cli.benchmark.col.queries", nil),
+		translate.T("cli.benchmark.col.top-k", nil),
 		translate.T("cli.benchmark.col.recall", nil),
 		translate.T("cli.benchmark.col.mrr", nil),
 		translate.T("cli.benchmark.col.ndcg", nil),
+		translate.T("cli.benchmark.col.precision", nil),
 		translate.T("cli.benchmark.col.structure", nil),
 		translate.T("cli.benchmark.col.noise", nil),
 		translate.T("cli.benchmark.col.too-short", nil),
@@ -289,9 +311,11 @@ func printBenchmarkOfflineTable(rows []ragbench.ModeSummary) {
 			strconv.Itoa(row.Documents),
 			strconv.Itoa(row.Chunks),
 			strconv.Itoa(row.Queries),
-			formatBenchmarkRate(row.RecallAt5),
-			formatBenchmarkRate(row.MRRAt5),
-			formatBenchmarkRate(row.NDCGAt5),
+			strconv.Itoa(row.TopK),
+			formatBenchmarkRate(row.RecallAtK),
+			formatBenchmarkRate(row.MRRAtK),
+			formatBenchmarkRate(row.NDCGAtK),
+			formatBenchmarkRate(row.PrecisionAtK),
 			formatBenchmarkRate(row.StructureFidelity),
 			formatBenchmarkRate(row.NoiseClearance),
 			formatBenchmarkRate(row.TooShortRate),
@@ -314,9 +338,11 @@ func printBenchmarkOnlineTable(report ragbench.OnlineReport) {
 		{translate.T("cli.benchmark.col.docs", nil), strconv.Itoa(report.Documents)},
 		{translate.T("cli.benchmark.col.chunks", nil), strconv.Itoa(report.Chunks)},
 		{translate.T("cli.benchmark.col.queries", nil), strconv.Itoa(report.Queries)},
-		{translate.T("cli.benchmark.col.recall", nil), formatBenchmarkRate(report.RecallAt5)},
-		{translate.T("cli.benchmark.col.mrr", nil), formatBenchmarkRate(report.MRRAt5)},
-		{translate.T("cli.benchmark.col.ndcg", nil), formatBenchmarkRate(report.NDCGAt5)},
+		{translate.T("cli.benchmark.col.top-k", nil), strconv.Itoa(report.TopK)},
+		{translate.T("cli.benchmark.col.recall", nil), formatBenchmarkRate(report.RecallAtK)},
+		{translate.T("cli.benchmark.col.mrr", nil), formatBenchmarkRate(report.MRRAtK)},
+		{translate.T("cli.benchmark.col.ndcg", nil), formatBenchmarkRate(report.NDCGAtK)},
+		{translate.T("cli.benchmark.col.precision", nil), formatBenchmarkRate(report.PrecisionAtK)},
 		{translate.T("cli.benchmark.col.elapsed", nil), formatDuration(time.Duration(report.ElapsedMs) * time.Millisecond)},
 	}
 	_ = pterm.DefaultTable.WithHasHeader().WithData(data).Render()
@@ -441,6 +467,8 @@ func (p *benchmarkCountProgress) stop() {
 func init() {
 	registerBenchmarkDatasetFlags(benchmarkRagOfflineCmd, "benchmark.rag-offline")
 	registerBenchmarkDatasetFlags(benchmarkRagOnlineCmd, "benchmark.rag-online")
+	registerBenchmarkTopKFlag(benchmarkRagOfflineCmd, "benchmark.rag-offline")
+	registerBenchmarkTopKFlag(benchmarkRagOnlineCmd, "benchmark.rag-online")
 	flags := benchmarkRagOnlineCmd.Flags()
 	flags.String("tenant", "", "flag.benchmark.rag-online.tenant")
 	flags.Bool("no-rerank", false, "flag.benchmark.rag-online.no-rerank")
