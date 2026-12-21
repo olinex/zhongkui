@@ -21,6 +21,7 @@
 | 文档站点 | VitePress 及其依赖（仅构建期使用，不随产品分发） | 不计入 |
 | 开发/测试工具 | `cmd/commentlint`、`cmd/template`、`cmd/nic_probe` 等仅开发期模块 | 不计入 |
 | Vendored 代码 | 当前仓库不含 `third_party/` 目录 | 0 |
+| 内嵌数据资产 | `internal/pkg/textsearch/t2s.go`（由 OpenCC 的 `TSCharacters.txt` 生成） | 1 |
 
 说明：
 
@@ -800,6 +801,16 @@ Go 模块打包只包含模块目录内的文件，因此子目录模块不会�
 - 子目录 `components/model/openai/LICENSE` 与 `libs/acl/openai/LICENSE` 在上游均返回 404，说明这两个子目录没有单独声明其他许可证。
 
 该核对基于 2026-10-21 的上游 `main` 分支与模块版本 `v0.1.13`、`v0.1.17`。若后续升级版本，应重新确认。
+
+### 内嵌的第三方数据资产
+
+关键词词元化需要繁简折叠字表（`internal/pkg/textsearch`）。该字表以生成的 Go 源码形式内嵌，不引入运行时依赖：
+
+| 资产 | 上游 | 版本 | 许可证 | 说明 |
+| --- | --- | --- | --- | --- |
+| 繁简单字映射表 | [OpenCC](https://github.com/BYVoid/OpenCC) 的 `data/dictionary/TSCharacters.txt` | `ver.1.1.9` | Apache-2.0 | 生成 `internal/pkg/textsearch/t2s.go`；仅取单字键的首个单字候选、丢弃多字候选与自映射，未修改语义 |
+
+归属声明：该字表版权归 OpenCC 作者所有，按 Apache-2.0 分发；生成口径与来源记录在 `internal/pkg/textsearch/t2s.go` 的文件头注释中。
 
 ### 双许可组件选择
 

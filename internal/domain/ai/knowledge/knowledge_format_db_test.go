@@ -15,6 +15,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/docconv"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
+	"zhongkuisec.com/zhongkui/internal/pkg/textsearch"
 	"zhongkuisec.com/zhongkui/internal/tooling/testdb"
 )
 
@@ -35,6 +36,8 @@ func createFormatTestDoc(t *testing.T, ctx context.Context, db *database.DB, tit
 }
 
 // createFormatTestChunk 插入一个可分块并补齐 tsvector 检索列；向量取零向量，仅用于验证分区过滤。
+// 检索列按生产写入语义构造：先经 textsearch.IndexText 词元化（CJK 相邻二元组、拉丁词元小写、
+// 单空格连接），再交给 to_tsvector('simple', ...)；直接写原文会整段成为单个超长 lexeme。
 func createFormatTestChunk(t *testing.T, ctx context.Context, db *database.DB, docID uint, text string) {
 	t.Helper()
 	chunk := &ai.KnowledgeChunk{
@@ -48,7 +51,7 @@ func createFormatTestChunk(t *testing.T, ctx context.Context, db *database.DB, d
 	if err := db.WithContext(ctx).Create(chunk).Error; err != nil {
 		t.Fatalf("create chunk for document %d error = %v", docID, err)
 	}
-	if err := db.WithContext(ctx).Exec("UPDATE knowledge_chunks SET search = to_tsvector('simple', ?) WHERE id = ?", text, chunk.ID).Error; err != nil {
+	if err := db.WithContext(ctx).Exec("UPDATE knowledge_chunks SET search = to_tsvector('simple', ?) WHERE id = ?", textsearch.IndexText(text), chunk.ID).Error; err != nil {
 		t.Fatalf("fill tsvector for chunk %d error = %v", chunk.ID, err)
 	}
 }

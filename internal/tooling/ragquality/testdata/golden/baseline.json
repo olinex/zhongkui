@@ -2,19 +2,169 @@
   "structural": {
     "metrics": {
       "topK": 5,
-      "recallAtK": 0.8333,
-      "mrrAtK": 0.7778,
-      "ndcgAtK": 0.7639,
-      "precisionAtK": 0.1778,
+      "recallAtK": 0.8571,
+      "mrrAtK": 0.7429,
+      "ndcgAtK": 0.7573,
+      "precisionAtK": 0.1771,
       "structureFidelity": 1.0000,
       "noiseClearance": 1.0000,
-      "tooShortRate": 0.0000,
+      "tooShortRate": 0.2609,
       "tooLongRate": 0.0000,
-      "documents": 4,
-      "queries": 9,
-      "chunks": 17
+      "documents": 7,
+      "queries": 35,
+      "chunks": 33
     },
     "queries": [
+      {
+        "id": "cli-capture-row-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "cli-reference.md#1",
+          "guide.md#2",
+          "cli-reference.md#8",
+          "guide.md#1",
+          "cli-reference.md#2"
+        ]
+      },
+      {
+        "id": "cli-env-name-en",
+        "hitRank": 0,
+        "recallAtK": 0.0000,
+        "mrrAtK": 0.0000,
+        "ndcgAtK": 0.0000,
+        "precisionAtK": 0.0000,
+        "topChunkIDs": [
+          "cli-reference.md#0",
+          "report.pdf.md#3",
+          "cli-reference.md#1",
+          "cli-reference.md#2",
+          "cli-reference.md#3"
+        ]
+      },
+      {
+        "id": "cli-exit2-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "cli-reference.md#2",
+          "cli-reference.md#7",
+          "cli-reference.md#8",
+          "error-codes.txt#0",
+          "cli-reference.md#4"
+        ]
+      },
+      {
+        "id": "cli-exit3-zh",
+        "hitRank": 2,
+        "recallAtK": 1.0000,
+        "mrrAtK": 0.5000,
+        "ndcgAtK": 0.6309,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "cli-reference.md#7",
+          "cli-reference.md#8",
+          "guide.md#0",
+          "cli-reference.md#2",
+          "guide.md#3"
+        ]
+      },
+      {
+        "id": "cli-exit5-en",
+        "hitRank": 2,
+        "recallAtK": 1.0000,
+        "mrrAtK": 0.5000,
+        "ndcgAtK": 0.6309,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "cli-reference.md#3",
+          "cli-reference.md#7",
+          "guide.md#4",
+          "cli-reference.md#8",
+          "cli-reference.md#4"
+        ]
+      },
+      {
+        "id": "cli-grace-zh",
+        "hitRank": 0,
+        "recallAtK": 0.0000,
+        "mrrAtK": 0.0000,
+        "ndcgAtK": 0.0000,
+        "precisionAtK": 0.0000,
+        "topChunkIDs": [
+          "cli-reference.md#4",
+          "cli-reference.md#1",
+          "cli-reference.md#5",
+          "query-cookbook.md#1",
+          "guide.md#6"
+        ]
+      },
+      {
+        "id": "cli-pcapdir-zh",
+        "hitRank": 1,
+        "recallAtK": 0.5000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 0.6131,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "cli-reference.md#5",
+          "cli-reference.md#1",
+          "cli-reference.md#7",
+          "error-codes.txt#0",
+          "cli-reference.md#4"
+        ]
+      },
+      {
+        "id": "cli-priority-zh",
+        "hitRank": 2,
+        "recallAtK": 1.0000,
+        "mrrAtK": 0.5000,
+        "ndcgAtK": 0.6309,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "guide.md#1",
+          "cli-reference.md#4",
+          "cli-reference.md#0",
+          "error-codes.txt#0",
+          "cli-reference.md#7"
+        ]
+      },
+      {
+        "id": "cli-ring-size-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "cli-reference.md#5",
+          "cli-reference.md#4",
+          "guide.md#0",
+          "guide.md#1",
+          "error-codes.txt#0"
+        ]
+      },
+      {
+        "id": "cli-workers-limit-zh",
+        "hitRank": 4,
+        "recallAtK": 1.0000,
+        "mrrAtK": 0.2500,
+        "ndcgAtK": 0.4307,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "cli-reference.md#5",
+          "guide.md#3",
+          "guide.md#7",
+          "cli-reference.md#6",
+          "guide.md#0"
+        ]
+      },
       {
         "id": "docx-limit-zh",
         "hitRank": 1,
@@ -26,8 +176,8 @@
           "manual.docx.md#2",
           "manual.docx.md#0",
           "manual.docx.md#1",
-          "guide.md#6",
-          "report.pdf.md#1"
+          "query-cookbook.md#1",
+          "guide.md#6"
         ]
       },
       {
@@ -38,11 +188,116 @@
         "ndcgAtK": 0.0000,
         "precisionAtK": 0.0000,
         "topChunkIDs": [
-          "report.pdf.md#4",
+          "cli-reference.md#0",
+          "cli-reference.md#1",
+          "cli-reference.md#2",
+          "cli-reference.md#3",
+          "cli-reference.md#4"
+        ]
+      },
+      {
+        "id": "err-cache-zh",
+        "hitRank": 2,
+        "recallAtK": 1.0000,
+        "mrrAtK": 0.5000,
+        "ndcgAtK": 0.6309,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "guide.md#6",
+          "error-codes.txt#1",
+          "error-codes.txt#0",
+          "manual.docx.md#0",
+          "manual.docx.md#2"
+        ]
+      },
+      {
+        "id": "err-cert-chain-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "error-codes.txt#0",
+          "error-codes.txt#1",
+          "guide.md#6",
+          "guide.md#5",
+          "cli-reference.md#4"
+        ]
+      },
+      {
+        "id": "err-cert-fix-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "error-codes.txt#1",
+          "error-codes.txt#0",
+          "guide.md#6",
           "guide.md#0",
-          "guide.md#1",
-          "guide.md#2",
-          "guide.md#3"
+          "cli-reference.md#0"
+        ]
+      },
+      {
+        "id": "err-code-e2044-en",
+        "hitRank": 2,
+        "recallAtK": 1.0000,
+        "mrrAtK": 0.5000,
+        "ndcgAtK": 0.6309,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "cli-reference.md#5",
+          "error-codes.txt#0",
+          "cli-reference.md#0",
+          "cli-reference.md#1",
+          "cli-reference.md#2"
+        ]
+      },
+      {
+        "id": "err-expire-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "error-codes.txt#1",
+          "guide.md#6",
+          "error-codes.txt#0",
+          "cli-reference.md#6",
+          "report.pdf.md#2"
+        ]
+      },
+      {
+        "id": "err-scan-zh",
+        "hitRank": 2,
+        "recallAtK": 1.0000,
+        "mrrAtK": 0.5000,
+        "ndcgAtK": 0.6309,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "error-codes.txt#1",
+          "error-codes.txt#0",
+          "query-cookbook.md#0",
+          "query-cookbook.md#4",
+          "cli-reference.md#7"
+        ]
+      },
+      {
+        "id": "err-window-legal-zh",
+        "hitRank": 2,
+        "recallAtK": 1.0000,
+        "mrrAtK": 0.5000,
+        "ndcgAtK": 0.6309,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "guide.md#5",
+          "error-codes.txt#0",
+          "query-cookbook.md#2",
+          "query-cookbook.md#4",
+          "query-cookbook.md#0"
         ]
       },
       {
@@ -62,17 +317,17 @@
       },
       {
         "id": "guide-code-en",
-        "hitRank": 2,
+        "hitRank": 1,
         "recallAtK": 1.0000,
-        "mrrAtK": 0.5000,
-        "ndcgAtK": 0.6309,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
         "precisionAtK": 0.2000,
         "topChunkIDs": [
-          "report.pdf.md#4",
           "guide.md#2",
-          "guide.md#1",
-          "notes.txt#0",
-          "guide.md#0"
+          "cli-reference.md#1",
+          "cli-reference.md#3",
+          "report.pdf.md#4",
+          "cli-reference.md#5"
         ]
       },
       {
@@ -87,7 +342,7 @@
           "guide.md#3",
           "guide.md#5",
           "report.pdf.md#2",
-          "report.pdf.md#1"
+          "query-cookbook.md#1"
         ]
       },
       {
@@ -101,8 +356,8 @@
           "report.pdf.md#0",
           "report.pdf.md#3",
           "report.pdf.md#2",
-          "guide.md#3",
-          "guide.md#1"
+          "cli-reference.md#4",
+          "guide.md#3"
         ]
       },
       {
@@ -114,10 +369,145 @@
         "precisionAtK": 0.2000,
         "topChunkIDs": [
           "report.pdf.md#4",
+          "cli-reference.md#0",
+          "cli-reference.md#1",
+          "cli-reference.md#2",
+          "cli-reference.md#3"
+        ]
+      },
+      {
+        "id": "q-agg-port-zh",
+        "hitRank": 0,
+        "recallAtK": 0.0000,
+        "mrrAtK": 0.0000,
+        "ndcgAtK": 0.0000,
+        "precisionAtK": 0.0000,
+        "topChunkIDs": [
+          "query-cookbook.md#2",
+          "query-cookbook.md#1",
+          "guide.md#7",
+          "query-cookbook.md#4",
+          "guide.md#5"
+        ]
+      },
+      {
+        "id": "q-duration-field-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "query-cookbook.md#1",
+          "query-cookbook.md#2",
+          "cli-reference.md#4",
+          "query-cookbook.md#4",
+          "guide.md#7"
+        ]
+      },
+      {
+        "id": "q-highcard-zh",
+        "hitRank": 4,
+        "recallAtK": 1.0000,
+        "mrrAtK": 0.2500,
+        "ndcgAtK": 0.4307,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "query-cookbook.md#1",
+          "query-cookbook.md#2",
+          "error-codes.txt#1",
+          "query-cookbook.md#4",
+          "report.pdf.md#0"
+        ]
+      },
+      {
+        "id": "q-order-rule-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "query-cookbook.md#4",
+          "query-cookbook.md#0",
+          "error-codes.txt#1",
+          "query-cookbook.md#2",
+          "error-codes.txt#0"
+        ]
+      },
+      {
+        "id": "q-sampling-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "query-cookbook.md#4",
+          "query-cookbook.md#0",
+          "guide.md#7",
+          "query-cookbook.md#2",
+          "report.pdf.md#2"
+        ]
+      },
+      {
+        "id": "q-tag-derive-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "query-cookbook.md#0",
+          "manual.docx.md#0",
+          "guide.md#6",
+          "query-cookbook.md#4",
+          "guide.md#7"
+        ]
+      },
+      {
+        "id": "q-tag-prefix-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "query-cookbook.md#0",
+          "query-cookbook.md#4",
+          "error-codes.txt#1",
+          "error-codes.txt#0",
+          "guide.md#6"
+        ]
+      },
+      {
+        "id": "q-time-rel-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "query-cookbook.md#0",
           "notes.txt#0",
-          "guide.md#0",
-          "guide.md#1",
-          "guide.md#2"
+          "cli-reference.md#4",
+          "report.pdf.md#3",
+          "manual.docx.md#2"
+        ]
+      },
+      {
+        "id": "q-window-max-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "query-cookbook.md#0",
+          "error-codes.txt#1",
+          "error-codes.txt#0",
+          "guide.md#5",
+          "query-cookbook.md#4"
         ]
       },
       {
@@ -129,25 +519,25 @@
         "precisionAtK": 0.2000,
         "topChunkIDs": [
           "notes.txt#0",
+          "cli-reference.md#4",
           "guide.md#6",
           "guide.md#7",
-          "manual.docx.md#2",
-          "guide.md#0"
+          "error-codes.txt#0"
         ]
       },
       {
         "id": "txt-zwsp-en",
-        "hitRank": 2,
+        "hitRank": 1,
         "recallAtK": 1.0000,
-        "mrrAtK": 0.5000,
-        "ndcgAtK": 0.6309,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
         "precisionAtK": 0.2000,
         "topChunkIDs": [
-          "report.pdf.md#4",
           "notes.txt#0",
           "guide.md#3",
           "guide.md#1",
-          "guide.md#0"
+          "cli-reference.md#0",
+          "cli-reference.md#1"
         ]
       }
     ]
@@ -155,19 +545,169 @@
   "recursive": {
     "metrics": {
       "topK": 5,
-      "recallAtK": 0.8333,
-      "mrrAtK": 0.8333,
-      "ndcgAtK": 0.8049,
-      "precisionAtK": 0.1778,
+      "recallAtK": 0.8571,
+      "mrrAtK": 0.7381,
+      "ndcgAtK": 0.7535,
+      "precisionAtK": 0.1771,
       "structureFidelity": 1.0000,
       "noiseClearance": 1.0000,
-      "tooShortRate": 0.0000,
+      "tooShortRate": 0.2174,
       "tooLongRate": 0.0000,
-      "documents": 4,
-      "queries": 9,
-      "chunks": 17
+      "documents": 7,
+      "queries": 35,
+      "chunks": 33
     },
     "queries": [
+      {
+        "id": "cli-capture-row-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "cli-reference.md#1",
+          "guide.md#2",
+          "guide.md#1",
+          "cli-reference.md#8",
+          "cli-reference.md#2"
+        ]
+      },
+      {
+        "id": "cli-env-name-en",
+        "hitRank": 0,
+        "recallAtK": 0.0000,
+        "mrrAtK": 0.0000,
+        "ndcgAtK": 0.0000,
+        "precisionAtK": 0.0000,
+        "topChunkIDs": [
+          "cli-reference.md#0",
+          "report.pdf.md#3",
+          "cli-reference.md#1",
+          "cli-reference.md#2",
+          "cli-reference.md#3"
+        ]
+      },
+      {
+        "id": "cli-exit2-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "cli-reference.md#2",
+          "cli-reference.md#7",
+          "cli-reference.md#8",
+          "cli-reference.md#6",
+          "error-codes.txt#0"
+        ]
+      },
+      {
+        "id": "cli-exit3-zh",
+        "hitRank": 2,
+        "recallAtK": 1.0000,
+        "mrrAtK": 0.5000,
+        "ndcgAtK": 0.6309,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "cli-reference.md#7",
+          "cli-reference.md#8",
+          "guide.md#0",
+          "cli-reference.md#2",
+          "cli-reference.md#6"
+        ]
+      },
+      {
+        "id": "cli-exit5-en",
+        "hitRank": 3,
+        "recallAtK": 1.0000,
+        "mrrAtK": 0.3333,
+        "ndcgAtK": 0.5000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "cli-reference.md#3",
+          "report.pdf.md#4",
+          "cli-reference.md#7",
+          "guide.md#4",
+          "cli-reference.md#8"
+        ]
+      },
+      {
+        "id": "cli-grace-zh",
+        "hitRank": 0,
+        "recallAtK": 0.0000,
+        "mrrAtK": 0.0000,
+        "ndcgAtK": 0.0000,
+        "precisionAtK": 0.0000,
+        "topChunkIDs": [
+          "cli-reference.md#4",
+          "cli-reference.md#1",
+          "cli-reference.md#5",
+          "query-cookbook.md#1",
+          "guide.md#6"
+        ]
+      },
+      {
+        "id": "cli-pcapdir-zh",
+        "hitRank": 1,
+        "recallAtK": 0.5000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 0.6131,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "cli-reference.md#5",
+          "cli-reference.md#1",
+          "error-codes.txt#0",
+          "cli-reference.md#7",
+          "cli-reference.md#4"
+        ]
+      },
+      {
+        "id": "cli-priority-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "cli-reference.md#4",
+          "guide.md#1",
+          "cli-reference.md#0",
+          "cli-reference.md#2",
+          "error-codes.txt#0"
+        ]
+      },
+      {
+        "id": "cli-ring-size-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "cli-reference.md#5",
+          "cli-reference.md#4",
+          "guide.md#1",
+          "error-codes.txt#0",
+          "guide.md#3"
+        ]
+      },
+      {
+        "id": "cli-workers-limit-zh",
+        "hitRank": 4,
+        "recallAtK": 1.0000,
+        "mrrAtK": 0.2500,
+        "ndcgAtK": 0.4307,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "cli-reference.md#5",
+          "guide.md#3",
+          "guide.md#7",
+          "cli-reference.md#6",
+          "guide.md#0"
+        ]
+      },
       {
         "id": "docx-limit-zh",
         "hitRank": 1,
@@ -179,8 +719,8 @@
           "manual.docx.md#2",
           "manual.docx.md#0",
           "manual.docx.md#1",
-          "guide.md#6",
-          "report.pdf.md#1"
+          "query-cookbook.md#1",
+          "guide.md#6"
         ]
       },
       {
@@ -191,11 +731,116 @@
         "ndcgAtK": 0.0000,
         "precisionAtK": 0.0000,
         "topChunkIDs": [
-          "report.pdf.md#4",
-          "report.pdf.md#3",
+          "cli-reference.md#0",
+          "cli-reference.md#1",
+          "cli-reference.md#2",
+          "cli-reference.md#3",
+          "cli-reference.md#4"
+        ]
+      },
+      {
+        "id": "err-cache-zh",
+        "hitRank": 2,
+        "recallAtK": 1.0000,
+        "mrrAtK": 0.5000,
+        "ndcgAtK": 0.6309,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "guide.md#6",
+          "error-codes.txt#1",
+          "error-codes.txt#0",
+          "manual.docx.md#0",
+          "manual.docx.md#2"
+        ]
+      },
+      {
+        "id": "err-cert-chain-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "error-codes.txt#0",
+          "error-codes.txt#1",
+          "guide.md#6",
+          "guide.md#5",
+          "cli-reference.md#4"
+        ]
+      },
+      {
+        "id": "err-cert-fix-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "error-codes.txt#1",
+          "error-codes.txt#0",
+          "guide.md#6",
           "guide.md#0",
-          "guide.md#1",
-          "guide.md#2"
+          "cli-reference.md#0"
+        ]
+      },
+      {
+        "id": "err-code-e2044-en",
+        "hitRank": 2,
+        "recallAtK": 1.0000,
+        "mrrAtK": 0.5000,
+        "ndcgAtK": 0.6309,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "cli-reference.md#5",
+          "error-codes.txt#0",
+          "cli-reference.md#0",
+          "cli-reference.md#1",
+          "cli-reference.md#2"
+        ]
+      },
+      {
+        "id": "err-expire-zh",
+        "hitRank": 2,
+        "recallAtK": 1.0000,
+        "mrrAtK": 0.5000,
+        "ndcgAtK": 0.6309,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "guide.md#6",
+          "error-codes.txt#1",
+          "error-codes.txt#0",
+          "cli-reference.md#6",
+          "guide.md#5"
+        ]
+      },
+      {
+        "id": "err-scan-zh",
+        "hitRank": 2,
+        "recallAtK": 1.0000,
+        "mrrAtK": 0.5000,
+        "ndcgAtK": 0.6309,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "error-codes.txt#1",
+          "error-codes.txt#0",
+          "query-cookbook.md#0",
+          "query-cookbook.md#4",
+          "cli-reference.md#7"
+        ]
+      },
+      {
+        "id": "err-window-legal-zh",
+        "hitRank": 2,
+        "recallAtK": 1.0000,
+        "mrrAtK": 0.5000,
+        "ndcgAtK": 0.6309,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "guide.md#5",
+          "error-codes.txt#0",
+          "query-cookbook.md#2",
+          "query-cookbook.md#4",
+          "query-cookbook.md#0"
         ]
       },
       {
@@ -215,17 +860,17 @@
       },
       {
         "id": "guide-code-en",
-        "hitRank": 2,
+        "hitRank": 1,
         "recallAtK": 1.0000,
-        "mrrAtK": 0.5000,
-        "ndcgAtK": 0.6309,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
         "precisionAtK": 0.2000,
         "topChunkIDs": [
-          "report.pdf.md#4",
           "guide.md#2",
-          "report.pdf.md#3",
-          "guide.md#1",
-          "notes.txt#0"
+          "cli-reference.md#1",
+          "cli-reference.md#3",
+          "report.pdf.md#4",
+          "cli-reference.md#5"
         ]
       },
       {
@@ -240,7 +885,7 @@
           "guide.md#3",
           "guide.md#5",
           "report.pdf.md#2",
-          "report.pdf.md#1"
+          "query-cookbook.md#1"
         ]
       },
       {
@@ -254,8 +899,8 @@
           "report.pdf.md#0",
           "report.pdf.md#3",
           "report.pdf.md#2",
-          "guide.md#3",
-          "guide.md#1"
+          "cli-reference.md#4",
+          "guide.md#3"
         ]
       },
       {
@@ -268,9 +913,144 @@
         "topChunkIDs": [
           "report.pdf.md#4",
           "report.pdf.md#3",
+          "cli-reference.md#0",
+          "cli-reference.md#1",
+          "cli-reference.md#2"
+        ]
+      },
+      {
+        "id": "q-agg-port-zh",
+        "hitRank": 0,
+        "recallAtK": 0.0000,
+        "mrrAtK": 0.0000,
+        "ndcgAtK": 0.0000,
+        "precisionAtK": 0.0000,
+        "topChunkIDs": [
+          "query-cookbook.md#2",
+          "query-cookbook.md#1",
+          "guide.md#7",
+          "query-cookbook.md#4",
+          "guide.md#5"
+        ]
+      },
+      {
+        "id": "q-duration-field-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "query-cookbook.md#1",
+          "query-cookbook.md#2",
+          "cli-reference.md#4",
+          "query-cookbook.md#4",
+          "guide.md#7"
+        ]
+      },
+      {
+        "id": "q-highcard-zh",
+        "hitRank": 4,
+        "recallAtK": 1.0000,
+        "mrrAtK": 0.2500,
+        "ndcgAtK": 0.4307,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "query-cookbook.md#1",
+          "query-cookbook.md#2",
+          "error-codes.txt#1",
+          "query-cookbook.md#4",
+          "report.pdf.md#0"
+        ]
+      },
+      {
+        "id": "q-order-rule-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "query-cookbook.md#4",
+          "query-cookbook.md#2",
+          "query-cookbook.md#0",
+          "error-codes.txt#1",
+          "error-codes.txt#0"
+        ]
+      },
+      {
+        "id": "q-sampling-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "query-cookbook.md#4",
+          "query-cookbook.md#0",
+          "guide.md#7",
+          "query-cookbook.md#2",
+          "manual.docx.md#0"
+        ]
+      },
+      {
+        "id": "q-tag-derive-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "query-cookbook.md#0",
+          "manual.docx.md#0",
+          "guide.md#6",
+          "query-cookbook.md#4",
+          "guide.md#7"
+        ]
+      },
+      {
+        "id": "q-tag-prefix-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "query-cookbook.md#0",
+          "query-cookbook.md#4",
+          "error-codes.txt#0",
+          "error-codes.txt#1",
+          "guide.md#6"
+        ]
+      },
+      {
+        "id": "q-time-rel-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "query-cookbook.md#0",
           "notes.txt#0",
-          "guide.md#0",
-          "guide.md#1"
+          "cli-reference.md#4",
+          "report.pdf.md#3",
+          "manual.docx.md#2"
+        ]
+      },
+      {
+        "id": "q-window-max-zh",
+        "hitRank": 1,
+        "recallAtK": 1.0000,
+        "mrrAtK": 1.0000,
+        "ndcgAtK": 1.0000,
+        "precisionAtK": 0.2000,
+        "topChunkIDs": [
+          "query-cookbook.md#0",
+          "error-codes.txt#0",
+          "error-codes.txt#1",
+          "guide.md#5",
+          "query-cookbook.md#4"
         ]
       },
       {
@@ -282,10 +1062,10 @@
         "precisionAtK": 0.2000,
         "topChunkIDs": [
           "notes.txt#0",
+          "cli-reference.md#4",
           "guide.md#6",
           "guide.md#7",
-          "manual.docx.md#2",
-          "guide.md#0"
+          "error-codes.txt#0"
         ]
       },
       {
@@ -297,10 +1077,10 @@
         "precisionAtK": 0.2000,
         "topChunkIDs": [
           "notes.txt#0",
-          "report.pdf.md#4",
           "guide.md#3",
-          "report.pdf.md#3",
-          "guide.md#1"
+          "guide.md#1",
+          "cli-reference.md#0",
+          "cli-reference.md#1"
         ]
       }
     ]

@@ -10,8 +10,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	// 第三方
 	"github.com/cloudwego/eino/schema"
@@ -20,6 +18,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/docclean"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/llm"
+	"zhongkuisec.com/zhongkui/internal/pkg/textsearch"
 )
 
 // 回归使用的切片预算，与 chunking 参数的出厂默认值一致（上限 512、下限 256、重叠 64 token）。
@@ -694,12 +693,14 @@ type termStats struct {
 	length int
 }
 
-// newLexicalIndex 为分块集合构建 BM25 统计。
+// newLexicalIndex 为分块集合构建 BM25 统计。词元化统一走 textsearch.Tokenize，与生产关键词检索
+// 共用同一份切词口径（拉丁字母与数字的连续片段小写化、CJK 按相邻二元组切分、其余字符作边界），
+// 评测结果因此直接反映线上检索行为。
 func newLexicalIndex(chunks []Chunk) *lexicalIndex {
 	index := &lexicalIndex{stats: make([]termStats, len(chunks)), df: make(map[string]int, len(chunks)*16)}
 	total := 0
 	for i, chunk := range chunks {
-		terms := tokenize(chunk.Content)
+		terms := textsearch.Tokenize(chunk.Content)
 		tf := make(map[string]int, len(terms))
 		for _, term := range terms {
 			tf[term]++
@@ -722,7 +723,7 @@ func newLexicalIndex(chunks []Chunk) *lexicalIndex {
 // rank 按 BM25 对候选分块打分并从高到低排序，返回候选下标序列：词项按排序后的固定顺序求和，
 // 同分按候选传入顺序稳定排列，保证结果与 map 迭代顺序无关、可复现。
 func (x *lexicalIndex) rank(query string, candidates []int) []int {
-	terms := uniqueSorted(tokenize(query))
+	terms := uniqueSorted(textsearch.Tokenize(query))
 	ranked := make([]int, len(candidates))
 	copy(ranked, candidates)
 	scores := make(map[int]float64, len(ranked))
@@ -759,59 +760,6 @@ func uniqueSorted(terms []string) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-// tokenize 把文本切成确定性的检索词项：拉丁字母与数字的连续片段小写化为一个词项，CJK 字符按
-// 相邻二元组（bigram）切分（单个 CJK 字符保留自身），其余字符作为边界丢弃。
-func tokenize(text string) []string {
-	var (
-		out  []string
-		word []rune
-		cjk  []rune
-	)
-	flushWord := func() {
-		if len(word) == 0 {
-			return
-		}
-		out = append(out, strings.ToLower(string(word)))
-		word = word[:0]
-	}
-	flushCJK := func() {
-		switch len(cjk) {
-		case 0:
-		case 1:
-			out = append(out, string(cjk))
-		default:
-			for i := 0; i+1 < len(cjk); i++ {
-				out = append(out, string(cjk[i:i+2]))
-			}
-		}
-		cjk = cjk[:0]
-	}
-	for _, r := range text {
-		switch {
-		case isCJKRune(r):
-			flushWord()
-			cjk = append(cjk, r)
-		case unicode.IsLetter(r) || unicode.IsDigit(r):
-			flushCJK()
-			word = append(word, r)
-		default:
-			flushWord()
-			flushCJK()
-		}
-	}
-	flushWord()
-	flushCJK()
-	return out
-}
-
-// isCJKRune 报告 rune 是否属于 CJK 文字（汉字、假名、谚文、注音），这些字符按二元组切词。
-func isCJKRune(r rune) bool {
-	if r < utf8.RuneSelf {
-		return false
-	}
-	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul, unicode.Bopomofo)
 }
 
 // previewText 返回文本首 previewRunes 个 rune 的单行预览，用于失败明细定位。

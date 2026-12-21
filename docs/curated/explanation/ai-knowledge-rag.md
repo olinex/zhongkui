@@ -140,7 +140,7 @@ CREATE INDEX idx_knowledge_chunks_search ON knowledge_chunks USING gin (search);
 
 - 正文与标题路径加密，但 `search` 是明文 `tsvector`——关键词路必须能读到词元。因此**分块内容会以词元形式存在于数据库中**，这是「可检索」与「全密文」之间的必然取舍，需要在部署与合规说明中明确。
 - 内容摘要使用 `crypto.DigestForField(&ai.KnowledgeDocument{}, "hash", "json", plaintext)` 生成带密钥 HMAC：既能做等值比对，又不落明文摘要，降低离线爆破风险。
-- 标题路径与正文一样参与索引文本：写入时 `texts[i] = headingPath + "\n" + content`，向量化与 `tsvector` 共用同一份文本，保证「检索看到的」与「模型读到的」一致。
+- 标题路径与正文一样参与索引文本：写入时 `texts[i] = headingPath + "\n" + content`；该原文只用于向量化，`search` 列另取其经 `textsearch.IndexText` 词元化后的词元串。
 
 ### 4.3 文档状态机
 
@@ -280,7 +280,7 @@ semantic 模式失败必须回落而不是中断索引：模型不可用、超�
 2. 逐块拼「标题路径 + 正文」为索引文本（`strings.TrimSpace`）；
 3. 经 `port.EmbedStringsWithUsage` 批量向量化（尽力携带 token 用量）；
 4. 计算正文 HMAC-SHA256；
-5. 单事务内：删除该文档旧分块 → 逐块插入新分块（标题路径与正文加密、向量为 `[]float32`）→ 用 `to_tsvector('simple', ?)` SQL 表达式回写 `search` → 更新 `chunk_count` 与 `hash`。
+5. 单事务内：删除该文档旧分块 → 逐块插入新分块（标题路径与正文加密、向量为 `[]float32`）→ 回写 `search` 前先把该块索引原文经 `textsearch.IndexText` 词元化，再用 `to_tsvector('simple', ?)` SQL 表达式写入 → 更新 `chunk_count` 与 `hash`。
 
 事务内「先清后插」保证索引原子替换：即使中途失败，也不会出现旧索引与新索引混杂（但 `hash` 会落后，供分块明细页标记 `stale`）。`DeleteDocument` 同样是「先删分块再软删文档」的单事务两步——文档是软删除，数据库级联不会生效。
 
@@ -331,7 +331,7 @@ semantic 模式失败必须回落而不是中断索引：模型不可用、超�
 ```mermaid
 flowchart TD
   Q["query"] --> E["embedding(query)"]
-  Q --> KW["plainto_tsquery('simple', query)"]
+  Q --> KW["textsearch.QueryText(query) 词元化"]
   E --> V["向量路：embedding 余弦距离升序 LIMIT candidates"]
   KW --> K["关键词路：search @@ query 按 ts_rank 降序 LIMIT candidates"]
   V --> F["融合：RRF 或 weighted"]
@@ -361,16 +361,18 @@ LIMIT candidates;
 关键词路 SQL：
 
 ```sql
-SELECT ..., ts_rank(c.search, plainto_tsquery('simple', ?)) AS score
+SELECT ..., ts_rank(c.search, to_tsquery('simple', ?)) AS score
 FROM knowledge_chunks AS c
 JOIN knowledge_documents AS d ON ...
 WHERE c.tenant_name IN (...)
-  AND c.search @@ plainto_tsquery('simple', ?)
+  AND c.search @@ to_tsquery('simple', ?)
   [AND c.document_id IN (...)]
   [AND d.format = ?]
-ORDER BY ts_rank(c.search, plainto_tsquery('simple', ?)) DESC
+ORDER BY ts_rank(c.search, to_tsquery('simple', ?)) DESC
 LIMIT candidates;
 ```
+
+索引侧与查询侧必须同源词元化（`internal/pkg/textsearch`）：`search` 列写入的是索引原文经 `textsearch.IndexText` 得到的词元串（词元以单空格连接），再交给 `to_tsvector('simple', ?)`；查询串由 `textsearch.QueryText` 从 `query` 生成后交给 `to_tsquery('simple', ?)`。CJK 相邻二元组按奇偶下标交叉分成两组、组内 OR、组间 AND，因此要求至少命中两个 bigram——相邻 bigram 必落在不同组，命中一段连续中文的分块必然同时满足两组，而只共享单个常见 bigram 的分块会被挡掉（在无语料统计的前提下近似 BM25 的 minimum-should-match，压掉 OR 语义的候选噪声）；拉丁词项之间按 AND 约束；两类之间以 AND 组合。查询没有任何词元（如纯标点）时直接跳过关键词路，不构造 SQL（`to_tsquery` 不接受空串）。切分前先做归一化：NFKC 折叠全角与兼容字符，剥离零宽等格式字符，并按 OpenCC 单字表把繁体折叠为简体标准形，使「ＡＢＣ」与「ABC」、夹零宽空格的「知识」与正常写法、繁体「網絡」与简体「网络」产出同一词元；拉丁高频虚词（`the`/`and`/`of` 等）与 CJK 虚词词元（`如何`/`的是`/`了` 等）按停用词丢弃，因为 `ts_rank` 不使用语料统计、虚词与实词等权；无空白超长拉丁串按 rune 上限截断，保证索引与查询两侧同形可比。繁简折叠只处理字形差异，不处理用词差异（`資料`/`数据` 仍各自成词）。词元化是「字符级 bigram」，不依赖词典，也不依赖数据库扩展。
 
 两路都读取「标题路径 + 正文」的检索文本（`RowsToResults` 拼接后 `TrimSpace`）；`format` 过滤落在文档表上，租户过滤落在分块表上，租户集合由 `base.TenantScope` 统一解析（空租户不追加 system，system 自身不重复）。
 
@@ -727,7 +729,7 @@ dry-run 刻意不走工具编排，保持「确定性检索 → 生成 → 评�
 8. **共享知识只存 system 一份**：不得按租户复制。
 9. **维度变更必须先解绑 embedding 档位**：`sync embedding-dimensions` 会清空整表。
 10. **工具结果截断不得破坏 JSON**：`maxToolResultBytes` 必须能容纳整篇展开结果（当前仅做量级校验）。
-11. **向量化与全文检索共用同一份文本**：标题路径 + 正文，保证两路看到的语义一致。
+11. **向量化与全文检索不共用同一个输入**：向量化用「标题路径 + 正文」原文，`search` 列用该原文经 `textsearch.IndexText` 得到的词元串——词元串会污染向量语义，原文直接进 `tsvector` 则中文整段成为单个 lexeme 而恒不命中。
 
 ---
 

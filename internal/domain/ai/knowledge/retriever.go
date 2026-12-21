@@ -26,6 +26,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/docconv"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
+	"zhongkuisec.com/zhongkui/internal/pkg/textsearch"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 )
 
@@ -390,24 +391,30 @@ func (r *Retriever) vectorRetrieve(ctx context.Context, o *RetrieveOptions, vec 
 	return retrieval.RowsToResults(rows), nil
 }
 
-// keywordRetrieve 执行关键词路检索：search @@ plainto_tsquery 过滤，
-// 按 ts_rank 降序取 candidates 条。
+// keywordRetrieve 执行关键词路检索：索引与查询同源词元化（CJK 相邻二元组 + 拉丁词元），
+// 查询串中 CJK 二元组按 OR 召回、拉丁词项按 AND 约束，search @@ to_tsquery 过滤且按
+// ts_rank 降序取 candidates 条；查询没有任何词元（如纯标点）时跳过本路返回空结果。
 func (r *Retriever) keywordRetrieve(ctx context.Context, o *RetrieveOptions, query string) ([]*retrieval.RetrievalResult, error) {
 	if o.Candidates <= 0 {
 		return nil, nil
 	}
+	// to_tsquery 不接受空串：无词元时直接跳过关键词路，不构造 SQL
+	tsQuery, ok := textsearch.QueryText(query)
+	if !ok {
+		return nil, nil
+	}
 	q := r.db.Table("knowledge_chunks AS c").
-		Select("c.document_id, c.tenant_name, c.chunk_index, c.heading_path, c.content, d.title, ts_rank(c.search, plainto_tsquery('simple', ?)) AS score", query).
+		Select("c.document_id, c.tenant_name, c.chunk_index, c.heading_path, c.content, d.title, ts_rank(c.search, to_tsquery('simple', ?)) AS score", tsQuery).
 		Joins("JOIN knowledge_documents AS d ON d.id = c.document_id AND d.deleted_at IS NULL").
 		Where("c.tenant_name IN ?", base.TenantScope(o.TenantName)).
-		Where("c.search @@ plainto_tsquery('simple', ?)", query)
+		Where("c.search @@ to_tsquery('simple', ?)", tsQuery)
 	if len(o.DocIDs) > 0 {
 		q = q.Where("c.document_id IN ?", o.DocIDs)
 	}
 	if o.Format != "" {
 		q = q.Where("d.format = ?", string(o.Format))
 	}
-	q = q.Order(clause.OrderBy{Expression: gorm.Expr("ts_rank(c.search, plainto_tsquery('simple', ?)) DESC", query)}).
+	q = q.Order(clause.OrderBy{Expression: gorm.Expr("ts_rank(c.search, to_tsquery('simple', ?)) DESC", tsQuery)}).
 		Limit(o.Candidates)
 	var rows []struct {
 		ai.KnowledgeChunk

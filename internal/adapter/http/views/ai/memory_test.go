@@ -17,6 +17,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
+	"zhongkuisec.com/zhongkui/internal/pkg/textsearch"
 )
 
 // newMemoryTestRouter 创建长期记忆视图测试路由引擎，注入 i18n、日志、核心库、租户、当前用户
@@ -52,7 +53,8 @@ func seedMemorySession(t *testing.T, db *database.DB, tenant string, userUnionID
 }
 
 // seedMemory 以原始 SQL 插入一条长期记忆并返回其 ID：正文留空（AES-GCM 最小密文长度以下按空处理），
-// search 列按「标题 + 正文」构造 tsvector，与生产写入语义一致。
+// search 列取入参 text（调用方按「标题 + 正文」交付检索文本），先经 textsearch.IndexText 词元化
+// （CJK 相邻二元组、拉丁词元小写、单空格连接）再构造 tsvector，与生产写入语义一致。
 func seedMemory(t *testing.T, db *database.DB, tenant string, userUnionID serializer.HexUUID, sessionID uint, title, text string) uint {
 	t.Helper()
 	var id uint
@@ -63,7 +65,7 @@ func seedMemory(t *testing.T, db *database.DB, tenant string, userUnionID serial
 		         ('[' || repeat('0,', 1535) || '0]')::vector, repeat(md5(random()::text), 2), 'active',
 		         to_tsvector('simple', ?))
 		 RETURNING id`,
-		tenant, userUnionID, sessionID, title, text,
+		tenant, userUnionID, sessionID, title, textsearch.IndexText(text),
 	).Scan(&id).Error; err != nil {
 		t.Fatalf("seed memory %q: %v", title, err)
 	}

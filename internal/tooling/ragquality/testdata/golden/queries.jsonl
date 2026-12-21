@@ -7,3 +7,29 @@
 {"id": "docx-limit-zh", "query": "高等级事件的升级时限是多少", "docID": "manual.docx.md", "anchors": ["升级时限为十五分钟"], "noise": []}
 {"id": "txt-filter-zh", "query": "抓包过滤表达式为什么要写在引号里", "docID": "notes.txt", "anchors": ["过滤表达式需要写在引号内"], "noise": ["\u200b", "\u0000", "\u0007"]}
 {"id": "txt-zwsp-en", "query": "does the network adapter drop zero width characters", "docID": "notes.txt", "anchors": ["network adapter"], "noise": ["\u00a0"]}
+{"id": "cli-capture-row-zh", "query": "启动采集进程用哪条命令", "docID": "cli-reference.md", "anchors": ["| zki capture start | 启动采集进程 |"], "noise": []}
+{"id": "cli-ring-size-zh", "query": "环形缓冲描述符数量用哪个配置键", "docID": "cli-reference.md", "anchors": ["capture.ringSize", "环形缓冲描述符数量"], "noise": []}
+{"id": "cli-exit2-zh", "query": "配置加载失败时进程的退出码是多少", "docID": "cli-reference.md", "anchors": ["配置加载失败时进程以退出码 2 结束"], "noise": []}
+{"id": "cli-exit3-zh", "query": "容器里采集网口权限不足会报哪个退出码", "docID": "cli-reference.md", "anchors": ["退出码 3 最常见的原因是容器内缺少 CAP_NET_RAW 能力"], "noise": []}
+{"id": "cli-priority-zh", "query": "命令行参数和配置文件冲突时以哪个为准", "docID": "cli-reference.md", "anchors": ["加载优先级从高到低依次为：命令行参数、环境变量、配置文件、出厂默认值"], "noise": []}
+{"id": "cli-env-name-en", "query": "how is a dot separated config key mapped to an environment variable", "docID": "cli-reference.md", "anchors": ["环境变量把点号替换为下划线并统一大写"], "noise": []}
+{"id": "cli-grace-zh", "query": "停止采集前等待在途报文落盘的秒数怎么设置", "docID": "cli-reference.md", "anchors": ["zki capture stop --grace 5"], "noise": []}
+{"id": "cli-workers-limit-zh", "query": "单个采集网口的处理线程数为什么不要超过四个", "docID": "cli-reference.md", "anchors": ["capture.workers 不建议超过 4"], "noise": []}
+{"id": "cli-pcapdir-zh", "query": "pcap 落盘目录的默认路径是哪个", "docID": "cli-reference.md", "anchors": ["/var/lib/zki/capture"], "noise": []}
+{"id": "cli-exit5-en", "query": "what does exit code 5 mean", "docID": "cli-reference.md", "anchors": ["| 5 | 端口被占用 |"], "noise": []}
+{"id": "q-time-rel-zh", "query": "now-15m 表示多长时间以前", "docID": "query-cookbook.md", "anchors": ["now-15m 表示十五分钟前"], "noise": []}
+{"id": "q-window-max-zh", "query": "查询时间窗口最大可以取多久", "docID": "query-cookbook.md", "anchors": ["窗口上限为三十天"], "noise": []}
+{"id": "q-tag-prefix-zh", "query": "标签字段在查询里怎么写前缀", "docID": "query-cookbook.md", "anchors": ["tag.risk_level 与 tag.asset_group"], "noise": []}
+{"id": "q-duration-field-zh", "query": "会话持续毫秒数对应哪个字段", "docID": "query-cookbook.md", "anchors": ["| duration_ms | 整数 | 会话持续毫秒数 |"], "noise": []}
+{"id": "q-agg-port-zh", "query": "如何统计每个目的端口的会话数", "docID": "query-cookbook.md", "anchors": ["select dst_port, count() as sessions"], "noise": []}
+{"id": "q-order-rule-zh", "query": "聚合查询的排序字段有什么限制", "docID": "query-cookbook.md", "anchors": ["排序字段必须是聚合结果或分组字段"], "noise": []}
+{"id": "q-highcard-zh", "query": "同时按源地址和目的端口分组有什么问题", "docID": "query-cookbook.md", "anchors": ["按 src_ip 与 dst_port 同时分组"], "noise": []}
+{"id": "q-sampling-zh", "query": "开启按包数采样后统计字段还要手工乘以采样率吗", "docID": "query-cookbook.md", "anchors": ["开启按包数采样后，统计字段已经按采样率放大"], "noise": []}
+{"id": "q-tag-derive-zh", "query": "标签是怎么派生出来的", "docID": "query-cookbook.md", "anchors": ["标签由标签引擎按规则派生"], "noise": []}
+{"id": "err-cert-chain-zh", "query": "上报证书链不完整对应哪个错误码", "docID": "error-codes.txt", "anchors": ["E1042 上报证书链不完整"], "noise": []}
+{"id": "err-cert-fix-zh", "query": "证书链不完整应该怎么修复", "docID": "error-codes.txt", "anchors": ["把中级证书追加到客户端证书文件末尾"], "noise": []}
+{"id": "err-scan-zh", "query": "查询扫描超限该怎么处理", "docID": "error-codes.txt", "anchors": ["E3007 查询扫描超限"], "noise": []}
+{"id": "err-window-legal-zh", "query": "会话聚合窗口的合法范围是多少", "docID": "error-codes.txt", "anchors": ["窗口必须在 10 秒到 600 秒之间"], "noise": []}
+{"id": "err-cache-zh", "query": "事件缓存最多能保留多少条", "docID": "error-codes.txt", "anchors": ["缓存上限为十万条事件"], "noise": []}
+{"id": "err-expire-zh", "query": "证书过期提前多久告警", "docID": "error-codes.txt", "anchors": ["建议在过期前三十天触发告警"], "noise": []}
+{"id": "err-code-e2044-en", "query": "what does error code E2044 mean", "docID": "error-codes.txt", "anchors": ["E2044 会话聚合窗口非法"], "noise": []}

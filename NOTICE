@@ -8,3 +8,7 @@ go.mod, go.sum, web/package.json and web/pnpm-lock.yaml.
 
 This product includes the Apache License 2.0 text distributed with the project;
 see LICENSE for the full terms.
+
+This product includes a Traditional-to-Simplified Chinese character table
+generated from OpenCC (https://github.com/BYVoid/OpenCC), version ver.1.1.9,
+file data/dictionary/TSCharacters.txt, licensed under the Apache License 2.0.

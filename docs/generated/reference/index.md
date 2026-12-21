@@ -135,6 +135,7 @@
 - [status 参考](internal/pkg/status.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/status`
 - [tag 参考](internal/pkg/tag.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/tag`
 - [test 参考](internal/pkg/test.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/test`
+- [textsearch 参考](internal/pkg/textsearch.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/textsearch`
 - [tls 参考](internal/pkg/tls.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/tls`
 - [translate 参考](internal/pkg/translate.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/translate`
 - [utils 参考](internal/pkg/utils.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/utils`

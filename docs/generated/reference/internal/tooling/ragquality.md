@@ -32,7 +32,7 @@ const (
 ```
 
 <a name="EvaluableQueryCount"></a>
-## func [EvaluableQueryCount](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L197>)
+## func [EvaluableQueryCount](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L196>)
 
 ```go
 func EvaluableQueryCount(ds Dataset) int
@@ -41,7 +41,7 @@ func EvaluableQueryCount(ds Dataset) int
 EvaluableQueryCount 返回数据集里声明了相关性的查询数：内置形态要求声明 anchors，BEIR 形态要求 声明 qrels 命中文档。Evaluate 的 QueryCount 必须与该值一致，否则说明有可评估查询被静默剔除。
 
 <a name="Chunk"></a>
-## type [Chunk](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L81-L92>)
+## type [Chunk](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L80-L91>)
 
 Chunk 是一个分块及其检索评估与长度统计所需的信息。
 
@@ -113,7 +113,7 @@ type Document struct {
 ```
 
 <a name="Metrics"></a>
-## type [Metrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L95-L121>)
+## type [Metrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L94-L120>)
 
 Metrics 是单个模式的汇总指标。
 
@@ -148,7 +148,7 @@ type Metrics struct {
 ```
 
 <a name="Mode"></a>
-## type [Mode](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L64>)
+## type [Mode](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L63>)
 
 Mode 是确定性切片模式的取值类型，字符串取值与 chunking.mode 一致。
 
@@ -168,7 +168,7 @@ const (
 ```
 
 <a name="Modes"></a>
-### func [Modes](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L76>)
+### func [Modes](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L75>)
 
 ```go
 func Modes() []Mode
@@ -177,7 +177,7 @@ func Modes() []Mode
 Modes 返回参与回归的确定性切片模式，声明顺序即报告与基线文件的顺序；semantic 模式依赖模型 输出，不属于确定性门禁。
 
 <a name="ModeReport"></a>
-## type [ModeReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L142-L155>)
+## type [ModeReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L141-L154>)
 
 ModeReport 是单个模式的回归结果：汇总指标、逐查询结果与失败明细。
 
@@ -199,7 +199,7 @@ type ModeReport struct {
 ```
 
 <a name="Evaluate"></a>
-### func [Evaluate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L160>)
+### func [Evaluate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L159>)
 
 ```go
 func Evaluate(ds Dataset, mode Mode, topK int) (ModeReport, error)
@@ -228,7 +228,7 @@ type Query struct {
 ```
 
 <a name="QueryResult"></a>
-## type [QueryResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L124-L139>)
+## type [QueryResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/ragquality/metrics.go#L123-L138>)
 
 QueryResult 是单条查询在某个模式下的检索结果。
 

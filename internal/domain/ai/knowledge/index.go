@@ -25,6 +25,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
+	"zhongkuisec.com/zhongkui/internal/pkg/textsearch"
 )
 
 // Knowledge 是知识库索引的入口：负责文档清洗、切块、向量化落库（knowledge_chunks）与
@@ -61,8 +62,10 @@ func NewKnowledge(db *database.DB, embed llmaccess.Embedder, chats llmaccess.Cha
 }
 
 // IndexDocument 对文档执行切片与向量化，并在单事务内删除该文档旧分块后插入新分块，
-// 最后更新 doc.ChunkCount 与 doc.Hash。分块正文的全文检索表示经
-// to_tsvector('simple', ...) SQL 表达式写入 search 列。
+// 最后更新 doc.ChunkCount 与 doc.Hash。分块索引文本的两种用途分别取值：文本向量化用
+// 「标题路径 + 正文」原文，search 列则用该原文经 textsearch.IndexText 词元化后的词元串，
+// 再经 to_tsvector('simple', ...) SQL 表达式写入。中文没有空格分词，必须词元化才能被
+// simple 配置切出可检索的 lexeme，直接写入原文会整段成为单个超长 lexeme 而恒不命中。
 func (k *Knowledge) IndexDocument(ctx context.Context, doc *ai.KnowledgeDocument) error {
 	_, err := k.indexDocument(ctx, doc)
 	return errors.WithStack(err)
@@ -80,11 +83,15 @@ func (k *Knowledge) indexDocument(ctx context.Context, doc *ai.KnowledgeDocument
 	if err != nil {
 		return contract.EmbedUsage{}, errors.WithStack(err)
 	}
-	// 每块索引文本 = 标题路径 + 正文，向量化与全文检索共用该文本
+	// 每块索引原文 = 标题路径 + 正文，只用于文本向量化；同一原文另经 textsearch.IndexText
+	// 词元化为 searchTexts 供 search 列使用，两者不再共用同一变量：词元串会污染向量语义，
+	// 而原文直接写入 tsvector 时中文无法被 simple 配置切分。
 	texts := make([]string, len(chunks))
+	searchTexts := make([]string, len(chunks))
 	for i, c := range chunks {
 		path, _ := c.MetaData["headingPath"].(string)
 		texts[i] = strings.TrimSpace(path + "\n" + c.Content)
+		searchTexts[i] = textsearch.IndexText(texts[i])
 	}
 	vectors := make([][]float64, len(chunks))
 	var usage contract.EmbedUsage
@@ -117,10 +124,10 @@ func (k *Knowledge) indexDocument(ctx context.Context, doc *ai.KnowledgeDocument
 			if err := tx.Create(chunk).Error; err != nil {
 				return errors.WithStack(err)
 			}
-			// search 列为 tsvector，须经 SQL 表达式写入
+			// search 列为 tsvector，入参必须是 textsearch 词元化后的词元串（原文无法被 simple 配置切分）
 			if err := tx.Model(&ai.KnowledgeChunk{}).
 				Where("id = ?", chunk.ID).
-				Updates(map[string]any{"search": gorm.Expr("to_tsvector('simple', ?)", texts[i])}).Error; err != nil {
+				Updates(map[string]any{"search": gorm.Expr("to_tsvector('simple', ?)", searchTexts[i])}).Error; err != nil {
 				return errors.WithStack(err)
 			}
 		}

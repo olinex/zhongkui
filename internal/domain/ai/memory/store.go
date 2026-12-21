@@ -25,6 +25,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
+	"zhongkuisec.com/zhongkui/internal/pkg/textsearch"
 )
 
 // approxBytesPerToken 估算压缩后占用时用于「字节 → token」折算的经验比：中英文混合的提示词大致
@@ -231,7 +232,9 @@ func (w memoryStoreWriter) WriteMemory(ctx context.Context, in tools.MemoryWrite
 	return mem.ID, nil
 }
 
-// MemorySearchText 计算记忆的全文检索文本：标题 + 正文（与知识库同一约定）。
+// MemorySearchText 计算记忆的检索文本：标题 + 正文（与知识库同一约定）。该文本是向量化输入
+// 的原文（Retrieve、ReindexEmbeddings 直接送入 embedder），写入 search 全文检索列前另经
+// textsearch 词元化，故本函数不做分词处理。
 func MemorySearchText(title, content string) string {
 	return strings.TrimSpace(title + "\n" + content)
 }
@@ -337,18 +340,24 @@ func (s *Store) vectorSearch(ctx context.Context, tenantName string, agentKind m
 }
 
 // keywordSearch 执行关键词路检索：在「租户 + Agent 类型 + 会话」范围内以
-// search @@ plainto_tsquery 过滤，按 ts_rank 降序取前 limit 条。
+// search @@ to_tsquery 过滤，按 ts_rank 降序取前 limit 条。查询串由 textsearch.QueryText
+// 词元化生成（与知识库同一口径：拉丁词元 AND、CJK 相邻二元组 OR），因 PostgreSQL 的 simple
+// 配置不识别 CJK 词边界；查询无任何词元时直接返回空结果（to_tsquery 不接受空串）。
 func (s *Store) keywordSearch(ctx context.Context, tenantName string, agentKind models.AgentKind, sessionID uint, userUnionID serializer.HexUUID, query string, limit int) ([]*retrieval.RetrievalResult, map[string]models.MemoryKind, error) {
 	if limit <= 0 {
 		return nil, nil, nil
 	}
+	tsQuery, ok := textsearch.QueryText(query)
+	if !ok {
+		return nil, nil, nil
+	}
 	var rows []memorySearchRow
 	if err := s.db.WithContext(ctx).Table("agent_memories").
-		Select("id, kind, title, content, ts_rank(search, plainto_tsquery('simple', ?)) AS score", query).
+		Select("id, kind, title, content, ts_rank(search, to_tsquery('simple', ?)) AS score", tsQuery).
 		Where("tenant_name = ? AND user_union_id = ? AND agent_kind = ? AND session_id = ? AND status = ? AND deleted_at IS NULL",
 			tenantName, userUnionID, agentKind, sessionID, models.MemoryStatusActive).
-		Where("search @@ plainto_tsquery('simple', ?)", query).
-		Order(clause.OrderBy{Expression: gorm.Expr("ts_rank(search, plainto_tsquery('simple', ?)) DESC", query)}).
+		Where("search @@ to_tsquery('simple', ?)", tsQuery).
+		Order(clause.OrderBy{Expression: gorm.Expr("ts_rank(search, to_tsquery('simple', ?)) DESC", tsQuery)}).
 		Limit(limit).Scan(&rows).Error; err != nil {
 		return nil, nil, errors.WithStack(err)
 	}
@@ -508,10 +517,12 @@ func (s *Store) refreshMemory(tx *gorm.DB, id uint, userUnionID serializer.HexUU
 }
 
 // writeMemorySearch 经 to_tsvector('simple', ...) SQL 表达式写入 search 列（tsvector 列不能经
-// 模型直接赋值）。
+// 模型直接赋值）：入参检索文本先经 textsearch.IndexText 切成词元串，与知识库同一词元化口径。
+// PostgreSQL 的 simple 配置不识别 CJK 词边界，不词元化时整句中文会成为单个 lexeme 而检索不命中。
 func (s *Store) writeMemorySearch(tx *gorm.DB, id uint, searchText string) error {
+	indexText := textsearch.IndexText(searchText)
 	if err := tx.Model(&ai.AgentMemory{}).Where("id = ?", id).
-		Update("search", gorm.Expr("to_tsvector('simple', ?)", searchText)).Error; err != nil {
+		Update("search", gorm.Expr("to_tsvector('simple', ?)", indexText)).Error; err != nil {
 		return errors.WithStack(err)
 	}
 	return nil

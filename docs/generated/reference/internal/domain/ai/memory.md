@@ -87,13 +87,13 @@ func EstimatedTokensByBytes(before int, evicted []*ai.AgentMessage, summary stri
 EstimatedTokensByBytes 在没有可用的摘要模型用量时按字节折算压缩后占用：压缩前占用加上「新摘要 − 被折叠内容」的字节差（按 approxBytesPerToken 折算成 token）。被折叠内容的字节数取 buildMessageTranscript 的产物长度——即摘要提示词中真正呈现的那份文本（单条按 perMessageByteLimit 截断），与实际入参口径一致。新摘要替换的是「旧摘要 \+ 被折叠内容」，此处只减被折叠内容，故该估值 偏保守（偏高）。压缩前占用为 0（无基线）或折算结果不构成缩减（≤0 或 ≥压缩前占用）时返回 0， 不给出无意义的估值。
 
 <a name="MemorySearchText"></a>
-## func [MemorySearchText](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L235>)
+## func [MemorySearchText](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L238>)
 
 ```go
 func MemorySearchText(title, content string) string
 ```
 
-MemorySearchText 计算记忆的全文检索文本：标题 \+ 正文（与知识库同一约定）。
+MemorySearchText 计算记忆的检索文本：标题 \+ 正文（与知识库同一约定）。该文本是向量化输入 的原文（Retrieve、ReindexEmbeddings 直接送入 embedder），写入 search 全文检索列前另经 textsearch 词元化，故本函数不做分词处理。
 
 <a name="NewWriter"></a>
 ## func [NewWriter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/service.go#L107>)
@@ -105,7 +105,7 @@ func NewWriter(store *Store) tools.MemoryWriter
 NewWriter 构造长期记忆写入器（供 memory\_write 工具使用）。
 
 <a name="NormalizeMemoryContent"></a>
-## func [NormalizeMemoryContent](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L241>)
+## func [NormalizeMemoryContent](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L244>)
 
 ```go
 func NormalizeMemoryContent(content string) string
@@ -292,7 +292,7 @@ type Sessions interface {
 ```
 
 <a name="Store"></a>
-## type [Store](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L47-L55>)
+## type [Store](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L48-L56>)
 
 Store 是长期记忆的存储与检索入口：持有一个 gorm DB、向量化客户端、行为参数解析器与 日志记录器，负责记忆的 CRUD、向量/全文混合检索与去重落库。
 
@@ -303,7 +303,7 @@ type Store struct {
 ```
 
 <a name="NewStore"></a>
-### func [NewStore](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L59>)
+### func [NewStore](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L60>)
 
 ```go
 func NewStore(db *database.DB, embed llmaccess.Embedder, params *config.Params, logger *logging.Logger) (*Store, error)
@@ -312,7 +312,7 @@ func NewStore(db *database.DB, embed llmaccess.Embedder, params *config.Params, 
 NewStore 构造 Store；db/embed/params 任一为空时返回英文错误，logger 允许为 nil （内部判空后再用）。
 
 <a name="Store.Delete"></a>
-### func \(\*Store\) [Delete](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L175>)
+### func \(\*Store\) [Delete](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L176>)
 
 ```go
 func (s *Store) Delete(ctx context.Context, tenantName string, userUnionID serializer.HexUUID, ids []uint) error
@@ -321,7 +321,7 @@ func (s *Store) Delete(ctx context.Context, tenantName string, userUnionID seria
 Delete 软删除指定租户下、属于该用户的若干记忆；ids 为空直接返回 nil。
 
 <a name="Store.Get"></a>
-### func \(\*Store\) [Get](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L157>)
+### func \(\*Store\) [Get](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L158>)
 
 ```go
 func (s *Store) Get(ctx context.Context, tenantName string, userUnionID serializer.HexUUID, id uint) (*ai.AgentMemory, error)
@@ -330,7 +330,7 @@ func (s *Store) Get(ctx context.Context, tenantName string, userUnionID serializ
 Get 读取指定租户下、属于该用户的一条记忆；不存在时返回 ErrMemoryNotFound。
 
 <a name="Store.ReindexEmbeddings"></a>
-### func \(\*Store\) [ReindexEmbeddings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L86>)
+### func \(\*Store\) [ReindexEmbeddings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L87>)
 
 ```go
 func (s *Store) ReindexEmbeddings(ctx context.Context, tenantName string, report contract.SyncReporter) (int, error)
@@ -339,7 +339,7 @@ func (s *Store) ReindexEmbeddings(ctx context.Context, tenantName string, report
 ReindexEmbeddings 以当前 embedding 模型为准，重算租户下全部 active 长期记忆的向量表示： 读取标题与正文（经 crypto 序列化器解密），按 MemorySearchText 约定拼出检索文本并按 memoryReindexBatchSize 分批向量化（经 embedStringsWithUsage 同时取回 token 用量），再逐行更新 embedding 列。记忆正文与标题未变，故不改 content 与 search（全文检索）列，仅让向量与当前模型 对齐。供更换 embedding 模型（维度或语义变化）后使用；返回实际重算条数，中途失败即返回已完成 条数与错误。report 为进度上报入口（为 nil 时不上报）：查询后立即上报一次 Start\(记忆总数\) （空租户亦上报 Start\(0\)），每批成功后上报一次 Step（Action=contract.SyncActionMemory，Title 为空）， 结束（含提前失败）时经 defer 上报一次 Finish。tenantName 为空时返回英文错误。
 
 <a name="Store.Retrieve"></a>
-### func \(\*Store\) [Retrieve](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L250>)
+### func \(\*Store\) [Retrieve](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L253>)
 
 ```go
 func (s *Store) Retrieve(ctx context.Context, tenantName string, agentKind models.AgentKind, sessionID uint, userUnionID serializer.HexUUID, query string) ([]contract.MemoryHit, error)
@@ -348,7 +348,7 @@ func (s *Store) Retrieve(ctx context.Context, tenantName string, agentKind model
 Retrieve 执行长期记忆的混合检索：向量路 \+ 关键词路各取 memory.candidates 条 → RRF 融合 → 按 memory.dedupeThreshold 内容去重 → 取 memory.topK，再受 memory.maxItems 约束；限定 tenant \+ agent\_kind \+ session\_id \+ status='active'，即记忆只在其来源会话内可见。 memory.enabled=false、租户为空、会话为 0 或查询空白时返回 \(nil, nil\) 且不报错。 命中后异步回写使用统计（失败仅告警，不影响返回）。
 
 <a name="Store.SetStatus"></a>
-### func \(\*Store\) [SetStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L192>)
+### func \(\*Store\) [SetStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L193>)
 
 ```go
 func (s *Store) SetStatus(ctx context.Context, tenantName string, userUnionID serializer.HexUUID, id uint, status models.MemoryStatus) error
@@ -357,7 +357,7 @@ func (s *Store) SetStatus(ctx context.Context, tenantName string, userUnionID se
 SetStatus 设置指定租户下、属于该用户的一条记忆的状态；status 不在取值空间内时返回英文错误。
 
 <a name="Store.TouchUsage"></a>
-### func \(\*Store\) [TouchUsage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L141>)
+### func \(\*Store\) [TouchUsage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L142>)
 
 ```go
 func (s *Store) TouchUsage(ctx context.Context, ids []uint) error
@@ -366,7 +366,7 @@ func (s *Store) TouchUsage(ctx context.Context, ids []uint) error
 TouchUsage 递增给定记忆的 use\_count 与 last\_used\_at；ids 为空直接返回 nil。
 
 <a name="Store.Write"></a>
-### func \(\*Store\) [Write](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L367>)
+### func \(\*Store\) [Write](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L376>)
 
 ```go
 func (s *Store) Write(ctx context.Context, in tools.MemoryWriteInput) (*ai.AgentMemory, error)
