@@ -13,19 +13,22 @@ import (
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
 )
 
-// buildAssistantSnapshots 把持久消息与交互重建为历史快照。
+// buildAssistantSnapshots 把持久消息与交互重建为历史快照。running 表示末条提问仍由本进程的
+// 在途回合生成：为 false 时，任何没有助手产出（或助手组没有终局阶段）的提问都视为上一次进程
+// 生命周期里中断的回合，显式补一条失败终态的助手快照。
 func buildAssistantSnapshots[M adk.MessageType](
 	stored []*modelsai.AgentMessage,
 	interactions []contract.Interaction,
 	pendingCalls map[uint][]contract.PendingCall,
 	compressBySeq map[uint64]*CompressState,
+	running bool,
 ) []MessageSnapshot {
 	replayer := newHistoryReplayer[M](stored, interactions, pendingCalls, compressBySeq)
 	for _, row := range stored {
 		replayer.appendRow(row)
 	}
 	replayer.appendOrphanInteractions()
-	return replayer.snapshots()
+	return replayer.snapshots(running)
 }
 
 // historyReplayer 汇总一次历史重建的过程状态：分组序列、当前所在组与交互锚点记账；消息类型参数
@@ -147,6 +150,7 @@ func (r *historyReplayer[M]) appendSystemRow(row *modelsai.AgentMessage, msg M) 
 // 不含工具结果的行另追加思考、正文与工具调用块。
 func (r *historyReplayer[M]) appendAssistantRow(row *modelsai.AgentMessage, msg M) {
 	group := r.current
+	group.persisted = true
 	group.snapshot.ID = row.ID
 	group.snapshot.CreatedAt = formatMessageTime(row.CreatedAt)
 	// 用量取本轮最后一个有计量的助手行（挂起 + 续跑时只保留续跑终态，避免跨运行重复累加，
@@ -273,9 +277,11 @@ func pendingCallSnapshots(calls []contract.PendingCall, anchor uint) []PendingCa
 }
 
 // snapshots 收口每个分组：挂上块、用正文纯文本兜底快照 content、去重挂起调用，按分组顺序输出。
-func (r *historyReplayer[M]) snapshots() []MessageSnapshot {
-	out := make([]MessageSnapshot, 0, len(r.groups))
-	for _, group := range r.groups {
+// 输出前补齐中断回合的显式终态，使刷新 / 重启后界面不依赖新提问才能恢复一致。
+func (r *historyReplayer[M]) snapshots(running bool) []MessageSnapshot {
+	groups := r.markInterrupted(running)
+	out := make([]MessageSnapshot, 0, len(groups))
+	for _, group := range groups {
 		group.snapshot.Blocks = group.blocks
 		if len(group.content) > 0 {
 			group.snapshot.Content = strings.Join(group.content, "\n\n")
@@ -284,6 +290,41 @@ func (r *historyReplayer[M]) snapshots() []MessageSnapshot {
 		out = append(out, group.snapshot)
 	}
 	return out
+}
+
+// markInterrupted 把未收敛的回合标记为失败终态，并在未获回答的提问之后补一条合成的助手快照：
+//   - 助手组没有终局阶段（空串或 running）：上一次进程在落库前中断，按 failed 展示；
+//   - 用户提问之后没有助手组（下一条仍是用户 / 系统行，或已是末条且本进程无在途回合）：
+//     该轮提问从未得到回答，补一条仅承载 failed 阶段的助手快照，由前端展示「上一次回答已中断」；
+//     末条提问仍由本进程在途回合生成时（running=true）不补，避免把正在生成的回合误标为中断。
+//
+// 合成的助手快照不携带消息 ID 与正文，只用于提示渲染；它不会落库，也不进入模型历史。
+func (r *historyReplayer[M]) markInterrupted(running bool) []*assistantHistoryGroup {
+	groups := make([]*assistantHistoryGroup, 0, len(r.groups))
+	for i, group := range r.groups {
+		last := i == len(r.groups)-1
+		if group.snapshot.Role != "user" && group.snapshot.Role != "system" {
+			// 只处理确有持久消息行的分组：仅由兜底交互合成的挂起卡片组不按回合计，否则会把
+			// 「等待审批 / 等待作答」误标成上一次回答已中断。
+			if group.persisted && !(last && running) {
+				if group.snapshot.Phase == "" || group.snapshot.Phase == models.AgentRunPhaseRunning {
+					group.snapshot.Phase = models.AgentRunPhaseFailed
+				}
+			}
+		}
+		groups = append(groups, group)
+		if group.snapshot.Role != "user" {
+			continue
+		}
+		answered := i+1 < len(r.groups) && r.groups[i+1].snapshot.Role == "assistant"
+		if answered || (last && running) {
+			continue
+		}
+		groups = append(groups, &assistantHistoryGroup{
+			snapshot: MessageSnapshot{Role: "assistant", Phase: models.AgentRunPhaseFailed},
+		})
+	}
+	return groups
 }
 
 // addHistoryInteraction 把一条已作答 / 待处理交互追加为块。

@@ -182,6 +182,14 @@ type State struct {
 	UserTurns int
 	// LastErr 是最近一次轮次的错误，最近一次轮次成功时为空。
 	LastErr string
+	// Unconverged 表示最近一轮提问尚未收敛：最近一条持久消息是用户消息，且本进程没有在途回合
+	// （典型为进程重启导致在途回合作废）。界面据此展示「上一次回答已中断」，不必等用户再发一
+	// 条新提问才恢复一致。
+	Unconverged bool
+	// LastAssistantPhase 是最近一条已落库助手消息的生命周期阶段（done/failed/cancelled/
+	// suspended），无助手消息时为空。仅在无在途回合时有意义：刷新 / 重启后的状态由持久化事实
+	// 推导，而不是只依赖内存中的 LastErr。
+	LastAssistantPhase models.AgentRunPhase
 }
 
 // ChatItem 是 TurnLoop 的元素类型。每次查询或审批 / 问卷操作都会作为一个

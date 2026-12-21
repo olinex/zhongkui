@@ -32,6 +32,9 @@ type assistantHistoryGroup struct {
 	content   []string
 	toolIndex map[string]toolBlockLocation
 	nextSteps bool
+	// persisted 表示该组至少并入了一条可解码的持久消息行；仅由兜底交互合成的空组（如无原生载荷
+	// 的挂起锚点）保持为 false，历史重建据此避免把挂起卡片误判为未收敛回合。
+	persisted bool
 }
 
 func newAssistantHistoryGroup() *assistantHistoryGroup {

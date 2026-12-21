@@ -59,7 +59,8 @@ func pendingInteractionKind(c *gin.Context, comps *ai.Components, session *model
 //   - PendingKind：State.Interrupted 为 true 时按 agent_interactions 的 pending 种类给出 answer / approval。
 //   - UserTurns：turns.Manager.State.UserTurns（会话内当前存在的用户提问条数）。
 //   - MaxUserTurns：全局参数 session.maxUserTurns。
-//   - LastAssistantPhase：State.LastErr 非空时视为 failed，否则视为成功（空串）。
+//   - LastAssistantPhase：State.LastErr 非空时视为 failed；否则取持久化的最近助手阶段；最近一轮
+//     提问尚未收敛（State.Unconverged，典型为进程重启）时同样按 failed 呈现。
 //
 // 读库失败一律按「该事实缺省为零值」处理而不中断请求：状态推导是全函数，零值事实仍必落一个合法状态。
 func agentInteractionFacts(c *gin.Context, comps *ai.Components, session *modelsai.AgentSession) sessionstore.InteractionFacts {
@@ -82,8 +83,8 @@ func agentInteractionFacts(c *gin.Context, comps *ai.Components, session *models
 }
 
 // turnStateFacts 把 turns.Manager.State 映射为交互事实：Running → LiveRunning，Interrupted 且给出
-// PendingKind → 等待中，LastErr 非空 → 最近回合失败，其余（含空串）按成功处理。纯函数，便于按状态
-// 口径直接断言。
+// PendingKind → 等待中；LastErr 非空 → 最近回合失败；最近一轮提问未收敛 → 按失败呈现；否则沿用
+// 持久化的最近助手阶段。纯函数，便于按状态口径直接断言。
 func turnStateFacts(state turns.State, maxUserTurns int, pending models.AgentInteractionSubstate) sessionstore.InteractionFacts {
 	facts := sessionstore.InteractionFacts{
 		LiveRunning:  state.Running,
@@ -93,8 +94,15 @@ func turnStateFacts(state turns.State, maxUserTurns int, pending models.AgentInt
 	if state.Interrupted {
 		facts.PendingKind = pending
 	}
-	if state.LastErr != "" {
+	switch {
+	case state.LastErr != "":
 		facts.LastAssistantPhase = models.AgentRunPhaseFailed
+	case state.Unconverged:
+		// 最近一轮提问没有任何助手产出（进程重启导致在途回合作废）：与历史区「上一次回答已中断」
+		// 的提示同源，按失败呈现在暂停子状态上，而不是默认的成功。
+		facts.LastAssistantPhase = models.AgentRunPhaseFailed
+	default:
+		facts.LastAssistantPhase = state.LastAssistantPhase
 	}
 	return facts
 }

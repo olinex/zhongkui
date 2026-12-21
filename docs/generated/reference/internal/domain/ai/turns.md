@@ -315,7 +315,7 @@ type ChatInput struct {
 ```
 
 <a name="ChatItem"></a>
-## type [ChatItem](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L192-L222>)
+## type [ChatItem](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L200-L230>)
 
 ChatItem 是 TurnLoop 的元素类型。每次查询或审批 / 问卷操作都会作为一个 ChatItem 推入；循环每轮消费一个查询（恢复时消费一个操作）。
 
@@ -762,7 +762,7 @@ func New(ctx context.Context, deps Deps) (*Manager, error)
 New 构建会话轮次管理器。
 
 <a name="Manager.Abort"></a>
-### func \(\*Manager\) [Abort](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L304>)
+### func \(\*Manager\) [Abort](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L333>)
 
 ```go
 func (m *Manager) Abort(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, tenantName string) error
@@ -771,7 +771,7 @@ func (m *Manager) Abort(ctx context.Context, sessionID uint, userUnionID seriali
 Abort 立即停止活跃循环，并用一张 cancelled 卡片关闭 轮次流。
 
 <a name="Manager.Action"></a>
-### func \(\*Manager\) [Action](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L412>)
+### func \(\*Manager\) [Action](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L441>)
 
 ```go
 func (m *Manager) Action(ctx context.Context, in ActionInput) (*Stream, error)
@@ -780,7 +780,7 @@ func (m *Manager) Action(ctx context.Context, in ActionInput) (*Stream, error)
 Action 通过审批/问卷操作恢复一个挂起的运行。
 
 <a name="Manager.Chat"></a>
-### func \(\*Manager\) [Chat](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L635>)
+### func \(\*Manager\) [Chat](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L664>)
 
 ```go
 func (m *Manager) Chat(ctx context.Context, in ChatInput) (*Stream, error)
@@ -789,7 +789,7 @@ func (m *Manager) Chat(ctx context.Context, in ChatInput) (*Stream, error)
 Chat 启动一个轮次，当会话循环繁忙时抢占当前轮次。
 
 <a name="Manager.Events"></a>
-### func \(\*Manager\) [Events](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L121>)
+### func \(\*Manager\) [Events](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L135>)
 
 ```go
 func (m *Manager) Events(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, tenantName string, after int) (*Stream, error)
@@ -798,7 +798,7 @@ func (m *Manager) Events(ctx context.Context, sessionID uint, userUnionID serial
 Events 返回给定索引之后的当前轮次缓冲区重放内容以及一个 实时订阅。无在途回合时返回 nil，由视图层返回 204。
 
 <a name="Manager.RenderAssistant"></a>
-### func \(\*Manager\) [RenderAssistant](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L1153>)
+### func \(\*Manager\) [RenderAssistant](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L1182>)
 
 ```go
 func (m *Manager) RenderAssistant(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, tenantName string) (*Stream, error)
@@ -807,7 +807,7 @@ func (m *Manager) RenderAssistant(ctx context.Context, sessionID uint, userUnion
 RenderAssistant 返回会话的历史快照流（含终态块与元信息）。
 
 <a name="Manager.ReopenInteraction"></a>
-### func \(\*Manager\) [ReopenInteraction](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L829>)
+### func \(\*Manager\) [ReopenInteraction](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L858>)
 
 ```go
 func (m *Manager) ReopenInteraction(ctx context.Context, in ReopenInteractionInput) error
@@ -816,7 +816,7 @@ func (m *Manager) ReopenInteraction(ctx context.Context, in ReopenInteractionInp
 ReopenInteraction 回退到一条已作答 / 已决策的交互（审批或问卷）：删除该交互锚点之后的全部消息与 更晚交互，把该交互重置为待处理，并以挂起时的图现场重建挂起现场，使会话重新落「等待审批 / 等待 作答」——用户可重新选择，而无需重跑整轮回答。会话运行中（有在途回合）时由调用方守卫拒绝；目标 交互仍待处理时幂等。
 
 <a name="Manager.Shutdown"></a>
-### func \(\*Manager\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L195>)
+### func \(\*Manager\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L224>)
 
 ```go
 func (m *Manager) Shutdown(ctx context.Context)
@@ -825,7 +825,7 @@ func (m *Manager) Shutdown(ctx context.Context)
 Shutdown 停止全部会话循环并释放管理器。
 
 <a name="Manager.State"></a>
-### func \(\*Manager\) [State](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L155>)
+### func \(\*Manager\) [State](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L169>)
 
 ```go
 func (m *Manager) State(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, tenantName string) (State, error)
@@ -834,7 +834,7 @@ func (m *Manager) State(ctx context.Context, sessionID uint, userUnionID seriali
 State 返回会话推导出的生命周期状态。
 
 <a name="Manager.StopSession"></a>
-### func \(\*Manager\) [StopSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L374>)
+### func \(\*Manager\) [StopSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L403>)
 
 ```go
 func (m *Manager) StopSession(ctx context.Context, sessionID uint) error
@@ -1085,7 +1085,7 @@ type SnapshotMessagePayload struct {
 ```
 
 <a name="State"></a>
-## type [State](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L172-L185>)
+## type [State](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L172-L193>)
 
 State 是会话对外可见的生命周期快照。
 
@@ -1103,6 +1103,14 @@ type State struct {
     UserTurns int
     // LastErr 是最近一次轮次的错误，最近一次轮次成功时为空。
     LastErr string
+    // Unconverged 表示最近一轮提问尚未收敛：最近一条持久消息是用户消息，且本进程没有在途回合
+    // （典型为进程重启导致在途回合作废）。界面据此展示「上一次回答已中断」，不必等用户再发一
+    // 条新提问才恢复一致。
+    Unconverged bool
+    // LastAssistantPhase 是最近一条已落库助手消息的生命周期阶段（done/failed/cancelled/
+    // suspended），无助手消息时为空。仅在无在途回合时有意义：刷新 / 重启后的状态由持久化事实
+    // 推导，而不是只依赖内存中的 LastErr。
+    LastAssistantPhase models.AgentRunPhase
 }
 ```
 
@@ -1242,7 +1250,7 @@ type ToolCallsBlockPayload struct {
 ```
 
 <a name="TurnAction"></a>
-## type [TurnAction](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L225-L230>)
+## type [TurnAction](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L233-L238>)
 
 TurnAction 是审批 / 问卷操作请求经映射后的 gob 安全形式。
 

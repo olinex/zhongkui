@@ -75,7 +75,10 @@ func renderAssistantFor[M adk.MessageType](m *Manager, ctx context.Context, sess
 		}
 	}
 
-	snapshots := buildAssistantSnapshots[M](stored, interactions, pendingCalls, compressBySeq)
+	// 本进程仍持有的在途轮次流：有它才说明末条提问正在生成，历史区不能把该回合补成「已中断」；
+	// 快照之后也要追加这份缓冲，使刷新与实时终态一致（快照事件不携带 id，不推进客户端游标）。
+	live := m.liveStream(sess.ID)
+	snapshots := buildAssistantSnapshots[M](stored, interactions, pendingCalls, compressBySeq, live != nil)
 
 	emitter := NewSnapshotEmitter(sess.ID)
 	items := make([]*Event, 0, len(snapshots)+3)
@@ -88,14 +91,10 @@ func renderAssistantFor[M adk.MessageType](m *Manager, ctx context.Context, sess
 	end := emitter.SnapshotEnd()
 	items = append(items, &end)
 
-	// 在途轮次的缓冲事件追加在快照之后：刷新跟实时终态一致，客户端随后可用 /events?after=
-	// 继续续播（快照事件不携带 id，不推进客户端游标）。
-	if state := m.peekState(sess.ID); state != nil {
-		if current := state.currentStream(); current != nil && !current.Closed() {
-			for _, item := range current.Items(-1) {
-				if item != nil {
-					items = append(items, item)
-				}
+	if live != nil {
+		for _, item := range live.Items(-1) {
+			if item != nil {
+				items = append(items, item)
 			}
 		}
 	}

@@ -727,6 +727,40 @@ func (s *Store) ListMessagesBefore(ctx context.Context, sessionID uint, tenantNa
 	return messages, nil
 }
 
+// ConversationTail 返回会话尾部的收敛事实：最后一条消息的角色与最近一条助手消息的生命周期
+// 阶段（限定租户与属主用户）。「最后一条消息是用户消息」表示最近一轮提问没有任何助手产出
+// （进程重启、回合在落库前中断），状态推导据此给出「上一次回答已中断」而不是默认的成功；
+// 「最近一条助手消息的阶段」使刷新 / 重启后的状态与持久化事实同源，不再只依赖仅存在于内存的
+// 末次错误。会话没有任何消息时返回 contract.ErrMessageNotFound；只有用户消息（尚无助手行）时
+// 阶段为空串。
+func (s *Store) ConversationTail(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID) (models.MessageRole, models.AgentRunPhase, error) {
+	var tail ai.AgentMessage
+	err := s.db.WithContext(ctx).
+		Select("role").
+		Where("session_id = ? AND tenant_name = ? AND user_union_id = ?", sessionID, tenantName, userUnionID).
+		Order("seq DESC").
+		First(&tail).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", "", contract.ErrMessageNotFound
+	}
+	if err != nil {
+		return "", "", errors.WithStack(err)
+	}
+	var assistant ai.AgentMessage
+	err = s.db.WithContext(ctx).
+		Select("phase").
+		Where("session_id = ? AND tenant_name = ? AND user_union_id = ? AND role = ?", sessionID, tenantName, userUnionID, models.MessageRoleAssistant).
+		Order("seq DESC").
+		First(&assistant).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return tail.Role, "", nil
+	}
+	if err != nil {
+		return "", "", errors.WithStack(err)
+	}
+	return tail.Role, assistant.Phase, nil
+}
+
 // LatestAssistantMessage 返回会话最近一条助手消息（含草稿/引用载荷），并限定租户与属主用户；
 // 不存在时返回 contract.ErrMessageNotFound。
 func (s *Store) LatestAssistantMessage(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID) (*ai.AgentMessage, error) {

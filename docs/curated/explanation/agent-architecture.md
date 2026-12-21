@@ -497,6 +497,7 @@ sequenceDiagram
 - 消息与交互在回合收敛 / 挂起时统一持久化：用户消息在 `GenInput` 写入，助手消息与交互在 `OnAgentEvents` 写入。
 - 挂起时同时写 `agent_sessions.pending_interrupt_id`、`agent_runs` 与 `agent_checkpoints`，三者共同构成可恢复现场。
 - 如果中途失败/取消：先把已产出的助手消息终态化为 `failed` / `cancelled`，再下发 `turn.completed` / `turn.error`；刷新后仍能看到中断前的半截内容。
+- 进程异常退出时没有机会终态化：下一次 `/render` 会把「末条仍是用户提问」或「助手行没有终局阶段」的回合按 `failed` 补齐为一条中断快照，会话状态也据持久事实推导为失败，不需要用户先发一条新提问才恢复一致。
 - 写库用的上下文刻意「剥离了取消和超时」（`context.WithoutCancel`），否则一旦中断，最需要保存的时候反而写不进去。
 
 ---

@@ -27,6 +27,7 @@
   - [func \(s \*Store\) ContextTokens\(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID\) \(int, error\)](<#Store.ContextTokens>)
   - [func \(s \*Store\) ContextUsage\(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID\) \(int, error\)](<#Store.ContextUsage>)
   - [func \(s \*Store\) ContextUsageBySession\(ctx context.Context, tenantName string, userUnionID serializer.HexUUID, sessionIDs \[\]uint\) \(map\[uint\]int, error\)](<#Store.ContextUsageBySession>)
+  - [func \(s \*Store\) ConversationTail\(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID\) \(models.MessageRole, models.AgentRunPhase, error\)](<#Store.ConversationTail>)
   - [func \(s \*Store\) CountUserTurns\(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID\) \(int, error\)](<#Store.CountUserTurns>)
   - [func \(s \*Store\) CreateSession\(ctx context.Context, tenantName, title string, slot models.Slot, agentKind models.AgentKind, userUnionID serializer.HexUUID\) \(\*ai.AgentSession, error\)](<#Store.CreateSession>)
   - [func \(s \*Store\) CreateSessionWithOrigin\(ctx context.Context, tenantName, title string, slot models.Slot, agentKind models.AgentKind, origin models.SessionOrigin, userUnionID serializer.HexUUID\) \(\*ai.AgentSession, error\)](<#Store.CreateSessionWithOrigin>)
@@ -222,7 +223,7 @@ func NewStore(db *database.DB) (*Store, error)
 NewStore 构造 Store；db 为空时返回英文错误。
 
 <a name="Store.AbortPendingRun"></a>
-### func \(\*Store\) [AbortPendingRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L974>)
+### func \(\*Store\) [AbortPendingRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L1008>)
 
 ```go
 func (s *Store) AbortPendingRun(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID) error
@@ -249,7 +250,7 @@ func (s *Store) AppendMessage(ctx context.Context, msg *ai.AgentMessage) (*ai.Ag
 AppendMessage 在单事务内追加一条消息到会话：先以会话行的 message\_seq 计数列原子分配一个 seq （并发追加以该计数列为锁点全局串行，不重复），赋给 msg.Seq 后再落库。msg 为空时返回英文错误； 会话不存在或不属于消息携带的租户 / 属主用户时返回 contract.ErrSessionNotFound。
 
 <a name="Store.AppendNativeMessage"></a>
-### func \(\*Store\) [AppendNativeMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L753>)
+### func \(\*Store\) [AppendNativeMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L787>)
 
 ```go
 func (s *Store) AppendNativeMessage(ctx context.Context, msg *ai.AgentMessage) (*ai.AgentMessage, error)
@@ -276,7 +277,7 @@ func (s *Store) BranchSessionFromUserMessage(ctx context.Context, sessionID uint
 BranchSessionFromUserMessage 以第 userMessageIndex 条（从 1 起，仅按用户消息计数、按 seq 升序 定位）用户消息所在轮次为结尾，把该会话从最早一条消息起、直到「下一条用户消息之前」的全部消息 复制为一个新会话，供前端「分支」使用（新会话可独立演进，源会话不受影响）。目标用户消息不存在 （序号越界）时返回 contract.ErrMessageNotFound；源会话不属于给定属主用户时返回 contract.ErrSessionNotFound。 单事务执行，避免复制中途留下半截会话。新会话归属同一租户与属主，标题为空时沿用源会话标题， 档位 / Agent 类型 / 审核阀门与源会话一致，状态 active；滚动摘要不复制（消息 seq 会重新编号， 原摘要覆盖范围失去意义）。复制出的消息在新会话内 seq 从 1 连续重新编号（新 session\_id 不同， 不受 UNIQUE\(session\_id,user\_union\_id,seq\) 影响），保留 role/message\_kind/payload/content/draft/citations/ skill\_id/skill\_name/created\_at 等载荷，不复制 id 与源 seq。新会话的 message\_seq 直接置为复制条数（在插入时一次算好， 供后续追加消息从 count\+1 继续分配 seq）。
 
 <a name="Store.ClaimAgentRun"></a>
-### func \(\*Store\) [ClaimAgentRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L893>)
+### func \(\*Store\) [ClaimAgentRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L927>)
 
 ```go
 func (s *Store) ClaimAgentRun(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID) (*ai.AgentRun, error)
@@ -285,7 +286,7 @@ func (s *Store) ClaimAgentRun(ctx context.Context, sessionID uint, tenantName st
 ClaimAgentRun 认领一次恢复请求对应的运行现场：以（会话 ID、租户、属主用户）为查询条件，优先 取该会话最新的 pending 现场，无 pending 时再取最新一行用于区分「不存在 / 已消费」——回退（reanswer） 会把较早的问卷现场重置为 pending 并把更晚的现场置为已消费，故必须按状态优先而非单纯按 id 取最新， 否则会认领到已消费的现场。归属不符的行在查询阶段即被过滤，表现为「不存在」；随后校验状态，通过后 原子置为 consumed（并发双提交只有一方成功）并返回该现场。挂起现场不设过期：无大模型调用在跑即无 生命周期需要管理，只要会话未删除，任何时间都可恢复。失败类别见包级哨兵 contract.ErrAgentRunNotFound / contract.ErrAgentRunConsumed，供上层映射业务码。
 
 <a name="Store.ContextTokens"></a>
-### func \(\*Store\) [ContextTokens](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L1081>)
+### func \(\*Store\) [ContextTokens](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L1115>)
 
 ```go
 func (s *Store) ContextTokens(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID) (int, error)
@@ -294,7 +295,7 @@ func (s *Store) ContextTokens(ctx context.Context, sessionID uint, tenantName st
 ContextTokens 返回会话的上下文占用度量：最近一条「有用量记录」的助手消息的输入 token 数 （PromptTokens \> 0）。被取消 / 失败 / 挂起而中断落库的助手消息从未收到供应商的用量帧，用量列 为 0——它不构成一次测量，故跳过并回落到更早的末次测量（与前端占用环「取最近一条带用量的助手 消息」的口径一致）；若无任何可用测量（无助手消息，或全部助手消息都未记下用量）返回 0，不视为 错误。注意 0 的含义是「尚无测量」，不是「占用为 0」。
 
 <a name="Store.ContextUsage"></a>
-### func \(\*Store\) [ContextUsage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L1104>)
+### func \(\*Store\) [ContextUsage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L1138>)
 
 ```go
 func (s *Store) ContextUsage(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID) (int, error)
@@ -303,7 +304,7 @@ func (s *Store) ContextUsage(ctx context.Context, sessionID uint, tenantName str
 ContextUsage 返回会话用于展示的上下文占用：取「末次真实测量」与「最近一次带估算的压缩推进」中 更晚发生者的 token 数——压缩本身不产生新的真实测量（见 ContextTokens），若压缩晚于末次测量 （即压缩后尚无生成落定），展示占用取该次压缩的即时估算（检查点 tokens\_after）；此后任一生成落定 （其助手消息行比该压缩更晚落库）即由真实测量接管。与 ContextTokens 的分工：本方法服务展示 （会话列表 / 详情 / 前端的占用指示），ContextTokens 服务压缩前的度量基线——压缩基线必须始终取 真实测量，绝不能用上一次的估算去度量下一次压缩，否则估算偏差会逐次累积。 会话既无测量也无估算时返回 0，含义同 ContextTokens：表示「尚无测量」，不是「占用为 0」。
 
 <a name="Store.ContextUsageBySession"></a>
-### func \(\*Store\) [ContextUsageBySession](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L1117>)
+### func \(\*Store\) [ContextUsageBySession](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L1151>)
 
 ```go
 func (s *Store) ContextUsageBySession(ctx context.Context, tenantName string, userUnionID serializer.HexUUID, sessionIDs []uint) (map[uint]int, error)
@@ -311,8 +312,17 @@ func (s *Store) ContextUsageBySession(ctx context.Context, tenantName string, us
 
 ContextUsageBySession 批量返回每个会话用于展示的上下文占用（口径同 ContextUsage）：分别取每个 会话末次真实测量的助手消息与最近一条带估算的压缩检查点，逐会话取更晚发生者。两侧各以一条分组 查询批量取回（避免逐会话查询的 N\+1），再在 Go 侧按落库时间合并——取舍规则只在此一处实现，单会话 口径即本方法的单元素特例。无可用值的会话不出现在结果中（调用方缺省为 0），sessionIDs 为空时返回 空 map。
 
+<a name="Store.ConversationTail"></a>
+### func \(\*Store\) [ConversationTail](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L736>)
+
+```go
+func (s *Store) ConversationTail(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID) (models.MessageRole, models.AgentRunPhase, error)
+```
+
+ConversationTail 返回会话尾部的收敛事实：最后一条消息的角色与最近一条助手消息的生命周期 阶段（限定租户与属主用户）。「最后一条消息是用户消息」表示最近一轮提问没有任何助手产出 （进程重启、回合在落库前中断），状态推导据此给出「上一次回答已中断」而不是默认的成功； 「最近一条助手消息的阶段」使刷新 / 重启后的状态与持久化事实同源，不再只依赖仅存在于内存的 末次错误。会话没有任何消息时返回 contract.ErrMessageNotFound；只有用户消息（尚无助手行）时 阶段为空串。
+
 <a name="Store.CountUserTurns"></a>
-### func \(\*Store\) [CountUserTurns](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L1212>)
+### func \(\*Store\) [CountUserTurns](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L1246>)
 
 ```go
 func (s *Store) CountUserTurns(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID) (int, error)
@@ -377,7 +387,7 @@ func (s *Store) GetMessage(ctx context.Context, id uint, tenantName string, user
 GetMessage 按消息 ID 查询一条消息（限定租户与属主用户），供运行层取回问卷锚点行上的载荷； 不存在（含归属不符）时返回 contract.ErrMessageNotFound。
 
 <a name="Store.GetPendingInterrupt"></a>
-### func \(\*Store\) [GetPendingInterrupt](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L856>)
+### func \(\*Store\) [GetPendingInterrupt](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L890>)
 
 ```go
 func (s *Store) GetPendingInterrupt(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID) (string, error)
@@ -404,7 +414,7 @@ func (s *Store) HistoryMessages(ctx context.Context, sessionID uint, tenantName 
 HistoryMessages 返回会话最近 maxCount 条消息（限定租户与属主用户，按会话内 seq 升序返回，最新在 后），供注入 LLM 上下文保持对话顺序；maxCount 非正数时返回全部消息。
 
 <a name="Store.LatestAssistantMessage"></a>
-### func \(\*Store\) [LatestAssistantMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L732>)
+### func \(\*Store\) [LatestAssistantMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L766>)
 
 ```go
 func (s *Store) LatestAssistantMessage(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID) (*ai.AgentMessage, error)
@@ -413,7 +423,7 @@ func (s *Store) LatestAssistantMessage(ctx context.Context, sessionID uint, tena
 LatestAssistantMessage 返回会话最近一条助手消息（含草稿/引用载荷），并限定租户与属主用户； 不存在时返回 contract.ErrMessageNotFound。
 
 <a name="Store.LatestRunByAnchor"></a>
-### func \(\*Store\) [LatestRunByAnchor](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L952>)
+### func \(\*Store\) [LatestRunByAnchor](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L986>)
 
 ```go
 func (s *Store) LatestRunByAnchor(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, anchorMessageID uint) (*ai.AgentRun, error)
@@ -422,7 +432,7 @@ func (s *Store) LatestRunByAnchor(ctx context.Context, sessionID uint, userUnion
 LatestRunByAnchor 返回某会话内锚定到指定助手消息的最新运行现场（含已消费），供「重新审批」回退时 沿用原回合使用的档位；现场不存在（含归属不符）时返回 contract.ErrAgentRunNotFound。
 
 <a name="Store.ListCompactionSummaries"></a>
-### func \(\*Store\) [ListCompactionSummaries](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L1058>)
+### func \(\*Store\) [ListCompactionSummaries](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L1092>)
 
 ```go
 func (s *Store) ListCompactionSummaries(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID) (map[uint64]string, error)
@@ -431,7 +441,7 @@ func (s *Store) ListCompactionSummaries(ctx context.Context, sessionID uint, use
 ListCompactionSummaries 返回会话内各压缩检查点的摘要全文（键为 upto\_seq，限定属主用户），供历史 回放中的压缩块在展开时查看已完成内容。摘要为密文列，方法只取 upto\_seq \+ summary，避免 ListCompactions 为消息列表回显而解密全部摘要；无检查点时返回空映射。
 
 <a name="Store.ListCompactions"></a>
-### func \(\*Store\) [ListCompactions](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L1043>)
+### func \(\*Store\) [ListCompactions](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L1077>)
 
 ```go
 func (s *Store) ListCompactions(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID) ([]*ai.AgentSessionCompaction, error)
@@ -485,7 +495,7 @@ func (s *Store) ListMessagesBefore(ctx context.Context, sessionID uint, tenantNa
 ListMessagesBefore 返回会话中 afterSeq 与 beforeSeq 之间的消息（afterSeq \< seq \< beforeSeq，限定命名 空间与属主用户，按会话内 seq 升序），供滚动摘要取出「窗口外且尚未摘要」的消息（窗口最旧消息 seq 作 上界）。
 
 <a name="Store.ListNativeMessages"></a>
-### func \(\*Store\) [ListNativeMessages](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L781>)
+### func \(\*Store\) [ListNativeMessages](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L815>)
 
 ```go
 func (s *Store) ListNativeMessages(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID, maxCount int) ([]*ai.AgentMessage, error)
@@ -521,7 +531,7 @@ func (s *Store) RewindToInteraction(ctx context.Context, sessionID uint, userUni
 RewindToInteraction 把会话回退到某条审批 / 问卷交互的挂起状态：删除该交互锚点消息之后的全部消息 （上次作答后续跑产生的回答）与更晚的交互，把该交互重置为待处理（审批清空决策、问卷清空作答）， 作废更晚的挂起现场，并以给定参数重建一条指向该锚点的 pending 运行现场——使状态重新落「等待审批 / 等待作答」，用户可重新选择，且续跑沿用挂起时的图现场而不是重跑整轮回答。 目标交互类型不符、不存在或归属不符时返回 contract.ErrInteractionNotFound；锚点消息缺失返回 contract.ErrMessageNotFound；回退点已被滚动摘要覆盖时返回 contract.ErrInteractionRewindUnavailable（摘要含被删内容， 回退会使上下文口径不一致）。目标已是 pending 时幂等返回 nil。单事务执行，避免回退中途留下 不一致状态；事务内按「定位交互与锚点 / 清理锚点之后的记录 / 重置交互 / 重建挂起现场」分步执行。
 
 <a name="Store.SaveAgentRun"></a>
-### func \(\*Store\) [SaveAgentRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L872>)
+### func \(\*Store\) [SaveAgentRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L906>)
 
 ```go
 func (s *Store) SaveAgentRun(ctx context.Context, run *ai.AgentRun) error
@@ -530,7 +540,7 @@ func (s *Store) SaveAgentRun(ctx context.Context, run *ai.AgentRun) error
 SaveAgentRun 创建一行运行现场（状态为 pending），承载挂起时刻的运行现场。
 
 <a name="Store.SetAgentRunAnchor"></a>
-### func \(\*Store\) [SetAgentRunAnchor](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L934>)
+### func \(\*Store\) [SetAgentRunAnchor](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L968>)
 
 ```go
 func (s *Store) SetAgentRunAnchor(ctx context.Context, runID, anchorMessageID uint) error
@@ -539,7 +549,7 @@ func (s *Store) SetAgentRunAnchor(ctx context.Context, runID, anchorMessageID ui
 prepareClientToolCall 处理一次 client 来源工具调用：仅当本次运行有持久化会话且具备审批通道时， 原样登记待执行调用（工具名与入参文本，后端不做解释），待本轮结束统一挂起；否则返回回灌给模型的 英文错误文本，此时不产生任何 ToolRequest。api\_invoke 是唯一例外：其目标接口必须由后端按能力 SetAgentRunAnchor 把挂起锚点消息 ID 回写到运行现场：挂起时 wrapPersist 写好承载本回合最终回答（问卷 挂起还承载问卷载荷）的助手消息行后调用，使续跑能原地终态化该行、回退接口能据锚点截断其后消息。现场 不存在（含归属不符）时返回 contract.ErrAgentRunNotFound。
 
 <a name="Store.SetPendingInterrupt"></a>
-### func \(\*Store\) [SetPendingInterrupt](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L841>)
+### func \(\*Store\) [SetPendingInterrupt](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L875>)
 
 ```go
 func (s *Store) SetPendingInterrupt(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, interruptID string) error
@@ -584,7 +594,7 @@ func (s *Store) UpdateInteractionStatus(ctx context.Context, id uint, userUnionI
 UpdateInteractionStatus 更新一条持久化交互的状态（pending/answered/cancelled），按交互 ID \+ 属主 用户定位；payload 非 nil 时一并替换业务 JSON（以 crypto 序列化器加密后经「结构体 \+ Select」写入， map 形式会绕过序列化器把明文直写库），nil 表示只更新状态、保留原载荷。 id 为 0 或 status 为空时返回英文错误；目标交互不存在（含归属不符）时返回 contract.ErrInteractionNotFound。
 
 <a name="Store.UpdateNativeMessage"></a>
-### func \(\*Store\) [UpdateNativeMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L807>)
+### func \(\*Store\) [UpdateNativeMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L841>)
 
 ```go
 func (s *Store) UpdateNativeMessage(ctx context.Context, msg *ai.AgentMessage) error
@@ -602,7 +612,7 @@ func (s *Store) UpdateSessionValve(ctx context.Context, id uint, tenantName stri
 UpdateSessionValve 更新会话的审核阀门（each/auto/none），返回更新后的会话；会话不存在时返回 contract.ErrSessionNotFound。阀门取值合法性由调用方经绑定标签校验，本方法只负责落库。
 
 <a name="Store.UpdateSummaryAndCheckpoint"></a>
-### func \(\*Store\) [UpdateSummaryAndCheckpoint](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L1008>)
+### func \(\*Store\) [UpdateSummaryAndCheckpoint](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/session/store.go#L1042>)
 
 ```go
 func (s *Store) UpdateSummaryAndCheckpoint(ctx context.Context, session *ai.AgentSession, summary string, uptoSeq uint, reason string, metrics contract.CompactionMetrics) error

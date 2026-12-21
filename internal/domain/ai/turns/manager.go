@@ -112,6 +112,20 @@ func (m *Manager) peekState(sessionID uint) *sessionState {
 	return m.states[sessionID]
 }
 
+// liveStream 返回会话当前仍在途的轮次流；无在途轮次或流已收敛时返回 nil。历史重建据此区分
+// 「末条提问正在本进程生成」与「末条提问在上一次进程生命周期里中断」。
+func (m *Manager) liveStream(sessionID uint) *turnStream {
+	state := m.peekState(sessionID)
+	if state == nil {
+		return nil
+	}
+	current := state.currentStream()
+	if current == nil || current.Closed() {
+		return nil
+	}
+	return current
+}
+
 func sessionCheckpointID(sessionID uint) string {
 	return fmt.Sprintf("%s%d", sessionCheckpointPrefix, sessionID)
 }
@@ -181,6 +195,19 @@ func (m *Manager) State(ctx context.Context, sessionID uint, userUnionID seriali
 		}
 	}
 
+	// 无在途回合时，收敛事实必须从持久层读取：进程重启后内存里的 running / lastErr 已丢失，
+	// 若只看内存，最近一条停在用户提问、或已落库为 failed 的助手消息都会被误判为成功。
+	// 未收敛的两种形态：末条消息仍是用户提问（回合没有任何助手产出），或最近一条助手消息没有
+	// 终局阶段（回合在落库终态前中断）。
+	var unconverged bool
+	var lastPhase models.AgentRunPhase
+	if !running {
+		if role, phase, tailErr := m.deps.Sessions.ConversationTail(ctx, sess.ID, sess.TenantName, sess.UserUnionID); tailErr == nil {
+			lastPhase = phase
+			unconverged = role == models.MessageRoleUser || phase == ""
+		}
+	}
+
 	return State{
 		Running:             running,
 		RunID:               runID,
@@ -188,6 +215,8 @@ func (m *Manager) State(ctx context.Context, sessionID uint, userUnionID seriali
 		PendingInterruptIDs: ids,
 		UserTurns:           userTurns,
 		LastErr:             lastErr,
+		Unconverged:         unconverged,
+		LastAssistantPhase:  lastPhase,
 	}, nil
 }
 

@@ -316,7 +316,7 @@ func TestBuildAssistantSnapshotsDropsInteractionsWithMissingAnchor(t *testing.T)
 		Status:    contract.InteractionAnswered,
 		Payload:   contract.NextStepsPayload{Steps: []contract.NextStep{{Title: "下一步", Text: "继续查询"}}},
 	}}
-	snapshots := buildAssistantSnapshots[*schema.Message](nil, interactions, nil, nil)
+	snapshots := buildAssistantSnapshots[*schema.Message](nil, interactions, nil, nil, false)
 	if len(snapshots) != 0 {
 		t.Fatalf("快照数 = %d, want 0（锚点缺失的交互应跳过）", len(snapshots))
 	}
@@ -352,5 +352,162 @@ func TestRenderAssistantAppendsActiveTurnEvents(t *testing.T) {
 	}
 	if len(types) < 4 || types[len(types)-1] != EventTypeBlockCreated {
 		t.Fatalf("事件序列 = %v", types)
+	}
+}
+
+// snapshotMessages 取出历史快照流中的消息快照，供断言角色与阶段。
+func snapshotMessages(t *testing.T, stream *Stream) []MessageSnapshot {
+	t.Helper()
+	out := make([]MessageSnapshot, 0, len(stream.Replay))
+	for _, item := range stream.Replay {
+		if item == nil || item.Type != EventTypeSnapshotMessage {
+			continue
+		}
+		out = append(out, item.Payload.(SnapshotMessagePayload).Message)
+	}
+	return out
+}
+
+// TestRenderAssistantMarksUnconvergedTurnFailed 验证进程重启后的未收敛回合：末条是用户提问且本
+// 进程无在途回合时，状态快照给出 Unconverged，历史快照在该提问之后补一条 failed 终态的助手快照，
+// 界面据此显示「上一次回答已中断」而不必等用户再发一条新提问。
+func TestRenderAssistantMarksUnconvergedTurnFailed(t *testing.T) {
+	store, sess := newTestStore(t)
+	ctx := context.Background()
+	appendNative(t, store, nativeRow(sess, models.MessageRoleUser, messaging.NewUser[*schema.Message]("crashed turn")))
+
+	manager, err := New(ctx, Deps{Sessions: store, Params: aitest.Params(t, nil)})
+	if err != nil {
+		t.Fatalf("new manager: %v", err)
+	}
+	t.Cleanup(func() { manager.Shutdown(context.Background()) })
+
+	state, err := manager.State(ctx, sess.ID, sess.UserUnionID, sess.TenantName)
+	if err != nil {
+		t.Fatalf("state: %v", err)
+	}
+	if !state.Unconverged || state.Running {
+		t.Fatalf("state = %+v, want unconverged and not running", state)
+	}
+
+	stream, err := manager.RenderAssistant(ctx, sess.ID, sess.UserUnionID, sess.TenantName)
+	if err != nil {
+		t.Fatalf("render assistant: %v", err)
+	}
+	messages := snapshotMessages(t, stream)
+	if len(messages) != 2 || messages[0].Role != "user" || messages[1].Role != "assistant" {
+		t.Fatalf("快照角色序列 = %+v, want user → assistant（补中断终态）", messages)
+	}
+	if messages[1].Phase != models.AgentRunPhaseFailed || messages[1].ID != 0 {
+		t.Fatalf("中断快照 = %+v, want phase=%q 且不携带消息 ID", messages[1], models.AgentRunPhaseFailed)
+	}
+}
+
+// TestRenderAssistantMarksUnterminatedAssistantFailed 验证停在没有终局阶段的助手行（空 / running）
+// 在历史回放中按失败终态展示，与进程重启前尚未收尾的回合一致。
+func TestRenderAssistantMarksUnterminatedAssistantFailed(t *testing.T) {
+	store, sess := newTestStore(t)
+	ctx := context.Background()
+	appendNative(t, store, nativeRow(sess, models.MessageRoleUser, messaging.NewUser[*schema.Message]("hi")))
+	appendNative(t, store, nativeRow(sess, models.MessageRoleAssistant, &schema.Message{Role: schema.Assistant, Content: "partial answer"}))
+
+	manager, err := New(ctx, Deps{Sessions: store, Params: aitest.Params(t, nil)})
+	if err != nil {
+		t.Fatalf("new manager: %v", err)
+	}
+	t.Cleanup(func() { manager.Shutdown(context.Background()) })
+
+	stream, err := manager.RenderAssistant(ctx, sess.ID, sess.UserUnionID, sess.TenantName)
+	if err != nil {
+		t.Fatalf("render assistant: %v", err)
+	}
+	messages := snapshotMessages(t, stream)
+	if len(messages) != 2 || messages[1].Role != "assistant" {
+		t.Fatalf("快照 = %+v, want user → assistant", messages)
+	}
+	if messages[1].Phase != models.AgentRunPhaseFailed {
+		t.Fatalf("助手快照阶段 = %q, want %q", messages[1].Phase, models.AgentRunPhaseFailed)
+	}
+}
+
+// TestBuildAssistantSnapshotsKeepsSuspendedAnchor 验证无原生载荷的挂起锚点只由兜底交互承载时，
+// 不被当成未收敛回合补 failed 终态：等待审批 / 作答的会话不应显示「上一次回答已中断」。
+func TestBuildAssistantSnapshotsKeepsSuspendedAnchor(t *testing.T) {
+	userPayload, err := json.Marshal(messaging.NewUser[*schema.Message]("hi"))
+	if err != nil {
+		t.Fatalf("marshal user message: %v", err)
+	}
+	userRow := &modelsai.AgentMessage{
+		Seq:         1,
+		Role:        models.MessageRoleUser,
+		MessageKind: llm.APIModeChat,
+		Payload:     serializer.NewCrypto(userPayload),
+	}
+	userRow.ID = 1
+	anchorRow := &modelsai.AgentMessage{
+		Seq:         2,
+		Role:        models.MessageRoleAssistant,
+		MessageKind: llm.APIModeChat,
+		Payload:     serializer.NewCrypto(nil),
+		Phase:       models.AgentRunPhaseSuspended,
+	}
+	anchorRow.ID = 2
+	stored := []*modelsai.AgentMessage{userRow, anchorRow}
+	interactions := []contract.Interaction{{
+		MessageID: anchorRow.ID,
+		Kind:      contract.InteractionQuestionnaire,
+		Status:    contract.InteractionPending,
+		Payload: contract.QuestionnairePayload{
+			Questions:    []contract.QuestionnaireQuestion{{ID: "q1", Question: "继续？"}},
+			Awaiting:     true,
+			InterruptIDs: []string{"int-1"},
+		},
+	}}
+	snapshots := buildAssistantSnapshots[*schema.Message](stored, interactions, nil, nil, false)
+	if len(snapshots) != 2 || snapshots[1].Role != "assistant" {
+		t.Fatalf("快照 = %+v, want user → assistant（挂起锚点由交互承载）", snapshots)
+	}
+	if snapshots[1].Phase == models.AgentRunPhaseFailed {
+		t.Fatalf("挂起锚点阶段 = %q, 不应被标记为中断", snapshots[1].Phase)
+	}
+	found := false
+	for _, block := range snapshots[1].Blocks {
+		if block.Kind == BlockKindQuestionnaire {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("挂起快照缺少问卷块: %+v", snapshots[1].Blocks)
+	}
+}
+
+// TestRenderAssistantSkipsInterruptedMarkerWhileRunning 验证末条提问仍由本进程在途回合生成时不补
+// 中断快照：此时回合正在执行，历史区不能把它误标为上一次回答已中断。
+func TestRenderAssistantSkipsInterruptedMarkerWhileRunning(t *testing.T) {
+	store, sess := newTestStore(t)
+	ctx := context.Background()
+	appendNative(t, store, nativeRow(sess, models.MessageRoleUser, messaging.NewUser[*schema.Message]("streaming")))
+
+	manager, err := New(ctx, Deps{Sessions: store, Params: aitest.Params(t, nil)})
+	if err != nil {
+		t.Fatalf("new manager: %v", err)
+	}
+	t.Cleanup(func() { manager.Shutdown(context.Background()) })
+
+	live := newTurnStream(8, sess.ID, "run-live")
+	state := manager.stateFor(sess.ID)
+	state.beginTurn(live, models.SlotStandard)
+	t.Cleanup(func() {
+		state.setRunning(false)
+		live.Close()
+	})
+
+	stream, err := manager.RenderAssistant(ctx, sess.ID, sess.UserUnionID, sess.TenantName)
+	if err != nil {
+		t.Fatalf("render assistant: %v", err)
+	}
+	messages := snapshotMessages(t, stream)
+	if len(messages) != 1 || messages[0].Role != "user" {
+		t.Fatalf("快照 = %+v, want 仅用户提问（在途回合不补中断快照）", messages)
 	}
 }

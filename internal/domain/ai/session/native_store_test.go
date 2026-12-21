@@ -406,3 +406,54 @@ func TestNativeStore_AppendMessageWithContent(t *testing.T) {
 		t.Errorf("GetMessage() = (content=%q, draft=%q), want the stored values", got.Content.Value(), got.DraftJSON.Value())
 	}
 }
+
+// TestNativeStore_ConversationTail 测试会话尾部收敛事实：无消息返回 ErrMessageNotFound；只有用户
+// 消息时末尾角色为用户、助手阶段为空；追加带阶段的助手消息后末尾角色为助手并带出该阶段。
+func TestNativeStore_ConversationTail(t *testing.T) {
+	ctx := context.Background()
+	db := aitest.NewSessionDB(t)
+	store, err := NewStore(db)
+	if err != nil {
+		t.Fatalf("NewStore error = %v", err)
+	}
+	session, err := store.CreateSession(ctx, "default", "tail", models.SlotStandard, models.AgentKindKnowledge, testUserUnionID)
+	if err != nil {
+		t.Fatalf("CreateSession error = %v", err)
+	}
+
+	if _, _, err := store.ConversationTail(ctx, session.ID, session.TenantName, testUserUnionID); !errors.Is(err, contract.ErrMessageNotFound) {
+		t.Fatalf("ConversationTail(empty) error = %v, want ErrMessageNotFound", err)
+	}
+
+	if _, err := store.AppendMessage(ctx, &ai.AgentMessage{
+		SessionID: session.ID, TenantName: session.TenantName, UserUnionID: testUserUnionID,
+		Role: models.MessageRoleUser, Content: encTestValue("hello"),
+	}); err != nil {
+		t.Fatalf("AppendMessage(user) error = %v", err)
+	}
+	role, phase, err := store.ConversationTail(ctx, session.ID, session.TenantName, testUserUnionID)
+	if err != nil {
+		t.Fatalf("ConversationTail(user tail) error = %v", err)
+	}
+	if role != models.MessageRoleUser || phase != "" {
+		t.Errorf("ConversationTail(user tail) = (%q, %q), want (%q, \"\")", role, phase, models.MessageRoleUser)
+	}
+
+	if _, err := store.AppendMessage(ctx, &ai.AgentMessage{
+		SessionID: session.ID, TenantName: session.TenantName, UserUnionID: testUserUnionID,
+		Role: models.MessageRoleAssistant, Content: encTestValue("answer"), Phase: models.AgentRunPhaseFailed,
+	}); err != nil {
+		t.Fatalf("AppendMessage(assistant) error = %v", err)
+	}
+	role, phase, err = store.ConversationTail(ctx, session.ID, session.TenantName, testUserUnionID)
+	if err != nil {
+		t.Fatalf("ConversationTail(assistant tail) error = %v", err)
+	}
+	if role != models.MessageRoleAssistant || phase != models.AgentRunPhaseFailed {
+		t.Errorf("ConversationTail(assistant tail) = (%q, %q), want (%q, %q)", role, phase, models.MessageRoleAssistant, models.AgentRunPhaseFailed)
+	}
+
+	if _, _, err := store.ConversationTail(ctx, session.ID, session.TenantName, testOtherUserUnionID); !errors.Is(err, contract.ErrMessageNotFound) {
+		t.Errorf("ConversationTail(other user) error = %v, want ErrMessageNotFound", err)
+	}
+}
