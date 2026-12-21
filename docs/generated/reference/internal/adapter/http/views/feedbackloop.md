@@ -89,13 +89,13 @@ type FeedbackCreateIn struct {
     Domain models.IdentificationDomain `json:"domain" binding:"required,enum=identificationDomain"`
     // Verdict 复核结论（correct / wrong），必填；取值来自枚举类 identificationVerdict
     Verdict models.IdentificationVerdict `json:"verdict" binding:"required,enum=identificationVerdict"`
-    // Source 反馈来源（manual / auto），缺省经 defaults 库以 manual（人工复核）兜底，
-    // 显式空串同样按人工复核落库；取值来自枚举类 identificationFeedbackSource
-    Source models.IdentificationFeedbackSource `json:"source" default:"manual" binding:"omitempty,enum=identificationFeedbackSource"`
+    // Source 反馈来源（manual / auto）：缺省由 defaults 库以 manual（人工复核）填充，不接受显式空串；
+    // 取值来自枚举类 identificationFeedbackSource
+    Source models.IdentificationFeedbackSource `json:"source" default:"manual" binding:"enum=identificationFeedbackSource"`
     // RelatedModel 相关主体记录模型键：标签域显式提交传输记录模型（取值来自枚举类
-    // identificationRelatedModel），风险域由后端按标签事件记录模型（tag.TagEventRecord）补全，
-    // API 域留空；最长 128 字符
-    RelatedModel models.IdentificationRelatedModelKey `json:"relatedModel" binding:"omitempty,max=128,enum=identificationRelatedModel"`
+    // identificationRelatedModel），风险域由后端按标签事件记录模型（tag.TagEventRecord）补全；
+    // 缺省 none（不按模型区分）由 defaults 库填充，不接受显式空串；最长 128 字符
+    RelatedModel models.IdentificationRelatedModelKey `json:"relatedModel" default:"none" binding:"max=128,enum=identificationRelatedModel"`
     // RelatedID 相关主体标识（流量 UID / 事件 ID / API 标识），必填，最长 64 字符
     RelatedID string `json:"relatedID" binding:"required,max=64"`
     // RelatedRef 相关主体的人可读描述，最长 256 字符

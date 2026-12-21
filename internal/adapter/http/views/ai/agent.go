@@ -84,7 +84,7 @@ type AgentSessionItemOut struct {
 	// InteractionState 会话交互主状态（waiting/running/paused/locked），由既有事实推导（不落库）；
 	// 取值来自枚举类 agentInteractionState
 	InteractionState models.AgentInteractionState `json:"interactionState"`
-	// InteractionSubstate 会话交互子状态（随主状态取值；已锁定为空串），
+	// InteractionSubstate 会话交互子状态（随主状态取值；已锁定为 none），
 	// 取值来自枚举类 agentInteractionSubstate
 	InteractionSubstate models.AgentInteractionSubstate `json:"interactionSubstate"`
 	// Locked 会话是否已锁定（有效轮次达上限）；恒等于 InteractionState 为 locked
@@ -106,12 +106,12 @@ type AgentSessionListOut []AgentSessionItemOut
 type AgentSessionCreateIn struct {
 	// Query 首个用户问题，必填；会话主题据此经 LLM 生成（失败时按其截断兜底）
 	Query string `json:"query" binding:"required"`
-	// Slot 会话缺省档位（flash/standard/advanced），可选；空表示按 agent.defaultSlot 参数解析；
-	// 取值来自枚举类 llmSlot
-	Slot models.Slot `json:"slot" binding:"omitempty,enum=llmSlot"`
-	// AgentKind 会话所属 Agent 类型（knowledge/rego），可选；缺省经 defaults 库以 knowledge
-	// 兜底，取值由枚举类 agentKind 校验（非法取值以 400 + 英文错误拒绝）
-	AgentKind models.AgentKind `json:"agentKind" default:"knowledge" binding:"omitempty,enum=agentKind"`
+	// Slot 会话缺省档位（flash/standard/advanced）：缺省经 defaults 库取 none（按 agent.defaultSlot
+	// 参数解析），不接受显式空串；取值来自枚举类 llmSlot
+	Slot models.Slot `json:"slot" default:"none" binding:"enum=llmSlot"`
+	// AgentKind 会话所属 Agent 类型（knowledge/rego）：缺省经 defaults 库以 knowledge 填充，
+	// 空值或取值空间外的取值以 400 + 英文错误拒绝（枚举类 agentKind）
+	AgentKind models.AgentKind `json:"agentKind" default:"knowledge" binding:"enum=agentKind"`
 	// ReviewValve 会话级审核阀门（each/auto/none），可选；缺省经 defaults 库以 each（逐一审核）兜底，
 	// 空值或取值空间外的取值以 400 + 英文错误拒绝（枚举类 reviewValve）
 	ReviewValve models.ReviewValve `json:"reviewValve" default:"each" binding:"enum=reviewValve"`
@@ -152,9 +152,9 @@ type AgentMessageItemOut struct {
 	TotalTokens int `json:"totalTokens"`
 	// ElapsedMs 本轮助手回答的总耗时（毫秒，用户消息为 0）
 	ElapsedMs int64 `json:"elapsedMs"`
-	// Phase 本条助手消息所属回合的生命周期终态阶段（done/failed/cancelled），空表示尚未终结；
-	// 取值来自枚举类 agentRunPhase
-	Phase models.AgentRunPhase `json:"phase,omitempty"`
+	// Phase 本条助手消息所属回合的生命周期终态阶段（done/failed/cancelled/suspended/none）；
+	// none 表示用户消息或尚未终结的行，取值来自枚举类 agentRunPhase
+	Phase models.AgentRunPhase `json:"phase"`
 	// SkillID 本条用户消息所在轮次选用的技能 ID，0 表示未选技能（用户消息才有值）
 	SkillID uint `json:"skillID,omitempty"`
 	// SkillName 本条用户消息所在轮次选用的技能名称快照，空表示未选技能（用户消息才有值）
@@ -215,9 +215,9 @@ type AgentChatIn struct {
 	BusinessData map[string]any `json:"businessData"`
 	// Thinking 思考模式，取 on/off，空表示不注入思考开关；取值来自枚举类 thinkingMode
 	Thinking llm.ThinkingMode `json:"thinking" binding:"omitempty,enum=thinkingMode"`
-	// Slot 本次生成的显式档位（flash/standard/advanced），可选；为空时依次回退到会话档位与
-	// agent.defaultSlot 参数；取值来自枚举类 llmSlot
-	Slot models.Slot `json:"slot" binding:"omitempty,enum=llmSlot"`
+	// Slot 本次生成的显式档位（flash/standard/advanced）：缺省经 defaults 库取 none，依次回退到
+	// 会话档位与 agent.defaultSlot 参数，不接受显式空串；取值来自枚举类 llmSlot
+	Slot models.Slot `json:"slot" default:"none" binding:"enum=llmSlot"`
 	// SkillID 本轮选用的技能 ID（内置与自定义统一），可选；为 0 表示不注入技能指引，
 	// 非 0 时须存在且已启用（自定义技能还须属于当前租户）
 	SkillID uint `json:"skillID"`
@@ -324,12 +324,12 @@ type AgentStatusOut struct {
 
 // newAgentSessionItemOut 将会话模型映射为视图层输出项：上下文占用（contextTokens）由调用方按
 // 场景提供（新建/分支为 0，列表批量取、详情等单条取）；容量（contextLimit）取自运行时快照中
-// 会话有效档位绑定模型的上下文容量，有效档位为会话记录的 TargetModel，为空时回落 agent.defaultSlot；
+// 会话有效档位绑定模型的上下文容量，有效档位为会话记录的 TargetModel，为 none 时回落 agent.defaultSlot；
 // 交互状态五项（state/substate/locked/userTurns/maxUserTurns）由调用方按 interactionSnapshot 取快照填入，
 // 与守卫判定同口径。
 func newAgentSessionItemOut(s *modelsai.AgentSession, snap *llmaccess.Snapshot, contextTokens int, state sessionstore.InteractionSnapshot) AgentSessionItemOut {
 	slot := s.TargetModel
-	if slot == "" {
+	if slot == "" || slot == models.SlotNone {
 		slot = snap.DefaultSlot()
 	}
 	return AgentSessionItemOut{

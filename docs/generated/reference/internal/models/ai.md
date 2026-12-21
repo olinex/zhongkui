@@ -113,7 +113,7 @@ func SkillFixedFieldsJSON(fields map[string]json.RawMessage) (datatypes.JSON, er
 SkillFixedFieldsJSON 把固定参数映射编码为技能行 fixed\_fields 列的 JSON：nil 或空 map 编码为 空 JSON 对象，非法值（如无法序列化的内容）返回英文错误。
 
 <a name="SkillIDColumn"></a>
-## func [SkillIDColumn](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L124>)
+## func [SkillIDColumn](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L126>)
 
 ```go
 func SkillIDColumn(id uint) *uint
@@ -122,7 +122,7 @@ func SkillIDColumn(id uint) *uint
 SkillIDColumn 把轮次技能 ID 映射为消息行的可空技能列：0（未选技能）映射为 NULL， 使 agent\_messages.skill\_id 的外键约束不会因「未选技能」而违例。
 
 <a name="SkillIDFromColumn"></a>
-## func [SkillIDFromColumn](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L132>)
+## func [SkillIDFromColumn](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L134>)
 
 ```go
 func SkillIDFromColumn(id *uint) uint
@@ -277,7 +277,7 @@ func (m *AgentMemory) TableName() string
 TableName 返回 AgentMemory 对应的数据库表名。
 
 <a name="AgentMessage"></a>
-## type [AgentMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L66-L115>)
+## type [AgentMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L67-L117>)
 
 AgentMessage 表示 AI 助手会话中的一条消息，记录消息角色（Role）、原生消息载荷 （MessageKind / Payload）、正文（Content），以及助手回复的草稿载荷（DraftJSON）与引用 来源列表（CitationsJSON）。对应表为 agent\_messages。
 
@@ -322,10 +322,11 @@ type AgentMessage struct {
     // ElapsedMs 本轮助手回答的总耗时（毫秒，明文数值，用户消息恒为 0）
     ElapsedMs int64 `gorm:"type:BIGINT"`
     // Phase 本条助手消息所属运行的生命周期终态阶段（AgentRunPhase：done/failed/cancelled，
-    // 以及问卷挂起期的 suspended），空表示尚未终结（运行在途的阶段性落库行）。运行被中断
+    // 以及问卷挂起期的 suspended），none 表示尚未终结（运行在途的阶段性落库行）。运行被中断
     // （超时 / 报错 / 取消）时据此表达「本轮未正常结束」，由渲染层按阶段展示提示——不再向正文
-    // 拼接提示文案（提示语若混入正文，会被喂回模型污染下一轮上下文）；用户消息恒为空。
-    Phase models.AgentRunPhase `gorm:"type:VARCHAR(16)"`
+    // 拼接提示文案（提示语若混入正文，会被喂回模型污染下一轮上下文）；用户消息与工具消息恒为 none。
+    // 列值恒为 agentRunPhase 枚举类成员：由 not null + 缺省值 none 在库侧保证，读写路径不做判空兜底。
+    Phase models.AgentRunPhase `gorm:"type:VARCHAR(16);not null;default:none"`
     // SkillID 本条用户消息所在轮次选用的技能 ID（agent_skills.id），nil 表示未选技能；技能归属
     // 「轮次」而非会话——同一会话的不同轮次可分别选用不同技能。仅用户消息有值。列上设外键约束
     // REFERENCES agent_skills(id) ON DELETE SET NULL，故未选技能以 NULL 而非 0 表达。
@@ -337,7 +338,7 @@ type AgentMessage struct {
 ```
 
 <a name="AgentMessage.TableName"></a>
-### func \(\*AgentMessage\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L118>)
+### func \(\*AgentMessage\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L120>)
 
 ```go
 func (m *AgentMessage) TableName() string
@@ -423,7 +424,7 @@ func (m *AgentRun) TableName() string
 TableName 返回 AgentRun 对应的数据库表名。
 
 <a name="AgentSession"></a>
-## type [AgentSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L18-L52>)
+## type [AgentSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L18-L53>)
 
 AgentSession 表示一个 AI 助手会话，聚合同一话题下的多轮问答消息 （AgentMessage），并记录会话缺省档位与状态。对应表为 agent\_sessions。
 
@@ -439,9 +440,10 @@ type AgentSession struct {
     UserUnionID serializer.HexUUID `gorm:"column:user_union_id;type:UUID;not null"`
     // Title 会话标题，默认取首条用户消息的摘要，可由用户重命名
     Title string `gorm:"type:VARCHAR(256)"`
-    // TargetModel 会话缺省档位：取值 flash/standard/advanced，空表示按
-    // 参数 agent.defaultSlot 解析；生成请求未显式指定档位时使用该档位
-    TargetModel models.Slot `gorm:"type:VARCHAR(255)"`
+    // TargetModel 会话缺省档位：取值 flash/standard/advanced，SlotNone（none）表示按
+    // 参数 agent.defaultSlot 解析；生成请求未显式指定档位时使用该档位。列值恒为 llmSlot
+    // 枚举类成员，缺省 none，不以空串表达「未设置」。
+    TargetModel models.Slot `gorm:"type:VARCHAR(255);not null;default:none"`
     // Status 会话状态（如 active/archived），默认 active
     Status models.SessionStatus `gorm:"type:VARCHAR(16)"`
     // AgentKind 会话所属 Agent 类型（如 knowledge/rego），记忆归属与检索据此隔离
@@ -466,7 +468,7 @@ type AgentSession struct {
 ```
 
 <a name="AgentSession.TableName"></a>
-### func \(\*AgentSession\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L55>)
+### func \(\*AgentSession\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L56>)
 
 ```go
 func (m *AgentSession) TableName() string
@@ -475,7 +477,7 @@ func (m *AgentSession) TableName() string
 TableName 返回 AgentSession 对应的数据库表名。
 
 <a name="AgentSessionCompaction"></a>
-## type [AgentSessionCompaction](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L142-L168>)
+## type [AgentSessionCompaction](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L144-L170>)
 
 AgentSessionCompaction 表示一次滚动摘要推进（静默滚动或压缩）留下的压缩检查点：记录推进后的 上下文起点（UptoSeq）与该时刻的摘要全文（加密落库），与 AgentSession 的 Summary/SummaryUptoSeq 对应，作为回滚时「逐级回退 start bound」的可恢复起点。对应表为 agent\_session\_compactions。
 
@@ -510,7 +512,7 @@ type AgentSessionCompaction struct {
 ```
 
 <a name="AgentSessionCompaction.TableName"></a>
-### func \(\*AgentSessionCompaction\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L171>)
+### func \(\*AgentSessionCompaction\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L173>)
 
 ```go
 func (m *AgentSessionCompaction) TableName() string

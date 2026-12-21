@@ -200,11 +200,11 @@ func (m *Manager) State(ctx context.Context, sessionID uint, userUnionID seriali
 	// 未收敛的两种形态：末条消息仍是用户提问（回合没有任何助手产出），或最近一条助手消息没有
 	// 终局阶段（回合在落库终态前中断）。
 	var unconverged bool
-	var lastPhase models.AgentRunPhase
+	lastPhase := models.AgentRunPhaseNone
 	if !running {
 		if role, phase, tailErr := m.deps.Sessions.ConversationTail(ctx, sess.ID, sess.TenantName, sess.UserUnionID); tailErr == nil {
 			lastPhase = phase
-			unconverged = role == models.MessageRoleUser || phase == ""
+			unconverged = role == models.MessageRoleUser || phase == models.AgentRunPhaseNone
 		}
 	}
 

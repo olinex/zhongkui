@@ -742,8 +742,10 @@ func (l *genericSessionLoop[M]) appendUserMessage(ctx context.Context, sess *mod
 		Role:        models.MessageRoleUser,
 		MessageKind: messaging.APIModeOf[M](),
 		Payload:     serializer.NewCrypto(payload),
-		SkillID:     modelsai.SkillIDColumn(item.SkillID),
-		SkillName:   item.SkillName,
+		// 用户消息不承载回合阶段：显式取 none，不依赖列缺省值。
+		Phase:     models.AgentRunPhaseNone,
+		SkillID:   modelsai.SkillIDColumn(item.SkillID),
+		SkillName: item.SkillName,
 	}
 	return l.deps.Sessions.AppendNativeMessage(ctx, row)
 }
@@ -787,6 +789,8 @@ func (l *genericSessionLoop[M]) persistIntermediates(ctx context.Context, sess *
 			Role:        persistedRole[M](msg),
 			MessageKind: messaging.APIModeOf[M](),
 			Payload:     serializer.NewCrypto(payload),
+			// 只有最后一条助手行承载回合终态阶段，其余行（工具行等）显式取 none。
+			Phase: models.AgentRunPhaseNone,
 		}
 		if i == lastAssistantIdx {
 			row.Phase = phase

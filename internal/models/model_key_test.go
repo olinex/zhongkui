@@ -150,6 +150,10 @@ func TestIdentificationRelatedModelKeys(t *testing.T) {
 	}
 	related := models.AllIdentificationRelatedModelKeys()
 	for _, key := range related {
+		// none 是「不按模型区分」的显式成员，不是模型键，单独豁免。
+		if key == models.IdentificationRelatedModelKeyNone {
+			continue
+		}
 		if _, ok := all[models.ModelKey(key)]; !ok {
 			t.Errorf("相关主体记录模型键 %q 不是全局模型键", key)
 		}
@@ -186,6 +190,10 @@ func TestIdentificationTargetModelKeys(t *testing.T) {
 	}
 	target := models.AllIdentificationTargetModelKeys()
 	for _, key := range target {
+		// none 是「不按模型区分」的显式成员，不是模型键，单独豁免。
+		if key == models.IdentificationTargetModelKeyNone {
+			continue
+		}
 		if _, ok := all[models.ModelKey(key)]; !ok {
 			t.Errorf("目标主体模型键 %q 不是全局模型键", key)
 		}

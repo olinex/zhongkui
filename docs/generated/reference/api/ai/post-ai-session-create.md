@@ -17,7 +17,7 @@
 ```json
 {
   "query": "string",
-  "slot": "string",
+  "slot": "none",
   "agentKind": "knowledge",
   "reviewValve": "each"
 }
@@ -28,6 +28,6 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | query | string | 是 | required | - | - |
-| slot | models.Slot | - | omitempty,enum=llmSlot | - | - |
-| agentKind | models.AgentKind | - | omitempty,enum=agentKind | - | knowledge |
+| slot | models.Slot | - | enum=llmSlot | - | none |
+| agentKind | models.AgentKind | - | enum=agentKind | - | knowledge |
 | reviewValve | models.ReviewValve | - | enum=reviewValve | - | each |

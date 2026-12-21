@@ -27,6 +27,7 @@
 
 | Key | 存储值 | 展示名 |
 | --- | --- | --- |
+| `none` | `none` | 无子状态 |
 | `approval` | `approval` | 等待授权 |
 | `answer` | `answer` | 等待回答 |
 | `generating` | `generating` | 正文生成中 |
@@ -49,6 +50,7 @@
 
 | Key | 存储值 | 展示名 |
 | --- | --- | --- |
+| `none` | `none` | 无阶段 |
 | `running` | `running` | 运行中 |
 | `done` | `done` | 已完成 |
 | `failed` | `failed` | 已失败 |
@@ -240,6 +242,7 @@
 
 | Key | 存储值 | 展示名 |
 | --- | --- | --- |
+| `none` | `none` | 无状态 |
 | `start` | `start` | 进行中 |
 | `done` | `done` | 已完成 |
 | `failed` | `failed` | 失败 |
@@ -396,6 +399,7 @@
 
 | Key | 存储值 | 展示名 |
 | --- | --- | --- |
+| `none` | `none` | 不按模型区分 |
 | `httpTransport` | `zhongkuisec.com/zhongkui/internal/models/network.HttpTransport` | HTTP 传输 |
 | `http2Transport` | `zhongkuisec.com/zhongkui/internal/models/network.Http2Transport` | HTTP/2 传输 |
 | `tagEventRecord` | `zhongkuisec.com/zhongkui/internal/models/tag.TagEventRecord` | 标签事件记录 |
@@ -415,6 +419,7 @@
 
 | Key | 存储值 | 展示名 |
 | --- | --- | --- |
+| `none` | `none` | 不按模型区分 |
 | `tagRule` | `zhongkuisec.com/zhongkui/internal/models/tag.TagRule` | 标签规则 |
 | `tagEventRule` | `zhongkuisec.com/zhongkui/internal/models/tag.TagEventRule` | 标签事件规则 |
 | `httpApiMeta` | `zhongkuisec.com/zhongkui/internal/models/api.HttpApiMeta` | API 元信息 |
@@ -460,6 +465,7 @@
 
 | Key | 存储值 | 展示名 |
 | --- | --- | --- |
+| `none` | `none` | 无档位 |
 | `flash` | `flash` | 轻量档 |
 | `standard` | `standard` | 标准档 |
 | `advanced` | `advanced` | 高级档 |

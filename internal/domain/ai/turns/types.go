@@ -186,8 +186,9 @@ type State struct {
 	// （典型为进程重启导致在途回合作废）。界面据此展示「上一次回答已中断」，不必等用户再发一
 	// 条新提问才恢复一致。
 	Unconverged bool
-	// LastAssistantPhase 是最近一条已落库助手消息的生命周期阶段（done/failed/cancelled/
-	// suspended），无助手消息时为空。仅在无在途回合时有意义：刷新 / 重启后的状态由持久化事实
+	// LastAssistantPhase 是最近一条已落库助手消息的生命周期阶段（done/failed/cancelled/suspended/
+	// none）；none 表示会话尚无助手消息或最近一条助手消息尚未终结。取值恒为 agentRunPhase 枚举类
+	// 成员，不以空串兼作「无值」。仅在无在途回合时有意义：刷新 / 重启后的状态由持久化事实
 	// 推导，而不是只依赖内存中的 LastErr。
 	LastAssistantPhase models.AgentRunPhase
 }

@@ -109,6 +109,7 @@
 12. 构建与脚本边界：Makefile 只负责项目文件构建（编译、生成码、构建依赖管理）；所有检查（gofmt / build / vet / test / lint / arch / license / docs / config）统一收敛在 `scripts/check.sh`，安装、服务启停、测试报告、发布等操作统一封装在 `scripts/`；`scripts/` 可调用 `make`，`Makefile` 不得调用操作编排类脚本（安装 / 服务 / 发布 / 镜像 / CI / 部署），只允许直接调用构建输入维护脚本（`scripts/dependences-update.sh`）与纯校验工具（`scripts/validate-semver.sh`）；CI 编排统一在 `scripts/ci.sh`，Makefile 不提供 `ci` 目标；镜像 Dockerfile 统一放在 `deploys/containers/`，由 `scripts/image.sh` 驱动（normal / slim / web）；后端仅在 `normal.Dockerfile` 内交叉编译 zki（只允许调用 `make version-env` 与 `make build-release`，版本元数据不得在 Dockerfile 内重复实现），`slim.Dockerfile` 从已构建的 normal 镜像提取 zki、不再编译，`web.Dockerfile` 编译 `web/dist` 与 `docs/.vitepress/dist`；任何 Dockerfile 不得直接调用 `make build`。
 13. 提交前检查：Go 侧 `scripts/check.sh fmt`、`build`、`vet`、`test`、`lint`、`arch` 全部通过；前端 `scripts/web.sh lint`、`lint:style`、`type-check` 全部通过；涉及配置结构体或部署样例变更时另跑 `scripts/check.sh config`，涉及注释 / 文档变更时另跑 `scripts/check.sh docs`。许可证门禁见第 11 条。
 14. Go 类型与方法同文件：同一包内，命名类型（结构体 / 接口 / 基础类型）的全部方法必须与类型定义声明在同一个 `.go` 文件内，禁止把方法写到其他文件（含 `table_name.go` 这类集中登记文件），也不得按关注点把同一类型的方法拆到多个文件；确需按关注点组织时用同文件内的区块注释或拆出新类型。唯一例外是类型由代码生成（如 protobuf `*.pb.go`）时，其方法放在同包 `*_ext.go`。
+15. 枚举取值非空：枚举类型的值必须是所属枚举类中已登记的成员，禁止以零值（空串 / 0）承载「无值 / 未决 / 无子状态 / 无挂起」等语义——需要表达无值时必须在枚举类中新增显式成员（如 `none`），并同步双语文案、前端展示与派生归一函数。仅「未设置 = 继承上层默认」的覆盖型配置字段允许零值，且须在字段注释与归一函数中写明。该约束覆盖内存字段、函数返回值、派生快照、持久化列与 JSON 线载荷：线载荷中的枚举字段一律由构造方显式赋值，不用 `omitempty` 掩盖未赋值；持久化列的合法取值由 `not null` + 枚举缺省值在库侧保证，读写路径不得再写零值判空兜底（存在判空兜底即说明约束缺失，应补约束而不是补代码）。
 
 ## 规范维护
 

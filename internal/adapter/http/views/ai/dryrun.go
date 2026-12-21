@@ -118,9 +118,9 @@ func RetrievalDryRunStream(c *gin.Context, deps views.Deps) {
 		opts = append(opts, knowledge.WithWeights(retrieval.FusionWeights{Vector: in.Weights.Vector, Keyword: in.Weights.Keyword}))
 	}
 	sseWriter := sse.NewSSEWriter(c.Writer)
-	// 阶段事件映射：带增量输出的事件走 delta 事件（携带阶段标识），状态事件走 stage 事件
+	// 阶段事件映射：增量输出事件（状态为 none）走 delta 事件（携带阶段标识），状态事件走 stage 事件
 	report := func(ev contract.StageEvent) error {
-		if ev.Delta != "" {
+		if ev.Status == contract.EvalStatusNone {
 			return sseWriter.SendStageDelta(string(ev.Stage), ev.Delta)
 		}
 		return sseWriter.SendStage(ev)

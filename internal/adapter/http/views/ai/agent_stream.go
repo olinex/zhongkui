@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	// 第三方
+	"github.com/creasty/defaults"
 	"github.com/gin-gonic/gin"
 
 	// 项目内部
@@ -64,6 +65,11 @@ func AgentChat(c *gin.Context, deps views.Deps) {
 		return
 	}
 	var in AgentChatIn
+	// 缺省字段经 defaults 库在绑定前填充（slot 缺省 none），再由显式传入值覆盖。
+	if err := defaults.Set(&in); err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return

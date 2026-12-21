@@ -864,6 +864,9 @@ CREATE TABLE IF NOT EXISTS http_transports (
 	api_batch UInt32 COMMENT 'the API tree batch used by the recognition, for correlation with http_api_nodes and http_api_meta' CODEC(ZSTD(3)),
 	tags Array(String) COMMENT 'the deduplicated and sorted risk tags of the transport',
 	tag_rules String COMMENT 'the tag rule provenance of the transport: tag -> rule ids, stored as a JSON text' CODEC(ZSTD(3)),
+	CONSTRAINT ck_http_transports_http_version_not_empty CHECK http_version != '',
+	CONSTRAINT ck_http_transports_rsp_http_version_not_empty CHECK rsp_http_version != '',
+	CONSTRAINT ck_http_transports_method_not_empty CHECK method != '',
 	INDEX idx_http_transports_id id TYPE bloom_filter(0.01) GRANULARITY 4,
 	INDEX idx_http_transports_client_ip client_ip TYPE bloom_filter(0.02) GRANULARITY 4,
 	INDEX idx_http_transports_server_ip server_ip TYPE bloom_filter(0.02) GRANULARITY 4,
@@ -964,6 +967,7 @@ CREATE TABLE IF NOT EXISTS http2_transports (
 	tags Array(String) COMMENT 'the deduplicated and sorted risk tags of the stream',
 	tag_rules String COMMENT 'the tag rule provenance of the stream: tag -> rule ids, stored as a JSON text' CODEC(ZSTD(3)),
 	INDEX idx_http2_transports_id id TYPE bloom_filter(0.01) GRANULARITY 4,
+	CONSTRAINT ck_http2_transports_method_not_empty CHECK method != '',
 	INDEX idx_http2_transports_client_ip client_ip TYPE bloom_filter(0.02) GRANULARITY 4,
 	INDEX idx_http2_transports_server_ip server_ip TYPE bloom_filter(0.02) GRANULARITY 4,
 	INDEX idx_http2_transports_tcp_stream_id tcp_stream_id TYPE bloom_filter(0.01) GRANULARITY 4,
@@ -996,6 +1000,7 @@ CREATE TABLE IF NOT EXISTS http_api_meta (
 	create_time DateTime64(6, 'UTC') COMMENT 'the time the API meta is created' CODEC(DoubleDelta, ZSTD(3)),
 	last_hit_time DateTime64(6, 'UTC') COMMENT 'the time of the last hit of the API' CODEC(DoubleDelta, ZSTD(3)),
 	CONSTRAINT ck_http_api_meta_tenant_not_empty CHECK tenant != '',
+	CONSTRAINT ck_http_api_meta_protocol_not_empty CHECK protocol != '',
 	CONSTRAINT ck_http_api_meta_method_not_empty CHECK method != '',
 	CONSTRAINT ck_http_api_meta_api_not_empty CHECK api != ''
 ) ENGINE = MergeTree()
@@ -1046,7 +1051,9 @@ CREATE TABLE IF NOT EXISTS tag_summings (
 	tags Array(String) COMMENT 'the deduplicated and sorted tag array of the aggregation',
 	tag_rules String COMMENT 'reserved for the shared tags column group; always empty for summaries' CODEC(ZSTD(3)),
 	cnt UInt32 COMMENT 'the hit count of the tags, summed by SummingMergeTree',
-	ids Array(UUID) COMMENT 'the record id list of the aggregation group, collected by the materialized view via groupArray(id), concatenated on SummingMergeTree merges'
+	ids Array(UUID) COMMENT 'the record id list of the aggregation group, collected by the materialized view via groupArray(id), concatenated on SummingMergeTree merges',
+	CONSTRAINT ck_tag_summings_model_not_empty CHECK model != '',
+	CONSTRAINT ck_tag_summings_dimension_not_empty CHECK dimension != ''
 ) ENGINE = SummingMergeTree()
 ORDER BY (tenant, minute, model, dimension, item, tags)
 PARTITION BY toDate(minute)
@@ -1125,7 +1132,9 @@ CREATE TABLE IF NOT EXISTS dimension_summings (
 	day Date COMMENT 'the day aligned bucket of the aggregation' CODEC(ZSTD(3)),
 	hits SimpleAggregateFunction(sum, UInt64) COMMENT 'the summed hit count of the dimension value on that day',
 	first_minute SimpleAggregateFunction(min, DateTime64(6, 'UTC')) COMMENT 'the earliest hit minute of the dimension value on that day',
-	last_minute SimpleAggregateFunction(max, DateTime64(6, 'UTC')) COMMENT 'the latest hit minute of the dimension value on that day'
+	last_minute SimpleAggregateFunction(max, DateTime64(6, 'UTC')) COMMENT 'the latest hit minute of the dimension value on that day',
+	CONSTRAINT ck_dimension_summings_model_not_empty CHECK model != '',
+	CONSTRAINT ck_dimension_summings_dimension_not_empty CHECK dimension != ''
 ) ENGINE = AggregatingMergeTree()
 ORDER BY (tenant, model, dimension, item, day)
 PARTITION BY toYYYYMMDD(day)

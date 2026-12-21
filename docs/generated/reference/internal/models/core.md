@@ -878,7 +878,7 @@ func (m *GroupRole) TableName() string
 TableName 返回 GroupRole 对应的数据库表名。
 
 <a name="IdentificationFeedback"></a>
-## type [IdentificationFeedback](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/identification.go#L28-L62>)
+## type [IdentificationFeedback](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/identification.go#L28-L63>)
 
 IdentificationFeedback 表示一条识别反馈：某操作人对某个识别主体的一次复核结论。 反馈同时记录两组主体：相关主体是识别结果所在的数据记录（传输 / 标签事件记录 / API 元信息）， 目标主体是被评估的规则或元信息（标签规则 / 标签事件规则 / API 元信息）。 反馈按（租户, 域, 相关主体标识, 目标主体标识, 操作人账号 UUID）唯一，重复提交覆盖判定、来源与原因， 避免同一复核被重复计入反馈量；域与判定取值由 internal/domain/feedbackloop 的 Domain\* / Verdict\* 常量约束。
 
@@ -894,7 +894,8 @@ type IdentificationFeedback struct {
     Verdict models.IdentificationVerdict `json:"verdict" gorm:"column:verdict;type:VARCHAR(16)"`
     // Source 反馈来源（manual 人工 / auto 自动），空输入按 manual 落库
     Source models.IdentificationFeedbackSource `json:"source" gorm:"column:source;type:VARCHAR(16)"`
-    // RelatedModel 相关主体记录模型键（标签域为传输记录模型、风险域为标签事件记录模型），API 域为空。
+    // RelatedModel 相关主体记录模型键（标签域为传输记录模型、风险域为标签事件记录模型），
+    // API 域为 none（不按模型区分）。
     // 类型 IdentificationRelatedModelKey 及其全部预定义取值声明在 models 父包，本层按常量引用，不自行拼写模型键。
     RelatedModel models.IdentificationRelatedModelKey `json:"relatedModel" gorm:"column:related_model;type:VARCHAR(128)"`
     // RelatedID 相关主体标识（流量 UID / 事件 ID / API 标识），即识别结果所在的数据记录
@@ -921,7 +922,7 @@ type IdentificationFeedback struct {
 ```
 
 <a name="IdentificationFeedback.TableName"></a>
-### func \(\*IdentificationFeedback\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/identification.go#L65>)
+### func \(\*IdentificationFeedback\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/identification.go#L66>)
 
 ```go
 func (m *IdentificationFeedback) TableName() string
@@ -930,7 +931,7 @@ func (m *IdentificationFeedback) TableName() string
 TableName 返回 IdentificationFeedback 对应的数据库表名。
 
 <a name="IdentificationMetricRollup"></a>
-## type [IdentificationMetricRollup](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/identification.go#L77-L122>)
+## type [IdentificationMetricRollup](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/identification.go#L78-L123>)
 
 IdentificationMetricRollup 表示一个聚合窗口内某租户某识别域某个指标的一行快照： 由 L1 埋点（raw 库 otel\_metric\_points）、识别反馈与规则配置（core 库）按窗口聚合而成， 是 L2 趋势层的唯一落库形态。
 
@@ -986,7 +987,7 @@ type IdentificationMetricRollup struct {
 ```
 
 <a name="IdentificationMetricRollup.TableName"></a>
-### func \(\*IdentificationMetricRollup\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/identification.go#L125>)
+### func \(\*IdentificationMetricRollup\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/core/identification.go#L126>)
 
 ```go
 func (m *IdentificationMetricRollup) TableName() string

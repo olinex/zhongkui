@@ -12,6 +12,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/messaging"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
+	"zhongkuisec.com/zhongkui/internal/models"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
 )
 
@@ -39,7 +40,7 @@ type assistantHistoryGroup struct {
 
 func newAssistantHistoryGroup() *assistantHistoryGroup {
 	return &assistantHistoryGroup{
-		snapshot:  MessageSnapshot{Role: "assistant"},
+		snapshot:  MessageSnapshot{Role: "assistant", Phase: models.AgentRunPhaseNone},
 		toolIndex: make(map[string]toolBlockLocation),
 	}
 }

@@ -891,9 +891,9 @@ flowchart TD
 | `knowledgeDocStatus` | `pending` / `parsing` / `ready` / `failed` | 文档导入是异步的，需要表达「还没好」 |
 | `agentKind` | `general` / `knowledge` / `rego` | 不同场景用不同提示词、不同记忆范围 |
 | `agentRunStatus` | `pending` / `consumed` | 挂起现场只能被恢复一次 |
-| `agentRunPhase` | `running` / `done` / `failed` / `cancelled` / `suspended` | 描述助手消息的生命周期阶段 |
+| `agentRunPhase` | `none` / `running` / `done` / `failed` / `cancelled` / `suspended` | 描述助手消息的生命周期阶段（`none` 表示无阶段） |
 | `agentInteractionState` | `waiting` / `running` / `paused` / `locked` | 统一驱动界面的可用性 |
-| `agentInteractionSubstate` | `approval` / `answer` / `generating` / `thinking` / `tool_calling` / `compacting` / `success` / `failed` / `aborted` | 让用户知道「具体在等什么/在做什么」 |
+| `agentInteractionSubstate` | `none` / `approval` / `answer` / `generating` / `thinking` / `tool_calling` / `compacting` / `success` / `failed` / `aborted` | 让用户知道「具体在等什么/在做什么」（已锁定为 `none`） |
 | `sessionStatus` | `active` / `archived` | 会话列表只展示活跃会话 |
 | `messageRole` | `user` / `assistant` / `system` | 区分消息是谁说的 |
 | `memoryKind` | `fact` / `preference` / `decision` / `artifact` | 便于分类展示和检索 |

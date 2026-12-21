@@ -399,7 +399,7 @@ CREATE TABLE IF NOT EXISTS notification_channels (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     name VARCHAR(128) NOT NULL,
-    type VARCHAR(32) NOT NULL,
+    type VARCHAR(32) NOT NULL CHECK (type <> ''),
     enabled BOOLEAN NOT NULL DEFAULT true,
     config BYTEA,
     description VARCHAR(256) NOT NULL DEFAULT ''
@@ -428,7 +428,7 @@ CREATE TABLE IF NOT EXISTS notification_targets (
     tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     name VARCHAR(128) NOT NULL,
     channel_id INT NOT NULL REFERENCES notification_channels(id) ON DELETE CASCADE,
-    type VARCHAR(32) NOT NULL,
+    type VARCHAR(32) NOT NULL CHECK (type <> ''),
     enabled BOOLEAN NOT NULL DEFAULT true,
     config BYTEA,
     language VARCHAR(32) NOT NULL DEFAULT '',
@@ -505,13 +505,13 @@ CREATE TABLE IF NOT EXISTS notification_records (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
-    event_type VARCHAR(32) NOT NULL DEFAULT '',
+    event_type VARCHAR(32) NOT NULL CHECK (event_type <> ''),
     event_id BIGINT NOT NULL,
     group_id INT NOT NULL DEFAULT 0,
     target_id INT NOT NULL,
     channel_id INT NOT NULL DEFAULT 0,
-    channel_type VARCHAR(32) NOT NULL DEFAULT '',
-    status VARCHAR(16) NOT NULL,
+    channel_type VARCHAR(32) NOT NULL CHECK (channel_type <> ''),
+    status VARCHAR(16) NOT NULL CHECK (status <> ''),
     error TEXT NOT NULL DEFAULT '',
     message_id VARCHAR(128) NOT NULL DEFAULT '',
     payload TEXT NOT NULL DEFAULT '',
@@ -549,12 +549,12 @@ CREATE TABLE IF NOT EXISTS notification_templates (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
     tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
-    event VARCHAR(64) NOT NULL,
-    channel_type VARCHAR(32) NOT NULL,
+    event VARCHAR(64) NOT NULL CHECK (event <> ''),
+    channel_type VARCHAR(32) NOT NULL CHECK (channel_type <> ''),
     language VARCHAR(32) NOT NULL,
     title TEXT NOT NULL,
     content TEXT NOT NULL,
-    source VARCHAR(16) NOT NULL DEFAULT 'default',
+    source VARCHAR(16) NOT NULL DEFAULT 'default' CHECK (source <> ''),
     description VARCHAR(256) NOT NULL DEFAULT ''
 );
 
@@ -607,8 +607,8 @@ CREATE TABLE IF NOT EXISTS tag_event_conditions (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     tag_event_rule_id INT NOT NULL REFERENCES tag_event_rules(id) ON DELETE CASCADE,
-    model VARCHAR(255) NOT NULL DEFAULT '',
-    dimension VARCHAR(128) NOT NULL DEFAULT '',
+    model VARCHAR(255) NOT NULL CHECK (model <> ''),
+    dimension VARCHAR(128) NOT NULL CHECK (dimension <> ''),
     item VARCHAR(255) NOT NULL DEFAULT '',
     name VARCHAR(255) NOT NULL,
     "window" BIGINT NOT NULL,
@@ -673,7 +673,7 @@ CREATE TABLE IF NOT EXISTS tag_event_records (
     rule_name VARCHAR(255) NOT NULL,
     match_all BOOLEAN NOT NULL DEFAULT false,
     dedup_key CHAR(64) NOT NULL,
-    status VARCHAR(16) NOT NULL,
+    status VARCHAR(16) NOT NULL CHECK (status <> ''),
     detected_at TIMESTAMPTZ NOT NULL
 );
 
@@ -704,8 +704,8 @@ CREATE TABLE IF NOT EXISTS tag_event_record_hits (
     tag_event_record_id BIGINT NOT NULL REFERENCES tag_event_records(id) ON DELETE CASCADE,
     condition_id INT NOT NULL,
     condition_name VARCHAR(255) NOT NULL,
-    model VARCHAR(255) NOT NULL DEFAULT '',
-    dimension VARCHAR(128) NOT NULL DEFAULT '',
+    model VARCHAR(255) NOT NULL CHECK (model <> ''),
+    dimension VARCHAR(128) NOT NULL CHECK (dimension <> ''),
     item VARCHAR(255) NOT NULL DEFAULT '',
     count BIGINT NOT NULL,
     threshold INT NOT NULL,
@@ -737,7 +737,7 @@ CREATE TABLE IF NOT EXISTS tag_rules (
     tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     name VARCHAR(128) NOT NULL,
     description VARCHAR(512) NOT NULL DEFAULT '',
-    model VARCHAR(255) NOT NULL,
+    model VARCHAR(255) NOT NULL CHECK (model <> ''),
     rego TEXT NOT NULL,
     reveal_fields JSONB NOT NULL DEFAULT '[]'::jsonb,
     enabled BOOLEAN NOT NULL DEFAULT true,
@@ -764,7 +764,7 @@ CREATE TABLE IF NOT EXISTS tag_rule_versions (
     version INT NOT NULL,
     name VARCHAR(128) NOT NULL,
     description VARCHAR(512) NOT NULL DEFAULT '',
-    model VARCHAR(255) NOT NULL,
+    model VARCHAR(255) NOT NULL CHECK (model <> ''),
     rego TEXT NOT NULL,
     CONSTRAINT uq_tag_rule_versions_rule_id_version UNIQUE (rule_id, version)
 );
@@ -788,7 +788,7 @@ CREATE TABLE IF NOT EXISTS tag_rule_samples (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
-    model VARCHAR(255) NOT NULL,
+    model VARCHAR(255) NOT NULL CHECK (model <> ''),
     name VARCHAR(128) NOT NULL,
     input JSONB NOT NULL,
     description VARCHAR(512) NOT NULL DEFAULT '',
@@ -845,7 +845,7 @@ CREATE TABLE IF NOT EXISTS knowledge_documents (
     original_name VARCHAR(256) NOT NULL DEFAULT '',
     object_key VARCHAR(512) NOT NULL DEFAULT '',
     size_bytes BIGINT NOT NULL DEFAULT 0,
-    status VARCHAR(16) NOT NULL DEFAULT 'ready',
+    status VARCHAR(16) NOT NULL DEFAULT 'ready' CHECK (status <> ''),
     parse_error TEXT NOT NULL DEFAULT '',
     use_count INT NOT NULL DEFAULT 0,
     last_used_at TIMESTAMPTZ
@@ -913,11 +913,11 @@ CREATE TABLE IF NOT EXISTS agent_sessions (
     tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     user_union_id UUID NOT NULL REFERENCES users(union_id) ON DELETE CASCADE,
     title VARCHAR(256) NOT NULL DEFAULT '',
-    target_model VARCHAR(255) NOT NULL DEFAULT '',
-    status VARCHAR(16) NOT NULL DEFAULT 'active',
-    agent_kind VARCHAR(32) NOT NULL DEFAULT 'knowledge',
-    origin VARCHAR(16) NOT NULL DEFAULT 'chat',
-    review_valve VARCHAR(16) NOT NULL DEFAULT 'each',
+    target_model VARCHAR(255) NOT NULL DEFAULT 'none' CHECK (target_model <> ''),
+    status VARCHAR(16) NOT NULL DEFAULT 'active' CHECK (status <> ''),
+    agent_kind VARCHAR(32) NOT NULL DEFAULT 'knowledge' CHECK (agent_kind <> ''),
+    origin VARCHAR(16) NOT NULL DEFAULT 'chat' CHECK (origin <> ''),
+    review_valve VARCHAR(16) NOT NULL DEFAULT 'each' CHECK (review_valve <> ''),
     summary BYTEA,
     message_seq BIGINT NOT NULL DEFAULT 0,
     summary_upto_seq BIGINT NOT NULL DEFAULT 0,
@@ -951,7 +951,7 @@ CREATE TABLE IF NOT EXISTS agent_skills (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
     tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
-    source VARCHAR(16) NOT NULL DEFAULT 'custom',
+    source VARCHAR(16) NOT NULL DEFAULT 'custom' CHECK (source <> ''),
     name VARCHAR(64) NOT NULL,
     description VARCHAR(256) NOT NULL DEFAULT '',
     content BYTEA,
@@ -992,8 +992,8 @@ CREATE TABLE IF NOT EXISTS agent_messages (
     tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     user_union_id UUID NOT NULL REFERENCES users(union_id) ON DELETE CASCADE,
     seq BIGINT NOT NULL,
-    role VARCHAR(16) NOT NULL,
-    message_kind VARCHAR(16) NOT NULL DEFAULT 'chat',
+    role VARCHAR(16) NOT NULL CHECK (role <> ''),
+    message_kind VARCHAR(16) NOT NULL DEFAULT 'chat' CHECK (message_kind <> ''),
     payload BYTEA,
     content BYTEA,
     draft_json BYTEA,
@@ -1002,7 +1002,7 @@ CREATE TABLE IF NOT EXISTS agent_messages (
     completion_tokens INT NOT NULL DEFAULT 0,
     total_tokens INT NOT NULL DEFAULT 0,
     elapsed_ms BIGINT NOT NULL DEFAULT 0,
-    phase VARCHAR(16) NOT NULL DEFAULT '',
+    phase VARCHAR(16) NOT NULL DEFAULT 'none' CHECK (phase <> ''),
     skill_id BIGINT REFERENCES agent_skills(id) ON DELETE SET NULL,
     skill_name VARCHAR(64) NOT NULL DEFAULT ''
 );
@@ -1027,7 +1027,7 @@ COMMENT ON COLUMN agent_messages.prompt_tokens IS 'the sum of prompt tokens over
 COMMENT ON COLUMN agent_messages.completion_tokens IS 'the sum of completion tokens over all model calls of this assistant reply, 0 for user messages or when the provider returns no usage';
 COMMENT ON COLUMN agent_messages.total_tokens IS 'the sum of total tokens over all model calls of this assistant reply, 0 for user messages or when the provider returns no usage';
 COMMENT ON COLUMN agent_messages.elapsed_ms IS 'the total elapsed time in milliseconds of this assistant reply (from the run start to the done item), 0 for user messages';
-COMMENT ON COLUMN agent_messages.phase IS 'the terminal lifecycle phase of the run that produced this assistant message (done/failed/cancelled) or suspended while an ask_user questionnaire is awaiting the answers, empty while the run is still in flight or for user messages; the render layer derives the interrupted/cancelled notice from it rather than keeping such text in the content';
+COMMENT ON COLUMN agent_messages.phase IS 'the terminal lifecycle phase of the run that produced this assistant message (done/failed/cancelled) or suspended while an ask_user questionnaire is awaiting the answers, none while the run is still in flight or for user/tool messages; the column is always a member of the agentRunPhase enum class (not null with default none), and the render layer derives the interrupted/cancelled notice from it rather than keeping such text in the content';
 COMMENT ON COLUMN agent_messages.skill_id IS 'the agent skill id selected for this turn (agent_skills.id, restricted by a foreign key with ON DELETE SET NULL), null when no skill was selected; the skill is anchored per turn rather than per session, so different turns of the same session may select different skills; only set on user messages';
 COMMENT ON COLUMN agent_messages.skill_name IS 'the skill name snapshot captured when this turn was created, empty when no skill was selected; stored as a snapshot (not a live join) so historical bubbles still show the skill that was actually used after the skill is renamed, disabled or deleted; only set on user messages';
 
@@ -1042,8 +1042,8 @@ CREATE TABLE IF NOT EXISTS agent_interactions (
     session_id BIGINT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
     message_id BIGINT NOT NULL DEFAULT 0,
     seq BIGINT NOT NULL,
-    kind VARCHAR(16) NOT NULL,
-    status VARCHAR(16) NOT NULL DEFAULT 'pending',
+    kind VARCHAR(16) NOT NULL CHECK (kind <> ''),
+    status VARCHAR(16) NOT NULL DEFAULT 'pending' CHECK (status <> ''),
     payload BYTEA
 );
 
@@ -1102,15 +1102,15 @@ CREATE TABLE IF NOT EXISTS agent_memories (
     deleted_at TIMESTAMPTZ,
     tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     user_union_id UUID NOT NULL REFERENCES users(union_id) ON DELETE CASCADE,
-    agent_kind VARCHAR(32) NOT NULL,
+    agent_kind VARCHAR(32) NOT NULL CHECK (agent_kind <> ''),
     session_id BIGINT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
-    kind VARCHAR(16) NOT NULL DEFAULT 'fact',
+    kind VARCHAR(16) NOT NULL DEFAULT 'fact' CHECK (kind <> ''),
     title VARCHAR(256) NOT NULL DEFAULT '',
     content BYTEA NOT NULL,
     embedding vector(1536) NOT NULL,
     search tsvector NOT NULL DEFAULT '',
     hash CHAR(64) NOT NULL,
-    status VARCHAR(16) NOT NULL DEFAULT 'active',
+    status VARCHAR(16) NOT NULL DEFAULT 'active' CHECK (status <> ''),
     use_count INT NOT NULL DEFAULT 0,
     last_used_at TIMESTAMPTZ
 );
@@ -1153,10 +1153,10 @@ CREATE TABLE IF NOT EXISTS agent_runs (
     tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     user_union_id UUID NOT NULL REFERENCES users(union_id) ON DELETE CASCADE,
     session_id BIGINT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
-    status VARCHAR(16) NOT NULL DEFAULT 'pending',
+    status VARCHAR(16) NOT NULL DEFAULT 'pending' CHECK (status <> ''),
     pending_calls BYTEA,
     citations BYTEA,
-    slot VARCHAR(255) NOT NULL DEFAULT '',
+    slot VARCHAR(255) NOT NULL CHECK (slot <> ''),
     anchor_message_id BIGINT NOT NULL DEFAULT 0,
     checkpoint_id VARCHAR(64) NOT NULL DEFAULT ''
 );
@@ -1201,8 +1201,8 @@ CREATE TABLE IF NOT EXISTS llm_models (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
     name VARCHAR(64) NOT NULL,
-    kind VARCHAR(16) NOT NULL,
-    api_mode VARCHAR(16) NOT NULL DEFAULT 'chat',
+    kind VARCHAR(16) NOT NULL CHECK (kind <> ''),
+    api_mode VARCHAR(16) NOT NULL DEFAULT 'chat' CHECK (api_mode <> ''),
     base_url VARCHAR(512) NOT NULL DEFAULT '',
     api_key BYTEA,
     model VARCHAR(128) NOT NULL DEFAULT '',
@@ -1248,7 +1248,7 @@ CREATE TABLE IF NOT EXISTS llm_bindings (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    slot VARCHAR(16) NOT NULL,
+    slot VARCHAR(16) NOT NULL CHECK (slot <> ''),
     model_id BIGINT NOT NULL REFERENCES llm_models(id) ON DELETE RESTRICT
 );
 
@@ -1285,7 +1285,7 @@ CREATE TABLE IF NOT EXISTS mcp_servers (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
     name VARCHAR(64) NOT NULL,
-    transport VARCHAR(32) NOT NULL DEFAULT '',
+    transport VARCHAR(32) NOT NULL CHECK (transport <> ''),
     url VARCHAR(512) NOT NULL DEFAULT '',
     headers BYTEA,
     timeout_seconds INT NOT NULL DEFAULT 0,
@@ -1314,7 +1314,7 @@ CREATE TABLE IF NOT EXISTS llm_tools (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
     name VARCHAR(128) NOT NULL,
-    source VARCHAR(16) NOT NULL,
+    source VARCHAR(16) NOT NULL CHECK (source <> ''),
     mcp_server_id BIGINT REFERENCES mcp_servers(id) ON DELETE CASCADE,
     remote_name VARCHAR(128) NOT NULL DEFAULT '',
     description VARCHAR(512) NOT NULL DEFAULT '',
@@ -1387,7 +1387,7 @@ CREATE TABLE IF NOT EXISTS periodic_report_runs (
     tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
     plan_id BIGINT NOT NULL REFERENCES periodic_report_plans(id) ON DELETE CASCADE,
     trigger_at TIMESTAMPTZ NOT NULL,
-    status VARCHAR(16) NOT NULL,
+    status VARCHAR(16) NOT NULL CHECK (status <> ''),
     object_key VARCHAR(512) NOT NULL DEFAULT '',
     title VARCHAR(256) NOT NULL DEFAULT '',
     size_bytes BIGINT NOT NULL DEFAULT 0,
@@ -1462,21 +1462,21 @@ CREATE TABLE IF NOT EXISTS identification_feedbacks (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     tenant_name VARCHAR(32) NOT NULL DEFAULT '',
     -- 识别域：tag（标签识别）/ risk（风险规则识别）/ api（API 归属识别）
-    domain VARCHAR(16) NOT NULL,
+    domain VARCHAR(16) NOT NULL CHECK (domain <> ''),
     -- 复核结论：correct（正确）/ wrong（误判）
-    verdict VARCHAR(16) NOT NULL,
+    verdict VARCHAR(16) NOT NULL CHECK (verdict <> ''),
     -- 反馈来源：manual（人工提交）/ auto（自动采集）
-    source VARCHAR(16) NOT NULL DEFAULT 'manual',
+    source VARCHAR(16) NOT NULL DEFAULT 'manual' CHECK (source <> ''),
     -- 相关主体：识别结果所在的数据记录（标签域为传输记录、风险域为标签事件记录、API 域为元信息），
-    -- 模型为空表示该域的主体不按模型区分
-    related_model VARCHAR(128) NOT NULL DEFAULT '',
+    -- none 表示该域的主体不按模型区分
+    related_model VARCHAR(128) NOT NULL DEFAULT 'none' CHECK (related_model <> ''),
     -- 相关主体标识（传输 UID / 事件 ID / API 标识）
     related_id VARCHAR(64) NOT NULL DEFAULT '',
     -- 相关主体的人可读描述，用于列表展示与人工核对
     related_ref VARCHAR(256) NOT NULL DEFAULT '',
     -- 目标主体：被评估的规则或元信息（标签域为标签规则、风险域为标签事件规则、API 域为元信息），
-    -- 模型为空表示该域的主体不按模型区分
-    target_model VARCHAR(128) NOT NULL DEFAULT '',
+    -- none 表示该域的主体不按模型区分
+    target_model VARCHAR(128) NOT NULL DEFAULT 'none' CHECK (target_model <> ''),
     -- 目标主体标识（规则 ID / 元信息 ID）
     target_id VARCHAR(64) NOT NULL DEFAULT '',
     -- 目标主体的人可读描述，用于列表展示与人工核对
@@ -1530,11 +1530,11 @@ CREATE TABLE IF NOT EXISTS identification_metric_rollups (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     tenant_name VARCHAR(32) NOT NULL DEFAULT '',
     -- 识别域：tag（标签识别）/ risk（风险规则识别）/ api（API 归属识别）
-    domain VARCHAR(16) NOT NULL,
+    domain VARCHAR(16) NOT NULL CHECK (domain <> ''),
     -- 指标分层：trend（L2 趋势层）/ qualitative（L3 定性层）
-    layer VARCHAR(16) NOT NULL,
+    layer VARCHAR(16) NOT NULL CHECK (layer <> ''),
     -- 指标键，取值来自 internal/domain/metrics 注册表
-    metric_key VARCHAR(128) NOT NULL,
+    metric_key VARCHAR(128) NOT NULL CHECK (metric_key <> ''),
     -- 聚合窗口左闭右开，均按 UTC 落库
     window_start TIMESTAMPTZ NOT NULL,
     window_end TIMESTAMPTZ NOT NULL,
@@ -1552,7 +1552,7 @@ CREATE TABLE IF NOT EXISTS identification_metric_rollups (
     -- 参与聚合的分层数（模型 / 规则 / 协议），不分层的指标为 1
     strata_count INTEGER NOT NULL DEFAULT 0,
     -- 快照状态：ok（可解读）/ insufficient_data（样本不足）/ unavailable（无数据源）
-    status VARCHAR(24) NOT NULL DEFAULT 'ok',
+    status VARCHAR(24) NOT NULL DEFAULT 'ok' CHECK (status <> ''),
     -- 相邻窗口变化率：(当前值 - 上一窗口值) / 上一窗口值
     delta_ratio DOUBLE PRECISION,
     -- 7 日滚动均值：最近 7 天同指标窗口值的均值
@@ -1674,7 +1674,7 @@ CREATE TABLE IF NOT EXISTS http_api_meta_head (
     tenant VARCHAR(64) NOT NULL CHECK (tenant <> ''),
     -- protocol 是该 API 所属协议标识（http1 / http2）：协议是 API 身份的一部分，
     -- 同一路径模板在两种协议下各占一行，命中与状态码互不混合。
-    protocol VARCHAR(16) NOT NULL,
+    protocol VARCHAR(16) NOT NULL CHECK (protocol <> ''),
     id UUID NOT NULL,
     method VARCHAR(16) NOT NULL CHECK (method <> ''),
     api TEXT NOT NULL CHECK (api <> ''),

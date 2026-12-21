@@ -20,7 +20,7 @@
   "domain": "string",
   "verdict": "string",
   "source": "manual",
-  "relatedModel": "string",
+  "relatedModel": "none",
   "relatedID": "string",
   "relatedRef": "string",
   "targetID": "string",
@@ -37,19 +37,16 @@
 | tenant | string | - | max=32 | - | - |
 | domain | models.IdentificationDomain | 是 | required,enum=identificationDomain | - | - |
 | verdict | models.IdentificationVerdict | 是 | required,enum=identificationVerdict | - | - |
-| source | models.IdentificationFeedbackSource | - | omitempty,enum=identificationFeedbackSource | - | manual |
+| source | models.IdentificationFeedbackSource | - | enum=identificationFeedbackSource | - | manual |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| relatedModel | models.IdentificationRelatedModelKey | - | omitempty,max=128,enum=identificationRelatedModel | - | - |
+| relatedModel | models.IdentificationRelatedModelKey | - | max=128,enum=identificationRelatedModel | - | none |
 | relatedID | string | 是 | required,max=64 | - | - |
 | relatedRef | string | - | max=256 | - | - |
 | targetID | string | 是 | required,max=64 | - | - |
 | targetRef | string | - | max=256 | - | - |
 | context | map[string]interface {} | - | - | - | - |
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
 | reason | string | - | max=512 | - | - |
 
 ## 出参
@@ -64,13 +61,13 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| relatedModel | models.IdentificationRelatedModelKey | - | - | identificationRelatedModel：zhongkuisec.com/zhongkui/internal/models/network.HttpTransport、zhongkuisec.com/zhongkui/internal/models/network.Http2Transport、zhongkuisec.com/zhongkui/internal/models/tag.TagEventRecord | - |
+| relatedModel | models.IdentificationRelatedModelKey | - | - | identificationRelatedModel：none、zhongkuisec.com/zhongkui/internal/models/network.HttpTransport、zhongkuisec.com/zhongkui/internal/models/network.Http2Transport、zhongkuisec.com/zhongkui/internal/models/tag.TagEventRecord | - |
 | relatedID | string | - | - | - | - |
 | relatedRef | string | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| targetModel | models.IdentificationTargetModelKey | - | - | identificationTargetModel：zhongkuisec.com/zhongkui/internal/models/tag.TagRule、zhongkuisec.com/zhongkui/internal/models/tag.TagEventRule、zhongkuisec.com/zhongkui/internal/models/api.HttpApiMeta | - |
+| targetModel | models.IdentificationTargetModelKey | - | - | identificationTargetModel：none、zhongkuisec.com/zhongkui/internal/models/tag.TagRule、zhongkuisec.com/zhongkui/internal/models/tag.TagEventRule、zhongkuisec.com/zhongkui/internal/models/api.HttpApiMeta | - |
 | targetID | string | - | - | - | - |
 | targetRef | string | - | - | - | - |
 | context | map[string]interface {} | - | - | - | - |
@@ -92,21 +89,16 @@
   "domain": "tag",
   "verdict": "correct",
   "source": "manual",
-  "relatedModel": "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
+  "relatedModel": "none",
   "relatedID": "string",
   "relatedRef": "string",
-  "targetModel": "zhongkuisec.com/zhongkui/internal/models/tag.TagRule",
+  "targetModel": "none",
   "targetID": "string",
   "targetRef": "string",
   "context": {},
   "reason": "string",
   "operatorUnionID": "",
-  "operator": "string"
-}
-```
-
-```json
-{
+  "operator": "string",
   "createdAt": "1970-01-01T00:00:00Z",
   "updatedAt": "1970-01-01T00:00:00Z"
 }

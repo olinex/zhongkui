@@ -59,8 +59,9 @@ type LlmModelCreateIn struct {
 	ThinkingOnValue string `json:"thinkingOnValue" binding:"max=256"`
 	// ThinkingOffValue 关闭思考时写入 ThinkingField 的取值（JSON 文本，如 false），最长 256 字符
 	ThinkingOffValue string `json:"thinkingOffValue" binding:"max=256"`
-	// APIMode 对话模型接口形态：chat（默认）| responses；仅 chat 类模型可设为 responses
-	APIMode llm.APIMode `json:"apiMode" binding:"omitempty,enum=llmAPIMode"`
+	// APIMode 对话模型接口形态：chat（缺省由 defaults 库填充）| responses；仅 chat 类模型可设为 responses，
+	// 不接受显式空串
+	APIMode llm.APIMode `json:"apiMode" default:"chat" binding:"enum=llmAPIMode"`
 }
 
 // LlmModelUpdateIn 定义更新 LLM 模型端点的请求输入结构。
@@ -96,8 +97,9 @@ type LlmModelUpdateIn struct {
 	ThinkingOnValue string `json:"thinkingOnValue" binding:"max=256"`
 	// ThinkingOffValue 关闭思考时写入 ThinkingField 的取值（JSON 文本，如 false），最长 256 字符
 	ThinkingOffValue string `json:"thinkingOffValue" binding:"max=256"`
-	// APIMode 对话模型接口形态：chat（默认）| responses；仅 chat 类模型可设为 responses
-	APIMode llm.APIMode `json:"apiMode" binding:"omitempty,enum=llmAPIMode"`
+	// APIMode 对话模型接口形态：chat（缺省由 defaults 库填充）| responses；仅 chat 类模型可设为 responses，
+	// 不接受显式空串
+	APIMode llm.APIMode `json:"apiMode" default:"chat" binding:"enum=llmAPIMode"`
 }
 
 // LlmModelDetailOut 定义 LLM 模型端点的详情输出结构。
@@ -247,9 +249,6 @@ func LlmModelCreate(c *gin.Context, deps views.Deps) {
 	}
 	kind := in.Kind
 	apiMode := in.APIMode
-	if apiMode == "" {
-		apiMode = llm.APIModeChat
-	}
 	if err := llm.ValidateAPIMode(kind, apiMode); err != nil {
 		response.CreateBadBodyMessageError("apiModeInvalid").AbortWithGinH(c)
 		return
@@ -347,6 +346,11 @@ func LlmModelUpdate(c *gin.Context, deps views.Deps) {
 		return
 	}
 	var in LlmModelUpdateIn
+	// 缺省字段经 defaults 库在绑定前填充（apiMode 缺省 chat），再由显式传入值覆盖。
+	if err := defaults.Set(&in); err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
@@ -367,9 +371,6 @@ func LlmModelUpdate(c *gin.Context, deps views.Deps) {
 		return
 	}
 	apiMode := in.APIMode
-	if apiMode == "" {
-		apiMode = llm.APIModeChat
-	}
 	if err := llm.ValidateAPIMode(kind, apiMode); err != nil {
 		response.CreateBadBodyMessageError("apiModeInvalid").AbortWithGinH(c)
 		return

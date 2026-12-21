@@ -60,7 +60,8 @@ func http2TableColumns(t *testing.T) []string {
 		if strings.HasPrefix(trimmed, ") ENGINE") {
 			break
 		}
-		if trimmed == "" || strings.HasPrefix(trimmed, "CREATE TABLE") || strings.HasPrefix(trimmed, "INDEX ") {
+		if trimmed == "" || strings.HasPrefix(trimmed, "CREATE TABLE") || strings.HasPrefix(trimmed, "INDEX ") ||
+			strings.HasPrefix(trimmed, "CONSTRAINT ") {
 			continue
 		}
 		fields := strings.Fields(trimmed)

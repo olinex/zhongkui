@@ -33,22 +33,25 @@ func TestParamSpecsEnumTypesRegistered(t *testing.T) {
 }
 
 // TestLlmSlotEnumMatchesSlotCatalog 守卫档位枚举类与档位清单不漂移：枚举类 llmSlot 的条目
-// 必须与 models.AllSlots 一一对应（value 相同、顺序一致）。二者分别声明在 search.toml 与
-// pkgllm 中，而参数 agent.defaultSlot 的取值清单取自后者、展示 label 取自前者，任一侧新增
-// 档位而未同步另一侧，都会让该档位在下拉里丢掉本地化文案。
+// 除首位的 none（「未指定档位」）外，必须与 models.AllSlots 一一对应（value 相同、顺序一致）。
+// 二者分别声明在 search.toml 与 pkgllm 中，而参数 agent.defaultSlot 的取值清单取自后者、
+// 展示 label 取自前者，任一侧新增档位而未同步另一侧，都会让该档位在下拉里丢掉本地化文案。
 func TestLlmSlotEnumMatchesSlotCatalog(t *testing.T) {
 	class, ok := enum.Get("llmSlot")
 	if !ok {
 		t.Fatal("the llmSlot enum class is not registered")
 	}
-	if len(class.Entries) != len(models.AllSlots) {
-		t.Fatalf("the llmSlot enum class has %d entries, models.AllSlots has %d",
-			len(class.Entries), len(models.AllSlots))
+	if len(class.Entries) != len(models.AllSlots)+1 {
+		t.Fatalf("the llmSlot enum class has %d entries, want %d (none plus models.AllSlots)",
+			len(class.Entries), len(models.AllSlots)+1)
+	}
+	if class.Entries[0].Value != string(models.SlotNone) {
+		t.Errorf("llmSlot entry #0 is %q, want the none slot %q", class.Entries[0].Value, models.SlotNone)
 	}
 	for i, slot := range models.AllSlots {
-		if class.Entries[i].Value != string(slot) {
+		if class.Entries[i+1].Value != string(slot) {
 			t.Errorf("llmSlot entry #%d is %q, models.AllSlots #%d is %q",
-				i, class.Entries[i].Value, i, slot)
+				i+1, class.Entries[i+1].Value, i, slot)
 		}
 	}
 }

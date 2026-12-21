@@ -132,7 +132,7 @@
 
 
 <a name="AgentAbort"></a>
-## func [AgentAbort](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L271>)
+## func [AgentAbort](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L277>)
 
 ```go
 func AgentAbort(c *gin.Context, deps views.Deps)
@@ -141,7 +141,7 @@ func AgentAbort(c *gin.Context, deps views.Deps)
 AgentAbort 处理中止当前回合的请求（路由 POST /agent/:sessionID/abort）。 turns.Manager.Abort 立即停止 TurnLoop、以 turn.completed\(cancelled\) 收敛缓冲并作废挂起现场； 无在途回合时幂等。
 
 <a name="AgentAction"></a>
-## func [AgentAction](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L131>)
+## func [AgentAction](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L137>)
 
 ```go
 func AgentAction(c *gin.Context, deps views.Deps)
@@ -150,7 +150,7 @@ func AgentAction(c *gin.Context, deps views.Deps)
 AgentAction 处理审批 / 问卷动作的请求（SSE，路由 POST /agent/:sessionID/action）。 请求体直接绑定 contract.ActionRequest；动作到 ResumeParams 的映射、校验与 pending 现场认领全部由 turns.Manager.Action 完成，本接口只负责续跑与转发。
 
 <a name="AgentChat"></a>
-## func [AgentChat](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L45>)
+## func [AgentChat](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L46>)
 
 ```go
 func AgentChat(c *gin.Context, deps views.Deps)
@@ -159,7 +159,7 @@ func AgentChat(c *gin.Context, deps views.Deps)
 AgentChat 处理启动（或抢占）一轮对话的请求（SSE，路由 POST /agent/:sessionID/chat）。 校验租户 / AI 功能 / 属主 / 会话归属后，按会话锁定状态拒绝已达轮次上限的会话；请求可选指定 本轮技能（SkillID），非 0 时须存在、属于当前租户且已启用，否则以 400 拒绝（绝不静默忽略）； 随后把请求装配为 turns.ChatInput 交给 turns.Manager.Chat，运行在独立 goroutine 中执行，本接口只 负责订阅并转发事件。客户端断开只 detach 订阅，回合继续执行并写入会话缓冲。
 
 <a name="AgentEvents"></a>
-## func [AgentEvents](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L226>)
+## func [AgentEvents](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L232>)
 
 ```go
 func AgentEvents(c *gin.Context, deps views.Deps)
@@ -168,7 +168,7 @@ func AgentEvents(c *gin.Context, deps views.Deps)
 AgentEvents 处理运行中重连订阅的请求（SSE，路由 GET /agent/:sessionID/events?after=）。 先回放缓冲中序号 \> after 的消息，再转发后续实时消息；无在途回合时回放后即结束。
 
 <a name="AgentInteractionReopen"></a>
-## func [AgentInteractionReopen](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L181>)
+## func [AgentInteractionReopen](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L187>)
 
 ```go
 func AgentInteractionReopen(c *gin.Context, deps views.Deps)
@@ -240,7 +240,7 @@ func AgentPromptOptimize(c *gin.Context, deps views.Deps)
 AgentPromptOptimize 处理优化用户提问的请求（路由 POST /prompt/optimize）。 单轮、非流式的轻量能力：以参数 agent.promptOptimizeSystemPrompt 驱动 flash 档位模型把当前诉求 改写为更清晰、更易被正确理解的提问，成功时回传改写文本供前端整体替换输入框。依次校验租户与 AI 功能；绑定请求体后诉求裁剪为空返回 400（本地化），模型调用失败或返回空内容以统一错误封套返回。
 
 <a name="AgentRender"></a>
-## func [AgentRender](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L99>)
+## func [AgentRender](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L105>)
 
 ```go
 func AgentRender(c *gin.Context, deps views.Deps)
@@ -687,9 +687,9 @@ type AgentChatIn struct {
     BusinessData map[string]any `json:"businessData"`
     // Thinking 思考模式，取 on/off，空表示不注入思考开关；取值来自枚举类 thinkingMode
     Thinking llm.ThinkingMode `json:"thinking" binding:"omitempty,enum=thinkingMode"`
-    // Slot 本次生成的显式档位（flash/standard/advanced），可选；为空时依次回退到会话档位与
-    // agent.defaultSlot 参数；取值来自枚举类 llmSlot
-    Slot models.Slot `json:"slot" binding:"omitempty,enum=llmSlot"`
+    // Slot 本次生成的显式档位（flash/standard/advanced）：缺省经 defaults 库取 none，依次回退到
+    // 会话档位与 agent.defaultSlot 参数，不接受显式空串；取值来自枚举类 llmSlot
+    Slot models.Slot `json:"slot" default:"none" binding:"enum=llmSlot"`
     // SkillID 本轮选用的技能 ID（内置与自定义统一），可选；为 0 表示不注入技能指引，
     // 非 0 时须存在且已启用（自定义技能还须属于当前租户）
     SkillID uint `json:"skillID"`
@@ -697,7 +697,7 @@ type AgentChatIn struct {
 ```
 
 <a name="AgentInteractionReopenIn"></a>
-## type [AgentInteractionReopenIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L167-L172>)
+## type [AgentInteractionReopenIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L173-L178>)
 
 AgentInteractionReopenIn 定义「重新审批 / 重新回答」的请求输入：审批回退按调用 ID 定位，问卷回退 按根中断 ID 定位，二者至少提供其一。
 
@@ -882,9 +882,9 @@ type AgentMessageItemOut struct {
     TotalTokens int `json:"totalTokens"`
     // ElapsedMs 本轮助手回答的总耗时（毫秒，用户消息为 0）
     ElapsedMs int64 `json:"elapsedMs"`
-    // Phase 本条助手消息所属回合的生命周期终态阶段（done/failed/cancelled），空表示尚未终结；
-    // 取值来自枚举类 agentRunPhase
-    Phase models.AgentRunPhase `json:"phase,omitempty"`
+    // Phase 本条助手消息所属回合的生命周期终态阶段（done/failed/cancelled/suspended/none）；
+    // none 表示用户消息或尚未终结的行，取值来自枚举类 agentRunPhase
+    Phase models.AgentRunPhase `json:"phase"`
     // SkillID 本条用户消息所在轮次选用的技能 ID，0 表示未选技能（用户消息才有值）
     SkillID uint `json:"skillID,omitempty"`
     // SkillName 本条用户消息所在轮次选用的技能名称快照，空表示未选技能（用户消息才有值）
@@ -979,12 +979,12 @@ AgentSessionCreateIn 定义创建 AI 助手会话的请求输入。
 type AgentSessionCreateIn struct {
     // Query 首个用户问题，必填；会话主题据此经 LLM 生成（失败时按其截断兜底）
     Query string `json:"query" binding:"required"`
-    // Slot 会话缺省档位（flash/standard/advanced），可选；空表示按 agent.defaultSlot 参数解析；
-    // 取值来自枚举类 llmSlot
-    Slot models.Slot `json:"slot" binding:"omitempty,enum=llmSlot"`
-    // AgentKind 会话所属 Agent 类型（knowledge/rego），可选；缺省经 defaults 库以 knowledge
-    // 兜底，取值由枚举类 agentKind 校验（非法取值以 400 + 英文错误拒绝）
-    AgentKind models.AgentKind `json:"agentKind" default:"knowledge" binding:"omitempty,enum=agentKind"`
+    // Slot 会话缺省档位（flash/standard/advanced）：缺省经 defaults 库取 none（按 agent.defaultSlot
+    // 参数解析），不接受显式空串；取值来自枚举类 llmSlot
+    Slot models.Slot `json:"slot" default:"none" binding:"enum=llmSlot"`
+    // AgentKind 会话所属 Agent 类型（knowledge/rego）：缺省经 defaults 库以 knowledge 填充，
+    // 空值或取值空间外的取值以 400 + 英文错误拒绝（枚举类 agentKind）
+    AgentKind models.AgentKind `json:"agentKind" default:"knowledge" binding:"enum=agentKind"`
     // ReviewValve 会话级审核阀门（each/auto/none），可选；缺省经 defaults 库以 each（逐一审核）兜底，
     // 空值或取值空间外的取值以 400 + 英文错误拒绝（枚举类 reviewValve）
     ReviewValve models.ReviewValve `json:"reviewValve" default:"each" binding:"enum=reviewValve"`
@@ -1021,7 +1021,7 @@ type AgentSessionItemOut struct {
     // InteractionState 会话交互主状态（waiting/running/paused/locked），由既有事实推导（不落库）；
     // 取值来自枚举类 agentInteractionState
     InteractionState models.AgentInteractionState `json:"interactionState"`
-    // InteractionSubstate 会话交互子状态（随主状态取值；已锁定为空串），
+    // InteractionSubstate 会话交互子状态（随主状态取值；已锁定为 none），
     // 取值来自枚举类 agentInteractionSubstate
     InteractionSubstate models.AgentInteractionSubstate `json:"interactionSubstate"`
     // Locked 会话是否已锁定（有效轮次达上限）；恒等于 InteractionState 为 locked

@@ -164,8 +164,9 @@ type MessageSnapshot struct {
 	TotalTokens int `json:"totalTokens"`
 	// ElapsedMs 助手消息的总耗时（毫秒）；用户消息为 0。
 	ElapsedMs int64 `json:"elapsedMs"`
-	// Phase 助手消息所属回合的终态阶段；用户消息缺省。
-	Phase models.AgentRunPhase `json:"phase,omitempty"`
+	// Phase 助手消息所属回合的终态阶段（done/failed/cancelled/suspended/none）；用户 / 系统消息
+	// 与不承载阶段的块组为 none。取值来自枚举类 agentRunPhase。
+	Phase models.AgentRunPhase `json:"phase"`
 	// UserMessageIndex 用户消息在会话内的序号（从 1 起），供回退 / 分支定位。
 	UserMessageIndex int `json:"userMessageIndex,omitempty"`
 	// SkillID 本条用户消息所在轮次选用的技能 ID，0 表示未选技能；仅用户消息有值。

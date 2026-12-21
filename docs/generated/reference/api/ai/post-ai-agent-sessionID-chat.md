@@ -21,7 +21,7 @@
   "docIDs": [0],
   "businessData": {},
   "thinking": "string",
-  "slot": "string",
+  "slot": "none",
   "skillID": 0
 }
 ```
@@ -34,5 +34,5 @@
 | docIDs | []uint | - | - | - | - |
 | businessData | map[string]interface {} | - | - | - | - |
 | thinking | llm.ThinkingMode | - | omitempty,enum=thinkingMode | - | - |
-| slot | models.Slot | - | omitempty,enum=llmSlot | - | - |
+| slot | models.Slot | - | enum=llmSlot | - | none |
 | skillID | uint | - | - | - | - |

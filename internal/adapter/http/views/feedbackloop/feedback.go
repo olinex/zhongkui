@@ -292,13 +292,13 @@ type FeedbackCreateIn struct {
 	Domain models.IdentificationDomain `json:"domain" binding:"required,enum=identificationDomain"`
 	// Verdict 复核结论（correct / wrong），必填；取值来自枚举类 identificationVerdict
 	Verdict models.IdentificationVerdict `json:"verdict" binding:"required,enum=identificationVerdict"`
-	// Source 反馈来源（manual / auto），缺省经 defaults 库以 manual（人工复核）兜底，
-	// 显式空串同样按人工复核落库；取值来自枚举类 identificationFeedbackSource
-	Source models.IdentificationFeedbackSource `json:"source" default:"manual" binding:"omitempty,enum=identificationFeedbackSource"`
+	// Source 反馈来源（manual / auto）：缺省由 defaults 库以 manual（人工复核）填充，不接受显式空串；
+	// 取值来自枚举类 identificationFeedbackSource
+	Source models.IdentificationFeedbackSource `json:"source" default:"manual" binding:"enum=identificationFeedbackSource"`
 	// RelatedModel 相关主体记录模型键：标签域显式提交传输记录模型（取值来自枚举类
-	// identificationRelatedModel），风险域由后端按标签事件记录模型（tag.TagEventRecord）补全，
-	// API 域留空；最长 128 字符
-	RelatedModel models.IdentificationRelatedModelKey `json:"relatedModel" binding:"omitempty,max=128,enum=identificationRelatedModel"`
+	// identificationRelatedModel），风险域由后端按标签事件记录模型（tag.TagEventRecord）补全；
+	// 缺省 none（不按模型区分）由 defaults 库填充，不接受显式空串；最长 128 字符
+	RelatedModel models.IdentificationRelatedModelKey `json:"relatedModel" default:"none" binding:"max=128,enum=identificationRelatedModel"`
 	// RelatedID 相关主体标识（流量 UID / 事件 ID / API 标识），必填，最长 64 字符
 	RelatedID string `json:"relatedID" binding:"required,max=64"`
 	// RelatedRef 相关主体的人可读描述，最长 256 字符
@@ -349,9 +349,9 @@ func FeedbackCreate(c *gin.Context, deps views.Deps) {
 		return
 	}
 
-	// 风险域的相关主体模型来自事件记录的命中明细：入参未声明时按库内记录补全，
+	// 风险域的相关主体模型来自事件记录的命中明细：入参为 none（缺省值）时按库内记录补全，
 	// 保证反馈记录可由（域, 相关主体模型, 相关主体标识）一一回溯到具体数据记录。
-	if in.RelatedModel == "" && in.Domain == models.IdentificationDomainRisk {
+	if in.RelatedModel == models.IdentificationRelatedModelKeyNone && in.Domain == models.IdentificationDomainRisk {
 		resolved, err := resolveTagEventRelatedModel(deps.Core.Database(c), targetTenant, in.RelatedID)
 		if err != nil {
 			response.CreateAccidentError(err).AbortWithGinH(c)
@@ -375,23 +375,20 @@ func FeedbackCreate(c *gin.Context, deps views.Deps) {
 	response.SimpleOK.AbortWithGinW(c, newFeedbackOut(stored, user.NickleName))
 }
 
-// newIdentificationFeedback 把已校验的请求入参映射为反馈记录：
-// 未声明来源（缺省或显式空串）按人工复核落库，域内上下文编码为 JSONB（空上下文落为稳定空对象）。
-// 操作人以当前用户的 users.union_id 落库；规则类目标主体的派生维度 rule_id 由领域服务按目标主体推导，本层不解析。
+// newIdentificationFeedback 把已校验的请求入参映射为反馈记录：来源与相关主体模型的枚举取值
+// 已由入参的 defaults 缺省与 enum 校验保证非空合法，本层原样落库；域内上下文编码为 JSONB
+// （空上下文落为稳定空对象）。操作人以当前用户的 users.union_id 落库；规则类目标主体的派生
+// 维度 rule_id 由领域服务按目标主体推导，本层不解析。
 func newIdentificationFeedback(in FeedbackCreateIn, tenant string, operatorUnionID serializer.HexUUID) (*core.IdentificationFeedback, error) {
 	feedbackContext, err := marshalFeedbackContext(in.Context)
 	if err != nil {
 		return nil, err
 	}
-	source := in.Source
-	if source == "" {
-		source = models.IdentificationFeedbackSourceManual
-	}
 	return &core.IdentificationFeedback{
 		TenantName:      tenant,
 		Domain:          in.Domain,
 		Verdict:         in.Verdict,
-		Source:          source,
+		Source:          in.Source,
 		RelatedModel:    in.RelatedModel,
 		RelatedID:       in.RelatedID,
 		RelatedRef:      in.RelatedRef,
@@ -405,7 +402,7 @@ func newIdentificationFeedback(in FeedbackCreateIn, tenant string, operatorUnion
 }
 
 // identificationTargetModelOf 按识别域返回目标主体模型键：标签域为标签规则、风险域为
-// 标签事件规则、API 域为 API 元信息；域未登记时返回空串（目标主体不按模型区分）。
+// 标签事件规则、API 域为 API 元信息；域未登记时返回 none（目标主体不按模型区分）。
 // 目标主体是规则 / 元信息本身，与规则作用的数据模型（可打标模型）无关，故由域唯一推导，
 // 不接受客户端提交。
 func identificationTargetModelOf(domain models.IdentificationDomain) models.IdentificationTargetModelKey {
@@ -417,7 +414,7 @@ func identificationTargetModelOf(domain models.IdentificationDomain) models.Iden
 	case models.IdentificationDomainAPI:
 		return models.IdentificationTargetModelKeyHttpApiMeta
 	default:
-		return ""
+		return models.IdentificationTargetModelKeyNone
 	}
 }
 
@@ -425,20 +422,20 @@ func identificationTargetModelOf(domain models.IdentificationDomain) models.Iden
 // 风险域的相关主体是标签事件记录，其模型即记录本身的模型键
 // （models.IdentificationRelatedModelKeyTagEventRecord）：与标签域的传输记录模型同属
 // 「相关主体记录模型」，取值直接引用 models/enum.go 的子集常量。
-// 标识不是事件记录 ID，或记录不存在 / 不归属反馈租户时返回空串，无法定位主体时不猜测。
+// 标识不是事件记录 ID，或记录不存在 / 不归属反馈租户时返回 none（不按模型区分），无法定位主体时不猜测。
 func resolveTagEventRelatedModel(db *database.DB, tenant, relatedID string) (models.IdentificationRelatedModelKey, error) {
 	recordID, err := strconv.ParseUint(relatedID, 10, 64)
 	if err != nil || recordID == 0 {
-		return "", nil
+		return models.IdentificationRelatedModelKeyNone, nil
 	}
 	var count int64
 	if err := db.Model(&tag.TagEventRecord{}).
 		Where("id = ? AND tenant_name = ?", recordID, tenant).
 		Count(&count).Error; err != nil {
-		return "", errors.Wrapf(err, "feedbackloop: resolve related model of tag event record %d failed", recordID)
+		return models.IdentificationRelatedModelKeyNone, errors.Wrapf(err, "feedbackloop: resolve related model of tag event record %d failed", recordID)
 	}
 	if count == 0 {
-		return "", nil
+		return models.IdentificationRelatedModelKeyNone, nil
 	}
 	return models.IdentificationRelatedModelKeyTagEventRecord, nil
 }

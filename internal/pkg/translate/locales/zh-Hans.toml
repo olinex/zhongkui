@@ -2290,6 +2290,9 @@ other = "XML 文本"
 other = "纯文本"
 
 # 识别反馈目标主体模型（枚举类 identificationTargetModel：规则 / 元信息的实体模型）
+[enum.identificationTargetModel.none]
+other = "不按模型区分"
+
 [enum.identificationTargetModel.tagRule]
 other = "标签规则"
 
@@ -2549,6 +2552,9 @@ other = "周期报告计划关注"
 other = "周期报告运行记录"
 
 # 识别反馈相关主体记录模型（枚举类 identificationRelatedModel）
+[enum.identificationRelatedModel.none]
+other = "不按模型区分"
+
 [enum.identificationRelatedModel.httpTransport]
 other = "HTTP 传输"
 
@@ -2685,6 +2691,9 @@ other = "对话模型"
 other = "向量模型"
 
 # LLM 档位槽位（枚举类 llmSlot）
+[enum.llmSlot.none]
+other = "无档位"
+
 [enum.llmSlot.embedding]
 other = "向量槽位"
 
@@ -2789,6 +2798,9 @@ other = "已消费"
 other = "已过期"
 
 # 驻留运行生命周期阶段（枚举类 agentRunPhase）
+[enum.agentRunPhase.none]
+other = "无阶段"
+
 [enum.agentRunPhase.running]
 other = "运行中"
 
@@ -2818,6 +2830,9 @@ other = "暂停"
 other = "已锁定"
 
 # 会话交互子状态（枚举类 agentInteractionSubstate）
+[enum.agentInteractionSubstate.none]
+other = "无子状态"
+
 [enum.agentInteractionSubstate.approval]
 other = "等待授权"
 
@@ -2880,6 +2895,9 @@ other = "调用工具"
 
 [enum.evalStage.toolResult]
 other = "工具结果"
+
+[enum.evalStageStatus.none]
+other = "无状态"
 
 [enum.evalStageStatus.start]
 other = "进行中"

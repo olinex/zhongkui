@@ -24,7 +24,7 @@ AgentSession 表示一个 AI 助手会话，聚合同一话题下的多轮问答
 | tenant_name | VARCHAR(32) | 是 | - | TenantName 所属租户名称，多租户隔离字段 |
 | user_union_id | UUID | 否 | - | UserUnionID 数据属主用户 UnionID（users.union_id），用于跨用户隔离 |
 | title | VARCHAR(256) | 是 | - | Title 会话标题，默认取首条用户消息的摘要，可由用户重命名 |
-| target_model | VARCHAR(255) | 是 | - | TargetModel 会话缺省档位：取值 flash/standard/advanced，空表示按 参数 agent.defaultSlot 解析；生成请求未显式指定档位时使用该档位 |
+| target_model | VARCHAR(255) | 否 | none | TargetModel 会话缺省档位：取值 flash/standard/advanced，SlotNone（none）表示按 参数 agent.defaultSlot 解析；生成请求未显式指定档位时使用该档位。列值恒为 llmSlot 枚举类成员，缺省 none，不以空串表达「未设置」。 |
 | status | VARCHAR(16) | 是 | - | Status 会话状态（如 active/archived），默认 active |
 | agent_kind | VARCHAR(32) | 是 | knowledge | AgentKind 会话所属 Agent 类型（如 knowledge/rego），记忆归属与检索据此隔离 |
 | origin | VARCHAR(16) | 否 | chat | Origin 会话来由：chat（普通助手会话，默认）或 periodic_report（周期报告运行会话）。 内部运行会话不进入 AI 助手会话列表，只在其业务入口（周期报告历史）中查看。 |

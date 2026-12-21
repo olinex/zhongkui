@@ -138,8 +138,10 @@ const (
 // identificationRelatedModel；它不等同于可打标模型子集（标签事件记录不可打标）。
 type IdentificationRelatedModelKey ModelKey
 
-// 识别反馈相关主体记录模型键常量（由全局模型键转换而来）。
+// 识别反馈相关主体记录模型键常量（由全局模型键转换而来）。none 表示该域的主体不按模型区分。
 const (
+	// IdentificationRelatedModelKeyNone 不按模型区分：相关主体记录不由某个模型类型限定。
+	IdentificationRelatedModelKeyNone IdentificationRelatedModelKey = "none"
 	// IdentificationRelatedModelKeyHttpTransport 明文 HTTP/1.x 传输记录（network.HttpTransport）。
 	IdentificationRelatedModelKeyHttpTransport IdentificationRelatedModelKey = IdentificationRelatedModelKey(ModelKeyHttpTransport)
 	// IdentificationRelatedModelKeyHttp2Transport 明文 HTTP/2 传输记录（network.Http2Transport）。
@@ -154,8 +156,10 @@ const (
 // 它不等同于可打标模型子集：目标主体是规则 / 元信息本身，而不是规则作用的数据模型。
 type IdentificationTargetModelKey ModelKey
 
-// 识别反馈目标主体模型键常量（由全局模型键转换而来）。
+// 识别反馈目标主体模型键常量（由全局模型键转换而来）。none 表示该域的主体不按模型区分。
 const (
+	// IdentificationTargetModelKeyNone 不按模型区分：目标主体不由某个模型类型限定。
+	IdentificationTargetModelKeyNone IdentificationTargetModelKey = "none"
 	// IdentificationTargetModelKeyTagRule 标签规则（tag.TagRule），标签域的目标主体。
 	IdentificationTargetModelKeyTagRule IdentificationTargetModelKey = IdentificationTargetModelKey(ModelKeyTagRule)
 	// IdentificationTargetModelKeyTagEventRule 标签事件规则（tag.TagEventRule），风险域的目标主体。
@@ -481,14 +485,17 @@ const (
 	AgentRunStatusConsumed AgentRunStatus = "consumed"
 )
 
-// AgentRunPhase 是 Agent 回合生命周期阶段的标识：运行中（running）、已完成（done）、失败
-// （failed）、已取消（cancelled）与挂起待审批（suspended），取值与 agent_messages.phase
-// 列的取值一致。与运行现场状态 AgentRunStatus 是不同概念：AgentRunStatus 描述 agent_runs 中
-// 「待恢复现场」的消费状态，AgentRunPhase 描述一次回合的生命周期阶段。
+// AgentRunPhase 是 Agent 回合生命周期阶段的标识：无阶段（none）、运行中（running）、已完成
+// （done）、失败（failed）、已取消（cancelled）与挂起待审批（suspended），取值与
+// agent_messages.phase 列的取值一致。与运行现场状态 AgentRunStatus 是不同概念：AgentRunStatus
+// 描述 agent_runs 中「待恢复现场」的消费状态，AgentRunPhase 描述一次回合的生命周期阶段。
 type AgentRunPhase string
 
 // 运行生命周期阶段常量。
 const (
+	// AgentRunPhaseNone 无阶段：会话尚无助手回合，或该消息不承载回合阶段（用户消息、工具消息、
+	// 尚未终结的阶段性落库行）。该语义由显式成员表达，不再以空串兼作「无值」。
+	AgentRunPhaseNone AgentRunPhase = "none"
 	// AgentRunPhaseRunning 运行中：图循环正在执行
 	AgentRunPhaseRunning AgentRunPhase = "running"
 	// AgentRunPhaseDone 已完成：图循环正常结束
@@ -519,13 +526,16 @@ const (
 	AgentInteractionStateLocked AgentInteractionState = "locked"
 )
 
-// AgentInteractionSubstate 是会话交互子状态的标识：等待中（approval/answer）、运行中
-// （generating/thinking/tool_calling/compacting）与暂停（success/failed/aborted）三类主状态各自的
-// 细分取值，与 AgentInteractionState 一同由交互状态机推导；已锁定无子状态（其子状态以空串表达）。
+// AgentInteractionSubstate 是会话交互子状态的标识：无子状态（none）、等待中（approval/answer）、
+// 运行中（generating/thinking/tool_calling/compacting）与暂停（success/failed/aborted）三类主状态
+// 各自的细分取值，与 AgentInteractionState 一同由交互状态机推导；已锁定的子状态固定为 none。
 type AgentInteractionSubstate string
 
 // 交互子状态常量。
 const (
+	// AgentInteractionSubstateNone 无子状态：主状态为已锁定时无子状态可表达；同时用于表达
+	// 「无挂起现场 / 无在途活动」的事实输入，不以空串兼作「无值」。
+	AgentInteractionSubstateNone AgentInteractionSubstate = "none"
 	// AgentInteractionSubstateApproval 等待授权：等待用户批准/拒绝客户端工具调用
 	AgentInteractionSubstateApproval AgentInteractionSubstate = "approval"
 	// AgentInteractionSubstateAnswer 等待回答：等待用户提交主动提问问卷
@@ -647,6 +657,9 @@ type Slot string
 
 // 档位常量。
 const (
+	// SlotNone 无档位：仅用于「未指定档位」的可空档位覆盖列（agent_sessions.target_model），
+	// 表示按参数 agent.defaultSlot 解析。它不是可绑定的档位，不进入 AllSlots 与对话档位清单。
+	SlotNone Slot = "none"
 	// SlotFlash 轻量档：低时延、低成本的对话档位
 	SlotFlash Slot = "flash"
 	// SlotStandard 标准档：日常问答的默认对话档位
@@ -903,6 +916,7 @@ var (
 	// identificationRelatedModelValues 是 identificationRelatedModel 枚举类的取值空间，
 	// 声明顺序即枚举类条目顺序与前端展示顺序。
 	identificationRelatedModelValues = []IdentificationRelatedModelKey{
+		IdentificationRelatedModelKeyNone,
 		IdentificationRelatedModelKeyHttpTransport,
 		IdentificationRelatedModelKeyHttp2Transport,
 		IdentificationRelatedModelKeyTagEventRecord,
@@ -911,6 +925,7 @@ var (
 	// identificationTargetModelValues 是 identificationTargetModel 枚举类的取值空间，
 	// 声明顺序即枚举类条目顺序与前端展示顺序。
 	identificationTargetModelValues = []IdentificationTargetModelKey{
+		IdentificationTargetModelKeyNone,
 		IdentificationTargetModelKeyTagRule,
 		IdentificationTargetModelKeyTagEventRule,
 		IdentificationTargetModelKeyHttpApiMeta,
@@ -1029,6 +1044,7 @@ var (
 
 	// agentRunPhaseValues 是 agentRunPhase 枚举类的取值空间，声明顺序即枚举类条目顺序与前端展示顺序。
 	agentRunPhaseValues = []AgentRunPhase{
+		AgentRunPhaseNone,
 		AgentRunPhaseRunning,
 		AgentRunPhaseDone,
 		AgentRunPhaseFailed,
@@ -1048,6 +1064,7 @@ var (
 	// agentInteractionSubstateValues 是 agentInteractionSubstate 枚举类的取值空间，声明顺序即枚举类
 	// 条目顺序与前端展示顺序。
 	agentInteractionSubstateValues = []AgentInteractionSubstate{
+		AgentInteractionSubstateNone,
 		AgentInteractionSubstateApproval,
 		AgentInteractionSubstateAnswer,
 		AgentInteractionSubstateGenerating,
@@ -1102,8 +1119,11 @@ var (
 
 // AllSlots 是全部固定档位的清单，声明顺序即前端展示顺序：三档对话档位在前，向量化槽位在后。
 // 档位枚举的成员取值声明在本文件，本清单按展示顺序收集，视图层与 ai 运行时一律引用本清单，
-// 不自行列举档位。
+// 不自行列举档位。SlotNone 不在其列——它只表达「未指定档位」，不是可绑定档位。
 var AllSlots = []Slot{SlotFlash, SlotStandard, SlotAdvanced, SlotEmbedding}
+
+// llmSlotValues 是 llmSlot 枚举类的取值空间：SlotNone 在前，其后为全部可绑定档位。
+var llmSlotValues = append([]Slot{SlotNone}, AllSlots...)
 
 // AllModelKeys 返回全部模型键的副本，顺序与 modelKey 枚举类条目一致；供校验遍历与守卫测试使用，
 // 调用方修改返回值不影响该取值空间。
@@ -1224,17 +1244,18 @@ func SlotKind(slot Slot) llm.ModelKind {
 
 // ResolveSlot 按「显式指定 → 调用点声明 → 注册表默认」的优先级解析本次调用使用的对话档位：
 // requested 为调用方显式指定（如请求体字段），declared 为调用点声明的建议档位（如视图层
-// 按业务场景推荐），fallback 为参数注册表 agent.defaultSlot 的默认档位。三者按序取第一个
-// 非空值；任一非空取值不合法（embedding 或未知档位）或全部为空时返回英文错误。
+// 按业务场景推荐或会话记录的缺省档位），fallback 为参数注册表 agent.defaultSlot 的默认档位。
+// 三者按序取第一个非空且非 none 的取值（none 与空值同义，均表示「未指定」）；任一被采用的
+// 取值不合法（embedding 或未知档位）或全部未指定时返回英文错误。
 func ResolveSlot(requested, declared, fallback Slot) (Slot, error) {
-	if requested != "" {
+	if requested != "" && requested != SlotNone {
 		slot, ok := ParseChatSlot(requested)
 		if !ok {
 			return "", InvalidChatSlotError(requested)
 		}
 		return slot, nil
 	}
-	if declared != "" {
+	if declared != "" && declared != SlotNone {
 		slot, ok := ParseChatSlot(declared)
 		if !ok {
 			return "", chatSlotError("invalid declared chat slot", declared)
@@ -1298,7 +1319,8 @@ func AllAgentRunPhases() []AgentRunPhase {
 }
 
 // ParseAgentRunPhase 解析并校验运行生命周期阶段：不在取值空间内的取值（含空串）返回英文错误；
-// 合法取值原样返回。阶段没有缺省值（写入路径显式使用 running），故空串视为非法。
+// 合法取值原样返回。阶段没有缺省值（写入路径显式使用 running 或 done 等终态），故空串视为非法；
+// none 是取值空间内的合法成员，表示「无阶段」。
 func ParseAgentRunPhase(raw AgentRunPhase) (AgentRunPhase, error) {
 	for _, known := range agentRunPhaseValues {
 		if known == raw {
@@ -1336,8 +1358,8 @@ func AllAgentInteractionSubstates() []AgentInteractionSubstate {
 }
 
 // ParseAgentInteractionSubstate 解析并校验会话交互子状态：不在取值空间内的取值（含空串）返回
-// 英文错误；合法取值原样返回。合法子状态由本取值空间穷举，已锁定主状态无子状态（由调用方以空串
-// 单独表达），故空串在此视为非法。
+// 英文错误；合法取值原样返回。合法子状态由本取值空间穷举，已锁定主状态的子状态以 none 表达，
+// 故空串在此视为非法。
 func ParseAgentInteractionSubstate(raw AgentInteractionSubstate) (AgentInteractionSubstate, error) {
 	for _, known := range agentInteractionSubstateValues {
 		if known == raw {
@@ -1419,7 +1441,7 @@ func init() {
 	enum.Register(enum.Type{Name: "memoryStatus", Entries: enum.EntriesOf(memoryStatusValues)})
 	enum.Register(enum.Type{Name: "llmToolSource", Entries: enum.EntriesOf(toolSourceValues)})
 	enum.Register(enum.Type{Name: "agentSkillSource", Entries: enum.EntriesOf(skillSourceValues)})
-	enum.Register(enum.Type{Name: "llmSlot", Entries: enum.EntriesOf(AllSlots)})
+	enum.Register(enum.Type{Name: "llmSlot", Entries: enum.EntriesOf(llmSlotValues)})
 	enum.Register(enum.Type{Name: "reviewValve", Entries: enum.EntriesOf(reviewValveValues)})
 	enum.Register(enum.Type{Name: "skillInputFieldType", Entries: enum.EntriesOf(allSkillInputFieldTypes)})
 	enum.Register(enum.Type{Name: "mcpTransport", Entries: enum.EntriesOf(mcpTransportValues)})

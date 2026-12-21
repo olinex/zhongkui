@@ -26,9 +26,10 @@ type AgentSession struct {
 	UserUnionID serializer.HexUUID `gorm:"column:user_union_id;type:UUID;not null"`
 	// Title 会话标题，默认取首条用户消息的摘要，可由用户重命名
 	Title string `gorm:"type:VARCHAR(256)"`
-	// TargetModel 会话缺省档位：取值 flash/standard/advanced，空表示按
-	// 参数 agent.defaultSlot 解析；生成请求未显式指定档位时使用该档位
-	TargetModel models.Slot `gorm:"type:VARCHAR(255)"`
+	// TargetModel 会话缺省档位：取值 flash/standard/advanced，SlotNone（none）表示按
+	// 参数 agent.defaultSlot 解析；生成请求未显式指定档位时使用该档位。列值恒为 llmSlot
+	// 枚举类成员，缺省 none，不以空串表达「未设置」。
+	TargetModel models.Slot `gorm:"type:VARCHAR(255);not null;default:none"`
 	// Status 会话状态（如 active/archived），默认 active
 	Status models.SessionStatus `gorm:"type:VARCHAR(16)"`
 	// AgentKind 会话所属 Agent 类型（如 knowledge/rego），记忆归属与检索据此隔离
@@ -101,10 +102,11 @@ type AgentMessage struct {
 	// ElapsedMs 本轮助手回答的总耗时（毫秒，明文数值，用户消息恒为 0）
 	ElapsedMs int64 `gorm:"type:BIGINT"`
 	// Phase 本条助手消息所属运行的生命周期终态阶段（AgentRunPhase：done/failed/cancelled，
-	// 以及问卷挂起期的 suspended），空表示尚未终结（运行在途的阶段性落库行）。运行被中断
+	// 以及问卷挂起期的 suspended），none 表示尚未终结（运行在途的阶段性落库行）。运行被中断
 	// （超时 / 报错 / 取消）时据此表达「本轮未正常结束」，由渲染层按阶段展示提示——不再向正文
-	// 拼接提示文案（提示语若混入正文，会被喂回模型污染下一轮上下文）；用户消息恒为空。
-	Phase models.AgentRunPhase `gorm:"type:VARCHAR(16)"`
+	// 拼接提示文案（提示语若混入正文，会被喂回模型污染下一轮上下文）；用户消息与工具消息恒为 none。
+	// 列值恒为 agentRunPhase 枚举类成员：由 not null + 缺省值 none 在库侧保证，读写路径不做判空兜底。
+	Phase models.AgentRunPhase `gorm:"type:VARCHAR(16);not null;default:none"`
 	// SkillID 本条用户消息所在轮次选用的技能 ID（agent_skills.id），nil 表示未选技能；技能归属
 	// 「轮次」而非会话——同一会话的不同轮次可分别选用不同技能。仅用户消息有值。列上设外键约束
 	// REFERENCES agent_skills(id) ON DELETE SET NULL，故未选技能以 NULL 而非 0 表达。

@@ -18,7 +18,6 @@ import (
 	"zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
-	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
@@ -464,8 +463,9 @@ func (s *Store) RewindToInteraction(ctx context.Context, sessionID uint, userUni
 }
 
 // AppendInteraction 在单事务内追加一条持久化交互（审批 / 问卷 / 下一步）：先校验会话属于该属主用户，
-// 再按会话内已有最大 seq 分配下一个序号（从 1 起），赋给 item.Seq 后落库。Status 为空时取缺省
-// pending；Payload 由调用方以 crypto 序列化器包装（serializer.NewCrypto(业务 JSON)）。
+// 再按会话内已有最大 seq 分配下一个序号（从 1 起），赋给 item.Seq 后落库。Kind / Status 由调用方给出，
+// 合法取值由列约束（not null + CHECK）与缺省值保证；Payload 由调用方以 crypto 序列化器包装
+// （serializer.NewCrypto(业务 JSON)）。
 // item 为空或 Kind 为空时返回英文错误；会话不存在（含归属不符）时返回 contract.ErrSessionNotFound。
 func (s *Store) AppendInteraction(ctx context.Context, item *ai.AgentInteraction) (*ai.AgentInteraction, error) {
 	if item == nil {
@@ -473,9 +473,6 @@ func (s *Store) AppendInteraction(ctx context.Context, item *ai.AgentInteraction
 	}
 	if item.Kind == "" {
 		return nil, errors.New("session store: interaction with empty kind")
-	}
-	if item.Status == "" {
-		item.Status = models.InteractionStatusPending
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var sessions int64
@@ -555,9 +552,6 @@ func (s *Store) UpdateInteractionStatus(ctx context.Context, id uint, userUnionI
 func (s *Store) AppendMessage(ctx context.Context, msg *ai.AgentMessage) (*ai.AgentMessage, error) {
 	if msg == nil {
 		return nil, errors.New("session store: nil message")
-	}
-	if msg.MessageKind == "" {
-		msg.MessageKind = llm.APIModeChat
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		seq, err := allocateMessageSeq(tx, msg.SessionID, msg.TenantName, msg.UserUnionID, 1)
@@ -731,8 +725,8 @@ func (s *Store) ListMessagesBefore(ctx context.Context, sessionID uint, tenantNa
 // 阶段（限定租户与属主用户）。「最后一条消息是用户消息」表示最近一轮提问没有任何助手产出
 // （进程重启、回合在落库前中断），状态推导据此给出「上一次回答已中断」而不是默认的成功；
 // 「最近一条助手消息的阶段」使刷新 / 重启后的状态与持久化事实同源，不再只依赖仅存在于内存的
-// 末次错误。会话没有任何消息时返回 contract.ErrMessageNotFound；只有用户消息（尚无助手行）时
-// 阶段为空串。
+// 末次错误。阶段恒为 agent_messages.phase 的合法枚举成员：会话没有助手行时为 none。
+// 会话没有任何消息时返回 contract.ErrMessageNotFound。
 func (s *Store) ConversationTail(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID) (models.MessageRole, models.AgentRunPhase, error) {
 	var tail ai.AgentMessage
 	err := s.db.WithContext(ctx).
@@ -741,10 +735,10 @@ func (s *Store) ConversationTail(ctx context.Context, sessionID uint, tenantName
 		Order("seq DESC").
 		First(&tail).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return "", "", contract.ErrMessageNotFound
+		return "", models.AgentRunPhaseNone, contract.ErrMessageNotFound
 	}
 	if err != nil {
-		return "", "", errors.WithStack(err)
+		return "", models.AgentRunPhaseNone, errors.WithStack(err)
 	}
 	var assistant ai.AgentMessage
 	err = s.db.WithContext(ctx).
@@ -753,10 +747,10 @@ func (s *Store) ConversationTail(ctx context.Context, sessionID uint, tenantName
 		Order("seq DESC").
 		First(&assistant).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return tail.Role, "", nil
+		return tail.Role, models.AgentRunPhaseNone, nil
 	}
 	if err != nil {
-		return "", "", errors.WithStack(err)
+		return "", models.AgentRunPhaseNone, errors.WithStack(err)
 	}
 	return tail.Role, assistant.Phase, nil
 }
@@ -779,17 +773,14 @@ func (s *Store) LatestAssistantMessage(ctx context.Context, sessionID uint, tena
 }
 
 // AppendNativeMessage 在单事务内追加一条承载 eino 原生消息载荷的消息：先复用会话行的 message_seq
-// 计数列原子分配一个 seq（与 AppendMessage 同一分配口径），赋给 msg.Seq 后再落库。MessageKind 为空
-// 时取缺省 chat；Payload 由调用方以 crypto 序列化器包装（serializer.NewCrypto(原生消息 JSON)）。
+// 计数列原子分配一个 seq（与 AppendMessage 同一分配口径），赋给 msg.Seq 后再落库。Payload 由调用方
+// 以 crypto 序列化器包装（serializer.NewCrypto(原生消息 JSON)）。
 // Content 为空且提供了 Payload 时，按 MessageKind 解码载荷并回填正文，使滚动摘要与消息列表仍可读取
 // 原生消息的文本；解码失败时保持 Content 为空，不影响追加。
 // msg 为空时返回英文错误；会话不存在或不属于消息携带的租户 / 属主用户时返回 contract.ErrSessionNotFound。
 func (s *Store) AppendNativeMessage(ctx context.Context, msg *ai.AgentMessage) (*ai.AgentMessage, error) {
 	if msg == nil {
 		return nil, errors.New("session store: nil message")
-	}
-	if msg.MessageKind == "" {
-		msg.MessageKind = llm.APIModeChat
 	}
 	backfillContentFromPayload(msg)
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -836,18 +827,15 @@ func (s *Store) ListNativeMessages(ctx context.Context, sessionID uint, tenantNa
 // UpdateNativeMessage 原地更新一条已落库的消息（按消息 ID + 会话 ID + 租户 + 属主用户定位），供运行
 // 途中累积原生消息载荷以及终结时写入引用、用量与生命周期终态阶段。不重分配 seq，故消息在会话内的顺序
 // 不变。必须用「结构体 + Select」写这几列（Payload / CitationsJSON 为密文列，走 crypto 序列化器；
-// map 形式会绕过序列化器把明文直写库）。MessageKind 为空时按 chat 写回。
+// map 形式会绕过序列化器把明文直写库）。MessageKind / Phase 由调用方显式给出，两列的合法取值由列约束
+// 与枚举类保证，本函数不做判空兜底。
 // msg 为空、ID 或 SessionID 为 0 时返回英文错误；目标消息不存在（含归属不符）时返回 contract.ErrMessageNotFound。
 func (s *Store) UpdateNativeMessage(ctx context.Context, msg *ai.AgentMessage) error {
 	if msg == nil || msg.ID == 0 || msg.SessionID == 0 {
 		return errors.New("session store: nil or unidentified message")
 	}
-	kind := msg.MessageKind
-	if kind == "" {
-		kind = llm.APIModeChat
-	}
 	update := &ai.AgentMessage{
-		MessageKind:      kind,
+		MessageKind:      msg.MessageKind,
 		Payload:          msg.Payload,
 		CitationsJSON:    msg.CitationsJSON,
 		PromptTokens:     msg.PromptTokens,

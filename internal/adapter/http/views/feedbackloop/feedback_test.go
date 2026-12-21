@@ -18,7 +18,8 @@ import (
 
 // TestFeedbackCreateInValidation 校验反馈入参的形状规则在视图边界一次表达：
 // 域 / 判定 / 来源 / 相关主体模型取值来自枚举类，长度上限对齐列宽，两组主体标识必填。
-// 目标主体模型由识别域推导，不在入参中提交。
+// 来源与相关主体模型的缺省由 In 结构体的 default 标签给出（与处理器一致先经 defaults.Set），
+// 枚举字段不接受显式空串。目标主体模型由识别域推导，不在入参中提交。
 func TestFeedbackCreateInValidation(t *testing.T) {
 	valid := FeedbackCreateIn{
 		Domain:       models.IdentificationDomainTag,
@@ -27,8 +28,14 @@ func TestFeedbackCreateInValidation(t *testing.T) {
 		RelatedID:    "transport-1",
 		TargetID:     "42",
 	}
+	if err := defaults.Set(&valid); err != nil {
+		t.Fatalf("填充缺省值失败：%v", err)
+	}
 	if err := validator.Check(&valid); err != nil {
 		t.Fatalf("合法反馈不应报错：%v", err)
+	}
+	if valid.Source != models.IdentificationFeedbackSourceManual || valid.RelatedModel != models.IdentificationRelatedModelKeyHttpTransport {
+		t.Errorf("缺省值与显式值填充错误：%+v", valid)
 	}
 
 	invalid := []struct {
@@ -52,6 +59,10 @@ func TestFeedbackCreateInValidation(t *testing.T) {
 		{name: "原因超长", in: FeedbackCreateIn{Domain: models.IdentificationDomainTag, Verdict: models.IdentificationVerdictCorrect, RelatedID: "transport-1", TargetID: "42", Reason: strings.Repeat("x", 513)}},
 	}
 	for _, c := range invalid {
+		// 缺省值先行填充，确保每个用例只因自身缺陷被拒绝，而不是因来源等可选字段为空。
+		if err := defaults.Set(&c.in); err != nil {
+			t.Fatalf("%s 填充缺省值失败：%v", c.name, err)
+		}
 		if err := validator.Check(&c.in); err == nil {
 			t.Errorf("%s 应被拒绝", c.name)
 		}
@@ -59,13 +70,13 @@ func TestFeedbackCreateInValidation(t *testing.T) {
 }
 
 // TestIdentificationTargetModelOf 校验目标主体模型按识别域唯一推导：
-// 标签域为标签规则、风险域为标签事件规则、API 域为元信息，未知域为空。
+// 标签域为标签规则、风险域为标签事件规则、API 域为元信息，未知域为 none。
 func TestIdentificationTargetModelOf(t *testing.T) {
 	cases := map[models.IdentificationDomain]models.IdentificationTargetModelKey{
 		models.IdentificationDomainTag:  models.IdentificationTargetModelKeyTagRule,
 		models.IdentificationDomainRisk: models.IdentificationTargetModelKeyTagEventRule,
 		models.IdentificationDomainAPI:  models.IdentificationTargetModelKeyHttpApiMeta,
-		"":                              "",
+		"":                              models.IdentificationTargetModelKeyNone,
 	}
 	for domain, want := range cases {
 		if got := identificationTargetModelOf(domain); got != want {
@@ -87,6 +98,10 @@ func TestNewIdentificationFeedback(t *testing.T) {
 		TargetRef:    "target-ref",
 		Context:      map[string]any{"protocol": "http1"},
 	}
+	// 来源与相关主体模型的缺省由 In 结构体的 default 标签给出，处理器在绑定前统一填充。
+	if err := defaults.Set(&in); err != nil {
+		t.Fatalf("填充缺省值失败：%v", err)
+	}
 	unionID := serializer.MustHexUUIDv4FromString("00000000-0000-0000-0000-00000000000a")
 	record, err := newIdentificationFeedback(in, "tenant-a", unionID)
 	if err != nil {
@@ -96,7 +111,7 @@ func TestNewIdentificationFeedback(t *testing.T) {
 		t.Errorf("租户或操作人映射错误：%+v", record)
 	}
 	if record.Source != models.IdentificationFeedbackSourceManual {
-		t.Errorf("空来源应落为人工复核，实际 %q", record.Source)
+		t.Errorf("缺省来源应为人工复核，实际 %q", record.Source)
 	}
 	if string(record.RelatedModel) != string(models.IdentificationRelatedModelKeyHttpTransport) ||
 		record.RelatedID != "related-1" || record.RelatedRef != "related-ref" {

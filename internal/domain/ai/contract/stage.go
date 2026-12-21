@@ -24,11 +24,13 @@ const (
 	EvalStageToolResult EvalStage = "toolResult"
 )
 
-// EvalStageStatus 是阶段状态标识；带 Delta 的增量事件不携带状态。
+// EvalStageStatus 是阶段状态标识；带 Delta 的增量事件的状态取 none。
 type EvalStageStatus string
 
 // 阶段状态常量。
 const (
+	// EvalStatusNone 无状态：该事件是该阶段的增量输出事件，不携带阶段状态。
+	EvalStatusNone EvalStageStatus = "none"
 	// EvalStatusStart 阶段开始
 	EvalStatusStart EvalStageStatus = "start"
 	// EvalStatusDone 阶段完成
@@ -59,15 +61,15 @@ type CallMeta struct {
 	Usage CallUsage `json:"usage"`
 }
 
-// StageEvent 是阶段上报事件：Status 非空时为阶段状态事件（start/done/failed），
-// Delta 非空时为该阶段的增量输出事件。
+// StageEvent 是阶段上报事件：Status 为 start/done/failed 时是该阶段的状态事件，为 none 时
+// 是该阶段的增量输出事件（Delta 非空）。
 type StageEvent struct {
 	// Stage 阶段标识
 	Stage EvalStage `json:"stage"`
 	// Model 该阶段调用的对话模型名（评估链路各阶段共用同一档位模型；检索等非对话阶段为空）
 	Model string `json:"model,omitempty"`
-	// Status 阶段状态（start/done/failed）；增量事件为空
-	Status EvalStageStatus `json:"status,omitempty"`
+	// Status 阶段状态（start/done/failed）；增量事件取 none
+	Status EvalStageStatus `json:"status"`
 	// Delta 该阶段的模型增量原始输出；状态事件为空
 	Delta string `json:"delta,omitempty"`
 	// ElapsedMs 阶段耗时（毫秒，仅 done/failed 有意义）

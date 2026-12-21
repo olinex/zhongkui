@@ -83,7 +83,7 @@ func LlmBindingUnbind(c *gin.Context, deps views.Deps)
 LlmBindingUnbind 处理解绑档位的请求。 删除该槽位的绑定记录（不存在时视为已解绑，幂等）；成功后在提交后置动作中重建运行时 并广播变更。
 
 <a name="LlmModelBatchDelete"></a>
-## func [LlmModelBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L488>)
+## func [LlmModelBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L489>)
 
 ```go
 func LlmModelBatchDelete(c *gin.Context, deps views.Deps)
@@ -92,7 +92,7 @@ func LlmModelBatchDelete(c *gin.Context, deps views.Deps)
 LlmModelBatchDelete 批量删除 LLM 模型。 逐条先校验是否仍被档位绑定（被绑定时返回按请求语言本地化的错误，避免触发外键 RESTRICT 的 500）， 再软删除；模型不存在视为成功跳过（幂等）。全部条目处理完毕后统一重建运行时并广播变更。
 
 <a name="LlmModelCreate"></a>
-## func [LlmModelCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L238>)
+## func [LlmModelCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L240>)
 
 ```go
 func LlmModelCreate(c *gin.Context, deps views.Deps)
@@ -101,7 +101,7 @@ func LlmModelCreate(c *gin.Context, deps views.Deps)
 LlmModelCreate 处理注册 LLM 模型端点的请求。 校验名称非空且未被占用（含软删除记录，避免触发唯一索引冲突）、类型合法、端点字段合法 后落库；成功后在提交后置动作中重建运行时并广播变更。
 
 <a name="LlmModelDetailGet"></a>
-## func [LlmModelDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L321>)
+## func [LlmModelDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L320>)
 
 ```go
 func LlmModelDetailGet(c *gin.Context, deps views.Deps)
@@ -110,7 +110,7 @@ func LlmModelDetailGet(c *gin.Context, deps views.Deps)
 LlmModelDetailGet 处理获取 LLM 模型详情的请求。 模型不存在时返回 404；apiKey 以密文形式返回。
 
 <a name="LlmModelListGet"></a>
-## func [LlmModelListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L194>)
+## func [LlmModelListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L196>)
 
 ```go
 func LlmModelListGet(c *gin.Context, deps views.Deps)
@@ -119,7 +119,7 @@ func LlmModelListGet(c *gin.Context, deps views.Deps)
 LlmModelListGet 处理获取 LLM 模型注册表列表的请求。 支持分页、排序与过滤（时间/名称/类型/启用状态）；模型注册表为全局配置，不按租户 隔离。查询按 gorm 模型扫描（api\_key 经 crypto 序列化器读取），再映射为接口层 Out 结构； apiKey 在投影白名单内，凭据以密文（base64）出参，仅供列表单元格展示加密标识与直传 /plaintext/crypto 解密，明文须经明文权限接口查看。
 
 <a name="LlmModelTest"></a>
-## func [LlmModelTest](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L533>)
+## func [LlmModelTest](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L534>)
 
 ```go
 func LlmModelTest(c *gin.Context, deps views.Deps)
@@ -128,7 +128,7 @@ func LlmModelTest(c *gin.Context, deps views.Deps)
 LlmModelTest 处理模型端点连通性测试请求。 不落库、不产生任何副作用；支持「已存在模型 id」（读取解密凭据）与「完整端点配置」 两种用法。探活一律复用 ai.TestModel 的轻量探测（chat 走 GET \{baseURL\}/models， embedding 走一次最小向量化请求），失败原因放在 body 的 message 字段返回（仍走 HTTP 200）。
 
 <a name="LlmModelUpdate"></a>
-## func [LlmModelUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L344>)
+## func [LlmModelUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L343>)
 
 ```go
 func LlmModelUpdate(c *gin.Context, deps views.Deps)
@@ -295,7 +295,7 @@ type LlmBindingSetIn struct {
 ```
 
 <a name="LlmModelBatchIn"></a>
-## type [LlmModelBatchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L154-L157>)
+## type [LlmModelBatchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L156-L159>)
 
 LlmModelBatchIn 批量操作 LLM 模型的请求输入结构。 Ids 接受标量（单个 ID）或数组（多个 ID）。
 
@@ -307,7 +307,7 @@ type LlmModelBatchIn struct {
 ```
 
 <a name="LlmModelCreateIn"></a>
-## type [LlmModelCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L30-L64>)
+## type [LlmModelCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L30-L65>)
 
 LlmModelCreateIn 定义创建 LLM 模型端点的请求输入结构。 端点三要素（baseURL / apiKey / model）必填；kind 为 chat 或 embedding 且创建后不可更改； 数值型字段的默认值经 default 标签声明，并在反序列化前由 defaults.Set 填充。
 
@@ -344,13 +344,14 @@ type LlmModelCreateIn struct {
     ThinkingOnValue string `json:"thinkingOnValue" binding:"max=256"`
     // ThinkingOffValue 关闭思考时写入 ThinkingField 的取值（JSON 文本，如 false），最长 256 字符
     ThinkingOffValue string `json:"thinkingOffValue" binding:"max=256"`
-    // APIMode 对话模型接口形态：chat（默认）| responses；仅 chat 类模型可设为 responses
-    APIMode llm.APIMode `json:"apiMode" binding:"omitempty,enum=llmAPIMode"`
+    // APIMode 对话模型接口形态：chat（缺省由 defaults 库填充）| responses；仅 chat 类模型可设为 responses，
+    // 不接受显式空串
+    APIMode llm.APIMode `json:"apiMode" default:"chat" binding:"enum=llmAPIMode"`
 }
 ```
 
 <a name="LlmModelDetailOut"></a>
-## type [LlmModelDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L106-L143>)
+## type [LlmModelDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L108-L145>)
 
 LlmModelDetailOut 定义 LLM 模型端点的详情输出结构。 嵌入 BaseItemOut 携带审计字段；字段名与列表字段投影白名单（search.toml selectFields） 一一对应；apiKey 以密文形式返回（crypto 序列化器，经 form 标签告知前端该字段已加密）。
 
@@ -396,7 +397,7 @@ type LlmModelDetailOut struct {
 ```
 
 <a name="LlmModelListOut"></a>
-## type [LlmModelListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L147-L150>)
+## type [LlmModelListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L149-L152>)
 
 LlmModelListOut 定义 LLM 模型列表的输出项结构。 嵌入 BaseTotalOut 以支持分页总数统计。
 
@@ -408,7 +409,7 @@ type LlmModelListOut struct {
 ```
 
 <a name="LlmModelTestIn"></a>
-## type [LlmModelTestIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L162-L179>)
+## type [LlmModelTestIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L164-L181>)
 
 LlmModelTestIn 连通性测试请求输入，支持两种用法：
 
@@ -437,7 +438,7 @@ type LlmModelTestIn struct {
 ```
 
 <a name="LlmModelTestOut"></a>
-## type [LlmModelTestOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L182-L187>)
+## type [LlmModelTestOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L184-L189>)
 
 LlmModelTestOut 连通性测试结果输出：Success 表示端点可达，Message 为失败原因。
 
@@ -451,7 +452,7 @@ type LlmModelTestOut struct {
 ```
 
 <a name="LlmModelUpdateIn"></a>
-## type [LlmModelUpdateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L69-L101>)
+## type [LlmModelUpdateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L70-L103>)
 
 LlmModelUpdateIn 定义更新 LLM 模型端点的请求输入结构。 模型类型不可变（不接受 Kind），其余字段按整表单提交并全量校验； APIKey 留空表示保持原凭据不变，避免编辑时强制回填密文。
 
@@ -486,8 +487,9 @@ type LlmModelUpdateIn struct {
     ThinkingOnValue string `json:"thinkingOnValue" binding:"max=256"`
     // ThinkingOffValue 关闭思考时写入 ThinkingField 的取值（JSON 文本，如 false），最长 256 字符
     ThinkingOffValue string `json:"thinkingOffValue" binding:"max=256"`
-    // APIMode 对话模型接口形态：chat（默认）| responses；仅 chat 类模型可设为 responses
-    APIMode llm.APIMode `json:"apiMode" binding:"omitempty,enum=llmAPIMode"`
+    // APIMode 对话模型接口形态：chat（缺省由 defaults 库填充）| responses；仅 chat 类模型可设为 responses，
+    // 不接受显式空串
+    APIMode llm.APIMode `json:"apiMode" default:"chat" binding:"enum=llmAPIMode"`
 }
 ```
 

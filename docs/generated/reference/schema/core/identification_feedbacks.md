@@ -26,7 +26,7 @@ IdentificationFeedback 表示一条识别反馈：某操作人对某个识别主
 | domain | VARCHAR(16) | 是 | - | Domain 识别域（tag / risk / api） |
 | verdict | VARCHAR(16) | 是 | - | Verdict 复核结论（correct / wrong） |
 | source | VARCHAR(16) | 是 | - | Source 反馈来源（manual 人工 / auto 自动），空输入按 manual 落库 |
-| related_model | VARCHAR(128) | 是 | - | RelatedModel 相关主体记录模型键（标签域为传输记录模型、风险域为标签事件记录模型），API 域为空。 类型 IdentificationRelatedModelKey 及其全部预定义取值声明在 models 父包，本层按常量引用，不自行拼写模型键。 |
+| related_model | VARCHAR(128) | 是 | - | RelatedModel 相关主体记录模型键（标签域为传输记录模型、风险域为标签事件记录模型）， API 域为 none（不按模型区分）。 类型 IdentificationRelatedModelKey 及其全部预定义取值声明在 models 父包，本层按常量引用，不自行拼写模型键。 |
 | related_id | VARCHAR(64) | 是 | - | RelatedID 相关主体标识（流量 UID / 事件 ID / API 标识），即识别结果所在的数据记录 |
 | related_ref | VARCHAR(256) | 是 | - | RelatedRef 相关主体的人可读描述，用于列表展示与人工核对 |
 | target_model | VARCHAR(128) | 是 | - | TargetModel 目标主体模型键：标签域为标签规则（tag.TagRule）、风险域为标签事件规则 （tag.TagEventRule）、API 域为 API 元信息（api.HttpApiMeta）；取值空间为识别反馈目标主体子集 （models.IdentificationTargetModelKey），与规则作用的数据模型（可打标模型）无关。 |

@@ -408,7 +408,7 @@ func TestNativeStore_AppendMessageWithContent(t *testing.T) {
 }
 
 // TestNativeStore_ConversationTail 测试会话尾部收敛事实：无消息返回 ErrMessageNotFound；只有用户
-// 消息时末尾角色为用户、助手阶段为空；追加带阶段的助手消息后末尾角色为助手并带出该阶段。
+// 消息时末尾角色为用户、助手阶段为 none；追加带阶段的助手消息后末尾角色为助手并带出该阶段。
 func TestNativeStore_ConversationTail(t *testing.T) {
 	ctx := context.Background()
 	db := aitest.NewSessionDB(t)
@@ -435,8 +435,8 @@ func TestNativeStore_ConversationTail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ConversationTail(user tail) error = %v", err)
 	}
-	if role != models.MessageRoleUser || phase != "" {
-		t.Errorf("ConversationTail(user tail) = (%q, %q), want (%q, \"\")", role, phase, models.MessageRoleUser)
+	if role != models.MessageRoleUser || phase != models.AgentRunPhaseNone {
+		t.Errorf("ConversationTail(user tail) = (%q, %q), want (%q, %q)", role, phase, models.MessageRoleUser, models.AgentRunPhaseNone)
 	}
 
 	if _, err := store.AppendMessage(ctx, &ai.AgentMessage{

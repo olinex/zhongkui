@@ -315,7 +315,7 @@ type ChatInput struct {
 ```
 
 <a name="ChatItem"></a>
-## type [ChatItem](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L200-L230>)
+## type [ChatItem](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L201-L231>)
 
 ChatItem 是 TurnLoop 的元素类型。每次查询或审批 / 问卷操作都会作为一个 ChatItem 推入；循环每轮消费一个查询（恢复时消费一个操作）。
 
@@ -879,7 +879,7 @@ type MessagePersistedPayload struct {
 ```
 
 <a name="MessageSnapshot"></a>
-## type [MessageSnapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream_blocks.go#L150-L183>)
+## type [MessageSnapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream_blocks.go#L150-L184>)
 
 MessageSnapshot 是历史快照中的一条消息：字段与现有会话消息出参一致，并附带终态块与元信息。
 
@@ -901,8 +901,9 @@ type MessageSnapshot struct {
     TotalTokens int `json:"totalTokens"`
     // ElapsedMs 助手消息的总耗时（毫秒）；用户消息为 0。
     ElapsedMs int64 `json:"elapsedMs"`
-    // Phase 助手消息所属回合的终态阶段；用户消息缺省。
-    Phase models.AgentRunPhase `json:"phase,omitempty"`
+    // Phase 助手消息所属回合的终态阶段（done/failed/cancelled/suspended/none）；用户 / 系统消息
+    // 与不承载阶段的块组为 none。取值来自枚举类 agentRunPhase。
+    Phase models.AgentRunPhase `json:"phase"`
     // UserMessageIndex 用户消息在会话内的序号（从 1 起），供回退 / 分支定位。
     UserMessageIndex int `json:"userMessageIndex,omitempty"`
     // SkillID 本条用户消息所在轮次选用的技能 ID，0 表示未选技能；仅用户消息有值。
@@ -1085,7 +1086,7 @@ type SnapshotMessagePayload struct {
 ```
 
 <a name="State"></a>
-## type [State](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L172-L193>)
+## type [State](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L172-L194>)
 
 State 是会话对外可见的生命周期快照。
 
@@ -1107,8 +1108,9 @@ type State struct {
     // （典型为进程重启导致在途回合作废）。界面据此展示「上一次回答已中断」，不必等用户再发一
     // 条新提问才恢复一致。
     Unconverged bool
-    // LastAssistantPhase 是最近一条已落库助手消息的生命周期阶段（done/failed/cancelled/
-    // suspended），无助手消息时为空。仅在无在途回合时有意义：刷新 / 重启后的状态由持久化事实
+    // LastAssistantPhase 是最近一条已落库助手消息的生命周期阶段（done/failed/cancelled/suspended/
+    // none）；none 表示会话尚无助手消息或最近一条助手消息尚未终结。取值恒为 agentRunPhase 枚举类
+    // 成员，不以空串兼作「无值」。仅在无在途回合时有意义：刷新 / 重启后的状态由持久化事实
     // 推导，而不是只依赖内存中的 LastErr。
     LastAssistantPhase models.AgentRunPhase
 }
@@ -1250,7 +1252,7 @@ type ToolCallsBlockPayload struct {
 ```
 
 <a name="TurnAction"></a>
-## type [TurnAction](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L233-L238>)
+## type [TurnAction](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L234-L239>)
 
 TurnAction 是审批 / 问卷操作请求经映射后的 gob 安全形式。
 

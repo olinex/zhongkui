@@ -25,6 +25,7 @@ var evalStageValues = []EvalStage{
 
 // evalStageStatusValues 是 evalStageStatus 枚举类的取值空间，声明顺序即枚举类条目顺序。
 var evalStageStatusValues = []EvalStageStatus{
+	EvalStatusNone,
 	EvalStatusStart,
 	EvalStatusDone,
 	EvalStatusFailed,

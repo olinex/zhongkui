@@ -31,7 +31,7 @@
   "thinkingField": "string",
   "thinkingOnValue": "string",
   "thinkingOffValue": "string",
-  "apiMode": "string"
+  "apiMode": "chat"
 }
 ```
 
@@ -56,4 +56,4 @@
 | thinkingField | string | - | max=64 | - | - |
 | thinkingOnValue | string | - | max=256 | - | - |
 | thinkingOffValue | string | - | max=256 | - | - |
-| apiMode | llm.APIMode | - | omitempty,enum=llmAPIMode | - | - |
+| apiMode | llm.APIMode | - | enum=llmAPIMode | - | chat |

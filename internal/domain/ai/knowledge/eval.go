@@ -24,7 +24,7 @@ func streamChat(ctx context.Context, chat llmaccess.ChatGenerator, stage contrac
 	var onDelta func(string) error
 	if report != nil {
 		onDelta = func(delta string) error {
-			return report(contract.StageEvent{Stage: stage, Delta: delta})
+			return report(contract.StageEvent{Stage: stage, Status: contract.EvalStatusNone, Delta: delta})
 		}
 	}
 	content, usage, elapsed, err := llmaccess.StreamChat(ctx, chat, messages, onDelta)

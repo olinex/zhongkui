@@ -36,7 +36,8 @@ type IdentificationFeedback struct {
 	Verdict models.IdentificationVerdict `json:"verdict" gorm:"column:verdict;type:VARCHAR(16)"`
 	// Source 反馈来源（manual 人工 / auto 自动），空输入按 manual 落库
 	Source models.IdentificationFeedbackSource `json:"source" gorm:"column:source;type:VARCHAR(16)"`
-	// RelatedModel 相关主体记录模型键（标签域为传输记录模型、风险域为标签事件记录模型），API 域为空。
+	// RelatedModel 相关主体记录模型键（标签域为传输记录模型、风险域为标签事件记录模型），
+	// API 域为 none（不按模型区分）。
 	// 类型 IdentificationRelatedModelKey 及其全部预定义取值声明在 models 父包，本层按常量引用，不自行拼写模型键。
 	RelatedModel models.IdentificationRelatedModelKey `json:"relatedModel" gorm:"column:related_model;type:VARCHAR(128)"`
 	// RelatedID 相关主体标识（流量 UID / 事件 ID / API 标识），即识别结果所在的数据记录

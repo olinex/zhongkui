@@ -425,7 +425,7 @@ type BusinessData map[string]any
 ```
 
 <a name="CallMeta"></a>
-## type [CallMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/stage.go#L51-L60>)
+## type [CallMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/stage.go#L53-L62>)
 
 CallMeta 是一次大模型调用的元信息（阶段、模型名、耗时与 token 用量）。
 
@@ -443,7 +443,7 @@ type CallMeta struct {
 ```
 
 <a name="CallUsage"></a>
-## type [CallUsage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/stage.go#L41-L48>)
+## type [CallUsage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/stage.go#L43-L50>)
 
 CallUsage 是一次大模型调用的 token 用量。
 
@@ -580,7 +580,7 @@ type EmbedUsage struct {
 ```
 
 <a name="EvalReporter"></a>
-## type [EvalReporter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/stage.go#L91>)
+## type [EvalReporter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/stage.go#L93>)
 
 EvalReporter 是评估阶段事件的实时上报回调：返回错误（如 SSE 写失败/客户端断开） 会中止后续阶段，避免产生无谓的大模型调用开销；为 nil 时不上报。
 
@@ -623,16 +623,18 @@ const (
 <a name="EvalStageStatus"></a>
 ## type [EvalStageStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/stage.go#L28>)
 
-EvalStageStatus 是阶段状态标识；带 Delta 的增量事件不携带状态。
+EvalStageStatus 是阶段状态标识；带 Delta 的增量事件的状态取 none。
 
 ```go
 type EvalStageStatus string
 ```
 
-<a name="EvalStatusStart"></a>阶段状态常量。
+<a name="EvalStatusNone"></a>阶段状态常量。
 
 ```go
 const (
+    // EvalStatusNone 无状态：该事件是该阶段的增量输出事件，不携带阶段状态。
+    EvalStatusNone EvalStageStatus = "none"
     // EvalStatusStart 阶段开始
     EvalStatusStart EvalStageStatus = "start"
     // EvalStatusDone 阶段完成
@@ -896,9 +898,9 @@ type QuestionnaireRequest struct {
 ```
 
 <a name="StageEvent"></a>
-## type [StageEvent](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/stage.go#L64-L87>)
+## type [StageEvent](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/stage.go#L66-L89>)
 
-StageEvent 是阶段上报事件：Status 非空时为阶段状态事件（start/done/failed）， Delta 非空时为该阶段的增量输出事件。
+StageEvent 是阶段上报事件：Status 为 start/done/failed 时是该阶段的状态事件，为 none 时 是该阶段的增量输出事件（Delta 非空）。
 
 ```go
 type StageEvent struct {
@@ -906,8 +908,8 @@ type StageEvent struct {
     Stage EvalStage `json:"stage"`
     // Model 该阶段调用的对话模型名（评估链路各阶段共用同一档位模型；检索等非对话阶段为空）
     Model string `json:"model,omitempty"`
-    // Status 阶段状态（start/done/failed）；增量事件为空
-    Status EvalStageStatus `json:"status,omitempty"`
+    // Status 阶段状态（start/done/failed）；增量事件取 none
+    Status EvalStageStatus `json:"status"`
     // Delta 该阶段的模型增量原始输出；状态事件为空
     Delta string `json:"delta,omitempty"`
     // ElapsedMs 阶段耗时（毫秒，仅 done/failed 有意义）

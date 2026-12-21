@@ -10,22 +10,31 @@ import (
 
 // runningFacts 构造「存在在途活动」的事实快照，仅用于推导用例。
 func runningFacts(substate models.AgentInteractionSubstate) InteractionFacts {
-	return InteractionFacts{LiveRunning: true, LiveSubstate: substate}
+	facts := NewInteractionFacts(0)
+	facts.LiveRunning = true
+	facts.LiveSubstate = substate
+	return facts
 }
 
 // waitingFacts 构造「存在挂起现场」的事实快照。
 func waitingFacts(kind models.AgentInteractionSubstate) InteractionFacts {
-	return InteractionFacts{PendingKind: kind}
+	facts := NewInteractionFacts(0)
+	facts.PendingKind = kind
+	return facts
 }
 
 // pausedFacts 构造「无在途活动、无挂起现场、未锁定」的事实快照，终局阶段决定暂停子状态。
 func pausedFacts(phase models.AgentRunPhase) InteractionFacts {
-	return InteractionFacts{LastAssistantPhase: phase}
+	facts := NewInteractionFacts(0)
+	facts.LastAssistantPhase = phase
+	return facts
 }
 
 // lockedFacts 构造「有效轮次已达上限」的事实快照。
 func lockedFacts() InteractionFacts {
-	return InteractionFacts{UserTurns: 3, MaxUserTurns: 3}
+	facts := NewInteractionFacts(3)
+	facts.UserTurns = 3
+	return facts
 }
 
 // derivedStateCase 是「事实 → 推导结果」的代表性用例，供推导断言与守卫矩阵两组测试共用，
@@ -50,7 +59,7 @@ func representativeStates() []derivedStateCase {
 		{"paused/success", pausedFacts(models.AgentRunPhaseDone), models.AgentInteractionStatePaused, models.AgentInteractionSubstateSuccess, false},
 		{"paused/failed", pausedFacts(models.AgentRunPhaseFailed), models.AgentInteractionStatePaused, models.AgentInteractionSubstateFailed, false},
 		{"paused/aborted", pausedFacts(models.AgentRunPhaseCancelled), models.AgentInteractionStatePaused, models.AgentInteractionSubstateAborted, false},
-		{"locked", lockedFacts(), models.AgentInteractionStateLocked, "", true},
+		{"locked", lockedFacts(), models.AgentInteractionStateLocked, models.AgentInteractionSubstateNone, true},
 	}
 }
 
@@ -140,10 +149,10 @@ func TestStateOf_Total(t *testing.T) {
 		validStates[state] = true
 	}
 	running := []bool{false, true}
-	liveSubstates := []models.AgentInteractionSubstate{"", models.AgentInteractionSubstateGenerating, models.AgentInteractionSubstateThinking, models.AgentInteractionSubstateApproval, "bogus"}
-	pendingKinds := []models.AgentInteractionSubstate{"", models.AgentInteractionSubstateAnswer, models.AgentInteractionSubstateApproval, "bogus"}
+	liveSubstates := []models.AgentInteractionSubstate{models.AgentInteractionSubstateNone, models.AgentInteractionSubstateGenerating, models.AgentInteractionSubstateThinking, models.AgentInteractionSubstateApproval, "bogus"}
+	pendingKinds := []models.AgentInteractionSubstate{models.AgentInteractionSubstateNone, models.AgentInteractionSubstateAnswer, models.AgentInteractionSubstateApproval, "bogus"}
 	turns := [][2]int{{0, 0}, {0, 20}, {5, 0}, {5, 5}, {6, 5}, {20, 20}}
-	phases := []models.AgentRunPhase{"", models.AgentRunPhaseDone, models.AgentRunPhaseFailed, models.AgentRunPhaseCancelled, models.AgentRunPhaseRunning, models.AgentRunPhaseSuspended, "bogus"}
+	phases := []models.AgentRunPhase{models.AgentRunPhaseNone, models.AgentRunPhaseDone, models.AgentRunPhaseFailed, models.AgentRunPhaseCancelled, models.AgentRunPhaseRunning, models.AgentRunPhaseSuspended, "bogus"}
 	count := 0
 	for _, runningFlag := range running {
 		for _, live := range liveSubstates {
@@ -162,8 +171,8 @@ func TestStateOf_Total(t *testing.T) {
 						if got.Locked != (got.State == models.AgentInteractionStateLocked) {
 							t.Fatalf("StateOf(%+v).Locked = %v, want it derived from State (%q)", facts, got.Locked, got.State)
 						}
-						if got.State == models.AgentInteractionStateLocked && got.Substate != "" {
-							t.Fatalf("StateOf(%+v) = locked with substate %q, want an empty substate", facts, got.Substate)
+						if got.State == models.AgentInteractionStateLocked && got.Substate != models.AgentInteractionSubstateNone {
+							t.Fatalf("StateOf(%+v) = locked with substate %q, want the none substate", facts, got.Substate)
 						}
 					}
 				}

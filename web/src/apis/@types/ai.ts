@@ -122,7 +122,8 @@ export interface AgentSessionItem {
   // 按该会话当前有效档位解析的上下文容量 token；≤0 表示该档位未配置容量
   contextLimit: number;
   // 会话交互主状态 / 子状态：由后端按既有事实推导（不落库），取值集合与展示文案由后端枚举类
-  // agentInteractionState / agentInteractionSubstate 下发；前端仅透传消费，不自行推断
+  // agentInteractionState / agentInteractionSubstate 下发；前端仅透传消费，不自行推断。
+  // 已锁定时子状态固定为 none（枚举成员，非空串）。
   interactionState: string;
   interactionSubstate: string;
   // 会话是否已锁定（有效轮次达上限）；恒等于 interactionState 为 locked
@@ -302,10 +303,10 @@ export interface AgentMessageItem {
   completionTokens: number;
   totalTokens: number;
   elapsedMs: number;
-  // 本条助手消息所属运行的生命周期终态阶段（done/failed/cancelled，取值来自后端枚举类
-  // agentRunPhase）：failed/cancelled 表示本轮被中断，前端据此展示中断提示；用户消息与在途
-  // 运行的阶段性落库行缺省
-  phase?: string;
+  // 本条助手消息所属运行的生命周期终态阶段（done/failed/cancelled/suspended/none，取值来自后端
+  // 枚举类 agentRunPhase）：failed/cancelled 表示本轮被中断，前端据此展示中断提示；none 表示用户
+  // 消息或尚未终结的行，不触发中断提示
+  phase: string;
   // 本条用户消息所在轮次选用的技能 ID（技能归属轮次而非会话，同一会话的不同轮次可各自不同）；
   // 未选技能时缺省（用户消息才有值）
   skillID?: number;
@@ -722,7 +723,8 @@ export interface AgentLiveRunOut {
   awaitingApproval: boolean;
   // 本轮待审批调用（挂起时非空）
   pendingCalls: ToolRequestPayload[];
-  // 该会话当前交互主状态 / 子状态（与会话详情 / 列表出参同口径，由后端唯一推导）
+  // 该会话当前交互主状态 / 子状态（与会话详情 / 列表出参同口径，由后端唯一推导；
+  // 已锁定时子状态固定为 none）
   interactionState: string;
   interactionSubstate: string;
   // 是否已锁定、有效轮次与轮次上限

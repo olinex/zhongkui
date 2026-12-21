@@ -195,13 +195,13 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| relatedModel | models.IdentificationRelatedModelKey | - | - | identificationRelatedModel：zhongkuisec.com/zhongkui/internal/models/network.HttpTransport、zhongkuisec.com/zhongkui/internal/models/network.Http2Transport、zhongkuisec.com/zhongkui/internal/models/tag.TagEventRecord | - |
+| relatedModel | models.IdentificationRelatedModelKey | - | - | identificationRelatedModel：none、zhongkuisec.com/zhongkui/internal/models/network.HttpTransport、zhongkuisec.com/zhongkui/internal/models/network.Http2Transport、zhongkuisec.com/zhongkui/internal/models/tag.TagEventRecord | - |
 | relatedID | string | - | - | - | - |
 | relatedRef | string | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| targetModel | models.IdentificationTargetModelKey | - | - | identificationTargetModel：zhongkuisec.com/zhongkui/internal/models/tag.TagRule、zhongkuisec.com/zhongkui/internal/models/tag.TagEventRule、zhongkuisec.com/zhongkui/internal/models/api.HttpApiMeta | - |
+| targetModel | models.IdentificationTargetModelKey | - | - | identificationTargetModel：none、zhongkuisec.com/zhongkui/internal/models/tag.TagRule、zhongkuisec.com/zhongkui/internal/models/tag.TagEventRule、zhongkuisec.com/zhongkui/internal/models/api.HttpApiMeta | - |
 | targetID | string | - | - | - | - |
 | targetRef | string | - | - | - | - |
 | context | map[string]interface {} | - | - | - | - |
@@ -223,21 +223,16 @@
   "domain": "tag",
   "verdict": "correct",
   "source": "manual",
-  "relatedModel": "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
+  "relatedModel": "none",
   "relatedID": "string",
   "relatedRef": "string",
-  "targetModel": "zhongkuisec.com/zhongkui/internal/models/tag.TagRule",
+  "targetModel": "none",
   "targetID": "string",
   "targetRef": "string",
   "context": {},
   "reason": "string",
   "operatorUnionID": "",
-  "operator": "string"
-}
-```
-
-```json
-{
+  "operator": "string",
   "createdAt": "1970-01-01T00:00:00Z",
   "updatedAt": "1970-01-01T00:00:00Z"
 }

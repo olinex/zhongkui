@@ -20,10 +20,11 @@ type InteractionFacts struct {
 	// （RunHub 的活动表）得出；true 时会话处于运行中，优先于挂起现场与锁定。
 	LiveRunning bool
 	// LiveSubstate 在途活动当前上报的子状态（generating/thinking/tool_calling/compacting），
-	// 仅当 LiveRunning == true 时有意义；取值不在合法集内（含空串）时按 generating 兜底。
+	// 仅当 LiveRunning == true 时有意义；none 表示无在途活动，取值不在合法集内（含 none）时按
+	// generating 兜底。
 	LiveSubstate models.AgentInteractionSubstate
-	// PendingKind 挂起现场的种类：answer（问卷类 ask_user）或 approval（工具授权），空串表示
-	// 无挂起现场。「存在挂起活动或 pending 运行现场」统一由该字段非空表达，由调用方查
+	// PendingKind 挂起现场的种类：answer（问卷类 ask_user）或 approval（工具授权），none 表示
+	// 无挂起现场。「存在挂起活动或 pending 运行现场」统一由该字段非 none 表达，由调用方查
 	// agent_runs 的 pending 现场与内存挂起活动得出。
 	PendingKind models.AgentInteractionSubstate
 	// UserTurns 有效轮次：会话内当前存在的 role=user 消息条数（被回滚删除的提问不计入），
@@ -31,18 +32,29 @@ type InteractionFacts struct {
 	UserTurns int
 	// MaxUserTurns 轮次上限（来源为全局参数 session.maxUserTurns）；<=0 视为不设上限，永不锁定。
 	MaxUserTurns int
-	// LastAssistantPhase 会话内最近一条助手消息的终局阶段（done/failed/cancelled）；空串表示
+	// LastAssistantPhase 会话内最近一条助手消息的终局阶段（done/failed/cancelled）；none 表示
 	// 无助手消息或该消息尚未终结（例如仍在生成中），两者在推导时同归为「成功」。
 	LastAssistantPhase models.AgentRunPhase
 }
 
+// NewInteractionFacts 返回「无在途活动、无挂起现场、无助手终局」的中性事实：三个枚举事实一律取
+// none 而不是零值，避免空串兼作「无值」。事实读取失败或组件未装配时以本函数起底。
+func NewInteractionFacts(maxUserTurns int) InteractionFacts {
+	return InteractionFacts{
+		LiveSubstate:       models.AgentInteractionSubstateNone,
+		PendingKind:        models.AgentInteractionSubstateNone,
+		LastAssistantPhase: models.AgentRunPhaseNone,
+		MaxUserTurns:       maxUserTurns,
+	}
+}
+
 // InteractionSnapshot 是状态推导的稳定出参：state / substate / locked / userTurns / maxUserTurns
 // 供会话详情、会话列表、在途运行快照与流式 state 事件共用。故意不带 JSON 标签：序列化形态由
-// 视图层决定，领域层只保证取值口径唯一。已锁定时 Substate 为空串（已锁定无子状态）。
+// 视图层决定，领域层只保证取值口径唯一。已锁定时 Substate 为 none，其余主状态随事实映射。
 type InteractionSnapshot struct {
 	// State 主状态，必为四个取值之一（推导全函数保证无空档）
 	State models.AgentInteractionState
-	// Substate 子状态；已锁定时为空串，其余主状态随事实映射
+	// Substate 子状态；已锁定时为 none，其余主状态随事实映射
 	Substate models.AgentInteractionSubstate
 	// Locked 恒等于 State == AgentInteractionStateLocked，保证「是否锁定」只有一处来源
 	Locked bool
@@ -61,11 +73,14 @@ func StateOf(facts InteractionFacts) InteractionSnapshot {
 	case facts.LiveRunning:
 		snapshot.State = models.AgentInteractionStateRunning
 		snapshot.Substate = normalizeRunningSubstate(facts.LiveSubstate)
-	case facts.PendingKind != "":
+	// 挂起现场：none 是显式的「无挂起」成员，零值（未装配事实）同样按无挂起处理，避免未赋值
+	// 凭空产出等待中；其余取值（含未知种类）一律视为有挂起，由归一出参兜底为 approval。
+	case facts.PendingKind != models.AgentInteractionSubstateNone && facts.PendingKind != "":
 		snapshot.State = models.AgentInteractionStateWaiting
 		snapshot.Substate = normalizePendingSubstate(facts.PendingKind)
 	case facts.MaxUserTurns > 0 && facts.UserTurns >= facts.MaxUserTurns:
 		snapshot.State = models.AgentInteractionStateLocked
+		snapshot.Substate = models.AgentInteractionSubstateNone
 		snapshot.Locked = true
 	default:
 		snapshot.State = models.AgentInteractionStatePaused
@@ -75,7 +90,7 @@ func StateOf(facts InteractionFacts) InteractionSnapshot {
 }
 
 // normalizeRunningSubstate 把在途活动上报的子状态归一到运行中的合法子状态集：不在
-// {generating, thinking, tool_calling, compacting} 内（含空串与未知值）一律兜底为 generating，
+// {generating, thinking, tool_calling, compacting} 内（含 none 与未知值）一律兜底为 generating，
 // 使「活动存在」这一事实即使伴随残缺的阶段上报也仍是合法状态。
 func normalizeRunningSubstate(substate models.AgentInteractionSubstate) models.AgentInteractionSubstate {
 	switch substate {
@@ -102,8 +117,8 @@ func normalizePendingSubstate(kind models.AgentInteractionSubstate) models.Agent
 }
 
 // pausedSubstateOf 把最近助手消息的终局阶段映射为暂停子状态：done→成功、failed→失败、
-// cancelled→用户中止；无助手消息、尚未终结（如仍在生成中）或未知阶段一律归为成功，与 spec
-// 「空 → 成功」的口径一致（空会话即暂停/成功）。
+// cancelled→用户中止；none（无助手消息、尚未终结）与未知阶段一律归为成功，与 spec
+// 「none → 成功」的口径一致（空会话即暂停/成功）。
 func pausedSubstateOf(phase models.AgentRunPhase) models.AgentInteractionSubstate {
 	switch phase {
 	case models.AgentRunPhaseFailed:

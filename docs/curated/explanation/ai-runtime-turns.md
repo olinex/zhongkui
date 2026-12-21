@@ -218,7 +218,7 @@ flowchart TD
   Q3 -->|否| P["paused + 最近助手终局映射"]
 ```
 
-`StateOf` 是全函数：任一输入组合必落且仅落一个主状态，因此不存在「未定义」或并列状态。子状态归一是必要的防御——运行子状态不在 `{generating, thinking, tool_calling, compacting}` 时兜底 `generating`，未知挂起种类兜底 `approval`（保守当作需授权），未知助手终局兜底 `success`。
+`StateOf` 是全函数：任一输入组合必落且仅落一个主状态，因此不存在「未定义」或并列状态。子状态归一是必要的防御——运行子状态不在 `{generating, thinking, tool_calling, compacting}` 时兜底 `generating`，未知挂起种类兜底 `approval`（保守当作需授权），`none` 与未知助手终局兜底 `success`。
 
 ### 6.2 事实装配
 
@@ -230,7 +230,7 @@ flowchart TD
 | `PendingKind` | `State.Interrupted` 且存在 pending 问卷交互 → `answer`，否则 `approval` | 恒保守为 `approval` |
 | `UserTurns` | `State.UserTurns`（`CountUserTurns`） | 0 |
 | `MaxUserTurns` | 参数 `session.maxUserTurns`（默认 20，`<=0` 不锁） | — |
-| `LastAssistantPhase` | `State.LastErr` 非空 → `failed`，否则视为成功 | 空串按成功 |
+| `LastAssistantPhase` | `State.LastErr` 非空或 `State.Unconverged` → `failed`，否则取持久化的最近助手阶段 | `none` 按成功 |
 
 ### 6.3 守卫矩阵
 

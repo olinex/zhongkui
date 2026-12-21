@@ -129,6 +129,8 @@ func (r *historyReplayer[M]) appendUserRow(row *modelsai.AgentMessage, msg M) {
 			// 同一会话的不同轮次各自携带各自选用的技能。
 			SkillID:   modelsai.SkillIDFromColumn(row.SkillID),
 			SkillName: row.SkillName,
+			// 用户消息不承载回合阶段：以 none 显式表达，而非留零值。
+			Phase: models.AgentRunPhaseNone,
 		},
 	})
 }
@@ -142,6 +144,8 @@ func (r *historyReplayer[M]) appendSystemRow(row *modelsai.AgentMessage, msg M) 
 			Role:      string(row.Role),
 			Content:   messaging.Text(msg),
 			CreatedAt: formatMessageTime(row.CreatedAt),
+			// 系统消息不承载回合阶段：以 none 显式表达，而非留零值。
+			Phase: models.AgentRunPhaseNone,
 		},
 	})
 }
@@ -163,7 +167,7 @@ func (r *historyReplayer[M]) appendAssistantRow(row *modelsai.AgentMessage, msg 
 	if row.ElapsedMs > 0 {
 		group.snapshot.ElapsedMs = row.ElapsedMs
 	}
-	if row.Phase != "" {
+	if row.Phase != models.AgentRunPhaseNone {
 		group.snapshot.Phase = row.Phase
 	}
 	if citations := decodeMessageCitations(row); len(citations) > 0 {
@@ -293,7 +297,7 @@ func (r *historyReplayer[M]) snapshots(running bool) []MessageSnapshot {
 }
 
 // markInterrupted 把未收敛的回合标记为失败终态，并在未获回答的提问之后补一条合成的助手快照：
-//   - 助手组没有终局阶段（空串或 running）：上一次进程在落库前中断，按 failed 展示；
+//   - 助手组没有终局阶段（none 或 running）：上一次进程在落库前中断，按 failed 展示；
 //   - 用户提问之后没有助手组（下一条仍是用户 / 系统行，或已是末条且本进程无在途回合）：
 //     该轮提问从未得到回答，补一条仅承载 failed 阶段的助手快照，由前端展示「上一次回答已中断」；
 //     末条提问仍由本进程在途回合生成时（running=true）不补，避免把正在生成的回合误标为中断。
@@ -307,7 +311,7 @@ func (r *historyReplayer[M]) markInterrupted(running bool) []*assistantHistoryGr
 			// 只处理确有持久消息行的分组：仅由兜底交互合成的挂起卡片组不按回合计，否则会把
 			// 「等待审批 / 等待作答」误标成上一次回答已中断。
 			if group.persisted && !(last && running) {
-				if group.snapshot.Phase == "" || group.snapshot.Phase == models.AgentRunPhaseRunning {
+				if group.snapshot.Phase == models.AgentRunPhaseNone || group.snapshot.Phase == models.AgentRunPhaseRunning {
 					group.snapshot.Phase = models.AgentRunPhaseFailed
 				}
 			}
