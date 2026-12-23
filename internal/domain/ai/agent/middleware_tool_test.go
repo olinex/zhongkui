@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/cloudwego/eino/adk"
@@ -10,16 +12,18 @@ import (
 	"github.com/cloudwego/eino/compose"
 	"github.com/cloudwego/eino/schema"
 
+	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/tools"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 )
 
 func TestToolExecMiddlewareConvertsErrorsAndTruncates(t *testing.T) {
-	middleware := newToolExecMiddleware[*schema.Message](10)
+	middleware := newToolExecMiddleware[*schema.Message](40, nil)
 	wrapped, err := middleware.WrapInvokableToolCall(context.Background(),
 		func(_ context.Context, _ string, _ ...tool.Option) (string, error) {
-			return "abcdefghijklmnop", nil
+			return `{"items":[1,2,3,4,5,6,7,8,9,10],"note":"abcdefghijklmnop"}`, nil
 		}, nil)
 	if err != nil {
 		t.Fatalf("wrap error = %v", err)
@@ -28,8 +32,14 @@ func TestToolExecMiddlewareConvertsErrorsAndTruncates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("wrapped call error = %v", err)
 	}
-	if result != "abcdefghij..." {
-		t.Fatalf("truncated result = %q", result)
+	if len(result) > 40 {
+		t.Fatalf("trimmed result length = %d, want <= 40", len(result))
+	}
+	if !json.Valid([]byte(result)) {
+		t.Fatalf("trimmed result is not valid JSON: %q", result)
+	}
+	if !strings.Contains(result, `"truncated":true`) {
+		t.Fatalf("trimmed result has no truncated marker: %q", result)
 	}
 
 	failing, err := middleware.WrapInvokableToolCall(context.Background(),
@@ -49,7 +59,7 @@ func TestToolExecMiddlewareConvertsErrorsAndTruncates(t *testing.T) {
 }
 
 func TestToolExecMiddlewarePassesInterruptThrough(t *testing.T) {
-	middleware := newToolExecMiddleware[*schema.Message](0)
+	middleware := newToolExecMiddleware[*schema.Message](0, nil)
 	wrapped, err := middleware.WrapInvokableToolCall(context.Background(),
 		func(ctx context.Context, _ string, _ ...tool.Option) (string, error) {
 			return "", tool.StatefulInterrupt(ctx, "needs approval", "state")
@@ -63,6 +73,42 @@ func TestToolExecMiddlewarePassesInterruptThrough(t *testing.T) {
 	}
 	if _, ok := compose.IsInterruptRerunError(err); !ok {
 		t.Fatalf("error is not an interrupt: %v", err)
+	}
+}
+
+// TestToolExecMiddlewareRejectsMissingRequiredArguments 校验必填参数在执行前被拒绝：缺参调用不进入
+// 执行器，直接把结构化错误作为工具结果回灌，供模型补齐后重试。
+func TestToolExecMiddlewareRejectsMissingRequiredArguments(t *testing.T) {
+	spec, ok := tools.LookupSpec(contract.ApiInvokeToolName)
+	if !ok || spec.Schema == nil {
+		t.Fatalf("api_invoke is not registered with a schema")
+	}
+	middleware := newToolExecMiddleware[*schema.Message](0, map[string]*schema.ToolInfo{spec.Name: spec.Schema})
+	executed := false
+	wrapped, err := middleware.WrapInvokableToolCall(context.Background(),
+		func(_ context.Context, _ string, _ ...tool.Option) (string, error) {
+			executed = true
+			return `{}`, nil
+		}, &adk.ToolContext{Name: spec.Name, CallID: "call_missing"})
+	if err != nil {
+		t.Fatalf("wrap error = %v", err)
+	}
+	result, err := wrapped(context.Background(), `{"params":{"limit":10}}`)
+	if err != nil {
+		t.Fatalf("wrapped call error = %v", err)
+	}
+	if executed {
+		t.Fatal("the tool must not be executed when a required argument is missing")
+	}
+	if !strings.Contains(result, "missing required arguments: capability") {
+		t.Fatalf("result = %q, want the missing-argument error", result)
+	}
+
+	if _, err := wrapped(context.Background(), `{"capability":"traffic.list"}`); err != nil {
+		t.Fatalf("wrapped call with full arguments error = %v", err)
+	}
+	if !executed {
+		t.Fatal("the tool must be executed when every required argument is present")
 	}
 }
 

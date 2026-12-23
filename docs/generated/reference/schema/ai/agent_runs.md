@@ -37,6 +37,8 @@ eino 直接序列化 graphState，续跑优先按 checkpoint_id 恢复图现场�
 | slot | VARCHAR(255) | 是 | - | Slot 本次运行使用的档位，取值来自枚举类 llmSlot。 与 checkpoint 的 graphState.Slot 重叠，用于回退续跑时构造运行入参。 |
 | anchor_message_id | BIGINT | 是 | - | AnchorMessageID 本现场的挂起锚点消息 ID（agent_messages.id）：挂起时承载本回合最终回答（问卷挂起 还承载问卷载荷）的助手消息行；续跑据此原地终态化该行而非新增。旁路调用（运行期共享状态缺失）为 0 |
 | checkpoint_id | VARCHAR(64) | 否 | '' | CheckpointID 本次运行在 eino checkpoint 存储中的键：挂起时写入，续跑据此恢复图现场并跳过已完成的 上游节点；为空表示旧现场或未启用 checkpoint，续跑回落为按 ResumeMessages 重放开图。 |
+| block_watermark | INT | 否 | 0 | BlockWatermark 挂起时该助手消息已分配的最大块序号：续跑从该值继续编号，使审批 / 问卷块在原位 回填而不是重新编号；0 表示该运行未产生块或来自未记录水位线的装配。 |
+| reopened_from_id | BIGINT | 否 | 0 | ReopenedFromID 补偿重开来源：指向被重开的已消费运行行（agent_runs.id），仅审计用途； 0 表示非重开 |
 
 ## 索引与外键
 

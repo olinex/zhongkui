@@ -158,12 +158,20 @@ export function agentSessionValveSet(id: number, data: AgentSessionValveIn): Axi
   return request.post(`/ai/session/${id}/valve`, data);
 }
 
-export function agentSessionDelete(id: number): AxiosPromise {
-  return request.post(`/ai/session/${id}/delete`, {});
+// agentSessionBatchDelete 批量删除会话：逐条停循环并硬删会话及其从属数据，返回批量结果汇总；
+// 单条删除传单元素数组，删除会话只经该接口
+export function agentSessionBatchDelete(ids: FlexIDs): AxiosPromise {
+  return request.post("/ai/session/delete", { ids });
 }
 
 export function agentMessageListGet(id: number): AxiosPromise {
   return request.post(`/ai/session/${id}/messages`, {});
+}
+
+// agentQuestionListGet 读取会话全部用户提问索引：只含主键、轮次序号、正文、技能快照与创建时间，
+// 供提问导航与历史分页定位；不返回助手内容。
+export function agentQuestionListGet(id: number): AxiosPromise {
+  return request.post(`/ai/session/${id}/questions`, {});
 }
 
 // agentMessageTruncate 从某一轮用户消息起截断会话消息：删除该轮提问（按其用户在会话内的序号定位）
@@ -406,7 +414,7 @@ export interface AssistantStreamHandlers {
 }
 
 // streamAssistantSSE 启动一条事件流（POST 携带 JSON 体；GET 用于 /render 与 /events），
-// 按行解析 `id:` / `data:`，逐条分发领域事件；204（无在途运行）按正常 EOF 处理。
+// 按行解析 `id:` / `data:`，逐条分发领域事件；空响应（无任何事件）按正常 EOF 处理。
 function streamAssistantSSE(
   method: "POST" | "GET",
   path: string,
@@ -524,12 +532,26 @@ export function assistantChatStream(
   return streamAssistantSSE("POST", `/ai/agent/${sessionID}/chat`, data, handlers);
 }
 
+// AssistantRenderPage 历史快照的分页入参：复用统一列表搜索的分页字段；page 从 1 起、1 表示最近
+// 一页（页码越大越早），pageSize 为每页提问轮数（10 / 20 / 50 / 100）。
+export interface AssistantRenderPage {
+  page: number;
+  pageSize: number;
+}
+
 // assistantRenderStream 读取历史快照（snapshot.begin/message/end + 在途实时事件）。
+// 请求体复用统一分页参数，由服务端按用户提问轮次切页。
 export function assistantRenderStream(
   sessionID: number,
   handlers: AssistantStreamHandlers,
+  page?: AssistantRenderPage,
 ): () => void {
-  return streamAssistantSSE("GET", `/ai/agent/${sessionID}/render`, undefined, handlers);
+  return streamAssistantSSE(
+    "POST",
+    `/ai/agent/${sessionID}/render`,
+    page ?? {},
+    handlers,
+  );
 }
 
 // assistantActionStream 提交审批 / 问卷动作并续跑（事件流）。

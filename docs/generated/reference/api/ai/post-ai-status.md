@@ -44,8 +44,14 @@
 | assistantAgentKind | models.AgentKind | - | - | - | - |
 | defaultReviewValve | models.ReviewValve | - | - | - | - |
 | paramOverrideCount | int | - | - | - | - |
-| compactThresholdRatio | float64 | - | - | - | - |
+| budgetRatio | float64 | - | - | - | - |
+| auditGrading | ai.AgentAuditGradingOut | - | - | - | - |
+| tools | []ai.AgentMCPHealthOut | - | - | - | - |
 | maxUserTurns | int | - | - | - | - |
+| maxSessions | int | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | reason | string | - | - | - | - |
 | liveRun | ai.AgentLiveRunOut | - | - | - | - |
 
@@ -63,6 +69,23 @@
 | available | bool | - | - | - | - |
 | contextTokenLimit | int | - | - | - | - |
 | thinkingToggle | bool | - | - | - | - |
+
+### auditGrading（ai.AgentAuditGradingOut）
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
+| available | bool | - | - | - | - |
+| slot | models.Slot | - | - | - | - |
+| fallback | contract.AuditFallbackStrategy | - | - | - | - |
+
+### tools[]（[]ai.AgentMCPHealthOut）
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
+| server | string | - | - | - | - |
+| lastOK | time.Time | - | - | - | - |
+| handshakeMS | int64 | - | - | - | - |
+| failures | int | - | - | - | - |
 
 ### liveRun（ai.AgentLiveRunOut）
 
@@ -115,8 +138,22 @@
   "assistantAgentKind": "string",
   "defaultReviewValve": "string",
   "paramOverrideCount": 0,
-  "compactThresholdRatio": 0,
+  "budgetRatio": 0,
+  "auditGrading": {
+    "available": false,
+    "slot": "string",
+    "fallback": "string"
+  },
+  "tools": [
+    {
+      "server": "string",
+      "lastOK": "1970-01-01T00:00:00Z",
+      "handshakeMS": 0,
+      "failures": 0
+    }
+  ],
   "maxUserTurns": 0,
+  "maxSessions": 0,
   "reason": "string"
 }
 ```

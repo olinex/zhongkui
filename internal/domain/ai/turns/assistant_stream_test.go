@@ -13,6 +13,7 @@ import (
 
 	"zhongkuisec.com/zhongkui/internal/domain/ai/agent"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/messaging"
 	"zhongkuisec.com/zhongkui/internal/models"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -47,9 +48,9 @@ func chatStreamEvent(chunks ...*schema.Message) *adk.TypedAgentEvent[*schema.Mes
 }
 
 // eventsOf 取出缓冲中的全部事件。
-func eventsOf(stream *turnStream) []Event {
+func eventsOf(stream *turnStream) []contract.Event {
 	items := stream.Items(-1)
-	out := make([]Event, 0, len(items))
+	out := make([]contract.Event, 0, len(items))
 	for _, item := range items {
 		if item != nil {
 			out = append(out, *item)
@@ -58,15 +59,15 @@ func eventsOf(stream *turnStream) []Event {
 	return out
 }
 
-func eventTypes(events []Event) []EventType {
-	out := make([]EventType, 0, len(events))
+func eventTypes(events []contract.Event) []contract.EventType {
+	out := make([]contract.EventType, 0, len(events))
 	for _, event := range events {
 		out = append(out, event.Type)
 	}
 	return out
 }
 
-func eventOf[T any](t *testing.T, events []Event, eventType EventType) T {
+func eventOf[T any](t *testing.T, events []contract.Event, eventType contract.EventType) T {
 	t.Helper()
 	for _, event := range events {
 		if event.Type != eventType {
@@ -84,9 +85,9 @@ func eventOf[T any](t *testing.T, events []Event, eventType EventType) T {
 }
 
 // collectStream 读取流中的回放与实时事件直到通道关闭。
-func collectStream(t *testing.T, stream *Stream) []Event {
+func collectStream(t *testing.T, stream *Stream) []contract.Event {
 	t.Helper()
-	out := make([]Event, 0, len(stream.Replay))
+	out := make([]contract.Event, 0, len(stream.Replay))
 	for _, item := range stream.Replay {
 		if item != nil {
 			out = append(out, *item)
@@ -123,7 +124,7 @@ func TestActionRejectsChatSend(t *testing.T) {
 		SessionID:   sess.ID,
 		UserUnionID: sess.UserUnionID,
 		TenantName:  sess.TenantName,
-		Action:      contract.ActionRequest{Action: contract.ActionChatSend, Text: "next step"},
+		Action:      contract.ActionRequest{Action: models.AgentActionChatSend, Text: "next step"},
 	})
 	if !errors.Is(err, contract.ErrInvalidAction) {
 		t.Fatalf("chat.send error = %v", err)
@@ -132,33 +133,33 @@ func TestActionRejectsChatSend(t *testing.T) {
 
 func TestBuildResumeUpdates(t *testing.T) {
 	approval := resumeBlock{
-		Substate: InteractionSubstateApproval,
+		Substate: contract.InteractionSubstateApproval,
 		Seq:      2,
-		Kind:     BlockKindApproval,
-		Payload: ApprovalBlockPayload{
-			Calls:   []ApprovalCallRecord{{CallID: "call_1", ToolName: "danger"}},
+		Kind:     contract.BlockKindApproval,
+		Payload: contract.ApprovalBlockPayload{
+			Calls:   []contract.ApprovalCallRecord{{CallID: "call_1", ToolName: "danger"}},
 			CallIDs: []string{"call_1"},
 		},
 	}
 	questionnaire := resumeBlock{
-		Substate: InteractionSubstateAnswer,
+		Substate: contract.InteractionSubstateAnswer,
 		Seq:      4,
-		Kind:     BlockKindQuestionnaire,
-		Payload: QuestionnaireBlockPayload{
+		Kind:     contract.BlockKindQuestionnaire,
+		Payload: contract.QuestionnaireBlockPayload{
 			Questions:    []contract.QuestionnaireQuestion{{ID: "q1", Question: "which?"}},
 			Awaiting:     true,
 			InterruptIDs: []string{"root-q"},
 		},
 	}
 	updates := buildResumeUpdates([]resumeBlock{approval, questionnaire}, contract.ActionRequest{
-		Action:    contract.ActionApprovalDecide,
+		Action:    models.AgentActionApprovalDecide,
 		Decisions: []contract.ApprovalDecision{{CallID: "call_1", Approved: false, Error: "denied"}},
 		Answers:   []contract.QuestionnaireAnswer{{QuestionID: "q1", Answered: true, Answer: "A"}},
 	})
 	if len(updates) != 2 {
 		t.Fatalf("updates = %+v", updates)
 	}
-	approvalPayload := updates[0].Payload.(ApprovalBlockPayload)
+	approvalPayload := updates[0].Payload.(contract.ApprovalBlockPayload)
 	if updates[0].Seq != 2 || approvalPayload.Calls[0].Decision == nil || *approvalPayload.Calls[0].Decision {
 		t.Fatalf("approval update = %+v", approvalPayload)
 	}
@@ -166,11 +167,11 @@ func TestBuildResumeUpdates(t *testing.T) {
 		t.Fatalf("approval error = %+v", approvalPayload.Calls[0])
 	}
 	// 原位更新不得修改挂起轮次保存的块载荷。
-	if approval.Payload.(ApprovalBlockPayload).Calls[0].Decision != nil {
+	if approval.Payload.(contract.ApprovalBlockPayload).Calls[0].Decision != nil {
 		t.Fatal("挂起块载荷被就地修改")
 	}
 
-	questionnairePayload := updates[1].Payload.(QuestionnaireBlockPayload)
+	questionnairePayload := updates[1].Payload.(contract.QuestionnaireBlockPayload)
 	if updates[1].Seq != 4 || questionnairePayload.Awaiting {
 		t.Fatalf("questionnaire update = %+v", questionnairePayload)
 	}
@@ -180,8 +181,8 @@ func TestBuildResumeUpdates(t *testing.T) {
 
 	previous := newTurnStream(8, 7, "run-1")
 	previous.NoteBlockSeq(4)
-	previous.NoteInteraction(InteractionSubstateApproval, approval)
-	previous.NoteInteraction(InteractionSubstateAnswer, questionnaire)
+	previous.NoteInteraction(contract.InteractionSubstateApproval, approval)
+	previous.NoteInteraction(contract.InteractionSubstateAnswer, questionnaire)
 	next := newTurnStream(8, 7, "run-2")
 	next.ResumeFrom(previous, updates, []string{"root-a", "root-q"})
 	if next.ProjectionSeed().BlockSeq != 4 {
@@ -207,7 +208,7 @@ func TestAssistantProjectorEventOrder(t *testing.T) {
 		chatExitEvent(),
 	)
 
-	result, err := streamAssistantEvents[*schema.Message](stream, events, TurnStartedPayload{RunID: "run-1"})
+	result, err := streamAssistantEvents[*schema.Message](stream, events, contract.TurnStartedPayload{RunID: "run-1"}, nil)
 	if err != nil {
 		t.Fatalf("投影失败: %v", err)
 	}
@@ -216,14 +217,14 @@ func TestAssistantProjectorEventOrder(t *testing.T) {
 	}
 
 	collected := eventsOf(stream)
-	want := []EventType{
-		EventTypeTurnStarted,
-		EventTypeMessageStarted,
-		EventTypeBlockCreated,
-		EventTypeBlockUpdated,
-		EventTypeBlockCreated,
-		EventTypeBlockDelta,
-		EventTypeBlockUpdated,
+	want := []contract.EventType{
+		contract.EventTypeTurnStarted,
+		contract.EventTypeMessageStarted,
+		contract.EventTypeBlockCreated,
+		contract.EventTypeBlockUpdated,
+		contract.EventTypeBlockCreated,
+		contract.EventTypeBlockDelta,
+		contract.EventTypeBlockUpdated,
 	}
 	if got := eventTypes(collected); len(got) != len(want) {
 		t.Fatalf("事件 = %v", got)
@@ -235,25 +236,52 @@ func TestAssistantProjectorEventOrder(t *testing.T) {
 		}
 	}
 
-	reasoning := collected[2].Payload.(BlockCreatedPayload)
-	if reasoning.BlockSeq != 1 || reasoning.Kind != BlockKindReasoning {
+	reasoning := collected[2].Payload.(contract.BlockCreatedPayload)
+	if reasoning.BlockSeq != 1 || reasoning.Kind != contract.BlockKindReasoning {
 		t.Fatalf("reasoning created = %+v", reasoning)
 	}
-	sealed := collected[3].Payload.(BlockUpdatedPayload)
-	if sealed.BlockSeq != 1 || sealed.Payload.(ReasoningBlockPayload).Text != "think" {
+	sealed := collected[3].Payload.(contract.BlockUpdatedPayload)
+	if sealed.BlockSeq != 1 || sealed.Payload.(contract.ReasoningBlockPayload).Text != "think" {
 		t.Fatalf("reasoning updated = %+v", sealed)
 	}
-	content := collected[4].Payload.(BlockCreatedPayload)
-	if content.BlockSeq != 2 || content.Kind != BlockKindContent {
+	content := collected[4].Payload.(contract.BlockCreatedPayload)
+	if content.BlockSeq != 2 || content.Kind != contract.BlockKindContent {
 		t.Fatalf("content created = %+v", content)
 	}
-	delta := collected[5].Payload.(BlockDeltaPayload)
+	delta := collected[5].Payload.(contract.BlockDeltaPayload)
 	if delta.BlockSeq != 2 || delta.Text != "lo" {
 		t.Fatalf("content delta = %+v", delta)
 	}
-	final := collected[6].Payload.(BlockUpdatedPayload)
-	if final.Payload.(ContentBlockPayload).Text != "Hello" {
+	final := collected[6].Payload.(contract.BlockUpdatedPayload)
+	if final.Payload.(contract.ContentBlockPayload).Text != "Hello" {
 		t.Fatalf("content updated = %+v", final)
+	}
+}
+
+// TestAssistantProjectorPersistsIntermediatesIncrementally 校验投影每产生一条中间消息就回调增量
+// 落库钩子：回调次数与内容同 Intermediates 一致，未装配钩子时不回调（见 ProjectorEventOrder）。
+func TestAssistantProjectorPersistsIntermediatesIncrementally(t *testing.T) {
+	stream := newTurnStream(64, 7, "run-1")
+	events := newEventIterator(
+		chatStreamEvent(
+			&schema.Message{Role: schema.Assistant, Content: "Hel"},
+			&schema.Message{Role: schema.Assistant, Content: "lo"},
+		),
+		chatExitEvent(),
+	)
+
+	var persisted []*schema.Message
+	result, err := streamAssistantEvents[*schema.Message](stream, events, contract.TurnStartedPayload{RunID: "run-1"}, func(message *schema.Message) {
+		persisted = append(persisted, message)
+	})
+	if err != nil {
+		t.Fatalf("投影失败: %v", err)
+	}
+	if len(result.Intermediates) != 1 || len(persisted) != len(result.Intermediates) {
+		t.Fatalf("中间消息 = %d 条、增量回调 = %d 次，want 1 与 1", len(result.Intermediates), len(persisted))
+	}
+	if text := messaging.AssistantText(persisted[0]); text != "Hello" {
+		t.Fatalf("增量回调正文 = %q, want Hello", text)
 	}
 }
 
@@ -275,7 +303,7 @@ func (f *fakeEventChatModel) Stream(_ context.Context, _ []*schema.Message, _ ..
 func newEventManager(t *testing.T, chat model.BaseModel[*schema.Message], tools []tool.BaseTool) (*Manager, *modelsai.AgentSession) {
 	t.Helper()
 	store, sess := newTestStore(t)
-	params := aitest.Params(t, map[string]string{"session.maxContextMessages": "20"})
+	params := aitest.Params(t, nil)
 	infos := []*schema.ToolInfo(nil)
 	if len(tools) > 0 {
 		infos = []*schema.ToolInfo{{Name: "danger", Desc: "a dangerous backend operation"}}
@@ -323,13 +351,13 @@ func TestChatTurnEvents(t *testing.T) {
 
 	collected := collectStream(t, stream)
 	types := eventTypes(collected)
-	for _, want := range []EventType{
-		EventTypeTurnStarted,
-		EventTypeMessageStarted,
-		EventTypeBlockCreated,
-		EventTypeBlockUpdated,
-		EventTypeMessagePersisted,
-		EventTypeTurnCompleted,
+	for _, want := range []contract.EventType{
+		contract.EventTypeTurnStarted,
+		contract.EventTypeMessageStarted,
+		contract.EventTypeBlockCreated,
+		contract.EventTypeBlockUpdated,
+		contract.EventTypeMessagePersisted,
+		contract.EventTypeTurnCompleted,
 	} {
 		found := false
 		for _, got := range types {
@@ -343,7 +371,7 @@ func TestChatTurnEvents(t *testing.T) {
 		}
 	}
 
-	started := eventOf[TurnStartedPayload](t, collected, EventTypeTurnStarted)
+	started := eventOf[contract.TurnStartedPayload](t, collected, contract.EventTypeTurnStarted)
 	if started.Resumed || started.UserMessage == nil {
 		t.Fatalf("turn.started = %+v", started)
 	}
@@ -353,11 +381,11 @@ func TestChatTurnEvents(t *testing.T) {
 	if started.UserMessage.SkillID != 9 || started.UserMessage.SkillName != "periodic_report_cocreate" {
 		t.Fatalf("userMessage 技能 = (%d, %q)", started.UserMessage.SkillID, started.UserMessage.SkillName)
 	}
-	completed := eventOf[TurnCompletedPayload](t, collected, EventTypeTurnCompleted)
+	completed := eventOf[contract.TurnCompletedPayload](t, collected, contract.EventTypeTurnCompleted)
 	if completed.Phase != models.AgentRunPhaseDone || completed.MessageID == 0 || completed.Usage == nil {
 		t.Fatalf("turn.completed = %+v", completed)
 	}
-	if completed.MessageID != eventOf[MessagePersistedPayload](t, collected, EventTypeMessagePersisted).MessageID {
+	if completed.MessageID != eventOf[contract.MessagePersistedPayload](t, collected, contract.EventTypeMessagePersisted).MessageID {
 		t.Fatalf("turn.completed messageID 与 message.persisted 不一致")
 	}
 	// 技能随用户消息落库：刷新后历史快照据该列回放本轮技能。
@@ -387,8 +415,8 @@ func TestEventsResumeCursor(t *testing.T) {
 
 	stream := newTurnStream(8, sess.ID, "run-1")
 	for i := 0; i < 3; i++ {
-		stream.Emit(func(e *Emitter) Event {
-			return e.BlockDelta(1, BlockKindContent, "x")
+		stream.Emit(func(e *Emitter) contract.Event {
+			return e.BlockDelta(1, contract.BlockKindContent, "x")
 		})
 	}
 	state := manager.stateFor(sess.ID)
@@ -423,8 +451,14 @@ func TestEventsResumeCursor(t *testing.T) {
 	}
 
 	stream.Close()
-	if closed, err := manager.Events(ctx, sess.ID, sess.UserUnionID, sess.TenantName, 0); err != nil || closed != nil {
+	closed, err := manager.Events(ctx, sess.ID, sess.UserUnionID, sess.TenantName, 0)
+	if err != nil || closed == nil {
 		t.Fatalf("收敛后事件 = %+v, err = %v", closed, err)
+	}
+	// 收敛后不再回放缓冲：只下发一条 run.idle 控制事件。
+	idle, ok := <-closed.Events
+	if !ok || idle == nil || idle.Type != contract.EventTypeRunIdle {
+		t.Fatalf("收敛后的控制事件 = %+v", idle)
 	}
 }
 
@@ -433,10 +467,10 @@ func TestClosePreemptedAndNotice(t *testing.T) {
 		stream := newTurnStream(8, 7, "run-1")
 		stream.ClosePreempted("run-2")
 		collected := eventsOf(stream)
-		if len(collected) != 1 || collected[0].Type != EventTypeTurnPreempted {
+		if len(collected) != 1 || collected[0].Type != contract.EventTypeTurnPreempted {
 			t.Fatalf("events = %v", eventTypes(collected))
 		}
-		payload := collected[0].Payload.(TurnPreemptedPayload)
+		payload := collected[0].Payload.(contract.TurnPreemptedPayload)
 		if payload.ByRunID != "run-2" {
 			t.Fatalf("preempted = %+v", payload)
 		}
@@ -449,10 +483,10 @@ func TestClosePreemptedAndNotice(t *testing.T) {
 		stream := newTurnStream(8, 7, "run-1")
 		stream.CloseNotice("cancelled", "the turn was aborted")
 		collected := eventsOf(stream)
-		if len(collected) != 1 || collected[0].Type != EventTypeTurnCompleted {
+		if len(collected) != 1 || collected[0].Type != contract.EventTypeTurnCompleted {
 			t.Fatalf("events = %v", eventTypes(collected))
 		}
-		payload := collected[0].Payload.(TurnCompletedPayload)
+		payload := collected[0].Payload.(contract.TurnCompletedPayload)
 		if payload.Phase != models.AgentRunPhaseCancelled {
 			t.Fatalf("completed = %+v", payload)
 		}
@@ -463,11 +497,11 @@ func TestClosePreemptedAndNotice(t *testing.T) {
 		stream.CloseNotice("error", "boom")
 		collected := eventsOf(stream)
 		if len(collected) != 2 ||
-			collected[0].Type != EventTypeTurnError ||
-			collected[1].Type != EventTypeTurnCompleted {
+			collected[0].Type != contract.EventTypeTurnError ||
+			collected[1].Type != contract.EventTypeTurnCompleted {
 			t.Fatalf("events = %v", eventTypes(collected))
 		}
-		if collected[1].Payload.(TurnCompletedPayload).Phase != models.AgentRunPhaseFailed {
+		if collected[1].Payload.(contract.TurnCompletedPayload).Phase != models.AgentRunPhaseFailed {
 			t.Fatalf("completed = %+v", collected[1].Payload)
 		}
 	})
@@ -519,25 +553,25 @@ func TestApprovalInterruptAndResumeEvents(t *testing.T) {
 	}
 	suspended := collectStream(t, stream)
 
-	waiting := eventOf[InteractionWaitingPayload](t, suspended, EventTypeInteractionWaiting)
-	if waiting.Substate != InteractionSubstateApproval || len(waiting.InterruptIDs) == 0 {
+	waiting := eventOf[contract.InteractionWaitingPayload](t, suspended, contract.EventTypeInteractionWaiting)
+	if waiting.Substate != contract.InteractionSubstateApproval || len(waiting.InterruptIDs) == 0 {
 		t.Fatalf("interaction.waiting = %+v", waiting)
 	}
-	approval := eventOf[BlockCreatedPayload](t, suspended, EventTypeBlockCreated)
-	if approval.Kind != BlockKindToolCalls {
+	approval := eventOf[contract.BlockCreatedPayload](t, suspended, contract.EventTypeBlockCreated)
+	if approval.Kind != contract.BlockKindToolCalls {
 		t.Fatalf("首个块 = %+v", approval)
 	}
-	var approvalPayload ApprovalBlockPayload
+	var approvalPayload contract.ApprovalBlockPayload
 	approvalSeq := 0
 	for _, event := range suspended {
-		if event.Type != EventTypeBlockCreated {
+		if event.Type != contract.EventTypeBlockCreated {
 			continue
 		}
-		payload := event.Payload.(BlockCreatedPayload)
-		if payload.Kind != BlockKindApproval {
+		payload := event.Payload.(contract.BlockCreatedPayload)
+		if payload.Kind != contract.BlockKindApproval {
 			continue
 		}
-		approvalPayload = payload.Payload.(ApprovalBlockPayload)
+		approvalPayload = payload.Payload.(contract.ApprovalBlockPayload)
 		approvalSeq = payload.BlockSeq
 	}
 	if approvalSeq == 0 || len(approvalPayload.Calls) != 1 || approvalPayload.Calls[0].CallID != "call_1" {
@@ -547,7 +581,7 @@ func TestApprovalInterruptAndResumeEvents(t *testing.T) {
 		t.Fatalf("waiting.blockSeq = %d, want %d", waiting.BlockSeq, approvalSeq)
 	}
 	for _, event := range suspended {
-		if event.Type == EventTypeTurnCompleted {
+		if event.Type == contract.EventTypeTurnCompleted {
 			t.Fatal("挂起回合不应下发 turn.completed")
 		}
 	}
@@ -562,7 +596,7 @@ func TestApprovalInterruptAndResumeEvents(t *testing.T) {
 		UserUnionID: sess.UserUnionID,
 		TenantName:  sess.TenantName,
 		Action: contract.ActionRequest{
-			Action:      contract.ActionApprovalDecide,
+			Action:      models.AgentActionApprovalDecide,
 			InterruptID: waiting.InterruptIDs[0],
 			Decisions:   []contract.ApprovalDecision{{CallID: "call_1", Approved: true}},
 		},
@@ -572,30 +606,30 @@ func TestApprovalInterruptAndResumeEvents(t *testing.T) {
 	}
 	resumed := collectStream(t, resumedStream)
 
-	started := eventOf[TurnStartedPayload](t, resumed, EventTypeTurnStarted)
+	started := eventOf[contract.TurnStartedPayload](t, resumed, contract.EventTypeTurnStarted)
 	if !started.Resumed || started.AssistantMessageID == 0 {
 		t.Fatalf("turn.started = %+v", started)
 	}
-	resumedIDs := eventOf[InteractionResumedPayload](t, resumed, EventTypeInteractionResumed)
+	resumedIDs := eventOf[contract.InteractionResumedPayload](t, resumed, contract.EventTypeInteractionResumed)
 	if len(resumedIDs.InterruptIDs) != 1 || resumedIDs.InterruptIDs[0] != waiting.InterruptIDs[0] {
 		t.Fatalf("interaction.resumed = %+v", resumedIDs)
 	}
 
-	updated := eventOf[BlockUpdatedPayload](t, resumed, EventTypeBlockUpdated)
-	if updated.BlockSeq != approvalSeq || updated.Kind != BlockKindApproval {
+	updated := eventOf[contract.BlockUpdatedPayload](t, resumed, contract.EventTypeBlockUpdated)
+	if updated.BlockSeq != approvalSeq || updated.Kind != contract.BlockKindApproval {
 		t.Fatalf("approval updated = %+v", updated)
 	}
-	decided := updated.Payload.(ApprovalBlockPayload)
+	decided := updated.Payload.(contract.ApprovalBlockPayload)
 	if len(decided.Calls) != 1 || decided.Calls[0].Decision == nil || !*decided.Calls[0].Decision {
 		t.Fatalf("approval decision = %+v", decided.Calls)
 	}
 
-	toolUpdated := eventOf[ToolCallUpdatedPayload](t, resumed, EventTypeToolCallUpdated)
-	if toolUpdated.Call.Status != ToolCallStatusDone || toolUpdated.BlockSeq == 0 {
+	toolUpdated := eventOf[contract.ToolCallUpdatedPayload](t, resumed, contract.EventTypeToolCallUpdated)
+	if toolUpdated.Call.Status != contract.ToolCallStatusDone || toolUpdated.BlockSeq == 0 {
 		t.Fatalf("tool.call.updated = %+v", toolUpdated)
 	}
 
-	completed := eventOf[TurnCompletedPayload](t, resumed, EventTypeTurnCompleted)
+	completed := eventOf[contract.TurnCompletedPayload](t, resumed, contract.EventTypeTurnCompleted)
 	if completed.Phase != models.AgentRunPhaseDone {
 		t.Fatalf("turn.completed = %+v", completed)
 	}

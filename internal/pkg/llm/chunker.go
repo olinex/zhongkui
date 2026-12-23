@@ -16,6 +16,36 @@ import (
 // 出厂默认值，构造参数非正数时使用。
 const defaultChunkSizeTokens = 512
 
+// ChunkMode 是文档切片模式的取值类型（chunkMode 枚举类，参数 chunking.mode）：每种模式对应本包
+// 的一个切片器实现，声明顺序即枚举类条目顺序与前端下拉展示顺序。
+type ChunkMode string
+
+// 切片模式常量：取值空间只在本处声明，参数注册表经 ChunkModeValues 派生，不得重抄字面量。
+const (
+	// ChunkModeStructural 结构感知切片：按 Markdown 标题、围栏代码块与表格等结构边界切分，
+	// 由 MarkdownChunker 实现
+	ChunkModeStructural ChunkMode = "structural"
+	// ChunkModeRecursive 递归分隔符切片：按数据源声明的多级分隔符逐层降级拆分，
+	// 适用于无标题结构的 PDF / TXT 正文，由 RecursiveChunker 实现
+	ChunkModeRecursive ChunkMode = "recursive"
+	// ChunkModeSemantic 大模型辅助语义切片：由对话模型给出语义断点，再按 token 预算收口；
+	// 模型不可用、超时或输出非法时回落 recursive，由 SemanticChunker 实现
+	ChunkModeSemantic ChunkMode = "semantic"
+)
+
+// chunkModeValues 是 chunkMode 枚举类的取值空间，声明顺序即枚举类条目顺序与前端下拉展示顺序。
+var chunkModeValues = []ChunkMode{ChunkModeStructural, ChunkModeRecursive, ChunkModeSemantic}
+
+// ChunkModeValues 返回切片模式取值清单（库内存储值，声明顺序即前端下拉顺序）：行为参数注册表
+// 据此派生 chunking.mode 的取值空间（取值类型即 ChunkMode），不在注册表处重抄字面量。
+func ChunkModeValues() []string {
+	values := make([]string, 0, len(chunkModeValues))
+	for _, mode := range chunkModeValues {
+		values = append(values, string(mode))
+	}
+	return values
+}
+
 // mdUnitKind 标识 markdown 解析出的原子单元类型。
 type mdUnitKind int
 

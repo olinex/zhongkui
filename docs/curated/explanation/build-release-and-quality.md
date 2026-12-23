@@ -11,8 +11,8 @@
 ## 1. 结论摘要
 
 1. **职责三分**：Makefile 只做「项目文件构建」（编译、生成码、构建输入维护）；`scripts/check.sh` 收敛全部检查；`scripts/` 承担安装、服务、发布、镜像等操作编排。方向是 `scripts/` 可以调 `make`，`Makefile` 不得调操作编排类脚本。
-2. **CI 只有一个入口**：`scripts/ci.sh` 顺序串联九项检查，Makefile 不提供 `ci` 目标；仓库内没有 CI 流水线定义文件（`.github` 不存在），平台侧工作流只应转调该脚本。
-3. **检查项与实现一一对应**：`fmt` → `gofmt -l`、`build` → `go build ./...`、`vet`、`test`、`lint` → `cmd/commentlint`、`arch` → `archcheck` 测试、`license` → `cmd/licensecheck`、`docs` → `zki create docs --check` + `docsnap -check`、`config` → `helm template` + `cmd/configcheck`。
+2. **CI 只有一个入口**：`scripts/ci.sh` 顺序串联十项检查，Makefile 不提供 `ci` 目标；仓库内没有 CI 流水线定义文件（`.github` 不存在），平台侧工作流只应转调该脚本。
+3. **检查项与实现一一对应**：`fmt` → `gofmt -l`、`build` → `go build ./...`、`vet`、`test`、`bench` → 基准基线矩阵（质量回归 `go test`、离线 `rag-offline`、抓包 `capture`、在线 `rag-online` 与各自黄金基线比较）、`lint` → `cmd/commentlint`、`arch` → `archcheck` 测试、`license` → `cmd/licensecheck`、`docs` → `zki create docs --check` + `docsnap -check`、`config` → `helm template` + `cmd/configcheck`。
 4. **版本唯一来源是 annotated tag**。开发构建只注入 `Commit`，发布构建用 `make build-release VERSION=...` 额外注入 `SemVer`；清单文件（`web/package.json`、Helm `Chart.yaml`）的 `version` 固定 `0.0.0` 占位，禁止人工对齐。
 5. **版本元数据只有一处生成逻辑**：`make version-env` 写 `dist/build.env`，`scripts/dist.sh` 与 `normal.Dockerfile` 都调用它，不在别处重复实现。
 6. **三个镜像单向依赖**：`normal` 编译 zki；`slim` 从已构建的 `normal` 镜像提取二进制（免编译）；`web` 编译控制台与文档站静态产物。任何 Dockerfile 不得直接调用 `make build`。
@@ -26,7 +26,7 @@
 | 载体 | 负责 | 明确不负责 |
 | --- | --- | --- |
 | `Makefile` | 编译（含 ldflags 注入）、生成码、构建输入维护（RAG 快照、p0f 指纹库、文档导出） | 任何检查、安装、服务启停、发布、镜像、CI |
-| `scripts/check.sh` | 九项检查的统一入口 | 不生成产物（`docs` 子命令只做 `--check`） |
+| `scripts/check.sh` | 十项检查的统一入口 | 不生成产物（`docs` 子命令只做 `--check`） |
 | `scripts/ci.sh` | 顺序串联检查 | 不包含任何检查逻辑本身 |
 | `scripts/image.sh` | 三个镜像目标的构建与 tag 规则 | 不编译二进制（交由 Dockerfile 阶段） |
 | `scripts/dist.sh` | Release 压缩包打包与摘要 | 不实现版本计算（复用 `make version-env`） |
@@ -47,7 +47,7 @@ Makefile 只被允许直接调用两个脚本：`scripts/dependences-update.sh`�
 | `make p0f-update` | Makefile | 刷新上游 `p0f.fp` 并跑指纹测试 | 改动内嵌指纹库 |
 | `make clean` | Makefile | 删除 protobuf 生成码 | 需重新生成才能编译 |
 | `scripts/check.sh <子命令>` | 检查 | 单项检查 | 只读（`config` 用临时目录） |
-| `scripts/ci.sh` | 编排 | 九项顺序执行 | 只读 |
+| `scripts/ci.sh` | 编排 | 十项顺序执行 | 只读 |
 | `scripts/web.sh <子命令>` | 操作 | 前端 install/dev/build/lint/lint:style/type-check | 依赖 `pnpm` |
 | `scripts/docs.sh <子命令>` | 操作 | 文档站 install/dev/build/preview | 依赖 `pnpm` |
 | `scripts/image.sh normal\|slim\|web` | 操作 | 构建镜像 | 产出本地 tag 或推送 |
@@ -98,7 +98,8 @@ flowchart TD
   B --> C["build 编译"]
   C --> D["vet 静态检查"]
   D --> E["test 单元测试"]
-  E --> F["lint 注释完备性"]
+  E --> E2["bench 基准基线"]
+  E2 --> F["lint 注释完备性"]
   F --> G["arch 六层依赖方向"]
   G --> H["license 许可证"]
   H --> I["docs 文档与快照漂移"]
@@ -108,7 +109,9 @@ flowchart TD
 
 顺序是固定的：`build` 在 `test` 之前，因为编译不过时跑测试没有意义；`lint` 与 `arch` 在编译通过后才跑得动（两者都要加载全部包）；`docs` / `config` 这类比对型检查压在最后。任何一步失败即中断（`set -euo pipefail`），后续步骤不再执行，因此本地失败时先看最后一个通过项之后的那个检查，不要跳着看。
 
-`config` 放在最后还有一个现实原因：它依赖外部 helm，最容易因环境问题失败；放最后能保证其余八项在缺 helm 的机器上仍然跑完并给出结论。
+`config` 放在最后还有一个现实原因：它依赖外部 helm，最容易因环境问题失败；放最后能保证其余九项在缺 helm 的机器上仍然跑完并给出结论。
+
+`bench` 是基线矩阵，6 份黄金基线按可运行性执行：质量回归与离线确定性始终执行；抓包吞吐需要回环网卡与抓包权限，基线按 `GOOS-GOARCH` 隔离并重复 3 次取最高吞吐（单次回放实测可抖动 20% 以上）；scifact 全量离线需要本地数据集缓存；在线三路需要 core 库与已配置的 AI 运行时。基础模式缺环境时只打印跳过原因，保证无 root、无数据库的 runner 也能跑完其余检查。`scripts/ci.sh --with-services` 会先启动开发容器、执行迁移并下载 scifact，再以 `ZKI_BENCH_STRICT=1`（跳过即失败）与 `ZKI_BENCH_ONLINE=1` 执行全量基线；在线基线还要求该环境已配置 AI 运行时，否则按失败处理。
 
 前端门禁不在 `ci.sh` 内，而是单独三步（`scripts/web.sh lint` / `lint:style` / `type-check`），PR 检查清单把它们与 `scripts/ci.sh` 并列为必过项。
 

@@ -30,6 +30,10 @@ import (
 // "session:<id>"。
 const sessionCheckpointPrefix = "session:"
 
+// reopenCheckpointPrefix 是补偿重开挂起现场使用的检查点键前缀。完整键为
+// "reopen:<UUID>"：重开时把来源现场另存为新键，使续跑覆盖的是副本而不是原键。
+const reopenCheckpointPrefix = "reopen:"
+
 // Manager 为每个会话持有一个活跃的 TurnLoop，并管理内存中的实时领域事件
 // 缓冲区。
 type Manager struct {
@@ -59,14 +63,29 @@ func New(ctx context.Context, deps Deps) (*Manager, error) {
 	if deps.Sessions == nil {
 		return nil, errors.New("turns: nil session store")
 	}
+	// 启动期校验动作常量集合与续跑目标映射覆盖一致：新增动作漏补映射在此失败，而不是运行期返回 400。
+	if err := validateActionRegistry(); err != nil {
+		return nil, errors.WithStack(err)
+	}
 	mctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	return &Manager{
+	m := &Manager{
 		deps:       deps,
 		ctx:        mctx,
 		cancel:     cancel,
 		states:     make(map[uint]*sessionState),
 		idleTimers: make(map[*turnStream]*time.Timer),
-	}, nil
+	}
+	// 启动收敛：本进程还没有任何在途回合，持久层里仍为 running 的助手行必然是上一次进程生命周期里
+	// 中断的回合（运行期中间消息以 running 增量落库）。收敛失败不阻断启动：状态推导同样把残留
+	// running 视为未收敛，界面与模型历史仍按「上一次回答已中断」呈现。
+	if converged, err := deps.Sessions.ConvergeInterruptedMessages(mctx); err != nil {
+		if deps.Logger != nil {
+			deps.Logger.Ctx(mctx).Warnf("turns: converge interrupted messages failed: %v", err)
+		}
+	} else if converged > 0 && deps.Logger != nil {
+		deps.Logger.Ctx(mctx).Infof("turns: converged %d interrupted assistant message(s) to failed", converged)
+	}
+	return m, nil
 }
 
 func (m *Manager) runtime() *agent.Executor {
@@ -130,24 +149,25 @@ func sessionCheckpointID(sessionID uint) string {
 	return fmt.Sprintf("%s%d", sessionCheckpointPrefix, sessionID)
 }
 
-// Events 返回给定索引之后的当前轮次缓冲区重放内容以及一个
-// 实时订阅。无在途回合时返回 nil，由视图层返回 204。
+// Events 返回给定索引之后的当前轮次缓冲区重放内容以及一个实时订阅。无在途回合时返回一条
+// run.idle 控制事件后即关闭的流，由视图层以 200 + SSE 下发，客户端据此区分「空闲」与「刚结束」。
 func (m *Manager) Events(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, tenantName string, after int) (*Stream, error) {
 	if _, err := m.deps.Sessions.GetSession(ctx, sessionID, tenantName, userUnionID); err != nil {
 		return nil, errors.WithStack(err)
 	}
 	state := m.peekState(sessionID)
 	if state == nil {
-		return nil, nil
+		return idleStream(ctx, m, sessionID, tenantName, userUnionID), nil
 	}
 	stream := state.currentStream()
 	if stream == nil || stream.Closed() {
-		// 已收敛的轮次不再回放其缓冲：让前端以 /render 的持久历史为准。
-		return nil, nil
+		// 已收敛的轮次不再回放其缓冲：以 run.idle 告知客户端当前空闲，持久历史仍以 /render 为准。
+		return idleStream(ctx, m, sessionID, tenantName, userUnionID), nil
 	}
 	first, next := stream.Range()
 	if after < first-1 || after > next-1 {
 		// 游标已超出环形缓冲区（或来自上一轮运行）：要求客户端重新 /render。
+		recordReplayMiss()
 		return &Stream{
 			SessionID: sessionID,
 			Events:    closedEvents(),
@@ -156,6 +176,9 @@ func (m *Manager) Events(ctx context.Context, sessionID uint, userUnionID serial
 		}, nil
 	}
 	replay, live, cancel := stream.Subscribe(after)
+	if len(replay) > 0 {
+		recordReplayHit()
+	}
 	return &Stream{
 		SessionID: sessionID,
 		Replay:    replay,
@@ -197,14 +220,17 @@ func (m *Manager) State(ctx context.Context, sessionID uint, userUnionID seriali
 
 	// 无在途回合时，收敛事实必须从持久层读取：进程重启后内存里的 running / lastErr 已丢失，
 	// 若只看内存，最近一条停在用户提问、或已落库为 failed 的助手消息都会被误判为成功。
-	// 未收敛的两种形态：末条消息仍是用户提问（回合没有任何助手产出），或最近一条助手消息没有
-	// 终局阶段（回合在落库终态前中断）。
+	// 未收敛形态：末条消息仍是用户提问（回合没有任何助手产出），或最近一条助手消息没有终局阶段
+	// （none / running / suspended——运行期中间消息以 running 增量落库，重启后残留 running 即中断）。
 	var unconverged bool
 	lastPhase := models.AgentRunPhaseNone
 	if !running {
 		if role, phase, tailErr := m.deps.Sessions.ConversationTail(ctx, sess.ID, sess.TenantName, sess.UserUnionID); tailErr == nil {
 			lastPhase = phase
-			unconverged = role == models.MessageRoleUser || phase == models.AgentRunPhaseNone
+			unconverged = role == models.MessageRoleUser ||
+				phase == models.AgentRunPhaseNone ||
+				phase == models.AgentRunPhaseRunning ||
+				phase == models.AgentRunPhaseSuspended
 		}
 	}
 
@@ -251,23 +277,33 @@ func (m *Manager) Shutdown(ctx context.Context) {
 	m.cancel()
 }
 
-func closedEvents() <-chan *Event {
-	ch := make(chan *Event)
+func closedEvents() <-chan *contract.Event {
+	ch := make(chan *contract.Event)
 	close(ch)
 	return ch
 }
 
-// bindIdleAbort 给轮次流安装「最后一名订阅者退订后宽限中止」的计时器。宽限期取
-// agent.runDetachGraceSeconds，<=0 表示关闭自动取消，不安装任何回调。
-func (m *Manager) bindIdleAbort(sess *modelsai.AgentSession, stream *turnStream) {
-	if sess == nil || stream == nil || m.deps.Params == nil {
+// idleStream 构造只含一条 run.idle 的流：无在途运行时客户端据此确认当前空闲并结束订阅，
+// 不必再补一次 /render。阶段取会话最近一条助手消息的终态，使「刚结束」与「从未运行」可区分。
+func idleStream(ctx context.Context, m *Manager, sessionID uint, tenantName string, userUnionID serializer.HexUUID) *Stream {
+	phase := models.AgentRunPhaseNone
+	if _, tailPhase, err := m.deps.Sessions.ConversationTail(ctx, sessionID, tenantName, userUnionID); err == nil {
+		phase = tailPhase
+	}
+	emitter := NewSnapshotEmitter(sessionID)
+	event := emitter.Next(contract.EventTypeRunIdle, contract.RunIdlePayload{Phase: phase})
+	ch := make(chan *contract.Event, 1)
+	ch <- &event
+	close(ch)
+	return &Stream{SessionID: sessionID, Events: ch, Close: func() {}}
+}
+
+// bindIdleAbort 给轮次流安装「最后一名订阅者退订后宽限中止」的计时器。grace 由调用方
+// 经 idleGrace 解析，<=0 表示关闭自动取消，不安装任何回调。
+func (m *Manager) bindIdleAbort(sess *modelsai.AgentSession, stream *turnStream, grace time.Duration) {
+	if sess == nil || stream == nil || grace <= 0 {
 		return
 	}
-	seconds := m.deps.Params.Get().Agent.RunDetachGraceSeconds
-	if seconds <= 0 {
-		return
-	}
-	grace := time.Duration(seconds) * time.Second
 	stream.setSubscriberHooks(
 		func() {
 			if !stream.Closed() {
@@ -276,6 +312,18 @@ func (m *Manager) bindIdleAbort(sess *modelsai.AgentSession, stream *turnStream)
 		},
 		func() { m.cancelIdleAbort(stream) },
 	)
+}
+
+// idleGrace 解析退订宽限时长：取 agent.runDetachGraceSeconds，<=0 表示关闭自动取消。
+func (m *Manager) idleGrace() time.Duration {
+	if m.deps.Params == nil {
+		return 0
+	}
+	seconds := m.deps.Params.Get().Agent.RunDetachGraceSeconds
+	if seconds <= 0 {
+		return 0
+	}
+	return time.Duration(seconds) * time.Second
 }
 
 func (m *Manager) scheduleIdleAbort(sess *modelsai.AgentSession, stream *turnStream, grace time.Duration) {
@@ -465,7 +513,7 @@ func (m *Manager) validateAction(in ActionInput) error {
 		return errors.WithStack(err)
 	}
 	// /action 只接受审批与问卷提交；下一步发送（chat.send）统一走 /chat。
-	if in.Action.Action == contract.ActionChatSend {
+	if in.Action.Action == models.AgentActionChatSend {
 		return contract.ErrInvalidAction
 	}
 	return nil
@@ -484,6 +532,17 @@ func (m *Manager) claimActionTurn(ctx context.Context, in ActionInput) (*resumed
 		return nil, errors.New("turns: agent runtime is not configured")
 	}
 	run, err := m.deps.Sessions.ClaimAgentRun(ctx, sess.ID, sess.TenantName, sess.UserUnionID)
+	// 挂起现场已被消费（并发续跑已认领、或调用方手动认领过）：补偿重开一条 pending 现场后重新认领，
+	// 使仍待处理的审批 / 问卷交互可以继续续跑。重开失败时保持原错误，按「无挂起现场」返回业务码 1300。
+	if errors.Is(err, contract.ErrAgentRunConsumed) {
+		if _, reopenErr := m.reopenConsumedRun(ctx, sess); reopenErr != nil {
+			if m.deps.Logger != nil {
+				m.deps.Logger.Ctx(ctx).Warnf("turns: reopen consumed run for session %d failed: %v", sess.ID, reopenErr)
+			}
+		} else {
+			run, err = m.deps.Sessions.ClaimAgentRun(ctx, sess.ID, sess.TenantName, sess.UserUnionID)
+		}
+	}
 	if err != nil {
 		if errors.Is(err, contract.ErrAgentRunNotFound) || errors.Is(err, contract.ErrAgentRunConsumed) {
 			return nil, ErrNoPendingRun
@@ -546,6 +605,110 @@ func (m *Manager) claimActionTurn(ctx context.Context, in ActionInput) (*resumed
 	}, nil
 }
 
+// reopenConsumedRun 为「已消费」的挂起现场补偿重开一条 pending 现场，使仍待处理的审批 / 问卷交互
+// 可以被 /action 续跑：以该会话最新一条已消费现场为模板，取锚点消息上仍待处理的第一条审批 / 问卷
+// 交互，优先复用其回退快照（缺失时回退到模板现场自身的检查点键），把图现场复制到新键
+// "reopen:<UUID>" 后插入重开行（reopened_from_id 记录模板行）。原检查点键与原行一律不改动：原行
+// 保持 consumed，重开行只做续跑入口。任一前置事实缺失（无已消费现场、无锚点、无待处理交互、
+// 快照与模板检查点都缺失）返回 ErrRedoUnavailable；新键写入后落库失败时删除该键补偿，避免留下
+// 孤儿检查点。并发重开已由另一方建成 pending 现场时沿用该行（不使用本次新键），新键一并删除。
+func (m *Manager) reopenConsumedRun(ctx context.Context, sess *modelsai.AgentSession) (*modelsai.AgentRun, error) {
+	source, err := m.deps.Sessions.LatestConsumedRun(ctx, sess.ID, sess.TenantName, sess.UserUnionID)
+	if err != nil {
+		if errors.Is(err, contract.ErrAgentRunNotFound) {
+			return nil, ErrRedoUnavailable
+		}
+		return nil, errors.WithStack(err)
+	}
+	if source.AnchorMessageID == 0 {
+		return nil, ErrRedoUnavailable
+	}
+	store := m.checkpointStore()
+	if store == nil {
+		return nil, ErrRedoUnavailable
+	}
+	rows, err := m.deps.Sessions.ListInteractionsByAnchors(ctx, sess.ID, sess.UserUnionID, []uint{source.AnchorMessageID}, false)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	var target *modelsai.AgentInteraction
+	for _, row := range rows {
+		if row == nil || row.Status != models.InteractionStatusPending {
+			continue
+		}
+		if row.Kind != models.InteractionKindApproval && row.Kind != models.InteractionKindQuestionnaire {
+			continue
+		}
+		target = row
+		break
+	}
+	if target == nil {
+		return nil, ErrRedoUnavailable
+	}
+	data, ok, err := store.Get(ctx, sessionstore.RedoCheckpointID(sess.ID, target.ID))
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	if !ok {
+		if source.CheckpointID == "" {
+			return nil, ErrRedoUnavailable
+		}
+		data, ok, err = store.Get(ctx, source.CheckpointID)
+		if err != nil {
+			return nil, errors.WithStack(err)
+		}
+		if !ok {
+			return nil, ErrRedoUnavailable
+		}
+	}
+	// 复制字节后写入新键：续跑会覆盖自己的检查点键，副本保证原键（回退快照与模板现场）字节不变。
+	key := reopenCheckpointPrefix + uuid.NewString()
+	if err := store.Set(ctx, key, append([]byte(nil), data...)); err != nil {
+		return nil, errors.WithStack(err)
+	}
+	calls := decodePendingCalls(source)
+	pendingJSON, err := json.Marshal(calls)
+	if err != nil {
+		m.deleteCheckpoint(ctx, key)
+		return nil, errors.WithStack(err)
+	}
+	run, err := m.deps.Sessions.ReopenRun(ctx, source, key, pendingJSON, strings.Join(interruptIDsOfCalls(calls), ","))
+	if err != nil {
+		m.deleteCheckpoint(ctx, key)
+		return nil, errors.WithStack(err)
+	}
+	// 并发重开的另一方已建成 pending 现场时，ReopenRun 直接沿用该行而不使用本次新键：此时新键无人引用，
+	// 必须删除，否则留下孤儿检查点（续跑不会覆盖、清理也不会触及它）。
+	if run.CheckpointID != key {
+		m.deleteCheckpoint(ctx, key)
+		if m.deps.Logger != nil {
+			m.deps.Logger.Ctx(ctx).Infof("turns: reused the pending run %d of session %d, discarded the redundant reopened checkpoint", run.ID, sess.ID)
+		}
+		return run, nil
+	}
+	if m.deps.Logger != nil {
+		m.deps.Logger.Ctx(ctx).Infof("turns: reopened consumed run %d as run %d for session %d", source.ID, run.ID, sess.ID)
+	}
+	return run, nil
+}
+
+// interruptIDsOfCalls 返回调用清单中非空的根中断 ID（去重、保持原序），拼成会话的挂起中断 ID 串。
+func interruptIDsOfCalls(calls []contract.PendingCall) []string {
+	ids := make([]string, 0, len(calls))
+	seen := make(map[string]struct{}, len(calls))
+	for _, call := range calls {
+		if call.InterruptID == "" {
+			continue
+		}
+		if _, ok := seen[call.InterruptID]; ok {
+			continue
+		}
+		seen[call.InterruptID] = struct{}{}
+		ids = append(ids, call.InterruptID)
+	}
+	return ids
+}
+
 // startResumedTurn 在会话 turnMu 内退役旧循环、承接挂起轮次的流状态，并装配续跑循环把操作
 // 项推入其中。
 func (m *Manager) startResumedTurn(ctx context.Context, turn *resumedTurn) (*turnStream, error) {
@@ -565,7 +728,7 @@ func (m *Manager) startResumedTurn(ctx context.Context, turn *resumedTurn) (*tur
 		return nil, errors.WithStack(err)
 	}
 
-	stream := m.resumeTurnStream(state, turn)
+	stream := m.resumeTurnStream(ctx, state, turn)
 	loop, err := m.buildLoop(ctx, turn.sess, turn.slot, turn.kind, turn.run.CheckpointID, decodeCitations(turn.run))
 	if err != nil {
 		stream.Close()
@@ -584,21 +747,27 @@ func (m *Manager) startResumedTurn(ctx context.Context, turn *resumedTurn) (*tur
 }
 
 // resumeTurnStream 建立续跑的轮次流：承接挂起轮次的块序号与工具调用定位，并把上一轮次流标记为
-// 被抢占。调用方必须已持有会话的 turnMu。
-func (m *Manager) resumeTurnStream(state *sessionState, turn *resumedTurn) *turnStream {
+// 被抢占。内存现场缺失（进程重启）时按运行记录里的块水位线与持久化待处理交互重建原位更新。
+// 调用方必须已持有会话的 turnMu。
+func (m *Manager) resumeTurnStream(ctx context.Context, state *sessionState, turn *resumedTurn) *turnStream {
 	previous := state.currentStream()
 	suspended := state.takeSuspended()
 	if previous == nil {
 		previous = suspended
 	}
 	stream := newTurnStream(defaultBufferCapacity, turn.sess.ID, uuid.NewString())
-	m.bindIdleAbort(turn.sess, stream)
+	m.bindIdleAbort(turn.sess, stream, m.idleGrace())
 	if previous != nil {
 		// 续跑承接挂起轮次的块序号与工具调用定位：审批 / 问卷块原位更新，后续内容
 		// 与挂起前同属一条助手消息。
 		stream.ResumeFrom(previous, buildResumeUpdates(previous.PendingBlocks(), turn.request), sortedKeys(turn.item.Action.Targets))
 	} else {
-		stream.ResumeFrom(nil, nil, sortedKeys(turn.item.Action.Targets))
+		// 冷续跑：内存里的挂起块已随进程重启丢失，按块水位线把持久化的待处理交互重建为
+		// 同序号的原位更新，续跑从水位线之后继续编号。
+		blocks := m.coldResumeBlocks(ctx, turn.sess, turn.run, turn.request)
+		updates := buildResumeUpdates(blocks, turn.request)
+		stream.ResumeFrom(nil, updates, sortedKeys(turn.item.Action.Targets))
+		stream.NoteBlockSeq(turn.run.BlockWatermark)
 	}
 	if prev := state.beginTurn(stream, turn.slot); prev != nil {
 		m.cancelIdleAbort(prev)
@@ -609,6 +778,76 @@ func (m *Manager) resumeTurnStream(state *sessionState, turn *resumedTurn) *turn
 	}
 	stream.SetMessageID(turn.run.AnchorMessageID)
 	return stream
+}
+
+// coldResumeBlocks 在内存现场缺失（进程重启）时按块水位线重建续跑要原位更新的交互块：挂起时该助手
+// 消息的块序号止于 run.BlockWatermark，待处理交互块即其末尾若干块，故按待处理交互数量回推各自的
+// 块序号，使续跑在原位回填而不是把卡片重排到消息末尾。待处理交互可能在认领现场时已被标记为
+// 已作答，故同时接受「本次操作正要解决」的交互。无水位线或无匹配交互时返回 nil。
+func (m *Manager) coldResumeBlocks(ctx context.Context, sess *modelsai.AgentSession, run *modelsai.AgentRun, request contract.ActionRequest) []resumeBlock {
+	if sess == nil || run == nil || run.BlockWatermark <= 0 || run.AnchorMessageID == 0 {
+		return nil
+	}
+	rows, err := m.deps.Sessions.ListInteractions(ctx, sess.ID, sess.UserUnionID)
+	if err != nil {
+		if m.deps.Logger != nil {
+			m.deps.Logger.Ctx(ctx).Warnf("turns: list pending interactions for cold resume failed: %v", err)
+		}
+		return nil
+	}
+	blocks := make([]resumeBlock, 0, 2)
+	for _, row := range rows {
+		if row == nil || row.MessageID != run.AnchorMessageID {
+			continue
+		}
+		if !coldResumeInteraction(row, request) {
+			continue
+		}
+		interaction, ok := decodeInteraction(row)
+		if !ok {
+			continue
+		}
+		switch interaction.Kind {
+		case contract.InteractionApproval:
+			if payload, ok := approvalBlockFromInteraction(interaction); ok {
+				blocks = append(blocks, resumeBlock{
+					Substate: contract.InteractionSubstateApproval,
+					Kind:     contract.BlockKindApproval,
+					Payload:  payload,
+				})
+			}
+		case contract.InteractionQuestionnaire:
+			if payload, ok := questionnaireBlockFromInteraction(interaction); ok {
+				blocks = append(blocks, resumeBlock{
+					Substate: contract.InteractionSubstateAnswer,
+					Kind:     contract.BlockKindQuestionnaire,
+					Payload:  payload,
+				})
+			}
+		}
+	}
+	if len(blocks) == 0 {
+		return nil
+	}
+	// 交互块是挂起前最后创建的块，水位线即其中最晚一块的序号。
+	start := run.BlockWatermark - len(blocks) + 1
+	if start < 1 {
+		start = 1
+	}
+	for i := range blocks {
+		blocks[i].Seq = start + i
+	}
+	return blocks
+}
+
+// coldResumeInteraction 判断一条交互是否属于本次冷续跑要原位更新的挂起块：仍待处理，或正是本次
+// 操作要解决的问题（认领现场时已被标记为已作答 / 已取消）。
+func coldResumeInteraction(row *modelsai.AgentInteraction, request contract.ActionRequest) bool {
+	if row.Status == models.InteractionStatusPending {
+		return true
+	}
+	_, _, ok := updatedInteractionPayload(row, request)
+	return ok
 }
 
 // cancelPendingInteractions 在轮次被放弃或中止时使待处理卡片失效
@@ -650,12 +889,12 @@ func (m *Manager) resolvePendingInteractions(ctx context.Context, sess *modelsai
 	return nil
 }
 
+// effectiveSlot 解析本轮使用的对话档位：显式指定 → 会话记录 → 参数 agent.defaultSlot。
+// 参数值为封闭取值（启动期已校验），此处不再判空；Params 未装配（测试）时按 standard 兜底。
 func (m *Manager) effectiveSlot(requested, declared models.Slot) (models.Slot, error) {
 	fallback := models.SlotStandard
 	if m.deps.Params != nil {
-		if value := m.deps.Params.Get().Agent.DefaultSlot; value != "" {
-			fallback = models.Slot(value)
-		}
+		fallback = m.deps.Params.Get().Agent.DefaultSlot
 	}
 	return models.ResolveSlot(requested, declared, fallback)
 }
@@ -739,7 +978,7 @@ func (m *Manager) startChatTurn(ctx context.Context, sess *modelsai.AgentSession
 	existing, reuse := m.retireChatLoop(ctx, state, sess, slot, kind)
 
 	stream := newTurnStream(defaultBufferCapacity, sess.ID, uuid.NewString())
-	m.bindIdleAbort(sess, stream)
+	m.bindIdleAbort(sess, stream, m.idleGrace())
 	if previous := state.beginTurn(stream, slot); previous != nil {
 		m.cancelIdleAbort(previous)
 		previous.ClosePreempted(stream.RunID())
@@ -1178,12 +1417,10 @@ func (m *Manager) snapshotRedoCheckpoint(ctx context.Context, sess *modelsai.Age
 	}
 }
 
-// RenderAssistant 返回会话的历史快照流（含终态块与元信息）。
-func (m *Manager) RenderAssistant(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, tenantName string) (*Stream, error) {
-	sess, err := m.deps.Sessions.GetSession(ctx, sessionID, tenantName, userUnionID)
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
+// RenderAssistant 返回会话的历史快照流（含终态块与元信息）。按 in 的页窗口以用户提问轮次为
+// 单位分页回放；PageSize <= 0 时回放全部历史。会话事实由视图层在鉴权与归属校验后传入。
+func (m *Manager) RenderAssistant(ctx context.Context, in RenderInput) (*Stream, error) {
+	sess := in.Session
 	slot, err := m.effectiveSlot("", sess.TargetModel)
 	if err != nil {
 		return nil, errors.WithStack(err)
@@ -1196,8 +1433,8 @@ func (m *Manager) RenderAssistant(ctx context.Context, sessionID uint, userUnion
 	}
 	switch kind {
 	case llm.APIModeResponses:
-		return renderAssistantFor[*schema.AgenticMessage](m, ctx, sess)
+		return renderAssistantFor[*schema.AgenticMessage](m, ctx, sess, in)
 	default:
-		return renderAssistantFor[*schema.Message](m, ctx, sess)
+		return renderAssistantFor[*schema.Message](m, ctx, sess, in)
 	}
 }

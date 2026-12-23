@@ -301,7 +301,7 @@ type Entry struct {
 - 客户端工具，由前端在用户自身凭据下执行；后端只做白名单、参数、审核与审计，不代理请求。
 - 首期只读（GET 与只读 POST 列表/搜索）；写操作必须显式登记并走审核。
 - 复用现有 `auditLevel × reviewValve` 机制；审计记录用户、会话、能力、方法、路径、参数摘要、状态、耗时、结果大小。
-- 只允许 `/api/v1/` 路径；禁止任意 URL 与越权租户；响应受 `agent.maxToolResultBytes` 与超时约束。
+- 只允许 `/api/v1/` 路径；禁止任意 URL 与越权租户；响应受 `context.toolResultTrimBytes` 与超时约束。
 
 **C3 RAG 分区**：分区名与目录来源一一对应，便于核对：
 
@@ -408,7 +408,7 @@ type Entry struct {
 6. **教程/指南归属**：6 篇教程与指南为策展页（AI 起草 + 审校）；对应包注释只写包职责 / 边界 / 不变量；`troubleshooting.md` 覆盖排障。
 7. **AI 起草基建**：落地 `docs/templates/` 七类模板（含起草须知）、元信息头守卫、`AGENTS.md` 增补「策展文档起草与审校」规则。
 8. **社区门面**：`LICENSE`（Apache-2.0）、`NOTICE`、`CONTRIBUTING`、`SECURITY`、`CODE_OF_CONDUCT`、`SUPPORT`、`CHANGELOG`、Issue/PR 模板、CODEOWNERS。
-9. **统一 CI**：`scripts/ci.sh` 串联 `scripts/check.sh` 的 gofmt、`go vet`、`go build`、`go test`、注释、许可证、文档检查与配置漂移检查；GitHub 工作流只做薄封装。
+9. **统一 CI**：`scripts/ci.sh` 串联 `scripts/check.sh` 的 gofmt、`go vet`、`go build`、`go test`、基准基线、注释、许可证、文档检查与配置漂移检查；GitHub 工作流只做薄封装。
 
 完成标志：`docs-check` 通过、`docs/curated` 零写入、无孤儿页、新访客按 README 可跑通。
 

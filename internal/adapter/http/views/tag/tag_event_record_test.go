@@ -13,6 +13,7 @@ import (
 
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/adapter/http/middlewares"
+	"zhongkuisec.com/zhongkui/internal/adapter/http/response"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/network"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
@@ -35,7 +36,11 @@ func insertHttpTransportRowMeta(rawDB *database.DB, id serializer.HexUUID, tenan
 		HttpBase: network.HttpBase{
 			ClientIP:    *clientIP,
 			ServerIP:    *serverIP,
-			HttpVersion: "HTTP/1.1",
+			HttpVersion: models.HTTPVersion11,
+		},
+		HttpResponseLine: network.HttpResponseLine{
+			RspStatusCode:  200,
+			RspHttpVersion: models.HTTPVersion11,
 		},
 		HttpURI: network.HttpURI{
 			Host: host,
@@ -141,20 +146,17 @@ func TestTagEventRecordHitRecords(t *testing.T) {
 			So(resp.Data.Items, ShouldHaveLength, 0)
 		})
 
-		Convey("未知模型返回空 items（200）", func() {
+		Convey("未注册模型在绑定阶段被枚举校验拒绝（400）", func() {
 			in := reqIn(serializer.HexUUIDs{v1})
 			in.Model = "example.com/UnregisteredModel"
 
 			w := doTagEventRuleRequest(r, http.MethodPost, tagEventRecordHitPath(), in)
-			So(w.Code, ShouldEqual, http.StatusOK)
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
 			var resp struct {
-				Code int                          `json:"code"`
-				Data *TagEventRecordHitRecordsOut `json:"data"`
+				Code int `json:"code"`
 			}
 			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
-			So(resp.Code, ShouldEqual, http.StatusOK)
-			So(resp.Data, ShouldNotBeNil)
-			So(resp.Data.Items, ShouldHaveLength, 0)
+			So(resp.Code, ShouldEqual, response.CodeBadBody)
 		})
 
 		Convey("timestamp 范围外的不返回：仅返回检测窗口内的命中行", func() {

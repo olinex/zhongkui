@@ -1,6 +1,24 @@
 // 文档格式与处理状态：取值集合与展示文案一律由后端枚举类 documentFormat（归属
 // internal/pkg/docconv）与 knowledgeDocStatus（归属 internal/models/ai）下发（见
 // utils/enums.ts 的 EnumClass），前端不声明取值字面量，此处仅为类型别名。
+import type {
+  AssistantApprovalBlockPayload,
+  AssistantApprovalCallRecord,
+  AssistantBlockKind,
+  AssistantContentBlockPayload,
+  AssistantNextStep,
+  AssistantNextStepsBlockPayload,
+  AssistantQuestionnaireAnswer as AssistantQuestionnairePayloadAnswer,
+  AssistantQuestionnaireBlockPayload,
+  AssistantQuestionnaireOption,
+  AssistantQuestionnaireQuestion,
+  AssistantReasoningBlockPayload,
+  AssistantRetrievalResult,
+  AssistantToolCallRecord,
+  AssistantToolCallsBlockPayload,
+} from "./ai-protocol.gen";
+import type { AgentAction } from "./ai-enums.gen";
+
 export type DocumentFormat = string;
 export type KnowledgeDocStatus = string;
 
@@ -119,6 +137,9 @@ export interface AgentSessionItem {
   // 该会话当前上下文占用 token：末次真实测量（最近一条有用量记录的助手消息）与更晚的压缩后
   // 即时估算中更晚者，二者皆无时为 0（0 表示尚无测量）
   contextTokens: number;
+  // contextTokens 是否为估算值（来自压缩检查点的即时估算）：为 true 时界面须标注为估算，
+  // 不得与真实测量混用
+  contextTokensEstimated: boolean;
   // 按该会话当前有效档位解析的上下文容量 token；≤0 表示该档位未配置容量
   contextLimit: number;
   // 会话交互主状态 / 子状态：由后端按既有事实推导（不落库），取值集合与展示文案由后端枚举类
@@ -278,16 +299,8 @@ export interface AgentSkillOptionListOut {
   items: AgentSkillOptionOut[];
 }
 
-// 检索引用（RetrievalResult，来自 done 事件的 citations）
-export interface RetrievalResult {
-  documentID: string;
-  title: string;
-  chunkIndex: number;
-  content: string;
-  score: number;
-  // 来源文档所属租户名，用于选择读取接口/溯源跳转
-  tenantName: string;
-}
+// 检索引用（RetrievalResult）：协议载荷复用的结构，声明由后端契约生成（AssistantRetrievalResult）。
+export type RetrievalResult = AssistantRetrievalResult;
 
 // 会话消息（AgentMessageItem）
 export interface AgentMessageItem {
@@ -326,10 +339,31 @@ export interface AgentMessageItem {
   pendingCalls?: ToolRequestPayload[];
 }
 
-// 助手消息内容块的类型取值（后端 AgentMessageBlockKind）：不注册枚举类、无 i18n label（同
-// AgentRunEventType 约定），前端不声明取值空间，此处仅为「块 → 渲染块」分派用的字面量联合类型。
-export type AgentBlockKind =
-  "reasoning" | "tool_calls" | "approval" | "questionnaire" | "content" | "next_steps";
+// 会话用户提问索引项（AgentQuestionItemOut）：只承载提问导航与历史分页定位所需的最小字段，
+// 不含助手内容。userMessageIndex 从 1 起、仅计用户消息、按 seq 升序。
+export interface AgentQuestionItem {
+  messageID: number;
+  userMessageIndex: number;
+  content: string;
+  // 该轮选用的技能 ID（未选技能为 0）
+  skillID: number;
+  // 该轮选用的技能名称快照（未选技能为空串）
+  skillName: string;
+  createdAt: string;
+}
+
+// 助手消息内容块的类型取值与各块载荷由后端契约生成（见 ai-protocol.gen.ts），前端只按既有名字
+// 重新声明别名，禁止再手写副本：后端新增块类型时生成物随之更新，渲染侧据 kind 分派。
+export type AgentBlockKind = AssistantBlockKind;
+export type AgentReasoningBlockPayload = AssistantReasoningBlockPayload;
+export type AgentContentBlockPayload = AssistantContentBlockPayload;
+export type AgentToolCallRecord = AssistantToolCallRecord;
+export type AgentToolCallsBlockPayload = AssistantToolCallsBlockPayload;
+export type AgentApprovalCallRecord = AssistantApprovalCallRecord;
+export type AgentApprovalBlockPayload = AssistantApprovalBlockPayload;
+export type AgentQuestionnaireBlockPayload = AssistantQuestionnaireBlockPayload;
+export type AgentNextStep = AssistantNextStep;
+export type AgentNextStepsBlockPayload = AssistantNextStepsBlockPayload;
 
 // 助手消息所承载的**一块**内容块展示项（后端 AgentMessageBlockOut）：块在消息内的序号、块类型与
 // 该块的明文 JSON 载荷。载荷形状与流式 block 事件的 payload 一致（按 kind 区分），刷新 / 重进会话
@@ -339,79 +373,12 @@ export interface AgentMessageBlockOut {
   seq: number;
   // 块类型
   kind: AgentBlockKind;
-  // 该块的明文 JSON 载荷（对象）：按 kind 解释（见下）
+  // 该块的明文 JSON 载荷（对象）：按 kind 解释
   payload: unknown;
   // 该事件是否为块的创建事件：true 为新建（reasoning / content 的载荷仅带首个增量，其后同段增量经
   // delta / reasoning 事件追加），false 为同块的收敛 / 更新（reasoning / content 的载荷为终态全文）；
   // 仅流式事件携带，会话消息出参（已落库块）不带。
   created?: boolean;
-}
-
-// reasoning 块载荷：一段连续思考文本（开放期内增量累积）
-export interface AgentReasoningBlockPayload {
-  text: string;
-}
-// content 块载荷：一段连续正文文本（开放期内增量累积）
-export interface AgentContentBlockPayload {
-  text: string;
-}
-// tool_calls 块内一条工具调用记录（后端 ToolCallRecord）：一条调用从发起到结果的完整事实
-export interface AgentToolCallRecord {
-  callID: string;
-  toolName: string;
-  arguments: string;
-  auditLevel: string;
-  execOwner: "client" | "backend";
-  round?: number;
-  // 调用状态：start 发起 / done 完成 / failed 失败
-  status: "start" | "done" | "failed";
-  elapsedMs: number;
-  error?: string;
-  result?: string;
-}
-// tool_calls 块载荷：同一轮（round）发起的调用并列为一组
-export interface AgentToolCallsBlockPayload {
-  calls: AgentToolCallRecord[];
-}
-// approval 块内一条待审批调用记录（后端 ApprovalCallRecord）：调用描述 + 用户决策与执行结果
-export interface AgentApprovalCallRecord {
-  callID: string;
-  toolName: string;
-  arguments: string;
-  auditLevel: string;
-  approvalRequired: boolean;
-  execOwner: "client" | "backend";
-  // 用户决策：缺省表示尚无最终决策（仍待审批 / 只读回显），true 批准、false 拒绝
-  decision?: boolean;
-  result?: string;
-  error?: string;
-}
-// approval 块载荷：本轮待审批调用清单。callIDs 为卡片上的全部工具调用 ID（含已决策行）——已决策
-// 行没有可点击按钮，前端据此仍能精确定位该审批交互，供「重新审批」回退。
-export interface AgentApprovalBlockPayload {
-  calls: AgentApprovalCallRecord[];
-  callIDs?: string[];
-}
-// questionnaire 块载荷：一轮 ask_user 问卷的题目与作答（同一回合内多轮各成一块，仅末轮可待回答）。
-// interruptIDs 为本轮 ask_user 调用的根中断 ID——已作答卡片不再渲染提交按钮，前端据此仍能定位该
-// 问卷交互，供「重新回答」回退到未作答状态。
-export interface AgentQuestionnaireBlockPayload {
-  questions: QuestionnaireQuestion[];
-  answers?: QuestionnaireAnswer[];
-  awaiting: boolean;
-  interruptIDs?: string[];
-}
-// next_steps 块内一条推荐的下一步：title 为不超过 24 字的行动标题，reason 为不超过 64 字的推荐理由，
-// text 为可直接发送的完整诉求；recommended 标记最推荐项
-export interface AgentNextStep {
-  title?: string;
-  text: string;
-  reason?: string;
-  recommended?: boolean;
-}
-// next_steps 块载荷：回答完成后基于整体上下文给出的 1-3 条推荐项，顺序即推荐程度（首条最推荐）
-export interface AgentNextStepsBlockPayload {
-  steps: AgentNextStep[];
 }
 
 // 助手消息所承载的**一轮**问卷展示项（后端 AgentQuestionnaireOut）：仅用于「回退到助手待输入回合」
@@ -456,13 +423,18 @@ export interface AgentMessageCompressItem {
   summary?: string;
   // 推进原因（rolling 静默滚动 / auto 自动压缩 / manual 手动压缩）
   reason: string;
-  // 推进前会话上下文占用 token
+  // 推进前会话上下文占用 token（有真实测量时取测量值，无测量时取窗口消息的估算值）
   tokensBefore: number;
+  // tokensBefore 是否为估算值：为 true 时界面以「≈」标注，避免与真实测量混用
+  tokensBeforeEstimated?: boolean;
   // 本次折叠进摘要的消息条数
   foldedCount: number;
   // 推进后上下文占用的即时估算 token（仅 auto / manual 给出，静默滚动与估算不可用时为 0）：
   // 供刷新 / 重进会话后仍回显压缩前后对比；为 0 时仅展示压缩前占用与折叠条数
   tokensAfter: number;
+  // 本次推进的落库时刻（RFC3339，由后端出参直接序列化）：作为「压缩后首个真实测量」的时间分界，
+  // 前端据此取该时刻之后首条带用量的助手消息与 tokensAfter 对比；实时压缩事件不携带该字段
+  createdAt?: string;
 }
 
 // 截断会话消息请求体（AgentMessageTruncateIn）：从第 userMessageIndex 条用户消息（从 1 起，
@@ -651,7 +623,8 @@ export interface AssistantQuestionnaireAnswer {
 
 // 助手动作请求体（AssistantActionRequest）：POST /ai/agent/:sessionID/action。
 export interface AssistantActionRequest {
-  action: string;
+  // 动作名：取值由后端枚举类 agentAction 生成（见 ai-enums.gen.ts），前端按钮禁用字面量。
+  action: AgentAction;
   interruptId?: string;
   interruptIds?: string[];
   decisions?: AssistantApprovalDecision[];
@@ -660,31 +633,12 @@ export interface AssistantActionRequest {
 }
 
 // 主动提问问卷：模型在信息不足时经 client 工具 ask_user 向用户发起一组带候选的提问，前端据此
-// 渲染问卷面板并阻塞会话，直到用户提交或取消。后端不解释问卷语义，原样透传题目与（可选的）
-// 上次答案，前端负责渲染与把作答归一化回传。
-export interface QuestionnaireOption {
-  // 候选项主文案（选中后作为该题作答文本回传）
-  text: string;
-  // 候选项次要说明，可为空
-  detail?: string;
-}
-export interface QuestionnaireQuestion {
-  // 题目唯一标识，作答回传时原样带回
-  id: string;
-  // 题干
-  question: string;
-  // 候选项列表（「其他」自由作答项由前端恒定追加，不在其中）
-  options: QuestionnaireOption[];
-}
-// 单题作答：answered=false 表示该题未作答（answer 为空、custom 为假）
-export interface QuestionnaireAnswer {
-  questionID: string;
-  answered: boolean;
-  // 作答文本：选候选项时为该候选项 text，选「其他」时为自定义输入文本
-  answer: string;
-  // 是否为「其他」自定义作答
-  custom: boolean;
-}
+// 渲染问卷面板并阻塞会话，直到用户提交或取消。题目与答案结构由后端契约生成（ai-protocol.gen.ts），
+// 此处按既有名字声明别名。
+export type QuestionnaireOption = AssistantQuestionnaireOption;
+export type QuestionnaireQuestion = AssistantQuestionnaireQuestion;
+// 单题作答：answered=false 表示该题未作答（answer 为空、custom 为假）。
+export type QuestionnaireAnswer = AssistantQuestionnairePayloadAnswer;
 // 问卷载荷：questions 为题目；answers 为可选的上次答案，供前端预填
 export interface QuestionnairePayload {
   questions: QuestionnaireQuestion[];
@@ -755,12 +709,42 @@ export interface AgentStatusOut {
   paramOverrideCount: number;
   // 会话轮次上限（参数 session.maxUserTurns 的生效值；≤0 表示不设上限）：供无会话上下文时展示闸门口径
   maxUserTurns: number;
+  // 会话数量上限（≤0 表示不设上限）：供会话列表展示已用 / 上限配额
+  maxSessions: number;
   // AI 能力不可用的原因说明（按请求语言返回；可用时为空）
   reason: string;
   // 目标会话的在途运行态（无在途运行时为 null），供刷新后前端发现「在跑 / 待审批」并续播
   liveRun?: AgentLiveRunOut | null;
-  // 触发自动压缩的占用比例阈值
-  compactThresholdRatio: number;
+  // 上下文预算占比（后端参数 context.budgetRatio 的生效值）：占用达到容量 × 该比例时触发自动压缩
+  budgetRatio: number;
+  // 工具调用审核分级的可用性与降级策略：分级模型（flash 档位）不可用时 available=false，
+  // 状态页据此显示「分级不可用」，并按 fallback 说明审批口径（取值由后端枚举类下发）
+  auditGrading: AgentAuditGradingOut;
+  // MCP 服务器健康快照（按服务器名排序）：握手耗时、连续失败次数与最后成功时刻，
+  // 停摆服务器据此在状态页可见
+  tools: AgentMCPHealthOut[];
+}
+
+// MCP 服务器健康快照（AgentMCPHealthOut）
+export interface AgentMCPHealthOut {
+  // 服务器名
+  server: string;
+  // 最后一次成功握手与取工具的时刻（从未成功时为 null）
+  lastOK: string | null;
+  // 最近一次成功握手的耗时（毫秒）
+  handshakeMS: number;
+  // 连续失败次数（成功后归零）
+  failures: number;
+}
+
+// 审核分级可用性（AgentAuditGradingOut）
+export interface AgentAuditGradingOut {
+  // 分级模型（flash 档位）当前是否可用
+  available: boolean;
+  // 分级实际使用的档位：可用时为 flash，不可用时为 none
+  slot: string;
+  // 分级不可用时的降级策略（后端参数 agent.auditFallback 的生效值）
+  fallback: string;
 }
 
 // 检索试运行参数默认值（来自后端 [llm].rerank 配置，供前端对话框预填展示）

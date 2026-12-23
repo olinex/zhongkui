@@ -4,6 +4,9 @@
 
 ## Index
 
+- [Constants](<#constants>)
+- [func BaselinePlatform\(\) string](<#BaselinePlatform>)
+- [func DefaultBaselinePath\(platform string\) string](<#DefaultBaselinePath>)
 - [func FindPhysicalEthernetNics\(\) \[\]string](<#FindPhysicalEthernetNics>)
 - [func FindXdpCapableNics\(n int\) \[\]string](<#FindXdpCapableNics>)
 - [func FormatRate\(rate float64\) string](<#FormatRate>)
@@ -15,8 +18,16 @@
 - [func Prepare\(ctx context.Context, dataDir string, progress PrepareProgress\) error](<#Prepare>)
 - [func PrintResultsTable\(\)](<#PrintResultsTable>)
 - [func ProbeAFXdpSupport\(ifaceName string\) bool](<#ProbeAFXdpSupport>)
+- [func SaveBaseline\(path string, baseline Baseline\) error](<#SaveBaseline>)
 - [func SetupVethPair\(\) \(capIface, sendIface string, cleanup func\(\), err error\)](<#SetupVethPair>)
 - [func WriteReport\(path string, report Report\) error](<#WriteReport>)
+- [type Baseline](<#Baseline>)
+  - [func LoadBaseline\(path string\) \(Baseline, bool, error\)](<#LoadBaseline>)
+  - [func NewBaseline\(report Report\) Baseline](<#NewBaseline>)
+- [type BaselineComparison](<#BaselineComparison>)
+  - [func CompareBaseline\(baseline Baseline, report Report\) BaselineComparison](<#CompareBaseline>)
+- [type BaselineDiff](<#BaselineDiff>)
+- [type BaselineDiffKind](<#BaselineDiffKind>)
 - [type CaptureMetrics](<#CaptureMetrics>)
   - [func \(m \*CaptureMetrics\) Compute\(\)](<#CaptureMetrics.Compute>)
   - [func \(m \*CaptureMetrics\) ReportToBenchmark\(b \*testing.B\)](<#CaptureMetrics.ReportToBenchmark>)
@@ -24,6 +35,7 @@
   - [func ParseCaptureMode\(raw string\) \(CaptureMode, error\)](<#ParseCaptureMode>)
 - [type Case](<#Case>)
   - [func \(c Case\) Name\(\) string](<#Case.Name>)
+- [type CaseBaseline](<#CaseBaseline>)
 - [type FlowLevel](<#FlowLevel>)
   - [func FlowLevels\(\) \[\]FlowLevel](<#FlowLevels>)
   - [func ParseFlowLevel\(raw string\) \(FlowLevel, error\)](<#ParseFlowLevel>)
@@ -47,6 +59,37 @@
   - [func AvailableWires\(\) \[\]WireKind](<#AvailableWires>)
   - [func ParseWire\(raw string\) \(WireKind, error\)](<#ParseWire>)
 
+
+## Constants
+
+<a name="ThroughputTolerance"></a>基线比较容差。
+
+```go
+const (
+    // ThroughputTolerance 是 PPS / BPS 允许的下降比例。
+    ThroughputTolerance = 0.20
+    // LossTolerancePoints 是丢包率允许上升的百分点（1 表示 1 个百分点）。
+    LossTolerancePoints = 2.0
+)
+```
+
+<a name="BaselinePlatform"></a>
+## func [BaselinePlatform](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L33>)
+
+```go
+func BaselinePlatform() string
+```
+
+BaselinePlatform 返回当前运行的基线平台标识（GOOS\-GOARCH），用于基线文件名与可比性校验。
+
+<a name="DefaultBaselinePath"></a>
+## func [DefaultBaselinePath](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L38>)
+
+```go
+func DefaultBaselinePath(platform string) string
+```
+
+DefaultBaselinePath 返回给定平台标识的黄金基线路径。
 
 <a name="FindPhysicalEthernetNics"></a>
 ## func [FindPhysicalEthernetNics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/phys_nic.go#L39>)
@@ -85,7 +128,7 @@ func GenerateFallbackPcap(outputPath string, numPackets int) error
 GenerateFallbackPcap 生成包含指定数量 TCP 数据包的兜底 pcap 文件。
 
 <a name="IsSkip"></a>
-## func [IsSkip](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L265>)
+## func [IsSkip](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L266>)
 
 ```go
 func IsSkip(err error) (string, bool)
@@ -147,6 +190,15 @@ func ProbeAFXdpSupport(ifaceName string) bool
 
 ProbeAFXdpSupport 探测指定网卡是否支持 AF\_XDP。 创建 AF\_XDP socket 并尝试 bind，成功表示支持。 此探测轻量级，不分配 UMEM，不加载 eBPF 程序。
 
+<a name="SaveBaseline"></a>
+## func [SaveBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L124>)
+
+```go
+func SaveBaseline(path string, baseline Baseline) error
+```
+
+SaveBaseline 写出基线文件（两空格缩进、末尾补换行），父目录不存在时创建。
+
 <a name="SetupVethPair"></a>
 ## func [SetupVethPair](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/veth.go#L16>)
 
@@ -164,6 +216,113 @@ func WriteReport(path string, report Report) error
 ```
 
 WriteReport 把报告写入 path（缩进 JSON）；父目录不存在或写入失败时返回错误。
+
+<a name="Baseline"></a>
+## type [Baseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L43-L48>)
+
+Baseline 是抓包性能基准的黄金基线：记录平台标识与逐用例指标。
+
+```go
+type Baseline struct {
+    // Platform 基线采集时的平台标识（GOOS-GOARCH）
+    Platform string `json:"platform"`
+    // Cases 逐用例基线（按用例名升序）
+    Cases []CaseBaseline `json:"cases"`
+}
+```
+
+<a name="LoadBaseline"></a>
+### func [LoadBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L108>)
+
+```go
+func LoadBaseline(path string) (Baseline, bool, error)
+```
+
+LoadBaseline 读取基线文件；文件不存在时返回 exists=false，由调用方决定跳过或提示生成。
+
+<a name="NewBaseline"></a>
+### func [NewBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L78>)
+
+```go
+func NewBaseline(report Report) Baseline
+```
+
+NewBaseline 由一次基准报告生成基线：只收录成功用例（跳过用例没有指标），按用例名排序， 使基线文件的人工 diff 稳定。
+
+<a name="BaselineComparison"></a>
+## type [BaselineComparison](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L176-L183>)
+
+BaselineComparison 是一次基线比较的结果。
+
+```go
+type BaselineComparison struct {
+    // Comparable 平台与架构是否与基线一致；false 时 Diffs 只含平台差异
+    Comparable bool
+    // NotRun 基线中存在、但本次未成功执行的用例（例如环境不支持被跳过）
+    NotRun []string
+    // Diffs 指标不达标的差异
+    Diffs []BaselineDiff
+}
+```
+
+<a name="CompareBaseline"></a>
+### func [CompareBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L187>)
+
+```go
+func CompareBaseline(baseline Baseline, report Report) BaselineComparison
+```
+
+CompareBaseline 按容差比较本次报告与基线：只比较本次成功执行的用例；基线中存在而本次未成功 执行的用例记入 NotRun，由调用方决定是告警还是失败。
+
+<a name="BaselineDiff"></a>
+## type [BaselineDiff](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L160-L173>)
+
+BaselineDiff 是一条基线差异：Kind 说明差异类型，Current / Baseline 为参与比较的两个数值， CurrentText / BaselineText 承载平台类差异的文本取值（其余类型为空）。
+
+```go
+type BaselineDiff struct {
+    // Kind 差异类型
+    Kind BaselineDiffKind
+    // Case 用例名称（平台差异时为空）
+    Case string
+    // Current 本次指标
+    Current float64
+    // Baseline 基线指标
+    Baseline float64
+    // CurrentText 本次平台标识（仅平台差异使用）
+    CurrentText string
+    // BaselineText 基线平台标识（仅平台差异使用）
+    BaselineText string
+}
+```
+
+<a name="BaselineDiffKind"></a>
+## type [BaselineDiffKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L140>)
+
+BaselineDiffKind 是基线差异的类型。
+
+```go
+type BaselineDiffKind string
+```
+
+<a name="BaselineDiffPlatform"></a>基线差异类型取值。
+
+```go
+const (
+    // BaselineDiffPlatform 平台或架构与基线不一致，指标不可比
+    BaselineDiffPlatform BaselineDiffKind = "platform"
+    // BaselineDiffMissingCase 本用例在基线中不存在，需要刷新基线
+    BaselineDiffMissingCase BaselineDiffKind = "missing-case"
+    // BaselineDiffSent 发送包数与基线不一致，说明用例数据或口径变了
+    BaselineDiffSent BaselineDiffKind = "sent"
+    // BaselineDiffLoss 丢包率超出基线加容差
+    BaselineDiffLoss BaselineDiffKind = "loss"
+    // BaselineDiffPPS 每秒包数低于基线减容差
+    BaselineDiffPPS BaselineDiffKind = "pps"
+    // BaselineDiffBPS 每秒字节数低于基线减容差
+    BaselineDiffBPS BaselineDiffKind = "bps"
+)
+```
 
 <a name="CaptureMetrics"></a>
 ## type [CaptureMetrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/metrics.go#L15-L34>)
@@ -271,13 +430,45 @@ type Case struct {
 ```
 
 <a name="Case.Name"></a>
-### func \(Case\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L217>)
+### func \(Case\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L218>)
 
 ```go
 func (c Case) Name() string
 ```
 
-Name 返回用例名称：raw\-\<wire\>\[\-slow\]\-\<档位\>，与历史基准结果表保持一致。
+Name 返回用例名称：raw\-\<wire\>\[\-slow\]\-\<档位\>。名称同时是黄金基线的用例键，不同运行之间按 名称对齐比较。
+
+<a name="CaseBaseline"></a>
+## type [CaseBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L51-L74>)
+
+CaseBaseline 是单个用例的基线指标。
+
+```go
+type CaseBaseline struct {
+    // Name 用例名称
+    Name string `json:"name"`
+    // Wire 抓包实现
+    Wire string `json:"wire"`
+    // Level 流量档位
+    Level string `json:"level"`
+    // Mode 抓取侧口径
+    Mode string `json:"mode"`
+    // Replay 发包口径
+    Replay string `json:"replay"`
+    // SentCount 发送包数
+    SentCount int `json:"sentCount"`
+    // CapturedCount 捕获包数
+    CapturedCount int `json:"capturedCount"`
+    // LossRate 丢包率（百分比，负数表示捕获量大于发送量）
+    LossRate float64 `json:"lossRate"`
+    // PPS 每秒包数
+    PPS float64 `json:"pps"`
+    // BPS 每秒字节数
+    BPS float64 `json:"bps"`
+    // DurationMs 抓包持续时间（毫秒）
+    DurationMs int64 `json:"durationMs"`
+}
+```
 
 <a name="FlowLevel"></a>
 ## type [FlowLevel](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L37>)
@@ -329,7 +520,7 @@ func (l FlowLevel) String() string
 String 返回档位名称（smoke / small / big）。
 
 <a name="Outcome"></a>
-## type [Outcome](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L230-L246>)
+## type [Outcome](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L231-L247>)
 
 Outcome 是单个用例的执行结果。
 
@@ -354,7 +545,7 @@ type Outcome struct {
 ```
 
 <a name="Run"></a>
-### func [Run](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L337>)
+### func [Run](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L338>)
 
 ```go
 func Run(ctx context.Context, c Case) (Outcome, error)
@@ -377,7 +568,7 @@ type PcapPacket struct {
 ```
 
 <a name="LoadFlowPackets"></a>
-### func [LoadFlowPackets](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L275>)
+### func [LoadFlowPackets](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L276>)
 
 ```go
 func LoadFlowPackets(level FlowLevel, dataDir string) ([]PcapPacket, error)
@@ -505,7 +696,7 @@ const (
 ```
 
 <a name="SkipError"></a>
-## type [SkipError](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L249-L252>)
+## type [SkipError](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L250-L253>)
 
 SkipError 表示环境不支持或前置条件缺失，调用方应跳过该用例而非失败。
 
@@ -517,7 +708,7 @@ type SkipError struct {
 ```
 
 <a name="SkipError.Error"></a>
-### func \(\*SkipError\) [Error](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L255>)
+### func \(\*SkipError\) [Error](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L256>)
 
 ```go
 func (e *SkipError) Error() string

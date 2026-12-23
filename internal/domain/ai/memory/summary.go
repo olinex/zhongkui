@@ -4,6 +4,7 @@
 package memory
 
 import (
+	"math"
 	"strings"
 
 	"github.com/cloudwego/eino/schema"
@@ -29,27 +30,32 @@ func SessionTopicFallback(query string) string {
 
 // EstimatedCompactedTokens 估算一次压缩后会话的上下文占用：优先取摘要模型用量算出的估值
 // （见 EstimatedTokensAfter），用量缺失或该估值不合理时回落为按字节折算的估值（见
-// EstimatedTokensByBytes），使压缩完成即刻总有可展示的占用估算。两者都无解时返回 0，
+// EstimatedTokensByBytes），使压缩完成即刻总有可展示的占用估算。bytesPerToken 为「字节 → token」
+// 折算比（由 byteRatio 按真实用量校准，非正数时取默认经验比）。两者都无解时返回 0，
 // 调用方据此不携带 TokensAfter，回落为等待真实测量回填。
-func EstimatedCompactedTokens(before int, usage *schema.TokenUsage, evicted []*ai.AgentMessage, summary string, perMessageByteLimit int) int {
+func EstimatedCompactedTokens(before int, usage *schema.TokenUsage, evicted []*ai.AgentMessage, summary string, perMessageByteLimit int, bytesPerToken float64) int {
 	if after := EstimatedTokensAfter(before, usage); after > 0 {
 		return after
 	}
-	return EstimatedTokensByBytes(before, evicted, summary, perMessageByteLimit)
+	return EstimatedTokensByBytes(before, evicted, summary, perMessageByteLimit, bytesPerToken)
 }
 
 // EstimatedTokensByBytes 在没有可用的摘要模型用量时按字节折算压缩后占用：压缩前占用加上「新摘要 −
-// 被折叠内容」的字节差（按 approxBytesPerToken 折算成 token）。被折叠内容的字节数取
-// buildMessageTranscript 的产物长度——即摘要提示词中真正呈现的那份文本（单条按 perMessageByteLimit
+// 被折叠内容」的字节差（按 bytesPerToken 折算成 token；非正数时取默认经验比）。被折叠内容的字节数
+// 取 buildMessageTranscript 的产物长度——即摘要提示词中真正呈现的那份文本（单条按 perMessageByteLimit
 // 截断），与实际入参口径一致。新摘要替换的是「旧摘要 + 被折叠内容」，此处只减被折叠内容，故该估值
 // 偏保守（偏高）。压缩前占用为 0（无基线）或折算结果不构成缩减（≤0 或 ≥压缩前占用）时返回 0，
 // 不给出无意义的估值。
-func EstimatedTokensByBytes(before int, evicted []*ai.AgentMessage, summary string, perMessageByteLimit int) int {
+func EstimatedTokensByBytes(before int, evicted []*ai.AgentMessage, summary string, perMessageByteLimit int, bytesPerToken float64) int {
 	if before <= 0 {
 		return 0
 	}
+	ratio := bytesPerToken
+	if ratio <= 0 {
+		ratio = approxBytesPerToken
+	}
 	folded := messageTranscriptBytes(evicted, perMessageByteLimit)
-	after := before + (len(summary)-folded)/approxBytesPerToken
+	after := before + int(math.Round(float64(len(summary)-folded)/ratio))
 	if after <= 0 || after >= before {
 		return 0
 	}

@@ -1,0 +1,30 @@
+{
+  "key": {
+    "dataset": "zh-keyword",
+    "scale": "large",
+    "usedDocs": 8,
+    "usedQueries": 29,
+    "topK": 5,
+    "paths": "keyword",
+    "rerank": false
+  },
+  "report": {
+    "tenant": "bench-zh-keyword",
+    "chunkMode": "structural",
+    "rerank": false,
+    "searchPath": "keyword",
+    "documents": 8,
+    "chunks": 10,
+    "queries": 29,
+    "topK": 5,
+    "recallAtK": 0.9655,
+    "mrrAtK": 0.9655,
+    "ndcgAtK": 0.9655,
+    "precisionAtK": 0.1931,
+    "keywordCoverage": 0,
+    "keywordOnly": 0,
+    "vectorOnly": 0,
+    "both": 0,
+    "elapsedMs": 0
+  }
+}

@@ -34,6 +34,8 @@ type Service struct {
 	resolver llmaccess.ChatResolver // 可空：Summarize/抽取时缺失即返回英文错误
 	// params 行为参数解析器（滚动摘要、记忆抽取与记忆开关等）。
 	params *config.Params
+	// ratio 「字节 → token」折算比的在线校准结果（摘要模型回传真实用量后更新，只服务压缩后占用估算）
+	ratio  *byteRatio
 	logger *logging.Logger // 可空：为 nil 时跳过告警日志
 }
 
@@ -50,7 +52,7 @@ func NewService(store *Store, sessions Sessions, resolver llmaccess.ChatResolver
 	if params == nil {
 		return nil, errors.New("memory: nil params")
 	}
-	return &Service{store: store, sessions: sessions, resolver: resolver, params: params, logger: logger}, nil
+	return &Service{store: store, sessions: sessions, resolver: resolver, params: params, ratio: newByteRatio(), logger: logger}, nil
 }
 
 // warnf 在 logger 非空时输出告警。
@@ -59,6 +61,14 @@ func (m *Service) warnf(ctx context.Context, format string, args ...any) {
 		return
 	}
 	m.logger.Ctx(ctx).Warnf(format, args...)
+}
+
+// debugf 在 logger 非空时输出调试日志。
+func (m *Service) debugf(ctx context.Context, format string, args ...any) {
+	if m.logger == nil {
+		return
+	}
+	m.logger.Ctx(ctx).Debugf(format, args...)
 }
 
 // Recall 以查询文本在「租户 + Agent 类型 + 会话」范围内检索长期记忆，记忆只在其来源会话内
@@ -147,10 +157,7 @@ func (m *Service) extract(ctx context.Context, session *ai.AgentSession, msgs []
 	if err != nil {
 		return 0, []string{"memory: cannot parse the extraction response: " + err.Error()}
 	}
-	agentKind, err := models.ParseAgentKind(session.AgentKind)
-	if err != nil {
-		return 0, []string{"memory: extraction skipped: " + err.Error()}
-	}
+	agentKind := session.AgentKind
 	count := 0
 	var warnings []string
 	for _, item := range items {
@@ -293,9 +300,12 @@ func (m *Service) CompactStream(ctx context.Context, session *ai.AgentSession, e
 		return nil, errors.WithStack(err)
 	}
 	// 压缩后占用的即时估算：优先取摘要模型用量算出的估值，用量缺失或该估值不合理时回落为按字节折算
-	// 的估值（见 EstimatedCompactedTokens），使压缩完成即刻总有可展示的占用值。该估值随检查点一并落库，
-	// 故刷新 / 重进会话后仍可回显前后对比；后续生成由供应商测得的真实 prompt tokens 到达后即被覆盖。
-	metrics.TokensAfter = EstimatedCompactedTokens(metrics.TokensBefore, usage, evicted, summary, m.params.Get().Memory.EvictedMessageByteLimit)
+	// 的估值（见 EstimatedCompactedTokens）。折算比先按本次摘要的真实用量校准，再用于估算，使没有
+	// 用量的压缩也沿用实测口径；该估值随检查点一并落库，故刷新 / 重进会话后仍可回显前后对比；后续
+	// 生成由供应商测得的真实 prompt tokens 到达后即被覆盖。
+	m.observeByteRatio(ctx, summary, usage)
+	metrics.TokensAfter = EstimatedCompactedTokens(metrics.TokensBefore, usage, evicted, summary,
+		m.params.Get().Memory.EvictedMessageByteLimit, m.ratio.bytesPerToken())
 	if err := m.sessions.UpdateSummaryAndCheckpoint(ctx, session, summary, upto, reason, metrics); err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -311,6 +321,44 @@ func (m *Service) CompactStream(ctx context.Context, session *ai.AgentSession, e
 	result.Extracted = extracted
 	result.Warnings = append(result.Warnings, warnings...)
 	return result, nil
+}
+
+// observeByteRatio 用摘要调用的真实 completion tokens 校准「字节 → token」折算比：摘要文本被
+// session.maxContextBytes 截断时字节数与 token 数不再对应，标记为截断样本跳过。无论采纳与否都把
+// 采样结果交给 recordByteRatioSample 记录指标与日志。
+func (m *Service) observeByteRatio(ctx context.Context, summary string, usage *schema.TokenUsage) {
+	if m.ratio == nil {
+		return
+	}
+	completionTokens := 0
+	if usage != nil {
+		completionTokens = usage.CompletionTokens
+	}
+	truncated := false
+	if limit := m.params.Get().Session.MaxContextBytes; limit > 0 && len(summary) >= limit {
+		truncated = true
+	}
+	m.recordByteRatioSample(ctx, m.ratio.observe(len(summary), completionTokens, truncated))
+}
+
+// recordByteRatioSample 记录一次折算采样：先写指标（采样次数按结果分类，并回写当前折算比与已采纳
+// 样本数），再按结果留日志。越界样本用告警级并附原始比值与当前值——它意味着用量口径或样本文本
+// 有问题（如把 total tokens 当 completion tokens、摘要与用量不是同一份文本），不能静默丢弃；其余
+// 跳过原因（过短、无用量、截断）属预期情况，只记调试日志。
+func (m *Service) recordByteRatioSample(ctx context.Context, sample byteRatioSample) {
+	recordByteRatioSampleMetric(ctx, sample.Reason, m.ratio.bytesPerToken(), m.ratio.samplesCount())
+	if sample.Adopted {
+		return
+	}
+	switch sample.Reason {
+	case byteRatioResultBelowMin, byteRatioResultAboveMax:
+		m.warnf(ctx,
+			"memory: byte-ratio sample dropped (reason=%s, bytes=%d, completionTokens=%d, ratio=%.3f, current=%.3f); check how completion tokens and summary bytes are measured",
+			sample.Reason, sample.SampleBytes, sample.CompletionTokens, sample.Ratio, m.ratio.bytesPerToken())
+	default:
+		m.debugf(ctx, "memory: byte-ratio sample skipped (reason=%s, bytes=%d, completionTokens=%d)",
+			sample.Reason, sample.SampleBytes, sample.CompletionTokens)
+	}
 }
 
 // Compact 压缩一个会话：先把 summary_upto_seq 之后的全部消息折叠进滚动摘要并落库，再

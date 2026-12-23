@@ -5,6 +5,7 @@ import (
 	"time"
 
 	// 第三方
+	"github.com/creasty/defaults"
 	"github.com/gin-gonic/gin"
 
 	// 项目内部
@@ -22,9 +23,9 @@ type FingerprintTagStatsIn struct {
 	Dimension models.Dimension `json:"dimension" binding:"required,enum=fingerprintDimension"`
 	// Item 指纹签名串，对应 tag_summings.item，长度上限 1024
 	Item string `json:"item" binding:"required,max=1024"`
-	// Protocol 签名所属协议（http1 / http2）：与统计模型一一映射，空值按 http1 统计；
+	// Protocol 签名所属协议（http1 / http2）：与统计模型一一映射，缺省由 defaults 填为 http1；
 	// 取值由 apiProtocol 枚举类约束，非法协议在绑定阶段直接 400
-	Protocol models.Protocol `json:"protocol" binding:"omitempty,enum=apiProtocol"`
+	Protocol models.Protocol `json:"protocol" default:"http1" binding:"enum=apiProtocol"`
 	// TimestampFrom 统计起始时间（含）
 	TimestampFrom time.Time `json:"timestampFrom" binding:"required"`
 	// TimestampTo 统计结束时间（含）：必须晚于起始时间，且跨度不超过 tag_summings 的保留窗口 30 天
@@ -58,13 +59,17 @@ func FingerprintTagStatsGet(c *gin.Context, deps views.Deps) {
 	}
 
 	var in FingerprintTagStatsIn
+	if err := defaults.Set(&in); err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
 	// 绑定并校验请求体（协议与维度均由 enum 规则限定，非法取值在此返回 400）
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
 
-	// 统计模型由协议推导：协议与目标模型一一映射，空协议按 h1 统计
+	// 统计模型由协议推导：协议与目标模型一一映射（协议缺省由 defaults 填为 http1）
 	model := resolveProtocolTagModel(in.Protocol)
 
 	// 维度白名单由绑定校验负责：fingerprintDimension 枚举规则已在绑定阶段拒绝非法取值

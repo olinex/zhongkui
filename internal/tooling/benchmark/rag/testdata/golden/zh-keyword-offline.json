@@ -1,0 +1,49 @@
+{
+  "key": {
+    "dataset": "zh-keyword",
+    "scale": "small",
+    "totalDocs": 8,
+    "usedDocs": 8,
+    "totalQueries": 29,
+    "usedQueries": 29,
+    "topK": 5
+  },
+  "modes": [
+    {
+      "mode": "structural",
+      "documents": 8,
+      "chunks": 10,
+      "queries": 29,
+      "topK": 5,
+      "recallAtK": 0.9195,
+      "mrrAtK": 0.9655,
+      "ndcgAtK": 0.9278,
+      "precisionAtK": 0.2207,
+      "structureFidelity": 1,
+      "noiseClearance": 1,
+      "tooShortRate": 1,
+      "tooLongRate": 0,
+      "zeroRelevanceRate": 0.0345,
+      "structureFailures": 0,
+      "noiseFailures": 0
+    },
+    {
+      "mode": "recursive",
+      "documents": 8,
+      "chunks": 10,
+      "queries": 29,
+      "topK": 5,
+      "recallAtK": 0.9195,
+      "mrrAtK": 0.9655,
+      "ndcgAtK": 0.9278,
+      "precisionAtK": 0.2207,
+      "structureFidelity": 1,
+      "noiseClearance": 1,
+      "tooShortRate": 1,
+      "tooLongRate": 0,
+      "zeroRelevanceRate": 0.0345,
+      "structureFailures": 0,
+      "noiseFailures": 0
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+// 本文件声明知识检索的健康指标：重排档位不可用而降级的次数、结果集被判为低置信度的次数，
+// 以及关键词路候选条数（中文关键词召回能力的线上直接观测量）。未装配 MeterProvider 时指标为
+// no-op，不影响主流程。
+package knowledge
+
+import (
+	"context"
+	"sync"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
+)
+
+var (
+	// retrievalMetricsOnce 保证指标只注册一次。
+	retrievalMetricsOnce sync.Once
+	// rerankUnavailable 统计重排档位（flash）不可用、检索降级为融合排序的次数。
+	rerankUnavailable metric.Int64Counter
+	// lowConfidence 统计结果集整体低于相关度阈值（无可用依据）的次数。
+	lowConfidence metric.Int64Counter
+	// keywordHits 记录每次检索的关键词路候选条数（含 0）。
+	keywordHits metric.Int64Histogram
+)
+
+// initRetrievalMetrics 惰性注册知识检索指标。
+func initRetrievalMetrics() {
+	retrievalMetricsOnce.Do(func() {
+		meter := otel.Meter("zhongkuisec.com/zhongkui/ai/knowledge")
+		rerankUnavailable, _ = meter.Int64Counter("knowledge.rerank.unavailable_total",
+			metric.WithDescription("重排档位不可用而跳过重排、降级为融合排序的次数"))
+		lowConfidence, _ = meter.Int64Counter("knowledge.retrieval.low_confidence_total",
+			metric.WithDescription("检索结果整体低于相关度阈值（最高分不足、无可用依据）的次数"))
+		keywordHits, _ = meter.Int64Histogram("knowledge.retrieval.keyword_hits",
+			metric.WithDescription("单次检索的关键词路候选条数，0 表示本轮关键词路没有任何召回"),
+			metric.WithUnit("1"))
+	})
+}
+
+// recordRerankUnavailable 记录一次重排不可用降级。
+func recordRerankUnavailable(ctx context.Context) {
+	initRetrievalMetrics()
+	if rerankUnavailable != nil {
+		rerankUnavailable.Add(ctx, 1)
+	}
+}
+
+// recordLowConfidence 记录一次低置信度检索结果。
+func recordLowConfidence(ctx context.Context) {
+	initRetrievalMetrics()
+	if lowConfidence != nil {
+		lowConfidence.Add(ctx, 1)
+	}
+}
+
+// recordKeywordHits 记录一次关键词路候选条数。
+func recordKeywordHits(ctx context.Context, hits int) {
+	initRetrievalMetrics()
+	if keywordHits != nil {
+		keywordHits.Record(ctx, int64(hits))
+	}
+}

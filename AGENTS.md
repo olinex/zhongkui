@@ -50,6 +50,8 @@
 │   ├── configcheck/      # 配置漂移检查入口
 │   ├── docsnap/          # RAG 快照生成入口（文档导出见 internal/cmd/docs.go，命令 zki create docs）
 │   ├── licensecheck/     # 许可证门禁入口
+│   ├── tsgen/            # 前端协议类型与动作 / 错误码常量生成入口
+│   ├── paramsgen/        # 参数出厂 fixture 与双语文案骨架生成入口
 │   └── nic_probe/        # 网卡 XDP 支持探测工具
 ├── internal/
 │   ├── cmd/              # 入口层：CLI 命令（Cobra）
@@ -104,10 +106,10 @@
 7. API：资源命名 + POST，路径模式与集合化动作见「动作接口批量化（Batch Operations）」，前端契约见 Vue「API Layer」。
 8. DI：新依赖一律走 `internal/app/provider` → `InjectXxx` → `InvokeXxx`（见「Dependency Injection」）；适配器不得直接 import provider。
 9. 语言：注释、文档、送入模型的提示词与工具描述统一中文（见「Comments」「LLM 提示词与工具文案（中文约束）」）。
-10. 分层边界：`internal/pkg/llm` 只承载 AI 能力薄封装——OpenAI 兼容客户端、端点配置快照（`ModelConfig`）、embedding 探针与 Markdown 分块器，以及客户端入参契约所需的 `ModelKind` 取值与解析（模型档位 `Slot`、取值序列 `AllSlots` 与解析 helper 声明在 `internal/models/enum.go`，并因被 `agent_sessions.slot` 用作 GORM 字段类型）；LLM 行为参数注册表（`Specs` / `Params`）与内置工具元信息（`ToolSpecs`）归 `internal/domain/ai/config`，pgvector 列校准（`ReconcileEmbeddingColumn` 等）与 embedding 兼容性判定（`VerifyEmbeddingCompat`）归 `internal/domain/ai/llmaccess`，业务数据清洗（`SanitizeBusinessData`）归 `internal/domain/ai/agent`；业务枚举统一声明在 `internal/models/enum.go`（`ToolSource` / `llmToolSource`、`Slot` / `llmSlot`、`AgentKind` / `AgentRunStatus` / `SessionStatus` / `MessageRole` / `MemoryKind` / `MemoryStatus`），禁止上移进 `internal/pkg/llm`。
+10. 分层边界：`internal/pkg/llm` 只承载 AI 能力薄封装——OpenAI 兼容客户端、端点配置快照（`ModelConfig`）、embedding 探针与 Markdown 分块器，以及客户端入参契约所需的 `ModelKind` 取值与解析（模型档位 `Slot`、取值序列 `AllSlots` 与解析 helper 声明在 `internal/models/enum.go`，并因被 `agent_sessions.slot` 用作 GORM 字段类型）；LLM 行为参数注册表（`Specs` / `Params`）与内置工具元信息（`ToolSpecs`）归 `internal/domain/ai/config`，pgvector 列校准（`ReconcileEmbeddingColumn` 等）与 embedding 兼容性判定（`VerifyEmbeddingCompat`）归 `internal/domain/ai/llmaccess`，业务数据清洗（`SanitizeBusinessData`）归 `internal/domain/ai/agent`；分块器入参契约所需的切片模式 `ChunkMode` 与分块结构单元 `ChunkUnitKind` 随分块器声明在 `internal/pkg/llm`，不属业务枚举；业务枚举统一声明在 `internal/models/enum.go`（`ToolSource` / `llmToolSource`、`Slot` / `llmSlot`、`AgentKind` / `AgentRunStatus` / `SessionStatus` / `MessageRole` / `MemoryKind` / `MemoryStatus`），禁止上移进 `internal/pkg/llm`。
 11. 第三方依赖许可证门禁：新增 Go 运行时依赖或 Web 生产依赖前必须通过 `scripts/check.sh license`；GPL/AGPL/LGPL/SSPL/非商业与未知许可证一律拒绝，例外只允许以「组件@版本 → 已核对 SPDX」登记在 `internal/tooling/lint/licensecheck`，并同步更新 `THIRD_PARTY_LICENSES.md`。
 12. 构建与脚本边界：Makefile 只负责项目文件构建（编译、生成码、构建依赖管理）；所有检查（gofmt / build / vet / test / lint / arch / license / docs / config）统一收敛在 `scripts/check.sh`，安装、服务启停、测试报告、发布等操作统一封装在 `scripts/`；`scripts/` 可调用 `make`，`Makefile` 不得调用操作编排类脚本（安装 / 服务 / 发布 / 镜像 / CI / 部署），只允许直接调用构建输入维护脚本（`scripts/dependences-update.sh`）与纯校验工具（`scripts/validate-semver.sh`）；CI 编排统一在 `scripts/ci.sh`，Makefile 不提供 `ci` 目标；镜像 Dockerfile 统一放在 `deploys/containers/`，由 `scripts/image.sh` 驱动（normal / slim / web）；后端仅在 `normal.Dockerfile` 内交叉编译 zki（只允许调用 `make version-env` 与 `make build-release`，版本元数据不得在 Dockerfile 内重复实现），`slim.Dockerfile` 从已构建的 normal 镜像提取 zki、不再编译，`web.Dockerfile` 编译 `web/dist` 与 `docs/.vitepress/dist`；任何 Dockerfile 不得直接调用 `make build`。
-13. 提交前检查：Go 侧 `scripts/check.sh fmt`、`build`、`vet`、`test`、`lint`、`arch` 全部通过；前端 `scripts/web.sh lint`、`lint:style`、`type-check` 全部通过；涉及配置结构体或部署样例变更时另跑 `scripts/check.sh config`，涉及注释 / 文档变更时另跑 `scripts/check.sh docs`。许可证门禁见第 11 条。
+13. 提交前检查：Go 侧 `scripts/check.sh fmt`、`build`、`vet`、`test`、`bench`、`lint`、`arch` 全部通过；前端 `scripts/web.sh lint`、`lint:style`、`type-check` 全部通过；涉及配置结构体或部署样例变更时另跑 `scripts/check.sh config`，涉及注释 / 文档变更时另跑 `scripts/check.sh docs`。许可证门禁见第 11 条。
 14. Go 类型与方法同文件：同一包内，命名类型（结构体 / 接口 / 基础类型）的全部方法必须与类型定义声明在同一个 `.go` 文件内，禁止把方法写到其他文件（含 `table_name.go` 这类集中登记文件），也不得按关注点把同一类型的方法拆到多个文件；确需按关注点组织时用同文件内的区块注释或拆出新类型。唯一例外是类型由代码生成（如 protobuf `*.pb.go`）时，其方法放在同包 `*_ext.go`。
 15. 枚举取值非空：枚举类型的值必须是所属枚举类中已登记的成员，禁止以零值（空串 / 0）承载「无值 / 未决 / 无子状态 / 无挂起」等语义——需要表达无值时必须在枚举类中新增显式成员（如 `none`），并同步双语文案、前端展示与派生归一函数。仅「未设置 = 继承上层默认」的覆盖型配置字段允许零值，且须在字段注释与归一函数中写明。该约束覆盖内存字段、函数返回值、派生快照、持久化列与 JSON 线载荷：线载荷中的枚举字段一律由构造方显式赋值，不用 `omitempty` 掩盖未赋值；持久化列的合法取值由 `not null` + 枚举缺省值在库侧保证，读写路径不得再写零值判空兜底（存在判空兜底即说明约束缺失，应补约束而不是补代码）。
 

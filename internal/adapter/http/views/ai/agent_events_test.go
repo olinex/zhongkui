@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/turns"
 )
 
@@ -21,10 +22,10 @@ func newAssistantTestContext(t *testing.T) (*gin.Context, *httptest.ResponseReco
 	return c, rec
 }
 
-func parseAssistantLines(t *testing.T, body string) []turns.Event {
+func parseAssistantLines(t *testing.T, body string) []contract.Event {
 	t.Helper()
 	blocks := strings.Split(strings.TrimSpace(body), "\n\n")
-	out := make([]turns.Event, 0, len(blocks))
+	out := make([]contract.Event, 0, len(blocks))
 	for _, block := range blocks {
 		block = strings.TrimSpace(block)
 		if block == "" || strings.HasPrefix(block, ":") {
@@ -40,7 +41,7 @@ func parseAssistantLines(t *testing.T, body string) []turns.Event {
 		if payload == "" {
 			continue
 		}
-		var event turns.Event
+		var event contract.Event
 		if err := json.Unmarshal([]byte(payload), &event); err != nil {
 			t.Fatalf("decode event: %v", err)
 		}
@@ -51,17 +52,17 @@ func parseAssistantLines(t *testing.T, body string) []turns.Event {
 
 func TestStreamAssistantEventsResumeReplay(t *testing.T) {
 	c, rec := newAssistantTestContext(t)
-	created := turns.Event{
-		V:         turns.Version,
+	created := contract.Event{
+		V:         contract.ProtocolVersion,
 		Seq:       3,
-		Type:      turns.EventTypeBlockCreated,
+		Type:      contract.EventTypeBlockCreated,
 		SessionID: 1,
 		RunID:     "run-1",
-		Payload:   turns.BlockCreatedPayload{BlockSeq: 1, Kind: turns.BlockKindContent},
+		Payload:   contract.BlockCreatedPayload{BlockSeq: 1, Kind: contract.BlockKindContent},
 	}
 	stream := &turns.Stream{
 		SessionID: 1,
-		Replay:    []*turns.Event{&created},
+		Replay:    []*contract.Event{&created},
 		Resume:    &turns.ResumeInfo{RunID: "run-1", FromSeq: 2},
 	}
 	streamAssistantEvents(c, stream)
@@ -74,14 +75,14 @@ func TestStreamAssistantEventsResumeReplay(t *testing.T) {
 	if len(events) != 2 {
 		t.Fatalf("事件数 = %d, body = %q", len(events), body)
 	}
-	if events[0].Type != turns.EventTypeResumeBegin {
+	if events[0].Type != contract.EventTypeResumeBegin {
 		t.Fatalf("首个事件 = %s", events[0].Type)
 	}
 	begin, ok := events[0].Payload.(map[string]any)
 	if !ok || begin["runID"] != "run-1" || begin["fromSeq"] != float64(2) {
 		t.Fatalf("resume.begin = %+v", events[0].Payload)
 	}
-	if events[1].Type != turns.EventTypeBlockCreated || events[1].Seq != 3 {
+	if events[1].Type != contract.EventTypeBlockCreated || events[1].Seq != 3 {
 		t.Fatalf("重放事件 = %+v", events[1])
 	}
 	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "text/event-stream") {
@@ -93,13 +94,13 @@ func TestStreamAssistantEventsResumeReset(t *testing.T) {
 	c, rec := newAssistantTestContext(t)
 	stream := &turns.Stream{
 		SessionID: 1,
-		Events:    make(chan *turns.Event),
+		Events:    make(chan *contract.Event),
 		Resume:    &turns.ResumeInfo{RunID: "run-1", FromSeq: 9, Reset: "gap"},
 	}
 	streamAssistantEvents(c, stream)
 
 	events := parseAssistantLines(t, rec.Body.String())
-	if len(events) != 1 || events[0].Type != turns.EventTypeResumeReset {
+	if len(events) != 1 || events[0].Type != contract.EventTypeResumeReset {
 		t.Fatalf("事件 = %+v", events)
 	}
 	payload, ok := events[0].Payload.(map[string]any)
@@ -110,31 +111,31 @@ func TestStreamAssistantEventsResumeReset(t *testing.T) {
 
 func TestStreamAssistantEventsSnapshotOmitsID(t *testing.T) {
 	c, rec := newAssistantTestContext(t)
-	begin := turns.Event{
-		V:         turns.Version,
+	begin := contract.Event{
+		V:         contract.ProtocolVersion,
 		Seq:       1,
-		Type:      turns.EventTypeSnapshotBegin,
+		Type:      contract.EventTypeSnapshotBegin,
 		SessionID: 1,
-		Payload:   turns.SnapshotBeginPayload{Mode: "history"},
+		Payload:   contract.SnapshotBeginPayload{Mode: "history"},
 	}
-	message := turns.Event{
-		V:         turns.Version,
+	message := contract.Event{
+		V:         contract.ProtocolVersion,
 		Seq:       2,
-		Type:      turns.EventTypeSnapshotMessage,
+		Type:      contract.EventTypeSnapshotMessage,
 		SessionID: 1,
-		Payload:   turns.SnapshotMessagePayload{Message: turns.MessageSnapshot{ID: 7, Role: "user"}},
+		Payload:   contract.SnapshotMessagePayload{Message: contract.MessageSnapshot{ID: 7, Role: "user"}},
 	}
-	live := turns.Event{
-		V:         turns.Version,
+	live := contract.Event{
+		V:         contract.ProtocolVersion,
 		Seq:       1,
-		Type:      turns.EventTypeBlockCreated,
+		Type:      contract.EventTypeBlockCreated,
 		SessionID: 1,
 		RunID:     "run-live",
-		Payload:   turns.BlockCreatedPayload{BlockSeq: 1, Kind: turns.BlockKindContent},
+		Payload:   contract.BlockCreatedPayload{BlockSeq: 1, Kind: contract.BlockKindContent},
 	}
 	streamAssistantEvents(c, &turns.Stream{
 		SessionID: 1,
-		Replay: []*turns.Event{
+		Replay: []*contract.Event{
 			&begin,
 			&message,
 			&live,
@@ -154,16 +155,16 @@ func TestStreamAssistantEventsSnapshotOmitsID(t *testing.T) {
 
 func TestStreamAssistantEventsTurnCompleted(t *testing.T) {
 	c, rec := newAssistantTestContext(t)
-	done := turns.Event{
-		V:         turns.Version,
+	done := contract.Event{
+		V:         contract.ProtocolVersion,
 		Seq:       1,
-		Type:      turns.EventTypeTurnCompleted,
+		Type:      contract.EventTypeTurnCompleted,
 		SessionID: 1,
-		Payload:   turns.TurnCompletedPayload{Phase: "done"},
+		Payload:   contract.TurnCompletedPayload{Phase: "done"},
 	}
 	streamAssistantEvents(c, &turns.Stream{
 		SessionID: 1,
-		Replay:    []*turns.Event{&done},
+		Replay:    []*contract.Event{&done},
 	})
 	if !strings.Contains(rec.Body.String(), `"turn.completed"`) {
 		t.Fatalf("流缺少 turn.completed: %q", rec.Body.String())

@@ -132,9 +132,21 @@ func createTagEventRule(t *testing.T, db *database.DB, r *gin.Engine, name strin
 	return rule.ID
 }
 
-// tagEventRuleCondition 构造一条合法条件请求体（名称固定 cond-1，窗口/阈值/启用状态固定）。
+// tagEventRuleCondModel 条件必填的目标模型键：取静态注册的 h1 模型（属于枚举类 tagRuleModel）。
+// tagEventRuleCondDimension 条件必填的标签维度；tagEventRuleCondItem 维度内的具体取值。
+const (
+	tagEventRuleCondModel     = models.TaggableModelKeyHttpTransport
+	tagEventRuleCondDimension = models.DimensionFPTcpClientSig
+	tagEventRuleCondItem      = "i1"
+)
+
+// tagEventRuleCondition 构造一条合法条件请求体（model/dimension 必填，名称固定 cond-1，
+// 窗口/阈值/启用状态固定）。
 func tagEventRuleCondition(expr string) map[string]any {
 	return map[string]any{
+		"model":      tagEventRuleCondModel,
+		"dimension":  tagEventRuleCondDimension,
+		"item":       tagEventRuleCondItem,
 		"name":       "cond-1",
 		"window":     tagEventRuleWindow,
 		"threshold":  3,
@@ -191,6 +203,8 @@ func TestTagEventRuleCreateAndDetail(t *testing.T) {
 			w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/create", map[string]any{
 				"name": "bad-cond-name",
 				"conditions": []map[string]any{{
+					"model":      tagEventRuleCondModel,
+					"dimension":  tagEventRuleCondDimension,
 					"name":       "",
 					"window":     tagEventRuleWindow,
 					"threshold":  1,
@@ -219,6 +233,8 @@ func TestTagEventRuleConditionBoundsRejected(t *testing.T) {
 			w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/create", map[string]any{
 				"name": "bad-window",
 				"conditions": []map[string]any{{
+					"model":      tagEventRuleCondModel,
+					"dimension":  tagEventRuleCondDimension,
 					"name":       "cond-1",
 					"window":     (8 * 24 * time.Hour).Nanoseconds(),
 					"threshold":  1,
@@ -233,6 +249,8 @@ func TestTagEventRuleConditionBoundsRejected(t *testing.T) {
 			w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/create", map[string]any{
 				"name": "bad-threshold",
 				"conditions": []map[string]any{{
+					"model":      tagEventRuleCondModel,
+					"dimension":  tagEventRuleCondDimension,
 					"name":       "cond-1",
 					"window":     tagEventRuleWindow,
 					"threshold":  1000001,
@@ -261,6 +279,8 @@ func TestTagEventRuleCreateInvalidExpressionRejected(t *testing.T) {
 			w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/create", map[string]any{
 				"name": "bad-expr",
 				"conditions": []map[string]any{{
+					"model":      tagEventRuleCondModel,
+					"dimension":  tagEventRuleCondDimension,
 					"name":       "cond-1",
 					"window":     tagEventRuleWindow,
 					"threshold":  1,
@@ -356,6 +376,8 @@ func TestTagEventRuleUpdateAndVersion(t *testing.T) {
 		Convey("非法表达式更新被拒绝且不产生版本", func() {
 			w := doTagEventRuleRequest(r, http.MethodPost, tagEventRuleIDPath("/update", ruleID), map[string]any{
 				"conditions": []map[string]any{{
+					"model":      tagEventRuleCondModel,
+					"dimension":  tagEventRuleCondDimension,
 					"name":       "cond-bad",
 					"window":     tagEventRuleWindow,
 					"threshold":  1,
@@ -745,18 +767,18 @@ func TestTagEventRuleDryRun(t *testing.T) {
 		rawDB := createTagEventRuleRawDB(t)
 		r := setupTagEventRuleTestRouter(db, rawDB)
 
-		// 在 raw 库种入 tag_summings 检测数据：m1/d1/i1 在检测窗口（now-10min 内）累计命中 5 次，
-		// 达到阈值 3 触发事件。testdb.Raw 每次调用都会 TRUNCATE，故需在每个叶子外层体重新种入。
-		// 两行的 ids 含重叠的 v2，用于验证 dry-run 响应的命中 IDs 去重聚合。
+		// 在 raw 库种入 tag_summings 检测数据：同一 (model, dimension, item) 在检测窗口
+		// （now-10min 内）累计命中 5 次，达到阈值 3 触发事件。testdb.Raw 每次调用都会 TRUNCATE，
+		// 故需在每个叶子外层体重新种入。两行的 ids 含重叠的 v2，用于验证 dry-run 响应的命中 IDs 去重聚合。
 		v1 := serializer.MustHexUUIDv4FromString("11111111-2222-3333-4444-555555555555")
 		v2 := serializer.MustHexUUIDv4FromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
 		v3 := serializer.MustHexUUIDv4FromString("bbbbbbbb-cccc-dddd-eeee-ffffffffffff")
-		seedSumming := func(minute time.Time, model, dimension, item string, cnt uint, ids []serializer.HexUUID) {
+		seedSumming := func(minute time.Time, model models.TaggableModelKey, dimension models.Dimension, item string, cnt uint, ids []serializer.HexUUID) {
 			sum := &tag.TagSumming{
 				Tenant:    middlewares.DefaultTenant,
 				Minute:    minute,
-				Model:     models.TaggableModelKey(model),
-				Dimension: models.Dimension(dimension),
+				Model:     model,
+				Dimension: dimension,
 				Item:      item,
 				Cnt:       cnt,
 				IDs:       ids,
@@ -764,8 +786,8 @@ func TestTagEventRuleDryRun(t *testing.T) {
 			sum.Tags = []string{tagEventRuleValidExpr}
 			So(rawDB.Create(sum).Error, ShouldBeNil)
 		}
-		seedSumming(tagEventRuleDryRunNow.Add(-5*time.Minute), "m1", "d1", "i1", 3, serializer.HexUUIDs{v1, v2})
-		seedSumming(tagEventRuleDryRunNow.Add(-2*time.Minute), "m1", "d1", "i1", 2, serializer.HexUUIDs{v2, v3})
+		seedSumming(tagEventRuleDryRunNow.Add(-5*time.Minute), tagEventRuleCondModel, tagEventRuleCondDimension, tagEventRuleCondItem, 3, serializer.HexUUIDs{v1, v2})
+		seedSumming(tagEventRuleDryRunNow.Add(-2*time.Minute), tagEventRuleCondModel, tagEventRuleCondDimension, tagEventRuleCondItem, 2, serializer.HexUUIDs{v2, v3})
 
 		// dryRun 构造一次 dry-run 请求，overrides 可覆盖默认字段
 		dryRun := func(conds []map[string]any, overrides map[string]any) *httptest.ResponseRecorder {
@@ -784,7 +806,7 @@ func TestTagEventRuleDryRun(t *testing.T) {
 
 		Convey("窗口内累计命中阈值触发事件且 hits 含分组详情", func() {
 			w := dryRun([]map[string]any{{
-				"model": "m1", "dimension": "d1", "item": "i1",
+				"model": tagEventRuleCondModel, "dimension": tagEventRuleCondDimension, "item": tagEventRuleCondItem,
 				"name": "cond-1", "window": tagEventRuleWindow, "threshold": 3,
 				"expression": tagEventRuleValidExpr, "enabled": true,
 			}}, nil)
@@ -799,7 +821,7 @@ func TestTagEventRuleDryRun(t *testing.T) {
 			So(resp.Data.Events[0].Hits, ShouldHaveLength, 1)
 			hit := resp.Data.Events[0].Hits[0]
 			So(hit.ConditionName, ShouldEqual, "cond-1")
-			So(hit.Model, ShouldEqual, "m1")
+			So(hit.Model, ShouldEqual, tagEventRuleCondModel)
 			So(hit.Count, ShouldEqual, uint64(5))
 			So(hit.Count > uint64(hit.Threshold), ShouldBeTrue)
 			// 命中 IDs 去重聚合：{v1,v2} + {v2,v3} -> {v1,v2,v3}，ClickHouse 不保证数组顺序，按集合断言
@@ -815,12 +837,12 @@ func TestTagEventRuleDryRun(t *testing.T) {
 		Convey("matchAll=false 时任一条件命中即触发", func() {
 			w := dryRun([]map[string]any{
 				{
-					"model": "m1", "dimension": "d1", "item": "i1",
+					"model": tagEventRuleCondModel, "dimension": tagEventRuleCondDimension, "item": tagEventRuleCondItem,
 					"name": "cond-1", "window": tagEventRuleWindow, "threshold": 3,
 					"expression": tagEventRuleValidExpr, "enabled": true,
 				},
 				{
-					"model": "m3", "dimension": "d3", "item": "i3",
+					"model": models.TaggableModelKeyHttp2Transport, "dimension": models.DimensionFPTcpServerSig, "item": "i3",
 					"name": "cond-2", "window": tagEventRuleWindow, "threshold": 5,
 					"expression": tagEventRuleValidExpr, "enabled": true,
 				},
@@ -838,7 +860,7 @@ func TestTagEventRuleDryRun(t *testing.T) {
 
 		Convey("阈值高于累计命中数时不触发", func() {
 			w := dryRun([]map[string]any{{
-				"model": "m3", "dimension": "d3", "item": "i3",
+				"model": models.TaggableModelKeyHttp2Transport, "dimension": models.DimensionFPTcpServerSig, "item": "i3",
 				"name": "cond-3", "window": tagEventRuleWindow, "threshold": 5,
 				"expression": tagEventRuleValidExpr, "enabled": true,
 			}}, nil)
@@ -852,8 +874,8 @@ func TestTagEventRuleDryRun(t *testing.T) {
 
 		Convey("model 与预置数据不匹配时不触发", func() {
 			w := dryRun([]map[string]any{{
-				"model": "m9",
-				"name":  "cond-9", "window": tagEventRuleWindow, "threshold": 1,
+				"model": models.TaggableModelKeyHttp2Transport, "dimension": tagEventRuleCondDimension, "item": tagEventRuleCondItem,
+				"name": "cond-9", "window": tagEventRuleWindow, "threshold": 1,
 				"expression": tagEventRuleValidExpr, "enabled": true,
 			}}, nil)
 			So(w.Code, ShouldEqual, http.StatusOK)
@@ -866,6 +888,7 @@ func TestTagEventRuleDryRun(t *testing.T) {
 
 		Convey("携带非法表达式返回 400 与业务错误码", func() {
 			w := dryRun([]map[string]any{{
+				"model": tagEventRuleCondModel, "dimension": tagEventRuleCondDimension,
 				"name": "cond-bad", "window": tagEventRuleWindow, "threshold": 1,
 				"expression": tagEventRuleInvalidExpr, "enabled": true,
 			}}, nil)
@@ -882,7 +905,7 @@ func TestTagEventRuleDryRun(t *testing.T) {
 
 		Convey("规则停用时直接返回空事件列表", func() {
 			w := dryRun([]map[string]any{{
-				"model": "m1", "dimension": "d1", "item": "i1",
+				"model": tagEventRuleCondModel, "dimension": tagEventRuleCondDimension, "item": tagEventRuleCondItem,
 				"name": "cond-1", "window": tagEventRuleWindow, "threshold": 3,
 				"expression": tagEventRuleValidExpr, "enabled": true,
 			}}, map[string]any{"enabled": false})
@@ -1054,10 +1077,10 @@ func insertTagEventRecordRow(db *database.DB, ruleID uint, tenant string, status
 }
 
 // tagEventRecordStatus 查询标签事件当前状态。
-func tagEventRecordStatus(db *database.DB, id uint) string {
+func tagEventRecordStatus(db *database.DB, id uint) models.AlertStatus {
 	var status string
 	So(db.Model(&tag.TagEventRecord{}).Where("id = ?", id).Pluck("status", &status).Error, ShouldBeNil)
-	return status
+	return models.AlertStatus(status)
 }
 
 // TestTagEventRecordBatchClose 验证标签事件批量关闭：批量关闭、幂等跳过与租户隔离。

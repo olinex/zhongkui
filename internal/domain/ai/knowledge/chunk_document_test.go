@@ -15,7 +15,6 @@ import (
 	"github.com/cloudwego/eino/schema"
 	"gorm.io/gorm"
 
-	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/llmaccess"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/ai"
@@ -23,6 +22,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/docconv"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 	"zhongkuisec.com/zhongkui/internal/tooling/aitest"
 	"zhongkuisec.com/zhongkui/internal/tooling/testdb"
@@ -202,7 +202,7 @@ func TestChunkDocument_ModeSwitch(t *testing.T) {
 		t.Fatalf("structural 分块正文不应含标题行:\n%s", structuralText)
 	}
 
-	recursive, err := newChunkTestIndex(t, map[string]string{"chunking.mode": config.ChunkModeRecursive}, nil).
+	recursive, err := newChunkTestIndex(t, map[string]string{"chunking.mode": string(llm.ChunkModeRecursive)}, nil).
 		chunkDocument(ctx, doc)
 	if err != nil {
 		t.Fatalf("chunkDocument(recursive) error = %v", err)
@@ -228,7 +228,7 @@ func TestChunkDocument_SemanticFallsBackWithoutChat(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			index := newChunkTestIndex(t, map[string]string{"chunking.mode": config.ChunkModeSemantic}, tc.chats)
+			index := newChunkTestIndex(t, map[string]string{"chunking.mode": string(llm.ChunkModeSemantic)}, tc.chats)
 			chunks, err := index.chunkDocument(context.Background(), newChunkTestDocument(docconv.FormatMarkdown, headingDocSample))
 			if err != nil {
 				t.Fatalf("chunkDocument(semantic) error = %v", err)
@@ -284,7 +284,7 @@ func TestIndexDocument_CleanChunksRawHashAndModeSwitch(t *testing.T) {
 	}
 
 	// 阶段二：切换到 recursive 模式重建索引，headingPath 口径的页标题行改由正文保留
-	recursive, err := NewKnowledge(db, embedder, nil, aitest.Params(t, map[string]string{"chunking.mode": config.ChunkModeRecursive}), nil)
+	recursive, err := NewKnowledge(db, embedder, nil, aitest.Params(t, map[string]string{"chunking.mode": string(llm.ChunkModeRecursive)}), nil)
 	if err != nil {
 		t.Fatalf("NewKnowledge(recursive) error = %v", err)
 	}
@@ -297,7 +297,7 @@ func TestIndexDocument_CleanChunksRawHashAndModeSwitch(t *testing.T) {
 	}
 
 	// 阶段三：语义模式没有可用对话模型时回落 recursive，索引仍成功并产出分块
-	semantic, err := NewKnowledge(db, embedder, nil, aitest.Params(t, map[string]string{"chunking.mode": config.ChunkModeSemantic}), nil)
+	semantic, err := NewKnowledge(db, embedder, nil, aitest.Params(t, map[string]string{"chunking.mode": string(llm.ChunkModeSemantic)}), nil)
 	if err != nil {
 		t.Fatalf("NewKnowledge(semantic) error = %v", err)
 	}

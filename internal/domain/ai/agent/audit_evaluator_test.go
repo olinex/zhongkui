@@ -86,7 +86,7 @@ func TestLevels_ClassifiesByCallID(t *testing.T) {
 		"{\"callID\": \"c3\", \"level\": \"auto\"}]}\n```"}
 	e := newTestAuditor(t, slotResolver(map[models.Slot]model.BaseChatModel{models.SlotFlash: chat}), nil)
 
-	got := e.Levels(context.Background(), models.SlotStandard, testCalls("c3", "c1", "c2"))
+	got := e.Levels(context.Background(), testCalls("c3", "c1", "c2"))
 	assertLevels(t, got, []contract.AuditLevel{contract.AuditLevelAuto, contract.AuditLevelNone, contract.AuditLevelMust})
 
 	if len(chat.gotInputs) != 1 {
@@ -110,7 +110,7 @@ func TestLevels_ClassifiesByCallID(t *testing.T) {
 func TestLevels_EmptyCallsReturnsEmpty(t *testing.T) {
 	chat := &stubChat{reply: `{"levels":[]}`}
 	e := newTestAuditor(t, slotResolver(map[models.Slot]model.BaseChatModel{models.SlotFlash: chat}), nil)
-	got := e.Levels(context.Background(), models.SlotStandard, nil)
+	got := e.Levels(context.Background(), nil)
 	if len(got) != 0 {
 		t.Errorf("audit levels = %v, want empty", got)
 	}
@@ -123,7 +123,7 @@ func TestLevels_EmptyCallsReturnsEmpty(t *testing.T) {
 func TestLevels_GenerateErrorFallsBackToMust(t *testing.T) {
 	chat := &stubChat{err: errors.New("model unavailable")}
 	e := newTestAuditor(t, slotResolver(map[models.Slot]model.BaseChatModel{models.SlotFlash: chat}), nil)
-	got := e.Levels(context.Background(), models.SlotStandard, testCalls("c1", "c2"))
+	got := e.Levels(context.Background(), testCalls("c1", "c2"))
 	assertLevels(t, got, []contract.AuditLevel{contract.AuditLevelMust, contract.AuditLevelMust})
 }
 
@@ -131,7 +131,7 @@ func TestLevels_GenerateErrorFallsBackToMust(t *testing.T) {
 func TestLevels_EmptyResponseFallsBackToMust(t *testing.T) {
 	chat := &stubChat{reply: "  "}
 	e := newTestAuditor(t, slotResolver(map[models.Slot]model.BaseChatModel{models.SlotFlash: chat}), nil)
-	got := e.Levels(context.Background(), models.SlotStandard, testCalls("c1"))
+	got := e.Levels(context.Background(), testCalls("c1"))
 	assertLevels(t, got, []contract.AuditLevel{contract.AuditLevelMust})
 }
 
@@ -142,7 +142,7 @@ func TestLevels_InvalidLevelFallsBackToMust(t *testing.T) {
 		`{"callID": "c2", "level": "bogus"}, ` +
 		`{"callID": "c3", "level": "suggest"}]}`}
 	e := newTestAuditor(t, slotResolver(map[models.Slot]model.BaseChatModel{models.SlotFlash: chat}), nil)
-	got := e.Levels(context.Background(), models.SlotStandard, testCalls("c1", "c2", "c3"))
+	got := e.Levels(context.Background(), testCalls("c1", "c2", "c3"))
 	assertLevels(t, got, []contract.AuditLevel{contract.AuditLevelNone, contract.AuditLevelMust, contract.AuditLevelSuggest})
 }
 
@@ -151,26 +151,28 @@ func TestLevels_InvalidLevelFallsBackToMust(t *testing.T) {
 func TestLevels_CountMismatchFallsBackMissingToMust(t *testing.T) {
 	chat := &stubChat{reply: `{"levels": [{"callID": "c1", "level": "none"}]}`}
 	e := newTestAuditor(t, slotResolver(map[models.Slot]model.BaseChatModel{models.SlotFlash: chat}), nil)
-	got := e.Levels(context.Background(), models.SlotStandard, testCalls("c1", "c2", "c3"))
+	got := e.Levels(context.Background(), testCalls("c1", "c2", "c3"))
 	assertLevels(t, got, []contract.AuditLevel{contract.AuditLevelNone, contract.AuditLevelMust, contract.AuditLevelMust})
 }
 
-// TestLevels_FallsBackToRunSlot 测试档位回退：flash 档位解析失败时回退本次运行档位，用该档位完成评估。
-func TestLevels_FallsBackToRunSlot(t *testing.T) {
+// TestLevels_FlashUnavailableReturnsUnavailable 测试分级模型不可用：flash 档位未绑定时不回落本次
+// 运行档位，全部调用返回 unavailable（由降级策略决定审批口径），且不发起任何模型调用。
+func TestLevels_FlashUnavailableReturnsUnavailable(t *testing.T) {
 	chat := &stubChat{reply: `{"levels": [{"callID": "c1", "level": "auto"}]}`}
 	e := newTestAuditor(t, slotResolver(map[models.Slot]model.BaseChatModel{models.SlotStandard: chat}), nil)
-	got := e.Levels(context.Background(), models.SlotStandard, testCalls("c1"))
-	assertLevels(t, got, []contract.AuditLevel{contract.AuditLevelAuto})
-	if len(chat.gotInputs) != 1 {
-		t.Fatalf("fallback chat calls = %d, want 1", len(chat.gotInputs))
+	got := e.Levels(context.Background(), testCalls("c1"))
+	assertLevels(t, got, []contract.AuditLevel{contract.AuditLevelUnavailable})
+	if len(chat.gotInputs) != 0 {
+		t.Fatalf("grading chat calls = %d, want 0 (the run slot must not be used for grading)", len(chat.gotInputs))
 	}
 }
 
-// TestLevels_NoChatResolverFallsBackToMust 测试无可用对话客户端（解析器为空）时全部回落 must。
-func TestLevels_NoChatResolverFallsBackToMust(t *testing.T) {
+// TestLevels_NoChatResolverReturnsUnavailable 测试无可用对话客户端（解析器为空）时全部返回
+// unavailable，不把未分级调用静默升级为 must。
+func TestLevels_NoChatResolverReturnsUnavailable(t *testing.T) {
 	e := newAuditor(auditorDeps{Params: aitest.Params(t, nil)})
-	got := e.Levels(context.Background(), models.SlotStandard, testCalls("c1", "c2"))
-	assertLevels(t, got, []contract.AuditLevel{contract.AuditLevelMust, contract.AuditLevelMust})
+	got := e.Levels(context.Background(), testCalls("c1", "c2"))
+	assertLevels(t, got, []contract.AuditLevel{contract.AuditLevelUnavailable, contract.AuditLevelUnavailable})
 }
 
 // TestBuildPrompt_IncludesToolDescription 测试评估上下文的工具用途说明注入：client 注册表与

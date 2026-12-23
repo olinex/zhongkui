@@ -38,13 +38,28 @@ func TestMergeExpandedResults(t *testing.T) {
 		}
 	})
 
-	t.Run("整篇超过长度上限时退回分块", func(t *testing.T) {
+	t.Run("整篇超过字节上限时退回分块", func(t *testing.T) {
 		results := []*retrieval.RetrievalResult{{DocumentID: "1", ChunkIndex: 0, Content: "chunk-0"}}
+		// 「一二三四五」共 15 字节（每字 3 字节），预算 14 字节不足以容纳整篇
 		fullTexts := map[uint]string{1: "一二三四五"}
 
-		got := mergeExpandedResults(results, fullTexts, 3)
+		got := mergeExpandedResults(results, fullTexts, 14)
 		if len(got) != 1 || got[0].Content != "chunk-0" || got[0].Complete {
 			t.Errorf("merged = %+v, want the original chunk kept when over the limit", got)
+		}
+	})
+
+	t.Run("多字节正文按字节而非字符计数", func(t *testing.T) {
+		results := []*retrieval.RetrievalResult{{DocumentID: "1", ChunkIndex: 0, Content: "chunk-0"}}
+		// 三个汉字只有 3 个字符但占 9 字节：按字符数会误判为可展开，按字节必须退回分块
+		fullTexts := map[uint]string{1: "一二三"}
+
+		got := mergeExpandedResults(results, fullTexts, 5)
+		if len(got) != 1 || got[0].Content != "chunk-0" || got[0].Complete {
+			t.Errorf("merged = %+v, want the chunk kept (9 bytes do not fit a 5 byte budget)", got)
+		}
+		if expanded := mergeExpandedResults(results, fullTexts, 9); len(expanded) != 1 || !expanded[0].Complete {
+			t.Errorf("merged = %+v, want the document expanded when the byte budget is exactly enough", expanded)
 		}
 	})
 
@@ -55,8 +70,8 @@ func TestMergeExpandedResults(t *testing.T) {
 		}
 		fullTexts := map[uint]string{1: "一二三", 2: "四五六"}
 
-		// 预算 5：首篇（3）可展开，累计后余 2 不足以展开次篇（3），次篇降级为原分块
-		got := mergeExpandedResults(results, fullTexts, 5)
+		// 预算 12 字节：首篇（9 字节）可展开，累计后余 3 字节不足以展开次篇（9 字节），次篇降级为原分块
+		got := mergeExpandedResults(results, fullTexts, 12)
 		if len(got) != 2 {
 			t.Fatalf("merged length = %d, want 2", len(got))
 		}

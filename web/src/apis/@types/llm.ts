@@ -279,7 +279,8 @@ export interface McpServerSyncOut {
 
 // ---- 工具注册表（/admin/llm/tool）----
 // LlmToolItem 工具列表项；source 取值由后端枚举类 llmToolSource 下发（builtin / mcp），
-// mcp 来源工具附所属服务器名与远端工具名
+// mcp 来源工具附所属服务器名与远端工具名；blacklistedTenants 为该工具当前被拉黑的租户名清单
+// （非库内列，由后端按 tool_id 批量补齐）
 export interface LlmToolItem {
   id: number;
   createdAt: string;
@@ -289,6 +290,7 @@ export interface LlmToolItem {
   mcpServerName: string;
   remoteName: string;
   enabled: boolean;
+  blacklistedTenants: string[];
   description: string;
 }
 
@@ -314,4 +316,10 @@ export interface LlmToolSearchIn extends SearchIn {
 export interface LlmToolSetEnabledIn {
   ids: FlexIDs;
   enabled: boolean;
+}
+
+// LlmToolBlacklistSetIn 设置工具租户黑名单入参；tenantNames 为整体替换的租户名清单，
+// 空数组表示清空该工具的黑名单
+export interface LlmToolBlacklistSetIn {
+  tenantNames: string[];
 }

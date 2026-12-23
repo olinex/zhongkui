@@ -166,8 +166,8 @@ func TestResolveTagEventRelatedModel(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s：解析失败：%v", name, err)
 		}
-		if got != "" {
-			t.Fatalf("%s：相关主体模型应回退为空串，实际 %q", name, got)
+		if got != models.IdentificationRelatedModelKeyNone {
+			t.Fatalf("%s：相关主体模型应回退为 none，实际 %q", name, got)
 		}
 	}
 }

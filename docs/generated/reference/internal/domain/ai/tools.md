@@ -4,12 +4,25 @@
 
 ## Index
 
+- [Constants](<#constants>)
+- [Variables](<#variables>)
 - [func Build\(ctx context.Context, name string, deps Deps\) \(tool.BaseTool, error\)](<#Build>)
+- [func IsClientTool\(name string\) bool](<#IsClientTool>)
+- [func IsQuestionnaireTool\(name string\) bool](<#IsQuestionnaireTool>)
 - [func Names\(\) \[\]string](<#Names>)
-- [func Register\(name string, builder Builder\)](<#Register>)
+- [func Register\(spec Spec\)](<#Register>)
+- [func RunTenant\(ctx context.Context\) string](<#RunTenant>)
+- [func ToolInfo\(ctx context.Context, spec Spec, deps Deps\) \(\*schema.ToolInfo, error\)](<#ToolInfo>)
+- [func ValidateRequired\(info \*schema.ToolInfo, arguments string\) error](<#ValidateRequired>)
+- [func WithAutomation\(ctx context.Context, automation \*Automation\) context.Context](<#WithAutomation>)
 - [func WithKnowledgeRuntime\(ctx context.Context, rt KnowledgeRuntime\) context.Context](<#WithKnowledgeRuntime>)
 - [func WithMemoryRuntime\(ctx context.Context, rt MemoryRuntime\) context.Context](<#WithMemoryRuntime>)
+- [func WithRunTenant\(ctx context.Context, tenant string\) context.Context](<#WithRunTenant>)
+- [type Automation](<#Automation>)
+  - [func AutomationFrom\(ctx context.Context\) \(\*Automation, bool\)](<#AutomationFrom>)
 - [type Builder](<#Builder>)
+- [type Decision](<#Decision>)
+- [type DecisionLookup](<#DecisionLookup>)
 - [type Deps](<#Deps>)
 - [type KnowledgeHit](<#KnowledgeHit>)
 - [type KnowledgeRuntime](<#KnowledgeRuntime>)
@@ -17,43 +30,134 @@
 - [type MemoryRuntime](<#MemoryRuntime>)
 - [type MemoryWriteInput](<#MemoryWriteInput>)
 - [type MemoryWriter](<#MemoryWriter>)
+- [type Ref](<#Ref>)
+  - [func RefFromSpec\(spec Spec\) Ref](<#RefFromSpec>)
+- [type Spec](<#Spec>)
+  - [func LookupSpec\(name string\) \(Spec, bool\)](<#LookupSpec>)
+  - [func SpecsBySource\(source models.ToolSource\) \[\]Spec](<#SpecsBySource>)
+- [type TenantBlacklist](<#TenantBlacklist>)
+  - [func \(b TenantBlacklist\) Allows\(toolName, tenant string\) bool](<#TenantBlacklist.Allows>)
 
+
+## Constants
+
+<a name="AskUserUnattendedNotice"></a>
+
+```go
+const (
+    // AskUserUnattendedNotice 是无人值守时 ask_user 的降级提示：明确告知模型无人作答并给出继续策略。
+    AskUserUnattendedNotice = "当前处于后台无人值守运行模式，没有用户可作答，无法收集任何答案。" +
+        "请不要再次调用 ask_user，直接依据技能指引与本次计划参数继续执行；不得编造任何信息，" +
+        "对确实缺失的信息按降级方案处理，并在结果中明确标注缺失项与所采用的降级方案。"
+    // ApiInvokeUnavailableNotice 是无人值守且服务端调用器未配置时 api_invoke 的回灌文本。
+    ApiInvokeUnavailableNotice = "api_invoke is unavailable in unattended mode: " +
+        "no server-side invoker is configured; continue without this call and note the missing data"
+    // ApiInvokeFailedPrefix 是无人值守时 api_invoke 执行失败的回灌文本前缀。
+    ApiInvokeFailedPrefix = "api_invoke failed: "
+    // DeclinedToolCallText 是用户拒绝执行一次挂起调用时回灌给模型的固定英文文案。
+    DeclinedToolCallText = "the user declined to execute this call; do not retry it without a clear reason"
+    // NoToolResultText 是客户端未回传结果时回灌给模型的固定英文文案。
+    NoToolResultText = "no result was provided for this call"
+)
+```
+
+## Variables
+
+<a name="Specs"></a>Specs 是全部工具的登记表，声明顺序即前端展示顺序（内置在前、client 在后）。
+
+```go
+var Specs []Spec
+```
 
 <a name="Build"></a>
-## func [Build](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/registry.go#L62>)
+## func [Build](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/registry.go#L135>)
 
 ```go
 func Build(ctx context.Context, name string, deps Deps) (tool.BaseTool, error)
 ```
 
-Build 按名解析内置工具的实现并注入依赖，返回可被节点 4 消费的 eino tool.BaseTool。键未 注册实现即视为编程缺陷（元信息注册表与实现注册表漂移），返回英文错误；是否告警还是中止 由调用方决定，本包只负责快速暴露缺陷。
+Build 按名解析工具的执行器并注入依赖，返回可被 ADK 消费的 eino tool.BaseTool。键未注册即视为 编程缺陷（元信息与实现漂移），返回英文错误；是否告警还是中止由调用方决定。
+
+<a name="IsClientTool"></a>
+## func [IsClientTool](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/registry.go#L165>)
+
+```go
+func IsClientTool(name string) bool
+```
+
+IsClientTool 判断工具名是否为已登记的 client 工具：是则本次调用须挂起等待前端审批与执行 （本地不派发），否则按本地工具执行。
+
+<a name="IsQuestionnaireTool"></a>
+## func [IsQuestionnaireTool](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/registry.go#L172>)
+
+```go
+func IsQuestionnaireTool(name string) bool
+```
+
+IsQuestionnaireTool 判断工具名是否为问卷类 client 工具（当前仅 ask\_user）：此类调用只向用户 提问、无副作用，供上层据此将其豁免人工审核。
 
 <a name="Names"></a>
-## func [Names](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/registry.go#L75>)
+## func [Names](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/registry.go#L177>)
 
 ```go
 func Names() []string
 ```
 
-Names 返回已注册实现的内置工具名（字典序），供守卫测试与诊断使用。
+Names 返回已登记的工具名（字典序），供守卫测试与诊断使用。
 
 <a name="Register"></a>
-## func [Register](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/registry.go#L46>)
+## func [Register](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/registry.go#L96>)
 
 ```go
-func Register(name string, builder Builder)
+func Register(spec Spec)
 ```
 
-Register 登记一个内置工具的实现，应由实现所在的 init 期调用。名称空、构造器为 nil 或 同名重复登记均视为编程缺陷，直接 panic（fail fast），避免非法注册表在生产中以残缺形态 运行。
+Register 登记一个工具，应由声明所在的 init 期调用。名称空、来源非枚举成员、分组空、构造器为 nil 或同名重复登记均视为编程缺陷，直接 panic（fail fast），避免非法注册表在生产中以残缺形态运行。
+
+<a name="RunTenant"></a>
+## func [RunTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/tenant.go#L20>)
+
+```go
+func RunTenant(ctx context.Context) string
+```
+
+RunTenant 从 ctx 取回本次运行所属租户；未注入时返回空串。
+
+<a name="ToolInfo"></a>
+## func [ToolInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/registry.go#L148>)
+
+```go
+func ToolInfo(ctx context.Context, spec Spec, deps Deps) (*schema.ToolInfo, error)
+```
+
+ToolInfo 返回工具的参数 schema：client 工具直接取登记项；builtin 工具缺省时解析执行器的 Info。
+
+<a name="ValidateRequired"></a>
+## func [ValidateRequired](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/required.go#L17>)
+
+```go
+func ValidateRequired(info *schema.ToolInfo, arguments string) error
+```
+
+ValidateRequired 按工具 schema 的顶层 required 列表校验一次调用的入参：入参不是 JSON 对象， 或任一必填键缺失 / 为空值（null、空串、空数组、空对象）时返回结构化英文错误；无必填项或工具 无 schema 时直接通过。schema 自身非法属编程缺陷，同样以错误返回（不静默放行）。
+
+<a name="WithAutomation"></a>
+## func [WithAutomation](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/automation.go#L25>)
+
+```go
+func WithAutomation(ctx context.Context, automation *Automation) context.Context
+```
+
+WithAutomation 把无人值守上下文写入 ctx；automation 为 nil 时原样返回 ctx。
 
 <a name="WithKnowledgeRuntime"></a>
-## func [WithKnowledgeRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L70>)
+## func [WithKnowledgeRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L78>)
 
 ```go
 func WithKnowledgeRuntime(ctx context.Context, rt KnowledgeRuntime) context.Context
 ```
 
-WithKnowledgeRuntime 把知识检索运行期检索器与截断长度写入 ctx，供 knowledge\_search 在工具 循环中取回。
+WithKnowledgeRuntime 把知识检索运行期检索器、截断长度与结果字节预算写入 ctx，供 knowledge\_search 在工具循环中取回。
 
 <a name="WithMemoryRuntime"></a>
 ## func [WithMemoryRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/memory.go#L65>)
@@ -64,19 +168,77 @@ func WithMemoryRuntime(ctx context.Context, rt MemoryRuntime) context.Context
 
 WithMemoryRuntime 把记忆运行期写入器与归属信息写入 ctx，供 memory\_write 在工具循环中取回。
 
-<a name="Builder"></a>
-## type [Builder](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/registry.go#L38>)
+<a name="WithRunTenant"></a>
+## func [WithRunTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/tenant.go#L12>)
 
-Builder 是内置工具的构造器：按名取其实现，注入依赖后返回可被节点 4 消费的 eino tool.BaseTool（其 Info 提供含 JSON schema 的 \*schema.ToolInfo）。
+```go
+func WithRunTenant(ctx context.Context, tenant string) context.Context
+```
+
+WithRunTenant 把本次运行所属租户写入 ctx；tenant 为空时等价于未注入。
+
+<a name="Automation"></a>
+## type [Automation](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/automation.go#L15-L19>)
+
+Automation 是无人值守运行上下文：只在周期报告等后台运行中注入，使工具层不依赖前端交互。
+
+它携带回调函数，不可 gob 序列化，因此不得放入 agent.Request、turns.ChatItem 或任何会写入 checkpoint 的结构；它只通过 context 在单次运行内传递。
+
+```go
+type Automation struct {
+    // InvokeAPI 执行一次已校验的 api_invoke 调用（method / path / params 均为后端解析后的规范值）。
+    // 为空表示服务端调用器未配置，api_invoke 将回灌「不可用」提示。
+    InvokeAPI func(ctx context.Context, method, path string, params json.RawMessage) (string, error)
+}
+```
+
+<a name="AutomationFrom"></a>
+### func [AutomationFrom](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/automation.go#L33>)
+
+```go
+func AutomationFrom(ctx context.Context) (*Automation, bool)
+```
+
+AutomationFrom 读取当前 ctx 中的无人值守上下文。
+
+<a name="Builder"></a>
+## type [Builder](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/registry.go#L45>)
+
+Builder 是工具的构造器：注入依赖后返回可被 ADK 消费的 eino tool.BaseTool（其 Info 提供含 JSON schema 的 \*schema.ToolInfo）。
 
 ```go
 type Builder func(ctx context.Context, deps Deps) (tool.BaseTool, error)
 ```
 
-<a name="Deps"></a>
-## type [Deps](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/registry.go#L26-L34>)
+<a name="Decision"></a>
+## type [Decision](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/decision.go#L13-L20>)
 
-Deps 是构建内置工具时可注入的运行期依赖：数据库句柄、日志记录器与进程内 JS 运行时。 构造由调用方（运行时装配）持有并复用，实现不得修改其内容。
+Decision 是一次工具调用的审核结论（工具实现只消费这三项）。
+
+```go
+type Decision struct {
+    // AuditLevel 审核重要级
+    AuditLevel contract.AuditLevel
+    // ApprovalRequired 最终是否需人工审核
+    ApprovalRequired bool
+    // Round 所属工具轮次（从 1 起）
+    Round int
+}
+```
+
+<a name="DecisionLookup"></a>
+## type [DecisionLookup](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/decision.go#L23>)
+
+DecisionLookup 按 callID 取回本次运行的审核结论；ok=false 表示尚无结论（调用方可按最严档兜底）。
+
+```go
+type DecisionLookup func(ctx context.Context, callID string) (Decision, bool)
+```
+
+<a name="Deps"></a>
+## type [Deps](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/registry.go#L29-L41>)
+
+Deps 是构建工具时可注入的运行期依赖：数据库句柄、日志记录器、进程内 JS 运行时，以及 client 工具需要的平台能力快照与审核结论查询。构造由调用方（运行时装配）持有并复用，实现不得修改其内容。
 
 ```go
 type Deps struct {
@@ -87,11 +249,15 @@ type Deps struct {
     // JS 进程内 JS 运行时（provider 管理的单例）；仅依赖脚本的工具（如 mermaid_check）使用，
     // 其他工具忽略该字段。
     JS  *jsengine.Engine
+    // Capabilities 返回 api_invoke 可调用的平台能力快照（client 工具使用）。
+    Capabilities func() []capability.Capability
+    // DecisionLookup 按 callID 取回本次运行的审核结论（client 工具使用，由审核中间件提供）。
+    DecisionLookup DecisionLookup
 }
 ```
 
 <a name="KnowledgeHit"></a>
-## type [KnowledgeHit](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L33-L50>)
+## type [KnowledgeHit](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L36-L56>)
 
 KnowledgeHit 是知识检索工具的一次命中条目。
 
@@ -110,6 +276,9 @@ type KnowledgeHit struct {
     // Complete 内容是否为整篇文档展开结果（small-to-big）：为 true 时不再按 SnippetLimit 截断，
     // 由上层（internal/domain/ai）在检索结果上标记。
     Complete bool
+    // LowConfidence 本次检索结果是否整体低置信度（最高分低于相关度阈值）：由上层在检索结果上
+    // 标记，工具据此提示模型不要据此编造答案。
+    LowConfidence bool
     // Citation 本次运行内稳定的来源编号（1 起，由上层采集器去重后分配）；模型在正文中引用该条
     // 内容时据此标注 [citation]。0 表示未分配（如采集器缺失）。
     Citation int
@@ -117,7 +286,7 @@ type KnowledgeHit struct {
 ```
 
 <a name="KnowledgeRuntime"></a>
-## type [KnowledgeRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L61-L66>)
+## type [KnowledgeRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L67-L74>)
 
 KnowledgeRuntime 是 knowledge\_search 运行期所需的上下文快照。由 Agent 节点 4 在派发工具前经 WithKnowledgeRuntime 注入 ctx。
 
@@ -127,11 +296,13 @@ type KnowledgeRuntime struct {
     Searcher KnowledgeSearcher
     // SnippetLimit 单条命中的内容截断长度（rune 数），非正数表示不截断
     SnippetLimit int
+    // ResultBudgetBytes 序列化后结果的字节上限（与单条工具结果预算同源）；非正数表示不自检
+    ResultBudgetBytes int
 }
 ```
 
 <a name="KnowledgeSearcher"></a>
-## type [KnowledgeSearcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L54-L57>)
+## type [KnowledgeSearcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L60-L63>)
 
 KnowledgeSearcher 是知识检索器接口：由上层（internal/domain/ai）的适配器实现， 内部调用 Retriever.Retrieve（租户与文档限定由适配器持有，模型入参不参与）。
 
@@ -197,3 +368,92 @@ type MemoryWriter interface {
     WriteMemory(ctx context.Context, in MemoryWriteInput) (uint, error)
 }
 ```
+
+<a name="Ref"></a>
+## type [Ref](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/registry.go#L189-L198>)
+
+Ref 是工具在本次装配中的来源引用：名称、来源、所属 MCP 服务器与版本。审核日志等按名追溯 工具来源时使用；MCP 工具不进入本注册表（其 schema 实时取远端），故由装配层按 llm\_tools 行与 服务器名填充。
+
+```go
+type Ref struct {
+    // Name 工具名
+    Name string
+    // Source 工具来源（builtin / mcp / client）
+    Source models.ToolSource
+    // Server 所属 MCP 服务器名（非 MCP 工具为空）
+    Server string
+    // Version 工具版本（MCP 工具未知时为空）
+    Version string
+}
+```
+
+<a name="RefFromSpec"></a>
+### func [RefFromSpec](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/registry.go#L201>)
+
+```go
+func RefFromSpec(spec Spec) Ref
+```
+
+RefFromSpec 由登记项构造来源引用。
+
+<a name="Spec"></a>
+## type [Spec](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/registry.go#L69-L86>)
+
+Spec 是单个工具的唯一登记项：名称、来源、版本、展示分组、参数 schema 与执行器构造一次声明。 新增工具只需在此登记（内置实现文件经 Register 登记，client 工具在 client\_tools.go 声明）， 出厂行与双语文案由守卫测试与 fixture 校验兜底。
+
+```go
+type Spec struct {
+    // Name 工具名（llm_tools.name，全局唯一），复用为 i18n 文案键的一部分
+    Name string
+    // Source 工具来源（builtin / mcp / client），取值来自枚举类 llmToolSource
+    Source models.ToolSource
+    // Server 所属 MCP 服务器名；builtin / client 为空（MCP 工具由装配层按行填充）
+    Server string
+    // Version 工具版本（builtin / client 为声明版本，MCP 为远端服务器版本；空表示未知）
+    Version string
+    // Group 前端展示分组（与参数注册表的 Group 同义）
+    Group string
+    // Schema 参数 schema：client 工具在此单点声明；builtin 为空时由执行器的 Info 派生
+    Schema *schema.ToolInfo
+    // Build 执行器构造：client 工具同样在此构造（挂起后由前端执行，但执行器仍由后端构建）
+    Build Builder
+    // Client 标记该工具走挂起 / 审批通道（由前端执行），与 Source 一致时为冗余表达
+    Client bool
+}
+```
+
+<a name="LookupSpec"></a>
+### func [LookupSpec](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/registry.go#L117>)
+
+```go
+func LookupSpec(name string) (Spec, bool)
+```
+
+LookupSpec 按名查询工具登记项，未登记时返回 ok=false。
+
+<a name="SpecsBySource"></a>
+### func [SpecsBySource](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/registry.go#L123>)
+
+```go
+func SpecsBySource(source models.ToolSource) []Spec
+```
+
+SpecsBySource 返回指定来源的登记项（保持声明顺序）。
+
+<a name="TenantBlacklist"></a>
+## type [TenantBlacklist](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/registry.go#L50>)
+
+TenantBlacklist 是工具级租户黑名单的运行期形态：工具名 → 被拉黑的租户集合。装配层按 llm\_tool\_tenant\_blacklists 的关联行构建，agent 在每次模型调用前据此过滤下发给模型的工具 schema，未登记的工具视为无黑名单（对所有租户可用）。
+
+```go
+type TenantBlacklist map[string]map[string]struct{}
+```
+
+<a name="TenantBlacklist.Allows"></a>
+### func \(TenantBlacklist\) [Allows](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/registry.go#L54>)
+
+```go
+func (b TenantBlacklist) Allows(toolName, tenant string) bool
+```
+
+Allows 报告指定租户是否可用该工具：工具未登记黑名单、或租户不在黑名单内时返回 true； 租户为空（未注入运行租户的嵌入式 / 测试装配）时同样返回 true，过滤由调用方按需决定。

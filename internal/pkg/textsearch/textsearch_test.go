@@ -51,51 +51,148 @@ func TestIndexText(t *testing.T) {
 	}
 }
 
-// TestQueryText 校验查询串形状：CJK 组 OR 加括号、拉丁词元 AND、组间 AND、去重与无词元标记。
-func TestQueryText(t *testing.T) {
+// TestBuildQuery 校验双层查询串的形状：宽松层段内二元组全 OR、段间 AND（短专名命中一个二元组
+// 即可召回）；严格层按窗口生成「漏一个」组合（表达紧致命中）；两类查询串都不含非法字符。
+func TestBuildQuery(t *testing.T) {
 	tests := []struct {
-		name   string
-		text   string
-		want   string
-		wantOk bool
+		name        string
+		text        string
+		window      int
+		wantRelaxed string
+		wantStrict  string
+		wantOk      bool
 	}{
-		{name: "纯中文", text: "知识库检索", want: "(知识 | 库检) & (识库 | 检索)", wantOk: true},
-		{name: "单个中文", text: "库", want: "库", wantOk: true},
-		{name: "纯英文多词按 AND", text: "fail2ban config", want: "fail2ban & config", wantOk: true},
-		{name: "中英混排", text: "PCAP 知识库", want: "pcap & 知识 & 识库", wantOk: true},
-		{name: "全角查询与半角同形", text: "ＰＣＡＰ", want: "pcap", wantOk: true},
-		{name: "纯停用词查询无词元", text: "the and of", want: "", wantOk: false},
-		{name: "纯中文虚词查询无词元", text: "如何", want: "", wantOk: false},
-		{name: "重复词元去重", text: "知识库知识库", want: "(知识 | 库知) & 识库", wantOk: true},
-		{name: "纯标点", text: " ，。", want: "", wantOk: false},
-		{name: "空查询", text: "", want: "", wantOk: false},
+		{
+			name:        "四个二元组",
+			text:        "知识库检索",
+			wantRelaxed: "(知识 | 识库 | 库检 | 检索)",
+			wantStrict:  "(知识 & 识库 & 库检 | 知识 & 识库 & 检索 | 知识 & 库检 & 检索 | 识库 & 库检 & 检索)",
+			wantOk:      true,
+		},
+		{
+			name:        "三字查询只有一个窗口",
+			text:        "镜像口",
+			wantRelaxed: "(镜像 | 像口)",
+			wantStrict:  "(镜像 | 像口)",
+			wantOk:      true,
+		},
+		{
+			name:        "单个中文",
+			text:        "库",
+			wantRelaxed: "库",
+			wantStrict:  "库",
+			wantOk:      true,
+		},
+		{
+			name:        "纯英文多词按 AND",
+			text:        "fail2ban config",
+			wantRelaxed: "fail2ban & config",
+			wantStrict:  "fail2ban & config",
+			wantOk:      true,
+		},
+		{
+			name:        "中英混排",
+			text:        "PCAP 知识库",
+			wantRelaxed: "pcap & (知识 | 识库)",
+			wantStrict:  "pcap & (知识 | 识库)",
+			wantOk:      true,
+		},
+		{
+			name:        "全角查询与半角同形",
+			text:        "ＰＣＡＰ",
+			wantRelaxed: "pcap",
+			wantStrict:  "pcap",
+			wantOk:      true,
+		},
+		{
+			name:        "标点分段后 CJK 合并为一个 OR 池",
+			text:        "知识，库",
+			wantRelaxed: "(知识 | 库)",
+			wantStrict:  "知识 & 库",
+			wantOk:      true,
+		},
+		{
+			name:        "重复词元去重后成一段",
+			text:        "知识库知识库",
+			wantRelaxed: "(知识 | 识库 | 库知)",
+			wantStrict:  "(知识 & 识库 | 知识 & 库知 | 识库 & 库知)",
+			wantOk:      true,
+		},
+		{
+			name:        "两个二元组按窗口 2 逐对覆盖",
+			text:        "知识库",
+			window:      2,
+			wantRelaxed: "(知识 | 识库)",
+			wantStrict:  "(知识 | 识库)",
+			wantOk:      true,
+		},
+		{name: "纯停用词查询无词元", text: "the and of", wantOk: false},
+		{name: "纯中文虚词查询无词元", text: "如何", wantOk: false},
+		{name: "纯标点", text: " ，。", wantOk: false},
+		{name: "空查询", text: "", wantOk: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, ok := QueryText(tt.text)
+			got, ok := BuildQuery(tt.text, tt.window)
 			if ok != tt.wantOk {
-				t.Fatalf("QueryText(%q) ok = %v, want %v", tt.text, ok, tt.wantOk)
+				t.Fatalf("BuildQuery(%q) ok = %v, want %v", tt.text, ok, tt.wantOk)
 			}
-			if got != tt.want {
-				t.Fatalf("QueryText(%q) = %q, want %q", tt.text, got, tt.want)
+			if got.Relaxed != tt.wantRelaxed {
+				t.Errorf("BuildQuery(%q).Relaxed = %q, want %q", tt.text, got.Relaxed, tt.wantRelaxed)
+			}
+			if got.Strict != tt.wantStrict {
+				t.Errorf("BuildQuery(%q).Strict = %q, want %q", tt.text, got.Strict, tt.wantStrict)
 			}
 		})
 	}
 }
 
-// TestQueryTextTruncate 校验超长查询按出现顺序截断到词元上限。
-func TestQueryTextTruncate(t *testing.T) {
+// TestBuildQueryShortQueryRecall 校验短专名的召回口径：三字查询在宽松层只需命中任意一个二元组，
+// 因此正文换了词边界（镜像口 / 镜像端口）也能得到候选；严格层对两个二元组不做额外收紧。
+func TestBuildQueryShortQueryRecall(t *testing.T) {
+	query, ok := BuildQuery("镜像口", 0)
+	if !ok {
+		t.Fatal("BuildQuery(镜像口) ok = false, want true")
+	}
+	for _, layer := range []string{query.Relaxed, query.Strict} {
+		if !strings.Contains(layer, "镜像") || !strings.Contains(layer, "像口") {
+			t.Errorf("层 %q 应同时包含两个二元组", layer)
+		}
+		if strings.Contains(layer, "&") {
+			t.Errorf("层 %q 不应要求两个二元组同时命中（正文可能是镜像端口）", layer)
+		}
+	}
+}
+
+// TestBuildQueryDefaultWindow 校验窗口参数的下界：小于 2 的取值按 DefaultQueryWindow 处理，
+// 避免退化成逐对比较。
+func TestBuildQueryDefaultWindow(t *testing.T) {
+	withDefault, ok := BuildQuery("知识库检索", 0)
+	if !ok {
+		t.Fatal("BuildQuery(默认窗口) ok = false, want true")
+	}
+	withExplicit, ok := BuildQuery("知识库检索", DefaultQueryWindow)
+	if !ok {
+		t.Fatal("BuildQuery(DefaultQueryWindow) ok = false, want true")
+	}
+	if withDefault != withExplicit {
+		t.Errorf("窗口 0 = %+v，应与默认窗口 %+v 一致", withDefault, withExplicit)
+	}
+}
+
+// TestBuildQueryTruncate 校验超长查询按出现顺序截断到词元上限：宽松层不重复列举词元。
+func TestBuildQueryTruncate(t *testing.T) {
 	runes := make([]rune, 0, maxQueryTerms+8)
-	for i := 0; i < maxQueryTerms+8; i++ {
+	for i := range maxQueryTerms + 8 {
 		runes = append(runes, rune('一'+i))
 	}
-	got, ok := QueryText(string(runes))
+	got, ok := BuildQuery(string(runes), 0)
 	if !ok {
-		t.Fatal("QueryText(超长中文) ok = false, want true")
+		t.Fatal("BuildQuery(超长中文) ok = false, want true")
 	}
-	body := strings.NewReplacer("(", " ", ")", " ", "&", " ", "|", " ").Replace(got)
+	body := strings.NewReplacer("(", " ", ")", " ", "&", " ", "|", " ").Replace(got.Relaxed)
 	if n := len(strings.Fields(body)); n != maxQueryTerms {
-		t.Fatalf("QueryText 词元数 = %d, want %d（查询串 %q）", n, maxQueryTerms, got)
+		t.Fatalf("宽松层词元数 = %d, want %d（查询串 %q）", n, maxQueryTerms, got.Relaxed)
 	}
 }
 
@@ -109,8 +206,8 @@ func TestLongLatinTerm(t *testing.T) {
 	if got := IndexText(text); got != want {
 		t.Fatalf("IndexText(超长拉丁串) = %q, want %q", got, want)
 	}
-	if got, ok := QueryText(text); !ok || got != want {
-		t.Fatalf("QueryText(超长拉丁串) = (%q, %v), want (%q, true)", got, ok, want)
+	if got, ok := BuildQuery(text, 0); !ok || got.Relaxed != want || got.Strict != want {
+		t.Fatalf("BuildQuery(超长拉丁串) = (%+v, %v), want 两层都是 %q", got, ok, want)
 	}
 }
 
@@ -126,10 +223,10 @@ func TestTraditionalSimplifiedFold(t *testing.T) {
 		if got, want := IndexText(pair.traditional), IndexText(pair.simplified); got != want {
 			t.Errorf("IndexText(%q) = %q, want %q", pair.traditional, got, want)
 		}
-		gotQuery, gotOk := QueryText(pair.traditional)
-		wantQuery, wantOk := QueryText(pair.simplified)
+		gotQuery, gotOk := BuildQuery(pair.traditional, 0)
+		wantQuery, wantOk := BuildQuery(pair.simplified, 0)
 		if gotOk != wantOk || gotQuery != wantQuery {
-			t.Errorf("QueryText(%q) = (%q, %v), want (%q, %v)", pair.traditional, gotQuery, gotOk, wantQuery, wantOk)
+			t.Errorf("BuildQuery(%q) = (%+v, %v), want (%+v, %v)", pair.traditional, gotQuery, gotOk, wantQuery, wantOk)
 		}
 	}
 }

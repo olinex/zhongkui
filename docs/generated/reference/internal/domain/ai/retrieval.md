@@ -4,14 +4,17 @@
 
 ## Index
 
+- [func FusionStrategyValues\(\) \[\]string](<#FusionStrategyValues>)
 - [func ToFloat32\(vec \[\]float64\) \[\]float32](<#ToFloat32>)
 - [func VectorLiteral\(vec \[\]float64\) string](<#VectorLiteral>)
+- [type FusionStrategy](<#FusionStrategy>)
 - [type FusionWeights](<#FusionWeights>)
 - [type RetrievalResult](<#RetrievalResult>)
+  - [func ApplyRelevanceThreshold\(results \[\]\*RetrievalResult, minScore float64\) \(\[\]\*RetrievalResult, bool\)](<#ApplyRelevanceThreshold>)
   - [func DedupeSimilarResults\(hits \[\]\*RetrievalResult\) \[\]\*RetrievalResult](<#DedupeSimilarResults>)
   - [func DedupeSimilarResultsWithCutoff\(hits \[\]\*RetrievalResult, cutoff float64\) \[\]\*RetrievalResult](<#DedupeSimilarResultsWithCutoff>)
   - [func FuseRRF\(vector, keyword \[\]\*RetrievalResult\) \[\]\*RetrievalResult](<#FuseRRF>)
-  - [func FuseRetrievalResults\(vector, keyword \[\]\*RetrievalResult, fusion string, weights FusionWeights\) \[\]\*RetrievalResult](<#FuseRetrievalResults>)
+  - [func FuseRetrievalResults\(vector, keyword \[\]\*RetrievalResult, fusion FusionStrategy, weights FusionWeights\) \[\]\*RetrievalResult](<#FuseRetrievalResults>)
   - [func RowsToResults\(rows \[\]struct \{
     modelsai.KnowledgeChunk
     Title string
@@ -21,8 +24,17 @@
   - [func ToRetrievalResults\(docs \[\]\*schema.Document\) \[\]RetrievalResult](<#ToRetrievalResults>)
 
 
+<a name="FusionStrategyValues"></a>
+## func [FusionStrategyValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L71>)
+
+```go
+func FusionStrategyValues() []string
+```
+
+FusionStrategyValues 返回融合策略取值清单（声明顺序即前端下拉顺序）；参数注册表与枚举类 均由它派生，调用方修改返回值不影响取值空间。
+
 <a name="ToFloat32"></a>
-## func [ToFloat32](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L318>)
+## func [ToFloat32](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L355>)
 
 ```go
 func ToFloat32(vec []float64) []float32
@@ -31,7 +43,7 @@ func ToFloat32(vec []float64) []float32
 ToFloat32 将 \[\]float64 转为 \[\]float32（向量化输出转存储维度类型）。
 
 <a name="VectorLiteral"></a>
-## func [VectorLiteral](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L309>)
+## func [VectorLiteral](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L346>)
 
 ```go
 func VectorLiteral(vec []float64) string
@@ -39,8 +51,28 @@ func VectorLiteral(vec []float64) string
 
 VectorLiteral 将 \[\]float64 序列化为 pgvector 字面量（如 "\[0.1,0.2,...\]"）。
 
+<a name="FusionStrategy"></a>
+## type [FusionStrategy](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L59>)
+
+FusionStrategy 是融合策略取值类型：融合是检索算法自身的概念，故取值空间由本包声明， 参数注册表 retrieval.fusion 的封闭取值与枚举类 fusionStrategy 均以本处为唯一来源。
+
+```go
+type FusionStrategy string
+```
+
+<a name="FusionRRF"></a>融合策略取值（声明顺序即前端下拉顺序）。
+
+```go
+const (
+    // FusionRRF 倒数排名融合（Reciprocal Rank Fusion），也是其余取值走的融合方式
+    FusionRRF FusionStrategy = "rrf"
+    // FusionWeighted 加权融合，权重取调用方传入的 FusionWeights
+    FusionWeighted FusionStrategy = "weighted"
+)
+```
+
 <a name="FusionWeights"></a>
-## type [FusionWeights](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L47-L52>)
+## type [FusionWeights](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L50-L55>)
 
 FusionWeights 是 weighted 融合的两路权重。
 
@@ -54,7 +86,7 @@ type FusionWeights struct {
 ```
 
 <a name="RetrievalResult"></a>
-## type [RetrievalResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L19-L36>)
+## type [RetrievalResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L19-L39>)
 
 RetrievalResult 是一条检索结果的视图层载体（json 序列化给 view 层使用）。
 
@@ -76,11 +108,23 @@ type RetrievalResult struct {
     // Complete 内容是否为整篇文档展开结果：为 true 时消费方不再截断。
     // 不参与线序列化，保持前端契约不变。
     Complete bool `json:"-"`
+    // LowConfidence 结果集是否整体低置信度（最高分低于相关度阈值、或全部命中被过滤）：
+    // 同一次检索的所有保留条目取同一值，供工具层提示模型「本次检索可能没有可用依据」。
+    LowConfidence bool `json:"lowConfidence,omitempty"`
 }
 ```
 
+<a name="ApplyRelevanceThreshold"></a>
+### func [ApplyRelevanceThreshold](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L278>)
+
+```go
+func ApplyRelevanceThreshold(results []*RetrievalResult, minScore float64) ([]*RetrievalResult, bool)
+```
+
+ApplyRelevanceThreshold 按相关度阈值过滤最终排序结果（纯函数，便于单测）：保留分数不低于 minScore 的命中，并把「整次检索不可信」这一事实以 lowConfidence 返回——最高分低于阈值 （全部被过滤）即视为低置信度，避免把 topK 噪声当成依据交给模型。minScore 非正数表示关闭 阈值，原样返回且不标记；输入为空时不标记（空结果的低置信度由消费方自行判定）。
+
 <a name="DedupeSimilarResults"></a>
-### func [DedupeSimilarResults](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L177>)
+### func [DedupeSimilarResults](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L194>)
 
 ```go
 func DedupeSimilarResults(hits []*RetrievalResult) []*RetrievalResult
@@ -89,7 +133,7 @@ func DedupeSimilarResults(hits []*RetrievalResult) []*RetrievalResult
 DedupeSimilarResults 去掉融合排序结果中内容实质重复的命中：按排序自前向后逐条保留， 某条与任一已保留条目的字符 n\-gram Jaccard 相似度不低于 dedupeSimilarityCutoff 时丢弃。 保留排序更靠前的一条——重排与融合都认定它更相关，分数更高且信息不劣于后者。输入不足 两条时原样返回。
 
 <a name="DedupeSimilarResultsWithCutoff"></a>
-### func [DedupeSimilarResultsWithCutoff](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L183>)
+### func [DedupeSimilarResultsWithCutoff](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L200>)
 
 ```go
 func DedupeSimilarResultsWithCutoff(hits []*RetrievalResult, cutoff float64) []*RetrievalResult
@@ -98,7 +142,7 @@ func DedupeSimilarResultsWithCutoff(hits []*RetrievalResult, cutoff float64) []*
 DedupeSimilarResultsWithCutoff 是 DedupeSimilarResults 的阈值可变体：相似度阈值由调用方 指定（长期记忆检索去重用参数 memory.dedupeThreshold），其余行为完全一致。
 
 <a name="FuseRRF"></a>
-### func [FuseRRF](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L69>)
+### func [FuseRRF](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L86>)
 
 ```go
 func FuseRRF(vector, keyword []*RetrievalResult) []*RetrievalResult
@@ -107,16 +151,16 @@ func FuseRRF(vector, keyword []*RetrievalResult) []*RetrievalResult
 FuseRRF 以 RRF（sum\(1/\(k\+rank\)\)，k=60）融合两路结果，按融合分降序返回。
 
 <a name="FuseRetrievalResults"></a>
-### func [FuseRetrievalResults](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L59>)
+### func [FuseRetrievalResults](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L78>)
 
 ```go
-func FuseRetrievalResults(vector, keyword []*RetrievalResult, fusion string, weights FusionWeights) []*RetrievalResult
+func FuseRetrievalResults(vector, keyword []*RetrievalResult, fusion FusionStrategy, weights FusionWeights) []*RetrievalResult
 ```
 
-FuseRetrievalResults 按策略融合两路检索结果；未知策略默认 RRF。
+FuseRetrievalResults 按策略融合两路检索结果：FusionWeighted 走加权融合，其余走 RRF。 fusion 的合法性由调用方保证：生产取参数 retrieval.fusion（封闭取值，启动期已校验）， dry\-run 入参由枚举绑定校验，本包不再做归一化。
 
 <a name="RowsToResults"></a>
-### func [RowsToResults](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L289-L293>)
+### func [RowsToResults](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L326-L330>)
 
 ```go
 func RowsToResults(rows []struct {
@@ -129,7 +173,7 @@ func RowsToResults(rows []struct {
 RowsToResults 将检索 SQL 扫描行转换为检索结果，Content 为标题路径 \+ 正文的检索文本。
 
 <a name="SelectTopK"></a>
-### func [SelectTopK](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L250>)
+### func [SelectTopK](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L267>)
 
 ```go
 func SelectTopK(cands []*RetrievalResult, topK int) []*RetrievalResult
@@ -138,7 +182,7 @@ func SelectTopK(cands []*RetrievalResult, topK int) []*RetrievalResult
 SelectTopK 取融合排序后的前 topK 条（重排不可用/失败时的降级结果）；topK 非正数时返回全部。
 
 <a name="ToRetrievalResults"></a>
-### func [ToRetrievalResults](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L259>)
+### func [ToRetrievalResults](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L293>)
 
 ```go
 func ToRetrievalResults(docs []*schema.Document) []RetrievalResult

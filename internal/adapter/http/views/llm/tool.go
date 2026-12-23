@@ -3,6 +3,7 @@ package llm
 import (
 	// 标准库
 	"fmt"
+	"strings"
 
 	// 第三方
 
@@ -16,6 +17,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/adapter/http/views"
 	"zhongkuisec.com/zhongkui/internal/models"
 	aimodel "zhongkuisec.com/zhongkui/internal/models/ai"
+	coremodel "zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/utils"
 )
@@ -36,6 +38,8 @@ type LlmToolListOut struct {
 	RemoteName string `json:"remoteName"`
 	// Enabled 是否启用
 	Enabled bool `json:"enabled"`
+	// BlacklistedTenants 被拉黑的租户名清单（升序，非库内列，由处理器按 tool_id 批量补齐）
+	BlacklistedTenants []string `json:"blacklistedTenants"`
 	// Description 展示用描述缓存；内置工具为空（其文案取自 i18n）
 	Description string `json:"description"`
 	utils.BaseTotalOut
@@ -55,6 +59,14 @@ type LlmToolSetEnabledIn struct {
 	Ids views.FlexList[uint64] `json:"ids"`
 	// Enabled 目标启用状态
 	Enabled bool `json:"enabled"`
+}
+
+// LlmToolBlacklistSetIn 设置工具租户黑名单的请求输入结构。
+// TenantNames 为整体替换的租户名清单，空清单表示清空该工具的黑名单；条数上限、去重、
+// 空项与首尾空白均由字段校验拒绝，处理层不再自行裁剪或去重。
+type LlmToolBlacklistSetIn struct {
+	// TenantNames 被拉黑的租户名清单；提交重复 / 空白租户名或超过 100 条视为非法请求
+	TenantNames []string `json:"tenantNames" binding:"max=100,unique,dive,required,trimmed"`
 }
 
 // LlmToolListGet 处理获取工具注册表列表的请求。
@@ -103,6 +115,16 @@ func LlmToolListGet(c *gin.Context, deps views.Deps) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
+	// 批量补齐租户黑名单：关联行为非库内列，按本页工具 ID 一次查回
+	toolIDs := make([]uint, 0, len(rows))
+	for i := range rows {
+		toolIDs = append(toolIDs, rows[i].ID)
+	}
+	blacklisted, err := toolTenantBlacklistOf(base, toolIDs)
+	if err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
 	items := make([]*LlmToolListOut, 0, len(rows))
 	var total uint
 	for i := range rows {
@@ -114,19 +136,24 @@ func LlmToolListGet(c *gin.Context, deps views.Deps) {
 		if row.McpServerID != nil {
 			name = serverNames[*row.McpServerID]
 		}
+		tenants := blacklisted[row.ID]
+		if tenants == nil {
+			tenants = []string{}
+		}
 		items = append(items, &LlmToolListOut{
 			BaseItemOut: utils.BaseItemOut{
 				ID:        row.ID,
 				CreatedAt: row.CreatedAt,
 				UpdatedAt: row.UpdatedAt,
 			},
-			Name:          row.Name,
-			Source:        row.Source,
-			McpServerName: name,
-			RemoteName:    row.RemoteName,
-			Enabled:       row.Enabled,
-			Description:   row.Description,
-			BaseTotalOut:  utils.BaseTotalOut{Total: total},
+			Name:               row.Name,
+			Source:             row.Source,
+			McpServerName:      name,
+			RemoteName:         row.RemoteName,
+			Enabled:            row.Enabled,
+			BlacklistedTenants: tenants,
+			Description:        row.Description,
+			BaseTotalOut:       utils.BaseTotalOut{Total: total},
 		})
 	}
 	// 字段投影：按请求 fields 投影，未指定时回退全部白名单字段（封装于 utils.ProjectSearchItems）
@@ -179,8 +206,9 @@ func LlmToolSetEnabled(c *gin.Context, deps views.Deps) {
 
 // LlmToolBatchDelete 批量删除工具。
 // 内置工具（source='builtin'）由代码内注册表声明、生命周期由代码掌握，接口不得删除：只要本批
-// 任一 ID 命中内置工具，就**整批拒绝**并返回按请求语言本地化的错误（不做部分删除）。校验通过后逐条软删除，
-// 工具不存在视为成功跳过（幂等）；全部条目处理完毕后统一重建运行时并广播变更。
+// 任一 ID 命中内置工具，就**整批拒绝**并返回按请求语言本地化的错误（不做部分删除）。校验通过后
+// 逐条在事务内删除租户黑名单行并软删除工具，工具不存在视为成功跳过（幂等）；全部条目处理完毕后
+// 统一重建运行时并广播变更。
 func LlmToolBatchDelete(c *gin.Context, deps views.Deps) {
 	var in LlmToolBatchIn
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
@@ -214,7 +242,12 @@ func LlmToolBatchDelete(c *gin.Context, deps views.Deps) {
 				}
 				return errors.WithStack(err)
 			}
-			if err := db.Delete(&aimodel.LlmTool{}, instance.ID).Error; err != nil {
+			if err := db.Transaction(func(tx *gorm.DB) error {
+				if err := deleteToolTenantBlacklists(tx, []uint{instance.ID}); err != nil {
+					return errors.WithStack(err)
+				}
+				return errors.WithStack(tx.Delete(&aimodel.LlmTool{}, instance.ID).Error)
+			}); err != nil {
 				return errors.WithStack(err)
 			}
 			deleted++
@@ -224,6 +257,118 @@ func LlmToolBatchDelete(c *gin.Context, deps views.Deps) {
 	if deleted > 0 {
 		afterConfigWrite(c, deps, configKindTool, fmt.Sprintf("%d tools deleted", deleted))
 	}
+}
+
+// LlmToolBlacklistSet 处理设置工具租户黑名单的请求。
+// 以提交的租户名清单整体替换该工具的黑名单（空清单即清空）：先校验工具存在、租户均已登记，
+// 再在事务内删除旧行、写入新行；提交后经配置变更总线重建运行时，使过滤立即生效。
+func LlmToolBlacklistSet(c *gin.Context, deps views.Deps) {
+	id, ok := views.GetUint64Param(c, "id")
+	if !ok {
+		return
+	}
+	var in LlmToolBlacklistSetIn
+	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
+		response.CreateBadBodyError(err).AbortWithGinH(c)
+		return
+	}
+	db := deps.Core.Database(c)
+	instance := aimodel.LlmTool{}
+	if err := db.First(&instance, id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			response.ErrDefaultPageNotFound.AbortWithGinH(c)
+			return
+		}
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
+	tenantNames := in.TenantNames
+	missing, err := missingTenantsOf(db, tenantNames)
+	if err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
+	if len(missing) > 0 {
+		response.CreateBadBodyMessageError("llmToolBlacklistTenantUnknown", strings.Join(missing, ", ")).AbortWithGinH(c)
+		return
+	}
+	if err := replaceToolTenantBlacklist(db, instance.ID, tenantNames); err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
+	afterConfigWrite(c, deps, configKindTool, fmt.Sprintf("tool %d blacklist updated", instance.ID))
+	response.SimpleOK.AbortWithGinH(c)
+}
+
+// missingTenantsOf 返回清单中未登记到 tenants 表的租户名（保持提交顺序）；清单为空时不查库。
+func missingTenantsOf(db *gorm.DB, names []string) ([]string, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	found := make([]string, 0, len(names))
+	if err := db.Model(&coremodel.Tenant{}).Where("name IN ?", names).Pluck("name", &found).Error; err != nil {
+		return nil, errors.WithStack(err)
+	}
+	existing := make(map[string]struct{}, len(found))
+	for _, name := range found {
+		existing[name] = struct{}{}
+	}
+	missing := make([]string, 0, len(names))
+	for _, name := range names {
+		if _, ok := existing[name]; !ok {
+			missing = append(missing, name)
+		}
+	}
+	return missing, nil
+}
+
+// replaceToolTenantBlacklist 以租户名清单整体替换工具黑名单：事务内先删除旧行再批量写入新行，
+// 空清单等价于清空。
+func replaceToolTenantBlacklist(db *gorm.DB, toolID uint, tenantNames []string) error {
+	return errors.WithStack(db.Transaction(func(tx *gorm.DB) error {
+		if err := deleteToolTenantBlacklists(tx, []uint{toolID}); err != nil {
+			return errors.WithStack(err)
+		}
+		if len(tenantNames) == 0 {
+			return nil
+		}
+		rows := make([]aimodel.LlmToolTenantBlacklist, 0, len(tenantNames))
+		for _, name := range tenantNames {
+			rows = append(rows, aimodel.LlmToolTenantBlacklist{ToolID: toolID, TenantName: name})
+		}
+		return errors.WithStack(tx.CreateInBatches(rows, 100).Error)
+	}))
+}
+
+// deleteToolTenantBlacklists 删除指定工具的租户黑名单行：工具删除与清单整体替换共用；
+// 清单为空时不执行查询。
+func deleteToolTenantBlacklists(tx *gorm.DB, toolIDs []uint) error {
+	if len(toolIDs) == 0 {
+		return nil
+	}
+	if err := tx.Where("tool_id IN ?", toolIDs).
+		Delete(&aimodel.LlmToolTenantBlacklist{}).Error; err != nil {
+		return errors.WithStack(err)
+	}
+	return nil
+}
+
+// toolTenantBlacklistOf 按工具 ID 批量查回被拉黑的租户名，返回 id → 升序租户名清单；
+// 清单为空时不执行查询并返回空映射。
+func toolTenantBlacklistOf(db *gorm.DB, ids []uint) (map[uint][]string, error) {
+	blacklisted := make(map[uint][]string, len(ids))
+	if len(ids) == 0 {
+		return blacklisted, nil
+	}
+	var entries []aimodel.LlmToolTenantBlacklist
+	if err := db.Where("tool_id IN ?", ids).Order("tool_id").Order("tenant_name").
+		Find(&entries).Error; err != nil {
+		return nil, errors.WithStack(err)
+	}
+	for i := range entries {
+		blacklisted[entries[i].ToolID] = append(blacklisted[entries[i].ToolID], entries[i].TenantName)
+	}
+	return blacklisted, nil
 }
 
 // mcpServerNamesOf 按工具行持有的 mcp_server_id 清单批量查回服务器名，返回 id → name 映射；

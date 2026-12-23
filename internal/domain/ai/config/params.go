@@ -13,6 +13,10 @@ import (
 	"strings"
 
 	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
+	"zhongkuisec.com/zhongkui/internal/models"
+	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 	"zhongkuisec.com/zhongkui/internal/pkg/utils"
 )
 
@@ -34,26 +38,16 @@ const (
 	ParamKindBool ParamKind = "bool"
 )
 
-// 融合策略 retrieval.fusion 的封闭取值：枚举类 fusionStrategy 与参数取值清单都以本处为
-// 唯一来源，AI 运行时的策略判定复用同一份字面量，避免两处各写一遍字符串。
+// 检索路 retrieval.paths 的封闭取值：枚举类 retrievalPath 与参数取值清单都以本处为唯一来源，
+// 取值类型为 RetrievalPaths（知识检索器直接以该类型承载本次执行的路），决定一次检索执行哪些路。
+// 与融合策略不同，它是「运行哪些检索路」的开关，不是两路结果的合并方式。
 const (
-	// FusionRRF 倒数排名融合（Reciprocal Rank Fusion），也是未匹配到其他策略时的兜底策略
-	FusionRRF = "rrf"
-	// FusionWeighted 加权融合，权重取自 retrieval.weightVector / retrieval.weightKeyword
-	FusionWeighted = "weighted"
-)
-
-// 切片模式 chunking.mode 的封闭取值：枚举类 chunkMode 与参数取值清单都以本处为唯一来源，
-// 知识索引的切片分发复用同一份字面量，避免两处各写一遍字符串。
-const (
-	// ChunkModeStructural 结构感知切片：按 Markdown 标题、围栏代码块与表格等结构边界切分
-	ChunkModeStructural = "structural"
-	// ChunkModeRecursive 递归分隔符切片：按数据源声明的多级分隔符逐层降级拆分，
-	// 适用于无标题结构的 PDF / TXT 正文
-	ChunkModeRecursive = "recursive"
-	// ChunkModeSemantic 大模型辅助语义切片：由对话模型给出语义断点，再按 token 预算收口；
-	// 模型不可用、超时或输出非法时回落 recursive
-	ChunkModeSemantic = "semantic"
+	// RetrievalPathHybrid 向量路与关键词路同时执行并融合（默认）
+	RetrievalPathHybrid RetrievalPaths = "hybrid"
+	// RetrievalPathVector 仅执行向量路：保留语义召回，丢弃中文关键词召回
+	RetrievalPathVector RetrievalPaths = "vector"
+	// RetrievalPathKeyword 仅执行关键词路：不调用 embedding 模型，也不产生向量路召回
+	RetrievalPathKeyword RetrievalPaths = "keyword"
 )
 
 // ParamSpec 是单个可调参数的元信息，由 Settings 结构体声明经 initSpecs 反射派生：本包只持有
@@ -77,6 +71,30 @@ type ParamSpec struct {
 	// 与全站枚举展示同源。类名仅为引用，取值空间仍唯一来自枚举注册表；两者是否一致由视图层
 	// 守卫测试兜底。
 	EnumType string
+}
+
+// valueSpace 是参数取值空间声明：封闭取值清单（库内存储值，顺序即前端下拉顺序）与可选项文案
+// 所属的枚举类名。
+type valueSpace struct {
+	// options 封闭取值清单
+	options []string
+	// enumType 可选项文案所属的枚举类名（类名全局唯一）
+	enumType string
+}
+
+// externalValueSpaces 登记取值类型由归属包声明的参数取值空间（参数键 → 取值空间）：
+// 跨包类型无法实现本包的 paramOptioned（未导出方法不能在包外实现），故此类参数在此显式登记，
+// 与类型自带的取值空间一起由 initSpecs 派生元信息。
+//   - agent.defaultSlot 直接使用 models.Slot，取值清单为 llmSlot 枚举类的对话档位子集
+//     （models.ChatSlotValues，embedding 不可作默认档位）；
+//   - agent.auditFallback 直接使用 contract.AuditFallbackStrategy（审核载体），枚举类由契约包注册；
+//   - retrieval.fusion 直接使用 retrieval.FusionStrategy，取值空间归融合算法包所有；
+//   - chunking.mode 直接使用 llm.ChunkMode（切片器实现方），枚举类由分块器包注册。
+var externalValueSpaces = map[string]valueSpace{
+	"agent.defaultSlot":   {options: models.ChatSlotValues(), enumType: "llmSlot"},
+	"agent.auditFallback": {options: contract.AuditFallbackValues(), enumType: "auditFallback"},
+	"retrieval.fusion":    {options: retrieval.FusionStrategyValues(), enumType: "fusionStrategy"},
+	"chunking.mode":       {options: llm.ChunkModeValues(), enumType: "chunkMode"},
 }
 
 // Specs 是全部可调参数的派生注册表，由 Settings 结构体经 initSpecs 反射生成：声明顺序即前端
@@ -153,8 +171,8 @@ func initSpecs() {
 	fields = make([]paramField, 0, 64)
 	specByKey = make(map[string]ParamSpec, 64)
 	keyByNamespace = map[string]string{
-		"relationRule.MaxToolResultBytes": "agent.maxToolResultBytes",
-		"relationRule.ExpandDocLimit":     "retrieval.expandDocLimit",
+		"relationRule.ToolResultTrimBytes": "context.toolResultTrimBytes",
+		"relationRule.ExpandDocLimitBytes": "retrieval.expandDocLimitBytes",
 	}
 	for i := range settingsType.NumField() {
 		groupField := settingsType.Field(i)
@@ -179,15 +197,21 @@ func initSpecs() {
 				panic("ai: parameter " + key + " has an unsupported type " + field.Type.String())
 			}
 			spec := ParamSpec{Key: key, Group: group, Kind: kind}
+			declared := valueSpace{}
 			if optioned, ok := reflect.Zero(field.Type).Interface().(paramOptioned); ok {
+				declared = valueSpace{options: optioned.paramOptions(), enumType: optioned.paramEnumType()}
+			} else if external, ok := externalValueSpaces[key]; ok {
+				declared = external
+			}
+			if declared.enumType != "" || declared.options != nil {
 				if kind != ParamKindString {
 					panic("ai: parameter " + key + " declares a value space on the non-string kind " + string(kind))
 				}
-				spec.Options = optioned.paramOptions()
-				spec.EnumType = optioned.paramEnumType()
-				if len(spec.Options) == 0 || spec.EnumType == "" {
+				if len(declared.options) == 0 || declared.enumType == "" {
 					panic("ai: parameter " + key + " declares an incomplete value space")
 				}
+				spec.Options = declared.options
+				spec.EnumType = declared.enumType
 			}
 			namespace := settingsType.Name() + "." + groupField.Name + "." + field.Name
 			fields = append(fields, paramField{
@@ -202,6 +226,12 @@ func initSpecs() {
 	Specs = make([]ParamSpec, 0, len(fields))
 	for _, field := range fields {
 		Specs = append(Specs, field.spec)
+	}
+	// 外部取值空间必须命中已声明的参数键，避免登记表与 Settings 漂移（改键后遗留旧条目）
+	for key := range externalValueSpaces {
+		if _, ok := specByKey[key]; !ok {
+			panic("ai: external value space declared for unknown parameter: " + key)
+		}
 	}
 }
 

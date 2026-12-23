@@ -252,6 +252,7 @@ const GROUP_ICONS: Record<string, string> = {
   agent: "mdi-robot-outline",
   retrieval: "mdi-database-search-outline",
   session: "mdi-forum-outline",
+  context: "mdi-gauge",
   chunking: "mdi-content-cut",
   eval: "mdi-clipboard-check-outline",
   sanitize: "mdi-shield-check-outline",

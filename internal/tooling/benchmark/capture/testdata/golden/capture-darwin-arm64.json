@@ -1,0 +1,31 @@
+{
+  "platform": "darwin-arm64",
+  "cases": [
+    {
+      "name": "libpcap-smoke",
+      "wire": "libpcap",
+      "level": "smoke",
+      "mode": "copy",
+      "replay": "top-speed",
+      "sentCount": 10000,
+      "capturedCount": 10000,
+      "lossRate": 0,
+      "pps": 416810.66,
+      "bps": 235914832.08,
+      "durationMs": 23
+    },
+    {
+      "name": "platform-smoke",
+      "wire": "platform",
+      "level": "smoke",
+      "mode": "copy",
+      "replay": "top-speed",
+      "sentCount": 10000,
+      "capturedCount": 10004,
+      "lossRate": -0.04,
+      "pps": 417907.13,
+      "bps": 236451886.6,
+      "durationMs": 23
+    }
+  ]
+}

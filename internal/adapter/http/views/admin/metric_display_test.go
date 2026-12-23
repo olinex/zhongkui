@@ -16,6 +16,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/adapter/http/middlewares"
 	"zhongkuisec.com/zhongkui/internal/adapter/http/response"
 	"zhongkuisec.com/zhongkui/internal/adapter/http/views"
+	"zhongkuisec.com/zhongkui/internal/domain/metrics"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/tooling/testdb"
 )
@@ -47,7 +48,7 @@ func TestMetricNamesDisplayName(t *testing.T) {
 	deps := views.Deps{Raw: views.NewDBDeps(rawDB)}
 
 	now := time.Now().UTC()
-	insertMetricPoint(rawDB, "tenant-a", "zk.identification.attempts", 1, now)
+	insertMetricPoint(rawDB, "tenant-a", metrics.MetricEvaluations, 1, now)
 	insertMetricPoint(rawDB, "tenant-a", "unknown.metric", 1, now)
 
 	w := doMetricLanguageRequest(t, deps, MetricNamesGet, "tenant-a", "zh-Hans", map[string]any{
@@ -69,10 +70,10 @@ func TestMetricNamesDisplayName(t *testing.T) {
 	for _, item := range resp.Data.Items {
 		names[item.MetricName] = item
 	}
-	if got := names["zk.identification.attempts"]; got == nil || got.DisplayName != "识别尝试量" {
-		t.Fatalf("已登记指标期望展示名「识别尝试量」，实际 %+v", got)
+	if got := names[metrics.MetricEvaluations]; got == nil || got.DisplayName != "受检单元数" {
+		t.Fatalf("已登记指标期望展示名「受检单元数」，实际 %+v", got)
 	}
-	if got := names["zk.identification.attempts"]; got == nil || got.DisplayType != "计数器" {
+	if got := names[metrics.MetricEvaluations]; got == nil || got.DisplayType != "计数器" {
 		t.Fatalf("已登记指标期望类型展示名「计数器」，实际 %+v", got)
 	}
 	if got := names["unknown.metric"]; got == nil || got.DisplayName != "unknown.metric" {

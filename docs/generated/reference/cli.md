@@ -42,15 +42,20 @@ RAG 基准测试命令组：对 BEIR 数据集执行离线确定性评测与在�
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
+| `--baseline` | false | 以本次结果重写抓包黄金基线 |
+| `--baseline-file` | - | 抓包黄金基线文件路径（为空时按 GOOS-GOARCH 取默认路径） |
 | `--data-dir` | internal/tooling/benchmark/capture/testdata | pcap 数据目录（默认仓库内的 capture testdata） |
+| `--fail-on-skip` | false | 环境不支持导致用例被跳过时判为失败（供严格 CI 门禁使用） |
 | `--interval` | 1ms | 慢速回放的包间隔 |
 | `--level` | all | 流量档位：all \| smoke \| small \| big |
 | `--mode` | copy | 抓取口径：copy \| raw \| both |
 | `--nic-cap` | - | xdp-native 的抓包网卡（为空时自动探测） |
 | `--nic-send` | - | xdp-native 的发包网卡（为空时自动探测） |
+| `--no-baseline` | false | 跳过与抓包黄金基线的比较 |
 | `--out` | - | 把基准报告写入指定 JSON 文件 |
 | `--prepare` | false | 运行前准备 pcap 数据（下载采样流量并生成 fallback） |
 | `--prepare-only` | false | 只准备 pcap 数据后退出 |
+| `--repeat` | 1 | 每个用例的重复次数，取吞吐最高的一次参与比较（默认 1） |
 | `--slow` | false | 追加慢速回放变体（仅 copy 口径） |
 | `--wire` | all | 抓包实现：all \| libpcap \| platform \| afpacket \| xdp \| xdp-native |
 
@@ -72,9 +77,12 @@ RAG 离线确定性基准
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
 | `--base-url` | https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets | BEIR 数据集下载基地址 |
+| `--baseline` | false | 把本次评测结果写回黄金基线文件，而不是与基线比较 |
+| `--baseline-file` | internal/tooling/benchmark/rag/testdata/golden/scifact-large.json | 黄金基线文件路径（默认 scifact/large 口径） |
 | `--cache-dir` | - | 数据集缓存根目录（默认用户缓存目录下的 zhongkui/beir） |
 | `--dataset` | scifact | BEIR 数据集名称（下载源下的同名 zip） |
 | `--dir` | - | 已下载的 BEIR 目录（含 corpus.jsonl、queries.jsonl、qrels/test.tsv）；指定后不联网 |
+| `--no-baseline` | false | 跳过与黄金基线的比较（仅输出本次评测结果，用于临时评估其他数据集） |
 | `--no-download` | false | 禁止联网下载：缓存缺失时直接报错 |
 | `--out` | - | 把基准报告写入指定 JSON 文件 |
 | `--prepare-only` | false | 仅下载并准备数据集后退出（不执行评测） |
@@ -85,7 +93,7 @@ RAG 离线确定性基准
 
 RAG 在线端到端基准
 
-把 BEIR 数据集导入知识库专用租户，走真实 embedding 与混合检索（可选 LLM 重排），按 qrels 计算文档级召回与 MRR；需要配置文件、数据库与已启用的 AI 运行时。
+把 BEIR 数据集导入知识库专用租户，走真实 embedding 与混合检索（可选 LLM 重排），按 qrels 计算文档级召回与 MRR；--search 可只跑向量或关键词单路，用于量化各路对最终结果的贡献（混合模式额外输出关键词覆盖率与归因）。需要配置文件、数据库与已启用的 AI 运行时。
 
 示例：
 
@@ -98,15 +106,19 @@ RAG 在线端到端基准
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
 | `--base-url` | https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets | BEIR 数据集下载基地址 |
+| `--baseline` | false | 把本次在线评测报告写回在线基线文件，而不是与基线比较 |
+| `--baseline-file` | - | 在线基线文件路径（默认按数据集与检索路隔离到 testdata/golden/&lt;数据集>/&lt;检索路>.json） |
 | `--cache-dir` | - | 数据集缓存根目录（默认用户缓存目录下的 zhongkui/beir） |
 | `--cleanup` | false | 基准结束后清理该租户的基准文档与分块 |
 | `--dataset` | scifact | BEIR 数据集名称（下载源下的同名 zip） |
 | `--dir` | - | 已下载的 BEIR 目录（含 corpus.jsonl、queries.jsonl、qrels/test.tsv）；指定后不联网 |
+| `--no-baseline` | false | 跳过与在线基线的比较（仅输出本次评测结果，用于临时评估其他数据集） |
 | `--no-download` | false | 禁止联网下载：缓存缺失时直接报错 |
 | `--no-rerank` | false | 跳过 LLM 重排，仅用向量与关键词融合结果评估 |
 | `--out` | - | 把基准报告写入指定 JSON 文件 |
 | `--prepare-only` | false | 仅下载并准备数据集后退出（不执行评测） |
 | `--scale` | small | 数据集规模档位：small \| medium \| large |
+| `--search` | hybrid | 本次评测执行的检索路：hybrid（向量 + 关键词融合）\| vector（仅向量）\| keyword（仅关键词，不调用 embedding） |
 | `--tenant` | - | 导入目标租户名（默认 bench-&lt;dataset>） |
 | `--top-k` | 5 | 检索评估的截断深度 K：同时作为检索的最终条数与各指标的 @K（默认 5） |
 

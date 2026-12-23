@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 )
 
 // fixedNow 返回固定时间，保证事件时间戳断言可重复。
@@ -18,8 +20,8 @@ func TestEmitterSequence(t *testing.T) {
 	emitter.now = fixedNow
 	emitter.SetMessageID(42)
 
-	first := emitter.BlockCreated(1, BlockKindReasoning, ReasoningBlockPayload{Text: "思考"})
-	second := emitter.BlockDelta(1, BlockKindReasoning, "增量")
+	first := emitter.BlockCreated(1, contract.BlockKindReasoning, contract.ReasoningBlockPayload{Text: "思考"})
+	second := emitter.BlockDelta(1, contract.BlockKindReasoning, "增量")
 
 	if first.Validate() != nil || second.Validate() != nil {
 		t.Fatalf("事件校验失败: %v / %v", first.Validate(), second.Validate())
@@ -27,20 +29,20 @@ func TestEmitterSequence(t *testing.T) {
 	if first.Seq != 1 || second.Seq != 2 {
 		t.Fatalf("seq = %d / %d, want 1 / 2", first.Seq, second.Seq)
 	}
-	if first.V != Version || first.SessionID != 7 || first.RunID != "run-1" || first.MessageID != 42 {
+	if first.V != contract.ProtocolVersion || first.SessionID != 7 || first.RunID != "run-1" || first.MessageID != 42 {
 		t.Fatalf("信封字段不符: %+v", first)
 	}
 	if !first.TS.Equal(fixedNow()) {
 		t.Fatalf("ts = %v", first.TS)
 	}
-	created, ok := first.Payload.(BlockCreatedPayload)
+	created, ok := first.Payload.(contract.BlockCreatedPayload)
 	if !ok {
 		t.Fatalf("payload 类型 = %T", first.Payload)
 	}
-	if created.BlockSeq != 1 || created.Kind != BlockKindReasoning {
+	if created.BlockSeq != 1 || created.Kind != contract.BlockKindReasoning {
 		t.Fatalf("created payload = %+v", created)
 	}
-	delta, ok := second.Payload.(BlockDeltaPayload)
+	delta, ok := second.Payload.(contract.BlockDeltaPayload)
 	if !ok || delta.Text != "增量" {
 		t.Fatalf("delta payload = %+v (%T)", second.Payload, second.Payload)
 	}
@@ -51,8 +53,8 @@ func TestSnapshotEmitter(t *testing.T) {
 	emitter := NewSnapshotEmitter(9)
 	emitter.now = fixedNow
 
-	begin := emitter.SnapshotBegin()
-	message := emitter.SnapshotMessage(MessageSnapshot{ID: 88, Role: "assistant"})
+	begin := emitter.SnapshotBegin(contract.SnapshotBeginPayload{Mode: "history", BlockWatermark: 5})
+	message := emitter.SnapshotMessage(contract.MessageSnapshot{ID: 88, Role: "assistant"})
 	end := emitter.SnapshotEnd()
 
 	if begin.RunID != "" || message.RunID != "" || end.RunID != "" {
@@ -73,10 +75,10 @@ func TestSnapshotEmitter(t *testing.T) {
 func TestEventJSON(t *testing.T) {
 	emitter := NewEmitter(3, "run-2")
 	emitter.now = fixedNow
-	event := emitter.ToolCallUpdated(5, ToolCallRecord{
+	event := emitter.ToolCallUpdated(5, contract.ToolCallRecord{
 		CallID:    "call-1",
 		ToolName:  "knowledge_search",
-		Status:    ToolCallStatusDone,
+		Status:    contract.ToolCallStatusDone,
 		ElapsedMs: 12,
 	})
 
@@ -97,15 +99,15 @@ func TestEventJSON(t *testing.T) {
 
 // TestEventValidate 验证协议版本、游标与必填字段的基础校验。
 func TestEventValidate(t *testing.T) {
-	event := Event{V: Version, Seq: 1, Type: EventTypeSnapshotEnd, SessionID: 1}
+	event := contract.Event{V: contract.ProtocolVersion, Seq: 1, Type: contract.EventTypeSnapshotEnd, SessionID: 1}
 	if err := event.Validate(); err != nil {
 		t.Fatalf("合法事件不应报错: %v", err)
 	}
-	bad := []Event{
-		{V: 2, Seq: 1, Type: EventTypeSnapshotEnd, SessionID: 1},
-		{V: Version, Seq: 0, Type: EventTypeSnapshotEnd, SessionID: 1},
-		{V: Version, Seq: 1, SessionID: 1},
-		{V: Version, Seq: 1, Type: EventTypeSnapshotEnd},
+	bad := []contract.Event{
+		{V: 2, Seq: 1, Type: contract.EventTypeSnapshotEnd, SessionID: 1},
+		{V: contract.ProtocolVersion, Seq: 0, Type: contract.EventTypeSnapshotEnd, SessionID: 1},
+		{V: contract.ProtocolVersion, Seq: 1, SessionID: 1},
+		{V: contract.ProtocolVersion, Seq: 1, Type: contract.EventTypeSnapshotEnd},
 	}
 	for i, item := range bad {
 		if err := item.Validate(); err == nil {

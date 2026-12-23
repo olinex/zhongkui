@@ -1,13 +1,12 @@
 package turns
 
 // 本文件定义历史重建的分组容器与定位辅助：assistantHistoryGroup 聚合一轮回答期间的助手 / 工具
-// 消息，其方法负责追加块与正文、登记工具调用并按调用 ID 回填结果；同文件还提供末尾助手组定位、
-// 消息引用解析与时间格式化。重建流程本身见 history_snapshot.go。
+// 消息，其方法负责追加块与正文、登记工具调用并按调用 ID 回填结果；同文件还提供末尾助手组定位
+// 与消息引用解析。重建流程本身见 history_snapshot.go。
 
 import (
 	"encoding/json"
 	"strings"
-	"time"
 
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/messaging"
@@ -26,8 +25,8 @@ type toolBlockLocation struct {
 
 // assistantHistoryGroup 聚合一轮回答期间的全部助手 / 工具消息。
 type assistantHistoryGroup struct {
-	snapshot  MessageSnapshot
-	blocks    []Block
+	snapshot  contract.MessageSnapshot
+	blocks    []contract.Block
 	blockSeq  int
 	round     int
 	content   []string
@@ -40,16 +39,16 @@ type assistantHistoryGroup struct {
 
 func newAssistantHistoryGroup() *assistantHistoryGroup {
 	return &assistantHistoryGroup{
-		snapshot:  MessageSnapshot{Role: "assistant", Phase: models.AgentRunPhaseNone},
+		snapshot:  contract.MessageSnapshot{Role: "assistant", Phase: models.AgentRunPhaseNone},
 		toolIndex: make(map[string]toolBlockLocation),
 	}
 }
 
 // appendBlock 追加一块并返回块下标。
-func (g *assistantHistoryGroup) appendBlock(kind BlockKind, payload any) int {
+func (g *assistantHistoryGroup) appendBlock(kind contract.BlockKind, payload any) int {
 	g.blockSeq++
-	g.blocks = append(g.blocks, Block{Seq: g.blockSeq, Kind: kind, Payload: payload})
-	if kind == BlockKindNextSteps {
+	g.blocks = append(g.blocks, contract.Block{Seq: g.blockSeq, Kind: kind, Payload: payload})
+	if kind == contract.BlockKindNextSteps {
 		g.nextSteps = true
 	}
 	return len(g.blocks) - 1
@@ -72,39 +71,39 @@ func (g *assistantHistoryGroup) appendToolCalls(calls []messaging.ToolCall) {
 	}
 	g.round++
 	round := g.round
-	records := make([]ToolCallRecord, 0, len(calls))
+	records := make([]contract.ToolCallRecord, 0, len(calls))
 	blockIdx := -1
 	for _, call := range calls {
 		if call.Name == "" {
 			continue
 		}
 		if loc, ok := g.toolIndex[call.ID]; ok && call.ID != "" {
-			payload := g.blocks[loc.block].Payload.(ToolCallsBlockPayload)
+			payload := g.blocks[loc.block].Payload.(contract.ToolCallsBlockPayload)
 			payload.Calls[loc.call].ToolName = call.Name
 			payload.Calls[loc.call].Arguments = call.Args
 			g.blocks[loc.block].Payload = payload
 			continue
 		}
-		record := ToolCallRecord{
+		record := contract.ToolCallRecord{
 			CallID:    call.ID,
 			ToolName:  call.Name,
 			Arguments: call.Args,
 			ExecOwner: contract.ToolExecOwnerBackend,
 			Round:     round,
-			Status:    ToolCallStatusStart,
+			Status:    contract.ToolCallStatusStart,
 		}
 		if blockIdx < 0 {
 			records = append(records, record)
-			blockIdx = g.appendBlock(BlockKindToolCalls, ToolCallsBlockPayload{Calls: records})
+			blockIdx = g.appendBlock(contract.BlockKindToolCalls, contract.ToolCallsBlockPayload{Calls: records})
 			continue
 		}
-		payload := g.blocks[blockIdx].Payload.(ToolCallsBlockPayload)
+		payload := g.blocks[blockIdx].Payload.(contract.ToolCallsBlockPayload)
 		payload.Calls = append(payload.Calls, record)
 		g.blocks[blockIdx].Payload = payload
 	}
 	// 登记块内每条调用的位置。
 	if blockIdx >= 0 {
-		payload := g.blocks[blockIdx].Payload.(ToolCallsBlockPayload)
+		payload := g.blocks[blockIdx].Payload.(contract.ToolCallsBlockPayload)
 		for i, record := range payload.Calls {
 			if record.CallID != "" {
 				g.toolIndex[record.CallID] = toolBlockLocation{block: blockIdx, call: i}
@@ -119,9 +118,9 @@ func (g *assistantHistoryGroup) completeToolCall(id, name, content string) {
 		return
 	}
 	if loc, ok := g.toolIndex[id]; ok {
-		payload := g.blocks[loc.block].Payload.(ToolCallsBlockPayload)
+		payload := g.blocks[loc.block].Payload.(contract.ToolCallsBlockPayload)
 		record := payload.Calls[loc.call]
-		record.Status = ToolCallStatusDone
+		record.Status = contract.ToolCallStatusDone
 		record.Result = content
 		if name != "" {
 			record.ToolName = name
@@ -131,15 +130,15 @@ func (g *assistantHistoryGroup) completeToolCall(id, name, content string) {
 		return
 	}
 	g.round++
-	record := ToolCallRecord{
+	record := contract.ToolCallRecord{
 		CallID:    id,
 		ToolName:  name,
 		ExecOwner: contract.ToolExecOwnerBackend,
 		Round:     g.round,
-		Status:    ToolCallStatusDone,
+		Status:    contract.ToolCallStatusDone,
 		Result:    content,
 	}
-	block := g.appendBlock(BlockKindToolCalls, ToolCallsBlockPayload{Calls: []ToolCallRecord{record}})
+	block := g.appendBlock(contract.BlockKindToolCalls, contract.ToolCallsBlockPayload{Calls: []contract.ToolCallRecord{record}})
 	g.toolIndex[id] = toolBlockLocation{block: block, call: 0}
 }
 
@@ -167,12 +166,4 @@ func decodeMessageCitations(row *modelsai.AgentMessage) []retrieval.RetrievalRes
 		return nil
 	}
 	return citations
-}
-
-// formatMessageTime 把消息创建时间格式化为 UTC RFC3339；零值返回空串。
-func formatMessageTime(value time.Time) string {
-	if value.IsZero() {
-		return ""
-	}
-	return value.UTC().Format(time.RFC3339)
 }

@@ -466,7 +466,7 @@ sequenceDiagram
 | 函数 | 方法与路径 |
 | --- | --- |
 | `assistantChatStream` | `POST /ai/agent/:sessionID/chat` |
-| `assistantRenderStream` | `GET /ai/agent/:sessionID/render`（历史快照 + 在途事件） |
+| `assistantRenderStream` | `POST /ai/agent/:sessionID/render`（历史快照 + 在途事件，请求体复用统一分页 page / pageSize） |
 | `assistantActionStream` | `POST /ai/agent/:sessionID/action`（审批 / 问卷后续跑） |
 | `assistantEventsStream` | `GET /ai/agent/:sessionID/events?after=<seq>` |
 | `assistantCompactStream` | `POST /ai/session/:id/compact` |

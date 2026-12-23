@@ -207,6 +207,10 @@
 | mcpServerName | string | - | - | - | - |
 | remoteName | string | - | - | - | - |
 | enabled | bool | - | - | - | - |
+| blacklistedTenants | []string | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | description | string | - | - | - | - |
 
 ## 响应示例
@@ -218,6 +222,7 @@
   "mcpServerName": "string",
   "remoteName": "string",
   "enabled": false,
+  "blacklistedTenants": ["string"],
   "description": "string"
 }
 ```

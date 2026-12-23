@@ -114,7 +114,7 @@ func DimensionSummaryGet(c *gin.Context, deps views.Deps)
 DimensionSummaryGet 处理通用维度汇总查询。 只发一条对 dimension\_summings 的按维度分组聚合：维度值数用 uniqExact\(model, item\) 按「协议 \+ 维度值」 去重计数（同一签名在两种协议下各计一次）、命中次数为 SUM\(hits\)，并固定附加当前租户、 可选协议范围（缺省同时统计 h1 \+ h2）与 180 天保留窗口条件。 未指定 dimensions 时汇总全部已注册维度；无数据时返回空列表，不视为错误。
 
 <a name="FingerprintTagStatsGet"></a>
-## func [FingerprintTagStatsGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/traffic/traffic_fingerprint.go#L54>)
+## func [FingerprintTagStatsGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/traffic/traffic_fingerprint.go#L55>)
 
 ```go
 func FingerprintTagStatsGet(c *gin.Context, deps views.Deps)
@@ -464,7 +464,7 @@ type DimensionSummaryOut struct {
 ```
 
 <a name="FingerprintTagStatsIn"></a>
-## type [FingerprintTagStatsIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/traffic/traffic_fingerprint.go#L19-L36>)
+## type [FingerprintTagStatsIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/traffic/traffic_fingerprint.go#L20-L37>)
 
 FingerprintTagStatsIn 定义指纹签名标签统计查询的入参：一次请求同时取回标签词云与时序热力图。 签名串由前端从列表行带入，服务端按 租户 \+ 协议 \+ 维度 \+ 签名 等值过滤，租户条件不可覆盖。
 
@@ -475,9 +475,9 @@ type FingerprintTagStatsIn struct {
     Dimension models.Dimension `json:"dimension" binding:"required,enum=fingerprintDimension"`
     // Item 指纹签名串，对应 tag_summings.item，长度上限 1024
     Item string `json:"item" binding:"required,max=1024"`
-    // Protocol 签名所属协议（http1 / http2）：与统计模型一一映射，空值按 http1 统计；
+    // Protocol 签名所属协议（http1 / http2）：与统计模型一一映射，缺省由 defaults 填为 http1；
     // 取值由 apiProtocol 枚举类约束，非法协议在绑定阶段直接 400
-    Protocol models.Protocol `json:"protocol" binding:"omitempty,enum=apiProtocol"`
+    Protocol models.Protocol `json:"protocol" default:"http1" binding:"enum=apiProtocol"`
     // TimestampFrom 统计起始时间（含）
     TimestampFrom time.Time `json:"timestampFrom" binding:"required"`
     // TimestampTo 统计结束时间（含）：必须晚于起始时间，且跨度不超过 tag_summings 的保留窗口 30 天
@@ -490,7 +490,7 @@ type FingerprintTagStatsIn struct {
 ```
 
 <a name="FingerprintTagStatsOut"></a>
-## type [FingerprintTagStatsOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/traffic/traffic_fingerprint.go#L41-L46>)
+## type [FingerprintTagStatsOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/traffic/traffic_fingerprint.go#L42-L47>)
 
 FingerprintTagStatsOut 定义指纹签名标签统计查询的输出结构：词云与时序热力图一次返回， 结构与 API 元信息标签统计同构（共用 traffic\_tag.go 的标签统计输出）， 统计对象由「元信息解析出的 API」换成「指纹签名」。
 

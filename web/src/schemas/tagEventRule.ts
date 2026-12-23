@@ -1,7 +1,8 @@
 import * as yup from "yup";
 
 // 与后端 TagEventRuleConditionIn 约束一致（window 在前端以分钟数输入）：
-// window 上限 7 天（10080 分钟），threshold 上限 1000000
+// window 上限 7 天（10080 分钟），threshold 上限 1000000；
+// model 与 dimension 必填（tag_summings 按维度展开同一流量，缺维度条件的计数会重复计入同一请求）
 export const tagEventConditionSchema = () =>
   yup.object({
     name: yup
@@ -12,11 +13,20 @@ export const tagEventConditionSchema = () =>
       .min(1)
       .max(255)
       .label("model.tagEventCondition.field.name"),
-    model: yup.string().trim().nonNullable().max(255).label("model.tagEventCondition.field.model"),
+    model: yup
+      .string()
+      .trim()
+      .nonNullable()
+      .required()
+      .min(1)
+      .max(255)
+      .label("model.tagEventCondition.field.model"),
     dimension: yup
       .string()
       .trim()
       .nonNullable()
+      .required()
+      .min(1)
       .max(128)
       .label("model.tagEventCondition.field.dimension"),
     item: yup.string().trim().nonNullable().max(255).label("model.tagEventCondition.field.item"),

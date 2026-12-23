@@ -3,6 +3,7 @@ package admin
 import (
 	// 标准库
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -436,21 +437,30 @@ func buildMetricSummaryItems(rows []metricSummaryRow) []*MetricSummaryItemOut {
 			MetricName:     row.MetricName,
 			MetricType:     row.MetricType,
 			Points:         row.Points,
-			ValueTotal:     row.ValueTotal,
-			GaugeAvg:       row.GaugeAvg,
+			ValueTotal:     finiteOrZero(row.ValueTotal),
+			GaugeAvg:       finiteOrZero(row.GaugeAvg),
 			HistogramCount: row.HistogramCount,
-			HistogramSum:   row.HistogramSum,
+			HistogramSum:   finiteOrZero(row.HistogramSum),
 		}
 		if row.MetricType == base.MetricPointTypeHistogram {
 			counts := parseMetricBucketCounts(row.BucketCounts)
 			bounds := parseMetricBounds(row.ExplicitBounds)
-			item.P10 = metricHistogramQuantile(bounds, counts, metrics.QuantileP10)
-			item.P50 = metricHistogramQuantile(bounds, counts, metrics.QuantileP50)
-			item.P90 = metricHistogramQuantile(bounds, counts, metrics.QuantileP90)
+			item.P10 = finiteOrZero(metricHistogramQuantile(bounds, counts, metrics.QuantileP10))
+			item.P50 = finiteOrZero(metricHistogramQuantile(bounds, counts, metrics.QuantileP50))
+			item.P90 = finiteOrZero(metricHistogramQuantile(bounds, counts, metrics.QuantileP90))
 		}
 		items = append(items, item)
 	}
 	return items
+}
+
+// finiteOrZero 把 NaN / ±Inf 收敛为 0：ClickHouse 的 avg / 分位在窗口内没有匹配样本时返回 NaN，
+// 而 encoding/json 无法序列化非有限浮点（整条响应会因一个 NaN 而写不出正文），故出参统一收敛。
+func finiteOrZero(value float64) float64 {
+	if math.IsNaN(value) || math.IsInf(value, 0) {
+		return 0
+	}
+	return value
 }
 
 // parseMetricBucketCounts 解析逗号分隔的直方图桶计数；空串或存在非法数值时返回空切片。

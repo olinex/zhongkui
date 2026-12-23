@@ -10,6 +10,7 @@ import type {
   LlmModelUpdateIn,
   LlmParamResetIn,
   LlmParamSetIn,
+  LlmToolBlacklistSetIn,
   LlmToolSearchIn,
   LlmToolSetEnabledIn,
   McpServerCreateIn,
@@ -140,4 +141,9 @@ export function llmToolSetEnabled(data: LlmToolSetEnabledIn): AxiosPromise {
 // llmToolBatchDelete 批量删除工具：含 builtin 来源工具时后端整批拒绝
 export function llmToolBatchDelete(ids: FlexIDs): AxiosPromise {
   return request.post("/admin/llm/tool/delete", { ids });
+}
+
+// llmToolBlacklistSet 设置工具租户黑名单：以提交的租户名清单整体替换（空清单即清空）
+export function llmToolBlacklistSet(id: number, data: LlmToolBlacklistSetIn): AxiosPromise {
+  return request.post(`/admin/llm/tool/${id}/blacklist/set`, data);
 }

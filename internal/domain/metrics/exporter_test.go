@@ -15,6 +15,7 @@ import (
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 	"gorm.io/gorm/schema"
 
+	"zhongkuisec.com/zhongkui/internal/models/metrics"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/tooling/testdb"
 )
@@ -100,7 +101,7 @@ func TestRowsOf(t *testing.T) {
 
 	rows, dropped := rowsOf(rm, now)
 
-	byName := make(map[string][]otelMetricPoint, len(rows))
+	byName := make(map[string][]metrics.MetricPoint, len(rows))
 	for _, row := range rows {
 		byName[row.MetricName] = append(byName[row.MetricName], row)
 	}
@@ -248,7 +249,7 @@ func TestShutdownIdempotent(t *testing.T) {
 // ClickHouse Array 列，切片字段必须显式声明列类型，否则 gorm 会把它们当关联关系解析并报
 // unsupported data type，使整表指标写入中断（导出器只在告警日志里体现，页面表现为无数据）。
 func TestMetricPointSchemaParses(t *testing.T) {
-	if _, err := schema.Parse(&otelMetricPoint{}, &sync.Map{}, schema.NamingStrategy{}); err != nil {
+	if _, err := schema.Parse(&metrics.MetricPoint{}, &sync.Map{}, schema.NamingStrategy{}); err != nil {
 		t.Fatalf("解析指标明细行模型失败：%v", err)
 	}
 }
@@ -259,7 +260,7 @@ func TestExportHistogramBucketsRoundTrip(t *testing.T) {
 	db := testdb.Raw(t)
 
 	now := time.Now().UTC().Truncate(time.Millisecond)
-	row := otelMetricPoint{
+	row := metrics.MetricPoint{
 		Tenant:         "tenant-a",
 		ServiceName:    "web",
 		Scope:          "zhongkui/test",
@@ -274,11 +275,11 @@ func TestExportHistogramBucketsRoundTrip(t *testing.T) {
 		ExplicitBounds: []float64{0.1, 0.5},
 		CreatedAt:      now,
 	}
-	if err := db.Table(base.TableOtelMetricPoints).CreateInBatches([]otelMetricPoint{row}, exportBatchSize).Error; err != nil {
+	if err := db.Table(base.TableOtelMetricPoints).CreateInBatches([]metrics.MetricPoint{row}, exportBatchSize).Error; err != nil {
 		t.Fatalf("写入指标明细行失败：%v", err)
 	}
 
-	var got otelMetricPoint
+	var got metrics.MetricPoint
 	if err := db.Table(base.TableOtelMetricPoints).Where("metric_name = ?", row.MetricName).Take(&got).Error; err != nil {
 		t.Fatalf("读回指标明细行失败：%v", err)
 	}

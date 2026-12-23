@@ -12,6 +12,7 @@ import (
 
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/messaging"
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
@@ -63,7 +64,10 @@ type assistantProjector[M adk.MessageType] struct {
 	blockSeq  int
 	round     int
 	toolSeqs  map[string]int
-	toolCalls map[string]ToolCallRecord
+	toolCalls map[string]contract.ToolCallRecord
+	// onIntermediate 是中间消息的即时落库回调：每产生一条 assistant/tool 消息调用一次，使已完成的
+	// 片段在进程重启后仍可回放；未装配时只在回合收口统一落库。
+	onIntermediate func(message M)
 
 	reasoningSeq  int
 	reasoningText strings.Builder
@@ -73,13 +77,15 @@ type assistantProjector[M adk.MessageType] struct {
 
 // streamAssistantEvents 投影一个回合的 agent 事件流，返回持久化所需结果。
 // started 为 turn.started 载荷；续跑时还会下发 interaction.resumed 与挂起块终态。
-func streamAssistantEvents[M adk.MessageType](stream *turnStream, events *adk.AsyncIterator[*adk.TypedAgentEvent[M]], started TurnStartedPayload, opts ...assistantStreamOption) (StreamResult[M], error) {
+// onIntermediate 非空时，每产生一条中间消息立即回调（增量落库）；回调必须自行处理错误。
+func streamAssistantEvents[M adk.MessageType](stream *turnStream, events *adk.AsyncIterator[*adk.TypedAgentEvent[M]], started contract.TurnStartedPayload, onIntermediate func(message M), opts ...assistantStreamOption) (StreamResult[M], error) {
 	p := &assistantProjector[M]{
-		stream:    stream,
-		options:   resolveAssistantStreamOptions(opts),
-		seed:      stream.ProjectionSeed(),
-		toolSeqs:  make(map[string]int),
-		toolCalls: make(map[string]ToolCallRecord),
+		stream:         stream,
+		options:        resolveAssistantStreamOptions(opts),
+		seed:           stream.ProjectionSeed(),
+		toolSeqs:       make(map[string]int),
+		toolCalls:      make(map[string]contract.ToolCallRecord),
+		onIntermediate: onIntermediate,
 	}
 	p.blockSeq = p.seed.BlockSeq
 	p.round = p.seed.Round
@@ -94,13 +100,13 @@ func streamAssistantEvents[M adk.MessageType](stream *turnStream, events *adk.As
 	if started.Resumed {
 		if len(p.seed.Interrupts) > 0 {
 			ids := append([]string(nil), p.seed.Interrupts...)
-			p.stream.Emit(func(e *Emitter) Event {
+			p.stream.Emit(func(e *Emitter) contract.Event {
 				return e.InteractionResumed(ids)
 			})
 		}
 		for _, update := range p.seed.Updates {
 			update := update
-			p.stream.Emit(func(e *Emitter) Event {
+			p.stream.Emit(func(e *Emitter) contract.Event {
 				return e.BlockUpdated(update.Seq, update.Kind, update.Payload)
 			})
 		}
@@ -109,53 +115,54 @@ func streamAssistantEvents[M adk.MessageType](stream *turnStream, events *adk.As
 	return p.streamEvents(events)
 }
 
-func (p *assistantProjector[M]) emitTurnStarted(started TurnStartedPayload) {
+func (p *assistantProjector[M]) emitTurnStarted(started contract.TurnStartedPayload) {
 	payload := started
-	p.stream.Emit(func(e *Emitter) Event {
-		return e.Next(EventTypeTurnStarted, payload)
+	p.stream.Emit(func(e *Emitter) contract.Event {
+		return e.Next(contract.EventTypeTurnStarted, payload)
 	})
 }
 
-func (p *assistantProjector[M]) emitMessageStarted(started TurnStartedPayload) {
-	payload := MessageStartedPayload{Role: "assistant"}
+func (p *assistantProjector[M]) emitMessageStarted(started contract.TurnStartedPayload) {
+	payload := contract.MessageStartedPayload{Role: "assistant"}
 	if started.Resumed {
 		payload.MessageID = started.AssistantMessageID
 	}
-	p.stream.Emit(func(e *Emitter) Event {
-		return e.Next(EventTypeMessageStarted, payload)
+	p.stream.Emit(func(e *Emitter) contract.Event {
+		return e.Next(contract.EventTypeMessageStarted, payload)
 	})
 }
 
 // nextBlock 分配块序号、记录跨轮状态并下发 block.created。
-func (p *assistantProjector[M]) nextBlock(kind BlockKind, payload any) int {
+func (p *assistantProjector[M]) nextBlock(kind contract.BlockKind, payload any) int {
 	p.blockSeq++
 	p.stream.NoteBlockSeq(p.blockSeq)
 	seq := p.blockSeq
-	p.stream.Emit(func(e *Emitter) Event {
+	p.stream.Emit(func(e *Emitter) contract.Event {
 		return e.BlockCreated(seq, kind, payload)
 	})
 	return seq
 }
 
-func (p *assistantProjector[M]) emitDelta(seq int, kind BlockKind, text string) {
-	p.stream.Emit(func(e *Emitter) Event {
+func (p *assistantProjector[M]) emitDelta(seq int, kind contract.BlockKind, text string) {
+	p.stream.Emit(func(e *Emitter) contract.Event {
 		return e.BlockDelta(seq, kind, text)
 	})
 }
 
-func (p *assistantProjector[M]) emitUpdated(seq int, kind BlockKind, payload any) {
-	p.stream.Emit(func(e *Emitter) Event {
+func (p *assistantProjector[M]) emitUpdated(seq int, kind contract.BlockKind, payload any) {
+	p.stream.Emit(func(e *Emitter) contract.Event {
 		return e.BlockUpdated(seq, kind, payload)
 	})
 }
 
+// emitError 把终态生成错误投影为 turn.error：错误码按错误类别标注，供前端区分提示与降级策略。
 func (p *assistantProjector[M]) emitError(err error) {
 	message := ""
 	if err != nil {
 		message = err.Error()
 	}
-	p.stream.Emit(func(e *Emitter) Event {
-		return e.TurnError(message, "")
+	p.stream.Emit(func(e *Emitter) contract.Event {
+		return e.TurnError(message, models.AgentTurnErrorCodeProviderError)
 	})
 }
 
@@ -165,8 +172,8 @@ func (p *assistantProjector[M]) emitRetrying(err error) {
 	if err != nil {
 		message = err.Error()
 	}
-	p.stream.Emit(func(e *Emitter) Event {
-		return e.TurnError(message, "retrying")
+	p.stream.Emit(func(e *Emitter) contract.Event {
+		return e.TurnError(message, models.AgentTurnErrorCodeRetrying)
 	})
 }
 
@@ -177,10 +184,10 @@ func (p *assistantProjector[M]) appendReasoning(text string) {
 	}
 	p.reasoningText.WriteString(text)
 	if p.reasoningSeq == 0 {
-		p.reasoningSeq = p.nextBlock(BlockKindReasoning, ReasoningBlockPayload{Text: text})
+		p.reasoningSeq = p.nextBlock(contract.BlockKindReasoning, contract.ReasoningBlockPayload{Text: text})
 		return
 	}
-	p.emitDelta(p.reasoningSeq, BlockKindReasoning, text)
+	p.emitDelta(p.reasoningSeq, contract.BlockKindReasoning, text)
 }
 
 // sealReasoning 收敛当前思考块；下一段思考会另起一块。
@@ -188,21 +195,21 @@ func (p *assistantProjector[M]) sealReasoning() {
 	if p.reasoningSeq == 0 {
 		return
 	}
-	p.emitUpdated(p.reasoningSeq, BlockKindReasoning, ReasoningBlockPayload{Text: p.reasoningText.String()})
+	p.emitUpdated(p.reasoningSeq, contract.BlockKindReasoning, contract.ReasoningBlockPayload{Text: p.reasoningText.String()})
 	p.reasoningSeq = 0
 	p.reasoningText.Reset()
 }
 
 // openContent 新建正文块，载荷为首个增量。
 func (p *assistantProjector[M]) openContent(text string) {
-	p.contentSeq = p.nextBlock(BlockKindContent, ContentBlockPayload{Text: text})
+	p.contentSeq = p.nextBlock(contract.BlockKindContent, contract.ContentBlockPayload{Text: text})
 }
 
 func (p *assistantProjector[M]) appendContent(text string) {
 	if text == "" {
 		return
 	}
-	p.emitDelta(p.contentSeq, BlockKindContent, text)
+	p.emitDelta(p.contentSeq, contract.BlockKindContent, text)
 }
 
 // sealContent 收敛当前正文块为终态全文。
@@ -210,7 +217,7 @@ func (p *assistantProjector[M]) sealContent(final string) {
 	if p.contentSeq == 0 {
 		return
 	}
-	p.emitUpdated(p.contentSeq, BlockKindContent, ContentBlockPayload{Text: final})
+	p.emitUpdated(p.contentSeq, contract.BlockKindContent, contract.ContentBlockPayload{Text: final})
 	p.contentSeq = 0
 }
 
@@ -288,10 +295,10 @@ func (p *assistantProjector[M]) emitApprovalInterrupt(projection interruptProjec
 	if len(projection.approvals) == 0 {
 		return
 	}
-	records := make([]ApprovalCallRecord, 0, len(projection.approvals))
+	records := make([]contract.ApprovalCallRecord, 0, len(projection.approvals))
 	callIDs := make([]string, 0, len(projection.approvals))
 	for _, call := range projection.approvals {
-		records = append(records, ApprovalCallRecord{
+		records = append(records, contract.ApprovalCallRecord{
 			CallID:           call.CallID,
 			ToolName:         call.ToolName,
 			Arguments:        call.Arguments,
@@ -310,24 +317,24 @@ func (p *assistantProjector[M]) emitApprovalInterrupt(projection interruptProjec
 				if seq, located := p.toolSeqs[call.CallID]; located {
 					p.toolCalls[call.CallID] = record
 					p.stream.NoteToolCall(call.CallID, seq, record)
-					p.stream.Emit(func(e *Emitter) Event {
+					p.stream.Emit(func(e *Emitter) contract.Event {
 						return e.ToolCallUpdated(seq, record)
 					})
 				}
 			}
 		}
 	}
-	payload := ApprovalBlockPayload{Calls: records, CallIDs: callIDs}
-	seq := p.nextBlock(BlockKindApproval, payload)
-	p.stream.NoteInteraction(InteractionSubstateApproval, resumeBlock{
-		Substate: InteractionSubstateApproval,
+	payload := contract.ApprovalBlockPayload{Calls: records, CallIDs: callIDs}
+	seq := p.nextBlock(contract.BlockKindApproval, payload)
+	p.stream.NoteInteraction(contract.InteractionSubstateApproval, resumeBlock{
+		Substate: contract.InteractionSubstateApproval,
 		Seq:      seq,
-		Kind:     BlockKindApproval,
+		Kind:     contract.BlockKindApproval,
 		Payload:  payload,
 	})
 	ids := append([]string(nil), projection.approvalIDs...)
-	p.stream.Emit(func(e *Emitter) Event {
-		return e.InteractionWaiting(InteractionSubstateApproval, ids, seq)
+	p.stream.Emit(func(e *Emitter) contract.Event {
+		return e.InteractionWaiting(contract.InteractionSubstateApproval, ids, seq)
 	})
 	p.res.Interactions = append(p.res.Interactions, contract.Interaction{
 		Kind:    contract.InteractionApproval,
@@ -342,21 +349,21 @@ func (p *assistantProjector[M]) emitQuestionnaireInterrupt(projection interruptP
 	if len(projection.questions) == 0 {
 		return
 	}
-	payload := QuestionnaireBlockPayload{
+	payload := contract.QuestionnaireBlockPayload{
 		Questions:    projection.questions,
 		Awaiting:     true,
 		InterruptIDs: append([]string(nil), projection.questionnaireIDs...),
 	}
-	seq := p.nextBlock(BlockKindQuestionnaire, payload)
-	p.stream.NoteInteraction(InteractionSubstateAnswer, resumeBlock{
-		Substate: InteractionSubstateAnswer,
+	seq := p.nextBlock(contract.BlockKindQuestionnaire, payload)
+	p.stream.NoteInteraction(contract.InteractionSubstateAnswer, resumeBlock{
+		Substate: contract.InteractionSubstateAnswer,
 		Seq:      seq,
-		Kind:     BlockKindQuestionnaire,
+		Kind:     contract.BlockKindQuestionnaire,
 		Payload:  payload,
 	})
 	ids := append([]string(nil), projection.questionnaireIDs...)
-	p.stream.Emit(func(e *Emitter) Event {
-		return e.InteractionWaiting(InteractionSubstateAnswer, ids, seq)
+	p.stream.Emit(func(e *Emitter) contract.Event {
+		return e.InteractionWaiting(contract.InteractionSubstateAnswer, ids, seq)
 	})
 	p.res.Interactions = append(p.res.Interactions, contract.Interaction{
 		Kind:    contract.InteractionQuestionnaire,
@@ -372,8 +379,8 @@ func (p *assistantProjector[M]) emitFallbackInterrupt(projection interruptProjec
 		return
 	}
 	ids := append([]string(nil), p.res.InterruptIDs...)
-	p.stream.Emit(func(e *Emitter) Event {
-		return e.InteractionWaiting(InteractionSubstateApproval, ids, 0)
+	p.stream.Emit(func(e *Emitter) contract.Event {
+		return e.InteractionWaiting(contract.InteractionSubstateApproval, ids, 0)
 	})
 }
 
@@ -412,7 +419,7 @@ func (p *assistantProjector[M]) streamEvents(events *adk.AsyncIterator[*adk.Type
 				if messaging.VariantIsToolResult(mv) {
 					content, callID, name := messaging.DrainToolResult(mv)
 					p.completeToolCall(callID, name, content, timings.elapsed(callID))
-					p.res.Intermediates = append(p.res.Intermediates, messaging.NewToolResult[M](callID, name, content))
+					p.appendIntermediate(messaging.NewToolResult[M](callID, name, content))
 				} else if mv.IsStreaming && mv.MessageStream != nil {
 					if err := p.consumeStream(mv, timings); err != nil {
 						return p.res, errors.WithStack(err)
@@ -566,6 +573,15 @@ func (p *assistantProjector[M]) sealStreamContent(acc *assistantStreamAccumulato
 	p.res.LastContent = text
 }
 
+// appendIntermediate 记录一条待持久化的中间消息，并在装配了即时落库回调时同步回调：回调把
+// 「已完成的片段」在回合收口前就写入会话，进程重启后仍可回放。
+func (p *assistantProjector[M]) appendIntermediate(message M) {
+	p.res.Intermediates = append(p.res.Intermediates, message)
+	if p.onIntermediate != nil {
+		p.onIntermediate(message)
+	}
+}
+
 // appendStreamIntermediate 把流式分片归并为一条可持久化的 assistant 中间消息；
 // 分片无法合并时退回用累计正文与工具调用重建。
 func (p *assistantProjector[M]) appendStreamIntermediate(acc *assistantStreamAccumulator[M], toolCalls []messaging.ToolCall) {
@@ -578,12 +594,12 @@ func (p *assistantProjector[M]) appendStreamIntermediate(acc *assistantStreamAcc
 		if acc.nextSteps != nil && acc.nextSteps.Seen() {
 			merged = messaging.ReplaceAssistantText(merged, p.res.LastContent)
 		}
-		p.res.Intermediates = append(p.res.Intermediates, messaging.NormalizeForSession(merged))
+		p.appendIntermediate(messaging.NormalizeForSession(merged))
 		return
 	}
 	if acc.text.Len() > 0 || len(toolCalls) > 0 {
 		message := messaging.NewAssistant[M](acc.text.String(), toolCalls)
-		p.res.Intermediates = append(p.res.Intermediates, messaging.NormalizeForSession(message))
+		p.appendIntermediate(messaging.NormalizeForSession(message))
 	}
 }
 
@@ -619,7 +635,7 @@ func (p *assistantProjector[M]) consumeMessage(msg M, timings *assistantToolTime
 	addAssistantUsage(msg, &p.res)
 
 	if content != "" || len(calls) > 0 || messaging.HasContent(msg) {
-		p.res.Intermediates = append(p.res.Intermediates, messaging.NormalizeForSession(msg))
+		p.appendIntermediate(messaging.NormalizeForSession(msg))
 	}
 }
 
@@ -639,27 +655,27 @@ func (p *assistantProjector[M]) emitToolCalls(calls []messaging.ToolCall, timing
 			continue
 		}
 		timings.start(call.ID)
-		record := ToolCallRecord{
+		record := contract.ToolCallRecord{
 			CallID:    call.ID,
 			ToolName:  call.Name,
 			Arguments: call.Args,
 			ExecOwner: contract.ToolExecOwnerBackend,
 			Round:     round,
-			Status:    ToolCallStatusStart,
+			Status:    contract.ToolCallStatusStart,
 		}
 		if seq, ok := p.toolSeqs[call.ID]; ok && call.ID != "" {
 			// 同一调用（跨轮续跑 / 重复分片）：原位更新，不重复建块。
 			p.toolCalls[call.ID] = record
 			p.stream.NoteToolCall(call.ID, seq, record)
-			p.stream.Emit(func(e *Emitter) Event {
+			p.stream.Emit(func(e *Emitter) contract.Event {
 				return e.ToolCallUpdated(seq, record)
 			})
 			continue
 		}
 		if blockSeq == 0 {
-			blockSeq = p.nextBlock(BlockKindToolCalls, ToolCallsBlockPayload{Calls: []ToolCallRecord{record}})
+			blockSeq = p.nextBlock(contract.BlockKindToolCalls, contract.ToolCallsBlockPayload{Calls: []contract.ToolCallRecord{record}})
 		} else {
-			p.stream.Emit(func(e *Emitter) Event {
+			p.stream.Emit(func(e *Emitter) contract.Event {
 				return e.ToolCallUpdated(blockSeq, record)
 			})
 		}
@@ -677,7 +693,7 @@ func (p *assistantProjector[M]) completeToolCall(callID, name, content string, e
 	record, known := p.toolCalls[callID]
 	seq, located := p.toolSeqs[callID]
 	if known && located {
-		record.Status = ToolCallStatusDone
+		record.Status = contract.ToolCallStatusDone
 		record.Result = content
 		record.ElapsedMs = elapsed
 		if name != "" {
@@ -685,23 +701,23 @@ func (p *assistantProjector[M]) completeToolCall(callID, name, content string, e
 		}
 		p.toolCalls[callID] = record
 		p.stream.NoteToolCall(callID, seq, record)
-		p.stream.Emit(func(e *Emitter) Event {
+		p.stream.Emit(func(e *Emitter) contract.Event {
 			return e.ToolCallUpdated(seq, record)
 		})
 		return
 	}
 	p.round++
 	p.stream.NoteRound(p.round)
-	record = ToolCallRecord{
+	record = contract.ToolCallRecord{
 		CallID:    callID,
 		ToolName:  name,
 		ExecOwner: contract.ToolExecOwnerBackend,
 		Round:     p.round,
-		Status:    ToolCallStatusDone,
+		Status:    contract.ToolCallStatusDone,
 		ElapsedMs: elapsed,
 		Result:    content,
 	}
-	seq = p.nextBlock(BlockKindToolCalls, ToolCallsBlockPayload{Calls: []ToolCallRecord{record}})
+	seq = p.nextBlock(contract.BlockKindToolCalls, contract.ToolCallsBlockPayload{Calls: []contract.ToolCallRecord{record}})
 	p.toolCalls[callID] = record
 	p.stream.NoteToolCall(callID, seq, record)
 }
@@ -715,7 +731,7 @@ func (p *assistantProjector[M]) appendInlineNextSteps(filter assistantNextStepsF
 	if err != nil || !seen || len(steps) == 0 {
 		return
 	}
-	p.nextBlock(BlockKindNextSteps, NextStepsBlockPayload{Steps: steps})
+	p.nextBlock(contract.BlockKindNextSteps, contract.NextStepsBlockPayload{Steps: steps})
 	p.res.Interactions = append(p.res.Interactions, contract.Interaction{
 		Kind:    contract.InteractionNextSteps,
 		Status:  contract.InteractionAnswered,

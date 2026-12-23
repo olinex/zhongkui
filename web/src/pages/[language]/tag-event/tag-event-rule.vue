@@ -182,7 +182,6 @@
                       :items="modelOptions"
                       :label="$t('model.tagEventCondition.field.model')"
                       :error-messages="cond.touched ? cond.fieldErrors.model : ''"
-                      clearable
                     />
                   </v-col>
                 </v-row>
@@ -193,7 +192,6 @@
                       :items="dimensionOptions(cond.model)"
                       :label="$t('model.tagEventCondition.field.dimension')"
                       :error-messages="cond.touched ? cond.fieldErrors.dimension : ''"
-                      clearable
                       @update:model-value="onDimensionChange(cond, $event)"
                     />
                   </v-col>
@@ -422,7 +420,6 @@
                       :label="$t('model.tagEventCondition.field.model')"
                       :disabled="!editable"
                       :error-messages="cond.touched ? cond.fieldErrors.model : ''"
-                      clearable
                     />
                   </v-col>
                 </v-row>
@@ -434,7 +431,6 @@
                       :label="$t('model.tagEventCondition.field.dimension')"
                       :disabled="!editable"
                       :error-messages="cond.touched ? cond.fieldErrors.dimension : ''"
-                      clearable
                       @update:model-value="onDimensionChange(cond, $event)"
                     />
                   </v-col>
@@ -775,7 +771,8 @@ const dimensionOptions = (model: string): Array<{ title: string; value: string }
     value: d.value,
   }));
 
-// 清除下拉时 v-select 回传 null，统一落回空串（空串表示维度不限制，符合后端语义）
+// 维度必填（tag_summings 按维度展开同一流量，不限制维度会重复计数），下拉不提供清除；
+// 仍兜底把 null 落回空串，交由 required 校验提示补选
 const onDimensionChange = (cond: ConditionDraft, value: string | null): void => {
   cond.dimension = value ?? "";
   markTouched(cond);

@@ -16,11 +16,12 @@
 - [func AgentMessageListGet\(c \*gin.Context, deps views.Deps\)](<#AgentMessageListGet>)
 - [func AgentMessageTruncate\(c \*gin.Context, deps views.Deps\)](<#AgentMessageTruncate>)
 - [func AgentPromptOptimize\(c \*gin.Context, deps views.Deps\)](<#AgentPromptOptimize>)
+- [func AgentQuestionListGet\(c \*gin.Context, deps views.Deps\)](<#AgentQuestionListGet>)
 - [func AgentRender\(c \*gin.Context, deps views.Deps\)](<#AgentRender>)
+- [func AgentSessionBatchDelete\(c \*gin.Context, deps views.Deps\)](<#AgentSessionBatchDelete>)
 - [func AgentSessionBranch\(c \*gin.Context, deps views.Deps\)](<#AgentSessionBranch>)
 - [func AgentSessionCompact\(c \*gin.Context, deps views.Deps\)](<#AgentSessionCompact>)
 - [func AgentSessionCreate\(c \*gin.Context, deps views.Deps\)](<#AgentSessionCreate>)
-- [func AgentSessionDelete\(c \*gin.Context, deps views.Deps\)](<#AgentSessionDelete>)
 - [func AgentSessionDetailGet\(c \*gin.Context, deps views.Deps\)](<#AgentSessionDetailGet>)
 - [func AgentSessionListGet\(c \*gin.Context, deps views.Deps\)](<#AgentSessionListGet>)
 - [func AgentSessionRename\(c \*gin.Context, deps views.Deps\)](<#AgentSessionRename>)
@@ -61,10 +62,12 @@
 - [func RegisterRoutes\(group \*gin.RouterGroup, deps views.Deps, access views.AccessControl\)](<#RegisterRoutes>)
 - [func RetrievalDryRunStream\(c \*gin.Context, deps views.Deps\)](<#RetrievalDryRunStream>)
 - [func RetrievalOptions\(c \*gin.Context, deps views.Deps\)](<#RetrievalOptions>)
+- [type AgentAuditGradingOut](<#AgentAuditGradingOut>)
 - [type AgentCancelOut](<#AgentCancelOut>)
 - [type AgentChatIn](<#AgentChatIn>)
 - [type AgentInteractionReopenIn](<#AgentInteractionReopenIn>)
 - [type AgentLiveRunOut](<#AgentLiveRunOut>)
+- [type AgentMCPHealthOut](<#AgentMCPHealthOut>)
 - [type AgentMemoryBatchIn](<#AgentMemoryBatchIn>)
 - [type AgentMemoryDetailOut](<#AgentMemoryDetailOut>)
 - [type AgentMemoryItemOut](<#AgentMemoryItemOut>)
@@ -76,6 +79,10 @@
 - [type AgentMessageTruncateIn](<#AgentMessageTruncateIn>)
 - [type AgentPromptOptimizeIn](<#AgentPromptOptimizeIn>)
 - [type AgentPromptOptimizeOut](<#AgentPromptOptimizeOut>)
+- [type AgentQuestionItemOut](<#AgentQuestionItemOut>)
+- [type AgentQuestionListOut](<#AgentQuestionListOut>)
+- [type AgentRenderIn](<#AgentRenderIn>)
+- [type AgentSessionBatchIn](<#AgentSessionBatchIn>)
 - [type AgentSessionBranchIn](<#AgentSessionBranchIn>)
 - [type AgentSessionCompactIn](<#AgentSessionCompactIn>)
 - [type AgentSessionCreateIn](<#AgentSessionCreateIn>)
@@ -132,7 +139,7 @@
 
 
 <a name="AgentAbort"></a>
-## func [AgentAbort](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L277>)
+## func [AgentAbort](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L295>)
 
 ```go
 func AgentAbort(c *gin.Context, deps views.Deps)
@@ -141,7 +148,7 @@ func AgentAbort(c *gin.Context, deps views.Deps)
 AgentAbort 处理中止当前回合的请求（路由 POST /agent/:sessionID/abort）。 turns.Manager.Abort 立即停止 TurnLoop、以 turn.completed\(cancelled\) 收敛缓冲并作废挂起现场； 无在途回合时幂等。
 
 <a name="AgentAction"></a>
-## func [AgentAction](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L137>)
+## func [AgentAction](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L159>)
 
 ```go
 func AgentAction(c *gin.Context, deps views.Deps)
@@ -150,7 +157,7 @@ func AgentAction(c *gin.Context, deps views.Deps)
 AgentAction 处理审批 / 问卷动作的请求（SSE，路由 POST /agent/:sessionID/action）。 请求体直接绑定 contract.ActionRequest；动作到 ResumeParams 的映射、校验与 pending 现场认领全部由 turns.Manager.Action 完成，本接口只负责续跑与转发。
 
 <a name="AgentChat"></a>
-## func [AgentChat](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L46>)
+## func [AgentChat](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L45>)
 
 ```go
 func AgentChat(c *gin.Context, deps views.Deps)
@@ -159,16 +166,16 @@ func AgentChat(c *gin.Context, deps views.Deps)
 AgentChat 处理启动（或抢占）一轮对话的请求（SSE，路由 POST /agent/:sessionID/chat）。 校验租户 / AI 功能 / 属主 / 会话归属后，按会话锁定状态拒绝已达轮次上限的会话；请求可选指定 本轮技能（SkillID），非 0 时须存在、属于当前租户且已启用，否则以 400 拒绝（绝不静默忽略）； 随后把请求装配为 turns.ChatInput 交给 turns.Manager.Chat，运行在独立 goroutine 中执行，本接口只 负责订阅并转发事件。客户端断开只 detach 订阅，回合继续执行并写入会话缓冲。
 
 <a name="AgentEvents"></a>
-## func [AgentEvents](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L232>)
+## func [AgentEvents](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L255>)
 
 ```go
 func AgentEvents(c *gin.Context, deps views.Deps)
 ```
 
-AgentEvents 处理运行中重连订阅的请求（SSE，路由 GET /agent/:sessionID/events?after=）。 先回放缓冲中序号 \> after 的消息，再转发后续实时消息；无在途回合时回放后即结束。
+AgentEvents 处理运行中重连订阅的请求（SSE，路由 GET /agent/:sessionID/events?after=）。 先回放缓冲中序号 \> after 的消息，再转发后续实时消息；无在途回合时下发一条 run.idle 控制事件 后结束，客户端据此区分「空闲」与「刚结束」，不必再补一次 /render。
 
 <a name="AgentInteractionReopen"></a>
-## func [AgentInteractionReopen](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L187>)
+## func [AgentInteractionReopen](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L209>)
 
 ```go
 func AgentInteractionReopen(c *gin.Context, deps views.Deps)
@@ -213,7 +220,7 @@ func AgentMemorySetStatus(c *gin.Context, deps views.Deps)
 AgentMemorySetStatus 处理启停长期记忆的请求。 记忆不存在或不属于当前租户时返回 404；目标状态经枚举校验（active/archived）。
 
 <a name="AgentMessageListGet"></a>
-## func [AgentMessageListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L764>)
+## func [AgentMessageListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L865>)
 
 ```go
 func AgentMessageListGet(c *gin.Context, deps views.Deps)
@@ -222,7 +229,7 @@ func AgentMessageListGet(c *gin.Context, deps views.Deps)
 AgentMessageListGet 处理获取 AI 助手会话消息列表的请求。 会话不存在或不属于当前租户时返回 404；消息按创建时间升序返回（与对话顺序一致）。
 
 <a name="AgentMessageTruncate"></a>
-## func [AgentMessageTruncate](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L828>)
+## func [AgentMessageTruncate](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L978>)
 
 ```go
 func AgentMessageTruncate(c *gin.Context, deps views.Deps)
@@ -231,7 +238,7 @@ func AgentMessageTruncate(c *gin.Context, deps views.Deps)
 AgentMessageTruncate 处理从某一轮用户消息起截断会话消息的请求（路由 POST /session/:id/messages/truncate）。 供前端「回退 / 删除到某一轮对话」使用：按 UserMessageIndex（仅计用户消息）定位该轮提问，删除其 自身及之后的全部消息（含助手回复）。会话不存在 / 归属不符返回 404；目标用户消息不存在（序号越界） 同样返回 404，避免泄露会话内容细节。 状态守卫（口径来源见 sessionstore.CanRollback）：回滚是一次「改动有效轮次」的既成事实操作，\`暂停\` / \`已锁定\` / \`等待中\` 均允许发起——等待中回滚会直接放弃当前待输入回合（store 在同一事务内把该会话的 pending 现场 置为已消费）；只有 \`运行中\` 无稳定截断对象，一律以 409 \+ 业务码 1306 拒绝（守卫在绑定请求体与调用 store 之前生效，绝不产生半截截断）。 截断同时作废该会话的挂起现场（见 store）；内存中的回合再显式中止一次，作为「读取事实」与「执行截断」 之间竞态窗口的兜底（并发发送可能恰在守卫判定后启动一次回合）——否则客户端刷新 / 重开抽屉时会探测到 这个仍在「运行中」的回合并续播已删除的内容。中止为尽力而为，失败不影响截断结果。
 
 <a name="AgentPromptOptimize"></a>
-## func [AgentPromptOptimize](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L740>)
+## func [AgentPromptOptimize](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L841>)
 
 ```go
 func AgentPromptOptimize(c *gin.Context, deps views.Deps)
@@ -239,26 +246,44 @@ func AgentPromptOptimize(c *gin.Context, deps views.Deps)
 
 AgentPromptOptimize 处理优化用户提问的请求（路由 POST /prompt/optimize）。 单轮、非流式的轻量能力：以参数 agent.promptOptimizeSystemPrompt 驱动 flash 档位模型把当前诉求 改写为更清晰、更易被正确理解的提问，成功时回传改写文本供前端整体替换输入框。依次校验租户与 AI 功能；绑定请求体后诉求裁剪为空返回 400（本地化），模型调用失败或返回空内容以统一错误封套返回。
 
+<a name="AgentQuestionListGet"></a>
+## func [AgentQuestionListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L922>)
+
+```go
+func AgentQuestionListGet(c *gin.Context, deps views.Deps)
+```
+
+AgentQuestionListGet 处理获取会话用户提问索引的请求（路由 POST /session/:id/questions）。 按会话内提问序号升序返回全部用户提问（主键、序号、正文、技能快照与创建时间），供提问导航与分页 定位；只读取用户消息的必要列，不读取助手载荷、内容块与交互。会话不存在或不属于当前租户返回 404。
+
 <a name="AgentRender"></a>
-## func [AgentRender](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L105>)
+## func [AgentRender](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L111>)
 
 ```go
 func AgentRender(c *gin.Context, deps views.Deps)
 ```
 
-AgentRender 处理会话历史回放的请求（SSE，路由 GET /agent/:sessionID/render）。 输出历史快照、已作答交互与当前挂起卡片后结束连接；前端随后可经 /events 订阅后续增量。
+AgentRender 处理会话历史回放的请求（SSE，路由 POST /agent/:sessionID/render）。 请求体复用统一分页参数（page / pageSize），按用户提问轮次分页回放：page 1 为最近一页、页码越大 越早；输出历史快照、已作答交互与当前挂起卡片后结束连接，前端随后可经 /events 订阅后续增量。
+
+<a name="AgentSessionBatchDelete"></a>
+## func [AgentSessionBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L692>)
+
+```go
+func AgentSessionBatchDelete(c *gin.Context, deps views.Deps)
+```
+
+AgentSessionBatchDelete 处理批量删除 AI 助手会话的请求（路由 POST /session/delete），也是删除会话的 唯一入口（单条删除传单元素数组）。逐条尽力而为：单条失败只记入失败明细、不阻断后续条目，HTTP 200 表达批量结果汇总。逐条先停掉并遗忘会话的 TurnLoop（避免删行后仍有产出），再硬删会话及其消息、 持久化交互、压缩检查点、长期记忆与挂起运行现场（checkpoint）。
 
 <a name="AgentSessionBranch"></a>
-## func [AgentSessionBranch](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L881>)
+## func [AgentSessionBranch](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L1032>)
 
 ```go
 func AgentSessionBranch(c *gin.Context, deps views.Deps)
 ```
 
-AgentSessionBranch 处理以某一轮对话为结尾创建会话分支的请求（路由 POST /session/:id/branch）。 供前端「分支」使用：以第 UserMessageIndex 轮用户提问为结尾，把该轮及其之前的全部消息复制到 新会话（新会话归属同一租户与属主，标题为空时沿用源会话标题），源会话不受影响。依次校验 租户、AI 功能、属主与会话归属（会话不存在 / 归属不符返回 404，避免泄露资源存在性）， 绑定请求体后调用 service；目标用户消息不存在（序号越界）同样返回 404，避免泄露会话内容细节。
+AgentSessionBranch 处理以某一轮对话为结尾创建会话分支的请求（路由 POST /session/:id/branch）。 供前端「分支」使用：以第 UserMessageIndex 轮用户提问为结尾，把该轮及其之前的全部消息复制到 新会话（新会话归属同一租户与属主，标题为空时沿用源会话标题），源会话不受影响。依次校验 租户、AI 功能、属主与会话归属（会话不存在 / 归属不符返回 404，避免泄露资源存在性）， 绑定请求体后调用 service；目标用户消息不存在（序号越界）同样返回 404，避免泄露会话内容细节。 分支同样占用一个活跃会话名额：达到参数 session.maxSessions 的生效上限时返回业务码 1307。
 
 <a name="AgentSessionCompact"></a>
-## func [AgentSessionCompact](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L645>)
+## func [AgentSessionCompact](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L746>)
 
 ```go
 func AgentSessionCompact(c *gin.Context, deps views.Deps)
@@ -267,25 +292,16 @@ func AgentSessionCompact(c *gin.Context, deps views.Deps)
 AgentSessionCompact 处理压缩 AI 助手会话上下文并抽取长期记忆的请求（SSE，路由 POST /session/:id/compact）。 口径：入参以选中的助手回答为折叠边界——折叠「当前滚动摘要游标 summary\_upto\_seq（下界）之后、到该 助手回答 seq（上界）为止」的尚未摘要消息并把游标推进到该答案，更晚的消息保持原文；边界为 0 时折叠 全部尚未摘要消息（全量语义）。压缩进度以 message.compress 事件下发：开始（running）、 摘要增量（draft）与完成 / 失败；失败仅降级为「未产生摘要」，不中断 SSE。 处理顺序严格：校验租户 / AI 功能 / 属主 / 会话归属（404 语义同详情接口）→ 交互状态守卫（仅 暂停 / 已锁定 可发起，运行中 / 等待中 → 409\+1306）→ 绑定请求体 → 解析边界 seq（消息不存在 → 本地化 404）→ 读未摘要消息并选出折叠集合 → 构造 SSE 写手并同步执行压缩。所有可能返回 JSON 错误的 步骤都在写出 SSE 响应头之前完成。
 
 <a name="AgentSessionCreate"></a>
-## func [AgentSessionCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L412>)
+## func [AgentSessionCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L477>)
 
 ```go
 func AgentSessionCreate(c *gin.Context, deps views.Deps)
 ```
 
-AgentSessionCreate 处理创建 AI 助手会话的请求。 新会话归属当前请求租户，初始状态为 active；会话主题由首个用户问题经 LLM 生成，失败时 按其截断兜底，绝不阻断创建。可选档位字段经校验后作为该会话的缺省档位落库，可选 Agent 类型 字段经校验后作为该会话的归属落库（缺省 knowledge）；可选审核阀门字段经校验后作为该会话的 审核阀门落库（缺省经 defaults 库以 each 兜底）；三类字段的非法取值均以 400 \+ 英文错误拒绝 （不静默回落）。
-
-<a name="AgentSessionDelete"></a>
-## func [AgentSessionDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L602>)
-
-```go
-func AgentSessionDelete(c *gin.Context, deps views.Deps)
-```
-
-AgentSessionDelete 处理删除 AI 助手会话的请求。 会话不存在或不属于当前租户时返回 404；删除会话时其消息在同一事务内级联删除。
+AgentSessionCreate 处理创建 AI 助手会话的请求。 新会话归属当前请求租户，初始状态为 active；会话主题由首个用户问题经 LLM 生成，失败时 按其截断兜底，绝不阻断创建。可选档位字段经校验后作为该会话的缺省档位落库，可选 Agent 类型 字段经校验后作为该会话的归属落库（缺省 knowledge）；可选审核阀门字段经校验后作为该会话的 审核阀门落库（缺省经 defaults 库以 each 兜底）；三类字段的非法取值均以 400 \+ 英文错误拒绝 （不静默回落）。会话数量达到参数 session.maxSessions 的生效上限时返回业务码 1307，既不生成主题 也不落库；落库判限在存储层事务内完成，并发创建不会突破上限。
 
 <a name="AgentSessionDetailGet"></a>
-## func [AgentSessionDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L499>)
+## func [AgentSessionDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L581>)
 
 ```go
 func AgentSessionDetailGet(c *gin.Context, deps views.Deps)
@@ -294,7 +310,7 @@ func AgentSessionDetailGet(c *gin.Context, deps views.Deps)
 AgentSessionDetailGet 处理获取 AI 助手会话详情的请求。 会话不存在或不属于当前租户时返回 404。
 
 <a name="AgentSessionListGet"></a>
-## func [AgentSessionListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L460>)
+## func [AgentSessionListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L542>)
 
 ```go
 func AgentSessionListGet(c *gin.Context, deps views.Deps)
@@ -303,7 +319,7 @@ func AgentSessionListGet(c *gin.Context, deps views.Deps)
 AgentSessionListGet 处理获取 AI 助手会话列表的请求。 仅返回当前租户内的会话，按更新时间倒序（最近活跃在前）。
 
 <a name="AgentSessionRename"></a>
-## func [AgentSessionRename](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L530>)
+## func [AgentSessionRename](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L612>)
 
 ```go
 func AgentSessionRename(c *gin.Context, deps views.Deps)
@@ -312,7 +328,7 @@ func AgentSessionRename(c *gin.Context, deps views.Deps)
 AgentSessionRename 处理重命名 AI 助手会话的请求。 会话不存在或不属于当前租户时返回 404。
 
 <a name="AgentSessionValveSet"></a>
-## func [AgentSessionValveSet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L562>)
+## func [AgentSessionValveSet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L644>)
 
 ```go
 func AgentSessionValveSet(c *gin.Context, deps views.Deps)
@@ -321,7 +337,7 @@ func AgentSessionValveSet(c *gin.Context, deps views.Deps)
 AgentSessionValveSet 处理更新 AI 助手会话审核阀门的请求（路由 /session/:id/valve）。 依次校验租户、会话 ID、AI 功能与会话归属（404 语义同其它接口，避免泄露资源存在性）， 绑定请求体（阀门取值经 enum=reviewValve 绑定标签校验，非法取值以 400 拒绝、不落库）， 随后更新该会话的审核阀门并返回更新后的会话项（与详情/列表出参同构）。
 
 <a name="AgentSkillBatchDelete"></a>
-## func [AgentSkillBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L519>)
+## func [AgentSkillBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L544>)
 
 ```go
 func AgentSkillBatchDelete(c *gin.Context, deps views.Deps)
@@ -330,16 +346,16 @@ func AgentSkillBatchDelete(c *gin.Context, deps views.Deps)
 AgentSkillBatchDelete 批量软删除 AI 技能。 逐条按 \(id, tenant\) 确认技能存在（不存在记录失败明细），再软删；返回批量结果汇总。
 
 <a name="AgentSkillCreate"></a>
-## func [AgentSkillCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L377>)
+## func [AgentSkillCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L381>)
 
 ```go
 func AgentSkillCreate(c *gin.Context, deps views.Deps)
 ```
 
-AgentSkillCreate 处理创建 AI 技能的请求。 新建技能默认启用；周期能力、输入字段与固定参数由用户提交，周期技能必须包含 nowTime 输入字段， 且固定参数必须包含 timeOffset 与 timeWindow（timeWindow 须大于 0）。 同租户下已存在同名技能返回 400（aiSkillNameExists）。名称 / 描述 / 正文与输入字段结构的 必填、长度与空白约束由 binding 统一校验。
+AgentSkillCreate 处理创建 AI 技能的请求。 新建技能默认启用；周期能力、输入字段与固定参数由用户提交，周期技能必须包含 nowTime 输入字段， 且固定参数必须包含 timeOffset 与 timeWindow（timeWindow 须大于 0）。 同租户下已存在同名技能返回 400（aiSkillNameExists）。名称 / 描述与输入字段结构的必填、长度与 空白约束由 binding 校验；正文按参数 skill.maxContentRunes（rune）与 agent.skillReserveTokens （估算 token）双阈值校验，超出即 400（aiSkillContentTooLong）。
 
 <a name="AgentSkillDetailGet"></a>
-## func [AgentSkillDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L338>)
+## func [AgentSkillDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L341>)
 
 ```go
 func AgentSkillDetailGet(c *gin.Context, deps views.Deps)
@@ -348,7 +364,7 @@ func AgentSkillDetailGet(c *gin.Context, deps views.Deps)
 AgentSkillDetailGet 处理 AI 技能详情查询的请求。 技能不存在或不属于当前租户时返回 404。
 
 <a name="AgentSkillListGet"></a>
-## func [AgentSkillListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L228>)
+## func [AgentSkillListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L231>)
 
 ```go
 func AgentSkillListGet(c *gin.Context, deps views.Deps)
@@ -357,7 +373,7 @@ func AgentSkillListGet(c *gin.Context, deps views.Deps)
 AgentSkillListGet 处理 AI 技能列表查询的请求。 返回当前租户的自定义技能与全局内置技能（内置技能由代码注册表声明、fixture 注入注册行， 跨租户可见但只读），支持分页、keyword / source / enabled 过滤、排序与字段投影；与项目其它 列表接口一致，查询构建与总数统计统一委托 utils.BuildSearchCountQuery，视图层不自写过滤 SQL。 列表不返回加密正文；只读语义由 source='builtin' 直接表达。
 
 <a name="AgentSkillOptionsGet"></a>
-## func [AgentSkillOptionsGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L290>)
+## func [AgentSkillOptionsGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L293>)
 
 ```go
 func AgentSkillOptionsGet(c *gin.Context, deps views.Deps)
@@ -366,7 +382,7 @@ func AgentSkillOptionsGet(c *gin.Context, deps views.Deps)
 AgentSkillOptionsGet 处理技能选择器选项查询的请求。 先返回 agent\_skills 中位于系统租户且已启用的内置技能注册行（按 id 升序，即 fixture 注入顺序；代码侧正文缺失的行按编程缺陷跳过），再返回当前租户已启用的自定义技能（按创建 时间倒序）。本接口只服务聊天框选择器，不返回技能正文；管理页仍走 AgentSkillListGet，内置 技能按 source='builtin' 在管理列表可见且只读。
 
 <a name="AgentSkillSetEnabled"></a>
-## func [AgentSkillSetEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L565>)
+## func [AgentSkillSetEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L590>)
 
 ```go
 func AgentSkillSetEnabled(c *gin.Context, deps views.Deps)
@@ -375,7 +391,7 @@ func AgentSkillSetEnabled(c *gin.Context, deps views.Deps)
 AgentSkillSetEnabled 处理启停 AI 技能的请求。 技能不存在或不属于当前租户时返回 404；停用的技能不参与运行时装配。
 
 <a name="AgentSkillUpdate"></a>
-## func [AgentSkillUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L419>)
+## func [AgentSkillUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L426>)
 
 ```go
 func AgentSkillUpdate(c *gin.Context, deps views.Deps)
@@ -384,7 +400,7 @@ func AgentSkillUpdate(c *gin.Context, deps views.Deps)
 AgentSkillUpdate 处理更新 AI 技能的请求。 按 \(id, tenant\) 定位技能，不存在返回 404；其余写入错误与创建同口径映射。名称、描述、 正文与周期能力、输入字段、固定参数全部整体覆盖，周期技能同样必须包含 nowTime 输入字段， 且固定参数必须包含 timeOffset 与 timeWindow（timeWindow 须大于 0）。
 
 <a name="AgentStatusGet"></a>
-## func [AgentStatusGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L923>)
+## func [AgentStatusGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L1078>)
 
 ```go
 func AgentStatusGet(c *gin.Context, deps views.Deps)
@@ -643,7 +659,7 @@ RegisterRoutes 注册 /api/v1/ai AI 助手（RAG \+ Agent）接口。 分组挂�
 知识库文档导入需 S3 原件存储与解析任务异步投递，故在父组挂 S3（原件读写）、对象缓存 （原件加密上传/下载/清理）与管道投递客户端（asynq 解析任务与报告计划任务入队）中间件供 子路由共享。报告计划由分发器按 next\_run\_at 调度，视图层不读写 etcd。
 
 <a name="RetrievalDryRunStream"></a>
-## func [RetrievalDryRunStream](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/dryrun.go#L90>)
+## func [RetrievalDryRunStream](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/dryrun.go#L92>)
 
 ```go
 func RetrievalDryRunStream(c *gin.Context, deps views.Deps)
@@ -652,7 +668,7 @@ func RetrievalDryRunStream(c *gin.Context, deps views.Deps)
 RetrievalDryRunStream 处理知识库检索试运行请求（SSE，路由 /retrieval/dry\-run）： 混合检索 → 基于上下文生成回答 → RAGAS 风格量化评估。所有校验在建 SSE writer 之前 完成，失败仍以普通 JSON 错误响应；writer 就绪后阶段事件以 stage 事件、模型增量以 带 stage 的 delta 事件实时推送，成功以 done 事件（完整结果含 meta）收尾，致命 错误以 error 事件结束。
 
 <a name="RetrievalOptions"></a>
-## func [RetrievalOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/dryrun.go#L67>)
+## func [RetrievalOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/dryrun.go#L69>)
 
 ```go
 func RetrievalOptions(c *gin.Context, deps views.Deps)
@@ -660,8 +676,24 @@ func RetrievalOptions(c *gin.Context, deps views.Deps)
 
 RetrievalOptions 处理检索试运行参数默认值请求：从 AI 运行时参数读取器（agent\_params 的当前 生效值）读取 retrieval.\* 字段，返回 topK/candidates/fusion/weights 默认值供前端对话框预填展示。
 
+<a name="AgentAuditGradingOut"></a>
+## type [AgentAuditGradingOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L331-L338>)
+
+AgentAuditGradingOut 是工具调用审核分级（auditLevel）的可用性快照，供状态页展示分级依赖： 分级模型未绑定时前端显示「分级不可用」，并按 fallback 说明审批口径。
+
+```go
+type AgentAuditGradingOut struct {
+    // Available 分级模型（flash 档位）当前是否可用
+    Available bool `json:"available"`
+    // Slot 分级实际使用的档位：可用时为 flash，不可用时为 none（取值来自枚举类 llmSlot）
+    Slot models.Slot `json:"slot"`
+    // Fallback 分级不可用时的降级策略（参数 agent.auditFallback 的生效值，取值来自枚举类 auditFallback）
+    Fallback contract.AuditFallbackStrategy `json:"fallback"`
+}
+```
+
 <a name="AgentCancelOut"></a>
-## type [AgentCancelOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L251-L254>)
+## type [AgentCancelOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L281-L284>)
 
 AgentCancelOut 定义中止某会话当前回合的输出。
 
@@ -673,7 +705,7 @@ type AgentCancelOut struct {
 ```
 
 <a name="AgentChatIn"></a>
-## type [AgentChatIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L209-L224>)
+## type [AgentChatIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L239-L254>)
 
 AgentChatIn 定义启动（或抢占）一轮对话的请求输入。
 
@@ -697,7 +729,7 @@ type AgentChatIn struct {
 ```
 
 <a name="AgentInteractionReopenIn"></a>
-## type [AgentInteractionReopenIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L173-L178>)
+## type [AgentInteractionReopenIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L195-L200>)
 
 AgentInteractionReopenIn 定义「重新审批 / 重新回答」的请求输入：审批回退按调用 ID 定位，问卷回退 按根中断 ID 定位，二者至少提供其一。
 
@@ -711,7 +743,7 @@ type AgentInteractionReopenIn struct {
 ```
 
 <a name="AgentLiveRunOut"></a>
-## type [AgentLiveRunOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L227-L248>)
+## type [AgentLiveRunOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L257-L278>)
 
 AgentLiveRunOut 定义一轮会话的实时生命周期快照（turns.Manager.State）。
 
@@ -737,6 +769,24 @@ type AgentLiveRunOut struct {
     Locked bool `json:"locked"`
     // MaxUserTurns 该会话轮次上限（参数 session.maxUserTurns 的生效值）
     MaxUserTurns int `json:"maxUserTurns"`
+}
+```
+
+<a name="AgentMCPHealthOut"></a>
+## type [AgentMCPHealthOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L318-L327>)
+
+AgentMCPHealthOut 是单台 MCP 服务器的健康快照（AgentStatusOut.tools）：握手耗时、连续失败 次数与最后成功时刻，使停摆服务器在状态页可见而非只留一条日志。
+
+```go
+type AgentMCPHealthOut struct {
+    // Server 服务器名
+    Server string `json:"server"`
+    // LastOK 最后一次成功完成握手与取工具的时刻（从未成功时为 null）
+    LastOK *time.Time `json:"lastOK"`
+    // HandshakeMS 最近一次成功握手的耗时（毫秒）
+    HandshakeMS int64 `json:"handshakeMS"`
+    // Failures 连续失败次数（成功后归零）
+    Failures int `json:"failures"`
 }
 ```
 
@@ -841,7 +891,7 @@ type AgentMemoryStatusIn struct {
 ```
 
 <a name="AgentMessageCompressOut"></a>
-## type [AgentMessageCompressOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L171-L181>)
+## type [AgentMessageCompressOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L175-L191>)
 
 AgentMessageCompressOut 定义消息所锚定的历史压缩记录展示项：仅承载前端回显所需的最小字段， 不含摘要全文与游标本身。
 
@@ -849,18 +899,24 @@ AgentMessageCompressOut 定义消息所锚定的历史压缩记录展示项：�
 type AgentMessageCompressOut struct {
     // Reason 触发本次推进的原因（rolling 静默滚动 / auto 自动压缩 / manual 手动压缩）
     Reason string `json:"reason"`
-    // TokensBefore 推进前会话上下文占用 token（三种原因均为真实值）
+    // TokensBefore 推进前会话上下文占用 token：有末次真实测量时记测量值，无测量时记按窗口消息
+    // 估算的占用（是否估算见 TokensBeforeEstimated）
     TokensBefore int `json:"tokensBefore"`
+    // TokensBeforeEstimated 标记 TokensBefore 是否为估算值，前端据此把该数值标注为估算
+    TokensBeforeEstimated bool `json:"tokensBeforeEstimated"`
     // FoldedCount 本次折叠进摘要的消息条数（三种原因均为真实条数）
     FoldedCount int `json:"foldedCount"`
     // TokensAfter 本次推进后上下文占用的即时估算 token（仅 auto / manual 给出，静默滚动与估算
     // 不可用时为 0）
     TokensAfter int `json:"tokensAfter"`
+    // CreatedAt 本次推进的落库时刻：作为「压缩后首个真实测量」的时间分界，前端据此取该时刻之后
+    // 首条带用量的助手消息与 TokensAfter 对比
+    CreatedAt time.Time `json:"createdAt"`
 }
 ```
 
 <a name="AgentMessageItemOut"></a>
-## type [AgentMessageItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L138-L167>)
+## type [AgentMessageItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L142-L171>)
 
 AgentMessageItemOut 定义 AI 助手会话消息的输出项结构。正文由消息的原生载荷（eino 消息 JSON） 解码得到，仅含正文的行回落为 Content；时间线由 /agent/:sessionID/render 重建， 本出参只承担会话消息的只读展示。
 
@@ -898,7 +954,7 @@ type AgentMessageItemOut struct {
 ```
 
 <a name="AgentMessageListOut"></a>
-## type [AgentMessageListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L184>)
+## type [AgentMessageListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L194>)
 
 AgentMessageListOut 定义 AI 助手会话消息列表输出。
 
@@ -907,7 +963,7 @@ type AgentMessageListOut []AgentMessageItemOut
 ```
 
 <a name="AgentMessageTruncateIn"></a>
-## type [AgentMessageTruncateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L187-L191>)
+## type [AgentMessageTruncateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L217-L221>)
 
 AgentMessageTruncateIn 定义截断 AI 助手会话消息的请求输入。
 
@@ -920,7 +976,7 @@ type AgentMessageTruncateIn struct {
 ```
 
 <a name="AgentPromptOptimizeIn"></a>
-## type [AgentPromptOptimizeIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L725-L728>)
+## type [AgentPromptOptimizeIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L826-L829>)
 
 AgentPromptOptimizeIn 定义提示词优化的请求输入。
 
@@ -932,7 +988,7 @@ type AgentPromptOptimizeIn struct {
 ```
 
 <a name="AgentPromptOptimizeOut"></a>
-## type [AgentPromptOptimizeOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L731-L734>)
+## type [AgentPromptOptimizeOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L832-L835>)
 
 AgentPromptOptimizeOut 定义提示词优化的输出。
 
@@ -943,8 +999,62 @@ type AgentPromptOptimizeOut struct {
 }
 ```
 
+<a name="AgentQuestionItemOut"></a>
+## type [AgentQuestionItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L198-L211>)
+
+AgentQuestionItemOut 定义会话用户提问索引的一项：只承载提问导航与分页定位所需的最小字段， 不含助手消息载荷、内容块与交互。
+
+```go
+type AgentQuestionItemOut struct {
+    // MessageID 用户消息主键：提问轨定位与分页 anchor 均以轮次序号为准，主键供前端去重
+    MessageID uint `json:"messageID"`
+    // UserMessageIndex 该提问在会话内的序号（从 1 起，仅计用户消息、按 seq 升序）
+    UserMessageIndex int `json:"userMessageIndex"`
+    // Content 提问正文
+    Content string `json:"content"`
+    // SkillID 该轮选用的技能 ID，0 表示未选技能
+    SkillID uint `json:"skillID"`
+    // SkillName 该轮选用的技能名称快照，空表示未选技能
+    SkillName string `json:"skillName"`
+    // CreatedAt 提问创建时间
+    CreatedAt time.Time `json:"createdAt"`
+}
+```
+
+<a name="AgentQuestionListOut"></a>
+## type [AgentQuestionListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L214>)
+
+AgentQuestionListOut 定义会话用户提问索引输出。
+
+```go
+type AgentQuestionListOut []AgentQuestionItemOut
+```
+
+<a name="AgentRenderIn"></a>
+## type [AgentRenderIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent_stream.go#L104-L106>)
+
+AgentRenderIn 定义历史快照回放的请求输入：分页参数复用统一列表搜索基座的 views.Pagination， page 从 1 起（1 表示最近一页，页码越大越早），pageSize 每页提问轮数（10 / 20 / 50 / 100）。
+
+```go
+type AgentRenderIn struct {
+    views.Pagination
+}
+```
+
+<a name="AgentSessionBatchIn"></a>
+## type [AgentSessionBatchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L683-L686>)
+
+AgentSessionBatchIn 定义批量删除 AI 助手会话的请求输入；Ids 接受标量或数组形式。
+
+```go
+type AgentSessionBatchIn struct {
+    // Ids 待删除的会话 ID 列表（1..100 条），标量形式等价于单元素数组
+    Ids views.FlexList[uint] `json:"ids" binding:"required"`
+}
+```
+
 <a name="AgentSessionBranchIn"></a>
-## type [AgentSessionBranchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L194-L198>)
+## type [AgentSessionBranchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L224-L228>)
 
 AgentSessionBranchIn 定义会话分支的请求输入。
 
@@ -957,7 +1067,7 @@ type AgentSessionBranchIn struct {
 ```
 
 <a name="AgentSessionCompactIn"></a>
-## type [AgentSessionCompactIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L201-L206>)
+## type [AgentSessionCompactIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L231-L236>)
 
 AgentSessionCompactIn 定义会话压缩的请求输入。
 
@@ -971,7 +1081,7 @@ type AgentSessionCompactIn struct {
 ```
 
 <a name="AgentSessionCreateIn"></a>
-## type [AgentSessionCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L106-L118>)
+## type [AgentSessionCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L110-L122>)
 
 AgentSessionCreateIn 定义创建 AI 助手会话的请求输入。
 
@@ -992,7 +1102,7 @@ type AgentSessionCreateIn struct {
 ```
 
 <a name="AgentSessionItemOut"></a>
-## type [AgentSessionItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L63-L100>)
+## type [AgentSessionItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L64-L104>)
 
 AgentSessionItemOut 定义 AI 助手会话的输出项结构。
 
@@ -1013,9 +1123,12 @@ type AgentSessionItemOut struct {
     ReviewValve models.ReviewValve `json:"reviewValve"`
     // Summary 会话滚动摘要，无摘要时为空串
     Summary string `json:"summary"`
-    // ContextTokens 会话的上下文占用度量：最近一条有用量记录的助手消息的输入 token 数
-    // （无可用测量为 0，0 表示「尚无测量」而非「占用为 0」，见 sessionstore.Store.ContextTokens）
+    // ContextTokens 会话的上下文占用度量：末次真实测量与更晚的压缩后估算中更晚者
+    //（无可用值为 0，0 表示「尚无测量」而非「占用为 0」，见 sessionstore.Store.ContextUsage）
     ContextTokens int `json:"contextTokens"`
+    // ContextTokensEstimated 标记 ContextTokens 是否为估算值（压缩检查点的即时估算），
+    // 前端据此把数值标注为估算
+    ContextTokensEstimated bool `json:"contextTokensEstimated"`
     // ContextLimit 会话有效档位的上下文 token 容量（≤ 0 表示该档位关闭占用展示与自动压缩）
     ContextLimit int `json:"contextLimit"`
     // InteractionState 会话交互主状态（waiting/running/paused/locked），由既有事实推导（不落库）；
@@ -1038,7 +1151,7 @@ type AgentSessionItemOut struct {
 ```
 
 <a name="AgentSessionListOut"></a>
-## type [AgentSessionListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L103>)
+## type [AgentSessionListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L107>)
 
 AgentSessionListOut 定义 AI 助手会话列表输出。
 
@@ -1047,7 +1160,7 @@ type AgentSessionListOut []AgentSessionItemOut
 ```
 
 <a name="AgentSessionRenameIn"></a>
-## type [AgentSessionRenameIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L128-L133>)
+## type [AgentSessionRenameIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L132-L137>)
 
 AgentSessionRenameIn 定义重命名 AI 助手会话的请求输入。
 
@@ -1061,7 +1174,7 @@ type AgentSessionRenameIn struct {
 ```
 
 <a name="AgentSessionValveIn"></a>
-## type [AgentSessionValveIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L121-L125>)
+## type [AgentSessionValveIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L125-L129>)
 
 AgentSessionValveIn 定义更新 AI 助手会话审核阀门的请求输入。
 
@@ -1074,7 +1187,7 @@ type AgentSessionValveIn struct {
 ```
 
 <a name="AgentSkillBatchIn"></a>
-## type [AgentSkillBatchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L171-L174>)
+## type [AgentSkillBatchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L174-L177>)
 
 AgentSkillBatchIn 定义批量删除 AI 技能的请求输入；Ids 接受标量或数组。
 
@@ -1086,7 +1199,7 @@ type AgentSkillBatchIn struct {
 ```
 
 <a name="AgentSkillCreateIn"></a>
-## type [AgentSkillCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L139-L152>)
+## type [AgentSkillCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L140-L154>)
 
 AgentSkillCreateIn 定义创建 AI 技能的请求输入。 名称须非空、首尾无空白且不超过 64 个字符；描述不超过 256 个字符；正文须含非空白内容且 不超过 32768 个字符。上述约束统一由 binding 校验。
 
@@ -1096,8 +1209,9 @@ type AgentSkillCreateIn struct {
     Name string `json:"name" binding:"required,trimmed,max=64"`
     // Description 技能描述，可选（不超过 256 个字符）
     Description string `json:"description" binding:"max=256"`
-    // Content 技能正文，必填（不能为纯空白，不超过 32768 个字符）
-    Content string `json:"content" binding:"required,notBlank,max=32768"`
+    // Content 技能正文，必填（不能为纯空白）；rune 与估算 token 上限见参数 skill.maxContentRunes
+    // 与 agent.skillReserveTokens（由处理器按参数校验，不在 binding 中写死）
+    Content string `json:"content" binding:"required,notBlank"`
     // PeriodicCapable 技能是否可周期执行；为 true 时输入字段必须包含 name=nowTime、type=date
     PeriodicCapable bool `json:"periodicCapable"`
     // InputFields 技能输入字段（由用户填写）
@@ -1108,7 +1222,7 @@ type AgentSkillCreateIn struct {
 ```
 
 <a name="AgentSkillDetailOut"></a>
-## type [AgentSkillDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L96-L121>)
+## type [AgentSkillDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L97-L122>)
 
 AgentSkillDetailOut 定义 AI 技能详情的输出结构（含解密后的技能正文）。
 
@@ -1142,7 +1256,7 @@ type AgentSkillDetailOut struct {
 ```
 
 <a name="AgentSkillItemOut"></a>
-## type [AgentSkillItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L41-L69>)
+## type [AgentSkillItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L42-L70>)
 
 AgentSkillItemOut 定义 AI 技能列表项的输出结构（独立于模型层，逐字段映射）。 列表不返回加密正文，正文仅在详情与创建 / 更新结果中给出。
 
@@ -1179,7 +1293,7 @@ type AgentSkillItemOut struct {
 ```
 
 <a name="AgentSkillListOut"></a>
-## type [AgentSkillListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L72-L75>)
+## type [AgentSkillListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L73-L76>)
 
 AgentSkillListOut 定义 AI 技能列表输出（嵌入 BaseTotalOut 支持分页总数）。
 
@@ -1191,7 +1305,7 @@ type AgentSkillListOut struct {
 ```
 
 <a name="AgentSkillOptionListOut"></a>
-## type [AgentSkillOptionListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L90-L93>)
+## type [AgentSkillOptionListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L91-L94>)
 
 AgentSkillOptionListOut 定义技能选择器选项列表输出：内置技能在前、当前租户已启用 自定义技能在后；不返回技能正文。
 
@@ -1203,7 +1317,7 @@ type AgentSkillOptionListOut struct {
 ```
 
 <a name="AgentSkillOptionOut"></a>
-## type [AgentSkillOptionOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L79-L86>)
+## type [AgentSkillOptionOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L80-L87>)
 
 AgentSkillOptionOut 定义技能选择器的选项输出：内置与自定义技能统一以 agent\_skills 行 ID 作为选择标识，选择器与聊天请求都以 ID 表达一次技能选择。
 
@@ -1219,7 +1333,7 @@ type AgentSkillOptionOut struct {
 ```
 
 <a name="AgentSkillStatusIn"></a>
-## type [AgentSkillStatusIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L177-L180>)
+## type [AgentSkillStatusIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L180-L183>)
 
 AgentSkillStatusIn 定义启停 AI 技能的请求输入。
 
@@ -1231,7 +1345,7 @@ type AgentSkillStatusIn struct {
 ```
 
 <a name="AgentSkillUpdateIn"></a>
-## type [AgentSkillUpdateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L155-L168>)
+## type [AgentSkillUpdateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L157-L171>)
 
 AgentSkillUpdateIn 定义更新 AI 技能的请求输入（全部定义字段整体覆盖）。
 
@@ -1241,8 +1355,9 @@ type AgentSkillUpdateIn struct {
     Name string `json:"name" binding:"required,trimmed,max=64"`
     // Description 技能描述，可选（不超过 256 个字符）
     Description string `json:"description" binding:"max=256"`
-    // Content 技能正文，必填（不能为纯空白，不超过 32768 个字符）
-    Content string `json:"content" binding:"required,notBlank,max=32768"`
+    // Content 技能正文，必填（不能为纯空白）；rune 与估算 token 上限见参数 skill.maxContentRunes
+    // 与 agent.skillReserveTokens（由处理器按参数校验，不在 binding 中写死）
+    Content string `json:"content" binding:"required,notBlank"`
     // PeriodicCapable 技能是否可周期执行；为 true 时输入字段必须包含 name=nowTime、type=date
     PeriodicCapable bool `json:"periodicCapable"`
     // InputFields 技能输入字段（由用户填写）
@@ -1253,7 +1368,7 @@ type AgentSkillUpdateIn struct {
 ```
 
 <a name="AgentSlotStatusOut"></a>
-## type [AgentSlotStatusOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L263-L284>)
+## type [AgentSlotStatusOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L293-L314>)
 
 AgentSlotStatusOut 定义单个档位的绑定模型与可用性输出项。
 
@@ -1283,7 +1398,7 @@ type AgentSlotStatusOut struct {
 ```
 
 <a name="AgentStatusIn"></a>
-## type [AgentStatusIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L257-L260>)
+## type [AgentStatusIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L287-L290>)
 
 AgentStatusIn 定义查询 AI 助手状态的请求输入。
 
@@ -1295,7 +1410,7 @@ type AgentStatusIn struct {
 ```
 
 <a name="AgentStatusOut"></a>
-## type [AgentStatusOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L287-L323>)
+## type [AgentStatusOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/agent.go#L341-L386>)
 
 AgentStatusOut 定义 AI 助手状态输出。
 
@@ -1326,11 +1441,20 @@ type AgentStatusOut struct {
     DefaultReviewValve models.ReviewValve `json:"defaultReviewValve"`
     // ParamOverrideCount 当前值与出厂值不同的行为参数条数（0 表示全部参数仍为出厂值）
     ParamOverrideCount int `json:"paramOverrideCount"`
-    // CompactThresholdRatio 触发自动压缩的占用比例阈值
-    CompactThresholdRatio float64 `json:"compactThresholdRatio"`
+    // BudgetRatio 上下文预算占比（参数 context.budgetRatio 的生效值）：占用达到容量 × 该比例
+    // 时触发自动压缩，前端据此给占用指示转警示色
+    BudgetRatio float64 `json:"budgetRatio"`
+    // AuditGrading 工具调用审核分级的可用性与降级策略：分级模型不可用时状态页显示「分级不可用」
+    AuditGrading AgentAuditGradingOut `json:"auditGrading"`
+    // Tools MCP 服务器健康快照（按服务器名排序）：握手耗时、连续失败次数与最后成功时刻，
+    // 停摆服务器据此在状态页可见
+    Tools []AgentMCPHealthOut `json:"tools"`
     // MaxUserTurns 会话轮次上限（参数 session.maxUserTurns 的生效值），供前端在尚无会话时展示
     // 闸门口径（≤ 0 表示不设上限，永不锁定）
     MaxUserTurns int `json:"maxUserTurns"`
+    // MaxSessions 会话数量上限（参数 session.maxSessions 的生效值），供前端在创建会话前提示配额；
+    // ≤ 0 表示不设上限
+    MaxSessions int `json:"maxSessions"`
     // Reason AI 能力不可用的原因说明（按请求语言本地化；可用时为空）
     Reason string `json:"reason"`
     // LiveRun 指定会话当前回合的状态快照（请求未指定会话或该会话尚未产生回合时为 nil），
@@ -1340,7 +1464,7 @@ type AgentStatusOut struct {
 ```
 
 <a name="DryRunIn"></a>
-## type [DryRunIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/dryrun.go#L19-L32>)
+## type [DryRunIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/dryrun.go#L20-L34>)
 
 DryRunIn 定义知识库检索试运行请求输入。
 
@@ -1354,15 +1478,16 @@ type DryRunIn struct {
     TopK int `json:"topK"`
     // Candidates 融合后送入重排的候选条数，0 表示沿用默认
     Candidates int `json:"candidates"`
-    // Fusion 融合策略（rrf/weighted），空表示沿用默认
-    Fusion string `json:"fusion"`
+    // Fusion 融合策略（retrieval.FusionRRF / FusionWeighted）：缺省取出厂默认 rrf，由 defaults 填充；
+    // 取值来自枚举类 fusionStrategy，与参数 retrieval.fusion 同一取值空间，非法值在绑定阶段即被拒绝
+    Fusion retrieval.FusionStrategy `json:"fusion" default:"rrf" binding:"enum=fusionStrategy"`
     // Weights weighted 融合权重，全零表示沿用默认
     Weights RetrievalWeightsIn `json:"weights"`
 }
 ```
 
 <a name="DryRunOut"></a>
-## type [DryRunOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/dryrun.go#L43>)
+## type [DryRunOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/dryrun.go#L45>)
 
 DryRunOut 定义知识库检索试运行响应输出（与 knowledge.DryRunResult 同构）。
 
@@ -1915,7 +2040,7 @@ type PeriodicReportWatchSetIn struct {
 ```
 
 <a name="RetrievalOptionsOut"></a>
-## type [RetrievalOptionsOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/dryrun.go#L54-L63>)
+## type [RetrievalOptionsOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/dryrun.go#L56-L65>)
 
 RetrievalOptionsOut 定义检索试运行参数默认值响应。
 
@@ -1933,7 +2058,7 @@ type RetrievalOptionsOut struct {
 ```
 
 <a name="RetrievalWeightsIn"></a>
-## type [RetrievalWeightsIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/dryrun.go#L35-L40>)
+## type [RetrievalWeightsIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/dryrun.go#L37-L42>)
 
 RetrievalWeightsIn weighted 融合权重输入（视图层独立定义，不直接引用检索层权重类型）。
 
@@ -1947,7 +2072,7 @@ type RetrievalWeightsIn struct {
 ```
 
 <a name="RetrievalWeightsOut"></a>
-## type [RetrievalWeightsOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/dryrun.go#L46-L51>)
+## type [RetrievalWeightsOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/dryrun.go#L48-L53>)
 
 RetrievalWeightsOut weighted 融合权重（视图层独立定义，避免直接序列化检索层权重类型）。
 
@@ -1961,7 +2086,7 @@ type RetrievalWeightsOut struct {
 ```
 
 <a name="SkillInputFieldIn"></a>
-## type [SkillInputFieldIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L125-L134>)
+## type [SkillInputFieldIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L126-L135>)
 
 SkillInputFieldIn 定义用户填写的技能输入字段：结构约束由 binding 校验，周期 nowTime 契约 与固定参数约束由模型层统一校验。
 
@@ -1979,7 +2104,7 @@ type SkillInputFieldIn struct {
 ```
 
 <a name="SkillInputFieldOut"></a>
-## type [SkillInputFieldOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L27-L37>)
+## type [SkillInputFieldOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L28-L38>)
 
 SkillInputFieldOut 定义技能输入字段的输出结构（独立于模型层，逐字段映射）。
 

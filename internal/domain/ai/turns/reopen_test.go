@@ -23,9 +23,7 @@ import (
 // 而无需重跑整轮回答。首次批准 → 回退 → 再次拒绝，断言两端都能续跑到完成。
 func TestReopenApprovalRestoresSuspension(t *testing.T) {
 	store, sess := newTestStore(t)
-	params := aitest.Params(t, map[string]string{
-		"session.maxContextMessages": "20",
-	})
+	params := aitest.Params(t, nil)
 	rt, err := agent.New(context.Background(), agent.Deps{
 		Models: agent.ModelSet{
 			Chat:  map[models.Slot]model.BaseModel[*schema.Message]{models.SlotStandard: &scriptedToolModel{}},
@@ -89,7 +87,7 @@ func TestReopenApprovalRestoresSuspension(t *testing.T) {
 			UserUnionID: sess.UserUnionID,
 			TenantName:  sess.TenantName,
 			Action: contract.ActionRequest{
-				Action:      contract.ActionApprovalDecide,
+				Action:      models.AgentActionApprovalDecide,
 				InterruptID: interruptIDs[0],
 				Decisions:   []contract.ApprovalDecision{{CallID: callID, Approved: approved}},
 			},
@@ -144,6 +142,40 @@ func TestReopenApprovalRestoresSuspension(t *testing.T) {
 	}
 	if len(reopened.Decisions) != 0 || len(reopened.Calls) == 0 {
 		t.Fatalf("reopened payload = %+v, want calls without decisions", reopened)
+	}
+	// 回退后 /render 必须把该审批重新暴露为待处理：前端据快照的 pendingCalls 渲染批准 / 拒绝按钮，
+	// 缺了它面板只会显示已决策记录（按钮不再出现）。
+	rendered, err := manager.RenderAssistant(ctx, fullRender(sess))
+	if err != nil {
+		t.Fatalf("render after reopen: %v", err)
+	}
+	var anchor *contract.MessageSnapshot
+	for _, event := range rendered.Replay {
+		if event == nil || event.Type != contract.EventTypeSnapshotMessage {
+			continue
+		}
+		message := event.Payload.(contract.SnapshotMessagePayload).Message
+		if message.ID == interactions[0].MessageID {
+			snapshot := message
+			anchor = &snapshot
+		}
+	}
+	if anchor == nil {
+		t.Fatalf("render after reopen has no snapshot for anchor message %d", interactions[0].MessageID)
+	}
+	if len(anchor.PendingCalls) == 0 {
+		t.Fatal("render after reopen has no pendingCalls, want the approval calls so the UI can show approve/reject")
+	}
+	for _, call := range anchor.PendingCalls {
+		if call.CallID != callID {
+			t.Errorf("pendingCall = %+v, want callID %q", call, callID)
+		}
+		if call.InterruptID == "" {
+			t.Errorf("pendingCall %q has no interruptID, the UI cannot locate the interaction", call.CallID)
+		}
+		if !call.ApprovalRequired {
+			t.Errorf("pendingCall %q has approvalRequired=false, the UI would auto-approve and hide the decide buttons", call.CallID)
+		}
 	}
 
 	// 再次决策（拒绝）应能沿用挂起时的图现场续跑到完成。
@@ -206,9 +238,7 @@ func (f *scriptedAskUserModel) Stream(_ context.Context, msgs []*schema.Message,
 // 无需重跑整轮回答。
 func TestReopenQuestionnaireRestoresUnanswered(t *testing.T) {
 	store, sess := newTestStore(t)
-	params := aitest.Params(t, map[string]string{
-		"session.maxContextMessages": "20",
-	})
+	params := aitest.Params(t, nil)
 	rt, err := agent.New(context.Background(), agent.Deps{
 		Models: agent.ModelSet{
 			Chat:  map[models.Slot]model.BaseModel[*schema.Message]{models.SlotStandard: &scriptedAskUserModel{}},
@@ -271,7 +301,7 @@ func TestReopenQuestionnaireRestoresUnanswered(t *testing.T) {
 			UserUnionID: sess.UserUnionID,
 			TenantName:  sess.TenantName,
 			Action: contract.ActionRequest{
-				Action:       contract.ActionQuestionnaireSubmit,
+				Action:       models.AgentActionQuestionnaireSubmit,
 				InterruptID:  interruptIDs[0],
 				InterruptIDs: interruptIDs,
 				Answers:      []contract.QuestionnaireAnswer{{QuestionID: "q1", Answered: true, Answer: text}},

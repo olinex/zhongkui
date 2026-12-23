@@ -91,13 +91,14 @@ const (
     CodeTagRuleRevealForbidden    = 1205 // 1205: 规则引用的敏感字段缺少明文查看权限（crypto.reveal 字段授权失败）
 
     // 1300-1399 AI 助手
-    CodeAgentRunNotFound      = 1300 // 1300: 待恢复的运行现场不存在
-    CodeAgentRunConsumed      = 1301 // 1301: 运行现场已被消费（重复恢复）
-    CodeAgentLiveRunNotFound  = 1302 // 1302: 驻留运行不存在
-    CodeAgentLiveRunExpired   = 1303 // 1303: 驻留运行登记已过期
-    CodeAgentLiveRunForbidden = 1304 // 1304: 驻留运行归属不符
-    CodeAgentSessionLocked    = 1305 // 1305: 会话已达轮次上限，拒绝新提问
-    CodeAgentInteractionBusy  = 1306 // 1306: 当前交互状态不允许该操作
+    CodeAgentRunNotFound          = 1300 // 1300: 待恢复的运行现场不存在
+    CodeAgentRunConsumed          = 1301 // 1301: 运行现场已被消费（重复恢复）
+    CodeAgentLiveRunNotFound      = 1302 // 1302: 驻留运行不存在
+    CodeAgentLiveRunExpired       = 1303 // 1303: 驻留运行登记已过期
+    CodeAgentLiveRunForbidden     = 1304 // 1304: 驻留运行归属不符
+    CodeAgentSessionLocked        = 1305 // 1305: 会话已达轮次上限，拒绝新提问
+    CodeAgentInteractionBusy      = 1306 // 1306: 当前交互状态不允许该操作
+    CodeAgentSessionQuotaExceeded = 1307 // 1307: 会话数量已达上限，拒绝新建普通会话
 
     // 1400-1499 平台与运维
     CodeFrontendConfigConflict     = 1400 // 1400: 前端配置更新冲突（上传的哈希或版本号与服务端不一致）
@@ -207,6 +208,8 @@ var (
     ErrAgentSessionLocked = CreateCodeError(http.StatusBadRequest, CodeAgentSessionLocked, nil)
     // ErrAgentInteractionBusy 表示当前交互状态不允许该操作
     ErrAgentInteractionBusy = CreateCodeError(http.StatusConflict, CodeAgentInteractionBusy, nil)
+    // ErrAgentSessionQuotaExceeded 表示会话数量已达上限，拒绝新建普通会话
+    ErrAgentSessionQuotaExceeded = CreateCodeError(http.StatusBadRequest, CodeAgentSessionQuotaExceeded, nil)
     // ErrUserNotFound 表示管理接口按 unionID 查询用户时目标不存在
     ErrUserNotFound = CreateCodeError(http.StatusNotFound, CodeUserNotExist, nil)
 
@@ -439,7 +442,7 @@ CreateCodeError 创建一个新的 CodeError 实例 这是所有错误构造的�
 - \*CodeError: 新创建的错误实例
 
 <a name="CreateKnowledgeDocumentNotFoundError"></a>
-### func [CreateKnowledgeDocumentNotFoundError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/response/codes.go#L190>)
+### func [CreateKnowledgeDocumentNotFoundError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/response/codes.go#L193>)
 
 ```go
 func CreateKnowledgeDocumentNotFoundError(id uint) *CodeError
@@ -466,7 +469,7 @@ CreateLlmBindingIncompatibleError 创建一个档位绑定与系统配置不兼�
 - \*CodeError: HTTP 状态码为 400，业务码为 CodeLlmBindingIncompatible 的错误实例
 
 <a name="CreateLlmModelBoundError"></a>
-### func [CreateLlmModelBoundError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/response/codes.go#L195>)
+### func [CreateLlmModelBoundError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/response/codes.go#L198>)
 
 ```go
 func CreateLlmModelBoundError(name string) *CodeError
@@ -475,7 +478,7 @@ func CreateLlmModelBoundError(name string) *CodeError
 CreateLlmModelBoundError 表示 LLM 模型已绑定档位、须先解绑才能删除；name 为模型名。
 
 <a name="CreateNotificationChannelBuiltinError"></a>
-### func [CreateNotificationChannelBuiltinError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/response/codes.go#L200>)
+### func [CreateNotificationChannelBuiltinError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/response/codes.go#L203>)
 
 ```go
 func CreateNotificationChannelBuiltinError(name string) *CodeError

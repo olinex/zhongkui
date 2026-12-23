@@ -1,5 +1,5 @@
-// 本文件用 PostgreSQL 测试库验证中文关键词路的过滤口径：查询串经 textsearch 词元化后要求至少
-// 命中两个 CJK bigram，且中文虚词 bigram 不参与匹配，使只共享单个常见词的分块不再进入候选。
+// 本文件用 PostgreSQL 测试库验证中文关键词路的双层口径：宽松层保证短专名少命中一个字也能进入
+// 候选，严格层把精确命中排到前面；同时验证关闭宽松层后只用严格层过滤（召回变窄的回滚口径）。
 
 package knowledge
 
@@ -23,9 +23,10 @@ func containsContent(hits []*retrieval.RetrievalResult, fragment string) bool {
 	return false
 }
 
-// TestRetriever_KeywordChineseNoiseFilter 校验中文关键词路的最小命中与虚词过滤：相关分块被召回，
-// 而只共享「采集」一个 bigram 的分块因不满足「至少两个 bigram」被挡掉。
-func TestRetriever_KeywordChineseNoiseFilter(t *testing.T) {
+// TestRetriever_KeywordChineseStrictFirst 校验中文关键词路的排序口径：精确匹配的分块排在首位；
+// 只共享单个二元组的分块仍可经宽松层进入候选（保证短专名与换词边界的召回），但不得排在前面；
+// 与查询没有任何共同二元组的分块不进入候选。
+func TestRetriever_KeywordChineseStrictFirst(t *testing.T) {
 	ctx := context.Background()
 	db := testdb.Core(t)
 	docID := createFormatTestDoc(t, ctx, db, "采集与镜像配置", docconv.FormatGenerated)
@@ -43,14 +44,45 @@ func TestRetriever_KeywordChineseNoiseFilter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("keywordRetrieve 中文查询 error = %v", err)
 	}
-	if !containsContent(hits, "采集网卡需要绑定") {
-		t.Errorf("中文查询未召回相关分块，命中 %d 条", len(hits))
+	if len(hits) == 0 {
+		t.Fatal("中文查询没有召回任何分块")
 	}
-	if containsContent(hits, "如何开启采集开关") {
-		t.Errorf("只共享单个 bigram（采集）的分块不应进入候选")
+	if !strings.Contains(hits[0].Content, "采集网卡需要绑定") {
+		t.Errorf("首位命中应为精确分块，实际为 %q", hits[0].Content)
+	}
+	for i, hit := range hits {
+		if !strings.Contains(hit.Content, "如何开启采集开关") {
+			continue
+		}
+		if i == 0 {
+			t.Error("只共享单个二元组的分块不应排在首位")
+		}
 	}
 	if containsContent(hits, "告警通知") {
-		t.Errorf("无共同 bigram 的分块不应进入候选")
+		t.Error("与查询没有共同二元组的分块不应进入候选")
+	}
+}
+
+// TestRetriever_KeywordChineseStrictOnly 校验关闭宽松层后的口径：只用严格层过滤，只共享单个
+// 二元组的分块不再进入候选，精确分块仍然命中。
+func TestRetriever_KeywordChineseStrictOnly(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.Core(t)
+	docID := createFormatTestDoc(t, ctx, db, "采集与镜像配置", docconv.FormatGenerated)
+	createFormatTestChunk(t, ctx, db, docID,
+		"采集网卡需要绑定到交换机的镜像口，绑定完成后镜像流量会复制到采集网口")
+	createFormatTestChunk(t, ctx, db, docID,
+		"如何开启采集开关")
+
+	retriever := &Retriever{db: db}
+	strictOnly := &RetrieveOptions{TenantName: "default", TopK: 10, Candidates: 10, KeywordStrictOnly: true}
+
+	hits, err := retriever.keywordRetrieve(ctx, strictOnly, "采集网卡如何绑定到交换机镜像口")
+	if err != nil {
+		t.Fatalf("keywordRetrieve(严格层) error = %v", err)
+	}
+	if containsContent(hits, "如何开启采集开关") {
+		t.Error("关闭宽松层后，只共享单个二元组的分块不应进入候选")
 	}
 }
 

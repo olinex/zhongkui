@@ -287,6 +287,7 @@ erDiagram
 | `LlmBinding`（`llm_bindings`） | `slot`(唯一，`flash`/`standard`/`advanced`/`embedding`)、`model_id` | 全局 | 每槽至多一行，可解绑重建 | 硬删除（无 `deleted_at`）；`model_id` 外键 `RESTRICT` |
 | `AgentParam`（`agent_params`） | `key`(唯一)、`value`、`default_value` | 全局 | fixture 种子 → 调参 → 恢复出厂 | 无删除路径；`default_value` 任何接口都不写 |
 | `McpServer`（`mcp_servers`）/ `LlmTool`（`llm_tools`） | `name`(唯一)、`transport`；`source`(`builtin`/`mcp`)、`mcp_server_id`、`enabled`(默认 false) | 全局 | 登记 → 同步 `tools/list` → 装配 | 软删除；工具随服务器 `CASCADE` |
+| `LlmToolTenantBlacklist`（`llm_tool_tenant_blacklists`） | `tool_id`+`tenant_name`(组合唯一) | 全局配置行 + 租户名引用（按运行租户拒绝） | 管理员设置 → 装配读入 → 运行期过滤与执行拦截 | 硬删除；整体替换；随工具 / 租户 `CASCADE` |
 | `AgentSession`（`agent_sessions`） | `tenant_name`、`user_union_id`、`target_model`、`agent_kind`、`origin`、`review_valve`、`summary`(加密)、`message_seq`、`summary_upto_seq`、`pending_interrupt_id` | 租户 + 属主 | 新建 → 多轮追加 → 压缩 → 归档 | 有 `deleted_at` 列，但 `DeleteSession` 走 `Unscoped()` 硬删除 |
 | `AgentMessage`（`agent_messages`） | `session_id`+`user_union_id`+`seq`(唯一)、`role`、`message_kind`、`payload`、`content`、`citations_json`、`phase`、`skill_id`、`skill_name` | 租户 + 属主 | 逐轮追加，`seq` 从 1 单调分配 | 随会话 `CASCADE`；无 `deleted_at` |
 | `AgentInteraction`（`agent_interactions`） | `session_id`、`seq`、`kind`、`status`、`message_id`（0=未绑定）、`payload`(加密) | 租户 + 属主 | `pending` → `answered` / `cancelled` | 随会话 `CASCADE`；`message_id` 不建外键 |

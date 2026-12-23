@@ -32,15 +32,21 @@ func newParamRelationTestDB(t *testing.T) *gorm.DB {
 // defaultLiteralOf 按类型给出合法值。
 func relationTestValues() map[string]string {
 	return map[string]string{
-		"retrieval.topK":                "5",
-		"retrieval.weightVector":        "0.6",
-		"retrieval.weightKeyword":       "0.4",
-		"retrieval.expandDocLimit":      "26000",
-		"agent.maxToolResultBytes":      "32768",
-		"chunking.sizeTokens":           "512",
-		"chunking.overlapTokens":        "64",
-		"chunking.minSizeTokens":        "256",
-		"chunking.semanticWindowTokens": "2048",
+		"retrieval.topK":                  "5",
+		"retrieval.weightVector":          "0.6",
+		"retrieval.weightKeyword":         "0.4",
+		"retrieval.expandDocLimitBytes":   "26000",
+		"retrieval.keywordWindow":         "4",
+		"context.budgetRatio":             "0.8",
+		"context.outputReserveTokens":     "2048",
+		"context.toolResultReserveTokens": "20480",
+		"context.toolResultTrimBytes":     "32768",
+		"context.retainToolRounds":        "2",
+		"chunking.sizeTokens":             "512",
+		"chunking.overlapTokens":          "64",
+		"chunking.minSizeTokens":          "256",
+		"chunking.semanticWindowTokens":   "2048",
+		"skill.maxContentRunes":           "20000",
 	}
 }
 
@@ -112,9 +118,9 @@ func TestValidateParamRelations(t *testing.T) {
 			want:    `parameter "retrieval.weightVector" violates "gte=0"`,
 		},
 		{
-			name:    "tool result budget below expansion budget",
-			updates: []paramUpdate{{key: "agent.maxToolResultBytes", value: "1024"}},
-			want:    `parameter "agent.maxToolResultBytes" violates "gtefield=ExpandDocLimit"`,
+			name:    "tool result trim budget below expansion budget",
+			updates: []paramUpdate{{key: "context.toolResultTrimBytes", value: "1024"}},
+			want:    `parameter "context.toolResultTrimBytes" violates "gtefield=ExpandDocLimitBytes"`,
 		},
 		{
 			name:    "chunk overlap not below the chunk size",

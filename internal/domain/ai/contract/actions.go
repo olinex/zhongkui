@@ -9,16 +9,18 @@ package contract
 import (
 	"strings"
 
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
 // ErrInvalidAction 表示被服务端拒绝的操作名或负载。
 var ErrInvalidAction = errors.New("ai: invalid action")
 
-// IsValidAction 判断 name 是否为已知的客户端操作。
-func IsValidAction(name string) bool {
+// IsValidAction 判断 name 是否为服务端受理的动作：动作接口只接受审批、问卷与发送三类；其余动作
+// （message.*）属于前端本地行为，不进入该接口。
+func IsValidAction(name models.AgentAction) bool {
 	switch name {
-	case ActionApprovalDecide, ActionQuestionnaireSubmit, ActionChatSend:
+	case models.AgentActionApprovalDecide, models.AgentActionQuestionnaireSubmit, models.AgentActionChatSend:
 		return true
 	default:
 		return false
@@ -32,27 +34,27 @@ func ValidateActionRequest(request ActionRequest) error {
 	}
 
 	switch request.Action {
-	case ActionApprovalDecide:
+	case models.AgentActionApprovalDecide:
 		if len(request.Decisions) == 0 {
-			return errors.Wrapf(ErrInvalidAction, "%s requires decisions", ActionApprovalDecide)
+			return errors.Wrapf(ErrInvalidAction, "%s requires decisions", models.AgentActionApprovalDecide)
 		}
 		for _, decision := range request.Decisions {
 			if strings.TrimSpace(decision.CallID) == "" {
-				return errors.Wrapf(ErrInvalidAction, "%s requires a callID per decision", ActionApprovalDecide)
+				return errors.Wrapf(ErrInvalidAction, "%s requires a callID per decision", models.AgentActionApprovalDecide)
 			}
 		}
-	case ActionQuestionnaireSubmit:
+	case models.AgentActionQuestionnaireSubmit:
 		if len(request.Answers) == 0 {
-			return errors.Wrapf(ErrInvalidAction, "%s requires answers", ActionQuestionnaireSubmit)
+			return errors.Wrapf(ErrInvalidAction, "%s requires answers", models.AgentActionQuestionnaireSubmit)
 		}
 		for _, answer := range request.Answers {
 			if strings.TrimSpace(answer.QuestionID) == "" {
-				return errors.Wrapf(ErrInvalidAction, "%s requires a questionID per answer", ActionQuestionnaireSubmit)
+				return errors.Wrapf(ErrInvalidAction, "%s requires a questionID per answer", models.AgentActionQuestionnaireSubmit)
 			}
 		}
-	case ActionChatSend:
+	case models.AgentActionChatSend:
 		if strings.TrimSpace(request.Text) == "" {
-			return errors.Wrapf(ErrInvalidAction, "%s requires text", ActionChatSend)
+			return errors.Wrapf(ErrInvalidAction, "%s requires text", models.AgentActionChatSend)
 		}
 	}
 
@@ -62,8 +64,8 @@ func ValidateActionRequest(request ActionRequest) error {
 // ApprovalDecisions 把审批 ActionRequest 转换为规范化决定，
 // 当某条决定缺少中断 ID 时用请求中的 ID 填充。
 func ApprovalDecisions(request ActionRequest) ([]ApprovalDecision, error) {
-	if request.Action != ActionApprovalDecide {
-		return nil, errors.Wrapf(ErrInvalidAction, "%q is not %s", request.Action, ActionApprovalDecide)
+	if request.Action != models.AgentActionApprovalDecide {
+		return nil, errors.Wrapf(ErrInvalidAction, "%q is not %s", request.Action, models.AgentActionApprovalDecide)
 	}
 	if err := ValidateActionRequest(request); err != nil {
 		return nil, errors.WithStack(err)
@@ -89,8 +91,8 @@ func ApprovalDecisions(request ActionRequest) ([]ApprovalDecision, error) {
 // 答案。非空答案意味着 Answered；未作答的条目会丢弃其
 // 文本。
 func QuestionnaireAnswers(request ActionRequest) ([]QuestionnaireAnswer, error) {
-	if request.Action != ActionQuestionnaireSubmit {
-		return nil, errors.Wrapf(ErrInvalidAction, "%q is not %s", request.Action, ActionQuestionnaireSubmit)
+	if request.Action != models.AgentActionQuestionnaireSubmit {
+		return nil, errors.Wrapf(ErrInvalidAction, "%q is not %s", request.Action, models.AgentActionQuestionnaireSubmit)
 	}
 	if err := ValidateActionRequest(request); err != nil {
 		return nil, errors.WithStack(err)

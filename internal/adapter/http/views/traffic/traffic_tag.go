@@ -22,9 +22,9 @@ const (
 )
 
 // resolveProtocolTagModel 按协议推导统计的目标模型类型键（tagengine 注册的目标模型类型键）。
-// 协议与目标模型一一映射：http1 / 空协议 → HttpTransport，http2 → Http2Transport；
-// 空协议按 http1 处理，保持既有调用方（不传协议）的行为不变。
-// 协议取值的合法性由入参的 apiProtocol 枚举绑定校验保证，这里不再做拒绝分支。
+// 协议与目标模型一一映射：http1 → HttpTransport，http2 → Http2Transport。
+// 协议取值的合法性由入参的 apiProtocol 枚举绑定校验保证；缺省协议由入参 default 标签填为 http1
+// （见 FingerprintTagStatsIn），因此这里不再处理空值分支。
 // 返回值是枚举类 tagRuleModel 的 Value（完整模型类型键，取值声明在 models/enum.go），
 // 以 models.TaggableModelKey 类型化。
 func resolveProtocolTagModel(protocol models.Protocol) models.TaggableModelKey {

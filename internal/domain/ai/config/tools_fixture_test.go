@@ -6,7 +6,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
+
+	"zhongkuisec.com/zhongkui/internal/domain/ai/tools"
 )
 
 // llmToolsInsertPrefix 与 llmToolsConflictClause 界定 002_fixtures.sql 中 llm_tools 出厂行
@@ -28,12 +29,11 @@ const (
 // 同一括号内（不含嵌套括号）的文本承载，据其是否含目标来源字面量判定来源。
 var llmToolRowPattern = regexp.MustCompile(`(?s)\(\s*'([^']+)'\s*,([^()]*)\)`)
 
-// TestBuiltinToolsFixtureMatchesRegistry 守卫「代码内工具元信息注册表」「migrate fixture」与
-// 「client schema 注册表」三者不漂移，按注册表声明的分组分别校验：
+// TestBuiltinToolsFixtureMatchesRegistry 守卫「工具注册表」「migrate fixture」与「client 工具 schema」
+// 三者不漂移，按注册表声明的分组分别校验：
 //   - builtin 分组：fixture 的 source='builtin' 行与注册表声明双向一致（既有校验不放宽）；
-//   - client 分组：fixture 的 source='client' 行与注册表声明双向一致，且每个工具在 client schema
-//     注册表（client_tools.go）中有对应条目——client 工具无本地执行器，故以 schema 注册表承担与
-//     builtin 实现注册表等价的一致性校验。
+//   - client 分组：fixture 的 source='client' 行与注册表声明双向一致，且每个工具在工具注册表中有
+//     对应登记项并自带 schema（client 工具由注册表单点声明名称、schema 与执行器构造）。
 //
 // 提取逻辑的有效性由 TestBuiltinToolNamesParsing 以一段内联的伪 fixture 正向证明，避免「集合为空
 // 而永远通过」。
@@ -51,8 +51,9 @@ func TestBuiltinToolsFixtureMatchesRegistry(t *testing.T) {
 	assertNameSetsEqual(t, "client", clientRegistry, clientFixture)
 
 	for name := range clientRegistry {
-		if _, ok := contract.ClientToolInfo(name); !ok {
-			t.Errorf("client tool %q declared by the registry has no schema in the client schema registry", name)
+		spec, ok := tools.LookupSpec(name)
+		if !ok || !spec.Client || spec.Schema == nil {
+			t.Errorf("client tool %q declared by the registry has no client schema in the tool registry", name)
 		}
 	}
 	t.Logf("tools: builtin registry=%d fixture=%d, client registry=%d fixture=%d",

@@ -158,9 +158,15 @@ type AgentSessionCompaction struct {
 	Summary *serializer.Crypto `gorm:"type:BYTEA;serializer:crypto" crypto:"mode=\"aes-gcm\",offset=12818,length=32"`
 	// Reason 触发本次推进的原因：rolling（静默滚动）/ auto（自动压缩）/ manual（手动压缩）
 	Reason string `gorm:"type:VARCHAR(16)"`
-	// TokensBefore 本次推进时（推进动作发生前）的会话上下文占用 token，三种原因均赋予该时刻的
-	// 真实占用（不因是否展示而留空）；是否回显由读取侧按 Reason 决定，与取值无关
+	// TokensBefore 本次推进时（推进动作发生前）的会话上下文占用 token：有末次真实测量时记测量值，
+	// 无测量（会话从未收到用量帧）时记按窗口消息估算的占用；是否回显由读取侧按 Reason 决定
 	TokensBefore int `gorm:"type:INT"`
+	// TokensBeforeEstimated 标记 TokensBefore 是否为估算值（无真实测量时的窗口估算），
+	// 供读取侧在界面上标注，避免把估算值当作测量值展示
+	TokensBeforeEstimated bool `gorm:"type:BOOLEAN;not null;default:false"`
+	// BudgetTokens 本次推进时生效的上下文预算（容量 × 预算占比 − 固定开销与各类预留），
+	// 供面板把 TokensBefore 与触发本次压缩的预算对照；未经预算规划的推进留 0 表示未记录
+	BudgetTokens int `gorm:"type:INT"`
 	// FoldedCount 本次推进折叠进摘要的消息条数（三种原因均为真实条数）
 	FoldedCount int `gorm:"type:INT"`
 	// TokensAfter 本次推进后上下文占用的即时估算 token（压缩前占用 − 被折叠内容占用 + 新摘要占用，

@@ -4,11 +4,15 @@
 
 ## Index
 
+- [Constants](<#constants>)
 - [Variables](<#variables>)
 - [func BuiltinSkillNames\(\) \[\]string](<#BuiltinSkillNames>)
+- [func TruncateContent\(content string, limits ContentLimits\) \(string, bool\)](<#TruncateContent>)
+- [func ValidateContent\(content string, limits ContentLimits\) error](<#ValidateContent>)
 - [func ValidateInputFields\(fields \[\]modelsai.SkillInputField\) error](<#ValidateInputFields>)
 - [type BuiltinSkill](<#BuiltinSkill>)
   - [func LookupBuiltin\(name string\) \(BuiltinSkill, bool\)](<#LookupBuiltin>)
+- [type ContentLimits](<#ContentLimits>)
 - [type CreateInput](<#CreateInput>)
 - [type Store](<#Store>)
   - [func NewStore\(db \*database.DB\) \(\*Store, error\)](<#NewStore>)
@@ -22,6 +26,14 @@
   - [func \(s \*Store\) Update\(ctx context.Context, tenant string, id uint, in UpdateInput\) \(\*modelsai.AgentSkill, error\)](<#Store.Update>)
 - [type UpdateInput](<#UpdateInput>)
 
+
+## Constants
+
+<a name="ContentTruncationMarker"></a>ContentTruncationMarker 是技能正文被截断时追加的固定标记：让模型明确知道正文不完整，而不是 把截断处当作完整内容继续推理。标记本身不计入长度阈值。
+
+```go
+const ContentTruncationMarker = "\n\n……（技能正文超出长度上限，已截断）"
+```
 
 ## Variables
 
@@ -56,6 +68,24 @@ func BuiltinSkillNames() []string
 
 BuiltinSkillNames 返回代码注册表中的内置技能名（声明顺序），供守卫测试与诊断使用。
 
+<a name="TruncateContent"></a>
+## func [TruncateContent](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/skill/content.go#L48>)
+
+```go
+func TruncateContent(content string, limits ContentLimits) (string, bool)
+```
+
+TruncateContent 按 ContentLimits 截断技能正文，返回截断后的正文与是否发生截断：先按 rune 上限 切（保持 UTF\-8 边界），再按估算 token 上限切；任一处发生截断时追加 ContentTruncationMarker。 未超限时原样返回。
+
+<a name="ValidateContent"></a>
+## func [ValidateContent](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/skill/content.go#L28>)
+
+```go
+func ValidateContent(content string, limits ContentLimits) error
+```
+
+ValidateContent 校验技能正文：空白视为未填写；rune 数超过 MaxRunes 或估算 token 超过 MaxTokens 时返回带实测值与上限的英文错误。创建 / 更新技能与内置技能守卫共用本函数。
+
 <a name="ValidateInputFields"></a>
 ## func [ValidateInputFields](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/skill/contract.go#L33>)
 
@@ -87,6 +117,20 @@ func LookupBuiltin(name string) (BuiltinSkill, bool)
 ```
 
 LookupBuiltin 按名查询内置技能的代码侧定义，未登记时返回 ok=false。
+
+<a name="ContentLimits"></a>
+## type [ContentLimits](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/skill/content.go#L19-L24>)
+
+ContentLimits 是技能正文的双阈值：rune 数上限与估算 token 上限。任一阈值非正数表示不限制该 维度；创建 / 更新与组装截断共用同一份取值，避免两处口径漂移。
+
+```go
+type ContentLimits struct {
+    // MaxRunes 正文的 rune 数上限（参数 skill.maxContentRunes）
+    MaxRunes int
+    // MaxTokens 正文的估算 token 上限（参数 agent.skillReserveTokens，并作为预算中的技能段预留）
+    MaxTokens int
+}
+```
 
 <a name="CreateInput"></a>
 ## type [CreateInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/skill/store.go#L38-L51>)

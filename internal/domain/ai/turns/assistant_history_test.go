@@ -135,11 +135,11 @@ func TestRenderAssistantSnapshots(t *testing.T) {
 	}
 	t.Cleanup(func() { manager.Shutdown(context.Background()) })
 
-	stream, err := manager.RenderAssistant(ctx, sess.ID, sess.UserUnionID, sess.TenantName)
+	stream, err := manager.RenderAssistant(ctx, fullRender(sess))
 	if err != nil {
 		t.Fatalf("render assistant: %v", err)
 	}
-	events := make([]Event, 0, len(stream.Replay))
+	events := make([]contract.Event, 0, len(stream.Replay))
 	for _, item := range stream.Replay {
 		if item != nil {
 			events = append(events, *item)
@@ -148,16 +148,16 @@ func TestRenderAssistantSnapshots(t *testing.T) {
 	if len(events) != 4 {
 		t.Fatalf("事件数 = %d, types = %v", len(events), eventTypes(events))
 	}
-	if events[0].Type != EventTypeSnapshotBegin || events[len(events)-1].Type != EventTypeSnapshotEnd {
+	if events[0].Type != contract.EventTypeSnapshotBegin || events[len(events)-1].Type != contract.EventTypeSnapshotEnd {
 		t.Fatalf("快照边界 = %v", eventTypes(events))
 	}
 
-	var messages []MessageSnapshot
+	var messages []contract.MessageSnapshot
 	for _, event := range events {
-		if event.Type != EventTypeSnapshotMessage {
+		if event.Type != contract.EventTypeSnapshotMessage {
 			continue
 		}
-		messages = append(messages, event.Payload.(SnapshotMessagePayload).Message)
+		messages = append(messages, event.Payload.(contract.SnapshotMessagePayload).Message)
 	}
 	if len(messages) != 2 {
 		t.Fatalf("消息数 = %d", len(messages))
@@ -188,7 +188,7 @@ func TestRenderAssistantSnapshots(t *testing.T) {
 		t.Fatalf("citations = %+v", answerSnapshot.Citations)
 	}
 	if answerSnapshot.Compress == nil ||
-		answerSnapshot.Compress.Phase != CompressPhaseDone ||
+		answerSnapshot.Compress.Phase != contract.CompressPhaseDone ||
 		answerSnapshot.Compress.TokensBefore != 100 ||
 		answerSnapshot.Compress.FoldedCount != 2 ||
 		answerSnapshot.Compress.TokensAfter != 50 ||
@@ -196,19 +196,19 @@ func TestRenderAssistantSnapshots(t *testing.T) {
 		t.Fatalf("compress = %+v", answerSnapshot.Compress)
 	}
 
-	kinds := make([]BlockKind, 0, len(answerSnapshot.Blocks))
+	kinds := make([]contract.BlockKind, 0, len(answerSnapshot.Blocks))
 	for _, block := range answerSnapshot.Blocks {
 		kinds = append(kinds, block.Kind)
 		if block.Seq == 0 {
 			t.Fatalf("块缺少 seq: %+v", block)
 		}
 	}
-	want := []BlockKind{
-		BlockKindReasoning,
-		BlockKindContent,
-		BlockKindToolCalls,
-		BlockKindApproval,
-		BlockKindQuestionnaire,
+	want := []contract.BlockKind{
+		contract.BlockKindReasoning,
+		contract.BlockKindContent,
+		contract.BlockKindToolCalls,
+		contract.BlockKindApproval,
+		contract.BlockKindQuestionnaire,
 	}
 	if len(kinds) != len(want) {
 		t.Fatalf("块序列 = %v", kinds)
@@ -218,15 +218,15 @@ func TestRenderAssistantSnapshots(t *testing.T) {
 			t.Fatalf("第 %d 块 = %s, want %s", i, kinds[i], want[i])
 		}
 	}
-	toolBlock := answerSnapshot.Blocks[2].Payload.(ToolCallsBlockPayload)
-	if len(toolBlock.Calls) != 1 || toolBlock.Calls[0].Status != ToolCallStatusDone || toolBlock.Calls[0].Result != "danger executed" {
+	toolBlock := answerSnapshot.Blocks[2].Payload.(contract.ToolCallsBlockPayload)
+	if len(toolBlock.Calls) != 1 || toolBlock.Calls[0].Status != contract.ToolCallStatusDone || toolBlock.Calls[0].Result != "danger executed" {
 		t.Fatalf("tool_calls 块 = %+v", toolBlock)
 	}
-	approvalBlock := answerSnapshot.Blocks[3].Payload.(ApprovalBlockPayload)
+	approvalBlock := answerSnapshot.Blocks[3].Payload.(contract.ApprovalBlockPayload)
 	if len(approvalBlock.Calls) != 1 || approvalBlock.Calls[0].Decision == nil || !*approvalBlock.Calls[0].Decision {
 		t.Fatalf("approval 块 = %+v", approvalBlock)
 	}
-	questionnaireBlock := answerSnapshot.Blocks[4].Payload.(QuestionnaireBlockPayload)
+	questionnaireBlock := answerSnapshot.Blocks[4].Payload.(contract.QuestionnaireBlockPayload)
 	if !questionnaireBlock.Awaiting || len(questionnaireBlock.Questions) != 1 {
 		t.Fatalf("questionnaire 块 = %+v", questionnaireBlock)
 	}
@@ -282,16 +282,16 @@ func TestRenderAssistantUsageUsesLastRun(t *testing.T) {
 	}
 	t.Cleanup(func() { manager.Shutdown(context.Background()) })
 
-	stream, err := manager.RenderAssistant(ctx, sess.ID, sess.UserUnionID, sess.TenantName)
+	stream, err := manager.RenderAssistant(ctx, fullRender(sess))
 	if err != nil {
 		t.Fatalf("render assistant: %v", err)
 	}
-	var assistantSnapshot MessageSnapshot
+	var assistantSnapshot contract.MessageSnapshot
 	for _, item := range stream.Replay {
-		if item == nil || item.Type != EventTypeSnapshotMessage {
+		if item == nil || item.Type != contract.EventTypeSnapshotMessage {
 			continue
 		}
-		message := item.Payload.(SnapshotMessagePayload).Message
+		message := item.Payload.(contract.SnapshotMessagePayload).Message
 		if message.Role == "assistant" {
 			assistantSnapshot = message
 		}
@@ -316,7 +316,7 @@ func TestBuildAssistantSnapshotsDropsInteractionsWithMissingAnchor(t *testing.T)
 		Status:    contract.InteractionAnswered,
 		Payload:   contract.NextStepsPayload{Steps: []contract.NextStep{{Title: "下一步", Text: "继续查询"}}},
 	}}
-	snapshots := buildAssistantSnapshots[*schema.Message](nil, interactions, nil, nil, false)
+	snapshots := buildAssistantSnapshots[*schema.Message](nil, interactions, nil, nil, 0, false)
 	if len(snapshots) != 0 {
 		t.Fatalf("快照数 = %d, want 0（锚点缺失的交互应跳过）", len(snapshots))
 	}
@@ -334,36 +334,36 @@ func TestRenderAssistantAppendsActiveTurnEvents(t *testing.T) {
 	t.Cleanup(func() { manager.Shutdown(context.Background()) })
 
 	live := newTurnStream(8, sess.ID, "run-live")
-	live.Emit(func(e *Emitter) Event {
-		return e.BlockCreated(1, BlockKindContent, ContentBlockPayload{Text: "streaming"})
+	live.Emit(func(e *Emitter) contract.Event {
+		return e.BlockCreated(1, contract.BlockKindContent, contract.ContentBlockPayload{Text: "streaming"})
 	})
 	state := manager.stateFor(sess.ID)
 	state.beginTurn(live, models.SlotStandard)
 
-	stream, err := manager.RenderAssistant(ctx, sess.ID, sess.UserUnionID, sess.TenantName)
+	stream, err := manager.RenderAssistant(ctx, fullRender(sess))
 	if err != nil {
 		t.Fatalf("render assistant: %v", err)
 	}
-	types := make([]EventType, 0, len(stream.Replay))
+	types := make([]contract.EventType, 0, len(stream.Replay))
 	for _, item := range stream.Replay {
 		if item != nil {
 			types = append(types, item.Type)
 		}
 	}
-	if len(types) < 4 || types[len(types)-1] != EventTypeBlockCreated {
+	if len(types) < 4 || types[len(types)-1] != contract.EventTypeBlockCreated {
 		t.Fatalf("事件序列 = %v", types)
 	}
 }
 
 // snapshotMessages 取出历史快照流中的消息快照，供断言角色与阶段。
-func snapshotMessages(t *testing.T, stream *Stream) []MessageSnapshot {
+func snapshotMessages(t *testing.T, stream *Stream) []contract.MessageSnapshot {
 	t.Helper()
-	out := make([]MessageSnapshot, 0, len(stream.Replay))
+	out := make([]contract.MessageSnapshot, 0, len(stream.Replay))
 	for _, item := range stream.Replay {
-		if item == nil || item.Type != EventTypeSnapshotMessage {
+		if item == nil || item.Type != contract.EventTypeSnapshotMessage {
 			continue
 		}
-		out = append(out, item.Payload.(SnapshotMessagePayload).Message)
+		out = append(out, item.Payload.(contract.SnapshotMessagePayload).Message)
 	}
 	return out
 }
@@ -390,7 +390,7 @@ func TestRenderAssistantMarksUnconvergedTurnFailed(t *testing.T) {
 		t.Fatalf("state = %+v, want unconverged and not running", state)
 	}
 
-	stream, err := manager.RenderAssistant(ctx, sess.ID, sess.UserUnionID, sess.TenantName)
+	stream, err := manager.RenderAssistant(ctx, fullRender(sess))
 	if err != nil {
 		t.Fatalf("render assistant: %v", err)
 	}
@@ -417,7 +417,7 @@ func TestRenderAssistantMarksUnterminatedAssistantFailed(t *testing.T) {
 	}
 	t.Cleanup(func() { manager.Shutdown(context.Background()) })
 
-	stream, err := manager.RenderAssistant(ctx, sess.ID, sess.UserUnionID, sess.TenantName)
+	stream, err := manager.RenderAssistant(ctx, fullRender(sess))
 	if err != nil {
 		t.Fatalf("render assistant: %v", err)
 	}
@@ -463,7 +463,7 @@ func TestBuildAssistantSnapshotsKeepsSuspendedAnchor(t *testing.T) {
 			InterruptIDs: []string{"int-1"},
 		},
 	}}
-	snapshots := buildAssistantSnapshots[*schema.Message](stored, interactions, nil, nil, false)
+	snapshots := buildAssistantSnapshots[*schema.Message](stored, interactions, nil, nil, 0, false)
 	if len(snapshots) != 2 || snapshots[1].Role != "assistant" {
 		t.Fatalf("快照 = %+v, want user → assistant（挂起锚点由交互承载）", snapshots)
 	}
@@ -472,7 +472,7 @@ func TestBuildAssistantSnapshotsKeepsSuspendedAnchor(t *testing.T) {
 	}
 	found := false
 	for _, block := range snapshots[1].Blocks {
-		if block.Kind == BlockKindQuestionnaire {
+		if block.Kind == contract.BlockKindQuestionnaire {
 			found = true
 		}
 	}
@@ -502,7 +502,7 @@ func TestRenderAssistantSkipsInterruptedMarkerWhileRunning(t *testing.T) {
 		live.Close()
 	})
 
-	stream, err := manager.RenderAssistant(ctx, sess.ID, sess.UserUnionID, sess.TenantName)
+	stream, err := manager.RenderAssistant(ctx, fullRender(sess))
 	if err != nil {
 		t.Fatalf("render assistant: %v", err)
 	}

@@ -31,9 +31,12 @@ import (
 	"github.com/cloudwego/eino/compose"
 	"github.com/cloudwego/eino/schema"
 
+	"zhongkuisec.com/zhongkui/internal/domain/ai/budget"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/llmaccess"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/skill"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/tools"
 	"zhongkuisec.com/zhongkui/internal/models"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -55,15 +58,20 @@ type Executor struct {
 
 	// evaluator 工具调用审核重要级评估器
 	evaluator *auditor
+	// overhead 「非消息固定开销」校准器（系统提示 / 工具 schema / 模板），按档位平滑
+	overhead *promptOverhead
 	// tools 本次装配的全部工具（builtin / MCP / client）
 	tools []tool.BaseTool
 	// toolInfos builtin / MCP 工具 schema 索引（审核评估按名取用途说明）
 	toolInfos map[string]*schema.ToolInfo
+	// toolRefs 工具来源引用索引（审核日志按名记录来源 / MCP 服务器 / 版本）
+	toolRefs map[string]tools.Ref
+	// toolBlacklist 工具级租户黑名单（工具名 → 被拉黑租户集合）：中间件按运行租户过滤 schema
+	// 并拦截执行
+	toolBlacklist tools.TenantBlacklist
 
 	// maxToolRounds 工具调用轮数上限
 	maxToolRounds int
-	// maxToolResultBytes 单次工具结果字节上限（非正数不截断）
-	maxToolResultBytes int
 
 	// kinds 各档位的消息表示
 	kinds map[models.Slot]llm.APIMode
@@ -90,30 +98,37 @@ func New(ctx context.Context, deps Deps) (*Executor, error) {
 		toolInfoIndex[info.Name] = info
 	}
 
-	// client 工具的执行器与 schema 同步装配：llm_tools 中该行停用后 schema 不再下发，
-	// 执行器也不得挂载，避免模型在不可用工具上产生调用或在恢复现场中执行已停用工具。
-	// ClientTools 为 nil 表示未提供门控（嵌入式 / 测试装配），沿用全部挂载。
-	tools := append([]tool.BaseTool(nil), deps.Tools...)
-	if clientToolEnabled(deps.ClientTools, contract.AskUserToolName) {
-		tools = append(tools, &askUserTool{})
-	}
-	if clientToolEnabled(deps.ClientTools, contract.ApiInvokeToolName) {
-		tools = append(tools, &apiInvokeTool{capabilities: deps.Capabilities})
+	// client 工具的执行器与 schema 同源装配：执行器由工具注册表（tools.Specs）按名构建，
+	// llm_tools 中该行停用后 schema 不再下发、执行器也不得挂载，避免模型在不可用工具上产生调用
+	// 或在恢复现场中执行已停用工具。ClientTools 为 nil 表示未提供门控（嵌入式 / 测试装配），
+	// 沿用全部挂载。
+	mounted := append([]tool.BaseTool(nil), deps.Tools...)
+	clientDeps := tools.Deps{Capabilities: deps.Capabilities, DecisionLookup: clientDecisionLookup}
+	for _, spec := range tools.SpecsBySource(models.ToolSourceClient) {
+		if !clientToolEnabled(deps.ClientTools, spec.Name) {
+			continue
+		}
+		built, err := tools.Build(ctx, spec.Name, clientDeps)
+		if err != nil {
+			return nil, errors.WithStack(err)
+		}
+		mounted = append(mounted, built)
 	}
 
 	settings := deps.Params.Get()
 	rt := &Executor{
-		deps:               deps,
-		params:             deps.Params,
-		memory:             deps.Memory,
-		logger:             deps.Logger,
-		tools:              tools,
-		toolInfos:          toolInfoIndex,
-		maxToolRounds:      settings.Agent.MaxToolRounds,
-		maxToolResultBytes: settings.Agent.MaxToolResultBytes,
-		kinds:              map[models.Slot]llm.APIMode{},
-		chatHandles:        map[models.Slot]*SlotHandle[*schema.Message]{},
-		agenticHandles:     map[models.Slot]*SlotHandle[*schema.AgenticMessage]{},
+		deps:           deps,
+		params:         deps.Params,
+		memory:         deps.Memory,
+		logger:         deps.Logger,
+		tools:          mounted,
+		toolInfos:      toolInfoIndex,
+		toolRefs:       deps.ToolRefs,
+		toolBlacklist:  deps.ToolBlacklist,
+		maxToolRounds:  settings.Agent.MaxToolRounds,
+		kinds:          map[models.Slot]llm.APIMode{},
+		chatHandles:    map[models.Slot]*SlotHandle[*schema.Message]{},
+		agenticHandles: map[models.Slot]*SlotHandle[*schema.AgenticMessage]{},
 	}
 	rt.evaluator = newAuditor(auditorDeps{
 		Chats:     deps.ChatResolver,
@@ -121,6 +136,7 @@ func New(ctx context.Context, deps Deps) (*Executor, error) {
 		Logger:    deps.Logger,
 		ToolInfos: toolInfoIndex,
 	})
+	rt.overhead = newPromptOverhead(staticOverheadTokens(settings, deps.ToolInfos))
 	if rt.maxToolRounds <= 0 {
 		rt.maxToolRounds = 1
 	}
@@ -221,7 +237,7 @@ func (r *Executor) buildChatHandle(ctx context.Context, slot models.Slot) (*Slot
 		ToolsConfig:   r.toolsConfig(),
 		GenModelInput: newGenModelInput[*schema.Message](r),
 		MaxIterations: r.maxIterations(),
-		Handlers:      newHandlers[*schema.Message](r, false),
+		Handlers:      newHandlers[*schema.Message](r, slot, false),
 		ModelRetryConfig: &adk.TypedModelRetryConfig[*schema.Message]{
 			MaxRetries:  modelRetryAttempts,
 			IsRetryAble: func(_ context.Context, err error) bool { return isTransientModelError(err) },
@@ -257,7 +273,7 @@ func (r *Executor) buildAgenticHandle(ctx context.Context, slot models.Slot) (*S
 		ToolsConfig:   r.toolsConfig(),
 		GenModelInput: newGenModelInput[*schema.AgenticMessage](r),
 		MaxIterations: r.maxIterations(),
-		Handlers:      newHandlers[*schema.AgenticMessage](r, true),
+		Handlers:      newHandlers[*schema.AgenticMessage](r, slot, true),
 	})
 	if err != nil {
 		return nil, errors.Wrapf(err, "agent: build responses agent for slot %q", slot)
@@ -283,14 +299,17 @@ func (r *Executor) toolsConfig() adk.ToolsConfig {
 	}
 }
 
-// newHandlers 返回某个消息表示的中间件链：韧性 / 审核 / 工具结果包装（注册顺序即外层到内层）。
-// agentic 模型没有原生 ModelRetryConfig，由韧性中间件承担瞬时重试；chat 由原生配置承担。
-// Go 方法不支持类型参数，故以包级泛型函数接收 Executor 参数。
-func newHandlers[M adk.MessageType](r *Executor, retry bool) []adk.TypedChatModelAgentMiddleware[M] {
+// newHandlers 返回某个消息表示的中间件链：租户工具门禁 / 上下文降级 / 韧性 / 审核 / 工具结果
+// 包装（注册顺序即外层到内层，租户门禁最先看到模型输入并拦在被拉黑工具的审批与执行之前，降级
+// 最先看到完整入参）。agentic 模型没有原生 ModelRetryConfig，由韧性中间件承担瞬时重试；chat
+// 由原生配置承担。Go 方法不支持类型参数，故以包级泛型函数接收 Executor 参数。
+func newHandlers[M adk.MessageType](r *Executor, slot models.Slot, retry bool) []adk.TypedChatModelAgentMiddleware[M] {
 	return []adk.TypedChatModelAgentMiddleware[M]{
-		newResilientMiddleware[M](retry),
-		newAuditMiddleware[M](r.evaluator, r.logger),
-		newToolExecMiddleware[M](r.maxToolResultBytes),
+		newTenantToolGateMiddleware[M](r.toolBlacklist),
+		newContextGuardMiddleware[M](r, slot),
+		newResilientMiddleware[M](r, slot, retry),
+		newAuditMiddleware[M](r.evaluator, r.logger, r.toolRefs, r.params.Get().Agent.AuditFallback),
+		newToolExecMiddleware[M](r.params.Get().Context.ToolResultTrimBytes, r.toolInfos),
 	}
 }
 
@@ -394,6 +413,63 @@ func (r *Executor) ContextLimit(slot models.Slot) int {
 	return r.deps.SlotContextLimit(slot)
 }
 
+// BudgetLimits 返回档位的上下文预算输入：容量、预算占比、输出与工具结果预留，以及按档位校准后的
+// 非消息固定开销。turns 不再自行估算系统提示与工具 schema。
+func (r *Executor) BudgetLimits(slot models.Slot) budget.Limits {
+	if r == nil || r.params == nil {
+		return budget.Limits{}
+	}
+	settings := r.params.Get()
+	return budget.Limits{
+		Capacity:      r.ContextLimit(slot),
+		Ratio:         settings.Context.BudgetRatio,
+		OutputReserve: settings.Context.OutputReserveTokens,
+		ToolReserve:   settings.Context.ToolResultReserveTokens,
+		Overhead:      r.overhead.estimate(slot),
+	}
+}
+
+// BudgetLimitsFor 返回带本轮技能段预留的预算输入：技能正文的估算 token 计入固定开销，并以参数
+// agent.skillReserveTokens 封顶——正文超限时先在组装处被截断，故技能段不会挤占历史预算。
+func (r *Executor) BudgetLimitsFor(slot models.Slot, skillContent string) budget.Limits {
+	limits := r.BudgetLimits(slot)
+	content := strings.TrimSpace(skillContent)
+	if content == "" {
+		return limits
+	}
+	reserve := llm.EstimateTokens(content)
+	if limit := r.params.Get().Agent.SkillReserveTokens; limit > 0 && reserve > limit {
+		reserve = limit
+	}
+	limits.Overhead += reserve
+	return limits
+}
+
+// skillLimits 返回技能正文的双阈值：rune 上限取参数 skill.maxContentRunes，估算 token 上限取
+// agent.skillReserveTokens（同一取值同时作为预算中的技能段预留）。
+func (r *Executor) skillLimits() skill.ContentLimits {
+	settings := r.params.Get()
+	return skill.ContentLimits{
+		MaxRunes:  settings.Skill.MaxContentRunes,
+		MaxTokens: settings.Agent.SkillReserveTokens,
+	}
+}
+
+// truncateSkillContent 按双阈值截断本轮技能正文：发生截断时记录告警与指标，返回截断后的正文。
+// 截断发生在送入模型之前，是本轮技能段占用的唯一收敛点。
+func (r *Executor) truncateSkillContent(ctx context.Context, content string) string {
+	truncated, wasTruncated := skill.TruncateContent(content, r.skillLimits())
+	if !wasTruncated {
+		return content
+	}
+	recordSkillTruncated(ctx)
+	if r.logger != nil {
+		r.logger.Ctx(ctx).Warnf("agent: the selected skill content was truncated to the configured limits (runes=%d, original runes=%d)",
+			r.skillLimits().MaxRunes, len([]rune(content)))
+	}
+	return truncated
+}
+
 // ModelOptions 返回档位的每请求模型选项（思考开关 / extra body）。
 func (r *Executor) ModelOptions(slot models.Slot, thinking llm.ThinkingMode) []model.Option {
 	if r == nil || r.deps.Models.Options == nil {
@@ -421,65 +497,6 @@ func (r *Executor) warnf(ctx context.Context, format string, args ...any) {
 	r.logger.Ctx(ctx).Warnf(format, args...)
 }
 
-// EvictedForSummary 返回「窗口之外（位于历史末条之前 session.maxContextMessages 条之外）
-// 且尚未被摘要覆盖（Seq > summary_upto_seq）」的消息，供滚动摘要与压缩圈定被挤出的历史。
-// history 须为按 Seq 升序的完整会话消息；窗口容量非正数时视为不做窗口裁剪、返回 nil。
-func (r *Executor) EvictedForSummary(session *modelsai.AgentSession, history []*modelsai.AgentMessage) []*modelsai.AgentMessage {
-	if session == nil || len(history) == 0 {
-		return nil
-	}
-	window := r.params.Get().Session.MaxContextMessages
-	if window <= 0 || len(history) <= window {
-		return nil
-	}
-	windowStart := len(history) - window
-	out := make([]*modelsai.AgentMessage, 0, windowStart)
-	for _, message := range history[:windowStart] {
-		if message == nil {
-			continue
-		}
-		if message.Seq <= uint64(session.SummaryUptoSeq) {
-			continue
-		}
-		out = append(out, message)
-	}
-	return out
-}
-
-// RefreshSummary 在加载窗口历史后推进滚动摘要：条数达到 memory.summaryMinEvictedMessages 且
-// Deps.Memory 非 nil 时用 flash 重写摘要并落库，同时把新摘要写回会话副本使本次生成即用新摘要。
-// 摘要失败仅告警、不中断生成、不推进游标；不受 memory.enabled 开关约束（该开关只管长期记忆）。
-func (r *Executor) RefreshSummary(ctx context.Context, session *modelsai.AgentSession, history []*modelsai.AgentMessage) string {
-	return r.RefreshSummaryWithMetrics(ctx, session, history, 0)
-}
-
-// RefreshSummaryWithMetrics 与 RefreshSummary 语义一致，额外接受摘要推进前的上下文占用
-// （tokensBefore）以写入压缩检查点度量；无真实测量时传 0。
-func (r *Executor) RefreshSummaryWithMetrics(ctx context.Context, session *modelsai.AgentSession, history []*modelsai.AgentMessage, tokensBefore int) string {
-	if session == nil {
-		return ""
-	}
-	existing := string(session.Summary.Value())
-	if r.memory == nil {
-		return existing
-	}
-	evicted := r.EvictedForSummary(session, history)
-	minEvicted := r.params.Get().Memory.SummaryMinEvictedMessages
-	if len(evicted) == 0 || len(evicted) < minEvicted {
-		return existing
-	}
-	result, err := r.memory.CompactStream(ctx, session, evicted, "rolling",
-		contract.CompactionMetrics{TokensBefore: tokensBefore, FoldedCount: len(evicted)}, nil)
-	if err != nil {
-		r.warnf(ctx, "agent: rolling summary failed, keeping the previous summary: %v", err)
-		return existing
-	}
-	if result == nil {
-		return existing
-	}
-	return result.Summary
-}
-
 // CompressSession 执行一次流式上下文压缩：把 evicted 折叠进滚动摘要并落库，按需抽取长期记忆，
 // 过程经 report 依次上报 compress_start / compress_delta / compress_done。失败仅告警（上报
 // foldedCount=0 的 compress_done），不返回错误、不推进游标。reason 取 auto / manual。
@@ -503,10 +520,10 @@ func (r *Executor) CompressSessionWithMetrics(ctx context.Context, session *mode
 	}
 	settings := r.params.Get()
 	if slot == "" {
-		slot = models.Slot(settings.Agent.DefaultSlot)
+		slot = settings.Agent.DefaultSlot
 	}
 	limit := r.ContextLimit(slot)
-	threshold := settings.Session.CompactThresholdRatio
+	threshold := settings.Context.BudgetRatio
 	if report != nil {
 		if err := report(contract.CompressEvent{
 			Type:      contract.CompressEventStart,
@@ -559,18 +576,13 @@ func (r *Executor) CompressSessionWithMetrics(ctx context.Context, session *mode
 }
 
 // RecallMemories 实现全新运行使用的长期记忆召回语义。服务缺失、记忆
-// 关闭、无会话或 agent 类型无效时均返回 nil；检索失败会降级为 nil
+// 关闭或无会话时均返回 nil；检索失败会降级为 nil
 // 并记录警告，绝不中断生成。
 func (r *Executor) RecallMemories(ctx context.Context, req Request) []contract.MemoryHit {
 	if r == nil || r.memory == nil || !r.params.Get().Memory.Enabled || req.SessionID == 0 {
 		return nil
 	}
-	agentKind, err := models.ParseAgentKind(req.AgentKind)
-	if err != nil {
-		r.warnf(ctx, "agent: long-term memory retrieval skipped, invalid agent kind: %v", err)
-		return nil
-	}
-	hits, err := r.memory.Recall(ctx, req.TenantName, agentKind, req.SessionID, req.UserUnionID, req.Query)
+	hits, err := r.memory.Recall(ctx, req.TenantName, req.AgentKind, req.SessionID, req.UserUnionID, req.Query)
 	if err != nil {
 		r.warnf(ctx, "agent: long-term memory retrieval failed, skipping the memory section: %v", err)
 		return nil

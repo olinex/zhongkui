@@ -40,6 +40,13 @@ type CompactResult struct {
 type CompactionMetrics struct {
 	// TokensBefore 推进动作发生前的会话上下文占用 token
 	TokensBefore int
+	// TokensBeforeEstimated 标记 TokensBefore 是否为估算值：无真实测量时调用方按窗口消息估算占用，
+	// 读取侧据此在界面上把该数值标注为估算，不与真实测量混为一谈
+	TokensBeforeEstimated bool
+	// BudgetTokens 本次推进时生效的上下文预算：容量 × 预算占比扣除固定开销与输出 / 工具结果预留
+	// 后的可用 token，供面板把 TokensBefore 与触发本次压缩的预算对照；未经预算规划的推进
+	// （手动压缩）留 0 表示未记录
+	BudgetTokens int
 	// FoldedCount 折叠进摘要的消息条数
 	FoldedCount int
 	// TokensAfter 推进后上下文占用的即时估算 token：调用方入参留 0，由 CompactStream 在摘要产出后

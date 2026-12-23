@@ -120,11 +120,11 @@ func (t *assistantToolTimer) elapsed(callID string) int64 {
 
 type resumeBlock struct {
 	// Substate 交互子状态（审批 / 作答）。
-	Substate InteractionSubstate
+	Substate contract.InteractionSubstate
 	// Seq 块在助手消息内的序号。
 	Seq int
 	// Kind 块类型（approval / questionnaire）。
-	Kind BlockKind
+	Kind contract.BlockKind
 	// Payload 块创建时的载荷（含调用清单或题目）。
 	Payload any
 }
@@ -134,7 +134,7 @@ type resumeBlockUpdate struct {
 	// Seq 目标块的序号。
 	Seq int
 	// Kind 块类型。
-	Kind BlockKind
+	Kind contract.BlockKind
 	// Payload 更新后的整块载荷。
 	Payload any
 }
@@ -149,9 +149,9 @@ type projectionSeed struct {
 	// ToolSeqs 调用 ID 到 tool_calls 块的定位。
 	ToolSeqs map[string]int
 	// ToolCalls 调用 ID 到当前调用事实。
-	ToolCalls map[string]ToolCallRecord
+	ToolCalls map[string]contract.ToolCallRecord
 	// Pending 挂起交互块。
-	Pending map[InteractionSubstate]resumeBlock
+	Pending map[contract.InteractionSubstate]resumeBlock
 	// Updates 续跑时需原位更新的块。
 	Updates []resumeBlockUpdate
 	// Interrupts 续跑消费的根中断 ID。
@@ -181,12 +181,12 @@ func buildResumeUpdates(blocks []resumeBlock, request contract.ActionRequest) []
 	out := make([]resumeBlockUpdate, 0, len(blocks))
 	for _, block := range blocks {
 		switch block.Kind {
-		case BlockKindApproval:
-			payload, ok := block.Payload.(ApprovalBlockPayload)
+		case contract.BlockKindApproval:
+			payload, ok := block.Payload.(contract.ApprovalBlockPayload)
 			if !ok {
 				continue
 			}
-			calls := append([]ApprovalCallRecord(nil), payload.Calls...)
+			calls := append([]contract.ApprovalCallRecord(nil), payload.Calls...)
 			for i := range calls {
 				decision, ok := decisions[calls[i].CallID]
 				if !ok {
@@ -199,8 +199,8 @@ func buildResumeUpdates(blocks []resumeBlock, request contract.ActionRequest) []
 			}
 			payload.Calls = calls
 			out = append(out, resumeBlockUpdate{Seq: block.Seq, Kind: block.Kind, Payload: payload})
-		case BlockKindQuestionnaire:
-			payload, ok := block.Payload.(QuestionnaireBlockPayload)
+		case contract.BlockKindQuestionnaire:
+			payload, ok := block.Payload.(contract.QuestionnaireBlockPayload)
 			if !ok {
 				continue
 			}

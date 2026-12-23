@@ -22,7 +22,7 @@
 7. **续跑承接同一助手消息**。续跑流通过 `ResumeFrom` 承接块序号、工具调用定位与待更新块，审批 / 问卷块原位更新，因此「一轮提问恒只有一条助手消息」。
 8. **工具轮数按 run 段重新计数**。ADK 的生成循环上限被抬到 `1<<20`，真正的约束由 `Runtime.RunOptions()` 的 `AfterToolCalls` 钩子施加，人工审批不消耗工具轮额度。
 9. **超时策略按流式 / 非流式分流**。对话客户端不设置 `http.Client.Timeout`，模型超时只用于连接建立与响应头；非流式 `Generate` 才施加整请求截止时间并按热参数放宽重试，流式只保留 429 类瞬时错误重试。
-10. **自动压缩在回合主路径触发**。`turns.genInput` 在持久化用户消息前按「末次真实用量 / 当前档位容量」判断是否达到 `session.compactThresholdRatio`，达到则强制推进滚动摘要；失败仅告警，不阻断生成。
+10. **自动压缩由预算驱动**。预算只有一处实现：`容量 × context.budgetRatio − 固定开销 − 输出预留 − 工具结果预留`。`turns.genInput` 在持久化用户消息前用该预算从最新消息反向累加选出窗口，窗口之前的未摘要消息即折叠集合，直接推进滚动摘要（`summary_upto_seq` 与窗口起点同源）；折叠后只重规划一次，仍超预算交由运行期降级。回合内工具结果无法在规划时预见，改由 `agent` 的降级中间件在每次模型调用前按同一预算处置：先结构化裁剪最旧工具结果（保留最近 `context.retainToolRounds` 轮），再折叠最旧完整轮次，始终不丢整轮、不拆散工具调用与结果；失败仅告警，不阻断生成。
 
 一句话概括：**请求到达后先被复制成 ChatItem 推入会话专属 TurnLoop，循环在脱管上下文里驱动 ADK Agent，事件经投影器逐块投影进环形缓冲，SSE 只做订阅转发；需要人参与时把引擎现场写进 checkpoint 并落交互，用户操作经原子认领后回填 `ResumeParams.Targets` 续跑同一条助手消息。**
 
@@ -73,7 +73,7 @@ flowchart TD
 | `genericSessionLoop` | `internal/domain/ai/turns/loop.go` | 构造 `adk.TurnLoop` 的四个回调（`GenInput` / `GenResume` / `PrepareAgent` / `OnAgentEvents`），并把结果持久化 |
 | `turnStream` | `internal/domain/ai/turns/buffer.go` | 有界环形缓冲、订阅扇出、事件构造、续跑承接（`ProjectionSeed` / `ResumeFrom`） |
 | `assistantProjector` | `internal/domain/ai/turns/projection.go` | 消费 ADK 事件，分配块序号，产出领域事件与 `StreamResult`；该方法集的投影辅助函数散落在 `projection_*.go` |
-| `turns.Emitter` | `internal/domain/ai/turns/event.go` | 信封与游标（`v/seq/type/sessionID/runID/messageID/ts/payload`） |
+| `turns.Emitter` | `internal/domain/ai/turns/stream.go` | 信封与游标（`v/seq/type/sessionID/runID/messageID/ts/payload`）；协议类型与载荷定义在 `internal/domain/ai/contract/protocol.go` |
 | `Runtime` | `internal/domain/ai/agent/agent.go` | 每档位 Agent + Runner、中间件链、`RunOptions` 工具轮闸门、checkpoint 存储 |
 | `InteractionFacts` / `StateOf` | `internal/domain/ai/session/interaction.go` | 状态推导与守卫，纯函数、不查库 |
 
@@ -168,12 +168,14 @@ flowchart LR
 
 ### 5.2 事件目录
 
-事件类型常量集中在 `internal/domain/ai/turns/types.go`：
+事件类型常量集中在 `internal/domain/ai/contract/protocol.go`（前端类型由 `cmd/tsgen` 生成）：
 
 | 分组 | 事件 | 说明 |
 | --- | --- | --- |
-| 快照 | `snapshot.begin` / `snapshot.message` / `snapshot.end` | `/render` 的历史重建，`seq` 仅用于回放排序 |
+| 快照 | `snapshot.begin` / `snapshot.message` / `snapshot.end` | `/render` 的历史重建，`seq` 仅用于回放排序；`begin` 携带 `blockWatermark` 与页窗口（首末提问轮次 / 总数 / `hasEarlier` / `hasLater`） |
 | 续播 | `resume.begin` / `resume.reset` | 游标有效则开始重放；失效（gap）则要求改调 `/render` |
+| 流健康 | `stream.gap` | 实时通道满时被丢弃的游标区间，通道腾空后补发 |
+| 空闲 | `run.idle` | 无在途运行时的控制事件，`phase` 为会话最近一次回合的阶段 |
 | 回合 | `turn.started` / `turn.preempted` / `turn.completed` / `turn.error` | `turn.error` 的 `code=retrying` 表示非终态重试提示 |
 | 消息 | `message.started` / `message.persisted` / `message.citations` / `message.compress` | 气泡创建、主键回填、引用就绪、压缩进度 |
 | 块 | `block.created` / `block.delta` / `block.updated` / `tool.call.updated` | 块序号唯一分配；`delta` 仅用于 `reasoning` / `content` |
@@ -196,10 +198,11 @@ flowchart LR
 ### 5.4 缓冲与续播
 
 - 缓冲容量 `defaultBufferCapacity = 512`，索引从 1 单调递增，与事件 `seq` 一致。
-- 每个订阅者一个容量 64 的通道；订阅者过慢时直接丢弃该条（可带 `after` 重连后从环形缓冲重放），绝不阻塞生成。
+- 每个订阅者一个容量 64 的通道；订阅者过慢时丢弃该条并记下丢弃区间，通道腾空后先补发 `stream.gap{fromSeq, toSeq, dropped}` 再继续转发，绝不阻塞生成；`agent.stream.dropped_total` / `replay_hits_total` / `replay_misses_total` 记录丢弃与续播命中。
 - `Manager.Events` 的游标裁决：`after < first-1` 或 `after > next-1` 返回 `resume.reset(reason=gap)`；否则回放缓冲并附 `resume.begin`。
-- 已收敛的流不再回放：`state.current == nil` 或 `stream.Closed()` 时返回 nil，由视图层让前端以 `/render` 为准。
-- `/render` 从 `agent_messages.payload`、`agent_interactions`、`pending_interrupt_id` 重建历史，再加当前在途缓冲快照，输出与实时流同构。
+- 无在途运行（`state.current == nil` 或 `stream.Closed()`）时返回一条 `run.idle{phase}` 后关闭，取代裸 `204`：前端据此区分「空闲」与「刚结束」，不再补发 `/render`。
+- `/render` 按用户提问轮次分页，请求体复用统一列表搜索的分页参数：`page` 从 1 起、1 表示最近一页（页码越大越早），`pageSize` 取 10 / 20 / 50 / 100，越界页收敛到最早一页。先取用户消息锚点计算页窗口，再按 `seq` 区间从 `agent_messages.payload`、按锚点从 `agent_interactions`、按区间从压缩检查点重建历史，最后叠加当前在途缓冲快照，输出与实时流同构；`snapshot.begin.blockWatermark` 给出快照块水位线，页窗口元信息供前端合并分页。只有包含末轮的页才追加在途缓冲并参与中断判定，连续分页拼接后应与全量快照一致。全量提问索引由 `POST /ai/session/:id/questions` 单独提供，供提问轨与跨页定位（由提问序号换算页码）。
+- 中间消息不只在回合收口落库：投影每完成一条 assistant/tool 消息就立即追加消息行（assistant 行 `phase=running`、tool 行 `none`，新助手行落库时把上一行回落为 `none`），收口时只把最后一条助手行原地改成终态并补用量 / 引用。进程重启因此最多丢失「正在生成的那一段」，已完成的消息段与工具调用 / 结果仍由 `/render` 回放；启动收敛把残留 `running` 改为 `failed`，`State.Unconverged` 也把 `running` / `suspended` 视为未收敛。
 
 ---
 
@@ -218,7 +221,7 @@ flowchart TD
   Q3 -->|否| P["paused + 最近助手终局映射"]
 ```
 
-`StateOf` 是全函数：任一输入组合必落且仅落一个主状态，因此不存在「未定义」或并列状态。子状态归一是必要的防御——运行子状态不在 `{generating, thinking, tool_calling, compacting}` 时兜底 `generating`，未知挂起种类兜底 `approval`（保守当作需授权），`none` 与未知助手终局兜底 `success`。
+`StateOf` 对合法事实（枚举字段均取已登记成员）是全函数：任一组合必落且仅落一个主状态，因此不存在「未定义」或并列状态；枚举字段为空串属调用方编程错误，直接 panic（`agent_messages.phase` 由 `NOT NULL DEFAULT 'none'` 加 `CHECK (phase <> '')` 保证非空，缺省事实统一由 `NewInteractionFacts` 取 `none` 起底）。子状态归一是必要的防御——运行子状态不在 `{generating, thinking, tool_calling, compacting}` 时兜底 `generating`，未知挂起种类兜底 `approval`（保守当作需授权），`none` 助手终局落为 `idle`（未开始，区别于「上次成功」），其余非终局阶段（在途 / 挂起 / 未知）沿用 `success` 兜底。
 
 ### 6.2 事实装配
 
@@ -230,7 +233,7 @@ flowchart TD
 | `PendingKind` | `State.Interrupted` 且存在 pending 问卷交互 → `answer`，否则 `approval` | 恒保守为 `approval` |
 | `UserTurns` | `State.UserTurns`（`CountUserTurns`） | 0 |
 | `MaxUserTurns` | 参数 `session.maxUserTurns`（默认 20，`<=0` 不锁） | — |
-| `LastAssistantPhase` | `State.LastErr` 非空或 `State.Unconverged` → `failed`，否则取持久化的最近助手阶段 | `none` 按成功 |
+| `LastAssistantPhase` | `State.LastErr` 非空或 `State.Unconverged` → `failed`（`Unconverged` 覆盖末条为提问、助手终局为 `none` / `running` / `suspended`），否则取持久化的最近助手阶段 | `none` 按未开始（`idle`） |
 
 ### 6.3 守卫矩阵
 
@@ -274,14 +277,14 @@ sequenceDiagram
   PJ-->>U: interaction.resumed + 后续 block.delta
 ```
 
-图的重点是「一次挂起只被消费一次」：`ClaimAgentRun` 是原子认领点，重复提交或归属不符会得到专用哨兵（`ErrAgentRunNotFound` / `ErrAgentRunConsumed`，视图层映射为无挂起运行），因此在并发双击提交时只有一个请求能续跑。
+图的重点是「一次挂起只被正常消费一次」：`ClaimAgentRun` 是原子认领点，归属不符会得到专用哨兵（`ErrAgentRunNotFound` / `ErrAgentRunConsumed`），因此在并发双击提交时只有一个请求能续跑。认领到「已消费」现场时，`Action` 会尝试补偿重开（见 7.5）：仍待处理的交互因此可以重新提交，但重开行同样受「同会话至多一条 pending 现场」约束，续跑仍然只有一个入口。
 
 ### 7.2 挂起时到底存了什么
 
 | 存储 | 内容 | 作用 |
 | --- | --- | --- |
 | `agent_checkpoints`（键 `session:<id>`） | 序列化后加密的 TurnLoop / Agent 现场 | 续跑的唯一权威，续跑不回放消息表 |
-| `agent_runs` | `status=pending`、`slot`、`checkpoint_id`、`pending_calls`、`citations`、`anchor_message_id` | 认领对象与续跑所需的档位、调用清单、既有引用 |
+| `agent_runs` | `status=pending`、`slot`、`checkpoint_id`、`pending_calls`、`citations`、`anchor_message_id`、`reopened_from_id` | 认领对象与续跑所需的档位、调用清单、既有引用；`reopened_from_id` 非 0 表示该行由已消费现场补偿重开而来（仅审计） |
 | `agent_interactions` | `kind` / `status` / `seq` / 加密 `payload` | 审批决策、问卷题目与作答、下一步，历史回放据此重建 |
 | `agent_sessions.pending_interrupt_id` | 逗号分隔的根中断 ID | 让 `/status` 在无内存回合时也能推导「等待中」 |
 | `agent_messages` 锚点行 | `phase=suspended`、载荷为空 | 绑定交互与运行现场；续跑终态写回同一行 |
@@ -291,7 +294,7 @@ sequenceDiagram
 `Manager.Action` 的固定顺序：
 
 1. 校验动作（`contract.ValidateActionRequest`），`chat.send` 一律拒绝（下一步发送走 `/chat`）；
-2. `ClaimAgentRun` 认领现场，失败即 `ErrNoPendingRun`；
+2. `ClaimAgentRun` 认领现场；命中「已消费」现场且锚点交互仍 pending 时先补偿重开并重新认领（见 7.5），重开不可用则仍以 `ErrNoPendingRun` 失败；
 3. 立刻清空 `pending_interrupt_id`——续跑若在事件投影前就失败，残留 ID 会让状态永远停在「等待授权」；
 4. 要求 `CheckpointID` 非空（否则 `ErrCheckpointMissing`），并在 2 秒内轮询确认现场存在（`waitCheckpoint`，20ms 间隔）；
 5. 为待处理审批 / 问卷留底 `redo:<会话ID>:<交互ID>` 快照（已存在不覆盖）；
@@ -318,6 +321,20 @@ sequenceDiagram
 
 快照在挂起现场即将被续跑 / 放弃前留底，落点有三处：`Action`、`Chat`（新提问作废现场前）、`Abort`（等待中止前）。
 
+### 7.5 已消费现场的补偿重开
+
+挂起现场被消费（并发续跑已认领，或调用方手动认领）后，若挂起卡片仍停在等待处理，`/action` 先补偿重开一条 `pending` 现场再续跑，而不是直接失败。`turns.Manager.reopenConsumedRun` 的步骤与边界：
+
+| 步骤 | 行为 | 缺失 / 失败 |
+| --- | --- | --- |
+| 取模板 | `session.Store.LatestConsumedRun` 取该会话最新一条 `status=consumed` 运行现场 | 无已消费现场即不可重开 |
+| 选锚点交互 | 按模板行 `anchor_message_id` 读该锚点上的交互，取第一条仍为 `pending` 的审批 / 问卷 | 无锚点或无待处理交互即不可重开 |
+| 取图现场 | 优先该交互的 `redo:<会话ID>:<交互ID>` 回退快照，缺失时回退模板行的 `checkpoint_id` | 两者都缺即不可重开 |
+| 复制现场 | 字节复制到新键 `reopen:<UUID>`，使续跑覆盖的是副本 | 写键失败即失败 |
+| 落重开行 | `ReopenRun` 在会话行 `FOR UPDATE` 事务内插入 pending 行（锚点消息、档位、块水位线与引用复制自模板，`reopened_from_id` 指向模板行，`pending_interrupt_id` 同批写回） | 该会话已有 pending 现场则直接沿用该行、不重复建行；落库失败删除新键补偿 |
+
+两条硬边界：模板行一律保持 `consumed`、原检查点键一律不改写（审计与回退快照都依赖它们逐字节不变），重开行只作续跑入口；重开不可用时仍按「无挂起现场」返回，`/action` 映射 404 + 业务码 1300。
+
 ---
 
 ## 8. 工具循环与轮数闸门
@@ -339,7 +356,8 @@ flowchart LR
 | 参数 | 默认值 | 语义 |
 | --- | --- | --- |
 | `agent.maxToolRounds` | 10 | 单次 run 段内允许完成的工具轮数，`<=0` 时按 1 处理 |
-| `agent.maxToolResultBytes` | 32768 | 单条工具结果注入模型前的字节上限，`<=0` 不截断 |
+| `context.toolResultTrimBytes` | 32768 | 单条工具结果注入模型前的字节上限，超出按结构化裁剪保留 JSON 骨架与 `truncated` 标记 |
+| `context.retainToolRounds` | 2 | 运行期降级时原样保留的最近工具轮数 |
 | `agent.retrievedDocSnippetLimit` | 500 | `knowledge_search` 单条命中截断（`Complete=true` 时豁免） |
 
 ---
@@ -353,7 +371,7 @@ flowchart LR
 | 瞬时限流（429） | chat 走 eino 原生 `ModelRetryConfig`；agentic 走韧性中间件 | `modelRetryAttempts = 3`、基础退避 200ms 指数增长 | 非限流错误不重试；已取消或中断错误不重试 |
 | 流读取取消 | `ctxAwareStream` 每次读取前后检查 ctx | — | 取消后向消费者返回 ctx 错误并关闭底层流，而不是静默挂起 |
 | 工具执行错误 | `toolExecMiddleware` 把非中断错误转成文本回灌 | — | 模型可自行纠错，不中断整条流；中断错误原样透传 |
-| 工具结果过大 | 按 `maxToolResultBytes` 截断（UTF-8 rune 边界） | 32768 | 可能产生非法 JSON，属已知风险（见第 15 章） |
+| 工具结果过大 | 按 `context.toolResultTrimBytes` 做结构化裁剪（数组按元素丢弃、保留 JSON 骨架与 `truncated` 标记） | 32768 | 输出恒为合法 JSON |
 | 挂起现场缺失 | `waitCheckpoint` 轮询 2 秒后报错 | — | `ErrCheckpointMissing` |
 
 ---
@@ -392,15 +410,33 @@ flowchart TD
 
 | 口径 | 取值 | 用途 |
 | --- | --- | --- |
-| `ContextTokens` | 最近一条有用量记录的助手消息的真实 `PromptTokens` | 压缩基线，绝不用估算度量下一次压缩 |
-| `TokensAfter` | 优先按摘要模型用量估算，其次按字节折算（约 3 字节 / token），都不可用则留 0 | 压缩完成即刻展示 |
-| 展示占用 | 末次真实测量与最近一条 `tokensAfter > 0` 的压缩中更晚落库者 | 会话列表 / 详情 `contextTokens` |
+| `ContextTokens` | 最近一条有用量记录的助手消息的真实 `PromptTokens` | 压缩基线首选；为 0 表示「尚无测量」，此时回落为窗口估算 |
+| 估算基线 | `llm.EstimateTokens` 累计窗口内消息（正文、思考、工具名与参数）与滚动摘要 | 无真实测量时的压缩基线，检查点以 `tokens_before_estimated` 标注 |
+| `TokensAfter` | 优先按摘要模型用量估算，其次按字节折算（默认约 3 字节 / token，按摘要真实用量在线校准），都不可用则留 0 | 压缩完成即刻展示 |
+| 展示占用 | 末次真实测量与最近一条 `tokensAfter > 0` 的压缩中更晚落库者 | 会话列表 / 详情 `contextTokens`，并带 `contextTokensEstimated` 标识估算口径 |
 
-### 10.4 自动压缩触发
+### 10.4 预算驱动的窗口与自动压缩
 
-`turns.genInput` 在持久化本轮用户消息**之前**调用 `maybeCompactBeforeTurn`：按有效档位读取 `ContextLimit(slot)`，用 `ContextTokens` 取最近一条有用量记录的助手消息 `PromptTokens`，计算 `占用 / 容量`；达到 `session.compactThresholdRatio` 时载入完整历史，经 `EvictedForSummary` 圈定窗口外且未被摘要覆盖的消息，调用 `CompressSession(..., "auto", slot, nil)` 强制推进滚动摘要（不受 `memory.summaryMinEvictedMessages` 下限约束），成功后重新加载会话，使本次生成直接使用新摘要。任一环节失败只告警，不阻断生成。
+预算只有一处实现（`internal/domain/ai/budget` 的 `Limits.Budget()`）：
 
-`agent` 侧仍保留 `RefreshSummary`（按条数下限的滚动摘要）与手动压缩端点 `/ai/session/:id/compact`；自动路径复用同一套 `CompactStream` 与检查点写入，因此摘要推进、`summary_upto_seq` 与压缩检查点口径一致。
+```
+budget = 容量 × context.budgetRatio − 固定开销(slot) − context.outputReserveTokens − context.toolResultReserveTokens
+```
+
+- 容量取档位绑定模型的上下文窗口（`Executor.ContextLimit`）；
+- 固定开销由 `agent` 的校准器按档位维护：每次真实用量回传时用 `PromptTokens − 估算消息 token` 反推并做指数平滑，首轮无样本时用「系统提示 + 工具 schema + 模板」的静态上界；
+- 输出与工具结果预留分别由 `context.outputReserveTokens`（默认 2048）与 `context.toolResultReserveTokens`（默认最大工具轮数 × 2048）给出。
+
+`turns.genInput` 在持久化本轮用户消息**之前**按预算规划窗口：
+
+1. 取「seq 大于 `summary_upto_seq`」的全部未摘要消息（不再按条数裁剪）；
+2. `budget.Plan` 从最新一条反向累加 token，越过预算处即窗口起点，窗口之前的未摘要消息就是折叠集合；
+3. 折叠集合非空时调用 `CompressSessionWithMetrics(..., "auto", ...)` 推进滚动摘要，`summary_upto_seq` 推进到窗口起点前一条，压缩检查点同时记录「压缩前占用」「是否为估算」与本次预算（`budget_tokens`）；
+4. 折叠成功后重新加载会话、重新取未摘要消息并**只重规划一次**；摘要反而变长时仍超预算只告警，交由运行期降级处理，绝不静默丢弃历史。
+
+回合内新产生的工具结果无法在规划时预见，故 `agent` 侧由 `contextGuardMiddleware` 在每次模型调用前按同一预算检查完整入参：先按 `context.retainToolRounds` 保留最近 N 轮工具结果，把更早的单结果工具消息替换为 `{"truncated":true,...}` 结构化占位；仍超预算时把最旧完整轮次折叠为一条确定性说明消息（不调用模型、不写会话摘要、不推进游标）；再超预算只告警并记指标，本轮继续。降级次数与释放 token 进入 `context.guard.*` 指标。
+
+手动压缩端点 `/ai/session/:id/compact` 复用同一套 `CompactStream` 与检查点写入，因此摘要推进、`summary_upto_seq` 与压缩检查点口径一致。
 
 ---
 
@@ -436,6 +472,7 @@ flowchart TD
 | 分支 | `/session/:id/branch` | 把该轮及之前消息复制到新会话，不改源会话 |
 | 交互回退 | `/agent/:id/interaction/reopen` | 回到某次审批 / 问卷的挂起状态（见 7.4） |
 | 中止 | `/agent/:id/abort` | `loop.Stop(WithImmediate)`，等待收敛后作废挂起现场与 checkpoint |
+| 删除会话 | `/session/delete`（请求体 `{ids}`，1..100；单条传单元素数组） | 删除会话的唯一入口：逐条先停掉并遗忘该会话的 TurnLoop，再硬删会话及其消息、交互、压缩检查点、长期记忆、运行现场与 checkpoint（含 `redo:` / `reopen:` 快照）；单条失败只进失败明细不阻断后续条目，HTTP 200 返回汇总结果 |
 
 回滚与摘要的关系：`TruncateMessagesFromUserMessage` 在同一事务内若截断点落在已压缩区间，会回退到 `upto_seq < 截断起始 seq` 的最近检查点摘要与游标，并作废 `upto_seq >=` 截断点的检查点；无可用检查点时清空摘要并把游标置 0。压缩期间抽取的长期记忆不受回滚影响。
 
@@ -443,6 +480,18 @@ flowchart TD
 
 - 有内存状态：取 `turnMu` → 丢弃挂起流 → 退役循环（`Abort` + `Wait`，让循环先把部分轮次落库）→ 以 `turn.completed(cancelled)` 收敛流 → 留底 `redo:` 快照 → 作废 pending 现场、清中断、取消 pending 交互、删会话检查点；
 - 无内存状态（仅等待中）：直接走作废与清理，幂等。
+
+### 12.3 会话数量配额
+
+| 维度 | 口径 |
+| --- | --- |
+| 参数 | `session.maxSessions`（`session` 分组，出厂值 50；`<=0` 表示不设上限） |
+| 计数范围 | 「租户 + 属主用户 + `origin=chat` + `status=active`」的会话数；归档会话与周期报告等内部运行会话不占名额 |
+| 判限位置 | `session.Store.CreateChatSessionWithLimit`（创建）与 `BranchSessionFromUserMessage`（按用户消息建分支）在同一事务内先以 `FOR UPDATE` 锁定属主用户行，再计数并校验，使同一用户的「计数 + 插入」串行化 |
+| 拒绝结果 | `contract.ErrSessionQuotaExceeded` → 400 + 业务码 1307，不落库；创建路径另在生成会话主题前做一次预检早拒（最终判限仍以事务内一次为准） |
+| 前端 | `/ai/status` 出参 `maxSessions` 下发生效值，助手抽屉会话列表展示「会话 {used} / {limit}」，不设上限时只展示已用数 |
+
+删除会话即释放名额，无需额外解锁写路径。
 
 ---
 
@@ -462,6 +511,8 @@ flowchart TD
 | 续播游标越界 | `resume.reset(gap)`，要求 `/render` | 否（前端多一次请求） |
 | 挂起现场 / 快照缺失 | `ErrCheckpointMissing` / `ErrRedoUnavailable` | 是（该次操作失败） |
 | `ClaimAgentRun` 无现场 | 映射 `ErrNoPendingRun`，前端提示无挂起运行 | 是 |
+| 已消费现场重开前置缺失 | `ErrRedoUnavailable` 被吞掉并回落到原「已消费」语义，`/action` 映射 404 + 1300 | 是（该次操作失败） |
+| 活跃会话数达上限 | `ErrSessionQuotaExceeded` → 400 + 业务码 1307，创建 / 分支被拒且不落库 | 是 |
 | 压缩摘要失败 | 告警，`message.compress(done, foldedCount=0)` 或 `failed` | 否（摘要不推进） |
 | 记忆召回失败 | 告警，跳过记忆段 | 否 |
 | 停止会话超时 | `StopSession` 最多等 5 秒后继续删除流程 | 否 |
@@ -476,12 +527,13 @@ flowchart TD
 4. **续跑恒落在同一助手消息**：挂起保锚点行，续跑 `SetMessageID` 与 `ResumeFrom` 承接，杜绝「一次提问两条气泡」。
 5. **checkpoint 是唯一引擎现场**：续跑读 checkpoint，不回放 `agent_messages`；正常收敛必须删除 `session:<id>` 键。
 6. **交互状态不落状态列**：`StateOf` 派生；任一操作完成后必须经 `interactionSnapshot` 重算。
-7. **业务码单点映射**：1305 / 1306 只由 `rejectGuardError` 产出，各端点不得自写。
+7. **业务码单点映射**：1305 / 1306 只由 `rejectGuardError` 产出，1307 只由会话配额拒绝产出，各端点不得自写。
 8. **`pending_interrupt_id` 与现场同生共死**：`Action` 认领后立刻清空；挂起时与 `agent_runs` 一并写入。
 9. **工具轮额度按 run 段计**：人工交互不消耗额度，纯自主循环仍受 `agent.maxToolRounds` 约束。
 10. **引用以收集器快照为准**：实时 `message.citations` 与落库、历史快照三者同源。
 11. **落库不得依赖请求上下文**：持久化统一 `context.WithoutCancel`。
 12. **降级只告警不中断**：使用统计、记忆召回、滚动摘要、交互状态标记等增强路径失败一律告警。
+13. **补偿重开不改写原现场**：只新增 pending 行与 `reopen:<UUID>` 副本，模板行保持 `consumed`、原检查点键字节不变，`reopened_from_id` 承担审计追溯。
 
 ---
 
@@ -489,14 +541,14 @@ flowchart TD
 
 | 主题 | 文件 |
 | --- | --- |
-| 回合管理器与抢占 / 中止 / 状态 | `internal/domain/ai/turns/manager.go` |
+| 回合管理器与抢占 / 中止 / 状态 / 已消费现场重开 | `internal/domain/ai/turns/manager.go` |
 | TurnLoop 封装与四个回调 | `internal/domain/ai/turns/loop.go` |
 | 类型、依赖与错误哨兵 | `internal/domain/ai/turns/types.go` |
 | 环形缓冲与订阅 | `internal/domain/ai/turns/buffer.go` |
 | 事件投影与续跑承接 | `internal/domain/ai/turns/projection.go`（`assistantProjector` 的全部方法）、`projection_support.go`（流式分片归并、工具调用记账、续跑更新与投影辅助函数） |
 | 历史快照重建 | `internal/domain/ai/turns/history_snapshot.go`、`history.go` |
 | 消息 / 交互 / 运行现场落库 | `internal/domain/ai/turns/persistence.go` |
-| 事件协议与构造器 | `internal/domain/ai/turns/types.go`、`internal/domain/ai/turns/event.go` |
+| 事件协议与构造器 | `internal/domain/ai/contract/protocol.go`（协议类型与注册表）、`internal/domain/ai/turns/types.go`、`internal/domain/ai/turns/stream.go`（`Emitter`）、`cmd/tsgen`（前端类型生成） |
 | 交互状态与守卫 | `internal/domain/ai/session/interaction.go` |
 | Agent 装配、中间件链与轮数闸门 | `internal/domain/ai/agent/agent.go` |
 | 提示词模板与注入顺序 | `internal/domain/ai/agent/prompt.go`、`internal/domain/ai/agent/gen_input.go` |
@@ -510,7 +562,7 @@ flowchart TD
 | SSE 端点 | `internal/adapter/http/views/ai/agent_stream.go`、`internal/adapter/http/views/ai/agent_events.go` |
 | 交互事实装配与守卫映射 | `internal/adapter/http/views/ai/interaction.go` |
 | 压缩端点 | `internal/adapter/http/views/ai/agent.go` |
-| 会话存储（截断 / 分支 / 回退） | `internal/domain/ai/session/store.go`（截断 / 分支）、`internal/domain/ai/session/interaction_rewind.go`（回退） |
+| 会话存储（截断 / 分支 / 回退 / 配额 / 重开现场） | `internal/domain/ai/session/store.go`（截断 / 分支 / 配额 / `ReopenRun`）、`internal/domain/ai/session/interaction_rewind.go`（回退） |
 | 行为参数注册表 | `internal/domain/ai/config/params.go` |
 | 出厂参数 | `internal/migrations/core/002_fixtures.sql` |
 | 入门导览 | `docs/curated/explanation/agent-architecture.md` |

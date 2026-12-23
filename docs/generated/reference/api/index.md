@@ -48,6 +48,7 @@
 - [`POST /api/v1/admin/llm/param/list`](./admin/post-admin-llm-param-list.md) — 参数列表查询 - 返回元信息、默认值与当前生效值（label / comment 跟随请求语言）
 - [`POST /api/v1/admin/llm/param/reset`](./admin/post-admin-llm-param-reset.md) — 重置参数 - 按分组（优先）或按键列表删除覆盖记录
 - [`POST /api/v1/admin/llm/param/set`](./admin/post-admin-llm-param-set.md) — 覆盖参数 - 批量提交 {key, value}；键必须已声明、值须符合声明类型
+- [`POST /api/v1/admin/llm/tool/:id/blacklist/set`](./admin/post-admin-llm-tool-id-blacklist-set.md) — 设置工具租户黑名单 - 以提交的租户名清单整体替换（空清单表示清空）
 - [`POST /api/v1/admin/llm/tool/delete`](./admin/post-admin-llm-tool-delete.md) — 批量删除工具 - 批内含内置工具则整批拒绝
 - [`POST /api/v1/admin/llm/tool/list`](./admin/post-admin-llm-tool-list.md) — 工具列表查询 - 支持分页、排序与过滤（时间/名称/来源/启用状态）
 - [`POST /api/v1/admin/llm/tool/set-enabled`](./admin/post-admin-llm-tool-set-enabled.md) — 批量启用/停用工具 - 按 id 统一写入目标启用状态
@@ -86,7 +87,7 @@
 - [`POST /api/v1/ai/agent/:sessionID/chat`](./ai/post-ai-agent-sessionID-chat.md) — 启动或抢占一轮 AI 助手对话（SSE）
 - [`GET /api/v1/ai/agent/:sessionID/events`](./ai/get-ai-agent-sessionID-events.md) — 运行中重连订阅后续事件（SSE，?after= 指定回放起点）
 - [`POST /api/v1/ai/agent/:sessionID/interaction/reopen`](./ai/post-ai-agent-sessionID-interaction-reopen.md) — 回退到某次审批 / 问卷交互的待处理状态（可重新决策 / 作答，不重跑整轮回答）
-- [`GET /api/v1/ai/agent/:sessionID/render`](./ai/get-ai-agent-sessionID-render.md) — 回放会话的历史快照与当前挂起交互（SSE）
+- [`POST /api/v1/ai/agent/:sessionID/render`](./ai/post-ai-agent-sessionID-render.md) — 按提问轮次分页回放会话的历史快照与当前挂起交互（SSE，请求体复用统一分页参数 page / pageSize）
 - [`POST /api/v1/ai/doc/:id/chunks`](./ai/post-ai-doc-id-chunks.md) — 知识库文档分块明细 - 聚合索引摘要（分块统计/切片参数/向量维度/索引新鲜度）与逐块明细
 - [`POST /api/v1/ai/doc/:id/download`](./ai/post-ai-doc-id-download.md) — 下载知识库文档原件 - 解密 S3 原件以附件流式返回（二进制流，不经统一 JSON 响应封装）
 - [`POST /api/v1/ai/doc/:id/get`](./ai/post-ai-doc-id-get.md) — 按文档 ID 查询当前租户内某篇知识库文档的完整信息。
@@ -124,9 +125,11 @@
 - [`POST /api/v1/ai/session/:id/get`](./ai/post-ai-session-id-get.md) — 会话详情查询
 - [`POST /api/v1/ai/session/:id/messages`](./ai/post-ai-session-id-messages.md) — 会话消息列表查询 - 按创建时间升序
 - [`POST /api/v1/ai/session/:id/messages/truncate`](./ai/post-ai-session-id-messages-truncate.md) — 从某一轮用户消息起截断会话消息 - 删除该轮提问及其之后的全部消息（回退 / 删除）
+- [`POST /api/v1/ai/session/:id/questions`](./ai/post-ai-session-id-questions.md) — 会话用户提问索引 - 全量返回用户提问（不含助手内容），供提问导航与历史分页定位
 - [`POST /api/v1/ai/session/:id/rename`](./ai/post-ai-session-id-rename.md) — 重命名会话
 - [`POST /api/v1/ai/session/:id/valve`](./ai/post-ai-session-id-valve.md) — 更新会话审核阀门
 - [`POST /api/v1/ai/session/create`](./ai/post-ai-session-create.md) — 创建会话
+- [`POST /api/v1/ai/session/delete`](./ai/post-ai-session-delete.md) — 批量删除 AI 助手会话 - 逐条停止循环并删除会话及其消息、交互、压缩检查点、长期记忆与挂起运行现场
 - [`POST /api/v1/ai/session/list`](./ai/post-ai-session-list.md) — 查询当前租户内的 AI 助手会话列表，按最近更新时间倒序。
 - [`POST /api/v1/ai/skill/:id/get`](./ai/post-ai-skill-id-get.md) — 技能详情查询 - 含解密后的技能正文
 - [`POST /api/v1/ai/skill/:id/status`](./ai/post-ai-skill-id-status.md) — 启停技能 - 停用的技能不参与运行时装配

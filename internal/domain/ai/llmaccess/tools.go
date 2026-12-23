@@ -10,6 +10,7 @@ import (
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
 
+	"zhongkuisec.com/zhongkui/internal/domain/ai/tools"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/tools/mcp"
 	"zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -51,21 +52,33 @@ type ToolSet struct {
 	// Infos 供模型选择的 schema 清单（顺序与 Tools 相同，恒非 nil）；client 来源工具只并入 schema、
 	// 不构建执行器，故其条目多于 Tools——调用方须按来源区分，不得假定二者等长
 	Infos []*schema.ToolInfo
+	// Refs 按工具名索引的来源引用（来源 / MCP 服务器 / 版本，恒非 nil），供审核日志等追溯工具出处
+	Refs map[string]tools.Ref
+	// TenantBlacklist 工具级租户黑名单（工具名 → 被拉黑的租户集合，恒非 nil）：装配期一次性读入，
+	// 由运行时按本次运行所属租户过滤下发 schema 与拦截执行
+	TenantBlacklist tools.TenantBlacklist
 	// Warnings 按服务器/工具粒度降级时收集的英文告警，供调用方记录（可为 nil）
 	Warnings []string
 
-	// conns 本次拨号建立的 MCP 会话句柄（凭据材料不在此处，仅关闭句柄）
+	// conns 本次装配借用的 MCP 会话句柄（由清单缓存持有；仅供诊断与直连构造的测试）
 	conns []mcpConn
+	// release 会话归还钩子（由 Store 的清单缓存提供）：非空时按引用计数决定是否关闭会话
+	release func() error
 	// closed 标记是否已关闭，保证 Close 幂等
 	closed bool
 }
 
-// Close 关闭本次装配建立的全部 MCP 会话并把错误合并返回；幂等（重复调用或空清单均返回 nil）。
+// Close 归还本次装配借用的 MCP 会话并把错误合并返回；幂等（重复调用或空清单均返回 nil）。
+// 有清单缓存时由缓存按引用计数决定是否真正关闭（重建运行时新旧装配短暂并存，旧装配归还后会话
+// 仍可服务新装配）；无缓存（直连构造）时逐条关闭本次装配建立的句柄。
 func (ts *ToolSet) Close() error {
 	if ts == nil || ts.closed {
 		return nil
 	}
 	ts.closed = true
+	if ts.release != nil {
+		return ts.release()
+	}
 	errs := make([]error, 0, len(ts.conns))
 	for _, conn := range ts.conns {
 		if conn == nil {

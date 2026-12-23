@@ -206,6 +206,7 @@ scripts/ci.sh
 | `scripts/check.sh build` | `go build ./...` |
 | `scripts/check.sh vet` | `go vet ./...` |
 | `scripts/check.sh test` | `go test ./...` |
+| `scripts/check.sh bench` | 基准基线矩阵（6 份黄金基线：质量回归、离线确定性、抓包吞吐、全量离线、在线三路；缺环境时打印跳过原因） |
 | `scripts/check.sh lint` | 注释完备性检查 |
 | `scripts/check.sh license` | 第三方依赖许可证门禁（Go + Web 生产依赖） |
 | `scripts/check.sh docs` | 文档生成物与 RAG 快照一致性 |
@@ -216,6 +217,7 @@ scripts/ci.sh
 ### 测试分层
 
 - `scripts/check.sh test` 与 `scripts/ci.sh` 默认不需要 PostgreSQL、ClickHouse、Redis、S3；依赖外部服务的用例会自动跳过（SKIP）。
+- 基准基线矩阵同理：质量回归与离线确定性基线始终执行，抓包吞吐需要抓包权限、scifact 需要本地数据集、在线三路需要 core 库与 AI 运行时，缺依赖时打印跳过原因；`scripts/ci.sh --with-services` 会准备依赖并要求全部基线实际执行。
 - 运行集成测试：执行 `scripts/test-integration.sh`，脚本会自动启动开发依赖容器、创建测试库，并以 `ZKI_TEST_INTEGRATION=1` 运行全部测试；额外参数原样传给 `go test`（如 `scripts/test-integration.sh -v -run TestFoo`）。
 - 也可自行提供 DSN：设置 `ZKI_TEST_INTEGRATION=1`，并配置 `ZKI_DATABASE_CORE_TEST_DSN`（PostgreSQL）/ `ZKI_DATABASE_RAW_TEST_DSN`（ClickHouse）；DSN 也可写在 `config.toml` 的 `[database.core_test]` / `[database.raw_test]` 中。
 - 开关取值为 `1` 才启用；未设置或为 `0` 时跳过。开启后若 DSN 缺失或连接失败，测试会直接失败而不是跳过。

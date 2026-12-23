@@ -47,6 +47,12 @@ type AgentRun struct {
 	// CheckpointID 本次运行在 eino checkpoint 存储中的键：挂起时写入，续跑据此恢复图现场并跳过已完成的
 	// 上游节点；为空表示旧现场或未启用 checkpoint，续跑回落为按 ResumeMessages 重放开图。
 	CheckpointID string `json:"checkpointID" gorm:"type:VARCHAR(64);not null;default:''"`
+	// BlockWatermark 挂起时该助手消息已分配的最大块序号：续跑从该值继续编号，使审批 / 问卷块在原位
+	// 回填而不是重新编号；0 表示该运行未产生块或来自未记录水位线的装配。
+	BlockWatermark int `json:"blockWatermark" gorm:"type:INT;not null;default:0"`
+	// ReopenedFromID 补偿重开来源：指向被重开的已消费运行行（agent_runs.id），仅审计用途；
+	// 0 表示非重开
+	ReopenedFromID uint `json:"reopenedFromID" gorm:"type:BIGINT;not null;default:0"`
 }
 
 // TableName 返回 AgentRun 对应的数据库表名。

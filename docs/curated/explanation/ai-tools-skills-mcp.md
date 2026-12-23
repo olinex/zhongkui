@@ -17,12 +17,13 @@
 2. **内置工具由三处共同定义**：`internal/domain/ai/config` 的 `ToolSpecs`（键与分组）、`002_fixtures.sql` 的 `llm_tools` 出厂行、`internal/domain/ai/tools` 的 `init()` 注册实现；三者由守卫测试双向锁定，缺一处即失败。
 3. **schema 由入参结构体推导**：`mustInferTool` 用 eino 的 `utils.InferTool` 从 Go 结构体生成 JSON schema，推导失败直接 panic（编程缺陷），工具描述与参数说明均为中文。
 4. **client 工具命中即中断**：`ask_user` 与 `api_invoke` 实现为 `tool.InvokableTool`，首次调用 `tool.StatefulInterrupt` 挂起，续跑时按 `ToolResumeResult` 回灌结果；后端从不代用户执行。
-5. **审批是两轴合成**：四档审核重要级 `auditLevel` × 三档会话阀门 `reviewValve` 在 `audit.needsHumanReview` 单点合成；后端工具在 `must` 级时同样插入审批中断，问卷类 `ask_user` 恒豁免。
+5. **审批是两轴合成**：审核重要级 `auditLevel`（`must` / `suggest` / `auto` / `none` / `unavailable`）× 三档会话阀门 `reviewValve` 在 `needsHumanReview` 单点合成；后端工具在需人工时同样插入审批中断，问卷类 `ask_user` 恒豁免；分级模型不可用时按参数 `agent.auditFallback` 降级（出厂 `followValve`）。
 6. **`api_invoke` 的入参是规范化的**：模型只能给能力 ID、路径参数与请求体；后端在挂起前完成白名单、路径、体积与完整性校验，产出 `{capability, method, path, params}` 交给前端执行。
 7. **内置技能 = 注册行 + 代码正文**；注册行给出名称 / 明文描述 / 启停，正文由 `skill.BuiltinSkills` 按名提供，二者的漂移由双向守卫测试拦截。
 8. **技能按轮次锚定**：`agent_messages.skill_id/skill_name` 是写入时的快照，同一会话不同轮次可换技能；`skill_id` 为 NULL 表达「未选技能」，不以 0 充数。
 9. **能力地图既是知识也是白名单**：`views.WithCapability` 单点声明，`zki sync capabilities` 写入 `capability` 分区供检索，运行期快照同时作为 `api_invoke` 的可调用白名单。
 10. **MCP 按服务器粒度降级**：连接、握手或取工具失败只跳过该服务器的全部工具并记警告；服务器未启用是显式选择，整体跳过且不告警。
+11. **MCP 会话按 TTL 复用**：工具清单与会话由 `mcpCatalogCache` 持有，`agent.mcpCatalogTTLSeconds` 内重建运行时不再全量拨号；健康快照（`server` / `lastOK` / `handshakeMS` / `failures`）经 `AgentStatusOut.tools` 暴露。
 
 一句话概括：**工具是一张「名字 → schema + 执行器」的表，内置走本地实现、MCP 走远端会话、client 只留 schema 与挂起通道；技能是叠加在系统提示上的一轮次正文；能力地图把「可被知晓」与「可被调用」统一到同一份声明。**
 
@@ -48,12 +49,12 @@ flowchart TD
   DB["llm_tools 行 (enabled=true)"] --> LT["llmaccess.Store.LoadTools"]
   LT -->|source=builtin| BB["tools.Build 按名解析实现"]
   LT -->|source=mcp| MC["按服务器拨号一次并取回远端工具"]
-  LT -->|source=client| CT["只并入 contract.ClientToolInfo schema"]
+  LT -->|source=client| CT["只并入 tools 注册表登记的 schema"]
   BB --> TS["ToolSet.Tools / Infos"]
   MC --> TS
   CT --> TS
   TS --> RT["agent.Executor 每档位 Agent"]
-  CLI["client 执行器 ask_user / api_invoke"] --> RT
+  CLI["client 执行器 ask_user / api_invoke（tools 注册表构建）"] --> RT
   RT --> MD["模型 tool_calls"]
   MD --> AU{"审核中间件分级"}
   AU -->|client 工具| IR["StatefulInterrupt 挂起"]
@@ -61,7 +62,7 @@ flowchart TD
   AU -->|其余| EX["本地执行并截断结果"]
 ```
 
-这张图的关键在最后两跳：`ToolSet.Infos` 是模型能看到的清单，`ToolSet.Tools` 是本地能执行的清单，二者**不等长**——client 工具只出现在 `Infos` 里，其执行器由 `agent.Executor.New` 按已启用集合额外追加（`askUserTool` / `apiInvokeTool`），并以中断代替本地执行；`llm_tools` 停用某行时 schema 与执行器一并消失。
+这张图的关键在最后两跳：`ToolSet.Infos` 是模型能看到的清单，`ToolSet.Tools` 是本地能执行的清单，二者**不等长**——client 工具只出现在 `Infos` 里，其执行器由 `agent.Executor.New` 按同一注册表（`tools.SpecsBySource`）逐个 `tools.Build` 后追加，并以中断代替本地执行；`llm_tools` 停用某行时 schema 与执行器一并消失。
 
 | 来源 | 执行位置 | 是否需要审批 | 出厂启用 |
 | --- | --- | --- | --- |
@@ -77,18 +78,18 @@ flowchart TD
 
 | 位置 | 内容 | 缺失后果 |
 | --- | --- | --- |
-| `internal/domain/ai/config/tool_specs.go` 的 `ToolSpecs` | 工具名（全局唯一）与分组 | 启动期 `Build` 找不到实现会暴露「元信息有键、实现无键」的漂移 |
-| `internal/domain/ai/tools` 的 `init()` + `Register` | eino `tool.BaseTool` 构造器与运行期依赖注入 | `Build` 返回英文错误（编程缺陷），装配层按降级记录警告 |
+| `internal/domain/ai/tools` 的注册表（`Register` / `tools.Specs`） | 工具名、来源、版本、分组、schema 与执行器构造（builtin 与 client 同处声明） | 启动期 `Register` 直接 panic（空名 / 空来源 / 空分组 / nil 构造器 / 重复登记） |
+| `internal/domain/ai/config/tool_specs.go` 的 `ToolSpecs` | 由工具注册表投影出的「名称 + 分组」只读视图 | 投影缺失即与实现漂移，装配期 `Build` 报英文错误 |
 | `002_fixtures.sql` 的 `llm_tools` INSERT 段 | 出厂行（`source` / `enabled` / `remote_name`） | `internal/domain/ai/config/tools_fixture_test.go` 双向集合校验失败 |
 
-`ToolSpecs` 自身在 `init()` 做 fail-fast：名称为空、分组为空、名称重复都会 panic。`tools.Register` 同样对空名、nil 构造器、重复登记 panic，把配置缺陷挡在启动阶段。
+`tools.Register` 对空名、空来源、空分组、nil 构造器与重复登记一律 panic，把配置缺陷挡在启动阶段；`ToolSpecs` 只是注册表的投影视图，不再单独维护名称清单，因而不会与实现漂移。
 
 ### 4.2 守卫测试拦的是什么
 
 `TestBuiltinToolsFixtureMatchesRegistry` 按分组分别校验：
 
 - `builtin` 分组：fixture 的 `source='builtin'` 行集合与注册表声明**双向**一致（多一行、少一行都失败）；
-- `client` 分组：fixture 的 `source='client'` 行与注册表一致，且每个名字在 `internal/domain/ai/contract` 的 client schema 注册表中存在条目；
+- `client` 分组：fixture 的 `source='client'` 行与注册表一致，且每个名字在工具注册表中都登记为 client 工具并自带 schema；
 - 同一工具在 fixture 中不得重复声明。
 
 这也是「新增内置工具不需要改装配代码」的前提：装配层只按名遍历 `llm_tools`，注册表与实现各自扩展。
@@ -178,7 +179,7 @@ flowchart LR
 | --- | --- | --- |
 | `resilientMiddleware` | 1 | 瞬时错误重试（仅 agentic）、ctx 取消感知流 |
 | `auditMiddleware` | 2 | 每轮模型调用后批量分级，写入 run-local 状态；对 `must` 后端工具插入审批中断 |
-| `toolExecMiddleware` | 3 | 结果按 `agent.maxToolResultBytes` 截断；非中断错误转文本 |
+| `toolExecMiddleware` | 3 | 结果按 `context.toolResultTrimBytes` 结构化裁剪；非中断错误转文本 |
 
 `auditMiddleware.AfterModelRewriteState` 从最新助手消息提取 tool_calls（排除 `ask_user`），用一次独立 LLM 调用批量分级，写入 `adk.SetRunLocalValue`（随 checkpoint gob 往返，类型在 `init()` 注册），并把轮次加一。分级器 `audit.Evaluator.Levels` 的行为口径：
 
@@ -242,9 +243,9 @@ flowchart TD
 `toolExecMiddleware.WrapInvokableToolCall` 只做两件事：
 
 1. 中断错误（`compose.IsInterruptRerunError`）原样透传，交给 ADK 处理挂起；
-2. 其他错误与成功结果都变成文本——错误包成 `tool execution failed: <err>`，结果按 `contract.TruncateBytes(result, maxBytes)` 截断（按 UTF-8 rune 边界回退，避免切断多字节字符）。
+2. 其他错误与成功结果都变成文本——错误包成 `tool execution failed: <err>`，结果按 `budget.TrimJSON(result, trimBytes)` 做结构化裁剪（数组按元素丢弃、对象保留键骨架，恒输出合法 JSON 并带 `truncated` 标记）。
 
-设计意图：让模型看到失败原因并自行纠错，而不是让一次工具报错中断整条 SSE 流。代价是截断可能破坏 JSON——参数 `agent.maxToolResultBytes`（默认 32768）必须能容纳最坏情况下的工具结果，否则模型会收到非法 JSON，属已知风险（见第 12 章）。
+设计意图：让模型看到失败原因并自行纠错，而不是让一次工具报错中断整条 SSE 流。裁剪后结果始终可解析，模型仍能读到 `truncated` / `originalBytes` / `head` 占位说明；需要完整数据时应缩小查询范围而不是依赖超大返回。
 
 阶段事件（哪一轮调用了什么工具）不由本中间件产生，而由 `turns` 的事件投影按事件流产出，避免展示逻辑渗透到工具层。
 
@@ -310,6 +311,12 @@ sequenceDiagram
 ```
 
 任一条不满足（不存在、未启用、自定义跨租户、内置缺代码正文）都以 400 `aiSkillUnavailable` 拒绝，绝不静默降级为「未选技能」——静默降级会让用户以为技能生效却完全没注入。
+
+### 10.2.1 正文长度双阈值与预算
+
+- **创建 / 更新校验**：按参数 `skill.maxContentRunes`（rune 数）与 `agent.skillReserveTokens`（估算 token）双阈值校验正文（`skill.ValidateContent`），超限以 400 `aiSkillContentTooLong` 拒绝，不截断入库。
+- **组装处收敛**：送入模型前按同一阈值截断（`skill.TruncateContent`），截断处追加「正文已截断」标记，并记告警与 `agent.prompt.skill_truncated_total` 指标。
+- **预算计入**：窗口规划与运行期降级都把技能段估算占用计入固定开销（`agent.Executor.BudgetLimitsFor`），并以 `agent.skillReserveTokens` 封顶，因此超长技能不会挤占历史预算。
 
 ### 10.3 按轮次锚定
 
@@ -392,7 +399,7 @@ flowchart TD
   L["loadEnabledTools: enabled=true 按 id 升序"] --> G["groupMCPRows: 按服务器分组"]
   G -->|服务器未启用| SK["整体跳过，不告警"]
   G -->|行非法（无服务器 / remote_name 为空）| W1["告警并跳过该行"]
-  G --> D["dialMCPGroup: 每服务器只拨号一次"]
+  G --> D["loadMCPGroup: 经清单缓存取用，TTL 内复用会话"]
   D -->|连接或取工具失败| W2["告警并标记该组失败，整组跳过"]
   D --> OK["group.tools: remote_name → 工具"]
   OK --> A1["appendMCPTool 按行序取用"]
@@ -402,20 +409,31 @@ flowchart TD
 
 降级是**按服务器**而不是按工具：一台服务器握手失败时，其全部工具一并缺席，不会出现「部分工具可用」的错觉。只有「读 `llm_tools` 表失败」这类数据库错误才会向上返回 error；其余一律转成 `ToolSet.Warnings`，由装配层逐条记录日志。
 
-`ToolSet` 持有本次拨号建立的会话句柄，`Close()` 幂等；运行时快照被替换后必须关闭旧快照以释放 SSE 长连接。`mcp.LoadTools` 对空名单直接返回空切片（eino 的默认语义把空清单视为「取全部」，与本处「按名精确取用」相反，故在适配层显式收敛）。
+`ToolSet` 借用本次装配涉及的会话句柄，`Close()` 幂等；会话本身归 `llmaccess` 的清单缓存（`mcpCatalogCache`）所有：参数 `agent.mcpCatalogTTLSeconds`（默认 60 秒）内重建运行时直接复用已握手的会话与已取回的工具，不再全量拨号；配置指纹（传输 / URL / 凭据 / 超时）变化、远端新增被启用工具或有效期届满才重新拨号。新旧装配短暂并存时按引用计数归还，引用归零且条目陈旧才关闭会话；运行时关停时统一关闭。缓存同时记录每台服务器的健康快照（`{server, lastOK, handshakeMS, failures}`），经 `AgentStatusOut.tools` 在状态页展示停摆服务器。`mcp.LoadTools` 对空名单直接返回空切片（eino 的默认语义把空清单视为「取全部」，与本处「按名精确取用」相反，故在适配层显式收敛）。
 
 ---
 
-## 13. 工具启停
+## 13. 工具启停与租户黑名单
 
 | 端点 | 作用 | 约束 |
 | --- | --- | --- |
-| `POST /api/v1/admin/llm/tool/list` | 工具列表（名称 / 来源 / 启用 / 时间过滤） | 只读 |
+| `POST /api/v1/admin/llm/tool/list` | 工具列表（名称 / 来源 / 启用 / 时间过滤，含 `blacklistedTenants`） | 只读 |
 | `POST /api/v1/admin/llm/tool/set-enabled` | 批量按 id 写目标启用状态 | 无来源限制 |
 | `POST /api/v1/admin/llm/tool/delete` | 批量删除 | 批内含内置工具则整批拒绝 |
+| `POST /api/v1/admin/llm/tool/:id/blacklist/set` | 以提交的租户名清单整体替换该工具的黑名单 | 空清单即清空；租户须已登记 |
 | `POST /api/v1/admin/llm/mcp/:id/update` | 服务器级启停 | 未启用的服务器其工具整体跳过 |
 
 停用的效果是「不再出现在模型可用工具清单」（`LoadTools` 只读 `enabled=true`），装配层无需感知停用逻辑。配置写入后经配置变更总线广播，运行时重建即生效。
+
+### 13.1 租户黑名单
+
+`llm_tools.enabled` 是全局开关；分租户的可见性由关联表 `llm_tool_tenant_blacklists`（`tool_id → llm_tools`、`tenant_name → tenants`，组合唯一）叠加表达，不复制工具行。链路上分三段：
+
+1. **装配**：`LoadTools` 在读出启用行后批量读取关联表，聚合成 `ToolSet.TenantBlacklist`（工具名 → 被拉黑租户集合），随 `Snapshot` 发布；关联表读库失败与 `llm_tools` 读库失败同级，装配失败而不是静默忽略拒绝层。
+2. **过滤**：`agent` 的租户门禁中间件在每次模型调用前按本次运行租户重写 `state.ToolInfos`，被拉黑工具不再下发给模型。租户来源：新运行取 `agent.RunContext.Request.TenantName`，审批续跑（不重建运行上下文）取 `turns` 经 `tools.WithRunTenant` 注入的 ctx 载体；两者皆空（嵌入式 / 测试装配）时不过滤。
+3. **兜底**：同一中间件在 `WrapInvokableToolCall` 处再次校验，被拉黑时以工具失败文本回灌，覆盖旧检查点里仍残留的工具调用。
+
+被拉黑只影响该租户的模型可见性与执行，不影响其他租户；清空清单即恢复。工具删除、MCP 服务器删除与 MCP 同步移除工具时同步清理关联行，外键另以 `ON DELETE CASCADE` 兜底。
 
 ---
 
@@ -428,6 +446,7 @@ flowchart TD
 | 内置工具 `Info()` 报错 | 告警并跳过该工具 | 否 |
 | 工具名重复登记 / 空名 | `Register` panic | 是（启动失败） |
 | `llm_tools` 读取失败 | `LoadTools` 返回 error，运行时装配失败 | 是 |
+| `llm_tool_tenant_blacklists` 读取失败 | `LoadTools` 返回 error，运行时装配失败（拒绝层不可缺失） | 是 |
 | MCP 服务器不可达 / 握手失败 | 告警，该服务器全部工具跳过 | 否 |
 | MCP 远端已不提供某工具 | 同步时删除行；装配期按缺失跳过并告警 | 否 |
 | MCP 新增工具重名 | 同步事务回滚并报错 | 是（该次同步失败） |
@@ -437,7 +456,7 @@ flowchart TD
 | `api_invoke` 能力不可调用 | `capability %s is not an invokable capability` | 否 |
 | 审批分级失败 | 全部回落 `must` 并告警 | 否（更严格） |
 | 用户拒绝执行 | 回灌 `the user declined ...` | 否 |
-| 工具结果超 `maxToolResultBytes` | 截断并追加 `...` | 否（可能破坏 JSON） |
+| 工具结果超 `context.toolResultTrimBytes` | 结构化裁剪并带 `truncated` 标记 | 否（输出仍为合法 JSON） |
 | 无人值守运行遇到 `ask_user` | 返回固定降级提示 | 否 |
 | 无人值守运行 `api_invoke` 无回调 | 返回不可用提示 | 否 |
 | JS 引擎未装配 | `mermaid_check` 取引擎失败 | 是（该工具调用失败） |

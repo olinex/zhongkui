@@ -1,0 +1,29 @@
+{"_id": "s-risk-level", "text": "风险等级"}
+{"_id": "s-mirror-interface", "text": "镜像口"}
+{"_id": "s-duration-ms", "text": "duration_ms"}
+{"_id": "s-high-cardinality", "text": "高基数"}
+{"_id": "s-error-e3007", "text": "E3007"}
+{"_id": "s-cert-chain", "text": "证书链"}
+{"_id": "s-ring-size", "text": "环形缓冲描述符"}
+{"_id": "s-alert-notify", "text": "告警通知"}
+{"_id": "s-long-term-memory", "text": "长期记忆"}
+{"_id": "s-vector-align", "text": "向量对齐"}
+{"_id": "s-asset-group", "text": "资产分组"}
+{"_id": "s-tag-field", "text": "tag.risk_level"}
+{"_id": "h-capture-nic", "text": "抓包网卡"}
+{"_id": "h-column-name", "text": "列名"}
+{"_id": "h-alarm-channel", "text": "报警渠道"}
+{"_id": "q-mirror-bind", "text": "如何把采集网卡绑定到交换机的镜像口"}
+{"_id": "q-mirror-vlan", "text": "镜像口和采集网口不在同一 VLAN 会怎样"}
+{"_id": "q-risk-derive", "text": "风险等级是怎么派生出来的"}
+{"_id": "q-tag-fields", "text": "标签规则命中后会写入哪些标签字段"}
+{"_id": "q-duration-field", "text": "会话持续毫秒数对应哪个字段"}
+{"_id": "q-order-rule", "text": "聚合查询的排序字段有什么限制"}
+{"_id": "q-cert-error", "text": "上报证书链不完整对应哪个错误码"}
+{"_id": "q-scan-limit", "text": "查询扫描超限应该怎么处理"}
+{"_id": "q-agg-window", "text": "会话聚合窗口的合法范围是多少"}
+{"_id": "q-ring-key", "text": "采集进程的环形缓冲描述符数量用哪个配置键"}
+{"_id": "q-env-map", "text": "配置键怎么映射成环境变量"}
+{"_id": "q-webhook", "text": "Webhook 通知渠道怎么配置"}
+{"_id": "q-memory-summary", "text": "长期记忆在什么情况下会压缩成摘要"}
+{"_id": "q-embedding-dim", "text": "更换 embedding 模型后向量维度怎么对齐"}

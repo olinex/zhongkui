@@ -3,7 +3,8 @@
 package contract
 
 // AuditLevel 是工具调用的审核重要级标识：由评估子系统在挂起前对本次全部待执行调用分类产出，
-// 取值 must / suggest / auto / none，依次对应「必须审核 / 建议审核 / 可自动审核 / 无需审核」。
+// 取值 must / suggest / auto / none，依次对应「必须审核 / 建议审核 / 可自动审核 / 无需审核」；
+// 分级模型（flash 档位）不可用时由后端置为 unavailable（分级不可用），并由降级策略决定审批口径。
 // 与会话级审核阀门（ReviewValve）合成后决定调用是否需人工审核。
 type AuditLevel string
 
@@ -17,6 +18,9 @@ const (
 	AuditLevelAuto AuditLevel = "auto"
 	// AuditLevelNone 无需审核
 	AuditLevelNone AuditLevel = "none"
+	// AuditLevelUnavailable 分级不可用：分级模型未绑定或不可解析，本档不代表任何评估结论，
+	// 审批口径由参数 agent.auditFallback 决定
+	AuditLevelUnavailable AuditLevel = "unavailable"
 )
 
 // AuditLevels 是审核重要级的取值空间，声明顺序即枚举类条目顺序。
@@ -25,6 +29,34 @@ var AuditLevels = []AuditLevel{
 	AuditLevelSuggest,
 	AuditLevelAuto,
 	AuditLevelNone,
+	AuditLevelUnavailable,
+}
+
+// AuditFallbackStrategy 是审核分级降级策略的取值类型（auditFallback 枚举类，参数
+// agent.auditFallback）：分级模型（flash 档位）不可用时决定审批口径。
+type AuditFallbackStrategy string
+
+// 审核分级降级策略常量：取值空间只在本处声明，参数注册表经 AuditFallbackValues 派生，
+// 审核中间件的降级判定复用同一份字面量。
+const (
+	// AuditFallbackFollowValve 分级模型不可用时沿用会话级审核阀门：逐一审核仍需人工，自动 / 无需
+	// 审核按阀门自动执行，不把未分级调用静默升级为全量人工审批
+	AuditFallbackFollowValve AuditFallbackStrategy = "followValve"
+	// AuditFallbackForceMust 分级模型不可用时一律把调用视为必须审核（保守策略，全量人工审批）
+	AuditFallbackForceMust AuditFallbackStrategy = "forceMust"
+)
+
+// auditFallbackValues 是 auditFallback 枚举类的取值空间，声明顺序即枚举类条目顺序与前端下拉顺序。
+var auditFallbackValues = []AuditFallbackStrategy{AuditFallbackFollowValve, AuditFallbackForceMust}
+
+// AuditFallbackValues 返回审核分级降级策略取值清单（库内存储值，声明顺序即前端下拉顺序）：行为
+// 参数注册表据此派生 agent.auditFallback 的取值空间（取值类型即 AuditFallbackStrategy）。
+func AuditFallbackValues() []string {
+	values := make([]string, 0, len(auditFallbackValues))
+	for _, strategy := range auditFallbackValues {
+		values = append(values, string(strategy))
+	}
+	return values
 }
 
 // ToolExecOwner 标识一次挂起工具调用的执行归属：client 由前端在用户自身凭据下执行，backend 由

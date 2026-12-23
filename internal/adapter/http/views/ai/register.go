@@ -225,8 +225,23 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 	sessionGroup.POST("/:id/valve", views.Bind(deps, AgentSessionValveSet))
 	// 更新会话审核阀门元信息
 	views.RegisterApi(sessionGroup, "/:id/valve", "更新会话审核阀门", views.WithMethod(http.MethodPost, views.WithBodyInput[AgentSessionValveIn](), views.WithBodyOutput[AgentSessionItemOut]()))
-	// 删除会话 - 消息、长期记忆与挂起运行现场在同一事务内级联删除
-	sessionGroup.POST("/:id/delete", views.Bind(deps, AgentSessionDelete))
+	// 批量删除会话 - 逐条停循环并硬删会话及其从属数据，返回批量结果汇总（删除会话的唯一入口）
+	sessionGroup.POST("/delete", views.Bind(deps, AgentSessionBatchDelete))
+	// 批量删除会话元信息
+	views.RegisterApi(sessionGroup, "/delete", "批量删除 AI 助手会话 - 逐条停止循环并删除会话及其消息、交互、压缩检查点、长期记忆与挂起运行现场",
+		views.WithMethod(http.MethodPost,
+			views.WithBodyInput[AgentSessionBatchIn](),
+			views.WithBodyOutput[views.BatchResultOut](),
+		),
+		views.WithCapability(views.CapabilityMeta{
+			ID:        "ai.session.delete",
+			Domain:    "ai",
+			Intent:    "批量删除不再需要的 AI 会话",
+			Entities:  []string{"agent_sessions", "agent_messages"},
+			Access:    capability.AccessWrite,
+			Invokable: false,
+		}),
+	)
 	// 会话消息列表查询 - 按创建时间升序
 	sessionGroup.POST("/:id/messages", views.Bind(deps, AgentMessageListGet))
 	// 会话消息列表元信息
@@ -236,6 +251,20 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 			ID:        "ai.session.messages",
 			Domain:    "ai",
 			Intent:    "查看 AI 会话的消息记录",
+			Entities:  []string{"agent_messages"},
+			Access:    capability.AccessRead,
+			Invokable: true,
+		}),
+	)
+	// 会话用户提问索引 - 全量返回提问（不含助手内容），供提问导航与历史分页定位
+	sessionGroup.POST("/:id/questions", views.Bind(deps, AgentQuestionListGet))
+	// 会话用户提问索引元信息
+	views.RegisterApi(sessionGroup, "/:id/questions", "会话用户提问索引 - 全量返回用户提问（不含助手内容），供提问导航与历史分页定位",
+		views.WithMethod(http.MethodPost, views.WithBodyOutput[AgentQuestionListOut]()),
+		views.WithCapability(views.CapabilityMeta{
+			ID:        "ai.session.questions",
+			Domain:    "ai",
+			Intent:    "查看 AI 会话的全部用户提问索引",
 			Entities:  []string{"agent_messages"},
 			Access:    capability.AccessRead,
 			Invokable: true,
@@ -519,9 +548,10 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 	aiGroup.POST("/agent/:sessionID/chat", views.Bind(deps, AgentChat))
 	// 启动（或抢占）一轮对话元信息（SSE：仅注册请求体输入）
 	views.RegisterApi(aiGroup, "/agent/:sessionID/chat", "启动或抢占一轮 AI 助手对话（SSE）", views.WithMethod(http.MethodPost, views.WithBodyInput[AgentChatIn]()))
-	aiGroup.GET("/agent/:sessionID/render", views.Bind(deps, AgentRender))
-	// 历史回放元信息（SSE：回放历史快照与挂起交互后结束）
-	views.RegisterApi(aiGroup, "/agent/:sessionID/render", "回放会话的历史快照与当前挂起交互（SSE）", views.WithMethod(http.MethodGet))
+	aiGroup.POST("/agent/:sessionID/render", views.Bind(deps, AgentRender))
+	// 历史回放元信息（SSE：请求体复用统一分页参数 page / pageSize，按提问轮次分页回放）
+	views.RegisterApi(aiGroup, "/agent/:sessionID/render", "按提问轮次分页回放会话的历史快照与当前挂起交互（SSE，请求体复用统一分页参数 page / pageSize）",
+		views.WithMethod(http.MethodPost, views.WithBodyInput[AgentRenderIn]()))
 	aiGroup.POST("/agent/:sessionID/action", views.Bind(deps, AgentAction))
 	// 审批 / 问卷动作元信息（SSE：仅注册请求体输入）
 	views.RegisterApi(aiGroup, "/agent/:sessionID/action", "提交审批 / 问卷动作并续跑（SSE）", views.WithMethod(http.MethodPost, views.WithBodyInput[contract.ActionRequest]()))

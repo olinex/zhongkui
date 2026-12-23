@@ -23,12 +23,13 @@
 - [type Executor](<#Executor>)
   - [func New\(ctx context.Context, deps Deps\) \(\*Executor, error\)](<#New>)
   - [func \(r \*Executor\) AgenticHandle\(slot models.Slot\) \(\*SlotHandle\[\*schema.AgenticMessage\], bool\)](<#Executor.AgenticHandle>)
+  - [func \(r \*Executor\) BudgetLimits\(slot models.Slot\) budget.Limits](<#Executor.BudgetLimits>)
+  - [func \(r \*Executor\) BudgetLimitsFor\(slot models.Slot, skillContent string\) budget.Limits](<#Executor.BudgetLimitsFor>)
   - [func \(r \*Executor\) ChatHandle\(slot models.Slot\) \(\*SlotHandle\[\*schema.Message\], bool\)](<#Executor.ChatHandle>)
   - [func \(r \*Executor\) Checkpoints\(\) adk.CheckPointStore](<#Executor.Checkpoints>)
   - [func \(r \*Executor\) CompressSession\(ctx context.Context, session \*modelsai.AgentSession, evicted \[\]\*modelsai.AgentMessage, reason string, slot models.Slot, report contract.CompressReporter\) \*contract.CompactResult](<#Executor.CompressSession>)
   - [func \(r \*Executor\) CompressSessionWithMetrics\(ctx context.Context, session \*modelsai.AgentSession, evicted \[\]\*modelsai.AgentMessage, reason string, slot models.Slot, metrics contract.CompactionMetrics, report contract.CompressReporter\) \*contract.CompactResult](<#Executor.CompressSessionWithMetrics>)
   - [func \(r \*Executor\) ContextLimit\(slot models.Slot\) int](<#Executor.ContextLimit>)
-  - [func \(r \*Executor\) EvictedForSummary\(session \*modelsai.AgentSession, history \[\]\*modelsai.AgentMessage\) \[\]\*modelsai.AgentMessage](<#Executor.EvictedForSummary>)
   - [func \(r \*Executor\) Kind\(slot models.Slot\) \(llm.APIMode, bool\)](<#Executor.Kind>)
   - [func \(r \*Executor\) Logger\(\) \*logging.Logger](<#Executor.Logger>)
   - [func \(r \*Executor\) Memory\(\) MemoryService](<#Executor.Memory>)
@@ -36,8 +37,6 @@
   - [func \(r \*Executor\) OptimizePrompt\(ctx context.Context, query string\) \(string, error\)](<#Executor.OptimizePrompt>)
   - [func \(r \*Executor\) Params\(\) \*config.Params](<#Executor.Params>)
   - [func \(r \*Executor\) RecallMemories\(ctx context.Context, req Request\) \[\]contract.MemoryHit](<#Executor.RecallMemories>)
-  - [func \(r \*Executor\) RefreshSummary\(ctx context.Context, session \*modelsai.AgentSession, history \[\]\*modelsai.AgentMessage\) string](<#Executor.RefreshSummary>)
-  - [func \(r \*Executor\) RefreshSummaryWithMetrics\(ctx context.Context, session \*modelsai.AgentSession, history \[\]\*modelsai.AgentMessage, tokensBefore int\) string](<#Executor.RefreshSummaryWithMetrics>)
   - [func \(r \*Executor\) RunOptions\(\) \[\]adk.AgentRunOption](<#Executor.RunOptions>)
 - [type InlineNextStepsFilter](<#InlineNextStepsFilter>)
   - [func NewInlineNextStepsFilter\(\) \*InlineNextStepsFilter](<#NewInlineNextStepsFilter>)
@@ -72,15 +71,12 @@
 
 ```go
 const (
-    // AskUserUnattendedNotice 是无人值守时 ask_user 的降级提示：明确告知模型无人作答并给出继续策略。
-    AskUserUnattendedNotice = "当前处于后台无人值守运行模式，没有用户可作答，无法收集任何答案。" +
-        "请不要再次调用 ask_user，直接依据技能指引与本次计划参数继续执行；不得编造任何信息，" +
-        "对确实缺失的信息按降级方案处理，并在结果中明确标注缺失项与所采用的降级方案。"
+    // AskUserUnattendedNotice 是无人值守时 ask_user 的降级提示。
+    AskUserUnattendedNotice = tools.AskUserUnattendedNotice
     // ApiInvokeUnavailableNotice 是无人值守且服务端调用器未配置时 api_invoke 的回灌文本。
-    ApiInvokeUnavailableNotice = "api_invoke is unavailable in unattended mode: " +
-        "no server-side invoker is configured; continue without this call and note the missing data"
+    ApiInvokeUnavailableNotice = tools.ApiInvokeUnavailableNotice
     // ApiInvokeFailedPrefix 是无人值守时 api_invoke 执行失败的回灌文本前缀。
-    ApiInvokeFailedPrefix = "api_invoke failed: "
+    ApiInvokeFailedPrefix = tools.ApiInvokeFailedPrefix
 )
 ```
 
@@ -128,7 +124,7 @@ SanitizeBusinessData 对业务数据执行清洗与限界，返回与原数据�
 返回结果始终是合法 JSON 对象（json.Marshal 不会失败），供上层直接序列化注入。
 
 <a name="TrimMessagesByBytes"></a>
-## func [TrimMessagesByBytes](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L619>)
+## func [TrimMessagesByBytes](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L631>)
 
 ```go
 func TrimMessagesByBytes(messages []*modelsai.AgentMessage, maxBytes int) []*modelsai.AgentMessage
@@ -137,7 +133,7 @@ func TrimMessagesByBytes(messages []*modelsai.AgentMessage, maxBytes int) []*mod
 TrimMessagesByBytes 按字节预算从最旧开始丢弃整条消息，直到剩余消息的正文字节总数不超过 maxBytes；至少保留最新一条（只丢整条消息，故不会切断多字节字符），maxBytes 非正数或 未超预算时原样返回。
 
 <a name="WithAutomation"></a>
-## func [WithAutomation](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/automation.go#L24>)
+## func [WithAutomation](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/automation.go#L16>)
 
 ```go
 func WithAutomation(ctx context.Context, automation *Automation) context.Context
@@ -155,22 +151,16 @@ func WithRunContext[M adk.MessageType](ctx context.Context, rc RunContext[M]) co
 WithRunContext 在 Runner.Run 之前把运行上下文注入 ctx。GenModelInput 读取它以组装模型输入。RunContext 只在全新运行时注入；恢复的运行没有 运行上下文，因此 GenModelInput 会原样传递还原后的消息。
 
 <a name="Automation"></a>
-## type [Automation](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/automation.go#L14-L18>)
+## type [Automation](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/automation.go#L13>)
 
-Automation 是无人值守运行上下文：只在周期报告等后台运行中注入，使工具层不依赖前端交互。
-
-它携带回调函数，不可 gob 序列化，因此不得放入 agent.Request、turns.ChatItem 或任何会写入 checkpoint 的结构；它只通过 context 在单次运行内传递。
+Automation 是无人值守运行上下文（定义见 tools 包）。
 
 ```go
-type Automation struct {
-    // InvokeAPI 执行一次已校验的 api_invoke 调用（method / path / params 均为后端解析后的规范值）。
-    // 为空表示服务端调用器未配置，api_invoke 将回灌「不可用」提示。
-    InvokeAPI func(ctx context.Context, method, path string, params json.RawMessage) (string, error)
-}
+type Automation = tools.Automation
 ```
 
 <a name="AutomationFrom"></a>
-### func [AutomationFrom](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/automation.go#L32>)
+### func [AutomationFrom](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/automation.go#L21>)
 
 ```go
 func AutomationFrom(ctx context.Context) (*Automation, bool)
@@ -226,7 +216,7 @@ func (s *DBCheckPointStore) Set(ctx context.Context, id string, data []byte) err
 Set 写入指定 ID 的 checkpoint：同一 ID 重复写入按 checkpoint\_id 幂等覆盖现场字节， payload 经 crypto 序列化器加密。
 
 <a name="Deps"></a>
-## type [Deps](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/types.go#L97-L121>)
+## type [Deps](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/types.go#L97-L127>)
 
 Deps 是 agent 的装配依赖集合。
 
@@ -244,6 +234,12 @@ type Deps struct {
     Tools []tool.BaseTool
     // ToolInfos 是与 Tools 对应的 schema。
     ToolInfos []*schema.ToolInfo
+    // ToolRefs 按工具名索引的来源引用（来源 / 所属 MCP 服务器 / 版本），供审核日志记录工具出处；
+    // 未提供时审核日志的来源字段留空。
+    ToolRefs map[string]tools.Ref
+    // ToolBlacklist 工具级租户黑名单（工具名 → 被拉黑租户集合），每次模型调用前按本次运行所属
+    // 租户过滤工具 schema，并在执行处拦截被拉黑工具的调用；nil 表示无黑名单（全部租户可用）。
+    ToolBlacklist tools.TenantBlacklist
     // ClientTools 是已启用的 client 工具名集合（ask_user / api_invoke）；nil 表示未提供门控，
     // 按全部启用处理（供嵌入式与测试装配使用）。生产装配由已启用工具的 schema 派生。
     ClientTools map[string]bool
@@ -259,7 +255,7 @@ type Deps struct {
 ```
 
 <a name="Executor"></a>
-## type [Executor](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L46-L74>)
+## type [Executor](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L49-L82>)
 
 Executor 是 agent 的装配态：每个对话档位一个 ADK Agent \+ Runner，以及审核评估器、 checkpoint 存储与行为参数。构造后整体只读，可被 turns 并发取用。
 
@@ -270,7 +266,7 @@ type Executor struct {
 ```
 
 <a name="New"></a>
-### func [New](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L77>)
+### func [New](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L85>)
 
 ```go
 func New(ctx context.Context, deps Deps) (*Executor, error)
@@ -279,7 +275,7 @@ func New(ctx context.Context, deps Deps) (*Executor, error)
 New 构造 agent Executor：校验依赖、为每个档位构建一个 TypedChatModelAgent 与 Runner。
 
 <a name="Executor.AgenticHandle"></a>
-### func \(\*Executor\) [AgenticHandle](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L349>)
+### func \(\*Executor\) [AgenticHandle](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L368>)
 
 ```go
 func (r *Executor) AgenticHandle(slot models.Slot) (*SlotHandle[*schema.AgenticMessage], bool)
@@ -287,8 +283,26 @@ func (r *Executor) AgenticHandle(slot models.Slot) (*SlotHandle[*schema.AgenticM
 
 AgenticHandle 返回 responses 档位的构建结果；该档位不是 responses 时返回 false。
 
+<a name="Executor.BudgetLimits"></a>
+### func \(\*Executor\) [BudgetLimits](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L418>)
+
+```go
+func (r *Executor) BudgetLimits(slot models.Slot) budget.Limits
+```
+
+BudgetLimits 返回档位的上下文预算输入：容量、预算占比、输出与工具结果预留，以及按档位校准后的 非消息固定开销。turns 不再自行估算系统提示与工具 schema。
+
+<a name="Executor.BudgetLimitsFor"></a>
+### func \(\*Executor\) [BudgetLimitsFor](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L434>)
+
+```go
+func (r *Executor) BudgetLimitsFor(slot models.Slot, skillContent string) budget.Limits
+```
+
+BudgetLimitsFor 返回带本轮技能段预留的预算输入：技能正文的估算 token 计入固定开销，并以参数 agent.skillReserveTokens 封顶——正文超限时先在组装处被截断，故技能段不会挤占历史预算。
+
 <a name="Executor.ChatHandle"></a>
-### func \(\*Executor\) [ChatHandle](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L340>)
+### func \(\*Executor\) [ChatHandle](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L359>)
 
 ```go
 func (r *Executor) ChatHandle(slot models.Slot) (*SlotHandle[*schema.Message], bool)
@@ -297,7 +311,7 @@ func (r *Executor) ChatHandle(slot models.Slot) (*SlotHandle[*schema.Message], b
 ChatHandle 返回 chat 档位的构建结果；该档位不是 chat 时返回 false。
 
 <a name="Executor.Checkpoints"></a>
-### func \(\*Executor\) [Checkpoints](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L358>)
+### func \(\*Executor\) [Checkpoints](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L377>)
 
 ```go
 func (r *Executor) Checkpoints() adk.CheckPointStore
@@ -306,7 +320,7 @@ func (r *Executor) Checkpoints() adk.CheckPointStore
 Checkpoints 返回 eino checkpoint 存储。
 
 <a name="Executor.CompressSession"></a>
-### func \(\*Executor\) [CompressSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L491>)
+### func \(\*Executor\) [CompressSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L508>)
 
 ```go
 func (r *Executor) CompressSession(ctx context.Context, session *modelsai.AgentSession, evicted []*modelsai.AgentMessage, reason string, slot models.Slot, report contract.CompressReporter) *contract.CompactResult
@@ -317,7 +331,7 @@ CompressSession 执行一次流式上下文压缩：把 evicted 折叠进滚动�
 agent 的 Deps 不持有会话存储，读不到压缩前占用，故本方法以 tokensBefore=0 记录度量； 需要真实占用时使用 CompressSessionWithMetrics。
 
 <a name="Executor.CompressSessionWithMetrics"></a>
-### func \(\*Executor\) [CompressSessionWithMetrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L497>)
+### func \(\*Executor\) [CompressSessionWithMetrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L514>)
 
 ```go
 func (r *Executor) CompressSessionWithMetrics(ctx context.Context, session *modelsai.AgentSession, evicted []*modelsai.AgentMessage, reason string, slot models.Slot, metrics contract.CompactionMetrics, report contract.CompressReporter) *contract.CompactResult
@@ -326,7 +340,7 @@ func (r *Executor) CompressSessionWithMetrics(ctx context.Context, session *mode
 CompressSessionWithMetrics 与 CompressSession 语义一致，但接受完整的压缩度量（含压缩前占用）。
 
 <a name="Executor.ContextLimit"></a>
-### func \(\*Executor\) [ContextLimit](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L390>)
+### func \(\*Executor\) [ContextLimit](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L409>)
 
 ```go
 func (r *Executor) ContextLimit(slot models.Slot) int
@@ -334,17 +348,8 @@ func (r *Executor) ContextLimit(slot models.Slot) int
 
 ContextLimit 返回档位的上下文窗口容量；未注入容量回调时返回 0。
 
-<a name="Executor.EvictedForSummary"></a>
-### func \(\*Executor\) [EvictedForSummary](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L427>)
-
-```go
-func (r *Executor) EvictedForSummary(session *modelsai.AgentSession, history []*modelsai.AgentMessage) []*modelsai.AgentMessage
-```
-
-EvictedForSummary 返回「窗口之外（位于历史末条之前 session.maxContextMessages 条之外） 且尚未被摘要覆盖（Seq \> summary\_upto\_seq）」的消息，供滚动摘要与压缩圈定被挤出的历史。 history 须为按 Seq 升序的完整会话消息；窗口容量非正数时视为不做窗口裁剪、返回 nil。
-
 <a name="Executor.Kind"></a>
-### func \(\*Executor\) [Kind](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L331>)
+### func \(\*Executor\) [Kind](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L350>)
 
 ```go
 func (r *Executor) Kind(slot models.Slot) (llm.APIMode, bool)
@@ -353,7 +358,7 @@ func (r *Executor) Kind(slot models.Slot) (llm.APIMode, bool)
 Kind 返回档位的消息表示；未知档位返回 false。
 
 <a name="Executor.Logger"></a>
-### func \(\*Executor\) [Logger](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L382>)
+### func \(\*Executor\) [Logger](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L401>)
 
 ```go
 func (r *Executor) Logger() *logging.Logger
@@ -362,7 +367,7 @@ func (r *Executor) Logger() *logging.Logger
 Logger 返回日志记录器。
 
 <a name="Executor.Memory"></a>
-### func \(\*Executor\) [Memory](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L374>)
+### func \(\*Executor\) [Memory](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L393>)
 
 ```go
 func (r *Executor) Memory() MemoryService
@@ -371,7 +376,7 @@ func (r *Executor) Memory() MemoryService
 Memory 返回长期记忆/压缩服务。
 
 <a name="Executor.ModelOptions"></a>
-### func \(\*Executor\) [ModelOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L398>)
+### func \(\*Executor\) [ModelOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L474>)
 
 ```go
 func (r *Executor) ModelOptions(slot models.Slot, thinking llm.ThinkingMode) []model.Option
@@ -380,7 +385,7 @@ func (r *Executor) ModelOptions(slot models.Slot, thinking llm.ThinkingMode) []m
 ModelOptions 返回档位的每请求模型选项（思考开关 / extra body）。
 
 <a name="Executor.OptimizePrompt"></a>
-### func \(\*Executor\) [OptimizePrompt](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L590>)
+### func \(\*Executor\) [OptimizePrompt](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L602>)
 
 ```go
 func (r *Executor) OptimizePrompt(ctx context.Context, query string) (string, error)
@@ -389,7 +394,7 @@ func (r *Executor) OptimizePrompt(ctx context.Context, query string) (string, er
 OptimizePrompt 使用 flash 槽位把用户查询改写为更清晰的 提示词。它是供提示词优化接口使用的单轮、无状态 辅助函数。
 
 <a name="Executor.Params"></a>
-### func \(\*Executor\) [Params](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L366>)
+### func \(\*Executor\) [Params](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L385>)
 
 ```go
 func (r *Executor) Params() *config.Params
@@ -398,34 +403,16 @@ func (r *Executor) Params() *config.Params
 Params 返回行为参数读取器。
 
 <a name="Executor.RecallMemories"></a>
-### func \(\*Executor\) [RecallMemories](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L564>)
+### func \(\*Executor\) [RecallMemories](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L581>)
 
 ```go
 func (r *Executor) RecallMemories(ctx context.Context, req Request) []contract.MemoryHit
 ```
 
-RecallMemories 实现全新运行使用的长期记忆召回语义。服务缺失、记忆 关闭、无会话或 agent 类型无效时均返回 nil；检索失败会降级为 nil 并记录警告，绝不中断生成。
-
-<a name="Executor.RefreshSummary"></a>
-### func \(\*Executor\) [RefreshSummary](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L452>)
-
-```go
-func (r *Executor) RefreshSummary(ctx context.Context, session *modelsai.AgentSession, history []*modelsai.AgentMessage) string
-```
-
-RefreshSummary 在加载窗口历史后推进滚动摘要：条数达到 memory.summaryMinEvictedMessages 且 Deps.Memory 非 nil 时用 flash 重写摘要并落库，同时把新摘要写回会话副本使本次生成即用新摘要。 摘要失败仅告警、不中断生成、不推进游标；不受 memory.enabled 开关约束（该开关只管长期记忆）。
-
-<a name="Executor.RefreshSummaryWithMetrics"></a>
-### func \(\*Executor\) [RefreshSummaryWithMetrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L458>)
-
-```go
-func (r *Executor) RefreshSummaryWithMetrics(ctx context.Context, session *modelsai.AgentSession, history []*modelsai.AgentMessage, tokensBefore int) string
-```
-
-RefreshSummaryWithMetrics 与 RefreshSummary 语义一致，额外接受摘要推进前的上下文占用 （tokensBefore）以写入压缩检查点度量；无真实测量时传 0。
+RecallMemories 实现全新运行使用的长期记忆召回语义。服务缺失、记忆 关闭或无会话时均返回 nil；检索失败会降级为 nil 并记录警告，绝不中断生成。
 
 <a name="Executor.RunOptions"></a>
-### func \(\*Executor\) [RunOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L310>)
+### func \(\*Executor\) [RunOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/agent.go#L329>)
 
 ```go
 func (r *Executor) RunOptions() []adk.AgentRunOption
@@ -711,7 +698,7 @@ func (m *RunMetrics) Snapshot() (prompt, completion, total int, elapsedMs int64)
 Snapshot 返回当前累计的 token 用量，以及从运行开始到此刻的耗时（毫秒）。
 
 <a name="SlotHandle"></a>
-## type [SlotHandle](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/types.go#L124-L135>)
+## type [SlotHandle](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/types.go#L130-L141>)
 
 SlotHandle\[M\] 是某个槽位构建好的 agent。
 
@@ -731,7 +718,7 @@ type SlotHandle[M adk.MessageType] struct {
 ```
 
 <a name="SlotHandle[M].NewInput"></a>
-### func \(\*SlotHandle\[M\]\) [NewInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/types.go#L139>)
+### func \(\*SlotHandle\[M\]\) [NewInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/types.go#L145>)
 
 ```go
 func (h *SlotHandle[M]) NewInput(rc RunContext[M]) *adk.TypedAgentInput[M]

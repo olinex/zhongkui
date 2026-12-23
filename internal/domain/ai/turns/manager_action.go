@@ -7,6 +7,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/models"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
+	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 )
 
@@ -65,12 +66,17 @@ func decodeInteraction(row *modelsai.AgentInteraction) (contract.Interaction, bo
 	return contract.Interaction{Kind: kind, Status: status, Payload: payload, MessageID: row.MessageID}, true
 }
 
+// errActionUnmapped 表示动作常量已登记但续跑目标映射未显式处理它：启动期校验据此报错，避免新增
+// 动作后运行期静默返回 400。
+var errActionUnmapped = errors.New("turns: action is not mapped")
+
 // mapActionTargets 使用挂起时持久化的待处理调用，把审批 / 问卷操作请求
-// 映射为 ResumeParams targets。
+// 映射为 ResumeParams targets。switch 必须覆盖全部助手动作常量：产生续跑目标的动作逐个处理，
+// 不产生目标的动作显式拒绝，未登记取值落到 errActionUnmapped 供启动期校验捕获。
 func mapActionTargets(request contract.ActionRequest, pending []contract.PendingCall) (map[string]contract.ToolResumeResult, error) {
 	targets := make(map[string]contract.ToolResumeResult)
 	switch request.Action {
-	case contract.ActionApprovalDecide:
+	case models.AgentActionApprovalDecide:
 		for _, decision := range request.Decisions {
 			call, found := findPendingCallForDecision(pending, decision)
 			interruptID := decision.InterruptID
@@ -95,7 +101,7 @@ func mapActionTargets(request contract.ActionRequest, pending []contract.Pending
 				Error:    decision.Error,
 			}
 		}
-	case contract.ActionQuestionnaireSubmit:
+	case models.AgentActionQuestionnaireSubmit:
 		for _, call := range pending {
 			if call.ToolName != contract.AskUserToolName || call.InterruptID == "" {
 				continue
@@ -118,13 +124,31 @@ func mapActionTargets(request contract.ActionRequest, pending []contract.Pending
 				Result:   string(result),
 			}
 		}
-	default:
+	case models.AgentActionChatSend,
+		models.AgentActionMessageCopy,
+		models.AgentActionMessageRollback,
+		models.AgentActionMessageBranch,
+		models.AgentActionMessageCompact:
+		// 这些动作不产生续跑目标：chat.send 统一走 /chat，message.* 属于前端本地行为。
 		return nil, contract.ErrInvalidAction
+	default:
+		return nil, errActionUnmapped
 	}
 	if len(targets) == 0 {
 		return nil, ErrNoResumeTargets
 	}
 	return targets, nil
+}
+
+// validateActionRegistry 校验动作常量集合与续跑目标映射覆盖一致：每个已登记的助手动作都必须被
+// mapActionTargets 显式处理（映射或显式拒绝），否则返回错误。管理器构造期与守卫测试共用。
+func validateActionRegistry() error {
+	for _, action := range models.AllAgentActions() {
+		if _, err := mapActionTargets(contract.ActionRequest{Action: action}, nil); errors.Is(err, errActionUnmapped) {
+			return errors.Newf("turns: action %q is not handled by mapActionTargets", action)
+		}
+	}
+	return nil
 }
 
 func findPendingCallForDecision(pending []contract.PendingCall, decision contract.ApprovalDecision) (contract.PendingCall, bool) {
@@ -199,7 +223,7 @@ func updatedInteractionPayload(row *modelsai.AgentInteraction, request contract.
 	}
 	raw := row.Payload.Value()
 	switch {
-	case request.Action == contract.ActionApprovalDecide && row.Kind == models.InteractionKindApproval:
+	case request.Action == models.AgentActionApprovalDecide && row.Kind == models.InteractionKindApproval:
 		var payload contract.ApprovalPayload
 		if err := json.Unmarshal(raw, &payload); err != nil {
 			return "", nil, false
@@ -214,7 +238,7 @@ func updatedInteractionPayload(row *modelsai.AgentInteraction, request contract.
 			return "", nil, false
 		}
 		return status, data, true
-	case request.Action == contract.ActionQuestionnaireSubmit && row.Kind == models.InteractionKindQuestionnaire:
+	case request.Action == models.AgentActionQuestionnaireSubmit && row.Kind == models.InteractionKindQuestionnaire:
 		var payload contract.QuestionnairePayload
 		if err := json.Unmarshal(raw, &payload); err != nil {
 			return "", nil, false

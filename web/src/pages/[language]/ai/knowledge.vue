@@ -719,7 +719,7 @@ import type { BatchActions, ItemActions } from "@/components/@types/table";
 import type { ActionButton } from "@/components/base/ActionButtonGroup.vue";
 import { useAppStore } from "@/stores/app";
 import { knowledgeDocumentHref } from "@/utils/ai";
-import { EnumClass, enumLabelOf, ensureEnum } from "@/utils/enums";
+import { EnumClass, enumLabelOf, enumOptionsOf, ensureEnum } from "@/utils/enums";
 import { vuetifyCfg } from "@/utils/form";
 import i18n from "@/utils/i18n";
 import { formatTokenCount } from "@/utils/token";
@@ -1346,15 +1346,11 @@ const resultPanel = ref<string>("");
 // 当前流式请求的中止函数（为空表示当前没有进行中的流）
 const dryRunAbort = ref<(() => void) | null>(null);
 
-// 融合策略选项（rrf / weighted）
-const fusionOptions = [
-  { title: "RRF", value: "rrf" },
-  { title: "Weighted", value: "weighted" },
-];
+// 融合策略选项：经统一枚举注册表（fusionStrategy 类）取取值与双语文案，页面不硬编码取值
+const fusionOptions = computed(() => enumOptionsOf(EnumClass.fusionStrategy));
 
-// fusionTitleOf 将融合策略值映射为下拉选项的展示名（如 rrf → RRF），未命中时原样返回
-const fusionTitleOf = (value: string): string =>
-  fusionOptions.find((option) => option.value === value)?.title ?? value;
+// fusionTitleOf 将融合策略值映射为下拉选项的展示名，未命中时原样返回
+const fusionTitleOf = (value: string): string => enumLabelOf(EnumClass.fusionStrategy, value);
 
 // 四项量化指标（0-1 原始值，展示时经 percentOf 转为百分比）
 const dryRunMetrics = computed(() => {
@@ -1567,6 +1563,8 @@ const openDryRunDialog = async (): Promise<void> => {
   // 阶段名与建议归类经统一枚举注册表渲染 label，按当前语言预取（缓存到达后模板自动刷新）
   void ensureEnum(EnumClass.evalStage);
   void ensureEnum(EnumClass.diagnosisCategory);
+  // 融合策略下拉的取值与文案同样来自枚举注册表，缺省值预填前先取回
+  void ensureEnum(EnumClass.fusionStrategy);
   if (!dryRunDefaults.value) {
     await loadDryRunDefaults();
   }

@@ -107,6 +107,12 @@ type Deps struct {
 	Tools []tool.BaseTool
 	// ToolInfos 是与 Tools 对应的 schema。
 	ToolInfos []*schema.ToolInfo
+	// ToolRefs 按工具名索引的来源引用（来源 / 所属 MCP 服务器 / 版本），供审核日志记录工具出处；
+	// 未提供时审核日志的来源字段留空。
+	ToolRefs map[string]tools.Ref
+	// ToolBlacklist 工具级租户黑名单（工具名 → 被拉黑租户集合），每次模型调用前按本次运行所属
+	// 租户过滤工具 schema，并在执行处拦截被拉黑工具的调用；nil 表示无黑名单（全部租户可用）。
+	ToolBlacklist tools.TenantBlacklist
 	// ClientTools 是已启用的 client 工具名集合（ask_user / api_invoke）；nil 表示未提供门控，
 	// 按全部启用处理（供嵌入式与测试装配使用）。生产装配由已启用工具的 schema 派生。
 	ClientTools map[string]bool

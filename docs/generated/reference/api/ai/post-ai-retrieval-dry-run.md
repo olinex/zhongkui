@@ -20,7 +20,7 @@
   "docIDs": [0],
   "topK": 0,
   "candidates": 0,
-  "fusion": "string",
+  "fusion": "rrf",
   "weights": {
     "vector": 0,
     "keyword": 0
@@ -36,7 +36,7 @@
 | docIDs | []uint | - | - | - | - |
 | topK | int | - | - | - | - |
 | candidates | int | - | - | - | - |
-| fusion | string | - | - | - | - |
+| fusion | retrieval.FusionStrategy | - | enum=fusionStrategy | - | rrf |
 | weights | ai.RetrievalWeightsIn | - | - | - | - |
 
 ### weights（ai.RetrievalWeightsIn）

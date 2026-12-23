@@ -24,7 +24,7 @@ const (
 )
 
 // modelSubPackages 模型层子包目录：模型键常量的分组顺序即该清单顺序。
-var modelSubPackages = []string{"core", "api", "tag", "network", "ai"}
+var modelSubPackages = []string{"core", "api", "tag", "network", "metrics", "ai"}
 
 // TestModelKeyConstantsMatchDatabaseModels 守卫全局模型键与数据库结构体的一致性：
 // 子包内每个声明 TableName() 的结构体都必须有且仅有一个对应的 ModelKey 常量

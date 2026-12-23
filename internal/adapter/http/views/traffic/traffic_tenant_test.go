@@ -24,6 +24,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/adapter/http/middlewares"
 	"zhongkuisec.com/zhongkui/internal/adapter/http/response"
 	"zhongkuisec.com/zhongkui/internal/adapter/http/views"
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/models/network"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
@@ -68,7 +69,7 @@ func withTrafficTenantCache(tenants ...string) func() {
 
 // setupTrafficTenantTestRouter 创建流量路由测试引擎：
 // 注入 i18n、raw 库与真实 TenantResolveMiddleware，验证租户按请求头 → query → Cookie 解析。
-func setupTrafficTenantTestRouter(rawDB *database.DB) *gin.Engine {
+func setupTrafficTenantTestRouter(rawDB, coreDB *database.DB) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(func(c *gin.Context) {
@@ -83,8 +84,9 @@ func setupTrafficTenantTestRouter(rawDB *database.DB) *gin.Engine {
 	}))
 	// 租户提取只负责解析；租户校验（存在性 / 暂停）由 TenantMiddleware 承担
 	r.Use(middlewares.TenantMiddleware())
-	// raw 库经注册期依赖注入（请求作用域绑定由 deps.Raw.Database(c) 保证），与生产装配一致
-	deps := views.Deps{Raw: views.NewDBDeps(rawDB)}
+	// raw 库与核心库经注册期依赖注入（请求作用域绑定由 deps.Raw.Database(c) / deps.Core.Database(c) 保证），
+	// 与生产装配一致；详情接口需读核心库解析标签规则归属。
+	deps := views.Deps{Raw: views.NewDBDeps(rawDB), Core: views.NewDBDeps(coreDB)}
 
 	r.POST("/traffic/ipv4-tcp/list", views.Bind(deps, Ipv4TcpListGet))
 	r.POST("/traffic/ipv4-tcp/detail", views.Bind(deps, Ipv4TcpDetailGet))
@@ -173,7 +175,11 @@ func insertHttpTransportRow(rawDB *database.DB, id serializer.HexUUID, tenant st
 		HttpBase: network.HttpBase{
 			ClientIP:    *clientIP,
 			ServerIP:    *serverIP,
-			HttpVersion: "HTTP/1.1",
+			HttpVersion: models.HTTPVersion11,
+		},
+		HttpResponseLine: network.HttpResponseLine{
+			RspStatusCode:  200,
+			RspHttpVersion: models.HTTPVersion11,
 		},
 		HttpURI: network.HttpURI{
 			Host:    "api.example.com",
@@ -212,10 +218,11 @@ func insertNetworkStackRow(rawDB *database.DB, id serializer.HexUUID, tenant str
 func TestIpv4TcpTenantIsolation(t *testing.T) {
 	Convey("测试 IPv4 TCP 租户隔离", t, func() {
 		rawDB := testdb.Raw(t)
+		coreDB := testdb.Core(t)
 		restore := withTrafficTenantCache("tenant-a", "tenant-b", middlewares.DefaultTenant)
 		defer restore()
 
-		r := setupTrafficTenantTestRouter(rawDB)
+		r := setupTrafficTenantTestRouter(rawDB, coreDB)
 		now := time.Now().UTC()
 		from, to := now.Add(-time.Hour), now.Add(time.Hour)
 
@@ -306,10 +313,11 @@ func TestIpv4TcpTenantIsolation(t *testing.T) {
 func TestHttpTransportTenantIsolation(t *testing.T) {
 	Convey("测试 HTTP 传输租户隔离", t, func() {
 		rawDB := testdb.Raw(t)
+		coreDB := testdb.Core(t)
 		restore := withTrafficTenantCache("tenant-a", "tenant-b", middlewares.DefaultTenant)
 		defer restore()
 
-		r := setupTrafficTenantTestRouter(rawDB)
+		r := setupTrafficTenantTestRouter(rawDB, coreDB)
 		now := time.Now().UTC()
 		from, to := now.Add(-time.Hour), now.Add(time.Hour)
 

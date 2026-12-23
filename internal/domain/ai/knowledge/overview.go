@@ -46,8 +46,8 @@ type ChunkOverviewSummary struct {
 	ChunkOverlap int
 	// ChunkMinSize 生效参数 chunking.minSizeTokens（单块 token 预算下限；params 为 nil 时为 0）
 	ChunkMinSize int
-	// ChunkMode 生效切片模式，取值为 config.ChunkModeStructural / config.ChunkModeRecursive /
-	// config.ChunkModeSemantic（params 为 nil 时为空串）
+	// ChunkMode 生效切片模式，取值为 llm.ChunkModeStructural / llm.ChunkModeRecursive /
+	// llm.ChunkModeSemantic（params 为 nil 时为空串）
 	ChunkMode string
 	// Indexed 是否已建立索引（存在分块且内容摘要非空）
 	Indexed bool

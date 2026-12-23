@@ -16,6 +16,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
+	metricsmodel "zhongkuisec.com/zhongkui/internal/models/metrics"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
@@ -37,40 +38,6 @@ const (
 	// exporterErrorsMetric 是写入失败次数计数器名。
 	exporterErrorsMetric = exporterMetricPrefix + "errors"
 )
-
-// otelMetricPoint 是指标明细表 otel_metric_points 的一行。
-type otelMetricPoint struct {
-	// Tenant 指标所属租户，平台级指标为空串。
-	Tenant string `gorm:"column:tenant"`
-	// ServiceName 进程角色，如 web / worker / grpc / capture。
-	ServiceName string `gorm:"column:service_name"`
-	// Scope 产生指标的 instrumentation scope 名称。
-	Scope string `gorm:"column:scope"`
-	// MetricName 指标名。
-	MetricName string `gorm:"column:metric_name"`
-	// MetricType 指标类型，取值为 counter / gauge / histogram。
-	MetricType string `gorm:"column:metric_type"`
-	// Unit 指标单位。
-	Unit string `gorm:"column:unit"`
-	// Attributes 属性集合的 JSON 对象字符串。
-	Attributes string `gorm:"column:attributes"`
-	// Timestamp 数据点的记录时间。
-	Timestamp time.Time `gorm:"column:timestamp"`
-	// Value counter / gauge 的值，histogram 取样本总和。
-	Value float64 `gorm:"column:value"`
-	// ValueCount histogram 的样本计数，非 histogram 为 0。
-	ValueCount uint64 `gorm:"column:value_count"`
-	// ValueSum histogram 的样本总和，非 histogram 为 0。
-	ValueSum float64 `gorm:"column:value_sum"`
-	// BucketCounts histogram 各桶的计数，非 histogram 为空切片。
-	// 必须显式声明 ClickHouse 数组列类型：gorm 无法从 Go 切片推断列类型，会退化为
-	// 「关联关系」解析并报 unsupported data type，导致整表写入中断。
-	BucketCounts []uint64 `gorm:"column:bucket_counts;type:Array(UInt64)"`
-	// ExplicitBounds histogram 各桶的上界，非 histogram 为空切片。
-	ExplicitBounds []float64 `gorm:"column:explicit_bounds;type:Array(Float64)"`
-	// CreatedAt 记录写入时间。
-	CreatedAt time.Time `gorm:"column:created_at"`
-}
 
 // exporterInstruments 是导出器自身指标的三件仪器；任一仪器创建失败只令对应字段为 nil，
 // 不影响导出本身。
@@ -194,12 +161,12 @@ func (e *ClickHouseMetricExporter) Errors() uint64 {
 // rowsOf 把 SDK 聚合结果转换为指标明细行，并返回其中因命中自指标前缀被跳过的数据点数；
 // now 同时用作 created_at 与零值时间戳的兜底。该函数不触碰数据库，便于单测覆盖字段映射、
 // 自指标跳过与租户提取。
-func rowsOf(rm *metricdata.ResourceMetrics, now time.Time) ([]otelMetricPoint, int) {
+func rowsOf(rm *metricdata.ResourceMetrics, now time.Time) ([]metricsmodel.MetricPoint, int) {
 	if rm == nil {
 		return nil, 0
 	}
 	serviceName := resourceServiceName(rm)
-	var rows []otelMetricPoint
+	var rows []metricsmodel.MetricPoint
 	dropped := 0
 	for _, scopeMetrics := range rm.ScopeMetrics {
 		for _, metrics := range scopeMetrics.Metrics {
@@ -286,11 +253,11 @@ func aggregationPoints(data metricdata.Aggregation) int {
 }
 
 // newMetricPoint 构造一行指标明细的公共字段，数值列由调用方按指标类型补齐。
-func newMetricPoint(now time.Time, serviceName, scope string, metrics metricdata.Metrics, metricType string, attrs attribute.Set, ts time.Time) otelMetricPoint {
+func newMetricPoint(now time.Time, serviceName, scope string, metrics metricdata.Metrics, metricType string, attrs attribute.Set, ts time.Time) metricsmodel.MetricPoint {
 	if ts.IsZero() {
 		ts = now
 	}
-	return otelMetricPoint{
+	return metricsmodel.MetricPoint{
 		Tenant:         tenantOf(attrs),
 		ServiceName:    serviceName,
 		Scope:          scope,

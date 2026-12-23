@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
@@ -17,12 +18,14 @@ func testParams(overrides map[string]string) *config.Params {
 		"agent.systemPrompt":                "base system prompt",
 		"agent.generalSystemPrompt":         "general system prompt",
 		"agent.auditLevelSystemPrompt":      "audit system prompt",
+		"agent.auditFallback":               string(contract.AuditFallbackFollowValve),
+		"agent.mcpCatalogTTLSeconds":        "60",
+		"agent.skillReserveTokens":          "8192",
 		"agent.promptOptimizeSystemPrompt":  "prompt optimize system prompt",
 		"agent.nextStepsSystemPrompt":       "next steps system prompt",
 		"agent.nextStepsEnabled":            "true",
 		"agent.retrievedDocSnippetLimit":    "500",
 		"agent.maxToolRounds":               "3",
-		"agent.maxToolResultBytes":          "4096",
 		"agent.defaultSlot":                 "standard",
 		"agent.runDetachGraceSeconds":       "0",
 		"agent.llmTimeoutRetryEnabled":      "true",
@@ -30,18 +33,26 @@ func testParams(overrides map[string]string) *config.Params {
 		"agent.llmTimeoutRetryMultiplier":   "2",
 		"retrieval.topK":                    "5",
 		"retrieval.candidates":              "10",
-		"retrieval.expandDocLimit":          "2048",
+		"retrieval.expandDocLimitBytes":     "2048",
+		"retrieval.paths":                   "hybrid",
 		"retrieval.fusion":                  "rrf",
 		"retrieval.weightVector":            "0.6",
 		"retrieval.weightKeyword":           "0.4",
 		"retrieval.rerankSystemPrompt":      "rerank system prompt",
 		"retrieval.rerankSnippetLimit":      "500",
 		"retrieval.rerankTemperature":       "0.2",
+		"retrieval.minRelevanceScore":       "0",
+		"retrieval.keywordWindow":           "4",
+		"retrieval.keywordRelaxed":          "true",
 		"session.topicSystemPrompt":         "topic system prompt",
-		"session.maxContextMessages":        "10",
 		"session.maxContextBytes":           "8192",
-		"session.compactThresholdRatio":     "0.8",
 		"session.maxUserTurns":              "20",
+		"session.maxSessions":               "50",
+		"context.budgetRatio":               "0.8",
+		"context.outputReserveTokens":       "2048",
+		"context.toolResultReserveTokens":   "6144",
+		"context.toolResultTrimBytes":       "4096",
+		"context.retainToolRounds":          "2",
 		"memory.enabled":                    "false",
 		"memory.topK":                       "3",
 		"memory.candidates":                 "10",
@@ -49,7 +60,6 @@ func testParams(overrides map[string]string) *config.Params {
 		"memory.maxItemBytes":               "1024",
 		"memory.dedupeThreshold":            "0.9",
 		"memory.summarySystemPrompt":        "summary system prompt",
-		"memory.summaryMinEvictedMessages":  "2",
 		"memory.evictedMessageByteLimit":    "2000",
 		"memory.extractSystemPrompt":        "extract system prompt",
 		"memory.extractMaxItems":            "3",
@@ -68,6 +78,7 @@ func testParams(overrides map[string]string) *config.Params {
 		"eval.snippetLimit":                 "500",
 		"sanitize.maxItems":                 "0",
 		"sanitize.maxBytes":                 "0",
+		"skill.maxContentRunes":             "20000",
 	}
 	for key, value := range overrides {
 		values[key] = value

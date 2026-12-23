@@ -622,9 +622,9 @@ COMMENT ON COLUMN tag_event_conditions.id IS 'the primary key of the tag event c
 COMMENT ON COLUMN tag_event_conditions.created_at IS 'the creation time of the tag event condition';
 COMMENT ON COLUMN tag_event_conditions.updated_at IS 'the last update time of the tag event condition';
 COMMENT ON COLUMN tag_event_conditions.tag_event_rule_id IS 'the tag event rule this condition belongs to';
-COMMENT ON COLUMN tag_event_conditions.model IS 'the target model type key filter of the condition, empty means no filter, e.g. zhongkuisec.com/zhongkui/internal/models/network.HttpTransport';
-COMMENT ON COLUMN tag_event_conditions.dimension IS 'the tag dimension type filter of the condition, empty means no filter, e.g. fpTcpClientSig';
-COMMENT ON COLUMN tag_event_conditions.item IS 'the concrete value filter of the tag dimension, empty means no filter, e.g. a fingerprint signature';
+COMMENT ON COLUMN tag_event_conditions.model IS 'the target model type key of the condition, required, e.g. zhongkuisec.com/zhongkui/internal/models/network.HttpTransport';
+COMMENT ON COLUMN tag_event_conditions.dimension IS 'the tag dimension type of the condition, required: tag_summings expands one request across dimensions, so an unrestricted dimension would count the same request multiple times, e.g. fpTcpClientSig';
+COMMENT ON COLUMN tag_event_conditions.item IS 'the concrete value filter within the dimension, empty means every value of that dimension, e.g. a fingerprint signature';
 COMMENT ON COLUMN tag_event_conditions.name IS 'the unique name of the tag event condition';
 COMMENT ON COLUMN tag_event_conditions."window" IS 'the time window of the condition';
 COMMENT ON COLUMN tag_event_conditions.threshold IS 'the threshold of the condition';
@@ -719,9 +719,9 @@ COMMENT ON COLUMN tag_event_record_hits.updated_at IS 'the last update time of t
 COMMENT ON COLUMN tag_event_record_hits.tag_event_record_id IS 'the tag event record this hit belongs to';
 COMMENT ON COLUMN tag_event_record_hits.condition_id IS 'the id of the tag event condition that produced the hit';
 COMMENT ON COLUMN tag_event_record_hits.condition_name IS 'the name of the tag event condition at the trigger time';
-COMMENT ON COLUMN tag_event_record_hits.model IS 'the target model type key filter of the condition, empty means no filter';
-COMMENT ON COLUMN tag_event_record_hits.dimension IS 'the tag dimension type filter of the condition, empty means no filter';
-COMMENT ON COLUMN tag_event_record_hits.item IS 'the concrete value filter of the tag dimension, empty means no filter';
+COMMENT ON COLUMN tag_event_record_hits.model IS 'the target model type key of the hit condition, always filled from the condition';
+COMMENT ON COLUMN tag_event_record_hits.dimension IS 'the tag dimension type of the hit condition, always filled from the condition';
+COMMENT ON COLUMN tag_event_record_hits.item IS 'the concrete value of the triggered hit group; empty when the condition does not narrow the dimension value';
 COMMENT ON COLUMN tag_event_record_hits.count IS 'the hit count of the condition within the window';
 COMMENT ON COLUMN tag_event_record_hits.threshold IS 'the threshold of the condition';
 COMMENT ON COLUMN tag_event_record_hits."window" IS 'the time window of the condition in nanoseconds';
@@ -1075,6 +1075,8 @@ CREATE TABLE IF NOT EXISTS agent_session_compactions (
     summary BYTEA,
     reason VARCHAR(16) NOT NULL DEFAULT '',
     tokens_before INT NOT NULL DEFAULT 0,
+    tokens_before_estimated BOOLEAN NOT NULL DEFAULT FALSE,
+    budget_tokens INT NOT NULL DEFAULT 0,
     folded_count INT NOT NULL DEFAULT 0,
     tokens_after INT NOT NULL DEFAULT 0
 );
@@ -1091,7 +1093,9 @@ COMMENT ON COLUMN agent_session_compactions.user_union_id IS 'the owning user un
 COMMENT ON COLUMN agent_session_compactions.upto_seq IS 'the context start bound (summary_upto_seq snapshot) after this advance, monotonically increasing within a session';
 COMMENT ON COLUMN agent_session_compactions.summary IS 'the full rolling summary after this advance, stored encrypted with the crypto serializer, used to restore an earlier start bound on rollback';
 COMMENT ON COLUMN agent_session_compactions.reason IS 'the reason that advanced the summary: rolling, auto or manual';
-COMMENT ON COLUMN agent_session_compactions.tokens_before IS 'the context token usage right before this advance, always filled with the real value for all reasons (rolling/auto/manual); whether it is rendered is decided by the read path, independently of its value';
+COMMENT ON COLUMN agent_session_compactions.tokens_before IS 'the context token usage right before this advance: the last real measurement when available, otherwise the estimated usage of the window messages; whether it is rendered is decided by the read path, independently of its value';
+COMMENT ON COLUMN agent_session_compactions.tokens_before_estimated IS 'whether tokens_before is an estimate (window message estimation used when the session never received a usage frame), so the read path can label it as estimated instead of measured';
+COMMENT ON COLUMN agent_session_compactions.budget_tokens IS 'the context budget in effect when this advance happened (capacity x budget ratio minus overhead and reserves), so the panel can compare tokens_before against the budget that triggered it; 0 means the advance was not budget-planned (manual compaction)';
 COMMENT ON COLUMN agent_session_compactions.folded_count IS 'the number of messages folded into the rolling summary by this advance, always the real count for all reasons (rolling/auto/manual)';
 COMMENT ON COLUMN agent_session_compactions.tokens_after IS 'the estimated context token usage right after this advance (before minus the folded content plus the new summary); filled for auto/manual compactions, 0 means no estimate (rolling advances and failed estimations)';
 
@@ -1158,7 +1162,9 @@ CREATE TABLE IF NOT EXISTS agent_runs (
     citations BYTEA,
     slot VARCHAR(255) NOT NULL CHECK (slot <> ''),
     anchor_message_id BIGINT NOT NULL DEFAULT 0,
-    checkpoint_id VARCHAR(64) NOT NULL DEFAULT ''
+    checkpoint_id VARCHAR(64) NOT NULL DEFAULT '',
+    block_watermark INT NOT NULL DEFAULT 0,
+    reopened_from_id BIGINT NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_agent_runs_claim
@@ -1177,6 +1183,8 @@ COMMENT ON COLUMN agent_runs.citations IS 'the retrieval citation list JSON at t
 COMMENT ON COLUMN agent_runs.slot IS 'the model slot of the run (flash/standard/advanced)';
 COMMENT ON COLUMN agent_runs.anchor_message_id IS 'the questionnaire anchor assistant message id of the run (agent_messages.id), which carries the questionnaire payload and the final answer of that turn, 0 when the suspension is not questionnaire-driven';
 COMMENT ON COLUMN agent_runs.checkpoint_id IS 'the eino checkpoint key of the suspended run, empty when checkpoints are disabled or for legacy runs';
+COMMENT ON COLUMN agent_runs.block_watermark IS 'the highest output block sequence number already assigned to this run, so blocks continue from it after a process restart instead of being renumbered';
+COMMENT ON COLUMN agent_runs.reopened_from_id IS 'the id of the already consumed agent run this row was reopened from, used for auditing only, 0 when the row is not a reopened run';
 
 CREATE TABLE IF NOT EXISTS agent_checkpoints (
     id BIGSERIAL PRIMARY KEY,
@@ -1335,6 +1343,25 @@ COMMENT ON COLUMN llm_tools.mcp_server_id IS 'the owning mcp server id, non-null
 COMMENT ON COLUMN llm_tools.remote_name IS 'the tool name on the mcp server side, empty for builtin tools';
 COMMENT ON COLUMN llm_tools.description IS 'the description cache for listing, empty for builtin tools whose text comes from i18n';
 COMMENT ON COLUMN llm_tools.enabled IS 'is the llm tool enabled, default false and a disabled tool is not assembled';
+
+CREATE TABLE IF NOT EXISTS llm_tool_tenant_blacklists (
+    id SERIAL PRIMARY KEY,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    tool_id INT NOT NULL REFERENCES llm_tools(id) ON DELETE CASCADE,
+    tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_llm_tool_tenant_blacklists_tool_tenant
+    ON llm_tool_tenant_blacklists (tool_id, tenant_name);
+CREATE INDEX IF NOT EXISTS idx_llm_tool_tenant_blacklists_tenant_name
+    ON llm_tool_tenant_blacklists (tenant_name);
+
+COMMENT ON COLUMN llm_tool_tenant_blacklists.id IS 'the primary key of the tool tenant blacklist entry';
+COMMENT ON COLUMN llm_tool_tenant_blacklists.created_at IS 'the creation time of the tool tenant blacklist entry';
+COMMENT ON COLUMN llm_tool_tenant_blacklists.updated_at IS 'the last update time of the tool tenant blacklist entry';
+COMMENT ON COLUMN llm_tool_tenant_blacklists.tool_id IS 'the restricted llm tool id, unique together with tenant_name';
+COMMENT ON COLUMN llm_tool_tenant_blacklists.tenant_name IS 'the blacklisted tenant name, unique together with tool_id';
 
 CREATE TABLE IF NOT EXISTS periodic_report_plans (
     id BIGSERIAL PRIMARY KEY,
@@ -1729,6 +1756,7 @@ DROP TABLE IF EXISTS agent_live_runs;
 DROP TABLE IF EXISTS periodic_report_plan_watches;
 DROP TABLE IF EXISTS periodic_report_runs;
 DROP TABLE IF EXISTS periodic_report_plans;
+DROP TABLE IF EXISTS llm_tool_tenant_blacklists;
 DROP TABLE IF EXISTS llm_tools;
 DROP TABLE IF EXISTS mcp_servers;
 DROP TABLE IF EXISTS agent_params;

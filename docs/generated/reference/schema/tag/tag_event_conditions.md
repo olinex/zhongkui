@@ -24,9 +24,9 @@ Expression 为标签标识符的布尔组合（AND / OR / NOT / 括号），其�
 | id | uint | 否 | - | 主键 |
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
-| model | VARCHAR(255) | 是 | - | Model 可打标模型键过滤条件，对应 TagSumming 的 model 维度，为空表示不限制（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）， 取值来自 models.TaggableModelKey 子集 |
-| dimension | VARCHAR(128) | 是 | - | Dimension 标签维度类型过滤条件，对应 TagSumming 的 dimension 维度，为空表示不限制（如 "fpTcpClientSig"、"fpTcpServerSig"） |
-| item | VARCHAR(255) | 是 | - | Item 标签维度具体值过滤条件，对应 TagSumming 的 item 维度，为空表示不限制（如具体的指纹签名串） |
+| model | VARCHAR(255) | 是 | - | Model 可打标模型键，对应 TagSumming 的 model 维度（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）， 取值来自 models.TaggableModelKey 子集；必填，用于把条件限定在单一模型的标签聚合上 |
+| dimension | VARCHAR(128) | 是 | - | Dimension 标签维度类型，对应 TagSumming 的 dimension 维度（如 "fpTcpClientSig"、"fpTcpServerSig"）； 必填：tag_summings 按维度展开同一流量，缺维度条件的计数会重复计入同一请求 |
+| item | VARCHAR(255) | 是 | - | Item 标签维度具体值过滤条件，对应 TagSumming 的 item 维度，为空表示该维度全部取值（如具体的指纹签名串） |
 | tag_event_rule_id | INT | 是 | - | TagEventRuleID 所属标签事件规则 ID |
 | tag_event_rule | TagEventRule | 是 | - | TagEventRule 所属标签事件规则关联模型，随规则级联更新/删除 |
 | name | VARCHAR(255) | 是 | - | Name 条件名称 |

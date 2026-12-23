@@ -5,7 +5,10 @@ import (
 	"strings"
 	"testing"
 
+	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
 	"zhongkuisec.com/zhongkui/internal/models"
+	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 )
 
 // validValues 返回一组可通过全部校验的参数值（与出厂值同量级），供解码与校验用例复用。
@@ -14,31 +17,41 @@ func validValues() map[string]string {
 		"agent.systemPrompt":                "system prompt",
 		"agent.generalSystemPrompt":         "general system prompt",
 		"agent.auditLevelSystemPrompt":      "audit level system prompt",
+		"agent.auditFallback":               string(contract.AuditFallbackFollowValve),
+		"agent.mcpCatalogTTLSeconds":        "60",
+		"agent.skillReserveTokens":          "8192",
 		"agent.promptOptimizeSystemPrompt":  "prompt optimize system prompt",
 		"agent.nextStepsSystemPrompt":       "next steps system prompt",
 		"agent.nextStepsEnabled":            "true",
 		"agent.retrievedDocSnippetLimit":    "500",
 		"agent.defaultSlot":                 "standard",
 		"agent.maxToolRounds":               "10",
-		"agent.maxToolResultBytes":          "32768",
 		"agent.runDetachGraceSeconds":       "90",
 		"agent.llmTimeoutRetryEnabled":      "true",
 		"agent.llmTimeoutRetryMaxRetries":   "3",
 		"agent.llmTimeoutRetryMultiplier":   "2",
 		"retrieval.topK":                    "5",
 		"retrieval.candidates":              "30",
-		"retrieval.expandDocLimit":          "26000",
+		"retrieval.expandDocLimitBytes":     "26000",
+		"retrieval.paths":                   "hybrid",
 		"retrieval.fusion":                  "rrf",
 		"retrieval.weightVector":            "0.6",
 		"retrieval.weightKeyword":           "0.4",
 		"retrieval.rerankSystemPrompt":      "rerank system prompt",
 		"retrieval.rerankSnippetLimit":      "500",
 		"retrieval.rerankTemperature":       "0.2",
-		"session.maxContextMessages":        "20",
+		"retrieval.minRelevanceScore":       "0",
+		"retrieval.keywordWindow":           "4",
+		"retrieval.keywordRelaxed":          "true",
 		"session.maxContextBytes":           "32768",
-		"session.compactThresholdRatio":     "0.8",
 		"session.topicSystemPrompt":         "session topic system prompt",
 		"session.maxUserTurns":              "20",
+		"session.maxSessions":               "50",
+		"context.budgetRatio":               "0.8",
+		"context.outputReserveTokens":       "2048",
+		"context.toolResultReserveTokens":   "20480",
+		"context.toolResultTrimBytes":       "32768",
+		"context.retainToolRounds":          "2",
 		"memory.enabled":                    "false",
 		"memory.topK":                       "5",
 		"memory.candidates":                 "20",
@@ -46,7 +59,6 @@ func validValues() map[string]string {
 		"memory.maxItemBytes":               "1024",
 		"memory.dedupeThreshold":            "0.92",
 		"memory.summarySystemPrompt":        "memory summary system prompt",
-		"memory.summaryMinEvictedMessages":  "6",
 		"memory.evictedMessageByteLimit":    "2000",
 		"memory.extractSystemPrompt":        "memory extract system prompt",
 		"memory.extractMaxItems":            "5",
@@ -65,6 +77,7 @@ func validValues() map[string]string {
 		"eval.snippetLimit":                 "500",
 		"sanitize.maxItems":                 "0",
 		"sanitize.maxBytes":                 "32768",
+		"skill.maxContentRunes":             "20000",
 	}
 }
 
@@ -89,7 +102,7 @@ func TestSpecs_DerivedFromSettings(t *testing.T) {
 			groups = append(groups, spec.Group)
 		}
 	}
-	want := []string{"agent", "retrieval", "session", "memory", "chunking", "eval", "sanitize"}
+	want := []string{"agent", "retrieval", "session", "context", "memory", "chunking", "eval", "sanitize", "skill"}
 	if strings.Join(groups, ",") != strings.Join(want, ",") {
 		t.Errorf("group order = %v, want %v", groups, want)
 	}
@@ -121,8 +134,12 @@ func TestSpecs_ValueSpaces(t *testing.T) {
 		options  []string
 	}{
 		{"agent.defaultSlot", "llmSlot", models.ChatSlotValues()},
-		{"retrieval.fusion", "fusionStrategy", []string{FusionRRF, FusionWeighted}},
-		{"chunking.mode", "chunkMode", []string{ChunkModeStructural, ChunkModeRecursive, ChunkModeSemantic}},
+		{"retrieval.paths", "retrievalPath", []string{
+			string(RetrievalPathHybrid), string(RetrievalPathVector), string(RetrievalPathKeyword),
+		}},
+		{"retrieval.fusion", "fusionStrategy", retrieval.FusionStrategyValues()},
+		{"chunking.mode", "chunkMode", llm.ChunkModeValues()},
+		{"agent.auditFallback", "auditFallback", contract.AuditFallbackValues()},
 	}
 	for _, c := range cases {
 		spec, ok := Lookup(c.key)
@@ -169,10 +186,10 @@ func TestDecodeSettings_Values(t *testing.T) {
 	if !settings.Agent.LlmTimeoutRetryEnabled {
 		t.Error("Agent.LlmTimeoutRetryEnabled = false, want true")
 	}
-	if settings.Agent.DefaultSlot != ChatSlot("standard") {
+	if settings.Agent.DefaultSlot != models.Slot("standard") {
 		t.Errorf("Agent.DefaultSlot = %q, want standard", settings.Agent.DefaultSlot)
 	}
-	if settings.Chunking.Mode != ChunkModeStructural {
+	if settings.Chunking.Mode != llm.ChunkModeStructural {
 		t.Errorf("Chunking.Mode = %q, want structural", settings.Chunking.Mode)
 	}
 	if string(settings.Memory.SummarySystemPrompt) != "memory summary system prompt" {
@@ -262,14 +279,14 @@ func TestDecodeSettings_Errors(t *testing.T) {
 			want: "retrieval.weightVector and retrieval.weightKeyword must not both be zero",
 		},
 		{
-			name:   "tool result budget must be positive",
-			mutate: func(values map[string]string) { values["agent.maxToolResultBytes"] = "0" },
-			want:   `parameter "agent.maxToolResultBytes" violates "gt=0"`,
+			name:   "tool result trim budget must be positive",
+			mutate: func(values map[string]string) { values["context.toolResultTrimBytes"] = "0" },
+			want:   `parameter "context.toolResultTrimBytes" violates "gt=0"`,
 		},
 		{
-			name:   "tool result budget below the expansion budget",
-			mutate: func(values map[string]string) { values["agent.maxToolResultBytes"] = "1024" },
-			want:   `parameter "agent.maxToolResultBytes" violates "gtefield=ExpandDocLimit"`,
+			name:   "tool result trim budget below the expansion budget",
+			mutate: func(values map[string]string) { values["context.toolResultTrimBytes"] = "1024" },
+			want:   `parameter "context.toolResultTrimBytes" violates "gtefield=ExpandDocLimitBytes"`,
 		},
 	}
 	for _, c := range cases {

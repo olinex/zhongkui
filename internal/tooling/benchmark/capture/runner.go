@@ -213,7 +213,8 @@ func (c Case) validate() error {
 	return nil
 }
 
-// Name 返回用例名称：raw-<wire>[-slow]-<档位>，与历史基准结果表保持一致。
+// Name 返回用例名称：raw-<wire>[-slow]-<档位>。名称同时是黄金基线的用例键，不同运行之间按
+// 名称对齐比较。
 func (c Case) Name() string {
 	parts := make([]string, 0, 3)
 	if c.Mode == CaptureRaw {

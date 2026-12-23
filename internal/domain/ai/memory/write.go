@@ -36,9 +36,9 @@ type memoryWriteDraft struct {
 }
 
 // newMemoryWriteDraft 归一化并校验写入入参，产出事务外即可确定的字段与派生值：租户名去首尾空白，
-// 正文经 NormalizeMemoryContent 折叠空白，标题去首尾空白，Agent 类型与记忆类别按枚举解析，正文
+// 正文经 NormalizeMemoryContent 折叠空白，标题去首尾空白，记忆类别按枚举解析（模型输出边界），正文
 // 摘要为带密钥 HMAC-SHA256（明文不落库，摘要确定可比）。租户为空、会话为 0、属主为空、正文为空
-// 或枚举非法时返回英文错误。
+// 或记忆类别非法时返回英文错误。
 func newMemoryWriteDraft(in tools.MemoryWriteInput) (*memoryWriteDraft, error) {
 	tenantName := strings.TrimSpace(in.TenantName)
 	if tenantName == "" {
@@ -55,10 +55,6 @@ func newMemoryWriteDraft(in tools.MemoryWriteInput) (*memoryWriteDraft, error) {
 	if content == "" {
 		return nil, errors.New("memory: empty content")
 	}
-	agentKind, err := models.ParseAgentKind(in.AgentKind)
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
 	kind, err := models.ParseMemoryKind(in.Kind)
 	if err != nil {
 		return nil, errors.WithStack(err)
@@ -72,7 +68,7 @@ func newMemoryWriteDraft(in tools.MemoryWriteInput) (*memoryWriteDraft, error) {
 	return &memoryWriteDraft{
 		tenantName:  tenantName,
 		userUnionID: in.UserUnionID,
-		agentKind:   agentKind,
+		agentKind:   in.AgentKind,
 		sessionID:   in.SessionID,
 		hash:        hash,
 		// 检索文本 = 标题 + 正文（与知识库同约定：to_tsvector('simple', 该文本)）
@@ -82,7 +78,7 @@ func newMemoryWriteDraft(in tools.MemoryWriteInput) (*memoryWriteDraft, error) {
 		values: &ai.AgentMemory{
 			TenantName:  tenantName,
 			UserUnionID: in.UserUnionID,
-			AgentKind:   agentKind,
+			AgentKind:   in.AgentKind,
 			SessionID:   in.SessionID,
 			Kind:        kind,
 			Title:       title,

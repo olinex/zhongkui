@@ -4,7 +4,6 @@ package knowledge
 
 import (
 	"strconv"
-	"unicode/utf8"
 
 	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
 )
@@ -32,11 +31,11 @@ func resultDocumentIDs(results []*retrieval.RetrievalResult) []uint {
 
 // mergeExpandedResults 以整篇文档文本合并检索结果（纯函数，便于单测）：按原顺序遍历，同文档
 // 仅保留首条命中，其内容替换为整篇全文并标记 Complete，同文档其余命中删除；整篇展开的总量受
-// limit 约束——单篇超限、或展开后累计超过 limit 的文档一律降级保持原分块结果（绝不截断整篇），
-// 使一次检索注入模型的整篇内容有确定上界（limit 是「一次检索的展开预算」而非「单篇上限」）；
-// fullTexts 未覆盖的文档原样保留。
-func mergeExpandedResults(results []*retrieval.RetrievalResult, fullTexts map[uint]string, limit int) []*retrieval.RetrievalResult {
-	if len(results) == 0 || len(fullTexts) == 0 || limit <= 0 {
+// limitBytes 约束——单篇超限、或展开后累计超过 limitBytes 的文档一律降级保持原分块结果
+// （绝不截断整篇），使一次检索注入模型的整篇内容有确定上界（limitBytes 是「一次检索的展开
+// 预算」而非「单篇上限」）；fullTexts 未覆盖的文档原样保留。
+func mergeExpandedResults(results []*retrieval.RetrievalResult, fullTexts map[uint]string, limitBytes int) []*retrieval.RetrievalResult {
+	if len(results) == 0 || len(fullTexts) == 0 || limitBytes <= 0 {
 		return results
 	}
 	out := make([]*retrieval.RetrievalResult, 0, len(results))
@@ -56,8 +55,8 @@ func mergeExpandedResults(results []*retrieval.RetrievalResult, fullTexts map[ui
 		if emitted[uint(id)] {
 			continue
 		}
-		size := utf8.RuneCountInString(full)
-		if size > limit || expanded+size > limit {
+		size := len(full)
+		if size > limitBytes || expanded+size > limitBytes {
 			out = append(out, res)
 			continue
 		}

@@ -95,6 +95,7 @@
 1304 = "You are not allowed to access the live run of this session"
 1305 = "The session has reached the maximum number of turns, please roll back and retry"
 1306 = "The current session state does not allow this operation, please try again later"
+1307 = "The number of sessions has reached the limit, please delete the sessions you no longer need and retry"
 1400 = "Frontend Config Has Been Updated By Another Browser, Please Refresh And Retry"
 1401 = "Frontend Config Sync Is Not Enabled"
 1402 = "Notification Send Failed"
@@ -128,6 +129,7 @@ aiSkillUnavailable = "the skill is unavailable or disabled"
 aiSkillNameExists = "a skill with the same name already exists"
 aiSkillBuiltinReadonly = "builtin skills are maintained by code and cannot be edited or deleted"
 aiSkillInvalidFields = "invalid skill input fields or fixed fields: %v"
+aiSkillContentTooLong = "the skill content exceeds the length limit: %v"
 aiSkillPeriodicNowTimeRequired = "a periodic skill must contain an input field named nowTime with type date"
 periodicReportSkillNotEligible = "the selected skill cannot be used for periodic reports; choose an enabled skill that supports periodic execution, has valid timeOffset/timeWindow fixed parameters, and includes a nowTime input field"
 periodicReportScheduleInvalid = "invalid cron expression"
@@ -144,6 +146,7 @@ knowledgeUnsupportedFormat = "unsupported document format `%s` (only .md/.markdo
 datasourceSqliteFileRequired = "creating a sqlite datasource requires an uploaded .db file"
 datasourceSqliteS3Required = "a sqlite datasource requires S3 object storage to be enabled"
 llmToolBuiltinUndeletable = "the batch contains %d builtin tool(s), which cannot be deleted"
+llmToolBlacklistTenantUnknown = "tenant(s) `%s` do not exist"
 llmParamItemsEmpty = "items must not be empty"
 llmParamNotDeclared = "parameter `%q` is not declared in the registry"
 llmParamGroupNotDeclared = "parameter group `%q` is not declared in the registry"
@@ -3012,6 +3015,9 @@ other = "IPv6 TCP packet"
 [enum.modelKey.packetIPv6UDP]
 other = "IPv6 UDP packet"
 
+[enum.modelKey.metricPoint]
+other = "Metric point"
+
 [enum.modelKey.agentCheckpoint]
 other = "Agent checkpoint"
 
@@ -3053,6 +3059,9 @@ other = "LLM model"
 
 [enum.modelKey.llmTool]
 other = "LLM tool"
+
+[enum.modelKey.llmToolTenantBlacklist]
+other = "LLM tool tenant blacklist"
 
 [enum.modelKey.mcpServer]
 other = "MCP server"
@@ -3228,6 +3237,16 @@ other = "Reciprocal rank fusion (RRF)"
 [enum.fusionStrategy.weighted]
 other = "Weighted fusion"
 
+# Retrieval paths (enum class retrievalPath)
+[enum.retrievalPath.hybrid]
+other = "Hybrid (vector + keyword)"
+
+[enum.retrievalPath.vector]
+other = "Vector only"
+
+[enum.retrievalPath.keyword]
+other = "Keyword only"
+
 # Document chunking mode (enum class chunkMode)
 [enum.chunkMode.structural]
 other = "Structural"
@@ -3331,6 +3350,47 @@ other = "Cancelled"
 [enum.agentRunPhase.suspended]
 other = "Awaiting Approval"
 
+# Assistant actions (enum class agentAction)
+[enum.agentAction.approval.decide]
+other = "Submit approval decision"
+
+[enum.agentAction.questionnaire.submit]
+other = "Submit questionnaire answers"
+
+[enum.agentAction.chat.send]
+other = "Send the query"
+
+[enum.agentAction.message.copy]
+other = "Copy text"
+
+[enum.agentAction.message.rollback]
+other = "Roll back to this turn"
+
+[enum.agentAction.message.branch]
+other = "Branch from this turn"
+
+[enum.agentAction.message.compact]
+other = "Compact up to here"
+
+# Turn error codes (enum class agentTurnErrorCode)
+[enum.agentTurnErrorCode.none]
+other = "No error"
+
+[enum.agentTurnErrorCode.retrying]
+other = "Retrying"
+
+[enum.agentTurnErrorCode.context_overflow]
+other = "Context exceeds the limit"
+
+[enum.agentTurnErrorCode.provider_error]
+other = "Model provider error"
+
+[enum.agentTurnErrorCode.cancelled]
+other = "Cancelled"
+
+[enum.agentTurnErrorCode.restarted]
+other = "Interrupted by a process restart"
+
 # Agent interaction state (enum class agentInteractionState)
 [enum.agentInteractionState.waiting]
 other = "Waiting"
@@ -3365,6 +3425,9 @@ other = "Calling tool"
 
 [enum.agentInteractionSubstate.compacting]
 other = "Compacting context"
+
+[enum.agentInteractionSubstate.idle]
+other = "Not started"
 
 [enum.agentInteractionSubstate.success]
 other = "Succeeded"
@@ -3518,6 +3581,15 @@ other = "Auto review"
 [enum.auditLevel.none]
 other = "No review"
 
+[enum.auditLevel.unavailable]
+other = "Grading unavailable"
+
+[enum.auditFallback.followValve]
+other = "Follow the session valve"
+
+[enum.auditFallback.forceMust]
+other = "Always require review"
+
 [enum.reviewValve.each]
 other = "Review each"
 
@@ -3621,12 +3693,6 @@ other = "Max Tool Rounds"
 [param.agent.maxToolRounds.comment]
 other = "Maximum tool-call rounds in one autonomous run (reset after a human approval/questionnaire); when the bound is reached with tool calls still pending, the text of that round becomes the answer"
 
-[param.agent.maxToolResultBytes.label]
-other = "Tool Result Byte Limit"
-
-[param.agent.maxToolResultBytes.comment]
-other = "Byte limit of a single tool result before it is injected into the model context; the excess is truncated"
-
 [param.agent.runDetachGraceSeconds.label]
 other = "Detach Grace Seconds"
 
@@ -3664,11 +3730,11 @@ other = "Rerank Candidate Count"
 [param.retrieval.candidates.comment]
 other = "Number of candidates sent to LLM reranking after fusion (taken from each retrieval path)"
 
-[param.retrieval.expandDocLimit.label]
-other = "Whole-document Expansion Budget"
+[param.retrieval.expandDocLimitBytes.label]
+other = "Whole-document Expansion Budget (bytes)"
 
-[param.retrieval.expandDocLimit.comment]
-other = "Maximum total length (characters) of whole-document expansion within one retrieval: documents are expanded in result order, and a document exceeding the limit by itself, or exceeding the cumulative budget after expansion, falls back to its chunks without truncating the whole document; non-positive disables the expansion"
+[param.retrieval.expandDocLimitBytes.comment]
+other = "Maximum total bytes of whole-document expansion within one retrieval: documents are expanded in result order, and a document exceeding the limit by itself, or exceeding the cumulative budget after expansion, falls back to its chunks without truncating the whole document; keep it at or below the tool result byte limit (context.toolResultTrimBytes) so expanded text is not trimmed later; non-positive disables the expansion"
 
 [param.retrieval.fusion.label]
 other = "Fusion Strategy"
@@ -3706,24 +3772,18 @@ other = "Rerank Temperature"
 [param.retrieval.rerankTemperature.comment]
 other = "Generation temperature of the LLM rerank call; lower values make the ordering more deterministic"
 
+[param.retrieval.minRelevanceScore.label]
+other = "Relevance Threshold"
+
+[param.retrieval.minRelevanceScore.comment]
+other = "Relevance threshold for the final results: hits whose fused score is below it are dropped, and when all hits are dropped the retrieval is marked low-confidence so the model knows there is no usable evidence; 0 disables the threshold (keep the whole topK). The threshold applies to fused scores, which are far below 1 with rrf fusion, so pair it with very small values or switch to weighted fusion"
+
 # ---- session: conversation context injection bounds ----
-[param.session.maxContextMessages.label]
-other = "Context Message Limit"
-
-[param.session.maxContextMessages.comment]
-other = "Maximum number of history messages injected into the LLM context"
-
 [param.session.maxContextBytes.label]
 other = "Business Data Injection Limit"
 
 [param.session.maxContextBytes.comment]
 other = "Total size limit (bytes) of a single businessData payload injected from the frontend"
-
-[param.session.compactThresholdRatio.label]
-other = "Auto-compaction Threshold"
-
-[param.session.compactThresholdRatio.comment]
-other = "Usage ratio threshold (context tokens / slot capacity) that triggers auto-compaction"
 
 [param.session.maxUserTurns.label]
 other = "Session Turn Limit"
@@ -3731,11 +3791,48 @@ other = "Session Turn Limit"
 [param.session.maxUserTurns.comment]
 other = "Upper bound on effective turns (user messages currently present in the session); reaching it locks the session and rejects new questions, while rolling back below the bound unlocks it"
 
+[param.session.maxSessions.label]
+other = "Session Limit"
+
+[param.session.maxSessions.comment]
+other = "Number of active assistant sessions each user may keep within a tenant; reaching the limit rejects new sessions until some are deleted; <=0 means no limit"
+
 [param.session.topicSystemPrompt.label]
 other = "Session Topic Prompt"
 
 [param.session.topicSystemPrompt.comment]
 other = "System prompt that generates the short session topic from the session's first user message"
+
+# ---- context: context budget ratio and reserves ----
+[param.context.budgetRatio.label]
+other = "Context Budget Ratio"
+
+[param.context.budgetRatio.comment]
+other = "Ratio of the slot capacity converted into the usable budget; the history window and auto-compaction are planned against it (capacity x ratio - fixed overhead - output reserve - tool result reserve)"
+
+[param.context.outputReserveTokens.label]
+other = "Output Reserve Tokens"
+
+[param.context.outputReserveTokens.comment]
+other = "Tokens reserved for the model output on every call, deducted from the context budget"
+
+[param.context.toolResultReserveTokens.label]
+other = "Tool Result Reserve Tokens"
+
+[param.context.toolResultReserveTokens.comment]
+other = "Tokens reserved for tool results accumulated within a turn (usually max tool rounds x per-round upper bound), deducted from the context budget"
+
+[param.context.toolResultTrimBytes.label]
+other = "Tool Result Byte Limit"
+
+[param.context.toolResultTrimBytes.comment]
+other = "Byte limit of a single tool result before it is injected into the model context; the excess is structurally trimmed while keeping the JSON skeleton and the truncated marker"
+
+[param.context.retainToolRounds.label]
+other = "Retained Tool Rounds"
+
+[param.context.retainToolRounds.comment]
+other = "Most recent tool rounds kept verbatim during runtime context degradation; only older tool results are structurally trimmed"
 
 # ---- memory: long-term memory and session summary ----
 [param.memory.enabled.label]
@@ -3779,12 +3876,6 @@ other = "Session Summary Prompt"
 
 [param.memory.summarySystemPrompt.comment]
 other = "System prompt used when rolling up the session history into a summary"
-
-[param.memory.summaryMinEvictedMessages.label]
-other = "Summary Trigger Count"
-
-[param.memory.summaryMinEvictedMessages.comment]
-other = "Number of unsummarized messages outside the window that triggers the rolling summary"
 
 [param.memory.evictedMessageByteLimit.label]
 other = "Summary message byte limit"
@@ -5324,7 +5415,7 @@ other = "  zki benchmark rag-offline --dataset scifact --scale small\n  zki benc
 other = "RAG online end-to-end benchmark"
 
 [cmd.benchmark.rag-online.long]
-other = "Import a BEIR dataset into a dedicated knowledge base tenant, run real embedding and hybrid retrieval (optional LLM rerank), and compute document-level recall and MRR against qrels; requires a config file, database and enabled AI runtime."
+other = "Import a BEIR dataset into a dedicated knowledge base tenant, run real embedding and hybrid retrieval (optional LLM rerank), and compute document-level recall and MRR against qrels; --search restricts the run to the vector or keyword path so each path's contribution can be quantified (hybrid mode also reports keyword coverage and attribution). Requires a config file, database and enabled AI runtime."
 
 [cmd.benchmark.rag-online.example]
 other = "  zki benchmark rag-online --dataset scifact --scale small --tenant bench-scifact"
@@ -5389,11 +5480,110 @@ other = "Skip LLM rerank and evaluate vector/keyword fusion results only"
 [flag.benchmark.rag-online.cleanup]
 other = "Remove the benchmark documents and chunks of the tenant after the run"
 
+[flag.benchmark.rag-online.search]
+other = "Retrieval path under evaluation: hybrid (vector + keyword fusion) | vector (vector only) | keyword (keyword only, no embedding call)"
+
+[flag.benchmark.rag-online.baseline]
+other = "write the current online report back to the online baseline file instead of comparing against it"
+
+[flag.benchmark.rag-online.baseline-file]
+other = "path of the online baseline file (defaults to testdata/golden/<dataset>/<path>.json)"
+
+[flag.benchmark.rag-online.no-baseline]
+other = "skip the online baseline comparison and only print this run's metrics (for ad-hoc datasets)"
+
+[flag.benchmark.rag-offline.baseline]
+other = "write the current evaluation result back to the golden baseline file instead of comparing against it"
+
+[flag.benchmark.rag-offline.baseline-file]
+other = "path of the golden baseline file (scifact/large by default)"
+
+[flag.benchmark.rag-offline.no-baseline]
+other = "skip the golden baseline comparison and only print this run's metrics (for ad-hoc datasets)"
+
 [flag.benchmark.rag-online.top-k]
 other = "Truncation depth K of the retrieval evaluation: also the number of final results kept by retrieval (default 5)"
 
 [cli.benchmark.download-title]
 other = "Downloading BEIR dataset"
+
+[cli.benchmark.baseline-written]
+other = "Golden baseline written to [[.Path]]"
+
+[cli.benchmark.baseline-passed]
+other = "Golden baseline holds: metrics are not worse than the baseline ([[.Path]])"
+
+[cli.benchmark.baseline-regressed]
+other = "Golden baseline regressed: metrics are worse than the baseline in [[.Path]]; rerun with --baseline once the change is expected"
+
+[cli.benchmark.baseline-incomparable]
+other = "The dataset or scale differs from the golden baseline, so the comparison was skipped ([[.Path]]); pass --baseline to record a baseline for this configuration"
+
+[cli.benchmark.baseline-conflict]
+other = "Conflicting flags: --baseline and --no-baseline cannot be used together"
+
+[cli.benchmark.invalid-search]
+other = "Invalid search path: [[.Value]] (expected hybrid | vector | keyword)"
+
+[cli.benchmark.online-baseline-written]
+other = "Online baseline written to [[.Path]]"
+
+[cli.benchmark.online-baseline-passed]
+other = "Online baseline holds: metrics are not worse than the baseline ([[.Path]])"
+
+[cli.benchmark.online-baseline-regressed]
+other = "Online baseline regressed: metrics are worse than [[.Path]]; refresh it with --baseline once the change is expected"
+
+[cli.benchmark.online-baseline-incomparable]
+other = "Dataset, scale, depth or search path differ from the online baseline, comparison skipped ([[.Path]]); pass --baseline to record the current run"
+
+[cli.benchmark.online-baseline-rerank]
+other = "LLM rerank makes results non-deterministic, online baseline comparison skipped ([[.Path]]); pass --no-rerank for a reproducible baseline"
+
+[cli.benchmark.online-diff.recallAtK]
+other = "Search path [[.Mode]] Recall@[[.K]] [[.Current]] is below the online baseline [[.Baseline]]"
+
+[cli.benchmark.online-diff.mrrAtK]
+other = "Search path [[.Mode]] MRR@[[.K]] [[.Current]] is below the online baseline [[.Baseline]]"
+
+[cli.benchmark.online-diff.ndcgAtK]
+other = "Search path [[.Mode]] NDCG@[[.K]] [[.Current]] is below the online baseline [[.Baseline]]"
+
+[cli.benchmark.online-diff.precisionAtK]
+other = "Search path [[.Mode]] Precision@[[.K]] [[.Current]] is below the online baseline [[.Baseline]]"
+
+[cli.benchmark.baseline-diff.missingMode]
+other = "The baseline contains mode [[.Mode]], which this run is missing"
+
+[cli.benchmark.baseline-diff.extraMode]
+other = "This run adds mode [[.Mode]], which is absent from the baseline"
+
+[cli.benchmark.baseline-diff.structureFidelity]
+other = "Mode [[.Mode]] structure fidelity [[.Current]] is below 1"
+
+[cli.benchmark.baseline-diff.noiseClearance]
+other = "Mode [[.Mode]] noise clearance [[.Current]] is below 1"
+
+[cli.benchmark.baseline-diff.recallAtK]
+other = "Mode [[.Mode]] Recall@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
+
+[cli.benchmark.baseline-diff.mrrAtK]
+other = "Mode [[.Mode]] MRR@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
+
+[cli.benchmark.baseline-diff.ndcgAtK]
+other = "Mode [[.Mode]] NDCG@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
+
+[cli.benchmark.baseline-diff.precisionAtK]
+other = "Mode [[.Mode]] Precision@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
+
+[cli.benchmark.baseline-diff.zeroRelevanceRate]
+other = "Mode [[.Mode]] zero-relevance rate [[.Current]] is above the baseline [[.Baseline]]"
+
+[cli.benchmark.baseline-diff.tooShortRate]
+other = "Mode [[.Mode]] too-short rate [[.Current]] is above the baseline [[.Baseline]]"
+
+[cli.benchmark.baseline-diff.tooLongRate]
+other = "Mode [[.Mode]] too-long rate [[.Current]] is above the baseline [[.Baseline]]"
 
 [cli.benchmark.dataset-ready]
 other = "Dataset ready: [[.Docs]] documents, [[.Queries]] queries (source [[.Source]], directory [[.Dir]])"
@@ -5470,11 +5660,29 @@ other = "Too short"
 [cli.benchmark.col.too-long]
 other = "Too long"
 
+[cli.benchmark.col.zero-relevance]
+other = "Zero-relevance Rate"
+
 [cli.benchmark.col.tenant]
 other = "Tenant"
 
 [cli.benchmark.col.chunk-mode]
 other = "Chunk mode"
+
+[cli.benchmark.col.search-path]
+other = "Search path"
+
+[cli.benchmark.col.keyword-coverage]
+other = "Keyword coverage"
+
+[cli.benchmark.col.keyword-only]
+other = "Keyword only"
+
+[cli.benchmark.col.vector-only]
+other = "Vector only"
+
+[cli.benchmark.col.both]
+other = "Both paths"
 
 [cli.benchmark.col.rerank]
 other = "Rerank"
@@ -5526,6 +5734,21 @@ other = "Prepare pcap data and exit"
 [flag.benchmark.capture.out]
 other = "Write the benchmark report to the given JSON file"
 
+[flag.benchmark.capture.baseline]
+other = "Rewrite the capture golden baseline with this run"
+
+[flag.benchmark.capture.baseline-file]
+other = "Path of the capture golden baseline (defaults to a GOOS-GOARCH specific file)"
+
+[flag.benchmark.capture.no-baseline]
+other = "Skip the comparison against the capture golden baseline"
+
+[flag.benchmark.capture.fail-on-skip]
+other = "Fail when a case is skipped because the environment does not support it (for strict CI gates)"
+
+[flag.benchmark.capture.repeat]
+other = "Repeat each case this many times and compare the highest throughput run (default 1)"
+
 [cli.benchmark.capture.preparing]
 other = "Preparing capture benchmark data: [[.Dir]]"
 
@@ -5544,6 +5767,36 @@ other = "Skipped case [[.Name]]: [[.Reason]]"
 [cli.benchmark.capture.summary]
 other = "Capture benchmark finished: [[.OK]] succeeded, [[.Skipped]] skipped"
 
+[cli.benchmark.capture.baseline-missing]
+other = "Capture golden baseline [[.Path]] was not found, so the comparison was skipped; run capture --baseline to create it"
+
+[cli.benchmark.capture.baseline-no-cases]
+other = "No capture case succeeded in this run, so it cannot be compared with baseline [[.Path]]"
+
+[cli.benchmark.capture.baseline-not-run]
+other = "Case [[.Name]] exists in the baseline but did not run successfully this time (unsupported environment or unmet precondition)"
+
+[cli.benchmark.capture.skipped-not-allowed]
+other = "Skipped cases are not allowed in strict mode: [[.Cases]]"
+
+[cli.benchmark.capture-diff.platform]
+other = "The baseline platform [[.Baseline]] differs from the current platform [[.Current]], so metrics are incomparable"
+
+[cli.benchmark.capture-diff.missing-case]
+other = "Case [[.Case]] is absent from the baseline; rerun capture --baseline once the configuration is confirmed"
+
+[cli.benchmark.capture-diff.sent]
+other = "Case [[.Case]] sent [[.Current]] packets but the baseline sent [[.Baseline]] (data or configuration changed)"
+
+[cli.benchmark.capture-diff.loss]
+other = "Case [[.Case]] loss rate [[.Current]] is above baseline [[.Baseline]] plus tolerance"
+
+[cli.benchmark.capture-diff.pps]
+other = "Case [[.Case]] PPS [[.Current]] is below baseline [[.Baseline]] minus 20%"
+
+[cli.benchmark.capture-diff.bps]
+other = "Case [[.Case]] BPS [[.Current]] is below baseline [[.Baseline]] minus 20%"
+
 [cli.benchmark.capture.invalid-wire]
 other = "Invalid wire [[.Value]]: use all, libpcap, platform, afpacket, xdp or xdp-native ([[.Err]])"
 
@@ -5557,3 +5810,55 @@ other = "Invalid capture mode [[.Value]]: use copy, raw or both"
 other = "--slow applies to copy mode only and cannot be combined with --mode raw"
 
 
+
+# 参数文案骨架（由 cmd/paramsgen 依据注册表生成，正文需人工补全）
+
+[param.agent.auditFallback.label]
+other = "Audit grading fallback"
+
+[param.agent.auditFallback.comment]
+other = "Policy used when the audit grading model (flash slot) is unavailable: follow the session valve (only the review-each valve still needs a human), or always require human review"
+
+# 参数文案骨架（由 cmd/paramsgen 依据注册表生成，正文需人工补全）
+
+[param.agent.mcpCatalogTTLSeconds.label]
+other = "MCP catalog cache TTL"
+
+[param.agent.mcpCatalogTTLSeconds.comment]
+other = "Lifetime (seconds) of the MCP tool catalog and session cache: a runtime rebuild reuses the handshaken sessions and fetched tools within this window instead of dialing every server again; 0 disables the cache"
+
+# 参数文案骨架（由 cmd/paramsgen 依据注册表生成，正文需人工补全）
+
+[param.agent.skillReserveTokens.label]
+other = "Skill segment token reserve"
+
+[param.agent.skillReserveTokens.comment]
+other = "Token reserve for the skill segment in the context budget: the estimated cost of this turn's skill content is capped by it, and it is also the estimated token limit when creating a skill"
+
+[param.skill.maxContentRunes.label]
+other = "Skill content rune limit"
+
+[param.skill.maxContentRunes.comment]
+other = "Maximum number of runes in a skill content (checked when creating or updating a skill); together with the skill segment token reserve it forms the dual threshold"
+
+# 参数文案骨架（由 cmd/paramsgen 依据注册表生成，正文需人工补全）
+
+[param.retrieval.keywordWindow.label]
+other = "Keyword Strict Window"
+
+[param.retrieval.keywordWindow.comment]
+other = "Number of adjacent bigrams per strict-layer window (2-8): one bigram inside a window may be missing, and a larger window is more permissive; it only affects query construction (ranking weight) and never the index"
+
+[param.retrieval.keywordRelaxed.label]
+other = "Keyword Relaxed Recall Layer"
+
+[param.retrieval.keywordRelaxed.comment]
+other = "Whether the keyword path uses the relaxed recall layer: when true (default) the relaxed layer filters candidates and the strict layer only weights the ranking; when false only the strict layer filters and sorts, which narrows recall and serves as a comparison and rollback switch"
+
+# 参数文案骨架（由 cmd/paramsgen 依据注册表生成，正文需人工补全）
+
+[param.retrieval.paths.label]
+other = "Retrieval paths"
+
+[param.retrieval.paths.comment]
+other = "Which paths a retrieval runs: hybrid runs both the vector and keyword paths and fuses them; keyword runs the keyword path only without calling the embedding model (usable when embedding is unavailable); vector runs the vector path only and loses Chinese keyword recall"

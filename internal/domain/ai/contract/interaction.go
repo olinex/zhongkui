@@ -1,6 +1,8 @@
 // 本文件声明持久化交互的契约：交互类型与状态取值、交互实体、各类载荷与用户决策结构。
 package contract
 
+import "zhongkuisec.com/zhongkui/internal/models"
+
 // InteractionKind 标识一条持久化交互（agent_interactions.kind）的类型：审批（approval）、问卷
 // （questionnaire）与推荐的下一步（next_steps）。取值与 agent_interactions.kind 列一致。
 type InteractionKind string
@@ -73,8 +75,8 @@ type ApprovalDecision struct {
 
 // ActionRequest 是 POST /agent/:sessionID/action 的请求体。
 type ActionRequest struct {
-	// Action 动作名，取值见下方 Action* 常量。
-	Action string `json:"action"`
+	// Action 动作名，取值来自枚举类 agentAction（models.AgentAction）。
+	Action models.AgentAction `json:"action"`
 	// InterruptID 单个中断 ID（可选）。
 	InterruptID string `json:"interruptId,omitempty"`
 	// InterruptIDs 多个中断 ID（可选）。
@@ -86,18 +88,3 @@ type ActionRequest struct {
 	// Text 文本内容（如 chat.send 的消息正文）。
 	Text string `json:"text,omitempty"`
 }
-
-// 服务端与 Web 客户端共用的操作名。
-const (
-	ActionApprovalDecide      = "approval.decide"
-	ActionQuestionnaireSubmit = "questionnaire.submit"
-	ActionChatSend            = "chat.send"
-	// ActionMessageCopy 前端把上下文中的文本复制到剪贴板（不经过服务端动作接口）
-	ActionMessageCopy = "message.copy"
-	// ActionMessageRollback 前端从指定用户轮次回退（截断该轮及其之后的消息）
-	ActionMessageRollback = "message.rollback"
-	// ActionMessageBranch 前端以指定用户轮次为结尾创建会话分支
-	ActionMessageBranch = "message.branch"
-	// ActionMessageCompact 前端把上下文中的助手消息作为压缩边界发起上下文压缩
-	ActionMessageCompact = "message.compact"
-)

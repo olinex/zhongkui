@@ -2,18 +2,82 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"io"
 	"strings"
 	"testing"
 
 	"github.com/cloudwego/eino/adk"
+	"github.com/cloudwego/eino/components/model"
+	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
 
 	"zhongkuisec.com/zhongkui/internal/domain/ai/capability"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/tools"
+	"zhongkuisec.com/zhongkui/internal/models"
+	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 )
+
+// TestClientToolsGateRemovesExecutor 校验 client 工具执行器随 llm_tools 行停用而消失：门控集合里
+// 没有的工具不挂载，避免模型在不可用工具上产生调用或恢复现场执行已停用工具。
+func TestClientToolsGateRemovesExecutor(t *testing.T) {
+	cases := []struct {
+		// name 子测试名
+		name string
+		// gate 已启用的 client 工具名集合
+		gate map[string]bool
+		// wantAsk ask_user 是否应挂载
+		wantAsk bool
+		// wantAPI api_invoke 是否应挂载
+		wantAPI bool
+	}{
+		{"both enabled", map[string]bool{contract.AskUserToolName: true, contract.ApiInvokeToolName: true}, true, true},
+		{"ask_user disabled", map[string]bool{contract.ApiInvokeToolName: true}, false, true},
+		{"both disabled", map[string]bool{}, false, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rt, err := New(context.Background(), Deps{
+				Models: ModelSet{
+					Chat:  map[models.Slot]model.BaseModel[*schema.Message]{models.SlotStandard: &fakeChat{}},
+					Kinds: map[models.Slot]llm.APIMode{models.SlotStandard: llm.APIModeChat},
+				},
+				Params:      testParams(nil),
+				ClientTools: tc.gate,
+				Checkpoints: newMemCheckpointStore(),
+			})
+			if err != nil {
+				t.Fatalf("New() error = %v", err)
+			}
+			mounted := make(map[string]bool, len(rt.tools))
+			for _, built := range rt.tools {
+				info, err := built.Info(context.Background())
+				if err != nil {
+					t.Fatalf("tool Info error = %v", err)
+				}
+				mounted[info.Name] = true
+			}
+			if mounted[contract.AskUserToolName] != tc.wantAsk {
+				t.Errorf("ask_user mounted = %v, want %v", mounted[contract.AskUserToolName], tc.wantAsk)
+			}
+			if mounted[contract.ApiInvokeToolName] != tc.wantAPI {
+				t.Errorf("api_invoke mounted = %v, want %v", mounted[contract.ApiInvokeToolName], tc.wantAPI)
+			}
+		})
+	}
+}
+
+// newClientTool 按工具注册表构建 client 工具执行器：测试与生产装配同源，避免另写一份实现。
+func newClientTool(t *testing.T, name string, capabilities []capability.Capability) tool.BaseTool {
+	t.Helper()
+	built, err := tools.Build(context.Background(), name, tools.Deps{
+		Capabilities: func() []capability.Capability { return capabilities },
+	})
+	if err != nil {
+		t.Fatalf("build client tool %q: %v", name, err)
+	}
+	return built
+}
 
 func TestAskUserInterruptAndResume(t *testing.T) {
 	arguments := `{"questions":[{"id":"q1","question":"Which plan?","options":[{"text":"A"},{"text":"B"}]}]}`
@@ -25,7 +89,7 @@ func TestAskUserInterruptAndResume(t *testing.T) {
 		{Role: schema.Assistant, Content: "answered"},
 	}}
 	store := newMemCheckpointStore()
-	agent := newChatAgent(t, chat, &askUserTool{})
+	agent := newChatAgent(t, chat, newClientTool(t, contract.AskUserToolName, nil))
 	runner := adk.NewTypedRunner(adk.TypedRunnerConfig[*schema.Message]{
 		Agent: agent, EnableStreaming: true, CheckPointStore: store,
 	})
@@ -43,7 +107,7 @@ func TestAskUserInterruptAndResume(t *testing.T) {
 		t.Fatalf("questionnaire request = %+v", request)
 	}
 
-	resumeAgent := newChatAgent(t, chat, &askUserTool{})
+	resumeAgent := newChatAgent(t, chat, newClientTool(t, contract.AskUserToolName, nil))
 	resumeRunner := adk.NewTypedRunner(adk.TypedRunnerConfig[*schema.Message]{
 		Agent: resumeAgent, EnableStreaming: true, CheckPointStore: store,
 	})
@@ -74,13 +138,13 @@ func TestAskUserDeclinedResume(t *testing.T) {
 	}}
 	store := newMemCheckpointStore()
 	runner := adk.NewTypedRunner(adk.TypedRunnerConfig[*schema.Message]{
-		Agent: newChatAgent(t, chat, &askUserTool{}), EnableStreaming: true, CheckPointStore: store,
+		Agent: newChatAgent(t, chat, newClientTool(t, contract.AskUserToolName, nil)), EnableStreaming: true, CheckPointStore: store,
 	})
 	iter := runner.Run(context.Background(), []*schema.Message{schema.UserMessage("ask")}, adk.WithCheckPointID("ask-user-declined"))
 	_, _, interruptID, _ := drainChatEventsWithInterrupt(t, iter)
 
 	resumeRunner := adk.NewTypedRunner(adk.TypedRunnerConfig[*schema.Message]{
-		Agent: newChatAgent(t, chat, &askUserTool{}), EnableStreaming: true, CheckPointStore: store,
+		Agent: newChatAgent(t, chat, newClientTool(t, contract.AskUserToolName, nil)), EnableStreaming: true, CheckPointStore: store,
 	})
 	resumeIter, err := resumeRunner.ResumeWithParams(context.Background(), "ask-user-declined", &adk.ResumeParams{
 		Targets: map[string]any{interruptID: &contract.ToolResumeResult{CallID: "call_q", Approved: false}},
@@ -89,7 +153,7 @@ func TestAskUserDeclinedResume(t *testing.T) {
 		t.Fatalf("resume error = %v", err)
 	}
 	_, results, _ := drainChatEvents(t, resumeIter)
-	if len(results) != 1 || results[0] != declinedToolCallText {
+	if len(results) != 1 || results[0] != tools.DeclinedToolCallText {
 		t.Fatalf("tool results = %v, want declined text", results)
 	}
 }
@@ -102,8 +166,7 @@ func TestApiInvokeInterruptAndResume(t *testing.T) {
 		Access:    capability.AccessRead,
 		Invokable: true,
 	}}
-	toolImpl := &apiInvokeTool{capabilities: func() []capability.Capability { return capabilities }}
-	arguments := `{"capability":"traffic.list","params":{"limit":10},"complete":true}`
+	arguments := `{"capability":"traffic.list","params":{"limit":10}}`
 	chat := &fakeChat{script: []*schema.Message{
 		{Role: schema.Assistant, ToolCalls: []schema.ToolCall{{
 			ID:       "call_api",
@@ -113,7 +176,7 @@ func TestApiInvokeInterruptAndResume(t *testing.T) {
 	}}
 	store := newMemCheckpointStore()
 	runner := adk.NewTypedRunner(adk.TypedRunnerConfig[*schema.Message]{
-		Agent: newChatAgent(t, chat, toolImpl), EnableStreaming: true, CheckPointStore: store,
+		Agent: newChatAgent(t, chat, newClientTool(t, contract.ApiInvokeToolName, capabilities)), EnableStreaming: true, CheckPointStore: store,
 	})
 	iter := runner.Run(context.Background(), []*schema.Message{schema.UserMessage("list traffic")}, adk.WithCheckPointID("api-invoke"))
 	_, _, interruptID, info := drainChatEventsWithInterrupt(t, iter)
@@ -134,7 +197,7 @@ func TestApiInvokeInterruptAndResume(t *testing.T) {
 	}
 
 	resumeRunner := adk.NewTypedRunner(adk.TypedRunnerConfig[*schema.Message]{
-		Agent: newChatAgent(t, chat, toolImpl), EnableStreaming: true, CheckPointStore: store,
+		Agent: newChatAgent(t, chat, newClientTool(t, contract.ApiInvokeToolName, capabilities)), EnableStreaming: true, CheckPointStore: store,
 	})
 	resumeIter, err := resumeRunner.ResumeWithParams(context.Background(), "api-invoke", &adk.ResumeParams{
 		Targets: map[string]any{interruptID: &contract.ToolResumeResult{CallID: "call_api", Approved: true, Result: `{"items":[]}`}},
@@ -148,250 +211,6 @@ func TestApiInvokeInterruptAndResume(t *testing.T) {
 	}
 	if len(results) != 1 || results[0] != `{"items":[]}` {
 		t.Fatalf("tool results = %v", results)
-	}
-}
-
-// TestApiInvokeRetriesIncompleteArguments 校验被截断的调用不会挂起或执行：工具把「参数不完整」回灌给
-// 模型后，模型重新发起完整调用，只有完整调用进入审批；最终只产生一个待审批的 create。
-func TestApiInvokeRetriesIncompleteArguments(t *testing.T) {
-	capabilities := []capability.Capability{{
-		ID:        "ai.skill.create",
-		Method:    "POST",
-		Path:      "/api/v1/ai/skill/create",
-		Access:    capability.AccessWrite,
-		Invokable: true,
-	}}
-	toolImpl := &apiInvokeTool{capabilities: func() []capability.Capability { return capabilities }}
-	chat := &fakeChat{script: []*schema.Message{
-		{Role: schema.Assistant, ToolCalls: []schema.ToolCall{{
-			ID:       "call_bad",
-			Function: schema.FunctionCall{Name: contract.ApiInvokeToolName, Arguments: `{"capability":"ai.skill.create","params":{"name":"monthly_report"}}`},
-		}}},
-		{Role: schema.Assistant, ToolCalls: []schema.ToolCall{{
-			ID:       "call_ok",
-			Function: schema.FunctionCall{Name: contract.ApiInvokeToolName, Arguments: `{"capability":"ai.skill.create","params":{"name":"monthly_report","content":"完整正文"},"complete":true}`},
-		}}},
-		{Role: schema.Assistant, Content: "wire done"},
-	}}
-	store := newMemCheckpointStore()
-	runner := adk.NewTypedRunner(adk.TypedRunnerConfig[*schema.Message]{
-		Agent: newChatAgent(t, chat, toolImpl), EnableStreaming: true, CheckPointStore: store,
-	})
-	iter := runner.Run(context.Background(), []*schema.Message{schema.UserMessage("create skill")}, adk.WithCheckPointID("api-retry"))
-	_, results, interruptID, info := drainChatEventsWithInterrupt(t, iter)
-	if len(results) == 0 || !strings.Contains(results[0], "arguments are incomplete") {
-		t.Fatalf("tool results = %v, want the incomplete-arguments hint", results)
-	}
-	if interruptID == "" {
-		t.Fatal("expected the complete retry to interrupt for approval")
-	}
-	request, ok := info.(*contract.ApprovalRequest)
-	if !ok || request.CallID != "call_ok" {
-		t.Fatalf("interrupt info = %#v, want approval for call_ok", info)
-	}
-	if !strings.Contains(request.Arguments, "完整正文") {
-		t.Fatalf("canonical arguments = %q, want the complete content", request.Arguments)
-	}
-}
-
-// TestApiInvokeParamsPassThrough 校验 api_invoke 不对列表接口的过滤字段做任何按接口的补齐或改写：
-// 过滤字段契约由各接口自身声明，工具层只负责 JSON 对象与字节上限校验。
-func TestApiInvokeParamsPassThrough(t *testing.T) {
-	raw := json.RawMessage(`{"filterBy":{` +
-		`"timestampFrom":{"action":"gte","value":"2026-08-20T00:00:00Z"},` +
-		`"timestampTo":{"action":"lte","value":"2026-08-20T23:59:59Z"},` +
-		`"tenant":{"action":"eq","value":"default"}}}`)
-	got, err := apiInvokeParams(raw)
-	if err != nil {
-		t.Fatalf("apiInvokeParams() error = %v", err)
-	}
-	if string(got) != string(raw) {
-		t.Fatalf("params = %s, want the original filterBy unchanged", got)
-	}
-}
-
-// TestApiInvokeAllowsWriteCapability 校验 api_invoke 的可调用判定只看 Invokable：标记为可调用的
-// 写入能力同样放行（由客户端工具挂起、用户审批后执行），未标记可调用的能力一律拒绝。
-func TestApiInvokeAllowsWriteCapability(t *testing.T) {
-	capabilities := []capability.Capability{
-		{
-			ID:        "ai.skill.create",
-			Method:    "POST",
-			Path:      "/api/v1/ai/skill/create",
-			Access:    capability.AccessWrite,
-			Invokable: true,
-		},
-		{
-			ID:        "review.only",
-			Method:    "POST",
-			Path:      "/api/v1/review/only",
-			Access:    capability.AccessRead,
-			Invokable: false,
-		},
-	}
-	canonical, err := prepareApiInvokeCall(`{"capability":"ai.skill.create","params":{"name":"monthly_report"},"complete":true}`, capabilities)
-	if err != nil {
-		t.Fatalf("prepareApiInvokeCall(write) error = %v", err)
-	}
-	if !strings.Contains(canonical, `"method":"POST"`) ||
-		!strings.Contains(canonical, `"path":"/api/v1/ai/skill/create"`) {
-		t.Fatalf("canonical arguments = %q", canonical)
-	}
-
-	if _, err := prepareApiInvokeCall(`{"capability":"review.only"}`, capabilities); err == nil ||
-		!strings.Contains(err.Error(), "not an invokable capability") {
-		t.Fatalf("prepareApiInvokeCall(non-invokable) error = %v", err)
-	}
-}
-
-// TestApiInvokeRejectsIncompleteArguments 校验缺少 complete 自声明（或显式为 false）的调用不会进入
-// 挂起与执行：流式输出被提前截断时参数通常已非法 JSON，能解析但缺标志同样必须拒绝并要求重发。
-func TestApiInvokeRejectsIncompleteArguments(t *testing.T) {
-	capabilities := []capability.Capability{{
-		ID:        "ai.skill.create",
-		Method:    "POST",
-		Path:      "/api/v1/ai/skill/create",
-		Access:    capability.AccessWrite,
-		Invokable: true,
-	}}
-	for _, arguments := range []string{
-		`{"capability":"ai.skill.create","params":{"name":"monthly_report","content":"半截正文"}}`,
-		`{"capability":"ai.skill.create","params":{"name":"monthly_report"},"complete":false}`,
-	} {
-		if _, err := prepareApiInvokeCall(arguments, capabilities); err == nil ||
-			!strings.Contains(err.Error(), "arguments are incomplete") {
-			t.Fatalf("prepareApiInvokeCall(%s) error = %v, want incomplete", arguments, err)
-		}
-	}
-}
-
-// TestApiInvokeAcceptsCompleteAnywhere 校验完整性只由 JSON 解析结果与 complete 标志决定：
-// JSON 对象键序无语义，complete 位于参数对象任意位置都应视为完整，不要求「放在末尾」。
-func TestApiInvokeAcceptsCompleteAnywhere(t *testing.T) {
-	capabilities := []capability.Capability{{
-		ID:        "ai.skill.create",
-		Method:    "POST",
-		Path:      "/api/v1/ai/skill/create",
-		Access:    capability.AccessWrite,
-		Invokable: true,
-	}}
-	for _, arguments := range []string{
-		`{"capability":"ai.skill.create","complete":true,"params":{"name":"monthly_report","content":"完整正文"}}`,
-		`{"complete":true,"params":{"name":"monthly_report","content":"完整正文"},"capability":"ai.skill.create"}`,
-	} {
-		canonical, err := prepareApiInvokeCall(arguments, capabilities)
-		if err != nil {
-			t.Fatalf("prepareApiInvokeCall(%s) error = %v, want accepted", arguments, err)
-		}
-		if !strings.Contains(canonical, `"capability":"ai.skill.create"`) ||
-			!strings.Contains(canonical, `"path":"/api/v1/ai/skill/create"`) {
-			t.Fatalf("canonical arguments = %q, want capability and resolved path", canonical)
-		}
-	}
-}
-
-func TestApiInvokeRejectsUnknownCapability(t *testing.T) {
-	toolImpl := &apiInvokeTool{capabilities: func() []capability.Capability { return nil }}
-	text, err := toolImpl.InvokableRun(context.Background(), `{"capability":"nope"}`)
-	if err != nil {
-		t.Fatalf("InvokableRun() error = %v", err)
-	}
-	if !strings.Contains(text, "is not registered") {
-		t.Fatalf("error text = %q", text)
-	}
-}
-
-// TestAskUserUnattendedReturnsNotice 校验无人值守时 ask_user 不校验参数、不挂起，直接返回固定降级提示。
-func TestAskUserUnattendedReturnsNotice(t *testing.T) {
-	text, err := (&askUserTool{}).InvokableRun(
-		WithAutomation(context.Background(), &Automation{}), `{"questions":[]}`)
-	if err != nil {
-		t.Fatalf("InvokableRun() error = %v, want nil (no interrupt)", err)
-	}
-	if text != AskUserUnattendedNotice {
-		t.Fatalf("text = %q, want the unattended notice", text)
-	}
-}
-
-// TestApiInvokeUnattendedInvokesCallback 校验无人值守时 api_invoke 按规范入参调用服务端回调并把结果
-// 回灌给模型，不产生挂起。
-func TestApiInvokeUnattendedInvokesCallback(t *testing.T) {
-	capabilities := []capability.Capability{{
-		ID:        "traffic.list",
-		Method:    "GET",
-		Path:      "/api/v1/traffic",
-		Access:    capability.AccessRead,
-		Invokable: true,
-	}}
-	toolImpl := &apiInvokeTool{capabilities: func() []capability.Capability { return capabilities }}
-	var (
-		gotMethod string
-		gotPath   string
-		gotParams json.RawMessage
-	)
-	automation := &Automation{InvokeAPI: func(_ context.Context, method, path string, params json.RawMessage) (string, error) {
-		gotMethod, gotPath, gotParams = method, path, params
-		return `{"items":[]}`, nil
-	}}
-	text, err := toolImpl.InvokableRun(
-		WithAutomation(context.Background(), automation),
-		`{"capability":"traffic.list","params":{"limit":10},"complete":true}`)
-	if err != nil {
-		t.Fatalf("InvokableRun() error = %v, want nil (no interrupt)", err)
-	}
-	if text != `{"items":[]}` {
-		t.Fatalf("text = %q, want the callback result", text)
-	}
-	if gotMethod != "GET" || gotPath != "/api/v1/traffic" {
-		t.Fatalf("callback got method=%q path=%q", gotMethod, gotPath)
-	}
-	if !strings.Contains(string(gotParams), `"limit":10`) {
-		t.Fatalf("callback params = %s, want the canonical params", gotParams)
-	}
-}
-
-// TestApiInvokeUnattendedCallbackError 校验回调失败时只把错误文本回灌给模型，返回 nil error、不中断。
-func TestApiInvokeUnattendedCallbackError(t *testing.T) {
-	capabilities := []capability.Capability{{
-		ID:        "traffic.list",
-		Method:    "GET",
-		Path:      "/api/v1/traffic",
-		Access:    capability.AccessRead,
-		Invokable: true,
-	}}
-	toolImpl := &apiInvokeTool{capabilities: func() []capability.Capability { return capabilities }}
-	automation := &Automation{InvokeAPI: func(_ context.Context, _, _ string, _ json.RawMessage) (string, error) {
-		return "", errors.New("boom")
-	}}
-	text, err := toolImpl.InvokableRun(
-		WithAutomation(context.Background(), automation),
-		`{"capability":"traffic.list","complete":true}`)
-	if err != nil {
-		t.Fatalf("InvokableRun() error = %v, want nil (no interrupt)", err)
-	}
-	if text != ApiInvokeFailedPrefix+"boom" {
-		t.Fatalf("text = %q, want the failure text", text)
-	}
-}
-
-// TestApiInvokeUnattendedWithoutInvoker 校验未配置服务端调用器时回灌固定的「不可用」文本。
-func TestApiInvokeUnattendedWithoutInvoker(t *testing.T) {
-	capabilities := []capability.Capability{{
-		ID:        "traffic.list",
-		Method:    "GET",
-		Path:      "/api/v1/traffic",
-		Access:    capability.AccessRead,
-		Invokable: true,
-	}}
-	toolImpl := &apiInvokeTool{capabilities: func() []capability.Capability { return capabilities }}
-	text, err := toolImpl.InvokableRun(
-		WithAutomation(context.Background(), &Automation{}),
-		`{"capability":"traffic.list","complete":true}`)
-	if err != nil {
-		t.Fatalf("InvokableRun() error = %v, want nil (no interrupt)", err)
-	}
-	if text != ApiInvokeUnavailableNotice {
-		t.Fatalf("text = %q, want the unavailable notice", text)
 	}
 }
 

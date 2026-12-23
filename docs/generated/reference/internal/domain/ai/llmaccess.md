@@ -21,6 +21,7 @@
 - [type Embedder](<#Embedder>)
 - [type EmbeddingDimensionMismatchError](<#EmbeddingDimensionMismatchError>)
   - [func \(e \*EmbeddingDimensionMismatchError\) Error\(\) string](<#EmbeddingDimensionMismatchError.Error>)
+- [type MCPHealth](<#MCPHealth>)
 - [type MCPRemoteTool](<#MCPRemoteTool>)
   - [func ProbeMCPServer\(ctx context.Context, transport models.Transport, url string, headers map\[string\]string, timeout time.Duration\) \(\[\]MCPRemoteTool, error\)](<#ProbeMCPServer>)
 - [type SlotInfo](<#SlotInfo>)
@@ -38,13 +39,17 @@
   - [func \(s \*Snapshot\) Params\(\) \*config.Params](<#Snapshot.Params>)
   - [func \(s \*Snapshot\) SlotContextLimit\(slot models.Slot\) int](<#Snapshot.SlotContextLimit>)
   - [func \(s \*Snapshot\) Slots\(\) map\[models.Slot\]SlotInfo](<#Snapshot.Slots>)
+  - [func \(s \*Snapshot\) ToolBlacklist\(\) tools.TenantBlacklist](<#Snapshot.ToolBlacklist>)
   - [func \(s \*Snapshot\) ToolInfos\(\) \[\]\*schema.ToolInfo](<#Snapshot.ToolInfos>)
+  - [func \(s \*Snapshot\) ToolRefs\(\) map\[string\]tools.Ref](<#Snapshot.ToolRefs>)
   - [func \(s \*Snapshot\) Tools\(\) \[\]tool.BaseTool](<#Snapshot.Tools>)
 - [type Store](<#Store>)
   - [func NewStore\(db \*database.DB\) \(\*Store, error\)](<#NewStore>)
+  - [func \(s \*Store\) CloseMCP\(\) error](<#Store.CloseMCP>)
   - [func \(s \*Store\) EmbeddingDimensions\(ctx context.Context\) \(string, int, bool, error\)](<#Store.EmbeddingDimensions>)
   - [func \(s \*Store\) Load\(ctx context.Context\) \(\*Snapshot, error\)](<#Store.Load>)
-  - [func \(s \*Store\) LoadTools\(ctx context.Context, logger \*logging.Logger\) \(\*ToolSet, error\)](<#Store.LoadTools>)
+  - [func \(s \*Store\) LoadTools\(ctx context.Context, logger \*logging.Logger, params \*config.Params\) \(\*ToolSet, error\)](<#Store.LoadTools>)
+  - [func \(s \*Store\) MCPHealth\(\) \[\]MCPHealth](<#Store.MCPHealth>)
   - [func \(s \*Store\) ModelConfig\(ctx context.Context, slot models.Slot\) \(llm.ModelConfig, error\)](<#Store.ModelConfig>)
   - [func \(s \*Store\) SetJSEngine\(engine \*jsengine.Engine\)](<#Store.SetJSEngine>)
 - [type ToolSet](<#ToolSet>)
@@ -225,6 +230,24 @@ func (e *EmbeddingDimensionMismatchError) Error() string
 
 Error 返回英文错误详情，含完整修复步骤：先解绑 embedding 档位（若已绑定，否则重建索引会被 reconcile 前置校验拒绝），再按模型原生维度重建索引列。
 
+<a name="MCPHealth"></a>
+## type [MCPHealth](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/mcp_catalog.go#L25-L34>)
+
+MCPHealth 是一台 MCP 服务器的健康快照：最近一次成功握手的耗时、连续失败次数与最后成功时刻， 供状态页展示停摆服务器。
+
+```go
+type MCPHealth struct {
+    // Server 服务器名
+    Server string
+    // LastOK 最后一次成功完成握手与取工具的时刻（零值表示从未成功）
+    LastOK time.Time
+    // HandshakeMS 最近一次成功握手的耗时（毫秒）
+    HandshakeMS int64
+    // Failures 连续失败次数（成功后归零）
+    Failures int
+}
+```
+
 <a name="MCPRemoteTool"></a>
 ## type [MCPRemoteTool](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/mcp_probe.go#L17>)
 
@@ -244,7 +267,7 @@ func ProbeMCPServer(ctx context.Context, transport models.Transport, url string,
 ProbeMCPServer 连接远端 MCP 服务器（initialize 握手 \+ tools/list）取回全部工具的名称与描述， 随即关闭会话；失败返回英文错误。transport 取 streamable\_http / sse，url 非空，headers 为已由 调用方从密文列解出的明文请求头（可为 nil），timeout 为单次请求与流的最大时长（非正数时交由 ctx 约束）。本函数不落库、不产生持久化副作用，供连通性测试与工具清单同步共用。
 
 <a name="SlotInfo"></a>
-## type [SlotInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L22-L39>)
+## type [SlotInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L23-L40>)
 
 SlotInfo 是单个档位绑定的展示信息（不含凭据），用于管理端展示与状态自检：无论绑定 是否可用都保留一条记录，供运维定位「已绑定但被禁用/类型不符」的情况。
 
@@ -270,7 +293,7 @@ type SlotInfo struct {
 ```
 
 <a name="Snapshot"></a>
-## type [Snapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L48-L58>)
+## type [Snapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L49-L62>)
 
 Snapshot 是一份不可变的 LLM 配置快照：由数据库在某一时刻的状态组装而成，构造后在 运行期内只读，因此可被任意 goroutine 并发读取而无需加锁。
 
@@ -283,7 +306,7 @@ type Snapshot struct {
 ```
 
 <a name="EmptySnapshot"></a>
-### func [EmptySnapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L62>)
+### func [EmptySnapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L66>)
 
 ```go
 func EmptySnapshot() *Snapshot
@@ -292,7 +315,7 @@ func EmptySnapshot() *Snapshot
 EmptySnapshot 返回一份未启用且无任何绑定的空快照，用于运行时尚未完成首次装配时的 安全读取（各读取方法均返回零值/错误，不会 panic）。
 
 <a name="Snapshot.Bindings"></a>
-### func \(\*Snapshot\) [Bindings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L173>)
+### func \(\*Snapshot\) [Bindings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L177>)
 
 ```go
 func (s *Snapshot) Bindings() map[models.Slot]string
@@ -301,7 +324,7 @@ func (s *Snapshot) Bindings() map[models.Slot]string
 Bindings 返回「档位 → 绑定模型本地标识」的映射，供管理端展示绑定关系。
 
 <a name="Snapshot.CloseTools"></a>
-### func \(\*Snapshot\) [CloseTools](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L225>)
+### func \(\*Snapshot\) [CloseTools](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L257>)
 
 ```go
 func (s *Snapshot) CloseTools() error
@@ -310,7 +333,7 @@ func (s *Snapshot) CloseTools() error
 CloseTools 关闭本快照持有的 MCP 会话（幂等）；nil 接收者或本次装配未拨号时返回 nil。快照在 发布后只读，会话句柄由快照持有：仅供 Runtime 在替换快照后（或关闭时）关闭旧快照的连接时 调用，调用方不得自行关闭，否则会与他人的读取竞争。
 
 <a name="Snapshot.DefaultSlot"></a>
-### func \(\*Snapshot\) [DefaultSlot](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L102>)
+### func \(\*Snapshot\) [DefaultSlot](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L106>)
 
 ```go
 func (s *Snapshot) DefaultSlot() models.Slot
@@ -319,7 +342,7 @@ func (s *Snapshot) DefaultSlot() models.Slot
 DefaultSlot 返回参数 agent.defaultSlot 的生效值，供状态接口下发「未显式指定档位且会话未记录 档位时使用的默认档位」，使前端无需自持档位字面量；快照尚未完成首次装配时返回空串。
 
 <a name="Snapshot.DisabledReason"></a>
-### func \(\*Snapshot\) [DisabledReason](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L119>)
+### func \(\*Snapshot\) [DisabledReason](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L123>)
 
 ```go
 func (s *Snapshot) DisabledReason(lang *base.Language) string
@@ -328,7 +351,7 @@ func (s *Snapshot) DisabledReason(lang *base.Language) string
 DisabledReason 返回 AI 能力整体不可用的原因（按请求语言本地化），供状态接口向运维说明 「为什么没启用」而不是只给一个 false：逐个检查必需的 standard 档位与 embedding 槽位，并把 原因以本地化分隔符连接；AI 可用时返回空串。快照缺失（尚未装配）时同样给出明确原因。 文案取自 translate 的 ai.disabled.\* 消息，占位符为 \[\[.Slot\]\] / \[\[.Model\]\] / \[\[.Want\]\]。
 
 <a name="Snapshot.EmbeddingDimensions"></a>
-### func \(\*Snapshot\) [EmbeddingDimensions](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L155>)
+### func \(\*Snapshot\) [EmbeddingDimensions](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L159>)
 
 ```go
 func (s *Snapshot) EmbeddingDimensions() int
@@ -337,7 +360,7 @@ func (s *Snapshot) EmbeddingDimensions() int
 EmbeddingDimensions 返回 embedding 档位绑定模型的向量维度（未绑定或不可用时为 0）。 该值须与 knowledge\_chunks.embedding 列的 pgvector 维度一致。
 
 <a name="Snapshot.Enabled"></a>
-### func \(\*Snapshot\) [Enabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L111>)
+### func \(\*Snapshot\) [Enabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L115>)
 
 ```go
 func (s *Snapshot) Enabled() bool
@@ -346,7 +369,7 @@ func (s *Snapshot) Enabled() bool
 Enabled 报告 AI 能力是否可用：standard（默认对话档位）与 embedding 档位均有可用绑定 时为 true，任一缺失即整体关闭，避免以残缺能力运行。
 
 <a name="Snapshot.ModelConfig"></a>
-### func \(\*Snapshot\) [ModelConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L72>)
+### func \(\*Snapshot\) [ModelConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L76>)
 
 ```go
 func (s *Snapshot) ModelConfig(slot models.Slot) (llm.ModelConfig, error)
@@ -355,16 +378,16 @@ func (s *Snapshot) ModelConfig(slot models.Slot) (llm.ModelConfig, error)
 ModelConfig 返回档位对应的模型端点配置；档位未绑定或绑定不可用时返回 ErrSlotNotBound，调用方据此报告「指定档位不可用」而非静默降级。
 
 <a name="Snapshot.MountTools"></a>
-### func \(\*Snapshot\) [MountTools](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L234>)
+### func \(\*Snapshot\) [MountTools](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L267>)
 
 ```go
 func (s *Snapshot) MountTools(set *ToolSet)
 ```
 
-MountTools 把一次工具装配的产出挂到快照上：已构建工具、与之一一对应的 schema 清单以及 MCP 会话关闭句柄。仅供 Runtime.build 在快照发布前调用一次（快照发布后即只读，不得再写入）。
+MountTools 把一次工具装配的产出挂到快照上：已构建工具、与之一一对应的 schema 清单、工具 来源引用、租户黑名单以及 MCP 会话关闭句柄。仅供 Runtime.build 在快照发布前调用一次 （快照发布后即只读，不得再写入）。
 
 <a name="Snapshot.ParamOverrideCount"></a>
-### func \(\*Snapshot\) [ParamOverrideCount](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L93>)
+### func \(\*Snapshot\) [ParamOverrideCount](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L97>)
 
 ```go
 func (s *Snapshot) ParamOverrideCount() int
@@ -373,7 +396,7 @@ func (s *Snapshot) ParamOverrideCount() int
 ParamOverrideCount 返回当前值与出厂值（default\_value）不同的参数条数：0 表示全部参数 仍是出厂值，供状态接口展示当前生效值偏离出厂值的规模。
 
 <a name="Snapshot.Params"></a>
-### func \(\*Snapshot\) [Params](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L84>)
+### func \(\*Snapshot\) [Params](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L88>)
 
 ```go
 func (s *Snapshot) Params() *config.Params
@@ -382,7 +405,7 @@ func (s *Snapshot) Params() *config.Params
 Params 返回行为参数读取器（值全部取自库内 agent\_params.value；出厂值只由 migrate fixture 注入 default\_value，代码内不持有任何出厂值）。
 
 <a name="Snapshot.SlotContextLimit"></a>
-### func \(\*Snapshot\) [SlotContextLimit](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L187>)
+### func \(\*Snapshot\) [SlotContextLimit](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L191>)
 
 ```go
 func (s *Snapshot) SlotContextLimit(slot models.Slot) int
@@ -391,7 +414,7 @@ func (s *Snapshot) SlotContextLimit(slot models.Slot) int
 SlotContextLimit 返回档位绑定模型的上下文窗口容量（llm\_models.context\_tokens，token 数）： agent 使用该档位模型时据此计算上下文占用比例并判定是否自动压缩。档位未绑定、绑定不可用或 非对话档位（embedding）时返回 0，表示该档位关闭占用展示与自动压缩。
 
 <a name="Snapshot.Slots"></a>
-### func \(\*Snapshot\) [Slots](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L163>)
+### func \(\*Snapshot\) [Slots](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L167>)
 
 ```go
 func (s *Snapshot) Slots() map[models.Slot]SlotInfo
@@ -399,8 +422,17 @@ func (s *Snapshot) Slots() map[models.Slot]SlotInfo
 
 Slots 返回全部档位绑定的展示信息（含不可用绑定），按档位清单顺序。
 
+<a name="Snapshot.ToolBlacklist"></a>
+### func \(\*Snapshot\) [ToolBlacklist](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L239>)
+
+```go
+func (s *Snapshot) ToolBlacklist() tools.TenantBlacklist
+```
+
+ToolBlacklist 返回工具级租户黑名单的深拷贝（工具名 → 被拉黑租户集合，恒非 nil）：调用方 修改返回值不会影响快照内部状态。Agent 以它在每次模型调用前按运行租户过滤工具 schema。
+
 <a name="Snapshot.ToolInfos"></a>
-### func \(\*Snapshot\) [ToolInfos](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L213>)
+### func \(\*Snapshot\) [ToolInfos](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L217>)
 
 ```go
 func (s *Snapshot) ToolInfos() []*schema.ToolInfo
@@ -408,8 +440,17 @@ func (s *Snapshot) ToolInfos() []*schema.ToolInfo
 
 ToolInfos 返回已启用工具的 schema 清单副本，顺序与 Tools 一一对应；未装配或 AI 未启用时 返回空切片（非 nil）。节点 4 以它作为 model.WithTools 的入参。
 
+<a name="Snapshot.ToolRefs"></a>
+### func \(\*Snapshot\) [ToolRefs](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L228>)
+
+```go
+func (s *Snapshot) ToolRefs() map[string]tools.Ref
+```
+
+ToolRefs 返回按工具名索引的来源引用副本（来源 / 所属 MCP 服务器 / 版本）；未装配时返回空映射 （非 nil）。Agent 以它在审核日志中记录工具出处。
+
 <a name="Snapshot.Tools"></a>
-### func \(\*Snapshot\) [Tools](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L202>)
+### func \(\*Snapshot\) [Tools](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/snapshot.go#L206>)
 
 ```go
 func (s *Snapshot) Tools() []tool.BaseTool
@@ -418,7 +459,7 @@ func (s *Snapshot) Tools() []tool.BaseTool
 Tools 返回已启用工具的副本（调用方修改返回值不会影响快照内部状态）；未装配或 AI 未启用 时返回空切片（非 nil）。视图层与 Agent 由它取得可消费的 eino 工具清单。
 
 <a name="Store"></a>
-## type [Store](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/store.go#L49-L55>)
+## type [Store](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/store.go#L47-L56>)
 
 Store 从 core 库读取 LLM 配置：模型注册表（llm\_models）、档位绑定（llm\_bindings，含 关联的模型实体）与行为参数（agent\_params，出厂值与当前值）。模型绑定携带明文凭据， 故 Store 只应在进程内使用，不得序列化输出。
 
@@ -429,7 +470,7 @@ type Store struct {
 ```
 
 <a name="NewStore"></a>
-### func [NewStore](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/store.go#L63>)
+### func [NewStore](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/store.go#L64>)
 
 ```go
 func NewStore(db *database.DB) (*Store, error)
@@ -437,8 +478,17 @@ func NewStore(db *database.DB) (*Store, error)
 
 NewStore 构造 Store；db 为空时返回英文错误。MCP 连接器默认取生产实现（本包不引用 MCP SDK）。
 
+<a name="Store.CloseMCP"></a>
+### func \(\*Store\) [CloseMCP](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/store.go#L81>)
+
+```go
+func (s *Store) CloseMCP() error
+```
+
+CloseMCP 关闭缓存持有的全部 MCP 会话（运行时关停时调用；幂等）。
+
 <a name="Store.EmbeddingDimensions"></a>
-### func \(\*Store\) [EmbeddingDimensions](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/store.go#L147>)
+### func \(\*Store\) [EmbeddingDimensions](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/store.go#L165>)
 
 ```go
 func (s *Store) EmbeddingDimensions(ctx context.Context) (string, int, bool, error)
@@ -447,7 +497,7 @@ func (s *Store) EmbeddingDimensions(ctx context.Context) (string, int, bool, err
 EmbeddingDimensions 返回 embedding 槽位绑定模型的本地标识、向量维度以及该槽位是否已绑定， 服务于「运维调整 knowledge\_chunks.embedding 向量列维度前的绑定冲突检查」：已绑定时 调整维度会与绑定模型冲突，须先解绑（冲突提示需要报出模型名）。未绑定返回 \("", 0, false, nil\)；已绑定返回 \(name, dimensions, true, nil\)，其中 dimensions 为 0 表示 「已绑定但维度未知」（模型尚未经探测写入维度），与「未绑定」是两种不同状态，调用方须分开 处理；读库失败返回 \("", 0, false, err\)。只要存在绑定记录即返回其维度（不要求模型已启用： 禁用模型不改变维度）。
 
 <a name="Store.Load"></a>
-### func \(\*Store\) [Load](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/store.go#L76>)
+### func \(\*Store\) [Load](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/store.go#L94>)
 
 ```go
 func (s *Store) Load(ctx context.Context) (*Snapshot, error)
@@ -456,16 +506,25 @@ func (s *Store) Load(ctx context.Context) (*Snapshot, error)
 Load 组装一份配置快照：读取全部档位绑定与行为参数，计算可用性，并在 embedding 档位 可用且声明了向量维度时强校验 knowledge\_chunks.embedding 列的维度（不一致返回错误， 由启动路径中止启动并提示用户执行 migrate 子命令校准）。行为参数同样做启动期强校验： 注册表声明的每个键都必须有库内记录且取值可按类型解析，缺失或非法即返回英文错误 （提示执行 migrate up 种子化出厂值）。首次装配时若模型注册表为空，返回未启用的空 快照而非错误。
 
 <a name="Store.LoadTools"></a>
-### func \(\*Store\) [LoadTools](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/store.go#L273>)
+### func \(\*Store\) [LoadTools](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/store.go#L294>)
 
 ```go
-func (s *Store) LoadTools(ctx context.Context, logger *logging.Logger) (*ToolSet, error)
+func (s *Store) LoadTools(ctx context.Context, logger *logging.Logger, params *config.Params) (*ToolSet, error)
 ```
 
-LoadTools 把 llm\_tools 中已启用的行装配为运行时可消费的 eino 工具集：内置工具经 internal/domain/ai/tools 按名解析，MCP 工具经其所属服务器连接按 remote\_name 取回。装配按服务器 粒度降级——某服务器的连接、握手或工具解析失败只跳过该服务器的全部工具并记入 Warnings， 绝不上抛；仅「读 llm\_tools 表失败」这类数据库错误才返回 error。同服务器只拨号一次，本次 建立的会话句柄由返回的 ToolSet 持有，调用方（Runtime）在快照被替换后关闭。行按 id 升序处理， 保证工具与 schema 顺序确定（避免 prompt/schema 抖动）。logger 注入给内置工具的实现。
+LoadTools 把 llm\_tools 中已启用的行装配为运行时可消费的 eino 工具集：内置工具经 internal/domain/ai/tools 按名解析，MCP 工具经其所属服务器连接按 remote\_name 取回。装配按服务器 粒度降级——某服务器的连接、握手或工具解析失败只跳过该服务器的全部工具并记入 Warnings， 绝不上抛；仅「读 llm\_tools 表失败」这类数据库错误才返回 error。MCP 会话与工具清单由 Store 的 清单缓存持有：参数 agent.mcpCatalogTTLSeconds 有效期内重建运行时会复用已握手的会话（不再重复 全量拨号），本次装配归还引用时按引用计数决定是否关闭会话。行按 id 升序处理，保证工具与 schema 顺序确定（避免 prompt/schema 抖动）。logger 注入给内置工具的实现；params 提供缓存有效期， 为空时按不缓存处理。启用工具的租户黑名单在同一处读入 ToolSet：读库失败同样返回 error （拒绝层不可静默缺失），其余装配降级语义不变。
+
+<a name="Store.MCPHealth"></a>
+### func \(\*Store\) [MCPHealth](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/store.go#L73>)
+
+```go
+func (s *Store) MCPHealth() []MCPHealth
+```
+
+MCPHealth 返回全部 MCP 服务器的健康快照（按服务器名排序）：握手耗时、连续失败次数与最后成功 时刻，供状态页展示停摆服务器。
 
 <a name="Store.ModelConfig"></a>
-### func \(\*Store\) [ModelConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/store.go#L125>)
+### func \(\*Store\) [ModelConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/store.go#L143>)
 
 ```go
 func (s *Store) ModelConfig(ctx context.Context, slot models.Slot) (llm.ModelConfig, error)
@@ -474,7 +533,7 @@ func (s *Store) ModelConfig(ctx context.Context, slot models.Slot) (llm.ModelCon
 ModelConfig 读取单个档位的模型端点配置；未绑定或绑定不可用时返回 ErrSlotNotBound。 供不持有运行时快照的场景（如依赖状态探测）按档位单独取值。
 
 <a name="Store.SetJSEngine"></a>
-### func \(\*Store\) [SetJSEngine](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/store.go#L58>)
+### func \(\*Store\) [SetJSEngine](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/store.go#L59>)
 
 ```go
 func (s *Store) SetJSEngine(engine *jsengine.Engine)
@@ -483,7 +542,7 @@ func (s *Store) SetJSEngine(engine *jsengine.Engine)
 SetJSEngine 注入 JS 运行时：由装配层在构造 Store 后、首次 LoadTools 之前调用。
 
 <a name="ToolSet"></a>
-## type [ToolSet](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/tools.go#L48-L61>)
+## type [ToolSet](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/tools.go#L49-L69>)
 
 ToolSet 是一次工具装配的产出：已构建的工具、与之一一对应的 schema 清单、本次拨号建立的 MCP 会话关闭句柄，以及按服务器粒度降级时收集的英文告警。Tools 与 Infos 顺序一致且恒为非 nil（空清单是正常结果），Warnings 交由调用方记录。会话句柄由 ToolSet 持有，调用方在快照 不再使用时经 Close 释放。
 
@@ -494,6 +553,11 @@ type ToolSet struct {
     // Infos 供模型选择的 schema 清单（顺序与 Tools 相同，恒非 nil）；client 来源工具只并入 schema、
     // 不构建执行器，故其条目多于 Tools——调用方须按来源区分，不得假定二者等长
     Infos []*schema.ToolInfo
+    // Refs 按工具名索引的来源引用（来源 / MCP 服务器 / 版本，恒非 nil），供审核日志等追溯工具出处
+    Refs map[string]tools.Ref
+    // TenantBlacklist 工具级租户黑名单（工具名 → 被拉黑的租户集合，恒非 nil）：装配期一次性读入，
+    // 由运行时按本次运行所属租户过滤下发 schema 与拦截执行
+    TenantBlacklist tools.TenantBlacklist
     // Warnings 按服务器/工具粒度降级时收集的英文告警，供调用方记录（可为 nil）
     Warnings []string
     // contains filtered or unexported fields
@@ -501,13 +565,13 @@ type ToolSet struct {
 ```
 
 <a name="ToolSet.Close"></a>
-### func \(\*ToolSet\) [Close](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/tools.go#L64>)
+### func \(\*ToolSet\) [Close](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/tools.go#L74>)
 
 ```go
 func (ts *ToolSet) Close() error
 ```
 
-Close 关闭本次装配建立的全部 MCP 会话并把错误合并返回；幂等（重复调用或空清单均返回 nil）。
+Close 归还本次装配借用的 MCP 会话并把错误合并返回；幂等（重复调用或空清单均返回 nil）。 有清单缓存时由缓存按引用计数决定是否真正关闭（重建运行时新旧装配短暂并存，旧装配归还后会话 仍可服务新装配）；无缓存（直连构造）时逐条关闭本次装配建立的句柄。
 
 <a name="UsageEmbedder"></a>
 ## type [UsageEmbedder](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/ports.go#L24-L27>)

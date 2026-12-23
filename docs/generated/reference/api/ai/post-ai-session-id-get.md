@@ -25,10 +25,11 @@
 | reviewValve | models.ReviewValve | - | - | - | - |
 | summary | string | - | - | - | - |
 | contextTokens | int | - | - | - | - |
-| contextLimit | int | - | - | - | - |
+| contextTokensEstimated | bool | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| contextLimit | int | - | - | - | - |
 | interactionState | models.AgentInteractionState | - | - | - | - |
 | interactionSubstate | models.AgentInteractionSubstate | - | - | - | - |
 | locked | bool | - | - | - | - |
@@ -49,6 +50,7 @@
   "reviewValve": "string",
   "summary": "string",
   "contextTokens": 0,
+  "contextTokensEstimated": false,
   "contextLimit": 0,
   "interactionState": "string",
   "interactionSubstate": "string",

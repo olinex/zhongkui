@@ -7,6 +7,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -161,6 +162,42 @@ func TestKnowledgeSearch_SnippetTruncation(t *testing.T) {
 	}
 }
 
+// TestKnowledgeSearch_LowConfidence 覆盖结果集低置信度标记：无命中或任一命中被上层标记时
+// lowConfidence 为 true，正常命中时为 false（省略该字段）。
+func TestKnowledgeSearch_LowConfidence(t *testing.T) {
+	cases := []struct {
+		name string
+		hits []KnowledgeHit
+		want bool
+	}{
+		{name: "no hits", hits: nil, want: true},
+		{name: "hits below the threshold", hits: []KnowledgeHit{{DocumentID: "d", Content: "噪声", LowConfidence: true}}, want: true},
+		{name: "normal hits", hits: []KnowledgeHit{{DocumentID: "d", Content: "可用依据"}}, want: false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := &fakeKnowledgeSearcher{hits: c.hits}
+			out, err := knowledgeSearchTool.InvokableRun(knowledgeRuntimeCtx(s, 0), `{"query":"q"}`)
+			if err != nil {
+				t.Fatalf("InvokableRun error = %v", err)
+			}
+			var decoded knowledgeSearchResult
+			if err := json.Unmarshal([]byte(out), &decoded); err != nil {
+				t.Fatalf("result %q is not valid JSON: %v", out, err)
+			}
+			if decoded.LowConfidence != c.want {
+				t.Errorf("lowConfidence = %v, want %v (payload %s)", decoded.LowConfidence, c.want, out)
+			}
+			if !c.want && strings.Contains(out, "lowConfidence") {
+				t.Errorf("result %q contains lowConfidence, want the field omitted for normal hits", out)
+			}
+			if c.want && decoded.Message == "" {
+				t.Errorf("result %q has no message, want a retry hint for a low-confidence result", out)
+			}
+		})
+	}
+}
+
 // TestKnowledgeSearch_CompleteNotTruncated 覆盖整篇展开的命中（Complete=true）不受 SnippetLimit
 // 截断：整篇已是完整规格，截断只会让模型看不到字段定义。
 func TestKnowledgeSearch_CompleteNotTruncated(t *testing.T) {
@@ -246,6 +283,64 @@ func TestKnowledgeSearch_Info(t *testing.T) {
 		if _, ok := js.Properties.Get(forbidden); ok {
 			t.Errorf("property %q is present, want only query/format exposed", forbidden)
 		}
+	}
+}
+
+// TestKnowledgeSearch_ResultBudget 覆盖结果序列化自检：超预算时按条目结构化裁剪（保留 JSON
+// 骨架与 truncated 标记），剩余条目的正文仍是完整原文而不是被截断的半篇；预算非正数或未超限时
+// 原样返回且不带截断标记。
+func TestKnowledgeSearch_ResultBudget(t *testing.T) {
+	content := strings.Repeat("字段定义", 40)
+	hits := make([]KnowledgeHit, 0, 6)
+	for i := range 6 {
+		hits = append(hits, KnowledgeHit{
+			DocumentID: fmt.Sprintf("doc-%d", i),
+			Title:      fmt.Sprintf("文档-%d", i),
+			Content:    content,
+			Complete:   true,
+			Citation:   i + 1,
+		})
+	}
+	budgetCtx := func(budget int) context.Context {
+		return WithKnowledgeRuntime(context.Background(), KnowledgeRuntime{
+			Searcher:          &fakeKnowledgeSearcher{hits: hits},
+			ResultBudgetBytes: budget,
+		})
+	}
+
+	out, err := knowledgeSearchTool.InvokableRun(budgetCtx(900), `{"query":"q"}`)
+	if err != nil {
+		t.Fatalf("InvokableRun error = %v", err)
+	}
+	if !json.Valid([]byte(out)) {
+		t.Fatalf("result %q is not valid JSON after trimming", out)
+	}
+	var decoded struct {
+		Truncated bool                  `json:"truncated"`
+		Results   []knowledgeSearchItem `json:"results"`
+	}
+	if err := json.Unmarshal([]byte(out), &decoded); err != nil {
+		t.Fatalf("result %q is not decodable: %v", out, err)
+	}
+	if !decoded.Truncated {
+		t.Errorf("result %q has no truncated marker, want a structural trim", out)
+	}
+	if len(decoded.Results) == 0 || len(decoded.Results) >= len(hits) {
+		t.Fatalf("results length = %d, want some but fewer than %d entries", len(decoded.Results), len(hits))
+	}
+	for _, item := range decoded.Results {
+		if item.Content != content {
+			t.Errorf("item content = %q, want the whole document (no mid-document truncation)", item.Content)
+		}
+	}
+
+	// 预算非正数表示不自检：原样返回全部条目且不带截断标记
+	untrimmed, err := knowledgeSearchTool.InvokableRun(budgetCtx(0), `{"query":"q"}`)
+	if err != nil {
+		t.Fatalf("InvokableRun error = %v", err)
+	}
+	if strings.Contains(untrimmed, `"truncated"`) {
+		t.Errorf("result %q contains a truncated marker, want the payload untouched", untrimmed)
 	}
 }
 

@@ -18,7 +18,7 @@
 {
   "dimension": "string",
   "item": "string",
-  "protocol": "string",
+  "protocol": "http1",
   "timestampFrom": "1970-01-01T00:00:00Z",
   "timestampTo": "1970-01-01T00:00:00Z",
   "tag": "string",
@@ -32,7 +32,7 @@
 | --- | --- | --- | --- | --- | --- |
 | dimension | models.Dimension | 是 | required,enum=fingerprintDimension | - | - |
 | item | string | 是 | required,max=1024 | - | - |
-| protocol | models.Protocol | - | omitempty,enum=apiProtocol | - | - |
+| protocol | models.Protocol | - | enum=apiProtocol | - | http1 |
 | timestampFrom | time.Time | 是 | required | - | - |
 | timestampTo | time.Time | 是 | required,gtfield=TimestampFrom,maxTimeSpan=TimestampFrom 720h | - | - |
 | tag | string | - | - | - | - |

@@ -31,7 +31,11 @@
             }}
           </span>
           <span class="zk-hint">
-            {{ localeDatetimeFormat(DateTime.fromISO(message.createdAt)) }}
+            {{
+              message.createdAt
+                ? localeDatetimeFormat(DateTime.fromISO(message.createdAt))
+                : ""
+            }}
           </span>
         </div>
 

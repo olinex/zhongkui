@@ -118,12 +118,13 @@ func (a *Atom) String() string {
 // 例如: "在5分钟内，如果标签A和标签B同时出现超过3次，则触发事件"
 type TagEventCondition struct {
 	database.BaseModel
-	// Model 可打标模型键过滤条件，对应 TagSumming 的 model 维度，为空表示不限制（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
-	// 取值来自 models.TaggableModelKey 子集
+	// Model 可打标模型键，对应 TagSumming 的 model 维度（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
+	// 取值来自 models.TaggableModelKey 子集；必填，用于把条件限定在单一模型的标签聚合上
 	Model models.TaggableModelKey `gorm:"column:model;type:VARCHAR(255)"`
-	// Dimension 标签维度类型过滤条件，对应 TagSumming 的 dimension 维度，为空表示不限制（如 "fpTcpClientSig"、"fpTcpServerSig"）
+	// Dimension 标签维度类型，对应 TagSumming 的 dimension 维度（如 "fpTcpClientSig"、"fpTcpServerSig"）；
+	// 必填：tag_summings 按维度展开同一流量，缺维度条件的计数会重复计入同一请求
 	Dimension models.Dimension `gorm:"column:dimension;type:VARCHAR(128)"`
-	// Item 标签维度具体值过滤条件，对应 TagSumming 的 item 维度，为空表示不限制（如具体的指纹签名串）
+	// Item 标签维度具体值过滤条件，对应 TagSumming 的 item 维度，为空表示该维度全部取值（如具体的指纹签名串）
 	Item string `gorm:"column:item;type:VARCHAR(255)"`
 	// TagEventRuleID 所属标签事件规则 ID
 	TagEventRuleID uint `gorm:"column:tag_event_rule_id;type:INT"`

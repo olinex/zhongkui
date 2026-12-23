@@ -34,6 +34,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
+	"zhongkuisec.com/zhongkui/internal/pkg/hotsync"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 	"zhongkuisec.com/zhongkui/internal/pkg/sqlitevtab/vtab"
@@ -58,21 +59,21 @@ tags contains "admin-login" if {
 }`
 
 // tagRuleModel 目标模型类型键，作为规则创建的 model 入参。
-var tagRuleModel = func() string {
+var tagRuleModel = func() models.TaggableModelKey {
 	t, err := utils.TypeKey(&tagRuleTargetModel{})
 	if err != nil {
 		panic("failed to compute tag rule target model: " + err.Error())
 	}
-	return t
+	return models.TaggableModelKey(t)
 }()
 
 // httpTransportTypeKey *network.HttpTransport 的类型键，作为模型选项/元信息/样例接口的入参。
-var httpTransportTypeKey = func() string {
+var httpTransportTypeKey = func() models.TaggableModelKey {
 	t, err := utils.TypeKey(&network.HttpTransport{})
 	if err != nil {
 		panic("failed to compute http transport type key: " + err.Error())
 	}
-	return t
+	return models.TaggableModelKey(t)
 }()
 
 // init 将测试用目标模型注册进引擎注册表，使写路径的模型注册校验（未注册即拒绝）放行。
@@ -237,6 +238,21 @@ func newTagRuleAuthzEnforcer(user *core.User, objects ...string) *casbin.SyncedE
 // setupTagRuleTestRouterWithAuthz 在 setupTagRuleTestRouter 的基础上使用指定用户与策略引擎，
 // 用于验证 dry-run 敏感字段按字段权限过滤（放行 / 拒绝）的差异。
 func setupTagRuleTestRouterWithAuthz(db *database.DB, engine *tagengine.Engine, user *core.User, enforcer *casbin.SyncedEnforcer) *gin.Engine {
+	return setupTagRuleTestRouterWithDeps(db, engine, user, enforcer, nil)
+}
+
+// setupTagRuleTestRouterWithBus 在 setupTagRuleTestRouter 的基础上注入配置变更总线，
+// 用于验证写路径发布变更信号后本进程标签引擎缓存被同步收敛。
+func setupTagRuleTestRouterWithBus(db *database.DB, engine *tagengine.Engine, bus *hotsync.Bus) *gin.Engine {
+	user := newTagRuleTestUser()
+	return setupTagRuleTestRouterWithDeps(db, engine, user, newTagRuleAuthzEnforcer(user, base.WideMatchLabel), bus)
+}
+
+// setupTagRuleTestRouterWithDeps 按指定用户、策略引擎与配置变更总线装配测试路由。
+// bus 为 nil 时写路径的变更发布直接跳过（验证缺少总线不阻断已提交的写响应）。
+func setupTagRuleTestRouterWithDeps(
+	db *database.DB, engine *tagengine.Engine, user *core.User, enforcer *casbin.SyncedEnforcer, bus *hotsync.Bus,
+) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(setupI18nMiddleware())
@@ -257,6 +273,7 @@ func setupTagRuleTestRouterWithAuthz(db *database.DB, engine *tagengine.Engine, 
 		SQLiteVTabPools: pools,
 		TagRuleEngine:   engine,
 		Rbac:            enforcer,
+		HotSync:         bus,
 	})
 	return r
 }
@@ -1306,6 +1323,8 @@ func TestTagRuleListGet(t *testing.T) {
 }
 
 // TestTagRuleInvalidateAfterWrite 写路径后本地引擎缓存被失效。
+// 缓存失效经统一配置变更总线承载：写路径发布 ScopeTagRule 变更信号，
+// 已绑定该域的进程在发布前同步收敛本地引擎缓存（未注入总线时不失效，见 setupTagRuleTestRouter）。
 func TestTagRuleInvalidateAfterWrite(t *testing.T) {
 	Convey("测试写路径后引擎缓存失效", t, func() {
 		db := createTagRuleTestDB(t)
@@ -1315,7 +1334,9 @@ func TestTagRuleInvalidateAfterWrite(t *testing.T) {
 			So(db.Rollback().Error, ShouldBeNil)
 		})
 		engine := tagengine.NewEngine(db, newTagRuleTestLogger())
-		r := setupTagRuleTestRouter(db, engine)
+		bus := hotsync.New(nil, newTagRuleTestLogger(), "tag-rule-test", "web")
+		So(bus.Bind(hotsync.NewBinding(hotsync.ScopeTagRule, engine)), ShouldBeNil)
+		r := setupTagRuleTestRouterWithBus(db, engine, bus)
 		createTagRule(t, db, r, "rule-cache", tagRuleValidRego)
 
 		// 首次识别命中 rule-cache，并填充组编译缓存

@@ -358,13 +358,13 @@ func TestNotificationTemplateRenderTest(t *testing.T) {
 			}
 			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
 			So(resp.Code, ShouldEqual, http.StatusOK)
-			So(resp.Data.ChannelType, ShouldEqual, "*") // 缺省渠道回退 "*"
-			So(resp.Data.Language, ShouldNotBeEmpty)    // 缺省语言回退平台默认
+			So(resp.Data.ChannelType, ShouldEqual, message.ChannelType("*")) // 缺省渠道回退 "*"
+			So(resp.Data.Language, ShouldNotBeEmpty)                         // 缺省语言回退平台默认
 			So(resp.Data.Title, ShouldContainSubstring, "告警规则")
 			So(resp.Data.Content, ShouldContainSubstring, "告警规则")
 		})
 
-		Convey("未知事件返回 400 + CodeNotificationSendFailed", func() {
+		Convey("未知事件在绑定阶段被拒绝（400 + CodeBadBody）", func() {
 			w := doNotificationTemplateRequest(r, http.MethodPost, "/notification/template/render-test", map[string]any{
 				"event": "no-such-event",
 			})
@@ -373,7 +373,7 @@ func TestNotificationTemplateRenderTest(t *testing.T) {
 				Code int `json:"code"`
 			}
 			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
-			So(resp.Code, ShouldEqual, response.CodeNotificationSendFailed)
+			So(resp.Code, ShouldEqual, response.CodeBadBody)
 		})
 
 		Convey("非法模板返回 400 + CodeNotificationSendFailed", func() {

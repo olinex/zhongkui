@@ -101,6 +101,64 @@ func TestNativeStore_AppendAndListMessages(t *testing.T) {
 	}
 }
 
+// TestNativeStore_ConvergeInterruptedMessages 测试启动收敛：仍停在 running 阶段的助手消息改为
+// failed，已落终态的行保持不变。
+func TestNativeStore_ConvergeInterruptedMessages(t *testing.T) {
+	ctx := context.Background()
+	db := aitest.NewSessionDB(t)
+	store, err := NewStore(db)
+	if err != nil {
+		t.Fatalf("NewStore error = %v", err)
+	}
+	session, err := store.CreateSession(ctx, "default", "converge", models.SlotStandard, models.AgentKindKnowledge, testUserUnionID)
+	if err != nil {
+		t.Fatalf("CreateSession error = %v", err)
+	}
+	appendRow := func(phase models.AgentRunPhase) *ai.AgentMessage {
+		row, appendErr := store.AppendNativeMessage(ctx, &ai.AgentMessage{
+			SessionID:   session.ID,
+			TenantName:  session.TenantName,
+			UserUnionID: testUserUnionID,
+			Role:        models.MessageRoleAssistant,
+			MessageKind: llm.APIModeChat,
+			Payload:     serializer.NewCrypto([]byte(`{"role":"assistant"}`)),
+			Phase:       phase,
+		})
+		if appendErr != nil {
+			t.Fatalf("AppendNativeMessage(%q) error = %v", phase, appendErr)
+		}
+		return row
+	}
+	interrupted := appendRow(models.AgentRunPhaseRunning)
+	completed := appendRow(models.AgentRunPhaseDone)
+
+	converged, err := store.ConvergeInterruptedMessages(ctx)
+	if err != nil {
+		t.Fatalf("ConvergeInterruptedMessages error = %v", err)
+	}
+	if converged != 1 {
+		t.Errorf("ConvergeInterruptedMessages() = %d, want 1", converged)
+	}
+	rows, err := store.ListNativeMessages(ctx, session.ID, session.TenantName, testUserUnionID, 0)
+	if err != nil {
+		t.Fatalf("ListNativeMessages error = %v", err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("ListNativeMessages() len = %d, want 2", len(rows))
+	}
+	for _, row := range rows {
+		want := models.AgentRunPhaseDone
+		if row.ID == interrupted.ID {
+			want = models.AgentRunPhaseFailed
+		} else if row.ID != completed.ID {
+			t.Fatalf("unexpected row id = %d", row.ID)
+		}
+		if row.Phase != want {
+			t.Errorf("message %d phase = %q, want %q", row.ID, row.Phase, want)
+		}
+	}
+}
+
 // TestNativeStore_UpdateNativeMessage 测试原生消息原地更新：载荷 / 消息表示 / 引用 / 用量 / 阶段一并
 // 写回且密文落库，跨用户更新视为消息不存在。
 func TestNativeStore_UpdateNativeMessage(t *testing.T) {

@@ -95,6 +95,7 @@
 1304 = "无权访问该会话的在途运行"
 1305 = "会话已达轮次上限，请回滚后再试"
 1306 = "当前会话状态不允许该操作，请稍后再试"
+1307 = "会话数量已达上限，请删除不再需要的会话后重试"
 1400 = "前端配置已被其他浏览器更新，请刷新后重试"
 1401 = "前端配置同步未开启"
 1402 = "通知发送失败"
@@ -128,6 +129,7 @@ aiSkillUnavailable = "技能不存在或已停用"
 aiSkillNameExists = "同名技能已存在"
 aiSkillBuiltinReadonly = "内置技能由代码维护，不可编辑或删除"
 aiSkillInvalidFields = "技能输入字段或固定参数不合法：%v"
+aiSkillContentTooLong = "技能正文超出长度上限：%v"
 aiSkillPeriodicNowTimeRequired = "可周期执行的技能必须包含 name=nowTime、类型为 date 的输入字段"
 periodicReportSkillNotEligible = "所选技能不可用于周期性报告，请选择可周期执行、固定参数含合法时间窗口且包含 nowTime 输入字段的技能"
 periodicReportScheduleInvalid = "cron 表达式非法"
@@ -144,6 +146,7 @@ knowledgeUnsupportedFormat = "不支持的文档格式 `%s`（仅支持 .md/.mar
 datasourceSqliteFileRequired = "创建 sqlite 数据源需要上传 .db 文件"
 datasourceSqliteS3Required = "sqlite 数据源需要启用 S3 对象存储"
 llmToolBuiltinUndeletable = "该批次包含 %d 个内置工具，无法删除"
+llmToolBlacklistTenantUnknown = "租户 `%s` 不存在"
 llmParamItemsEmpty = "items 不能为空"
 llmParamNotDeclared = "参数 `%q` 未在注册表中声明"
 llmParamGroupNotDeclared = "参数分组 `%q` 未在注册表中声明"
@@ -2497,6 +2500,9 @@ other = "IPv6 TCP 数据包"
 [enum.modelKey.packetIPv6UDP]
 other = "IPv6 UDP 数据包"
 
+[enum.modelKey.metricPoint]
+other = "指标数据点"
+
 [enum.modelKey.agentCheckpoint]
 other = "Agent 检查点"
 
@@ -2538,6 +2544,9 @@ other = "模型配置"
 
 [enum.modelKey.llmTool]
 other = "工具"
+
+[enum.modelKey.llmToolTenantBlacklist]
+other = "工具租户黑名单"
 
 [enum.modelKey.mcpServer]
 other = "MCP 服务器"
@@ -2713,6 +2722,16 @@ other = "倒数排名融合（RRF）"
 [enum.fusionStrategy.weighted]
 other = "加权融合"
 
+# 检索路（枚举类 retrievalPath）
+[enum.retrievalPath.hybrid]
+other = "混合检索（向量 + 关键词）"
+
+[enum.retrievalPath.vector]
+other = "仅向量路"
+
+[enum.retrievalPath.keyword]
+other = "仅关键词路"
+
 # 文档切片模式（枚举类 chunkMode）
 [enum.chunkMode.structural]
 other = "结构感知"
@@ -2816,6 +2835,47 @@ other = "已取消"
 [enum.agentRunPhase.suspended]
 other = "待审批"
 
+# 助手动作（枚举类 agentAction）
+[enum.agentAction.approval.decide]
+other = "提交审批决定"
+
+[enum.agentAction.questionnaire.submit]
+other = "提交问卷作答"
+
+[enum.agentAction.chat.send]
+other = "发送提问"
+
+[enum.agentAction.message.copy]
+other = "复制文本"
+
+[enum.agentAction.message.rollback]
+other = "回退到该轮"
+
+[enum.agentAction.message.branch]
+other = "创建分支"
+
+[enum.agentAction.message.compact]
+other = "压缩到此"
+
+# 回合错误码（枚举类 agentTurnErrorCode）
+[enum.agentTurnErrorCode.none]
+other = "无错误"
+
+[enum.agentTurnErrorCode.retrying]
+other = "正在重试"
+
+[enum.agentTurnErrorCode.context_overflow]
+other = "上下文超出上限"
+
+[enum.agentTurnErrorCode.provider_error]
+other = "模型服务错误"
+
+[enum.agentTurnErrorCode.cancelled]
+other = "已取消"
+
+[enum.agentTurnErrorCode.restarted]
+other = "进程重启中断"
+
 # 会话交互状态（枚举类 agentInteractionState）
 [enum.agentInteractionState.waiting]
 other = "等待中"
@@ -2850,6 +2910,9 @@ other = "工具调用中"
 
 [enum.agentInteractionSubstate.compacting]
 other = "上下文压缩中"
+
+[enum.agentInteractionSubstate.idle]
+other = "未开始"
 
 [enum.agentInteractionSubstate.success]
 other = "成功"
@@ -2998,6 +3061,15 @@ other = "可自动审核"
 [enum.auditLevel.none]
 other = "无需审核"
 
+[enum.auditLevel.unavailable]
+other = "分级不可用"
+
+[enum.auditFallback.followValve]
+other = "按会话阀门判定"
+
+[enum.auditFallback.forceMust]
+other = "一律人工审核"
+
 [enum.reviewValve.each]
 other = "逐一审核"
 
@@ -3097,12 +3169,6 @@ other = "工具调用轮数上限"
 [param.agent.maxToolRounds.comment]
 other = "单次自主工具循环的最大轮数（人工审批 / 问卷续跑重新计数），达到上限仍存在工具调用时以该轮文本作为答案"
 
-[param.agent.maxToolResultBytes.label]
-other = "工具结果字节上限"
-
-[param.agent.maxToolResultBytes.comment]
-other = "单个工具返回结果注入模型上下文前的字节上限，超出部分被截断"
-
 [param.agent.runDetachGraceSeconds.label]
 other = "退订宽限秒数"
 
@@ -3140,11 +3206,11 @@ other = "重排候选条数"
 [param.retrieval.candidates.comment]
 other = "融合后送入 LLM 重排的候选条数（每条检索路各取该条数）"
 
-[param.retrieval.expandDocLimit.label]
+[param.retrieval.expandDocLimitBytes.label]
 other = "整篇展开预算"
 
-[param.retrieval.expandDocLimit.comment]
-other = "一次检索中整篇展开的累计长度上限（字符数）：按结果顺序逐篇展开，单篇超过该值或展开后累计超过该值的文档降级保持原分块且不再截断整篇；非正数表示关闭整篇展开"
+[param.retrieval.expandDocLimitBytes.comment]
+other = "一次检索中整篇展开的累计字节上限：按结果顺序逐篇展开，单篇超过该值或展开后累计超过该值的文档降级保持原分块且不截断整篇；应与单条工具结果字节上限（context.toolResultTrimBytes）同源并小于它，非正数表示关闭整篇展开"
 
 [param.retrieval.fusion.label]
 other = "融合策略"
@@ -3182,24 +3248,18 @@ other = "重排温度"
 [param.retrieval.rerankTemperature.comment]
 other = "LLM 重排调用使用的生成温度，越低排序越确定"
 
+[param.retrieval.minRelevanceScore.label]
+other = "相关度阈值"
+
+[param.retrieval.minRelevanceScore.comment]
+other = "最终结果的相关度阈值：融合分低于该值的命中被丢弃，全部被丢弃时本次检索标记为低置信度并提示模型没有可用依据；0 表示关闭阈值（保留全部 topK）。阈值作用于融合后的分数，rrf 融合分数量级远小于 1，与 rrf 搭配时应取很小的值或改用 weighted 融合"
+
 # ---- session：会话上下文注入上限 ----
-[param.session.maxContextMessages.label]
-other = "上下文消息条数上限"
-
-[param.session.maxContextMessages.comment]
-other = "注入 LLM 上下文的历史消息条数上限"
-
 [param.session.maxContextBytes.label]
 other = "业务数据注入上限"
 
 [param.session.maxContextBytes.comment]
 other = "前端透传 businessData 单次注入的总大小上限（字节）"
-
-[param.session.compactThresholdRatio.label]
-other = "自动压缩阈值"
-
-[param.session.compactThresholdRatio.comment]
-other = "触发自动压缩的占用比例阈值（占用 token / 档位容量）"
 
 [param.session.maxUserTurns.label]
 other = "会话轮次上限"
@@ -3207,11 +3267,48 @@ other = "会话轮次上限"
 [param.session.maxUserTurns.comment]
 other = "有效轮次的会话上限（会话内当前存在的用户提问条数）；达到即自动锁定并拒绝新提问，回滚使轮次降到上限以下即自动解锁"
 
+[param.session.maxSessions.label]
+other = "会话数量上限"
+
+[param.session.maxSessions.comment]
+other = "每个租户每名用户可同时保留的活跃普通会话数；达到上限即拒绝新建会话，删除不再需要的会话后即可继续创建；≤0 表示不设上限"
+
 [param.session.topicSystemPrompt.label]
 other = "会话主题提示词"
 
 [param.session.topicSystemPrompt.comment]
 other = "据会话首条用户消息生成会话短主题的系统提示词"
+
+# ---- context：上下文预算占比与各类预留 ----
+[param.context.budgetRatio.label]
+other = "上下文预算占比"
+
+[param.context.budgetRatio.comment]
+other = "档位容量按该比例折算为可用预算，历史窗口与自动压缩按此预算规划（容量 × 占比 − 固定开销 − 输出预留 − 工具结果预留）"
+
+[param.context.outputReserveTokens.label]
+other = "输出预留 token"
+
+[param.context.outputReserveTokens.comment]
+other = "每次模型调用为输出预留的 token 数，从上下文预算中扣除"
+
+[param.context.toolResultReserveTokens.label]
+other = "工具结果预留 token"
+
+[param.context.toolResultReserveTokens.comment]
+other = "回合内工具结果累积预留的 token 数（通常取最大工具轮数 × 单轮经验上限），从上下文预算中扣除"
+
+[param.context.toolResultTrimBytes.label]
+other = "工具结果字节上限"
+
+[param.context.toolResultTrimBytes.comment]
+other = "单条工具结果注入模型上下文前的字节上限，超出部分按结构化裁剪保留 JSON 骨架与 truncated 标记"
+
+[param.context.retainToolRounds.label]
+other = "降级保留工具轮数"
+
+[param.context.retainToolRounds.comment]
+other = "运行期上下文降级时原样保留的最近工具轮数，更早的工具结果才会被结构化裁剪"
 
 # ---- memory：长期记忆与会话摘要 ----
 [param.memory.enabled.label]
@@ -3255,12 +3352,6 @@ other = "会话摘要提示词"
 
 [param.memory.summarySystemPrompt.comment]
 other = "滚动摘要会话历史时使用的系统提示词"
-
-[param.memory.summaryMinEvictedMessages.label]
-other = "摘要触发条数"
-
-[param.memory.summaryMinEvictedMessages.comment]
-other = "窗口外未摘要消息达到该条数时触发滚动摘要"
 
 [param.memory.evictedMessageByteLimit.label]
 other = "摘要单条消息字节上限"
@@ -4795,7 +4886,7 @@ other = "  zki benchmark rag-offline --dataset scifact --scale small\n  zki benc
 other = "RAG 在线端到端基准"
 
 [cmd.benchmark.rag-online.long]
-other = "把 BEIR 数据集导入知识库专用租户，走真实 embedding 与混合检索（可选 LLM 重排），按 qrels 计算文档级召回与 MRR；需要配置文件、数据库与已启用的 AI 运行时。"
+other = "把 BEIR 数据集导入知识库专用租户，走真实 embedding 与混合检索（可选 LLM 重排），按 qrels 计算文档级召回与 MRR；--search 可只跑向量或关键词单路，用于量化各路对最终结果的贡献（混合模式额外输出关键词覆盖率与归因）。需要配置文件、数据库与已启用的 AI 运行时。"
 
 [cmd.benchmark.rag-online.example]
 other = "  zki benchmark rag-online --dataset scifact --scale small --tenant bench-scifact"
@@ -4860,11 +4951,110 @@ other = "跳过 LLM 重排，仅用向量与关键词融合结果评估"
 [flag.benchmark.rag-online.cleanup]
 other = "基准结束后清理该租户的基准文档与分块"
 
+[flag.benchmark.rag-online.search]
+other = "本次评测执行的检索路：hybrid（向量 + 关键词融合）| vector（仅向量）| keyword（仅关键词，不调用 embedding）"
+
+[flag.benchmark.rag-online.baseline]
+other = "把本次在线评测报告写回在线基线文件，而不是与基线比较"
+
+[flag.benchmark.rag-online.baseline-file]
+other = "在线基线文件路径（默认按数据集与检索路隔离到 testdata/golden/<数据集>/<检索路>.json）"
+
+[flag.benchmark.rag-online.no-baseline]
+other = "跳过与在线基线的比较（仅输出本次评测结果，用于临时评估其他数据集）"
+
+[flag.benchmark.rag-offline.baseline]
+other = "把本次评测结果写回黄金基线文件，而不是与基线比较"
+
+[flag.benchmark.rag-offline.baseline-file]
+other = "黄金基线文件路径（默认 scifact/large 口径）"
+
+[flag.benchmark.rag-offline.no-baseline]
+other = "跳过与黄金基线的比较（仅输出本次评测结果，用于临时评估其他数据集）"
+
 [flag.benchmark.rag-online.top-k]
 other = "检索评估的截断深度 K：同时作为检索的最终条数与各指标的 @K（默认 5）"
 
 [cli.benchmark.download-title]
 other = "下载 BEIR 数据集"
+
+[cli.benchmark.baseline-written]
+other = "黄金基线已写入 [[.Path]]"
+
+[cli.benchmark.baseline-passed]
+other = "黄金基线未退化：指标未劣于基线（[[.Path]]）"
+
+[cli.benchmark.baseline-regressed]
+other = "黄金基线退化：指标劣于基线 [[.Path]]，确认是预期变化后请用 --baseline 刷新基线"
+
+[cli.benchmark.baseline-incomparable]
+other = "数据集或档位与黄金基线不一致，已跳过基线比较（[[.Path]]）；需要按当前口径建基线请加 --baseline"
+
+[cli.benchmark.baseline-conflict]
+other = "参数冲突：--baseline 与 --no-baseline 不能同时使用"
+
+[cli.benchmark.invalid-search]
+other = "检索路取值非法：[[.Value]]（可选 hybrid | vector | keyword）"
+
+[cli.benchmark.online-baseline-written]
+other = "在线基线已写入 [[.Path]]"
+
+[cli.benchmark.online-baseline-passed]
+other = "在线基线未退化：指标未劣于基线（[[.Path]]）"
+
+[cli.benchmark.online-baseline-regressed]
+other = "在线基线退化：指标劣于基线 [[.Path]]，确认是预期变化后请用 --baseline 刷新基线"
+
+[cli.benchmark.online-baseline-incomparable]
+other = "数据集、规模、评估深度或检索路与在线基线不一致，已跳过比较（[[.Path]]）；需要按当前口径建基线请加 --baseline"
+
+[cli.benchmark.online-baseline-rerank]
+other = "启用 LLM 重排时结果不确定，已跳过在线基线比较（[[.Path]]）；建议加 --no-rerank 以获得可复现基线"
+
+[cli.benchmark.online-diff.recallAtK]
+other = "检索路 [[.Mode]] Recall@[[.K]] [[.Current]] 低于在线基线 [[.Baseline]]"
+
+[cli.benchmark.online-diff.mrrAtK]
+other = "检索路 [[.Mode]] MRR@[[.K]] [[.Current]] 低于在线基线 [[.Baseline]]"
+
+[cli.benchmark.online-diff.ndcgAtK]
+other = "检索路 [[.Mode]] NDCG@[[.K]] [[.Current]] 低于在线基线 [[.Baseline]]"
+
+[cli.benchmark.online-diff.precisionAtK]
+other = "检索路 [[.Mode]] Precision@[[.K]] [[.Current]] 低于在线基线 [[.Baseline]]"
+
+[cli.benchmark.baseline-diff.missingMode]
+other = "基线包含模式 [[.Mode]]，本次评测缺少该模式"
+
+[cli.benchmark.baseline-diff.extraMode]
+other = "本次评测新增模式 [[.Mode]]，基线中不存在"
+
+[cli.benchmark.baseline-diff.structureFidelity]
+other = "模式 [[.Mode]] 结构保真率 [[.Current]] 未达到 1"
+
+[cli.benchmark.baseline-diff.noiseClearance]
+other = "模式 [[.Mode]] 噪声清除率 [[.Current]] 未达到 1"
+
+[cli.benchmark.baseline-diff.recallAtK]
+other = "模式 [[.Mode]] Recall@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
+
+[cli.benchmark.baseline-diff.mrrAtK]
+other = "模式 [[.Mode]] MRR@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
+
+[cli.benchmark.baseline-diff.ndcgAtK]
+other = "模式 [[.Mode]] NDCG@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
+
+[cli.benchmark.baseline-diff.precisionAtK]
+other = "模式 [[.Mode]] Precision@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
+
+[cli.benchmark.baseline-diff.zeroRelevanceRate]
+other = "模式 [[.Mode]] 零相关命中率 [[.Current]] 高于基线 [[.Baseline]]"
+
+[cli.benchmark.baseline-diff.tooShortRate]
+other = "模式 [[.Mode]] 过短率 [[.Current]] 高于基线 [[.Baseline]]"
+
+[cli.benchmark.baseline-diff.tooLongRate]
+other = "模式 [[.Mode]] 超长率 [[.Current]] 高于基线 [[.Baseline]]"
 
 [cli.benchmark.dataset-ready]
 other = "数据集就绪：[[.Docs]] 篇文档、[[.Queries]] 条查询（来源 [[.Source]]，目录 [[.Dir]]）"
@@ -4941,11 +5131,29 @@ other = "过短率"
 [cli.benchmark.col.too-long]
 other = "超长率"
 
+[cli.benchmark.col.zero-relevance]
+other = "零相关命中率"
+
 [cli.benchmark.col.tenant]
 other = "租户"
 
 [cli.benchmark.col.chunk-mode]
 other = "切片模式"
+
+[cli.benchmark.col.search-path]
+other = "检索路"
+
+[cli.benchmark.col.keyword-coverage]
+other = "关键词路覆盖率"
+
+[cli.benchmark.col.keyword-only]
+other = "仅关键词路命中"
+
+[cli.benchmark.col.vector-only]
+other = "仅向量路命中"
+
+[cli.benchmark.col.both]
+other = "两路共同命中"
 
 [cli.benchmark.col.rerank]
 other = "重排"
@@ -4997,6 +5205,21 @@ other = "只准备 pcap 数据后退出"
 [flag.benchmark.capture.out]
 other = "把基准报告写入指定 JSON 文件"
 
+[flag.benchmark.capture.baseline]
+other = "以本次结果重写抓包黄金基线"
+
+[flag.benchmark.capture.baseline-file]
+other = "抓包黄金基线文件路径（为空时按 GOOS-GOARCH 取默认路径）"
+
+[flag.benchmark.capture.no-baseline]
+other = "跳过与抓包黄金基线的比较"
+
+[flag.benchmark.capture.fail-on-skip]
+other = "环境不支持导致用例被跳过时判为失败（供严格 CI 门禁使用）"
+
+[flag.benchmark.capture.repeat]
+other = "每个用例的重复次数，取吞吐最高的一次参与比较（默认 1）"
+
 [cli.benchmark.capture.preparing]
 other = "准备抓包基准数据：[[.Dir]]"
 
@@ -5015,6 +5238,36 @@ other = "跳过用例 [[.Name]]：[[.Reason]]"
 [cli.benchmark.capture.summary]
 other = "抓包基准完成：成功 [[.OK]] 个，跳过 [[.Skipped]] 个"
 
+[cli.benchmark.capture.baseline-missing]
+other = "未找到抓包黄金基线 [[.Path]]，已跳过基线比较；先执行 capture --baseline 生成基线"
+
+[cli.benchmark.capture.baseline-no-cases]
+other = "本次没有成功执行的抓包用例，无法与基线 [[.Path]] 比较"
+
+[cli.benchmark.capture.baseline-not-run]
+other = "用例 [[.Name]] 存在于基线中但本次未成功执行（环境不支持或不满足前置条件）"
+
+[cli.benchmark.capture.skipped-not-allowed]
+other = "严格模式下不允许跳过用例：[[.Cases]]"
+
+[cli.benchmark.capture-diff.platform]
+other = "基线平台 [[.Baseline]] 与当前平台 [[.Current]] 不一致，指标不可比"
+
+[cli.benchmark.capture-diff.missing-case]
+other = "用例 [[.Case]] 不在基线中，确认口径后执行 capture --baseline 刷新基线"
+
+[cli.benchmark.capture-diff.sent]
+other = "用例 [[.Case]] 发送包数 [[.Current]] 与基线 [[.Baseline]] 不一致（用例数据或口径变了）"
+
+[cli.benchmark.capture-diff.loss]
+other = "用例 [[.Case]] 丢包率 [[.Current]] 高于基线 [[.Baseline]] 加容差"
+
+[cli.benchmark.capture-diff.pps]
+other = "用例 [[.Case]] PPS [[.Current]] 低于基线 [[.Baseline]] 减 20%"
+
+[cli.benchmark.capture-diff.bps]
+other = "用例 [[.Case]] BPS [[.Current]] 低于基线 [[.Baseline]] 减 20%"
+
 [cli.benchmark.capture.invalid-wire]
 other = "无效的 wire 取值 [[.Value]]：可选 all、libpcap、platform、afpacket、xdp、xdp-native（[[.Err]]）"
 
@@ -5028,3 +5281,55 @@ other = "无效的抓取口径 [[.Value]]：可选 copy、raw、both"
 other = "--slow 仅适用于 copy 口径，不能与 --mode raw 同时使用"
 
 
+
+# 参数文案骨架（由 cmd/paramsgen 依据注册表生成，正文需人工补全）
+
+[param.agent.auditFallback.label]
+other = "审核分级降级策略"
+
+[param.agent.auditFallback.comment]
+other = "审核分级模型（flash 档位）不可用时采用的策略：按会话阀门判定时仅「逐一审核」阀门仍需人工，其余自动执行；一律人工审核则把所有调用升级为必须审核"
+
+# 参数文案骨架（由 cmd/paramsgen 依据注册表生成，正文需人工补全）
+
+[param.agent.mcpCatalogTTLSeconds.label]
+other = "MCP 清单缓存有效期"
+
+[param.agent.mcpCatalogTTLSeconds.comment]
+other = "MCP 工具清单与会话的缓存有效期（秒）：重建运行时会复用有效期内已握手的会话与已取回的工具，不再全量拨号；0 表示不缓存（每次重建重新拨号）"
+
+# 参数文案骨架（由 cmd/paramsgen 依据注册表生成，正文需人工补全）
+
+[param.agent.skillReserveTokens.label]
+other = "技能段 token 预留"
+
+[param.agent.skillReserveTokens.comment]
+other = "技能正文在上下文预算中的预留 token 上限：本轮技能段的估算占用按此封顶，同时也是创建技能时正文估算 token 的上限"
+
+[param.skill.maxContentRunes.label]
+other = "技能正文长度上限"
+
+[param.skill.maxContentRunes.comment]
+other = "技能正文的 rune 数上限（创建 / 更新技能时校验），与技能段 token 预留共同构成双阈值"
+
+# 参数文案骨架（由 cmd/paramsgen 依据注册表生成，正文需人工补全）
+
+[param.retrieval.keywordWindow.label]
+other = "关键词严格层窗口"
+
+[param.retrieval.keywordWindow.comment]
+other = "关键词路严格层的窗口二元组数（2–8）：窗口内允许漏一个二元组，数值越大判定越宽松；它只影响查询串构造（排序加权），不改变索引"
+
+[param.retrieval.keywordRelaxed.label]
+other = "关键词宽松召回层"
+
+[param.retrieval.keywordRelaxed.comment]
+other = "关键词路是否启用宽松召回层：true（默认）时宽松层负责过滤召回、严格层只做排序加权；false 时只用严格层过滤与排序（召回更窄），作为对照口径与回滚开关"
+
+# 参数文案骨架（由 cmd/paramsgen 依据注册表生成，正文需人工补全）
+
+[param.retrieval.paths.label]
+other = "检索路"
+
+[param.retrieval.paths.comment]
+other = "一次检索执行哪些路：hybrid 同时跑向量路与关键词路并融合；keyword 只跑关键词路，不调用 embedding（embedding 不可用时可用）；vector 只跑向量路，会丢失中文关键词召回"

@@ -1,11 +1,14 @@
-// 本文件声明封闭取值参数的取值类型（对话档位、融合策略、分块模式）：由类型自身给出可选清单
-// 与枚举类名，注册表据此派生元信息。
+// 本文件声明封闭取值参数的取值类型（检索路）：由类型自身给出可选清单与枚举类名，注册表据此派生
+// 元信息。取值类型由归属包声明的参数（agent.defaultSlot 用 models.Slot、agent.auditFallback 用
+// contract.AuditFallbackStrategy、retrieval.fusion 用 retrieval.FusionStrategy、chunking.mode 用
+// llm.ChunkMode）不在此声明，其取值空间登记在 params.go 的 externalValueSpaces，枚举类由各归属包
+// 自行注册。
 package config
 
 import (
 	"slices"
 
-	"zhongkuisec.com/zhongkui/internal/models"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
 	"zhongkuisec.com/zhongkui/internal/pkg/enum"
 )
 
@@ -18,57 +21,31 @@ type paramOptioned interface {
 	paramEnumType() string
 }
 
-// ChatSlot 是对话档位参数值（agent.defaultSlot）：取值空间为 models.ChatSlotValues()，
-// 即 llmSlot 枚举类的对话档位子集，embedding 不可作为默认对话档位。
-type ChatSlot string
+// RetrievalPaths 是一次检索执行哪些路的参数值（retrieval.paths）。
+type RetrievalPaths string
 
-// paramOptions 返回对话档位取值清单（新增档位只需改 models.AllSlots）。
-func (ChatSlot) paramOptions() []string {
-	return models.ChatSlotValues()
+// paramOptions 返回检索路取值清单。
+func (RetrievalPaths) paramOptions() []string {
+	return slices.Clone(retrievalPathsValues)
 }
 
-// paramEnumType 返回对话档位文案所属的枚举类名。
-func (ChatSlot) paramEnumType() string {
-	return "llmSlot"
+// paramEnumType 返回检索路文案所属的枚举类名。
+func (RetrievalPaths) paramEnumType() string {
+	return "retrievalPath"
 }
 
-// FusionStrategy 是混合检索融合策略参数值（retrieval.fusion）。
-type FusionStrategy string
-
-// paramOptions 返回融合策略取值清单。
-func (FusionStrategy) paramOptions() []string {
-	return slices.Clone(fusionStrategyValues)
-}
-
-// paramEnumType 返回融合策略文案所属的枚举类名。
-func (FusionStrategy) paramEnumType() string {
-	return "fusionStrategy"
-}
-
-// ChunkMode 是切片模式参数值（chunking.mode）。
-type ChunkMode string
-
-// paramOptions 返回切片模式取值清单。
-func (ChunkMode) paramOptions() []string {
-	return slices.Clone(chunkModeValues)
-}
-
-// paramEnumType 返回切片模式文案所属的枚举类名。
-func (ChunkMode) paramEnumType() string {
-	return "chunkMode"
-}
-
-// fusionStrategyValues 是融合策略取值空间的唯一声明（声明顺序即前端下拉顺序）：
+// retrievalPathsValues 是检索路取值空间的唯一声明（声明顺序即前端下拉顺序）：
 // 枚举类条目与参数 Options 均由它派生。
-var fusionStrategyValues = []string{FusionRRF, FusionWeighted}
+var retrievalPathsValues = []string{
+	string(RetrievalPathHybrid),
+	string(RetrievalPathVector),
+	string(RetrievalPathKeyword),
+}
 
-// chunkModeValues 是切片模式取值空间的唯一声明（声明顺序即前端下拉顺序）：
-// 枚举类条目与参数 Options 均由它派生。
-var chunkModeValues = []string{ChunkModeStructural, ChunkModeRecursive, ChunkModeSemantic}
-
-// registerParamEnums 把参数取值空间登记为正式枚举类（类名全局唯一）：登记后前端可经
-// /admin/enum/list 取得双语 label，参数下拉据此渲染可选项文案。须在注册表派生之前调用。
+// registerParamEnums 把本包声明的参数取值空间登记为正式枚举类（类名全局唯一）：登记后前端可经
+// /admin/enum/list 取得双语 label，参数下拉据此渲染可选项文案。须在注册表派生之前调用；取值类型
+// 归归属包的枚举类（auditFallback / chunkMode）由各包 init 自行注册，不在此重复登记。
 func registerParamEnums() {
-	enum.Register(enum.Type{Name: "fusionStrategy", Entries: enum.EntriesOf(fusionStrategyValues)})
-	enum.Register(enum.Type{Name: "chunkMode", Entries: enum.EntriesOf(chunkModeValues)})
+	enum.Register(enum.Type{Name: "fusionStrategy", Entries: enum.EntriesOf(retrieval.FusionStrategyValues())})
+	enum.Register(enum.Type{Name: "retrievalPath", Entries: enum.EntriesOf(retrievalPathsValues)})
 }

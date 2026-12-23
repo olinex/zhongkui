@@ -1,5 +1,5 @@
 // Package textsearch 提供关键词检索的词元化能力：把文本切成确定性的检索词元，并据此
-// 构造 PostgreSQL 的 tsvector 索引文本与 to_tsquery 查询串。
+// 构造 PostgreSQL 的 tsvector 索引文本与双层 to_tsquery 查询串。
 //
 // PostgreSQL 内置的 simple 文本检索配置只按空白与标点切分，不识别 CJK 词边界，连续的
 // 中文会被当成单个超长 lexeme，导致中文关键词检索恒不命中。本包用相邻二元组（bigram）
@@ -10,6 +10,10 @@
 // 方向控制符等格式字符（Cf）；把繁体字折叠为简体标准形（OpenCC 单字表），使「網絡」与
 // 「网络」、「知\u200b识库」与「知识库」产出相同词元。拉丁高频虚词按停用词丢弃，CJK 词元
 // 不受影响。
+//
+// 查询串分两层（见 BuildQuery）：宽松层负责召回——段内二元组全 OR，短专名少命中一个字也能
+// 被召回；严格层负责排序——段内按窗口切分、每个窗口允许漏一个二元组，命中越紧致的分块越
+// 靠前。两层由同一份词元构造，只是容错度不同，因此不存在「索引用一套、查询用另一套」的分叉。
 package textsearch
 
 import (
@@ -28,13 +32,39 @@ const maxQueryTerms = 64
 // 截断后仍保持索引与查询两侧同形可比，同时避免逼近 PostgreSQL 的 lexeme 长度上限。
 const maxLatinTermRunes = 96
 
+// DefaultQueryWindow 是严格层窗口的默认二元组数：窗口内允许漏一个二元组，即「4 个里中 3 个」
+// 视为该窗口匹配，用于在表达「命中得够紧致」时不因为边界差一个字就整体判负。
+const DefaultQueryWindow = 4
+
+// segment 是一段连续同类文字产生的词元：标点与中英交界都是段边界。段边界用于查询分层——
+// 段内可以相互「兜底」，段间必须同时命中。
+type segment struct {
+	// cjk 该段是否来自 CJK 文字（决定停用词表与二元组切分方式）
+	cjk bool
+	// terms 段内词元（CJK 为相邻二元组，拉丁为整段小写化），未过滤停用词
+	terms []string
+}
+
 // Tokenize 把文本切成确定性的检索词元：先做归一化与繁简折叠，再把拉丁字母与数字的连续
 // 片段小写化为一个词元（超长时按上限截断、命中停用词时丢弃），CJK 字符按相邻二元组
 // （bigram）切分（单个 CJK 字符保留自身），其余字符作为边界丢弃。
 func Tokenize(text string) []string {
-	text = normalize(text)
+	segments := tokenizeSegments(normalize(text))
+	if len(segments) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(segments))
+	for _, seg := range segments {
+		out = append(out, seg.filterTerms()...)
+	}
+	return out
+}
+
+// tokenizeSegments 把已归一化的文本切成词元段：CJK 连续片段按相邻二元组切分，拉丁字母数字
+// 连续片段小写化为单个词元；其余字符既是段边界也是段的终点。
+func tokenizeSegments(text string) []segment {
 	var (
-		out  []string
+		out  []segment
 		word []rune
 		cjk  []rune
 	)
@@ -47,28 +77,22 @@ func Tokenize(text string) []string {
 		}
 		term := strings.ToLower(string(word))
 		word = word[:0]
-		if _, stop := latinStopwords[term]; stop {
-			return
-		}
-		out = append(out, term)
+		out = append(out, segment{terms: []string{term}})
 	}
 	flushCJK := func() {
-		appendTerm := func(term []rune) {
-			if _, stop := cjkStopwords[string(term)]; stop {
-				return
-			}
-			out = append(out, string(term))
+		if len(cjk) == 0 {
+			return
 		}
-		switch len(cjk) {
-		case 0:
-		case 1:
-			appendTerm(cjk)
-		default:
+		terms := make([]string, 0, len(cjk))
+		if len(cjk) == 1 {
+			terms = append(terms, string(cjk))
+		} else {
 			for i := 0; i+1 < len(cjk); i++ {
-				appendTerm(cjk[i : i+2])
+				terms = append(terms, string(cjk[i:i+2]))
 			}
 		}
 		cjk = cjk[:0]
+		out = append(out, segment{cjk: true, terms: terms})
 	}
 	for _, r := range text {
 		switch {
@@ -85,6 +109,22 @@ func Tokenize(text string) []string {
 	}
 	flushWord()
 	flushCJK()
+	return out
+}
+
+// filterTerms 返回段内去掉停用词后的词元（CJK 段用 CJK 停用词表，拉丁段用拉丁停用词表）。
+func (s segment) filterTerms() []string {
+	out := make([]string, 0, len(s.terms))
+	for _, term := range s.terms {
+		if s.cjk {
+			if _, stop := cjkStopwords[term]; stop {
+				continue
+			}
+		} else if _, stop := latinStopwords[term]; stop {
+			continue
+		}
+		out = append(out, term)
+	}
 	return out
 }
 
@@ -130,57 +170,117 @@ func IndexText(text string) string {
 	return strings.Join(Tokenize(text), " ")
 }
 
-// QueryText 返回 to_tsquery('simple', ?) 使用的查询串：拉丁词元之间以 AND 连接（保持多词
-// 同时出现的语义）；CJK 相邻二元组按奇偶下标交叉分成两组，组内 OR、组间 AND，要求至少命中
-// 两个 bigram（见 cjkGroups）；两类之间以 AND 连接。词元去重后按出现顺序截断到上限；没有
-// 任何词元时返回空串与 false，调用方应跳过关键词检索（to_tsquery 不接受空串）。
-func QueryText(text string) (string, bool) {
-	terms := uniqueTerms(Tokenize(text))
-	if len(terms) == 0 {
-		return "", false
-	}
-	if len(terms) > maxQueryTerms {
-		terms = terms[:maxQueryTerms]
-	}
-	latin := make([]string, 0, len(terms))
-	cjk := make([]string, 0, len(terms))
-	for _, term := range terms {
-		if isCJKTerm(term) {
-			cjk = append(cjk, term)
-			continue
-		}
-		latin = append(latin, term)
-	}
-	groups := make([]string, 0, 3)
-	if len(latin) > 0 {
-		groups = append(groups, strings.Join(latin, " & "))
-	}
-	groups = append(groups, cjkGroups(cjk)...)
-	return strings.Join(groups, " & "), true
+// Query 是一次关键词检索的双层查询串：两层都由同一份词元与同一套段边界构造，区别只在容错度。
+// 调用方用 Relaxed 过滤、用 Strict 加权排序，把「召回」与「精度」分开表达。
+type Query struct {
+	// Relaxed 宽松层：段内二元组全部 OR（短专名少命中一个字也能召回）、段间 AND、拉丁词元 AND
+	Relaxed string
+	// Strict 严格层：CJK 段按窗口切分，窗口内允许漏一个二元组、窗口间 AND；拉丁段与宽松层一致
+	Strict string
 }
 
-// cjkGroups 把 CJK 词元切成「至少命中两个词元」的 tsquery 组合：按奇偶下标交叉分成两组，
-// 组内 OR、组间 AND。相邻二元组必然落在不同组，因此命中一段连续中文（两个及以上 bigram）的
-// 分块一定同时满足两组，而只共享单个常见 bigram 的分块会被挡掉——这是在不引入语料统计的
-// 前提下近似 BM25 的 minimum-should-match，用于压低 OR 语义带来的候选噪声。
-// 只有一个词元时不做约束。
-func cjkGroups(cjk []string) []string {
-	switch len(cjk) {
-	case 0:
-		return nil
-	case 1:
-		return []string{cjk[0]}
+// BuildQuery 把查询文本构造成双层 to_tsquery('simple', ?) 查询串：
+//   - 先按词元化口径分段（标点与中英交界即段边界），段内去停用词并去重，跨段按出现顺序去重
+//     并截断到词元上限；
+//   - 宽松层把全部 CJK 二元组并成一个 OR 池、拉丁词元（标识符）仍按 AND 约束：CJK 侧只要命中
+//     池中任一二元组就进入候选——这解决「3 字查询要求两个二元组同时命中、正文换个词边界就整段
+//     漏召回」的问题，也避免疑问尾段（如「会怎样」）把整条查询判死；拉丁串是强标识符，仍要求
+//     全部命中；
+//   - 严格层按段分别构造：CJK 段按 window 个二元组切窗（相邻窗口重叠一个词元），每个窗口生成
+//     「漏一个」的全部组合（如 4 个词元生成 4 个三词元 AND 组），窗口与段之间 AND。它表达的是
+//     「紧致命中」，用于排序加权，而不是过滤。
+//
+// window 小于 2 时取 DefaultQueryWindow。没有任何词元时返回零值与 false，调用方应跳过关键词
+// 检索（to_tsquery 不接受空串）。
+func BuildQuery(text string, window int) (Query, bool) {
+	if window < 2 {
+		window = DefaultQueryWindow
 	}
-	even := make([]string, 0, len(cjk)/2+1)
-	odd := make([]string, 0, len(cjk)/2)
-	for i, term := range cjk {
-		if i%2 == 0 {
-			even = append(even, term)
+	segments := tokenizeSegments(normalize(text))
+	var (
+		// strictGroups 严格层的 AND 组（CJK 窗口组与拉丁词元）
+		strictGroups []string
+		// latinTerms 拉丁词元：宽松层仍要求全部命中
+		latinTerms []string
+		// cjkPool 全部 CJK 二元组：宽松层合并为一个 OR 池
+		cjkPool []string
+	)
+	seen := make(map[string]struct{})
+	for _, seg := range segments {
+		terms := make([]string, 0, len(seg.terms))
+		for _, term := range seg.filterTerms() {
+			// 跨段去重与上限：超长查询按出现顺序保留前 maxQueryTerms 个词元
+			if _, dup := seen[term]; dup {
+				continue
+			}
+			if len(seen) >= maxQueryTerms {
+				break
+			}
+			seen[term] = struct{}{}
+			terms = append(terms, term)
+		}
+		if len(terms) == 0 {
 			continue
 		}
-		odd = append(odd, term)
+		if !seg.cjk {
+			latinTerms = append(latinTerms, terms[0])
+			strictGroups = append(strictGroups, terms[0])
+			continue
+		}
+		cjkPool = append(cjkPool, terms...)
+		strictGroups = append(strictGroups, strictGroupsOf(terms, window)...)
 	}
-	return []string{joinOrGroup(even), joinOrGroup(odd)}
+	if len(latinTerms) == 0 && len(cjkPool) == 0 {
+		return Query{}, false
+	}
+	relaxedGroups := make([]string, 0, len(latinTerms)+1)
+	relaxedGroups = append(relaxedGroups, latinTerms...)
+	if len(cjkPool) > 0 {
+		relaxedGroups = append(relaxedGroups, joinOrGroup(cjkPool))
+	}
+	return Query{
+		Relaxed: strings.Join(relaxedGroups, " & "),
+		Strict:  strings.Join(strictGroups, " & "),
+	}, true
+}
+
+// strictGroupsOf 返回一段 CJK 词元在严格层的 AND 组：按 window 切窗，每窗生成「漏一个词元」的
+// 全部组合，窗口间 AND；单词元段无法再分层，原样返回。窗口按 window-1 步进，保证相邻窗口重叠
+// 一个词元，使命中断裂处仍能从相邻窗口得到一次机会。
+func strictGroupsOf(terms []string, window int) []string {
+	if len(terms) < 2 {
+		return []string{terms[0]}
+	}
+	groups := make([]string, 0, len(terms)/(window-1)+1)
+	for start := 0; start < len(terms); start += window - 1 {
+		end := min(start+window, len(terms))
+		groups = append(groups, skipOneGroup(terms[start:end]))
+		if end == len(terms) {
+			break
+		}
+	}
+	return groups
+}
+
+// skipOneGroup 生成「窗口内漏一个词元」的 OR 组合：m 个词元生成 m 个 (m-1) 词元的 AND 组，
+// 组间 OR。按「优先保留靠前词元」的顺序枚举（先漏最后一个），使查询串读起来与原文顺序一致。
+// 单词元窗口没有可漏的余地，直接返回该词元。
+func skipOneGroup(window []string) string {
+	if len(window) == 1 {
+		return window[0]
+	}
+	combos := make([]string, 0, len(window))
+	for skip := len(window) - 1; skip >= 0; skip-- {
+		kept := make([]string, 0, len(window)-1)
+		for i, term := range window {
+			if i == skip {
+				continue
+			}
+			kept = append(kept, term)
+		}
+		combos = append(combos, strings.Join(kept, " & "))
+	}
+	return "(" + strings.Join(combos, " | ") + ")"
 }
 
 // joinOrGroup 把组内词元以 OR 连接；多于一个词元时加括号，因为 to_tsquery 中 & 的优先级高于
@@ -190,33 +290,6 @@ func joinOrGroup(terms []string) string {
 		return terms[0]
 	}
 	return "(" + strings.Join(terms, " | ") + ")"
-}
-
-// uniqueTerms 按出现顺序去重词元。
-func uniqueTerms(terms []string) []string {
-	seen := make(map[string]struct{}, len(terms))
-	out := make([]string, 0, len(terms))
-	for _, term := range terms {
-		if _, ok := seen[term]; ok {
-			continue
-		}
-		seen[term] = struct{}{}
-		out = append(out, term)
-	}
-	return out
-}
-
-// isCJKTerm 报告词元是否完全由 CJK 字符组成（即该词元来自 Tokenize 的 bigram 切分）。
-func isCJKTerm(term string) bool {
-	if term == "" {
-		return false
-	}
-	for _, r := range term {
-		if !isCJKRune(r) {
-			return false
-		}
-	}
-	return true
 }
 
 // isCJKRune 报告 rune 是否属于 CJK 文字（汉字、假名、谚文、注音），这些字符按二元组切词。

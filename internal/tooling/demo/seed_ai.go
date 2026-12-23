@@ -8,14 +8,10 @@ import (
 	"zhongkuisec.com/zhongkui/internal/domain/ai/tools"
 	"zhongkuisec.com/zhongkui/internal/models"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
+	"zhongkuisec.com/zhongkui/internal/pkg/docconv"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
-)
-
-const (
-	// knowledgeDocFormat 手工录入知识文档的来源格式。
-	knowledgeDocFormat = "markdown"
 )
 
 // aiCountKeys 是 AI 相关统计的键名：注入前统一归零，实际写入时逐步累加，
@@ -63,7 +59,7 @@ func writeKnowledgeDocs(ctx context.Context, deps Deps, p *Plan, comps *airuntim
 			TenantName: p.Tenant,
 			Title:      plan.Title,
 			Content:    serializer.NewCrypto([]byte(plan.Content)),
-			Format:     knowledgeDocFormat,
+			Format:     docconv.FormatMarkdown,
 			Status:     models.KnowledgeDocStatusReady,
 		}
 		if err := deps.Core.WithContext(ctx).Create(doc).Error; err != nil {

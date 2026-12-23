@@ -9,7 +9,11 @@ import (
 
 	govalidator "github.com/go-playground/validator/v10"
 
+	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 	"zhongkuisec.com/zhongkui/internal/pkg/utils"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 )
@@ -29,6 +33,8 @@ type Settings struct {
 	Retrieval RetrievalSettings
 	// Session 会话上下文注入上限
 	Session SessionSettings
+	// Context 上下文预算占比与各类预留
+	Context ContextSettings
 	// Memory 长期记忆与会话摘要
 	Memory MemorySettings
 	// Chunking 切片模式与 token 预算
@@ -37,6 +43,8 @@ type Settings struct {
 	Eval EvalSettings
 	// Sanitize 业务数据注入前的清洗限界
 	Sanitize SanitizeSettings
+	// Skill 技能的正文长度上限
+	Skill SkillSettings
 }
 
 // AgentSettings 是 agent 分组的参数：Agent 对话的提示词、消息分节标题与上下文截断。
@@ -47,6 +55,15 @@ type AgentSettings struct {
 	GeneralSystemPrompt Text `key:"agent.generalSystemPrompt" binding:"required"`
 	// AuditLevelSystemPrompt 客户端工具调用「审核重要级」评估器的系统提示词，要求仅输出 JSON
 	AuditLevelSystemPrompt Text `key:"agent.auditLevelSystemPrompt" binding:"required"`
+	// AuditFallback 审核分级模型（flash 档位）不可用时的降级策略：followValve 按会话阀门判定，
+	// forceMust 一律升级为人工审核；取值类型归契约包（contract.AuditFallbackStrategy）
+	AuditFallback contract.AuditFallbackStrategy `key:"agent.auditFallback"`
+	// McpCatalogTTLSeconds MCP 工具清单与会话的缓存有效期（秒）：重建运行时在有效期内复用已握手的
+	// 会话与已取回的工具，不再全量拨号；0 表示不缓存（每次重建重新拨号）
+	McpCatalogTTLSeconds int `key:"agent.mcpCatalogTTLSeconds" binding:"gte=0"`
+	// SkillReserveTokens 技能正文在上下文预算中的预留 token 上限：本轮技能段的估算占用按此封顶，
+	// 同时也是创建技能时正文估算 token 的上限
+	SkillReserveTokens int `key:"agent.skillReserveTokens" binding:"gte=0"`
 	// PromptOptimizeSystemPrompt 提示词优化（把用户诉求改写为更清晰提问）的系统提示词
 	PromptOptimizeSystemPrompt Text `key:"agent.promptOptimizeSystemPrompt" binding:"required"`
 	// NextStepsSystemPrompt 回答完成后生成「推荐的下一步」的系统提示词，要求仅输出 JSON
@@ -55,12 +72,12 @@ type AgentSettings struct {
 	NextStepsEnabled bool `key:"agent.nextStepsEnabled"`
 	// RetrievedDocSnippetLimit 单条检索命中注入上下文前的截断长度（rune 数）
 	RetrievedDocSnippetLimit int `key:"agent.retrievedDocSnippetLimit"`
-	// DefaultSlot 未显式指定档位时的默认对话档位（只能是对话档位，embedding 不可用）
-	DefaultSlot ChatSlot `key:"agent.defaultSlot"`
+	// DefaultSlot 未显式指定档位时的默认对话档位：直接使用 models.Slot，取值清单为 llmSlot
+	// 枚举类的对话档位子集（embedding 不可作默认档位），取值空间登记见 params.go 的
+	// externalValueSpaces
+	DefaultSlot models.Slot `key:"agent.defaultSlot"`
 	// MaxToolRounds 工具调用循环的最大轮数：人工审批 / 问卷挂起后的续跑重新计数
 	MaxToolRounds int `key:"agent.maxToolRounds"`
-	// MaxToolResultBytes 单次工具结果注入模型上下文前的字节上限，超出部分被截断
-	MaxToolResultBytes int `key:"agent.maxToolResultBytes" binding:"gt=0"`
 	// RunDetachGraceSeconds 驻留运行退订宽限秒数；<=0 表示关闭自动取消
 	RunDetachGraceSeconds int `key:"agent.runDetachGraceSeconds"`
 	// LlmTimeoutRetryEnabled 非流式模型调用是否在超时时自动重试
@@ -77,10 +94,17 @@ type RetrievalSettings struct {
 	TopK int `key:"retrieval.topK" binding:"gt=0"`
 	// Candidates 向量路与关键词路各自的候选条数
 	Candidates int `key:"retrieval.candidates"`
-	// ExpandDocLimit 一次检索中整篇展开的累计长度上限（rune 数）；非正数表示关闭整篇展开
-	ExpandDocLimit int `key:"retrieval.expandDocLimit"`
-	// Fusion 融合策略（rrf / weighted）
-	Fusion FusionStrategy `key:"retrieval.fusion"`
+	// ExpandDocLimitBytes 一次检索中整篇展开的累计字节上限；与单条工具结果的字节预算同源
+	// （context.toolResultTrimBytes），保证展开结果能完整通过工具结果裁剪。非正数表示关闭整篇展开
+	ExpandDocLimitBytes int `key:"retrieval.expandDocLimitBytes"`
+	// Paths 一次检索执行哪些路（hybrid / vector / keyword）：hybrid 同时跑向量路与关键词路并融合；
+	// keyword 单路不调用 embedding 模型（embedding 不可用时的降级口径，也用于召回诊断）；
+	// vector 单路丢弃中文关键词召回，仅在确知语料以语义匹配为主时使用。分路基准与召回诊断
+	// 可经 knowledge.WithSearchPaths 按次覆盖，不改变本参数
+	Paths RetrievalPaths `key:"retrieval.paths"`
+	// Fusion 融合策略：直接使用融合算法包的类型 retrieval.FusionStrategy（rrf / weighted），
+	// 取值空间登记见 params.go 的 externalValueSpaces
+	Fusion retrieval.FusionStrategy `key:"retrieval.fusion"`
 	// WeightVector 向量路权重（weighted 融合使用），不得为负
 	WeightVector float64 `key:"retrieval.weightVector" binding:"gte=0"`
 	// WeightKeyword 关键词路权重（weighted 融合使用），不得为负
@@ -91,20 +115,43 @@ type RetrievalSettings struct {
 	RerankSnippetLimit int `key:"retrieval.rerankSnippetLimit"`
 	// RerankTemperature LLM 重排的采样温度
 	RerankTemperature float64 `key:"retrieval.rerankTemperature"`
+	// MinRelevanceScore 最终结果的相关度阈值（0, 1]：分数低于该值的命中被丢弃，全部丢弃时结果集
+	// 标记为低置信度并记录指标；0 表示关闭阈值（保留全部 TopK）。阈值作用于融合后的分数，
+	// rrf 融合分数量级远小于 1，故与 rrf 搭配时应取很小的值或改用 weighted 融合
+	MinRelevanceScore float64 `key:"retrieval.minRelevanceScore" binding:"gte=0,lte=1"`
+	// KeywordWindow 关键词路严格层的窗口二元组数（2–8）：窗口内允许漏一个二元组，数值越大判定
+	// 越宽松；它只影响查询串构造（排序加权），不改变索引
+	KeywordWindow int `key:"retrieval.keywordWindow" binding:"gte=2,lte=8"`
+	// KeywordRelaxed 关键词路是否启用宽松召回层：true（默认）时宽松层负责过滤召回、严格层只做
+	// 排序加权；false 时只用严格层过滤与排序（召回更窄），作为对照口径与回滚开关
+	KeywordRelaxed bool `key:"retrieval.keywordRelaxed"`
 }
 
 // SessionSettings 是 session 分组的参数：会话上下文注入上限。
 type SessionSettings struct {
-	// MaxContextMessages 注入上下文的最近消息条数上限
-	MaxContextMessages int `key:"session.maxContextMessages"`
 	// MaxContextBytes 注入上下文的字节上限
 	MaxContextBytes int `key:"session.maxContextBytes"`
-	// CompactThresholdRatio 触发自动压缩的占用比例阈值（占用 token / 档位容量）
-	CompactThresholdRatio float64 `key:"session.compactThresholdRatio"`
 	// TopicSystemPrompt 会话短主题生成的系统提示词
 	TopicSystemPrompt Text `key:"session.topicSystemPrompt" binding:"required"`
 	// MaxUserTurns 会话的交互轮次上限；<=0 视为不设上限
 	MaxUserTurns int `key:"session.maxUserTurns"`
+	// MaxSessions 会话数量上限（每租户每用户的活跃普通会话数）；<=0 视为不设上限
+	MaxSessions int `key:"session.maxSessions"`
+}
+
+// ContextSettings 是 context 分组的参数：上下文预算的占比与各类预留。预算公式为
+// 「档位容量 × 占比 − 固定开销 − 输出预留 − 工具结果预留」，历史窗口与自动压缩按该预算规划。
+type ContextSettings struct {
+	// BudgetRatio 预算占比（0, 1]：档位容量按该比例折算为可用于历史与本轮提问的预算
+	BudgetRatio float64 `key:"context.budgetRatio" binding:"gt=0,lte=1"`
+	// OutputReserveTokens 每次模型调用预留的输出 token，从预算中扣除
+	OutputReserveTokens int `key:"context.outputReserveTokens" binding:"gt=0"`
+	// ToolResultReserveTokens 回合内工具结果累积预留的 token，从预算中扣除
+	ToolResultReserveTokens int `key:"context.toolResultReserveTokens" binding:"gt=0"`
+	// ToolResultTrimBytes 单条工具结果注入模型上下文前的字节上限，超限按结构化裁剪保留 JSON 骨架
+	ToolResultTrimBytes int `key:"context.toolResultTrimBytes" binding:"gt=0"`
+	// RetainToolRounds 运行期降级时原样保留的最近工具轮数
+	RetainToolRounds int `key:"context.retainToolRounds" binding:"gt=0"`
 }
 
 // MemorySettings 是 memory 分组的参数：长期记忆与会话摘要。
@@ -123,8 +170,6 @@ type MemorySettings struct {
 	DedupeThreshold float64 `key:"memory.dedupeThreshold"`
 	// SummarySystemPrompt 会话滚动摘要的系统提示词
 	SummarySystemPrompt Text `key:"memory.summarySystemPrompt" binding:"required"`
-	// SummaryMinEvictedMessages 触发滚动摘要的最少未摘要消息条数
-	SummaryMinEvictedMessages int `key:"memory.summaryMinEvictedMessages"`
 	// EvictedMessageByteLimit 滚动摘要与记忆抽取提示词中单条被折叠消息正文的字节上限
 	EvictedMessageByteLimit int `key:"memory.evictedMessageByteLimit"`
 	// ExtractSystemPrompt 压缩时抽取长期记忆的系统提示词
@@ -137,8 +182,8 @@ type MemorySettings struct {
 // 预算之间的三条关系用同组字段比较标签表达：接缝重叠小于上限、下限不超过上限、语义窗口
 // 大于上限。
 type ChunkingSettings struct {
-	// Mode 切片模式（structural / recursive / semantic）
-	Mode ChunkMode `key:"chunking.mode"`
+	// Mode 切片模式（structural / recursive / semantic），取值类型归分块器包（llm.ChunkMode）
+	Mode llm.ChunkMode `key:"chunking.mode"`
 	// SizeTokens 单个分块的 token 预算上限，必须为正数
 	SizeTokens int `key:"chunking.sizeTokens" binding:"gt=0"`
 	// OverlapTokens 相邻分块的接缝重叠 token 数，须小于 SizeTokens
@@ -177,15 +222,21 @@ type SanitizeSettings struct {
 	MaxBytes int `key:"sanitize.maxBytes"`
 }
 
+// SkillSettings 是 skill 分组的参数：技能正文的长度上限。
+type SkillSettings struct {
+	// MaxContentRunes 技能正文的 rune 数上限（创建 / 更新技能时校验）
+	MaxContentRunes int `key:"skill.maxContentRunes" binding:"gt=0"`
+}
+
 // relationRule 是跨分组关系的校验视图：单键标签只能比较同一结构体内的字段，故把跨分组的
-// 「工具结果预算不小于整篇展开预算」装进独立结构体后经同一引擎校验。整篇展开按 rune 计数、
-// 工具结果按字节截断，前者至少须容纳「1 字节 / rune」的下界，否则整篇展开的结果必然在回灌前
-// 被截断成非法 JSON；ExpandDocLimit 为负 / 零（关闭整篇展开）时比较天然通过。
+// 「工具结果字节上限不小于整篇展开预算」装进独立结构体后经同一引擎校验。两者同为字节单位，
+// 展开预算必须不大于单条工具结果的字节上限，否则展开后的整篇结果必然在回灌模型前被结构化裁剪，
+// 白费展开成本；ExpandDocLimitBytes 为负 / 零（关闭整篇展开）时比较天然通过。
 type relationRule struct {
-	// MaxToolResultBytes 单次工具结果注入模型上下文前的字节上限
-	MaxToolResultBytes int `binding:"gtefield=ExpandDocLimit"`
-	// ExpandDocLimit 一次检索中整篇展开的累计长度上限（rune 数）
-	ExpandDocLimit int
+	// ToolResultTrimBytes 单条工具结果注入模型上下文前的字节上限
+	ToolResultTrimBytes int `binding:"gtefield=ExpandDocLimitBytes"`
+	// ExpandDocLimitBytes 一次检索中整篇展开的累计字节上限
+	ExpandDocLimitBytes int
 }
 
 // DecodeSettings 把 agent_params 的「参数键 → 库内文本」映射收敛为类型化 Settings，并在同一次
@@ -216,8 +267,8 @@ func DecodeSettings(values map[string]string) (Settings, error) {
 		return Settings{}, describeValidation(err)
 	}
 	relation := relationRule{
-		MaxToolResultBytes: settings.Agent.MaxToolResultBytes,
-		ExpandDocLimit:     settings.Retrieval.ExpandDocLimit,
+		ToolResultTrimBytes: settings.Context.ToolResultTrimBytes,
+		ExpandDocLimitBytes: settings.Retrieval.ExpandDocLimitBytes,
 	}
 	if err := validator.Check(&relation); err != nil {
 		return Settings{}, describeValidation(err)

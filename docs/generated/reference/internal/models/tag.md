@@ -104,7 +104,7 @@ type BoolExpr struct {
 ```
 
 <a name="ParseBoolExpr"></a>
-### func [ParseBoolExpr](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L223>)
+### func [ParseBoolExpr](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L224>)
 
 ```go
 func ParseBoolExpr(expr string) (*BoolExpr, error)
@@ -178,19 +178,20 @@ func (f *NotFactor) String() string
 String 将 NotFactor 序列化为标准化的字符串表示
 
 <a name="TagEventCondition"></a>
-## type [TagEventCondition](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L119-L144>)
+## type [TagEventCondition](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L119-L145>)
 
 TagEventCondition 表示标签事件条件，是标签事件规则（TagEventRule）中单条触发条件的判定逻辑。 在时间窗口（Window）内，若标签组合表达式（Expression）的命中次数达到阈值（Threshold）， 则触发该条件对应的事件。 Expression 为标签标识符的布尔组合（AND / OR / NOT / 括号），其中的标签由 TagRule 识别产生，与具体标签维度（risk / asset / behavior）解耦。 条件与规则为多对一关系，租户由所属 TagEventRule 承载，条件自身不冗余存储。 例如: "在5分钟内，如果标签A和标签B同时出现超过3次，则触发事件"
 
 ```go
 type TagEventCondition struct {
     database.BaseModel
-    // Model 可打标模型键过滤条件，对应 TagSumming 的 model 维度，为空表示不限制（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
-    // 取值来自 models.TaggableModelKey 子集
+    // Model 可打标模型键，对应 TagSumming 的 model 维度（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
+    // 取值来自 models.TaggableModelKey 子集；必填，用于把条件限定在单一模型的标签聚合上
     Model models.TaggableModelKey `gorm:"column:model;type:VARCHAR(255)"`
-    // Dimension 标签维度类型过滤条件，对应 TagSumming 的 dimension 维度，为空表示不限制（如 "fpTcpClientSig"、"fpTcpServerSig"）
+    // Dimension 标签维度类型，对应 TagSumming 的 dimension 维度（如 "fpTcpClientSig"、"fpTcpServerSig"）；
+    // 必填：tag_summings 按维度展开同一流量，缺维度条件的计数会重复计入同一请求
     Dimension models.Dimension `gorm:"column:dimension;type:VARCHAR(128)"`
-    // Item 标签维度具体值过滤条件，对应 TagSumming 的 item 维度，为空表示不限制（如具体的指纹签名串）
+    // Item 标签维度具体值过滤条件，对应 TagSumming 的 item 维度，为空表示该维度全部取值（如具体的指纹签名串）
     Item string `gorm:"column:item;type:VARCHAR(255)"`
     // TagEventRuleID 所属标签事件规则 ID
     TagEventRuleID uint `gorm:"column:tag_event_rule_id;type:INT"`
@@ -212,7 +213,7 @@ type TagEventCondition struct {
 ```
 
 <a name="TagEventCondition.ExprValidate"></a>
-### func \(\*TagEventCondition\) [ExprValidate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L154>)
+### func \(\*TagEventCondition\) [ExprValidate](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L155>)
 
 ```go
 func (c *TagEventCondition) ExprValidate() (string, error)
@@ -221,7 +222,7 @@ func (c *TagEventCondition) ExprValidate() (string, error)
 ExprValidate 验证标签事件条件中的标签组合表达式语法是否正确 使用布尔表达式解析器检查表达式是否可以被正确解析 返回精炼后的表达式字符串（去除无意义的空格和回车）和错误信息
 
 <a name="TagEventCondition.TableName"></a>
-### func \(\*TagEventCondition\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L147>)
+### func \(\*TagEventCondition\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L148>)
 
 ```go
 func (m *TagEventCondition) TableName() string
@@ -317,7 +318,7 @@ func (m *TagEventRecordHit) TableName() string
 TableName 返回 TagEventRecordHit 对应的数据库表名。
 
 <a name="TagEventRule"></a>
-## type [TagEventRule](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L169-L192>)
+## type [TagEventRule](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L170-L193>)
 
 TagEventRule 表示标签事件规则，是基于已识别标签的高层次识别规则。 由一条或多条标签事件条件（TagEventCondition）组成，条件中的标签来自 TagRule 的识别结果，因此该规则与具体标签维度（risk / asset / behavior）无关。 规则归属租户（TenantName），不同租户的事件规则相互隔离。 例如: "登录失败"、"异常访问"、"高风险操作"等事件判定
 
@@ -349,7 +350,7 @@ type TagEventRule struct {
 ```
 
 <a name="TagEventRule.TableName"></a>
-### func \(\*TagEventRule\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L195>)
+### func \(\*TagEventRule\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/tag/tag_event_rule.go#L196>)
 
 ```go
 func (m *TagEventRule) TableName() string

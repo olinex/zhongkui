@@ -222,13 +222,13 @@ func (k *Knowledge) chunkDocument(ctx context.Context, doc *ai.KnowledgeDocument
 		err    error
 	)
 	switch requested {
-	case config.ChunkModeRecursive:
+	case llm.ChunkModeRecursive:
 		chunks, err = transformRecursive(ctx, source, src, sizeTokens, overlapTokens, minSizeTokens)
-	case config.ChunkModeSemantic:
+	case llm.ChunkModeSemantic:
 		chat, chatErr := llmaccess.FlashChat(k.chats)
 		if chatErr != nil {
 			// 没有可解析的对话模型：整篇回落 recursive 并计一次回落，索引不中断
-			effective, fallbackWindows = config.ChunkModeRecursive, 1
+			effective, fallbackWindows = llm.ChunkModeRecursive, 1
 			k.warnf(ctx, "knowledge: document %d falls back to recursive chunking, no chat model: %v", doc.ID, chatErr)
 			chunks, err = transformRecursive(ctx, source, src, sizeTokens, overlapTokens, minSizeTokens)
 			break
@@ -245,8 +245,7 @@ func (k *Knowledge) chunkDocument(ctx context.Context, doc *ai.KnowledgeDocument
 			k.warnf(ctx, "knowledge: document %d semantic chunking fell back to recursive for %d window(s)", doc.ID, fallbackWindows)
 		}
 	default:
-		// 非法取值由参数写入侧拒绝，读侧按 structural 兜底
-		effective = config.ChunkModeStructural
+		// structural：结构感知切片（chunking.mode 为封闭取值，仅含 structural/recursive/semantic）
 		chunks, err = llm.NewMarkdownChunker(source, sizeTokens, overlapTokens, minSizeTokens).
 			Transform(ctx, []*schema.Document{src})
 	}

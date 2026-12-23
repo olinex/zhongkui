@@ -140,7 +140,7 @@ message: <assistantMessageID>
 | **MCP 工具** | 通过标准协议连接的外部工具服务器提供的工具 | 叫外卖 | 复用外部能力，不用自己实现 |
 | **client 工具** | 后端只描述「要做什么」，由前端在用户自己的环境/凭据下执行 | 让你自己去柜子里拿东西 | 后端拿不到用户的本地凭据或界面操作 |
 | **执行归属（Exec Owner）** | 一次工具调用最终由谁执行：`client` 前端 / `backend` 后端 | 谁动手 | 决定暂停后谁来执行、结果怎么回传 |
-| **审核重要级（Audit Level）** | AI 对一次工具调用「有多危险」的判断，分 `must`/`suggest`/`auto`/`none` | 风险等级 | 危险的自动拦下，安全的放行 |
+| **审核重要级（Audit Level）** | AI 对一次工具调用「有多危险」的判断，分 `must`/`suggest`/`auto`/`none`（分级模型不可用时为 `unavailable`） | 风险等级 | 危险的自动拦下，安全的放行 |
 | **审核阀门（Review Valve）** | 用户给整个会话设的「我有多想被询问」，分 `each`/`auto`/`none` | 手机的「询问我 / 自动允许」设置 | 同一个风险等级，不同用户想要不同的打扰程度 |
 | **挂起（Suspend）** | 遇到需要用户决策的调用时，保存现场并结束本次推送 | 游戏暂停 | 等用户，而不是让模型干等或瞎猜 |
 
@@ -404,8 +404,8 @@ agent_runs（1 行，挂起元数据）
 2. 视图层依次检查：租户、会话是不是当前用户的、是否已达轮次上限（运行中会抢占、挂起会被作废，只有锁定才硬拒绝）。
 3. 视图层把请求装配成 `turns.ChatInput`，交给 `turns.Manager.Chat`；管理器在会话级别串行启动，必要时抢占上一轮。
 4. TurnLoop 的 `GenInput`：
-   - 读取会话与最近历史（按 `session.maxContextMessages` 裁剪）；
-   - 若上下文快满了，先推进滚动摘要；
+   - 读取会话的未摘要历史（`seq > summary_upto_seq`，不按条数裁剪）；
+   - 按档位预算规划窗口，窗口之前的未摘要消息先推进滚动摘要；
    - 把用户这次提问以 eino 原生消息写入 `agent_messages.payload`；
    - 构造 `RunContext[M]`，注入知识检索与记忆工具运行时。
 5. `PrepareAgent` 返回会话有效档位对应的 ADK Agent；`TypedRunner` 执行 ReAct 循环（模型 → 工具 → 模型），审批、截断、重试由中间件完成。
@@ -528,7 +528,7 @@ flowchart TD
 
 每轮里，工具调用的处理规则是：
 
-- **内置/MCP 工具**：由 ADK 的 ToolsNode 执行。成功就把结果（`agent` 的 `toolExecMiddleware` 按 `agent.maxToolResultBytes` 截断）塞回对话；失败就把错误文本塞回对话，让模型自己纠正。**工具失败不会让整轮报错**。
+- **内置/MCP 工具**：由 ADK 的 ToolsNode 执行。成功就把结果（`agent` 的 `toolExecMiddleware` 按 `context.toolResultTrimBytes` 做结构化裁剪，保留 JSON 骨架与 `truncated` 标记）塞回对话；失败就把错误文本塞回对话，让模型自己纠正。**工具失败不会让整轮报错**。
 - **client 工具**：首次调用 `tool.StatefulInterrupt` 挂起；`api_invoke` 还会先做能力白名单与入参校验。
 - **达到轮数上限（默认 10 轮）**：以已累积正文收敛，渲染一张失败卡片。上限按「每次 run 段内已完成的工具轮」计数：审批 / 问卷挂起后续跑会重新计数，因此同一轮对话内的多次人工交互不会耗尽额度，纯自主的工具循环仍受限。
 - **思考内容不回灌**：模型这轮的思考过程只投影给用户看，不塞回下一轮上下文（很多模型供应商也明确要求不要回传）。
@@ -828,7 +828,7 @@ flowchart TD
 | 交互写库失败 | 只记日志（交互卡片可重放，不影响回答） |
 | 回合落库失败 | 只记日志，继续生成 |
 | 工具执行失败 | 把错误文本作为工具结果回灌，让模型自己纠正 |
-| 工具结果太长 | 按 `agent.maxToolResultBytes`（默认 32KB）截断（不会切断多字节字符） |
+| 工具结果太长 | 按 `context.toolResultTrimBytes`（默认 32KB）结构化裁剪，保留 JSON 骨架与 `truncated` 标记 |
 | 风险等级评估失败 | 全部按「必须审核」处理 |
 | 单个 MCP 服务器连不上 | 跳过它的工具，其他工具照常可用 |
 | 重排模型失败 | 退回融合排序 |
@@ -893,7 +893,7 @@ flowchart TD
 | `agentRunStatus` | `pending` / `consumed` | 挂起现场只能被恢复一次 |
 | `agentRunPhase` | `none` / `running` / `done` / `failed` / `cancelled` / `suspended` | 描述助手消息的生命周期阶段（`none` 表示无阶段） |
 | `agentInteractionState` | `waiting` / `running` / `paused` / `locked` | 统一驱动界面的可用性 |
-| `agentInteractionSubstate` | `none` / `approval` / `answer` / `generating` / `thinking` / `tool_calling` / `compacting` / `success` / `failed` / `aborted` | 让用户知道「具体在等什么/在做什么」（已锁定为 `none`） |
+| `agentInteractionSubstate` | `none` / `approval` / `answer` / `generating` / `thinking` / `tool_calling` / `compacting` / `idle` / `success` / `failed` / `aborted` | 让用户知道「具体在等什么/在做什么」（已锁定为 `none`，从未运行为 `idle`） |
 | `sessionStatus` | `active` / `archived` | 会话列表只展示活跃会话 |
 | `messageRole` | `user` / `assistant` / `system` | 区分消息是谁说的 |
 | `memoryKind` | `fact` / `preference` / `decision` / `artifact` | 便于分类展示和检索 |
@@ -902,7 +902,7 @@ flowchart TD
 | `llmSlot` | `flash` / `standard` / `advanced` / `embedding` | 不同任务用不同成本的模型 |
 | `llmAPIMode` | `chat` / `responses` | 模型端点走 Chat Completions 还是 Response API（同时决定消息载荷的原生表示） |
 | `reviewValve` | `each` / `auto` / `none` | 用户对「被打扰程度」的偏好 |
-| `auditLevel` | `must` / `suggest` / `auto` / `none` | AI 对单次操作危险程度的判断 |
+| `auditLevel` | `must` / `suggest` / `auto` / `none` / `unavailable` | AI 对单次操作危险程度的判断（`unavailable` 表示分级模型不可用，按 `agent.auditFallback` 降级） |
 | `evalStage` | `retrieve` / `answer` / `chunkRelevance` / `claims` / `reverseQuestions` / `suggestions` / `toolCall` / `toolResult` | 评估和工具阶段的名字 |
 | `evalStageStatus` | `start` / `done` / `failed` | 阶段进度 |
 | `diagnosisCategory` | `coverage` / `ranking` / `generation` / `context` / `other` | 改进建议的分类 |
@@ -913,7 +913,7 @@ flowchart TD
 
 ### 11.2 行为参数清单（默认值）
 
-所有值存在 `agent_params.value`，出厂值在 `default_value`。下列默认值来自 `002_fixtures.sql`。参数声明收敛在 `internal/domain/ai/config` 的 `Settings` 结构体（`Specs` 为派生视图），跨键关系由结构体 `binding` 标签与跨分组校验视图表达，`config.DecodeSettings` 在启动期与参数写入接口落库前各执行一次：融合权重须非负且不同时为零；`agent.maxToolResultBytes` 须为正且不得小于 `retrieval.expandDocLimit`。
+所有值存在 `agent_params.value`，出厂值在 `default_value`。下列默认值来自 `002_fixtures.sql`。参数声明收敛在 `internal/domain/ai/config` 的 `Settings` 结构体（`Specs` 为派生视图），跨键关系由结构体 `binding` 标签与跨分组校验视图表达，`config.DecodeSettings` 在启动期与参数写入接口落库前各执行一次：融合权重须非负且不同时为零；`context.toolResultTrimBytes` 须为正且不得小于 `retrieval.expandDocLimitBytes`。
 
 #### agent 组
 
@@ -926,7 +926,6 @@ flowchart TD
 | `agent.retrievedDocSnippetLimit` | 500 | 单条检索命中截断长度（字符） |
 | `agent.defaultSlot` | `standard` | 三级档位回退的默认值 |
 | `agent.maxToolRounds` | 10 | 工具循环最大轮数 |
-| `agent.maxToolResultBytes` | 32768 | 单次工具结果回灌上限 |
 | `agent.runDetachGraceSeconds` | 90 | running 轮次的最后一名订阅者退订后，宽限到期仍无人订阅则自动中止；`<=0` 关闭 |
 
 #### retrieval 组
@@ -935,22 +934,33 @@ flowchart TD
 | --- | --- | --- |
 | `retrieval.topK` | 5 | 最终返回条数 |
 | `retrieval.candidates` | 30 | 两路各自召回条数 |
-| `retrieval.expandDocLimit` | 26000 | 整篇展开的累计字符上限，≤0 关闭 |
+| `retrieval.expandDocLimitBytes` | 26000 | 整篇展开的累计字节上限，≤0 关闭 |
 | `retrieval.fusion` | `rrf` | 融合策略（`rrf` / `weighted`） |
 | `retrieval.weightVector` / `retrieval.weightKeyword` | 0.6 / 0.4 | 加权融合权重 |
 | `retrieval.rerankSystemPrompt` | fixture | 重排提示词 |
 | `retrieval.rerankSnippetLimit` | 500 | 重排候选截断长度 |
 | `retrieval.rerankTemperature` | 0.2 | 重排温度 |
+| `retrieval.minRelevanceScore` | 0 | 最终结果相关度阈值，0 关闭 |
+| `retrieval.keywordWindow` | 4 | 关键词严格层窗口二元组数（2–8），窗口内允许漏一个 |
+| `retrieval.keywordRelaxed` | true | 关键词是否启用宽松召回层；false 只用严格层（回滚开关） |
 
 #### session 组
 
 | Key | 默认 | 含义 |
 | --- | --- | --- |
-| `session.maxContextMessages` | 20 | 历史消息条数上限 |
-| `session.maxContextBytes` | 32768 | 历史消息字节上限 |
-| `session.compactThresholdRatio` | 0.8 | 自动压缩阈值 |
+| `session.maxContextBytes` | 32768 | 单次业务数据注入的字节上限 |
 | `session.topicSystemPrompt` | fixture | 会话标题生成提示词 |
 | `session.maxUserTurns` | 20 | 轮次上限，≤0 不锁定 |
+
+#### context 组
+
+| Key | 默认 | 含义 |
+| --- | --- | --- |
+| `context.budgetRatio` | 0.8 | 上下文预算占比（容量 × 该比例） |
+| `context.outputReserveTokens` | 2048 | 每次调用预留的输出 token |
+| `context.toolResultReserveTokens` | 20480 | 回合内工具结果累积预留（默认最大工具轮数 × 2048） |
+| `context.toolResultTrimBytes` | 32768 | 单条工具结果注入前的字节上限（结构化裁剪） |
+| `context.retainToolRounds` | 2 | 运行期降级原样保留的最近工具轮数 |
 
 #### memory 组
 
@@ -961,7 +971,6 @@ flowchart TD
 | `memory.maxItems` / `memory.maxItemBytes` | 8 / 1024 | 注入条数上限 / 单条字节上限 |
 | `memory.dedupeThreshold` | 0.92 | 语义合并阈值 |
 | `memory.summarySystemPrompt` | fixture | 滚动摘要提示词 |
-| `memory.summaryMinEvictedMessages` | 6 | 触发静默摘要的条数 |
 | `memory.evictedMessageByteLimit` | 2000 | 摘要提示词中单条消息的字节上限 |
 | `memory.extractSystemPrompt` | fixture | 抽取长期记忆的提示词 |
 | `memory.extractMaxItems` | 5 | 单次压缩最多抽取条数 |

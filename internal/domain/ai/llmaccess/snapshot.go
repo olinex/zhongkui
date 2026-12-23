@@ -11,6 +11,7 @@ import (
 	"github.com/cloudwego/eino/schema"
 
 	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/tools"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/llm"
@@ -54,7 +55,10 @@ type Snapshot struct {
 	defaultSlot models.Slot                     // 参数 agent.defaultSlot 的生效值（未装配时为空）
 	tools       []tool.BaseTool                 // 已启用工具（发布前一次性挂载，发布后只读）
 	toolInfos   []*schema.ToolInfo              // 与 tools 一一对应的 schema 清单（顺序一致）
-	closeTools  func() error                    // MCP 会话关闭句柄（本次装配未拨号时为 nil）
+	toolRefs    map[string]tools.Ref            // 按工具名索引的来源引用（来源 / MCP 服务器 / 版本）
+	// toolBlacklist 工具级租户黑名单（工具名 → 被拉黑租户集合），与工具同批挂载，发布后只读
+	toolBlacklist tools.TenantBlacklist
+	closeTools    func() error // MCP 会话关闭句柄（本次装配未拨号时为 nil）
 }
 
 // EmptySnapshot 返回一份未启用且无任何绑定的空快照，用于运行时尚未完成首次装配时的
@@ -219,6 +223,34 @@ func (s *Snapshot) ToolInfos() []*schema.ToolInfo {
 	return out
 }
 
+// ToolRefs 返回按工具名索引的来源引用副本（来源 / 所属 MCP 服务器 / 版本）；未装配时返回空映射
+// （非 nil）。Agent 以它在审核日志中记录工具出处。
+func (s *Snapshot) ToolRefs() map[string]tools.Ref {
+	if s == nil {
+		return map[string]tools.Ref{}
+	}
+	out := make(map[string]tools.Ref, len(s.toolRefs))
+	maps.Copy(out, s.toolRefs)
+	return out
+}
+
+// ToolBlacklist 返回工具级租户黑名单的深拷贝（工具名 → 被拉黑租户集合，恒非 nil）：调用方
+// 修改返回值不会影响快照内部状态。Agent 以它在每次模型调用前按运行租户过滤工具 schema。
+func (s *Snapshot) ToolBlacklist() tools.TenantBlacklist {
+	if s == nil {
+		return tools.TenantBlacklist{}
+	}
+	out := make(tools.TenantBlacklist, len(s.toolBlacklist))
+	for name, tenants := range s.toolBlacklist {
+		copied := make(map[string]struct{}, len(tenants))
+		for tenant := range tenants {
+			copied[tenant] = struct{}{}
+		}
+		out[name] = copied
+	}
+	return out
+}
+
 // CloseTools 关闭本快照持有的 MCP 会话（幂等）；nil 接收者或本次装配未拨号时返回 nil。快照在
 // 发布后只读，会话句柄由快照持有：仅供 Runtime 在替换快照后（或关闭时）关闭旧快照的连接时
 // 调用，调用方不得自行关闭，否则会与他人的读取竞争。
@@ -229,13 +261,19 @@ func (s *Snapshot) CloseTools() error {
 	return s.closeTools()
 }
 
-// MountTools 把一次工具装配的产出挂到快照上：已构建工具、与之一一对应的 schema 清单以及 MCP
-// 会话关闭句柄。仅供 Runtime.build 在快照发布前调用一次（快照发布后即只读，不得再写入）。
+// MountTools 把一次工具装配的产出挂到快照上：已构建工具、与之一一对应的 schema 清单、工具
+// 来源引用、租户黑名单以及 MCP 会话关闭句柄。仅供 Runtime.build 在快照发布前调用一次
+// （快照发布后即只读，不得再写入）。
 func (s *Snapshot) MountTools(set *ToolSet) {
 	if s == nil || set == nil {
 		return
 	}
 	s.tools = set.Tools
 	s.toolInfos = set.Infos
+	s.toolRefs = set.Refs
+	s.toolBlacklist = set.TenantBlacklist
+	if s.toolBlacklist == nil {
+		s.toolBlacklist = tools.TenantBlacklist{}
+	}
 	s.closeTools = set.Close
 }

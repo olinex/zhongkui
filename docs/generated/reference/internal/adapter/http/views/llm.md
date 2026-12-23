@@ -17,6 +17,7 @@
 - [func LlmParamReset\(c \*gin.Context, deps views.Deps\)](<#LlmParamReset>)
 - [func LlmParamSet\(c \*gin.Context, deps views.Deps\)](<#LlmParamSet>)
 - [func LlmToolBatchDelete\(c \*gin.Context, deps views.Deps\)](<#LlmToolBatchDelete>)
+- [func LlmToolBlacklistSet\(c \*gin.Context, deps views.Deps\)](<#LlmToolBlacklistSet>)
 - [func LlmToolListGet\(c \*gin.Context, deps views.Deps\)](<#LlmToolListGet>)
 - [func LlmToolSetEnabled\(c \*gin.Context, deps views.Deps\)](<#LlmToolSetEnabled>)
 - [func McpServerBatchDelete\(c \*gin.Context, deps views.Deps\)](<#McpServerBatchDelete>)
@@ -43,6 +44,7 @@
 - [type LlmParamSetItemIn](<#LlmParamSetItemIn>)
 - [type LlmSlotBindingOut](<#LlmSlotBindingOut>)
 - [type LlmToolBatchIn](<#LlmToolBatchIn>)
+- [type LlmToolBlacklistSetIn](<#LlmToolBlacklistSetIn>)
 - [type LlmToolListOut](<#LlmToolListOut>)
 - [type LlmToolSetEnabledIn](<#LlmToolSetEnabledIn>)
 - [type McpServerBatchIn](<#McpServerBatchIn>)
@@ -164,16 +166,25 @@ func LlmParamSet(c *gin.Context, deps views.Deps)
 LlmParamSet 处理批量写入 Agent 参数的请求。 先全量校验（键必须已声明、值必须符合注册表声明的类型、跨键关系必须成立），校验通过后 再逐条写入，避免部分写入后因后续条目非法而中断；空值等价于恢复出厂值（把当前值写回 default\_value），与「参数记录恒存在」的启动期强校验保持一致。跨键关系在这里提前拦截， 避免把库改成下次启动无法通过校验的状态。
 
 <a name="LlmToolBatchDelete"></a>
-## func [LlmToolBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/tool.go#L184>)
+## func [LlmToolBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/tool.go#L212>)
 
 ```go
 func LlmToolBatchDelete(c *gin.Context, deps views.Deps)
 ```
 
-LlmToolBatchDelete 批量删除工具。 内置工具（source='builtin'）由代码内注册表声明、生命周期由代码掌握，接口不得删除：只要本批 任一 ID 命中内置工具，就\*\*整批拒绝\*\*并返回按请求语言本地化的错误（不做部分删除）。校验通过后逐条软删除， 工具不存在视为成功跳过（幂等）；全部条目处理完毕后统一重建运行时并广播变更。
+LlmToolBatchDelete 批量删除工具。 内置工具（source='builtin'）由代码内注册表声明、生命周期由代码掌握，接口不得删除：只要本批 任一 ID 命中内置工具，就\*\*整批拒绝\*\*并返回按请求语言本地化的错误（不做部分删除）。校验通过后 逐条在事务内删除租户黑名单行并软删除工具，工具不存在视为成功跳过（幂等）；全部条目处理完毕后 统一重建运行时并广播变更。
+
+<a name="LlmToolBlacklistSet"></a>
+## func [LlmToolBlacklistSet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/tool.go#L265>)
+
+```go
+func LlmToolBlacklistSet(c *gin.Context, deps views.Deps)
+```
+
+LlmToolBlacklistSet 处理设置工具租户黑名单的请求。 以提交的租户名清单整体替换该工具的黑名单（空清单即清空）：先校验工具存在、租户均已登记， 再在事务内删除旧行、写入新行；提交后经配置变更总线重建运行时，使过滤立即生效。
 
 <a name="LlmToolListGet"></a>
-## func [LlmToolListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/tool.go#L63>)
+## func [LlmToolListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/tool.go#L75>)
 
 ```go
 func LlmToolListGet(c *gin.Context, deps views.Deps)
@@ -182,7 +193,7 @@ func LlmToolListGet(c *gin.Context, deps views.Deps)
 LlmToolListGet 处理获取工具注册表列表的请求。 支持分页、排序与过滤（时间/名称/来源/启用状态）；工具注册表为全局配置，不按租户隔离。 查询按 gorm 模型扫描（工具行只存 mcp\_server\_id），再由处理器批量补齐所属服务器名后投影字段。
 
 <a name="LlmToolSetEnabled"></a>
-## func [LlmToolSetEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/tool.go#L142>)
+## func [LlmToolSetEnabled](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/tool.go#L169>)
 
 ```go
 func LlmToolSetEnabled(c *gin.Context, deps views.Deps)
@@ -227,7 +238,7 @@ func McpServerListGet(c *gin.Context, deps views.Deps)
 McpServerListGet 处理获取 MCP 服务器注册表列表的请求。 支持分页、排序与过滤（时间/名称/传输方式/启用状态）；注册表为全局配置，不按租户隔离。 查询按 gorm 模型扫描（headers 经 crypto 序列化器读取），再映射为接口层 Out 结构并做字段投影； headers 出参为密文，不出现在任何投影项的明文位置。
 
 <a name="McpServerSync"></a>
-## func [McpServerSync](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/mcp.go#L429>)
+## func [McpServerSync](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/mcp.go#L437>)
 
 ```go
 func McpServerSync(c *gin.Context, deps views.Deps)
@@ -236,7 +247,7 @@ func McpServerSync(c *gin.Context, deps views.Deps)
 McpServerSync 处理把远端工具清单同步到工具注册表的请求。 经 llmaccess.ProbeMCPServer 取回远端 tools/list 后与 llm\_tools 中该服务器的行（source='mcp'、 mcp\_server\_id=:id）对账：新工具以 enabled=false 新增，已存在工具保留 enabled 并刷新 description / remote\_name，远端已不存在的工具被删除。全程在一个事务里完成，一致后重建运行时 并广播变更。
 
 <a name="McpServerTest"></a>
-## func [McpServerTest](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/mcp.go#L367>)
+## func [McpServerTest](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/mcp.go#L375>)
 
 ```go
 func McpServerTest(c *gin.Context, deps views.Deps)
@@ -254,7 +265,7 @@ func McpServerUpdate(c *gin.Context, deps views.Deps)
 McpServerUpdate 处理更新 MCP 服务器端点的请求。 传输方式允许修改；headers 留空表示沿用原凭据（Select 不含 headers 列）；其余字段按整表单全量 校验后落库，成功后重建运行时并广播变更。
 
 <a name="RegisterRoutes"></a>
-## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/register.go#L33>)
+## func [RegisterRoutes](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/register.go#L34>)
 
 ```go
 func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.AccessControl)
@@ -608,7 +619,7 @@ type LlmSlotBindingOut struct {
 ```
 
 <a name="LlmToolBatchIn"></a>
-## type [LlmToolBatchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/tool.go#L46-L49>)
+## type [LlmToolBatchIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/tool.go#L50-L53>)
 
 LlmToolBatchIn 批量操作工具的请求输入结构。 Ids 接受标量（单个 ID）或数组（多个 ID）。
 
@@ -619,8 +630,20 @@ type LlmToolBatchIn struct {
 }
 ```
 
+<a name="LlmToolBlacklistSetIn"></a>
+## type [LlmToolBlacklistSetIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/tool.go#L67-L70>)
+
+LlmToolBlacklistSetIn 设置工具租户黑名单的请求输入结构。 TenantNames 为整体替换的租户名清单，空清单表示清空该工具的黑名单；条数上限、去重、 空项与首尾空白均由字段校验拒绝，处理层不再自行裁剪或去重。
+
+```go
+type LlmToolBlacklistSetIn struct {
+    // TenantNames 被拉黑的租户名清单；提交重复 / 空白租户名或超过 100 条视为非法请求
+    TenantNames []string `json:"tenantNames" binding:"max=100,unique,dive,required,trimmed"`
+}
+```
+
 <a name="LlmToolListOut"></a>
-## type [LlmToolListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/tool.go#L27-L42>)
+## type [LlmToolListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/tool.go#L29-L46>)
 
 LlmToolListOut 定义工具注册表列表的输出项结构。 嵌入 BaseItemOut 携带审计字段、BaseTotalOut 以支持分页总数统计；字段名与列表字段投影白名单 （search.toml selectFields）一一对应。McpServerName 由处理器按 mcp\_server\_id 批量补齐可读的 服务器名，非库内列。
 
@@ -637,6 +660,8 @@ type LlmToolListOut struct {
     RemoteName string `json:"remoteName"`
     // Enabled 是否启用
     Enabled bool `json:"enabled"`
+    // BlacklistedTenants 被拉黑的租户名清单（升序，非库内列，由处理器按 tool_id 批量补齐）
+    BlacklistedTenants []string `json:"blacklistedTenants"`
     // Description 展示用描述缓存；内置工具为空（其文案取自 i18n）
     Description string `json:"description"`
     utils.BaseTotalOut
@@ -644,7 +669,7 @@ type LlmToolListOut struct {
 ```
 
 <a name="LlmToolSetEnabledIn"></a>
-## type [LlmToolSetEnabledIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/tool.go#L53-L58>)
+## type [LlmToolSetEnabledIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/tool.go#L57-L62>)
 
 LlmToolSetEnabledIn 批量启用/停用工具的请求输入结构。 Ids 接受标量（单个 ID）或数组（多个 ID）；Enabled 为目标状态，整批统一写入。
 

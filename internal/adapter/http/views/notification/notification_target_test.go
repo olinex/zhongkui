@@ -23,6 +23,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/adapter/http/middlewares"
 	"zhongkuisec.com/zhongkui/internal/adapter/http/response"
 	"zhongkuisec.com/zhongkui/internal/adapter/http/views"
+	"zhongkuisec.com/zhongkui/internal/models"
 	core "zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/message"
@@ -190,7 +191,7 @@ func TestNotificationTargetCreateAndDetail(t *testing.T) {
 			So(resp.Data.Name, ShouldEqual, "target-a")
 			So(resp.Data.ChannelID, ShouldEqual, ch.ID)
 			So(resp.Data.ChannelName, ShouldEqual, "ch-email")
-			So(resp.Data.ChannelType, ShouldEqual, string(message.TypeEmail))
+			So(resp.Data.ChannelType, ShouldEqual, message.TypeEmail)
 			So(resp.Data.ChannelEnabled, ShouldBeTrue)
 			So(resp.Data.Type, ShouldEqual, message.TypeEmail)
 			So(resp.Data.Enabled, ShouldBeTrue)
@@ -241,7 +242,7 @@ func TestNotificationTargetList(t *testing.T) {
 			So(resp.Data.Items, ShouldHaveLength, 1)
 			So(resp.Data.Items[0].Name, ShouldEqual, "tg-b")
 			So(resp.Data.Items[0].ChannelName, ShouldEqual, "ch-b")
-			So(resp.Data.Items[0].ChannelType, ShouldEqual, string(message.TypeWebhook))
+			So(resp.Data.Items[0].ChannelType, ShouldEqual, message.TypeWebhook)
 		})
 
 		Convey("按渠道 ID 等值过滤", func() {
@@ -464,7 +465,7 @@ func TestNotificationTargetTestSend(t *testing.T) {
 			So(resp.Data.Language.String(), ShouldEqual, "zh-Hans")
 			// 本次通知行为所用参数回显：渠道与目标信息 + 配置密文（base64，可经 plaintext 解密）
 			So(resp.Data.Channel.Name, ShouldEqual, "ch-mock")
-			So(resp.Data.Channel.Type, ShouldEqual, string(mockNotificationChannelType))
+			So(resp.Data.Channel.Type, ShouldEqual, mockNotificationChannelType)
 			So(resp.Data.Channel.Enabled, ShouldBeTrue)
 			So(resp.Data.Channel.Config, ShouldNotBeNil)
 			So(resp.Data.Target.Name, ShouldEqual, "tg-mock")
@@ -537,7 +538,7 @@ func setupNotificationTargetSendRouter(db *database.DB, tenant string, enq *fake
 // notificationTargetSendBody 构造一次单目标发送的请求体。
 func notificationTargetSendBody() map[string]any {
 	return map[string]any{
-		"eventType": "tag_event",
+		"eventType": models.EventTypeTagEventRecord,
 		"eventID":   101,
 		"template":  "test",
 		"params":    map[string]any{"RuleID": 7},
@@ -623,7 +624,7 @@ func TestNotificationTargetSend(t *testing.T) {
 			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
 			So(resp.Code, ShouldEqual, http.StatusOK)
 			So(resp.Data.TargetID, ShouldEqual, okTarget.ID)
-			So(resp.Data.EventType, ShouldEqual, "tag_event")
+			So(resp.Data.EventType, ShouldEqual, models.EventTypeTagEventRecord)
 			So(resp.Data.EventID, ShouldEqual, 101)
 			// 断言已通过假投递客户端将 notify:send:target 任务入队
 			enq.mu.Lock()
@@ -631,7 +632,7 @@ func TestNotificationTargetSend(t *testing.T) {
 			enq.mu.Unlock()
 			So(task, ShouldNotBeNil)
 			So(task.Type(), ShouldEqual, "notify:send:target")
-			So(string(task.Payload()), ShouldContainSubstring, `"eventType":"tag_event"`)
+			So(string(task.Payload()), ShouldContainSubstring, `"eventType":"tag_event_record"`)
 			So(string(task.Payload()), ShouldContainSubstring, `"targetID":`+strconv.FormatUint(uint64(okTarget.ID), 10))
 		})
 	})

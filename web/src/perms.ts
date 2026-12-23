@@ -5,7 +5,8 @@
 // 的静默失配。
 //
 // object 形如 web:/api/v1/admin/user/list；action 为 HTTP 方法，接口层统一 POST，
-// 仅流式接口（render / events）为 GET。取值规范见后端 internal/pkg/base/consts.go。
+// 仅重连订阅（events）为 GET；流式回放（render）同样走 POST 以便携带统一分页参数。
+// 取值规范见后端 internal/pkg/base/consts.go。
 
 // NavPerm 单个权限点：obj 为资源路径，act 为动作（HTTP 方法）。
 export interface NavPerm {
@@ -130,6 +131,7 @@ export const Perm = {
       toolList: web("/admin/llm/tool/list"),
       toolSetEnabled: web("/admin/llm/tool/set-enabled"),
       toolRemove: web("/admin/llm/tool/delete"),
+      toolBlacklistSet: web("/admin/llm/tool/:id/blacklist/set"),
     },
   },
   // 标签事件：标签规则 / 样例 / 告警规则 / 事件记录
@@ -307,12 +309,13 @@ export const Perm = {
       create: web("/ai/session/create"),
       detail: web("/ai/session/:id/get"),
       rename: web("/ai/session/:id/rename"),
-      remove: web("/ai/session/:id/delete"),
+      removeMany: web("/ai/session/delete"),
+      questions: web("/ai/session/:id/questions"),
     },
     agent: {
       chat: web("/ai/agent/:sessionID/chat"),
       stream: web("/ai/agent/:sessionID/stream"),
-      render: web("/ai/agent/:sessionID/render", GET_ACTION),
+      render: web("/ai/agent/:sessionID/render"),
       events: web("/ai/agent/:sessionID/events", GET_ACTION),
       abort: web("/ai/agent/:sessionID/abort"),
     },

@@ -157,7 +157,7 @@ func TestNotificationRecordListAndEnrich(t *testing.T) {
 			So(resp.Data.Items, ShouldHaveLength, 3)
 			for _, item := range resp.Data.Items {
 				So(item.TargetName, ShouldEqual, "ops-email")
-				So(item.ChannelType, ShouldEqual, "email")
+				So(item.ChannelType, ShouldEqual, message.ChannelType("email"))
 			}
 		})
 
@@ -206,7 +206,7 @@ func TestNotificationRecordListAndEnrich(t *testing.T) {
 			So(resp.Data.Total, ShouldEqual, 3)
 			for _, item := range resp.Data.Items {
 				So(item.EventType, ShouldEqual, models.EventTypeTagEventRecord)
-				So(item.ChannelType, ShouldEqual, "email")
+				So(item.ChannelType, ShouldEqual, message.ChannelType("email"))
 			}
 		})
 	})
@@ -228,7 +228,7 @@ func TestNotificationRecordCreatedAtRange(t *testing.T) {
 		insertRecordWithTime := func(eventID uint, status models.NotificationRecordStatus, createdAt time.Time) uint {
 			record := &core.NotificationRecord{
 				TenantName: middlewares.DefaultTenant, EventType: models.EventTypeTagEventRecord,
-				EventID: eventID, Status: status,
+				EventID: eventID, Status: status, ChannelType: "email",
 			}
 			So(db.Create(record).Error, ShouldBeNil)
 			So(db.Model(&core.NotificationRecord{}).Where("id = ?", record.ID).
@@ -311,7 +311,7 @@ func TestNotificationRecordDetail(t *testing.T) {
 			So(resp.Data.GroupID, ShouldEqual, 5)
 			So(resp.Data.TargetName, ShouldEqual, "ops-email")
 			So(resp.Data.ChannelName, ShouldEqual, "main-channel")
-			So(resp.Data.ChannelType, ShouldEqual, "email")
+			So(resp.Data.ChannelType, ShouldEqual, message.ChannelType("email"))
 			So(resp.Data.Status, ShouldEqual, models.RecordStatusFailed)
 			So(resp.Data.Error, ShouldEqual, "smtp timeout")
 			So(resp.Data.MessageID, ShouldEqual, "channel-msg-9")

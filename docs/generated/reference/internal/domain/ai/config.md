@@ -4,15 +4,12 @@
 
 ## Index
 
-- [Constants](<#constants>)
 - [Variables](<#variables>)
 - [func OptionAllowed\(spec ParamSpec, literal string\) bool](<#OptionAllowed>)
 - [type AgentSettings](<#AgentSettings>)
-- [type ChatSlot](<#ChatSlot>)
-- [type ChunkMode](<#ChunkMode>)
 - [type ChunkingSettings](<#ChunkingSettings>)
+- [type ContextSettings](<#ContextSettings>)
 - [type EvalSettings](<#EvalSettings>)
-- [type FusionStrategy](<#FusionStrategy>)
 - [type MemorySettings](<#MemorySettings>)
 - [type ParamKind](<#ParamKind>)
 - [type ParamSpec](<#ParamSpec>)
@@ -20,43 +17,17 @@
 - [type Params](<#Params>)
   - [func NewParams\(settings Settings\) \*Params](<#NewParams>)
   - [func \(p \*Params\) Get\(\) Settings](<#Params.Get>)
+- [type RetrievalPaths](<#RetrievalPaths>)
 - [type RetrievalSettings](<#RetrievalSettings>)
 - [type SanitizeSettings](<#SanitizeSettings>)
 - [type SessionSettings](<#SessionSettings>)
 - [type Settings](<#Settings>)
   - [func DecodeSettings\(values map\[string\]string\) \(Settings, error\)](<#DecodeSettings>)
+- [type SkillSettings](<#SkillSettings>)
 - [type Text](<#Text>)
 - [type ToolSpec](<#ToolSpec>)
   - [func LookupTool\(name string\) \(ToolSpec, bool\)](<#LookupTool>)
 
-
-## Constants
-
-<a name="FusionRRF"></a>融合策略 retrieval.fusion 的封闭取值：枚举类 fusionStrategy 与参数取值清单都以本处为 唯一来源，AI 运行时的策略判定复用同一份字面量，避免两处各写一遍字符串。
-
-```go
-const (
-    // FusionRRF 倒数排名融合（Reciprocal Rank Fusion），也是未匹配到其他策略时的兜底策略
-    FusionRRF = "rrf"
-    // FusionWeighted 加权融合，权重取自 retrieval.weightVector / retrieval.weightKeyword
-    FusionWeighted = "weighted"
-)
-```
-
-<a name="ChunkModeStructural"></a>切片模式 chunking.mode 的封闭取值：枚举类 chunkMode 与参数取值清单都以本处为唯一来源， 知识索引的切片分发复用同一份字面量，避免两处各写一遍字符串。
-
-```go
-const (
-    // ChunkModeStructural 结构感知切片：按 Markdown 标题、围栏代码块与表格等结构边界切分
-    ChunkModeStructural = "structural"
-    // ChunkModeRecursive 递归分隔符切片：按数据源声明的多级分隔符逐层降级拆分，
-    // 适用于无标题结构的 PDF / TXT 正文
-    ChunkModeRecursive = "recursive"
-    // ChunkModeSemantic 大模型辅助语义切片：由对话模型给出语义断点，再按 token 预算收口；
-    // 模型不可用、超时或输出非法时回落 recursive
-    ChunkModeSemantic = "semantic"
-)
-```
 
 ## Variables
 
@@ -66,108 +37,14 @@ const (
 var Specs []ParamSpec
 ```
 
-<a name="ToolSpecs"></a>ToolSpecs 是全部内置工具的元信息注册表，声明顺序即前端展示顺序。新增内置工具必须同时补齐 三处，缺一处都会被守卫拦下：在此登记（缺则实现注册表无对应键，启动期按名解析即暴露缺陷）、 在 internal/domain/ai/tools 注册实现（缺则 Build 返回「编程缺陷」错误）、在 migrate fixture 中 种子化出厂行（缺则由守卫测试 internal/domain/ai/tools\_fixture\_test.go 暴露）。三条链路（元信息 注册表 / 实现注册表 / fixture 种子化 \+ 守卫测试）必须齐备，使后续新增内置工具无需再改配置面 代码。
+<a name="ToolSpecs"></a>ToolSpecs 是全部工具的元信息视图，顺序与工具注册表声明顺序一致（即前端展示顺序）。名称非空、 分组非空与同名唯一由工具注册表的 Register 在 init 期 fail fast 保证，本包不再重复校验。
 
 ```go
-var ToolSpecs = []ToolSpec{
-
-    {
-        Name:  "memory_write",
-        Group: "builtin",
-    },
-    {
-        Name:  "knowledge_search",
-        Group: "builtin",
-    },
-
-    {
-        Name:  "math_eval",
-        Group: "builtin",
-    },
-    {
-        Name:  "unit_convert",
-        Group: "builtin",
-    },
-    {
-        Name:  "base_convert",
-        Group: "builtin",
-    },
-    {
-        Name:  "datetime_calc",
-        Group: "builtin",
-    },
-    {
-        Name:  "regex",
-        Group: "builtin",
-    },
-    {
-        Name:  "json_diff",
-        Group: "builtin",
-    },
-    {
-        Name:  "text_stats",
-        Group: "builtin",
-    },
-    {
-        Name:  "hash",
-        Group: "builtin",
-    },
-    {
-        Name:  "encode_convert",
-        Group: "builtin",
-    },
-    {
-        Name:  "uuid",
-        Group: "builtin",
-    },
-    {
-        Name:  "json",
-        Group: "builtin",
-    },
-    {
-        Name:  "csv_parse",
-        Group: "builtin",
-    },
-    {
-        Name:  "url_parse",
-        Group: "builtin",
-    },
-
-    {
-        Name:  "mermaid_check",
-        Group: "builtin",
-    },
-
-    {
-        Name:  "poly_solve",
-        Group: "builtin",
-    },
-    {
-        Name:  "linear_solve",
-        Group: "builtin",
-    },
-    {
-        Name:  "root_find",
-        Group: "builtin",
-    },
-    {
-        Name:  "nonlinear_solve",
-        Group: "builtin",
-    },
-
-    {
-        Name:  contract.AskUserToolName,
-        Group: "client",
-    },
-    {
-        Name:  contract.ApiInvokeToolName,
-        Group: "client",
-    },
-}
+var ToolSpecs = toolSpecsOf(tools.Specs)
 ```
 
 <a name="OptionAllowed"></a>
-## func [OptionAllowed](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/params.go#L135>)
+## func [OptionAllowed](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/params.go#L153>)
 
 ```go
 func OptionAllowed(spec ParamSpec, literal string) bool
@@ -176,7 +53,7 @@ func OptionAllowed(spec ParamSpec, literal string) bool
 OptionAllowed 判断字面量是否属于参数的封闭取值清单；清单为空表示自由文本，一律通过。 参数的封闭语义只有这一处实现，解码校验与写入接口共用。
 
 <a name="AgentSettings"></a>
-## type [AgentSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L43-L72>)
+## type [AgentSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L51-L89>)
 
 AgentSettings 是 agent 分组的参数：Agent 对话的提示词、消息分节标题与上下文截断。
 
@@ -188,6 +65,15 @@ type AgentSettings struct {
     GeneralSystemPrompt Text `key:"agent.generalSystemPrompt" binding:"required"`
     // AuditLevelSystemPrompt 客户端工具调用「审核重要级」评估器的系统提示词，要求仅输出 JSON
     AuditLevelSystemPrompt Text `key:"agent.auditLevelSystemPrompt" binding:"required"`
+    // AuditFallback 审核分级模型（flash 档位）不可用时的降级策略：followValve 按会话阀门判定，
+    // forceMust 一律升级为人工审核；取值类型归契约包（contract.AuditFallbackStrategy）
+    AuditFallback contract.AuditFallbackStrategy `key:"agent.auditFallback"`
+    // McpCatalogTTLSeconds MCP 工具清单与会话的缓存有效期（秒）：重建运行时在有效期内复用已握手的
+    // 会话与已取回的工具，不再全量拨号；0 表示不缓存（每次重建重新拨号）
+    McpCatalogTTLSeconds int `key:"agent.mcpCatalogTTLSeconds" binding:"gte=0"`
+    // SkillReserveTokens 技能正文在上下文预算中的预留 token 上限：本轮技能段的估算占用按此封顶，
+    // 同时也是创建技能时正文估算 token 的上限
+    SkillReserveTokens int `key:"agent.skillReserveTokens" binding:"gte=0"`
     // PromptOptimizeSystemPrompt 提示词优化（把用户诉求改写为更清晰提问）的系统提示词
     PromptOptimizeSystemPrompt Text `key:"agent.promptOptimizeSystemPrompt" binding:"required"`
     // NextStepsSystemPrompt 回答完成后生成「推荐的下一步」的系统提示词，要求仅输出 JSON
@@ -196,12 +82,12 @@ type AgentSettings struct {
     NextStepsEnabled bool `key:"agent.nextStepsEnabled"`
     // RetrievedDocSnippetLimit 单条检索命中注入上下文前的截断长度（rune 数）
     RetrievedDocSnippetLimit int `key:"agent.retrievedDocSnippetLimit"`
-    // DefaultSlot 未显式指定档位时的默认对话档位（只能是对话档位，embedding 不可用）
-    DefaultSlot ChatSlot `key:"agent.defaultSlot"`
+    // DefaultSlot 未显式指定档位时的默认对话档位：直接使用 models.Slot，取值清单为 llmSlot
+    // 枚举类的对话档位子集（embedding 不可作默认档位），取值空间登记见 params.go 的
+    // externalValueSpaces
+    DefaultSlot models.Slot `key:"agent.defaultSlot"`
     // MaxToolRounds 工具调用循环的最大轮数：人工审批 / 问卷挂起后的续跑重新计数
     MaxToolRounds int `key:"agent.maxToolRounds"`
-    // MaxToolResultBytes 单次工具结果注入模型上下文前的字节上限，超出部分被截断
-    MaxToolResultBytes int `key:"agent.maxToolResultBytes" binding:"gt=0"`
     // RunDetachGraceSeconds 驻留运行退订宽限秒数；<=0 表示关闭自动取消
     RunDetachGraceSeconds int `key:"agent.runDetachGraceSeconds"`
     // LlmTimeoutRetryEnabled 非流式模型调用是否在超时时自动重试
@@ -213,33 +99,15 @@ type AgentSettings struct {
 }
 ```
 
-<a name="ChatSlot"></a>
-## type [ChatSlot](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/enum.go#L23>)
-
-ChatSlot 是对话档位参数值（agent.defaultSlot）：取值空间为 models.ChatSlotValues\(\)， 即 llmSlot 枚举类的对话档位子集，embedding 不可作为默认对话档位。
-
-```go
-type ChatSlot string
-```
-
-<a name="ChunkMode"></a>
-## type [ChunkMode](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/enum.go#L49>)
-
-ChunkMode 是切片模式参数值（chunking.mode）。
-
-```go
-type ChunkMode string
-```
-
 <a name="ChunkingSettings"></a>
-## type [ChunkingSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L139-L152>)
+## type [ChunkingSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L184-L197>)
 
 ChunkingSettings 是 chunking 分组的参数：切片模式与 token 预算（合格区间 256\-512 token）。 预算之间的三条关系用同组字段比较标签表达：接缝重叠小于上限、下限不超过上限、语义窗口 大于上限。
 
 ```go
 type ChunkingSettings struct {
-    // Mode 切片模式（structural / recursive / semantic）
-    Mode ChunkMode `key:"chunking.mode"`
+    // Mode 切片模式（structural / recursive / semantic），取值类型归分块器包（llm.ChunkMode）
+    Mode llm.ChunkMode `key:"chunking.mode"`
     // SizeTokens 单个分块的 token 预算上限，必须为正数
     SizeTokens int `key:"chunking.sizeTokens" binding:"gt=0"`
     // OverlapTokens 相邻分块的接缝重叠 token 数，须小于 SizeTokens
@@ -253,8 +121,28 @@ type ChunkingSettings struct {
 }
 ```
 
+<a name="ContextSettings"></a>
+## type [ContextSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L144-L155>)
+
+ContextSettings 是 context 分组的参数：上下文预算的占比与各类预留。预算公式为 「档位容量 × 占比 − 固定开销 − 输出预留 − 工具结果预留」，历史窗口与自动压缩按该预算规划。
+
+```go
+type ContextSettings struct {
+    // BudgetRatio 预算占比（0, 1]：档位容量按该比例折算为可用于历史与本轮提问的预算
+    BudgetRatio float64 `key:"context.budgetRatio" binding:"gt=0,lte=1"`
+    // OutputReserveTokens 每次模型调用预留的输出 token，从预算中扣除
+    OutputReserveTokens int `key:"context.outputReserveTokens" binding:"gt=0"`
+    // ToolResultReserveTokens 回合内工具结果累积预留的 token，从预算中扣除
+    ToolResultReserveTokens int `key:"context.toolResultReserveTokens" binding:"gt=0"`
+    // ToolResultTrimBytes 单条工具结果注入模型上下文前的字节上限，超限按结构化裁剪保留 JSON 骨架
+    ToolResultTrimBytes int `key:"context.toolResultTrimBytes" binding:"gt=0"`
+    // RetainToolRounds 运行期降级时原样保留的最近工具轮数
+    RetainToolRounds int `key:"context.retainToolRounds" binding:"gt=0"`
+}
+```
+
 <a name="EvalSettings"></a>
-## type [EvalSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L155-L170>)
+## type [EvalSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L200-L215>)
 
 EvalSettings 是 eval 分组的参数：RAG 评估 judge 提示词与参数。
 
@@ -277,17 +165,8 @@ type EvalSettings struct {
 }
 ```
 
-<a name="FusionStrategy"></a>
-## type [FusionStrategy](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/enum.go#L36>)
-
-FusionStrategy 是混合检索融合策略参数值（retrieval.fusion）。
-
-```go
-type FusionStrategy string
-```
-
 <a name="MemorySettings"></a>
-## type [MemorySettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L111-L134>)
+## type [MemorySettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L158-L179>)
 
 MemorySettings 是 memory 分组的参数：长期记忆与会话摘要。
 
@@ -307,8 +186,6 @@ type MemorySettings struct {
     DedupeThreshold float64 `key:"memory.dedupeThreshold"`
     // SummarySystemPrompt 会话滚动摘要的系统提示词
     SummarySystemPrompt Text `key:"memory.summarySystemPrompt" binding:"required"`
-    // SummaryMinEvictedMessages 触发滚动摘要的最少未摘要消息条数
-    SummaryMinEvictedMessages int `key:"memory.summaryMinEvictedMessages"`
     // EvictedMessageByteLimit 滚动摘要与记忆抽取提示词中单条被折叠消息正文的字节上限
     EvictedMessageByteLimit int `key:"memory.evictedMessageByteLimit"`
     // ExtractSystemPrompt 压缩时抽取长期记忆的系统提示词
@@ -319,7 +196,7 @@ type MemorySettings struct {
 ```
 
 <a name="ParamKind"></a>
-## type [ParamKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/params.go#L20>)
+## type [ParamKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/params.go#L24>)
 
 ParamKind 是参数值的类型标识，决定生效值的解析方式与前端表单控件类型。
 
@@ -345,7 +222,7 @@ const (
 ```
 
 <a name="ParamSpec"></a>
-## type [ParamSpec](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/params.go#L64-L80>)
+## type [ParamSpec](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/params.go#L58-L74>)
 
 ParamSpec 是单个可调参数的元信息，由 Settings 结构体声明经 initSpecs 反射派生：本包只持有 键、类型、分组、封闭取值清单与枚举类名，既不含任何出厂值（含提示词正文），也不含任何面向 用户的文案。出厂值由 migrate fixture 注入 agent\_params.default\_value，当前生效值存于同表 value 列，数据库是该类值的唯一来源；展示名与说明一律经后端 i18n 提供（param.\<Key\>.label / param.\<Key\>.comment，Key 全局唯一因而直接复用为文案键的一部分）。
 
@@ -370,7 +247,7 @@ type ParamSpec struct {
 ```
 
 <a name="Lookup"></a>
-### func [Lookup](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/params.go#L111>)
+### func [Lookup](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/params.go#L129>)
 
 ```go
 func Lookup(key string) (ParamSpec, bool)
@@ -379,7 +256,7 @@ func Lookup(key string) (ParamSpec, bool)
 Lookup 按键查询参数元信息，未声明时返回 ok=false。
 
 <a name="Params"></a>
-## type [Params](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L262-L265>)
+## type [Params](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L313-L316>)
 
 Params 是参数生效值的不可变视图：所有值在构造时已由 DecodeSettings 校验，读取期不再解析、 不再按键查表。调用方一律经 Get 取结构体后按字段读取（如 params.Get\(\).Retrieval.TopK）。
 
@@ -390,7 +267,7 @@ type Params struct {
 ```
 
 <a name="NewParams"></a>
-### func [NewParams](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L268>)
+### func [NewParams](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L319>)
 
 ```go
 func NewParams(settings Settings) *Params
@@ -399,7 +276,7 @@ func NewParams(settings Settings) *Params
 NewParams 用已校验的参数结构构造读取器。
 
 <a name="Params.Get"></a>
-### func \(\*Params\) [Get](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L273>)
+### func \(\*Params\) [Get](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L324>)
 
 ```go
 func (p *Params) Get() Settings
@@ -407,8 +284,30 @@ func (p *Params) Get() Settings
 
 Get 返回参数结构的副本；接收者为 nil（尚未装配参数）时返回零值，避免读取方各自判空。
 
+<a name="RetrievalPaths"></a>
+## type [RetrievalPaths](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/enum.go#L25>)
+
+RetrievalPaths 是一次检索执行哪些路的参数值（retrieval.paths）。
+
+```go
+type RetrievalPaths string
+```
+
+<a name="RetrievalPathHybrid"></a>检索路 retrieval.paths 的封闭取值：枚举类 retrievalPath 与参数取值清单都以本处为唯一来源， 取值类型为 RetrievalPaths（知识检索器直接以该类型承载本次执行的路），决定一次检索执行哪些路。 与融合策略不同，它是「运行哪些检索路」的开关，不是两路结果的合并方式。
+
+```go
+const (
+    // RetrievalPathHybrid 向量路与关键词路同时执行并融合（默认）
+    RetrievalPathHybrid RetrievalPaths = "hybrid"
+    // RetrievalPathVector 仅执行向量路：保留语义召回，丢弃中文关键词召回
+    RetrievalPathVector RetrievalPaths = "vector"
+    // RetrievalPathKeyword 仅执行关键词路：不调用 embedding 模型，也不产生向量路召回
+    RetrievalPathKeyword RetrievalPaths = "keyword"
+)
+```
+
 <a name="RetrievalSettings"></a>
-## type [RetrievalSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L75-L94>)
+## type [RetrievalSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L92-L128>)
 
 RetrievalSettings 是 retrieval 分组的参数：混合检索融合与 LLM 重排。
 
@@ -418,10 +317,17 @@ type RetrievalSettings struct {
     TopK int `key:"retrieval.topK" binding:"gt=0"`
     // Candidates 向量路与关键词路各自的候选条数
     Candidates int `key:"retrieval.candidates"`
-    // ExpandDocLimit 一次检索中整篇展开的累计长度上限（rune 数）；非正数表示关闭整篇展开
-    ExpandDocLimit int `key:"retrieval.expandDocLimit"`
-    // Fusion 融合策略（rrf / weighted）
-    Fusion FusionStrategy `key:"retrieval.fusion"`
+    // ExpandDocLimitBytes 一次检索中整篇展开的累计字节上限；与单条工具结果的字节预算同源
+    // （context.toolResultTrimBytes），保证展开结果能完整通过工具结果裁剪。非正数表示关闭整篇展开
+    ExpandDocLimitBytes int `key:"retrieval.expandDocLimitBytes"`
+    // Paths 一次检索执行哪些路（hybrid / vector / keyword）：hybrid 同时跑向量路与关键词路并融合；
+    // keyword 单路不调用 embedding 模型（embedding 不可用时的降级口径，也用于召回诊断）；
+    // vector 单路丢弃中文关键词召回，仅在确知语料以语义匹配为主时使用。分路基准与召回诊断
+    // 可经 knowledge.WithSearchPaths 按次覆盖，不改变本参数
+    Paths RetrievalPaths `key:"retrieval.paths"`
+    // Fusion 融合策略：直接使用融合算法包的类型 retrieval.FusionStrategy（rrf / weighted），
+    // 取值空间登记见 params.go 的 externalValueSpaces
+    Fusion retrieval.FusionStrategy `key:"retrieval.fusion"`
     // WeightVector 向量路权重（weighted 融合使用），不得为负
     WeightVector float64 `key:"retrieval.weightVector" binding:"gte=0"`
     // WeightKeyword 关键词路权重（weighted 融合使用），不得为负
@@ -432,11 +338,21 @@ type RetrievalSettings struct {
     RerankSnippetLimit int `key:"retrieval.rerankSnippetLimit"`
     // RerankTemperature LLM 重排的采样温度
     RerankTemperature float64 `key:"retrieval.rerankTemperature"`
+    // MinRelevanceScore 最终结果的相关度阈值（0, 1]：分数低于该值的命中被丢弃，全部丢弃时结果集
+    // 标记为低置信度并记录指标；0 表示关闭阈值（保留全部 TopK）。阈值作用于融合后的分数，
+    // rrf 融合分数量级远小于 1，故与 rrf 搭配时应取很小的值或改用 weighted 融合
+    MinRelevanceScore float64 `key:"retrieval.minRelevanceScore" binding:"gte=0,lte=1"`
+    // KeywordWindow 关键词路严格层的窗口二元组数（2–8）：窗口内允许漏一个二元组，数值越大判定
+    // 越宽松；它只影响查询串构造（排序加权），不改变索引
+    KeywordWindow int `key:"retrieval.keywordWindow" binding:"gte=2,lte=8"`
+    // KeywordRelaxed 关键词路是否启用宽松召回层：true（默认）时宽松层负责过滤召回、严格层只做
+    // 排序加权；false 时只用严格层过滤与排序（召回更窄），作为对照口径与回滚开关
+    KeywordRelaxed bool `key:"retrieval.keywordRelaxed"`
 }
 ```
 
 <a name="SanitizeSettings"></a>
-## type [SanitizeSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L173-L178>)
+## type [SanitizeSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L218-L223>)
 
 SanitizeSettings 是 sanitize 分组的参数：业务数据注入前的清洗限界。
 
@@ -450,27 +366,25 @@ type SanitizeSettings struct {
 ```
 
 <a name="SessionSettings"></a>
-## type [SessionSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L97-L108>)
+## type [SessionSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L131-L140>)
 
 SessionSettings 是 session 分组的参数：会话上下文注入上限。
 
 ```go
 type SessionSettings struct {
-    // MaxContextMessages 注入上下文的最近消息条数上限
-    MaxContextMessages int `key:"session.maxContextMessages"`
     // MaxContextBytes 注入上下文的字节上限
     MaxContextBytes int `key:"session.maxContextBytes"`
-    // CompactThresholdRatio 触发自动压缩的占用比例阈值（占用 token / 档位容量）
-    CompactThresholdRatio float64 `key:"session.compactThresholdRatio"`
     // TopicSystemPrompt 会话短主题生成的系统提示词
     TopicSystemPrompt Text `key:"session.topicSystemPrompt" binding:"required"`
     // MaxUserTurns 会话的交互轮次上限；<=0 视为不设上限
     MaxUserTurns int `key:"session.maxUserTurns"`
+    // MaxSessions 会话数量上限（每租户每用户的活跃普通会话数）；<=0 视为不设上限
+    MaxSessions int `key:"session.maxSessions"`
 }
 ```
 
 <a name="Settings"></a>
-## type [Settings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L25-L40>)
+## type [Settings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L29-L48>)
 
 Settings 是全部可调参数的确定性声明：分组结构体名（小写）即参数分组，字段声明顺序即 注册表顺序（即前端展示顺序），字段类型即参数类型，key 标签即库内参数键。单键取值与同组 关系由 binding 标签声明并随 validator.Check 一次性校验；跨分组关系见 relationRule； 标签无法表达的约束见 DecodeSettings。
 
@@ -482,6 +396,8 @@ type Settings struct {
     Retrieval RetrievalSettings
     // Session 会话上下文注入上限
     Session SessionSettings
+    // Context 上下文预算占比与各类预留
+    Context ContextSettings
     // Memory 长期记忆与会话摘要
     Memory MemorySettings
     // Chunking 切片模式与 token 预算
@@ -490,11 +406,13 @@ type Settings struct {
     Eval EvalSettings
     // Sanitize 业务数据注入前的清洗限界
     Sanitize SanitizeSettings
+    // Skill 技能的正文长度上限
+    Skill SkillSettings
 }
 ```
 
 <a name="DecodeSettings"></a>
-### func [DecodeSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L195>)
+### func [DecodeSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L246>)
 
 ```go
 func DecodeSettings(values map[string]string) (Settings, error)
@@ -502,8 +420,20 @@ func DecodeSettings(values map[string]string) (Settings, error)
 
 DecodeSettings 把 agent\_params 的「参数键 → 库内文本」映射收敛为类型化 Settings，并在同一次 调用内完成全部校验：逐键解析（类型与封闭取值）、binding 标签（必填与同组关系）、跨分组关系 视图，以及无法用标签表达的「融合权重不同时为零」。任一不满足即返回英文错误（含参数键）， 供启动期强校验与参数写入接口复用。
 
+<a name="SkillSettings"></a>
+## type [SkillSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L226-L229>)
+
+SkillSettings 是 skill 分组的参数：技能正文的长度上限。
+
+```go
+type SkillSettings struct {
+    // MaxContentRunes 技能正文的 rune 数上限（创建 / 更新技能时校验）
+    MaxContentRunes int `key:"skill.maxContentRunes" binding:"gt=0"`
+}
+```
+
 <a name="Text"></a>
-## type [Text](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L19>)
+## type [Text](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L23>)
 
 Text 是多行文本参数（提示词原文等）的值类型：与 string 同内核，仅用于让注册表派生 kind=text，前端据此渲染多行输入框。
 
@@ -512,24 +442,24 @@ type Text string
 ```
 
 <a name="ToolSpec"></a>
-## type [ToolSpec](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/tool_specs.go#L14-L19>)
+## type [ToolSpec](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/tool_specs.go#L13-L18>)
 
-ToolSpec 是单个内置工具的元信息，由本包注册表唯一声明：本包只持有工具名与分组，既不 含任何实现（实现在 internal/domain/ai/tools，按名解析为 eino tool.BaseTool），也不含任何出厂值 （工具出厂行由 migrate fixture 注入 llm\_tools，source='builtin'），更不含任何面向用户的 文案（展示名与说明一律经后端 i18n 提供：tool.\<Name\>.label / tool.\<Name\>.comment，Name 全局唯一因而直接复用为文案键的一部分），故本包内不出现任何可翻译文案。
+ToolSpec 是单个工具的元信息视图，由工具注册表投影而来：本包只持有工具名与分组，不含任何实现 （实现在 internal/domain/ai/tools，按名解析为 eino tool.BaseTool）。
 
 ```go
 type ToolSpec struct {
     // Name 工具名（llm_tools.name，全局唯一），复用为 i18n 文案键的一部分
     Name string
-    // Group 前端展示分组（如 builtin 等），与参数注册表的 Group 同义
+    // Group 前端展示分组（builtin / client 等），与参数注册表的 Group 同义
     Group string
 }
 ```
 
 <a name="LookupTool"></a>
-### func [LookupTool](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/tool_specs.go#L129>)
+### func [LookupTool](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/tool_specs.go#L35>)
 
 ```go
 func LookupTool(name string) (ToolSpec, bool)
 ```
 
-LookupTool 按名查询内置工具元信息，未声明时返回 ok=false（同名函数 Lookup 已被参数注册表 占用，故此处以 LookupTool 区分）。
+LookupTool 按名查询工具元信息，未声明时返回 ok=false（同名函数 Lookup 已被参数注册表占用， 故此处以 LookupTool 区分）。

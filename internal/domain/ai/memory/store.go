@@ -28,10 +28,11 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/textsearch"
 )
 
-// approxBytesPerToken 估算压缩后占用时用于「字节 → token」折算的经验比：中英文混合的提示词大致
+// approxBytesPerToken 估算压缩后占用时「字节 → token」折算比的默认值：中英文混合的提示词大致
 // 每 3 字节 1 token（英文偏 4、中文偏 2）。该折算只服务压缩完成即刻展示的估算，后续生成由供应商
-// 测得的真实 prompt tokens 到达后即被覆盖（见 session.Store.ContextUsage）。
-const approxBytesPerToken = 3
+// 测得的真实 prompt tokens 到达后即被覆盖（见 session.Store.ContextUsage）；摘要模型回传真实用量后
+// 由 byteRatio 在进程内按样本校准，默认值只在尚无有效样本时使用。
+const approxBytesPerToken = 3.0
 
 // SessionTopicByteLimit 是会话短主题的字节上限（按 UTF-8 rune 边界截断，不产生残缺字符）。
 const SessionTopicByteLimit = 64
@@ -39,6 +40,10 @@ const SessionTopicByteLimit = 64
 // memoryReindexBatchSize 是长期记忆重嵌入时单批提交的最大条数：避免一次性向量化全部记忆导致
 // 单请求过大，同时让进度上报以批为粒度推进。
 const memoryReindexBatchSize = 20
+
+// usageTouchTimeout 是使用统计异步回写的超时：回写是增强信息，必须有明确上界，避免慢库长期
+// 持有连接。
+const usageTouchTimeout = 5 * time.Second
 
 // ErrMemoryNotFound 表示在指定租户下未找到目标记忆。
 var ErrMemoryNotFound = errors.New("memory: not found")
@@ -189,11 +194,8 @@ func (s *Store) Delete(ctx context.Context, tenantName string, userUnionID seria
 	return nil
 }
 
-// SetStatus 设置指定租户下、属于该用户的一条记忆的状态；status 不在取值空间内时返回英文错误。
+// SetStatus 设置指定租户下、属于该用户的一条记忆的状态；状态取值的合法性由视图层绑定校验保证。
 func (s *Store) SetStatus(ctx context.Context, tenantName string, userUnionID serializer.HexUUID, id uint, status models.MemoryStatus) error {
-	if _, err := models.ParseMemoryStatus(status); err != nil {
-		return errors.WithStack(err)
-	}
 	tenantName = strings.TrimSpace(tenantName)
 	if tenantName == "" {
 		return errors.New("memory: empty tenant name")
@@ -259,10 +261,6 @@ func (s *Store) Retrieve(ctx context.Context, tenantName string, agentKind model
 	if tenantName == "" || sessionID == 0 || strings.TrimSpace(query) == "" {
 		return nil, nil
 	}
-	agentKind, err := models.ParseAgentKind(agentKind)
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
 	candidates := settings.Memory.Candidates
 	if candidates <= 0 {
 		return nil, nil
@@ -310,9 +308,14 @@ func (s *Store) Retrieve(ctx context.Context, tenantName string, agentKind model
 		ids = append(ids, uint(id64))
 	}
 	if len(ids) > 0 {
+		// 使用统计脱离请求取消（context.WithoutCancel）并加短超时：调用方断开时统计仍应完成，
+		// 但异步回写必须有明确上界，不能无限期悬挂
+		detached := context.WithoutCancel(ctx)
 		go func() {
-			if err := s.TouchUsage(ctx, ids); err != nil {
-				s.warnf(ctx, "memory: touch usage failed: %v", err)
+			touchCtx, cancel := context.WithTimeout(detached, usageTouchTimeout)
+			defer cancel()
+			if err := s.TouchUsage(touchCtx, ids); err != nil {
+				s.warnf(touchCtx, "memory: touch usage failed: %v", err)
 			}
 		}()
 	}
@@ -340,30 +343,43 @@ func (s *Store) vectorSearch(ctx context.Context, tenantName string, agentKind m
 }
 
 // keywordSearch 执行关键词路检索：在「租户 + Agent 类型 + 会话」范围内以
-// search @@ to_tsquery 过滤，按 ts_rank 降序取前 limit 条。查询串由 textsearch.QueryText
-// 词元化生成（与知识库同一口径：拉丁词元 AND、CJK 相邻二元组 OR），因 PostgreSQL 的 simple
-// 配置不识别 CJK 词边界；查询无任何词元时直接返回空结果（to_tsquery 不接受空串）。
+// search @@ to_tsquery 过滤，按「严格层是否成立」优先、ts_rank_cd 降序取前 limit 条。查询串由
+// textsearch.BuildQuery 构造为双层（与知识库同一口径：宽松层段内二元组全 OR、段间 AND，严格层
+// 窗口内允许漏一个二元组），因 PostgreSQL 的 simple 配置不识别 CJK 词边界；窗口大小与是否只跑
+// 严格层读 retrieval.keywordWindow / retrieval.keywordRelaxed，与知识库共用同一参数，避免两处
+// 召回口径分叉。查询无任何词元时直接返回空结果（to_tsquery 不接受空串）。
 func (s *Store) keywordSearch(ctx context.Context, tenantName string, agentKind models.AgentKind, sessionID uint, userUnionID serializer.HexUUID, query string, limit int) ([]*retrieval.RetrievalResult, map[string]models.MemoryKind, error) {
 	if limit <= 0 {
 		return nil, nil, nil
 	}
-	tsQuery, ok := textsearch.QueryText(query)
+	settings := s.params.Get().Retrieval
+	tsQuery, ok := textsearch.BuildQuery(query, settings.KeywordWindow)
 	if !ok {
 		return nil, nil, nil
 	}
+	filterQuery := tsQuery.Relaxed
+	if !settings.KeywordRelaxed {
+		filterQuery = tsQuery.Strict
+	}
 	var rows []memorySearchRow
 	if err := s.db.WithContext(ctx).Table("agent_memories").
-		Select("id, kind, title, content, ts_rank(search, to_tsquery('simple', ?)) AS score", tsQuery).
+		Select("id, kind, title, content, ts_rank_cd(search, to_tsquery('simple', ?), ?) AS score", filterQuery, keywordMemoryRankNormalization).
 		Where("tenant_name = ? AND user_union_id = ? AND agent_kind = ? AND session_id = ? AND status = ? AND deleted_at IS NULL",
 			tenantName, userUnionID, agentKind, sessionID, models.MemoryStatusActive).
-		Where("search @@ to_tsquery('simple', ?)", tsQuery).
-		Order(clause.OrderBy{Expression: gorm.Expr("ts_rank(search, to_tsquery('simple', ?)) DESC", tsQuery)}).
+		Where("search @@ to_tsquery('simple', ?)", filterQuery).
+		Order(clause.OrderBy{Expression: gorm.Expr(
+			"(search @@ to_tsquery('simple', ?)) DESC, ts_rank_cd(search, to_tsquery('simple', ?), ?) DESC",
+			tsQuery.Strict, filterQuery, keywordMemoryRankNormalization)}).
 		Limit(limit).Scan(&rows).Error; err != nil {
 		return nil, nil, errors.WithStack(err)
 	}
 	hits, kinds := memoryRowsToResults(rows)
 	return hits, kinds, nil
 }
+
+// keywordMemoryRankNormalization 是长期记忆关键词路的 ts_rank_cd 长度归一化位：与知识库同一取值
+// （按 1+log(文档词元数) 归一），使两处关键词召回的排序口径一致。
+const keywordMemoryRankNormalization = 1
 
 // Write 写入一条长期记忆：先做规范化正文的带密钥 HMAC-SHA256 精确去重，未命中再按 pgvector
 // 余弦相似度做语义合并，仍无则新增；三条路径均在同一事务内完成并同步 search/embedding 列。

@@ -8,11 +8,13 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/cloudwego/eino/components/model"
 	"github.com/cloudwego/eino/schema"
 
 	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/llmaccess"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/tools"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
@@ -58,24 +60,32 @@ func newAuditor(deps auditorDeps) *auditor {
 }
 
 // Levels 在一次运行命中待挂起工具、准备挂起之前，对本次全部待执行调用做一次独立的批量分类，
-// 产出与 calls 顺序对齐、长度相等的审核重要级。评估用对话模型优先取 flash 档位，解析失败回退
-// 本次运行档位；两者都失败、模型调用报错、响应为空、解析失败、条数不匹配或档位非法时，对应调用
-// 一律保守回落 must，并记录告警，绝不中断本次挂起。返回长度恒等于 len(calls)。
-func (e *auditor) Levels(ctx context.Context, runSlot models.Slot, calls []contract.PendingCall) []contract.AuditLevel {
+// 产出与 calls 顺序对齐、长度相等的审核重要级。分级模型只取 flash 档位（低成本低时延的专用
+// 档位），未绑定或不可解析时全部返回 unavailable，由调用方按降级策略（agent.auditFallback）
+// 处置——绝不静默改用主档位模型，也绝不静默把全部调用升级为人工审批。模型调用报错、响应为空、
+// 解析失败或条数不匹配时，对应调用一律保守回落 must，并记录告警，绝不中断本次挂起。返回长度恒
+// 等于 len(calls)。
+func (e *auditor) Levels(ctx context.Context, calls []contract.PendingCall) []contract.AuditLevel {
 	levels := make([]contract.AuditLevel, len(calls))
-	for i := range levels {
-		levels[i] = contract.AuditLevelMust
-	}
 	if len(calls) == 0 {
 		return levels
 	}
 	if e == nil || e.params == nil {
+		for i := range levels {
+			levels[i] = contract.AuditLevelUnavailable
+		}
 		return levels
 	}
-	chat, err := llmaccess.FlashOrFallbackChat(e.chats, runSlot)
+	chat, err := e.gradingChat()
 	if err != nil {
-		e.warnf(ctx, "agent: audit level evaluation skipped, falling back to must for all calls: %v", err)
+		e.warnf(ctx, "agent: the audit grading model is unavailable, the configured fallback policy applies: %v", err)
+		for i := range levels {
+			levels[i] = contract.AuditLevelUnavailable
+		}
 		return levels
+	}
+	for i := range levels {
+		levels[i] = contract.AuditLevelMust
 	}
 	userMessage, err := e.buildPrompt(ctx, calls)
 	if err != nil {
@@ -123,11 +133,27 @@ func (e *auditor) Levels(ctx context.Context, runSlot models.Slot, calls []contr
 	return levels
 }
 
-// toolDescription 按工具名解析用途说明：先查 client 工具 schema 注册表，未命中再查本次装配的
-// builtin / MCP 工具 schema 索引；两处均未命中或说明为空时返回空串。
+// gradingChat 解析分级模型：只取 flash 档位，不回落本次运行档位——分级是辅助判定，不应把开销与
+// 延迟转嫁到主档位，也使「分级不可用」成为状态页可观测的显式状态。
+func (e *auditor) gradingChat() (model.BaseChatModel, error) {
+	if e == nil || e.chats == nil {
+		return nil, errors.New("agent: no chat resolver is configured for the audit grading model")
+	}
+	chat, err := e.chats(models.SlotFlash)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	if chat == nil {
+		return nil, errors.New("agent: the flash slot resolved no chat model for audit grading")
+	}
+	return chat, nil
+}
+
+// toolDescription 按工具名解析用途说明：先查工具注册表里 client 工具声明的 schema，未命中再查
+// 本次装配的 builtin / MCP 工具 schema 索引；两处均未命中或说明为空时返回空串。
 func (e *auditor) toolDescription(name string) string {
-	if info, ok := contract.ClientToolInfo(name); ok && strings.TrimSpace(info.Desc) != "" {
-		return info.Desc
+	if spec, ok := tools.LookupSpec(name); ok && spec.Schema != nil && strings.TrimSpace(spec.Schema.Desc) != "" {
+		return spec.Schema.Desc
 	}
 	if info, ok := e.toolInfos[name]; ok && info != nil && strings.TrimSpace(info.Desc) != "" {
 		return info.Desc
@@ -232,10 +258,12 @@ type auditPromptCall struct {
 //	suggest         人工   人工   自动
 //	auto            人工   自动   自动
 //	none            人工   自动   自动
+//	unavailable     人工   自动   自动
 //
 // 即：must 为绝对下界，任何阀门下均需人工；each 为绝对下界，任何重要级下均需人工；
-// auto 阀门下仅 auto / none 重要级可自动；none 阀门下仅 must 需人工。
+// auto 阀门下仅 suggest 需人工；none 阀门下仅 must 需人工。unavailable（分级不可用）不代表任何
+// 评估结论，故与 auto / none 同档：审批口径完全由会话阀门决定。
 func needsHumanReview(level contract.AuditLevel, valve models.ReviewValve) bool {
 	return level == contract.AuditLevelMust || valve == models.ReviewValveEach ||
-		(valve == models.ReviewValveAuto && level != contract.AuditLevelAuto && level != contract.AuditLevelNone)
+		(valve == models.ReviewValveAuto && level == contract.AuditLevelSuggest)
 }

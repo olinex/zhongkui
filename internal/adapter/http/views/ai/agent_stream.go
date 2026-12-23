@@ -6,7 +6,6 @@ package ai
 
 import (
 	// 标准库
-	"net/http"
 	"strconv"
 	"strings"
 
@@ -100,8 +99,15 @@ func AgentChat(c *gin.Context, deps views.Deps) {
 	streamAssistantEvents(c, stream)
 }
 
-// AgentRender 处理会话历史回放的请求（SSE，路由 GET /agent/:sessionID/render）。
-// 输出历史快照、已作答交互与当前挂起卡片后结束连接；前端随后可经 /events 订阅后续增量。
+// AgentRenderIn 定义历史快照回放的请求输入：分页参数复用统一列表搜索基座的 views.Pagination，
+// page 从 1 起（1 表示最近一页，页码越大越早），pageSize 每页提问轮数（10 / 20 / 50 / 100）。
+type AgentRenderIn struct {
+	views.Pagination
+}
+
+// AgentRender 处理会话历史回放的请求（SSE，路由 POST /agent/:sessionID/render）。
+// 请求体复用统一分页参数（page / pageSize），按用户提问轮次分页回放：page 1 为最近一页、页码越大
+// 越早；输出历史快照、已作答交互与当前挂起卡片后结束连接，前端随后可经 /events 订阅后续增量。
 func AgentRender(c *gin.Context, deps views.Deps) {
 	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
@@ -123,7 +129,23 @@ func AgentRender(c *gin.Context, deps views.Deps) {
 	if session == nil {
 		return
 	}
-	stream, err := comps.Turns.RenderAssistant(c, session.ID, userUnionID, tenant)
+	var in AgentRenderIn
+	// 缺省值与校验由统一分页基座给出：默认 page=1（最近一页）、pageSize=10（只取最近 10 轮提问），
+	// 客户端仍可按 10 / 20 / 50 / 100 显式放大页大小。
+	if err := defaults.Set(&in); err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
+	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
+		response.CreateBadBodyError(err).AbortWithGinH(c)
+		return
+	}
+	stream, err := comps.Turns.RenderAssistant(c, turns.RenderInput{
+		// 会话已由 agentSessionFromParam 校验租户与属主，直接作为渲染的隔离维度。
+		Session:  session,
+		Page:     int(in.Page),
+		PageSize: int(in.PageSize),
+	})
 	if err != nil {
 		mapAgentTurnError(c, err)
 		return
@@ -228,7 +250,8 @@ func AgentInteractionReopen(c *gin.Context, deps views.Deps) {
 }
 
 // AgentEvents 处理运行中重连订阅的请求（SSE，路由 GET /agent/:sessionID/events?after=）。
-// 先回放缓冲中序号 > after 的消息，再转发后续实时消息；无在途回合时回放后即结束。
+// 先回放缓冲中序号 > after 的消息，再转发后续实时消息；无在途回合时下发一条 run.idle 控制事件
+// 后结束，客户端据此区分「空闲」与「刚结束」，不必再补一次 /render。
 func AgentEvents(c *gin.Context, deps views.Deps) {
 	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
@@ -261,11 +284,6 @@ func AgentEvents(c *gin.Context, deps views.Deps) {
 	stream, err := comps.Turns.Events(c, session.ID, userUnionID, tenant, after)
 	if err != nil {
 		mapAgentTurnError(c, err)
-		return
-	}
-	if stream == nil {
-		// 无在途运行：客户端以 /render 的结果为准。
-		c.Status(http.StatusNoContent)
 		return
 	}
 	streamAssistantEvents(c, stream)

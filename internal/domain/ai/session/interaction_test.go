@@ -47,7 +47,7 @@ type derivedStateCase struct {
 	locked   bool
 }
 
-// representativeStates 覆盖四个主状态（含全部子状态）共 10 组代表事实。
+// representativeStates 覆盖四个主状态（含全部子状态）共 11 组代表事实。
 func representativeStates() []derivedStateCase {
 	return []derivedStateCase{
 		{"running/generating", runningFacts(models.AgentInteractionSubstateGenerating), models.AgentInteractionStateRunning, models.AgentInteractionSubstateGenerating, false},
@@ -56,6 +56,7 @@ func representativeStates() []derivedStateCase {
 		{"running/compacting", runningFacts(models.AgentInteractionSubstateCompacting), models.AgentInteractionStateRunning, models.AgentInteractionSubstateCompacting, false},
 		{"waiting/approval", waitingFacts(models.AgentInteractionSubstateApproval), models.AgentInteractionStateWaiting, models.AgentInteractionSubstateApproval, false},
 		{"waiting/answer", waitingFacts(models.AgentInteractionSubstateAnswer), models.AgentInteractionStateWaiting, models.AgentInteractionSubstateAnswer, false},
+		{"paused/idle", pausedFacts(models.AgentRunPhaseNone), models.AgentInteractionStatePaused, models.AgentInteractionSubstateIdle, false},
 		{"paused/success", pausedFacts(models.AgentRunPhaseDone), models.AgentInteractionStatePaused, models.AgentInteractionSubstateSuccess, false},
 		{"paused/failed", pausedFacts(models.AgentRunPhaseFailed), models.AgentInteractionStatePaused, models.AgentInteractionSubstateFailed, false},
 		{"paused/aborted", pausedFacts(models.AgentRunPhaseCancelled), models.AgentInteractionStatePaused, models.AgentInteractionSubstateAborted, false},
@@ -87,18 +88,28 @@ func TestStateOf_Representative(t *testing.T) {
 	}
 }
 
-// TestStateOf_EmptySession 断言无任何消息的空会话落为 暂停/成功。
+// TestStateOf_EmptySession 断言无任何消息的空会话落为 暂停/未开始，与「上次成功」可区分。
 func TestStateOf_EmptySession(t *testing.T) {
-	got := StateOf(InteractionFacts{})
-	if got.State != models.AgentInteractionStatePaused || got.Substate != models.AgentInteractionSubstateSuccess {
-		t.Errorf("StateOf(empty) = (%q, %q), want (paused, success)", got.State, got.Substate)
+	got := StateOf(NewInteractionFacts(0))
+	if got.State != models.AgentInteractionStatePaused || got.Substate != models.AgentInteractionSubstateIdle {
+		t.Errorf("StateOf(empty) = (%q, %q), want (paused, idle)", got.State, got.Substate)
 	}
 	if got.Locked {
 		t.Error("StateOf(empty).Locked = true, want false")
 	}
 }
 
-// TestStateOf_Priority 断言推导优先级：在途活动覆盖挂起现场与锁定；挂起现场覆盖锁定。
+// TestStateOf_EmptyPhasePanics 断言空串终局阶段直接 panic：枚举事实须以 NewInteractionFacts 的 none
+// 起底，零值不得靠兜底掩盖（见项目规范「枚举取值非空」）。
+func TestStateOf_EmptyPhasePanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("StateOf(paused, empty phase) did not panic, want panic")
+		}
+	}()
+	StateOf(InteractionFacts{LastAssistantPhase: ""})
+}
+
 func TestStateOf_Priority(t *testing.T) {
 	// 轮次已满但存在在途活动：仍为运行中，活动优先于锁定。
 	running := StateOf(InteractionFacts{
@@ -129,20 +140,24 @@ func TestStateOf_Normalization(t *testing.T) {
 	if got := StateOf(waitingFacts("bogus")); got.Substate != models.AgentInteractionSubstateApproval {
 		t.Errorf("StateOf(waiting, invalid kind).Substate = %q, want approval", got.Substate)
 	}
-	// 暂停子状态对未知终局阶段亦兜底为成功（例如空串与运行中阶段）。
+	// 暂停子状态：无终局事实（none）落为未开始；未知终局阶段仍兜底为成功。
+	if got := StateOf(pausedFacts(models.AgentRunPhaseNone)); got.Substate != models.AgentInteractionSubstateIdle {
+		t.Errorf("StateOf(paused, none phase).Substate = %q, want idle", got.Substate)
+	}
 	if got := StateOf(pausedFacts("bogus")); got.Substate != models.AgentInteractionSubstateSuccess {
 		t.Errorf("StateOf(paused, unknown phase).Substate = %q, want success", got.Substate)
 	}
 	for _, max := range []int{0, -1, -100} {
-		got := StateOf(InteractionFacts{UserTurns: 1000, MaxUserTurns: max})
+		got := StateOf(InteractionFacts{UserTurns: 1000, MaxUserTurns: max, LastAssistantPhase: models.AgentRunPhaseNone})
 		if got.State != models.AgentInteractionStatePaused || got.Locked {
 			t.Errorf("StateOf(turns=1000, max=%d) = (%q, locked=%v), want (paused, false)", max, got.State, got.Locked)
 		}
 	}
 }
 
-// TestStateOf_Total 遍历字段笛卡尔积（含各字段零值组合）断言全函数性：State 恒为四个主状态
-// 之一，且 Locked 与 State==locked 严格一致，不存在空档或并列。
+// TestStateOf_Total 遍历字段笛卡尔积（含各字段零值组合；终局阶段一律取已登记成员，空串由
+// TestStateOf_EmptyPhasePanics 单独守护）断言全函数性：State 恒为四个主状态之一，且 Locked 与
+// State==locked 严格一致，不存在空档或并列。
 func TestStateOf_Total(t *testing.T) {
 	validStates := make(map[models.AgentInteractionState]bool)
 	for _, state := range models.AllAgentInteractionStates() {

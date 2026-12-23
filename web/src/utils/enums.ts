@@ -23,6 +23,8 @@ export const EnumClass = {
   httpVersion: "httpVersion",
   llmModelKind: "llmModelKind",
   llmSlot: "llmSlot",
+  // 融合策略（归属 internal/domain/ai/retrieval，参数 retrieval.fusion）：rrf / weighted
+  fusionStrategy: "fusionStrategy",
   mcpTransport: "mcpTransport",
   llmToolSource: "llmToolSource",
   agentSkillSource: "agentSkillSource",

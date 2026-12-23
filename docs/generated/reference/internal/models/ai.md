@@ -44,6 +44,8 @@
   - [func \(m \*LlmModel\) TableName\(\) string](<#LlmModel.TableName>)
 - [type LlmTool](<#LlmTool>)
   - [func \(m \*LlmTool\) TableName\(\) string](<#LlmTool.TableName>)
+- [type LlmToolTenantBlacklist](<#LlmToolTenantBlacklist>)
+  - [func \(m \*LlmToolTenantBlacklist\) TableName\(\) string](<#LlmToolTenantBlacklist.TableName>)
 - [type McpServer](<#McpServer>)
   - [func \(m \*McpServer\) HeadersData\(\) \[\]byte](<#McpServer.HeadersData>)
   - [func \(m \*McpServer\) TableName\(\) string](<#McpServer.TableName>)
@@ -347,7 +349,7 @@ func (m *AgentMessage) TableName() string
 TableName 返回 AgentMessage 对应的数据库表名。
 
 <a name="AgentParam"></a>
-## type [AgentParam](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L113-L124>)
+## type [AgentParam](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L115-L126>)
 
 AgentParam 表示一条 Agent 行为参数记录：出厂值（DefaultValue）由 migrate fixture 注入、 只读，当前生效值（Value）可由管理接口或直接改库调整。表内每个注册表键恒有且仅有一条 记录，参数键、类型、分组与说明由代码内参数注册表声明。 对应表为 agent\_params。
 
@@ -367,7 +369,7 @@ type AgentParam struct {
 ```
 
 <a name="AgentParam.TableName"></a>
-### func \(\*AgentParam\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L127>)
+### func \(\*AgentParam\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L129>)
 
 ```go
 func (m *AgentParam) TableName() string
@@ -376,7 +378,7 @@ func (m *AgentParam) TableName() string
 TableName 返回 AgentParam 对应的数据库表名。
 
 <a name="AgentRun"></a>
-## type [AgentRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/agent_run.go#L22-L50>)
+## type [AgentRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/agent_run.go#L22-L56>)
 
 AgentRun 表示一次 Agent 运行在挂起时刻的运行现场：命中客户端工具后， 后端把待执行调用列表、检索引用与档位落库，结束本次流等待前端回传 审批决定与执行结果，再据该现场从中断处续跑。挂起时没有大模型调用在跑，故现场不设 过期时间：只要会话未删除，任意时间都可恢复或回退。对应表为 agent\_runs。
 
@@ -411,11 +413,17 @@ type AgentRun struct {
     // CheckpointID 本次运行在 eino checkpoint 存储中的键：挂起时写入，续跑据此恢复图现场并跳过已完成的
     // 上游节点；为空表示旧现场或未启用 checkpoint，续跑回落为按 ResumeMessages 重放开图。
     CheckpointID string `json:"checkpointID" gorm:"type:VARCHAR(64);not null;default:''"`
+    // BlockWatermark 挂起时该助手消息已分配的最大块序号：续跑从该值继续编号，使审批 / 问卷块在原位
+    // 回填而不是重新编号；0 表示该运行未产生块或来自未记录水位线的装配。
+    BlockWatermark int `json:"blockWatermark" gorm:"type:INT;not null;default:0"`
+    // ReopenedFromID 补偿重开来源：指向被重开的已消费运行行（agent_runs.id），仅审计用途；
+    // 0 表示非重开
+    ReopenedFromID uint `json:"reopenedFromID" gorm:"type:BIGINT;not null;default:0"`
 }
 ```
 
 <a name="AgentRun.TableName"></a>
-### func \(\*AgentRun\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/agent_run.go#L53>)
+### func \(\*AgentRun\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/agent_run.go#L59>)
 
 ```go
 func (m *AgentRun) TableName() string
@@ -477,7 +485,7 @@ func (m *AgentSession) TableName() string
 TableName 返回 AgentSession 对应的数据库表名。
 
 <a name="AgentSessionCompaction"></a>
-## type [AgentSessionCompaction](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L144-L170>)
+## type [AgentSessionCompaction](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L144-L176>)
 
 AgentSessionCompaction 表示一次滚动摘要推进（静默滚动或压缩）留下的压缩检查点：记录推进后的 上下文起点（UptoSeq）与该时刻的摘要全文（加密落库），与 AgentSession 的 Summary/SummaryUptoSeq 对应，作为回滚时「逐级回退 start bound」的可恢复起点。对应表为 agent\_session\_compactions。
 
@@ -499,9 +507,15 @@ type AgentSessionCompaction struct {
     Summary *serializer.Crypto `gorm:"type:BYTEA;serializer:crypto" crypto:"mode=\"aes-gcm\",offset=12818,length=32"`
     // Reason 触发本次推进的原因：rolling（静默滚动）/ auto（自动压缩）/ manual（手动压缩）
     Reason string `gorm:"type:VARCHAR(16)"`
-    // TokensBefore 本次推进时（推进动作发生前）的会话上下文占用 token，三种原因均赋予该时刻的
-    // 真实占用（不因是否展示而留空）；是否回显由读取侧按 Reason 决定，与取值无关
+    // TokensBefore 本次推进时（推进动作发生前）的会话上下文占用 token：有末次真实测量时记测量值，
+    // 无测量（会话从未收到用量帧）时记按窗口消息估算的占用；是否回显由读取侧按 Reason 决定
     TokensBefore int `gorm:"type:INT"`
+    // TokensBeforeEstimated 标记 TokensBefore 是否为估算值（无真实测量时的窗口估算），
+    // 供读取侧在界面上标注，避免把估算值当作测量值展示
+    TokensBeforeEstimated bool `gorm:"type:BOOLEAN;not null;default:false"`
+    // BudgetTokens 本次推进时生效的上下文预算（容量 × 预算占比 − 固定开销与各类预留），
+    // 供面板把 TokensBefore 与触发本次压缩的预算对照；未经预算规划的推进留 0 表示未记录
+    BudgetTokens int `gorm:"type:INT"`
     // FoldedCount 本次推进折叠进摘要的消息条数（三种原因均为真实条数）
     FoldedCount int `gorm:"type:INT"`
     // TokensAfter 本次推进后上下文占用的即时估算 token（压缩前占用 − 被折叠内容占用 + 新摘要占用，
@@ -512,7 +526,7 @@ type AgentSessionCompaction struct {
 ```
 
 <a name="AgentSessionCompaction.TableName"></a>
-### func \(\*AgentSessionCompaction\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L173>)
+### func \(\*AgentSessionCompaction\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/session.go#L179>)
 
 ```go
 func (m *AgentSessionCompaction) TableName() string
@@ -660,7 +674,7 @@ func (m *KnowledgeDocument) TableName() string
 TableName 返回 KnowledgeDocument 对应的数据库表名。
 
 <a name="LlmBinding"></a>
-## type [LlmBinding](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L93-L102>)
+## type [LlmBinding](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L95-L104>)
 
 LlmBinding 表示一个档位到模型注册表记录的绑定关系，每个槽位至多一条记录 （slot 唯一）。不同槽位允许复用同一条模型记录；被绑定的模型不允许删除 （外键 ON DELETE RESTRICT）。对应表为 llm\_bindings。
 
@@ -678,7 +692,7 @@ type LlmBinding struct {
 ```
 
 <a name="LlmBinding.TableName"></a>
-### func \(\*LlmBinding\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L105>)
+### func \(\*LlmBinding\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L107>)
 
 ```go
 func (m *LlmBinding) TableName() string
@@ -687,7 +701,7 @@ func (m *LlmBinding) TableName() string
 TableName 返回 LlmBinding 对应的数据库表名。
 
 <a name="LlmModel"></a>
-## type [LlmModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L29-L75>)
+## type [LlmModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L31-L77>)
 
 LlmModel 表示一个注册到平台的 LLM 模型端点（chat 或 embedding），是 LLM 配置的 唯一事实来源。Name 为全局唯一的本地标识，供档位绑定与运维 识别使用；Kind 区分为对话模型（chat）与向量模型（embedding）。APIKey 以加密形式 落库（crypto serializer，BYTEA 列），明文经 APIKeyData\(\) 获取。对应表为 llm\_models。
 
@@ -742,7 +756,7 @@ type LlmModel struct {
 ```
 
 <a name="LlmModel.APIKeyData"></a>
-### func \(\*LlmModel\) [APIKeyData](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L83>)
+### func \(\*LlmModel\) [APIKeyData](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L85>)
 
 ```go
 func (l *LlmModel) APIKeyData() []byte
@@ -751,7 +765,7 @@ func (l *LlmModel) APIKeyData() []byte
 APIKeyData 返回模型访问凭据的明文字节，nil 安全（APIKey 为空或 nil 时返回 nil）。
 
 <a name="LlmModel.TableName"></a>
-### func \(\*LlmModel\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L78>)
+### func \(\*LlmModel\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L80>)
 
 ```go
 func (m *LlmModel) TableName() string
@@ -760,9 +774,9 @@ func (m *LlmModel) TableName() string
 TableName 返回 LlmModel 对应的数据库表名。
 
 <a name="LlmTool"></a>
-## type [LlmTool](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L177-L197>)
+## type [LlmTool](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L180-L200>)
 
-LlmTool 表示一条注册到平台的工具记录，是 Agent 可调用的工具的唯一事实来源。Name 为 Agent 面向的工具名，全局唯一（uq\_llm\_tools\_name）。Source 取 builtin / mcp：内置工具的 描述文案来自 i18n（Description 行为空），其入参 schema 由代码内注册表声明；MCP 工具的 入参 schema 实时取自所属服务器的 tools/list，Description 仅作列表展示缓存。一致性约束： source='mcp' 当且仅当 McpServerID IS NOT NULL，由视图层与服务层校验；工具真正的入参 schema 不落库，运行时按来源实时获取。对应表为 llm\_tools，属全局配置，不按租户隔离。
+LlmTool 表示一条注册到平台的工具记录，是 Agent 可调用的工具的唯一事实来源。Name 为 Agent 面向的工具名，全局唯一（uq\_llm\_tools\_name）。Source 取 builtin / mcp：内置工具的 描述文案来自 i18n（Description 行为空），其入参 schema 由代码内注册表声明；MCP 工具的 入参 schema 实时取自所属服务器的 tools/list，Description 仅作列表展示缓存。一致性约束： source='mcp' 当且仅当 McpServerID IS NOT NULL，由视图层与服务层校验；工具真正的入参 schema 不落库，运行时按来源实时获取。对应表为 llm\_tools，属全局配置，不按租户隔离； 租户粒度的可见性由 LlmToolTenantBlacklist 叠加表达，不复制工具行。
 
 ```go
 type LlmTool struct {
@@ -789,7 +803,7 @@ type LlmTool struct {
 ```
 
 <a name="LlmTool.TableName"></a>
-### func \(\*LlmTool\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L200>)
+### func \(\*LlmTool\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L203>)
 
 ```go
 func (m *LlmTool) TableName() string
@@ -797,8 +811,33 @@ func (m *LlmTool) TableName() string
 
 TableName 返回 LlmTool 对应的数据库表名。
 
+<a name="LlmToolTenantBlacklist"></a>
+## type [LlmToolTenantBlacklist](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L211-L218>)
+
+LlmToolTenantBlacklist 表示一条工具级租户黑名单：被拉黑的租户不参与该工具的装配， 既看不到工具 schema 也无法执行。工具与租户任一删除时关联行级联清理；关系为整体替换 语义（无软删除），同一工具的同一租户至多一条（tool\_id \+ tenant\_name 组合唯一）。 对应表为 llm\_tool\_tenant\_blacklists。
+
+```go
+type LlmToolTenantBlacklist struct {
+    database.BaseModel // 内嵌基础模型，包含 ID、CreatedAt、UpdatedAt 字段（表无 deleted_at 列）
+
+    // ToolID 被限制的工具 ID（llm_tools.id），与 TenantName 组合唯一
+    ToolID uint `gorm:"type:INT;uniqueIndex:uq_llm_tool_tenant_blacklists_tool_tenant"`
+    // TenantName 被拉黑的租户名称（tenants.name），与 ToolID 组合唯一
+    TenantName string `gorm:"type:VARCHAR(32);uniqueIndex:uq_llm_tool_tenant_blacklists_tool_tenant;index:idx_llm_tool_tenant_blacklists_tenant_name"`
+}
+```
+
+<a name="LlmToolTenantBlacklist.TableName"></a>
+### func \(\*LlmToolTenantBlacklist\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L221>)
+
+```go
+func (m *LlmToolTenantBlacklist) TableName() string
+```
+
+TableName 返回 LlmToolTenantBlacklist 对应的数据库表名。
+
 <a name="McpServer"></a>
-## type [McpServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L138-L156>)
+## type [McpServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L140-L158>)
 
 McpServer 表示一个注册到平台的远程 MCP（Model Context Protocol）端点，是 Agent 可调用 的 MCP 工具的来源。Name 为全局唯一的本地标识（uq\_mcp\_servers\_name）。Transport 决定远端 连接方式，首版仅支持远程传输 streamable\_http / sse；Headers 承载 Authorization 等请求 头，是一个 JSON 对象字符串，以加密形式落库（crypto serializer，BYTEA 列），明文经 HeadersData\(\) 获取。本表有意不出现 command / args / env 列——首版不支持 stdio 本地 进程，这是从 schema 层杜绝「管理员配置任意本地命令执行」。对应表为 mcp\_servers，属全局 配置，不按租户隔离。
 
@@ -825,7 +864,7 @@ type McpServer struct {
 ```
 
 <a name="McpServer.HeadersData"></a>
-### func \(\*McpServer\) [HeadersData](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L164>)
+### func \(\*McpServer\) [HeadersData](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L166>)
 
 ```go
 func (m *McpServer) HeadersData() []byte
@@ -834,7 +873,7 @@ func (m *McpServer) HeadersData() []byte
 HeadersData 返回请求头的明文字节，nil 安全（Headers 为空或 nil 时返回 nil）。
 
 <a name="McpServer.TableName"></a>
-### func \(\*McpServer\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L159>)
+### func \(\*McpServer\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/ai/llm.go#L161>)
 
 ```go
 func (m *McpServer) TableName() string

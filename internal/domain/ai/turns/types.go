@@ -1,6 +1,6 @@
 // Package turns 为每个 AI 会话驱动一个 ADK TurnLoop：把用户查询和
 // 交互操作转换为 ChatItem，持久化原生消息与交互，并缓冲实时
-// 领域事件流（Event）以支持订阅与断线重连。
+// 领域事件流（contract.Event）以支持订阅与断线重连。
 package turns
 
 import (
@@ -142,6 +142,19 @@ type ReopenInteractionInput struct {
 	InterruptIDs []string
 }
 
+// RenderInput 描述一次历史回放的页窗口：以用户提问轮次为单位分页，使长会话首屏不必全量重建，
+// 同时保证一轮问答的思考 / 工具调用 / 审批 / 问卷 / 正文不被拆分。分页参数与统一列表搜索基座
+// 一致（page / pageSize），由视图层从 views.Pagination 装配。
+type RenderInput struct {
+	// Session 是已通过视图层鉴权与会话归属校验的会话事实（租户 + 属主已确认）：渲染直接以它
+	// 作为隔离维度，不再重复解析 SessionID / UserUnionID / TenantName，也不再重复查会话。
+	Session *modelsai.AgentSession
+	// Page 页码（从 1 起，1 表示最近一页，页码越大越早）；越界时收敛到最后一页。
+	Page int
+	// PageSize 每页提问轮数；<=0 表示全量（仅内部与测试使用）。
+	PageSize int
+}
+
 // Stream 是一次轮次的输出视图：已缓冲的条目加上实时通道。Close 只解除
 // 订阅，不会停止该轮次。
 type Stream struct {
@@ -149,9 +162,9 @@ type Stream struct {
 	SessionID uint
 	// Replay 是已缓冲的条目；对 Chat/Action 是整个轮次缓冲区，对 RenderAssistant 是
 	// 持久历史加上当前轮次快照。
-	Replay []*Event
+	Replay []*contract.Event
 	// Events 接收快照之后写入的条目。
-	Events <-chan *Event
+	Events <-chan *contract.Event
 	// Close 解除订阅。
 	Close func()
 	// Resume 仅在 Events 返回时非 nil：描述本次断线续播的起点或失效原因。
@@ -232,8 +245,8 @@ type ChatItem struct {
 
 // TurnAction 是审批 / 问卷操作请求经映射后的 gob 安全形式。
 type TurnAction struct {
-	// Kind 是操作名（approval.decide / questionnaire.submit）。
-	Kind string
+	// Kind 是操作名，取值来自枚举类 agentAction。
+	Kind models.AgentAction
 	// Targets 把根中断 ID 映射到交给工具的恢复数据。
 	Targets map[string]contract.ToolResumeResult
 }

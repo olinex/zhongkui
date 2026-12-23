@@ -10125,6 +10125,8 @@ func (s *LlmToolListGetSearchIn) ResolveSelectColumns() []string {
 			add("source")
 		case "mcpServerName":
 			add("mcp_server_id")
+		case "blacklistedTenants":
+			add("id")
 		case "remoteName":
 			add("remote_name")
 		case "enabled":
@@ -10263,6 +10265,7 @@ func (s *LlmToolListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"name",
 			"source",
 			"mcpServerName",
+			"blacklistedTenants",
 			"remoteName",
 			"enabled",
 			"description",
@@ -19307,8 +19310,6 @@ func (s *UserListGetSearchIn) ResolveSelectColumns() []string {
 	}
 	for _, name := range s.Fields {
 		switch name {
-		case "id":
-			add("id")
 		case "createdAt":
 			add("created_at")
 		case "updatedAt":
@@ -19488,7 +19489,6 @@ func (s *UserListGetSearchIn) GetOptions() *utils.SearchOptions {
 			},
 		},
 		Fields: []string{
-			"id",
 			"createdAt",
 			"updatedAt",
 			"deletedAt",

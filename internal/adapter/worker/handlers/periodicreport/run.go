@@ -154,17 +154,17 @@ func (r *componentsRunner) Run(ctx context.Context, in RunInput) (RunOutput, err
 
 // consumeTurnTerminal 排空本轮的回放与实时条目，返回最后一条 turn.completed 事件的载荷。
 // 生成被抢占或挂起时本轮不会下发 turn.completed，此时返回 nil，由调用方按未产出处理。
-func consumeTurnTerminal(replay []*turns.Event, events <-chan *turns.Event) *turns.TurnCompletedPayload {
-	var terminal *turns.TurnCompletedPayload
-	consume := func(item *turns.Event) {
-		if item == nil || item.Type != turns.EventTypeTurnCompleted {
+func consumeTurnTerminal(replay []*contract.Event, events <-chan *contract.Event) *contract.TurnCompletedPayload {
+	var terminal *contract.TurnCompletedPayload
+	consume := func(item *contract.Event) {
+		if item == nil || item.Type != contract.EventTypeTurnCompleted {
 			return
 		}
 		switch payload := item.Payload.(type) {
-		case turns.TurnCompletedPayload:
+		case contract.TurnCompletedPayload:
 			value := payload
 			terminal = &value
-		case *turns.TurnCompletedPayload:
+		case *contract.TurnCompletedPayload:
 			if payload != nil {
 				terminal = payload
 			}

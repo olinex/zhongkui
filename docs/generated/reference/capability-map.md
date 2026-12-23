@@ -111,9 +111,11 @@
 - 查看当前用户关注的报告计划 → `POST /api/v1/ai/periodic-report/watch/list`（只读；可调用：是；实体：periodic_report_plans）
 - 执行知识库检索试运行（SSE 流式，仅参考） → `POST /api/v1/ai/retrieval/dry-run`（只读；仅参考；实体：knowledge_documents、knowledge_chunks）
 - 查看知识库检索试运行的参数默认值 → `POST /api/v1/ai/retrieval/options`（只读；可调用：是；实体：）
+- 批量删除不再需要的 AI 会话 → `POST /api/v1/ai/session/delete`（写入；仅参考；实体：agent_sessions、agent_messages）
 - 查看 AI 会话详情 → `POST /api/v1/ai/session/:id/get`（只读；可调用：是；实体：agent_sessions）
 - 查看当前租户的 AI 会话列表 → `POST /api/v1/ai/session/list`（只读；可调用：是；实体：agent_sessions）
 - 查看 AI 会话的消息记录 → `POST /api/v1/ai/session/:id/messages`（只读；可调用：是；实体：agent_messages）
+- 查看 AI 会话的全部用户提问索引 → `POST /api/v1/ai/session/:id/questions`（只读；可调用：是；实体：agent_messages）
 - 创建 AI 技能（写入，需用户在审批卡片上确认） → `POST /api/v1/ai/skill/create`（写入；可调用：是；实体：agent_skills）
 - 查看技能详情 → `POST /api/v1/ai/skill/:id/get`（只读；可调用：是；实体：agent_skills）
 - 查看技能列表 → `POST /api/v1/ai/skill/list`（只读；可调用：是；实体：agent_skills）

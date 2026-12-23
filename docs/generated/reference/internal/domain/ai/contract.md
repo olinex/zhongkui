@@ -6,14 +6,10 @@
 
 - [Constants](<#constants>)
 - [Variables](<#variables>)
-- [func ClientToolInfo\(name string\) \(\*schema.ToolInfo, bool\)](<#ClientToolInfo>)
-- [func IsClientTool\(name string\) bool](<#IsClientTool>)
+- [func AuditFallbackValues\(\) \[\]string](<#AuditFallbackValues>)
 - [func IsQuestionnaireTool\(name string\) bool](<#IsQuestionnaireTool>)
-- [func IsValidAction\(name string\) bool](<#IsValidAction>)
-- [func NewApiInvokeToolInfo\(\) \*schema.ToolInfo](<#NewApiInvokeToolInfo>)
-- [func NewAskUserToolInfo\(\) \*schema.ToolInfo](<#NewAskUserToolInfo>)
+- [func IsValidAction\(name models.AgentAction\) bool](<#IsValidAction>)
 - [func ParseJSONResponse\[T any\]\(content, label string\) \(T, error\)](<#ParseJSONResponse>)
-- [func RegisterClientToolInfo\(name string, info \*schema.ToolInfo\)](<#RegisterClientToolInfo>)
 - [func ReportFinish\(r SyncReporter\)](<#ReportFinish>)
 - [func ReportStart\(r SyncReporter, total int\)](<#ReportStart>)
 - [func ReportStep\(r SyncReporter, item SyncProgressItem\)](<#ReportStep>)
@@ -21,11 +17,19 @@
 - [func TruncateText\(s string, max int\) string](<#TruncateText>)
 - [func ValidateActionRequest\(request ActionRequest\) error](<#ValidateActionRequest>)
 - [type ActionRequest](<#ActionRequest>)
+- [type ApprovalBlockPayload](<#ApprovalBlockPayload>)
+- [type ApprovalCallRecord](<#ApprovalCallRecord>)
 - [type ApprovalDecision](<#ApprovalDecision>)
   - [func ApprovalDecisions\(request ActionRequest\) \(\[\]ApprovalDecision, error\)](<#ApprovalDecisions>)
 - [type ApprovalPayload](<#ApprovalPayload>)
 - [type ApprovalRequest](<#ApprovalRequest>)
+- [type AuditFallbackStrategy](<#AuditFallbackStrategy>)
 - [type AuditLevel](<#AuditLevel>)
+- [type Block](<#Block>)
+- [type BlockCreatedPayload](<#BlockCreatedPayload>)
+- [type BlockDeltaPayload](<#BlockDeltaPayload>)
+- [type BlockKind](<#BlockKind>)
+- [type BlockUpdatedPayload](<#BlockUpdatedPayload>)
 - [type BusinessData](<#BusinessData>)
 - [type CallMeta](<#CallMeta>)
 - [type CallUsage](<#CallUsage>)
@@ -33,55 +37,76 @@
 - [type CompactionMetrics](<#CompactionMetrics>)
 - [type CompressEvent](<#CompressEvent>)
 - [type CompressEventType](<#CompressEventType>)
+- [type CompressPhase](<#CompressPhase>)
 - [type CompressReporter](<#CompressReporter>)
+- [type CompressState](<#CompressState>)
+- [type ContentBlockPayload](<#ContentBlockPayload>)
 - [type EmbedUsage](<#EmbedUsage>)
 - [type EvalReporter](<#EvalReporter>)
 - [type EvalStage](<#EvalStage>)
 - [type EvalStageStatus](<#EvalStageStatus>)
+- [type Event](<#Event>)
+  - [func \(e Event\) Validate\(\) error](<#Event.Validate>)
+- [type EventType](<#EventType>)
 - [type Interaction](<#Interaction>)
 - [type InteractionKind](<#InteractionKind>)
+- [type InteractionResumedPayload](<#InteractionResumedPayload>)
 - [type InteractionStatus](<#InteractionStatus>)
+- [type InteractionSubstate](<#InteractionSubstate>)
+- [type InteractionWaitingPayload](<#InteractionWaitingPayload>)
 - [type MemoryHit](<#MemoryHit>)
+- [type MessageCitationsPayload](<#MessageCitationsPayload>)
+- [type MessageCompressPayload](<#MessageCompressPayload>)
+- [type MessagePersistedPayload](<#MessagePersistedPayload>)
+- [type MessageSnapshot](<#MessageSnapshot>)
+- [type MessageStartedPayload](<#MessageStartedPayload>)
 - [type NextStep](<#NextStep>)
+- [type NextStepsBlockPayload](<#NextStepsBlockPayload>)
 - [type NextStepsPayload](<#NextStepsPayload>)
 - [type PendingCall](<#PendingCall>)
   - [func ToPendingCalls\(pending \[\]PendingCall\) \[\]PendingCall](<#ToPendingCalls>)
+- [type PendingCallSnapshot](<#PendingCallSnapshot>)
+- [type ProtocolBlock](<#ProtocolBlock>)
+- [type ProtocolEnum](<#ProtocolEnum>)
+- [type ProtocolEvent](<#ProtocolEvent>)
+- [type ProtocolType](<#ProtocolType>)
 - [type QuestionnaireAnswer](<#QuestionnaireAnswer>)
   - [func QuestionnaireAnswers\(request ActionRequest\) \(\[\]QuestionnaireAnswer, error\)](<#QuestionnaireAnswers>)
+- [type QuestionnaireBlockPayload](<#QuestionnaireBlockPayload>)
 - [type QuestionnaireOption](<#QuestionnaireOption>)
 - [type QuestionnairePayload](<#QuestionnairePayload>)
   - [func \(p QuestionnairePayload\) FullyAnswered\(\) bool](<#QuestionnairePayload.FullyAnswered>)
 - [type QuestionnaireQuestion](<#QuestionnaireQuestion>)
 - [type QuestionnaireRequest](<#QuestionnaireRequest>)
+- [type ReasoningBlockPayload](<#ReasoningBlockPayload>)
+- [type ResumeBeginPayload](<#ResumeBeginPayload>)
+- [type ResumeResetPayload](<#ResumeResetPayload>)
+- [type RunIdlePayload](<#RunIdlePayload>)
+- [type SnapshotBeginPayload](<#SnapshotBeginPayload>)
+- [type SnapshotEndPayload](<#SnapshotEndPayload>)
+- [type SnapshotMessagePayload](<#SnapshotMessagePayload>)
 - [type StageEvent](<#StageEvent>)
+- [type StreamGapPayload](<#StreamGapPayload>)
 - [type SyncProgressItem](<#SyncProgressItem>)
 - [type SyncReporter](<#SyncReporter>)
+- [type ToolCallRecord](<#ToolCallRecord>)
+- [type ToolCallStatus](<#ToolCallStatus>)
+- [type ToolCallUpdatedPayload](<#ToolCallUpdatedPayload>)
+- [type ToolCallsBlockPayload](<#ToolCallsBlockPayload>)
 - [type ToolExecOwner](<#ToolExecOwner>)
 - [type ToolRequest](<#ToolRequest>)
 - [type ToolRequestReporter](<#ToolRequestReporter>)
 - [type ToolResult](<#ToolResult>)
 - [type ToolResumeResult](<#ToolResumeResult>)
+- [type TurnCompletedPayload](<#TurnCompletedPayload>)
+- [type TurnErrorPayload](<#TurnErrorPayload>)
+- [type TurnPreemptedPayload](<#TurnPreemptedPayload>)
+- [type TurnStartedPayload](<#TurnStartedPayload>)
+- [type Usage](<#Usage>)
+- [type UserMessageSnapshot](<#UserMessageSnapshot>)
 
 
 ## Constants
-
-<a name="ActionApprovalDecide"></a>服务端与 Web 客户端共用的操作名。
-
-```go
-const (
-    ActionApprovalDecide      = "approval.decide"
-    ActionQuestionnaireSubmit = "questionnaire.submit"
-    ActionChatSend            = "chat.send"
-    // ActionMessageCopy 前端把上下文中的文本复制到剪贴板（不经过服务端动作接口）
-    ActionMessageCopy = "message.copy"
-    // ActionMessageRollback 前端从指定用户轮次回退（截断该轮及其之后的消息）
-    ActionMessageRollback = "message.rollback"
-    // ActionMessageBranch 前端以指定用户轮次为结尾创建会话分支
-    ActionMessageBranch = "message.branch"
-    // ActionMessageCompact 前端把上下文中的助手消息作为压缩边界发起上下文压缩
-    ActionMessageCompact = "message.compact"
-)
-```
 
 <a name="NextStepTitleMaxLength"></a>NextStep 的字段长度上限（rune）：与结构体字段的 binding 标签一致，供生成侧截断与校验共用。
 
@@ -131,6 +156,18 @@ const AskUserToolName = "ask_user"
 const MaxQuestionnaireOptions = 3
 ```
 
+<a name="ProtocolVersion"></a>ProtocolVersion 是当前事件协议版本；破坏性变更时递增，客户端据其决定是否降级。
+
+```go
+const ProtocolVersion = 1
+```
+
+<a name="UnsupportedBlockLabelKey"></a>UnsupportedBlockLabelKey 是前端渲染未知内容块时的双语 label 键：后端新增块类型而前端尚未实现 渲染分支时，界面据此给出显式降级提示，而不是静默丢弃该块。
+
+```go
+const UnsupportedBlockLabelKey = "page.aiAssistant.block.unsupported"
+```
+
 ## Variables
 
 <a name="ErrSessionNotFound"></a>跨层共享的错误哨兵：持久化层产生、执行层与调度层经 errors.Is 判定，归属 contract 使 上层无需反向依赖具体持久化实现。会话层与交互状态派生直接引用这里的同一变量，不再声明 同名副本。
@@ -147,6 +184,8 @@ var (
     ErrAgentRunConsumed = errors.New("agent run already consumed")
     // ErrInteractionLocked 会话已达轮次上限，拒绝新提问（视图层映射为业务码 1305）
     ErrInteractionLocked = errors.New("agent interaction locked")
+    // ErrSessionQuotaExceeded 会话数量已达上限，拒绝新建普通会话（视图层映射为业务码 1307）
+    ErrSessionQuotaExceeded = errors.New("agent session quota exceeded")
     // ErrInteractionBusy 当前交互状态不允许该操作（视图层映射为业务码 1306）
     ErrInteractionBusy = errors.New("agent interaction busy")
     // ErrInteractionNotFound 交互不存在（含归属不符）
@@ -165,6 +204,7 @@ var AuditLevels = []AuditLevel{
     AuditLevelSuggest,
     AuditLevelAuto,
     AuditLevelNone,
+    AuditLevelUnavailable,
 }
 ```
 
@@ -174,26 +214,142 @@ var AuditLevels = []AuditLevel{
 var ErrInvalidAction = errors.New("ai: invalid action")
 ```
 
-<a name="ClientToolInfo"></a>
-## func [ClientToolInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/client_tools.go#L40>)
+<a name="ProtocolBlocks"></a>ProtocolBlocks 是内容块注册表：新增块类型必须在此登记，否则生成物与契约守卫测试失败。
 
 ```go
-func ClientToolInfo(name string) (*schema.ToolInfo, bool)
+var ProtocolBlocks = []ProtocolBlock{
+    {Kind: BlockKindReasoning, Payload: ReasoningBlockPayload{}, TSName: "AssistantReasoningBlockPayload"},
+    {Kind: BlockKindContent, Payload: ContentBlockPayload{}, TSName: "AssistantContentBlockPayload"},
+    {Kind: BlockKindToolCalls, Payload: ToolCallsBlockPayload{}, TSName: "AssistantToolCallsBlockPayload"},
+    {Kind: BlockKindApproval, Payload: ApprovalBlockPayload{}, TSName: "AssistantApprovalBlockPayload"},
+    {Kind: BlockKindQuestionnaire, Payload: QuestionnaireBlockPayload{}, TSName: "AssistantQuestionnaireBlockPayload"},
+    {Kind: BlockKindNextSteps, Payload: NextStepsBlockPayload{}, TSName: "AssistantNextStepsBlockPayload"},
+}
 ```
 
-ClientToolInfo 按名取回 client 工具的 schema，未登记时返回 ok=false（装配层据此记英文告警并跳过）。
-
-<a name="IsClientTool"></a>
-## func [IsClientTool](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/client_tools.go#L47>)
+<a name="ProtocolEnums"></a>ProtocolEnums 是协议中出现的枚举类型：取值逐一取自对应枚举类的常量。
 
 ```go
-func IsClientTool(name string) bool
+var ProtocolEnums = []ProtocolEnum{
+    {
+        Value:  EventType(""),
+        TSName: "AssistantEventType",
+        Values: []string{
+            string(EventTypeSnapshotBegin), string(EventTypeSnapshotMessage), string(EventTypeSnapshotEnd),
+            string(EventTypeResumeBegin), string(EventTypeResumeReset), string(EventTypeStreamGap),
+            string(EventTypeRunIdle), string(EventTypeTurnStarted),
+            string(EventTypeTurnPreempted), string(EventTypeMessageStarted), string(EventTypeMessagePersisted),
+            string(EventTypeBlockCreated), string(EventTypeBlockDelta), string(EventTypeBlockUpdated),
+            string(EventTypeToolCallUpdated), string(EventTypeMessageCitations), string(EventTypeMessageCompress),
+            string(EventTypeInteractionWaiting), string(EventTypeInteractionResumed), string(EventTypeTurnCompleted),
+            string(EventTypeTurnError),
+        },
+    },
+    {
+        Value:  BlockKind(""),
+        TSName: "AssistantBlockKind",
+        Values: []string{
+            string(BlockKindReasoning), string(BlockKindContent), string(BlockKindToolCalls),
+            string(BlockKindApproval), string(BlockKindQuestionnaire), string(BlockKindNextSteps),
+        },
+    },
+    {
+        Value:  ToolCallStatus(""),
+        TSName: "AssistantToolCallStatus",
+        Values: []string{string(ToolCallStatusStart), string(ToolCallStatusDone), string(ToolCallStatusFailed)},
+    },
+    {
+        Value:  InteractionSubstate(""),
+        TSName: "AssistantInteractionSubstate",
+        Values: []string{string(InteractionSubstateApproval), string(InteractionSubstateAnswer)},
+    },
+    {
+        Value:  CompressPhase(""),
+        TSName: "AssistantCompressPhase",
+        Values: []string{string(CompressPhaseRunning), string(CompressPhaseDone), string(CompressPhaseFailed)},
+    },
+    {
+        Value:  AuditLevel(""),
+        TSName: "AssistantAuditLevel",
+        Values: enumStrings(AuditLevels),
+    },
+    {
+        Value:  ToolExecOwner(""),
+        TSName: "AssistantToolExecOwner",
+        Values: []string{string(ToolExecOwnerClient), string(ToolExecOwnerBackend)},
+    },
+    {
+        Value:  models.AgentRunPhase(""),
+        TSName: "AssistantRunPhase",
+        Values: enumStrings(models.AllAgentRunPhases()),
+    },
+    {
+        Value:  models.AgentTurnErrorCode(""),
+        TSName: "AssistantTurnErrorCode",
+        Values: enumStrings(models.AllAgentTurnErrorCodes()),
+    },
+}
 ```
 
-IsClientTool 判断工具名是否为已登记的 client 工具：是则本次调用须挂起等待前端审批与执行 （实现不落在本地工具索引中），否则按本地工具派发。
+<a name="ProtocolEvents"></a>ProtocolEvents 是事件注册表：新增事件类型必须在此登记，否则生成物与契约守卫测试失败。
+
+```go
+var ProtocolEvents = []ProtocolEvent{
+    {Type: EventTypeSnapshotBegin, Payload: SnapshotBeginPayload{}, TSName: "AssistantSnapshotBeginPayload"},
+    {Type: EventTypeSnapshotMessage, Payload: SnapshotMessagePayload{}, TSName: "AssistantSnapshotMessagePayload"},
+    {Type: EventTypeSnapshotEnd, Payload: SnapshotEndPayload{}, TSName: "AssistantSnapshotEndPayload"},
+    {Type: EventTypeResumeBegin, Payload: ResumeBeginPayload{}, TSName: "AssistantResumeBeginPayload"},
+    {Type: EventTypeResumeReset, Payload: ResumeResetPayload{}, TSName: "AssistantResumeResetPayload"},
+    {Type: EventTypeStreamGap, Payload: StreamGapPayload{}, TSName: "AssistantStreamGapPayload"},
+    {Type: EventTypeRunIdle, Payload: RunIdlePayload{}, TSName: "AssistantRunIdlePayload"},
+    {Type: EventTypeTurnStarted, Payload: TurnStartedPayload{}, TSName: "AssistantTurnStartedPayload"},
+    {Type: EventTypeTurnPreempted, Payload: TurnPreemptedPayload{}, TSName: "AssistantTurnPreemptedPayload"},
+    {Type: EventTypeMessageStarted, Payload: MessageStartedPayload{}, TSName: "AssistantMessageStartedPayload"},
+    {Type: EventTypeMessagePersisted, Payload: MessagePersistedPayload{}, TSName: "AssistantMessagePersistedPayload"},
+    {Type: EventTypeBlockCreated, Payload: BlockCreatedPayload{}, TSName: "AssistantBlockCreatedPayload"},
+    {Type: EventTypeBlockDelta, Payload: BlockDeltaPayload{}, TSName: "AssistantBlockDeltaPayload"},
+    {Type: EventTypeBlockUpdated, Payload: BlockUpdatedPayload{}, TSName: "AssistantBlockUpdatedPayload"},
+    {Type: EventTypeToolCallUpdated, Payload: ToolCallUpdatedPayload{}, TSName: "AssistantToolCallUpdatedPayload"},
+    {Type: EventTypeMessageCitations, Payload: MessageCitationsPayload{}, TSName: "AssistantMessageCitationsPayload"},
+    {Type: EventTypeMessageCompress, Payload: MessageCompressPayload{}, TSName: "AssistantMessageCompressPayload"},
+    {Type: EventTypeInteractionWaiting, Payload: InteractionWaitingPayload{}, TSName: "AssistantInteractionWaitingPayload"},
+    {Type: EventTypeInteractionResumed, Payload: InteractionResumedPayload{}, TSName: "AssistantInteractionResumedPayload"},
+    {Type: EventTypeTurnCompleted, Payload: TurnCompletedPayload{}, TSName: "AssistantTurnCompletedPayload"},
+    {Type: EventTypeTurnError, Payload: TurnErrorPayload{}, TSName: "AssistantTurnErrorPayload"},
+}
+```
+
+<a name="ProtocolTypes"></a>ProtocolTypes 是需要独立前端类型名的辅助载荷类型（被上述注册项间接引用，含问卷与引用等复用结构）。
+
+```go
+var ProtocolTypes = []ProtocolType{
+    {Value: Usage{}, TSName: "AssistantUsage"},
+    {Value: CompressState{}, TSName: "AssistantCompressState"},
+    {Value: MessageSnapshot{}, TSName: "AssistantMessageSnapshot"},
+    {Value: UserMessageSnapshot{}, TSName: "AssistantUserMessageSnapshot"},
+    {Value: ToolCallRecord{}, TSName: "AssistantToolCallRecord"},
+    {Value: ApprovalCallRecord{}, TSName: "AssistantApprovalCallRecord"},
+    {Value: PendingCallSnapshot{}, TSName: "AssistantPendingCallSnapshot"},
+    {Value: Block{}, TSName: "AssistantMessageBlock"},
+    {Value: QuestionnaireOption{}, TSName: "AssistantQuestionnaireOption"},
+    {Value: QuestionnaireQuestion{}, TSName: "AssistantQuestionnaireQuestion"},
+    {Value: QuestionnaireAnswer{}, TSName: "AssistantQuestionnaireAnswer"},
+    {Value: NextStep{}, TSName: "AssistantNextStep"},
+    {Value: retrieval.RetrievalResult{}, TSName: "AssistantRetrievalResult"},
+}
+```
+
+<a name="AuditFallbackValues"></a>
+## func [AuditFallbackValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/audit.go#L54>)
+
+```go
+func AuditFallbackValues() []string
+```
+
+AuditFallbackValues 返回审核分级降级策略取值清单（库内存储值，声明顺序即前端下拉顺序）：行为 参数注册表据此派生 agent.auditFallback 的取值空间（取值类型即 AuditFallbackStrategy）。
 
 <a name="IsQuestionnaireTool"></a>
-## func [IsQuestionnaireTool](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/client_tools.go#L54>)
+## func [IsQuestionnaireTool](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/client_tools.go#L16>)
 
 ```go
 func IsQuestionnaireTool(name string) bool
@@ -202,31 +358,13 @@ func IsQuestionnaireTool(name string) bool
 IsQuestionnaireTool 判断工具名是否为问卷类 client 工具（当前仅 ask\_user）：此类调用只向用户 提问、无副作用，供上层据此将其豁免人工审核。
 
 <a name="IsValidAction"></a>
-## func [IsValidAction](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/actions.go#L19>)
+## func [IsValidAction](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/actions.go#L21>)
 
 ```go
-func IsValidAction(name string) bool
+func IsValidAction(name models.AgentAction) bool
 ```
 
-IsValidAction 判断 name 是否为已知的客户端操作。
-
-<a name="NewApiInvokeToolInfo"></a>
-## func [NewApiInvokeToolInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/client_tools.go#L116>)
-
-```go
-func NewApiInvokeToolInfo() *schema.ToolInfo
-```
-
-NewApiInvokeToolInfo 构造 api\_invoke 的工具元信息与参数 JSON schema：模型只给能力 ID 与请求体， 不能指定任意 URL；HTTP 方法与路径由后端按能力快照白名单解析并写入挂起现场，前端只执行该 已解析的调用。只读与写入能力共用同一工具，是否可调用由能力的 Invokable 属性决定。
-
-<a name="NewAskUserToolInfo"></a>
-## func [NewAskUserToolInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/client_tools.go#L60>)
-
-```go
-func NewAskUserToolInfo() *schema.ToolInfo
-```
-
-NewAskUserToolInfo 构造 ask\_user 的工具元信息与参数 JSON schema，供模型决定何时调用。参数经 eino 的 ParameterInfo 形式描述（questions 必填，每题含 id / question / options）。
+IsValidAction 判断 name 是否为服务端受理的动作：动作接口只接受审批、问卷与发送三类；其余动作 （message.\*）属于前端本地行为，不进入该接口。
 
 <a name="ParseJSONResponse"></a>
 ## func [ParseJSONResponse](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/text.go#L44>)
@@ -236,15 +374,6 @@ func ParseJSONResponse[T any](content, label string) (T, error)
 ```
 
 ParseJSONResponse 去掉首尾 \`\`\`json 代码围栏后把 content 解析为 T。label 描述调用点 （如 "dry\-run: cannot parse chunk relevance response"）；解析失败时返回的错误文本为 "\<label\> as JSON: \<响应前 200 字符\>"，供各调用点统一容错文案。
-
-<a name="RegisterClientToolInfo"></a>
-## func [RegisterClientToolInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/client_tools.go#L23>)
-
-```go
-func RegisterClientToolInfo(name string, info *schema.ToolInfo)
-```
-
-RegisterClientToolInfo 登记一个 client 工具的 schema，应由工具声明所在的 init 期调用。工具名 为空、schema 为 nil、schema 名与工具名不一致或同名重复登记均视为编程缺陷，直接 panic（fail fast），避免非法注册表在生产中以残缺形态运行（风格与 internal/domain/ai/tools 的 Register 一致）。
 
 <a name="ReportFinish"></a>
 ## func [ReportFinish](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/report.go#L21>)
@@ -292,7 +421,7 @@ func TruncateText(s string, max int) string
 TruncateText 按 rune 截断字符串到不超过 max 个字符，超限时追加 "..."；max 非正数或未超限时原样返回。
 
 <a name="ValidateActionRequest"></a>
-## func [ValidateActionRequest](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/actions.go#L29>)
+## func [ValidateActionRequest](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/actions.go#L31>)
 
 ```go
 func ValidateActionRequest(request ActionRequest) error
@@ -301,14 +430,14 @@ func ValidateActionRequest(request ActionRequest) error
 ValidateActionRequest 校验操作名及其所需的负载。
 
 <a name="ActionRequest"></a>
-## type [ActionRequest](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/interaction.go#L75-L88>)
+## type [ActionRequest](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/interaction.go#L77-L90>)
 
 ActionRequest 是 POST /agent/:sessionID/action 的请求体。
 
 ```go
 type ActionRequest struct {
-    // Action 动作名，取值见下方 Action* 常量。
-    Action string `json:"action"`
+    // Action 动作名，取值来自枚举类 agentAction（models.AgentAction）。
+    Action models.AgentAction `json:"action"`
     // InterruptID 单个中断 ID（可选）。
     InterruptID string `json:"interruptId,omitempty"`
     // InterruptIDs 多个中断 ID（可选）。
@@ -322,8 +451,50 @@ type ActionRequest struct {
 }
 ```
 
+<a name="ApprovalBlockPayload"></a>
+## type [ApprovalBlockPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L240-L245>)
+
+ApprovalBlockPayload 是一轮待审批调用清单。
+
+```go
+type ApprovalBlockPayload struct {
+    // Calls 本轮待审批调用。
+    Calls []ApprovalCallRecord `json:"calls"`
+    // CallIDs 卡片上的全部调用 ID（含已决策行），供「重新审批」回退定位。
+    CallIDs []string `json:"callIDs,omitempty"`
+}
+```
+
+<a name="ApprovalCallRecord"></a>
+## type [ApprovalCallRecord](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L218-L237>)
+
+ApprovalCallRecord 是一轮待审批调用的单条记录。
+
+```go
+type ApprovalCallRecord struct {
+    // CallID 本次调用的唯一标识。
+    CallID string `json:"callID"`
+    // ToolName 工具名。
+    ToolName string `json:"toolName"`
+    // Arguments 模型给出的调用入参（原始 JSON 文本）。
+    Arguments string `json:"arguments"`
+    // AuditLevel 本条调用的审核重要级。
+    AuditLevel AuditLevel `json:"auditLevel"`
+    // ApprovalRequired 合成后的最终结论：true 表示需人工审核。
+    ApprovalRequired bool `json:"approvalRequired"`
+    // ExecOwner 执行归属：client 由前端执行，backend 由后端执行。
+    ExecOwner ToolExecOwner `json:"execOwner"`
+    // Decision 用户决策：缺省表示尚无最终决策，true 批准、false 拒绝。
+    Decision *bool `json:"decision,omitempty"`
+    // Result 调用结果文本（仅已批准并执行完成时有值）。
+    Result string `json:"result,omitempty"`
+    // Error 调用失败信息（仅执行失败时有值）。
+    Error string `json:"error,omitempty"`
+}
+```
+
 <a name="ApprovalDecision"></a>
-## type [ApprovalDecision](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/interaction.go#L59-L72>)
+## type [ApprovalDecision](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/interaction.go#L61-L74>)
 
 ApprovalDecision 是客户端提交的一条审批决定。
 
@@ -345,7 +516,7 @@ type ApprovalDecision struct {
 ```
 
 <a name="ApprovalDecisions"></a>
-### func [ApprovalDecisions](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/actions.go#L64>)
+### func [ApprovalDecisions](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/actions.go#L66>)
 
 ```go
 func ApprovalDecisions(request ActionRequest) ([]ApprovalDecision, error)
@@ -354,7 +525,7 @@ func ApprovalDecisions(request ActionRequest) ([]ApprovalDecision, error)
 ApprovalDecisions 把审批 ActionRequest 转换为规范化决定， 当某条决定缺少中断 ID 时用请求中的 ID 填充。
 
 <a name="ApprovalPayload"></a>
-## type [ApprovalPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/interaction.go#L45-L50>)
+## type [ApprovalPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/interaction.go#L47-L52>)
 
 ApprovalPayload 是审批交互的持久化负载。
 
@@ -391,10 +562,31 @@ type ApprovalRequest struct {
 }
 ```
 
-<a name="AuditLevel"></a>
-## type [AuditLevel](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/audit.go#L8>)
+<a name="AuditFallbackStrategy"></a>
+## type [AuditFallbackStrategy](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/audit.go#L37>)
 
-AuditLevel 是工具调用的审核重要级标识：由评估子系统在挂起前对本次全部待执行调用分类产出， 取值 must / suggest / auto / none，依次对应「必须审核 / 建议审核 / 可自动审核 / 无需审核」。 与会话级审核阀门（ReviewValve）合成后决定调用是否需人工审核。
+AuditFallbackStrategy 是审核分级降级策略的取值类型（auditFallback 枚举类，参数 agent.auditFallback）：分级模型（flash 档位）不可用时决定审批口径。
+
+```go
+type AuditFallbackStrategy string
+```
+
+<a name="AuditFallbackFollowValve"></a>审核分级降级策略常量：取值空间只在本处声明，参数注册表经 AuditFallbackValues 派生， 审核中间件的降级判定复用同一份字面量。
+
+```go
+const (
+    // AuditFallbackFollowValve 分级模型不可用时沿用会话级审核阀门：逐一审核仍需人工，自动 / 无需
+    // 审核按阀门自动执行，不把未分级调用静默升级为全量人工审批
+    AuditFallbackFollowValve AuditFallbackStrategy = "followValve"
+    // AuditFallbackForceMust 分级模型不可用时一律把调用视为必须审核（保守策略，全量人工审批）
+    AuditFallbackForceMust AuditFallbackStrategy = "forceMust"
+)
+```
+
+<a name="AuditLevel"></a>
+## type [AuditLevel](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/audit.go#L9>)
+
+AuditLevel 是工具调用的审核重要级标识：由评估子系统在挂起前对本次全部待执行调用分类产出， 取值 must / suggest / auto / none，依次对应「必须审核 / 建议审核 / 可自动审核 / 无需审核」； 分级模型（flash 档位）不可用时由后端置为 unavailable（分级不可用），并由降级策略决定审批口径。 与会话级审核阀门（ReviewValve）合成后决定调用是否需人工审核。
 
 ```go
 type AuditLevel string
@@ -412,7 +604,102 @@ const (
     AuditLevelAuto AuditLevel = "auto"
     // AuditLevelNone 无需审核
     AuditLevelNone AuditLevel = "none"
+    // AuditLevelUnavailable 分级不可用：分级模型未绑定或不可解析，本档不代表任何评估结论，
+    // 审批口径由参数 agent.auditFallback 决定
+    AuditLevelUnavailable AuditLevel = "unavailable"
 )
+```
+
+<a name="Block"></a>
+## type [Block](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L129-L136>)
+
+Block 是助手消息内的一块内容：Seq 为消息内单调序号（从 1 起），Kind 为块类型， Payload 按 Kind 解释（见各 Block\*Payload 结构）。
+
+```go
+type Block struct {
+    // Seq 块在所属消息内的单调序号（从 1 起），即真实产生顺序。
+    Seq int `json:"seq"`
+    // Kind 块类型。
+    Kind BlockKind `json:"kind"`
+    // Payload 块的明文 JSON 载荷，形状按 Kind 区分。
+    Payload any `json:"payload"`
+}
+```
+
+<a name="BlockCreatedPayload"></a>
+## type [BlockCreatedPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L456-L463>)
+
+BlockCreatedPayload 是新建内容块事件的载荷。
+
+```go
+type BlockCreatedPayload struct {
+    // BlockSeq 块在助手消息内的序号（从 1 起）。
+    BlockSeq int `json:"blockSeq"`
+    // Kind 块类型。
+    Kind BlockKind `json:"kind"`
+    // Payload 块的初始载荷。
+    Payload any `json:"payload"`
+}
+```
+
+<a name="BlockDeltaPayload"></a>
+## type [BlockDeltaPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L466-L473>)
+
+BlockDeltaPayload 是思考 / 正文增量事件的载荷。
+
+```go
+type BlockDeltaPayload struct {
+    // BlockSeq 目标块的序号。
+    BlockSeq int `json:"blockSeq"`
+    // Kind 块类型（仅 reasoning / content）。
+    Kind BlockKind `json:"kind"`
+    // Text 本次追加的增量文本。
+    Text string `json:"text"`
+}
+```
+
+<a name="BlockKind"></a>
+## type [BlockKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L109>)
+
+BlockKind 是助手消息内容块的类型。
+
+```go
+type BlockKind string
+```
+
+<a name="BlockKindReasoning"></a>内容块类型常量：与前端渲染分派及持久化块模型一致。
+
+```go
+const (
+    // BlockKindReasoning 一段连续思考文本。
+    BlockKindReasoning BlockKind = "reasoning"
+    // BlockKindContent 一段连续正文文本。
+    BlockKindContent BlockKind = "content"
+    // BlockKindToolCalls 同一轮发起的工具调用组。
+    BlockKindToolCalls BlockKind = "tool_calls"
+    // BlockKindApproval 一轮待审批调用清单。
+    BlockKindApproval BlockKind = "approval"
+    // BlockKindQuestionnaire 一轮 ask_user 问卷。
+    BlockKindQuestionnaire BlockKind = "questionnaire"
+    // BlockKindNextSteps 回答末尾的推荐下一步。
+    BlockKindNextSteps BlockKind = "next_steps"
+)
+```
+
+<a name="BlockUpdatedPayload"></a>
+## type [BlockUpdatedPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L476-L483>)
+
+BlockUpdatedPayload 是块收敛或原位更新事件的载荷。
+
+```go
+type BlockUpdatedPayload struct {
+    // BlockSeq 目标块的序号。
+    BlockSeq int `json:"blockSeq"`
+    // Kind 块类型。
+    Kind BlockKind `json:"kind"`
+    // Payload 更新后的整块载荷。
+    Payload any `json:"payload"`
+}
 ```
 
 <a name="BusinessData"></a>
@@ -479,7 +766,7 @@ type CompactResult struct {
 ```
 
 <a name="CompactionMetrics"></a>
-## type [CompactionMetrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/memory.go#L40-L48>)
+## type [CompactionMetrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/memory.go#L40-L55>)
 
 CompactionMetrics 携带一次摘要推进（CompactStream / Compact 产出）的展示度量，随检查点一并 落库。三种推进原因（rolling / auto / manual）都必须填入真实值：取值与是否展示无关，是否回显交由 读取侧按检查点的 reason 决定。
 
@@ -487,6 +774,13 @@ CompactionMetrics 携带一次摘要推进（CompactStream / Compact 产出）�
 type CompactionMetrics struct {
     // TokensBefore 推进动作发生前的会话上下文占用 token
     TokensBefore int
+    // TokensBeforeEstimated 标记 TokensBefore 是否为估算值：无真实测量时调用方按窗口消息估算占用，
+    // 读取侧据此在界面上把该数值标注为估算，不与真实测量混为一谈
+    TokensBeforeEstimated bool
+    // BudgetTokens 本次推进时生效的上下文预算：容量 × 预算占比扣除固定开销与输出 / 工具结果预留
+    // 后的可用 token，供面板把 TokensBefore 与触发本次压缩的预算对照；未经预算规划的推进
+    // （手动压缩）留 0 表示未记录
+    BudgetTokens int
     // FoldedCount 折叠进摘要的消息条数
     FoldedCount int
     // TokensAfter 推进后上下文占用的即时估算 token：调用方入参留 0，由 CompactStream 在摘要产出后
@@ -554,6 +848,28 @@ const (
 )
 ```
 
+<a name="CompressPhase"></a>
+## type [CompressPhase](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L163>)
+
+CompressPhase 是上下文压缩的展示阶段。
+
+```go
+type CompressPhase string
+```
+
+<a name="CompressPhaseRunning"></a>压缩阶段常量。
+
+```go
+const (
+    // CompressPhaseRunning 压缩进行中（摘要增量流式产出）。
+    CompressPhaseRunning CompressPhase = "running"
+    // CompressPhaseDone 压缩完成。
+    CompressPhaseDone CompressPhase = "done"
+    // CompressPhaseFailed 压缩失败。
+    CompressPhaseFailed CompressPhase = "failed"
+)
+```
+
 <a name="CompressReporter"></a>
 ## type [CompressReporter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/tool.go#L89>)
 
@@ -561,6 +877,49 @@ CompressReporter 上报一次上下文压缩事件；返回错误（写失败/�
 
 ```go
 type CompressReporter func(CompressEvent) error
+```
+
+<a name="CompressState"></a>
+## type [CompressState](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L278-L300>)
+
+CompressState 是上下文压缩的展示态。
+
+```go
+type CompressState struct {
+    // Phase 压缩阶段（running / done / failed）。
+    Phase CompressPhase `json:"phase"`
+    // Draft 摘要增量文本（仅 running 有值）。
+    Draft string `json:"draft,omitempty"`
+    // Summary 压缩完成后的摘要全文（仅 done 有值）：实时取 compress_done，历史回放取压缩检查点，
+    // 供前端在折叠态下点击展开查看。
+    Summary string `json:"summary,omitempty"`
+    // Reason 推进原因（auto / manual / rolling）。
+    Reason string `json:"reason,omitempty"`
+    // TokensBefore 推进前会话上下文占用 token。
+    TokensBefore int `json:"tokensBefore,omitempty"`
+    // TokensBeforeEstimated 标记 TokensBefore 是否为估算值（无真实测量时按窗口消息估算），
+    // 供界面把它标注为估算而不与真实测量混用。
+    TokensBeforeEstimated bool `json:"tokensBeforeEstimated,omitempty"`
+    // FoldedCount 本次折叠进摘要的消息条数。
+    FoldedCount int `json:"foldedCount,omitempty"`
+    // TokensAfter 推进后上下文占用的即时估算 token。
+    TokensAfter int `json:"tokensAfter,omitempty"`
+    // CreatedAt 本次推进的落库时刻（仅历史回放有值）：作为「压缩后首个真实测量」的时间分界；
+    // 实时事件不携带该字段，由前端按压缩完成时刻补齐。
+    CreatedAt *time.Time `json:"createdAt,omitempty"`
+}
+```
+
+<a name="ContentBlockPayload"></a>
+## type [ContentBlockPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L182-L185>)
+
+ContentBlockPayload 是一段连续正文文本。
+
+```go
+type ContentBlockPayload struct {
+    // Text 正文文本；实时流中由 block.delta 追加，收敛事件携带终态全文。
+    Text string `json:"text"`
+}
 ```
 
 <a name="EmbedUsage"></a>
@@ -644,8 +1003,101 @@ const (
 )
 ```
 
+<a name="Event"></a>
+## type [Event](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L72-L89>)
+
+Event 是 SSE 的单条事件信封：data 行即该结构的 JSON。
+
+```go
+type Event struct {
+    // V 协议版本。
+    V   int `json:"v"`
+    // Seq 实时游标：同一 RunID 内从 1 单调递增；历史快照内为回放序号。
+    Seq int `json:"seq"`
+    // Type 事件类型。
+    Type EventType `json:"type"`
+    // SessionID 会话 ID。
+    SessionID uint `json:"sessionID"`
+    // RunID 实时运行 ID；历史快照不携带。
+    RunID string `json:"runID,omitempty"`
+    // MessageID 事件所属助手消息 ID；尚未落库时缺省。
+    MessageID uint `json:"messageID,omitempty"`
+    // TS 服务端时间（JSON 序列化为 RFC3339）。
+    TS  time.Time `json:"ts"`
+    // Payload 事件载荷：按 Type 解释。
+    Payload any `json:"payload,omitempty"`
+}
+```
+
+<a name="Event.Validate"></a>
+### func \(Event\) [Validate](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L92>)
+
+```go
+func (e Event) Validate() error
+```
+
+Validate 校验事件的必填字段，供构造与测试使用。
+
+<a name="EventType"></a>
+## type [EventType](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L23>)
+
+EventType 是 AI 助手 SSE 的事件类型标识。
+
+```go
+type EventType string
+```
+
+<a name="EventTypeSnapshotBegin"></a>事件类型常量：与协议文档「事件目录」一一对应。
+
+```go
+const (
+    // EventTypeSnapshotBegin 历史快照开始：客户端清空消息列表与运行状态。
+    EventTypeSnapshotBegin EventType = "snapshot.begin"
+    // EventTypeSnapshotMessage 历史快照中的一条消息（含终态块与元信息）。
+    EventTypeSnapshotMessage EventType = "snapshot.message"
+    // EventTypeSnapshotEnd 历史快照结束：客户端结束加载态。
+    EventTypeSnapshotEnd EventType = "snapshot.end"
+    // EventTypeResumeBegin 断线续播开始：服务端即将重放 seq 之后的事件。
+    EventTypeResumeBegin EventType = "resume.begin"
+    // EventTypeResumeReset 续播游标已失效：客户端应重新调用 /render 获取快照。
+    EventTypeResumeReset EventType = "resume.reset"
+    // EventTypeStreamGap 实时订阅通道满导致事件被丢弃：载荷给出被丢弃的游标区间。
+    EventTypeStreamGap EventType = "stream.gap"
+    // EventTypeRunIdle 无在途运行时的控制事件：载荷给出会话最近一次回合的阶段后即关闭。
+    EventTypeRunIdle EventType = "run.idle"
+    // EventTypeTurnStarted 新一轮或续跑开始。
+    EventTypeTurnStarted EventType = "turn.started"
+    // EventTypeTurnPreempted 旧回合被新提问抢占。
+    EventTypeTurnPreempted EventType = "turn.preempted"
+    // EventTypeMessageStarted 助手消息开始，前端据此创建气泡。
+    EventTypeMessageStarted EventType = "message.started"
+    // EventTypeMessagePersisted 助手消息已落库，前端回填消息主键。
+    EventTypeMessagePersisted EventType = "message.persisted"
+    // EventTypeBlockCreated 新建内容块。
+    EventTypeBlockCreated EventType = "block.created"
+    // EventTypeBlockDelta 思考 / 正文增量。
+    EventTypeBlockDelta EventType = "block.delta"
+    // EventTypeBlockUpdated 块收敛或非工具块的原位更新。
+    EventTypeBlockUpdated EventType = "block.updated"
+    // EventTypeToolCallUpdated 单条工具调用状态变化。
+    EventTypeToolCallUpdated EventType = "tool.call.updated"
+    // EventTypeMessageCitations 检索引用就绪。
+    EventTypeMessageCitations EventType = "message.citations"
+    // EventTypeMessageCompress 上下文压缩开始、增量或完成。
+    EventTypeMessageCompress EventType = "message.compress"
+    // EventTypeInteractionWaiting 进入待审批 / 待作答。
+    EventTypeInteractionWaiting EventType = "interaction.waiting"
+    // EventTypeInteractionResumed 用户提交交互后回合继续。
+    EventTypeInteractionResumed EventType = "interaction.resumed"
+    // EventTypeTurnCompleted 回合到达终态。
+    EventTypeTurnCompleted EventType = "turn.completed"
+    // EventTypeTurnError 请求或生成失败。
+    EventTypeTurnError EventType = "turn.error"
+)
+```
+
 <a name="Interaction"></a>
-## type [Interaction](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/interaction.go#L32-L42>)
+## type [Interaction](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/interaction.go#L34-L44>)
 
 Interaction 是持久化到 agent\_interactions 的一条业务交互。Payload 是可 JSON 序列化的业务结构 （审批调用、问卷问题 / 答案、下一步）。
 
@@ -664,7 +1116,7 @@ type Interaction struct {
 ```
 
 <a name="InteractionKind"></a>
-## type [InteractionKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/interaction.go#L6>)
+## type [InteractionKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/interaction.go#L8>)
 
 InteractionKind 标识一条持久化交互（agent\_interactions.kind）的类型：审批（approval）、问卷 （questionnaire）与推荐的下一步（next\_steps）。取值与 agent\_interactions.kind 列一致。
 
@@ -685,8 +1137,20 @@ const (
 )
 ```
 
+<a name="InteractionResumedPayload"></a>
+## type [InteractionResumedPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L516-L519>)
+
+InteractionResumedPayload 是用户提交交互后续跑事件的载荷。
+
+```go
+type InteractionResumedPayload struct {
+    // InterruptIDs 已消费的根中断 ID。
+    InterruptIDs []string `json:"interruptIDs"`
+}
+```
+
 <a name="InteractionStatus"></a>
-## type [InteractionStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/interaction.go#L19>)
+## type [InteractionStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/interaction.go#L21>)
 
 InteractionStatus 是持久化交互（agent\_interactions.status）的生命周期状态：待处理（pending）、 已作答 / 已决策（answered）与已取消（cancelled）。取值与 agent\_interactions.status 列一致。
 
@@ -705,6 +1169,42 @@ const (
     // InteractionCancelled 已取消：用户退出了该次交互（以拒绝语义回传），不再回放。
     InteractionCancelled InteractionStatus = "cancelled"
 )
+```
+
+<a name="InteractionSubstate"></a>
+## type [InteractionSubstate](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L152>)
+
+InteractionSubstate 是会话等待用户输入的子状态。
+
+```go
+type InteractionSubstate string
+```
+
+<a name="InteractionSubstateApproval"></a>交互子状态常量：审批等待 / 问卷作答等待。
+
+```go
+const (
+    // InteractionSubstateApproval 等待人工审批。
+    InteractionSubstateApproval InteractionSubstate = "approval"
+    // InteractionSubstateAnswer 等待问卷作答。
+    InteractionSubstateAnswer InteractionSubstate = "answer"
+)
+```
+
+<a name="InteractionWaitingPayload"></a>
+## type [InteractionWaitingPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L506-L513>)
+
+InteractionWaitingPayload 是进入待审批 / 待作答事件的载荷。
+
+```go
+type InteractionWaitingPayload struct {
+    // Substate 等待子状态（approval / answer）。
+    Substate InteractionSubstate `json:"substate"`
+    // InterruptIDs 本轮挂起的根中断 ID。
+    InterruptIDs []string `json:"interruptIDs"`
+    // BlockSeq 触发等待的块序号，供多轮挂起时定位。
+    BlockSeq int `json:"blockSeq,omitempty"`
+}
 ```
 
 <a name="MemoryHit"></a>
@@ -727,6 +1227,99 @@ type MemoryHit struct {
 }
 ```
 
+<a name="MessageCitationsPayload"></a>
+## type [MessageCitationsPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L494-L497>)
+
+MessageCitationsPayload 是检索引用就绪事件的载荷。
+
+```go
+type MessageCitationsPayload struct {
+    // Citations 检索引用列表。
+    Citations []retrieval.RetrievalResult `json:"citations"`
+}
+```
+
+<a name="MessageCompressPayload"></a>
+## type [MessageCompressPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L500-L503>)
+
+MessageCompressPayload 是上下文压缩状态事件的载荷。
+
+```go
+type MessageCompressPayload struct {
+    // Compress 压缩展示态。
+    Compress CompressState `json:"compress"`
+}
+```
+
+<a name="MessagePersistedPayload"></a>
+## type [MessagePersistedPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L450-L453>)
+
+MessagePersistedPayload 是助手消息落库事件的载荷。
+
+```go
+type MessagePersistedPayload struct {
+    // MessageID 已落库的助手消息主键。
+    MessageID uint `json:"messageID"`
+}
+```
+
+<a name="MessageSnapshot"></a>
+## type [MessageSnapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L310-L344>)
+
+MessageSnapshot 是历史快照中的一条消息：字段与现有会话消息出参一致，并附带终态块与元信息。
+
+```go
+type MessageSnapshot struct {
+    // ID 消息主键。
+    ID  uint `json:"id"`
+    // Role 消息角色（user / assistant / system）。
+    Role string `json:"role"`
+    // Content 消息正文：仅作纯文本兜底与复制 / 提问导航用。
+    Content string `json:"content"`
+    // CreatedAt 创建时间；仅合成的中断提示快照无持久消息行，不带该字段。
+    CreatedAt *time.Time `json:"createdAt,omitempty"`
+    // PromptTokens 助手消息的提示 token 累计；用户消息为 0。
+    PromptTokens int `json:"promptTokens"`
+    // CompletionTokens 助手消息的补全 token 累计；用户消息为 0。
+    CompletionTokens int `json:"completionTokens"`
+    // TotalTokens 助手消息的合计 token；用户消息为 0。
+    TotalTokens int `json:"totalTokens"`
+    // ElapsedMs 助手消息的总耗时（毫秒）；用户消息为 0。
+    ElapsedMs int64 `json:"elapsedMs"`
+    // Phase 助手消息所属回合的终态阶段（done/failed/cancelled/suspended/none）；用户 / 系统消息
+    // 与不承载阶段的块组为 none。取值来自枚举类 agentRunPhase。
+    Phase models.AgentRunPhase `json:"phase"`
+    // UserMessageIndex 用户消息在会话内的序号（从 1 起），供回退 / 分支定位。
+    UserMessageIndex int `json:"userMessageIndex,omitempty"`
+    // SkillID 本条用户消息所在轮次选用的技能 ID，0 表示未选技能；仅用户消息有值。
+    SkillID uint `json:"skillID,omitempty"`
+    // SkillName 本条用户消息所在轮次选用的技能名称快照，空表示未选技能；仅用户消息有值。
+    SkillName string `json:"skillName,omitempty"`
+    // Citations 检索引用。
+    Citations []retrieval.RetrievalResult `json:"citations,omitempty"`
+    // Compress 该消息锚定的历史压缩记录。
+    Compress *CompressState `json:"compress,omitempty"`
+    // Blocks 该助手消息的有序内容块（按 Seq 升序）；用户消息缺省。
+    Blocks []Block `json:"blocks,omitempty"`
+    // PendingCalls 该助手消息仍待用户输入的挂起调用清单。
+    PendingCalls []PendingCallSnapshot `json:"pendingCalls,omitempty"`
+}
+```
+
+<a name="MessageStartedPayload"></a>
+## type [MessageStartedPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L442-L447>)
+
+MessageStartedPayload 是助手消息开始事件的载荷。
+
+```go
+type MessageStartedPayload struct {
+    // Role 消息角色，当前固定为 assistant。
+    Role string `json:"role"`
+    // MessageID 助手消息 ID；尚未落库时缺省。
+    MessageID uint `json:"messageID,omitempty"`
+}
+```
+
 <a name="NextStep"></a>
 ## type [NextStep](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/next_steps.go#L17-L26>)
 
@@ -745,8 +1338,20 @@ type NextStep struct {
 }
 ```
 
+<a name="NextStepsBlockPayload"></a>
+## type [NextStepsBlockPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L260-L263>)
+
+NextStepsBlockPayload 是回答末尾的推荐下一步。
+
+```go
+type NextStepsBlockPayload struct {
+    // Steps 推荐项，顺序即推荐程度（首条最推荐）。
+    Steps []NextStep `json:"steps"`
+}
+```
+
 <a name="NextStepsPayload"></a>
-## type [NextStepsPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/interaction.go#L53-L56>)
+## type [NextStepsPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/interaction.go#L55-L58>)
 
 NextStepsPayload 是下一步的持久化负载。
 
@@ -758,7 +1363,7 @@ type NextStepsPayload struct {
 ```
 
 <a name="PendingCall"></a>
-## type [PendingCall](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/audit.go#L44-L63>)
+## type [PendingCall](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/audit.go#L76-L95>)
 
 PendingCall 是一条挂起等待人工审批 / 前端执行的工具调用：既作为挂起现场（agent\_runs）中 pending\_calls 的 JSON 形状，也作为交互载荷与接口出参的调用描述，全模块唯一权威定义。
 
@@ -786,13 +1391,88 @@ type PendingCall struct {
 ```
 
 <a name="ToPendingCalls"></a>
-### func [ToPendingCalls](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/audit.go#L68>)
+### func [ToPendingCalls](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/audit.go#L100>)
 
 ```go
 func ToPendingCalls(pending []PendingCall) []PendingCall
 ```
 
 ToPendingCalls 把挂起现场中的待执行调用转为回传列表：审核重要级与执行归属原样透传； 审批合成结论未随现场持久化，问卷类调用由前端按工具名识别、豁免审批，其余调用保守置为 「需人工审批」，避免回退后未经用户决策即自动执行。
+
+<a name="PendingCallSnapshot"></a>
+## type [PendingCallSnapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L303-L307>)
+
+PendingCallSnapshot 是历史快照中的一条挂起调用：在 PendingCall 基础上补充锚点消息 ID。
+
+```go
+type PendingCallSnapshot struct {
+    PendingCall
+    // MessageID 该挂起所锚定的助手消息 ID。
+    MessageID uint `json:"messageID,omitempty"`
+}
+```
+
+<a name="ProtocolBlock"></a>
+## type [ProtocolBlock](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L550-L557>)
+
+ProtocolBlock 是内容块类型的一条注册项：类型、载荷零值（供生成器反射字段）与生成的前端类型名。
+
+```go
+type ProtocolBlock struct {
+    // Kind 块类型标识。
+    Kind BlockKind
+    // Payload 该块类型的载荷零值。
+    Payload any
+    // TSName 生成的前端 interface 名。
+    TSName string
+}
+```
+
+<a name="ProtocolEnum"></a>
+## type [ProtocolEnum](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L568-L575>)
+
+ProtocolEnum 是协议中出现的枚举类型：生成器据此产出字面量联合类型，取值只来自对应常量。
+
+```go
+type ProtocolEnum struct {
+    // Value 该枚举类型的零值。
+    Value any
+    // TSName 生成的前端类型名。
+    TSName string
+    // Values 枚举取值，顺序即枚举类条目顺序。
+    Values []string
+}
+```
+
+<a name="ProtocolEvent"></a>
+## type [ProtocolEvent](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L540-L547>)
+
+ProtocolEvent 是事件类型的一条注册项：类型、载荷零值（供生成器反射字段）与生成的前端类型名。
+
+```go
+type ProtocolEvent struct {
+    // Type 事件类型标识。
+    Type EventType
+    // Payload 该事件的载荷零值。
+    Payload any
+    // TSName 生成的前端 interface 名。
+    TSName string
+}
+```
+
+<a name="ProtocolType"></a>
+## type [ProtocolType](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L560-L565>)
+
+ProtocolType 是协议载荷间接引用、但需要独立前端类型名的辅助类型。
+
+```go
+type ProtocolType struct {
+    // Value 该类型的零值。
+    Value any
+    // TSName 生成的前端 interface 名。
+    TSName string
+}
+```
 
 <a name="QuestionnaireAnswer"></a>
 ## type [QuestionnaireAnswer](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/questionnaire.go#L25-L34>)
@@ -813,13 +1493,31 @@ type QuestionnaireAnswer struct {
 ```
 
 <a name="QuestionnaireAnswers"></a>
-### func [QuestionnaireAnswers](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/actions.go#L91>)
+### func [QuestionnaireAnswers](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/actions.go#L93>)
 
 ```go
 func QuestionnaireAnswers(request ActionRequest) ([]QuestionnaireAnswer, error)
 ```
 
 QuestionnaireAnswers 把问卷 ActionRequest 转换为规范化 答案。非空答案意味着 Answered；未作答的条目会丢弃其 文本。
+
+<a name="QuestionnaireBlockPayload"></a>
+## type [QuestionnaireBlockPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L248-L257>)
+
+QuestionnaireBlockPayload 是一轮 ask\_user 问卷：题目、作答与是否仍待回答。
+
+```go
+type QuestionnaireBlockPayload struct {
+    // Questions 本轮题目。
+    Questions []QuestionnaireQuestion `json:"questions"`
+    // Answers 本轮用户作答；未作答或取消时缺省。
+    Answers []QuestionnaireAnswer `json:"answers,omitempty"`
+    // Awaiting 本轮是否仍待用户作答。
+    Awaiting bool `json:"awaiting"`
+    // InterruptIDs 本轮 ask_user 调用的根中断 ID，供「重新回答」回退定位。
+    InterruptIDs []string `json:"interruptIDs,omitempty"`
+}
+```
 
 <a name="QuestionnaireOption"></a>
 ## type [QuestionnaireOption](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/questionnaire.go#L5-L10>)
@@ -897,6 +1595,103 @@ type QuestionnaireRequest struct {
 }
 ```
 
+<a name="ReasoningBlockPayload"></a>
+## type [ReasoningBlockPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L176-L179>)
+
+ReasoningBlockPayload 是一段连续思考文本。
+
+```go
+type ReasoningBlockPayload struct {
+    // Text 思考文本；实时流中由 block.delta 追加，收敛事件携带终态全文。
+    Text string `json:"text"`
+}
+```
+
+<a name="ResumeBeginPayload"></a>
+## type [ResumeBeginPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L375-L380>)
+
+ResumeBeginPayload 是断线续播开始事件的载荷。
+
+```go
+type ResumeBeginPayload struct {
+    // RunID 正在续播的运行 ID。
+    RunID string `json:"runID"`
+    // FromSeq 客户端最后看到的游标，服务端重放其后的缓冲事件。
+    FromSeq int `json:"fromSeq"`
+}
+```
+
+<a name="ResumeResetPayload"></a>
+## type [ResumeResetPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L383-L386>)
+
+ResumeResetPayload 是续播游标失效事件的载荷。
+
+```go
+type ResumeResetPayload struct {
+    // Reason 失效原因（gap 表示游标已超出缓冲区，expired 表示运行已结束）。
+    Reason string `json:"reason"`
+}
+```
+
+<a name="RunIdlePayload"></a>
+## type [RunIdlePayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L401-L405>)
+
+RunIdlePayload 是无在途运行时的控制事件载荷：客户端据此区分「空闲」与「刚结束」，不再额外请求 历史快照。
+
+```go
+type RunIdlePayload struct {
+    // Phase 会话最近一条助手消息的回合阶段（done / failed / cancelled / suspended / none）：
+    // none 表示会话尚无助手消息，其余取值表示那次回合的终态。
+    Phase models.AgentRunPhase `json:"phase"`
+}
+```
+
+<a name="SnapshotBeginPayload"></a>
+## type [SnapshotBeginPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L347-L363>)
+
+SnapshotBeginPayload 是历史快照开始事件的载荷。
+
+```go
+type SnapshotBeginPayload struct {
+    // Mode 快照模式；当前固定为 history。
+    Mode string `json:"mode"`
+    // BlockWatermark 快照中助手消息已分配的最大块序号：客户端据此知道续跑的块从该值之后继续，
+    // 不会与已回放的块冲突。
+    BlockWatermark int `json:"blockWatermark,omitempty"`
+    // FirstUserMessageIndex 本页首轮提问在会话内的序号（从 1 起、仅计用户消息）；无提问为 0。
+    FirstUserMessageIndex int `json:"firstUserMessageIndex"`
+    // LastUserMessageIndex 本页末轮提问在会话内的序号（从 1 起、仅计用户消息）；无提问为 0。
+    LastUserMessageIndex int `json:"lastUserMessageIndex"`
+    // UserMessageCount 会话用户提问总数：前端据此判断提问索引与页窗口是否一致。
+    UserMessageCount int `json:"userMessageCount"`
+    // HasEarlier 是否存在比本页更早的提问轮次。
+    HasEarlier bool `json:"hasEarlier"`
+    // HasLater 是否存在比本页更晚的提问轮次。
+    HasLater bool `json:"hasLater"`
+}
+```
+
+<a name="SnapshotEndPayload"></a>
+## type [SnapshotEndPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L372>)
+
+SnapshotEndPayload 是历史快照结束事件的载荷（无字段）。
+
+```go
+type SnapshotEndPayload struct{}
+```
+
+<a name="SnapshotMessagePayload"></a>
+## type [SnapshotMessagePayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L366-L369>)
+
+SnapshotMessagePayload 是历史快照中一条消息事件的载荷。
+
+```go
+type SnapshotMessagePayload struct {
+    // Message 消息终态：含内容块、引用、压缩与挂起调用。
+    Message MessageSnapshot `json:"message"`
+}
+```
+
 <a name="StageEvent"></a>
 ## type [StageEvent](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/stage.go#L66-L89>)
 
@@ -926,6 +1721,22 @@ type StageEvent struct {
     // Round 本次工具调用所属的轮次（从 1 起，仅 toolCall / toolResult 阶段有值），供前端把同一轮
     // 内并发发起的多次调用聚为一组展示（一次思考 → N 次并行调用）。
     Round int `json:"round"`
+}
+```
+
+<a name="StreamGapPayload"></a>
+## type [StreamGapPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L390-L397>)
+
+StreamGapPayload 是实时订阅丢事件的载荷：通道满时服务端丢弃该订阅者的事件，待通道腾空后先补发 本事件，客户端据 FromSeq / ToSeq 知道该区间不会再到达。
+
+```go
+type StreamGapPayload struct {
+    // FromSeq 被丢弃区间的首个游标（含）。
+    FromSeq int `json:"fromSeq"`
+    // ToSeq 被丢弃区间的末个游标（含）。
+    ToSeq int `json:"toSeq"`
+    // Dropped 被丢弃的事件条数。
+    Dropped int `json:"dropped"`
 }
 ```
 
@@ -965,8 +1776,86 @@ type SyncReporter interface {
 }
 ```
 
+<a name="ToolCallRecord"></a>
+## type [ToolCallRecord](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L188-L209>)
+
+ToolCallRecord 是一条工具调用从发起到结果的完整事实。
+
+```go
+type ToolCallRecord struct {
+    // CallID 本次调用的唯一标识（与模型 tool call id 一致）。
+    CallID string `json:"callID"`
+    // ToolName 工具名。
+    ToolName string `json:"toolName"`
+    // Arguments 模型给出的调用入参（原始 JSON 文本）。
+    Arguments string `json:"arguments"`
+    // AuditLevel 本条调用的审核重要级。
+    AuditLevel AuditLevel `json:"auditLevel"`
+    // ExecOwner 执行归属：client 由前端执行，backend 由后端执行。
+    ExecOwner ToolExecOwner `json:"execOwner"`
+    // Round 该次调用所属的工具轮次（从 1 起）；同一轮并发调用在前端聚为一组。
+    Round int `json:"round,omitempty"`
+    // Status 调用状态（start / done / failed）。
+    Status ToolCallStatus `json:"status"`
+    // ElapsedMs 调用耗时（毫秒，仅 done / failed 有值）。
+    ElapsedMs int64 `json:"elapsedMs"`
+    // Error 调用失败信息（仅 failed 有值）。
+    Error string `json:"error,omitempty"`
+    // Result 调用结果文本（仅 done 有值）。
+    Result string `json:"result,omitempty"`
+}
+```
+
+<a name="ToolCallStatus"></a>
+## type [ToolCallStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L139>)
+
+ToolCallStatus 是工具调用的生命周期状态。
+
+```go
+type ToolCallStatus string
+```
+
+<a name="ToolCallStatusStart"></a>工具调用状态常量。
+
+```go
+const (
+    // ToolCallStatusStart 调用已发起、结果尚未返回。
+    ToolCallStatusStart ToolCallStatus = "start"
+    // ToolCallStatusDone 调用成功完成。
+    ToolCallStatusDone ToolCallStatus = "done"
+    // ToolCallStatusFailed 调用失败。
+    ToolCallStatusFailed ToolCallStatus = "failed"
+)
+```
+
+<a name="ToolCallUpdatedPayload"></a>
+## type [ToolCallUpdatedPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L486-L491>)
+
+ToolCallUpdatedPayload 是单条工具调用状态变化事件的载荷。
+
+```go
+type ToolCallUpdatedPayload struct {
+    // BlockSeq 该调用所属 tool_calls 块的序号。
+    BlockSeq int `json:"blockSeq"`
+    // Call 更新后的调用记录。
+    Call ToolCallRecord `json:"call"`
+}
+```
+
+<a name="ToolCallsBlockPayload"></a>
+## type [ToolCallsBlockPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L212-L215>)
+
+ToolCallsBlockPayload 是同一轮发起的工具调用组。
+
+```go
+type ToolCallsBlockPayload struct {
+    // Calls 本轮调用记录；创建时仅首条，其后由 tool.call.updated 按 CallID 增量更新。
+    Calls []ToolCallRecord `json:"calls"`
+}
+```
+
 <a name="ToolExecOwner"></a>
-## type [ToolExecOwner](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/audit.go#L32>)
+## type [ToolExecOwner](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/audit.go#L64>)
 
 ToolExecOwner 标识一次挂起工具调用的执行归属：client 由前端在用户自身凭据下执行，backend 由 后端在恢复时自行执行（builtin / MCP 工具，仅在审核重要级为 must 时挂起等审批）。
 
@@ -1058,5 +1947,105 @@ type ToolResumeResult struct {
     NoResult bool `json:"noResult,omitempty"`
     // Reason 是可选的拒绝原因。
     Reason string `json:"reason,omitempty"`
+}
+```
+
+<a name="TurnCompletedPayload"></a>
+## type [TurnCompletedPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L522-L529>)
+
+TurnCompletedPayload 是回合终态事件的载荷。
+
+```go
+type TurnCompletedPayload struct {
+    // Phase 回合终态阶段（done / failed / cancelled）。
+    Phase models.AgentRunPhase `json:"phase"`
+    // MessageID 落库后的助手消息 ID。
+    MessageID uint `json:"messageID,omitempty"`
+    // Usage 本轮用量合计。
+    Usage *Usage `json:"usage,omitempty"`
+}
+```
+
+<a name="TurnErrorPayload"></a>
+## type [TurnErrorPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L532-L537>)
+
+TurnErrorPayload 是请求或生成失败事件的载荷。
+
+```go
+type TurnErrorPayload struct {
+    // Message 本地化错误文案。
+    Message string `json:"message"`
+    // Code 回合错误码，取值来自枚举类 agentTurnErrorCode；none 表示无错误。
+    Code models.AgentTurnErrorCode `json:"code"`
+}
+```
+
+<a name="TurnPreemptedPayload"></a>
+## type [TurnPreemptedPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L436-L439>)
+
+TurnPreemptedPayload 是回合被抢占事件的载荷。
+
+```go
+type TurnPreemptedPayload struct {
+    // ByRunID 抢占该回合的新运行 ID。
+    ByRunID string `json:"byRunID"`
+}
+```
+
+<a name="TurnStartedPayload"></a>
+## type [TurnStartedPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L424-L433>)
+
+TurnStartedPayload 是回合开始事件的载荷。
+
+```go
+type TurnStartedPayload struct {
+    // RunID 本次运行 ID。
+    RunID string `json:"runID"`
+    // Resumed 是否为审批 / 问卷提交后的续跑；续跑不新建助手气泡。
+    Resumed bool `json:"resumed"`
+    // AssistantMessageID 续跑或已完成回合的助手消息 ID。
+    AssistantMessageID uint `json:"assistantMessageID,omitempty"`
+    // UserMessage 新提问的用户消息事实；续跑时缺省。
+    UserMessage *UserMessageSnapshot `json:"userMessage,omitempty"`
+}
+```
+
+<a name="Usage"></a>
+## type [Usage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L266-L275>)
+
+Usage 是一轮助手消息的用量合计。
+
+```go
+type Usage struct {
+    // PromptTokens 提示 token 累计。
+    PromptTokens int `json:"promptTokens"`
+    // CompletionTokens 补全 token 累计。
+    CompletionTokens int `json:"completionTokens"`
+    // TotalTokens 合计 token。
+    TotalTokens int `json:"totalTokens"`
+    // ElapsedMs 本轮总耗时（毫秒）。
+    ElapsedMs int64 `json:"elapsedMs"`
+}
+```
+
+<a name="UserMessageSnapshot"></a>
+## type [UserMessageSnapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/protocol.go#L408-L421>)
+
+UserMessageSnapshot 是一次新提问的用户消息事实，前端据此替换本地回显。
+
+```go
+type UserMessageSnapshot struct {
+    // MessageID 用户消息主键。
+    MessageID uint `json:"messageID"`
+    // Content 提问正文。
+    Content string `json:"content"`
+    // CreatedAt 创建时间。
+    CreatedAt time.Time `json:"createdAt"`
+    // UserIndex 该提问在会话内的序号（从 1 起）。
+    UserIndex int `json:"userIndex"`
+    // SkillID 本轮选用的技能 ID，0 表示未选技能。
+    SkillID uint `json:"skillID,omitempty"`
+    // SkillName 本轮选用的技能名称快照，空表示未选技能。
+    SkillName string `json:"skillName,omitempty"`
 }
 ```

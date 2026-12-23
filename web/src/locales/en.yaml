@@ -602,6 +602,7 @@ model:
       agent: Agent Behavior
       retrieval: Retrieval
       session: Session Context
+      context: Context Budget
       chunking: Chunking
       eval: Quality Evaluation
       sanitize: Data Sanitization
@@ -631,6 +632,7 @@ model:
       mcpServerName: Owning Server
       remoteName: Remote Tool Name
       enabled: Enabled
+      blacklistedTenants: Tenant Blacklist
       description: Description
       createdAt: Created At
       createdAtTime: Created At Time
@@ -1792,6 +1794,7 @@ action:
   save: Save
   test: Test Connection
   sync: Sync Tools
+  blacklist: Tenant Blacklist
 guide:
   title: Third-party Data Query
   subtitle: Third-party datasources registered in this tenant, plus runnable query samples
@@ -2069,7 +2072,14 @@ page:
     hintNoSession: No sessions yet — click “New Session” at the top right to start
     hintFirstQuery: Send your first question to start; the session topic is generated automatically
     questionRail: Question navigation
+    loadEarlier: Load earlier questions
     confirmDeleteSession: Delete this session and all its messages?
+    confirmDeleteSessions: "Delete the {count} selected sessions and all their messages?"
+    selectSessions: Select Sessions
+    exitSelection: Exit Selection
+    deleteSelectedSessions: "Delete Selected ({count})"
+    sessionQuota: "Sessions {used} / {limit}"
+    sessionQuotaUsed: "Sessions {used}"
     slotHint: It also becomes the session default slot when creating a session
     disabled: AI feature is disabled
     stageFailed: Stage Failed
@@ -2079,10 +2089,13 @@ page:
     compactWarnings: Extraction Warnings
     contextUsage: "{percent}%"
     contextUsageTitle: "Context usage {used} / {limit} Tokens"
+    contextUsageTitleEstimated: "Context usage {used} / {limit} Tokens (estimated)"
     compressToHere: Compact to here
     compressStart: Compacting context…
     compressDone: "Before {before} · folded {count}"
     compressCompare: "Before {before} → after {after} ({percent}%)"
+    compressMeasured: "First measured {actual} · estimate off by {deviation}"
+    compressMeasuredHint: Prompt tokens of the first generation after compaction (including the new question and system prompt), compared with the estimate taken when compaction finished
     compressTokensUnknown: n/a
     compressSucceeded: Context compaction done
     compressFailed: Context compaction failed
@@ -2154,6 +2167,8 @@ page:
     nextStepsRecommended: Recommended
     nextStepsFill: Fill the input
     nextStepsDraftNotEmpty: The input already has content. Clear it to send directly.
+    block:
+      unsupported: "Unsupported content block ({kind})"
   aiKnowledge:
     dryRun: Dry Run
     query: Query
@@ -2319,6 +2334,7 @@ page:
       agent: System prompt, message section titles and retrieved snippet truncation
       retrieval: Recall count, fusion weights and LLM reranking
       session: Message-count and byte caps on injected conversation history
+      context: Budget ratio and reserves of the context window
       chunking: Markdown-aware slice size and overlap
       eval: Judge prompts and parameters for each RAG evaluation stage
       sanitize: Entry-count and byte caps applied before business data reaches the model
@@ -2333,6 +2349,8 @@ page:
   llmToolAdmin:
     scopeHint: The tool registry is global configuration and is not scoped by tenant; builtin tools are maintained by the system and cannot be deleted
     builtinReadonly: Builtin tools are maintained by the system and cannot be deleted
+    blacklistTitle: Tenant Blacklist
+    blacklistHint: Tenants on the blacklist of "{tool}" can neither see nor call it; leaving the list empty removes all restrictions
   feedbackLoop:
     summary:
       scopeHint: L1 base metrics aggregate over the selected time range; L2 / L3 always use the latest backend window

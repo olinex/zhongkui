@@ -10,6 +10,8 @@
 - [func ConcatChunks\[M adk.MessageType\]\(chunks \[\]M\) \(M, error\)](<#ConcatChunks>)
 - [func DecodeForModel\[M adk.MessageType\]\(payload \[\]byte, stored llm.APIMode\) \(M, error\)](<#DecodeForModel>)
 - [func DrainToolResult\[M adk.MessageType\]\(mv \*adk.TypedMessageVariant\[M\]\) \(content, id, name string\)](<#DrainToolResult>)
+- [func EstimateMessagesTokens\[M adk.MessageType\]\(msgs \[\]M\) int](<#EstimateMessagesTokens>)
+- [func EstimateTokens\[M adk.MessageType\]\(msg M\) int](<#EstimateTokens>)
 - [func HasContent\[M adk.MessageType\]\(msg M\) bool](<#HasContent>)
 - [func IsNil\[M adk.MessageType\]\(msg M\) bool](<#IsNil>)
 - [func NewAssistant\[M adk.MessageType\]\(text string, calls \[\]ToolCall\) M](<#NewAssistant>)
@@ -89,6 +91,24 @@ func DrainToolResult[M adk.MessageType](mv *adk.TypedMessageVariant[M]) (content
 ```
 
 DrainToolResult 消费工具结果变体，返回其文本和调用 ID。
+
+<a name="EstimateMessagesTokens"></a>
+## func [EstimateMessagesTokens](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/messaging/estimate.go#L26>)
+
+```go
+func EstimateMessagesTokens[M adk.MessageType](msgs []M) int
+```
+
+EstimateMessagesTokens 估算一组消息的 token 合计，空切片返回 0。
+
+<a name="EstimateTokens"></a>
+## func [EstimateTokens](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/messaging/estimate.go#L15>)
+
+```go
+func EstimateTokens[M adk.MessageType](msg M) int
+```
+
+EstimateTokens 估算一条消息在模型输入中占用的 token 数：正文、思考过程、工具调用的名称与参数 一并计入（这些都是随消息下发给模型的内容）。工具结果已包含在 Text 的文本里，不重复计数。 估算口径统一取 llm.EstimateTokens；nil 消息与未知类型返回 0。
 
 <a name="HasContent"></a>
 ## func [HasContent](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/messaging/extract.go#L104>)

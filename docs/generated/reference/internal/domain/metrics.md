@@ -515,7 +515,7 @@ type Attributer interface {
 ```
 
 <a name="ClickHouseMetricExporter"></a>
-## type [ClickHouseMetricExporter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L87-L103>)
+## type [ClickHouseMetricExporter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L54-L70>)
 
 ClickHouseMetricExporter 是写入 raw 库的内置指标导出器，可与外部导出器并存。
 
@@ -526,7 +526,7 @@ type ClickHouseMetricExporter struct {
 ```
 
 <a name="NewClickHouseMetricExporter"></a>
-### func [NewClickHouseMetricExporter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L106>)
+### func [NewClickHouseMetricExporter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L73>)
 
 ```go
 func NewClickHouseMetricExporter(db *database.DB, logger *logging.Logger) *ClickHouseMetricExporter
@@ -535,7 +535,7 @@ func NewClickHouseMetricExporter(db *database.DB, logger *logging.Logger) *Click
 NewClickHouseMetricExporter 创建内置指标导出器；db 为 nil 时返回 nil，由调用方跳过装配。
 
 <a name="ClickHouseMetricExporter.Aggregation"></a>
-### func \(\*ClickHouseMetricExporter\) [Aggregation](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L119>)
+### func \(\*ClickHouseMetricExporter\) [Aggregation](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L86>)
 
 ```go
 func (e *ClickHouseMetricExporter) Aggregation(sdkmetric.InstrumentKind) sdkmetric.Aggregation
@@ -544,7 +544,7 @@ func (e *ClickHouseMetricExporter) Aggregation(sdkmetric.InstrumentKind) sdkmetr
 Aggregation 使用 SDK 默认聚合（计数器求和、直方图分桶）。
 
 <a name="ClickHouseMetricExporter.Errors"></a>
-### func \(\*ClickHouseMetricExporter\) [Errors](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L190>)
+### func \(\*ClickHouseMetricExporter\) [Errors](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L157>)
 
 ```go
 func (e *ClickHouseMetricExporter) Errors() uint64
@@ -553,7 +553,7 @@ func (e *ClickHouseMetricExporter) Errors() uint64
 Errors 返回累计写入失败的次数。
 
 <a name="ClickHouseMetricExporter.Export"></a>
-### func \(\*ClickHouseMetricExporter\) [Export](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L125>)
+### func \(\*ClickHouseMetricExporter\) [Export](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L92>)
 
 ```go
 func (e *ClickHouseMetricExporter) Export(ctx context.Context, rm *metricdata.ResourceMetrics) error
@@ -562,7 +562,7 @@ func (e *ClickHouseMetricExporter) Export(ctx context.Context, rm *metricdata.Re
 Export 把一批指标数据转换为明细行并批量写入 raw 库，同时记录导出器自指标。 写入失败只记录告警并累加错误计数，返回 nil，避免 SDK 因导出失败而关闭导出器。
 
 <a name="ClickHouseMetricExporter.ForceFlush"></a>
-### func \(\*ClickHouseMetricExporter\) [ForceFlush](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L174>)
+### func \(\*ClickHouseMetricExporter\) [ForceFlush](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L141>)
 
 ```go
 func (e *ClickHouseMetricExporter) ForceFlush(context.Context) error
@@ -571,7 +571,7 @@ func (e *ClickHouseMetricExporter) ForceFlush(context.Context) error
 ForceFlush 无缓冲数据，直接返回 nil。
 
 <a name="ClickHouseMetricExporter.Rows"></a>
-### func \(\*ClickHouseMetricExporter\) [Rows](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L185>)
+### func \(\*ClickHouseMetricExporter\) [Rows](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L152>)
 
 ```go
 func (e *ClickHouseMetricExporter) Rows() uint64
@@ -580,7 +580,7 @@ func (e *ClickHouseMetricExporter) Rows() uint64
 Rows 返回累计成功写入的行数。
 
 <a name="ClickHouseMetricExporter.Shutdown"></a>
-### func \(\*ClickHouseMetricExporter\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L179>)
+### func \(\*ClickHouseMetricExporter\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L146>)
 
 ```go
 func (e *ClickHouseMetricExporter) Shutdown(context.Context) error
@@ -589,7 +589,7 @@ func (e *ClickHouseMetricExporter) Shutdown(context.Context) error
 Shutdown 标记导出器已关闭，重复调用幂等。
 
 <a name="ClickHouseMetricExporter.Temporality"></a>
-### func \(\*ClickHouseMetricExporter\) [Temporality](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L114>)
+### func \(\*ClickHouseMetricExporter\) [Temporality](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L81>)
 
 ```go
 func (e *ClickHouseMetricExporter) Temporality(sdkmetric.InstrumentKind) metricdata.Temporality

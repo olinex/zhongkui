@@ -18,6 +18,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/domain/ai/memory"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/session"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/skill"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/tools"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/turns"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
@@ -264,10 +265,19 @@ func (r *Runtime) Reconcile(ctx context.Context, _ string) error {
 	return r.rebuild(ctx)
 }
 
+// MCPHealth 返回全部 MCP 服务器的健康快照（握手耗时、连续失败次数与最后成功时刻），供状态页
+// 展示停摆服务器；未装配任何服务器时返回空切片。
+func (r *Runtime) MCPHealth() []llmaccess.MCPHealth {
+	if r == nil || r.store == nil {
+		return []llmaccess.MCPHealth{}
+	}
+	return r.store.MCPHealth()
+}
+
 // Shutdown 释放运行时持有的会话资源（同时满足 samber/do 的 ShutdownerWithContext 约定，
 // 由注入器在关闭阶段调用）。先关闭 TurnLoop 会话驱动（中止全部在途回合并等待终态落库），
-// 再关闭当前快照持有的 MCP 会话（失败只记英文告警；CloseTools 幂等，故重复调用安全）。
-// 配置变更监听由统一配置变更总线承担；本方法只释放运行时持有的会话资源。
+// 再关闭当前快照借用的 MCP 会话与清单缓存持有的全部会话（失败只记英文告警；两者均幂等，
+// 重复调用安全）。配置变更监听由统一配置变更总线承担；本方法只释放运行时持有的会话资源。
 func (r *Runtime) Shutdown(ctx context.Context) error {
 	if turnsManager := r.Current().Turns; turnsManager != nil {
 		turnsManager.Shutdown(ctx)
@@ -276,6 +286,9 @@ func (r *Runtime) Shutdown(ctx context.Context) error {
 		if err := st.snapshot.CloseTools(); err != nil {
 			r.logger.Ctx(ctx).Warnf("ai: closing the MCP sessions on shutdown failed: %v", err)
 		}
+	}
+	if err := r.store.CloseMCP(); err != nil {
+		r.logger.Ctx(ctx).Warnf("ai: closing the cached MCP sessions on shutdown failed: %v", err)
 	}
 	return nil
 }
@@ -332,7 +345,7 @@ func (r *Runtime) buildSnapshot(ctx context.Context) (*llmaccess.Snapshot, *llma
 	if !snap.Enabled() {
 		return snap, nil, nil
 	}
-	set, err := r.store.LoadTools(ctx, r.logger)
+	set, err := r.store.LoadTools(ctx, r.logger, snap.Params())
 	if err != nil {
 		return nil, nil, errors.WithStack(err)
 	}
@@ -409,7 +422,7 @@ func (r *Runtime) buildChats(ctx context.Context, snap *llmaccess.Snapshot) (map
 // buildComponents 构建持久化与能力层组件并装配 ADK Agent 与 TurnLoop 会话驱动：会话存储、
 // 技能存储、知识索引、检索器、记忆服务、Agent 运行时与回合管理器。各组件共享同一份快照参数与
 // 对话解析回调，保证热重载后口径一致。
-func (r *Runtime) buildComponents(ctx context.Context, snap *llmaccess.Snapshot, chats map[models.Slot]model.BaseChatModel, models agent.ModelSet, embedder embedding.Embedder) (*Components, error) {
+func (r *Runtime) buildComponents(ctx context.Context, snap *llmaccess.Snapshot, chats map[models.Slot]model.BaseChatModel, modelSet agent.ModelSet, embedder embedding.Embedder) (*Components, error) {
 	sessions, err := session.NewStore(r.db)
 	if err != nil {
 		return nil, errors.WithStack(err)
@@ -443,19 +456,29 @@ func (r *Runtime) buildComponents(ctx context.Context, snap *llmaccess.Snapshot,
 		return nil, errors.WithStack(err)
 	}
 	toolInfos := snap.ToolInfos()
-	clientTools := make(map[string]bool, len(toolInfos))
+	// client 工具的执行器由 agent 按工具注册表构建；此处只把「本次实际下发了 schema 的 client 工具」
+	// 传为门控，使 llm_tools 行停用后 schema 与执行器同时消失。
+	enabledToolNames := make(map[string]bool, len(toolInfos))
 	for _, info := range toolInfos {
 		if info != nil {
-			clientTools[info.Name] = true
+			enabledToolNames[info.Name] = true
+		}
+	}
+	clientTools := make(map[string]bool, 2)
+	for _, spec := range tools.SpecsBySource(models.ToolSourceClient) {
+		if enabledToolNames[spec.Name] {
+			clientTools[spec.Name] = true
 		}
 	}
 	executor, err := agent.New(ctx, agent.Deps{
-		Models:           models,
+		Models:           modelSet,
 		Params:           snap.Params(),
 		Memory:           memoryService,
 		Logger:           r.logger,
 		Tools:            snap.Tools(),
 		ToolInfos:        toolInfos,
+		ToolRefs:         snap.ToolRefs(),
+		ToolBlacklist:    snap.ToolBlacklist(),
 		ClientTools:      clientTools,
 		Capabilities:     r.capabilityItems,
 		ChatResolver:     r.chatResolver(chats),

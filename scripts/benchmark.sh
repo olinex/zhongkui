@@ -17,6 +17,22 @@
 #   只跑离线基准时可执行 prepare 后单独调用 zki benchmark capture /
 #   zki benchmark rag-offline。
 #
+# 回归门禁：
+#   scripts/check.sh bench 按可运行性执行全部黄金基线（ci.sh 串联）：
+#   - 质量回归 testdata/golden/baseline.json（go test TestGoldenRegression）
+#   - 离线确定性 testdata/golden/zh-keyword-offline.json（仓库内数据集）
+#   - 全量离线 testdata/golden/scifact-large.json（需本地缓存 scifact）
+#   - 抓包吞吐 testdata/golden/capture-<goos>-<goarch>.json（需回环网卡与抓包权限）
+#   - 在线三路 testdata/golden/zh-keyword/{keyword,vector,hybrid}.json（需 core 库与 AI 运行时）
+#
+# 抓包基线在目标机器首次生成（吞吐与机型绑定，按平台与架构隔离，重复 3 次取最高吞吐）：
+#   go run cmd/zki/main.go benchmark capture --level smoke --mode copy --wire all --repeat 3 --baseline
+#
+# 确属预期的指标变化，用下面的命令刷新离线基线并随改动一起提交：
+#   go run cmd/zki/main.go benchmark rag-offline \
+#     --dir internal/tooling/benchmark/rag/testdata/zh-keyword --scale small --baseline \
+#     --baseline-file internal/tooling/benchmark/rag/testdata/golden/zh-keyword-offline.json
+#
 # 用法：
 #   scripts/benchmark.sh prepare
 #   scripts/benchmark.sh run

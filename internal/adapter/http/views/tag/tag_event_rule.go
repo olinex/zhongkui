@@ -48,14 +48,19 @@ func invalidTagEventRuleError(errs []TagEventRuleValidationError) *response.Code
 // 表达式为标签标识符的布尔组合（AND / OR / NOT / 括号），标签由 TagRule 识别产生。
 // Window 上限 7 天（纳秒），Threshold 上限 1000000：防止异常值导致检测查询扫描
 // 过大的时间范围或产生无意义计数，与前端 tagEventConditionSchema 保持一致。
+//
+// Model 与 Dimension 均为必填：tag_summings 把同一条流量按维度（fpTcpClientSig /
+// fpTcpServerSig / api）展开为多行且每行带同一份标签，不带维度条件的计数会把同一条
+// 请求重复计入（最多 3 次），阈值失去意义；维度取值又由目标模型的元信息定义，故模型同样必填。
+// Item 允许为空，仅在同一维度内按具体取值收窄，不会重复计数。
 type TagEventRuleConditionIn struct {
-	// Model 目标模型类型键过滤条件，为空表示不限制（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
+	// Model 目标模型类型键，必填（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
 	// 取值来自枚举类 tagRuleModel
-	Model models.TaggableModelKey `json:"model" binding:"omitempty,max=255,enum=tagRuleModel"`
-	// Dimension 标签维度类型过滤条件，为空表示不限制（如 "fpTcpClientSig"）；
+	Model models.TaggableModelKey `json:"model" binding:"required,max=255,enum=tagRuleModel"`
+	// Dimension 标签维度类型，必填（如 "fpTcpClientSig"）；
 	// 取值来自枚举类 tagEventDimension
-	Dimension models.Dimension `json:"dimension" binding:"omitempty,max=128,enum=tagEventDimension"`
-	// Item 标签维度具体值过滤条件，为空表示不限制（如具体的指纹签名串）
+	Dimension models.Dimension `json:"dimension" binding:"required,max=128,enum=tagEventDimension"`
+	// Item 标签维度具体值过滤条件，为空表示该维度全部取值（如具体的指纹签名串）
 	Item string `json:"item" binding:"max=255"`
 	// Name 条件名称，必填，长度 1~255
 	Name string `json:"name" binding:"required,min=1,max=255"`
@@ -118,11 +123,11 @@ type TagEventRuleUpdateIn struct {
 // 嵌入 BaseItemOut 携带审计字段，业务字段与 TagEventRuleConditionIn 一一对应。
 type TagEventRuleConditionOut struct {
 	utils.BaseItemOut
-	// Model 目标模型类型键过滤条件，取值来自枚举类 tagRuleModel
+	// Model 目标模型类型键，取值来自枚举类 tagRuleModel
 	Model models.TaggableModelKey `json:"model"`
-	// Dimension 标签维度类型过滤条件，取值来自枚举类 tagEventDimension
+	// Dimension 标签维度类型，取值来自枚举类 tagEventDimension
 	Dimension models.Dimension `json:"dimension"`
-	// Item 标签维度具体值过滤条件
+	// Item 标签维度具体值过滤条件，为空表示该维度全部取值
 	Item string `json:"item"`
 	// Name 条件名称
 	Name string `json:"name"`

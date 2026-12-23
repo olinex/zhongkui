@@ -4,96 +4,48 @@
 
 ## Index
 
-- [Constants](<#constants>)
 - [Variables](<#variables>)
 - [type ActionInput](<#ActionInput>)
-- [type ApprovalBlockPayload](<#ApprovalBlockPayload>)
-- [type ApprovalCallRecord](<#ApprovalCallRecord>)
-- [type Block](<#Block>)
-- [type BlockCreatedPayload](<#BlockCreatedPayload>)
-- [type BlockDeltaPayload](<#BlockDeltaPayload>)
-- [type BlockKind](<#BlockKind>)
-- [type BlockUpdatedPayload](<#BlockUpdatedPayload>)
 - [type ChatInput](<#ChatInput>)
 - [type ChatItem](<#ChatItem>)
-- [type CompressPhase](<#CompressPhase>)
-- [type CompressState](<#CompressState>)
-- [type ContentBlockPayload](<#ContentBlockPayload>)
 - [type Deps](<#Deps>)
 - [type Emitter](<#Emitter>)
   - [func NewEmitter\(sessionID uint, runID string\) \*Emitter](<#NewEmitter>)
   - [func NewSnapshotEmitter\(sessionID uint\) \*Emitter](<#NewSnapshotEmitter>)
-  - [func \(e \*Emitter\) BlockCreated\(blockSeq int, kind BlockKind, payload any\) Event](<#Emitter.BlockCreated>)
-  - [func \(e \*Emitter\) BlockDelta\(blockSeq int, kind BlockKind, text string\) Event](<#Emitter.BlockDelta>)
-  - [func \(e \*Emitter\) BlockUpdated\(blockSeq int, kind BlockKind, payload any\) Event](<#Emitter.BlockUpdated>)
-  - [func \(e \*Emitter\) InteractionResumed\(interruptIDs \[\]string\) Event](<#Emitter.InteractionResumed>)
-  - [func \(e \*Emitter\) InteractionWaiting\(substate InteractionSubstate, interruptIDs \[\]string, blockSeq int\) Event](<#Emitter.InteractionWaiting>)
+  - [func \(e \*Emitter\) BlockCreated\(blockSeq int, kind contract.BlockKind, payload any\) contract.Event](<#Emitter.BlockCreated>)
+  - [func \(e \*Emitter\) BlockDelta\(blockSeq int, kind contract.BlockKind, text string\) contract.Event](<#Emitter.BlockDelta>)
+  - [func \(e \*Emitter\) BlockUpdated\(blockSeq int, kind contract.BlockKind, payload any\) contract.Event](<#Emitter.BlockUpdated>)
+  - [func \(e \*Emitter\) InteractionResumed\(interruptIDs \[\]string\) contract.Event](<#Emitter.InteractionResumed>)
+  - [func \(e \*Emitter\) InteractionWaiting\(substate contract.InteractionSubstate, interruptIDs \[\]string, blockSeq int\) contract.Event](<#Emitter.InteractionWaiting>)
   - [func \(e \*Emitter\) MessageID\(\) uint](<#Emitter.MessageID>)
-  - [func \(e \*Emitter\) Next\(eventType EventType, payload any\) Event](<#Emitter.Next>)
+  - [func \(e \*Emitter\) Next\(eventType contract.EventType, payload any\) contract.Event](<#Emitter.Next>)
   - [func \(e \*Emitter\) Seq\(\) int](<#Emitter.Seq>)
   - [func \(e \*Emitter\) SetMessageID\(messageID uint\)](<#Emitter.SetMessageID>)
-  - [func \(e \*Emitter\) SnapshotBegin\(\) Event](<#Emitter.SnapshotBegin>)
-  - [func \(e \*Emitter\) SnapshotEnd\(\) Event](<#Emitter.SnapshotEnd>)
-  - [func \(e \*Emitter\) SnapshotMessage\(message MessageSnapshot\) Event](<#Emitter.SnapshotMessage>)
-  - [func \(e \*Emitter\) ToolCallUpdated\(blockSeq int, call ToolCallRecord\) Event](<#Emitter.ToolCallUpdated>)
-  - [func \(e \*Emitter\) TurnCompleted\(phase models.AgentRunPhase, messageID uint, usage \*Usage\) Event](<#Emitter.TurnCompleted>)
-  - [func \(e \*Emitter\) TurnError\(message, code string\) Event](<#Emitter.TurnError>)
-- [type Event](<#Event>)
-  - [func \(e Event\) Validate\(\) error](<#Event.Validate>)
-- [type EventType](<#EventType>)
-- [type InteractionResumedPayload](<#InteractionResumedPayload>)
-- [type InteractionSubstate](<#InteractionSubstate>)
-- [type InteractionWaitingPayload](<#InteractionWaitingPayload>)
+  - [func \(e \*Emitter\) SnapshotBegin\(payload contract.SnapshotBeginPayload\) contract.Event](<#Emitter.SnapshotBegin>)
+  - [func \(e \*Emitter\) SnapshotEnd\(\) contract.Event](<#Emitter.SnapshotEnd>)
+  - [func \(e \*Emitter\) SnapshotMessage\(message contract.MessageSnapshot\) contract.Event](<#Emitter.SnapshotMessage>)
+  - [func \(e \*Emitter\) ToolCallUpdated\(blockSeq int, call contract.ToolCallRecord\) contract.Event](<#Emitter.ToolCallUpdated>)
+  - [func \(e \*Emitter\) TurnCompleted\(phase models.AgentRunPhase, messageID uint, usage \*contract.Usage\) contract.Event](<#Emitter.TurnCompleted>)
+  - [func \(e \*Emitter\) TurnError\(message string, code models.AgentTurnErrorCode\) contract.Event](<#Emitter.TurnError>)
 - [type Manager](<#Manager>)
   - [func New\(ctx context.Context, deps Deps\) \(\*Manager, error\)](<#New>)
   - [func \(m \*Manager\) Abort\(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, tenantName string\) error](<#Manager.Abort>)
   - [func \(m \*Manager\) Action\(ctx context.Context, in ActionInput\) \(\*Stream, error\)](<#Manager.Action>)
   - [func \(m \*Manager\) Chat\(ctx context.Context, in ChatInput\) \(\*Stream, error\)](<#Manager.Chat>)
   - [func \(m \*Manager\) Events\(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, tenantName string, after int\) \(\*Stream, error\)](<#Manager.Events>)
-  - [func \(m \*Manager\) RenderAssistant\(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, tenantName string\) \(\*Stream, error\)](<#Manager.RenderAssistant>)
+  - [func \(m \*Manager\) RenderAssistant\(ctx context.Context, in RenderInput\) \(\*Stream, error\)](<#Manager.RenderAssistant>)
   - [func \(m \*Manager\) ReopenInteraction\(ctx context.Context, in ReopenInteractionInput\) error](<#Manager.ReopenInteraction>)
   - [func \(m \*Manager\) Shutdown\(ctx context.Context\)](<#Manager.Shutdown>)
   - [func \(m \*Manager\) State\(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, tenantName string\) \(State, error\)](<#Manager.State>)
   - [func \(m \*Manager\) StopSession\(ctx context.Context, sessionID uint\) error](<#Manager.StopSession>)
-- [type MessageCitationsPayload](<#MessageCitationsPayload>)
-- [type MessageCompressPayload](<#MessageCompressPayload>)
-- [type MessagePersistedPayload](<#MessagePersistedPayload>)
-- [type MessageSnapshot](<#MessageSnapshot>)
-- [type MessageStartedPayload](<#MessageStartedPayload>)
-- [type NextStepsBlockPayload](<#NextStepsBlockPayload>)
-- [type PendingCallSnapshot](<#PendingCallSnapshot>)
-- [type QuestionnaireBlockPayload](<#QuestionnaireBlockPayload>)
-- [type ReasoningBlockPayload](<#ReasoningBlockPayload>)
+- [type RenderInput](<#RenderInput>)
 - [type ReopenInteractionInput](<#ReopenInteractionInput>)
-- [type ResumeBeginPayload](<#ResumeBeginPayload>)
 - [type ResumeInfo](<#ResumeInfo>)
-- [type ResumeResetPayload](<#ResumeResetPayload>)
-- [type SnapshotBeginPayload](<#SnapshotBeginPayload>)
-- [type SnapshotEndPayload](<#SnapshotEndPayload>)
-- [type SnapshotMessagePayload](<#SnapshotMessagePayload>)
 - [type State](<#State>)
 - [type Stream](<#Stream>)
 - [type StreamResult](<#StreamResult>)
-- [type ToolCallRecord](<#ToolCallRecord>)
-- [type ToolCallStatus](<#ToolCallStatus>)
-- [type ToolCallUpdatedPayload](<#ToolCallUpdatedPayload>)
-- [type ToolCallsBlockPayload](<#ToolCallsBlockPayload>)
 - [type TurnAction](<#TurnAction>)
-- [type TurnCompletedPayload](<#TurnCompletedPayload>)
-- [type TurnErrorPayload](<#TurnErrorPayload>)
-- [type TurnPreemptedPayload](<#TurnPreemptedPayload>)
-- [type TurnStartedPayload](<#TurnStartedPayload>)
-- [type Usage](<#Usage>)
-- [type UserMessageSnapshot](<#UserMessageSnapshot>)
 
-
-## Constants
-
-<a name="Version"></a>Version 是当前事件协议版本；破坏性变更时递增，客户端据其决定是否降级。
-
-```go
-const Version = 1
-```
 
 ## Variables
 
@@ -139,140 +91,6 @@ type ActionInput struct {
 }
 ```
 
-<a name="ApprovalBlockPayload"></a>
-## type [ApprovalBlockPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream_blocks.go#L86-L91>)
-
-ApprovalBlockPayload 是一轮待审批调用清单。
-
-```go
-type ApprovalBlockPayload struct {
-    // Calls 本轮待审批调用。
-    Calls []ApprovalCallRecord `json:"calls"`
-    // CallIDs 卡片上的全部调用 ID（含已决策行），供「重新审批」回退定位。
-    CallIDs []string `json:"callIDs,omitempty"`
-}
-```
-
-<a name="ApprovalCallRecord"></a>
-## type [ApprovalCallRecord](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream_blocks.go#L64-L83>)
-
-ApprovalCallRecord 是一轮待审批调用的单条记录。
-
-```go
-type ApprovalCallRecord struct {
-    // CallID 本次调用的唯一标识。
-    CallID string `json:"callID"`
-    // ToolName 工具名。
-    ToolName string `json:"toolName"`
-    // Arguments 模型给出的调用入参（原始 JSON 文本）。
-    Arguments string `json:"arguments"`
-    // AuditLevel 本條调用的审核重要级。
-    AuditLevel contract.AuditLevel `json:"auditLevel"`
-    // ApprovalRequired 合成后的最终结论：true 表示需人工审核。
-    ApprovalRequired bool `json:"approvalRequired"`
-    // ExecOwner 执行归属：client 由前端执行，backend 由后端执行。
-    ExecOwner contract.ToolExecOwner `json:"execOwner"`
-    // Decision 用户决策：缺省表示尚无最终决策，true 批准、false 拒绝。
-    Decision *bool `json:"decision,omitempty"`
-    // Result 调用结果文本（仅已批准并执行完成时有值）。
-    Result string `json:"result,omitempty"`
-    // Error 调用失败信息（仅执行失败时有值）。
-    Error string `json:"error,omitempty"`
-}
-```
-
-<a name="Block"></a>
-## type [Block](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream_blocks.go#L12-L19>)
-
-Block 是助手消息内的一块内容：Seq 为消息内单调序号（从 1 起），Kind 为块类型， Payload 按 Kind 解释（见各 Block\*Payload 结构）。
-
-```go
-type Block struct {
-    // Seq 块在所属消息内的单调序号（从 1 起），即真实产生顺序。
-    Seq int `json:"seq"`
-    // Kind 块类型。
-    Kind BlockKind `json:"kind"`
-    // Payload 块的明文 JSON 载荷，形状按 Kind 区分。
-    Payload any `json:"payload"`
-}
-```
-
-<a name="BlockCreatedPayload"></a>
-## type [BlockCreatedPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L90-L97>)
-
-BlockCreatedPayload 是新建内容块事件的载荷。
-
-```go
-type BlockCreatedPayload struct {
-    // BlockSeq 块在助手消息内的序号（从 1 起）。
-    BlockSeq int `json:"blockSeq"`
-    // Kind 块类型。
-    Kind BlockKind `json:"kind"`
-    // Payload 块的初始载荷。
-    Payload any `json:"payload"`
-}
-```
-
-<a name="BlockDeltaPayload"></a>
-## type [BlockDeltaPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L100-L107>)
-
-BlockDeltaPayload 是思考 / 正文增量事件的载荷。
-
-```go
-type BlockDeltaPayload struct {
-    // BlockSeq 目标块的序号。
-    BlockSeq int `json:"blockSeq"`
-    // Kind 块类型（仅 reasoning / content）。
-    Kind BlockKind `json:"kind"`
-    // Text 本次追加的增量文本。
-    Text string `json:"text"`
-}
-```
-
-<a name="BlockKind"></a>
-## type [BlockKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/event.go#L80>)
-
-BlockKind 是助手消息内容块的类型。
-
-```go
-type BlockKind string
-```
-
-<a name="BlockKindReasoning"></a>内容块类型常量：与前端 AgentBlockKind 及持久化块模型一致。
-
-```go
-const (
-    // BlockKindReasoning 一段连续思考文本。
-    BlockKindReasoning BlockKind = "reasoning"
-    // BlockKindContent 一段连续正文文本。
-    BlockKindContent BlockKind = "content"
-    // BlockKindToolCalls 同一轮发起的工具调用组。
-    BlockKindToolCalls BlockKind = "tool_calls"
-    // BlockKindApproval 一轮待审批调用清单。
-    BlockKindApproval BlockKind = "approval"
-    // BlockKindQuestionnaire 一轮 ask_user 问卷。
-    BlockKindQuestionnaire BlockKind = "questionnaire"
-    // BlockKindNextSteps 回答末尾的推荐下一步。
-    BlockKindNextSteps BlockKind = "next_steps"
-)
-```
-
-<a name="BlockUpdatedPayload"></a>
-## type [BlockUpdatedPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L110-L117>)
-
-BlockUpdatedPayload 是块收敛或原位更新事件的载荷。
-
-```go
-type BlockUpdatedPayload struct {
-    // BlockSeq 目标块的序号。
-    BlockSeq int `json:"blockSeq"`
-    // Kind 块类型。
-    Kind BlockKind `json:"kind"`
-    // Payload 更新后的整块载荷。
-    Payload any `json:"payload"`
-}
-```
-
 <a name="ChatInput"></a>
 ## type [ChatInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L84-L116>)
 
@@ -315,7 +133,7 @@ type ChatInput struct {
 ```
 
 <a name="ChatItem"></a>
-## type [ChatItem](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L201-L231>)
+## type [ChatItem](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L214-L244>)
 
 ChatItem 是 TurnLoop 的元素类型。每次查询或审批 / 问卷操作都会作为一个 ChatItem 推入；循环每轮消费一个查询（恢复时消费一个操作）。
 
@@ -355,65 +173,6 @@ type ChatItem struct {
 }
 ```
 
-<a name="CompressPhase"></a>
-## type [CompressPhase](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/event.go#L123>)
-
-CompressPhase 是上下文压缩的展示阶段。
-
-```go
-type CompressPhase string
-```
-
-<a name="CompressPhaseRunning"></a>压缩阶段常量。
-
-```go
-const (
-    // CompressPhaseRunning 压缩进行中（摘要增量流式产出）。
-    CompressPhaseRunning CompressPhase = "running"
-    // CompressPhaseDone 压缩完成。
-    CompressPhaseDone CompressPhase = "done"
-    // CompressPhaseFailed 压缩失败。
-    CompressPhaseFailed CompressPhase = "failed"
-)
-```
-
-<a name="CompressState"></a>
-## type [CompressState](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream_blocks.go#L124-L140>)
-
-CompressState 是上下文压缩的展示态。
-
-```go
-type CompressState struct {
-    // Phase 压缩阶段（running / done / failed）。
-    Phase CompressPhase `json:"phase"`
-    // Draft 摘要增量文本（仅 running 有值）。
-    Draft string `json:"draft,omitempty"`
-    // Summary 压缩完成后的摘要全文（仅 done 有值）：实时取 compress_done，历史回放取压缩检查点，
-    // 供前端在折叠态下点击展开查看。
-    Summary string `json:"summary,omitempty"`
-    // Reason 推进原因（auto / manual / rolling）。
-    Reason string `json:"reason,omitempty"`
-    // TokensBefore 推进前会话上下文占用 token。
-    TokensBefore int `json:"tokensBefore,omitempty"`
-    // FoldedCount 本次折叠进摘要的消息条数。
-    FoldedCount int `json:"foldedCount,omitempty"`
-    // TokensAfter 推进后上下文占用的即时估算 token。
-    TokensAfter int `json:"tokensAfter,omitempty"`
-}
-```
-
-<a name="ContentBlockPayload"></a>
-## type [ContentBlockPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream_blocks.go#L28-L31>)
-
-ContentBlockPayload 是一段连续正文文本。
-
-```go
-type ContentBlockPayload struct {
-    // Text 正文文本；实时流中由 block.delta 追加，收敛事件携带终态全文。
-    Text string `json:"text"`
-}
-```
-
 <a name="Deps"></a>
 ## type [Deps](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L64-L81>)
 
@@ -441,7 +200,7 @@ type Deps struct {
 ```
 
 <a name="Emitter"></a>
-## type [Emitter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L174-L187>)
+## type [Emitter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L14-L27>)
 
 Emitter 生成带版本、游标与时间戳的事件信封；同一实例内 Seq 单调递增。
 
@@ -452,7 +211,7 @@ type Emitter struct {
 ```
 
 <a name="NewEmitter"></a>
-### func [NewEmitter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L190>)
+### func [NewEmitter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L30>)
 
 ```go
 func NewEmitter(sessionID uint, runID string) *Emitter
@@ -461,7 +220,7 @@ func NewEmitter(sessionID uint, runID string) *Emitter
 NewEmitter 创建实时事件构造器：Seq 从 1 开始。
 
 <a name="NewSnapshotEmitter"></a>
-### func [NewSnapshotEmitter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L199>)
+### func [NewSnapshotEmitter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L39>)
 
 ```go
 func NewSnapshotEmitter(sessionID uint) *Emitter
@@ -470,52 +229,52 @@ func NewSnapshotEmitter(sessionID uint) *Emitter
 NewSnapshotEmitter 创建历史快照构造器：不携带 runID，Seq 仅用于回放排序。
 
 <a name="Emitter.BlockCreated"></a>
-### func \(\*Emitter\) [BlockCreated](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L269>)
+### func \(\*Emitter\) [BlockCreated](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L109>)
 
 ```go
-func (e *Emitter) BlockCreated(blockSeq int, kind BlockKind, payload any) Event
+func (e *Emitter) BlockCreated(blockSeq int, kind contract.BlockKind, payload any) contract.Event
 ```
 
 BlockCreated 生成新建内容块事件。
 
 <a name="Emitter.BlockDelta"></a>
-### func \(\*Emitter\) [BlockDelta](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L278>)
+### func \(\*Emitter\) [BlockDelta](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L118>)
 
 ```go
-func (e *Emitter) BlockDelta(blockSeq int, kind BlockKind, text string) Event
+func (e *Emitter) BlockDelta(blockSeq int, kind contract.BlockKind, text string) contract.Event
 ```
 
 BlockDelta 生成思考 / 正文增量事件。
 
 <a name="Emitter.BlockUpdated"></a>
-### func \(\*Emitter\) [BlockUpdated](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L287>)
+### func \(\*Emitter\) [BlockUpdated](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L127>)
 
 ```go
-func (e *Emitter) BlockUpdated(blockSeq int, kind BlockKind, payload any) Event
+func (e *Emitter) BlockUpdated(blockSeq int, kind contract.BlockKind, payload any) contract.Event
 ```
 
 BlockUpdated 生成块收敛或原位更新事件。
 
 <a name="Emitter.InteractionResumed"></a>
-### func \(\*Emitter\) [InteractionResumed](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L313>)
+### func \(\*Emitter\) [InteractionResumed](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L153>)
 
 ```go
-func (e *Emitter) InteractionResumed(interruptIDs []string) Event
+func (e *Emitter) InteractionResumed(interruptIDs []string) contract.Event
 ```
 
 InteractionResumed 生成交互提交后续跑事件。
 
 <a name="Emitter.InteractionWaiting"></a>
-### func \(\*Emitter\) [InteractionWaiting](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L304>)
+### func \(\*Emitter\) [InteractionWaiting](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L144>)
 
 ```go
-func (e *Emitter) InteractionWaiting(substate InteractionSubstate, interruptIDs []string, blockSeq int) Event
+func (e *Emitter) InteractionWaiting(substate contract.InteractionSubstate, interruptIDs []string, blockSeq int) contract.Event
 ```
 
 InteractionWaiting 生成进入待审批 / 待作答事件。
 
 <a name="Emitter.MessageID"></a>
-### func \(\*Emitter\) [MessageID](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L214>)
+### func \(\*Emitter\) [MessageID](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L54>)
 
 ```go
 func (e *Emitter) MessageID() uint
@@ -524,16 +283,16 @@ func (e *Emitter) MessageID() uint
 MessageID 返回当前事件所属助手消息 ID。
 
 <a name="Emitter.Next"></a>
-### func \(\*Emitter\) [Next](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L228>)
+### func \(\*Emitter\) [Next](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L68>)
 
 ```go
-func (e *Emitter) Next(eventType EventType, payload any) Event
+func (e *Emitter) Next(eventType contract.EventType, payload any) contract.Event
 ```
 
 Next 生成一条事件：分配游标、写入版本、会话 / 运行 / 消息标识与时间戳。
 
 <a name="Emitter.Seq"></a>
-### func \(\*Emitter\) [Seq](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L221>)
+### func \(\*Emitter\) [Seq](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L61>)
 
 ```go
 func (e *Emitter) Seq() int
@@ -542,7 +301,7 @@ func (e *Emitter) Seq() int
 Seq 返回已分配的最大游标。
 
 <a name="Emitter.SetMessageID"></a>
-### func \(\*Emitter\) [SetMessageID](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L207>)
+### func \(\*Emitter\) [SetMessageID](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L47>)
 
 ```go
 func (e *Emitter) SetMessageID(messageID uint)
@@ -551,198 +310,61 @@ func (e *Emitter) SetMessageID(messageID uint)
 SetMessageID 设置后续事件携带的助手消息 ID；落库后回填。
 
 <a name="Emitter.SnapshotBegin"></a>
-### func \(\*Emitter\) [SnapshotBegin](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L245>)
+### func \(\*Emitter\) [SnapshotBegin](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L85>)
 
 ```go
-func (e *Emitter) SnapshotBegin() Event
+func (e *Emitter) SnapshotBegin(payload contract.SnapshotBeginPayload) contract.Event
 ```
 
-SnapshotBegin 生成历史快照开始事件。
+SnapshotBegin 生成历史快照开始事件；载荷由渲染侧按页窗口组装（含块水位线与提问轮次区间）。
 
 <a name="Emitter.SnapshotEnd"></a>
-### func \(\*Emitter\) [SnapshotEnd](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L261>)
+### func \(\*Emitter\) [SnapshotEnd](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L101>)
 
 ```go
-func (e *Emitter) SnapshotEnd() Event
+func (e *Emitter) SnapshotEnd() contract.Event
 ```
 
 SnapshotEnd 生成历史快照结束事件。
 
 <a name="Emitter.SnapshotMessage"></a>
-### func \(\*Emitter\) [SnapshotMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L253>)
+### func \(\*Emitter\) [SnapshotMessage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L93>)
 
 ```go
-func (e *Emitter) SnapshotMessage(message MessageSnapshot) Event
+func (e *Emitter) SnapshotMessage(message contract.MessageSnapshot) contract.Event
 ```
 
 SnapshotMessage 生成历史快照消息事件：信封 messageID 同步为该消息主键。
 
 <a name="Emitter.ToolCallUpdated"></a>
-### func \(\*Emitter\) [ToolCallUpdated](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L296>)
+### func \(\*Emitter\) [ToolCallUpdated](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L136>)
 
 ```go
-func (e *Emitter) ToolCallUpdated(blockSeq int, call ToolCallRecord) Event
+func (e *Emitter) ToolCallUpdated(blockSeq int, call contract.ToolCallRecord) contract.Event
 ```
 
 ToolCallUpdated 生成单条工具调用状态变化事件。
 
 <a name="Emitter.TurnCompleted"></a>
-### func \(\*Emitter\) [TurnCompleted](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L318>)
+### func \(\*Emitter\) [TurnCompleted](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L158>)
 
 ```go
-func (e *Emitter) TurnCompleted(phase models.AgentRunPhase, messageID uint, usage *Usage) Event
+func (e *Emitter) TurnCompleted(phase models.AgentRunPhase, messageID uint, usage *contract.Usage) contract.Event
 ```
 
 TurnCompleted 生成回合终态事件。
 
 <a name="Emitter.TurnError"></a>
-### func \(\*Emitter\) [TurnError](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L327>)
+### func \(\*Emitter\) [TurnError](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L167>)
 
 ```go
-func (e *Emitter) TurnError(message, code string) Event
+func (e *Emitter) TurnError(message string, code models.AgentTurnErrorCode) contract.Event
 ```
 
 TurnError 生成请求或生成失败事件。
 
-<a name="Event"></a>
-## type [Event](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/event.go#L60-L77>)
-
-Event 是 SSE 的单条事件信封：data 行即该结构的 JSON。
-
-```go
-type Event struct {
-    // V 协议版本。
-    V   int `json:"v"`
-    // Seq 实时游标：同一 RunID 内从 1 单调递增；历史快照内为回放序号。
-    Seq int `json:"seq"`
-    // Type 事件类型。
-    Type EventType `json:"type"`
-    // SessionID 会话 ID。
-    SessionID uint `json:"sessionID"`
-    // RunID 实时运行 ID；历史快照不携带。
-    RunID string `json:"runID,omitempty"`
-    // MessageID 事件所属助手消息 ID；尚未落库时缺省。
-    MessageID uint `json:"messageID,omitempty"`
-    // TS 服务端时间（JSON 序列化为 RFC3339）。
-    TS  time.Time `json:"ts"`
-    // Payload 事件载荷：按 Type 解释。
-    Payload any `json:"payload,omitempty"`
-}
-```
-
-<a name="Event.Validate"></a>
-### func \(Event\) [Validate](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/event.go#L136>)
-
-```go
-func (e Event) Validate() error
-```
-
-Validate 校验事件的必填字段，供构造与测试使用。
-
-<a name="EventType"></a>
-## type [EventType](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/event.go#L15>)
-
-EventType 是 AI 助手 SSE 的事件类型标识。
-
-```go
-type EventType string
-```
-
-<a name="EventTypeSnapshotBegin"></a>事件类型常量：与协议文档「事件目录」一一对应。
-
-```go
-const (
-    // EventTypeSnapshotBegin 历史快照开始：客户端清空消息列表与运行状态。
-    EventTypeSnapshotBegin EventType = "snapshot.begin"
-    // EventTypeSnapshotMessage 历史快照中的一条消息（含终态块与元信息）。
-    EventTypeSnapshotMessage EventType = "snapshot.message"
-    // EventTypeSnapshotEnd 历史快照结束：客户端结束加载态。
-    EventTypeSnapshotEnd EventType = "snapshot.end"
-    // EventTypeResumeBegin 断线续播开始：服务端即将重放 seq 之后的事件。
-    EventTypeResumeBegin EventType = "resume.begin"
-    // EventTypeResumeReset 续播游标已失效：客户端应重新调用 /render 获取快照。
-    EventTypeResumeReset EventType = "resume.reset"
-    // EventTypeTurnStarted 新一轮或续跑开始。
-    EventTypeTurnStarted EventType = "turn.started"
-    // EventTypeTurnPreempted 旧回合被新提问抢占。
-    EventTypeTurnPreempted EventType = "turn.preempted"
-    // EventTypeMessageStarted 助手消息开始，前端据此创建气泡。
-    EventTypeMessageStarted EventType = "message.started"
-    // EventTypeMessagePersisted 助手消息已落库，前端回填消息主键。
-    EventTypeMessagePersisted EventType = "message.persisted"
-    // EventTypeBlockCreated 新建内容块。
-    EventTypeBlockCreated EventType = "block.created"
-    // EventTypeBlockDelta 思考 / 正文增量。
-    EventTypeBlockDelta EventType = "block.delta"
-    // EventTypeBlockUpdated 块收敛或非工具块的原位更新。
-    EventTypeBlockUpdated EventType = "block.updated"
-    // EventTypeToolCallUpdated 单条工具调用状态变化。
-    EventTypeToolCallUpdated EventType = "tool.call.updated"
-    // EventTypeMessageCitations 检索引用就绪。
-    EventTypeMessageCitations EventType = "message.citations"
-    // EventTypeMessageCompress 上下文压缩开始、增量或完成。
-    EventTypeMessageCompress EventType = "message.compress"
-    // EventTypeInteractionWaiting 进入待审批 / 待作答。
-    EventTypeInteractionWaiting EventType = "interaction.waiting"
-    // EventTypeInteractionResumed 用户提交交互后回合继续。
-    EventTypeInteractionResumed EventType = "interaction.resumed"
-    // EventTypeTurnCompleted 回合到达终态。
-    EventTypeTurnCompleted EventType = "turn.completed"
-    // EventTypeTurnError 请求或生成失败。
-    EventTypeTurnError EventType = "turn.error"
-)
-```
-
-<a name="InteractionResumedPayload"></a>
-## type [InteractionResumedPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L150-L153>)
-
-InteractionResumedPayload 是用户提交交互后续跑事件的载荷。
-
-```go
-type InteractionResumedPayload struct {
-    // InterruptIDs 已消费的根中断 ID。
-    InterruptIDs []string `json:"interruptIDs"`
-}
-```
-
-<a name="InteractionSubstate"></a>
-## type [InteractionSubstate](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/event.go#L112>)
-
-InteractionSubstate 是会话等待用户输入的子状态。
-
-```go
-type InteractionSubstate string
-```
-
-<a name="InteractionSubstateApproval"></a>交互子状态常量：审批等待 / 问卷作答等待。
-
-```go
-const (
-    // InteractionSubstateApproval 等待人工审批。
-    InteractionSubstateApproval InteractionSubstate = "approval"
-    // InteractionSubstateAnswer 等待问卷作答。
-    InteractionSubstateAnswer InteractionSubstate = "answer"
-)
-```
-
-<a name="InteractionWaitingPayload"></a>
-## type [InteractionWaitingPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L140-L147>)
-
-InteractionWaitingPayload 是进入待审批 / 待作答事件的载荷。
-
-```go
-type InteractionWaitingPayload struct {
-    // Substate 等待子状态（approval / answer）。
-    Substate InteractionSubstate `json:"substate"`
-    // InterruptIDs 本轮挂起的根中断 ID。
-    InterruptIDs []string `json:"interruptIDs"`
-    // BlockSeq 触发等待的块序号，供多轮挂起时定位。
-    BlockSeq int `json:"blockSeq,omitempty"`
-}
-```
-
 <a name="Manager"></a>
-## type [Manager](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L35-L55>)
+## type [Manager](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L39-L59>)
 
 Manager 为每个会话持有一个活跃的 TurnLoop，并管理内存中的实时领域事件 缓冲区。
 
@@ -753,7 +375,7 @@ type Manager struct {
 ```
 
 <a name="New"></a>
-### func [New](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L58>)
+### func [New](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L62>)
 
 ```go
 func New(ctx context.Context, deps Deps) (*Manager, error)
@@ -762,7 +384,7 @@ func New(ctx context.Context, deps Deps) (*Manager, error)
 New 构建会话轮次管理器。
 
 <a name="Manager.Abort"></a>
-### func \(\*Manager\) [Abort](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L333>)
+### func \(\*Manager\) [Abort](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L381>)
 
 ```go
 func (m *Manager) Abort(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, tenantName string) error
@@ -771,7 +393,7 @@ func (m *Manager) Abort(ctx context.Context, sessionID uint, userUnionID seriali
 Abort 立即停止活跃循环，并用一张 cancelled 卡片关闭 轮次流。
 
 <a name="Manager.Action"></a>
-### func \(\*Manager\) [Action](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L441>)
+### func \(\*Manager\) [Action](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L489>)
 
 ```go
 func (m *Manager) Action(ctx context.Context, in ActionInput) (*Stream, error)
@@ -780,7 +402,7 @@ func (m *Manager) Action(ctx context.Context, in ActionInput) (*Stream, error)
 Action 通过审批/问卷操作恢复一个挂起的运行。
 
 <a name="Manager.Chat"></a>
-### func \(\*Manager\) [Chat](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L664>)
+### func \(\*Manager\) [Chat](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L903>)
 
 ```go
 func (m *Manager) Chat(ctx context.Context, in ChatInput) (*Stream, error)
@@ -789,25 +411,25 @@ func (m *Manager) Chat(ctx context.Context, in ChatInput) (*Stream, error)
 Chat 启动一个轮次，当会话循环繁忙时抢占当前轮次。
 
 <a name="Manager.Events"></a>
-### func \(\*Manager\) [Events](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L135>)
+### func \(\*Manager\) [Events](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L154>)
 
 ```go
 func (m *Manager) Events(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, tenantName string, after int) (*Stream, error)
 ```
 
-Events 返回给定索引之后的当前轮次缓冲区重放内容以及一个 实时订阅。无在途回合时返回 nil，由视图层返回 204。
+Events 返回给定索引之后的当前轮次缓冲区重放内容以及一个实时订阅。无在途回合时返回一条 run.idle 控制事件后即关闭的流，由视图层以 200 \+ SSE 下发，客户端据此区分「空闲」与「刚结束」。
 
 <a name="Manager.RenderAssistant"></a>
-### func \(\*Manager\) [RenderAssistant](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L1182>)
+### func \(\*Manager\) [RenderAssistant](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L1422>)
 
 ```go
-func (m *Manager) RenderAssistant(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, tenantName string) (*Stream, error)
+func (m *Manager) RenderAssistant(ctx context.Context, in RenderInput) (*Stream, error)
 ```
 
-RenderAssistant 返回会话的历史快照流（含终态块与元信息）。
+RenderAssistant 返回会话的历史快照流（含终态块与元信息）。按 in 的页窗口以用户提问轮次为 单位分页回放；PageSize \<= 0 时回放全部历史。会话事实由视图层在鉴权与归属校验后传入。
 
 <a name="Manager.ReopenInteraction"></a>
-### func \(\*Manager\) [ReopenInteraction](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L858>)
+### func \(\*Manager\) [ReopenInteraction](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L1097>)
 
 ```go
 func (m *Manager) ReopenInteraction(ctx context.Context, in ReopenInteractionInput) error
@@ -816,7 +438,7 @@ func (m *Manager) ReopenInteraction(ctx context.Context, in ReopenInteractionInp
 ReopenInteraction 回退到一条已作答 / 已决策的交互（审批或问卷）：删除该交互锚点之后的全部消息与 更晚交互，把该交互重置为待处理，并以挂起时的图现场重建挂起现场，使会话重新落「等待审批 / 等待 作答」——用户可重新选择，而无需重跑整轮回答。会话运行中（有在途回合）时由调用方守卫拒绝；目标 交互仍待处理时幂等。
 
 <a name="Manager.Shutdown"></a>
-### func \(\*Manager\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L224>)
+### func \(\*Manager\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L250>)
 
 ```go
 func (m *Manager) Shutdown(ctx context.Context)
@@ -825,7 +447,7 @@ func (m *Manager) Shutdown(ctx context.Context)
 Shutdown 停止全部会话循环并释放管理器。
 
 <a name="Manager.State"></a>
-### func \(\*Manager\) [State](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L169>)
+### func \(\*Manager\) [State](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L192>)
 
 ```go
 func (m *Manager) State(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, tenantName string) (State, error)
@@ -834,7 +456,7 @@ func (m *Manager) State(ctx context.Context, sessionID uint, userUnionID seriali
 State 返回会话推导出的生命周期状态。
 
 <a name="Manager.StopSession"></a>
-### func \(\*Manager\) [StopSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L403>)
+### func \(\*Manager\) [StopSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/manager.go#L451>)
 
 ```go
 func (m *Manager) StopSession(ctx context.Context, sessionID uint) error
@@ -842,151 +464,20 @@ func (m *Manager) StopSession(ctx context.Context, sessionID uint) error
 
 StopSession 停止并遗忘会话的循环。它会在删除会话记录 之前被调用。
 
-<a name="MessageCitationsPayload"></a>
-## type [MessageCitationsPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L128-L131>)
+<a name="RenderInput"></a>
+## type [RenderInput](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L148-L156>)
 
-MessageCitationsPayload 是检索引用就绪事件的载荷。
-
-```go
-type MessageCitationsPayload struct {
-    // Citations 检索引用列表。
-    Citations []retrieval.RetrievalResult `json:"citations"`
-}
-```
-
-<a name="MessageCompressPayload"></a>
-## type [MessageCompressPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L134-L137>)
-
-MessageCompressPayload 是上下文压缩状态事件的载荷。
+RenderInput 描述一次历史回放的页窗口：以用户提问轮次为单位分页，使长会话首屏不必全量重建， 同时保证一轮问答的思考 / 工具调用 / 审批 / 问卷 / 正文不被拆分。分页参数与统一列表搜索基座 一致（page / pageSize），由视图层从 views.Pagination 装配。
 
 ```go
-type MessageCompressPayload struct {
-    // Compress 压缩展示态。
-    Compress CompressState `json:"compress"`
-}
-```
-
-<a name="MessagePersistedPayload"></a>
-## type [MessagePersistedPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L84-L87>)
-
-MessagePersistedPayload 是助手消息落库事件的载荷。
-
-```go
-type MessagePersistedPayload struct {
-    // MessageID 已落库的助手消息主键。
-    MessageID uint `json:"messageID"`
-}
-```
-
-<a name="MessageSnapshot"></a>
-## type [MessageSnapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream_blocks.go#L150-L184>)
-
-MessageSnapshot 是历史快照中的一条消息：字段与现有会话消息出参一致，并附带终态块与元信息。
-
-```go
-type MessageSnapshot struct {
-    // ID 消息主键。
-    ID  uint `json:"id"`
-    // Role 消息角色（user / assistant / system）。
-    Role string `json:"role"`
-    // Content 消息正文：仅作纯文本兜底与复制 / 提问导航用。
-    Content string `json:"content"`
-    // CreatedAt 创建时间（RFC3339）。
-    CreatedAt string `json:"createdAt"`
-    // PromptTokens 助手消息的提示 token 累计；用户消息为 0。
-    PromptTokens int `json:"promptTokens"`
-    // CompletionTokens 助手消息的补全 token 累计；用户消息为 0。
-    CompletionTokens int `json:"completionTokens"`
-    // TotalTokens 助手消息的合计 token；用户消息为 0。
-    TotalTokens int `json:"totalTokens"`
-    // ElapsedMs 助手消息的总耗时（毫秒）；用户消息为 0。
-    ElapsedMs int64 `json:"elapsedMs"`
-    // Phase 助手消息所属回合的终态阶段（done/failed/cancelled/suspended/none）；用户 / 系统消息
-    // 与不承载阶段的块组为 none。取值来自枚举类 agentRunPhase。
-    Phase models.AgentRunPhase `json:"phase"`
-    // UserMessageIndex 用户消息在会话内的序号（从 1 起），供回退 / 分支定位。
-    UserMessageIndex int `json:"userMessageIndex,omitempty"`
-    // SkillID 本条用户消息所在轮次选用的技能 ID，0 表示未选技能；仅用户消息有值。
-    SkillID uint `json:"skillID,omitempty"`
-    // SkillName 本条用户消息所在轮次选用的技能名称快照，空表示未选技能；仅用户消息有值。
-    SkillName string `json:"skillName,omitempty"`
-    // Citations 检索引用。
-    Citations []retrieval.RetrievalResult `json:"citations,omitempty"`
-    // Compress 该消息锚定的历史压缩记录。
-    Compress *CompressState `json:"compress,omitempty"`
-    // Blocks 该助手消息的有序内容块（按 Seq 升序）；用户消息缺省。
-    Blocks []Block `json:"blocks,omitempty"`
-    // PendingCalls 该助手消息仍待用户输入的挂起调用清单。
-    PendingCalls []PendingCallSnapshot `json:"pendingCalls,omitempty"`
-}
-```
-
-<a name="MessageStartedPayload"></a>
-## type [MessageStartedPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L76-L81>)
-
-MessageStartedPayload 是助手消息开始事件的载荷。
-
-```go
-type MessageStartedPayload struct {
-    // Role 消息角色，当前固定为 assistant。
-    Role string `json:"role"`
-    // MessageID 助手消息 ID；尚未落库时缺省。
-    MessageID uint `json:"messageID,omitempty"`
-}
-```
-
-<a name="NextStepsBlockPayload"></a>
-## type [NextStepsBlockPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream_blocks.go#L106-L109>)
-
-NextStepsBlockPayload 是回答末尾的推荐下一步。
-
-```go
-type NextStepsBlockPayload struct {
-    // Steps 推荐项，顺序即推荐程度（首条最推荐）。
-    Steps []contract.NextStep `json:"steps"`
-}
-```
-
-<a name="PendingCallSnapshot"></a>
-## type [PendingCallSnapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream_blocks.go#L143-L147>)
-
-PendingCallSnapshot 是历史快照中的一条挂起调用：在 PendingCall 基础上补充锚点消息 ID。
-
-```go
-type PendingCallSnapshot struct {
-    contract.PendingCall
-    // MessageID 该挂起所锚定的助手消息 ID。
-    MessageID uint `json:"messageID,omitempty"`
-}
-```
-
-<a name="QuestionnaireBlockPayload"></a>
-## type [QuestionnaireBlockPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream_blocks.go#L94-L103>)
-
-QuestionnaireBlockPayload 是一轮 ask\_user 问卷：题目、作答与是否仍待回答。
-
-```go
-type QuestionnaireBlockPayload struct {
-    // Questions 本轮题目。
-    Questions []contract.QuestionnaireQuestion `json:"questions"`
-    // Answers 本轮用户作答；未作答或取消时缺省。
-    Answers []contract.QuestionnaireAnswer `json:"answers,omitempty"`
-    // Awaiting 本轮是否仍待用户作答。
-    Awaiting bool `json:"awaiting"`
-    // InterruptIDs 本轮 ask_user 调用的根中断 ID，供「重新回答」回退定位。
-    InterruptIDs []string `json:"interruptIDs,omitempty"`
-}
-```
-
-<a name="ReasoningBlockPayload"></a>
-## type [ReasoningBlockPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream_blocks.go#L22-L25>)
-
-ReasoningBlockPayload 是一段连续思考文本。
-
-```go
-type ReasoningBlockPayload struct {
-    // Text 思考文本；实时流中由 block.delta 追加，收敛事件携带终态全文。
-    Text string `json:"text"`
+type RenderInput struct {
+    // Session 是已通过视图层鉴权与会话归属校验的会话事实（租户 + 属主已确认）：渲染直接以它
+    // 作为隔离维度，不再重复解析 SessionID / UserUnionID / TenantName，也不再重复查会话。
+    Session *modelsai.AgentSession
+    // Page 页码（从 1 起，1 表示最近一页，页码越大越早）；越界时收敛到最后一页。
+    Page int
+    // PageSize 每页提问轮数；<=0 表示全量（仅内部与测试使用）。
+    PageSize int
 }
 ```
 
@@ -1010,22 +501,8 @@ type ReopenInteractionInput struct {
 }
 ```
 
-<a name="ResumeBeginPayload"></a>
-## type [ResumeBeginPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L28-L33>)
-
-ResumeBeginPayload 是断线续播开始事件的载荷。
-
-```go
-type ResumeBeginPayload struct {
-    // RunID 正在续播的运行 ID。
-    RunID string `json:"runID"`
-    // FromSeq 客户端最后看到的游标，服务端重放其后的缓冲事件。
-    FromSeq int `json:"fromSeq"`
-}
-```
-
 <a name="ResumeInfo"></a>
-## type [ResumeInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L162-L169>)
+## type [ResumeInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L175-L182>)
 
 ResumeInfo 描述一次 /events 续播的判定结果。
 
@@ -1040,53 +517,8 @@ type ResumeInfo struct {
 }
 ```
 
-<a name="ResumeResetPayload"></a>
-## type [ResumeResetPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L36-L39>)
-
-ResumeResetPayload 是续播游标失效事件的载荷。
-
-```go
-type ResumeResetPayload struct {
-    // Reason 失效原因（gap 表示游标已超出缓冲区，expired 表示运行已结束）。
-    Reason string `json:"reason"`
-}
-```
-
-<a name="SnapshotBeginPayload"></a>
-## type [SnapshotBeginPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L13-L16>)
-
-SnapshotBeginPayload 是历史快照开始事件的载荷。
-
-```go
-type SnapshotBeginPayload struct {
-    // Mode 快照模式；当前固定为 history。
-    Mode string `json:"mode"`
-}
-```
-
-<a name="SnapshotEndPayload"></a>
-## type [SnapshotEndPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L25>)
-
-SnapshotEndPayload 是历史快照结束事件的载荷（无字段）。
-
-```go
-type SnapshotEndPayload struct{}
-```
-
-<a name="SnapshotMessagePayload"></a>
-## type [SnapshotMessagePayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L19-L22>)
-
-SnapshotMessagePayload 是历史快照中一条消息事件的载荷。
-
-```go
-type SnapshotMessagePayload struct {
-    // Message 消息终态：含内容块、引用、压缩与挂起调用。
-    Message MessageSnapshot `json:"message"`
-}
-```
-
 <a name="State"></a>
-## type [State](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L172-L194>)
+## type [State](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L185-L207>)
 
 State 是会话对外可见的生命周期快照。
 
@@ -1117,7 +549,7 @@ type State struct {
 ```
 
 <a name="Stream"></a>
-## type [Stream](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L147-L159>)
+## type [Stream](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L160-L172>)
 
 Stream 是一次轮次的输出视图：已缓冲的条目加上实时通道。Close 只解除 订阅，不会停止该轮次。
 
@@ -1127,9 +559,9 @@ type Stream struct {
     SessionID uint
     // Replay 是已缓冲的条目；对 Chat/Action 是整个轮次缓冲区，对 RenderAssistant 是
     // 持久历史加上当前轮次快照。
-    Replay []*Event
+    Replay []*contract.Event
     // Events 接收快照之后写入的条目。
-    Events <-chan *Event
+    Events <-chan *contract.Event
     // Close 解除订阅。
     Close func()
     // Resume 仅在 Events 返回时非 nil：描述本次断线续播的起点或失效原因。
@@ -1173,194 +605,16 @@ type StreamResult[M adk.MessageType] struct {
 }
 ```
 
-<a name="ToolCallRecord"></a>
-## type [ToolCallRecord](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream_blocks.go#L34-L55>)
-
-ToolCallRecord 是一条工具调用从发起到结果的完整事实。
-
-```go
-type ToolCallRecord struct {
-    // CallID 本次调用的唯一标识（与模型 tool call id 一致）。
-    CallID string `json:"callID"`
-    // ToolName 工具名。
-    ToolName string `json:"toolName"`
-    // Arguments 模型给出的调用入参（原始 JSON 文本）。
-    Arguments string `json:"arguments"`
-    // AuditLevel 本条调用的审核重要级。
-    AuditLevel contract.AuditLevel `json:"auditLevel"`
-    // ExecOwner 执行归属：client 由前端执行，backend 由后端执行。
-    ExecOwner contract.ToolExecOwner `json:"execOwner"`
-    // Round 该次调用所属的工具轮次（从 1 起）；同一轮并发调用在前端聚为一组。
-    Round int `json:"round,omitempty"`
-    // Status 调用状态（start / done / failed）。
-    Status ToolCallStatus `json:"status"`
-    // ElapsedMs 调用耗时（毫秒，仅 done / failed 有值）。
-    ElapsedMs int64 `json:"elapsedMs"`
-    // Error 调用失败信息（仅 failed 有值）。
-    Error string `json:"error,omitempty"`
-    // Result 调用结果文本（仅 done 有值）。
-    Result string `json:"result,omitempty"`
-}
-```
-
-<a name="ToolCallStatus"></a>
-## type [ToolCallStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/event.go#L99>)
-
-ToolCallStatus 是工具调用的生命周期状态。
-
-```go
-type ToolCallStatus string
-```
-
-<a name="ToolCallStatusStart"></a>工具调用状态常量。
-
-```go
-const (
-    // ToolCallStatusStart 调用已发起、结果尚未返回。
-    ToolCallStatusStart ToolCallStatus = "start"
-    // ToolCallStatusDone 调用成功完成。
-    ToolCallStatusDone ToolCallStatus = "done"
-    // ToolCallStatusFailed 调用失败。
-    ToolCallStatusFailed ToolCallStatus = "failed"
-)
-```
-
-<a name="ToolCallUpdatedPayload"></a>
-## type [ToolCallUpdatedPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L120-L125>)
-
-ToolCallUpdatedPayload 是单条工具调用状态变化事件的载荷。
-
-```go
-type ToolCallUpdatedPayload struct {
-    // BlockSeq 该调用所属 tool_calls 块的序号。
-    BlockSeq int `json:"blockSeq"`
-    // Call 更新后的调用记录。
-    Call ToolCallRecord `json:"call"`
-}
-```
-
-<a name="ToolCallsBlockPayload"></a>
-## type [ToolCallsBlockPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream_blocks.go#L58-L61>)
-
-ToolCallsBlockPayload 是同一轮发起的工具调用组。
-
-```go
-type ToolCallsBlockPayload struct {
-    // Calls 本轮调用记录；创建时仅首条，其后由 tool.call.updated 按 CallID 增量更新。
-    Calls []ToolCallRecord `json:"calls"`
-}
-```
-
 <a name="TurnAction"></a>
-## type [TurnAction](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L234-L239>)
+## type [TurnAction](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/types.go#L247-L252>)
 
 TurnAction 是审批 / 问卷操作请求经映射后的 gob 安全形式。
 
 ```go
 type TurnAction struct {
-    // Kind 是操作名（approval.decide / questionnaire.submit）。
-    Kind string
+    // Kind 是操作名，取值来自枚举类 agentAction。
+    Kind models.AgentAction
     // Targets 把根中断 ID 映射到交给工具的恢复数据。
     Targets map[string]contract.ToolResumeResult
-}
-```
-
-<a name="TurnCompletedPayload"></a>
-## type [TurnCompletedPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L156-L163>)
-
-TurnCompletedPayload 是回合终态事件的载荷。
-
-```go
-type TurnCompletedPayload struct {
-    // Phase 回合终态阶段（done / failed / cancelled）。
-    Phase models.AgentRunPhase `json:"phase"`
-    // MessageID 落库后的助手消息 ID。
-    MessageID uint `json:"messageID,omitempty"`
-    // Usage 本轮用量合计。
-    Usage *Usage `json:"usage,omitempty"`
-}
-```
-
-<a name="TurnErrorPayload"></a>
-## type [TurnErrorPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L166-L171>)
-
-TurnErrorPayload 是请求或生成失败事件的载荷。
-
-```go
-type TurnErrorPayload struct {
-    // Message 本地化错误文案。
-    Message string `json:"message"`
-    // Code 可选错误码，供前端区分错误类型。
-    Code string `json:"code,omitempty"`
-}
-```
-
-<a name="TurnPreemptedPayload"></a>
-## type [TurnPreemptedPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L70-L73>)
-
-TurnPreemptedPayload 是回合被抢占事件的载荷。
-
-```go
-type TurnPreemptedPayload struct {
-    // ByRunID 抢占该回合的新运行 ID。
-    ByRunID string `json:"byRunID"`
-}
-```
-
-<a name="TurnStartedPayload"></a>
-## type [TurnStartedPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L58-L67>)
-
-TurnStartedPayload 是回合开始事件的载荷。
-
-```go
-type TurnStartedPayload struct {
-    // RunID 本次运行 ID。
-    RunID string `json:"runID"`
-    // Resumed 是否为审批 / 问卷提交后的续跑；续跑不新建助手气泡。
-    Resumed bool `json:"resumed"`
-    // AssistantMessageID 续跑或已完成回合的助手消息 ID。
-    AssistantMessageID uint `json:"assistantMessageID,omitempty"`
-    // UserMessage 新提问的用户消息事实；续跑时缺省。
-    UserMessage *UserMessageSnapshot `json:"userMessage,omitempty"`
-}
-```
-
-<a name="Usage"></a>
-## type [Usage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream_blocks.go#L112-L121>)
-
-Usage 是一轮助手消息的用量合计。
-
-```go
-type Usage struct {
-    // PromptTokens 提示 token 累计。
-    PromptTokens int `json:"promptTokens"`
-    // CompletionTokens 补全 token 累计。
-    CompletionTokens int `json:"completionTokens"`
-    // TotalTokens 合计 token。
-    TotalTokens int `json:"totalTokens"`
-    // ElapsedMs 本轮总耗时（毫秒）。
-    ElapsedMs int64 `json:"elapsedMs"`
-}
-```
-
-<a name="UserMessageSnapshot"></a>
-## type [UserMessageSnapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/turns/stream.go#L42-L55>)
-
-UserMessageSnapshot 是一次新提问的用户消息事实，前端据此替换本地回显。
-
-```go
-type UserMessageSnapshot struct {
-    // MessageID 用户消息主键。
-    MessageID uint `json:"messageID"`
-    // Content 提问正文。
-    Content string `json:"content"`
-    // CreatedAt 创建时间（RFC3339）。
-    CreatedAt string `json:"createdAt"`
-    // UserIndex 该提问在会话内的序号（从 1 起）。
-    UserIndex int `json:"userIndex"`
-    // SkillID 本轮选用的技能 ID，0 表示未选技能。
-    SkillID uint `json:"skillID,omitempty"`
-    // SkillName 本轮选用的技能名称快照，空表示未选技能。
-    SkillName string `json:"skillName,omitempty"`
 }
 ```

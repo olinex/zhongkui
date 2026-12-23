@@ -91,6 +91,7 @@ func insertApiMetaHeadAt(db *database.DB, id serializer.HexUUID, tenant, method,
 	row := &api.HttpApiMetaHead{
 		Batch:       1,
 		Tenant:      tenant,
+		Protocol:    models.ProtocolHTTP1,
 		ID:          id,
 		Method:      models.HTTPMethod(method),
 		Api:         apiPath,
@@ -545,7 +546,7 @@ func TestApiMetaListProtocolFilter(t *testing.T) {
 			So(total, ShouldEqual, 1)
 			So(items, ShouldHaveLength, 1)
 			So(items[0]["id"], ShouldEqual, h2ID.String())
-			So(items[0]["protocol"], ShouldEqual, models.ProtocolHTTP2)
+			So(items[0]["protocol"], ShouldEqual, string(models.ProtocolHTTP2))
 			So(items[0]["hits"], ShouldEqual, float64(7))
 		})
 

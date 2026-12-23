@@ -82,7 +82,13 @@ func newGenModelInput[M adk.MessageType](rt *Executor) adk.TypedGenModelInput[M]
 		if rc.Memories == nil {
 			rc.Memories = rt.RecallMemories(ctx, rc.Request)
 		}
-		return buildModelInput(ctx, rt.Params(), rc)
+		// 技能正文在送入模型前按双阈值收敛：超限截断并告警，避免单轮技能挤占历史预算。
+		rc.Request.SkillContent = rt.truncateSkillContent(ctx, rc.Request.SkillContent)
+		messages, err := buildModelInput(ctx, rt.Params(), rc)
+		if err != nil {
+			return nil, err
+		}
+		return messages, nil
 	}
 }
 

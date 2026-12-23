@@ -5,6 +5,7 @@ import (
 	aimodel "zhongkuisec.com/zhongkui/internal/models/ai"
 	apimodel "zhongkuisec.com/zhongkui/internal/models/api"
 	coremodel "zhongkuisec.com/zhongkui/internal/models/core"
+	metricsmodel "zhongkuisec.com/zhongkui/internal/models/metrics"
 	netmodel "zhongkuisec.com/zhongkui/internal/models/network"
 	tagmodel "zhongkuisec.com/zhongkui/internal/models/tag"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
@@ -48,6 +49,7 @@ func CoreModels() []any {
 		&coremodel.NotificationGroupTarget{},
 		&coremodel.NotificationRecord{},
 		&coremodel.NotificationTemplate{},
+		&coremodel.ConfigChangeEvent{},
 		&coremodel.IdentificationFeedback{},
 		&coremodel.IdentificationMetricRollup{},
 		&tagmodel.TagEventRule{},
@@ -63,6 +65,7 @@ func CoreModels() []any {
 		&aimodel.AgentParam{},
 		&aimodel.McpServer{},
 		&aimodel.LlmTool{},
+		&aimodel.LlmToolTenantBlacklist{},
 		&aimodel.KnowledgeDocument{},
 		&aimodel.KnowledgeChunk{},
 		&aimodel.AgentSession{},
@@ -89,11 +92,13 @@ func CoreModels() []any {
 func RawModels() []any {
 	return append(netmodel.PacketModelPrototypes(),
 		&netmodel.HttpTransport{},
+		&netmodel.Http2Transport{},
 		&netmodel.NetworkStack{},
 		&apimodel.HttpApiMeta{},
 		&apimodel.HttpApiNode{},
 		&tagmodel.TagSumming{},
 		&tagmodel.DimensionSumming{},
+		&metricsmodel.MetricPoint{},
 	)
 }
 

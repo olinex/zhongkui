@@ -4,13 +4,23 @@
 
 ## Index
 
+- [Constants](<#constants>)
 - [func IndexText\(text string\) string](<#IndexText>)
-- [func QueryText\(text string\) \(string, bool\)](<#QueryText>)
 - [func Tokenize\(text string\) \[\]string](<#Tokenize>)
+- [type Query](<#Query>)
+  - [func BuildQuery\(text string, window int\) \(Query, bool\)](<#BuildQuery>)
 
+
+## Constants
+
+<a name="DefaultQueryWindow"></a>DefaultQueryWindow 是严格层窗口的默认二元组数：窗口内允许漏一个二元组，即「4 个里中 3 个」 视为该窗口匹配，用于在表达「命中得够紧致」时不因为边界差一个字就整体判负。
+
+```go
+const DefaultQueryWindow = 4
+```
 
 <a name="IndexText"></a>
-## func [IndexText](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/textsearch/textsearch.go#L129>)
+## func [IndexText](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/textsearch/textsearch.go#L169>)
 
 ```go
 func IndexText(text string) string
@@ -18,20 +28,40 @@ func IndexText(text string) string
 
 IndexText 返回写入 tsvector 列的词元文本：词元以单空格连接，供 to\_tsvector\('simple', ?\) 使用。空文本或纯标点文本返回空串。
 
-<a name="QueryText"></a>
-## func [QueryText](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/textsearch/textsearch.go#L137>)
-
-```go
-func QueryText(text string) (string, bool)
-```
-
-QueryText 返回 to\_tsquery\('simple', ?\) 使用的查询串：拉丁词元之间以 AND 连接（保持多词 同时出现的语义）；CJK 相邻二元组按奇偶下标交叉分成两组，组内 OR、组间 AND，要求至少命中 两个 bigram（见 cjkGroups）；两类之间以 AND 连接。词元去重后按出现顺序截断到上限；没有 任何词元时返回空串与 false，调用方应跳过关键词检索（to\_tsquery 不接受空串）。
-
 <a name="Tokenize"></a>
-## func [Tokenize](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/textsearch/textsearch.go#L34>)
+## func [Tokenize](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/textsearch/textsearch.go#L51>)
 
 ```go
 func Tokenize(text string) []string
 ```
 
 Tokenize 把文本切成确定性的检索词元：先做归一化与繁简折叠，再把拉丁字母与数字的连续 片段小写化为一个词元（超长时按上限截断、命中停用词时丢弃），CJK 字符按相邻二元组 （bigram）切分（单个 CJK 字符保留自身），其余字符作为边界丢弃。
+
+<a name="Query"></a>
+## type [Query](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/textsearch/textsearch.go#L175-L180>)
+
+Query 是一次关键词检索的双层查询串：两层都由同一份词元与同一套段边界构造，区别只在容错度。 调用方用 Relaxed 过滤、用 Strict 加权排序，把「召回」与「精度」分开表达。
+
+```go
+type Query struct {
+    // Relaxed 宽松层：段内二元组全部 OR（短专名少命中一个字也能召回）、段间 AND、拉丁词元 AND
+    Relaxed string
+    // Strict 严格层：CJK 段按窗口切分，窗口内允许漏一个二元组、窗口间 AND；拉丁段与宽松层一致
+    Strict string
+}
+```
+
+<a name="BuildQuery"></a>
+### func [BuildQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/textsearch/textsearch.go#L195>)
+
+```go
+func BuildQuery(text string, window int) (Query, bool)
+```
+
+BuildQuery 把查询文本构造成双层 to\_tsquery\('simple', ?\) 查询串：
+
+- 先按词元化口径分段（标点与中英交界即段边界），段内去停用词并去重，跨段按出现顺序去重 并截断到词元上限；
+- 宽松层把全部 CJK 二元组并成一个 OR 池、拉丁词元（标识符）仍按 AND 约束：CJK 侧只要命中 池中任一二元组就进入候选——这解决「3 字查询要求两个二元组同时命中、正文换个词边界就整段 漏召回」的问题，也避免疑问尾段（如「会怎样」）把整条查询判死；拉丁串是强标识符，仍要求 全部命中；
+- 严格层按段分别构造：CJK 段按 window 个二元组切窗（相邻窗口重叠一个词元），每个窗口生成 「漏一个」的全部组合（如 4 个词元生成 4 个三词元 AND 组），窗口与段之间 AND。它表达的是 「紧致命中」，用于排序加权，而不是过滤。
+
+window 小于 2 时取 DefaultQueryWindow。没有任何词元时返回零值与 false，调用方应跳过关键词 检索（to\_tsquery 不接受空串）。

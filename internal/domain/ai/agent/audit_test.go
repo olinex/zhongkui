@@ -33,7 +33,7 @@ func TestAuditEvaluateAlignsLevelsAndApproval(t *testing.T) {
 		{ID: "c4", Name: "datetime_calc", Args: "{}"},
 	}
 
-	decisions := middleware.evaluate(context.Background(), models.SlotStandard, models.ReviewValveAuto, calls, 2)
+	decisions := middleware.evaluate(context.Background(), models.ReviewValveAuto, calls, 2)
 	if len(decisions) != 4 {
 		t.Fatalf("decisions len = %d, want 4", len(decisions))
 	}
@@ -69,7 +69,7 @@ func TestAuditEvaluateBackendMustRequiresApproval(t *testing.T) {
 		Params: testParams(nil),
 	})
 	middleware := &auditMiddleware[*schema.Message]{evaluator: evaluator}
-	decisions := middleware.evaluate(context.Background(), models.SlotStandard, models.ReviewValveNone,
+	decisions := middleware.evaluate(context.Background(), models.ReviewValveNone,
 		[]messaging.ToolCall{{ID: "c1", Name: "add", Args: "{}"}}, 1)
 	if decisions[0].AuditLevel != contract.AuditLevelMust || !decisions[0].ApprovalRequired {
 		t.Fatalf("backend must decision = %+v", decisions[0])
@@ -88,7 +88,7 @@ func TestAuditEvaluateFallsBackToMust(t *testing.T) {
 		Params: testParams(nil),
 	})
 	middleware := &auditMiddleware[*schema.Message]{evaluator: evaluator}
-	decisions := middleware.evaluate(context.Background(), models.SlotStandard, models.ReviewValveEach,
+	decisions := middleware.evaluate(context.Background(), models.ReviewValveEach,
 		[]messaging.ToolCall{{ID: "c1", Name: "add", Args: "{}"}}, 1)
 	if decisions[0].AuditLevel != contract.AuditLevelMust || !decisions[0].ApprovalRequired {
 		t.Fatalf("fallback decision = %+v, want must / approval", decisions[0])
@@ -108,7 +108,7 @@ func TestAuditEvaluateAutomationClearsApproval(t *testing.T) {
 	})
 	middleware := &auditMiddleware[*schema.Message]{evaluator: evaluator}
 	ctx := WithAutomation(context.Background(), &Automation{})
-	decisions := middleware.evaluate(ctx, models.SlotStandard, models.ReviewValveEach, []messaging.ToolCall{
+	decisions := middleware.evaluate(ctx, models.ReviewValveEach, []messaging.ToolCall{
 		{ID: "c1", Name: "add", Args: "{}"},
 		{ID: "c2", Name: contract.ApiInvokeToolName, Args: "{}"},
 	}, 1)

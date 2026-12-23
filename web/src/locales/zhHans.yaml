@@ -601,6 +601,7 @@ model:
       agent: Agent 行为
       retrieval: 检索
       session: 会话上下文
+      context: 上下文预算
       chunking: 分块
       eval: 质量评估
       sanitize: 数据清洗
@@ -630,6 +631,7 @@ model:
       mcpServerName: 所属服务器
       remoteName: 远端工具名
       enabled: 启用
+      blacklistedTenants: 租户黑名单
       description: 描述
       createdAt: 创建时间
       createdAtTime: 创建时间
@@ -1789,6 +1791,7 @@ action:
   save: 保存
   test: 连通性测试
   sync: 同步工具
+  blacklist: 租户黑名单
 guide:
   title: 第三方数据查询
   subtitle: 当前租户已注册的第三方数据源及其可运行查询样例
@@ -2065,7 +2068,14 @@ page:
     hintNoSession: 暂无会话，点击右上角「新建会话」开始对话
     hintFirstQuery: 输入首个问题即可开始对话，会话主题将由系统自动生成
     questionRail: 提问导航
+    loadEarlier: 加载更早提问
     confirmDeleteSession: 确定删除该会话及其全部消息吗？
+    confirmDeleteSessions: "确定删除选中的 {count} 个会话及其全部消息吗？"
+    selectSessions: 选择会话
+    exitSelection: 退出选择
+    deleteSelectedSessions: "删除所选（{count}）"
+    sessionQuota: "会话 {used} / {limit}"
+    sessionQuotaUsed: "会话 {used}"
     slotHint: 新建会话时该档位会成为会话缺省档位
     disabled: AI 能力未启用
     stageFailed: 阶段失败
@@ -2075,10 +2085,13 @@ page:
     compactWarnings: 提取警告
     contextUsage: "{percent}%"
     contextUsageTitle: "上下文占用 {used} / {limit} Tokens"
+    contextUsageTitleEstimated: "上下文占用 {used} / {limit} Tokens（估算值）"
     compressToHere: 压缩到此
     compressStart: 正在压缩上下文…
     compressDone: "压缩前 {before} · 已折叠 {count} 条"
     compressCompare: "压缩前 {before} → 压缩后 {after}（占用 {percent}%）"
+    compressMeasured: "首个实测 {actual} · 估算偏差 {deviation}"
+    compressMeasuredHint: 压缩后首次生成的真实输入 token（含本轮提问与系统提示），与压缩完成时的估算值对比
     compressTokensUnknown: 未知
     compressSucceeded: 上下文压缩完成
     compressFailed: 上下文压缩失败
@@ -2150,6 +2163,8 @@ page:
     nextStepsRecommended: 推荐
     nextStepsFill: 填入输入框
     nextStepsDraftNotEmpty: 输入框已有内容，清空后才能直接发送
+    block:
+      unsupported: "暂不支持的内容块（{kind}）"
   aiKnowledge:
     dryRun: 检索试运行
     query: 查询问题
@@ -2315,6 +2330,7 @@ page:
       agent: 系统提示词、消息分节标题与检索片段截断
       retrieval: 混合检索的召回条数、融合权重与 LLM 重排
       session: 注入模型的会话历史条数与字节上限
+      context: 上下文窗口的预算占比与输出 / 工具结果预留
       chunking: Markdown 结构感知的切片粒度与重叠
       eval: RAG 评估各阶段的判定提示词与参数
       sanitize: 业务数据注入模型前的条目数与字节限界
@@ -2329,6 +2345,8 @@ page:
   llmToolAdmin:
     scopeHint: 工具注册表为全局配置，不随租户隔离；内置来源工具由系统维护、不可删除
     builtinReadonly: 内置来源工具由系统维护，不可删除
+    blacklistTitle: 租户黑名单
+    blacklistHint: 设置「{tool}」的租户黑名单：被拉黑的租户看不到也无法调用该工具，清空表示取消全部限制
   feedbackLoop:
     summary:
       scopeHint: L1 基础指标按所选时间范围聚合；L2 / L3 取后端最新聚合窗口，不随时间范围变化

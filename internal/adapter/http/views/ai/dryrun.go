@@ -5,6 +5,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
 	// 第三方
 	"github.com/cloudwego/eino/components/retriever"
+	"github.com/creasty/defaults"
 	"github.com/gin-gonic/gin"
 
 	// 项目内部
@@ -25,8 +26,9 @@ type DryRunIn struct {
 	TopK int `json:"topK"`
 	// Candidates 融合后送入重排的候选条数，0 表示沿用默认
 	Candidates int `json:"candidates"`
-	// Fusion 融合策略（rrf/weighted），空表示沿用默认
-	Fusion string `json:"fusion"`
+	// Fusion 融合策略（retrieval.FusionRRF / FusionWeighted）：缺省取出厂默认 rrf，由 defaults 填充；
+	// 取值来自枚举类 fusionStrategy，与参数 retrieval.fusion 同一取值空间，非法值在绑定阶段即被拒绝
+	Fusion retrieval.FusionStrategy `json:"fusion" default:"rrf" binding:"enum=fusionStrategy"`
 	// Weights weighted 融合权重，全零表示沿用默认
 	Weights RetrievalWeightsIn `json:"weights"`
 }
@@ -97,6 +99,10 @@ func RetrievalDryRunStream(c *gin.Context, deps views.Deps) {
 		return
 	}
 	var in DryRunIn
+	if err := defaults.Set(&in); err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
@@ -111,9 +117,7 @@ func RetrievalDryRunStream(c *gin.Context, deps views.Deps) {
 	if in.Candidates > 0 {
 		opts = append(opts, knowledge.WithCandidates(in.Candidates))
 	}
-	if in.Fusion != "" {
-		opts = append(opts, knowledge.WithFusion(in.Fusion))
-	}
+	opts = append(opts, knowledge.WithFusion(in.Fusion))
 	if in.Weights.Vector != 0 || in.Weights.Keyword != 0 {
 		opts = append(opts, knowledge.WithWeights(retrieval.FusionWeights{Vector: in.Weights.Vector, Keyword: in.Weights.Keyword}))
 	}

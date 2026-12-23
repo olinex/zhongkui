@@ -22,7 +22,7 @@ func newSyncTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("gorm.Open(sqlite) error = %v", err)
 	}
-	if err := db.AutoMigrate(&aimodel.McpServer{}, &aimodel.LlmTool{}); err != nil {
+	if err := db.AutoMigrate(&aimodel.McpServer{}, &aimodel.LlmTool{}, &aimodel.LlmToolTenantBlacklist{}); err != nil {
 		t.Fatalf("AutoMigrate error = %v", err)
 	}
 	return db

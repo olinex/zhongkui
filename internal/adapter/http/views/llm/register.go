@@ -9,7 +9,8 @@
 //     默认值，并支持对 agent_params 表做覆盖写入与重置。
 //   - MCP 服务器注册表（mcp.*）：远程 MCP 端点的增删改查、连通性测试与工具清单同步；
 //     headers 明文提交、密文落库、密文回显。
-//   - 工具注册表（tool.*）：工具清单查询、批量启用/停用与批量删除（内置工具不可删除）。
+//   - 工具注册表（tool.*）：工具清单查询、批量启用/停用、批量删除（内置工具不可删除）与
+//     工具级租户黑名单设置（整体替换，空清单即清空）。
 //
 // 五组写路径在 DB 提交后统一执行 afterConfigWrite：经统一配置变更总线发布一次 AI 域变更
 // 信号，由总线先收敛本进程运行时（整体重建），再广播通知其它进程同样收敛。
@@ -265,6 +266,12 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 		// 批量删除工具元信息
 		views.RegisterApi(llmGroup, "/tool/delete", "批量删除工具 - 批内含内置工具则整批拒绝",
 			views.WithMethod(http.MethodPost, views.WithBodyInput[LlmToolBatchIn](), views.WithBodyOutput[views.BatchResultOut]()),
+		)
+		// 设置工具租户黑名单 - 以提交的租户名清单整体替换（空清单表示清空）
+		llmGroup.POST("/tool/:id/blacklist/set", views.Bind(deps, LlmToolBlacklistSet))
+		// 设置工具租户黑名单元信息
+		views.RegisterApi(llmGroup, "/tool/:id/blacklist/set", "设置工具租户黑名单 - 以提交的租户名清单整体替换（空清单表示清空）",
+			views.WithMethod(http.MethodPost, views.WithBodyInput[LlmToolBlacklistSetIn]()),
 		)
 	}
 }

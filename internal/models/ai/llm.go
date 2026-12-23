@@ -1,11 +1,13 @@
 // 本文件定义 LLM 模型注册表（LlmModel）、档位绑定（LlmBinding）、Agent 参数（AgentParam）、
-// MCP 服务器注册表（McpServer）与工具注册表（LlmTool）五个模型：模型端点由前端动态注册
-// （APIKey 以密文落库），档位绑定把 flash / standard / advanced / embedding 四个固定槽位
-// 指向注册表中的一条模型记录，参数表同时持有出厂值（default_value，由 migrate fixture 注入）
-// 与当前生效值（value），参数类值的唯一来源是数据库而非代码；MCP 服务器注册表登记远程 MCP
-// 端点（headers 以密文落库，首版仅支持 streamable_http / sse 两种远程传输），工具注册表登记
-// Agent 可调用的工具（内置工具由代码内注册表声明、MCP 工具由所属服务器同步而来），二者共同
-// 决定运行期可装配的工具集合。五者均为全局配置，不按租户隔离。
+// MCP 服务器注册表（McpServer）、工具注册表（LlmTool）与工具级租户黑名单
+// （LlmToolTenantBlacklist）六个模型：模型端点由前端动态注册（APIKey 以密文落库），档位绑定
+// 把 flash / standard / advanced / embedding 四个固定槽位指向注册表中的一条模型记录，参数表
+// 同时持有出厂值（default_value，由 migrate fixture 注入）与当前生效值（value），参数类值的
+// 唯一来源是数据库而非代码；MCP 服务器注册表登记远程 MCP 端点（headers 以密文落库，首版仅
+// 支持 streamable_http / sse 两种远程传输），工具注册表登记 Agent 可调用的工具（内置工具由
+// 代码内注册表声明、MCP 工具由所属服务器同步而来），二者共同决定运行期可装配的工具集合。
+// 前五者为全局配置、不按租户隔离；租户黑名单是叠加在全局工具行之上的拒绝层，以租户名引用
+// tenants(name)，按运行期租户在装配结果上过滤工具。
 //
 // 模型档位枚举（llmSlot）的类型 Slot、取值与取值序列 AllSlots 统一声明在 internal/models/enum.go，
 // 其类名与 search.toml 字段绑定的引用一致；LlmBinding.Slot 即以此为类型。包内文档注释见 document.go。
@@ -173,7 +175,8 @@ func (m *McpServer) HeadersData() []byte {
 // 描述文案来自 i18n（Description 行为空），其入参 schema 由代码内注册表声明；MCP 工具的
 // 入参 schema 实时取自所属服务器的 tools/list，Description 仅作列表展示缓存。一致性约束：
 // source='mcp' 当且仅当 McpServerID IS NOT NULL，由视图层与服务层校验；工具真正的入参
-// schema 不落库，运行时按来源实时获取。对应表为 llm_tools，属全局配置，不按租户隔离。
+// schema 不落库，运行时按来源实时获取。对应表为 llm_tools，属全局配置，不按租户隔离；
+// 租户粒度的可见性由 LlmToolTenantBlacklist 叠加表达，不复制工具行。
 type LlmTool struct {
 	gorm.Model // 内嵌 gorm.Model，包含 ID、CreatedAt、UpdatedAt、DeletedAt 字段
 
@@ -199,4 +202,22 @@ type LlmTool struct {
 // TableName 返回 LlmTool 对应的数据库表名。
 func (m *LlmTool) TableName() string {
 	return "llm_tools"
+}
+
+// LlmToolTenantBlacklist 表示一条工具级租户黑名单：被拉黑的租户不参与该工具的装配，
+// 既看不到工具 schema 也无法执行。工具与租户任一删除时关联行级联清理；关系为整体替换
+// 语义（无软删除），同一工具的同一租户至多一条（tool_id + tenant_name 组合唯一）。
+// 对应表为 llm_tool_tenant_blacklists。
+type LlmToolTenantBlacklist struct {
+	database.BaseModel // 内嵌基础模型，包含 ID、CreatedAt、UpdatedAt 字段（表无 deleted_at 列）
+
+	// ToolID 被限制的工具 ID（llm_tools.id），与 TenantName 组合唯一
+	ToolID uint `gorm:"type:INT;uniqueIndex:uq_llm_tool_tenant_blacklists_tool_tenant"`
+	// TenantName 被拉黑的租户名称（tenants.name），与 ToolID 组合唯一
+	TenantName string `gorm:"type:VARCHAR(32);uniqueIndex:uq_llm_tool_tenant_blacklists_tool_tenant;index:idx_llm_tool_tenant_blacklists_tenant_name"`
+}
+
+// TableName 返回 LlmToolTenantBlacklist 对应的数据库表名。
+func (m *LlmToolTenantBlacklist) TableName() string {
+	return "llm_tool_tenant_blacklists"
 }

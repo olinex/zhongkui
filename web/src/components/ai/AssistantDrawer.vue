@@ -65,6 +65,53 @@
           <div class="zk-hint">{{ $t("page.aiAssistant.hintNoSession") }}</div>
         </div>
         <div v-else class="zk-panel session-panel">
+          <!-- 会话工具条：左侧展示会话配额，右侧为批量选择入口；选择态下切换为全选 / 删除所选 / 退出选择 -->
+          <div class="zk-hairline-bottom d-flex align-center ga-2 px-3 py-2">
+            <div class="zk-hint flex-grow-1">{{ sessionQuotaText }}</div>
+            <v-btn
+              v-if="!selectionMode"
+              prepend-icon="mdi-checkbox-multiple-marked-outline"
+              size="small"
+              variant="text"
+              @click="enterSessionSelection"
+            >
+              {{ $t("page.aiAssistant.selectSessions") }}
+            </v-btn>
+            <div v-else class="d-flex align-center justify-end ga-1 flex-wrap">
+              <v-btn
+                size="small"
+                variant="text"
+                :disabled="allSessionsSelected"
+                @click="selectAllSessions"
+              >
+                {{ $t("action.selectAll") }}
+              </v-btn>
+              <v-btn
+                size="small"
+                variant="text"
+                :disabled="selectedSessionIDs.length === 0"
+                @click="unselectAllSessions"
+              >
+                {{ $t("action.clearSelection") }}
+              </v-btn>
+              <v-btn
+                color="error"
+                size="small"
+                variant="text"
+                :disabled="selectedSessionIDs.length === 0"
+                @click="openDeleteSelectedSessions"
+              >
+                {{
+                  $t("page.aiAssistant.deleteSelectedSessions", {
+                    count: selectedSessionIDs.length,
+                  })
+                }}
+              </v-btn>
+              <v-btn size="small" variant="text" @click="clearSessionSelection">
+                {{ $t("page.aiAssistant.exitSelection") }}
+              </v-btn>
+            </div>
+          </div>
           <div
             v-for="(s, idx) in sessions"
             :key="s.id"
@@ -73,8 +120,18 @@
               'zk-row-selected': activeSessionID === s.id,
               'zk-hairline-top': idx > 0,
             }"
-            @click="pickSession(s.id)"
+            @click="onSessionRowClick(s.id)"
           >
+            <!-- 选择态行首勾选框：勾选状态由 selectedSessionIDs 决定，点击与行点击同源切换 -->
+            <v-checkbox-btn
+              v-if="selectionMode"
+              :model-value="selectedSessionIDs.includes(s.id)"
+              color="primary"
+              density="compact"
+              hide-details
+              class="me-2"
+              @click.stop="toggleSessionSelection(s.id)"
+            />
             <div class="zk-chat-session-main">
               <div class="text-body-medium text-truncate">
                 {{ s.title }}
@@ -137,10 +194,22 @@
             </div>
           </div>
           <template v-else>
+            <!-- 更早的提问轮次按需加载：首屏只回放最近一页，点击后在顶部插入更早一页并保持滚动位置 -->
+            <div v-if="hasEarlier" class="d-flex justify-center mb-3">
+              <v-btn
+                size="small"
+                variant="text"
+                prepend-icon="mdi-history"
+                :loading="loadingEarlier"
+                @click="loadEarlier"
+              >
+                {{ $t("page.aiAssistant.loadEarlier") }}
+              </v-btn>
+            </div>
             <div
               v-for="m in messages"
               :key="m.key"
-              :ref="(el) => setTurnRef(m.key, el)"
+              :ref="(el) => registerTurnRef(m, el)"
               class="assistant-turn zk-chat-turn d-flex flex-column mb-4"
               :class="m.role === 'user' ? 'assistant-turn--user' : 'assistant-turn--assistant'"
             >
@@ -495,6 +564,24 @@
                         </div>
                       </div>
                     </div>
+                    <!-- 未知内容块：后端新增块类型而前端尚无渲染分支时显式降级提示（含原始块类型），
+                         避免静默丢弃内容；提示文案键由契约生成物给出 -->
+                    <div
+                      v-else-if="b.kind === 'unsupported'"
+                      :data-block-key="m.key + ':' + b.key"
+                      class="zk-panel--subtle pa-2 my-2"
+                    >
+                      <div class="d-flex align-center">
+                        <v-icon icon="mdi-puzzle-outline" size="small" color="warning" />
+                        <span class="zk-hint ms-2">
+                          {{
+                            $t(UNSUPPORTED_BLOCK_LABEL_KEY, {
+                              kind: b.unsupportedKind ?? "",
+                            })
+                          }}
+                        </span>
+                      </div>
+                    </div>
                   </template>
                 </div>
                 <!-- 无块回退：用户消息按纯文本展示；助手消息无块（尚未产出 / 全是空档）时以纯文本兜底 -->
@@ -658,6 +745,18 @@
                     class="zk-hint"
                   />
                 </div>
+                <!-- 完成后的估算偏差：压缩后首条真实测量与 tokensAfter 估算对比，分界或测量缺失时隐藏 -->
+                <v-tooltip
+                  v-if="compressMeasuredTextOf(m)"
+                  location="top"
+                  :text="$t('page.aiAssistant.compressMeasuredHint')"
+                >
+                  <template #activator="{ props: measuredProps }">
+                    <div v-bind="measuredProps" class="zk-hint mt-1">
+                      {{ compressMeasuredTextOf(m) }}
+                    </div>
+                  </template>
+                </v-tooltip>
                 <!-- 进行中：摘要增量实时累积，三行截断预览（不完整阶段不做完整收纳） -->
                 <div
                   v-if="m.compress.phase === 'running' && m.compress.draft"
@@ -900,16 +999,7 @@
             <!-- 上下文占用指示：紧邻审核阀门右侧的小环 + 百分比文字（文字置于环外，环得以保持小尺寸）；
                  完整「占用 / 容量」置于悬浮提示。达压缩阈值转警示色，容量未配置（≤0）时整块隐藏；
                  容量取自当前档位，切换档位由此重算、不发请求 -->
-            <v-tooltip
-              v-if="contextUsageVisible"
-              location="top"
-              :text="
-                $t('page.aiAssistant.contextUsageTitle', {
-                  used: formatTokenCount(contextUsedTokens),
-                  limit: formatTokenCount(contextLimitTokens),
-                })
-              "
-            >
+            <v-tooltip v-if="contextUsageVisible" location="top" :text="contextUsageTitle">
               <template #activator="{ props: activatorProps }">
                 <div v-bind="activatorProps" class="d-flex align-center ga-1">
                   <v-progress-circular
@@ -919,7 +1009,7 @@
                     :color="contextUsageColor"
                   />
                   <span class="zk-chat-usage-percent" :class="`text-${contextUsageColor}`">
-                    {{ $t("page.aiAssistant.contextUsage", { percent: contextUsagePercent }) }}
+                    {{ contextUsageLabel }}
                   </span>
                 </div>
               </template>
@@ -1032,10 +1122,7 @@
       @confirm="deleteSessionAction"
     >
       <template #body>
-        <confirm-alert
-          :action="$t('action.delete')"
-          :text="$t('page.aiAssistant.confirmDeleteSession')"
-        />
+        <confirm-alert :action="$t('action.delete')" :text="deleteConfirmText" />
       </template>
     </confirm-dialog>
 
@@ -1113,9 +1200,10 @@ import {
   agentInteractionReopen,
   agentMessageTruncate,
   agentPromptOptimize,
+  agentQuestionListGet,
   agentSessionBranch,
+  agentSessionBatchDelete,
   agentSessionCreate,
-  agentSessionDelete,
   agentSessionListGet,
   agentSessionRename,
   agentSessionValveSet,
@@ -1129,6 +1217,8 @@ import {
   type AssistantStreamHandlers,
 } from "@/apis/ai";
 import type { AssistantEventUnion, AssistantMessageSnapshot } from "@/apis/@types/assistant";
+import { ASSISTANT_UNSUPPORTED_BLOCK_LABEL_KEY as UNSUPPORTED_BLOCK_LABEL_KEY } from "@/apis/@types/assistant";
+import { AGENT_ACTION, AGENT_TURN_ERROR_CODE } from "@/apis/@types/ai-enums.gen";
 import type {
   AgentApprovalBlockPayload,
   AgentApprovalCallRecord,
@@ -1139,6 +1229,7 @@ import type {
   AgentNextStep,
   AgentNextStepsBlockPayload,
   AgentPromptOptimizeOut,
+  AgentQuestionItem,
   AgentQuestionnaireBlockPayload,
   AgentReasoningBlockPayload,
   AgentSessionItem,
@@ -1156,6 +1247,7 @@ import type {
   ToolRequestPayload,
 } from "@/apis/@types/ai";
 import { apiRequestURL, getResponse, getSimpleResponse, request } from "@/apis/base";
+import type { BatchResultOut } from "@/apis/@types/admin";
 import { useAgentRunStore, type RunState } from "@/stores/agentRun";
 import { useAppStore } from "@/stores/app";
 import { localManager } from "@/stores/local";
@@ -1299,10 +1391,15 @@ const draftMode = ref(false);
 // sessionListMode 会话列表态：由头部列表按钮切换，为 true 时用会话列表替换消息区与输入区，
 // 在侧边栏内直接平铺全部会话，供逐行切换 / 重命名 / 删除
 const sessionListMode = ref(false);
-// renamingSessionID / deletingSessionID 当前操作的目标会话 id：列表行内的重命名 / 删除
-// 按行定位，不复用 activeSessionID，避免误操作到当前选中会话之外的行
+// renamingSessionID 当前重命名操作的会话 id：列表行内的重命名按行定位，不复用 activeSessionID，
+// 避免误操作到当前选中会话之外的行
 const renamingSessionID = ref<number | null>(null);
-const deletingSessionID = ref<number | null>(null);
+// pendingDeleteSessionIDs 待删除的会话 id 列表：行内删除为单元素数组，选择态批量删除为全部勾选项
+const pendingDeleteSessionIDs = ref<number[]>([]);
+// selectionMode 会话列表的选择态：开启后行首出现勾选框，行点击切换勾选而不再切换会话
+const selectionMode = ref(false);
+// selectedSessionIDs 选择态下已勾选的会话 id 列表
+const selectedSessionIDs = ref<number[]>([]);
 
 // AgentStageState 工具调用阶段视图模型：一次工具调用一行，由 tool_calls 块内的一条记录映射而来
 // （同一次调用的发起与结果收敛在同一记录上），仅供既有阶段组渲染复用 stageLabelOf / stageIconOf
@@ -1348,17 +1445,22 @@ interface PendingCallState {
 //   summary     压缩完成后的摘要全文（实时取 compress_done，历史回放取压缩检查点；收起态点击展开）
 //   reason      推进原因（auto 自动 / manual 手动 / rolling 静默滚动）
 //   tokensBefore 推进前占用 token（实时的取自 compress_start，历史的取自压缩检查点）
+//   tokensBeforeEstimated 标识 tokensBefore 是否为估算值（无真实测量时按窗口消息估算），界面以「≈」标注
 //   foldedCount  本次折叠的消息条数（实时的取自 compress_done，历史的取自压缩检查点）
 //   tokensAfter  压缩后占用 token（压缩完成即刻取 compress_done 的估算，随压缩检查点落库并于刷新 /
 //                重进会话后随历史带回；供前后对比，下一次生成的真实 done.promptTokens 到达后校准）
+//   createdAt    本次压缩的完成时刻（历史的取检查点落库时刻，实时的取 compress_done 到达时刻）：
+//                作为「压缩后首个真实测量」的时间分界，供压缩块展示估算偏差
 interface CompressState {
   phase: "running" | "done" | "failed";
   draft: string;
   summary?: string;
   reason: "auto" | "manual" | "rolling";
   tokensBefore?: number;
+  tokensBeforeEstimated?: boolean;
   foldedCount?: number;
   tokensAfter?: number;
+  createdAt?: string;
 }
 
 // ChatMessage 会话消息视图模型：会话历史消息与流式占位消息统一形态。消息体一律由 blocks（后端有序
@@ -1366,6 +1468,11 @@ interface CompressState {
 // 「块 → 渲染块」映射同时服务二者；content 仅作纯文本兜底与复制 / 提问导航用，不再参与消息体渲染
 interface ChatMessage {
   key: number;
+  // userMessageIndex 用户消息在会话内的序号（从 1 起、仅计用户消息）：提问轨定位与回退 / 分支 /
+  // 重试的定位口径；助手消息为空，其所属轮次见 turnIndex
+  userMessageIndex?: number;
+  // turnIndex 该消息所属提问轮次序号：分页合并时按轮次区间去重与排序；实时气泡尚未回填时为空
+  turnIndex?: number;
   // id 服务端消息主键：历史消息自列表接口带回；实时气泡则由流内事件回填——助手消息在 done
   // （AgentOutput.messageID）或挂起 tool_request（锚点 ID）到达时绑定，故无需回读历史即可按
   // 消息 ID 发起「压缩到此」等操作。续播中断运行时就地复用该行重建本轮内容，避免与已落库的
@@ -1411,6 +1518,43 @@ interface ChatMessage {
 let messageKey = 0;
 const nextKey = (): number => ++messageKey;
 const messages = ref<ChatMessage[]>([]);
+
+// RENDER_PAGE_SIZE 历史快照单页提问轮数：取统一分页基座的默认档位 10，首屏默认只回放最近 10 轮，
+// 更早的轮次由提问轨跳转或「加载更早」按需拉取。
+const RENDER_PAGE_SIZE = 10;
+
+// RenderWindowState 当前已加载历史覆盖的提问轮次区间与总数（来自 snapshot.begin）：
+// first 为已加载的最早轮次，last 为最晚轮次，total 为会话提问总数。
+interface RenderWindowState {
+  first: number;
+  last: number;
+  total: number;
+}
+
+const renderWindow = ref<RenderWindowState>({ first: 0, last: 0, total: 0 });
+
+// SnapshotBegin 历史快照开始载荷：除模式与块水位线外，携带页窗口元信息（首末轮次 / 总数 / 前后页）。
+type SnapshotBegin = AssistantEventOf<"snapshot.begin">["payload"];
+
+// hasEarlier 是否还能向前加载：已加载的最早轮次不是首轮即存在更早的提问。
+const hasEarlier = computed<boolean>(() => renderWindow.value.first > 1);
+
+// allQuestions 全量提问索引（服务端）：提问轨与跨页定位的唯一来源；接口未返回时回落为已加载提问。
+const allQuestions = ref<AgentQuestionItem[]>([]);
+
+// loadingEarlier 是否正在加载更早 / 跨页的一页历史：与 historyLoading 互斥，避免快照事件互相清空。
+const loadingEarlier = ref(false);
+
+// oldestLoadedPage 已加载的最早页码（page 从 1 起、1 为最近一页）：「加载更早」据此请求下一页
+// （页码 +1），跨页跳转后从更早的那一页继续向前。
+const oldestLoadedPage = ref(1);
+
+// pagingAbort 当前分页请求的退订句柄：分页流不登记到 agentRun（避免抢占实时订阅），
+// 切换会话或重新载入时显式中止。
+let pagingAbort: (() => void) | null = null;
+
+// snapshotTurnIndex 应用初始快照时当前消息所属的提问轮次序号。
+let snapshotTurnIndex = 0;
 
 // ---- AI 状态与档位 ----
 const aiStatus = ref<AgentStatusOut | null>(null);
@@ -1533,6 +1677,16 @@ const contextUsedTokens = computed<number>(() => {
   return sessions.value.find((s) => s.id === id)?.contextTokens ?? 0;
 });
 
+// contextUsedEstimated 占用值是否来自估算（压缩检查点的即时估算）：估算口径下界面须显式标注，
+// 不与真实测量混读
+const contextUsedEstimated = computed<boolean>(() => {
+  const id = activeSessionID.value;
+  if (id === null) {
+    return false;
+  }
+  return sessions.value.find((s) => s.id === id)?.contextTokensEstimated === true;
+});
+
 // headerTitle 头部标题：进入某个会话后展示该会话主题；会话尚无主题（主题由首条消息发出后
 // 由后端生成）时回落为「新会话」；未选中任何会话且非待创建态时保持原「AI 助手」标题
 const headerTitle = computed<string>(() => {
@@ -1567,13 +1721,34 @@ const contextOverThreshold = computed<boolean>(() => {
   if (limit <= 0) {
     return false;
   }
-  const ratio = aiStatus.value?.compactThresholdRatio ?? Number.POSITIVE_INFINITY;
+  const ratio = aiStatus.value?.budgetRatio ?? Number.POSITIVE_INFINITY;
   return contextUsedTokens.value / limit >= ratio;
 });
 
 // contextUsageColor 占用指示主题色：达阈值取警示色，否则取弱化色；环与百分比文字共用，保持同色
 const contextUsageColor = computed<string>(() =>
   contextOverThreshold.value ? "warning" : "on-surface-variant",
+);
+
+// contextUsageLabel 占用指示文案：估算口径加「≈」前缀，避免把估算值读成实测
+const contextUsageLabel = computed<string>(() => {
+  const text = i18n.global.t("page.aiAssistant.contextUsage", {
+    percent: contextUsagePercent.value,
+  });
+  return contextUsedEstimated.value ? `≈${text}` : text;
+});
+
+// contextUsageTitle 占用悬浮提示：估算口径显式标注为估算值
+const contextUsageTitle = computed<string>(() =>
+  i18n.global.t(
+    contextUsedEstimated.value
+      ? "page.aiAssistant.contextUsageTitleEstimated"
+      : "page.aiAssistant.contextUsageTitle",
+    {
+      used: formatTokenCount(contextUsedTokens.value),
+      limit: formatTokenCount(contextLimitTokens.value),
+    },
+  ),
 );
 
 // loadStatus 拉取 AI 状态：驱动档位下拉选项与未启用原因展示
@@ -1772,12 +1947,31 @@ const setTurnRef = (key: number, el: unknown): void => {
   }
 };
 
-// userQuestions 提问轨条目：仅取用户消息，正文归一化空白后作为标题（同时用作悬浮提示与无障碍名称）
-const userQuestions = computed<{ key: number; text: string }[]>(() =>
-  messages.value
-    .filter((m) => m.role === "user")
-    .map((m) => ({ key: m.key, text: m.content.replace(/\s+/g, " ").trim() })),
-);
+// registerTurnRef 登记用户消息所在轮次的 DOM 元素（键为会话全局提问序号）：提问轨跳转与高亮
+// 只针对用户轮次；助手消息不参与，避免与提问序号冲突。
+const registerTurnRef = (m: ChatMessage, el: unknown): void => {
+  if (m.role !== "user" || m.userMessageIndex === undefined) {
+    return;
+  }
+  setTurnRef(m.userMessageIndex, el);
+};
+
+// userQuestions 提问轨条目：来源为服务端全量提问索引（未分页也列出全部提问），接口未返回时回落为
+// 已加载的用户消息；正文归一化空白后作为标题（同时用作悬浮提示与无障碍名称）。
+const userQuestions = computed<{ key: number; text: string }[]>(() => {
+  if (allQuestions.value.length > 0) {
+    return allQuestions.value.map((q) => ({
+      key: q.userMessageIndex,
+      text: q.content.replace(/\s+/g, " ").trim(),
+    }));
+  }
+  return messages.value
+    .filter((m) => m.role === "user" && m.userMessageIndex !== undefined)
+    .map((m) => ({
+      key: m.userMessageIndex as number,
+      text: m.content.replace(/\s+/g, " ").trim(),
+    }));
+});
 
 // activeQuestionKey 当前视口内的提问 key：轨上的圆点与面板行据此高亮，无匹配时为 undefined
 const activeQuestionKey = ref<number | undefined>(undefined);
@@ -1826,12 +2020,27 @@ const updateActiveQuestion = (): void => {
 
 // scrollToTurn 平滑滚动到指定提问所在轮：目标位置为「该轮相对滚动区顶边的位移 + 当前
 // scrollTop」，即该轮顶边落到视口上沿下 TURN_SCROLL_GAP 处；滚动动效由 .assistant-messages
-// 的 scroll-behavior: smooth 提供。先 nextTick 以确保目标轮已挂载并注册
+// 的 scroll-behavior: smooth 提供。目标轮尚未加载时先按 anchor 拉取该页并合并，再滚动。
 const scrollToTurn = async (key: number): Promise<void> => {
   // 先置高亮：平滑滚动期间 scroll 事件会按中间位置反复重算，最终虽会收敛到同一 key，
   // 但立即置位可让被点的圆点在点击瞬间就变蓝，不必等动画结束
   activeQuestionKey.value = key;
   await nextTick();
+  if (!turnRefs.has(key)) {
+    // 已加载但尚未登记 DOM（典型为正在生成的末轮）：直接贴底，避免重复拉取同一页
+    const loaded = messages.value.some(
+      (m) => m.role === "user" && m.userMessageIndex === key,
+    );
+    if (loaded) {
+      scrollToBottom();
+      return;
+    }
+    const loadedPage = await loadQuestionPage(key);
+    if (!loadedPage) {
+      return;
+    }
+    await nextTick();
+  }
   const scroller = messagesRef.value;
   const turn = turnRefs.get(key);
   if (!scroller || !turn) {
@@ -1839,6 +2048,138 @@ const scrollToTurn = async (key: number): Promise<void> => {
   }
   const offset = turn.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
   scroller.scrollTop = Math.max(0, scroller.scrollTop + offset - TURN_SCROLL_GAP);
+};
+
+// releasePaging 中止在途的分页请求：切换会话 / 重新载入历史前调用，避免旧页合并到新会话。
+const releasePaging = (): void => {
+  const abort = pagingAbort;
+  pagingAbort = null;
+  loadingEarlier.value = false;
+  abort?.();
+};
+
+// mergeLoadedWindow 把一页的窗口并入已加载区间：first 取更早者、last 取更晚者、total 以服务端为准。
+const mergeLoadedWindow = (begin: SnapshotBegin): void => {
+  const current = renderWindow.value;
+  renderWindow.value = {
+    first:
+      current.first > 0
+        ? Math.min(current.first, begin.firstUserMessageIndex)
+        : begin.firstUserMessageIndex,
+    last: Math.max(current.last, begin.lastUserMessageIndex),
+    total: begin.userMessageCount,
+  };
+};
+
+// mergePageMessages 把一页快照消息合并进消息列表：按轮次区间替换重叠部分，保留未涉及轮次与实时气泡，
+// 并按轮次序号排序（实时气泡没有轮次序号，保持在末尾）。
+const mergePageMessages = (pageMessages: ChatMessage[], begin: SnapshotBegin): void => {
+  const pageIDs = new Set(pageMessages.filter((m) => m.id).map((m) => m.id as number));
+  const first = begin.firstUserMessageIndex;
+  const last = begin.lastUserMessageIndex;
+  const kept = messages.value.filter((m) => {
+    if (m.id && pageIDs.has(m.id)) {
+      return false;
+    }
+    return m.turnIndex === undefined || m.turnIndex < first || m.turnIndex > last;
+  });
+  const history = kept.filter((m) => m.turnIndex !== undefined);
+  const live = kept.filter((m) => m.turnIndex === undefined);
+  messages.value = [...history, ...pageMessages, ...live].sort((a, b) => {
+    if (a.turnIndex === undefined || b.turnIndex === undefined) {
+      return 0;
+    }
+    return a.turnIndex - b.turnIndex;
+  });
+};
+
+// loadTurnPage 拉取指定页历史并按轮次区间合并：使用独立回调，不清空消息、不重置实时游标、不贴底；
+// historyLoading（初始回放）与 loadingEarlier 互斥，避免两个 snapshot.begin 互相清空。
+const loadTurnPage = async (id: number, page: number): Promise<boolean> => {
+  if (id !== activeSessionID.value || loadingEarlier.value || historyLoading) {
+    return false;
+  }
+  releasePaging();
+  loadingEarlier.value = true;
+  const collected: ChatMessage[] = [];
+  let begin: SnapshotBegin | null = null;
+  let turnIndex = 0;
+  return await new Promise<boolean>((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean): void => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      loadingEarlier.value = false;
+      pagingAbort = null;
+      if (ok && begin) {
+        mergePageMessages(collected, begin);
+        mergeLoadedWindow(begin);
+        oldestLoadedPage.value = Math.max(oldestLoadedPage.value, page);
+      }
+      resolve(ok && begin !== null);
+    };
+    const rawAbort = assistantRenderStream(
+      id,
+      {
+        onEvent: (event) => {
+          if (event.type === "snapshot.begin") {
+            begin = event.payload;
+            turnIndex = Math.max(0, begin.firstUserMessageIndex - 1);
+            return;
+          }
+          if (event.type !== "snapshot.message") {
+            return;
+          }
+          const message = chatMessageOfSnapshot(event.payload.message);
+          if (message.role === "user") {
+            turnIndex = message.userMessageIndex ?? turnIndex + 1;
+          }
+          message.turnIndex = turnIndex;
+          collected.push(message);
+        },
+        onError: () => finish(false),
+        onComplete: () => finish(true),
+      },
+      { page, pageSize: RENDER_PAGE_SIZE },
+    );
+    pagingAbort = () => {
+      finish(false);
+      rawAbort();
+    };
+  });
+};
+
+// loadQuestionPage 按提问序号换算出所在页码并拉取该页：page 从 1 起、1 为最近一页，公式
+// page = floor((total - index) / pageSize) + 1（total 为会话提问总数）。
+const loadQuestionPage = async (index: number): Promise<boolean> => {
+  const id = activeSessionID.value;
+  const total = Math.max(renderWindow.value.total, allQuestions.value.length);
+  if (id === null || total <= 0) {
+    return false;
+  }
+  const page = Math.max(1, Math.floor((total - index) / RENDER_PAGE_SIZE) + 1);
+  return await loadTurnPage(id, page);
+};
+
+// loadEarlier 加载更早的一页并保持当前滚动位置（合并前后的 scrollHeight 差值即新插入的高度）。
+const loadEarlier = async (): Promise<void> => {
+  const id = activeSessionID.value;
+  if (id === null || !hasEarlier.value) {
+    return;
+  }
+  const scroller = messagesRef.value;
+  const previousHeight = scroller?.scrollHeight ?? 0;
+  const previousTop = scroller?.scrollTop ?? 0;
+  const loaded = await loadTurnPage(id, oldestLoadedPage.value + 1);
+  if (!loaded) {
+    return;
+  }
+  await nextTick();
+  if (scroller) {
+    scroller.scrollTop = previousTop + (scroller.scrollHeight - previousHeight);
+  }
 };
 
 // questionPanelMaxWidth 提问面板最大宽度：按抽屉宽度收敛并预留右侧余量，
@@ -2103,6 +2444,22 @@ const notifyNoResponse = async (): Promise<void> => {
   notifyError(i18n.global.t("page.aiAssistant.noResponse"));
 };
 
+// notifyBatchResult 统一处理批量结果：存在失败条目时以 error 提示成功 / 失败数，否则沿用成功摘要
+const notifyBatchResult = (summary: string, result: BatchResultOut): void => {
+  if (result.failed.length > 0) {
+    appStore.notify({
+      text: i18n.global.t("notice.batchResult", {
+        succeeded: result.succeeded,
+        failed: result.failed.length,
+      }),
+      timeout: 5000,
+      color: "error",
+    });
+    return;
+  }
+  appStore.notify({ text: summary, timeout: 3000, color: "success" });
+};
+
 // applySessionSnapshots 用会话列表出参回填各会话的交互状态快照（interactionState/substate/locked/
 // userTurns/maxUserTurns）：刷新 / 切会话后据此恢复输入闸门与锁定提示（无在途运行时以列表为权威）；
 // 当前会话若有在途活动（运行中 / 等待中），则以实时 state 事件为准，不用列表覆盖，避免中途被冲淡
@@ -2228,9 +2585,55 @@ const applyApprovalDecisions = (
   }
 };
 
-// loadHistory 通过 /agent/:sessionID/render 读取历史快照与在途缓冲：snapshot.message 直接生成
-// 消息与终态块；快照之后的实时事件由同一回调应用，保证刷新 / 重进与实时终态一致。
+// loadQuestions 拉取会话全量提问索引：提问轨与跨页定位的唯一来源；失败时静默保留回落列表，
+// 不阻断历史回放。
+const loadQuestions = async (id: number): Promise<void> => {
+  await getResponse<AgentQuestionItem[]>(agentQuestionListGet(id), async (rsp) => {
+    // 会话已切换 / 已关闭时丢弃过期结果，避免把上一会话的提问索引写进当前视图
+    if (activeSessionID.value !== id) {
+      return;
+    }
+    allQuestions.value = rsp.data ?? [];
+    backfillQuestionIndexes();
+  });
+};
+
+// backfillQuestionIndexes 用服务端提问索引回填已加载用户消息的轮次序号，并同步已加载窗口总数：
+// 实时气泡在 turn.started 时只带主键，序号由这里补齐后提问轨与回退 / 分支才能定位。
+const backfillQuestionIndexes = (): void => {
+  const byID = new Map(allQuestions.value.map((q) => [q.messageID, q.userMessageIndex]));
+  let current = 0;
+  for (const message of messages.value) {
+    if (message.role === "user" && message.id && byID.has(message.id)) {
+      message.userMessageIndex = byID.get(message.id);
+    }
+    if (message.role === "user" && message.userMessageIndex !== undefined) {
+      current = message.userMessageIndex;
+      message.turnIndex = current;
+      continue;
+    }
+    if (message.turnIndex === undefined && current > 0) {
+      message.turnIndex = current;
+    }
+  }
+  const total = allQuestions.value.length;
+  if (renderWindow.value.total !== total) {
+    renderWindow.value = {
+      first:
+        renderWindow.value.first > 0
+          ? Math.min(renderWindow.value.first, Math.max(total, 1))
+          : 0,
+      last: Math.min(renderWindow.value.last, total),
+      total,
+    };
+  }
+};
+
+// loadHistory 通过 /agent/:sessionID/render 读取最近一页历史快照与在途缓冲：snapshot.message 直接
+// 生成消息与终态块；快照之后的实时事件由同一回调应用，保证刷新 / 重进与实时终态一致。提问索引与
+// 快照并行拉取，提问轨据此展示全部提问（含尚未加载到消息区的更早轮次）。
 const loadHistory = async (id: number): Promise<void> => {
+  releasePaging();
   agentRun.detach(id);
   activeAssistantKey = null;
   pendingUserEcho = null;
@@ -2238,6 +2641,10 @@ const loadHistory = async (id: number): Promise<void> => {
   questionnaireOverrides.clear();
   approvalOverrides.clear();
   messages.value = [];
+  allQuestions.value = [];
+  renderWindow.value = { first: 0, last: 0, total: 0 };
+  oldestLoadedPage.value = 1;
+  void loadQuestions(id);
   // 每次 render 的实时事件游标都从 1 重新计数：先归零续播游标，快照事件不携带 id。
   agentRun.resetSeq(id);
   // render 是一次性回放，EOF 后同样释放句柄：否则等待审批期间（state=waiting）点击批准时，
@@ -2252,29 +2659,33 @@ const loadHistory = async (id: number): Promise<void> => {
   let retried = false;
   const startRender = (): void => {
     historyLoading = true;
-    abort = assistantRenderStream(id, {
-      onSeq: (seq) => agentRun.noteSeq(id, seq),
-      onEvent: (event) => applyAssistantEvent(id, event),
-      onError: (text) => {
-        releaseHistoryStream();
-        // 首个 /render 可能在浏览器预检 / 连接阶段被取消（控制台 net::ERR_ABORTED，非前端主动 abort）：
-        // 静默重试一次，避免把一次可自愈的取消误报给用户；重试仍失败才提示。抽屉已关或已切走则不重试。
-        if (!retried && opened.value && activeSessionID.value === id) {
-          retried = true;
-          window.setTimeout(() => {
-            if (opened.value && activeSessionID.value === id) {
-              startRender();
-            }
-          }, 300);
-          return;
-        }
-        notifyError(text);
+    abort = assistantRenderStream(
+      id,
+      {
+        onSeq: (seq) => agentRun.noteSeq(id, seq),
+        onEvent: (event) => applyAssistantEvent(id, event),
+        onError: (text) => {
+          releaseHistoryStream();
+          // 首个 /render 可能在浏览器预检 / 连接阶段被取消（控制台 net::ERR_ABORTED，非前端主动 abort）：
+          // 静默重试一次，避免把一次可自愈的取消误报给用户；重试仍失败才提示。抽屉已关或已切走则不重试。
+          if (!retried && opened.value && activeSessionID.value === id) {
+            retried = true;
+            window.setTimeout(() => {
+              if (opened.value && activeSessionID.value === id) {
+                startRender();
+              }
+            }, 300);
+            return;
+          }
+          notifyError(text);
+        },
+        onComplete: () => {
+          releaseHistoryStream();
+          scrollToBottom();
+        },
       },
-      onComplete: () => {
-        releaseHistoryStream();
-        scrollToBottom();
-      },
-    });
+      { page: 1, pageSize: RENDER_PAGE_SIZE },
+    );
     agentRun.attach(id, abort);
   };
   startRender();
@@ -2288,7 +2699,9 @@ const pickSession = async (id: number): Promise<void> => {
 };
 
 const selectSession = async (id: number): Promise<void> => {
-  // 切换会话：先退订上一会话的在途流（仅断连接，不取消服务端），切换后再按新会话的状态重订阅续播
+  // 切换会话：先中止上一页分页请求并退订上一会话的在途流（仅断连接，不取消服务端），
+  // 切换后再按新会话的状态重订阅续播
+  releasePaging();
   if (activeSessionID.value !== null && activeSessionID.value !== id) {
     agentRun.detach(activeSessionID.value);
   }
@@ -2313,15 +2726,82 @@ const selectSession = async (id: number): Promise<void> => {
 };
 
 // ---- 会话增删改 ----
+// sessionQuotaText 会话配额文案：后端不设上限（maxSessions <= 0）时只展示已用数，避免出现「/ 0」
+const sessionQuotaText = computed<string>(() => {
+  const used = sessions.value.length;
+  const limit = aiStatus.value?.maxSessions ?? 0;
+  if (limit <= 0) {
+    return i18n.global.t("page.aiAssistant.sessionQuotaUsed", { used });
+  }
+  return i18n.global.t("page.aiAssistant.sessionQuota", { used, limit });
+});
+
+// deleteConfirmText 删除确认正文：多选删除展示带数量的批量文案，其余沿用单会话文案
+const deleteConfirmText = computed<string>(() =>
+  pendingDeleteSessionIDs.value.length > 1
+    ? i18n.global.t("page.aiAssistant.confirmDeleteSessions", {
+        count: pendingDeleteSessionIDs.value.length,
+      })
+    : i18n.global.t("page.aiAssistant.confirmDeleteSession"),
+);
+
+// ---- 会话批量选择 ----
+// clearSessionSelection 退出选择态并清空勾选：进入 / 退出选择态、切换列表、新建会话与删除成功后
+// 统一调用，避免勾选在会话集合变化后残留
+const clearSessionSelection = (): void => {
+  selectionMode.value = false;
+  selectedSessionIDs.value = [];
+};
+
+// enterSessionSelection 进入选择态：每次进入都从空勾选开始
+const enterSessionSelection = (): void => {
+  selectedSessionIDs.value = [];
+  selectionMode.value = true;
+};
+
+// toggleSessionSelection 切换单个会话的勾选状态
+const toggleSessionSelection = (id: number): void => {
+  if (selectedSessionIDs.value.includes(id)) {
+    selectedSessionIDs.value = selectedSessionIDs.value.filter((item) => item !== id);
+    return;
+  }
+  selectedSessionIDs.value = [...selectedSessionIDs.value, id];
+};
+
+// allSessionsSelected 是否已勾选全部会话：驱动「全选」按钮的可用态
+const allSessionsSelected = computed<boolean>(
+  () => sessions.value.length > 0 && selectedSessionIDs.value.length === sessions.value.length,
+);
+
+// selectAllSessions / unselectAllSessions 全选当前列表与清空勾选
+const selectAllSessions = (): void => {
+  selectedSessionIDs.value = sessions.value.map((s) => s.id);
+};
+
+const unselectAllSessions = (): void => {
+  selectedSessionIDs.value = [];
+};
+
+// onSessionRowClick 会话行点击：选择态下切换该行勾选，否则维持原有行为（进入该会话）
+const onSessionRowClick = (id: number): void => {
+  if (selectionMode.value) {
+    toggleSessionSelection(id);
+    return;
+  }
+  void pickSession(id);
+};
+
 // toggleSessionList 折叠 / 展开会话列表：展开时以列表替换消息区与输入区
 const toggleSessionList = (): void => {
   sessionListMode.value = !sessionListMode.value;
+  clearSessionSelection();
 };
 
 // startNewSession 进入待创建态：会话在首条消息发出时才创建（主题由后端据该消息生成）；
 // 由列表触发时同步退回对话视图，让用户直接落到输入区
 const startNewSession = (): void => {
-  // 进入待创建态：退订上一会话的在途流（不取消服务端，用户可能稍后切回）
+  // 进入待创建态：中止在途分页、退订上一会话的在途流（不取消服务端，用户可能稍后切回）
+  releasePaging();
   if (activeSessionID.value !== null) {
     agentRun.detach(activeSessionID.value);
   }
@@ -2329,11 +2809,15 @@ const startNewSession = (): void => {
   draftMode.value = true;
   activeSessionID.value = null;
   messages.value = [];
+  allQuestions.value = [];
+  renderWindow.value = { first: 0, last: 0, total: 0 };
+  oldestLoadedPage.value = 1;
   activeAssistantKey = null;
   pendingUserEcho = null;
   activeInterrupt = null;
   questionnaireOverrides.clear();
   approvalOverrides.clear();
+  clearSessionSelection();
 };
 
 // openRenameSessionDialog 打开某一行的重命名对话框：标题预填该行原文
@@ -2343,9 +2827,18 @@ const openRenameSessionDialog = (session: AgentSessionItem): void => {
   renameSessionDialogRef.value?.open({});
 };
 
-// openDeleteSessionDialog 打开某一行的删除确认对话框
+// openDeleteSessionDialog 打开某一行的删除确认对话框：待删集合为单行
 const openDeleteSessionDialog = (session: AgentSessionItem): void => {
-  deletingSessionID.value = session.id;
+  pendingDeleteSessionIDs.value = [session.id];
+  deleteConfirmRef.value?.open({});
+};
+
+// openDeleteSelectedSessions 打开批量删除确认对话框：待删集合为当前勾选的会话
+const openDeleteSelectedSessions = (): void => {
+  if (selectedSessionIDs.value.length === 0) {
+    return;
+  }
+  pendingDeleteSessionIDs.value = [...selectedSessionIDs.value];
   deleteConfirmRef.value?.open({});
 };
 
@@ -2392,26 +2885,51 @@ const updateReviewValve = async (value: string | null): Promise<void> => {
   );
 };
 
+// resetDeletedActiveSession 当前会话被删除后回到完整空态：除选中会话与消息外，提问轨、渲染窗口、
+// 分页游标与交互本地收敛态一并复位，避免残留已删会话的提问高亮与挂起定位；与 startNewSession 的
+// 重置口径一致，但不进入待创建态（删除后停在空态，会话在下次发送时新建）
+const resetDeletedActiveSession = (): void => {
+  activeSessionID.value = null;
+  messages.value = [];
+  allQuestions.value = [];
+  renderWindow.value = { first: 0, last: 0, total: 0 };
+  oldestLoadedPage.value = 1;
+  activeAssistantKey = null;
+  pendingUserEcho = null;
+  activeInterrupt = null;
+  questionnaireOverrides.clear();
+  approvalOverrides.clear();
+};
+
+// deleteSessionAction 确认删除：单条与多选统一调用批量删除接口（单条传单元素数组），
+// 按批量结果汇总提示并只清理确认删除的会话。
+// 返回 Promise，确认对话框据此在请求期间禁用按钮，避免重复提交
 const deleteSessionAction = async (): Promise<void> => {
-  if (deletingSessionID.value === null) {
+  const ids = [...pendingDeleteSessionIDs.value];
+  if (ids.length === 0) {
     return;
   }
-  const id = deletingSessionID.value;
-  // 删除会话前退订其（若为当前会话的）在途流，避免残留订阅
-  agentRun.detach(id);
-  agentRun.settle(id);
-  await getSimpleResponse(
-    agentSessionDelete(id),
+  // 删除会话前退订其在途流并结算运行态，避免残留订阅
+  for (const id of ids) {
+    agentRun.detach(id);
+    agentRun.settle(id);
+  }
+  await getResponse<BatchResultOut>(
+    agentSessionBatchDelete(ids),
     async (rsp) => {
-      sessions.value = sessions.value.filter((s) => s.id !== id);
-      // 会话已删除：其待发队列一并清除，避免本地留下孤儿记录（内存分桶与本地记忆同步清理）
-      delete agentQueues.value[id];
-      localManager.clearAgentQueue(id);
-      if (activeSessionID.value === id) {
-        activeSessionID.value = null;
-        messages.value = [];
+      // 仅对确认被删的会话做本地清理：批量结果中的失败项可能仍被后续操作命中
+      const failedIDs = new Set(rsp.data.failed.map((item) => Number(item.id)));
+      const removedIDs = ids.filter((id) => !failedIDs.has(id));
+      for (const id of removedIDs) {
+        delete agentQueues.value[id];
+        localManager.clearAgentQueue(id);
       }
-      appStore.notify({ text: rsp.summary, timeout: 3000, color: "success" });
+      if (activeSessionID.value !== null && removedIDs.includes(activeSessionID.value)) {
+        resetDeletedActiveSession();
+      }
+      notifyBatchResult(rsp.summary, rsp.data);
+      clearSessionSelection();
+      await loadSessions();
     },
     async (rsp) => {
       notifyError(rsp.summary);
@@ -2995,19 +3513,11 @@ const interruptedTextOf = (m: ChatMessage): string => {
   return "";
 };
 
-// userMessageIndexOf 目标消息在会话内的用户消息序号（从 1 起，仅计用户消息、按消息顺序计），与后端
-// 截断接口的定位口径一致；非用户消息或未找到时返回 0
+// userMessageIndexOf 目标消息在会话内的用户消息序号（从 1 起，仅计用户消息）：序号由服务端快照 /
+// 提问索引下发，分页只加载部分历史时仍与后端截断 / 分支口径一致；非用户消息或未回填时返回 0
 const userMessageIndexOf = (key: number): number => {
-  let index = 0;
-  for (const m of messages.value) {
-    if (m.role === "user") {
-      index += 1;
-      if (m.key === key) {
-        return index;
-      }
-    }
-  }
-  return 0;
+  const target = messages.value.find((m) => m.key === key);
+  return target?.role === "user" ? (target.userMessageIndex ?? 0) : 0;
 };
 
 // copyMessage 复制该条消息正文到剪贴板（成功 / 失败提示由 copyToClipboard 统一给出）
@@ -3050,6 +3560,8 @@ const retryMessage = async (m: ChatMessage): Promise<void> => {
       if (localIndex >= 0) {
         messages.value.splice(localIndex);
       }
+      // 截断删除了该轮及之后的提问：刷新提问索引，避免提问轨残留已删除的提问
+      void loadQuestions(sessionID);
       // 重试沿用原提问的技能：气泡上记录的技能随本次重新生成一并透传
       startStream(
         sessionID,
@@ -3166,6 +3678,8 @@ const confirmMessageAction = async (): Promise<void> => {
           ? { id: target.skillID, name: target.skillName ?? "", description: "" }
           : null;
       }
+      // 截断删除了该轮及之后的提问：刷新提问索引，避免提问轨残留已删除的提问
+      void loadQuestions(sessionID);
       scrollToBottom();
       appStore.notify({ text: rsp.summary, timeout: 3000, color: "success" });
     },
@@ -3182,7 +3696,7 @@ const ASK_USER_TOOL_NAME = "ask_user";
 // 前端批准后按该入参在用户自身凭据下执行，并把响应作为工具结果回传。
 const API_INVOKE_TOOL_NAME = "api_invoke";
 // API_INVOKE_RESULT_MAX_CHARS 前端回传的工具结果字符上限：结果最终还会经后端
-// agent.maxToolResultBytes 截断，此处先挡住超大响应，避免把整段载荷塞进挂起现场。
+// context.toolResultTrimBytes 结构化裁剪，此处先挡住超大响应，避免把整段载荷塞进挂起现场。
 const API_INVOKE_RESULT_MAX_CHARS = 48_000;
 
 // awaitingQuestionnaireBlockOf 取消息中「仍待回答」的那一轮问卷块（后端保证只可能是末轮）：非空即该轮
@@ -3206,7 +3720,14 @@ const awaitingQuestionnaireBlockOf = (m: ChatMessage | null): AgentMessageBlockO
 // 故实时流与刷新 / 重进会话（消息出参 blocks）由同一套映射渲染，二者天然一致。
 interface AssistantBlock {
   key: string;
-  kind: "reasoning" | "content" | "stages" | "questionnaire" | "approval" | "nextSteps";
+  kind:
+    | "reasoning"
+    | "content"
+    | "stages"
+    | "questionnaire"
+    | "approval"
+    | "nextSteps"
+    | "unsupported";
   // text 仅 reasoning / content 使用：该块的文本
   text?: string;
   // primary 仅 reasoning / content 使用：是否为同类块中的末个（reasoning 为流式思考块、content 为末尾正文）
@@ -3228,6 +3749,8 @@ interface AssistantBlock {
   approvalCallIDs?: string[];
   // nextSteps 仅 nextSteps 使用：推荐的下一步列表（首条为最推荐）
   nextSteps?: AgentNextStep[];
+  // unsupportedKind 仅 unsupported 使用：后端下发的未知块类型原文，供降级提示展示
+  unsupportedKind?: string;
 }
 
 // lastSeqOfKind 求某类块在块列表中的最大 seq（无该类块时返回 -1）：用于标记末个同 kind 块（流式思考 /
@@ -3300,6 +3823,10 @@ const assistantBlocksOf = (m: ChatMessage): AssistantBlock[] => {
         }
         break;
       }
+      default:
+        // 未知块类型：显式降级为提示块，避免后端新增块类型时内容被静默丢弃。
+        out.push({ key, kind: "unsupported", unsupportedKind: b.kind });
+        break;
     }
   }
   return out;
@@ -3385,17 +3912,20 @@ const toggleCompress = (m: ChatMessage): void => {
   expandedCompressKeys.value.add(m.key);
 };
 
-// compressTokensOf 渲染占用 token 数值：无可用测量（0 或缺失——如会话最近一条助手消息被取消 /
-// 失败而从未记下用量）时以「未知」占位，避免把「没有基线」误显示成 0，更避免据此给出「压缩后
-// 大于压缩前」这类不可能的对比
-const compressTokensOf = (tokens?: number): number | string =>
-  tokens !== undefined && tokens > 0
-    ? tokens
-    : i18n.global.t("page.aiAssistant.compressTokensUnknown");
+// compressTokensOf 渲染占用 token 数值：估算口径（无真实测量时按窗口消息估算，或压缩后的即时估算）
+// 以「≈」前缀标注，避免被读成实测值；无可用测量（0 或缺失——如会话最近一条助手消息被取消 / 失败而
+// 从未记下用量）时以「未知」占位，避免把「没有基线」误显示成 0，更避免据此给出「压缩后大于压缩前」
+// 这类不可能的对比
+const compressTokensOf = (tokens?: number, estimated?: boolean): number | string => {
+  if (tokens === undefined || tokens <= 0) {
+    return i18n.global.t("page.aiAssistant.compressTokensUnknown");
+  }
+  return estimated ? `≈${tokens}` : tokens;
+};
 
 // compressTextOf 压缩展示态文案：进行中提示压缩中、失败提示失败、完成优先展示前后对比（已有
 // 压缩后占用——压缩完成时的估算或后续生成的真实回填——且为正、且当前档位容量已知时），否则仅
-// 展示压缩前占用与折叠条数
+// 展示压缩前占用与折叠条数；压缩后占用恒为即时估算，故一律带「≈」
 const compressTextOf = (m: ChatMessage): string => {
   const c = m.compress;
   if (!c) {
@@ -3409,14 +3939,65 @@ const compressTextOf = (m: ChatMessage): string => {
   }
   if (c.tokensAfter !== undefined && c.tokensAfter > 0 && contextLimitTokens.value > 0) {
     return i18n.global.t("page.aiAssistant.compressCompare", {
-      before: compressTokensOf(c.tokensBefore),
-      after: c.tokensAfter,
+      before: compressTokensOf(c.tokensBefore, c.tokensBeforeEstimated),
+      after: `≈${c.tokensAfter}`,
       percent: Math.round((c.tokensAfter / contextLimitTokens.value) * 100),
     });
   }
   return i18n.global.t("page.aiAssistant.compressDone", {
-    before: compressTokensOf(c.tokensBefore),
+    before: compressTokensOf(c.tokensBefore, c.tokensBeforeEstimated),
     count: c.foldedCount ?? 0,
+  });
+};
+
+// compressTimeOf 把 ISO 时刻转为毫秒时间戳：缺失或不可解析时返回 0，表示无可用时间分界
+const compressTimeOf = (iso?: string): number => {
+  const at = iso ? DateTime.fromISO(iso) : undefined;
+  return at?.isValid ? at.toMillis() : 0;
+};
+
+// compressMeasurements 压缩后占用的真实对照：以压缩完成时刻为分界，取其后首条带用量的助手消息的
+// 输入 token——即压缩后第一次生成的真实测量——并算出它与 tokensAfter 估算的偏差百分比。分界缺失、
+// 该时刻之后尚无带用量消息时都不产生条目：压缩边界消息之后的既有轮次可能生成于压缩之前，其用量
+// 反映的是压缩前的占用，不能拿来与压缩后估算比较。
+const compressMeasurements = computed<Map<number, { actual: number; deviation: number }>>(() => {
+  const list = messages.value;
+  const measured = list
+    .map((m) => ({ promptTokens: m.promptTokens ?? 0, at: compressTimeOf(m.createdAt) }))
+    .filter((row) => row.promptTokens > 0 && row.at > 0);
+  const out = new Map<number, { actual: number; deviation: number }>();
+  for (const m of list) {
+    const c = m.compress;
+    if (!c || c.phase !== "done" || !c.tokensAfter || c.tokensAfter <= 0) {
+      continue;
+    }
+    const boundary = compressTimeOf(c.createdAt);
+    if (boundary <= 0) {
+      continue;
+    }
+    const hit = measured.find((row) => row.at > boundary);
+    if (!hit) {
+      continue;
+    }
+    out.set(m.key, {
+      actual: hit.promptTokens,
+      deviation: Math.round(((hit.promptTokens - c.tokensAfter) / c.tokensAfter) * 100),
+    });
+  }
+  return out;
+});
+
+// compressMeasuredTextOf 渲染估算偏差提示：压缩后首条真实测量的输入 token 与 tokensAfter 估算的
+// 偏差百分比（正数表示估算偏低）。无可用对照时返回空串，模板据此整行隐藏。
+const compressMeasuredTextOf = (m: ChatMessage): string => {
+  const measured = compressMeasurements.value.get(m.key);
+  if (!measured) {
+    return "";
+  }
+  const deviation = `${measured.deviation > 0 ? "+" : ""}${measured.deviation}%`;
+  return i18n.global.t("page.aiAssistant.compressMeasured", {
+    actual: measured.actual,
+    deviation,
   });
 };
 
@@ -3544,8 +4125,10 @@ const snapshotCompressOf = (
     summary: compress.summary,
     reason: compress.reason as CompressState["reason"],
     tokensBefore: compress.tokensBefore,
+    tokensBeforeEstimated: compress.tokensBeforeEstimated,
     foldedCount: compress.foldedCount,
     tokensAfter: compress.tokensAfter,
+    createdAt: compress.createdAt,
   };
 };
 
@@ -3582,6 +4165,7 @@ const chatMessageOfSnapshot = (snapshot: AssistantMessageSnapshot): ChatMessage 
   return {
     key: nextKey(),
     id: snapshot.id > 0 ? snapshot.id : undefined,
+    userMessageIndex: snapshot.userMessageIndex,
     role: snapshot.role === "user" ? "user" : snapshot.role === "system" ? "system" : "assistant",
     content: snapshot.content ?? "",
     createdAt: snapshot.createdAt || undefined,
@@ -3933,6 +4517,8 @@ const applyAssistantTurnCompleted = (
   agentRun.settle(sessionID);
   activeInterrupt = null;
   void loadSessions();
+  // 本轮提问已落库：刷新提问索引，使提问轨包含这条新提问并回填其轮次序号
+  void loadQuestions(sessionID);
 };
 
 // applyAssistantEvent 分派一条事件：快照 → 消息列表，实时 → store 块 + 承载消息。
@@ -3945,9 +4531,20 @@ const applyAssistantEvent = (sessionID: number, event: AssistantEventUnion): voi
       questionnaireOverrides.clear();
       approvalOverrides.clear();
       activeInterrupt = null;
+      // 页窗口元信息：首屏只回放最近一页，提问轨与「加载更早」据此决定还能否向前加载
+      renderWindow.value = {
+        first: event.payload.firstUserMessageIndex,
+        last: event.payload.lastUserMessageIndex,
+        total: event.payload.userMessageCount,
+      };
+      snapshotTurnIndex = Math.max(0, event.payload.firstUserMessageIndex - 1);
       return;
     case "snapshot.message": {
       const message = chatMessageOfSnapshot(event.payload.message);
+      if (message.role === "user") {
+        snapshotTurnIndex = message.userMessageIndex ?? snapshotTurnIndex + 1;
+      }
+      message.turnIndex = snapshotTurnIndex;
       messages.value.push(message);
       // 历史回放同样按主键归位用户消息，避免损坏的旧数据把提问排到回答之后
       if (message.role === "user") {
@@ -3988,7 +4585,7 @@ const applyAssistantEvent = (sessionID: number, event: AssistantEventUnion): voi
       applyAssistantMessageStarted(sessionID, event);
       return;
     case "turn.error":
-      if (event.payload.code === "retrying") {
+      if (event.payload.code === AGENT_TURN_ERROR_CODE.retrying) {
         // 非终态提示：模型调用将自动重试，不收敛运行态。
         return;
       }
@@ -4043,8 +4640,13 @@ const applyAssistantEvent = (sessionID: number, event: AssistantEventUnion): voi
           compress.summary ?? (compress.phase === "running" ? "" : previous?.summary || draft),
         reason: (compress.reason ?? "manual") as CompressState["reason"],
         tokensBefore: compress.tokensBefore,
+        tokensBeforeEstimated: compress.tokensBeforeEstimated,
         foldedCount: compress.foldedCount,
         tokensAfter: compress.tokensAfter,
+        // 实时事件不携带检查点落库时刻：终态按到达时刻补齐，作为压缩后首个真实测量的时间分界
+        createdAt:
+          compress.createdAt ??
+          (compress.phase === "running" ? previous?.createdAt : new Date().toISOString()),
       };
       // 压缩完成 / 失败即自动收起，回到三行截断态（用户仍可再次点击展开）
       if (compress.phase !== "running") {
@@ -4100,11 +4702,19 @@ const consumeAssistantStream = (
   let completed = false;
   let preempted = false;
   let received = false;
+  // gapped 标记本次订阅期间服务端丢弃过事件：结束后回放一次历史，避免局部内容缺失。
+  let gapped = false;
+  // idlePhase 非空表示订阅时已无在途运行（服务端下发 run.idle），取值即最近一次回合的阶段。
+  let idlePhase: string | null = null;
   unsubscribe = start({
     onSeq: (seq: number) => agentRun.noteSeq(sessionID, seq),
     onEvent: (event) => {
       received = true;
-      if (event.type === "interaction.waiting") {
+      if (event.type === "run.idle") {
+        idlePhase = event.payload.phase;
+      } else if (event.type === "stream.gap") {
+        gapped = true;
+      } else if (event.type === "interaction.waiting") {
         waiting = true;
       } else if (event.type === "turn.completed") {
         completed = true;
@@ -4118,8 +4728,23 @@ const consumeAssistantStream = (
       if (preempted) {
         return;
       }
+      if (idlePhase !== null) {
+        // 订阅时已无在途运行：按 run.idle 的阶段收敛本地运行态，不再无条件补发 /render。
+        const idleTarget = activeAssistantMessage();
+        if (idleTarget) {
+          idleTarget.streaming = false;
+          endReasoningStreamingOf(idleTarget);
+        }
+        agentRun.settle(sessionID);
+        // 阶段为终态而本地未收到 turn.completed：终态落在 render 与订阅之间的窗口，
+        // 回放一次历史补齐终态内容。
+        if (!completed && (idlePhase === "done" || idlePhase === "failed" || idlePhase === "cancelled")) {
+          void loadHistory(sessionID);
+        }
+        return;
+      }
       if (!received && opts?.reloadOnEmpty) {
-        // /events 返回 204：运行恰在 render 与续播之间完成，历史快照未包含终态，重新回放一次。
+        // 响应为空（无任何事件）：运行恰在 render 与续播之间完成，重新回放一次。
         void loadHistory(sessionID);
         return;
       }
@@ -4143,6 +4768,10 @@ const consumeAssistantStream = (
       const submitted = msg ? trySubmitApprovals(msg) : false;
       if (!submitted) {
         drainQueuedQuery(sessionID);
+      }
+      if (gapped) {
+        // 服务端曾因通道满丢弃事件：本地块可能局部缺失，回放一次历史以服务端事实为准。
+        void loadHistory(sessionID);
       }
     },
     onError: (text: string) => {
@@ -4217,7 +4846,7 @@ const trySubmitApprovals = (msg: ChatMessage): boolean => {
   activeAssistantKey = msg.key;
   agentRun.setState(sessionID, STATE_RUNNING, "");
   const request: AssistantActionRequest = {
-    action: "approval.decide",
+    action: AGENT_ACTION.approvalDecide,
     interruptId: interrupt?.interruptId || undefined,
     interruptIds: interrupt?.interruptIds,
     decisions,
@@ -4488,7 +5117,7 @@ const submitQuestionnaire = (payload: { answers: QuestionnaireAnswer[] }): void 
     custom: a.custom,
   }));
   const request: AssistantActionRequest = {
-    action: "questionnaire.submit",
+    action: AGENT_ACTION.questionnaireSubmit,
     interruptId: interrupt?.interruptId || undefined,
     interruptIds: interrupt?.interruptIds,
     answers,
@@ -4534,7 +5163,7 @@ const cancelQuestionnaire = (): void => {
     answer: "",
   }));
   const request: AssistantActionRequest = {
-    action: "questionnaire.submit",
+    action: AGENT_ACTION.questionnaireSubmit,
     interruptId: interrupt?.interruptId || undefined,
     interruptIds: interrupt?.interruptIds,
     answers,

@@ -12,10 +12,12 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/ai"
+	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
@@ -51,9 +53,31 @@ func (s *Store) CreateSessionWithOrigin(ctx context.Context, tenantName, title s
 		// user_union_id 为 users(union_id) 外键，零值不是合法属主。
 		return nil, errors.New("session store: user id is required")
 	}
-	kind, err := models.ParseAgentKind(agentKind)
-	if err != nil {
+	session := &ai.AgentSession{
+		TenantName:  tenantName,
+		UserUnionID: userUnionID,
+		Title:       title,
+		TargetModel: slot,
+		Status:      models.SessionStatusActive,
+		AgentKind:   agentKind,
+		Origin:      origin,
+	}
+	if err := s.db.WithContext(ctx).Create(session).Error; err != nil {
 		return nil, errors.WithStack(err)
+	}
+	return session, nil
+}
+
+// CreateChatSessionWithLimit 在会话数量上限内创建一个普通助手会话（origin=chat、status=active），
+// 落库字段与 CreateSessionWithOrigin 一致。单事务内先以 FOR UPDATE 锁定属主用户行、把同一用户的
+// 配额判定串行化，再统计该租户内该用户的活跃普通会话数：达到 maxSessions 时返回
+// contract.ErrSessionQuotaExceeded，不落库；maxSessions <= 0 表示不设上限。归档会话、非 chat 来源的
+// 内部运行会话（如周期报告）不计入活跃数，删除会话即释放名额。userUnionID 为空时返回英文错误且
+// 不落库。
+func (s *Store) CreateChatSessionWithLimit(ctx context.Context, tenantName, title string, slot models.Slot, agentKind models.AgentKind, userUnionID serializer.HexUUID, maxSessions int) (*ai.AgentSession, error) {
+	if userUnionID.IsNil() {
+		// user_union_id 为 users(union_id) 外键，零值不是合法属主。
+		return nil, errors.New("session store: user id is required")
 	}
 	session := &ai.AgentSession{
 		TenantName:  tenantName,
@@ -61,13 +85,65 @@ func (s *Store) CreateSessionWithOrigin(ctx context.Context, tenantName, title s
 		Title:       title,
 		TargetModel: slot,
 		Status:      models.SessionStatusActive,
-		AgentKind:   kind,
-		Origin:      origin,
+		AgentKind:   agentKind,
+		Origin:      models.SessionOriginChat,
 	}
-	if err := s.db.WithContext(ctx).Create(session).Error; err != nil {
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockUserRow(tx, userUnionID); err != nil {
+			return err
+		}
+		if maxSessions > 0 {
+			count, countErr := countActiveChatSessions(tx, tenantName, userUnionID)
+			if countErr != nil {
+				return countErr
+			}
+			if count >= int64(maxSessions) {
+				return contract.ErrSessionQuotaExceeded
+			}
+		}
+		if createErr := tx.Create(session).Error; createErr != nil {
+			return errors.WithStack(createErr)
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, errors.WithStack(err)
 	}
 	return session, nil
+}
+
+// CountActiveChatSessions 统计给定租户内某用户的活跃普通会话数（origin=chat 且 status=active）：
+// 归档会话与内部运行会话（如周期报告）不计入，与 ListSessions 的可见口径一致；供视图层在做配额
+// 预检（生成主题前早拒）时读取。
+func (s *Store) CountActiveChatSessions(ctx context.Context, tenantName string, userUnionID serializer.HexUUID) (int64, error) {
+	return countActiveChatSessions(s.db.WithContext(ctx), tenantName, userUnionID)
+}
+
+// lockUserRow 在事务内以 FOR UPDATE 锁定属主用户行，使「配额计数 + 插入」按用户串行化，避免计数
+// 校验通过后被并发创建超限（同一模式见访问密钥的 CreateWithLimit）。用户行缺失时按内部错误返回：
+// user_union_id 是 users 的真外键，调用点必定已持有有效属主。
+func lockUserRow(tx *gorm.DB, userUnionID serializer.HexUUID) error {
+	var user core.User
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Select("union_id").
+		Where("union_id = ?", userUnionID).
+		First(&user).Error; err != nil {
+		return errors.WithStack(err)
+	}
+	return nil
+}
+
+// countActiveChatSessions 统计给定租户内某用户的活跃普通会话数（origin=chat 且 status=active）：
+// 归档会话与内部运行会话不计入，与 ListSessions 的可见口径一致。
+func countActiveChatSessions(tx *gorm.DB, tenantName string, userUnionID serializer.HexUUID) (int64, error) {
+	var count int64
+	if err := tx.Model(&ai.AgentSession{}).
+		Where("tenant_name = ? AND user_union_id = ? AND origin = ? AND status = ?",
+			tenantName, userUnionID, models.SessionOriginChat, models.SessionStatusActive).
+		Count(&count).Error; err != nil {
+		return 0, errors.WithStack(err)
+	}
+	return count, nil
 }
 
 // GetSession 按 ID 查询会话，并限定其属于给定租户与属主用户（跨用户隔离）；不存在时返回
@@ -307,8 +383,10 @@ func (s *Store) TruncateMessagesFromUserMessage(ctx context.Context, sessionID u
 // 原摘要覆盖范围失去意义）。复制出的消息在新会话内 seq 从 1 连续重新编号（新 session_id 不同，
 // 不受 UNIQUE(session_id,user_union_id,seq) 影响），保留 role/message_kind/payload/content/draft/citations/
 // skill_id/skill_name/created_at 等载荷，不复制 id 与源 seq。新会话的 message_seq 直接置为复制条数（在插入时一次算好，
-// 供后续追加消息从 count+1 继续分配 seq）。
-func (s *Store) BranchSessionFromUserMessage(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, userMessageIndex int, title string) (*ai.AgentSession, error) {
+// 供后续追加消息从 count+1 继续分配 seq）。会话数量上限与新建会话同一口径：读取源会话后先在事务内锁定
+// 属主用户行并统计该租户的活跃普通会话数，达到 maxSessions 时返回 contract.ErrSessionQuotaExceeded
+// 且不落库（maxSessions <= 0 表示不设上限）。
+func (s *Store) BranchSessionFromUserMessage(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, userMessageIndex int, title string, maxSessions int) (*ai.AgentSession, error) {
 	if userMessageIndex < 1 {
 		return nil, errors.New("session store: user message index must be >= 1")
 	}
@@ -324,6 +402,20 @@ func (s *Store) BranchSessionFromUserMessage(ctx context.Context, sessionID uint
 		}
 		if err != nil {
 			return errors.WithStack(err)
+		}
+		// 分支同样占用一个活跃普通会话名额：先锁属主用户行把配额判定串行化，再计数判限。
+		// 租户与属主一律取源会话，避免调用方传入的属主与源会话不一致时绕过隔离。
+		if err := lockUserRow(tx, source.UserUnionID); err != nil {
+			return err
+		}
+		if maxSessions > 0 {
+			count, countErr := countActiveChatSessions(tx, source.TenantName, source.UserUnionID)
+			if countErr != nil {
+				return countErr
+			}
+			if count >= int64(maxSessions) {
+				return contract.ErrSessionQuotaExceeded
+			}
 		}
 		// 标题为空时沿用源会话标题，非空则用传入值覆盖。
 		newTitle := source.Title
@@ -516,6 +608,28 @@ func (s *Store) ListInteractions(ctx context.Context, sessionID uint, userUnionI
 	return items, nil
 }
 
+// ListInteractionsByAnchors 按会话内 seq 升序返回锚点消息落在指定集合内的交互（限定属主用户）。
+// includeUnanchored 为 true 时一并返回空锚点（message_id = 0）的交互——仅历史快照的末页需要，
+// 更早的页不把无锚点交互挂到页尾。anchors 为空且 includeUnanchored 为 false 时返回空切片。
+func (s *Store) ListInteractionsByAnchors(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, anchors []uint, includeUnanchored bool) ([]*ai.AgentInteraction, error) {
+	q := s.db.WithContext(ctx).Where("session_id = ? AND user_union_id = ?", sessionID, userUnionID)
+	switch {
+	case includeUnanchored && len(anchors) > 0:
+		q = q.Where("(message_id = 0 OR message_id IN ?)", anchors)
+	case includeUnanchored:
+		q = q.Where("message_id = 0")
+	case len(anchors) > 0:
+		q = q.Where("message_id IN ?", anchors)
+	default:
+		return []*ai.AgentInteraction{}, nil
+	}
+	var items []*ai.AgentInteraction
+	if err := q.Order("seq ASC").Find(&items).Error; err != nil {
+		return nil, errors.WithStack(err)
+	}
+	return items, nil
+}
+
 // UpdateInteractionStatus 更新一条持久化交互的状态（pending/answered/cancelled），按交互 ID + 属主
 // 用户定位；payload 非 nil 时一并替换业务 JSON（以 crypto 序列化器加密后经「结构体 + Select」写入，
 // map 形式会绕过序列化器把明文直写库），nil 表示只更新状态、保留原载荷。
@@ -696,6 +810,45 @@ func (s *Store) HistoryMessages(ctx context.Context, sessionID uint, tenantName 
 	return messages, nil
 }
 
+// UserMessageAnchor 是会话内一条用户消息的轻量定位锚点：只含消息主键与 seq，供历史快照按
+// 用户提问轮次分页时计算页窗口，不读取正文、载荷与技能列。
+type UserMessageAnchor struct {
+	// ID 消息主键
+	ID uint
+	// Seq 消息在会话内的序号（从 1 起）
+	Seq uint64
+}
+
+// ListUserMessageAnchors 按会话内 seq 升序返回全部用户消息锚点（限定租户与属主用户）；只取
+// id / seq 两列，使分页窗口计算的成本随提问条数而非会话消息总量增长。
+func (s *Store) ListUserMessageAnchors(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID) ([]UserMessageAnchor, error) {
+	var anchors []UserMessageAnchor
+	if err := s.db.WithContext(ctx).
+		Model(&ai.AgentMessage{}).
+		Select("id", "seq").
+		Where("session_id = ? AND tenant_name = ? AND user_union_id = ? AND role = ?", sessionID, tenantName, userUnionID, models.MessageRoleUser).
+		Order("seq ASC").
+		Scan(&anchors).Error; err != nil {
+		return nil, errors.WithStack(err)
+	}
+	return anchors, nil
+}
+
+// ListUserQuestions 按会话内 seq 升序返回全部用户消息（限定租户与属主用户），只取提问导航所需
+// 的列：主键、seq、正文、技能快照与创建时间；不读取助手消息、载荷与内容块。正文取 Content 列
+// （追加原生消息时已由载荷回填）。
+func (s *Store) ListUserQuestions(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID) ([]*ai.AgentMessage, error) {
+	var messages []*ai.AgentMessage
+	if err := s.db.WithContext(ctx).
+		Select("id", "seq", "content", "skill_id", "skill_name", "created_at").
+		Where("session_id = ? AND tenant_name = ? AND user_union_id = ? AND role = ?", sessionID, tenantName, userUnionID, models.MessageRoleUser).
+		Order("seq ASC").
+		Find(&messages).Error; err != nil {
+		return nil, errors.WithStack(err)
+	}
+	return messages, nil
+}
+
 // ListMessagesAfter 返回会话中 seq 大于 afterSeq 的消息（限定租户与属主用户，按会话内 seq 升序），
 // 供会话压缩取出「游标之后尚未摘要的全部消息」。
 func (s *Store) ListMessagesAfter(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID, afterSeq uint) ([]*ai.AgentMessage, error) {
@@ -856,6 +1009,37 @@ func (s *Store) UpdateNativeMessage(ctx context.Context, msg *ai.AgentMessage) e
 		return contract.ErrMessageNotFound
 	}
 	return nil
+}
+
+// SetMessagePhase 只更新一条已落库消息的生命周期阶段（按消息 ID + 会话 + 租户 + 属主用户定位），
+// 不触碰载荷与用量：运行期用它把「已被后继消息接替」的中间助手行从 running 回落为 none，使任何
+// 时刻只有正在生成的那一行是 running。目标消息不存在（含归属不符）时返回 contract.ErrMessageNotFound。
+func (s *Store) SetMessagePhase(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID, messageID uint, phase models.AgentRunPhase) error {
+	res := s.db.WithContext(ctx).Model(&ai.AgentMessage{}).
+		Where("id = ? AND session_id = ? AND tenant_name = ? AND user_union_id = ?", messageID, sessionID, tenantName, userUnionID).
+		Update("phase", phase)
+	if res.Error != nil {
+		return errors.WithStack(res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return contract.ErrMessageNotFound
+	}
+	return nil
+}
+
+// ConvergeInterruptedMessages 把仍停在 running 阶段的助手消息收敛为 failed，返回受影响行数。
+//
+// 运行期中间消息以 running 增量落库（会话轮次收口时原地改成终态），因此进程启动时不存在本进程的
+// 在途回合：此时仍为 running 的行必然是上一次进程生命周期里中断的回合。收敛使持久事实与界面口径
+// 一致（「上一次回答已中断」），并让模型历史不再看到一条假装仍在生成的助手消息。
+func (s *Store) ConvergeInterruptedMessages(ctx context.Context) (int64, error) {
+	res := s.db.WithContext(ctx).Model(&ai.AgentMessage{}).
+		Where("phase = ?", models.AgentRunPhaseRunning).
+		Update("phase", models.AgentRunPhaseFailed)
+	if res.Error != nil {
+		return 0, errors.WithStack(res.Error)
+	}
+	return res.RowsAffected, nil
 }
 
 // SetPendingInterrupt 写入会话当前挂起的根 interrupt ID（传空串即清除挂起），会话按 id + 属主用户
@@ -1019,6 +1203,92 @@ func (s *Store) AbortPendingRun(ctx context.Context, sessionID uint, userUnionID
 	})
 }
 
+// LatestConsumedRun 返回该会话最新一条已消费（status=consumed）的运行现场，供「挂起现场被并发 / 手动
+// 认领后仍可补偿重开」取回原始现场；无已消费现场时返回 contract.ErrAgentRunNotFound。
+func (s *Store) LatestConsumedRun(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID) (*ai.AgentRun, error) {
+	var run ai.AgentRun
+	err := s.db.WithContext(ctx).
+		Where("session_id = ? AND tenant_name = ? AND user_union_id = ? AND status = ?",
+			sessionID, tenantName, userUnionID, models.AgentRunStatusConsumed).
+		Order("id DESC").
+		First(&run).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, contract.ErrAgentRunNotFound
+	}
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	return &run, nil
+}
+
+// ReopenRun 以一条已消费的运行现场为模板补偿重开一条 pending 现场：锚点消息、档位、块水位线与引用
+// 复制自 source，待执行调用按入参加密重写，checkpoint 指向调用方新写入的现场键，reopened_from_id 记录
+// 来源行（仅审计）。单事务内先以 FOR UPDATE 锁定会话行，把同一会话的重开串行化：若该会话已存在
+// pending 现场（并发重的另一方已建成），直接返回该行、不重复建行；建行成功后把会话的
+// pending_interrupt_id 置为入参（与 SetPendingInterrupt 同一写法）。source 或其会话 ID 缺失时返回英文错误；
+// 会话不存在（含归属不符）时返回 contract.ErrSessionNotFound。
+func (s *Store) ReopenRun(ctx context.Context, source *ai.AgentRun, checkpointID string, pendingCallsJSON []byte, pendingInterruptID string) (*ai.AgentRun, error) {
+	if source == nil || source.SessionID == 0 {
+		return nil, errors.New("session store: nil or unidentified source agent run")
+	}
+	var reopened *ai.AgentRun
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var session ai.AgentSession
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Select("id").
+			Where("id = ? AND user_union_id = ?", source.SessionID, source.UserUnionID).
+			First(&session).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return contract.ErrSessionNotFound
+			}
+			return errors.WithStack(err)
+		}
+		var pending ai.AgentRun
+		existingErr := tx.Where("session_id = ? AND tenant_name = ? AND user_union_id = ? AND status = ?",
+			source.SessionID, source.TenantName, source.UserUnionID, models.AgentRunStatusPending).
+			Order("id DESC").
+			First(&pending).Error
+		if existingErr == nil {
+			// 已有 pending 现场：重开目标已达成，直接沿用该行（其挂起中断 ID 由建成方写入）。
+			reopened = &pending
+			return nil
+		}
+		if !errors.Is(existingErr, gorm.ErrRecordNotFound) {
+			return errors.WithStack(existingErr)
+		}
+		run := &ai.AgentRun{
+			TenantName:       source.TenantName,
+			UserUnionID:      source.UserUnionID,
+			SessionID:        source.SessionID,
+			Status:           models.AgentRunStatusPending,
+			Slot:             source.Slot,
+			AnchorMessageID:  source.AnchorMessageID,
+			BlockWatermark:   source.BlockWatermark,
+			CheckpointID:     checkpointID,
+			ReopenedFromID:   source.ID,
+			PendingCallsJSON: serializer.NewCrypto(pendingCallsJSON),
+		}
+		// 引用按字节复制：与来源行解耦，后续任一侧被清理都不影响本行。
+		if source.CitationsJSON != nil {
+			run.CitationsJSON = serializer.NewCrypto(source.CitationsJSON.Value())
+		}
+		if err := tx.Create(run).Error; err != nil {
+			return errors.WithStack(err)
+		}
+		if err := tx.Model(&ai.AgentSession{}).
+			Where("id = ? AND user_union_id = ?", source.SessionID, source.UserUnionID).
+			Update("pending_interrupt_id", pendingInterruptID).Error; err != nil {
+			return errors.WithStack(err)
+		}
+		reopened = run
+		return nil
+	})
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	return reopened, nil
+}
+
 // UpdateSummaryAndCheckpoint 在单事务内推进会话的滚动摘要：更新 agent_sessions 的 summary 与
 // summary_upto_seq，并追加一条 agent_session_compactions 压缩检查点（记录推进后的游标、摘要全文与
 // 展示度量，供回滚逐级回退 start bound，以及刷新后回显历史压缩记录）。reason 取 rolling（静默滚动）/
@@ -1050,6 +1320,10 @@ func (s *Store) UpdateSummaryAndCheckpoint(ctx context.Context, session *ai.Agen
 			Summary:      serializer.NewCrypto([]byte(summary)),
 			Reason:       reason,
 			TokensBefore: metrics.TokensBefore,
+			// 无真实测量时阈值判定按窗口消息估算占用，检查点据该标记区分「测量」与「估算」
+			TokensBeforeEstimated: metrics.TokensBeforeEstimated,
+			// 记录本次推进时生效的预算，供面板把压缩前占用与触发预算对照
+			BudgetTokens: metrics.BudgetTokens,
 			FoldedCount:  metrics.FoldedCount,
 			TokensAfter:  metrics.TokensAfter,
 		}
@@ -1061,14 +1335,26 @@ func (s *Store) UpdateSummaryAndCheckpoint(ctx context.Context, session *ai.Agen
 }
 
 // ListCompactions 返回会话内按 upto_seq 升序的全部压缩检查点（限定属主用户），供消息列表在刷新后
-// 回显历史压缩记录。仅取展示所需列——刻意不 Select summary，避免为回显而无谓解密摘要。
+// 回显历史压缩记录。仅取展示所需列——刻意不 Select summary，避免为回显而无谓解密摘要；
+// created_at 供调用方把「压缩完成时刻」作为压缩后首个真实测量的时间分界。
 func (s *Store) ListCompactions(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID) ([]*ai.AgentSessionCompaction, error) {
+	return s.ListCompactionsInRange(ctx, sessionID, userUnionID, 0, 0)
+}
+
+// ListCompactionsInRange 返回 upto_seq 落在 [fromSeq, toSeq] 的压缩检查点（限定属主用户，按
+// upto_seq 升序）；fromSeq / toSeq 为 0 表示该侧不设界。历史快照分页据此只读取页内的压缩记录。
+func (s *Store) ListCompactionsInRange(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, fromSeq, toSeq uint64) ([]*ai.AgentSessionCompaction, error) {
+	q := s.db.WithContext(ctx).
+		Select("id", "upto_seq", "reason", "tokens_before", "tokens_before_estimated", "budget_tokens", "folded_count", "tokens_after", "created_at").
+		Where("session_id = ? AND user_union_id = ?", sessionID, userUnionID)
+	if fromSeq > 0 {
+		q = q.Where("upto_seq >= ?", fromSeq)
+	}
+	if toSeq > 0 {
+		q = q.Where("upto_seq <= ?", toSeq)
+	}
 	var checkpoints []*ai.AgentSessionCompaction
-	if err := s.db.WithContext(ctx).
-		Select("id", "upto_seq", "reason", "tokens_before", "folded_count", "tokens_after").
-		Where("session_id = ? AND user_union_id = ?", sessionID, userUnionID).
-		Order("upto_seq ASC").
-		Find(&checkpoints).Error; err != nil {
+	if err := q.Order("upto_seq ASC").Find(&checkpoints).Error; err != nil {
 		return nil, errors.WithStack(err)
 	}
 	return checkpoints, nil
@@ -1078,11 +1364,23 @@ func (s *Store) ListCompactions(ctx context.Context, sessionID uint, userUnionID
 // 回放中的压缩块在展开时查看已完成内容。摘要为密文列，方法只取 upto_seq + summary，避免 ListCompactions
 // 为消息列表回显而解密全部摘要；无检查点时返回空映射。
 func (s *Store) ListCompactionSummaries(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID) (map[uint64]string, error) {
-	var checkpoints []*ai.AgentSessionCompaction
-	if err := s.db.WithContext(ctx).
+	return s.ListCompactionSummariesInRange(ctx, sessionID, userUnionID, 0, 0)
+}
+
+// ListCompactionSummariesInRange 返回 upto_seq 落在 [fromSeq, toSeq] 的压缩摘要全文；fromSeq /
+// toSeq 为 0 表示该侧不设界。历史快照分页据此只为页内压缩记录解密摘要。
+func (s *Store) ListCompactionSummariesInRange(ctx context.Context, sessionID uint, userUnionID serializer.HexUUID, fromSeq, toSeq uint64) (map[uint64]string, error) {
+	q := s.db.WithContext(ctx).
 		Select("upto_seq", "summary").
-		Where("session_id = ? AND user_union_id = ?", sessionID, userUnionID).
-		Find(&checkpoints).Error; err != nil {
+		Where("session_id = ? AND user_union_id = ?", sessionID, userUnionID)
+	if fromSeq > 0 {
+		q = q.Where("upto_seq >= ?", fromSeq)
+	}
+	if toSeq > 0 {
+		q = q.Where("upto_seq <= ?", toSeq)
+	}
+	var checkpoints []*ai.AgentSessionCompaction
+	if err := q.Find(&checkpoints).Error; err != nil {
 		return nil, errors.WithStack(err)
 	}
 	summaries := make(map[uint64]string, len(checkpoints))
@@ -1116,6 +1414,15 @@ func (s *Store) ContextTokens(ctx context.Context, sessionID uint, tenantName st
 	return msg.PromptTokens, nil
 }
 
+// ContextUsageValue 是会话展示占用的取值与口径：Tokens 为 token 数，Estimated 标记它是否来自估算
+// （压缩检查点的即时估算），为 false 时是末次真实测量；Tokens 为 0 表示「尚无测量」，不是「占用为 0」。
+type ContextUsageValue struct {
+	// Tokens 展示用上下文占用 token
+	Tokens int
+	// Estimated 该值是否为估算值（true 时界面上应标注为估算）
+	Estimated bool
+}
+
 // ContextUsage 返回会话用于展示的上下文占用：取「末次真实测量」与「最近一次带估算的压缩推进」中
 // 更晚发生者的 token 数——压缩本身不产生新的真实测量（见 ContextTokens），若压缩晚于末次测量
 // （即压缩后尚无生成落定），展示占用取该次压缩的即时估算（检查点 tokens_after）；此后任一生成落定
@@ -1123,22 +1430,22 @@ func (s *Store) ContextTokens(ctx context.Context, sessionID uint, tenantName st
 // （会话列表 / 详情 / 前端的占用指示），ContextTokens 服务压缩前的度量基线——压缩基线必须始终取
 // 真实测量，绝不能用上一次的估算去度量下一次压缩，否则估算偏差会逐次累积。
 // 会话既无测量也无估算时返回 0，含义同 ContextTokens：表示「尚无测量」，不是「占用为 0」。
-func (s *Store) ContextUsage(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID) (int, error) {
+func (s *Store) ContextUsage(ctx context.Context, sessionID uint, tenantName string, userUnionID serializer.HexUUID) (ContextUsageValue, error) {
 	usage, err := s.ContextUsageBySession(ctx, tenantName, userUnionID, []uint{sessionID})
 	if err != nil {
-		return 0, errors.WithStack(err)
+		return ContextUsageValue{}, errors.WithStack(err)
 	}
 	return usage[sessionID], nil
 }
 
 // ContextUsageBySession 批量返回每个会话用于展示的上下文占用（口径同 ContextUsage）：分别取每个
-// 会话末次真实测量的助手消息与最近一条带估算的压缩检查点，逐会话取更晚发生者。两侧各以一条分组
-// 查询批量取回（避免逐会话查询的 N+1），再在 Go 侧按落库时间合并——取舍规则只在此一处实现，单会话
-// 口径即本方法的单元素特例。无可用值的会话不出现在结果中（调用方缺省为 0），sessionIDs 为空时返回
-// 空 map。
-func (s *Store) ContextUsageBySession(ctx context.Context, tenantName string, userUnionID serializer.HexUUID, sessionIDs []uint) (map[uint]int, error) {
+// 会话末次真实测量的助手消息与最近一条带估算的压缩检查点，逐会话取更晚发生者，并标记取值是否来自
+// 估算，供界面区分「测量」与「估算」。两侧各以一条分组查询批量取回（避免逐会话查询的 N+1），再在
+// Go 侧按落库时间合并——取舍规则只在此一处实现，单会话口径即本方法的单元素特例。
+// 无可用值的会话不出现在结果中（调用方缺省为零值），sessionIDs 为空时返回空 map。
+func (s *Store) ContextUsageBySession(ctx context.Context, tenantName string, userUnionID serializer.HexUUID, sessionIDs []uint) (map[uint]ContextUsageValue, error) {
 	if len(sessionIDs) == 0 {
-		return map[uint]int{}, nil
+		return map[uint]ContextUsageValue{}, nil
 	}
 	measured, err := s.latestMeasuredUsage(ctx, tenantName, userUnionID, sessionIDs)
 	if err != nil {
@@ -1148,17 +1455,17 @@ func (s *Store) ContextUsageBySession(ctx context.Context, tenantName string, us
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	out := make(map[uint]int, len(measured)+len(estimated))
+	out := make(map[uint]ContextUsageValue, len(measured)+len(estimated))
 	for id, row := range measured {
-		out[id] = row.Tokens
+		out[id] = ContextUsageValue{Tokens: row.Tokens}
 		// 估算侧更晚发生时取估算值；同一时刻落库时保留真实测量侧（精确值优先于近似值），故用严格 After。
 		if est, ok := estimated[id]; ok && est.Happened.After(row.Happened) {
-			out[id] = est.Tokens
+			out[id] = ContextUsageValue{Tokens: est.Tokens, Estimated: true}
 		}
 	}
 	for id, row := range estimated {
 		if _, ok := measured[id]; !ok {
-			out[id] = row.Tokens
+			out[id] = ContextUsageValue{Tokens: row.Tokens, Estimated: true}
 		}
 	}
 	return out, nil

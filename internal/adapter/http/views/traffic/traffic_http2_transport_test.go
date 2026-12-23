@@ -34,7 +34,7 @@ const http2TestReqHeaderPlaintext = "Bearer secret-token"
 
 // setupTrafficHttp2TestRouter 创建明文 HTTP/2 路由测试引擎：
 // 注入 i18n、raw 库与真实租户中间件，与生产装配保持一致。
-func setupTrafficHttp2TestRouter(rawDB *database.DB) *gin.Engine {
+func setupTrafficHttp2TestRouter(rawDB, coreDB *database.DB) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(func(c *gin.Context) {
@@ -48,7 +48,8 @@ func setupTrafficHttp2TestRouter(rawDB *database.DB) *gin.Engine {
 		CookieName: "tenant",
 	}))
 	r.Use(middlewares.TenantMiddleware())
-	deps := views.Deps{Raw: views.NewDBDeps(rawDB)}
+	// raw 库与核心库经注册期依赖注入：详情接口需读核心库解析标签规则归属
+	deps := views.Deps{Raw: views.NewDBDeps(rawDB), Core: views.NewDBDeps(coreDB)}
 
 	r.POST("/traffic/http2-transport/list", views.Bind(deps, Http2TransportListGet))
 	r.POST("/traffic/http2-transport/detail", views.Bind(deps, Http2TransportDetailGet))
@@ -240,10 +241,11 @@ func TestHttp2TransportOutProjectionContract(t *testing.T) {
 func TestHttp2TransportTenantIsolationAndProjection(t *testing.T) {
 	Convey("测试明文 HTTP/2 租户隔离与投影", t, func() {
 		rawDB := testdb.Raw(t)
+		coreDB := testdb.Core(t)
 		restore := withTrafficTenantCache("tenant-a", "tenant-b", middlewares.DefaultTenant)
 		defer restore()
 
-		r := setupTrafficHttp2TestRouter(rawDB)
+		r := setupTrafficHttp2TestRouter(rawDB, coreDB)
 		now := time.Now().UTC()
 		from, to := now.Add(-time.Hour), now.Add(time.Hour)
 

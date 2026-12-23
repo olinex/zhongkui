@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -149,9 +150,9 @@ func TestSessionStore_RenameAndStatus(t *testing.T) {
 	}
 }
 
-// TestSessionStore_DeleteCascadesMessages 测试删除会话时消息、压缩检查点、长期记忆与挂起运行现场
-// 在同一事务内硬删除，会话行本身亦为真实（硬）删除（GetSession 返回
-// contract.ErrSessionNotFound，且 agent_sessions 中不再有该行）。
+// TestSessionStore_DeleteCascadesMessages 测试删除会话时消息、压缩检查点、长期记忆、挂起运行现场
+// 及其 checkpoint（挂起图状态与交互回退快照）在同一事务内硬删除，会话行本身亦为真实（硬）删除
+// （GetSession 返回 contract.ErrSessionNotFound，且 agent_sessions 中不再有该行）。
 func TestSessionStore_DeleteCascadesMessages(t *testing.T) {
 	db := newTestSessionDB(t)
 	store, err := NewStore(db)
@@ -175,9 +176,18 @@ func TestSessionStore_DeleteCascadesMessages(t *testing.T) {
 		session.ID, "default", session.UserUnionID, models.AgentKindKnowledge).Error; err != nil {
 		t.Fatalf("inserting an agent memory error = %v", err)
 	}
-	if err := db.Exec("INSERT INTO agent_runs (session_id, tenant_name, user_union_id, status, slot) VALUES (?, ?, ?, ?, ?)",
-		session.ID, "default", session.UserUnionID, models.AgentRunStatusPending, models.SlotStandard).Error; err != nil {
+	// 挂起运行的图现场（agent_checkpoints）经 agent_runs.checkpoint_id 关联、交互回退快照以
+	// redo:<会话ID>:<交互ID> 为键，两者都没有外键，删除会话须显式清理。
+	runCheckpointID := fmt.Sprintf("run-checkpoint-%d", session.ID)
+	if err := db.Exec("INSERT INTO agent_runs (session_id, tenant_name, user_union_id, status, slot, checkpoint_id) VALUES (?, ?, ?, ?, ?, ?)",
+		session.ID, "default", session.UserUnionID, models.AgentRunStatusPending, models.SlotStandard, runCheckpointID).Error; err != nil {
 		t.Fatalf("inserting an agent run error = %v", err)
+	}
+	redoCheckpointID := RedoCheckpointID(session.ID, 7)
+	for _, checkpointID := range []string{runCheckpointID, redoCheckpointID} {
+		if err := db.Create(&ai.AgentCheckpoint{CheckpointID: checkpointID, Payload: encTestValue("graph state")}).Error; err != nil {
+			t.Fatalf("creating checkpoint %q error = %v", checkpointID, err)
+		}
 	}
 	if err := store.DeleteSession(ctx, session.ID, "default", session.UserUnionID); err != nil {
 		t.Fatalf("DeleteSession error = %v", err)
@@ -196,6 +206,15 @@ func TestSessionStore_DeleteCascadesMessages(t *testing.T) {
 	// （残留一行 deleted_at 非空）计数即非 0，从而暴露「未硬删除」的回归。
 	assertNoRowsForSession(t, db, "agent_memories", session.ID)
 	assertNoRowsForSession(t, db, "agent_runs", session.ID)
+	// 挂起现场与交互回退快照须同事务清掉：残留即成为无人引用的孤儿 checkpoint 行。
+	var checkpointRows int64
+	if err := store.DB().Raw("SELECT count(*) FROM agent_checkpoints WHERE checkpoint_id IN (?, ?)", runCheckpointID, redoCheckpointID).
+		Scan(&checkpointRows).Error; err != nil {
+		t.Fatalf("counting the checkpoints of the deleted session error = %v", err)
+	}
+	if checkpointRows != 0 {
+		t.Errorf("agent_checkpoints rows for the deleted session = %d, want 0 (checkpoints must be hard deleted)", checkpointRows)
+	}
 	// 会话行本身须真实删除（整行消失），而非软删除（deleted_at 置位、行仍在）。
 	var sessionRows int64
 	if err := db.Raw("SELECT count(*) FROM agent_sessions WHERE id = ?", session.ID).Scan(&sessionRows).Error; err != nil {
@@ -324,25 +343,25 @@ func TestSessionStore_ContextUsage_SkipsUnmeasured(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ContextUsage error = %v", err)
 	}
-	if usage != 300 {
-		t.Errorf("ContextUsage() = %d, want the last measured 300 (no compaction yet)", usage)
+	if usage.Tokens != 300 || usage.Estimated {
+		t.Errorf("ContextUsage() = %+v, want the last measured 300 flagged as measured (no compaction yet)", usage)
 	}
 	bySession, err := store.ContextUsageBySession(ctx, "default", testUserUnionID, []uint{session.ID})
 	if err != nil {
 		t.Fatalf("ContextUsageBySession error = %v", err)
 	}
-	if bySession[session.ID] != 300 {
-		t.Errorf("ContextUsageBySession()[%d] = %d, want 300", session.ID, bySession[session.ID])
+	if bySession[session.ID].Tokens != 300 || bySession[session.ID].Estimated {
+		t.Errorf("ContextUsageBySession()[%d] = %+v, want 300 flagged as measured", session.ID, bySession[session.ID])
 	}
 
-	// 全无测量的会话：单会话返回 0，批量结果中不出现（调用方缺省为 0）
+	// 全无测量的会话：单会话返回零值，批量结果中不出现（调用方缺省为零值）
 	unmeasured, err := store.CreateSession(ctx, "default", "t2", "m", "knowledge", testUserUnionID)
 	if err != nil {
 		t.Fatalf("CreateSession error = %v", err)
 	}
 	appendMsg(unmeasured.ID, models.MessageRoleAssistant, 0)
-	if got, err := store.ContextUsage(ctx, unmeasured.ID, unmeasured.TenantName, testUserUnionID); err != nil || got != 0 {
-		t.Errorf("ContextUsage(unmeasured) = (%d, %v), want (0, nil)", got, err)
+	if got, err := store.ContextUsage(ctx, unmeasured.ID, unmeasured.TenantName, testUserUnionID); err != nil || got.Tokens != 0 {
+		t.Errorf("ContextUsage(unmeasured) = (%+v, %v), want the zero value", got, err)
 	}
 	bySession, err = store.ContextUsageBySession(ctx, "default", testUserUnionID, []uint{unmeasured.ID})
 	if err != nil {
@@ -381,15 +400,15 @@ func TestSessionStore_ContextUsage_PrefersLaterCompactionEstimate(t *testing.T) 
 		contract.CompactionMetrics{TokensBefore: 6670, FoldedCount: 2, TokensAfter: 4100}); err != nil {
 		t.Fatalf("UpdateSummaryAndCheckpoint error = %v", err)
 	}
-	if got, err := store.ContextUsage(ctx, session.ID, session.TenantName, testUserUnionID); err != nil || got != 4100 {
-		t.Errorf("ContextUsage() = (%d, %v), want the post-compaction estimate 4100", got, err)
+	if got, err := store.ContextUsage(ctx, session.ID, session.TenantName, testUserUnionID); err != nil || got.Tokens != 4100 || !got.Estimated {
+		t.Errorf("ContextUsage() = (%+v, %v), want the post-compaction estimate 4100 flagged as estimated", got, err)
 	}
 	if got, err := store.ContextTokens(ctx, session.ID, session.TenantName, testUserUnionID); err != nil || got != 6670 {
 		t.Errorf("ContextTokens() = (%d, %v), want the untouched measurement baseline 6670", got, err)
 	}
 	// 批量口径与单会话一致。
-	if bySession, err := store.ContextUsageBySession(ctx, "default", testUserUnionID, []uint{session.ID}); err != nil || bySession[session.ID] != 4100 {
-		t.Errorf("ContextUsageBySession() = (%d, %v), want 4100", bySession[session.ID], err)
+	if bySession, err := store.ContextUsageBySession(ctx, "default", testUserUnionID, []uint{session.ID}); err != nil || bySession[session.ID].Tokens != 4100 || !bySession[session.ID].Estimated {
+		t.Errorf("ContextUsageBySession() = (%+v, %v), want 4100 flagged as estimated", bySession[session.ID], err)
 	}
 
 	// 压缩后的一次生成落定：新的助手消息行更晚落库，展示占用由真实测量接管。
@@ -399,11 +418,11 @@ func TestSessionStore_ContextUsage_PrefersLaterCompactionEstimate(t *testing.T) 
 	}); err != nil {
 		t.Fatalf("AppendMessage error = %v", err)
 	}
-	if got, err := store.ContextUsage(ctx, session.ID, session.TenantName, testUserUnionID); err != nil || got != 4300 {
-		t.Errorf("ContextUsage() = (%d, %v), want the fresh measurement 4300", got, err)
+	if got, err := store.ContextUsage(ctx, session.ID, session.TenantName, testUserUnionID); err != nil || got.Tokens != 4300 || got.Estimated {
+		t.Errorf("ContextUsage() = (%+v, %v), want the fresh measurement 4300 flagged as measured", got, err)
 	}
-	if bySession, err := store.ContextUsageBySession(ctx, "default", testUserUnionID, []uint{session.ID}); err != nil || bySession[session.ID] != 4300 {
-		t.Errorf("ContextUsageBySession() = (%d, %v), want 4300", bySession[session.ID], err)
+	if bySession, err := store.ContextUsageBySession(ctx, "default", testUserUnionID, []uint{session.ID}); err != nil || bySession[session.ID].Tokens != 4300 || bySession[session.ID].Estimated {
+		t.Errorf("ContextUsageBySession() = (%+v, %v), want 4300 flagged as measured", bySession[session.ID], err)
 	}
 
 	// 不带估算的推进（静默滚动）：不参与取舍，展示占用仍取末次真实测量。
@@ -411,8 +430,8 @@ func TestSessionStore_ContextUsage_PrefersLaterCompactionEstimate(t *testing.T) 
 		contract.CompactionMetrics{TokensBefore: 4300, FoldedCount: 1}); err != nil {
 		t.Fatalf("UpdateSummaryAndCheckpoint(rolling) error = %v", err)
 	}
-	if got, err := store.ContextUsage(ctx, session.ID, session.TenantName, testUserUnionID); err != nil || got != 4300 {
-		t.Errorf("ContextUsage(rolling advance) = (%d, %v), want the measurement 4300", got, err)
+	if got, err := store.ContextUsage(ctx, session.ID, session.TenantName, testUserUnionID); err != nil || got.Tokens != 4300 || got.Estimated {
+		t.Errorf("ContextUsage(rolling advance) = (%+v, %v), want the measurement 4300 flagged as measured", got, err)
 	}
 }
 
@@ -770,6 +789,14 @@ func TestSessionStore_UpdateSummaryAndCheckpoint(t *testing.T) {
 	if checkpoints[0].TokensBefore != 4096 || checkpoints[0].FoldedCount != 3 || checkpoints[0].TokensAfter != 2048 {
 		t.Errorf("checkpoint metrics = (tokens_before=%d, folded_count=%d, tokens_after=%d), want (4096, 3, 2048)",
 			checkpoints[0].TokensBefore, checkpoints[0].FoldedCount, checkpoints[0].TokensAfter)
+	}
+	// 展示路径（ListCompactions）需带回推进的落库时刻：前端以它作为「压缩后首个真实测量」的时间分界。
+	listed, err := store.ListCompactions(ctx, session.ID, session.UserUnionID)
+	if err != nil {
+		t.Fatalf("ListCompactions error = %v", err)
+	}
+	if len(listed) != 1 || listed[0].CreatedAt.IsZero() {
+		t.Fatalf("ListCompactions = %+v, want one checkpoint carrying created_at", listed)
 	}
 	// 检查点摘要列为密文：直读原始列不得出现明文。
 	var row struct {

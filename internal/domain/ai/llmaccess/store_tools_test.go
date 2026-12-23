@@ -12,6 +12,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
+	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/tools"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/tools/mcp"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/ai"
@@ -86,7 +88,7 @@ func newTestToolDB(t *testing.T) *database.DB {
 	if err != nil {
 		t.Fatalf("gorm.Open(sqlite) error = %v", err)
 	}
-	if err := gdb.AutoMigrate(&ai.McpServer{}, &ai.LlmTool{}); err != nil {
+	if err := gdb.AutoMigrate(&ai.McpServer{}, &ai.LlmTool{}, &ai.LlmToolTenantBlacklist{}); err != nil {
 		t.Fatalf("AutoMigrate error = %v", err)
 	}
 	return gdb
@@ -163,6 +165,77 @@ func containsName(names []string, want string) bool {
 	return false
 }
 
+// TestClientToolRowsFollowEnabledFlag 校验 client 工具的 schema 随 llm_tools.enabled 出现或消失，
+// 且并入的 schema 与 agent 装配执行器取自同一份工具注册表（同一指针），从而停用即 schema 与执行器
+// 同时消失。
+func TestClientToolRowsFollowEnabledFlag(t *testing.T) {
+	db := newTestToolDB(t)
+	store, err := NewStore(db)
+	if err != nil {
+		t.Fatalf("NewStore error = %v", err)
+	}
+	seedTool(t, db, contract.AskUserToolName, models.ToolSourceClient, nil, "", true)
+	seedTool(t, db, contract.ApiInvokeToolName, models.ToolSourceClient, nil, "", false)
+
+	set, err := store.LoadTools(context.Background(), nil, nil)
+	if err != nil {
+		t.Fatalf("LoadTools error = %v", err)
+	}
+	names := make([]string, 0, len(set.Infos))
+	for _, info := range set.Infos {
+		names = append(names, info.Name)
+	}
+	if strings.Join(names, ",") != contract.AskUserToolName {
+		t.Fatalf("assembled client schemas = %v, want only %q", names, contract.AskUserToolName)
+	}
+	spec, ok := tools.LookupSpec(contract.AskUserToolName)
+	if !ok || spec.Schema == nil {
+		t.Fatalf("ask_user has no schema in the tool registry")
+	}
+	if set.Infos[0] != spec.Schema {
+		t.Fatal("the assembled client schema is not the one declared by the tool registry")
+	}
+}
+
+// TestLoadToolsTenantBlacklist 校验租户黑名单随装配一并读入：启用工具的黑名单聚合为
+// 「工具名 → 租户集合」，停用工具的黑名单行不进入结果，且未登记黑名单的工具不出现键。
+func TestLoadToolsTenantBlacklist(t *testing.T) {
+	db := newTestToolDB(t)
+	store, err := NewStore(db)
+	if err != nil {
+		t.Fatalf("NewStore error = %v", err)
+	}
+	enabled := seedTool(t, db, "json", models.ToolSourceBuiltin, nil, "", true)
+	disabled := seedTool(t, db, "uuid", models.ToolSourceBuiltin, nil, "", false)
+	for _, entry := range []ai.LlmToolTenantBlacklist{
+		{ToolID: enabled.ID, TenantName: "ns-a"},
+		{ToolID: enabled.ID, TenantName: "ns-b"},
+		{ToolID: disabled.ID, TenantName: "ns-a"},
+	} {
+		row := entry
+		if err := db.Create(&row).Error; err != nil {
+			t.Fatalf("seed blacklist (%d, %q) error = %v", entry.ToolID, entry.TenantName, err)
+		}
+	}
+
+	set, err := store.LoadTools(context.Background(), nil, nil)
+	if err != nil {
+		t.Fatalf("LoadTools error = %v", err)
+	}
+	tenants := set.TenantBlacklist["json"]
+	if len(tenants) != 2 {
+		t.Fatalf("blacklisted tenants of json = %v, want ns-a and ns-b", tenants)
+	}
+	for _, want := range []string{"ns-a", "ns-b"} {
+		if _, ok := tenants[want]; !ok {
+			t.Errorf("blacklist of json is missing %q", want)
+		}
+	}
+	if _, ok := set.TenantBlacklist["uuid"]; ok {
+		t.Error("a disabled tool must not contribute a blacklist entry")
+	}
+}
+
 // TestLoadToolsEnabledAndDegrade 验证工具装配的两个关键契约：只装配 enabled 的行（禁用的工具
 // 不出现、禁用的服务器其工具整体跳过且不告警），以及 MCP 端点故障按服务器粒度降级——不可达的
 // 服务器只产生英文告警、其余可达服务器的工具照常装配、整体返回 nil 错误。同时覆盖内置工具
@@ -208,7 +281,7 @@ func TestLoadToolsEnabledAndDegrade(t *testing.T) {
 	serverD := seedMCPServer(t, db, "srv-d", "http://d.test/mcp", true)
 	seedTool(t, db, "tool-d1", models.ToolSourceMCP, &serverD.ID, "remote-d1", true)
 
-	set, err := store.LoadTools(context.Background(), nil)
+	set, err := store.LoadTools(context.Background(), nil, nil)
 	if err != nil {
 		t.Fatalf("LoadTools error = %v, want nil (a degraded MCP endpoint must not fail)", err)
 	}
@@ -297,7 +370,7 @@ func TestLoadToolsRealDialerUnreachableDegrades(t *testing.T) {
 	server := seedMCPServer(t, db, "srv-dead", "http://127.0.0.1:1/mcp", true)
 	seedTool(t, db, "tool-dead", models.ToolSourceMCP, &server.ID, "remote-dead", true)
 
-	set, err := store.LoadTools(context.Background(), nil)
+	set, err := store.LoadTools(context.Background(), nil, nil)
 	if err != nil {
 		t.Fatalf("LoadTools error = %v, want nil (an unreachable MCP server must not fail the assembly)", err)
 	}
@@ -334,7 +407,7 @@ func TestLoadToolsNoEnabledRows(t *testing.T) {
 	server := seedMCPServer(t, db, "srv-off", "http://off.test/mcp", true)
 	seedTool(t, db, "tool-off", models.ToolSourceMCP, &server.ID, "remote-off", false)
 
-	set, err := store.LoadTools(context.Background(), nil)
+	set, err := store.LoadTools(context.Background(), nil, nil)
 	if err != nil {
 		t.Fatalf("LoadTools error = %v", err)
 	}
@@ -351,16 +424,16 @@ func TestLoadToolsNoEnabledRows(t *testing.T) {
 
 // TestCloseToolsMultiServerClosesAllSessions 固化多 MCP 服务器场景下快照关闭会话的行为：装配
 // 建立的句柄按服务器一条累积，CloseTools 逐条关闭全部句柄（不因某条失败而中断后续），仅把失败
-// 错误合并返回；其中「拨号成功但取工具失败」的服务器其句柄已登记、同样被关闭（无泄漏），而拨号
-// 失败的服务器没有句柄可关。同时固化该函数的幂等契约：首次关闭的错误不会在重复调用时重现。
+// 错误合并返回；其中「拨号成功但取工具失败」的服务器其会话在装配期即被关闭（无泄漏），拨号失败
+// 的服务器没有句柄可关。同时固化该函数的幂等契约：首次关闭的错误不会在重复调用时重现。
 func TestCloseToolsMultiServerClosesAllSessions(t *testing.T) {
 	db := newTestToolDB(t)
 	store, err := NewStore(db)
 	if err != nil {
 		t.Fatalf("NewStore error = %v", err)
 	}
-	// 四台可达服务器各一条句柄，其中两台关闭失败、一台取工具失败（句柄仍应被关闭）；
-	// 另有一台拨号失败（不产生句柄）。
+	// 三台可达且取工具成功的服务器各一条句柄，其中两台关闭失败；一台取工具失败（会话在装配期
+	// 立即关闭）；一台拨号失败（不产生句柄）。
 	connOK := &fakeMCPConn{tools: map[string]tool.BaseTool{"remote-1": &fakeTool{name: "remote-1"}}}
 	connCloseErr2 := &fakeMCPConn{
 		tools:    map[string]tool.BaseTool{"remote-2": &fakeTool{name: "remote-2"}},
@@ -395,15 +468,16 @@ func TestCloseToolsMultiServerClosesAllSessions(t *testing.T) {
 		seedTool(t, db, "tool-"+s.name, models.ToolSourceMCP, &server.ID, "remote-"+strconv.Itoa(i+1), true)
 	}
 
-	set, err := store.LoadTools(context.Background(), nil)
+	set, err := store.LoadTools(context.Background(), nil, nil)
 	if err != nil {
 		t.Fatalf("LoadTools error = %v, want nil", err)
 	}
-	// 句柄按服务器一条累积：四台可达服务器 → 四条（拨号失败的 srv-5 不产生句柄）。
-	if got := len(set.conns); got != 4 {
-		t.Fatalf("assembled %d session handles, want 4 (one per reachable server)", got)
+	// 句柄按服务器一条累积：取工具成功的三台服务器 → 三条（srv-4 取工具失败时其会话已在装配期
+	// 关闭，srv-5 拨号失败不产生句柄）。
+	if got := len(set.conns); got != 3 {
+		t.Fatalf("assembled %d session handles, want 3 (one per successfully loaded server)", got)
 	}
-	// srv-4 取工具失败 → 其工具被跳过，但仍持有句柄；srv-5 不可达 → 告警。
+	// srv-4 取工具失败 → 其工具被跳过；srv-5 不可达 → 告警。
 	got := toolNames(t, set)
 	want := []string{"remote-1", "remote-2", "remote-3"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
@@ -413,7 +487,7 @@ func TestCloseToolsMultiServerClosesAllSessions(t *testing.T) {
 		t.Errorf("warnings = %v, want both srv-4 (tools/list) and srv-5 (unreachable)", set.Warnings)
 	}
 
-	// 经 Snapshot 关闭（生产路径）：全部四条句柄都被关闭一次。
+	// 经 Snapshot 关闭（生产路径）：被借用的三条句柄各关闭一次；srv-4 的会话已在装配期关闭。
 	snap := EmptySnapshot()
 	snap.MountTools(set)
 	err = snap.CloseTools()

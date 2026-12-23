@@ -2,15 +2,18 @@
 // 检索，可依据上一轮结果改写查询多次调用，从而由模型自行编排检索时机与查询语句。工具本身无状态：
 // 检索器接口 KnowledgeSearcher 与命中条目 KnowledgeHit 声明在本包，由 internal/domain/ai 适配实现
 // （internal/domain/ai 单向依赖本包，故接口与类型必须留在本包内以避免导入环）；租户与文档限定由适配
-// 器持有，模型入参只有 query，无法越权改变租户范围。检索器与单条内容截断长度经 ctx 注入，取不到
-// 时工具返回英文错误。参数 schema 由 eino 的 tool/utils.InferTool 按入参结构体推导。
+// 器持有，模型入参只有 query，无法越权改变租户范围。检索器、单条内容截断长度与结果字节预算经 ctx
+// 注入，取不到时工具返回英文错误；结果序列化后按字节预算自检，超预算走结构化裁剪而绝不裸截断。
+// 参数 schema 由 eino 的 tool/utils.InferTool 按入参结构体推导。
 
 package tools
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 
+	"zhongkuisec.com/zhongkui/internal/domain/ai/budget"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/pkg/docconv"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -25,8 +28,8 @@ var knowledgeSearchFormats = []string{
 	string(docconv.FormatCapability),
 }
 
-// knowledgeRuntimeKey 是知识检索运行期检索器与截断长度在 ctx 中的键。用私有空结构体作键可避免与
-// 其他包或本包其他上下文的键冲突（只有本包能构造该类型的值）。
+// knowledgeRuntimeKey 是知识检索运行期检索器、截断长度与结果字节预算在 ctx 中的键。用私有空结构体
+// 作键可避免与其他包或本包其他上下文的键冲突（只有本包能构造该类型的值）。
 type knowledgeRuntimeKey struct{}
 
 // KnowledgeHit 是知识检索工具的一次命中条目。
@@ -44,6 +47,9 @@ type KnowledgeHit struct {
 	// Complete 内容是否为整篇文档展开结果（small-to-big）：为 true 时不再按 SnippetLimit 截断，
 	// 由上层（internal/domain/ai）在检索结果上标记。
 	Complete bool
+	// LowConfidence 本次检索结果是否整体低置信度（最高分低于相关度阈值）：由上层在检索结果上
+	// 标记，工具据此提示模型不要据此编造答案。
+	LowConfidence bool
 	// Citation 本次运行内稳定的来源编号（1 起，由上层采集器去重后分配）；模型在正文中引用该条
 	// 内容时据此标注 [citation]。0 表示未分配（如采集器缺失）。
 	Citation int
@@ -63,10 +69,12 @@ type KnowledgeRuntime struct {
 	Searcher KnowledgeSearcher
 	// SnippetLimit 单条命中的内容截断长度（rune 数），非正数表示不截断
 	SnippetLimit int
+	// ResultBudgetBytes 序列化后结果的字节上限（与单条工具结果预算同源）；非正数表示不自检
+	ResultBudgetBytes int
 }
 
-// WithKnowledgeRuntime 把知识检索运行期检索器与截断长度写入 ctx，供 knowledge_search 在工具
-// 循环中取回。
+// WithKnowledgeRuntime 把知识检索运行期检索器、截断长度与结果字节预算写入 ctx，供
+// knowledge_search 在工具循环中取回。
 func WithKnowledgeRuntime(ctx context.Context, rt KnowledgeRuntime) context.Context {
 	return context.WithValue(ctx, knowledgeRuntimeKey{}, rt)
 }
@@ -103,10 +111,14 @@ type knowledgeSearchItem struct {
 }
 
 // knowledgeSearchResult 是 knowledge_search 返回给模型的 JSON 载荷：results 为命中列表（无命中时
-// 为空数组而非 null），message 为可选的补充说明（如空结果提示）。
+// 为空数组而非 null），lowConfidence 标记结果集是否整体低置信度，message 为可选的补充说明
+// （如空结果提示）。
 type knowledgeSearchResult struct {
 	// Results 命中条目列表（无命中时为空数组）
 	Results []knowledgeSearchItem `json:"results"`
+	// LowConfidence 结果集整体低置信度：无命中或最高分不足阈值时为 true，提示模型本次检索没有
+	// 可用依据，应换查询词重试或说明知识库中暂无相关资料
+	LowConfidence bool `json:"lowConfidence,omitempty"`
 	// Message 补充说明（可选，空结果时为提示文案）
 	Message string `json:"message,omitempty"`
 }
@@ -121,23 +133,25 @@ var knowledgeSearchTool = mustInferTool(
 		"请在相应位置标注 [citation]（多处来源写作 [1][2]），编号只能取自该字段。"+
 		"需要查询平台原生接口的用途、入参或出参字段时，传 format=native_api；"+
 		"查询已迁移数据表时传 format=schema；查询平台能力地图与能力明细时传 format=capability。"+
+		"当出参 lowConfidence 为 true（未检索到结果或匹配度整体偏低）时，不要据此编造答案，"+
+		"应换用其他查询词重试，或明确说明知识库中暂无相关资料。"+
 		"检索范围（租户与文档）由本次运行固定，调用无法改变。",
-	func(ctx context.Context, in knowledgeSearchArgs) (knowledgeSearchResult, error) {
+	func(ctx context.Context, in knowledgeSearchArgs) (string, error) {
 		query := strings.TrimSpace(in.Query)
 		if query == "" {
-			return knowledgeSearchResult{}, errors.New("knowledge_search: query must be non-empty")
+			return "", errors.New("knowledge_search: query must be non-empty")
 		}
 		format, err := knowledgeSearchFormat(in.Format)
 		if err != nil {
-			return knowledgeSearchResult{}, errors.WithStack(err)
+			return "", errors.WithStack(err)
 		}
 		rt, ok := knowledgeRuntimeFrom(ctx)
 		if !ok || rt.Searcher == nil {
-			return knowledgeSearchResult{}, errors.New("knowledge_search: no knowledge runtime in context")
+			return "", errors.New("knowledge_search: no knowledge runtime in context")
 		}
 		hits, err := rt.Searcher.Search(ctx, query, format)
 		if err != nil {
-			return knowledgeSearchResult{}, errors.WithStack(err)
+			return "", errors.WithStack(err)
 		}
 		results := make([]knowledgeSearchItem, 0, len(hits))
 		for _, hit := range hits {
@@ -156,12 +170,38 @@ var knowledgeSearchTool = mustInferTool(
 			})
 		}
 		result := knowledgeSearchResult{Results: results}
-		if len(results) == 0 {
-			result.Message = "未检索到匹配的知识，请改用其他查询词重试"
+		// 低置信度是结果集级事实：任一命中被上层标记（最高分不足阈值）即整体低置信度；无命中
+		// （含被阈值全部过滤）同样视为没有可用依据，而不是「知识库为空」的强断言。
+		for _, hit := range hits {
+			if hit.LowConfidence {
+				result.LowConfidence = true
+				break
+			}
 		}
-		return result, nil
+		if len(results) == 0 {
+			result.LowConfidence = true
+			result.Message = "未检索到匹配的知识，请改用其他查询词重试"
+		} else if result.LowConfidence {
+			result.Message = "检索结果的相关度偏低，请改用其他查询词重试；若仍无改善，请说明知识库中暂无相关资料"
+		}
+		return marshalKnowledgeResult(result, rt.ResultBudgetBytes)
 	},
 )
+
+// marshalKnowledgeResult 把结果序列化后按运行期字节预算自检：超预算时交由 budget.TrimJSON 做
+// 结构化裁剪（按结果条目丢弃、保留 JSON 骨架与 truncated 标记），而不是截断正文——裸截断会让模型
+// 读到半篇规格，且可能破坏 JSON 结构。返回值为可直接作为工具输出文本的合法 JSON（不裁剪时与原
+// 序列化完全一致）。
+func marshalKnowledgeResult(result knowledgeSearchResult, budgetBytes int) (string, error) {
+	raw, err := json.Marshal(result)
+	if err != nil {
+		return "", errors.WithStack(err)
+	}
+	if budgetBytes <= 0 || len(raw) <= budgetBytes {
+		return string(raw), nil
+	}
+	return budget.TrimJSON(string(raw), budgetBytes), nil
+}
 
 // knowledgeSearchFormat 校验并归一化可选分区：空串表示不限定；其余必须属于四类生成分区，
 // 其他取值返回英文错误，避免模型用人工导入格式绕过检索范围约定。

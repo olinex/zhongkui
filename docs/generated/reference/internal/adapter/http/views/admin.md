@@ -431,7 +431,7 @@ InvitationRevoke 撤销一条邀请。
 撤销只置 revoked\_at 而不删行：已兑换的邀请是审计记录，撤销后既不可再用也不丢失痕迹。 目标必须属于当前租户，跨租户按不存在处理。
 
 <a name="MetricNamesGet"></a>
-## func [MetricNamesGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L250>)
+## func [MetricNamesGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L251>)
 
 ```go
 func MetricNamesGet(c *gin.Context, deps views.Deps)
@@ -440,7 +440,7 @@ func MetricNamesGet(c *gin.Context, deps views.Deps)
 MetricNamesGet 处理指标清单查询：返回窗口内出现过的指标名、类型、单位与 scope。 租户条件由请求上下文决定：普通租户只看到自身与平台级指标， 系统租户可按 tenant 下钻，不传 tenant 时为跨租户总览。
 
 <a name="MetricSummaryGet"></a>
-## func [MetricSummaryGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L385>)
+## func [MetricSummaryGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L386>)
 
 ```go
 func MetricSummaryGet(c *gin.Context, deps views.Deps)
@@ -449,7 +449,7 @@ func MetricSummaryGet(c *gin.Context, deps views.Deps)
 MetricSummaryGet 处理指标概览查询：按指标名与类型聚合点数、总量、均值与直方图样本， 直方图另按窗口内累加的桶计数插值出 P10 / P50 / P90。 属性过滤（识别域、结果、原因、协议、规则、阶段）全部走 attributes JSON 的等值条件， 属性键取自常量、请求取值走占位符绑定。
 
 <a name="MetricTimeseriesGet"></a>
-## func [MetricTimeseriesGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L668>)
+## func [MetricTimeseriesGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L678>)
 
 ```go
 func MetricTimeseriesGet(c *gin.Context, deps views.Deps)
@@ -786,7 +786,7 @@ URL路径参数：
 - 简单的成功响应，不包含数据体
 
 <a name="UserBatchSetActive"></a>
-## func [UserBatchSetActive](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L393>)
+## func [UserBatchSetActive](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L402>)
 
 ```go
 func UserBatchSetActive(active bool) views.HandlerFunc
@@ -803,7 +803,7 @@ UserBatchSetActive 批量设置用户激活/禁用状态的处理函数工厂。
 - views.HandlerFunc: 批量处理用户状态设置的处理函数
 
 <a name="UserCreate"></a>
-## func [UserCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L190>)
+## func [UserCreate](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L199>)
 
 ```go
 func UserCreate(c *gin.Context, deps views.Deps)
@@ -825,7 +825,7 @@ UserCreate 处理管理员创建用户请求 路由：POST /api/v1/admin/user/cr
 - 失败: 返回相应的错误信息（如用户名或邮箱已存在、验证失败）
 
 <a name="UserDetailGet"></a>
-## func [UserDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L258>)
+## func [UserDetailGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L267>)
 
 ```go
 func UserDetailGet(c *gin.Context, deps views.Deps)
@@ -847,7 +847,7 @@ URL参数:
 - 失败: 返回相应的错误信息
 
 <a name="UserFrontendConfigReset"></a>
-## func [UserFrontendConfigReset](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L670>)
+## func [UserFrontendConfigReset](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L679>)
 
 ```go
 func UserFrontendConfigReset(c *gin.Context, deps views.Deps)
@@ -869,7 +869,7 @@ URL参数:
 - 失败: 返回相应的错误信息
 
 <a name="UserGroupJoin"></a>
-## func [UserGroupJoin](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L528>)
+## func [UserGroupJoin](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L537>)
 
 ```go
 func UserGroupJoin(c *gin.Context, deps views.Deps)
@@ -880,7 +880,7 @@ UserGroupJoin 处理用户加入用户组请求。 组名按请求租户解析�
 守卫：禁止把自身加入用户组；目标用户必须在本租户可见；用户组必须归属本租户 或为共享内置组；操作者必须具备该用户组当前全部 p 行权限。
 
 <a name="UserGroupLeave"></a>
-## func [UserGroupLeave](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L588>)
+## func [UserGroupLeave](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L597>)
 
 ```go
 func UserGroupLeave(c *gin.Context, deps views.Deps)
@@ -891,7 +891,7 @@ UserGroupLeave 处理用户离开用户组请求。
 守卫：禁止把自身移出用户组；目标用户必须在本租户可见；用户组必须归属本租户 或为共享内置组；移出 system/superuser 组时不得移除最后一名启用的超级管理员。
 
 <a name="UserListGet"></a>
-## func [UserListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L131>)
+## func [UserListGet](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L140>)
 
 ```go
 func UserListGet(c *gin.Context, deps views.Deps)
@@ -913,7 +913,7 @@ UserListGet 处理获取用户列表请求 支持分页、排序和过滤查询�
 - 失败: 返回相应的错误信息
 
 <a name="UserPasswordReset"></a>
-## func [UserPasswordReset](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L463>)
+## func [UserPasswordReset](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L472>)
 
 ```go
 func UserPasswordReset(c *gin.Context, deps views.Deps)
@@ -941,7 +941,7 @@ URL参数:
 - 失败: 返回相应的错误信息（如用户不存在、密码强度不足）
 
 <a name="UserUpdate"></a>
-## func [UserUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L323>)
+## func [UserUpdate](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L332>)
 
 ```go
 func UserUpdate(c *gin.Context, deps views.Deps)
@@ -967,7 +967,7 @@ URL参数:
 - 失败: 返回相应的错误信息
 
 <a name="AdminUserPasswordResetIn"></a>
-## type [AdminUserPasswordResetIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L53-L56>)
+## type [AdminUserPasswordResetIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L55-L58>)
 
 AdminUserPasswordResetIn 定义管理员重置用户密码的输入结构体
 
@@ -983,7 +983,7 @@ type AdminUserPasswordResetIn struct {
 ```
 
 <a name="AdminUserPasswordResetOut"></a>
-## type [AdminUserPasswordResetOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L62-L65>)
+## type [AdminUserPasswordResetOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L64-L67>)
 
 AdminUserPasswordResetOut 定义管理员重置用户密码的输出结构体
 
@@ -1507,7 +1507,7 @@ type InvitationOut struct {
 ```
 
 <a name="MetricNameOut"></a>
-## type [MetricNameOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L226-L239>)
+## type [MetricNameOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L227-L240>)
 
 MetricNameOut 定义指标清单中的一个指标。
 
@@ -1529,7 +1529,7 @@ type MetricNameOut struct {
 ```
 
 <a name="MetricNamesIn"></a>
-## type [MetricNamesIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L212-L223>)
+## type [MetricNamesIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L213-L224>)
 
 MetricNamesIn 定义指标清单查询的入参；时间范围缺省时取最近 1 小时。
 
@@ -1549,7 +1549,7 @@ type MetricNamesIn struct {
 ```
 
 <a name="MetricNamesOut"></a>
-## type [MetricNamesOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L242-L245>)
+## type [MetricNamesOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L243-L246>)
 
 MetricNamesOut 定义指标清单查询的出参。
 
@@ -1561,7 +1561,7 @@ type MetricNamesOut struct {
 ```
 
 <a name="MetricPointOut"></a>
-## type [MetricPointOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L569-L578>)
+## type [MetricPointOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L579-L588>)
 
 MetricPointOut 定义时间序列上的一个时间桶。
 
@@ -1579,7 +1579,7 @@ type MetricPointOut struct {
 ```
 
 <a name="MetricSeriesOut"></a>
-## type [MetricSeriesOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L581-L587>)
+## type [MetricSeriesOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L591-L597>)
 
 MetricSeriesOut 定义一条按标签区分的指标序列。
 
@@ -1594,7 +1594,7 @@ type MetricSeriesOut struct {
 ```
 
 <a name="MetricSummaryIn"></a>
-## type [MetricSummaryIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L287-L311>)
+## type [MetricSummaryIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L288-L312>)
 
 MetricSummaryIn 定义指标概览查询的入参：可枚举的过滤维度一律使用枚举类型并由 enum 标签校验。
 
@@ -1627,7 +1627,7 @@ type MetricSummaryIn struct {
 ```
 
 <a name="MetricSummaryItemOut"></a>
-## type [MetricSummaryItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L325-L350>)
+## type [MetricSummaryItemOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L326-L351>)
 
 MetricSummaryItemOut 定义单个指标的概览聚合结果。
 
@@ -1661,7 +1661,7 @@ type MetricSummaryItemOut struct {
 ```
 
 <a name="MetricSummaryOut"></a>
-## type [MetricSummaryOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L376-L379>)
+## type [MetricSummaryOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L377-L380>)
 
 MetricSummaryOut 定义指标概览查询的出参。
 
@@ -1673,7 +1673,7 @@ type MetricSummaryOut struct {
 ```
 
 <a name="MetricTimeseriesIn"></a>
-## type [MetricTimeseriesIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L552-L566>)
+## type [MetricTimeseriesIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L562-L576>)
 
 MetricTimeseriesIn 定义指标时间序列查询的入参。
 
@@ -1696,7 +1696,7 @@ type MetricTimeseriesIn struct {
 ```
 
 <a name="MetricTimeseriesOut"></a>
-## type [MetricTimeseriesOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L590-L609>)
+## type [MetricTimeseriesOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/metrics.go#L600-L619>)
 
 MetricTimeseriesOut 定义指标时间序列查询的出参。
 
@@ -2053,13 +2053,18 @@ type TenantUpdateIn struct {
 ```
 
 <a name="UserBaseDetailOut"></a>
-## type [UserBaseDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L69-L99>)
+## type [UserBaseDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L73-L108>)
 
-UserBaseDetailOut 定义用户基础详情输出结构体 包含用户的基本信息和系统字段，用于用户详情和列表展示
+UserBaseDetailOut 定义用户基础详情输出结构体 包含用户的基本信息和系统字段，用于用户详情和列表展示。 用户表以 union\_id 为主键（无自增 id 列），故不嵌入 BaseSoftDeleteItemOut（它会带出 id 列）， 只保留创建 / 更新 / 删除时间三个系统字段。
 
 ```go
 type UserBaseDetailOut struct {
-    utils.BaseSoftDeleteItemOut // 嵌入基础软删除输出结构，包含ID、创建时间、更新时间、删除时间等系统字段
+    // CreatedAt 账号创建时间
+    CreatedAt time.Time `json:"createdAt"`
+    // UpdatedAt 账号最近更新时间
+    UpdatedAt time.Time `json:"updatedAt"`
+    // DeletedAt 账号软删除时间，未删除为空
+    DeletedAt *time.Time `json:"deletedAt"`
 
     // UnionID 表示用户的全局唯一标识符
     // 使用HexUUID类型，确保在整个系统中的唯一性
@@ -2092,7 +2097,7 @@ type UserBaseDetailOut struct {
 ```
 
 <a name="UserBatchActiveIn"></a>
-## type [UserBatchActiveIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L380-L383>)
+## type [UserBatchActiveIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L389-L392>)
 
 UserBatchActiveIn 批量设置用户激活状态的请求输入结构。 UnionIDs 接受标量（单个 unionID 字符串）或数组（多个 unionID 字符串）。
 
@@ -2104,7 +2109,7 @@ type UserBatchActiveIn struct {
 ```
 
 <a name="UserCreateIn"></a>
-## type [UserCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L43-L46>)
+## type [UserCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L45-L48>)
 
 UserCreateIn 定义管理员创建用户的输入结构体 继承个人资料与登录凭据结构，包含用户名、密码、昵称和邮箱
 
@@ -2116,7 +2121,7 @@ type UserCreateIn struct {
 ```
 
 <a name="UserDetailOut"></a>
-## type [UserDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L103-L109>)
+## type [UserDetailOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L112-L118>)
 
 UserDetailOut 定义用户完整详情输出结构体 包含用户的基本信息及其关联的用户组列表，用于用户详情查询
 
@@ -2131,7 +2136,7 @@ type UserDetailOut struct {
 ```
 
 <a name="UserGroupIn"></a>
-## type [UserGroupIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L35-L39>)
+## type [UserGroupIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L37-L41>)
 
 UserGroupIn 定义用户加入/离开用户组的输入参数结构体。 成员关系租户恒为请求租户，入参不得指定。
 
@@ -2144,7 +2149,7 @@ type UserGroupIn struct {
 ```
 
 <a name="UserListOut"></a>
-## type [UserListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L113-L117>)
+## type [UserListOut](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/admin/admin_user.go#L122-L126>)
 
 UserListOut 定义用户列表输出结构体 用于分页查询用户列表时的返回结构，包含分页统计信息
 

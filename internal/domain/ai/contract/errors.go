@@ -19,6 +19,8 @@ var (
 	ErrAgentRunConsumed = errors.New("agent run already consumed")
 	// ErrInteractionLocked 会话已达轮次上限，拒绝新提问（视图层映射为业务码 1305）
 	ErrInteractionLocked = errors.New("agent interaction locked")
+	// ErrSessionQuotaExceeded 会话数量已达上限，拒绝新建普通会话（视图层映射为业务码 1307）
+	ErrSessionQuotaExceeded = errors.New("agent session quota exceeded")
 	// ErrInteractionBusy 当前交互状态不允许该操作（视图层映射为业务码 1306）
 	ErrInteractionBusy = errors.New("agent interaction busy")
 	// ErrInteractionNotFound 交互不存在（含归属不符）

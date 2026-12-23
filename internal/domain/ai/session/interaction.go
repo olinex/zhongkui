@@ -1,7 +1,8 @@
 // 本文件承载会话交互状态的单一权威推导与过渡守卫。交互状态不是新的可变状态列，而是既有事实
-// （在途活动、挂起现场、会话消息、轮次上限、最近助手终局）的纯函数：StateOf 是全函数，任意
-// 输入必落且仅落一个主状态，不会出现「未定义」或「同时命中两个状态」的空档。会话详情、会话
-// 列表、在途运行快照与流式 state 事件一律复用这里的出参结构，前端不自行拼状态；五个守卫
+// （在途活动、挂起现场、会话消息、轮次上限、最近助手终局）的纯函数：对合法事实（枚举字段均取
+// 已登记成员）StateOf 是全函数，任意输入必落且仅落一个主状态，不会出现「未定义」或「同时命中
+// 两个状态」的空档；枚举字段为空串属调用方编程错误，直接 panic。会话详情、会话列表、在途运行
+// 快照与流式 state 事件一律复用这里的出参结构，前端不自行拼状态；五个守卫
 // （CanSend / CanCancel / CanRollback / CanCompact / CanRerunUserInput）同样只依据 StateOf 的
 // 推导结果判定，避免各处重写「能不能操作」的判断逻辑。
 
@@ -32,8 +33,8 @@ type InteractionFacts struct {
 	UserTurns int
 	// MaxUserTurns 轮次上限（来源为全局参数 session.maxUserTurns）；<=0 视为不设上限，永不锁定。
 	MaxUserTurns int
-	// LastAssistantPhase 会话内最近一条助手消息的终局阶段（done/failed/cancelled）；none 表示
-	// 无助手消息或该消息尚未终结（例如仍在生成中），两者在推导时同归为「成功」。
+	// LastAssistantPhase 会话内最近一条助手消息的终局阶段（done/failed/cancelled）；none 表示会话
+	// 尚无任何助手产出（空会话）或终局事实读取失败，推导为「未开始」而不是「成功」。
 	LastAssistantPhase models.AgentRunPhase
 }
 
@@ -117,10 +118,19 @@ func normalizePendingSubstate(kind models.AgentInteractionSubstate) models.Agent
 }
 
 // pausedSubstateOf 把最近助手消息的终局阶段映射为暂停子状态：done→成功、failed→失败、
-// cancelled→用户中止；none（无助手消息、尚未终结）与未知阶段一律归为成功，与 spec
-// 「none → 成功」的口径一致（空会话即暂停/成功）。
+// cancelled→用户中止、none→未开始。none 表示「会话尚无任何助手产出」（空会话或终局事实读取
+// 失败），不能当作成功，否则无法区分「从未运行」与「上次成功」；其余非终局阶段（在途 / 挂起 /
+// 未知）走到暂停主状态属残缺事实，沿用「无错误即成功」的兜底。
+//
+// 空串违反「枚举取值非空」契约（枚举事实须以 NewInteractionFacts 的 none 起底，不得靠零值兜底），
+// 属调用方编程错误，直接 panic 而不是静默按某一子状态呈现。
 func pausedSubstateOf(phase models.AgentRunPhase) models.AgentInteractionSubstate {
+	if phase == "" {
+		panic("ai/session: paused substate requires a non-empty agent run phase")
+	}
 	switch phase {
+	case models.AgentRunPhaseNone:
+		return models.AgentInteractionSubstateIdle
 	case models.AgentRunPhaseFailed:
 		return models.AgentInteractionSubstateFailed
 	case models.AgentRunPhaseCancelled:

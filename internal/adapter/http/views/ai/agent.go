@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -76,9 +77,12 @@ type AgentSessionItemOut struct {
 	ReviewValve models.ReviewValve `json:"reviewValve"`
 	// Summary 会话滚动摘要，无摘要时为空串
 	Summary string `json:"summary"`
-	// ContextTokens 会话的上下文占用度量：最近一条有用量记录的助手消息的输入 token 数
-	// （无可用测量为 0，0 表示「尚无测量」而非「占用为 0」，见 sessionstore.Store.ContextTokens）
+	// ContextTokens 会话的上下文占用度量：末次真实测量与更晚的压缩后估算中更晚者
+	//（无可用值为 0，0 表示「尚无测量」而非「占用为 0」，见 sessionstore.Store.ContextUsage）
 	ContextTokens int `json:"contextTokens"`
+	// ContextTokensEstimated 标记 ContextTokens 是否为估算值（压缩检查点的即时估算），
+	// 前端据此把数值标注为估算
+	ContextTokensEstimated bool `json:"contextTokensEstimated"`
 	// ContextLimit 会话有效档位的上下文 token 容量（≤ 0 表示该档位关闭占用展示与自动压缩）
 	ContextLimit int `json:"contextLimit"`
 	// InteractionState 会话交互主状态（waiting/running/paused/locked），由既有事实推导（不落库）；
@@ -171,17 +175,43 @@ type AgentMessageItemOut struct {
 type AgentMessageCompressOut struct {
 	// Reason 触发本次推进的原因（rolling 静默滚动 / auto 自动压缩 / manual 手动压缩）
 	Reason string `json:"reason"`
-	// TokensBefore 推进前会话上下文占用 token（三种原因均为真实值）
+	// TokensBefore 推进前会话上下文占用 token：有末次真实测量时记测量值，无测量时记按窗口消息
+	// 估算的占用（是否估算见 TokensBeforeEstimated）
 	TokensBefore int `json:"tokensBefore"`
+	// TokensBeforeEstimated 标记 TokensBefore 是否为估算值，前端据此把该数值标注为估算
+	TokensBeforeEstimated bool `json:"tokensBeforeEstimated"`
 	// FoldedCount 本次折叠进摘要的消息条数（三种原因均为真实条数）
 	FoldedCount int `json:"foldedCount"`
 	// TokensAfter 本次推进后上下文占用的即时估算 token（仅 auto / manual 给出，静默滚动与估算
 	// 不可用时为 0）
 	TokensAfter int `json:"tokensAfter"`
+	// CreatedAt 本次推进的落库时刻：作为「压缩后首个真实测量」的时间分界，前端据此取该时刻之后
+	// 首条带用量的助手消息与 TokensAfter 对比
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // AgentMessageListOut 定义 AI 助手会话消息列表输出。
 type AgentMessageListOut []AgentMessageItemOut
+
+// AgentQuestionItemOut 定义会话用户提问索引的一项：只承载提问导航与分页定位所需的最小字段，
+// 不含助手消息载荷、内容块与交互。
+type AgentQuestionItemOut struct {
+	// MessageID 用户消息主键：提问轨定位与分页 anchor 均以轮次序号为准，主键供前端去重
+	MessageID uint `json:"messageID"`
+	// UserMessageIndex 该提问在会话内的序号（从 1 起，仅计用户消息、按 seq 升序）
+	UserMessageIndex int `json:"userMessageIndex"`
+	// Content 提问正文
+	Content string `json:"content"`
+	// SkillID 该轮选用的技能 ID，0 表示未选技能
+	SkillID uint `json:"skillID"`
+	// SkillName 该轮选用的技能名称快照，空表示未选技能
+	SkillName string `json:"skillName"`
+	// CreatedAt 提问创建时间
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// AgentQuestionListOut 定义会话用户提问索引输出。
+type AgentQuestionListOut []AgentQuestionItemOut
 
 // AgentMessageTruncateIn 定义截断 AI 助手会话消息的请求输入。
 type AgentMessageTruncateIn struct {
@@ -283,6 +313,30 @@ type AgentSlotStatusOut struct {
 	ThinkingToggle bool `json:"thinkingToggle"`
 }
 
+// AgentMCPHealthOut 是单台 MCP 服务器的健康快照（AgentStatusOut.tools）：握手耗时、连续失败
+// 次数与最后成功时刻，使停摆服务器在状态页可见而非只留一条日志。
+type AgentMCPHealthOut struct {
+	// Server 服务器名
+	Server string `json:"server"`
+	// LastOK 最后一次成功完成握手与取工具的时刻（从未成功时为 null）
+	LastOK *time.Time `json:"lastOK"`
+	// HandshakeMS 最近一次成功握手的耗时（毫秒）
+	HandshakeMS int64 `json:"handshakeMS"`
+	// Failures 连续失败次数（成功后归零）
+	Failures int `json:"failures"`
+}
+
+// AgentAuditGradingOut 是工具调用审核分级（auditLevel）的可用性快照，供状态页展示分级依赖：
+// 分级模型未绑定时前端显示「分级不可用」，并按 fallback 说明审批口径。
+type AgentAuditGradingOut struct {
+	// Available 分级模型（flash 档位）当前是否可用
+	Available bool `json:"available"`
+	// Slot 分级实际使用的档位：可用时为 flash，不可用时为 none（取值来自枚举类 llmSlot）
+	Slot models.Slot `json:"slot"`
+	// Fallback 分级不可用时的降级策略（参数 agent.auditFallback 的生效值，取值来自枚举类 auditFallback）
+	Fallback contract.AuditFallbackStrategy `json:"fallback"`
+}
+
 // AgentStatusOut 定义 AI 助手状态输出。
 type AgentStatusOut struct {
 	// Enabled AI 能力是否已完整装配启用
@@ -310,11 +364,20 @@ type AgentStatusOut struct {
 	DefaultReviewValve models.ReviewValve `json:"defaultReviewValve"`
 	// ParamOverrideCount 当前值与出厂值不同的行为参数条数（0 表示全部参数仍为出厂值）
 	ParamOverrideCount int `json:"paramOverrideCount"`
-	// CompactThresholdRatio 触发自动压缩的占用比例阈值
-	CompactThresholdRatio float64 `json:"compactThresholdRatio"`
+	// BudgetRatio 上下文预算占比（参数 context.budgetRatio 的生效值）：占用达到容量 × 该比例
+	// 时触发自动压缩，前端据此给占用指示转警示色
+	BudgetRatio float64 `json:"budgetRatio"`
+	// AuditGrading 工具调用审核分级的可用性与降级策略：分级模型不可用时状态页显示「分级不可用」
+	AuditGrading AgentAuditGradingOut `json:"auditGrading"`
+	// Tools MCP 服务器健康快照（按服务器名排序）：握手耗时、连续失败次数与最后成功时刻，
+	// 停摆服务器据此在状态页可见
+	Tools []AgentMCPHealthOut `json:"tools"`
 	// MaxUserTurns 会话轮次上限（参数 session.maxUserTurns 的生效值），供前端在尚无会话时展示
 	// 闸门口径（≤ 0 表示不设上限，永不锁定）
 	MaxUserTurns int `json:"maxUserTurns"`
+	// MaxSessions 会话数量上限（参数 session.maxSessions 的生效值），供前端在创建会话前提示配额；
+	// ≤ 0 表示不设上限
+	MaxSessions int `json:"maxSessions"`
 	// Reason AI 能力不可用的原因说明（按请求语言本地化；可用时为空）
 	Reason string `json:"reason"`
 	// LiveRun 指定会话当前回合的状态快照（请求未指定会话或该会话尚未产生回合时为 nil），
@@ -323,32 +386,33 @@ type AgentStatusOut struct {
 }
 
 // newAgentSessionItemOut 将会话模型映射为视图层输出项：上下文占用（contextTokens）由调用方按
-// 场景提供（新建/分支为 0，列表批量取、详情等单条取）；容量（contextLimit）取自运行时快照中
-// 会话有效档位绑定模型的上下文容量，有效档位为会话记录的 TargetModel，为 none 时回落 agent.defaultSlot；
-// 交互状态五项（state/substate/locked/userTurns/maxUserTurns）由调用方按 interactionSnapshot 取快照填入，
-// 与守卫判定同口径。
-func newAgentSessionItemOut(s *modelsai.AgentSession, snap *llmaccess.Snapshot, contextTokens int, state sessionstore.InteractionSnapshot) AgentSessionItemOut {
+// 场景提供（新建/分支为 0，列表批量取、详情等单条取），并随占用一并给出是否为估算；容量（contextLimit）
+// 取自运行时快照中会话有效档位绑定模型的上下文容量，有效档位为会话记录的 TargetModel，为 none 时
+// 回落 agent.defaultSlot；交互状态五项（state/substate/locked/userTurns/maxUserTurns）由调用方按
+// interactionSnapshot 取快照填入，与守卫判定同口径。
+func newAgentSessionItemOut(s *modelsai.AgentSession, snap *llmaccess.Snapshot, usage sessionstore.ContextUsageValue, state sessionstore.InteractionSnapshot) AgentSessionItemOut {
 	slot := s.TargetModel
 	if slot == "" || slot == models.SlotNone {
 		slot = snap.DefaultSlot()
 	}
 	return AgentSessionItemOut{
-		ID:                  s.ID,
-		Title:               s.Title,
-		Slot:                s.TargetModel,
-		Status:              s.Status,
-		AgentKind:           s.AgentKind,
-		ReviewValve:         s.ReviewValve,
-		Summary:             string(s.Summary.Value()),
-		ContextTokens:       contextTokens,
-		ContextLimit:        snap.SlotContextLimit(slot),
-		InteractionState:    state.State,
-		InteractionSubstate: state.Substate,
-		Locked:              state.Locked,
-		UserTurns:           state.UserTurns,
-		MaxUserTurns:        state.MaxUserTurns,
-		CreatedAt:           s.CreatedAt,
-		UpdatedAt:           s.UpdatedAt,
+		ID:                     s.ID,
+		Title:                  s.Title,
+		Slot:                   s.TargetModel,
+		Status:                 s.Status,
+		AgentKind:              s.AgentKind,
+		ReviewValve:            s.ReviewValve,
+		Summary:                string(s.Summary.Value()),
+		ContextTokens:          usage.Tokens,
+		ContextTokensEstimated: usage.Estimated,
+		ContextLimit:           snap.SlotContextLimit(slot),
+		InteractionState:       state.State,
+		InteractionSubstate:    state.Substate,
+		Locked:                 state.Locked,
+		UserTurns:              state.UserTurns,
+		MaxUserTurns:           state.MaxUserTurns,
+		CreatedAt:              s.CreatedAt,
+		UpdatedAt:              s.UpdatedAt,
 	}
 }
 
@@ -408,7 +472,8 @@ func agentMessageText(m *modelsai.AgentMessage) string {
 // 按其截断兜底，绝不阻断创建。可选档位字段经校验后作为该会话的缺省档位落库，可选 Agent 类型
 // 字段经校验后作为该会话的归属落库（缺省 knowledge）；可选审核阀门字段经校验后作为该会话的
 // 审核阀门落库（缺省经 defaults 库以 each 兜底）；三类字段的非法取值均以 400 + 英文错误拒绝
-// （不静默回落）。
+// （不静默回落）。会话数量达到参数 session.maxSessions 的生效上限时返回业务码 1307，既不生成主题
+// 也不落库；落库判限在存储层事务内完成，并发创建不会突破上限。
 func AgentSessionCreate(c *gin.Context, deps views.Deps) {
 	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
@@ -435,13 +500,30 @@ func AgentSessionCreate(c *gin.Context, deps views.Deps) {
 	// 档位与 Agent 类型已由 enum 绑定标签校验、缺省值由 defaults 库填充，直接使用入参
 	slot := in.Slot
 	agentKind := in.AgentKind
+	// 会话数量配额预检放在生成主题之前：超限时不必为一次注定被拒的创建调用模型。
+	maxSessions := comps.Params.Get().Session.MaxSessions
+	if maxSessions > 0 {
+		count, countErr := comps.Sessions.CountActiveChatSessions(c, tenant, userUnionID)
+		if countErr != nil {
+			response.CreateAccidentError(countErr).AbortWithGinH(c)
+			return
+		}
+		if count >= int64(maxSessions) {
+			response.ErrAgentSessionQuotaExceeded.AbortWithGinH(c)
+			return
+		}
+	}
 	query := strings.TrimSpace(in.Query)
 	topic := memory.SessionTopicFallback(query)
 	if comps.Memory != nil {
 		topic = comps.Memory.GenerateTopic(c, query)
 	}
-	session, err := comps.Sessions.CreateSession(c, tenant, topic, slot, agentKind, userUnionID)
+	session, err := comps.Sessions.CreateChatSessionWithLimit(c, tenant, topic, slot, agentKind, userUnionID, maxSessions)
 	if err != nil {
+		if errors.Is(err, contract.ErrSessionQuotaExceeded) {
+			response.ErrAgentSessionQuotaExceeded.AbortWithGinH(c)
+			return
+		}
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
@@ -452,7 +534,7 @@ func AgentSessionCreate(c *gin.Context, deps views.Deps) {
 		return
 	}
 	session = updated
-	response.SimpleOK.AbortWithGinW(c, newAgentSessionItemOut(session, deps.Ai.Snapshot(), 0, interactionSnapshot(c, comps, session)))
+	response.SimpleOK.AbortWithGinW(c, newAgentSessionItemOut(session, deps.Ai.Snapshot(), sessionstore.ContextUsageValue{}, interactionSnapshot(c, comps, session)))
 }
 
 // AgentSessionListGet 处理获取 AI 助手会话列表的请求。
@@ -517,12 +599,12 @@ func AgentSessionDetailGet(c *gin.Context, deps views.Deps) {
 	if session == nil {
 		return
 	}
-	// 上下文占用取失败（含无助手消息）按 0 处理，不因此失败请求。
-	contextTokens, err := comps.Sessions.ContextUsage(c, session.ID, tenant, userUnionID)
+	// 上下文占用取失败（含无助手消息）按零值处理，不因此失败请求。
+	contextUsage, err := comps.Sessions.ContextUsage(c, session.ID, tenant, userUnionID)
 	if err != nil {
-		contextTokens = 0
+		contextUsage = sessionstore.ContextUsageValue{}
 	}
-	response.SimpleOK.AbortWithGinW(c, newAgentSessionItemOut(session, deps.Ai.Snapshot(), contextTokens, interactionSnapshot(c, comps, session)))
+	response.SimpleOK.AbortWithGinW(c, newAgentSessionItemOut(session, deps.Ai.Snapshot(), contextUsage, interactionSnapshot(c, comps, session)))
 }
 
 // AgentSessionRename 处理重命名 AI 助手会话的请求。
@@ -589,17 +671,25 @@ func AgentSessionValveSet(c *gin.Context, deps views.Deps) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	// 上下文占用取失败（含无助手消息）按 0 处理，不因此失败请求。
-	contextTokens, err := comps.Sessions.ContextUsage(c, updated.ID, tenant, userUnionID)
+	// 上下文占用取失败（含无助手消息）按零值处理，不因此失败请求。
+	contextUsage, err := comps.Sessions.ContextUsage(c, updated.ID, tenant, userUnionID)
 	if err != nil {
-		contextTokens = 0
+		contextUsage = sessionstore.ContextUsageValue{}
 	}
-	response.SimpleOK.AbortWithGinW(c, newAgentSessionItemOut(updated, deps.Ai.Snapshot(), contextTokens, interactionSnapshot(c, comps, updated)))
+	response.SimpleOK.AbortWithGinW(c, newAgentSessionItemOut(updated, deps.Ai.Snapshot(), contextUsage, interactionSnapshot(c, comps, updated)))
 }
 
-// AgentSessionDelete 处理删除 AI 助手会话的请求。
-// 会话不存在或不属于当前租户时返回 404；删除会话时其消息在同一事务内级联删除。
-func AgentSessionDelete(c *gin.Context, deps views.Deps) {
+// AgentSessionBatchIn 定义批量删除 AI 助手会话的请求输入；Ids 接受标量或数组形式。
+type AgentSessionBatchIn struct {
+	// Ids 待删除的会话 ID 列表（1..100 条），标量形式等价于单元素数组
+	Ids views.FlexList[uint] `json:"ids" binding:"required"`
+}
+
+// AgentSessionBatchDelete 处理批量删除 AI 助手会话的请求（路由 POST /session/delete），也是删除会话的
+// 唯一入口（单条删除传单元素数组）。逐条尽力而为：单条失败只记入失败明细、不阻断后续条目，HTTP 200
+// 表达批量结果汇总。逐条先停掉并遗忘会话的 TurnLoop（避免删行后仍有产出），再硬删会话及其消息、
+// 持久化交互、压缩检查点、长期记忆与挂起运行现场（checkpoint）。
+func AgentSessionBatchDelete(c *gin.Context, deps views.Deps) {
 	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
 		return
@@ -612,24 +702,35 @@ func AgentSessionDelete(c *gin.Context, deps views.Deps) {
 	if !ok {
 		return
 	}
-	id, ok := views.GetUint64Param(c, "id")
-	if !ok {
+	var in AgentSessionBatchIn
+	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
+		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	if session := getOwnedAgentSession(c, comps, uint(id), tenant, userUnionID); session == nil {
+	ids := []uint(in.Ids)
+	if !views.ValidFlexLen(c, ids) {
 		return
 	}
-	// 会话删除前先停掉并遗忘其 TurnLoop，避免循环在删除后仍有产出。
-	if comps.Turns != nil {
-		if err := comps.Turns.StopSession(c, uint(id)); err != nil {
-			middlewares.GetLogger(c).Warnf(c, nil, "ai session delete: stop turn session %d failed: %v", id, err)
-		}
-	}
-	if err := comps.Sessions.DeleteSession(c, uint(id), tenant, userUnionID); err != nil {
-		response.CreateAccidentError(err).AbortWithGinH(c)
-		return
-	}
-	response.SimpleOK.AbortWithGinH(c)
+	views.BatchExecute(c, ids,
+		func(id uint) string { return strconv.FormatUint(uint64(id), 10) },
+		func(id uint) error {
+			// 归属校验：会话不存在或不属于当前租户 / 属主用户时按 404 语义记入失败明细。
+			if _, err := comps.Sessions.GetSession(c, id, tenant, userUnionID); err != nil {
+				if errors.Is(err, contract.ErrSessionNotFound) {
+					return response.ErrDefaultPageNotFound
+				}
+				return errors.WithStack(err)
+			}
+			// 停掉并遗忘该会话的 TurnLoop；停循环失败即记失败并跳过删除，
+			// 避免删行后循环继续产出。
+			if comps.Turns != nil {
+				if err := comps.Turns.StopSession(c, id); err != nil {
+					return errors.WithStack(err)
+				}
+			}
+			return comps.Sessions.DeleteSession(c, id, tenant, userUnionID)
+		},
+	)
 }
 
 // AgentSessionCompact 处理压缩 AI 助手会话上下文并抽取长期记忆的请求（SSE，路由
@@ -797,10 +898,12 @@ func AgentMessageListGet(c *gin.Context, deps views.Deps) {
 	compressBySeq := make(map[uint64]*AgentMessageCompressOut, len(checkpoints))
 	for _, cp := range checkpoints {
 		compressBySeq[cp.UptoSeq] = &AgentMessageCompressOut{
-			Reason:       cp.Reason,
-			TokensBefore: cp.TokensBefore,
-			FoldedCount:  cp.FoldedCount,
-			TokensAfter:  cp.TokensAfter,
+			Reason:                cp.Reason,
+			TokensBefore:          cp.TokensBefore,
+			TokensBeforeEstimated: cp.TokensBeforeEstimated,
+			FoldedCount:           cp.FoldedCount,
+			TokensAfter:           cp.TokensAfter,
+			CreatedAt:             cp.CreatedAt,
 		}
 	}
 	// 有序列的只读消息出参：正文由原生载荷解码（见 newAgentMessageItemOut），引用与用量随行给出。
@@ -809,6 +912,53 @@ func AgentMessageListGet(c *gin.Context, deps views.Deps) {
 		item := newAgentMessageItemOut(m)
 		item.Compress = compressBySeq[m.Seq]
 		out = append(out, item)
+	}
+	response.SimpleOK.AbortWithGinW(c, out)
+}
+
+// AgentQuestionListGet 处理获取会话用户提问索引的请求（路由 POST /session/:id/questions）。
+// 按会话内提问序号升序返回全部用户提问（主键、序号、正文、技能快照与创建时间），供提问导航与分页
+// 定位；只读取用户消息的必要列，不读取助手载荷、内容块与交互。会话不存在或不属于当前租户返回 404。
+func AgentQuestionListGet(c *gin.Context, deps views.Deps) {
+	tenant, ok := middlewares.RequireTenant(c)
+	if !ok {
+		return
+	}
+	comps := requireAiEnabled(c, deps)
+	if comps == nil {
+		return
+	}
+	userUnionID, ok := middlewares.RequireUserUnionID(c)
+	if !ok {
+		return
+	}
+	id, ok := views.GetUint64Param(c, "id")
+	if !ok {
+		return
+	}
+	if session := getOwnedAgentSession(c, comps, uint(id), tenant, userUnionID); session == nil {
+		return
+	}
+	rows, err := comps.Sessions.ListUserQuestions(c, uint(id), tenant, userUnionID)
+	if err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
+	out := make(AgentQuestionListOut, 0, len(rows))
+	index := 0
+	for _, row := range rows {
+		if row == nil {
+			continue
+		}
+		index++
+		out = append(out, AgentQuestionItemOut{
+			MessageID:        row.ID,
+			UserMessageIndex: index,
+			Content:          string(row.Content.Value()),
+			SkillID:          modelsai.SkillIDFromColumn(row.SkillID),
+			SkillName:        row.SkillName,
+			CreatedAt:        row.CreatedAt,
+		})
 	}
 	response.SimpleOK.AbortWithGinW(c, out)
 }
@@ -878,6 +1028,7 @@ func AgentMessageTruncate(c *gin.Context, deps views.Deps) {
 // 新会话（新会话归属同一租户与属主，标题为空时沿用源会话标题），源会话不受影响。依次校验
 // 租户、AI 功能、属主与会话归属（会话不存在 / 归属不符返回 404，避免泄露资源存在性），
 // 绑定请求体后调用 service；目标用户消息不存在（序号越界）同样返回 404，避免泄露会话内容细节。
+// 分支同样占用一个活跃会话名额：达到参数 session.maxSessions 的生效上限时返回业务码 1307。
 func AgentSessionBranch(c *gin.Context, deps views.Deps) {
 	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
@@ -903,16 +1054,20 @@ func AgentSessionBranch(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	branched, err := comps.Sessions.BranchSessionFromUserMessage(c, uint(id), userUnionID, in.UserMessageIndex, in.Title)
+	branched, err := comps.Sessions.BranchSessionFromUserMessage(c, uint(id), userUnionID, in.UserMessageIndex, in.Title, comps.Params.Get().Session.MaxSessions)
 	if err != nil {
 		if errors.Is(err, contract.ErrMessageNotFound) {
 			response.ErrDefaultPageNotFound.AbortWithGinH(c)
 			return
 		}
+		if errors.Is(err, contract.ErrSessionQuotaExceeded) {
+			response.ErrAgentSessionQuotaExceeded.AbortWithGinH(c)
+			return
+		}
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	response.SimpleOK.AbortWithGinW(c, newAgentSessionItemOut(branched, deps.Ai.Snapshot(), 0, interactionSnapshot(c, comps, branched)))
+	response.SimpleOK.AbortWithGinW(c, newAgentSessionItemOut(branched, deps.Ai.Snapshot(), sessionstore.ContextUsageValue{}, interactionSnapshot(c, comps, branched)))
 }
 
 // AgentStatusGet 处理获取 AI 助手状态的请求（不强制启用，始终 200）。
@@ -974,8 +1129,27 @@ func AgentStatusGet(c *gin.Context, deps views.Deps) {
 	}
 	out.EmbeddingDimensions = snap.EmbeddingDimensions()
 	out.ParamOverrideCount = snap.ParamOverrideCount()
-	out.CompactThresholdRatio = snap.Params().Get().Session.CompactThresholdRatio
+	out.BudgetRatio = snap.Params().Get().Context.BudgetRatio
 	out.MaxUserTurns = snap.Params().Get().Session.MaxUserTurns
+	out.MaxSessions = snap.Params().Get().Session.MaxSessions
+	// 审核分级依赖 flash 档位：可用时以它为分级模型，不可用时降级策略见参数 agent.auditFallback。
+	out.AuditGrading = AgentAuditGradingOut{
+		Slot:     models.SlotNone,
+		Fallback: snap.Params().Get().Agent.AuditFallback,
+	}
+	if _, err := rt.Chat(models.SlotFlash); err == nil {
+		out.AuditGrading.Available = true
+		out.AuditGrading.Slot = models.SlotFlash
+	}
+	// MCP 服务器健康快照：停摆（连续失败）的服务器同样列出，供运维在状态页定位。
+	for _, health := range rt.MCPHealth() {
+		item := AgentMCPHealthOut{Server: health.Server, HandshakeMS: health.HandshakeMS, Failures: health.Failures}
+		if !health.LastOK.IsZero() {
+			lastOK := health.LastOK
+			item.LastOK = &lastOK
+		}
+		out.Tools = append(out.Tools, item)
+	}
 	if out.Enabled {
 		db := deps.Core.Database(c)
 		// 维度自检覆盖两列受治理的向量列：knowledge_chunks.embedding 与 agent_memories.embedding；

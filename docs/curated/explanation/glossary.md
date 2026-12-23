@@ -149,7 +149,7 @@
 | 交互 | interaction | 需要用户参与并持久化的块（审批 / 问卷 / 下一步），落 `agent_interactions` | `internal/models/ai/agent_interaction.go` |
 | 交互状态机 | interaction state | 四主状态 `waiting` / `running` / `paused` / `locked`，由既有事实全函数推导，不落库为独立列 | `internal/models/enum.go` 的 `AgentInteractionState` |
 | 审核阀门 | review valve | 会话级人审策略 `each` / `auto` / `none`，与单次调用的审核重要级合成决定是否人工审核 | `internal/models/enum.go` 的 `ReviewValve` |
-| 审核重要级 | audit level | 对一次客户端工具调用的风险分级（`must` / `suggest` / `auto` / `none`） | `internal/domain/ai/agent` |
+| 审核重要级 | audit level | 对一次客户端工具调用的风险分级（`must` / `suggest` / `auto` / `none`；分级模型不可用时为 `unavailable`） | `internal/domain/ai/agent` |
 | 客户端工具 | client tool | 由前端在用户凭据下执行的工具；后端只下发调用描述并等待审批与执行结果 | `internal/domain/ai/agent` |
 | 挂起现场 | agent run | 命中客户端工具时落库的业务现场：待执行调用、检索引用、档位、锚点消息；现场不过期 | `internal/models/ai/agent_run.go` |
 | 引擎现场 | checkpoint | eino 序列化的图运行快照；续跑优先据此跳过已完成节点 | `internal/models/ai/agent_checkpoint.go` |
@@ -185,12 +185,14 @@
 | 分块 | chunk | 文档切片后的最小检索单元，携带标题路径、正文（加密）、向量与 `tsvector` | `internal/models/ai/document.go` |
 | 向量化档位 | embedding slot | 负责把分块与查询编码为向量的档位；维度必须与 `embedding` 列一致 | `internal/models/enum.go`、`internal/domain/ai/llmaccess` |
 | 全文检索列 | `tsvector` | 分块的明文词元表示，支撑关键词路召回；与加密正文形成已知取舍 | `internal/models/ai/document.go` |
-| 双路召回 | hybrid retrieval | 向量余弦路 + 关键词 `ts_rank` 路各取 `candidates` 条后融合 | `internal/domain/ai/knowledge/retriever.go` |
+| 双路召回 | hybrid retrieval | 向量余弦路 + 关键词 `ts_rank_cd` 路各取 `candidates` 条后融合 | `internal/domain/ai/knowledge/retriever.go` |
+| 关键词双层查询 | keyword query tiers | 宽松层（CJK 二元组 OR 池）只做过滤召回、严格层（窗口内漏一个）只做排序加权 | `internal/pkg/textsearch/textsearch.go` |
 | RRF | reciprocal rank fusion | 默认融合策略，按名次倒数和计分：`Σ 1/(60 + rank)`；未知策略回退 RRF | `internal/domain/ai/retrieval` |
 | 候选数与 topK | candidates / topK | 前者是每路召回条数（默认 30，也是重排候选上限），后者是重排后注入模型的条数（默认 5） | `internal/domain/ai/config/params.go` |
 | 重排 | rerank | 用 `flash` 档位模型对候选做序号重排；调用或解析失败降级为融合排序前 topK | `internal/domain/ai/knowledge/retriever.go` |
 | 整篇展开 | small-to-big | 重排后按 `document_id` 把命中分块替换为整篇文本，同文档只留首条 | `internal/domain/ai/knowledge/expand.go` |
-| 展开预算 | `retrieval.expandDocLimit` | 单次检索整篇展开的 rune 预算（默认 26000）；超限的文档退回分块，绝不截断整篇 | `internal/domain/ai/config/params.go` |
+| 展开预算 | `retrieval.expandDocLimitBytes` | 单次检索整篇展开的字节预算（默认 26000）；超限的文档退回分块，绝不截断整篇 | `internal/domain/ai/config/params.go` |
+| 相关度阈值 | `retrieval.minRelevanceScore` | 最终结果按融合分过滤的阈值（默认 0 关闭）；整批低于阈值时结果集标记 `lowConfidence` | `internal/domain/ai/retrieval/retrieval.go` |
 | 完整标记 | `Complete` | 命中内容是否为整篇展开结果；为真时消费方不得再截断，且不参与线序列化 | `internal/domain/ai/knowledge/expand.go` |
 | 引用采集器 | collector | 单次运行内累积命中，并按「租户 + 文档 + 分块序号」分配稳定编号的组件 | `internal/domain/ai/knowledge/collector.go` |
 | 引用编号 | citation | 采集器分配的 1 起编号；模型正文用 `[n]` 标注，前端改写为文档链接 | 同上、`web/src/components/ai/AssistantMarkdown.vue` |

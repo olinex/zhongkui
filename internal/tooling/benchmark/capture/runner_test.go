@@ -70,7 +70,7 @@ func TestAvailableWires(t *testing.T) {
 	}
 }
 
-// TestCaseName 校验用例命名与历史结果表一致。
+// TestCaseName 校验用例名称的构成与稳定性：名称同时用作基线用例键。
 func TestCaseName(t *testing.T) {
 	cases := []struct {
 		c    Case

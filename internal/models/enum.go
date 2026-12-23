@@ -99,6 +99,9 @@ const (
 	ModelKeyPacketIPv6TCP   ModelKey = "zhongkuisec.com/zhongkui/internal/models/network.PacketIPv6TCP"
 	ModelKeyPacketIPv6UDP   ModelKey = "zhongkuisec.com/zhongkui/internal/models/network.PacketIPv6UDP"
 
+	// ./metrics
+	ModelKeyMetricPoint ModelKey = "zhongkuisec.com/zhongkui/internal/models/metrics.MetricPoint"
+
 	// ./ai
 	ModelKeyAgentCheckpoint         ModelKey = "zhongkuisec.com/zhongkui/internal/models/ai.AgentCheckpoint"
 	ModelKeyAgentInteraction        ModelKey = "zhongkuisec.com/zhongkui/internal/models/ai.AgentInteraction"
@@ -114,6 +117,7 @@ const (
 	ModelKeyLlmBinding              ModelKey = "zhongkuisec.com/zhongkui/internal/models/ai.LlmBinding"
 	ModelKeyLlmModel                ModelKey = "zhongkuisec.com/zhongkui/internal/models/ai.LlmModel"
 	ModelKeyLlmTool                 ModelKey = "zhongkuisec.com/zhongkui/internal/models/ai.LlmTool"
+	ModelKeyLlmToolTenantBlacklist  ModelKey = "zhongkuisec.com/zhongkui/internal/models/ai.LlmToolTenantBlacklist"
 	ModelKeyMcpServer               ModelKey = "zhongkuisec.com/zhongkui/internal/models/ai.McpServer"
 	ModelKeyPeriodicReportPlan      ModelKey = "zhongkuisec.com/zhongkui/internal/models/ai.PeriodicReportPlan"
 	ModelKeyPeriodicReportPlanWatch ModelKey = "zhongkuisec.com/zhongkui/internal/models/ai.PeriodicReportPlanWatch"
@@ -508,6 +512,47 @@ const (
 	AgentRunPhaseSuspended AgentRunPhase = "suspended"
 )
 
+// AgentAction 是 AI 助手动作标识：既用于客户端提交的动作接口（审批 / 问卷 / 发送等），也用于
+// 服务端把动作映射为续跑目标与前端按钮。取值不承载「未设置」语义，空串一律非法。
+type AgentAction string
+
+// 助手动作常量：服务端与 Web 客户端共用同一取值空间，前端按钮据生成常量而非手写字面量。
+const (
+	// AgentActionApprovalDecide 提交审批决定（approve / reject）。
+	AgentActionApprovalDecide AgentAction = "approval.decide"
+	// AgentActionQuestionnaireSubmit 提交问卷作答。
+	AgentActionQuestionnaireSubmit AgentAction = "questionnaire.submit"
+	// AgentActionChatSend 发送一条新提问（统一走 /chat，不接受经动作接口发送）。
+	AgentActionChatSend AgentAction = "chat.send"
+	// AgentActionMessageCopy 前端把上下文中文本复制到剪贴板（不经过服务端动作接口）。
+	AgentActionMessageCopy AgentAction = "message.copy"
+	// AgentActionMessageRollback 前端从指定用户轮次回退（截断该轮及其之后的消息）。
+	AgentActionMessageRollback AgentAction = "message.rollback"
+	// AgentActionMessageBranch 前端以指定用户轮次为结尾创建会话分支。
+	AgentActionMessageBranch AgentAction = "message.branch"
+	// AgentActionMessageCompact 前端把上下文中的助手消息作为压缩边界发起上下文压缩。
+	AgentActionMessageCompact AgentAction = "message.compact"
+)
+
+// AgentTurnErrorCode 是回合错误码：区分失败类别，供前端选择提示与降级策略；none 表示无错误。
+type AgentTurnErrorCode string
+
+// 回合错误码常量：none 为显式「无错误」成员，空串不承载任何语义。
+const (
+	// AgentTurnErrorCodeNone 无错误：回合正常收敛。
+	AgentTurnErrorCodeNone AgentTurnErrorCode = "none"
+	// AgentTurnErrorCodeRetrying 可重试错误：模型调用将自动重试，属于非终态提示。
+	AgentTurnErrorCodeRetrying AgentTurnErrorCode = "retrying"
+	// AgentTurnErrorCodeContextOverflow 上下文超出预算且降级后仍不可用。
+	AgentTurnErrorCodeContextOverflow AgentTurnErrorCode = "context_overflow"
+	// AgentTurnErrorCodeProviderError 模型供应商返回错误（网络、鉴权、限流等）。
+	AgentTurnErrorCodeProviderError AgentTurnErrorCode = "provider_error"
+	// AgentTurnErrorCodeCancelled 回合被用户或退订宽限显式中止。
+	AgentTurnErrorCodeCancelled AgentTurnErrorCode = "cancelled"
+	// AgentTurnErrorCodeRestarted 进程重启导致在途回合收敛为失败。
+	AgentTurnErrorCodeRestarted AgentTurnErrorCode = "restarted"
+)
+
 // AgentInteractionState 是会话交互状态（四主状态）的标识：等待中（waiting）、运行中（running）、
 // 暂停（paused）与已锁定（locked）。交互状态由既有事实（在途活动、挂起现场、会话消息与轮次上限）
 // 唯一推导，不落库为独立可变列；等待中/运行中/暂停各自携带子状态（见 AgentInteractionSubstate），
@@ -520,15 +565,15 @@ const (
 	AgentInteractionStateWaiting AgentInteractionState = "waiting"
 	// AgentInteractionStateRunning 运行中：会话内存在在途活动（生成或上下文压缩），后端正在产出
 	AgentInteractionStateRunning AgentInteractionState = "running"
-	// AgentInteractionStatePaused 暂停：会话静默待命，最近一次运行已有终局，可发起新提问或回滚类操作
+	// AgentInteractionStatePaused 暂停：会话静默待命，最近一次运行已有终局或尚未开始，可发起新提问或回滚类操作
 	AgentInteractionStatePaused AgentInteractionState = "paused"
 	// AgentInteractionStateLocked 已锁定：有效轮次已达上限，拒绝新的提问，仍可执行回滚类操作
 	AgentInteractionStateLocked AgentInteractionState = "locked"
 )
 
 // AgentInteractionSubstate 是会话交互子状态的标识：无子状态（none）、等待中（approval/answer）、
-// 运行中（generating/thinking/tool_calling/compacting）与暂停（success/failed/aborted）三类主状态
-// 各自的细分取值，与 AgentInteractionState 一同由交互状态机推导；已锁定的子状态固定为 none。
+// 运行中（generating/thinking/tool_calling/compacting）与暂停（idle/success/failed/aborted）三类
+// 主状态各自的细分取值，与 AgentInteractionState 一同由交互状态机推导；已锁定的子状态固定为 none。
 type AgentInteractionSubstate string
 
 // 交互子状态常量。
@@ -548,6 +593,8 @@ const (
 	AgentInteractionSubstateToolCalling AgentInteractionSubstate = "tool_calling"
 	// AgentInteractionSubstateCompacting 上下文压缩中：正在生成滚动摘要
 	AgentInteractionSubstateCompacting AgentInteractionSubstate = "compacting"
+	// AgentInteractionSubstateIdle 未开始：会话尚无任何助手产出（从未运行），用于与「成功」区分
+	AgentInteractionSubstateIdle AgentInteractionSubstate = "idle"
 	// AgentInteractionSubstateSuccess 成功：最近一次运行正常结束
 	AgentInteractionSubstateSuccess AgentInteractionSubstate = "success"
 	// AgentInteractionSubstateFailed 失败：最近一次运行以错误结束
@@ -898,11 +945,14 @@ var (
 		ModelKeyPacketLinuxSLL, ModelKeyPacketLinuxSLL2, ModelKeyPacketPPP, ModelKeyPacketDot11,
 		ModelKeyPacketIPv4, ModelKeyPacketIPv4TCP, ModelKeyPacketIPv4UDP, ModelKeyPacketIPv6,
 		ModelKeyPacketIPv6TCP, ModelKeyPacketIPv6UDP,
+		// ./metrics
+		ModelKeyMetricPoint,
 		// ./ai
 		ModelKeyAgentCheckpoint, ModelKeyAgentInteraction, ModelKeyAgentMemory, ModelKeyAgentMessage,
 		ModelKeyAgentParam, ModelKeyAgentRun, ModelKeyAgentSession, ModelKeyAgentSessionCompaction,
 		ModelKeyAgentSkill, ModelKeyKnowledgeChunk, ModelKeyKnowledgeDocument, ModelKeyLlmBinding,
-		ModelKeyLlmModel, ModelKeyLlmTool, ModelKeyMcpServer, ModelKeyPeriodicReportPlan,
+		ModelKeyLlmModel, ModelKeyLlmTool, ModelKeyLlmToolTenantBlacklist, ModelKeyMcpServer,
+		ModelKeyPeriodicReportPlan,
 		ModelKeyPeriodicReportPlanWatch, ModelKeyPeriodicReportRun,
 	}
 
@@ -1052,6 +1102,27 @@ var (
 		AgentRunPhaseSuspended,
 	}
 
+	// agentActionValues 是 agentAction 枚举类的取值空间，声明顺序即枚举类条目顺序与前端按钮顺序。
+	agentActionValues = []AgentAction{
+		AgentActionApprovalDecide,
+		AgentActionQuestionnaireSubmit,
+		AgentActionChatSend,
+		AgentActionMessageCopy,
+		AgentActionMessageRollback,
+		AgentActionMessageBranch,
+		AgentActionMessageCompact,
+	}
+
+	// agentTurnErrorCodeValues 是 agentTurnErrorCode 枚举类的取值空间，声明顺序即枚举类条目顺序。
+	agentTurnErrorCodeValues = []AgentTurnErrorCode{
+		AgentTurnErrorCodeNone,
+		AgentTurnErrorCodeRetrying,
+		AgentTurnErrorCodeContextOverflow,
+		AgentTurnErrorCodeProviderError,
+		AgentTurnErrorCodeCancelled,
+		AgentTurnErrorCodeRestarted,
+	}
+
 	// agentInteractionStateValues 是 agentInteractionState 枚举类的取值空间，声明顺序即枚举类条目
 	// 顺序与前端展示顺序。
 	agentInteractionStateValues = []AgentInteractionState{
@@ -1071,6 +1142,7 @@ var (
 		AgentInteractionSubstateThinking,
 		AgentInteractionSubstateToolCalling,
 		AgentInteractionSubstateCompacting,
+		AgentInteractionSubstateIdle,
 		AgentInteractionSubstateSuccess,
 		AgentInteractionSubstateFailed,
 		AgentInteractionSubstateAborted,
@@ -1277,37 +1349,12 @@ func AllAgentKinds() []AgentKind {
 	return kinds
 }
 
-// ParseAgentKind 解析并校验 Agent 类型取值：空串取缺省值 knowledge；非空但不在取值空间内的
-// 取值返回英文错误；合法取值原样返回。取值清单只在本文件声明，调用方不各自校验并拼错误文案。
-func ParseAgentKind(raw AgentKind) (AgentKind, error) {
-	if raw == "" {
-		return AgentKindKnowledge, nil
-	}
-	for _, known := range agentKindValues {
-		if known == raw {
-			return raw, nil
-		}
-	}
-	return "", errors.Newf("invalid agent kind %q", raw)
-}
-
 // AllAgentRunStatuses 返回全部运行现场状态的副本，声明顺序即枚举类条目顺序与前端展示顺序；
 // 供运行现场服务与视图层复用，调用方修改返回值不影响该取值空间。
 func AllAgentRunStatuses() []AgentRunStatus {
 	statuses := make([]AgentRunStatus, len(agentRunStatusValues))
 	copy(statuses, agentRunStatusValues)
 	return statuses
-}
-
-// ParseAgentRunStatus 解析并校验运行现场状态：不在取值空间内的取值（含空串）返回英文错误；
-// 合法取值原样返回。状态没有缺省值（写入路径显式使用 pending），故空串视为非法。
-func ParseAgentRunStatus(raw AgentRunStatus) (AgentRunStatus, error) {
-	for _, known := range agentRunStatusValues {
-		if known == raw {
-			return raw, nil
-		}
-	}
-	return "", errors.Newf("invalid agent run status %q", raw)
 }
 
 // AllAgentRunPhases 返回全部运行生命周期阶段的副本，声明顺序即枚举类条目顺序与前端展示顺序；
@@ -1318,16 +1365,20 @@ func AllAgentRunPhases() []AgentRunPhase {
 	return phases
 }
 
-// ParseAgentRunPhase 解析并校验运行生命周期阶段：不在取值空间内的取值（含空串）返回英文错误；
-// 合法取值原样返回。阶段没有缺省值（写入路径显式使用 running 或 done 等终态），故空串视为非法；
-// none 是取值空间内的合法成员，表示「无阶段」。
-func ParseAgentRunPhase(raw AgentRunPhase) (AgentRunPhase, error) {
-	for _, known := range agentRunPhaseValues {
-		if known == raw {
-			return raw, nil
-		}
-	}
-	return "", errors.Newf("invalid agent run phase %q", raw)
+// AllAgentActions 返回全部助手动作的副本，声明顺序即枚举类条目顺序与前端按钮顺序；调用方修改
+// 返回值不影响该取值空间。
+func AllAgentActions() []AgentAction {
+	actions := make([]AgentAction, len(agentActionValues))
+	copy(actions, agentActionValues)
+	return actions
+}
+
+// AllAgentTurnErrorCodes 返回全部回合错误码的副本，声明顺序即枚举类条目顺序；调用方修改返回值
+// 不影响该取值空间。
+func AllAgentTurnErrorCodes() []AgentTurnErrorCode {
+	codes := make([]AgentTurnErrorCode, len(agentTurnErrorCodeValues))
+	copy(codes, agentTurnErrorCodeValues)
+	return codes
 }
 
 // AllAgentInteractionStates 返回全部会话交互状态（主状态）的副本，声明顺序即枚举类条目顺序与
@@ -1338,35 +1389,12 @@ func AllAgentInteractionStates() []AgentInteractionState {
 	return states
 }
 
-// ParseAgentInteractionState 解析并校验会话交互状态（主状态）：不在取值空间内的取值（含空串）
-// 返回英文错误；合法取值原样返回。主状态没有缺省值（由推导全函数必定落一个），故空串视为非法。
-func ParseAgentInteractionState(raw AgentInteractionState) (AgentInteractionState, error) {
-	for _, known := range agentInteractionStateValues {
-		if known == raw {
-			return raw, nil
-		}
-	}
-	return "", errors.Newf("invalid agent interaction state %q", raw)
-}
-
 // AllAgentInteractionSubstates 返回全部会话交互子状态的副本，声明顺序即枚举类条目顺序与前端
 // 展示顺序；供交互状态机与视图层复用，调用方修改返回值不影响该取值空间。
 func AllAgentInteractionSubstates() []AgentInteractionSubstate {
 	substates := make([]AgentInteractionSubstate, len(agentInteractionSubstateValues))
 	copy(substates, agentInteractionSubstateValues)
 	return substates
-}
-
-// ParseAgentInteractionSubstate 解析并校验会话交互子状态：不在取值空间内的取值（含空串）返回
-// 英文错误；合法取值原样返回。合法子状态由本取值空间穷举，已锁定主状态的子状态以 none 表达，
-// 故空串在此视为非法。
-func ParseAgentInteractionSubstate(raw AgentInteractionSubstate) (AgentInteractionSubstate, error) {
-	for _, known := range agentInteractionSubstateValues {
-		if known == raw {
-			return raw, nil
-		}
-	}
-	return "", errors.Newf("invalid agent interaction substate %q", raw)
 }
 
 // AllMemoryKinds 返回全部记忆类别的副本，声明顺序即枚举类条目顺序与前端展示顺序；供记忆服务、
@@ -1399,17 +1427,6 @@ func ParseMemoryKind(raw MemoryKind) (MemoryKind, error) {
 	return "", errors.Newf("invalid memory kind %q", raw)
 }
 
-// ParseMemoryStatus 解析并校验记忆状态：空串或不在取值空间内的取值返回英文错误；合法取值原样
-// 返回。状态没有缺省值（写入路径显式使用 active），故空串视为非法。
-func ParseMemoryStatus(raw MemoryStatus) (MemoryStatus, error) {
-	for _, known := range memoryStatusValues {
-		if known == raw {
-			return raw, nil
-		}
-	}
-	return "", errors.Newf("invalid memory status %q", raw)
-}
-
 // init 注册平台模型层的全部枚举类（取值空间固定，条目在注册时快照）：类名须与前端
 // utils/enums.ts 的 EnumClass 成员、i18n 键 enum.<类名>.<key> 以及 search.toml 字段绑定一致。
 func init() {
@@ -1435,6 +1452,8 @@ func init() {
 	enum.Register(enum.Type{Name: "agentKind", Entries: enum.EntriesOf(agentKindValues)})
 	enum.Register(enum.Type{Name: "agentRunStatus", Entries: enum.EntriesOf(agentRunStatusValues)})
 	enum.Register(enum.Type{Name: "agentRunPhase", Entries: enum.EntriesOf(agentRunPhaseValues)})
+	enum.Register(enum.Type{Name: "agentAction", Entries: enum.EntriesOf(agentActionValues)})
+	enum.Register(enum.Type{Name: "agentTurnErrorCode", Entries: enum.EntriesOf(agentTurnErrorCodeValues)})
 	enum.Register(enum.Type{Name: "agentInteractionState", Entries: enum.EntriesOf(agentInteractionStateValues)})
 	enum.Register(enum.Type{Name: "agentInteractionSubstate", Entries: enum.EntriesOf(agentInteractionSubstateValues)})
 	enum.Register(enum.Type{Name: "memoryKind", Entries: enum.EntriesOf(memoryKindValues)})

@@ -143,6 +143,12 @@ flowchart LR
 
 这也解释了为什么长会话里模型会「记得结论、忘了细节」——细节被摘要掉了。
 
+### 4.9 会话数量上限与批量整理
+
+会话列表只列当前租户下属于你自己的活跃普通会话；归档会话与周期性报告运行产生的内部会话不在列表里，也不占名额。每名用户在租户内可同时保有 `session.maxSessions` 个活跃会话（出厂 50，`<=0` 表示不设上限）：新建会话与按某轮提问建分支都占一个名额，超限时请求直接以业务码 1307 被拒且不落库，删除会话即释放名额。
+
+抽屉的会话列表顶部展示「会话 {used} / {limit}」（不设上限时只展示已用数）。列表支持进入选择态：全选 / 清空选择 / 删除所选 / 退出选择；批量删除与单条删除共用同一清理范围（消息、交互、压缩检查点、长期记忆与挂起运行现场，删除前先停掉该会话的回合循环），单条失败只在结果明细里列出，不影响其余条目。
+
 ## 5. 六样东西的关系
 
 ```mermaid
@@ -165,7 +171,7 @@ flowchart TD
 
 ## 6. 什么时候必须停下来等人
 
-判断依据不是「这个工具危险不危险」，而是两条轴合成：**这次调用的审核重要级**（由一次独立的模型分级得出，分不出结果时一律按最严格处理）× **会话的审批阀门**（全人工 / 自动 / 全自动）。
+判断依据不是「这个工具危险不危险」，而是两条轴合成：**这次调用的审核重要级**（由一次独立的模型分级得出；分级用的低档位模型不可用时标为「分级不可用」，按参数 `agent.auditFallback` 决定口径——出厂按会话阀门，也可配成一律人工）× **会话的审批阀门**（全人工 / 自动 / 全自动）。
 
 几个可以直接记住的结论：
 
@@ -181,10 +187,13 @@ flowchart TD
 | 你想做的事 | 接口 | 代码 |
 | --- | --- | --- |
 | 发起提问（SSE） | `POST /api/v1/ai/agent/:sessionID/chat` | `internal/adapter/http/views/ai`、`internal/domain/ai/turns` |
-| 刷新后重建历史 | `GET /api/v1/ai/agent/:sessionID/render` | 同上 |
+| 刷新后重建历史（按提问轮次分页，`page` / `pageSize`） | `POST /api/v1/ai/agent/:sessionID/render` | 同上 |
+| 全量提问索引（提问导航 / 跨页定位） | `POST /api/v1/ai/session/:id/questions` | 同上 |
 | 断线续播 | `GET /api/v1/ai/agent/:sessionID/events?after=<seq>` | 同上 |
 | 提交审批 / 作答后续跑 | `POST /api/v1/ai/agent/:sessionID/action` | 同上 |
 | 中止本轮 | `POST /api/v1/ai/agent/:sessionID/abort` | 同上 |
+| 助手状态（含会话上限 `maxSessions`） | `POST /api/v1/ai/status` | 同上 |
+| 新建会话 / 批量删除会话（`{ids}`，1..100） | `POST /api/v1/ai/session/create`、`POST /api/v1/ai/session/delete` | 同上 |
 | 管理知识库文档 | `POST /api/v1/ai/doc/*` | `internal/domain/ai/knowledge` |
 | 工具与模型配置 | `POST /api/v1/admin/llm/*` | `internal/domain/ai/config`、`internal/domain/ai/tools` |
 

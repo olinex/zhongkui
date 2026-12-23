@@ -2,7 +2,7 @@
 
 > 状态：已校对
 > 责任人：@olinex
-> 依据：`internal/domain/ai/turns`、`internal/domain/ai/turns`、`internal/adapter/http/views/ai/agent_stream.go`、`web/src/apis/ai.ts`
+> 依据：`internal/domain/ai/contract/protocol.go`、`internal/domain/ai/turns`、`internal/adapter/http/views/ai/agent_stream.go`、`web/src/apis/ai.ts`
 > 关联：`internal/domain/ai/turns`、`internal/adapter/http/views/ai`、`web/src/stores/agentRun.ts`、`web/src/apis/@types/ai.ts`
 
 面向：需要对接或修改 AI 助手流式接口的前端 / 后端研发，以及排查「界面没更新 / 重复渲染 / 断线后错乱」的排障者。
@@ -244,7 +244,8 @@ snapshot.end
 `snapshot.message` 的 `message` 保留现有会话消息出参字段，并补充：
 
 - `blocks`：按 `seq` 升序的终态块（`created` 不带）。
-- `citations` / `compress` / `pendingCalls`：与现有消息出参一致。
+- `citations` / `pendingCalls`：与现有消息出参一致。
+- `compress`：同消息出参的压缩态；历史回放额外带 `createdAt`（压缩检查点落库时刻），供前端以它为界取压缩后首次真实测量，与 `tokensAfter` 估算对比。
 - `userMessageIndex` / `messageID`：供回退、分支、压缩定位。
 - `skillID` / `skillName`（仅用户消息）：该轮选用的技能与名称快照，与 `turn.started` 的 `userMessage` 同源，保证刷新后气泡仍展示本轮技能；技能按轮次锚定，同一会话各轮可不同。
 
@@ -354,7 +355,7 @@ snapshot.end
 | 主题 | 文件 |
 | --- | --- |
 | 事件信封、块模型 | `internal/domain/ai/turns/types.go`、`stream_blocks.go` |
-| 领域事件定义与投影 | `internal/domain/ai/turns/event.go`、`internal/domain/ai/turns/projection.go`（`assistantProjector` 的方法与流式分片归并） |
+| 领域事件定义与投影 | `internal/domain/ai/contract/protocol.go`（事件 / 块 / 载荷的唯一定义与生成注册表）、`internal/domain/ai/turns/projection.go`（`assistantProjector` 的方法与流式分片归并） |
 | 历史快照与 `/render` | `internal/domain/ai/turns/history_snapshot.go`、`render.go` |
 | 实时缓冲（`seq` / 环形 512 条） | `internal/domain/ai/turns/buffer.go` |
 | 流式接口与守卫 | `internal/adapter/http/views/ai/agent_stream.go`、`agent_events.go` |

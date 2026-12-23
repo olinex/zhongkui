@@ -46,7 +46,7 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| action | string | - | - | - | - |
+| action | models.AgentAction | - | - | - | - |
 | interruptId | string | - | - | - | - |
 | interruptIds | []string | - | - | - | - |
 | decisions | []contract.ApprovalDecision | - | - | - | - |

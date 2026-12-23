@@ -273,6 +273,7 @@ go run cmd/zki/main.go run worker
 make build                  # 编译到 bin/zki
 scripts/check.sh lint       # 注释完备性检查
 scripts/check.sh test       # 单元测试
+scripts/check.sh bench      # 基准基线矩阵（缺环境时跳过；ci.sh --with-services 强制全量）
 scripts/check.sh docs       # 校验生成文档与代码声明是否一致
 scripts/ci.sh               # 以上检查与配置漂移检查的合集
 

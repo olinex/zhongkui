@@ -33,6 +33,9 @@ type RetrievalResult struct {
 	// Complete 内容是否为整篇文档展开结果：为 true 时消费方不再截断。
 	// 不参与线序列化，保持前端契约不变。
 	Complete bool `json:"-"`
+	// LowConfidence 结果集是否整体低置信度（最高分低于相关度阈值、或全部命中被过滤）：
+	// 同一次检索的所有保留条目取同一值，供工具层提示模型「本次检索可能没有可用依据」。
+	LowConfidence bool `json:"lowConfidence,omitempty"`
 }
 
 // chunkKey 是融合打分时识别同一分块的键。
@@ -51,18 +54,32 @@ type FusionWeights struct {
 	Keyword float64
 }
 
-// fusionWeighted 是加权融合策略的取值（与行为参数 retrieval.fusion 的合法值一致，见
-// internal/domain/ai/config）。本包只消费该字符串，不反向依赖参数注册表。
-const fusionWeighted = "weighted"
+// FusionStrategy 是融合策略取值类型：融合是检索算法自身的概念，故取值空间由本包声明，
+// 参数注册表 retrieval.fusion 的封闭取值与枚举类 fusionStrategy 均以本处为唯一来源。
+type FusionStrategy string
 
-// FuseRetrievalResults 按策略融合两路检索结果；未知策略默认 RRF。
-func FuseRetrievalResults(vector, keyword []*RetrievalResult, fusion string, weights FusionWeights) []*RetrievalResult {
-	switch strings.ToLower(strings.TrimSpace(fusion)) {
-	case fusionWeighted:
+// 融合策略取值（声明顺序即前端下拉顺序）。
+const (
+	// FusionRRF 倒数排名融合（Reciprocal Rank Fusion），也是其余取值走的融合方式
+	FusionRRF FusionStrategy = "rrf"
+	// FusionWeighted 加权融合，权重取调用方传入的 FusionWeights
+	FusionWeighted FusionStrategy = "weighted"
+)
+
+// FusionStrategyValues 返回融合策略取值清单（声明顺序即前端下拉顺序）；参数注册表与枚举类
+// 均由它派生，调用方修改返回值不影响取值空间。
+func FusionStrategyValues() []string {
+	return []string{string(FusionRRF), string(FusionWeighted)}
+}
+
+// FuseRetrievalResults 按策略融合两路检索结果：FusionWeighted 走加权融合，其余走 RRF。
+// fusion 的合法性由调用方保证：生产取参数 retrieval.fusion（封闭取值，启动期已校验），
+// dry-run 入参由枚举绑定校验，本包不再做归一化。
+func FuseRetrievalResults(vector, keyword []*RetrievalResult, fusion FusionStrategy, weights FusionWeights) []*RetrievalResult {
+	if fusion == FusionWeighted {
 		return fuseWeighted(vector, keyword, weights)
-	default:
-		return FuseRRF(vector, keyword)
 	}
+	return FuseRRF(vector, keyword)
 }
 
 // FuseRRF 以 RRF（sum(1/(k+rank))，k=60）融合两路结果，按融合分降序返回。
@@ -254,6 +271,23 @@ func SelectTopK(cands []*RetrievalResult, topK int) []*RetrievalResult {
 	return cands[:topK]
 }
 
+// ApplyRelevanceThreshold 按相关度阈值过滤最终排序结果（纯函数，便于单测）：保留分数不低于
+// minScore 的命中，并把「整次检索不可信」这一事实以 lowConfidence 返回——最高分低于阈值
+// （全部被过滤）即视为低置信度，避免把 topK 噪声当成依据交给模型。minScore 非正数表示关闭
+// 阈值，原样返回且不标记；输入为空时不标记（空结果的低置信度由消费方自行判定）。
+func ApplyRelevanceThreshold(results []*RetrievalResult, minScore float64) ([]*RetrievalResult, bool) {
+	if minScore <= 0 || len(results) == 0 {
+		return results, false
+	}
+	kept := make([]*RetrievalResult, 0, len(results))
+	for _, res := range results {
+		if res != nil && res.Score >= minScore {
+			kept = append(kept, res)
+		}
+	}
+	return kept, len(kept) == 0
+}
+
 // ToRetrievalResults 从 eino schema.Document 列表（MetaData 携带 documentID/title/
 // chunkIndex/score，Content 为检索文本）转换出 RetrievalResult 列表，供 view 层序列化。
 func ToRetrievalResults(docs []*schema.Document) []RetrievalResult {
@@ -278,6 +312,9 @@ func ToRetrievalResults(docs []*schema.Document) []RetrievalResult {
 			}
 			if v, ok := d.MetaData["complete"].(bool); ok {
 				r.Complete = v
+			}
+			if v, ok := d.MetaData["lowConfidence"].(bool); ok {
+				r.LowConfidence = v
 			}
 		}
 		out = append(out, r)

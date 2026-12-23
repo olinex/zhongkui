@@ -16,6 +16,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/adapter/http/middlewares"
 	"zhongkuisec.com/zhongkui/internal/adapter/http/response"
 	"zhongkuisec.com/zhongkui/internal/adapter/http/views"
+	ai "zhongkuisec.com/zhongkui/internal/domain/ai"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/skill"
 	"zhongkuisec.com/zhongkui/internal/models"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
@@ -141,8 +142,9 @@ type AgentSkillCreateIn struct {
 	Name string `json:"name" binding:"required,trimmed,max=64"`
 	// Description 技能描述，可选（不超过 256 个字符）
 	Description string `json:"description" binding:"max=256"`
-	// Content 技能正文，必填（不能为纯空白，不超过 32768 个字符）
-	Content string `json:"content" binding:"required,notBlank,max=32768"`
+	// Content 技能正文，必填（不能为纯空白）；rune 与估算 token 上限见参数 skill.maxContentRunes
+	// 与 agent.skillReserveTokens（由处理器按参数校验，不在 binding 中写死）
+	Content string `json:"content" binding:"required,notBlank"`
 	// PeriodicCapable 技能是否可周期执行；为 true 时输入字段必须包含 name=nowTime、type=date
 	PeriodicCapable bool `json:"periodicCapable"`
 	// InputFields 技能输入字段（由用户填写）
@@ -157,8 +159,9 @@ type AgentSkillUpdateIn struct {
 	Name string `json:"name" binding:"required,trimmed,max=64"`
 	// Description 技能描述，可选（不超过 256 个字符）
 	Description string `json:"description" binding:"max=256"`
-	// Content 技能正文，必填（不能为纯空白，不超过 32768 个字符）
-	Content string `json:"content" binding:"required,notBlank,max=32768"`
+	// Content 技能正文，必填（不能为纯空白）；rune 与估算 token 上限见参数 skill.maxContentRunes
+	// 与 agent.skillReserveTokens（由处理器按参数校验，不在 binding 中写死）
+	Content string `json:"content" binding:"required,notBlank"`
 	// PeriodicCapable 技能是否可周期执行；为 true 时输入字段必须包含 name=nowTime、type=date
 	PeriodicCapable bool `json:"periodicCapable"`
 	// InputFields 技能输入字段（由用户填写）
@@ -372,8 +375,9 @@ func AgentSkillDetailGet(c *gin.Context, deps views.Deps) {
 // AgentSkillCreate 处理创建 AI 技能的请求。
 // 新建技能默认启用；周期能力、输入字段与固定参数由用户提交，周期技能必须包含 nowTime 输入字段，
 // 且固定参数必须包含 timeOffset 与 timeWindow（timeWindow 须大于 0）。
-// 同租户下已存在同名技能返回 400（aiSkillNameExists）。名称 / 描述 / 正文与输入字段结构的
-// 必填、长度与空白约束由 binding 统一校验。
+// 同租户下已存在同名技能返回 400（aiSkillNameExists）。名称 / 描述与输入字段结构的必填、长度与
+// 空白约束由 binding 校验；正文按参数 skill.maxContentRunes（rune）与 agent.skillReserveTokens
+// （估算 token）双阈值校验，超出即 400（aiSkillContentTooLong）。
 func AgentSkillCreate(c *gin.Context, deps views.Deps) {
 	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
@@ -389,6 +393,9 @@ func AgentSkillCreate(c *gin.Context, deps views.Deps) {
 		return
 	}
 	inputFields := newSkillInputFields(in.InputFields)
+	if !validateSkillContent(c, comps, in.Content) {
+		return
+	}
 	if !validateSkillDefinition(c, in.PeriodicCapable, inputFields, in.FixedFields) {
 		return
 	}
@@ -448,6 +455,9 @@ func AgentSkillUpdate(c *gin.Context, deps views.Deps) {
 		return
 	}
 	inputFields := newSkillInputFields(in.InputFields)
+	if !validateSkillContent(c, comps, in.Content) {
+		return
+	}
 	if !validateSkillDefinition(c, in.PeriodicCapable, inputFields, in.FixedFields) {
 		return
 	}
@@ -483,6 +493,21 @@ func newSkillInputFields(fields []SkillInputFieldIn) []modelsai.SkillInputField 
 		})
 	}
 	return outs
+}
+
+// validateSkillContent 按参数双阈值校验技能正文：rune 上限取 skill.maxContentRunes，估算 token
+// 上限取 agent.skillReserveTokens（与上下文预算中的技能段预留同源）。失败时写入本地化 400 响应
+// 并返回 false，绝不截断后静默入库。
+func validateSkillContent(c *gin.Context, comps *ai.Components, content string) bool {
+	limits := skill.ContentLimits{
+		MaxRunes:  comps.Params.Get().Skill.MaxContentRunes,
+		MaxTokens: comps.Params.Get().Agent.SkillReserveTokens,
+	}
+	if err := skill.ValidateContent(content, limits); err != nil {
+		response.CreateBadBodyMessageError("aiSkillContentTooLong", err.Error()).AbortWithGinH(c)
+		return false
+	}
+	return true
 }
 
 // validateSkillDefinition 校验用户填写的技能定义：固定参数须满足保留键、与输入字段不重名及

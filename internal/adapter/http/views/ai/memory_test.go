@@ -44,7 +44,7 @@ func seedMemorySession(t *testing.T, db *database.DB, tenant string, userUnionID
 	var sessionID uint
 	if err := db.Raw(
 		`INSERT INTO agent_sessions (tenant_name, user_union_id, title, target_model, status, agent_kind, review_valve)
-		 VALUES (?, ?, 'memory-list-test', '', 'active', 'knowledge', 'each') RETURNING id`,
+		 VALUES (?, ?, 'memory-list-test', 'test-model', 'active', 'knowledge', 'each') RETURNING id`,
 		tenant, userUnionID,
 	).Scan(&sessionID).Error; err != nil {
 		t.Fatalf("seed memory session: %v", err)

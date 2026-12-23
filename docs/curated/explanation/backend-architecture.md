@@ -18,7 +18,7 @@
 6. **错误只有一条主路径**：`internal/pkg/errors` 包裹 `github.com/pkg/errors`，堆栈由 `base.Env.ErrorStack`（`ZKI_ERROR_STACK`，默认关闭）控制；面向用户的拒绝原因走 `response.DetailContext` 的 i18n 键，不把英文诊断直接下发。
 7. **注释完备性是编译期之外的强制项**：`scripts/check.sh lint` 驱动自建 analyzer（`cmd/commentlint` → `internal/tooling/lint/commentlint`），检查包注释、导出声明、导出结构体字段（含非导出字段）与导出接口方法，缺口时退出码 3。
 8. **视图层字段校验与代码生成同一事实源**：`search.toml` 同时生成 `views/search.go` 的搜索基座与 `views/enum_bindings.go` 的枚举绑定，生成文件禁止手改。
-9. **六道检查 + 一道部署配置检查构成提交门禁**：`fmt / build / vet / test / lint / arch / license / docs / config` 由 `scripts/check.sh` 统一收敛，`scripts/ci.sh` 顺序串联。
+9. **六道检查 + 基准基线 + 一道部署配置检查构成提交门禁**：`fmt / build / vet / test / bench / lint / arch / license / docs / config` 由 `scripts/check.sh` 统一收敛，`scripts/ci.sh` 顺序串联。
 10. **一切「新增」都先判定归属层**：新增顶层目录必须同步 `AGENTS.md` 分层表与 archcheck 规则，否则 archcheck 以 `LayerUnknown` 报「未归入六层结构」。
 
 ## 2. 六层职责
@@ -328,13 +328,14 @@ return response.CreateCodeError(400, 1002, errors.New("invalid page size"))
 | `build` | `go build ./...` | 编译错误 |
 | `vet` | `go vet ./...` | vet 诊断 |
 | `test` | `go test ./...`（额外参数原样透传） | 测试失败 |
+| `bench` | `scripts/check.sh bench` 的基线矩阵（质量回归 `go test` + 离线 `zki benchmark rag-offline` + 抓包 `zki benchmark capture` + 在线 `rag-online`），黄金基线在 `internal/tooling/benchmark/*/testdata/golden` | 检索指标低于容差、结构保真率 / 噪声清除率未达 1、抓包 PPS/BPS 低于基线 20% 或丢包率高于基线 2 个百分点 |
 | `lint` | `go run cmd/commentlint/main.go ./...` | 注释缺口，退出码 3 |
 | `arch` | `go test ./internal/tooling/lint/archcheck/ -count=1` | 越层依赖，列出 `来源 -> 目标: 原因` |
 | `license` | `go run cmd/licensecheck/main.go --root .` | 拒绝许可证清单 |
 | `docs` | `zki create docs --check` + `docsnap -check` | 生成物漂移 |
 | `config` | 生成权威配置 → `helm template` → `cmd/configcheck` | 键集合/类型漂移；缺 helm 时退出 2 |
 
-`scripts/ci.sh` 不带参数、按固定顺序串联上述九项，最后打印「CI 检查全部通过」。Makefile 不提供 `ci` 目标，CI 平台只转调该脚本（`AGENTS.md` Key Rules #12）。
+`scripts/ci.sh` 不带参数、按固定顺序串联上述十项，最后打印「CI 检查全部通过」。Makefile 不提供 `ci` 目标，CI 平台只转调该脚本（`AGENTS.md` Key Rules #12）。
 
 ## 11. 新增包 / 新增接口的判定流程
 

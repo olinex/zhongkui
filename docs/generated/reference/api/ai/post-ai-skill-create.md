@@ -38,7 +38,7 @@
 | --- | --- | --- | --- | --- | --- |
 | name | string | 是 | required,trimmed,max=64 | - | - |
 | description | string | - | max=256 | - | - |
-| content | string | 是 | required,notBlank,max=32768 | - | - |
+| content | string | 是 | required,notBlank | - | - |
 | periodicCapable | bool | - | - | - | - |
 | inputFields | []ai.SkillInputFieldIn | - | dive | - | - |
 | fixedFields | map[string]jsontext.Value | - | - | - | - |

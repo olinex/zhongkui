@@ -4,6 +4,7 @@
 
 ## Index
 
+- [func ChunkModeValues\(\) \[\]string](<#ChunkModeValues>)
 - [func CutByTokenBudget\(text string, budget int\) \(head, tail string\)](<#CutByTokenBudget>)
 - [func EstimateTokens\(text string\) int](<#EstimateTokens>)
 - [func ParseExtraBody\(raw string\) \(map\[string\]any, error\)](<#ParseExtraBody>)
@@ -25,6 +26,7 @@
   - [func \(c \*ChatClient\) RequestOptions\(thinking ThinkingMode\) \[\]model.Option](<#ChatClient.RequestOptions>)
   - [func \(c \*ChatClient\) Stream\(ctx context.Context, messages \[\]\*schema.Message, opts ...model.Option\) \(\*schema.StreamReader\[\*schema.Message\], error\)](<#ChatClient.Stream>)
 - [type ChatCompleter](<#ChatCompleter>)
+- [type ChunkMode](<#ChunkMode>)
 - [type ChunkUnitKind](<#ChunkUnitKind>)
   - [func DescribeChunk\(content string\) \[\]ChunkUnitKind](<#DescribeChunk>)
 - [type EmbedClient](<#EmbedClient>)
@@ -50,6 +52,15 @@
 - [type ThinkingMode](<#ThinkingMode>)
 - [type TimeoutRetryPolicy](<#TimeoutRetryPolicy>)
 
+
+<a name="ChunkModeValues"></a>
+## func [ChunkModeValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L41>)
+
+```go
+func ChunkModeValues() []string
+```
+
+ChunkModeValues 返回切片模式取值清单（库内存储值，声明顺序即前端下拉顺序）：行为参数注册表 据此派生 chunking.mode 的取值空间（取值类型即 ChunkMode），不在注册表处重抄字面量。
 
 <a name="CutByTokenBudget"></a>
 ## func [CutByTokenBudget](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/tokenizer.go#L84>)
@@ -270,8 +281,33 @@ type ChatCompleter interface {
 }
 ```
 
+<a name="ChunkMode"></a>
+## type [ChunkMode](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L21>)
+
+ChunkMode 是文档切片模式的取值类型（chunkMode 枚举类，参数 chunking.mode）：每种模式对应本包 的一个切片器实现，声明顺序即枚举类条目顺序与前端下拉展示顺序。
+
+```go
+type ChunkMode string
+```
+
+<a name="ChunkModeStructural"></a>切片模式常量：取值空间只在本处声明，参数注册表经 ChunkModeValues 派生，不得重抄字面量。
+
+```go
+const (
+    // ChunkModeStructural 结构感知切片：按 Markdown 标题、围栏代码块与表格等结构边界切分，
+    // 由 MarkdownChunker 实现
+    ChunkModeStructural ChunkMode = "structural"
+    // ChunkModeRecursive 递归分隔符切片：按数据源声明的多级分隔符逐层降级拆分，
+    // 适用于无标题结构的 PDF / TXT 正文，由 RecursiveChunker 实现
+    ChunkModeRecursive ChunkMode = "recursive"
+    // ChunkModeSemantic 大模型辅助语义切片：由对话模型给出语义断点，再按 token 预算收口；
+    // 模型不可用、超时或输出非法时回落 recursive，由 SemanticChunker 实现
+    ChunkModeSemantic ChunkMode = "semantic"
+)
+```
+
 <a name="ChunkUnitKind"></a>
-## type [ChunkUnitKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L559>)
+## type [ChunkUnitKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L589>)
 
 ChunkUnitKind 是分块正文中识别出的结构单元类型（chunkUnitKind 枚举类的取值类型）。
 
@@ -297,7 +333,7 @@ const (
 ```
 
 <a name="DescribeChunk"></a>
-### func [DescribeChunk](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L602>)
+### func [DescribeChunk](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L632>)
 
 ```go
 func DescribeChunk(content string) []ChunkUnitKind
@@ -353,7 +389,7 @@ func (e *EmbedClient) ModelName() string
 ModelName 返回底层供应商模型名（如 text\-embedding\-3\-small），供状态展示使用。
 
 <a name="MarkdownChunker"></a>
-## type [MarkdownChunker](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L59-L68>)
+## type [MarkdownChunker](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L89-L98>)
 
 MarkdownChunker 是 Markdown 结构感知切片器（structural 模式），实现 eino document.Transformer 接口：输入 Document.Content 为文档正文，输出切片后的 chunk 文档，每个 chunk 的 MetaData 携带 chunkIndex、headingPath 并保留输入 MetaData。分块规则：
 
@@ -370,7 +406,7 @@ type MarkdownChunker struct {
 ```
 
 <a name="NewMarkdownChunker"></a>
-### func [NewMarkdownChunker](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L72>)
+### func [NewMarkdownChunker](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L102>)
 
 ```go
 func NewMarkdownChunker(source Source, sizeTokens, overlapTokens, minSizeTokens int) *MarkdownChunker
@@ -379,7 +415,7 @@ func NewMarkdownChunker(source Source, sizeTokens, overlapTokens, minSizeTokens 
 NewMarkdownChunker 构造 MarkdownChunker：sizeTokens \<= 0 时回退 512，overlapTokens \< 0 时按 0 处理，minSizeTokens \< 0 时按 0 处理，minSizeTokens \> sizeTokens 时收敛为 sizeTokens。
 
 <a name="MarkdownChunker.Transform"></a>
-### func \(\*MarkdownChunker\) [Transform](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L94>)
+### func \(\*MarkdownChunker\) [Transform](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker.go#L124>)
 
 ```go
 func (c *MarkdownChunker) Transform(_ context.Context, src []*schema.Document, _ ...document.TransformerOption) ([]*schema.Document, error)

@@ -20,6 +20,7 @@
 - [`knowledge_documents`](./ai/knowledge_documents.md) — KnowledgeDocument 表示一份上传到知识库的文档，是 RAG 索引的输入单元： 文档按标题层级切分为多个知识分块（KnowledgeChunk），并保存内容摘要 （Hash）以判断已有分块索引是否随内容变更而过期。
 - [`llm_bindings`](./ai/llm_bindings.md) — LlmBinding 表示一个档位到模型注册表记录的绑定关系，每个槽位至多一条记录 （slot 唯一）。
 - [`llm_models`](./ai/llm_models.md) — LlmModel 表示一个注册到平台的 LLM 模型端点（chat 或 embedding），是 LLM 配置的 唯一事实来源。
+- [`llm_tool_tenant_blacklists`](./ai/llm_tool_tenant_blacklists.md) — LlmToolTenantBlacklist 表示一条工具级租户黑名单：被拉黑的租户不参与该工具的装配， 既看不到工具 schema 也无法执行。
 - [`llm_tools`](./ai/llm_tools.md) — LlmTool 表示一条注册到平台的工具记录，是 Agent 可调用的工具的唯一事实来源。
 - [`mcp_servers`](./ai/mcp_servers.md) — McpServer 表示一个注册到平台的远程 MCP（Model Context Protocol）端点，是 Agent 可调用 的 MCP 工具的来源。
 - [`periodic_report_plan_watches`](./ai/periodic_report_plan_watches.md) — PeriodicReportPlanWatch 表示用户对某个报告计划的关注关系：关注后该用户的报告中心展示该计划的运行 记录。
@@ -59,6 +60,9 @@
 - [`user_avatars`](./core/user_avatars.md) — UserAvatar 表示用户的自定义头像实体。
 - [`user_password_resets`](./core/user_password_resets.md) — UserPasswordReset 表示用户强制重置密码的记录实体 该结构体映射到数据库中的 user_password_resets 表， 存储用户"忘记密码"申请的令牌摘要、过期时间与使用状态。
 - [`users`](./core/users.md) — User 表示系统用户实体 该结构体映射到数据库中的用户表，包含用户的基本信息和认证凭据
+### metrics
+
+- [`otel_metric_points`](./metrics/otel_metric_points.md) — MetricPoint 表示指标明细表 otel_metric_points 的一行数据点。
 ### network
 
 - [`http2_transports`](./network/http2_transports.md) — Http2Transport 表示明文 HTTP/2（h2c）一条流的完整落库模型，对应 http2_transports 表。

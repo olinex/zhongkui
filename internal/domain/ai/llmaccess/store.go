@@ -27,9 +27,7 @@ import (
 	"gorm.io/gorm"
 
 	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/tools"
-	"zhongkuisec.com/zhongkui/internal/domain/ai/tools/mcp"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
@@ -52,6 +50,9 @@ type Store struct {
 	dialer mcpDialer // MCP 连接器（生产实现委托 internal/domain/ai/tools/mcp，测试可替换为假实现）
 	// jsEngine 是进程内 JS 运行时，供依赖嵌入式脚本的内置工具使用；未注入时相应工具装配报错。
 	jsEngine *jsengine.Engine
+	// catalog 是 MCP 工具清单与会话的短 TTL 缓存：跨运行时重建复用已握手会话与已取回工具，
+	// 并保留各服务器的健康快照供状态页展示。
+	catalog *mcpCatalogCache
 }
 
 // SetJSEngine 注入 JS 运行时：由装配层在构造 Store 后、首次 LoadTools 之前调用。
@@ -64,7 +65,24 @@ func NewStore(db *database.DB) (*Store, error) {
 	if db == nil {
 		return nil, errors.New("ai store: nil database")
 	}
-	return &Store{db: db, dialer: realMCPDialer{}}, nil
+	return &Store{db: db, dialer: realMCPDialer{}, catalog: newMCPCatalogCache()}, nil
+}
+
+// MCPHealth 返回全部 MCP 服务器的健康快照（按服务器名排序）：握手耗时、连续失败次数与最后成功
+// 时刻，供状态页展示停摆服务器。
+func (s *Store) MCPHealth() []MCPHealth {
+	if s == nil || s.catalog == nil {
+		return []MCPHealth{}
+	}
+	return s.catalog.healthSnapshot()
+}
+
+// CloseMCP 关闭缓存持有的全部 MCP 会话（运行时关停时调用；幂等）。
+func (s *Store) CloseMCP() error {
+	if s == nil || s.catalog == nil {
+		return nil
+	}
+	return s.catalog.closeAll()
 }
 
 // Load 组装一份配置快照：读取全部档位绑定与行为参数，计算可用性，并在 embedding 档位
@@ -110,7 +128,7 @@ func (s *Store) Load(ctx context.Context) (*Snapshot, error) {
 	snap.params = params
 	snap.deviated = deviated
 	// 默认档位随参数一并快照：装配前已校验全部注册表键均有可解析的值，此处读取不会 panic
-	snap.defaultSlot = models.Slot(params.Get().Agent.DefaultSlot)
+	snap.defaultSlot = params.Get().Agent.DefaultSlot
 	snap.enabled = snap.has(models.SlotStandard) && snap.has(models.SlotEmbedding)
 	if dims := snap.EmbeddingDimensions(); dims > 0 {
 		if err := CheckEmbeddingDimension(ctx, s.db, dims); err != nil {
@@ -267,18 +285,43 @@ func modelConfigOf(binding *ai.LlmBinding) (llm.ModelConfig, bool, error) {
 // LoadTools 把 llm_tools 中已启用的行装配为运行时可消费的 eino 工具集：内置工具经
 // internal/domain/ai/tools 按名解析，MCP 工具经其所属服务器连接按 remote_name 取回。装配按服务器
 // 粒度降级——某服务器的连接、握手或工具解析失败只跳过该服务器的全部工具并记入 Warnings，
-// 绝不上抛；仅「读 llm_tools 表失败」这类数据库错误才返回 error。同服务器只拨号一次，本次
-// 建立的会话句柄由返回的 ToolSet 持有，调用方（Runtime）在快照被替换后关闭。行按 id 升序处理，
-// 保证工具与 schema 顺序确定（避免 prompt/schema 抖动）。logger 注入给内置工具的实现。
-func (s *Store) LoadTools(ctx context.Context, logger *logging.Logger) (*ToolSet, error) {
+// 绝不上抛；仅「读 llm_tools 表失败」这类数据库错误才返回 error。MCP 会话与工具清单由 Store 的
+// 清单缓存持有：参数 agent.mcpCatalogTTLSeconds 有效期内重建运行时会复用已握手的会话（不再重复
+// 全量拨号），本次装配归还引用时按引用计数决定是否关闭会话。行按 id 升序处理，保证工具与 schema
+// 顺序确定（避免 prompt/schema 抖动）。logger 注入给内置工具的实现；params 提供缓存有效期，
+// 为空时按不缓存处理。启用工具的租户黑名单在同一处读入 ToolSet：读库失败同样返回 error
+// （拒绝层不可静默缺失），其余装配降级语义不变。
+func (s *Store) LoadTools(ctx context.Context, logger *logging.Logger, params *config.Params) (*ToolSet, error) {
 	rows, err := s.loadEnabledTools(ctx)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	set := &ToolSet{Tools: []tool.BaseTool{}, Infos: []*schema.ToolInfo{}}
+	blacklist, err := s.loadToolTenantBlacklist(ctx, rows)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	ttlSeconds := params.Get().Agent.McpCatalogTTLSeconds
+	s.catalog.setTTL(time.Duration(ttlSeconds) * time.Second)
+	set := &ToolSet{Tools: []tool.BaseTool{}, Infos: []*schema.ToolInfo{}, Refs: map[string]tools.Ref{}, TenantBlacklist: blacklist}
 	ordered, byServer := s.groupMCPRows(set, rows)
+	seen := make(map[uint]struct{}, len(ordered))
+	releases := make([]func() error, 0, len(ordered))
 	for _, group := range ordered {
-		s.dialMCPGroup(ctx, set, group)
+		seen[group.server.ID] = struct{}{}
+		if release := s.loadMCPGroup(ctx, set, group); release != nil {
+			releases = append(releases, release)
+		}
+	}
+	// 本次未涉及的服务器（停用 / 删除）不再保留会话与健康快照。
+	s.catalog.retain(seen)
+	set.release = func() error {
+		errs := make([]error, 0, len(releases))
+		for _, release := range releases {
+			if err := release(); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		return errors.Join(errs...)
 	}
 	for i := range rows {
 		row := &rows[i]
@@ -308,6 +351,44 @@ func (s *Store) loadEnabledTools(ctx context.Context) ([]ai.LlmTool, error) {
 		return nil, errors.WithStack(err)
 	}
 	return rows, nil
+}
+
+// loadToolTenantBlacklist 读取本次装配涉及的启用工具的租户黑名单，聚合为「工具名 → 租户集合」。
+// 关联表本身不存工具名，故按 tool_id 关联 llm_tools 直接取回名称，省去额外的 id → 名称索引；
+// 只查本批工具一次。读库失败返回错误：租户拒绝层缺失会让受限工具意外对黑名单租户可见，
+// 故不按降级处理。
+func (s *Store) loadToolTenantBlacklist(ctx context.Context, rows []ai.LlmTool) (tools.TenantBlacklist, error) {
+	blacklist := make(tools.TenantBlacklist, len(rows))
+	if len(rows) == 0 {
+		return blacklist, nil
+	}
+	ids := make([]uint, 0, len(rows))
+	for i := range rows {
+		ids = append(ids, rows[i].ID)
+	}
+	var entries []struct {
+		Name       string
+		TenantName string
+	}
+	if err := s.db.WithContext(ctx).
+		Table("llm_tool_tenant_blacklists AS bl").
+		Select("lt.name AS name", "bl.tenant_name AS tenant_name").
+		Joins("JOIN llm_tools AS lt ON lt.id = bl.tool_id").
+		Where("bl.tool_id IN ?", ids).
+		Order("lt.id").
+		Order("bl.tenant_name").
+		Scan(&entries).Error; err != nil {
+		return nil, errors.WithStack(err)
+	}
+	for i := range entries {
+		tenants, ok := blacklist[entries[i].Name]
+		if !ok {
+			tenants = map[string]struct{}{}
+			blacklist[entries[i].Name] = tenants
+		}
+		tenants[entries[i].TenantName] = struct{}{}
+	}
+	return blacklist, nil
 }
 
 // groupMCPRows 预扫一遍行：把 source=mcp 的行按所属服务器分组（同服务器只拨号一次，返回按首次
@@ -344,11 +425,11 @@ func (s *Store) groupMCPRows(set *ToolSet, rows []ai.LlmTool) ([]*mcpGroup, map[
 	return ordered, byServer
 }
 
-// dialMCPGroup 拨号一台服务器并取回其全部工具（同服务器只拨号一次）：先解码请求头明文（为空或
-// JSON 非法都不阻断，非法时告警并按「无请求头」继续，且绝不把明文写进日志），再按传输方式/URL/
-// 超时建连；连接或取工具的任一步失败即记英文告警（含服务器名与错误、不含请求头）并标记该组失败，
-// 其全部工具在第二遍整体跳过。成功建立的会话句柄追加到 ToolSet，随快照关闭。
-func (s *Store) dialMCPGroup(ctx context.Context, set *ToolSet, group *mcpGroup) {
+// loadMCPGroup 经清单缓存取用一台服务器的工具（同服务器只拨号一次）：先解码请求头明文（为空或
+// JSON 非法都不阻断，非法时告警并按「无请求头」继续，且绝不把明文写进日志），再由缓存按配置指纹
+// 与 TTL 决定复用还是重新拨号；失败即记英文告警（含服务器名与错误、不含请求头）并标记该组失败，
+// 其全部工具在第二遍整体跳过。成功时把远端名 → 工具索引写入分组，并返回缓存的引用归还函数。
+func (s *Store) loadMCPGroup(ctx context.Context, set *ToolSet, group *mcpGroup) func() error {
 	server := group.server
 	headers, err := decodeHeaders(server.HeadersData())
 	if err != nil {
@@ -358,37 +439,18 @@ func (s *Store) dialMCPGroup(ctx context.Context, set *ToolSet, group *mcpGroup)
 	for _, row := range group.rows {
 		remoteNames = append(remoteNames, row.RemoteName)
 	}
-	conn, err := s.dialer.Dial(ctx, mcp.ConnConfig{
-		Transport: server.Transport,
-		URL:       server.URL,
-		Headers:   headers,
-		Timeout:   time.Duration(server.TimeoutSeconds) * time.Second,
-	})
+	conn, tools, warnings, release, err := s.catalog.acquire(ctx, s.dialer, server, headers, remoteNames)
+	set.Warnings = append(set.Warnings, warnings...)
 	if err != nil {
 		set.warnf("ai: MCP server %q is unreachable, its tools are skipped: %v", server.Name, err)
 		group.failed = true
-		return
+		return nil
 	}
-	set.conns = append(set.conns, conn)
-	remoteTools, err := conn.LoadTools(ctx, remoteNames, headers)
-	if err != nil {
-		set.warnf("ai: MCP server %q failed to load tools, its tools are skipped: %v", server.Name, err)
-		group.failed = true
-		return
+	if conn != nil {
+		set.conns = append(set.conns, conn)
 	}
-	index := make(map[string]tool.BaseTool, len(remoteTools))
-	for _, built := range remoteTools {
-		if built == nil {
-			continue
-		}
-		info, err := built.Info(ctx)
-		if err != nil {
-			set.warnf("ai: a tool of MCP server %q has no info and is ignored: %v", server.Name, err)
-			continue
-		}
-		index[info.Name] = built
-	}
-	group.tools = index
+	group.tools = tools
+	return release
 }
 
 // appendBuiltinTool 经 internal/domain/ai/tools 按名解析内置工具并追加其 schema；解析或取 schema 失败
@@ -406,6 +468,11 @@ func (s *Store) appendBuiltinTool(ctx context.Context, set *ToolSet, logger *log
 	}
 	set.Tools = append(set.Tools, built)
 	set.Infos = append(set.Infos, info)
+	if spec, ok := tools.LookupSpec(row.Name); ok {
+		set.Refs[info.Name] = tools.RefFromSpec(spec)
+	} else {
+		set.Refs[info.Name] = tools.Ref{Name: info.Name, Source: models.ToolSourceBuiltin}
+	}
 }
 
 // appendMCPTool 按行序取用所属服务器已取回的工具：外键为空（非法行）、服务器未启用或该服务器
@@ -431,17 +498,19 @@ func (s *Store) appendMCPTool(ctx context.Context, set *ToolSet, row *ai.LlmTool
 	}
 	set.Tools = append(set.Tools, built)
 	set.Infos = append(set.Infos, info)
+	set.Refs[info.Name] = tools.Ref{Name: info.Name, Source: models.ToolSourceMCP, Server: group.server.Name}
 }
 
-// appendClientTool 为 client 来源的工具并入合成 schema：client 工具由前端在用户自身凭据下执行，
-// 后端不构建执行器、不拨号任何远端，故只把 client schema 注册表（client_tools.go）里的
-// *schema.ToolInfo 追加进 Infos，不往 Tools 追加实现。取不到 schema 属编程缺陷（元信息注册表与
-// client schema 注册表漂移），记英文告警并跳过，与 appendBuiltinTool 同风格。
+// appendClientTool 为 client 来源的工具并入 schema：client 工具由前端在用户自身凭据下执行，
+// 后端只把工具注册表（internal/domain/ai/tools）中登记的 schema 追加进 Infos；执行器由 agent 装配
+// 时按同一注册表按名构建，schema 与执行器因此始终同源。行指向未登记或未标记为 client 的工具属
+// 元信息与注册表漂移，记英文告警并跳过，与 appendBuiltinTool 同风格。
 func (s *Store) appendClientTool(_ context.Context, set *ToolSet, row *ai.LlmTool) {
-	info, ok := contract.ClientToolInfo(row.Name)
-	if !ok {
-		set.warnf("ai: client tool %q has no registered schema and is skipped", row.Name)
+	spec, ok := tools.LookupSpec(row.Name)
+	if !ok || !spec.Client || spec.Schema == nil {
+		set.warnf("ai: client tool %q has no schema in the tool registry and is skipped", row.Name)
 		return
 	}
-	set.Infos = append(set.Infos, info)
+	set.Infos = append(set.Infos, spec.Schema)
+	set.Refs[spec.Schema.Name] = tools.RefFromSpec(spec)
 }

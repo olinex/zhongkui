@@ -14,6 +14,18 @@
 | `web` | `web` | 管理端 Web API |
 | `reporter` | `reporter` | 采集端上报服务 |
 
+## agentAction
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `approval.decide` | `approval.decide` | 提交审批决定 |
+| `questionnaire.submit` | `questionnaire.submit` | 提交问卷作答 |
+| `chat.send` | `chat.send` | 发送提问 |
+| `message.copy` | `message.copy` | 复制文本 |
+| `message.rollback` | `message.rollback` | 回退到该轮 |
+| `message.branch` | `message.branch` | 创建分支 |
+| `message.compact` | `message.compact` | 压缩到此 |
+
 ## agentInteractionState
 
 | Key | 存储值 | 展示名 |
@@ -34,6 +46,7 @@
 | `thinking` | `thinking` | 思考中 |
 | `tool_calling` | `tool_calling` | 工具调用中 |
 | `compacting` | `compacting` | 上下文压缩中 |
+| `idle` | `idle` | 未开始 |
 | `success` | `success` | 成功 |
 | `failed` | `failed` | 失败 |
 | `aborted` | `aborted` | 用户中止 |
@@ -70,6 +83,17 @@
 | --- | --- | --- |
 | `custom` | `custom` | 自定义技能 |
 | `builtin` | `builtin` | 内置技能 |
+
+## agentTurnErrorCode
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `none` | `none` | 无错误 |
+| `retrying` | `retrying` | 正在重试 |
+| `context_overflow` | `context_overflow` | 上下文超出上限 |
+| `provider_error` | `provider_error` | 模型服务错误 |
+| `cancelled` | `cancelled` | 已取消 |
+| `restarted` | `restarted` | 进程重启中断 |
 
 ## apiNodeType
 
@@ -124,6 +148,13 @@
 | `string` | `1006` | &lt;str> |
 | `unknown` | `1099` | &lt;unknown> |
 
+## auditFallback
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `followValve` | `followValve` | 按会话阀门判定 |
+| `forceMust` | `forceMust` | 一律人工审核 |
+
 ## auditLevel
 
 | Key | 存储值 | 展示名 |
@@ -132,6 +163,7 @@
 | `suggest` | `suggest` | 建议审核 |
 | `auto` | `auto` | 可自动审核 |
 | `none` | `none` | 无需审核 |
+| `unavailable` | `unavailable` | 分级不可用 |
 
 ## channelType
 
@@ -586,6 +618,7 @@
 | `packetIPv6` | `zhongkuisec.com/zhongkui/internal/models/network.PacketIPv6` | IPv6 数据包 |
 | `packetIPv6TCP` | `zhongkuisec.com/zhongkui/internal/models/network.PacketIPv6TCP` | IPv6 TCP 数据包 |
 | `packetIPv6UDP` | `zhongkuisec.com/zhongkui/internal/models/network.PacketIPv6UDP` | IPv6 UDP 数据包 |
+| `metricPoint` | `zhongkuisec.com/zhongkui/internal/models/metrics.MetricPoint` | 指标数据点 |
 | `agentCheckpoint` | `zhongkuisec.com/zhongkui/internal/models/ai.AgentCheckpoint` | Agent 检查点 |
 | `agentInteraction` | `zhongkuisec.com/zhongkui/internal/models/ai.AgentInteraction` | Agent 交互 |
 | `agentMemory` | `zhongkuisec.com/zhongkui/internal/models/ai.AgentMemory` | Agent 长期记忆 |
@@ -600,6 +633,7 @@
 | `llmBinding` | `zhongkuisec.com/zhongkui/internal/models/ai.LlmBinding` | 模型档位绑定 |
 | `llmModel` | `zhongkuisec.com/zhongkui/internal/models/ai.LlmModel` | 模型配置 |
 | `llmTool` | `zhongkuisec.com/zhongkui/internal/models/ai.LlmTool` | 工具 |
+| `llmToolTenantBlacklist` | `zhongkuisec.com/zhongkui/internal/models/ai.LlmToolTenantBlacklist` | 工具租户黑名单 |
 | `mcpServer` | `zhongkuisec.com/zhongkui/internal/models/ai.McpServer` | MCP 服务器 |
 | `periodicReportPlan` | `zhongkuisec.com/zhongkui/internal/models/ai.PeriodicReportPlan` | 周期报告计划 |
 | `periodicReportPlanWatch` | `zhongkuisec.com/zhongkui/internal/models/ai.PeriodicReportPlanWatch` | 周期报告计划关注 |
@@ -672,6 +706,14 @@
 | --- | --- | --- |
 | `normal` | `normal` | 独立模式 |
 | `sentinel` | `sentinel` | Sentinel 哨兵模式 |
+
+## retrievalPath
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `hybrid` | `hybrid` | 混合检索（向量 + 关键词） |
+| `vector` | `vector` | 仅向量路 |
+| `keyword` | `keyword` | 仅关键词路 |
 
 ## reviewValve
 

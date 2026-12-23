@@ -12,6 +12,8 @@ import (
 	"github.com/cloudwego/eino/compose"
 	"github.com/cloudwego/eino/schema"
 
+	"zhongkuisec.com/zhongkui/internal/domain/ai/messaging"
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
@@ -32,14 +34,27 @@ type resilientMiddleware[M adk.MessageType] struct {
 	*adk.TypedBaseChatModelAgentMiddleware[M]
 	// retry 是否对瞬时错误重试
 	retry bool
+	// overhead 固定开销校准器（每次模型调用的必经点顺带观察真实用量）
+	overhead *promptOverhead
+	// slot 本中间件所属档位
+	slot models.Slot
+	// capacity 本档位的上下文容量（0 表示未知）
+	capacity int
 }
 
-// newResilientMiddleware 构造韧性中间件；retry 为 true 时对瞬时错误重试。
-func newResilientMiddleware[M adk.MessageType](retry bool) adk.TypedChatModelAgentMiddleware[M] {
-	return &resilientMiddleware[M]{
+// newResilientMiddleware 构造韧性中间件；retry 为 true 时对瞬时错误重试，并在每次成功调用后把
+// 真实用量交给固定开销校准器。
+func newResilientMiddleware[M adk.MessageType](r *Executor, slot models.Slot, retry bool) adk.TypedChatModelAgentMiddleware[M] {
+	middleware := &resilientMiddleware[M]{
 		TypedBaseChatModelAgentMiddleware: &adk.TypedBaseChatModelAgentMiddleware[M]{},
 		retry:                             retry,
 	}
+	if r != nil {
+		middleware.overhead = r.overhead
+		middleware.slot = slot
+		middleware.capacity = r.ContextLimit(slot)
+	}
+	return middleware
 }
 
 // WrapModel 用韧性包装替换底层模型。
@@ -47,21 +62,29 @@ func (m *resilientMiddleware[M]) WrapModel(_ context.Context, base model.BaseMod
 	if base == nil {
 		return nil, errors.New("agent: nil model in resilient middleware")
 	}
-	return &resilientModel[M]{inner: base, retry: m.retry}, nil
+	return &resilientModel[M]{inner: base, retry: m.retry, overhead: m.overhead, slot: m.slot, capacity: m.capacity}, nil
 }
 
 // resilientModel 是带取消感知与瞬时重试的模型包装。
 type resilientModel[M adk.MessageType] struct {
 	inner model.BaseModel[M]
 	retry bool
+	// overhead 固定开销校准器
+	overhead *promptOverhead
+	// slot 本项目档位
+	slot models.Slot
+	// capacity 档位上下文容量（0 表示未知）
+	capacity int
 }
 
-// Generate 调用底层模型，瞬时错误按退避重试。
+// Generate 调用底层模型，瞬时错误按退避重试，成功后把真实用量交给固定开销校准器。
 func (m *resilientModel[M]) Generate(ctx context.Context, input []M, opts ...model.Option) (M, error) {
 	var zero M
+	estimated := messaging.EstimateMessagesTokens(input)
 	for attempt := 0; ; attempt++ {
 		output, err := m.inner.Generate(ctx, input, opts...)
 		if err == nil {
+			m.observeUsage(estimated, output)
 			return output, nil
 		}
 		if !m.shouldRetry(ctx, err, attempt) {
@@ -73,12 +96,14 @@ func (m *resilientModel[M]) Generate(ctx context.Context, input []M, opts ...mod
 	}
 }
 
-// Stream 调用底层模型的流式接口，瞬时错误在创建流阶段按退避重试；成功创建的流经取消感知包装。
+// Stream 调用底层模型的流式接口，瞬时错误在创建流阶段按退避重试；成功创建的流经取消感知包装，
+// 并在分片携带用量时交给固定开销校准器。
 func (m *resilientModel[M]) Stream(ctx context.Context, input []M, opts ...model.Option) (*schema.StreamReader[M], error) {
+	estimated := messaging.EstimateMessagesTokens(input)
 	for attempt := 0; ; attempt++ {
 		stream, err := m.inner.Stream(ctx, input, opts...)
 		if err == nil {
-			return ctxAwareStream(ctx, stream), nil
+			return ctxAwareStream(ctx, stream, func(chunk M) { m.observeUsage(estimated, chunk) }), nil
 		}
 		if !m.shouldRetry(ctx, err, attempt) {
 			return nil, errors.WithStack(err)
@@ -87,6 +112,19 @@ func (m *resilientModel[M]) Stream(ctx context.Context, input []M, opts ...model
 			return nil, errors.WithStack(err)
 		}
 	}
+}
+
+// observeUsage 用一次模型响应的真实 prompt tokens 校准固定开销：同回合内每次调用都参与，
+// 因此回合内工具结果增长也会被计入。
+func (m *resilientModel[M]) observeUsage(estimatedMessages int, msg M) {
+	if m.overhead == nil {
+		return
+	}
+	usage := messageUsage(msg)
+	if usage == nil || usage.PromptTokens <= 0 {
+		return
+	}
+	m.overhead.observe(m.slot, usage.PromptTokens, estimatedMessages, m.capacity)
 }
 
 // shouldRetry 判断一次失败是否值得重试：仅限瞬时错误、未取消、且仍有重试额度。
@@ -132,8 +170,9 @@ func sleepWithContext(ctx context.Context, delay time.Duration) error {
 	}
 }
 
-// ctxAwareStream 包装底层模型流：每次读取前后检查 ctx，取消后向消费者返回 ctx 错误并关闭底层流。
-func ctxAwareStream[M adk.MessageType](ctx context.Context, stream *schema.StreamReader[M]) *schema.StreamReader[M] {
+// ctxAwareStream 包装底层模型流：每次读取前后检查 ctx，取消后向消费者返回 ctx 错误并关闭底层流；
+// observe 非空时对每个分片回调一次（用于观察用量），观察失败不影响转发。
+func ctxAwareStream[M adk.MessageType](ctx context.Context, stream *schema.StreamReader[M], observe func(M)) *schema.StreamReader[M] {
 	reader, writer := schema.Pipe[M](16)
 	go func() {
 		defer writer.Close()
@@ -152,6 +191,9 @@ func ctxAwareStream[M adk.MessageType](ctx context.Context, stream *schema.Strea
 				var zero M
 				writer.Send(zero, err)
 				return
+			}
+			if observe != nil {
+				observe(chunk)
 			}
 			select {
 			case <-ctx.Done():

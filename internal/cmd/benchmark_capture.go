@@ -5,6 +5,7 @@ package cmd
 
 import (
 	// 标准库
+	"context"
 	"runtime"
 	"strconv"
 	"strings"
@@ -58,6 +59,16 @@ type benchmarkCaptureOptions struct {
 	prepare bool
 	// prepareOnly 是否只准备数据后退出
 	prepareOnly bool
+	// baseline 是否以本次结果重写黄金基线
+	baseline bool
+	// baselineFile 黄金基线文件路径（为空时按平台取默认路径）
+	baselineFile string
+	// noBaseline 是否跳过基线比较
+	noBaseline bool
+	// failOnSkip 环境不支持导致用例被跳过时是否判为失败
+	failOnSkip bool
+	// repeat 每个用例的重复次数（取吞吐最高的一次参与比较）
+	repeat int
 }
 
 // runBenchmarkCapture 执行抓包基准：准备数据 → 展开用例 → 顺序执行 → 汇总输出。
@@ -99,7 +110,7 @@ func runBenchmarkCapture(cmd *cobra.Command, _ []string) error {
 			"Level": c.Level.String(),
 			"Mode":  string(c.Mode),
 		}))
-		out, runErr := capturebench.Run(ctx, c)
+		out, runErr := runCaptureCase(ctx, c, opts.repeat)
 		if runErr != nil {
 			return runErr
 		}
@@ -120,33 +131,152 @@ func runBenchmarkCapture(cmd *cobra.Command, _ []string) error {
 		"Skipped": skipped,
 	}))
 
+	report := capturebench.Report{Platform: runtime.GOOS, Outcomes: outcomes}
 	if strings.TrimSpace(opts.out) != "" {
-		report := capturebench.Report{Platform: runtime.GOOS, Outcomes: outcomes}
 		if err := capturebench.WriteReport(opts.out, report); err != nil {
 			return err
 		}
 		pterm.Success.Println(translate.T("cli.benchmark.report-written", map[string]any{"Path": opts.out}))
 	}
-	return nil
+	if opts.failOnSkip {
+		if err := failOnSkippedCases(outcomes); err != nil {
+			return err
+		}
+	}
+	return applyCaptureBenchBaseline(opts, report)
 }
 
-// readBenchmarkCaptureOptions 从命令 flag 读取并校验抓包基准选项。
 // readBenchmarkCaptureOptions 从 viper 读取并校验抓包基准选项。
 func readBenchmarkCaptureOptions(v *viper.Viper) (benchmarkCaptureOptions, error) {
 	opts := benchmarkCaptureOptions{
-		wire:        v.GetString("wire"),
-		level:       v.GetString("level"),
-		mode:        v.GetString("mode"),
-		nicCap:      v.GetString("nic-cap"),
-		nicSend:     v.GetString("nic-send"),
-		dataDir:     v.GetString("data-dir"),
-		out:         v.GetString("out"),
-		slow:        v.GetBool("slow"),
-		prepare:     v.GetBool("prepare"),
-		prepareOnly: v.GetBool("prepare-only"),
-		interval:    v.GetDuration("interval"),
+		wire:         v.GetString("wire"),
+		level:        v.GetString("level"),
+		mode:         v.GetString("mode"),
+		nicCap:       v.GetString("nic-cap"),
+		nicSend:      v.GetString("nic-send"),
+		dataDir:      v.GetString("data-dir"),
+		out:          v.GetString("out"),
+		slow:         v.GetBool("slow"),
+		prepare:      v.GetBool("prepare"),
+		prepareOnly:  v.GetBool("prepare-only"),
+		interval:     v.GetDuration("interval"),
+		baseline:     v.GetBool("baseline"),
+		baselineFile: v.GetString("baseline-file"),
+		noBaseline:   v.GetBool("no-baseline"),
+		failOnSkip:   v.GetBool("fail-on-skip"),
+		repeat:       max(v.GetInt("repeat"), 1),
 	}
 	return opts, nil
+}
+
+// runCaptureCase 重复执行同一用例并取吞吐最高的一次：单次回放会被调度抖动压低（实测同一
+// 机器上可相差 20% 以上），取最大值使门禁只对稳定的性能回退生效；真实回退在所有重复里
+// 都会体现，不会被取最大值掩盖。
+func runCaptureCase(ctx context.Context, c capturebench.Case, repeat int) (capturebench.Outcome, error) {
+	best, err := capturebench.Run(ctx, c)
+	if err != nil || best.Status != capturebench.StatusOK {
+		return best, err
+	}
+	for i := 1; i < repeat; i++ {
+		out, runErr := capturebench.Run(ctx, c)
+		if runErr != nil {
+			return out, runErr
+		}
+		if out.Status == capturebench.StatusOK && out.PPS > best.PPS {
+			best = out
+		}
+	}
+	return best, nil
+}
+
+// failOnSkippedCases 在要求严格执行时把跳过用例判为失败，并列出每条跳过原因。
+func failOnSkippedCases(outcomes []capturebench.Outcome) error {
+	reasons := make([]string, 0, len(outcomes))
+	for _, out := range outcomes {
+		if out.Status != capturebench.StatusSkipped {
+			continue
+		}
+		reasons = append(reasons, out.Name+"："+out.SkipReason)
+	}
+	if len(reasons) == 0 {
+		return nil
+	}
+	return errors.New(translate.T("cli.benchmark.capture.skipped-not-allowed", map[string]any{
+		"Cases": strings.Join(reasons, "；"),
+	}))
+}
+
+// applyCaptureBenchBaseline 处理抓包基准的黄金基线：--baseline 以本次结果重写基线，--no-baseline
+// 跳过比较，默认按平台与架构比较——吞吐只允许下降 20%，丢包率只允许上升 2 个百分点。
+func applyCaptureBenchBaseline(opts benchmarkCaptureOptions, report capturebench.Report) error {
+	if opts.baseline && opts.noBaseline {
+		return errors.New(translate.T("cli.benchmark.baseline-conflict", nil))
+	}
+	if opts.noBaseline {
+		return nil
+	}
+	path := strings.TrimSpace(opts.baselineFile)
+	if path == "" {
+		path = capturebench.DefaultBaselinePath(capturebench.BaselinePlatform())
+	}
+	if opts.baseline {
+		if err := capturebench.SaveBaseline(path, capturebench.NewBaseline(report)); err != nil {
+			return err
+		}
+		pterm.Success.Println(translate.T("cli.benchmark.baseline-written", map[string]any{"Path": path}))
+		return nil
+	}
+	baseline, exists, err := capturebench.LoadBaseline(path)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		pterm.Warning.Println(translate.T("cli.benchmark.capture.baseline-missing", map[string]any{"Path": path}))
+		return nil
+	}
+	executed := 0
+	for _, out := range report.Outcomes {
+		if out.Status == capturebench.StatusOK {
+			executed++
+		}
+	}
+	if executed == 0 {
+		pterm.Warning.Println(translate.T("cli.benchmark.capture.baseline-no-cases", map[string]any{"Path": path}))
+		return nil
+	}
+	comparison := capturebench.CompareBaseline(baseline, report)
+	for _, name := range comparison.NotRun {
+		pterm.Warning.Println(translate.T("cli.benchmark.capture.baseline-not-run", map[string]any{"Name": name}))
+	}
+	if len(comparison.Diffs) > 0 {
+		for _, diff := range comparison.Diffs {
+			pterm.Error.Println(formatCaptureBaselineDiff(diff))
+		}
+		return errors.New(translate.T("cli.benchmark.baseline-regressed", map[string]any{"Path": path}))
+	}
+	pterm.Success.Println(translate.T("cli.benchmark.baseline-passed", map[string]any{"Path": path}))
+	return nil
+}
+
+// formatCaptureBaselineDiff 把一条基线差异渲染为带单位的提示文本。
+func formatCaptureBaselineDiff(diff capturebench.BaselineDiff) string {
+	key := "cli.benchmark.capture-diff." + string(diff.Kind)
+	if diff.Kind == capturebench.BaselineDiffPlatform {
+		return translate.T(key, map[string]any{"Current": diff.CurrentText, "Baseline": diff.BaselineText})
+	}
+	data := map[string]any{"Case": diff.Case}
+	switch diff.Kind {
+	case capturebench.BaselineDiffSent:
+		data["Current"] = strconv.FormatInt(int64(diff.Current), 10)
+		data["Baseline"] = strconv.FormatInt(int64(diff.Baseline), 10)
+	case capturebench.BaselineDiffLoss:
+		data["Current"] = strconv.FormatFloat(diff.Current, 'f', 2, 64) + "%"
+		data["Baseline"] = strconv.FormatFloat(diff.Baseline, 'f', 2, 64) + "%"
+	default:
+		data["Current"] = capturebench.FormatRate(diff.Current)
+		data["Baseline"] = capturebench.FormatRate(diff.Baseline)
+	}
+	return translate.T(key, data)
 }
 
 // cases 把 wire / level / mode 展开为按顺序执行的用例列表。
@@ -319,4 +449,9 @@ func init() {
 	flags.Bool("prepare", false, "flag.benchmark.capture.prepare")
 	flags.Bool("prepare-only", false, "flag.benchmark.capture.prepare-only")
 	flags.String("out", "", "flag.benchmark.capture.out")
+	flags.Bool("baseline", false, "flag.benchmark.capture.baseline")
+	flags.String("baseline-file", "", "flag.benchmark.capture.baseline-file")
+	flags.Bool("no-baseline", false, "flag.benchmark.capture.no-baseline")
+	flags.Bool("fail-on-skip", false, "flag.benchmark.capture.fail-on-skip")
+	flags.Int("repeat", 1, "flag.benchmark.capture.repeat")
 }

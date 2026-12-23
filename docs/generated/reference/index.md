@@ -8,7 +8,9 @@
 - [main 参考](cmd/docsnap.md) — 来源 `zhongkuisec.com/zhongkui/cmd/docsnap`
 - [main 参考](cmd/licensecheck.md) — 来源 `zhongkuisec.com/zhongkui/cmd/licensecheck`
 - [main 参考](cmd/nic_probe.md) — 来源 `zhongkuisec.com/zhongkui/cmd/nic_probe`
+- [main 参考](cmd/paramsgen.md) — 来源 `zhongkuisec.com/zhongkui/cmd/paramsgen`
 - [main 参考](cmd/template.md) — 来源 `zhongkuisec.com/zhongkui/cmd/template`
+- [main 参考](cmd/tsgen.md) — 来源 `zhongkuisec.com/zhongkui/cmd/tsgen`
 - [main 参考](cmd/zki.md) — 来源 `zhongkuisec.com/zhongkui/cmd/zki`
 - [capture 参考](internal/adapter/capture.md) — 来源 `zhongkuisec.com/zhongkui/internal/adapter/capture`
 - [decrypt 参考](internal/adapter/capture/decrypt.md) — 来源 `zhongkuisec.com/zhongkui/internal/adapter/capture/decrypt`
@@ -51,6 +53,7 @@
 - [cmd 参考](internal/cmd.md) — 来源 `zhongkuisec.com/zhongkui/internal/cmd`
 - [ai 参考](internal/domain/ai.md) — 来源 `zhongkuisec.com/zhongkui/internal/domain/ai`
 - [agent 参考](internal/domain/ai/agent.md) — 来源 `zhongkuisec.com/zhongkui/internal/domain/ai/agent`
+- [budget 参考](internal/domain/ai/budget.md) — 来源 `zhongkuisec.com/zhongkui/internal/domain/ai/budget`
 - [capability 参考](internal/domain/ai/capability.md) — 来源 `zhongkuisec.com/zhongkui/internal/domain/ai/capability`
 - [config 参考](internal/domain/ai/config.md) — 来源 `zhongkuisec.com/zhongkui/internal/domain/ai/config`
 - [contract 参考](internal/domain/ai/contract.md) — 来源 `zhongkuisec.com/zhongkui/internal/domain/ai/contract`
@@ -85,6 +88,7 @@
 - [ai 参考](internal/models/ai.md) — 来源 `zhongkuisec.com/zhongkui/internal/models/ai`
 - [api 参考](internal/models/api.md) — 来源 `zhongkuisec.com/zhongkui/internal/models/api`
 - [core 参考](internal/models/core.md) — 来源 `zhongkuisec.com/zhongkui/internal/models/core`
+- [metrics 参考](internal/models/metrics.md) — 来源 `zhongkuisec.com/zhongkui/internal/models/metrics`
 - [network 参考](internal/models/network.md) — 来源 `zhongkuisec.com/zhongkui/internal/models/network`
 - [tag 参考](internal/models/tag.md) — 来源 `zhongkuisec.com/zhongkui/internal/models/tag`
 - [auth 参考](internal/pkg/auth.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/auth`
@@ -143,12 +147,11 @@
 - [version 参考](internal/pkg/version.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/version`
 - [aitest 参考](internal/tooling/aitest.md) — 来源 `zhongkuisec.com/zhongkui/internal/tooling/aitest`
 - [bench 参考](internal/tooling/benchmark/capture.md) — 来源 `zhongkuisec.com/zhongkui/internal/tooling/benchmark/capture`
+- [rag 参考](internal/tooling/benchmark/rag.md) — 来源 `zhongkuisec.com/zhongkui/internal/tooling/benchmark/rag`
 - [demo 参考](internal/tooling/demo.md) — 来源 `zhongkuisec.com/zhongkui/internal/tooling/demo`
 - [docs 参考](internal/tooling/docs.md) — 来源 `zhongkuisec.com/zhongkui/internal/tooling/docs`
 - [archcheck 参考](internal/tooling/lint/archcheck.md) — 来源 `zhongkuisec.com/zhongkui/internal/tooling/lint/archcheck`
 - [commentlint 参考](internal/tooling/lint/commentlint.md) — 来源 `zhongkuisec.com/zhongkui/internal/tooling/lint/commentlint`
 - [configcheck 参考](internal/tooling/lint/configcheck.md) — 来源 `zhongkuisec.com/zhongkui/internal/tooling/lint/configcheck`
 - [licensecheck 参考](internal/tooling/lint/licensecheck.md) — 来源 `zhongkuisec.com/zhongkui/internal/tooling/lint/licensecheck`
-- [ragbench 参考](internal/tooling/ragbench.md) — 来源 `zhongkuisec.com/zhongkui/internal/tooling/ragbench`
-- [ragquality 参考](internal/tooling/ragquality.md) — 来源 `zhongkuisec.com/zhongkui/internal/tooling/ragquality`
 - [testdb 参考](internal/tooling/testdb.md) — 来源 `zhongkuisec.com/zhongkui/internal/tooling/testdb`

@@ -1,6 +1,8 @@
 package admin
 
 import (
+	"time"
+
 	"github.com/creasty/defaults"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -65,9 +67,16 @@ type AdminUserPasswordResetOut struct {
 }
 
 // UserBaseDetailOut 定义用户基础详情输出结构体
-// 包含用户的基本信息和系统字段，用于用户详情和列表展示
+// 包含用户的基本信息和系统字段，用于用户详情和列表展示。
+// 用户表以 union_id 为主键（无自增 id 列），故不嵌入 BaseSoftDeleteItemOut（它会带出 id 列），
+// 只保留创建 / 更新 / 删除时间三个系统字段。
 type UserBaseDetailOut struct {
-	utils.BaseSoftDeleteItemOut // 嵌入基础软删除输出结构，包含ID、创建时间、更新时间、删除时间等系统字段
+	// CreatedAt 账号创建时间
+	CreatedAt time.Time `json:"createdAt"`
+	// UpdatedAt 账号最近更新时间
+	UpdatedAt time.Time `json:"updatedAt"`
+	// DeletedAt 账号软删除时间，未删除为空
+	DeletedAt *time.Time `json:"deletedAt"`
 
 	// UnionID 表示用户的全局唯一标识符
 	// 使用HexUUID类型，确保在整个系统中的唯一性

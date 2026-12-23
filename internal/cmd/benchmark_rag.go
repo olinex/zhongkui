@@ -18,11 +18,11 @@ import (
 
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/app/provider"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
-	"zhongkuisec.com/zhongkui/internal/tooling/ragbench"
-	"zhongkuisec.com/zhongkui/internal/tooling/ragquality"
+	"zhongkuisec.com/zhongkui/internal/tooling/benchmark/rag"
 )
 
 // benchmarkCmd 是 RAG 基准命令组。
@@ -71,7 +71,7 @@ func runBenchmarkRagOffline(cmd *cobra.Command, _ []string) error {
 	ctx := cmd.Context()
 
 	download := newBenchmarkBytesProgress(translate.T("cli.benchmark.download-title", nil))
-	ds, source, err := ragbench.Acquire(ctx, acquireOpts, download.update)
+	ds, source, err := rag.Acquire(ctx, acquireOpts, download.update)
 	download.stop()
 	if err != nil {
 		return err
@@ -80,23 +80,71 @@ func runBenchmarkRagOffline(cmd *cobra.Command, _ []string) error {
 	if prepareOnly {
 		return nil
 	}
-	prepared, stats, err := ragbench.Subset(ds, scale)
+	prepared, stats, err := rag.Subset(ds, scale)
 	if err != nil {
 		return err
 	}
 	printBenchmarkDataset(acquireOpts, source, scale, stats)
 
-	reports, err := ragbench.EvaluateOffline(prepared, topK)
+	reports, err := rag.EvaluateOffline(prepared, topK)
 	if err != nil {
 		return err
 	}
-	summaries := ragbench.SummarizeModes(reports)
+	summaries := rag.SummarizeModes(reports)
 	printBenchmarkOfflineTable(summaries)
-	report := ragbench.Report{
-		Dataset: benchmarkDatasetInfo(acquireOpts, source, scale, stats),
-		Offline: &ragbench.OfflineReport{Modes: summaries},
+	info := benchmarkDatasetInfo(acquireOpts, source, scale, stats)
+	if err := applyRagBenchBaseline(v, info, topK, summaries); err != nil {
+		return err
+	}
+	report := rag.Report{
+		Dataset: info,
+		Offline: &rag.OfflineReport{Modes: summaries},
 	}
 	return writeBenchmarkReport(outPath, report)
+}
+
+// applyRagBenchBaseline 处理离线评测的黄金基线：--baseline 把本次结果写回基线；--no-baseline 跳过
+// 比较；默认按容差与基线比较，指标劣化时返回错误（供 CI/本地门禁用）。数据集指纹（名称、档位、
+// 规模、评估深度）与基线不一致时跳过比较并告警——不同口径的数字放在一起比没有意义。
+func applyRagBenchBaseline(v *viper.Viper, info rag.DatasetInfo, topK int, modes []rag.ModeSummary) error {
+	refresh := v.GetBool("baseline")
+	skip := v.GetBool("no-baseline")
+	if refresh && skip {
+		return errors.New(translate.T("cli.benchmark.baseline-conflict", nil))
+	}
+	if skip {
+		return nil
+	}
+	path := v.GetString("baseline-file")
+	if refresh {
+		if err := rag.SaveBaseline(path, rag.NewBaseline(info, topK, modes)); err != nil {
+			return err
+		}
+		pterm.Success.Println(translate.T("cli.benchmark.baseline-written", map[string]any{"Path": path}))
+		return nil
+	}
+	base, err := rag.LoadBaseline(path)
+	if err != nil {
+		return err
+	}
+	diffs, comparable := rag.CompareBaseline(base, info, topK, modes)
+	if !comparable {
+		pterm.Warning.Println(translate.T("cli.benchmark.baseline-incomparable", map[string]any{"Path": path}))
+		return nil
+	}
+	if len(diffs) > 0 {
+		for _, diff := range diffs {
+			pterm.Error.Println(translate.T("cli.benchmark.baseline-diff."+string(diff.Kind), map[string]any{
+				"Mode":     diff.Mode,
+				"K":        diff.TopK,
+				"Current":  formatBenchmarkRate(diff.Current),
+				"Baseline": formatBenchmarkRate(diff.Baseline),
+			}))
+		}
+		return errors.New(translate.T("cli.benchmark.baseline-regressed", map[string]any{"Path": path}))
+	}
+	pterm.Success.Println(translate.T("cli.benchmark.baseline-passed", map[string]any{"Path": path}))
+	return nil
 }
 
 // runBenchmarkRagOnline 执行在线基准：获取并裁剪数据集 → 导入知识库 → 真实检索评估 → 输出表格与可选报告。
@@ -114,10 +162,14 @@ func runBenchmarkRagOnline(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
+	paths, err := benchmarkSearchPaths(v)
+	if err != nil {
+		return err
+	}
 
 	// 数据获取先于 AI 依赖校验：--prepare-only 无需可用模型即可下载数据集
 	download := newBenchmarkBytesProgress(translate.T("cli.benchmark.download-title", nil))
-	ds, source, err := ragbench.Acquire(ctx, acquireOpts, download.update)
+	ds, source, err := rag.Acquire(ctx, acquireOpts, download.update)
 	download.stop()
 	if err != nil {
 		return err
@@ -139,7 +191,7 @@ func runBenchmarkRagOnline(cmd *cobra.Command, _ []string) error {
 	}
 	core := provider.MustInvokeCoreDatabase(i)
 
-	prepared, stats, err := ragbench.Subset(ds, scale)
+	prepared, stats, err := rag.Subset(ds, scale)
 	if err != nil {
 		return err
 	}
@@ -148,16 +200,17 @@ func runBenchmarkRagOnline(cmd *cobra.Command, _ []string) error {
 	dataset := benchmarkDatasetName(acquireOpts, source)
 	importProgress := newBenchmarkCountProgress("cli.benchmark.import-progress", len(prepared.Documents))
 	queryProgress := newBenchmarkCountProgress("cli.benchmark.query-progress", len(prepared.Queries))
-	online, err := ragbench.EvaluateOnline(ctx, ragbench.OnlineDeps{
+	online, err := rag.EvaluateOnline(ctx, rag.OnlineDeps{
 		Core:      core,
 		Knowledge: comps.Knowledge,
 		Retriever: comps.Retriever,
 		Params:    comps.Params,
-	}, prepared, ragbench.OnlineOptions{
+	}, prepared, rag.OnlineOptions{
 		Tenant:  tenant,
 		Dataset: dataset,
 		Rerank:  !noRerank,
 		TopK:    topK,
+		Paths:   paths,
 	}, importProgress.update, queryProgress.update)
 	importProgress.stop()
 	queryProgress.stop()
@@ -167,22 +220,91 @@ func runBenchmarkRagOnline(cmd *cobra.Command, _ []string) error {
 	printBenchmarkOnlineTable(online)
 
 	if cleanup {
-		if err := ragbench.CleanupTenant(ctx, core, online.Tenant); err != nil {
+		if err := rag.CleanupTenant(ctx, core, online.Tenant); err != nil {
 			return err
 		}
 		pterm.Success.Println(translate.T("cli.benchmark.cleanup-done", map[string]any{"Tenant": online.Tenant}))
 	}
-	report := ragbench.Report{
-		Dataset: benchmarkDatasetInfo(acquireOpts, source, scale, stats),
+	info := benchmarkDatasetInfo(acquireOpts, source, scale, stats)
+	if err := applyRagBenchOnlineBaseline(v, info, topK, online); err != nil {
+		return err
+	}
+	report := rag.Report{
+		Dataset: info,
 		Online:  &online,
 	}
 	return writeBenchmarkReport(outPath, report)
 }
 
-// registerBenchmarkTopKFlag 注册检索评估的截断深度 flag（两个子命令共用），默认值与 ragquality
-// 的评估默认值一致。
+// benchmarkSearchPaths 读取并校验在线基准执行的检索路：hybrid（默认）/ vector / keyword。
+// 取值非法时返回英文错误，避免非法值被静默收敛成混合检索、让分路指标失去意义。
+func benchmarkSearchPaths(v *viper.Viper) (config.RetrievalPaths, error) {
+	raw := config.RetrievalPaths(strings.ToLower(strings.TrimSpace(v.GetString("search"))))
+	switch raw {
+	case "":
+		return config.RetrievalPathHybrid, nil
+	case config.RetrievalPathHybrid, config.RetrievalPathVector, config.RetrievalPathKeyword:
+		return raw, nil
+	default:
+		return "", errors.New(translate.T("cli.benchmark.invalid-search", map[string]any{"Value": raw}))
+	}
+}
+
+// applyRagBenchOnlineBaseline 处理在线基准的基线：--baseline 把本次报告写回基线；--no-baseline
+// 跳过比较；默认按容差与基线比较，指标退化时返回错误。启用 LLM 重排时结果不确定，基线文件只写
+// 不比较；数据集指纹（数据集、规模、评估深度、检索路、重排开关）不一致时同样跳过并告警。
+func applyRagBenchOnlineBaseline(v *viper.Viper, info rag.DatasetInfo, topK int, report rag.OnlineReport) error {
+	refresh := v.GetBool("baseline")
+	skip := v.GetBool("no-baseline")
+	if refresh && skip {
+		return errors.New(translate.T("cli.benchmark.baseline-conflict", nil))
+	}
+	if skip {
+		return nil
+	}
+	path := strings.TrimSpace(v.GetString("baseline-file"))
+	if path == "" {
+		path = rag.OnlineBaselinePath(info.Name, report.SearchPath)
+	}
+	if report.Rerank {
+		pterm.Warning.Println(translate.T("cli.benchmark.online-baseline-rerank", map[string]any{"Path": path}))
+		return nil
+	}
+	if refresh {
+		if err := rag.SaveOnlineBaseline(path, rag.NewOnlineBaseline(info, topK, report)); err != nil {
+			return err
+		}
+		pterm.Success.Println(translate.T("cli.benchmark.online-baseline-written", map[string]any{"Path": path}))
+		return nil
+	}
+	base, err := rag.LoadOnlineBaseline(path)
+	if err != nil {
+		return err
+	}
+	diffs, comparable := rag.CompareOnlineBaseline(base, info, topK, report)
+	if !comparable {
+		pterm.Warning.Println(translate.T("cli.benchmark.online-baseline-incomparable", map[string]any{"Path": path}))
+		return nil
+	}
+	if len(diffs) > 0 {
+		for _, diff := range diffs {
+			pterm.Error.Println(translate.T("cli.benchmark.online-diff."+string(diff.Kind), map[string]any{
+				"Mode":     diff.Mode,
+				"K":        diff.TopK,
+				"Current":  formatBenchmarkRate(diff.Current),
+				"Baseline": formatBenchmarkRate(diff.Baseline),
+			}))
+		}
+		return errors.New(translate.T("cli.benchmark.online-baseline-regressed", map[string]any{"Path": path}))
+	}
+	pterm.Success.Println(translate.T("cli.benchmark.online-baseline-passed", map[string]any{"Path": path}))
+	return nil
+}
+
+// registerBenchmarkTopKFlag 注册检索评估的截断深度 flag（两个子命令共用），默认值与
+// 基准包的评估默认值一致。
 func registerBenchmarkTopKFlag(cmd *cobra.Command, prefix string) {
-	cmd.Flags().Int("top-k", ragquality.DefaultTopK, "flag."+prefix+".top-k")
+	cmd.Flags().Int("top-k", rag.DefaultTopK, "flag."+prefix+".top-k")
 }
 
 // benchmarkTopK 读取并校验检索评估深度：必须为正数，否则指标口径无意义。
@@ -197,18 +319,18 @@ func benchmarkTopK(v *viper.Viper) (int, error) {
 // registerBenchmarkDatasetFlags 注册数据集获取与报告输出的共享 flag。
 func registerBenchmarkDatasetFlags(cmd *cobra.Command, prefix string) {
 	flags := cmd.Flags()
-	flags.String("dataset", ragbench.DefaultDataset, "flag."+prefix+".dataset")
+	flags.String("dataset", rag.DefaultDataset, "flag."+prefix+".dataset")
 	flags.String("dir", "", "flag."+prefix+".dir")
-	flags.String("scale", string(ragbench.ScaleSmall), "flag."+prefix+".scale")
+	flags.String("scale", string(rag.ScaleSmall), "flag."+prefix+".scale")
 	flags.String("cache-dir", "", "flag."+prefix+".cache-dir")
-	flags.String("base-url", ragbench.DefaultBaseURL, "flag."+prefix+".base-url")
+	flags.String("base-url", rag.DefaultBaseURL, "flag."+prefix+".base-url")
 	flags.Bool("no-download", false, "flag."+prefix+".no-download")
 	flags.Bool("prepare-only", false, "flag."+prefix+".prepare-only")
 	flags.String("out", "", "flag."+prefix+".out")
 }
 
 // benchmarkAcquireOptions 从 viper 收集数据集获取选项、档位、报告输出路径与仅准备数据的开关。
-func benchmarkAcquireOptions(v *viper.Viper) (ragbench.AcquireOptions, ragbench.Scale, string, bool, error) {
+func benchmarkAcquireOptions(v *viper.Viper) (rag.AcquireOptions, rag.Scale, string, bool, error) {
 	dataset := v.GetString("dataset")
 	dir := v.GetString("dir")
 	cacheDir := v.GetString("cache-dir")
@@ -217,14 +339,14 @@ func benchmarkAcquireOptions(v *viper.Viper) (ragbench.AcquireOptions, ragbench.
 	prepareOnly := v.GetBool("prepare-only")
 	outPath := v.GetString("out")
 	rawScale := v.GetString("scale")
-	scale, err := ragbench.ParseScale(rawScale)
+	scale, err := rag.ParseScale(rawScale)
 	if err != nil {
-		return ragbench.AcquireOptions{}, "", "", false, errors.New(translate.T("cli.benchmark.invalid-scale", map[string]any{
+		return rag.AcquireOptions{}, "", "", false, errors.New(translate.T("cli.benchmark.invalid-scale", map[string]any{
 			"Value": rawScale,
 			"Err":   err,
 		}))
 	}
-	return ragbench.AcquireOptions{
+	return rag.AcquireOptions{
 		Dataset:    dataset,
 		Dir:        dir,
 		CacheDir:   cacheDir,
@@ -234,7 +356,7 @@ func benchmarkAcquireOptions(v *viper.Viper) (ragbench.AcquireOptions, ragbench.
 }
 
 // printAcquiredDataset 输出数据集获取结果（不依赖裁剪规模，供 --prepare-only 使用）。
-func printAcquiredDataset(source ragbench.DatasetSource, ds ragquality.Dataset) {
+func printAcquiredDataset(source rag.DatasetSource, ds rag.Dataset) {
 	pterm.Success.Println(translate.T("cli.benchmark.dataset-ready", map[string]any{
 		"Docs":    len(ds.Documents),
 		"Queries": len(ds.Queries),
@@ -244,7 +366,7 @@ func printAcquiredDataset(source ragbench.DatasetSource, ds ragquality.Dataset) 
 }
 
 // benchmarkDatasetName 推导报告中的数据集名称：本地目录取目录名，否则取 --dataset。
-func benchmarkDatasetName(acquire ragbench.AcquireOptions, source ragbench.DatasetSource) string {
+func benchmarkDatasetName(acquire rag.AcquireOptions, source rag.DatasetSource) string {
 	if dir := strings.TrimSpace(acquire.Dir); dir != "" {
 		return filepath.Base(dir)
 	}
@@ -255,9 +377,9 @@ func benchmarkDatasetName(acquire ragbench.AcquireOptions, source ragbench.Datas
 }
 
 // benchmarkDatasetInfo 组装报告中的数据集与裁剪规模。
-func benchmarkDatasetInfo(acquire ragbench.AcquireOptions, source ragbench.DatasetSource,
-	scale ragbench.Scale, stats ragbench.SubsetStats) ragbench.DatasetInfo {
-	return ragbench.DatasetInfo{
+func benchmarkDatasetInfo(acquire rag.AcquireOptions, source rag.DatasetSource,
+	scale rag.Scale, stats rag.SubsetStats) rag.DatasetInfo {
+	return rag.DatasetInfo{
 		Name:         benchmarkDatasetName(acquire, source),
 		Source:       string(source.Source),
 		Dir:          source.Dir,
@@ -270,8 +392,8 @@ func benchmarkDatasetInfo(acquire ragbench.AcquireOptions, source ragbench.Datas
 }
 
 // printBenchmarkDataset 输出数据集来源与裁剪规模。
-func printBenchmarkDataset(acquire ragbench.AcquireOptions, source ragbench.DatasetSource,
-	scale ragbench.Scale, stats ragbench.SubsetStats) {
+func printBenchmarkDataset(acquire rag.AcquireOptions, source rag.DatasetSource,
+	scale rag.Scale, stats rag.SubsetStats) {
 	pterm.Info.Println(translate.T("cli.benchmark.dataset-ready", map[string]any{
 		"Docs":    stats.TotalDocs,
 		"Queries": stats.TotalQueries,
@@ -289,7 +411,7 @@ func printBenchmarkDataset(acquire ragbench.AcquireOptions, source ragbench.Data
 }
 
 // printBenchmarkOfflineTable 输出离线各切片模式的汇总指标。
-func printBenchmarkOfflineTable(rows []ragbench.ModeSummary) {
+func printBenchmarkOfflineTable(rows []rag.ModeSummary) {
 	data := [][]string{{
 		translate.T("cli.benchmark.col.mode", nil),
 		translate.T("cli.benchmark.col.docs", nil),
@@ -304,6 +426,7 @@ func printBenchmarkOfflineTable(rows []ragbench.ModeSummary) {
 		translate.T("cli.benchmark.col.noise", nil),
 		translate.T("cli.benchmark.col.too-short", nil),
 		translate.T("cli.benchmark.col.too-long", nil),
+		translate.T("cli.benchmark.col.zero-relevance", nil),
 	}}
 	for _, row := range rows {
 		data = append(data, []string{
@@ -320,13 +443,14 @@ func printBenchmarkOfflineTable(rows []ragbench.ModeSummary) {
 			formatBenchmarkRate(row.NoiseClearance),
 			formatBenchmarkRate(row.TooShortRate),
 			formatBenchmarkRate(row.TooLongRate),
+			formatBenchmarkRate(row.ZeroRelevanceRate),
 		})
 	}
 	_ = pterm.DefaultTable.WithHasHeader().WithData(data).Render()
 }
 
-// printBenchmarkOnlineTable 以两列表输出在线评测结果。
-func printBenchmarkOnlineTable(report ragbench.OnlineReport) {
+// printBenchmarkOnlineTable 以两列表输出在线评测结果；混合模式额外输出关键词路的贡献归因。
+func printBenchmarkOnlineTable(report rag.OnlineReport) {
 	rerank := translate.T("cli.benchmark.rerank-skipped", nil)
 	if report.Rerank {
 		rerank = translate.T("cli.benchmark.rerank-enabled", nil)
@@ -334,6 +458,7 @@ func printBenchmarkOnlineTable(report ragbench.OnlineReport) {
 	data := [][]string{
 		{translate.T("cli.benchmark.col.tenant", nil), report.Tenant},
 		{translate.T("cli.benchmark.col.chunk-mode", nil), report.ChunkMode},
+		{translate.T("cli.benchmark.col.search-path", nil), report.SearchPath},
 		{translate.T("cli.benchmark.col.rerank", nil), rerank},
 		{translate.T("cli.benchmark.col.docs", nil), strconv.Itoa(report.Documents)},
 		{translate.T("cli.benchmark.col.chunks", nil), strconv.Itoa(report.Chunks)},
@@ -343,8 +468,17 @@ func printBenchmarkOnlineTable(report ragbench.OnlineReport) {
 		{translate.T("cli.benchmark.col.mrr", nil), formatBenchmarkRate(report.MRRAtK)},
 		{translate.T("cli.benchmark.col.ndcg", nil), formatBenchmarkRate(report.NDCGAtK)},
 		{translate.T("cli.benchmark.col.precision", nil), formatBenchmarkRate(report.PrecisionAtK)},
-		{translate.T("cli.benchmark.col.elapsed", nil), formatDuration(time.Duration(report.ElapsedMs) * time.Millisecond)},
 	}
+	// 归因只在混合模式下统计（单路模式没有「另一路」可对比），避免打印无意义的全 0 行
+	if report.SearchPath == string(config.RetrievalPathHybrid) {
+		data = append(data,
+			[]string{translate.T("cli.benchmark.col.keyword-coverage", nil), formatBenchmarkRate(report.KeywordCoverage)},
+			[]string{translate.T("cli.benchmark.col.keyword-only", nil), strconv.Itoa(report.KeywordOnly)},
+			[]string{translate.T("cli.benchmark.col.vector-only", nil), strconv.Itoa(report.VectorOnly)},
+			[]string{translate.T("cli.benchmark.col.both", nil), strconv.Itoa(report.Both)},
+		)
+	}
+	data = append(data, []string{translate.T("cli.benchmark.col.elapsed", nil), formatDuration(time.Duration(report.ElapsedMs) * time.Millisecond)})
 	_ = pterm.DefaultTable.WithHasHeader().WithData(data).Render()
 }
 
@@ -354,11 +488,11 @@ func formatBenchmarkRate(value float64) string {
 }
 
 // writeBenchmarkReport 在指定了 --out 时写入 JSON 报告。
-func writeBenchmarkReport(path string, report ragbench.Report) error {
+func writeBenchmarkReport(path string, report rag.Report) error {
 	if strings.TrimSpace(path) == "" {
 		return nil
 	}
-	if err := ragbench.WriteReport(path, report); err != nil {
+	if err := rag.WriteReport(path, report); err != nil {
 		return errors.Wrapf(err, "write benchmark report")
 	}
 	pterm.Success.Println(translate.T("cli.benchmark.report-written", map[string]any{"Path": path}))
@@ -469,8 +603,16 @@ func init() {
 	registerBenchmarkDatasetFlags(benchmarkRagOnlineCmd, "benchmark.rag-online")
 	registerBenchmarkTopKFlag(benchmarkRagOfflineCmd, "benchmark.rag-offline")
 	registerBenchmarkTopKFlag(benchmarkRagOnlineCmd, "benchmark.rag-online")
+	offlineFlags := benchmarkRagOfflineCmd.Flags()
+	offlineFlags.Bool("baseline", false, "flag.benchmark.rag-offline.baseline")
+	offlineFlags.String("baseline-file", rag.DefaultBaselinePath, "flag.benchmark.rag-offline.baseline-file")
+	offlineFlags.Bool("no-baseline", false, "flag.benchmark.rag-offline.no-baseline")
 	flags := benchmarkRagOnlineCmd.Flags()
 	flags.String("tenant", "", "flag.benchmark.rag-online.tenant")
+	flags.String("search", string(config.RetrievalPathHybrid), "flag.benchmark.rag-online.search")
 	flags.Bool("no-rerank", false, "flag.benchmark.rag-online.no-rerank")
 	flags.Bool("cleanup", false, "flag.benchmark.rag-online.cleanup")
+	flags.Bool("baseline", false, "flag.benchmark.rag-online.baseline")
+	flags.String("baseline-file", "", "flag.benchmark.rag-online.baseline-file")
+	flags.Bool("no-baseline", false, "flag.benchmark.rag-online.no-baseline")
 }

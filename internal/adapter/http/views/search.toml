@@ -303,10 +303,6 @@ actions = [
 ]
 
 [[UserListGet.selectFields]]
-fieldName = "id"
-column = "id"
-
-[[UserListGet.selectFields]]
 fieldName = "createdAt"
 column = "created_at"
 
@@ -2532,10 +2528,10 @@ column = "req_hdr_x_forwarded_host"
 fieldName = "reqHdrXForwardedPort"
 column = "req_hdr_x_forwarded_port"
 [[HttpTransportListGet.selectFields]]
-fieldName = "reqHdrXRequestId"
+fieldName = "reqHdrXRequestID"
 column = "req_hdr_x_request_id"
 [[HttpTransportListGet.selectFields]]
-fieldName = "reqHdrXCorrelationId"
+fieldName = "reqHdrXCorrelationID"
 column = "req_hdr_x_correlation_id"
 [[HttpTransportListGet.selectFields]]
 fieldName = "reqHdrTraceparent"
@@ -2775,10 +2771,10 @@ column = "rsp_hdr_alt_svc"
 fieldName = "rspHdrPriority"
 column = "rsp_hdr_priority"
 [[HttpTransportListGet.selectFields]]
-fieldName = "rspHdrXRequestId"
+fieldName = "rspHdrXRequestID"
 column = "rsp_hdr_x_request_id"
 [[HttpTransportListGet.selectFields]]
-fieldName = "rspHdrXCorrelationId"
+fieldName = "rspHdrXCorrelationID"
 column = "rsp_hdr_x_correlation_id"
 [[HttpTransportListGet.selectFields]]
 fieldName = "rspHdrTraceparent"
@@ -3043,10 +3039,10 @@ column = "ip_version"
 fieldName = "tcpStreamID"
 column = "tcp_stream_id"
 [[Http2TransportListGet.selectFields]]
-fieldName = "streamId"
+fieldName = "streamID"
 column = "stream_id"
 [[Http2TransportListGet.selectFields]]
-fieldName = "parentStreamId"
+fieldName = "parentStreamID"
 column = "parent_stream_id"
 [[Http2TransportListGet.selectFields]]
 fieldName = "isPush"
@@ -3067,7 +3063,7 @@ column = "rsp_end_stream"
 fieldName = "rstErrorCode"
 column = "rst_error_code"
 [[Http2TransportListGet.selectFields]]
-fieldName = "goawayLastStreamId"
+fieldName = "goawayLastStreamID"
 column = "goaway_last_stream_id"
 [[Http2TransportListGet.selectFields]]
 fieldName = "goawayErrorCode"
@@ -4784,6 +4780,12 @@ column = "source"
 [[LlmToolListGet.selectFields]]
 fieldName = "mcpServerName"
 column = "mcp_server_id"
+
+# 计算列：租户黑名单由处理器按 tool_id 批量补齐，column 登记其查询依赖列 id
+# （生成代码按列去重，与其余显式请求 id 的字段合并不产生重复列）
+[[LlmToolListGet.selectFields]]
+fieldName = "blacklistedTenants"
+column = "id"
 
 [[LlmToolListGet.selectFields]]
 fieldName = "remoteName"

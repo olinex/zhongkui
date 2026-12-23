@@ -20,6 +20,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/adapter/http/middlewares"
 	"zhongkuisec.com/zhongkui/internal/adapter/http/response"
 	"zhongkuisec.com/zhongkui/internal/adapter/http/views"
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
@@ -201,16 +202,13 @@ func assertListTenants(t *testing.T, w *httptest.ResponseRecorder, wantTotal int
 // feedbackTestOperatorUnionID 是反馈外键引用的测试操作用户账号 UUID。
 const feedbackTestOperatorUnionID = "00000000-0000-0000-0000-000000000105"
 
-// feedbackTestOperatorID 是该测试用户在 users 表的主键，仅用于种子 SQL。
-const feedbackTestOperatorID uint = 1
-
 // seedFeedbackOperator 确保 operator_union_id 外键引用的操作用户存在（全新测试库没有任何账号）。
 func seedFeedbackOperator(db *database.DB) {
 	if err := db.Exec(
-		`INSERT INTO users (id, union_id, nickle_name, username, password, email)
-		 VALUES (?, ?, 'feedback-view-test', 'feedback-view-test-user', '\x00'::bytea, 'feedback-view-test@example.com')
+		`INSERT INTO users (union_id, nickle_name, username, password, email)
+		 VALUES (?, 'feedback-view-test', 'feedback-view-test-user', '\x00'::bytea, 'feedback-view-test@example.com')
 		 ON CONFLICT DO NOTHING`,
-		feedbackTestOperatorID, feedbackTestOperatorUnionID,
+		feedbackTestOperatorUnionID,
 	).Error; err != nil {
 		panic("failed to seed feedback operator user: " + err.Error())
 	}
@@ -224,7 +222,9 @@ func insertFeedback(db *database.DB, tenant string) {
 		Domain:          "tag",
 		Verdict:         "wrong",
 		Source:          "manual",
+		RelatedModel:    models.IdentificationRelatedModelKeyHttpTransport,
 		RelatedID:       "transport-" + tenant,
+		TargetModel:     models.IdentificationTargetModelKeyTagRule,
 		TargetID:        "rule-" + tenant,
 		OperatorUnionID: serializer.MustHexUUIDv4FromString(feedbackTestOperatorUnionID),
 	}

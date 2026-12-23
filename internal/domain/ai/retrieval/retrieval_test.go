@@ -311,3 +311,38 @@ func docIDs(hits []*RetrievalResult) []string {
 	}
 	return out
 }
+
+// TestApplyRelevanceThreshold 测试相关度阈值过滤：低于阈值的命中被丢弃；最高分不足阈值时
+// 结果为空且整批标记低置信度；阈值为零（关闭）或输入为空时不改变结果也不标记。
+func TestApplyRelevanceThreshold(t *testing.T) {
+	hits := func() []*RetrievalResult {
+		return []*RetrievalResult{
+			{DocumentID: "1", Score: 0.9},
+			{DocumentID: "2", Score: 0.5},
+			{DocumentID: "3", Score: 0.2},
+		}
+	}
+
+	kept, lowConfidence := ApplyRelevanceThreshold(hits(), 0.5)
+	if got := strings.Join(docIDs(kept), ","); got != "1,2" {
+		t.Errorf("kept = %s, want the hits at or above the threshold", got)
+	}
+	if lowConfidence {
+		t.Error("lowConfidence = true, want false when hits survive the threshold")
+	}
+
+	empty, lowConfidence := ApplyRelevanceThreshold(hits(), 0.95)
+	if len(empty) != 0 {
+		t.Errorf("kept %d hits, want none below the threshold", len(empty))
+	}
+	if !lowConfidence {
+		t.Error("lowConfidence = false, want true when every hit is below the threshold")
+	}
+
+	if got, low := ApplyRelevanceThreshold(hits(), 0); len(got) != 3 || low {
+		t.Errorf("disabled threshold kept %d hits (lowConfidence=%v), want all 3 unmarked", len(got), low)
+	}
+	if got, low := ApplyRelevanceThreshold(nil, 0.5); len(got) != 0 || low {
+		t.Errorf("empty input returned %d hits (lowConfidence=%v), want empty and unmarked", len(got), low)
+	}
+}

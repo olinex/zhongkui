@@ -62,9 +62,8 @@ func TestUserGroupIn_Struct(t *testing.T) {
 func TestUserBaseDetailOut_Struct(t *testing.T) {
 	Convey("测试 UserBaseDetailOut 结构体", t, func() {
 		detail := UserBaseDetailOut{
-			BaseSoftDeleteItemOut: utils.BaseSoftDeleteItemOut{
-				BaseItemOut: utils.BaseItemOut{ID: 1001, CreatedAt: time.Now(), UpdatedAt: time.Now()},
-			},
+			CreatedAt:   time.Now(),
+			UpdatedAt:   time.Now(),
 			UnionID:     serializer.NewHexUUIDv4(),
 			OwnerTenant: base.DefaultTenant,
 			NickleName:  "测试用户",

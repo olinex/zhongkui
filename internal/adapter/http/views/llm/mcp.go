@@ -343,6 +343,14 @@ func McpServerBatchDelete(c *gin.Context, deps views.Deps) {
 				return errors.WithStack(err)
 			}
 			if err := db.Transaction(func(tx *gorm.DB) error {
+				var toolIDs []uint
+				if err := tx.Model(&aimodel.LlmTool{}).Where("mcp_server_id = ?", instance.ID).
+					Pluck("id", &toolIDs).Error; err != nil {
+					return errors.WithStack(err)
+				}
+				if err := deleteToolTenantBlacklists(tx, toolIDs); err != nil {
+					return errors.WithStack(err)
+				}
 				if err := tx.Where("mcp_server_id = ?", instance.ID).Delete(&aimodel.LlmTool{}).Error; err != nil {
 					return errors.WithStack(err)
 				}
@@ -538,10 +546,13 @@ func reconcileMCPTools(db *gorm.DB, server *aimodel.McpServer, remote []llmacces
 			nameOwner[remoteName] = created.ID
 			out.Created++
 		}
-		// 远端已不存在的工具：删除其行
+		// 远端已不存在的工具：先清理其租户黑名单关联行，再删除工具行
 		for remoteName, row := range byRemote {
 			if _, stillRemote := seen[remoteName]; stillRemote {
 				continue
+			}
+			if err := deleteToolTenantBlacklists(tx, []uint{row.ID}); err != nil {
+				return errors.WithStack(err)
 			}
 			if err := tx.Delete(&aimodel.LlmTool{}, row.ID).Error; err != nil {
 				return errors.WithStack(err)
