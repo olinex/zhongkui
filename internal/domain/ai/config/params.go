@@ -172,7 +172,6 @@ func initSpecs() {
 	specByKey = make(map[string]ParamSpec, 64)
 	keyByNamespace = map[string]string{
 		"relationRule.ToolResultTrimBytes": "context.toolResultTrimBytes",
-		"relationRule.ExpandDocLimitBytes": "retrieval.expandDocLimitBytes",
 	}
 	for i := range settingsType.NumField() {
 		groupField := settingsType.Field(i)

@@ -1,17 +1,18 @@
-package rag
+package chunking
 
 import (
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
+	"zhongkuisec.com/zhongkui/internal/tooling/benchmark/corpus"
 )
 
 // TestWriteReport 校验报告可写入并原样读回。
 func TestWriteReport(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "report.json")
 	want := Report{
-		Dataset: DatasetInfo{Name: "smoke", Source: string(SourceLocal), Scale: string(ScaleSmall), UsedDocs: 2, UsedQueries: 2},
+		Dataset: corpus.DatasetInfo{Name: "smoke", Source: string(corpus.SourceLocal), Scale: string(corpus.ScaleSmall), UsedDocs: 2, UsedQueries: 2},
 		Offline: &OfflineReport{Modes: []ModeSummary{{Mode: "structural", TopK: 5, RecallAtK: 0.5, PrecisionAtK: 0.2}}},
 		Online:  &OnlineReport{Tenant: "bench-smoke", ChunkMode: "structural", Rerank: true, Documents: 2, TopK: 5, RecallAtK: 0.75},
 	}

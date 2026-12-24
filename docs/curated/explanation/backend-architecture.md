@@ -328,7 +328,7 @@ return response.CreateCodeError(400, 1002, errors.New("invalid page size"))
 | `build` | `go build ./...` | 编译错误 |
 | `vet` | `go vet ./...` | vet 诊断 |
 | `test` | `go test ./...`（额外参数原样透传） | 测试失败 |
-| `bench` | `scripts/check.sh bench` 的基线矩阵（质量回归 `go test` + 离线 `zki benchmark rag-offline` + 抓包 `zki benchmark capture` + 在线 `rag-online`），黄金基线在 `internal/tooling/benchmark/*/testdata/golden` | 检索指标低于容差、结构保真率 / 噪声清除率未达 1、抓包 PPS/BPS 低于基线 20% 或丢包率高于基线 2 个百分点 |
+| `bench` | `scripts/check.sh bench` 的基线矩阵（质量回归 `go test` + 离线 `zki benchmark chunking offline` + 抓包 `zki benchmark capture` + 在线 `chunking online`），黄金基线在 `internal/tooling/benchmark/*/testdata/golden` | 检索指标低于容差、结构保真率 / 噪声清除率未达 1、抓包 PPS/BPS 低于基线 20% 或丢包率高于基线 2 个百分点 |
 | `lint` | `go run cmd/commentlint/main.go ./...` | 注释缺口，退出码 3 |
 | `arch` | `go test ./internal/tooling/lint/archcheck/ -count=1` | 越层依赖，列出 `来源 -> 目标: 原因` |
 | `license` | `go run cmd/licensecheck/main.go --root .` | 拒绝许可证清单 |

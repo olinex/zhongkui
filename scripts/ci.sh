@@ -35,7 +35,7 @@ if [ "${1:-}" = "--with-services" ]; then
 	scripts/dev-containers.sh start
 	scripts/dev-containers.sh create-dbs
 	go run cmd/zki/main.go migrate up
-	go run cmd/zki/main.go benchmark rag-offline --dataset scifact --scale large --prepare-only
+	go run cmd/zki/main.go benchmark chunking offline --dataset scifact --scale large --prepare-only
 	export ZKI_BENCH_STRICT=1
 	export ZKI_BENCH_ONLINE=1
 fi

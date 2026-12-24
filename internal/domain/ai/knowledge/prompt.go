@@ -115,7 +115,7 @@ func buildSuggestionsPrompt(ctx context.Context, query string, ev *DryRunEvaluat
 	}
 	chunks := make([]promptChunk, 0, len(results))
 	for i, result := range results {
-		chunk := promptChunk{Index: i, Title: result.Title, Snippet: evalSnippet(result, snippetLimit)}
+		chunk := promptChunk{Index: i, Title: result.Title, Snippet: contract.TruncateText(result.Content, snippetLimit)}
 		if judgment, ok := judged[i]; ok {
 			chunk.Judged = true
 			chunk.Relevant = judgment.Relevant
@@ -193,20 +193,16 @@ func renderUserPrompt(ctx context.Context, tpl string, vars map[string]any) (*sc
 	return messages[0], nil
 }
 
-// evalSnippet 返回分块在评估提示词中的文本：整篇展开的命中（Complete）原样返回，其余按
-// snippetLimit 截断。评估必须看到与实际检索一致的完整内容，否则会把「整篇已展开」误判为覆盖不足。
-func evalSnippet(r retrieval.RetrievalResult, snippetLimit int) string {
-	if r.Complete {
-		return r.Content
-	}
-	return contract.TruncateText(r.Content, snippetLimit)
-}
-
-// promptChunks 把检索结果转换为提示词模板数据（保持原顺序与下标）。
+// promptChunks 把检索结果转换为提示词模板数据（保持原顺序与下标）：正文按 snippetLimit 截断，
+// 与实际注入模型的口径一致。
 func promptChunks(results []retrieval.RetrievalResult, snippetLimit int) []promptChunk {
 	chunks := make([]promptChunk, 0, len(results))
 	for i, result := range results {
-		chunks = append(chunks, promptChunk{Index: i, Title: result.Title, Snippet: evalSnippet(result, snippetLimit)})
+		chunks = append(chunks, promptChunk{
+			Index:   i,
+			Title:   result.Title,
+			Snippet: contract.TruncateText(result.Content, snippetLimit),
+		})
 	}
 	return chunks
 }

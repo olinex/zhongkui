@@ -1,132 +1,181 @@
-// 本文件覆盖离线黄金基线的纯逻辑：基线指纹、比率四舍五入与读写往返，以及容差比较（指标退化、
-// 硬门槛、指纹不一致时不可比）。全部用例不依赖外部数据集与网络。
+// 本文件覆盖在线黄金基线的纯逻辑：指纹构造、精度收敛（性能段清空）、读写往返、容差比较与
+// 答案级门禁。全部用例不依赖数据库与模型。
 package rag
 
 import (
 	"path/filepath"
 	"testing"
+
+	"zhongkuisec.com/zhongkui/internal/tooling/benchmark/corpus"
 )
 
-// baselineTestInfo 构造一组固定的数据集信息，供基线与比较用例复用。
-func baselineTestInfo() DatasetInfo {
-	return DatasetInfo{
-		Name:         "scifact",
-		Scale:        string(ScaleLarge),
-		TotalDocs:    100,
-		UsedDocs:     100,
-		TotalQueries: 20,
-		UsedQueries:  20,
-	}
-}
-
-// baselineTestModes 构造一组固定的模式指标，供基线与比较用例复用。
-func baselineTestModes() []ModeSummary {
-	return []ModeSummary{
-		{
-			Mode:              "structural",
-			Documents:         100,
-			Chunks:            120,
-			Queries:           20,
-			TopK:              5,
-			RecallAtK:         0.6966388,
-			MRRAtK:            0.6249,
-			NDCGAtK:           0.6236,
-			PrecisionAtK:      0.178,
-			StructureFidelity: 1,
-			NoiseClearance:    1,
-			TooShortRate:      0.149,
-			TooLongRate:       0.0218,
-			ZeroRelevanceRate: 0.25,
+// testReport 构造一份固定的黄金评测报告，供基线与比较用例复用。
+func testReport() Report {
+	return Report{
+		Dataset:   corpus.DatasetInfo{Name: "longdoc", Scale: "small", UsedDocs: 12, UsedQueries: 24},
+		Tenant:    "bench-longdoc",
+		ChunkMode: "structural",
+		TopK:      5,
+		Metrics: Metrics{
+			Quality: Quality{
+				RecallAtK: 0.8, PrecisionAtK: 0.16, MRRAtK: 0.75, NDCGAtK: 0.78, MAPAtK: 0.7,
+				HitRateAtK: 0.9, ZeroRelevanceRate: 0.1, DistinctDocsAtK: 4, ContextPrecision: 0.6,
+				NoiseRatio: 0.4, EvidencePresenceRate: 0.9, TruncationRate: 0.1,
+				LowConfidenceRate: 0.05, EmptyResultRate: 0.05, AnswerAccuracy: 0.8,
+			},
+			Cost: Cost{
+				EmbedTokensPerQuery: 8, ContentTokensPerQuery: 1600, PayloadTokensPerQuery: 1747,
+				PayloadBytesPerQuery: 5400, GoldDocTokensPerQuery: 960, ModelTokensPerQuery: 1632,
+				AnswerPromptTokensPerQuery: 1466, AnswerCompletionTokensPerQuery: 147,
+				ContentTokensP50: 1604, ContentTokensP95: 1627, ContentTokensMax: 1700, PayloadTokensP95: 1774,
+			},
+			Performance: Performance{RetrieveMs: LatencyStats{MeanMs: 12.5, P50Ms: 11, P95Ms: 20, MaxMs: 30}},
+			Health:      Health{Queries: 24, Errors: 0, RerankSkippedRate: 1},
 		},
 	}
 }
 
-// TestNewBaseline 覆盖基线构造：指纹取数据集口径与深度，比率按四位小数收口。
+// TestNewBaseline 校验基线构造：指纹完整、性能段清空、比率保留四位小数。
 func TestNewBaseline(t *testing.T) {
-	base := NewBaseline(baselineTestInfo(), 5, baselineTestModes())
-	want := BaselineKey{
-		Dataset:      "scifact",
-		Scale:        "large",
-		TotalDocs:    100,
-		UsedDocs:     100,
-		TotalQueries: 20,
-		UsedQueries:  20,
-		TopK:         5,
+	report := testReport()
+	report.Metrics.Quality.RecallAtK = 0.123456
+	baseline := NewBaseline(report.Dataset, report)
+	if baseline.Key.Dataset != "longdoc" || baseline.Key.Scale != "small" ||
+		baseline.Key.UsedDocs != 12 || baseline.Key.UsedQueries != 24 ||
+		baseline.Key.TopK != 5 || baseline.Key.ChunkMode != "structural" ||
+		baseline.Key.Rerank || baseline.Key.Answer {
+		t.Errorf("key = %+v, want the report profile", baseline.Key)
 	}
-	if base.Key != want {
-		t.Errorf("baseline key = %+v, want %+v", base.Key, want)
+	if baseline.Metrics.Quality.RecallAtK != 0.1235 {
+		t.Errorf("recall = %v, want 0.1235 (rounded to four decimals)", baseline.Metrics.Quality.RecallAtK)
 	}
-	if got := base.Modes[0].RecallAtK; got != 0.6966 {
-		t.Errorf("rounded recall = %v, want 0.6966", got)
+	if baseline.Metrics.Performance != (Performance{}) {
+		t.Errorf("perf = %+v, want it dropped (environment noise)", baseline.Metrics.Performance)
 	}
-}
-
-// TestCompareBaseline 覆盖基线比较：一致时通过；指标退化与硬门槛未达标被识别；指纹不一致不可比。
-func TestCompareBaseline(t *testing.T) {
-	info := baselineTestInfo()
-	modes := baselineTestModes()
-	base := NewBaseline(info, 5, modes)
-
-	if diffs, comparable := CompareBaseline(base, info, 5, modes); !comparable || len(diffs) != 0 {
-		t.Errorf("CompareBaseline(identical) = %v (comparable=%v), want no differences", diffs, comparable)
-	}
-
-	regressed := baselineTestModes()
-	regressed[0].PrecisionAtK = 0.1
-	regressed[0].ZeroRelevanceRate = 0.5
-	regressed[0].TooLongRate = 0.2
-	diffs, comparable := CompareBaseline(base, info, 5, regressed)
-	if !comparable {
-		t.Fatal("CompareBaseline(regressed) is not comparable, want comparable")
-	}
-	wantKinds := []BaselineDiffKind{BaselineDiffPrecision, BaselineDiffZeroRelevance, BaselineDiffTooLong}
-	if len(diffs) != len(wantKinds) {
-		t.Fatalf("CompareBaseline(regressed) = %v, want %d differences", diffs, len(wantKinds))
-	}
-	for i, want := range wantKinds {
-		if diffs[i].Kind != want {
-			t.Errorf("diff[%d].Kind = %q, want %q", i, diffs[i].Kind, want)
-		}
-	}
-	if diffs[0].Mode != "structural" || diffs[0].TopK != 5 {
-		t.Errorf("precision diff = %+v, want the structural mode at k=5", diffs[0])
-	}
-
-	broken := baselineTestModes()
-	broken[0].StructureFidelity = 0.9
-	brokenDiffs, _ := CompareBaseline(base, info, 5, broken)
-	if len(brokenDiffs) != 1 || brokenDiffs[0].Kind != BaselineDiffStructure {
-		t.Errorf("CompareBaseline(structure fidelity < 1) = %v, want a single structure hard-gate difference", brokenDiffs)
-	}
-
-	otherScale := info
-	otherScale.Scale = string(ScaleSmall)
-	if _, comparable := CompareBaseline(base, otherScale, 5, modes); comparable {
-		t.Error("CompareBaseline(other scale) is comparable, want false")
-	}
-	if _, comparable := CompareBaseline(base, info, 10, modes); comparable {
-		t.Error("CompareBaseline(other topK) is comparable, want false")
+	if baseline.Metrics.Cost.ContentTokensPerQuery != 1600 {
+		t.Errorf("content tokens = %v, want 1600 kept in the baseline", baseline.Metrics.Cost.ContentTokensPerQuery)
 	}
 }
 
-// TestBaselineRoundTrip 覆盖基线文件读写往返与缺失文件提示。
+// TestBaselineRoundTrip 校验基线读写往返与「未退化时不产生差异」。
 func TestBaselineRoundTrip(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "golden", "scifact-large.json")
-	want := NewBaseline(baselineTestInfo(), 5, baselineTestModes())
-	if err := SaveBaseline(path, want); err != nil {
-		t.Fatalf("SaveBaseline() error = %v", err)
+	report := testReport()
+	baseline := NewBaseline(report.Dataset, report)
+	path := filepath.Join(t.TempDir(), "golden.json")
+	if err := SaveBaseline(path, baseline); err != nil {
+		t.Fatalf("SaveBaseline error = %v", err)
 	}
-	got, err := LoadBaseline(path)
+	loaded, err := LoadBaseline(path)
 	if err != nil {
-		t.Fatalf("LoadBaseline() error = %v", err)
+		t.Fatalf("LoadBaseline error = %v", err)
 	}
-	if got.Key != want.Key || len(got.Modes) != len(want.Modes) {
-		t.Errorf("LoadBaseline() = %+v, want %+v", got, want)
+	diffs, comparable := CompareBaseline(loaded, report.Dataset, report)
+	if !comparable {
+		t.Fatal("comparable = false, want true for the same profile")
 	}
-	if got.Modes[0].ZeroRelevanceRate != want.Modes[0].ZeroRelevanceRate {
-		t.Errorf("loaded zero-relevance rate = %v, want %v", got.Modes[0].ZeroRelevanceRate, want.Modes[0].ZeroRelevanceRate)
+	if len(diffs) != 0 {
+		t.Errorf("diffs = %+v, want none for an unchanged report", diffs)
 	}
-	if _, err := LoadBaseline(filepath.Join(t.TempDir(), "missing.json")); err == nil {
-		t.Error("LoadBaseline(missing) error = nil, want a hint to refresh the baseline")
+}
+
+// TestCompareBaselineIncomparable 校验指纹不一致时判定不可比。
+func TestCompareBaselineIncomparable(t *testing.T) {
+	report := testReport()
+	baseline := NewBaseline(report.Dataset, report)
+
+	mutated := report
+	mutated.ChunkMode = "recursive"
+	if _, comparable := CompareBaseline(baseline, mutated.Dataset, mutated); comparable {
+		t.Error("comparable = true, want false when the chunk mode changes")
+	}
+
+	mutated = report
+	mutated.Dataset.Name = "scifact"
+	if _, comparable := CompareBaseline(baseline, mutated.Dataset, mutated); comparable {
+		t.Error("comparable = true, want false when the dataset changes")
+	}
+
+	mutated = report
+	mutated.Answer = true
+	if _, comparable := CompareBaseline(baseline, mutated.Dataset, mutated); comparable {
+		t.Error("comparable = true, want false when the answer flag changes")
+	}
+}
+
+// TestCompareBaselineRegressions 校验质量下限、成本上限、噪声上限与检索失败的差异识别。
+func TestCompareBaselineRegressions(t *testing.T) {
+	report := testReport()
+	baseline := NewBaseline(report.Dataset, report)
+
+	// 质量回退：Recall 下降超过 corpus.RetrievalTolerance
+	mutated := testReport()
+	mutated.Metrics.Quality.RecallAtK = baseline.Metrics.Quality.RecallAtK - corpus.RetrievalTolerance - 0.01
+	diffs, comparable := CompareBaseline(baseline, mutated.Dataset, mutated)
+	if !comparable || len(diffs) != 1 || diffs[0].Kind != DiffRecall {
+		t.Fatalf("diffs = %+v / comparable = %v, want exactly one recall regression", diffs, comparable)
+	}
+
+	// 成本回退：噪声占比上升超过 CostTolerance
+	mutated = testReport()
+	mutated.Metrics.Quality.NoiseRatio = baseline.Metrics.Quality.NoiseRatio * (1 + CostTolerance + 0.01)
+	diffs, _ = CompareBaseline(baseline, mutated.Dataset, mutated)
+	if len(diffs) != 1 || diffs[0].Kind != DiffNoiseRatio {
+		t.Fatalf("diffs = %+v, want exactly one noise ratio regression", diffs)
+	}
+
+	// 成本回退：注入正文 token 超过相对容差
+	mutated = testReport()
+	mutated.Metrics.Cost.ContentTokensPerQuery = baseline.Metrics.Cost.ContentTokensPerQuery * 1.5
+	diffs, _ = CompareBaseline(baseline, mutated.Dataset, mutated)
+	if len(diffs) != 1 || diffs[0].Kind != DiffContentTokens {
+		t.Fatalf("diffs = %+v, want exactly one content token regression", diffs)
+	}
+
+	// 检索失败是硬门槛
+	mutated = testReport()
+	mutated.Metrics.Health.Errors = 1
+	diffs, _ = CompareBaseline(baseline, mutated.Dataset, mutated)
+	if len(diffs) != 1 || diffs[0].Kind != DiffErrors {
+		t.Fatalf("diffs = %+v, want exactly one errors diff", diffs)
+	}
+}
+
+// TestCompareBaselineAnswerAccuracy 校验答案级评测的门禁：准确率低于「基线 − AnswerTolerance」
+// 判定退化，容差内不报警。
+func TestCompareBaselineAnswerAccuracy(t *testing.T) {
+	report := testReport()
+	report.Answer = true
+	baseline := NewBaseline(report.Dataset, report)
+	if !baseline.Key.Answer {
+		t.Fatal("baseline key answer = false, want true")
+	}
+
+	within := testReport()
+	within.Answer = true
+	within.Metrics.Quality.AnswerAccuracy = 0.8 - AnswerTolerance + 0.01
+	diffs, comparable := CompareBaseline(baseline, within.Dataset, within)
+	if !comparable || len(diffs) != 0 {
+		t.Fatalf("diffs = %+v / comparable = %v, want none within AnswerTolerance", diffs, comparable)
+	}
+
+	regressed := testReport()
+	regressed.Answer = true
+	regressed.Metrics.Quality.AnswerAccuracy = 0.8 - AnswerTolerance - 0.01
+	diffs, comparable = CompareBaseline(baseline, regressed.Dataset, regressed)
+	if !comparable || len(diffs) != 1 || diffs[0].Kind != DiffAnswerAccuracy {
+		t.Fatalf("diffs = %+v / comparable = %v, want exactly one answer accuracy regression", diffs, comparable)
+	}
+}
+
+// TestBaselinePath 校验默认路径按数据集分目录、规模进文件名，并把不安全字符收敛为下划线。
+func TestBaselinePath(t *testing.T) {
+	path := BaselinePath("scifact", "medium")
+	want := filepath.Join(DefaultBaselineDir, "scifact", "golden-medium.json")
+	if path != want {
+		t.Errorf("path = %q, want %q", path, want)
+	}
+	unsafe := BaselinePath("../etc", "small")
+	if filepath.Base(filepath.Dir(unsafe)) == ".." || filepath.Dir(unsafe) == DefaultBaselineDir {
+		t.Errorf("unsafe path = %q, want the dataset segment sanitized", unsafe)
 	}
 }

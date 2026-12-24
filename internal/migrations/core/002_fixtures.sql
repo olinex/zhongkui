@@ -946,7 +946,6 @@ FROM (VALUES
     ('agent.llmTimeoutRetryMultiplier', '2'),
     ('retrieval.topK', '5'),
     ('retrieval.candidates', '30'),
-    ('retrieval.expandDocLimitBytes', '26000'),
     ('retrieval.paths', 'hybrid'),
     ('retrieval.fusion', 'rrf'),
     ('retrieval.weightVector', '0.6'),

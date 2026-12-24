@@ -301,8 +301,8 @@ func init() {
 	RootCmd.AddCommand(s3Cmd)
 
 	// benchmark
-	benchmarkCmd.AddCommand(benchmarkRagOfflineCmd)
-	benchmarkCmd.AddCommand(benchmarkRagOnlineCmd)
+	benchmarkCmd.AddCommand(chunkingCmd)
+	benchmarkCmd.AddCommand(ragCmd)
 	benchmarkCmd.AddCommand(benchmarkCaptureCmd)
 	RootCmd.AddCommand(benchmarkCmd)
 

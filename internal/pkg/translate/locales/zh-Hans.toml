@@ -3206,12 +3206,6 @@ other = "重排候选条数"
 [param.retrieval.candidates.comment]
 other = "融合后送入 LLM 重排的候选条数（每条检索路各取该条数）"
 
-[param.retrieval.expandDocLimitBytes.label]
-other = "整篇展开预算"
-
-[param.retrieval.expandDocLimitBytes.comment]
-other = "一次检索中整篇展开的累计字节上限：按结果顺序逐篇展开，单篇超过该值或展开后累计超过该值的文档降级保持原分块且不截断整篇；应与单条工具结果字节上限（context.toolResultTrimBytes）同源并小于它，非正数表示关闭整篇展开"
-
 [param.retrieval.fusion.label]
 other = "融合策略"
 
@@ -4871,109 +4865,427 @@ other = "API 漏判候选率"
 other = "基准测试"
 
 [cmd.benchmark.long]
-other = "RAG 基准测试命令组：对 BEIR 数据集执行离线确定性评测与在线知识库端到端评测。"
+other = "基准测试命令组：chunking 评测清洗与切片质量（离线确定性 / 在线真实检索）、rag 评测 RAG 端到端链路（检索质量 + 成本 + 性能 + 稳定性，可选答案级）、capture 评测抓包吞吐。"
 
-[cmd.benchmark.rag-offline.short]
+[cmd.benchmark.chunking.short]
+other = "切片基准"
+
+[cmd.benchmark.chunking.long]
+other = "评测清洗与切片质量及其在真实索引上的检索效果：offline 为不依赖数据库与模型的确定性评测，online 为导入知识库后的真实 embedding + 混合检索评测。"
+
+[cmd.benchmark.chunking.offline.short]
 other = "RAG 离线确定性基准"
 
-[cmd.benchmark.rag-offline.long]
+[cmd.benchmark.chunking.offline.long]
 other = "读取或自动下载 BEIR 数据集，按 small/medium/large 三档裁剪后执行清洗、切片与 BM25 检索评测；无需配置文件、数据库与模型。"
 
-[cmd.benchmark.rag-offline.example]
-other = "  zki benchmark rag-offline --dataset scifact --scale small\n  zki benchmark rag-offline --dir /data/beir/nfcorpus --scale medium --out report.json"
+[cmd.benchmark.chunking.offline.example]
+other = "  zki benchmark chunking offline --dataset scifact --scale small\n  zki benchmark chunking offline --dir /data/beir/nfcorpus --scale medium --out report.json"
 
-[cmd.benchmark.rag-online.short]
+[cmd.benchmark.chunking.online.short]
 other = "RAG 在线端到端基准"
 
-[cmd.benchmark.rag-online.long]
+[cmd.benchmark.chunking.online.long]
 other = "把 BEIR 数据集导入知识库专用租户，走真实 embedding 与混合检索（可选 LLM 重排），按 qrels 计算文档级召回与 MRR；--search 可只跑向量或关键词单路，用于量化各路对最终结果的贡献（混合模式额外输出关键词覆盖率与归因）。需要配置文件、数据库与已启用的 AI 运行时。"
 
-[cmd.benchmark.rag-online.example]
-other = "  zki benchmark rag-online --dataset scifact --scale small --tenant bench-scifact"
+[cmd.benchmark.chunking.online.example]
+other = "  zki benchmark chunking online --dataset scifact --scale small --tenant bench-scifact"
 
-[flag.benchmark.rag-offline.dataset]
+[flag.benchmark.chunking.offline.dataset]
 other = "BEIR 数据集名称（下载源下的同名 zip）"
 
-[flag.benchmark.rag-offline.dir]
+[flag.benchmark.chunking.offline.dir]
 other = "已下载的 BEIR 目录（含 corpus.jsonl、queries.jsonl、qrels/test.tsv）；指定后不联网"
 
-[flag.benchmark.rag-offline.scale]
+[flag.benchmark.chunking.offline.scale]
 other = "数据集规模档位：small | medium | large"
 
-[flag.benchmark.rag-offline.cache-dir]
+[flag.benchmark.chunking.offline.cache-dir]
 other = "数据集缓存根目录（默认用户缓存目录下的 zhongkui/beir）"
 
-[flag.benchmark.rag-offline.base-url]
+[flag.benchmark.chunking.offline.base-url]
 other = "BEIR 数据集下载基地址"
 
-[flag.benchmark.rag-offline.no-download]
+[flag.benchmark.chunking.offline.no-download]
 other = "禁止联网下载：缓存缺失时直接报错"
 
-[flag.benchmark.rag-offline.out]
+[flag.benchmark.chunking.offline.out]
 other = "把基准报告写入指定 JSON 文件"
 
-[flag.benchmark.rag-offline.prepare-only]
+[flag.benchmark.chunking.offline.prepare-only]
 other = "仅下载并准备数据集后退出（不执行评测）"
 
-[flag.benchmark.rag-offline.top-k]
+[flag.benchmark.chunking.offline.top-k]
 other = "检索评估的截断深度 K：Recall / MRR / NDCG / Precision 均按前 K 条计算（默认 5）"
 
-[flag.benchmark.rag-online.dataset]
+[flag.benchmark.chunking.online.dataset]
 other = "BEIR 数据集名称（下载源下的同名 zip）"
 
-[flag.benchmark.rag-online.dir]
+[flag.benchmark.chunking.online.dir]
 other = "已下载的 BEIR 目录（含 corpus.jsonl、queries.jsonl、qrels/test.tsv）；指定后不联网"
 
-[flag.benchmark.rag-online.scale]
+[flag.benchmark.chunking.online.scale]
 other = "数据集规模档位：small | medium | large"
 
-[flag.benchmark.rag-online.cache-dir]
+[flag.benchmark.chunking.online.cache-dir]
 other = "数据集缓存根目录（默认用户缓存目录下的 zhongkui/beir）"
 
-[flag.benchmark.rag-online.base-url]
+[flag.benchmark.chunking.online.base-url]
 other = "BEIR 数据集下载基地址"
 
-[flag.benchmark.rag-online.no-download]
+[flag.benchmark.chunking.online.no-download]
 other = "禁止联网下载：缓存缺失时直接报错"
 
-[flag.benchmark.rag-online.out]
+[flag.benchmark.chunking.online.out]
 other = "把基准报告写入指定 JSON 文件"
 
-[flag.benchmark.rag-online.prepare-only]
+[flag.benchmark.chunking.online.prepare-only]
 other = "仅下载并准备数据集后退出（不执行评测）"
 
-[flag.benchmark.rag-online.tenant]
+[flag.benchmark.chunking.online.tenant]
 other = "导入目标租户名（默认 bench-<dataset>）"
 
-[flag.benchmark.rag-online.no-rerank]
+[flag.benchmark.chunking.online.no-rerank]
 other = "跳过 LLM 重排，仅用向量与关键词融合结果评估"
 
-[flag.benchmark.rag-online.cleanup]
+[flag.benchmark.chunking.online.cleanup]
 other = "基准结束后清理该租户的基准文档与分块"
 
-[flag.benchmark.rag-online.search]
+[flag.benchmark.chunking.online.search]
 other = "本次评测执行的检索路：hybrid（向量 + 关键词融合）| vector（仅向量）| keyword（仅关键词，不调用 embedding）"
 
-[flag.benchmark.rag-online.baseline]
+[flag.benchmark.chunking.online.baseline]
 other = "把本次在线评测报告写回在线基线文件，而不是与基线比较"
 
-[flag.benchmark.rag-online.baseline-file]
+[flag.benchmark.chunking.online.baseline-file]
 other = "在线基线文件路径（默认按数据集与检索路隔离到 testdata/golden/<数据集>/<检索路>.json）"
 
-[flag.benchmark.rag-online.no-baseline]
+[flag.benchmark.chunking.online.no-baseline]
 other = "跳过与在线基线的比较（仅输出本次评测结果，用于临时评估其他数据集）"
 
-[flag.benchmark.rag-offline.baseline]
+[flag.benchmark.chunking.offline.baseline]
 other = "把本次评测结果写回黄金基线文件，而不是与基线比较"
 
-[flag.benchmark.rag-offline.baseline-file]
-other = "黄金基线文件路径（默认 scifact/large 口径）"
+[flag.benchmark.chunking.offline.baseline-file]
+other = "离线基线文件路径（默认按数据集与规模隔离到 testdata/golden/<数据集>-<规模>.json）"
 
-[flag.benchmark.rag-offline.no-baseline]
+[flag.benchmark.chunking.offline.no-baseline]
 other = "跳过与黄金基线的比较（仅输出本次评测结果，用于临时评估其他数据集）"
 
-[flag.benchmark.rag-online.top-k]
+[flag.benchmark.chunking.online.top-k]
 other = "检索评估的截断深度 K：同时作为检索的最终条数与各指标的 @K（默认 5）"
+
+[cmd.benchmark.rag.short]
+other = "RAG 端到端基准"
+
+[cmd.benchmark.rag.long]
+other = "评测 RAG 代码实现的完整链路：在同一份真实索引与同一组查询上执行一次生产口径的检索，输出质量、上下文质量、成本、性能与稳定性指标（可选答案级评测），并与端到端基线比较。"
+
+[cmd.benchmark.rag.e2e.short]
+other = "RAG 在线黄金标准评测"
+
+[cmd.benchmark.rag.e2e.long]
+other = "把数据集导入知识库专用租户，在同一份索引与同一组查询上执行一次生产口径的检索，输出质量、上下文质量、成本、性能与稳定性指标，并与黄金基线比较；--dataset longdoc 使用内置的长文档金标集（多章节手册 + 跨块数值问题），配合 --answer 生成答案并按金标精确匹配打分。默认关闭 LLM 重排以保证可比。需要配置文件、数据库与已启用的 AI 运行时。"
+
+[cmd.benchmark.rag.e2e.example]
+other = "  zki benchmark rag e2e --dataset scifact --scale medium\n  zki benchmark rag e2e --dataset longdoc --answer --baseline\n  zki benchmark rag e2e --dir /data/beir/scifact --out golden.json"
+
+[flag.benchmark.rag.e2e.dataset]
+other = "BEIR 数据集名称（下载源下的同名 zip）"
+
+[flag.benchmark.rag.e2e.dir]
+other = "已下载的 BEIR 目录（含 corpus.jsonl、queries.jsonl、qrels/test.tsv）；指定后不联网"
+
+[flag.benchmark.rag.e2e.scale]
+other = "数据集规模档位：small | medium | large"
+
+[flag.benchmark.rag.e2e.cache-dir]
+other = "数据集缓存根目录（默认用户缓存目录下的 zhongkui/beir）"
+
+[flag.benchmark.rag.e2e.base-url]
+other = "BEIR 数据集下载基地址"
+
+[flag.benchmark.rag.e2e.no-download]
+other = "禁止联网下载：缓存缺失时直接报错"
+
+[flag.benchmark.rag.e2e.out]
+other = "把黄金评测报告写入指定 JSON 文件（含逐查询明细，不含正文）"
+
+[flag.benchmark.rag.e2e.prepare-only]
+other = "仅下载并准备数据集后退出（不执行评测）"
+
+[flag.benchmark.rag.e2e.top-k]
+other = "检索最终条数与评估深度 K：同时作为检索条数、展开预算判定与各指标的 @K（默认 5）"
+
+[flag.benchmark.rag.e2e.tenant]
+other = "导入目标租户名（默认 bench-<dataset>）"
+
+[flag.benchmark.rag.e2e.warmup]
+other = "每个臂先执行后丢弃的预热查询条数（默认 1）"
+
+[flag.benchmark.rag.e2e.rerank]
+other = "启用 LLM 重排（默认关闭：重排结果不确定，关闭后质量与成本指标可复现且可比较）"
+
+[flag.benchmark.rag.e2e.cleanup]
+other = "评测结束后清理该租户的基准文档与分块"
+
+[flag.benchmark.rag.e2e.reuse-index]
+other = "复用基准租户已有索引：校验通过时跳过导入与向量化，用于调 topK / arm / 查询等不改索引的重复评测；切片参数或 embedding 模型变更后不要使用"
+
+[flag.benchmark.rag.e2e.answer]
+other = "启用答案级评测：每个臂在检索后用对话模型基于注入载荷生成答案，并按金标答案精确匹配打分（要求数据集提供金标答案，内置 longdoc 提供）"
+
+[flag.benchmark.rag.e2e.baseline]
+other = "把本次黄金评测写回基线文件，而不是与基线比较"
+
+[flag.benchmark.rag.e2e.baseline-file]
+other = "黄金基线文件路径（默认按数据集与规模隔离到 testdata/golden/<数据集>/golden-<规模>.json）"
+
+[flag.benchmark.rag.e2e.no-baseline]
+other = "跳过与黄金基线的比较（仅输出本次评测结果）"
+
+[cli.benchmark.rag-index-reused]
+other = "已复用租户 [[.Tenant]] 的已有索引，跳过导入与向量化"
+
+[cli.benchmark.rag-index-rebuilt]
+other = "已有索引与数据集不一致，已清空并重建索引"
+
+[cli.benchmark.rag-header]
+other = "租户 [[.Tenant]]｜切片模式 [[.ChunkMode]]｜重排 [[.Rerank]]｜答案级 [[.Answer]]｜K [[.TopK]]｜索引 [[.Docs]] 篇 / [[.Chunks]] 块 / [[.Tokens]] token｜耗时 [[.Elapsed]]"
+
+[cli.benchmark.rag-invalid-warmup]
+other = "预热条数非法：[[.Value]]（必须为非负整数）"
+
+[cli.benchmark.rag-answer-unavailable]
+other = "答案级评测需要可用的对话模型位（与重排同为 flash 档位），当前未绑定或不可用"
+
+[cli.benchmark.rag-baseline-written]
+other = "黄金基线已写入 [[.Path]]"
+
+[cli.benchmark.rag-baseline-passed]
+other = "黄金基线未退化：质量未低于下限、成本未高于上限（[[.Path]]）"
+
+[cli.benchmark.rag-baseline-regressed]
+other = "黄金基线退化 [[.Path]]，确认是预期变化后请用 --baseline 刷新基线"
+
+[cli.benchmark.rag-baseline-incomparable]
+other = "数据集、规模、评估深度、切片模式、重排开关或答案级开关与黄金基线不一致，已跳过比较（[[.Path]]）；需要按当前口径建基线请加 --baseline"
+
+[cli.benchmark.rag-baseline-rerank]
+other = "启用 LLM 重排时质量与顺序不确定，已跳过黄金基线比较（[[.Path]]）；需要可复现基线请去掉 --rerank"
+
+[cli.benchmark.metric.title]
+other = "指标"
+
+[cli.benchmark.group.quality]
+other = "质量"
+
+[cli.benchmark.group.cost]
+other = "成本"
+
+[cli.benchmark.group.perf]
+other = "性能"
+
+[cli.benchmark.group.health]
+other = "稳定性"
+
+[cli.benchmark.group.answer]
+other = "答案级"
+
+[cli.benchmark.metric.value]
+other = "值"
+
+[cli.benchmark.metric.recall]
+other = "Recall@K"
+
+[cli.benchmark.metric.precision]
+other = "Precision@K"
+
+[cli.benchmark.metric.mrr]
+other = "MRR@K"
+
+[cli.benchmark.metric.ndcg]
+other = "NDCG@K"
+
+[cli.benchmark.metric.map]
+other = "MAP@K"
+
+[cli.benchmark.metric.hit-rate]
+other = "命中率@K"
+
+[cli.benchmark.metric.zero-relevance]
+other = "零相关命中率"
+
+[cli.benchmark.metric.distinct-docs]
+other = "覆盖文档数@K"
+
+[cli.benchmark.metric.context-precision]
+other = "上下文精确率"
+
+[cli.benchmark.metric.noise-ratio]
+other = "噪声占比"
+
+[cli.benchmark.metric.evidence-presence]
+other = "证据命中率"
+
+[cli.benchmark.metric.truncation-rate]
+other = "截断条数占比"
+
+[cli.benchmark.metric.payload-trim-rate]
+other = "载荷裁剪占比"
+
+[cli.benchmark.metric.low-confidence]
+other = "低置信度占比"
+
+[cli.benchmark.metric.empty-result]
+other = "空结果占比"
+
+[cli.benchmark.metric.answer-accuracy]
+other = "答案准确率"
+
+[cli.benchmark.metric.answer-prompt-tokens]
+other = "答案提示 token"
+
+[cli.benchmark.metric.answer-completion-tokens]
+other = "答案回复 token"
+
+[cli.benchmark.metric.answer-p95]
+other = "答案耗时 P95(ms)"
+
+[cli.benchmark.metric.answer-errors]
+other = "答案生成失败数"
+
+[cli.benchmark.metric.embed-tokens]
+other = "查询向量 token"
+
+[cli.benchmark.metric.content-tokens]
+other = "注入正文 token"
+
+[cli.benchmark.metric.payload-tokens]
+other = "载荷 token"
+
+[cli.benchmark.metric.payload-bytes]
+other = "载荷字节"
+
+[cli.benchmark.metric.gold-doc-tokens]
+other = "相关文档 token"
+
+[cli.benchmark.metric.rerank-calls]
+other = "重排调用数"
+
+[cli.benchmark.metric.rerank-prompt-tokens]
+other = "重排提示 token"
+
+[cli.benchmark.metric.rerank-completion-tokens]
+other = "重排回复 token"
+
+[cli.benchmark.metric.model-tokens]
+other = "模型侧总 token"
+
+[cli.benchmark.metric.content-p50]
+other = "正文 token P50"
+
+[cli.benchmark.metric.content-p95]
+other = "正文 token P95"
+
+[cli.benchmark.metric.content-max]
+other = "正文 token 最大值"
+
+[cli.benchmark.metric.payload-p95]
+other = "载荷 token P95"
+
+[cli.benchmark.metric.retrieve-mean]
+other = "检索耗时均值(ms)"
+
+[cli.benchmark.metric.retrieve-p50]
+other = "检索耗时 P50(ms)"
+
+[cli.benchmark.metric.retrieve-p95]
+other = "检索耗时 P95(ms)"
+
+[cli.benchmark.metric.embed-mean]
+other = "向量化均值(ms)"
+
+[cli.benchmark.metric.vector-p95]
+other = "向量路 P95(ms)"
+
+[cli.benchmark.metric.keyword-p95]
+other = "关键词路 P95(ms)"
+
+[cli.benchmark.metric.rerank-p95]
+other = "重排 P95(ms)"
+
+[cli.benchmark.metric.queries-per-second]
+other = "吞吐(查询/秒)"
+
+[cli.benchmark.metric.errors]
+other = "检索失败数"
+
+[cli.benchmark.metric.rerank-fallback-rate]
+other = "重排回落占比"
+
+[cli.benchmark.metric.rerank-skipped-rate]
+other = "重排跳过占比"
+
+[cli.benchmark.metric.rerank-token-estimated]
+other = "重排估算用量查询数"
+
+[cli.benchmark.rag-diff.recallAtK]
+other = "Recall@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
+
+[cli.benchmark.rag-diff.precisionAtK]
+other = "Precision@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
+
+[cli.benchmark.rag-diff.mrrAtK]
+other = "MRR@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
+
+[cli.benchmark.rag-diff.ndcgAtK]
+other = "NDCG@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
+
+[cli.benchmark.rag-diff.mapAtK]
+other = "MAP@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
+
+[cli.benchmark.rag-diff.hitRateAtK]
+other = "命中率@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
+
+[cli.benchmark.rag-diff.contextPrecision]
+other = "上下文精确率 [[.Current]] 低于基线 [[.Baseline]]"
+
+[cli.benchmark.rag-diff.evidencePresenceRate]
+other = "证据命中率 [[.Current]] 低于基线 [[.Baseline]]"
+
+[cli.benchmark.rag-diff.answerAccuracy]
+other = "答案准确率 [[.Current]] 低于基线 [[.Baseline]]"
+
+[cli.benchmark.rag-diff.zeroRelevanceRate]
+other = "零相关命中率 [[.Current]] 高于基线 [[.Baseline]]"
+
+[cli.benchmark.rag-diff.lowConfidenceRate]
+other = "低置信度占比 [[.Current]] 高于基线 [[.Baseline]]"
+
+[cli.benchmark.rag-diff.emptyResultRate]
+other = "空结果占比 [[.Current]] 高于基线 [[.Baseline]]"
+
+[cli.benchmark.rag-diff.noiseRatio]
+other = "噪声占比 [[.Current]] 高于基线 [[.Baseline]]"
+
+[cli.benchmark.rag-diff.contentTokens]
+other = "注入正文 token [[.Current]] 高于基线 [[.Baseline]]"
+
+[cli.benchmark.rag-diff.payloadTokens]
+other = "载荷 token [[.Current]] 高于基线 [[.Baseline]]"
+
+[cli.benchmark.rag-diff.payloadBytes]
+other = "载荷字节 [[.Current]] 高于基线 [[.Baseline]]"
+
+[cli.benchmark.rag-diff.modelTokens]
+other = "模型侧总 token [[.Current]] 高于基线 [[.Baseline]]"
+
+[cli.benchmark.rag-diff.rerankPromptTokens]
+other = "重排提示 token [[.Current]] 高于基线 [[.Baseline]]"
+
+[cli.benchmark.rag-diff.errors]
+other = "存在 [[.Current]] 条检索失败，基线要求为 0"
 
 [cli.benchmark.download-title]
 other = "下载 BEIR 数据集"
@@ -4992,6 +5304,9 @@ other = "数据集或档位与黄金基线不一致，已跳过基线比较（[[
 
 [cli.benchmark.baseline-conflict]
 other = "参数冲突：--baseline 与 --no-baseline 不能同时使用"
+
+[cli.benchmark.baseline-absent]
+other = "当前数据集与档位尚无离线基线（[[.Path]]），已跳过基线比较；需要建立基线请加 --baseline"
 
 [cli.benchmark.invalid-search]
 other = "检索路取值非法：[[.Value]]（可选 hybrid | vector | keyword）"
@@ -5012,61 +5327,61 @@ other = "数据集、规模、评估深度或检索路与在线基线不一致�
 other = "启用 LLM 重排时结果不确定，已跳过在线基线比较（[[.Path]]）；建议加 --no-rerank 以获得可复现基线"
 
 [cli.benchmark.online-diff.recallAtK]
-other = "检索路 [[.Mode]] Recall@[[.K]] [[.Current]] 低于在线基线 [[.Baseline]]"
+other = "检索路 [[.Target]] Recall@[[.K]] [[.Current]] 低于在线基线 [[.Baseline]]"
 
 [cli.benchmark.online-diff.mrrAtK]
-other = "检索路 [[.Mode]] MRR@[[.K]] [[.Current]] 低于在线基线 [[.Baseline]]"
+other = "检索路 [[.Target]] MRR@[[.K]] [[.Current]] 低于在线基线 [[.Baseline]]"
 
 [cli.benchmark.online-diff.ndcgAtK]
-other = "检索路 [[.Mode]] NDCG@[[.K]] [[.Current]] 低于在线基线 [[.Baseline]]"
+other = "检索路 [[.Target]] NDCG@[[.K]] [[.Current]] 低于在线基线 [[.Baseline]]"
 
 [cli.benchmark.online-diff.precisionAtK]
-other = "检索路 [[.Mode]] Precision@[[.K]] [[.Current]] 低于在线基线 [[.Baseline]]"
+other = "检索路 [[.Target]] Precision@[[.K]] [[.Current]] 低于在线基线 [[.Baseline]]"
 
 [cli.benchmark.baseline-diff.missingMode]
-other = "基线包含模式 [[.Mode]]，本次评测缺少该模式"
+other = "基线包含模式 [[.Target]]，本次评测缺少该模式"
 
 [cli.benchmark.baseline-diff.extraMode]
-other = "本次评测新增模式 [[.Mode]]，基线中不存在"
+other = "本次评测新增模式 [[.Target]]，基线中不存在"
 
 [cli.benchmark.baseline-diff.structureFidelity]
-other = "模式 [[.Mode]] 结构保真率 [[.Current]] 未达到 1"
+other = "模式 [[.Target]] 结构保真率 [[.Current]] 未达到 1"
 
 [cli.benchmark.baseline-diff.noiseClearance]
-other = "模式 [[.Mode]] 噪声清除率 [[.Current]] 未达到 1"
+other = "模式 [[.Target]] 噪声清除率 [[.Current]] 未达到 1"
 
 [cli.benchmark.baseline-diff.recallAtK]
-other = "模式 [[.Mode]] Recall@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
+other = "模式 [[.Target]] Recall@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
 
 [cli.benchmark.baseline-diff.mrrAtK]
-other = "模式 [[.Mode]] MRR@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
+other = "模式 [[.Target]] MRR@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
 
 [cli.benchmark.baseline-diff.ndcgAtK]
-other = "模式 [[.Mode]] NDCG@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
+other = "模式 [[.Target]] NDCG@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
 
 [cli.benchmark.baseline-diff.precisionAtK]
-other = "模式 [[.Mode]] Precision@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
+other = "模式 [[.Target]] Precision@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
 
 [cli.benchmark.baseline-diff.zeroRelevanceRate]
-other = "模式 [[.Mode]] 零相关命中率 [[.Current]] 高于基线 [[.Baseline]]"
+other = "模式 [[.Target]] 零相关命中率 [[.Current]] 高于基线 [[.Baseline]]"
 
 [cli.benchmark.baseline-diff.tooShortRate]
-other = "模式 [[.Mode]] 过短率 [[.Current]] 高于基线 [[.Baseline]]"
+other = "模式 [[.Target]] 过短率 [[.Current]] 高于基线 [[.Baseline]]"
 
 [cli.benchmark.baseline-diff.tooLongRate]
-other = "模式 [[.Mode]] 超长率 [[.Current]] 高于基线 [[.Baseline]]"
+other = "模式 [[.Target]] 超长率 [[.Current]] 高于基线 [[.Baseline]]"
 
 [cli.benchmark.dataset-ready]
 other = "数据集就绪：[[.Docs]] 篇文档、[[.Queries]] 条查询（来源 [[.Source]]，目录 [[.Dir]]）"
+
+[cli.benchmark.dir-builtin]
+other = "内置（无需下载）"
 
 [cli.benchmark.subset-ready]
 other = "规模档位 [[.Scale]]：使用 [[.UsedDocs]]/[[.TotalDocs]] 篇文档、[[.UsedQueries]]/[[.TotalQueries]] 条查询（数据集 [[.Name]]）"
 
 [cli.benchmark.invalid-scale]
 other = "无效的规模档位 [[.Value]]：可选 small、medium、large（[[.Err]]）"
-
-[cli.benchmark.invalid-top-k]
-other = "无效的评估深度 --top-k [[.Value]]：必须为正整数"
 
 [cli.benchmark.ai-disabled]
 other = "AI 能力不可用：[[.Reason]]"
@@ -5090,6 +5405,12 @@ other = "基准报告已写入 [[.Path]]"
 other = "启用"
 
 [cli.benchmark.rerank-skipped]
+other = "跳过"
+
+[cli.benchmark.answer-enabled]
+other = "启用"
+
+[cli.benchmark.answer-skipped]
 other = "跳过"
 
 [cli.benchmark.col.mode]
@@ -5230,7 +5551,7 @@ other = "下载 [[.File]]"
 other = "抓包基准数据已就绪：[[.Dir]]"
 
 [cli.benchmark.capture.running]
-other = "运行用例 [[.Name]]（wire [[.Wire]]，档位 [[.Level]]，口径 [[.Mode]]）"
+other = "运行用例 [[.Name]]（wire [[.Wire]]，档位 [[.Level]]，口径 [[.Target]]）"
 
 [cli.benchmark.capture.skipped]
 other = "跳过用例 [[.Name]]：[[.Reason]]"

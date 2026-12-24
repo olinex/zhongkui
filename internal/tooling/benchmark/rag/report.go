@@ -1,6 +1,5 @@
-// 本文件定义基准报告的结构与落盘方式：终端表格与 JSON 报告共用同一份汇总结构，
-// 报告只保留指标与规模，不携带逐块正文，避免大语料产出体积失控的文件。
-
+// 本文件定义 RAG 端到端评测报告的结构与落盘方式：终端表格与 JSON 报告共用同一份结构，报告只
+// 保留指标与文档编号，不携带分块或文档正文，避免大语料产出体积失控的文件。
 package rag
 
 import (
@@ -10,158 +9,229 @@ import (
 
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/tooling/benchmark/corpus"
 )
 
-// DatasetInfo 描述本次基准使用的数据集与裁剪规模。
-type DatasetInfo struct {
-	// Name 数据集名称
-	Name string `json:"name"`
-	// Source 来源：local / cache / download
-	Source string `json:"source"`
-	// Dir 实际读取的 BEIR 目录
-	Dir string `json:"dir"`
-	// Scale 规模档位
-	Scale string `json:"scale"`
-	// TotalDocs 数据集文档总数
-	TotalDocs int `json:"totalDocs"`
-	// UsedDocs 参与基准的文档数
-	UsedDocs int `json:"usedDocs"`
-	// TotalQueries 数据集查询总数
-	TotalQueries int `json:"totalQueries"`
-	// UsedQueries 参与基准的查询数
-	UsedQueries int `json:"usedQueries"`
+// LatencyStats 是一组耗时样本（毫秒）的分布摘要。
+type LatencyStats struct {
+	// MeanMs 均值
+	MeanMs float64 `json:"meanMs"`
+	// P50Ms 中位数（最近秩）
+	P50Ms float64 `json:"p50Ms"`
+	// P95Ms 95 分位（最近秩）
+	P95Ms float64 `json:"p95Ms"`
+	// MaxMs 最大值
+	MaxMs float64 `json:"maxMs"`
 }
 
-// ModeSummary 是单个确定性切片模式的汇总指标。
-type ModeSummary struct {
-	// Mode 切片模式
-	Mode string `json:"mode"`
-	// Documents 参与评测的文档数
-	Documents int `json:"documents"`
-	// Chunks 分块总数
-	Chunks int `json:"chunks"`
-	// Queries 参与检索评估的查询数
-	Queries int `json:"queries"`
-	// TopK 本次评测的截断深度 K
-	TopK int `json:"topK"`
-	// RecallAtK 检索召回率
+// Quality 是一次评测的质量指标：前半为检索相关性，后半为注入上下文的质量。
+type Quality struct {
+	// RecallAtK 文档级召回率
 	RecallAtK float64 `json:"recallAtK"`
-	// MRRAtK 首个相关分块的平均倒数排名
+	// PrecisionAtK 文档级精确率（分母固定为 K）
+	PrecisionAtK float64 `json:"precisionAtK"`
+	// MRRAtK 首个相关文档的平均倒数排名
 	MRRAtK float64 `json:"mrrAtK"`
 	// NDCGAtK 归一化折损累计增益（qrels 分级增益）
 	NDCGAtK float64 `json:"ndcgAtK"`
-	// PrecisionAtK 前 K 个分块中相关分块的占比（分母固定为 K）
-	PrecisionAtK float64 `json:"precisionAtK"`
-	// StructureFidelity 结构保真率
-	StructureFidelity float64 `json:"structureFidelity"`
-	// NoiseClearance 噪声清除率
-	NoiseClearance float64 `json:"noiseClearance"`
-	// TooShortRate 非原子分块的过短率
-	TooShortRate float64 `json:"tooShortRate"`
-	// TooLongRate 非原子分块中的超长率
-	TooLongRate float64 `json:"tooLongRate"`
-	// ZeroRelevanceRate 零相关命中率（前 K 条中没有任何相关分块的查询占比）
+	// MAPAtK 平均精确率均值
+	MAPAtK float64 `json:"mapAtK"`
+	// HitRateAtK 至少命中一篇相关文档的查询占比
+	HitRateAtK float64 `json:"hitRateAtK"`
+	// ZeroRelevanceRate 前 K 条无任何相关文档的查询占比
 	ZeroRelevanceRate float64 `json:"zeroRelevanceRate"`
-	// StructureFailures 结构保真失败明细条数
-	StructureFailures int `json:"structureFailures"`
-	// NoiseFailures 噪声未清除明细条数
-	NoiseFailures int `json:"noiseFailures"`
+	// DistinctDocsAtK 前 K 条最终结果覆盖的不同文档数（均值）
+	DistinctDocsAtK float64 `json:"distinctDocsAtK"`
+	// ContextPrecision 相关文档正文 token 占注入正文 token 的比例
+	ContextPrecision float64 `json:"contextPrecision"`
+	// NoiseRatio 1 - ContextPrecision，注入正文中与相关文档无关的部分
+	NoiseRatio float64 `json:"noiseRatio"`
+	// EvidencePresenceRate 注入载荷含相关文档命中的查询占比
+	EvidencePresenceRate float64 `json:"evidencePresenceRate"`
+	// TruncationRate 命中中被 SnippetLimit 截断的条数占比
+	TruncationRate float64 `json:"truncationRate"`
+	// PayloadTrimRate 工具结果被结构化裁剪的查询占比
+	PayloadTrimRate float64 `json:"payloadTrimRate"`
+	// LowConfidenceRate 结果集整体低置信度的查询占比
+	LowConfidenceRate float64 `json:"lowConfidenceRate"`
+	// EmptyResultRate 最终结果为空的查询占比
+	EmptyResultRate float64 `json:"emptyResultRate"`
+	// AnswerAccuracy 答案级评测的精确匹配率（分母为答案生成成功的查询数；未启用时为 0）
+	AnswerAccuracy float64 `json:"answerAccuracy"`
 }
 
-// SummarizeModes 把质量回归报告收敛为不携带逐块正文的汇总指标。
-func SummarizeModes(reports []ModeReport) []ModeSummary {
-	out := make([]ModeSummary, 0, len(reports))
-	for _, report := range reports {
-		out = append(out, ModeSummary{
-			Mode:              string(report.Mode),
-			Documents:         report.Metrics.Documents,
-			Chunks:            report.Metrics.ChunkCount,
-			Queries:           report.Metrics.QueryCount,
-			TopK:              report.Metrics.TopK,
-			RecallAtK:         report.Metrics.RecallAtK,
-			MRRAtK:            report.Metrics.MRRAtK,
-			NDCGAtK:           report.Metrics.NDCGAtK,
-			PrecisionAtK:      report.Metrics.PrecisionAtK,
-			StructureFidelity: report.Metrics.StructureFidelity,
-			NoiseClearance:    report.Metrics.NoiseClearance,
-			TooShortRate:      report.Metrics.TooShortRate,
-			TooLongRate:       report.Metrics.TooLongRate,
-			ZeroRelevanceRate: zeroRelevanceRate(report.Queries),
-			StructureFailures: len(report.StructureFailures),
-			NoiseFailures:     len(report.NoiseFailures),
-		})
-	}
-	return out
+// Cost 是一次评测的成本指标：token 均值、分位与模型侧总用量。
+type Cost struct {
+	// EmbedTokensPerQuery 查询侧向量化输入 token（均值）
+	EmbedTokensPerQuery float64 `json:"embedTokensPerQuery"`
+	// ContentTokensPerQuery 注入正文 token（均值）
+	ContentTokensPerQuery float64 `json:"contentTokensPerQuery"`
+	// PayloadTokensPerQuery 工具结果 JSON token（均值）
+	PayloadTokensPerQuery float64 `json:"payloadTokensPerQuery"`
+	// PayloadBytesPerQuery 工具结果 JSON 字节（均值）
+	PayloadBytesPerQuery float64 `json:"payloadBytesPerQuery"`
+	// GoldDocTokensPerQuery 命中相关文档的正文 token（均值）
+	GoldDocTokensPerQuery float64 `json:"goldDocTokensPerQuery"`
+	// RerankCallsPerQuery 重排调用次数（均值）
+	RerankCallsPerQuery float64 `json:"rerankCallsPerQuery"`
+	// RerankPromptTokensPerQuery 重排提示词 token（均值）
+	RerankPromptTokensPerQuery float64 `json:"rerankPromptTokensPerQuery"`
+	// RerankCompletionTokensPerQuery 重排回复 token（均值）
+	RerankCompletionTokensPerQuery float64 `json:"rerankCompletionTokensPerQuery"`
+	// ModelTokensPerQuery 一次检索的模型侧总 token（embed + 重排 + 注入正文）
+	ModelTokensPerQuery float64 `json:"modelTokensPerQuery"`
+	// AnswerPromptTokensPerQuery 答案生成的提示词 token（均值，由上送载荷 + 模板组成）
+	AnswerPromptTokensPerQuery float64 `json:"answerPromptTokensPerQuery"`
+	// AnswerCompletionTokensPerQuery 答案生成的回复 token（均值）
+	AnswerCompletionTokensPerQuery float64 `json:"answerCompletionTokensPerQuery"`
+	// ContentTokensP50 单查询注入正文 token 的 P50
+	ContentTokensP50 float64 `json:"contentTokensP50"`
+	// ContentTokensP95 单查询注入正文 token 的 P95
+	ContentTokensP95 float64 `json:"contentTokensP95"`
+	// ContentTokensMax 单查询注入正文 token 的最大值
+	ContentTokensMax float64 `json:"contentTokensMax"`
+	// PayloadTokensP95 单查询载荷 token 的 P95
+	PayloadTokensP95 float64 `json:"payloadTokensP95"`
 }
 
-// zeroRelevanceRate 计算零相关命中率：前 K 条中没有任何相关分块（HitRank 为 0）的查询占比；
-// 没有可评估查询时为 0。
-func zeroRelevanceRate(results []QueryResult) float64 {
-	if len(results) == 0 {
-		return 0
-	}
-	zero := 0
-	for _, result := range results {
-		if result.HitRank == 0 {
-			zero++
-		}
-	}
-	return float64(zero) / float64(len(results))
+// Performance 是一次评测的性能指标：各阶段耗时分布与串行吞吐。
+type Performance struct {
+	// RetrieveMs 整次检索耗时
+	RetrieveMs LatencyStats `json:"retrieveMs"`
+	// EmbedMs 查询向量化耗时
+	EmbedMs LatencyStats `json:"embedMs"`
+	// VectorMs 向量路 SQL 耗时
+	VectorMs LatencyStats `json:"vectorMs"`
+	// KeywordMs 关键词路 SQL 耗时
+	KeywordMs LatencyStats `json:"keywordMs"`
+	// FuseMs 融合与去重耗时
+	FuseMs LatencyStats `json:"fuseMs"`
+	// RerankMs 重排耗时
+	RerankMs LatencyStats `json:"rerankMs"`
+	// AnswerMs 答案生成耗时（未启用答案级评测时为空样本）
+	AnswerMs LatencyStats `json:"answerMs"`
+	// QueriesPerSecond 串行评测吞吐（不含导入与预热）
+	QueriesPerSecond float64 `json:"queriesPerSecond"`
 }
 
-// OfflineReport 是离线确定性评测结果。
-type OfflineReport struct {
-	// Modes 按 Modes() 顺序的逐模式汇总
-	Modes []ModeSummary `json:"modes"`
+// Health 是一次评测的稳定性观测。
+type Health struct {
+	// Queries 参与评测的查询数（含失败）
+	Queries int `json:"queries"`
+	// Errors 检索失败的查询数
+	Errors int `json:"errors"`
+	// RerankFallbackRate 重排不可用或失败而回落融合排序的查询占比
+	RerankFallbackRate float64 `json:"rerankFallbackRate"`
+	// RerankSkippedRate 未调用重排的查询占比
+	RerankSkippedRate float64 `json:"rerankSkippedRate"`
+	// RerankTokenEstimatedQueries 重排用量靠估算而非模型回传的查询数
+	RerankTokenEstimatedQueries int `json:"rerankTokenEstimatedQueries"`
+	// AnswerErrors 答案生成失败的查询数（检索成功但生成失败）
+	AnswerErrors int `json:"answerErrors"`
+	// AnswerTokenEstimatedQueries 答案用量靠估算而非模型回传的查询数
+	AnswerTokenEstimatedQueries int `json:"answerTokenEstimatedQueries"`
 }
 
-// OnlineReport 是在线端到端评测结果。
-type OnlineReport struct {
-	// Tenant 导入的目标租户
+// Metrics 是一次评测的汇总指标：质量、成本、性能与稳定性四段。
+type Metrics struct {
+	// Quality 质量指标
+	Quality Quality `json:"quality"`
+	// Cost 成本指标
+	Cost Cost `json:"cost"`
+	// Performance 性能指标（不参与基线门禁）
+	Performance Performance `json:"performance"`
+	// Health 稳定性观测
+	Health Health `json:"health"`
+}
+
+// IndexStats 是评测的索引侧规模与耗时。
+type IndexStats struct {
+	// Documents 导入文档数
+	Documents int `json:"documents"`
+	// Chunks 产生的分块数
+	Chunks int `json:"chunks"`
+	// ChunksPerDoc 平均每篇文档分块数
+	ChunksPerDoc float64 `json:"chunksPerDoc"`
+	// ContentTokens 全部分块正文 token（embedding 输入成本当量）
+	ContentTokens int `json:"contentTokens"`
+	// ElapsedMs 导入与索引总耗时（毫秒）
+	ElapsedMs int64 `json:"elapsedMs"`
+	// DocsPerSecond 导入吞吐（文档/秒）
+	DocsPerSecond float64 `json:"docsPerSecond"`
+	// TokensPerSecond 索引入库吞吐（token/秒）
+	TokensPerSecond float64 `json:"tokensPerSecond"`
+	// Reused 本次是否复用了已有索引（true 时未执行导入与向量化）
+	Reused bool `json:"reused"`
+}
+
+// QueryRecord 是单条查询的明细：只含指标与编号，不携带分块或文档正文。
+type QueryRecord struct {
+	// QueryID 查询 ID
+	QueryID string `json:"queryID"`
+	// RankedDocs 最终结果的 corpus 文档序列（已去重、截断到 K）
+	RankedDocs []string `json:"rankedDocs"`
+	// Items 注入载荷中的命中条数
+	Items int `json:"items"`
+	// ContentTokens 注入正文 token
+	ContentTokens int `json:"contentTokens"`
+	// GoldDocTokens 相关文档正文 token
+	GoldDocTokens int `json:"goldDocTokens"`
+	// PayloadTokens 载荷 JSON token
+	PayloadTokens int `json:"payloadTokens"`
+	// PayloadBytes 载荷 JSON 字节
+	PayloadBytes int `json:"payloadBytes"`
+	// TruncatedItems 被截短的命中条数
+	TruncatedItems int `json:"truncatedItems"`
+	// PayloadTrimmed 载荷是否被结构化裁剪
+	PayloadTrimmed bool `json:"payloadTrimmed"`
+	// LowConfidence 结果集是否整体低置信度
+	LowConfidence bool `json:"lowConfidence"`
+	// Empty 最终结果是否为空
+	Empty bool `json:"empty"`
+	// RetrieveMs 整次检索耗时（毫秒）
+	RetrieveMs float64 `json:"retrieveMs"`
+	// EmbedMs 向量化耗时（毫秒）
+	EmbedMs float64 `json:"embedMs"`
+	// VectorMs 向量路耗时（毫秒）
+	VectorMs float64 `json:"vectorMs"`
+	// KeywordMs 关键词路耗时（毫秒）
+	KeywordMs float64 `json:"keywordMs"`
+	// RerankMs 重排耗时（毫秒）
+	RerankMs float64 `json:"rerankMs"`
+	// Answer 答案级评测下模型输出的答案原文（未启用时为空）
+	Answer string `json:"answer,omitempty"`
+	// AnswerCorrect 答案是否命中金标答案
+	AnswerCorrect bool `json:"answerCorrect,omitempty"`
+	// AnswerError 答案生成失败的错误文本（空表示成功或未启用）
+	AnswerError string `json:"answerError,omitempty"`
+	// AnswerMs 答案生成耗时（毫秒）
+	AnswerMs float64 `json:"answerMs,omitempty"`
+	// Error 检索失败的错误文本（空表示成功）
+	Error string `json:"error,omitempty"`
+}
+
+// Report 是 RAG 端到端评测结果：一份索引、一组查询与一次生产口径检索的度量。
+type Report struct {
+	// Dataset 数据集与裁剪规模
+	Dataset corpus.DatasetInfo `json:"dataset"`
+	// Tenant 导入的基准租户
 	Tenant string `json:"tenant"`
 	// ChunkMode 本次索引用到的切片模式（取自 chunking.mode）
 	ChunkMode string `json:"chunkMode"`
-	// Rerank 是否启用了 LLM 重排
+	// Rerank 是否启用 LLM 重排
 	Rerank bool `json:"rerank"`
-	// SearchPath 本次执行的检索路：hybrid / vector / keyword
-	SearchPath string `json:"searchPath"`
-	// Documents 导入的文档数
-	Documents int `json:"documents"`
-	// Chunks 导入产生的分块总数
-	Chunks int `json:"chunks"`
-	// Queries 参与检索评估的查询数
-	Queries int `json:"queries"`
-	// TopK 本次评测的截断深度 K
+	// Answer 是否启用答案级评测（生成答案并按金标精确匹配打分）
+	Answer bool `json:"answer"`
+	// TopK 本次评测的检索条数与截断深度
 	TopK int `json:"topK"`
-	// RecallAtK 文档级召回率
-	RecallAtK float64 `json:"recallAtK"`
-	// MRRAtK 文档级首个相关文档的平均倒数排名
-	MRRAtK float64 `json:"mrrAtK"`
-	// NDCGAtK 文档级归一化折损累计增益（qrels 分级增益）
-	NDCGAtK float64 `json:"ndcgAtK"`
-	// PrecisionAtK 文档级前 K 个文档中相关文档的占比（分母固定为 K）
-	PrecisionAtK float64 `json:"precisionAtK"`
-	// KeywordCoverage 最终结果中被关键词路覆盖的比例（混合模式统计；单路模式为 0）。归因按本次
-	// 运行的向量路 topK 求交，向量路在近分处有轻微排序抖动，故该比例只用于趋势观察，不进基线比较
-	KeywordCoverage float64 `json:"keywordCoverage"`
-	// KeywordOnly 最终结果中仅关键词路召回的文档数（混合模式统计，同上只用于趋势观察）
-	KeywordOnly int `json:"keywordOnly"`
-	// VectorOnly 最终结果中仅向量路召回的文档数（混合模式统计）
-	VectorOnly int `json:"vectorOnly"`
-	// Both 最终结果中两路都召回的文档数（混合模式统计）
-	Both int `json:"both"`
-	// ElapsedMs 在线评测总耗时（毫秒）
+	// Metrics 质量、成本、性能与稳定性四段汇总指标
+	Metrics
+	// Index 索引侧规模与耗时
+	Index IndexStats `json:"index"`
+	// Queries 逐查询明细
+	Queries []QueryRecord `json:"queries,omitempty"`
+	// ElapsedMs 评测总耗时（毫秒）
 	ElapsedMs int64 `json:"elapsedMs"`
-}
-
-// Report 是一次基准运行的完整报告。
-type Report struct {
-	// Dataset 数据集与裁剪规模
-	Dataset DatasetInfo `json:"dataset"`
-	// Offline 离线确定性评测结果（未执行时为 nil）
-	Offline *OfflineReport `json:"offline,omitempty"`
-	// Online 在线端到端评测结果（未执行时为 nil）
-	Online *OnlineReport `json:"online,omitempty"`
 }
 
 // WriteReport 把报告写入 path（缩进 JSON）；父目录不存在或写入失败时返回错误。

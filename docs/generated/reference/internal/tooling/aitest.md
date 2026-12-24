@@ -53,7 +53,7 @@ func Params(t testing.TB, overrides map[string]string) *config.Params
 Params 构造测试用参数读取器：出厂值由 migrate fixture 注入数据库，测试不复制生产 提示词正文，故提示词类键给可辨识的短占位串（agent.systemPrompt 保留 "ZhongKui" 以便 断言系统提示已注入），其余键给与出厂值等价的字面量；overrides 覆盖其上。
 
 <a name="RecordingReporter"></a>
-## type [RecordingReporter](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/aitest/aitest.go#L155-L162>)
+## type [RecordingReporter](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/aitest/aitest.go#L154-L161>)
 
 RecordingReporter 是 contract.SyncReporter 的测试替身：记录 Start/Step/Finish 的调用次数与参数。
 
@@ -69,7 +69,7 @@ type RecordingReporter struct {
 ```
 
 <a name="RecordingReporter.Finish"></a>
-### func \(\*RecordingReporter\) [Finish](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/aitest/aitest.go#L175>)
+### func \(\*RecordingReporter\) [Finish](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/aitest/aitest.go#L174>)
 
 ```go
 func (r *RecordingReporter) Finish()
@@ -78,7 +78,7 @@ func (r *RecordingReporter) Finish()
 Finish 累计一次 Finish 调用。
 
 <a name="RecordingReporter.Start"></a>
-### func \(\*RecordingReporter\) [Start](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/aitest/aitest.go#L165>)
+### func \(\*RecordingReporter\) [Start](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/aitest/aitest.go#L164>)
 
 ```go
 func (r *RecordingReporter) Start(total int)
@@ -87,7 +87,7 @@ func (r *RecordingReporter) Start(total int)
 Start 记录一次 Start 的待处理总数。
 
 <a name="RecordingReporter.Step"></a>
-### func \(\*RecordingReporter\) [Step](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/aitest/aitest.go#L170>)
+### func \(\*RecordingReporter\) [Step](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/aitest/aitest.go#L169>)
 
 ```go
 func (r *RecordingReporter) Step(item contract.SyncProgressItem)
@@ -96,7 +96,7 @@ func (r *RecordingReporter) Step(item contract.SyncProgressItem)
 Step 记录一条进度明细。
 
 <a name="StubEmbedder"></a>
-## type [StubEmbedder](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/aitest/aitest.go#L146>)
+## type [StubEmbedder](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/aitest/aitest.go#L145>)
 
 StubEmbedder 是满足 embedder 接口的最小桩实现：EmbedStrings 返回与入参等长的空向量表。
 
@@ -105,7 +105,7 @@ type StubEmbedder struct{}
 ```
 
 <a name="StubEmbedder.EmbedStrings"></a>
-### func \(StubEmbedder\) [EmbedStrings](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/aitest/aitest.go#L149>)
+### func \(StubEmbedder\) [EmbedStrings](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/aitest/aitest.go#L148>)
 
 ```go
 func (StubEmbedder) EmbedStrings(_ context.Context, texts []string, _ ...embedding.Option) ([][]float64, error)

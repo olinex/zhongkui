@@ -2,7 +2,7 @@
 // 升序取前缀，查询按「qrels 与已选文档有交集」过滤后再按 ID 升序取前缀，保证同一数据集与
 // 档位每次得到完全相同的子集，使跨轮次基准结果可比。
 
-package rag
+package corpus
 
 import (
 	"sort"

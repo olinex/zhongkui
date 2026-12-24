@@ -1,17 +1,18 @@
 // 本文件覆盖在线基线（分路评测）的纯逻辑：默认路径按数据集与检索路隔离、指纹构造、读写往返、
 // 容差比较，以及混合检索的关键词路归因计数。全部用例不依赖数据库与模型。
-package rag
+package chunking
 
 import (
 	"path/filepath"
 	"testing"
+	"zhongkuisec.com/zhongkui/internal/tooling/benchmark/corpus"
 )
 
 // onlineTestInfo 构造一组固定的数据集信息，供在线基线与归因用例复用。
-func onlineTestInfo() DatasetInfo {
-	return DatasetInfo{
+func onlineTestInfo() corpus.DatasetInfo {
+	return corpus.DatasetInfo{
 		Name:         "zh-keyword",
-		Scale:        string(ScaleLarge),
+		Scale:        string(corpus.ScaleLarge),
 		TotalDocs:    8,
 		UsedDocs:     8,
 		TotalQueries: 29,
@@ -95,10 +96,10 @@ func TestCompareOnlineBaseline(t *testing.T) {
 	if !comparable {
 		t.Fatal("CompareOnlineBaseline(regressed) is not comparable, want comparable")
 	}
-	if len(diffs) != 1 || diffs[0].Kind != BaselineDiffRecall {
+	if len(diffs) != 1 || diffs[0].Kind != DiffRecall {
 		t.Fatalf("CompareOnlineBaseline(regressed) = %v, want a single recall difference", diffs)
 	}
-	if diffs[0].Mode != "hybrid" || diffs[0].TopK != 5 {
+	if diffs[0].Target != "hybrid" || diffs[0].TopK != 5 {
 		t.Errorf("recall diff = %+v, want the hybrid path at k=5", diffs[0])
 	}
 

@@ -2,7 +2,7 @@
 // 缓存缺失时从 BEIR 官方公开地址下载 zip 并解压到缓存目录。下载走带出网守卫的 HTTP 客户端，
 // 解压拒绝绝对路径与目录穿越条目，落盘使用临时目录 + 原子改名。
 
-package rag
+package corpus
 
 import (
 	// 标准库
@@ -46,6 +46,8 @@ const (
 	SourceCache Source = "cache"
 	// SourceDownload 本次运行刚从远端下载。
 	SourceDownload Source = "download"
+	// SourceBuiltin 代码内置的合成数据集（不下载、不落盘）。
+	SourceBuiltin Source = "builtin"
 )
 
 // AcquireOptions 是数据集获取选项。
@@ -86,6 +88,10 @@ func Acquire(ctx context.Context, opts AcquireOptions, progress DownloadProgress
 	name := strings.TrimSpace(opts.Dataset)
 	if name == "" {
 		name = DefaultDataset
+	}
+	// 内置长文档数据集随二进制提供：不查缓存、不联网，便于在无外网环境复跑答案级评测
+	if name == LongDocName {
+		return LongDocDataset(), DatasetSource{Source: SourceBuiltin}, nil
 	}
 	cacheDir, err := resolveCacheDir(opts.CacheDir)
 	if err != nil {

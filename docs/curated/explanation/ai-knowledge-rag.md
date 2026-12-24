@@ -2,7 +2,7 @@
 
 > 状态：草稿（AI 起草）
 > 责任人：@olinex
-> 依据：`internal/domain/ai/knowledge`、`internal/domain/ai/retrieval`、`internal/domain/ai/tools/knowledge.go`、`internal/pkg/docclean`、`internal/pkg/llm`（chunker / tokenizer / separators）、`internal/tooling/benchmark/rag`、`internal/models/ai/document.go`、`internal/cmd/sync.go`
+> 依据：`internal/domain/ai/knowledge`、`internal/domain/ai/retrieval`、`internal/domain/ai/tools/knowledge.go`、`internal/pkg/docclean`、`internal/pkg/llm`（chunker / tokenizer / separators）、`internal/tooling/benchmark/chunking`、`internal/models/ai/document.go`、`internal/cmd/sync.go`
 
 面向：需要维护、调优或扩展知识库检索能力的后端 / 前端研发与运维。
 
@@ -16,15 +16,15 @@
 1. **没有固定的图内检索节点**。会话中的检索由内置工具 `knowledge_search` 按需发起，调用时机、查询语句与调用次数由模型在工具循环中自行编排；`dry-run` 才走确定性链路。
 2. **检索范围由运行期锁定**。模型只能提交 `query` 与可选分区 `format`；租户与文档范围由回合上下文注入 `knowledge.Searcher`，模型无法改变，这是多租户安全边界。
 3. **双路召回**：pgvector 余弦距离向量路 + PostgreSQL `tsvector` 关键词路，各取 `retrieval.candidates`（默认 30）条，按 RRF（默认）或加权融合。
-4. **顺序不可交换**：融合 → 内容去重 → 截断到 `candidates` → LLM 重排 → 取 `topK` → 整篇展开。去重在截断之前，避免重复命中挤占候选名额；展开在重排之后，避免整篇大文本进入重排候选。
-5. **small-to-big 整篇展开**：重排完成后按 `document_id` 把命中分块所属文档整篇拼回，替换该文档首条命中并标记 `Complete=true`，同文档其余命中删除；展开总量受 `retrieval.expandDocLimitBytes`（默认 26000 字节，与工具结果字节上限同源）逐篇累计约束，超限的文档退回分块而非截断。
+4. **顺序不可交换**：融合 → 内容去重 → 截断到 `candidates` → LLM 重排 → 取 `topK`。去重在截断之前，避免重复命中挤占候选名额；重排之后不再做二次改写，返回的就是重排后的分块。
+5. **返回分块，不做整篇展开**：最终 TopK 每条都是带 `chunkIndex` 的独立分块，注入正文统一按 `agent.retrievedDocSnippetLimit` 截断；整篇文档只经知识文档详情页读取，不进入检索结果（曾有 small-to-big 整篇展开，因无质量收益且成本约 3 倍而移除）。
 6. **引用由采集器统一分配**：`knowledge/collector.go` 按「租户 + 文档 ID + 分块序号」去重并分配本次运行内稳定的 1 起编号，经 `citation` 字段交给模型；实时 SSE 与落库同源。
 7. **知识来源分四类生成分区**：`generated`（注释叙述页）、`native_api`（接口目录）、`schema`（数据表）、`capability`（能力地图），统一落在只读的 `system` 租户，由 `zki sync` 幂等同步，与人工文档严格隔离。
 8. **写入侧异步化**：上传原件加密存 S3 → 投递 `ai:doc:parse`（`MaxRetry=0`）→ 解析为 Markdown → 按来源画像清洗 → 按 `chunking.mode` 切片（structural / recursive / semantic）→ 批量向量化 + 写 `tsvector` → 收敛状态。
 9. **自带评估闭环**：`POST /api/v1/ai/retrieval/dry-run` 以 SSE 执行「检索 → 生成 → 分块相关性 / 声明忠实度 / 反推问题 → 改进建议」，产出四项 RAGAS 风格指标。
 10. **向量维度受治理**：embedding 档位绑定前做两步维度探测；列维度变更由 `zki sync embedding-dimensions` 显式执行（破坏性清表），内容重嵌入由 `zki sync embeddings --tenant` 执行。
 
-一句话概括数据流：**文档先变成「标题路径 + 正文」的加密分块与双索引，再由模型用工具按需召回，融合重排后整篇展开，最后以稳定编号的引用回到回答正文与前端页面。**
+一句话概括数据流：**文档先变成「标题路径 + 正文」的加密分块与双索引，再由模型用工具按需召回，融合重排后以分块形式注入上下文，最后以稳定编号的引用回到回答正文与前端页面。**
 
 ---
 
@@ -35,10 +35,10 @@
 | 多租户隔离 | 检索 SQL 按 `tenant_name` 过滤；租户与 `DocIDs` 由回合上下文注入；`base.TenantScope` 追加 system | `internal/domain/ai/knowledge/retriever.go`（召回 SQL）、`internal/pkg/base/tenant.go` |
 | 模型自主编排 | 内置工具 `knowledge_search`，无固定检索节点 | `internal/domain/ai/tools/knowledge.go` |
 | 召回质量 | 向量 + 关键词双路、RRF / 加权、LLM 重排、内容去重 | `internal/domain/ai/knowledge/retriever.go` |
-| 规格完整性 | small-to-big 整篇展开，`Complete` 免截断 | `internal/domain/ai/knowledge/expand.go` |
+| 规格完整性 | 分块按 `agent.retrievedDocSnippetLimit` 统一截断，不做整篇展开 | `internal/domain/ai/tools/knowledge.go` |
 | 可溯源 | `tenantName` 全链路携带、采集器编号、前端 `[n]` 跳转 | `internal/domain/ai/knowledge/collector.go`、`web/src/components/ai/AssistantMarkdown.vue` |
 | 数据安全 | 正文 / 标题路径 AES-GCM 加密；内容摘要为带密钥 HMAC | `internal/models/ai/document.go` |
-| 成本可控 | topK / candidates / 展开预算 / 工具结果字节上限 / 重排温度均可配 | `internal/domain/ai/config/params.go` |
+| 成本可控 | topK / candidates / 单条截断长度 / 工具结果字节上限 / 重排温度均可配 | `internal/domain/ai/config/params.go` |
 
 明确不在范围内：
 
@@ -340,8 +340,7 @@ flowchart TD
   D --> C["截断到 candidates"]
   C --> R["LLM 重排：flash 档位，返回 JSON 序号"]
   R --> T["取 topK"]
-  T --> X["small-to-big 整篇展开"]
-  X --> O["schema.Document 工具结果"]
+  T --> O["schema.Document 工具结果：逐条按 SnippetLimit 截断"]
 ```
 
 两条 SQL 的形状对称：都 JOIN 未软删除的文档、都按租户集合过滤、都用 `candidates` 截断，差异只在打分函数与排序方向。向量路 SQL（`internal/domain/ai/knowledge/retriever.go` 的 `vectorRetrieve` / `keywordRetrieve`）：
@@ -381,7 +380,7 @@ LIMIT candidates;
 
 ### 6.2.1 中文关键词召回的分路基线
 
-`internal/tooling/benchmark/rag/testdata/zh-keyword` 是中文专名基准集（8 篇文档 / 29 条查询，其中 12 条为 2–6 字短专名查询，3 条为别名写法查询）。在同一租户、`--no-rerank`、K=5 下分别跑三条路的实测结果（关键词双层口径落地前后）：
+`internal/tooling/benchmark/chunking/testdata/zh-keyword` 是中文专名基准集（8 篇文档 / 29 条查询，其中 12 条为 2–6 字短专名查询，3 条为别名写法查询）。在同一租户、`--no-rerank`、K=5 下分别跑三条路的实测结果（关键词双层口径落地前后）：
 
 | 检索路 | Recall@5 | MRR@5 | NDCG@5 | Precision@5 |
 | --- | --- | --- | --- | --- |
@@ -390,7 +389,7 @@ LIMIT candidates;
 | vector | 1.0000 | 0.9655 | 0.9745 | 0.2000 |
 | hybrid（双层后） | 1.0000 | 0.9828 | 0.9873 | 0.2000 |
 
-三条基线分别落在 `testdata/golden/zh-keyword/{keyword,vector,hybrid}.json`，由 `zki benchmark rag-online --search <路> --baseline` 刷新。结论：
+三条基线分别落在 `internal/tooling/benchmark/chunking/testdata/golden/zh-keyword/{keyword,vector,hybrid}.json`，由 `zki benchmark chunking online --search <路> --baseline` 刷新。结论：
 
 - 关键词单路召回从 26/29 提到 28/29，MRR 与 NDCG 同步上升；剩下的 1 条是单二元组别名查询（`列名` 对正文的「字段名」）——bigram 只匹配字形，用词差异由向量路兜住，关键词路不为此维护同义词表。
 - 混合模式归因：`keywordOnly` 由 0 条提到 3 条，`keywordCoverage` 由约 22% 提到约 34%——关键词路开始为最终结果贡献独占命中。
@@ -453,25 +452,16 @@ sequenceDiagram
 
 注意：`response_format` 从不在客户端注入——同一份档位客户端被结构化输出与自由文本输出共用，OpenAI 兼容供应商在 `json_object` 下会校验消息中必须出现 "json" 字样，自由文本提示词会被整请求 400 拒绝。结构化输出一律靠系统提示词声明 + 解析函数容错。
 
-### 6.6 small-to-big 整篇展开
+### 6.6 分块交付与截断
 
-展开发生在重排之后（`internal/domain/ai/knowledge/expand.go`）：
+重排与阈值过滤完成后直接产出最终 TopK 分块，不再做整篇展开：
 
-1. 提取最终结果的去重文档 ID（非数字 ID 跳过）；
-2. 读取这些未软删除文档的全部分块，按 `chunk_index` 升序拼接「标题路径 + 正文」为整篇文本；
-3. 按结果顺序遍历：
-   - 该文档已展开过 → 丢弃后续命中；
-   - 整篇字节数超过 `retrieval.expandDocLimitBytes`，或展开后累计超过该值 → 保留原分块结果（绝不截断整篇）；预算按 UTF-8 字节计，与 `context.toolResultTrimBytes` 同单位。
-   - 否则替换首条命中内容为整篇全文并标记 `Complete=true`；
-4. 取数失败只告警，返回原分块结果。
+- 每条命中都是带 `chunkIndex` 的独立分块，正文为「标题路径 + 正文」；
+- 注入前统一按 `agent.retrievedDocSnippetLimit`（默认 500 rune）截断，工具与 dry-run 评估共用同一口径，没有免截断例外；
+- 序列化后仍按 `context.toolResultTrimBytes` 做字节自检，超预算走结构化裁剪（按条目丢弃并保留骨架与 `truncated` 标记），绝不裸截断正文；
+- 整篇文档只经知识文档详情页读取，不进入检索结果。
 
-为什么在重排之后展开：向量、关键词、重排都作用于语义聚焦的小分块，排序信号更干净；只有最终交付给模型的内容提升为整篇，避免把整篇大文本塞进重排候选；不需要修改 schema，也不需要让通用切片器感知业务文档结构。
-
-`Complete` 的语义是「消费方不得再截断」：
-
-- `knowledge_search`：`Complete=true` 时不走 `contract.TruncateText`；
-- dry-run 评估：`evalSnippet` 对 `Complete=true` 原样返回；
-- `Complete` 不参与线序列化（`json:"-"`），前端契约不变。
+历史上这里曾有 small-to-big 整篇展开（`internal/domain/ai/knowledge/expand.go`）：按 `document_id` 取回整篇、替换首条命中并标记 `Complete=true`，`Complete` 在工具与评估侧豁免截断。长文档金标集 `longdoc` 的答案级评测显示展开没有质量收益（答案准确率 1.00 vs 1.00）而注入正文 token 约为 3 倍（5236 vs 1600）、噪声 0.94 vs 0，故整条链路（含 `Complete` 标记与 `retrieval.expandDocLimitBytes` 参数）已移除。
 
 ### 6.7 使用统计
 
@@ -624,7 +614,7 @@ sequenceDiagram
 - 字段表按 480 rune 预算切分（重复表头），示例按顶层字段边界切分为独立合法 JSON，单块不超过 480 rune；
 - 示例生成逐字节确定，保证内容摘要稳定，不会每次同步都判定「内容已变更」而全量重嵌入。
 
-这也是「整篇展开」预算默认取 26000 rune 的原因：覆盖最大生成文档（约 25042 rune），使接口文档通常能一次读全。
+按预算切分的目的是让单个分块即可读到完整结构；个别顶层 key 包裹巨型嵌套数组的示例无法在示例层继续拆分，这类示例仍依赖模型多取几块。
 
 ---
 
@@ -645,21 +635,20 @@ sequenceDiagram
 | `retrieval.fusion` | `rrf` | 融合策略 | `rrf` / `weighted` |
 | `retrieval.weightVector` | 0.6 | 加权融合向量权重 | 仅 `weighted` 生效 |
 | `retrieval.weightKeyword` | 0.4 | 加权融合关键词权重 | 仅 `weighted` 生效 |
-| `retrieval.expandDocLimitBytes` | 26000 | 单次检索整篇展开字节预算 | 非正数关闭展开；须不大于 `context.toolResultTrimBytes` |
 | `retrieval.rerankSnippetLimit` | 500 | 重排候选单条截断 | 越低越省 token，越可能丢细节 |
 | `retrieval.rerankTemperature` | 0.2 | 重排温度 | 越低排序越稳定 |
 | `retrieval.minRelevanceScore` | 0 | 最终结果相关度阈值 | 0 关闭；低于阈值的命中被丢弃，整批丢弃时结果集标记 `lowConfidence` |
 | `retrieval.keywordWindow` | 4 | 关键词严格层窗口二元组数（2–8） | 窗口内允许漏一个二元组；只影响查询串构造，不改索引 |
 | `retrieval.keywordRelaxed` | true | 关键词是否启用宽松召回层 | false 时只用严格层过滤与排序（召回更窄，对照与回滚开关） |
-| `agent.retrievedDocSnippetLimit` | 500 | `knowledge_search` 单条命中截断 | `Complete=true` 时豁免 |
+| `agent.retrievedDocSnippetLimit` | 500 | `knowledge_search` 单条命中截断 | 所有命中一律截断，无豁免 |
 | `context.toolResultTrimBytes` | 32768 | 工具结果注入模型前字节上限 | 超限结构化裁剪，保留 JSON 骨架与 `truncated` 标记 |
-| `eval.snippetLimit` | 500 | dry-run 评估中的分块截断 | `Complete` 时豁免 |
+| `eval.snippetLimit` | 500 | dry-run 评估中的分块截断 | 与注入口径一致，无豁免 |
 | `eval.reverseQuestionCount` | 3 | 反推问题条数 | 影响答案相关度计算 |
 
 启动期强校验（`config.DecodeSettings`，启动与参数写入前各执行一次）：
 
 - 融合权重均非负且不同时为零；
-- `context.toolResultTrimBytes` 为正，且不得小于 `retrieval.expandDocLimitBytes`（两者同为字节，保证展开结果能完整通过工具结果自检）；
+- `context.toolResultTrimBytes` 为正；
 - `chunking.overlapTokens < chunking.sizeTokens`、`chunking.minSizeTokens <= chunking.sizeTokens`、`chunking.semanticWindowTokens > chunking.sizeTokens`。
 
 参数读取器不持有出厂值：取不到值即 panic，属于数据未种子化的异常状态（`migrate up` 未执行）。
@@ -748,13 +737,13 @@ dry-run 刻意不走工具编排，保持「确定性检索 → 生成 → 评�
 1. **租户不可由模型改变**：租户与 `DocIDs` 只来自回合上下文，工具 schema 不暴露。
 2. **`tenantName` 全链路不丢**：检索 SQL → eino `MetaData` → SSE `message.citations` → 消息落库 → 前端跳转。
 3. **引用编号由采集器分配**：模型不得自行编号；编号按轮次隔离，历史旧标注在送入模型前剥离。
-4. **融合 → 去重 → 截断 → 重排 → 展开的顺序不可交换**：否则重复命中挤占名额，或整篇文本进入重排。
-5. **`Complete=true` 不得再截断**：工具与评估两侧都必须豁免 `SnippetLimit`。
+4. **融合 → 去重 → 截断 → 重排的顺序不可交换**：否则重复命中挤占候选名额。
+5. **命中一律按 `SnippetLimit` 截断**：工具与评估两侧口径一致，没有免截断例外。
 6. **索引替换必须原子**：单事务内先删旧分块再插新分块。
 7. **生成分区同步只读写自身分区**：标题为稳定键，正文未变零写入。
 8. **共享知识只存 system 一份**：不得按租户复制。
 9. **维度变更必须先解绑 embedding 档位**：`sync embedding-dimensions` 会清空整表。
-10. **工具结果裁剪不得破坏 JSON**：`context.toolResultTrimBytes` 必须能容纳整篇展开结果（结构化裁剪恒输出合法 JSON，量级校验保证不因预算过小退化为占位对象）。
+10. **工具结果裁剪不得破坏 JSON**：结构化裁剪恒输出合法 JSON，量级校验保证不因预算过小退化为占位对象。
 11. **向量化与全文检索不共用同一个输入**：向量化用「标题路径 + 正文」原文，`search` 列用该原文经 `textsearch.IndexText` 得到的词元串——词元串会污染向量语义，原文直接进 `tsvector` 则中文整段成为单个 lexeme 而恒不命中。
 
 ---
@@ -767,7 +756,6 @@ dry-run 刻意不走工具编排，保持「确定性检索 → 生成 → 评�
 | 关键词路 SQL 失败 | `Retrieve` 返回错误 | 是 |
 | 重排调用失败 / 解析失败 / 无有效序号 | 降级为融合排序前 topK | 否 |
 | 重排档位（flash）未绑定 | 返回错误 | 是 |
-| 整篇展开取数失败 | 告警，返回原分块 | 否 |
 | 使用统计回写失败 | 告警，丢弃统计 | 否 |
 | 解析任务失败 / panic | 状态置 `failed` + `parse_error` | 导入文档不可用 |
 | 文件头与格式不符 | 解析失败并收敛 `failed` | 是 |
@@ -784,7 +772,6 @@ dry-run 刻意不走工具编排，保持「确定性检索 → 生成 → 评�
 | 检索报错「flash 档位未绑定」 | 未绑定 flash | 检查档位绑定 |
 | 检索结果为空 | 文档未索引 / 租户不匹配 / `format` 限定错 | 查 `chunk_count`、`status`、`format` |
 | 引用编号与来源对不上 | 模型自行编号 / 历史编号未剥离 | 检查系统提示与 `stripCitationMarkers` |
-| 整篇展开后工具结果被裁剪 | `context.toolResultTrimBytes` 不足以容纳展开文本 | 提高上限或降低 `expandDocLimitBytes` |
 | 导入文档一直 `parsing` | worker 未消费 / 解析超时 / panic 未收敛 | 查队列、worker 日志、`parse_error` |
 | 分块明细 `stale=true` | 索引失败导致 `hash` 落后 | 重新索引 |
 | 仅关键词路搜不到中文 | 查询只含虚词（关键词路被跳过）/ 用词差异（bigram 只匹配字形）/ 分块 `search` 列未写入 | 用词差异走向量路；查索引日志与 `stale` 后重建索引 |
@@ -796,7 +783,6 @@ dry-run 刻意不走工具编排，保持「确定性检索 → 生成 → 评�
 | 主题 | 文件 |
 | --- | --- |
 | 检索主流程、召回 SQL 与工具侧检索适配（`Searcher`） | `internal/domain/ai/knowledge/retriever.go` |
-| 整篇展开 | `internal/domain/ai/knowledge/expand.go` |
 | 引用采集 | `internal/domain/ai/knowledge/collector.go` |
 | 索引写入 | `internal/domain/ai/knowledge/index.go` |
 | 分块概览 | `internal/domain/ai/knowledge/overview.go` |
@@ -813,8 +799,8 @@ dry-run 刻意不走工具编排，保持「确定性检索 → 生成 → 评�
 | 切片器（三种模式） | `internal/pkg/llm/chunker.go`（structural）、`chunker_recursive.go`、`chunker_semantic.go` |
 | 切片来源画像与分隔符层级 | `internal/pkg/llm/separators.go` |
 | token 估算与预算切分 | `internal/pkg/llm/tokenizer.go`、`budget.go` |
-| 清洗与切片质量回归 | `internal/tooling/benchmark/rag/`（合并后的基准包：`testdata/golden/corpus` 与 `baseline.json` 承载质量回归，`testdata/golden/*.json` 与 `testdata/{zh-keyword,beir-smoke}` 承载外部数据集基准） |
-| 外部数据集基准命令 | `internal/tooling/benchmark/rag/`（`zki benchmark rag-offline` / `rag-online`；离线黄金基线 `testdata/golden/scifact-large.json` 与 CI 门禁基线 `testdata/golden/zh-keyword-offline.json`，在线分路基线 `testdata/golden/zh-keyword/{keyword,vector,hybrid}.json`，中文专名集 `testdata/zh-keyword/`） |
+| 清洗与切片质量回归 | `internal/tooling/benchmark/chunking/`（合并后的基准包：`testdata/golden/corpus` 与 `baseline.json` 承载质量回归，`testdata/golden/*.json` 与 `testdata/{zh-keyword,beir-smoke}` 承载外部数据集基准） |
+| 外部数据集基准命令 | `internal/tooling/benchmark/chunking/`（`zki benchmark chunking offline` / `chunking online`；离线黄金基线 `testdata/golden/scifact-large.json` 与 CI 门禁基线 `testdata/golden/zh-keyword-offline.json`，在线分路基线 `internal/tooling/benchmark/chunking/testdata/golden/zh-keyword/{keyword,vector,hybrid}.json`，中文专名集 `testdata/zh-keyword/`） |
 | 基准回归门禁 | `scripts/check.sh bench`（`scripts/ci.sh` 串联）：离线确定性评测 `testdata/zh-keyword`，指标低于基线容差或硬门槛未达 1 即失败 |
 | 文档转换 | `internal/pkg/docconv/docconv.go` |
 | 数据模型 | `internal/models/ai/document.go` |

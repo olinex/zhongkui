@@ -85,7 +85,6 @@ func Params(t testing.TB, overrides map[string]string) *config.Params {
 		"agent.llmTimeoutRetryMultiplier":   "2",
 		"retrieval.topK":                    "5",
 		"retrieval.candidates":              "30",
-		"retrieval.expandDocLimitBytes":     "26000",
 		"retrieval.paths":                   string(config.RetrievalPathHybrid),
 		"retrieval.fusion":                  "rrf",
 		"retrieval.weightVector":            "0.6",

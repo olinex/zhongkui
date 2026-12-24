@@ -1,0 +1,101 @@
+{
+  "key": {
+    "dataset": "scifact",
+    "scale": "small",
+    "usedDocs": 100,
+    "usedQueries": 9,
+    "topK": 5,
+    "chunkMode": "structural",
+    "rerank": false,
+    "answer": false
+  },
+  "quality": {
+    "recallAtK": 1,
+    "precisionAtK": 0.2,
+    "mrrAtK": 0.9063,
+    "ndcgAtK": 0.9288,
+    "mapAtK": 0.9063,
+    "hitRateAtK": 1,
+    "zeroRelevanceRate": 0,
+    "distinctDocsAtK": 4.13,
+    "contextPrecision": 0.2719,
+    "noiseRatio": 0.7281,
+    "evidencePresenceRate": 1,
+    "truncationRate": 0.925,
+    "payloadTrimRate": 0,
+    "lowConfidenceRate": 0,
+    "emptyResultRate": 0,
+    "answerAccuracy": 0
+  },
+  "cost": {
+    "embedTokensPerQuery": 27.88,
+    "contentTokensPerQuery": 635.63,
+    "payloadTokensPerQuery": 780.75,
+    "payloadBytesPerQuery": 3072.63,
+    "goldDocTokensPerQuery": 171.5,
+    "rerankCallsPerQuery": 0,
+    "rerankPromptTokensPerQuery": 0,
+    "rerankCompletionTokensPerQuery": 0,
+    "modelTokensPerQuery": 663.5,
+    "answerPromptTokensPerQuery": 0,
+    "answerCompletionTokensPerQuery": 0,
+    "contentTokensP50": 630,
+    "contentTokensP95": 741,
+    "contentTokensMax": 741,
+    "payloadTokensP95": 909
+  },
+  "performance": {
+    "retrieveMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "embedMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "vectorMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "keywordMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "fuseMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "rerankMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "answerMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "queriesPerSecond": 0
+  },
+  "health": {
+    "queries": 8,
+    "errors": 0,
+    "rerankFallbackRate": 0,
+    "rerankSkippedRate": 1,
+    "rerankTokenEstimatedQueries": 0,
+    "answerErrors": 0,
+    "answerTokenEstimatedQueries": 0
+  }
+}

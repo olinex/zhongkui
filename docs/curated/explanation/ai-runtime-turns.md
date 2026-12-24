@@ -358,7 +358,7 @@ flowchart LR
 | `agent.maxToolRounds` | 10 | 单次 run 段内允许完成的工具轮数，`<=0` 时按 1 处理 |
 | `context.toolResultTrimBytes` | 32768 | 单条工具结果注入模型前的字节上限，超出按结构化裁剪保留 JSON 骨架与 `truncated` 标记 |
 | `context.retainToolRounds` | 2 | 运行期降级时原样保留的最近工具轮数 |
-| `agent.retrievedDocSnippetLimit` | 500 | `knowledge_search` 单条命中截断（`Complete=true` 时豁免） |
+| `agent.retrievedDocSnippetLimit` | 500 | `knowledge_search` 单条命中截断 |
 
 ---
 

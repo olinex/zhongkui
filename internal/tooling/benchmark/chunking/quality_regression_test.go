@@ -1,4 +1,4 @@
-package rag
+package chunking
 
 import (
 	// 标准库
@@ -16,7 +16,7 @@ import (
 // 一致）。基线文件不存在或设置 RAG_GOLDEN_UPDATE=1 时以本轮指标重写基线；硬门槛未通过时不写基线，
 // 避免把损坏状态固化为基线。
 func TestGoldenRegression(t *testing.T) {
-	ds, err := LoadDataset()
+	ds, err := LoadGoldenDataset()
 	if err != nil {
 		t.Fatalf("load golden dataset: %v", err)
 	}
@@ -40,7 +40,7 @@ func TestGoldenRegression(t *testing.T) {
 	hardGateOK := true
 	for _, mode := range Modes() {
 		t.Run(string(mode), func(t *testing.T) {
-			report, err := Evaluate(ds, mode, DefaultTopK)
+			report, err := Evaluate(ds, mode, 5)
 			if err != nil {
 				t.Fatalf("evaluate mode %s: %v", mode, err)
 			}

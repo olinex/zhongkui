@@ -1,10 +1,11 @@
-package rag
+package chunking
 
 import (
 	"context"
 	"math"
 	"strings"
 	"testing"
+	"zhongkuisec.com/zhongkui/internal/tooling/benchmark/corpus"
 )
 
 // TestNDCGAtK 校验文档级 NDCG 口径：完美排序为 1、无命中为 0、分级增益按折损累加。
@@ -20,9 +21,9 @@ func TestNDCGAtKDocumentLevel(t *testing.T) {
 		{name: "graded-reversed", ranked: []string{"b", "a"}, gains: map[string]float64{"a": 2, "b": 1}, want: 0.8597},
 	}
 	for _, c := range cases {
-		got := ndcgAtK(c.ranked, c.gains, DefaultTopK)
+		got := corpus.NDCGAtK(c.ranked, c.gains, 5)
 		if math.Abs(got-c.want) > 1e-4 {
-			t.Errorf("%s: ndcgAtK() = %.4f, want %.4f", c.name, got, c.want)
+			t.Errorf("%s: corpus.NDCGAtK() = %.4f, want %.4f", c.name, got, c.want)
 		}
 	}
 }
@@ -38,30 +39,30 @@ func TestBenchmarkTenantName(t *testing.T) {
 		{dataset: "  nfcorpus  ", want: "bench-nfcorpus"},
 	}
 	for _, c := range cases {
-		got, err := BenchmarkTenantName(c.dataset)
+		got, err := corpus.BenchmarkTenantName(c.dataset)
 		if err != nil {
-			t.Fatalf("BenchmarkTenantName(%q) error = %v", c.dataset, err)
+			t.Fatalf("corpus.BenchmarkTenantName(%q) error = %v", c.dataset, err)
 		}
 		if got != c.want {
-			t.Fatalf("BenchmarkTenantName(%q) = %q, want %q", c.dataset, got, c.want)
+			t.Fatalf("corpus.BenchmarkTenantName(%q) = %q, want %q", c.dataset, got, c.want)
 		}
 	}
 
-	long, err := BenchmarkTenantName(strings.Repeat("a", 64))
+	long, err := corpus.BenchmarkTenantName(strings.Repeat("a", 64))
 	if err != nil {
-		t.Fatalf("BenchmarkTenantName(long) error = %v", err)
+		t.Fatalf("corpus.BenchmarkTenantName(long) error = %v", err)
 	}
-	if len(long) > tenantNameMax {
-		t.Fatalf("BenchmarkTenantName(long) = %q, len %d exceeds %d", long, len(long), tenantNameMax)
+	if len(long) > corpus.TenantNameMax {
+		t.Fatalf("corpus.BenchmarkTenantName(long) = %q, len %d exceeds %d", long, len(long), corpus.TenantNameMax)
 	}
-	if _, err := BenchmarkTenantName("  "); err == nil {
-		t.Fatal("BenchmarkTenantName(blank) error = nil, want an error")
+	if _, err := corpus.BenchmarkTenantName("  "); err == nil {
+		t.Fatal("corpus.BenchmarkTenantName(blank) error = nil, want an error")
 	}
 }
 
 // TestEvaluateOnlineRequiresDeps 校验在线评测缺少依赖时立即报错，不触碰数据库。
 func TestEvaluateOnlineRequiresDeps(t *testing.T) {
-	_, err := EvaluateOnline(context.Background(), OnlineDeps{}, Dataset{}, OnlineOptions{}, nil, nil)
+	_, err := EvaluateOnline(context.Background(), corpus.IndexDeps{}, corpus.Dataset{}, OnlineOptions{}, nil, nil)
 	if err == nil {
 		t.Fatal("EvaluateOnline() error = nil, want an error")
 	}
@@ -69,7 +70,7 @@ func TestEvaluateOnlineRequiresDeps(t *testing.T) {
 
 // TestCleanupTenantRequiresArgs 校验清理入口的参数校验。
 func TestCleanupTenantRequiresArgs(t *testing.T) {
-	if err := CleanupTenant(context.Background(), nil, "bench-x"); err == nil {
-		t.Fatal("CleanupTenant(nil db) error = nil, want an error")
+	if err := corpus.CleanupTenant(context.Background(), nil, "bench-x"); err == nil {
+		t.Fatal("corpus.CleanupTenant(nil db) error = nil, want an error")
 	}
 }

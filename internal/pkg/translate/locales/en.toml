@@ -3730,12 +3730,6 @@ other = "Rerank Candidate Count"
 [param.retrieval.candidates.comment]
 other = "Number of candidates sent to LLM reranking after fusion (taken from each retrieval path)"
 
-[param.retrieval.expandDocLimitBytes.label]
-other = "Whole-document Expansion Budget (bytes)"
-
-[param.retrieval.expandDocLimitBytes.comment]
-other = "Maximum total bytes of whole-document expansion within one retrieval: documents are expanded in result order, and a document exceeding the limit by itself, or exceeding the cumulative budget after expansion, falls back to its chunks without truncating the whole document; keep it at or below the tool result byte limit (context.toolResultTrimBytes) so expanded text is not trimmed later; non-positive disables the expansion"
-
 [param.retrieval.fusion.label]
 other = "Fusion Strategy"
 
@@ -5400,109 +5394,427 @@ other = "API Miss Candidate Rate"
 other = "Benchmark"
 
 [cmd.benchmark.long]
-other = "RAG benchmark commands: offline deterministic evaluation and online end-to-end knowledge base evaluation over BEIR datasets."
+other = "Benchmark commands: chunking evaluates cleaning and chunking quality (offline deterministic and online real retrieval), rag evaluates the RAG end-to-end path (retrieval quality, cost, performance and stability, optionally answer-level), capture evaluates capture throughput."
 
-[cmd.benchmark.rag-offline.short]
+[cmd.benchmark.chunking.short]
+other = "Chunking benchmark"
+
+[cmd.benchmark.chunking.long]
+other = "Evaluates cleaning and chunking quality plus its retrieval effect on a real index: offline is a deterministic evaluation without a database or models, online imports the corpus into the knowledge base and runs real embedding plus hybrid retrieval."
+
+[cmd.benchmark.chunking.offline.short]
 other = "RAG offline deterministic benchmark"
 
-[cmd.benchmark.rag-offline.long]
+[cmd.benchmark.chunking.offline.long]
 other = "Load or download a BEIR dataset, trim it by the small/medium/large scale, then run cleaning, chunking and BM25 retrieval evaluation without a config file, database or model."
 
-[cmd.benchmark.rag-offline.example]
-other = "  zki benchmark rag-offline --dataset scifact --scale small\n  zki benchmark rag-offline --dir /data/beir/nfcorpus --scale medium --out report.json"
+[cmd.benchmark.chunking.offline.example]
+other = "  zki benchmark chunking offline --dataset scifact --scale small\n  zki benchmark chunking offline --dir /data/beir/nfcorpus --scale medium --out report.json"
 
-[cmd.benchmark.rag-online.short]
+[cmd.benchmark.chunking.online.short]
 other = "RAG online end-to-end benchmark"
 
-[cmd.benchmark.rag-online.long]
+[cmd.benchmark.chunking.online.long]
 other = "Import a BEIR dataset into a dedicated knowledge base tenant, run real embedding and hybrid retrieval (optional LLM rerank), and compute document-level recall and MRR against qrels; --search restricts the run to the vector or keyword path so each path's contribution can be quantified (hybrid mode also reports keyword coverage and attribution). Requires a config file, database and enabled AI runtime."
 
-[cmd.benchmark.rag-online.example]
-other = "  zki benchmark rag-online --dataset scifact --scale small --tenant bench-scifact"
+[cmd.benchmark.chunking.online.example]
+other = "  zki benchmark chunking online --dataset scifact --scale small --tenant bench-scifact"
 
-[flag.benchmark.rag-offline.dataset]
+[flag.benchmark.chunking.offline.dataset]
 other = "BEIR dataset name (a zip of the same name under the download source)"
 
-[flag.benchmark.rag-offline.dir]
+[flag.benchmark.chunking.offline.dir]
 other = "Existing BEIR directory (corpus.jsonl, queries.jsonl, qrels/test.tsv); no network access when set"
 
-[flag.benchmark.rag-offline.scale]
+[flag.benchmark.chunking.offline.scale]
 other = "Dataset scale: small | medium | large"
 
-[flag.benchmark.rag-offline.cache-dir]
+[flag.benchmark.chunking.offline.cache-dir]
 other = "Cache root for datasets (defaults to zhongkui/beir under the user cache directory)"
 
-[flag.benchmark.rag-offline.base-url]
+[flag.benchmark.chunking.offline.base-url]
 other = "Base URL for BEIR dataset downloads"
 
-[flag.benchmark.rag-offline.no-download]
+[flag.benchmark.chunking.offline.no-download]
 other = "Disable downloads: fail when the dataset is not cached"
 
-[flag.benchmark.rag-offline.out]
+[flag.benchmark.chunking.offline.out]
 other = "Write the benchmark report to the given JSON file"
 
-[flag.benchmark.rag-offline.prepare-only]
+[flag.benchmark.chunking.offline.prepare-only]
 other = "Download and prepare the dataset only, without running the evaluation"
 
-[flag.benchmark.rag-offline.top-k]
+[flag.benchmark.chunking.offline.top-k]
 other = "Truncation depth K of the retrieval evaluation: Recall / MRR / NDCG / Precision are computed over the top K results (default 5)"
 
-[flag.benchmark.rag-online.dataset]
+[flag.benchmark.chunking.online.dataset]
 other = "BEIR dataset name (a zip of the same name under the download source)"
 
-[flag.benchmark.rag-online.dir]
+[flag.benchmark.chunking.online.dir]
 other = "Existing BEIR directory (corpus.jsonl, queries.jsonl, qrels/test.tsv); no network access when set"
 
-[flag.benchmark.rag-online.scale]
+[flag.benchmark.chunking.online.scale]
 other = "Dataset scale: small | medium | large"
 
-[flag.benchmark.rag-online.cache-dir]
+[flag.benchmark.chunking.online.cache-dir]
 other = "Cache root for datasets (defaults to zhongkui/beir under the user cache directory)"
 
-[flag.benchmark.rag-online.base-url]
+[flag.benchmark.chunking.online.base-url]
 other = "Base URL for BEIR dataset downloads"
 
-[flag.benchmark.rag-online.no-download]
+[flag.benchmark.chunking.online.no-download]
 other = "Disable downloads: fail when the dataset is not cached"
 
-[flag.benchmark.rag-online.out]
+[flag.benchmark.chunking.online.out]
 other = "Write the benchmark report to the given JSON file"
 
-[flag.benchmark.rag-online.prepare-only]
+[flag.benchmark.chunking.online.prepare-only]
 other = "Download and prepare the dataset only, without running the evaluation"
 
-[flag.benchmark.rag-online.tenant]
+[flag.benchmark.chunking.online.tenant]
 other = "Target tenant for import (defaults to bench-<dataset>)"
 
-[flag.benchmark.rag-online.no-rerank]
+[flag.benchmark.chunking.online.no-rerank]
 other = "Skip LLM rerank and evaluate vector/keyword fusion results only"
 
-[flag.benchmark.rag-online.cleanup]
+[flag.benchmark.chunking.online.cleanup]
 other = "Remove the benchmark documents and chunks of the tenant after the run"
 
-[flag.benchmark.rag-online.search]
+[flag.benchmark.chunking.online.search]
 other = "Retrieval path under evaluation: hybrid (vector + keyword fusion) | vector (vector only) | keyword (keyword only, no embedding call)"
 
-[flag.benchmark.rag-online.baseline]
+[flag.benchmark.chunking.online.baseline]
 other = "write the current online report back to the online baseline file instead of comparing against it"
 
-[flag.benchmark.rag-online.baseline-file]
+[flag.benchmark.chunking.online.baseline-file]
 other = "path of the online baseline file (defaults to testdata/golden/<dataset>/<path>.json)"
 
-[flag.benchmark.rag-online.no-baseline]
+[flag.benchmark.chunking.online.no-baseline]
 other = "skip the online baseline comparison and only print this run's metrics (for ad-hoc datasets)"
 
-[flag.benchmark.rag-offline.baseline]
+[flag.benchmark.chunking.offline.baseline]
 other = "write the current evaluation result back to the golden baseline file instead of comparing against it"
 
-[flag.benchmark.rag-offline.baseline-file]
-other = "path of the golden baseline file (scifact/large by default)"
+[flag.benchmark.chunking.offline.baseline-file]
+other = "path of the offline baseline file (defaults to testdata/golden/<dataset>-<scale>.json)"
 
-[flag.benchmark.rag-offline.no-baseline]
+[flag.benchmark.chunking.offline.no-baseline]
 other = "skip the golden baseline comparison and only print this run's metrics (for ad-hoc datasets)"
 
-[flag.benchmark.rag-online.top-k]
+[flag.benchmark.chunking.online.top-k]
 other = "Truncation depth K of the retrieval evaluation: also the number of final results kept by retrieval (default 5)"
+
+[cmd.benchmark.rag.short]
+other = "RAG end-to-end benchmark"
+
+[cmd.benchmark.rag.long]
+other = "Evaluates the complete RAG implementation: runs one production-path retrieval on the same real index and query set, reporting quality, context quality, cost, performance and stability metrics (optionally answer-level) against an end-to-end baseline."
+
+[cmd.benchmark.rag.e2e.short]
+other = "RAG online golden standard evaluation"
+
+[cmd.benchmark.rag.e2e.long]
+other = "Import a dataset into a dedicated knowledge tenant, then run one production-path retrieval on the same index and query set. The command reports quality, context quality, cost, performance and stability metrics and compares them with the golden baseline; --dataset longdoc uses the built-in long-document golden set (multi-chapter manuals plus cross-chunk numeric questions) and --answer generates answers scored by exact match against the gold answers. LLM rerank is disabled by default for comparability; it requires the config file, the database and an enabled AI runtime."
+
+[cmd.benchmark.rag.e2e.example]
+other = "  zki benchmark rag e2e --dataset scifact --scale medium\n  zki benchmark rag e2e --dataset longdoc --answer --baseline\n  zki benchmark rag e2e --dir /data/beir/scifact --out golden.json"
+
+[flag.benchmark.rag.e2e.dataset]
+other = "BEIR dataset name (the same-named zip under the download source)"
+
+[flag.benchmark.rag.e2e.dir]
+other = "Local BEIR directory (corpus.jsonl, queries.jsonl, qrels/test.tsv); when set, nothing is downloaded"
+
+[flag.benchmark.rag.e2e.scale]
+other = "Dataset scale: small | medium | large"
+
+[flag.benchmark.rag.e2e.cache-dir]
+other = "Dataset cache root (defaults to zhongkui/beir under the user cache directory)"
+
+[flag.benchmark.rag.e2e.base-url]
+other = "Base URL for BEIR dataset downloads"
+
+[flag.benchmark.rag.e2e.no-download]
+other = "Forbid downloads: fail when the cache is missing"
+
+[flag.benchmark.rag.e2e.out]
+other = "Write the golden report to a JSON file (includes per-query records, excludes document text)"
+
+[flag.benchmark.rag.e2e.prepare-only]
+other = "Only download and prepare the dataset, then exit (no evaluation)"
+
+[flag.benchmark.rag.e2e.top-k]
+other = "Number of final results and evaluation depth K: used for retrieval count, expansion budget checks and every @K metric (default 5)"
+
+[flag.benchmark.rag.e2e.tenant]
+other = "Target tenant for the imported corpus (default bench-<dataset>)"
+
+[flag.benchmark.rag.e2e.warmup]
+other = "Queries run and discarded as warmup (default 1)"
+
+[flag.benchmark.rag.e2e.rerank]
+other = "Enable LLM rerank (off by default: rerank is non-deterministic, so quality and cost metrics stay reproducible and comparable only when it is off)"
+
+[flag.benchmark.rag.e2e.cleanup]
+other = "Clean up the benchmark tenant's documents and chunks after the run"
+
+[flag.benchmark.rag.e2e.reuse-index]
+other = "Reuse the benchmark tenant's existing index: skip import and embedding when the verification passes, for repeated runs that do not change the index (topK, arms, queries); do not use it after changing chunking parameters or the embedding model"
+
+[flag.benchmark.rag.e2e.answer]
+other = "Enable answer-level evaluation: after retrieval each arm generates an answer from the injected payload and is scored by exact match against the gold answer (the dataset must provide gold answers; the built-in longdoc does)"
+
+[flag.benchmark.rag.e2e.baseline]
+other = "Write this golden run back to the baseline file instead of comparing against it"
+
+[flag.benchmark.rag.e2e.baseline-file]
+other = "Golden baseline file path (defaults to testdata/golden/<dataset>/golden-<scale>.json)"
+
+[flag.benchmark.rag.e2e.no-baseline]
+other = "Skip the golden baseline comparison (report the current run only)"
+
+[cli.benchmark.rag-index-reused]
+other = "Reused the existing index of tenant [[.Tenant]]; import and embedding skipped"
+
+[cli.benchmark.rag-index-rebuilt]
+other = "The existing index does not match the dataset; it was cleared and rebuilt"
+
+[cli.benchmark.rag-header]
+other = "Tenant [[.Tenant]] | chunk mode [[.ChunkMode]] | rerank [[.Rerank]] | answer-level [[.Answer]] | K [[.TopK]] | index [[.Docs]] docs / [[.Chunks]] chunks / [[.Tokens]] tokens | elapsed [[.Elapsed]]"
+
+[cli.benchmark.rag-invalid-warmup]
+other = "Invalid warmup count: [[.Value]] (must be a non-negative integer)"
+
+[cli.benchmark.rag-answer-unavailable]
+other = "Answer-level evaluation needs an available chat slot (the same flash slot as rerank); it is currently unbound or unavailable"
+
+[cli.benchmark.rag-baseline-written]
+other = "Golden baseline written to [[.Path]]"
+
+[cli.benchmark.rag-baseline-passed]
+other = "Golden baseline passed: quality stayed above the floors and cost below the ceilings ([[.Path]])"
+
+[cli.benchmark.rag-baseline-regressed]
+other = "Golden baseline regressed [[.Path]]; refresh it with --baseline once the change is intended"
+
+[cli.benchmark.rag-baseline-incomparable]
+other = "Dataset, scale, evaluation depth, chunk mode, rerank flag or answer flag differ from the golden baseline, comparison skipped ([[.Path]]); use --baseline to create a baseline for the current profile"
+
+[cli.benchmark.rag-baseline-rerank]
+other = "With LLM rerank enabled the quality and ordering are non-deterministic, golden baseline comparison skipped ([[.Path]]); drop --rerank for a reproducible baseline"
+
+[cli.benchmark.metric.title]
+other = "Metric"
+
+[cli.benchmark.group.quality]
+other = "Quality"
+
+[cli.benchmark.group.cost]
+other = "Cost"
+
+[cli.benchmark.group.perf]
+other = "Performance"
+
+[cli.benchmark.group.health]
+other = "Stability"
+
+[cli.benchmark.group.answer]
+other = "Answer-level"
+
+[cli.benchmark.metric.value]
+other = "Value"
+
+[cli.benchmark.metric.recall]
+other = "Recall@K"
+
+[cli.benchmark.metric.precision]
+other = "Precision@K"
+
+[cli.benchmark.metric.mrr]
+other = "MRR@K"
+
+[cli.benchmark.metric.ndcg]
+other = "NDCG@K"
+
+[cli.benchmark.metric.map]
+other = "MAP@K"
+
+[cli.benchmark.metric.hit-rate]
+other = "Hit rate@K"
+
+[cli.benchmark.metric.zero-relevance]
+other = "Zero relevance rate"
+
+[cli.benchmark.metric.distinct-docs]
+other = "Distinct docs@K"
+
+[cli.benchmark.metric.context-precision]
+other = "Context precision"
+
+[cli.benchmark.metric.noise-ratio]
+other = "Noise ratio"
+
+[cli.benchmark.metric.evidence-presence]
+other = "Evidence presence rate"
+
+[cli.benchmark.metric.truncation-rate]
+other = "Truncated item rate"
+
+[cli.benchmark.metric.payload-trim-rate]
+other = "Payload trim rate"
+
+[cli.benchmark.metric.low-confidence]
+other = "Low confidence rate"
+
+[cli.benchmark.metric.empty-result]
+other = "Empty result rate"
+
+[cli.benchmark.metric.answer-accuracy]
+other = "Answer accuracy"
+
+[cli.benchmark.metric.answer-prompt-tokens]
+other = "Answer prompt tokens"
+
+[cli.benchmark.metric.answer-completion-tokens]
+other = "Answer completion tokens"
+
+[cli.benchmark.metric.answer-p95]
+other = "Answer P95(ms)"
+
+[cli.benchmark.metric.answer-errors]
+other = "Answer failures"
+
+[cli.benchmark.metric.embed-tokens]
+other = "Query embedding tokens"
+
+[cli.benchmark.metric.content-tokens]
+other = "Injected content tokens"
+
+[cli.benchmark.metric.payload-tokens]
+other = "Payload tokens"
+
+[cli.benchmark.metric.payload-bytes]
+other = "Payload bytes"
+
+[cli.benchmark.metric.gold-doc-tokens]
+other = "Relevant doc tokens"
+
+[cli.benchmark.metric.rerank-calls]
+other = "Rerank calls"
+
+[cli.benchmark.metric.rerank-prompt-tokens]
+other = "Rerank prompt tokens"
+
+[cli.benchmark.metric.rerank-completion-tokens]
+other = "Rerank completion tokens"
+
+[cli.benchmark.metric.model-tokens]
+other = "Model-side total tokens"
+
+[cli.benchmark.metric.content-p50]
+other = "Content tokens P50"
+
+[cli.benchmark.metric.content-p95]
+other = "Content tokens P95"
+
+[cli.benchmark.metric.content-max]
+other = "Content tokens max"
+
+[cli.benchmark.metric.payload-p95]
+other = "Payload tokens P95"
+
+[cli.benchmark.metric.retrieve-mean]
+other = "Retrieve mean (ms)"
+
+[cli.benchmark.metric.retrieve-p50]
+other = "Retrieve P50 (ms)"
+
+[cli.benchmark.metric.retrieve-p95]
+other = "Retrieve P95 (ms)"
+
+[cli.benchmark.metric.embed-mean]
+other = "Embedding mean (ms)"
+
+[cli.benchmark.metric.vector-p95]
+other = "Vector path P95 (ms)"
+
+[cli.benchmark.metric.keyword-p95]
+other = "Keyword path P95 (ms)"
+
+[cli.benchmark.metric.rerank-p95]
+other = "Rerank P95 (ms)"
+
+[cli.benchmark.metric.queries-per-second]
+other = "Throughput (queries/s)"
+
+[cli.benchmark.metric.errors]
+other = "Retrieval errors"
+
+[cli.benchmark.metric.rerank-fallback-rate]
+other = "Rerank fallback rate"
+
+[cli.benchmark.metric.rerank-skipped-rate]
+other = "Rerank skipped rate"
+
+[cli.benchmark.metric.rerank-token-estimated]
+other = "Queries with estimated rerank usage"
+
+[cli.benchmark.rag-diff.recallAtK]
+other = "Recall@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
+
+[cli.benchmark.rag-diff.precisionAtK]
+other = "Precision@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
+
+[cli.benchmark.rag-diff.mrrAtK]
+other = "MRR@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
+
+[cli.benchmark.rag-diff.ndcgAtK]
+other = "NDCG@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
+
+[cli.benchmark.rag-diff.mapAtK]
+other = "MAP@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
+
+[cli.benchmark.rag-diff.hitRateAtK]
+other = "Hit rate@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
+
+[cli.benchmark.rag-diff.contextPrecision]
+other = "Context precision [[.Current]] is below the baseline [[.Baseline]]"
+
+[cli.benchmark.rag-diff.evidencePresenceRate]
+other = "Evidence presence rate [[.Current]] is below the baseline [[.Baseline]]"
+
+[cli.benchmark.rag-diff.answerAccuracy]
+other = "Answer accuracy [[.Current]] is below the baseline [[.Baseline]]"
+
+[cli.benchmark.rag-diff.zeroRelevanceRate]
+other = "Zero relevance rate [[.Current]] is above the baseline [[.Baseline]]"
+
+[cli.benchmark.rag-diff.lowConfidenceRate]
+other = "Low confidence rate [[.Current]] is above the baseline [[.Baseline]]"
+
+[cli.benchmark.rag-diff.emptyResultRate]
+other = "Empty result rate [[.Current]] is above the baseline [[.Baseline]]"
+
+[cli.benchmark.rag-diff.noiseRatio]
+other = "Noise ratio [[.Current]] is above the baseline [[.Baseline]]"
+
+[cli.benchmark.rag-diff.contentTokens]
+other = "Injected content tokens [[.Current]] are above the baseline [[.Baseline]]"
+
+[cli.benchmark.rag-diff.payloadTokens]
+other = "Payload tokens [[.Current]] are above the baseline [[.Baseline]]"
+
+[cli.benchmark.rag-diff.payloadBytes]
+other = "Payload bytes [[.Current]] are above the baseline [[.Baseline]]"
+
+[cli.benchmark.rag-diff.modelTokens]
+other = "Model-side total tokens [[.Current]] are above the baseline [[.Baseline]]"
+
+[cli.benchmark.rag-diff.rerankPromptTokens]
+other = "Rerank prompt tokens [[.Current]] are above the baseline [[.Baseline]]"
+
+[cli.benchmark.rag-diff.errors]
+other = "[[.Current]] retrieval errors occurred, the baseline requires 0"
 
 [cli.benchmark.download-title]
 other = "Downloading BEIR dataset"
@@ -5521,6 +5833,9 @@ other = "The dataset or scale differs from the golden baseline, so the compariso
 
 [cli.benchmark.baseline-conflict]
 other = "Conflicting flags: --baseline and --no-baseline cannot be used together"
+
+[cli.benchmark.baseline-absent]
+other = "No offline baseline exists for the current dataset and scale ([[.Path]]), comparison skipped; add --baseline to create one"
 
 [cli.benchmark.invalid-search]
 other = "Invalid search path: [[.Value]] (expected hybrid | vector | keyword)"
@@ -5541,61 +5856,61 @@ other = "Dataset, scale, depth or search path differ from the online baseline, c
 other = "LLM rerank makes results non-deterministic, online baseline comparison skipped ([[.Path]]); pass --no-rerank for a reproducible baseline"
 
 [cli.benchmark.online-diff.recallAtK]
-other = "Search path [[.Mode]] Recall@[[.K]] [[.Current]] is below the online baseline [[.Baseline]]"
+other = "Search path [[.Target]] Recall@[[.K]] [[.Current]] is below the online baseline [[.Baseline]]"
 
 [cli.benchmark.online-diff.mrrAtK]
-other = "Search path [[.Mode]] MRR@[[.K]] [[.Current]] is below the online baseline [[.Baseline]]"
+other = "Search path [[.Target]] MRR@[[.K]] [[.Current]] is below the online baseline [[.Baseline]]"
 
 [cli.benchmark.online-diff.ndcgAtK]
-other = "Search path [[.Mode]] NDCG@[[.K]] [[.Current]] is below the online baseline [[.Baseline]]"
+other = "Search path [[.Target]] NDCG@[[.K]] [[.Current]] is below the online baseline [[.Baseline]]"
 
 [cli.benchmark.online-diff.precisionAtK]
-other = "Search path [[.Mode]] Precision@[[.K]] [[.Current]] is below the online baseline [[.Baseline]]"
+other = "Search path [[.Target]] Precision@[[.K]] [[.Current]] is below the online baseline [[.Baseline]]"
 
 [cli.benchmark.baseline-diff.missingMode]
-other = "The baseline contains mode [[.Mode]], which this run is missing"
+other = "The baseline contains mode [[.Target]], which this run is missing"
 
 [cli.benchmark.baseline-diff.extraMode]
-other = "This run adds mode [[.Mode]], which is absent from the baseline"
+other = "This run adds mode [[.Target]], which is absent from the baseline"
 
 [cli.benchmark.baseline-diff.structureFidelity]
-other = "Mode [[.Mode]] structure fidelity [[.Current]] is below 1"
+other = "Mode [[.Target]] structure fidelity [[.Current]] is below 1"
 
 [cli.benchmark.baseline-diff.noiseClearance]
-other = "Mode [[.Mode]] noise clearance [[.Current]] is below 1"
+other = "Mode [[.Target]] noise clearance [[.Current]] is below 1"
 
 [cli.benchmark.baseline-diff.recallAtK]
-other = "Mode [[.Mode]] Recall@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
+other = "Mode [[.Target]] Recall@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
 
 [cli.benchmark.baseline-diff.mrrAtK]
-other = "Mode [[.Mode]] MRR@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
+other = "Mode [[.Target]] MRR@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
 
 [cli.benchmark.baseline-diff.ndcgAtK]
-other = "Mode [[.Mode]] NDCG@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
+other = "Mode [[.Target]] NDCG@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
 
 [cli.benchmark.baseline-diff.precisionAtK]
-other = "Mode [[.Mode]] Precision@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
+other = "Mode [[.Target]] Precision@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
 
 [cli.benchmark.baseline-diff.zeroRelevanceRate]
-other = "Mode [[.Mode]] zero-relevance rate [[.Current]] is above the baseline [[.Baseline]]"
+other = "Mode [[.Target]] zero-relevance rate [[.Current]] is above the baseline [[.Baseline]]"
 
 [cli.benchmark.baseline-diff.tooShortRate]
-other = "Mode [[.Mode]] too-short rate [[.Current]] is above the baseline [[.Baseline]]"
+other = "Mode [[.Target]] too-short rate [[.Current]] is above the baseline [[.Baseline]]"
 
 [cli.benchmark.baseline-diff.tooLongRate]
-other = "Mode [[.Mode]] too-long rate [[.Current]] is above the baseline [[.Baseline]]"
+other = "Mode [[.Target]] too-long rate [[.Current]] is above the baseline [[.Baseline]]"
 
 [cli.benchmark.dataset-ready]
 other = "Dataset ready: [[.Docs]] documents, [[.Queries]] queries (source [[.Source]], directory [[.Dir]])"
+
+[cli.benchmark.dir-builtin]
+other = "built-in (no download)"
 
 [cli.benchmark.subset-ready]
 other = "Scale [[.Scale]]: using [[.UsedDocs]]/[[.TotalDocs]] documents and [[.UsedQueries]]/[[.TotalQueries]] queries of dataset [[.Name]]"
 
 [cli.benchmark.invalid-scale]
 other = "Invalid scale [[.Value]]: use small, medium or large ([[.Err]])"
-
-[cli.benchmark.invalid-top-k]
-other = "Invalid evaluation depth --top-k [[.Value]]: it must be a positive integer"
 
 [cli.benchmark.ai-disabled]
 other = "AI capability is unavailable: [[.Reason]]"
@@ -5619,6 +5934,12 @@ other = "Benchmark report written to [[.Path]]"
 other = "enabled"
 
 [cli.benchmark.rerank-skipped]
+other = "skipped"
+
+[cli.benchmark.answer-enabled]
+other = "enabled"
+
+[cli.benchmark.answer-skipped]
 other = "skipped"
 
 [cli.benchmark.col.mode]
@@ -5759,7 +6080,7 @@ other = "Downloading [[.File]]"
 other = "Capture benchmark data ready: [[.Dir]]"
 
 [cli.benchmark.capture.running]
-other = "Running case [[.Name]] (wire [[.Wire]], level [[.Level]], mode [[.Mode]])"
+other = "Running case [[.Name]] (wire [[.Wire]], level [[.Level]], mode [[.Target]])"
 
 [cli.benchmark.capture.skipped]
 other = "Skipped case [[.Name]]: [[.Reason]]"

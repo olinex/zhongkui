@@ -25,6 +25,9 @@
 - [type DecisionLookup](<#DecisionLookup>)
 - [type Deps](<#Deps>)
 - [type KnowledgeHit](<#KnowledgeHit>)
+- [type KnowledgePayload](<#KnowledgePayload>)
+  - [func RenderKnowledgeSearchResult\(hits \[\]KnowledgeHit, snippetLimit, budgetBytes int\) \(KnowledgePayload, error\)](<#RenderKnowledgeSearchResult>)
+- [type KnowledgePayloadEntry](<#KnowledgePayloadEntry>)
 - [type KnowledgeRuntime](<#KnowledgeRuntime>)
 - [type KnowledgeSearcher](<#KnowledgeSearcher>)
 - [type MemoryRuntime](<#MemoryRuntime>)
@@ -151,7 +154,7 @@ func WithAutomation(ctx context.Context, automation *Automation) context.Context
 WithAutomation 把无人值守上下文写入 ctx；automation 为 nil 时原样返回 ctx。
 
 <a name="WithKnowledgeRuntime"></a>
-## func [WithKnowledgeRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L78>)
+## func [WithKnowledgeRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L76>)
 
 ```go
 func WithKnowledgeRuntime(ctx context.Context, rt KnowledgeRuntime) context.Context
@@ -257,7 +260,7 @@ type Deps struct {
 ```
 
 <a name="KnowledgeHit"></a>
-## type [KnowledgeHit](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L36-L56>)
+## type [KnowledgeHit](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L37-L54>)
 
 KnowledgeHit 是知识检索工具的一次命中条目。
 
@@ -273,9 +276,6 @@ type KnowledgeHit struct {
     Content string
     // Score 检索相关度分数
     Score float64
-    // Complete 内容是否为整篇文档展开结果（small-to-big）：为 true 时不再按 SnippetLimit 截断，
-    // 由上层（internal/domain/ai）在检索结果上标记。
-    Complete bool
     // LowConfidence 本次检索结果是否整体低置信度（最高分低于相关度阈值）：由上层在检索结果上
     // 标记，工具据此提示模型不要据此编造答案。
     LowConfidence bool
@@ -285,8 +285,61 @@ type KnowledgeHit struct {
 }
 ```
 
+<a name="KnowledgePayload"></a>
+## type [KnowledgePayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L139-L156>)
+
+KnowledgePayload 是 knowledge\_search 的结果载荷及其度量元信息：Text 为可直接作为工具输出的 JSON 文本，其余字段供基准度量注入成本使用。工具只消费 Text，不读取度量字段。
+
+```go
+type KnowledgePayload struct {
+    // Text 最终注入模型的工具结果文本
+    Text string
+    // Bytes Text 的字节数（结构化裁剪后的最终值）
+    Bytes int
+    // PayloadTokens Text 的 token 数（含 JSON 字段名与结构开销）
+    PayloadTokens int
+    // ContentTokens 全部命中正文 token 之和（结构化裁剪发生时取裁剪后文本 token 的上界）
+    ContentTokens int
+    // Items 命中条数（结构化裁剪前）
+    Items int
+    // Trimmed 是否触发了结构化裁剪
+    Trimmed bool
+    // TruncatedItems 被 SnippetLimit 截短的条数
+    TruncatedItems int
+    // Entries 逐条命中的度量元信息（顺序与命中一致）
+    Entries []KnowledgePayloadEntry
+}
+```
+
+<a name="RenderKnowledgeSearchResult"></a>
+### func [RenderKnowledgeSearchResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L162>)
+
+```go
+func RenderKnowledgeSearchResult(hits []KnowledgeHit, snippetLimit, budgetBytes int) (KnowledgePayload, error)
+```
+
+RenderKnowledgeSearchResult 把命中条目渲染为 knowledge\_search 的结果载荷：逐条按 SnippetLimit 截断，拼出低置信度与空结果提示，序列化后按字节预算自检，超预算交由 budget.TrimJSON 结构化裁剪 （按结果条目丢弃、保留 JSON 骨架与 truncated 标记），绝不裸截断正文。 工具与基准共用本函数，保证「注入模型上下文的载荷」只有一个口径。
+
+<a name="KnowledgePayloadEntry"></a>
+## type [KnowledgePayloadEntry](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L126-L135>)
+
+KnowledgePayloadEntry 是注入载荷中单条命中的度量元信息：正文 token 按截断后的内容计， Truncated 报告该条是否真的被 SnippetLimit 截短。
+
+```go
+type KnowledgePayloadEntry struct {
+    // DocumentID 所属知识文档 ID（字符串形式）
+    DocumentID string
+    // ChunkIndex 分块在文档内的序号
+    ChunkIndex int
+    // ContentTokens 该条注入正文的 token 数
+    ContentTokens int
+    // Truncated 该条是否被 SnippetLimit 截短
+    Truncated bool
+}
+```
+
 <a name="KnowledgeRuntime"></a>
-## type [KnowledgeRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L67-L74>)
+## type [KnowledgeRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L65-L72>)
 
 KnowledgeRuntime 是 knowledge\_search 运行期所需的上下文快照。由 Agent 节点 4 在派发工具前经 WithKnowledgeRuntime 注入 ctx。
 
@@ -302,7 +355,7 @@ type KnowledgeRuntime struct {
 ```
 
 <a name="KnowledgeSearcher"></a>
-## type [KnowledgeSearcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L60-L63>)
+## type [KnowledgeSearcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L58-L61>)
 
 KnowledgeSearcher 是知识检索器接口：由上层（internal/domain/ai）的适配器实现， 内部调用 Retriever.Retrieve（租户与文档限定由适配器持有，模型入参不参与）。
 

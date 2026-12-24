@@ -32,7 +32,6 @@ func validValues() map[string]string {
 		"agent.llmTimeoutRetryMultiplier":   "2",
 		"retrieval.topK":                    "5",
 		"retrieval.candidates":              "30",
-		"retrieval.expandDocLimitBytes":     "26000",
 		"retrieval.paths":                   "hybrid",
 		"retrieval.fusion":                  "rrf",
 		"retrieval.weightVector":            "0.6",
@@ -282,11 +281,6 @@ func TestDecodeSettings_Errors(t *testing.T) {
 			name:   "tool result trim budget must be positive",
 			mutate: func(values map[string]string) { values["context.toolResultTrimBytes"] = "0" },
 			want:   `parameter "context.toolResultTrimBytes" violates "gt=0"`,
-		},
-		{
-			name:   "tool result trim budget below the expansion budget",
-			mutate: func(values map[string]string) { values["context.toolResultTrimBytes"] = "1024" },
-			want:   `parameter "context.toolResultTrimBytes" violates "gtefield=ExpandDocLimitBytes"`,
 		},
 	}
 	for _, c := range cases {

@@ -35,7 +35,6 @@ func relationTestValues() map[string]string {
 		"retrieval.topK":                  "5",
 		"retrieval.weightVector":          "0.6",
 		"retrieval.weightKeyword":         "0.4",
-		"retrieval.expandDocLimitBytes":   "26000",
 		"retrieval.keywordWindow":         "4",
 		"context.budgetRatio":             "0.8",
 		"context.outputReserveTokens":     "2048",
@@ -118,9 +117,9 @@ func TestValidateParamRelations(t *testing.T) {
 			want:    `parameter "retrieval.weightVector" violates "gte=0"`,
 		},
 		{
-			name:    "tool result trim budget below expansion budget",
-			updates: []paramUpdate{{key: "context.toolResultTrimBytes", value: "1024"}},
-			want:    `parameter "context.toolResultTrimBytes" violates "gtefield=ExpandDocLimitBytes"`,
+			name:    "tool result trim budget must be positive",
+			updates: []paramUpdate{{key: "context.toolResultTrimBytes", value: "0"}},
+			want:    `parameter "context.toolResultTrimBytes" violates "gt=0"`,
 		},
 		{
 			name:    "chunk overlap not below the chunk size",

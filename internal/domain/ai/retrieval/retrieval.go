@@ -26,13 +26,10 @@ type RetrievalResult struct {
 	Title string `json:"title"`
 	// ChunkIndex 分块在文档内的序号
 	ChunkIndex int `json:"chunkIndex"`
-	// Content 该块的检索文本（标题路径 + 正文）；Complete 为 true 时为整篇文档全文
+	// Content 该块的检索文本（标题路径 + 正文）
 	Content string `json:"content"`
 	// Score 检索相关度分数（融合后得分）
 	Score float64 `json:"score"`
-	// Complete 内容是否为整篇文档展开结果：为 true 时消费方不再截断。
-	// 不参与线序列化，保持前端契约不变。
-	Complete bool `json:"-"`
 	// LowConfidence 结果集是否整体低置信度（最高分低于相关度阈值、或全部命中被过滤）：
 	// 同一次检索的所有保留条目取同一值，供工具层提示模型「本次检索可能没有可用依据」。
 	LowConfidence bool `json:"lowConfidence,omitempty"`
@@ -309,9 +306,6 @@ func ToRetrievalResults(docs []*schema.Document) []RetrievalResult {
 			}
 			if v, ok := d.MetaData["score"].(float64); ok {
 				r.Score = v
-			}
-			if v, ok := d.MetaData["complete"].(bool); ok {
-				r.Complete = v
 			}
 			if v, ok := d.MetaData["lowConfidence"].(bool); ok {
 				r.LowConfidence = v

@@ -1,0 +1,101 @@
+{
+  "key": {
+    "dataset": "longdoc",
+    "scale": "small",
+    "usedDocs": 12,
+    "usedQueries": 24,
+    "topK": 5,
+    "chunkMode": "structural",
+    "rerank": false,
+    "answer": true
+  },
+  "quality": {
+    "recallAtK": 1,
+    "precisionAtK": 0.2,
+    "mrrAtK": 1,
+    "ndcgAtK": 1,
+    "mapAtK": 1,
+    "hitRateAtK": 1,
+    "zeroRelevanceRate": 0,
+    "distinctDocsAtK": 1,
+    "contextPrecision": 1,
+    "noiseRatio": 0,
+    "evidencePresenceRate": 1,
+    "truncationRate": 0,
+    "payloadTrimRate": 0,
+    "lowConfidenceRate": 0,
+    "emptyResultRate": 0,
+    "answerAccuracy": 1
+  },
+  "cost": {
+    "embedTokensPerQuery": 31.87,
+    "contentTokensPerQuery": 1598.13,
+    "payloadTokensPerQuery": 1745,
+    "payloadBytesPerQuery": 5367.39,
+    "goldDocTokensPerQuery": 1598.13,
+    "rerankCallsPerQuery": 0,
+    "rerankPromptTokensPerQuery": 0,
+    "rerankCompletionTokensPerQuery": 0,
+    "modelTokensPerQuery": 1630,
+    "answerPromptTokensPerQuery": 1468.87,
+    "answerCompletionTokensPerQuery": 152.3,
+    "contentTokensP50": 1587,
+    "contentTokensP95": 1627,
+    "contentTokensMax": 1627,
+    "payloadTokensP95": 1774
+  },
+  "performance": {
+    "retrieveMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "embedMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "vectorMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "keywordMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "fuseMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "rerankMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "answerMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "queriesPerSecond": 0
+  },
+  "health": {
+    "queries": 23,
+    "errors": 0,
+    "rerankFallbackRate": 0,
+    "rerankSkippedRate": 1,
+    "rerankTokenEstimatedQueries": 0,
+    "answerErrors": 0,
+    "answerTokenEstimatedQueries": 0
+  }
+}

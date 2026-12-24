@@ -22,7 +22,7 @@
 1. **问「它是数据库里的行吗」**：能对应到一张表就是实体术语（如 `tenant`、`tag_rule`、`agent_session`），去 `docs/generated/reference/schema/` 查字段。
 2. **问「它是可枚举的取值吗」**：若答案是「前端下拉能选」，通常是注册过的枚举类（如 `tenantStatus`、`agentRunPhase`），取值以 `internal/models/enum.go` 为准。
 3. **问「它只在某个进程内存里存在吗」**：如采集器在线态、RBAC 策略全文、编译后的 Rego 查询、采集器配置，都在 etcd 或进程内，不在 core 库。
-4. **问「它是给人看的说法还是代码里的名字」**：如「打标」「整篇展开」「挂起现场」是文档用语，代码里分别是 `RecognizeWithDetail`、`expandDocuments`、`agent_runs`。
+4. **问「它是给人看的说法还是代码里的名字」**：如「打标」「重排」「挂起现场」是文档用语，代码里分别是 `RecognizeWithDetail`、`rerank`、`agent_runs`。
 
 第五步留给排障：术语背后通常有一个**判定点**（中间件、外键、唯一索引、TTL）。第 11 章的「判据」列给出该判定点位置，比记定义更有用。
 
@@ -190,10 +190,8 @@
 | RRF | reciprocal rank fusion | 默认融合策略，按名次倒数和计分：`Σ 1/(60 + rank)`；未知策略回退 RRF | `internal/domain/ai/retrieval` |
 | 候选数与 topK | candidates / topK | 前者是每路召回条数（默认 30，也是重排候选上限），后者是重排后注入模型的条数（默认 5） | `internal/domain/ai/config/params.go` |
 | 重排 | rerank | 用 `flash` 档位模型对候选做序号重排；调用或解析失败降级为融合排序前 topK | `internal/domain/ai/knowledge/retriever.go` |
-| 整篇展开 | small-to-big | 重排后按 `document_id` 把命中分块替换为整篇文本，同文档只留首条 | `internal/domain/ai/knowledge/expand.go` |
-| 展开预算 | `retrieval.expandDocLimitBytes` | 单次检索整篇展开的字节预算（默认 26000）；超限的文档退回分块，绝不截断整篇 | `internal/domain/ai/config/params.go` |
 | 相关度阈值 | `retrieval.minRelevanceScore` | 最终结果按融合分过滤的阈值（默认 0 关闭）；整批低于阈值时结果集标记 `lowConfidence` | `internal/domain/ai/retrieval/retrieval.go` |
-| 完整标记 | `Complete` | 命中内容是否为整篇展开结果；为真时消费方不得再截断，且不参与线序列化 | `internal/domain/ai/knowledge/expand.go` |
+| 单条截断 | `agent.retrievedDocSnippetLimit` | 每条检索命中注入前的 rune 截断长度（默认 500）；所有命中一律截断，无豁免 | `internal/domain/ai/tools/knowledge.go` |
 | 引用采集器 | collector | 单次运行内累积命中，并按「租户 + 文档 + 分块序号」分配稳定编号的组件 | `internal/domain/ai/knowledge/collector.go` |
 | 引用编号 | citation | 采集器分配的 1 起编号；模型正文用 `[n]` 标注，前端改写为文档链接 | 同上、`web/src/components/ai/AssistantMarkdown.vue` |
 | 生成分区 | ingest partition | 四类代码声明知识：`generated` / `native_api` / `schema` / `capability`，固定落 `system` 租户 | `internal/domain/ai/knowledge/generated_docs.go` |
@@ -207,7 +205,7 @@
 
 - 「共享知识按租户各存一份」是错的：`system` 只存一份，检索时由 `base.TenantScope` 并入调用方范围。
 - `format` 只能用于限定四类生成分区，不能用 `markdown` / `pdf` 收窄人工文档。
-- 整篇展开发生在重排之后：重排看到的是小分块，模型看到的是整篇。
+- 命中一律按 `agent.retrievedDocSnippetLimit` 截断后才注入模型，没有「整篇免截断」的例外。
 
 ## 9. 前端与设计体系
 
@@ -308,7 +306,7 @@
 | AI 会话持久化与删除 | `internal/domain/ai/session`、`internal/domain/ai/session/store.go` |
 | AI 参数与工具注册表 | `internal/domain/ai/config/params.go`、`internal/domain/ai/config/tool_specs.go` |
 | AI 记忆 | `internal/domain/ai/memory`、`internal/domain/ai/memory/store.go` |
-| 知识检索与展开 | `internal/domain/ai/knowledge/retriever.go`、`internal/domain/ai/knowledge/expand.go` |
+| 知识检索 | `internal/domain/ai/knowledge/retriever.go` |
 | 引用采集 | `internal/domain/ai/knowledge/collector.go` |
 | 检索工具 | `internal/domain/ai/tools/knowledge.go` |
 | 融合与去重算法 | `internal/domain/ai/retrieval` |

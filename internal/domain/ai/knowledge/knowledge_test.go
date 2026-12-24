@@ -60,10 +60,10 @@ func TestParseRerankIndices_Invalid(t *testing.T) {
 }
 
 // TestToSchemaDocuments_RoundTrip 测试 RetrievalResult → schema.Document →
-// ToRetrievalResults 往返不丢字段（含 small-to-big 的 Complete 标记）。
+// ToRetrievalResults 往返不丢字段。
 func TestToSchemaDocuments_RoundTrip(t *testing.T) {
 	results := []*retrieval.RetrievalResult{
-		{DocumentID: "7", Title: "T1", ChunkIndex: 2, Content: "text", Score: 0.5, Complete: true},
+		{DocumentID: "7", Title: "T1", ChunkIndex: 2, Content: "text", Score: 0.5},
 		{DocumentID: "8", Title: "T2", ChunkIndex: 0, Content: "other", Score: 0.1},
 	}
 	docs := toSchemaDocuments(results)
@@ -74,7 +74,7 @@ func TestToSchemaDocuments_RoundTrip(t *testing.T) {
 	for i, r := range back {
 		w := *results[i]
 		if r.DocumentID != w.DocumentID || r.Title != w.Title || r.ChunkIndex != w.ChunkIndex ||
-			r.Content != w.Content || !almostEqual(r.Score, w.Score) || r.Complete != w.Complete {
+			r.Content != w.Content || !almostEqual(r.Score, w.Score) {
 			t.Errorf("round trip[%d] = %+v, want %+v", i, r, w)
 		}
 	}

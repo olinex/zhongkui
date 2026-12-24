@@ -84,18 +84,18 @@ bench)
 	goos=$(go env GOOS)
 	goarch=$(go env GOARCH)
 	platform="$goos-$goarch"
-	rag_dir="internal/tooling/benchmark/rag"
+	chunking_dir="internal/tooling/benchmark/chunking"
 	skipped=()
 
 	# 1) 清洗与切片质量回归基线：由包内回归用例读写 testdata/golden/baseline.json。
-	go test ./internal/tooling/benchmark/rag/ -run 'TestGoldenRegression' -count=1
+	go test ./internal/tooling/benchmark/chunking/ -run 'TestGoldenRegression' -count=1
 
 	# 2) 离线确定性基线：仓库内 zh-keyword 数据集，不联网、不依赖数据库。
-	go run cmd/zki/main.go benchmark rag-offline \
-		--dir "$rag_dir/testdata/zh-keyword" \
+	go run cmd/zki/main.go benchmark chunking offline \
+		--dir "$chunking_dir/testdata/zh-keyword" \
 		--scale small \
 		--no-download \
-		--baseline-file "$rag_dir/testdata/golden/zh-keyword-offline.json"
+		--baseline-file "$chunking_dir/testdata/golden/zh-keyword-offline.json"
 
 	# 3) 抓包吞吐基线：需要回环网卡与抓包权限，基线按 GOOS-GOARCH 隔离。
 	capture_baseline="internal/tooling/benchmark/capture/testdata/golden/capture-$platform.json"
@@ -117,25 +117,25 @@ bench)
 		scifact_dir="${XDG_CACHE_HOME:-$HOME/.cache}/zhongkui/beir/scifact"
 	fi
 	if [ -f "$scifact_dir/corpus.jsonl" ] && [ -f "$scifact_dir/queries.jsonl" ] && [ -f "$scifact_dir/qrels/test.tsv" ]; then
-		go run cmd/zki/main.go benchmark rag-offline \
+		go run cmd/zki/main.go benchmark chunking offline \
 			--dataset scifact \
 			--scale large \
 			--no-download \
-			--baseline-file "$rag_dir/testdata/golden/scifact-large.json"
+			--baseline-file "$chunking_dir/testdata/golden/scifact-large.json"
 	else
-		echo "跳过 scifact 基线：$scifact_dir 未缓存；先执行 go run cmd/zki/main.go benchmark rag-offline --dataset scifact --scale large --prepare-only 下载数据集"
+		echo "跳过 scifact 基线：$scifact_dir 未缓存；先执行 go run cmd/zki/main.go benchmark chunking offline --dataset scifact --scale large --prepare-only 下载数据集"
 		skipped+=("scifact")
 	fi
 
 	# 5) 在线端到端基线：三条检索路各一份，需要 core 库与已配置的 AI 运行时。
 	if [ "$online" = "1" ]; then
 		for path in keyword vector hybrid; do
-			go run cmd/zki/main.go benchmark rag-online \
-				--dir "$rag_dir/testdata/zh-keyword" \
+			go run cmd/zki/main.go benchmark chunking online \
+				--dir "$chunking_dir/testdata/zh-keyword" \
 				--scale large \
 				--no-rerank \
 				--search "$path" \
-				--baseline-file "$rag_dir/testdata/golden/zh-keyword/$path.json"
+				--baseline-file "$chunking_dir/testdata/golden/zh-keyword/$path.json"
 		done
 	else
 		echo "跳过在线基线：设置 ZKI_BENCH_ONLINE=1 并在已配置 AI 运行时的环境执行（scripts/ci.sh --with-services 会自动开启）"

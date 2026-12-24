@@ -53,7 +53,7 @@ func OptionAllowed(spec ParamSpec, literal string) bool
 OptionAllowed 判断字面量是否属于参数的封闭取值清单；清单为空表示自由文本，一律通过。 参数的封闭语义只有这一处实现，解码校验与写入接口共用。
 
 <a name="AgentSettings"></a>
-## type [AgentSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L51-L89>)
+## type [AgentSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L50-L88>)
 
 AgentSettings 是 agent 分组的参数：Agent 对话的提示词、消息分节标题与上下文截断。
 
@@ -100,7 +100,7 @@ type AgentSettings struct {
 ```
 
 <a name="ChunkingSettings"></a>
-## type [ChunkingSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L184-L197>)
+## type [ChunkingSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L180-L193>)
 
 ChunkingSettings 是 chunking 分组的参数：切片模式与 token 预算（合格区间 256\-512 token）。 预算之间的三条关系用同组字段比较标签表达：接缝重叠小于上限、下限不超过上限、语义窗口 大于上限。
 
@@ -122,7 +122,7 @@ type ChunkingSettings struct {
 ```
 
 <a name="ContextSettings"></a>
-## type [ContextSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L144-L155>)
+## type [ContextSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L140-L151>)
 
 ContextSettings 是 context 分组的参数：上下文预算的占比与各类预留。预算公式为 「档位容量 × 占比 − 固定开销 − 输出预留 − 工具结果预留」，历史窗口与自动压缩按该预算规划。
 
@@ -142,7 +142,7 @@ type ContextSettings struct {
 ```
 
 <a name="EvalSettings"></a>
-## type [EvalSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L200-L215>)
+## type [EvalSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L196-L211>)
 
 EvalSettings 是 eval 分组的参数：RAG 评估 judge 提示词与参数。
 
@@ -166,7 +166,7 @@ type EvalSettings struct {
 ```
 
 <a name="MemorySettings"></a>
-## type [MemorySettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L158-L179>)
+## type [MemorySettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L154-L175>)
 
 MemorySettings 是 memory 分组的参数：长期记忆与会话摘要。
 
@@ -256,7 +256,7 @@ func Lookup(key string) (ParamSpec, bool)
 Lookup 按键查询参数元信息，未声明时返回 ok=false。
 
 <a name="Params"></a>
-## type [Params](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L313-L316>)
+## type [Params](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L291-L294>)
 
 Params 是参数生效值的不可变视图：所有值在构造时已由 DecodeSettings 校验，读取期不再解析、 不再按键查表。调用方一律经 Get 取结构体后按字段读取（如 params.Get\(\).Retrieval.TopK）。
 
@@ -267,7 +267,7 @@ type Params struct {
 ```
 
 <a name="NewParams"></a>
-### func [NewParams](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L319>)
+### func [NewParams](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L297>)
 
 ```go
 func NewParams(settings Settings) *Params
@@ -276,7 +276,7 @@ func NewParams(settings Settings) *Params
 NewParams 用已校验的参数结构构造读取器。
 
 <a name="Params.Get"></a>
-### func \(\*Params\) [Get](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L324>)
+### func \(\*Params\) [Get](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L302>)
 
 ```go
 func (p *Params) Get() Settings
@@ -307,7 +307,7 @@ const (
 ```
 
 <a name="RetrievalSettings"></a>
-## type [RetrievalSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L92-L128>)
+## type [RetrievalSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L91-L124>)
 
 RetrievalSettings 是 retrieval 分组的参数：混合检索融合与 LLM 重排。
 
@@ -317,9 +317,6 @@ type RetrievalSettings struct {
     TopK int `key:"retrieval.topK" binding:"gt=0"`
     // Candidates 向量路与关键词路各自的候选条数
     Candidates int `key:"retrieval.candidates"`
-    // ExpandDocLimitBytes 一次检索中整篇展开的累计字节上限；与单条工具结果的字节预算同源
-    // （context.toolResultTrimBytes），保证展开结果能完整通过工具结果裁剪。非正数表示关闭整篇展开
-    ExpandDocLimitBytes int `key:"retrieval.expandDocLimitBytes"`
     // Paths 一次检索执行哪些路（hybrid / vector / keyword）：hybrid 同时跑向量路与关键词路并融合；
     // keyword 单路不调用 embedding 模型（embedding 不可用时的降级口径，也用于召回诊断）；
     // vector 单路丢弃中文关键词召回，仅在确知语料以语义匹配为主时使用。分路基准与召回诊断
@@ -352,7 +349,7 @@ type RetrievalSettings struct {
 ```
 
 <a name="SanitizeSettings"></a>
-## type [SanitizeSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L218-L223>)
+## type [SanitizeSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L214-L219>)
 
 SanitizeSettings 是 sanitize 分组的参数：业务数据注入前的清洗限界。
 
@@ -366,7 +363,7 @@ type SanitizeSettings struct {
 ```
 
 <a name="SessionSettings"></a>
-## type [SessionSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L131-L140>)
+## type [SessionSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L127-L136>)
 
 SessionSettings 是 session 分组的参数：会话上下文注入上限。
 
@@ -384,9 +381,9 @@ type SessionSettings struct {
 ```
 
 <a name="Settings"></a>
-## type [Settings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L29-L48>)
+## type [Settings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L28-L47>)
 
-Settings 是全部可调参数的确定性声明：分组结构体名（小写）即参数分组，字段声明顺序即 注册表顺序（即前端展示顺序），字段类型即参数类型，key 标签即库内参数键。单键取值与同组 关系由 binding 标签声明并随 validator.Check 一次性校验；跨分组关系见 relationRule； 标签无法表达的约束见 DecodeSettings。
+Settings 是全部可调参数的确定性声明：分组结构体名（小写）即参数分组，字段声明顺序即 注册表顺序（即前端展示顺序），字段类型即参数类型，key 标签即库内参数键。单键取值与同组 关系由 binding 标签声明并随 validator.Check 一次性校验；标签无法表达的约束见 DecodeSettings。
 
 ```go
 type Settings struct {
@@ -412,16 +409,16 @@ type Settings struct {
 ```
 
 <a name="DecodeSettings"></a>
-### func [DecodeSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L246>)
+### func [DecodeSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L231>)
 
 ```go
 func DecodeSettings(values map[string]string) (Settings, error)
 ```
 
-DecodeSettings 把 agent\_params 的「参数键 → 库内文本」映射收敛为类型化 Settings，并在同一次 调用内完成全部校验：逐键解析（类型与封闭取值）、binding 标签（必填与同组关系）、跨分组关系 视图，以及无法用标签表达的「融合权重不同时为零」。任一不满足即返回英文错误（含参数键）， 供启动期强校验与参数写入接口复用。
+DecodeSettings 把 agent\_params 的「参数键 → 库内文本」映射收敛为类型化 Settings，并在同一次 调用内完成全部校验：逐键解析（类型与封闭取值）、binding 标签（必填与同组关系），以及无法用 标签表达的「融合权重不同时为零」。任一不满足即返回英文错误（含参数键），供启动期强校验与 参数写入接口复用。
 
 <a name="SkillSettings"></a>
-## type [SkillSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L226-L229>)
+## type [SkillSettings](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/config/settings.go#L222-L225>)
 
 SkillSettings 是 skill 分组的参数：技能正文的长度上限。
 

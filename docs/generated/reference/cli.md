@@ -22,7 +22,7 @@ zhongkui 根命令
 
 基准测试
 
-RAG 基准测试命令组：对 BEIR 数据集执行离线确定性评测与在线知识库端到端评测。
+基准测试命令组：chunking 评测清洗与切片质量（离线确定性 / 在线真实检索）、rag 评测 RAG 端到端链路（检索质量 + 成本 + 性能 + 稳定性，可选答案级）、capture 评测抓包吞吐。
 
 ### zki benchmark capture
 
@@ -59,7 +59,13 @@ RAG 基准测试命令组：对 BEIR 数据集执行离线确定性评测与在�
 | `--slow` | false | 追加慢速回放变体（仅 copy 口径） |
 | `--wire` | all | 抓包实现：all \| libpcap \| platform \| afpacket \| xdp \| xdp-native |
 
-### zki benchmark rag-offline
+### zki benchmark chunking
+
+切片基准
+
+评测清洗与切片质量及其在真实索引上的检索效果：offline 为不依赖数据库与模型的确定性评测，online 为导入知识库后的真实 embedding + 混合检索评测。
+
+### zki benchmark chunking offline
 
 RAG 离线确定性基准
 
@@ -68,8 +74,8 @@ RAG 离线确定性基准
 示例：
 
 ```bash
-  zki benchmark rag-offline --dataset scifact --scale small
-  zki benchmark rag-offline --dir /data/beir/nfcorpus --scale medium --out report.json
+  zki benchmark chunking offline --dataset scifact --scale small
+  zki benchmark chunking offline --dir /data/beir/nfcorpus --scale medium --out report.json
 ```
 
 参数：
@@ -78,7 +84,7 @@ RAG 离线确定性基准
 | --- | --- | --- |
 | `--base-url` | https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets | BEIR 数据集下载基地址 |
 | `--baseline` | false | 把本次评测结果写回黄金基线文件，而不是与基线比较 |
-| `--baseline-file` | internal/tooling/benchmark/rag/testdata/golden/scifact-large.json | 黄金基线文件路径（默认 scifact/large 口径） |
+| `--baseline-file` | - | 离线基线文件路径（默认按数据集与规模隔离到 testdata/golden/&lt;数据集>-&lt;规模>.json） |
 | `--cache-dir` | - | 数据集缓存根目录（默认用户缓存目录下的 zhongkui/beir） |
 | `--dataset` | scifact | BEIR 数据集名称（下载源下的同名 zip） |
 | `--dir` | - | 已下载的 BEIR 目录（含 corpus.jsonl、queries.jsonl、qrels/test.tsv）；指定后不联网 |
@@ -89,7 +95,7 @@ RAG 离线确定性基准
 | `--scale` | small | 数据集规模档位：small \| medium \| large |
 | `--top-k` | 5 | 检索评估的截断深度 K：Recall / MRR / NDCG / Precision 均按前 K 条计算（默认 5） |
 
-### zki benchmark rag-online
+### zki benchmark chunking online
 
 RAG 在线端到端基准
 
@@ -98,7 +104,7 @@ RAG 在线端到端基准
 示例：
 
 ```bash
-  zki benchmark rag-online --dataset scifact --scale small --tenant bench-scifact
+  zki benchmark chunking online --dataset scifact --scale small --tenant bench-scifact
 ```
 
 参数：
@@ -121,6 +127,49 @@ RAG 在线端到端基准
 | `--search` | hybrid | 本次评测执行的检索路：hybrid（向量 + 关键词融合）\| vector（仅向量）\| keyword（仅关键词，不调用 embedding） |
 | `--tenant` | - | 导入目标租户名（默认 bench-&lt;dataset>） |
 | `--top-k` | 5 | 检索评估的截断深度 K：同时作为检索的最终条数与各指标的 @K（默认 5） |
+
+### zki benchmark rag
+
+RAG 端到端基准
+
+评测 RAG 代码实现的完整链路：在同一份真实索引与同一组查询上执行一次生产口径的检索，输出质量、上下文质量、成本、性能与稳定性指标（可选答案级评测），并与端到端基线比较。
+
+### zki benchmark rag e2e
+
+RAG 在线黄金标准评测
+
+把数据集导入知识库专用租户，在同一份索引与同一组查询上执行一次生产口径的检索，输出质量、上下文质量、成本、性能与稳定性指标，并与黄金基线比较；--dataset longdoc 使用内置的长文档金标集（多章节手册 + 跨块数值问题），配合 --answer 生成答案并按金标精确匹配打分。默认关闭 LLM 重排以保证可比。需要配置文件、数据库与已启用的 AI 运行时。
+
+示例：
+
+```bash
+  zki benchmark rag e2e --dataset scifact --scale medium
+  zki benchmark rag e2e --dataset longdoc --answer --baseline
+  zki benchmark rag e2e --dir /data/beir/scifact --out golden.json
+```
+
+参数：
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--answer` | false | 启用答案级评测：每个臂在检索后用对话模型基于注入载荷生成答案，并按金标答案精确匹配打分（要求数据集提供金标答案，内置 longdoc 提供） |
+| `--base-url` | https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets | BEIR 数据集下载基地址 |
+| `--baseline` | false | 把本次黄金评测写回基线文件，而不是与基线比较 |
+| `--baseline-file` | - | 黄金基线文件路径（默认按数据集与规模隔离到 testdata/golden/&lt;数据集>/golden-&lt;规模>.json） |
+| `--cache-dir` | - | 数据集缓存根目录（默认用户缓存目录下的 zhongkui/beir） |
+| `--cleanup` | false | 评测结束后清理该租户的基准文档与分块 |
+| `--dataset` | scifact | BEIR 数据集名称（下载源下的同名 zip） |
+| `--dir` | - | 已下载的 BEIR 目录（含 corpus.jsonl、queries.jsonl、qrels/test.tsv）；指定后不联网 |
+| `--no-baseline` | false | 跳过与黄金基线的比较（仅输出本次评测结果） |
+| `--no-download` | false | 禁止联网下载：缓存缺失时直接报错 |
+| `--out` | - | 把黄金评测报告写入指定 JSON 文件（含逐查询明细，不含正文） |
+| `--prepare-only` | false | 仅下载并准备数据集后退出（不执行评测） |
+| `--rerank` | false | 启用 LLM 重排（默认关闭：重排结果不确定，关闭后质量与成本指标可复现且可比较） |
+| `--reuse-index` | false | 复用基准租户已有索引：校验通过时跳过导入与向量化，用于调 topK / arm / 查询等不改索引的重复评测；切片参数或 embedding 模型变更后不要使用 |
+| `--scale` | small | 数据集规模档位：small \| medium \| large |
+| `--tenant` | - | 导入目标租户名（默认 bench-&lt;dataset>） |
+| `--top-k` | 5 | 检索最终条数与评估深度 K：同时作为检索条数、展开预算判定与各指标的 @K（默认 5） |
+| `--warmup` | 1 | 每个臂先执行后丢弃的预热查询条数（默认 1） |
 
 ### zki clear
 

@@ -1,9 +1,6 @@
-// 本文件承载内置黄金语料的质量回归数据加载：读取多源黄金语料与标注查询，按来源清洗画像清理
-// 正文、按确定性切片模式切片，再用无外部依赖的确定性词法指标（BM25 打分 + Recall@5 / MRR@5、
-// 结构保真率、噪声清除率、token 长度分布）计算质量并与基线比较，使清洗与切片规则在调整前后
-// 可比。该链路只用于开发期回归：不联网、不依赖数据库、不引入第三方分词器，整轮回归应在数秒内
-// 完成。
-package rag
+// 本文件承载基准语料的类型声明与 BEIR 目录加载：语料、查询、相关性标注与数据集规模信息，
+// 供切片基准与 RAG 端到端基准共用同一份语料口径。
+package corpus
 
 import (
 	// 标准库
@@ -20,13 +17,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 )
 
-// goldenDir 是内置黄金语料的目录（相对包目录；go test 的工作目录即包目录）。
-const goldenDir = "testdata/golden"
-
-// externalDirEnv 是外部 BEIR 数据集目录的环境变量名。
-const externalDirEnv = "RAG_GOLDEN_DIR"
-
-// Document 是一篇待清洗与切片的黄金语料文档。
+// Document 是一篇待清洗与切片的语料文档。
 type Document struct {
 	// ID 文档 ID：内置形态取文件名（如 report.pdf.md），BEIR 形态取语料的 _id
 	ID string
@@ -48,9 +39,12 @@ type Query struct {
 	Anchors []string
 	// Noise 清洗后不得出现在任何分块中的噪声片段（页眉、页码、控制字符等）
 	Noise []string
+	// Answer 金标答案（答案级评测的口径）：只由内置长文档数据集提供，BEIR 数据集的 qrels 只
+	// 标注相关性、没有答案文本，故为空。
+	Answer string
 }
 
-// Dataset 是一次回归使用的黄金数据集。
+// Dataset 是一次基准使用的数据集。
 type Dataset struct {
 	// Documents 文档集合，按 ID 升序排列
 	Documents []Document
@@ -62,31 +56,28 @@ type Dataset struct {
 	External bool
 }
 
-// LoadDataset 加载黄金数据集：内置语料始终读取；当环境变量 RAG_GOLDEN_DIR 指向的 BEIR 目录
-// 具备 corpus.jsonl、queries.jsonl 与 qrels/test.tsv 时改用该外部数据集。环境变量未设置或目录
-// 缺少必需文件时只使用内置语料，不视为错误。
-func LoadDataset() (Dataset, error) {
-	ds, err := loadBuiltin(goldenDir)
-	if err != nil {
-		return Dataset{}, err
-	}
-	dir := strings.TrimSpace(os.Getenv(externalDirEnv))
-	if dir == "" {
-		return ds, nil
-	}
-	external, ok, err := loadBEIR(dir)
-	if err != nil {
-		return Dataset{}, err
-	}
-	if !ok {
-		return ds, nil
-	}
-	return external, nil
+// DatasetInfo 描述一次基准使用的数据集与裁剪规模（报告与基线指纹共用）。
+type DatasetInfo struct {
+	// Name 数据集名称
+	Name string `json:"name"`
+	// Source 来源：local / cache / download
+	Source string `json:"source"`
+	// Dir 实际读取的 BEIR 目录
+	Dir string `json:"dir"`
+	// Scale 规模档位
+	Scale string `json:"scale"`
+	// TotalDocs 数据集文档总数
+	TotalDocs int `json:"totalDocs"`
+	// UsedDocs 参与基准的文档数
+	UsedDocs int `json:"usedDocs"`
+	// TotalQueries 数据集查询总数
+	TotalQueries int `json:"totalQueries"`
+	// UsedQueries 参与基准的查询数
+	UsedQueries int `json:"usedQueries"`
 }
 
 // LoadBEIR 加载指定目录下的 BEIR 数据集：目录必须同时具备 corpus.jsonl、queries.jsonl 与
-// qrels/test.tsv，任一缺失即返回错误。与 LoadDataset 的「缺失即回退内置语料」不同，本函数供
-// 需要显式外部数据集的工具与基准命令使用，缺文件视为调用方错误而非可忽略状态。
+// qrels/test.tsv，任一缺失即返回错误。缺文件视为调用方错误而非可忽略状态。
 func LoadBEIR(dir string) (Dataset, error) {
 	ds, ok, err := loadBEIR(dir)
 	if err != nil {
@@ -98,67 +89,10 @@ func LoadBEIR(dir string) (Dataset, error) {
 	return ds, nil
 }
 
-// loadBuiltin 读取内置黄金语料：corpus 目录下的每个文件即一篇文档（文件名即文档 ID，扩展名决定
-// 来源），queries.jsonl 的每一行是一条标注查询。
-func loadBuiltin(dir string) (Dataset, error) {
-	corpusDir := filepath.Join(dir, "corpus")
-	entries, err := os.ReadDir(corpusDir)
-	if err != nil {
-		return Dataset{}, errors.Wrapf(err, "read golden corpus directory %s", corpusDir)
-	}
-	docs := make([]Document, 0, len(entries))
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		path := filepath.Join(corpusDir, entry.Name())
-		content, err := os.ReadFile(path)
-		if err != nil {
-			return Dataset{}, errors.Wrapf(err, "read golden corpus file %s", path)
-		}
-		docs = append(docs, Document{
-			ID:     entry.Name(),
-			Source: sourceFromFilename(entry.Name()),
-			Text:   string(content),
-		})
-	}
-	if len(docs) == 0 {
-		return Dataset{}, errors.Newf("golden corpus directory %s contains no document", corpusDir)
-	}
-	records, err := readJSONLines[queryRecord](filepath.Join(dir, "queries.jsonl"))
-	if err != nil {
-		return Dataset{}, err
-	}
-	queries := make([]Query, 0, len(records))
-	for i, rec := range records {
-		if rec.ID == "" || rec.Query == "" || rec.DocID == "" {
-			return Dataset{}, errors.Newf("golden query at line %d must declare id, query and docID", i+1)
-		}
-		queries = append(queries, Query{
-			ID:      rec.ID,
-			Text:    rec.Query,
-			DocIDs:  []string{rec.DocID},
-			Anchors: rec.Anchors,
-			Noise:   rec.Noise,
-		})
-	}
-	sort.Slice(docs, func(i, j int) bool { return docs[i].ID < docs[j].ID })
-	sort.Slice(queries, func(i, j int) bool { return queries[i].ID < queries[j].ID })
-	return Dataset{Documents: docs, Queries: queries}, nil
-}
-
-// queryRecord 是内置标注集 queries.jsonl 的单行结构。
-type queryRecord struct {
-	// ID 查询 ID
-	ID string `json:"id"`
-	// Query 查询文本
-	Query string `json:"query"`
-	// DocID 查询标注的文档 ID
-	DocID string `json:"docID"`
-	// Anchors 必须命中的原文片段
-	Anchors []string `json:"anchors"`
-	// Noise 清洗后不得出现的噪声片段
-	Noise []string `json:"noise"`
+// TryLoadBEIR 尝试加载给定目录的 BEIR 数据集：三个文件缺任一时返回 ok=false 由调用方回退，
+// 其余错误照常返回。供「环境变量指定目录、缺失即回退」的场景使用。
+func TryLoadBEIR(dir string) (Dataset, bool, error) {
+	return loadBEIR(dir)
 }
 
 // beirCorpusRecord 是 BEIR corpus.jsonl 的单行结构。
@@ -180,7 +114,7 @@ type beirQueryRecord struct {
 }
 
 // loadBEIR 加载 BEIR 目录约定的外部数据集：三个文件齐备时返回数据集与 ok=true，任一缺失时返回
-// ok=false 由调用方回退内置语料。所有语料来源统一按 markdown 处理。
+// ok=false 由调用方决定是否回退。所有语料来源统一按 markdown 处理。
 func loadBEIR(dir string) (Dataset, bool, error) {
 	corpusPath := filepath.Join(dir, "corpus.jsonl")
 	queryPath := filepath.Join(dir, "queries.jsonl")
@@ -193,7 +127,7 @@ func loadBEIR(dir string) (Dataset, bool, error) {
 			return Dataset{}, false, errors.Wrapf(err, "stat BEIR file %s", path)
 		}
 	}
-	corpusRecords, err := readJSONLines[beirCorpusRecord](corpusPath)
+	corpusRecords, err := ReadJSONLines[beirCorpusRecord](corpusPath)
 	if err != nil {
 		return Dataset{}, false, err
 	}
@@ -212,7 +146,7 @@ func loadBEIR(dir string) (Dataset, bool, error) {
 	if err != nil {
 		return Dataset{}, false, err
 	}
-	queryRecords, err := readJSONLines[beirQueryRecord](queryPath)
+	queryRecords, err := ReadJSONLines[beirQueryRecord](queryPath)
 	if err != nil {
 		return Dataset{}, false, err
 	}
@@ -304,8 +238,9 @@ func readQrels(path string) (map[string]map[string]int, error) {
 	return qrels, nil
 }
 
-// readJSONLines 逐行解析 JSONL 文件：空行跳过，其余行必须能解析为 T。
-func readJSONLines[T any](path string) ([]T, error) {
+// ReadJSONLines 逐行解析 JSONL 文件：空行跳过，其余行必须能解析为 T。切片基准的内置标注集与
+// BEIR 数据集共用同一读取口径。
+func ReadJSONLines[T any](path string) ([]T, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, errors.Wrapf(err, "open json lines file %s", path)
@@ -333,34 +268,4 @@ func readJSONLines[T any](path string) ([]T, error) {
 		return nil, errors.Wrapf(err, "scan json lines file %s", path)
 	}
 	return out, nil
-}
-
-// sourceFromFilename 按文件名识别文档来源：优先取倒数第二段扩展名（docconv 转换样文以
-// `report.pdf.md` 的形式同时记录原始来源与产物扩展名），再取最后一段扩展名；识别不出时按
-// markdown 处理。
-func sourceFromFilename(name string) llm.Source {
-	base := strings.TrimSuffix(name, filepath.Ext(name))
-	if src, ok := sourceByExt(filepath.Ext(base)); ok {
-		return src
-	}
-	if src, ok := sourceByExt(filepath.Ext(name)); ok {
-		return src
-	}
-	return llm.SourceMarkdown
-}
-
-// sourceByExt 把扩展名（含前导点，大小写不敏感）映射为文档来源。
-func sourceByExt(ext string) (llm.Source, bool) {
-	switch strings.ToLower(strings.TrimPrefix(ext, ".")) {
-	case "md", "markdown":
-		return llm.SourceMarkdown, true
-	case "txt", "text":
-		return llm.SourceTxt, true
-	case "pdf":
-		return llm.SourcePDF, true
-	case "docx", "doc":
-		return llm.SourceDOCX, true
-	default:
-		return "", false
-	}
 }

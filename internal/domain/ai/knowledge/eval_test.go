@@ -575,16 +575,3 @@ func TestStreamChatReportError(t *testing.T) {
 		t.Errorf("meta.Stage = %q, want %q", meta.Stage, contract.EvalStageAnswer)
 	}
 }
-
-// TestEvalSnippet 测试评估提示词中的分块文本：整篇展开的命中（Complete）原样返回、不截断，
-// 其余按 snippetLimit 截断。
-func TestEvalSnippet(t *testing.T) {
-	long := "一二三四五六七八九十"
-
-	if got := evalSnippet(retrieval.RetrievalResult{Content: long, Complete: true}, 3); got != long {
-		t.Errorf("evalSnippet(complete) = %q, want the untruncated %q", got, long)
-	}
-	if got := evalSnippet(retrieval.RetrievalResult{Content: long}, 3); got != "一二三..." {
-		t.Errorf("evalSnippet(chunk) = %q, want the truncated %q", got, "一二三...")
-	}
-}

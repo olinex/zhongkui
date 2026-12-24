@@ -5,188 +5,121 @@
 ## Index
 
 - [Constants](<#constants>)
-- [func Acquire\(ctx context.Context, opts AcquireOptions, progress DownloadProgress\) \(Dataset, DatasetSource, error\)](<#Acquire>)
-- [func BenchmarkTenantName\(dataset string\) \(string, error\)](<#BenchmarkTenantName>)
-- [func CleanupTenant\(ctx context.Context, coreDB \*database.DB, tenant string\) error](<#CleanupTenant>)
-- [func EvaluableQueryCount\(ds Dataset\) int](<#EvaluableQueryCount>)
-- [func Modes\(\) \[\]llm.ChunkMode](<#Modes>)
-- [func OnlineBaselinePath\(dataset, paths string\) string](<#OnlineBaselinePath>)
+- [func BaselinePath\(dataset, scale string\) string](<#BaselinePath>)
+- [func CompareBaseline\(base Baseline, info corpus.DatasetInfo, report Report\) \(diffs \[\]corpus.Diff, comparable bool\)](<#CompareBaseline>)
 - [func SaveBaseline\(path string, baseline Baseline\) error](<#SaveBaseline>)
-- [func SaveOnlineBaseline\(path string, baseline OnlineBaseline\) error](<#SaveOnlineBaseline>)
-- [func Subset\(ds Dataset, scale Scale\) \(Dataset, SubsetStats, error\)](<#Subset>)
 - [func WriteReport\(path string, report Report\) error](<#WriteReport>)
-- [type AcquireOptions](<#AcquireOptions>)
 - [type Baseline](<#Baseline>)
   - [func LoadBaseline\(path string\) \(Baseline, error\)](<#LoadBaseline>)
-  - [func NewBaseline\(info DatasetInfo, topK int, modes \[\]ModeSummary\) Baseline](<#NewBaseline>)
-- [type BaselineDiff](<#BaselineDiff>)
-  - [func CompareBaseline\(base Baseline, info DatasetInfo, topK int, modes \[\]ModeSummary\) \(diffs \[\]BaselineDiff, comparable bool\)](<#CompareBaseline>)
-  - [func CompareOnlineBaseline\(base OnlineBaseline, info DatasetInfo, topK int, report OnlineReport\) \(diffs \[\]BaselineDiff, comparable bool\)](<#CompareOnlineBaseline>)
-- [type BaselineDiffKind](<#BaselineDiffKind>)
+  - [func NewBaseline\(info corpus.DatasetInfo, report Report\) Baseline](<#NewBaseline>)
 - [type BaselineKey](<#BaselineKey>)
-- [type Caps](<#Caps>)
-  - [func CapsOf\(scale Scale\) Caps](<#CapsOf>)
-- [type Chunk](<#Chunk>)
-- [type CountProgress](<#CountProgress>)
-- [type Dataset](<#Dataset>)
-  - [func LoadBEIR\(dir string\) \(Dataset, error\)](<#LoadBEIR>)
-  - [func LoadDataset\(\) \(Dataset, error\)](<#LoadDataset>)
-- [type DatasetInfo](<#DatasetInfo>)
-- [type DatasetSource](<#DatasetSource>)
-- [type Document](<#Document>)
-- [type DownloadProgress](<#DownloadProgress>)
+- [type Cost](<#Cost>)
+- [type Health](<#Health>)
+- [type IndexStats](<#IndexStats>)
+- [type LatencyStats](<#LatencyStats>)
 - [type Metrics](<#Metrics>)
-- [type ModeReport](<#ModeReport>)
-  - [func Evaluate\(ds Dataset, mode llm.ChunkMode, topK int\) \(ModeReport, error\)](<#Evaluate>)
-  - [func EvaluateOffline\(ds Dataset, topK int\) \(\[\]ModeReport, error\)](<#EvaluateOffline>)
-- [type ModeSummary](<#ModeSummary>)
-  - [func SummarizeModes\(reports \[\]ModeReport\) \[\]ModeSummary](<#SummarizeModes>)
-- [type OfflineReport](<#OfflineReport>)
-- [type OnlineBaseline](<#OnlineBaseline>)
-  - [func LoadOnlineBaseline\(path string\) \(OnlineBaseline, error\)](<#LoadOnlineBaseline>)
-  - [func NewOnlineBaseline\(info DatasetInfo, topK int, report OnlineReport\) OnlineBaseline](<#NewOnlineBaseline>)
-- [type OnlineBaselineKey](<#OnlineBaselineKey>)
-- [type OnlineDeps](<#OnlineDeps>)
-- [type OnlineOptions](<#OnlineOptions>)
-- [type OnlineReport](<#OnlineReport>)
-  - [func EvaluateOnline\(ctx context.Context, deps OnlineDeps, ds Dataset, opts OnlineOptions, importProgress, queryProgress CountProgress\) \(OnlineReport, error\)](<#EvaluateOnline>)
-- [type Query](<#Query>)
-- [type QueryResult](<#QueryResult>)
+- [type Options](<#Options>)
+- [type Performance](<#Performance>)
+- [type Quality](<#Quality>)
+- [type QueryRecord](<#QueryRecord>)
 - [type Report](<#Report>)
-- [type Scale](<#Scale>)
-  - [func ParseScale\(raw string\) \(Scale, error\)](<#ParseScale>)
-- [type Source](<#Source>)
-- [type SubsetStats](<#SubsetStats>)
+  - [func Evaluate\(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, info corpus.DatasetInfo, opts Options, importProgress, queryProgress corpus.CountProgress\) \(Report, error\)](<#Evaluate>)
 
 
 ## Constants
 
-<a name="DefaultDataset"></a>
+<a name="DiffRecall"></a>端到端基线差异类型取值。
 
 ```go
 const (
-    // DefaultDataset 是未显式指定时使用的数据集名称。
-    DefaultDataset = "scifact"
-    // DefaultBaseURL 是 BEIR 官方公开数据集目录的基地址，实际下载地址为 <基地址>/<名称>.zip。
-    DefaultBaseURL = "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets"
+    // DiffRecall Recall@K 低于基线
+    DiffRecall corpus.DiffKind = "recallAtK"
+    // DiffPrecision Precision@K 低于基线
+    DiffPrecision corpus.DiffKind = "precisionAtK"
+    // DiffMRR MRR@K 低于基线
+    DiffMRR corpus.DiffKind = "mrrAtK"
+    // DiffNDCG NDCG@K 低于基线
+    DiffNDCG corpus.DiffKind = "ndcgAtK"
+    // DiffMAP MAP@K 低于基线
+    DiffMAP corpus.DiffKind = "mapAtK"
+    // DiffHitRate HitRate@K 低于基线
+    DiffHitRate corpus.DiffKind = "hitRateAtK"
+    // DiffContextPrecision 上下文精确率低于基线
+    DiffContextPrecision corpus.DiffKind = "contextPrecision"
+    // DiffEvidencePresence 证据命中率低于基线
+    DiffEvidencePresence corpus.DiffKind = "evidencePresenceRate"
+    // DiffAnswerAccuracy 答案级准确率低于基线
+    DiffAnswerAccuracy corpus.DiffKind = "answerAccuracy"
+    // DiffZeroRelevance 零相关命中率高于基线
+    DiffZeroRelevance corpus.DiffKind = "zeroRelevanceRate"
+    // DiffLowConfidence 低置信度查询占比高于基线
+    DiffLowConfidence corpus.DiffKind = "lowConfidenceRate"
+    // DiffEmptyResult 空结果查询占比高于基线
+    DiffEmptyResult corpus.DiffKind = "emptyResultRate"
+    // DiffNoiseRatio 噪声占比高于基线
+    DiffNoiseRatio corpus.DiffKind = "noiseRatio"
+    // DiffContentTokens 注入正文 token 高于基线
+    DiffContentTokens corpus.DiffKind = "contentTokens"
+    // DiffPayloadTokens 载荷 token 高于基线
+    DiffPayloadTokens corpus.DiffKind = "payloadTokens"
+    // DiffPayloadBytes 载荷字节高于基线
+    DiffPayloadBytes corpus.DiffKind = "payloadBytes"
+    // DiffModelTokens 模型侧总 token 高于基线
+    DiffModelTokens corpus.DiffKind = "modelTokens"
+    // DiffRerankPromptTokens 重排提示词 token 高于基线
+    DiffRerankPromptTokens corpus.DiffKind = "rerankPromptTokens"
+    // DiffErrors 存在检索失败的查询
+    DiffErrors corpus.DiffKind = "errors"
 )
 ```
 
-<a name="RetrievalTolerance"></a>对外暴露的基线容差：外部基准（如 benchmark/rag 的黄金基线）复用同一口径，避免两处各写一遍数值。
+<a name="AnswerTolerance"></a>AnswerTolerance 是答案准确率的绝对容差：答案由模型生成，即便温度为 0 也可能因服务端实现 出现个别样本的翻转，故允许相对基线下降 5 个百分点以内。
 
 ```go
-const (
-    // RetrievalTolerance 检索指标（含零相关命中率）的容差
-    RetrievalTolerance = retrievalTolerance
-    // LengthTolerance 长度指标的容差
-    LengthTolerance = lengthTolerance
-)
+const AnswerTolerance = 0.05
 ```
 
-<a name="DefaultBaselinePath"></a>DefaultBaselinePath 是黄金基线文件的默认路径（相对仓库根目录）。
+<a name="CostTolerance"></a>CostTolerance 是成本类指标的相对容差：允许在基线值的 \(1 \+ CostTolerance\) 以内波动， 超过即视为成本回退（token 计数受切片与语料微小差异影响，留出 10% 余量）。
 
 ```go
-const DefaultBaselinePath = "internal/tooling/benchmark/rag/testdata/golden/scifact-large.json"
+const CostTolerance = 0.10
 ```
 
-<a name="DefaultTopK"></a>检索评估与打分口径。
+<a name="DefaultBaselineDir"></a>DefaultBaselineDir 是在线黄金基线的根目录（相对仓库根目录）：按数据集分目录，规模写进 文件名，使不同数据集与规模各自可比、互不覆盖。
 
 ```go
-const (
-    // DefaultTopK 检索评估的默认截断深度 K：指标按前 K 条计算，调用方可按需覆盖
-    DefaultTopK = 5
-)
+const DefaultBaselineDir = "internal/tooling/benchmark/rag/testdata/golden"
 ```
 
-<a name="OnlineBaselineDir"></a>OnlineBaselineDir 是在线基线文件的根目录（相对仓库根目录）。
+<a name="BaselinePath"></a>
+## func [BaselinePath](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L29>)
 
 ```go
-const OnlineBaselineDir = "internal/tooling/benchmark/rag/testdata/golden"
+func BaselinePath(dataset, scale string) string
 ```
 
-<a name="Acquire"></a>
-## func [Acquire](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/acquire.go#L78>)
+BaselinePath 返回黄金基线的默认路径：\<数据集\>/golden\-\<规模\>.json，两段先收敛为安全路径段。
+
+<a name="CompareBaseline"></a>
+## func [CompareBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L212>)
 
 ```go
-func Acquire(ctx context.Context, opts AcquireOptions, progress DownloadProgress) (Dataset, DatasetSource, error)
+func CompareBaseline(base Baseline, info corpus.DatasetInfo, report Report) (diffs []corpus.Diff, comparable bool)
 ```
 
-Acquire 获取并加载 BEIR 数据集：Dir 非空时只读本地；否则先查缓存目录，缓存缺失且在允许 下载时从 BaseURL 下载 zip 到缓存目录再加载。缓存目录按数据集名称隔离。
-
-<a name="BenchmarkTenantName"></a>
-## func [BenchmarkTenantName](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/online.go#L71>)
-
-```go
-func BenchmarkTenantName(dataset string) (string, error)
-```
-
-BenchmarkTenantName 由数据集名称派生基准租户名：bench\-\<名称\>，名称只保留小写字母、数字与 连字符并截断到租户列宽；派生结果为空或等于 system 时返回错误。
-
-<a name="CleanupTenant"></a>
-## func [CleanupTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/online.go#L423>)
-
-```go
-func CleanupTenant(ctx context.Context, coreDB *database.DB, tenant string) error
-```
-
-CleanupTenant 清理基准租户的文档与分块（保留租户行），供命令在 \-\-cleanup 时调用。
-
-<a name="EvaluableQueryCount"></a>
-## func [EvaluableQueryCount](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/quality_metrics.go#L194>)
-
-```go
-func EvaluableQueryCount(ds Dataset) int
-```
-
-EvaluableQueryCount 返回数据集里声明了相关性的查询数：内置形态要求声明 anchors，BEIR 形态要求 声明 qrels 命中文档。Evaluate 的 QueryCount 必须与该值一致，否则说明有可评估查询被静默剔除。
-
-<a name="Modes"></a>
-## func [Modes](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/quality_metrics.go#L73>)
-
-```go
-func Modes() []llm.ChunkMode
-```
-
-Modes 返回参与回归的确定性切片模式，声明顺序即报告与基线文件的顺序；semantic 模式依赖模型 输出，不属于确定性门禁。取值直接复用分块器包的切片模式取值空间（llm.ChunkMode）， 工具层不再声明第二份取值。
-
-<a name="OnlineBaselinePath"></a>
-## func [OnlineBaselinePath](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L237>)
-
-```go
-func OnlineBaselinePath(dataset, paths string) string
-```
-
-OnlineBaselinePath 返回在线基线的默认路径：按数据集与检索路隔离 （\<OnlineBaselineDir\>/\<数据集\>/\<检索路\>.json），使混合、纯向量、纯关键词三份基线各自可比， 不会因跑法切换而互相覆盖。数据集名与检索路先收敛为安全的单层路径段。
+CompareBaseline 把本次评测与基线比较：指纹不一致时不可比（comparable=false），可比时检查 质量下限、成本上限与稳定性硬门槛，返回不达标的差异（不含文案，由调用方本地化）。
 
 <a name="SaveBaseline"></a>
-## func [SaveBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L105>)
+## func [SaveBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L152>)
 
 ```go
 func SaveBaseline(path string, baseline Baseline) error
 ```
 
-SaveBaseline 以两空格缩进写出基线文件（末尾补一个换行），字段顺序与结构声明一致；父目录 不存在时自动创建。
-
-<a name="SaveOnlineBaseline"></a>
-## func [SaveOnlineBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L335>)
-
-```go
-func SaveOnlineBaseline(path string, baseline OnlineBaseline) error
-```
-
-SaveOnlineBaseline 以两空格缩进写出在线基线文件（末尾补一个换行），父目录不存在时自动创建。
-
-<a name="Subset"></a>
-## func [Subset](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/scale.go#L80>)
-
-```go
-func Subset(ds Dataset, scale Scale) (Dataset, SubsetStats, error)
-```
-
-Subset 按档位裁剪数据集：文档按 ID 升序取前缀；查询保留「qrels 与已选文档有交集」的条目、 把 DocIDs 收敛为交集，再按 ID 升序取前缀；BEIR 形态的 Qrels 同步收敛到已选文档。 裁剪后没有文档或没有可评估查询时返回错误（该档位无法产生有意义的指标）。
+SaveBaseline 以两空格缩进写出黄金基线（末尾补一个换行），父目录不存在时自动创建。
 
 <a name="WriteReport"></a>
-## func [WriteReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L168>)
+## func [WriteReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L238>)
 
 ```go
 func WriteReport(path string, report Report) error
@@ -194,726 +127,374 @@ func WriteReport(path string, report Report) error
 
 WriteReport 把报告写入 path（缩进 JSON）；父目录不存在或写入失败时返回错误。
 
-<a name="AcquireOptions"></a>
-## type [AcquireOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/acquire.go#L52-L63>)
-
-AcquireOptions 是数据集获取选项。
-
-```go
-type AcquireOptions struct {
-    // Dataset BEIR 数据集名称（如 scifact）
-    Dataset string
-    // Dir 已下载的 BEIR 目录；非空时只读本地，不联网
-    Dir string
-    // CacheDir 缓存根目录；为空时取用户缓存目录下的 zhongkui/beir
-    CacheDir string
-    // BaseURL 下载基地址；为空时取 DefaultBaseURL
-    BaseURL string
-    // NoDownload 禁止联网下载，缓存缺失时直接报错
-    NoDownload bool
-}
-```
-
 <a name="Baseline"></a>
-## type [Baseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L40-L45>)
+## type [Baseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L55-L60>)
 
-Baseline 是一次离线确定性评测的黄金基线：指纹 \+ 逐模式汇总指标。
+Baseline 是一次在线黄金评测的基线：指纹 \+ 质量、成本与稳定性指标。
 
 ```go
 type Baseline struct {
     // Key 可比性指纹
     Key BaselineKey `json:"key"`
-    // Modes 逐模式汇总指标（顺序与 Modes() 一致）
-    Modes []ModeSummary `json:"modes"`
+    // Metrics 质量、成本与稳定性指标（性能段不落盘）
+    Metrics
 }
 ```
 
 <a name="LoadBaseline"></a>
-### func [LoadBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L85>)
+### func [LoadBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L133>)
 
 ```go
 func LoadBaseline(path string) (Baseline, error)
 ```
 
-LoadBaseline 读取基线文件：文件不存在或格式非法时返回英文错误（提示先用 \-\-baseline 生成）。
+LoadBaseline 读取黄金基线：文件不存在或格式非法时返回英文错误（提示先用 \-\-baseline 生成）。
 
 <a name="NewBaseline"></a>
-### func [NewBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L49>)
+### func [NewBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L64>)
 
 ```go
-func NewBaseline(info DatasetInfo, topK int, modes []ModeSummary) Baseline
+func NewBaseline(info corpus.DatasetInfo, report Report) Baseline
 ```
 
-NewBaseline 由本次评测的数据集信息与汇总指标生成基线：比率四舍五入到四位小数，使基线文件的 评审 diff 稳定；切块数与规模一并保留，便于诊断差异来源。
-
-<a name="BaselineDiff"></a>
-## type [BaselineDiff](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L153-L164>)
-
-BaselineDiff 是一条基线差异（语言无关）：CLI 按 Kind 选文案键，并用 Mode/TopK/Current/Baseline 填充模板参数；模式存在性差异（缺失/新增）只用 Mode。
-
-```go
-type BaselineDiff struct {
-    // Kind 差异类型
-    Kind BaselineDiffKind
-    // Mode 切片模式
-    Mode string
-    // TopK 评估深度（指标类差异用于 @K）
-    TopK int
-    // Current 本次值（指标与硬门槛类差异）
-    Current float64
-    // Baseline 基线值（指标类差异；模式存在性差异为 0）
-    Baseline float64
-}
-```
-
-<a name="CompareBaseline"></a>
-### func [CompareBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L171>)
-
-```go
-func CompareBaseline(base Baseline, info DatasetInfo, topK int, modes []ModeSummary) (diffs []BaselineDiff, comparable bool)
-```
-
-CompareBaseline 把本次评测与基线比较：返回不达标项与是否可比。指纹不一致时视为不可比 （comparable=false，diffs 为空），由调用方决定跳过还是提示刷新；可比时按容差逐模式检查—— 检索指标（含零相关命中率）允许下降 RetrievalTolerance，长度指标允许上升 LengthTolerance，结构保真率与噪声清除率是硬门槛（必须为 1）。返回的差异不含文案， 由调用方按 Kind 本地化后展示。
-
-<a name="CompareOnlineBaseline"></a>
-### func [CompareOnlineBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L354>)
-
-```go
-func CompareOnlineBaseline(base OnlineBaseline, info DatasetInfo, topK int, report OnlineReport) (diffs []BaselineDiff, comparable bool)
-```
-
-CompareOnlineBaseline 把本次在线评测与基线比较：指纹不一致时不可比（comparable=false）， 可比时按容差检查四个检索指标——低于基线减 RetrievalTolerance 即视为退化。 返回的差异用 Mode 承载检索路，供调用方本地化展示。
-
-<a name="BaselineDiffKind"></a>
-## type [BaselineDiffKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L123>)
-
-BaselineDiffKind 是基线差异的类型：同时作为 CLI i18n 文案键 cli.benchmark.baseline\-diff.\<Kind\> 的后缀。它只用于选择终端展示文案，不落库、不进入 API 契约。
-
-```go
-type BaselineDiffKind string
-```
-
-<a name="BaselineDiffMissingMode"></a>基线差异类型取值。
-
-```go
-const (
-    // BaselineDiffMissingMode 基线包含某模式、本次评测缺少该模式
-    BaselineDiffMissingMode BaselineDiffKind = "missingMode"
-    // BaselineDiffExtraMode 本次评测新增某模式、基线中不存在
-    BaselineDiffExtraMode BaselineDiffKind = "extraMode"
-    // BaselineDiffStructure 结构保真率未达到 1（硬门槛）
-    BaselineDiffStructure BaselineDiffKind = "structureFidelity"
-    // BaselineDiffNoise 噪声清除率未达到 1（硬门槛）
-    BaselineDiffNoise BaselineDiffKind = "noiseClearance"
-    // BaselineDiffRecall Recall@K 低于基线
-    BaselineDiffRecall BaselineDiffKind = "recallAtK"
-    // BaselineDiffMRR MRR@K 低于基线
-    BaselineDiffMRR BaselineDiffKind = "mrrAtK"
-    // BaselineDiffNDCG NDCG@K 低于基线
-    BaselineDiffNDCG BaselineDiffKind = "ndcgAtK"
-    // BaselineDiffPrecision Precision@K 低于基线
-    BaselineDiffPrecision BaselineDiffKind = "precisionAtK"
-    // BaselineDiffZeroRelevance 零相关命中率高于基线
-    BaselineDiffZeroRelevance BaselineDiffKind = "zeroRelevanceRate"
-    // BaselineDiffTooShort 过短率高于基线
-    BaselineDiffTooShort BaselineDiffKind = "tooShortRate"
-    // BaselineDiffTooLong 超长率高于基线
-    BaselineDiffTooLong BaselineDiffKind = "tooLongRate"
-)
-```
+NewBaseline 由本次评测的数据集信息与报告生成基线：比率与均值四舍五入到四位小数使 评审 diff 稳定；性能段丢弃（环境噪声）后保存。
 
 <a name="BaselineKey"></a>
-## type [BaselineKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L22-L37>)
+## type [BaselineKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L35-L52>)
 
-BaselineKey 是基线的可比性指纹：数据集、档位、规模与评估深度一致时指标才可比较。
+BaselineKey 是黄金基线的可比性指纹：数据集、规模、评估深度、切片模式、重排与答案级开关 一致时指标才可比较。重排引入模型不确定性，rerank=true 的基线由调用方降级为告警。
 
 ```go
 type BaselineKey struct {
     // Dataset 数据集名称
     Dataset string `json:"dataset"`
-    // Scale 规模档位（small / medium / large）
+    // Scale 规模档位
     Scale string `json:"scale"`
-    // TotalDocs 数据集文档总数
-    TotalDocs int `json:"totalDocs"`
     // UsedDocs 参与评测的文档数
     UsedDocs int `json:"usedDocs"`
-    // TotalQueries 数据集查询总数
-    TotalQueries int `json:"totalQueries"`
     // UsedQueries 参与评测的查询数
     UsedQueries int `json:"usedQueries"`
     // TopK 评估截断深度
     TopK int `json:"topK"`
+    // ChunkMode 切片模式
+    ChunkMode string `json:"chunkMode"`
+    // Rerank 是否启用 LLM 重排
+    Rerank bool `json:"rerank"`
+    // Answer 是否启用答案级评测：启用与否的答案准确率不可互比，故进指纹
+    Answer bool `json:"answer"`
 }
 ```
 
-<a name="Caps"></a>
-## type [Caps](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/scale.go#L45-L50>)
+<a name="Cost"></a>
+## type [Cost](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L64-L95>)
 
-Caps 是单个档位的文档数与查询数上限，0 表示不限。
+Cost 是一次评测的成本指标：token 均值、分位与模型侧总用量。
 
 ```go
-type Caps struct {
-    // Docs 文档数上限
-    Docs int
-    // Queries 查询数上限
-    Queries int
+type Cost struct {
+    // EmbedTokensPerQuery 查询侧向量化输入 token（均值）
+    EmbedTokensPerQuery float64 `json:"embedTokensPerQuery"`
+    // ContentTokensPerQuery 注入正文 token（均值）
+    ContentTokensPerQuery float64 `json:"contentTokensPerQuery"`
+    // PayloadTokensPerQuery 工具结果 JSON token（均值）
+    PayloadTokensPerQuery float64 `json:"payloadTokensPerQuery"`
+    // PayloadBytesPerQuery 工具结果 JSON 字节（均值）
+    PayloadBytesPerQuery float64 `json:"payloadBytesPerQuery"`
+    // GoldDocTokensPerQuery 命中相关文档的正文 token（均值）
+    GoldDocTokensPerQuery float64 `json:"goldDocTokensPerQuery"`
+    // RerankCallsPerQuery 重排调用次数（均值）
+    RerankCallsPerQuery float64 `json:"rerankCallsPerQuery"`
+    // RerankPromptTokensPerQuery 重排提示词 token（均值）
+    RerankPromptTokensPerQuery float64 `json:"rerankPromptTokensPerQuery"`
+    // RerankCompletionTokensPerQuery 重排回复 token（均值）
+    RerankCompletionTokensPerQuery float64 `json:"rerankCompletionTokensPerQuery"`
+    // ModelTokensPerQuery 一次检索的模型侧总 token（embed + 重排 + 注入正文）
+    ModelTokensPerQuery float64 `json:"modelTokensPerQuery"`
+    // AnswerPromptTokensPerQuery 答案生成的提示词 token（均值，由上送载荷 + 模板组成）
+    AnswerPromptTokensPerQuery float64 `json:"answerPromptTokensPerQuery"`
+    // AnswerCompletionTokensPerQuery 答案生成的回复 token（均值）
+    AnswerCompletionTokensPerQuery float64 `json:"answerCompletionTokensPerQuery"`
+    // ContentTokensP50 单查询注入正文 token 的 P50
+    ContentTokensP50 float64 `json:"contentTokensP50"`
+    // ContentTokensP95 单查询注入正文 token 的 P95
+    ContentTokensP95 float64 `json:"contentTokensP95"`
+    // ContentTokensMax 单查询注入正文 token 的最大值
+    ContentTokensMax float64 `json:"contentTokensMax"`
+    // PayloadTokensP95 单查询载荷 token 的 P95
+    PayloadTokensP95 float64 `json:"payloadTokensP95"`
 }
 ```
 
-<a name="CapsOf"></a>
-### func [CapsOf](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/scale.go#L54>)
+<a name="Health"></a>
+## type [Health](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L118-L133>)
+
+Health 是一次评测的稳定性观测。
 
 ```go
-func CapsOf(scale Scale) Caps
-```
-
-CapsOf 返回档位对应的裁剪上限：small 100 文档 / 50 查询，medium 1000 / 200， large 全量（两者均为 0）。
-
-<a name="Chunk"></a>
-## type [Chunk](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/quality_metrics.go#L78-L89>)
-
-Chunk 是一个分块及其检索评估与长度统计所需的信息。
-
-```go
-type Chunk struct {
-    // ID 分块 ID（文档 ID#序号）
-    ID  string
-    // DocID 所属文档 ID
-    DocID string
-    // Content 分块正文
-    Content string
-    // Tokens 分块正文按 llm.EstimateTokens 估算的 token 数
-    Tokens int
-    // Atomic 是否为原子分块（围栏代码块或表格），长度指标对其豁免
-    Atomic bool
+type Health struct {
+    // Queries 参与评测的查询数（含失败）
+    Queries int `json:"queries"`
+    // Errors 检索失败的查询数
+    Errors int `json:"errors"`
+    // RerankFallbackRate 重排不可用或失败而回落融合排序的查询占比
+    RerankFallbackRate float64 `json:"rerankFallbackRate"`
+    // RerankSkippedRate 未调用重排的查询占比
+    RerankSkippedRate float64 `json:"rerankSkippedRate"`
+    // RerankTokenEstimatedQueries 重排用量靠估算而非模型回传的查询数
+    RerankTokenEstimatedQueries int `json:"rerankTokenEstimatedQueries"`
+    // AnswerErrors 答案生成失败的查询数（检索成功但生成失败）
+    AnswerErrors int `json:"answerErrors"`
+    // AnswerTokenEstimatedQueries 答案用量靠估算而非模型回传的查询数
+    AnswerTokenEstimatedQueries int `json:"answerTokenEstimatedQueries"`
 }
 ```
 
-<a name="CountProgress"></a>
-## type [CountProgress](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/online.go#L67>)
+<a name="IndexStats"></a>
+## type [IndexStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L148-L165>)
 
-CountProgress 是按条数的进度回调：done 为已完成数，total 为总数。
-
-```go
-type CountProgress func(done, total int)
-```
-
-<a name="Dataset"></a>
-## type [Dataset](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/quality_loader.go#L54-L63>)
-
-Dataset 是一次回归使用的黄金数据集。
+IndexStats 是评测的索引侧规模与耗时。
 
 ```go
-type Dataset struct {
-    // Documents 文档集合，按 ID 升序排列
-    Documents []Document
-    // Queries 查询集合，按 ID 升序排列
-    Queries []Query
-    // Qrels 查询到相关文档得分的映射，仅 BEIR 形态非空
-    Qrels map[string]map[string]int
-    // External 是否为外部 BEIR 数据集，决定相关性判定口径（anchors 或 qrels）
-    External bool
+type IndexStats struct {
+    // Documents 导入文档数
+    Documents int `json:"documents"`
+    // Chunks 产生的分块数
+    Chunks int `json:"chunks"`
+    // ChunksPerDoc 平均每篇文档分块数
+    ChunksPerDoc float64 `json:"chunksPerDoc"`
+    // ContentTokens 全部分块正文 token（embedding 输入成本当量）
+    ContentTokens int `json:"contentTokens"`
+    // ElapsedMs 导入与索引总耗时（毫秒）
+    ElapsedMs int64 `json:"elapsedMs"`
+    // DocsPerSecond 导入吞吐（文档/秒）
+    DocsPerSecond float64 `json:"docsPerSecond"`
+    // TokensPerSecond 索引入库吞吐（token/秒）
+    TokensPerSecond float64 `json:"tokensPerSecond"`
+    // Reused 本次是否复用了已有索引（true 时未执行导入与向量化）
+    Reused bool `json:"reused"`
 }
 ```
 
-<a name="LoadBEIR"></a>
-### func [LoadBEIR](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/quality_loader.go#L90>)
+<a name="LatencyStats"></a>
+## type [LatencyStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L16-L25>)
+
+LatencyStats 是一组耗时样本（毫秒）的分布摘要。
 
 ```go
-func LoadBEIR(dir string) (Dataset, error)
-```
-
-LoadBEIR 加载指定目录下的 BEIR 数据集：目录必须同时具备 corpus.jsonl、queries.jsonl 与 qrels/test.tsv，任一缺失即返回错误。与 LoadDataset 的「缺失即回退内置语料」不同，本函数供 需要显式外部数据集的工具与基准命令使用，缺文件视为调用方错误而非可忽略状态。
-
-<a name="LoadDataset"></a>
-### func [LoadDataset](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/quality_loader.go#L68>)
-
-```go
-func LoadDataset() (Dataset, error)
-```
-
-LoadDataset 加载黄金数据集：内置语料始终读取；当环境变量 RAG\_GOLDEN\_DIR 指向的 BEIR 目录 具备 corpus.jsonl、queries.jsonl 与 qrels/test.tsv 时改用该外部数据集。环境变量未设置或目录 缺少必需文件时只使用内置语料，不视为错误。
-
-<a name="DatasetInfo"></a>
-## type [DatasetInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L16-L33>)
-
-DatasetInfo 描述本次基准使用的数据集与裁剪规模。
-
-```go
-type DatasetInfo struct {
-    // Name 数据集名称
-    Name string `json:"name"`
-    // Source 来源：local / cache / download
-    Source string `json:"source"`
-    // Dir 实际读取的 BEIR 目录
-    Dir string `json:"dir"`
-    // Scale 规模档位
-    Scale string `json:"scale"`
-    // TotalDocs 数据集文档总数
-    TotalDocs int `json:"totalDocs"`
-    // UsedDocs 参与基准的文档数
-    UsedDocs int `json:"usedDocs"`
-    // TotalQueries 数据集查询总数
-    TotalQueries int `json:"totalQueries"`
-    // UsedQueries 参与基准的查询数
-    UsedQueries int `json:"usedQueries"`
+type LatencyStats struct {
+    // MeanMs 均值
+    MeanMs float64 `json:"meanMs"`
+    // P50Ms 中位数（最近秩）
+    P50Ms float64 `json:"p50Ms"`
+    // P95Ms 95 分位（最近秩）
+    P95Ms float64 `json:"p95Ms"`
+    // MaxMs 最大值
+    MaxMs float64 `json:"maxMs"`
 }
-```
-
-<a name="DatasetSource"></a>
-## type [DatasetSource](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/acquire.go#L66-L71>)
-
-DatasetSource 描述数据集的实际来源与落地目录。
-
-```go
-type DatasetSource struct {
-    // Source 来源：local / cache / download
-    Source Source
-    // Dir 实际读取的 BEIR 目录
-    Dir string
-}
-```
-
-<a name="Document"></a>
-## type [Document](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/quality_loader.go#L30-L37>)
-
-Document 是一篇待清洗与切片的黄金语料文档。
-
-```go
-type Document struct {
-    // ID 文档 ID：内置形态取文件名（如 report.pdf.md），BEIR 形态取语料的 _id
-    ID  string
-    // Source 文档来源，决定清洗画像与切片时的结构解释开关
-    Source llm.Source
-    // Text 文档正文：内置形态为文件原文，BEIR 形态为标题与正文拼接后的文本
-    Text string
-}
-```
-
-<a name="DownloadProgress"></a>
-## type [DownloadProgress](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/acquire.go#L74>)
-
-DownloadProgress 是下载进度回调：done 为已下载字节数，total 为总字节数（未知时为 0）。
-
-```go
-type DownloadProgress func(done, total int64)
 ```
 
 <a name="Metrics"></a>
-## type [Metrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/quality_metrics.go#L92-L118>)
+## type [Metrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L136-L145>)
 
-Metrics 是单个模式的汇总指标。
+Metrics 是一次评测的汇总指标：质量、成本、性能与稳定性四段。
 
 ```go
 type Metrics struct {
-    // TopK 本次评估的截断深度 K，即各 @K 指标中的 K
+    // Quality 质量指标
+    Quality Quality `json:"quality"`
+    // Cost 成本指标
+    Cost Cost `json:"cost"`
+    // Performance 性能指标（不参与基线门禁）
+    Performance Performance `json:"performance"`
+    // Health 稳定性观测
+    Health Health `json:"health"`
+}
+```
+
+<a name="Options"></a>
+## type [Options](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/e2e.go#L28-L48>)
+
+Options 是在线黄金评测选项。
+
+```go
+type Options struct {
+    // Dataset 数据集名称（用于报告与基线指纹）
+    Dataset string
+    // Scale 数据集规模档位（报告与基线指纹）
+    Scale string
+    // Tenant 导入目标租户名；为空时由 corpus.Dataset 派生 bench-<dataset>
+    Tenant string
+    // TopK 检索最终条数与评估截断深度：由调用方保证为正数（命令行层统一校验并提供默认值）
     TopK int
-    // RecallAtK 检索召回率（内置形态按 anchors、BEIR 形态按 qrels 判定相关性）
-    RecallAtK float64
-    // MRRAtK 首个相关分块的平均倒数排名
-    MRRAtK float64
-    // NDCGAtK 检索归一化折损累计增益（qrels 分级增益；内置形态每条相关分块增益为 1）
-    NDCGAtK float64
-    // PrecisionAtK 前 K 个分块中相关分块的占比（分母固定为 K）
-    PrecisionAtK float64
-    // StructureFidelity 结构保真率（通过结构检查的文档占比，硬门槛必须为 1）
-    StructureFidelity float64
-    // NoiseClearance 噪声清除率（未出现在任何分块中的噪声片段占比，硬门槛必须为 1）
-    NoiseClearance float64
-    // TooShortRate 非原子分块中估算低于 chunkMinSizeTokens 的占比
-    TooShortRate float64
-    // TooLongRate 非原子分块中估算超过 chunkSizeTokens 的占比
-    TooLongRate float64
-    // Documents 参与回归的文档数
-    Documents int
-    // QueryCount 参与检索评估的查询数：声明了相关性但语料中没有相关分块的查询（如 anchors 被
-    // 分块边界切断）按 0 分计入，不从分母剔除
-    QueryCount int
-    // ChunkCount 分块总数
-    ChunkCount int
+    // Rerank 是否启用 LLM 重排（默认关闭，保证可复现与可比较）
+    Rerank bool
+    // Warmup 先执行后丢弃的查询条数（预热模型与连接池）
+    Warmup int
+    // ReuseIndex 复用基准租户已有索引：校验通过时跳过导入与向量化，仅用于不改索引的重复评测；
+    // 切片参数或 embedding 模型变更后必须关闭该选项以重建索引。
+    ReuseIndex bool
+    // Answer 启用答案级评测：检索之后用对话模型基于注入载荷生成答案，并按金标答案精确匹配
+    // 打分。要求数据集为每条查询提供金标答案（内置 longdoc 提供，BEIR 不提供），且
+    // IndexDeps.Chat 非空。
+    Answer bool
 }
 ```
 
-<a name="ModeReport"></a>
-## type [ModeReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/quality_metrics.go#L139-L152>)
+<a name="Performance"></a>
+## type [Performance](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L98-L115>)
 
-ModeReport 是单个模式的回归结果：汇总指标、逐查询结果与失败明细。
+Performance 是一次评测的性能指标：各阶段耗时分布与串行吞吐。
 
 ```go
-type ModeReport struct {
-    // Mode 切片模式
-    Mode llm.ChunkMode
-    // Metrics 汇总指标
-    Metrics Metrics
-    // Queries 参与检索评估的逐查询结果
-    Queries []QueryResult
-    // StructureFailures 结构保真失败明细（文档 ID 与失败片段）
-    StructureFailures []string
-    // NoiseFailures 噪声清除失败明细（噪声片段与命中的分块）
-    NoiseFailures []string
-    // Chunks 全部分块（按文档 ID 与分块序号排列）
-    Chunks []Chunk
+type Performance struct {
+    // RetrieveMs 整次检索耗时
+    RetrieveMs LatencyStats `json:"retrieveMs"`
+    // EmbedMs 查询向量化耗时
+    EmbedMs LatencyStats `json:"embedMs"`
+    // VectorMs 向量路 SQL 耗时
+    VectorMs LatencyStats `json:"vectorMs"`
+    // KeywordMs 关键词路 SQL 耗时
+    KeywordMs LatencyStats `json:"keywordMs"`
+    // FuseMs 融合与去重耗时
+    FuseMs LatencyStats `json:"fuseMs"`
+    // RerankMs 重排耗时
+    RerankMs LatencyStats `json:"rerankMs"`
+    // AnswerMs 答案生成耗时（未启用答案级评测时为空样本）
+    AnswerMs LatencyStats `json:"answerMs"`
+    // QueriesPerSecond 串行评测吞吐（不含导入与预热）
+    QueriesPerSecond float64 `json:"queriesPerSecond"`
 }
 ```
 
-<a name="Evaluate"></a>
-### func [Evaluate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/quality_metrics.go#L157>)
+<a name="Quality"></a>
+## type [Quality](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L28-L61>)
+
+Quality 是一次评测的质量指标：前半为检索相关性，后半为注入上下文的质量。
 
 ```go
-func Evaluate(ds Dataset, mode llm.ChunkMode, topK int) (ModeReport, error)
-```
-
-Evaluate 对数据集按模式执行「清洗 → 切片 → 指标」：清洗按文档来源选择画像，切片使用与索引 链路一致的预算参数，指标包含检索、结构、噪声与长度四类；检索指标按前 topK 条计算，topK 非正数时取 DefaultTopK。
-
-<a name="EvaluateOffline"></a>
-### func [EvaluateOffline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/offline.go#L13>)
-
-```go
-func EvaluateOffline(ds Dataset, topK int) ([]ModeReport, error)
-```
-
-EvaluateOffline 对数据集按全部确定性切片模式执行评测，返回与 Modes\(\) 同序的报告； 检索指标按前 topK 条计算，topK 非正数时取 DefaultTopK。
-
-<a name="ModeSummary"></a>
-## type [ModeSummary](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L36-L69>)
-
-ModeSummary 是单个确定性切片模式的汇总指标。
-
-```go
-type ModeSummary struct {
-    // Mode 切片模式
-    Mode string `json:"mode"`
-    // Documents 参与评测的文档数
-    Documents int `json:"documents"`
-    // Chunks 分块总数
-    Chunks int `json:"chunks"`
-    // Queries 参与检索评估的查询数
-    Queries int `json:"queries"`
-    // TopK 本次评测的截断深度 K
-    TopK int `json:"topK"`
-    // RecallAtK 检索召回率
+type Quality struct {
+    // RecallAtK 文档级召回率
     RecallAtK float64 `json:"recallAtK"`
-    // MRRAtK 首个相关分块的平均倒数排名
+    // PrecisionAtK 文档级精确率（分母固定为 K）
+    PrecisionAtK float64 `json:"precisionAtK"`
+    // MRRAtK 首个相关文档的平均倒数排名
     MRRAtK float64 `json:"mrrAtK"`
     // NDCGAtK 归一化折损累计增益（qrels 分级增益）
     NDCGAtK float64 `json:"ndcgAtK"`
-    // PrecisionAtK 前 K 个分块中相关分块的占比（分母固定为 K）
-    PrecisionAtK float64 `json:"precisionAtK"`
-    // StructureFidelity 结构保真率
-    StructureFidelity float64 `json:"structureFidelity"`
-    // NoiseClearance 噪声清除率
-    NoiseClearance float64 `json:"noiseClearance"`
-    // TooShortRate 非原子分块的过短率
-    TooShortRate float64 `json:"tooShortRate"`
-    // TooLongRate 非原子分块中的超长率
-    TooLongRate float64 `json:"tooLongRate"`
-    // ZeroRelevanceRate 零相关命中率（前 K 条中没有任何相关分块的查询占比）
+    // MAPAtK 平均精确率均值
+    MAPAtK float64 `json:"mapAtK"`
+    // HitRateAtK 至少命中一篇相关文档的查询占比
+    HitRateAtK float64 `json:"hitRateAtK"`
+    // ZeroRelevanceRate 前 K 条无任何相关文档的查询占比
     ZeroRelevanceRate float64 `json:"zeroRelevanceRate"`
-    // StructureFailures 结构保真失败明细条数
-    StructureFailures int `json:"structureFailures"`
-    // NoiseFailures 噪声未清除明细条数
-    NoiseFailures int `json:"noiseFailures"`
+    // DistinctDocsAtK 前 K 条最终结果覆盖的不同文档数（均值）
+    DistinctDocsAtK float64 `json:"distinctDocsAtK"`
+    // ContextPrecision 相关文档正文 token 占注入正文 token 的比例
+    ContextPrecision float64 `json:"contextPrecision"`
+    // NoiseRatio 1 - ContextPrecision，注入正文中与相关文档无关的部分
+    NoiseRatio float64 `json:"noiseRatio"`
+    // EvidencePresenceRate 注入载荷含相关文档命中的查询占比
+    EvidencePresenceRate float64 `json:"evidencePresenceRate"`
+    // TruncationRate 命中中被 SnippetLimit 截断的条数占比
+    TruncationRate float64 `json:"truncationRate"`
+    // PayloadTrimRate 工具结果被结构化裁剪的查询占比
+    PayloadTrimRate float64 `json:"payloadTrimRate"`
+    // LowConfidenceRate 结果集整体低置信度的查询占比
+    LowConfidenceRate float64 `json:"lowConfidenceRate"`
+    // EmptyResultRate 最终结果为空的查询占比
+    EmptyResultRate float64 `json:"emptyResultRate"`
+    // AnswerAccuracy 答案级评测的精确匹配率（分母为答案生成成功的查询数；未启用时为 0）
+    AnswerAccuracy float64 `json:"answerAccuracy"`
 }
 ```
 
-<a name="SummarizeModes"></a>
-### func [SummarizeModes](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L72>)
+<a name="QueryRecord"></a>
+## type [QueryRecord](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L168-L211>)
+
+QueryRecord 是单条查询的明细：只含指标与编号，不携带分块或文档正文。
 
 ```go
-func SummarizeModes(reports []ModeReport) []ModeSummary
-```
-
-SummarizeModes 把质量回归报告收敛为不携带逐块正文的汇总指标。
-
-<a name="OfflineReport"></a>
-## type [OfflineReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L113-L116>)
-
-OfflineReport 是离线确定性评测结果。
-
-```go
-type OfflineReport struct {
-    // Modes 按 Modes() 顺序的逐模式汇总
-    Modes []ModeSummary `json:"modes"`
-}
-```
-
-<a name="OnlineBaseline"></a>
-## type [OnlineBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L283-L288>)
-
-OnlineBaseline 是在线端到端评测的基线：指纹 \+ 本次运行的完整报告（含分路归因）。
-
-```go
-type OnlineBaseline struct {
-    // Key 可比性指纹
-    Key OnlineBaselineKey `json:"key"`
-    // Report 本次运行的报告
-    Report OnlineReport `json:"report"`
-}
-```
-
-<a name="LoadOnlineBaseline"></a>
-### func [LoadOnlineBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L316>)
-
-```go
-func LoadOnlineBaseline(path string) (OnlineBaseline, error)
-```
-
-LoadOnlineBaseline 读取在线基线文件：文件不存在或格式非法时返回英文错误（提示先用 \-\-baseline 生成）。
-
-<a name="NewOnlineBaseline"></a>
-### func [NewOnlineBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L292>)
-
-```go
-func NewOnlineBaseline(info DatasetInfo, topK int, report OnlineReport) OnlineBaseline
-```
-
-NewOnlineBaseline 由本次运行的数据集信息与报告生成基线：比率四舍五入到四位小数，使基线文件 的评审 diff 稳定；耗时是运行环境噪声、不参与比较，落盘前清零。
-
-<a name="OnlineBaselineKey"></a>
-## type [OnlineBaselineKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L265-L280>)
-
-OnlineBaselineKey 是在线基线的可比性指纹：数据集、规模、评估深度、检索路与重排开关一致时 指标才可比较。重排引入模型不确定性，故 rerank=true 的基线不参与自动比较（由调用方跳过）。
-
-```go
-type OnlineBaselineKey struct {
-    // Dataset 数据集名称
-    Dataset string `json:"dataset"`
-    // Scale 规模档位
-    Scale string `json:"scale"`
-    // UsedDocs 参与评测的文档数
-    UsedDocs int `json:"usedDocs"`
-    // UsedQueries 参与评测的查询数
-    UsedQueries int `json:"usedQueries"`
-    // TopK 评估截断深度
-    TopK int `json:"topK"`
-    // Paths 检索路（hybrid / vector / keyword）
-    Paths string `json:"paths"`
-    // Rerank 是否启用 LLM 重排
-    Rerank bool `json:"rerank"`
-}
-```
-
-<a name="OnlineDeps"></a>
-## type [OnlineDeps](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/online.go#L39-L48>)
-
-OnlineDeps 是在线基准所需的外部依赖，由命令层从 AI 运行时与 core 库注入。
-
-```go
-type OnlineDeps struct {
-    // Core core 库连接（基准租户与知识文档读写）
-    Core *database.DB
-    // Knowledge 知识库索引器（清洗、切片、向量化与落库）
-    Knowledge *knowledge.Knowledge
-    // Retriever 知识库混合检索器（真实检索链路）
-    Retriever *knowledge.Retriever
-    // Params 行为参数读取器（读取当前切片模式用于报告）
-    Params *config.Params
-}
-```
-
-<a name="OnlineOptions"></a>
-## type [OnlineOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/online.go#L51-L64>)
-
-OnlineOptions 是在线基准选项。
-
-```go
-type OnlineOptions struct {
-    // Tenant 导入目标租户名；为空时由 Dataset 派生 bench-<dataset>
-    Tenant string
-    // Dataset 数据集名称（用于派生租户名与租户描述）
-    Dataset string
-    // Rerank 是否启用 LLM 重排
-    Rerank bool
-    // TopK 检索截断深度，非正数时按 DefaultTopK
-    TopK int
-    // Paths 本次评测执行的路（config.RetrievalPathHybrid / RetrievalPathVector / RetrievalPathKeyword）：
-    // 调用方须传入 retrieval.paths 的合法取值（命令行入口已校验）；混合模式额外统计关键词路对
-    // 最终结果的贡献归因。
-    Paths config.RetrievalPaths
-}
-```
-
-<a name="OnlineReport"></a>
-## type [OnlineReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L119-L155>)
-
-OnlineReport 是在线端到端评测结果。
-
-```go
-type OnlineReport struct {
-    // Tenant 导入的目标租户
-    Tenant string `json:"tenant"`
-    // ChunkMode 本次索引用到的切片模式（取自 chunking.mode）
-    ChunkMode string `json:"chunkMode"`
-    // Rerank 是否启用了 LLM 重排
-    Rerank bool `json:"rerank"`
-    // SearchPath 本次执行的检索路：hybrid / vector / keyword
-    SearchPath string `json:"searchPath"`
-    // Documents 导入的文档数
-    Documents int `json:"documents"`
-    // Chunks 导入产生的分块总数
-    Chunks int `json:"chunks"`
-    // Queries 参与检索评估的查询数
-    Queries int `json:"queries"`
-    // TopK 本次评测的截断深度 K
-    TopK int `json:"topK"`
-    // RecallAtK 文档级召回率
-    RecallAtK float64 `json:"recallAtK"`
-    // MRRAtK 文档级首个相关文档的平均倒数排名
-    MRRAtK float64 `json:"mrrAtK"`
-    // NDCGAtK 文档级归一化折损累计增益（qrels 分级增益）
-    NDCGAtK float64 `json:"ndcgAtK"`
-    // PrecisionAtK 文档级前 K 个文档中相关文档的占比（分母固定为 K）
-    PrecisionAtK float64 `json:"precisionAtK"`
-    // KeywordCoverage 最终结果中被关键词路覆盖的比例（混合模式统计；单路模式为 0）。归因按本次
-    // 运行的向量路 topK 求交，向量路在近分处有轻微排序抖动，故该比例只用于趋势观察，不进基线比较
-    KeywordCoverage float64 `json:"keywordCoverage"`
-    // KeywordOnly 最终结果中仅关键词路召回的文档数（混合模式统计，同上只用于趋势观察）
-    KeywordOnly int `json:"keywordOnly"`
-    // VectorOnly 最终结果中仅向量路召回的文档数（混合模式统计）
-    VectorOnly int `json:"vectorOnly"`
-    // Both 最终结果中两路都召回的文档数（混合模式统计）
-    Both int `json:"both"`
-    // ElapsedMs 在线评测总耗时（毫秒）
-    ElapsedMs int64 `json:"elapsedMs"`
-}
-```
-
-<a name="EvaluateOnline"></a>
-### func [EvaluateOnline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/online.go#L97-L98>)
-
-```go
-func EvaluateOnline(ctx context.Context, deps OnlineDeps, ds Dataset, opts OnlineOptions, importProgress, queryProgress CountProgress) (OnlineReport, error)
-```
-
-EvaluateOnline 执行在线端到端基准：确保基准租户存在并清空旧数据，逐篇导入并索引，再逐查询 检索并按 qrels 计算文档级指标。importProgress 与 queryProgress 可为 nil（不上报进度）。
-
-<a name="Query"></a>
-## type [Query](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/quality_loader.go#L40-L51>)
-
-Query 是一条标注查询：anchors 用于判定分块相关性，noise 用于判定噪声是否被清除。
-
-```go
-type Query struct {
-    // ID 查询 ID
-    ID  string
-    // Text 查询文本
-    Text string
-    // DocIDs 查询指向的文档 ID：内置形态为标注文档，BEIR 形态为 qrels 中得分大于 0 的文档
-    DocIDs []string
-    // Anchors 必须命中的原文片段，分块包含其中任一即视为相关（BEIR 形态为空）
-    Anchors []string
-    // Noise 清洗后不得出现在任何分块中的噪声片段（页眉、页码、控制字符等）
-    Noise []string
-}
-```
-
-<a name="QueryResult"></a>
-## type [QueryResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/quality_metrics.go#L121-L136>)
-
-QueryResult 是单条查询在某个模式下的检索结果。
-
-```go
-type QueryResult struct {
-    // ID 查询 ID
-    ID  string
-    // HitRank 首个相关分块的排名（1 起；0 表示前 K 内没有相关分块）
-    HitRank int
-    // Recall 该查询的 Recall@K（命中相关分块数除以相关分块总数；没有相关分块时为 0）
-    Recall float64
-    // MRR 该查询的 MRR@K
-    MRR float64
-    // NDCG 该查询的 NDCG@K
-    NDCG float64
-    // Precision 该查询的 Precision@K（前 K 个分块中相关分块数除以 K）
-    Precision float64
-    // Top 按 BM25 从高到低排列的前 K 个分块
-    Top []Chunk
+type QueryRecord struct {
+    // QueryID 查询 ID
+    QueryID string `json:"queryID"`
+    // RankedDocs 最终结果的 corpus 文档序列（已去重、截断到 K）
+    RankedDocs []string `json:"rankedDocs"`
+    // Items 注入载荷中的命中条数
+    Items int `json:"items"`
+    // ContentTokens 注入正文 token
+    ContentTokens int `json:"contentTokens"`
+    // GoldDocTokens 相关文档正文 token
+    GoldDocTokens int `json:"goldDocTokens"`
+    // PayloadTokens 载荷 JSON token
+    PayloadTokens int `json:"payloadTokens"`
+    // PayloadBytes 载荷 JSON 字节
+    PayloadBytes int `json:"payloadBytes"`
+    // TruncatedItems 被截短的命中条数
+    TruncatedItems int `json:"truncatedItems"`
+    // PayloadTrimmed 载荷是否被结构化裁剪
+    PayloadTrimmed bool `json:"payloadTrimmed"`
+    // LowConfidence 结果集是否整体低置信度
+    LowConfidence bool `json:"lowConfidence"`
+    // Empty 最终结果是否为空
+    Empty bool `json:"empty"`
+    // RetrieveMs 整次检索耗时（毫秒）
+    RetrieveMs float64 `json:"retrieveMs"`
+    // EmbedMs 向量化耗时（毫秒）
+    EmbedMs float64 `json:"embedMs"`
+    // VectorMs 向量路耗时（毫秒）
+    VectorMs float64 `json:"vectorMs"`
+    // KeywordMs 关键词路耗时（毫秒）
+    KeywordMs float64 `json:"keywordMs"`
+    // RerankMs 重排耗时（毫秒）
+    RerankMs float64 `json:"rerankMs"`
+    // Answer 答案级评测下模型输出的答案原文（未启用时为空）
+    Answer string `json:"answer,omitempty"`
+    // AnswerCorrect 答案是否命中金标答案
+    AnswerCorrect bool `json:"answerCorrect,omitempty"`
+    // AnswerError 答案生成失败的错误文本（空表示成功或未启用）
+    AnswerError string `json:"answerError,omitempty"`
+    // AnswerMs 答案生成耗时（毫秒）
+    AnswerMs float64 `json:"answerMs,omitempty"`
+    // Error 检索失败的错误文本（空表示成功）
+    Error string `json:"error,omitempty"`
 }
 ```
 
 <a name="Report"></a>
-## type [Report](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L158-L165>)
+## type [Report](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L214-L235>)
 
-Report 是一次基准运行的完整报告。
+Report 是 RAG 端到端评测结果：一份索引、一组查询与一次生产口径检索的度量。
 
 ```go
 type Report struct {
     // Dataset 数据集与裁剪规模
-    Dataset DatasetInfo `json:"dataset"`
-    // Offline 离线确定性评测结果（未执行时为 nil）
-    Offline *OfflineReport `json:"offline,omitempty"`
-    // Online 在线端到端评测结果（未执行时为 nil）
-    Online *OnlineReport `json:"online,omitempty"`
+    Dataset corpus.DatasetInfo `json:"dataset"`
+    // Tenant 导入的基准租户
+    Tenant string `json:"tenant"`
+    // ChunkMode 本次索引用到的切片模式（取自 chunking.mode）
+    ChunkMode string `json:"chunkMode"`
+    // Rerank 是否启用 LLM 重排
+    Rerank bool `json:"rerank"`
+    // Answer 是否启用答案级评测（生成答案并按金标精确匹配打分）
+    Answer bool `json:"answer"`
+    // TopK 本次评测的检索条数与截断深度
+    TopK int `json:"topK"`
+    // Metrics 质量、成本、性能与稳定性四段汇总指标
+    Metrics
+    // Index 索引侧规模与耗时
+    Index IndexStats `json:"index"`
+    // Queries 逐查询明细
+    Queries []QueryRecord `json:"queries,omitempty"`
+    // ElapsedMs 评测总耗时（毫秒）
+    ElapsedMs int64 `json:"elapsedMs"`
 }
 ```
 
-<a name="Scale"></a>
-## type [Scale](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/scale.go#L15>)
-
-Scale 是基准数据集规模档位的取值类型。
+<a name="Evaluate"></a>
+### func [Evaluate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/e2e.go#L549-L550>)
 
 ```go
-type Scale string
+func Evaluate(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, info corpus.DatasetInfo, opts Options, importProgress, queryProgress corpus.CountProgress) (Report, error)
 ```
 
-<a name="ScaleSmall"></a>数据集规模档位取值。
-
-```go
-const (
-    // ScaleSmall 小规模：快速冒烟与本地联调。
-    ScaleSmall Scale = "small"
-    // ScaleMedium 中规模：覆盖足够文档与查询的常规基准。
-    ScaleMedium Scale = "medium"
-    // ScaleLarge 大规模：使用数据集全量语料与查询。
-    ScaleLarge Scale = "large"
-)
-```
-
-<a name="ParseScale"></a>
-### func [ParseScale](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/scale.go#L31>)
-
-```go
-func ParseScale(raw string) (Scale, error)
-```
-
-ParseScale 把命令行字符串解析为档位：空值按 medium，其余必须是三档之一。
-
-<a name="Source"></a>
-## type [Source](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/acquire.go#L39>)
-
-Source 标识数据集的实际来源。
-
-```go
-type Source string
-```
-
-<a name="SourceLocal"></a>数据集来源取值。
-
-```go
-const (
-    // SourceLocal 来自调用方指定的本地目录。
-    SourceLocal Source = "local"
-    // SourceCache 来自本地缓存目录。
-    SourceCache Source = "cache"
-    // SourceDownload 本次运行刚从远端下载。
-    SourceDownload Source = "download"
-)
-```
-
-<a name="SubsetStats"></a>
-## type [SubsetStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/scale.go#L66-L75>)
-
-SubsetStats 记录裁剪前后的规模，供报告与终端输出。
-
-```go
-type SubsetStats struct {
-    // TotalDocs 数据集文档总数
-    TotalDocs int
-    // UsedDocs 实际参与基准的文档数
-    UsedDocs int
-    // TotalQueries 数据集查询总数
-    TotalQueries int
-    // UsedQueries 实际参与基准的查询数
-    UsedQueries int
-}
-```
+Evaluate 执行在线黄金标准评测：导入并索引语料 → 逐查询检索与度量 → 聚合报告。 importProgress 与 queryProgress 可为 nil（不上报进度）。

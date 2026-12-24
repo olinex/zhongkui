@@ -1,16 +1,17 @@
-package rag
+package chunking
 
 import (
 	"testing"
+	"zhongkuisec.com/zhongkui/internal/tooling/benchmark/corpus"
 )
 
 // TestEvaluateOffline 校验内置冒烟语料在全部确定性切片模式下都能产出可评估的查询结果。
 func TestEvaluateOffline(t *testing.T) {
-	ds, err := LoadBEIR("testdata/beir-smoke")
+	ds, err := corpus.LoadBEIR("testdata/beir-smoke")
 	if err != nil {
-		t.Fatalf("LoadBEIR() error = %v", err)
+		t.Fatalf("corpus.LoadBEIR() error = %v", err)
 	}
-	reports, err := EvaluateOffline(ds, DefaultTopK)
+	reports, err := EvaluateOffline(ds, 5)
 	if err != nil {
 		t.Fatalf("EvaluateOffline() error = %v", err)
 	}
@@ -29,11 +30,11 @@ func TestEvaluateOffline(t *testing.T) {
 
 // TestSummarizeModes 校验汇总结构只搬运指标而不携带分块正文。
 func TestSummarizeModes(t *testing.T) {
-	ds, err := LoadBEIR("testdata/beir-smoke")
+	ds, err := corpus.LoadBEIR("testdata/beir-smoke")
 	if err != nil {
-		t.Fatalf("LoadBEIR() error = %v", err)
+		t.Fatalf("corpus.LoadBEIR() error = %v", err)
 	}
-	reports, err := EvaluateOffline(ds, DefaultTopK)
+	reports, err := EvaluateOffline(ds, 5)
 	if err != nil {
 		t.Fatalf("EvaluateOffline() error = %v", err)
 	}

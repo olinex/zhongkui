@@ -17,6 +17,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/pkg/docconv"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 )
 
 // knowledgeSearchFormats 是 knowledge_search 允许限定的知识分区：仅代码声明生成的四类分区，
@@ -44,9 +45,6 @@ type KnowledgeHit struct {
 	Content string
 	// Score 检索相关度分数
 	Score float64
-	// Complete 内容是否为整篇文档展开结果（small-to-big）：为 true 时不再按 SnippetLimit 截断，
-	// 由上层（internal/domain/ai）在检索结果上标记。
-	Complete bool
 	// LowConfidence 本次检索结果是否整体低置信度（最高分低于相关度阈值）：由上层在检索结果上
 	// 标记，工具据此提示模型不要据此编造答案。
 	LowConfidence bool
@@ -123,6 +121,109 @@ type knowledgeSearchResult struct {
 	Message string `json:"message,omitempty"`
 }
 
+// KnowledgePayloadEntry 是注入载荷中单条命中的度量元信息：正文 token 按截断后的内容计，
+// Truncated 报告该条是否真的被 SnippetLimit 截短。
+type KnowledgePayloadEntry struct {
+	// DocumentID 所属知识文档 ID（字符串形式）
+	DocumentID string
+	// ChunkIndex 分块在文档内的序号
+	ChunkIndex int
+	// ContentTokens 该条注入正文的 token 数
+	ContentTokens int
+	// Truncated 该条是否被 SnippetLimit 截短
+	Truncated bool
+}
+
+// KnowledgePayload 是 knowledge_search 的结果载荷及其度量元信息：Text 为可直接作为工具输出的
+// JSON 文本，其余字段供基准度量注入成本使用。工具只消费 Text，不读取度量字段。
+type KnowledgePayload struct {
+	// Text 最终注入模型的工具结果文本
+	Text string
+	// Bytes Text 的字节数（结构化裁剪后的最终值）
+	Bytes int
+	// PayloadTokens Text 的 token 数（含 JSON 字段名与结构开销）
+	PayloadTokens int
+	// ContentTokens 全部命中正文 token 之和（结构化裁剪发生时取裁剪后文本 token 的上界）
+	ContentTokens int
+	// Items 命中条数（结构化裁剪前）
+	Items int
+	// Trimmed 是否触发了结构化裁剪
+	Trimmed bool
+	// TruncatedItems 被 SnippetLimit 截短的条数
+	TruncatedItems int
+	// Entries 逐条命中的度量元信息（顺序与命中一致）
+	Entries []KnowledgePayloadEntry
+}
+
+// RenderKnowledgeSearchResult 把命中条目渲染为 knowledge_search 的结果载荷：逐条按 SnippetLimit
+// 截断，拼出低置信度与空结果提示，序列化后按字节预算自检，超预算交由 budget.TrimJSON 结构化裁剪
+// （按结果条目丢弃、保留 JSON 骨架与 truncated 标记），绝不裸截断正文。
+// 工具与基准共用本函数，保证「注入模型上下文的载荷」只有一个口径。
+func RenderKnowledgeSearchResult(hits []KnowledgeHit, snippetLimit, budgetBytes int) (KnowledgePayload, error) {
+	results := make([]knowledgeSearchItem, 0, len(hits))
+	entries := make([]KnowledgePayloadEntry, 0, len(hits))
+	payload := KnowledgePayload{}
+	for _, hit := range hits {
+		content := contract.TruncateText(hit.Content, snippetLimit)
+		truncated := content != hit.Content
+		if truncated {
+			payload.TruncatedItems++
+		}
+		results = append(results, knowledgeSearchItem{
+			DocumentID: hit.DocumentID,
+			Title:      hit.Title,
+			ChunkIndex: hit.ChunkIndex,
+			Content:    content,
+			Score:      hit.Score,
+			Citation:   hit.Citation,
+		})
+		contentTokens := llm.EstimateTokens(content)
+		payload.ContentTokens += contentTokens
+		entries = append(entries, KnowledgePayloadEntry{
+			DocumentID:    hit.DocumentID,
+			ChunkIndex:    hit.ChunkIndex,
+			ContentTokens: contentTokens,
+			Truncated:     truncated,
+		})
+	}
+	result := knowledgeSearchResult{Results: results}
+	// 低置信度是结果集级事实：任一命中被上层标记（最高分不足阈值）即整体低置信度；无命中
+	// （含被阈值全部过滤）同样视为没有可用依据，而不是「知识库为空」的强断言。
+	for _, hit := range hits {
+		if hit.LowConfidence {
+			result.LowConfidence = true
+			break
+		}
+	}
+	if len(results) == 0 {
+		result.LowConfidence = true
+		result.Message = "未检索到匹配的知识，请改用其他查询词重试"
+	} else if result.LowConfidence {
+		result.Message = "检索结果的相关度偏低，请改用其他查询词重试；若仍无改善，请说明知识库中暂无相关资料"
+	}
+	raw, err := json.Marshal(result)
+	if err != nil {
+		return KnowledgePayload{}, errors.WithStack(err)
+	}
+	payload.Text = string(raw)
+	payload.Bytes = len(raw)
+	payload.PayloadTokens = llm.EstimateTokens(payload.Text)
+	payload.Items = len(results)
+	payload.Entries = entries
+	if budgetBytes <= 0 || len(raw) <= budgetBytes {
+		return payload, nil
+	}
+	payload.Trimmed = true
+	payload.Text = budget.TrimJSON(payload.Text, budgetBytes)
+	payload.Bytes = len(payload.Text)
+	payload.PayloadTokens = llm.EstimateTokens(payload.Text)
+	// 裁剪后实际注入的正文只会更少：正文 token 取裁剪后文本 token 作为上界
+	if payload.PayloadTokens < payload.ContentTokens {
+		payload.ContentTokens = payload.PayloadTokens
+	}
+	return payload, nil
+}
+
 // knowledgeSearchTool 是内置工具 knowledge_search 的 eino 实现：不持有依赖，检索器与截断长度均
 // 取自 ctx，参数 schema 由入参结构体推导。
 var knowledgeSearchTool = mustInferTool(
@@ -153,55 +254,13 @@ var knowledgeSearchTool = mustInferTool(
 		if err != nil {
 			return "", errors.WithStack(err)
 		}
-		results := make([]knowledgeSearchItem, 0, len(hits))
-		for _, hit := range hits {
-			// 整篇展开的命中（Complete）已是完整规格，截断只会让模型看不到字段定义，故原样返回
-			content := hit.Content
-			if !hit.Complete {
-				content = contract.TruncateText(hit.Content, rt.SnippetLimit)
-			}
-			results = append(results, knowledgeSearchItem{
-				DocumentID: hit.DocumentID,
-				Title:      hit.Title,
-				ChunkIndex: hit.ChunkIndex,
-				Content:    content,
-				Score:      hit.Score,
-				Citation:   hit.Citation,
-			})
+		payload, err := RenderKnowledgeSearchResult(hits, rt.SnippetLimit, rt.ResultBudgetBytes)
+		if err != nil {
+			return "", errors.WithStack(err)
 		}
-		result := knowledgeSearchResult{Results: results}
-		// 低置信度是结果集级事实：任一命中被上层标记（最高分不足阈值）即整体低置信度；无命中
-		// （含被阈值全部过滤）同样视为没有可用依据，而不是「知识库为空」的强断言。
-		for _, hit := range hits {
-			if hit.LowConfidence {
-				result.LowConfidence = true
-				break
-			}
-		}
-		if len(results) == 0 {
-			result.LowConfidence = true
-			result.Message = "未检索到匹配的知识，请改用其他查询词重试"
-		} else if result.LowConfidence {
-			result.Message = "检索结果的相关度偏低，请改用其他查询词重试；若仍无改善，请说明知识库中暂无相关资料"
-		}
-		return marshalKnowledgeResult(result, rt.ResultBudgetBytes)
+		return payload.Text, nil
 	},
 )
-
-// marshalKnowledgeResult 把结果序列化后按运行期字节预算自检：超预算时交由 budget.TrimJSON 做
-// 结构化裁剪（按结果条目丢弃、保留 JSON 骨架与 truncated 标记），而不是截断正文——裸截断会让模型
-// 读到半篇规格，且可能破坏 JSON 结构。返回值为可直接作为工具输出文本的合法 JSON（不裁剪时与原
-// 序列化完全一致）。
-func marshalKnowledgeResult(result knowledgeSearchResult, budgetBytes int) (string, error) {
-	raw, err := json.Marshal(result)
-	if err != nil {
-		return "", errors.WithStack(err)
-	}
-	if budgetBytes <= 0 || len(raw) <= budgetBytes {
-		return string(raw), nil
-	}
-	return budget.TrimJSON(string(raw), budgetBytes), nil
-}
 
 // knowledgeSearchFormat 校验并归一化可选分区：空串表示不限定；其余必须属于四类生成分区，
 // 其他取值返回英文错误，避免模型用人工导入格式绕过检索范围约定。

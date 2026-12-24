@@ -1,5 +1,5 @@
-// 本文件承载知识库检索器 Retriever 及其全部方法：检索选项、混合检索与重排、small-to-big 展开、
-// 试运行评估与使用统计回写；面向内置工具的检索适配器 Searcher 亦在此声明。
+// 本文件承载知识库检索器 Retriever 及其全部方法：检索选项、混合检索与重排、试运行评估与
+// 使用统计回写；面向内置工具的检索适配器 Searcher 亦在此声明。
 package knowledge
 
 import (
@@ -25,6 +25,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/docconv"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 	"zhongkuisec.com/zhongkui/internal/pkg/textsearch"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
@@ -50,6 +51,36 @@ func pathsIncludeKeyword(paths config.RetrievalPaths) bool {
 	default:
 		return false
 	}
+}
+
+// RetrieveTrace 是一次检索的观测快照：阶段耗时（毫秒，含小数）与重排模型用量。由调用方经
+// WithRetrieveTrace 传入指针，Retrieve 在返回前填充；生产路径不注入，此时各阶段只做本地计时不做
+// 记录，检索返回值与行为不变。基准与召回诊断据此量化成本与耗时，不得据此改变检索逻辑。
+type RetrieveTrace struct {
+	// EmbedMs 查询向量化耗时
+	EmbedMs float64
+	// VectorMs 向量路 SQL 耗时
+	VectorMs float64
+	// KeywordMs 关键词路 SQL 耗时
+	KeywordMs float64
+	// FuseMs 融合、去重与候选截断耗时
+	FuseMs float64
+	// RerankMs LLM 重排耗时
+	RerankMs float64
+	// TotalMs 整个 Retrieve 调用耗时
+	TotalMs float64
+	// RerankCalls 实际发起的重排模型调用次数（每次检索最多 1）
+	RerankCalls int
+	// RerankPromptTokens 重排提示词 token 用量
+	RerankPromptTokens int
+	// RerankCompletionTokens 重排回复 token 用量
+	RerankCompletionTokens int
+	// RerankTokensEstimated 用量是否为本地估算（模型未回传 usage）
+	RerankTokensEstimated bool
+	// RerankSkipped 本次检索未调用重排（调用方跳过、未启用重排或档位缺失）
+	RerankSkipped bool
+	// RerankFallback 本次检索尝试重排但档位不可用、调用失败或回复无法解析，回落融合排序
+	RerankFallback bool
 }
 
 // RetrieveOptions 是 Retriever.Retrieve 的实现专属调用参数，经 retriever.Option 注入。
@@ -82,6 +113,8 @@ type RetrieveOptions struct {
 	// SkipRerank 跳过 LLM 重排，直接返回融合排序前 TopK：供离线基准等需要低成本、
 	// 可复现检索口径的调用方使用；为零值时保持原有「尝试重排、失败降级」的行为。
 	SkipRerank bool
+	// Trace 观测快照：非空时由 Retrieve 填充阶段耗时与重排用量，仅供基准与诊断使用。
+	Trace *RetrieveTrace
 }
 
 // WithTenant 设置检索租户。
@@ -116,6 +149,14 @@ func WithRetrieveTopK(topK int) retriever.Option {
 func WithSkipRerank() retriever.Option {
 	return retriever.WrapImplSpecificOptFn(func(o *RetrieveOptions) {
 		o.SkipRerank = true
+	})
+}
+
+// WithRetrieveTrace 注入观测快照：Retrieve 在返回前填充阶段耗时、重排 token 用量与展开统计，
+// 仅供基准与召回诊断使用，生产调用不得传入（不注入时不做任何记录）。
+func WithRetrieveTrace(trace *RetrieveTrace) retriever.Option {
+	return retriever.WrapImplSpecificOptFn(func(o *RetrieveOptions) {
+		o.Trace = trace
 	})
 }
 
@@ -193,6 +234,13 @@ func (r *Retriever) resolveRerankChat() (llmaccess.ChatGenerator, error) {
 	return llmaccess.FlashChat(r.resolver)
 }
 
+// FlashChat 按调用点声明的低档位（flash）解析对话客户端，供基准（答案级评测）复用与重排完全
+// 相同的模型档位，避免答案级引入额外的模型口径差异；resolver 未注入时返回 (nil, nil)，与重排的
+// 降级口径一致。生产链路不调用本方法。
+func (r *Retriever) FlashChat() (llmaccess.ChatGenerator, error) {
+	return r.resolveRerankChat()
+}
+
 // retrieveOptions 解析本次检索实际生效的参数：先以行为参数（retrieval.*）为默认值，再叠加
 // 调用方经 opts 注入的覆盖，最后做两处归一化（Candidates 非正数时取 TopK；TopK 非正数或
 // 超过 Candidates 时取 Candidates）。检索路不做归一化：其取值要么来自库侧参数
@@ -234,6 +282,8 @@ func (r *Retriever) retrieveOptions(opts ...retriever.Option) *RetrieveOptions {
 // 的命中被丢弃，全部被丢弃时结果集标记低置信度并记录指标，避免把噪声当作依据。
 func (r *Retriever) Retrieve(ctx context.Context, query string, opts ...retriever.Option) ([]*schema.Document, error) {
 	o := r.retrieveOptions(opts...)
+	trace := o.Trace
+	start := time.Now()
 	if strings.TrimSpace(query) == "" {
 		return nil, errors.New("retriever: empty query")
 	}
@@ -243,28 +293,44 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, opts ...retrieve
 		keywordHits []*retrieval.RetrievalResult
 	)
 	if pathsIncludeVector(o.Paths) {
+		stageStart := time.Now()
 		queryVec, err := r.embed.EmbedStrings(ctx, []string{query})
 		if err != nil {
 			return nil, errors.WithStack(err)
 		}
+		if trace != nil {
+			trace.EmbedMs = float64(time.Since(stageStart).Microseconds()) / 1000
+		}
+		stageStart = time.Now()
 		var vectorErr error
 		if vectorHits, vectorErr = r.vectorRetrieve(ctx, o, queryVec[0]); vectorErr != nil {
 			return nil, errors.WithStack(vectorErr)
 		}
+		if trace != nil {
+			trace.VectorMs = float64(time.Since(stageStart).Microseconds()) / 1000
+		}
 	}
 	if pathsIncludeKeyword(o.Paths) {
+		stageStart := time.Now()
 		var keywordErr error
 		if keywordHits, keywordErr = r.keywordRetrieve(ctx, o, query); keywordErr != nil {
 			return nil, errors.WithStack(keywordErr)
 		}
+		if trace != nil {
+			trace.KeywordMs = float64(time.Since(stageStart).Microseconds()) / 1000
+		}
 		// 关键词路候选条数是「中文关键词召回是否变弱」的唯一线上直接观测量（见 metrics.go）
 		recordKeywordHits(ctx, len(keywordHits))
 	}
+	stageStart := time.Now()
 	cands := retrieval.FuseRetrievalResults(vectorHits, keywordHits, o.Fusion, o.Weights)
 	// 内容去重先于候选截断与重排：重复命中会占掉 candidates/topK 名额、把真正独立的候选
 	// 挤出短名单，还会让重排在同一段文本的多个副本上重复判定（见 dedupeSimilarResults）
 	cands = retrieval.DedupeSimilarResults(cands)
 	cands = retrieval.SelectTopK(cands, o.Candidates)
+	if trace != nil {
+		trace.FuseMs = float64(time.Since(stageStart).Microseconds()) / 1000
+	}
 
 	// 重排、降级与相关度阈值统一由 finalizeResults 处理（见该方法的降级阶梯）
 	final, lowConfidence := r.finalizeResults(ctx, o, query, cands)
@@ -272,10 +338,10 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, opts ...retrieve
 	for _, res := range final {
 		res.LowConfidence = lowConfidence
 	}
-	// small-to-big：命中分块所属文档整篇并入结果（见 expandDocuments）。展开发生在重排之后，
-	// 使向量/关键词/重排都作用于语义聚焦的小分块，仅最终返回的内容提升为整篇。
-	final = r.expandDocuments(ctx, final)
 	docs := toSchemaDocuments(final)
+	if trace != nil {
+		trace.TotalMs = float64(time.Since(start).Microseconds()) / 1000
+	}
 	// 命中回写使用统计：仅统计最终返回的文档，异步执行且失败仅告警，不影响检索结果
 	r.touchUsageAsync(ctx, docs)
 	return docs, nil
@@ -285,23 +351,40 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, opts ...retrieve
 // 调用点声明的 flash 档位解析重排客户端——resolver 未注入时同样直接取前 TopK（重排未启用，
 // 不是故障），档位未绑定或解析失败时记降级指标与告警后回落（重排不可用不应让检索失败），
 // 重排调用或解析失败时同样回落。最后按 retrieval.minRelevanceScore 过滤，并返回结果集是否
-// 低置信度（最高分不足阈值、全部被过滤）。
+// 低置信度（最高分不足阈值、全部被过滤）。trace 非空时记录重排是否跳过 / 回落与实际用量。
 func (r *Retriever) finalizeResults(ctx context.Context, o *RetrieveOptions, query string, cands []*retrieval.RetrievalResult) ([]*retrieval.RetrievalResult, bool) {
+	trace := o.Trace
 	var final []*retrieval.RetrievalResult
 	if o.SkipRerank {
+		if trace != nil {
+			trace.RerankSkipped = true
+		}
 		final = retrieval.SelectTopK(cands, o.TopK)
 	} else {
 		chat, err := r.resolveRerankChat()
 		switch {
 		case err != nil:
 			recordRerankUnavailable(ctx)
+			if trace != nil {
+				trace.RerankFallback = true
+			}
 			r.warnf(ctx, "retriever: rerank model is unavailable, falling back to fusion order: %v", err)
 			final = retrieval.SelectTopK(cands, o.TopK)
 		case chat == nil:
+			if trace != nil {
+				trace.RerankSkipped = true
+			}
 			final = retrieval.SelectTopK(cands, o.TopK)
 		default:
-			ranked, rerankErr := r.rerank(ctx, chat, query, cands, o.TopK)
+			stageStart := time.Now()
+			ranked, rerankErr := r.rerank(ctx, chat, query, cands, o.TopK, trace)
+			if trace != nil {
+				trace.RerankMs = float64(time.Since(stageStart).Microseconds()) / 1000
+			}
 			if rerankErr != nil {
+				if trace != nil {
+					trace.RerankFallback = true
+				}
 				r.warnf(ctx, "retriever: rerank failed, falling back to fusion order: %v", rerankErr)
 				final = retrieval.SelectTopK(cands, o.TopK)
 				break
@@ -319,8 +402,9 @@ func (r *Retriever) finalizeResults(ctx context.Context, o *RetrieveOptions, que
 // rerank 将候选块发给 chat 模型按相关度排序：模型须返回 JSON 数组（按相关度降序的
 // 候选序号），解析失败或返回无效序号时返回错误（上层降级为融合排序）。chat 由调用方
 // 经 resolveRerankChat 按声明的 flash 档位解析后传入。prompt 与系统指令均为中文，
-// 要求模型仅输出 JSON。
-func (r *Retriever) rerank(ctx context.Context, chat llmaccess.ChatGenerator, query string, cands []*retrieval.RetrievalResult, topK int) ([]*retrieval.RetrievalResult, error) {
+// 要求模型仅输出 JSON。trace 非空时记录调用次数与 token 用量，模型未回传 usage 时按提示词
+// 与实际回复估算并标记为估算值。
+func (r *Retriever) rerank(ctx context.Context, chat llmaccess.ChatGenerator, query string, cands []*retrieval.RetrievalResult, topK int, trace *RetrieveTrace) ([]*retrieval.RetrievalResult, error) {
 	settings := r.params.Get()
 	userMessage, err := buildRerankPrompt(ctx, query, cands, settings.Retrieval.RerankSnippetLimit)
 	if err != nil {
@@ -334,6 +418,10 @@ func (r *Retriever) rerank(ctx context.Context, chat llmaccess.ChatGenerator, qu
 	resp, err := chat.Generate(ctx, messages, model.WithTemperature(float32(settings.Retrieval.RerankTemperature)))
 	if err != nil {
 		return nil, errors.WithStack(err)
+	}
+	if trace != nil {
+		trace.RerankCalls++
+		recordRerankUsage(trace, messages, resp)
 	}
 	indices, err := parseRerankIndices(resp.Content)
 	if err != nil {
@@ -352,6 +440,26 @@ func (r *Retriever) rerank(ctx context.Context, chat llmaccess.ChatGenerator, qu
 		return nil, errors.New("retriever: rerank returned no valid candidate indices")
 	}
 	return retrieval.SelectTopK(ranked, topK), nil
+}
+
+// recordRerankUsage 把一次重排调用的 token 用量写入快照：优先取模型回传的 usage，缺失时按
+// 提示词与实际回复用 llm.EstimateTokens 估算并标记 RerankTokensEstimated。
+func recordRerankUsage(trace *RetrieveTrace, messages []*schema.Message, resp *schema.Message) {
+	if resp != nil && resp.ResponseMeta != nil && resp.ResponseMeta.Usage != nil {
+		usage := resp.ResponseMeta.Usage
+		trace.RerankPromptTokens = usage.PromptTokens
+		trace.RerankCompletionTokens = usage.CompletionTokens
+		return
+	}
+	trace.RerankTokensEstimated = true
+	for _, message := range messages {
+		if message != nil {
+			trace.RerankPromptTokens += llm.EstimateTokens(message.Content)
+		}
+	}
+	if resp != nil {
+		trace.RerankCompletionTokens = llm.EstimateTokens(resp.Content)
+	}
 }
 
 // parseRerankIndices 解析模型返回的 JSON 序号数组；容忍 ```json 代码围栏包裹。
@@ -377,8 +485,7 @@ func parseRerankIndices(content string) ([]int, error) {
 }
 
 // toSchemaDocuments 将检索结果转为 eino schema.Document，MetaData 携带 documentID、
-// title、chunkIndex、score、complete（内容是否为整篇展开结果）与 lowConfidence（结果集是否
-// 整体低置信度），Content 为该块检索文本。
+// title、chunkIndex、score 与 lowConfidence（结果集是否整体低置信度），Content 为该块检索文本。
 func toSchemaDocuments(results []*retrieval.RetrievalResult) []*schema.Document {
 	out := make([]*schema.Document, 0, len(results))
 	for _, r := range results {
@@ -391,7 +498,6 @@ func toSchemaDocuments(results []*retrieval.RetrievalResult) []*schema.Document 
 				"title":         r.Title,
 				"chunkIndex":    r.ChunkIndex,
 				"score":         r.Score,
-				"complete":      r.Complete,
 				"lowConfidence": r.LowConfidence,
 			},
 		})
@@ -411,16 +517,21 @@ type Searcher struct {
 	DocIDs []uint
 	// Collector 命中采集器（可空）
 	Collector *Collector
+	// Options 追加给底层检索器的按次选项（如观测快照）：仅供基准与诊断注入，
+	// 生产构造不传，保证生产检索口径不受影响。
+	Options []retriever.Option
 }
 
 // Search 按 query 与可选分区对当前租户的知识库执行一次混合检索：租户与文档限定由
 // Searcher 持有，模型只能选择分区（format）；检索失败以 errors.WithStack 包装返回（英文），
-// 成功时把命中记入采集器并转换为 tools.KnowledgeHit 列表返回。
+// 成功时把命中记入采集器并转换为 tools.KnowledgeHit 列表返回。Options 追加在租户与限定
+// 选项之后，供基准注入观测快照。
 func (s *Searcher) Search(ctx context.Context, query string, format docconv.Format) ([]tools.KnowledgeHit, error) {
 	opts := []retriever.Option{WithTenant(s.TenantName), WithDocIDs(s.DocIDs)}
 	if format != "" {
 		opts = append(opts, WithFormat(format))
 	}
+	opts = append(opts, s.Options...)
 	docs, err := s.Retriever.Retrieve(ctx, query, opts...)
 	if err != nil {
 		return nil, errors.WithStack(err)
@@ -439,7 +550,6 @@ func (s *Searcher) Search(ctx context.Context, query string, format docconv.Form
 			ChunkIndex:    r.ChunkIndex,
 			Content:       r.Content,
 			Score:         r.Score,
-			Complete:      r.Complete,
 			LowConfidence: r.LowConfidence,
 			Citation:      citation,
 		})
@@ -598,62 +708,6 @@ func (r *Retriever) DryRun(ctx context.Context, query string, report contract.Ev
 	}
 	out.Meta.TotalElapsedMs = time.Since(totalStart).Milliseconds()
 	return out, nil
-}
-
-// expandDocuments 对最终检索结果做 small-to-big 展开（父块 = 整篇文档）：命中分块所属文档整篇
-// 拼回后替换该文档首条命中的内容并标记 Complete，同文档的其余命中删除，从而在保持检索粒度
-// 的同时让消费方拿到完整规格（分块内容在工具与评估侧会被截断，整篇展开则不再截断）。
-// 展开受 retrieval.expandDocLimitBytes 限制（按 UTF-8 字节计，与工具结果预算同源：整篇字节超限
-// 的文档保持原分块结果）；取数失败仅告警，与使用统计回写同策略：增强逻辑失败绝不中断检索。
-func (r *Retriever) expandDocuments(ctx context.Context, results []*retrieval.RetrievalResult) []*retrieval.RetrievalResult {
-	if len(results) == 0 {
-		return results
-	}
-	limitBytes := r.params.Get().Retrieval.ExpandDocLimitBytes
-	if limitBytes <= 0 {
-		return results
-	}
-	docIDs := resultDocumentIDs(results)
-	if len(docIDs) == 0 {
-		return results
-	}
-	fullTexts, err := r.loadDocFullTexts(ctx, docIDs)
-	if err != nil {
-		r.warnf(ctx, "retriever: load documents for small-to-big expansion failed: %v", err)
-		return results
-	}
-	return mergeExpandedResults(results, fullTexts, limitBytes)
-}
-
-// loadDocFullTexts 读取给定文档的整篇检索文本：按分块序号升序拼接「标题路径 + 正文」，
-// 与单条命中返回的文本形态一致（见 rowsToResults）。仅读取未软删除的文档；无分块的文档不出现。
-func (r *Retriever) loadDocFullTexts(ctx context.Context, docIDs []uint) (map[uint]string, error) {
-	var alive []uint
-	// KnowledgeDocument 使用 gorm.Model（含 DeletedAt），软删除文档由 GORM 默认作用域自动排除
-	if err := r.db.WithContext(ctx).Model(&ai.KnowledgeDocument{}).
-		Where("id IN ?", docIDs).
-		Pluck("id", &alive).Error; err != nil {
-		return nil, errors.WithStack(err)
-	}
-	if len(alive) == 0 {
-		return nil, nil
-	}
-	var chunks []ai.KnowledgeChunk
-	if err := r.db.WithContext(ctx).
-		Select("document_id", "chunk_index", "heading_path", "content").
-		Where("document_id IN ?", alive).
-		Order("document_id, chunk_index").
-		Find(&chunks).Error; err != nil {
-		return nil, errors.WithStack(err)
-	}
-	full := make(map[uint]string, len(alive))
-	for _, chunk := range chunks {
-		full[chunk.DocumentID] += strings.TrimSpace(string(chunk.HeadingPath.Value())+"\n"+string(chunk.Content.Value())) + "\n\n"
-	}
-	for id, text := range full {
-		full[id] = strings.TrimSpace(text)
-	}
-	return full, nil
 }
 
 // TouchUsage 递增给定知识文档的 use_count 与 last_used_at；ids 为空直接返回 nil。

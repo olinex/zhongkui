@@ -1,4 +1,4 @@
-package rag
+package corpus
 
 import (
 	"archive/zip"

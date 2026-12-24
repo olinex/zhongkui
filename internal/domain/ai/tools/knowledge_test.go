@@ -42,7 +42,57 @@ func knowledgeRuntimeCtx(searcher KnowledgeSearcher, snippetLimit int) context.C
 	})
 }
 
-// TestKnowledgeSearch_MissingRuntime 覆盖未注入运行期或检索器为 nil 时返回英文错误。
+// TestRenderKnowledgeSearchResult_MatchesTool 校验工具输出与导出渲染函数逐字节一致，且度量
+// 元信息（条数、截断标记、正文 token）与实际文本一致；结构化裁剪时标记 Trimmed。
+func TestRenderKnowledgeSearchResult_MatchesTool(t *testing.T) {
+	hits := []KnowledgeHit{
+		{DocumentID: "d1", Title: "规则", ChunkIndex: 0, Content: strings.Repeat("长", 20), Score: 0.9, Citation: 1},
+		{DocumentID: "d2", Title: "部署", ChunkIndex: 1, Content: "简短正文", Score: 0.5, Citation: 2},
+	}
+	s := &fakeKnowledgeSearcher{hits: hits}
+	out, err := knowledgeSearchTool.InvokableRun(knowledgeRuntimeCtx(s, 5), `{"query":"q"}`)
+	if err != nil {
+		t.Fatalf("InvokableRun error = %v", err)
+	}
+	payload, err := RenderKnowledgeSearchResult(hits, 5, 0)
+	if err != nil {
+		t.Fatalf("RenderKnowledgeSearchResult error = %v", err)
+	}
+	if out != payload.Text {
+		t.Errorf("tool output and rendered text differ:\n tool=%q\n render=%q", out, payload.Text)
+	}
+	if payload.Items != len(hits) || len(payload.Entries) != len(hits) {
+		t.Errorf("items = %d / entries = %d, want %d", payload.Items, len(payload.Entries), len(hits))
+	}
+	if payload.Trimmed {
+		t.Error("trimmed = true, want false without a byte budget")
+	}
+	if payload.TruncatedItems != 1 || !payload.Entries[0].Truncated || payload.Entries[1].Truncated {
+		t.Errorf("truncated items = %d (%+v), want only the over-long hit truncated", payload.TruncatedItems, payload.Entries)
+	}
+	if payload.Entries[0].ContentTokens == 0 || payload.Entries[1].ContentTokens == 0 {
+		t.Errorf("content tokens = %+v, want positive per-entry tokens", payload.Entries)
+	}
+	if payload.Bytes != len(payload.Text) {
+		t.Errorf("bytes = %d, want %d", payload.Bytes, len(payload.Text))
+	}
+
+	trimmed, err := RenderKnowledgeSearchResult(hits, 5, 120)
+	if err != nil {
+		t.Fatalf("RenderKnowledgeSearchResult (budget) error = %v", err)
+	}
+	if !trimmed.Trimmed {
+		t.Fatalf("trimmed = false, want structured trimming at a 120 byte budget (payload=%d bytes)", trimmed.Bytes)
+	}
+	if trimmed.Bytes > 120 {
+		t.Errorf("bytes = %d, want <= 120 after structured trimming", trimmed.Bytes)
+	}
+	if trimmed.ContentTokens > trimmed.PayloadTokens {
+		t.Errorf("content tokens = %d > payload tokens = %d, want the trimmed content bounded by the payload",
+			trimmed.ContentTokens, trimmed.PayloadTokens)
+	}
+}
+
 func TestKnowledgeSearch_MissingRuntime(t *testing.T) {
 	run := knowledgeSearchTool
 	args := `{"query":"how to write a rule"}`
@@ -198,11 +248,10 @@ func TestKnowledgeSearch_LowConfidence(t *testing.T) {
 	}
 }
 
-// TestKnowledgeSearch_CompleteNotTruncated 覆盖整篇展开的命中（Complete=true）不受 SnippetLimit
-// 截断：整篇已是完整规格，截断只会让模型看不到字段定义。
-func TestKnowledgeSearch_CompleteNotTruncated(t *testing.T) {
+// TestKnowledgeSearch_TruncatesLongHit 覆盖超长命中按 SnippetLimit 截断：载荷中的正文即截断后的内容。
+func TestKnowledgeSearch_TruncatesLongHit(t *testing.T) {
 	long := "一二三四五六七八九十"
-	s := &fakeKnowledgeSearcher{hits: []KnowledgeHit{{DocumentID: "d", Content: long, Complete: true}}}
+	s := &fakeKnowledgeSearcher{hits: []KnowledgeHit{{DocumentID: "d", Content: long}}}
 	out, err := knowledgeSearchTool.InvokableRun(knowledgeRuntimeCtx(s, 3), `{"query":"q"}`)
 	if err != nil {
 		t.Fatalf("InvokableRun error = %v", err)
@@ -211,8 +260,8 @@ func TestKnowledgeSearch_CompleteNotTruncated(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &decoded); err != nil {
 		t.Fatalf("result %q is not valid JSON: %v", out, err)
 	}
-	if got := decoded.Results[0].Content; got != long {
-		t.Errorf("complete content = %q, want the untruncated %q", got, long)
+	if got := decoded.Results[0].Content; got != "一二三..." {
+		t.Errorf("content = %q, want the truncated %q", got, "一二三...")
 	}
 }
 
@@ -297,7 +346,6 @@ func TestKnowledgeSearch_ResultBudget(t *testing.T) {
 			DocumentID: fmt.Sprintf("doc-%d", i),
 			Title:      fmt.Sprintf("文档-%d", i),
 			Content:    content,
-			Complete:   true,
 			Citation:   i + 1,
 		})
 	}

@@ -24,8 +24,7 @@ type Text string
 
 // Settings 是全部可调参数的确定性声明：分组结构体名（小写）即参数分组，字段声明顺序即
 // 注册表顺序（即前端展示顺序），字段类型即参数类型，key 标签即库内参数键。单键取值与同组
-// 关系由 binding 标签声明并随 validator.Check 一次性校验；跨分组关系见 relationRule；
-// 标签无法表达的约束见 DecodeSettings。
+// 关系由 binding 标签声明并随 validator.Check 一次性校验；标签无法表达的约束见 DecodeSettings。
 type Settings struct {
 	// Agent Agent 对话的提示词、消息分节标题与上下文截断
 	Agent AgentSettings
@@ -94,9 +93,6 @@ type RetrievalSettings struct {
 	TopK int `key:"retrieval.topK" binding:"gt=0"`
 	// Candidates 向量路与关键词路各自的候选条数
 	Candidates int `key:"retrieval.candidates"`
-	// ExpandDocLimitBytes 一次检索中整篇展开的累计字节上限；与单条工具结果的字节预算同源
-	// （context.toolResultTrimBytes），保证展开结果能完整通过工具结果裁剪。非正数表示关闭整篇展开
-	ExpandDocLimitBytes int `key:"retrieval.expandDocLimitBytes"`
 	// Paths 一次检索执行哪些路（hybrid / vector / keyword）：hybrid 同时跑向量路与关键词路并融合；
 	// keyword 单路不调用 embedding 模型（embedding 不可用时的降级口径，也用于召回诊断）；
 	// vector 单路丢弃中文关键词召回，仅在确知语料以语义匹配为主时使用。分路基准与召回诊断
@@ -228,21 +224,10 @@ type SkillSettings struct {
 	MaxContentRunes int `key:"skill.maxContentRunes" binding:"gt=0"`
 }
 
-// relationRule 是跨分组关系的校验视图：单键标签只能比较同一结构体内的字段，故把跨分组的
-// 「工具结果字节上限不小于整篇展开预算」装进独立结构体后经同一引擎校验。两者同为字节单位，
-// 展开预算必须不大于单条工具结果的字节上限，否则展开后的整篇结果必然在回灌模型前被结构化裁剪，
-// 白费展开成本；ExpandDocLimitBytes 为负 / 零（关闭整篇展开）时比较天然通过。
-type relationRule struct {
-	// ToolResultTrimBytes 单条工具结果注入模型上下文前的字节上限
-	ToolResultTrimBytes int `binding:"gtefield=ExpandDocLimitBytes"`
-	// ExpandDocLimitBytes 一次检索中整篇展开的累计字节上限
-	ExpandDocLimitBytes int
-}
-
 // DecodeSettings 把 agent_params 的「参数键 → 库内文本」映射收敛为类型化 Settings，并在同一次
-// 调用内完成全部校验：逐键解析（类型与封闭取值）、binding 标签（必填与同组关系）、跨分组关系
-// 视图，以及无法用标签表达的「融合权重不同时为零」。任一不满足即返回英文错误（含参数键），
-// 供启动期强校验与参数写入接口复用。
+// 调用内完成全部校验：逐键解析（类型与封闭取值）、binding 标签（必填与同组关系），以及无法用
+// 标签表达的「融合权重不同时为零」。任一不满足即返回英文错误（含参数键），供启动期强校验与
+// 参数写入接口复用。
 func DecodeSettings(values map[string]string) (Settings, error) {
 	var settings Settings
 	target := reflect.ValueOf(&settings).Elem()
@@ -264,13 +249,6 @@ func DecodeSettings(values map[string]string) (Settings, error) {
 		fieldValue.Set(reflect.ValueOf(parsed).Convert(fieldValue.Type()))
 	}
 	if err := validator.Check(&settings); err != nil {
-		return Settings{}, describeValidation(err)
-	}
-	relation := relationRule{
-		ToolResultTrimBytes: settings.Context.ToolResultTrimBytes,
-		ExpandDocLimitBytes: settings.Retrieval.ExpandDocLimitBytes,
-	}
-	if err := validator.Check(&relation); err != nil {
 		return Settings{}, describeValidation(err)
 	}
 	// 融合权重允许单侧为零，但不允许同时为零：weighted 融合按两者加权，双零会让所有融合分为零；

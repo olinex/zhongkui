@@ -13,7 +13,7 @@ func TestPromptTemplates_ChunkAndClaims(t *testing.T) {
 	ctx := context.Background()
 	results := []retrieval.RetrievalResult{
 		{Title: "A", Content: "alpha"},
-		{Title: "B", Content: "beta", Complete: true},
+		{Title: "B", Content: "beta"},
 	}
 	chunkMessage, err := buildEvalChunkPrompt(ctx, "q", results, 100)
 	if err != nil {
