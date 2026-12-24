@@ -869,6 +869,7 @@ FROM (VALUES
 - "content"：面向用户可见的 Markdown 回答。回答语言与用户提问的语言保持一致。
 - "draft"：承载结构化事实、抽取的实体或可供下游自动化使用的可执行计划的 JSON 对象；没有适用内容时用 {}。
 - 当回答需要引用知识库中的既有资料时，调用内置工具 knowledge_search（可用不同查询多次调用），并按约定的 citation 编号在正文中标注来源。
+- 当 knowledge_search 没有返回结果、或返回结果与问题无关时，明确说明知识库中未找到相关内容，不得凭常识臆测或编造。
 - 绝不编造所给上下文之外的事实。$$
     ),
     (
@@ -880,6 +881,7 @@ FROM (VALUES
 规则：
 - 回答使用 Markdown 编排：标题、列表、表格、代码块均可；代码块请标注语言。
 - 需要引用平台知识库中的既有资料时，调用内置工具 knowledge_search（可用不同查询多次调用），并按约定的 citation 编号在正文中标注来源。
+- 当 knowledge_search 没有返回结果、或返回结果与问题无关时，明确说明知识库中未找到相关内容，不得凭常识臆测或编造。
 - 绝不编造所给上下文与工具结果之外的事实。$$
     ),
     (
@@ -944,15 +946,25 @@ FROM (VALUES
     ('agent.llmTimeoutRetryEnabled', 'true'),
     ('agent.llmTimeoutRetryMaxRetries', '3'),
     ('agent.llmTimeoutRetryMultiplier', '2'),
-    ('retrieval.topK', '5'),
+    ('retrieval.maxTopK', '10'),
+    ('retrieval.adaptiveTopK', 'true'),
+    ('retrieval.adaptiveScoreRatio', '0.8'),
+    ('retrieval.adaptiveMinClusterGap', '0.5'),
     ('retrieval.candidates', '30'),
     ('retrieval.paths', 'hybrid'),
     ('retrieval.fusion', 'rrf'),
+    ('retrieval.fineRerank', 'false'),
     ('retrieval.weightVector', '0.6'),
     ('retrieval.weightKeyword', '0.4'),
     (
         'retrieval.rerankSystemPrompt',
-        $$你是检索增强生成（RAG）的相关度重排器。把给出的分块按与查询的相关度排序，并且仅回复一个 JSON 数组，元素为分块序号，按相关度从高到低排列，例如 [3,1,0]。不要输出任何其他文本。$$
+        $$你是检索增强生成（RAG）的相关度重排器。输入是查询与带序号的候选分块，输出是候选序号按相关度从高到低的排列。
+输出契约（必须严格遵守）：
+1. 只输出一个 JSON 整数数组，例如 [3,1,0]；第一个字符必须是 [，最后一个字符必须是 ]。
+2. 数组元素只能是候选序号整数，不得输出分数、分块正文或任何解释。
+3. 不得使用 Markdown 代码块、列表符号、前后缀说明，也不要输出思考过程。
+4. 只排列确实与查询相关的候选，弱相关或无关的候选排在最后，且不要遗漏候选序号。
+违反上述契约的输出视为无效。$$
     ),
     ('retrieval.rerankSnippetLimit', '500'),
     ('retrieval.rerankTemperature', '0.2'),

@@ -30,10 +30,14 @@ func validValues() map[string]string {
 		"agent.llmTimeoutRetryEnabled":      "true",
 		"agent.llmTimeoutRetryMaxRetries":   "3",
 		"agent.llmTimeoutRetryMultiplier":   "2",
-		"retrieval.topK":                    "5",
+		"retrieval.maxTopK":                 "10",
+		"retrieval.adaptiveTopK":            "true",
+		"retrieval.adaptiveScoreRatio":      "0.8",
+		"retrieval.adaptiveMinClusterGap":   "0.5",
 		"retrieval.candidates":              "30",
 		"retrieval.paths":                   "hybrid",
 		"retrieval.fusion":                  "rrf",
+		"retrieval.fineRerank":              "false",
 		"retrieval.weightVector":            "0.6",
 		"retrieval.weightKeyword":           "0.4",
 		"retrieval.rerankSystemPrompt":      "rerank system prompt",
@@ -106,11 +110,15 @@ func TestSpecs_DerivedFromSettings(t *testing.T) {
 		t.Errorf("group order = %v, want %v", groups, want)
 	}
 	kinds := map[string]ParamKind{
-		"agent.systemPrompt":     ParamKindText,
-		"agent.defaultSlot":      ParamKindString,
-		"retrieval.topK":         ParamKindInt,
-		"retrieval.weightVector": ParamKindFloat,
-		"agent.nextStepsEnabled": ParamKindBool,
+		"agent.systemPrompt":              ParamKindText,
+		"agent.defaultSlot":               ParamKindString,
+		"retrieval.maxTopK":               ParamKindInt,
+		"retrieval.adaptiveTopK":          ParamKindBool,
+		"retrieval.adaptiveScoreRatio":    ParamKindFloat,
+		"retrieval.adaptiveMinClusterGap": ParamKindFloat,
+		"retrieval.weightVector":          ParamKindFloat,
+		"retrieval.fineRerank":            ParamKindBool,
+		"agent.nextStepsEnabled":          ParamKindBool,
 	}
 	for key, want := range kinds {
 		spec, ok := Lookup(key)
@@ -157,12 +165,12 @@ func TestSpecs_ValueSpaces(t *testing.T) {
 
 // TestLookup 校验按键查询参数元信息：命中时返回完整元信息，未声明时返回 ok=false。
 func TestLookup(t *testing.T) {
-	spec, ok := Lookup("retrieval.topK")
+	spec, ok := Lookup("retrieval.maxTopK")
 	if !ok {
-		t.Fatal("Lookup(retrieval.topK) ok = false, want true")
+		t.Fatal("Lookup(retrieval.maxTopK) ok = false, want true")
 	}
 	if spec.Group != "retrieval" || spec.Kind != ParamKindInt {
-		t.Errorf("Lookup(retrieval.topK) = %+v, want group=retrieval kind=int", spec)
+		t.Errorf("Lookup(retrieval.maxTopK) = %+v, want group=retrieval kind=int", spec)
 	}
 	if _, ok := Lookup("not.declared"); ok {
 		t.Errorf("Lookup(not.declared) ok = true, want false")
@@ -176,8 +184,17 @@ func TestDecodeSettings_Values(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DecodeSettings(valid values) error = %v, want nil", err)
 	}
-	if settings.Retrieval.TopK != 5 {
-		t.Errorf("Retrieval.TopK = %d, want 5", settings.Retrieval.TopK)
+	if settings.Retrieval.MaxTopK != 10 {
+		t.Errorf("Retrieval.MaxTopK = %d, want 10", settings.Retrieval.MaxTopK)
+	}
+	if !settings.Retrieval.AdaptiveTopK {
+		t.Error("Retrieval.AdaptiveTopK = false, want true")
+	}
+	if settings.Retrieval.AdaptiveScoreRatio != 0.8 {
+		t.Errorf("Retrieval.AdaptiveScoreRatio = %v, want 0.8", settings.Retrieval.AdaptiveScoreRatio)
+	}
+	if settings.Retrieval.AdaptiveMinClusterGap != 0.5 {
+		t.Errorf("Retrieval.AdaptiveMinClusterGap = %v, want 0.5", settings.Retrieval.AdaptiveMinClusterGap)
 	}
 	if settings.Retrieval.WeightVector != 0.6 {
 		t.Errorf("Retrieval.WeightVector = %v, want 0.6", settings.Retrieval.WeightVector)
@@ -206,8 +223,8 @@ func TestDecodeSettings_Errors(t *testing.T) {
 	}{
 		{
 			name:   "missing key",
-			mutate: func(values map[string]string) { delete(values, "retrieval.topK") },
-			want:   `parameter "retrieval.topK" is missing`,
+			mutate: func(values map[string]string) { delete(values, "retrieval.maxTopK") },
+			want:   `parameter "retrieval.maxTopK" is missing`,
 		},
 		{
 			name:   "empty value",
@@ -216,8 +233,8 @@ func TestDecodeSettings_Errors(t *testing.T) {
 		},
 		{
 			name:   "invalid int",
-			mutate: func(values map[string]string) { values["retrieval.topK"] = "not-a-number" },
-			want:   `parameter "retrieval.topK" is not a valid int`,
+			mutate: func(values map[string]string) { values["retrieval.maxTopK"] = "not-a-number" },
+			want:   `parameter "retrieval.maxTopK" is not a valid int`,
 		},
 		{
 			name:   "invalid bool",
@@ -266,8 +283,8 @@ func TestDecodeSettings_Errors(t *testing.T) {
 		},
 		{
 			name:   "retrieval topK must be positive",
-			mutate: func(values map[string]string) { values["retrieval.topK"] = "0" },
-			want:   `parameter "retrieval.topK" violates "gt=0"`,
+			mutate: func(values map[string]string) { values["retrieval.maxTopK"] = "0" },
+			want:   `parameter "retrieval.maxTopK" violates "gt=0"`,
 		},
 		{
 			name: "both fusion weights zero",
@@ -304,11 +321,11 @@ func TestParams_Get(t *testing.T) {
 		t.Fatalf("DecodeSettings(valid values) error = %v, want nil", err)
 	}
 	params := NewParams(settings)
-	if got := params.Get().Retrieval.TopK; got != 5 {
-		t.Errorf("Get().Retrieval.TopK = %d, want 5", got)
+	if got := params.Get().Retrieval.MaxTopK; got != 10 {
+		t.Errorf("Get().Retrieval.MaxTopK = %d, want 10", got)
 	}
 	var nilParams *Params
-	if got := nilParams.Get().Retrieval.TopK; got != 0 {
-		t.Errorf("nil Get().Retrieval.TopK = %d, want 0", got)
+	if got := nilParams.Get().Retrieval.MaxTopK; got != 0 {
+		t.Errorf("nil Get().Retrieval.MaxTopK = %d, want 0", got)
 	}
 }

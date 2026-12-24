@@ -28,19 +28,17 @@ import (
 type Options struct {
 	// Dataset 数据集名称（用于报告与基线指纹）
 	Dataset string
-	// Scale 数据集规模档位（报告与基线指纹）
-	Scale string
-	// Tenant 导入目标租户名；为空时由 corpus.Dataset 派生 bench-<dataset>
+	// Scale 数据集规模档位（用于派生基准租户名与索引未就绪提示；报告里的规模取 DatasetInfo.Scale）
+	Scale corpus.Scale
+	// Tenant 显式指定的基准租户名（可空）：为空时由绑定文件决定——准备阶段可生成随机名并写入
+	// 绑定文件，评测阶段则要求绑定文件已存在
 	Tenant string
 	// TopK 检索最终条数与评估截断深度：由调用方保证为正数（命令行层统一校验并提供默认值）
 	TopK int
-	// Rerank 是否启用 LLM 重排（默认关闭，保证可复现与可比较）
-	Rerank bool
+	// FineRerank 是否开启精细重排：融合负责粗粒度排序，本开关只决定融合去重后是否再精排
+	FineRerank bool
 	// Warmup 先执行后丢弃的查询条数（预热模型与连接池）
 	Warmup int
-	// ReuseIndex 复用基准租户已有索引：校验通过时跳过导入与向量化，仅用于不改索引的重复评测；
-	// 切片参数或 embedding 模型变更后必须关闭该选项以重建索引。
-	ReuseIndex bool
 	// Answer 启用答案级评测：检索之后用对话模型基于注入载荷生成答案，并按金标答案精确匹配
 	// 打分。要求数据集为每条查询提供金标答案（内置 longdoc 提供，BEIR 不提供），且
 	// IndexDeps.Chat 非空。
@@ -150,9 +148,9 @@ func loadChunkStats(ctx context.Context, db *database.DB, tenant string) (chunkS
 
 // runGoldenQuery 执行一条查询并采集逐查询度量：检索经 Searcher（与生产工具同一条适配路径）完成，
 // 载荷经 RenderKnowledgeSearchResult 渲染（与工具同一口径）；启用答案级评测时再以同一份载荷
-// 生成答案并按金标打分。
+// 生成答案并按金标打分。精细重排开关经 WithFineRerank 按次覆盖检索器默认值。
 func runGoldenQuery(ctx context.Context, deps corpus.IndexDeps, tenant string, query corpus.Query, opts Options,
-	relevant map[string]bool, gains map[string]float64, mapping map[string]string,
+	fineRerank bool, relevant map[string]bool, gains map[string]float64, mapping map[string]string,
 	snippetLimit, budgetBytes, topK int) sample {
 	sample := sample{embedTokens: llm.EstimateTokens(query.Text)}
 	searcher := &knowledge.Searcher{
@@ -160,11 +158,10 @@ func runGoldenQuery(ctx context.Context, deps corpus.IndexDeps, tenant string, q
 		TenantName: tenant,
 		Collector:  knowledge.NewCollector(nil),
 	}
-	options := []retriever.Option{knowledge.WithRetrieveTrace(&sample.trace)}
-	if !opts.Rerank {
-		options = append(options, knowledge.WithSkipRerank())
+	searcher.Options = []retriever.Option{
+		knowledge.WithRetrieveTrace(&sample.trace),
+		knowledge.WithFineRerank(fineRerank),
 	}
-	searcher.Options = options
 	hits, err := searcher.Search(ctx, query.Text, "")
 	if err != nil {
 		sample.err = err.Error()
@@ -340,6 +337,7 @@ func summarizeMetrics(samples []sample) Metrics {
 		contextPrecision, evidencePresence                                     float64
 		truncation, payloadTrim, lowConfidence, empty                          float64
 		rerankCalls, rerankPrompt, rerankCompletion, modelTokens               float64
+		retrievalTopKs                                                         []float64
 		errorsCount, rerankFallback, rerankSkipped, rerankEstimated            float64
 		answerCorrect, answerEvaluated, answerPrompt, answerCompletion         float64
 		answerErrors, answerEstimated                                          float64
@@ -392,6 +390,7 @@ func summarizeMetrics(samples []sample) Metrics {
 		rerankCalls += float64(sample.trace.RerankCalls)
 		rerankPrompt += float64(sample.trace.RerankPromptTokens)
 		rerankCompletion += float64(sample.trace.RerankCompletionTokens)
+		retrievalTopKs = append(retrievalTopKs, float64(sample.trace.TopK))
 		modelTokens += float64(sample.embedTokens+sample.trace.RerankPromptTokens+sample.trace.RerankCompletionTokens) + content
 		if sample.trace.RerankFallback {
 			rerankFallback++
@@ -477,6 +476,12 @@ func summarizeMetrics(samples []sample) Metrics {
 		AnswerErrors:                int(answerErrors),
 		AnswerTokenEstimatedQueries: int(answerEstimated),
 	}
+	metrics.RetrievalTopK = TopKStats{
+		Mean: roundTo(meanOf(retrievalTopKs), 2),
+		P50:  roundTo(percentileOf(sortedCopy(retrievalTopKs), 0.5), 2),
+		P95:  roundTo(percentileOf(sortedCopy(retrievalTopKs), 0.95), 2),
+		Max:  roundTo(maxOf(retrievalTopKs), 2),
+	}
 	return metrics
 }
 
@@ -544,123 +549,261 @@ func queryRecords(samples []sample) []QueryRecord {
 	return out
 }
 
-// Evaluate 执行在线黄金标准评测：导入并索引语料 → 逐查询检索与度量 → 聚合报告。
+// preparedIndex 是导入完成后的索引上下文：基准租户、corpus ID 映射与索引侧规模统计。
+// 同一份索引可被多个排序模式复用（重排基准的核心前提：各模式差异只能归因于排序模式本身）。
+type preparedIndex struct {
+	// tenant 导入的基准租户名
+	tenant string
+	// mapping 知识文档 ID → corpus 文档 ID
+	mapping map[string]string
+	// stats 索引侧规模与耗时统计
+	stats IndexStats
+}
+
+// ErrIndexNotReady 表示基准租户没有可直接复用的索引：评测默认只复用已向量化的数据，缺索引时
+// 返回本错误，由命令行提示先执行准备命令（--prepare-index），避免隐式触发耗时的全量向量化。
+var ErrIndexNotReady = errors.New("rag: benchmark index is not ready")
+
+// resolveTenantForEvaluate 解析评测使用的租户：显式指定优先；否则读取绑定文件，缺失或索引未就绪
+// 时返回 ErrIndexNotReady，提示先执行准备命令。绑定文件把「语料 → 租户」的事实落盘，评测不再
+// 依据数据集与档位推导名称。
+func resolveTenantForEvaluate(explicit, dataset string, scale corpus.Scale) (string, error) {
+	if tenant := strings.TrimSpace(explicit); tenant != "" {
+		if err := corpus.ValidateTenantName(tenant); err != nil {
+			return "", err
+		}
+		return tenant, nil
+	}
+	binding, ok, err := LoadTenantBinding(TenantBindingPath(dataset, string(scale)))
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "", errors.Wrapf(ErrIndexNotReady,
+			"no tenant binding for dataset %s (%s); run --prepare-index first", dataset, scale)
+	}
+	if err := corpus.ValidateTenantName(binding.Tenant); err != nil {
+		return "", err
+	}
+	return binding.Tenant, nil
+}
+
+// resolveTenantForPrepare 解析准备索引使用的租户：显式指定优先；否则复用绑定文件里的既有租户
+// （保证 --prepare-index 幂等）；两者都没有时生成随机名并返回 generated=true，由调用方在导入
+// 成功后写入绑定文件。
+func resolveTenantForPrepare(explicit, dataset string, scale corpus.Scale) (tenant string, generated bool, err error) {
+	if trimmed := strings.TrimSpace(explicit); trimmed != "" {
+		if err := corpus.ValidateTenantName(trimmed); err != nil {
+			return "", false, err
+		}
+		return trimmed, false, nil
+	}
+	binding, ok, err := LoadTenantBinding(TenantBindingPath(dataset, string(scale)))
+	if err != nil {
+		return "", false, err
+	}
+	if ok {
+		if err := corpus.ValidateTenantName(binding.Tenant); err != nil {
+			return "", false, err
+		}
+		return binding.Tenant, false, nil
+	}
+	tenant, err = corpus.NewTenantName()
+	if err != nil {
+		return "", false, err
+	}
+	return tenant, true, nil
+}
+
+// prepareIndex 确保基准租户存在并复用已就绪索引，随后统计分块规模：默认评测不再隐式导入与
+// 向量化，索引缺失或与数据集不一致时返回 ErrIndexNotReady（先执行 Prepare）。
+func prepareIndex(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, opts Options) (preparedIndex, error) {
+	tenant, err := resolveTenantForEvaluate(opts.Tenant, opts.Dataset, opts.Scale)
+	if err != nil {
+		return preparedIndex{}, err
+	}
+	if err := corpus.EnsureTenant(ctx, deps.Core, tenant, opts.Dataset); err != nil {
+		return preparedIndex{}, err
+	}
+	reusable, mapping, err := corpus.IndexReusable(ctx, deps.Core, tenant, ds)
+	if err != nil {
+		return preparedIndex{}, err
+	}
+	if !reusable {
+		return preparedIndex{}, errors.Wrapf(ErrIndexNotReady,
+			"tenant %s has no reusable index for dataset %s (%s)", tenant, opts.Dataset, opts.Scale)
+	}
+	chunks, err := loadChunkStats(ctx, deps.Core, tenant)
+	if err != nil {
+		return preparedIndex{}, err
+	}
+	stats := IndexStats{
+		Documents:     len(ds.Documents),
+		Chunks:        chunks.chunks,
+		ContentTokens: chunks.totalTokens,
+		Reused:        true,
+	}
+	if chunks.chunks > 0 {
+		stats.ChunksPerDoc = roundTo(float64(chunks.chunks)/float64(len(ds.Documents)), 2)
+	}
+	return preparedIndex{tenant: tenant, mapping: mapping, stats: stats}, nil
+}
+
+// Prepare 重建基准索引（清空租户 → 导入 → 向量化）并返回索引统计：把耗时的向量化与评测分离，
+// 评测默认只复用已就绪索引，索引缺失时要求先执行本步骤。importProgress 可为 nil。
+// Prepare 重建基准索引（清空租户 → 导入 → 向量化）并返回索引统计与实际使用的租户名：把耗时的
+// 向量化与评测分离，评测默认只复用已就绪索引，索引缺失时要求先执行本步骤。租户解析顺序为
+// 显式 --tenant → 绑定文件既有租户 → 随机生成；导入成功后写回绑定文件，供后续评测定位索引。
+// importProgress 可为 nil。
+func Prepare(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, opts Options,
+	importProgress corpus.CountProgress) (IndexStats, string, error) {
+	if deps.Core == nil || deps.Knowledge == nil {
+		return IndexStats{}, "", errors.New("rag: index preparation requires core database and knowledge indexer")
+	}
+	if len(ds.Documents) == 0 {
+		return IndexStats{}, "", errors.New("rag: index preparation requires at least one document")
+	}
+	tenant, _, err := resolveTenantForPrepare(opts.Tenant, opts.Dataset, opts.Scale)
+	if err != nil {
+		return IndexStats{}, "", err
+	}
+	if err := corpus.EnsureTenant(ctx, deps.Core, tenant, opts.Dataset); err != nil {
+		return IndexStats{}, "", err
+	}
+	if err := corpus.ClearTenantDocuments(ctx, deps.Core, tenant); err != nil {
+		return IndexStats{}, "", err
+	}
+	importStart := time.Now()
+	if _, err := corpus.ImportDocuments(ctx, deps, tenant, ds, importProgress); err != nil {
+		return IndexStats{}, "", err
+	}
+	importElapsed := time.Since(importStart)
+	// 导入后立即统计信息：新写入的行尚未被 autovacuum 收集时，向量检索的执行计划可能在
+	// 「索引扫描 / 顺序扫描」之间漂移，使同一份索引在不同进程里返回略有差异的近邻，基线因此
+	// 出现无法解释的抖动；在此显式 ANALYZE 让后续评测固定在同一份统计上。
+	if err := corpus.AnalyzeIndexTables(ctx, deps.Core); err != nil {
+		return IndexStats{}, "", err
+	}
+	chunks, err := loadChunkStats(ctx, deps.Core, tenant)
+	if err != nil {
+		return IndexStats{}, "", err
+	}
+	stats := IndexStats{
+		Documents:     len(ds.Documents),
+		Chunks:        chunks.chunks,
+		ContentTokens: chunks.totalTokens,
+		ElapsedMs:     importElapsed.Milliseconds(),
+	}
+	if chunks.chunks > 0 {
+		stats.ChunksPerDoc = roundTo(float64(chunks.chunks)/float64(len(ds.Documents)), 2)
+	}
+	if importElapsed > 0 {
+		stats.DocsPerSecond = roundTo(float64(len(ds.Documents))/importElapsed.Seconds(), 2)
+		stats.TokensPerSecond = roundTo(float64(chunks.totalTokens)/importElapsed.Seconds(), 2)
+	}
+	if err := SaveTenantBinding(TenantBindingPath(opts.Dataset, string(opts.Scale)), TenantBinding{
+		Dataset:   opts.Dataset,
+		Scale:     string(opts.Scale),
+		Tenant:    tenant,
+		Documents: stats.Documents,
+		Chunks:    stats.Chunks,
+	}); err != nil {
+		return IndexStats{}, "", err
+	}
+	return stats, tenant, nil
+}
+
+// validateAnswers 校验答案级评测的前提：有对话客户端，且每条查询都带金标答案（BEIR 只标注
+// 相关性，没有答案）。
+func validateAnswers(deps corpus.IndexDeps, ds corpus.Dataset, opts Options) error {
+	if !opts.Answer {
+		return nil
+	}
+	if deps.Chat == nil {
+		return errors.New("rag: answer-level evaluation requires a chat model")
+	}
+	for _, query := range ds.Queries {
+		if strings.TrimSpace(query.Answer) == "" {
+			return errors.Newf("rag: answer-level evaluation requires a gold answer, query %s has none", query.ID)
+		}
+	}
+	return nil
+}
+
+// evaluateRanking 在已就绪的索引上按给定精细重排开关执行预热与逐查询评测，返回逐查询样本与
+// 本次评测耗时（不含导入与预热）。progress 可为 nil。
+func evaluateRanking(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, prepared preparedIndex,
+	opts Options, fineRerank bool, progress corpus.CountProgress) ([]sample, time.Duration, error) {
+	warmup := opts.Warmup
+	if warmup < 0 {
+		warmup = 0
+	}
+	if warmup >= len(ds.Queries) {
+		return nil, 0, errors.Newf("rag: warmup %d leaves no query to evaluate (queries=%d)", warmup, len(ds.Queries))
+	}
+	settings := deps.Params.Get()
+	snippetLimit := settings.Agent.RetrievedDocSnippetLimit
+	budgetBytes := settings.Context.ToolResultTrimBytes
+	// 预热：先跑若干查询后丢弃，避免模型与连接池冷启动污染指标
+	for _, query := range ds.Queries[:warmup] {
+		relevant, gains := relevanceOf(ds, query)
+		_ = runGoldenQuery(ctx, deps, prepared.tenant, query, opts, fineRerank, relevant, gains, prepared.mapping,
+			snippetLimit, budgetBytes, opts.TopK)
+	}
+	totalQueries := len(ds.Queries) - warmup
+	done := 0
+	measureStart := time.Now()
+	samples := make([]sample, 0, totalQueries)
+	for _, query := range ds.Queries[warmup:] {
+		relevant, gains := relevanceOf(ds, query)
+		sample := runGoldenQuery(ctx, deps, prepared.tenant, query, opts, fineRerank, relevant, gains, prepared.mapping,
+			snippetLimit, budgetBytes, opts.TopK)
+		sample.queryID = query.ID
+		samples = append(samples, sample)
+		done++
+		if progress != nil {
+			progress(done, totalQueries)
+		}
+	}
+	return samples, time.Since(measureStart), nil
+}
+
+// Evaluate 执行在线黄金标准评测：导入并索引语料 → 按给定排序模式逐查询检索与度量 → 聚合报告。
 // importProgress 与 queryProgress 可为 nil（不上报进度）。
 func Evaluate(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, info corpus.DatasetInfo, opts Options,
-	importProgress, queryProgress corpus.CountProgress) (Report, error) {
+	queryProgress corpus.CountProgress) (Report, error) {
 	if deps.Core == nil || deps.Knowledge == nil || deps.Retriever == nil || deps.Params == nil {
 		return Report{}, errors.New("rag: golden benchmark requires core database, knowledge indexer, retriever and params")
 	}
 	if len(ds.Queries) == 0 {
 		return Report{}, errors.New("rag: golden benchmark requires at least one query")
 	}
-	// 答案级评测的前提：有对话客户端，且每条查询都带金标答案（BEIR 只标注相关性，没有答案）
-	if opts.Answer {
-		if deps.Chat == nil {
-			return Report{}, errors.New("rag: answer-level evaluation requires a chat model")
-		}
-		for _, query := range ds.Queries {
-			if strings.TrimSpace(query.Answer) == "" {
-				return Report{}, errors.Newf("rag: answer-level evaluation requires a gold answer, query %s has none", query.ID)
-			}
-		}
-	}
-	topK := opts.TopK
-	warmup := opts.Warmup
-	if warmup < 0 {
-		warmup = 0
-	}
-	if warmup >= len(ds.Queries) {
-		return Report{}, errors.Newf("rag: warmup %d leaves no query to evaluate (queries=%d)", warmup, len(ds.Queries))
-	}
-	tenant, err := corpus.ResolveTenant(opts.Tenant, opts.Dataset)
-	if err != nil {
+	if err := validateAnswers(deps, ds, opts); err != nil {
 		return Report{}, err
 	}
 	start := time.Now()
-	if err := corpus.EnsureTenant(ctx, deps.Core, tenant, opts.Dataset); err != nil {
-		return Report{}, err
-	}
-	// 复用已有索引：仅在不改索引的重复评测（调 topK / rerank / 查询集合）时跳过导入与 embedding。
-	// 校验不通过时不静默使用旧索引，而是回落到清空重建，保证口径与数据集一致。
-	var (
-		mapping       map[string]string
-		importElapsed time.Duration
-		reused        bool
-	)
-	if opts.ReuseIndex {
-		reusable, existing, err := corpus.IndexReusable(ctx, deps.Core, tenant, ds)
-		if err != nil {
-			return Report{}, err
-		}
-		if reusable {
-			mapping = existing
-			reused = true
-		}
-	}
-	if !reused {
-		if err := corpus.ClearTenantDocuments(ctx, deps.Core, tenant); err != nil {
-			return Report{}, err
-		}
-		importStart := time.Now()
-		mapping, err = corpus.ImportDocuments(ctx, deps, tenant, ds, importProgress)
-		if err != nil {
-			return Report{}, err
-		}
-		importElapsed = time.Since(importStart)
-	}
-	chunks, err := loadChunkStats(ctx, deps.Core, tenant)
+	prepared, err := prepareIndex(ctx, deps, ds, opts)
 	if err != nil {
 		return Report{}, err
 	}
 	settings := deps.Params.Get()
-	indexStats := IndexStats{
-		Documents:     len(ds.Documents),
-		Chunks:        chunks.chunks,
-		ContentTokens: chunks.totalTokens,
-		ElapsedMs:     importElapsed.Milliseconds(),
-		Reused:        reused,
-	}
-	if chunks.chunks > 0 {
-		indexStats.ChunksPerDoc = roundTo(float64(chunks.chunks)/float64(len(ds.Documents)), 2)
-	}
-	if importElapsed > 0 {
-		indexStats.DocsPerSecond = roundTo(float64(len(ds.Documents))/importElapsed.Seconds(), 2)
-		indexStats.TokensPerSecond = roundTo(float64(chunks.totalTokens)/importElapsed.Seconds(), 2)
-	}
-
-	totalQueries := len(ds.Queries) - warmup
-	done := 0
 	report := Report{
-		Dataset:   info,
-		Tenant:    tenant,
-		ChunkMode: string(settings.Chunking.Mode),
-		Rerank:    opts.Rerank,
-		Answer:    opts.Answer,
-		TopK:      topK,
-		Index:     indexStats,
+		Dataset:      info,
+		Tenant:       prepared.tenant,
+		ChunkMode:    string(settings.Chunking.Mode),
+		Rerank:       opts.FineRerank,
+		Answer:       opts.Answer,
+		TopK:         opts.TopK,
+		MaxTopK:      settings.Retrieval.MaxTopK,
+		AdaptiveTopK: settings.Retrieval.AdaptiveTopK,
+		Index:        prepared.stats,
 	}
-	// 预热：先跑若干查询后丢弃，避免模型与连接池冷启动污染指标
-	for _, query := range ds.Queries[:warmup] {
-		relevant, gains := relevanceOf(ds, query)
-		_ = runGoldenQuery(ctx, deps, tenant, query, opts, relevant, gains, mapping,
-			settings.Agent.RetrievedDocSnippetLimit, settings.Context.ToolResultTrimBytes, topK)
-	}
-	measureStart := time.Now()
-	samples := make([]sample, 0, totalQueries)
-	for _, query := range ds.Queries[warmup:] {
-		relevant, gains := relevanceOf(ds, query)
-		sample := runGoldenQuery(ctx, deps, tenant, query, opts, relevant, gains, mapping,
-			settings.Agent.RetrievedDocSnippetLimit, settings.Context.ToolResultTrimBytes, topK)
-		sample.queryID = query.ID
-		samples = append(samples, sample)
-		done++
-		if queryProgress != nil {
-			queryProgress(done, totalQueries)
-		}
+	samples, measureElapsed, err := evaluateRanking(ctx, deps, ds, prepared, opts, opts.FineRerank, queryProgress)
+	if err != nil {
+		return Report{}, err
 	}
 	report.Metrics = summarizeMetrics(samples)
-	report.Metrics.Performance.QueriesPerSecond = roundTo(ratioOf(float64(len(samples)), time.Since(measureStart).Seconds()), 2)
+	report.Metrics.Performance.QueriesPerSecond = roundTo(ratioOf(float64(len(samples)), measureElapsed.Seconds()), 2)
 	report.Queries = queryRecords(samples)
 	report.ElapsedMs = time.Since(start).Milliseconds()
 	return report, nil

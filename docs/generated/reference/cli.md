@@ -125,7 +125,7 @@ RAG 在线端到端基准
 | `--prepare-only` | false | 仅下载并准备数据集后退出（不执行评测） |
 | `--scale` | small | 数据集规模档位：small \| medium \| large |
 | `--search` | hybrid | 本次评测执行的检索路：hybrid（向量 + 关键词融合）\| vector（仅向量）\| keyword（仅关键词，不调用 embedding） |
-| `--tenant` | - | 导入目标租户名（默认 bench-&lt;dataset>） |
+| `--tenant` | - | 显式指定基准租户名；默认由 golden 目录下的绑定文件决定，准备索引时随机生成并写回绑定 |
 | `--top-k` | 5 | 检索评估的截断深度 K：同时作为检索的最终条数与各指标的 @K（默认 5） |
 
 ### zki benchmark rag
@@ -138,7 +138,7 @@ RAG 端到端基准
 
 RAG 在线黄金标准评测
 
-把数据集导入知识库专用租户，在同一份索引与同一组查询上执行一次生产口径的检索，输出质量、上下文质量、成本、性能与稳定性指标，并与黄金基线比较；--dataset longdoc 使用内置的长文档金标集（多章节手册 + 跨块数值问题），配合 --answer 生成答案并按金标精确匹配打分。默认关闭 LLM 重排以保证可比。需要配置文件、数据库与已启用的 AI 运行时。
+把数据集导入知识库专用租户，在同一份索引与同一组查询上执行一次生产口径的检索，输出质量、上下文质量、成本、性能与稳定性指标，并与黄金基线比较；--dataset longdoc 使用内置的长文档金标集（多章节手册 + 跨块数值问题），配合 --answer 生成答案并按金标精确匹配打分。默认关闭精细重排以保证可比。默认复用已就绪的基准索引（租户名由 golden 目录下的绑定文件记录，准备索引时随机生成），索引缺失时先用 --prepare-index 准备。需要配置文件、数据库与已启用的 AI 运行时。
 
 示例：
 
@@ -163,13 +163,50 @@ RAG 在线黄金标准评测
 | `--no-baseline` | false | 跳过与黄金基线的比较（仅输出本次评测结果） |
 | `--no-download` | false | 禁止联网下载：缓存缺失时直接报错 |
 | `--out` | - | 把黄金评测报告写入指定 JSON 文件（含逐查询明细，不含正文） |
+| `--prepare-index` | false | 仅重建基准索引（清空租户 → 导入 → 向量化）后退出：评测默认复用已就绪索引，索引缺失时先执行本选项 |
 | `--prepare-only` | false | 仅下载并准备数据集后退出（不执行评测） |
-| `--rerank` | false | 启用 LLM 重排（默认关闭：重排结果不确定，关闭后质量与成本指标可复现且可比较） |
-| `--reuse-index` | false | 复用基准租户已有索引：校验通过时跳过导入与向量化，用于调 topK / arm / 查询等不改索引的重复评测；切片参数或 embedding 模型变更后不要使用 |
-| `--scale` | small | 数据集规模档位：small \| medium \| large |
-| `--tenant` | - | 导入目标租户名（默认 bench-&lt;dataset>） |
-| `--top-k` | 5 | 检索最终条数与评估深度 K：同时作为检索条数、展开预算判定与各指标的 @K（默认 5） |
+| `--rerank` | false | 启用精细重排（默认关闭：开启后融合结果会再经 LLM 精排，质量与成本更接近生产口径） |
+| `--scale` | medium | 数据集规模档位：small \| medium \| large |
+| `--tenant` | - | 显式指定基准租户名；默认由 golden 目录下的绑定文件决定，准备索引时随机生成并写回绑定 |
+| `--top-k` | 5 | 评估深度 K：决定各指标的 @K 与展开预算判定；实际检索条数由 CAR 自适应决定（上限 retrieval.maxTopK） |
 | `--warmup` | 1 | 每个臂先执行后丢弃的预热查询条数（默认 1） |
+
+### zki benchmark rag rerank
+
+RAG 重排基准
+
+在同一份索引、同一组查询与同一评估深度下依次执行选定的精细重排臂（off / on），逐臂输出质量、上下文质量、成本、性能与稳定性指标，并按「数据集 / 规模 / 臂」落盘与比较基线。检索条数由各路 CAR 分别决定后取较大值，开启精细重排的臂以各路入选项的并集作为精排输入。默认复用已就绪的基准索引（租户名由 golden 目录下的绑定文件记录，准备索引时随机生成），索引缺失时先用 --prepare-index 准备。需要配置文件、数据库与已启用的 AI 运行时；开启精细重排的臂要求 flash 档位可用。
+
+示例：
+
+```bash
+  zki benchmark rag rerank --dataset scifact --scale medium
+  zki benchmark rag rerank --rerank off,on --baseline
+  zki benchmark rag rerank --dir /data/beir/scifact --out rerank.json
+```
+
+参数：
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--answer` | false | 启用答案级评测：每个排序模式在检索后用对话模型基于该模式的注入载荷生成答案，并按金标答案精确匹配打分（要求数据集提供金标答案，内置 longdoc 提供） |
+| `--base-url` | https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets | BEIR 数据集下载基地址 |
+| `--baseline` | false | 把本次各排序模式的结果分别写回该模式的基线文件，而不是与基线比较 |
+| `--baseline-file` | - | 基线文件路径（仅在只评测单一臂时可用；默认按数据集、规模与臂隔离到 testdata/golden/&lt;数据集>/rerank-&lt;规模>-&lt;off\|on>.json） |
+| `--cache-dir` | - | 数据集缓存根目录（默认用户缓存目录下的 zhongkui/beir） |
+| `--cleanup` | false | 评测结束后清理该租户的基准文档与分块 |
+| `--dataset` | scifact | BEIR 数据集名称（下载源下的同名 zip） |
+| `--dir` | - | 已下载的 BEIR 目录（含 corpus.jsonl、queries.jsonl、qrels/test.tsv）；指定后不联网 |
+| `--no-baseline` | false | 跳过与基线的比较（仅输出本次评测结果） |
+| `--no-download` | false | 禁止联网下载：缓存缺失时直接报错 |
+| `--out` | - | 把重排基准报告写入指定 JSON 文件（含逐模式逐查询明细，不含正文） |
+| `--prepare-index` | false | 仅重建基准索引（清空租户 → 导入 → 向量化）后退出：评测默认复用已就绪索引，索引缺失时先执行本选项 |
+| `--prepare-only` | false | 仅下载并准备数据集后退出（不执行评测） |
+| `--rerank` | off,on | 精细重排臂：all（默认，两臂全跑）或逗号分隔的 off、on |
+| `--scale` | medium | 数据集规模档位：small \| medium \| large |
+| `--tenant` | - | 显式指定基准租户名；默认由 golden 目录下的绑定文件决定，准备索引时随机生成并写回绑定 |
+| `--top-k` | 5 | 评估深度 K：决定各指标的 @K 与展开预算判定；实际检索条数由 CAR 自适应决定（上限 retrieval.maxTopK） |
+| `--warmup` | 1 | 每个排序模式先执行后丢弃的预热查询条数（默认 1） |
 
 ### zki clear
 

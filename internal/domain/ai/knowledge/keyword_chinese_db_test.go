@@ -38,7 +38,7 @@ func TestRetriever_KeywordChineseStrictFirst(t *testing.T) {
 		"告警通知支持邮件与 Webhook 两种通道")
 
 	retriever := &Retriever{db: db}
-	options := &RetrieveOptions{TenantName: "default", TopK: 10, Candidates: 10}
+	options := &RetrieveOptions{TenantName: "default", MaxTopK: 10, Candidates: 10}
 
 	hits, err := retriever.keywordRetrieve(ctx, options, "采集网卡如何绑定到交换机镜像口")
 	if err != nil {
@@ -75,7 +75,7 @@ func TestRetriever_KeywordChineseStrictOnly(t *testing.T) {
 		"如何开启采集开关")
 
 	retriever := &Retriever{db: db}
-	strictOnly := &RetrieveOptions{TenantName: "default", TopK: 10, Candidates: 10, KeywordStrictOnly: true}
+	strictOnly := &RetrieveOptions{TenantName: "default", MaxTopK: 10, Candidates: 10, KeywordStrictOnly: true}
 
 	hits, err := retriever.keywordRetrieve(ctx, strictOnly, "采集网卡如何绑定到交换机镜像口")
 	if err != nil {

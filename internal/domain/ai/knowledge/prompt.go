@@ -28,7 +28,7 @@ const suggestionsSystemPromptTemplate = `{{.Base}}{{if .LanguageTag}}
 // 分块清单与降级警告均由变量注入，回答缺失时在模板内切换到「生成失败」文案。
 const suggestionsPromptTemplate = `查询：{{.Query}}
 
-实际生效的检索参数：topK={{.TopK}}, candidates={{.Candidates}}, fusion={{.Fusion}}, weightVector={{printf "%g" .WeightVector}}, weightKeyword={{printf "%g" .WeightKeyword}}
+实际生效的检索参数：maxTopK={{.MaxTopK}}, adaptiveTopK={{.AdaptiveTopK}}, adaptiveScoreRatio={{printf "%g" .AdaptiveScoreRatio}}, adaptiveMinClusterGap={{printf "%g" .AdaptiveMinClusterGap}}, candidates={{.Candidates}}, fusion={{.Fusion}}, fineRerank={{.FineRerank}}, weightVector={{printf "%g" .WeightVector}}, weightKeyword={{printf "%g" .WeightKeyword}}
 
 {{if .HasAnswer}}回答：
 {{.Answer}}{{else}}回答：（生成失败，未产出回答）{{end}}
@@ -124,22 +124,26 @@ func buildSuggestionsPrompt(ctx context.Context, query string, ev *DryRunEvaluat
 		chunks = append(chunks, chunk)
 	}
 	return renderUserPrompt(ctx, suggestionsPromptTemplate, map[string]any{
-		"Query":              query,
-		"TopK":               opts.TopK,
-		"Candidates":         opts.Candidates,
-		"Fusion":             opts.Fusion,
-		"WeightVector":       opts.Weights.Vector,
-		"WeightKeyword":      opts.Weights.Keyword,
-		"Answer":             ev.Answer,
-		"HasAnswer":          ev.Answer != "",
-		"ContextPrecision":   ev.Metrics.ContextPrecision,
-		"Faithfulness":       ev.Metrics.Faithfulness,
-		"AnswerRelevance":    ev.Metrics.AnswerRelevance,
-		"ContextUtilization": ev.Metrics.ContextUtilization,
-		"RelevantCount":      ev.RelevantCount,
-		"TotalChunks":        ev.TotalChunks,
-		"Chunks":             chunks,
-		"Warnings":           ev.Warnings,
+		"Query":                 query,
+		"MaxTopK":               opts.MaxTopK,
+		"AdaptiveTopK":          opts.AdaptiveTopK,
+		"AdaptiveScoreRatio":    opts.AdaptiveScoreRatio,
+		"AdaptiveMinClusterGap": opts.AdaptiveMinClusterGap,
+		"Candidates":            opts.Candidates,
+		"Fusion":                opts.Fusion,
+		"FineRerank":            opts.FineRerank,
+		"WeightVector":          opts.Weights.Vector,
+		"WeightKeyword":         opts.Weights.Keyword,
+		"Answer":                ev.Answer,
+		"HasAnswer":             ev.Answer != "",
+		"ContextPrecision":      ev.Metrics.ContextPrecision,
+		"Faithfulness":          ev.Metrics.Faithfulness,
+		"AnswerRelevance":       ev.Metrics.AnswerRelevance,
+		"ContextUtilization":    ev.Metrics.ContextUtilization,
+		"RelevantCount":         ev.RelevantCount,
+		"TotalChunks":           ev.TotalChunks,
+		"Chunks":                chunks,
+		"Warnings":              ev.Warnings,
 	})
 }
 

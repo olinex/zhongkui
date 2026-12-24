@@ -7,6 +7,7 @@ package chunking
 import (
 	// 标准库
 	"context"
+	"strings"
 	"time"
 
 	// 第三方
@@ -23,9 +24,9 @@ import (
 
 // OnlineOptions 是在线基准选项。
 type OnlineOptions struct {
-	// Tenant 导入目标租户名；为空时由 corpus.Dataset 派生 bench-<dataset>
+	// Tenant 导入目标租户名；为空时由 corpus.Dataset 与档位派生 bench-<dataset>-<scale>
 	Tenant string
-	// Dataset 数据集名称（用于派生租户名与租户描述）
+	// Dataset 数据集名称（用于租户描述）
 	Dataset string
 	// Rerank 是否启用 LLM 重排
 	Rerank bool
@@ -37,6 +38,18 @@ type OnlineOptions struct {
 	Paths config.RetrievalPaths
 }
 
+// resolveOnlineTenant 解析在线基准使用的租户：显式 --tenant 优先并校验合法性，否则生成随机名。
+// 在线基准每次运行都会清空并重建语料，租户不承载跨轮次的索引归属，因此不需要绑定文件。
+func resolveOnlineTenant(explicit string) (string, error) {
+	if tenant := strings.TrimSpace(explicit); tenant != "" {
+		if err := corpus.ValidateTenantName(tenant); err != nil {
+			return "", err
+		}
+		return tenant, nil
+	}
+	return corpus.NewTenantName()
+}
+
 // EvaluateOnline 执行在线端到端基准：确保基准租户存在并清空旧数据，逐篇导入并索引，再逐查询
 // 检索并按 qrels 计算文档级指标。importProgress 与 queryProgress 可为 nil（不上报进度）。
 func EvaluateOnline(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, opts OnlineOptions,
@@ -44,7 +57,7 @@ func EvaluateOnline(ctx context.Context, deps corpus.IndexDeps, ds corpus.Datase
 	if deps.Core == nil || deps.Knowledge == nil || deps.Retriever == nil || deps.Params == nil {
 		return OnlineReport{}, errors.New("rag: online benchmark requires core database, knowledge indexer, retriever and params")
 	}
-	tenant, err := corpus.ResolveTenant(opts.Tenant, opts.Dataset)
+	tenant, err := resolveOnlineTenant(opts.Tenant)
 	if err != nil {
 		return OnlineReport{}, err
 	}
@@ -168,25 +181,23 @@ func evaluateQueries(ctx context.Context, deps corpus.IndexDeps, tenant string, 
 	baseOptions := []retriever.Option{
 		knowledge.WithTenant(tenant),
 		knowledge.WithFormat(docconv.FormatMarkdown),
-		knowledge.WithRetrieveTopK(topK),
+		knowledge.WithRetrieveMaxTopK(topK),
+		// 基准按固定 K 条评估指标：关闭自适应，保证每次检索的返回条数与 @K 口径一致
+		knowledge.WithAdaptiveTopK(false),
 	}
-	if !opts.Rerank {
-		baseOptions = append(baseOptions, knowledge.WithSkipRerank())
-	}
+	// 精细重排默认关闭：只有显式开启时才对基准结果精排
+	baseOptions = append(baseOptions, knowledge.WithFineRerank(opts.Rerank))
 	pathOptions := func(path config.RetrievalPaths) []retriever.Option {
 		return append(append([]retriever.Option{}, baseOptions...), knowledge.WithSearchPaths(path))
 	}
 	selected := pathOptions(paths)
 	// 归因只在混合模式下有意义：单路模式没有「另一路」可对比
 	attribute := paths == config.RetrievalPathHybrid
-	// 归因用的单路调用一律跳过重排：这里要的是「候选来自哪一路」，重排只影响顺序，还会让每次
+	// 归因用的单路调用一律关闭精排：这里要的是「候选来自哪一路」，精排只影响顺序，还会让每次
 	// 归因多付两次模型调用
 	attributionOptions := func(path config.RetrievalPaths) []retriever.Option {
 		options := pathOptions(path)
-		if opts.Rerank {
-			options = append(options, knowledge.WithSkipRerank())
-		}
-		return options
+		return append(options, knowledge.WithFineRerank(false))
 	}
 	keywordOptions := attributionOptions(config.RetrievalPathKeyword)
 	vectorOptions := attributionOptions(config.RetrievalPathVector)

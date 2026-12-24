@@ -378,8 +378,8 @@ func printBenchmarkOnlineTable(report chunking.OnlineReport) {
 }
 
 func init() {
-	registerBenchmarkDatasetFlags(chunkingOfflineCmd, "benchmark.chunking.offline")
-	registerBenchmarkDatasetFlags(chunkingOnlineCmd, "benchmark.chunking.online")
+	registerBenchmarkDatasetFlags(chunkingOfflineCmd, "benchmark.chunking.offline", corpus.ScaleSmall)
+	registerBenchmarkDatasetFlags(chunkingOnlineCmd, "benchmark.chunking.online", corpus.ScaleSmall)
 	registerBenchmarkTopKFlag(chunkingOfflineCmd, "benchmark.chunking.offline")
 	registerBenchmarkTopKFlag(chunkingOnlineCmd, "benchmark.chunking.online")
 	offlineFlags := chunkingOfflineCmd.Flags()

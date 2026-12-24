@@ -6,18 +6,20 @@
 
 - [Constants](<#constants>)
 - [func Acquire\(ctx context.Context, opts AcquireOptions, progress DownloadProgress\) \(Dataset, DatasetSource, error\)](<#Acquire>)
-- [func BenchmarkTenantName\(dataset string\) \(string, error\)](<#BenchmarkTenantName>)
+- [func AnalyzeIndexTables\(ctx context.Context, coreDB \*database.DB\) error](<#AnalyzeIndexTables>)
 - [func CleanupTenant\(ctx context.Context, coreDB \*database.DB, tenant string\) error](<#CleanupTenant>)
 - [func ClearTenantDocuments\(ctx context.Context, coreDB \*database.DB, tenant string\) error](<#ClearTenantDocuments>)
 - [func EnsureTenant\(ctx context.Context, coreDB \*database.DB, tenant, dataset string\) error](<#EnsureTenant>)
 - [func ImportDocuments\(ctx context.Context, deps IndexDeps, tenant string, ds Dataset, progress CountProgress\) \(map\[string\]string, error\)](<#ImportDocuments>)
 - [func IndexReusable\(ctx context.Context, coreDB \*database.DB, tenant string, ds Dataset\) \(bool, map\[string\]string, error\)](<#IndexReusable>)
 - [func NDCGAtK\[T comparable\]\(ranked \[\]T, gains map\[T\]float64, k int\) float64](<#NDCGAtK>)
+- [func NewTenantName\(\) \(string, error\)](<#NewTenantName>)
 - [func PathSegment\(raw string\) string](<#PathSegment>)
 - [func ReadJSONLines\[T any\]\(path string\) \(\[\]T, error\)](<#ReadJSONLines>)
-- [func ResolveTenant\(explicit, dataset string\) \(string, error\)](<#ResolveTenant>)
+- [func RetrievalToleranceFor\(queries int\) float64](<#RetrievalToleranceFor>)
 - [func RoundRate\(value float64\) float64](<#RoundRate>)
 - [func Subset\(ds Dataset, scale Scale\) \(Dataset, SubsetStats, error\)](<#Subset>)
+- [func ValidateTenantName\(name string\) error](<#ValidateTenantName>)
 - [type AcquireOptions](<#AcquireOptions>)
 - [type Caps](<#Caps>)
   - [func CapsOf\(scale Scale\) Caps](<#CapsOf>)
@@ -75,7 +77,7 @@ const LongDocName = "longdoc"
 ```go
 const (
 
-    // TenantNameMax 是租户名列宽（VARCHAR(32)）。
+    // TenantNameMax 是租户名列宽（VARCHAR(32)）
     TenantNameMax = 32
 )
 ```
@@ -89,17 +91,17 @@ func Acquire(ctx context.Context, opts AcquireOptions, progress DownloadProgress
 
 Acquire 获取并加载 BEIR 数据集：Dir 非空时只读本地；否则先查缓存目录，缓存缺失且在允许 下载时从 BaseURL 下载 zip 到缓存目录再加载。缓存目录按数据集名称隔离。
 
-<a name="BenchmarkTenantName"></a>
-## func [BenchmarkTenantName](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L55>)
+<a name="AnalyzeIndexTables"></a>
+## func [AnalyzeIndexTables](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L45>)
 
 ```go
-func BenchmarkTenantName(dataset string) (string, error)
+func AnalyzeIndexTables(ctx context.Context, coreDB *database.DB) error
 ```
 
-BenchmarkTenantName 由数据集名称派生基准租户名：bench\-\<名称\>，名称只保留小写字母、数字与 连字符并截断到租户列宽；派生结果为空或等于 system 时返回错误。
+AnalyzeIndexTables 立即收集知识文档与分块表的统计信息：基准导入是一次性大批量写入，若等 autovacuum 自动 ANALYZE，前后两次评测可能落在不同的执行计划上（向量检索走索引扫描或顺序扫描会 给出略有差异的近邻），使基线与复跑之间出现无法归因的指标抖动。准备索引后显式收集统计，让 「生成基线」与「复跑比较」共享同一份计划前提。
 
 <a name="CleanupTenant"></a>
-## func [CleanupTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L155>)
+## func [CleanupTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/tenant.go#L101>)
 
 ```go
 func CleanupTenant(ctx context.Context, coreDB *database.DB, tenant string) error
@@ -108,7 +110,7 @@ func CleanupTenant(ctx context.Context, coreDB *database.DB, tenant string) erro
 CleanupTenant 清理基准租户的文档与分块（保留租户行），供命令在 \-\-cleanup 时调用。
 
 <a name="ClearTenantDocuments"></a>
-## func [ClearTenantDocuments](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L142>)
+## func [ClearTenantDocuments](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/tenant.go#L88>)
 
 ```go
 func ClearTenantDocuments(ctx context.Context, coreDB *database.DB, tenant string) error
@@ -117,7 +119,7 @@ func ClearTenantDocuments(ctx context.Context, coreDB *database.DB, tenant strin
 ClearTenantDocuments 硬删除基准租户的全部知识分块与文档（含软删除行），供重复运行前清空 与 \-\-cleanup 复用；租户行本身保留，避免每次基准都重建租户。
 
 <a name="EnsureTenant"></a>
-## func [EnsureTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L91>)
+## func [EnsureTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/tenant.go#L64>)
 
 ```go
 func EnsureTenant(ctx context.Context, coreDB *database.DB, tenant, dataset string) error
@@ -126,7 +128,7 @@ func EnsureTenant(ctx context.Context, coreDB *database.DB, tenant, dataset stri
 EnsureTenant 确保基准租户存在：不存在时按「系统自身开通」创建一个可用租户。
 
 <a name="ImportDocuments"></a>
-## func [ImportDocuments](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L114-L115>)
+## func [ImportDocuments](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L55-L56>)
 
 ```go
 func ImportDocuments(ctx context.Context, deps IndexDeps, tenant string, ds Dataset, progress CountProgress) (map[string]string, error)
@@ -144,7 +146,7 @@ func IndexReusable(ctx context.Context, coreDB *database.DB, tenant string, ds D
 IndexReusable 报告基准租户的现有索引能否直接复用，并返回「内部文档 ID → 数据集文档 ID」映射： 文档数与标题集合必须与数据集一致，每篇文档的内容 HMAC 摘要必须与数据集正文一致、且分块数大于 0， 全部文档的分块数之和必须等于库内实际分块数。任一条件不满足即返回可复用=false 与空映射。 切片参数与 embedding 模型的变化无法从库内状态推断，调用方须在口径变更后强制重建。
 
 <a name="NDCGAtK"></a>
-## func [NDCGAtK](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/metrics.go#L23>)
+## func [NDCGAtK](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/metrics.go#L37>)
 
 ```go
 func NDCGAtK[T comparable](ranked []T, gains map[T]float64, k int) float64
@@ -152,8 +154,17 @@ func NDCGAtK[T comparable](ranked []T, gains map[T]float64, k int) float64
 
 NDCGAtK 计算排名前 k 条的 NDCG：ranked 为排名顺序的标识序列，gains 为标识到增益的映射 （非正增益不计入 DCG），IDCG 取全部正增益按降序排列的前 k 条；没有任何正增益时返回 0。
 
+<a name="NewTenantName"></a>
+## func [NewTenantName](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/tenant.go#L36>)
+
+```go
+func NewTenantName() (string, error)
+```
+
+NewTenantName 生成一个合法的基准租户名（bench\- \+ 16 位随机十六进制）：随机名与数据集、规模 无关，避免用命名规则隐式编码「租户 ↔ 语料」的对应关系，该对应关系由绑定文件显式记录。
+
 <a name="PathSegment"></a>
-## func [PathSegment](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/metrics.go#L65>)
+## func [PathSegment](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/metrics.go#L79>)
 
 ```go
 func PathSegment(raw string) string
@@ -170,17 +181,17 @@ func ReadJSONLines[T any](path string) ([]T, error)
 
 ReadJSONLines 逐行解析 JSONL 文件：空行跳过，其余行必须能解析为 T。切片基准的内置标注集与 BEIR 数据集共用同一读取口径。
 
-<a name="ResolveTenant"></a>
-## func [ResolveTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L80>)
+<a name="RetrievalToleranceFor"></a>
+## func [RetrievalToleranceFor](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/metrics.go#L25>)
 
 ```go
-func ResolveTenant(explicit, dataset string) (string, error)
+func RetrievalToleranceFor(queries int) float64
 ```
 
-ResolveTenant 解析导入目标租户：显式指定优先并校验列宽，否则由数据集名称派生。
+RetrievalToleranceFor 按查询数给出检索指标的容差：基础值为 RetrievalTolerance，但检索存在 「个别查询抖动」——查询向量的微小差异经自适应条数阈值放大，会让命中条数在相邻取值间跳变， 从而以 1/查询数 的粒度改变召回类指标。因此容差至少覆盖 2 条查询的指标份额，避免把正常的 单条查询波动判成退化；查询数缺失时退回基础值。切片基准与 RAG 基准共用本口径。
 
 <a name="RoundRate"></a>
-## func [RoundRate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/metrics.go#L59>)
+## func [RoundRate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/metrics.go#L73>)
 
 ```go
 func RoundRate(value float64) float64
@@ -196,6 +207,15 @@ func Subset(ds Dataset, scale Scale) (Dataset, SubsetStats, error)
 ```
 
 Subset 按档位裁剪数据集：文档按 ID 升序取前缀；查询保留「qrels 与已选文档有交集」的条目、 把 DocIDs 收敛为交集，再按 ID 升序取前缀；BEIR 形态的 Qrels 同步收敛到已选文档。 裁剪后没有文档或没有可评估查询时返回错误（该档位无法产生有意义的指标）。
+
+<a name="ValidateTenantName"></a>
+## func [ValidateTenantName](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/tenant.go#L45>)
+
+```go
+func ValidateTenantName(name string) error
+```
+
+ValidateTenantName 校验显式传入的基准租户名：非空、不超过租户列宽、只含小写字母、数字与连字符。
 
 <a name="AcquireOptions"></a>
 ## type [AcquireOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/acquire.go#L54-L65>)
@@ -241,7 +261,7 @@ func CapsOf(scale Scale) Caps
 CapsOf 返回档位对应的裁剪上限：small 100 文档 / 50 查询，medium 1000 / 200， large 全量（两者均为 0）。
 
 <a name="CountProgress"></a>
-## type [CountProgress](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L51>)
+## type [CountProgress](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L39>)
 
 CountProgress 是按条数的进度回调：done 为已完成数，total 为总数。
 
@@ -389,7 +409,7 @@ type DownloadProgress func(done, total int64)
 ```
 
 <a name="IndexDeps"></a>
-## type [IndexDeps](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L36-L48>)
+## type [IndexDeps](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L24-L36>)
 
 IndexDeps 是基准导入与在线检索所需的外部依赖，由命令层从 AI 运行时与 core 库注入。
 

@@ -53,7 +53,7 @@ func pathsIncludeKeyword(paths config.RetrievalPaths) bool {
 	}
 }
 
-// RetrieveTrace 是一次检索的观测快照：阶段耗时（毫秒，含小数）与重排模型用量。由调用方经
+// RetrieveTrace 是一次检索的观测快照：阶段耗时（毫秒，含小数）与重排用量。由调用方经
 // WithRetrieveTrace 传入指针，Retrieve 在返回前填充；生产路径不注入，此时各阶段只做本地计时不做
 // 记录，检索返回值与行为不变。基准与召回诊断据此量化成本与耗时，不得据此改变检索逻辑。
 type RetrieveTrace struct {
@@ -77,10 +77,14 @@ type RetrieveTrace struct {
 	RerankCompletionTokens int
 	// RerankTokensEstimated 用量是否为本地估算（模型未回传 usage）
 	RerankTokensEstimated bool
-	// RerankSkipped 本次检索未调用重排（调用方跳过、未启用重排或档位缺失）
+	// RerankSkipped 本次检索未调用重排（调用方跳过、模式不需要重排或档位缺失）
 	RerankSkipped bool
 	// RerankFallback 本次检索尝试重排但档位不可用、调用失败或回复无法解析，回落融合排序
 	RerankFallback bool
+	// FineRerank 本次检索是否开启了精细重排
+	FineRerank bool
+	// TopK 本次检索实际返回的条数上限（自适应开启时为 CAR 动态结果，0 表示判定无相关切片）
+	TopK int
 }
 
 // RetrieveOptions 是 Retriever.Retrieve 的实现专属调用参数，经 retriever.Option 注入。
@@ -102,17 +106,27 @@ type RetrieveOptions struct {
 	// Format 限定检索的知识文档格式分区（如 native_api / schema / capability / generated），
 	// 为空表示不限定分区。
 	Format docconv.Format
-	// TopK LLM 重排后保留的最终条数
-	TopK int
+	// MaxTopK 本次检索的条数上限：自适应开启时是 CAR 动态条数的上限，关闭时是固定条数
+	MaxTopK int
+	// AdaptiveTopK 是否按各路候选的原始分分布自适应决定本次条数（CAR）：开启时由各路一维聚类与
+	// 相对阈值收敛后取较大值，允许为 0（无相关切片）；关闭时固定取 MaxTopK 条
+	AdaptiveTopK bool
+	// AdaptiveScoreRatio 自适应条数的相对分数阈值：簇间差距不足时保留不低于
+	// 「最高分 × 本值」的候选
+	AdaptiveScoreRatio float64
+	// AdaptiveMinClusterGap 判定分数断层的簇间相对中心差下限：低于本值时视为分数连续，改按
+	// AdaptiveScoreRatio 相对阈值回落
+	AdaptiveMinClusterGap float64
 	// Candidates 融合后送入重排的候选条数
 	Candidates int
 	// Fusion 融合策略（retrieval.FusionRRF / FusionWeighted，取值空间见参数 retrieval.fusion）
 	Fusion retrieval.FusionStrategy
 	// Weights weighted 融合权重
 	Weights retrieval.FusionWeights
-	// SkipRerank 跳过 LLM 重排，直接返回融合排序前 TopK：供离线基准等需要低成本、
-	// 可复现检索口径的调用方使用；为零值时保持原有「尝试重排、失败降级」的行为。
-	SkipRerank bool
+	// FineRerank 是否开启精细重排：融合负责粗粒度排序（retrieval.fusion 决定 rrf / weighted），
+	// 本开关只决定融合去重之后是否再用 flash 档位模型对并集候选精排；默认取行为参数
+	// retrieval.fineRerank，基准与诊断可经 WithFineRerank 按次覆盖
+	FineRerank bool
 	// Trace 观测快照：非空时由 Retrieve 填充阶段耗时与重排用量，仅供基准与诊断使用。
 	Trace *RetrieveTrace
 }
@@ -138,17 +152,18 @@ func WithFormat(format docconv.Format) retriever.Option {
 	})
 }
 
-// WithRetrieveTopK 设置重排后保留的最终条数。
-func WithRetrieveTopK(topK int) retriever.Option {
+// WithRetrieveMaxTopK 设置本次检索的条数上限（自适应开启时作为 CAR 的上限）。
+func WithRetrieveMaxTopK(maxTopK int) retriever.Option {
 	return retriever.WrapImplSpecificOptFn(func(o *RetrieveOptions) {
-		o.TopK = topK
+		o.MaxTopK = maxTopK
 	})
 }
 
-// WithSkipRerank 跳过 LLM 重排：融合与去重后直接按分数取 TopK，不再调用 flash 档位模型。
-func WithSkipRerank() retriever.Option {
+// WithAdaptiveTopK 覆盖本次检索是否按候选分数分布自适应决定条数（CAR）：基准与试运行需要
+// 固定条数口径时传 false。
+func WithAdaptiveTopK(adaptive bool) retriever.Option {
 	return retriever.WrapImplSpecificOptFn(func(o *RetrieveOptions) {
-		o.SkipRerank = true
+		o.AdaptiveTopK = adaptive
 	})
 }
 
@@ -164,6 +179,14 @@ func WithRetrieveTrace(trace *RetrieveTrace) retriever.Option {
 func WithCandidates(candidates int) retriever.Option {
 	return retriever.WrapImplSpecificOptFn(func(o *RetrieveOptions) {
 		o.Candidates = candidates
+	})
+}
+
+// WithFineRerank 覆盖本次检索是否开启精细重排：默认值来自行为参数 retrieval.fineRerank，
+// 本选项供重排基准与诊断按次开关。关闭时融合（rrf / weighted）后直接按分数取 TopK。
+func WithFineRerank(enabled bool) retriever.Option {
+	return retriever.WrapImplSpecificOptFn(func(o *RetrieveOptions) {
+		o.FineRerank = enabled
 	})
 }
 
@@ -191,12 +214,13 @@ func WithSearchPaths(paths config.RetrievalPaths) retriever.Option {
 }
 
 // Retriever 是知识库的混合检索器，实现 eino retriever.Retriever 接口：
-// 向量路（pgvector 余弦距离）与关键词路（tsvector 全文检索）各取 candidates 条，
-// 经 RRF / weighted 融合后送入 LLM 重排取 TopK。重排按调用点声明的 flash 档位经
-// resolver 解析对话客户端；resolver 缺失（未注入）或 flash 档位不可用时跳过重排，直接
-// 返回融合排序前 TopK 并记录降级指标（见 Retrieve 与 finalizeResults），绝不切换到其他
-// 档位，也不让检索本身失败。最终结果按 retrieval.minRelevanceScore 过滤，整批低于阈值时
-// 标记 lowConfidence 供工具层提示模型「没有可用依据」。
+// 向量路（pgvector 余弦距离）与关键词路（tsvector 全文检索）各取 candidates 条，融合前各路先
+// 按自身原始分独立跑 CAR 得到条数，融合去重后取两路入选项的并集作为 LLM 精排输入，最终条数取
+// 各路条数的较大值（上限 MaxTopK）。精细重排（retrieval.fineRerank，出厂关闭）：关闭时直接截断；
+// 开启时对并集走 flash 档位 LLM 精排。精排在「档位不可用」时跳过（记录跳过指标）、在「调用或
+// 解析失败」时回落融合顺序（记录降级指标），绝不切换到其他档位，也不让检索本身失败。
+// 最终结果按 retrieval.minRelevanceScore 过滤，整批低于阈值时标记 lowConfidence 供工具层
+// 提示模型「没有可用依据」。
 // 每次检索命中后异步回写命中文档的使用统计（use_count / last_used_at），供知识库
 // 运营判断哪些文档真正被用到。
 type Retriever struct {
@@ -205,7 +229,7 @@ type Retriever struct {
 	// embed 向量化客户端（把查询文本转为向量）。
 	embed    llmaccess.Embedder
 	resolver llmaccess.ChatResolver // 可空：为空时跳过 LLM 重排与评估
-	params   *config.Params         // 行为参数解析器（检索条数、融合、重排提示词与温度）
+	params   *config.Params         // 行为参数解析器（检索条数、融合、排序模式、重排提示词与温度）
 	logger   *logging.Logger        // 可空：为 nil 时跳过告警日志
 }
 
@@ -242,17 +266,22 @@ func (r *Retriever) FlashChat() (llmaccess.ChatGenerator, error) {
 }
 
 // retrieveOptions 解析本次检索实际生效的参数：先以行为参数（retrieval.*）为默认值，再叠加
-// 调用方经 opts 注入的覆盖，最后做两处归一化（Candidates 非正数时取 TopK；TopK 非正数或
-// 超过 Candidates 时取 Candidates）。检索路不做归一化：其取值要么来自库侧参数
-// retrieval.paths（封闭取值，启动期已校验），要么由调用方按同一取值空间显式覆盖。
+// 调用方经 opts 注入的覆盖，最后做两处归一化（Candidates 非正数时取 MaxTopK；MaxTopK 非正数或
+// 超过 Candidates 时取 Candidates）。检索路
+// 不做归一化：其取值要么来自库侧参数 retrieval.paths（封闭取值，启动期已校验），要么由调用方
+// 按同一取值空间显式覆盖。
 // Retrieve 与 DryRun 共用本方法，保证 dry-run 的改进建议引用的参数与实际检索完全一致。
 func (r *Retriever) retrieveOptions(opts ...retriever.Option) *RetrieveOptions {
 	settings := r.params.Get()
 	o := retriever.GetImplSpecificOptions(&RetrieveOptions{
-		Paths:      settings.Retrieval.Paths,
-		TopK:       settings.Retrieval.TopK,
-		Candidates: settings.Retrieval.Candidates,
-		Fusion:     settings.Retrieval.Fusion,
+		Paths:                 settings.Retrieval.Paths,
+		MaxTopK:               settings.Retrieval.MaxTopK,
+		AdaptiveTopK:          settings.Retrieval.AdaptiveTopK,
+		AdaptiveScoreRatio:    settings.Retrieval.AdaptiveScoreRatio,
+		AdaptiveMinClusterGap: settings.Retrieval.AdaptiveMinClusterGap,
+		Candidates:            settings.Retrieval.Candidates,
+		Fusion:                settings.Retrieval.Fusion,
+		FineRerank:            settings.Retrieval.FineRerank,
 		Weights: retrieval.FusionWeights{
 			Vector:  settings.Retrieval.WeightVector,
 			Keyword: settings.Retrieval.WeightKeyword,
@@ -261,10 +290,10 @@ func (r *Retriever) retrieveOptions(opts ...retriever.Option) *RetrieveOptions {
 		KeywordStrictOnly: !settings.Retrieval.KeywordRelaxed,
 	}, opts...)
 	if o.Candidates <= 0 {
-		o.Candidates = o.TopK
+		o.Candidates = o.MaxTopK
 	}
-	if o.TopK <= 0 || o.TopK > o.Candidates {
-		o.TopK = o.Candidates
+	if o.MaxTopK <= 0 || o.MaxTopK > o.Candidates {
+		o.MaxTopK = o.Candidates
 	}
 	if o.KeywordWindow < 2 {
 		o.KeywordWindow = textsearch.DefaultQueryWindow
@@ -272,14 +301,19 @@ func (r *Retriever) retrieveOptions(opts ...retriever.Option) *RetrieveOptions {
 	return o
 }
 
-// Retrieve 执行检索：向量路 + 关键词路分别取候选 → 融合 → 内容去重 → LLM 重排 → 相关度阈值。
+// Retrieve 执行检索：向量路 + 关键词路分别取候选 → 各路 CAR → 融合 → 内容去重 → 精排开关
+// 收敛 → 相关度阈值。
 // 路的选择由 RetrieveOptions.Paths 决定（默认取行为参数 retrieval.paths）：hybrid 两路都跑；
 // vector / keyword 只跑单路，同样经过融合、去重、重排与阈值，口径可比；仅关键词路不调用
 // embedding 模型。
-// 档位语义：重排声明使用 flash 档位（rerankSlot），该档位未绑定或解析失败时按降级处理——
-// 跳过重排、记录 knowledge.rerank.unavailable_total 指标并告警，直接返回融合排序前 TopK，
-// 不切换到其他档位；检索本身始终可用。阈值语义：最终结果低于 retrieval.minRelevanceScore
-// 的命中被丢弃，全部被丢弃时结果集标记低置信度并记录指标，避免把噪声当作依据。
+// 精排由 RetrieveOptions.FineRerank 决定（默认取行为参数 retrieval.fineRerank）：关闭时直接截断；
+// llm 用两路入选项的并集（替代固定 2×TopK 宽度）走 flash 档位 LLM 精排后取前 TopK。TopK 取
+// 各路路内 CAR 条数的较大值（retrieval.adaptiveTopK 控制开关，上限 retrieval.maxTopK，可为 0
+// 表示无相关切片）。档位语义：
+// LLM 重排声明使用 flash 档位（rerankSlot），档位未绑定或解析失败时按降级处理——跳过重排、
+// 记录 knowledge.rerank.unavailable_total 指标并告警，直接返回融合排序前 TopK，不切换到其他
+// 档位；检索本身始终可用。阈值语义：最终结果低于 retrieval.minRelevanceScore 的命中被丢弃，
+// 全部被丢弃时结果集标记低置信度并记录指标，避免把噪声当作依据。
 func (r *Retriever) Retrieve(ctx context.Context, query string, opts ...retriever.Option) ([]*schema.Document, error) {
 	o := r.retrieveOptions(opts...)
 	trace := o.Trace
@@ -322,6 +356,16 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, opts ...retrieve
 		// 关键词路候选条数是「中文关键词召回是否变弱」的唯一线上直接观测量（见 metrics.go）
 		recordKeywordHits(ctx, len(keywordHits))
 	}
+	// 路内 CAR：在融合之前按各路的原始分（余弦相似度 / ts_rank_cd）独立决定条数。融合分的
+	// RRF 名次分只由名次决定（k=60），两路命中会形成差异不足 2% 的平台，直接对融合分聚类无法
+	// 分出小于上限的高簇；各路原始分有真实幅度，路内聚类可保留区分度
+	var vectorTopK, keywordTopK int
+	if pathsIncludeVector(o.Paths) {
+		vectorTopK = r.pathTopK(o, vectorHits)
+	}
+	if pathsIncludeKeyword(o.Paths) {
+		keywordTopK = r.pathTopK(o, keywordHits)
+	}
 	stageStart := time.Now()
 	cands := retrieval.FuseRetrievalResults(vectorHits, keywordHits, o.Fusion, o.Weights)
 	// 内容去重先于候选截断与重排：重复命中会占掉 candidates/topK 名额、把真正独立的候选
@@ -331,9 +375,13 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, opts ...retrieve
 	if trace != nil {
 		trace.FuseMs = float64(time.Since(stageStart).Microseconds()) / 1000
 	}
+	// 最终条数取各路条数的较大值（上限 MaxTopK）；精排输入是两路入选项在融合结果上的并集
+	topK := r.resolveTopK(o, cands, vectorTopK, keywordTopK)
+	input := r.rerankInput(o, cands, topK,
+		selectionOf(vectorHits, vectorTopK), selectionOf(keywordHits, keywordTopK))
 
 	// 重排、降级与相关度阈值统一由 finalizeResults 处理（见该方法的降级阶梯）
-	final, lowConfidence := r.finalizeResults(ctx, o, query, cands)
+	final, lowConfidence := r.finalizeResults(ctx, o, query, cands, input, topK)
 	// 低置信度是结果集级事实：同一批保留条目取同一值，经 MetaData 透传到工具层
 	for _, res := range final {
 		res.LowConfidence = lowConfidence
@@ -347,56 +395,167 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, opts ...retrieve
 	return docs, nil
 }
 
-// finalizeResults 把融合后的候选收敛为最终结果：SkipRerank 时直接取融合排序前 TopK；否则按
-// 调用点声明的 flash 档位解析重排客户端——resolver 未注入时同样直接取前 TopK（重排未启用，
-// 不是故障），档位未绑定或解析失败时记降级指标与告警后回落（重排不可用不应让检索失败），
-// 重排调用或解析失败时同样回落。最后按 retrieval.minRelevanceScore 过滤，并返回结果集是否
-// 低置信度（最高分不足阈值、全部被过滤）。trace 非空时记录重排是否跳过 / 回落与实际用量。
-func (r *Retriever) finalizeResults(ctx context.Context, o *RetrieveOptions, query string, cands []*retrieval.RetrievalResult) ([]*retrieval.RetrievalResult, bool) {
+// finalizeResults 按给定条数收敛最终结果：rrf 直接取融合序前 topK；llm 用入参 input（各路入选项
+// 的并集，见 rerankInput）交 flash 档位精排后取前 topK；topK 为 0 时不取候选、不调用模型。
+// 降级阶梯：档位客户端未注入时跳过（不是故障），解析失败或调用失败时记降级指标与告警后回落
+// 融合排序（重排不可用不应让检索失败）。最后按 retrieval.minRelevanceScore 过滤，并返回结果集
+// 是否低置信度（最高分不足阈值、全部被过滤）。trace 非空时记录模式、动态条数、跳过 / 回落与用量。
+func (r *Retriever) finalizeResults(ctx context.Context, o *RetrieveOptions, query string, cands, input []*retrieval.RetrievalResult, topK int) ([]*retrieval.RetrievalResult, bool) {
 	trace := o.Trace
+	if trace != nil {
+		trace.FineRerank = o.FineRerank
+		trace.TopK = topK
+	}
 	var final []*retrieval.RetrievalResult
-	if o.SkipRerank {
+	switch {
+	case topK == 0:
+		// 自适应判定本次没有可分辨的相关切片：返回空结果，由生成阶段拒答
+		if trace != nil && o.FineRerank {
+			trace.RerankSkipped = true
+		}
+	case !o.FineRerank:
 		if trace != nil {
 			trace.RerankSkipped = true
 		}
-		final = retrieval.SelectTopK(cands, o.TopK)
-	} else {
-		chat, err := r.resolveRerankChat()
-		switch {
-		case err != nil:
-			recordRerankUnavailable(ctx)
-			if trace != nil {
-				trace.RerankFallback = true
-			}
-			r.warnf(ctx, "retriever: rerank model is unavailable, falling back to fusion order: %v", err)
-			final = retrieval.SelectTopK(cands, o.TopK)
-		case chat == nil:
-			if trace != nil {
-				trace.RerankSkipped = true
-			}
-			final = retrieval.SelectTopK(cands, o.TopK)
-		default:
-			stageStart := time.Now()
-			ranked, rerankErr := r.rerank(ctx, chat, query, cands, o.TopK, trace)
-			if trace != nil {
-				trace.RerankMs = float64(time.Since(stageStart).Microseconds()) / 1000
-			}
-			if rerankErr != nil {
-				if trace != nil {
-					trace.RerankFallback = true
-				}
-				r.warnf(ctx, "retriever: rerank failed, falling back to fusion order: %v", rerankErr)
-				final = retrieval.SelectTopK(cands, o.TopK)
-				break
-			}
-			final = ranked
-		}
+		final = retrieval.SelectTopK(cands, topK)
+	default:
+		// 精细重排：输入由调用方按各路入选项并集给出（见 rerankInput）
+		final = r.finalizeWithLLM(ctx, query, input, topK, trace)
 	}
 	final, lowConfidence := retrieval.ApplyRelevanceThreshold(final, r.params.Get().Retrieval.MinRelevanceScore)
 	if lowConfidence {
 		recordLowConfidence(ctx)
 	}
 	return final, lowConfidence
+}
+
+// resolveTopK 计算本次检索的最终条数：关闭自适应时取上限；开启时取各路路内 CAR 条数的较大值，
+// 再按 MaxTopK 与候选数裁剪（结果可为 0，表示各路都没有可分辨的相关切片）。
+// pathCounts 为各路条数（未启用的路传 0）；直接构造 RetrieveOptions 的诊断调用方不传时按 0 处理。
+func (r *Retriever) resolveTopK(o *RetrieveOptions, cands []*retrieval.RetrievalResult, pathCounts ...int) int {
+	limit := min(o.MaxTopK, len(cands))
+	if limit <= 0 {
+		return 0
+	}
+	if !o.AdaptiveTopK {
+		return limit
+	}
+	chosen := 0
+	for _, count := range pathCounts {
+		chosen = max(chosen, count)
+	}
+	return min(chosen, limit)
+}
+
+// pathTopK 计算单路的路内 CAR 条数：取该路前 min(MaxTopK, 命中数) 条候选，按该路原始分的
+// 一维聚类与相对阈值决定条数（算法与口径见 retrieval.AdaptiveTopK）；关闭自适应时直接取上限，
+// 该路没有命中或上限非正数时返回 0。
+func (r *Retriever) pathTopK(o *RetrieveOptions, hits []*retrieval.RetrievalResult) int {
+	limit := min(o.MaxTopK, len(hits))
+	if limit <= 0 {
+		return 0
+	}
+	if !o.AdaptiveTopK {
+		return limit
+	}
+	scores := make([]float64, len(hits))
+	for i, hit := range hits {
+		if hit != nil {
+			scores[i] = hit.Score
+		}
+	}
+	return retrieval.AdaptiveTopK(scores, limit, o.AdaptiveScoreRatio, o.AdaptiveMinClusterGap)
+}
+
+// rerankInput 构造 LLM 精排输入：自适应开启时取各路入选项在融合结果上的并集（宽度随各路 CAR
+// 变化，替代固定 2×TopK）；并集因内容去重等原因少于最终条数时按融合序补齐到 topK，保证精排
+// 至少有 topK 条候选可选。关闭自适应时保持 2×TopK 的固定宽度；topK 为 0 时不构造输入。
+func (r *Retriever) rerankInput(o *RetrieveOptions, cands []*retrieval.RetrievalResult, topK int, sels ...pathSelection) []*retrieval.RetrievalResult {
+	if topK <= 0 {
+		return nil
+	}
+	if !o.AdaptiveTopK {
+		return retrieval.SelectTopK(cands, min(2*topK, len(cands)))
+	}
+	input := unionOf(cands, sels...)
+	if len(input) >= topK {
+		return input
+	}
+	seen := make(pathSelection, len(input))
+	for _, hit := range input {
+		seen[refOf(hit)] = struct{}{}
+	}
+	for _, cand := range cands {
+		if len(input) >= topK {
+			break
+		}
+		if cand == nil {
+			continue
+		}
+		ref := refOf(cand)
+		if _, ok := seen[ref]; ok {
+			continue
+		}
+		seen[ref] = struct{}{}
+		input = append(input, cand)
+	}
+	return input
+}
+
+// finalizeWithLLM 用 flash 档位 LLM 对给定候选重排并取 topK：resolver 未注入时直接取前
+// topK（重排未启用，不是故障），档位未绑定或解析失败时记降级指标与告警后回落（重排不可用
+// 不应让检索失败），重排调用或解析失败时同样回落。
+func (r *Retriever) finalizeWithLLM(ctx context.Context, query string, cands []*retrieval.RetrievalResult, topK int, trace *RetrieveTrace) []*retrieval.RetrievalResult {
+	chat, err := r.resolveRerankChat()
+	switch {
+	case err != nil:
+		recordRerankUnavailable(ctx)
+		if trace != nil {
+			trace.RerankFallback = true
+		}
+		r.warnf(ctx, "retriever: rerank model is unavailable, falling back to fusion order: %v", err)
+		return retrieval.SelectTopK(cands, topK)
+	case chat == nil:
+		if trace != nil {
+			trace.RerankSkipped = true
+		}
+		return retrieval.SelectTopK(cands, topK)
+	}
+	stageStart := time.Now()
+	ranked, rerankErr := r.rerank(ctx, chat, query, cands, topK, trace)
+	if trace != nil {
+		trace.RerankMs = float64(time.Since(stageStart).Microseconds()) / 1000
+	}
+	if rerankErr != nil {
+		if trace != nil {
+			trace.RerankFallback = true
+		}
+		r.warnf(ctx, "retriever: rerank failed, falling back to fusion order: %v", rerankErr)
+		return retrieval.SelectTopK(cands, topK)
+	}
+	return ranked
+}
+
+// rerankTokensPerCandidate 是每个候选序号在重排回复里的 token 预算：整数序号加分隔符约 2 token，
+// 留 3 倍余量吸收序号位数增长与空白。
+const rerankTokensPerCandidate = 6
+
+// rerankMinTokens 是重排回复的最小 token 预算，避免候选很少时预算过低把序号数组截断。
+const rerankMinTokens = 32
+
+// thinkingSwitcher 是可切换思考过程的对话客户端（*llm.ChatClient）：重排只需序号数组，关闭
+// 思考可显著降低回复 token 与延迟；模型未配置思考字段时返回空选项，不影响调用。
+type thinkingSwitcher interface {
+	RequestOptions(thinking llm.ThinkingMode) []model.Option
+}
+
+// rerankMaxTokens 依据候选条数给出重排回复的 token 上限：重排只允许输出序号数组，模型若输出
+// 解释或思考文本会被硬截断，从而约束成本与延迟。
+func rerankMaxTokens(candidates int) int {
+	if candidates <= 0 {
+		return rerankMinTokens
+	}
+	return max(rerankMinTokens, candidates*rerankTokensPerCandidate)
 }
 
 // rerank 将候选块发给 chat 模型按相关度排序：模型须返回 JSON 数组（按相关度降序的
@@ -414,8 +573,16 @@ func (r *Retriever) rerank(ctx context.Context, chat llmaccess.ChatGenerator, qu
 		schema.SystemMessage(string(settings.Retrieval.RerankSystemPrompt)),
 		userMessage,
 	}
-	// 重排使用低温度（参数 retrieval.rerankTemperature），使排序结果更确定
-	resp, err := chat.Generate(ctx, messages, model.WithTemperature(float32(settings.Retrieval.RerankTemperature)))
+	// 重排使用低温度（参数 retrieval.rerankTemperature）使排序结果更确定，并按候选条数设定回复
+	// 上限；客户端支持思考开关时关闭思考——重排只需序号数组，推理文本会显著抬高成本与延迟
+	options := []model.Option{
+		model.WithTemperature(float32(settings.Retrieval.RerankTemperature)),
+		model.WithMaxTokens(rerankMaxTokens(len(cands))),
+	}
+	if switcher, ok := chat.(thinkingSwitcher); ok {
+		options = append(options, switcher.RequestOptions(llm.ThinkingModeOff)...)
+	}
+	resp, err := chat.Generate(ctx, messages, options...)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}

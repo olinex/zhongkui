@@ -194,7 +194,7 @@ const DefaultReviewValve = ReviewValveEach
 
 ## Variables
 
-<a name="AllSlots"></a>AllSlots 是全部固定档位的清单，声明顺序即前端展示顺序：三档对话档位在前，向量化槽位在后。 档位枚举的成员取值声明在本文件，本清单按展示顺序收集，视图层与 ai 运行时一律引用本清单， 不自行列举档位。SlotNone 不在其列——它只表达「未指定档位」，不是可绑定档位。
+<a name="AllSlots"></a>AllSlots 是全部可绑定档位的清单，声明顺序即前端展示顺序：三档对话档位在前，向量化槽位在后。 档位枚举的成员取值声明在本文件，本清单按展示顺序收集，视图层与 ai 运行时一律引用本清单， 不自行列举档位。SlotNone 不在其列——它只表达「未指定档位」，不是可绑定档位。
 
 ```go
 var AllSlots = []Slot{SlotFlash, SlotStandard, SlotAdvanced, SlotEmbedding}

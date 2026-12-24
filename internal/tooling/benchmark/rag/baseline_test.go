@@ -12,10 +12,12 @@ import (
 // testReport 构造一份固定的黄金评测报告，供基线与比较用例复用。
 func testReport() Report {
 	return Report{
-		Dataset:   corpus.DatasetInfo{Name: "longdoc", Scale: "small", UsedDocs: 12, UsedQueries: 24},
-		Tenant:    "bench-longdoc",
-		ChunkMode: "structural",
-		TopK:      5,
+		Dataset:      corpus.DatasetInfo{Name: "longdoc", Scale: "small", UsedDocs: 12, UsedQueries: 24},
+		Tenant:       "bench-longdoc",
+		ChunkMode:    "structural",
+		TopK:         5,
+		MaxTopK:      10,
+		AdaptiveTopK: true,
 		Metrics: Metrics{
 			Quality: Quality{
 				RecallAtK: 0.8, PrecisionAtK: 0.16, MRRAtK: 0.75, NDCGAtK: 0.78, MAPAtK: 0.7,
@@ -43,7 +45,8 @@ func TestNewBaseline(t *testing.T) {
 	if baseline.Key.Dataset != "longdoc" || baseline.Key.Scale != "small" ||
 		baseline.Key.UsedDocs != 12 || baseline.Key.UsedQueries != 24 ||
 		baseline.Key.TopK != 5 || baseline.Key.ChunkMode != "structural" ||
-		baseline.Key.Rerank || baseline.Key.Answer {
+		baseline.Key.Rerank || baseline.Key.Answer ||
+		baseline.Key.MaxTopK != 10 || !baseline.Key.AdaptiveTopK {
 		t.Errorf("key = %+v, want the report profile", baseline.Key)
 	}
 	if baseline.Metrics.Quality.RecallAtK != 0.1235 {
@@ -107,9 +110,10 @@ func TestCompareBaselineRegressions(t *testing.T) {
 	report := testReport()
 	baseline := NewBaseline(report.Dataset, report)
 
-	// 质量回退：Recall 下降超过 corpus.RetrievalTolerance
+	// 质量回退：Recall 下降超过按查询数放宽的检索容差
 	mutated := testReport()
-	mutated.Metrics.Quality.RecallAtK = baseline.Metrics.Quality.RecallAtK - corpus.RetrievalTolerance - 0.01
+	mutated.Metrics.Quality.RecallAtK = baseline.Metrics.Quality.RecallAtK -
+		corpus.RetrievalToleranceFor(baseline.Key.UsedQueries) - 0.01
 	diffs, comparable := CompareBaseline(baseline, mutated.Dataset, mutated)
 	if !comparable || len(diffs) != 1 || diffs[0].Kind != DiffRecall {
 		t.Fatalf("diffs = %+v / comparable = %v, want exactly one recall regression", diffs, comparable)

@@ -28,35 +28,34 @@ func TestNDCGAtKDocumentLevel(t *testing.T) {
 	}
 }
 
-// TestBenchmarkTenantName 校验基准租户名派生：小写、非法字符转连字符、超长截断。
-func TestBenchmarkTenantName(t *testing.T) {
-	cases := []struct {
-		dataset string
-		want    string
-	}{
-		{dataset: "scifact", want: "bench-scifact"},
-		{dataset: "Sci Fact", want: "bench-sci-fact"},
-		{dataset: "  nfcorpus  ", want: "bench-nfcorpus"},
+// TestTenantNameGeneration 校验基准租户名生成与校验：随机名合法、显式名按字符集与列宽校验。
+func TestTenantNameGeneration(t *testing.T) {
+	first, err := corpus.NewTenantName()
+	if err != nil {
+		t.Fatalf("corpus.NewTenantName() error = %v", err)
 	}
-	for _, c := range cases {
-		got, err := corpus.BenchmarkTenantName(c.dataset)
-		if err != nil {
-			t.Fatalf("corpus.BenchmarkTenantName(%q) error = %v", c.dataset, err)
-		}
-		if got != c.want {
-			t.Fatalf("corpus.BenchmarkTenantName(%q) = %q, want %q", c.dataset, got, c.want)
-		}
+	second, err := corpus.NewTenantName()
+	if err != nil {
+		t.Fatalf("corpus.NewTenantName() error = %v", err)
+	}
+	if first == second {
+		t.Fatalf("corpus.NewTenantName() returned the same name twice: %q", first)
+	}
+	if err := corpus.ValidateTenantName(first); err != nil {
+		t.Fatalf("corpus.ValidateTenantName(%q) error = %v", first, err)
 	}
 
-	long, err := corpus.BenchmarkTenantName(strings.Repeat("a", 64))
-	if err != nil {
-		t.Fatalf("corpus.BenchmarkTenantName(long) error = %v", err)
+	valid := []string{"bench-abc", "a", "tenant-2024", strings.Repeat("a", corpus.TenantNameMax)}
+	for _, name := range valid {
+		if err := corpus.ValidateTenantName(name); err != nil {
+			t.Errorf("corpus.ValidateTenantName(%q) error = %v, want nil", name, err)
+		}
 	}
-	if len(long) > corpus.TenantNameMax {
-		t.Fatalf("corpus.BenchmarkTenantName(long) = %q, len %d exceeds %d", long, len(long), corpus.TenantNameMax)
-	}
-	if _, err := corpus.BenchmarkTenantName("  "); err == nil {
-		t.Fatal("corpus.BenchmarkTenantName(blank) error = nil, want an error")
+	invalid := []string{"", "  ", "Bench-ABC", "bench_abc", strings.Repeat("a", corpus.TenantNameMax+1)}
+	for _, name := range invalid {
+		if err := corpus.ValidateTenantName(name); err == nil {
+			t.Errorf("corpus.ValidateTenantName(%q) error = nil, want an error", name)
+		}
 	}
 }
 

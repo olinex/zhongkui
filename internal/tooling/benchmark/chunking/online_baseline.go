@@ -120,8 +120,9 @@ func CompareOnlineBaseline(base OnlineBaseline, info corpus.DatasetInfo, topK in
 	if onlineBaselineKeyOf(info, topK, report) != base.Key {
 		return nil, false
 	}
+	tolerance := corpus.RetrievalToleranceFor(info.UsedQueries)
 	check := func(kind corpus.DiffKind, current, baseline float64) {
-		if floor := baseline - corpus.RetrievalTolerance; current < floor {
+		if floor := baseline - tolerance; current < floor {
 			diffs = append(diffs, corpus.Diff{Kind: kind, Target: report.SearchPath, TopK: topK, Current: current, Baseline: baseline})
 		}
 	}

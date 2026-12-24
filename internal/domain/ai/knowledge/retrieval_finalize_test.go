@@ -1,5 +1,5 @@
 // 本文件覆盖知识检索最终收敛的降级与阈值逻辑：重排档位不可用时回落融合排序、未注入 resolver
-// 时跳过重排、显式 SkipRerank 时不解析档位，以及相关度阈值把整批命中过滤为低置信度。
+// 时跳过重排、未开启精细重排时不解析档位，以及相关度阈值把整批命中过滤为低置信度。
 // 全部用例不依赖 PostgreSQL（finalizeResults 只做纯排序与过滤）。
 package knowledge
 
@@ -35,7 +35,7 @@ func TestFinalizeResults(t *testing.T) {
 				return nil, errors.New("ai: no chat model resolved for slot \"flash\"")
 			},
 		}
-		got, lowConfidence := r.finalizeResults(context.Background(), &RetrieveOptions{TopK: 1}, "q", fusionCands())
+		got, lowConfidence := finalizeForTest(context.Background(), r, &RetrieveOptions{MaxTopK: 1, AdaptiveTopK: false, FineRerank: true}, fusionCands())
 		if len(got) != 1 || got[0].DocumentID != "1" {
 			t.Fatalf("final results = %v, want the top1 of the fusion order", docIDsOf(got))
 		}
@@ -49,7 +49,7 @@ func TestFinalizeResults(t *testing.T) {
 
 	t.Run("未注入 resolver 时跳过重排", func(t *testing.T) {
 		r := &Retriever{params: aitest.Params(t, nil)}
-		got, lowConfidence := r.finalizeResults(context.Background(), &RetrieveOptions{TopK: 2}, "q", fusionCands())
+		got, lowConfidence := finalizeForTest(context.Background(), r, &RetrieveOptions{MaxTopK: 2, AdaptiveTopK: false, FineRerank: true}, fusionCands())
 		if len(got) != 2 || got[0].DocumentID != "1" || got[1].DocumentID != "2" {
 			t.Errorf("final results = %v, want the whole fusion order", docIDsOf(got))
 		}
@@ -58,7 +58,7 @@ func TestFinalizeResults(t *testing.T) {
 		}
 	})
 
-	t.Run("显式跳过重排时不解析档位", func(t *testing.T) {
+	t.Run("未开启精细重排时不解析档位", func(t *testing.T) {
 		resolverCalls := 0
 		r := &Retriever{
 			params: aitest.Params(t, nil),
@@ -67,12 +67,12 @@ func TestFinalizeResults(t *testing.T) {
 				return nil, errors.New("should not be resolved")
 			},
 		}
-		got, _ := r.finalizeResults(context.Background(), &RetrieveOptions{TopK: 1, SkipRerank: true}, "q", fusionCands())
+		got, _ := finalizeForTest(context.Background(), r, &RetrieveOptions{MaxTopK: 1, AdaptiveTopK: false}, fusionCands())
 		if len(got) != 1 || got[0].DocumentID != "1" {
 			t.Errorf("final results = %v, want the top1 of the fusion order", docIDsOf(got))
 		}
 		if resolverCalls != 0 {
-			t.Errorf("resolver calls = %d, want 0 when rerank is explicitly skipped", resolverCalls)
+			t.Errorf("resolver calls = %d, want 0 when fine rerank is disabled", resolverCalls)
 		}
 	})
 
@@ -82,7 +82,7 @@ func TestFinalizeResults(t *testing.T) {
 			{DocumentID: "1", Score: 0.3},
 			{DocumentID: "2", Score: 0.1},
 		}
-		got, lowConfidence := r.finalizeResults(context.Background(), &RetrieveOptions{TopK: 5}, "q", noisy)
+		got, lowConfidence := finalizeForTest(context.Background(), r, &RetrieveOptions{MaxTopK: 5, AdaptiveTopK: false}, noisy)
 		if len(got) != 0 {
 			t.Errorf("final results = %v, want none above the threshold", docIDsOf(got))
 		}
@@ -93,7 +93,7 @@ func TestFinalizeResults(t *testing.T) {
 
 	t.Run("阈值之上仍有命中时不标记低置信度", func(t *testing.T) {
 		r := &Retriever{params: aitest.Params(t, map[string]string{"retrieval.minRelevanceScore": "0.8"})}
-		got, lowConfidence := r.finalizeResults(context.Background(), &RetrieveOptions{TopK: 5}, "q", fusionCands())
+		got, lowConfidence := finalizeForTest(context.Background(), r, &RetrieveOptions{MaxTopK: 5, AdaptiveTopK: false}, fusionCands())
 		if len(got) != 1 || got[0].DocumentID != "1" {
 			t.Errorf("final results = %v, want only the hit above the threshold", docIDsOf(got))
 		}

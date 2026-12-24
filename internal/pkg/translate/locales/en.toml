@@ -3230,6 +3230,13 @@ other = "Standard"
 [enum.llmSlot.advanced]
 other = "Advanced"
 
+# Retrieval ranking mode (enum class rankingMode)
+[enum.rankingMode.rrf]
+other = "Fusion only (RRF)"
+
+[enum.rankingMode.llm]
+other = "LLM refine over the union of per-path picks"
+
 # Retrieval fusion strategy (enum class fusionStrategy)
 [enum.fusionStrategy.rrf]
 other = "Reciprocal rank fusion (RRF)"
@@ -3718,11 +3725,29 @@ other = "Timeout Multiplier"
 other = "Multiplier applied to the per-request timeout on each retry; e.g. with a 60s base and multiplier 2 the timeouts are 120s, 240s and 480s"
 
 # ---- retrieval: hybrid retrieval fusion and LLM reranking ----
-[param.retrieval.topK.label]
-other = "Final Reference Count"
+[param.retrieval.maxTopK.label]
+other = "Retrieval Count Limit"
 
-[param.retrieval.topK.comment]
-other = "Number of final references kept after LLM reranking"
+[param.retrieval.maxTopK.comment]
+other = "Upper bound of the retrieval hits injected into the context: the CAR limit when adaptive is on, the fixed count when it is off"
+
+[param.retrieval.adaptiveTopK.label]
+other = "Adaptive Retrieval Count"
+
+[param.retrieval.adaptiveTopK.comment]
+other = "Whether the per-query count adapts to the candidate score distribution (CAR): one-dimensional clustering with a relative-score fallback, may yield zero; when off the limit is used as a fixed count"
+
+[param.retrieval.adaptiveScoreRatio.label]
+other = "Adaptive Relative Score Threshold"
+
+[param.retrieval.adaptiveScoreRatio.comment]
+other = "When score clusters are not separable, keep candidates scoring at least top score times this ratio"
+
+[param.retrieval.adaptiveMinClusterGap.label]
+other = "Adaptive Cluster Gap Floor"
+
+[param.retrieval.adaptiveMinClusterGap.comment]
+other = "Minimum relative centre gap (0-1) that counts as a score break: below it the scores are treated as continuous and the relative-score fallback applies; raising it sends more queries to the fallback, lowering it makes more queries keep the high-cluster count"
 
 [param.retrieval.candidates.label]
 other = "Rerank Candidate Count"
@@ -3735,6 +3760,12 @@ other = "Fusion Strategy"
 
 [param.retrieval.fusion.comment]
 other = "Fusion strategy of the two retrieval paths: rrf or weighted"
+
+[param.retrieval.fineRerank.label]
+other = "Fine rerank"
+
+[param.retrieval.fineRerank.comment]
+other = "Fusion handles coarse ranking; when enabled the fused candidates (union of per-path picks) are refined by the flash model (off by default)"
 
 [param.retrieval.weightVector.label]
 other = "Vector Path Weight"
@@ -5518,7 +5549,7 @@ other = "Write the benchmark report to the given JSON file"
 other = "Download and prepare the dataset only, without running the evaluation"
 
 [flag.benchmark.chunking.online.tenant]
-other = "Target tenant for import (defaults to bench-<dataset>)"
+other = "Explicit benchmark tenant name; by default the binding file under the golden dir decides it, generated randomly when preparing the index"
 
 [flag.benchmark.chunking.online.no-rerank]
 other = "Skip LLM rerank and evaluate vector/keyword fusion results only"
@@ -5560,7 +5591,7 @@ other = "Evaluates the complete RAG implementation: runs one production-path ret
 other = "RAG online golden standard evaluation"
 
 [cmd.benchmark.rag.e2e.long]
-other = "Import a dataset into a dedicated knowledge tenant, then run one production-path retrieval on the same index and query set. The command reports quality, context quality, cost, performance and stability metrics and compares them with the golden baseline; --dataset longdoc uses the built-in long-document golden set (multi-chapter manuals plus cross-chunk numeric questions) and --answer generates answers scored by exact match against the gold answers. LLM rerank is disabled by default for comparability; it requires the config file, the database and an enabled AI runtime."
+other = "Import a dataset into a dedicated knowledge tenant, then run one production-path retrieval on the same index and query set. The command reports quality, context quality, cost, performance and stability metrics and compares them with the golden baseline; --dataset longdoc uses the built-in long-document golden set (multi-chapter manuals plus cross-chunk numeric questions) and --answer generates answers scored by exact match against the gold answers. LLM rerank is disabled by default for comparability. The ready benchmark index is reused by default (its tenant is recorded in the binding file under the golden dir, generated randomly when preparing); run --prepare-index first when it is missing. It requires the config file, the database and an enabled AI runtime."
 
 [cmd.benchmark.rag.e2e.example]
 other = "  zki benchmark rag e2e --dataset scifact --scale medium\n  zki benchmark rag e2e --dataset longdoc --answer --baseline\n  zki benchmark rag e2e --dir /data/beir/scifact --out golden.json"
@@ -5590,10 +5621,10 @@ other = "Write the golden report to a JSON file (includes per-query records, exc
 other = "Only download and prepare the dataset, then exit (no evaluation)"
 
 [flag.benchmark.rag.e2e.top-k]
-other = "Number of final results and evaluation depth K: used for retrieval count, expansion budget checks and every @K metric (default 5)"
+other = "Evaluation depth K: the @K of every metric and the expansion budget check; the actual retrieval count is decided by CAR (bounded by retrieval.maxTopK)"
 
 [flag.benchmark.rag.e2e.tenant]
-other = "Target tenant for the imported corpus (default bench-<dataset>)"
+other = "Explicit benchmark tenant name; by default the binding file under the golden dir decides it, generated randomly when preparing the index"
 
 [flag.benchmark.rag.e2e.warmup]
 other = "Queries run and discarded as warmup (default 1)"
@@ -5604,8 +5635,8 @@ other = "Enable LLM rerank (off by default: rerank is non-deterministic, so qual
 [flag.benchmark.rag.e2e.cleanup]
 other = "Clean up the benchmark tenant's documents and chunks after the run"
 
-[flag.benchmark.rag.e2e.reuse-index]
-other = "Reuse the benchmark tenant's existing index: skip import and embedding when the verification passes, for repeated runs that do not change the index (topK, arms, queries); do not use it after changing chunking parameters or the embedding model"
+[flag.benchmark.rag.e2e.prepare-index]
+other = "Only rebuild the benchmark index (clear tenant -> import -> embed) and exit: evaluation reuses a ready index by default, run this flag first when it is missing"
 
 [flag.benchmark.rag.e2e.answer]
 other = "Enable answer-level evaluation: after retrieval each arm generates an answer from the injected payload and is scored by exact match against the gold answer (the dataset must provide gold answers; the built-in longdoc does)"
@@ -5619,11 +5650,77 @@ other = "Golden baseline file path (defaults to testdata/golden/<dataset>/golden
 [flag.benchmark.rag.e2e.no-baseline]
 other = "Skip the golden baseline comparison (report the current run only)"
 
-[cli.benchmark.rag-index-reused]
-other = "Reused the existing index of tenant [[.Tenant]]; import and embedding skipped"
+[cmd.benchmark.rag.rerank.short]
+other = "RAG rerank benchmark"
 
-[cli.benchmark.rag-index-rebuilt]
-other = "The existing index does not match the dataset; it was cleared and rebuilt"
+[cmd.benchmark.rag.rerank.long]
+other = "Run the selected fine rerank arms (off / on) over one index, one query set and one evaluation depth, reporting quality, context quality, cost, performance and health per arm, and persisting/comparing one baseline per dataset, scale and arm. The retrieval count is the larger of the per-path adaptive counts; the fine-rerank-on arm refines the union of the per-path picks. The ready benchmark index is reused by default (its tenant is recorded in the binding file under the golden dir, generated randomly when preparing); run --prepare-index first when it is missing. Requires the config file, the database and an enabled AI runtime; arms with fine rerank need the flash slot."
+
+[cmd.benchmark.rag.rerank.example]
+other = "  zki benchmark rag rerank --dataset scifact --scale medium\n  zki benchmark rag rerank --rerank off,on --baseline\n  zki benchmark rag rerank --dir /data/beir/scifact --out rerank.json"
+
+[flag.benchmark.rag.rerank.dataset]
+other = "BEIR dataset name (same-named zip under the download source)"
+
+[flag.benchmark.rag.rerank.dir]
+other = "Local BEIR directory (corpus.jsonl, queries.jsonl, qrels/test.tsv); no network access when set"
+
+[flag.benchmark.rag.rerank.scale]
+other = "Dataset scale: small | medium | large"
+
+[flag.benchmark.rag.rerank.cache-dir]
+other = "Dataset cache root (defaults to zhongkui/beir under the user cache directory)"
+
+[flag.benchmark.rag.rerank.base-url]
+other = "BEIR dataset download base URL"
+
+[flag.benchmark.rag.rerank.no-download]
+other = "Forbid downloads: fail when the cache is missing"
+
+[flag.benchmark.rag.rerank.out]
+other = "Write the rerank report to a JSON file (per-mode per-query details, no document bodies)"
+
+[flag.benchmark.rag.rerank.prepare-only]
+other = "Only download and prepare the dataset, then exit"
+
+[flag.benchmark.rag.rerank.top-k]
+other = "Evaluation depth K: the @K of every metric and the expansion budget check; the actual retrieval count is decided by CAR (bounded by retrieval.maxTopK)"
+
+[flag.benchmark.rag.rerank.rerank]
+other = "Fine rerank arms: all (default, both arms) or a comma-separated list of off, on"
+
+[flag.benchmark.rag.rerank.tenant]
+other = "Explicit benchmark tenant name; by default the binding file under the golden dir decides it, generated randomly when preparing the index"
+
+[flag.benchmark.rag.rerank.warmup]
+other = "Warmup queries executed and discarded per ranking mode (default 1)"
+
+[flag.benchmark.rag.rerank.cleanup]
+other = "Clean up the benchmark documents and chunks of the tenant afterwards"
+
+[flag.benchmark.rag.rerank.prepare-index]
+other = "Only rebuild the benchmark index (clear tenant -> import -> embed) and exit: evaluation reuses a ready index by default, run this flag first when it is missing"
+
+[flag.benchmark.rag.rerank.answer]
+other = "Enable answer-level evaluation: each ranking mode generates an answer from its own injected payload and is scored by exact match against the gold answer (the dataset must provide gold answers; the built-in longdoc does)"
+
+[flag.benchmark.rag.rerank.baseline]
+other = "Write each ranking mode back to its own baseline file instead of comparing"
+
+[flag.benchmark.rag.rerank.baseline-file]
+other = "Baseline file path (only allowed with a single arm; per-arm defaults live in testdata/golden/<dataset>/rerank-<scale>-<off|on>.json)"
+
+[flag.benchmark.rag.rerank.no-baseline]
+other = "Skip the baseline comparison (report the current run only)"
+
+[cli.benchmark.rag-index-reused]
+other = "Reused the ready index of tenant [[.Tenant]]; import and embedding skipped"
+
+[cli.benchmark.index-prepared]
+other = "Benchmark index ready: tenant [[.Tenant]] | [[.Documents]] docs / [[.Chunks]] chunks | [[.ElapsedMs]]ms"
+
+[cli.benchmark.rag-index-not-ready]
+other = "Benchmark index is not ready (no tenant binding for dataset [[.Dataset]] / [[.Scale]]). Evaluation reuses an embedded index by default; run: zki benchmark rag e2e --dataset [[.Dataset]] --scale [[.Scale]] --prepare-index"
 
 [cli.benchmark.rag-header]
 other = "Tenant [[.Tenant]] | chunk mode [[.ChunkMode]] | rerank [[.Rerank]] | answer-level [[.Answer]] | K [[.TopK]] | index [[.Docs]] docs / [[.Chunks]] chunks / [[.Tokens]] tokens | elapsed [[.Elapsed]]"
@@ -5648,6 +5745,36 @@ other = "Dataset, scale, evaluation depth, chunk mode, rerank flag or answer fla
 
 [cli.benchmark.rag-baseline-rerank]
 other = "With LLM rerank enabled the quality and ordering are non-deterministic, golden baseline comparison skipped ([[.Path]]); drop --rerank for a reproducible baseline"
+
+[cli.benchmark.rerank-invalid-arm]
+other = "Invalid fine rerank arm: [[.Value]] (valid: [[.Err]])"
+
+[cli.benchmark.rerank-empty-arm]
+other = "No fine rerank arm was given"
+
+[cli.benchmark.rerank-llm-unavailable]
+other = "The selected arms include fine rerank: the flash slot is unavailable ([[.Err]])"
+
+[cli.benchmark.rerank-baseline-single-file]
+other = "--baseline-file only supports a single arm: drop it to write one baseline per arm under the default paths"
+
+[cli.benchmark.rerank-baseline-nondeterministic]
+other = "Fine rerank arm [[.Arm]] involves model generation, so quality and ordering are non-deterministic; baseline comparison skipped ([[.Path]])"
+
+[cli.benchmark.rerank-baseline-incomparable]
+other = "Fine rerank arm [[.Arm]] has a different profile from the baseline, comparison skipped ([[.Path]]); use --baseline to create a baseline for the current profile"
+
+[cli.benchmark.rerank-baseline-passed]
+other = "Fine rerank arm [[.Arm]] baseline passed ([[.Path]])"
+
+[cli.benchmark.rerank-baseline-regressed]
+other = "[[.Count]] fine rerank arm baseline(s) regressed (see above); refresh them with --baseline once the change is intended"
+
+[cli.benchmark.rerank-header]
+other = "Tenant [[.Tenant]] | chunk mode [[.ChunkMode]] | fine rerank arms [[.Rankings]] | answer-level [[.Answer]] | K [[.TopK]] | index [[.Docs]] docs / [[.Chunks]] chunks / [[.Tokens]] tokens | elapsed [[.Elapsed]]"
+
+[cli.benchmark.rerank-detail]
+other = "Fine rerank arm detail: [[.Arm]]"
 
 [cli.benchmark.metric.title]
 other = "Metric"
@@ -5777,6 +5904,15 @@ other = "Retrieve P50 (ms)"
 
 [cli.benchmark.metric.retrieve-p95]
 other = "Retrieve P95 (ms)"
+
+[cli.benchmark.metric.retrieval-topk-mean]
+other = "Adaptive count mean"
+
+[cli.benchmark.metric.retrieval-topk-p50]
+other = "Adaptive count P50"
+
+[cli.benchmark.metric.retrieval-topk-p95]
+other = "Adaptive count P95"
 
 [cli.benchmark.metric.embed-mean]
 other = "Embedding mean (ms)"
@@ -5975,6 +6111,12 @@ other = "Removed benchmark documents and chunks of tenant [[.Tenant]]"
 
 [cli.benchmark.report-written]
 other = "Benchmark report written to [[.Path]]"
+
+[cli.benchmark.arm.off]
+other = "fine rerank off"
+
+[cli.benchmark.arm.on]
+other = "fine rerank on"
 
 [cli.benchmark.rerank-enabled]
 other = "enabled"

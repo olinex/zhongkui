@@ -5,9 +5,16 @@
 ## Index
 
 - [Constants](<#constants>)
+- [Variables](<#variables>)
 - [func BaselinePath\(dataset, scale string\) string](<#BaselinePath>)
 - [func CompareBaseline\(base Baseline, info corpus.DatasetInfo, report Report\) \(diffs \[\]corpus.Diff, comparable bool\)](<#CompareBaseline>)
+- [func CompareRerankBaseline\(base RerankBaseline, info corpus.DatasetInfo, report RerankReport, arm RerankArmReport\) \(diffs \[\]corpus.Diff, comparable bool\)](<#CompareRerankBaseline>)
+- [func RerankArmGateable\(fineRerank bool\) bool](<#RerankArmGateable>)
+- [func RerankBaselinePath\(dataset, scale string, fineRerank bool\) string](<#RerankBaselinePath>)
 - [func SaveBaseline\(path string, baseline Baseline\) error](<#SaveBaseline>)
+- [func SaveRerankBaseline\(path string, baseline RerankBaseline\) error](<#SaveRerankBaseline>)
+- [func SaveTenantBinding\(path string, binding TenantBinding\) error](<#SaveTenantBinding>)
+- [func TenantBindingPath\(dataset, scale string\) string](<#TenantBindingPath>)
 - [func WriteReport\(path string, report Report\) error](<#WriteReport>)
 - [type Baseline](<#Baseline>)
   - [func LoadBaseline\(path string\) \(Baseline, error\)](<#LoadBaseline>)
@@ -16,6 +23,7 @@
 - [type Cost](<#Cost>)
 - [type Health](<#Health>)
 - [type IndexStats](<#IndexStats>)
+  - [func Prepare\(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, opts Options, importProgress corpus.CountProgress\) \(IndexStats, string, error\)](<#Prepare>)
 - [type LatencyStats](<#LatencyStats>)
 - [type Metrics](<#Metrics>)
 - [type Options](<#Options>)
@@ -23,7 +31,17 @@
 - [type Quality](<#Quality>)
 - [type QueryRecord](<#QueryRecord>)
 - [type Report](<#Report>)
-  - [func Evaluate\(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, info corpus.DatasetInfo, opts Options, importProgress, queryProgress corpus.CountProgress\) \(Report, error\)](<#Evaluate>)
+  - [func Evaluate\(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, info corpus.DatasetInfo, opts Options, queryProgress corpus.CountProgress\) \(Report, error\)](<#Evaluate>)
+- [type RerankArmReport](<#RerankArmReport>)
+- [type RerankBaseline](<#RerankBaseline>)
+  - [func LoadRerankBaseline\(path string\) \(RerankBaseline, error\)](<#LoadRerankBaseline>)
+  - [func NewRerankBaseline\(info corpus.DatasetInfo, report RerankReport, arm RerankArmReport\) RerankBaseline](<#NewRerankBaseline>)
+- [type RerankBaselineKey](<#RerankBaselineKey>)
+- [type RerankReport](<#RerankReport>)
+  - [func EvaluateRerank\(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, info corpus.DatasetInfo, opts Options, arms \[\]bool, queryProgress corpus.CountProgress\) \(RerankReport, error\)](<#EvaluateRerank>)
+- [type TenantBinding](<#TenantBinding>)
+  - [func LoadTenantBinding\(path string\) \(TenantBinding, bool, error\)](<#LoadTenantBinding>)
+- [type TopKStats](<#TopKStats>)
 
 
 ## Constants
@@ -91,6 +109,14 @@ const CostTolerance = 0.10
 const DefaultBaselineDir = "internal/tooling/benchmark/rag/testdata/golden"
 ```
 
+## Variables
+
+<a name="ErrIndexNotReady"></a>ErrIndexNotReady 表示基准租户没有可直接复用的索引：评测默认只复用已向量化的数据，缺索引时 返回本错误，由命令行提示先执行准备命令（\-\-prepare\-index），避免隐式触发耗时的全量向量化。
+
+```go
+var ErrIndexNotReady = errors.New("rag: benchmark index is not ready")
+```
+
 <a name="BaselinePath"></a>
 ## func [BaselinePath](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L29>)
 
@@ -101,7 +127,7 @@ func BaselinePath(dataset, scale string) string
 BaselinePath 返回黄金基线的默认路径：\<数据集\>/golden\-\<规模\>.json，两段先收敛为安全路径段。
 
 <a name="CompareBaseline"></a>
-## func [CompareBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L212>)
+## func [CompareBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L237>)
 
 ```go
 func CompareBaseline(base Baseline, info corpus.DatasetInfo, report Report) (diffs []corpus.Diff, comparable bool)
@@ -109,8 +135,35 @@ func CompareBaseline(base Baseline, info corpus.DatasetInfo, report Report) (dif
 
 CompareBaseline 把本次评测与基线比较：指纹不一致时不可比（comparable=false），可比时检查 质量下限、成本上限与稳定性硬门槛，返回不达标的差异（不含文案，由调用方本地化）。
 
+<a name="CompareRerankBaseline"></a>
+## func [CompareRerankBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/rerank_baseline.go#L106-L107>)
+
+```go
+func CompareRerankBaseline(base RerankBaseline, info corpus.DatasetInfo, report RerankReport, arm RerankArmReport) (diffs []corpus.Diff, comparable bool)
+```
+
+CompareRerankBaseline 把本次单一臂的评测与基线比较：指纹不一致时不可比（comparable=false）， 可比时检查质量下限、成本上限与稳定性硬门槛，返回不达标的差异（不含文案，由调用方本地化）。
+
+<a name="RerankArmGateable"></a>
+## func [RerankArmGateable](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/rerank.go#L52>)
+
+```go
+func RerankArmGateable(fineRerank bool) bool
+```
+
+RerankArmGateable 报告该臂是否参与基线门禁：开启精细重排依赖模型生成、排序结果不确定， 只允许落盘基线，比较降级为告警；关闭精细重排的臂可比较。
+
+<a name="RerankBaselinePath"></a>
+## func [RerankBaselinePath](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/rerank_baseline.go#L17>)
+
+```go
+func RerankBaselinePath(dataset, scale string, fineRerank bool) string
+```
+
+RerankBaselinePath 返回重排基准的默认基线路径：\<数据集\>/rerank\-\<规模\>\-\<off|on\>.json， 三段先收敛为安全路径段，使不同数据集、规模与臂各自可比、互不覆盖。
+
 <a name="SaveBaseline"></a>
-## func [SaveBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L152>)
+## func [SaveBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L159>)
 
 ```go
 func SaveBaseline(path string, baseline Baseline) error
@@ -118,8 +171,35 @@ func SaveBaseline(path string, baseline Baseline) error
 
 SaveBaseline 以两空格缩进写出黄金基线（末尾补一个换行），父目录不存在时自动创建。
 
+<a name="SaveRerankBaseline"></a>
+## func [SaveRerankBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/rerank_baseline.go#L100>)
+
+```go
+func SaveRerankBaseline(path string, baseline RerankBaseline) error
+```
+
+SaveRerankBaseline 以两空格缩进写出重排基线（末尾补一个换行），父目录不存在时自动创建。
+
+<a name="SaveTenantBinding"></a>
+## func [SaveTenantBinding](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/tenant_binding.go#L58>)
+
+```go
+func SaveTenantBinding(path string, binding TenantBinding) error
+```
+
+SaveTenantBinding 以两空格缩进写出绑定文件（末尾补一个换行），父目录不存在时自动创建。
+
+<a name="TenantBindingPath"></a>
+## func [TenantBindingPath](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/tenant_binding.go#L33>)
+
+```go
+func TenantBindingPath(dataset, scale string) string
+```
+
+TenantBindingPath 返回绑定文件的默认路径：\<数据集\>/tenant\-\<规模\>.json，两段先收敛为安全路径段。
+
 <a name="WriteReport"></a>
-## func [WriteReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L238>)
+## func [WriteReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L256>)
 
 ```go
 func WriteReport(path string, report Report) error
@@ -128,12 +208,14 @@ func WriteReport(path string, report Report) error
 WriteReport 把报告写入 path（缩进 JSON）；父目录不存在或写入失败时返回错误。
 
 <a name="Baseline"></a>
-## type [Baseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L55-L60>)
+## type [Baseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L59-L66>)
 
-Baseline 是一次在线黄金评测的基线：指纹 \+ 质量、成本与稳定性指标。
+Baseline 是一次在线黄金评测的基线：租户名（审计）\+ 指纹 \+ 质量、成本与稳定性指标。
 
 ```go
 type Baseline struct {
+    // Tenant 生成基线时索引所在的租户名：只用于审计「这批指标来自哪个索引」，不参与可比性
+    Tenant string `json:"tenant"`
     // Key 可比性指纹
     Key BaselineKey `json:"key"`
     // Metrics 质量、成本与稳定性指标（性能段不落盘）
@@ -142,7 +224,7 @@ type Baseline struct {
 ```
 
 <a name="LoadBaseline"></a>
-### func [LoadBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L133>)
+### func [LoadBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L143>)
 
 ```go
 func LoadBaseline(path string) (Baseline, error)
@@ -151,7 +233,7 @@ func LoadBaseline(path string) (Baseline, error)
 LoadBaseline 读取黄金基线：文件不存在或格式非法时返回英文错误（提示先用 \-\-baseline 生成）。
 
 <a name="NewBaseline"></a>
-### func [NewBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L64>)
+### func [NewBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L70>)
 
 ```go
 func NewBaseline(info corpus.DatasetInfo, report Report) Baseline
@@ -160,7 +242,7 @@ func NewBaseline(info corpus.DatasetInfo, report Report) Baseline
 NewBaseline 由本次评测的数据集信息与报告生成基线：比率与均值四舍五入到四位小数使 评审 diff 稳定；性能段丢弃（环境噪声）后保存。
 
 <a name="BaselineKey"></a>
-## type [BaselineKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L35-L52>)
+## type [BaselineKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L35-L56>)
 
 BaselineKey 是黄金基线的可比性指纹：数据集、规模、评估深度、切片模式、重排与答案级开关 一致时指标才可比较。重排引入模型不确定性，rerank=true 的基线由调用方降级为告警。
 
@@ -182,6 +264,10 @@ type BaselineKey struct {
     Rerank bool `json:"rerank"`
     // Answer 是否启用答案级评测：启用与否的答案准确率不可互比，故进指纹
     Answer bool `json:"answer"`
+    // MaxTopK 检索条数上限（retrieval.maxTopK）
+    MaxTopK int `json:"maxTopK"`
+    // AdaptiveTopK 是否启用自适应条数（retrieval.adaptiveTopK）
+    AdaptiveTopK bool `json:"adaptiveTopK"`
 }
 ```
 
@@ -250,7 +336,7 @@ type Health struct {
 ```
 
 <a name="IndexStats"></a>
-## type [IndexStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L148-L165>)
+## type [IndexStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L162-L179>)
 
 IndexStats 是评测的索引侧规模与耗时。
 
@@ -275,6 +361,15 @@ type IndexStats struct {
 }
 ```
 
+<a name="Prepare"></a>
+### func [Prepare](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/e2e.go#L658-L659>)
+
+```go
+func Prepare(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, opts Options, importProgress corpus.CountProgress) (IndexStats, string, error)
+```
+
+Prepare 重建基准索引（清空租户 → 导入 → 向量化）并返回索引统计：把耗时的向量化与评测分离， 评测默认只复用已就绪索引，索引缺失时要求先执行本步骤。importProgress 可为 nil。 Prepare 重建基准索引（清空租户 → 导入 → 向量化）并返回索引统计与实际使用的租户名：把耗时的 向量化与评测分离，评测默认只复用已就绪索引，索引缺失时要求先执行本步骤。租户解析顺序为 显式 \-\-tenant → 绑定文件既有租户 → 随机生成；导入成功后写回绑定文件，供后续评测定位索引。 importProgress 可为 nil。
+
 <a name="LatencyStats"></a>
 ## type [LatencyStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L16-L25>)
 
@@ -294,7 +389,7 @@ type LatencyStats struct {
 ```
 
 <a name="Metrics"></a>
-## type [Metrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L136-L145>)
+## type [Metrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L148-L159>)
 
 Metrics 是一次评测的汇总指标：质量、成本、性能与稳定性四段。
 
@@ -308,11 +403,13 @@ type Metrics struct {
     Performance Performance `json:"performance"`
     // Health 稳定性观测
     Health Health `json:"health"`
+    // RetrievalTopK 检索条数分布（只记录、不参与基线门禁）
+    RetrievalTopK TopKStats `json:"retrievalTopK"`
 }
 ```
 
 <a name="Options"></a>
-## type [Options](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/e2e.go#L28-L48>)
+## type [Options](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/e2e.go#L28-L46>)
 
 Options 是在线黄金评测选项。
 
@@ -320,19 +417,17 @@ Options 是在线黄金评测选项。
 type Options struct {
     // Dataset 数据集名称（用于报告与基线指纹）
     Dataset string
-    // Scale 数据集规模档位（报告与基线指纹）
-    Scale string
-    // Tenant 导入目标租户名；为空时由 corpus.Dataset 派生 bench-<dataset>
+    // Scale 数据集规模档位（用于派生基准租户名与索引未就绪提示；报告里的规模取 DatasetInfo.Scale）
+    Scale corpus.Scale
+    // Tenant 显式指定的基准租户名（可空）：为空时由绑定文件决定——准备阶段可生成随机名并写入
+    // 绑定文件，评测阶段则要求绑定文件已存在
     Tenant string
     // TopK 检索最终条数与评估截断深度：由调用方保证为正数（命令行层统一校验并提供默认值）
     TopK int
-    // Rerank 是否启用 LLM 重排（默认关闭，保证可复现与可比较）
-    Rerank bool
+    // FineRerank 是否开启精细重排：融合负责粗粒度排序，本开关只决定融合去重后是否再精排
+    FineRerank bool
     // Warmup 先执行后丢弃的查询条数（预热模型与连接池）
     Warmup int
-    // ReuseIndex 复用基准租户已有索引：校验通过时跳过导入与向量化，仅用于不改索引的重复评测；
-    // 切片参数或 embedding 模型变更后必须关闭该选项以重建索引。
-    ReuseIndex bool
     // Answer 启用答案级评测：检索之后用对话模型基于注入载荷生成答案，并按金标答案精确匹配
     // 打分。要求数据集为每条查询提供金标答案（内置 longdoc 提供，BEIR 不提供），且
     // IndexDeps.Chat 非空。
@@ -409,7 +504,7 @@ type Quality struct {
 ```
 
 <a name="QueryRecord"></a>
-## type [QueryRecord](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L168-L211>)
+## type [QueryRecord](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L182-L225>)
 
 QueryRecord 是单条查询的明细：只含指标与编号，不携带分块或文档正文。
 
@@ -461,7 +556,7 @@ type QueryRecord struct {
 ```
 
 <a name="Report"></a>
-## type [Report](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L214-L235>)
+## type [Report](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L228-L253>)
 
 Report 是 RAG 端到端评测结果：一份索引、一组查询与一次生产口径检索的度量。
 
@@ -477,8 +572,12 @@ type Report struct {
     Rerank bool `json:"rerank"`
     // Answer 是否启用答案级评测（生成答案并按金标精确匹配打分）
     Answer bool `json:"answer"`
-    // TopK 本次评测的检索条数与截断深度
+    // TopK 本次评测的评估深度（命令行 --top-k，只决定指标 @K）
     TopK int `json:"topK"`
+    // MaxTopK 本次评测的检索条数上限（取自 retrieval.maxTopK）
+    MaxTopK int `json:"maxTopK"`
+    // AdaptiveTopK 本次评测是否启用自适应条数（取自 retrieval.adaptiveTopK）
+    AdaptiveTopK bool `json:"adaptiveTopK"`
     // Metrics 质量、成本、性能与稳定性四段汇总指标
     Metrics
     // Index 索引侧规模与耗时
@@ -491,10 +590,176 @@ type Report struct {
 ```
 
 <a name="Evaluate"></a>
-### func [Evaluate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/e2e.go#L549-L550>)
+### func [Evaluate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/e2e.go#L773-L774>)
 
 ```go
-func Evaluate(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, info corpus.DatasetInfo, opts Options, importProgress, queryProgress corpus.CountProgress) (Report, error)
+func Evaluate(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, info corpus.DatasetInfo, opts Options, queryProgress corpus.CountProgress) (Report, error)
 ```
 
-Evaluate 执行在线黄金标准评测：导入并索引语料 → 逐查询检索与度量 → 聚合报告。 importProgress 与 queryProgress 可为 nil（不上报进度）。
+Evaluate 执行在线黄金标准评测：导入并索引语料 → 按给定排序模式逐查询检索与度量 → 聚合报告。 importProgress 与 queryProgress 可为 nil（不上报进度）。
+
+<a name="RerankArmReport"></a>
+## type [RerankArmReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/rerank.go#L17-L24>)
+
+RerankArmReport 是单一基准臂的评测结果：是否开启精细重排、四段指标与逐查询明细。
+
+```go
+type RerankArmReport struct {
+    // FineRerank 该臂是否开启精细重排
+    FineRerank bool `json:"fineRerank"`
+    // Metrics 质量、成本、性能与稳定性四段指标
+    Metrics
+    // Queries 逐查询明细（不携带分块或文档正文）
+    Queries []QueryRecord `json:"queries,omitempty"`
+}
+```
+
+<a name="RerankBaseline"></a>
+## type [RerankBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/rerank_baseline.go#L52-L59>)
+
+RerankBaseline 是单个臂的基线：指纹 \+ 质量、成本与稳定性指标（性能段不落盘）。
+
+```go
+type RerankBaseline struct {
+    // Tenant 生成基线时索引所在的租户名：只用于审计，不参与可比性
+    Tenant string `json:"tenant"`
+    // Key 可比性指纹
+    Key RerankBaselineKey `json:"key"`
+    // Metrics 质量、成本与稳定性指标
+    Metrics
+}
+```
+
+<a name="LoadRerankBaseline"></a>
+### func [LoadRerankBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/rerank_baseline.go#L84>)
+
+```go
+func LoadRerankBaseline(path string) (RerankBaseline, error)
+```
+
+LoadRerankBaseline 读取重排基线：文件不存在或格式非法时返回英文错误（提示先用 \-\-baseline 生成）。
+
+<a name="NewRerankBaseline"></a>
+### func [NewRerankBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/rerank_baseline.go#L63>)
+
+```go
+func NewRerankBaseline(info corpus.DatasetInfo, report RerankReport, arm RerankArmReport) RerankBaseline
+```
+
+NewRerankBaseline 由本次评测的数据集信息、报告口径与单一臂的结果生成基线：比率与均值 四舍五入到四位小数使评审 diff 稳定，性能段丢弃（环境噪声）。
+
+<a name="RerankBaselineKey"></a>
+## type [RerankBaselineKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/rerank_baseline.go#L28-L49>)
+
+RerankBaselineKey 是重排基线的可比性指纹：数据集、规模、评估深度、切片模式、精细重排开关与 答案级开关一致时指标才可比较。
+
+```go
+type RerankBaselineKey struct {
+    // Dataset 数据集名称
+    Dataset string `json:"dataset"`
+    // Scale 规模档位
+    Scale string `json:"scale"`
+    // UsedDocs 参与评测的文档数
+    UsedDocs int `json:"usedDocs"`
+    // UsedQueries 参与评测的查询数
+    UsedQueries int `json:"usedQueries"`
+    // TopK 评估截断深度
+    TopK int `json:"topK"`
+    // ChunkMode 切片模式
+    ChunkMode string `json:"chunkMode"`
+    // FineRerank 该基线是否开启精细重排
+    FineRerank bool `json:"fineRerank"`
+    // Answer 是否启用答案级评测
+    Answer bool `json:"answer"`
+    // MaxTopK 检索条数上限（retrieval.maxTopK）
+    MaxTopK int `json:"maxTopK"`
+    // AdaptiveTopK 是否启用自适应条数（retrieval.adaptiveTopK）
+    AdaptiveTopK bool `json:"adaptiveTopK"`
+}
+```
+
+<a name="RerankReport"></a>
+## type [RerankReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/rerank.go#L27-L48>)
+
+RerankReport 是重排基准结果：共享的索引与口径信息 \+ 逐臂指标。
+
+```go
+type RerankReport struct {
+    // Dataset 数据集与裁剪规模
+    Dataset corpus.DatasetInfo `json:"dataset"`
+    // Tenant 导入的基准租户
+    Tenant string `json:"tenant"`
+    // ChunkMode 本次索引使用的切片模式（取自 chunking.mode）
+    ChunkMode string `json:"chunkMode"`
+    // Answer 是否启用答案级评测
+    Answer bool `json:"answer"`
+    // TopK 本次评测的评估深度（命令行 --top-k，只决定指标 @K）
+    TopK int `json:"topK"`
+    // MaxTopK 本次评测的检索条数上限（取自 retrieval.maxTopK）
+    MaxTopK int `json:"maxTopK"`
+    // AdaptiveTopK 本次评测是否启用自适应条数（取自 retrieval.adaptiveTopK）
+    AdaptiveTopK bool `json:"adaptiveTopK"`
+    // Index 索引侧规模与耗时
+    Index IndexStats `json:"index"`
+    // Rankings 逐臂的指标（顺序即命令行请求顺序）
+    Rankings []RerankArmReport `json:"rankings"`
+    // ElapsedMs 评测总耗时（毫秒，含导入）
+    ElapsedMs int64 `json:"elapsedMs"`
+}
+```
+
+<a name="EvaluateRerank"></a>
+### func [EvaluateRerank](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/rerank.go#L58-L59>)
+
+```go
+func EvaluateRerank(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, info corpus.DatasetInfo, opts Options, arms []bool, queryProgress corpus.CountProgress) (RerankReport, error)
+```
+
+EvaluateRerank 执行重排基准：导入（或复用）索引一次，然后对每个臂依次预热与评测并聚合指标。 queryProgress 可为 nil（不上报进度）；它按「查询数 × 臂数」的总量累计推进。
+
+<a name="TenantBinding"></a>
+## type [TenantBinding](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/tenant_binding.go#L19-L30>)
+
+TenantBinding 记录一份基准语料与它所在租户的绑定关系，随基线一起提交：评测与后续复跑据此 定位索引，避免在代码里维护「名称 → 语料」的映射规则。Documents / Chunks 仅用于审计。
+
+```go
+type TenantBinding struct {
+    // Dataset 数据集名称
+    Dataset string `json:"dataset"`
+    // Scale 规模档位
+    Scale string `json:"scale"`
+    // Tenant 实际使用的基准租户名（随机生成或 --tenant 显式指定）
+    Tenant string `json:"tenant"`
+    // Documents 该租户内的基准文档数（审计用）
+    Documents int `json:"documents"`
+    // Chunks 该租户内的分块数（审计用）
+    Chunks int `json:"chunks"`
+}
+```
+
+<a name="LoadTenantBinding"></a>
+### func [LoadTenantBinding](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/tenant_binding.go#L39>)
+
+```go
+func LoadTenantBinding(path string) (TenantBinding, bool, error)
+```
+
+LoadTenantBinding 读取绑定文件：文件不存在时返回 ok=false（调用方据此决定生成或提示准备）， 其余读取或解析错误原样返回。
+
+<a name="TopKStats"></a>
+## type [TopKStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L136-L145>)
+
+TopKStats 是一次评测的检索条数分布（自适应条数，0 表示该查询判定无相关切片）。
+
+```go
+type TopKStats struct {
+    // Mean 均值
+    Mean float64 `json:"mean"`
+    // P50 中位数（最近秩）
+    P50 float64 `json:"p50"`
+    // P95 95 分位（最近秩）
+    P95 float64 `json:"p95"`
+    // Max 最大值
+    Max float64 `json:"max"`
+}
+```

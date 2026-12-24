@@ -1,0 +1,110 @@
+{
+  "tenant": "bench-scifact-small",
+  "key": {
+    "dataset": "scifact",
+    "scale": "small",
+    "usedDocs": 100,
+    "usedQueries": 9,
+    "topK": 5,
+    "chunkMode": "structural",
+    "fineRerank": false,
+    "answer": false,
+    "maxTopK": 10,
+    "adaptiveTopK": true
+  },
+  "quality": {
+    "recallAtK": 0.875,
+    "precisionAtK": 0.175,
+    "mrrAtK": 0.875,
+    "ndcgAtK": 0.875,
+    "mapAtK": 0.875,
+    "hitRateAtK": 0.875,
+    "zeroRelevanceRate": 0.125,
+    "distinctDocsAtK": 1.25,
+    "contextPrecision": 0.7498,
+    "noiseRatio": 0.2502,
+    "evidencePresenceRate": 0.875,
+    "truncationRate": 0.875,
+    "payloadTrimRate": 0,
+    "lowConfidenceRate": 0,
+    "emptyResultRate": 0,
+    "answerAccuracy": 0
+  },
+  "cost": {
+    "embedTokensPerQuery": 27.88,
+    "contentTokensPerQuery": 203.25,
+    "payloadTokensPerQuery": 252.38,
+    "payloadBytesPerQuery": 1006.88,
+    "goldDocTokensPerQuery": 155.75,
+    "rerankCallsPerQuery": 0,
+    "rerankPromptTokensPerQuery": 0,
+    "rerankCompletionTokensPerQuery": 0,
+    "modelTokensPerQuery": 231.13,
+    "answerPromptTokensPerQuery": 0,
+    "answerCompletionTokensPerQuery": 0,
+    "contentTokensP50": 252,
+    "contentTokensP95": 254,
+    "contentTokensMax": 254,
+    "payloadTokensP95": 315
+  },
+  "performance": {
+    "retrieveMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "embedMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "vectorMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "keywordMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "fuseMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "rerankMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "answerMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "queriesPerSecond": 0
+  },
+  "health": {
+    "queries": 8,
+    "errors": 0,
+    "rerankFallbackRate": 0,
+    "rerankSkippedRate": 1,
+    "rerankTokenEstimatedQueries": 0,
+    "answerErrors": 0,
+    "answerTokenEstimatedQueries": 0
+  },
+  "retrievalTopK": {
+    "mean": 0,
+    "p50": 0,
+    "p95": 0,
+    "max": 0
+  }
+}

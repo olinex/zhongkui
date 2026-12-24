@@ -9,7 +9,7 @@
 # 环境变量：
 #   RAG_DATASET         RAG 数据集名称（默认 scifact）
 #   RAG_SCALE           RAG 规模档位 small|medium|large（默认 small）
-#   RAG_TENANT          在线基准租户（默认由命令派生 bench-<dataset>）
+#   RAG_TENANT          在线基准租户（默认随机生成 bench-<16 位十六进制>）
 #   RAG_ONLINE_CLEANUP  设为 1 时在线基准结束后清理基准租户文档
 #
 # 前置条件：
@@ -59,7 +59,7 @@ usage() {
 环境变量：
   RAG_DATASET         RAG 数据集名称（默认 scifact）
   RAG_SCALE           RAG 规模档位 small|medium|large（默认 small）
-  RAG_TENANT          在线基准租户（默认 bench-<dataset>）
+  RAG_TENANT          在线基准租户（默认随机生成）
   RAG_ONLINE_CLEANUP  设为 1 时在线基准结束后清理基准租户文档
 EOF
 }

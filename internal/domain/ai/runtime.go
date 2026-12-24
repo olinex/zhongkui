@@ -377,7 +377,8 @@ func (r *Runtime) buildChats(ctx context.Context, snap *llmaccess.Snapshot) (map
 		Multiplier: settings.Agent.LlmTimeoutRetryMultiplier,
 	}
 	for slot, info := range snap.Slots() {
-		if !info.Bound || info.Kind == llm.ModelKindEmbedding {
+		// 只有对话档位需要构建对话 / agentic 客户端：embedding 与 rerank 档位由专用客户端承载
+		if !info.Bound || info.Kind != llm.ModelKindChat {
 			continue
 		}
 		cfg, err := snap.ModelConfig(slot)

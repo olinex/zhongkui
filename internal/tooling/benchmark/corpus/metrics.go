@@ -18,6 +18,20 @@ const (
 	LengthTolerance = 0.005
 )
 
+// RetrievalToleranceFor 按查询数给出检索指标的容差：基础值为 RetrievalTolerance，但检索存在
+// 「个别查询抖动」——查询向量的微小差异经自适应条数阈值放大，会让命中条数在相邻取值间跳变，
+// 从而以 1/查询数 的粒度改变召回类指标。因此容差至少覆盖 2 条查询的指标份额，避免把正常的
+// 单条查询波动判成退化；查询数缺失时退回基础值。切片基准与 RAG 基准共用本口径。
+func RetrievalToleranceFor(queries int) float64 {
+	if queries <= 0 {
+		return RetrievalTolerance
+	}
+	if scaled := 2.0 / float64(queries); scaled > RetrievalTolerance {
+		return scaled
+	}
+	return RetrievalTolerance
+}
+
 // NDCGAtK 计算排名前 k 条的 NDCG：ranked 为排名顺序的标识序列，gains 为标识到增益的映射
 // （非正增益不计入 DCG），IDCG 取全部正增益按降序排列的前 k 条；没有任何正增益时返回 0。
 func NDCGAtK[T comparable](ranked []T, gains map[T]float64, k int) float64 {

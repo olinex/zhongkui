@@ -49,10 +49,16 @@ type BaselineKey struct {
 	Rerank bool `json:"rerank"`
 	// Answer 是否启用答案级评测：启用与否的答案准确率不可互比，故进指纹
 	Answer bool `json:"answer"`
+	// MaxTopK 检索条数上限（retrieval.maxTopK）
+	MaxTopK int `json:"maxTopK"`
+	// AdaptiveTopK 是否启用自适应条数（retrieval.adaptiveTopK）
+	AdaptiveTopK bool `json:"adaptiveTopK"`
 }
 
-// Baseline 是一次在线黄金评测的基线：指纹 + 质量、成本与稳定性指标。
+// Baseline 是一次在线黄金评测的基线：租户名（审计）+ 指纹 + 质量、成本与稳定性指标。
 type Baseline struct {
+	// Tenant 生成基线时索引所在的租户名：只用于审计「这批指标来自哪个索引」，不参与可比性
+	Tenant string `json:"tenant"`
 	// Key 可比性指纹
 	Key BaselineKey `json:"key"`
 	// Metrics 质量、成本与稳定性指标（性能段不落盘）
@@ -62,7 +68,7 @@ type Baseline struct {
 // NewBaseline 由本次评测的数据集信息与报告生成基线：比率与均值四舍五入到四位小数使
 // 评审 diff 稳定；性能段丢弃（环境噪声）后保存。
 func NewBaseline(info corpus.DatasetInfo, report Report) Baseline {
-	return Baseline{Key: baselineKeyOf(info, report), Metrics: roundMetrics(report.Metrics)}
+	return Baseline{Tenant: report.Tenant, Key: baselineKeyOf(info, report), Metrics: roundMetrics(report.Metrics)}
 }
 
 // roundMetrics 收敛汇总指标的精度：比率与均值四舍五入到四位小数，性能段整体丢弃，稳定性保留计数。
@@ -103,6 +109,8 @@ func roundMetrics(metrics Metrics) Metrics {
 		PayloadTokensP95:               corpus.RoundRate(metrics.Cost.PayloadTokensP95),
 	}
 	metrics.Performance = Performance{}
+	// 检索条数分布是环境与查询相关的观测量，只随报告输出，不进入基线比较
+	metrics.RetrievalTopK = TopKStats{}
 	metrics.Health = Health{
 		Queries:                     metrics.Health.Queries,
 		Errors:                      metrics.Health.Errors,
@@ -118,25 +126,24 @@ func roundMetrics(metrics Metrics) Metrics {
 // baselineKeyOf 由数据集信息与报告口径构造可比性指纹。
 func baselineKeyOf(info corpus.DatasetInfo, report Report) BaselineKey {
 	return BaselineKey{
-		Dataset:     info.Name,
-		Scale:       info.Scale,
-		UsedDocs:    info.UsedDocs,
-		UsedQueries: info.UsedQueries,
-		TopK:        report.TopK,
-		ChunkMode:   report.ChunkMode,
-		Rerank:      report.Rerank,
-		Answer:      report.Answer,
+		Dataset:      info.Name,
+		Scale:        info.Scale,
+		UsedDocs:     info.UsedDocs,
+		UsedQueries:  info.UsedQueries,
+		TopK:         report.TopK,
+		ChunkMode:    report.ChunkMode,
+		Rerank:       report.Rerank,
+		Answer:       report.Answer,
+		MaxTopK:      report.MaxTopK,
+		AdaptiveTopK: report.AdaptiveTopK,
 	}
 }
 
 // LoadBaseline 读取黄金基线：文件不存在或格式非法时返回英文错误（提示先用 --baseline 生成）。
 func LoadBaseline(path string) (Baseline, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := readBaselineFile(path)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return Baseline{}, errors.Newf("rag: golden baseline file %s does not exist, run with --baseline first", path)
-		}
-		return Baseline{}, errors.Wrapf(err, "rag: read golden baseline file %s", path)
+		return Baseline{}, err
 	}
 	var baseline Baseline
 	if err := json.Unmarshal(raw, &baseline); err != nil {
@@ -150,7 +157,25 @@ func LoadBaseline(path string) (Baseline, error) {
 
 // SaveBaseline 以两空格缩进写出黄金基线（末尾补一个换行），父目录不存在时自动创建。
 func SaveBaseline(path string, baseline Baseline) error {
-	raw, err := json.MarshalIndent(baseline, "", "  ")
+	return writeBaselineFile(path, baseline)
+}
+
+// readBaselineFile 读取基线文件原始字节：文件不存在时返回带「先用 --baseline 生成」提示的
+// 英文错误，其余读取失败按栈包装。
+func readBaselineFile(path string) ([]byte, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, errors.Newf("rag: golden baseline file %s does not exist, run with --baseline first", path)
+		}
+		return nil, errors.Wrapf(err, "rag: read golden baseline file %s", path)
+	}
+	return raw, nil
+}
+
+// writeBaselineFile 以两空格缩进写出基线（末尾补一个换行），父目录不存在时自动创建。
+func writeBaselineFile(path string, value any) error {
+	raw, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return errors.Wrapf(err, "rag: marshal golden baseline %s", path)
 	}
@@ -213,21 +238,23 @@ func CompareBaseline(base Baseline, info corpus.DatasetInfo, report Report) (dif
 	if baselineKeyOf(info, report) != base.Key {
 		return nil, false
 	}
-	return compareMetrics(base.Metrics, report.Metrics, report.TopK, report.Answer), true
+	return compareMetrics(base.Metrics, report.Metrics, report.TopK, report.Answer, base.Key.UsedQueries), true
 }
 
-// compareMetrics 比较一次评测的指标，返回不达标项：质量类允许下降 corpus.RetrievalTolerance，
-// 占比类异常只允许上浮 corpus.RetrievalTolerance，成本类允许上浮 CostTolerance 的相对容差，
-// 检索失败是硬门槛。answer 为 true 时额外比较答案准确率（用 AnswerTolerance，模型生成有不确定成分）。
-func compareMetrics(base, current Metrics, topK int, answer bool) []corpus.Diff {
+// compareMetrics 比较一次评测的指标，返回不达标项：质量类允许下降按查询数放宽的检索容差
+// （corpus.RetrievalToleranceFor），占比类异常只允许上浮同一容差，成本类允许上浮 CostTolerance
+// 的相对容差，检索失败是硬门槛。answer 为 true 时额外比较答案准确率（用 AnswerTolerance，
+// 模型生成有不确定成分）。
+func compareMetrics(base, current Metrics, topK int, answer bool, queries int) []corpus.Diff {
 	var diffs []corpus.Diff
+	tolerance := corpus.RetrievalToleranceFor(queries)
 	floor := func(kind corpus.DiffKind, currentValue, baseValue float64) {
-		if currentValue < baseValue-corpus.RetrievalTolerance {
+		if currentValue < baseValue-tolerance {
 			diffs = append(diffs, corpus.Diff{Kind: kind, TopK: topK, Current: currentValue, Baseline: baseValue})
 		}
 	}
 	ceiling := func(kind corpus.DiffKind, currentValue, baseValue float64) {
-		if currentValue > baseValue+corpus.RetrievalTolerance {
+		if currentValue > baseValue+tolerance {
 			diffs = append(diffs, corpus.Diff{Kind: kind, TopK: topK, Current: currentValue, Baseline: baseValue})
 		}
 	}

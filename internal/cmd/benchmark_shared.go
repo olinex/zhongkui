@@ -19,6 +19,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
 	"zhongkuisec.com/zhongkui/internal/tooling/benchmark/corpus"
+	"zhongkuisec.com/zhongkui/internal/tooling/benchmark/rag"
 )
 
 // benchmarkCmd 是基准测试命令组。
@@ -31,12 +32,14 @@ var benchmarkCmd = &cobra.Command{
 	},
 }
 
-// registerBenchmarkDatasetFlags 注册数据集获取与报告输出的共享 flag。
-func registerBenchmarkDatasetFlags(cmd *cobra.Command, prefix string) {
+// registerBenchmarkDatasetFlags 注册数据集获取与报告输出的共享 flag；defaultScale 指定该命令的
+// 默认规模档位：RAG 基准默认 medium（全量 large 的向量化耗时过长，仅按需手动指定），其余基准
+// 沿用 small。
+func registerBenchmarkDatasetFlags(cmd *cobra.Command, prefix string, defaultScale corpus.Scale) {
 	flags := cmd.Flags()
 	flags.String("dataset", corpus.DefaultDataset, "flag."+prefix+".dataset")
 	flags.String("dir", "", "flag."+prefix+".dir")
-	flags.String("scale", string(corpus.ScaleSmall), "flag."+prefix+".scale")
+	flags.String("scale", string(defaultScale), "flag."+prefix+".scale")
 	flags.String("cache-dir", "", "flag."+prefix+".cache-dir")
 	flags.String("base-url", corpus.DefaultBaseURL, "flag."+prefix+".base-url")
 	flags.Bool("no-download", false, "flag."+prefix+".no-download")
@@ -87,6 +90,19 @@ func benchmarkAcquireOptions(v *viper.Viper) (corpus.AcquireOptions, corpus.Scal
 		BaseURL:    baseURL,
 		NoDownload: noDownload,
 	}, scale, outPath, prepareOnly, nil
+}
+
+// benchmarkIndexError 把「基准索引未就绪」翻译为带准备命令的本地化提示，其余错误原样返回：
+// 评测默认只复用已向量化的索引，缺索引时不得静默触发全量导入。scale 取规模档位类型，避免调用方
+// 各自转成字符串后在提示里出现非法取值。
+func benchmarkIndexError(err error, dataset string, scale corpus.Scale) error {
+	if !errors.Is(err, rag.ErrIndexNotReady) {
+		return err
+	}
+	return errors.New(translate.T("cli.benchmark.rag-index-not-ready", map[string]any{
+		"Dataset": dataset,
+		"Scale":   string(scale),
+	}))
 }
 
 // benchmarkDatasetName 推导报告中的数据集名称：本地目录取目录名，否则取 --dataset。

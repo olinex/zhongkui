@@ -1,4 +1,5 @@
 {
+  "tenant": "bench-scifact-small",
   "key": {
     "dataset": "scifact",
     "scale": "small",
@@ -7,21 +8,23 @@
     "topK": 5,
     "chunkMode": "structural",
     "rerank": false,
-    "answer": false
+    "answer": false,
+    "maxTopK": 10,
+    "adaptiveTopK": true
   },
   "quality": {
-    "recallAtK": 1,
-    "precisionAtK": 0.2,
-    "mrrAtK": 0.9063,
-    "ndcgAtK": 0.9288,
-    "mapAtK": 0.9063,
-    "hitRateAtK": 1,
-    "zeroRelevanceRate": 0,
-    "distinctDocsAtK": 4.13,
-    "contextPrecision": 0.2719,
-    "noiseRatio": 0.7281,
-    "evidencePresenceRate": 1,
-    "truncationRate": 0.925,
+    "recallAtK": 0.875,
+    "precisionAtK": 0.175,
+    "mrrAtK": 0.875,
+    "ndcgAtK": 0.875,
+    "mapAtK": 0.875,
+    "hitRateAtK": 0.875,
+    "zeroRelevanceRate": 0.125,
+    "distinctDocsAtK": 1.25,
+    "contextPrecision": 0.7498,
+    "noiseRatio": 0.2502,
+    "evidencePresenceRate": 0.875,
+    "truncationRate": 0.875,
     "payloadTrimRate": 0,
     "lowConfidenceRate": 0,
     "emptyResultRate": 0,
@@ -29,20 +32,20 @@
   },
   "cost": {
     "embedTokensPerQuery": 27.88,
-    "contentTokensPerQuery": 635.63,
-    "payloadTokensPerQuery": 780.75,
-    "payloadBytesPerQuery": 3072.63,
-    "goldDocTokensPerQuery": 171.5,
+    "contentTokensPerQuery": 203.25,
+    "payloadTokensPerQuery": 252.38,
+    "payloadBytesPerQuery": 1006.88,
+    "goldDocTokensPerQuery": 155.75,
     "rerankCallsPerQuery": 0,
     "rerankPromptTokensPerQuery": 0,
     "rerankCompletionTokensPerQuery": 0,
-    "modelTokensPerQuery": 663.5,
+    "modelTokensPerQuery": 231.13,
     "answerPromptTokensPerQuery": 0,
     "answerCompletionTokensPerQuery": 0,
-    "contentTokensP50": 630,
-    "contentTokensP95": 741,
-    "contentTokensMax": 741,
-    "payloadTokensP95": 909
+    "contentTokensP50": 252,
+    "contentTokensP95": 254,
+    "contentTokensMax": 254,
+    "payloadTokensP95": 315
   },
   "performance": {
     "retrieveMs": {
@@ -97,5 +100,11 @@
     "rerankTokenEstimatedQueries": 0,
     "answerErrors": 0,
     "answerTokenEstimatedQueries": 0
+  },
+  "retrievalTopK": {
+    "mean": 0,
+    "p50": 0,
+    "p95": 0,
+    "max": 0
   }
 }

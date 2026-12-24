@@ -11,7 +11,8 @@ import (
 )
 
 // ModelKind 是 LLM 模型类型标识：对话模型（chat）与向量化模型（embedding）。
-// 与 llm_models.kind 列的取值一致，决定构造哪一类客户端以及可绑定的档位范围。
+// 与 llm_models.kind 列的取值一致，决定构造哪一类客户端以及可绑定的档位范围；
+// 取值合法性由 llmModelKind 枚举类在配置入口与命令行入口统一校验，本包只声明取值。
 type ModelKind string
 
 // 模型类型常量。
@@ -21,17 +22,6 @@ const (
 	// ModelKindEmbedding 向量化模型
 	ModelKindEmbedding ModelKind = "embedding"
 )
-
-// ParseModelKind 解析并校验模型类型取值（忽略首尾空白；不区分大小写）：仅 chat / embedding
-// 为合法取值，其余取值返回英文错误。类型清单与取值规范化只在本包声明，调用方不各自校验。
-func ParseModelKind(value ModelKind) (ModelKind, error) {
-	switch kind := ModelKind(strings.ToLower(strings.TrimSpace(string(value)))); kind {
-	case ModelKindChat, ModelKindEmbedding:
-		return kind, nil
-	default:
-		return "", errors.Newf("invalid model kind %q: expected chat or embedding", value)
-	}
-}
 
 // APIMode 是对话模型使用的接口形态标识：chat（Chat Completions，*schema.Message）与
 // responses（Response API，*schema.AgenticMessage）。取值与 llm_models.api_mode 列、

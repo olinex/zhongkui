@@ -89,8 +89,19 @@ type AgentSettings struct {
 
 // RetrievalSettings 是 retrieval 分组的参数：混合检索融合与 LLM 重排。
 type RetrievalSettings struct {
-	// TopK 注入上下文的检索命中条数；必须为正数，非正数会被检索归一化放大到候选条数
-	TopK int `key:"retrieval.topK" binding:"gt=0"`
+	// MaxTopK 注入上下文的检索命中条数上限：自适应开启时它是 CAR 动态条数的上限，关闭时是
+	// 固定条数；必须为正数
+	MaxTopK int `key:"retrieval.maxTopK" binding:"gt=0"`
+	// AdaptiveTopK 是否按候选分数分布自适应决定本次条数（CAR）：开启时由一维聚类与相对阈值
+	// 收敛，允许为 0（无相关切片）；关闭时固定取 MaxTopK 条
+	AdaptiveTopK bool `key:"retrieval.adaptiveTopK"`
+	// AdaptiveScoreRatio 自适应条数的相对分数阈值（0, 1]：簇间差距不足时保留不低于
+	// 「最高分 × 本值」的候选
+	AdaptiveScoreRatio float64 `key:"retrieval.adaptiveScoreRatio" binding:"gte=0,lte=1"`
+	// AdaptiveMinClusterGap 自适应条数判定「分数断层」的簇间相对中心差下限 [0, 1]：(高中心-
+	// 低中心)/高中心 低于本值时视为分数连续、无可分辨断层，改按 AdaptiveScoreRatio 相对阈值回落；
+	// 调高会让更多查询走回落分支，调低会让更多查询直接取高簇条数
+	AdaptiveMinClusterGap float64 `key:"retrieval.adaptiveMinClusterGap" binding:"gte=0,lte=1"`
 	// Candidates 向量路与关键词路各自的候选条数
 	Candidates int `key:"retrieval.candidates"`
 	// Paths 一次检索执行哪些路（hybrid / vector / keyword）：hybrid 同时跑向量路与关键词路并融合；
@@ -101,6 +112,9 @@ type RetrievalSettings struct {
 	// Fusion 融合策略：直接使用融合算法包的类型 retrieval.FusionStrategy（rrf / weighted），
 	// 取值空间登记见 params.go 的 externalValueSpaces
 	Fusion retrieval.FusionStrategy `key:"retrieval.fusion"`
+	// FineRerank 是否开启精细重排：融合负责粗粒度排序（rrf / weighted 由 retrieval.fusion 决定），
+	// 本开关独立控制融合之后是否再用 flash 档位模型对候选精排；出厂关闭
+	FineRerank bool `key:"retrieval.fineRerank"`
 	// WeightVector 向量路权重（weighted 融合使用），不得为负
 	WeightVector float64 `key:"retrieval.weightVector" binding:"gte=0"`
 	// WeightKeyword 关键词路权重（weighted 融合使用），不得为负

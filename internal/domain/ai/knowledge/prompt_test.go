@@ -58,14 +58,17 @@ func TestPromptTemplates_Suggestions(t *testing.T) {
 		ChunkJudgments: []ChunkJudgment{{Index: 0, Relevant: true, Score: 0.9}},
 		Warnings:       []string{"first warning", "second warning"},
 	}
-	opts := RetrieveOptions{TopK: 5, Candidates: 30, Fusion: "rrf", Weights: retrieval.FusionWeights{Vector: 0.6, Keyword: 0.4}}
+	opts := RetrieveOptions{
+		MaxTopK: 5, Candidates: 30, Fusion: "rrf",
+		Weights: retrieval.FusionWeights{Vector: 0.6, Keyword: 0.4},
+	}
 	message, err := buildSuggestionsPrompt(ctx, "query", ev, results, opts, 100)
 	if err != nil {
 		t.Fatalf("buildSuggestionsPrompt() error = %v", err)
 	}
 	for _, want := range []string{
 		"查询：query",
-		"topK=5, candidates=30, fusion=rrf, weightVector=0.6, weightKeyword=0.4",
+		"maxTopK=5, adaptiveTopK=false, adaptiveScoreRatio=0, adaptiveMinClusterGap=0, candidates=30, fusion=rrf, fineRerank=false, weightVector=0.6, weightKeyword=0.4",
 		"回答：\nfinal answer",
 		"contextPrecision=0.5, faithfulness=1, answerRelevance=0.8, contextUtilization=0.25, relevantChunks=1/2",
 		"[0] A（relevant=true, score=0.9）",

@@ -365,11 +365,8 @@ func LlmModelUpdate(c *gin.Context, deps views.Deps) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	kind, err := llm.ParseModelKind(instance.Kind)
-	if err != nil {
-		response.CreateAccidentError(err).AbortWithGinH(c)
-		return
-	}
+	// 模型类型创建后不可更改，库内取值在写入时已由 llmModelKind 枚举校验，直接沿用
+	kind := instance.Kind
 	apiMode := in.APIMode
 	if err := llm.ValidateAPIMode(kind, apiMode); err != nil {
 		response.CreateBadBodyMessageError("apiModeInvalid").AbortWithGinH(c)
@@ -443,10 +440,12 @@ func LlmModelUpdate(c *gin.Context, deps views.Deps) {
 	var verifiedDimensions int
 	if embeddingBound > 0 {
 		// 以本次提交的端点配置探测维度兼容性（apiKey 留空时已沿用解密后的原凭据）
-		if verifiedDimensions, err = verifyEmbeddingCompat(c, deps, endpoint); err != nil {
+		verified, err := verifyEmbeddingCompat(c, deps, endpoint)
+		if err != nil {
 			response.CreateBadBodyError(err).AbortWithGinH(c)
 			return
 		}
+		verifiedDimensions = verified
 	}
 	// 凭据留空时更新列中不含 api_key，保持原密文不变；未绑定 embedding 槽位时不写 dimensions
 	columns := []string{"name", "base_url", "model", "timeout_seconds", "temperature", "max_tokens", "context_tokens", "enabled", "description", "extra_body", "thinking_field", "thinking_on_value", "thinking_off_value", "api_mode"}

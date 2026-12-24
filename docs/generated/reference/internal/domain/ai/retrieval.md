@@ -4,6 +4,7 @@
 
 ## Index
 
+- [func AdaptiveTopK\(scores \[\]float64, maxTopK int, scoreRatio, minClusterGap float64\) int](<#AdaptiveTopK>)
 - [func FusionStrategyValues\(\) \[\]string](<#FusionStrategyValues>)
 - [func ToFloat32\(vec \[\]float64\) \[\]float32](<#ToFloat32>)
 - [func VectorLiteral\(vec \[\]float64\) string](<#VectorLiteral>)
@@ -23,6 +24,23 @@
   - [func SelectTopK\(cands \[\]\*RetrievalResult, topK int\) \[\]\*RetrievalResult](<#SelectTopK>)
   - [func ToRetrievalResults\(docs \[\]\*schema.Document\) \[\]RetrievalResult](<#ToRetrievalResults>)
 
+
+<a name="AdaptiveTopK"></a>
+## func [AdaptiveTopK](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/adaptive.go#L25>)
+
+```go
+func AdaptiveTopK(scores []float64, maxTopK int, scoreRatio, minClusterGap float64) int
+```
+
+AdaptiveTopK 依据融合分分布决定本次检索的最终条数：
+
+- scores 必须已按相关度降序排列（融合后的候选顺序）；maxTopK 为上限，非正数时返回 0；
+- 候选为空或最高分不大于 0 时返回 0（没有可用的相关依据）；
+- 候选不超过 2 条时不聚类，直接返回候选数；
+- 一维 2\-means 分出高、低两簇且簇间相对中心差不低于 minClusterGap（参数 retrieval.adaptiveMinClusterGap）时，返回高簇条数（裁剪到 maxTopK）；
+- 只有一簇，或簇间差距不足时，按 scoreRatio 相对阈值回落：保留不低于「最高分 × scoreRatio」的候选并裁剪到 maxTopK。
+
+返回值可以为 0，表示本次没有可分辨的相关切片，由调用方按空结果处理。
 
 <a name="FusionStrategyValues"></a>
 ## func [FusionStrategyValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L68>)

@@ -32,7 +32,10 @@ func newParamRelationTestDB(t *testing.T) *gorm.DB {
 // defaultLiteralOf 按类型给出合法值。
 func relationTestValues() map[string]string {
 	return map[string]string{
-		"retrieval.topK":                  "5",
+		"retrieval.maxTopK":               "10",
+		"retrieval.adaptiveTopK":          "true",
+		"retrieval.adaptiveScoreRatio":    "0.8",
+		"retrieval.adaptiveMinClusterGap": "0.5",
 		"retrieval.weightVector":          "0.6",
 		"retrieval.weightKeyword":         "0.4",
 		"retrieval.keywordWindow":         "4",

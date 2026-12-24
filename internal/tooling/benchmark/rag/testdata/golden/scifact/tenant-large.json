@@ -1,0 +1,7 @@
+{
+  "dataset": "scifact",
+  "scale": "large",
+  "tenant": "bench-scifact-large",
+  "documents": 5183,
+  "chunks": 5745
+}

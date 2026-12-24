@@ -2715,6 +2715,7 @@ other = "标准档"
 [enum.llmSlot.advanced]
 other = "高级档"
 
+# 检索排序模式（枚举类 rankingMode）
 # 检索融合策略（枚举类 fusionStrategy）
 [enum.fusionStrategy.rrf]
 other = "倒数排名融合（RRF）"
@@ -3194,11 +3195,29 @@ other = "超时放大倍数"
 other = "每次重试把单次请求超时乘以该倍数；例如基础 60 秒、倍数 2 时依次为 120、240、480 秒"
 
 # ---- retrieval：混合检索融合与 LLM 重排 ----
-[param.retrieval.topK.label]
-other = "最终引用条数"
+[param.retrieval.maxTopK.label]
+other = "检索条数上限"
 
-[param.retrieval.topK.comment]
-other = "LLM 重排后保留的最终引用条数"
+[param.retrieval.maxTopK.comment]
+other = "注入上下文的检索命中条数上限：自适应开启时为 CAR 动态条数的上限，关闭时为固定条数"
+
+[param.retrieval.adaptiveTopK.label]
+other = "自适应检索条数"
+
+[param.retrieval.adaptiveTopK.comment]
+other = "是否按候选分数分布自适应决定本次条数（CAR）：开启时由一维聚类与相对阈值收敛，允许为 0；关闭时固定取上限条数"
+
+[param.retrieval.adaptiveScoreRatio.label]
+other = "自适应相对分数阈值"
+
+[param.retrieval.adaptiveScoreRatio.comment]
+other = "候选分数簇间差距不足时，保留不低于「最高分 × 本值」的候选"
+
+[param.retrieval.adaptiveMinClusterGap.label]
+other = "自适应簇间断层下限"
+
+[param.retrieval.adaptiveMinClusterGap.comment]
+other = "判定「分数断层」的簇间相对中心差下限（0~1）：高簇与低簇的相对差距低于本值时视为分数连续，改按自适应相对分数阈值回落；调高会让更多查询走回落分支，调低会让更多查询直接取高簇条数"
 
 [param.retrieval.candidates.label]
 other = "重排候选条数"
@@ -3211,6 +3230,12 @@ other = "融合策略"
 
 [param.retrieval.fusion.comment]
 other = "两路检索融合策略：rrf 或 weighted"
+
+[param.retrieval.fineRerank.label]
+other = "精细重排"
+
+[param.retrieval.fineRerank.comment]
+other = "融合负责粗粒度排序；开启后对融合去重后的候选（各路入选项的并集）再用 flash 档位模型精排（默认关闭）"
 
 [param.retrieval.weightVector.label]
 other = "向量路权重"
@@ -4989,7 +5014,7 @@ other = "把基准报告写入指定 JSON 文件"
 other = "仅下载并准备数据集后退出（不执行评测）"
 
 [flag.benchmark.chunking.online.tenant]
-other = "导入目标租户名（默认 bench-<dataset>）"
+other = "显式指定基准租户名；默认由 golden 目录下的绑定文件决定，准备索引时随机生成并写回绑定"
 
 [flag.benchmark.chunking.online.no-rerank]
 other = "跳过 LLM 重排，仅用向量与关键词融合结果评估"
@@ -5031,7 +5056,7 @@ other = "评测 RAG 代码实现的完整链路：在同一份真实索引与同
 other = "RAG 在线黄金标准评测"
 
 [cmd.benchmark.rag.e2e.long]
-other = "把数据集导入知识库专用租户，在同一份索引与同一组查询上执行一次生产口径的检索，输出质量、上下文质量、成本、性能与稳定性指标，并与黄金基线比较；--dataset longdoc 使用内置的长文档金标集（多章节手册 + 跨块数值问题），配合 --answer 生成答案并按金标精确匹配打分。默认关闭 LLM 重排以保证可比。需要配置文件、数据库与已启用的 AI 运行时。"
+other = "把数据集导入知识库专用租户，在同一份索引与同一组查询上执行一次生产口径的检索，输出质量、上下文质量、成本、性能与稳定性指标，并与黄金基线比较；--dataset longdoc 使用内置的长文档金标集（多章节手册 + 跨块数值问题），配合 --answer 生成答案并按金标精确匹配打分。默认关闭精细重排以保证可比。默认复用已就绪的基准索引（租户名由 golden 目录下的绑定文件记录，准备索引时随机生成），索引缺失时先用 --prepare-index 准备。需要配置文件、数据库与已启用的 AI 运行时。"
 
 [cmd.benchmark.rag.e2e.example]
 other = "  zki benchmark rag e2e --dataset scifact --scale medium\n  zki benchmark rag e2e --dataset longdoc --answer --baseline\n  zki benchmark rag e2e --dir /data/beir/scifact --out golden.json"
@@ -5061,22 +5086,22 @@ other = "把黄金评测报告写入指定 JSON 文件（含逐查询明细，�
 other = "仅下载并准备数据集后退出（不执行评测）"
 
 [flag.benchmark.rag.e2e.top-k]
-other = "检索最终条数与评估深度 K：同时作为检索条数、展开预算判定与各指标的 @K（默认 5）"
+other = "评估深度 K：决定各指标的 @K 与展开预算判定；实际检索条数由 CAR 自适应决定（上限 retrieval.maxTopK）"
 
 [flag.benchmark.rag.e2e.tenant]
-other = "导入目标租户名（默认 bench-<dataset>）"
+other = "显式指定基准租户名；默认由 golden 目录下的绑定文件决定，准备索引时随机生成并写回绑定"
 
 [flag.benchmark.rag.e2e.warmup]
 other = "每个臂先执行后丢弃的预热查询条数（默认 1）"
 
 [flag.benchmark.rag.e2e.rerank]
-other = "启用 LLM 重排（默认关闭：重排结果不确定，关闭后质量与成本指标可复现且可比较）"
+other = "启用精细重排（默认关闭：开启后融合结果会再经 LLM 精排，质量与成本更接近生产口径）"
 
 [flag.benchmark.rag.e2e.cleanup]
 other = "评测结束后清理该租户的基准文档与分块"
 
-[flag.benchmark.rag.e2e.reuse-index]
-other = "复用基准租户已有索引：校验通过时跳过导入与向量化，用于调 topK / arm / 查询等不改索引的重复评测；切片参数或 embedding 模型变更后不要使用"
+[flag.benchmark.rag.e2e.prepare-index]
+other = "仅重建基准索引（清空租户 → 导入 → 向量化）后退出：评测默认复用已就绪索引，索引缺失时先执行本选项"
 
 [flag.benchmark.rag.e2e.answer]
 other = "启用答案级评测：每个臂在检索后用对话模型基于注入载荷生成答案，并按金标答案精确匹配打分（要求数据集提供金标答案，内置 longdoc 提供）"
@@ -5090,11 +5115,77 @@ other = "黄金基线文件路径（默认按数据集与规模隔离到 testdat
 [flag.benchmark.rag.e2e.no-baseline]
 other = "跳过与黄金基线的比较（仅输出本次评测结果）"
 
-[cli.benchmark.rag-index-reused]
-other = "已复用租户 [[.Tenant]] 的已有索引，跳过导入与向量化"
+[cmd.benchmark.rag.rerank.short]
+other = "RAG 重排基准"
 
-[cli.benchmark.rag-index-rebuilt]
-other = "已有索引与数据集不一致，已清空并重建索引"
+[cmd.benchmark.rag.rerank.long]
+other = "在同一份索引、同一组查询与同一评估深度下依次执行选定的精细重排臂（off / on），逐臂输出质量、上下文质量、成本、性能与稳定性指标，并按「数据集 / 规模 / 臂」落盘与比较基线。检索条数由各路 CAR 分别决定后取较大值，开启精细重排的臂以各路入选项的并集作为精排输入。默认复用已就绪的基准索引（租户名由 golden 目录下的绑定文件记录，准备索引时随机生成），索引缺失时先用 --prepare-index 准备。需要配置文件、数据库与已启用的 AI 运行时；开启精细重排的臂要求 flash 档位可用。"
+
+[cmd.benchmark.rag.rerank.example]
+other = "  zki benchmark rag rerank --dataset scifact --scale medium\n  zki benchmark rag rerank --rerank off,on --baseline\n  zki benchmark rag rerank --dir /data/beir/scifact --out rerank.json"
+
+[flag.benchmark.rag.rerank.dataset]
+other = "BEIR 数据集名称（下载源下的同名 zip）"
+
+[flag.benchmark.rag.rerank.dir]
+other = "已下载的 BEIR 目录（含 corpus.jsonl、queries.jsonl、qrels/test.tsv）；指定后不联网"
+
+[flag.benchmark.rag.rerank.scale]
+other = "数据集规模档位：small | medium | large"
+
+[flag.benchmark.rag.rerank.cache-dir]
+other = "数据集缓存根目录（默认用户缓存目录下的 zhongkui/beir）"
+
+[flag.benchmark.rag.rerank.base-url]
+other = "BEIR 数据集下载基地址"
+
+[flag.benchmark.rag.rerank.no-download]
+other = "禁止联网下载：缓存缺失时直接报错"
+
+[flag.benchmark.rag.rerank.out]
+other = "把重排基准报告写入指定 JSON 文件（含逐模式逐查询明细，不含正文）"
+
+[flag.benchmark.rag.rerank.prepare-only]
+other = "仅下载并准备数据集后退出（不执行评测）"
+
+[flag.benchmark.rag.rerank.top-k]
+other = "评估深度 K：决定各指标的 @K 与展开预算判定；实际检索条数由 CAR 自适应决定（上限 retrieval.maxTopK）"
+
+[flag.benchmark.rag.rerank.rerank]
+other = "精细重排臂：all（默认，两臂全跑）或逗号分隔的 off、on"
+
+[flag.benchmark.rag.rerank.tenant]
+other = "显式指定基准租户名；默认由 golden 目录下的绑定文件决定，准备索引时随机生成并写回绑定"
+
+[flag.benchmark.rag.rerank.warmup]
+other = "每个排序模式先执行后丢弃的预热查询条数（默认 1）"
+
+[flag.benchmark.rag.rerank.cleanup]
+other = "评测结束后清理该租户的基准文档与分块"
+
+[flag.benchmark.rag.rerank.prepare-index]
+other = "仅重建基准索引（清空租户 → 导入 → 向量化）后退出：评测默认复用已就绪索引，索引缺失时先执行本选项"
+
+[flag.benchmark.rag.rerank.answer]
+other = "启用答案级评测：每个排序模式在检索后用对话模型基于该模式的注入载荷生成答案，并按金标答案精确匹配打分（要求数据集提供金标答案，内置 longdoc 提供）"
+
+[flag.benchmark.rag.rerank.baseline]
+other = "把本次各排序模式的结果分别写回该模式的基线文件，而不是与基线比较"
+
+[flag.benchmark.rag.rerank.baseline-file]
+other = "基线文件路径（仅在只评测单一臂时可用；默认按数据集、规模与臂隔离到 testdata/golden/<数据集>/rerank-<规模>-<off|on>.json）"
+
+[flag.benchmark.rag.rerank.no-baseline]
+other = "跳过与基线的比较（仅输出本次评测结果）"
+
+[cli.benchmark.rag-index-reused]
+other = "复用租户 [[.Tenant]] 已就绪的索引，跳过导入与向量化"
+
+[cli.benchmark.index-prepared]
+other = "基准索引已就绪：租户 [[.Tenant]]｜[[.Documents]] 篇 / [[.Chunks]] 块｜耗时 [[.ElapsedMs]]ms"
+
+[cli.benchmark.rag-index-not-ready]
+other = "基准索引未就绪（数据集 [[.Dataset]] / [[.Scale]] 无租户绑定）。评测默认复用已向量化的索引，请先执行：zki benchmark rag e2e --dataset [[.Dataset]] --scale [[.Scale]] --prepare-index"
 
 [cli.benchmark.rag-header]
 other = "租户 [[.Tenant]]｜切片模式 [[.ChunkMode]]｜重排 [[.Rerank]]｜答案级 [[.Answer]]｜K [[.TopK]]｜索引 [[.Docs]] 篇 / [[.Chunks]] 块 / [[.Tokens]] token｜耗时 [[.Elapsed]]"
@@ -5119,6 +5210,36 @@ other = "数据集、规模、评估深度、切片模式、重排开关或答�
 
 [cli.benchmark.rag-baseline-rerank]
 other = "启用 LLM 重排时质量与顺序不确定，已跳过黄金基线比较（[[.Path]]）；需要可复现基线请去掉 --rerank"
+
+[cli.benchmark.rerank-invalid-arm]
+other = "精细重排臂非法：[[.Value]]（可选：[[.Err]]）"
+
+[cli.benchmark.rerank-empty-arm]
+other = "未给出任何精细重排臂"
+
+[cli.benchmark.rerank-llm-unavailable]
+other = "所选臂包含精细重排：flash 档位不可用（[[.Err]]）"
+
+[cli.benchmark.rerank-baseline-single-file]
+other = "--baseline-file 只支持单一臂：两个臂请去掉该参数，按默认路径逐臂写入"
+
+[cli.benchmark.rerank-baseline-nondeterministic]
+other = "精细重排臂 [[.Arm]] 含模型生成、质量与顺序不确定，已跳过基线比较（[[.Path]]）"
+
+[cli.benchmark.rerank-baseline-incomparable]
+other = "精细重排臂 [[.Arm]] 的口径与基线不一致，已跳过比较（[[.Path]]）；需要按当前口径建基线请加 --baseline"
+
+[cli.benchmark.rerank-baseline-passed]
+other = "精细重排臂 [[.Arm]] 基线未退化（[[.Path]]）"
+
+[cli.benchmark.rerank-baseline-regressed]
+other = "有 [[.Count]] 个精细重排臂的基线退化（见上），确认是预期变化后请用 --baseline 刷新基线"
+
+[cli.benchmark.rerank-header]
+other = "租户 [[.Tenant]]｜切片模式 [[.ChunkMode]]｜精细重排臂 [[.Rankings]]｜答案级 [[.Answer]]｜K [[.TopK]]｜索引 [[.Docs]] 篇 / [[.Chunks]] 块 / [[.Tokens]] token｜耗时 [[.Elapsed]]"
+
+[cli.benchmark.rerank-detail]
+other = "精细重排臂明细：[[.Arm]]"
 
 [cli.benchmark.metric.title]
 other = "指标"
@@ -5248,6 +5369,15 @@ other = "检索耗时 P50(ms)"
 
 [cli.benchmark.metric.retrieve-p95]
 other = "检索耗时 P95(ms)"
+
+[cli.benchmark.metric.retrieval-topk-mean]
+other = "自适应条数均值"
+
+[cli.benchmark.metric.retrieval-topk-p50]
+other = "自适应条数 P50"
+
+[cli.benchmark.metric.retrieval-topk-p95]
+other = "自适应条数 P95"
 
 [cli.benchmark.metric.embed-mean]
 other = "向量化均值(ms)"
@@ -5446,6 +5576,12 @@ other = "已清理租户 [[.Tenant]] 的基准文档与分块"
 
 [cli.benchmark.report-written]
 other = "基准报告已写入 [[.Path]]"
+
+[cli.benchmark.arm.off]
+other = "关闭精细重排"
+
+[cli.benchmark.arm.on]
+other = "开启精细重排"
 
 [cli.benchmark.rerank-enabled]
 other = "启用"

@@ -1,0 +1,7 @@
+{
+  "dataset": "scifact",
+  "scale": "medium",
+  "tenant": "bench-scifact-medium",
+  "documents": 1000,
+  "chunks": 1132
+}

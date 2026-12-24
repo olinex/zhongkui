@@ -39,7 +39,6 @@
   - [func \(c \*MarkdownChunker\) Transform\(\_ context.Context, src \[\]\*schema.Document, \_ ...document.TransformerOption\) \(\[\]\*schema.Document, error\)](<#MarkdownChunker.Transform>)
 - [type ModelConfig](<#ModelConfig>)
 - [type ModelKind](<#ModelKind>)
-  - [func ParseModelKind\(value ModelKind\) \(ModelKind, error\)](<#ParseModelKind>)
 - [type RecursiveChunker](<#RecursiveChunker>)
   - [func NewRecursiveChunker\(source Source, sizeTokens, overlapTokens, minSizeTokens int\) \*RecursiveChunker](<#NewRecursiveChunker>)
   - [func \(c \*RecursiveChunker\) Transform\(\_ context.Context, src \[\]\*schema.Document, \_ ...document.TransformerOption\) \(\[\]\*schema.Document, error\)](<#RecursiveChunker.Transform>)
@@ -89,7 +88,7 @@ EstimateTokens 估算文本占用的 token 数，用于切片预算、质量指�
 同一类别的连续 rune 构成一个分段，每段单独向上取整后累加，保证估算不会低于真实分词 粒度；空串返回 0。纯函数，不依赖全局状态。
 
 <a name="ParseExtraBody"></a>
-## func [ParseExtraBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/model.go#L122>)
+## func [ParseExtraBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/model.go#L112>)
 
 ```go
 func ParseExtraBody(raw string) (map[string]any, error)
@@ -98,7 +97,7 @@ func ParseExtraBody(raw string) (map[string]any, error)
 ParseExtraBody 解析模型端点的高级请求配置（llm\_models.extra\_body）：入参为空、纯空白或 字面量 null 时返回 \(nil, nil\)；否则必须是 JSON 对象（\{\}），解析为 map\[string\]any 返回。 非对象或非法 JSON 返回英文错误。
 
 <a name="ParseJSONValue"></a>
-## func [ParseJSONValue](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/model.go#L137>)
+## func [ParseJSONValue](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/model.go#L127>)
 
 ```go
 func ParseJSONValue(raw string) (any, error)
@@ -116,7 +115,7 @@ func ProbeEmbeddingDimensions(ctx context.Context, cfg ModelConfig) (int, error)
 ProbeEmbeddingDimensions 对 embedding 端点发起一次最小向量化请求并返回实际输出的向量维度。 cfg.Dimensions \> 0 时随请求声明该维度（OpenAI 兼容端点的 dimensions 参数，模型可据此返回 降维向量），否则请求模型原生维度。超时取 cfg.Timeout，未声明（0）时经 defaults.Set 回填 ModelConfig.Timeout 的 default 标签声明的 15s；端点不可达、凭据非法或返回空向量时返回英文错误， 绝不静默失败。
 
 <a name="ValidateAPIMode"></a>
-## func [ValidateAPIMode](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/model.go#L66>)
+## func [ValidateAPIMode](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/model.go#L56>)
 
 ```go
 func ValidateAPIMode(kind ModelKind, mode APIMode) error
@@ -125,7 +124,7 @@ func ValidateAPIMode(kind ModelKind, mode APIMode) error
 ValidateAPIMode 校验模型类型与接口形态的组合：接口形态本身必须合法（空串按 chat 处理），且 responses 只允许用于 chat 类模型；embedding 等非 chat 类模型使用 responses 时返回英文错误。
 
 <a name="APIMode"></a>
-## type [APIMode](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/model.go#L39>)
+## type [APIMode](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/model.go#L29>)
 
 APIMode 是对话模型使用的接口形态标识：chat（Chat Completions，\*schema.Message）与 responses（Response API，\*schema.AgenticMessage）。取值与 llm\_models.api\_mode 列、 agent\_messages.message\_kind 列的取值一致，决定客户端的接口实现以及消息载荷的编解码方式。
 
@@ -145,7 +144,7 @@ const (
 ```
 
 <a name="ParseAPIMode"></a>
-### func [ParseAPIMode](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/model.go#L52>)
+### func [ParseAPIMode](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/model.go#L42>)
 
 ```go
 func ParseAPIMode(value APIMode) (APIMode, error)
@@ -424,7 +423,7 @@ func (c *MarkdownChunker) Transform(_ context.Context, src []*schema.Document, _
 Transform 对每个输入文档执行结构感知切片，返回切片后的 chunk 文档列表。
 
 <a name="ModelConfig"></a>
-## type [ModelConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/model.go#L81-L117>)
+## type [ModelConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/model.go#L71-L107>)
 
 ModelConfig 是一个模型端点的运行时配置快照，由 ai 运行时从模型注册表（llm\_models） 与档位绑定（llm\_bindings）组装而来，是 LLM 接入配置的唯一事实来源。 完整形状规则声明在视图层入口 In 结构体；本类型只保留构造客户端所需的端点三要素标签， 供 validateEndpoint 在运行时边界 fail fast。
 
@@ -469,9 +468,9 @@ type ModelConfig struct {
 ```
 
 <a name="ModelKind"></a>
-## type [ModelKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/model.go#L15>)
+## type [ModelKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/model.go#L16>)
 
-ModelKind 是 LLM 模型类型标识：对话模型（chat）与向量化模型（embedding）。 与 llm\_models.kind 列的取值一致，决定构造哪一类客户端以及可绑定的档位范围。
+ModelKind 是 LLM 模型类型标识：对话模型（chat）与向量化模型（embedding）。 与 llm\_models.kind 列的取值一致，决定构造哪一类客户端以及可绑定的档位范围； 取值合法性由 llmModelKind 枚举类在配置入口与命令行入口统一校验，本包只声明取值。
 
 ```go
 type ModelKind string
@@ -487,15 +486,6 @@ const (
     ModelKindEmbedding ModelKind = "embedding"
 )
 ```
-
-<a name="ParseModelKind"></a>
-### func [ParseModelKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/model.go#L27>)
-
-```go
-func ParseModelKind(value ModelKind) (ModelKind, error)
-```
-
-ParseModelKind 解析并校验模型类型取值（忽略首尾空白；不区分大小写）：仅 chat / embedding 为合法取值，其余取值返回英文错误。类型清单与取值规范化只在本包声明，调用方不各自校验。
 
 <a name="RecursiveChunker"></a>
 ## type [RecursiveChunker](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/llm/chunker_recursive.go#L54-L63>)

@@ -67,7 +67,7 @@ func TestRetriever_FormatFilter(t *testing.T) {
 
 	retriever := &Retriever{db: db}
 	options := func(format docconv.Format) *RetrieveOptions {
-		return &RetrieveOptions{TenantName: "default", Format: format, TopK: 10, Candidates: 10}
+		return &RetrieveOptions{TenantName: "default", Format: format, MaxTopK: 10, Candidates: 10}
 	}
 
 	vector, err := retriever.vectorRetrieve(ctx, options(docconv.FormatNativeApi), make([]float64, 1536))

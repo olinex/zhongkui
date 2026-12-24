@@ -132,6 +132,18 @@ type Health struct {
 	AnswerTokenEstimatedQueries int `json:"answerTokenEstimatedQueries"`
 }
 
+// TopKStats 是一次评测的检索条数分布（自适应条数，0 表示该查询判定无相关切片）。
+type TopKStats struct {
+	// Mean 均值
+	Mean float64 `json:"mean"`
+	// P50 中位数（最近秩）
+	P50 float64 `json:"p50"`
+	// P95 95 分位（最近秩）
+	P95 float64 `json:"p95"`
+	// Max 最大值
+	Max float64 `json:"max"`
+}
+
 // Metrics 是一次评测的汇总指标：质量、成本、性能与稳定性四段。
 type Metrics struct {
 	// Quality 质量指标
@@ -142,6 +154,8 @@ type Metrics struct {
 	Performance Performance `json:"performance"`
 	// Health 稳定性观测
 	Health Health `json:"health"`
+	// RetrievalTopK 检索条数分布（只记录、不参与基线门禁）
+	RetrievalTopK TopKStats `json:"retrievalTopK"`
 }
 
 // IndexStats 是评测的索引侧规模与耗时。
@@ -222,8 +236,12 @@ type Report struct {
 	Rerank bool `json:"rerank"`
 	// Answer 是否启用答案级评测（生成答案并按金标精确匹配打分）
 	Answer bool `json:"answer"`
-	// TopK 本次评测的检索条数与截断深度
+	// TopK 本次评测的评估深度（命令行 --top-k，只决定指标 @K）
 	TopK int `json:"topK"`
+	// MaxTopK 本次评测的检索条数上限（取自 retrieval.maxTopK）
+	MaxTopK int `json:"maxTopK"`
+	// AdaptiveTopK 本次评测是否启用自适应条数（取自 retrieval.adaptiveTopK）
+	AdaptiveTopK bool `json:"adaptiveTopK"`
 	// Metrics 质量、成本、性能与稳定性四段汇总指标
 	Metrics
 	// Index 索引侧规模与耗时

@@ -73,7 +73,7 @@ func RetrievalOptions(c *gin.Context, deps views.Deps) {
 	}
 	settings := comps.Params.Get()
 	out := RetrievalOptionsOut{
-		TopK:       settings.Retrieval.TopK,
+		TopK:       settings.Retrieval.MaxTopK,
 		Candidates: settings.Retrieval.Candidates,
 		Fusion:     string(settings.Retrieval.Fusion),
 		Weights: RetrievalWeightsOut{
@@ -112,7 +112,8 @@ func RetrievalDryRunStream(c *gin.Context, deps views.Deps) {
 		opts = append(opts, knowledge.WithDocIDs(in.DocIDs))
 	}
 	if in.TopK > 0 {
-		opts = append(opts, knowledge.WithRetrieveTopK(in.TopK))
+		// 试运行显式指定条数时按固定值检索：自适应条数会让「同参数复跑」的对比失去可比性
+		opts = append(opts, knowledge.WithRetrieveMaxTopK(in.TopK), knowledge.WithAdaptiveTopK(false))
 	}
 	if in.Candidates > 0 {
 		opts = append(opts, knowledge.WithCandidates(in.Candidates))

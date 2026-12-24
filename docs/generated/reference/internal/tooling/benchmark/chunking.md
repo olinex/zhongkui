@@ -442,15 +442,15 @@ type OnlineBaselineKey struct {
 ```
 
 <a name="OnlineOptions"></a>
-## type [OnlineOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/chunking/online.go#L25-L38>)
+## type [OnlineOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/chunking/online.go#L26-L39>)
 
 OnlineOptions 是在线基准选项。
 
 ```go
 type OnlineOptions struct {
-    // Tenant 导入目标租户名；为空时由 corpus.Dataset 派生 bench-<dataset>
+    // Tenant 导入目标租户名；为空时由 corpus.Dataset 与档位派生 bench-<dataset>-<scale>
     Tenant string
-    // Dataset 数据集名称（用于派生租户名与租户描述）
+    // Dataset 数据集名称（用于租户描述）
     Dataset string
     // Rerank 是否启用 LLM 重排
     Rerank bool
@@ -509,7 +509,7 @@ type OnlineReport struct {
 ```
 
 <a name="EvaluateOnline"></a>
-### func [EvaluateOnline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/chunking/online.go#L42-L43>)
+### func [EvaluateOnline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/chunking/online.go#L55-L56>)
 
 ```go
 func EvaluateOnline(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, opts OnlineOptions, importProgress, queryProgress corpus.CountProgress) (OnlineReport, error)

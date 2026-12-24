@@ -82,8 +82,8 @@ func TestToSchemaDocuments_RoundTrip(t *testing.T) {
 
 // TestRetrieveOptions 测试实现专属选项经 retriever.Option 注入并合并到默认值。
 func TestRetrieveOptions(t *testing.T) {
-	o := retriever.GetImplSpecificOptions(&RetrieveOptions{TopK: 5}, WithTenant("ns"),
-		WithDocIDs([]uint{1, 2}), WithFormat(docconv.FormatNativeApi), WithRetrieveTopK(3), WithCandidates(9),
+	o := retriever.GetImplSpecificOptions(&RetrieveOptions{MaxTopK: 5}, WithTenant("ns"),
+		WithDocIDs([]uint{1, 2}), WithFormat(docconv.FormatNativeApi), WithRetrieveMaxTopK(3), WithCandidates(9),
 		WithFusion("weighted"), WithWeights(retrieval.FusionWeights{Vector: 1, Keyword: 0}))
 	if o.TenantName != "ns" {
 		t.Errorf("TenantName = %q, want %q", o.TenantName, "ns")
@@ -94,8 +94,8 @@ func TestRetrieveOptions(t *testing.T) {
 	if len(o.DocIDs) != 2 || o.DocIDs[0] != 1 || o.DocIDs[1] != 2 {
 		t.Errorf("DocIDs = %v, want [1 2]", o.DocIDs)
 	}
-	if o.TopK != 3 {
-		t.Errorf("TopK = %d, want 3", o.TopK)
+	if o.MaxTopK != 3 {
+		t.Errorf("MaxTopK = %d, want 3", o.MaxTopK)
 	}
 	if o.Candidates != 9 {
 		t.Errorf("Candidates = %d, want 9", o.Candidates)

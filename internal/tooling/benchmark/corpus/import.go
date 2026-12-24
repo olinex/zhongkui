@@ -1,16 +1,12 @@
-// 本文件承载基准语料的索引装置：按数据集名称派生基准租户、创建租户、清空租户文档与分块，并把
-// 语料逐篇写入知识库后调用真实索引器。切片基准与 RAG 端到端基准共用同一套导入口径，保证两侧
-// 的语料与切片完全一致。
+// 本文件承载基准语料的导入装置：把语料逐篇写入知识库后调用真实索引器，并在导入后收集表统计。
+// 切片基准与 RAG 端到端基准共用同一套导入口径，保证两侧的语料与切片完全一致；租户命名与清空
+// 见 tenant.go。
 package corpus
 
 import (
 	// 标准库
 	"context"
 	"strconv"
-	"strings"
-
-	// 第三方
-	"gorm.io/gorm"
 
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
@@ -18,18 +14,10 @@ import (
 	"zhongkuisec.com/zhongkui/internal/domain/ai/llmaccess"
 	"zhongkuisec.com/zhongkui/internal/models"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
-	coremodel "zhongkuisec.com/zhongkui/internal/models/core"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/docconv"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
-)
-
-const (
-	// tenantPrefix 是基准租户名称前缀。
-	tenantPrefix = "bench-"
-	// TenantNameMax 是租户名列宽（VARCHAR(32)）。
-	TenantNameMax = 32
 )
 
 // IndexDeps 是基准导入与在线检索所需的外部依赖，由命令层从 AI 运行时与 core 库注入。
@@ -50,64 +38,17 @@ type IndexDeps struct {
 // CountProgress 是按条数的进度回调：done 为已完成数，total 为总数。
 type CountProgress func(done, total int)
 
-// BenchmarkTenantName 由数据集名称派生基准租户名：bench-<名称>，名称只保留小写字母、数字与
-// 连字符并截断到租户列宽；派生结果为空或等于 system 时返回错误。
-func BenchmarkTenantName(dataset string) (string, error) {
-	var builder strings.Builder
-	for _, r := range strings.ToLower(strings.TrimSpace(dataset)) {
-		switch {
-		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '-':
-			builder.WriteRune(r)
-		default:
-			builder.WriteRune('-')
+// AnalyzeIndexTables 立即收集知识文档与分块表的统计信息：基准导入是一次性大批量写入，若等
+// autovacuum 自动 ANALYZE，前后两次评测可能落在不同的执行计划上（向量检索走索引扫描或顺序扫描会
+// 给出略有差异的近邻），使基线与复跑之间出现无法归因的指标抖动。准备索引后显式收集统计，让
+// 「生成基线」与「复跑比较」共享同一份计划前提。
+func AnalyzeIndexTables(ctx context.Context, coreDB *database.DB) error {
+	for _, table := range []string{"knowledge_documents", "knowledge_chunks"} {
+		if err := coreDB.WithContext(ctx).Exec("ANALYZE " + table).Error; err != nil {
+			return errors.Wrapf(err, "rag: analyze %s", table)
 		}
 	}
-	name := strings.Trim(builder.String(), "-")
-	if name == "" {
-		return "", errors.New("rag: dataset name is empty after normalization")
-	}
-	tenant := tenantPrefix + name
-	if len(tenant) > TenantNameMax {
-		tenant = strings.TrimRight(tenant[:TenantNameMax], "-")
-	}
-	if tenant == tenantPrefix || tenant == "system" {
-		return "", errors.Newf("rag: derived tenant name %q is invalid", tenant)
-	}
-	return tenant, nil
-}
-
-// ResolveTenant 解析导入目标租户：显式指定优先并校验列宽，否则由数据集名称派生。
-func ResolveTenant(explicit, dataset string) (string, error) {
-	if tenant := strings.TrimSpace(explicit); tenant != "" {
-		if len(tenant) > TenantNameMax {
-			return "", errors.Newf("rag: tenant name %q exceeds %d characters", tenant, TenantNameMax)
-		}
-		return tenant, nil
-	}
-	return BenchmarkTenantName(dataset)
-}
-
-// EnsureTenant 确保基准租户存在：不存在时按「系统自身开通」创建一个可用租户。
-func EnsureTenant(ctx context.Context, coreDB *database.DB, tenant, dataset string) error {
-	var existing coremodel.Tenant
-	err := coreDB.WithContext(ctx).Where("name = ?", tenant).First(&existing).Error
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, gorm.ErrRecordNotFound):
-		row := &coremodel.Tenant{
-			Name:        tenant,
-			Description: "RAG 基准数据集 " + dataset,
-			Status:      models.TenantStatusActive,
-			CreatedBy:   serializer.NewNilHexUUIDv4(),
-		}
-		if createErr := coreDB.WithContext(ctx).Create(row).Error; createErr != nil {
-			return errors.Wrapf(createErr, "rag: create benchmark tenant %s", tenant)
-		}
-		return nil
-	default:
-		return errors.Wrapf(err, "rag: read benchmark tenant %s", tenant)
-	}
+	return nil
 }
 
 // ImportDocuments 清空后导入并索引全部文档，返回「内部文档 ID → 数据集文档 ID」映射。
@@ -135,29 +76,4 @@ func ImportDocuments(ctx context.Context, deps IndexDeps, tenant string, ds Data
 		}
 	}
 	return mapping, nil
-}
-
-// ClearTenantDocuments 硬删除基准租户的全部知识分块与文档（含软删除行），供重复运行前清空
-// 与 --cleanup 复用；租户行本身保留，避免每次基准都重建租户。
-func ClearTenantDocuments(ctx context.Context, coreDB *database.DB, tenant string) error {
-	return coreDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Unscoped().Where("tenant_name = ?", tenant).Delete(&modelsai.KnowledgeChunk{}).Error; err != nil {
-			return errors.Wrapf(err, "rag: clear chunks of tenant %s", tenant)
-		}
-		if err := tx.Unscoped().Where("tenant_name = ?", tenant).Delete(&modelsai.KnowledgeDocument{}).Error; err != nil {
-			return errors.Wrapf(err, "rag: clear documents of tenant %s", tenant)
-		}
-		return nil
-	})
-}
-
-// CleanupTenant 清理基准租户的文档与分块（保留租户行），供命令在 --cleanup 时调用。
-func CleanupTenant(ctx context.Context, coreDB *database.DB, tenant string) error {
-	if coreDB == nil {
-		return errors.New("rag: cleanup requires a core database connection")
-	}
-	if strings.TrimSpace(tenant) == "" {
-		return errors.New("rag: cleanup requires a tenant name")
-	}
-	return ClearTenantDocuments(ctx, coreDB, tenant)
 }

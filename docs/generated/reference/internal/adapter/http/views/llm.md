@@ -85,7 +85,7 @@ func LlmBindingUnbind(c *gin.Context, deps views.Deps)
 LlmBindingUnbind 处理解绑档位的请求。 删除该槽位的绑定记录（不存在时视为已解绑，幂等）；成功后在提交后置动作中重建运行时 并广播变更。
 
 <a name="LlmModelBatchDelete"></a>
-## func [LlmModelBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L489>)
+## func [LlmModelBatchDelete](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L488>)
 
 ```go
 func LlmModelBatchDelete(c *gin.Context, deps views.Deps)
@@ -121,7 +121,7 @@ func LlmModelListGet(c *gin.Context, deps views.Deps)
 LlmModelListGet 处理获取 LLM 模型注册表列表的请求。 支持分页、排序与过滤（时间/名称/类型/启用状态）；模型注册表为全局配置，不按租户 隔离。查询按 gorm 模型扫描（api\_key 经 crypto 序列化器读取），再映射为接口层 Out 结构； apiKey 在投影白名单内，凭据以密文（base64）出参，仅供列表单元格展示加密标识与直传 /plaintext/crypto 解密，明文须经明文权限接口查看。
 
 <a name="LlmModelTest"></a>
-## func [LlmModelTest](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L534>)
+## func [LlmModelTest](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/model.go#L533>)
 
 ```go
 func LlmModelTest(c *gin.Context, deps views.Deps)
