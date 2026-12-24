@@ -4680,9 +4680,55 @@ other = "HTTP Request Duration"
 [metric.http.server.response.body.size]
 other = "HTTP Response Body Size"
 
-# gRPC client (otelgrpc)
+# gRPC (otelgrpc): default semantic conventions emit rpc.*.duration, the stability opt-in emits rpc.*.call.duration
 [metric.rpc.client.call.duration]
-other = "gRPC Call Duration"
+other = "gRPC Client Call Duration"
+
+[metric.rpc.client.duration]
+other = "gRPC Client Call Duration"
+
+[metric.rpc.server.duration]
+other = "gRPC Server Call Duration"
+
+# AI runtime: prompt assembly, turn stream, context degradation, summary calibration and knowledge retrieval
+[metric.agent.prompt.skill_truncated_total]
+other = "Skill Prompt Truncation Count"
+
+[metric.agent.stream.dropped_total]
+other = "Dropped Realtime Events"
+
+[metric.agent.stream.replay_hits_total]
+other = "Stream Replay Hits"
+
+[metric.agent.stream.replay_misses_total]
+other = "Stream Replay Misses"
+
+[metric.context.guard.degraded_total]
+other = "Context Degradation Count"
+
+[metric.context.guard.freed_tokens]
+other = "Tokens Freed by Context Degradation"
+
+[metric.context.guard.exceeded_total]
+other = "Context Budget Exceeded After Degradation"
+
+[metric.knowledge.rerank.unavailable_total]
+other = "Rerank Unavailable Degradations"
+
+[metric.knowledge.retrieval.keyword_hits]
+other = "Keyword Path Candidate Count"
+
+[metric.knowledge.retrieval.low_confidence_total]
+other = "Low-confidence Retrieval Count"
+
+[metric.memory.summary.byte_ratio]
+other = "Summary Byte/token Ratio"
+
+[metric.memory.summary.byte_ratio_adopted_samples]
+other = "Adopted Ratio Sample Count"
+
+[metric.memory.summary.byte_ratio_samples_total]
+other = "Ratio Sample Count"
 
 # Metric type display names (metricType.<type>)
 [metricType.counter]

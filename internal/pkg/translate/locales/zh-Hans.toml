@@ -4152,9 +4152,55 @@ other = "HTTP 请求耗时"
 [metric.http.server.response.body.size]
 other = "HTTP 响应体大小"
 
-# gRPC 客户端（otelgrpc）
+# gRPC（otelgrpc）：默认语义约定产出 rpc.*.duration，开启稳定语义约定后为 rpc.*.call.duration
 [metric.rpc.client.call.duration]
-other = "gRPC 调用耗时"
+other = "gRPC 客户端调用耗时"
+
+[metric.rpc.client.duration]
+other = "gRPC 客户端调用耗时"
+
+[metric.rpc.server.duration]
+other = "gRPC 服务端处理耗时"
+
+# AI 运行时：提示词组装、轮次流、上下文降级、摘要折算校准与知识检索
+[metric.agent.prompt.skill_truncated_total]
+other = "技能正文截断次数"
+
+[metric.agent.stream.dropped_total]
+other = "实时事件丢弃条数"
+
+[metric.agent.stream.replay_hits_total]
+other = "断线续播命中次数"
+
+[metric.agent.stream.replay_misses_total]
+other = "断线续播失效次数"
+
+[metric.context.guard.degraded_total]
+other = "上下文降级次数"
+
+[metric.context.guard.freed_tokens]
+other = "上下文降级释放 token 数"
+
+[metric.context.guard.exceeded_total]
+other = "降级后仍超预算次数"
+
+[metric.knowledge.rerank.unavailable_total]
+other = "重排不可用降级次数"
+
+[metric.knowledge.retrieval.keyword_hits]
+other = "关键词路候选条数"
+
+[metric.knowledge.retrieval.low_confidence_total]
+other = "低置信度检索次数"
+
+[metric.memory.summary.byte_ratio]
+other = "摘要压缩字节/token 折算比"
+
+[metric.memory.summary.byte_ratio_adopted_samples]
+other = "已采纳折算样本数"
+
+[metric.memory.summary.byte_ratio_samples_total]
+other = "折算采样次数"
 
 # 指标类型展示名（metricType.<类型>）
 [metricType.counter]
