@@ -1936,6 +1936,7 @@ title:
   pwdForget: 忘记密码
   err404: 错误 - 404
   err401: 错误 - 401
+  err403: 错误 - 403
   featureUnavailable: 功能不可用
   userProfile: 用户个人资料
   avatar: 头像
@@ -2037,6 +2038,9 @@ page:
     hint: 该功能当前不可用，请先前往开通页面完成配置
     activate: 前往{page}开通
     contactAdmin: 该功能需要管理员开通，请联系管理员
+  forbidden:
+    title: 无权访问该页面
+    hint: 当前账号没有访问该页面的权限，如需使用请联系管理员申请
   aiAssistant:
     generate: 生成
     enqueueQuery: 加入待发队列

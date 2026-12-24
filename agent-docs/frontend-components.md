@@ -8,7 +8,7 @@
 - 组件骨架固定：`AppDialog`（对话框）、`ExpansionPanelTitle`（展开标题）、`ResizeHandle`（可拖拽边框）、`.zk-editor`（编辑器外壳）、`MarkdownEditor`（Markdown 字段）、`SearchTable`（搜索列表）、`CentralLayout`（全屏居中页）。
 - 列表页骨架：筛选行 → 操作按钮组 → 表格；非搜索驱动列表页也必须逐项复用同一骨架类。
 - 样式借用令牌与外壳类，组件内只写布局；Vuetify 覆盖规则见 `agent-docs/frontend-design.md`。
-- 功能开关：入口不隐藏，以不可用态展示；说明页统一走路由守卫；导航徽章 lock 优先于 tenant。
+- 功能开关：入口不隐藏，以不可用态展示；说明页统一走路由守卫；导航徽章 lock 优先于 tenant；平台级入口（`systemOnly`）按当前租户隐藏。
 - 图表统一 `useChartTheme` + `withChartTheme`，系列色取 `ChartTheme.palette`，禁止硬编码颜色。
 - 所有视觉取值（颜色 / 字号 / 圆角 / 间距）以 `agent-docs/frontend-design.md` 的令牌与专节为准。
 - 细则见下文各节。
@@ -253,6 +253,7 @@
   - 说明页是死胡同页面，必须同时提供「返回上一级」退出入口（`action.backPrevious`）：优先 `router.back()` 回到进入本页前的页面，直接用 URL 打开本页无历史可回退时退化为首页，避免按钮无响应或把用户带出应用。**为此守卫的该次重定向必须用 `router.push` 而非 `router.replace`**：守卫先于 `finalizeNavigation` 执行，被拦截的导航尚未写入历史，`replace` 顶掉的是用户当前所在页面的条目，说明页会变成「无上一级」的死胡同（用户点按钮或浏览器后退都只能越过该页）。
 - **该约束只覆盖侧边栏导航入口**：首页快速开始选择器（`pages/[language]/index.vue`）仍按功能开关过滤链接卡片；其卡片本身不带可用性标识，点击后同样由路由守卫引导到说明页。
 - **新增一项功能开关时必须同时**：后端在 `internal/domain/features` 注册，并在不可用原因可解释时下发 `reason`（依赖方实现 `Reasoned` 可选接口，见 `internal/domain/ai/runtime.go`）；前端在 `navigation.ts` 的对应分组 / 子项上声明 `feature`，有页面级开通入口时声明 `activationRoute`。
+- **平台级入口按租户隐藏（与功能开关相反）**：`navigation.ts` 上声明 `systemOnly` 的子项只在当前租户为系统租户（`stores/local.ts` 的 `SYSTEM_TENANT`，与后端 `base.SystemTenant` 一致）时展示与可访问。原因：内置系统用户组（superuser / admin / platform-ops）的 p 行物化在 `nsp="*"`，持有系统角色的成员在任意租户下权限判定均通过，仅靠 `perm` 无法区分租户；而平台级资源（租户清单、LLM 配置、系统状态、配置同步）在普通租户下数据不可用，入口必须隐藏而非置灰。侧边栏、首页快速开始、路由守卫与功能开通入口统一经 `navChildAllowed(child, can, tenant)` 判定，禁止在调用处各自比较租户名。
 
 ### 图表（Charts）
 

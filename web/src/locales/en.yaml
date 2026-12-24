@@ -1940,6 +1940,7 @@ title:
   pwdForget: Forgot Password
   err404: Error - 404
   err401: Error - 401
+  err403: Error - 403
   featureUnavailable: Feature Unavailable
   userProfile: User Profile
   avatar: Avatar
@@ -2041,6 +2042,9 @@ page:
     hint: This feature is currently unavailable. Complete the setup on its activation page first.
     activate: Go to {page} to activate
     contactAdmin: This feature must be activated by an administrator. Please contact your administrator.
+  forbidden:
+    title: No access to this page
+    hint: Your account does not have permission to access this page. Contact your administrator if you need access.
   aiAssistant:
     generate: Generate
     enqueueQuery: Add to Queue

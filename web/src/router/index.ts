@@ -19,7 +19,7 @@ import i18n from "@/utils/i18n";
 import { mitter } from "@/utils/mitter";
 
 import { AUTH_FAILED_EVENT } from "@/apis/base";
-import { featureOfRoute } from "@/navigation";
+import { featureOfRoute, navChildAllowed, navChildByRoute } from "@/navigation";
 import { SupportLanguage } from "@/types";
 import { isEnumValue } from "@/utils/options";
 
@@ -173,6 +173,24 @@ router.beforeEach(async (to, from, next) => {
           },
         });
       }
+    }
+    // 访问校验：对导航中登记的子项按同一份声明（navigationGroups）与同一判定函数
+    // （navChildAllowed）校验权限点与平台级入口的租户归属，使「侧边栏隐藏的页面」手输 URL
+    // 同样进不去。未在导航登记的页面（详情页、说明页等）没有页面级声明，交由后端接口鉴权兜底。
+    const navChild = navChildByRoute(String(to.name));
+    if (
+      navChild &&
+      !navChildAllowed(navChild, (perm) => userStore.can(perm.obj, perm.act), appStore.tenant)
+    ) {
+      consola.warn(
+        `route ${String(to.name)} is not accessible in tenant ${appStore.tenant}, redirect to 403`,
+      );
+      return next({
+        name: "403",
+        params: {
+          language: appStore.language,
+        },
+      });
     }
   }
   if (lang !== i18n.global.locale.value) {

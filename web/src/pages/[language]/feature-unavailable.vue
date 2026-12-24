@@ -43,7 +43,8 @@ meta:
 </route>
 
 <script setup lang="ts" name="feature-unavailable">
-import { featureGroupOf, navChildByRoute, permAllowed } from "@/navigation";
+import { featureGroupOf, navChildAllowed, navChildByRoute } from "@/navigation";
+import type { NavPerm } from "@/navigation";
 import router from "@/router";
 import { useAppStore } from "@/stores/app";
 import { useFeaturesStore } from "@/stores/features";
@@ -75,15 +76,17 @@ const title = computed(() =>
 // reason 不可用原因：后端按请求语言下发（如「档位未绑定模型」），未提供时模板回退通用提示
 const reason = computed(() => featuresStore.reasonOf(featureKey.value));
 
-// activation 开通入口：功能声明的开通页面须在当前用户具备其权限点时才引导，
-// 否则不展示入口（由 needsAdmin 分支提示联系管理员）
+// activation 开通入口：功能声明的开通页面须在当前用户与当前租户下可访问时才引导，
+// 否则不展示入口（由 needsAdmin 分支提示联系管理员）。判定与侧边栏、路由守卫同源，
+// 避免把普通租户引导到平台级入口（如 AI 开通入口是 systemOnly 的 LLM 配置页）。
 const activation = computed(() => {
   const routeName = group.value?.activationRoute;
   if (!routeName) {
     return undefined;
   }
   const child = navChildByRoute(routeName);
-  if (!child || !permAllowed(child.perm, (perm) => userStore.can(perm.obj, perm.act))) {
+  const can = (perm: NavPerm) => userStore.can(perm.obj, perm.act);
+  if (!child || !navChildAllowed(child, can, appStore.tenant)) {
     return undefined;
   }
   return child;

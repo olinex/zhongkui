@@ -4,6 +4,7 @@
 
 import { Perm } from "@/perms";
 import { FEATURE_AI } from "@/stores/features";
+import { SYSTEM_TENANT } from "@/stores/local";
 
 import type { NavPerm } from "@/perms";
 
@@ -28,6 +29,10 @@ export interface NavChild {
   feature?: string;
   // 所需权限点：设置后该子项仅在当前用户具备该权限时可见（数组为「任一命中」）
   perm?: RequiredPerm;
+  // 平台级入口：仅系统租户下展示与可访问。内置系统用户组的 p 行物化在 nsp="*"，
+  // 持有系统角色的成员在任意租户下权限判定均通过，故平台级资源入口必须额外按当前
+  // 租户判定，否则在普通租户界面会展示出该租户下不可用的入口
+  systemOnly?: boolean;
 }
 
 // NavGroup 导航分组（侧边栏的一级分组，含其下的导航子项）。
@@ -336,6 +341,8 @@ export const navigationGroups: NavGroup[] = [
         title: "navbar.admin.tenant",
         icon: "mdi-tag-multiple",
         routeName: "Admin Tenant List",
+        // 租户清单属平台级资源（对普通租户不可见），仅系统租户展示
+        systemOnly: true,
         perm: Perm.admin.tenant.list,
       },
       {
@@ -350,6 +357,8 @@ export const navigationGroups: NavGroup[] = [
         title: "navbar.admin.llmConfig",
         icon: "mdi-robot-happy-outline",
         routeName: "Admin LLM Config",
+        // 模型、档位绑定与行为参数均为平台级配置，仅系统租户展示
+        systemOnly: true,
         perm: Perm.admin.llm.modelList,
       },
       {
@@ -363,6 +372,8 @@ export const navigationGroups: NavGroup[] = [
         title: "navbar.admin.systemStatus",
         icon: "mdi-server",
         routeName: "Admin System Status",
+        // 服务与依赖状态反映平台进程，仅系统租户展示
+        systemOnly: true,
         perm: Perm.admin.service.list,
       },
       {
@@ -378,30 +389,47 @@ export const navigationGroups: NavGroup[] = [
         title: "navbar.admin.configSync",
         icon: "mdi-transit-connection-variant",
         routeName: "Admin Config Sync",
+        // 变更通道与审计事件属平台级资源，仅系统租户展示
+        systemOnly: true,
         perm: Perm.admin.configSync.list,
       },
     ],
   },
 ];
 
-// filterNavigationByPerm 按权限点过滤导航：未声明 perm 的子项保留，判定不通过的
-// 子项剔除，过滤后子项为空的分组整体丢弃。feature 过滤由调用方负责，本函数不做。
+// filterNavigationByPerm 按权限点与平台级归属过滤导航：未声明 perm 的子项保留，判定不通过
+// 的子项剔除，过滤后子项为空的分组整体丢弃。feature 过滤由调用方负责，本函数不做。
 export function filterNavigationByPerm(
   groups: NavGroup[],
   can: (perm: NavPerm) => boolean,
+  tenant: string,
 ): NavGroup[] {
   return groups
     .map((group) => {
       return {
         ...group,
-        childrens: group.childrens.filter((child) => permAllowed(child.perm, can)),
+        childrens: group.childrens.filter((child) => navChildAllowed(child, can, tenant)),
       };
     })
     .filter((group) => group.childrens.length > 0);
 }
 
+// navChildAllowed 判断导航子项在当前租户下是否可见且可访问：systemOnly 子项仅系统租户通过，
+// 其余按声明的权限点判定。侧边栏、首页快速开始、路由守卫与「功能不可用」页共用本判定，
+// 避免各处各自展开租户与权限条件而产生不一致。
+export function navChildAllowed(
+  child: NavChild,
+  can: (perm: NavPerm) => boolean,
+  tenant: string,
+): boolean {
+  if (child.systemOnly && tenant !== SYSTEM_TENANT) {
+    return false;
+  }
+  return permAllowed(child.perm, can);
+}
+
 // permAllowed 判断导航项声明的权限点是否满足：未声明视为满足，数组按「任一命中」判定。
-// 侧边栏、首页快速开始与「功能不可用」页共用本判定，避免三处各自展开数组与单值的差异。
+// 仅做权限点判定，不含平台级入口的租户条件（见 navChildAllowed）。
 export function permAllowed(
   perm: RequiredPerm | undefined,
   can: (perm: NavPerm) => boolean,

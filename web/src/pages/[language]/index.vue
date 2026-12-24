@@ -431,14 +431,19 @@ const openAddLinkDialog = (groupID: string) => {
 };
 
 // 按功能开关与权限点过滤导航组：设置 feature 且开关关闭的分组（如 AI 助手）不展示，
-// 子项需满足其声明的权限点，分组内子项全部隐藏时该分组一并隐藏。
+// 子项需满足其声明的权限点，平台级子项还需当前租户为系统租户，分组内子项全部隐藏时
+// 该分组一并隐藏。
 const visibleNavigationGroups = computed(() => {
   const featuresStore = useFeaturesStore();
   const userStore = useUserStore();
   const groups = navigationGroups.filter(
     (group) => !group.feature || featuresStore.isEnable(group.feature),
   );
-  return filterNavigationByPerm(groups, (perm) => userStore.can(perm.obj, perm.act));
+  return filterNavigationByPerm(
+    groups,
+    (perm) => userStore.can(perm.obj, perm.act),
+    appStore.tenant,
+  );
 });
 
 // 按搜索关键词过滤可见导航组：仅保留命中子项的分组。

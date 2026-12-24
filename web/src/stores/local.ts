@@ -8,6 +8,8 @@ export const LIGHT_THEME: string = "light";
 const TENANT_KEY: string = "tenant";
 // 默认租户名：租户列表缺省或当前租户不可见时回退到此值
 export const DEFAULT_TENANT: string = "default";
+// 内置系统租户名：与后端 base.SystemTenant 一致，用于判定平台级入口的租户归属
+export const SYSTEM_TENANT: string = "system";
 
 // 侧边栏固定展开偏好（true 时导航抽屉固定展开，不随鼠标悬停收起）
 const NAV_PINNED_KEY: string = "nav-pinned";

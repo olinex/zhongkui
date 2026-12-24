@@ -40,6 +40,7 @@ declare module 'vue-router/auto-routes' {
     'Sign In': RouteRecordInfo<'Sign In', '/:language/auth/sign-in', { language: ParamValue<true> }, { language: ParamValue<false> }>,
     'Datasource List': RouteRecordInfo<'Datasource List', '/:language/datasource', { language: ParamValue<true> }, { language: ParamValue<false> }>,
     '401': RouteRecordInfo<'401', '/:language/error/401', { language: ParamValue<true> }, { language: ParamValue<false> }>,
+    '403': RouteRecordInfo<'403', '/:language/error/403', { language: ParamValue<true> }, { language: ParamValue<false> }>,
     '404': RouteRecordInfo<'404', '/:language/error/404', { language: ParamValue<true> }, { language: ParamValue<false> }>,
     'ETL Queue List': RouteRecordInfo<'ETL Queue List', '/:language/etl/queue', { language: ParamValue<true> }, { language: ParamValue<false> }>,
     'ETL Scheduler List': RouteRecordInfo<'ETL Scheduler List', '/:language/etl/scheduler', { language: ParamValue<true> }, { language: ParamValue<false> }>,

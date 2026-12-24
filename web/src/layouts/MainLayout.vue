@@ -109,19 +109,26 @@
 <script setup lang="ts" name="main-layout">
 import { filterNavigationByPerm, navBadgeOf, navigationGroups } from "@/navigation";
 import type { NavBadgeKind, NavChild, NavGroup } from "@/navigation";
+import { useAppStore } from "@/stores/app";
 import { useConfigSyncStore } from "@/stores/configSync";
 import { useFeaturesStore } from "@/stores/features";
 import { localManager } from "@/stores/local";
 import { useUserStore } from "@/stores/user";
 
 const route = useRoute();
+const appStore = useAppStore();
 const featuresStore = useFeaturesStore();
 
-// 按权限点过滤导航组：子项需满足其声明的权限点，分组内子项全部隐藏时该分组一并隐藏。
-// 功能开关不参与过滤：功能关闭的入口仍展示在侧边栏，仅置为不可用态（见 isChildUnavailable）。
+// 按权限点与平台级归属过滤导航组：子项需满足其声明的权限点，平台级子项还需当前租户为
+// 系统租户；分组内子项全部隐藏时该分组一并隐藏。功能开关不参与过滤：功能关闭的入口仍
+// 展示在侧边栏，仅置为不可用态（见 isChildUnavailable）。
 const visibleNavigationGroups = computed(() => {
   const userStore = useUserStore();
-  return filterNavigationByPerm(navigationGroups, (perm) => userStore.can(perm.obj, perm.act));
+  return filterNavigationByPerm(
+    navigationGroups,
+    (perm) => userStore.can(perm.obj, perm.act),
+    appStore.tenant,
+  );
 });
 
 // childFeature 子项自身声明的 feature 优先，否则继承所属分组（如 AI 分组下的子项）
