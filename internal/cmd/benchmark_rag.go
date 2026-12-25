@@ -17,6 +17,7 @@ import (
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/app/provider"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/llmaccess"
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
@@ -112,12 +113,17 @@ func runBenchmarkRagE2E(cmd *cobra.Command, _ []string) error {
 	}
 	importProgress := newBenchmarkCountProgress("cli.benchmark.import-progress", len(prepared.Documents))
 	queryProgress := newBenchmarkCountProgress("cli.benchmark.query-progress", queryTotal)
+	embedding, err := benchmarkEmbeddingIdentity(rt.Snapshot())
+	if err != nil {
+		return err
+	}
 	deps := corpus.IndexDeps{
 		Core:      core,
 		Knowledge: comps.Knowledge,
 		Retriever: comps.Retriever,
 		Params:    comps.Params,
 		Chat:      chat,
+		Embedding: embedding,
 	}
 	ragOptions := rag.Options{
 		Dataset:    dataset,
@@ -189,12 +195,13 @@ func applyRagE2EBaseline(v *viper.Viper, info corpus.DatasetInfo, report rag.Rep
 	if path == "" {
 		path = rag.BaselinePath(info.Name, info.Scale)
 	}
-	if report.Rerank {
+	target := rag.TargetOfReport(report)
+	if report.Profile.Retrieval.FineRerank {
 		if !refresh {
 			pterm.Warning.Println(translate.T("cli.benchmark.rag-baseline-rerank", map[string]any{"Path": path}))
 			return nil
 		}
-		if err := rag.SaveBaseline(path, rag.NewBaseline(info, report)); err != nil {
+		if err := rag.SaveBaseline(path, rag.NewBaseline(info, report.Tenant, target)); err != nil {
 			return err
 		}
 		pterm.Success.Println(translate.T("cli.benchmark.rag-baseline-written", map[string]any{"Path": path}))
@@ -202,7 +209,7 @@ func applyRagE2EBaseline(v *viper.Viper, info corpus.DatasetInfo, report rag.Rep
 		return nil
 	}
 	if refresh {
-		if err := rag.SaveBaseline(path, rag.NewBaseline(info, report)); err != nil {
+		if err := rag.SaveBaseline(path, rag.NewBaseline(info, report.Tenant, target)); err != nil {
 			return err
 		}
 		pterm.Success.Println(translate.T("cli.benchmark.rag-baseline-written", map[string]any{"Path": path}))
@@ -212,7 +219,7 @@ func applyRagE2EBaseline(v *viper.Viper, info corpus.DatasetInfo, report rag.Rep
 	if err != nil {
 		return err
 	}
-	diffs, comparable := rag.CompareBaseline(baseline, info, report)
+	diffs, comparable := rag.CompareBaseline(baseline, info, target)
 	if !comparable {
 		pterm.Warning.Println(translate.T("cli.benchmark.rag-baseline-incomparable", map[string]any{"Path": path}))
 		return nil
@@ -240,7 +247,7 @@ func printBenchmarkIndexSource(tenant string) {
 // printBenchmarkRagE2EHeader 输出本次端到端评测的口径与索引规模。
 func printBenchmarkRagE2EHeader(report rag.Report) {
 	rerank := translate.T("cli.benchmark.rerank-skipped", nil)
-	if report.Rerank {
+	if report.Profile.Retrieval.FineRerank {
 		rerank = translate.T("cli.benchmark.rerank-enabled", nil)
 	}
 	answer := translate.T("cli.benchmark.answer-skipped", nil)
@@ -249,7 +256,7 @@ func printBenchmarkRagE2EHeader(report rag.Report) {
 	}
 	pterm.Info.Println(translate.T("cli.benchmark.rag-header", map[string]any{
 		"Tenant":    report.Tenant,
-		"ChunkMode": report.ChunkMode,
+		"ChunkMode": report.Profile.Chunking.Mode,
 		"Rerank":    rerank,
 		"Answer":    answer,
 		"TopK":      report.TopK,
@@ -258,6 +265,16 @@ func printBenchmarkRagE2EHeader(report rag.Report) {
 		"Tokens":    report.Index.ContentTokens,
 		"Elapsed":   formatDuration(time.Duration(report.Index.ElapsedMs) * time.Millisecond),
 	}))
+}
+
+// benchmarkEmbeddingIdentity 从 AI 运行时快照读取 embedding 档位的模型标识：模型名与向量维度一起
+// 进入基线指纹，换模型后指标不再可比。AI 运行时启用时 embedding 档位必然可用，缺失即视为异常。
+func benchmarkEmbeddingIdentity(snapshot *llmaccess.Snapshot) (corpus.EmbeddingIdentity, error) {
+	cfg, err := snapshot.ModelConfig(models.SlotEmbedding)
+	if err != nil {
+		return corpus.EmbeddingIdentity{}, errors.Wrapf(err, "benchmark: embedding slot is not bound")
+	}
+	return corpus.EmbeddingIdentity{Name: cfg.Name, Model: cfg.Model, Dimensions: cfg.Dimensions}, nil
 }
 
 // printBenchmarkRagE2ETable 以「指标 × 值」两列输出端到端结果，分质量、答案级、成本、性能、
@@ -298,6 +315,8 @@ func printRagMetricsTable(metrics rag.Metrics, answer bool) {
 	metric("truncation-rate", metrics.Quality.TruncationRate)
 	metric("payload-trim-rate", metrics.Quality.PayloadTrimRate)
 	metric("low-confidence", metrics.Quality.LowConfidenceRate)
+	metric("noise-flag", metrics.Quality.NoiseFlagRate)
+	metric("noise-false-alarm", metrics.Quality.NoiseFlagFalseAlarmRate)
 	metric("empty-result", metrics.Quality.EmptyResultRate)
 
 	// 答案级指标只在启用答案级评测时输出：未启用时这些值恒为 0，打印出来只会误导
@@ -333,6 +352,7 @@ func printRagMetricsTable(metrics rag.Metrics, answer bool) {
 	metric("retrieve-p50", metrics.Performance.RetrieveMs.P50Ms)
 	metric("retrieve-p95", metrics.Performance.RetrieveMs.P95Ms)
 	metric("embed-mean", metrics.Performance.EmbedMs.MeanMs)
+	metric("path-stage-p95", metrics.Performance.PathStageMs.P95Ms)
 	metric("vector-p95", metrics.Performance.VectorMs.P95Ms)
 	metric("keyword-p95", metrics.Performance.KeywordMs.P95Ms)
 	metric("rerank-p95", metrics.Performance.RerankMs.P95Ms)

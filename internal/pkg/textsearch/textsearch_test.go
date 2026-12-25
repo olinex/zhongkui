@@ -2,6 +2,7 @@ package textsearch
 
 import (
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -51,8 +52,9 @@ func TestIndexText(t *testing.T) {
 	}
 }
 
-// TestBuildQuery 校验双层查询串的形状：宽松层段内二元组全 OR、段间 AND（短专名命中一个二元组
-// 即可召回）；严格层按窗口生成「漏一个」组合（表达紧致命中）；两类查询串都不含非法字符。
+// TestBuildQuery 校验双层查询串的形状：宽松层 CJK 段内二元组全 OR、拉丁词元按覆盖率门槛（两个
+// 全部命中、三个及以上至少命中任意两个）、CJK 池与拉丁组之间 AND（短专名命中一个二元组即可
+// 召回）；严格层按窗口生成「漏一个」组合（表达紧致命中）；两类查询串都不含非法字符。
 func TestBuildQuery(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -88,6 +90,13 @@ func TestBuildQuery(t *testing.T) {
 			text:        "fail2ban config",
 			wantRelaxed: "fail2ban & config",
 			wantStrict:  "fail2ban & config",
+			wantOk:      true,
+		},
+		{
+			name:        "三个英文词元要求至少命中两个",
+			text:        "fail2ban nginx config",
+			wantRelaxed: "(fail2ban & nginx | fail2ban & config | nginx & config)",
+			wantStrict:  "fail2ban & nginx & config",
 			wantOk:      true,
 		},
 		{
@@ -164,6 +173,170 @@ func TestBuildQueryShortQueryRecall(t *testing.T) {
 	}
 }
 
+// TestBuildQueryLatinCoverage 校验英文断言的召回口径：十几个实词的 claim 在宽松层只要求按覆盖率
+// 门槛（至少命中任意两个实词），不再要求全部实词同时出现在同一个分块里；标点把英文断成多段时
+// 也不算段间 AND（同一个断言被逗号、括号切开是常态，逐段 AND 会退回近零召回）；严格层仍是全部命中。
+func TestBuildQueryLatinCoverage(t *testing.T) {
+	query, ok := BuildQuery("32% of liver transplantation programs required patients to discontinue methadone treatment in 2001.", 0)
+	if !ok {
+		t.Fatal("BuildQuery(英文断言) ok = false, want true")
+	}
+	terms := []string{"32", "liver", "transplantation", "programs", "required", "patients", "discontinue", "methadone", "treatment", "2001"}
+	if got, want := strings.Count(query.Relaxed, " & "), len(terms)*(len(terms)-1)/2; got != want {
+		t.Fatalf("宽松层 AND 组数 = %d, want %d（两两组合，查询串 %q）", got, want, query.Relaxed)
+	}
+	for _, pair := range []string{"32 & liver", "methadone & 2001"} {
+		if !strings.Contains(query.Relaxed, pair) {
+			t.Errorf("宽松层缺少两两组合 %q（查询串 %q）", pair, query.Relaxed)
+		}
+	}
+	// 严格层仍是全部词元 AND：排序加权用它表达「紧致命中」，不能跟着放宽
+	if got, want := query.Strict, strings.Join(terms, " & "); got != want {
+		t.Errorf("严格层 = %q, want %q", got, want)
+	}
+}
+
+// TestLatinRelaxedGroup 校验拉丁宽松层的两两组合口径：单词元原样、双词元全部命中、三个及以上枚举
+// 两两组合（组数 C(n,2)），词元数超过 latinCoveragePairLimit 时退回全 OR 池。
+func TestLatinRelaxedGroup(t *testing.T) {
+	exact := []struct {
+		name string
+		text string
+		want string
+	}{
+		{name: "单词元原样", text: "pcap", want: "pcap"},
+		{name: "双词元要求全部命中", text: "fail2ban config", want: "fail2ban & config"},
+		{
+			name: "三词元枚举两两组合",
+			text: "alpha beta gamma",
+			want: "(alpha & beta | alpha & gamma | beta & gamma)",
+		},
+	}
+	for _, tt := range exact {
+		t.Run(tt.name, func(t *testing.T) {
+			query, ok := BuildQuery(tt.text, 0)
+			if !ok {
+				t.Fatalf("BuildQuery(%q) ok = false, want true", tt.text)
+			}
+			if query.Relaxed != tt.want {
+				t.Errorf("BuildQuery(%q).Relaxed = %q, want %q", tt.text, query.Relaxed, tt.want)
+			}
+		})
+	}
+
+	termsOf := func(n int) []string {
+		terms := make([]string, 0, n)
+		for i := range n {
+			terms = append(terms, "term"+strconv.Itoa(i))
+		}
+		return terms
+	}
+	// 两两组合的组数随词元数平方增长，故按上限收敛：超过上限退回全 OR 池（组数为 1）
+	for _, tt := range []struct{ n, wantPairs int }{
+		{3, 3}, {4, 6}, {8, 28}, {12, 66},
+		{latinCoveragePairLimit, latinCoveragePairLimit * (latinCoveragePairLimit - 1) / 2},
+		{latinCoveragePairLimit + 1, 0},
+	} {
+		terms := termsOf(tt.n)
+		group := latinRelaxedGroup(terms)
+		if got := strings.Count(group, " & "); got != tt.wantPairs {
+			t.Errorf("%d 个词元的两两组合数 = %d, want %d（%q）", tt.n, got, tt.wantPairs, group)
+		}
+		fields := strings.Fields(strings.NewReplacer("(", " ", ")", " ", "&", " ", "|", " ").Replace(group))
+		seen := make(map[string]int, len(fields))
+		for _, field := range fields {
+			seen[field]++
+		}
+		for _, term := range terms {
+			if tt.wantPairs == 0 {
+				// 全 OR 池：每个词元恰好出现一次
+				if seen[term] != 1 {
+					t.Errorf("%d 个词元退回 OR 池后 %q 出现 %d 次，want 1（%q）", tt.n, term, seen[term], group)
+				}
+				continue
+			}
+			// 两两组合：每个词元参与 n-1 个组合
+			if seen[term] != len(terms)-1 {
+				t.Errorf("%d 个词元中 %q 参与 %d 个组合，want %d（%q）", tt.n, term, seen[term], len(terms)-1, group)
+			}
+		}
+	}
+}
+
+// TestBuildQueryRankAndCoverage 校验排序串与结构化过滤条件的口径：Rank 把两侧词元各并成一个 OR
+// 池（每个词元只出现一次，供 ts_rank_cd 计算覆盖密度），Coverage 给出与 Relaxed 等价的逐词计数
+// 形态（CJK OR 池 + 拉丁命中门槛），两者与 Relaxed/Strict 由同一份词元构造。
+func TestBuildQueryRankAndCoverage(t *testing.T) {
+	tests := []struct {
+		name     string
+		text     string
+		wantRank string
+		wantCJK  string
+		wantMin  int
+	}{
+		{
+			name:     "纯英文断言：拉丁词元并成一个 OR 池、门槛为二",
+			text:     "fail2ban nginx config",
+			wantRank: "(fail2ban | nginx | config)",
+			wantMin:  2,
+		},
+		{
+			name:     "纯中文：Rank 与 CJK 池一致、无拉丁词元",
+			text:     "知识库检索",
+			wantRank: "(知识 | 识库 | 库检 | 检索)",
+			wantCJK:  "(知识 | 识库 | 库检 | 检索)",
+			wantMin:  0,
+		},
+		{
+			name:     "中英混排：两侧各自成池后 AND",
+			text:     "PCAP 知识库",
+			wantRank: "pcap & (知识 | 识库)",
+			wantCJK:  "(知识 | 识库)",
+			wantMin:  1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			query, ok := BuildQuery(tt.text, 0)
+			if !ok {
+				t.Fatalf("BuildQuery(%q) ok = false, want true", tt.text)
+			}
+			if query.Rank != tt.wantRank {
+				t.Errorf("Rank = %q, want %q", query.Rank, tt.wantRank)
+			}
+			if query.Coverage.CJK != tt.wantCJK {
+				t.Errorf("Coverage.CJK = %q, want %q", query.Coverage.CJK, tt.wantCJK)
+			}
+			if query.Coverage.LatinMinHits != tt.wantMin {
+				t.Errorf("Coverage.LatinMinHits = %d, want %d", query.Coverage.LatinMinHits, tt.wantMin)
+			}
+		})
+	}
+}
+
+// TestBuildQueryRankTokensOnce 校验排序串里每个词元只出现一次：Rank 会参与每行分块的 ts_rank_cd
+// 求值，词元重复出现会让排序成本随词元数平方增长；同时校验拉丁词元超过枚举上限时命中门槛回落到
+// 「命中任一」（与 Relaxed 退回全 OR 池一致）。
+func TestBuildQueryRankTokensOnce(t *testing.T) {
+	words := make([]string, 0, latinCoveragePairLimit+1)
+	for i := range latinCoveragePairLimit + 1 {
+		words = append(words, "term"+strconv.Itoa(i))
+	}
+	query, ok := BuildQuery(strings.Join(words, " "), 0)
+	if !ok {
+		t.Fatal("BuildQuery(超上限拉丁词元) ok = false, want true")
+	}
+	if got, want := strings.Count(query.Rank, " | ")+1, len(words); got != want {
+		t.Errorf("Rank 词元数 = %d, want %d（%q）", got, want, query.Rank)
+	}
+	if query.Coverage.LatinMinHits != 1 {
+		t.Errorf("超上限时 Coverage.LatinMinHits = %d, want 1", query.Coverage.LatinMinHits)
+	}
+	if got := len(query.Coverage.Latin); got != len(words) {
+		t.Errorf("Coverage.Latin 词元数 = %d, want %d", got, len(words))
+	}
+}
+
 // TestBuildQueryDefaultWindow 校验窗口参数的下界：小于 2 的取值按 DefaultQueryWindow 处理，
 // 避免退化成逐对比较。
 func TestBuildQueryDefaultWindow(t *testing.T) {
@@ -175,7 +348,7 @@ func TestBuildQueryDefaultWindow(t *testing.T) {
 	if !ok {
 		t.Fatal("BuildQuery(DefaultQueryWindow) ok = false, want true")
 	}
-	if withDefault != withExplicit {
+	if !reflect.DeepEqual(withDefault, withExplicit) {
 		t.Errorf("窗口 0 = %+v，应与默认窗口 %+v 一致", withDefault, withExplicit)
 	}
 }
@@ -225,7 +398,7 @@ func TestTraditionalSimplifiedFold(t *testing.T) {
 		}
 		gotQuery, gotOk := BuildQuery(pair.traditional, 0)
 		wantQuery, wantOk := BuildQuery(pair.simplified, 0)
-		if gotOk != wantOk || gotQuery != wantQuery {
+		if gotOk != wantOk || !reflect.DeepEqual(gotQuery, wantQuery) {
 			t.Errorf("BuildQuery(%q) = (%+v, %v), want (%+v, %v)", pair.traditional, gotQuery, gotOk, wantQuery, wantOk)
 		}
 	}

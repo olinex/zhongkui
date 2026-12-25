@@ -125,6 +125,73 @@ func TestSummarizeMetrics(t *testing.T) {
 	}
 }
 
+// TestSummarizeNoiseFlag 校验低置信度标记的两个派生指标：零相关查询被标记的比例（召回）与有命中
+// 查询被标记的比例（误标）。
+func TestSummarizeNoiseFlag(t *testing.T) {
+	noise := goldenSampleOf(100, 200, 2, 0, 0)
+	noise.hit = false
+	noise.recall, noise.precision, noise.mrr, noise.ndcg, noise.averagePrecision = 0, 0, 0, 0, 0
+	noise.lowConfidence = true
+
+	flaggedHit := goldenSampleOf(100, 200, 2, 0, 40)
+	flaggedHit.lowConfidence = true
+
+	cleanHit := goldenSampleOf(100, 200, 2, 0, 40)
+
+	metrics := summarizeMetrics([]sample{noise, flaggedHit, cleanHit})
+	if metrics.Quality.ZeroRelevanceRate != corpus.RoundRate(1.0/3.0) {
+		t.Errorf("zero relevance = %v, want 1/3", metrics.Quality.ZeroRelevanceRate)
+	}
+	if metrics.Quality.LowConfidenceRate != corpus.RoundRate(2.0/3.0) {
+		t.Errorf("low confidence = %v, want 2/3", metrics.Quality.LowConfidenceRate)
+	}
+	// 零相关查询只有一个且被标记，召回为 1；两个有命中的查询里有一个被误标，误标率为 0.5
+	if metrics.Quality.NoiseFlagRate != 1 {
+		t.Errorf("noise flag = %v, want 1 (the only zero-relevance query is flagged)", metrics.Quality.NoiseFlagRate)
+	}
+	if metrics.Quality.NoiseFlagFalseAlarmRate != 0.5 {
+		t.Errorf("noise false alarm = %v, want 0.5", metrics.Quality.NoiseFlagFalseAlarmRate)
+	}
+
+	// 没有零相关查询时召回率无定义，按 0 处理而不是虚高
+	if clean := summarizeMetrics([]sample{cleanHit}); clean.Quality.NoiseFlagRate != 0 {
+		t.Errorf("noise flag = %v, want 0 without zero-relevance queries", clean.Quality.NoiseFlagRate)
+	}
+}
+
+// TestQueryRecords 校验逐查询明细透传低置信度定标用的观测量：零相关标记与两路最高分，且检索
+// 失败的查询不算零相关。
+func TestQueryRecords(t *testing.T) {
+	hit := goldenSampleOf(100, 200, 2, 0, 40)
+	hit.queryID = "q-hit"
+	hit.trace.VectorTopScore = 0.62
+	hit.trace.KeywordTopScore = 0.031
+
+	noise := goldenSampleOf(0, 0, 0, 0, 0)
+	noise.queryID = "q-noise"
+	noise.hit = false
+	noise.trace.VectorTopScore = 0.42
+
+	failed := goldenSampleOf(0, 0, 0, 0, 0)
+	failed.queryID = "q-failed"
+	failed.hit = false
+	failed.err = "boom"
+
+	records := queryRecords([]sample{hit, noise, failed})
+	if len(records) != 3 {
+		t.Fatalf("records = %d, want 3", len(records))
+	}
+	if records[0].ZeroRelevance || records[0].VectorTopScore != 0.62 || records[0].KeywordTopScore != 0.031 {
+		t.Errorf("hit record = %+v, want zeroRelevance=false with the per-path top scores", records[0])
+	}
+	if !records[1].ZeroRelevance || records[1].VectorTopScore != 0.42 {
+		t.Errorf("noise record = %+v, want zeroRelevance=true with the vector top score", records[1])
+	}
+	if records[2].ZeroRelevance {
+		t.Errorf("failed record = %+v, want zeroRelevance=false for a failed query", records[2])
+	}
+}
+
 // TestRankCorpusIDsFromHits 校验命中到 corpus ID 的映射：未知文档跳过、同文档去重、按 topK 截断。
 func TestRankCorpusIDsFromHits(t *testing.T) {
 	hits := []tools.KnowledgeHit{

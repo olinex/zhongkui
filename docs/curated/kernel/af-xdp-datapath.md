@@ -289,7 +289,7 @@ flowchart LR
 
 `socket` bind 之后，`setupXdpSocket` 以 `getsockopt(XDP_OPTIONS)` 读取内核实际选定的模式：
 
-- `XDP_OPTIONS` 是只读选项，`setsockopt` 会返回 `ENOPROTOOPT`，旧实现因此让整个 XDP 初始化失败并回退 afpacket；
+- `XDP_OPTIONS` 是只读选项，`setsockopt` 返回 `ENOPROTOOPT` 表示该内核不支持探测，初始化据此回退 afpacket；
 - 现在读取成功后按 `XDP_OPTIONS_ZEROCOPY` 位记录 zero-copy / copy 模式，读取失败只记日志、不影响接收；
 - 代码对两种模式都正确：它始终通过 UMEM 偏移复制数据，不依赖帧是否被 DMA 直写。
 
@@ -371,7 +371,7 @@ flowchart TD
 | 过滤编译失败 | 表达式非法 | 返回错误，上层 handler 失败重试 | 该会话无采集 |
 | 重挂过滤失败 | 旧程序已卸载 | 返回错误 | 网卡无 XDP 程序，socket 收不到包 |
 | Fill 环短暂耗尽 | 无描述符可用 | 读路径消费后立即补位 | 极端突发下可能丢包，但不会永久停收 |
-| consumer 越界 | 旧实现未取模 | 已对 `ring.size` 取模 | 不再发生 |
+| consumer 越界 | 未对 `ring.size` 取模 | 已取模 | 不再发生 |
 | rxRing 为空且 Completion 为空 | `EAGAIN` + 忙轮询 | `HasNext()` 返回 true | CPU 空转 |
 
 ---

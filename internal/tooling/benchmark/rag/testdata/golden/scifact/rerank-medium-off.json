@@ -6,46 +6,71 @@
     "usedDocs": 1000,
     "usedQueries": 89,
     "topK": 5,
-    "chunkMode": "structural",
-    "fineRerank": false,
     "answer": false,
-    "maxTopK": 10,
-    "adaptiveTopK": true
+    "profile": {
+      "retrieval": {
+        "paths": "hybrid",
+        "fusion": "rrf",
+        "candidates": 30,
+        "maxTopK": 10,
+        "adaptiveTopK": true,
+        "adaptiveScoreRatio": 0.8,
+        "adaptiveMinClusterGap": 0.5,
+        "minRelevanceScore": 0,
+        "minVectorSimilarity": 0.47,
+        "weightVector": 0.6,
+        "weightKeyword": 0.4,
+        "fineRerank": false
+      },
+      "chunking": {
+        "mode": "structural",
+        "sizeTokens": 512,
+        "overlapTokens": 64,
+        "minSizeTokens": 256
+      },
+      "embedding": {
+        "name": "qwen-flash",
+        "model": "qwen3.7-text-embedding-flash",
+        "dimensions": 1024
+      }
+    }
   },
   "quality": {
-    "recallAtK": 0.8485,
-    "precisionAtK": 0.1773,
-    "mrrAtK": 0.7945,
-    "ndcgAtK": 0.8057,
-    "mapAtK": 0.7888,
-    "hitRateAtK": 0.8523,
-    "zeroRelevanceRate": 0.1477,
-    "distinctDocsAtK": 2.73,
-    "contextPrecision": 0.5463,
-    "noiseRatio": 0.4537,
-    "evidencePresenceRate": 0.875,
+    "recallAtK": 0.9053,
+    "precisionAtK": 0.1886,
+    "mrrAtK": 0.8148,
+    "ndcgAtK": 0.833,
+    "mapAtK": 0.8057,
+    "hitRateAtK": 0.9091,
+    "zeroRelevanceRate": 0.0909,
+    "distinctDocsAtK": 3.44,
+    "contextPrecision": 0.4046,
+    "noiseRatio": 0.5954,
+    "evidencePresenceRate": 0.9091,
     "truncationRate": 0.9886,
     "payloadTrimRate": 0,
-    "lowConfidenceRate": 0,
+    "lowConfidenceRate": 0.125,
+    "noiseFlagRate": 0.5,
+    "noiseFlagFalseAlarmRate": 0.0875,
     "emptyResultRate": 0,
     "answerAccuracy": 0
   },
   "cost": {
     "embedTokensPerQuery": 23.47,
-    "contentTokensPerQuery": 462.53,
-    "payloadTokensPerQuery": 567.88,
-    "payloadBytesPerQuery": 2265.4,
-    "goldDocTokensPerQuery": 144.78,
+    "contentTokensPerQuery": 582.61,
+    "payloadTokensPerQuery": 720.59,
+    "payloadBytesPerQuery": 2863.92,
+    "goldDocTokensPerQuery": 147.64,
     "rerankCallsPerQuery": 0,
     "rerankPromptTokensPerQuery": 0,
     "rerankCompletionTokensPerQuery": 0,
-    "modelTokensPerQuery": 486,
+    "modelTokensPerQuery": 606.08,
     "answerPromptTokensPerQuery": 0,
     "answerCompletionTokensPerQuery": 0,
-    "contentTokensP50": 378,
-    "contentTokensP95": 1135,
-    "contentTokensMax": 1267,
-    "payloadTokensP95": 1390
+    "contentTokensP50": 507,
+    "contentTokensP95": 1140,
+    "contentTokensMax": 1265,
+    "payloadTokensP95": 1395
   },
   "performance": {
     "retrieveMs": {
@@ -67,6 +92,12 @@
       "maxMs": 0
     },
     "keywordMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "pathStageMs": {
       "meanMs": 0,
       "p50Ms": 0,
       "p95Ms": 0,
@@ -102,9 +133,9 @@
     "answerTokenEstimatedQueries": 0
   },
   "retrievalTopK": {
-    "mean": 0,
-    "p50": 0,
-    "p95": 0,
-    "max": 0
+    "mean": 4.58,
+    "p50": 4,
+    "p95": 9,
+    "max": 10
   }
 }

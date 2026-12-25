@@ -3803,6 +3803,12 @@ other = "Relevance Threshold"
 [param.retrieval.minRelevanceScore.comment]
 other = "Relevance threshold for the final results: hits whose fused score is below it are dropped, and when all hits are dropped the retrieval is marked low-confidence so the model knows there is no usable evidence; 0 disables the threshold (keep the whole topK). The threshold applies to fused scores, which are far below 1 with rrf fusion, so pair it with very small values or switch to weighted fusion"
 
+[param.retrieval.minVectorSimilarity.label]
+other = "Vector Similarity Floor"
+
+[param.retrieval.minVectorSimilarity.comment]
+other = "Similarity floor for the top vector hit: when the best vector score is below it the retrieval is marked low-confidence so the model knows there is no usable evidence; 0 disables the check. It is an absolute value and must be calibrated per embedding model (recalibrate after switching models); it is independent of the fusion-score relevance threshold. The keyword-only path has no cosine score and still falls back to the score-distribution check"
+
 # ---- session: conversation context injection bounds ----
 [param.session.maxContextBytes.label]
 other = "Business Data Injection Limit"
@@ -5650,67 +5656,112 @@ other = "Golden baseline file path (defaults to testdata/golden/<dataset>/golden
 [flag.benchmark.rag.e2e.no-baseline]
 other = "Skip the golden baseline comparison (report the current run only)"
 
-[cmd.benchmark.rag.rerank.short]
-other = "RAG rerank benchmark"
+[cmd.benchmark.rag.calibrate.short]
+other = "Calibrate the vector similarity floor"
 
-[cmd.benchmark.rag.rerank.long]
-other = "Run the selected fine rerank arms (off / on) over one index, one query set and one evaluation depth, reporting quality, context quality, cost, performance and health per arm, and persisting/comparing one baseline per dataset, scale and arm. The retrieval count is the larger of the per-path adaptive counts; the fine-rerank-on arm refines the union of the per-path picks. The ready benchmark index is reused by default (its tenant is recorded in the binding file under the golden dir, generated randomly when preparing); run --prepare-index first when it is missing. Requires the config file, the database and an enabled AI runtime; arms with fine rerank need the flash slot."
+[cmd.benchmark.rag.calibrate.long]
+other = "Recalibrate retrieval.minVectorSimilarity for the current embedding model: cosine similarity is an absolute scale that shifts as a whole when the model changes, so the old threshold no longer applies. By default it samples chunks from the tenant corpus in a stable hash order, uses title plus body prefix as positive queries and chunk bodies from other tenants as negative queries (built-in unrelated questions when the database has no other tenant), runs the vector path only for each query and recommends the midpoint between the positive P10 and the negative P95. --labeled scans thresholds on a labelled dataset instead, picking the smallest threshold with zero-relevance recall of at least 0.6 and a false-mark rate of at most 0.15. It only prints the recommendation, mark rate and false-mark rate by default; --apply writes the value back and broadcasts the change. Requires the config file, the database and an enabled AI runtime."
 
-[cmd.benchmark.rag.rerank.example]
-other = "  zki benchmark rag rerank --dataset scifact --scale medium\n  zki benchmark rag rerank --rerank off,on --baseline\n  zki benchmark rag rerank --dir /data/beir/scifact --out rerank.json"
+[cmd.benchmark.rag.calibrate.example]
+other = "  zki benchmark rag calibrate --tenant acme\n  zki benchmark rag calibrate --tenant acme --apply\n  zki benchmark rag calibrate --tenant bench-scifact --labeled --dataset scifact --scale medium"
 
-[flag.benchmark.rag.rerank.dataset]
+[flag.benchmark.rag.calibrate.dataset]
+other = "BEIR dataset name (used by --labeled only, the same-named zip under the download source)"
+
+[flag.benchmark.rag.calibrate.dir]
+other = "An already downloaded BEIR directory (corpus.jsonl, queries.jsonl, qrels/test.tsv); no network access when set"
+
+[flag.benchmark.rag.calibrate.scale]
+other = "Dataset scale: small | medium | large (used by --labeled only)"
+
+[flag.benchmark.rag.calibrate.cache-dir]
+other = "Dataset cache root (defaults to zhongkui/beir under the user cache dir)"
+
+[flag.benchmark.rag.calibrate.base-url]
+other = "Base URL for BEIR dataset downloads"
+
+[flag.benchmark.rag.calibrate.no-download]
+other = "Forbid downloads: fail immediately when the cache is missing"
+
+[flag.benchmark.rag.calibrate.tenant]
+other = "Tenant to calibrate: sampling takes positive queries from its chunks and the vector path is limited to it"
+
+[flag.benchmark.rag.calibrate.samples]
+other = "Chunks sampled per class (default 100): more samples give steadier quantiles, cost grows linearly"
+
+[flag.benchmark.rag.calibrate.labeled]
+other = "Scan thresholds on a labelled dataset by qrels instead (reuses the rag e2e benchmark index and tenant binding; run --prepare-index first when the index is missing)"
+
+[flag.benchmark.rag.calibrate.apply]
+other = "Write the recommended threshold back to retrieval.minVectorSimilarity and broadcast the change (default: print only)"
+
+[flag.benchmark.rag.calibrate.out]
+other = "Write the calibration result to a JSON file (per-sample details, no body text)"
+
+[cmd.benchmark.rag.arms.short]
+other = "RAG arm benchmark"
+
+[cmd.benchmark.rag.arms.long]
+other = "Flip exactly one retrieval switch at a time over one index, one query set and one evaluation depth (--dimension rerank compares fine rerank off / on, --dimension adaptive compares adaptive count off / on), reporting quality, context quality, cost, performance and health per arm, and persisting/comparing one baseline per dataset, dimension, scale and arm. Switches that are not flipped keep the current behaviour parameter values, and the index is imported once, so arm differences can only be attributed to the flipped switch. The ready benchmark index is reused by default (its tenant is recorded in the binding file under the golden dir, generated randomly when preparing); run --prepare-index first when it is missing. Requires the config file, the database and an enabled AI runtime; arms with fine rerank need the flash slot."
+
+[cmd.benchmark.rag.arms.example]
+other = "  zki benchmark rag arms --dataset scifact --scale medium --dimension rerank\n  zki benchmark rag arms --dimension adaptive --arms off,on --baseline\n  zki benchmark rag arms --dimension adaptive --arms on --dir /data/beir/scifact --out adaptive-on.json"
+
+[flag.benchmark.rag.arms.dataset]
 other = "BEIR dataset name (same-named zip under the download source)"
 
-[flag.benchmark.rag.rerank.dir]
+[flag.benchmark.rag.arms.dir]
 other = "Local BEIR directory (corpus.jsonl, queries.jsonl, qrels/test.tsv); no network access when set"
 
-[flag.benchmark.rag.rerank.scale]
+[flag.benchmark.rag.arms.scale]
 other = "Dataset scale: small | medium | large"
 
-[flag.benchmark.rag.rerank.cache-dir]
+[flag.benchmark.rag.arms.cache-dir]
 other = "Dataset cache root (defaults to zhongkui/beir under the user cache directory)"
 
-[flag.benchmark.rag.rerank.base-url]
+[flag.benchmark.rag.arms.base-url]
 other = "BEIR dataset download base URL"
 
-[flag.benchmark.rag.rerank.no-download]
+[flag.benchmark.rag.arms.no-download]
 other = "Forbid downloads: fail when the cache is missing"
 
-[flag.benchmark.rag.rerank.out]
-other = "Write the rerank report to a JSON file (per-mode per-query details, no document bodies)"
+[flag.benchmark.rag.arms.out]
+other = "Write the arm report to a JSON file (per-arm per-query details, no document bodies)"
 
-[flag.benchmark.rag.rerank.prepare-only]
+[flag.benchmark.rag.arms.prepare-only]
 other = "Only download and prepare the dataset, then exit"
 
-[flag.benchmark.rag.rerank.top-k]
+[flag.benchmark.rag.arms.top-k]
 other = "Evaluation depth K: the @K of every metric and the expansion budget check; the actual retrieval count is decided by CAR (bounded by retrieval.maxTopK)"
 
-[flag.benchmark.rag.rerank.rerank]
-other = "Fine rerank arms: all (default, both arms) or a comma-separated list of off, on"
+[flag.benchmark.rag.arms.dimension]
+other = "Dimension the arms flip: rerank (fine rerank switch) | adaptive (adaptive topK switch) | paths (retrieval paths: keyword only / vector only / hybrid, which also reports how each single path contributes to the hybrid result)"
 
-[flag.benchmark.rag.rerank.tenant]
+[flag.benchmark.rag.arms.arms]
+other = "Arms of that dimension: all (default) or a comma-separated list; off, on for rerank/adaptive, keyword, vector, hybrid for paths"
+
+[flag.benchmark.rag.arms.tenant]
 other = "Explicit benchmark tenant name; by default the binding file under the golden dir decides it, generated randomly when preparing the index"
 
-[flag.benchmark.rag.rerank.warmup]
-other = "Warmup queries executed and discarded per ranking mode (default 1)"
+[flag.benchmark.rag.arms.warmup]
+other = "Warmup queries executed and discarded per arm (default 1)"
 
-[flag.benchmark.rag.rerank.cleanup]
+[flag.benchmark.rag.arms.cleanup]
 other = "Clean up the benchmark documents and chunks of the tenant afterwards"
 
-[flag.benchmark.rag.rerank.prepare-index]
+[flag.benchmark.rag.arms.prepare-index]
 other = "Only rebuild the benchmark index (clear tenant -> import -> embed) and exit: evaluation reuses a ready index by default, run this flag first when it is missing"
 
-[flag.benchmark.rag.rerank.answer]
-other = "Enable answer-level evaluation: each ranking mode generates an answer from its own injected payload and is scored by exact match against the gold answer (the dataset must provide gold answers; the built-in longdoc does)"
+[flag.benchmark.rag.arms.answer]
+other = "Enable answer-level evaluation: each arm generates an answer from its own injected payload and is scored by exact match against the gold answer (the dataset must provide gold answers; the built-in longdoc does)"
 
-[flag.benchmark.rag.rerank.baseline]
-other = "Write each ranking mode back to its own baseline file instead of comparing"
+[flag.benchmark.rag.arms.baseline]
+other = "Write each arm back to its own baseline file instead of comparing"
 
-[flag.benchmark.rag.rerank.baseline-file]
-other = "Baseline file path (only allowed with a single arm; per-arm defaults live in testdata/golden/<dataset>/rerank-<scale>-<off|on>.json)"
+[flag.benchmark.rag.arms.baseline-file]
+other = "Baseline file path (only allowed with a single arm; per-arm defaults live in testdata/golden/<dataset>/<dimension>-<scale>-<off|on>.json)"
 
-[flag.benchmark.rag.rerank.no-baseline]
+[flag.benchmark.rag.arms.no-baseline]
 other = "Skip the baseline comparison (report the current run only)"
 
 [cli.benchmark.rag-index-reused]
@@ -5741,40 +5792,112 @@ other = "Golden baseline passed: quality stayed above the floors and cost below 
 other = "Golden baseline regressed [[.Path]]; refresh it with --baseline once the change is intended"
 
 [cli.benchmark.rag-baseline-incomparable]
-other = "Dataset, scale, evaluation depth, chunk mode, rerank flag or answer flag differ from the golden baseline, comparison skipped ([[.Path]]); use --baseline to create a baseline for the current profile"
+other = "Dataset, scale, evaluation depth, answer flag or the profile snapshot (paths, fusion, candidates, relevance threshold, chunk budget, embedding model) differ from the golden baseline, comparison skipped ([[.Path]]); use --baseline to create a baseline for the current profile"
 
 [cli.benchmark.rag-baseline-rerank]
 other = "With LLM rerank enabled the quality and ordering are non-deterministic, golden baseline comparison skipped ([[.Path]]); drop --rerank for a reproducible baseline"
 
-[cli.benchmark.rerank-invalid-arm]
-other = "Invalid fine rerank arm: [[.Value]] (valid: [[.Err]])"
+[cli.benchmark.calibrate.tenant-required]
+other = "Calibration requires a tenant (--tenant): the similarity scale only matches the embedding model currently used by that tenant's corpus"
 
-[cli.benchmark.rerank-empty-arm]
-other = "No fine rerank arm was given"
+[cli.benchmark.calibrate.sampled-header]
+other = "Tenant [[.Tenant]] | [[.Positive]] positive / [[.Negative]] negative samples ([[.Source]]) | current threshold [[.Current]]"
 
-[cli.benchmark.rerank-llm-unavailable]
+[cli.benchmark.calibrate.negative-foreign]
+other = "chunk bodies from other tenants"
+
+[cli.benchmark.calibrate.negative-builtin]
+other = "built-in unrelated questions (no other tenant corpus in the database)"
+
+[cli.benchmark.calibrate.labeled-header]
+other = "Labeled calibration | [[.Queries]] queries ([[.Zero]] zero-relevance) | current threshold [[.Current]]"
+
+[cli.benchmark.calibrate.metric.positive-p10]
+other = "Positive P10"
+
+[cli.benchmark.calibrate.metric.positive-p50]
+other = "Positive P50"
+
+[cli.benchmark.calibrate.metric.negative-p50]
+other = "Negative P50"
+
+[cli.benchmark.calibrate.metric.negative-p95]
+other = "Negative P95"
+
+[cli.benchmark.calibrate.metric.self-hit-rate]
+other = "Self-hit rate"
+
+[cli.benchmark.calibrate.metric.mark-rate]
+other = "Mark rate"
+
+[cli.benchmark.calibrate.metric.false-mark-rate]
+other = "False mark rate"
+
+[cli.benchmark.calibrate.metric.precision]
+other = "Mark precision"
+
+[cli.benchmark.calibrate.metric.zero-recall]
+other = "Zero-relevance recall"
+
+[cli.benchmark.calibrate.metric.recommended]
+other = "Recommended threshold"
+
+[cli.benchmark.calibrate.overlap]
+other = "not separable (positive P10 is not above negative P95)"
+
+[cli.benchmark.calibrate.overlap-hint]
+other = "Positive and negative distributions overlap, so no threshold is recommended: confirm the index was rebuilt with the new embedding model (zki sync embeddings) and rerun with more --samples; if they still overlap the corpus is internally very similar, keep the current threshold and spot-check the marks"
+
+[cli.benchmark.calibrate.no-solution]
+other = "No threshold in the scanned range satisfies both zero-relevance recall of at least 0.6 and a false-mark rate of at most 0.15: relax the constraints or cross-check with sampled calibration"
+
+[cli.benchmark.calibrate.apply-hint]
+other = "Recommended threshold [[.Value]] not written back: add --apply to take effect"
+
+[cli.benchmark.calibrate.applied]
+other = "Wrote retrieval.minVectorSimilarity: [[.Old]] -> [[.Value]] (change broadcast, running replicas reload immediately)"
+
+[cli.benchmark.calibrate.broadcast-failed]
+other = "Parameter written to the database but the change broadcast failed: [[.Err]]; running replicas need a restart or a resync"
+
+[cli.benchmark.arms-invalid-dimension]
+other = "Invalid arm dimension: [[.Value]] (valid: [[.Err]])"
+
+[cli.benchmark.arms-invalid-arm]
+other = "Invalid arm: [[.Value]] (valid: [[.Err]])"
+
+[cli.benchmark.arms-empty-arm]
+other = "No arm was given"
+
+[cli.benchmark.arms-llm-unavailable]
 other = "The selected arms include fine rerank: the flash slot is unavailable ([[.Err]])"
 
-[cli.benchmark.rerank-baseline-single-file]
+[cli.benchmark.arms-baseline-single-file]
 other = "--baseline-file only supports a single arm: drop it to write one baseline per arm under the default paths"
 
-[cli.benchmark.rerank-baseline-nondeterministic]
-other = "Fine rerank arm [[.Arm]] involves model generation, so quality and ordering are non-deterministic; baseline comparison skipped ([[.Path]])"
+[cli.benchmark.arms-baseline-nondeterministic]
+other = "Arm [[.Arm]] involves model generation, so quality and ordering are non-deterministic; baseline comparison skipped ([[.Path]])"
 
-[cli.benchmark.rerank-baseline-incomparable]
-other = "Fine rerank arm [[.Arm]] has a different profile from the baseline, comparison skipped ([[.Path]]); use --baseline to create a baseline for the current profile"
+[cli.benchmark.arms-baseline-incomparable]
+other = "Arm [[.Arm]] has a different profile from the baseline, comparison skipped ([[.Path]]); use --baseline to create a baseline for the current profile"
 
-[cli.benchmark.rerank-baseline-passed]
-other = "Fine rerank arm [[.Arm]] baseline passed ([[.Path]])"
+[cli.benchmark.arms-baseline-passed]
+other = "Arm [[.Arm]] baseline passed ([[.Path]])"
 
-[cli.benchmark.rerank-baseline-regressed]
-other = "[[.Count]] fine rerank arm baseline(s) regressed (see above); refresh them with --baseline once the change is intended"
+[cli.benchmark.arms-baseline-regressed]
+other = "[[.Count]] arm baseline(s) regressed (see above); refresh them with --baseline once the change is intended"
 
-[cli.benchmark.rerank-header]
-other = "Tenant [[.Tenant]] | chunk mode [[.ChunkMode]] | fine rerank arms [[.Rankings]] | answer-level [[.Answer]] | K [[.TopK]] | index [[.Docs]] docs / [[.Chunks]] chunks / [[.Tokens]] tokens | elapsed [[.Elapsed]]"
+[cli.benchmark.arms-header]
+other = "Tenant [[.Tenant]] | chunk mode [[.ChunkMode]] | dimension [[.Dimension]] | arms [[.Arms]] | answer-level [[.Answer]] | K [[.TopK]] | index [[.Docs]] docs / [[.Chunks]] chunks / [[.Tokens]] tokens | elapsed [[.Elapsed]]"
 
-[cli.benchmark.rerank-detail]
-other = "Fine rerank arm detail: [[.Arm]]"
+[cli.benchmark.arms-detail]
+other = "Arm detail: [[.Arm]]"
+
+[cli.benchmark.dimension.rerank]
+other = "Fine rerank switch"
+
+[cli.benchmark.dimension.adaptive]
+other = "Adaptive count switch"
 
 [cli.benchmark.metric.title]
 other = "Metric"
@@ -5838,6 +5961,12 @@ other = "Payload trim rate"
 
 [cli.benchmark.metric.low-confidence]
 other = "Low confidence rate"
+
+[cli.benchmark.metric.noise-flag]
+other = "Noise flag recall"
+
+[cli.benchmark.metric.noise-false-alarm]
+other = "Noise flag false alarm"
 
 [cli.benchmark.metric.empty-result]
 other = "Empty result rate"
@@ -5917,6 +6046,9 @@ other = "Adaptive count P95"
 [cli.benchmark.metric.embed-mean]
 other = "Embedding mean (ms)"
 
+[cli.benchmark.metric.path-stage-p95]
+other = "Both Paths Parallel P95 (ms)"
+
 [cli.benchmark.metric.vector-p95]
 other = "Vector path P95 (ms)"
 
@@ -5973,6 +6105,9 @@ other = "Zero relevance rate [[.Current]] is above the baseline [[.Baseline]]"
 
 [cli.benchmark.rag-diff.lowConfidenceRate]
 other = "Low confidence rate [[.Current]] is above the baseline [[.Baseline]]"
+
+[cli.benchmark.rag-diff.noiseFlagFalseAlarmRate]
+other = "Share of queries with a relevant hit flagged as low confidence [[.Current]] is above the baseline [[.Baseline]]"
 
 [cli.benchmark.rag-diff.emptyResultRate]
 other = "Empty result rate [[.Current]] is above the baseline [[.Baseline]]"
@@ -6364,6 +6499,18 @@ other = "Keyword Relaxed Recall Layer"
 [param.retrieval.keywordRelaxed.comment]
 other = "Whether the keyword path uses the relaxed recall layer: when true (default) the relaxed layer filters candidates and the strict layer only weights the ranking; when false only the strict layer filters and sorts, which narrows recall and serves as a comparison and rollback switch"
 
+[param.retrieval.keywordScanLimit.label]
+other = "Keyword Path Candidate Row Limit"
+
+[param.retrieval.keywordScanLimit.comment]
+other = "Upper bound (0-100000, 0 uses the built-in default of 1000) on the matched rows the keyword path ranks: beyond it the path is dropped and retrieval falls back to the remaining paths, so the cost stops growing linearly with tenant chunk count; within the bound every matched row is ranked exactly, matching unbounded quality. Raise it for very large corpora according to the latency budget"
+
+[param.retrieval.keywordTimeoutMs.label]
+other = "Keyword Path Statement Timeout (ms)"
+
+[param.retrieval.keywordTimeoutMs.comment]
+other = "Statement timeout (0-5000, 0 disables) for the keyword path SQL: on timeout the path is dropped and retrieval falls back to the remaining paths without failing; it covers the low-hit-rate but very large tenant case that the candidate limit cannot bound"
+
 # 参数文案骨架（由 cmd/paramsgen 依据注册表生成，正文需人工补全）
 
 [param.retrieval.paths.label]
@@ -6371,3 +6518,71 @@ other = "Retrieval paths"
 
 [param.retrieval.paths.comment]
 other = "Which paths a retrieval runs: hybrid runs both the vector and keyword paths and fuses them; keyword runs the keyword path only without calling the embedding model (usable when embedding is unavailable); vector runs the vector path only and loses Chinese keyword recall"
+
+[cli.benchmark.dimension.paths]
+other = "Retrieval Paths"
+
+[cli.benchmark.arm.path.keyword]
+other = "Keyword Only"
+
+[cli.benchmark.arm.path.vector]
+other = "Vector Only"
+
+[cli.benchmark.arm.path.hybrid]
+other = "Hybrid"
+
+[cli.benchmark.attribution.title]
+other = "Contribution of each retrieval path to the hybrid result"
+
+[cli.benchmark.attribution.item]
+other = "Attribution Item"
+
+[cli.benchmark.attribution.value]
+other = "Value"
+
+[cli.benchmark.attribution.queries]
+other = "Aligned queries"
+
+[cli.benchmark.attribution.keyword-hits]
+other = "Queries where the keyword path hit a relevant document"
+
+[cli.benchmark.attribution.vector-hits]
+other = "Queries where the vector path hit a relevant document"
+
+[cli.benchmark.attribution.hybrid-hits]
+other = "Queries where the hybrid path hit a relevant document"
+
+[cli.benchmark.attribution.both-hits]
+other = "Queries hit by both single paths"
+
+[cli.benchmark.attribution.keyword-only-hits]
+other = "Queries hit by the keyword path only"
+
+[cli.benchmark.attribution.vector-only-hits]
+other = "Queries hit by the vector path only"
+
+[cli.benchmark.attribution.neither-hits]
+other = "Queries hit by neither single path"
+
+[cli.benchmark.attribution.gain-over-keyword]
+other = "Hybrid Recall gain over the keyword path"
+
+[cli.benchmark.attribution.gain-over-vector]
+other = "Hybrid Recall gain over the vector path"
+
+[cli.benchmark.attribution.items-keyword-only]
+other = "Hybrid items present only in the keyword topK"
+
+[cli.benchmark.attribution.items-vector-only]
+other = "Hybrid items present only in the vector topK"
+
+[cli.benchmark.attribution.items-both]
+other = "Hybrid items present in both single-path topKs"
+
+[cli.benchmark.attribution.items-other]
+other = "Hybrid items absent from both single-path topKs"
+
+
+
+
+

@@ -20,6 +20,10 @@ var (
 	lowConfidence metric.Int64Counter
 	// keywordHits 记录每次检索的关键词路候选条数（含 0）。
 	keywordHits metric.Int64Histogram
+	// keywordTimeouts 统计关键词路 SQL 超时、该路被放弃的次数。
+	keywordTimeouts metric.Int64Counter
+	// keywordExceeded 统计命中行数超过候选上限、该路被放弃的次数。
+	keywordExceeded metric.Int64Counter
 )
 
 // initRetrievalMetrics 惰性注册知识检索指标。
@@ -33,6 +37,10 @@ func initRetrievalMetrics() {
 		keywordHits, _ = meter.Int64Histogram("knowledge.retrieval.keyword_hits",
 			metric.WithDescription("单次检索的关键词路候选条数，0 表示本轮关键词路没有任何召回"),
 			metric.WithUnit("1"))
+		keywordTimeouts, _ = meter.Int64Counter("knowledge.keyword.timeout_total",
+			metric.WithDescription("关键词路 SQL 超过 retrieval.keywordTimeoutMs 被放弃、检索降级为其余路径的次数"))
+		keywordExceeded, _ = meter.Int64Counter("knowledge.keyword.exceeded_total",
+			metric.WithDescription("关键词路命中行数超过 retrieval.keywordScanLimit 被放弃、检索降级为其余路径的次数"))
 	})
 }
 
@@ -57,5 +65,21 @@ func recordKeywordHits(ctx context.Context, hits int) {
 	initRetrievalMetrics()
 	if keywordHits != nil {
 		keywordHits.Record(ctx, int64(hits))
+	}
+}
+
+// recordKeywordTimeout 记录一次关键词路超时降级。
+func recordKeywordTimeout(ctx context.Context) {
+	initRetrievalMetrics()
+	if keywordTimeouts != nil {
+		keywordTimeouts.Add(ctx, 1)
+	}
+}
+
+// recordKeywordExceeded 记录一次关键词路命中行数超过候选上限而降级。
+func recordKeywordExceeded(ctx context.Context) {
+	initRetrievalMetrics()
+	if keywordExceeded != nil {
+		keywordExceeded.Add(ctx, 1)
 	}
 }

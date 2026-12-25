@@ -20,6 +20,17 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
+// EmbeddingIdentity 是基准索引所用 embedding 模型的标识：模型与向量维度一致时向量口径才可比，
+// 因此它与检索、切片参数一起进入基线指纹。
+type EmbeddingIdentity struct {
+	// Name 模型在注册表中的本地标识（llm_models.name）
+	Name string `json:"name"`
+	// Model 供应商侧的模型名
+	Model string `json:"model"`
+	// Dimensions 向量维度
+	Dimensions int `json:"dimensions"`
+}
+
 // IndexDeps 是基准导入与在线检索所需的外部依赖，由命令层从 AI 运行时与 core 库注入。
 type IndexDeps struct {
 	// Core core 库连接（基准租户与知识文档读写）
@@ -33,6 +44,8 @@ type IndexDeps struct {
 	// Chat 答案级评测使用的对话客户端（可空）：只在启用答案级评测时用到，由调用方按检索重排
 	// 同一档位解析后注入。
 	Chat llmaccess.ChatGenerator
+	// Embedding 索引所用 embedding 模型的标识（进入基线指纹）：由命令层从 AI 运行时快照读取
+	Embedding EmbeddingIdentity
 }
 
 // CountProgress 是按条数的进度回调：done 为已完成数，total 为总数。

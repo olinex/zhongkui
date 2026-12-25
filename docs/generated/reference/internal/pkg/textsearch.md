@@ -7,6 +7,7 @@
 - [Constants](<#constants>)
 - [func IndexText\(text string\) string](<#IndexText>)
 - [func Tokenize\(text string\) \[\]string](<#Tokenize>)
+- [type CoverageFilter](<#CoverageFilter>)
 - [type Query](<#Query>)
   - [func BuildQuery\(text string, window int\) \(Query, bool\)](<#BuildQuery>)
 
@@ -20,7 +21,7 @@ const DefaultQueryWindow = 4
 ```
 
 <a name="IndexText"></a>
-## func [IndexText](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/textsearch/textsearch.go#L169>)
+## func [IndexText](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/textsearch/textsearch.go#L176>)
 
 ```go
 func IndexText(text string) string
@@ -29,7 +30,7 @@ func IndexText(text string) string
 IndexText 返回写入 tsvector 列的词元文本：词元以单空格连接，供 to\_tsvector\('simple', ?\) 使用。空文本或纯标点文本返回空串。
 
 <a name="Tokenize"></a>
-## func [Tokenize](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/textsearch/textsearch.go#L51>)
+## func [Tokenize](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/textsearch/textsearch.go#L58>)
 
 ```go
 func Tokenize(text string) []string
@@ -37,31 +38,59 @@ func Tokenize(text string) []string
 
 Tokenize 把文本切成确定性的检索词元：先做归一化与繁简折叠，再把拉丁字母与数字的连续 片段小写化为一个词元（超长时按上限截断、命中停用词时丢弃），CJK 字符按相邻二元组 （bigram）切分（单个 CJK 字符保留自身），其余字符作为边界丢弃。
 
-<a name="Query"></a>
-## type [Query](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/textsearch/textsearch.go#L175-L180>)
+<a name="CoverageFilter"></a>
+## type [CoverageFilter](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/textsearch/textsearch.go#L204-L212>)
 
-Query 是一次关键词检索的双层查询串：两层都由同一份词元与同一套段边界构造，区别只在容错度。 调用方用 Relaxed 过滤、用 Strict 加权排序，把「召回」与「精度」分开表达。
+CoverageFilter 描述宽松层过滤条件的结构化形态：CJK 部分是一个 OR 池（命中任一二元组即可）， 拉丁部分要求命中的词元数不少于 LatinMinHits，两部分之间 AND；某一侧为空表示该侧不设条件。 它与 Query.Relaxed 一一对应：CJK 池命中任一 ↔ Relaxed 的 CJK OR 组，拉丁命中数达标 ↔ Relaxed 的拉丁覆盖率组。
+
+```go
+type CoverageFilter struct {
+    // CJK CJK 二元组的 OR 池（可直接作为 to_tsquery('simple', ?) 的参数），为空表示无 CJK 词元
+    CJK string
+    // Latin 拉丁词元（按出现顺序去重、已截断），为空表示无拉丁词元
+    Latin []string
+    // LatinMinHits 拉丁词元要求命中的个数：1 表示命中任一（单词元，或词元数超过枚举上限时退回
+    // 全 OR 池的口径），2 表示至少命中两个
+    LatinMinHits int
+}
+```
+
+<a name="Query"></a>
+## type [Query](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/textsearch/textsearch.go#L183-L198>)
+
+Query 是一次关键词检索的查询串集合：全部字段都由同一份词元与同一套段边界一次构造，调用方按 用途分别取用——Coverage 负责过滤召回，Rank 负责排序加权，Strict 负责「紧致命中」排序键， Relaxed 是过滤条件的纯 tsquery 形态（与 Coverage 结果集一致，供只有单个过滤条件的调用方）。
 
 ```go
 type Query struct {
-    // Relaxed 宽松层：段内二元组全部 OR（短专名少命中一个字也能召回）、段间 AND、拉丁词元 AND
+    // Relaxed 宽松层过滤条件的纯 tsquery 形态：CJK 二元组全部 OR（短专名少命中一个字也能召回）、
+    // 拉丁词元按覆盖率门槛（见 latinRelaxedGroup）、CJK 池与拉丁组之间 AND。它与 Coverage 的
+    // 结果集完全相同，区别只在表达方式：每个拉丁词元在查询树里重复出现 n-1 次，过滤成本随词元
+    // 数平方增长。
     Relaxed string
-    // Strict 严格层：CJK 段按窗口切分，窗口内允许漏一个二元组、窗口间 AND；拉丁段与宽松层一致
+    // Strict 严格层：CJK 段按窗口切分，窗口内允许漏一个二元组、窗口间 AND；拉丁词元全部命中
     Strict string
+    // Rank 排序用查询串：CJK 二元组全部 OR、拉丁词元全部 OR，两者之间 AND。命中范围与 Coverage
+    // 同源，但每个词元在查询树里只出现一次，供 ts_rank_cd 计算覆盖密度——用 Relaxed 排序会让
+    // 排序成本也随词元数平方增长（20 词断言量级：以 Relaxed 排序约 147ms，以本字段约 34ms）。
+    Rank string
+    // Coverage 宽松层过滤条件的结构化形态：调用方据此用「逐词 @@ 计数」表达与 Relaxed 相同的
+    // 语义，把过滤成本从 O(n²) 组求值降到 O(n) 次单词元查找。
+    Coverage CoverageFilter
 }
 ```
 
 <a name="BuildQuery"></a>
-### func [BuildQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/textsearch/textsearch.go#L195>)
+### func [BuildQuery](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/textsearch/textsearch.go#L232>)
 
 ```go
 func BuildQuery(text string, window int) (Query, bool)
 ```
 
-BuildQuery 把查询文本构造成双层 to\_tsquery\('simple', ?\) 查询串：
+BuildQuery 把查询文本构造成一组 to\_tsquery\('simple', ?\) 查询串：
 
 - 先按词元化口径分段（标点与中英交界即段边界），段内去停用词并去重，跨段按出现顺序去重 并截断到词元上限；
-- 宽松层把全部 CJK 二元组并成一个 OR 池、拉丁词元（标识符）仍按 AND 约束：CJK 侧只要命中 池中任一二元组就进入候选——这解决「3 字查询要求两个二元组同时命中、正文换个词边界就整段 漏召回」的问题，也避免疑问尾段（如「会怎样」）把整条查询判死；拉丁串是强标识符，仍要求 全部命中；
-- 严格层按段分别构造：CJK 段按 window 个二元组切窗（相邻窗口重叠一个词元），每个窗口生成 「漏一个」的全部组合（如 4 个词元生成 4 个三词元 AND 组），窗口与段之间 AND。它表达的是 「紧致命中」，用于排序加权，而不是过滤。
+- 宽松层只负责过滤召回：CJK 段把全部二元组并成一个 OR 池，只要命中池中任一二元组就进入 候选——这解决「3 字查询要求两个二元组同时命中、正文换个词边界就整段漏召回」的问题，也 避免疑问尾段（如「会怎样」）把整条查询判死；拉丁词元跨段合并为一个覆盖率组（单个词元 原样、两个词元要求全部命中、三个及以上要求「至少命中任意两个」，见 latinRelaxedGroup）， 使十几个实词的英文断言不至于因「单个分块要同时出现全部实词」而恒不召回。拉丁组与 CJK 池之间仍 AND，保证跨文字类型的词都出现在候选里。同一份过滤语义给出两种形态：Relaxed 是纯 tsquery 形态，Coverage 是逐词计数形态（结果集相同、成本 O\(n\) 而非 O\(n²\)）；
+- 排序层 Rank 把两侧词元各并成一个 OR 池（每个词元只出现一次），供 ts\_rank\_cd 计算覆盖 密度：命中词元越多、越紧致，分越高；
+- 严格层按段分别构造：CJK 段按 window 个二元组切窗（相邻窗口重叠一个词元），每个窗口生成 「漏一个」的全部组合（如 4 个词元生成 4 个三词元 AND 组），拉丁段要求段内词元全部命中 （标识符是强约束），窗口与段之间 AND。它表达的是「紧致命中」，用于排序加权，而不是过滤。
 
 window 小于 2 时取 DefaultQueryWindow。没有任何词元时返回零值与 false，调用方应跳过关键词 检索（to\_tsquery 不接受空串）。

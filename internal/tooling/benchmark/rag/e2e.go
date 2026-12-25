@@ -35,7 +35,8 @@ type Options struct {
 	Tenant string
 	// TopK 检索最终条数与评估截断深度：由调用方保证为正数（命令行层统一校验并提供默认值）
 	TopK int
-	// FineRerank 是否开启精细重排：融合负责粗粒度排序，本开关只决定融合去重后是否再精排
+	// FineRerank 端到端评测唯一被覆盖的开关：是否开启精细重排（自适应条数取行为参数当前值）；
+	// 基准臂评测由调用方按 ArmFor 构造臂，不读本字段
 	FineRerank bool
 	// Warmup 先执行后丢弃的查询条数（预热模型与连接池）
 	Warmup int
@@ -148,9 +149,9 @@ func loadChunkStats(ctx context.Context, db *database.DB, tenant string) (chunkS
 
 // runGoldenQuery 执行一条查询并采集逐查询度量：检索经 Searcher（与生产工具同一条适配路径）完成，
 // 载荷经 RenderKnowledgeSearchResult 渲染（与工具同一口径）；启用答案级评测时再以同一份载荷
-// 生成答案并按金标打分。精细重排开关经 WithFineRerank 按次覆盖检索器默认值。
+// 生成答案并按金标打分。臂开关（精细重排 / 自适应条数）按次覆盖检索器默认值。
 func runGoldenQuery(ctx context.Context, deps corpus.IndexDeps, tenant string, query corpus.Query, opts Options,
-	fineRerank bool, relevant map[string]bool, gains map[string]float64, mapping map[string]string,
+	arm Arm, relevant map[string]bool, gains map[string]float64, mapping map[string]string,
 	snippetLimit, budgetBytes, topK int) sample {
 	sample := sample{embedTokens: llm.EstimateTokens(query.Text)}
 	searcher := &knowledge.Searcher{
@@ -160,13 +161,20 @@ func runGoldenQuery(ctx context.Context, deps corpus.IndexDeps, tenant string, q
 	}
 	searcher.Options = []retriever.Option{
 		knowledge.WithRetrieveTrace(&sample.trace),
-		knowledge.WithFineRerank(fineRerank),
+		knowledge.WithFineRerank(arm.FineRerank),
+		knowledge.WithAdaptiveTopK(arm.AdaptiveTopK),
+	}
+	// 检索路维度显式覆盖本次执行的路；其余维度保持空以沿用行为参数 retrieval.paths
+	if arm.Paths != "" {
+		searcher.Options = append(searcher.Options, knowledge.WithSearchPaths(arm.Paths))
 	}
 	hits, err := searcher.Search(ctx, query.Text, "")
 	if err != nil {
 		sample.err = err.Error()
 		return sample
 	}
+	// 低置信度取检索快照的结果集级事实：空结果也计入（工具层同样把无命中视为低置信度）
+	sample.lowConfidence = sample.trace.LowConfidence
 	payload, err := tools.RenderKnowledgeSearchResult(hits, snippetLimit, budgetBytes)
 	if err != nil {
 		sample.err = err.Error()
@@ -179,12 +187,6 @@ func runGoldenQuery(ctx context.Context, deps corpus.IndexDeps, tenant string, q
 	sample.truncatedItems = payload.TruncatedItems
 	sample.payloadTrimmed = payload.Trimmed
 	sample.empty = len(hits) == 0
-	for _, hit := range hits {
-		if hit.LowConfidence {
-			sample.lowConfidence = true
-			break
-		}
-	}
 	for _, entry := range payload.Entries {
 		if corpusID, ok := mapping[entry.DocumentID]; ok && relevant[corpusID] {
 			sample.goldTokens += entry.ContentTokens
@@ -328,6 +330,7 @@ func summarizeMetrics(samples []sample) Metrics {
 		contentTokens, payloadTokens, payloadBytes, goldTokens []float64
 		embedTokens                                            []float64
 		retrieveMs, embedMs, vectorMs, keywordMs, fuseMs       []float64
+		pathStageMs                                            []float64
 		rerankMs, answerMs                                     []float64
 	)
 	n := float64(len(samples))
@@ -336,6 +339,7 @@ func summarizeMetrics(samples []sample) Metrics {
 		distinctDocs                                                           float64
 		contextPrecision, evidencePresence                                     float64
 		truncation, payloadTrim, lowConfidence, empty                          float64
+		noiseFlagged, hitFlagged                                               float64
 		rerankCalls, rerankPrompt, rerankCompletion, modelTokens               float64
 		retrievalTopKs                                                         []float64
 		errorsCount, rerankFallback, rerankSkipped, rerankEstimated            float64
@@ -354,8 +358,14 @@ func summarizeMetrics(samples []sample) Metrics {
 		averagePrecision += sample.averagePrecision
 		if sample.hit {
 			hitRate++
+			if sample.lowConfidence {
+				hitFlagged++
+			}
 		} else {
 			zeroRelevance++
+			if sample.lowConfidence {
+				noiseFlagged++
+			}
 		}
 		distinctDocs += float64(len(sample.ranked))
 		content := float64(sample.contentTokens)
@@ -385,6 +395,7 @@ func summarizeMetrics(samples []sample) Metrics {
 		embedMs = append(embedMs, sample.trace.EmbedMs)
 		vectorMs = append(vectorMs, sample.trace.VectorMs)
 		keywordMs = append(keywordMs, sample.trace.KeywordMs)
+		pathStageMs = append(pathStageMs, sample.trace.PathStageMs)
 		fuseMs = append(fuseMs, sample.trace.FuseMs)
 		rerankMs = append(rerankMs, sample.trace.RerankMs)
 		rerankCalls += float64(sample.trace.RerankCalls)
@@ -424,22 +435,24 @@ func summarizeMetrics(samples []sample) Metrics {
 		evaluated = 1
 	}
 	metrics.Quality = Quality{
-		RecallAtK:            corpus.RoundRate(recall / evaluated),
-		PrecisionAtK:         corpus.RoundRate(precision / evaluated),
-		MRRAtK:               corpus.RoundRate(mrr / evaluated),
-		NDCGAtK:              corpus.RoundRate(ndcg / evaluated),
-		MAPAtK:               corpus.RoundRate(averagePrecision / evaluated),
-		HitRateAtK:           corpus.RoundRate(hitRate / evaluated),
-		ZeroRelevanceRate:    corpus.RoundRate(zeroRelevance / evaluated),
-		DistinctDocsAtK:      roundTo(distinctDocs/evaluated, 2),
-		ContextPrecision:     corpus.RoundRate(contextPrecision / evaluated),
-		NoiseRatio:           corpus.RoundRate(1 - contextPrecision/evaluated),
-		EvidencePresenceRate: corpus.RoundRate(evidencePresence / evaluated),
-		TruncationRate:       corpus.RoundRate(truncation / evaluated),
-		PayloadTrimRate:      corpus.RoundRate(payloadTrim / evaluated),
-		LowConfidenceRate:    corpus.RoundRate(lowConfidence / evaluated),
-		EmptyResultRate:      corpus.RoundRate(empty / evaluated),
-		AnswerAccuracy:       corpus.RoundRate(ratioOf(answerCorrect, answerEvaluated)),
+		RecallAtK:               corpus.RoundRate(recall / evaluated),
+		PrecisionAtK:            corpus.RoundRate(precision / evaluated),
+		MRRAtK:                  corpus.RoundRate(mrr / evaluated),
+		NDCGAtK:                 corpus.RoundRate(ndcg / evaluated),
+		MAPAtK:                  corpus.RoundRate(averagePrecision / evaluated),
+		HitRateAtK:              corpus.RoundRate(hitRate / evaluated),
+		ZeroRelevanceRate:       corpus.RoundRate(zeroRelevance / evaluated),
+		DistinctDocsAtK:         roundTo(distinctDocs/evaluated, 2),
+		ContextPrecision:        corpus.RoundRate(contextPrecision / evaluated),
+		NoiseRatio:              corpus.RoundRate(1 - contextPrecision/evaluated),
+		EvidencePresenceRate:    corpus.RoundRate(evidencePresence / evaluated),
+		TruncationRate:          corpus.RoundRate(truncation / evaluated),
+		PayloadTrimRate:         corpus.RoundRate(payloadTrim / evaluated),
+		LowConfidenceRate:       corpus.RoundRate(lowConfidence / evaluated),
+		NoiseFlagRate:           corpus.RoundRate(ratioOf(noiseFlagged, zeroRelevance)),
+		NoiseFlagFalseAlarmRate: corpus.RoundRate(ratioOf(hitFlagged, hitRate)),
+		EmptyResultRate:         corpus.RoundRate(empty / evaluated),
+		AnswerAccuracy:          corpus.RoundRate(ratioOf(answerCorrect, answerEvaluated)),
 	}
 	metrics.Cost = Cost{
 		EmbedTokensPerQuery:            roundTo(meanOf(embedTokens), 2),
@@ -459,13 +472,14 @@ func summarizeMetrics(samples []sample) Metrics {
 		PayloadTokensP95:               roundTo(percentileOf(sortedCopy(payloadTokens), 0.95), 2),
 	}
 	metrics.Performance = Performance{
-		RetrieveMs: latencyStatsOf(retrieveMs),
-		EmbedMs:    latencyStatsOf(embedMs),
-		VectorMs:   latencyStatsOf(vectorMs),
-		KeywordMs:  latencyStatsOf(keywordMs),
-		FuseMs:     latencyStatsOf(fuseMs),
-		RerankMs:   latencyStatsOf(rerankMs),
-		AnswerMs:   latencyStatsOf(answerMs),
+		RetrieveMs:  latencyStatsOf(retrieveMs),
+		EmbedMs:     latencyStatsOf(embedMs),
+		VectorMs:    latencyStatsOf(vectorMs),
+		KeywordMs:   latencyStatsOf(keywordMs),
+		PathStageMs: latencyStatsOf(pathStageMs),
+		FuseMs:      latencyStatsOf(fuseMs),
+		RerankMs:    latencyStatsOf(rerankMs),
+		AnswerMs:    latencyStatsOf(answerMs),
 	}
 	metrics.Health = Health{
 		Queries:                     len(samples),
@@ -523,27 +537,31 @@ func queryRecords(samples []sample) []QueryRecord {
 	out := make([]QueryRecord, 0, len(samples))
 	for _, sample := range samples {
 		out = append(out, QueryRecord{
-			QueryID:        sample.queryID,
-			RankedDocs:     sample.ranked,
-			Items:          sample.items,
-			ContentTokens:  sample.contentTokens,
-			GoldDocTokens:  sample.goldTokens,
-			PayloadTokens:  sample.payloadTokens,
-			PayloadBytes:   sample.payloadBytes,
-			TruncatedItems: sample.truncatedItems,
-			PayloadTrimmed: sample.payloadTrimmed,
-			LowConfidence:  sample.lowConfidence,
-			Empty:          sample.empty,
-			RetrieveMs:     roundTo(sample.trace.TotalMs, 2),
-			EmbedMs:        roundTo(sample.trace.EmbedMs, 2),
-			VectorMs:       roundTo(sample.trace.VectorMs, 2),
-			KeywordMs:      roundTo(sample.trace.KeywordMs, 2),
-			RerankMs:       roundTo(sample.trace.RerankMs, 2),
-			Answer:         sample.answer,
-			AnswerCorrect:  sample.answerCorrect,
-			AnswerError:    sample.answerErr,
-			AnswerMs:       roundTo(sample.answerMs, 2),
-			Error:          sample.err,
+			QueryID:         sample.queryID,
+			RankedDocs:      sample.ranked,
+			ZeroRelevance:   sample.err == "" && !sample.hit,
+			VectorTopScore:  sample.trace.VectorTopScore,
+			KeywordTopScore: sample.trace.KeywordTopScore,
+			Items:           sample.items,
+			ContentTokens:   sample.contentTokens,
+			GoldDocTokens:   sample.goldTokens,
+			PayloadTokens:   sample.payloadTokens,
+			PayloadBytes:    sample.payloadBytes,
+			TruncatedItems:  sample.truncatedItems,
+			PayloadTrimmed:  sample.payloadTrimmed,
+			LowConfidence:   sample.lowConfidence,
+			Empty:           sample.empty,
+			RetrieveMs:      roundTo(sample.trace.TotalMs, 2),
+			EmbedMs:         roundTo(sample.trace.EmbedMs, 2),
+			VectorMs:        roundTo(sample.trace.VectorMs, 2),
+			KeywordMs:       roundTo(sample.trace.KeywordMs, 2),
+			PathStageMs:     roundTo(sample.trace.PathStageMs, 2),
+			RerankMs:        roundTo(sample.trace.RerankMs, 2),
+			Answer:          sample.answer,
+			AnswerCorrect:   sample.answerCorrect,
+			AnswerError:     sample.answerErr,
+			AnswerMs:        roundTo(sample.answerMs, 2),
+			Error:           sample.err,
 		})
 	}
 	return out
@@ -730,10 +748,10 @@ func validateAnswers(deps corpus.IndexDeps, ds corpus.Dataset, opts Options) err
 	return nil
 }
 
-// evaluateRanking 在已就绪的索引上按给定精细重排开关执行预热与逐查询评测，返回逐查询样本与
-// 本次评测耗时（不含导入与预热）。progress 可为 nil。
+// evaluateRanking 在已就绪的索引上按给定臂执行预热与逐查询评测，返回逐查询样本与本次评测耗时
+// （不含导入与预热）。progress 可为 nil。
 func evaluateRanking(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, prepared preparedIndex,
-	opts Options, fineRerank bool, progress corpus.CountProgress) ([]sample, time.Duration, error) {
+	opts Options, arm Arm, progress corpus.CountProgress) ([]sample, time.Duration, error) {
 	warmup := opts.Warmup
 	if warmup < 0 {
 		warmup = 0
@@ -747,7 +765,7 @@ func evaluateRanking(ctx context.Context, deps corpus.IndexDeps, ds corpus.Datas
 	// 预热：先跑若干查询后丢弃，避免模型与连接池冷启动污染指标
 	for _, query := range ds.Queries[:warmup] {
 		relevant, gains := relevanceOf(ds, query)
-		_ = runGoldenQuery(ctx, deps, prepared.tenant, query, opts, fineRerank, relevant, gains, prepared.mapping,
+		_ = runGoldenQuery(ctx, deps, prepared.tenant, query, opts, arm, relevant, gains, prepared.mapping,
 			snippetLimit, budgetBytes, opts.TopK)
 	}
 	totalQueries := len(ds.Queries) - warmup
@@ -756,7 +774,7 @@ func evaluateRanking(ctx context.Context, deps corpus.IndexDeps, ds corpus.Datas
 	samples := make([]sample, 0, totalQueries)
 	for _, query := range ds.Queries[warmup:] {
 		relevant, gains := relevanceOf(ds, query)
-		sample := runGoldenQuery(ctx, deps, prepared.tenant, query, opts, fineRerank, relevant, gains, prepared.mapping,
+		sample := runGoldenQuery(ctx, deps, prepared.tenant, query, opts, arm, relevant, gains, prepared.mapping,
 			snippetLimit, budgetBytes, opts.TopK)
 		sample.queryID = query.ID
 		samples = append(samples, sample)
@@ -768,8 +786,8 @@ func evaluateRanking(ctx context.Context, deps corpus.IndexDeps, ds corpus.Datas
 	return samples, time.Since(measureStart), nil
 }
 
-// Evaluate 执行在线黄金标准评测：导入并索引语料 → 按给定排序模式逐查询检索与度量 → 聚合报告。
-// importProgress 与 queryProgress 可为 nil（不上报进度）。
+// Evaluate 执行在线黄金标准评测：复用已就绪索引 → 按给定臂逐查询检索与度量 → 聚合报告。
+// queryProgress 可为 nil（不上报进度）。
 func Evaluate(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, info corpus.DatasetInfo, opts Options,
 	queryProgress corpus.CountProgress) (Report, error) {
 	if deps.Core == nil || deps.Knowledge == nil || deps.Retriever == nil || deps.Params == nil {
@@ -787,18 +805,18 @@ func Evaluate(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, inf
 		return Report{}, err
 	}
 	settings := deps.Params.Get()
+	// 端到端评测只翻转精细重排（--rerank），自适应条数取行为参数当前值：报告口径与检索真正生效的
+	// 值同源，基线指纹因此能拦住「换配置后仍当同一口径比较」。
+	arm := Arm{FineRerank: opts.FineRerank, AdaptiveTopK: settings.Retrieval.AdaptiveTopK}
 	report := Report{
-		Dataset:      info,
-		Tenant:       prepared.tenant,
-		ChunkMode:    string(settings.Chunking.Mode),
-		Rerank:       opts.FineRerank,
-		Answer:       opts.Answer,
-		TopK:         opts.TopK,
-		MaxTopK:      settings.Retrieval.MaxTopK,
-		AdaptiveTopK: settings.Retrieval.AdaptiveTopK,
-		Index:        prepared.stats,
+		Dataset: info,
+		Tenant:  prepared.tenant,
+		Profile: profileOf(settings, deps.Embedding, arm),
+		Answer:  opts.Answer,
+		TopK:    opts.TopK,
+		Index:   prepared.stats,
 	}
-	samples, measureElapsed, err := evaluateRanking(ctx, deps, ds, prepared, opts, opts.FineRerank, queryProgress)
+	samples, measureElapsed, err := evaluateRanking(ctx, deps, ds, prepared, opts, arm, queryProgress)
 	if err != nil {
 		return Report{}, err
 	}

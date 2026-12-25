@@ -969,8 +969,11 @@ FROM (VALUES
     ('retrieval.rerankSnippetLimit', '500'),
     ('retrieval.rerankTemperature', '0.2'),
     ('retrieval.minRelevanceScore', '0'),
+    ('retrieval.minVectorSimilarity', '0.47'),
     ('retrieval.keywordWindow', '4'),
     ('retrieval.keywordRelaxed', 'true'),
+    ('retrieval.keywordScanLimit', '1000'),
+    ('retrieval.keywordTimeoutMs', '300'),
     ('session.maxContextBytes', '32768'),
     (
         'session.topicSystemPrompt',

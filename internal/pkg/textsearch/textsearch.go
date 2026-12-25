@@ -11,9 +11,11 @@
 // 「网络」、「知\u200b识库」与「知识库」产出相同词元。拉丁高频虚词按停用词丢弃，CJK 词元
 // 不受影响。
 //
-// 查询串分两层（见 BuildQuery）：宽松层负责召回——段内二元组全 OR，短专名少命中一个字也能
-// 被召回；严格层负责排序——段内按窗口切分、每个窗口允许漏一个二元组，命中越紧致的分块越
-// 靠前。两层由同一份词元构造，只是容错度不同，因此不存在「索引用一套、查询用另一套」的分叉。
+// 查询串分两层（见 BuildQuery）：宽松层负责召回——CJK 段内二元组全 OR，短专名少命中一个字
+// 也能被召回；拉丁词元按覆盖率门槛（两两 AND 的 OR 池，等价于「至少命中任意两个实词」），使
+// 十几个实词的英文断言也能进入候选。严格层负责排序——段内按窗口切分、每个窗口允许漏一个
+// 二元组，命中越紧致的分块越靠前。两层由同一份词元构造，只是容错度不同，因此不存在「索引用
+// 一套、查询用另一套」的分叉。
 package textsearch
 
 import (
@@ -35,6 +37,11 @@ const maxLatinTermRunes = 96
 // DefaultQueryWindow 是严格层窗口的默认二元组数：窗口内允许漏一个二元组，即「4 个里中 3 个」
 // 视为该窗口匹配，用于在表达「命中得够紧致」时不因为边界差一个字就整体判负。
 const DefaultQueryWindow = 4
+
+// latinCoveragePairLimit 是拉丁宽松层做「两两 AND」枚举的词元数上限：超过该值时退回全 OR 池，
+// 避免 C(n,2) 组把查询串撑到数十 KB、拖慢 to_tsquery 解析。达到该规模的提问在真实场景里几乎
+// 不存在（英文断言通常十几个实词），故该上限只作为安全阀。
+const latinCoveragePairLimit = 20
 
 // segment 是一段连续同类文字产生的词元：标点与中英交界都是段边界。段边界用于查询分层——
 // 段内可以相互「兜底」，段间必须同时命中。
@@ -170,25 +177,55 @@ func IndexText(text string) string {
 	return strings.Join(Tokenize(text), " ")
 }
 
-// Query 是一次关键词检索的双层查询串：两层都由同一份词元与同一套段边界构造，区别只在容错度。
-// 调用方用 Relaxed 过滤、用 Strict 加权排序，把「召回」与「精度」分开表达。
+// Query 是一次关键词检索的查询串集合：全部字段都由同一份词元与同一套段边界一次构造，调用方按
+// 用途分别取用——Coverage 负责过滤召回，Rank 负责排序加权，Strict 负责「紧致命中」排序键，
+// Relaxed 是过滤条件的纯 tsquery 形态（与 Coverage 结果集一致，供只有单个过滤条件的调用方）。
 type Query struct {
-	// Relaxed 宽松层：段内二元组全部 OR（短专名少命中一个字也能召回）、段间 AND、拉丁词元 AND
+	// Relaxed 宽松层过滤条件的纯 tsquery 形态：CJK 二元组全部 OR（短专名少命中一个字也能召回）、
+	// 拉丁词元按覆盖率门槛（见 latinRelaxedGroup）、CJK 池与拉丁组之间 AND。它与 Coverage 的
+	// 结果集完全相同，区别只在表达方式：每个拉丁词元在查询树里重复出现 n-1 次，过滤成本随词元
+	// 数平方增长。
 	Relaxed string
-	// Strict 严格层：CJK 段按窗口切分，窗口内允许漏一个二元组、窗口间 AND；拉丁段与宽松层一致
+	// Strict 严格层：CJK 段按窗口切分，窗口内允许漏一个二元组、窗口间 AND；拉丁词元全部命中
 	Strict string
+	// Rank 排序用查询串：CJK 二元组全部 OR、拉丁词元全部 OR，两者之间 AND。命中范围与 Coverage
+	// 同源，但每个词元在查询树里只出现一次，供 ts_rank_cd 计算覆盖密度——用 Relaxed 排序会让
+	// 排序成本也随词元数平方增长（20 词断言量级：以 Relaxed 排序约 147ms，以本字段约 34ms）。
+	Rank string
+	// Coverage 宽松层过滤条件的结构化形态：调用方据此用「逐词 @@ 计数」表达与 Relaxed 相同的
+	// 语义，把过滤成本从 O(n²) 组求值降到 O(n) 次单词元查找。
+	Coverage CoverageFilter
 }
 
-// BuildQuery 把查询文本构造成双层 to_tsquery('simple', ?) 查询串：
+// CoverageFilter 描述宽松层过滤条件的结构化形态：CJK 部分是一个 OR 池（命中任一二元组即可），
+// 拉丁部分要求命中的词元数不少于 LatinMinHits，两部分之间 AND；某一侧为空表示该侧不设条件。
+// 它与 Query.Relaxed 一一对应：CJK 池命中任一 ↔ Relaxed 的 CJK OR 组，拉丁命中数达标 ↔
+// Relaxed 的拉丁覆盖率组。
+type CoverageFilter struct {
+	// CJK CJK 二元组的 OR 池（可直接作为 to_tsquery('simple', ?) 的参数），为空表示无 CJK 词元
+	CJK string
+	// Latin 拉丁词元（按出现顺序去重、已截断），为空表示无拉丁词元
+	Latin []string
+	// LatinMinHits 拉丁词元要求命中的个数：1 表示命中任一（单词元，或词元数超过枚举上限时退回
+	// 全 OR 池的口径），2 表示至少命中两个
+	LatinMinHits int
+}
+
+// BuildQuery 把查询文本构造成一组 to_tsquery('simple', ?) 查询串：
 //   - 先按词元化口径分段（标点与中英交界即段边界），段内去停用词并去重，跨段按出现顺序去重
 //     并截断到词元上限；
-//   - 宽松层把全部 CJK 二元组并成一个 OR 池、拉丁词元（标识符）仍按 AND 约束：CJK 侧只要命中
-//     池中任一二元组就进入候选——这解决「3 字查询要求两个二元组同时命中、正文换个词边界就整段
-//     漏召回」的问题，也避免疑问尾段（如「会怎样」）把整条查询判死；拉丁串是强标识符，仍要求
-//     全部命中；
+//   - 宽松层只负责过滤召回：CJK 段把全部二元组并成一个 OR 池，只要命中池中任一二元组就进入
+//     候选——这解决「3 字查询要求两个二元组同时命中、正文换个词边界就整段漏召回」的问题，也
+//     避免疑问尾段（如「会怎样」）把整条查询判死；拉丁词元跨段合并为一个覆盖率组（单个词元
+//     原样、两个词元要求全部命中、三个及以上要求「至少命中任意两个」，见 latinRelaxedGroup），
+//     使十几个实词的英文断言不至于因「单个分块要同时出现全部实词」而恒不召回。拉丁组与 CJK
+//     池之间仍 AND，保证跨文字类型的词都出现在候选里。同一份过滤语义给出两种形态：Relaxed
+//     是纯 tsquery 形态，Coverage 是逐词计数形态（结果集相同、成本 O(n) 而非 O(n²)）；
+//   - 排序层 Rank 把两侧词元各并成一个 OR 池（每个词元只出现一次），供 ts_rank_cd 计算覆盖
+//     密度：命中词元越多、越紧致，分越高；
 //   - 严格层按段分别构造：CJK 段按 window 个二元组切窗（相邻窗口重叠一个词元），每个窗口生成
-//     「漏一个」的全部组合（如 4 个词元生成 4 个三词元 AND 组），窗口与段之间 AND。它表达的是
-//     「紧致命中」，用于排序加权，而不是过滤。
+//     「漏一个」的全部组合（如 4 个词元生成 4 个三词元 AND 组），拉丁段要求段内词元全部命中
+//     （标识符是强约束），窗口与段之间 AND。它表达的是「紧致命中」，用于排序加权，而不是过滤。
 //
 // window 小于 2 时取 DefaultQueryWindow。没有任何词元时返回零值与 false，调用方应跳过关键词
 // 检索（to_tsquery 不接受空串）。
@@ -200,7 +237,7 @@ func BuildQuery(text string, window int) (Query, bool) {
 	var (
 		// strictGroups 严格层的 AND 组（CJK 窗口组与拉丁词元）
 		strictGroups []string
-		// latinTerms 拉丁词元：宽松层仍要求全部命中
+		// latinTerms 拉丁词元：宽松层按覆盖率组约束（跨标点段合并，见 latinRelaxedGroup）
 		latinTerms []string
 		// cjkPool 全部 CJK 二元组：宽松层合并为一个 OR 池
 		cjkPool []string
@@ -233,15 +270,69 @@ func BuildQuery(text string, window int) (Query, bool) {
 	if len(latinTerms) == 0 && len(cjkPool) == 0 {
 		return Query{}, false
 	}
-	relaxedGroups := make([]string, 0, len(latinTerms)+1)
-	relaxedGroups = append(relaxedGroups, latinTerms...)
+	relaxedGroups := make([]string, 0, 2)
+	rankGroups := make([]string, 0, 2)
+	var cjkFilter string
+	if len(latinTerms) > 0 {
+		relaxedGroups = append(relaxedGroups, latinRelaxedGroup(latinTerms))
+		rankGroups = append(rankGroups, joinOrGroup(latinTerms))
+	}
 	if len(cjkPool) > 0 {
-		relaxedGroups = append(relaxedGroups, joinOrGroup(cjkPool))
+		cjkFilter = joinOrGroup(cjkPool)
+		relaxedGroups = append(relaxedGroups, cjkFilter)
+		rankGroups = append(rankGroups, cjkFilter)
 	}
 	return Query{
 		Relaxed: strings.Join(relaxedGroups, " & "),
 		Strict:  strings.Join(strictGroups, " & "),
+		Rank:    strings.Join(rankGroups, " & "),
+		Coverage: CoverageFilter{
+			CJK:          cjkFilter,
+			Latin:        latinTerms,
+			LatinMinHits: latinMinHits(latinTerms),
+		},
 	}, true
+}
+
+// latinMinHits 返回拉丁词元要求的命中个数，与 latinRelaxedGroup 的过滤语义一一对应：无拉丁词元
+// 时为 0（该侧不设条件）；单词元命中即召回；词元数在枚举上限内时两两组合等价于「至少命中两个」，
+// 故门槛为 2；超过枚举上限时过滤退回全 OR 池（命中任一即可），门槛相应回落到 1。
+func latinMinHits(terms []string) int {
+	switch {
+	case len(terms) == 0:
+		return 0
+	case len(terms) == 1:
+		return 1
+	case len(terms) <= latinCoveragePairLimit:
+		return 2
+	default:
+		return 1
+	}
+}
+
+// latinRelaxedGroup 返回拉丁词元在宽松层的过滤组：单个词元原样（命中即召回）、两个词元要求全部
+// 命中（两词查询表达的是紧邻短语或「词 + 修饰」，放宽到 OR 只会引入大量只沾一个词的候选）、三个
+// 及以上要求「至少命中任意两个」——以两两 AND 的 OR 池表达。理由：英文断言动辄十几个实词，要求
+// 全部同时出现在同一个分块里几乎不可能；只要两两组合命中即召回，该路在英文语料上才有实际召回。
+// 同时它比全 OR 严——只共享一个高频词的块（patients / study 之类）不会仅凭一个词进入候选。
+// 词元数超过 latinCoveragePairLimit 时退回全 OR 池，避免 C(n,2) 组把查询串撑到数十 KB、拖慢
+// to_tsquery 解析，剩下的区分交给 ts_rank_cd 的覆盖密度排序。
+func latinRelaxedGroup(terms []string) string {
+	switch {
+	case len(terms) == 1:
+		return terms[0]
+	case len(terms) == 2:
+		return terms[0] + " & " + terms[1]
+	case len(terms) > latinCoveragePairLimit:
+		return joinOrGroup(terms)
+	}
+	pairs := make([]string, 0, len(terms)*(len(terms)-1)/2)
+	for i, left := range terms {
+		for _, right := range terms[i+1:] {
+			pairs = append(pairs, left+" & "+right)
+		}
+	}
+	return "(" + strings.Join(pairs, " | ") + ")"
 }
 
 // strictGroupsOf 返回一段 CJK 词元在严格层的 AND 组：按 window 切窗，每窗生成「漏一个词元」的

@@ -366,7 +366,7 @@ func (s *Store) TouchUsage(ctx context.Context, ids []uint) error
 TouchUsage 递增给定记忆的 use\_count 与 last\_used\_at；ids 为空直接返回 nil。
 
 <a name="Store.Write"></a>
-### func \(\*Store\) [Write](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L392>)
+### func \(\*Store\) [Write](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/store.go#L394>)
 
 ```go
 func (s *Store) Write(ctx context.Context, in tools.MemoryWriteInput) (*ai.AgentMemory, error)

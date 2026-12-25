@@ -54,6 +54,11 @@ type Quality struct {
 	PayloadTrimRate float64 `json:"payloadTrimRate"`
 	// LowConfidenceRate 结果集整体低置信度的查询占比
 	LowConfidenceRate float64 `json:"lowConfidenceRate"`
+	// NoiseFlagRate 零相关查询中被标记低置信度的比例（低置信度对噪声的召回，只观测不门禁：
+	// 判据尚未定标，且分母只有少量零相关查询）
+	NoiseFlagRate float64 `json:"noiseFlagRate"`
+	// NoiseFlagFalseAlarmRate 有相关命中的查询被误标低置信度的占比（越低越好，参与门禁）
+	NoiseFlagFalseAlarmRate float64 `json:"noiseFlagFalseAlarmRate"`
 	// EmptyResultRate 最终结果为空的查询占比
 	EmptyResultRate float64 `json:"emptyResultRate"`
 	// AnswerAccuracy 答案级评测的精确匹配率（分母为答案生成成功的查询数；未启用时为 0）
@@ -104,6 +109,9 @@ type Performance struct {
 	VectorMs LatencyStats `json:"vectorMs"`
 	// KeywordMs 关键词路 SQL 耗时
 	KeywordMs LatencyStats `json:"keywordMs"`
+	// PathStageMs 检索路阶段墙钟耗时：两路并发时取较慢一路，单路模式等于该路阶段耗时。
+	// 两路 P95 不能相加当作阶段耗时，判读并发收益以本项为准
+	PathStageMs LatencyStats `json:"pathStageMs"`
 	// FuseMs 融合与去重耗时
 	FuseMs LatencyStats `json:"fuseMs"`
 	// RerankMs 重排耗时
@@ -184,6 +192,13 @@ type QueryRecord struct {
 	QueryID string `json:"queryID"`
 	// RankedDocs 最终结果的 corpus 文档序列（已去重、截断到 K）
 	RankedDocs []string `json:"rankedDocs"`
+	// ZeroRelevance 该查询前 K 条没有任何相关文档（检索失败不算）：与下面两项 top1 分数一起
+	// 用于定标低置信度判据
+	ZeroRelevance bool `json:"zeroRelevance"`
+	// VectorTopScore 向量路最高分（余弦相似度；该路未启用或没有命中时为 0）
+	VectorTopScore float64 `json:"vectorTopScore"`
+	// KeywordTopScore 关键词路最高分（ts_rank_cd；该路未启用或没有命中时为 0）
+	KeywordTopScore float64 `json:"keywordTopScore"`
 	// Items 注入载荷中的命中条数
 	Items int `json:"items"`
 	// ContentTokens 注入正文 token
@@ -210,6 +225,8 @@ type QueryRecord struct {
 	VectorMs float64 `json:"vectorMs"`
 	// KeywordMs 关键词路耗时（毫秒）
 	KeywordMs float64 `json:"keywordMs"`
+	// PathStageMs 检索路阶段墙钟耗时（毫秒，两路并发时取较慢一路）
+	PathStageMs float64 `json:"pathStageMs"`
 	// RerankMs 重排耗时（毫秒）
 	RerankMs float64 `json:"rerankMs"`
 	// Answer 答案级评测下模型输出的答案原文（未启用时为空）
@@ -230,18 +247,12 @@ type Report struct {
 	Dataset corpus.DatasetInfo `json:"dataset"`
 	// Tenant 导入的基准租户
 	Tenant string `json:"tenant"`
-	// ChunkMode 本次索引用到的切片模式（取自 chunking.mode）
-	ChunkMode string `json:"chunkMode"`
-	// Rerank 是否启用 LLM 重排
-	Rerank bool `json:"rerank"`
+	// Profile 本次检索、切片与 embedding 的口径快照（与基线指纹同一份值）
+	Profile Profile `json:"profile"`
 	// Answer 是否启用答案级评测（生成答案并按金标精确匹配打分）
 	Answer bool `json:"answer"`
 	// TopK 本次评测的评估深度（命令行 --top-k，只决定指标 @K）
 	TopK int `json:"topK"`
-	// MaxTopK 本次评测的检索条数上限（取自 retrieval.maxTopK）
-	MaxTopK int `json:"maxTopK"`
-	// AdaptiveTopK 本次评测是否启用自适应条数（取自 retrieval.adaptiveTopK）
-	AdaptiveTopK bool `json:"adaptiveTopK"`
 	// Metrics 质量、成本、性能与稳定性四段汇总指标
 	Metrics
 	// Index 索引侧规模与耗时

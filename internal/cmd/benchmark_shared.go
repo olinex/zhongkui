@@ -32,10 +32,10 @@ var benchmarkCmd = &cobra.Command{
 	},
 }
 
-// registerBenchmarkDatasetFlags 注册数据集获取与报告输出的共享 flag；defaultScale 指定该命令的
-// 默认规模档位：RAG 基准默认 medium（全量 large 的向量化耗时过长，仅按需手动指定），其余基准
-// 沿用 small。
-func registerBenchmarkDatasetFlags(cmd *cobra.Command, prefix string, defaultScale corpus.Scale) {
+// registerBenchmarkCorpusFlags 注册数据集获取相关的共享 flag；defaultScale 指定该命令的默认
+// 规模档位：RAG 基准默认 medium（全量 large 的向量化耗时过长，仅按需手动指定），其余基准
+// 沿用 small。只读取语料、不落盘报告的命令（如向量阈值标定）用它即可。
+func registerBenchmarkCorpusFlags(cmd *cobra.Command, prefix string, defaultScale corpus.Scale) {
 	flags := cmd.Flags()
 	flags.String("dataset", corpus.DefaultDataset, "flag."+prefix+".dataset")
 	flags.String("dir", "", "flag."+prefix+".dir")
@@ -43,6 +43,13 @@ func registerBenchmarkDatasetFlags(cmd *cobra.Command, prefix string, defaultSca
 	flags.String("cache-dir", "", "flag."+prefix+".cache-dir")
 	flags.String("base-url", corpus.DefaultBaseURL, "flag."+prefix+".base-url")
 	flags.Bool("no-download", false, "flag."+prefix+".no-download")
+}
+
+// registerBenchmarkDatasetFlags 在语料 flag 之上追加仅准备数据与报告输出：先准备数据集、后落盘
+// 报告的命令（chunking / rag 各子命令）使用它。
+func registerBenchmarkDatasetFlags(cmd *cobra.Command, prefix string, defaultScale corpus.Scale) {
+	registerBenchmarkCorpusFlags(cmd, prefix, defaultScale)
+	flags := cmd.Flags()
 	flags.Bool("prepare-only", false, "flag."+prefix+".prepare-only")
 	flags.String("out", "", "flag."+prefix+".out")
 }
@@ -264,13 +271,21 @@ func newBenchmarkCountProgress(titleKey string, total int) *benchmarkCountProgre
 	return &benchmarkCountProgress{title: translate.T(titleKey, nil), total: total}
 }
 
-// update 推进一格进度（回调按条目单调递增）。
-func (p *benchmarkCountProgress) update(_ int, _ int) {
-	if p.stopped || p.total <= 0 {
+// update 推进一格进度；首次上报时按调用方给出的总数创建进度条，因此总数可以在上报时才确定
+// （构造时传 0 表示待定，首次回调给出真实总数）。总数始终未知时不渲染进度条。
+func (p *benchmarkCountProgress) update(_ int, total int) {
+	if p.stopped {
 		return
 	}
 	if !p.started {
 		p.started = true
+		if total > 0 {
+			p.total = total
+		}
+		if p.total <= 0 {
+			p.stopped = true
+			return
+		}
 		bar, err := pterm.DefaultProgressbar.
 			WithTotal(p.total).
 			WithTitle(p.title).

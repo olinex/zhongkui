@@ -129,12 +129,25 @@ type RetrievalSettings struct {
 	// 标记为低置信度并记录指标；0 表示关闭阈值（保留全部 TopK）。阈值作用于融合后的分数，
 	// rrf 融合分数量级远小于 1，故与 rrf 搭配时应取很小的值或改用 weighted 融合
 	MinRelevanceScore float64 `key:"retrieval.minRelevanceScore" binding:"gte=0,lte=1"`
+	// MinVectorSimilarity 向量路最高分的相似度下限（0, 1]：最高分低于该值时结果集标记为低置信度，
+	// 提示模型不要据此编造答案；0 表示关闭该判据。它是绝对量级、须按 embedding 模型定标（换模型
+	// 后重新定标），与作用于融合分的 MinRelevanceScore 相互独立；关键词单路没有余弦分数，仍按
+	// 分数分布判据兜底
+	MinVectorSimilarity float64 `key:"retrieval.minVectorSimilarity" binding:"gte=0,lte=1"`
 	// KeywordWindow 关键词路严格层的窗口二元组数（2–8）：窗口内允许漏一个二元组，数值越大判定
 	// 越宽松；它只影响查询串构造（排序加权），不改变索引
 	KeywordWindow int `key:"retrieval.keywordWindow" binding:"gte=2,lte=8"`
 	// KeywordRelaxed 关键词路是否启用宽松召回层：true（默认）时宽松层负责过滤召回、严格层只做
 	// 排序加权；false 时只用严格层过滤与排序（召回更窄），作为对照口径与回滚开关
 	KeywordRelaxed bool `key:"retrieval.keywordRelaxed"`
+	// KeywordScanLimit 关键词路参与排序的命中行数上限：该路耗时随命中行数线性增长（20 万行约
+	// 1.5s），命中行数超过上限即放弃本路，使耗时与语料规模脱钩。取值越大越能覆盖大语料，代价是
+	// 延迟线性上升；0 表示取内置默认值
+	KeywordScanLimit int `key:"retrieval.keywordScanLimit" binding:"gte=0,lte=100000"`
+	// KeywordTimeoutMs 关键词路 SQL 的语句超时（毫秒）：超时即放弃该路并降级为其余路径的结果
+	// （记录 knowledge.keyword.timeout_total，检索本身不失败）；0 表示不设超时。它是「命中率低
+	// 但租户极大」这类无法被候选上限覆盖的场景的延迟兜底
+	KeywordTimeoutMs int `key:"retrieval.keywordTimeoutMs" binding:"gte=0,lte=5000"`
 }
 
 // SessionSettings 是 session 分组的参数：会话上下文注入上限。

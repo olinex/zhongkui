@@ -1,5 +1,6 @@
-// 本文件定义在线黄金标准评测的基线：可比性指纹、读写与容差比较。基线只保留汇总指标（质量、
-// 成本与稳定性），性能与时延是运行环境噪声，落盘前丢弃且不参与比较。
+// 本文件定义在线黄金评测的基线：可比性指纹（含检索、切片与 embedding 口径快照）、读写与容差
+// 比较。基线只保留汇总指标（质量、成本与稳定性），性能与时延是运行环境噪声，落盘前丢弃且不参与
+// 比较；检索条数分布只观测、不门禁。
 package rag
 
 import (
@@ -25,13 +26,21 @@ const CostTolerance = 0.10
 // 出现个别样本的翻转，故允许相对基线下降 5 个百分点以内。
 const AnswerTolerance = 0.05
 
-// BaselinePath 返回黄金基线的默认路径：<数据集>/golden-<规模>.json，两段先收敛为安全路径段。
+// BaselinePath 返回端到端黄金基线的默认路径：<数据集>/golden-<规模>.json，两段先收敛为安全路径段。
 func BaselinePath(dataset, scale string) string {
 	return filepath.Join(DefaultBaselineDir, corpus.PathSegment(dataset), "golden-"+corpus.PathSegment(scale)+".json")
 }
 
-// BaselineKey 是黄金基线的可比性指纹：数据集、规模、评估深度、切片模式、重排与答案级开关
-// 一致时指标才可比较。重排引入模型不确定性，rerank=true 的基线由调用方降级为告警。
+// ArmBaselinePath 返回基准臂基线的默认路径：<数据集>/<维度>-<规模>-<off|on>.json；维度与规模
+// 都收敛为安全路径段，使不同维度、规模与臂各自可比、互不覆盖。
+func ArmBaselinePath(dataset, scale string, dimension ArmDimension, arm Arm) string {
+	name := corpus.PathSegment(string(dimension)) + "-" + corpus.PathSegment(scale) + "-" + arm.ID(dimension)
+	return filepath.Join(DefaultBaselineDir, corpus.PathSegment(dataset), name+".json")
+}
+
+// BaselineKey 是黄金基线的可比性指纹：数据集、规模、评估深度、答案级开关与口径快照。口径快照
+// 覆盖检索、切片与 embedding 三条链路上决定质量的配置，任一项不同即不可比——否则换融合策略、
+// 换切片预算或换 embedding 模型后仍会被当作「同一口径」比较。
 type BaselineKey struct {
 	// Dataset 数据集名称
 	Dataset string `json:"dataset"`
@@ -43,16 +52,10 @@ type BaselineKey struct {
 	UsedQueries int `json:"usedQueries"`
 	// TopK 评估截断深度
 	TopK int `json:"topK"`
-	// ChunkMode 切片模式
-	ChunkMode string `json:"chunkMode"`
-	// Rerank 是否启用 LLM 重排
-	Rerank bool `json:"rerank"`
 	// Answer 是否启用答案级评测：启用与否的答案准确率不可互比，故进指纹
 	Answer bool `json:"answer"`
-	// MaxTopK 检索条数上限（retrieval.maxTopK）
-	MaxTopK int `json:"maxTopK"`
-	// AdaptiveTopK 是否启用自适应条数（retrieval.adaptiveTopK）
-	AdaptiveTopK bool `json:"adaptiveTopK"`
+	// Profile 检索、切片与 embedding 口径快照
+	Profile Profile `json:"profile"`
 }
 
 // Baseline 是一次在线黄金评测的基线：租户名（审计）+ 指纹 + 质量、成本与稳定性指标。
@@ -65,31 +68,52 @@ type Baseline struct {
 	Metrics
 }
 
-// NewBaseline 由本次评测的数据集信息与报告生成基线：比率与均值四舍五入到四位小数使
-// 评审 diff 稳定；性能段丢弃（环境噪声）后保存。
-func NewBaseline(info corpus.DatasetInfo, report Report) Baseline {
-	return Baseline{Tenant: report.Tenant, Key: baselineKeyOf(info, report), Metrics: roundMetrics(report.Metrics)}
+// Target 是一次被测口径：口径快照、指标与评估口径。端到端基准传整份报告，基准臂传单一臂，
+// 两者共用同一套指纹与门禁，避免同一口径出现两套比较规则。
+type Target struct {
+	// Profile 本次口径快照
+	Profile Profile
+	// Metrics 本次指标
+	Metrics Metrics
+	// TopK 评估截断深度
+	TopK int
+	// Answer 是否启用答案级评测
+	Answer bool
 }
 
-// roundMetrics 收敛汇总指标的精度：比率与均值四舍五入到四位小数，性能段整体丢弃，稳定性保留计数。
+// TargetOfReport 把整份端到端报告投影为被测口径：端到端基准与基准臂因此共用同一套指纹与门禁。
+func TargetOfReport(report Report) Target {
+	return Target{Profile: report.Profile, Metrics: report.Metrics, TopK: report.TopK, Answer: report.Answer}
+}
+
+// NewBaseline 由数据集信息、租户与本次口径生成基线：比率与均值四舍五入到四位小数使评审 diff
+// 稳定；性能段丢弃（环境噪声）后保存。
+func NewBaseline(info corpus.DatasetInfo, tenant string, target Target) Baseline {
+	return Baseline{Tenant: tenant, Key: baselineKeyOf(info, target), Metrics: roundMetrics(target.Metrics)}
+}
+
+// roundMetrics 收敛汇总指标的精度：比率与均值四舍五入到四位小数，检索条数分布只观测不门禁、
+// 但仍按同样精度保留（CAR 是否收敛到 0 条这类事实需要能从历史基线里读到），性能段整体丢弃。
 func roundMetrics(metrics Metrics) Metrics {
 	metrics.Quality = Quality{
-		RecallAtK:            corpus.RoundRate(metrics.Quality.RecallAtK),
-		PrecisionAtK:         corpus.RoundRate(metrics.Quality.PrecisionAtK),
-		MRRAtK:               corpus.RoundRate(metrics.Quality.MRRAtK),
-		NDCGAtK:              corpus.RoundRate(metrics.Quality.NDCGAtK),
-		MAPAtK:               corpus.RoundRate(metrics.Quality.MAPAtK),
-		HitRateAtK:           corpus.RoundRate(metrics.Quality.HitRateAtK),
-		ZeroRelevanceRate:    corpus.RoundRate(metrics.Quality.ZeroRelevanceRate),
-		DistinctDocsAtK:      corpus.RoundRate(metrics.Quality.DistinctDocsAtK),
-		ContextPrecision:     corpus.RoundRate(metrics.Quality.ContextPrecision),
-		NoiseRatio:           corpus.RoundRate(metrics.Quality.NoiseRatio),
-		EvidencePresenceRate: corpus.RoundRate(metrics.Quality.EvidencePresenceRate),
-		TruncationRate:       corpus.RoundRate(metrics.Quality.TruncationRate),
-		PayloadTrimRate:      corpus.RoundRate(metrics.Quality.PayloadTrimRate),
-		LowConfidenceRate:    corpus.RoundRate(metrics.Quality.LowConfidenceRate),
-		EmptyResultRate:      corpus.RoundRate(metrics.Quality.EmptyResultRate),
-		AnswerAccuracy:       corpus.RoundRate(metrics.Quality.AnswerAccuracy),
+		RecallAtK:               corpus.RoundRate(metrics.Quality.RecallAtK),
+		PrecisionAtK:            corpus.RoundRate(metrics.Quality.PrecisionAtK),
+		MRRAtK:                  corpus.RoundRate(metrics.Quality.MRRAtK),
+		NDCGAtK:                 corpus.RoundRate(metrics.Quality.NDCGAtK),
+		MAPAtK:                  corpus.RoundRate(metrics.Quality.MAPAtK),
+		HitRateAtK:              corpus.RoundRate(metrics.Quality.HitRateAtK),
+		ZeroRelevanceRate:       corpus.RoundRate(metrics.Quality.ZeroRelevanceRate),
+		DistinctDocsAtK:         corpus.RoundRate(metrics.Quality.DistinctDocsAtK),
+		ContextPrecision:        corpus.RoundRate(metrics.Quality.ContextPrecision),
+		NoiseRatio:              corpus.RoundRate(metrics.Quality.NoiseRatio),
+		EvidencePresenceRate:    corpus.RoundRate(metrics.Quality.EvidencePresenceRate),
+		TruncationRate:          corpus.RoundRate(metrics.Quality.TruncationRate),
+		PayloadTrimRate:         corpus.RoundRate(metrics.Quality.PayloadTrimRate),
+		LowConfidenceRate:       corpus.RoundRate(metrics.Quality.LowConfidenceRate),
+		EmptyResultRate:         corpus.RoundRate(metrics.Quality.EmptyResultRate),
+		NoiseFlagRate:           corpus.RoundRate(metrics.Quality.NoiseFlagRate),
+		NoiseFlagFalseAlarmRate: corpus.RoundRate(metrics.Quality.NoiseFlagFalseAlarmRate),
+		AnswerAccuracy:          corpus.RoundRate(metrics.Quality.AnswerAccuracy),
 	}
 	metrics.Cost = Cost{
 		EmbedTokensPerQuery:            corpus.RoundRate(metrics.Cost.EmbedTokensPerQuery),
@@ -109,8 +133,12 @@ func roundMetrics(metrics Metrics) Metrics {
 		PayloadTokensP95:               corpus.RoundRate(metrics.Cost.PayloadTokensP95),
 	}
 	metrics.Performance = Performance{}
-	// 检索条数分布是环境与查询相关的观测量，只随报告输出，不进入基线比较
-	metrics.RetrievalTopK = TopKStats{}
+	metrics.RetrievalTopK = TopKStats{
+		Mean: corpus.RoundRate(metrics.RetrievalTopK.Mean),
+		P50:  corpus.RoundRate(metrics.RetrievalTopK.P50),
+		P95:  corpus.RoundRate(metrics.RetrievalTopK.P95),
+		Max:  corpus.RoundRate(metrics.RetrievalTopK.Max),
+	}
 	metrics.Health = Health{
 		Queries:                     metrics.Health.Queries,
 		Errors:                      metrics.Health.Errors,
@@ -123,19 +151,16 @@ func roundMetrics(metrics Metrics) Metrics {
 	return metrics
 }
 
-// baselineKeyOf 由数据集信息与报告口径构造可比性指纹。
-func baselineKeyOf(info corpus.DatasetInfo, report Report) BaselineKey {
+// baselineKeyOf 由数据集信息与本次口径构造可比性指纹。
+func baselineKeyOf(info corpus.DatasetInfo, target Target) BaselineKey {
 	return BaselineKey{
-		Dataset:      info.Name,
-		Scale:        info.Scale,
-		UsedDocs:     info.UsedDocs,
-		UsedQueries:  info.UsedQueries,
-		TopK:         report.TopK,
-		ChunkMode:    report.ChunkMode,
-		Rerank:       report.Rerank,
-		Answer:       report.Answer,
-		MaxTopK:      report.MaxTopK,
-		AdaptiveTopK: report.AdaptiveTopK,
+		Dataset:     info.Name,
+		Scale:       info.Scale,
+		UsedDocs:    info.UsedDocs,
+		UsedQueries: info.UsedQueries,
+		TopK:        target.TopK,
+		Answer:      target.Answer,
+		Profile:     target.Profile,
 	}
 }
 
@@ -214,6 +239,8 @@ const (
 	DiffZeroRelevance corpus.DiffKind = "zeroRelevanceRate"
 	// DiffLowConfidence 低置信度查询占比高于基线
 	DiffLowConfidence corpus.DiffKind = "lowConfidenceRate"
+	// DiffNoiseFalseAlarm 有命中的查询被误标低置信度的占比高于基线
+	DiffNoiseFalseAlarm corpus.DiffKind = "noiseFlagFalseAlarmRate"
 	// DiffEmptyResult 空结果查询占比高于基线
 	DiffEmptyResult corpus.DiffKind = "emptyResultRate"
 	// DiffNoiseRatio 噪声占比高于基线
@@ -232,19 +259,20 @@ const (
 	DiffErrors corpus.DiffKind = "errors"
 )
 
-// CompareBaseline 把本次评测与基线比较：指纹不一致时不可比（comparable=false），可比时检查
+// CompareBaseline 把本次口径与基线比较：指纹不一致时不可比（comparable=false），可比时检查
 // 质量下限、成本上限与稳定性硬门槛，返回不达标的差异（不含文案，由调用方本地化）。
-func CompareBaseline(base Baseline, info corpus.DatasetInfo, report Report) (diffs []corpus.Diff, comparable bool) {
-	if baselineKeyOf(info, report) != base.Key {
+func CompareBaseline(base Baseline, info corpus.DatasetInfo, target Target) (diffs []corpus.Diff, comparable bool) {
+	if baselineKeyOf(info, target) != base.Key {
 		return nil, false
 	}
-	return compareMetrics(base.Metrics, report.Metrics, report.TopK, report.Answer, base.Key.UsedQueries), true
+	return compareMetrics(base.Metrics, target.Metrics, target.TopK, target.Answer, base.Key.UsedQueries), true
 }
 
 // compareMetrics 比较一次评测的指标，返回不达标项：质量类允许下降按查询数放宽的检索容差
 // （corpus.RetrievalToleranceFor），占比类异常只允许上浮同一容差，成本类允许上浮 CostTolerance
 // 的相对容差，检索失败是硬门槛。answer 为 true 时额外比较答案准确率（用 AnswerTolerance，
-// 模型生成有不确定成分）。
+// 模型生成有不确定成分）。低置信度标记只门禁「误标」：判据尚未定标，对噪声的召回（NoiseFlagRate）
+// 只观测不门禁，否则任何提高精确率的调优都会撞下限。
 func compareMetrics(base, current Metrics, topK int, answer bool, queries int) []corpus.Diff {
 	var diffs []corpus.Diff
 	tolerance := corpus.RetrievalToleranceFor(queries)
@@ -279,6 +307,7 @@ func compareMetrics(base, current Metrics, topK int, answer bool, queries int) [
 	}
 	ceiling(DiffZeroRelevance, current.Quality.ZeroRelevanceRate, base.Quality.ZeroRelevanceRate)
 	ceiling(DiffLowConfidence, current.Quality.LowConfidenceRate, base.Quality.LowConfidenceRate)
+	ceiling(DiffNoiseFalseAlarm, current.Quality.NoiseFlagFalseAlarmRate, base.Quality.NoiseFlagFalseAlarmRate)
 	ceiling(DiffEmptyResult, current.Quality.EmptyResultRate, base.Quality.EmptyResultRate)
 	costCeiling(DiffNoiseRatio, current.Quality.NoiseRatio, base.Quality.NoiseRatio)
 	costCeiling(DiffContentTokens, current.Cost.ContentTokensPerQuery, base.Cost.ContentTokensPerQuery)

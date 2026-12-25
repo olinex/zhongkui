@@ -188,9 +188,12 @@
 | 双路召回 | hybrid retrieval | 向量余弦路 + 关键词 `ts_rank_cd` 路各取 `candidates` 条后融合 | `internal/domain/ai/knowledge/retriever.go` |
 | 关键词双层查询 | keyword query tiers | 宽松层（CJK 二元组 OR 池）只做过滤召回、严格层（窗口内漏一个）只做排序加权 | `internal/pkg/textsearch/textsearch.go` |
 | RRF | reciprocal rank fusion | 默认融合策略，按名次倒数和计分：`Σ 1/(60 + rank)`；未知策略回退 RRF | `internal/domain/ai/retrieval` |
-| 候选数与 topK | candidates / topK | 前者是每路召回条数（默认 30，也是重排候选上限），后者是重排后注入模型的条数（默认 5） | `internal/domain/ai/config/params.go` |
+| 候选数 | candidates | 每路召回条数（默认 30），也是融合后送入精排的候选上限 | `internal/domain/ai/config/params.go` |
+| 条数上限 | `retrieval.maxTopK` | 注入上下文的条数上限（默认 10）；CAR 开启时是动态条数的上限，关闭时是固定条数 | 同上 |
 | 重排 | rerank | 用 `flash` 档位模型对候选做序号重排；调用或解析失败降级为融合排序前 topK | `internal/domain/ai/knowledge/retriever.go` |
 | 相关度阈值 | `retrieval.minRelevanceScore` | 最终结果按融合分过滤的阈值（默认 0 关闭）；整批低于阈值时结果集标记 `lowConfidence` | `internal/domain/ai/retrieval/retrieval.go` |
+| 向量相似度下限 | `retrieval.minVectorSimilarity` | 向量路最高分低于该值（默认 0.47）时标记 `lowConfidence`，只标记不丢弃；绝对量级，按 embedding 模型定标 | `internal/domain/ai/knowledge/retriever.go` |
+| 低置信度 | `lowConfidence` | 结果集级事实：阈值过滤后为空、结果为空，或向量路最高分低于相似度下限时为 true；关键词单路按 2σ 分布判据兜底 | `internal/domain/ai/knowledge/retriever.go`、`internal/domain/ai/retrieval/confidence.go` |
 | 单条截断 | `agent.retrievedDocSnippetLimit` | 每条检索命中注入前的 rune 截断长度（默认 500）；所有命中一律截断，无豁免 | `internal/domain/ai/tools/knowledge.go` |
 | 引用采集器 | collector | 单次运行内累积命中，并按「租户 + 文档 + 分块序号」分配稳定编号的组件 | `internal/domain/ai/knowledge/collector.go` |
 | 引用编号 | citation | 采集器分配的 1 起编号；模型正文用 `[n]` 标注，前端改写为文档链接 | 同上、`web/src/components/ai/AssistantMarkdown.vue` |

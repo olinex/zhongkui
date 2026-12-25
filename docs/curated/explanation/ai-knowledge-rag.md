@@ -360,27 +360,32 @@ LIMIT candidates;
 关键词路 SQL（双层：宽松层过滤召回，严格层加权排序）：
 
 ```sql
-SELECT ..., ts_rank_cd(c.search, to_tsquery('simple', :relaxed), 1) AS score
+SELECT ..., ts_rank_cd(c.search, to_tsquery('simple', :rank), 1) AS score
 FROM knowledge_chunks AS c
 JOIN knowledge_documents AS d ON ...
 WHERE c.tenant_name IN (...)
-  AND c.search @@ to_tsquery('simple', :relaxed)
+  AND c.search @@ to_tsquery('simple', :cjk_pool)                    -- 有 CJK 词元时
+  AND ((c.search @@ to_tsquery('simple', :latin_1))::int + ...       -- 有拉丁词元时
+       + (c.search @@ to_tsquery('simple', :latin_n))::int) >= :latin_min_hits
   [AND c.document_id IN (...)]
   [AND d.format = ?]
 ORDER BY (c.search @@ to_tsquery('simple', :strict)) DESC,
-         ts_rank_cd(c.search, to_tsquery('simple', :relaxed), 1) DESC
+         ts_rank_cd(c.search, to_tsquery('simple', :rank), 1) DESC
 LIMIT candidates;
 ```
 
-索引侧与查询侧必须同源词元化（`internal/pkg/textsearch`）：`search` 列写入的是索引原文经 `textsearch.IndexText` 得到的词元串（词元以单空格连接），再交给 `to_tsvector('simple', ?)`；查询串由 `textsearch.BuildQuery` 从 `query` 生成双层后交给 `to_tsquery('simple', ?)`。**宽松层**把全部 CJK 相邻二元组并成一个 OR 池、拉丁词元仍按 AND 约束：CJK 侧命中池中任一二元组即进入候选，因此「镜像口」对正文的「镜像端口」、「抓包网卡」对正文的「采集网卡」这类词边界或写法差异不再整段漏召回，疑问尾段（如「会怎样」）也不会把整条查询判死。**严格层**按段切窗（每窗 `retrieval.keywordWindow` 个二元组、相邻窗口重叠一个），每窗生成「漏一个二元组」的全部组合、窗口与段之间 AND：它表达的是「命中得够紧致」，只参与排序加权。两层由同一份词元与同一套段边界构造，不存在「索引用一套、查询用另一套」的分叉。排序用 `ts_rank_cd`（覆盖密度，按命中间距衰减）并带归一化位 `1`（按 1+log 文档词元数归一），压制长块靠反复出现个别二元组刷分。`retrieval.keywordRelaxed=false` 时只用严格层过滤与排序（召回变窄，作为对照口径与回滚开关）。查询没有任何词元（如纯标点）时直接跳过关键词路，不构造 SQL（`to_tsquery` 不接受空串）。切分前先做归一化：NFKC 折叠全角与兼容字符，剥离零宽等格式字符，并按 OpenCC 单字表把繁体折叠为简体标准形，使「ＡＢＣ」与「ABC」、夹零宽空格的「知识」与正常写法、繁体「網絡」与简体「网络」产出同一词元；拉丁高频虚词（`the`/`and`/`of` 等）与 CJK 虚词词元（`如何`/`的是`/`了` 等）按停用词丢弃；无空白超长拉丁串按 rune 上限截断，保证索引与查询两侧同形可比。繁简折叠只处理字形差异，不处理用词差异（`資料`/`数据` 仍各自成词）。词元化是「字符级 bigram」，不依赖词典，也不依赖数据库扩展。
+索引侧与查询侧必须同源词元化（`internal/pkg/textsearch`）：`search` 列写入的是索引原文经 `textsearch.IndexText` 得到的词元串（词元以单空格连接），再交给 `to_tsvector('simple', ?)`；查询由 `textsearch.BuildQuery` 从 `query` 一次构造出四部分（`Relaxed` / `Coverage` / `Rank` / `Strict`）后交给 `to_tsquery('simple', ?)`。**宽松层**只负责过滤召回，且同一语义有两种形态：`Relaxed` 是纯 tsquery（CJK 全部相邻二元组 OR 池 + 拉丁两两 AND 的 OR 池），`Coverage` 是等价的逐词计数形态（CJK OR 池 + 拉丁命中词元数 ≥ 门槛）。检索用 `Coverage`：结果集与 `Relaxed` 完全一致（由数据库测试 `TestRetriever_KeywordCoverageFilterEquivalence` 锁定），但每个拉丁词元在查询树里只出现一次，逐行过滤成本从 C(n,2) 组求值降到 n 次单词元查找。召回口径本身不变：CJK 侧命中池中任一二元组即进入候选，因此「镜像口」对正文的「镜像端口」、「抓包网卡」对正文的「采集网卡」这类词边界或写法差异不再整段漏召回，疑问尾段（如「会怎样」）也不会把整条查询判死；拉丁侧单个词元原样、两个词元要求全部命中、三个及以上要求「至少命中任意两个实词」（词元数超过 20 时退回全 OR 池），使十几个实词的英文断言不会因「单个分块要同时出现全部实词」而恒不召回，同时仍比全 OR 严（只共享一个高频词的块不会仅凭一个词进入候选）；拉丁侧跨标点段合并、并与 CJK 池之间 AND。**排序层（`Rank`）**把两侧词元各并成一个 OR 池（每个词元只出现一次），供 `ts_rank_cd` 计算覆盖密度——用 `Relaxed` 排序会让每一行都去求值平方级查询树，关键词路 P95 会随查询长度平方级恶化。**严格层**按段切窗（每窗 `retrieval.keywordWindow` 个二元组、相邻窗口重叠一个），每窗生成「漏一个二元组」的全部组合、窗口与段之间 AND、拉丁词元全部命中：它表达的是「命中得够紧致」，作为首选排序键。四部分由同一份词元与同一套段边界构造，不存在「索引用一套、查询用另一套」的分叉。排序用 `ts_rank_cd`（覆盖密度，按命中间距衰减）并带归一化位 `1`（按 1+log 文档词元数归一），压制长块靠反复出现个别二元组刷分。`retrieval.keywordRelaxed=false` 时只用严格层过滤与排序（召回变窄，作为对照口径与回滚开关）。查询没有任何词元（如纯标点）时直接跳过关键词路，不构造 SQL（`to_tsquery` 不接受空串）。切分前先做归一化：NFKC 折叠全角与兼容字符，剥离零宽等格式字符，并按 OpenCC 单字表把繁体折叠为简体标准形，使「ＡＢＣ」与「ABC」、夹零宽空格的「知识」与正常写法、繁体「網絡」与简体「网络」产出同一词元；拉丁高频虚词（`the`/`and`/`of` 等）与 CJK 虚词词元（`如何`/`的是`/`了` 等）按停用词丢弃；无空白超长拉丁串按 rune 上限截断，保证索引与查询两侧同形可比。繁简折叠只处理字形差异，不处理用词差异（`資料`/`数据` 仍各自成词）。词元化是「字符级 bigram」，不依赖词典，也不依赖数据库扩展。
+
 
 两路都读取「标题路径 + 正文」的检索文本（`RowsToResults` 拼接后 `TrimSpace`）；`format` 过滤落在文档表上，租户过滤落在分块表上，租户集合由 `base.TenantScope` 统一解析（空租户不追加 system，system 自身不重复）。
+
+**关键词路的规模契约：精确或放弃，不做近似取样。** 该路最坏成本在「对全部命中行求 `ts_rank_cd`」，而命中行数随租户分块数线性增长（20 万行约 1.5s）。因此 `keywordRetrieve` 分两步：先只探测 `retrieval.keywordScanLimit`（出厂 1000）条主键，命中行数超过上限即放弃本路并记 `knowledge.keyword.exceeded_total`；上限之内再按主键取回命中行做精确排序，结果与不设上限逐条相同。`retrieval.keywordTimeoutMs`（出厂 300，0 关闭）在事务内用 `SET LOCAL statement_timeout` 兜住「命中率低但租户极大」时的扫描成本，超时放弃本路并记 `knowledge.keyword.timeout_total`。两种放弃都只让关键词路缺席、检索降级为其余路径（与重排不可用同口径），检索本身不失败；20 万行上「探测 1001 行后放弃」约 27ms。之所以不截断取样（取前 N 行再排序），是因为取样按物理顺序，长断言下等于随机候选，会以噪声形式污染 RRF 名次。纯 PostgreSQL `tsquery` 没有 IDF 加权的 top-k 能力，语料再上一个量级需要专用检索引擎或倒排 + IDF 排序。
 
 两路可单独执行：`knowledge.RetrieveOptions.Paths` 取 `hybrid`（默认）/ `vector` / `keyword`，单路仍走融合、去重、重排与阈值，口径与混合一致；仅关键词路不调用 embedding 模型，因此没有可用 embedding 时也能评估关键词召回。该开关只供分路基准与召回诊断使用，生产调用不传。
 
 ### 6.2.1 中文关键词召回的分路基线
 
-`internal/tooling/benchmark/chunking/testdata/zh-keyword` 是中文专名基准集（8 篇文档 / 29 条查询，其中 12 条为 2–6 字短专名查询，3 条为别名写法查询）。在同一租户、`--no-rerank`、K=5 下分别跑三条路的实测结果（关键词双层口径落地前后）：
+`internal/tooling/benchmark/chunking/testdata/zh-keyword` 是中文专名基准集（8 篇文档 / 29 条查询，其中 12 条为 2–6 字短专名查询，3 条为别名写法查询）。在同一租户、`--no-rerank`、K=5 下分别跑三条路的结果：
 
 | 检索路 | Recall@5 | MRR@5 | NDCG@5 | Precision@5 |
 | --- | --- | --- | --- | --- |
@@ -396,6 +401,12 @@ LIMIT candidates;
 - hybrid 的 Recall / MRR / NDCG 在本数据集上与双层前持平：语料只有 10 个分块、`candidates` 远大于语料，融合时两路几乎都全量进入候选，关键词路的收益体现在单路指标与归因上。要让「关键词路由单路收益转化为混合 topK 收益」，需要 `candidates` 真正起截断作用的更大语料，这也是该数据集当前的已知局限。
 
 归因（`keywordOnly` / `vectorOnly` / `both` / `keywordCoverage`）由「混合最终结果 ∩ 各单路 topK」求得，向量路在近分处有轻微排序抖动，故计数只用于趋势观察，不进在线基线比较；基线比较只覆盖 Recall / MRR / NDCG / Precision，且只在 `--no-rerank` 下生效。
+
+**英文语料的关键词召回靠拉丁覆盖率门槛成立**：宽松层对拉丁词元要求「至少命中任意两个实词」——长 claim（十几个实词）不可能同时出现在单个分块里，逐词 AND 会让该路在英文语料上几乎不召回，`hybrid` 随之退化为 vector-only。该口径下 scifact medium（88 条查询）的当前基线为：Recall@5 0.9053、命中率 0.9091、零相关命中率 0.0909、MRR 0.8034、NDCG 0.8246、MAP 0.7943；代价是关键词路把更多分块带入融合，自适应条数均值 4.57、注入正文 token 581、上下文精确率 0.4047、噪声占比 0.5953，证据命中率 0.9091。该放宽只作用于拉丁词元，纯 CJK 查询的查询串逐字节不变（`zh-keyword` 的 keyword 路为 0.9655）。
+
+关键词路的 SQL 由「逐词计数过滤 + 全 OR 池排序」组成（见 §6.2）：过滤与排序都不对每行求值 C(n,2) 组查询树，关键词路 P95 处于数十毫秒量级（20 词断言单条 SQL 约 36ms）；排序用「两侧词元各并成一个 OR 池」的覆盖密度，因此候选顺序由命中词元数与紧致度决定。该放宽只作用于拉丁词元，纯 CJK 查询的查询串逐字节不变（`zh-keyword` 的 keyword 路为 0.9655）。
+
+**两路并发执行**：`hybrid` 时关键词路与查询向量化同时起跑（关键词路不依赖向量），向量 SQL 依赖向量化结果、在其后串行，因此检索路墙钟 ≈ max(关键词路, 向量化 + 向量 SQL)。`RetrieveTrace.PathStageMs` 是该阶段的墙钟，`EmbedMs` / `VectorMs` / `KeywordMs` 仍分别是各段自身耗时——判读并发收益看 `PathStageMs`，不要用两路 P95 相加。连接若为事务句柄（`*sql.Tx`）只有一条连接，会自动退化为顺序执行。scifact medium：混合检索均值 192ms→143ms、P95 282ms→169ms，质量与注入 token 不变。
 
 ### 6.3 融合
 
@@ -449,6 +460,8 @@ sequenceDiagram
 - 解析失败、调用失败、无有效序号 → **降级为融合排序前 topK**，检索仍可用。
 - `resolver` 未注入（重排未启用）时直接跳过重排。
 - 重排之后按 `retrieval.minRelevanceScore`（0 表示关闭）过滤最终结果：分数低于阈值的命中被丢弃；全部被丢弃时记录 `knowledge.retrieval.low_confidence_total` 并把结果集标记为低置信度，`knowledge_search` 出参带 `lowConfidence` 与提示语，避免把 topK 噪声当成依据交给模型。阈值作用于融合分，rrf 分数区间远小于一，与之搭配应取很小的值或改用 weighted 融合。
+- 置信度以**绝对阈值为主**：向量路启用时把该路最高分（余弦相似度）与 `retrieval.minVectorSimilarity`（出厂 0.47，0 关闭）比较，低于阈值整批标记（`retriever.pathConfidence`）；该阈值只标记不丢弃，与按融合分过滤的 `retrieval.minRelevanceScore` 相互独立，且须按 embedding 模型定标（换模型后用 `zki benchmark rag calibrate` 重标，见 9.1）。
+- 分数分布判据（`retrieval.SeparationOf` 的 2σ 标准化偏离）只服务**关键词单路**（`paths=keyword`，诊断口径）：`ts_rank_cd` 没有可跨语料比较的绝对量级。它不参与向量路的判定——形状判据会把「多条同样相关」的宽泛查询误标成噪声（标记精确率约 25%），而绝对阈值在同一份定标报告上给出标记 12.5%、精确率 73%、零相关召回 62%。`noiseFlagRate` 因此只观测不门禁、只有误标率设上限；定标观测量（`zeroRelevance` / `vectorTopScore` / `keywordTopScore`）随 `--out` 报告逐查询落盘。判据结果经 `RetrieveTrace` 的 `LowConfidence` / `VectorSeparation` / `KeywordSeparation` / `VectorTopScore` / `KeywordTopScore` 暴露给基准。
 
 注意：`response_format` 从不在客户端注入——同一份档位客户端被结构化输出与自由文本输出共用，OpenAI 兼容供应商在 `json_object` 下会校验消息中必须出现 "json" 字样，自由文本提示词会被整请求 400 拒绝。结构化输出一律靠系统提示词声明 + 解析函数容错。
 
@@ -630,16 +643,23 @@ sequenceDiagram
 | `chunking.minSizeTokens` | 256 | 单块 token 预算下限 | 过短块合并不丢弃，须不大于 `sizeTokens` |
 | `chunking.semanticWindowTokens` | 2048 | 语义模式单次模型调用的窗口预算 | 须大于 `sizeTokens` |
 | `chunking.semanticSystemPrompt` | fixture | 语义模式的断点提示词 | 要求只输出 `{"breakpoints":[int...]}`（rune 偏移） |
-| `retrieval.topK` | 5 | 重排后最终条数 | 直接决定注入模型的命中数量 |
+| `retrieval.maxTopK` | 10 | 注入上下文的检索命中条数上限 | 自适应开启时是 CAR 动态条数的上限；关闭时是固定条数 |
+| `retrieval.adaptiveTopK` | true | 是否按候选分数分布自适应决定条数（CAR） | 出厂开启；允许收敛到 0 条（判定无相关切片） |
+| `retrieval.adaptiveScoreRatio` | 0.8 | CAR 相对分数阈值 | 簇间断层不足时保留不低于「最高分 × 本值」的候选 |
+| `retrieval.adaptiveMinClusterGap` | 0.5 | CAR 判定分数断层的簇间相对中心差下限 | 调高走回落分支更多，调低直接取高簇条数 |
 | `retrieval.candidates` | 30 | 每路召回与重排候选数 | 越大召回越全，重排成本越高 |
 | `retrieval.fusion` | `rrf` | 融合策略 | `rrf` / `weighted` |
+| `retrieval.fineRerank` | false | 融合后是否再走 flash 档位 LLM 精排 | 出厂关闭；开启以各路入选项并集作为精排输入 |
 | `retrieval.weightVector` | 0.6 | 加权融合向量权重 | 仅 `weighted` 生效 |
 | `retrieval.weightKeyword` | 0.4 | 加权融合关键词权重 | 仅 `weighted` 生效 |
 | `retrieval.rerankSnippetLimit` | 500 | 重排候选单条截断 | 越低越省 token，越可能丢细节 |
 | `retrieval.rerankTemperature` | 0.2 | 重排温度 | 越低排序越稳定 |
-| `retrieval.minRelevanceScore` | 0 | 最终结果相关度阈值 | 0 关闭；低于阈值的命中被丢弃，整批丢弃时结果集标记 `lowConfidence` |
+| `retrieval.minRelevanceScore` | 0 | 最终结果相关度阈值 | 0 关闭；低于阈值的命中被丢弃，整批丢弃时结果集标记 `lowConfidence`；按融合分过滤，与向量相似度下限相互独立 |
+| `retrieval.minVectorSimilarity` | 0.47 | 向量路最高分的相似度下限 | 0 关闭；低于该值只标记 `lowConfidence`、不丢弃结果；绝对量级，换 embedding 模型需重新定标 |
 | `retrieval.keywordWindow` | 4 | 关键词严格层窗口二元组数（2–8） | 窗口内允许漏一个二元组；只影响查询串构造，不改索引 |
 | `retrieval.keywordRelaxed` | true | 关键词是否启用宽松召回层 | false 时只用严格层过滤与排序（召回更窄，对照与回滚开关） |
+| `retrieval.keywordScanLimit` | 1000 | 关键词路参与排序的命中行数上限（0–100000） | 超过上限即放弃该路（精确或放弃，不做近似取样）；上限之内对全部命中行精确排序 |
+| `retrieval.keywordTimeoutMs` | 300 | 关键词路语句超时（毫秒，0 关闭） | 超时放弃该路并降级为其余路径，记 `knowledge.keyword.timeout_total` |
 | `agent.retrievedDocSnippetLimit` | 500 | `knowledge_search` 单条命中截断 | 所有命中一律截断，无豁免 |
 | `context.toolResultTrimBytes` | 32768 | 工具结果注入模型前字节上限 | 超限结构化裁剪，保留 JSON 骨架与 `truncated` 标记 |
 | `eval.snippetLimit` | 500 | dry-run 评估中的分块截断 | 与注入口径一致，无豁免 |
@@ -652,6 +672,17 @@ sequenceDiagram
 - `chunking.overlapTokens < chunking.sizeTokens`、`chunking.minSizeTokens <= chunking.sizeTokens`、`chunking.semanticWindowTokens > chunking.sizeTokens`。
 
 参数读取器不持有出厂值：取不到值即 panic，属于数据未种子化的异常状态（`migrate up` 未执行）。
+
+### 9.1 换 embedding 模型后的阈值重标定
+
+余弦相似度是绝对量级，`retrieval.minVectorSimilarity` 的数值只对当前 embedding 模型成立：换模型后同一对文本的相似度会整体平移，沿用旧值要么整批标记低置信度（生成阶段对每轮都提示「没有可用依据」），要么从不标记（噪声照常上送）。重标由独立命令完成，不改 `zki sync embeddings` 的流程：
+
+1. 先按新模型重建索引：维度变化时 `zki sync embedding-dimensions`，再 `zki sync embeddings --tenant <租户>`；
+2. `zki benchmark rag calibrate --tenant <租户>` 只读标定，输出推荐阈值、正负样本分位、自命中率、标记率与误标率，`--out` 可落盘留档；
+3. 确认数值合理后加 `--apply` 写回 `agent_params` 并经配置变更总线广播，运行中的副本立即生效；也可在前端参数页手工填入同一数值；
+4. 用 `zki benchmark rag e2e` 复核 `lowConfidenceRate` 与 `noiseFlagFalseAlarmRate` 是否回到基线附近（阈值只影响标记，不影响召回与排序）。
+
+标定口径：正样本是从该租户按分块主键哈希序抽出的分块，用「标题 + 正文前缀 200 rune」作查询（top1 应落在来源分块，否则说明索引与当前模型不同源，应先修索引而不是调阈值）；负样本是其他租户的分块正文（系统租户的生成知识对所有租户可见，不作负样本），库内没有其他租户时回退内置无关问句（报告标 `negativeFromBuiltin`，此时结果只在该语料主题明确时可信）；推荐阈值取正样本 P10 与负样本 P95 的中点，正样本 P10 不高于负样本 P95 时判定分布重叠、命令不给值。`--labeled` 改为在有标注数据集上按 qrels 扫描 0.10–0.90（步长 0.01），取「零相关召回 ≥ 0.6 且误标率 ≤ 0.15」的最小阈值，用于校核出厂值。
 
 ---
 
@@ -745,6 +776,7 @@ dry-run 刻意不走工具编排，保持「确定性检索 → 生成 → 评�
 9. **维度变更必须先解绑 embedding 档位**：`sync embedding-dimensions` 会清空整表。
 10. **工具结果裁剪不得破坏 JSON**：结构化裁剪恒输出合法 JSON，量级校验保证不因预算过小退化为占位对象。
 11. **向量化与全文检索不共用同一个输入**：向量化用「标题路径 + 正文」原文，`search` 列用该原文经 `textsearch.IndexText` 得到的词元串——词元串会污染向量语义，原文直接进 `tsvector` 则中文整段成为单个 lexeme 而恒不命中。
+12. **低置信度以绝对阈值为主、分布判据只兜底**：向量路按 `retrieval.minVectorSimilarity` 比较最高分（只标记不丢弃），关键词单路按 2σ 分数分布判据兜底；结果为空同样标记。`lowConfidence` 只由检索器判定，工具层仅在无命中时沿用同一语义，不得另行改写。
 
 ---
 
@@ -802,6 +834,7 @@ dry-run 刻意不走工具编排，保持「确定性检索 → 生成 → 评�
 | 清洗与切片质量回归 | `internal/tooling/benchmark/chunking/`（合并后的基准包：`testdata/golden/corpus` 与 `baseline.json` 承载质量回归，`testdata/golden/*.json` 与 `testdata/{zh-keyword,beir-smoke}` 承载外部数据集基准） |
 | 外部数据集基准命令 | `internal/tooling/benchmark/chunking/`（`zki benchmark chunking offline` / `chunking online`；离线黄金基线 `testdata/golden/scifact-large.json` 与 CI 门禁基线 `testdata/golden/zh-keyword-offline.json`，在线分路基线 `internal/tooling/benchmark/chunking/testdata/golden/zh-keyword/{keyword,vector,hybrid}.json`，中文专名集 `testdata/zh-keyword/`） |
 | 基准回归门禁 | `scripts/check.sh bench`（`scripts/ci.sh` 串联）：离线确定性评测 `testdata/zh-keyword`，指标低于基线容差或硬门槛未达 1 即失败 |
+| RAG 端到端与基准臂 | `internal/tooling/benchmark/rag/`（`zki benchmark rag e2e` 单口径质量 / 成本 / 性能；`zki benchmark rag arms --dimension rerank\|adaptive\|paths` 逐臂对照（`paths` 跑关键词单路 / 向量单路 / 混合三臂并输出跨路归因）；基线与口径指纹落在 `testdata/golden/<数据集>/`） |
 | 文档转换 | `internal/pkg/docconv/docconv.go` |
 | 数据模型 | `internal/models/ai/document.go` |
 | 表结构 | `internal/migrations/core/001_init.sql` |

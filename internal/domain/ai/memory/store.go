@@ -344,10 +344,12 @@ func (s *Store) vectorSearch(ctx context.Context, tenantName string, agentKind m
 
 // keywordSearch 执行关键词路检索：在「租户 + Agent 类型 + 会话」范围内以
 // search @@ to_tsquery 过滤，按「严格层是否成立」优先、ts_rank_cd 降序取前 limit 条。查询串由
-// textsearch.BuildQuery 构造为双层（与知识库同一口径：宽松层段内二元组全 OR、段间 AND，严格层
-// 窗口内允许漏一个二元组），因 PostgreSQL 的 simple 配置不识别 CJK 词边界；窗口大小与是否只跑
-// 严格层读 retrieval.keywordWindow / retrieval.keywordRelaxed，与知识库共用同一参数，避免两处
-// 召回口径分叉。查询无任何词元时直接返回空结果（to_tsquery 不接受空串）。
+// textsearch.BuildQuery 构造（与知识库同一口径：宽松层 CJK 二元组全 OR、拉丁词元按覆盖率门槛、
+// 严格层 CJK 窗口内允许漏一个二元组且拉丁词元全部命中），因 PostgreSQL 的 simple 配置不识别 CJK
+// 词边界；窗口大小与是否只跑严格层读 retrieval.keywordWindow / retrieval.keywordRelaxed，与知识库
+// 共用同一参数，避免两处召回口径分叉。过滤与排序都用 Relaxed——它的结果集与知识库用的 Coverage
+// 计数形态完全相同，而记忆条目按「租户 + 用户 + 会话」限定后规模很小，不需要为 O(n²) 组求值做
+// 计数形态改写。查询无任何词元时直接返回空结果（to_tsquery 不接受空串）。
 func (s *Store) keywordSearch(ctx context.Context, tenantName string, agentKind models.AgentKind, sessionID uint, userUnionID serializer.HexUUID, query string, limit int) ([]*retrieval.RetrievalResult, map[string]models.MemoryKind, error) {
 	if limit <= 0 {
 		return nil, nil, nil

@@ -3273,6 +3273,12 @@ other = "相关度阈值"
 [param.retrieval.minRelevanceScore.comment]
 other = "最终结果的相关度阈值：融合分低于该值的命中被丢弃，全部被丢弃时本次检索标记为低置信度并提示模型没有可用依据；0 表示关闭阈值（保留全部 topK）。阈值作用于融合后的分数，rrf 融合分数量级远小于 1，与 rrf 搭配时应取很小的值或改用 weighted 融合"
 
+[param.retrieval.minVectorSimilarity.label]
+other = "向量相似度下限"
+
+[param.retrieval.minVectorSimilarity.comment]
+other = "向量路最高分的相似度下限：最高分低于该值时本次检索标记为低置信度并提示模型没有可用依据；0 表示关闭。它是绝对量级，须按 embedding 模型定标（换模型后重新定标），与按融合分过滤的相关度阈值相互独立；关键词单路没有余弦分数，仍按分数分布判据兜底"
+
 # ---- session：会话上下文注入上限 ----
 [param.session.maxContextBytes.label]
 other = "业务数据注入上限"
@@ -5115,67 +5121,112 @@ other = "黄金基线文件路径（默认按数据集与规模隔离到 testdat
 [flag.benchmark.rag.e2e.no-baseline]
 other = "跳过与黄金基线的比较（仅输出本次评测结果）"
 
-[cmd.benchmark.rag.rerank.short]
-other = "RAG 重排基准"
+[cmd.benchmark.rag.calibrate.short]
+other = "标定向量相似度下限"
 
-[cmd.benchmark.rag.rerank.long]
-other = "在同一份索引、同一组查询与同一评估深度下依次执行选定的精细重排臂（off / on），逐臂输出质量、上下文质量、成本、性能与稳定性指标，并按「数据集 / 规模 / 臂」落盘与比较基线。检索条数由各路 CAR 分别决定后取较大值，开启精细重排的臂以各路入选项的并集作为精排输入。默认复用已就绪的基准索引（租户名由 golden 目录下的绑定文件记录，准备索引时随机生成），索引缺失时先用 --prepare-index 准备。需要配置文件、数据库与已启用的 AI 运行时；开启精细重排的臂要求 flash 档位可用。"
+[cmd.benchmark.rag.calibrate.long]
+other = "用当前 embedding 模型重新标定 retrieval.minVectorSimilarity：余弦相似度是绝对量级，换模型后整体平移，旧阈值不再适用。默认从租户语料按固定哈希序采样分块，用「标题 + 正文前缀」作正样本查询、其他租户的分块正文（库内没有其他租户时用内置无关问句）作负样本查询，各跑一次纯向量路取 top1 相似度，推荐阈值取正样本 P10 与负样本 P95 的中点。--labeled 改为在有标注数据集上按 qrels 扫描阈值，取「零相关召回不低于 0.6、误标率不高于 0.15」的最小阈值。默认只打印推荐值、标记率与误标率，--apply 才写回行为参数并广播变更。需要配置文件、数据库与已启用的 AI 运行时。"
 
-[cmd.benchmark.rag.rerank.example]
-other = "  zki benchmark rag rerank --dataset scifact --scale medium\n  zki benchmark rag rerank --rerank off,on --baseline\n  zki benchmark rag rerank --dir /data/beir/scifact --out rerank.json"
+[cmd.benchmark.rag.calibrate.example]
+other = "  zki benchmark rag calibrate --tenant acme\n  zki benchmark rag calibrate --tenant acme --apply\n  zki benchmark rag calibrate --tenant bench-scifact --labeled --dataset scifact --scale medium"
 
-[flag.benchmark.rag.rerank.dataset]
-other = "BEIR 数据集名称（下载源下的同名 zip）"
+[flag.benchmark.rag.calibrate.dataset]
+other = "BEIR 数据集名称（仅 --labeled 生效，取下载源下的同名 zip）"
 
-[flag.benchmark.rag.rerank.dir]
+[flag.benchmark.rag.calibrate.dir]
 other = "已下载的 BEIR 目录（含 corpus.jsonl、queries.jsonl、qrels/test.tsv）；指定后不联网"
 
-[flag.benchmark.rag.rerank.scale]
-other = "数据集规模档位：small | medium | large"
+[flag.benchmark.rag.calibrate.scale]
+other = "数据集规模档位：small | medium | large（仅 --labeled 生效）"
 
-[flag.benchmark.rag.rerank.cache-dir]
+[flag.benchmark.rag.calibrate.cache-dir]
 other = "数据集缓存根目录（默认用户缓存目录下的 zhongkui/beir）"
 
-[flag.benchmark.rag.rerank.base-url]
+[flag.benchmark.rag.calibrate.base-url]
 other = "BEIR 数据集下载基地址"
 
-[flag.benchmark.rag.rerank.no-download]
+[flag.benchmark.rag.calibrate.no-download]
 other = "禁止联网下载：缓存缺失时直接报错"
 
-[flag.benchmark.rag.rerank.out]
-other = "把重排基准报告写入指定 JSON 文件（含逐模式逐查询明细，不含正文）"
+[flag.benchmark.rag.calibrate.tenant]
+other = "标定的租户：采样从该租户的分块取正样本，向量路检索也限定在该租户内"
 
-[flag.benchmark.rag.rerank.prepare-only]
+[flag.benchmark.rag.calibrate.samples]
+other = "正负样本各取的分块条数（默认 100）：条数越多分位越稳，耗时随条数线性增长"
+
+[flag.benchmark.rag.calibrate.labeled]
+other = "改在有标注数据集上按 qrels 扫描阈值（复用 rag e2e 的基准索引与租户绑定，索引缺失时先 --prepare-index 准备）"
+
+[flag.benchmark.rag.calibrate.apply]
+other = "把推荐阈值写回 retrieval.minVectorSimilarity 并广播变更（默认只打印，不写库）"
+
+[flag.benchmark.rag.calibrate.out]
+other = "把标定结果写入指定 JSON 文件（含逐条样本明细，不含正文）"
+
+[cmd.benchmark.rag.arms.short]
+other = "RAG 基准臂评测"
+
+[cmd.benchmark.rag.arms.long]
+other = "在同一份索引、同一组查询与同一评估深度下，只翻转一个检索开关依次评测（--dimension rerank 对比精细重排 off / on，--dimension adaptive 对比自适应条数 off / on），逐臂输出质量、上下文质量、成本、性能与稳定性指标，并按「数据集 / 维度 / 规模 / 臂」落盘与比较基线。未被翻转的开关取行为参数当前值，索引只导入一次，因此各臂差异只能归因到被翻转的那一项。默认复用已就绪的基准索引（租户名由 golden 目录下的绑定文件记录，准备索引时随机生成），索引缺失时先用 --prepare-index 准备。需要配置文件、数据库与已启用的 AI 运行时；开启精细重排的臂要求 flash 档位可用。"
+
+[cmd.benchmark.rag.arms.example]
+other = "  zki benchmark rag arms --dataset scifact --scale medium --dimension rerank\n  zki benchmark rag arms --dimension adaptive --arms off,on --baseline\n  zki benchmark rag arms --dimension adaptive --arms on --dir /data/beir/scifact --out adaptive-on.json"
+
+[flag.benchmark.rag.arms.dataset]
+other = "BEIR 数据集名称（下载源下的同名 zip）"
+
+[flag.benchmark.rag.arms.dir]
+other = "已下载的 BEIR 目录（含 corpus.jsonl、queries.jsonl、qrels/test.tsv）；指定后不联网"
+
+[flag.benchmark.rag.arms.scale]
+other = "数据集规模档位：small | medium | large"
+
+[flag.benchmark.rag.arms.cache-dir]
+other = "数据集缓存根目录（默认用户缓存目录下的 zhongkui/beir）"
+
+[flag.benchmark.rag.arms.base-url]
+other = "BEIR 数据集下载基地址"
+
+[flag.benchmark.rag.arms.no-download]
+other = "禁止联网下载：缓存缺失时直接报错"
+
+[flag.benchmark.rag.arms.out]
+other = "把基准臂报告写入指定 JSON 文件（含逐臂逐查询明细，不含正文）"
+
+[flag.benchmark.rag.arms.prepare-only]
 other = "仅下载并准备数据集后退出（不执行评测）"
 
-[flag.benchmark.rag.rerank.top-k]
+[flag.benchmark.rag.arms.top-k]
 other = "评估深度 K：决定各指标的 @K 与展开预算判定；实际检索条数由 CAR 自适应决定（上限 retrieval.maxTopK）"
 
-[flag.benchmark.rag.rerank.rerank]
-other = "精细重排臂：all（默认，两臂全跑）或逗号分隔的 off、on"
+[flag.benchmark.rag.arms.dimension]
+other = "基准臂翻转的维度：rerank（精细重排开关）| adaptive（自适应条数开关）| paths（检索路：关键词单路 / 向量单路 / 混合，额外输出各单路对混合的贡献归因）"
 
-[flag.benchmark.rag.rerank.tenant]
+[flag.benchmark.rag.arms.arms]
+other = "该维度下的臂：all（默认全部）或逗号分隔；rerank / adaptive 取 off、on，paths 取 keyword、vector、hybrid"
+
+[flag.benchmark.rag.arms.tenant]
 other = "显式指定基准租户名；默认由 golden 目录下的绑定文件决定，准备索引时随机生成并写回绑定"
 
-[flag.benchmark.rag.rerank.warmup]
-other = "每个排序模式先执行后丢弃的预热查询条数（默认 1）"
+[flag.benchmark.rag.arms.warmup]
+other = "每个臂先执行后丢弃的预热查询条数（默认 1）"
 
-[flag.benchmark.rag.rerank.cleanup]
+[flag.benchmark.rag.arms.cleanup]
 other = "评测结束后清理该租户的基准文档与分块"
 
-[flag.benchmark.rag.rerank.prepare-index]
+[flag.benchmark.rag.arms.prepare-index]
 other = "仅重建基准索引（清空租户 → 导入 → 向量化）后退出：评测默认复用已就绪索引，索引缺失时先执行本选项"
 
-[flag.benchmark.rag.rerank.answer]
-other = "启用答案级评测：每个排序模式在检索后用对话模型基于该模式的注入载荷生成答案，并按金标答案精确匹配打分（要求数据集提供金标答案，内置 longdoc 提供）"
+[flag.benchmark.rag.arms.answer]
+other = "启用答案级评测：每个臂在检索后用对话模型基于该臂的注入载荷生成答案，并按金标答案精确匹配打分（要求数据集提供金标答案，内置 longdoc 提供）"
 
-[flag.benchmark.rag.rerank.baseline]
-other = "把本次各排序模式的结果分别写回该模式的基线文件，而不是与基线比较"
+[flag.benchmark.rag.arms.baseline]
+other = "把本次各臂的结果分别写回该臂的基线文件，而不是与基线比较"
 
-[flag.benchmark.rag.rerank.baseline-file]
-other = "基线文件路径（仅在只评测单一臂时可用；默认按数据集、规模与臂隔离到 testdata/golden/<数据集>/rerank-<规模>-<off|on>.json）"
+[flag.benchmark.rag.arms.baseline-file]
+other = "基线文件路径（仅在只评测单一臂时可用；默认按数据集、维度、规模与臂隔离到 testdata/golden/<数据集>/<维度>-<规模>-<off|on>.json）"
 
-[flag.benchmark.rag.rerank.no-baseline]
+[flag.benchmark.rag.arms.no-baseline]
 other = "跳过与基线的比较（仅输出本次评测结果）"
 
 [cli.benchmark.rag-index-reused]
@@ -5206,40 +5257,112 @@ other = "黄金基线未退化：质量未低于下限、成本未高于上限�
 other = "黄金基线退化 [[.Path]]，确认是预期变化后请用 --baseline 刷新基线"
 
 [cli.benchmark.rag-baseline-incomparable]
-other = "数据集、规模、评估深度、切片模式、重排开关或答案级开关与黄金基线不一致，已跳过比较（[[.Path]]）；需要按当前口径建基线请加 --baseline"
+other = "数据集、规模、评估深度、答案级开关或口径快照（检索路、融合策略、候选条数、相关度阈值、切片预算、embedding 模型）与黄金基线不一致，已跳过比较（[[.Path]]）；需要按当前口径建基线请加 --baseline"
 
 [cli.benchmark.rag-baseline-rerank]
 other = "启用 LLM 重排时质量与顺序不确定，已跳过黄金基线比较（[[.Path]]）；需要可复现基线请去掉 --rerank"
 
-[cli.benchmark.rerank-invalid-arm]
-other = "精细重排臂非法：[[.Value]]（可选：[[.Err]]）"
+[cli.benchmark.calibrate.tenant-required]
+other = "标定必须指定租户（--tenant）：相似度的量级只与该租户语料当前使用的 embedding 模型一致"
 
-[cli.benchmark.rerank-empty-arm]
-other = "未给出任何精细重排臂"
+[cli.benchmark.calibrate.sampled-header]
+other = "租户 [[.Tenant]]｜正样本 [[.Positive]] 条 / 负样本 [[.Negative]] 条（[[.Source]]）｜当前阈值 [[.Current]]"
 
-[cli.benchmark.rerank-llm-unavailable]
+[cli.benchmark.calibrate.negative-foreign]
+other = "其他租户的分块正文"
+
+[cli.benchmark.calibrate.negative-builtin]
+other = "内置无关问句（库内没有其他租户的语料）"
+
+[cli.benchmark.calibrate.labeled-header]
+other = "有标注标定｜查询 [[.Queries]] 条（零相关 [[.Zero]] 条）｜当前阈值 [[.Current]]"
+
+[cli.benchmark.calibrate.metric.positive-p10]
+other = "正样本 P10"
+
+[cli.benchmark.calibrate.metric.positive-p50]
+other = "正样本 P50"
+
+[cli.benchmark.calibrate.metric.negative-p50]
+other = "负样本 P50"
+
+[cli.benchmark.calibrate.metric.negative-p95]
+other = "负样本 P95"
+
+[cli.benchmark.calibrate.metric.self-hit-rate]
+other = "自命中率"
+
+[cli.benchmark.calibrate.metric.mark-rate]
+other = "标记率"
+
+[cli.benchmark.calibrate.metric.false-mark-rate]
+other = "误标率"
+
+[cli.benchmark.calibrate.metric.precision]
+other = "标记精确率"
+
+[cli.benchmark.calibrate.metric.zero-recall]
+other = "零相关召回"
+
+[cli.benchmark.calibrate.metric.recommended]
+other = "推荐阈值"
+
+[cli.benchmark.calibrate.overlap]
+other = "不可分（正样本 P10 不高于负样本 P95）"
+
+[cli.benchmark.calibrate.overlap-hint]
+other = "正负样本分布重叠，未给出推荐阈值：先确认索引已按新 embedding 模型重建（zki sync embeddings），再加大 --samples 复测；仍重叠说明该语料内部高度相似，建议保留现阈值并抽检标记结果"
+
+[cli.benchmark.calibrate.no-solution]
+other = "扫描区间内没有同时满足「零相关召回不低于 0.6、误标率不高于 0.15」的阈值：放宽约束或改用采样标定对照"
+
+[cli.benchmark.calibrate.apply-hint]
+other = "推荐阈值 [[.Value]] 未写回：确认后加 --apply 生效"
+
+[cli.benchmark.calibrate.applied]
+other = "已写回 retrieval.minVectorSimilarity：[[.Old]] → [[.Value]]（已广播变更，运行中的副本即时生效）"
+
+[cli.benchmark.calibrate.broadcast-failed]
+other = "参数已写入数据库，但变更广播失败：[[.Err]]；运行中的副本需重启或等待重同步"
+
+[cli.benchmark.arms-invalid-dimension]
+other = "基准臂维度非法：[[.Value]]（可选：[[.Err]]）"
+
+[cli.benchmark.arms-invalid-arm]
+other = "基准臂取值非法：[[.Value]]（可选：[[.Err]]）"
+
+[cli.benchmark.arms-empty-arm]
+other = "未给出任何基准臂"
+
+[cli.benchmark.arms-llm-unavailable]
 other = "所选臂包含精细重排：flash 档位不可用（[[.Err]]）"
 
-[cli.benchmark.rerank-baseline-single-file]
-other = "--baseline-file 只支持单一臂：两个臂请去掉该参数，按默认路径逐臂写入"
+[cli.benchmark.arms-baseline-single-file]
+other = "--baseline-file 只支持单一臂：多个臂请去掉该参数，按默认路径逐臂写入"
 
-[cli.benchmark.rerank-baseline-nondeterministic]
-other = "精细重排臂 [[.Arm]] 含模型生成、质量与顺序不确定，已跳过基线比较（[[.Path]]）"
+[cli.benchmark.arms-baseline-nondeterministic]
+other = "基准臂 [[.Arm]] 含模型生成、质量与顺序不确定，已跳过基线比较（[[.Path]]）"
 
-[cli.benchmark.rerank-baseline-incomparable]
-other = "精细重排臂 [[.Arm]] 的口径与基线不一致，已跳过比较（[[.Path]]）；需要按当前口径建基线请加 --baseline"
+[cli.benchmark.arms-baseline-incomparable]
+other = "基准臂 [[.Arm]] 的口径与基线不一致，已跳过比较（[[.Path]]）；需要按当前口径建基线请加 --baseline"
 
-[cli.benchmark.rerank-baseline-passed]
-other = "精细重排臂 [[.Arm]] 基线未退化（[[.Path]]）"
+[cli.benchmark.arms-baseline-passed]
+other = "基准臂 [[.Arm]] 基线未退化（[[.Path]]）"
 
-[cli.benchmark.rerank-baseline-regressed]
-other = "有 [[.Count]] 个精细重排臂的基线退化（见上），确认是预期变化后请用 --baseline 刷新基线"
+[cli.benchmark.arms-baseline-regressed]
+other = "有 [[.Count]] 个基准臂的基线退化（见上），确认是预期变化后请用 --baseline 刷新基线"
 
-[cli.benchmark.rerank-header]
-other = "租户 [[.Tenant]]｜切片模式 [[.ChunkMode]]｜精细重排臂 [[.Rankings]]｜答案级 [[.Answer]]｜K [[.TopK]]｜索引 [[.Docs]] 篇 / [[.Chunks]] 块 / [[.Tokens]] token｜耗时 [[.Elapsed]]"
+[cli.benchmark.arms-header]
+other = "租户 [[.Tenant]]｜切片模式 [[.ChunkMode]]｜维度 [[.Dimension]]｜臂 [[.Arms]]｜答案级 [[.Answer]]｜K [[.TopK]]｜索引 [[.Docs]] 篇 / [[.Chunks]] 块 / [[.Tokens]] token｜耗时 [[.Elapsed]]"
 
-[cli.benchmark.rerank-detail]
-other = "精细重排臂明细：[[.Arm]]"
+[cli.benchmark.arms-detail]
+other = "基准臂明细：[[.Arm]]"
+
+[cli.benchmark.dimension.rerank]
+other = "精细重排开关"
+
+[cli.benchmark.dimension.adaptive]
+other = "自适应条数开关"
 
 [cli.benchmark.metric.title]
 other = "指标"
@@ -5303,6 +5426,12 @@ other = "载荷裁剪占比"
 
 [cli.benchmark.metric.low-confidence]
 other = "低置信度占比"
+
+[cli.benchmark.metric.noise-flag]
+other = "噪声标记召回率"
+
+[cli.benchmark.metric.noise-false-alarm]
+other = "噪声标记误标率"
 
 [cli.benchmark.metric.empty-result]
 other = "空结果占比"
@@ -5382,6 +5511,9 @@ other = "自适应条数 P95"
 [cli.benchmark.metric.embed-mean]
 other = "向量化均值(ms)"
 
+[cli.benchmark.metric.path-stage-p95]
+other = "检索路并行 P95(ms)"
+
 [cli.benchmark.metric.vector-p95]
 other = "向量路 P95(ms)"
 
@@ -5438,6 +5570,9 @@ other = "零相关命中率 [[.Current]] 高于基线 [[.Baseline]]"
 
 [cli.benchmark.rag-diff.lowConfidenceRate]
 other = "低置信度占比 [[.Current]] 高于基线 [[.Baseline]]"
+
+[cli.benchmark.rag-diff.noiseFlagFalseAlarmRate]
+other = "有命中的查询被误标低置信度的占比 [[.Current]] 高于基线 [[.Baseline]]"
 
 [cli.benchmark.rag-diff.emptyResultRate]
 other = "空结果占比 [[.Current]] 高于基线 [[.Baseline]]"
@@ -5829,6 +5964,18 @@ other = "关键词宽松召回层"
 [param.retrieval.keywordRelaxed.comment]
 other = "关键词路是否启用宽松召回层：true（默认）时宽松层负责过滤召回、严格层只做排序加权；false 时只用严格层过滤与排序（召回更窄），作为对照口径与回滚开关"
 
+[param.retrieval.keywordScanLimit.label]
+other = "关键词路候选行数上限"
+
+[param.retrieval.keywordScanLimit.comment]
+other = "关键词路参与排序的命中行数上限（0–100000，0 取内置默认值 1000）：命中行数超过该值时放弃关键词路并降级为其余路径，使该路耗时不再随租户分块数线性增长；上限之内对全部命中行精确排序，质量与不设上限一致。超大语料需按延迟预算调大该值"
+
+[param.retrieval.keywordTimeoutMs.label]
+other = "关键词路语句超时（毫秒）"
+
+[param.retrieval.keywordTimeoutMs.comment]
+other = "关键词路 SQL 的语句超时（0–5000，0 表示不设超时）：超时即放弃该路并降级为其余路径的结果，检索本身不失败；用于兜住「命中率低但租户极大」这类候选上限覆盖不到的延迟场景"
+
 # 参数文案骨架（由 cmd/paramsgen 依据注册表生成，正文需人工补全）
 
 [param.retrieval.paths.label]
@@ -5836,3 +5983,71 @@ other = "检索路"
 
 [param.retrieval.paths.comment]
 other = "一次检索执行哪些路：hybrid 同时跑向量路与关键词路并融合；keyword 只跑关键词路，不调用 embedding（embedding 不可用时可用）；vector 只跑向量路，会丢失中文关键词召回"
+
+[cli.benchmark.dimension.paths]
+other = "检索路"
+
+[cli.benchmark.arm.path.keyword]
+other = "关键词单路"
+
+[cli.benchmark.arm.path.vector]
+other = "向量单路"
+
+[cli.benchmark.arm.path.hybrid]
+other = "混合"
+
+[cli.benchmark.attribution.title]
+other = "各检索路对混合结果的贡献"
+
+[cli.benchmark.attribution.item]
+other = "归因项"
+
+[cli.benchmark.attribution.value]
+other = "值"
+
+[cli.benchmark.attribution.queries]
+other = "对齐查询数"
+
+[cli.benchmark.attribution.keyword-hits]
+other = "关键词路命中相关文档的查询数"
+
+[cli.benchmark.attribution.vector-hits]
+other = "向量路命中相关文档的查询数"
+
+[cli.benchmark.attribution.hybrid-hits]
+other = "混合命中相关文档的查询数"
+
+[cli.benchmark.attribution.both-hits]
+other = "两路都命中的查询数"
+
+[cli.benchmark.attribution.keyword-only-hits]
+other = "仅关键词路命中的查询数"
+
+[cli.benchmark.attribution.vector-only-hits]
+other = "仅向量路命中的查询数"
+
+[cli.benchmark.attribution.neither-hits]
+other = "两路都未命中的查询数"
+
+[cli.benchmark.attribution.gain-over-keyword]
+other = "混合相对关键词单路的 Recall 增量"
+
+[cli.benchmark.attribution.gain-over-vector]
+other = "混合相对向量单路的 Recall 增量"
+
+[cli.benchmark.attribution.items-keyword-only]
+other = "混合条目中仅来自关键词路的条数"
+
+[cli.benchmark.attribution.items-vector-only]
+other = "混合条目中仅来自向量路的条数"
+
+[cli.benchmark.attribution.items-both]
+other = "混合条目中两路都有的条数"
+
+[cli.benchmark.attribution.items-other]
+other = "混合条目中两路 topK 都没有的条数"
+
+
+
+
+

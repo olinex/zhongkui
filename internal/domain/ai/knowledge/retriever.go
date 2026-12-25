@@ -4,14 +4,17 @@ package knowledge
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cloudwego/eino/components/model"
 	"github.com/cloudwego/eino/components/retriever"
 	"github.com/cloudwego/eino/schema"
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -63,6 +66,10 @@ type RetrieveTrace struct {
 	VectorMs float64
 	// KeywordMs 关键词路 SQL 耗时
 	KeywordMs float64
+	// PathStageMs 检索路阶段的墙钟耗时：从开始执行检索路到两路都完成（含查询向量化）。两路并发时
+	// 它是较慢一路的耗时（小于 EmbedMs+VectorMs+KeywordMs 之和）；单路模式下等于该路的阶段耗时。
+	// 报告用它判断分路耗时是否已被并发掩盖，不要把两路 P95 相加当作阶段耗时。
+	PathStageMs float64
 	// FuseMs 融合、去重与候选截断耗时
 	FuseMs float64
 	// RerankMs LLM 重排耗时
@@ -85,6 +92,17 @@ type RetrieveTrace struct {
 	FineRerank bool
 	// TopK 本次检索实际返回的条数上限（自适应开启时为 CAR 动态结果，0 表示判定无相关切片）
 	TopK int
+	// LowConfidence 结果集是否整体低置信度：相关度阈值过滤后为空、结果为空，或向量路最高分低于
+	// retrieval.minVectorSimilarity（关键词单路按分数分布判据）时为 true
+	LowConfidence bool
+	// VectorSeparation 向量路最高分相对其余候选的分离度（未启用或样本不足时为 0）
+	VectorSeparation float64
+	// KeywordSeparation 关键词路最高分相对其余候选的分离度（未启用或样本不足时为 0）
+	KeywordSeparation float64
+	// VectorTopScore 向量路最高分（余弦相似度；该路未启用或没有命中时为 0）
+	VectorTopScore float64
+	// KeywordTopScore 关键词路最高分（ts_rank_cd；该路未启用或没有命中时为 0）
+	KeywordTopScore float64
 }
 
 // RetrieveOptions 是 Retriever.Retrieve 的实现专属调用参数，经 retriever.Option 注入。
@@ -101,6 +119,13 @@ type RetrieveOptions struct {
 	// KeywordStrictOnly 关键词路是否只用严格层过滤与排序（取自 retrieval.keywordRelaxed=false）：
 	// 零值表示默认行为（宽松层负责召回、严格层负责排序）
 	KeywordStrictOnly bool
+	// KeywordScanLimit 关键词路参与排序的候选行数上限（取自 retrieval.keywordScanLimit）：命中
+	// 行数超过该值时放弃本路（该路耗时随命中行数线性增长），使耗时与语料规模脱钩；非正数时取
+	// 默认值（见 keywordDefaultScanLimit）
+	KeywordScanLimit int
+	// KeywordTimeoutMs 关键词路 SQL 的语句超时毫秒数（取自 retrieval.keywordTimeoutMs）：超时即
+	// 放弃该路并降级为其余路径的结果，检索本身不失败；<=0 表示不设超时
+	KeywordTimeoutMs int
 	// DocIDs 限定检索的文档 ID 列表，为空表示不限定
 	DocIDs []uint
 	// Format 限定检索的知识文档格式分区（如 native_api / schema / capability / generated），
@@ -127,6 +152,9 @@ type RetrieveOptions struct {
 	// 本开关只决定融合去重之后是否再用 flash 档位模型对并集候选精排；默认取行为参数
 	// retrieval.fineRerank，基准与诊断可经 WithFineRerank 按次覆盖
 	FineRerank bool
+	// MinVectorSimilarity 向量路最高分的相似度下限（取自 retrieval.minVectorSimilarity）：最高分
+	// 低于该值时结果集标记低置信度；0 表示关闭
+	MinVectorSimilarity float64
 	// Trace 观测快照：非空时由 Retrieve 填充阶段耗时与重排用量，仅供基准与诊断使用。
 	Trace *RetrieveTrace
 }
@@ -183,7 +211,7 @@ func WithCandidates(candidates int) retriever.Option {
 }
 
 // WithFineRerank 覆盖本次检索是否开启精细重排：默认值来自行为参数 retrieval.fineRerank，
-// 本选项供重排基准与诊断按次开关。关闭时融合（rrf / weighted）后直接按分数取 TopK。
+// 本选项供基准臂与诊断按次开关。关闭时融合（rrf / weighted）后直接按分数取 TopK。
 func WithFineRerank(enabled bool) retriever.Option {
 	return retriever.WrapImplSpecificOptFn(func(o *RetrieveOptions) {
 		o.FineRerank = enabled
@@ -219,8 +247,9 @@ func WithSearchPaths(paths config.RetrievalPaths) retriever.Option {
 // 各路条数的较大值（上限 MaxTopK）。精细重排（retrieval.fineRerank，出厂关闭）：关闭时直接截断；
 // 开启时对并集走 flash 档位 LLM 精排。精排在「档位不可用」时跳过（记录跳过指标）、在「调用或
 // 解析失败」时回落融合顺序（记录降级指标），绝不切换到其他档位，也不让检索本身失败。
-// 最终结果按 retrieval.minRelevanceScore 过滤，整批低于阈值时标记 lowConfidence 供工具层
-// 提示模型「没有可用依据」。
+// 最终结果按 retrieval.minRelevanceScore 过滤，并在「整批低于阈值」「结果为空」或「向量路最高分低于
+// retrieval.minVectorSimilarity」（关键词单路按分数分布兜底）时标记 lowConfidence 供工具层提示
+// 模型「没有可用依据」。
 // 每次检索命中后异步回写命中文档的使用统计（use_count / last_used_at），供知识库
 // 运营判断哪些文档真正被用到。
 type Retriever struct {
@@ -282,12 +311,15 @@ func (r *Retriever) retrieveOptions(opts ...retriever.Option) *RetrieveOptions {
 		Candidates:            settings.Retrieval.Candidates,
 		Fusion:                settings.Retrieval.Fusion,
 		FineRerank:            settings.Retrieval.FineRerank,
+		MinVectorSimilarity:   settings.Retrieval.MinVectorSimilarity,
 		Weights: retrieval.FusionWeights{
 			Vector:  settings.Retrieval.WeightVector,
 			Keyword: settings.Retrieval.WeightKeyword,
 		},
 		KeywordWindow:     settings.Retrieval.KeywordWindow,
 		KeywordStrictOnly: !settings.Retrieval.KeywordRelaxed,
+		KeywordScanLimit:  settings.Retrieval.KeywordScanLimit,
+		KeywordTimeoutMs:  settings.Retrieval.KeywordTimeoutMs,
 	}, opts...)
 	if o.Candidates <= 0 {
 		o.Candidates = o.MaxTopK
@@ -297,6 +329,9 @@ func (r *Retriever) retrieveOptions(opts ...retriever.Option) *RetrieveOptions {
 	}
 	if o.KeywordWindow < 2 {
 		o.KeywordWindow = textsearch.DefaultQueryWindow
+	}
+	if o.KeywordScanLimit <= 0 {
+		o.KeywordScanLimit = keywordDefaultScanLimit
 	}
 	return o
 }
@@ -325,36 +360,62 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, opts ...retrieve
 	var (
 		vectorHits  []*retrieval.RetrievalResult
 		keywordHits []*retrieval.RetrievalResult
+		embedMs     float64
+		vectorMs    float64
+		keywordMs   float64
 	)
-	if pathsIncludeVector(o.Paths) {
-		stageStart := time.Now()
-		queryVec, err := r.embed.EmbedStrings(ctx, []string{query})
-		if err != nil {
-			return nil, errors.WithStack(err)
-		}
-		if trace != nil {
-			trace.EmbedMs = float64(time.Since(stageStart).Microseconds()) / 1000
-		}
-		stageStart = time.Now()
-		var vectorErr error
-		if vectorHits, vectorErr = r.vectorRetrieve(ctx, o, queryVec[0]); vectorErr != nil {
+	vectorOn, keywordOn := pathsIncludeVector(o.Paths), pathsIncludeKeyword(o.Paths)
+	stageStart := time.Now()
+	switch {
+	case vectorOn && keywordOn && r.canRunPathsConcurrently():
+		// 两路并发：关键词路不依赖查询向量，与向量化同时起跑；向量路 SQL 依赖向量化结果，故在同一个
+		// goroutine 内串行。两路各自只写自己的返回变量，Wait 之后再统一写 trace，避免并发写共享状态。
+		// 两路都启用时该阶段墙钟取较慢的一路，而不是两路相加。
+		var (
+			wg         sync.WaitGroup
+			vectorErr  error
+			keywordErr error
+		)
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			vectorHits, embedMs, vectorMs, vectorErr = r.retrieveVectorPath(ctx, o, query)
+		}()
+		go func() {
+			defer wg.Done()
+			keywordHits, keywordMs, keywordErr = r.retrieveKeywordPath(ctx, o, query)
+		}()
+		wg.Wait()
+		if vectorErr != nil {
 			return nil, errors.WithStack(vectorErr)
 		}
-		if trace != nil {
-			trace.VectorMs = float64(time.Since(stageStart).Microseconds()) / 1000
-		}
-	}
-	if pathsIncludeKeyword(o.Paths) {
-		stageStart := time.Now()
-		var keywordErr error
-		if keywordHits, keywordErr = r.keywordRetrieve(ctx, o, query); keywordErr != nil {
+		if keywordErr != nil {
 			return nil, errors.WithStack(keywordErr)
-		}
-		if trace != nil {
-			trace.KeywordMs = float64(time.Since(stageStart).Microseconds()) / 1000
 		}
 		// 关键词路候选条数是「中文关键词召回是否变弱」的唯一线上直接观测量（见 metrics.go）
 		recordKeywordHits(ctx, len(keywordHits))
+	default:
+		// 单路模式，或连接不足以支撑并发（见 canRunPathsConcurrently）：向量路、关键词路顺序执行
+		if vectorOn {
+			var err error
+			if vectorHits, embedMs, vectorMs, err = r.retrieveVectorPath(ctx, o, query); err != nil {
+				return nil, errors.WithStack(err)
+			}
+		}
+		if keywordOn {
+			var err error
+			if keywordHits, keywordMs, err = r.retrieveKeywordPath(ctx, o, query); err != nil {
+				return nil, errors.WithStack(err)
+			}
+			// 关键词路候选条数是「中文关键词召回是否变弱」的唯一线上直接观测量（见 metrics.go）
+			recordKeywordHits(ctx, len(keywordHits))
+		}
+	}
+	if trace != nil {
+		trace.EmbedMs = embedMs
+		trace.VectorMs = vectorMs
+		trace.KeywordMs = keywordMs
+		trace.PathStageMs = float64(time.Since(stageStart).Microseconds()) / 1000
 	}
 	// 路内 CAR：在融合之前按各路的原始分（余弦相似度 / ts_rank_cd）独立决定条数。融合分的
 	// RRF 名次分只由名次决定（k=60），两路命中会形成差异不足 2% 的平台，直接对融合分聚类无法
@@ -366,7 +427,7 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, opts ...retrieve
 	if pathsIncludeKeyword(o.Paths) {
 		keywordTopK = r.pathTopK(o, keywordHits)
 	}
-	stageStart := time.Now()
+	stageStart = time.Now()
 	cands := retrieval.FuseRetrievalResults(vectorHits, keywordHits, o.Fusion, o.Weights)
 	// 内容去重先于候选截断与重排：重复命中会占掉 candidates/topK 名额、把真正独立的候选
 	// 挤出短名单，还会让重排在同一段文本的多个副本上重复判定（见 dedupeSimilarResults）
@@ -381,13 +442,25 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, opts ...retrieve
 		selectionOf(vectorHits, vectorTopK), selectionOf(keywordHits, keywordTopK))
 
 	// 重排、降级与相关度阈值统一由 finalizeResults 处理（见该方法的降级阶梯）
-	final, lowConfidence := r.finalizeResults(ctx, o, query, cands, input, topK)
+	final, thresholdLow := r.finalizeResults(ctx, o, query, cands, input, topK)
+	// 置信度取两种判据的并集：相关度阈值过滤后为空（thresholdLow），或各路原始分都没有可分辨的
+	// 相关命中（distributionLow）。空结果同样标记，与工具层「无命中即低置信度」同一口径。
+	distributionLow, vectorSeparation, keywordSeparation := pathConfidence(o, vectorHits, keywordHits)
+	lowConfidence := thresholdLow || distributionLow || len(final) == 0
+	if lowConfidence {
+		recordLowConfidence(ctx)
+	}
 	// 低置信度是结果集级事实：同一批保留条目取同一值，经 MetaData 透传到工具层
 	for _, res := range final {
 		res.LowConfidence = lowConfidence
 	}
 	docs := toSchemaDocuments(final)
 	if trace != nil {
+		trace.LowConfidence = lowConfidence
+		trace.VectorSeparation = vectorSeparation
+		trace.KeywordSeparation = keywordSeparation
+		trace.VectorTopScore = topScoreOf(vectorHits)
+		trace.KeywordTopScore = topScoreOf(keywordHits)
 		trace.TotalMs = float64(time.Since(start).Microseconds()) / 1000
 	}
 	// 命中回写使用统计：仅统计最终返回的文档，异步执行且失败仅告警，不影响检索结果
@@ -398,8 +471,9 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, opts ...retrieve
 // finalizeResults 按给定条数收敛最终结果：rrf 直接取融合序前 topK；llm 用入参 input（各路入选项
 // 的并集，见 rerankInput）交 flash 档位精排后取前 topK；topK 为 0 时不取候选、不调用模型。
 // 降级阶梯：档位客户端未注入时跳过（不是故障），解析失败或调用失败时记降级指标与告警后回落
-// 融合排序（重排不可用不应让检索失败）。最后按 retrieval.minRelevanceScore 过滤，并返回结果集
-// 是否低置信度（最高分不足阈值、全部被过滤）。trace 非空时记录模式、动态条数、跳过 / 回落与用量。
+// 融合排序（重排不可用不应让检索失败）。最后按 retrieval.minRelevanceScore 过滤，并返回阈值判据
+// 下的低置信度（最高分不足阈值、全部被过滤）；分布判据与指标记录由 Retrieve 合并处理。
+// trace 非空时记录模式、动态条数、跳过 / 回落与用量。
 func (r *Retriever) finalizeResults(ctx context.Context, o *RetrieveOptions, query string, cands, input []*retrieval.RetrievalResult, topK int) ([]*retrieval.RetrievalResult, bool) {
 	trace := o.Trace
 	if trace != nil {
@@ -423,9 +497,6 @@ func (r *Retriever) finalizeResults(ctx context.Context, o *RetrieveOptions, que
 		final = r.finalizeWithLLM(ctx, query, input, topK, trace)
 	}
 	final, lowConfidence := retrieval.ApplyRelevanceThreshold(final, r.params.Get().Retrieval.MinRelevanceScore)
-	if lowConfidence {
-		recordLowConfidence(ctx)
-	}
 	return final, lowConfidence
 }
 
@@ -447,6 +518,60 @@ func (r *Retriever) resolveTopK(o *RetrieveOptions, cands []*retrieval.Retrieval
 	return min(chosen, limit)
 }
 
+// pathConfidence 判定本次结果集是否缺乏可用依据，并返回两路分布判据的标准化偏离供观测：
+//   - 向量路启用时以该路最高分与绝对阈值 retrieval.minVectorSimilarity 比较（余弦相似度是绝对
+//     量级，须按 embedding 模型定标）：低于阈值即整批标记。分布形状判据不适用于该路——它在
+//     「多条同样相关」的宽泛查询上会把有命中的结果误标成噪声；
+//   - 向量路未启用（关键词单路诊断）时回落到分布判据：该路最高分显著偏离本路候选分布即视为
+//     有依据（关键词路只有 ts_rank_cd，没有可跨语料比较的绝对量级）；
+//   - 阈值为 0、该路没有候选或样本不足时判据不生效，返回 false 不误报。
+func pathConfidence(o *RetrieveOptions, vectorHits, keywordHits []*retrieval.RetrievalResult) (low bool, vectorSeparation, keywordSeparation float64) {
+	vectorOn, keywordOn := pathsIncludeVector(o.Paths), pathsIncludeKeyword(o.Paths)
+	var keywordJudged, keywordDistinct bool
+	if vectorOn {
+		vectorSeparation, _, _ = retrieval.SeparationOf(rawScoresOf(vectorHits))
+	}
+	if keywordOn {
+		keywordSeparation, keywordJudged, keywordDistinct = retrieval.SeparationOf(rawScoresOf(keywordHits))
+	}
+	switch {
+	case vectorOn:
+		if o.MinVectorSimilarity <= 0 || len(vectorHits) == 0 {
+			return false, vectorSeparation, keywordSeparation
+		}
+		return topScoreOf(vectorHits) < o.MinVectorSimilarity, vectorSeparation, keywordSeparation
+	case keywordOn:
+		if !keywordJudged {
+			return false, vectorSeparation, keywordSeparation
+		}
+		return !keywordDistinct, vectorSeparation, keywordSeparation
+	default:
+		return false, vectorSeparation, keywordSeparation
+	}
+}
+
+// rawScoresOf 取出某一路命中的原始分（该路已按自身相关度降序），供条数决策与置信度判定共用。
+func rawScoresOf(hits []*retrieval.RetrievalResult) []float64 {
+	scores := make([]float64, 0, len(hits))
+	for _, hit := range hits {
+		if hit != nil {
+			scores = append(scores, hit.Score)
+		}
+	}
+	return scores
+}
+
+// topScoreOf 返回某一路降序命中的最高分（跳过 nil），没有命中时返回 0：该值是该路原始分的
+// 绝对量级（余弦相似度 / ts_rank_cd），供基准定标低置信度的绝对阈值。
+func topScoreOf(hits []*retrieval.RetrievalResult) float64 {
+	for _, hit := range hits {
+		if hit != nil {
+			return hit.Score
+		}
+	}
+	return 0
+}
+
 // pathTopK 计算单路的路内 CAR 条数：取该路前 min(MaxTopK, 命中数) 条候选，按该路原始分的
 // 一维聚类与相对阈值决定条数（算法与口径见 retrieval.AdaptiveTopK）；关闭自适应时直接取上限，
 // 该路没有命中或上限非正数时返回 0。
@@ -458,13 +583,7 @@ func (r *Retriever) pathTopK(o *RetrieveOptions, hits []*retrieval.RetrievalResu
 	if !o.AdaptiveTopK {
 		return limit
 	}
-	scores := make([]float64, len(hits))
-	for i, hit := range hits {
-		if hit != nil {
-			scores[i] = hit.Score
-		}
-	}
-	return retrieval.AdaptiveTopK(scores, limit, o.AdaptiveScoreRatio, o.AdaptiveMinClusterGap)
+	return retrieval.AdaptiveTopK(rawScoresOf(hits), limit, o.AdaptiveScoreRatio, o.AdaptiveMinClusterGap)
 }
 
 // rerankInput 构造 LLM 精排输入：自适应开启时取各路入选项在融合结果上的并集（宽度随各路 CAR
@@ -724,6 +843,48 @@ func (s *Searcher) Search(ctx context.Context, query string, format docconv.Form
 	return hits, nil
 }
 
+// canRunPathsConcurrently 报告两路能否并发：只有连接池才能为两条查询各分配一条连接；事务句柄
+// （Statement.ConnPool 为 *sql.Tx，例如测试用事务或调用方显式开启的事务）只有一条连接，并发
+// 使用会让同一连接被同时读写，因此这类情况退化为顺序执行。
+func (r *Retriever) canRunPathsConcurrently() bool {
+	if r.db == nil || r.db.Statement == nil {
+		return false
+	}
+	if _, inTx := r.db.Statement.ConnPool.(*sql.Tx); inTx {
+		return false
+	}
+	return true
+}
+
+// retrieveVectorPath 执行向量路并返回查询向量化与向量 SQL 两段耗时：先取查询向量（向量化失败即
+// 返回错误），再按余弦距离检索。供并发与顺序两条执行路径复用，计时口径一致。
+func (r *Retriever) retrieveVectorPath(ctx context.Context, o *RetrieveOptions, query string) ([]*retrieval.RetrievalResult, float64, float64, error) {
+	embedStart := time.Now()
+	queryVec, err := r.embed.EmbedStrings(ctx, []string{query})
+	embedMs := float64(time.Since(embedStart).Microseconds()) / 1000
+	if err != nil {
+		return nil, embedMs, 0, errors.WithStack(err)
+	}
+	sqlStart := time.Now()
+	hits, err := r.vectorRetrieve(ctx, o, queryVec[0])
+	vectorMs := float64(time.Since(sqlStart).Microseconds()) / 1000
+	if err != nil {
+		return nil, embedMs, vectorMs, errors.WithStack(err)
+	}
+	return hits, embedMs, vectorMs, nil
+}
+
+// retrieveKeywordPath 执行关键词路并返回该路耗时：不调用 embedding，因此可与向量化并发。
+func (r *Retriever) retrieveKeywordPath(ctx context.Context, o *RetrieveOptions, query string) ([]*retrieval.RetrievalResult, float64, error) {
+	sqlStart := time.Now()
+	hits, err := r.keywordRetrieve(ctx, o, query)
+	keywordMs := float64(time.Since(sqlStart).Microseconds()) / 1000
+	if err != nil {
+		return nil, keywordMs, errors.WithStack(err)
+	}
+	return hits, keywordMs, nil
+}
+
 // vectorRetrieve 执行向量路检索：按余弦距离（embedding <=> ?）升序取 candidates 条。
 func (r *Retriever) vectorRetrieve(ctx context.Context, o *RetrieveOptions, vec []float64) ([]*retrieval.RetrievalResult, error) {
 	if o.Candidates <= 0 || len(vec) == 0 {
@@ -758,11 +919,28 @@ func (r *Retriever) vectorRetrieve(ctx context.Context, o *RetrieveOptions, vec 
 // 不做语料统计的前提下近似「既紧致又不偏爱长块」。
 const keywordRankNormalization = 1
 
+// keywordDefaultScanLimit 是关键词路候选行数上限的默认值：该路的耗时随命中行数线性增长
+// （20 万行约 1.5s），而 medium 语料（3535 行）的命中行数约 500 行，故该上限对中小语料等价于
+// 全量排序；命中行数超过上限时放弃本路（见 keywordRetrieve），把耗时收敛为常数。
+const keywordDefaultScanLimit = 1000
+
 // keywordRetrieve 执行关键词路检索：索引与查询同源词元化（CJK 相邻二元组 + 拉丁词元），查询串
-// 由 textsearch.BuildQuery 构造为双层——宽松层负责过滤召回（段内二元组全 OR、段间 AND），严格层
-// 负责排序加权（窗口内允许漏一个二元组）。命中按「严格层是否成立」优先、ts_rank_cd 降序取
-// candidates 条：精确命中排在宽松命中之前，而只共享个别二元组的分块仍能进入候选但不占前排。
-// 查询没有任何词元（如纯标点）时跳过本路返回空结果。
+// 由 textsearch.BuildQuery 一次构造出过滤、排序与严格层三部分——宽松层过滤召回（CJK 二元组 OR
+// 池、拉丁词元「至少命中任意两个实词」、两侧 AND），Rank 只做排序加权（两侧词元各并成一个 OR
+// 池，命中词元越多越紧致分越高），严格层作为首选排序键（CJK 窗口内允许漏一个二元组、拉丁词元
+// 全部命中）。命中按「严格层是否成立」优先、ts_rank_cd 降序取 candidates 条。
+// 过滤条件取 Coverage 的逐词计数形态（见 keywordFilterClause）：结果集与纯 tsquery 形态的
+// Relaxed 完全一致，但每个拉丁词元只求值一次，避免两两组合把逐行过滤成本抬到 O(n²)。
+// 规模化收敛分两步、且只做「精确或放弃」，不做近似取样：
+//   - **候选行数上限**（KeywordScanLimit）：先只取主键探测命中行数，超过上限即放弃本路并记
+//     knowledge.keyword.exceeded_total。上限之内则对**全部**命中行精确排序，质量与不设上限时
+//     逐条相同；之所以不截断取样，是因为取样按物理顺序取前若干行，在长断言上等于随机候选，
+//     会以噪声形式污染 RRF 名次（比不跑更糟）。
+//   - **语句超时**（KeywordTimeoutMs）：兜住候选上限覆盖不到的「命中率低但租户极大」场景——
+//     此时扫描全表本身就很贵，超时即放弃该路并记 knowledge.keyword.timeout_total。
+//
+// 两种放弃都只让关键词路缺席、检索降级为其余路径（与重排不可用的降级口径一致），检索本身不失败。
+// 查询没有任何词元（如纯标点）时同样跳过本路返回空结果。
 func (r *Retriever) keywordRetrieve(ctx context.Context, o *RetrieveOptions, query string) ([]*retrieval.RetrievalResult, error) {
 	if o.Candidates <= 0 {
 		return nil, nil
@@ -772,34 +950,151 @@ func (r *Retriever) keywordRetrieve(ctx context.Context, o *RetrieveOptions, que
 	if !ok {
 		return nil, nil
 	}
-	filterQuery := tsQuery.Relaxed
+	filterExpr, filterArgs := keywordFilterClause(tsQuery, o.KeywordStrictOnly)
+	// 回滚口径（只用严格层）下排序同样只用严格层查询串，保持与过滤一致的对照语义
+	rankQuery := tsQuery.Rank
 	if o.KeywordStrictOnly {
-		filterQuery = tsQuery.Strict
+		rankQuery = tsQuery.Strict
 	}
-	q := r.db.Table("knowledge_chunks AS c").
-		Select("c.document_id, c.tenant_name, c.chunk_index, c.heading_path, c.content, d.title, ts_rank_cd(c.search, to_tsquery('simple', ?), ?) AS score", filterQuery, keywordRankNormalization).
-		Joins("JOIN knowledge_documents AS d ON d.id = c.document_id AND d.deleted_at IS NULL").
-		Where("c.tenant_name IN ?", base.TenantScope(o.TenantName)).
-		Where("c.search @@ to_tsquery('simple', ?)", filterQuery)
-	if len(o.DocIDs) > 0 {
-		q = q.Where("c.document_id IN ?", o.DocIDs)
+	// 直接构造 RetrieveOptions 的诊断调用方可能不填该值，这里与 retrieveOptions 用同一默认值兜底
+	scanLimit := o.KeywordScanLimit
+	if scanLimit <= 0 {
+		scanLimit = keywordDefaultScanLimit
 	}
-	if o.Format != "" {
-		q = q.Where("d.format = ?", string(o.Format))
+
+	ids, exceeded, err := r.keywordCandidateIDs(ctx, o, filterExpr, filterArgs, scanLimit)
+	if err != nil {
+		if isStatementTimeout(err) {
+			recordKeywordTimeout(ctx)
+			return nil, nil
+		}
+		return nil, errors.WithStack(err)
 	}
-	q = q.Order(clause.OrderBy{Expression: gorm.Expr(
-		"(c.search @@ to_tsquery('simple', ?)) DESC, ts_rank_cd(c.search, to_tsquery('simple', ?), ?) DESC",
-		tsQuery.Strict, filterQuery, keywordRankNormalization)}).
-		Limit(o.Candidates)
+	if exceeded {
+		recordKeywordExceeded(ctx)
+		return nil, nil
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+
 	var rows []struct {
 		ai.KnowledgeChunk
 		Title string
 		Score float64
 	}
-	if err := q.Scan(&rows).Error; err != nil {
+	run := func(tx *gorm.DB) error {
+		return tx.Table("knowledge_chunks AS c").
+			Select("c.document_id, c.tenant_name, c.chunk_index, c.heading_path, c.content, d.title, ts_rank_cd(c.search, to_tsquery('simple', ?), ?) AS score", rankQuery, keywordRankNormalization).
+			Joins("JOIN knowledge_documents AS d ON d.id = c.document_id AND d.deleted_at IS NULL").
+			Where("c.id IN ?", ids).
+			Order(clause.OrderBy{Expression: gorm.Expr(
+				"(c.search @@ to_tsquery('simple', ?)) DESC, ts_rank_cd(c.search, to_tsquery('simple', ?), ?) DESC",
+				tsQuery.Strict, rankQuery, keywordRankNormalization)}).
+			Limit(o.Candidates).
+			Scan(&rows).Error
+	}
+	if err := r.withKeywordTimeout(ctx, o.KeywordTimeoutMs, run); err != nil {
+		if isStatementTimeout(err) {
+			recordKeywordTimeout(ctx)
+			return nil, nil
+		}
 		return nil, errors.WithStack(err)
 	}
 	return retrieval.RowsToResults(rows), nil
+}
+
+// keywordCandidateIDs 取关键词路的候选主键：只探测 scanLimit+1 条命中行，返回首行数是否超过上限。
+// 超过上限时调用方放弃本路——不做近似取样，避免以物理顺序截断把无关分块带进融合名次。
+func (r *Retriever) keywordCandidateIDs(ctx context.Context, o *RetrieveOptions, filterExpr string, filterArgs []any, scanLimit int) ([]uint, bool, error) {
+	var ids []uint
+	run := func(tx *gorm.DB) error {
+		q := tx.Table("knowledge_chunks AS c").
+			Select("c.id").
+			Joins("JOIN knowledge_documents AS d ON d.id = c.document_id AND d.deleted_at IS NULL").
+			Where("c.tenant_name IN ?", base.TenantScope(o.TenantName)).
+			Where(filterExpr, filterArgs...).
+			Where(formatClause(o), formatArgs(o)...)
+		if len(o.DocIDs) > 0 {
+			q = q.Where("c.document_id IN ?", o.DocIDs)
+		}
+		return q.Limit(scanLimit + 1).Scan(&ids).Error
+	}
+	if err := r.withKeywordTimeout(ctx, o.KeywordTimeoutMs, run); err != nil {
+		return nil, false, err
+	}
+	if len(ids) > scanLimit {
+		return nil, true, nil
+	}
+	return ids, false, nil
+}
+
+// formatClause 返回限定检索格式分区的附加条件：未指定 Format 时条件恒真，避免调用方在 GORM
+// 链上分支拼接。
+func formatClause(o *RetrieveOptions) string {
+	if o.Format == "" {
+		return "TRUE"
+	}
+	return "d.format = ?"
+}
+
+// formatArgs 返回 tenantFormatClause 对应的参数。
+func formatArgs(o *RetrieveOptions) []any {
+	if o.Format == "" {
+		return nil
+	}
+	return []any{string(o.Format)}
+}
+
+// withKeywordTimeout 在事务内执行关键词路查询，并按需设置语句级超时：SET LOCAL 只在当前事务
+// 生效，不会污染连接池。timeoutMs <= 0 时直接执行，不额外开启事务开销以上的语义变化。
+func (r *Retriever) withKeywordTimeout(ctx context.Context, timeoutMs int, run func(tx *gorm.DB) error) error {
+	if timeoutMs <= 0 {
+		return run(r.db.WithContext(ctx))
+	}
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// SET LOCAL 不接受绑定参数，这里拼的是受结构体 binding 约束在 0–5000 的整数，无注入面
+		if err := tx.Exec("SET LOCAL statement_timeout = " + strconv.Itoa(timeoutMs)).Error; err != nil {
+			return errors.WithStack(err)
+		}
+		return run(tx)
+	})
+}
+
+// isStatementTimeout 报告错误是否由 PostgreSQL 的 statement_timeout 取消语句引起（SQLSTATE
+// 57014，query_canceled）：只有这一类错误按「降级为其余路径」处理，其余错误照常上抛。
+func isStatementTimeout(err error) bool {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return pgErr.Code == "57014"
+	}
+	return false
+}
+
+// keywordFilterClause 把查询串翻译成关键词路的过滤表达式与参数：常规口径用 Coverage 的逐词计数
+// 形态——CJK 部分是 OR 池、拉丁部分要求命中词元数不少于 LatinMinHits，两者 AND；它与纯 tsquery
+// 形态的 Relaxed 结果集完全一致，但每个拉丁词元在查询树里只出现一次，逐行过滤成本从 C(n,2) 组
+// 降到 n 次单词元查找。回滚口径（只用严格层）直接返回严格层 tsquery 条件。
+func keywordFilterClause(q textsearch.Query, strictOnly bool) (string, []any) {
+	if strictOnly {
+		return "c.search @@ to_tsquery('simple', ?)", []any{q.Strict}
+	}
+	conds := make([]string, 0, 2)
+	args := make([]any, 0, len(q.Coverage.Latin)+2)
+	if q.Coverage.CJK != "" {
+		conds = append(conds, "c.search @@ to_tsquery('simple', ?)")
+		args = append(args, q.Coverage.CJK)
+	}
+	if len(q.Coverage.Latin) > 0 {
+		hits := make([]string, 0, len(q.Coverage.Latin))
+		for _, term := range q.Coverage.Latin {
+			hits = append(hits, "(c.search @@ to_tsquery('simple', ?))::int")
+			args = append(args, term)
+		}
+		conds = append(conds, "(("+strings.Join(hits, " + ")+") >= ?)")
+		args = append(args, q.Coverage.LatinMinHits)
+	}
+	return strings.Join(conds, " AND "), args
 }
 
 // DryRun 执行知识库 RAG dry-run：混合检索（参数可覆盖）→ 基于上下文生成回答 →

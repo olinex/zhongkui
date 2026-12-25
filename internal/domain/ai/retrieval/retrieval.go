@@ -30,8 +30,9 @@ type RetrievalResult struct {
 	Content string `json:"content"`
 	// Score 检索相关度分数（融合后得分）
 	Score float64 `json:"score"`
-	// LowConfidence 结果集是否整体低置信度（最高分低于相关度阈值、或全部命中被过滤）：
-	// 同一次检索的所有保留条目取同一值，供工具层提示模型「本次检索可能没有可用依据」。
+	// LowConfidence 结果集是否整体低置信度（最高分低于相关度阈值、全部命中被过滤、结果为空，
+	// 或向量路最高分低于相似度下限；关键词单路按分数分布判据）：同一次检索的所有保留条目取
+	// 同一值，供工具层提示模型「本次检索可能没有可用依据」。
 	LowConfidence bool `json:"lowConfidence,omitempty"`
 }
 
