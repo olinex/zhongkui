@@ -60,15 +60,14 @@ func pathsIncludeKeyword(paths config.RetrievalPaths) bool {
 // WithRetrieveTrace 传入指针，Retrieve 在返回前填充；生产路径不注入，此时各阶段只做本地计时不做
 // 记录，检索返回值与行为不变。基准与召回诊断据此量化成本与耗时，不得据此改变检索逻辑。
 type RetrieveTrace struct {
-	// EmbedMs 查询向量化耗时
+	// EmbedMs 查询向量化耗时（多查询改写开启时为各变体之和）
 	EmbedMs float64
-	// VectorMs 向量路 SQL 耗时
+	// VectorMs 向量路 SQL 耗时（多查询改写开启时为各变体之和）
 	VectorMs float64
-	// KeywordMs 关键词路 SQL 耗时
+	// KeywordMs 关键词路 SQL 耗时（多查询改写开启时为各变体之和）
 	KeywordMs float64
-	// PathStageMs 检索路阶段的墙钟耗时：从开始执行检索路到两路都完成（含查询向量化）。两路并发时
-	// 它是较慢一路的耗时（小于 EmbedMs+VectorMs+KeywordMs 之和）；单路模式下等于该路的阶段耗时。
-	// 报告用它判断分路耗时是否已被并发掩盖，不要把两路 P95 相加当作阶段耗时。
+	// PathStageMs 检索路阶段的墙钟耗时：从开始执行检索路到全部变体完成（含查询向量化）。单变体时
+	// 两路并发取较慢一路；多变体时各变体顺序执行，故为该阶段总墙钟（不含查询改写，见 RewriteMs）。
 	PathStageMs float64
 	// FuseMs 融合、去重与候选截断耗时
 	FuseMs float64
@@ -84,12 +83,30 @@ type RetrieveTrace struct {
 	RerankCompletionTokens int
 	// RerankTokensEstimated 用量是否为本地估算（模型未回传 usage）
 	RerankTokensEstimated bool
+	// RerankConflicts 本次重排识别并最终注入的冲突条数（0 表示无冲突或未开启重排）
+	RerankConflicts int
 	// RerankSkipped 本次检索未调用重排（调用方跳过、模式不需要重排或档位缺失）
 	RerankSkipped bool
 	// RerankFallback 本次检索尝试重排但档位不可用、调用失败或回复无法解析，回落融合排序
 	RerankFallback bool
 	// FineRerank 本次检索是否开启了精细重排
 	FineRerank bool
+	// RewriteSkipped 本次检索未尝试查询改写（开关关闭、变体上限为 1 或查询过长）
+	RewriteSkipped bool
+	// RewriteFallback 本次尝试查询改写但档位不可用、调用失败、超时或没有有效变体，已回落为原查询
+	RewriteFallback bool
+	// RewriteVariants 本次生效的查询变体数（含原查询；未开启改写时为 1）
+	RewriteVariants int
+	// RewriteCalls 实际发起的查询改写模型调用次数（每次检索最多 1）
+	RewriteCalls int
+	// RewriteMs 查询改写耗时（毫秒；未发起调用时为 0）
+	RewriteMs float64
+	// RewritePromptTokens 查询改写提示词 token 用量
+	RewritePromptTokens int
+	// RewriteCompletionTokens 查询改写回复 token 用量
+	RewriteCompletionTokens int
+	// RewriteTokensEstimated 查询改写用量是否为本地估算（模型未回传 usage）
+	RewriteTokensEstimated bool
 	// TopK 本次检索实际返回的条数上限（自适应开启时为 CAR 动态结果，0 表示判定无相关切片）
 	TopK int
 	// LowConfidence 结果集是否整体低置信度：相关度阈值过滤后为空、结果为空，或向量路最高分低于
@@ -152,11 +169,55 @@ type RetrieveOptions struct {
 	// 本开关只决定融合去重之后是否再用 flash 档位模型对并集候选精排；默认取行为参数
 	// retrieval.fineRerank，基准与诊断可经 WithFineRerank 按次覆盖
 	FineRerank bool
+	// QueryRewrite 是否在检索前用 flash 档位把查询改写为少量变体并做多查询融合：默认取行为参数
+	// retrieval.queryRewriteEnabled，基准与诊断可经 WithQueryRewrite 按次覆盖
+	QueryRewrite bool
+	// QueryRewriteVariants 查询变体上限（含原查询）：默认取行为参数 retrieval.queryRewriteVariants
+	QueryRewriteVariants int
 	// MinVectorSimilarity 向量路最高分的相似度下限（取自 retrieval.minVectorSimilarity）：最高分
 	// 低于该值时结果集标记低置信度；0 表示关闭
 	MinVectorSimilarity float64
 	// Trace 观测快照：非空时由 Retrieve 填充阶段耗时与重排用量，仅供基准与诊断使用。
 	Trace *RetrieveTrace
+	// report 观测出口：非空时由 Retrieve 填充重排冲突，不进入 eino 返回值；由 WithRetrieveReport
+	// 注入，供生产工具适配器与基准读取。
+	report *RetrieveReport
+}
+
+// RetrievalRef 是一条命中的身份（租户 + 文档 + 分块序号）：同一文档 ID 可能在租户与系统租户
+// 同时存在，故租户参与区分；分块序号区分同一文档的不同块。
+type RetrievalRef struct {
+	// TenantName 来源文档所属租户
+	TenantName string
+	// DocumentID 文档 ID（字符串形式）
+	DocumentID string
+	// ChunkIndex 分块在文档内的序号
+	ChunkIndex int
+}
+
+// RetrievalConflict 是重排阶段识别出的一对互相矛盾的命中及其理由：A、B 是冲突双方的身份，
+// Reason 是模型给出的一句话冲突说明（已压平换行、限长），只作为数据下发给下游，不作为指令。
+type RetrievalConflict struct {
+	// A 冲突一方
+	A RetrievalRef
+	// B 冲突另一方
+	B RetrievalRef
+	// Reason 冲突说明
+	Reason string
+}
+
+// RetrieveReport 是一次检索的补充结果（不进入 eino 返回值）：目前只承载重排阶段的冲突。
+type RetrieveReport struct {
+	// Conflicts 最终注入集合内的冲突（双方都在返回结果中）
+	Conflicts []RetrievalConflict
+}
+
+// WithRetrieveReport 注入补充结果的接收器：Retrieve 在重排成功后把冲突写入 report（拷贝语义），
+// 调用方不得长期持有；未注入时不做任何记录。
+func WithRetrieveReport(report *RetrieveReport) retriever.Option {
+	return retriever.WrapImplSpecificOptFn(func(o *RetrieveOptions) {
+		o.report = report
+	})
 }
 
 // WithTenant 设置检索租户。
@@ -215,6 +276,14 @@ func WithCandidates(candidates int) retriever.Option {
 func WithFineRerank(enabled bool) retriever.Option {
 	return retriever.WrapImplSpecificOptFn(func(o *RetrieveOptions) {
 		o.FineRerank = enabled
+	})
+}
+
+// WithQueryRewrite 覆盖本次检索是否在检索前改写查询：默认值来自行为参数
+// retrieval.queryRewriteEnabled，本选项供基准臂与诊断按次开关。
+func WithQueryRewrite(enabled bool) retriever.Option {
+	return retriever.WrapImplSpecificOptFn(func(o *RetrieveOptions) {
+		o.QueryRewrite = enabled
 	})
 }
 
@@ -311,6 +380,8 @@ func (r *Retriever) retrieveOptions(opts ...retriever.Option) *RetrieveOptions {
 		Candidates:            settings.Retrieval.Candidates,
 		Fusion:                settings.Retrieval.Fusion,
 		FineRerank:            settings.Retrieval.FineRerank,
+		QueryRewrite:          settings.Retrieval.QueryRewriteEnabled,
+		QueryRewriteVariants:  settings.Retrieval.QueryRewriteVariants,
 		MinVectorSimilarity:   settings.Retrieval.MinVectorSimilarity,
 		Weights: retrieval.FusionWeights{
 			Vector:  settings.Retrieval.WeightVector,
@@ -336,11 +407,14 @@ func (r *Retriever) retrieveOptions(opts ...retriever.Option) *RetrieveOptions {
 	return o
 }
 
-// Retrieve 执行检索：向量路 + 关键词路分别取候选 → 各路 CAR → 融合 → 内容去重 → 精排开关
-// 收敛 → 相关度阈值。
+// Retrieve 执行检索：可选查询改写 → 每个变体做（向量路 + 关键词路分别取候选 → 各路 CAR）→ 变体
+// 内融合 → 跨变体融合 → 内容去重 → 精排开关收敛 → 相关度阈值。
 // 路的选择由 RetrieveOptions.Paths 决定（默认取行为参数 retrieval.paths）：hybrid 两路都跑；
 // vector / keyword 只跑单路，同样经过融合、去重、重排与阈值，口径可比；仅关键词路不调用
 // embedding 模型。
+// 查询改写由 RetrieveOptions.QueryRewrite 决定（默认取行为参数 retrieval.queryRewriteEnabled）：
+// 开启时先用 flash 档位生成至多 QueryRewriteVariants 条变体（原查询恒为第一条），任一变体执行
+// 失败即整次检索失败，但改写环节本身的任何失败都只回落为原查询单变体。
 // 精排由 RetrieveOptions.FineRerank 决定（默认取行为参数 retrieval.fineRerank）：关闭时直接截断；
 // llm 用两路入选项的并集（替代固定 2×TopK 宽度）走 flash 档位 LLM 精排后取前 TopK。TopK 取
 // 各路路内 CAR 条数的较大值（retrieval.adaptiveTopK 控制开关，上限 retrieval.maxTopK，可为 0
@@ -357,59 +431,44 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, opts ...retrieve
 		return nil, errors.New("retriever: empty query")
 	}
 
-	var (
-		vectorHits  []*retrieval.RetrievalResult
-		keywordHits []*retrieval.RetrievalResult
-		embedMs     float64
-		vectorMs    float64
-		keywordMs   float64
-	)
+	// 查询改写：关闭或失败时 variants 只含原查询，后续流程与未引入改写时逐项一致
+	rewrite := r.rewriteQueries(ctx, o, query, trace)
 	vectorOn, keywordOn := pathsIncludeVector(o.Paths), pathsIncludeKeyword(o.Paths)
+	var (
+		perVariant                   [][]*retrieval.RetrievalResult
+		vectorHits, keywordHits      []*retrieval.RetrievalResult
+		selections                   []pathSelection
+		pathCounts                   []int
+		embedMs, vectorMs, keywordMs float64
+	)
 	stageStart := time.Now()
-	switch {
-	case vectorOn && keywordOn && r.canRunPathsConcurrently():
-		// 两路并发：关键词路不依赖查询向量，与向量化同时起跑；向量路 SQL 依赖向量化结果，故在同一个
-		// goroutine 内串行。两路各自只写自己的返回变量，Wait 之后再统一写 trace，避免并发写共享状态。
-		// 两路都启用时该阶段墙钟取较慢的一路，而不是两路相加。
-		var (
-			wg         sync.WaitGroup
-			vectorErr  error
-			keywordErr error
-		)
-		wg.Add(2)
-		go func() {
-			defer wg.Done()
-			vectorHits, embedMs, vectorMs, vectorErr = r.retrieveVectorPath(ctx, o, query)
-		}()
-		go func() {
-			defer wg.Done()
-			keywordHits, keywordMs, keywordErr = r.retrieveKeywordPath(ctx, o, query)
-		}()
-		wg.Wait()
-		if vectorErr != nil {
-			return nil, errors.WithStack(vectorErr)
+	for _, variant := range rewrite.variants {
+		hits, err := r.retrieveVariant(ctx, o, variant)
+		if err != nil {
+			return nil, errors.WithStack(err)
 		}
-		if keywordErr != nil {
-			return nil, errors.WithStack(keywordErr)
-		}
-		// 关键词路候选条数是「中文关键词召回是否变弱」的唯一线上直接观测量（见 metrics.go）
-		recordKeywordHits(ctx, len(keywordHits))
-	default:
-		// 单路模式，或连接不足以支撑并发（见 canRunPathsConcurrently）：向量路、关键词路顺序执行
+		embedMs += hits.embedMs
+		vectorMs += hits.vectorMs
+		keywordMs += hits.keywordMs
+		// 路内 CAR 与置信度判据都按变体独立计算：条数取所有（变体 × 路）的较大值，置信度取
+		// 「最高分最高」的那个变体的命中（任何一条改写找到了依据都应视为本次检索有依据）
 		if vectorOn {
-			var err error
-			if vectorHits, embedMs, vectorMs, err = r.retrieveVectorPath(ctx, o, query); err != nil {
-				return nil, errors.WithStack(err)
+			count := r.pathTopK(o, hits.vectorHits)
+			pathCounts = append(pathCounts, count)
+			selections = append(selections, selectionOf(hits.vectorHits, count))
+			if topScoreOf(hits.vectorHits) > topScoreOf(vectorHits) {
+				vectorHits = hits.vectorHits
 			}
 		}
 		if keywordOn {
-			var err error
-			if keywordHits, keywordMs, err = r.retrieveKeywordPath(ctx, o, query); err != nil {
-				return nil, errors.WithStack(err)
+			count := r.pathTopK(o, hits.keywordHits)
+			pathCounts = append(pathCounts, count)
+			selections = append(selections, selectionOf(hits.keywordHits, count))
+			if topScoreOf(hits.keywordHits) > topScoreOf(keywordHits) {
+				keywordHits = hits.keywordHits
 			}
-			// 关键词路候选条数是「中文关键词召回是否变弱」的唯一线上直接观测量（见 metrics.go）
-			recordKeywordHits(ctx, len(keywordHits))
 		}
+		perVariant = append(perVariant, retrieval.FuseRetrievalResults(fusionWindow(hits.vectorHits, o.MaxTopK), fusionWindow(hits.keywordHits, o.MaxTopK), o.Fusion, o.Weights))
 	}
 	if trace != nil {
 		trace.EmbedMs = embedMs
@@ -417,29 +476,24 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, opts ...retrieve
 		trace.KeywordMs = keywordMs
 		trace.PathStageMs = float64(time.Since(stageStart).Microseconds()) / 1000
 	}
-	// 路内 CAR：在融合之前按各路的原始分（余弦相似度 / ts_rank_cd）独立决定条数。融合分的
-	// RRF 名次分只由名次决定（k=60），两路命中会形成差异不足 2% 的平台，直接对融合分聚类无法
-	// 分出小于上限的高簇；各路原始分有真实幅度，路内聚类可保留区分度
-	var vectorTopK, keywordTopK int
-	if pathsIncludeVector(o.Paths) {
-		vectorTopK = r.pathTopK(o, vectorHits)
+	// 跨变体融合：单变体直接沿用该变体的融合序（与未开启改写逐项一致）；多变体用一次多列表 RRF
+	// 合并，使同一分块在各变体中的名次贡献累加。逐次两两融合会让先融合列表的名次失真，禁止使用
+	cands := perVariant[0]
+	if len(perVariant) > 1 {
+		cands = retrieval.FuseRankedLists(perVariant)
 	}
-	if pathsIncludeKeyword(o.Paths) {
-		keywordTopK = r.pathTopK(o, keywordHits)
-	}
-	stageStart = time.Now()
-	cands := retrieval.FuseRetrievalResults(vectorHits, keywordHits, o.Fusion, o.Weights)
 	// 内容去重先于候选截断与重排：重复命中会占掉 candidates/topK 名额、把真正独立的候选
 	// 挤出短名单，还会让重排在同一段文本的多个副本上重复判定（见 dedupeSimilarResults）
+	stageStart = time.Now()
 	cands = retrieval.DedupeSimilarResults(cands)
 	cands = retrieval.SelectTopK(cands, o.Candidates)
 	if trace != nil {
 		trace.FuseMs = float64(time.Since(stageStart).Microseconds()) / 1000
 	}
-	// 最终条数取各路条数的较大值（上限 MaxTopK）；精排输入是两路入选项在融合结果上的并集
-	topK := r.resolveTopK(o, cands, vectorTopK, keywordTopK)
-	input := r.rerankInput(o, cands, topK,
-		selectionOf(vectorHits, vectorTopK), selectionOf(keywordHits, keywordTopK))
+	// 最终条数取所有（变体 × 路）CAR 条数的较大值（上限 MaxTopK）；精排输入是各入选项在融合
+	// 结果上的并集
+	topK := r.resolveTopK(o, cands, pathCounts...)
+	input := r.rerankInput(o, cands, topK, selections...)
 
 	// 重排、降级与相关度阈值统一由 finalizeResults 处理（见该方法的降级阶梯）
 	final, thresholdLow := r.finalizeResults(ctx, o, query, cands, input, topK)
@@ -473,14 +527,18 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, opts ...retrieve
 // 降级阶梯：档位客户端未注入时跳过（不是故障），解析失败或调用失败时记降级指标与告警后回落
 // 融合排序（重排不可用不应让检索失败）。最后按 retrieval.minRelevanceScore 过滤，并返回阈值判据
 // 下的低置信度（最高分不足阈值、全部被过滤）；分布判据与指标记录由 Retrieve 合并处理。
-// trace 非空时记录模式、动态条数、跳过 / 回落与用量。
+// 重排产出的冲突经阈值过滤二次收敛（只保留双方都保留在结果中的条目），写入 trace 与调用方注入的
+// RetrieveReport。
 func (r *Retriever) finalizeResults(ctx context.Context, o *RetrieveOptions, query string, cands, input []*retrieval.RetrievalResult, topK int) ([]*retrieval.RetrievalResult, bool) {
 	trace := o.Trace
 	if trace != nil {
 		trace.FineRerank = o.FineRerank
 		trace.TopK = topK
 	}
-	var final []*retrieval.RetrievalResult
+	var (
+		final     []*retrieval.RetrievalResult
+		conflicts []RetrievalConflict
+	)
 	switch {
 	case topK == 0:
 		// 自适应判定本次没有可分辨的相关切片：返回空结果，由生成阶段拒答
@@ -494,9 +552,16 @@ func (r *Retriever) finalizeResults(ctx context.Context, o *RetrieveOptions, que
 		final = retrieval.SelectTopK(cands, topK)
 	default:
 		// 精细重排：输入由调用方按各路入选项并集给出（见 rerankInput）
-		final = r.finalizeWithLLM(ctx, query, input, topK, trace)
+		final, conflicts = r.finalizeWithLLM(ctx, query, input, topK, trace)
 	}
 	final, lowConfidence := retrieval.ApplyRelevanceThreshold(final, r.params.Get().Retrieval.MinRelevanceScore)
+	conflicts = filterConflictsToResults(conflicts, final)
+	if trace != nil {
+		trace.RerankConflicts = len(conflicts)
+	}
+	if o.report != nil {
+		o.report.Conflicts = conflicts
+	}
 	return final, lowConfidence
 }
 
@@ -623,8 +688,8 @@ func (r *Retriever) rerankInput(o *RetrieveOptions, cands []*retrieval.Retrieval
 
 // finalizeWithLLM 用 flash 档位 LLM 对给定候选重排并取 topK：resolver 未注入时直接取前
 // topK（重排未启用，不是故障），档位未绑定或解析失败时记降级指标与告警后回落（重排不可用
-// 不应让检索失败），重排调用或解析失败时同样回落。
-func (r *Retriever) finalizeWithLLM(ctx context.Context, query string, cands []*retrieval.RetrievalResult, topK int, trace *RetrieveTrace) []*retrieval.RetrievalResult {
+// 不应让检索失败），重排调用或解析失败时同样回落。返回排序结果与最终注入集合内的冲突。
+func (r *Retriever) finalizeWithLLM(ctx context.Context, query string, cands []*retrieval.RetrievalResult, topK int, trace *RetrieveTrace) ([]*retrieval.RetrievalResult, []RetrievalConflict) {
 	chat, err := r.resolveRerankChat()
 	switch {
 	case err != nil:
@@ -633,15 +698,15 @@ func (r *Retriever) finalizeWithLLM(ctx context.Context, query string, cands []*
 			trace.RerankFallback = true
 		}
 		r.warnf(ctx, "retriever: rerank model is unavailable, falling back to fusion order: %v", err)
-		return retrieval.SelectTopK(cands, topK)
+		return retrieval.SelectTopK(cands, topK), nil
 	case chat == nil:
 		if trace != nil {
 			trace.RerankSkipped = true
 		}
-		return retrieval.SelectTopK(cands, topK)
+		return retrieval.SelectTopK(cands, topK), nil
 	}
 	stageStart := time.Now()
-	ranked, rerankErr := r.rerank(ctx, chat, query, cands, topK, trace)
+	ranked, conflicts, rerankErr := r.rerank(ctx, chat, query, cands, topK, trace)
 	if trace != nil {
 		trace.RerankMs = float64(time.Since(stageStart).Microseconds()) / 1000
 	}
@@ -650,9 +715,9 @@ func (r *Retriever) finalizeWithLLM(ctx context.Context, query string, cands []*
 			trace.RerankFallback = true
 		}
 		r.warnf(ctx, "retriever: rerank failed, falling back to fusion order: %v", rerankErr)
-		return retrieval.SelectTopK(cands, topK)
+		return retrieval.SelectTopK(cands, topK), nil
 	}
-	return ranked
+	return ranked, conflicts
 }
 
 // rerankTokensPerCandidate 是每个候选序号在重排回复里的 token 预算：整数序号加分隔符约 2 token，
@@ -662,70 +727,173 @@ const rerankTokensPerCandidate = 6
 // rerankMinTokens 是重排回复的最小 token 预算，避免候选很少时预算过低把序号数组截断。
 const rerankMinTokens = 32
 
-// thinkingSwitcher 是可切换思考过程的对话客户端（*llm.ChatClient）：重排只需序号数组，关闭
-// 思考可显著降低回复 token 与延迟；模型未配置思考字段时返回空选项，不影响调用。
-type thinkingSwitcher interface {
-	RequestOptions(thinking llm.ThinkingMode) []model.Option
-}
+// rerankConflictTokenBudget 是冲突 JSON 的回复预算：冲突数据与理由文本会把回复从「纯序号数组」
+// 抬到对象结构，预留固定额度避免被 maxTokens 截断；无冲突时不影响实际用量。
+const rerankConflictTokenBudget = 240
 
-// rerankMaxTokens 依据候选条数给出重排回复的 token 上限：重排只允许输出序号数组，模型若输出
-// 解释或思考文本会被硬截断，从而约束成本与延迟。
+// 冲突报告的条数与理由长度上限：只用于提示词约束与解析侧截断，先观测再决定是否参数化。
+const (
+	// rerankMaxConflicts 单次重排最多保留的冲突条数
+	rerankMaxConflicts = 3
+	// rerankConflictReasonRunes 单条冲突理由的最大 rune 数
+	rerankConflictReasonRunes = 120
+)
+
+// rerankMaxTokens 依据候选条数给出重排回复的 token 上限：重排只允许输出序号数组与冲突对象，
+// 模型若输出解释或思考文本会被硬截断，从而约束成本与延迟。
 func rerankMaxTokens(candidates int) int {
 	if candidates <= 0 {
 		return rerankMinTokens
 	}
-	return max(rerankMinTokens, candidates*rerankTokensPerCandidate)
+	return max(rerankMinTokens, candidates*rerankTokensPerCandidate+rerankConflictTokenBudget)
 }
 
-// rerank 将候选块发给 chat 模型按相关度排序：模型须返回 JSON 数组（按相关度降序的
-// 候选序号），解析失败或返回无效序号时返回错误（上层降级为融合排序）。chat 由调用方
-// 经 resolveRerankChat 按声明的 flash 档位解析后传入。prompt 与系统指令均为中文，
-// 要求模型仅输出 JSON。trace 非空时记录调用次数与 token 用量，模型未回传 usage 时按提示词
-// 与实际回复估算并标记为估算值。
-func (r *Retriever) rerank(ctx context.Context, chat llmaccess.ChatGenerator, query string, cands []*retrieval.RetrievalResult, topK int, trace *RetrieveTrace) ([]*retrieval.RetrievalResult, error) {
+// rerank 将候选块发给 chat 模型按相关度排序并在同一次调用中识别冲突：模型须返回 JSON 对象
+// {"order":[...],"conflicts":[{"indices":[a,b],"reason":"..."}]}（同时兼容旧的纯序号数组），
+// 排序解析失败或没有有效序号时返回错误（上层降级为融合排序）；冲突层任何不合法只丢弃该条，
+// 不影响排序。返回的冲突已换算为命中身份，且只保留双方都进入最终 topK 的条目。chat 由调用方
+// 经 resolveRerankChat 按声明的 flash 档位解析后传入；trace 非空时记录调用次数、token 与冲突数。
+func (r *Retriever) rerank(ctx context.Context, chat llmaccess.ChatGenerator, query string, cands []*retrieval.RetrievalResult, topK int, trace *RetrieveTrace) ([]*retrieval.RetrievalResult, []RetrievalConflict, error) {
 	settings := r.params.Get()
-	userMessage, err := buildRerankPrompt(ctx, query, cands, settings.Retrieval.RerankSnippetLimit)
+	userMessage, err := buildRerankPrompt(ctx, query, cands, settings.Retrieval.RerankSnippetLimit, topK)
 	if err != nil {
-		return nil, errors.WithStack(err)
+		return nil, nil, errors.WithStack(err)
 	}
 	messages := []*schema.Message{
 		schema.SystemMessage(string(settings.Retrieval.RerankSystemPrompt)),
 		userMessage,
 	}
 	// 重排使用低温度（参数 retrieval.rerankTemperature）使排序结果更确定，并按候选条数设定回复
-	// 上限；客户端支持思考开关时关闭思考——重排只需序号数组，推理文本会显著抬高成本与延迟
+	// 上限；关闭思考——重排只需序号数组与冲突对象，推理文本会显著抬高成本与延迟
 	options := []model.Option{
 		model.WithTemperature(float32(settings.Retrieval.RerankTemperature)),
 		model.WithMaxTokens(rerankMaxTokens(len(cands))),
 	}
-	if switcher, ok := chat.(thinkingSwitcher); ok {
-		options = append(options, switcher.RequestOptions(llm.ThinkingModeOff)...)
-	}
+	options = append(options, llm.NoThinkingOptions(chat)...)
 	resp, err := chat.Generate(ctx, messages, options...)
 	if err != nil {
-		return nil, errors.WithStack(err)
+		return nil, nil, errors.WithStack(err)
 	}
 	if trace != nil {
 		trace.RerankCalls++
 		recordRerankUsage(trace, messages, resp)
 	}
-	indices, err := parseRerankIndices(resp.Content)
+	order, rawConflicts, err := parseRerankResponse(resp.Content)
 	if err != nil {
-		return nil, errors.WithStack(err)
+		return nil, nil, errors.WithStack(err)
 	}
-	ranked := make([]*retrieval.RetrievalResult, 0, len(indices))
-	used := make(map[int]bool, len(indices))
-	for _, idx := range indices {
+	ranked := make([]*retrieval.RetrievalResult, 0, len(order))
+	rankedIdx := make([]int, 0, len(order))
+	used := make(map[int]bool, len(order))
+	for _, idx := range order {
 		if idx < 0 || idx >= len(cands) || used[idx] {
 			continue
 		}
 		used[idx] = true
 		ranked = append(ranked, cands[idx])
+		rankedIdx = append(rankedIdx, idx)
 	}
 	if len(ranked) == 0 {
-		return nil, errors.New("retriever: rerank returned no valid candidate indices")
+		return nil, nil, errors.New("retriever: rerank returned no valid candidate indices")
 	}
-	return retrieval.SelectTopK(ranked, topK), nil
+	final := retrieval.SelectTopK(ranked, topK)
+	conflicts := conflictsOf(rawConflicts, cands, rankedIdx, len(final))
+	if trace != nil {
+		trace.RerankConflicts = len(conflicts)
+	}
+	return final, conflicts, nil
+}
+
+// conflictsOf 把模型给出的候选下标冲突换算为命中身份，并只保留双方都在最终结果中的冲突：
+// 下标必须合法且互不相同、都出现在最终保留的 rankedIdx 中；无序对去重、理由压平限长、
+// 最多 rerankMaxConflicts 条。任何单条不合法只丢弃该条，不影响排序结果。
+func conflictsOf(raw []rerankConflict, cands []*retrieval.RetrievalResult, rankedIdx []int, finalCount int) []RetrievalConflict {
+	if len(raw) == 0 || finalCount <= 0 {
+		return nil
+	}
+	survived := make(map[int]bool, finalCount)
+	for _, idx := range rankedIdx[:min(finalCount, len(rankedIdx))] {
+		survived[idx] = true
+	}
+	out := make([]RetrievalConflict, 0, rerankMaxConflicts)
+	seen := make(map[[2]int]bool)
+	for _, conflict := range raw {
+		if len(conflict.Indices) != 2 {
+			continue
+		}
+		a, b := conflict.Indices[0], conflict.Indices[1]
+		if a == b || a < 0 || b < 0 || a >= len(cands) || b >= len(cands) {
+			continue
+		}
+		if !survived[a] || !survived[b] {
+			continue
+		}
+		if a > b {
+			a, b = b, a
+		}
+		pair := [2]int{a, b}
+		if seen[pair] {
+			continue
+		}
+		reason := sanitizeConflictReason(conflict.Reason)
+		if reason == "" {
+			continue
+		}
+		seen[pair] = true
+		out = append(out, RetrievalConflict{
+			A:      conflictRefOf(cands[a]),
+			B:      conflictRefOf(cands[b]),
+			Reason: reason,
+		})
+		if len(out) >= rerankMaxConflicts {
+			break
+		}
+	}
+	return out
+}
+
+// conflictRefOf 返回命中的身份（租户 + 文档 + 分块序号）。
+func conflictRefOf(hit *retrieval.RetrievalResult) RetrievalRef {
+	if hit == nil {
+		return RetrievalRef{}
+	}
+	return RetrievalRef{TenantName: hit.TenantName, DocumentID: hit.DocumentID, ChunkIndex: hit.ChunkIndex}
+}
+
+// sanitizeConflictReason 归一化冲突理由：折叠全部空白（含换行与控制字符）为单个空格，去掉首尾
+// 空白，超长按 rune 截断并补省略号；空理由返回空串，由调用方丢弃该条冲突。
+func sanitizeConflictReason(reason string) string {
+	reason = strings.Join(strings.Fields(reason), " ")
+	if reason == "" {
+		return ""
+	}
+	runes := []rune(reason)
+	if len(runes) > rerankConflictReasonRunes {
+		return string(runes[:rerankConflictReasonRunes]) + "…"
+	}
+	return reason
+}
+
+// filterConflictsToResults 只保留双方都出现在最终结果中的冲突：相关度阈值过滤可能丢弃条目，
+// 而冲突只能引用实际下发给下游的命中。
+func filterConflictsToResults(conflicts []RetrievalConflict, final []*retrieval.RetrievalResult) []RetrievalConflict {
+	if len(conflicts) == 0 || len(final) == 0 {
+		return nil
+	}
+	alive := make(map[RetrievalRef]bool, len(final))
+	for _, hit := range final {
+		alive[conflictRefOf(hit)] = true
+	}
+	out := make([]RetrievalConflict, 0, len(conflicts))
+	for _, conflict := range conflicts {
+		if alive[conflict.A] && alive[conflict.B] {
+			out = append(out, conflict)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // recordRerankUsage 把一次重排调用的 token 用量写入快照：优先取模型回传的 usage，缺失时按
@@ -748,15 +916,33 @@ func recordRerankUsage(trace *RetrieveTrace, messages []*schema.Message, resp *s
 	}
 }
 
-// parseRerankIndices 解析模型返回的 JSON 序号数组；容忍 ```json 代码围栏包裹。
-func parseRerankIndices(content string) ([]int, error) {
-	content = validator.StripJSONFence(content)
+// rerankConflict 是模型返回的单条冲突：Indices 是冲突双方在候选清单中的序号（与 order 同一
+// 取值空间、0 基），Reason 是模型给出的一句话冲突说明。
+type rerankConflict struct {
+	// Indices 冲突双方在候选清单中的序号
+	Indices []int `json:"indices"`
+	// Reason 冲突说明
+	Reason string `json:"reason"`
+}
+
+// rerankResponse 是重排回复的对象契约；兼容旧的纯序号数组（此时没有冲突）。
+type rerankResponse struct {
+	// Order 按相关度降序的候选序号
+	Order []int `json:"order"`
+	// Conflicts 冲突列表（可空）
+	Conflicts []rerankConflict `json:"conflicts"`
+}
+
+// parseRerankResponse 解析模型返回的重排结果：优先按对象契约解析，同时兼容旧的 JSON 序号数组
+// （含浮点数组）与 ```json 代码围栏；order 缺失或无法解析时返回错误，由上层回落融合排序。
+func parseRerankResponse(content string) ([]int, []rerankConflict, error) {
+	content = validator.StripJSONFence(strings.TrimSpace(content))
 	if content == "" {
-		return nil, errors.New("retriever: rerank response is empty")
+		return nil, nil, errors.New("retriever: rerank response is empty")
 	}
 	var indices []int
 	if err := json.Unmarshal([]byte(content), &indices); err == nil {
-		return indices, nil
+		return indices, nil, nil
 	}
 	var floats []float64
 	if err := json.Unmarshal([]byte(content), &floats); err == nil {
@@ -765,9 +951,16 @@ func parseRerankIndices(content string) ([]int, error) {
 		for _, f := range floats {
 			out = append(out, int(f))
 		}
-		return out, nil
+		return out, nil, nil
 	}
-	return nil, errors.Newf("retriever: cannot parse rerank response as an index array: %q", contract.TruncateText(content, 200))
+	var resp rerankResponse
+	if err := json.Unmarshal([]byte(content), &resp); err != nil {
+		return nil, nil, errors.Newf("retriever: cannot parse rerank response as an order object: %q", contract.TruncateText(content, 200))
+	}
+	if len(resp.Order) == 0 {
+		return nil, nil, errors.New("retriever: rerank response has no order")
+	}
+	return resp.Order, resp.Conflicts, nil
 }
 
 // toSchemaDocuments 将检索结果转为 eino schema.Document，MetaData 携带 documentID、
@@ -801,6 +994,9 @@ type Searcher struct {
 	TenantName string
 	// DocIDs 本次运行限定的文档 ID 列表（为空表示不限定）
 	DocIDs []uint
+	// MaxTopK 本次检索的条数上限（>0 时按次覆盖 retrieval.maxTopK）：运行期按模型上下文预算推导，
+	// 0 表示沿用行为参数
+	MaxTopK int
 	// Collector 命中采集器（可空）
 	Collector *Collector
 	// Options 追加给底层检索器的按次选项（如观测快照）：仅供基准与诊断注入，
@@ -809,18 +1005,22 @@ type Searcher struct {
 }
 
 // Search 按 query 与可选分区对当前租户的知识库执行一次混合检索：租户与文档限定由
-// Searcher 持有，模型只能选择分区（format）；检索失败以 errors.WithStack 包装返回（英文），
-// 成功时把命中记入采集器并转换为 tools.KnowledgeHit 列表返回。Options 追加在租户与限定
-// 选项之后，供基准注入观测快照。
-func (s *Searcher) Search(ctx context.Context, query string, format docconv.Format) ([]tools.KnowledgeHit, error) {
-	opts := []retriever.Option{WithTenant(s.TenantName), WithDocIDs(s.DocIDs)}
+// Searcher 持有，模型只能选择分区（format）；MaxTopK 为正时按次覆盖条数上限（由运行期按模型
+// 上下文预算推导）；检索失败以 errors.WithStack 包装返回（英文），成功时把命中记入采集器并转换为
+// tools.KnowledgeHit 列表返回。Options 追加在租户与限定选项之后，供基准注入观测快照。
+func (s *Searcher) Search(ctx context.Context, query string, format docconv.Format) (tools.KnowledgeSearchOutcome, error) {
+	report := &RetrieveReport{}
+	opts := []retriever.Option{WithTenant(s.TenantName), WithDocIDs(s.DocIDs), WithRetrieveReport(report)}
+	if s.MaxTopK > 0 {
+		opts = append(opts, WithRetrieveMaxTopK(s.MaxTopK))
+	}
 	if format != "" {
 		opts = append(opts, WithFormat(format))
 	}
 	opts = append(opts, s.Options...)
 	docs, err := s.Retriever.Retrieve(ctx, query, opts...)
 	if err != nil {
-		return nil, errors.WithStack(err)
+		return tools.KnowledgeSearchOutcome{}, errors.WithStack(err)
 	}
 	results := retrieval.ToRetrievalResults(docs)
 	numbers := s.Collector.Add(results)
@@ -840,7 +1040,47 @@ func (s *Searcher) Search(ctx context.Context, query string, format docconv.Form
 			Citation:      citation,
 		})
 	}
-	return hits, nil
+	return tools.KnowledgeSearchOutcome{
+		Hits:      hits,
+		Conflicts: conflictsToTools(report.Conflicts, results, numbers),
+	}, nil
+}
+
+// conflictsToTools 把按命中身份定位的冲突翻译为 citation 编号：只保留双方都在本次命中里的条目，
+// 编号升序规范化并按无序对去重；编号缺失（采集器为空）的条目直接丢弃。
+func conflictsToTools(conflicts []RetrievalConflict, results []retrieval.RetrievalResult, numbers []int) []tools.KnowledgeConflict {
+	if len(conflicts) == 0 || len(results) == 0 {
+		return nil
+	}
+	citations := make(map[RetrievalRef]int, len(results))
+	for i, result := range results {
+		if i >= len(numbers) || numbers[i] <= 0 {
+			continue
+		}
+		citations[RetrievalRef{TenantName: result.TenantName, DocumentID: result.DocumentID, ChunkIndex: result.ChunkIndex}] = numbers[i]
+	}
+	out := make([]tools.KnowledgeConflict, 0, len(conflicts))
+	seen := make(map[[2]int]bool, len(conflicts))
+	for _, conflict := range conflicts {
+		a, okA := citations[conflict.A]
+		b, okB := citations[conflict.B]
+		if !okA || !okB || a == b {
+			continue
+		}
+		if a > b {
+			a, b = b, a
+		}
+		pair := [2]int{a, b}
+		if seen[pair] {
+			continue
+		}
+		seen[pair] = true
+		out = append(out, tools.KnowledgeConflict{CitationA: a, CitationB: b, Reason: conflict.Reason})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // canRunPathsConcurrently 报告两路能否并发：只有连接池才能为两条查询各分配一条连接；事务句柄
@@ -885,30 +1125,128 @@ func (r *Retriever) retrieveKeywordPath(ctx context.Context, o *RetrieveOptions,
 	return hits, keywordMs, nil
 }
 
-// vectorRetrieve 执行向量路检索：按余弦距离（embedding <=> ?）升序取 candidates 条。
+// variantHits 是一条查询变体在各检索路上的命中与分段耗时。
+type variantHits struct {
+	// vectorHits 向量路命中（该路未启用时为空）
+	vectorHits []*retrieval.RetrievalResult
+	// keywordHits 关键词路命中（该路未启用时为空）
+	keywordHits []*retrieval.RetrievalResult
+	// embedMs 查询向量化耗时
+	embedMs float64
+	// vectorMs 向量路 SQL 耗时
+	vectorMs float64
+	// keywordMs 关键词路 SQL 耗时
+	keywordMs float64
+}
+
+// fusionWindow 限制单路参与融合的候选条数：接近的尾部候选会同时出现在两路里，RRF 名次分叠加
+// 后会把只在一路高位的唯一命中挤下去；只取每路前 MaxTopK 条参与融合，候选池仍保留完整列表
+// 供 CAR、置信度与重排输入使用。
+func fusionWindow(hits []*retrieval.RetrievalResult, maxTopK int) []*retrieval.RetrievalResult {
+	if maxTopK <= 0 || len(hits) <= maxTopK {
+		return hits
+	}
+	return hits[:maxTopK]
+}
+
+// retrieveVariant 按给定查询变体执行一次检索路：hybrid 时向量路与关键词路并发（连接不足以支撑
+// 并发时退化为顺序执行），单路模式只跑该路。计时与「关键词路候选条数」观测口径与改造前一致，
+// 每条变体各记一次。
+func (r *Retriever) retrieveVariant(ctx context.Context, o *RetrieveOptions, query string) (variantHits, error) {
+	var hits variantHits
+	vectorOn, keywordOn := pathsIncludeVector(o.Paths), pathsIncludeKeyword(o.Paths)
+	switch {
+	case vectorOn && keywordOn && r.canRunPathsConcurrently():
+		// 两路并发：关键词路不依赖查询向量，与向量化同时起跑；向量路 SQL 依赖向量化结果，故在同一个
+		// goroutine 内串行。两路各自只写自己的返回变量，Wait 之后再统一写 trace，避免并发写共享状态。
+		// 两路都启用时该阶段墙钟取较慢的一路，而不是两路相加。
+		var (
+			wg         sync.WaitGroup
+			vectorErr  error
+			keywordErr error
+		)
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			hits.vectorHits, hits.embedMs, hits.vectorMs, vectorErr = r.retrieveVectorPath(ctx, o, query)
+		}()
+		go func() {
+			defer wg.Done()
+			hits.keywordHits, hits.keywordMs, keywordErr = r.retrieveKeywordPath(ctx, o, query)
+		}()
+		wg.Wait()
+		if vectorErr != nil {
+			return variantHits{}, errors.WithStack(vectorErr)
+		}
+		if keywordErr != nil {
+			return variantHits{}, errors.WithStack(keywordErr)
+		}
+		// 关键词路候选条数是「中文关键词召回是否变弱」的唯一线上直接观测量（见 metrics.go）
+		recordKeywordHits(ctx, len(hits.keywordHits))
+	default:
+		// 单路模式，或连接不足以支撑并发（见 canRunPathsConcurrently）：向量路、关键词路顺序执行
+		if vectorOn {
+			var err error
+			if hits.vectorHits, hits.embedMs, hits.vectorMs, err = r.retrieveVectorPath(ctx, o, query); err != nil {
+				return variantHits{}, errors.WithStack(err)
+			}
+		}
+		if keywordOn {
+			var err error
+			if hits.keywordHits, hits.keywordMs, err = r.retrieveKeywordPath(ctx, o, query); err != nil {
+				return variantHits{}, errors.WithStack(err)
+			}
+			// 关键词路候选条数是「中文关键词召回是否变弱」的线上直接观测量（见 metrics.go）
+			recordKeywordHits(ctx, len(hits.keywordHits))
+		}
+	}
+	return hits, nil
+}
+
+// vectorIterativeScanGUC 是 pgvector 0.8 引入的 HNSW 迭代扫描开关：设为 relaxed_order 后，
+// 带过滤条件的 ANN 查询会继续扫描索引直到凑满候选，而不是只取一次 ef_search 条再过滤。
+// 旧版本不认识该参数时按 PostgreSQL 自定义占位参数接受（值为惰性设置），不影响检索。
+const vectorIterativeScanGUC = "hnsw.iterative_scan"
+
+// enableIterativeScan 在向量检索事务内开启迭代索引扫描：HNSW 先按全局近邻取 ef_search 条，
+// 再应用租户 / 格式过滤；多租户语料下候选可能被其他租户占满，只靠固定 ef_search 会让本租户
+// 召回为空。SET LOCAL 只作用于当前事务，不污染连接池中的其他会话。
+func enableIterativeScan(ctx context.Context, tx *gorm.DB) error {
+	// 参数名与取值为固定常量，SET LOCAL 不支持绑定参数，不存在注入面
+	return tx.WithContext(ctx).Exec("SET LOCAL " + vectorIterativeScanGUC + " = relaxed_order").Error
+}
+
+// vectorRetrieve 执行向量路检索：在事务内开启迭代索引扫描后，按余弦距离（embedding <=> ?）
+// 升序取 candidates 条。事务只为承载 SET LOCAL，查询结束即提交。
 func (r *Retriever) vectorRetrieve(ctx context.Context, o *RetrieveOptions, vec []float64) ([]*retrieval.RetrievalResult, error) {
 	if o.Candidates <= 0 || len(vec) == 0 {
 		return nil, nil
 	}
 	lit := retrieval.VectorLiteral(vec)
-	q := r.db.Table("knowledge_chunks AS c").
-		Select("c.document_id, c.tenant_name, c.chunk_index, c.heading_path, c.content, d.title, (1 - (c.embedding <=> ?::vector)) AS score", lit).
-		Joins("JOIN knowledge_documents AS d ON d.id = c.document_id AND d.deleted_at IS NULL").
-		Where("c.tenant_name IN ?", base.TenantScope(o.TenantName))
-	if len(o.DocIDs) > 0 {
-		q = q.Where("c.document_id IN ?", o.DocIDs)
-	}
-	if o.Format != "" {
-		q = q.Where("d.format = ?", string(o.Format))
-	}
-	q = q.Order(clause.OrderBy{Expression: gorm.Expr("c.embedding <=> ?::vector", lit)}).
-		Limit(o.Candidates)
 	var rows []struct {
 		ai.KnowledgeChunk
 		Title string
 		Score float64
 	}
-	if err := q.Scan(&rows).Error; err != nil {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := enableIterativeScan(ctx, tx); err != nil {
+			return err
+		}
+		q := tx.Table("knowledge_chunks AS c").
+			Select("c.document_id, c.tenant_name, c.chunk_index, c.heading_path, c.content, d.title, (1 - (c.embedding <=> ?::vector)) AS score", lit).
+			Joins("JOIN knowledge_documents AS d ON d.id = c.document_id AND d.deleted_at IS NULL").
+			Where("c.tenant_name IN ?", base.TenantScope(o.TenantName))
+		if len(o.DocIDs) > 0 {
+			q = q.Where("c.document_id IN ?", o.DocIDs)
+		}
+		if o.Format != "" {
+			q = q.Where("d.format = ?", string(o.Format))
+		}
+		q = q.Order(clause.OrderBy{Expression: gorm.Expr("c.embedding <=> ?::vector", lit)}).
+			Limit(o.Candidates)
+		return q.Scan(&rows).Error
+	})
+	if err != nil {
 		return nil, errors.WithStack(err)
 	}
 	return retrieval.RowsToResults(rows), nil

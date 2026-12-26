@@ -12,7 +12,7 @@
 
 1. **职责三分**：Makefile 只做「项目文件构建」（编译、生成码、构建输入维护）；`scripts/check.sh` 收敛全部检查；`scripts/` 承担安装、服务、发布、镜像等操作编排。方向是 `scripts/` 可以调 `make`，`Makefile` 不得调操作编排类脚本。
 2. **CI 只有一个入口**：`scripts/ci.sh` 顺序串联十项检查，Makefile 不提供 `ci` 目标；仓库内没有 CI 流水线定义文件（`.github` 不存在），平台侧工作流只应转调该脚本。
-3. **检查项与实现一一对应**：`fmt` → `gofmt -l`、`build` → `go build ./...`、`vet`、`test`、`bench` → 基准基线矩阵（质量回归 `go test`、离线 `chunking offline`、抓包 `capture`、在线 `chunking online` 与各自黄金基线比较）、`lint` → `cmd/commentlint`、`arch` → `archcheck` 测试、`license` → `cmd/licensecheck`、`docs` → `zki create docs --check` + `docsnap -check`、`config` → `helm template` + `cmd/configcheck`。
+3. **检查项与实现一一对应**：`fmt` → `gofmt -l`、`build` → `go build ./...`、`vet`、`test`、`bench` → 黄金基准回归（固定 medium：质量回归 `go test`、离线 `chunking offline`、`ZKI_BENCH_CAPTURE=1` 时的抓包 `capture`、`ZKI_BENCH_ONLINE=1` 时的在线 `chunking online` 三路与 `rag e2e`，各自与黄金基线比较）、`lint` → `cmd/commentlint`、`arch` → `archcheck` 测试、`license` → `cmd/licensecheck`、`docs` → `zki create docs --check` + `docsnap -check`、`config` → `helm template` + `cmd/configcheck`。
 4. **版本唯一来源是 annotated tag**。开发构建只注入 `Commit`，发布构建用 `make build-release VERSION=...` 额外注入 `SemVer`；清单文件（`web/package.json`、Helm `Chart.yaml`）的 `version` 固定 `0.0.0` 占位，禁止人工对齐。
 5. **版本元数据只有一处生成逻辑**：`make version-env` 写 `dist/build.env`，`scripts/dist.sh` 与 `normal.Dockerfile` 都调用它，不在别处重复实现。
 6. **三个镜像单向依赖**：`normal` 编译 zki；`slim` 从已构建的 `normal` 镜像提取二进制（免编译）；`web` 编译控制台与文档站静态产物。任何 Dockerfile 不得直接调用 `make build`。
@@ -111,7 +111,7 @@ flowchart TD
 
 `config` 放在最后还有一个现实原因：它依赖外部 helm，最容易因环境问题失败；放最后能保证其余九项在缺 helm 的机器上仍然跑完并给出结论。
 
-`bench` 是基线矩阵，6 份黄金基线按可运行性执行：质量回归与离线确定性始终执行；抓包吞吐需要回环网卡与抓包权限，基线按 `GOOS-GOARCH` 隔离并重复 3 次取最高吞吐（单次回放实测可抖动 20% 以上）；scifact 全量离线需要本地数据集缓存；在线三路需要 core 库与已配置的 AI 运行时。基础模式缺环境时只打印跳过原因，保证无 root、无数据库的 runner 也能跑完其余检查。`scripts/ci.sh --with-services` 会先启动开发容器、执行迁移并下载 scifact，再以 `ZKI_BENCH_STRICT=1`（跳过即失败）与 `ZKI_BENCH_ONLINE=1` 执行全量基线；在线基线还要求该环境已配置 AI 运行时，否则按失败处理。
+`bench` 是黄金基准回归，固定 `medium` 规模并按可运行性执行：质量回归与离线确定性始终执行；scifact medium 离线需要本地数据集缓存；抓包吞吐需要回环网卡与抓包权限，基线按 `GOOS-GOARCH` 隔离并重复 3 次取最高吞吐（单次回放实测可抖动 20% 以上，随机型与负载波动默认不跑，`ZKI_BENCH_CAPTURE=1` 时执行）；在线三路与 RAG 端到端需要 core 库、AI 运行时与已准备索引。基础模式缺环境时只打印跳过原因，保证无 root、无数据库的 runner 也能跑完其余检查；单项失败不阻断其余基线，全部执行完后再汇总退出码。`scripts/ci.sh --with-services` 会先启动开发容器、执行迁移、下载 scifact medium 并准备 RAG 基准索引，再以 `ZKI_BENCH_STRICT=1`（跳过即失败）、`ZKI_BENCH_ONLINE=1` 与 `ZKI_BENCH_CAPTURE=1` 执行全量基线；在线基线还要求该环境已配置 AI 运行时，否则按失败处理。
 
 前端门禁不在 `ci.sh` 内，而是单独三步（`scripts/web.sh lint` / `lint:style` / `type-check`），PR 检查清单把它们与 `scripts/ci.sh` 并列为必过项。
 

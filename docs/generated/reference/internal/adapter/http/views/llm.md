@@ -148,7 +148,7 @@ func LlmParamListGet(c *gin.Context, deps views.Deps)
 LlmParamListGet 处理获取 Agent 参数列表的请求。 返回注册表全部参数的元信息、库内出厂值与当前生效值，并标注当前值是否已偏离出厂值； label / comment 跟随请求语言（i18n 键 param.\<group\>.\<name\>.label / .comment）。
 
 <a name="LlmParamReset"></a>
-## func [LlmParamReset](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/param.go#L212>)
+## func [LlmParamReset](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/llm/param.go#L220>)
 
 ```go
 func LlmParamReset(c *gin.Context, deps views.Deps)

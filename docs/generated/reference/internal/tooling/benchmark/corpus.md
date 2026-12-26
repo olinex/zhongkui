@@ -9,6 +9,7 @@
 - [func AnalyzeIndexTables\(ctx context.Context, coreDB \*database.DB\) error](<#AnalyzeIndexTables>)
 - [func CleanupTenant\(ctx context.Context, coreDB \*database.DB, tenant string\) error](<#CleanupTenant>)
 - [func ClearTenantDocuments\(ctx context.Context, coreDB \*database.DB, tenant string\) error](<#ClearTenantDocuments>)
+- [func CorpusDocIDs\(mapping map\[string\]string\) \[\]uint](<#CorpusDocIDs>)
 - [func EnsureTenant\(ctx context.Context, coreDB \*database.DB, tenant, dataset string\) error](<#EnsureTenant>)
 - [func ImportDocuments\(ctx context.Context, deps IndexDeps, tenant string, ds Dataset, progress CountProgress\) \(map\[string\]string, error\)](<#ImportDocuments>)
 - [func IndexReusable\(ctx context.Context, coreDB \*database.DB, tenant string, ds Dataset\) \(bool, map\[string\]string, error\)](<#IndexReusable>)
@@ -93,7 +94,7 @@ func Acquire(ctx context.Context, opts AcquireOptions, progress DownloadProgress
 Acquire 获取并加载 BEIR 数据集：Dir 非空时只读本地；否则先查缓存目录，缓存缺失且在允许 下载时从 BaseURL 下载 zip 到缓存目录再加载。缓存目录按数据集名称隔离。
 
 <a name="AnalyzeIndexTables"></a>
-## func [AnalyzeIndexTables](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L58>)
+## func [AnalyzeIndexTables](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L59>)
 
 ```go
 func AnalyzeIndexTables(ctx context.Context, coreDB *database.DB) error
@@ -119,6 +120,15 @@ func ClearTenantDocuments(ctx context.Context, coreDB *database.DB, tenant strin
 
 ClearTenantDocuments 硬删除基准租户的全部知识分块与文档（含软删除行），供重复运行前清空 与 \-\-cleanup 复用；租户行本身保留，避免每次基准都重建租户。
 
+<a name="CorpusDocIDs"></a>
+## func [CorpusDocIDs](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L97>)
+
+```go
+func CorpusDocIDs(mapping map[string]string) []uint
+```
+
+CorpusDocIDs 从导入映射中取出本批次的知识文档 ID（升序）：基准只评测本次导入的语料， 检索时用它限定文档范围，避免系统租户或其他租户的文档占用候选、注入正文与 topK 名额。
+
 <a name="EnsureTenant"></a>
 ## func [EnsureTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/tenant.go#L64>)
 
@@ -129,7 +139,7 @@ func EnsureTenant(ctx context.Context, coreDB *database.DB, tenant, dataset stri
 EnsureTenant 确保基准租户存在：不存在时按「系统自身开通」创建一个可用租户。
 
 <a name="ImportDocuments"></a>
-## func [ImportDocuments](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L68-L69>)
+## func [ImportDocuments](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L69-L70>)
 
 ```go
 func ImportDocuments(ctx context.Context, deps IndexDeps, tenant string, ds Dataset, progress CountProgress) (map[string]string, error)
@@ -262,7 +272,7 @@ func CapsOf(scale Scale) Caps
 CapsOf 返回档位对应的裁剪上限：small 100 文档 / 50 查询，medium 1000 / 200， large 全量（两者均为 0）。
 
 <a name="CountProgress"></a>
-## type [CountProgress](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L52>)
+## type [CountProgress](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L53>)
 
 CountProgress 是按条数的进度回调：done 为已完成数，total 为总数。
 
@@ -410,7 +420,7 @@ type DownloadProgress func(done, total int64)
 ```
 
 <a name="EmbeddingIdentity"></a>
-## type [EmbeddingIdentity](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L25-L32>)
+## type [EmbeddingIdentity](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L26-L33>)
 
 EmbeddingIdentity 是基准索引所用 embedding 模型的标识：模型与向量维度一致时向量口径才可比， 因此它与检索、切片参数一起进入基线指纹。
 
@@ -426,7 +436,7 @@ type EmbeddingIdentity struct {
 ```
 
 <a name="IndexDeps"></a>
-## type [IndexDeps](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L35-L49>)
+## type [IndexDeps](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/import.go#L36-L50>)
 
 IndexDeps 是基准导入与在线检索所需的外部依赖，由命令层从 AI 运行时与 core 库注入。
 

@@ -150,7 +150,7 @@ const ApiInvokeToolName = "api_invoke"
 const AskUserToolName = "ask_user"
 ```
 
-<a name="MaxQuestionnaireOptions"></a>MaxQuestionnaireOptions 是单个提问允许的候选答案条数上限（与工具 schema 的「1\~3 条」约束一致）。
+<a name="MaxQuestionnaireOptions"></a>MaxQuestionnaireOptions 是单个提问允许的候选答案条数上限：工具描述与解析侧校验均引用本常量， 不在 schema 文案或 binding 标签里另写数值。
 
 ```go
 const MaxQuestionnaireOptions = 3
@@ -349,7 +349,7 @@ func AuditFallbackValues() []string
 AuditFallbackValues 返回审核分级降级策略取值清单（库内存储值，声明顺序即前端下拉顺序）：行为 参数注册表据此派生 agent.auditFallback 的取值空间（取值类型即 AuditFallbackStrategy）。
 
 <a name="IsQuestionnaireTool"></a>
-## func [IsQuestionnaireTool](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/client_tools.go#L16>)
+## func [IsQuestionnaireTool](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/client_tools.go#L17>)
 
 ```go
 func IsQuestionnaireTool(name string) bool
@@ -1564,7 +1564,7 @@ FullyAnswered 报告单轮载荷中的题目是否全部已作答：逐题按 id
 <a name="QuestionnaireQuestion"></a>
 ## type [QuestionnaireQuestion](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/contract/questionnaire.go#L14-L21>)
 
-QuestionnaireQuestion 是 ask\_user 问卷中的一个提问：ID 为本次问卷内的唯一标识（回传答案据它定位 对应问题），Question 为题面，Options 为 1\~3 条候选答案。
+QuestionnaireQuestion 是 ask\_user 问卷中的一个提问：ID 为本次问卷内的唯一标识（回传答案据它定位 对应问题），Question 为题面，Options 为至少 1 条、至多 MaxQuestionnaireOptions 条候选答案。
 
 ```go
 type QuestionnaireQuestion struct {
@@ -1572,7 +1572,7 @@ type QuestionnaireQuestion struct {
     ID  string `json:"id"`
     // Question 要向用户提出的问题文本
     Question string `json:"question"`
-    // Options 该问题的候选答案列表（1~3 条）
+    // Options 该问题的候选答案列表（至少 1 条、至多 MaxQuestionnaireOptions 条）
     Options []QuestionnaireOption `json:"options"`
 }
 ```

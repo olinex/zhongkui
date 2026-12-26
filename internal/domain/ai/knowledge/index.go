@@ -192,7 +192,8 @@ func transformRecursive(ctx context.Context, source llm.Source, src *schema.Docu
 //     语义模式另取 chunking.semanticWindowTokens 与 chunking.semanticSystemPrompt；
 //   - 语义模式没有可解析的对话模型时整篇回落 recursive 并计一次回落，模型在部分窗口失败时由
 //     切片器按窗口回落，两种情况都不中断索引；
-//   - 清洗报告、生效模式与语义回落窗口数记入日志（logger 为 nil 时跳过）。
+//   - 清洗报告、生效模式与语义回落窗口数记入 debug 日志（logger 为 nil 时跳过）：逐篇明细
+//     属于排障信息，批量导入时输出到 info 会把进度条与汇总刷成大量噪声。
 func (k *Knowledge) chunkDocument(ctx context.Context, doc *ai.KnowledgeDocument) ([]*schema.Document, error) {
 	if doc == nil {
 		return nil, errors.New("knowledge: nil document")
@@ -200,7 +201,7 @@ func (k *Knowledge) chunkDocument(ctx context.Context, doc *ai.KnowledgeDocument
 	plaintext := string(doc.Content.Value())
 	cleaned, report := docclean.Clean(plaintext, cleanProfile(doc.Format))
 	if k.logger != nil {
-		k.logger.Ctx(ctx).Infof("knowledge: cleaned document %d (format %q): runes %d -> %d, "+
+		k.logger.Ctx(ctx).Debugf("knowledge: cleaned document %d (format %q): runes %d -> %d, "+
 			"trimmedLineEnds %d, collapsedBlankRuns %d, removedControlChars %d, removedZeroWidth %d, "+
 			"normalizedSpaces %d, removedRepeatedLines %d, removedPageNumbers %d, mergedSoftLines %d",
 			doc.ID, doc.Format, report.RunesBefore, report.RunesAfter, report.TrimmedLineEnds,
@@ -253,7 +254,7 @@ func (k *Knowledge) chunkDocument(ctx context.Context, doc *ai.KnowledgeDocument
 		return nil, errors.WithStack(err)
 	}
 	if k.logger != nil {
-		k.logger.Ctx(ctx).Infof("knowledge: document %d chunked with mode %q (requested %q): "+
+		k.logger.Ctx(ctx).Debugf("knowledge: document %d chunked with mode %q (requested %q): "+
 			"sizeTokens %d, overlapTokens %d, minSizeTokens %d, chunks %d, semantic fallback windows %d",
 			doc.ID, effective, requested, sizeTokens, overlapTokens, minSizeTokens, len(chunks), fallbackWindows)
 	}

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"os"
 	"testing"
 	"time"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
@@ -8,6 +9,32 @@ import (
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
 )
+
+// TestIsTerminalFile 验证终端判定：管道与普通文件都不是终端，进度条因此不渲染，避免非终端
+// 环境把每次刷新记成一行日志。
+func TestIsTerminalFile(t *testing.T) {
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe: %v", err)
+	}
+	defer reader.Close()
+	defer writer.Close()
+	if isTerminalFile(reader) || isTerminalFile(writer) {
+		t.Error("管道被判定为终端")
+	}
+
+	file, err := os.CreateTemp(t.TempDir(), "progress")
+	if err != nil {
+		t.Fatalf("os.CreateTemp: %v", err)
+	}
+	defer file.Close()
+	if isTerminalFile(file) {
+		t.Error("普通文件被判定为终端")
+	}
+	if isTerminalFile(nil) {
+		t.Error("空文件被判定为终端")
+	}
+}
 
 // TestFormatDuration 验证耗时的三种量级格式化口径：毫秒、秒（1 位小数）、分秒。
 func TestFormatDuration(t *testing.T) {
@@ -74,29 +101,6 @@ func TestFormatTokens(t *testing.T) {
 func TestFormatCountGrouped(t *testing.T) {
 	if got := formatCountGrouped(1234567); got != "1,234,567" {
 		t.Errorf("formatCountGrouped(1234567) = %q, want %q", got, "1,234,567")
-	}
-}
-
-// TestSyncRate 验证处理速度计算：正常值与零耗时边界。
-func TestSyncRate(t *testing.T) {
-	if got := syncRate(2, time.Second); got != "2.0" {
-		t.Errorf("syncRate(2, 1s) = %q, want %q", got, "2.0")
-	}
-	if got := syncRate(2, 0); got != "0.0" {
-		t.Errorf("syncRate(2, 0) = %q, want %q", got, "0.0")
-	}
-}
-
-// TestSyncETA 验证预计剩余时间估算：未开始、已完成全部均返回 "-"，进行中按速度外推。
-func TestSyncETA(t *testing.T) {
-	if got := syncETA(0, 10, 10*time.Second); got != "-" {
-		t.Errorf("syncETA(done=0) = %q, want %q", got, "-")
-	}
-	if got := syncETA(10, 10, 10*time.Second); got != "-" {
-		t.Errorf("syncETA(done=total) = %q, want %q", got, "-")
-	}
-	if got := syncETA(5, 10, 10*time.Second); got != "10.0s" {
-		t.Errorf("syncETA(done=5,total=10) = %q, want %q", got, "10.0s")
 	}
 }
 

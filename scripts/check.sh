@@ -9,7 +9,7 @@
 #   scripts/check.sh build        # go build ./...
 #   scripts/check.sh vet          # go vet ./...
 #   scripts/check.sh test [args]  # go test ./...，额外参数原样传入
-#   scripts/check.sh bench        # 基准基线矩阵（质量回归/离线/抓包/全量/在线，缺环境时跳过）
+#   scripts/check.sh bench        # 黄金基准回归（固定 medium 参数，缺环境时跳过）
 #   scripts/check.sh lint         # 注释完备性检查
 #   scripts/check.sh arch         # internal 六层依赖方向的架构门禁
 #   scripts/check.sh license      # 第三方依赖许可证门禁
@@ -76,67 +76,93 @@ test)
 	go test ./... "$@"
 	;;
 bench)
-	# 基准基线矩阵：6 份黄金基线按可运行性逐项比较（质量回归、离线确定性、抓包吞吐、
-	# 全量离线与在线三路）。默认允许因缺少环境而跳过并打印原因；ZKI_BENCH_STRICT=1 时
-	# 跳过即失败，ZKI_BENCH_ONLINE=1 时才执行需要 core 库与 AI 运行时的在线基线。
+	# 黄金基准回归：固定参数、统一 medium 规模，开发人员与 CI 复跑同一套基线；外部依赖
+	# 缺失时跳过并打印原因，ZKI_BENCH_STRICT=1 时跳过即失败。抓包吞吐随机型与负载波动，
+	# 默认不跑，ZKI_BENCH_CAPTURE=1 时执行；在线项（在线三路与 RAG 端到端）只在
+	# ZKI_BENCH_ONLINE=1 时执行，scripts/ci.sh --with-services 会准备依赖并置位。
 	strict=${ZKI_BENCH_STRICT:-0}
 	online=${ZKI_BENCH_ONLINE:-0}
+	capture=${ZKI_BENCH_CAPTURE:-0}
 	goos=$(go env GOOS)
 	goarch=$(go env GOARCH)
 	platform="$goos-$goarch"
 	chunking_dir="internal/tooling/benchmark/chunking"
 	skipped=()
+	failed=0
 
-	# 1) 清洗与切片质量回归基线：由包内回归用例读写 testdata/golden/baseline.json。
-	go test ./internal/tooling/benchmark/chunking/ -run 'TestGoldenRegression' -count=1
-
-	# 2) 离线确定性基线：仓库内 zh-keyword 数据集，不联网、不依赖数据库。
-	go run cmd/zki/main.go benchmark chunking offline \
-		--dir "$chunking_dir/testdata/zh-keyword" \
-		--scale small \
-		--no-download \
-		--baseline-file "$chunking_dir/testdata/golden/zh-keyword-offline.json"
-
-	# 3) 抓包吞吐基线：需要回环网卡与抓包权限，基线按 GOOS-GOARCH 隔离。
-	capture_baseline="internal/tooling/benchmark/capture/testdata/golden/capture-$platform.json"
-	if [ -f "$capture_baseline" ]; then
-		capture_args=(benchmark capture --level smoke --mode copy --wire all --repeat 3 --baseline-file "$capture_baseline")
-		if [ "$strict" = "1" ]; then
-			capture_args+=(--fail-on-skip)
-		fi
-		go run cmd/zki/main.go "${capture_args[@]}"
-	else
-		echo "跳过抓包基线：缺少 $capture_baseline；在目标机器执行 go run cmd/zki/main.go benchmark capture --level smoke --mode copy --wire all --repeat 3 --baseline 生成"
-		skipped+=("capture")
-	fi
-
-	# 4) 全量离线基线：需要本地已缓存 scifact 数据集（5183 文档）。
+	# scifact 数据集缓存：离线基线、在线 RAG 端到端共用同一份本地语料。
 	if [ "$goos" = "darwin" ]; then
 		scifact_dir="$HOME/Library/Caches/zhongkui/beir/scifact"
 	else
 		scifact_dir="${XDG_CACHE_HOME:-$HOME/.cache}/zhongkui/beir/scifact"
 	fi
+	scifact_cached=0
 	if [ -f "$scifact_dir/corpus.jsonl" ] && [ -f "$scifact_dir/queries.jsonl" ] && [ -f "$scifact_dir/qrels/test.tsv" ]; then
+		scifact_cached=1
+	fi
+
+	# 1) 清洗与切片质量回归基线：由包内回归用例读写 testdata/golden/baseline.json。
+	go test ./internal/tooling/benchmark/chunking/ -run 'TestGoldenRegression' -count=1 || failed=1
+
+	# 2) 离线确定性基线：仓库内 zh-keyword 数据集，不联网、不依赖数据库。
+	go run cmd/zki/main.go benchmark chunking offline \
+		--dir "$chunking_dir/testdata/zh-keyword" \
+		--scale medium \
+		--no-download \
+		--baseline-file "$chunking_dir/testdata/golden/zh-keyword-offline.json" || failed=1
+
+	# 3) 抓包吞吐基线：需要回环网卡与抓包权限，基线按 GOOS-GOARCH 隔离；吞吐随机型与负载
+	#    波动，默认不纳入快速回归，ZKI_BENCH_CAPTURE=1 时执行（ci.sh --with-services 会开启）。
+	capture_baseline="internal/tooling/benchmark/capture/testdata/golden/capture-$platform.json"
+	if [ "$capture" != "1" ]; then
+		echo "跳过抓包基线：设置 ZKI_BENCH_CAPTURE=1 时执行（scripts/ci.sh --with-services 会自动开启）"
+		skipped+=("capture")
+	elif [ -f "$capture_baseline" ]; then
+		capture_args=(benchmark capture --level smoke --mode copy --wire all --repeat 3 --baseline-file "$capture_baseline")
+		if [ "$strict" = "1" ]; then
+			capture_args+=(--fail-on-skip)
+		fi
+		go run cmd/zki/main.go "${capture_args[@]}" || failed=1
+	else
+		echo "跳过抓包基线：缺少 $capture_baseline；在目标机器执行 go run cmd/zki/main.go benchmark capture --level smoke --mode copy --wire all --repeat 3 --baseline 生成"
+		skipped+=("capture")
+	fi
+
+	# 4) 外部数据集离线基线：scifact medium（1000 文档 / 200 查询上限），需本地缓存。
+	if [ "$scifact_cached" = "1" ]; then
 		go run cmd/zki/main.go benchmark chunking offline \
 			--dataset scifact \
-			--scale large \
+			--scale medium \
 			--no-download \
-			--baseline-file "$chunking_dir/testdata/golden/scifact-large.json"
+			--baseline-file "$chunking_dir/testdata/golden/scifact-medium.json" || failed=1
 	else
-		echo "跳过 scifact 基线：$scifact_dir 未缓存；先执行 go run cmd/zki/main.go benchmark chunking offline --dataset scifact --scale large --prepare-only 下载数据集"
+		echo "跳过 scifact 基线：$scifact_dir 未缓存；先执行 go run cmd/zki/main.go benchmark chunking offline --dataset scifact --scale medium --prepare-only 下载数据集"
 		skipped+=("scifact")
 	fi
 
-	# 5) 在线端到端基线：三条检索路各一份，需要 core 库与已配置的 AI 运行时。
+	# 5) 在线基线：中文专名集三条检索路 + RAG 端到端，需要 core 库、AI 运行时与已准备索引。
+	#    在线三路固定复用 bench-zh-keyword（命令运行前会清空重建），避免随机租户在库里累积、
+	#    影响向量索引的候选竞争，使基线与复跑处于同一环境前提。
 	if [ "$online" = "1" ]; then
 		for path in keyword vector hybrid; do
 			go run cmd/zki/main.go benchmark chunking online \
 				--dir "$chunking_dir/testdata/zh-keyword" \
-				--scale large \
+				--scale medium \
+				--tenant bench-zh-keyword \
 				--no-rerank \
 				--search "$path" \
-				--baseline-file "$chunking_dir/testdata/golden/zh-keyword/$path.json"
+				--baseline-file "$chunking_dir/testdata/golden/zh-keyword/$path.json" || failed=1
 		done
+		if [ "$scifact_cached" = "1" ]; then
+			go run cmd/zki/main.go benchmark rag e2e \
+				--dataset scifact \
+				--scale medium \
+				--tenant bench-scifact-medium \
+				--no-download || failed=1
+		else
+			echo "跳过 RAG 端到端基线：$scifact_dir 未缓存；先执行 benchmark chunking offline --dataset scifact --scale medium --prepare-only 下载数据集"
+			skipped+=("rag")
+		fi
 	else
 		echo "跳过在线基线：设置 ZKI_BENCH_ONLINE=1 并在已配置 AI 运行时的环境执行（scripts/ci.sh --with-services 会自动开启）"
 		skipped+=("online")
@@ -144,6 +170,10 @@ bench)
 
 	if [ ${#skipped[@]} -gt 0 ] && [ "$strict" = "1" ]; then
 		echo "严格模式下以下基准基线未执行：${skipped[*]}" >&2
+		exit 1
+	fi
+	# 单项失败不阻断其余基线：全部执行完再以非零退出码汇总，避免抓包等环境敏感项掩盖其他结果。
+	if [ "$failed" != "0" ]; then
 		exit 1
 	fi
 	;;

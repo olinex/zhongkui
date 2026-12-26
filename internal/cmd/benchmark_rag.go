@@ -55,6 +55,7 @@ func runBenchmarkRagE2E(cmd *cobra.Command, _ []string) error {
 	}
 	tenant := v.GetString("tenant")
 	rerank := v.GetBool("rerank")
+	rewrite := v.GetBool("rewrite")
 	cleanup := v.GetBool("cleanup")
 	topK := benchmarkTopK(v)
 	warmup, err := benchmarkRagWarmup(v)
@@ -98,6 +99,13 @@ func runBenchmarkRagE2E(cmd *cobra.Command, _ []string) error {
 			return errors.New(translate.T("cli.benchmark.rag-answer-unavailable", nil))
 		}
 	}
+	// 查询改写同样声明使用 flash 档位：档位不可用时提前终止，避免把「全部回落原查询」当成该口径
+	// 的真实指标
+	if rewrite {
+		if _, err := comps.Retriever.FlashChat(); err != nil {
+			return errors.New(translate.T("cli.benchmark.rag-rewrite-unavailable", map[string]any{"Err": err}))
+		}
+	}
 
 	prepared, stats, err := corpus.Subset(ds, scale)
 	if err != nil {
@@ -131,10 +139,12 @@ func runBenchmarkRagE2E(cmd *cobra.Command, _ []string) error {
 		Tenant:     tenant,
 		TopK:       topK,
 		FineRerank: rerank,
+		Rewrite:    rewrite,
 		Warmup:     warmup,
 		Answer:     answer,
 	}
 	if prepareIndex {
+		importProgress.start()
 		stats, resolvedTenant, err := rag.Prepare(ctx, deps, prepared, ragOptions, importProgress.update)
 		importProgress.stop()
 		if err != nil {
@@ -250,6 +260,10 @@ func printBenchmarkRagE2EHeader(report rag.Report) {
 	if report.Profile.Retrieval.FineRerank {
 		rerank = translate.T("cli.benchmark.rerank-enabled", nil)
 	}
+	rewrite := translate.T("cli.benchmark.rewrite-skipped", nil)
+	if report.Profile.Retrieval.QueryRewrite {
+		rewrite = translate.T("cli.benchmark.rewrite-enabled", nil)
+	}
 	answer := translate.T("cli.benchmark.answer-skipped", nil)
 	if report.Answer {
 		answer = translate.T("cli.benchmark.answer-enabled", nil)
@@ -258,6 +272,7 @@ func printBenchmarkRagE2EHeader(report rag.Report) {
 		"Tenant":    report.Tenant,
 		"ChunkMode": report.Profile.Chunking.Mode,
 		"Rerank":    rerank,
+		"Rewrite":   rewrite,
 		"Answer":    answer,
 		"TopK":      report.TopK,
 		"Docs":      report.Index.Documents,
@@ -312,7 +327,8 @@ func printRagMetricsTable(metrics rag.Metrics, answer bool) {
 	metric("context-precision", metrics.Quality.ContextPrecision)
 	metric("noise-ratio", metrics.Quality.NoiseRatio)
 	metric("evidence-presence", metrics.Quality.EvidencePresenceRate)
-	metric("truncation-rate", metrics.Quality.TruncationRate)
+	metric("budget-omit-rate", metrics.Quality.BudgetOmitRate)
+	metric("conflict-rate", metrics.Quality.ConflictRate)
 	metric("payload-trim-rate", metrics.Quality.PayloadTrimRate)
 	metric("low-confidence", metrics.Quality.LowConfidenceRate)
 	metric("noise-flag", metrics.Quality.NoiseFlagRate)
@@ -338,6 +354,9 @@ func printRagMetricsTable(metrics rag.Metrics, answer bool) {
 	metric("rerank-calls", metrics.Cost.RerankCallsPerQuery)
 	metric("rerank-prompt-tokens", metrics.Cost.RerankPromptTokensPerQuery)
 	metric("rerank-completion-tokens", metrics.Cost.RerankCompletionTokensPerQuery)
+	metric("rewrite-calls", metrics.Cost.RewriteCallsPerQuery)
+	metric("rewrite-prompt-tokens", metrics.Cost.RewritePromptTokensPerQuery)
+	metric("rewrite-completion-tokens", metrics.Cost.RewriteCompletionTokensPerQuery)
 	metric("model-tokens", metrics.Cost.ModelTokensPerQuery)
 	metric("content-p50", metrics.Cost.ContentTokensP50)
 	metric("content-p95", metrics.Cost.ContentTokensP95)
@@ -379,6 +398,7 @@ func init() {
 	flags.String("tenant", "", "flag.benchmark.rag.e2e.tenant")
 	flags.Int("warmup", 1, "flag.benchmark.rag.e2e.warmup")
 	flags.Bool("rerank", false, "flag.benchmark.rag.e2e.rerank")
+	flags.Bool("rewrite", false, "flag.benchmark.rag.e2e.rewrite")
 	flags.Bool("cleanup", false, "flag.benchmark.rag.e2e.cleanup")
 	flags.Bool("prepare-index", false, "flag.benchmark.rag.e2e.prepare-index")
 	flags.Bool("answer", false, "flag.benchmark.rag.e2e.answer")

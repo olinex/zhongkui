@@ -1,5 +1,5 @@
 // 本文件覆盖内置工具 knowledge_search 的纯逻辑：未注入运行上下文、空 query、命中映射、空结果、
-// 片段截断与 Info 的入参 schema。全部用例不依赖 PostgreSQL（用假 KnowledgeSearcher 断言收到的
+// 注入预算装填与 Info 的入参 schema。全部用例不依赖 PostgreSQL（用假 KnowledgeSearcher 断言收到的
 // query），也不依赖 internal/domain/ai（本包不能反向导入）。
 
 package tools
@@ -19,65 +19,118 @@ import (
 // fakeKnowledgeSearcher 是 KnowledgeSearcher 的测试替身：记录收到的 query、分区与调用次数，按预设
 // 返回 hits 或错误。
 type fakeKnowledgeSearcher struct {
-	hits    []KnowledgeHit
-	err     error
-	calls   int
-	got     []string
-	formats []docconv.Format
+	hits      []KnowledgeHit
+	conflicts []KnowledgeConflict
+	err       error
+	calls     int
+	got       []string
+	formats   []docconv.Format
 }
 
 // Search 记录入参并返回预设结果。
-func (s *fakeKnowledgeSearcher) Search(_ context.Context, query string, format docconv.Format) ([]KnowledgeHit, error) {
+func (s *fakeKnowledgeSearcher) Search(_ context.Context, query string, format docconv.Format) (KnowledgeSearchOutcome, error) {
 	s.calls++
 	s.got = append(s.got, query)
 	s.formats = append(s.formats, format)
-	return s.hits, s.err
+	return KnowledgeSearchOutcome{Hits: s.hits, Conflicts: s.conflicts}, s.err
 }
 
-// knowledgeRuntimeCtx 构造一个已注入假检索器与截断长度的 ctx，便于各用例复用。
-func knowledgeRuntimeCtx(searcher KnowledgeSearcher, snippetLimit int) context.Context {
+// knowledgeRuntimeCtx 构造一个已注入假检索器与注入预算的 ctx，便于各用例复用。
+func knowledgeRuntimeCtx(searcher KnowledgeSearcher, injectTokens int) context.Context {
 	return WithKnowledgeRuntime(context.Background(), KnowledgeRuntime{
 		Searcher:     searcher,
-		SnippetLimit: snippetLimit,
+		InjectTokens: injectTokens,
 	})
 }
 
-// TestRenderKnowledgeSearchResult_MatchesTool 校验工具输出与导出渲染函数逐字节一致，且度量
-// 元信息（条数、截断标记、正文 token）与实际文本一致；结构化裁剪时标记 Trimmed。
+// TestKnowledgeSearch_Conflicts 校验工具输出携带冲突字段与提示文案（冲突只作为数据下发）。
+func TestKnowledgeSearch_Conflicts(t *testing.T) {
+	s := &fakeKnowledgeSearcher{
+		hits: []KnowledgeHit{
+			{DocumentID: "d1", Content: "阈值 30s", Citation: 1},
+			{DocumentID: "d2", Content: "阈值 60s", Citation: 2},
+		},
+		conflicts: []KnowledgeConflict{{CitationA: 1, CitationB: 2, Reason: "阈值 30s 与 60s 不一致"}},
+	}
+	out, err := knowledgeSearchTool.InvokableRun(knowledgeRuntimeCtx(s, 0), `{"query":"q"}`)
+	if err != nil {
+		t.Fatalf("InvokableRun error = %v", err)
+	}
+	var decoded struct {
+		Conflicts []struct {
+			Citations []int  `json:"citations"`
+			Reason    string `json:"reason"`
+		} `json:"conflicts"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal([]byte(out), &decoded); err != nil {
+		t.Fatalf("result is not valid JSON: %v", err)
+	}
+	if len(decoded.Conflicts) != 1 || len(decoded.Conflicts[0].Citations) != 2 ||
+		decoded.Conflicts[0].Citations[0] != 1 || decoded.Conflicts[0].Citations[1] != 2 {
+		t.Fatalf("conflicts = %+v, want the [1 2] pair", decoded.Conflicts)
+	}
+	if !strings.Contains(decoded.Message, "来源之间存在冲突") {
+		t.Errorf("message = %q, want a conflict hint", decoded.Message)
+	}
+}
+
+// TestRenderKnowledgeSearchResult_MatchesTool 校验工具输出与导出渲染函数逐字节一致，且度量元信息
+// （注入条数、预算未注入条数、正文 token）与实际文本一致；注入按预算装填整块正文、不做单条截断；
+// 结构化裁剪时标记 Trimmed。
 func TestRenderKnowledgeSearchResult_MatchesTool(t *testing.T) {
 	hits := []KnowledgeHit{
 		{DocumentID: "d1", Title: "规则", ChunkIndex: 0, Content: strings.Repeat("长", 20), Score: 0.9, Citation: 1},
 		{DocumentID: "d2", Title: "部署", ChunkIndex: 1, Content: "简短正文", Score: 0.5, Citation: 2},
 	}
 	s := &fakeKnowledgeSearcher{hits: hits}
-	out, err := knowledgeSearchTool.InvokableRun(knowledgeRuntimeCtx(s, 5), `{"query":"q"}`)
+	out, err := knowledgeSearchTool.InvokableRun(knowledgeRuntimeCtx(s, 20), `{"query":"q"}`)
 	if err != nil {
 		t.Fatalf("InvokableRun error = %v", err)
 	}
-	payload, err := RenderKnowledgeSearchResult(hits, 5, 0)
+	payload, err := RenderKnowledgeSearchResult(hits, nil, 20, 0)
 	if err != nil {
 		t.Fatalf("RenderKnowledgeSearchResult error = %v", err)
 	}
 	if out != payload.Text {
 		t.Errorf("tool output and rendered text differ:\n tool=%q\n render=%q", out, payload.Text)
 	}
-	if payload.Items != len(hits) || len(payload.Entries) != len(hits) {
-		t.Errorf("items = %d / entries = %d, want %d", payload.Items, len(payload.Entries), len(hits))
+	// 首条 20 token 正好装满预算，第二条装不下：注入 1 条、未注入 1 条
+	if payload.Items != 1 || payload.OmittedItems != 1 || len(payload.Entries) != 1 {
+		t.Errorf("items = %d / omitted = %d / entries = %d, want 1/1/1",
+			payload.Items, payload.OmittedItems, len(payload.Entries))
 	}
 	if payload.Trimmed {
 		t.Error("trimmed = true, want false without a byte budget")
 	}
-	if payload.TruncatedItems != 1 || !payload.Entries[0].Truncated || payload.Entries[1].Truncated {
-		t.Errorf("truncated items = %d (%+v), want only the over-long hit truncated", payload.TruncatedItems, payload.Entries)
-	}
-	if payload.Entries[0].ContentTokens == 0 || payload.Entries[1].ContentTokens == 0 {
+	if payload.Entries[0].ContentTokens == 0 {
 		t.Errorf("content tokens = %+v, want positive per-entry tokens", payload.Entries)
 	}
 	if payload.Bytes != len(payload.Text) {
 		t.Errorf("bytes = %d, want %d", payload.Bytes, len(payload.Text))
 	}
 
-	trimmed, err := RenderKnowledgeSearchResult(hits, 5, 120)
+	// 预算非正数表示不做预算装填：全部注入，且正文保持整块、没有任何截断
+	all, err := RenderKnowledgeSearchResult(hits, nil, 0, 0)
+	if err != nil {
+		t.Fatalf("RenderKnowledgeSearchResult (no budget) error = %v", err)
+	}
+	if all.Items != len(hits) || all.OmittedItems != 0 {
+		t.Fatalf("items = %d / omitted = %d, want %d/0", all.Items, all.OmittedItems, len(hits))
+	}
+	var decoded struct {
+		Results []knowledgeSearchItem `json:"results"`
+	}
+	if err := json.Unmarshal([]byte(all.Text), &decoded); err != nil {
+		t.Fatalf("payload is not decodable: %v", err)
+	}
+	for i, item := range decoded.Results {
+		if item.Content != hits[i].Content {
+			t.Errorf("item %d content = %q, want the whole chunk %q", i, item.Content, hits[i].Content)
+		}
+	}
+
+	trimmed, err := RenderKnowledgeSearchResult(hits, nil, 0, 120)
 	if err != nil {
 		t.Fatalf("RenderKnowledgeSearchResult (budget) error = %v", err)
 	}
@@ -90,6 +143,85 @@ func TestRenderKnowledgeSearchResult_MatchesTool(t *testing.T) {
 	if trimmed.ContentTokens > trimmed.PayloadTokens {
 		t.Errorf("content tokens = %d > payload tokens = %d, want the trimmed content bounded by the payload",
 			trimmed.ContentTokens, trimmed.PayloadTokens)
+	}
+}
+
+// TestRenderKnowledgeSearchResult_Conflicts 校验冲突只保留双方都被注入的条目、规范为升序 citation，
+// 并在 message 中提示模型显式说明冲突；预算丢弃条目后对应冲突一并丢弃。
+func TestRenderKnowledgeSearchResult_Conflicts(t *testing.T) {
+	hits := []KnowledgeHit{
+		{DocumentID: "d1", Content: "甲", Citation: 1},
+		{DocumentID: "d2", Content: "乙", Citation: 2},
+	}
+	conflicts := []KnowledgeConflict{
+		{CitationA: 2, CitationB: 1, Reason: "阈值 30s 与 60s 不一致"},
+		{CitationA: 1, CitationB: 3, Reason: "未注入的条目"},
+		{CitationA: 1, CitationB: 2, Reason: "重复对"},
+	}
+	payload, err := RenderKnowledgeSearchResult(hits, conflicts, 0, 0)
+	if err != nil {
+		t.Fatalf("RenderKnowledgeSearchResult error = %v", err)
+	}
+	if payload.Conflicts != 1 {
+		t.Fatalf("payload conflicts = %d, want 1", payload.Conflicts)
+	}
+	var decoded struct {
+		Conflicts []struct {
+			Citations []int  `json:"citations"`
+			Reason    string `json:"reason"`
+		} `json:"conflicts"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal([]byte(payload.Text), &decoded); err != nil {
+		t.Fatalf("payload is not decodable: %v", err)
+	}
+	if len(decoded.Conflicts) != 1 || len(decoded.Conflicts[0].Citations) != 2 ||
+		decoded.Conflicts[0].Citations[0] != 1 || decoded.Conflicts[0].Citations[1] != 2 {
+		t.Fatalf("conflicts = %+v, want the [1 2] pair once", decoded.Conflicts)
+	}
+	if !strings.Contains(decoded.Message, "来源之间存在冲突") {
+		t.Errorf("message = %q, want a conflict hint", decoded.Message)
+	}
+
+	// 预算只够注入首条时，第二条与它的冲突一并丢弃
+	tight, err := RenderKnowledgeSearchResult(hits, conflicts, 1, 0)
+	if err != nil {
+		t.Fatalf("RenderKnowledgeSearchResult (tight budget) error = %v", err)
+	}
+	if tight.Conflicts != 0 {
+		t.Errorf("tight budget conflicts = %d, want 0 after the peer was omitted", tight.Conflicts)
+	}
+	if strings.Contains(tight.Text, "来源之间存在冲突") {
+		t.Errorf("tight payload = %q, want no conflict hint", tight.Text)
+	}
+}
+
+// TestRenderKnowledgeSearchResult_KeepsFirstOversizedChunk 校验首条正文超过注入预算时仍整块注入
+// （溢出以一个分块为界），其余条目计入未注入，而不是把首条截断。
+func TestRenderKnowledgeSearchResult_KeepsFirstOversizedChunk(t *testing.T) {
+	hits := []KnowledgeHit{
+		{DocumentID: "d1", Content: strings.Repeat("长", 400)},
+		{DocumentID: "d2", Content: "第二条"},
+	}
+	payload, err := RenderKnowledgeSearchResult(hits, nil, 100, 0)
+	if err != nil {
+		t.Fatalf("RenderKnowledgeSearchResult error = %v", err)
+	}
+	if payload.Items != 1 || payload.OmittedItems != 1 {
+		t.Fatalf("items = %d / omitted = %d, want 1/1", payload.Items, payload.OmittedItems)
+	}
+	var decoded struct {
+		Results []knowledgeSearchItem `json:"results"`
+		Message string                `json:"message"`
+	}
+	if err := json.Unmarshal([]byte(payload.Text), &decoded); err != nil {
+		t.Fatalf("payload is not decodable: %v", err)
+	}
+	if len(decoded.Results) != 1 || decoded.Results[0].Content != hits[0].Content {
+		t.Errorf("results = %+v, want the first chunk injected whole", decoded.Results)
+	}
+	if !strings.Contains(decoded.Message, "因上下文预算未注入") {
+		t.Errorf("message = %q, want a budget note", decoded.Message)
 	}
 }
 
@@ -186,9 +318,9 @@ func TestKnowledgeSearch_EmptyResult(t *testing.T) {
 	}
 }
 
-// TestKnowledgeSearch_SnippetTruncation 覆盖片段截断：SnippetLimit 生效时 content 变短并以 "..."
-// 结尾；非正数时不截断。
-func TestKnowledgeSearch_SnippetTruncation(t *testing.T) {
+// TestKnowledgeSearch_NoSnippetTruncation 覆盖注入不再截断单条：预算小于正文时首条仍整块注入，
+// content 不带 "..." 结尾（溢出以一个分块为界）。
+func TestKnowledgeSearch_NoSnippetTruncation(t *testing.T) {
 	long := "一二三四五六七八九十"
 	search := func(limit int) knowledgeSearchResult {
 		t.Helper()
@@ -204,11 +336,11 @@ func TestKnowledgeSearch_SnippetTruncation(t *testing.T) {
 		return decoded
 	}
 
-	if got := search(3).Results[0].Content; got != "一二三..." {
-		t.Errorf("truncated content = %q, want %q", got, "一二三...")
-	}
-	if got := search(0).Results[0].Content; got != long {
-		t.Errorf("untruncated content = %q, want the original %q", got, long)
+	for _, limit := range []int{3, 0} {
+		got := search(limit)
+		if len(got.Results) != 1 || got.Results[0].Content != long {
+			t.Errorf("limit=%d results = %+v, want the whole chunk %q", limit, got.Results, long)
+		}
 	}
 }
 
@@ -248,11 +380,15 @@ func TestKnowledgeSearch_LowConfidence(t *testing.T) {
 	}
 }
 
-// TestKnowledgeSearch_TruncatesLongHit 覆盖超长命中按 SnippetLimit 截断：载荷中的正文即截断后的内容。
-func TestKnowledgeSearch_TruncatesLongHit(t *testing.T) {
-	long := "一二三四五六七八九十"
-	s := &fakeKnowledgeSearcher{hits: []KnowledgeHit{{DocumentID: "d", Content: long}}}
-	out, err := knowledgeSearchTool.InvokableRun(knowledgeRuntimeCtx(s, 3), `{"query":"q"}`)
+// TestKnowledgeSearch_BudgetOmission 覆盖预算装填：预算只够首条时，其余命中不注入并在 message
+// 中告知模型，而不是把首条截短。
+func TestKnowledgeSearch_BudgetOmission(t *testing.T) {
+	hits := []KnowledgeHit{
+		{DocumentID: "d1", Content: "一二三四五"},
+		{DocumentID: "d2", Content: "六七八九十"},
+	}
+	s := &fakeKnowledgeSearcher{hits: hits}
+	out, err := knowledgeSearchTool.InvokableRun(knowledgeRuntimeCtx(s, 5), `{"query":"q"}`)
 	if err != nil {
 		t.Fatalf("InvokableRun error = %v", err)
 	}
@@ -260,8 +396,11 @@ func TestKnowledgeSearch_TruncatesLongHit(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &decoded); err != nil {
 		t.Fatalf("result %q is not valid JSON: %v", out, err)
 	}
-	if got := decoded.Results[0].Content; got != "一二三..." {
-		t.Errorf("content = %q, want the truncated %q", got, "一二三...")
+	if len(decoded.Results) != 1 || decoded.Results[0].Content != hits[0].Content {
+		t.Fatalf("results = %+v, want only the first whole chunk", decoded.Results)
+	}
+	if !strings.Contains(decoded.Message, "因上下文预算未注入") {
+		t.Errorf("message = %q, want a budget note", decoded.Message)
 	}
 }
 

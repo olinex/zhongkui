@@ -7,6 +7,7 @@
 - [Constants](<#constants>)
 - [Variables](<#variables>)
 - [func BuiltinSkillNames\(\) \[\]string](<#BuiltinSkillNames>)
+- [func RenderBuiltinContent\(content string, maxContentRunes int\) \(string, error\)](<#RenderBuiltinContent>)
 - [func TruncateContent\(content string, limits ContentLimits\) \(string, bool\)](<#TruncateContent>)
 - [func ValidateContent\(content string, limits ContentLimits\) error](<#ValidateContent>)
 - [func ValidateInputFields\(fields \[\]modelsai.SkillInputField\) error](<#ValidateInputFields>)
@@ -60,7 +61,7 @@ var BuiltinSkills = []BuiltinSkill{
 ```
 
 <a name="BuiltinSkillNames"></a>
-## func [BuiltinSkillNames](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/skill/builtin.go#L52>)
+## func [BuiltinSkillNames](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/skill/builtin.go#L53>)
 
 ```go
 func BuiltinSkillNames() []string
@@ -68,8 +69,17 @@ func BuiltinSkillNames() []string
 
 BuiltinSkillNames 返回代码注册表中的内置技能名（声明顺序），供守卫测试与诊断使用。
 
+<a name="RenderBuiltinContent"></a>
+## func [RenderBuiltinContent](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/skill/content.go#L27>)
+
+```go
+func RenderBuiltinContent(content string, maxContentRunes int) (string, error)
+```
+
+RenderBuiltinContent 渲染内置技能正文模板：正文是代码声明、语法由守卫测试校验，模板变量只有 \{\{.MaxContentRunes\}\}；不含模板动作时原样返回。仅内置正文进入本函数，租户自定义正文不做模板解析。 模板语法错误或引用未知变量时返回英文错误。
+
 <a name="TruncateContent"></a>
-## func [TruncateContent](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/skill/content.go#L48>)
+## func [TruncateContent](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/skill/content.go#L73>)
 
 ```go
 func TruncateContent(content string, limits ContentLimits) (string, bool)
@@ -78,7 +88,7 @@ func TruncateContent(content string, limits ContentLimits) (string, bool)
 TruncateContent 按 ContentLimits 截断技能正文，返回截断后的正文与是否发生截断：先按 rune 上限 切（保持 UTF\-8 边界），再按估算 token 上限切；任一处发生截断时追加 ContentTruncationMarker。 未超限时原样返回。
 
 <a name="ValidateContent"></a>
-## func [ValidateContent](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/skill/content.go#L28>)
+## func [ValidateContent](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/skill/content.go#L53>)
 
 ```go
 func ValidateContent(content string, limits ContentLimits) error
@@ -96,21 +106,21 @@ func ValidateInputFields(fields []modelsai.SkillInputField) error
 ValidateInputFields 校验技能输入字段声明：字段名非空，类型只能是 date / number / string / enum / boolean。供技能创建 / 更新与周期性报告运行期命令边界统一调用。
 
 <a name="BuiltinSkill"></a>
-## type [BuiltinSkill](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/skill/builtin.go#L25-L30>)
+## type [BuiltinSkill](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/skill/builtin.go#L26-L31>)
 
-BuiltinSkill 是一条内置技能的代码侧定义：Name 与 agent\_skills 系统租户注册行对齐， Content 是模型指引正文（Markdown 文本，不落库）。展示描述以数据库行的明文 description 为准。
+BuiltinSkill 是一条内置技能的代码侧定义：Name 与 agent\_skills 系统租户注册行对齐， Content 是模型指引正文模板（Markdown 文本，不落库；模板变量由 RenderBuiltinContent 渲染）。 展示描述以数据库行的明文 description 为准。
 
 ```go
 type BuiltinSkill struct {
     // Name 与 agent_skills 注册行对齐的稳定键（snake_case、全局唯一）
     Name string
-    // Content 技能正文（模型指引，Markdown 文本）
+    // Content 技能正文模板（模型指引，Markdown 文本；仅支持 {{.MaxContentRunes}}）
     Content string
 }
 ```
 
 <a name="LookupBuiltin"></a>
-### func [LookupBuiltin](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/skill/builtin.go#L42>)
+### func [LookupBuiltin](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/skill/builtin.go#L43>)
 
 ```go
 func LookupBuiltin(name string) (BuiltinSkill, bool)
@@ -119,7 +129,7 @@ func LookupBuiltin(name string) (BuiltinSkill, bool)
 LookupBuiltin 按名查询内置技能的代码侧定义，未登记时返回 ok=false。
 
 <a name="ContentLimits"></a>
-## type [ContentLimits](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/skill/content.go#L19-L24>)
+## type [ContentLimits](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/skill/content.go#L44-L49>)
 
 ContentLimits 是技能正文的双阈值：rune 数上限与估算 token 上限。任一阈值非正数表示不限制该 维度；创建 / 更新与组装截断共用同一份取值，避免两处口径漂移。
 

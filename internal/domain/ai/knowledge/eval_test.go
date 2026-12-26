@@ -2,6 +2,7 @@ package knowledge
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
@@ -260,6 +261,32 @@ func TestEvaluate(t *testing.T) {
 			if ev.Suggestions[idx] != want[idx] {
 				t.Errorf("Suggestions[%d] = %+v, want %+v", idx, ev.Suggestions[idx], want[idx])
 			}
+		}
+	})
+
+	// 建议条数上限由代码常量截断（不再只靠提示词约束）：超出部分按原顺序丢弃。
+	t.Run("suggestions capped", func(t *testing.T) {
+		params := aitest.Params(t, nil)
+		items := make([]string, 0, suggestionsMaxItems+2)
+		for i := 1; i <= suggestionsMaxItems+2; i++ {
+			items = append(items, fmt.Sprintf(`{"category": "coverage", "detail": "建议 %d"}`, i))
+		}
+		chat := &fakeChat{gen: stageGen(params, map[contract.EvalStage]string{
+			contract.EvalStageAnswer:           `{"answer": "The sky is blue."}`,
+			contract.EvalStageChunkRelevance:   okJudgments,
+			contract.EvalStageClaims:           `{"claims": []}`,
+			contract.EvalStageReverseQuestions: `{"questions": []}`,
+			contract.EvalStageSuggestions:      `{"suggestions": [` + strings.Join(items, ",") + `]}`,
+		})}
+		ev, _, err := evaluate(context.Background(), params, chat, uniformEmbed(), "q", results, diagnosisContext{}, nil)
+		if err != nil {
+			t.Fatalf("evaluate() error = %v", err)
+		}
+		if len(ev.Suggestions) != suggestionsMaxItems {
+			t.Fatalf("Suggestions = %d, want %d", len(ev.Suggestions), suggestionsMaxItems)
+		}
+		if ev.Suggestions[0].Detail != "建议 1" || ev.Suggestions[suggestionsMaxItems-1].Detail != fmt.Sprintf("建议 %d", suggestionsMaxItems) {
+			t.Errorf("Suggestions = %+v, want the first %d items in order", ev.Suggestions, suggestionsMaxItems)
 		}
 	})
 

@@ -151,6 +151,14 @@ func LlmParamSet(c *gin.Context, deps views.Deps) {
 			response.CreateBadBodyError(err).AbortWithGinH(c)
 			return
 		}
+		// 提示词正文（text 类型）落库前按分层契约校验：解析标记、模板变量与写死的数值上限由代码
+		// 固定段落维护，库内正文只承载业务口径。
+		if spec.Kind == config.ParamKindText && value != "" {
+			if token := config.PromptContractViolation(value); token != "" {
+				response.CreateBadBodyMessageError("llmParamPromptContract", spec.Key, token).AbortWithGinH(c)
+				return
+			}
+		}
 		updates = append(updates, paramUpdate{key: spec.Key, value: value})
 	}
 	db := deps.Core.Database(c)

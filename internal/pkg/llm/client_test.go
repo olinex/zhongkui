@@ -314,6 +314,22 @@ func TestChatClient_RequestOptions(t *testing.T) {
 	}
 }
 
+// TestNoThinkingOptions 验证辅助调用一律按关闭思考构造选项：支持思考开关的客户端返回选项，
+// 不支持的客户端返回空切片（不注入任何字段）。
+func TestNoThinkingOptions(t *testing.T) {
+	client := &ChatClient{cfg: ModelConfig{
+		ThinkingField:    "enable_thinking",
+		ThinkingOnValue:  true,
+		ThinkingOffValue: false,
+	}}
+	if opts := NoThinkingOptions(client); len(opts) != 1 {
+		t.Errorf("NoThinkingOptions(switcher) returned %d options, want 1", len(opts))
+	}
+	if opts := NoThinkingOptions(struct{}{}); len(opts) != 0 {
+		t.Errorf("NoThinkingOptions(non-switcher) returned %d options, want 0", len(opts))
+	}
+}
+
 // TestNewChatHTTPClient_NoTotalTimeout 验证对话专用 HTTP 客户端不设整请求超时
 // （http.Client.Timeout），仅以响应头超时约束首字节，避免流式长回答被整体时长中断。
 func TestNewChatHTTPClient_NoTotalTimeout(t *testing.T) {

@@ -99,7 +99,7 @@ func ParseNextSteps(content string) ([]contract.NextStep, error)
 ParseNextSteps 容错解析推荐模型输出：先去掉 \`\`\`json 代码围栏，再按 \{"steps":\[...\]\} 解析； 失败时退回裸数组解析。条目既接受 \{"title","reason","text"\} 对象，也接受纯字符串。
 
 <a name="RecommendNextSteps"></a>
-## func [RecommendNextSteps](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/next_steps.go#L198>)
+## func [RecommendNextSteps](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/next_steps.go#L200>)
 
 ```go
 func RecommendNextSteps[M adk.MessageType](ctx context.Context, rt *Executor, req Request, summary string, history []M, answer string) []contract.NextStep
@@ -421,7 +421,7 @@ func (r *Executor) RunOptions() []adk.AgentRunOption
 RunOptions 返回一次 agent run 的工具轮数闸门：只统计本次 run 内已完成的工具轮，达到 agent.maxToolRounds 后以 ErrExceedMaxIterations 中止。人工审批 / 问卷挂起时工具轮并未完成， 续跑会开启新的 run 段并重新计数，因此交互次数不会耗尽额度；纯自主循环仍受该上限约束。
 
 <a name="InlineNextStepsFilter"></a>
-## type [InlineNextStepsFilter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/next_steps.go#L55-L62>)
+## type [InlineNextStepsFilter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/next_steps.go#L57-L64>)
 
 InlineNextStepsFilter 从正文流中剥离内联下一步段：起始标记之前的正文即时外发，标记内只累积、 不下发。标记可能跨 chunk 边界，故两个状态各保留「标记长度 \- 1」的尾部缓冲；结束标记之后的内容 一律丢弃（约定中该段位于整段回答最末尾）。body 累积已外发的正文全文，供 done 覆盖时使用。
 
@@ -434,7 +434,7 @@ type InlineNextStepsFilter struct {
 ```
 
 <a name="NewInlineNextStepsFilter"></a>
-### func [NewInlineNextStepsFilter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/next_steps.go#L65>)
+### func [NewInlineNextStepsFilter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/next_steps.go#L67>)
 
 ```go
 func NewInlineNextStepsFilter() *InlineNextStepsFilter
@@ -443,7 +443,7 @@ func NewInlineNextStepsFilter() *InlineNextStepsFilter
 NewInlineNextStepsFilter 创建过滤器。
 
 <a name="InlineNextStepsFilter.Body"></a>
-### func \(\*InlineNextStepsFilter\) [Body](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/next_steps.go#L163>)
+### func \(\*InlineNextStepsFilter\) [Body](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/next_steps.go#L165>)
 
 ```go
 func (f *InlineNextStepsFilter) Body() string
@@ -452,7 +452,7 @@ func (f *InlineNextStepsFilter) Body() string
 Body 返回已外发的正文全文。
 
 <a name="InlineNextStepsFilter.Close"></a>
-### func \(\*InlineNextStepsFilter\) [Close](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/next_steps.go#L129>)
+### func \(\*InlineNextStepsFilter\) [Close](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/next_steps.go#L131>)
 
 ```go
 func (f *InlineNextStepsFilter) Close() string
@@ -461,7 +461,7 @@ func (f *InlineNextStepsFilter) Close() string
 Close 处理流结束：正文态把残留缓冲作为正文补发；下一步段未闭合时把残留并入载荷（容忍模型 漏写结束标记）。返回需要补发的正文字符串。
 
 <a name="InlineNextStepsFilter.ResetSection"></a>
-### func \(\*InlineNextStepsFilter\) [ResetSection](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/next_steps.go#L148>)
+### func \(\*InlineNextStepsFilter\) [ResetSection](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/next_steps.go#L150>)
 
 ```go
 func (f *InlineNextStepsFilter) ResetSection() string
@@ -470,7 +470,7 @@ func (f *InlineNextStepsFilter) ResetSection() string
 ResetSection 在一个工具轮结束时复位：丢弃该轮累积的载荷与标记状态，避免中间轮误输出的 下一步段吞掉后续轮次的正文；正文全量保持不变。返回需要在轮次边界补发的正文尾缓冲（标记不会 跨轮次，残留缓冲必属正文）。
 
 <a name="InlineNextStepsFilter.Seen"></a>
-### func \(\*InlineNextStepsFilter\) [Seen](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/next_steps.go#L168>)
+### func \(\*InlineNextStepsFilter\) [Seen](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/next_steps.go#L170>)
 
 ```go
 func (f *InlineNextStepsFilter) Seen() bool
@@ -479,7 +479,7 @@ func (f *InlineNextStepsFilter) Seen() bool
 Seen 表示本次流是否出现过起始标记：投影层据此判断是否需要把累积正文替换为剥离后的全文。
 
 <a name="InlineNextStepsFilter.Steps"></a>
-### func \(\*InlineNextStepsFilter\) [Steps](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/next_steps.go#L174>)
+### func \(\*InlineNextStepsFilter\) [Steps](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/next_steps.go#L176>)
 
 ```go
 func (f *InlineNextStepsFilter) Steps() (steps []contract.NextStep, seen bool, err error)
@@ -488,7 +488,7 @@ func (f *InlineNextStepsFilter) Steps() (steps []contract.NextStep, seen bool, e
 Steps 返回标记内解析出的推荐项：seen 表示本次流是否出现过起始标记（false 时调用方应回退到 独立推荐调用）；seen 为 true 但解析或契约校验失败时返回错误，调用方记录告警后同样回退。
 
 <a name="InlineNextStepsFilter.Write"></a>
-### func \(\*InlineNextStepsFilter\) [Write](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/next_steps.go#L80>)
+### func \(\*InlineNextStepsFilter\) [Write](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/agent/next_steps.go#L82>)
 
 ```go
 func (f *InlineNextStepsFilter) Write(chunk string) string

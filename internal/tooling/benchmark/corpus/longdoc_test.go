@@ -101,8 +101,8 @@ func TestLongDocFactsSpanChunks(t *testing.T) {
 const longDocMinFactDistance = 1500
 
 // 单章正文的 token 区间：下限高于出厂 chunking.minSizeTokens（256），避免短章节被切片器逐块
-// 并入上一块而只产出一个超大分块；上限低于出厂 agent.retrievedDocSnippetLimit（500），避免单条
-// 命中被截断时把事实句切掉——两种越界都会让「跨块问题」失去意义。
+// 并入上一块而只产出一个超大分块；上限低于出厂 chunking.sizeTokens（512），避免单章占满分块预算、
+// 把相邻章节挤到不可预期的分块位置——两种越界都会让「跨块问题」失去意义。
 const (
 	// longDocMinChapterTokens 单章正文的 token 下限
 	longDocMinChapterTokens = 260
@@ -110,7 +110,7 @@ const (
 	longDocMaxChapterTokens = 480
 )
 
-// TestLongDocChapterSizes 校验单章正文落在「不会被合并、也不会被截断」的区间内。
+// TestLongDocChapterSizes 校验单章正文落在「不会被合并、也不会占满分块预算」的区间内。
 func TestLongDocChapterSizes(t *testing.T) {
 	for i, topic := range longDocTopics {
 		tokens := llm.EstimateTokens(longDocChapterBody(i+1, topic.Body, 1))

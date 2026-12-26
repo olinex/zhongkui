@@ -44,6 +44,79 @@ func TestFuseRRF(t *testing.T) {
 	}
 }
 
+// TestFuseRankedLists 测试多列表 RRF 融合：同一分块在多个变体列表中的名次分累加，且只保留一份。
+func TestFuseRankedLists(t *testing.T) {
+	first := []*RetrievalResult{
+		{DocumentID: "1", ChunkIndex: 0, Title: "A"},
+		{DocumentID: "2", ChunkIndex: 0, Title: "B"},
+	}
+	second := []*RetrievalResult{
+		{DocumentID: "2", ChunkIndex: 0, Title: "B"},
+		{DocumentID: "3", ChunkIndex: 0, Title: "C"},
+	}
+	got := FuseRankedLists([][]*RetrievalResult{first, second})
+	if len(got) != 3 {
+		t.Fatalf("FuseRankedLists() returned %d hits, want 3", len(got))
+	}
+	if got[0].DocumentID != "2" {
+		t.Errorf("fused[0] = %q, want the chunk hit by both variants (2)", got[0].DocumentID)
+	}
+	if !almostEqual(got[0].Score, 1.0/62+1.0/61) {
+		t.Errorf("shared chunk score = %v, want %v", got[0].Score, 1.0/62+1.0/61)
+	}
+	if got[1].DocumentID != "1" || got[2].DocumentID != "3" {
+		t.Errorf("order = [%s %s], want [1 3] after the shared chunk", got[1].DocumentID, got[2].DocumentID)
+	}
+}
+
+// TestFuseRankedLists_SingleListKeepsOrder 测试单列表输入等价于按 RRF 名次分重排（序不变）。
+func TestFuseRankedLists_SingleListKeepsOrder(t *testing.T) {
+	list := []*RetrievalResult{
+		{DocumentID: "a", ChunkIndex: 0},
+		{DocumentID: "b", ChunkIndex: 1},
+	}
+	got := FuseRankedLists([][]*RetrievalResult{list})
+	if len(got) != 2 || got[0].DocumentID != "a" || got[1].DocumentID != "b" {
+		t.Fatalf("single list order = %+v, want [a b]", got)
+	}
+	if !almostEqual(got[0].Score, 1.0/61) || !almostEqual(got[1].Score, 1.0/62) {
+		t.Errorf("scores = [%v %v], want [1/61 1/62]", got[0].Score, got[1].Score)
+	}
+}
+
+// TestFuseRankedLists_Empty 测试空输入与全空列表返回空结果。
+func TestFuseRankedLists_Empty(t *testing.T) {
+	if got := FuseRankedLists(nil); got != nil {
+		t.Errorf("FuseRankedLists(nil) = %v, want nil", got)
+	}
+	if got := FuseRankedLists([][]*RetrievalResult{{}, {}}); got != nil {
+		t.Errorf("FuseRankedLists(empty lists) = %v, want nil", got)
+	}
+}
+
+// TestFuseRankedLists_MatchesFuseRRF 测试两列表输入与既有两路融合结果逐项一致。
+func TestFuseRankedLists_MatchesFuseRRF(t *testing.T) {
+	vector := []*RetrievalResult{
+		{DocumentID: "1", ChunkIndex: 0, Title: "A", Score: 0.9},
+		{DocumentID: "2", ChunkIndex: 0, Title: "B", Score: 0.3},
+	}
+	keyword := []*RetrievalResult{
+		{DocumentID: "2", ChunkIndex: 0, Title: "B", Score: 0.4},
+		{DocumentID: "3", ChunkIndex: 0, Title: "C", Score: 0.6},
+	}
+	got := FuseRankedLists([][]*RetrievalResult{vector, keyword})
+	want := FuseRRF(vector, keyword)
+	if len(got) != len(want) {
+		t.Fatalf("FuseRankedLists() returned %d hits, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i].DocumentID != want[i].DocumentID || !almostEqual(got[i].Score, want[i].Score) {
+			t.Errorf("hit[%d] = (%s, %v), want (%s, %v)",
+				i, got[i].DocumentID, got[i].Score, want[i].DocumentID, want[i].Score)
+		}
+	}
+}
+
 // TestFuseRRF_SinglePath 测试只有一路命中时 RRF 仍按该路排序输出。
 func TestFuseRRF_SinglePath(t *testing.T) {
 	keyword := []*RetrievalResult{

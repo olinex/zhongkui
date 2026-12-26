@@ -19,6 +19,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
@@ -146,7 +147,7 @@ func (m *Service) extract(ctx context.Context, session *ai.AgentSession, msgs []
 		schema.SystemMessage(string(m.params.Get().Memory.ExtractSystemPrompt)),
 		userMessage,
 	}
-	resp, err := chat.Generate(ctx, messages)
+	resp, err := chat.Generate(ctx, messages, llm.NoThinkingOptions(chat)...)
 	if err != nil {
 		return 0, []string{"memory: extraction model call failed: " + err.Error()}
 	}
@@ -221,7 +222,7 @@ func (m *Service) SummarizeStream(ctx context.Context, session *ai.AgentSession,
 	var content string
 	var usage *schema.TokenUsage
 	if onDelta == nil {
-		resp, gerr := chat.Generate(ctx, messages)
+		resp, gerr := chat.Generate(ctx, messages, llm.NoThinkingOptions(chat)...)
 		if gerr != nil {
 			return "", 0, nil, errors.WithStack(gerr)
 		}
@@ -230,7 +231,7 @@ func (m *Service) SummarizeStream(ctx context.Context, session *ai.AgentSession,
 			usage = responseUsage(resp)
 		}
 	} else {
-		streamed, streamUsage, _, serr := llmaccess.StreamChat(ctx, chat, messages, onDelta)
+		streamed, streamUsage, _, serr := llmaccess.StreamChat(ctx, chat, messages, onDelta, llm.NoThinkingOptions(chat)...)
 		if serr != nil {
 			return "", 0, nil, errors.WithStack(serr)
 		}
@@ -270,7 +271,7 @@ func (m *Service) GenerateTopic(ctx context.Context, query string) string {
 		schema.SystemMessage(string(m.params.Get().Session.TopicSystemPrompt)),
 		schema.UserMessage(query),
 	}
-	resp, err := chat.Generate(ctx, messages)
+	resp, err := chat.Generate(ctx, messages, llm.NoThinkingOptions(chat)...)
 	if err != nil {
 		m.warnf(ctx, "memory: session topic generation failed, using the query as the topic: %v", err)
 		return fallback

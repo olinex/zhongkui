@@ -381,11 +381,18 @@ func resolveChatSkill(c *gin.Context, comps *ai.Components, tenant string, in Ag
 			response.CreateBadBodyMessageError("aiSkillUnavailable").AbortWithGinH(c)
 			return nil, false
 		}
+		// 内置正文是代码侧模板：按生效参数渲染正文上限变量，租户自定义正文不进入模板解析。
+		content, renderErr := skillstore.RenderBuiltinContent(spec.Content, comps.Params.Get().Skill.MaxContentRunes)
+		if renderErr != nil {
+			// 内置模板由守卫测试保证可渲染，运行期失败按装配缺陷处理。
+			response.CreateAccidentError(renderErr).AbortWithGinH(c)
+			return nil, false
+		}
 		return &chatSkillSelection{
 			ID:          item.ID,
 			Name:        item.Name,
 			Description: item.Description,
-			Content:     spec.Content,
+			Content:     content,
 		}, true
 	case models.SkillSourceCustom:
 		if item.TenantName != strings.TrimSpace(tenant) {

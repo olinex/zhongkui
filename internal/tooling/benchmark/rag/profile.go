@@ -3,6 +3,7 @@
 package rag
 
 import (
+	"zhongkuisec.com/zhongkui/internal/domain/ai/budget"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
 	"zhongkuisec.com/zhongkui/internal/tooling/benchmark/corpus"
 )
@@ -33,6 +34,13 @@ type RetrievalProfile struct {
 	WeightKeyword float64 `json:"weightKeyword"`
 	// FineRerank 是否开启精细重排
 	FineRerank bool `json:"fineRerank"`
+	// QueryRewrite 是否在检索前改写查询并做多查询融合
+	QueryRewrite bool `json:"queryRewrite"`
+	// QueryRewriteVariants 查询变体上限（含原查询）
+	QueryRewriteVariants int `json:"queryRewriteVariants"`
+	// InjectTokens 单次知识注入的 token 预算：运行期由档位上下文预算推导，基准在容量未知时按
+	// 工具预留的 1/budget.InjectionSharesPerTurn 计
+	InjectTokens int `json:"injectTokens"`
 }
 
 // ChunkingProfile 是本次索引的切片口径。
@@ -79,6 +87,9 @@ func profileOf(settings config.Settings, embedding corpus.EmbeddingIdentity, arm
 			WeightVector:          corpus.RoundRate(settings.Retrieval.WeightVector),
 			WeightKeyword:         corpus.RoundRate(settings.Retrieval.WeightKeyword),
 			FineRerank:            arm.FineRerank,
+			QueryRewrite:          arm.Rewrite,
+			QueryRewriteVariants:  settings.Retrieval.QueryRewriteVariants,
+			InjectTokens:          injectionTokensOf(settings),
 		},
 		Chunking: ChunkingProfile{
 			Mode:          string(settings.Chunking.Mode),
@@ -88,4 +99,12 @@ func profileOf(settings config.Settings, embedding corpus.EmbeddingIdentity, arm
 		},
 		Embedding: embedding,
 	}
+}
+
+// injectionTokensOf 返回评测口径下的单次知识注入 token 预算：与运行期同一份计算（预算包的
+// ToolInjectionBudget），基准没有档位容量，故按容量未知口径取工具预留的 1/InjectionSharesPerTurn，
+// 使基准的成本量级与生产一致。
+func injectionTokensOf(settings config.Settings) int {
+	limits := budget.Limits{ToolReserve: settings.Context.ToolResultReserveTokens}
+	return limits.ToolInjectionBudget(budget.InjectionSharesPerTurn)
 }

@@ -198,12 +198,12 @@ func formatBenchmarkRate(value float64) string {
 	return strconv.FormatFloat(value, 'f', 4, 64)
 }
 
-// benchmarkBytesProgress 把下载字节回调渲染为 pterm 进度条。
+// benchmarkBytesProgress 把下载字节回调渲染为终端进度条。
 type benchmarkBytesProgress struct {
 	// title 进度条标题（已本地化）
 	title string
-	// bar 进度条实例；总长度未知或创建失败时为 nil
-	bar *pterm.ProgressbarPrinter
+	// bar 进度条实例；总长度未知或非终端时为 nil
+	bar *terminalProgress
 	// done 已上报的字节数，用于计算增量
 	done int64
 	// stopped 是否已停止，保证 stop 幂等
@@ -215,7 +215,7 @@ func newBenchmarkBytesProgress(title string) *benchmarkBytesProgress {
 	return &benchmarkBytesProgress{title: title}
 }
 
-// update 按增量推进进度条；首次回调且总长度已知时创建进度条。
+// update 按增量推进进度条；首次回调且总长度已知时创建进度条。非终端下不渲染。
 func (p *benchmarkBytesProgress) update(done, total int64) {
 	if p.stopped {
 		return
@@ -224,83 +224,84 @@ func (p *benchmarkBytesProgress) update(done, total int64) {
 		if total <= 0 {
 			return
 		}
-		bar, err := pterm.DefaultProgressbar.
-			WithTotal(int(total)).
-			WithTitle(p.title).
-			WithShowCount(false).
-			WithRemoveWhenDone(true).
-			Start()
-		if err != nil {
-			return
-		}
-		p.bar = bar
+		p.bar = newTerminalProgress()
+		p.bar.start(p.title, total, true)
 	}
 	if delta := done - p.done; delta > 0 {
-		p.bar.Add(int(delta))
+		p.bar.add(int(delta))
 	}
 	p.done = done
 }
 
 // stop 停止进度条（幂等）。
 func (p *benchmarkBytesProgress) stop() {
-	if p.stopped || p.bar == nil {
-		p.stopped = true
+	if p.stopped {
 		return
 	}
 	p.stopped = true
-	_, _ = p.bar.Stop()
+	if p.bar != nil {
+		p.bar.finish()
+	}
 }
 
-// benchmarkCountProgress 把按条数回调渲染为 pterm 进度条：首次上报时才创建，避免「复用了已有
-// 索引、根本没有导入」时闪出一个 0% 的空进度条。
+// benchmarkCountProgress 把按条数回调渲染为终端进度条：首次上报时才创建，避免「复用了已有
+// 索引、根本没有导入」时闪出一个空的进度条。
 type benchmarkCountProgress struct {
 	// title 进度条标题（已本地化）
 	title string
 	// total 总条数；非正数时只回调不渲染
 	total int
 	// bar 进度条实例；尚未开始时为 nil
-	bar *pterm.ProgressbarPrinter
+	bar *terminalProgress
 	// started 是否已尝试创建进度条
 	started bool
 	// stopped 是否已停止，保证 stop 幂等
 	stopped bool
 }
 
-// newBenchmarkCountProgress 记录标题与总数；进度条在首次 update 时才创建。
+// newBenchmarkCountProgress 记录标题与总数；进度条在首次 update 或显式 start 时创建。
 func newBenchmarkCountProgress(titleKey string, total int) *benchmarkCountProgress {
 	return &benchmarkCountProgress{title: translate.T(titleKey, nil), total: total}
 }
 
+// start 在总数已知时提前创建进度条：长任务一开始就有进度反馈，而不是等首条进度回调后才
+// 创建（首条回调通常在首个文档处理完之后）。
+func (p *benchmarkCountProgress) start() {
+	if p.stopped || p.started {
+		return
+	}
+	p.started = true
+	if p.total <= 0 {
+		p.stopped = true
+		return
+	}
+	p.bar = newTerminalProgress()
+	p.bar.start(p.title, int64(p.total), false)
+}
+
 // update 推进一格进度；首次上报时按调用方给出的总数创建进度条，因此总数可以在上报时才确定
-// （构造时传 0 表示待定，首次回调给出真实总数）。总数始终未知时不渲染进度条。
-func (p *benchmarkCountProgress) update(_ int, total int) {
+// （构造时传 0 表示待定，首次回调给出真实总数）。总数始终未知或非终端时不渲染。到达总数后
+// 自动结束，确保下一阶段（如导入结束后的查询）能创建新的进度条。
+func (p *benchmarkCountProgress) update(done, total int) {
 	if p.stopped {
 		return
 	}
-	if !p.started {
-		p.started = true
-		if total > 0 {
-			p.total = total
-		}
+	p.started = true
+	if total > 0 {
+		p.total = total
+	}
+	if p.bar == nil {
 		if p.total <= 0 {
 			p.stopped = true
 			return
 		}
-		bar, err := pterm.DefaultProgressbar.
-			WithTotal(p.total).
-			WithTitle(p.title).
-			WithRemoveWhenDone(true).
-			WithShowCount(true).
-			WithShowPercentage(true).
-			Start()
-		if err != nil {
-			pterm.Error.Println(err.Error())
-			p.stopped = true
-			return
-		}
-		p.bar = bar
+		p.bar = newTerminalProgress()
+		p.bar.start(p.title, int64(p.total), false)
 	}
-	p.bar.Add(1)
+	p.bar.add(1)
+	if done >= p.total {
+		p.stop()
+	}
 }
 
 // stop 停止进度条（幂等）。
@@ -310,6 +311,6 @@ func (p *benchmarkCountProgress) stop() {
 	}
 	p.stopped = true
 	if p.bar != nil {
-		_, _ = p.bar.Stop()
+		p.bar.finish()
 	}
 }

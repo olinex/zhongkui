@@ -183,7 +183,7 @@ func (c *SemanticChunker) semanticMessages(text string) []*schema.Message {
 // requestSemanticCandidates 请求模型并把回复转为候选片段：调用失败、回复为空、无法解析出 JSON
 // 对象、断点全部非法或全部落在原子单元内部时返回错误，由调用方按窗口回落递归切分。
 func (c *SemanticChunker) requestSemanticCandidates(ctx context.Context, win semanticWindow) ([]semanticCandidate, error) {
-	resp, err := c.chat.Generate(ctx, c.semanticMessages(win.text))
+	resp, err := c.chat.Generate(ctx, c.semanticMessages(win.text), NoThinkingOptions(c.chat)...)
 	if err != nil {
 		return nil, errors.Wrapf(err, "semantic chunking: generate breakpoints")
 	}

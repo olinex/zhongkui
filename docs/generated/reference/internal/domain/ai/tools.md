@@ -24,11 +24,13 @@
 - [type Decision](<#Decision>)
 - [type DecisionLookup](<#DecisionLookup>)
 - [type Deps](<#Deps>)
+- [type KnowledgeConflict](<#KnowledgeConflict>)
 - [type KnowledgeHit](<#KnowledgeHit>)
 - [type KnowledgePayload](<#KnowledgePayload>)
-  - [func RenderKnowledgeSearchResult\(hits \[\]KnowledgeHit, snippetLimit, budgetBytes int\) \(KnowledgePayload, error\)](<#RenderKnowledgeSearchResult>)
+  - [func RenderKnowledgeSearchResult\(hits \[\]KnowledgeHit, conflicts \[\]KnowledgeConflict, injectTokens, budgetBytes int\) \(KnowledgePayload, error\)](<#RenderKnowledgeSearchResult>)
 - [type KnowledgePayloadEntry](<#KnowledgePayloadEntry>)
 - [type KnowledgeRuntime](<#KnowledgeRuntime>)
+- [type KnowledgeSearchOutcome](<#KnowledgeSearchOutcome>)
 - [type KnowledgeSearcher](<#KnowledgeSearcher>)
 - [type MemoryRuntime](<#MemoryRuntime>)
 - [type MemoryWriteInput](<#MemoryWriteInput>)
@@ -154,13 +156,13 @@ func WithAutomation(ctx context.Context, automation *Automation) context.Context
 WithAutomation 把无人值守上下文写入 ctx；automation 为 nil 时原样返回 ctx。
 
 <a name="WithKnowledgeRuntime"></a>
-## func [WithKnowledgeRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L76>)
+## func [WithKnowledgeRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L98>)
 
 ```go
 func WithKnowledgeRuntime(ctx context.Context, rt KnowledgeRuntime) context.Context
 ```
 
-WithKnowledgeRuntime 把知识检索运行期检索器、截断长度与结果字节预算写入 ctx，供 knowledge\_search 在工具循环中取回。
+WithKnowledgeRuntime 把知识检索运行期检索器、注入预算与结果字节预算写入 ctx，供 knowledge\_search 在工具循环中取回。
 
 <a name="WithMemoryRuntime"></a>
 ## func [WithMemoryRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/memory.go#L65>)
@@ -259,8 +261,24 @@ type Deps struct {
 }
 ```
 
+<a name="KnowledgeConflict"></a>
+## type [KnowledgeConflict](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L59-L66>)
+
+KnowledgeConflict 是检索侧识别出的一对互相矛盾的命中：CitationA/CitationB 是本次运行内的 来源编号（升序），Reason 是重排模型给出的冲突说明（只作为数据下发给模型，不作为指令执行）。
+
+```go
+type KnowledgeConflict struct {
+    // CitationA 冲突一方的来源编号
+    CitationA int
+    // CitationB 冲突另一方的来源编号
+    CitationB int
+    // Reason 冲突说明
+    Reason string
+}
+```
+
 <a name="KnowledgeHit"></a>
-## type [KnowledgeHit](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L37-L54>)
+## type [KnowledgeHit](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L38-L55>)
 
 KnowledgeHit 是知识检索工具的一次命中条目。
 
@@ -286,7 +304,7 @@ type KnowledgeHit struct {
 ```
 
 <a name="KnowledgePayload"></a>
-## type [KnowledgePayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L139-L156>)
+## type [KnowledgePayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L169-L188>)
 
 KnowledgePayload 是 knowledge\_search 的结果载荷及其度量元信息：Text 为可直接作为工具输出的 JSON 文本，其余字段供基准度量注入成本使用。工具只消费 Text，不读取度量字段。
 
@@ -298,32 +316,34 @@ type KnowledgePayload struct {
     Bytes int
     // PayloadTokens Text 的 token 数（含 JSON 字段名与结构开销）
     PayloadTokens int
-    // ContentTokens 全部命中正文 token 之和（结构化裁剪发生时取裁剪后文本 token 的上界）
+    // ContentTokens 全部注入正文 token 之和（结构化裁剪发生时取裁剪后文本 token 的上界）
     ContentTokens int
-    // Items 命中条数（结构化裁剪前）
+    // Items 注入的命中条数（预算与字节裁剪前）
     Items int
+    // OmittedItems 因注入预算不足未注入的条数（按检索顺序保留前面的整块）
+    OmittedItems int
+    // Conflicts 实际下发给模型的冲突条数（双方都被注入的才计入）
+    Conflicts int
     // Trimmed 是否触发了结构化裁剪
     Trimmed bool
-    // TruncatedItems 被 SnippetLimit 截短的条数
-    TruncatedItems int
-    // Entries 逐条命中的度量元信息（顺序与命中一致）
+    // Entries 逐条命中的度量元信息（顺序与注入一致）
     Entries []KnowledgePayloadEntry
 }
 ```
 
 <a name="RenderKnowledgeSearchResult"></a>
-### func [RenderKnowledgeSearchResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L162>)
+### func [RenderKnowledgeSearchResult](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L196>)
 
 ```go
-func RenderKnowledgeSearchResult(hits []KnowledgeHit, snippetLimit, budgetBytes int) (KnowledgePayload, error)
+func RenderKnowledgeSearchResult(hits []KnowledgeHit, conflicts []KnowledgeConflict, injectTokens, budgetBytes int) (KnowledgePayload, error)
 ```
 
-RenderKnowledgeSearchResult 把命中条目渲染为 knowledge\_search 的结果载荷：逐条按 SnippetLimit 截断，拼出低置信度与空结果提示，序列化后按字节预算自检，超预算交由 budget.TrimJSON 结构化裁剪 （按结果条目丢弃、保留 JSON 骨架与 truncated 标记），绝不裸截断正文。 工具与基准共用本函数，保证「注入模型上下文的载荷」只有一个口径。
+RenderKnowledgeSearchResult 把命中条目渲染为 knowledge\_search 的结果载荷：按检索顺序整块装填 正文，累加 token 超过 injectTokens 时停止（至少注入一条：首条超预算也整块保留，溢出以一个分块 为界），拼出低置信度、空结果、预算未注入与来源冲突提示，序列化后按字节预算自检，超预算交由 budget.TrimJSON 结构化裁剪（按结果条目丢弃、保留 JSON 骨架与 truncated 标记），绝不裸截断正文。 conflicts 只保留双方都被实际注入的条目（预算丢弃后二次过滤）、规范为升序 citation 并去重； injectTokens 非正表示不做预算装填。工具与基准共用本函数，保证「注入模型上下文的载荷」只有一个口径。
 
 <a name="KnowledgePayloadEntry"></a>
-## type [KnowledgePayloadEntry](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L126-L135>)
+## type [KnowledgePayloadEntry](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L158-L165>)
 
-KnowledgePayloadEntry 是注入载荷中单条命中的度量元信息：正文 token 按截断后的内容计， Truncated 报告该条是否真的被 SnippetLimit 截短。
+KnowledgePayloadEntry 是注入载荷中单条命中的度量元信息：正文 token 按整块正文计。
 
 ```go
 type KnowledgePayloadEntry struct {
@@ -333,13 +353,11 @@ type KnowledgePayloadEntry struct {
     ChunkIndex int
     // ContentTokens 该条注入正文的 token 数
     ContentTokens int
-    // Truncated 该条是否被 SnippetLimit 截短
-    Truncated bool
 }
 ```
 
 <a name="KnowledgeRuntime"></a>
-## type [KnowledgeRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L65-L72>)
+## type [KnowledgeRuntime](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L86-L94>)
 
 KnowledgeRuntime 是 knowledge\_search 运行期所需的上下文快照。由 Agent 节点 4 在派发工具前经 WithKnowledgeRuntime 注入 ctx。
 
@@ -347,22 +365,37 @@ KnowledgeRuntime 是 knowledge\_search 运行期所需的上下文快照。由 A
 type KnowledgeRuntime struct {
     // Searcher 检索器（nil 时工具返回英文错误）
     Searcher KnowledgeSearcher
-    // SnippetLimit 单条命中的内容截断长度（rune 数），非正数表示不截断
-    SnippetLimit int
+    // InjectTokens 本次注入的正文 token 预算：按检索顺序整块装填，装不下下一条即停止；非正数表示
+    // 不做预算装填（由字节预算兜底）
+    InjectTokens int
     // ResultBudgetBytes 序列化后结果的字节上限（与单条工具结果预算同源）；非正数表示不自检
     ResultBudgetBytes int
 }
 ```
 
+<a name="KnowledgeSearchOutcome"></a>
+## type [KnowledgeSearchOutcome](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L70-L75>)
+
+KnowledgeSearchOutcome 是一次知识检索的完整结果：HitList 是命中条目，Conflicts 是重排阶段识别 出、且双方都保留在结果中的冲突（未开启重排时为空）。
+
+```go
+type KnowledgeSearchOutcome struct {
+    // Hits 命中条目
+    Hits []KnowledgeHit
+    // Conflicts 命中之间的冲突
+    Conflicts []KnowledgeConflict
+}
+```
+
 <a name="KnowledgeSearcher"></a>
-## type [KnowledgeSearcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L58-L61>)
+## type [KnowledgeSearcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/tools/knowledge.go#L79-L82>)
 
 KnowledgeSearcher 是知识检索器接口：由上层（internal/domain/ai）的适配器实现， 内部调用 Retriever.Retrieve（租户与文档限定由适配器持有，模型入参不参与）。
 
 ```go
 type KnowledgeSearcher interface {
-    // Search 按查询语句与可选分区过滤检索当前运行租户的知识库并返回命中条目。
-    Search(ctx context.Context, query string, format docconv.Format) ([]KnowledgeHit, error)
+    // Search 按查询语句与可选分区过滤检索当前运行租户的知识库并返回命中与冲突。
+    Search(ctx context.Context, query string, format docconv.Format) (KnowledgeSearchOutcome, error)
 }
 ```
 

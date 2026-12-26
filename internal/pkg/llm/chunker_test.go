@@ -345,8 +345,6 @@ func TestMarkdownChunker_NoBoundaryFallback(t *testing.T) {
 // TestMarkdownChunker_ShortPrefaceMergedIntoNext 测试过短前言并入后一块：文档首个标题之前的
 // YAML front matter 估算低于下限时并入紧随其后的第一块，块沿用后一块的标题路径，不单独产出
 // headingPath 为空的碎片块，前言与正文顺序不变、零丢失。
-// 语义说明：此前该前言独立成块（低于下限的碎片块），现由 settleBlocks 的过短前言合并规则并入
-// 后一块。
 func TestMarkdownChunker_ShortPrefaceMergedIntoNext(t *testing.T) {
 	preface := "---\ntitle: 部署指南\nversion: 2.4.1\n---"
 	sentence := "正文句子用于验证前言并入后一块且内容零丢失。"

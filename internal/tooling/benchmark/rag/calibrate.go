@@ -245,13 +245,13 @@ func RunSampledCalibration(ctx context.Context, deps corpus.IndexDeps, tenant st
 func calibrateQueryScore(ctx context.Context, searcher *knowledge.Searcher, trace *knowledge.RetrieveTrace,
 	query string) (float64, string, error) {
 	*trace = knowledge.RetrieveTrace{}
-	hits, err := searcher.Search(ctx, query, "")
+	outcome, err := searcher.Search(ctx, query, "")
 	if err != nil {
 		return 0, "", errors.Wrapf(err, "rag: calibrate query")
 	}
 	top1 := ""
-	if len(hits) > 0 {
-		top1 = hits[0].DocumentID + "#" + strconv.Itoa(hits[0].ChunkIndex)
+	if len(outcome.Hits) > 0 {
+		top1 = outcome.Hits[0].DocumentID + "#" + strconv.Itoa(outcome.Hits[0].ChunkIndex)
 	}
 	return trace.VectorTopScore, top1, nil
 }

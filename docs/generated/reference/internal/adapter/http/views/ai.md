@@ -1201,7 +1201,7 @@ type AgentSkillBatchIn struct {
 <a name="AgentSkillCreateIn"></a>
 ## type [AgentSkillCreateIn](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/views/ai/skill.go#L140-L154>)
 
-AgentSkillCreateIn 定义创建 AI 技能的请求输入。 名称须非空、首尾无空白且不超过 64 个字符；描述不超过 256 个字符；正文须含非空白内容且 不超过 32768 个字符。上述约束统一由 binding 校验。
+AgentSkillCreateIn 定义创建 AI 技能的请求输入。 名称须非空、首尾无空白且不超过 64 个字符；描述不超过 256 个字符；正文须含非空白内容，其 rune 与估算 token 上限由处理器按参数 skill.maxContentRunes 与 agent.skillReserveTokens 校验。
 
 ```go
 type AgentSkillCreateIn struct {

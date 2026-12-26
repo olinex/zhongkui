@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	"zhongkuisec.com/zhongkui/internal/domain/ai/capability"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 )
 
 // TestApiInvokeParamsPassThrough 校验 api_invoke 不对列表接口的过滤字段做任何按接口的补齐或改写：
@@ -69,6 +71,25 @@ func TestApiInvokeRejectsUnknownCapability(t *testing.T) {
 	}
 	if !strings.Contains(text, "is not registered") {
 		t.Fatalf("error text = %q", text)
+	}
+}
+
+// TestAskUserRejectsTooManyOptions 校验候选答案上限按契约常量校验：恰好上限时通过，超过上限时
+// 返回带实测值与上限的错误，而不是挂起问卷。
+func TestAskUserRejectsTooManyOptions(t *testing.T) {
+	build := func(count int) string {
+		options := make([]string, 0, count)
+		for i := 0; i < count; i++ {
+			options = append(options, fmt.Sprintf(`{"text":"选项 %d"}`, i+1))
+		}
+		return `{"questions":[{"id":"q1","question":"选一个","options":[` + strings.Join(options, ",") + `]}]}`
+	}
+	if _, err := parseQuestionnaireArgs(build(contract.MaxQuestionnaireOptions)); err != nil {
+		t.Fatalf("parseQuestionnaireArgs(at the limit) error = %v", err)
+	}
+	_, err := parseQuestionnaireArgs(build(contract.MaxQuestionnaireOptions + 1))
+	if err == nil || !strings.Contains(err.Error(), "more than the limit") {
+		t.Fatalf("parseQuestionnaireArgs(over the limit) error = %v, want the limit error", err)
 	}
 }
 

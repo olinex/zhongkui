@@ -17,6 +17,7 @@
   - [func DedupeSimilarResults\(hits \[\]\*RetrievalResult\) \[\]\*RetrievalResult](<#DedupeSimilarResults>)
   - [func DedupeSimilarResultsWithCutoff\(hits \[\]\*RetrievalResult, cutoff float64\) \[\]\*RetrievalResult](<#DedupeSimilarResultsWithCutoff>)
   - [func FuseRRF\(vector, keyword \[\]\*RetrievalResult\) \[\]\*RetrievalResult](<#FuseRRF>)
+  - [func FuseRankedLists\(lists \[\]\[\]\*RetrievalResult\) \[\]\*RetrievalResult](<#FuseRankedLists>)
   - [func FuseRetrievalResults\(vector, keyword \[\]\*RetrievalResult, fusion FusionStrategy, weights FusionWeights\) \[\]\*RetrievalResult](<#FuseRetrievalResults>)
   - [func RowsToResults\(rows \[\]struct \{
     modelsai.KnowledgeChunk
@@ -77,7 +78,7 @@ func SeparationOf(scores []float64) (separation float64, judged bool, distinct b
 SeparationOf 判定一组按相关度降序的候选分的分布形态，返回 \(标准化偏离, 是否有判据, 是否存在 可分辨的相关命中\)。标准化偏离为（最高分 − 候选均值）/ 候选标准差；以下情形没有判据，后两项均 为 false：候选少于 ConfidenceMinSamples 条。候选分没有离散度时（全部分数并列）有判据但不构成 偏离，第二项为 true、第三项为 false。
 
 <a name="ToFloat32"></a>
-## func [ToFloat32](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L350>)
+## func [ToFloat32](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L377>)
 
 ```go
 func ToFloat32(vec []float64) []float32
@@ -86,7 +87,7 @@ func ToFloat32(vec []float64) []float32
 ToFloat32 将 \[\]float64 转为 \[\]float32（向量化输出转存储维度类型）。
 
 <a name="VectorLiteral"></a>
-## func [VectorLiteral](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L341>)
+## func [VectorLiteral](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L368>)
 
 ```go
 func VectorLiteral(vec []float64) string
@@ -156,7 +157,7 @@ type RetrievalResult struct {
 ```
 
 <a name="ApplyRelevanceThreshold"></a>
-### func [ApplyRelevanceThreshold](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L276>)
+### func [ApplyRelevanceThreshold](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L303>)
 
 ```go
 func ApplyRelevanceThreshold(results []*RetrievalResult, minScore float64) ([]*RetrievalResult, bool)
@@ -165,7 +166,7 @@ func ApplyRelevanceThreshold(results []*RetrievalResult, minScore float64) ([]*R
 ApplyRelevanceThreshold 按相关度阈值过滤最终排序结果（纯函数，便于单测）：保留分数不低于 minScore 的命中，并把「整次检索不可信」这一事实以 lowConfidence 返回——最高分低于阈值 （全部被过滤）即视为低置信度，避免把 topK 噪声当成依据交给模型。minScore 非正数表示关闭 阈值，原样返回且不标记；输入为空时不标记（空结果的低置信度由消费方自行判定）。
 
 <a name="DedupeSimilarResults"></a>
-### func [DedupeSimilarResults](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L192>)
+### func [DedupeSimilarResults](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L219>)
 
 ```go
 func DedupeSimilarResults(hits []*RetrievalResult) []*RetrievalResult
@@ -174,7 +175,7 @@ func DedupeSimilarResults(hits []*RetrievalResult) []*RetrievalResult
 DedupeSimilarResults 去掉融合排序结果中内容实质重复的命中：按排序自前向后逐条保留， 某条与任一已保留条目的字符 n\-gram Jaccard 相似度不低于 dedupeSimilarityCutoff 时丢弃。 保留排序更靠前的一条——重排与融合都认定它更相关，分数更高且信息不劣于后者。输入不足 两条时原样返回。
 
 <a name="DedupeSimilarResultsWithCutoff"></a>
-### func [DedupeSimilarResultsWithCutoff](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L198>)
+### func [DedupeSimilarResultsWithCutoff](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L225>)
 
 ```go
 func DedupeSimilarResultsWithCutoff(hits []*RetrievalResult, cutoff float64) []*RetrievalResult
@@ -191,6 +192,15 @@ func FuseRRF(vector, keyword []*RetrievalResult) []*RetrievalResult
 
 FuseRRF 以 RRF（sum\(1/\(k\+rank\)\)，k=60）融合两路结果，按融合分降序返回。
 
+<a name="FuseRankedLists"></a>
+### func [FuseRankedLists](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L107>)
+
+```go
+func FuseRankedLists(lists [][]*RetrievalResult) []*RetrievalResult
+```
+
+FuseRankedLists 以 RRF 融合多个已排序结果列表：每个列表代表一条查询变体的检索结果，同一分块 在各列表中的名次贡献累加为 sum\(1/\(k\+rank\)\)，最终只保留一份；结果按分数降序、同分按 docID/chunkIndex 稳定排序（与两路融合一致）。全部列表为空时返回 nil。
+
 <a name="FuseRetrievalResults"></a>
 ### func [FuseRetrievalResults](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L76>)
 
@@ -201,7 +211,7 @@ func FuseRetrievalResults(vector, keyword []*RetrievalResult, fusion FusionStrat
 FuseRetrievalResults 按策略融合两路检索结果：FusionWeighted 走加权融合，其余走 RRF。 fusion 的合法性由调用方保证：生产取参数 retrieval.fusion（封闭取值，启动期已校验）， dry\-run 入参由枚举绑定校验，本包不再做归一化。
 
 <a name="RowsToResults"></a>
-### func [RowsToResults](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L321-L325>)
+### func [RowsToResults](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L348-L352>)
 
 ```go
 func RowsToResults(rows []struct {
@@ -214,7 +224,7 @@ func RowsToResults(rows []struct {
 RowsToResults 将检索 SQL 扫描行转换为检索结果，Content 为标题路径 \+ 正文的检索文本。
 
 <a name="SelectTopK"></a>
-### func [SelectTopK](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L265>)
+### func [SelectTopK](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L292>)
 
 ```go
 func SelectTopK(cands []*RetrievalResult, topK int) []*RetrievalResult
@@ -223,7 +233,7 @@ func SelectTopK(cands []*RetrievalResult, topK int) []*RetrievalResult
 SelectTopK 取融合排序后的前 topK 条（重排不可用/失败时的降级结果）；topK 非正数时返回全部。
 
 <a name="ToRetrievalResults"></a>
-### func [ToRetrievalResults](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L291>)
+### func [ToRetrievalResults](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/retrieval/retrieval.go#L318>)
 
 ```go
 func ToRetrievalResults(docs []*schema.Document) []RetrievalResult

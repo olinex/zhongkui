@@ -34,7 +34,7 @@ func testReport() Report {
 			Quality: Quality{
 				RecallAtK: 0.8, PrecisionAtK: 0.16, MRRAtK: 0.75, NDCGAtK: 0.78, MAPAtK: 0.7,
 				HitRateAtK: 0.9, ZeroRelevanceRate: 0.1, DistinctDocsAtK: 4, ContextPrecision: 0.6,
-				NoiseRatio: 0.4, EvidencePresenceRate: 0.9, TruncationRate: 0.1,
+				NoiseRatio: 0.4, EvidencePresenceRate: 0.9, BudgetOmitRate: 0.1,
 				LowConfidenceRate: 0.05, NoiseFlagRate: 0.5, NoiseFlagFalseAlarmRate: 0.05,
 				EmptyResultRate: 0.05, AnswerAccuracy: 0.8,
 			},

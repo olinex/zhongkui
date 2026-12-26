@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -118,6 +119,35 @@ func TestNormalizeNextStepsReturnsViolation(t *testing.T) {
 				t.Errorf("NormalizeNextSteps() = (%+v, nil), want an error", steps)
 			}
 		})
+	}
+}
+
+// TestNextStepsPromptContractSplit 校验下一步输出契约只存在一份：字段、条数与长度上限由代码追加在
+// 系统提示之后，用户消息只承载上下文，不再重复输出约束。
+func TestNextStepsPromptContractSplit(t *testing.T) {
+	systemMessage, err := buildNextStepsSystemPrompt(t.Context(), mustParams(t, nil))
+	if err != nil {
+		t.Fatalf("buildNextStepsSystemPrompt() error = %v", err)
+	}
+	for _, want := range []string{
+		"next steps system prompt",
+		nextStepsFieldsHint,
+		fmt.Sprintf("条数不超过 %d 条", nextStepsMaxItems),
+		fmt.Sprintf(`"title" 不超过 %d 个字符`, contract.NextStepTitleMaxLength),
+		fmt.Sprintf(`"reason" 不超过 %d 个字符`, contract.NextStepReasonMaxLength),
+		fmt.Sprintf(`"text" 不超过 %d 个字符`, contract.NextStepTextMaxLength),
+	} {
+		if !strings.Contains(systemMessage.Content, want) {
+			t.Errorf("next steps system prompt missing %q: %q", want, systemMessage.Content)
+		}
+	}
+
+	userMessage, err := buildNextStepsPrompt[*schema.Message](context.Background(), "", nil, "q", "a")
+	if err != nil {
+		t.Fatalf("buildNextStepsPrompt() error = %v", err)
+	}
+	if strings.Contains(userMessage.Content, "输出约束") || strings.Contains(userMessage.Content, "不超过") {
+		t.Errorf("next steps user prompt duplicates the output contract: %q", userMessage.Content)
 	}
 }
 

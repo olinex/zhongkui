@@ -4,12 +4,32 @@
 
 ## Index
 
+- [Constants](<#constants>)
+- [func RetrievalCap\(tokens, minChunkTokens, maxTopK int\) int](<#RetrievalCap>)
 - [func TrimJSON\(raw string, budget int\) string](<#TrimJSON>)
 - [type Limits](<#Limits>)
   - [func \(l Limits\) Budget\(\) int](<#Limits.Budget>)
+  - [func \(l Limits\) ToolInjectionBudget\(shares int\) int](<#Limits.ToolInjectionBudget>)
 - [type Result](<#Result>)
   - [func Plan\(historyTokens \[\]int, summaryTokens, queryTokens int, limits Limits\) Result](<#Plan>)
 
+
+## Constants
+
+<a name="InjectionSharesPerTurn"></a>InjectionSharesPerTurn 是一次回合内工具注入可重复发生的次数上界：单次工具注入的预算取工具预留的 1/InjectionSharesPerTurn，为同一回合内后续的注入（例如模型多次调用 knowledge\_search）留出空间， 避免首次注入吃满预留、后续结果只能被运行期降级裁剪。
+
+```go
+const InjectionSharesPerTurn = 2
+```
+
+<a name="RetrievalCap"></a>
+## func [RetrievalCap](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/budget/limits.go#L82>)
+
+```go
+func RetrievalCap(tokens, minChunkTokens, maxTopK int) int
+```
+
+RetrievalCap 返回按注入预算推导的检索条数上限：以切片下限作为单条最坏占用估算可容纳条数，至少 保留 1 条（单条仍超预算时由注入侧整块保留），且不超过 maxTopK。tokens / minChunkTokens 非正或 maxTopK 非正时视为无法推导，返回 maxTopK（非正时为 0，表示不覆盖检索的条数上限）。
 
 <a name="TrimJSON"></a>
 ## func [TrimJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/budget/trim.go#L20>)
@@ -28,7 +48,7 @@ TrimJSON 按字节预算裁剪一段 JSON 工具结果：
 返回值恒为合法 JSON；预算非正数时视为不裁剪。预算过小、连占位都放不下时返回最小占位 \{"truncated":true\}，仍保持可解析。
 
 <a name="Limits"></a>
-## type [Limits](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/budget/limits.go#L6-L17>)
+## type [Limits](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/budget/limits.go#L17-L28>)
 
 Limits 是一次上下文预算的输入。
 
@@ -40,7 +60,7 @@ type Limits struct {
     Ratio float64
     // OutputReserve 是留给本轮模型输出的 token。
     OutputReserve int
-    // ToolReserve 是留给回合内工具结果累积的 token。
+    // ToolReserve 是留给回合内工具结果累积的 token（配置值，实际生效值见 effectiveToolReserve）。
     ToolReserve int
     // Overhead 是本档位每次调用都必然占用的非消息固定开销（系统提示、工具 schema、模板）。
     Overhead int
@@ -48,13 +68,22 @@ type Limits struct {
 ```
 
 <a name="Limits.Budget"></a>
-### func \(Limits\) [Budget](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/budget/limits.go#L21>)
+### func \(Limits\) [Budget](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/budget/limits.go#L33>)
 
 ```go
 func (l Limits) Budget() int
 ```
 
-Budget 返回可用于「滚动摘要 \+ 窗口历史 \+ 本轮提问」的 token 预算：容量未知或占比非法时返回 0 （0 表示不做预算裁剪，由运行期降级兜底）。
+Budget 返回可用于「滚动摘要 \+ 窗口历史 \+ 本轮提问」的 token 预算：容量未知或占比非法时返回 0 （0 表示不做预算裁剪，由运行期降级兜底）。工具预留按 effectiveToolReserve 收敛后扣减，因此历史 预算不会因为工具预留过大而变成负数或 0（只要可用空间本身大于 0）。
+
+<a name="Limits.ToolInjectionBudget"></a>
+### func \(Limits\) [ToolInjectionBudget](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/budget/limits.go#L47>)
+
+```go
+func (l Limits) ToolInjectionBudget(shares int) int
+```
+
+ToolInjectionBudget 返回单次工具注入可用的 token 预算：容量已知时先按 effectiveToolReserve 收敛 工具预留再按 shares 均分，容量未知时无法判断可用空间，直接取配置预留的 1/shares。shares 非正时 按 1 处理；结果可能为 0（可用空间容不下任何正文），由注入侧按「至少一条整块」兜底。
 
 <a name="Result"></a>
 ## type [Result](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/budget/plan.go#L6-L19>)

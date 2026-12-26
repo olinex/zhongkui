@@ -418,7 +418,7 @@ func InjectAccessKeyPool(i do.Injector)
 InjectAccessKeyPool 向依赖注入器注册访问密钥池 provider。
 
 <a name="InjectAi"></a>
-## func [InjectAi](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/ai.go#L37>)
+## func [InjectAi](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/ai.go#L39>)
 
 ```go
 func InjectAi(ctx context.Context, i do.Injector)
@@ -841,7 +841,7 @@ func InvokeAccessKeyPool(i do.Injector) (*coremodel.AccessKeyPool, error)
 InvokeAccessKeyPool 从依赖注入器解析访问密钥池，错误交由调用方处理。
 
 <a name="InvokeAi"></a>
-## func [InvokeAi](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/ai.go#L42>)
+## func [InvokeAi](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/ai.go#L44>)
 
 ```go
 func InvokeAi(ctx context.Context, i do.Injector) (*ai.Runtime, error)
@@ -1273,7 +1273,7 @@ func MustInvokeAccessKeyPool(i do.Injector) *coremodel.AccessKeyPool
 MustInvokeAccessKeyPool 从依赖注入器解析访问密钥池；失败时 panic（仅用于启动关键依赖）。
 
 <a name="MustInvokeAi"></a>
-## func [MustInvokeAi](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/ai.go#L47>)
+## func [MustInvokeAi](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/ai.go#L49>)
 
 ```go
 func MustInvokeAi(ctx context.Context, i do.Injector) *ai.Runtime

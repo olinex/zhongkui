@@ -7,6 +7,32 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 )
 
+// TestRenderBuiltinContent 校验内置正文模板的渲染：含变量时按 text/template 渲染为生效值，
+// 不含模板动作时原样返回，模板语法错误或引用未知变量时返回错误。
+func TestRenderBuiltinContent(t *testing.T) {
+	raw := "正文不超过 " + builtinContentRunesVariable + " 个字符，重复一次 " + builtinContentRunesVariable
+	got, err := RenderBuiltinContent(raw, 20000)
+	if err != nil {
+		t.Fatalf("RenderBuiltinContent() error = %v", err)
+	}
+	if strings.Contains(got, builtinContentRunesVariable) {
+		t.Fatalf("RenderBuiltinContent() = %q, want the variable rendered", got)
+	}
+	if strings.Count(got, "20000") != 2 {
+		t.Fatalf("RenderBuiltinContent() = %q, want the limit twice", got)
+	}
+	plain := "### 无模板动作的正文"
+	if got, err := RenderBuiltinContent(plain, 20000); err != nil || got != plain {
+		t.Fatalf("RenderBuiltinContent(plain) = (%q, %v), want unchanged", got, err)
+	}
+	if _, err := RenderBuiltinContent("上限 "+builtinContentRunesVariable+" 与 {{.Unknown}}", 20000); err == nil {
+		t.Fatal("RenderBuiltinContent(unknown variable) error = nil, want an error")
+	}
+	if _, err := RenderBuiltinContent("{{.MaxContentRunes", 20000); err == nil {
+		t.Fatal("RenderBuiltinContent(bad syntax) error = nil, want an error")
+	}
+}
+
 // TestValidateContentRejectsOverlong 校验技能正文的双阈值：空正文、rune 超限与估算 token 超限都
 // 被拒绝，合法正文通过。
 func TestValidateContentRejectsOverlong(t *testing.T) {

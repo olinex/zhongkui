@@ -118,10 +118,8 @@ func TestRecursiveChunker_RuneFallback(t *testing.T) {
 }
 
 // TestRecursiveChunker_PageHeadingNotBoundary 测试 PDF 页边界行不作为硬边界：`## Page N`
-// 与其后的页正文累积成同一块，不再产出仅含页标题的极小碎片块，块标题路径取块内首个片段所属
+// 与其后的页正文累积成同一块，不产出仅含页标题的极小碎片块，块标题路径取块内首个片段所属
 // 路径。
-// 语义说明：此前标题行（含页边界行）是硬边界，页标题单独成块（约 3 token），现在标题行与正文
-// 同块。
 func TestRecursiveChunker_PageHeadingNotBoundary(t *testing.T) {
 	pageBody := strings.Repeat("本页正文用于验证页标题不与正文分离。", 7)
 	content := "## Page 1\n\n" + pageBody + "\n\n## Page 2\n\n" + pageBody

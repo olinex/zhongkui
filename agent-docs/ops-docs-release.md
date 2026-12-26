@@ -13,7 +13,7 @@
 - 叙述档 Markdown 安全：标识符用反引号、禁止 `# ` 单井号标题、避免裸尖括号占位。
 - 部署配置样例与 `zki create default-config` 的字段 / 类型一致，由 `scripts/check.sh config` 校验。
 - 许可证门禁 `scripts/check.sh license`；例外登记在 `internal/tooling/lint/licensecheck` 并同步 `THIRD_PARTY_LICENSES.md`。
-- 基准基线门禁 `scripts/check.sh bench`：6 份黄金基线按可运行性执行——质量回归与离线确定性基线始终执行（不联网、不依赖数据库）；抓包吞吐基线需回环网卡与抓包权限（按 `GOOS-GOARCH` 隔离，重复 3 次取最高吞吐）；scifact 全量离线需本地数据集缓存；在线三路需 core 库与已配置的 AI 运行时。缺环境时打印跳过原因，`scripts/ci.sh --with-services` 会准备依赖并以严格模式要求全部基线实际执行。
+- 黄金基准回归 `scripts/check.sh bench`：固定 `medium` 规模，按可运行性执行——质量回归与离线确定性基线始终执行（不联网、不依赖数据库）；scifact medium 离线需本地数据集缓存；抓包吞吐基线需回环网卡与抓包权限（按 `GOOS-GOARCH` 隔离，重复 3 次取最高吞吐，随机型与负载波动默认不跑，`ZKI_BENCH_CAPTURE=1` 时执行）；在线三路与 RAG 端到端需 core 库、AI 运行时与已准备索引（仅 `ZKI_BENCH_ONLINE=1` 时执行）。缺环境时打印跳过原因，`scripts/ci.sh --with-services` 会准备依赖并以严格模式要求全部基线实际执行；单项失败不阻断其余基线，全部执行完后再以非零退出码汇总。
 - 细则见下文各节。
 
 ## 细则

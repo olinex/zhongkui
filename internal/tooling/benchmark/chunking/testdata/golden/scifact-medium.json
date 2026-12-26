@@ -1,0 +1,49 @@
+{
+  "key": {
+    "dataset": "scifact",
+    "scale": "medium",
+    "totalDocs": 5183,
+    "usedDocs": 1000,
+    "totalQueries": 1109,
+    "usedQueries": 89,
+    "topK": 5
+  },
+  "modes": [
+    {
+      "mode": "structural",
+      "documents": 1000,
+      "chunks": 1132,
+      "queries": 89,
+      "topK": 5,
+      "recallAtK": 0.8315,
+      "mrrAtK": 0.7785,
+      "ndcgAtK": 0.7776,
+      "precisionAtK": 0.2225,
+      "structureFidelity": 1,
+      "noiseClearance": 1,
+      "tooShortRate": 0.1378,
+      "tooLongRate": 0.023,
+      "zeroRelevanceRate": 0.1348,
+      "structureFailures": 0,
+      "noiseFailures": 0
+    },
+    {
+      "mode": "recursive",
+      "documents": 1000,
+      "chunks": 1150,
+      "queries": 89,
+      "topK": 5,
+      "recallAtK": 0.8127,
+      "mrrAtK": 0.7697,
+      "ndcgAtK": 0.7654,
+      "precisionAtK": 0.2247,
+      "structureFidelity": 1,
+      "noiseClearance": 1,
+      "tooShortRate": 0.16,
+      "tooLongRate": 0.007,
+      "zeroRelevanceRate": 0.1461,
+      "structureFailures": 0,
+      "noiseFailures": 0
+    }
+  ]
+}

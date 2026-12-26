@@ -21,7 +21,7 @@ AgentParam 表示一条 Agent 行为参数记录：出厂值（DefaultValue）�
 | id | uint | 否 | - | 主键 |
 | created_at | time.Time | 是 | - | 创建时间 |
 | updated_at | time.Time | 是 | - | 更新时间 |
-| key | VARCHAR(128) | 是 | - | Key 参数键（点号分层，如 agent.systemPrompt、retrieval.topK），全局唯一 （uq_agent_params_key） |
+| key | VARCHAR(128) | 是 | - | Key 参数键（点号分层，如 agent.systemPrompt、retrieval.maxTopK），全局唯一 （uq_agent_params_key） |
 | value | TEXT | 是 | - | Value 参数当前生效值，按注册表声明的类型解释（文本形式存储） |
 | default_value | TEXT | 是 | - | DefaultValue 参数出厂值（与种子化时的 Value 相同），只由 migrate fixture 维护， 任何接口路径都不得写入；「恢复出厂值」即把 Value 写回本列 |
 

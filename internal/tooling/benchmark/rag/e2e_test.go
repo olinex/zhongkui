@@ -42,7 +42,7 @@ func TestPercentileOf(t *testing.T) {
 }
 
 // goldenSampleOf 构造一个成功的逐查询样本，便于聚合用例复用。
-func goldenSampleOf(content, payload int, items, truncated, gold int) sample {
+func goldenSampleOf(content, payload int, items, omitted, gold int) sample {
 	return sample{
 		queryID:          "q",
 		items:            items,
@@ -50,7 +50,7 @@ func goldenSampleOf(content, payload int, items, truncated, gold int) sample {
 		payloadTokens:    payload,
 		payloadBytes:     payload * 2,
 		goldTokens:       gold,
-		truncatedItems:   truncated,
+		omittedItems:     omitted,
 		embedTokens:      7,
 		ranked:           []string{"d1", "d2"},
 		hit:              true,
@@ -78,6 +78,7 @@ func TestSummarizeMetrics(t *testing.T) {
 		goldenSampleOf(100, 200, 4, 2, 40),
 		goldenSampleOf(300, 400, 2, 0, 100),
 	}
+	samples[0].conflicts = 1
 	failed := goldenSampleOf(0, 0, 0, 0, 0)
 	failed.err = "boom"
 	samples = append(samples, failed)
@@ -94,6 +95,9 @@ func TestSummarizeMetrics(t *testing.T) {
 	}
 	if metrics.Quality.HitRateAtK != 1 {
 		t.Errorf("hit rate = %v, want 1", metrics.Quality.HitRateAtK)
+	}
+	if metrics.Quality.ConflictRate != 0.5 {
+		t.Errorf("conflict rate = %v, want 0.5 (one of two successful samples)", metrics.Quality.ConflictRate)
 	}
 	// 上下文精确率 = gold / content：两样本分别为 40/100=0.4 与 100/300≈0.3333，噪声为其补数
 	wantPrecision := corpus.RoundRate((0.4 + 100.0/300.0) / 2)

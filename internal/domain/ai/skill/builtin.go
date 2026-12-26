@@ -21,11 +21,12 @@ const builtinSkillNameExpr = `[a-z][a-z0-9_]*`
 var builtinSkillNamePattern = regexp.MustCompile(`^` + builtinSkillNameExpr + `$`)
 
 // BuiltinSkill 是一条内置技能的代码侧定义：Name 与 agent_skills 系统租户注册行对齐，
-// Content 是模型指引正文（Markdown 文本，不落库）。展示描述以数据库行的明文 description 为准。
+// Content 是模型指引正文模板（Markdown 文本，不落库；模板变量由 RenderBuiltinContent 渲染）。
+// 展示描述以数据库行的明文 description 为准。
 type BuiltinSkill struct {
 	// Name 与 agent_skills 注册行对齐的稳定键（snake_case、全局唯一）
 	Name string
-	// Content 技能正文（模型指引，Markdown 文本）
+	// Content 技能正文模板（模型指引，Markdown 文本；仅支持 {{.MaxContentRunes}}）
 	Content string
 }
 

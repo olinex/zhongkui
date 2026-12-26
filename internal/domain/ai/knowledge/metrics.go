@@ -24,6 +24,10 @@ var (
 	keywordTimeouts metric.Int64Counter
 	// keywordExceeded 统计命中行数超过候选上限、该路被放弃的次数。
 	keywordExceeded metric.Int64Counter
+	// rewriteFallback 统计查询改写失败（档位缺失 / 调用失败 / 超时 / 解析失败）并回落原查询的次数。
+	rewriteFallback metric.Int64Counter
+	// rewriteVariants 记录每次成功改写的实际变体数（含原查询）。
+	rewriteVariants metric.Int64Histogram
 )
 
 // initRetrievalMetrics 惰性注册知识检索指标。
@@ -41,6 +45,11 @@ func initRetrievalMetrics() {
 			metric.WithDescription("关键词路 SQL 超过 retrieval.keywordTimeoutMs 被放弃、检索降级为其余路径的次数"))
 		keywordExceeded, _ = meter.Int64Counter("knowledge.keyword.exceeded_total",
 			metric.WithDescription("关键词路命中行数超过 retrieval.keywordScanLimit 被放弃、检索降级为其余路径的次数"))
+		rewriteFallback, _ = meter.Int64Counter("knowledge.rewrite.fallback_total",
+			metric.WithDescription("查询改写失败（档位缺失、调用失败、超时或解析失败）并回落为原查询的次数"))
+		rewriteVariants, _ = meter.Int64Histogram("knowledge.rewrite.variants",
+			metric.WithDescription("每次成功改写的查询变体数（含原查询）"),
+			metric.WithUnit("1"))
 	})
 }
 
@@ -81,5 +90,21 @@ func recordKeywordExceeded(ctx context.Context) {
 	initRetrievalMetrics()
 	if keywordExceeded != nil {
 		keywordExceeded.Add(ctx, 1)
+	}
+}
+
+// recordRewriteFallback 记录一次查询改写失败回落。
+func recordRewriteFallback(ctx context.Context) {
+	initRetrievalMetrics()
+	if rewriteFallback != nil {
+		rewriteFallback.Add(ctx, 1)
+	}
+}
+
+// recordRewriteVariants 记录一次成功改写的变体数。
+func recordRewriteVariants(ctx context.Context, variants int) {
+	initRetrievalMetrics()
+	if rewriteVariants != nil {
+		rewriteVariants.Record(ctx, int64(variants))
 	}
 }

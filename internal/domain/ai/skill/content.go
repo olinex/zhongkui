@@ -4,6 +4,7 @@ package skill
 
 import (
 	"strings"
+	"text/template"
 	"unicode/utf8"
 
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -13,6 +14,30 @@ import (
 // ContentTruncationMarker 是技能正文被截断时追加的固定标记：让模型明确知道正文不完整，而不是
 // 把截断处当作完整内容继续推理。标记本身不计入长度阈值。
 const ContentTruncationMarker = "\n\n……（技能正文超出长度上限，已截断）"
+
+// builtinContentVars 是内置技能正文模板的渲染数据：字段名即正文中的模板变量。
+type builtinContentVars struct {
+	// MaxContentRunes 技能正文的 rune 上限（参数 skill.maxContentRunes）
+	MaxContentRunes int
+}
+
+// RenderBuiltinContent 渲染内置技能正文模板：正文是代码声明、语法由守卫测试校验，模板变量只有
+// {{.MaxContentRunes}}；不含模板动作时原样返回。仅内置正文进入本函数，租户自定义正文不做模板解析。
+// 模板语法错误或引用未知变量时返回英文错误。
+func RenderBuiltinContent(content string, maxContentRunes int) (string, error) {
+	if !strings.Contains(content, "{{") {
+		return content, nil
+	}
+	tpl, err := template.New("builtin-skill-content").Option("missingkey=error").Parse(content)
+	if err != nil {
+		return "", errors.WithStack(err)
+	}
+	var out strings.Builder
+	if err := tpl.Execute(&out, builtinContentVars{MaxContentRunes: maxContentRunes}); err != nil {
+		return "", errors.WithStack(err)
+	}
+	return out.String(), nil
+}
 
 // ContentLimits 是技能正文的双阈值：rune 数上限与估算 token 上限。任一阈值非正数表示不限制该
 // 维度；创建 / 更新与组装截断共用同一份取值，避免两处口径漂移。

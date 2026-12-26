@@ -963,7 +963,7 @@ func Registry() []Entry {
 			Group:         "AI 能力",
 			Order:         133,
 			Title:         "知识库与 RAG 实现",
-			Summary:       "完整说明知识库数据模型、写入链路、切片、双路召回、融合重排、整篇展开、引用溯源与 dry-run 评估。",
+			Summary:       "完整说明知识库数据模型、写入链路、切片、双路召回、融合重排、引用溯源与 dry-run 评估。",
 			Roles:         []Role{RoleDev, RoleSecOps},
 			Scene:         "维护知识库、调优检索质量或排查引用与召回问题时阅读。",
 			Owner:         "@olinex",

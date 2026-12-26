@@ -123,7 +123,7 @@ flowchart LR
   OUT --> R["字符串结果"]
 ```
 
-`mustInferTool` 显式替换了 eino 的默认编解码：入参用 `encoding/json` 反序列化到结构体，出参若本身是字符串则原样返回、否则 JSON 序列化。这样工具的错误文本与出参线形状与迁移前保持一致，也避免重复编码。结构的字段描述取自 `jsonschema` / `jsonschema_description` 标签，`enum` 标签会展开成取值枚举（如 `memory_write` 的 `kind`、`knowledge_search` 的 `format`）。
+`mustInferTool` 显式替换了 eino 的默认编解码：入参用 `encoding/json` 反序列化到结构体，出参若本身是字符串则原样返回、否则 JSON 序列化。这样工具的错误文本与出参线形状保持一致，也避免重复编码。结构的字段描述取自 `jsonschema` / `jsonschema_description` 标签，`enum` 标签会展开成取值枚举（如 `memory_write` 的 `kind`、`knowledge_search` 的 `format`）。
 
 ---
 

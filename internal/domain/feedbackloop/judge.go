@@ -32,6 +32,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 )
@@ -1077,7 +1078,7 @@ func (s *JudgeService) judgeSet(ctx context.Context, chat JudgeChat, set *judgeS
 	for start := 0; start < len(set.Samples); start += batchSize {
 		end := min(start+batchSize, len(set.Samples))
 		batch := set.Samples[start:end]
-		resp, err := chat.Generate(ctx, buildJudgeMessages(set, batch))
+		resp, err := chat.Generate(ctx, buildJudgeMessages(set, batch), llm.NoThinkingOptions(chat)...)
 		if err != nil {
 			return nil, errors.Wrapf(err, "feedbackloop: judge %d %s samples failed", len(batch), set.Domain)
 		}

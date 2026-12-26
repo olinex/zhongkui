@@ -28,6 +28,8 @@ const suggestionsSystemPromptTemplate = `{{.Base}}{{if .LanguageTag}}
 // 分块清单与降级警告均由变量注入，回答缺失时在模板内切换到「生成失败」文案。
 const suggestionsPromptTemplate = `查询：{{.Query}}
 
+建议条数上限：{{.MaxSuggestions}}
+
 实际生效的检索参数：maxTopK={{.MaxTopK}}, adaptiveTopK={{.AdaptiveTopK}}, adaptiveScoreRatio={{printf "%g" .AdaptiveScoreRatio}}, adaptiveMinClusterGap={{printf "%g" .AdaptiveMinClusterGap}}, candidates={{.Candidates}}, fusion={{.Fusion}}, fineRerank={{.FineRerank}}, weightVector={{printf "%g" .WeightVector}}, weightKeyword={{printf "%g" .WeightKeyword}}
 
 {{if .HasAnswer}}回答：
@@ -67,8 +69,14 @@ const claimsPromptTemplate = `回答：
 const reverseQuestionsPromptTemplate = `回答：
 {{.Answer}}`
 
-// rerankPromptTemplate 是重排请求的用户消息模板。
+// rerankPromptTemplate 是重排请求的用户消息模板：除候选清单外还给出最终选取条数与冲突输出上限，
+// 供模型判断只需在最终 topK 内报告冲突。冲突条数与理由长度上限由代码常量注入，不写进系统提示词，
+// 避免管理员编辑提示词或调整常量后两处失配。
 const rerankPromptTemplate = `查询：{{.Query}}
+
+最终选取条数：{{.TopK}}
+冲突条数上限：{{.MaxConflicts}}
+理由长度上限：{{.ReasonRunes}} 字
 
 候选分块：
 {{range .Candidates}}[{{.Index}}] {{.Title}}
@@ -125,6 +133,7 @@ func buildSuggestionsPrompt(ctx context.Context, query string, ev *DryRunEvaluat
 	}
 	return renderUserPrompt(ctx, suggestionsPromptTemplate, map[string]any{
 		"Query":                 query,
+		"MaxSuggestions":        suggestionsMaxItems,
 		"MaxTopK":               opts.MaxTopK,
 		"AdaptiveTopK":          opts.AdaptiveTopK,
 		"AdaptiveScoreRatio":    opts.AdaptiveScoreRatio,
@@ -169,8 +178,8 @@ func buildReverseQuestionsPrompt(ctx context.Context, answer string) (*schema.Me
 	return renderUserPrompt(ctx, reverseQuestionsPromptTemplate, map[string]any{"Answer": answer})
 }
 
-// buildRerankPrompt 构造重排请求的用户消息：列出 query 与带序号的候选块。
-func buildRerankPrompt(ctx context.Context, query string, cands []*retrieval.RetrievalResult, snippetLimit int) (*schema.Message, error) {
+// buildRerankPrompt 构造重排请求的用户消息：列出 query、最终选取条数与带序号的候选块。
+func buildRerankPrompt(ctx context.Context, query string, cands []*retrieval.RetrievalResult, snippetLimit, topK int) (*schema.Message, error) {
 	chunks := make([]promptChunk, 0, len(cands))
 	for i, candidate := range cands {
 		if candidate == nil {
@@ -183,8 +192,11 @@ func buildRerankPrompt(ctx context.Context, query string, cands []*retrieval.Ret
 		})
 	}
 	return renderUserPrompt(ctx, rerankPromptTemplate, map[string]any{
-		"Query":      query,
-		"Candidates": chunks,
+		"Query":        query,
+		"TopK":         topK,
+		"MaxConflicts": rerankMaxConflicts,
+		"ReasonRunes":  rerankConflictReasonRunes,
+		"Candidates":   chunks,
 	})
 }
 

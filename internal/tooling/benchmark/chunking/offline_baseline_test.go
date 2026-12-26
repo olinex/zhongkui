@@ -112,7 +112,7 @@ func TestCompareBaseline(t *testing.T) {
 
 // TestBaselineRoundTrip 覆盖基线文件读写往返与缺失文件提示。
 func TestBaselineRoundTrip(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "golden", "scifact-large.json")
+	path := filepath.Join(t.TempDir(), "golden", "scifact-medium.json")
 	want := NewOfflineBaseline(baselineTestInfo(), 5, baselineTestModes())
 	if err := SaveOfflineBaseline(path, want); err != nil {
 		t.Fatalf("SaveOfflineBaseline() error = %v", err)

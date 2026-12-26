@@ -153,6 +153,7 @@ llmParamGroupNotDeclared = "parameter group `%q` is not declared in the registry
 llmParamKeysOrGroup = "either keys or group must be provided"
 llmParamValueTypeInvalid = "parameter `%q` expects a value of type %s, please check the input"
 llmParamValueNotAllowed = "parameter `%q` expects one of %s, got `%q`"
+llmParamPromptContract = "parameter `%q` must not contain `%s`: parsing markers, template variables and numeric limits are maintained in code"
 llmModelNameEmpty = "model name must be non-empty"
 llmModelNameExists = "model name `%q` already exists"
 llmModelContextTokensInvalid = "context tokens must be a positive integer (required for chat models)"
@@ -1435,9 +1436,6 @@ other = "Failed to recompute embedding vectors: [[.Err]]"
 
 [cli.sync.progress.header]
 other = "Tenant [[.Tenant]] · Model [[.Model]] · Pending [[.Total]] items"
-
-[cli.sync.progress.rate-title]
-other = "Rate [[.Rate]] items/s · ETA [[.Eta]] · Done [[.Done]]/[[.Total]]"
 
 [cli.sync.progress.empty]
 other = "Content is up to date, nothing to process"
@@ -3682,12 +3680,6 @@ other = "Recommend next steps"
 [param.agent.nextStepsEnabled.comment]
 other = "Whether to automatically generate recommended next steps after each assistant answer; when disabled, nothing is generated or shown"
 
-[param.agent.retrievedDocSnippetLimit.label]
-other = "Knowledge Search Snippet Limit"
-
-[param.agent.retrievedDocSnippetLimit.comment]
-other = "Truncation length (characters) of each knowledge_search hit, controlling the tool result size in the model context"
-
 [param.agent.defaultSlot.label]
 other = "Default Slot"
 
@@ -5597,10 +5589,10 @@ other = "Evaluates the complete RAG implementation: runs one production-path ret
 other = "RAG online golden standard evaluation"
 
 [cmd.benchmark.rag.e2e.long]
-other = "Import a dataset into a dedicated knowledge tenant, then run one production-path retrieval on the same index and query set. The command reports quality, context quality, cost, performance and stability metrics and compares them with the golden baseline; --dataset longdoc uses the built-in long-document golden set (multi-chapter manuals plus cross-chunk numeric questions) and --answer generates answers scored by exact match against the gold answers. LLM rerank is disabled by default for comparability. The ready benchmark index is reused by default (its tenant is recorded in the binding file under the golden dir, generated randomly when preparing); run --prepare-index first when it is missing. It requires the config file, the database and an enabled AI runtime."
+other = "Import a dataset into a dedicated knowledge tenant, then run one production-path retrieval on the same index and query set. The command reports quality, context quality, cost, performance and stability metrics and compares them with the golden baseline; --dataset longdoc uses the built-in long-document golden set (multi-chapter manuals plus cross-chunk numeric questions) and --answer generates answers scored by exact match against the gold answers. LLM rerank and query rewrite are disabled by default for comparability. The ready benchmark index is reused by default (its tenant is recorded in the binding file under the golden dir, generated randomly when preparing); run --prepare-index first when it is missing. It requires the config file, the database and an enabled AI runtime."
 
 [cmd.benchmark.rag.e2e.example]
-other = "  zki benchmark rag e2e --dataset scifact --scale medium\n  zki benchmark rag e2e --dataset longdoc --answer --baseline\n  zki benchmark rag e2e --dir /data/beir/scifact --out golden.json"
+other = "  zki benchmark rag e2e --dataset scifact --scale medium\n  zki benchmark rag e2e --dataset scifact --scale medium --rewrite --baseline\n  zki benchmark rag e2e --dataset longdoc --answer --baseline\n  zki benchmark rag e2e --dir /data/beir/scifact --out golden.json"
 
 [flag.benchmark.rag.e2e.dataset]
 other = "BEIR dataset name (the same-named zip under the download source)"
@@ -5637,6 +5629,9 @@ other = "Queries run and discarded as warmup (default 1)"
 
 [flag.benchmark.rag.e2e.rerank]
 other = "Enable LLM rerank (off by default: rerank is non-deterministic, so quality and cost metrics stay reproducible and comparable only when it is off)"
+
+[flag.benchmark.rag.e2e.rewrite]
+other = "Enable query rewrite (off by default: when on, each search first rewrites the query into variants with the flash slot and fuses them as multi-query results; rewrites are non-deterministic)"
 
 [flag.benchmark.rag.e2e.cleanup]
 other = "Clean up the benchmark tenant's documents and chunks after the run"
@@ -5702,10 +5697,10 @@ other = "Write the calibration result to a JSON file (per-sample details, no bod
 other = "RAG arm benchmark"
 
 [cmd.benchmark.rag.arms.long]
-other = "Flip exactly one retrieval switch at a time over one index, one query set and one evaluation depth (--dimension rerank compares fine rerank off / on, --dimension adaptive compares adaptive count off / on), reporting quality, context quality, cost, performance and health per arm, and persisting/comparing one baseline per dataset, dimension, scale and arm. Switches that are not flipped keep the current behaviour parameter values, and the index is imported once, so arm differences can only be attributed to the flipped switch. The ready benchmark index is reused by default (its tenant is recorded in the binding file under the golden dir, generated randomly when preparing); run --prepare-index first when it is missing. Requires the config file, the database and an enabled AI runtime; arms with fine rerank need the flash slot."
+other = "Flip exactly one retrieval switch at a time over one index, one query set and one evaluation depth (--dimension rerank compares fine rerank, --dimension adaptive compares adaptive count, --dimension rewrite compares query rewrite, all off / on), reporting quality, context quality, cost, performance and health per arm, and persisting/comparing one baseline per dataset, dimension, scale and arm. Switches that are not flipped keep the current behaviour parameter values, and the index is imported once, so arm differences can only be attributed to the flipped switch. The ready benchmark index is reused by default (its tenant is recorded in the binding file under the golden dir, generated randomly when preparing); run --prepare-index first when it is missing. Requires the config file, the database and an enabled AI runtime; arms with fine rerank or query rewrite need the flash slot."
 
 [cmd.benchmark.rag.arms.example]
-other = "  zki benchmark rag arms --dataset scifact --scale medium --dimension rerank\n  zki benchmark rag arms --dimension adaptive --arms off,on --baseline\n  zki benchmark rag arms --dimension adaptive --arms on --dir /data/beir/scifact --out adaptive-on.json"
+other = "  zki benchmark rag arms --dataset scifact --scale medium --dimension rerank\n  zki benchmark rag arms --dimension adaptive --arms off,on --baseline\n  zki benchmark rag arms --dimension rewrite --arms off,on --baseline\n  zki benchmark rag arms --dimension adaptive --arms on --dir /data/beir/scifact --out adaptive-on.json"
 
 [flag.benchmark.rag.arms.dataset]
 other = "BEIR dataset name (same-named zip under the download source)"
@@ -5774,13 +5769,16 @@ other = "Benchmark index ready: tenant [[.Tenant]] | [[.Documents]] docs / [[.Ch
 other = "Benchmark index is not ready (no tenant binding for dataset [[.Dataset]] / [[.Scale]]). Evaluation reuses an embedded index by default; run: zki benchmark rag e2e --dataset [[.Dataset]] --scale [[.Scale]] --prepare-index"
 
 [cli.benchmark.rag-header]
-other = "Tenant [[.Tenant]] | chunk mode [[.ChunkMode]] | rerank [[.Rerank]] | answer-level [[.Answer]] | K [[.TopK]] | index [[.Docs]] docs / [[.Chunks]] chunks / [[.Tokens]] tokens | elapsed [[.Elapsed]]"
+other = "Tenant [[.Tenant]] | chunk mode [[.ChunkMode]] | rerank [[.Rerank]] | rewrite [[.Rewrite]] | answer-level [[.Answer]] | K [[.TopK]] | index [[.Docs]] docs / [[.Chunks]] chunks / [[.Tokens]] tokens | elapsed [[.Elapsed]]"
 
 [cli.benchmark.rag-invalid-warmup]
 other = "Invalid warmup count: [[.Value]] (must be a non-negative integer)"
 
 [cli.benchmark.rag-answer-unavailable]
 other = "Answer-level evaluation needs an available chat slot (the same flash slot as rerank); it is currently unbound or unavailable"
+
+[cli.benchmark.rag-rewrite-unavailable]
+other = "Query rewrite needs an available flash slot (the same slot as rerank), currently unavailable: [[.Err]]"
 
 [cli.benchmark.rag-baseline-written]
 other = "Golden baseline written to [[.Path]]"
@@ -5899,6 +5897,9 @@ other = "Fine rerank switch"
 [cli.benchmark.dimension.adaptive]
 other = "Adaptive count switch"
 
+[cli.benchmark.dimension.rewrite]
+other = "Query rewrite switch"
+
 [cli.benchmark.metric.title]
 other = "Metric"
 
@@ -5953,8 +5954,11 @@ other = "Noise ratio"
 [cli.benchmark.metric.evidence-presence]
 other = "Evidence presence rate"
 
-[cli.benchmark.metric.truncation-rate]
-other = "Truncated item rate"
+[cli.benchmark.metric.budget-omit-rate]
+other = "Budget-omitted item rate"
+
+[cli.benchmark.metric.conflict-rate]
+other = "Queries with source conflicts"
 
 [cli.benchmark.metric.payload-trim-rate]
 other = "Payload trim rate"
@@ -6009,6 +6013,15 @@ other = "Rerank prompt tokens"
 
 [cli.benchmark.metric.rerank-completion-tokens]
 other = "Rerank completion tokens"
+
+[cli.benchmark.metric.rewrite-calls]
+other = "Query rewrite calls"
+
+[cli.benchmark.metric.rewrite-prompt-tokens]
+other = "Query rewrite prompt tokens"
+
+[cli.benchmark.metric.rewrite-completion-tokens]
+other = "Query rewrite completion tokens"
 
 [cli.benchmark.metric.model-tokens]
 other = "Model-side total tokens"
@@ -6248,15 +6261,21 @@ other = "Removed benchmark documents and chunks of tenant [[.Tenant]]"
 other = "Benchmark report written to [[.Path]]"
 
 [cli.benchmark.arm.off]
-other = "fine rerank off"
+other = "off"
 
 [cli.benchmark.arm.on]
-other = "fine rerank on"
+other = "on"
 
 [cli.benchmark.rerank-enabled]
 other = "enabled"
 
 [cli.benchmark.rerank-skipped]
+other = "skipped"
+
+[cli.benchmark.rewrite-enabled]
+other = "enabled"
+
+[cli.benchmark.rewrite-skipped]
 other = "skipped"
 
 [cli.benchmark.answer-enabled]
@@ -6510,6 +6529,36 @@ other = "Keyword Path Statement Timeout (ms)"
 
 [param.retrieval.keywordTimeoutMs.comment]
 other = "Statement timeout (0-5000, 0 disables) for the keyword path SQL: on timeout the path is dropped and retrieval falls back to the remaining paths without failing; it covers the low-hit-rate but very large tenant case that the candidate limit cannot bound"
+
+[param.retrieval.queryRewriteEnabled.label]
+other = "Query Rewrite"
+
+[param.retrieval.queryRewriteEnabled.comment]
+other = "Whether to rewrite the query into a few variants with the flash slot before retrieval and fuse them as multi-query results; off by default, and when off no model call is made and retrieval behaves exactly as before"
+
+[param.retrieval.queryRewriteVariants.label]
+other = "Query Variant Limit"
+
+[param.retrieval.queryRewriteVariants.comment]
+other = "Upper bound (1-4, including the original query) on query variants: the original query always stays first and the rest are model rewrites; more variants widen recall at higher retrieval and model cost"
+
+[param.retrieval.queryRewriteSystemPrompt.label]
+other = "Query Rewrite System Prompt"
+
+[param.retrieval.queryRewriteSystemPrompt.comment]
+other = "System prompt for query rewriting: it must require the model to output only a JSON string array, with no explanations or reasoning"
+
+[param.retrieval.queryRewriteTemperature.label]
+other = "Query Rewrite Temperature"
+
+[param.retrieval.queryRewriteTemperature.comment]
+other = "Sampling temperature (0-2) for query rewriting; lower is more stable, default 0"
+
+[param.retrieval.queryRewriteTimeoutMs.label]
+other = "Query Rewrite Timeout (ms)"
+
+[param.retrieval.queryRewriteTimeoutMs.comment]
+other = "Timeout (0-5000, 0 disables) for a single rewrite call: on timeout retrieval falls back to the original query and records the fallback; retrieval itself never fails"
 
 # 参数文案骨架（由 cmd/paramsgen 依据注册表生成，正文需人工补全）
 

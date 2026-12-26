@@ -748,7 +748,7 @@ flowchart LR
 | 内容去重 | 如果两个块内容几乎一样（4-gram 相似度 ≥ 0.8），只留靠前的 | 重复块会挤掉真正有用的候选 |
 | 模型重排 | 让一个便宜模型给候选块重新打分排序 | 初步召回追求「全」，重排追求「准」 |
 | 取 topK | 默认只保留 5 条 | 控制上下文成本 |
-| 单条截断 | 每条命中按 `agent.retrievedDocSnippetLimit` 截断后注入 | 控制单条体积，避免长块挤占上下文 |
+| 整块注入 | 命中按注入预算整块装填，装不下的条目整条不注入 | 保留完整依据，避免截断切掉证据句 |
 
 ### 8.4 引用是怎么回到界面的
 
@@ -912,7 +912,7 @@ flowchart TD
 
 ### 11.2 行为参数清单（默认值）
 
-所有值存在 `agent_params.value`，出厂值在 `default_value`。下列默认值来自 `002_fixtures.sql`。参数声明收敛在 `internal/domain/ai/config` 的 `Settings` 结构体（`Specs` 为派生视图），跨键关系由结构体 `binding` 标签与跨分组校验视图表达，`config.DecodeSettings` 在启动期与参数写入接口落库前各执行一次：融合权重须非负且不同时为零；`context.toolResultTrimBytes` 须为正且不得小于 `retrieval.expandDocLimitBytes`。
+所有值存在 `agent_params.value`，出厂值在 `default_value`。下列默认值来自 `002_fixtures.sql`。参数声明收敛在 `internal/domain/ai/config` 的 `Settings` 结构体（`Specs` 为派生视图），跨键关系由结构体 `binding` 标签与跨分组校验视图表达，`config.DecodeSettings` 在启动期与参数写入接口落库前各执行一次：融合权重须非负且不同时为零；`context.toolResultTrimBytes` 须为正。
 
 #### agent 组
 
@@ -922,7 +922,7 @@ flowchart TD
 | `agent.generalSystemPrompt` | fixture | general 助手的系统提示词（直接输出 Markdown） |
 | `agent.auditLevelSystemPrompt` | fixture | 风险等级评估提示词 |
 | `agent.promptOptimizeSystemPrompt` | fixture | 提问改写提示词 |
-| `agent.retrievedDocSnippetLimit` | 500 | 单条检索命中截断长度（字符） |
+| `context.toolResultReserveTokens` | 20480 | 单回合工具结果预留，单次知识注入取其 1/2 |
 | `agent.defaultSlot` | `standard` | 三级档位回退的默认值 |
 | `agent.maxToolRounds` | 10 | 工具循环最大轮数 |
 | `agent.runDetachGraceSeconds` | 90 | running 轮次的最后一名订阅者退订后，宽限到期仍无人订阅则自动中止；`<=0` 关闭 |
@@ -931,7 +931,7 @@ flowchart TD
 
 | Key | 默认 | 含义 |
 | --- | --- | --- |
-| `retrieval.topK` | 5 | 最终返回条数 |
+| `retrieval.maxTopK` | 10 | 单路条数上限与最终返回条数上限 |
 | `retrieval.candidates` | 30 | 两路各自召回条数 |
 | `retrieval.fusion` | `rrf` | 融合策略（`rrf` / `weighted`） |
 | `retrieval.weightVector` / `retrieval.weightKeyword` | 0.6 / 0.4 | 加权融合权重 |
@@ -1063,7 +1063,7 @@ flowchart TD
 
 ### 11.7 延伸阅读
 
-- [知识库与 RAG 实现](ai-knowledge-rag.md)：文档写入、双路召回、重排、整篇展开与引用
+- [知识库与 RAG 实现](ai-knowledge-rag.md)：文档写入、双路召回、重排与引用
 - [AI 工具、技能与 MCP](ai-tools-skills-mcp.md)：工具契约、技能选择、能力白名单与 MCP
 - [请求生命周期与访问控制](request-access-control.md)
 - 逐包参考：[internal/domain/ai](../../generated/reference/internal/domain/ai.md)、[internal/models/ai](../../generated/reference/internal/models/ai.md)、[internal/adapter/http/views/ai](../../generated/reference/internal/adapter/http/views/ai.md)

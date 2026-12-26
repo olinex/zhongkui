@@ -149,6 +149,7 @@ func runBenchmarkRagArms(cmd *cobra.Command, _ []string) error {
 		Answer:  answer,
 	}
 	if prepareIndex {
+		importProgress.start()
 		stats, resolvedTenant, err := rag.Prepare(ctx, deps, prepared, ragOptions, importProgress.update)
 		importProgress.stop()
 		if err != nil {
@@ -260,12 +261,12 @@ func armDimensionLabel(dimension rag.ArmDimension) string {
 	return translate.T("cli.benchmark.dimension."+string(dimension), nil)
 }
 
-// ensureArmModels 校验所选臂的模型档位可用性：任一臂开启精细重排时要求 flash 档位可用，缺失时
-// 在导入前终止，避免把「全部回落融合排序」的结果当成该臂的真实指标。
+// ensureArmModels 校验所选臂的模型档位可用性：任一臂开启精细重排或查询改写时要求 flash 档位
+// 可用，缺失时在导入前终止，避免把「全部回落」的结果当成该臂的真实指标。
 func ensureArmModels(retriever *knowledge.Retriever, arms []rag.Arm) error {
 	needsChat := false
 	for _, arm := range arms {
-		needsChat = needsChat || arm.FineRerank
+		needsChat = needsChat || arm.FineRerank || arm.Rewrite
 	}
 	if !needsChat {
 		return nil

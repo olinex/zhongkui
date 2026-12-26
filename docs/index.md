@@ -67,7 +67,7 @@
 - [AI 助手自定义 SSE 事件协议](curated/explanation/ai-assistant-sse-schema.md) — 定义 AI 助手的领域事件信封、内容块、事件目录、历史回放与断线续播契约。（解释；策展）
 - [AI 运行时：回合、事件与交互](curated/explanation/ai-runtime-turns.md) — 说明 TurnLoop 回合生命周期、事件投影、审批与问卷状态机、挂起续跑、超时重试、压缩与记忆注入。（解释；策展）
 - [AI 工具、技能与 MCP](curated/explanation/ai-tools-skills-mcp.md) — 说明内置与客户端工具、审批边界、内置与自定义技能、能力地图白名单以及 MCP 服务器接入与降级。（解释；策展）
-- [知识库与 RAG 实现](curated/explanation/ai-knowledge-rag.md) — 完整说明知识库数据模型、写入链路、切片、双路召回、融合重排、整篇展开、引用溯源与 dry-run 评估。（解释；策展）
+- [知识库与 RAG 实现](curated/explanation/ai-knowledge-rag.md) — 完整说明知识库数据模型、写入链路、切片、双路召回、融合重排、引用溯源与 dry-run 评估。（解释；策展）
 - [前端设计体系分层](curated/explanation/frontend-design-system.md) — 说明前端样式体系的分层与设计令牌组织方式。（解释；策展）
 - [前端功能开关与不可用态](curated/explanation/frontend-feature-flags.md) — 说明前端功能开关的接入方式与不可用态呈现约定。（解释；策展）
 - [文档体系架构与执行规划](curated/explanation/documentation-architecture.md) — 说明文档大纲、生成与策展的来源隔离、事实投影、AI 上下文分层与开源治理。（解释；策展）
@@ -128,7 +128,7 @@
 - [流量数据模型与查询体系](curated/explanation/traffic-data-and-query.md) — 说明流量与接口数据的存储分工、分区与索引、写入与查询链路、搜索基座约束与保留清理策略。
 - [数据源插件与查询执行](curated/explanation/datasource-system.md) — 说明数据源抽象与插件注册、连接测试、查询限制、SQLite 虚拟表机制与 Rego 查询调用链。
 - [API 树自学习识别引擎](curated/explanation/api-tree-learning.md) — 说明 API 树的节点层级、路径模板归纳、两套相似度口径、小时批次学习、head 快照持久化与多实例快照同步。
-- [知识库与 RAG 实现](curated/explanation/ai-knowledge-rag.md) — 完整说明知识库数据模型、写入链路、切片、双路召回、融合重排、整篇展开、引用溯源与 dry-run 评估。
+- [知识库与 RAG 实现](curated/explanation/ai-knowledge-rag.md) — 完整说明知识库数据模型、写入链路、切片、双路召回、融合重排、引用溯源与 dry-run 评估。
 - [标签引擎与事件生命周期](curated/explanation/tag-engine-and-events.md) — 说明 Rego 规则模型、四层校验、标签打标、窗口聚合、事件判定、抑制与告警流转的完整生命周期。
 - [通知投递体系](curated/explanation/notification-delivery.md) — 说明渠道、模板、目标与通知组的关系，投递任务的重试与幂等、发送结果记录与常见失败原因。
 - [从这里开始：5 分钟认识 zhongkui](curated/getting-started/00-start-here.md) — 用能力层、数据层与进程层三层地图建立全局位置感，给出三条阅读路线与高频词速查。
@@ -194,7 +194,7 @@
 - [AI 助手自定义 SSE 事件协议](curated/explanation/ai-assistant-sse-schema.md) — 定义 AI 助手的领域事件信封、内容块、事件目录、历史回放与断线续播契约。
 - [AI 运行时：回合、事件与交互](curated/explanation/ai-runtime-turns.md) — 说明 TurnLoop 回合生命周期、事件投影、审批与问卷状态机、挂起续跑、超时重试、压缩与记忆注入。
 - [AI 工具、技能与 MCP](curated/explanation/ai-tools-skills-mcp.md) — 说明内置与客户端工具、审批边界、内置与自定义技能、能力地图白名单以及 MCP 服务器接入与降级。
-- [知识库与 RAG 实现](curated/explanation/ai-knowledge-rag.md) — 完整说明知识库数据模型、写入链路、切片、双路召回、融合重排、整篇展开、引用溯源与 dry-run 评估。
+- [知识库与 RAG 实现](curated/explanation/ai-knowledge-rag.md) — 完整说明知识库数据模型、写入链路、切片、双路召回、融合重排、引用溯源与 dry-run 评估。
 - [前端设计体系分层](curated/explanation/frontend-design-system.md) — 说明前端样式体系的分层与设计令牌组织方式。
 - [前端功能开关与不可用态](curated/explanation/frontend-feature-flags.md) — 说明前端功能开关的接入方式与不可用态呈现约定。
 - [文档体系架构与执行规划](curated/explanation/documentation-architecture.md) — 说明文档大纲、生成与策展的来源隔离、事实投影、AI 上下文分层与开源治理。

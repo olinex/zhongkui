@@ -14,6 +14,7 @@ import (
 
 	"zhongkuisec.com/zhongkui/internal/domain/ai/agent"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/budget"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/knowledge"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/messaging"
@@ -727,24 +728,32 @@ func (l *genericSessionLoop[M]) buildRunContext(ctx context.Context, sess *model
 func (l *genericSessionLoop[M]) withToolRuntimes(ctx context.Context, request agent.Request, collector *knowledge.Collector) context.Context {
 	ctx = tools.WithRunTenant(ctx, request.TenantName)
 	if l.deps.Retriever != nil {
-		snippetLimit := 0
+		injectTokens := 0
 		resultBudgetBytes := 0
+		retrievalCap := 0
 		if l.deps.Params != nil {
 			settings := l.deps.Params.Get()
-			snippetLimit = settings.Agent.RetrievedDocSnippetLimit
 			// 知识检索结果的字节自检与单条工具结果预算同源：超限由工具侧结构化裁剪，
 			// 与运行期降级裁剪工具结果的预算保持一致
 			resultBudgetBytes = settings.Context.ToolResultTrimBytes
+			// 注入预算按档位上下文窗口自动推导（见 budget.ToolInjectionBudget）：不新增人工参数，
+			// 小窗口档位由可用空间收敛工具预留，历史预算因此不会被工具预留挤成 0
+			limits := budget.Limits{ToolReserve: settings.Context.ToolResultReserveTokens}
+			if agents := l.deps.Agents(); agents != nil {
+				limits = agents.BudgetLimits(request.Slot)
+			}
+			injectTokens, retrievalCap = knowledgeInjectionOf(settings, limits)
 		}
 		searcher := &knowledge.Searcher{
 			Retriever:  l.deps.Retriever,
 			TenantName: request.TenantName,
 			DocIDs:     request.DocIDs,
+			MaxTopK:    retrievalCap,
 			Collector:  collector,
 		}
 		ctx = tools.WithKnowledgeRuntime(ctx, tools.KnowledgeRuntime{
 			Searcher:          searcher,
-			SnippetLimit:      snippetLimit,
+			InjectTokens:      injectTokens,
 			ResultBudgetBytes: resultBudgetBytes,
 		})
 	}
@@ -760,6 +769,19 @@ func (l *genericSessionLoop[M]) withToolRuntimes(ctx context.Context, request ag
 		}
 	}
 	return ctx
+}
+
+// knowledgeInjectionOf 计算本次运行的知识注入预算与检索条数上限：预算取生效工具预留的
+// 1/budget.InjectionSharesPerTurn（同一回合后续注入仍有空间，生效预留最多占可用空间一半），
+// 条数上限由预算与 chunking.minSizeTokens 推导并受 retrieval.maxTopK 约束；可用空间容不下任何
+// 正文时预算收敛到 1，使注入只保留首条整块，而不是把 0 当成「不限」注入全部命中。
+func knowledgeInjectionOf(settings config.Settings, limits budget.Limits) (injectTokens, retrievalCap int) {
+	injectTokens = limits.ToolInjectionBudget(budget.InjectionSharesPerTurn)
+	if injectTokens <= 0 {
+		injectTokens = 1
+	}
+	retrievalCap = budget.RetrievalCap(injectTokens, settings.Chunking.MinSizeTokens, settings.Retrieval.MaxTopK)
+	return injectTokens, retrievalCap
 }
 
 // appendUserMessage 把当前查询作为原生用户消息持久化，并把本轮选用的技能锚定在这条用户消息上

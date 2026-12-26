@@ -1,12 +1,39 @@
 package memory
 
 import (
+	"context"
+	"strings"
 	"testing"
 
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
+
+// TestMemoryPromptBuildersCarryNoTemplateResidue 校验摘要与转录模板渲染后不留未注入变量：
+// 出现 <no value> 或模板语法残留即说明模板变量漏传。
+func TestMemoryPromptBuildersCarryNoTemplateResidue(t *testing.T) {
+	ctx := context.Background()
+	evicted := []*ai.AgentMessage{evictedMessage("hello world")}
+	summaryMessage, err := buildSummaryPrompt(ctx, "既有摘要", evicted, 100)
+	if err != nil {
+		t.Fatalf("buildSummaryPrompt() error = %v", err)
+	}
+	transcriptMessage, err := buildMessageTranscript(ctx, evicted, 100)
+	if err != nil {
+		t.Fatalf("buildMessageTranscript() error = %v", err)
+	}
+	for name, content := range map[string]string{
+		"summary":    summaryMessage.Content,
+		"transcript": transcriptMessage.Content,
+	} {
+		for _, token := range []string{"<no value>", "{{", "}}"} {
+			if strings.Contains(content, token) {
+				t.Errorf("%s carries the template residue %q: %q", name, token, content)
+			}
+		}
+	}
+}
 
 // evictedMessage 构造一条带明文正文的持久化消息，供字节折算估算使用。
 func evictedMessage(content string) *ai.AgentMessage {

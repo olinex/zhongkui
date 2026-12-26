@@ -115,7 +115,7 @@ func (m *LlmBinding) TableName() string {
 type AgentParam struct {
 	database.BaseModel // 内嵌基础模型，包含 ID、CreatedAt、UpdatedAt 字段（表无 deleted_at 列）
 
-	// Key 参数键（点号分层，如 agent.systemPrompt、retrieval.topK），全局唯一
+	// Key 参数键（点号分层，如 agent.systemPrompt、retrieval.maxTopK），全局唯一
 	// （uq_agent_params_key）
 	Key string `gorm:"type:VARCHAR(128);uniqueIndex:uq_agent_params_key"`
 	// Value 参数当前生效值，按注册表声明的类型解释（文本形式存储）

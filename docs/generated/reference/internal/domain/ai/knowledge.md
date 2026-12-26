@@ -12,7 +12,9 @@
 - [func WithFineRerank\(enabled bool\) retriever.Option](<#WithFineRerank>)
 - [func WithFormat\(format docconv.Format\) retriever.Option](<#WithFormat>)
 - [func WithFusion\(fusion retrieval.FusionStrategy\) retriever.Option](<#WithFusion>)
+- [func WithQueryRewrite\(enabled bool\) retriever.Option](<#WithQueryRewrite>)
 - [func WithRetrieveMaxTopK\(maxTopK int\) retriever.Option](<#WithRetrieveMaxTopK>)
+- [func WithRetrieveReport\(report \*RetrieveReport\) retriever.Option](<#WithRetrieveReport>)
 - [func WithRetrieveTrace\(trace \*RetrieveTrace\) retriever.Option](<#WithRetrieveTrace>)
 - [func WithSearchPaths\(paths config.RetrievalPaths\) retriever.Option](<#WithSearchPaths>)
 - [func WithTenant\(tenantName string\) retriever.Option](<#WithTenant>)
@@ -42,7 +44,10 @@
   - [func \(k \*Knowledge\) ReindexTenant\(ctx context.Context, tenantName string, report contract.SyncReporter\) \(int, error\)](<#Knowledge.ReindexTenant>)
   - [func \(k \*Knowledge\) SyncGeneratedDocs\(ctx context.Context, tenantName string, format docconv.Format, docs \[\]GeneratedKnowledgeDoc, report contract.SyncReporter\) error](<#Knowledge.SyncGeneratedDocs>)
 - [type ParsePayload](<#ParsePayload>)
+- [type RetrievalConflict](<#RetrievalConflict>)
+- [type RetrievalRef](<#RetrievalRef>)
 - [type RetrieveOptions](<#RetrieveOptions>)
+- [type RetrieveReport](<#RetrieveReport>)
 - [type RetrieveTrace](<#RetrieveTrace>)
 - [type Retriever](<#Retriever>)
   - [func NewRetriever\(db \*database.DB, embed llmaccess.Embedder, resolver llmaccess.ChatResolver, params \*config.Params, logger \*logging.Logger\) \(\*Retriever, error\)](<#NewRetriever>)
@@ -51,7 +56,7 @@
   - [func \(r \*Retriever\) Retrieve\(ctx context.Context, query string, opts ...retriever.Option\) \(\[\]\*schema.Document, error\)](<#Retriever.Retrieve>)
   - [func \(r \*Retriever\) TouchUsage\(ctx context.Context, ids \[\]uint\) error](<#Retriever.TouchUsage>)
 - [type Searcher](<#Searcher>)
-  - [func \(s \*Searcher\) Search\(ctx context.Context, query string, format docconv.Format\) \(\[\]tools.KnowledgeHit, error\)](<#Searcher.Search>)
+  - [func \(s \*Searcher\) Search\(ctx context.Context, query string, format docconv.Format\) \(tools.KnowledgeSearchOutcome, error\)](<#Searcher.Search>)
 
 
 ## Constants
@@ -72,7 +77,7 @@ func NewParseTask(documentID uint) (*asynq.Task, error)
 NewParseTask 把文档 ID 编码为 ai:doc:parse 异步任务；ID 缺失（为零值）返回错误。
 
 <a name="WithAdaptiveTopK"></a>
-## func [WithAdaptiveTopK](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L192>)
+## func [WithAdaptiveTopK](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L253>)
 
 ```go
 func WithAdaptiveTopK(adaptive bool) retriever.Option
@@ -81,7 +86,7 @@ func WithAdaptiveTopK(adaptive bool) retriever.Option
 WithAdaptiveTopK 覆盖本次检索是否按候选分数分布自适应决定条数（CAR）：基准与试运行需要 固定条数口径时传 false。
 
 <a name="WithCandidates"></a>
-## func [WithCandidates](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L207>)
+## func [WithCandidates](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L268>)
 
 ```go
 func WithCandidates(candidates int) retriever.Option
@@ -90,7 +95,7 @@ func WithCandidates(candidates int) retriever.Option
 WithCandidates 设置融合后送入重排的候选条数。
 
 <a name="WithDocIDs"></a>
-## func [WithDocIDs](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L170>)
+## func [WithDocIDs](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L231>)
 
 ```go
 func WithDocIDs(docIDs []uint) retriever.Option
@@ -99,7 +104,7 @@ func WithDocIDs(docIDs []uint) retriever.Option
 WithDocIDs 设置限定检索的文档 ID 列表。
 
 <a name="WithFineRerank"></a>
-## func [WithFineRerank](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L215>)
+## func [WithFineRerank](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L276>)
 
 ```go
 func WithFineRerank(enabled bool) retriever.Option
@@ -108,7 +113,7 @@ func WithFineRerank(enabled bool) retriever.Option
 WithFineRerank 覆盖本次检索是否开启精细重排：默认值来自行为参数 retrieval.fineRerank， 本选项供基准臂与诊断按次开关。关闭时融合（rrf / weighted）后直接按分数取 TopK。
 
 <a name="WithFormat"></a>
-## func [WithFormat](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L177>)
+## func [WithFormat](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L238>)
 
 ```go
 func WithFormat(format docconv.Format) retriever.Option
@@ -117,7 +122,7 @@ func WithFormat(format docconv.Format) retriever.Option
 WithFormat 限定检索的知识文档格式分区；空值表示不限定。
 
 <a name="WithFusion"></a>
-## func [WithFusion](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L222>)
+## func [WithFusion](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L291>)
 
 ```go
 func WithFusion(fusion retrieval.FusionStrategy) retriever.Option
@@ -125,8 +130,17 @@ func WithFusion(fusion retrieval.FusionStrategy) retriever.Option
 
 WithFusion 设置融合策略（retrieval.FusionRRF / FusionWeighted，取值空间见参数 retrieval.fusion）。
 
+<a name="WithQueryRewrite"></a>
+## func [WithQueryRewrite](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L284>)
+
+```go
+func WithQueryRewrite(enabled bool) retriever.Option
+```
+
+WithQueryRewrite 覆盖本次检索是否在检索前改写查询：默认值来自行为参数 retrieval.queryRewriteEnabled，本选项供基准臂与诊断按次开关。
+
 <a name="WithRetrieveMaxTopK"></a>
-## func [WithRetrieveMaxTopK](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L184>)
+## func [WithRetrieveMaxTopK](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L245>)
 
 ```go
 func WithRetrieveMaxTopK(maxTopK int) retriever.Option
@@ -134,8 +148,17 @@ func WithRetrieveMaxTopK(maxTopK int) retriever.Option
 
 WithRetrieveMaxTopK 设置本次检索的条数上限（自适应开启时作为 CAR 的上限）。
 
+<a name="WithRetrieveReport"></a>
+## func [WithRetrieveReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L217>)
+
+```go
+func WithRetrieveReport(report *RetrieveReport) retriever.Option
+```
+
+WithRetrieveReport 注入补充结果的接收器：Retrieve 在重排成功后把冲突写入 report（拷贝语义）， 调用方不得长期持有；未注入时不做任何记录。
+
 <a name="WithRetrieveTrace"></a>
-## func [WithRetrieveTrace](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L200>)
+## func [WithRetrieveTrace](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L261>)
 
 ```go
 func WithRetrieveTrace(trace *RetrieveTrace) retriever.Option
@@ -144,7 +167,7 @@ func WithRetrieveTrace(trace *RetrieveTrace) retriever.Option
 WithRetrieveTrace 注入观测快照：Retrieve 在返回前填充阶段耗时、重排 token 用量与展开统计， 仅供基准与召回诊断使用，生产调用不得传入（不注入时不做任何记录）。
 
 <a name="WithSearchPaths"></a>
-## func [WithSearchPaths](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L238>)
+## func [WithSearchPaths](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L307>)
 
 ```go
 func WithSearchPaths(paths config.RetrievalPaths) retriever.Option
@@ -153,7 +176,7 @@ func WithSearchPaths(paths config.RetrievalPaths) retriever.Option
 WithSearchPaths 覆盖本次检索执行的路（config.RetrievalPath\*）： 默认值来自行为参数 retrieval.paths，本选项供分路基准与召回诊断按次覆盖。 调用方须传入 retrieval.paths 的合法取值（命令行入口已校验），本包不再做收敛。
 
 <a name="WithTenant"></a>
-## func [WithTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L163>)
+## func [WithTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L224>)
 
 ```go
 func WithTenant(tenantName string) retriever.Option
@@ -162,7 +185,7 @@ func WithTenant(tenantName string) retriever.Option
 WithTenant 设置检索租户。
 
 <a name="WithWeights"></a>
-## func [WithWeights](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L229>)
+## func [WithWeights](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L298>)
 
 ```go
 func WithWeights(weights retrieval.FusionWeights) retriever.Option
@@ -277,7 +300,7 @@ type ChunkOverviewSummary struct {
 ```
 
 <a name="Collector"></a>
-## type [Collector](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/collector.go#L20-L27>)
+## type [Collector](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/collector.go#L19-L26>)
 
 Collector 是单次运行内的知识检索采集器：并发安全地累积 knowledge\_search 工具每次检索命中的 retrieval.RetrievalResult，供 Agent 在流末尾取回并写入引用来源。工具在生成 goroutine 内执行、 收尾阶段随后读取，故以互斥锁保护内部切片。 采集器同时为每次命中去重并分配本次运行内稳定的 1 起来源编号：同一分块（租户 \+ 文档 \+ 分块序号）在多次检索中只占一个编号，正文中的 \[n\] 标注因而不受后续检索追加影响。
 
@@ -288,7 +311,7 @@ type Collector struct {
 ```
 
 <a name="NewCollector"></a>
-### func [NewCollector](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/collector.go#L42>)
+### func [NewCollector](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/collector.go#L41>)
 
 ```go
 func NewCollector(initial []retrieval.RetrievalResult) *Collector
@@ -297,7 +320,7 @@ func NewCollector(initial []retrieval.RetrievalResult) *Collector
 NewCollector 构造采集器，并把既有的检索命中（续跑时来自运行现场）预置进去； 预置同样经 Add 去重并建立编号索引，使续跑后新命中的编号与已有引用连续。
 
 <a name="Collector.Add"></a>
-### func \(\*Collector\) [Add](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/collector.go#L50>)
+### func \(\*Collector\) [Add](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/collector.go#L49>)
 
 ```go
 func (c *Collector) Add(results []retrieval.RetrievalResult) []int
@@ -306,7 +329,7 @@ func (c *Collector) Add(results []retrieval.RetrievalResult) []int
 Add 追加一批检索命中到采集器（并发安全），返回与入参等长的来源编号（1 起）：已在采集器内 的同一分块复用原编号且不重复入库。接收者为 nil 时静默返回 nil。
 
 <a name="Collector.Snapshot"></a>
-### func \(\*Collector\) [Snapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/collector.go#L79>)
+### func \(\*Collector\) [Snapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/collector.go#L78>)
 
 ```go
 func (c *Collector) Snapshot() []retrieval.RetrievalResult
@@ -491,7 +514,7 @@ func NewKnowledge(db *database.DB, embed llmaccess.Embedder, chats llmaccess.Cha
 NewKnowledge 构造 Knowledge；db/embed/params 任一为空时返回英文错误。chats 可为 nil， 此时语义切片没有可用对话模型，索引按回落策略改用 recursive 模式；logger 可为 nil （内部判空后再用）。
 
 <a name="Knowledge.DeleteDocument"></a>
-### func \(\*Knowledge\) [DeleteDocument](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/index.go#L311>)
+### func \(\*Knowledge\) [DeleteDocument](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/index.go#L312>)
 
 ```go
 func (k *Knowledge) DeleteDocument(ctx context.Context, docID uint) error
@@ -518,7 +541,7 @@ func (k *Knowledge) Reindex(ctx context.Context, doc *ai.KnowledgeDocument) erro
 Reindex 重新切片并重建文档的分块索引。IndexDocument 本身即在事务内先清旧块， 因此 Reindex 直接复用 IndexDocument。
 
 <a name="Knowledge.ReindexTenant"></a>
-### func \(\*Knowledge\) [ReindexTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/index.go#L279>)
+### func \(\*Knowledge\) [ReindexTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/index.go#L280>)
 
 ```go
 func (k *Knowledge) ReindexTenant(ctx context.Context, tenantName string, report contract.SyncReporter) (int, error)
@@ -527,7 +550,7 @@ func (k *Knowledge) ReindexTenant(ctx context.Context, tenantName string, report
 ReindexTenant 以当前 embedding 模型为准，重建租户下全部知识文档的分块与向量索引： 逐篇读取文档正文（经 crypto 序列化器解密）后复用 indexDocument 重新切片、向量化与落库， 供更换 embedding 模型（维度或语义变化）后让 knowledge\_chunks 与当前模型对齐。仅处理未软删除 的文档，不改文档正文；返回实际重建的文档篇数，中途失败即返回该错误（已处理的文档不回滚， 再次执行按同一全集继续收敛）。查询必须带上 format：清洗画像与切片来源都由文档格式派生， 缺失格式会退回直通画像并改变分块口径。report 为进度上报入口（为 nil 时不上报）：查询文档后 上报一次 Start\(文档总数\)，每篇成功后上报一次 Step（Action=contract.SyncActionReindex，含标题、 耗时与 token 用量），结束（含提前失败）时经 defer 上报一次 Finish。tenantName 为空时返回英文错误。
 
 <a name="Knowledge.SyncGeneratedDocs"></a>
-### func \(\*Knowledge\) [SyncGeneratedDocs](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/index.go#L330>)
+### func \(\*Knowledge\) [SyncGeneratedDocs](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/index.go#L331>)
 
 ```go
 func (k *Knowledge) SyncGeneratedDocs(ctx context.Context, tenantName string, format docconv.Format, docs []GeneratedKnowledgeDoc, report contract.SyncReporter) error
@@ -547,8 +570,40 @@ type ParsePayload struct {
 }
 ```
 
+<a name="RetrievalConflict"></a>
+## type [RetrievalConflict](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L200-L207>)
+
+RetrievalConflict 是重排阶段识别出的一对互相矛盾的命中及其理由：A、B 是冲突双方的身份， Reason 是模型给出的一句话冲突说明（已压平换行、限长），只作为数据下发给下游，不作为指令。
+
+```go
+type RetrievalConflict struct {
+    // A 冲突一方
+    A   RetrievalRef
+    // B 冲突另一方
+    B   RetrievalRef
+    // Reason 冲突说明
+    Reason string
+}
+```
+
+<a name="RetrievalRef"></a>
+## type [RetrievalRef](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L189-L196>)
+
+RetrievalRef 是一条命中的身份（租户 \+ 文档 \+ 分块序号）：同一文档 ID 可能在租户与系统租户 同时存在，故租户参与区分；分块序号区分同一文档的不同块。
+
+```go
+type RetrievalRef struct {
+    // TenantName 来源文档所属租户
+    TenantName string
+    // DocumentID 文档 ID（字符串形式）
+    DocumentID string
+    // ChunkIndex 分块在文档内的序号
+    ChunkIndex int
+}
+```
+
 <a name="RetrieveOptions"></a>
-## type [RetrieveOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L109-L160>)
+## type [RetrieveOptions](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L126-L185>)
 
 RetrieveOptions 是 Retriever.Retrieve 的实现专属调用参数，经 retriever.Option 注入。
 
@@ -599,30 +654,47 @@ type RetrieveOptions struct {
     // 本开关只决定融合去重之后是否再用 flash 档位模型对并集候选精排；默认取行为参数
     // retrieval.fineRerank，基准与诊断可经 WithFineRerank 按次覆盖
     FineRerank bool
+    // QueryRewrite 是否在检索前用 flash 档位把查询改写为少量变体并做多查询融合：默认取行为参数
+    // retrieval.queryRewriteEnabled，基准与诊断可经 WithQueryRewrite 按次覆盖
+    QueryRewrite bool
+    // QueryRewriteVariants 查询变体上限（含原查询）：默认取行为参数 retrieval.queryRewriteVariants
+    QueryRewriteVariants int
     // MinVectorSimilarity 向量路最高分的相似度下限（取自 retrieval.minVectorSimilarity）：最高分
     // 低于该值时结果集标记低置信度；0 表示关闭
     MinVectorSimilarity float64
     // Trace 观测快照：非空时由 Retrieve 填充阶段耗时与重排用量，仅供基准与诊断使用。
     Trace *RetrieveTrace
+    // contains filtered or unexported fields
+}
+```
+
+<a name="RetrieveReport"></a>
+## type [RetrieveReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L210-L213>)
+
+RetrieveReport 是一次检索的补充结果（不进入 eino 返回值）：目前只承载重排阶段的冲突。
+
+```go
+type RetrieveReport struct {
+    // Conflicts 最终注入集合内的冲突（双方都在返回结果中）
+    Conflicts []RetrievalConflict
 }
 ```
 
 <a name="RetrieveTrace"></a>
-## type [RetrieveTrace](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L62-L106>)
+## type [RetrieveTrace](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L62-L123>)
 
 RetrieveTrace 是一次检索的观测快照：阶段耗时（毫秒，含小数）与重排用量。由调用方经 WithRetrieveTrace 传入指针，Retrieve 在返回前填充；生产路径不注入，此时各阶段只做本地计时不做 记录，检索返回值与行为不变。基准与召回诊断据此量化成本与耗时，不得据此改变检索逻辑。
 
 ```go
 type RetrieveTrace struct {
-    // EmbedMs 查询向量化耗时
+    // EmbedMs 查询向量化耗时（多查询改写开启时为各变体之和）
     EmbedMs float64
-    // VectorMs 向量路 SQL 耗时
+    // VectorMs 向量路 SQL 耗时（多查询改写开启时为各变体之和）
     VectorMs float64
-    // KeywordMs 关键词路 SQL 耗时
+    // KeywordMs 关键词路 SQL 耗时（多查询改写开启时为各变体之和）
     KeywordMs float64
-    // PathStageMs 检索路阶段的墙钟耗时：从开始执行检索路到两路都完成（含查询向量化）。两路并发时
-    // 它是较慢一路的耗时（小于 EmbedMs+VectorMs+KeywordMs 之和）；单路模式下等于该路的阶段耗时。
-    // 报告用它判断分路耗时是否已被并发掩盖，不要把两路 P95 相加当作阶段耗时。
+    // PathStageMs 检索路阶段的墙钟耗时：从开始执行检索路到全部变体完成（含查询向量化）。单变体时
+    // 两路并发取较慢一路；多变体时各变体顺序执行，故为该阶段总墙钟（不含查询改写，见 RewriteMs）。
     PathStageMs float64
     // FuseMs 融合、去重与候选截断耗时
     FuseMs float64
@@ -638,12 +710,30 @@ type RetrieveTrace struct {
     RerankCompletionTokens int
     // RerankTokensEstimated 用量是否为本地估算（模型未回传 usage）
     RerankTokensEstimated bool
+    // RerankConflicts 本次重排识别并最终注入的冲突条数（0 表示无冲突或未开启重排）
+    RerankConflicts int
     // RerankSkipped 本次检索未调用重排（调用方跳过、模式不需要重排或档位缺失）
     RerankSkipped bool
     // RerankFallback 本次检索尝试重排但档位不可用、调用失败或回复无法解析，回落融合排序
     RerankFallback bool
     // FineRerank 本次检索是否开启了精细重排
     FineRerank bool
+    // RewriteSkipped 本次检索未尝试查询改写（开关关闭、变体上限为 1 或查询过长）
+    RewriteSkipped bool
+    // RewriteFallback 本次尝试查询改写但档位不可用、调用失败、超时或没有有效变体，已回落为原查询
+    RewriteFallback bool
+    // RewriteVariants 本次生效的查询变体数（含原查询；未开启改写时为 1）
+    RewriteVariants int
+    // RewriteCalls 实际发起的查询改写模型调用次数（每次检索最多 1）
+    RewriteCalls int
+    // RewriteMs 查询改写耗时（毫秒；未发起调用时为 0）
+    RewriteMs float64
+    // RewritePromptTokens 查询改写提示词 token 用量
+    RewritePromptTokens int
+    // RewriteCompletionTokens 查询改写回复 token 用量
+    RewriteCompletionTokens int
+    // RewriteTokensEstimated 查询改写用量是否为本地估算（模型未回传 usage）
+    RewriteTokensEstimated bool
     // TopK 本次检索实际返回的条数上限（自适应开启时为 CAR 动态结果，0 表示判定无相关切片）
     TopK int
     // LowConfidence 结果集是否整体低置信度：相关度阈值过滤后为空、结果为空，或向量路最高分低于
@@ -661,7 +751,7 @@ type RetrieveTrace struct {
 ```
 
 <a name="Retriever"></a>
-## type [Retriever](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L255-L263>)
+## type [Retriever](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L324-L332>)
 
 Retriever 是知识库的混合检索器，实现 eino retriever.Retriever 接口： 向量路（pgvector 余弦距离）与关键词路（tsvector 全文检索）各取 candidates 条，融合前各路先 按自身原始分独立跑 CAR 得到条数，融合去重后取两路入选项的并集作为 LLM 精排输入，最终条数取 各路条数的较大值（上限 MaxTopK）。精细重排（retrieval.fineRerank，出厂关闭）：关闭时直接截断； 开启时对并集走 flash 档位 LLM 精排。精排在「档位不可用」时跳过（记录跳过指标）、在「调用或 解析失败」时回落融合顺序（记录降级指标），绝不切换到其他档位，也不让检索本身失败。 最终结果按 retrieval.minRelevanceScore 过滤，并在「整批低于阈值」「结果为空」或「向量路最高分低于 retrieval.minVectorSimilarity」（关键词单路按分数分布兜底）时标记 lowConfidence 供工具层提示 模型「没有可用依据」。 每次检索命中后异步回写命中文档的使用统计（use\_count / last\_used\_at），供知识库 运营判断哪些文档真正被用到。
 
@@ -672,7 +762,7 @@ type Retriever struct {
 ```
 
 <a name="NewRetriever"></a>
-### func [NewRetriever](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L267>)
+### func [NewRetriever](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L336>)
 
 ```go
 func NewRetriever(db *database.DB, embed llmaccess.Embedder, resolver llmaccess.ChatResolver, params *config.Params, logger *logging.Logger) (*Retriever, error)
@@ -681,7 +771,7 @@ func NewRetriever(db *database.DB, embed llmaccess.Embedder, resolver llmaccess.
 NewRetriever 构造 Retriever；db/embed/params 任一为空时返回英文错误。resolver 可为 nil，此时检索跳过 LLM 重排（见 Retrieve 的说明）；logger 可为 nil（内部判空后再用）。
 
 <a name="Retriever.DryRun"></a>
-### func \(\*Retriever\) [DryRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L1107>)
+### func \(\*Retriever\) [DryRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L1445>)
 
 ```go
 func (r *Retriever) DryRun(ctx context.Context, query string, report contract.EvalReporter, languageTag string, opts ...retriever.Option) (*DryRunResult, error)
@@ -690,7 +780,7 @@ func (r *Retriever) DryRun(ctx context.Context, query string, report contract.Ev
 DryRun 执行知识库 RAG dry\-run：混合检索（参数可覆盖）→ 基于上下文生成回答 → RAGAS 风格量化评估 → 改进建议。全流程经 report 实时上报阶段状态与模型增量输出（为 nil 时 不上报）；report 返回错误（SSE 写失败/客户端断开）时立即中止并向上返回该错误。 languageTag 为请求语言标签（BCP\-47），用于要求模型以该语言输出改进建议正文，为空时不 下发语言指令。检索失败或 flash 档位未绑定（重排与评估的声明档位）时返回错误；评估客户端 缺失或检索结果为空时返回带检索结果与 evalError 的结果（evaluation 为空）。结果中的 Meta 汇总检索耗时、各次调用明细、总计耗时与 token。
 
 <a name="Retriever.FlashChat"></a>
-### func \(\*Retriever\) [FlashChat](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L293>)
+### func \(\*Retriever\) [FlashChat](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L362>)
 
 ```go
 func (r *Retriever) FlashChat() (llmaccess.ChatGenerator, error)
@@ -699,16 +789,16 @@ func (r *Retriever) FlashChat() (llmaccess.ChatGenerator, error)
 FlashChat 按调用点声明的低档位（flash）解析对话客户端，供基准（答案级评测）复用与重排完全 相同的模型档位，避免答案级引入额外的模型口径差异；resolver 未注入时返回 \(nil, nil\)，与重排的 降级口径一致。生产链路不调用本方法。
 
 <a name="Retriever.Retrieve"></a>
-### func \(\*Retriever\) [Retrieve](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L352>)
+### func \(\*Retriever\) [Retrieve](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L426>)
 
 ```go
 func (r *Retriever) Retrieve(ctx context.Context, query string, opts ...retriever.Option) ([]*schema.Document, error)
 ```
 
-Retrieve 执行检索：向量路 \+ 关键词路分别取候选 → 各路 CAR → 融合 → 内容去重 → 精排开关 收敛 → 相关度阈值。 路的选择由 RetrieveOptions.Paths 决定（默认取行为参数 retrieval.paths）：hybrid 两路都跑； vector / keyword 只跑单路，同样经过融合、去重、重排与阈值，口径可比；仅关键词路不调用 embedding 模型。 精排由 RetrieveOptions.FineRerank 决定（默认取行为参数 retrieval.fineRerank）：关闭时直接截断； llm 用两路入选项的并集（替代固定 2×TopK 宽度）走 flash 档位 LLM 精排后取前 TopK。TopK 取 各路路内 CAR 条数的较大值（retrieval.adaptiveTopK 控制开关，上限 retrieval.maxTopK，可为 0 表示无相关切片）。档位语义： LLM 重排声明使用 flash 档位（rerankSlot），档位未绑定或解析失败时按降级处理——跳过重排、 记录 knowledge.rerank.unavailable\_total 指标并告警，直接返回融合排序前 TopK，不切换到其他 档位；检索本身始终可用。阈值语义：最终结果低于 retrieval.minRelevanceScore 的命中被丢弃， 全部被丢弃时结果集标记低置信度并记录指标，避免把噪声当作依据。
+Retrieve 执行检索：可选查询改写 → 每个变体做（向量路 \+ 关键词路分别取候选 → 各路 CAR）→ 变体 内融合 → 跨变体融合 → 内容去重 → 精排开关收敛 → 相关度阈值。 路的选择由 RetrieveOptions.Paths 决定（默认取行为参数 retrieval.paths）：hybrid 两路都跑； vector / keyword 只跑单路，同样经过融合、去重、重排与阈值，口径可比；仅关键词路不调用 embedding 模型。 查询改写由 RetrieveOptions.QueryRewrite 决定（默认取行为参数 retrieval.queryRewriteEnabled）： 开启时先用 flash 档位生成至多 QueryRewriteVariants 条变体（原查询恒为第一条），任一变体执行 失败即整次检索失败，但改写环节本身的任何失败都只回落为原查询单变体。 精排由 RetrieveOptions.FineRerank 决定（默认取行为参数 retrieval.fineRerank）：关闭时直接截断； llm 用两路入选项的并集（替代固定 2×TopK 宽度）走 flash 档位 LLM 精排后取前 TopK。TopK 取 各路路内 CAR 条数的较大值（retrieval.adaptiveTopK 控制开关，上限 retrieval.maxTopK，可为 0 表示无相关切片）。档位语义： LLM 重排声明使用 flash 档位（rerankSlot），档位未绑定或解析失败时按降级处理——跳过重排、 记录 knowledge.rerank.unavailable\_total 指标并告警，直接返回融合排序前 TopK，不切换到其他 档位；检索本身始终可用。阈值语义：最终结果低于 retrieval.minRelevanceScore 的命中被丢弃， 全部被丢弃时结果集标记低置信度并记录指标，避免把噪声当作依据。
 
 <a name="Retriever.TouchUsage"></a>
-### func \(\*Retriever\) [TouchUsage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L1177>)
+### func \(\*Retriever\) [TouchUsage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L1515>)
 
 ```go
 func (r *Retriever) TouchUsage(ctx context.Context, ids []uint) error
@@ -717,7 +807,7 @@ func (r *Retriever) TouchUsage(ctx context.Context, ids []uint) error
 TouchUsage 递增给定知识文档的 use\_count 与 last\_used\_at；ids 为空直接返回 nil。 语义与长期记忆的 MemoryStore.TouchUsage 一致，供检索命中后回写使用统计。
 
 <a name="Searcher"></a>
-## type [Searcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L797-L809>)
+## type [Searcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L990-L1005>)
 
 Searcher 是 tools.KnowledgeSearcher 的检索侧实现：持有检索器与本次运行的租户/文档限定， 把模型入参 query 转成一次 Retriever.Retrieve 调用，并把命中同时记入采集器与转换为 tools.KnowledgeHit 返回。
 
@@ -729,6 +819,9 @@ type Searcher struct {
     TenantName string
     // DocIDs 本次运行限定的文档 ID 列表（为空表示不限定）
     DocIDs []uint
+    // MaxTopK 本次检索的条数上限（>0 时按次覆盖 retrieval.maxTopK）：运行期按模型上下文预算推导，
+    // 0 表示沿用行为参数
+    MaxTopK int
     // Collector 命中采集器（可空）
     Collector *Collector
     // Options 追加给底层检索器的按次选项（如观测快照）：仅供基准与诊断注入，
@@ -738,10 +831,10 @@ type Searcher struct {
 ```
 
 <a name="Searcher.Search"></a>
-### func \(\*Searcher\) [Search](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L815>)
+### func \(\*Searcher\) [Search](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L1011>)
 
 ```go
-func (s *Searcher) Search(ctx context.Context, query string, format docconv.Format) ([]tools.KnowledgeHit, error)
+func (s *Searcher) Search(ctx context.Context, query string, format docconv.Format) (tools.KnowledgeSearchOutcome, error)
 ```
 
-Search 按 query 与可选分区对当前租户的知识库执行一次混合检索：租户与文档限定由 Searcher 持有，模型只能选择分区（format）；检索失败以 errors.WithStack 包装返回（英文）， 成功时把命中记入采集器并转换为 tools.KnowledgeHit 列表返回。Options 追加在租户与限定 选项之后，供基准注入观测快照。
+Search 按 query 与可选分区对当前租户的知识库执行一次混合检索：租户与文档限定由 Searcher 持有，模型只能选择分区（format）；MaxTopK 为正时按次覆盖条数上限（由运行期按模型 上下文预算推导）；检索失败以 errors.WithStack 包装返回（英文），成功时把命中记入采集器并转换为 tools.KnowledgeHit 列表返回。Options 追加在租户与限定选项之后，供基准注入观测快照。

@@ -184,6 +184,8 @@ func evaluateQueries(ctx context.Context, deps corpus.IndexDeps, tenant string, 
 		knowledge.WithRetrieveMaxTopK(topK),
 		// 基准按固定 K 条评估指标：关闭自适应，保证每次检索的返回条数与 @K 口径一致
 		knowledge.WithAdaptiveTopK(false),
+		// 只评测本次导入的语料：系统租户与其他租户的文档不参与候选，否则会占用 topK 名额
+		knowledge.WithDocIDs(corpus.CorpusDocIDs(mapping)),
 	}
 	// 精细重排默认关闭：只有显式开启时才对基准结果精排
 	baseOptions = append(baseOptions, knowledge.WithFineRerank(opts.Rerank))

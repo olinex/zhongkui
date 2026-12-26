@@ -13,6 +13,7 @@ import (
 
 	// 项目内部
 	ai "zhongkuisec.com/zhongkui/internal/domain/ai"
+	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
 	skillstore "zhongkuisec.com/zhongkui/internal/domain/ai/skill"
 	"zhongkuisec.com/zhongkui/internal/models"
 	modelsai "zhongkuisec.com/zhongkui/internal/models/ai"
@@ -131,7 +132,10 @@ func TestResolveChatSkillBuiltin(t *testing.T) {
 	})
 
 	selection, ok := resolveChatSkill(
-		newGinContext(t), &ai.Components{Skills: store}, knowledgeTestTenant,
+		newGinContext(t), &ai.Components{
+			Skills: store,
+			Params: config.NewParams(config.Settings{Skill: config.SkillSettings{MaxContentRunes: 20000}}),
+		}, knowledgeTestTenant,
 		AgentChatIn{SkillID: row.ID},
 	)
 	if !ok || selection == nil {

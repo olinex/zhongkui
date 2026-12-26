@@ -191,10 +191,12 @@
 | 候选数 | candidates | 每路召回条数（默认 30），也是融合后送入精排的候选上限 | `internal/domain/ai/config/params.go` |
 | 条数上限 | `retrieval.maxTopK` | 注入上下文的条数上限（默认 10）；CAR 开启时是动态条数的上限，关闭时是固定条数 | 同上 |
 | 重排 | rerank | 用 `flash` 档位模型对候选做序号重排；调用或解析失败降级为融合排序前 topK | `internal/domain/ai/knowledge/retriever.go` |
+| 查询改写 | `retrieval.queryRewriteEnabled` | 检索前用 `flash` 档位把查询扩成少量变体（原查询保留在首位）并做多查询融合；任一环节失败回落原查询，检索不失败 | `internal/domain/ai/knowledge/rewrite.go` |
+| 来源冲突 | conflicts | 重排同一次调用产出的冲突对（`indices` 为候选序号）；系统只保留双方都在最终注入集合内的条目，按 citation 下发并要求模型显式说明分歧 | `internal/domain/ai/knowledge/retriever.go`、`internal/domain/ai/tools/knowledge.go` |
 | 相关度阈值 | `retrieval.minRelevanceScore` | 最终结果按融合分过滤的阈值（默认 0 关闭）；整批低于阈值时结果集标记 `lowConfidence` | `internal/domain/ai/retrieval/retrieval.go` |
 | 向量相似度下限 | `retrieval.minVectorSimilarity` | 向量路最高分低于该值（默认 0.47）时标记 `lowConfidence`，只标记不丢弃；绝对量级，按 embedding 模型定标 | `internal/domain/ai/knowledge/retriever.go` |
 | 低置信度 | `lowConfidence` | 结果集级事实：阈值过滤后为空、结果为空，或向量路最高分低于相似度下限时为 true；关键词单路按 2σ 分布判据兜底 | `internal/domain/ai/knowledge/retriever.go`、`internal/domain/ai/retrieval/confidence.go` |
-| 单条截断 | `agent.retrievedDocSnippetLimit` | 每条检索命中注入前的 rune 截断长度（默认 500）；所有命中一律截断，无豁免 | `internal/domain/ai/tools/knowledge.go` |
+| 注入预算 | `budget.ToolInjectionBudget` | 单次检索注入的 token 预算：生效工具预留的 1/`budget.InjectionSharesPerTurn`（=2）；生效工具预留最多占可用空间一半 | `internal/domain/ai/budget`、`internal/domain/ai/turns/loop.go` |
 | 引用采集器 | collector | 单次运行内累积命中，并按「租户 + 文档 + 分块序号」分配稳定编号的组件 | `internal/domain/ai/knowledge/collector.go` |
 | 引用编号 | citation | 采集器分配的 1 起编号；模型正文用 `[n]` 标注，前端改写为文档链接 | 同上、`web/src/components/ai/AssistantMarkdown.vue` |
 | 生成分区 | ingest partition | 四类代码声明知识：`generated` / `native_api` / `schema` / `capability`，固定落 `system` 租户 | `internal/domain/ai/knowledge/generated_docs.go` |
@@ -208,7 +210,7 @@
 
 - 「共享知识按租户各存一份」是错的：`system` 只存一份，检索时由 `base.TenantScope` 并入调用方范围。
 - `format` 只能用于限定四类生成分区，不能用 `markdown` / `pdf` 收窄人工文档。
-- 命中一律按 `agent.retrievedDocSnippetLimit` 截断后才注入模型，没有「整篇免截断」的例外。
+- 命中按注入预算整块装填后才进模型：装不下的条目整条不注入并在载荷 `message` 提示，不做单条 rune 截断。
 
 ## 9. 前端与设计体系
 

@@ -15,6 +15,7 @@ import (
 	"github.com/cloudwego/eino/components/retriever"
 
 	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/domain/ai/budget"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/knowledge"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/tools"
 	"zhongkuisec.com/zhongkui/internal/models/ai"
@@ -35,9 +36,11 @@ type Options struct {
 	Tenant string
 	// TopK 检索最终条数与评估截断深度：由调用方保证为正数（命令行层统一校验并提供默认值）
 	TopK int
-	// FineRerank 端到端评测唯一被覆盖的开关：是否开启精细重排（自适应条数取行为参数当前值）；
+	// FineRerank 端到端评测覆盖的重排开关：是否开启精细重排（自适应条数取行为参数当前值）；
 	// 基准臂评测由调用方按 ArmFor 构造臂，不读本字段
 	FineRerank bool
+	// Rewrite 端到端评测覆盖的查询改写开关：是否在检索前改写查询并做多查询融合
+	Rewrite bool
 	// Warmup 先执行后丢弃的查询条数（预热模型与连接池）
 	Warmup int
 	// Answer 启用答案级评测：检索之后用对话模型基于注入载荷生成答案，并按金标答案精确匹配
@@ -63,8 +66,10 @@ type sample struct {
 	payloadBytes int
 	// goldTokens 命中相关文档的正文 token 之和
 	goldTokens int
-	// truncatedItems 被 SnippetLimit 截短的条数
-	truncatedItems int
+	// omittedItems 因注入预算不足未注入的条数
+	omittedItems int
+	// conflicts 实际注入的冲突条数
+	conflicts int
 	// payloadTrimmed 载荷是否被结构化裁剪
 	payloadTrimmed bool
 	// lowConfidence 结果集是否整体低置信度
@@ -99,6 +104,12 @@ type sample struct {
 	answerMs float64
 	// answerErr 答案生成失败的错误文本（空表示成功或未启用）
 	answerErr string
+	// rewriteCalls 查询改写模型调用次数
+	rewriteCalls int
+	// rewritePromptTokens 查询改写提示词 token
+	rewritePromptTokens int
+	// rewriteCompletionTokens 查询改写回复 token
+	rewriteCompletionTokens int
 	// trace 检索观测快照
 	trace knowledge.RetrieveTrace
 	// err 检索失败的错误文本（空表示成功）
@@ -149,33 +160,39 @@ func loadChunkStats(ctx context.Context, db *database.DB, tenant string) (chunkS
 
 // runGoldenQuery 执行一条查询并采集逐查询度量：检索经 Searcher（与生产工具同一条适配路径）完成，
 // 载荷经 RenderKnowledgeSearchResult 渲染（与工具同一口径）；启用答案级评测时再以同一份载荷
-// 生成答案并按金标打分。臂开关（精细重排 / 自适应条数）按次覆盖检索器默认值。
+// 生成答案并按金标打分。臂开关（精细重排 / 自适应条数）按次覆盖检索器默认值；注入预算与检索条数
+// 上限取自评测口径（见 injectionTokensOf 与 budget.RetrievalCap）。
 func runGoldenQuery(ctx context.Context, deps corpus.IndexDeps, tenant string, query corpus.Query, opts Options,
-	arm Arm, relevant map[string]bool, gains map[string]float64, mapping map[string]string,
-	snippetLimit, budgetBytes, topK int) sample {
+	arm Arm, relevant map[string]bool, gains map[string]float64, mapping map[string]string, docIDs []uint,
+	injectTokens, retrievalCap, budgetBytes, topK int) sample {
 	sample := sample{embedTokens: llm.EstimateTokens(query.Text)}
 	searcher := &knowledge.Searcher{
 		Retriever:  deps.Retriever,
 		TenantName: tenant,
+		MaxTopK:    retrievalCap,
 		Collector:  knowledge.NewCollector(nil),
 	}
 	searcher.Options = []retriever.Option{
 		knowledge.WithRetrieveTrace(&sample.trace),
 		knowledge.WithFineRerank(arm.FineRerank),
 		knowledge.WithAdaptiveTopK(arm.AdaptiveTopK),
+		knowledge.WithQueryRewrite(arm.Rewrite),
+		// 只评测本次导入的语料：系统租户与其他租户的文档不参与候选，否则会占用 topK 名额
+		knowledge.WithDocIDs(docIDs),
 	}
 	// 检索路维度显式覆盖本次执行的路；其余维度保持空以沿用行为参数 retrieval.paths
 	if arm.Paths != "" {
 		searcher.Options = append(searcher.Options, knowledge.WithSearchPaths(arm.Paths))
 	}
-	hits, err := searcher.Search(ctx, query.Text, "")
+	outcome, err := searcher.Search(ctx, query.Text, "")
 	if err != nil {
 		sample.err = err.Error()
 		return sample
 	}
+	hits := outcome.Hits
 	// 低置信度取检索快照的结果集级事实：空结果也计入（工具层同样把无命中视为低置信度）
 	sample.lowConfidence = sample.trace.LowConfidence
-	payload, err := tools.RenderKnowledgeSearchResult(hits, snippetLimit, budgetBytes)
+	payload, err := tools.RenderKnowledgeSearchResult(hits, outcome.Conflicts, injectTokens, budgetBytes)
 	if err != nil {
 		sample.err = err.Error()
 		return sample
@@ -184,9 +201,13 @@ func runGoldenQuery(ctx context.Context, deps corpus.IndexDeps, tenant string, q
 	sample.contentTokens = payload.ContentTokens
 	sample.payloadTokens = payload.PayloadTokens
 	sample.payloadBytes = payload.Bytes
-	sample.truncatedItems = payload.TruncatedItems
+	sample.omittedItems = payload.OmittedItems
+	sample.conflicts = payload.Conflicts
 	sample.payloadTrimmed = payload.Trimmed
 	sample.empty = len(hits) == 0
+	sample.rewriteCalls = sample.trace.RewriteCalls
+	sample.rewritePromptTokens = sample.trace.RewritePromptTokens
+	sample.rewriteCompletionTokens = sample.trace.RewriteCompletionTokens
 	for _, entry := range payload.Entries {
 		if corpusID, ok := mapping[entry.DocumentID]; ok && relevant[corpusID] {
 			sample.goldTokens += entry.ContentTokens
@@ -338,9 +359,10 @@ func summarizeMetrics(samples []sample) Metrics {
 		recall, precision, mrr, ndcg, averagePrecision, hitRate, zeroRelevance float64
 		distinctDocs                                                           float64
 		contextPrecision, evidencePresence                                     float64
-		truncation, payloadTrim, lowConfidence, empty                          float64
-		noiseFlagged, hitFlagged                                               float64
+		budgetOmit, payloadTrim, lowConfidence, empty                          float64
+		noiseFlagged, hitFlagged, conflictQueries                              float64
 		rerankCalls, rerankPrompt, rerankCompletion, modelTokens               float64
+		rewriteCalls, rewritePrompt, rewriteCompletion                         float64
 		retrievalTopKs                                                         []float64
 		errorsCount, rerankFallback, rerankSkipped, rerankEstimated            float64
 		answerCorrect, answerEvaluated, answerPrompt, answerCompletion         float64
@@ -375,7 +397,10 @@ func summarizeMetrics(samples []sample) Metrics {
 			evidencePresence++
 		}
 		if sample.items > 0 {
-			truncation += ratioOf(float64(sample.truncatedItems), float64(sample.items))
+			budgetOmit += ratioOf(float64(sample.omittedItems), float64(sample.items))
+		}
+		if sample.conflicts > 0 {
+			conflictQueries++
 		}
 		if sample.payloadTrimmed {
 			payloadTrim++
@@ -401,8 +426,12 @@ func summarizeMetrics(samples []sample) Metrics {
 		rerankCalls += float64(sample.trace.RerankCalls)
 		rerankPrompt += float64(sample.trace.RerankPromptTokens)
 		rerankCompletion += float64(sample.trace.RerankCompletionTokens)
+		rewriteCalls += float64(sample.rewriteCalls)
+		rewritePrompt += float64(sample.rewritePromptTokens)
+		rewriteCompletion += float64(sample.rewriteCompletionTokens)
 		retrievalTopKs = append(retrievalTopKs, float64(sample.trace.TopK))
-		modelTokens += float64(sample.embedTokens+sample.trace.RerankPromptTokens+sample.trace.RerankCompletionTokens) + content
+		modelTokens += float64(sample.embedTokens+sample.trace.RerankPromptTokens+sample.trace.RerankCompletionTokens+
+			sample.rewritePromptTokens+sample.rewriteCompletionTokens) + content
 		if sample.trace.RerankFallback {
 			rerankFallback++
 		}
@@ -446,7 +475,8 @@ func summarizeMetrics(samples []sample) Metrics {
 		ContextPrecision:        corpus.RoundRate(contextPrecision / evaluated),
 		NoiseRatio:              corpus.RoundRate(1 - contextPrecision/evaluated),
 		EvidencePresenceRate:    corpus.RoundRate(evidencePresence / evaluated),
-		TruncationRate:          corpus.RoundRate(truncation / evaluated),
+		BudgetOmitRate:          corpus.RoundRate(budgetOmit / evaluated),
+		ConflictRate:            corpus.RoundRate(conflictQueries / evaluated),
 		PayloadTrimRate:         corpus.RoundRate(payloadTrim / evaluated),
 		LowConfidenceRate:       corpus.RoundRate(lowConfidence / evaluated),
 		NoiseFlagRate:           corpus.RoundRate(ratioOf(noiseFlagged, zeroRelevance)),
@@ -455,21 +485,24 @@ func summarizeMetrics(samples []sample) Metrics {
 		AnswerAccuracy:          corpus.RoundRate(ratioOf(answerCorrect, answerEvaluated)),
 	}
 	metrics.Cost = Cost{
-		EmbedTokensPerQuery:            roundTo(meanOf(embedTokens), 2),
-		ContentTokensPerQuery:          roundTo(meanOf(contentTokens), 2),
-		PayloadTokensPerQuery:          roundTo(meanOf(payloadTokens), 2),
-		PayloadBytesPerQuery:           roundTo(meanOf(payloadBytes), 2),
-		GoldDocTokensPerQuery:          roundTo(meanOf(goldTokens), 2),
-		RerankCallsPerQuery:            corpus.RoundRate(ratioOf(rerankCalls, evaluated)),
-		RerankPromptTokensPerQuery:     roundTo(ratioOf(rerankPrompt, evaluated), 2),
-		RerankCompletionTokensPerQuery: roundTo(ratioOf(rerankCompletion, evaluated), 2),
-		ModelTokensPerQuery:            roundTo(ratioOf(modelTokens, evaluated), 2),
-		AnswerPromptTokensPerQuery:     roundTo(ratioOf(answerPrompt, answerEvaluated), 2),
-		AnswerCompletionTokensPerQuery: roundTo(ratioOf(answerCompletion, answerEvaluated), 2),
-		ContentTokensP50:               roundTo(percentileOf(sortedCopy(contentTokens), 0.5), 2),
-		ContentTokensP95:               roundTo(percentileOf(sortedCopy(contentTokens), 0.95), 2),
-		ContentTokensMax:               roundTo(maxOf(contentTokens), 2),
-		PayloadTokensP95:               roundTo(percentileOf(sortedCopy(payloadTokens), 0.95), 2),
+		EmbedTokensPerQuery:             roundTo(meanOf(embedTokens), 2),
+		ContentTokensPerQuery:           roundTo(meanOf(contentTokens), 2),
+		PayloadTokensPerQuery:           roundTo(meanOf(payloadTokens), 2),
+		PayloadBytesPerQuery:            roundTo(meanOf(payloadBytes), 2),
+		GoldDocTokensPerQuery:           roundTo(meanOf(goldTokens), 2),
+		RerankCallsPerQuery:             corpus.RoundRate(ratioOf(rerankCalls, evaluated)),
+		RerankPromptTokensPerQuery:      roundTo(ratioOf(rerankPrompt, evaluated), 2),
+		RerankCompletionTokensPerQuery:  roundTo(ratioOf(rerankCompletion, evaluated), 2),
+		RewriteCallsPerQuery:            corpus.RoundRate(ratioOf(rewriteCalls, evaluated)),
+		RewritePromptTokensPerQuery:     roundTo(ratioOf(rewritePrompt, evaluated), 2),
+		RewriteCompletionTokensPerQuery: roundTo(ratioOf(rewriteCompletion, evaluated), 2),
+		ModelTokensPerQuery:             roundTo(ratioOf(modelTokens, evaluated), 2),
+		AnswerPromptTokensPerQuery:      roundTo(ratioOf(answerPrompt, answerEvaluated), 2),
+		AnswerCompletionTokensPerQuery:  roundTo(ratioOf(answerCompletion, answerEvaluated), 2),
+		ContentTokensP50:                roundTo(percentileOf(sortedCopy(contentTokens), 0.5), 2),
+		ContentTokensP95:                roundTo(percentileOf(sortedCopy(contentTokens), 0.95), 2),
+		ContentTokensMax:                roundTo(maxOf(contentTokens), 2),
+		PayloadTokensP95:                roundTo(percentileOf(sortedCopy(payloadTokens), 0.95), 2),
 	}
 	metrics.Performance = Performance{
 		RetrieveMs:  latencyStatsOf(retrieveMs),
@@ -547,7 +580,7 @@ func queryRecords(samples []sample) []QueryRecord {
 			GoldDocTokens:   sample.goldTokens,
 			PayloadTokens:   sample.payloadTokens,
 			PayloadBytes:    sample.payloadBytes,
-			TruncatedItems:  sample.truncatedItems,
+			OmittedItems:    sample.omittedItems,
 			PayloadTrimmed:  sample.payloadTrimmed,
 			LowConfidence:   sample.lowConfidence,
 			Empty:           sample.empty,
@@ -760,13 +793,15 @@ func evaluateRanking(ctx context.Context, deps corpus.IndexDeps, ds corpus.Datas
 		return nil, 0, errors.Newf("rag: warmup %d leaves no query to evaluate (queries=%d)", warmup, len(ds.Queries))
 	}
 	settings := deps.Params.Get()
-	snippetLimit := settings.Agent.RetrievedDocSnippetLimit
+	injectTokens := injectionTokensOf(settings)
+	retrievalCap := budget.RetrievalCap(injectTokens, settings.Chunking.MinSizeTokens, settings.Retrieval.MaxTopK)
 	budgetBytes := settings.Context.ToolResultTrimBytes
+	docIDs := corpus.CorpusDocIDs(prepared.mapping)
 	// 预热：先跑若干查询后丢弃，避免模型与连接池冷启动污染指标
 	for _, query := range ds.Queries[:warmup] {
 		relevant, gains := relevanceOf(ds, query)
-		_ = runGoldenQuery(ctx, deps, prepared.tenant, query, opts, arm, relevant, gains, prepared.mapping,
-			snippetLimit, budgetBytes, opts.TopK)
+		_ = runGoldenQuery(ctx, deps, prepared.tenant, query, opts, arm, relevant, gains, prepared.mapping, docIDs,
+			injectTokens, retrievalCap, budgetBytes, opts.TopK)
 	}
 	totalQueries := len(ds.Queries) - warmup
 	done := 0
@@ -774,8 +809,8 @@ func evaluateRanking(ctx context.Context, deps corpus.IndexDeps, ds corpus.Datas
 	samples := make([]sample, 0, totalQueries)
 	for _, query := range ds.Queries[warmup:] {
 		relevant, gains := relevanceOf(ds, query)
-		sample := runGoldenQuery(ctx, deps, prepared.tenant, query, opts, arm, relevant, gains, prepared.mapping,
-			snippetLimit, budgetBytes, opts.TopK)
+		sample := runGoldenQuery(ctx, deps, prepared.tenant, query, opts, arm, relevant, gains, prepared.mapping, docIDs,
+			injectTokens, retrievalCap, budgetBytes, opts.TopK)
 		sample.queryID = query.ID
 		samples = append(samples, sample)
 		done++
@@ -805,9 +840,13 @@ func Evaluate(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, inf
 		return Report{}, err
 	}
 	settings := deps.Params.Get()
-	// 端到端评测只翻转精细重排（--rerank），自适应条数取行为参数当前值：报告口径与检索真正生效的
-	// 值同源，基线指纹因此能拦住「换配置后仍当同一口径比较」。
-	arm := Arm{FineRerank: opts.FineRerank, AdaptiveTopK: settings.Retrieval.AdaptiveTopK}
+	// 端到端评测只翻转精细重排与查询改写（--rerank / --rewrite），自适应条数取行为参数当前值：
+	// 报告口径与检索真正生效的值同源，基线指纹因此能拦住「换配置后仍当同一口径比较」。
+	arm := Arm{
+		FineRerank:   opts.FineRerank,
+		AdaptiveTopK: settings.Retrieval.AdaptiveTopK,
+		Rewrite:      opts.Rewrite,
+	}
 	report := Report{
 		Dataset: info,
 		Tenant:  prepared.tenant,

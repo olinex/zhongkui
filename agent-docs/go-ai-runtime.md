@@ -13,7 +13,7 @@
 - 守卫：`CanSend` 仅 paused；`CanCancel` 仅 running / waiting；拒绝映射业务码 1305 / 1306。
 - 挂起现场无过期；checkpoint 是唯一引擎现场；已消费现场仅在锚点交互仍 pending 时补偿重开（新键 `reopen:` 复制现场 + `reopened_from_id` 审计，原行不改写）；截断 / 删除会话须作废现场并级联清理。
 - 审批：四档 `auditLevel` × 三档 `reviewValve` 在 `NeedsHumanReview` 单点合成；client 工具一律由前端执行。
-- 提示词：送入模型的中文；必须经 eino message template 渲染；JSON 键 / 枚举值 / 工具名保持英文。
+- 提示词：送入模型的中文；必须经 eino message template 渲染；可编辑正文归 DB 参数、解析标记与固定约束归代码、数值上限由代码注入；JSON 键 / 枚举值 / 工具名保持英文。
 - 超时：流式禁止整请求超时（自定义 HTTPClient）；非流式按热参数重试；禁止注入 `response_format`。
 - 记忆：隔离维度 = 租户 + 属主 + Agent 类型 + 来源会话；无会话运行不写不读；管理端不提供新增 / 编辑。
 - 压缩：容量取 `llm_models.context_tokens`；即时估算与真实测量分口径；只折叠前缀、不删消息。
@@ -79,7 +79,7 @@
 
 ### 上下文压缩（Context Compaction）
 
-- **容量与预算口径按档位区分**：token 容量随绑定模型走，取自模型注册表 `llm_models.context_tokens`（创建 / 编辑 **chat** 模型时由用户提供，必填正整数；embedding 模型不涉及、留 0），不放在 agent 参数中；agent 经运行时快照按当前有效档位读取该容量（`Snapshot.SlotContextLimit`，绑定不可用 / 非对话档位为 0，即关闭预算规划）。唯一预算公式为 `容量 × context.budgetRatio − 固定开销(slot) − context.outputReserveTokens − context.toolResultReserveTokens`（唯一实现见 `internal/domain/ai/budget`）；固定开销由 `agent` 的校准器按档位维护——每次真实用量回传时用 `PromptTokens − 估算消息 token` 反推并指数平滑，首轮用「系统提示 + 工具 schema + 模板」的静态上界。会话占用**优先**取该会话**最近一条有用量记录的助手消息的真实 `PromptTokens`**（`ContextTokens`），**无测量时回落**为窗口内消息（`messaging.EstimateTokens`：正文、思考、工具名与参数）与滚动摘要的估算——0 只表示「尚无测量」，不等于占用为 0；该值只用于压缩检查点的 `tokens_before`，预算规划不依赖它。
+- **容量与预算口径按档位区分**：token 容量随绑定模型走，取自模型注册表 `llm_models.context_tokens`（创建 / 编辑 **chat** 模型时由用户提供，必填正整数；embedding 模型不涉及、留 0），不放在 agent 参数中；agent 经运行时快照按当前有效档位读取该容量（`Snapshot.SlotContextLimit`，绑定不可用 / 非对话档位为 0，即关闭预算规划）。唯一预算口径为「可用空间 − 生效工具预留」（唯一实现见 `internal/domain/ai/budget`）：可用空间 = `容量 × context.budgetRatio − 固定开销(slot) − context.outputReserveTokens`，生效工具预留 = `min(context.toolResultReserveTokens, 可用空间 / 2)`——工具预留最多占可用空间一半，小窗口档位上出厂预留（20480）不会再把历史预算挤成 0；单次工具注入预算 = 生效工具预留 ÷ `budget.InjectionSharesPerTurn`（=2，为同一回合内的后续注入留空间）。固定开销由 `agent` 的校准器按档位维护——每次真实用量回传时用 `PromptTokens − 估算消息 token` 反推并指数平滑，首轮用「系统提示 + 工具 schema + 模板」的静态上界。会话占用**优先**取该会话**最近一条有用量记录的助手消息的真实 `PromptTokens`**（`ContextTokens`），**无测量时回落**为窗口内消息（`messaging.EstimateTokens`：正文、思考、工具名与参数）与滚动摘要的估算——0 只表示「尚无测量」，不等于占用为 0；该值只用于压缩检查点的 `tokens_before`，预算规划不依赖它。
 - **占用比例随档位变化**：切换档位即按新档位容量重算比例；前端容量取自 `AgentStatusOut.slots[].contextTokenLimit`，切换不额外请求。
 - **自动触发条件是预算溢出**：`turns.Manager` 在 `GenInput` 持久化本轮用户消息**之前**取「seq > `summary_upto_seq`」的全部未摘要消息，经 `budget.Plan` 从最新一条反向累加 token，越过预算处即窗口起点；窗口之前的未摘要消息就是折叠集合，非空时调用 `CompressSessionWithMetrics(..., "auto", ...)` 推进滚动摘要，`summary_upto_seq` 推进到窗口起点前一条（与窗口起点同源），检查点同时记录本次预算 `budget_tokens`。折叠后重新加载会话并**只重规划一次**（摘要可能与估算长度不同）；仍超预算只告警，交由运行期降级处理。失败仅告警、绝不中断生成。
 - **运行期降级（回合内工具结果）**：`agent` 的 `contextGuardMiddleware` 在每次模型调用前用同一预算检查 `state.Messages + 工具 schema`：先保留最近 `context.retainToolRounds` 轮工具结果，把更早的单结果工具消息替换为带 `truncated` 标记的结构化占位；仍超预算时把最旧完整轮次折叠为一条确定性说明消息（不调用模型、不写会话摘要、不推进游标）；再超预算只告警并记 `context.guard.exceeded_total`。降级绝不丢弃整轮，也绝不拆开工具调用与其结果，本轮提问始终保留；降级次数与释放 token 进入 `context.guard.*` 指标。
@@ -125,6 +125,8 @@
 
 ### LLM 提示词与工具文案（中文约束）
 
+- **提示词分层（可编辑正文 vs 代码协议）**：存放位置按「改错是否会破坏解析或安全」判定，不按重要程度判定。(1) 业务口径、语气与评分标准的自然语言正文归 `agent_params` 的 `*SystemPrompt` 参数，改库即生效；(2) 被代码消费的标记、JSON 形状、编号约定、段标题与消息骨架归各包 `prompt.go` 模板，禁止迁入参数——内联下一步标记由 `InlineNextStepsFilter` 逐字符解析，来源编号 `[n]` 由投影与历史清洗维护，模板变量名是代码契约；(3) 条数、长度、输出语言等可计算约束只由代码注入（下一步的输出契约与建议语言指令追加在系统提示末尾，重排与建议的数值注入用户消息），库内正文与代码固定段落都不得写死数值；(4) 管理员改错会丢失安全约束或造成静默失败的段落（不得编造、来源标注、下一步标记）必须留在代码且不可关闭；(5) 边界由守卫测试锁定：`agent/prompt_guard_test.go` 校验代码模板无未注入变量残留、固定标记仍在、库内提示词不含代码侧协议，`knowledge` / `memory` 的模板残留用例覆盖各自构造器，`config` 的 `TestFixturePromptsSatisfyPromptContract` 校验出厂正文合规；参数写入接口（`/admin/llm/param/set`）在落库前按同一规则拒绝违规正文（`config.PromptContractViolation`：内联标记、`{{`、`<no value>`、`[n]` 与写死的数值上限）。
+
 - **一律中文**：凡送入模型或供模型决策的自然语言文本统一使用中文——出厂提示词（`002_fixtures.sql` 的 `agent.systemPrompt`、`retrieval.rerankSystemPrompt`、`session.topicSystemPrompt`、`memory.summarySystemPrompt`、`memory.extractSystemPrompt`、`eval.*SystemPrompt`、`agent.nextStepsSystemPrompt`）、用户消息模板中的段标题与标签（`agentSummarySectionTitle`、`agentMemorySectionTitle`、`agentBusinessSectionTitle`、`agentQuestionSectionTitle`、`buildRerankPrompt`、`buildEvalChunkPrompt`、`buildClaimsPrompt`、`buildSummaryPrompt`、`buildSuggestionsPrompt`、`buildNextStepsPrompt` 及其语言指令），以及内置工具的 `Info.Desc` 与参数说明（`internal/domain/ai/tools`）。禁止新增英文提示词或英文工具描述。
 - **Prompt 构造必须使用 eino message template**：所有送入模型的 system / user 消息一律经 eino 的 message template 渲染——`schema.Message(tpl).Format(ctx, vars, schema.GoTemplate)` 或 `prompt.FromMessages(schema.GoTemplate, ...)`；禁止用 `fmt.Fprintf`、`strings.Builder`、`+` 拼接提示词正文。可编辑提示词正文、检索分块、历史消息、业务数据、错误文本等只能作为模板变量注入，不得参与二次解析；固定段落与分块清单用模板的 `{{if}}` / `{{range}}` 表达。模板声明集中在各包的 `prompt.go`（先例：`agent/prompt.go`、`internal/domain/ai/knowledge/prompt.go`），调用处只组装变量并检查渲染错误。工具 `Info.Desc` / 参数说明等静态元数据不属于消息模板，可继续使用常量。
 - **结构性标识保持英文**：JSON 键（`content` / `draft` / `results` / `memories` / `judgments` / `claims` / `suggestions` 等）、枚举取值（`memory.extractSystemPrompt` 的 `kind` 取值与 `memoryKindNames()` 返回的记忆类别）、工具名（`knowledge_search` / `memory_write`）、诊断类别标识（`coverage` / `ranking` / `generation` / `context` / `other`）与消息角色（`user` / `assistant` / `system`）是解析契约，必须保持英文原样，不得翻译。
@@ -134,6 +136,8 @@
 - **`agent_params` 是参数值唯一来源**：只读列 `default_value`（仅 `002_fixtures.sql` 注入、接口不可写）与生效列 `value`；代码内零提示词 / 出厂值字面量（`internal/domain/ai/config` 的 `Settings` 结构体只声明键、分组、类型与校验标签，`Specs` 为派生视图）。`harness.Load` 启动强校验「注册表键集合 == 库内行集合」，并由 `config.DecodeSettings` 对出厂值与生效值各解码一次（类型、封闭取值、`binding` 标签与跨键关系），缺键或非法即中止启动并提示 `migrate up`；参数写入接口落库前对合并后的全量值执行同一解码校验；「恢复默认」= 将 `value` 回写 `default_value`（不删行）。
 
 ### LLM 客户端超时（流式 vs 非流式）
+
+- **思考模式只用于最终答案生成**：仅 Agent 主对话（最终答案）按请求的 `thinking` 注入思考开关（`agent.ModelOptions`）；精排、查询改写、摘要、会话主题、记忆抽取、审核分级、提示词优化、语义切片、dry-run 评测与定性判因等辅助调用一律经 `llm.NoThinkingOptions` 关闭思考，避免推理文本抬高 token 与延迟。模型未配置思考字段时该函数返回空切片，不影响调用。
 
 - **禁止以整请求超时约束流式生成**：构造对话客户端时必须经 `einoopenai.ChatModelConfig.HTTPClient` 注入自定义 `*http.Client`（`internal/pkg/llm.NewChatClient` → `newChatHTTPClient`），**不得**使用 `ChatModelConfig.Timeout`——后者在未提供 HTTPClient 时被 eino-ext 落为 `&http.Client{Timeout: t}`，而该超时覆盖整个请求生命周期（含响应正文读取），对 SSE 流式生成同样生效，任何耗时超过 `t` 的长回答都会在读取正文阶段被中断，报 `failed to receive stream chunk: context deadline exceeded (Client.Timeout or context cancellation while reading body)`。
 - **`ModelConfig.Timeout` 的语义按调用方式分流**：流式 `Stream` 中该值仅用作连接建立与响应头（首字节）上限（`DialContext` / `TLSHandshakeTimeout` / `ResponseHeaderTimeout`），整体生成时长交由调用方 context（如 HTTP 请求生命周期）约束；非流式 `Generate` 中该值经 `context.WithTimeout` 施加整请求截止时间。`t <= 0` 表示不施加任何超时。

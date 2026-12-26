@@ -153,6 +153,7 @@ llmParamGroupNotDeclared = "参数分组 `%q` 未在注册表中声明"
 llmParamKeysOrGroup = "必须提供 keys 或 group 之一"
 llmParamValueTypeInvalid = "参数 `%q` 的值类型应为 %s，请检查输入"
 llmParamValueNotAllowed = "参数 `%q` 的取值必须为 %s 之一，实际为 `%q`"
+llmParamPromptContract = "参数 `%q` 的提示词正文不得包含 `%s`：解析标记、模板变量与数值上限由代码维护"
 llmModelNameEmpty = "模型名称不能为空"
 llmModelNameExists = "模型名称 `%q` 已存在"
 llmModelContextTokensInvalid = "上下文容量必须是正整数（对话模型必填）"
@@ -985,9 +986,6 @@ other = "重算向量表示失败：[[.Err]]"
 
 [cli.sync.progress.header]
 other = "租户 [[.Tenant]] · 模型 [[.Model]] · 待处理 [[.Total]] 项"
-
-[cli.sync.progress.rate-title]
-other = "速度 [[.Rate]] 项/秒 · 预计剩余 [[.Eta]] · 已完成 [[.Done]]/[[.Total]]"
 
 [cli.sync.progress.empty]
 other = "内容已是最新，无需处理"
@@ -3152,12 +3150,6 @@ other = "推荐下一步"
 [param.agent.nextStepsEnabled.comment]
 other = "是否在每条助手回答完成后自动生成「推荐的下一步」；关闭后不生成、不展示"
 
-[param.agent.retrievedDocSnippetLimit.label]
-other = "知识检索片段截断长度"
-
-[param.agent.retrievedDocSnippetLimit.comment]
-other = "knowledge_search 单条命中内容的截断长度（字符），控制工具结果对模型上下文的占用"
-
 [param.agent.defaultSlot.label]
 other = "默认档位"
 
@@ -5062,10 +5054,10 @@ other = "评测 RAG 代码实现的完整链路：在同一份真实索引与同
 other = "RAG 在线黄金标准评测"
 
 [cmd.benchmark.rag.e2e.long]
-other = "把数据集导入知识库专用租户，在同一份索引与同一组查询上执行一次生产口径的检索，输出质量、上下文质量、成本、性能与稳定性指标，并与黄金基线比较；--dataset longdoc 使用内置的长文档金标集（多章节手册 + 跨块数值问题），配合 --answer 生成答案并按金标精确匹配打分。默认关闭精细重排以保证可比。默认复用已就绪的基准索引（租户名由 golden 目录下的绑定文件记录，准备索引时随机生成），索引缺失时先用 --prepare-index 准备。需要配置文件、数据库与已启用的 AI 运行时。"
+other = "把数据集导入知识库专用租户，在同一份索引与同一组查询上执行一次生产口径的检索，输出质量、上下文质量、成本、性能与稳定性指标，并与黄金基线比较；--dataset longdoc 使用内置的长文档金标集（多章节手册 + 跨块数值问题），配合 --answer 生成答案并按金标精确匹配打分。默认关闭精细重排与查询改写以保证可比。默认复用已就绪的基准索引（租户名由 golden 目录下的绑定文件记录，准备索引时随机生成），索引缺失时先用 --prepare-index 准备。需要配置文件、数据库与已启用的 AI 运行时。"
 
 [cmd.benchmark.rag.e2e.example]
-other = "  zki benchmark rag e2e --dataset scifact --scale medium\n  zki benchmark rag e2e --dataset longdoc --answer --baseline\n  zki benchmark rag e2e --dir /data/beir/scifact --out golden.json"
+other = "  zki benchmark rag e2e --dataset scifact --scale medium\n  zki benchmark rag e2e --dataset scifact --scale medium --rewrite --baseline\n  zki benchmark rag e2e --dataset longdoc --answer --baseline\n  zki benchmark rag e2e --dir /data/beir/scifact --out golden.json"
 
 [flag.benchmark.rag.e2e.dataset]
 other = "BEIR 数据集名称（下载源下的同名 zip）"
@@ -5102,6 +5094,9 @@ other = "每个臂先执行后丢弃的预热查询条数（默认 1）"
 
 [flag.benchmark.rag.e2e.rerank]
 other = "启用精细重排（默认关闭：开启后融合结果会再经 LLM 精排，质量与成本更接近生产口径）"
+
+[flag.benchmark.rag.e2e.rewrite]
+other = "启用查询改写（默认关闭：开启后每次检索先用 flash 档位生成查询变体并做多查询融合，质量与成本更接近生产口径）"
 
 [flag.benchmark.rag.e2e.cleanup]
 other = "评测结束后清理该租户的基准文档与分块"
@@ -5167,10 +5162,10 @@ other = "把标定结果写入指定 JSON 文件（含逐条样本明细，不�
 other = "RAG 基准臂评测"
 
 [cmd.benchmark.rag.arms.long]
-other = "在同一份索引、同一组查询与同一评估深度下，只翻转一个检索开关依次评测（--dimension rerank 对比精细重排 off / on，--dimension adaptive 对比自适应条数 off / on），逐臂输出质量、上下文质量、成本、性能与稳定性指标，并按「数据集 / 维度 / 规模 / 臂」落盘与比较基线。未被翻转的开关取行为参数当前值，索引只导入一次，因此各臂差异只能归因到被翻转的那一项。默认复用已就绪的基准索引（租户名由 golden 目录下的绑定文件记录，准备索引时随机生成），索引缺失时先用 --prepare-index 准备。需要配置文件、数据库与已启用的 AI 运行时；开启精细重排的臂要求 flash 档位可用。"
+other = "在同一份索引、同一组查询与同一评估深度下，只翻转一个检索开关依次评测（--dimension rerank 对比精细重排、--dimension adaptive 对比自适应条数、--dimension rewrite 对比查询改写，均为 off / on），逐臂输出质量、上下文质量、成本、性能与稳定性指标，并按「数据集 / 维度 / 规模 / 臂」落盘与比较基线。未被翻转的开关取行为参数当前值，索引只导入一次，因此各臂差异只能归因到被翻转的那一项。默认复用已就绪的基准索引（租户名由 golden 目录下的绑定文件记录，准备索引时随机生成），索引缺失时先用 --prepare-index 准备。需要配置文件、数据库与已启用的 AI 运行时；开启精细重排或查询改写的臂要求 flash 档位可用。"
 
 [cmd.benchmark.rag.arms.example]
-other = "  zki benchmark rag arms --dataset scifact --scale medium --dimension rerank\n  zki benchmark rag arms --dimension adaptive --arms off,on --baseline\n  zki benchmark rag arms --dimension adaptive --arms on --dir /data/beir/scifact --out adaptive-on.json"
+other = "  zki benchmark rag arms --dataset scifact --scale medium --dimension rerank\n  zki benchmark rag arms --dimension adaptive --arms off,on --baseline\n  zki benchmark rag arms --dimension rewrite --arms off,on --baseline\n  zki benchmark rag arms --dimension adaptive --arms on --dir /data/beir/scifact --out adaptive-on.json"
 
 [flag.benchmark.rag.arms.dataset]
 other = "BEIR 数据集名称（下载源下的同名 zip）"
@@ -5239,13 +5234,16 @@ other = "基准索引已就绪：租户 [[.Tenant]]｜[[.Documents]] 篇 / [[.Ch
 other = "基准索引未就绪（数据集 [[.Dataset]] / [[.Scale]] 无租户绑定）。评测默认复用已向量化的索引，请先执行：zki benchmark rag e2e --dataset [[.Dataset]] --scale [[.Scale]] --prepare-index"
 
 [cli.benchmark.rag-header]
-other = "租户 [[.Tenant]]｜切片模式 [[.ChunkMode]]｜重排 [[.Rerank]]｜答案级 [[.Answer]]｜K [[.TopK]]｜索引 [[.Docs]] 篇 / [[.Chunks]] 块 / [[.Tokens]] token｜耗时 [[.Elapsed]]"
+other = "租户 [[.Tenant]]｜切片模式 [[.ChunkMode]]｜重排 [[.Rerank]]｜改写 [[.Rewrite]]｜答案级 [[.Answer]]｜K [[.TopK]]｜索引 [[.Docs]] 篇 / [[.Chunks]] 块 / [[.Tokens]] token｜耗时 [[.Elapsed]]"
 
 [cli.benchmark.rag-invalid-warmup]
 other = "预热条数非法：[[.Value]]（必须为非负整数）"
 
 [cli.benchmark.rag-answer-unavailable]
 other = "答案级评测需要可用的对话模型位（与重排同为 flash 档位），当前未绑定或不可用"
+
+[cli.benchmark.rag-rewrite-unavailable]
+other = "查询改写需要可用的 flash 档位（与重排同一档位），当前不可用：[[.Err]]"
 
 [cli.benchmark.rag-baseline-written]
 other = "黄金基线已写入 [[.Path]]"
@@ -5364,6 +5362,9 @@ other = "精细重排开关"
 [cli.benchmark.dimension.adaptive]
 other = "自适应条数开关"
 
+[cli.benchmark.dimension.rewrite]
+other = "查询改写开关"
+
 [cli.benchmark.metric.title]
 other = "指标"
 
@@ -5418,8 +5419,11 @@ other = "噪声占比"
 [cli.benchmark.metric.evidence-presence]
 other = "证据命中率"
 
-[cli.benchmark.metric.truncation-rate]
-other = "截断条数占比"
+[cli.benchmark.metric.budget-omit-rate]
+other = "预算未注入条数占比"
+
+[cli.benchmark.metric.conflict-rate]
+other = "来源冲突查询占比"
 
 [cli.benchmark.metric.payload-trim-rate]
 other = "载荷裁剪占比"
@@ -5474,6 +5478,15 @@ other = "重排提示 token"
 
 [cli.benchmark.metric.rerank-completion-tokens]
 other = "重排回复 token"
+
+[cli.benchmark.metric.rewrite-calls]
+other = "查询改写调用数"
+
+[cli.benchmark.metric.rewrite-prompt-tokens]
+other = "查询改写提示 token"
+
+[cli.benchmark.metric.rewrite-completion-tokens]
+other = "查询改写回复 token"
 
 [cli.benchmark.metric.model-tokens]
 other = "模型侧总 token"
@@ -5713,15 +5726,21 @@ other = "已清理租户 [[.Tenant]] 的基准文档与分块"
 other = "基准报告已写入 [[.Path]]"
 
 [cli.benchmark.arm.off]
-other = "关闭精细重排"
+other = "关闭"
 
 [cli.benchmark.arm.on]
-other = "开启精细重排"
+other = "开启"
 
 [cli.benchmark.rerank-enabled]
 other = "启用"
 
 [cli.benchmark.rerank-skipped]
+other = "跳过"
+
+[cli.benchmark.rewrite-enabled]
+other = "启用"
+
+[cli.benchmark.rewrite-skipped]
 other = "跳过"
 
 [cli.benchmark.answer-enabled]
@@ -5975,6 +5994,36 @@ other = "关键词路语句超时（毫秒）"
 
 [param.retrieval.keywordTimeoutMs.comment]
 other = "关键词路 SQL 的语句超时（0–5000，0 表示不设超时）：超时即放弃该路并降级为其余路径的结果，检索本身不失败；用于兜住「命中率低但租户极大」这类候选上限覆盖不到的延迟场景"
+
+[param.retrieval.queryRewriteEnabled.label]
+other = "查询改写开关"
+
+[param.retrieval.queryRewriteEnabled.comment]
+other = "是否在检索前用 flash 档位把查询改写为少量变体并做多查询融合；出厂关闭，关闭时不发起任何模型调用，检索口径与未引入该能力时一致"
+
+[param.retrieval.queryRewriteVariants.label]
+other = "查询变体上限"
+
+[param.retrieval.queryRewriteVariants.comment]
+other = "查询变体上限（1–4，含原查询）：原查询始终保留且排第一，其余由模型改写；变体越多召回越广、检索与模型成本越高"
+
+[param.retrieval.queryRewriteSystemPrompt.label]
+other = "查询改写系统提示词"
+
+[param.retrieval.queryRewriteSystemPrompt.comment]
+other = "查询改写的系统提示词：必须要求模型只输出 JSON 字符串数组，不得输出解释或思考过程"
+
+[param.retrieval.queryRewriteTemperature.label]
+other = "查询改写温度"
+
+[param.retrieval.queryRewriteTemperature.comment]
+other = "查询改写的采样温度（0–2）：越低越稳定，出厂 0"
+
+[param.retrieval.queryRewriteTimeoutMs.label]
+other = "查询改写超时（毫秒）"
+
+[param.retrieval.queryRewriteTimeoutMs.comment]
+other = "查询改写单次调用的超时（0–5000，0 表示不设超时）：超时即回落为原查询并记录降级，检索本身不失败"
 
 # 参数文案骨架（由 cmd/paramsgen 依据注册表生成，正文需人工补全）
 

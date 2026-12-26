@@ -138,13 +138,14 @@ RAG 端到端基准
 
 RAG 基准臂评测
 
-在同一份索引、同一组查询与同一评估深度下，只翻转一个检索开关依次评测（--dimension rerank 对比精细重排 off / on，--dimension adaptive 对比自适应条数 off / on），逐臂输出质量、上下文质量、成本、性能与稳定性指标，并按「数据集 / 维度 / 规模 / 臂」落盘与比较基线。未被翻转的开关取行为参数当前值，索引只导入一次，因此各臂差异只能归因到被翻转的那一项。默认复用已就绪的基准索引（租户名由 golden 目录下的绑定文件记录，准备索引时随机生成），索引缺失时先用 --prepare-index 准备。需要配置文件、数据库与已启用的 AI 运行时；开启精细重排的臂要求 flash 档位可用。
+在同一份索引、同一组查询与同一评估深度下，只翻转一个检索开关依次评测（--dimension rerank 对比精细重排、--dimension adaptive 对比自适应条数、--dimension rewrite 对比查询改写，均为 off / on），逐臂输出质量、上下文质量、成本、性能与稳定性指标，并按「数据集 / 维度 / 规模 / 臂」落盘与比较基线。未被翻转的开关取行为参数当前值，索引只导入一次，因此各臂差异只能归因到被翻转的那一项。默认复用已就绪的基准索引（租户名由 golden 目录下的绑定文件记录，准备索引时随机生成），索引缺失时先用 --prepare-index 准备。需要配置文件、数据库与已启用的 AI 运行时；开启精细重排或查询改写的臂要求 flash 档位可用。
 
 示例：
 
 ```bash
   zki benchmark rag arms --dataset scifact --scale medium --dimension rerank
   zki benchmark rag arms --dimension adaptive --arms off,on --baseline
+  zki benchmark rag arms --dimension rewrite --arms off,on --baseline
   zki benchmark rag arms --dimension adaptive --arms on --dir /data/beir/scifact --out adaptive-on.json
 ```
 
@@ -206,12 +207,13 @@ RAG 基准臂评测
 
 RAG 在线黄金标准评测
 
-把数据集导入知识库专用租户，在同一份索引与同一组查询上执行一次生产口径的检索，输出质量、上下文质量、成本、性能与稳定性指标，并与黄金基线比较；--dataset longdoc 使用内置的长文档金标集（多章节手册 + 跨块数值问题），配合 --answer 生成答案并按金标精确匹配打分。默认关闭精细重排以保证可比。默认复用已就绪的基准索引（租户名由 golden 目录下的绑定文件记录，准备索引时随机生成），索引缺失时先用 --prepare-index 准备。需要配置文件、数据库与已启用的 AI 运行时。
+把数据集导入知识库专用租户，在同一份索引与同一组查询上执行一次生产口径的检索，输出质量、上下文质量、成本、性能与稳定性指标，并与黄金基线比较；--dataset longdoc 使用内置的长文档金标集（多章节手册 + 跨块数值问题），配合 --answer 生成答案并按金标精确匹配打分。默认关闭精细重排与查询改写以保证可比。默认复用已就绪的基准索引（租户名由 golden 目录下的绑定文件记录，准备索引时随机生成），索引缺失时先用 --prepare-index 准备。需要配置文件、数据库与已启用的 AI 运行时。
 
 示例：
 
 ```bash
   zki benchmark rag e2e --dataset scifact --scale medium
+  zki benchmark rag e2e --dataset scifact --scale medium --rewrite --baseline
   zki benchmark rag e2e --dataset longdoc --answer --baseline
   zki benchmark rag e2e --dir /data/beir/scifact --out golden.json
 ```
@@ -234,6 +236,7 @@ RAG 在线黄金标准评测
 | `--prepare-index` | false | 仅重建基准索引（清空租户 → 导入 → 向量化）后退出：评测默认复用已就绪索引，索引缺失时先执行本选项 |
 | `--prepare-only` | false | 仅下载并准备数据集后退出（不执行评测） |
 | `--rerank` | false | 启用精细重排（默认关闭：开启后融合结果会再经 LLM 精排，质量与成本更接近生产口径） |
+| `--rewrite` | false | 启用查询改写（默认关闭：开启后每次检索先用 flash 档位生成查询变体并做多查询融合，质量与成本更接近生产口径） |
 | `--scale` | medium | 数据集规模档位：small \| medium \| large |
 | `--tenant` | - | 显式指定基准租户名；默认由 golden 目录下的绑定文件决定，准备索引时随机生成并写回绑定 |
 | `--top-k` | 5 | 评估深度 K：决定各指标的 @K 与展开预算判定；实际检索条数由 CAR 自适应决定（上限 retrieval.maxTopK） |

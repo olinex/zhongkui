@@ -1,7 +1,7 @@
 {
   "key": {
     "dataset": "zh-keyword",
-    "scale": "large",
+    "scale": "medium",
     "usedDocs": 8,
     "usedQueries": 29,
     "topK": 5,

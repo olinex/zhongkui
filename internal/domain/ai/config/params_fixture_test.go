@@ -59,6 +59,63 @@ func TestAgentParamsFixtureMatchesRegistry(t *testing.T) {
 	}
 }
 
+// TestPromptContractViolation 校验提示词正文的分层契约校验：解析标记、模板变量、未渲染痕迹与写死
+// 的数值上限都被识别，只描述口径的业务文案通过。
+func TestPromptContractViolation(t *testing.T) {
+	cases := []struct {
+		// name 用例名
+		name string
+		// value 待校验的提示词正文
+		value string
+		// want 期望识别出的片段（空串表示合规）
+		want string
+	}{
+		{"clean", "仅依据上下文回答；上下文没有答案时说明不知道，不得编造事实。", ""},
+		{"inline marker", "在回答末尾输出 <!--next_steps 段。", "<!--next_steps"},
+		{"template action", "长度不超过 {{.MaxRunes}}。", "{{"},
+		{"unrendered value", "上限为 <no value>。", "<no value>"},
+		{"citation marker", "来源编号写作 [n]。", "[n]"},
+		{"limit phrase", "标题不超过 24 个字符。", "不超过 24"},
+		{"unit phrase", "输出 1-3 条推荐。", "3 条"},
+		{"chinese numeral", "控制在二十个字符以内。", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := PromptContractViolation(c.value); got != c.want {
+				t.Errorf("PromptContractViolation(%q) = %q, want %q", c.value, got, c.want)
+			}
+		})
+	}
+}
+
+// TestFixturePromptsSatisfyPromptContract 守卫出厂提示词正文符合分层契约：默认值必须能通过参数
+// 写入接口的同一校验，避免新装库自带一个再也改不回去的违规值。
+func TestFixturePromptsSatisfyPromptContract(t *testing.T) {
+	raw, err := os.ReadFile(fixturePath)
+	if err != nil {
+		t.Fatalf("read %s error = %v", fixturePath, err)
+	}
+	section := agentParamsSection(t, string(raw))
+	checked := 0
+	for _, m := range paramRowPattern.FindAllStringSubmatch(section, -1) {
+		spec, ok := Lookup(m[1])
+		if !ok || spec.Kind != ParamKindText {
+			continue
+		}
+		value := m[2]
+		if value == "" {
+			value = m[3]
+		}
+		checked++
+		if token := PromptContractViolation(value); token != "" {
+			t.Errorf("fixture prompt %s violates the prompt contract with %q", m[1], token)
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no text parameter fixture found; the prompt contract guard checked nothing")
+	}
+}
+
 // agentParamsSection 截取 fixture 中 agent_params 的 INSERT 段（到 ON CONFLICT 结束），
 // 使行匹配不受文件其余内容影响。
 func agentParamsSection(t *testing.T, raw string) string {

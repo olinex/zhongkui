@@ -101,6 +101,33 @@ func FuseRRF(vector, keyword []*RetrievalResult) []*RetrievalResult {
 	return sortedResults(scores)
 }
 
+// FuseRankedLists 以 RRF 融合多个已排序结果列表：每个列表代表一条查询变体的检索结果，同一分块
+// 在各列表中的名次贡献累加为 sum(1/(k+rank))，最终只保留一份；结果按分数降序、同分按
+// docID/chunkIndex 稳定排序（与两路融合一致）。全部列表为空时返回 nil。
+func FuseRankedLists(lists [][]*RetrievalResult) []*RetrievalResult {
+	scores := make(map[chunkKey]*RetrievalResult)
+	for _, list := range lists {
+		for i, hit := range list {
+			if hit == nil {
+				continue
+			}
+			key := chunkKey{docID: hit.DocumentID, index: hit.ChunkIndex}
+			entry, ok := scores[key]
+			if !ok {
+				cp := *hit
+				cp.Score = 0
+				entry = &cp
+				scores[key] = entry
+			}
+			entry.Score += 1.0 / float64(rrfK+i+1)
+		}
+	}
+	if len(scores) == 0 {
+		return nil
+	}
+	return sortedResults(scores)
+}
+
 // fuseWeighted 以归一化加权融合两路结果：每路得分先 min-max 归一化（最大值等于最小值
 // 时取 0.5），再按 vector/keyword 权重线性加权，最后按融合分降序返回。
 func fuseWeighted(vector, keyword []*RetrievalResult, weights FusionWeights) []*RetrievalResult {

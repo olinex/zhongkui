@@ -13,6 +13,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/domain/ai/llmaccess"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 )
 
@@ -27,7 +28,7 @@ func streamChat(ctx context.Context, chat llmaccess.ChatGenerator, stage contrac
 			return report(contract.StageEvent{Stage: stage, Status: contract.EvalStatusNone, Delta: delta})
 		}
 	}
-	content, usage, elapsed, err := llmaccess.StreamChat(ctx, chat, messages, onDelta)
+	content, usage, elapsed, err := llmaccess.StreamChat(ctx, chat, messages, onDelta, llm.NoThinkingOptions(chat)...)
 	meta.ElapsedMs = elapsed.Milliseconds()
 	if usage != nil {
 		meta.Usage = contract.CallUsage{
@@ -191,8 +192,12 @@ func judgeReverseQuestions(ctx context.Context, params *config.Params, chat llma
 	return out, meta, nil
 }
 
+// suggestionsMaxItems 单次改进建议最多保留的条数：上限同时经用户消息注入模型，解析侧按同一
+// 常量截断，避免提示词与代码各写一个数值后失配。
+const suggestionsMaxItems = 5
+
 // judgeSuggestions 依据检索结果、量化指标与本次实际生效的检索参数生成改进建议：
-// 丢弃 detail 为空的条目并把归类归一化到封闭取值。
+// 丢弃 detail 为空的条目、把归类归一化到封闭取值，并最多保留 suggestionsMaxItems 条。
 func judgeSuggestions(ctx context.Context, params *config.Params, chat llmaccess.ChatGenerator, query string, ev *DryRunEvaluation, results []retrieval.RetrievalResult, diag diagnosisContext, report contract.EvalReporter) ([]DiagnosisSuggestion, contract.CallMeta, error) {
 	systemMessage, err := suggestionsSystemPrompt(ctx, params, diag.Language)
 	if err != nil {
@@ -225,6 +230,9 @@ func judgeSuggestions(ctx context.Context, params *config.Params, chat llmaccess
 			continue
 		}
 		out = append(out, DiagnosisSuggestion{Category: normalizeDiagnosisCategory(s.Category), Detail: s.Detail})
+		if len(out) >= suggestionsMaxItems {
+			break
+		}
 	}
 	return out, meta, nil
 }

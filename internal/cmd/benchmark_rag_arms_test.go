@@ -19,6 +19,7 @@ func TestBenchmarkArmDimension(t *testing.T) {
 	}{
 		{raw: "rerank", want: rag.ArmDimensionRerank},
 		{raw: " Adaptive ", want: rag.ArmDimensionAdaptive},
+		{raw: "Rewrite", want: rag.ArmDimensionRewrite},
 		{raw: "", fails: true},
 		{raw: "bogus", fails: true},
 	}
@@ -57,6 +58,8 @@ func TestBenchmarkArmValues(t *testing.T) {
 		{name: "开关维度 all", dimension: rag.ArmDimensionAdaptive, raw: "all", want: []string{"off", "on"}},
 		{name: "仅开启", dimension: rag.ArmDimensionRerank, raw: "on", want: []string{"on"}},
 		{name: "仅关闭", dimension: rag.ArmDimensionAdaptive, raw: "off", want: []string{"off"}},
+		{name: "改写维度空值表示全部臂", dimension: rag.ArmDimensionRewrite, raw: "", want: []string{"off", "on"}},
+		{name: "改写维度只取关闭", dimension: rag.ArmDimensionRewrite, raw: "off", want: []string{"off"}},
 		{name: "逗号清单去重", dimension: rag.ArmDimensionRerank, raw: "on, off ,on", want: []string{"on", "off"}},
 		{name: "开关维度拒绝路径名", dimension: rag.ArmDimensionRerank, raw: "keyword", fails: true},
 		{name: "检索路维度 all", dimension: rag.ArmDimensionPaths, raw: "all", want: []string{"keyword", "vector", "hybrid"}},

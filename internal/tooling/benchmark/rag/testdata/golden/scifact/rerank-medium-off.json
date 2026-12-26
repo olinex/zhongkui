@@ -20,7 +20,10 @@
         "minVectorSimilarity": 0.47,
         "weightVector": 0.6,
         "weightKeyword": 0.4,
-        "fineRerank": false
+        "fineRerank": false,
+        "queryRewrite": false,
+        "queryRewriteVariants": 2,
+        "injectTokens": 10240
       },
       "chunking": {
         "mode": "structural",
@@ -43,11 +46,12 @@
     "mapAtK": 0.8057,
     "hitRateAtK": 0.9091,
     "zeroRelevanceRate": 0.0909,
-    "distinctDocsAtK": 3.44,
-    "contextPrecision": 0.4046,
-    "noiseRatio": 0.5954,
+    "distinctDocsAtK": 3.45,
+    "contextPrecision": 0.3835,
+    "noiseRatio": 0.6165,
     "evidencePresenceRate": 0.9091,
-    "truncationRate": 0.9886,
+    "budgetOmitRate": 0.0023,
+    "conflictRate": 0,
     "payloadTrimRate": 0,
     "lowConfidenceRate": 0.125,
     "noiseFlagRate": 0.5,
@@ -57,20 +61,23 @@
   },
   "cost": {
     "embedTokensPerQuery": 23.47,
-    "contentTokensPerQuery": 582.61,
-    "payloadTokensPerQuery": 720.59,
-    "payloadBytesPerQuery": 2863.92,
-    "goldDocTokensPerQuery": 147.64,
+    "contentTokensPerQuery": 1714.18,
+    "payloadTokensPerQuery": 1854.43,
+    "payloadBytesPerQuery": 7361.53,
+    "goldDocTokensPerQuery": 404.57,
     "rerankCallsPerQuery": 0,
     "rerankPromptTokensPerQuery": 0,
     "rerankCompletionTokensPerQuery": 0,
-    "modelTokensPerQuery": 606.08,
+    "rewriteCallsPerQuery": 0,
+    "rewritePromptTokensPerQuery": 0,
+    "rewriteCompletionTokensPerQuery": 0,
+    "modelTokensPerQuery": 1737.65,
     "answerPromptTokensPerQuery": 0,
     "answerCompletionTokensPerQuery": 0,
-    "contentTokensP50": 507,
-    "contentTokensP95": 1140,
-    "contentTokensMax": 1265,
-    "payloadTokensP95": 1395
+    "contentTokensP50": 1519,
+    "contentTokensP95": 3586,
+    "contentTokensMax": 4614,
+    "payloadTokensP95": 3882
   },
   "performance": {
     "retrieveMs": {
@@ -133,7 +140,7 @@
     "answerTokenEstimatedQueries": 0
   },
   "retrievalTopK": {
-    "mean": 4.58,
+    "mean": 4.59,
     "p50": 4,
     "p95": 9,
     "max": 10

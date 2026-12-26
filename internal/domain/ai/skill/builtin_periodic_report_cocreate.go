@@ -50,7 +50,7 @@ const builtinSkillPeriodicReportCoCreateContent = `# 周期报告技能共创教
 
 ### 阶段一：报告画像澄清
 
-一次只问 1~2 个问题（用户明确要求一次性完成时，可一次列出全部问题）；平台提供 ask_user 时优先使用（每题 1~3 个候选，并允许用户自由回答）。运行期没有用户在场，因此本阶段必须通过 ask_user 一次性或分批把运行期所需信息全部收集到位，能确认的就确认，不得把问题留给运行期。必须澄清：
+一次只问 1~2 个问题（用户明确要求一次性完成时，可一次列出全部问题）；平台提供 ask_user 时优先使用（每题给出少量候选，并允许用户自由回答）。运行期没有用户在场，因此本阶段必须通过 ask_user 一次性或分批把运行期所需信息全部收集到位，能确认的就确认，不得把问题留给运行期。必须澄清：
 
 - 报告主题与读者：报告给谁看、用来支持什么决策、什么算「一份合格的报告」。
 - 周期与时间窗口：日报、周报还是月报；按自然日 / 自然周 / 自然月还是滚动窗口；时区是什么；「上一周期」或同比周期如何取。
@@ -133,7 +133,7 @@ const builtinSkillPeriodicReportCoCreateContent = `# 周期报告技能共创教
 输出：报告骨架
 ~~~
 
-命名建议：体现周期与主题，例如 api_leak_monthly、crawler_weekly；名称不超过 64 个字符，描述不超过 256 个字符，正文不超过 32768 个字符。
+命名建议：体现周期与主题，例如 api_leak_monthly、crawler_weekly；名称不超过 64 个字符，描述不超过 256 个字符，正文不超过 {{.MaxContentRunes}} 个字符（平台按生效参数校验，超出会被拒绝）。
 
 ### 阶段四：评分与改进
 
@@ -206,7 +206,7 @@ const builtinSkillPeriodicReportCoCreateContent = `# 周期报告技能共创教
 2. 调用 api_invoke：
    - capability：ai.skill.create
    - params：请求体对象，包含 name（技能名称）、description（描述）与 content（正文）
-   - 约束：name 不超过 64 个字符且在当前租户内唯一；description 不超过 256 个字符；content 不超过 32768 个字符且不能为纯空白
+   - 约束：name 不超过 64 个字符且在当前租户内唯一；description 不超过 256 个字符；content 不能为纯空白，且不超过 {{.MaxContentRunes}} 个字符（平台按生效参数校验，超出会被拒绝）
    - api_invoke 参数对象（与 capability、params、pathParams 同级）必须带 "complete": true，表示本次全部参数（尤其 content）已完整输出。平台会校验该标志，缺失或为 false 时返回「arguments are incomplete」。
 3. 若工具返回参数不完整：必须重新发起同一个能力的完整调用——把 content 一次性完整输出，并在参数中带 "complete": true；不得拆分、不得省略、不得改用 update 或其他能力，也不得把半截正文当作已创建。
 4. 该调用会以审批卡片挂起，由用户确认后才会执行；用户拒绝时不要重试，改为输出可复制正文并引导用户手动新建。

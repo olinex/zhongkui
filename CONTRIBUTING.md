@@ -206,7 +206,7 @@ scripts/ci.sh
 | `scripts/check.sh build` | `go build ./...` |
 | `scripts/check.sh vet` | `go vet ./...` |
 | `scripts/check.sh test` | `go test ./...` |
-| `scripts/check.sh bench` | 基准基线矩阵（6 份黄金基线：质量回归、离线确定性、抓包吞吐、全量离线、在线三路；缺环境时打印跳过原因） |
+| `scripts/check.sh bench` | 黄金基准回归（固定 medium：质量回归、离线确定性、抓包吞吐、scifact 离线、在线三路、RAG 端到端；缺环境时打印跳过原因） |
 | `scripts/check.sh lint` | 注释完备性检查 |
 | `scripts/check.sh license` | 第三方依赖许可证门禁（Go + Web 生产依赖） |
 | `scripts/check.sh docs` | 文档生成物与 RAG 快照一致性 |

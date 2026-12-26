@@ -48,8 +48,12 @@ type Quality struct {
 	NoiseRatio float64 `json:"noiseRatio"`
 	// EvidencePresenceRate 注入载荷含相关文档命中的查询占比
 	EvidencePresenceRate float64 `json:"evidencePresenceRate"`
-	// TruncationRate 命中中被 SnippetLimit 截断的条数占比
-	TruncationRate float64 `json:"truncationRate"`
+	// BudgetOmitRate 因注入预算不足未注入的条数占命中条数的比例（只记录、不门禁：预算确实成为
+	// 约束时说明工具预留相对条数上限偏小，应由部署侧调整预留而不是恢复截断）
+	BudgetOmitRate float64 `json:"budgetOmitRate"`
+	// ConflictRate 注入结果中存在来源冲突的查询占比（只记录、不门禁：冲突由重排模型识别，
+	// 依赖模型行为且仅在开启精排时有值）
+	ConflictRate float64 `json:"conflictRate"`
 	// PayloadTrimRate 工具结果被结构化裁剪的查询占比
 	PayloadTrimRate float64 `json:"payloadTrimRate"`
 	// LowConfidenceRate 结果集整体低置信度的查询占比
@@ -83,6 +87,12 @@ type Cost struct {
 	RerankPromptTokensPerQuery float64 `json:"rerankPromptTokensPerQuery"`
 	// RerankCompletionTokensPerQuery 重排回复 token（均值）
 	RerankCompletionTokensPerQuery float64 `json:"rerankCompletionTokensPerQuery"`
+	// RewriteCallsPerQuery 查询改写调用次数（均值）
+	RewriteCallsPerQuery float64 `json:"rewriteCallsPerQuery"`
+	// RewritePromptTokensPerQuery 查询改写提示词 token（均值）
+	RewritePromptTokensPerQuery float64 `json:"rewritePromptTokensPerQuery"`
+	// RewriteCompletionTokensPerQuery 查询改写回复 token（均值）
+	RewriteCompletionTokensPerQuery float64 `json:"rewriteCompletionTokensPerQuery"`
 	// ModelTokensPerQuery 一次检索的模型侧总 token（embed + 重排 + 注入正文）
 	ModelTokensPerQuery float64 `json:"modelTokensPerQuery"`
 	// AnswerPromptTokensPerQuery 答案生成的提示词 token（均值，由上送载荷 + 模板组成）
@@ -209,8 +219,8 @@ type QueryRecord struct {
 	PayloadTokens int `json:"payloadTokens"`
 	// PayloadBytes 载荷 JSON 字节
 	PayloadBytes int `json:"payloadBytes"`
-	// TruncatedItems 被截短的命中条数
-	TruncatedItems int `json:"truncatedItems"`
+	// OmittedItems 因注入预算不足未注入的命中条数
+	OmittedItems int `json:"omittedItems"`
 	// PayloadTrimmed 载荷是否被结构化裁剪
 	PayloadTrimmed bool `json:"payloadTrimmed"`
 	// LowConfidence 结果集是否整体低置信度

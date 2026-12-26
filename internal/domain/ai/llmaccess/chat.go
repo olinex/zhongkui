@@ -47,11 +47,12 @@ func FlashOrFallbackChat(resolver ChatResolver, runSlot models.Slot) (model.Base
 }
 
 // StreamChat 以流式方式执行一次对话：逐块累积正文，把每个非空正文增量交给 onDelta（可空），
-// 并返回完整正文、末帧携带的 token 用量（供应商未返回时为 nil）与本次调用耗时。onDelta 返回
-// 错误（如客户端断开）时立即中止并透传该错误，已累积的正文一并返回。
-func StreamChat(ctx context.Context, chat ChatGenerator, messages []*schema.Message, onDelta func(string) error) (string, *schema.TokenUsage, time.Duration, error) {
+// 并返回完整正文、末帧携带的 token 用量（供应商未返回时为 nil）与本次调用耗时。opts 为本次
+// 请求的模型选项（如关闭思考）；onDelta 返回错误（如客户端断开）时立即中止并透传该错误，
+// 已累积的正文一并返回。
+func StreamChat(ctx context.Context, chat ChatGenerator, messages []*schema.Message, onDelta func(string) error, opts ...model.Option) (string, *schema.TokenUsage, time.Duration, error) {
 	start := time.Now()
-	reader, err := chat.Stream(ctx, messages)
+	reader, err := chat.Stream(ctx, messages, opts...)
 	if err != nil {
 		return "", nil, time.Since(start), errors.WithStack(err)
 	}

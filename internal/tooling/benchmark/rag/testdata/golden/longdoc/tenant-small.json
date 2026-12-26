@@ -1,0 +1,7 @@
+{
+  "dataset": "longdoc",
+  "scale": "small",
+  "tenant": "bench-10e95b9d8c09e3a8",
+  "documents": 12,
+  "chunks": 192
+}

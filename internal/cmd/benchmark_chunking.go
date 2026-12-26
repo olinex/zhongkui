@@ -204,6 +204,8 @@ func runBenchmarkChunkingOnline(cmd *cobra.Command, _ []string) error {
 	dataset := benchmarkDatasetName(acquireOpts, source)
 	importProgress := newBenchmarkCountProgress("cli.benchmark.import-progress", len(prepared.Documents))
 	queryProgress := newBenchmarkCountProgress("cli.benchmark.query-progress", len(prepared.Queries))
+	// 导入前先创建进度条：长任务一开始就有进度反馈
+	importProgress.start()
 	online, err := chunking.EvaluateOnline(ctx, corpus.IndexDeps{
 		Core:      core,
 		Knowledge: comps.Knowledge,

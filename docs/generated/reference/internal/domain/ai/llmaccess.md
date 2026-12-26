@@ -12,7 +12,7 @@
 - [func FlashOrFallbackChat\(resolver ChatResolver, runSlot models.Slot\) \(model.BaseChatModel, error\)](<#FlashOrFallbackChat>)
 - [func MemoryEmbeddingDimension\(ctx context.Context, db \*gorm.DB\) \(int, bool, error\)](<#MemoryEmbeddingDimension>)
 - [func ReconcileEmbeddingColumn\(ctx context.Context, db \*gorm.DB, dimensions int\) \(reconciled bool, err error\)](<#ReconcileEmbeddingColumn>)
-- [func StreamChat\(ctx context.Context, chat ChatGenerator, messages \[\]\*schema.Message, onDelta func\(string\) error\) \(string, \*schema.TokenUsage, time.Duration, error\)](<#StreamChat>)
+- [func StreamChat\(ctx context.Context, chat ChatGenerator, messages \[\]\*schema.Message, onDelta func\(string\) error, opts ...model.Option\) \(string, \*schema.TokenUsage, time.Duration, error\)](<#StreamChat>)
 - [func TestModel\(ctx context.Context, cfg llm.ModelConfig\) error](<#TestModel>)
 - [func VerifyEmbeddingCompat\(ctx context.Context, cfg llm.ModelConfig, columnDim int\) \(int, error\)](<#VerifyEmbeddingCompat>)
 - [type ChatGenerator](<#ChatGenerator>)
@@ -129,13 +129,13 @@ func ReconcileEmbeddingColumn(ctx context.Context, db *gorm.DB, dimensions int) 
 ReconcileEmbeddingColumn 按 vectorColumns 清单遍历，将每列（knowledge\_chunks.embedding 与 agent\_memories.embedding）的维度校准为配置指定的维度，使「配置为唯一事实来源」：更换 embedding 模型（通常伴随维度变化）时，用户只需改 ai.embedding.dimensions，启动后数据库列 会自动跟随，无需手工改迁移或重建索引。返回的 reconciled 表示「任一列被改动过」。
 
 <a name="StreamChat"></a>
-## func [StreamChat](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/chat.go#L52>)
+## func [StreamChat](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/chat.go#L53>)
 
 ```go
-func StreamChat(ctx context.Context, chat ChatGenerator, messages []*schema.Message, onDelta func(string) error) (string, *schema.TokenUsage, time.Duration, error)
+func StreamChat(ctx context.Context, chat ChatGenerator, messages []*schema.Message, onDelta func(string) error, opts ...model.Option) (string, *schema.TokenUsage, time.Duration, error)
 ```
 
-StreamChat 以流式方式执行一次对话：逐块累积正文，把每个非空正文增量交给 onDelta（可空）， 并返回完整正文、末帧携带的 token 用量（供应商未返回时为 nil）与本次调用耗时。onDelta 返回 错误（如客户端断开）时立即中止并透传该错误，已累积的正文一并返回。
+StreamChat 以流式方式执行一次对话：逐块累积正文，把每个非空正文增量交给 onDelta（可空）， 并返回完整正文、末帧携带的 token 用量（供应商未返回时为 nil）与本次调用耗时。opts 为本次 请求的模型选项（如关闭思考）；onDelta 返回错误（如客户端断开）时立即中止并透传该错误， 已累积的正文一并返回。
 
 <a name="TestModel"></a>
 ## func [TestModel](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/llmaccess/probe.go#L23>)

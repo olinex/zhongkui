@@ -363,20 +363,81 @@ func TestFinalizeResultsRankingDegradations(t *testing.T) {
 	})
 }
 
-// TestRerankMaxTokens 测试重排回复的 token 预算：按候选条数线性增长并有最小下限。
+// TestRerankMaxTokens 测试重排回复的 token 预算：按候选条数线性增长、含冲突 JSON 的固定额度，
+// 并有最小下限。
 func TestRerankMaxTokens(t *testing.T) {
 	cases := map[int]int{
 		0:   32,
-		1:   32,
-		5:   32,
-		6:   36,
-		10:  60,
-		100: 600,
+		1:   246,
+		5:   270,
+		6:   276,
+		10:  300,
+		100: 840,
 	}
 	for candidates, want := range cases {
 		if got := rerankMaxTokens(candidates); got != want {
 			t.Errorf("rerankMaxTokens(%d) = %d, want %d", candidates, got, want)
 		}
+	}
+}
+
+// TestRerankConflicts 测试冲突换算：只保留双方都在最终 topK 内的冲突，且理由被压平。
+func TestRerankConflicts(t *testing.T) {
+	chat := &fakeRerankChat{reply: `{"order":[1,0,2],"conflicts":[
+		{"indices":[1,0],"reason":" 阈值 30s 与 60s 不一致 "},
+		{"indices":[0,2],"reason":"超出最终 topK"}]}`}
+	r := &Retriever{
+		params:   aitest.Params(t, nil),
+		resolver: func(models.Slot) (model.BaseChatModel, error) { return chat, nil },
+	}
+	cands := []*retrieval.RetrievalResult{
+		{DocumentID: "d0", TenantName: "t", ChunkIndex: 0},
+		{DocumentID: "d1", TenantName: "t", ChunkIndex: 1},
+		{DocumentID: "d2", TenantName: "t", ChunkIndex: 2},
+	}
+	trace := &RetrieveTrace{}
+	ranked, conflicts, err := r.rerank(context.Background(), chat, "q", cands, 2, trace)
+	if err != nil {
+		t.Fatalf("rerank() error = %v", err)
+	}
+	if len(ranked) != 2 || ranked[0].DocumentID != "d1" {
+		t.Fatalf("ranked = %v, want the top2 order [d1 d0]", docIDsOf(ranked))
+	}
+	if len(conflicts) != 1 {
+		t.Fatalf("conflicts = %+v, want only the pair inside topK", conflicts)
+	}
+	if conflicts[0].A.DocumentID != "d0" || conflicts[0].B.DocumentID != "d1" {
+		t.Errorf("conflict = %+v, want the d0/d1 pair normalized", conflicts[0])
+	}
+	if conflicts[0].Reason != "阈值 30s 与 60s 不一致" {
+		t.Errorf("reason = %q, want the flattened reason", conflicts[0].Reason)
+	}
+	if trace.RerankConflicts != 1 {
+		t.Errorf("trace.RerankConflicts = %d, want 1", trace.RerankConflicts)
+	}
+}
+
+// TestFinalizeResultsWritesConflictReport 测试重排冲突经 finalizeResults 写入调用方注入的
+// RetrieveReport，并同步 trace 计数。
+func TestFinalizeResultsWritesConflictReport(t *testing.T) {
+	chat := &fakeRerankChat{reply: `{"order":[0,1],"conflicts":[{"indices":[0,1],"reason":"数值矛盾"}]}`}
+	r := &Retriever{
+		params:   aitest.Params(t, nil),
+		resolver: func(models.Slot) (model.BaseChatModel, error) { return chat, nil },
+	}
+	report := &RetrieveReport{}
+	trace := &RetrieveTrace{}
+	got, _ := finalizeForTest(context.Background(), r, &RetrieveOptions{
+		MaxTopK: 2, AdaptiveTopK: false, FineRerank: true, Trace: trace, report: report,
+	}, fusionCands())
+	if len(got) != 2 {
+		t.Fatalf("final = %v, want 2 results", docIDsOf(got))
+	}
+	if len(report.Conflicts) != 1 || report.Conflicts[0].Reason != "数值矛盾" {
+		t.Errorf("report conflicts = %+v, want the rerank conflict", report.Conflicts)
+	}
+	if trace.RerankConflicts != 1 {
+		t.Errorf("trace.RerankConflicts = %d, want 1", trace.RerankConflicts)
 	}
 }
 

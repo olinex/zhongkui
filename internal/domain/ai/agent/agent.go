@@ -611,7 +611,7 @@ func (r *Executor) OptimizePrompt(ctx context.Context, query string) (string, er
 	resp, err := chat.Generate(ctx, []*schema.Message{
 		schema.SystemMessage(string(r.params.Get().Agent.PromptOptimizeSystemPrompt)),
 		schema.UserMessage(query),
-	})
+	}, llm.NoThinkingOptions(chat)...)
 	if err != nil {
 		return "", errors.WithStack(err)
 	}

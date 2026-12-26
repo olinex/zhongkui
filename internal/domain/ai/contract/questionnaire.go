@@ -10,13 +10,13 @@ type QuestionnaireOption struct {
 }
 
 // QuestionnaireQuestion 是 ask_user 问卷中的一个提问：ID 为本次问卷内的唯一标识（回传答案据它定位
-// 对应问题），Question 为题面，Options 为 1~3 条候选答案。
+// 对应问题），Question 为题面，Options 为至少 1 条、至多 MaxQuestionnaireOptions 条候选答案。
 type QuestionnaireQuestion struct {
 	// ID 本次问卷内的唯一标识，用于在回传答案中定位对应问题
 	ID string `json:"id"`
 	// Question 要向用户提出的问题文本
 	Question string `json:"question"`
-	// Options 该问题的候选答案列表（1~3 条）
+	// Options 该问题的候选答案列表（至少 1 条、至多 MaxQuestionnaireOptions 条）
 	Options []QuestionnaireOption `json:"options"`
 }
 

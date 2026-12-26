@@ -305,7 +305,7 @@ func LoadFlowPackets(level FlowLevel, dataDir string) ([]PcapPacket, error) {
 func loadPcapOrSkip(path string, level FlowLevel, dataDir string) ([]PcapPacket, error) {
 	if _, err := os.Stat(path); err != nil {
 		if os.IsNotExist(err) {
-			return nil, skipf("%s not found in %s, run scripts/benchmark.sh prepare or pass --prepare", filepath.Base(path), dataDir)
+			return nil, skipf("%s not found in %s, run zki benchmark capture --prepare", filepath.Base(path), dataDir)
 		}
 		return nil, errors.WithStack(err)
 	}

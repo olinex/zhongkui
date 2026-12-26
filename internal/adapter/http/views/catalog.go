@@ -280,8 +280,8 @@ func splitJSONExampleBlocks(example string) []string {
 }
 
 // writeStructSections 写出一个结构体小节：顶层字段表 + 各字段引用的具名嵌套类型子节。
-// 嵌套类型在同一小节内只定义一次（seen 逐节独立，故入参与出参各自自包含，不依赖检索侧的
-// 整篇展开也能读到本节的类型定义）；结构体为空时不产出标题与空表。
+// 嵌套类型在同一小节内只定义一次（seen 逐节独立，故入参与出参各自自包含，不依赖其他小节也能读到
+// 本节的类型定义）；结构体为空时不产出标题与空表。
 func writeStructSections(b *strings.Builder, heading string, meta *StructMeta) {
 	if meta == nil || len(meta.Fields) == 0 {
 		return

@@ -5,6 +5,7 @@ package config
 import (
 	"fmt"
 	"reflect"
+	"regexp"
 	"strings"
 
 	govalidator "github.com/go-playground/validator/v10"
@@ -69,8 +70,6 @@ type AgentSettings struct {
 	NextStepsSystemPrompt Text `key:"agent.nextStepsSystemPrompt" binding:"required"`
 	// NextStepsEnabled 是否在每条回答完成后自动生成「推荐的下一步」
 	NextStepsEnabled bool `key:"agent.nextStepsEnabled"`
-	// RetrievedDocSnippetLimit 单条检索命中注入上下文前的截断长度（rune 数）
-	RetrievedDocSnippetLimit int `key:"agent.retrievedDocSnippetLimit"`
 	// DefaultSlot 未显式指定档位时的默认对话档位：直接使用 models.Slot，取值清单为 llmSlot
 	// 枚举类的对话档位子集（embedding 不可作默认档位），取值空间登记见 params.go 的
 	// externalValueSpaces
@@ -148,6 +147,18 @@ type RetrievalSettings struct {
 	// （记录 knowledge.keyword.timeout_total，检索本身不失败）；0 表示不设超时。它是「命中率低
 	// 但租户极大」这类无法被候选上限覆盖的场景的延迟兜底
 	KeywordTimeoutMs int `key:"retrieval.keywordTimeoutMs" binding:"gte=0,lte=5000"`
+	// QueryRewriteEnabled 是否在检索前用 flash 档位把查询改写为少量变体并做多查询融合：出厂关闭，
+	// 关闭时不发起任何模型调用、检索口径与未引入本能力时逐项一致
+	QueryRewriteEnabled bool `key:"retrieval.queryRewriteEnabled"`
+	// QueryRewriteVariants 查询变体上限（含原查询，1–4）：原查询始终保留且排第一，其余为模型改写
+	QueryRewriteVariants int `key:"retrieval.queryRewriteVariants" binding:"gte=1,lte=4"`
+	// QueryRewriteSystemPrompt 查询改写的系统提示词：要求模型只输出 JSON 字符串数组
+	QueryRewriteSystemPrompt Text `key:"retrieval.queryRewriteSystemPrompt" binding:"required"`
+	// QueryRewriteTemperature 查询改写的采样温度
+	QueryRewriteTemperature float64 `key:"retrieval.queryRewriteTemperature" binding:"gte=0,lte=2"`
+	// QueryRewriteTimeoutMs 查询改写的单次调用超时（毫秒）：超时即回落为原查询并记录降级；
+	// 0 表示不设超时
+	QueryRewriteTimeoutMs int `key:"retrieval.queryRewriteTimeoutMs" binding:"gte=0,lte=5000"`
 }
 
 // SessionSettings 是 session 分组的参数：会话上下文注入上限。
@@ -311,6 +322,34 @@ func keyOfNamespace(namespace string) string {
 		return key
 	}
 	return namespace
+}
+
+// promptContractTokens 是提示词正文禁止出现的代码侧协议片段：内联下一步标记、Go 模板动作、
+// 未渲染痕迹与来源编号约定都属于代码固定段落，库内正文出现即说明提示词分层被打破。
+var promptContractTokens = []string{"<!--next_steps", "{{", "<no value>", "[n]"}
+
+// promptHardcodedLimitPatterns 匹配提示词正文里写死的数值上限：限制词后紧跟数字，或「数字 + 计量
+// 单位」的条数 / 长度表述。条数与长度上限必须由代码按配置或契约常量注入，库内正文只描述口径。
+var promptHardcodedLimitPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`(不超过|最多|至多|上限|限制|控制在)[^\n。；]{0,8}?[0-9]+`),
+	regexp.MustCompile(`[0-9]+\s*(个)?(字符|字节|字|条|次)`),
+}
+
+// PromptContractViolation 返回提示词正文违反分层契约的首个片段（解析标记 / 模板变量 / 未渲染痕迹 /
+// 写死的数值上限），空串表示合规。参数写入接口据此在落库前拒绝，避免库内正文与代码固定段落各写
+// 一份契约；出厂 fixture 由 params 守卫测试按同一函数校验。
+func PromptContractViolation(value string) string {
+	for _, token := range promptContractTokens {
+		if strings.Contains(value, token) {
+			return token
+		}
+	}
+	for _, pattern := range promptHardcodedLimitPatterns {
+		if match := strings.TrimSpace(pattern.FindString(value)); match != "" {
+			return match
+		}
+	}
+	return ""
 }
 
 // Params 是参数生效值的不可变视图：所有值在构造时已由 DecodeSettings 校验，读取期不再解析、

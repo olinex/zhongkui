@@ -143,7 +143,7 @@ func ArmBaselinePath(dataset, scale string, dimension ArmDimension, arm Arm) str
 ArmBaselinePath 返回基准臂基线的默认路径：\<数据集\>/\<维度\>\-\<规模\>\-\<off|on\>.json；维度与规模 都收敛为安全路径段，使不同维度、规模与臂各自可比、互不覆盖。
 
 <a name="ArmDimensionValues"></a>
-## func [ArmDimensionValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L34>)
+## func [ArmDimensionValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L36>)
 
 ```go
 func ArmDimensionValues() []string
@@ -152,13 +152,13 @@ func ArmDimensionValues() []string
 ArmDimensionValues 返回基准臂维度取值清单（声明顺序即展示顺序）；命令行解析与文档均以本处 为唯一来源。
 
 <a name="ArmGateable"></a>
-## func [ArmGateable](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L103>)
+## func [ArmGateable](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L118>)
 
 ```go
 func ArmGateable(dimension ArmDimension, arm Arm) bool
 ```
 
-ArmGateable 报告该臂是否参与基线门禁：开启精细重排依赖模型生成、排序结果不确定，只允许落盘 基线，比较降级为告警；自适应条数的检索是确定性的，可以正常门禁。
+ArmGateable 报告该臂是否参与基线门禁：开启精细重排或查询改写都依赖模型生成、结果不确定， 只允许落盘基线，比较降级为告警；自适应条数、检索路与关闭改写的检索是确定性的，可以正常门禁。
 
 <a name="BaselinePath"></a>
 ## func [BaselinePath](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L30>)
@@ -170,7 +170,7 @@ func BaselinePath(dataset, scale string) string
 BaselinePath 返回端到端黄金基线的默认路径：\<数据集\>/golden\-\<规模\>.json，两段先收敛为安全路径段。
 
 <a name="CompareBaseline"></a>
-## func [CompareBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L264>)
+## func [CompareBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L268>)
 
 ```go
 func CompareBaseline(base Baseline, info corpus.DatasetInfo, target Target) (diffs []corpus.Diff, comparable bool)
@@ -179,7 +179,7 @@ func CompareBaseline(base Baseline, info corpus.DatasetInfo, target Target) (dif
 CompareBaseline 把本次口径与基线比较：指纹不一致时不可比（comparable=false），可比时检查 质量下限、成本上限与稳定性硬门槛，返回不达标的差异（不含文案，由调用方本地化）。
 
 <a name="PathArmValues"></a>
-## func [PathArmValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L40>)
+## func [PathArmValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L47>)
 
 ```go
 func PathArmValues() []string
@@ -188,7 +188,7 @@ func PathArmValues() []string
 PathArmValues 返回检索路维度的臂取值（声明顺序即展示顺序）：两条单路在前、混合在后，便于 对比表按「单路 → 混合」阅读。它是命令行 \-\-arms 在 paths 维度下的唯一取值来源。
 
 <a name="SaveBaseline"></a>
-## func [SaveBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L184>)
+## func [SaveBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L188>)
 
 ```go
 func SaveBaseline(path string, baseline Baseline) error
@@ -215,7 +215,7 @@ func TenantBindingPath(dataset, scale string) string
 TenantBindingPath 返回绑定文件的默认路径：\<数据集\>/tenant\-\<规模\>.json，两段先收敛为安全路径段。
 
 <a name="WriteReport"></a>
-## func [WriteReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L267>)
+## func [WriteReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L277>)
 
 ```go
 func WriteReport(path string, report Report) error
@@ -224,7 +224,7 @@ func WriteReport(path string, report Report) error
 WriteReport 把报告写入 path（缩进 JSON）；父目录不存在或写入失败时返回错误。
 
 <a name="Arm"></a>
-## type [Arm](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L49-L57>)
+## type [Arm](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L56-L66>)
 
 Arm 是一次被测的检索口径：各字段都是本次生效值，未被翻转的维度取行为参数默认值。
 
@@ -237,11 +237,13 @@ type Arm struct {
     FineRerank bool
     // AdaptiveTopK 是否按候选分数分布自适应决定条数
     AdaptiveTopK bool
+    // Rewrite 是否在检索前改写查询（多查询融合）
+    Rewrite bool
 }
 ```
 
 <a name="ArmFor"></a>
-### func [ArmFor](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L80>)
+### func [ArmFor](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L92>)
 
 ```go
 func ArmFor(dimension ArmDimension, on bool, settings config.Settings) Arm
@@ -250,7 +252,7 @@ func ArmFor(dimension ArmDimension, on bool, settings config.Settings) Arm
 ArmFor 返回某维度下翻转取值为 on（或 off）的臂：未被翻转的开关取行为参数当前值。维度取值 由调用方先按 ArmDimensionValues 校验，非法维度（含三值的检索路维度）返回零值臂——检索路维度 必须用 PathArm 构造。
 
 <a name="PathArm"></a>
-### func [PathArm](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L93>)
+### func [PathArm](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L107>)
 
 ```go
 func PathArm(settings config.Settings, paths config.RetrievalPaths) Arm
@@ -259,7 +261,7 @@ func PathArm(settings config.Settings, paths config.RetrievalPaths) Arm
 PathArm 返回检索路维度的臂：只覆盖本次执行的路，精细重排与自适应条数取行为参数当前值， 使各臂之间只差「跑哪条路」这一项。
 
 <a name="Arm.ID"></a>
-### func \(Arm\) [ID](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L60>)
+### func \(Arm\) [ID](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L69>)
 
 ```go
 func (a Arm) ID(dimension ArmDimension) string
@@ -284,6 +286,8 @@ const (
     ArmDimensionRerank ArmDimension = "rerank"
     // ArmDimensionAdaptive 自适应条数开关（retrieval.adaptiveTopK）
     ArmDimensionAdaptive ArmDimension = "adaptive"
+    // ArmDimensionRewrite 查询改写开关（retrieval.queryRewriteEnabled）
+    ArmDimensionRewrite ArmDimension = "rewrite"
     // ArmDimensionPaths 检索路（retrieval.paths）：关键词单路 / 向量单路 / 混合，三值而非开关；
     // 该维度额外输出各单路对混合的归因（见 PathAttribution）
     ArmDimensionPaths ArmDimension = "paths"
@@ -291,7 +295,7 @@ const (
 ```
 
 <a name="ArmMetrics"></a>
-## type [ArmMetrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L108-L117>)
+## type [ArmMetrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L130-L139>)
 
 ArmMetrics 是单一基准臂的评测结果：臂口径、四段指标与逐查询明细。
 
@@ -309,7 +313,7 @@ type ArmMetrics struct {
 ```
 
 <a name="ArmReport"></a>
-## type [ArmReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L120-L140>)
+## type [ArmReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L142-L162>)
 
 ArmReport 是基准臂评测结果：共享的索引与口径信息 \+ 逐臂指标。
 
@@ -338,7 +342,7 @@ type ArmReport struct {
 ```
 
 <a name="EvaluateArms"></a>
-### func [EvaluateArms](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L145-L146>)
+### func [EvaluateArms](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L167-L168>)
 
 ```go
 func EvaluateArms(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, info corpus.DatasetInfo, opts Options, dimension ArmDimension, arms []Arm, queryProgress corpus.CountProgress) (ArmReport, error)
@@ -363,7 +367,7 @@ type Baseline struct {
 ```
 
 <a name="LoadBaseline"></a>
-### func [LoadBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L168>)
+### func [LoadBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L172>)
 
 ```go
 func LoadBaseline(path string) (Baseline, error)
@@ -423,7 +427,7 @@ type CalibrationSample struct {
 ```
 
 <a name="ChunkingProfile"></a>
-## type [ChunkingProfile](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/profile.go#L39-L48>)
+## type [ChunkingProfile](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/profile.go#L47-L56>)
 
 ChunkingProfile 是本次索引的切片口径。
 
@@ -441,7 +445,7 @@ type ChunkingProfile struct {
 ```
 
 <a name="Cost"></a>
-## type [Cost](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L69-L100>)
+## type [Cost](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L73-L110>)
 
 Cost 是一次评测的成本指标：token 均值、分位与模型侧总用量。
 
@@ -463,6 +467,12 @@ type Cost struct {
     RerankPromptTokensPerQuery float64 `json:"rerankPromptTokensPerQuery"`
     // RerankCompletionTokensPerQuery 重排回复 token（均值）
     RerankCompletionTokensPerQuery float64 `json:"rerankCompletionTokensPerQuery"`
+    // RewriteCallsPerQuery 查询改写调用次数（均值）
+    RewriteCallsPerQuery float64 `json:"rewriteCallsPerQuery"`
+    // RewritePromptTokensPerQuery 查询改写提示词 token（均值）
+    RewritePromptTokensPerQuery float64 `json:"rewritePromptTokensPerQuery"`
+    // RewriteCompletionTokensPerQuery 查询改写回复 token（均值）
+    RewriteCompletionTokensPerQuery float64 `json:"rewriteCompletionTokensPerQuery"`
     // ModelTokensPerQuery 一次检索的模型侧总 token（embed + 重排 + 注入正文）
     ModelTokensPerQuery float64 `json:"modelTokensPerQuery"`
     // AnswerPromptTokensPerQuery 答案生成的提示词 token（均值，由上送载荷 + 模板组成）
@@ -481,7 +491,7 @@ type Cost struct {
 ```
 
 <a name="Health"></a>
-## type [Health](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L126-L141>)
+## type [Health](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L136-L151>)
 
 Health 是一次评测的稳定性观测。
 
@@ -505,7 +515,7 @@ type Health struct {
 ```
 
 <a name="IndexStats"></a>
-## type [IndexStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L170-L187>)
+## type [IndexStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L180-L197>)
 
 IndexStats 是评测的索引侧规模与耗时。
 
@@ -531,7 +541,7 @@ type IndexStats struct {
 ```
 
 <a name="Prepare"></a>
-### func [Prepare](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/e2e.go#L676-L677>)
+### func [Prepare](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/e2e.go#L709-L710>)
 
 ```go
 func Prepare(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, opts Options, importProgress corpus.CountProgress) (IndexStats, string, error)
@@ -589,7 +599,7 @@ type LatencyStats struct {
 ```
 
 <a name="Metrics"></a>
-## type [Metrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L156-L167>)
+## type [Metrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L166-L177>)
 
 Metrics 是一次评测的汇总指标：质量、成本、性能与稳定性四段。
 
@@ -609,7 +619,7 @@ type Metrics struct {
 ```
 
 <a name="Options"></a>
-## type [Options](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/e2e.go#L28-L47>)
+## type [Options](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/e2e.go#L29-L50>)
 
 Options 是在线黄金评测选项。
 
@@ -624,9 +634,11 @@ type Options struct {
     Tenant string
     // TopK 检索最终条数与评估截断深度：由调用方保证为正数（命令行层统一校验并提供默认值）
     TopK int
-    // FineRerank 端到端评测唯一被覆盖的开关：是否开启精细重排（自适应条数取行为参数当前值）；
+    // FineRerank 端到端评测覆盖的重排开关：是否开启精细重排（自适应条数取行为参数当前值）；
     // 基准臂评测由调用方按 ArmFor 构造臂，不读本字段
     FineRerank bool
+    // Rewrite 端到端评测覆盖的查询改写开关：是否在检索前改写查询并做多查询融合
+    Rewrite bool
     // Warmup 先执行后丢弃的查询条数（预热模型与连接池）
     Warmup int
     // Answer 启用答案级评测：检索之后用对话模型基于注入载荷生成答案，并按金标答案精确匹配
@@ -675,7 +687,7 @@ type PathAttribution struct {
 ```
 
 <a name="Performance"></a>
-## type [Performance](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L103-L123>)
+## type [Performance](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L113-L133>)
 
 Performance 是一次评测的性能指标：各阶段耗时分布与串行吞吐。
 
@@ -704,7 +716,7 @@ type Performance struct {
 ```
 
 <a name="Profile"></a>
-## type [Profile](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/profile.go#L51-L58>)
+## type [Profile](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/profile.go#L59-L66>)
 
 Profile 是一次评测的口径快照：三条链路上决定质量的配置，全部进入基线指纹。
 
@@ -720,7 +732,7 @@ type Profile struct {
 ```
 
 <a name="Quality"></a>
-## type [Quality](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L28-L66>)
+## type [Quality](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L28-L70>)
 
 Quality 是一次评测的质量指标：前半为检索相关性，后半为注入上下文的质量。
 
@@ -748,8 +760,12 @@ type Quality struct {
     NoiseRatio float64 `json:"noiseRatio"`
     // EvidencePresenceRate 注入载荷含相关文档命中的查询占比
     EvidencePresenceRate float64 `json:"evidencePresenceRate"`
-    // TruncationRate 命中中被 SnippetLimit 截断的条数占比
-    TruncationRate float64 `json:"truncationRate"`
+    // BudgetOmitRate 因注入预算不足未注入的条数占命中条数的比例（只记录、不门禁：预算确实成为
+    // 约束时说明工具预留相对条数上限偏小，应由部署侧调整预留而不是恢复截断）
+    BudgetOmitRate float64 `json:"budgetOmitRate"`
+    // ConflictRate 注入结果中存在来源冲突的查询占比（只记录、不门禁：冲突由重排模型识别，
+    // 依赖模型行为且仅在开启精排时有值）
+    ConflictRate float64 `json:"conflictRate"`
     // PayloadTrimRate 工具结果被结构化裁剪的查询占比
     PayloadTrimRate float64 `json:"payloadTrimRate"`
     // LowConfidenceRate 结果集整体低置信度的查询占比
@@ -767,7 +783,7 @@ type Quality struct {
 ```
 
 <a name="QueryRecord"></a>
-## type [QueryRecord](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L190-L242>)
+## type [QueryRecord](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L200-L252>)
 
 QueryRecord 是单条查询的明细：只含指标与编号，不携带分块或文档正文。
 
@@ -794,8 +810,8 @@ type QueryRecord struct {
     PayloadTokens int `json:"payloadTokens"`
     // PayloadBytes 载荷 JSON 字节
     PayloadBytes int `json:"payloadBytes"`
-    // TruncatedItems 被截短的命中条数
-    TruncatedItems int `json:"truncatedItems"`
+    // OmittedItems 因注入预算不足未注入的命中条数
+    OmittedItems int `json:"omittedItems"`
     // PayloadTrimmed 载荷是否被结构化裁剪
     PayloadTrimmed bool `json:"payloadTrimmed"`
     // LowConfidence 结果集是否整体低置信度
@@ -828,7 +844,7 @@ type QueryRecord struct {
 ```
 
 <a name="Report"></a>
-## type [Report](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L245-L264>)
+## type [Report](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L255-L274>)
 
 Report 是 RAG 端到端评测结果：一份索引、一组查询与一次生产口径检索的度量。
 
@@ -856,7 +872,7 @@ type Report struct {
 ```
 
 <a name="Evaluate"></a>
-### func [Evaluate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/e2e.go#L791-L792>)
+### func [Evaluate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/e2e.go#L826-L827>)
 
 ```go
 func Evaluate(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, info corpus.DatasetInfo, opts Options, queryProgress corpus.CountProgress) (Report, error)
@@ -865,7 +881,7 @@ func Evaluate(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, inf
 Evaluate 执行在线黄金标准评测：复用已就绪索引 → 按给定臂逐查询检索与度量 → 聚合报告。 queryProgress 可为 nil（不上报进度）。
 
 <a name="RetrievalProfile"></a>
-## type [RetrievalProfile](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/profile.go#L11-L36>)
+## type [RetrievalProfile](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/profile.go#L12-L44>)
 
 RetrievalProfile 是本次检索生效的口径：融合、候选、条数决策与相关度阈值。
 
@@ -895,6 +911,13 @@ type RetrievalProfile struct {
     WeightKeyword float64 `json:"weightKeyword"`
     // FineRerank 是否开启精细重排
     FineRerank bool `json:"fineRerank"`
+    // QueryRewrite 是否在检索前改写查询并做多查询融合
+    QueryRewrite bool `json:"queryRewrite"`
+    // QueryRewriteVariants 查询变体上限（含原查询）
+    QueryRewriteVariants int `json:"queryRewriteVariants"`
+    // InjectTokens 单次知识注入的 token 预算：运行期由档位上下文预算推导，基准在容量未知时按
+    // 工具预留的 1/budget.InjectionSharesPerTurn 计
+    InjectTokens int `json:"injectTokens"`
 }
 ```
 
@@ -1034,7 +1057,7 @@ type ThresholdPoint struct {
 ```
 
 <a name="TopKStats"></a>
-## type [TopKStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L144-L153>)
+## type [TopKStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L154-L163>)
 
 TopKStats 是一次评测的检索条数分布（自适应条数，0 表示该查询判定无相关切片）。
 

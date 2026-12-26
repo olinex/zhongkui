@@ -6,6 +6,7 @@ package corpus
 import (
 	// 标准库
 	"context"
+	"sort"
 	"strconv"
 
 	// 项目内部
@@ -89,4 +90,19 @@ func ImportDocuments(ctx context.Context, deps IndexDeps, tenant string, ds Data
 		}
 	}
 	return mapping, nil
+}
+
+// CorpusDocIDs 从导入映射中取出本批次的知识文档 ID（升序）：基准只评测本次导入的语料，
+// 检索时用它限定文档范围，避免系统租户或其他租户的文档占用候选、注入正文与 topK 名额。
+func CorpusDocIDs(mapping map[string]string) []uint {
+	ids := make([]uint, 0, len(mapping))
+	for raw := range mapping {
+		id, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil {
+			continue
+		}
+		ids = append(ids, uint(id))
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	return ids
 }

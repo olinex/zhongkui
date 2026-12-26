@@ -5,6 +5,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/compose"
@@ -240,8 +241,8 @@ type askUserQuestionRule struct {
 	ID string `json:"id" binding:"notBlank"`
 	// Question 题面
 	Question string `json:"question" binding:"notBlank"`
-	// Options 候选答案，1~3 条；max=3 与 contract.MaxQuestionnaireOptions 保持一致
-	Options []askUserOptionRule `json:"options" binding:"required,min=1,max=3,dive"`
+	// Options 候选答案，至少 1 条、最多 contract.MaxQuestionnaireOptions 条（上限由解析侧按常量校验）
+	Options []askUserOptionRule `json:"options" binding:"required,min=1,dive"`
 }
 
 // askUserArgs 是 ask_user 工具入参的校验视图。
@@ -251,8 +252,9 @@ type askUserArgs struct {
 }
 
 // parseQuestionnaireArgs 把模型给出的 ask_user 调用入参解析为问卷载荷并按校验视图校验（至少 1 题，每题需
-// 有非空 id / question 与 1~3 条非空 text 的候选项）。解析或校验失败返回英文错误，调用方据此按工具
-// 失败回灌、让模型修正后重试，而不是挂起一个空问卷。
+// 有非空 id / question 与至少 1 条、至多 contract.MaxQuestionnaireOptions 条非空 text 的候选项）。
+// 候选上限不在 binding 标签里写死，而是按契约常量校验，避免常量调整后提示词与校验口径失配。
+// 解析或校验失败返回英文错误，调用方据此按工具失败回灌、让模型修正后重试，而不是挂起一个空问卷。
 func parseQuestionnaireArgs(arguments string) (*contract.QuestionnairePayload, error) {
 	var args askUserArgs
 	if err := validator.DecodeObject(arguments, &args); err != nil {
@@ -263,6 +265,10 @@ func parseQuestionnaireArgs(arguments string) (*contract.QuestionnairePayload, e
 	}
 	questions := make([]contract.QuestionnaireQuestion, 0, len(args.Questions))
 	for _, q := range args.Questions {
+		if len(q.Options) > contract.MaxQuestionnaireOptions {
+			return nil, errors.Newf("ask_user: question %q carries %d options, more than the limit %d",
+				q.ID, len(q.Options), contract.MaxQuestionnaireOptions)
+		}
 		options := make([]contract.QuestionnaireOption, 0, len(q.Options))
 		for _, o := range q.Options {
 			options = append(options, contract.QuestionnaireOption{Text: o.Text, Detail: o.Detail})
@@ -281,12 +287,13 @@ func parseQuestionnaireArgs(arguments string) (*contract.QuestionnairePayload, e
 func newAskUserToolInfo() *schema.ToolInfo {
 	return &schema.ToolInfo{
 		Name: contract.AskUserToolName,
-		Desc: "当信息不足、需要用户补充细节，或需要用户在多个方案间抉择时，调用本工具向用户提问，" +
-			"并等待其作答后再继续。可一次提出多个问题；每个问题给出 1~3 条候选答案，并为候选答案附上" +
-			"可选说明。不要把「其他」作为候选项——界面会为每个问题统一提供「其他」与自定义输入。" +
-			"用户作答后结果以 JSON 回传，形如 " +
-			`{"answers":[{"questionID":"q1","answered":true,"answer":"用户选择的答案","custom":false}]}：` +
+		Desc: fmt.Sprintf("当信息不足、需要用户补充细节，或需要用户在多个方案间抉择时，调用本工具向用户提问，"+
+			"并等待其作答后再继续。可一次提出多个问题；每个问题给出 1~%d 条候选答案，并为候选答案附上"+
+			"可选说明。不要把「其他」作为候选项——界面会为每个问题统一提供「其他」与自定义输入。"+
+			"用户作答后结果以 JSON 回传，形如 "+
+			`{"answers":[{"questionID":"q1","answered":true,"answer":"用户选择的答案","custom":false}]}：`+
 			"answered=false 表示用户未作答（此时 answer 为空），custom=true 表示用户选择了自定义输入而非某个候选项。",
+			contract.MaxQuestionnaireOptions),
 		ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
 			"questions": {
 				Type:     schema.Array,
@@ -307,7 +314,7 @@ func newAskUserToolInfo() *schema.ToolInfo {
 						},
 						"options": {
 							Type:     schema.Array,
-							Desc:     "该问题的候选答案列表，1~3 条。不要把「其他」作为候选项——界面会统一提供「其他」与自定义输入。",
+							Desc:     fmt.Sprintf("该问题的候选答案列表，1~%d 条。不要把「其他」作为候选项——界面会统一提供「其他」与自定义输入。", contract.MaxQuestionnaireOptions),
 							Required: true,
 							ElemInfo: &schema.ParameterInfo{
 								Type: schema.Object,

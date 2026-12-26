@@ -8,7 +8,8 @@ const AskUserToolName = "ask_user"
 // ApiInvokeToolName 是只读接口调用 client 工具 api_invoke 的工具名单点声明。
 const ApiInvokeToolName = "api_invoke"
 
-// MaxQuestionnaireOptions 是单个提问允许的候选答案条数上限（与工具 schema 的「1~3 条」约束一致）。
+// MaxQuestionnaireOptions 是单个提问允许的候选答案条数上限：工具描述与解析侧校验均引用本常量，
+// 不在 schema 文案或 binding 标签里另写数值。
 const MaxQuestionnaireOptions = 3
 
 // IsQuestionnaireTool 判断工具名是否为问卷类 client 工具（当前仅 ask_user）：此类调用只向用户

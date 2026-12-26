@@ -1,0 +1,147 @@
+{
+  "tenant": "bench-scifact-medium",
+  "key": {
+    "dataset": "scifact",
+    "scale": "medium",
+    "usedDocs": 1000,
+    "usedQueries": 89,
+    "topK": 5,
+    "answer": false,
+    "profile": {
+      "retrieval": {
+        "paths": "hybrid",
+        "fusion": "rrf",
+        "candidates": 30,
+        "maxTopK": 10,
+        "adaptiveTopK": true,
+        "adaptiveScoreRatio": 0.8,
+        "adaptiveMinClusterGap": 0.5,
+        "minRelevanceScore": 0,
+        "minVectorSimilarity": 0.47,
+        "weightVector": 0.6,
+        "weightKeyword": 0.4,
+        "fineRerank": false,
+        "queryRewrite": false,
+        "queryRewriteVariants": 2,
+        "injectTokens": 10240
+      },
+      "chunking": {
+        "mode": "structural",
+        "sizeTokens": 512,
+        "overlapTokens": 64,
+        "minSizeTokens": 256
+      },
+      "embedding": {
+        "name": "qwen-flash",
+        "model": "qwen3.7-text-embedding-flash",
+        "dimensions": 1024
+      }
+    }
+  },
+  "quality": {
+    "recallAtK": 0.9053,
+    "precisionAtK": 0.1886,
+    "mrrAtK": 0.8091,
+    "ndcgAtK": 0.8288,
+    "mapAtK": 0.8,
+    "hitRateAtK": 0.9091,
+    "zeroRelevanceRate": 0.0909,
+    "distinctDocsAtK": 3.45,
+    "contextPrecision": 0.3908,
+    "noiseRatio": 0.6092,
+    "evidencePresenceRate": 0.9091,
+    "budgetOmitRate": 0.0023,
+    "payloadTrimRate": 0,
+    "lowConfidenceRate": 0.125,
+    "noiseFlagRate": 0.5,
+    "noiseFlagFalseAlarmRate": 0.0875,
+    "emptyResultRate": 0,
+    "answerAccuracy": 0
+  },
+  "cost": {
+    "embedTokensPerQuery": 23.47,
+    "contentTokensPerQuery": 1700.57,
+    "payloadTokensPerQuery": 1839.91,
+    "payloadBytesPerQuery": 7303.4,
+    "goldDocTokensPerQuery": 404.57,
+    "rerankCallsPerQuery": 0,
+    "rerankPromptTokensPerQuery": 0,
+    "rerankCompletionTokensPerQuery": 0,
+    "rewriteCallsPerQuery": 0,
+    "rewritePromptTokensPerQuery": 0,
+    "rewriteCompletionTokensPerQuery": 0,
+    "modelTokensPerQuery": 1724.03,
+    "answerPromptTokensPerQuery": 0,
+    "answerCompletionTokensPerQuery": 0,
+    "contentTokensP50": 1566,
+    "contentTokensP95": 3417,
+    "contentTokensMax": 4614,
+    "payloadTokensP95": 3673
+  },
+  "performance": {
+    "retrieveMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "embedMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "vectorMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "keywordMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "pathStageMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "fuseMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "rerankMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "answerMs": {
+      "meanMs": 0,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0
+    },
+    "queriesPerSecond": 0
+  },
+  "health": {
+    "queries": 88,
+    "errors": 0,
+    "rerankFallbackRate": 0,
+    "rerankSkippedRate": 1,
+    "rerankTokenEstimatedQueries": 0,
+    "answerErrors": 0,
+    "answerTokenEstimatedQueries": 0
+  },
+  "retrievalTopK": {
+    "mean": 4.56,
+    "p50": 4,
+    "p95": 9,
+    "max": 10
+  }
+}

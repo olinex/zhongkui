@@ -23,20 +23,29 @@ func TestArmFor(t *testing.T) {
 	if got := ArmFor(ArmDimensionAdaptive, true, settings); got != (Arm{FineRerank: false, AdaptiveTopK: true}) {
 		t.Errorf("adaptive on arm = %+v, want adaptive on with fine rerank kept", got)
 	}
+	if got := ArmFor(ArmDimensionRewrite, true, settings); got != (Arm{FineRerank: false, AdaptiveTopK: true, Rewrite: true}) {
+		t.Errorf("rewrite on arm = %+v, want rewrite on with the other switches kept", got)
+	}
+	if got := ArmFor(ArmDimensionRewrite, false, settings); got != (Arm{FineRerank: false, AdaptiveTopK: true}) {
+		t.Errorf("rewrite off arm = %+v, want rewrite off with the other switches kept", got)
+	}
 }
 
 // TestArmID 校验臂短名取自所属维度翻转的开关，而不是另一项开关。
 func TestArmID(t *testing.T) {
-	arm := Arm{FineRerank: false, AdaptiveTopK: true}
+	arm := Arm{FineRerank: false, AdaptiveTopK: true, Rewrite: true}
 	if got := arm.ID(ArmDimensionRerank); got != "off" {
 		t.Errorf("rerank ID = %q, want off", got)
 	}
 	if got := arm.ID(ArmDimensionAdaptive); got != "on" {
 		t.Errorf("adaptive ID = %q, want on", got)
 	}
+	if got := arm.ID(ArmDimensionRewrite); got != "on" {
+		t.Errorf("rewrite ID = %q, want on", got)
+	}
 }
 
-// TestArmGateable 校验门禁范围：开启精细重排的臂不参与基线比较，自适应臂的检索是确定性的。
+// TestArmGateable 校验门禁范围：开启精细重排或查询改写的臂不参与基线比较，其余臂的检索是确定性的。
 func TestArmGateable(t *testing.T) {
 	cases := []struct {
 		dimension ArmDimension
@@ -47,6 +56,8 @@ func TestArmGateable(t *testing.T) {
 		{dimension: ArmDimensionRerank, arm: Arm{FineRerank: true}, want: false},
 		{dimension: ArmDimensionAdaptive, arm: Arm{AdaptiveTopK: false}, want: true},
 		{dimension: ArmDimensionAdaptive, arm: Arm{AdaptiveTopK: true}, want: true},
+		{dimension: ArmDimensionRewrite, arm: Arm{Rewrite: false}, want: true},
+		{dimension: ArmDimensionRewrite, arm: Arm{Rewrite: true}, want: false},
 	}
 	for _, tc := range cases {
 		if got := ArmGateable(tc.dimension, tc.arm); got != tc.want {
@@ -55,10 +66,13 @@ func TestArmGateable(t *testing.T) {
 	}
 }
 
-// TestArmDimensionValues 校验维度取值清单：rerank、adaptive、paths 依次排列，且与常量声明一致。
+// TestArmDimensionValues 校验维度取值清单：rerank、adaptive、rewrite、paths 依次排列，且与常量声明一致。
 func TestArmDimensionValues(t *testing.T) {
 	values := ArmDimensionValues()
-	want := []string{string(ArmDimensionRerank), string(ArmDimensionAdaptive), string(ArmDimensionPaths)}
+	want := []string{
+		string(ArmDimensionRerank), string(ArmDimensionAdaptive),
+		string(ArmDimensionRewrite), string(ArmDimensionPaths),
+	}
 	if len(values) != len(want) {
 		t.Fatalf("values = %v, want %v", values, want)
 	}
@@ -72,13 +86,13 @@ func TestArmDimensionValues(t *testing.T) {
 // TestPathArm 校验检索路维度的臂：只覆盖执行的路，其余开关取行为参数当前值；短名即路径名，
 // 该维度全部可门禁（单路检索是确定性的）。
 func TestPathArm(t *testing.T) {
-	settings := config.Settings{Retrieval: config.RetrievalSettings{FineRerank: true, AdaptiveTopK: false}}
+	settings := config.Settings{Retrieval: config.RetrievalSettings{FineRerank: true, AdaptiveTopK: false, QueryRewriteEnabled: true}}
 	arm := PathArm(settings, config.RetrievalPathKeyword)
 	if arm.Paths != config.RetrievalPathKeyword {
 		t.Errorf("Paths = %q, want %q", arm.Paths, config.RetrievalPathKeyword)
 	}
-	if !arm.FineRerank || arm.AdaptiveTopK {
-		t.Errorf("arm = %+v, want fine rerank kept on and adaptive kept off", arm)
+	if !arm.FineRerank || arm.AdaptiveTopK || !arm.Rewrite {
+		t.Errorf("arm = %+v, want fine rerank and rewrite kept on and adaptive kept off", arm)
 	}
 	if got := arm.ID(ArmDimensionPaths); got != string(config.RetrievalPathKeyword) {
 		t.Errorf("paths ID = %q, want %q", got, config.RetrievalPathKeyword)

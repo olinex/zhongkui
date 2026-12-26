@@ -1,6 +1,6 @@
 // 本文件实现答案级评测：把检索载荷与问题一起送入与重排同档位的对话模型生成答案，再按归一化
 // 精确匹配给金标答案打分。答案级指标只回答「注入的上下文是否足以支撑正确答案」，不引入额外的
-// LLM judge，故 expand 与 chunk 两臂的对比仍可复现、可门禁。
+// LLM judge，故评测结果可复现、可门禁。
 package rag
 
 import (
@@ -54,7 +54,7 @@ func generateAnswer(ctx context.Context, chat llmaccess.ChatGenerator, question,
 		schema.UserMessage(fmt.Sprintf(answerUserTemplate, payload, question)),
 	}
 	start := time.Now()
-	resp, err := chat.Generate(ctx, messages, model.WithTemperature(0))
+	resp, err := chat.Generate(ctx, messages, append([]model.Option{model.WithTemperature(0)}, llm.NoThinkingOptions(chat)...)...)
 	if err != nil {
 		return answerResult{elapsed: time.Since(start)}, errors.WithStack(err)
 	}

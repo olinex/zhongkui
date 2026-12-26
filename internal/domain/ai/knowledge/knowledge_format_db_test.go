@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"testing"
 
+	"gorm.io/gorm"
+
 	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
 	"zhongkuisec.com/zhongkui/internal/models"
 
@@ -107,5 +109,28 @@ func assertFormatHits(t *testing.T, label string, hits []*retrieval.RetrievalRes
 	}
 	if hits[0].DocumentID != strconv.FormatUint(uint64(wantDocID), 10) {
 		t.Errorf("%s documentID = %s, want %d", label, hits[0].DocumentID, wantDocID)
+	}
+}
+
+// TestEnableIterativeScan 验证向量检索事务内确实开启 pgvector 的迭代索引扫描：关闭时 HNSW
+// 只取 ef_search 条再按租户过滤，多租户语料下本租户召回可能为空（见 vectorRetrieve 注释）。
+func TestEnableIterativeScan(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.Core(t)
+	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := enableIterativeScan(ctx, tx); err != nil {
+			return err
+		}
+		var mode string
+		if err := tx.Raw("SELECT current_setting(?, true)", vectorIterativeScanGUC).Scan(&mode).Error; err != nil {
+			return err
+		}
+		if mode != "relaxed_order" {
+			t.Errorf("%s = %q, want %q", vectorIterativeScanGUC, mode, "relaxed_order")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("enableIterativeScan error = %v", err)
 	}
 }

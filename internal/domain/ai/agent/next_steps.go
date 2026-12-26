@@ -12,9 +12,11 @@ import (
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/schema"
 
+	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/messaging"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 )
 
 // 推荐下一步的行为上限（非提示词正文；内联路径的输出约定见 agentNextStepsHint，兜底辅助调用的
@@ -214,12 +216,14 @@ func RecommendNextSteps[M adk.MessageType](ctx context.Context, rt *Executor, re
 		rt.warnf(ctx, "agent: next step prompt build failed: %v", err)
 		return nil
 	}
-	messages := []*schema.Message{
-		schema.SystemMessage(string(rt.params.Get().Agent.NextStepsSystemPrompt)),
-		userMessage,
+	systemMessage, err := buildNextStepsSystemPrompt(callCtx, rt.params)
+	if err != nil {
+		rt.warnf(ctx, "agent: next step system prompt build failed: %v", err)
+		return nil
 	}
+	messages := []*schema.Message{systemMessage, userMessage}
 	for attempt := 0; attempt < nextStepsMaxAttempts; attempt++ {
-		resp, callErr := chat.Generate(callCtx, messages)
+		resp, callErr := chat.Generate(callCtx, messages, llm.NoThinkingOptions(chat)...)
 		if callErr != nil {
 			rt.warnf(ctx, "agent: next step recommendation failed: %v", callErr)
 			return nil
@@ -280,6 +284,15 @@ func buildNextStepsPrompt[M adk.MessageType](ctx context.Context, summary string
 		"Messages": messages,
 		"Query":    trimmedQuery,
 		"Answer":   contract.TruncateText(strings.TrimSpace(answer), nextStepsAnswerSnippetLimit),
+	})
+}
+
+// buildNextStepsSystemPrompt 组装兜底推荐请求的系统提示：管理员可编辑的正文（任务与语气）在前，
+// 代码侧的推荐项输出契约追加在后。字段、条数与长度上限只在共享契约里出现一次，库内正文不再重复。
+func buildNextStepsSystemPrompt(ctx context.Context, params *config.Params) (*schema.Message, error) {
+	return renderTemplateMessage[*schema.Message](ctx, true, nextStepsSystemPromptTemplate, map[string]any{
+		"BasePrompt": strings.TrimSpace(string(params.Get().Agent.NextStepsSystemPrompt)),
+		"FieldsHint": nextStepsFieldsHint,
 	})
 }
 

@@ -17,6 +17,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/domain/ai/tools"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 )
@@ -96,7 +97,7 @@ func (e *auditor) Levels(ctx context.Context, calls []contract.PendingCall) []co
 		schema.SystemMessage(string(e.params.Get().Agent.AuditLevelSystemPrompt)),
 		userMessage,
 	}
-	resp, err := chat.Generate(ctx, messages)
+	resp, err := chat.Generate(ctx, messages, llm.NoThinkingOptions(chat)...)
 	if err != nil {
 		e.warnf(ctx, "agent: audit level evaluation failed, falling back to must for all calls: %v", err)
 		return levels

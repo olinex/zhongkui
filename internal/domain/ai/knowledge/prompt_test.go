@@ -5,8 +5,56 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cloudwego/eino/schema"
+
 	"zhongkuisec.com/zhongkui/internal/domain/ai/retrieval"
+	"zhongkuisec.com/zhongkui/internal/tooling/aitest"
 )
+
+// TestPromptBuildersCarryNoTemplateResidue 校验各用户消息构造器在完整数据下不留未渲染变量：
+// 出现 <no value> 或模板语法残留即说明模板变量漏传。
+func TestPromptBuildersCarryNoTemplateResidue(t *testing.T) {
+	ctx := context.Background()
+	results := []retrieval.RetrievalResult{{Title: "A", Content: "alpha"}}
+	ev := &DryRunEvaluation{
+		Answer:         "answer",
+		Metrics:        DryRunMetrics{ContextPrecision: 0.5, Faithfulness: 1, AnswerRelevance: 0.8, ContextUtilization: 0.25},
+		RelevantCount:  1,
+		TotalChunks:    1,
+		ChunkJudgments: []ChunkJudgment{{Index: 0, Relevant: true, Score: 0.9}},
+		Warnings:       []string{"degraded"},
+	}
+	opts := RetrieveOptions{
+		MaxTopK: 5, Candidates: 10, Fusion: "rrf",
+		Weights: retrieval.FusionWeights{Vector: 0.6, Keyword: 0.4},
+	}
+	params := aitest.Params(t, nil)
+	candidates := []*retrieval.RetrievalResult{{Title: "A", Content: "alpha"}}
+	builders := []struct {
+		// name 构造器名
+		name string
+		// build 构造一条模板消息
+		build func() (*schema.Message, error)
+	}{
+		{"eval chunk", func() (*schema.Message, error) { return buildEvalChunkPrompt(ctx, "q", results, 100) }},
+		{"claims", func() (*schema.Message, error) { return buildClaimsPrompt(ctx, "answer", results, 100) }},
+		{"reverse questions", func() (*schema.Message, error) { return buildReverseQuestionsPrompt(ctx, "answer") }},
+		{"rerank", func() (*schema.Message, error) { return buildRerankPrompt(ctx, "q", candidates, 100, 3) }},
+		{"suggestions", func() (*schema.Message, error) { return buildSuggestionsPrompt(ctx, "q", ev, results, opts, 100) }},
+		{"suggestions system", func() (*schema.Message, error) { return suggestionsSystemPrompt(ctx, params, "zh-CN") }},
+	}
+	for _, builder := range builders {
+		message, err := builder.build()
+		if err != nil {
+			t.Fatalf("%s render error = %v", builder.name, err)
+		}
+		for _, token := range []string{"<no value>", "{{", "}}"} {
+			if strings.Contains(message.Content, token) {
+				t.Errorf("%s carries the template residue %q: %q", builder.name, token, message.Content)
+			}
+		}
+	}
+}
 
 // TestPromptTemplates_ChunkAndClaims 校验分块/声明/反推提示词模板的变量注入。
 func TestPromptTemplates_ChunkAndClaims(t *testing.T) {
@@ -68,6 +116,7 @@ func TestPromptTemplates_Suggestions(t *testing.T) {
 	}
 	for _, want := range []string{
 		"查询：query",
+		"建议条数上限：5",
 		"maxTopK=5, adaptiveTopK=false, adaptiveScoreRatio=0, adaptiveMinClusterGap=0, candidates=30, fusion=rrf, fineRerank=false, weightVector=0.6, weightKeyword=0.4",
 		"回答：\nfinal answer",
 		"contextPrecision=0.5, faithfulness=1, answerRelevance=0.8, contextUtilization=0.25, relevantChunks=1/2",
@@ -97,11 +146,11 @@ func TestPromptTemplates_Rerank(t *testing.T) {
 		{Title: "A", Content: "alpha"},
 		{Title: "B", Content: "beta"},
 	}
-	message, err := buildRerankPrompt(context.Background(), "query", candidates, 100)
+	message, err := buildRerankPrompt(context.Background(), "query", candidates, 100, 5)
 	if err != nil {
 		t.Fatalf("buildRerankPrompt() error = %v", err)
 	}
-	for _, want := range []string{"查询：query", "候选分块：", "[0] A", "[1] B", "alpha", "beta"} {
+	for _, want := range []string{"查询：query", "最终选取条数：5", "冲突条数上限：3", "理由长度上限：120 字", "候选分块：", "[0] A", "[1] B", "alpha", "beta"} {
 		if !strings.Contains(message.Content, want) {
 			t.Errorf("rerank prompt missing %q: %q", want, message.Content)
 		}

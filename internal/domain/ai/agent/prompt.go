@@ -2,6 +2,7 @@
 package agent
 
 import (
+	"fmt"
 	"strings"
 
 	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
@@ -34,17 +35,41 @@ const (
 	// citation 来源编号，正文须以 [n] 标注。
 	agentCitationHint = "引用知识库检索结果时，使用本轮命中条目的 citation 字段作为来源编号，在正文相应句或段末尾标注 [n]（多处来源写作 [1][2]）；编号只在本轮 knowledge_search 返回的命中中分配，不得自行编号、不得复用历史回答里的编号，也不得引用未检索到的来源。"
 
-	// agentNextStepsHint 是随 general 助手系统提示一并注入的内联下一步输出约定：模型在最终回答
-	// 正文之后、整段回答的最末尾输出一个 HTML 注释包裹的 JSON 段。
-	agentNextStepsHint = `回答末尾的推荐下一步（机器可读，用户不可见）：
+	// nextStepsFieldsHintFormat 是推荐项字段与数值上限的共享输出契约：内联路径把它包进 HTML
+	// 注释段，兜底辅助调用把它追加在系统提示末尾，两处不再各写一份字段说明与上限。
+	nextStepsFieldsHintFormat = `推荐项输出契约：
+- 条数不超过 %d 条，按推荐程度从高到低排列，第一条为最推荐；
+- 每项含 "title"、"reason" 与 "text" 三个字段；
+- "title" 不超过 %d 个字符，不要写成完整句子；
+- "reason" 不超过 %d 个字符，说明推荐依据（最可能、最重要或最急迫）；
+- "text" 不超过 %d 个字符，须自包含、具体、可执行，不要复述已有回答；
+- 没有有意义的后续动作时输出 {"steps":[]}。`
+
+	// agentNextStepsHintFormat 是内联下一步输出约定的格式化骨架：包裹标记与位置约束只属内联路径，
+	// 字段与上限由共享契约填入，不在两处重复。
+	agentNextStepsHintFormat = `回答末尾的推荐下一步（机器可读，用户不可见）：
 - 在最终回答正文之后另起一行，输出由 <!--next_steps 与 --> 包裹的 JSON，形如
 <!--next_steps
 {"steps":[{"title":"标题","reason":"推荐理由","text":"可直接发送的完整诉求"}]}
 -->。
 - 仅在最终回答（不再调用工具）时输出一次，必须位于整段回答的最末尾；正文其他位置不得出现该标记。
-- 输出 1-3 条，按推荐程度从高到低排列；title 不超过 24 个字符，reason 不超过 64 个字符，text 自包含、具体、可执行。
-- 没有有意义的后续动作时输出 {"steps":[]}；不要向用户解释该段。`
+%s
+- 不要向用户解释该段。`
 )
+
+// nextStepsFieldsHint 是推荐项的共享输出契约正文：条数与长度上限取自 contract 常量，供内联提示
+// 与兜底系统提示共用，避免库内正文与代码各写一份。
+var nextStepsFieldsHint = fmt.Sprintf(
+	nextStepsFieldsHintFormat,
+	nextStepsMaxItems,
+	contract.NextStepTitleMaxLength,
+	contract.NextStepReasonMaxLength,
+	contract.NextStepTextMaxLength,
+)
+
+// agentNextStepsHint 是随 general 助手系统提示一并注入的内联下一步输出约定：模型在最终回答
+// 正文之后、整段回答的最末尾输出一个 HTML 注释包裹的 JSON 段，字段契约取自共享定义。
+var agentNextStepsHint = fmt.Sprintf(agentNextStepsHintFormat, nextStepsFieldsHint)
 
 // 消息模板：固定段落按条件插入，可编辑提示词正文只作为数据注入。
 const (
@@ -84,8 +109,8 @@ const (
 	// agentBusinessDataTemplate 把业务现场 JSON 包成代码块。
 	agentBusinessDataTemplate = "```json\n{{.JSON}}\n```"
 
-	// nextStepsPromptTemplate 是推荐下一步请求的用户消息模板：摘要、最近对话、本轮提问
-	// 与回答各按条件成段。
+	// nextStepsPromptTemplate 是推荐下一步请求的用户消息模板：摘要、最近对话、本轮提问与本轮回答
+	// 各按条件成段；字段、条数与长度上限由系统提示末尾的输出契约承载，不在用户消息里重复。
 	nextStepsPromptTemplate = `{{if .Summary}}## 会话摘要
 {{.Summary}}
 
@@ -97,6 +122,12 @@ const (
 
 {{end}}## 本轮回答
 {{.Answer}}`
+
+	// nextStepsSystemPromptTemplate 是兜底推荐请求的系统提示模板：管理员可编辑的正文（任务与语气）
+	// 在前，代码侧的字段契约追加在后——库内正文不再重复输出格式与数值上限。
+	nextStepsSystemPromptTemplate = `{{.BasePrompt}}
+
+{{.FieldsHint}}`
 
 	// nextStepsRetryPromptTemplate 是推荐输出不合法时回传给模型的重试消息模板：附上本次原始
 	// 校验错误与各字段上限，要求重新输出完整 JSON，而不是由代码截断或改写模型输出。

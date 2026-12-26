@@ -204,7 +204,7 @@ func RefFromSpec(spec Spec) Ref {
 
 // mustInferTool 按入参结构体 T 推导参数 JSON schema 并构造 eino 可调用工具；schema 推导失败属于
 // 编程缺陷，直接 panic（与 Register 的 fail fast 一致）。入参解析与结果序列化沿用 encoding/json，
-// 使工具的错误文本与出参线形状与迁移前完全一致。
+// 使工具的错误文本与出参线形状保持稳定。
 func mustInferTool[T, D any](name, desc string, fn utils.InvokeFunc[T, D]) tool.InvokableTool {
 	built, err := utils.InferTool(name, desc, fn,
 		utils.WithUnmarshalArguments(func(_ context.Context, arguments string) (any, error) {

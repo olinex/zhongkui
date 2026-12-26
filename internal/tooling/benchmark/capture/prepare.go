@@ -1,6 +1,6 @@
 // 本文件负责抓包基准的数据准备：下载 tcpreplay 采样流量（test / smallFlows / bigFlows）
 // 并按需生成 fallback.pcap。已存在的文件不重复下载或生成，命令与
-// scripts/benchmark.sh prepare 共用同一条实现。
+// zki benchmark capture --prepare 共用同一条实现。
 
 package bench
 

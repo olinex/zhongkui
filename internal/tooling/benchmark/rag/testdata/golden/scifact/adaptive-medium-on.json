@@ -20,7 +20,10 @@
         "minVectorSimilarity": 0.47,
         "weightVector": 0.6,
         "weightKeyword": 0.4,
-        "fineRerank": false
+        "fineRerank": false,
+        "queryRewrite": false,
+        "queryRewriteVariants": 2,
+        "injectTokens": 10240
       },
       "chunking": {
         "mode": "structural",
@@ -36,18 +39,18 @@
     }
   },
   "quality": {
-    "recallAtK": 0.8996,
-    "precisionAtK": 0.1864,
+    "recallAtK": 0.9053,
+    "precisionAtK": 0.1886,
     "mrrAtK": 0.8091,
-    "ndcgAtK": 0.8253,
-    "mapAtK": 0.7962,
+    "ndcgAtK": 0.8288,
+    "mapAtK": 0.8,
     "hitRateAtK": 0.9091,
     "zeroRelevanceRate": 0.0909,
-    "distinctDocsAtK": 3.43,
-    "contextPrecision": 0.4035,
-    "noiseRatio": 0.5965,
+    "distinctDocsAtK": 3.45,
+    "contextPrecision": 0.383,
+    "noiseRatio": 0.617,
     "evidencePresenceRate": 0.9091,
-    "truncationRate": 0.9886,
+    "budgetOmitRate": 0.0023,
     "payloadTrimRate": 0,
     "lowConfidenceRate": 0.125,
     "noiseFlagRate": 0.5,
@@ -57,20 +60,23 @@
   },
   "cost": {
     "embedTokensPerQuery": 23.47,
-    "contentTokensPerQuery": 578.45,
-    "payloadTokensPerQuery": 715.53,
-    "payloadBytesPerQuery": 2843.26,
-    "goldDocTokensPerQuery": 146.2,
+    "contentTokensPerQuery": 1713.26,
+    "payloadTokensPerQuery": 1853.27,
+    "payloadBytesPerQuery": 7356.97,
+    "goldDocTokensPerQuery": 404.57,
     "rerankCallsPerQuery": 0,
     "rerankPromptTokensPerQuery": 0,
     "rerankCompletionTokensPerQuery": 0,
-    "modelTokensPerQuery": 601.92,
+    "rewriteCallsPerQuery": 0,
+    "rewritePromptTokensPerQuery": 0,
+    "rewriteCompletionTokensPerQuery": 0,
+    "modelTokensPerQuery": 1736.73,
     "answerPromptTokensPerQuery": 0,
     "answerCompletionTokensPerQuery": 0,
-    "contentTokensP50": 507,
-    "contentTokensP95": 1140,
-    "contentTokensMax": 1265,
-    "payloadTokensP95": 1399
+    "contentTokensP50": 1519,
+    "contentTokensP95": 3586,
+    "contentTokensMax": 4614,
+    "payloadTokensP95": 3882
   },
   "performance": {
     "retrieveMs": {
@@ -133,7 +139,7 @@
     "answerTokenEstimatedQueries": 0
   },
   "retrievalTopK": {
-    "mean": 4.55,
+    "mean": 4.58,
     "p50": 4,
     "p95": 9,
     "max": 10

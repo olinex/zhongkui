@@ -24,6 +24,8 @@ const (
 	ArmDimensionRerank ArmDimension = "rerank"
 	// ArmDimensionAdaptive 自适应条数开关（retrieval.adaptiveTopK）
 	ArmDimensionAdaptive ArmDimension = "adaptive"
+	// ArmDimensionRewrite 查询改写开关（retrieval.queryRewriteEnabled）
+	ArmDimensionRewrite ArmDimension = "rewrite"
 	// ArmDimensionPaths 检索路（retrieval.paths）：关键词单路 / 向量单路 / 混合，三值而非开关；
 	// 该维度额外输出各单路对混合的归因（见 PathAttribution）
 	ArmDimensionPaths ArmDimension = "paths"
@@ -32,7 +34,12 @@ const (
 // ArmDimensionValues 返回基准臂维度取值清单（声明顺序即展示顺序）；命令行解析与文档均以本处
 // 为唯一来源。
 func ArmDimensionValues() []string {
-	return []string{string(ArmDimensionRerank), string(ArmDimensionAdaptive), string(ArmDimensionPaths)}
+	return []string{
+		string(ArmDimensionRerank),
+		string(ArmDimensionAdaptive),
+		string(ArmDimensionRewrite),
+		string(ArmDimensionPaths),
+	}
 }
 
 // PathArmValues 返回检索路维度的臂取值（声明顺序即展示顺序）：两条单路在前、混合在后，便于
@@ -54,6 +61,8 @@ type Arm struct {
 	FineRerank bool
 	// AdaptiveTopK 是否按候选分数分布自适应决定条数
 	AdaptiveTopK bool
+	// Rewrite 是否在检索前改写查询（多查询融合）
+	Rewrite bool
 }
 
 // ID 返回该臂在所属维度下的短名（off / on，检索路维度下为路径名），用于基线文件名与逐臂标识。
@@ -65,8 +74,11 @@ func (a Arm) ID(dimension ArmDimension) string {
 		return string(a.Paths)
 	}
 	on := a.FineRerank
-	if dimension == ArmDimensionAdaptive {
+	switch dimension {
+	case ArmDimensionAdaptive:
 		on = a.AdaptiveTopK
+	case ArmDimensionRewrite:
+		on = a.Rewrite
 	}
 	if on {
 		return "on"
@@ -80,9 +92,11 @@ func (a Arm) ID(dimension ArmDimension) string {
 func ArmFor(dimension ArmDimension, on bool, settings config.Settings) Arm {
 	switch dimension {
 	case ArmDimensionRerank:
-		return Arm{FineRerank: on, AdaptiveTopK: settings.Retrieval.AdaptiveTopK}
+		return Arm{FineRerank: on, AdaptiveTopK: settings.Retrieval.AdaptiveTopK, Rewrite: settings.Retrieval.QueryRewriteEnabled}
 	case ArmDimensionAdaptive:
-		return Arm{FineRerank: settings.Retrieval.FineRerank, AdaptiveTopK: on}
+		return Arm{FineRerank: settings.Retrieval.FineRerank, AdaptiveTopK: on, Rewrite: settings.Retrieval.QueryRewriteEnabled}
+	case ArmDimensionRewrite:
+		return Arm{FineRerank: settings.Retrieval.FineRerank, AdaptiveTopK: settings.Retrieval.AdaptiveTopK, Rewrite: on}
 	default:
 		return Arm{}
 	}
@@ -95,13 +109,21 @@ func PathArm(settings config.Settings, paths config.RetrievalPaths) Arm {
 		Paths:        paths,
 		FineRerank:   settings.Retrieval.FineRerank,
 		AdaptiveTopK: settings.Retrieval.AdaptiveTopK,
+		Rewrite:      settings.Retrieval.QueryRewriteEnabled,
 	}
 }
 
-// ArmGateable 报告该臂是否参与基线门禁：开启精细重排依赖模型生成、排序结果不确定，只允许落盘
-// 基线，比较降级为告警；自适应条数的检索是确定性的，可以正常门禁。
+// ArmGateable 报告该臂是否参与基线门禁：开启精细重排或查询改写都依赖模型生成、结果不确定，
+// 只允许落盘基线，比较降级为告警；自适应条数、检索路与关闭改写的检索是确定性的，可以正常门禁。
 func ArmGateable(dimension ArmDimension, arm Arm) bool {
-	return dimension != ArmDimensionRerank || !arm.FineRerank
+	switch dimension {
+	case ArmDimensionRerank:
+		return !arm.FineRerank
+	case ArmDimensionRewrite:
+		return !arm.Rewrite
+	default:
+		return true
+	}
 }
 
 // ArmMetrics 是单一基准臂的评测结果：臂口径、四段指标与逐查询明细。

@@ -20,7 +20,10 @@
         "minVectorSimilarity": 0.47,
         "weightVector": 0.6,
         "weightKeyword": 0.4,
-        "fineRerank": false
+        "fineRerank": false,
+        "queryRewrite": false,
+        "queryRewriteVariants": 2,
+        "injectTokens": 10240
       },
       "chunking": {
         "mode": "structural",
@@ -44,10 +47,10 @@
     "hitRateAtK": 0.9091,
     "zeroRelevanceRate": 0.0909,
     "distinctDocsAtK": 3.44,
-    "contextPrecision": 0.4046,
-    "noiseRatio": 0.5954,
+    "contextPrecision": 0.3911,
+    "noiseRatio": 0.6089,
     "evidencePresenceRate": 0.9091,
-    "truncationRate": 0.9886,
+    "budgetOmitRate": 0.0023,
     "payloadTrimRate": 0,
     "lowConfidenceRate": 0.125,
     "noiseFlagRate": 0.5,
@@ -57,20 +60,23 @@
   },
   "cost": {
     "embedTokensPerQuery": 23.47,
-    "contentTokensPerQuery": 582.75,
-    "payloadTokensPerQuery": 720.72,
-    "payloadBytesPerQuery": 2864.06,
-    "goldDocTokensPerQuery": 147.64,
+    "contentTokensPerQuery": 1709.72,
+    "payloadTokensPerQuery": 1849.63,
+    "payloadBytesPerQuery": 7342.24,
+    "goldDocTokensPerQuery": 404.57,
     "rerankCallsPerQuery": 0,
     "rerankPromptTokensPerQuery": 0,
     "rerankCompletionTokensPerQuery": 0,
-    "modelTokensPerQuery": 606.22,
+    "rewriteCallsPerQuery": 0,
+    "rewritePromptTokensPerQuery": 0,
+    "rewriteCompletionTokensPerQuery": 0,
+    "modelTokensPerQuery": 1733.18,
     "answerPromptTokensPerQuery": 0,
     "answerCompletionTokensPerQuery": 0,
-    "contentTokensP50": 507,
-    "contentTokensP95": 1140,
-    "contentTokensMax": 1265,
-    "payloadTokensP95": 1399
+    "contentTokensP50": 1519,
+    "contentTokensP95": 3586,
+    "contentTokensMax": 4614,
+    "payloadTokensP95": 3882
   },
   "performance": {
     "retrieveMs": {
