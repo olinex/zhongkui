@@ -1,17 +1,30 @@
 // 本文件定义在线黄金评测的基线：可比性指纹（含检索、切片与 embedding 口径快照）、读写与容差
 // 比较。基线只保留汇总指标（质量、成本与稳定性），性能与时延是运行环境噪声，落盘前丢弃且不参与
-// 比较；检索条数分布只观测、不门禁。
+// 比较；检索条数分布只观测、不门禁。生成时间与构建标识只用于审计，不参与可比性。
 package rag
 
 import (
 	// 标准库
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
+	"time"
 
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/version"
 	"zhongkuisec.com/zhongkui/internal/tooling/benchmark/corpus"
+)
+
+// 基线审计字段的取值口径：审计只用来说明「这份基线由哪次构建、什么时候生成」，不参与可比性，
+// 因此取不到构建信息时给占位值而不是留空。
+const (
+	// baselineBuildUnknown 构建信息不可用时的审计占位值
+	baselineBuildUnknown = "unknown"
+	// baselineDirtySuffix 工作树有未提交改动时的审计后缀
+	baselineDirtySuffix = "-dirty"
 )
 
 // DefaultBaselineDir 是在线黄金基线的根目录（相对仓库根目录）：按数据集分目录，规模写进
@@ -58,10 +71,17 @@ type BaselineKey struct {
 	Profile Profile `json:"profile"`
 }
 
-// Baseline 是一次在线黄金评测的基线：租户名（审计）+ 指纹 + 质量、成本与稳定性指标。
+// Baseline 是一次在线黄金评测的基线：租户名与生成审计信息（均属审计）+ 指纹 + 质量、成本与
+// 稳定性指标。
 type Baseline struct {
 	// Tenant 生成基线时索引所在的租户名：只用于审计「这批指标来自哪个索引」，不参与可比性
 	Tenant string `json:"tenant"`
+	// GeneratedAt 基线生成时间（RFC3339、UTC）：只用于审计「同目录基线是否同批次生成」，不参与
+	// 可比性——同一口径的分批生成会让质量与成本口径漂移而无从察觉
+	GeneratedAt string `json:"generatedAt"`
+	// Build 生成基线时的构建标识（VCS 修订短标识，脏工作树追加 -dirty，取不到时为 unknown）：
+	// 只用于审计这份基线出自哪次构建，不参与可比性
+	Build string `json:"build"`
 	// Key 可比性指纹
 	Key BaselineKey `json:"key"`
 	// Metrics 质量、成本与稳定性指标（性能段不落盘）
@@ -87,23 +107,57 @@ func TargetOfReport(report Report) Target {
 }
 
 // NewBaseline 由数据集信息、租户与本次口径生成基线：比率与均值四舍五入到四位小数使评审 diff
-// 稳定；性能段丢弃（环境噪声）后保存。
+// 稳定；性能段丢弃（环境噪声）后保存；同时写入生成时间与构建标识供审计。
 func NewBaseline(info corpus.DatasetInfo, tenant string, target Target) Baseline {
-	return Baseline{Tenant: tenant, Key: baselineKeyOf(info, target), Metrics: roundMetrics(target.Metrics)}
+	return Baseline{
+		Tenant:      tenant,
+		GeneratedAt: generatedAtOf(),
+		Build:       buildIdentity(),
+		Key:         baselineKeyOf(info, target),
+		Metrics:     roundMetrics(target.Metrics),
+	}
+}
+
+// buildIdentity 返回构建标识：取构建期注入的 commit，缺失时复用 version 包的 git 短 commit 回退；
+// 工作树存在未提交改动时追加 -dirty，取不到时返回占位值。只用于审计，不参与可比性。
+func buildIdentity() string {
+	commit := version.Get().Commit
+	if commit == "" {
+		return baselineBuildUnknown
+	}
+	if worktreeDirty() {
+		return commit + baselineDirtySuffix
+	}
+	return commit
+}
+
+// worktreeDirty 报告工作树是否有未提交的已跟踪改动：`--untracked-files=no` 排除未跟踪文件，避免
+// 构建产物或临时文件把基线标成 dirty；git 不可用（如从源码包构建）时按干净处理。
+func worktreeDirty() bool {
+	out, err := exec.Command("git", "status", "--porcelain", "--untracked-files=no").Output()
+	if err != nil {
+		return false
+	}
+	return len(strings.TrimSpace(string(out))) > 0
+}
+
+// generatedAtOf 返回基线生成时间（秒级精度、UTC、RFC3339）：只用于审计同目录基线是否同批次生成。
+func generatedAtOf() string {
+	return time.Now().UTC().Format(time.RFC3339)
 }
 
 // roundMetrics 收敛汇总指标的精度：比率与均值四舍五入到四位小数，检索条数分布只观测不门禁、
 // 但仍按同样精度保留（CAR 是否收敛到 0 条这类事实需要能从历史基线里读到），性能段整体丢弃。
 func roundMetrics(metrics Metrics) Metrics {
 	metrics.Quality = Quality{
-		RecallAtK:               corpus.RoundRate(metrics.Quality.RecallAtK),
-		PrecisionAtK:            corpus.RoundRate(metrics.Quality.PrecisionAtK),
-		MRRAtK:                  corpus.RoundRate(metrics.Quality.MRRAtK),
-		NDCGAtK:                 corpus.RoundRate(metrics.Quality.NDCGAtK),
-		MAPAtK:                  corpus.RoundRate(metrics.Quality.MAPAtK),
-		HitRateAtK:              corpus.RoundRate(metrics.Quality.HitRateAtK),
+		Recall:                  corpus.RoundRate(metrics.Quality.Recall),
+		Precision:               corpus.RoundRate(metrics.Quality.Precision),
+		MRR:                     corpus.RoundRate(metrics.Quality.MRR),
+		NDCG:                    corpus.RoundRate(metrics.Quality.NDCG),
+		MAP:                     corpus.RoundRate(metrics.Quality.MAP),
+		HitRate:                 corpus.RoundRate(metrics.Quality.HitRate),
 		ZeroRelevanceRate:       corpus.RoundRate(metrics.Quality.ZeroRelevanceRate),
-		DistinctDocsAtK:         corpus.RoundRate(metrics.Quality.DistinctDocsAtK),
+		DistinctDocs:            corpus.RoundRate(metrics.Quality.DistinctDocs),
 		ContextPrecision:        corpus.RoundRate(metrics.Quality.ContextPrecision),
 		NoiseRatio:              corpus.RoundRate(metrics.Quality.NoiseRatio),
 		EvidencePresenceRate:    corpus.RoundRate(metrics.Quality.EvidencePresenceRate),
@@ -221,18 +275,18 @@ func writeBaselineFile(path string, value any) error {
 
 // 端到端基线差异类型取值。
 const (
-	// DiffRecall Recall@K 低于基线
-	DiffRecall corpus.DiffKind = "recallAtK"
-	// DiffPrecision Precision@K 低于基线
-	DiffPrecision corpus.DiffKind = "precisionAtK"
-	// DiffMRR MRR@K 低于基线
-	DiffMRR corpus.DiffKind = "mrrAtK"
-	// DiffNDCG NDCG@K 低于基线
-	DiffNDCG corpus.DiffKind = "ndcgAtK"
-	// DiffMAP MAP@K 低于基线
-	DiffMAP corpus.DiffKind = "mapAtK"
-	// DiffHitRate HitRate@K 低于基线
-	DiffHitRate corpus.DiffKind = "hitRateAtK"
+	// DiffRecall Recall 低于基线
+	DiffRecall corpus.DiffKind = "recall"
+	// DiffPrecision Precision 低于基线
+	DiffPrecision corpus.DiffKind = "precision"
+	// DiffMRR MRR 低于基线
+	DiffMRR corpus.DiffKind = "mrr"
+	// DiffNDCG NDCG 低于基线
+	DiffNDCG corpus.DiffKind = "ndcg"
+	// DiffMAP MAP 低于基线
+	DiffMAP corpus.DiffKind = "map"
+	// DiffHitRate HitRate 低于基线
+	DiffHitRate corpus.DiffKind = "hitRate"
 	// DiffContextPrecision 上下文精确率低于基线
 	DiffContextPrecision corpus.DiffKind = "contextPrecision"
 	// DiffEvidencePresence 证据命中率低于基线
@@ -282,31 +336,41 @@ func compareMetrics(base, current Metrics, topK int, answer bool, queries int) [
 	tolerance := corpus.RetrievalToleranceFor(queries)
 	floor := func(kind corpus.DiffKind, currentValue, baseValue float64) {
 		if currentValue < baseValue-tolerance {
-			diffs = append(diffs, corpus.Diff{Kind: kind, TopK: topK, Current: currentValue, Baseline: baseValue})
+			diffs = append(diffs, corpus.Diff{
+				Kind: kind, TopK: topK, Current: currentValue, Baseline: baseValue,
+				Tolerance: tolerance, Direction: corpus.DiffHigherIsBetter,
+			})
 		}
 	}
 	ceiling := func(kind corpus.DiffKind, currentValue, baseValue float64) {
 		if currentValue > baseValue+tolerance {
-			diffs = append(diffs, corpus.Diff{Kind: kind, TopK: topK, Current: currentValue, Baseline: baseValue})
+			diffs = append(diffs, corpus.Diff{
+				Kind: kind, TopK: topK, Current: currentValue, Baseline: baseValue,
+				Tolerance: tolerance, Direction: corpus.DiffLowerIsBetter,
+			})
 		}
 	}
 	costCeiling := func(kind corpus.DiffKind, currentValue, baseValue float64) {
 		if currentValue > baseValue*(1+CostTolerance) {
-			diffs = append(diffs, corpus.Diff{Kind: kind, TopK: topK, Current: currentValue, Baseline: baseValue})
+			diffs = append(diffs, corpus.Diff{
+				Kind: kind, TopK: topK, Current: currentValue, Baseline: baseValue,
+				Tolerance: baseValue * CostTolerance, Direction: corpus.DiffLowerIsBetter,
+			})
 		}
 	}
-	floor(DiffRecall, current.Quality.RecallAtK, base.Quality.RecallAtK)
-	floor(DiffPrecision, current.Quality.PrecisionAtK, base.Quality.PrecisionAtK)
-	floor(DiffMRR, current.Quality.MRRAtK, base.Quality.MRRAtK)
-	floor(DiffNDCG, current.Quality.NDCGAtK, base.Quality.NDCGAtK)
-	floor(DiffMAP, current.Quality.MAPAtK, base.Quality.MAPAtK)
-	floor(DiffHitRate, current.Quality.HitRateAtK, base.Quality.HitRateAtK)
+	floor(DiffRecall, current.Quality.Recall, base.Quality.Recall)
+	floor(DiffPrecision, current.Quality.Precision, base.Quality.Precision)
+	floor(DiffMRR, current.Quality.MRR, base.Quality.MRR)
+	floor(DiffNDCG, current.Quality.NDCG, base.Quality.NDCG)
+	floor(DiffMAP, current.Quality.MAP, base.Quality.MAP)
+	floor(DiffHitRate, current.Quality.HitRate, base.Quality.HitRate)
 	floor(DiffContextPrecision, current.Quality.ContextPrecision, base.Quality.ContextPrecision)
 	floor(DiffEvidencePresence, current.Quality.EvidencePresenceRate, base.Quality.EvidencePresenceRate)
 	if answer && current.Quality.AnswerAccuracy < base.Quality.AnswerAccuracy-AnswerTolerance {
 		diffs = append(diffs, corpus.Diff{
 			Kind: DiffAnswerAccuracy, TopK: topK,
 			Current: current.Quality.AnswerAccuracy, Baseline: base.Quality.AnswerAccuracy,
+			Tolerance: AnswerTolerance, Direction: corpus.DiffHigherIsBetter,
 		})
 	}
 	ceiling(DiffZeroRelevance, current.Quality.ZeroRelevanceRate, base.Quality.ZeroRelevanceRate)
@@ -320,7 +384,10 @@ func compareMetrics(base, current Metrics, topK int, answer bool, queries int) [
 	costCeiling(DiffModelTokens, current.Cost.ModelTokensPerQuery, base.Cost.ModelTokensPerQuery)
 	costCeiling(DiffRerankPromptTokens, current.Cost.RerankPromptTokensPerQuery, base.Cost.RerankPromptTokensPerQuery)
 	if current.Health.Errors > 0 {
-		diffs = append(diffs, corpus.Diff{Kind: DiffErrors, TopK: topK, Current: float64(current.Health.Errors)})
+		diffs = append(diffs, corpus.Diff{
+			Kind: DiffErrors, TopK: topK, Current: float64(current.Health.Errors),
+			Direction: corpus.DiffLowerIsBetter,
+		})
 	}
 	return diffs
 }

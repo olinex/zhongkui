@@ -144,7 +144,7 @@ RAG 基准臂评测
 
 ```bash
   zki benchmark rag arms --dataset scifact --scale medium --dimension rerank
-  zki benchmark rag arms --dimension adaptive --arms off,on --baseline
+  zki benchmark rag arms --dimension adaptive --arms off,on,fixed --baseline
   zki benchmark rag arms --dimension rewrite --arms off,on --baseline
   zki benchmark rag arms --dimension adaptive --arms on --dir /data/beir/scifact --out adaptive-on.json
 ```
@@ -154,10 +154,10 @@ RAG 基准臂评测
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
 | `--answer` | false | 启用答案级评测：每个臂在检索后用对话模型基于该臂的注入载荷生成答案，并按金标答案精确匹配打分（要求数据集提供金标答案，内置 longdoc 提供） |
-| `--arms` | all | 该维度下的臂：all（默认全部）或逗号分隔；rerank / adaptive 取 off、on，paths 取 keyword、vector、hybrid |
+| `--arms` | all | 该维度下的臂：all（默认全部）或逗号分隔；rerank / rewrite 取 off、on，adaptive 取 off、on、fixed（关闭自适应并固定取 --top-k 条），paths 取 keyword、vector、hybrid |
 | `--base-url` | https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets | BEIR 数据集下载基地址 |
 | `--baseline` | false | 把本次各臂的结果分别写回该臂的基线文件，而不是与基线比较 |
-| `--baseline-file` | - | 基线文件路径（仅在只评测单一臂时可用；默认按数据集、维度、规模与臂隔离到 testdata/golden/&lt;数据集>/&lt;维度>-&lt;规模>-&lt;off\|on>.json） |
+| `--baseline-file` | - | 基线文件路径（仅在只评测单一臂时可用；默认按数据集、维度、规模与臂隔离到 testdata/golden/&lt;数据集>/&lt;维度>-&lt;规模>-&lt;off\|on\|fixed>.json） |
 | `--cache-dir` | - | 数据集缓存根目录（默认用户缓存目录下的 zhongkui/beir） |
 | `--cleanup` | false | 评测结束后清理该租户的基准文档与分块 |
 | `--dataset` | scifact | BEIR 数据集名称（下载源下的同名 zip） |
@@ -170,7 +170,7 @@ RAG 基准臂评测
 | `--prepare-only` | false | 仅下载并准备数据集后退出（不执行评测） |
 | `--scale` | medium | 数据集规模档位：small \| medium \| large |
 | `--tenant` | - | 显式指定基准租户名；默认由 golden 目录下的绑定文件决定，准备索引时随机生成并写回绑定 |
-| `--top-k` | 5 | 评估深度 K：决定各指标的 @K 与展开预算判定；实际检索条数由 CAR 自适应决定（上限 retrieval.maxTopK） |
+| `--top-k` | 5 | 检索条数上限 K：固定条数臂按它取固定条数，其余臂只作上限；质量指标在每查询实际注入的条目上计算，不按它截断 |
 | `--warmup` | 1 | 每个臂先执行后丢弃的预热查询条数（默认 1） |
 
 ### zki benchmark rag calibrate
@@ -239,8 +239,27 @@ RAG 在线黄金标准评测
 | `--rewrite` | false | 启用查询改写（默认关闭：开启后每次检索先用 flash 档位生成查询变体并做多查询融合，质量与成本更接近生产口径） |
 | `--scale` | medium | 数据集规模档位：small \| medium \| large |
 | `--tenant` | - | 显式指定基准租户名；默认由 golden 目录下的绑定文件决定，准备索引时随机生成并写回绑定 |
-| `--top-k` | 5 | 评估深度 K：决定各指标的 @K 与展开预算判定；实际检索条数由 CAR 自适应决定（上限 retrieval.maxTopK） |
+| `--top-k` | 5 | 检索条数上限 K：固定条数臂按它取固定条数，其余臂只作上限；质量指标在每查询实际注入的条目上计算，不按它截断 |
 | `--warmup` | 1 | 每个臂先执行后丢弃的预热查询条数（默认 1） |
+
+### zki benchmark report
+
+基准报告汇总
+
+读取各基准命令 --out 产出的 JSON 报告，按 RAG 全链路环节汇总为一份单文件 HTML（内联样式与 SVG 图表，可离线打开）；不初始化依赖注入器、不连接数据库、不调用模型，因此可对历史报告离线重渲染。报告文案随默认语言输出。
+
+示例：
+
+```bash
+  zki benchmark report e2e.json arms.json --out report.html
+  zki benchmark report reports/*.json --out reports/benchmark.html
+```
+
+参数：
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--out` | - | HTML 报告输出路径（必填；父目录不存在时自动创建） |
 
 ### zki clear
 

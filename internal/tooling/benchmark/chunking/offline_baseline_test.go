@@ -131,3 +131,43 @@ func TestBaselineRoundTrip(t *testing.T) {
 		t.Error("LoadOfflineBaseline(missing) error = nil, want a hint to refresh the baseline")
 	}
 }
+
+// TestCompareBaselineDiffAnnotations 校验差异项带本次生效的容差与比较方向：检索指标允许下降
+// 检索容差，长度指标允许上升长度容差，结构保真与噪声清除是必须为 1 的硬门槛。
+func TestCompareBaselineDiffAnnotations(t *testing.T) {
+	info := baselineTestInfo()
+	base := NewOfflineBaseline(info, 5, baselineTestModes())
+	regressed := baselineTestModes()
+	regressed[0].RecallAtK = 0.5
+	regressed[0].ZeroRelevanceRate = 0.9
+	regressed[0].TooLongRate = 0.5
+	diffs, comparable := CompareOfflineBaseline(base, info, 5, regressed)
+	if !comparable {
+		t.Fatal("CompareOfflineBaseline(regressed) is not comparable, want comparable")
+	}
+	byKind := make(map[corpus.DiffKind]corpus.Diff, len(diffs))
+	for _, diff := range diffs {
+		byKind[diff.Kind] = diff
+	}
+	recall, ok := byKind[DiffRecall]
+	if !ok {
+		t.Fatalf("diffs = %+v, want a recall diff", diffs)
+	}
+	if recall.Tolerance != corpus.RetrievalTolerance || recall.Direction != corpus.DiffHigherIsBetter {
+		t.Errorf("recall diff = %+v, want retrieval tolerance and higher-is-better", recall)
+	}
+	zeroRelevance, ok := byKind[DiffZeroRelevance]
+	if !ok {
+		t.Fatalf("diffs = %+v, want a zero-relevance diff", diffs)
+	}
+	if zeroRelevance.Direction != corpus.DiffLowerIsBetter {
+		t.Errorf("zero-relevance direction = %q, want lower-is-better", zeroRelevance.Direction)
+	}
+	tooLong, ok := byKind[DiffTooLong]
+	if !ok {
+		t.Fatalf("diffs = %+v, want a too-long diff", diffs)
+	}
+	if tooLong.Tolerance != corpus.LengthTolerance || tooLong.Direction != corpus.DiffLowerIsBetter {
+		t.Errorf("too-long diff = %+v, want length tolerance and lower-is-better", tooLong)
+	}
+}

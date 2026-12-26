@@ -89,56 +89,67 @@ func runBenchmarkChunkingOffline(cmd *cobra.Command, _ []string) error {
 	summaries := chunking.SummarizeModes(reports)
 	printBenchmarkOfflineTable(summaries)
 	info := benchmarkDatasetInfo(acquireOpts, source, scale, stats)
-	if err := applyChunkingOfflineBaseline(v, info, topK, summaries); err != nil {
-		return err
-	}
+	// 报告先落盘再返回门禁错误：退化运行同样留下可汇总的产物
+	gate, gateErr := applyChunkingOfflineBaseline(v, info, topK, summaries)
 	report := chunking.Report{
 		Dataset: info,
 		Offline: &chunking.OfflineReport{Modes: summaries},
+		Gate:    &gate,
 	}
-	return writeBenchmarkReport(outPath, report)
+	if err := writeBenchmarkReport(outPath, report); err != nil {
+		return err
+	}
+	return gateErr
 }
 
-// applyChunkingOfflineBaseline 处理离线切片基线：--baseline 把本次结果写回基线；--no-baseline 跳过
-// 比较；默认按容差与基线比较，指标劣化时返回错误（供 CI/本地门禁用）。数据集指纹（名称、档位、
-// 规模、评估深度）与基线不一致时跳过比较并告警。
-func applyChunkingOfflineBaseline(v *viper.Viper, info corpus.DatasetInfo, topK int, modes []chunking.ModeSummary) error {
+// applyChunkingOfflineBaseline 处理离线切片基线并返回门禁结论：--baseline 把本次结果写回基线；
+// --no-baseline 跳过比较；默认按容差与基线比较，指标劣化时返回错误（供 CI/本地门禁用）。数据集
+// 指纹（名称、档位、规模、评估深度）与基线不一致时跳过比较并告警。
+func applyChunkingOfflineBaseline(v *viper.Viper, info corpus.DatasetInfo, topK int,
+	modes []chunking.ModeSummary) (corpus.Gate, error) {
 	refresh := v.GetBool("baseline")
 	skip := v.GetBool("no-baseline")
 	if refresh && skip {
-		return errors.New(translate.T("cli.benchmark.baseline-conflict", nil))
-	}
-	if skip {
-		return nil
+		return corpus.Gate{Status: corpus.GateUnknown}, errors.New(translate.T("cli.benchmark.baseline-conflict", nil))
 	}
 	path := strings.TrimSpace(v.GetString("baseline-file"))
 	explicit := path != ""
 	if path == "" {
 		path = chunking.OfflineBaselinePath(info.Name, info.Scale)
 	}
+	gate := corpus.Gate{Status: corpus.GateSkipped, BaselinePath: path}
+	if skip {
+		return gate, nil
+	}
 	if refresh {
 		if err := chunking.SaveOfflineBaseline(path, chunking.NewOfflineBaseline(info, topK, modes)); err != nil {
-			return err
+			return gate, err
 		}
+		gate.Status = corpus.GateRefreshed
 		pterm.Success.Println(translate.T("cli.benchmark.baseline-written", map[string]any{"Path": path}))
-		return nil
+		return gate, nil
 	}
 	base, err := chunking.LoadOfflineBaseline(path)
 	if err != nil {
 		// 未显式指定基线文件时，当前数据集与档位可能尚未建立基线：跳过比较并提示生成方式，
 		// 不把「还没有这个口径的基线」当作运行失败。
+		gate.Status = corpus.GateBaselineMissing
 		if !explicit {
 			pterm.Info.Println(translate.T("cli.benchmark.baseline-absent", map[string]any{"Path": path}))
-			return nil
+			return gate, nil
 		}
-		return err
+		return gate, err
 	}
 	diffs, comparable := chunking.CompareOfflineBaseline(base, info, topK, modes)
+	gate.Comparable = comparable
+	gate.Diffs = diffs
 	if !comparable {
+		gate.Status = corpus.GateIncomparable
 		pterm.Warning.Println(translate.T("cli.benchmark.baseline-incomparable", map[string]any{"Path": path}))
-		return nil
+		return gate, nil
 	}
 	if len(diffs) > 0 {
+		gate.Status = corpus.GateRegressed
 		for _, diff := range diffs {
 			pterm.Error.Println(translate.T("cli.benchmark.baseline-diff."+string(diff.Kind), map[string]any{
 				"Target":   diff.Target,
@@ -147,10 +158,11 @@ func applyChunkingOfflineBaseline(v *viper.Viper, info corpus.DatasetInfo, topK 
 				"Baseline": formatBenchmarkRate(diff.Baseline),
 			}))
 		}
-		return errors.New(translate.T("cli.benchmark.baseline-regressed", map[string]any{"Path": path}))
+		return gate, errors.New(translate.T("cli.benchmark.baseline-regressed", map[string]any{"Path": path}))
 	}
+	gate.Status = corpus.GatePassed
 	pterm.Success.Println(translate.T("cli.benchmark.baseline-passed", map[string]any{"Path": path}))
-	return nil
+	return gate, nil
 }
 
 // runBenchmarkChunkingOnline 执行在线切片检索评测：获取并裁剪数据集 → 导入知识库 → 真实检索评估 →
@@ -232,14 +244,17 @@ func runBenchmarkChunkingOnline(cmd *cobra.Command, _ []string) error {
 		pterm.Success.Println(translate.T("cli.benchmark.cleanup-done", map[string]any{"Tenant": online.Tenant}))
 	}
 	info := benchmarkDatasetInfo(acquireOpts, source, scale, stats)
-	if err := applyChunkingOnlineBaseline(v, info, topK, online); err != nil {
-		return err
-	}
+	// 报告先落盘再返回门禁错误：退化运行同样留下可汇总的产物
+	gate, gateErr := applyChunkingOnlineBaseline(v, info, topK, online)
 	report := chunking.Report{
 		Dataset: info,
 		Online:  &online,
+		Gate:    &gate,
 	}
-	return writeBenchmarkReport(outPath, report)
+	if err := writeBenchmarkReport(outPath, report); err != nil {
+		return err
+	}
+	return gateErr
 }
 
 // benchmarkSearchPaths 读取并校验在线基准执行的检索路：hybrid（默认）/ vector / keyword。
@@ -256,43 +271,60 @@ func benchmarkSearchPaths(v *viper.Viper) (config.RetrievalPaths, error) {
 	}
 }
 
-// applyChunkingOnlineBaseline 处理在线切片基线：--baseline 把本次报告写回基线；--no-baseline
-// 跳过比较；默认按容差与基线比较，指标退化时返回错误。启用 LLM 重排时结果不确定，基线比较降级
-// 为告警；指纹（数据集、规模、评估深度、检索路、重排开关）不一致时同样跳过并告警。
-func applyChunkingOnlineBaseline(v *viper.Viper, info corpus.DatasetInfo, topK int, report chunking.OnlineReport) error {
+// applyChunkingOnlineBaseline 处理在线切片基线并返回门禁结论：--baseline 把本次报告写回基线；
+// --no-baseline 跳过比较；默认按容差与基线比较，指标退化时返回错误。启用 LLM 重排时结果不确定，
+// 基线比较降级为告警；指纹（数据集、规模、评估深度、检索路、重排开关）不一致时同样跳过并告警；
+// 基线文件缺失且未显式指定时按「该口径尚无基线」跳过（门禁记为缺基线），显式指定的缺失仍报错。
+func applyChunkingOnlineBaseline(v *viper.Viper, info corpus.DatasetInfo, topK int,
+	report chunking.OnlineReport) (corpus.Gate, error) {
 	refresh := v.GetBool("baseline")
 	skip := v.GetBool("no-baseline")
 	if refresh && skip {
-		return errors.New(translate.T("cli.benchmark.baseline-conflict", nil))
-	}
-	if skip {
-		return nil
+		return corpus.Gate{Status: corpus.GateUnknown}, errors.New(translate.T("cli.benchmark.baseline-conflict", nil))
 	}
 	path := strings.TrimSpace(v.GetString("baseline-file"))
+	explicit := path != ""
 	if path == "" {
 		path = chunking.OnlineBaselinePath(info.Name, report.SearchPath)
 	}
+	gate := corpus.Gate{Status: corpus.GateSkipped, BaselinePath: path}
+	if skip {
+		return gate, nil
+	}
 	if report.Rerank {
+		gate.Status = corpus.GateObservationOnly
 		pterm.Warning.Println(translate.T("cli.benchmark.online-baseline-rerank", map[string]any{"Path": path}))
-		return nil
+		return gate, nil
 	}
 	if refresh {
 		if err := chunking.SaveOnlineBaseline(path, chunking.NewOnlineBaseline(info, topK, report)); err != nil {
-			return err
+			return gate, err
 		}
+		gate.Status = corpus.GateRefreshed
 		pterm.Success.Println(translate.T("cli.benchmark.online-baseline-written", map[string]any{"Path": path}))
-		return nil
+		return gate, nil
 	}
 	base, err := chunking.LoadOnlineBaseline(path)
 	if err != nil {
-		return err
+		gate.Status = corpus.GateBaselineMissing
+		// 未显式指定基线文件时，当前数据集与检索路可能尚未建立基线：跳过比较并提示生成方式，
+		// 不把「还没有这个口径的基线」当作运行失败。
+		if !explicit {
+			pterm.Info.Println(translate.T("cli.benchmark.online-baseline-absent", map[string]any{"Path": path}))
+			return gate, nil
+		}
+		return gate, err
 	}
 	diffs, comparable := chunking.CompareOnlineBaseline(base, info, topK, report)
+	gate.Comparable = comparable
+	gate.Diffs = diffs
 	if !comparable {
+		gate.Status = corpus.GateIncomparable
 		pterm.Warning.Println(translate.T("cli.benchmark.online-baseline-incomparable", map[string]any{"Path": path}))
-		return nil
+		return gate, nil
 	}
 	if len(diffs) > 0 {
+		gate.Status = corpus.GateRegressed
 		for _, diff := range diffs {
 			pterm.Error.Println(translate.T("cli.benchmark.online-diff."+string(diff.Kind), map[string]any{
 				"Target":   diff.Target,
@@ -301,10 +333,11 @@ func applyChunkingOnlineBaseline(v *viper.Viper, info corpus.DatasetInfo, topK i
 				"Baseline": formatBenchmarkRate(diff.Baseline),
 			}))
 		}
-		return errors.New(translate.T("cli.benchmark.online-baseline-regressed", map[string]any{"Path": path}))
+		return gate, errors.New(translate.T("cli.benchmark.online-baseline-regressed", map[string]any{"Path": path}))
 	}
+	gate.Status = corpus.GatePassed
 	pterm.Success.Println(translate.T("cli.benchmark.online-baseline-passed", map[string]any{"Path": path}))
-	return nil
+	return gate, nil
 }
 
 // printBenchmarkOfflineTable 输出离线各切片模式的汇总指标。

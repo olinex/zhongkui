@@ -44,8 +44,8 @@ func TestBenchmarkArmDimension(t *testing.T) {
 	}
 }
 
-// TestBenchmarkArmValues 校验 --arms 按维度解析：开关维度取 off / on，检索路维度取
-// keyword / vector / hybrid；空值与 all 取该维度的全部臂，非法取值报错。
+// TestBenchmarkArmValues 校验 --arms 按维度解析：开关维度取 off / on，自适应条数维度另有 fixed，
+// 检索路维度取 keyword / vector / hybrid；空值与 all 取该维度的全部臂，非法取值报错。
 func TestBenchmarkArmValues(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -55,13 +55,15 @@ func TestBenchmarkArmValues(t *testing.T) {
 		fails     bool
 	}{
 		{name: "开关维度空值表示全部臂", dimension: rag.ArmDimensionRerank, raw: "", want: []string{"off", "on"}},
-		{name: "开关维度 all", dimension: rag.ArmDimensionAdaptive, raw: "all", want: []string{"off", "on"}},
+		{name: "自适应维度 all 含固定条数臂", dimension: rag.ArmDimensionAdaptive, raw: "all", want: []string{"off", "on", "fixed"}},
 		{name: "仅开启", dimension: rag.ArmDimensionRerank, raw: "on", want: []string{"on"}},
 		{name: "仅关闭", dimension: rag.ArmDimensionAdaptive, raw: "off", want: []string{"off"}},
+		{name: "固定条数臂", dimension: rag.ArmDimensionAdaptive, raw: "fixed", want: []string{"fixed"}},
 		{name: "改写维度空值表示全部臂", dimension: rag.ArmDimensionRewrite, raw: "", want: []string{"off", "on"}},
 		{name: "改写维度只取关闭", dimension: rag.ArmDimensionRewrite, raw: "off", want: []string{"off"}},
 		{name: "逗号清单去重", dimension: rag.ArmDimensionRerank, raw: "on, off ,on", want: []string{"on", "off"}},
 		{name: "开关维度拒绝路径名", dimension: rag.ArmDimensionRerank, raw: "keyword", fails: true},
+		{name: "非自适应维度拒绝固定条数臂", dimension: rag.ArmDimensionRerank, raw: "fixed", fails: true},
 		{name: "检索路维度 all", dimension: rag.ArmDimensionPaths, raw: "all", want: []string{"keyword", "vector", "hybrid"}},
 		{name: "检索路维度指定单路", dimension: rag.ArmDimensionPaths, raw: "vector,keyword", want: []string{"vector", "keyword"}},
 		{name: "检索路维度拒绝开关取值", dimension: rag.ArmDimensionPaths, raw: "on", fails: true},

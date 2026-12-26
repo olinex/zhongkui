@@ -163,48 +163,76 @@ func CompareOfflineBaseline(base Baseline, info corpus.DatasetInfo, topK int,
 		seen[baseMode.Mode] = struct{}{}
 		mode, ok := current[baseMode.Mode]
 		if !ok {
-			diffs = append(diffs, corpus.Diff{Kind: DiffMissingMode, Target: baseMode.Mode})
+			diffs = append(diffs, corpus.Diff{Kind: DiffMissingMode, Target: baseMode.Mode, Direction: corpus.DiffExact})
 			continue
 		}
 		diffs = append(diffs, compareMode(baseMode, mode)...)
 	}
 	for _, mode := range modes {
 		if _, ok := seen[mode.Mode]; !ok {
-			diffs = append(diffs, corpus.Diff{Kind: DiffExtraMode, Target: mode.Mode})
+			diffs = append(diffs, corpus.Diff{Kind: DiffExtraMode, Target: mode.Mode, Direction: corpus.DiffExact})
 		}
 	}
 	return diffs, true
 }
 
-// compareMode 比较单个模式的指标，返回不达标项。
+// compareMode 比较单个模式的指标，返回不达标项；每项带本次生效的容差与比较方向，供展示层画
+// 容差带并判断「变好还是变坏」。
 func compareMode(base, current ModeSummary) []corpus.Diff {
 	var diffs []corpus.Diff
 	if current.StructureFidelity < 1 {
-		diffs = append(diffs, corpus.Diff{Kind: DiffStructure, Target: current.Mode, Current: current.StructureFidelity})
+		diffs = append(diffs, corpus.Diff{
+			Kind: DiffStructure, Target: current.Mode, Current: current.StructureFidelity,
+			Baseline: 1, Direction: corpus.DiffHigherIsBetter,
+		})
 	}
 	if current.NoiseClearance < 1 {
-		diffs = append(diffs, corpus.Diff{Kind: DiffNoise, Target: current.Mode, Current: current.NoiseClearance})
+		diffs = append(diffs, corpus.Diff{
+			Kind: DiffNoise, Target: current.Mode, Current: current.NoiseClearance,
+			Baseline: 1, Direction: corpus.DiffHigherIsBetter,
+		})
 	}
 	if floor := base.RecallAtK - corpus.RetrievalTolerance; current.RecallAtK < floor {
-		diffs = append(diffs, corpus.Diff{Kind: DiffRecall, Target: current.Mode, TopK: current.TopK, Current: current.RecallAtK, Baseline: base.RecallAtK})
+		diffs = append(diffs, corpus.Diff{
+			Kind: DiffRecall, Target: current.Mode, TopK: current.TopK, Current: current.RecallAtK,
+			Baseline: base.RecallAtK, Tolerance: corpus.RetrievalTolerance, Direction: corpus.DiffHigherIsBetter,
+		})
 	}
 	if floor := base.MRRAtK - corpus.RetrievalTolerance; current.MRRAtK < floor {
-		diffs = append(diffs, corpus.Diff{Kind: DiffMRR, Target: current.Mode, TopK: current.TopK, Current: current.MRRAtK, Baseline: base.MRRAtK})
+		diffs = append(diffs, corpus.Diff{
+			Kind: DiffMRR, Target: current.Mode, TopK: current.TopK, Current: current.MRRAtK,
+			Baseline: base.MRRAtK, Tolerance: corpus.RetrievalTolerance, Direction: corpus.DiffHigherIsBetter,
+		})
 	}
 	if floor := base.NDCGAtK - corpus.RetrievalTolerance; current.NDCGAtK < floor {
-		diffs = append(diffs, corpus.Diff{Kind: DiffNDCG, Target: current.Mode, TopK: current.TopK, Current: current.NDCGAtK, Baseline: base.NDCGAtK})
+		diffs = append(diffs, corpus.Diff{
+			Kind: DiffNDCG, Target: current.Mode, TopK: current.TopK, Current: current.NDCGAtK,
+			Baseline: base.NDCGAtK, Tolerance: corpus.RetrievalTolerance, Direction: corpus.DiffHigherIsBetter,
+		})
 	}
 	if floor := base.PrecisionAtK - corpus.RetrievalTolerance; current.PrecisionAtK < floor {
-		diffs = append(diffs, corpus.Diff{Kind: DiffPrecision, Target: current.Mode, TopK: current.TopK, Current: current.PrecisionAtK, Baseline: base.PrecisionAtK})
+		diffs = append(diffs, corpus.Diff{
+			Kind: DiffPrecision, Target: current.Mode, TopK: current.TopK, Current: current.PrecisionAtK,
+			Baseline: base.PrecisionAtK, Tolerance: corpus.RetrievalTolerance, Direction: corpus.DiffHigherIsBetter,
+		})
 	}
 	if ceiling := base.ZeroRelevanceRate + corpus.RetrievalTolerance; current.ZeroRelevanceRate > ceiling {
-		diffs = append(diffs, corpus.Diff{Kind: DiffZeroRelevance, Target: current.Mode, TopK: current.TopK, Current: current.ZeroRelevanceRate, Baseline: base.ZeroRelevanceRate})
+		diffs = append(diffs, corpus.Diff{
+			Kind: DiffZeroRelevance, Target: current.Mode, TopK: current.TopK, Current: current.ZeroRelevanceRate,
+			Baseline: base.ZeroRelevanceRate, Tolerance: corpus.RetrievalTolerance, Direction: corpus.DiffLowerIsBetter,
+		})
 	}
 	if ceiling := base.TooShortRate + corpus.LengthTolerance; current.TooShortRate > ceiling {
-		diffs = append(diffs, corpus.Diff{Kind: DiffTooShort, Target: current.Mode, Current: current.TooShortRate, Baseline: base.TooShortRate})
+		diffs = append(diffs, corpus.Diff{
+			Kind: DiffTooShort, Target: current.Mode, Current: current.TooShortRate,
+			Baseline: base.TooShortRate, Tolerance: corpus.LengthTolerance, Direction: corpus.DiffLowerIsBetter,
+		})
 	}
 	if ceiling := base.TooLongRate + corpus.LengthTolerance; current.TooLongRate > ceiling {
-		diffs = append(diffs, corpus.Diff{Kind: DiffTooLong, Target: current.Mode, Current: current.TooLongRate, Baseline: base.TooLongRate})
+		diffs = append(diffs, corpus.Diff{
+			Kind: DiffTooLong, Target: current.Mode, Current: current.TooLongRate,
+			Baseline: base.TooLongRate, Tolerance: corpus.LengthTolerance, Direction: corpus.DiffLowerIsBetter,
+		})
 	}
 	return diffs
 }

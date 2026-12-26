@@ -10,6 +10,7 @@ import (
 
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/tooling/benchmark/corpus"
 )
 
 // Report 是一次抓包基准运行的完整报告。
@@ -18,6 +19,8 @@ type Report struct {
 	Platform string `json:"platform"`
 	// Outcomes 按执行顺序的用例结果
 	Outcomes []Outcome `json:"outcomes"`
+	// Gate 本次基线门禁结论（未涉及基线时为 nil）
+	Gate *corpus.Gate `json:"gate,omitempty"`
 }
 
 // WriteReport 把报告写入 path（缩进 JSON）；父目录不存在或写入失败时返回错误。

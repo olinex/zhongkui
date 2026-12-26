@@ -9,6 +9,7 @@
 - [func ArmBaselinePath\(dataset, scale string, dimension ArmDimension, arm Arm\) string](<#ArmBaselinePath>)
 - [func ArmDimensionValues\(\) \[\]string](<#ArmDimensionValues>)
 - [func ArmGateable\(dimension ArmDimension, arm Arm\) bool](<#ArmGateable>)
+- [func ArmValues\(dimension ArmDimension\) \[\]string](<#ArmValues>)
 - [func BaselinePath\(dataset, scale string\) string](<#BaselinePath>)
 - [func CompareBaseline\(base Baseline, info corpus.DatasetInfo, target Target\) \(diffs \[\]corpus.Diff, comparable bool\)](<#CompareBaseline>)
 - [func PathArmValues\(\) \[\]string](<#PathArmValues>)
@@ -18,6 +19,7 @@
 - [func WriteReport\(path string, report Report\) error](<#WriteReport>)
 - [type Arm](<#Arm>)
   - [func ArmFor\(dimension ArmDimension, on bool, settings config.Settings\) Arm](<#ArmFor>)
+  - [func FixedArm\(settings config.Settings, topK int\) Arm](<#FixedArm>)
   - [func PathArm\(settings config.Settings, paths config.RetrievalPaths\) Arm](<#PathArm>)
   - [func \(a Arm\) ID\(dimension ArmDimension\) string](<#Arm.ID>)
 - [type ArmDimension](<#ArmDimension>)
@@ -60,22 +62,35 @@
 
 ## Constants
 
+<a name="ArmIDOff"></a>基准臂短名：命令行取值、基线文件名与本地化键都以本处为唯一来源。
+
+```go
+const (
+    // ArmIDOff 开关关闭臂
+    ArmIDOff = "off"
+    // ArmIDOn 开关开启臂
+    ArmIDOn = "on"
+    // ArmIDFixed 自适应条数维度的固定条数臂：关闭自适应并把最终条数固定为评估深度
+    ArmIDFixed = "fixed"
+)
+```
+
 <a name="DiffRecall"></a>端到端基线差异类型取值。
 
 ```go
 const (
-    // DiffRecall Recall@K 低于基线
-    DiffRecall corpus.DiffKind = "recallAtK"
-    // DiffPrecision Precision@K 低于基线
-    DiffPrecision corpus.DiffKind = "precisionAtK"
-    // DiffMRR MRR@K 低于基线
-    DiffMRR corpus.DiffKind = "mrrAtK"
-    // DiffNDCG NDCG@K 低于基线
-    DiffNDCG corpus.DiffKind = "ndcgAtK"
-    // DiffMAP MAP@K 低于基线
-    DiffMAP corpus.DiffKind = "mapAtK"
-    // DiffHitRate HitRate@K 低于基线
-    DiffHitRate corpus.DiffKind = "hitRateAtK"
+    // DiffRecall Recall 低于基线
+    DiffRecall corpus.DiffKind = "recall"
+    // DiffPrecision Precision 低于基线
+    DiffPrecision corpus.DiffKind = "precision"
+    // DiffMRR MRR 低于基线
+    DiffMRR corpus.DiffKind = "mrr"
+    // DiffNDCG NDCG 低于基线
+    DiffNDCG corpus.DiffKind = "ndcg"
+    // DiffMAP MAP 低于基线
+    DiffMAP corpus.DiffKind = "map"
+    // DiffHitRate HitRate 低于基线
+    DiffHitRate corpus.DiffKind = "hitRate"
     // DiffContextPrecision 上下文精确率低于基线
     DiffContextPrecision corpus.DiffKind = "contextPrecision"
     // DiffEvidencePresence 证据命中率低于基线
@@ -134,7 +149,7 @@ var ErrIndexNotReady = errors.New("rag: benchmark index is not ready")
 ```
 
 <a name="ArmBaselinePath"></a>
-## func [ArmBaselinePath](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L36>)
+## func [ArmBaselinePath](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L49>)
 
 ```go
 func ArmBaselinePath(dataset, scale string, dimension ArmDimension, arm Arm) string
@@ -152,7 +167,7 @@ func ArmDimensionValues() []string
 ArmDimensionValues 返回基准臂维度取值清单（声明顺序即展示顺序）；命令行解析与文档均以本处 为唯一来源。
 
 <a name="ArmGateable"></a>
-## func [ArmGateable](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L118>)
+## func [ArmGateable](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L161>)
 
 ```go
 func ArmGateable(dimension ArmDimension, arm Arm) bool
@@ -160,8 +175,17 @@ func ArmGateable(dimension ArmDimension, arm Arm) bool
 
 ArmGateable 报告该臂是否参与基线门禁：开启精细重排或查询改写都依赖模型生成、结果不确定， 只允许落盘基线，比较降级为告警；自适应条数、检索路与关闭改写的检索是确定性的，可以正常门禁。
 
+<a name="ArmValues"></a>
+## func [ArmValues](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L84>)
+
+```go
+func ArmValues(dimension ArmDimension) []string
+```
+
+ArmValues 返回某维度下合法的臂短名清单（声明顺序即展示顺序）：开关维度为 off / on，自适应 条数维度额外含固定条数臂 fixed；检索路维度按路取值（见 PathArmValues）。命令行解析与文档的 合法取值都以本函数为准。
+
 <a name="BaselinePath"></a>
-## func [BaselinePath](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L30>)
+## func [BaselinePath](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L43>)
 
 ```go
 func BaselinePath(dataset, scale string) string
@@ -170,7 +194,7 @@ func BaselinePath(dataset, scale string) string
 BaselinePath 返回端到端黄金基线的默认路径：\<数据集\>/golden\-\<规模\>.json，两段先收敛为安全路径段。
 
 <a name="CompareBaseline"></a>
-## func [CompareBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L268>)
+## func [CompareBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L322>)
 
 ```go
 func CompareBaseline(base Baseline, info corpus.DatasetInfo, target Target) (diffs []corpus.Diff, comparable bool)
@@ -188,7 +212,7 @@ func PathArmValues() []string
 PathArmValues 返回检索路维度的臂取值（声明顺序即展示顺序）：两条单路在前、混合在后，便于 对比表按「单路 → 混合」阅读。它是命令行 \-\-arms 在 paths 维度下的唯一取值来源。
 
 <a name="SaveBaseline"></a>
-## func [SaveBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L188>)
+## func [SaveBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L242>)
 
 ```go
 func SaveBaseline(path string, baseline Baseline) error
@@ -215,7 +239,7 @@ func TenantBindingPath(dataset, scale string) string
 TenantBindingPath 返回绑定文件的默认路径：\<数据集\>/tenant\-\<规模\>.json，两段先收敛为安全路径段。
 
 <a name="WriteReport"></a>
-## func [WriteReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L277>)
+## func [WriteReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L296>)
 
 ```go
 func WriteReport(path string, report Report) error
@@ -224,7 +248,7 @@ func WriteReport(path string, report Report) error
 WriteReport 把报告写入 path（缩进 JSON）；父目录不存在或写入失败时返回错误。
 
 <a name="Arm"></a>
-## type [Arm](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L56-L66>)
+## type [Arm](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L66-L79>)
 
 Arm 是一次被测的检索口径：各字段都是本次生效值，未被翻转的维度取行为参数默认值。
 
@@ -239,11 +263,14 @@ type Arm struct {
     AdaptiveTopK bool
     // Rewrite 是否在检索前改写查询（多查询融合）
     Rewrite bool
+    // FixedTopK 关闭自适应条数并把最终条数固定为该值（0 表示不固定）：只用于自适应条数维度的
+    // 固定条数对照臂，与条数上限的区别是它把上限直接收紧到评估深度
+    FixedTopK int
 }
 ```
 
 <a name="ArmFor"></a>
-### func [ArmFor](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L92>)
+### func [ArmFor](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L123>)
 
 ```go
 func ArmFor(dimension ArmDimension, on bool, settings config.Settings) Arm
@@ -251,8 +278,17 @@ func ArmFor(dimension ArmDimension, on bool, settings config.Settings) Arm
 
 ArmFor 返回某维度下翻转取值为 on（或 off）的臂：未被翻转的开关取行为参数当前值。维度取值 由调用方先按 ArmDimensionValues 校验，非法维度（含三值的检索路维度）返回零值臂——检索路维度 必须用 PathArm 构造。
 
+<a name="FixedArm"></a>
+### func [FixedArm](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L150>)
+
+```go
+func FixedArm(settings config.Settings, topK int) Arm
+```
+
+FixedArm 返回自适应条数维度的固定条数对照臂：关闭自适应条数并把最终条数固定为 topK，其余开关 取行为参数当前值。它把「自适应条数的断簇决策」与「单纯按固定深度截断」分离——与 off 臂相比只差 条数上限，与 on 臂相比只差是否自适应。
+
 <a name="PathArm"></a>
-### func [PathArm](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L107>)
+### func [PathArm](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L138>)
 
 ```go
 func PathArm(settings config.Settings, paths config.RetrievalPaths) Arm
@@ -261,13 +297,13 @@ func PathArm(settings config.Settings, paths config.RetrievalPaths) Arm
 PathArm 返回检索路维度的臂：只覆盖本次执行的路，精细重排与自适应条数取行为参数当前值， 使各臂之间只差「跑哪条路」这一项。
 
 <a name="Arm.ID"></a>
-### func \(Arm\) [ID](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L69>)
+### func \(Arm\) [ID](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L97>)
 
 ```go
 func (a Arm) ID(dimension ArmDimension) string
 ```
 
-ID 返回该臂在所属维度下的短名（off / on，检索路维度下为路径名），用于基线文件名与逐臂标识。
+ID 返回该臂在所属维度下的短名（off / on / fixed，检索路维度下为路径名），用于基线文件名与 逐臂标识。
 
 <a name="ArmDimension"></a>
 ## type [ArmDimension](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L19>)
@@ -295,9 +331,9 @@ const (
 ```
 
 <a name="ArmMetrics"></a>
-## type [ArmMetrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L130-L139>)
+## type [ArmMetrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L173-L184>)
 
-ArmMetrics 是单一基准臂的评测结果：臂口径、四段指标与逐查询明细。
+ArmMetrics 是单一基准臂的评测结果：臂口径、四段指标、逐查询明细与本次门禁结论。
 
 ```go
 type ArmMetrics struct {
@@ -307,13 +343,15 @@ type ArmMetrics struct {
     Profile Profile `json:"profile"`
     // Metrics 质量、成本、性能与稳定性四段指标
     Metrics
+    // Gate 该臂的基线门禁结论（不参与可比性；未涉及基线时为 nil）
+    Gate *corpus.Gate `json:"gate,omitempty"`
     // Queries 逐查询明细（不携带分块或文档正文）
     Queries []QueryRecord `json:"queries,omitempty"`
 }
 ```
 
 <a name="ArmReport"></a>
-## type [ArmReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L142-L162>)
+## type [ArmReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L187-L207>)
 
 ArmReport 是基准臂评测结果：共享的索引与口径信息 \+ 逐臂指标。
 
@@ -327,7 +365,7 @@ type ArmReport struct {
     Dimension ArmDimension `json:"dimension"`
     // Answer 是否启用答案级评测
     Answer bool `json:"answer"`
-    // TopK 本次评测的评估深度（命令行 --top-k，只决定指标 @K）
+    // TopK 本次评测的检索条数上限（命令行 --top-k）：只在固定条数臂里作为固定深度
     TopK int `json:"topK"`
     // Index 索引侧规模与耗时
     Index IndexStats `json:"index"`
@@ -342,7 +380,7 @@ type ArmReport struct {
 ```
 
 <a name="EvaluateArms"></a>
-### func [EvaluateArms](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L167-L168>)
+### func [EvaluateArms](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/arms.go#L212-L213>)
 
 ```go
 func EvaluateArms(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, info corpus.DatasetInfo, opts Options, dimension ArmDimension, arms []Arm, queryProgress corpus.CountProgress) (ArmReport, error)
@@ -351,14 +389,20 @@ func EvaluateArms(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset,
 EvaluateArms 执行基准臂评测：复用已就绪索引，对每个臂依次预热与评测并聚合指标；各臂共用同一 份索引与同一组查询，差异只能归因到被翻转的开关。queryProgress 可为 nil（不上报进度），它按 「查询数 × 臂数」的总量累计推进。
 
 <a name="Baseline"></a>
-## type [Baseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L62-L69>)
+## type [Baseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L76-L89>)
 
-Baseline 是一次在线黄金评测的基线：租户名（审计）\+ 指纹 \+ 质量、成本与稳定性指标。
+Baseline 是一次在线黄金评测的基线：租户名与生成审计信息（均属审计）\+ 指纹 \+ 质量、成本与 稳定性指标。
 
 ```go
 type Baseline struct {
     // Tenant 生成基线时索引所在的租户名：只用于审计「这批指标来自哪个索引」，不参与可比性
     Tenant string `json:"tenant"`
+    // GeneratedAt 基线生成时间（RFC3339、UTC）：只用于审计「同目录基线是否同批次生成」，不参与
+    // 可比性——同一口径的分批生成会让质量与成本口径漂移而无从察觉
+    GeneratedAt string `json:"generatedAt"`
+    // Build 生成基线时的构建标识（VCS 修订短标识，脏工作树追加 -dirty，取不到时为 unknown）：
+    // 只用于审计这份基线出自哪次构建，不参与可比性
+    Build string `json:"build"`
     // Key 可比性指纹
     Key BaselineKey `json:"key"`
     // Metrics 质量、成本与稳定性指标（性能段不落盘）
@@ -367,7 +411,7 @@ type Baseline struct {
 ```
 
 <a name="LoadBaseline"></a>
-### func [LoadBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L172>)
+### func [LoadBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L226>)
 
 ```go
 func LoadBaseline(path string) (Baseline, error)
@@ -376,16 +420,16 @@ func LoadBaseline(path string) (Baseline, error)
 LoadBaseline 读取黄金基线：文件不存在或格式非法时返回英文错误（提示先用 \-\-baseline 生成）。
 
 <a name="NewBaseline"></a>
-### func [NewBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L91>)
+### func [NewBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L111>)
 
 ```go
 func NewBaseline(info corpus.DatasetInfo, tenant string, target Target) Baseline
 ```
 
-NewBaseline 由数据集信息、租户与本次口径生成基线：比率与均值四舍五入到四位小数使评审 diff 稳定；性能段丢弃（环境噪声）后保存。
+NewBaseline 由数据集信息、租户与本次口径生成基线：比率与均值四舍五入到四位小数使评审 diff 稳定；性能段丢弃（环境噪声）后保存；同时写入生成时间与构建标识供审计。
 
 <a name="BaselineKey"></a>
-## type [BaselineKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L44-L59>)
+## type [BaselineKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L57-L72>)
 
 BaselineKey 是黄金基线的可比性指纹：数据集、规模、评估深度、答案级开关与口径快照。口径快照 覆盖检索、切片与 embedding 三条链路上决定质量的配置，任一项不同即不可比——否则换融合策略、 换切片预算或换 embedding 模型后仍会被当作「同一口径」比较。
 
@@ -445,7 +489,7 @@ type ChunkingProfile struct {
 ```
 
 <a name="Cost"></a>
-## type [Cost](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L73-L110>)
+## type [Cost](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L74-L111>)
 
 Cost 是一次评测的成本指标：token 均值、分位与模型侧总用量。
 
@@ -491,7 +535,7 @@ type Cost struct {
 ```
 
 <a name="Health"></a>
-## type [Health](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L136-L151>)
+## type [Health](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L137-L152>)
 
 Health 是一次评测的稳定性观测。
 
@@ -515,7 +559,7 @@ type Health struct {
 ```
 
 <a name="IndexStats"></a>
-## type [IndexStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L180-L197>)
+## type [IndexStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L181-L198>)
 
 IndexStats 是评测的索引侧规模与耗时。
 
@@ -541,7 +585,7 @@ type IndexStats struct {
 ```
 
 <a name="Prepare"></a>
-### func [Prepare](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/e2e.go#L709-L710>)
+### func [Prepare](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/e2e.go#L736-L737>)
 
 ```go
 func Prepare(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, opts Options, importProgress corpus.CountProgress) (IndexStats, string, error)
@@ -599,7 +643,7 @@ type LatencyStats struct {
 ```
 
 <a name="Metrics"></a>
-## type [Metrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L166-L177>)
+## type [Metrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L167-L178>)
 
 Metrics 是一次评测的汇总指标：质量、成本、性能与稳定性四段。
 
@@ -687,7 +731,7 @@ type PathAttribution struct {
 ```
 
 <a name="Performance"></a>
-## type [Performance](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L113-L133>)
+## type [Performance](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L114-L134>)
 
 Performance 是一次评测的性能指标：各阶段耗时分布与串行吞吐。
 
@@ -732,28 +776,28 @@ type Profile struct {
 ```
 
 <a name="Quality"></a>
-## type [Quality](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L28-L70>)
+## type [Quality](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L29-L71>)
 
-Quality 是一次评测的质量指标：前半为检索相关性，后半为注入上下文的质量。
+Quality 是一次评测的质量指标：前半为检索相关性，后半为注入上下文的质量。相关性指标的评估集合 是每查询实际注入载荷的文档（不是按固定深度截断），因此成本与质量的度量口径同源。
 
 ```go
 type Quality struct {
-    // RecallAtK 文档级召回率
-    RecallAtK float64 `json:"recallAtK"`
-    // PrecisionAtK 文档级精确率（分母固定为 K）
-    PrecisionAtK float64 `json:"precisionAtK"`
-    // MRRAtK 首个相关文档的平均倒数排名
-    MRRAtK float64 `json:"mrrAtK"`
-    // NDCGAtK 归一化折损累计增益（qrels 分级增益）
-    NDCGAtK float64 `json:"ndcgAtK"`
-    // MAPAtK 平均精确率均值
-    MAPAtK float64 `json:"mapAtK"`
-    // HitRateAtK 至少命中一篇相关文档的查询占比
-    HitRateAtK float64 `json:"hitRateAtK"`
-    // ZeroRelevanceRate 前 K 条无任何相关文档的查询占比
+    // Recall 文档级召回率
+    Recall float64 `json:"recall"`
+    // Precision 文档级精确率（分母是实际注入的文档数）
+    Precision float64 `json:"precision"`
+    // MRR 首个相关文档的平均倒数排名
+    MRR float64 `json:"mrr"`
+    // NDCG 归一化折损累计增益（qrels 分级增益）
+    NDCG float64 `json:"ndcg"`
+    // MAP 平均精确率均值
+    MAP float64 `json:"map"`
+    // HitRate 至少命中一篇相关文档的查询占比
+    HitRate float64 `json:"hitRate"`
+    // ZeroRelevanceRate 注入集合中无任何相关文档的查询占比
     ZeroRelevanceRate float64 `json:"zeroRelevanceRate"`
-    // DistinctDocsAtK 前 K 条最终结果覆盖的不同文档数（均值）
-    DistinctDocsAtK float64 `json:"distinctDocsAtK"`
+    // DistinctDocs 注入集合覆盖的不同文档数（均值）
+    DistinctDocs float64 `json:"distinctDocs"`
     // ContextPrecision 相关文档正文 token 占注入正文 token 的比例
     ContextPrecision float64 `json:"contextPrecision"`
     // NoiseRatio 1 - ContextPrecision，注入正文中与相关文档无关的部分
@@ -783,9 +827,9 @@ type Quality struct {
 ```
 
 <a name="QueryRecord"></a>
-## type [QueryRecord](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L200-L252>)
+## type [QueryRecord](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L202-L268>)
 
-QueryRecord 是单条查询的明细：只含指标与编号，不携带分块或文档正文。
+QueryRecord 是单条查询的明细：只含指标与编号，不携带分块或文档正文。质量字段与汇总指标同源， 用于把一次退化定位到具体查询。
 
 ```go
 type QueryRecord struct {
@@ -793,6 +837,20 @@ type QueryRecord struct {
     QueryID string `json:"queryID"`
     // RankedDocs 最终结果的 corpus 文档序列（已去重、截断到 K）
     RankedDocs []string `json:"rankedDocs"`
+    // RelevantDocs 该查询标注的相关文档数
+    RelevantDocs int `json:"relevantDocs"`
+    // HitRank 首个相关文档在注入集合中的排名（1 起；0 表示未命中）
+    HitRank int `json:"hitRank"`
+    // Recall 该查询的文档级召回率
+    Recall float64 `json:"recall"`
+    // Precision 该查询的文档级精确率（分母为实际注入的文档数）
+    Precision float64 `json:"precision"`
+    // MRR 首个相关文档的倒数排名
+    MRR float64 `json:"mrr"`
+    // NDCG 该查询的分级增益 NDCG
+    NDCG float64 `json:"ndcg"`
+    // AveragePrecision 该查询的平均精确率
+    AveragePrecision float64 `json:"averagePrecision"`
     // ZeroRelevance 该查询前 K 条没有任何相关文档（检索失败不算）：与下面两项 top1 分数一起
     // 用于定标低置信度判据
     ZeroRelevance bool `json:"zeroRelevance"`
@@ -844,7 +902,7 @@ type QueryRecord struct {
 ```
 
 <a name="Report"></a>
-## type [Report](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L255-L274>)
+## type [Report](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L271-L293>)
 
 Report 是 RAG 端到端评测结果：一份索引、一组查询与一次生产口径检索的度量。
 
@@ -858,12 +916,15 @@ type Report struct {
     Profile Profile `json:"profile"`
     // Answer 是否启用答案级评测（生成答案并按金标精确匹配打分）
     Answer bool `json:"answer"`
-    // TopK 本次评测的评估深度（命令行 --top-k，只决定指标 @K）
+    // TopK 本次评测的检索条数上限（命令行 --top-k）：只在固定条数臂里作为固定深度，不再截断
+    // 质量指标的评估集合
     TopK int `json:"topK"`
     // Metrics 质量、成本、性能与稳定性四段汇总指标
     Metrics
     // Index 索引侧规模与耗时
     Index IndexStats `json:"index"`
+    // Gate 本次基线门禁结论（只记录结论，不进入可比性指纹；未涉及基线时为 nil）
+    Gate *corpus.Gate `json:"gate,omitempty"`
     // Queries 逐查询明细
     Queries []QueryRecord `json:"queries,omitempty"`
     // ElapsedMs 评测总耗时（毫秒）
@@ -872,7 +933,7 @@ type Report struct {
 ```
 
 <a name="Evaluate"></a>
-### func [Evaluate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/e2e.go#L826-L827>)
+### func [Evaluate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/e2e.go#L863-L864>)
 
 ```go
 func Evaluate(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset, info corpus.DatasetInfo, opts Options, queryProgress corpus.CountProgress) (Report, error)
@@ -981,7 +1042,7 @@ type ScoreDistribution struct {
 ```
 
 <a name="Target"></a>
-## type [Target](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L73-L82>)
+## type [Target](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L93-L102>)
 
 Target 是一次被测口径：口径快照、指标与评估口径。端到端基准传整份报告，基准臂传单一臂， 两者共用同一套指纹与门禁，避免同一口径出现两套比较规则。
 
@@ -999,7 +1060,7 @@ type Target struct {
 ```
 
 <a name="TargetOfReport"></a>
-### func [TargetOfReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L85>)
+### func [TargetOfReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/baseline.go#L105>)
 
 ```go
 func TargetOfReport(report Report) Target
@@ -1057,7 +1118,7 @@ type ThresholdPoint struct {
 ```
 
 <a name="TopKStats"></a>
-## type [TopKStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L154-L163>)
+## type [TopKStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/rag/report.go#L155-L164>)
 
 TopKStats 是一次评测的检索条数分布（自适应条数，0 表示该查询判定无相关切片）。
 

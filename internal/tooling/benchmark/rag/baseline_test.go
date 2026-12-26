@@ -5,6 +5,7 @@ package rag
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"zhongkuisec.com/zhongkui/internal/tooling/benchmark/corpus"
 )
@@ -32,8 +33,8 @@ func testReport() Report {
 		TopK:    5,
 		Metrics: Metrics{
 			Quality: Quality{
-				RecallAtK: 0.8, PrecisionAtK: 0.16, MRRAtK: 0.75, NDCGAtK: 0.78, MAPAtK: 0.7,
-				HitRateAtK: 0.9, ZeroRelevanceRate: 0.1, DistinctDocsAtK: 4, ContextPrecision: 0.6,
+				Recall: 0.8, Precision: 0.16, MRR: 0.75, NDCG: 0.78, MAP: 0.7,
+				HitRate: 0.9, ZeroRelevanceRate: 0.1, DistinctDocs: 4, ContextPrecision: 0.6,
 				NoiseRatio: 0.4, EvidencePresenceRate: 0.9, BudgetOmitRate: 0.1,
 				LowConfidenceRate: 0.05, NoiseFlagRate: 0.5, NoiseFlagFalseAlarmRate: 0.05,
 				EmptyResultRate: 0.05, AnswerAccuracy: 0.8,
@@ -51,10 +52,11 @@ func testReport() Report {
 	}
 }
 
-// TestNewBaseline 校验基线构造：指纹含口径快照、性能段清空、检索条数保留、比率保留四位小数。
+// TestNewBaseline 校验基线构造：指纹含口径快照、性能段清空、检索条数保留、比率保留四位小数，
+// 且写入生成审计信息。
 func TestNewBaseline(t *testing.T) {
 	report := testReport()
-	report.Metrics.Quality.RecallAtK = 0.123456
+	report.Metrics.Quality.Recall = 0.123456
 	baseline := NewBaseline(report.Dataset, report.Tenant, TargetOfReport(report))
 	if baseline.Key.Dataset != "longdoc" || baseline.Key.Scale != "small" ||
 		baseline.Key.UsedDocs != 12 || baseline.Key.UsedQueries != 24 ||
@@ -62,8 +64,8 @@ func TestNewBaseline(t *testing.T) {
 		baseline.Key.Profile != report.Profile {
 		t.Errorf("key = %+v, want the report profile", baseline.Key)
 	}
-	if baseline.Metrics.Quality.RecallAtK != 0.1235 {
-		t.Errorf("recall = %v, want 0.1235 (rounded to four decimals)", baseline.Metrics.Quality.RecallAtK)
+	if baseline.Metrics.Quality.Recall != 0.1235 {
+		t.Errorf("recall = %v, want 0.1235 (rounded to four decimals)", baseline.Metrics.Quality.Recall)
 	}
 	if baseline.Metrics.Performance != (Performance{}) {
 		t.Errorf("perf = %+v, want it dropped (environment noise)", baseline.Metrics.Performance)
@@ -98,6 +100,29 @@ func TestBaselineRoundTrip(t *testing.T) {
 	}
 }
 
+// TestBaselineAuditFields 校验生成审计信息：写入时记录生成时间与构建标识，且两者都不参与可比性
+// ——仅审计字段不同的两份基线仍可比、且不产生差异。
+func TestBaselineAuditFields(t *testing.T) {
+	report := testReport()
+	baseline := NewBaseline(report.Dataset, report.Tenant, TargetOfReport(report))
+	if baseline.Build == "" {
+		t.Error("build = empty, want a value or the unknown placeholder")
+	}
+	if _, err := time.Parse(time.RFC3339, baseline.GeneratedAt); err != nil {
+		t.Errorf("generatedAt = %q, want an RFC3339 timestamp: %v", baseline.GeneratedAt, err)
+	}
+
+	baseline.GeneratedAt = "2026-01-01T00:00:00Z"
+	baseline.Build = "000000000000"
+	diffs, comparable := CompareBaseline(baseline, report.Dataset, TargetOfReport(report))
+	if !comparable {
+		t.Fatal("comparable = false, want true: audit fields must not enter the fingerprint")
+	}
+	if len(diffs) != 0 {
+		t.Errorf("diffs = %+v, want none: audit fields must not affect the comparison", diffs)
+	}
+}
+
 // TestCompareBaselineIncomparable 校验指纹不一致时判定不可比：数据集、评估口径、检索配置、
 // 切片预算与 embedding 模型任一项变化都不可互比。
 func TestCompareBaselineIncomparable(t *testing.T) {
@@ -107,6 +132,7 @@ func TestCompareBaselineIncomparable(t *testing.T) {
 	mutations := map[string]func(*Report){
 		"切片模式":    func(r *Report) { r.Profile.Chunking.Mode = "recursive" },
 		"切片预算":    func(r *Report) { r.Profile.Chunking.SizeTokens = 800 },
+		"条数上限":    func(r *Report) { r.Profile.Retrieval.MaxTopK = 5 },
 		"数据集":     func(r *Report) { r.Dataset.Name = "scifact" },
 		"答案级开关":   func(r *Report) { r.Answer = true },
 		"融合策略":    func(r *Report) { r.Profile.Retrieval.Fusion = "weighted" },
@@ -141,7 +167,7 @@ func TestCompareBaselineRegressions(t *testing.T) {
 
 	// 质量回退：Recall 下降超过按查询数放宽的检索容差
 	mutated := testReport()
-	mutated.Metrics.Quality.RecallAtK = baseline.Metrics.Quality.RecallAtK -
+	mutated.Metrics.Quality.Recall = baseline.Metrics.Quality.Recall -
 		corpus.RetrievalToleranceFor(baseline.Key.UsedQueries) - 0.01
 	diffs, comparable := CompareBaseline(baseline, mutated.Dataset, TargetOfReport(mutated))
 	if !comparable || len(diffs) != 1 || diffs[0].Kind != DiffRecall {
@@ -237,5 +263,48 @@ func TestBaselinePaths(t *testing.T) {
 	}
 	if got := ArmBaselinePath("a/b", "c d", ArmDimensionRerank, Arm{}); filepath.Base(got) != "rerank-c_d-off.json" {
 		t.Errorf("arm path = %q, want unsafe segments neutralized", got)
+	}
+}
+
+// TestCompareBaselineDiffAnnotations 校验差异项带本次生效的容差与方向：质量项允许下降按查询数
+// 放宽的检索容差（越高越好），成本项允许上浮相对容差（越低越好），检索失败没有容差。
+func TestCompareBaselineDiffAnnotations(t *testing.T) {
+	report := testReport()
+	baseline := NewBaseline(report.Dataset, report.Tenant, TargetOfReport(report))
+	mutated := testReport()
+	mutated.Metrics.Quality.Recall = baseline.Metrics.Quality.Recall - 0.1
+	mutated.Metrics.Cost.ContentTokensPerQuery = baseline.Metrics.Cost.ContentTokensPerQuery * 2
+	mutated.Metrics.Health.Errors = 1
+	diffs, comparable := CompareBaseline(baseline, mutated.Dataset, TargetOfReport(mutated))
+	if !comparable {
+		t.Fatal("CompareBaseline(regressed) is not comparable, want comparable")
+	}
+	byKind := make(map[corpus.DiffKind]corpus.Diff, len(diffs))
+	for _, diff := range diffs {
+		byKind[diff.Kind] = diff
+	}
+	recall, ok := byKind[DiffRecall]
+	if !ok {
+		t.Fatalf("diffs = %+v, want a recall diff", diffs)
+	}
+	if want := corpus.RetrievalToleranceFor(baseline.Key.UsedQueries); recall.Tolerance != want {
+		t.Errorf("recall tolerance = %v, want %v", recall.Tolerance, want)
+	}
+	if recall.Direction != corpus.DiffHigherIsBetter {
+		t.Errorf("recall direction = %q, want higher-is-better", recall.Direction)
+	}
+	contentTokens, ok := byKind[DiffContentTokens]
+	if !ok {
+		t.Fatalf("diffs = %+v, want a content-token diff", diffs)
+	}
+	if contentTokens.Tolerance <= 0 || contentTokens.Direction != corpus.DiffLowerIsBetter {
+		t.Errorf("content-token diff = %+v, want a positive tolerance and lower-is-better", contentTokens)
+	}
+	errorsDiff, ok := byKind[DiffErrors]
+	if !ok {
+		t.Fatalf("diffs = %+v, want an errors diff", diffs)
+	}
+	if errorsDiff.Tolerance != 0 || errorsDiff.Direction != corpus.DiffLowerIsBetter {
+		t.Errorf("errors diff = %+v, want zero tolerance and lower-is-better", errorsDiff)
 	}
 }

@@ -1,0 +1,30 @@
+{
+  "key": {
+    "dataset": "scifact",
+    "scale": "medium",
+    "usedDocs": 1000,
+    "usedQueries": 89,
+    "topK": 5,
+    "paths": "hybrid",
+    "rerank": false
+  },
+  "report": {
+    "tenant": "bench-scifact-medium-chunking",
+    "chunkMode": "structural",
+    "rerank": false,
+    "searchPath": "hybrid",
+    "documents": 1000,
+    "chunks": 1132,
+    "queries": 89,
+    "topK": 5,
+    "recallAtK": 0.8933,
+    "mrrAtK": 0.7884,
+    "ndcgAtK": 0.8121,
+    "precisionAtK": 0.1865,
+    "keywordCoverage": 0.65,
+    "keywordOnly": 153,
+    "vectorOnly": 147,
+    "both": 120,
+    "elapsedMs": 0
+  }
+}

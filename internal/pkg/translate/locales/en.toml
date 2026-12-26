@@ -5619,7 +5619,7 @@ other = "Write the golden report to a JSON file (includes per-query records, exc
 other = "Only download and prepare the dataset, then exit (no evaluation)"
 
 [flag.benchmark.rag.e2e.top-k]
-other = "Evaluation depth K: the @K of every metric and the expansion budget check; the actual retrieval count is decided by CAR (bounded by retrieval.maxTopK)"
+other = "Retrieval count cap K: the fixed arm keeps exactly K items, other arms only cap at K; quality metrics are computed over each query's actually injected items and are not truncated by it"
 
 [flag.benchmark.rag.e2e.tenant]
 other = "Explicit benchmark tenant name; by default the binding file under the golden dir decides it, generated randomly when preparing the index"
@@ -5697,10 +5697,10 @@ other = "Write the calibration result to a JSON file (per-sample details, no bod
 other = "RAG arm benchmark"
 
 [cmd.benchmark.rag.arms.long]
-other = "Flip exactly one retrieval switch at a time over one index, one query set and one evaluation depth (--dimension rerank compares fine rerank, --dimension adaptive compares adaptive count, --dimension rewrite compares query rewrite, all off / on), reporting quality, context quality, cost, performance and health per arm, and persisting/comparing one baseline per dataset, dimension, scale and arm. Switches that are not flipped keep the current behaviour parameter values, and the index is imported once, so arm differences can only be attributed to the flipped switch. The ready benchmark index is reused by default (its tenant is recorded in the binding file under the golden dir, generated randomly when preparing); run --prepare-index first when it is missing. Requires the config file, the database and an enabled AI runtime; arms with fine rerank or query rewrite need the flash slot."
+other = "Flip exactly one retrieval switch at a time over one index, one query set and one evaluation depth (--dimension rerank compares fine rerank, --dimension adaptive compares adaptive count (off / on / fixed), --dimension rewrite compares query rewrite), reporting quality, context quality, cost, performance and health per arm, and persisting/comparing one baseline per dataset, dimension, scale and arm. Switches that are not flipped keep the current behaviour parameter values, and the index is imported once, so arm differences can only be attributed to the flipped switch. The ready benchmark index is reused by default (its tenant is recorded in the binding file under the golden dir, generated randomly when preparing); run --prepare-index first when it is missing. Requires the config file, the database and an enabled AI runtime; arms with fine rerank or query rewrite need the flash slot."
 
 [cmd.benchmark.rag.arms.example]
-other = "  zki benchmark rag arms --dataset scifact --scale medium --dimension rerank\n  zki benchmark rag arms --dimension adaptive --arms off,on --baseline\n  zki benchmark rag arms --dimension rewrite --arms off,on --baseline\n  zki benchmark rag arms --dimension adaptive --arms on --dir /data/beir/scifact --out adaptive-on.json"
+other = "  zki benchmark rag arms --dataset scifact --scale medium --dimension rerank\n  zki benchmark rag arms --dimension adaptive --arms off,on,fixed --baseline\n  zki benchmark rag arms --dimension rewrite --arms off,on --baseline\n  zki benchmark rag arms --dimension adaptive --arms on --dir /data/beir/scifact --out adaptive-on.json"
 
 [flag.benchmark.rag.arms.dataset]
 other = "BEIR dataset name (same-named zip under the download source)"
@@ -5727,13 +5727,13 @@ other = "Write the arm report to a JSON file (per-arm per-query details, no docu
 other = "Only download and prepare the dataset, then exit"
 
 [flag.benchmark.rag.arms.top-k]
-other = "Evaluation depth K: the @K of every metric and the expansion budget check; the actual retrieval count is decided by CAR (bounded by retrieval.maxTopK)"
+other = "Retrieval count cap K: the fixed arm keeps exactly K items, other arms only cap at K; quality metrics are computed over each query's actually injected items and are not truncated by it"
 
 [flag.benchmark.rag.arms.dimension]
 other = "Dimension the arms flip: rerank (fine rerank switch) | adaptive (adaptive topK switch) | paths (retrieval paths: keyword only / vector only / hybrid, which also reports how each single path contributes to the hybrid result)"
 
 [flag.benchmark.rag.arms.arms]
-other = "Arms of that dimension: all (default) or a comma-separated list; off, on for rerank/adaptive, keyword, vector, hybrid for paths"
+other = "Arms of that dimension: all (default) or a comma-separated list; off, on for rerank/rewrite, off, on, fixed for adaptive (fixed turns adaptation off and always keeps --top-k items), keyword, vector, hybrid for paths"
 
 [flag.benchmark.rag.arms.tenant]
 other = "Explicit benchmark tenant name; by default the binding file under the golden dir decides it, generated randomly when preparing the index"
@@ -5754,7 +5754,7 @@ other = "Enable answer-level evaluation: each arm generates an answer from its o
 other = "Write each arm back to its own baseline file instead of comparing"
 
 [flag.benchmark.rag.arms.baseline-file]
-other = "Baseline file path (only allowed with a single arm; per-arm defaults live in testdata/golden/<dataset>/<dimension>-<scale>-<off|on>.json)"
+other = "Baseline file path (only allowed with a single arm; per-arm defaults live in testdata/golden/<dataset>/<dimension>-<scale>-<off|on|fixed>.json)"
 
 [flag.benchmark.rag.arms.no-baseline]
 other = "Skip the baseline comparison (report the current run only)"
@@ -5922,28 +5922,28 @@ other = "Answer-level"
 other = "Value"
 
 [cli.benchmark.metric.recall]
-other = "Recall@K"
+other = "Recall"
 
 [cli.benchmark.metric.precision]
-other = "Precision@K"
+other = "Precision"
 
 [cli.benchmark.metric.mrr]
-other = "MRR@K"
+other = "MRR"
 
 [cli.benchmark.metric.ndcg]
-other = "NDCG@K"
+other = "NDCG"
 
 [cli.benchmark.metric.map]
-other = "MAP@K"
+other = "MAP"
 
 [cli.benchmark.metric.hit-rate]
-other = "Hit rate@K"
+other = "Hit rate"
 
 [cli.benchmark.metric.zero-relevance]
 other = "Zero relevance rate"
 
 [cli.benchmark.metric.distinct-docs]
-other = "Distinct docs@K"
+other = "Distinct docs"
 
 [cli.benchmark.metric.context-precision]
 other = "Context precision"
@@ -6086,23 +6086,23 @@ other = "Rerank skipped rate"
 [cli.benchmark.metric.rerank-token-estimated]
 other = "Queries with estimated rerank usage"
 
-[cli.benchmark.rag-diff.recallAtK]
-other = "Recall@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
+[cli.benchmark.rag-diff.recall]
+other = "Recall [[.Current]] is below the baseline [[.Baseline]]"
 
-[cli.benchmark.rag-diff.precisionAtK]
-other = "Precision@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
+[cli.benchmark.rag-diff.precision]
+other = "Precision [[.Current]] is below the baseline [[.Baseline]]"
 
-[cli.benchmark.rag-diff.mrrAtK]
-other = "MRR@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
+[cli.benchmark.rag-diff.mrr]
+other = "MRR [[.Current]] is below the baseline [[.Baseline]]"
 
-[cli.benchmark.rag-diff.ndcgAtK]
-other = "NDCG@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
+[cli.benchmark.rag-diff.ndcg]
+other = "NDCG [[.Current]] is below the baseline [[.Baseline]]"
 
-[cli.benchmark.rag-diff.mapAtK]
-other = "MAP@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
+[cli.benchmark.rag-diff.map]
+other = "MAP [[.Current]] is below the baseline [[.Baseline]]"
 
-[cli.benchmark.rag-diff.hitRateAtK]
-other = "Hit rate@[[.K]] [[.Current]] is below the baseline [[.Baseline]]"
+[cli.benchmark.rag-diff.hitRate]
+other = "Hit rate [[.Current]] is below the baseline [[.Baseline]]"
 
 [cli.benchmark.rag-diff.contextPrecision]
 other = "Context precision [[.Current]] is below the baseline [[.Baseline]]"
@@ -6166,6 +6166,9 @@ other = "Conflicting flags: --baseline and --no-baseline cannot be used together
 
 [cli.benchmark.baseline-absent]
 other = "No offline baseline exists for the current dataset and scale ([[.Path]]), comparison skipped; add --baseline to create one"
+
+[cli.benchmark.online-baseline-absent]
+other = "No online baseline exists for this dataset and retrieval path ([[.Path]]); baseline comparison skipped. Add --baseline to create it"
 
 [cli.benchmark.invalid-search]
 other = "Invalid search path: [[.Value]] (expected hybrid | vector | keyword)"
@@ -6265,6 +6268,9 @@ other = "off"
 
 [cli.benchmark.arm.on]
 other = "on"
+
+[cli.benchmark.arm.fixed]
+other = "fixed count"
 
 [cli.benchmark.rerank-enabled]
 other = "enabled"
@@ -6630,6 +6636,770 @@ other = "Hybrid items present in both single-path topKs"
 
 [cli.benchmark.attribution.items-other]
 other = "Hybrid items absent from both single-path topKs"
+
+# ===== Benchmark report aggregation (HTML) =====
+
+[cmd.benchmark.report.short]
+other = "Benchmark report aggregation"
+
+[cmd.benchmark.report.long]
+other = "Read JSON reports produced by each benchmark command's --out and aggregate them into a single self-contained HTML file organized by RAG pipeline stage (inline styles and SVG charts, readable offline); it does not initialize the injector, connect to a database or call models, so historical reports can be re-rendered offline. Report text follows the default language."
+
+[cmd.benchmark.report.example]
+other = "  zki benchmark report e2e.json arms.json --out report.html\n  zki benchmark report reports/*.json --out reports/benchmark.html"
+
+[flag.benchmark.report.out]
+other = "HTML report output path (required; parent directory is created when missing)"
+
+[cli.benchmark.report-input-required]
+other = "At least one benchmark report JSON is required: persist reports with each benchmark command's --out first"
+
+[cli.benchmark.report-out-required]
+other = "Missing --out: specify the HTML report output path"
+
+[cli.benchmark.report-invalid]
+other = "Benchmark report cannot be read or recognized: [[.Err]]"
+
+[cli.benchmark.report-summary]
+other = "Reports included: [[.RAG]] e2e, [[.Arms]] arms, [[.Chunking]] chunking, [[.Capture]] capture"
+
+[cli.benchmark.report-datasets]
+other = "Datasets: [[.Datasets]]"
+
+[cli.benchmark.capture.baseline-partial]
+other = "Some capture baseline cases did not run; the remaining cases passed ([[.Path]])"
+
+[report.title]
+other = "RAG benchmark report"
+
+[report.generated-at]
+other = "Generated at: [[.Time]]"
+
+[report.sources]
+other = "Input reports"
+
+[report.overview]
+other = "Summary"
+
+[report.stages]
+other = "Pipeline stages"
+
+[report.cards]
+other = "Benchmark details"
+
+[report.anomalies]
+other = "Anomalous queries"
+
+[report.anomaly.none]
+other = "No anomalous queries in this run"
+
+[report.covered]
+other = "Covered"
+
+[report.not-covered]
+other = "Not evaluated"
+
+[report.yes]
+other = "Yes"
+
+[report.no]
+other = "No"
+
+[report.gate-none]
+other = "No baseline gate result included"
+
+[report.summary.datasets]
+other = "Datasets"
+
+[report.summary.reports]
+other = "Report counts"
+
+[report.summary.gates]
+other = "Gate results"
+
+[report.summary.anomalies]
+other = "Anomalous queries"
+
+[report.col.stage]
+other = "Stage"
+
+[report.col.coverage]
+other = "Coverage"
+
+[report.col.sources]
+other = "Sources"
+
+[report.col.facts]
+other = "Key metrics"
+
+[report.col.gate]
+other = "Gate"
+
+[report.col.source]
+other = "Report"
+
+[report.col.query]
+other = "Query"
+
+[report.col.reasons]
+other = "Reasons"
+
+[report.col.items]
+other = "Injected items"
+
+[report.col.content-tokens]
+other = "Content tokens"
+
+[report.col.payload-tokens]
+other = "Payload tokens"
+
+[report.col.retrieve-ms]
+other = "Retrieve time"
+
+[report.col.hit-rank]
+other = "Hit rank"
+
+[report.col.relevant]
+other = "Relevant docs"
+
+[report.col.recall]
+other = "Recall"
+
+[report.col.mrr]
+other = "MRR"
+
+[report.col.ndcg]
+other = "NDCG"
+
+[report.col.precision]
+other = "Precision"
+
+[report.col.ap]
+other = "AP"
+
+[report.col.arm]
+other = "Arm"
+
+[report.col.status]
+other = "Status"
+
+[report.col.baseline]
+other = "Baseline"
+
+[report.col.diffs]
+other = "Diffs"
+
+[report.col.diff-count]
+other = "Diff count"
+
+[report.col.not-run]
+other = "Not run"
+
+[report.col.item]
+other = "Item"
+
+[report.col.case]
+other = "Case"
+
+[report.col.wire]
+other = "Wire"
+
+[report.col.level]
+other = "Level"
+
+[report.col.mode]
+other = "Capture mode"
+
+[report.col.replay]
+other = "Replay"
+
+[report.col.sent]
+other = "Sent"
+
+[report.col.captured]
+other = "Captured"
+
+[report.col.loss-rate]
+other = "Loss rate"
+
+[report.col.pps]
+other = "PPS"
+
+[report.col.bps]
+other = "BPS"
+
+[report.col.duration-ms]
+other = "Duration (ms)"
+
+[report.col.diff]
+other = "Diff"
+
+[report.col.target]
+other = "Target"
+
+[report.col.current]
+other = "Current"
+
+[report.col.tolerance]
+other = "Tolerance"
+
+[report.col.direction]
+other = "Direction"
+
+[report.col.omitted]
+other = "Budget omitted"
+
+[report.col.low-confidence]
+other = "Low confidence"
+
+[report.col.empty]
+other = "Empty"
+
+[report.col.error]
+other = "Error"
+
+[report.kind.rag-e2e]
+other = "E2E"
+
+[report.kind.rag-arms]
+other = "Arms"
+
+[report.kind.chunking]
+other = "Chunking"
+
+[report.kind.capture]
+other = "Capture"
+
+[report.stage.index]
+other = "Index and chunking"
+
+[report.stage.retrieval]
+other = "Retrieval paths"
+
+[report.stage.fusion]
+other = "Fusion and attribution"
+
+[report.stage.rerank]
+other = "Fine rerank"
+
+[report.stage.rewrite]
+other = "Query rewrite"
+
+[report.stage.adaptive]
+other = "Adaptive top-k"
+
+[report.stage.injection]
+other = "Injected payload"
+
+[report.stage.answer]
+other = "Answer generation"
+
+[report.stage.cost]
+other = "Cost"
+
+[report.stage.performance]
+other = "Performance"
+
+[report.stage.stability]
+other = "Stability"
+
+[report.hint.e2e]
+other = "zki benchmark rag e2e --out e2e.json"
+
+[report.hint.chunking]
+other = "zki benchmark chunking offline --out chunking.json"
+
+[report.hint.paths]
+other = "zki benchmark rag arms --dimension paths --out arms-paths.json"
+
+[report.hint.rerank]
+other = "zki benchmark rag arms --dimension rerank --out arms-rerank.json"
+
+[report.hint.rewrite]
+other = "zki benchmark rag arms --dimension rewrite --out arms-rewrite.json"
+
+[report.hint.adaptive]
+other = "zki benchmark rag arms --dimension adaptive --arms off,on,fixed --out arms-adaptive.json"
+
+[report.hint.answer]
+other = "zki benchmark rag e2e --answer --out e2e-answer.json"
+
+[report.fact.path]
+other = "[[.Path]] Recall"
+
+[report.fact.documents]
+other = "Documents"
+
+[report.fact.chunks]
+other = "Chunks"
+
+[report.fact.chunks-per-doc]
+other = "Chunks per doc"
+
+[report.fact.content-tokens]
+other = "Total chunk content tokens"
+
+[report.fact.chunk-mode]
+other = "Chunk mode"
+
+[report.fact.embedding]
+other = "Embedding model"
+
+[report.fact.queries]
+other = "Queries"
+
+[report.fact.paths]
+other = "Retrieval paths"
+
+[report.fact.fusion]
+other = "Fusion"
+
+[report.fact.adaptive]
+other = "Adaptive top-k"
+
+[report.fact.dimension]
+other = "Dimension"
+
+[report.fact.arms]
+other = "Arms"
+
+[report.fact.top-k-mean]
+other = "Injected items mean"
+
+[report.fact.top-k-p50]
+other = "Injected items P50"
+
+[report.fact.top-k-p95]
+other = "Injected items P95"
+
+[report.fact.top-k-max]
+other = "Injected items max"
+
+[report.fact.fusion-queries]
+other = "Attributed queries"
+
+[report.fact.keyword-only]
+other = "Keyword-only hits"
+
+[report.fact.vector-only]
+other = "Vector-only hits"
+
+[report.fact.both-hits]
+other = "Both-path hits"
+
+[report.fact.neither-hits]
+other = "Neither-path hits"
+
+[report.fact.gain-over-keyword]
+other = "Hybrid gain over keyword Recall"
+
+[report.fact.gain-over-vector]
+other = "Hybrid gain over vector Recall"
+
+[report.fact.items-keyword-only]
+other = "Hybrid items keyword-only"
+
+[report.fact.items-vector-only]
+other = "Hybrid items vector-only"
+
+[report.fact.rerank-calls]
+other = "Rerank calls"
+
+[report.fact.rerank-prompt-tokens]
+other = "Rerank prompt tokens"
+
+[report.fact.rerank-fallback-rate]
+other = "Rerank fallback rate"
+
+[report.fact.rerank-skipped-rate]
+other = "Rerank skipped rate"
+
+[report.fact.rerank-p95]
+other = "Rerank P95"
+
+[report.fact.rewrite-calls]
+other = "Rewrite calls"
+
+[report.fact.rewrite-prompt-tokens]
+other = "Rewrite prompt tokens"
+
+[report.fact.rewrite-completion-tokens]
+other = "Rewrite completion tokens"
+
+[report.fact.payload-tokens]
+other = "Payload tokens"
+
+[report.fact.payload-bytes]
+other = "Payload bytes"
+
+[report.fact.budget-omit-rate]
+other = "Budget omit rate"
+
+[report.fact.payload-trim-rate]
+other = "Payload trim rate"
+
+[report.fact.conflict-rate]
+other = "Conflict rate"
+
+[report.fact.low-confidence-rate]
+other = "Low confidence rate"
+
+[report.fact.empty-result-rate]
+other = "Empty result rate"
+
+[report.fact.answer-accuracy]
+other = "Answer accuracy"
+
+[report.fact.answer-prompt-tokens]
+other = "Answer prompt tokens"
+
+[report.fact.answer-completion-tokens]
+other = "Answer completion tokens"
+
+[report.fact.answer-p95]
+other = "Answer P95"
+
+[report.fact.answer-errors]
+other = "Answer errors"
+
+[report.fact.answer-estimated]
+other = "Answer usage estimated queries"
+
+[report.fact.model-tokens]
+other = "Model tokens"
+
+[report.fact.embed-tokens]
+other = "Embed tokens"
+
+[report.fact.gold-doc-tokens]
+other = "Gold doc tokens"
+
+[report.fact.content-tokens-p95]
+other = "Content tokens P95"
+
+[report.fact.payload-tokens-p95]
+other = "Payload tokens P95"
+
+[report.fact.retrieve-mean]
+other = "Retrieve mean"
+
+[report.fact.retrieve-p95]
+other = "Retrieve P95"
+
+[report.fact.path-stage-p95]
+other = "Path stage P95"
+
+[report.fact.fuse-p95]
+other = "Fuse P95"
+
+[report.fact.queries-per-second]
+other = "Serial throughput (queries/s)"
+
+[report.fact.errors]
+other = "Retrieve errors"
+
+[report.fact.rerank-token-estimated]
+other = "Rerank usage estimated queries"
+
+[report.gate.passed]
+other = "Passed"
+
+[report.gate.regressed]
+other = "Regressed"
+
+[report.gate.incomparable]
+other = "Incomparable"
+
+[report.gate.skipped]
+other = "Not compared"
+
+[report.gate.refreshed]
+other = "Refreshed"
+
+[report.gate.observation-only]
+other = "Observation only"
+
+[report.gate.baseline-missing]
+other = "Baseline missing"
+
+[report.gate.partial]
+other = "Partially run"
+
+[report.gate.unknown]
+other = "Unknown"
+
+[report.card.e2e-subtitle]
+other = "Tenant [[.Tenant]] · top-k limit [[.TopK]] · source [[.Source]]"
+
+[report.card.arms-title]
+other = "[[.Dimension]] · [[.Dataset]] / [[.Scale]]"
+
+[report.card.arms-subtitle]
+other = "Tenant [[.Tenant]] · top-k limit [[.TopK]] · arms [[.Arms]] · source [[.Source]]"
+
+[report.card.chunking-subtitle]
+other = "Source [[.Source]]"
+
+[report.card.capture-title]
+other = "Capture · [[.Platform]]"
+
+[report.card.capture-subtitle]
+other = "Source [[.Source]]"
+
+[report.chart.quality]
+other = "Quality metrics"
+
+[report.chart.cost]
+other = "Per-query token composition"
+
+[report.chart.latency]
+other = "Stage latency (ms)"
+
+[report.chart.injection]
+other = "Injected items per query"
+
+[report.chart.items-over]
+other = "[[.Count]]+"
+
+[report.chart.offline-recall]
+other = "Recall by chunk mode"
+
+[report.chart.arm-recall]
+other = "Recall by arm"
+
+[report.chart.arm-ndcg]
+other = "NDCG by arm"
+
+[report.table.quality]
+other = "Quality metrics"
+
+[report.table.cost]
+other = "Cost metrics"
+
+[report.table.performance]
+other = "Performance metrics"
+
+[report.table.health]
+other = "Stability metrics"
+
+[report.table.arms]
+other = "Arm comparison"
+
+[report.table.arm-gates]
+other = "Per-arm gate results"
+
+[report.table.arm-detail]
+other = "[[.Arm]] full metrics"
+
+[report.table.offline]
+other = "Offline deterministic chunking"
+
+[report.table.online]
+other = "Online retrieval"
+
+[report.table.capture]
+other = "Capture cases"
+
+[report.table.profile]
+other = "Profile snapshot"
+
+[report.fact.candidates]
+other = "Candidates per path"
+
+[report.fact.max-topk]
+other = "Top-k limit"
+
+[report.fact.adaptive-score-ratio]
+other = "Adaptive score ratio"
+
+[report.fact.adaptive-min-cluster-gap]
+other = "Adaptive min cluster gap"
+
+[report.fact.min-relevance-score]
+other = "Min relevance score"
+
+[report.fact.min-vector-similarity]
+other = "Min vector similarity"
+
+[report.fact.weight-vector]
+other = "Vector weight"
+
+[report.fact.weight-keyword]
+other = "Keyword weight"
+
+[report.fact.fine-rerank]
+other = "Fine rerank"
+
+[report.fact.query-rewrite]
+other = "Query rewrite"
+
+[report.fact.rewrite-variants]
+other = "Rewrite variant limit"
+
+[report.fact.inject-tokens]
+other = "Injection budget (tokens)"
+
+[report.fact.chunk-size-tokens]
+other = "Chunk size limit (tokens)"
+
+[report.fact.chunk-overlap-tokens]
+other = "Chunk overlap (tokens)"
+
+[report.fact.chunk-min-size-tokens]
+other = "Chunk min size (tokens)"
+
+[report.fact.embedding-dimensions]
+other = "Embedding dimensions"
+
+[report.table.gate]
+other = "Baseline gate diffs"
+
+[report.table.attribution]
+other = "Retrieval path attribution"
+
+[report.table.queries]
+other = "Per-query details"
+
+[report.note.baseline]
+other = "Baseline file: [[.Path]]"
+
+[report.note.not-run]
+other = "Not run this time: [[.Items]]"
+
+[report.note.baseline-audit]
+other = "Baseline generated at [[.Time]], build [[.Build]]"
+
+[report.direction.higher-is-better]
+other = "Higher is better"
+
+[report.direction.lower-is-better]
+other = "Lower is better"
+
+[report.direction.exact]
+other = "Must match"
+
+[report.diff.recall]
+other = "Recall"
+
+[report.diff.precision]
+other = "Precision"
+
+[report.diff.mrr]
+other = "MRR"
+
+[report.diff.ndcg]
+other = "NDCG"
+
+[report.diff.map]
+other = "MAP"
+
+[report.diff.hitRate]
+other = "HitRate"
+
+[report.diff.contextPrecision]
+other = "Context precision"
+
+[report.diff.evidencePresenceRate]
+other = "Evidence presence rate"
+
+[report.diff.answerAccuracy]
+other = "Answer accuracy"
+
+[report.diff.zeroRelevanceRate]
+other = "Zero-relevance rate"
+
+[report.diff.lowConfidenceRate]
+other = "Low confidence rate"
+
+[report.diff.noiseFlagFalseAlarmRate]
+other = "Noise flag false alarm rate"
+
+[report.diff.emptyResultRate]
+other = "Empty result rate"
+
+[report.diff.noiseRatio]
+other = "Noise ratio"
+
+[report.diff.contentTokens]
+other = "Injected content tokens"
+
+[report.diff.payloadTokens]
+other = "Payload tokens"
+
+[report.diff.payloadBytes]
+other = "Payload bytes"
+
+[report.diff.modelTokens]
+other = "Model tokens"
+
+[report.diff.rerankPromptTokens]
+other = "Rerank prompt tokens"
+
+[report.diff.errors]
+other = "Retrieve errors"
+
+[report.diff.missingMode]
+other = "Missing mode"
+
+[report.diff.extraMode]
+other = "Extra mode"
+
+[report.diff.structureFidelity]
+other = "Structure fidelity"
+
+[report.diff.noiseClearance]
+other = "Noise clearance"
+
+[report.diff.recallAtK]
+other = "Recall@K"
+
+[report.diff.mrrAtK]
+other = "MRR@K"
+
+[report.diff.ndcgAtK]
+other = "NDCG@K"
+
+[report.diff.precisionAtK]
+other = "Precision@K"
+
+[report.diff.tooShortRate]
+other = "Too-short rate"
+
+[report.diff.tooLongRate]
+other = "Too-long rate"
+
+[report.diff.platform]
+other = "Platform mismatch"
+
+[report.diff.missing-case]
+other = "Missing case"
+
+[report.diff.sent]
+other = "Sent count"
+
+[report.diff.loss]
+other = "Loss rate"
+
+[report.diff.pps]
+other = "PPS"
+
+[report.diff.bps]
+other = "BPS"
+
+[report.anomaly.failed]
+other = "Retrieval failed"
+
+[report.anomaly.empty]
+other = "Empty injection"
+
+[report.anomaly.zero-relevance]
+other = "Zero relevance"
+
+[report.anomaly.budget]
+other = "Budget omitted"
+
+[report.anomaly.low-confidence]
+other = "Low confidence"
 
 
 

@@ -142,6 +142,8 @@ type Report struct {
 	Offline *OfflineReport `json:"offline,omitempty"`
 	// Online 在线端到端评测结果（未执行时为 nil）
 	Online *OnlineReport `json:"online,omitempty"`
+	// Gate 本次基线门禁结论（未涉及基线时为 nil）
+	Gate *corpus.Gate `json:"gate,omitempty"`
 }
 
 // WriteReport 把报告写入 path（缩进 JSON）；父目录不存在或写入失败时返回错误。

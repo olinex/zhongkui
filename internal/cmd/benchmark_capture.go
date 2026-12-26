@@ -20,6 +20,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
 	capturebench "zhongkuisec.com/zhongkui/internal/tooling/benchmark/capture"
+	"zhongkuisec.com/zhongkui/internal/tooling/benchmark/corpus"
 )
 
 // defaultCaptureDataDir 是抓包基准 pcap 的默认目录（仓库布局）。
@@ -132,6 +133,9 @@ func runBenchmarkCapture(cmd *cobra.Command, _ []string) error {
 	}))
 
 	report := capturebench.Report{Platform: runtime.GOOS, Outcomes: outcomes}
+	// 门禁结论先算后写：报告携带结论落盘，退化运行同样留下可汇总的产物
+	gate, gateErr := applyCaptureBenchBaseline(opts, report)
+	report.Gate = &gate
 	if strings.TrimSpace(opts.out) != "" {
 		if err := capturebench.WriteReport(opts.out, report); err != nil {
 			return err
@@ -143,7 +147,7 @@ func runBenchmarkCapture(cmd *cobra.Command, _ []string) error {
 			return err
 		}
 	}
-	return applyCaptureBenchBaseline(opts, report)
+	return gateErr
 }
 
 // readBenchmarkCaptureOptions 从 viper 读取并校验抓包基准选项。
@@ -206,33 +210,37 @@ func failOnSkippedCases(outcomes []capturebench.Outcome) error {
 	}))
 }
 
-// applyCaptureBenchBaseline 处理抓包基准的黄金基线：--baseline 以本次结果重写基线，--no-baseline
-// 跳过比较，默认按平台与架构比较——吞吐只允许下降 20%，丢包率只允许上升 2 个百分点。
-func applyCaptureBenchBaseline(opts benchmarkCaptureOptions, report capturebench.Report) error {
+// applyCaptureBenchBaseline 处理抓包基准的黄金基线并返回门禁结论：--baseline 以本次结果重写基线，
+// --no-baseline 跳过比较，默认按平台与架构比较——吞吐只允许下降 20%，丢包率只允许上升 2 个百分点。
+func applyCaptureBenchBaseline(opts benchmarkCaptureOptions, report capturebench.Report) (corpus.Gate, error) {
 	if opts.baseline && opts.noBaseline {
-		return errors.New(translate.T("cli.benchmark.baseline-conflict", nil))
-	}
-	if opts.noBaseline {
-		return nil
+		return corpus.Gate{Status: corpus.GateUnknown}, errors.New(translate.T("cli.benchmark.baseline-conflict", nil))
 	}
 	path := strings.TrimSpace(opts.baselineFile)
 	if path == "" {
 		path = capturebench.DefaultBaselinePath(capturebench.BaselinePlatform())
 	}
+	gate := corpus.Gate{Status: corpus.GateSkipped, BaselinePath: path}
+	if opts.noBaseline {
+		return gate, nil
+	}
 	if opts.baseline {
 		if err := capturebench.SaveBaseline(path, capturebench.NewBaseline(report)); err != nil {
-			return err
+			return gate, err
 		}
+		gate.Status = corpus.GateRefreshed
 		pterm.Success.Println(translate.T("cli.benchmark.baseline-written", map[string]any{"Path": path}))
-		return nil
+		return gate, nil
 	}
 	baseline, exists, err := capturebench.LoadBaseline(path)
 	if err != nil {
-		return err
+		gate.Status = corpus.GateBaselineMissing
+		return gate, err
 	}
 	if !exists {
+		gate.Status = corpus.GateBaselineMissing
 		pterm.Warning.Println(translate.T("cli.benchmark.capture.baseline-missing", map[string]any{"Path": path}))
-		return nil
+		return gate, nil
 	}
 	executed := 0
 	for _, out := range report.Outcomes {
@@ -241,10 +249,12 @@ func applyCaptureBenchBaseline(opts benchmarkCaptureOptions, report capturebench
 		}
 	}
 	if executed == 0 {
+		gate.Status = corpus.GateBaselineMissing
 		pterm.Warning.Println(translate.T("cli.benchmark.capture.baseline-no-cases", map[string]any{"Path": path}))
-		return nil
+		return gate, nil
 	}
 	comparison := capturebench.CompareBaseline(baseline, report)
+	gate = capturebench.GateOf(comparison, path)
 	for _, name := range comparison.NotRun {
 		pterm.Warning.Println(translate.T("cli.benchmark.capture.baseline-not-run", map[string]any{"Name": name}))
 	}
@@ -252,10 +262,14 @@ func applyCaptureBenchBaseline(opts benchmarkCaptureOptions, report capturebench
 		for _, diff := range comparison.Diffs {
 			pterm.Error.Println(formatCaptureBaselineDiff(diff))
 		}
-		return errors.New(translate.T("cli.benchmark.baseline-regressed", map[string]any{"Path": path}))
+		return gate, errors.New(translate.T("cli.benchmark.baseline-regressed", map[string]any{"Path": path}))
+	}
+	if gate.Status == corpus.GatePartial {
+		pterm.Warning.Println(translate.T("cli.benchmark.capture.baseline-partial", map[string]any{"Path": path}))
+		return gate, nil
 	}
 	pterm.Success.Println(translate.T("cli.benchmark.baseline-passed", map[string]any{"Path": path}))
-	return nil
+	return gate, nil
 }
 
 // formatCaptureBaselineDiff 把一条基线差异渲染为带单位的提示文本。

@@ -39,6 +39,9 @@ vendor/
 # Go test coverage
 coverage.out
 
+# 基准报告（scripts/benchmark-report.sh 的 JSON 与 HTML 产物）
+/reports/
+
 # 本地工具临时产物（密钥扫描报告等）
 .cicd/
 

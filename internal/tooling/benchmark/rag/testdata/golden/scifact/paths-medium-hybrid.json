@@ -1,5 +1,7 @@
 {
   "tenant": "bench-scifact-medium",
+  "generatedAt": "2026-12-26T12:19:48Z",
+  "build": "0542a75-dirty",
   "key": {
     "dataset": "scifact",
     "scale": "medium",
@@ -39,44 +41,45 @@
     }
   },
   "quality": {
-    "recallAtK": 0.9053,
-    "precisionAtK": 0.1886,
-    "mrrAtK": 0.8091,
-    "ndcgAtK": 0.8288,
-    "mapAtK": 0.8,
-    "hitRateAtK": 0.9091,
+    "recall": 0.8996,
+    "precision": 0.3692,
+    "mrr": 0.8025,
+    "ndcg": 0.8219,
+    "map": 0.7924,
+    "hitRate": 0.9091,
     "zeroRelevanceRate": 0.0909,
-    "distinctDocsAtK": 3.44,
-    "contextPrecision": 0.3911,
-    "noiseRatio": 0.6089,
+    "distinctDocs": 4.81,
+    "contextPrecision": 0.3743,
+    "noiseRatio": 0.6257,
     "evidencePresenceRate": 0.9091,
-    "budgetOmitRate": 0.0023,
+    "budgetOmitRate": 0,
+    "conflictRate": 0,
     "payloadTrimRate": 0,
-    "lowConfidenceRate": 0.125,
+    "lowConfidenceRate": 0.1364,
     "noiseFlagRate": 0.5,
-    "noiseFlagFalseAlarmRate": 0.0875,
+    "noiseFlagFalseAlarmRate": 0.1,
     "emptyResultRate": 0,
     "answerAccuracy": 0
   },
   "cost": {
     "embedTokensPerQuery": 23.47,
-    "contentTokensPerQuery": 1709.72,
-    "payloadTokensPerQuery": 1849.63,
-    "payloadBytesPerQuery": 7342.24,
-    "goldDocTokensPerQuery": 404.57,
+    "contentTokensPerQuery": 1880.56,
+    "payloadTokensPerQuery": 2034.53,
+    "payloadBytesPerQuery": 8116.17,
+    "goldDocTokensPerQuery": 395.91,
     "rerankCallsPerQuery": 0,
     "rerankPromptTokensPerQuery": 0,
     "rerankCompletionTokensPerQuery": 0,
     "rewriteCallsPerQuery": 0,
     "rewritePromptTokensPerQuery": 0,
     "rewriteCompletionTokensPerQuery": 0,
-    "modelTokensPerQuery": 1733.18,
+    "modelTokensPerQuery": 1904.02,
     "answerPromptTokensPerQuery": 0,
     "answerCompletionTokensPerQuery": 0,
-    "contentTokensP50": 1519,
-    "contentTokensP95": 3586,
-    "contentTokensMax": 4614,
-    "payloadTokensP95": 3882
+    "contentTokensP50": 1598,
+    "contentTokensP95": 3992,
+    "contentTokensMax": 4210,
+    "payloadTokensP95": 4322
   },
   "performance": {
     "retrieveMs": {
@@ -139,9 +142,9 @@
     "answerTokenEstimatedQueries": 0
   },
   "retrievalTopK": {
-    "mean": 4.58,
+    "mean": 5.1,
     "p50": 4,
-    "p95": 9,
+    "p95": 10,
     "max": 10
   }
 }

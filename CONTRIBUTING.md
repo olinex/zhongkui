@@ -212,6 +212,10 @@ scripts/ci.sh
 | `scripts/check.sh docs` | 文档生成物与 RAG 快照一致性 |
 | `scripts/check.sh config` | 部署配置样例与 Helm 渲染结果漂移检查 |
 
+基准命令的 `--out` JSON 报告可用 `zki benchmark report <json...> --out report.html` 汇总为一份单文件 HTML（按 RAG 全链路环节组织，内联图表，离线可读）；命令只读文件，可在任意机器对历史报告重渲染。门禁退化时基准命令会先写出报告再以非零退出码结束，因此 `report.html` 仍能如实展示退化项。
+
+一键生成用 `scripts/benchmark-report.sh`：`offline` 跑离线切片基准后汇总（无需数据库与模型），`online` 跑 RAG 端到端 / 基准臂 / 在线切片，`capture` 跑抓包基准，`all` 依次执行三者，`render` 只汇总目录里已有的 JSON。默认产物在 `reports/benchmark/`（`report.html` 与各 JSON，该目录已被 git 忽略），`--dir` / `--out` 可改路径，`--open` 生成后直接打开；首次跑 `online` 加 `--prepare-index` 准备索引，`--strict` 让基准步骤失败时脚本也返回非零。
+
 `scripts/check.sh config` 需要 helm（可用 `HELM_BIN` 指定可执行文件）；它还可以在配置结构体变更后单独执行。
 
 ### 测试分层

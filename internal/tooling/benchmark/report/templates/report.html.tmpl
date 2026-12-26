@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+<style>{{.Style}}</style>
+</head>
+<body>
+<header class="page-header">
+  <h1>{{.Title}}</h1>
+  <p class="meta">{{.Meta}}</p>
+</header>
+
+<section class="panel">
+  <h2>{{.SourcesTitle}}</h2>
+  <ul class="source-list">
+    {{range .Sources}}<li><code>{{.Path}}</code><span class="tag">{{.Kind}}</span></li>{{end}}
+  </ul>
+</section>
+
+<section class="panel">
+  <h2>{{.SummaryTitle}}</h2>
+  <dl class="facts">
+    {{range .Summary}}<div class="fact"><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}
+  </dl>
+</section>
+
+<section class="panel">
+  <h2>{{.StagesTitle}}</h2>
+  <div class="table-scroll">
+    <table class="grid">
+      <thead><tr>{{range .StageHeaders}}<th>{{.}}</th>{{end}}</tr></thead>
+      <tbody>
+      {{range .Stages}}
+        <tr>
+          <td class="strong">{{.Title}}</td>
+          <td>
+            <span class="coverage {{.CoverageClass}}">{{.CoverageLabel}}</span>
+            {{if .Hint}}<div class="hint"><code>{{.Hint}}</code></div>{{end}}
+          </td>
+          <td class="muted">{{.Sources}}</td>
+          <td><ul class="fact-list">{{range .Facts}}<li>{{.Label}} <strong>{{.Value}}</strong></li>{{end}}</ul></td>
+          <td><span class="badge {{.Gate.Class}}">{{.Gate.Label}}</span></td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>{{.CardsTitle}}</h2>
+  {{range .Cards}}
+  <article class="card">
+    <header class="card-header">
+      <h3>{{.Title}}</h3>
+      <span class="badge {{.Badge.Class}}">{{.Badge.Label}}</span>
+    </header>
+    {{if .Subtitle}}<p class="meta">{{.Subtitle}}</p>{{end}}
+    {{if .Facts}}<dl class="facts">{{range .Facts}}<div class="fact"><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>{{end}}
+    {{range .Charts}}<figure class="chart-block"><figcaption>{{.Title}}</figcaption>{{.SVG}}</figure>{{end}}
+    {{range .Tables}}
+    <section class="table-block">
+      <h4>{{.Title}}</h4>
+      <div class="table-scroll">
+        <table class="grid">
+          <thead><tr>{{range .Headers}}<th>{{.}}</th>{{end}}</tr></thead>
+          <tbody>{{range .Rows}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody>
+        </table>
+      </div>
+    </section>
+    {{end}}
+    {{if .Notes}}<ul class="notes">{{range .Notes}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    {{if .Details}}{{range .Details}}
+    <details class="details">
+      <summary>{{.Title}}</summary>
+      <div class="table-scroll">
+        <table class="grid">
+          <thead><tr>{{range .Headers}}<th>{{.}}</th>{{end}}</tr></thead>
+          <tbody>{{range .Rows}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody>
+        </table>
+      </div>
+    </details>
+    {{end}}{{end}}
+  </article>
+  {{end}}
+</section>
+
+<section class="panel">
+  <h2>{{.AnomaliesTitle}}</h2>
+  {{if .Anomalies}}
+  <div class="table-scroll">
+    <table class="grid">
+      <thead><tr>{{range .AnomalyHeaders}}<th>{{.}}</th>{{end}}</tr></thead>
+      <tbody>{{range .Anomalies}}<tr><td>{{.Source}}</td><td>{{.QueryID}}</td><td>{{.Reasons}}</td><td>{{.Items}}</td><td>{{.ContentTokens}}</td><td>{{.RetrieveMs}}</td><td>{{.HitRank}}</td><td>{{.RelevantDocs}}</td><td>{{.Recall}}</td></tr>{{end}}</tbody>
+    </table>
+  </div>
+  {{else}}<p class="muted">{{.AnomalyEmpty}}</p>{{end}}
+</section>
+</body>
+</html>

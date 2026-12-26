@@ -67,18 +67,23 @@ type Profile struct {
 
 // profileOf 由行为参数、embedding 标识与本次臂的开关生成口径快照：臂未覆盖的项取行为参数值，
 // 保证报告里写的就是检索真正生效的值。浮点参数收敛到四位小数，使基线与报告 diff 稳定。
-// 检索路维度会覆盖 Paths，因此三个臂各自拥有独立的指纹（否则三条路会被当成同一口径比较）。
+// 检索路维度会覆盖 Paths，因此三个臂各自拥有独立的指纹（否则三条路会被当成同一口径比较）；
+// 固定条数臂会覆盖 MaxTopK，同理与 off / on 臂的指纹互不相同。
 func profileOf(settings config.Settings, embedding corpus.EmbeddingIdentity, arm Arm) Profile {
 	paths := settings.Retrieval.Paths
 	if arm.Paths != "" {
 		paths = arm.Paths
+	}
+	maxTopK := settings.Retrieval.MaxTopK
+	if arm.FixedTopK > 0 {
+		maxTopK = arm.FixedTopK
 	}
 	return Profile{
 		Retrieval: RetrievalProfile{
 			Paths:                 string(paths),
 			Fusion:                string(settings.Retrieval.Fusion),
 			Candidates:            settings.Retrieval.Candidates,
-			MaxTopK:               settings.Retrieval.MaxTopK,
+			MaxTopK:               maxTopK,
 			AdaptiveTopK:          arm.AdaptiveTopK,
 			AdaptiveScoreRatio:    corpus.RoundRate(settings.Retrieval.AdaptiveScoreRatio),
 			AdaptiveMinClusterGap: corpus.RoundRate(settings.Retrieval.AdaptiveMinClusterGap),

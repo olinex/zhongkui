@@ -54,8 +54,8 @@ type CountProgress func(done, total int)
 
 // AnalyzeIndexTables 立即收集知识文档与分块表的统计信息：基准导入是一次性大批量写入，若等
 // autovacuum 自动 ANALYZE，前后两次评测可能落在不同的执行计划上（向量检索走索引扫描或顺序扫描会
-// 给出略有差异的近邻），使基线与复跑之间出现无法归因的指标抖动。准备索引后显式收集统计，让
-// 「生成基线」与「复跑比较」共享同一份计划前提。
+// 给出略有差异的近邻），使基线与复跑之间出现无法归因的指标抖动。因此评测入口在重建索引后与
+// 复用既有索引前都显式收集统计，让「生成基线」与「复跑比较」共享同一份计划前提。
 func AnalyzeIndexTables(ctx context.Context, coreDB *database.DB) error {
 	for _, table := range []string{"knowledge_documents", "knowledge_chunks"} {
 		if err := coreDB.WithContext(ctx).Exec("ANALYZE " + table).Error; err != nil {

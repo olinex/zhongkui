@@ -174,10 +174,13 @@ func runBenchmarkRagE2E(cmd *cobra.Command, _ []string) error {
 		}
 		pterm.Success.Println(translate.T("cli.benchmark.cleanup-done", map[string]any{"Tenant": e2e.Tenant}))
 	}
-	if err := applyRagE2EBaseline(v, info, e2e); err != nil {
+	// 报告先落盘再返回门禁错误：退化时也要留下可供 HTML 汇总的产物
+	gate, gateErr := applyRagE2EBaseline(v, info, e2e)
+	e2e.Gate = &gate
+	if err := writeBenchmarkReport(outPath, e2e); err != nil {
 		return err
 	}
-	return writeBenchmarkReport(outPath, e2e)
+	return gateErr
 }
 
 // benchmarkRagWarmup 读取并校验预热条数：必须为非负整数。
@@ -189,52 +192,63 @@ func benchmarkRagWarmup(v *viper.Viper) (int, error) {
 	return warmup, nil
 }
 
-// applyRagE2EBaseline 处理端到端基线：--baseline 把本次报告写回基线；--no-baseline 跳过比较；
-// 默认与基线比较，质量低于下限或成本高于上限时返回错误。启用精细重排时质量与顺序不确定，
-// 只落盘不比较。
-func applyRagE2EBaseline(v *viper.Viper, info corpus.DatasetInfo, report rag.Report) error {
+// applyRagE2EBaseline 处理端到端基线并返回门禁结论：--baseline 把本次报告写回基线；--no-baseline
+// 跳过比较；默认与基线比较，质量低于下限或成本高于上限时返回错误。启用精细重排时质量与顺序
+// 不确定，只落盘不比较。调用方必须先写报告再返回门禁错误，否则退化运行不会留下报告。
+func applyRagE2EBaseline(v *viper.Viper, info corpus.DatasetInfo, report rag.Report) (corpus.Gate, error) {
 	refresh := v.GetBool("baseline")
 	skip := v.GetBool("no-baseline")
 	if refresh && skip {
-		return errors.New(translate.T("cli.benchmark.baseline-conflict", nil))
-	}
-	if skip {
-		return nil
+		return corpus.Gate{Status: corpus.GateUnknown}, errors.New(translate.T("cli.benchmark.baseline-conflict", nil))
 	}
 	path := strings.TrimSpace(v.GetString("baseline-file"))
 	if path == "" {
 		path = rag.BaselinePath(info.Name, info.Scale)
 	}
+	gate := corpus.Gate{Status: corpus.GateSkipped, BaselinePath: path}
+	if skip {
+		return gate, nil
+	}
 	target := rag.TargetOfReport(report)
 	if report.Profile.Retrieval.FineRerank {
 		if !refresh {
+			gate.Status = corpus.GateObservationOnly
 			pterm.Warning.Println(translate.T("cli.benchmark.rag-baseline-rerank", map[string]any{"Path": path}))
-			return nil
+			return gate, nil
 		}
 		if err := rag.SaveBaseline(path, rag.NewBaseline(info, report.Tenant, target)); err != nil {
-			return err
+			return gate, err
 		}
+		gate.Status = corpus.GateRefreshed
 		pterm.Success.Println(translate.T("cli.benchmark.rag-baseline-written", map[string]any{"Path": path}))
 		pterm.Warning.Println(translate.T("cli.benchmark.rag-baseline-rerank", map[string]any{"Path": path}))
-		return nil
+		return gate, nil
 	}
 	if refresh {
 		if err := rag.SaveBaseline(path, rag.NewBaseline(info, report.Tenant, target)); err != nil {
-			return err
+			return gate, err
 		}
+		gate.Status = corpus.GateRefreshed
 		pterm.Success.Println(translate.T("cli.benchmark.rag-baseline-written", map[string]any{"Path": path}))
-		return nil
+		return gate, nil
 	}
 	baseline, err := rag.LoadBaseline(path)
 	if err != nil {
-		return err
+		gate.Status = corpus.GateBaselineMissing
+		return gate, err
 	}
+	gate.BaselineGeneratedAt = baseline.GeneratedAt
+	gate.BaselineBuild = baseline.Build
 	diffs, comparable := rag.CompareBaseline(baseline, info, target)
+	gate.Comparable = comparable
+	gate.Diffs = diffs
 	if !comparable {
+		gate.Status = corpus.GateIncomparable
 		pterm.Warning.Println(translate.T("cli.benchmark.rag-baseline-incomparable", map[string]any{"Path": path}))
-		return nil
+		return gate, nil
 	}
 	if len(diffs) > 0 {
+		gate.Status = corpus.GateRegressed
 		for _, diff := range diffs {
 			pterm.Error.Println(translate.T("cli.benchmark.rag-diff."+string(diff.Kind), map[string]any{
 				"K":        diff.TopK,
@@ -242,10 +256,11 @@ func applyRagE2EBaseline(v *viper.Viper, info corpus.DatasetInfo, report rag.Rep
 				"Baseline": formatBenchmarkRate(diff.Baseline),
 			}))
 		}
-		return errors.New(translate.T("cli.benchmark.rag-baseline-regressed", map[string]any{"Path": path}))
+		return gate, errors.New(translate.T("cli.benchmark.rag-baseline-regressed", map[string]any{"Path": path}))
 	}
+	gate.Status = corpus.GatePassed
 	pterm.Success.Println(translate.T("cli.benchmark.rag-baseline-passed", map[string]any{"Path": path}))
-	return nil
+	return gate, nil
 }
 
 // printBenchmarkIndexSource 说明本次评测复用了已就绪的基准索引：评测默认不再隐式导入与向量化，
@@ -316,14 +331,14 @@ func printRagMetricsTable(metrics rag.Metrics, answer bool) {
 	}
 
 	group("quality")
-	metric("recall", metrics.Quality.RecallAtK)
-	metric("precision", metrics.Quality.PrecisionAtK)
-	metric("mrr", metrics.Quality.MRRAtK)
-	metric("ndcg", metrics.Quality.NDCGAtK)
-	metric("map", metrics.Quality.MAPAtK)
-	metric("hit-rate", metrics.Quality.HitRateAtK)
+	metric("recall", metrics.Quality.Recall)
+	metric("precision", metrics.Quality.Precision)
+	metric("mrr", metrics.Quality.MRR)
+	metric("ndcg", metrics.Quality.NDCG)
+	metric("map", metrics.Quality.MAP)
+	metric("hit-rate", metrics.Quality.HitRate)
 	metric("zero-relevance", metrics.Quality.ZeroRelevanceRate)
-	metric("distinct-docs", metrics.Quality.DistinctDocsAtK)
+	metric("distinct-docs", metrics.Quality.DistinctDocs)
 	metric("context-precision", metrics.Quality.ContextPrecision)
 	metric("noise-ratio", metrics.Quality.NoiseRatio)
 	metric("evidence-presence", metrics.Quality.EvidencePresenceRate)

@@ -96,7 +96,14 @@ func runBenchmarkRagArms(cmd *cobra.Command, _ []string) error {
 			arms = append(arms, rag.PathArm(settings, config.RetrievalPaths(value)))
 			continue
 		}
-		arms = append(arms, rag.ArmFor(dimension, value == "on", settings))
+		switch value {
+		case rag.ArmIDFixed:
+			arms = append(arms, rag.FixedArm(settings, topK))
+		case rag.ArmIDOn:
+			arms = append(arms, rag.ArmFor(dimension, true, settings))
+		default:
+			arms = append(arms, rag.ArmFor(dimension, false, settings))
+		}
 	}
 	if err := ensureArmModels(comps.Retriever, arms); err != nil {
 		return err
@@ -185,10 +192,12 @@ func runBenchmarkRagArms(cmd *cobra.Command, _ []string) error {
 		}
 		pterm.Success.Println(translate.T("cli.benchmark.cleanup-done", map[string]any{"Tenant": report.Tenant}))
 	}
-	if err := applyArmsBaseline(v, info, report); err != nil {
+	// 报告先落盘再返回门禁错误：逐臂门禁结论随报告输出，退化运行同样留下可汇总的产物
+	gateErr := applyArmsBaseline(v, info, &report)
+	if err := writeBenchmarkReport(outPath, report); err != nil {
 		return err
 	}
-	return writeBenchmarkReport(outPath, report)
+	return gateErr
 }
 
 // benchmarkArmDimension 解析 --dimension：只接受基准臂维度取值清单里的值，其余以本地化错误拒绝。
@@ -205,14 +214,11 @@ func benchmarkArmDimension(v *viper.Viper) (rag.ArmDimension, error) {
 	}))
 }
 
-// benchmarkArmValues 按维度解析 --arms 的取值：检索路维度取 keyword / vector / hybrid（默认全跑），
-// 开关维度取 off / on（默认两臂全跑）。重复取值去重并保持声明顺序；非法取值以本地化错误拒绝，
-// 不执行任何导入。
+// benchmarkArmValues 按维度解析 --arms 的取值：合法取值由 rag.ArmValues 给出（自适应条数维度为
+// off / on / fixed，其余开关维度为 off / on，检索路维度为 keyword / vector / hybrid），默认全跑。
+// 重复取值去重并保持声明顺序；非法取值以本地化错误拒绝，不执行任何导入。
 func benchmarkArmValues(v *viper.Viper, dimension rag.ArmDimension) ([]string, error) {
-	allowed := []string{"off", "on"}
-	if dimension == rag.ArmDimensionPaths {
-		allowed = rag.PathArmValues()
-	}
+	allowed := rag.ArmValues(dimension)
 	raw := strings.TrimSpace(v.GetString("arms"))
 	if raw == "" || strings.EqualFold(raw, "all") {
 		return allowed, nil
@@ -245,15 +251,12 @@ func benchmarkArmValues(v *viper.Viper, dimension rag.ArmDimension) ([]string, e
 	return out, nil
 }
 
-// armLabel 返回臂在所属维度下的本地化展示名。
+// armLabel 返回臂在所属维度下的本地化展示名：检索路维度取路径名，开关维度取 off / on / fixed。
 func armLabel(arm rag.Arm, dimension rag.ArmDimension) string {
 	if dimension == rag.ArmDimensionPaths {
 		return translate.T("cli.benchmark.arm.path."+arm.ID(dimension), nil)
 	}
-	if arm.ID(dimension) == "on" {
-		return translate.T("cli.benchmark.arm.on", nil)
-	}
-	return translate.T("cli.benchmark.arm.off", nil)
+	return translate.T("cli.benchmark.arm."+arm.ID(dimension), nil)
 }
 
 // armDimensionLabel 返回维度取值的本地化展示名。
@@ -320,11 +323,11 @@ func printBenchmarkRagArmsComparison(report rag.ArmReport) {
 		}
 		data = append(data, values)
 	}
-	row("recall", func(a rag.ArmMetrics) float64 { return a.Quality.RecallAtK })
-	row("precision", func(a rag.ArmMetrics) float64 { return a.Quality.PrecisionAtK })
-	row("mrr", func(a rag.ArmMetrics) float64 { return a.Quality.MRRAtK })
-	row("ndcg", func(a rag.ArmMetrics) float64 { return a.Quality.NDCGAtK })
-	row("map", func(a rag.ArmMetrics) float64 { return a.Quality.MAPAtK })
+	row("recall", func(a rag.ArmMetrics) float64 { return a.Quality.Recall })
+	row("precision", func(a rag.ArmMetrics) float64 { return a.Quality.Precision })
+	row("mrr", func(a rag.ArmMetrics) float64 { return a.Quality.MRR })
+	row("ndcg", func(a rag.ArmMetrics) float64 { return a.Quality.NDCG })
+	row("map", func(a rag.ArmMetrics) float64 { return a.Quality.MAP })
 	row("zero-relevance", func(a rag.ArmMetrics) float64 { return a.Quality.ZeroRelevanceRate })
 	row("context-precision", func(a rag.ArmMetrics) float64 { return a.Quality.ContextPrecision })
 	row("noise-ratio", func(a rag.ArmMetrics) float64 { return a.Quality.NoiseRatio })
@@ -381,24 +384,27 @@ func printBenchmarkArmDetail(report rag.ArmReport, arm rag.ArmMetrics) {
 	printRagMetricsTable(arm.Metrics, report.Answer)
 }
 
-// applyArmsBaseline 逐臂处理基线：--baseline 把本次结果写回该臂的基线文件；--no-baseline 跳过
-// 比较；默认逐臂比较，质量低于下限、成本高于上限或低置信度标记退化即返回错误。开启精细重排的
-// 臂有采样随机性，落盘照常但比较降级为告警。
-func applyArmsBaseline(v *viper.Viper, info corpus.DatasetInfo, report rag.ArmReport) error {
+// applyArmsBaseline 逐臂处理基线并把门禁结论写回 report：--baseline 把本次结果写回该臂的基线文件；
+// --no-baseline 跳过比较；默认逐臂比较，质量低于下限、成本高于上限或低置信度标记退化即返回错误。
+// 开启精细重排的臂有采样随机性，落盘照常但比较降级为告警。调用方必须先写报告再返回门禁错误。
+func applyArmsBaseline(v *viper.Viper, info corpus.DatasetInfo, report *rag.ArmReport) error {
 	refresh := v.GetBool("baseline")
 	skip := v.GetBool("no-baseline")
 	if refresh && skip {
 		return errors.New(translate.T("cli.benchmark.baseline-conflict", nil))
 	}
-	if skip {
-		return nil
-	}
 	explicit := strings.TrimSpace(v.GetString("baseline-file"))
 	failed := 0
-	for _, arm := range report.Arms {
+	for i := range report.Arms {
+		arm := &report.Arms[i]
 		path := explicit
 		if path == "" {
 			path = rag.ArmBaselinePath(info.Name, info.Scale, report.Dimension, arm.Arm)
+		}
+		gate := corpus.Gate{Status: corpus.GateSkipped, BaselinePath: path}
+		arm.Gate = &gate
+		if skip {
+			continue
 		}
 		target := rag.Target{
 			Profile: arm.Profile,
@@ -411,6 +417,7 @@ func applyArmsBaseline(v *viper.Viper, info corpus.DatasetInfo, report rag.ArmRe
 			if err := rag.SaveBaseline(path, rag.NewBaseline(info, report.Tenant, target)); err != nil {
 				return err
 			}
+			gate.Status = corpus.GateRefreshed
 			pterm.Success.Println(translate.T("cli.benchmark.rag-baseline-written", map[string]any{"Path": path}))
 			if !gateable {
 				pterm.Warning.Println(translate.T("cli.benchmark.arms-baseline-nondeterministic", map[string]any{
@@ -421,6 +428,7 @@ func applyArmsBaseline(v *viper.Viper, info corpus.DatasetInfo, report rag.ArmRe
 			continue
 		}
 		if !gateable {
+			gate.Status = corpus.GateObservationOnly
 			pterm.Warning.Println(translate.T("cli.benchmark.arms-baseline-nondeterministic", map[string]any{
 				"Path": path,
 				"Arm":  armLabel(arm.Arm, report.Dimension),
@@ -429,10 +437,16 @@ func applyArmsBaseline(v *viper.Viper, info corpus.DatasetInfo, report rag.ArmRe
 		}
 		baseline, err := rag.LoadBaseline(path)
 		if err != nil {
+			gate.Status = corpus.GateBaselineMissing
 			return err
 		}
+		gate.BaselineGeneratedAt = baseline.GeneratedAt
+		gate.BaselineBuild = baseline.Build
 		diffs, comparable := rag.CompareBaseline(baseline, info, target)
+		gate.Comparable = comparable
+		gate.Diffs = diffs
 		if !comparable {
+			gate.Status = corpus.GateIncomparable
 			pterm.Warning.Println(translate.T("cli.benchmark.arms-baseline-incomparable", map[string]any{
 				"Path": path,
 				"Arm":  armLabel(arm.Arm, report.Dimension),
@@ -440,6 +454,7 @@ func applyArmsBaseline(v *viper.Viper, info corpus.DatasetInfo, report rag.ArmRe
 			continue
 		}
 		if len(diffs) > 0 {
+			gate.Status = corpus.GateRegressed
 			for _, diff := range diffs {
 				pterm.Error.Println(translate.T("cli.benchmark.rag-diff."+string(diff.Kind), map[string]any{
 					"K":        diff.TopK,
@@ -450,6 +465,7 @@ func applyArmsBaseline(v *viper.Viper, info corpus.DatasetInfo, report rag.ArmRe
 			failed++
 			continue
 		}
+		gate.Status = corpus.GatePassed
 		pterm.Success.Println(translate.T("cli.benchmark.arms-baseline-passed", map[string]any{
 			"Path": path,
 			"Arm":  armLabel(arm.Arm, report.Dimension),

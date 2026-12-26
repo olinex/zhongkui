@@ -16,6 +16,7 @@ import (
 
 	// 项目内部
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/tooling/benchmark/corpus"
 )
 
 // 基线比较容差。
@@ -267,4 +268,64 @@ func compareCase(item CaseBaseline, out Outcome) []BaselineDiff {
 		}
 	}
 	return diffs
+}
+
+// GateOf 把抓包基线比较结果投影为跨基准共用的门禁结论：平台不一致判不可比，存在指标差异判
+// 退化，仅「基线用例本次未执行」判部分完成，其余为通过。path 为本次使用的基线文件路径。
+func GateOf(comparison BaselineComparison, path string) corpus.Gate {
+	gate := corpus.Gate{
+		BaselinePath: path,
+		Comparable:   comparison.Comparable,
+		NotRun:       comparison.NotRun,
+		Diffs:        make([]corpus.Diff, 0, len(comparison.Diffs)),
+	}
+	for _, diff := range comparison.Diffs {
+		gate.Diffs = append(gate.Diffs, corpus.Diff{
+			Kind:      corpus.DiffKind(diff.Kind),
+			Target:    diff.Case,
+			Current:   diff.Current,
+			Baseline:  diff.Baseline,
+			Tolerance: captureToleranceOf(diff),
+			Direction: captureDirectionOf(diff.Kind),
+		})
+	}
+	switch {
+	case !comparison.Comparable:
+		gate.Status = corpus.GateIncomparable
+	case len(gate.Diffs) > 0:
+		gate.Status = corpus.GateRegressed
+	case len(gate.NotRun) > 0:
+		gate.Status = corpus.GatePartial
+	default:
+		gate.Status = corpus.GatePassed
+	}
+	return gate
+}
+
+// captureToleranceOf 返回差异项本次生效的容差：丢包率用百分点容差，吞吐用相对容差折算的绝对量，
+// 其余（平台、缺用例、发送量）没有容差概念，返回 0。
+func captureToleranceOf(diff BaselineDiff) float64 {
+	switch diff.Kind {
+	case BaselineDiffLoss:
+		return LossTolerancePoints
+	case BaselineDiffPPS:
+		return diff.Baseline * ThroughputTolerance
+	case BaselineDiffBPS:
+		return diff.Baseline * ThroughputTolerance
+	default:
+		return 0
+	}
+}
+
+// captureDirectionOf 返回差异项的比较方向：吞吐与丢包有明确的好坏方向，发送量与存在性差异
+// 只要求一致。
+func captureDirectionOf(kind BaselineDiffKind) corpus.DiffDirection {
+	switch kind {
+	case BaselineDiffPPS, BaselineDiffBPS:
+		return corpus.DiffHigherIsBetter
+	case BaselineDiffLoss:
+		return corpus.DiffLowerIsBetter
+	default:
+		return corpus.DiffExact
+	}
 }

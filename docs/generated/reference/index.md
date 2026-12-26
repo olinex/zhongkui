@@ -150,6 +150,7 @@
 - [chunking 参考](internal/tooling/benchmark/chunking.md) — 来源 `zhongkuisec.com/zhongkui/internal/tooling/benchmark/chunking`
 - [corpus 参考](internal/tooling/benchmark/corpus.md) — 来源 `zhongkuisec.com/zhongkui/internal/tooling/benchmark/corpus`
 - [rag 参考](internal/tooling/benchmark/rag.md) — 来源 `zhongkuisec.com/zhongkui/internal/tooling/benchmark/rag`
+- [report 参考](internal/tooling/benchmark/report.md) — 来源 `zhongkuisec.com/zhongkui/internal/tooling/benchmark/report`
 - [demo 参考](internal/tooling/demo.md) — 来源 `zhongkuisec.com/zhongkui/internal/tooling/demo`
 - [docs 参考](internal/tooling/docs.md) — 来源 `zhongkuisec.com/zhongkui/internal/tooling/docs`
 - [archcheck 参考](internal/tooling/lint/archcheck.md) — 来源 `zhongkuisec.com/zhongkui/internal/tooling/lint/archcheck`

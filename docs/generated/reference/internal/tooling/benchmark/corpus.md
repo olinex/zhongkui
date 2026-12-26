@@ -32,10 +32,13 @@
 - [type DatasetInfo](<#DatasetInfo>)
 - [type DatasetSource](<#DatasetSource>)
 - [type Diff](<#Diff>)
+- [type DiffDirection](<#DiffDirection>)
 - [type DiffKind](<#DiffKind>)
 - [type Document](<#Document>)
 - [type DownloadProgress](<#DownloadProgress>)
 - [type EmbeddingIdentity](<#EmbeddingIdentity>)
+- [type Gate](<#Gate>)
+- [type GateStatus](<#GateStatus>)
 - [type IndexDeps](<#IndexDeps>)
 - [type Query](<#Query>)
 - [type Scale](<#Scale>)
@@ -100,7 +103,7 @@ Acquire 获取并加载 BEIR 数据集：Dir 非空时只读本地；否则先�
 func AnalyzeIndexTables(ctx context.Context, coreDB *database.DB) error
 ```
 
-AnalyzeIndexTables 立即收集知识文档与分块表的统计信息：基准导入是一次性大批量写入，若等 autovacuum 自动 ANALYZE，前后两次评测可能落在不同的执行计划上（向量检索走索引扫描或顺序扫描会 给出略有差异的近邻），使基线与复跑之间出现无法归因的指标抖动。准备索引后显式收集统计，让 「生成基线」与「复跑比较」共享同一份计划前提。
+AnalyzeIndexTables 立即收集知识文档与分块表的统计信息：基准导入是一次性大批量写入，若等 autovacuum 自动 ANALYZE，前后两次评测可能落在不同的执行计划上（向量检索走索引扫描或顺序扫描会 给出略有差异的近邻），使基线与复跑之间出现无法归因的指标抖动。因此评测入口在重建索引后与 复用既有索引前都显式收集统计，让「生成基线」与「复跑比较」共享同一份计划前提。
 
 <a name="CleanupTenant"></a>
 ## func [CleanupTenant](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/tenant.go#L101>)
@@ -366,29 +369,55 @@ type DatasetSource struct {
 ```
 
 <a name="Diff"></a>
-## type [Diff](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/diff.go#L11-L22>)
+## type [Diff](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/diff.go#L11-L26>)
 
-Diff 是一条基线差异（语言无关）：Target 为切片模式或检索路名称（RAG 端到端基准为单配置， 不使用该字段）。
+Diff 是一条基线差异（语言无关）：Target 为切片模式、检索路或用例名称（RAG 端到端基准为单 配置，不使用该字段）。
 
 ```go
 type Diff struct {
     // Kind 差异类型
-    Kind DiffKind
-    // Target 差异对象（切片模式 / 检索路）
-    Target string
+    Kind DiffKind `json:"kind"`
+    // Target 差异对象（切片模式 / 检索路 / 基准臂 / 抓包用例）
+    Target string `json:"target,omitempty"`
     // TopK 评估深度（指标类差异用于 @K）
-    TopK int
+    TopK int `json:"topK,omitempty"`
     // Current 本次值
-    Current float64
+    Current float64 `json:"current"`
     // Baseline 基线值（对象存在性差异为 0）
-    Baseline float64
+    Baseline float64 `json:"baseline"`
+    // Tolerance 本次生效的容差（绝对量）：展示层据此画容差带；存在性差异为 0
+    Tolerance float64 `json:"tolerance,omitempty"`
+    // Direction 比较方向：越高越好 / 越低越好 / 必须相等
+    Direction DiffDirection `json:"direction,omitempty"`
 }
+```
+
+<a name="DiffDirection"></a>
+## type [DiffDirection](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/gate.go#L32>)
+
+DiffDirection 是差异项的比较方向：展示层据此决定「变好还是变坏」与容差带画在哪一侧。
+
+```go
+type DiffDirection string
+```
+
+<a name="DiffHigherIsBetter"></a>差异方向取值。
+
+```go
+const (
+    // DiffHigherIsBetter 越高越好（低于基线减容差即退化）
+    DiffHigherIsBetter DiffDirection = "higher-is-better"
+    // DiffLowerIsBetter 越低越好（高于基线加容差即退化）
+    DiffLowerIsBetter DiffDirection = "lower-is-better"
+    // DiffExact 必须相等或只表达存在性（发送量、缺失用例等）
+    DiffExact DiffDirection = "exact"
+)
 ```
 
 <a name="DiffKind"></a>
 ## type [DiffKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/diff.go#L7>)
 
-DiffKind 是基线差异的类型：同时作为 CLI 文案键的后缀，只用于选择终端展示文案，不落库、 不进入 API 契约。
+DiffKind 是基线差异的类型：同时作为 CLI 文案键的后缀，只用于选择展示文案，不落库、 不进入 API 契约。
 
 ```go
 type DiffKind string
@@ -433,6 +462,64 @@ type EmbeddingIdentity struct {
     // Dimensions 向量维度
     Dimensions int `json:"dimensions"`
 }
+```
+
+<a name="Gate"></a>
+## type [Gate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/gate.go#L45-L60>)
+
+Gate 是一次基线门禁的结论：状态、基线出处、可比性、差异清单与未执行用例。
+
+```go
+type Gate struct {
+    // Status 门禁结论状态
+    Status GateStatus `json:"status"`
+    // BaselinePath 本次比较（或写入）的基线文件路径；未涉及基线时为空
+    BaselinePath string `json:"baselinePath,omitempty"`
+    // Comparable 指纹是否与基线一致；未比较时为 false
+    Comparable bool `json:"comparable"`
+    // Diffs 不达标的差异项
+    Diffs []Diff `json:"diffs,omitempty"`
+    // NotRun 基线中存在、本次未成功执行的对象（用例名 / 模式 / 臂）
+    NotRun []string `json:"notRun,omitempty"`
+    // BaselineGeneratedAt 基线生成时间（仅 RAG 基线记录，审计用）
+    BaselineGeneratedAt string `json:"baselineGeneratedAt,omitempty"`
+    // BaselineBuild 生成基线时的构建标识（仅 RAG 基线记录，审计用）
+    BaselineBuild string `json:"baselineBuild,omitempty"`
+}
+```
+
+<a name="GateStatus"></a>
+## type [GateStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/corpus/gate.go#L7>)
+
+GateStatus 是基线门禁的结论状态。
+
+```go
+type GateStatus string
+```
+
+<a name="GateUnknown"></a>门禁状态取值。
+
+```go
+const (
+    // GateUnknown 状态未赋值：展示层必须按「未知」处理，不得视为通过
+    GateUnknown GateStatus = "unknown"
+    // GatePassed 与基线比较通过
+    GatePassed GateStatus = "passed"
+    // GateRegressed 存在超出容差的退化项
+    GateRegressed GateStatus = "regressed"
+    // GateIncomparable 指纹不一致，本次指标与基线不可比
+    GateIncomparable GateStatus = "incomparable"
+    // GateSkipped 本次未执行比较（--no-baseline）
+    GateSkipped GateStatus = "skipped"
+    // GateRefreshed 本次以 --baseline 重写了基线
+    GateRefreshed GateStatus = "refreshed"
+    // GateObservationOnly 结果依赖模型生成，只落盘不参与门禁（开启重排或改写的臂）
+    GateObservationOnly GateStatus = "observation-only"
+    // GateBaselineMissing 基线文件或可执行用例缺失，未能比较
+    GateBaselineMissing GateStatus = "baseline-missing"
+    // GatePartial 基线中的部分用例本次未成功执行，其余用例通过
+    GatePartial GateStatus = "partial"
+)
 ```
 
 <a name="IndexDeps"></a>

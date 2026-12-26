@@ -5084,7 +5084,7 @@ other = "把黄金评测报告写入指定 JSON 文件（含逐查询明细，�
 other = "仅下载并准备数据集后退出（不执行评测）"
 
 [flag.benchmark.rag.e2e.top-k]
-other = "评估深度 K：决定各指标的 @K 与展开预算判定；实际检索条数由 CAR 自适应决定（上限 retrieval.maxTopK）"
+other = "检索条数上限 K：固定条数臂按它取固定条数，其余臂只作上限；质量指标在每查询实际注入的条目上计算，不按它截断"
 
 [flag.benchmark.rag.e2e.tenant]
 other = "显式指定基准租户名；默认由 golden 目录下的绑定文件决定，准备索引时随机生成并写回绑定"
@@ -5165,7 +5165,7 @@ other = "RAG 基准臂评测"
 other = "在同一份索引、同一组查询与同一评估深度下，只翻转一个检索开关依次评测（--dimension rerank 对比精细重排、--dimension adaptive 对比自适应条数、--dimension rewrite 对比查询改写，均为 off / on），逐臂输出质量、上下文质量、成本、性能与稳定性指标，并按「数据集 / 维度 / 规模 / 臂」落盘与比较基线。未被翻转的开关取行为参数当前值，索引只导入一次，因此各臂差异只能归因到被翻转的那一项。默认复用已就绪的基准索引（租户名由 golden 目录下的绑定文件记录，准备索引时随机生成），索引缺失时先用 --prepare-index 准备。需要配置文件、数据库与已启用的 AI 运行时；开启精细重排或查询改写的臂要求 flash 档位可用。"
 
 [cmd.benchmark.rag.arms.example]
-other = "  zki benchmark rag arms --dataset scifact --scale medium --dimension rerank\n  zki benchmark rag arms --dimension adaptive --arms off,on --baseline\n  zki benchmark rag arms --dimension rewrite --arms off,on --baseline\n  zki benchmark rag arms --dimension adaptive --arms on --dir /data/beir/scifact --out adaptive-on.json"
+other = "  zki benchmark rag arms --dataset scifact --scale medium --dimension rerank\n  zki benchmark rag arms --dimension adaptive --arms off,on,fixed --baseline\n  zki benchmark rag arms --dimension rewrite --arms off,on --baseline\n  zki benchmark rag arms --dimension adaptive --arms on --dir /data/beir/scifact --out adaptive-on.json"
 
 [flag.benchmark.rag.arms.dataset]
 other = "BEIR 数据集名称（下载源下的同名 zip）"
@@ -5192,13 +5192,13 @@ other = "把基准臂报告写入指定 JSON 文件（含逐臂逐查询明细�
 other = "仅下载并准备数据集后退出（不执行评测）"
 
 [flag.benchmark.rag.arms.top-k]
-other = "评估深度 K：决定各指标的 @K 与展开预算判定；实际检索条数由 CAR 自适应决定（上限 retrieval.maxTopK）"
+other = "检索条数上限 K：固定条数臂按它取固定条数，其余臂只作上限；质量指标在每查询实际注入的条目上计算，不按它截断"
 
 [flag.benchmark.rag.arms.dimension]
 other = "基准臂翻转的维度：rerank（精细重排开关）| adaptive（自适应条数开关）| paths（检索路：关键词单路 / 向量单路 / 混合，额外输出各单路对混合的贡献归因）"
 
 [flag.benchmark.rag.arms.arms]
-other = "该维度下的臂：all（默认全部）或逗号分隔；rerank / adaptive 取 off、on，paths 取 keyword、vector、hybrid"
+other = "该维度下的臂：all（默认全部）或逗号分隔；rerank / rewrite 取 off、on，adaptive 取 off、on、fixed（关闭自适应并固定取 --top-k 条），paths 取 keyword、vector、hybrid"
 
 [flag.benchmark.rag.arms.tenant]
 other = "显式指定基准租户名；默认由 golden 目录下的绑定文件决定，准备索引时随机生成并写回绑定"
@@ -5219,7 +5219,7 @@ other = "启用答案级评测：每个臂在检索后用对话模型基于该�
 other = "把本次各臂的结果分别写回该臂的基线文件，而不是与基线比较"
 
 [flag.benchmark.rag.arms.baseline-file]
-other = "基线文件路径（仅在只评测单一臂时可用；默认按数据集、维度、规模与臂隔离到 testdata/golden/<数据集>/<维度>-<规模>-<off|on>.json）"
+other = "基线文件路径（仅在只评测单一臂时可用；默认按数据集、维度、规模与臂隔离到 testdata/golden/<数据集>/<维度>-<规模>-<off|on|fixed>.json）"
 
 [flag.benchmark.rag.arms.no-baseline]
 other = "跳过与基线的比较（仅输出本次评测结果）"
@@ -5387,28 +5387,28 @@ other = "答案级"
 other = "值"
 
 [cli.benchmark.metric.recall]
-other = "Recall@K"
+other = "召回率"
 
 [cli.benchmark.metric.precision]
-other = "Precision@K"
+other = "精确率"
 
 [cli.benchmark.metric.mrr]
-other = "MRR@K"
+other = "MRR"
 
 [cli.benchmark.metric.ndcg]
-other = "NDCG@K"
+other = "NDCG"
 
 [cli.benchmark.metric.map]
-other = "MAP@K"
+other = "MAP"
 
 [cli.benchmark.metric.hit-rate]
-other = "命中率@K"
+other = "命中率"
 
 [cli.benchmark.metric.zero-relevance]
 other = "零相关命中率"
 
 [cli.benchmark.metric.distinct-docs]
-other = "覆盖文档数@K"
+other = "覆盖文档数"
 
 [cli.benchmark.metric.context-precision]
 other = "上下文精确率"
@@ -5551,23 +5551,23 @@ other = "重排跳过占比"
 [cli.benchmark.metric.rerank-token-estimated]
 other = "重排估算用量查询数"
 
-[cli.benchmark.rag-diff.recallAtK]
-other = "Recall@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
+[cli.benchmark.rag-diff.recall]
+other = "召回率 [[.Current]] 低于基线 [[.Baseline]]"
 
-[cli.benchmark.rag-diff.precisionAtK]
-other = "Precision@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
+[cli.benchmark.rag-diff.precision]
+other = "精确率 [[.Current]] 低于基线 [[.Baseline]]"
 
-[cli.benchmark.rag-diff.mrrAtK]
-other = "MRR@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
+[cli.benchmark.rag-diff.mrr]
+other = "MRR [[.Current]] 低于基线 [[.Baseline]]"
 
-[cli.benchmark.rag-diff.ndcgAtK]
-other = "NDCG@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
+[cli.benchmark.rag-diff.ndcg]
+other = "NDCG [[.Current]] 低于基线 [[.Baseline]]"
 
-[cli.benchmark.rag-diff.mapAtK]
-other = "MAP@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
+[cli.benchmark.rag-diff.map]
+other = "MAP [[.Current]] 低于基线 [[.Baseline]]"
 
-[cli.benchmark.rag-diff.hitRateAtK]
-other = "命中率@[[.K]] [[.Current]] 低于基线 [[.Baseline]]"
+[cli.benchmark.rag-diff.hitRate]
+other = "命中率 [[.Current]] 低于基线 [[.Baseline]]"
 
 [cli.benchmark.rag-diff.contextPrecision]
 other = "上下文精确率 [[.Current]] 低于基线 [[.Baseline]]"
@@ -5631,6 +5631,9 @@ other = "参数冲突：--baseline 与 --no-baseline 不能同时使用"
 
 [cli.benchmark.baseline-absent]
 other = "当前数据集与档位尚无离线基线（[[.Path]]），已跳过基线比较；需要建立基线请加 --baseline"
+
+[cli.benchmark.online-baseline-absent]
+other = "当前数据集与检索路尚无在线基线（[[.Path]]），已跳过基线比较；需要建立基线请加 --baseline"
 
 [cli.benchmark.invalid-search]
 other = "检索路取值非法：[[.Value]]（可选 hybrid | vector | keyword）"
@@ -5730,6 +5733,9 @@ other = "关闭"
 
 [cli.benchmark.arm.on]
 other = "开启"
+
+[cli.benchmark.arm.fixed]
+other = "固定条数"
 
 [cli.benchmark.rerank-enabled]
 other = "启用"
@@ -6095,6 +6101,770 @@ other = "混合条目中两路都有的条数"
 
 [cli.benchmark.attribution.items-other]
 other = "混合条目中两路 topK 都没有的条数"
+
+# ===== 基准报告汇总（HTML） =====
+
+[cmd.benchmark.report.short]
+other = "基准报告汇总"
+
+[cmd.benchmark.report.long]
+other = "读取各基准命令 --out 产出的 JSON 报告，按 RAG 全链路环节汇总为一份单文件 HTML（内联样式与 SVG 图表，可离线打开）；不初始化依赖注入器、不连接数据库、不调用模型，因此可对历史报告离线重渲染。报告文案随默认语言输出。"
+
+[cmd.benchmark.report.example]
+other = "  zki benchmark report e2e.json arms.json --out report.html\n  zki benchmark report reports/*.json --out reports/benchmark.html"
+
+[flag.benchmark.report.out]
+other = "HTML 报告输出路径（必填；父目录不存在时自动创建）"
+
+[cli.benchmark.report-input-required]
+other = "至少需要一个基准报告 JSON：先用各基准命令的 --out 落盘报告"
+
+[cli.benchmark.report-out-required]
+other = "缺少 --out：请指定 HTML 报告输出路径"
+
+[cli.benchmark.report-invalid]
+other = "基准报告无法读取或识别：[[.Err]]"
+
+[cli.benchmark.report-summary]
+other = "已纳入报告：端到端 [[.RAG]] 份、基准臂 [[.Arms]] 份、切片 [[.Chunking]] 份、抓包 [[.Capture]] 份"
+
+[cli.benchmark.report-datasets]
+other = "数据集：[[.Datasets]]"
+
+[cli.benchmark.capture.baseline-partial]
+other = "抓包基线部分用例本次未执行，其余用例通过（[[.Path]]）"
+
+[report.title]
+other = "RAG 基准报告"
+
+[report.generated-at]
+other = "生成时间：[[.Time]]"
+
+[report.sources]
+other = "输入报告"
+
+[report.overview]
+other = "概览"
+
+[report.stages]
+other = "全链路环节"
+
+[report.cards]
+other = "各基准明细"
+
+[report.anomalies]
+other = "异常查询"
+
+[report.anomaly.none]
+other = "本次没有异常查询"
+
+[report.covered]
+other = "已覆盖"
+
+[report.not-covered]
+other = "未评测"
+
+[report.yes]
+other = "是"
+
+[report.no]
+other = "否"
+
+[report.gate-none]
+other = "未包含基线门禁结论"
+
+[report.summary.datasets]
+other = "数据集"
+
+[report.summary.reports]
+other = "报告份数"
+
+[report.summary.gates]
+other = "门禁结论"
+
+[report.summary.anomalies]
+other = "异常查询数"
+
+[report.col.stage]
+other = "环节"
+
+[report.col.coverage]
+other = "覆盖"
+
+[report.col.sources]
+other = "来源"
+
+[report.col.facts]
+other = "关键指标"
+
+[report.col.gate]
+other = "门禁"
+
+[report.col.source]
+other = "报告"
+
+[report.col.query]
+other = "查询"
+
+[report.col.reasons]
+other = "原因"
+
+[report.col.items]
+other = "注入条数"
+
+[report.col.content-tokens]
+other = "正文 token"
+
+[report.col.payload-tokens]
+other = "载荷 token"
+
+[report.col.retrieve-ms]
+other = "检索耗时"
+
+[report.col.hit-rank]
+other = "命中排名"
+
+[report.col.relevant]
+other = "相关文档"
+
+[report.col.recall]
+other = "Recall"
+
+[report.col.mrr]
+other = "MRR"
+
+[report.col.ndcg]
+other = "NDCG"
+
+[report.col.precision]
+other = "Precision"
+
+[report.col.ap]
+other = "AP"
+
+[report.col.arm]
+other = "臂"
+
+[report.col.status]
+other = "状态"
+
+[report.col.baseline]
+other = "基线"
+
+[report.col.diffs]
+other = "差异"
+
+[report.col.diff-count]
+other = "差异数"
+
+[report.col.not-run]
+other = "未执行"
+
+[report.col.item]
+other = "项目"
+
+[report.col.case]
+other = "用例"
+
+[report.col.wire]
+other = "抓包实现"
+
+[report.col.level]
+other = "流量档位"
+
+[report.col.mode]
+other = "抓取口径"
+
+[report.col.replay]
+other = "发包口径"
+
+[report.col.sent]
+other = "发送"
+
+[report.col.captured]
+other = "捕获"
+
+[report.col.loss-rate]
+other = "丢包率"
+
+[report.col.pps]
+other = "PPS"
+
+[report.col.bps]
+other = "BPS"
+
+[report.col.duration-ms]
+other = "持续时长（毫秒）"
+
+[report.col.diff]
+other = "差异项"
+
+[report.col.target]
+other = "对象"
+
+[report.col.current]
+other = "当前值"
+
+[report.col.tolerance]
+other = "容差"
+
+[report.col.direction]
+other = "方向"
+
+[report.col.omitted]
+other = "预算丢弃"
+
+[report.col.low-confidence]
+other = "低置信度"
+
+[report.col.empty]
+other = "空结果"
+
+[report.col.error]
+other = "错误"
+
+[report.kind.rag-e2e]
+other = "端到端"
+
+[report.kind.rag-arms]
+other = "基准臂"
+
+[report.kind.chunking]
+other = "切片"
+
+[report.kind.capture]
+other = "抓包"
+
+[report.stage.index]
+other = "索引与切片"
+
+[report.stage.retrieval]
+other = "检索分路"
+
+[report.stage.fusion]
+other = "融合与归因"
+
+[report.stage.rerank]
+other = "精细重排"
+
+[report.stage.rewrite]
+other = "查询改写"
+
+[report.stage.adaptive]
+other = "自适应条数"
+
+[report.stage.injection]
+other = "注入载荷"
+
+[report.stage.answer]
+other = "答案生成"
+
+[report.stage.cost]
+other = "成本"
+
+[report.stage.performance]
+other = "性能"
+
+[report.stage.stability]
+other = "稳定性"
+
+[report.hint.e2e]
+other = "zki benchmark rag e2e --out e2e.json"
+
+[report.hint.chunking]
+other = "zki benchmark chunking offline --out chunking.json"
+
+[report.hint.paths]
+other = "zki benchmark rag arms --dimension paths --out arms-paths.json"
+
+[report.hint.rerank]
+other = "zki benchmark rag arms --dimension rerank --out arms-rerank.json"
+
+[report.hint.rewrite]
+other = "zki benchmark rag arms --dimension rewrite --out arms-rewrite.json"
+
+[report.hint.adaptive]
+other = "zki benchmark rag arms --dimension adaptive --arms off,on,fixed --out arms-adaptive.json"
+
+[report.hint.answer]
+other = "zki benchmark rag e2e --answer --out e2e-answer.json"
+
+[report.fact.path]
+other = "[[.Path]] Recall"
+
+[report.fact.documents]
+other = "文档数"
+
+[report.fact.chunks]
+other = "分块数"
+
+[report.fact.chunks-per-doc]
+other = "平均每篇分块"
+
+[report.fact.content-tokens]
+other = "全部分块正文 token"
+
+[report.fact.chunk-mode]
+other = "切片模式"
+
+[report.fact.embedding]
+other = "embedding 模型"
+
+[report.fact.queries]
+other = "查询数"
+
+[report.fact.paths]
+other = "检索路"
+
+[report.fact.fusion]
+other = "融合策略"
+
+[report.fact.adaptive]
+other = "自适应条数"
+
+[report.fact.dimension]
+other = "维度"
+
+[report.fact.arms]
+other = "臂"
+
+[report.fact.top-k-mean]
+other = "注入条数均值"
+
+[report.fact.top-k-p50]
+other = "注入条数 P50"
+
+[report.fact.top-k-p95]
+other = "注入条数 P95"
+
+[report.fact.top-k-max]
+other = "注入条数最大"
+
+[report.fact.fusion-queries]
+other = "参与归因查询"
+
+[report.fact.keyword-only]
+other = "仅关键词命中"
+
+[report.fact.vector-only]
+other = "仅向量命中"
+
+[report.fact.both-hits]
+other = "两路都命中"
+
+[report.fact.neither-hits]
+other = "两路都未命中"
+
+[report.fact.gain-over-keyword]
+other = "混合相对关键词 Recall 增量"
+
+[report.fact.gain-over-vector]
+other = "混合相对向量 Recall 增量"
+
+[report.fact.items-keyword-only]
+other = "混合条目仅关键词"
+
+[report.fact.items-vector-only]
+other = "混合条目仅向量"
+
+[report.fact.rerank-calls]
+other = "重排调用次数"
+
+[report.fact.rerank-prompt-tokens]
+other = "重排提示词 token"
+
+[report.fact.rerank-fallback-rate]
+other = "重排回落率"
+
+[report.fact.rerank-skipped-rate]
+other = "重排跳过率"
+
+[report.fact.rerank-p95]
+other = "重排 P95 耗时"
+
+[report.fact.rewrite-calls]
+other = "改写调用次数"
+
+[report.fact.rewrite-prompt-tokens]
+other = "改写提示词 token"
+
+[report.fact.rewrite-completion-tokens]
+other = "改写回复 token"
+
+[report.fact.payload-tokens]
+other = "载荷 token"
+
+[report.fact.payload-bytes]
+other = "载荷字节"
+
+[report.fact.budget-omit-rate]
+other = "预算丢弃率"
+
+[report.fact.payload-trim-rate]
+other = "载荷裁剪率"
+
+[report.fact.conflict-rate]
+other = "冲突占比"
+
+[report.fact.low-confidence-rate]
+other = "低置信度占比"
+
+[report.fact.empty-result-rate]
+other = "空结果占比"
+
+[report.fact.answer-accuracy]
+other = "答案准确率"
+
+[report.fact.answer-prompt-tokens]
+other = "答案提示词 token"
+
+[report.fact.answer-completion-tokens]
+other = "答案回复 token"
+
+[report.fact.answer-p95]
+other = "答案生成 P95 耗时"
+
+[report.fact.answer-errors]
+other = "答案生成失败"
+
+[report.fact.answer-estimated]
+other = "答案用量估算查询数"
+
+[report.fact.model-tokens]
+other = "模型侧总 token"
+
+[report.fact.embed-tokens]
+other = "向量化 token"
+
+[report.fact.gold-doc-tokens]
+other = "相关文档正文 token"
+
+[report.fact.content-tokens-p95]
+other = "正文 token P95"
+
+[report.fact.payload-tokens-p95]
+other = "载荷 token P95"
+
+[report.fact.retrieve-mean]
+other = "检索均值"
+
+[report.fact.retrieve-p95]
+other = "检索 P95"
+
+[report.fact.path-stage-p95]
+other = "检索路阶段 P95"
+
+[report.fact.fuse-p95]
+other = "融合 P95"
+
+[report.fact.queries-per-second]
+other = "串行吞吐（查询/秒）"
+
+[report.fact.errors]
+other = "检索失败"
+
+[report.fact.rerank-token-estimated]
+other = "重排用量估算查询数"
+
+[report.gate.passed]
+other = "通过"
+
+[report.gate.regressed]
+other = "退化"
+
+[report.gate.incomparable]
+other = "不可比"
+
+[report.gate.skipped]
+other = "未比较"
+
+[report.gate.refreshed]
+other = "已刷新"
+
+[report.gate.observation-only]
+other = "仅观测"
+
+[report.gate.baseline-missing]
+other = "缺基线"
+
+[report.gate.partial]
+other = "部分未执行"
+
+[report.gate.unknown]
+other = "未知"
+
+[report.card.e2e-subtitle]
+other = "租户 [[.Tenant]] · 条数上限 [[.TopK]] · 来源 [[.Source]]"
+
+[report.card.arms-title]
+other = "[[.Dimension]] · [[.Dataset]] / [[.Scale]]"
+
+[report.card.arms-subtitle]
+other = "租户 [[.Tenant]] · 条数上限 [[.TopK]] · 臂 [[.Arms]] · 来源 [[.Source]]"
+
+[report.card.chunking-subtitle]
+other = "来源 [[.Source]]"
+
+[report.card.capture-title]
+other = "抓包 · [[.Platform]]"
+
+[report.card.capture-subtitle]
+other = "来源 [[.Source]]"
+
+[report.chart.quality]
+other = "质量指标"
+
+[report.chart.cost]
+other = "每次查询 token 构成"
+
+[report.chart.latency]
+other = "阶段耗时（毫秒）"
+
+[report.chart.injection]
+other = "每次查询注入条数分布"
+
+[report.chart.items-over]
+other = "[[.Count]]+"
+
+[report.chart.offline-recall]
+other = "各切片模式 Recall"
+
+[report.chart.arm-recall]
+other = "各臂 Recall 对比"
+
+[report.chart.arm-ndcg]
+other = "各臂 NDCG 对比"
+
+[report.table.quality]
+other = "质量指标"
+
+[report.table.cost]
+other = "成本指标"
+
+[report.table.performance]
+other = "性能指标"
+
+[report.table.health]
+other = "稳定性指标"
+
+[report.table.arms]
+other = "跨臂对比"
+
+[report.table.arm-gates]
+other = "逐臂门禁结论"
+
+[report.table.arm-detail]
+other = "[[.Arm]] 完整指标"
+
+[report.table.offline]
+other = "离线确定性切片"
+
+[report.table.online]
+other = "在线检索"
+
+[report.table.capture]
+other = "抓包用例"
+
+[report.table.profile]
+other = "口径快照"
+
+[report.fact.candidates]
+other = "每路候选条数"
+
+[report.fact.max-topk]
+other = "检索条数上限"
+
+[report.fact.adaptive-score-ratio]
+other = "自适应分数比"
+
+[report.fact.adaptive-min-cluster-gap]
+other = "自适应簇间差下限"
+
+[report.fact.min-relevance-score]
+other = "相关度阈值"
+
+[report.fact.min-vector-similarity]
+other = "向量相似度下限"
+
+[report.fact.weight-vector]
+other = "向量路权重"
+
+[report.fact.weight-keyword]
+other = "关键词路权重"
+
+[report.fact.fine-rerank]
+other = "精细重排"
+
+[report.fact.query-rewrite]
+other = "查询改写"
+
+[report.fact.rewrite-variants]
+other = "改写变体上限"
+
+[report.fact.inject-tokens]
+other = "单次注入预算（token）"
+
+[report.fact.chunk-size-tokens]
+other = "单块 token 上限"
+
+[report.fact.chunk-overlap-tokens]
+other = "接缝重叠 token"
+
+[report.fact.chunk-min-size-tokens]
+other = "单块 token 下限"
+
+[report.fact.embedding-dimensions]
+other = "embedding 维度"
+
+[report.table.gate]
+other = "基线门禁差异"
+
+[report.table.attribution]
+other = "检索路归因"
+
+[report.table.queries]
+other = "逐查询明细"
+
+[report.note.baseline]
+other = "基线文件：[[.Path]]"
+
+[report.note.not-run]
+other = "本次未执行：[[.Items]]"
+
+[report.note.baseline-audit]
+other = "基线生成于 [[.Time]]，构建 [[.Build]]"
+
+[report.direction.higher-is-better]
+other = "越高越好"
+
+[report.direction.lower-is-better]
+other = "越低越好"
+
+[report.direction.exact]
+other = "需一致"
+
+[report.diff.recall]
+other = "Recall"
+
+[report.diff.precision]
+other = "Precision"
+
+[report.diff.mrr]
+other = "MRR"
+
+[report.diff.ndcg]
+other = "NDCG"
+
+[report.diff.map]
+other = "MAP"
+
+[report.diff.hitRate]
+other = "HitRate"
+
+[report.diff.contextPrecision]
+other = "上下文精确率"
+
+[report.diff.evidencePresenceRate]
+other = "证据命中率"
+
+[report.diff.answerAccuracy]
+other = "答案准确率"
+
+[report.diff.zeroRelevanceRate]
+other = "零相关命中率"
+
+[report.diff.lowConfidenceRate]
+other = "低置信度占比"
+
+[report.diff.noiseFlagFalseAlarmRate]
+other = "低置信度误标率"
+
+[report.diff.emptyResultRate]
+other = "空结果占比"
+
+[report.diff.noiseRatio]
+other = "噪声占比"
+
+[report.diff.contentTokens]
+other = "注入正文 token"
+
+[report.diff.payloadTokens]
+other = "载荷 token"
+
+[report.diff.payloadBytes]
+other = "载荷字节"
+
+[report.diff.modelTokens]
+other = "模型侧总 token"
+
+[report.diff.rerankPromptTokens]
+other = "重排提示词 token"
+
+[report.diff.errors]
+other = "检索失败"
+
+[report.diff.missingMode]
+other = "缺少模式"
+
+[report.diff.extraMode]
+other = "新增模式"
+
+[report.diff.structureFidelity]
+other = "结构保真率"
+
+[report.diff.noiseClearance]
+other = "噪声清除率"
+
+[report.diff.recallAtK]
+other = "Recall@K"
+
+[report.diff.mrrAtK]
+other = "MRR@K"
+
+[report.diff.ndcgAtK]
+other = "NDCG@K"
+
+[report.diff.precisionAtK]
+other = "Precision@K"
+
+[report.diff.tooShortRate]
+other = "过短率"
+
+[report.diff.tooLongRate]
+other = "超长率"
+
+[report.diff.platform]
+other = "平台不一致"
+
+[report.diff.missing-case]
+other = "缺用例"
+
+[report.diff.sent]
+other = "发送量"
+
+[report.diff.loss]
+other = "丢包率"
+
+[report.diff.pps]
+other = "PPS"
+
+[report.diff.bps]
+other = "BPS"
+
+[report.anomaly.failed]
+other = "检索失败"
+
+[report.anomaly.empty]
+other = "注入为空"
+
+[report.anomaly.zero-relevance]
+other = "零相关"
+
+[report.anomaly.budget]
+other = "预算丢弃"
+
+[report.anomaly.low-confidence]
+other = "低置信度"
 
 
 

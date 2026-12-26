@@ -3,10 +3,13 @@
 package rag
 
 import (
+	"math"
+	"strings"
 	"testing"
 
 	"zhongkuisec.com/zhongkui/internal/domain/ai/knowledge"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/tools"
+	"zhongkuisec.com/zhongkui/internal/pkg/llm"
 	"zhongkuisec.com/zhongkui/internal/tooling/benchmark/corpus"
 )
 
@@ -90,11 +93,11 @@ func TestSummarizeMetrics(t *testing.T) {
 	if metrics.Health.Errors != 1 {
 		t.Errorf("errors = %d, want 1", metrics.Health.Errors)
 	}
-	if metrics.Quality.RecallAtK != 0.5 {
-		t.Errorf("recall = %v, want 0.5 (mean over successful samples)", metrics.Quality.RecallAtK)
+	if metrics.Quality.Recall != 0.5 {
+		t.Errorf("recall = %v, want 0.5 (mean over successful samples)", metrics.Quality.Recall)
 	}
-	if metrics.Quality.HitRateAtK != 1 {
-		t.Errorf("hit rate = %v, want 1", metrics.Quality.HitRateAtK)
+	if metrics.Quality.HitRate != 1 {
+		t.Errorf("hit rate = %v, want 1", metrics.Quality.HitRate)
 	}
 	if metrics.Quality.ConflictRate != 0.5 {
 		t.Errorf("conflict rate = %v, want 0.5 (one of two successful samples)", metrics.Quality.ConflictRate)
@@ -196,15 +199,137 @@ func TestQueryRecords(t *testing.T) {
 	}
 }
 
-// TestRankCorpusIDsFromHits 校验命中到 corpus ID 的映射：未知文档跳过、同文档去重、按 topK 截断。
-func TestRankCorpusIDsFromHits(t *testing.T) {
-	hits := []tools.KnowledgeHit{
-		{DocumentID: "11"}, {DocumentID: "11"}, {DocumentID: "12"}, {DocumentID: "99"}, {DocumentID: "13"},
+// TestRankCorpusIDsFromEntries 校验注入条目到 corpus ID 的映射：未知文档跳过、同文档去重、保持
+// 注入顺序且不按固定深度截断——注入几条就评几条。
+func TestRankCorpusIDsFromEntries(t *testing.T) {
+	entries := []tools.KnowledgePayloadEntry{
+		{DocumentID: "11"}, {DocumentID: "12"}, {DocumentID: "11"}, {DocumentID: "99"}, {DocumentID: "13"},
 	}
 	mapping := map[string]string{"11": "a", "12": "b", "13": "c"}
-	ranked := rankCorpusIDsFromHits(hits, mapping, 2)
-	if len(ranked) != 2 || ranked[0] != "a" || ranked[1] != "b" {
-		t.Errorf("ranked = %v, want [a b] (dedupe, skip unknown, truncate to K)", ranked)
+	ranked := rankCorpusIDsFromEntries(entries, mapping)
+	want := []string{"a", "b", "c"}
+	if len(ranked) != len(want) {
+		t.Fatalf("ranked = %v, want %v (dedupe, skip unknown, keep every injected entry)", ranked, want)
+	}
+	for i := range want {
+		if ranked[i] != want[i] {
+			t.Errorf("ranked[%d] = %q, want %q", i, ranked[i], want[i])
+		}
+	}
+	if empty := rankCorpusIDsFromEntries(nil, mapping); len(empty) != 0 {
+		t.Errorf("ranked = %v, want empty for an empty payload", empty)
+	}
+}
+
+// goldenPayloadOf 按给定条数与预算渲染注入载荷，供预算丢弃与空注入两条路径的用例复用：字节上限
+// 取 schema 默认值 32768（context.toolResultTrimBytes），使载荷不会被结构化裁剪干扰断言。
+func goldenPayloadOf(t *testing.T, hits []tools.KnowledgeHit, injectTokens int) tools.KnowledgePayload {
+	t.Helper()
+	payload, err := tools.RenderKnowledgeSearchResult(hits, nil, injectTokens, 32768)
+	if err != nil {
+		t.Fatalf("RenderKnowledgeSearchResult error = %v", err)
+	}
+	return payload
+}
+
+// TestApplyPayloadMetricsSkipsOverBudgetItems 校验注入预算丢弃的条目不进评估集合：被丢弃的恰好是
+// 相关文档时召回为 0、该文档不出现在评估序列里、相关正文 token 也不计入，且预算未注入占比与实际
+// 丢弃条数一致；预算充足时同一批命中的召回为 1，证明断言不是空转。
+func TestApplyPayloadMetricsSkipsOverBudgetItems(t *testing.T) {
+	otherContent := strings.Repeat("a", 400)
+	goldContent := strings.Repeat("b", 400)
+	hits := []tools.KnowledgeHit{
+		{DocumentID: "11", Title: "other", Content: otherContent},
+		{DocumentID: "12", Title: "gold", Content: goldContent},
+	}
+	mapping := map[string]string{"11": "a", "12": "b"}
+	relevant := map[string]bool{"b": true}
+	gains := map[string]float64{"b": 1}
+
+	// 预算只够第一条：第二条（唯一的相关文档）被丢弃，因而不进入评估集合
+	tight := goldenPayloadOf(t, hits, llm.EstimateTokens(otherContent)+1)
+	if tight.OmittedItems != 1 || len(tight.Entries) != 1 {
+		t.Fatalf("tight payload entries = %d / omitted = %d, want 1 injected and 1 omitted",
+			len(tight.Entries), tight.OmittedItems)
+	}
+	dropped := sample{items: len(hits), omittedItems: tight.OmittedItems}
+	dropped.applyPayloadMetrics(tight, mapping, relevant, gains)
+	if len(dropped.ranked) != 1 || dropped.ranked[0] != "a" {
+		t.Errorf("ranked = %v, want [a]: the over-budget hit must not enter the evaluation set", dropped.ranked)
+	}
+	if dropped.recall != 0 || dropped.hit || dropped.goldTokens != 0 {
+		t.Errorf("recall = %v / hit = %v / gold tokens = %d, want 0 / false / 0 for the dropped gold doc",
+			dropped.recall, dropped.hit, dropped.goldTokens)
+	}
+	metrics := summarizeMetrics([]sample{dropped})
+	if metrics.Quality.BudgetOmitRate != 0.5 {
+		t.Errorf("budget omit rate = %v, want 0.5 (one of two hits omitted)",
+			metrics.Quality.BudgetOmitRate)
+	}
+	if metrics.Quality.ZeroRelevanceRate != 1 {
+		t.Errorf("zero relevance = %v, want 1: the only gold doc was dropped by the budget",
+			metrics.Quality.ZeroRelevanceRate)
+	}
+
+	// 预算充足：两条都注入，相关文档回到评估集合，召回与相关正文 token 都恢复
+	loose := goldenPayloadOf(t, hits, 0)
+	if loose.OmittedItems != 0 || len(loose.Entries) != 2 {
+		t.Fatalf("loose payload entries = %d / omitted = %d, want both injected",
+			len(loose.Entries), loose.OmittedItems)
+	}
+	kept := sample{items: len(hits)}
+	kept.applyPayloadMetrics(loose, mapping, relevant, gains)
+	if kept.recall != 1 || !kept.hit || len(kept.ranked) != 2 {
+		t.Errorf("recall = %v / hit = %v / ranked = %v, want 1 / true / both docs",
+			kept.recall, kept.hit, kept.ranked)
+	}
+	if kept.goldTokens != llm.EstimateTokens(goldContent) {
+		t.Errorf("gold tokens = %d, want %d", kept.goldTokens, llm.EstimateTokens(goldContent))
+	}
+}
+
+// TestApplyPayloadMetricsEmptyInjection 校验空注入：评估序列为空、各相关性指标为 0 且不产生除零或
+// NaN，聚合时同时计入空结果与零相关，精度类指标按零分母收敛到 0。
+func TestApplyPayloadMetricsEmptyInjection(t *testing.T) {
+	payload := goldenPayloadOf(t, nil, 10240)
+	if len(payload.Entries) != 0 || payload.OmittedItems != 0 {
+		t.Fatalf("payload entries = %d / omitted = %d, want an empty payload",
+			len(payload.Entries), payload.OmittedItems)
+	}
+	empty := sample{}
+	empty.applyPayloadMetrics(payload, map[string]string{"11": "a"}, map[string]bool{"a": true}, map[string]float64{"a": 1})
+	if len(empty.ranked) != 0 || !empty.empty || empty.hit {
+		t.Errorf("ranked = %v / empty = %v / hit = %v, want no ranked doc, empty and no hit",
+			empty.ranked, empty.empty, empty.hit)
+	}
+	if empty.recall != 0 || empty.precision != 0 || empty.mrr != 0 || empty.ndcg != 0 || empty.averagePrecision != 0 {
+		t.Errorf("per-query metrics = recall %v / precision %v / mrr %v / ndcg %v / map %v, want all 0",
+			empty.recall, empty.precision, empty.mrr, empty.ndcg, empty.averagePrecision)
+	}
+
+	metrics := summarizeMetrics([]sample{empty})
+	if metrics.Quality.EmptyResultRate != 1 || metrics.Quality.ZeroRelevanceRate != 1 {
+		t.Errorf("empty = %v / zero relevance = %v, want 1 / 1",
+			metrics.Quality.EmptyResultRate, metrics.Quality.ZeroRelevanceRate)
+	}
+	// 零分母路径不得产出 NaN 或 Inf：命中率、噪声标记召回率与误标率都依赖比值派生
+	derived := map[string]float64{
+		"recall":                  metrics.Quality.Recall,
+		"precision":               metrics.Quality.Precision,
+		"mrr":                     metrics.Quality.MRR,
+		"ndcg":                    metrics.Quality.NDCG,
+		"map":                     metrics.Quality.MAP,
+		"hitRate":                 metrics.Quality.HitRate,
+		"noiseFlagRate":           metrics.Quality.NoiseFlagRate,
+		"noiseFlagFalseAlarmRate": metrics.Quality.NoiseFlagFalseAlarmRate,
+	}
+	for name, value := range derived {
+		if math.IsNaN(value) || math.IsInf(value, 0) {
+			t.Errorf("%s = %v, want a finite value", name, value)
+		}
+		if value != 0 {
+			t.Errorf("%s = %v, want 0 for an empty injection", name, value)
+		}
 	}
 }
 

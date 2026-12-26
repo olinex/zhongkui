@@ -24,24 +24,25 @@ type LatencyStats struct {
 	MaxMs float64 `json:"maxMs"`
 }
 
-// Quality 是一次评测的质量指标：前半为检索相关性，后半为注入上下文的质量。
+// Quality 是一次评测的质量指标：前半为检索相关性，后半为注入上下文的质量。相关性指标的评估集合
+// 是每查询实际注入载荷的文档（不是按固定深度截断），因此成本与质量的度量口径同源。
 type Quality struct {
-	// RecallAtK 文档级召回率
-	RecallAtK float64 `json:"recallAtK"`
-	// PrecisionAtK 文档级精确率（分母固定为 K）
-	PrecisionAtK float64 `json:"precisionAtK"`
-	// MRRAtK 首个相关文档的平均倒数排名
-	MRRAtK float64 `json:"mrrAtK"`
-	// NDCGAtK 归一化折损累计增益（qrels 分级增益）
-	NDCGAtK float64 `json:"ndcgAtK"`
-	// MAPAtK 平均精确率均值
-	MAPAtK float64 `json:"mapAtK"`
-	// HitRateAtK 至少命中一篇相关文档的查询占比
-	HitRateAtK float64 `json:"hitRateAtK"`
-	// ZeroRelevanceRate 前 K 条无任何相关文档的查询占比
+	// Recall 文档级召回率
+	Recall float64 `json:"recall"`
+	// Precision 文档级精确率（分母是实际注入的文档数）
+	Precision float64 `json:"precision"`
+	// MRR 首个相关文档的平均倒数排名
+	MRR float64 `json:"mrr"`
+	// NDCG 归一化折损累计增益（qrels 分级增益）
+	NDCG float64 `json:"ndcg"`
+	// MAP 平均精确率均值
+	MAP float64 `json:"map"`
+	// HitRate 至少命中一篇相关文档的查询占比
+	HitRate float64 `json:"hitRate"`
+	// ZeroRelevanceRate 注入集合中无任何相关文档的查询占比
 	ZeroRelevanceRate float64 `json:"zeroRelevanceRate"`
-	// DistinctDocsAtK 前 K 条最终结果覆盖的不同文档数（均值）
-	DistinctDocsAtK float64 `json:"distinctDocsAtK"`
+	// DistinctDocs 注入集合覆盖的不同文档数（均值）
+	DistinctDocs float64 `json:"distinctDocs"`
 	// ContextPrecision 相关文档正文 token 占注入正文 token 的比例
 	ContextPrecision float64 `json:"contextPrecision"`
 	// NoiseRatio 1 - ContextPrecision，注入正文中与相关文档无关的部分
@@ -196,12 +197,27 @@ type IndexStats struct {
 	Reused bool `json:"reused"`
 }
 
-// QueryRecord 是单条查询的明细：只含指标与编号，不携带分块或文档正文。
+// QueryRecord 是单条查询的明细：只含指标与编号，不携带分块或文档正文。质量字段与汇总指标同源，
+// 用于把一次退化定位到具体查询。
 type QueryRecord struct {
 	// QueryID 查询 ID
 	QueryID string `json:"queryID"`
 	// RankedDocs 最终结果的 corpus 文档序列（已去重、截断到 K）
 	RankedDocs []string `json:"rankedDocs"`
+	// RelevantDocs 该查询标注的相关文档数
+	RelevantDocs int `json:"relevantDocs"`
+	// HitRank 首个相关文档在注入集合中的排名（1 起；0 表示未命中）
+	HitRank int `json:"hitRank"`
+	// Recall 该查询的文档级召回率
+	Recall float64 `json:"recall"`
+	// Precision 该查询的文档级精确率（分母为实际注入的文档数）
+	Precision float64 `json:"precision"`
+	// MRR 首个相关文档的倒数排名
+	MRR float64 `json:"mrr"`
+	// NDCG 该查询的分级增益 NDCG
+	NDCG float64 `json:"ndcg"`
+	// AveragePrecision 该查询的平均精确率
+	AveragePrecision float64 `json:"averagePrecision"`
 	// ZeroRelevance 该查询前 K 条没有任何相关文档（检索失败不算）：与下面两项 top1 分数一起
 	// 用于定标低置信度判据
 	ZeroRelevance bool `json:"zeroRelevance"`
@@ -261,12 +277,15 @@ type Report struct {
 	Profile Profile `json:"profile"`
 	// Answer 是否启用答案级评测（生成答案并按金标精确匹配打分）
 	Answer bool `json:"answer"`
-	// TopK 本次评测的评估深度（命令行 --top-k，只决定指标 @K）
+	// TopK 本次评测的检索条数上限（命令行 --top-k）：只在固定条数臂里作为固定深度，不再截断
+	// 质量指标的评估集合
 	TopK int `json:"topK"`
 	// Metrics 质量、成本、性能与稳定性四段汇总指标
 	Metrics
 	// Index 索引侧规模与耗时
 	Index IndexStats `json:"index"`
+	// Gate 本次基线门禁结论（只记录结论，不进入可比性指纹；未涉及基线时为 nil）
+	Gate *corpus.Gate `json:"gate,omitempty"`
 	// Queries 逐查询明细
 	Queries []QueryRecord `json:"queries,omitempty"`
 	// ElapsedMs 评测总耗时（毫秒）

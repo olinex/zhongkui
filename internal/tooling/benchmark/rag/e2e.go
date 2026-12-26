@@ -54,7 +54,7 @@ type Options struct {
 type sample struct {
 	// queryID 查询 ID
 	queryID string
-	// ranked 最终结果映射回 BEIR corpus ID 后的文档序列（已去重、截断到 topK）
+	// ranked 实际注入载荷的条目映射回 BEIR corpus ID 后的文档序列（已去重，不按固定深度截断）
 	ranked []string
 	// items 注入载荷中的命中条数
 	items int
@@ -74,11 +74,11 @@ type sample struct {
 	payloadTrimmed bool
 	// lowConfidence 结果集是否整体低置信度
 	lowConfidence bool
-	// empty 最终结果是否为空
+	// empty 注入载荷是否为空（没有命中，或命中全部未注入）
 	empty bool
 	// recall 该查询的文档级召回率
 	recall float64
-	// precision 该查询的文档级精确率（分母固定 topK）
+	// precision 该查询的文档级精确率（分母是实际注入的文档数）
 	precision float64
 	// mrr 首个相关文档的倒数排名
 	mrr float64
@@ -88,6 +88,10 @@ type sample struct {
 	averagePrecision float64
 	// hit 是否命中了至少一篇相关文档
 	hit bool
+	// hitRank 首个相关文档在注入集合中的排名（1 起；0 表示未命中）
+	hitRank int
+	// relevantDocs 该查询标注的相关文档数
+	relevantDocs int
 	// embedTokens 查询侧向量化输入 token 估算
 	embedTokens int
 	// answer 答案级评测下模型输出的答案原文（未启用时为空）
@@ -160,11 +164,13 @@ func loadChunkStats(ctx context.Context, db *database.DB, tenant string) (chunkS
 
 // runGoldenQuery 执行一条查询并采集逐查询度量：检索经 Searcher（与生产工具同一条适配路径）完成，
 // 载荷经 RenderKnowledgeSearchResult 渲染（与工具同一口径）；启用答案级评测时再以同一份载荷
-// 生成答案并按金标打分。臂开关（精细重排 / 自适应条数）按次覆盖检索器默认值；注入预算与检索条数
-// 上限取自评测口径（见 injectionTokensOf 与 budget.RetrievalCap）。
+// 生成答案并按金标打分。臂开关（精细重排 / 自适应条数 / 固定条数）按次覆盖检索器默认值；注入
+// 预算与检索条数上限取自评测口径（见 injectionTokensOf、budget.RetrievalCap 与 retrievalCapFor）。
+// 质量指标的评估集合是实际注入载荷的条目，而不是按固定深度截断：否则第 K 条之后的注入内容只计
+// 成本不计质量。
 func runGoldenQuery(ctx context.Context, deps corpus.IndexDeps, tenant string, query corpus.Query, opts Options,
 	arm Arm, relevant map[string]bool, gains map[string]float64, mapping map[string]string, docIDs []uint,
-	injectTokens, retrievalCap, budgetBytes, topK int) sample {
+	injectTokens, retrievalCap, budgetBytes int) sample {
 	sample := sample{embedTokens: llm.EstimateTokens(query.Text)}
 	searcher := &knowledge.Searcher{
 		Retriever:  deps.Retriever,
@@ -204,42 +210,10 @@ func runGoldenQuery(ctx context.Context, deps corpus.IndexDeps, tenant string, q
 	sample.omittedItems = payload.OmittedItems
 	sample.conflicts = payload.Conflicts
 	sample.payloadTrimmed = payload.Trimmed
-	sample.empty = len(hits) == 0
 	sample.rewriteCalls = sample.trace.RewriteCalls
 	sample.rewritePromptTokens = sample.trace.RewritePromptTokens
 	sample.rewriteCompletionTokens = sample.trace.RewriteCompletionTokens
-	for _, entry := range payload.Entries {
-		if corpusID, ok := mapping[entry.DocumentID]; ok && relevant[corpusID] {
-			sample.goldTokens += entry.ContentTokens
-		}
-	}
-	sample.ranked = rankCorpusIDsFromHits(hits, mapping, topK)
-	hitRank := 0
-	for pos, id := range sample.ranked {
-		if !relevant[id] {
-			continue
-		}
-		sample.hit = true
-		if hitRank == 0 {
-			hitRank = pos + 1
-		}
-		sample.averagePrecision += float64(countRelevantUpTo(sample.ranked, pos, relevant)) / float64(pos+1)
-	}
-	if len(relevant) > 0 {
-		hitsCount := 0.0
-		for _, id := range sample.ranked {
-			if relevant[id] {
-				hitsCount++
-			}
-		}
-		sample.recall = hitsCount / float64(len(relevant))
-		sample.precision = hitsCount / float64(topK)
-		sample.averagePrecision /= float64(len(relevant))
-	}
-	if hitRank > 0 {
-		sample.mrr = 1 / float64(hitRank)
-	}
-	sample.ndcg = corpus.NDCGAtK(sample.ranked, gains, topK)
+	sample.applyPayloadMetrics(payload, mapping, relevant, gains)
 	// 答案级评测：用同一份注入载荷生成答案并按金标精确匹配；生成失败只记失败数，不污染准确率
 	// 的分母（分母是成功生成的查询数）
 	if opts.Answer {
@@ -269,20 +243,61 @@ func countRelevantUpTo(ranked []string, pos int, relevant map[string]bool) int {
 	return count
 }
 
-// rankCorpusIDsFromHits 把命中映射回 BEIR corpus ID：按顺序去重并截断到 topK。
-func rankCorpusIDsFromHits(hits []tools.KnowledgeHit, mapping map[string]string, topK int) []string {
-	seen := make(map[string]bool, len(hits))
-	out := make([]string, 0, topK)
-	for _, hit := range hits {
-		corpusID, ok := mapping[hit.DocumentID]
+// applyPayloadMetrics 按实际注入载荷填充相关性指标与相关文档 token：评估集合是注入条目（注入顺序
+// 即排名顺序），因注入预算未注入的命中不在模型上下文里、不计入任何指标；注入集合为空时长度相关
+// 分母取 0 的路径一律返回 0（见 ratioOf 与 corpus.NDCGAtK 的零深度处理），不产生除零或 NaN。
+func (s *sample) applyPayloadMetrics(payload tools.KnowledgePayload, mapping map[string]string,
+	relevant map[string]bool, gains map[string]float64) {
+	s.empty = len(payload.Entries) == 0
+	s.ranked = rankCorpusIDsFromEntries(payload.Entries, mapping)
+	for _, entry := range payload.Entries {
+		if corpusID, ok := mapping[entry.DocumentID]; ok && relevant[corpusID] {
+			s.goldTokens += entry.ContentTokens
+		}
+	}
+	hitRank := 0
+	for pos, id := range s.ranked {
+		if !relevant[id] {
+			continue
+		}
+		s.hit = true
+		if hitRank == 0 {
+			hitRank = pos + 1
+		}
+		s.averagePrecision += float64(countRelevantUpTo(s.ranked, pos, relevant)) / float64(pos+1)
+	}
+	if len(relevant) > 0 {
+		s.relevantDocs = len(relevant)
+		hitsCount := 0.0
+		for _, id := range s.ranked {
+			if relevant[id] {
+				hitsCount++
+			}
+		}
+		s.recall = hitsCount / float64(len(relevant))
+		// 精确率分母是本次注入的文档数：注入集合为空时 ratioOf 返回 0
+		s.precision = ratioOf(hitsCount, float64(len(s.ranked)))
+		s.averagePrecision /= float64(len(relevant))
+	}
+	s.hitRank = hitRank
+	if hitRank > 0 {
+		s.mrr = 1 / float64(hitRank)
+	}
+	s.ndcg = corpus.NDCGAtK(s.ranked, gains, len(s.ranked))
+}
+
+// rankCorpusIDsFromEntries 把注入载荷的条目映射回 BEIR corpus ID：按注入顺序去重、跳过映射缺失的
+// 条目，不按固定深度截断——评估集合就是模型真正看到的上下文，注入几条就评几条。
+func rankCorpusIDsFromEntries(entries []tools.KnowledgePayloadEntry, mapping map[string]string) []string {
+	seen := make(map[string]bool, len(entries))
+	out := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		corpusID, ok := mapping[entry.DocumentID]
 		if !ok || seen[corpusID] {
 			continue
 		}
 		seen[corpusID] = true
 		out = append(out, corpusID)
-		if len(out) == topK {
-			break
-		}
 	}
 	return out
 }
@@ -464,14 +479,14 @@ func summarizeMetrics(samples []sample) Metrics {
 		evaluated = 1
 	}
 	metrics.Quality = Quality{
-		RecallAtK:               corpus.RoundRate(recall / evaluated),
-		PrecisionAtK:            corpus.RoundRate(precision / evaluated),
-		MRRAtK:                  corpus.RoundRate(mrr / evaluated),
-		NDCGAtK:                 corpus.RoundRate(ndcg / evaluated),
-		MAPAtK:                  corpus.RoundRate(averagePrecision / evaluated),
-		HitRateAtK:              corpus.RoundRate(hitRate / evaluated),
+		Recall:                  corpus.RoundRate(recall / evaluated),
+		Precision:               corpus.RoundRate(precision / evaluated),
+		MRR:                     corpus.RoundRate(mrr / evaluated),
+		NDCG:                    corpus.RoundRate(ndcg / evaluated),
+		MAP:                     corpus.RoundRate(averagePrecision / evaluated),
+		HitRate:                 corpus.RoundRate(hitRate / evaluated),
 		ZeroRelevanceRate:       corpus.RoundRate(zeroRelevance / evaluated),
-		DistinctDocsAtK:         roundTo(distinctDocs/evaluated, 2),
+		DistinctDocs:            roundTo(distinctDocs/evaluated, 2),
 		ContextPrecision:        corpus.RoundRate(contextPrecision / evaluated),
 		NoiseRatio:              corpus.RoundRate(1 - contextPrecision/evaluated),
 		EvidencePresenceRate:    corpus.RoundRate(evidencePresence / evaluated),
@@ -570,31 +585,38 @@ func queryRecords(samples []sample) []QueryRecord {
 	out := make([]QueryRecord, 0, len(samples))
 	for _, sample := range samples {
 		out = append(out, QueryRecord{
-			QueryID:         sample.queryID,
-			RankedDocs:      sample.ranked,
-			ZeroRelevance:   sample.err == "" && !sample.hit,
-			VectorTopScore:  sample.trace.VectorTopScore,
-			KeywordTopScore: sample.trace.KeywordTopScore,
-			Items:           sample.items,
-			ContentTokens:   sample.contentTokens,
-			GoldDocTokens:   sample.goldTokens,
-			PayloadTokens:   sample.payloadTokens,
-			PayloadBytes:    sample.payloadBytes,
-			OmittedItems:    sample.omittedItems,
-			PayloadTrimmed:  sample.payloadTrimmed,
-			LowConfidence:   sample.lowConfidence,
-			Empty:           sample.empty,
-			RetrieveMs:      roundTo(sample.trace.TotalMs, 2),
-			EmbedMs:         roundTo(sample.trace.EmbedMs, 2),
-			VectorMs:        roundTo(sample.trace.VectorMs, 2),
-			KeywordMs:       roundTo(sample.trace.KeywordMs, 2),
-			PathStageMs:     roundTo(sample.trace.PathStageMs, 2),
-			RerankMs:        roundTo(sample.trace.RerankMs, 2),
-			Answer:          sample.answer,
-			AnswerCorrect:   sample.answerCorrect,
-			AnswerError:     sample.answerErr,
-			AnswerMs:        roundTo(sample.answerMs, 2),
-			Error:           sample.err,
+			QueryID:          sample.queryID,
+			RankedDocs:       sample.ranked,
+			RelevantDocs:     sample.relevantDocs,
+			HitRank:          sample.hitRank,
+			Recall:           corpus.RoundRate(sample.recall),
+			Precision:        corpus.RoundRate(sample.precision),
+			MRR:              corpus.RoundRate(sample.mrr),
+			NDCG:             corpus.RoundRate(sample.ndcg),
+			AveragePrecision: corpus.RoundRate(sample.averagePrecision),
+			ZeroRelevance:    sample.err == "" && !sample.hit,
+			VectorTopScore:   sample.trace.VectorTopScore,
+			KeywordTopScore:  sample.trace.KeywordTopScore,
+			Items:            sample.items,
+			ContentTokens:    sample.contentTokens,
+			GoldDocTokens:    sample.goldTokens,
+			PayloadTokens:    sample.payloadTokens,
+			PayloadBytes:     sample.payloadBytes,
+			OmittedItems:     sample.omittedItems,
+			PayloadTrimmed:   sample.payloadTrimmed,
+			LowConfidence:    sample.lowConfidence,
+			Empty:            sample.empty,
+			RetrieveMs:       roundTo(sample.trace.TotalMs, 2),
+			EmbedMs:          roundTo(sample.trace.EmbedMs, 2),
+			VectorMs:         roundTo(sample.trace.VectorMs, 2),
+			KeywordMs:        roundTo(sample.trace.KeywordMs, 2),
+			PathStageMs:      roundTo(sample.trace.PathStageMs, 2),
+			RerankMs:         roundTo(sample.trace.RerankMs, 2),
+			Answer:           sample.answer,
+			AnswerCorrect:    sample.answerCorrect,
+			AnswerError:      sample.answerErr,
+			AnswerMs:         roundTo(sample.answerMs, 2),
+			Error:            sample.err,
 		})
 	}
 	return out
@@ -683,6 +705,11 @@ func prepareIndex(ctx context.Context, deps corpus.IndexDeps, ds corpus.Dataset,
 	if !reusable {
 		return preparedIndex{}, errors.Wrapf(ErrIndexNotReady,
 			"tenant %s has no reusable index for dataset %s (%s)", tenant, opts.Dataset, opts.Scale)
+	}
+	// 复用路径与重建路径必须共享同一份统计：没有统计时向量检索的执行计划会在「索引扫描 / 顺序
+	// 扫描」之间漂移，同一份索引返回略有差异的近邻，基线与复跑因此出现在容差之内的无归因抖动
+	if err := corpus.AnalyzeIndexTables(ctx, deps.Core); err != nil {
+		return preparedIndex{}, err
 	}
 	chunks, err := loadChunkStats(ctx, deps.Core, tenant)
 	if err != nil {
@@ -794,14 +821,15 @@ func evaluateRanking(ctx context.Context, deps corpus.IndexDeps, ds corpus.Datas
 	}
 	settings := deps.Params.Get()
 	injectTokens := injectionTokensOf(settings)
-	retrievalCap := budget.RetrievalCap(injectTokens, settings.Chunking.MinSizeTokens, settings.Retrieval.MaxTopK)
+	retrievalCap := retrievalCapFor(arm, budget.RetrievalCap(injectTokens, settings.Chunking.MinSizeTokens,
+		settings.Retrieval.MaxTopK))
 	budgetBytes := settings.Context.ToolResultTrimBytes
 	docIDs := corpus.CorpusDocIDs(prepared.mapping)
 	// 预热：先跑若干查询后丢弃，避免模型与连接池冷启动污染指标
 	for _, query := range ds.Queries[:warmup] {
 		relevant, gains := relevanceOf(ds, query)
 		_ = runGoldenQuery(ctx, deps, prepared.tenant, query, opts, arm, relevant, gains, prepared.mapping, docIDs,
-			injectTokens, retrievalCap, budgetBytes, opts.TopK)
+			injectTokens, retrievalCap, budgetBytes)
 	}
 	totalQueries := len(ds.Queries) - warmup
 	done := 0
@@ -810,7 +838,7 @@ func evaluateRanking(ctx context.Context, deps corpus.IndexDeps, ds corpus.Datas
 	for _, query := range ds.Queries[warmup:] {
 		relevant, gains := relevanceOf(ds, query)
 		sample := runGoldenQuery(ctx, deps, prepared.tenant, query, opts, arm, relevant, gains, prepared.mapping, docIDs,
-			injectTokens, retrievalCap, budgetBytes, opts.TopK)
+			injectTokens, retrievalCap, budgetBytes)
 		sample.queryID = query.ID
 		samples = append(samples, sample)
 		done++
@@ -819,6 +847,15 @@ func evaluateRanking(ctx context.Context, deps corpus.IndexDeps, ds corpus.Datas
 		}
 	}
 	return samples, time.Since(measureStart), nil
+}
+
+// retrievalCapFor 返回本次臂生效的检索条数上限：固定条数臂把上限直接收紧到该条数，其余臂沿用按
+// 注入预算与行为参数推导的上限。它同时决定 Searcher.MaxTopK 与口径快照里的 maxTopK。
+func retrievalCapFor(arm Arm, base int) int {
+	if arm.FixedTopK > 0 {
+		return min(arm.FixedTopK, base)
+	}
+	return base
 }
 
 // Evaluate 执行在线黄金标准评测：复用已就绪索引 → 按给定臂逐查询检索与度量 → 聚合报告。

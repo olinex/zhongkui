@@ -1,5 +1,7 @@
 {
   "tenant": "bench-scifact-medium",
+  "generatedAt": "2026-12-26T12:19:23Z",
+  "build": "0542a75-dirty",
   "key": {
     "dataset": "scifact",
     "scale": "medium",
@@ -39,18 +41,19 @@
     }
   },
   "quality": {
-    "recallAtK": 0.9053,
-    "precisionAtK": 0.1886,
-    "mrrAtK": 0.8091,
-    "ndcgAtK": 0.8288,
-    "mapAtK": 0.8,
-    "hitRateAtK": 0.9091,
+    "recall": 0.8996,
+    "precision": 0.3692,
+    "mrr": 0.8081,
+    "ndcg": 0.826,
+    "map": 0.7981,
+    "hitRate": 0.9091,
     "zeroRelevanceRate": 0.0909,
-    "distinctDocsAtK": 3.45,
-    "contextPrecision": 0.3908,
-    "noiseRatio": 0.6092,
+    "distinctDocs": 4.8,
+    "contextPrecision": 0.3743,
+    "noiseRatio": 0.6257,
     "evidencePresenceRate": 0.9091,
-    "budgetOmitRate": 0.0023,
+    "budgetOmitRate": 0,
+    "conflictRate": 0,
     "payloadTrimRate": 0,
     "lowConfidenceRate": 0.125,
     "noiseFlagRate": 0.5,
@@ -60,23 +63,23 @@
   },
   "cost": {
     "embedTokensPerQuery": 23.47,
-    "contentTokensPerQuery": 1700.57,
-    "payloadTokensPerQuery": 1839.91,
-    "payloadBytesPerQuery": 7303.4,
-    "goldDocTokensPerQuery": 404.57,
+    "contentTokensPerQuery": 1879.53,
+    "payloadTokensPerQuery": 2032.67,
+    "payloadBytesPerQuery": 8109.19,
+    "goldDocTokensPerQuery": 395.91,
     "rerankCallsPerQuery": 0,
     "rerankPromptTokensPerQuery": 0,
     "rerankCompletionTokensPerQuery": 0,
     "rewriteCallsPerQuery": 0,
     "rewritePromptTokensPerQuery": 0,
     "rewriteCompletionTokensPerQuery": 0,
-    "modelTokensPerQuery": 1724.03,
+    "modelTokensPerQuery": 1903,
     "answerPromptTokensPerQuery": 0,
     "answerCompletionTokensPerQuery": 0,
-    "contentTokensP50": 1566,
-    "contentTokensP95": 3417,
-    "contentTokensMax": 4614,
-    "payloadTokensP95": 3673
+    "contentTokensP50": 1598,
+    "contentTokensP95": 3992,
+    "contentTokensMax": 4210,
+    "payloadTokensP95": 4322
   },
   "performance": {
     "retrieveMs": {
@@ -139,9 +142,9 @@
     "answerTokenEstimatedQueries": 0
   },
   "retrievalTopK": {
-    "mean": 4.56,
+    "mean": 5.09,
     "p50": 4,
-    "p95": 9,
+    "p95": 10,
     "max": 10
   }
 }

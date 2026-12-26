@@ -402,7 +402,7 @@ LIMIT candidates;
 
 归因（`keywordOnly` / `vectorOnly` / `both` / `keywordCoverage`）由「混合最终结果 ∩ 各单路 topK」求得，向量路在近分处有轻微排序抖动，故计数只用于趋势观察，不进在线基线比较；基线比较只覆盖 Recall / MRR / NDCG / Precision，且只在 `--no-rerank` 下生效。
 
-**英文语料的关键词召回靠拉丁覆盖率门槛成立**：宽松层对拉丁词元要求「至少命中任意两个实词」——长 claim（十几个实词）不可能同时出现在单个分块里，逐词 AND 会让该路在英文语料上几乎不召回，`hybrid` 随之退化为 vector-only。该口径下 scifact medium（88 条查询）的当前基线为：Recall@5 0.9053、命中率 0.9091、零相关命中率 0.0909、MRR 0.8034、NDCG 0.8246、MAP 0.7943；代价是关键词路把更多分块带入融合，自适应条数均值 4.57、注入正文 token 581、上下文精确率 0.4047、噪声占比 0.5953，证据命中率 0.9091。该放宽只作用于拉丁词元，纯 CJK 查询的查询串逐字节不变（`zh-keyword` 的 keyword 路为 0.9655）。
+**英文语料的关键词召回靠拉丁覆盖率门槛成立**：宽松层对拉丁词元要求「至少命中任意两个实词」——长 claim（十几个实词）不可能同时出现在单个分块里，逐词 AND 会让该路在英文语料上几乎不召回，`hybrid` 随之退化为 vector-only。该口径下 scifact medium（88 条查询）的当前基线（`golden-medium.json`）：Recall 0.8996、命中率 0.9091、零相关命中率 0.0909、MRR 0.8025、NDCG 0.8219、MAP 0.7924、注入正文 1883 token、上下文精确率 0.3752、噪声占比 0.6248、自适应条数均值 5.10；同一索引上的分路臂为关键词单路 Recall 0.7027、向量单路 0.8939、混合 0.8996。数字由 `zki benchmark rag e2e --dataset scifact --scale medium --baseline` 与 `arms --dimension paths --baseline` 刷新。质量指标的评估集合是**每查询实际注入载荷的条目**：注入几条就评几条，不按固定 K 截断——否则第 K 条之后的内容只计注入 token 成本、不计任何质量指标。因此同口径下 `golden-medium.json` 与 `testdata/golden/scifact/paths-medium-hybrid.json` 必须给出完全一致的指标与注入成本，出现差异即说明两次评测的索引统计前提不同——评测入口在复用既有索引与重建索引前都会执行 `ANALYZE knowledge_documents` / `knowledge_chunks`，缺少统计会让向量检索的执行计划漂移、同一份索引返回略有差异的近邻。该放宽只作用于拉丁词元，纯 CJK 查询的查询串逐字节不变（`zh-keyword` 的 keyword 路为 0.9655）。
 
 关键词路的 SQL 由「逐词计数过滤 + 全 OR 池排序」组成（见 §6.2）：过滤与排序都不对每行求值 C(n,2) 组查询树，关键词路 P95 处于数十毫秒量级（20 词断言单条 SQL 约 36ms）；排序用「两侧词元各并成一个 OR 池」的覆盖密度，因此候选顺序由命中词元数与紧致度决定。该放宽只作用于拉丁词元，纯 CJK 查询的查询串逐字节不变（`zh-keyword` 的 keyword 路为 0.9655）。
 
@@ -850,7 +850,8 @@ dry-run 刻意不走工具编排，保持「确定性检索 → 生成 → 评�
 | 清洗与切片质量回归 | `internal/tooling/benchmark/chunking/`（合并后的基准包：`testdata/golden/corpus` 与 `baseline.json` 承载质量回归，`testdata/golden/*.json` 与 `testdata/{zh-keyword,beir-smoke}` 承载外部数据集基准） |
 | 外部数据集基准命令 | `internal/tooling/benchmark/chunking/`（`zki benchmark chunking offline` / `chunking online`；离线黄金基线 `testdata/golden/scifact-medium.json` 与门禁基线 `testdata/golden/zh-keyword-offline.json`，在线分路基线 `internal/tooling/benchmark/chunking/testdata/golden/zh-keyword/{keyword,vector,hybrid}.json`，中文专名集 `testdata/zh-keyword/`） |
 | 黄金基准回归 | `scripts/check.sh bench`（`scripts/ci.sh` 串联）：固定 medium 规模，逐项比较质量回归、离线确定性、抓包吞吐、scifact 离线、在线三路与 RAG 端到端；指标低于基线容差或硬门槛未达 1 即失败，缺环境时按需跳过 |
-| RAG 端到端与基准臂 | `internal/tooling/benchmark/rag/`（`zki benchmark rag e2e` 单口径质量 / 成本 / 性能；`zki benchmark rag arms --dimension rerank\|adaptive\|paths` 逐臂对照（`paths` 跑关键词单路 / 向量单路 / 混合三臂并输出跨路归因）；基线与口径指纹落在 `testdata/golden/<数据集>/`） |
+| 基准报告汇总 | `internal/tooling/benchmark/report/`（`zki benchmark report <json...> --out report.html`：读取各基准命令 `--out` 的 JSON，按「索引与切片 → 检索分路 → 融合 → 重排 → 改写 → 自适应条数 → 注入载荷 → 答案 → 成本 → 性能 → 稳定性」环节渲染单文件 HTML，内联 SVG 图表与门禁差异，未评测环节显式标注；纯文件输入，可离线重渲染） |
+| RAG 端到端与基准臂 | `internal/tooling/benchmark/rag/`（`zki benchmark rag e2e` 单口径质量 / 成本 / 性能；`zki benchmark rag arms --dimension rerank\|adaptive\|rewrite\|paths` 逐臂对照（`adaptive` 为 off / on / fixed 三臂，`paths` 跑关键词单路 / 向量单路 / 混合三臂并输出跨路归因）；质量指标按每查询实际注入的条目计算；基线与口径指纹落在 `testdata/golden/<数据集>/`） |
 | 文档转换 | `internal/pkg/docconv/docconv.go` |
 | 数据模型 | `internal/models/ai/document.go` |
 | 表结构 | `internal/migrations/core/001_init.sql` |

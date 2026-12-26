@@ -163,7 +163,7 @@ func SaveOnlineBaseline(path string, baseline OnlineBaseline) error
 SaveOnlineBaseline 以两空格缩进写出在线基线文件（末尾补一个换行），父目录不存在时自动创建。
 
 <a name="WriteReport"></a>
-## func [WriteReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/chunking/report.go#L148>)
+## func [WriteReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/chunking/report.go#L150>)
 
 ```go
 func WriteReport(path string, report Report) error
@@ -542,7 +542,7 @@ type QueryResult struct {
 ```
 
 <a name="Report"></a>
-## type [Report](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/chunking/report.go#L138-L145>)
+## type [Report](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/chunking/report.go#L138-L147>)
 
 Report 是切片基准的一次运行报告。
 
@@ -554,5 +554,7 @@ type Report struct {
     Offline *OfflineReport `json:"offline,omitempty"`
     // Online 在线端到端评测结果（未执行时为 nil）
     Online *OnlineReport `json:"online,omitempty"`
+    // Gate 本次基线门禁结论（未涉及基线时为 nil）
+    Gate *corpus.Gate `json:"gate,omitempty"`
 }
 ```

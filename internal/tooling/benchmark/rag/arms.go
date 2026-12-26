@@ -52,6 +52,16 @@ func PathArmValues() []string {
 	}
 }
 
+// 基准臂短名：命令行取值、基线文件名与本地化键都以本处为唯一来源。
+const (
+	// ArmIDOff 开关关闭臂
+	ArmIDOff = "off"
+	// ArmIDOn 开关开启臂
+	ArmIDOn = "on"
+	// ArmIDFixed 自适应条数维度的固定条数臂：关闭自适应并把最终条数固定为评估深度
+	ArmIDFixed = "fixed"
+)
+
 // Arm 是一次被测的检索口径：各字段都是本次生效值，未被翻转的维度取行为参数默认值。
 type Arm struct {
 	// Paths 本次执行的检索路（config.RetrievalPath*）：空值表示沿用行为参数 retrieval.paths，
@@ -63,15 +73,36 @@ type Arm struct {
 	AdaptiveTopK bool
 	// Rewrite 是否在检索前改写查询（多查询融合）
 	Rewrite bool
+	// FixedTopK 关闭自适应条数并把最终条数固定为该值（0 表示不固定）：只用于自适应条数维度的
+	// 固定条数对照臂，与条数上限的区别是它把上限直接收紧到评估深度
+	FixedTopK int
 }
 
-// ID 返回该臂在所属维度下的短名（off / on，检索路维度下为路径名），用于基线文件名与逐臂标识。
+// ArmValues 返回某维度下合法的臂短名清单（声明顺序即展示顺序）：开关维度为 off / on，自适应
+// 条数维度额外含固定条数臂 fixed；检索路维度按路取值（见 PathArmValues）。命令行解析与文档的
+// 合法取值都以本函数为准。
+func ArmValues(dimension ArmDimension) []string {
+	switch dimension {
+	case ArmDimensionPaths:
+		return PathArmValues()
+	case ArmDimensionAdaptive:
+		return []string{ArmIDOff, ArmIDOn, ArmIDFixed}
+	default:
+		return []string{ArmIDOff, ArmIDOn}
+	}
+}
+
+// ID 返回该臂在所属维度下的短名（off / on / fixed，检索路维度下为路径名），用于基线文件名与
+// 逐臂标识。
 func (a Arm) ID(dimension ArmDimension) string {
 	if dimension == ArmDimensionPaths {
 		if a.Paths == "" {
 			return string(config.RetrievalPathHybrid)
 		}
 		return string(a.Paths)
+	}
+	if dimension == ArmDimensionAdaptive && a.FixedTopK > 0 {
+		return ArmIDFixed
 	}
 	on := a.FineRerank
 	switch dimension {
@@ -81,9 +112,9 @@ func (a Arm) ID(dimension ArmDimension) string {
 		on = a.Rewrite
 	}
 	if on {
-		return "on"
+		return ArmIDOn
 	}
-	return "off"
+	return ArmIDOff
 }
 
 // ArmFor 返回某维度下翻转取值为 on（或 off）的臂：未被翻转的开关取行为参数当前值。维度取值
@@ -113,6 +144,18 @@ func PathArm(settings config.Settings, paths config.RetrievalPaths) Arm {
 	}
 }
 
+// FixedArm 返回自适应条数维度的固定条数对照臂：关闭自适应条数并把最终条数固定为 topK，其余开关
+// 取行为参数当前值。它把「自适应条数的断簇决策」与「单纯按固定深度截断」分离——与 off 臂相比只差
+// 条数上限，与 on 臂相比只差是否自适应。
+func FixedArm(settings config.Settings, topK int) Arm {
+	return Arm{
+		FineRerank:   settings.Retrieval.FineRerank,
+		AdaptiveTopK: false,
+		Rewrite:      settings.Retrieval.QueryRewriteEnabled,
+		FixedTopK:    topK,
+	}
+}
+
 // ArmGateable 报告该臂是否参与基线门禁：开启精细重排或查询改写都依赖模型生成、结果不确定，
 // 只允许落盘基线，比较降级为告警；自适应条数、检索路与关闭改写的检索是确定性的，可以正常门禁。
 func ArmGateable(dimension ArmDimension, arm Arm) bool {
@@ -126,7 +169,7 @@ func ArmGateable(dimension ArmDimension, arm Arm) bool {
 	}
 }
 
-// ArmMetrics 是单一基准臂的评测结果：臂口径、四段指标与逐查询明细。
+// ArmMetrics 是单一基准臂的评测结果：臂口径、四段指标、逐查询明细与本次门禁结论。
 type ArmMetrics struct {
 	// Arm 该臂的开关取值
 	Arm Arm `json:"arm"`
@@ -134,6 +177,8 @@ type ArmMetrics struct {
 	Profile Profile `json:"profile"`
 	// Metrics 质量、成本、性能与稳定性四段指标
 	Metrics
+	// Gate 该臂的基线门禁结论（不参与可比性；未涉及基线时为 nil）
+	Gate *corpus.Gate `json:"gate,omitempty"`
 	// Queries 逐查询明细（不携带分块或文档正文）
 	Queries []QueryRecord `json:"queries,omitempty"`
 }
@@ -148,7 +193,7 @@ type ArmReport struct {
 	Dimension ArmDimension `json:"dimension"`
 	// Answer 是否启用答案级评测
 	Answer bool `json:"answer"`
-	// TopK 本次评测的评估深度（命令行 --top-k，只决定指标 @K）
+	// TopK 本次评测的检索条数上限（命令行 --top-k）：只在固定条数臂里作为固定深度
 	TopK int `json:"topK"`
 	// Index 索引侧规模与耗时
 	Index IndexStats `json:"index"`

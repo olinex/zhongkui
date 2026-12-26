@@ -10,6 +10,7 @@
 - [func FindPhysicalEthernetNics\(\) \[\]string](<#FindPhysicalEthernetNics>)
 - [func FindXdpCapableNics\(n int\) \[\]string](<#FindXdpCapableNics>)
 - [func FormatRate\(rate float64\) string](<#FormatRate>)
+- [func GateOf\(comparison BaselineComparison, path string\) corpus.Gate](<#GateOf>)
 - [func GenerateFallbackPcap\(outputPath string, numPackets int\) error](<#GenerateFallbackPcap>)
 - [func IsSkip\(err error\) \(string, bool\)](<#IsSkip>)
 - [func LoopbackName\(\) string](<#LoopbackName>)
@@ -74,7 +75,7 @@ const (
 ```
 
 <a name="BaselinePlatform"></a>
-## func [BaselinePlatform](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L33>)
+## func [BaselinePlatform](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L34>)
 
 ```go
 func BaselinePlatform() string
@@ -83,7 +84,7 @@ func BaselinePlatform() string
 BaselinePlatform 返回当前运行的基线平台标识（GOOS\-GOARCH），用于基线文件名与可比性校验。
 
 <a name="DefaultBaselinePath"></a>
-## func [DefaultBaselinePath](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L38>)
+## func [DefaultBaselinePath](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L39>)
 
 ```go
 func DefaultBaselinePath(platform string) string
@@ -117,6 +118,15 @@ func FormatRate(rate float64) string
 ```
 
 FormatRate 把 PPS / BPS 等速率格式化为带单位的可读文本（M / K / 原值）。
+
+<a name="GateOf"></a>
+## func [GateOf](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L275>)
+
+```go
+func GateOf(comparison BaselineComparison, path string) corpus.Gate
+```
+
+GateOf 把抓包基线比较结果投影为跨基准共用的门禁结论：平台不一致判不可比，存在指标差异判 退化，仅「基线用例本次未执行」判部分完成，其余为通过。path 为本次使用的基线文件路径。
 
 <a name="GenerateFallbackPcap"></a>
 ## func [GenerateFallbackPcap](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/packgen.go#L15>)
@@ -191,7 +201,7 @@ func ProbeAFXdpSupport(ifaceName string) bool
 ProbeAFXdpSupport 探测指定网卡是否支持 AF\_XDP。 创建 AF\_XDP socket 并尝试 bind，成功表示支持。 此探测轻量级，不分配 UMEM，不加载 eBPF 程序。
 
 <a name="SaveBaseline"></a>
-## func [SaveBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L124>)
+## func [SaveBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L125>)
 
 ```go
 func SaveBaseline(path string, baseline Baseline) error
@@ -209,7 +219,7 @@ func SetupVethPair() (capIface, sendIface string, cleanup func(), err error)
 SetupVethPair 创建 veth pair 用于 XDP 基线测试。 返回捕获端网卡名、发包端网卡名、清理函数和错误。 调用者应在测试结束时执行 cleanup 函数。
 
 <a name="WriteReport"></a>
-## func [WriteReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/report.go#L24>)
+## func [WriteReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/report.go#L27>)
 
 ```go
 func WriteReport(path string, report Report) error
@@ -218,7 +228,7 @@ func WriteReport(path string, report Report) error
 WriteReport 把报告写入 path（缩进 JSON）；父目录不存在或写入失败时返回错误。
 
 <a name="Baseline"></a>
-## type [Baseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L43-L48>)
+## type [Baseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L44-L49>)
 
 Baseline 是抓包性能基准的黄金基线：记录平台标识与逐用例指标。
 
@@ -232,7 +242,7 @@ type Baseline struct {
 ```
 
 <a name="LoadBaseline"></a>
-### func [LoadBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L108>)
+### func [LoadBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L109>)
 
 ```go
 func LoadBaseline(path string) (Baseline, bool, error)
@@ -241,7 +251,7 @@ func LoadBaseline(path string) (Baseline, bool, error)
 LoadBaseline 读取基线文件；文件不存在时返回 exists=false，由调用方决定跳过或提示生成。
 
 <a name="NewBaseline"></a>
-### func [NewBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L78>)
+### func [NewBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L79>)
 
 ```go
 func NewBaseline(report Report) Baseline
@@ -250,7 +260,7 @@ func NewBaseline(report Report) Baseline
 NewBaseline 由一次基准报告生成基线：只收录成功用例（跳过用例没有指标），按用例名排序， 使基线文件的人工 diff 稳定。
 
 <a name="BaselineComparison"></a>
-## type [BaselineComparison](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L176-L183>)
+## type [BaselineComparison](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L177-L184>)
 
 BaselineComparison 是一次基线比较的结果。
 
@@ -266,7 +276,7 @@ type BaselineComparison struct {
 ```
 
 <a name="CompareBaseline"></a>
-### func [CompareBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L187>)
+### func [CompareBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L188>)
 
 ```go
 func CompareBaseline(baseline Baseline, report Report) BaselineComparison
@@ -275,7 +285,7 @@ func CompareBaseline(baseline Baseline, report Report) BaselineComparison
 CompareBaseline 按容差比较本次报告与基线：只比较本次成功执行的用例；基线中存在而本次未成功 执行的用例记入 NotRun，由调用方决定是告警还是失败。
 
 <a name="BaselineDiff"></a>
-## type [BaselineDiff](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L160-L173>)
+## type [BaselineDiff](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L161-L174>)
 
 BaselineDiff 是一条基线差异：Kind 说明差异类型，Current / Baseline 为参与比较的两个数值， CurrentText / BaselineText 承载平台类差异的文本取值（其余类型为空）。
 
@@ -297,7 +307,7 @@ type BaselineDiff struct {
 ```
 
 <a name="BaselineDiffKind"></a>
-## type [BaselineDiffKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L140>)
+## type [BaselineDiffKind](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L141>)
 
 BaselineDiffKind 是基线差异的类型。
 
@@ -439,7 +449,7 @@ func (c Case) Name() string
 Name 返回用例名称：raw\-\<wire\>\[\-slow\]\-\<档位\>。名称同时是黄金基线的用例键，不同运行之间按 名称对齐比较。
 
 <a name="CaseBaseline"></a>
-## type [CaseBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L51-L74>)
+## type [CaseBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L52-L75>)
 
 CaseBaseline 是单个用例的基线指标。
 
@@ -662,7 +672,7 @@ func SlowReplayToLoopback(handle *pcap.Handle, packets []PcapPacket, interval ti
 SlowReplayToLoopback 按固定间隔将数据包慢速回放到环回网卡。
 
 <a name="Report"></a>
-## type [Report](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/report.go#L16-L21>)
+## type [Report](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/report.go#L17-L24>)
 
 Report 是一次抓包基准运行的完整报告。
 
@@ -672,6 +682,8 @@ type Report struct {
     Platform string `json:"platform"`
     // Outcomes 按执行顺序的用例结果
     Outcomes []Outcome `json:"outcomes"`
+    // Gate 本次基线门禁结论（未涉及基线时为 nil）
+    Gate *corpus.Gate `json:"gate,omitempty"`
 }
 ```
 

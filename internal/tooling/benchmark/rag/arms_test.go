@@ -2,9 +2,12 @@
 package rag
 
 import (
+	"path/filepath"
+	"slices"
 	"testing"
 
 	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
+	"zhongkuisec.com/zhongkui/internal/tooling/benchmark/corpus"
 )
 
 // TestArmFor 校验各维度只翻转一个开关：未变化的开关取行为参数当前值。
@@ -42,6 +45,57 @@ func TestArmID(t *testing.T) {
 	}
 	if got := arm.ID(ArmDimensionRewrite); got != "on" {
 		t.Errorf("rewrite ID = %q, want on", got)
+	}
+	// 固定条数臂即使在自适应开关为真时也以 fixed 标识（该臂自身关闭自适应）
+	fixed := Arm{FineRerank: false, AdaptiveTopK: true, FixedTopK: 5}
+	if got := fixed.ID(ArmDimensionAdaptive); got != "fixed" {
+		t.Errorf("fixed ID = %q, want fixed", got)
+	}
+}
+
+// TestFixedArm 校验固定条数对照臂：关闭自适应、固定条数取自评估深度、其余开关取行为参数当前值。
+func TestFixedArm(t *testing.T) {
+	settings := config.Settings{Retrieval: config.RetrievalSettings{FineRerank: true, AdaptiveTopK: true, QueryRewriteEnabled: true}}
+	arm := FixedArm(settings, 5)
+	if arm.AdaptiveTopK || arm.FixedTopK != 5 || !arm.FineRerank || !arm.Rewrite {
+		t.Errorf("arm = %+v, want adaptive off with fixed 5 and the other switches kept", arm)
+	}
+	if got := ArmBaselinePath("scifact", "medium", ArmDimensionAdaptive, arm); filepath.Base(got) != "adaptive-medium-fixed.json" {
+		t.Errorf("arm path = %q, want adaptive-medium-fixed.json", got)
+	}
+}
+
+// TestArmValues 校验各维度的合法臂取值：自适应条数维度含固定条数臂，其余开关维度只有 off / on。
+func TestArmValues(t *testing.T) {
+	if got := ArmValues(ArmDimensionAdaptive); !slices.Equal(got, []string{"off", "on", "fixed"}) {
+		t.Errorf("adaptive values = %v, want [off on fixed]", got)
+	}
+	for _, dimension := range []ArmDimension{ArmDimensionRerank, ArmDimensionRewrite} {
+		if got := ArmValues(dimension); !slices.Equal(got, []string{"off", "on"}) {
+			t.Errorf("%s values = %v, want [off on]", dimension, got)
+		}
+	}
+	if got := ArmValues(ArmDimensionPaths); !slices.Equal(got, PathArmValues()) {
+		t.Errorf("paths values = %v, want the path arm values", got)
+	}
+}
+
+// TestProfileOfFixedArm 校验固定条数臂的口径快照把生效上限收紧到固定条数，因此与 off / on 臂的
+// 指纹互不相同——否则三臂会被当成同一口径互相比较。
+func TestProfileOfFixedArm(t *testing.T) {
+	settings := config.Settings{Retrieval: config.RetrievalSettings{MaxTopK: 10, AdaptiveTopK: true}}
+	embedding := corpus.EmbeddingIdentity{Name: "bge-m3", Model: "bge-m3", Dimensions: 1024}
+	off := profileOf(settings, embedding, ArmFor(ArmDimensionAdaptive, false, settings))
+	on := profileOf(settings, embedding, ArmFor(ArmDimensionAdaptive, true, settings))
+	fixed := profileOf(settings, embedding, FixedArm(settings, 5))
+	if off == fixed {
+		t.Error("fixed profile = off profile, want the effective maxTopK to differ")
+	}
+	if fixed.Retrieval.MaxTopK != 5 {
+		t.Errorf("fixed maxTopK = %d, want 5", fixed.Retrieval.MaxTopK)
+	}
+	if !on.Retrieval.AdaptiveTopK || fixed.Retrieval.AdaptiveTopK {
+		t.Errorf("adaptive flags = %+v / %+v, want on=true fixed=false", on.Retrieval, fixed.Retrieval)
 	}
 }
 

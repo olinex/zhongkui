@@ -6,6 +6,8 @@ package bench
 import (
 	"path/filepath"
 	"testing"
+
+	"zhongkuisec.com/zhongkui/internal/tooling/benchmark/corpus"
 )
 
 // sampleOutcome 构造一条成功用例的结果。
@@ -142,5 +144,48 @@ func TestBaselineRoundTrip(t *testing.T) {
 	}
 	if _, exists, err := LoadBaseline(filepath.Join(t.TempDir(), "missing.json")); err != nil || exists {
 		t.Fatalf("LoadBaseline(missing) = (exists=%v, err=%v), want (false, nil)", exists, err)
+	}
+}
+
+// TestGateOfMapsComparison 校验抓包比较结果投影为门禁结论：通过、不可比、部分未执行与退化各自
+// 映射到明确状态，退化项带容差与方向。
+func TestGateOfMapsComparison(t *testing.T) {
+	report := Report{Platform: "darwin", Outcomes: []Outcome{
+		sampleOutcome("libpcap-smoke", 10000, 10000, 0, 400000, 200000000),
+	}}
+	baseline := NewBaseline(report)
+
+	passed := GateOf(CompareBaseline(baseline, report), "golden.json")
+	if passed.Status != corpus.GatePassed || passed.BaselinePath != "golden.json" {
+		t.Fatalf("passed gate = %+v, want passed with the baseline path", passed)
+	}
+
+	otherPlatform := baseline
+	otherPlatform.Platform = "linux-other"
+	incomparable := GateOf(CompareBaseline(otherPlatform, report), "")
+	if incomparable.Status != corpus.GateIncomparable || len(incomparable.Diffs) != 1 {
+		t.Fatalf("incomparable gate = %+v, want one platform diff", incomparable)
+	}
+	if incomparable.Diffs[0].Direction != corpus.DiffExact {
+		t.Errorf("platform diff direction = %q, want exact", incomparable.Diffs[0].Direction)
+	}
+
+	skipped := Report{Platform: "darwin", Outcomes: []Outcome{
+		{Wire: "libpcap", Level: "smoke", Status: StatusSkipped},
+	}}
+	partial := GateOf(CompareBaseline(baseline, skipped), "")
+	if partial.Status != corpus.GatePartial || len(partial.NotRun) != 1 {
+		t.Fatalf("partial gate = %+v, want partial with one not-run case", partial)
+	}
+
+	slow := Report{Platform: "darwin", Outcomes: []Outcome{
+		sampleOutcome("libpcap-smoke", 10000, 10000, 0, 100000, 200000000),
+	}}
+	regressed := GateOf(CompareBaseline(baseline, slow), "")
+	if regressed.Status != corpus.GateRegressed || len(regressed.Diffs) != 1 {
+		t.Fatalf("regressed gate = %+v, want one regression", regressed)
+	}
+	if regressed.Diffs[0].Direction != corpus.DiffHigherIsBetter || regressed.Diffs[0].Tolerance <= 0 {
+		t.Errorf("pps diff = %+v, want higher-is-better with a positive tolerance", regressed.Diffs[0])
 	}
 }

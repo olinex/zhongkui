@@ -1,5 +1,7 @@
 {
   "tenant": "bench-scifact-small",
+  "generatedAt": "2026-12-26T12:20:26Z",
+  "build": "0542a75-dirty",
   "key": {
     "dataset": "scifact",
     "scale": "small",
@@ -39,16 +41,16 @@
     }
   },
   "quality": {
-    "recallAtK": 1,
-    "precisionAtK": 0.2,
-    "mrrAtK": 0.9,
-    "ndcgAtK": 0.9234,
-    "mapAtK": 0.9,
-    "hitRateAtK": 1,
+    "recall": 1,
+    "precision": 0.3738,
+    "mrr": 0.9167,
+    "ndcg": 0.9375,
+    "map": 0.9167,
+    "hitRate": 1,
     "zeroRelevanceRate": 0,
-    "distinctDocsAtK": 3.5,
-    "contextPrecision": 0.2992,
-    "noiseRatio": 0.7008,
+    "distinctDocs": 5,
+    "contextPrecision": 0.3761,
+    "noiseRatio": 0.6239,
     "evidencePresenceRate": 1,
     "budgetOmitRate": 0,
     "conflictRate": 0,
@@ -61,9 +63,9 @@
   },
   "cost": {
     "embedTokensPerQuery": 27.88,
-    "contentTokensPerQuery": 2022.88,
-    "payloadTokensPerQuery": 2191.5,
-    "payloadBytesPerQuery": 8728.25,
+    "contentTokensPerQuery": 1990.5,
+    "payloadTokensPerQuery": 2153.63,
+    "payloadBytesPerQuery": 8580.25,
     "goldDocTokensPerQuery": 455.63,
     "rerankCallsPerQuery": 0,
     "rerankPromptTokensPerQuery": 0,
@@ -71,13 +73,13 @@
     "rewriteCallsPerQuery": 0,
     "rewritePromptTokensPerQuery": 0,
     "rewriteCompletionTokensPerQuery": 0,
-    "modelTokensPerQuery": 2050.75,
+    "modelTokensPerQuery": 2018.38,
     "answerPromptTokensPerQuery": 0,
     "answerCompletionTokensPerQuery": 0,
-    "contentTokensP50": 818,
-    "contentTokensP95": 3679,
-    "contentTokensMax": 3679,
-    "payloadTokensP95": 3971
+    "contentTokensP50": 578,
+    "contentTokensP95": 3817,
+    "contentTokensMax": 3817,
+    "payloadTokensP95": 4094
   },
   "performance": {
     "retrieveMs": {
@@ -140,7 +142,7 @@
     "answerTokenEstimatedQueries": 0
   },
   "retrievalTopK": {
-    "mean": 5.63,
+    "mean": 5.5,
     "p50": 2,
     "p95": 10,
     "max": 10
