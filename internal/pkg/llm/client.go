@@ -224,14 +224,19 @@ func (e *EmbedClient) ModelName() string {
 
 // NewEmbedClient 依据模型端点配置快照构造 EmbedClient。
 // 要求 baseURL/apiKey/model 均非空，否则返回英文错误（不允许静默降级）。
+//
+// HTTP 客户端与对话模型同一个出网守卫：向量化是每次召回、检索、索引都要走的请求，若沿用
+// eino-ext 的默认客户端，既绕过了元数据地址防护，也无法复用双栈并行拨号，在首选地址族不可达
+// 的机器上同样会逐地址干等超时。向量化只有非流式请求，故把模型超时作为整请求上限。
 func NewEmbedClient(ctx context.Context, cfg ModelConfig) (*EmbedClient, error) {
 	if err := cfg.validateEndpoint(); err != nil {
 		return nil, errors.Newf("incomplete embedding config: %s", validator.Describe(err))
 	}
 	config := &embeddingopenai.EmbeddingConfig{
-		BaseURL: cfg.BaseURL,
-		APIKey:  cfg.APIKey,
-		Model:   cfg.Model,
+		BaseURL:    cfg.BaseURL,
+		APIKey:     cfg.APIKey,
+		Model:      cfg.Model,
+		HTTPClient: egress.NewMetadataGuardedClient(cfg.Timeout),
 	}
 	if cfg.Dimensions > 0 {
 		dimensions := cfg.Dimensions

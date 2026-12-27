@@ -94,6 +94,7 @@ func CheckMetadataAddress(ctx context.Context, raw string) error {
 
 // MetadataGuardedDialContext 返回只拦截元数据地址的拨号函数：解析结果命中链路本地等类别即拒绝，
 // 其余地址（含环回与私网）按校验过的 IP 建连，兼顾 VPC 内模型/工具服务器与 DNS 重绑定防护。
+// 建连本身按地址族并行（见 dialResolvedIPs）：双栈域名在首选地址族不可达时不会逐个地址干等超时。
 //
 // 参数:
 //   - dialer: 承载超时与保活参数的底层拨号器
@@ -112,15 +113,11 @@ func MetadataGuardedDialContext(dialer *net.Dialer) func(ctx context.Context, ne
 				return nil, &addressNotAllowedError{ip: ip}
 			}
 		}
-		var lastErr error
-		for _, ip := range ips {
-			conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
-			if err == nil {
-				return conn, nil
-			}
-			lastErr = err
+		conn, dialErr := dialResolvedIPs(ctx, dialer, network, port, ips)
+		if dialErr != nil {
+			return nil, errors.Wrapf(dialErr, "egress: dial %s", net.JoinHostPort(host, port))
 		}
-		return nil, errors.Wrapf(lastErr, "egress: dial %s", net.JoinHostPort(host, port))
+		return conn, nil
 	}
 }
 
@@ -227,6 +224,7 @@ func NewClient(cfg Config) *http.Client {
 }
 
 // guardedDialContext 返回「先校验解析结果、再按校验过的 IP 建连」的拨号函数。
+// 建连本身按地址族并行（见 dialResolvedIPs）：双栈域名在首选地址族不可达时不会逐个地址干等超时。
 func guardedDialContext(dialer *net.Dialer) func(ctx context.Context, network, address string) (net.Conn, error) {
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
 		host, port, err := net.SplitHostPort(address)
@@ -241,16 +239,103 @@ func guardedDialContext(dialer *net.Dialer) func(ctx context.Context, network, a
 			return nil, err
 		}
 		// 只拨校验过的 IP：若改为把 host 交给 dialer 重新解析，DNS 重绑定就能让连接绕过上面的校验
-		var lastErr error
-		for _, ip := range ips {
-			conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
-			if err == nil {
-				return conn, nil
-			}
-			lastErr = err
+		conn, dialErr := dialResolvedIPs(ctx, dialer, network, port, ips)
+		if dialErr != nil {
+			return nil, errors.Wrapf(dialErr, "egress: dial %s", net.JoinHostPort(host, port))
 		}
-		return nil, errors.Wrapf(lastErr, "egress: dial %s", net.JoinHostPort(host, port))
+		return conn, nil
 	}
+}
+
+// dualStackFallbackDelay 是双栈并行拨号的族间回退延迟：解析顺序给出的首选地址族先开拨，超过该
+// 延迟仍无结果时并行开拨另一族，先连通者获胜。取值与 Go 内置拨号器的 RFC 8305 回退延迟一致。
+// 逐个地址串行拨号时，首选族不可达（例如本机持有 IPv6 地址但没有 IPv6 出口）会让每次新建连接
+// 都白等一整轮拨号超时，表现为请求长时间无响应后才突然成功。
+const dualStackFallbackDelay = 300 * time.Millisecond
+
+// dialResult 是一路地址族拨号的结果。
+type dialResult struct {
+	// conn 是成功建立的连接；失败时为 nil。
+	conn net.Conn
+	// err 是本次拨号的错误；成功时为 nil。
+	err error
+}
+
+// dialResolvedIPs 在已校验的地址上建连：按地址族分组，首选族立即开拨、另一族在
+// dualStackFallbackDelay 后并行开拨，同族内按解析顺序串行；返回首个成功的连接，落败一路随后
+// 才建成的连接由后台协程关闭。两路全部失败时返回后一次的错误。
+func dialResolvedIPs(ctx context.Context, dialer *net.Dialer, network, port string, ips []net.IP) (net.Conn, error) {
+	primary, secondary := splitDialFamilies(ips)
+	if len(secondary) == 0 {
+		return dialIPSequence(ctx, dialer, network, port, primary)
+	}
+
+	dctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	results := make(chan dialResult, 2)
+	go func() {
+		conn, err := dialIPSequence(dctx, dialer, network, port, primary)
+		results <- dialResult{conn: conn, err: err}
+	}()
+	go func() {
+		select {
+		case <-time.After(dualStackFallbackDelay):
+		case <-dctx.Done():
+			results <- dialResult{err: dctx.Err()}
+			return
+		}
+		conn, err := dialIPSequence(dctx, dialer, network, port, secondary)
+		results <- dialResult{conn: conn, err: err}
+	}()
+
+	first := <-results
+	if first.err == nil {
+		// 已有一路连通：取消落败一路，并让后台协程收尾关闭它可能建成的连接（避免连接泄漏）
+		cancel()
+		go closeLateDialResult(results)
+		return first.conn, nil
+	}
+	second := <-results
+	if second.err == nil {
+		return second.conn, nil
+	}
+	return nil, second.err
+}
+
+// closeLateDialResult 接收并关闭被取消一路在取消生效前已建成的连接。
+func closeLateDialResult(results <-chan dialResult) {
+	if late := <-results; late.conn != nil {
+		_ = late.conn.Close()
+	}
+}
+
+// splitDialFamilies 按解析顺序把地址拆成首选族与另一族：首选族取首个地址所在的地址族。
+func splitDialFamilies(ips []net.IP) (primary []net.IP, secondary []net.IP) {
+	primaryV6 := ips[0].To4() == nil
+	for _, ip := range ips {
+		if (ip.To4() == nil) == primaryV6 {
+			primary = append(primary, ip)
+			continue
+		}
+		secondary = append(secondary, ip)
+	}
+	return primary, secondary
+}
+
+// dialIPSequence 按给定顺序串行拨同一族的地址，返回首个成功的连接；全部失败时返回最后一次错误。
+func dialIPSequence(ctx context.Context, dialer *net.Dialer, network, port string, ips []net.IP) (net.Conn, error) {
+	var lastErr error
+	for _, ip := range ips {
+		conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		if err == nil {
+			return conn, nil
+		}
+		lastErr = err
+	}
+	if lastErr == nil {
+		lastErr = errors.New("egress: no address to dial")
+	}
+	return nil, lastErr
 }
 
 // lookupIPs 解析 host 的全部地址；host 本身是 IP 字面量时直接使用，不再走 DNS。
